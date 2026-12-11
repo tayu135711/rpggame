@@ -96,12 +96,14 @@ check('解放通知は会話・メニュー中は待つ', /checkEventStageUnlock
   const noticeSrc = extractFunction(stageSrc, 'function checkEventStageUnlockNotice(');
   check('解放通知の関数が抜き出せる', !!noticeSrc);
   if (noticeSrc) {
-    const makeCtx = (flags, unlockedNos) => {
+    const makeCtx = (flags, unlockedNos, partyMembers = []) => {
       const toasts = [];
       const dialogues = [];
       const ctx = {
         console,
         storyFlags: flags,
+        party: partyMembers,
+        stageSelectOpen: false,
         islandOverlayOpen: true,
         dialogueOpen: false,
         isIslandMenuOpen: () => false,
@@ -133,6 +135,17 @@ check('解放通知は会話・メニュー中は待つ', /checkEventStageUnlock
     const t3 = makeCtx({ eventUnlockNoticeReady: true, seenEventUnlock101: true, seenEventUnlock103: true }, [101, 103]);
     run(t3);
     check('解放が無ければ何も出ない', t3.toasts.length === 0 && t3.dialogues.length === 0);
+    const t4 = makeCtx({ eventUnlockNoticeReady: true, seenTakeoCurseAftermath: true }, [101]);
+    run(t4);
+    check('タケオ不在時はシステム案内だけになる', t4.dialogues.length === 0
+      && t4.toasts.some(x => x.includes('カビた難破船') && x.includes('解放された'))
+      && t4.ctx.storyFlags.eventUnlockBadgePending === true
+      && t4.ctx.storyFlags.seenEventUnlock101 === true);
+    const t5 = makeCtx({ eventUnlockNoticeReady: true, seenTakeoCurseAftermath: true }, [101], [{ name: 'タケオ', isTakeoAlly: true }]);
+    run(t5);
+    check('タケオがパーティにいる場合はタケオの案内になる', t5.dialogues.length === 1
+      && t5.dialogues[0].lines.some(l => l.name === 'タケオ' && l.voice === 'takeo_062'));
+    check('ステージ選択中は解放案内を割り込ませない', /stageSelectOpen[\s\S]{0,120}setTimeout\(tick, 500\)/.test(noticeSrc));
   }
 }
 {

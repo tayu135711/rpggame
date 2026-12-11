@@ -452,6 +452,14 @@ function setupStage4(): void {
       }
       return null;
     }
+    // 2026/12/11 修正(ストーリー発火監査): 空き地が見つからないと村人・宝箱・
+    // 秘密の宝箱などが静かに消えていた(seedによって秘密の宝箱が欠落)。
+    // 必須の配置は距離を緩めて再試行し、欠落しないようにする。
+    function randomOpenSpotRetry(minDist: number, islandIndex?: number): { x: number; z: number } | null {
+      return randomOpenSpot(minDist, islandIndex)
+        || randomOpenSpot(Math.max(1.4, minDist - 0.8), islandIndex)
+        || randomOpenSpot(1.0, islandIndex);
+    }
 
     const scene = window.scene;
     // ボスの門の目隠し岩(入口・中島から門が直視できないようにする)
@@ -481,7 +489,7 @@ function setupStage4(): void {
     // 2026/12/09 作り直し: 3つの島へ回して配置し、どの島にも敵がいる形にした(総数は14体のまま)
     const stage4MobPool = [14, 11, 12];
     for (let i = 0; i < 14; i++) {
-      const spot = randomOpenSpot(2.6, i % STAGE4_ISLANDS.length);
+      const spot = randomOpenSpotRetry(2.6, i % STAGE4_ISLANDS.length);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.2 });
       spawnEnemy(spot.x, spot.z, [stage4MobPool[i % stage4MobPool.length]!]);
@@ -498,8 +506,8 @@ function setupStage4(): void {
         spawnChest(spot.x, spot.z, false, `stage4-chest-${i}`);
         continue;
       }
-      const spot = randomOpenSpot(2.6, i % STAGE4_ISLANDS.length);
-      if (!spot) break;
+      const spot = randomOpenSpotRetry(2.6, i % STAGE4_ISLANDS.length);
+      if (!spot) continue;
       placed.push({ x: spot.x, z: spot.z, r: 1.2 });
       spawnChest(spot.x, spot.z, false, `stage4-chest-${i}`);
     }
@@ -507,7 +515,7 @@ function setupStage4(): void {
     // 釣り場の周囲に短い防波堤を置き、魚を釣ると中央の海路が開く。
     // ボスへの本線を塞がない寄り道ルートとして中島に置く。
     {
-      const fishingSpot = randomOpenSpot(3.0, 1);
+      const fishingSpot = randomOpenSpotRetry(3.0, 1);
       if (fishingSpot && typeof placeMazeFishingGate === 'function') {
         placed.push({ x: fishingSpot.x, z: fishingSpot.z, r: 2.4 });
         placeMazeFishingGate(fishingSpot.x, fishingSpot.z, [
@@ -518,7 +526,7 @@ function setupStage4(): void {
     }
 
     {
-      const spot = randomOpenSpot(2.6, 2);
+      const spot = randomOpenSpotRetry(2.6, 2);
       if (spot) {
         placed.push({ x: spot.x, z: spot.z, r: 1.2 });
         placeHiddenStageSecret(spot.x, spot.z, { kind: 'chest', id: 'stage4-secret-chest' });
@@ -526,7 +534,7 @@ function setupStage4(): void {
     }
 
     {
-      const spot = randomOpenSpot(2.6, 1);
+      const spot = randomOpenSpotRetry(2.6, 1);
       if (spot) {
         placed.push({ x: spot.x, z: spot.z, r: 1.2 });
         spawnCorridorEntrance(spot.x, spot.z, 4);
@@ -534,7 +542,7 @@ function setupStage4(): void {
     }
 
     {
-      const spot = randomOpenSpot(2.4, 0);
+      const spot = randomOpenSpotRetry(2.4, 0);
       if (spot && typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
         placed.push({ x: spot.x, z: spot.z, r: 1.2 });
         spawnVillagerNPC(spot.x, spot.z, window.getVillageDialogueLines(4));
@@ -555,7 +563,7 @@ function setupStage4(): void {
     // 2026/12/03 修正(de): ステージ4はグリッド迷路ではないため spawnStageMonsterDialogues
     // (grid必須)では配置できなかった。空き地に直接ペアを置く。
     {
-      const spot = randomOpenSpot(2.6, 1);
+      const spot = randomOpenSpotRetry(2.6, 1);
       if (spot && typeof spawnFriendlyPairAt === 'function') {
         placed.push({ x: spot.x, z: spot.z, r: 1.2 });
         spawnFriendlyPairAt(4, 0, spot.x, spot.z);

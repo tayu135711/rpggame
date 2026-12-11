@@ -433,8 +433,8 @@ function updateStage8Field(dt: number = 0.016): void {
         // 分からず「進めない」と受け取られた。食べなくても進めることを明示する。
         if (typeof window.showToast === 'function') {
           window.showToast(wall.kind === 'kiln'
-            ? 'おなか いっぱい……食べなくても先へ進めるよ。入り直すと また食べられる'
-            : 'おなか いっぱい……この壁は近道だよ。食べなくても回り道で先へ進める。入り直すと また食べられる');
+            ? 'もう食べられない……食べなくても先へ進めるよ。入り直すと また食べられる'
+            : 'もう食べられない……この壁は近道だよ。食べなくても回り道で先へ進める。入り直すと また食べられる');
         }
       }
       return;
@@ -447,8 +447,8 @@ function updateStage8Field(dt: number = 0.016): void {
             ? `${interactPressLabel()} パンの壁を食べる (あと ${stage8EatState.eatsLeft}回)`
             : `${interactPressLabel()} パンの壁を食べる (近道・あと ${stage8EatState.eatsLeft}回)`)
           : (wall.kind === 'kiln'
-            ? 'パンの壁だ。おなか いっぱいで今は食べられない'
-            : 'パンの壁(近道)だ。おなか いっぱいで今は食べられない。回り道でも進めるよ'));
+            ? 'パンの壁だ。今は もう食べられない'
+            : 'パンの壁(近道)だ。今は もう食べられない。回り道でも進めるよ'));
       }
     }
     break;
@@ -620,7 +620,7 @@ function setupStage8Floor1(): void {
     const kilnCol = stage8PickKilnCol(grid, cols, rows, stairCell);
     const ledgerGrid = cloneMazeGrid(grid);
     for (const e of fermentEdges) setMazeEdge(grid, e.r, e.c, e.dir, true);
-    resetExploration(grid, 'ステージ8 (1かい)');
+    resetExploration(grid, 'ステージ8 (1かい)', 0, 0, [stairCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, stairCell);
     if (kilnCol !== null) ledger.claimFixed(0, kilnCol, 'gimmick');
 
@@ -787,8 +787,8 @@ function setupStage8Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       const decor = (Math.random() < 0.6)
-        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group())
-        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group());
+        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group())
+        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group());
       if (scene) scene.add(decor);
       stageDecorations.push(decor);
           decorPlaced1++;
@@ -801,8 +801,8 @@ function setupStage8Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }
@@ -873,7 +873,7 @@ function setupStage8Floor2(): void {
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
     for (const e of fermentEdges) setMazeEdge(ledgerGrid, e.r, e.c, e.dir, false);
     if (bakeEdge) setMazeEdge(ledgerGrid, bakeEdge.r, bakeEdge.c, bakeEdge.dir, false);
-    resetExploration(grid, 'ステージ8 (2かい)');
+    resetExploration(grid, 'ステージ8 (2かい)', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
@@ -914,11 +914,7 @@ function setupStage8Floor2(): void {
     // 膨らむ壁の応用 (発酵室の範囲では止まる)
     stage8InitFermentation(fermentEdges, fermentRoom);
 
-    if (doorShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage8-f2-door-shifted', [
-        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -996,8 +992,8 @@ function setupStage8Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       const decor = (Math.random() < 0.4)
-        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group())
-        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group());
+        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group())
+        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group());
       if (scene) scene.add(decor);
       stageDecorations.push(decor);
           decorPlaced1++;
@@ -1010,8 +1006,8 @@ function setupStage8Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }

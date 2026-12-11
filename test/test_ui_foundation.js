@@ -9,6 +9,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g,
 const css = read('css/style.css');
 const html = read('index.html');
 const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+const mainTs = read('js/main.ts');
 const jsFiles = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.ts')).map((f) => `js/${f}`);
 
 let passed = 0, failed = 0;
@@ -74,6 +75,17 @@ const lineOf = (text, idx) => text.slice(0, idx).split('\n').length;
     for (const d of m[2].matchAll(/(?:^|[;\s])(min-height|height)\s*:\s*(\d+(?:\.\d+)?)px/g)) if (parseFloat(d[2]) < 40) small.push(`css:${lineOf(cssCode, m.index)} ${m[1].trim().slice(0, 40)} ${d[1]}:${d[2]}px`);
   }
   check('ボタン本体の高さ(height / min-height)が40px未満のルールがない', small.length === 0, small.slice(0, 5).join(' / '));
+}
+
+// 6. ゲーム画面の文字選択を止める(入力欄だけ選択・編集できる)
+{
+  check('bodyで文字選択と長押しメニューを止める', /body\s*\{[^}]*-webkit-user-select:\s*none;[^}]*user-select:\s*none;[^}]*-webkit-touch-callout:\s*none;/.test(cssCode));
+  check('入力欄だけ文字選択できる', /input:not\(\[type="range"\]\):not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="file"\]\)[\s\S]*?textarea,[\s\S]*?\[contenteditable="true"\][\s\S]*?-webkit-user-select:\s*text;[\s\S]*?user-select:\s*text;/.test(cssCode));
+  check('画像ドラッグも止める', /body img\s*\{[^}]*-webkit-user-drag:\s*none;/.test(cssCode));
+  check('選択開始・ドラッグ・長押しメニューをJSでも止める', mainTs.includes("document.addEventListener('selectstart', preventGameTextSelection, true)")
+    && mainTs.includes("document.addEventListener('dragstart', preventGameTextSelection, true)")
+    && mainTs.includes("document.addEventListener('contextmenu', preventGameTextSelection, true)"));
+  check('JSの選択許可は文字入力欄だけ', mainTs.includes("['', 'text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(type)"));
 }
 
 console.log(`\nUI土台のテスト: ${passed}件 合格 / ${failed}件 不合格`);

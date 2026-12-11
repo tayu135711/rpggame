@@ -447,6 +447,25 @@ function isTextInputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || a.isContentEditable === true;
 }
 
+// 2026/12/11 修正(実機報告): ゲーム画面の文字が長押し・ドラッグで選択され、
+// 青く塗られて見た目が崩れるため、入力欄以外では選択開始と長押しメニューを止める。
+function isEditableSelectionTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  const editable = el.closest('textarea, [contenteditable="true"], [contenteditable=""]');
+  if (editable) return true;
+  const input = el.closest('input') as HTMLInputElement | null;
+  if (!input) return false;
+  const type = (input.type || 'text').toLowerCase();
+  return ['', 'text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(type);
+}
+function preventGameTextSelection(e: Event): void {
+  if (!isEditableSelectionTarget(e.target)) e.preventDefault();
+}
+document.addEventListener('selectstart', preventGameTextSelection, true);
+document.addEventListener('dragstart', preventGameTextSelection, true);
+document.addEventListener('contextmenu', preventGameTextSelection, true);
+
 function reenterGameFullscreenIfNeeded(): void {
   if (!gameFullscreenWanted) return;
   if (document.fullscreenElement) return;
@@ -1031,7 +1050,6 @@ function animate() {
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6のベルト・金の皿の門・滝・漂流瓶
     if (typeof updateStage6Belt === 'function') updateStage6Belt(dt);
-    if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定
     if (typeof (window as any).updateStage5SpiritLight === 'function') (window as any).updateStage5SpiritLight(dt);
     // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)
@@ -1398,8 +1416,14 @@ function animate() {
         const toPlayerZ = player.position.z - e.mesh.position.z;
         const dot = enemyForwardX * toPlayerX + enemyForwardZ * toPlayerZ;
         // 敵の前方とプレイヤーの位置ベクトルの内積が負なら背後から接触
-        window.isPreemptiveStrike = !e.isBoss && dot < -0.3;
-        triggerEncounter(e);
+        // 2026/12/11 追加: ステージ11の亡霊(ghostReturnOnCatch)は捕まると戦闘ではなく
+        // 振り出しへ戻される。ピエロ・寄せた敵は従来どおり戦闘になる。
+        if (e.ghostReturnOnCatch && typeof (window as any).onStage11GhostCaught === 'function') {
+          (window as any).onStage11GhostCaught();
+        } else {
+          window.isPreemptiveStrike = !e.isBoss && dot < -0.3;
+          triggerEncounter(e);
+        }
       }
     }
 

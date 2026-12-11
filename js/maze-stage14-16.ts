@@ -780,13 +780,16 @@ function collectStation104Capsule(cap: Station104Capsule): void {
   }
   run.collected++;
   coins += STATION104_CAPSULE_COINS;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(STATION104_CAPSULE_COINS);
   let extra = '';
   if (run.collected === 3 && typeof consumables !== 'undefined') {
     consumables.potion++;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪');
     extra = ' / きずぐすり+1';
   }
   if (run.collected >= run.goal && typeof consumables !== 'undefined') {
     consumables.mpPotion++;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:mpPotion', 'MPのくすり', 1, '🧪');
     extra += ' / MPのくすり+1';
   }
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
@@ -1360,8 +1363,10 @@ function finishWarehouse102Rush(): void {
   // 参加ボーナスは旧「棚卸し完了ボーナス」と同じ(コイン300+まんたんぐすり)。
   // ランクボーナスはフロア入場ごとに上限のある小額だけ(101のランク報酬と同じ流儀)。
   coins += 300 + rankCoins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(300 + rankCoins);
   if (typeof consumables !== 'undefined' && consumables) {
     (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potionMax', 'まんたんぐすり', 1, '🧪');
   }
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   warehouse102Sfx('goldChest');
@@ -1502,13 +1507,13 @@ let marketStallQuiz: { quiz: any; answered: boolean; correct: boolean } | null =
 
 const MARKET_STALL_ITEMS: Array<{ id: string; name: string; desc: string; basePrice: () => number; grant: () => string }> = [
   { id: 'potion', name: 'きずぐすり', desc: 'HPを回復する 旅の基本どうぐ', basePrice: () => POTION_PRICE,
-    grant: () => { if (typeof consumables !== 'undefined') consumables.potion++; return 'きずぐすりを 買った！'; } },
+    grant: () => { if (typeof consumables !== 'undefined') consumables.potion++; if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪'); return 'きずぐすりを 買った！'; } },
   { id: 'mpPotion', name: 'MPのくすり', desc: 'MPを回復する。とくぎを たくさん使いたい時に', basePrice: () => MP_POTION_PRICE,
-    grant: () => { if (typeof consumables !== 'undefined') consumables.mpPotion++; return 'MPのくすりを 買った！'; } },
+    grant: () => { if (typeof consumables !== 'undefined') consumables.mpPotion++; if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:mpPotion', 'MPのくすり', 1, '🧪'); return 'MPのくすりを 買った！'; } },
   { id: 'revive', name: 'ふっかつのくすり', desc: '倒れた仲間を ふっかつさせる お守り', basePrice: () => REVIVE_PRICE,
-    grant: () => { if (typeof consumables !== 'undefined') consumables.revive++; return 'ふっかつのくすりを 買った！'; } },
+    grant: () => { if (typeof consumables !== 'undefined') consumables.revive++; if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:revive', 'ふっかつのくすり', 1, '🧪'); return 'ふっかつのくすりを 買った！'; } },
   { id: 'bait', name: 'えさ ×5', desc: '釣りに使う えさ 5こセット', basePrice: () => BAIT_REFILL_PRICE,
-    grant: () => { baitCount += BAIT_REFILL_AMOUNT; (window as any).baitCount = baitCount; return `えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`; } },
+    grant: () => { baitCount += BAIT_REFILL_AMOUNT; (window as any).baitCount = baitCount; if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('bait', '魚のえさ', BAIT_REFILL_AMOUNT, '🪱'); return `えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`; } },
 ];
 
 function marketStallPrice(base: number): number {
@@ -2001,6 +2006,7 @@ function finishMarket103Rush(): void {
   const rankCoins = ({ S: 300, A: 150, B: 50, C: 0 } as const)[rank];
   // 参加ボーナス+ランクボーナスのみ払う(売上そのものは払わない。102と同じ流儀)
   coins += 300 + rankCoins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(300 + rankCoins);
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   market103Sfx('goldChest');
   let bestLine = '';
@@ -2841,6 +2847,11 @@ function addShip101Fruit(berries: number, nuts: number): void {
   state.berries += berries;
   state.nuts += nuts;
   window.restoreCompostSaveState(state);
+  // 2026/12/11 追加(獲得台帳): 101の実りも入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+    (window as any).recordStageRunItem('berries', '野いちご', berries, '🍓');
+    (window as any).recordStageRunItem('harvest:nuts', '木の実', nuts, '🌰');
+  }
 }
 
 function ship101Toast(text: string): void {
@@ -3111,6 +3122,9 @@ function setupStage101Ship(): void {
     spawnTracked(lookout, 0, -3, 'cabin');
 
     spawnHealSpot(0, 2);
+    // 2026/12/11 追加(実機報告の横展開): 船の作り替えで仲良し2人組(カビパン海賊＋
+    // カビみかん砲手)の配置が抜けていたため、船室の西側に置く。
+    if (typeof spawnFriendlyPairAt === 'function') spawnFriendlyPairAt(101, 0, -14, 2);
     // 宝物庫の手前(船長の前)が対決の入口。既存のボスゲート→アリーナの流れを使う。
     spawnBossGate(0, -23, {
       label: 'カビカビ船長に 立ち向かいますか？',
@@ -3240,6 +3254,7 @@ function openShip101CaptainChest(mesh: any): void {
   const firstRun = !(typeof eventGardenProgress !== 'undefined' && eventGardenProgress && (eventGardenProgress as any).wreckClears > 0);
   if (firstRun) {
     if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potionMax', 'まんたんぐすり', 1, '🧪');
     addShip101Fruit(8, 6);
     ship101Toast('船長の宝箱を開けた！ まんたんぐすり×1 / 野いちご+8 / 木の実+6');
   } else {
@@ -3250,10 +3265,12 @@ function openShip101CaptainChest(mesh: any): void {
     } else if (roll < 0.75) {
       const coins = 700;
       if (typeof window.coins === 'number') window.coins += coins;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
       ship101Toast(`船長の宝箱を開けた！ 金貨の山だった！ +${coins}G`);
     } else {
       if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potionMax', 'まんたんぐすり', 1, '🧪');
       addShip101Fruit(2, 0);
       ship101Toast('船長の宝箱を開けた！ まんたんぐすり×1 / 野いちご+2');
     }
@@ -3337,6 +3354,7 @@ function updateShip101(_dt: number): void {
       } else {
         const coins = 40 + Math.floor(Math.random() * 51);
         if (typeof window.coins === 'number') window.coins += coins;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
         if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
         ship101Toast(`流れ着いた樽を開けた！ +${coins}G`);
       }
@@ -3402,6 +3420,7 @@ function grantShip101RankRewards(firstClear: boolean): string[] {
     ship101Run.chestOpened = true;
     ship101Sfx('goldChest');
     if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potionMax', 'まんたんぐすり', 1, '🧪');
     addShip101Fruit(8, 6);
     messages.push('船長の宝箱を開けた！ まんたんぐすり×1 / 野いちご+8 / 木の実+6');
   }
@@ -3413,6 +3432,7 @@ function grantShip101RankRewards(firstClear: boolean): string[] {
   } as const;
   const reward = table[rank];
   if (typeof window.coins === 'number') window.coins += reward.coins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(reward.coins);
   addShip101Fruit(reward.berries, reward.nuts);
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (typeof window.saveGame === 'function') window.saveGame(false);
@@ -3455,7 +3475,7 @@ function setupLateStageFloor1(no: number) {
     braidMaze(grid, cols, rows);
     if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
-    resetExploration(grid, t.mapLabel);
+    resetExploration(grid, t.mapLabel, 0, 0, [bossCell]);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -3547,7 +3567,7 @@ function setupLateStageFloor1(no: number) {
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
+      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2));
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。

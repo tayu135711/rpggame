@@ -39,22 +39,27 @@ function makeEnv() {
   const timers = new Map();
   let nextId = 1;
   const shown = [];
+  const shownLines = [];
+  const toasts = [];
   const sandbox = {
     console,
     window: { dialogueOpen: false },
+    party: [],
     storyFlags: {},
     islandOverlayOpen: false,
     openingCutscenePlaying: false,
     openedChestIds: new Set(),
-    STORY: { dexCompleteCelebration: [{ name: 'タケオ', text: 'おめでとう' }], islandMenuUnlockDex: [{ name: 'タケオ', text: '図鑑' }] },
+    STORY: { dexCompleteCelebration: [{ name: 'タケオ', text: 'おめでとう' }], dexCompleteCelebrationTakeoAway: [{ name: 'スイートポテト', text: 'おめでとう' }], islandMenuUnlockDex: [{ name: 'タケオ', text: '図鑑' }] },
     isIslandMenuOpen: () => false,
     getIslandGrowthStageCount: () => 0,
     updateIslandMenuUnlocks: () => {},
+    showToast: (m) => toasts.push(m),
     saveGame: () => {},
     // story.ts の showDialogueOnce と同じ振る舞い（既読なら即 onComplete、未読なら表示して既読化）
     showDialogueOnce: (flagKey, lines, onComplete) => {
       if (sandbox.storyFlags[flagKey]) { if (onComplete) onComplete(); return; }
       shown.push(flagKey);
+      shownLines.push(lines);
       sandbox.storyFlags[flagKey] = true;
       if (onComplete) onComplete();
     },
@@ -70,7 +75,7 @@ function makeEnv() {
       t.fn();
     }
   };
-  return { sandbox, api: sandbox.__api, shown, advanceAll, timers };
+  return { sandbox, api: sandbox.__api, shown, shownLines, toasts, advanceAll, timers };
 }
 
 console.log('\n[お祝い: セーブ切替後に誤発火しない]');
@@ -145,6 +150,28 @@ console.log('\n[メニュー解放チュートリアル: 通常の流れでは�
   api.checkIslandMenuUnlockTutorials();
   advanceAll();
   check('チュートリアルが表示される', shown.includes('seenMenuUnlockDex'), shown.join(','));
+}
+
+console.log('\n[タケオ不在時の話者切り替え]');
+{
+  const { sandbox, api, shownLines, toasts, advanceAll } = makeEnv();
+  sandbox.storyFlags = { seenTakeoCurseAftermath: true };
+  sandbox.openedChestIds = new Set(['tutorial:village1:done']);
+  sandbox.islandOverlayOpen = true;
+  api.checkIslandMenuUnlockTutorials();
+  advanceAll();
+  check('メニュー解放案内はシステム案内になる', shownLines.length === 0
+    && toasts.some(m => m.includes('ずかん'))
+    && sandbox.storyFlags.seenMenuUnlockDex === true);
+}
+{
+  const { sandbox, api, shownLines, advanceAll } = makeEnv();
+  sandbox.storyFlags = { dexCompleteCelebrationPending: true, seenTakeoCurseAftermath: true };
+  sandbox.islandOverlayOpen = true;
+  api.checkDexCompleteCelebration();
+  advanceAll();
+  check('図鑑お祝いはタケオ不在用シーンになる', shownLines.length === 1
+    && shownLines[0].every(l => l.name === 'スイートポテト'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

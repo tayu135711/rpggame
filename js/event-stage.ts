@@ -350,7 +350,15 @@ function giveFishToTakeo(): void {
   // 解放済みフラグで判定する(旧条件で解放済みのセーブに解放の台詞を出し直さない)
   const wasUnlocked = !!eventGardenProgress.fishGrudgeUnlocked;
   const justUnlocked = !wasUnlocked && total >= FISH_GRUDGE_UNLOCK_FISH;
-  if (justUnlocked) eventGardenProgress.fishGrudgeUnlocked = true;
+  if (justUnlocked) {
+    eventGardenProgress.fishGrudgeUnlocked = true;
+    // 2026/12/11 修正: この会話で解放を伝えたので、島帰還時の解放通知で
+    // 同じ105をもう一度知らせない。イベントタブのNEWバッジだけ残す。
+    if (typeof storyFlags !== 'undefined') {
+      storyFlags.seenEventUnlock105 = true;
+      storyFlags.eventUnlockBadgePending = true;
+    }
+  }
   if (typeof window.saveGame === 'function') window.saveGame(false);
   const lines: any[] = [
     { name: 'タケオ', text: `ありがとう！ ${given}ぴき もらったぞ（合計 ${total}ぴき）` },
@@ -522,6 +530,8 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
   const compostState = typeof window.getCompostSaveState === 'function'
     ? window.getCompostSaveState()
     : { berries: 0, nuts: 0, growth: 0 };
+  const initialBerries = compostState.berries || 0;
+  const initialNuts = compostState.nuts || 0;
   const base = firstClear ? t.first : t.repeat;
   let coins = scaleCoinForEvent(base.coins);
   compostState.berries += base.berries;
@@ -561,6 +571,12 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
   if (typeof window.coins === 'number') window.coins += coins;
+  // 2026/12/11 追加(獲得台帳): イベントクリア報酬を入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+    (window as any).recordStageRunItem('berries', '野いちご', (compostState.berries || 0) - initialBerries, '🍓');
+    (window as any).recordStageRunItem('harvest:nuts', '木の実', (compostState.nuts || 0) - initialNuts, '🌰');
+  }
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (typeof window.saveGame === 'function') window.saveGame(false);
   return { firstClear, messages };

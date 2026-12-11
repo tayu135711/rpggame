@@ -297,25 +297,13 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
     check(`${label}: 回廊入口へ到達できる`, !!corridor && ledger.dist[corridor.r][corridor.c] >= 0);
   }
 
-  // モンスター会話(相方は開いている隣セルへ)
+  // モンスター会話(2026/12/11 変更: 相方は pairA と同じセルのすぐ隣に置く。
+  // 距離の実測は test_friendly_duo_distance.js が全ステージ・全階で見る)
   const dialogue = ledger.pick('dialogue', { preferDeadEnd: true, bandMin: 0.1, minSeparation: 2, minDistFromStart: 2 });
   check(`${label}: モンスター会話へ到達できる`, !!dialogue && ledger.dist[dialogue.r][dialogue.c] >= 0);
   if (dialogue) {
-    const cell = grid[dialogue.r][dialogue.c];
-    const dirs = [
-      { open: !cell.walls.E, dr: 0, dc: 1 }, { open: !cell.walls.W, dr: 0, dc: -1 },
-      { open: !cell.walls.S, dr: 1, dc: 0 }, { open: !cell.walls.N, dr: -1, dc: 0 },
-    ];
-    let pairOk = false, pairTried = false;
-    for (const d of dirs) {
-      if (!d.open) continue;
-      const nr = dialogue.r + d.dr, nc = dialogue.c + d.dc;
-      if (!ledger.walkable(nr, nc)) continue;
-      pairTried = true;
-      // 相方は開いている隣セルのどれかに置ければよい(実コードは同じセル内に並ぶ)
-      if (ledger.claim(nr, nc, 'dialogue-pair')) { pairOk = true; break; }
-    }
-    check(`${label}: 会話の相方は歩行可能な隣セルに置ける`, pairTried && pairOk);
+    check(`${label}: 会話の相方は同じセル内に並べる(追加のセル確保なし)`,
+      ledger.walkable(dialogue.r, dialogue.c) && ledger.ownerAt(dialogue.r, dialogue.c) === 'dialogue');
   }
 
   // 敵(数は現行どおり)
@@ -691,6 +679,355 @@ console.log('--- 配線の静的チェック ---');
   check('プリンの床: 見た目のビルダーがある', read('js/models-scenery.ts').includes('function buildPuddingFloor'));
   const pkg = JSON.parse(read('package.json'));
   check('package.json の test に組み込まれている', pkg.scripts.test.includes('node test/test_maze_placement.js'));
+}
+
+console.log('--- 配置物の重なり機械検出 (2026/12/11 追加) ---');
+{
+  // 実機スクリーンショット(ステージ7・2階)で見つかった重なりの再発防止:
+  //  - 偽の出口がボス門セル、大群が固定宝箱セルへ重なっていた
+  //    (ブレイド前の最奥セルで決まる実ゴールと、ブレイド後の最奥のずれ)
+  //  - 飾り(岩の集まり等)が壁へめり込んでいた
+  //  - 門前に配置物が置かれて門と重なって見えた
+  const cheb = (r1, c1, r2, c2) => Math.max(Math.abs(r1 - r2), Math.abs(c1 - c2));
+  const cellXFor = (cols, cell) => (c) => (c - (cols - 1) / 2) * cell;
+  const cellZFor = (rows, cell) => (r) => (r - (rows - 1) / 2) * cell;
+
+  // (1) decorJitterAxis: ずらし量が壁面・セル境界を越えない
+  {
+    const seq = [0, 0.999999, 0.5, 0.25, 0.75];
+    let si = 0;
+    const fakeMath = { floor: Math.floor, min: Math.min, max: Math.max, abs: Math.abs, random: () => seq[(si++) % seq.length] };
+    const jitter = loadActualFunction('js/maze-generate.ts', 'decorJitterAxis', {
+      window: { CELL: 4, WALL_THICKNESS: 0.5 }, Math: fakeMath,
+    }).invoke;
+    const mkGrid = (wall) => [[0, 1, 2], [0, 1, 2], [0, 1, 2]].map(row => row.map(() => ({
+      visited: true, walls: { N: wall, S: wall, E: wall, W: wall },
+    })));
+    let okWall = true, okOpen = true;
+    for (let i = 0; i < 40; i++) {
+      const ox = jitter(mkGrid(true), 1, 1, 'x', 1.5, 1.05);
+      const oz = jitter(mkGrid(true), 1, 1, 'z', 1.5, 1.05);
+      if (Math.abs(ox) > 4 / 2 - 0.25 - 1.05 - 0.04 + 1e-9) okWall = false;
+      if (Math.abs(oz) > 4 / 2 - 0.25 - 1.05 - 0.04 + 1e-9) okWall = false;
+      const px = jitter(mkGrid(false), 1, 1, 'x', 1.5, 1.05);
+      if (Math.abs(px) > 4 / 2 - 1.05 - 0.04 + 1e-9) okOpen = false;
+    }
+    check('decorJitterAxis: 壁側へ半径+余白を超えて寄らない', okWall);
+    check('decorJitterAxis: 開いた側でもセル境界を越えない', okOpen);
+  }
+
+  // (2) 驚き要素・夜の宝箱・動くチョコ壁: 実ゴール/固定宝箱の近くへ置かれない
+  {
+    const cellToWorldX = loadActualFunction('js/maze-render.ts', 'cellToWorldX', { window: { MAZE_COLS: 9, CELL: 5 } }).invoke;
+    const cellToWorldZ = loadActualFunction('js/maze-render.ts', 'cellToWorldZ', { window: { MAZE_ROWS: 9, CELL: 5 } }).invoke;
+    const findWalledEdges = loadActualFunction('js/maze-generate.ts', 'findSurpriseWalledEdges', { surpriseIsNearHotspot, surpriseReachableCells }).invoke;
+    const findDeadEnds = loadActualFunction('js/maze-generate.ts', 'findSurpriseDeadEnds', { surpriseIsNearHotspot, surpriseReachableCells }).invoke;
+    const findOpenCells = loadActualFunction('js/maze-generate.ts', 'findSurpriseOpenCells', { surpriseIsNearHotspot, surpriseReachableCells }).invoke;
+    const surprisePick = loadActualFunction('js/maze-generate.ts', 'surprisePick').invoke;
+    const floorIdxFromLabel = loadActualFunction('js/maze-generate.ts', 'surpriseFloorIdxFromLabel').invoke;
+    const eventKind = loadActualFunction('js/maze-generate.ts', 'surpriseEventKindForFloor').invoke;
+    const edgePos = loadActualFunction('js/maze-generate.ts', 'movingChocoWallEdgePosition', {
+      cellToWorldX, cellToWorldZ, window: { CELL: 5 },
+    }).invoke;
+    const conflictsBelt = loadActualFunction('js/maze-generate.ts', 'chocoRiverConflictsBelt', { window: {} }).invoke;
+
+    const rec = { mimic: [], pit: [], river: [], fake: [], candy: [], chest: [] };
+    const swarmZones = [];
+    const surpriseGlobals = {
+      window: { MAZE_COLS: 9, MAZE_ROWS: 9, CELL: 5, setupStage7Floor2: () => {}, setupStage3Floor2: () => {}, setupStage5Floor2: () => {} },
+      currentStageNo: 7, isCurrentVillage: false,
+      SURPRISE_STAGES: [2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16],
+      CHOCO_RIVER_MAX_CELLS: 4,
+      chocoRiverBeltDirs: null,
+      clearSurpriseElements: () => { swarmZones.length = 0; },
+      surpriseFloorIdxFromLabel: floorIdxFromLabel,
+      findFarthestCell,
+      findSurpriseWalledEdges: findWalledEdges,
+      findSurpriseDeadEnds: findDeadEnds,
+      findSurpriseCorridorCells,
+      findSurpriseRiverCorridors,
+      findSurpriseRiverSegments,
+      findSurpriseOpenCells: findOpenCells,
+      surprisePick,
+      movingChocoWallEdgePosition: edgePos,
+      validateChocoRiverPlacement,
+      chocoRiverConflictsBelt: conflictsBelt,
+      surpriseEventKindForFloor: eventKind,
+      surpriseHasFloor2: (n) => [2, 3, 5, 6, 7, 8].includes(n),
+      cellToWorldX, cellToWorldZ,
+      swarmZones,
+      spawnWallMimicDisguise: (x, z, axis, pick) => rec.mimic.push(pick),
+      spawnPitfallTile: (x, z, r, c) => rec.pit.push({ r, c }),
+      spawnChocoRiver: (cx, cz, axis, dirSign, len, cells) => rec.river.push(...cells),
+      spawnFakeExit: (x, z, kind, r, c) => rec.fake.push({ r, c, kind }),
+      spawnCandyHouse: (x, z, r, c) => rec.candy.push({ r, c }),
+      getGameTimeSlot: () => 'evening',
+      getGameDayKey: () => '2026-12-11',
+      spawnChest: (x, z, golden, id) => { rec.chest.push({ x, z, id }); return true; },
+    };
+    const spawnSurprise = loadActualFunction('js/maze-generate.ts', 'spawnSurpriseElementsForStage', surpriseGlobals);
+    const spawnNight = loadActualFunction('js/maze-generate.ts', 'spawnNightChestForStage', surpriseGlobals).invoke;
+    const chocoCandidates = loadActualFunction('js/maze-generate.ts', 'findMovingChocoWallCandidates', { findFarthestCell }).invoke;
+
+    const secondFarthest = (grid, cols, rows, goal) => {
+      // findFarthestCell と同じ距離で、ゴールを除いた最遠セル(固定宝箱の決め方)
+      const dist = grid.map(row => row.map(() => -1));
+      const open = (r, c, nr, nc) => {
+        const a = grid[r][c], b = grid[nr][nc];
+        if (nr === r - 1) return !a.walls.N && !b.walls.S;
+        if (nr === r + 1) return !a.walls.S && !b.walls.N;
+        if (nc === c - 1) return !a.walls.W && !b.walls.E;
+        return !a.walls.E && !b.walls.W;
+      };
+      dist[0][0] = 0; const q = [[0, 0]];
+      while (q.length) {
+        const [r, c] = q.shift();
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || dist[nr][nc] !== -1) continue;
+          if (!open(r, c, nr, nc)) continue;
+          dist[nr][nc] = dist[r][c] + 1; q.push([nr, nc]);
+        }
+      }
+      let best = { r: 0, c: 0, d: -1 };
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        if (r === goal.r && c === goal.c) continue;
+        if (dist[r][c] > best.d) best = { r, c, d: dist[r][c] };
+      }
+      return best;
+    };
+
+    let surpriseBad = [], nightBad = [], chocoBad = [], shiftedCases = 0, placedCounts = { fake: 0, swarm: 0, candy: 0 };
+    for (const stageNo of [3, 5, 7, 8]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const cols = 9, rows = 9;
+        const gen = loadActualFunction('js/maze-generate.ts', 'generateMaze', {
+          window: {}, currentMazeRooms: [], Math: mathWithRandom(mulberry32(seed * 1000 + stageNo)),
+        }).invoke;
+        const braid = loadActualFunction('js/maze-generate.ts', 'braidMaze', {
+          window: { MAZE_BRAID_CHANCE: 0.2 }, Math: mathWithRandom(mulberry32(seed * 77 + stageNo)),
+        }).invoke;
+        const grid = gen(cols, rows, {});
+        // 実ステージと同じ順序: ブレイド前に実ゴール/固定宝箱を決め、ブレイド後に驚き要素を置く
+        const bossCell = findFarthestCell(grid, cols, rows, 0, 0);
+        const deepCell = secondFarthest(grid, cols, rows, bossCell);
+        braid(grid, cols, rows);
+        const farAfter = findFarthestCell(grid, cols, rows, 0, 0);
+        if (farAfter.r !== bossCell.r || farAfter.c !== bossCell.c) shiftedCases++;
+        const hotspots = [bossCell, deepCell];
+        rec.mimic = []; rec.pit = []; rec.river = []; rec.fake = []; rec.candy = []; rec.chest = [];
+        spawnSurprise.context.currentStageNo = stageNo;
+        spawnSurprise.context.foodRain = null;
+        spawnSurprise.invoke(grid, 0, 0, '2かい', hotspots);
+        placedCounts.fake += rec.fake.length;
+        placedCounts.swarm += swarmZones.length;
+        placedCounts.candy += rec.candy.length;
+        const cells = [
+          ...rec.pit.map(p => ({ ...p, what: 'pitfall' })),
+          ...rec.river.map(p => ({ ...p, what: 'river' })),
+          ...rec.fake.map(p => ({ ...p, what: 'fakeExit' })),
+          ...rec.candy.map(p => ({ ...p, what: 'candyHouse' })),
+          ...swarmZones.map(p => ({ r: p.r, c: p.c, what: 'swarm' })),
+        ];
+        for (const m of rec.mimic) {
+          cells.push({ r: m.r, c: m.c, what: 'mimic' });
+          cells.push(m.dir === 'E' ? { r: m.r, c: m.c + 1, what: 'mimic' } : { r: m.r + 1, c: m.c, what: 'mimic' });
+        }
+        const rain = spawnSurprise.context.foodRain;
+        if (rain && rain.cells) for (const p of rain.cells) cells.push({ ...p, what: 'foodRain' });
+        for (const cell of cells) {
+          for (const h of hotspots) {
+            if (cheb(cell.r, cell.c, h.r, h.c) < 2) surpriseBad.push(`S${stageNo} seed${seed} ${cell.what}@${cell.r},${cell.c} vs hotspot ${h.r},${h.c}`);
+          }
+        }
+        // 夜の宝箱
+        spawnNight(grid, 0, 0, '2かい', hotspots);
+        for (const ch of rec.chest) {
+          const cc = Math.round(ch.x / 5 + (cols - 1) / 2), rr = Math.round(ch.z / 5 + (rows - 1) / 2);
+          for (const h of hotspots) if (cheb(rr, cc, h.r, h.c) < 2) nightBad.push(`S${stageNo} seed${seed} night@${rr},${cc}`);
+        }
+        // 動くチョコ壁の候補
+        for (const cd of chocoCandidates(grid, cols, rows, 0, 0, hotspots)) {
+          const other = cd.dir === 'E' ? { r: cd.r, c: cd.c + 1 } : { r: cd.r + 1, c: cd.c };
+          for (const h of hotspots) {
+            if (cheb(cd.r, cd.c, h.r, h.c) < 2 || cheb(other.r, other.c, h.r, h.c) < 2) {
+              chocoBad.push(`S${stageNo} seed${seed} choco@${cd.r},${cd.c}${cd.dir}`);
+            }
+          }
+        }
+      }
+    }
+    check('驚き要素が実ゴール/固定宝箱の近く(チェビシェフ距離2未満)に置かれない',
+      surpriseBad.length === 0, surpriseBad.slice(0, 5).join(' / '));
+    check('夜の宝箱が実ゴール/固定宝箱の近くに置かれない', nightBad.length === 0, nightBad.slice(0, 5).join(' / '));
+    check('動くチョコ壁の候補が実ゴール/固定宝箱に触れる辺にない', chocoBad.length === 0, chocoBad.slice(0, 5).join(' / '));
+    check('走査でブレイド前後の最奥ずれケースを含んでいる', shiftedCases > 0, `shifted=${shiftedCases}`);
+    check('走査で驚き要素が実際に配置されている(空振りでない)',
+      placedCounts.fake + placedCounts.swarm + placedCounts.candy > 0, JSON.stringify(placedCounts));
+  }
+
+  // (3) 台帳: 門前の予約と、偽の出口の取り込み(記録セル欠落時の座標フォールバック)
+  {
+    const cellToWorldX = loadActualFunction('js/maze-render.ts', 'cellToWorldX', { window: { MAZE_COLS: 9, CELL: 5 } }).invoke;
+    const cellToWorldZ = loadActualFunction('js/maze-render.ts', 'cellToWorldZ', { window: { MAZE_ROWS: 9, CELL: 5 } }).invoke;
+    const placementCellFromWorld = loadActualFunction('js/maze-generate.ts', 'placementCellFromWorld', { window: { CELL: 5 } }).invoke;
+    const gen = loadActualFunction('js/maze-generate.ts', 'generateMaze', {
+      window: {}, currentMazeRooms: [], Math: mathWithRandom(mulberry32(4242)),
+    }).invoke;
+    const grid = gen(9, 9, {});
+    const goal = findFarthestCell(grid, 9, 9, 0, 0);
+    // 偽の出口が記録セル(0,0)のまま置かれた旧状態を再現する
+    let fakeCell = null;
+    for (let r = 0; r < 9 && !fakeCell; r++) for (let c = 0; c < 9 && !fakeCell; c++) {
+      if ((r !== 0 || c !== 0) && !(r === goal.r && c === goal.c) && cheb(r, c, goal.r, goal.c) >= 3) fakeCell = { r, c };
+    }
+    const begin = loadActualFunction('js/maze-generate.ts', 'beginMazePlacement', {
+      createPlacementLedger, placementCellFromWorld, cellToWorldX, cellToWorldZ,
+      stageDecorations: [], mysteryElders: [], pitfalls: [], swarmZones: [],
+      fakeExits: [{ x: cellToWorldX(fakeCell.c), z: cellToWorldZ(fakeCell.r), r: 0, c: 0 }],
+      candyHouses: [], chocoRivers: [], chests: [],
+    }).invoke;
+    const ledger = begin(grid, 9, 9, goal);
+    check('偽の出口のセルが座標から台帳へ取り込まれる', ledger.ownerAt(fakeCell.r, fakeCell.c) === 'surprise',
+      `owner=${ledger.ownerAt(fakeCell.r, fakeCell.c)}`);
+    const gc = grid[goal.r][goal.c];
+    const approaches = [
+      { open: !gc.walls.N, r: goal.r - 1, c: goal.c }, { open: !gc.walls.S, r: goal.r + 1, c: goal.c },
+      { open: !gc.walls.E, r: goal.r, c: goal.c + 1 }, { open: !gc.walls.W, r: goal.r, c: goal.c - 1 },
+    ].filter(d => d.open);
+    check('門(ゴール)の開いた隣セルが門前として予約される',
+      approaches.length > 0 && approaches.every(d => ledger.ownerAt(d.r, d.c) === 'reserved'),
+      approaches.map(d => `${d.r},${d.c}:${ledger.ownerAt(d.r, d.c)}`).join(' '));
+    const reservedCell = approaches[0];
+    ledger.claimFixed(reservedCell.r, reservedCell.c, 'chest-fixed');
+    check('門前予約は固定宝箱の claimFixed で上書きできる(競合にならない)',
+      ledger.ownerAt(reservedCell.r, reservedCell.c) === 'chest-fixed' && ledger.validate().length === 0,
+      ledger.validate().join(' / '));
+    check('門前予約後もゴールへ到達できる', ledger.dist[goal.r][goal.c] === ledger.goalDist && ledger.goalDist > 0);
+  }
+
+  // (4) 飾りのフットプリント走査: 壁へのめり込みと配置物同士の交差がない
+  {
+    const claimRadius = (owner) => owner === 'goal' ? 1.7
+      : (owner === 'chest' || owner === 'chest-fixed' || owner === 'chest-night') ? 0.8
+      : (owner === 'enemy' || owner === 'enemy-tutorial') ? 1.0
+      : owner === 'heal' ? 1.3 : owner === 'surprise' ? 1.2 : 1.0;
+    const runScan = (cell, cols, rows, seed) => {
+      const gen = loadActualFunction('js/maze-generate.ts', 'generateMaze', {
+        window: {}, currentMazeRooms: [], Math: mathWithRandom(mulberry32(seed)),
+      }).invoke;
+      const grid = gen(cols, rows, {});
+      const goal = findFarthestCell(grid, cols, rows, 0, 0);
+      const cellToWorldX = loadActualFunction('js/maze-render.ts', 'cellToWorldX', { window: { MAZE_COLS: cols, CELL: cell } }).invoke;
+      const cellToWorldZ = loadActualFunction('js/maze-render.ts', 'cellToWorldZ', { window: { MAZE_ROWS: rows, CELL: cell } }).invoke;
+      const placementCellFromWorld = loadActualFunction('js/maze-generate.ts', 'placementCellFromWorld', { window: { CELL: cell } }).invoke;
+      const begin = loadActualFunction('js/maze-generate.ts', 'beginMazePlacement', {
+        createPlacementLedger, placementCellFromWorld, cellToWorldX, cellToWorldZ,
+        stageDecorations: [], mysteryElders: [], pitfalls: [], swarmZones: [],
+        fakeExits: [], candyHouses: [], chocoRivers: [], chests: [],
+      }).invoke;
+      const ledger = begin(grid, cols, rows, goal);
+      ledger.claimFixed(goal.r, goal.c, 'goal');
+      const deep = (() => {
+        let best = { r: 0, c: 0, d: -1 };
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          if (r === goal.r && c === goal.c) continue;
+          if (ledger.isClaimed(r, c)) continue;
+          if (ledger.dist[r][c] > best.d) best = { r, c, d: ledger.dist[r][c] };
+        }
+        return best;
+      })();
+      ledger.claimFixed(deep.r, deep.c, 'chest-fixed');
+      for (let i = 0; i < 2; i++) ledger.pick('chest', { bandMin: 0.25, minSeparation: 2, minDistFromStart: 3 });
+      ledger.pick('heal', { minSeparation: 1 });
+      for (let i = 0; i < 8; i++) ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+
+      const decorMath = {
+        floor: Math.floor, min: Math.min, max: Math.max, abs: Math.abs, hypot: Math.hypot, PI: Math.PI,
+        random: mulberry32(seed * 31 + 7),
+      };
+      const stageDecorations = [];
+      const scatter = loadActualFunction('js/maze-generate.ts', 'scatterMazeDecorations', {
+        window: { CELL: cell, WALL_THICKNESS: 0.5, scene: { add: () => {} } },
+        THREE: { Box3: class { setFromObject(obj) { return obj.__box; } } },
+        stageDecorations, currentPlacementLedger: ledger, cellToWorldX, cellToWorldZ, Math: decorMath,
+      }).invoke;
+      const radii = [0.5, 0.85, 1.06, 1.3];
+      let bi = 0;
+      const buildFn = () => {
+        const rad = radii[(bi++) % radii.length];
+        return {
+          __box: { min: { x: -rad, z: -rad }, max: { x: rad, z: rad } },
+          userData: {}, scale: { set: () => {} }, rotation: {},
+          position: { x: 0, z: 0, set(x, y, z) { this.x = x; this.z = z; } },
+          __rad: rad,
+        };
+      };
+      scatter(grid, cols, rows, buildFn, { density: 1.0, scaleRange: [1, 1] });
+
+      const wallFaceDist = cell / 2 - 0.25;
+      const problems = [];
+      const placed = stageDecorations.map(o => ({ x: o.position.x, z: o.position.z, r: o.__rad }));
+      for (const d of placed) {
+        const cc = Math.round(d.x / cell + (cols - 1) / 2), rr = Math.round(d.z / cell + (rows - 1) / 2);
+        const cx = cellXFor(cols, cell)(cc), cz = cellZFor(rows, cell)(rr);
+        const w = grid[rr][cc].walls;
+        if (w.E && (cx + wallFaceDist) - d.x < d.r - 1e-9) problems.push(`wallE@${rr},${cc}`);
+        if (w.W && d.x - (cx - wallFaceDist) < d.r - 1e-9) problems.push(`wallW@${rr},${cc}`);
+        if (w.S && (cz + wallFaceDist) - d.z < d.r - 1e-9) problems.push(`wallS@${rr},${cc}`);
+        if (w.N && d.z - (cz - wallFaceDist) < d.r - 1e-9) problems.push(`wallN@${rr},${cc}`);
+        if (ledger.ownerAt(rr, cc) !== 'decor') problems.push(`unclaimed@${rr},${cc}:${ledger.ownerAt(rr, cc)}`);
+      }
+      for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+        const a = placed[i], b = placed[j];
+        if (Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r + 0.05 - 1e-9) problems.push(`decor-decor ${i}-${j}`);
+      }
+      const claims = ledger.claimsList().filter(cl => cl.owner !== 'decor' && cl.owner !== 'reserved' && cl.owner !== 'start');
+      for (const d of placed) {
+        for (const cl of claims) {
+          const nx = cellXFor(cols, cell)(cl.c), nz = cellZFor(rows, cell)(cl.r);
+          if (Math.hypot(nx - d.x, nz - d.z) < claimRadius(cl.owner) + d.r + 0.05 - 1e-9) {
+            problems.push(`decor-${cl.owner}@${cl.r},${cl.c}`);
+          }
+        }
+      }
+      // 配置物同士(台帳の確保セル)のフットプリント交差
+      const fps = claims.map(cl => ({ x: cellXFor(cols, cell)(cl.c), z: cellZFor(rows, cell)(cl.r), r: claimRadius(cl.owner), owner: cl.owner }));
+      for (let i = 0; i < fps.length; i++) for (let j = i + 1; j < fps.length; j++) {
+        const a = fps[i], b = fps[j];
+        if (Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r - 1e-9) problems.push(`claim-claim ${a.owner}-${b.owner}`);
+      }
+      return { problems, placedCount: placed.length, goalOk: ledger.dist[goal.r][goal.c] === ledger.goalDist };
+    };
+    let allProblems = [], totalPlaced = 0, allGoalOk = true;
+    for (const [cell, cols, rows, seed] of [[5, 9, 9, 11], [5, 9, 9, 12], [4, 11, 11, 21], [4, 11, 11, 22], [4, 15, 15, 31]]) {
+      const res = runScan(cell, cols, rows, seed);
+      allProblems = allProblems.concat(res.problems.map(p => `cell${cell} seed${seed} ${p}`));
+      totalPlaced += res.placedCount;
+      allGoalOk = allGoalOk && res.goalOk;
+    }
+    check('飾りのフットプリントが壁へめり込まず配置物と交差しない(全走査)',
+      allProblems.length === 0, allProblems.slice(0, 6).join(' / '));
+    check('フットプリント走査で飾りが実際に配置されている', totalPlaced > 0, `placed=${totalPlaced}`);
+    check('フットプリント走査後もゴールへ到達できる', allGoalOk);
+  }
+
+  // (5) 配線の静的チェック
+  {
+    const gen = read('js/maze-generate.ts');
+    check('驚き要素の配置が実ゴール情報(hotspots)を受け取る',
+      gen.includes('function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0, stageLabel: string = \'\', hotspots'));
+    check('夜の宝箱と動くチョコ壁も hotspots を受け取る',
+      gen.includes('function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: number, stageLabel: string, hotspots')
+      && gen.includes('function findMovingChocoWallCandidates(grid: MazeCell[][], cols: number, rows: number, startR: number = 0, startC: number = 0, hotspots'));
+    check('resetExploration が hotspots を渡す',
+      read('js/maze-render.ts').includes('spawnSurpriseElementsForStage(grid, startR, startC, stageLabel, hotspots)'));
+    check('偽の出口が実セルを記録する', gen.includes("spawnFakeExit(cellToWorldX(fakePick.c), cellToWorldZ(fakePick.r), kind, fakePick.r, fakePick.c)"));
+    check('飾りのずらし制限(decorJitterAxis)がステージ側で使われている',
+      ['js/maze-stage1.ts', 'js/maze-stage3.ts', 'js/maze-stage7.ts', 'js/maze-stage8.ts'].every(f => read(f).includes('decorJitterAxis(grid, r, c')));
+    check('動くチョコ壁の天板が壁の上端へ食い込む高さになっている',
+      gen.includes('cap.position.y = wallH - 0.475'));
+  }
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

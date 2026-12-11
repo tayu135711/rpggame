@@ -562,6 +562,30 @@ function getSkillTargetLabel(skill: SkillDef): string {
 window.getSkillTargetLabel = getSkillTargetLabel;
 
 /**
+ * 2026/12/11 追加(確率表示・ユーザー要望): とくぎパネルに出す付与確率の短い表示。
+ * 数字は判定と同じ定義 (config.ts の formatSkillProcLabel /
+ * formatUltimateProcLabel) から取る。専用装備の上乗せ (もちもちお守り・
+ * あんこの手裏剣) は実際の判定と同じ applySignatureSkillAdjust を通すため、
+ * 装備で確率が上がったぶんも表示に反映される。
+ * 仲間になったボスの必殺技 (第1のとくぎ) は typeRef 側の確率を出す。
+ * 協力では必殺の追加効果が無い (スナップショットの技だけが判定される) ため、
+ * 協力の味方には技定義側の確率だけを出す。
+ */
+function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: boolean): string {
+  if (isUltimate && !(fighter as any).isCoopFighter) {
+    return (typeof window.formatUltimateProcLabel === 'function')
+      ? window.formatUltimateProcLabel(fighter.typeRef as Record<string, unknown>)
+      : '';
+  }
+  const effSkill: SkillDef = (typeof applySignatureSkillAdjust === 'function')
+    ? applySignatureSkillAdjust(fighter, skill) : skill;
+  return (typeof window.formatSkillProcLabel === 'function')
+    ? window.formatSkillProcLabel(effSkill)
+    : '';
+}
+window.getSkillPanelProcLabel = getSkillPanelProcLabel;
+
+/**
  * 2026/12/03 追加(da): とくぎパネルの表示上書き。ボス級の仲間の第2のとくぎ(属性とくぎ)を
  * 使うときだけセットする。パネルの選択リストで第1のとくぎ(必殺技)を選び直すと null に戻る。
  */
@@ -595,11 +619,14 @@ function renderSkillChoiceList(): void {
     const cost = c.skill.mpCost || 0;
     const short = (fighter.mp || 0) < cost;
     const selected = c.isSecond ? !!skillPanelSkillOverride : !skillPanelSkillOverride;
+    // 2026/12/11 追加(確率表示): 選ぶ前に付与確率が分かるよう行にも出す
+    const procLabel = getSkillPanelProcLabel(fighter, c.skill, !c.isSecond);
     return `<button type="button" class="btn skill-choice-btn${selected ? ' selected' : ''}${short ? ' mp-short' : ''}" data-skill-choice="${c.isSecond ? 'second' : 'primary'}" aria-pressed="${selected ? 'true' : 'false'}">`
       + `<span class="skill-choice-mark" aria-hidden="true">▶</span>`
       + `<span class="skill-choice-tag">${c.tag}</span>`
       + `<span class="skill-choice-name">${escapeHtml(c.skill.name)}</span>`
       + `<span class="skill-choice-target">${getSkillTargetLabel(c.skill)}</span>`
+      + (procLabel ? `<span class="skill-choice-proc">${escapeHtml(procLabel)}</span>` : '')
       + `<span class="skill-choice-mp">MP ${cost}</span>`
       + `</button>`;
   }).join('');
@@ -627,7 +654,13 @@ function renderSkillPanel(): void {
   const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
   // 2026/12/09 修正(実機動画の指摘対応): 「【対象：〇〇】」の途中で折り返さないよう、
   // 対象の部分だけ改行しない span に入れる
-  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>`;
+  // 2026/12/11 追加(確率表示・ユーザー要望): 確率で効く技は対象の右に
+  // 付与確率を短く出す (【40%】【対象ごとに 85%】【必中】等)。
+  // 説明文の確率の記述はそのまま残し、こちらは一目で分かる要約にする。
+  const isUltimateSkill = !skillPanelSkillOverride && !!(activeFighter.typeRef && activeFighter.typeRef.bodySlam);
+  const procLabel = getSkillPanelProcLabel(activeFighter, skill, isUltimateSkill);
+  const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
+  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>${procTag}`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
@@ -2142,11 +2175,13 @@ function unlockNextStageAndSave(): void {
   if (isFirstClearRecord && currentStageNo != null && currentStageNo >= 1 && currentStageNo <= 17) {
     if (typeof window.diamonds !== 'undefined') {
       window.diamonds += 1;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunDiamonds === 'function') (window as any).recordStageRunDiamonds(1);
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
       if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
     }
     if (typeof window.stageProofs !== 'undefined') {
       window.stageProofs += 1;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunProofs === 'function') (window as any).recordStageRunProofs(1);
       if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
     }
   }
@@ -2387,6 +2422,7 @@ function runTrainerVictory(e: any): void {
     const scaled = (typeof (window as any).scaleCoinReward === 'function')
       ? (window as any).scaleCoinReward(prizeCoins) : prizeCoins;
     if (typeof window.coins === 'number') window.coins += scaled;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(scaled);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.addCompostBerries === 'function') window.addCompostBerries(2);
     if (typeof window.saveGame === 'function') window.saveGame(false);
@@ -2496,6 +2532,7 @@ function runBossVictorySequence(captured: boolean): void {
     }
     if (currentStageNo === 5 && typeof window.gainExp === 'function' && typeof window.getPlayerFighters === 'function') {
       const TRAINING_BONUS_EXP = 200;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunExp === 'function') (window as any).recordStageRunExp(TRAINING_BONUS_EXP);
       window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
       log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
       if (typeof window.showToast === 'function') window.showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
@@ -2528,7 +2565,9 @@ function runBossVictorySequence(captured: boolean): void {
     // 「仲間全員で喜ぶ一幕→リザルト」用の保留データを置く。保存・解放の処理は
     // 上の unlockNextStageAndSave で完了済みで、演出側はこのデータを消費するだけ
     // (演出を途中で閉じてもクリア処理が二重に走ることはない)。
-    // 戦利品は宝箱を開けたときに openChest がここへ足す。宝箱なし/入手済みの場合は空のまま。
+    // 2026/12/11 変更(獲得台帳): 戦利品は宝箱の中身だけではなく、この入場中の
+    // 獲得全部(コイン・経験値・捕獲・宝箱・レベルアップ・図鑑など)を台帳から出す。
+    // 宝箱を開けたあとと島帰還の結果表示時点で台帳から集計し直すため、ここでは仮置き。
     {
       const stageList: any[] = (window as any).STAGES || [];
       const stageDef = stageList.find((s: any) => s.no === currentStageNo);
@@ -2538,7 +2577,8 @@ function runBossVictorySequence(captured: boolean): void {
       (window as any).pendingStageClearCelebration = {
         stageNo: currentStageNo,
         stageName: stageDef ? stageDef.name : (eventStageNames[currentStageNo as number] || ''),
-        loot: [] as any[],
+        loot: (typeof window !== 'undefined' && typeof (window as any).buildStageRunLootEntries === 'function'
+          ? (window as any).buildStageRunLootEntries() : []) as any[],
         hadChest: chestSpawned,
       };
     }
@@ -2733,6 +2773,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/10/13 修正: 複数の敵を倒した戦闘で、リザルトが最後の1体ぶんしか出ていなかった。戦闘中は足し合わせる(startBattleで0に戻す)
   window.lastBattleRewardExp = (window.lastBattleRewardExp || 0) + gainedExpShown;
   window.lastBattleRewardCoins = (window.lastBattleRewardCoins || 0) + gainedCoins;
+  // 2026/12/11 追加(獲得台帳): 入場中の獲得として記録する (台帳が無い場面では何もしない)
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(gainedCoins);
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunExp === 'function') (window as any).recordStageRunExp(gainedExpShown);
 
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => {
@@ -3028,6 +3071,9 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     // 直近の獲得コイン・経験値をwindowに退避しておく
     window.lastBattleRewardExp = (window.lastBattleRewardExp || 0) + gainedExpShown; // 2026/10/13: 足し合わせ(同上)
     window.lastBattleRewardCoins = (window.lastBattleRewardCoins || 0) + gainedCoins;
+    // 2026/12/11 追加(獲得台帳): 捕獲の報酬も入場中の獲得として記録する
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(gainedCoins);
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunExp === 'function') (window as any).recordStageRunExp(gainedExpShown);
 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {

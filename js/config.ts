@@ -1732,6 +1732,163 @@ function rollUltimateBind(randomFn?: () => number): boolean {
 }
 
 /**
+ * 2026/12/11 追加(確率表示・ユーザー要望): 確率で効く技の「付与確率」を
+ * とくぎ選択画面で選ぶ前に分かるよう、判定と同じ定義から表示用の
+ * 一覧を作る。表示と実際の判定が食い違わないよう、ここが唯一の
+ * 変換元で、パネル側は数字を自前で持たない。
+ * - main: 足止め・攻撃力ダウンの付与 (hitRate)。100% は「必中」と出す
+ *   (95% の技と一目で見分けられるため)。
+ * - 状態異常 (こんらん・おこり・にらみ・どく) は個別の確率を出す。
+ * - 会心 (critChance) は技による上乗せぶんを「会心+30%」と出す。
+ * - 全体技で対象ごとに判定するものは perTarget=true (「対象ごとに」)。
+ * opts で対象ごとの判定かどうかを上書きできる (対戦は targetMode で決まるため)。
+ */
+interface SkillProcEntry {
+  kind: 'main' | 'confuse' | 'anger' | 'glare' | 'poison' | 'crit' | 'bind' | 'sleep';
+  label: string;
+  pct: number | null; // null は必中 (100%)
+  perTarget: boolean;
+}
+
+function skillProcPct(rate: number): number {
+  return Math.round(rate * 100);
+}
+
+function getSkillProcEntries(
+  skill: SkillDef | null | undefined,
+  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+): SkillProcEntry[] {
+  if (!skill) return [];
+  const entries: SkillProcEntry[] = [];
+  const mainPerTarget = opts && typeof opts.mainPerTarget === 'boolean'
+    ? opts.mainPerTarget
+    : (skill.role === 'debuff' && skill.target === 'all');
+  const statusPerTarget = opts && typeof opts.statusPerTarget === 'boolean'
+    ? opts.statusPerTarget
+    : (skill.target === 'all' || !!skill.aoe);
+  // 足止め・攻撃力ダウンは hitRate の1回の判定でまとめて決まる
+  if (skill.bindTarget || typeof skill.atkDebuffMult === 'number') {
+    const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
+    entries.push({
+      kind: 'main',
+      label: rate >= 1 ? '必中' : `${skillProcPct(rate)}%`,
+      pct: rate >= 1 ? null : skillProcPct(rate),
+      perTarget: mainPerTarget,
+    });
+  }
+  const statusDefs: { kind: SkillProcEntry['kind']; word: string; rate?: number }[] = [
+    { kind: 'confuse', word: 'こんらん', rate: skill.confuseChance },
+    { kind: 'anger', word: 'おこり', rate: skill.angerChance },
+    { kind: 'glare', word: 'にらみ', rate: skill.glareChance },
+    { kind: 'poison', word: 'どく', rate: skill.poisonChance },
+  ];
+  statusDefs.forEach((def) => {
+    if (typeof def.rate === 'number' && def.rate > 0) {
+      entries.push({
+        kind: def.kind,
+        label: `${def.word} ${skillProcPct(def.rate)}%`,
+        pct: skillProcPct(def.rate),
+        perTarget: statusPerTarget,
+      });
+    }
+  });
+  if (typeof skill.critChance === 'number' && skill.critChance > 0) {
+    entries.push({
+      kind: 'crit',
+      label: `会心+${skillProcPct(skill.critChance)}%`,
+      pct: skillProcPct(skill.critChance),
+      perTarget: false,
+    });
+  }
+  return entries;
+}
+
+function formatSkillProcEntry(entry: SkillProcEntry): string {
+  if (entry.kind === 'main' && entry.pct === null) return '【必中】';
+  if (entry.perTarget) {
+    // 主効果は【対象ごとに 85%】、状態異常などは効果名を先に【どく 対象ごとに 40%】
+    if (entry.kind === 'main') return `【対象ごとに ${entry.label}】`;
+    const sp = entry.label.lastIndexOf(' ');
+    return `【${entry.label.slice(0, sp)} 対象ごとに ${entry.label.slice(sp + 1)}】`;
+  }
+  return `【${entry.label}】`;
+}
+
+function formatSkillProcLabel(
+  skill: SkillDef | null | undefined,
+  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+): string {
+  return getSkillProcEntries(skill, opts).map(formatSkillProcEntry).join('');
+}
+
+/**
+ * 仲間になったボスの必殺技の付与確率の一覧。必殺の追加効果は
+ * SkillDef ではなく typeRef (ultimateEffect 等) で決まるため別に作る。
+ * 判定は battle-commands.ts の仲間必殺と同じ定数・同じ分岐にそろえる。
+ * 対戦 (PvP) の必殺には追加効果が無いため、対戦側では使わない。
+ */
+function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefined): SkillProcEntry[] {
+  if (!typeRef) return [];
+  const entries: SkillProcEntry[] = [];
+  const effect = typeRef.ultimateEffect as string | undefined;
+  const debuffEffects = ['debuff', 'defDown', 'spdDown', 'poison', 'burn', 'dispel'];
+  if (effect && debuffEffects.includes(effect)) {
+    entries.push({
+      kind: 'main',
+      label: `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%`,
+      pct: skillProcPct(ULTIMATE_DEBUFF_CHANCE),
+      perTarget: true,
+    });
+  } else if (effect === 'bind') {
+    entries.push({
+      kind: 'bind',
+      label: `拘束 ${skillProcPct(ULTIMATE_BIND_CHANCE)}%`,
+      pct: skillProcPct(ULTIMATE_BIND_CHANCE),
+      perTarget: false,
+    });
+  } else if (effect === 'sleep') {
+    const rate = (typeof typeRef.sleepChance === 'number') ? typeRef.sleepChance : 0.4;
+    entries.push({
+      kind: 'sleep',
+      label: `ねむり ${skillProcPct(rate)}%`,
+      pct: skillProcPct(rate),
+      perTarget: true,
+    });
+  } else if (effect === 'crit') {
+    const rate = (typeof typeRef.critChance === 'number') ? typeRef.critChance : 0.4;
+    entries.push({
+      kind: 'crit',
+      label: `会心 ${skillProcPct(rate)}%`,
+      pct: skillProcPct(rate),
+      perTarget: true,
+    });
+  }
+  const confuseRate = typeRef.ultimateConfuseChance as number | undefined;
+  if (typeof confuseRate === 'number' && confuseRate > 0) {
+    entries.push({
+      kind: 'confuse',
+      label: `こんらん ${skillProcPct(confuseRate)}%`,
+      pct: skillProcPct(confuseRate),
+      perTarget: true,
+    });
+  }
+  const angerRate = typeRef.ultimateAngerChance as number | undefined;
+  if (typeof angerRate === 'number' && angerRate > 0) {
+    entries.push({
+      kind: 'anger',
+      label: `おこり ${skillProcPct(angerRate)}%`,
+      pct: skillProcPct(angerRate),
+      perTarget: true,
+    });
+  }
+  return entries;
+}
+
+function formatUltimateProcLabel(typeRef: Record<string, unknown> | null | undefined): string {
+  return getUltimateProcEntries(typeRef).map(formatSkillProcEntry).join('');
+}
+
+/**
  * ぼうぎょコマンド (2026/07/24 追加)
  * 自分のターンにぼうぎょを選ぶと、そのラウンドの敵の攻撃で
  * 自分が狙われたときの被ダメージが軽減される
@@ -2390,7 +2547,7 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
 const STAGES: StageDef[] = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ' },
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない' },
-  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。……どこか、見おぼえがある 気がするのは きのせい？' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう' },
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも' },
   { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている' },
@@ -3602,6 +3759,10 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).rollUltimateBind = rollUltimateBind;
 (window as any).ULTIMATE_DEBUFF_CHANCE = ULTIMATE_DEBUFF_CHANCE;
 (window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
+(window as any).getSkillProcEntries = getSkillProcEntries;
+(window as any).formatSkillProcLabel = formatSkillProcLabel;
+(window as any).getUltimateProcEntries = getUltimateProcEntries;
+(window as any).formatUltimateProcLabel = formatUltimateProcLabel;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
 window.DIAMOND_EXP_BOOST_PRICE = DIAMOND_EXP_BOOST_PRICE;

@@ -161,7 +161,7 @@ console.log('--- 旧セーブのまつりの実りの換金 ---');
   check('(3) まつりの実り4こが120コインに換金される', migrated.coins === 220, `coins=${migrated.coins}`);
   check('(3) 換金フラグが立ち、compost から実りが外れる',
     migrated.festivalFruitsConverted === true && !('festivalFruits' in migrated.compost));
-  check('(3) バージョンが5に上がる', migrated.version === 5);
+  check('(3) バージョンが6に上がる', migrated.version === 6);
   check('(3) 換金額がトースト用に記録される', ev('festivalFruitConversionCoins') === 120);
   check('(3) 素材在庫と丘の段階はマイグレーションで変わらない',
     migrated.compost.growth === 5 && migrated.compost.berries === 3 && migrated.compost.nuts === 2
@@ -174,7 +174,7 @@ console.log('--- 旧セーブのまつりの実りの換金 ---');
   check('(3) 実りが0こならコインは変わらない', noFruits.coins === 50 && noFruits.festivalFruitsConverted === true);
 
   const v2 = ev('migrateSaveData(' + JSON.stringify({ version: 2, coins: 0, compost: { growth: 0, berries: 0, nuts: 0, festivalFruits: 2 } }) + ')');
-  check('(3) v2セーブも最後まで換金される', v2.coins === 60 && v2.version === 5, `coins=${v2.coins}`);
+  check('(3) v2セーブも最後まで換金される', v2.coins === 60 && v2.version === 6, `coins=${v2.coins}`);
 }
 
 /* ============ (4) イベント報酬にまつりの実りが含まれない ============ */

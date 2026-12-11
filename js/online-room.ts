@@ -450,6 +450,7 @@ function pvpBuildLocalTeam(): PvpTeam {
         cleanseSelf: candidate.cleanseSelf ? true : undefined,
         motion: typeof candidate.motion === 'string' ? candidate.motion : undefined,
         explosion: candidate.explosion ? true : undefined,
+        selfDamagePct: num(candidate.selfDamagePct),
       });
       meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
     };
@@ -644,6 +645,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
           && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard'].includes(rawSkill.motion))
           ? rawSkill.motion : undefined,
         explosion: optFlag(rawSkill.explosion),
+        selfDamagePct: optNum(rawSkill.selfDamagePct, 0, 0.5),
       };
     });
     return {

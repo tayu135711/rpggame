@@ -3793,6 +3793,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
     if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
     applyDamageToFighter(target, mitigated.dmg, false, enemyElement);
+    // 2026/12/11 追加(ユーザー決定): 爆発系の通常攻撃は敵も反動を受ける (自傷では倒れない)。
+    if (e.hp > 0 && typeof window.applyExplosionSelfDamageToEnemy === 'function') {
+      const selfPct = (typeof window.enemyExplosionSelfDamagePct === 'function')
+        ? window.enemyExplosionSelfDamagePct(null, e.type ? e.type.moveName : null) : 0;
+      window.applyExplosionSelfDamageToEnemy(e, selfPct);
+    }
     await finishMotion();
     return;
   }
@@ -3991,6 +3997,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   if (e.hp > 0 && skill.cleanseSelf) {
     e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
     log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
+  }
+  // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者(アリーナの敵)も反動を受ける。
+  // 使用1回につき1回だけ。自傷では倒れずHP1で残る。
+  if (e.hp > 0 && typeof window.applyExplosionSelfDamageToEnemy === 'function') {
+    const selfPct = (typeof window.enemyExplosionSelfDamagePct === 'function')
+      ? window.enemyExplosionSelfDamagePct(skill, e.type ? e.type.moveName : null) : 0;
+    window.applyExplosionSelfDamageToEnemy(e, selfPct);
   }
   updateAllyHpList();
   await finishMotion();
@@ -4510,6 +4523,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
   // 2026/12/10 追加(うに大王のとげの反撃): 装備反撃とは別枠で発動する
   if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
+  // 2026/12/11 追加(ユーザー決定): 爆発系の攻撃は敵も反動を受ける。
+  // 行動1回につき1回だけ (ボスの追撃では重ねない)。自傷では倒れずHP1で残る。
+  if (followUpMult === null && e.hp > 0 && typeof window.applyExplosionSelfDamageToEnemy === 'function') {
+    const selfPct = (typeof window.enemyExplosionSelfDamagePct === 'function')
+      ? window.enemyExplosionSelfDamagePct(skill, e.type ? e.type.moveName : null) : 0;
+    window.applyExplosionSelfDamageToEnemy(e, selfPct);
+  }
   // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない
   if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
   const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);

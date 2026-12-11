@@ -175,16 +175,16 @@ function renderFusionShopList() {
 
   // 2026/10/23 変更: どうぐやと同じ「所持金 → 行 → 購入ボタン」と見出しの形にそろえた。
   // 以前は全体が1つの .shop-item-row(横並び用の枠)に入っていて、縦並びにしたせいで「食材合成」と説明文の間が
-  // 大きく空き、肝心のA/Bの枠・仲間の一覧・「がっせいする」ボタンがパネルの下に押し出されて見えなかった。
-  // 並びは「選んだ2体(A+B) → がっせいするボタン → 仲間の一覧」。決めるための枠とボタンを上に固定し、
+  // 大きく空き、肝心のA/Bの枠・仲間の一覧・「ごうせいする」ボタンがパネルの下に押し出されて見えなかった。
+  // 並びは「選んだ2体(A+B) → ごうせいするボタン → 仲間の一覧」。決めるための枠とボタンを上に固定し、
   // 長くなりうる仲間の一覧を下に置くことで、一覧が多くてもボタンが見えなくならない。
   // 料金はボタンに書く(足りないときは「コイン不足」)。
   const coinCount = (typeof coins === 'number') ? coins : 0;
   const buyBtnHtml = !canExecute
     ? `<button class="btn shop-buy-btn shop-buy-btn-unaffordable" id="btn-fusion-execute" disabled>仲間を2体えらんでね</button>`
     : (typeof window.renderPurchaseButton === 'function'
-        ? window.renderPurchaseButton('btn-fusion-execute', FUSION_COST_COINS, `がっせいする（${FUSION_COST_COINS}コイン）`)
-        : `<button class="btn shop-buy-btn" id="btn-fusion-execute">がっせいする（${FUSION_COST_COINS}コイン）</button>`);
+        ? window.renderPurchaseButton('btn-fusion-execute', FUSION_COST_COINS, `ごうせいする（${FUSION_COST_COINS}コイン）`)
+        : `<button class="btn shop-buy-btn" id="btn-fusion-execute">ごうせいする（${FUSION_COST_COINS}コイン）</button>`);
   fusionShopListEl.innerHTML = `
     <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
     <div class="fusion-slots-row">
@@ -243,6 +243,7 @@ function renderFusionShopList() {
       gridEl.classList.toggle('fusion-grid-scrollable', scrollable && !atBottom);
     };
     gridEl.addEventListener('scroll', updateHint);
+    updateHint();
     requestAnimationFrame(updateHint);
   }
 }
@@ -312,7 +313,7 @@ function executeFusion() {
   }
 
   // 2026/12/03 追加(バグ修正の弾・E3): 合成は80コイン＋仲間2体を不可逆に消費するので、
-  // 実行前に確認ダイアログを挟む。確認の「がっせいする」が押されたときだけ runFusion() が走る。
+  // 実行前に確認ダイアログを挟む。確認の「ごうせいする」が押されたときだけ runFusion() が走る。
   const runFusion = (): void => {
   coins -= FUSION_COST_COINS;
   consumeFighterForFusion(fighterA);
@@ -399,7 +400,7 @@ function executeFusion() {
     openConfirmDialog({
       id: 'fusion-execute',
       message: `${fighterA.name} と ${fighterB.name} を合成しますか？\nコイン${FUSION_COST_COINS}と2体が消えます。`,
-      yesLabel: 'がっせいする',
+      yesLabel: 'ごうせいする',
       noLabel: 'やめる',
       initialFocus: 'no',
       keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する

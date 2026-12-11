@@ -505,7 +505,7 @@ function renderFusion({ coins, selected }) {
   loadActualFunction('js/island-fusion.ts', 'renderFusionShopList', ctx).invoke();
   return el.innerHTML;
 }
-test('食材合成屋: 並びは「所持コイン → 選んだ2体(A+B) → がっせいするボタン → 仲間の一覧」。ボタンが一覧より先に見える', () => {
+test('食材合成屋: 並びは「所持コイン → 選んだ2体(A+B) → ごうせいするボタン → 仲間の一覧」。ボタンが一覧より先に見える', () => {
   const html = renderFusion({ coins: 500, selected: 2 });
   const at = (k) => html.indexOf(k);
   assert.ok(at('shop-wallet-note') >= 0 && at('shop-wallet-note') < at('fusion-slots-row'));
@@ -516,7 +516,7 @@ test('食材合成屋: 2体そろうまではボタンは押せず「仲間を2�
   const none = renderFusion({ coins: 500, selected: 1 });
   assert.ok(/id="btn-fusion-execute" disabled>仲間を2体えらんでね</.test(none));
   const ok = renderFusion({ coins: 500, selected: 2 });
-  assert.ok(ok.includes('がっせいする（80コイン）') && !/id="btn-fusion-execute"[^>]*disabled/.test(ok));
+  assert.ok(ok.includes('ごうせいする（80コイン）') && !/id="btn-fusion-execute"[^>]*disabled/.test(ok));
 });
 test('食材合成屋: コインが足りないときは、どうぐやと同じ「（コイン不足）」で押せない', () => {
   const html = renderFusion({ coins: 10, selected: 2 });

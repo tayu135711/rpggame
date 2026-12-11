@@ -43,5 +43,9 @@ check('スクロール案内の要素と出し分けがある', /fusion-scroll-h
 check('横向きではパネルの高さ指定を解除する', /#fusion-shop-list-panel \{ height: auto; \}/.test(css));
 check('合成の仕様文言(2体はいなくなる・育成は引き継がれない)が残っている', /かけあわせた2体は いなくなるよ/.test(fusion) && /育てた分は 引き継がれないよ/.test(fusion));
 
+// --- 合成の読み(2026/12/11 実機指摘: 「がっせい」は誤読、正しくは「ごうせい」) ---
+check('合成ボタンと確認ボタンが「ごうせいする」になっている', /ごうせいする（\$\{FUSION_COST_COINS\}コイン）/.test(fusion) && /yesLabel: 'ごうせいする'/.test(fusion));
+check('誤読「がっせい」が合成まわりのソースに残っていない', !/がっせい/.test(fusion) && !/がっせい/.test(shop));
+
 console.log(`test_fusion_gauge_fix: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

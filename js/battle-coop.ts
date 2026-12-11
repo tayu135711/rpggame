@@ -652,10 +652,12 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     if (impairment && (impairment.failed || impairment.missed)) {
       return { fighter: f, dmg: 0, crit: false, blocked: true, note: impairment.reasonText || 'ふらふらで うまく うごけない' };
     }
-    // 2026/12/10 追加(総攻撃の強さ調整): 通常総攻撃と同じく1人ぶんに
-    // ALL_OUT_DAMAGE_MULT(0.42)を掛ける。属性相性・自属性・コンボ倍率はその上に乗るため、
-    // 栄養を使う連携攻撃は通常総攻撃より明確に強いまま(config.ts の実測コメント参照)。
-    const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに基礎倍率を掛ける。
+    // 2026/12/11 変更: 通常総攻撃(1.0)とは分け、連携攻撃専用の COOP_ALL_OUT_BASE_MULT(0.5)を
+    // 使う。共通のまま1.0にするとフルコース弱点が序盤ボスを1回で倒し切る水準になるためで、
+    // 0.5でも属性相性・自属性・コンボ倍率・フィニッシュが乗るため通常総攻撃より明確に強い
+    // (標準ケースで約1.75倍。config.ts の実測コメント参照)。
+    const allOutMult = (typeof (window as any).COOP_ALL_OUT_BASE_MULT === 'number') ? (window as any).COOP_ALL_OUT_BASE_MULT : 0.5;
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));

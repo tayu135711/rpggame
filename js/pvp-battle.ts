@@ -137,6 +137,8 @@ interface PvpSkill {
   motion?: string;
   /** 爆発系の技か (演出専用) */
   explosion?: boolean;
+  /** 爆発の自傷割合 (最大HP比)。使用1回につき1回、自傷では倒れずHP1で残る */
+  selfDamagePct?: number;
 }
 
 interface PvpFighter {
@@ -757,6 +759,28 @@ function resolvePvpRound(
     if (skill.role === 'attack') {
       applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill, undefined, { chargeFire });
       const target = opp.fighters[enemyTargetIdx]!;
+      // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動を受ける。
+      // 使用1回につき1回だけ。自傷では倒れずHP1で残る。乱数を使わないため
+      // 両クライアントで結果が一致する。とげの反撃で倒れた場合は受けない。
+      if (typeof skill.selfDamagePct === 'number' && skill.selfDamagePct > 0 && actor.hp > 1) {
+        const selfDmg = Math.min(Math.max(1, Math.round(actor.maxHp * skill.selfDamagePct)), actor.hp - 1);
+        if (selfDmg > 0) {
+          actor.hp = Math.max(1, actor.hp - selfDmg);
+          events.push({
+            type: 'damage',
+            side,
+            fighterIdx: action.fighterIdx,
+            targetIdx: action.fighterIdx,
+            targetSide: side,
+            damage: selfDmg,
+            critical: false,
+            affinity: 1,
+            moveName: 'ばくはつの反動',
+            actionType: 'attack',
+            mpCost: 0,
+          });
+        }
+      }
       // 攻撃技についたデバフ効果は1回の命中抽選でまとめて決まる (通常戦闘と同じ)
       if (target.hp > 0 && hasDebuffRiders(skill)) {
         if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, enemyTargetIdx, skill);

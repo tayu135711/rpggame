@@ -362,8 +362,9 @@ async function executeAllOutAttack(
       window.removeKenneyAllOutProp(model, kenneyProp);
     }
 
-    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT(0.42)を掛ける。
-    // 合計が同帯の雑魚HPの6〜7割程度に収まる水準(config.ts の実測コメント参照)。
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT を掛ける。
+    // 2026/12/11 変更: 倍率を1.0にし、1撃を通常攻撃と同水準にした(config.ts の実測コメント参照)。
+    // 対象が倒れたら終了する仕様のため、余った味方の行動が無駄になる分が通常攻撃との差になる。
     const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
@@ -1727,6 +1728,13 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // (多段ヒット演出の分割表示では重ねない)。倒れた敵からは発動しない。
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
     targets.forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
+  }
+
+  // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動でダメージを受ける。
+  // 使用1回につき1回だけ (全体技でも対象数分は重ならない)。自傷では倒れずHP1で残る。
+  // とげの反撃で倒れた場合は自傷を受けない (applyExplosionSelfDamageToFighter 側で hp を見る)。
+  if (typeof window.applyExplosionSelfDamageToFighter === 'function') {
+    window.applyExplosionSelfDamageToFighter(fighter, skill);
   }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);

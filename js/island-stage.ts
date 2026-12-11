@@ -2218,6 +2218,13 @@ function openIslandOverlay() {
   if (stage11VignetteEl) stage11VignetteEl.style.display = 'none';
   const stage11TimerBadgeEl = document.getElementById('stage11-timer-badge');
   if (stage11TimerBadgeEl) stage11TimerBadgeEl.style.display = 'none';
+  // 2026/12/11 追加: ステージ7の熱ゲージ・ステージ6の潮バッジ・追跡の暗転も
+  // 島帰還の片付けで消す (毎フレーム判定と二重に守り、場面遷移で残さない)
+  if (typeof (window as any).hideStage7HeatGauge === 'function') (window as any).hideStage7HeatGauge();
+  const stage6TideBadgeEl = document.getElementById('stage6-tide-badge');
+  if (stage6TideBadgeEl) stage6TideBadgeEl.style.display = 'none';
+  const chaseVignetteEl = document.getElementById('chase-vignette');
+  if (chaseVignetteEl) chaseVignetteEl.style.display = 'none';
   if (partyPanelEl) partyPanelEl.style.display = 'none';
   const mmw = document.getElementById('minimap-wrap');
   if (mmw) mmw.style.display = 'none';

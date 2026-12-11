@@ -750,11 +750,7 @@ function setupStage2Floor2(): void {
       pond.w * cellConst, cellConst, 'wet',
     );
 
-    if (bridgeShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage2-f2-bridge-shifted', [
-        { name: '', text: '……あれ？ 橋の場所が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
     // 隠し(深): 竹の影が示す場所の落とし穴 → 小部屋 → 炭水化物の栄養の扉 → 竹の行灯
     {

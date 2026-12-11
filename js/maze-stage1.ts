@@ -881,12 +881,8 @@ function setupStage1Floor2(): void {
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1FloorTwoSmell) {
     if (typeof window.scopedStoryTimeout === 'function') {
-      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1FloorTwoSmell', window.STORY.stage1FloorTwoSmell, () => {
-        // 2026/12/09 追加(迷宮再設計 Phase 1): ドアがずれた入場では、その驚きを一度だけ伝える
-        if (stage1F2DoorShifted && window.STORY.stage1F2DoorShift) {
-          window.showDialogueOnce('seenStage1F2DoorShift', window.STORY.stage1F2DoorShift);
-        }
-      }), 400);
+      // 2026/12/11 削除(ユーザー決定): ドアずれの気づき会話は伏線系として外した。ずれ自体は残る。
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage1FloorTwoSmell', window.STORY.stage1FloorTwoSmell), 400);
     }
   }
 }

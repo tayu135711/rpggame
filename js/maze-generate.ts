@@ -2710,9 +2710,18 @@ function startCandyWitchBattle(house: CandyHouse): void {
   else begin();
 }
 
-/** お菓子の家の壁を1回食べる。3回目で魔女戦になる。 */
+/** お菓子の家の壁を1回食べる。3回目で魔女戦になる。
+ *  2026/12/11 変更(ユーザー決定): 食べられない理由は栄養が満ちている状態にそろえる。
+ *  栄養総攻撃で消費すれば島へ戻らなくてもまた食べられる。入り直しでも回復する。 */
 function eatCandyHouseWall(house: CandyHouse): void {
   if (house.done) return;
+  if (typeof (window as any).isNutrientBufferFull === 'function' && (window as any).isNutrientBufferFull()) {
+    house.promptAnswered = true;
+    if (typeof window.showToast === 'function') {
+      window.showToast('栄養がいっぱい……栄養総攻撃で消費すると また食べられる（食べなくても先へ進めるよ）');
+    }
+    return;
+  }
   house.bites++;
   const nutrient = SURPRISE_NUTRIENTS[Math.floor(Math.random() * SURPRISE_NUTRIENTS.length)]!;
   grantSurpriseNutrient(nutrient, 'お菓子の壁を食べた！');
@@ -3129,7 +3138,7 @@ function updateSurpriseElements(dt: number): void {
   if (foodRain && foodRain.active) {
     if (!foodRain.started) {
       foodRain.started = true;
-      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね');
+      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね（取らなくても進めるよ）');
     }
     foodRain.elapsed += dt;
     if (foodRain.spawned < FOOD_RAIN_MAX && foodRain.elapsed < FOOD_RAIN_DURATION) {
@@ -3165,9 +3174,17 @@ function updateSurpriseElements(dt: number): void {
     if (h.done || h.promptOpen) continue;
     const dist = Math.hypot(player.position.x - h.x, player.position.z - h.z);
     if (dist < CANDY_HOUSE_TRIGGER_DIST && !h.promptAnswered) {
+      // 栄養が満ちている間は確認を出さず、回復方法を知らせる(離れれば再度聞ける)
+      if (typeof (window as any).isNutrientBufferFull === 'function' && (window as any).isNutrientBufferFull()) {
+        h.promptAnswered = true;
+        if (typeof window.showToast === 'function') {
+          window.showToast('栄養がいっぱい……栄養総攻撃で消費すると また食べられる（食べなくても先へ進めるよ）');
+        }
+        continue;
+      }
       if (typeof (window as any).openConfirmDialog === 'function') {
         const opened = (window as any).openConfirmDialog({
-          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ',
+          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ（食べなくても先へ進めるよ）',
           yesLabel: '食べる',
           noLabel: 'やめておく',
           onYes: () => { h.promptOpen = false; eatCandyHouseWall(h); },
@@ -4148,7 +4165,7 @@ function updateNutritionDoors(): void {
         if (typeof window.showToast === 'function') window.showToast(`${nutrientName}の扉が開いた！`);
         if (door.onOpen) door.onOpen();
       } else if (typeof window.showToast === 'function') {
-        window.showToast(`${nutrientName}の仲間がいると開きそうだ……`);
+        window.showToast(`${nutrientName}の仲間がいると開きそうだ……（開けなくても先へ進めるよ）`);
       }
       return;
     }
@@ -4157,7 +4174,7 @@ function updateNutritionDoors(): void {
       if (typeof window.showToast === 'function') {
         window.showToast(canOpen
           ? `${interactPressLabel()} ${nutrientName}の扉をあける`
-          : `${nutrientName}の扉だ。${nutrientName}の仲間がいると開きそう`);
+          : `${nutrientName}の扉だ。開けなくても先へ進めるよ。${nutrientName}の仲間がいると開きそう`);
       }
     }
   }

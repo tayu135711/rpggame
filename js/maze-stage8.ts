@@ -429,7 +429,13 @@ function updateStage8Field(dt: number = 0.016): void {
             : `パンの壁を食べた！ 近道が開いた (あと ${stage8EatState.eatsLeft}回)`);
         }
       } else if (verdict === 'full') {
-        if (typeof window.showToast === 'function') window.showToast('おなか いっぱい……入り直すと また食べられそうだ');
+        // 2026/12/11 修正(実機指摘): パン壁は近道で本線は別にあることが文言から
+        // 分からず「進めない」と受け取られた。食べなくても進めることを明示する。
+        if (typeof window.showToast === 'function') {
+          window.showToast(wall.kind === 'kiln'
+            ? 'もう食べられない……食べなくても先へ進めるよ。入り直すと また食べられる'
+            : 'もう食べられない……この壁は近道だよ。食べなくても回り道で先へ進める。入り直すと また食べられる');
+        }
       }
       return;
     }
@@ -437,8 +443,12 @@ function updateStage8Field(dt: number = 0.016): void {
       stage8FieldHintUntil = now + 2400;
       if (typeof window.showToast === 'function') {
         window.showToast(stage8EatState.eatsLeft > 0
-          ? `${interactPressLabel()} パンの壁を食べる (あと ${stage8EatState.eatsLeft}回)`
-          : 'パンの壁だ。でも おなか いっぱい……');
+          ? (wall.kind === 'kiln'
+            ? `${interactPressLabel()} パンの壁を食べる (あと ${stage8EatState.eatsLeft}回)`
+            : `${interactPressLabel()} パンの壁を食べる (近道・あと ${stage8EatState.eatsLeft}回)`)
+          : (wall.kind === 'kiln'
+            ? 'パンの壁だ。今は もう食べられない'
+            : 'パンの壁(近道)だ。今は もう食べられない。回り道でも進めるよ'));
       }
     }
     break;
@@ -904,11 +914,7 @@ function setupStage8Floor2(): void {
     // 膨らむ壁の応用 (発酵室の範囲では止まる)
     stage8InitFermentation(fermentEdges, fermentRoom);
 
-    if (doorShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage8-f2-door-shifted', [
-        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

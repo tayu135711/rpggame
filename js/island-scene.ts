@@ -1314,7 +1314,10 @@ function updateIslandTutorialPractice() {
       islandTutorialWaypoints = null;
       islandTutorialStepIndex = -1;
       portPromptAnswered = false;
-      if (islandGuideHintEl) islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
+      if (islandGuideHintEl) {
+        islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
+        islandGuideHintEl.classList.add('show'); // 2026/12/11: 初出発までの案内として表示する
+      }
     } else if (wp.id === 'fishing'
         && typeof storyFlags !== 'undefined' && !storyFlags.takeoRodGifted
         && typeof window.grantTakeoRodGift === 'function') {
@@ -1377,6 +1380,21 @@ function refreshIslandTutorialGuide() {
   islandGuideTargets.takeo.visible = takeoGuideVisible;
 
   const wp = currentIslandTutorialWaypoint();
+  // 2026/12/11 追加(最初の15分点検): 目的地案内はチュートリアル中(タケオの説明前・
+  // 実習ツアー中・最初の仲間を描くまで・初出発まで)だけ表示する。通常プレイでは
+  // 従来どおり出さない(2026/10/27の非表示方針は通常時に維持)。
+  const drawnFirstAlly = typeof storyFlags !== 'undefined' && !!storyFlags.drawnFirstAlly;
+  // sailDepartedOnce は sailing.ts の let でこのファイルより後に読み込まれるため、
+  // 直接参照せず window 経由の関数で読む(TDZ回避)。ただし sailDepartedOnce は
+  // 海の船移動で出航した時だけ立つため、ステージ選択から初出発した人や
+  // sailing 項目の無い旧セーブでは立たない。島の案内では「初出発済み」を
+  // 出発演出を見たこと/ステージ1クリアでも判定し、通常プレイで案内が残らないようにする。
+  const sailDepartedOnce = typeof (window as any).hasSailDepartedOnce === 'function' && !!(window as any).hasSailDepartedOnce();
+  const stageDepartureDone = (typeof storyFlags !== 'undefined' && !!storyFlags.departureCutsceneSeen)
+    || (typeof (window as any).isStageCleared === 'function' && !!(window as any).isStageCleared(1));
+  const departedOnce = sailDepartedOnce || stageDepartureDone;
+  const guideHintVisible = !!wp || !tutorialFinished || !drawnFirstAlly || !departedOnce;
+  if (islandGuideHintEl) islandGuideHintEl.classList.toggle('show', guideHintVisible);
   if (wp) {
     islandGuidePaths.port.clear();
     islandGuideTargets.port.clear();

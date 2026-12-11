@@ -1859,7 +1859,8 @@ function getSkillProcEntries(
     ? opts.statusPerTarget
     : (skill.target === 'all' || !!skill.aoe);
   // 足止め・攻撃力ダウンは hitRate の1回の判定でまとめて決まる
-  if (skill.bindTarget || typeof skill.atkDebuffMult === 'number') {
+  // 2026/12/11 追加(キャラ強さ調整): ぼうぎょ/すばやさダウンも同じ主効果の判定
+  if (skill.bindTarget || typeof skill.atkDebuffMult === 'number' || typeof skill.defDebuffMult === 'number' || typeof skill.spdDebuffMult === 'number') {
     const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
     entries.push({
       kind: 'main',
@@ -1873,6 +1874,7 @@ function getSkillProcEntries(
     { kind: 'anger', word: 'おこり', rate: skill.angerChance },
     { kind: 'glare', word: 'にらみ', rate: skill.glareChance },
     { kind: 'poison', word: 'どく', rate: skill.poisonChance },
+    { kind: 'poison', word: 'やけど', rate: skill.burnChance },
   ];
   statusDefs.forEach((def) => {
     if (typeof def.rate === 'number' && def.rate > 0) {
@@ -1939,7 +1941,9 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
       perTarget: false,
     });
   } else if (effect === 'sleep') {
-    const rate = (typeof typeRef.sleepChance === 'number') ? typeRef.sleepChance : 0.4;
+    // 2026/12/11 追加(キャラ強さ調整): 味方必殺の専用値 (ally*) を優先する
+    const rate = (typeof typeRef.allySleepChance === 'number') ? typeRef.allySleepChance
+      : (typeof typeRef.sleepChance === 'number') ? typeRef.sleepChance : 0.4;
     entries.push({
       kind: 'sleep',
       label: `ねむり ${skillProcPct(rate)}%`,
@@ -1947,7 +1951,8 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
       perTarget: true,
     });
   } else if (effect === 'crit') {
-    const rate = (typeof typeRef.critChance === 'number') ? typeRef.critChance : 0.4;
+    const rate = (typeof typeRef.allyCritChance === 'number') ? typeRef.allyCritChance
+      : (typeof typeRef.critChance === 'number') ? typeRef.critChance : 0.4;
     entries.push({
       kind: 'crit',
       label: `会心 ${skillProcPct(rate)}%`,
@@ -1955,7 +1960,9 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
       perTarget: true,
     });
   }
-  const confuseRate = typeRef.ultimateConfuseChance as number | undefined;
+  const confuseRate = (typeof typeRef.allyUltimateConfuseChance === 'number')
+    ? typeRef.allyUltimateConfuseChance as number
+    : typeRef.ultimateConfuseChance as number | undefined;
   if (typeof confuseRate === 'number' && confuseRate > 0) {
     entries.push({
       kind: 'confuse',

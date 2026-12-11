@@ -1864,6 +1864,12 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
 
   const typeRef = fighter.typeRef || {};
+  // 2026/12/11 追加(キャラ強さ調整): 味方必殺の専用パラメータ (ally*)。
+  // 敵側の必殺 (battle-ui.ts) は従来のフィールドだけを読むため、敵の強さは不変。
+  const allyNum = (key: string, fallback: number): number => {
+    const v = (typeRef as any)[key];
+    return typeof v === 'number' ? v : fallback;
+  };
   const targets = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
   let totalDmg = 0;
   // 3カット目 = 着弾のアップ(敵の列ぜんぶ)
@@ -1903,9 +1909,13 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
 
     let isCrit = false;
-    if (typeRef.ultimateEffect === 'crit' && Math.random() < ((typeRef.critChance as number) || 0.4)) {
+    if (typeRef.ultimateEffect === 'crit' && Math.random() < allyNum('allyCritChance', (typeRef.critChance as number) || 0.4)) {
       isCrit = true;
-      dmg = Math.round(dmg * ((typeRef.critMult as number) || 1.7));
+      dmg = Math.round(dmg * allyNum('allyCritMult', (typeRef.critMult as number) || 1.7));
+    }
+    // 2026/12/11 追加(キャラ強さ調整): 防御無視の必殺の味方専用威力倍率
+    if (typeRef.ultimateEffect === 'trueDamage') {
+      dmg = Math.round(dmg * allyNum('allyUltimateDmgMult', 1));
     }
     // 2026/09/09 追加: おにぎりロード(onigiriRain)の威力補正を仲間版にも反映
     if (typeRef.ultimateEffect === 'onigiriRain') {
@@ -1945,7 +1955,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      const mergedUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (typeRef.debuffAtkMult as number) || 0.7, (typeRef.debuffTurns as number) || 2, 'lower') : { mult: (typeRef.debuffAtkMult as number) || 0.7, turns: (typeRef.debuffTurns as number) || 2 };
+      const mergedUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, allyNum('allyDebuffAtkMult', (typeRef.debuffAtkMult as number) || 0.7), allyNum('allyDebuffTurns', (typeRef.debuffTurns as number) || 2), 'lower') : { mult: allyNum('allyDebuffAtkMult', (typeRef.debuffAtkMult as number) || 0.7), turns: allyNum('allyDebuffTurns', (typeRef.debuffTurns as number) || 2) };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'atkDown', t.atkDebuffMult, mergedUltAtkDown.mult, mergedUltAtkDown.turns);
       t.atkDebuffMult  = mergedUltAtkDown.mult;
       t.atkDebuffTurns = mergedUltAtkDown.turns;
@@ -1958,7 +1968,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       // 2026/12/02 追加(技ログ): 防御デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      const mergedUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (typeRef.debuffDefMult as number) || 1.4, (typeRef.debuffTurns as number) || 2) : { mult: (typeRef.debuffDefMult as number) || 1.4, turns: (typeRef.debuffTurns as number) || 2 };
+      const mergedUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, allyNum('allyDebuffDefMult', (typeRef.debuffDefMult as number) || 1.4), allyNum('allyDebuffTurns', (typeRef.debuffTurns as number) || 2)) : { mult: allyNum('allyDebuffDefMult', (typeRef.debuffDefMult as number) || 1.4), turns: allyNum('allyDebuffTurns', (typeRef.debuffTurns as number) || 2) };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'defDown', t.defBuffMult, mergedUltDefDown.mult, mergedUltDefDown.turns);
       t.defBuffMult  = mergedUltDefDown.mult;
       t.defBuffTurns = mergedUltDefDown.turns;
@@ -1971,7 +1981,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       // 2026/12/02 追加(技ログ): すばやさデバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      const mergedUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (typeRef.debuffSpdMult as number) || 0.6, (typeRef.debuffTurns as number) || 2) : { mult: (typeRef.debuffSpdMult as number) || 0.6, turns: (typeRef.debuffTurns as number) || 2 };
+      const mergedUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, allyNum('allyDebuffSpdMult', (typeRef.debuffSpdMult as number) || 0.6), allyNum('allyDebuffTurns', (typeRef.debuffTurns as number) || 2)) : { mult: allyNum('allyDebuffSpdMult', (typeRef.debuffSpdMult as number) || 0.6), turns: allyNum('allyDebuffTurns', (typeRef.debuffTurns as number) || 2) };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'spd', t.spdBuffMult, mergedUltSpdDown.mult, mergedUltSpdDown.turns);
       t.spdBuffMult  = mergedUltSpdDown.mult;
       t.spdBuffTurns = mergedUltSpdDown.turns;
@@ -1984,8 +1994,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     allySurvivors.forEach((t: BattleEnemy) => {
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
-      t.dotTurns      = (typeRef.dotTurns as number) || 3;
-      t.dotPctPerTurn = (typeRef.dotPctPerTurn as number) || 0.06;
+      t.dotTurns      = allyNum('allyDotTurns', (typeRef.dotTurns as number) || 3);
+      t.dotPctPerTurn = allyNum('allyDotPctPerTurn', (typeRef.dotPctPerTurn as number) || 0.06);
       t.dotLabel      = label;
       t.dotColorVar   = isBurn ? '--red' : '--defend';
     });
@@ -1994,7 +2004,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     log(`<span style="color:var(--red);">たたみかける ふりきり追撃！</span>`);
     for (const target of allySurvivors) {
       if (target.hp <= 0) continue;
-      let followDmg = Math.max(1, Math.round(fighter.atk * 0.45 * (0.9 + Math.random() * 0.3)));
+      let followDmg = Math.max(1, Math.round(fighter.atk * allyNum('allyFollowUpMult', 0.45) * (0.9 + Math.random() * 0.3)));
       // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。必殺技の追撃も同じ。
       if ((fighter.angerTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.angerAtkMult ?? 1.3));
       // 2026/12/03 修正(第1周QA): 追撃にも本撃と同じ倍率を入れる(攻撃デバフ・自己攻撃バフ・
@@ -2026,7 +2036,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       log(`${boundTarget.type.name} には きかなかった！`);
     }
   } else if (typeRef.ultimateEffect === 'sleep') {
-    const sleepChance = (typeRef.sleepChance as number) || 0.4;
+    const sleepChance = allyNum('allySleepChance', (typeRef.sleepChance as number) || 0.4);
     const sleepers = allySurvivors.filter(() => Math.random() < sleepChance);
     sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
     if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
@@ -2070,11 +2080,37 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       t.critBuffTurns = 0; t.critBuffPct = 0;
     });
     if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
+    // 2026/12/11 追加(キャラ強さ調整): ギョロリ大王は打ち消しに加えてすばやさも下げる
+    const ultSpdDownMult = allyNum('allyUltimateSpdDownMult', 0);
+    if (ultSpdDownMult > 0) {
+      let spdHitCount = 0;
+      allySurvivors.forEach((t: BattleEnemy) => {
+        if (!rollUltDebuff()) return;
+        spdHitCount++;
+        const mergedUltSpd = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, ultSpdDownMult, allyNum('allyUltimateSpdDownTurns', 2)) : { mult: ultSpdDownMult, turns: allyNum('allyUltimateSpdDownTurns', 2) };
+        t.spdBuffMult = mergedUltSpd.mult;
+        t.spdBuffTurns = mergedUltSpd.turns;
+      });
+      if (spdHitCount > 0) log(`<span style="color:var(--dark);">てきの すばやさが さがった！</span>`);
+    }
+  }
+  // 2026/12/11 追加(キャラ強さ調整): カニ衛兵隊長・壱は自分の守りに加えて
+  // みかた全員の守りも少し上げる
+  if (typeRef.ultimateEffect === 'guardUp') {
+    const partyDefMult = allyNum('allyUltimatePartyDefMult', 0);
+    if (partyDefMult > 0 && typeof window.getAllFighters === 'function') {
+      window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
+        const mergedPartyDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, partyDefMult, allyNum('allyUltimatePartyDefTurns', 2)) : { mult: partyDefMult, turns: allyNum('allyUltimatePartyDefTurns', 2) };
+        f.defBuffMult = mergedPartyDef.mult;
+        f.defBuffTurns = mergedPartyDef.turns;
+      });
+      log(`<span style="color:var(--blue);">みかた全員の 守りが 上がった！</span>`);
+    }
   }
 
   // 2026/12/03 追加(da): 必殺技の追加効果(こんらん・おこり)。既存の ultimateEffect とは
   // 別枠で、対応するボスだけが確率で付与する。生存している敵が対象。
-  const ultConfuseChance = (typeRef.ultimateConfuseChance as number) || 0;
+  const ultConfuseChance = allyNum('allyUltimateConfuseChance', (typeRef.ultimateConfuseChance as number) || 0);
   if (ultConfuseChance > 0 && allySurvivors.length > 0) {
     const confused = allySurvivors.filter(() => Math.random() < ultConfuseChance);
     confused.forEach((t: BattleEnemy) => { t.confuseTurns = (typeRef.ultimateConfuseTurns as number) || 2; });

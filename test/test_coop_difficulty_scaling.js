@@ -65,7 +65,7 @@ const elementsBlock = extractBlock(coopSrc, 'const COOP_ELEMENTS', '];');
 const elementNamesBlock = extractBlock(coopSrc, 'const COOP_ELEMENT_NAMES', '};');
 const fns = [
   'function coopBossDef(', 'function coopFighterActive(', 'function coopScalingFactors(', 'function coopInitialState(',
-  'function coopDamageToBoss(', 'function coopDamageToFighter(', 'function coopResolveTurn(',
+  'function coopDamageToBoss(', 'function coopDamageToFighter(', 'function coopResolveMinionTarget(', 'function coopResolveTurn(',
   'function coopApplySkill(', 'function coopBossAction(',
 ].map((s) => extractFunction(coopSrc, s)).join('\n');
 

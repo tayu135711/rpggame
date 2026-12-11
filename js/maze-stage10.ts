@@ -390,12 +390,12 @@ let altarInteractKeyWasDown = false;
 let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 function setupStage10() {
+  clearAltarUnlockEffects(); // 祭壇を作り直す前に、残っている光の輪を片付ける
+  altarGod = null; // 神様の球も作り直すので、いったん参照を外す
   // 2026/12/11 追加(試練まわりの仕様衝突点検): 試練7つクリア済みでステージ11が
   // 未解放のままのセーブでも、祭壇に入った時点で解放状態を記録に合わせる
   // (本殿の額・神様の解放会話が実態と食い違わないように)。
   if (typeof (window as any).reconcileFeatureFlagUnlocks === 'function') (window as any).reconcileFeatureFlagUnlocks();
-  clearAltarUnlockEffects(); // 祭壇を作り直す前に、残っている光の輪を片付ける
-  altarGod = null; // 神様の球も作り直すので、いったん参照を外す
   (window as any).exBossReturnPending = false;
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す

@@ -188,9 +188,9 @@ console.log('\n[loot-drops] 効果量は ±10〜15% 相当の範囲で、各種�
   const tart = skillProfiles['いちごタルト姫'];
   check('いちごタルト姫の技は回復', !!tart && (tart.healPct || 0) > 0, JSON.stringify(tart && tart.name));
   const crab = skillProfiles['カニマン'];
-  check('カニマンの技は挑発', !!crab && (crab.tauntTurns || 0) > 0, JSON.stringify(crab && crab.name));
+  check('カニマンの技はかばう', !!crab && (crab.coverTurns || 0) > 0, JSON.stringify(crab && crab.name));
   const ninja = skillProfiles['たい焼き忍者'];
-  check('たい焼き忍者の技はこんらん付き', !!ninja && (ninja.confuseChance || 0) > 0, JSON.stringify(ninja && ninja.name));
+  check('たい焼き忍者の技は背水の一撃', !!ninja && ninja.desperate === true, JSON.stringify(ninja && ninja.name));
   const daifuku = skillProfiles['大福おばけ'];
   check('大福おばけの技は足止め', !!daifuku && daifuku.bindTarget === true, JSON.stringify(daifuku && daifuku.name));
 }

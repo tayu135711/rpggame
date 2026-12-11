@@ -1,8 +1,11 @@
 /*
   追跡イベント「おにぎりの亡霊」(2026/12/08 追加) の回帰テスト
   - mazeFindPath(BFS) が壁を避けた最短経路を返すこと
-  - ステージ11への配線(出現・制限時間の停止・ゴール判定・報酬・単体戦闘)
+  - ステージ11への配線(出現・制限時間の停止・ゴール判定・報酬)
   - 追跡AIがBFS経路で動き、戦闘直後の猶予中は止まること
+  - 2026/12/11 仕様変更(ユーザー決定): 捕まると戦闘ではなく振り出しへ戻され、
+    亡霊は消える。振り出しから離れると再出現する。ピエロ・ステージ7の
+    寄せた敵の追跡は従来どおり(捕まると戦闘)。
   実行方法: node test/test_chase_escape.js
 */
 const fs = require('fs');
@@ -12,6 +15,7 @@ const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const mazeGenerate = read('js/maze-generate.ts');
 const stage11 = read('js/maze-stage11.ts');
+const stage7 = read('js/maze-stage7.ts');
 const main = read('js/main.ts');
 const indexHtml = read('index.html');
 const css = read('css/style.css');
@@ -59,7 +63,17 @@ check('配線: 完了済みなら追跡は出ない', stage11.includes('stage11C
 check('配線: 追跡中は制限時間を止める', stage11.includes('if (stage11ChaseActive) return;'));
 check('配線: ゴールはボスの間のゲート', stage11.includes('gateDist < 3.4'));
 check('配線: 報酬は初回のみ500コイン', stage11.includes('STAGE11_CHASE_REWARD_COINS = 500') && stage11.includes('chaseEscape11Cleared'));
-check('配線: 捕まると単体戦闘になる', stage11.includes('eventGroupSize: 1'));
+// 2026/12/11 仕様変更: 「捕まると単体戦闘になる」から「捕まると振り出しへ戻される」へ
+check('配線: 亡霊だけに振り出し戻りの印が付く', stage11.includes('ghostReturnOnCatch: true'));
+check('配線: エンカウント判定が亡霊だけ振り出し戻りへ分岐する', main.includes('e.ghostReturnOnCatch') && main.includes('onStage11GhostCaught'));
+check('配線: 捕まるとプレイヤーと仲間が振り出しへ戻る', stage11.includes('player.position.set(stage11EntranceX, 0, stage11EntranceZ)') && stage11.includes('fieldPartyModels.forEach'));
+check('配線: 捕まると亡霊が消える', stage11.includes('enemies.splice(idx, 1)') && stage11.includes('stage11ChaseCaughtOnce = true'));
+check('配線: 再出現は振り出しから離れたときだけ(捕まった後)', stage11.includes('distFromEntrance > 10 || (!stage11ChaseCaughtOnce && stage11ChaseElapsed > 25)'));
+check('配線: 完了はゲート到達だけ(撃破経路なし)', !stage11.includes("finishStage11Chase('defeat')") && stage11.includes('finishStage11Chase();'));
+check('配線: 捕まったことが分かる表示', stage11.includes('ふりだしへ もどされた'));
+check('非波及: ピエロは従来どおり捕まると戦闘(逃げられる)', mazeGenerate.includes('isNightmareClown: true') && mazeGenerate.includes('fleeableEvent: true') && !mazeGenerate.includes('ghostReturnOnCatch'));
+check('非波及: ステージ7の寄せた敵は従来どおり', stage7.includes('stage7Lured') && !stage7.includes('ghostReturnOnCatch'));
+check('非波及: 追跡速度は従来どおり', main.includes('CHASE_EVENT_SPEED = 4.35'));
 check('配線: 追跡AIがBFS経路で動く', main.includes('e.chaseEvent') && main.includes('mazeFindPath(grid, from.r, from.c, to.r, to.c)'));
 check('配線: 戦闘直後の猶予中は追跡が止まる', main.includes('performance.now() > encounterGraceUntil'));
 check('配線: 追跡の更新が毎フレーム呼ばれる', main.includes('updateStage11Chase(dt)'));

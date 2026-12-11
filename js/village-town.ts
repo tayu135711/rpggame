@@ -1368,7 +1368,10 @@ function vtShopEl(): HTMLElement {
   if (!el) {
     el = document.createElement('div');
     el.id = 'village-shop-modal';
-    el.style.cssText = 'position:fixed;inset:0;background:rgba(10,6,16,.72);display:none;align-items:center;justify-content:center;z-index:300;';
+    // 2026/12/11 修正(実機動画: 購入確認が店の後ろに隠れる): 重なり順は共通の表に合わせる。
+    // 以前は z-index:300 で、確認ダイアログ(--z-confirm:70)より手前に店が来て、
+    // 確認が開いても見えず「いま 確認中だよ」だけが出ていた。店はモーダル層(+5)に置く。
+    el.style.cssText = 'position:fixed;inset:0;background:rgba(10,6,16,.72);display:none;align-items:center;justify-content:center;z-index:calc(var(--z-modal) + 5);';
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       if (target === el) vtCloseShop();
@@ -1377,7 +1380,8 @@ function vtShopEl(): HTMLElement {
       if (btn.dataset.vt === 'close') vtCloseShop();
       else vtBuy(btn.dataset.vt ?? '');
     });
-    document.addEventListener('keydown', (e) => { if (vtShopOpen && e.key === 'Escape') vtCloseShop(); });
+    // 確認ダイアログが開いている間の Escape は、確認側のキャンセルに任せて店は閉じない
+    document.addEventListener('keydown', (e) => { if (vtShopOpen && e.key === 'Escape' && !(window as any).confirmDialogOpen) vtCloseShop(); });
     document.body.appendChild(el);
   }
   return el;
@@ -1429,6 +1433,9 @@ function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
 function vtCloseShop(): void {
+  // 購入確認が開いたまま店を閉じると、確認だけが画面に残ってしまう。
+  // 店を閉じるときは村の購入確認をキャンセルしてから閉じる(購入は成立しない)。
+  if (typeof (window as any).closeConfirmDialog === 'function') (window as any).closeConfirmDialog('village-buy-confirm');
   vtShopOpen = false;
   const el = document.getElementById('village-shop-modal');
   if (el) el.style.display = 'none';

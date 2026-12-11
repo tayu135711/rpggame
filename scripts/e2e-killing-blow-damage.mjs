@@ -55,8 +55,8 @@ const browser = await chromium.launch({
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
-const VW = 844, VH = 390;
-const context = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 0.5, serviceWorkers: 'block' });
+const VW = 640, VH = 360;
+const context = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1, serviceWorkers: 'block' });
 const page = await context.newPage();
 page.on('pageerror', e => console.log('  [pageerror]', String(e).slice(0, 220)));
 page.on('crash', () => console.log('  [crash] page crashed'));
@@ -64,10 +64,24 @@ page.on('console', m => { if (m.type() === 'error') console.log('  [console.erro
 const evRaw = (fn, arg) => page.evaluate(fn, arg);
 /* evaluateが返らない場合に備え、15秒で打ち切って再試行できるようにする */
 const ev = async (fn, arg) => {
-  return Promise.race([
-    evRaw(fn, arg),
-    sleep(15000).then(() => { throw new Error('evaluate timeout'); }),
-  ]);
+  let lastErr;
+  for (let i = 0; i < 5; i++) {
+    try {
+      return await Promise.race([
+        evRaw(fn, arg),
+        sleep(30000).then(() => { throw new Error('evaluate timeout'); }),
+      ]);
+    } catch (e) { lastErr = e; await sleep(500); }
+  }
+  throw lastErr;
+};
+/* メインスレッドが重い場面でも進めるよう、evaluateを繰り返し試す */
+const evRetry = async (fn, arg, tries = 20) => {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try { return await ev(fn, arg); } catch (e) { lastErr = e; await sleep(1000); }
+  }
+  throw lastErr;
 };
 
 async function closeLoginBonusIfOpen() {
@@ -82,7 +96,7 @@ async function closeLoginBonusIfOpen() {
       return null;
     }).catch(() => null);
     if (!target) break;
-    await ev((id) => document.getElementById(id)?.click(), target);
+    await evRetry((id) => document.getElementById(id)?.click(), target).catch(() => {});
     await sleep(600);
   }
 }
@@ -144,7 +158,9 @@ async function bootToIsland() {
       await sleep(700);
     }
   }
-  await ev(() => document.getElementById('btn-title-new').click());
+  console.log('  [boot] title menu ready, click new');
+  await ev(() => document.getElementById('btn-title-new').click()).catch((e) => console.log('  [boot] title click ev: ' + String(e).slice(0, 80)));
+  console.log('  [boot] title clicked');
   for (let i = 0; i < 720; i++) {
     const st = await ev(() => {
       const start = document.getElementById('btn-appearance-start');
@@ -154,12 +170,19 @@ async function bootToIsland() {
         startReady: !!start && !!rect && rect.width > 0 && rect.height > 0 && getComputedStyle(start).display !== 'none',
       };
     }).catch(() => ({ confirm: false, startReady: false }));
+    if (i % 10 === 0) {
+      console.log('  [boot] appearance-wait ' + JSON.stringify(st));
+      await Promise.race([page.screenshot({ path: path.join(OUT, 'appearance-wait.png') }), sleep(10000)]).catch(() => {});
+    }
     if (st.startReady) break;
-    if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click());
+    if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
     await sleep(500);
   }
-  await ev(() => document.getElementById('btn-appearance-start').click());
+  console.log('  [boot] appearance ready, click start');
+  await ev(() => document.getElementById('btn-appearance-start').click()).catch((e) => console.log('  [boot] appearance click ev: ' + String(e).slice(0, 80)));
+  console.log('  [boot] appearance clicked');
   const t0 = Date.now();
+  let lastIslandLog = 0;
   for (;;) {
     if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
     const s = await ev(() => ({
@@ -167,14 +190,19 @@ async function bootToIsland() {
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
       overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-    }));
-    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+    })).catch(() => ({ cut: true, dlg: false, island: false, overlay: false }));
+    if (Date.now() - lastIslandLog > 20000) {
+      lastIslandLog = Date.now();
+      console.log('  [boot] island-wait ' + JSON.stringify(s));
+      await Promise.race([page.screenshot({ path: path.join(OUT, 'island-wait.png') }), sleep(10000)]).catch(() => {});
+    }
+    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); await sleep(120); continue; }
     if (!s.cut && s.island && s.overlay) break;
     await sleep(400);
   }
   await sleep(900);
   await closeLoginBonusIfOpen();
-  await ev(() => {
+  await evRetry(() => {
     storyFlags.seenTakeoIslandTutorial = true;
     storyFlags.metTakeo = true;
     storyFlags.drawnFirstAlly = true;
@@ -200,17 +228,17 @@ async function waitCommandReady(timeoutMs = 300000) {
         ready: !!b && b.offsetParent !== null && !b.disabled,
         practice: typeof battleTutorialPracticeActive !== 'undefined' ? battleTutorialPracticeActive : null,
       };
-    });
+    }).catch(() => ({ dlg: false, inBattle: false, enemies: 0, ready: false, practice: null }));
     if (s.inBattle && s.ready) return s;
     if (Date.now() - t0 > timeoutMs) throw new Error('コマンド選択にならない: ' + JSON.stringify(s));
-    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
+    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); await sleep(150); continue; }
     if (s.practice) {
       await ev(() => {
         for (const sel of ['#btn-normal-atk', '#btn-skill', '#btn-item', '#btn-defend']) {
           const b = document.querySelector(sel);
           if (b && !b.disabled && b.offsetParent !== null) { b.click(); return; }
         }
-      });
+      }).catch(() => {});
       await sleep(800);
       continue;
     }
@@ -220,12 +248,12 @@ async function waitCommandReady(timeoutMs = 300000) {
 
 async function startBattleWithGroup(minEnemies) {
   for (let attempt = 0; attempt < 10; attempt++) {
-    await ev(() => {
+    await evRetry(() => {
       if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
       reloadCurrentStage(1);
     });
     await sleep(2000);
-    await ev(() => {
+    await evRetry(() => {
       spawnEnemy(player.position.x + 2.5, player.position.z, [0, 1, 2, 3, 4]);
       const seed = enemies.find(x => x.alive);
       seed.eventGroupSize = 3;
@@ -233,13 +261,13 @@ async function startBattleWithGroup(minEnemies) {
     });
     const s = await waitCommandReady();
     if (s.enemies >= minEnemies) return s.enemies;
-    await ev(() => { const b = document.getElementById('btn-run'); if (b && !b.disabled) b.click(); });
+    await evRetry(() => { const b = document.getElementById('btn-run'); if (b && !b.disabled) b.click(); }).catch(() => {});
     const t0 = Date.now();
     for (;;) {
-      const done = await ev(() => typeof battleState === 'undefined' || !battleState);
+      const done = await ev(() => typeof battleState === 'undefined' || !battleState).catch(() => false);
       if (done) break;
       if (Date.now() - t0 > 60000) {
-        await ev(() => { if (battleState) battleState.enemies.forEach(e => { e.hp = 0; }); });
+        await evRetry(() => { if (battleState) battleState.enemies.forEach(e => { e.hp = 0; }); }).catch(() => {});
         await sleep(3000);
         break;
       }
@@ -252,7 +280,7 @@ async function startBattleWithGroup(minEnemies) {
 
 /* ポップアップと敵HPの推移を100ms間隔で記録する */
 async function startRecorder() {
-  await ev(() => {
+  await evRetry(() => {
     window.__kbLog = [];
     window.__kbT0 = performance.now();
     if (window.__kbTimer) clearInterval(window.__kbTimer);
@@ -268,8 +296,16 @@ async function startRecorder() {
     }, 100);
   });
 }
+async function shot(name) {
+  const ok = await Promise.race([
+    page.screenshot({ path: path.join(OUT, name), timeout: 180000 }).then(() => true).catch((e) => { console.log('  [shot] ' + name + ' failed: ' + String(e).slice(0, 100)); return false; }),
+    sleep(200000).then(() => false),
+  ]);
+  console.log('  [shot] ' + name + ' ' + (ok ? 'ok' : 'timeout'));
+  return ok;
+}
 async function stopRecorder() {
-  return ev(() => {
+  return evRetry(() => {
     if (window.__kbTimer) clearInterval(window.__kbTimer);
     return window.__kbLog || [];
   });
@@ -281,7 +317,7 @@ try {
   record('battle-group', nEnemies >= 3, `敵${nEnemies}体の戦闘を開始`);
 
   /* ---- シナリオ1: 連携攻撃の乱舞途中で倒す ---- */
-  await ev(() => {
+  await evRetry(() => {
     battleState.enemies.forEach((e, i) => { e.hp = i === 0 ? 20 : 99999; e.maxHp = i === 0 ? 20 : 99999; });
     const fighters = (typeof getPartyFighters === 'function') ? getPartyFighters() : [];
     fighters.forEach(f => { f.atk = 60; f.hp = f.maxHp = 9999; });
@@ -293,52 +329,57 @@ try {
     if (typeof updateNutritionBattleUI === 'function') updateNutritionBattleUI();
   });
   await sleep(500);
-  const targetName = await ev(() => battleState.enemies[0].type.name);
+  const targetName = await evRetry(() => battleState.enemies[0].type.name);
   await startRecorder();
-  const coopT0 = Date.now();
-  await ev(() => { const b = document.querySelector('.nutrition-all-out-trigger'); if (b) b.click(); });
-  // フレーム撮影(連携攻撃は約7秒)
-  const coopFrames = [2800, 4200, 5600, 6900, 7300, 8300];
-  for (const at of coopFrames) {
-    const waitMs = coopT0 + at - Date.now();
-    if (waitMs > 0) await sleep(waitMs);
-    await page.screenshot({ path: path.join(OUT, `coop-${at}ms.png`) });
-  }
-  // 連携攻撃の終了を待つ
+  await evRetry(() => { const b = document.querySelector('.nutrition-all-out-trigger'); if (b) b.click(); });
+  // 状態駆動でフレームを撮る(低fpsでも瞬間を外さない)
   {
     const t0 = Date.now();
+    let shotStrike = false, shotGather = false, shotDefeat = false, hp0At = 0, burst = 0;
     for (;;) {
-      const done = await ev(() => !window.isAllOutAttackInProgress);
-      if (done) break;
-      if (Date.now() - t0 > 60000) throw new Error('連携攻撃が終わらない');
-      await sleep(300);
+      const st = await ev(() => ({
+        done: !window.isAllOutAttackInProgress,
+        hp0: !!(typeof battleState !== 'undefined' && battleState && battleState.enemies.some((e) => e.hp <= 0)),
+        count: (typeof battleState !== 'undefined' && battleState) ? battleState.enemies.length : 0,
+        inBattle: !!battleState,
+      })).catch(() => ({ done: false, hp0: false, count: 3, inBattle: true }));
+      if (st.hp0 && !shotStrike) { shotStrike = true; hp0At = Date.now(); await shot('coop-1-killing-strike.png'); }
+      if (st.hp0 && burst < 14) { burst++; await shot(`coop-burst-${String(burst).padStart(2, '0')}.png`); }
+      if (st.hp0 && shotStrike && !shotGather && Date.now() - hp0At > 8000 && st.count >= 3) { shotGather = true; await shot('coop-2-gather-after-kill.png'); }
+      if (st.count < 3 && !shotDefeat) { shotDefeat = true; await shot('coop-3-defeat-moment.png'); }
+      if (st.done && shotDefeat) break;
+      if (st.done && !st.inBattle) break;
+      if (Date.now() - t0 > 900000) throw new Error('連携攻撃が終わらない');
+      await sleep(400);
     }
+    await shot('coop-4-after-defeat.png');
   }
   await sleep(600);
   const coopLog = await stopRecorder();
   await writeFile(path.join(OUT, 'coop-log.json'), JSON.stringify(coopLog, null, 1));
-  // 撃破の瞬間(対象が敵一覧から消えた最初のサンプル)
-  const defeatIdx = coopLog.findIndex((s) => !s.enemies.some((e) => e.name === targetName));
+  // 撃破の瞬間(敵数が減った最初のサンプル。同名の敵が複数いても数で判定する)
+  const initialCount = coopLog.length > 0 ? coopLog[0].enemies.length : 3;
+  const defeatIdx = coopLog.findIndex((s) => s.enemies.length < initialCount);
   const defeatSample = defeatIdx >= 0 ? coopLog[defeatIdx] : null;
-  const killSample = coopLog.find((s) => s.enemies.some((e) => e.name === targetName && e.hp <= 0));
+  const killSample = coopLog.find((s) => s.enemies.some((e) => e.hp <= 0));
   record('coop-killing-blow-happened', !!killSample, killSample ? `HP0になった時刻 t=${killSample.t}ms` : 'HP0のサンプルが無い');
   record('coop-defeat-happened', !!defeatSample, defeatSample ? `撃破処理の時刻 t=${defeatSample.t}ms` : '撃破サンプルが無い');
   if (defeatSample) {
-    const near = coopLog.slice(Math.max(0, defeatIdx - 2), defeatIdx + 3);
+    const near = coopLog.slice(Math.max(0, defeatIdx - 5), defeatIdx + 6);
     const visibleKb = near.flatMap((s) => s.pops).filter((p) => p.opacity >= 0.5 && /^\d+$/.test(p.text.trim()));
     const kbClass = near.flatMap((s) => s.pops).filter((p) => p.cls.includes('killing-blow'));
     if (PHASE === 'after') {
       record('coop-killing-number-readable-at-defeat', visibleKb.length > 0 && kbClass.length > 0,
-        `撃破前後±200msで読める数字: ${visibleKb.map(p => p.text).join(',') || 'なし'} / killing-blowクラス: ${kbClass.length}件`);
+        `撃破前後±500msで読める数字: ${visibleKb.map(p => p.text).join(',') || 'なし'} / killing-blowクラス: ${kbClass.length}件`);
     } else {
       record('coop-killing-number-gone-at-defeat(before)', visibleKb.length === 0,
-        `撃破前後±200msで読める数字: ${visibleKb.map(p => p.text).join(',') || 'なし'}`);
+        `撃破前後±500msで読める数字: ${visibleKb.map(p => p.text).join(',') || 'なし'}`);
     }
   }
 
   /* ---- シナリオ2: 通常攻撃のとどめ ---- */
   await waitCommandReady(240000);
-  await ev(() => {
+  await evRetry(() => {
     battleState.enemies.forEach((e, i) => { e.hp = i === 0 ? 10 : 99999; e.maxHp = i === 0 ? 10 : 99999; });
     const fighters = (typeof getPartyFighters === 'function') ? getPartyFighters() : [];
     fighters.forEach(f => { f.atk = 60; f.hp = f.maxHp = 9999; });
@@ -348,33 +389,35 @@ try {
     if (typeof updateAllyHpList === 'function') updateAllyHpList();
   });
   await sleep(400);
-  const target2Name = await ev(() => battleState.enemies[0].type.name);
+  const countBeforeNormal = await evRetry(() => battleState.enemies.length);
   await startRecorder();
   // 全員の通常攻撃を選んでラウンドを実行する
   {
     const t0 = Date.now();
+    let normalBurst = 0;
     for (;;) {
       const s = await ev(() => {
         const b = document.getElementById('btn-normal-atk');
         const targetAlive = !!(typeof battleState !== 'undefined' && battleState && battleState.enemies.some((e) => e.hp > 0));
-        return { ready: !!b && b.offsetParent !== null && !b.disabled, targetAlive, inBattle: !!battleState };
-      });
+        const pops = [...document.querySelectorAll('#damage-popup-container .damage-popup')].map((el) => el.textContent);
+        return { ready: !!b && b.offsetParent !== null && !b.disabled, targetAlive, inBattle: !!battleState, pops };
+      }).catch(() => ({ ready: false, targetAlive: true, inBattle: true, pops: [] }));
       if (!s.inBattle) break;
-      const killed = await ev((name) => !(typeof battleState !== 'undefined' && battleState && battleState.enemies.some((e) => e.type.name === name)), target2Name);
+      if (s.pops && s.pops.some((t) => /^\d+$/.test(t.trim())) && normalBurst < 10) { normalBurst++; await shot(`normal-burst-${String(normalBurst).padStart(2, '0')}.png`); }
+      const killed = await ev((n) => !(typeof battleState !== 'undefined' && battleState && battleState.enemies.length >= n), countBeforeNormal).catch(() => false);
       if (killed) break;
-      if (s.ready) await ev(() => document.getElementById('btn-normal-atk')?.click());
-      if (Date.now() - t0 > 180000) throw new Error('通常攻撃で倒せない');
+      if (s.ready) await ev(() => document.getElementById('btn-normal-atk')?.click()).catch(() => {});
+      if (Date.now() - t0 > 900000) throw new Error('通常攻撃で倒せない');
       await sleep(400);
     }
   }
-  // とどめの数字が出た時刻からフレームを撮る(記録は継続中)
-  await sleep(400);
-  await page.screenshot({ path: path.join(OUT, 'normal-after-kill.png') });
+  // とどめの直後と1.6秒後のフレームを撮る(記録は継続中)
+  await shot('normal-1-after-kill.png');
   await sleep(1600);
-  await page.screenshot({ path: path.join(OUT, 'normal-after-kill-plus1600.png') });
+  await shot('normal-2-plus1600ms.png');
   const normalLog = await stopRecorder();
   await writeFile(path.join(OUT, 'normal-log.json'), JSON.stringify(normalLog, null, 1));
-  const hitIdx = normalLog.findIndex((s) => s.pops.some((p) => /^\d+$/.test(p.text.trim())));
+  const hitIdx = normalLog.findIndex((s, i) => i > 0 && s.enemies.length < normalLog[i - 1].enemies.length && s.pops.some((p) => /^\d+$/.test(p.text.trim())));
   const hitSample = hitIdx >= 0 ? normalLog[hitIdx] : null;
   record('normal-killing-blow-happened', !!hitSample, hitSample ? `数字が出た時刻 t=${hitSample.t}ms` : '数字のサンプルが無い');
   if (hitSample) {

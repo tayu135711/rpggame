@@ -329,7 +329,7 @@ ev(`
   fishLastTickAt = Date.now(); syncFishCounts(); updateInventoryUI();
 `);
 const invHtml = ev('document.getElementById("inventory-list") ? document.getElementById("inventory-list").innerHTML : ""');
-check('もちもの: 魚カードに新鮮/もうすぐ期限/消費期限切れと魚の冷蔵庫が出る', /新鮮/.test(invHtml) && /もうすぐ期限/.test(invHtml) && /消費期限切れ/.test(invHtml) && /魚の冷蔵庫/.test(invHtml) && /fish-inventory-card/.test(invHtml), invHtml.length ? 'len=' + invHtml.length : 'inventory-list が見つからない');
+check('もちもの: 魚カードに新鮮/もうすぐ期限/消費期限切れと魚の冷蔵庫が出る', /新鮮/.test(invHtml) && /もうすぐ期限/.test(invHtml) && /消費期限切れ/.test(invHtml) && /魚のれいぞうこ/.test(invHtml) && /fish-inventory-card/.test(invHtml), invHtml.length ? 'len=' + invHtml.length : 'inventory-list が見つからない');
 
 // ---- 8. タケオに渡す ----
 ev(`fishStock.length = 0; fishStock.push({ name: 'アジ', ageMs: 50 * 60000, cold: false }); fishLastTickAt = Date.now(); syncFishCounts();`);
@@ -406,7 +406,7 @@ ev(`
 `);
 check('期限の表示: パーティ在籍中「消費期限まで あと40分」', ev('getFreshnessDeadlineText(__a)') === '消費期限まで あと40分', ev('getFreshnessDeadlineText(__a)'));
 ev('party.length = 0; box.push(__a); __a.lastFreshnessTick = Date.now();');
-check('期限の表示: ボックス(冷蔵庫)に入れると進みが0.1倍なので「あと6時間40分(冷蔵中)」に延びる', ev('getFreshnessDeadlineText(__a)') === '消費期限まで あと6時間40分(冷蔵中)', ev('getFreshnessDeadlineText(__a)'));
+check('期限の表示: ボックス(冷蔵庫)に入れると進みが0.1倍なので「あと6時間40分(冷蔵中)」に延びる', ev('getFreshnessDeadlineText(__a)') === '消費期限まで あと6時間40分（冷蔵中）', ev('getFreshnessDeadlineText(__a)'));
 ev('box.length = 0; var __y = __mk("羊羹将軍", 60); party.push(__y);');
 check('期限の表示: 賞味期限型は「賞味期限まで あと6時間」(7時間-1時間)', ev('getFreshnessDeadlineText(__y)') === '賞味期限まで あと6時間', ev('getFreshnessDeadlineText(__y)'));
 ev('__y.freshnessElapsedMs = 8 * 60 * 60000; __y.lastFreshnessTick = Date.now();');

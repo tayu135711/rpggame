@@ -164,7 +164,7 @@ check('置く・しまう・移動・再構築で反映が呼ばれる',
   (decoSrc.match(/reconcileDecorationBonuses\(\);/g) || []).length >= 8,
   `実際=${(decoSrc.match(/reconcileDecorationBonuses\(\);/g) || []).length}`);
 check('ピッカーに効果と合計の表示がある',
-  decoSrc.includes('置いている家具の効果:') && decoSrc.includes('getDecorationEffectText(def)'));
+  decoSrc.includes('置いている家具の効果：') && decoSrc.includes('getDecorationEffectText(def)'));
 check('セーブの控えは任意項目(旧セーブ互換)',
   saveSrc.includes('decoHpBonusApplied?:') && saveSrc.includes('decoAtkBonusApplied?:') && saveSrc.includes('decoMpBonusApplied?:'));
 check('保存時に控えが書き出される', saveSrc.includes('decoHpBonusApplied: (typeof (window as any).getDecorationBonusApplied'));

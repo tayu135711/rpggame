@@ -124,7 +124,7 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(fighter) : null;
   const genText = fighter.isTrainer
     ? '主人公'
-    : (evoInfo?.evolved ? 'しんか済み' : (evoInfo ? `しんか前 (Lv${evoInfo.levelReq}で しんか)` : 'なかま'));
+    : (evoInfo?.evolved ? 'しんか済み' : (evoInfo ? `しんか前 （Lv.${evoInfo.levelReq}で しんか）` : 'なかま'));
   if (elSub) elSub.textContent = genText;
 
   const totalExp = calcTotalExp(level, fighter.exp || 0);
@@ -281,7 +281,7 @@ function showDenpaStatusModal(fighter: Fighter, options: {
           + `</div>`;
       }).join('');
       const total = (bonus.hp > 0 || bonus.atk > 0 || bonus.mp > 0)
-        ? `<div class="denpa-present-growth-total">育成の合計　HP+${bonus.hp}　こうげき+${bonus.atk}　MP+${bonus.mp}</div>`
+        ? `<div class="denpa-present-growth-total">育成の合計 HP+${bonus.hp} こうげき+${bonus.atk} MP+${bonus.mp}</div>`
         : '';
       growthLine.innerHTML = total + rows;
     }
@@ -465,7 +465,7 @@ function getDenpaFreshnessInfo(fighter: Fighter | null | undefined): DenpaFreshn
   if ((fighter as Fighter).molded) {
     cls = 'spoiled';
     icon = '🍄';
-    return { label: 'かびた', icon, cls, deadlineText: 'かびている… プレゼントをあげると元に戻るかも', pct: 0 };
+    return { label: 'かびた', icon, cls, deadlineText: 'かびている…… プレゼントをあげると元に戻るかも', pct: 0 };
   }
   if (status === FRESHNESS_STATUS.SPOILED) {
     cls = 'spoiled';
@@ -507,7 +507,7 @@ function renderDenpaPartyTray(): string {
         : '';
       slotsHtml += `
         <div class="denpa-tray-slot${f === denpaSelectedFighter ? ' selected' : ''}${freshnessCls}" onclick="selectDenpaFighterByIndex(${i})" title="${escapeHtml(f.name)} (HP: ${Math.ceil(f.hp)}/${f.maxHp})">
-          ${isLeader ? '<span class="denpa-tray-slot-leader">👑</span>' : (!explorationPartyLocked ? `<span class="denpa-tray-slot-remove" onclick="event.stopPropagation(); actionSendToBox(${i});" title="パーティから外す">✕</span>` : '')}
+          ${isLeader ? '<span class="denpa-tray-slot-leader">👑</span>' : (!explorationPartyLocked ? `<span class="denpa-tray-slot-remove" onclick="event.stopPropagation(); actionSendToBox(${i});" title="パーティからはずす">✕</span>` : '')}
           ${freshnessBadge}
           <img class="denpa-tray-slot-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
           <div class="denpa-tray-slot-info">
@@ -577,7 +577,7 @@ window.quickHealParty = function(): void {
     // 2026/12/08 追加(音): 全回復はステータス治療の音も重ねる (効果音ラボ)
     if (typeof (SFX as any).cure === 'function') (SFX as any).cure();
   }
-  showToast('❤ なかま全員の HP・MP が かんぜんかいふくした！');
+  showToast('❤ みかた全員の HP・MP が かんぜんかいふくした！');
   renderDenpaRosterView();
 };
 
@@ -937,7 +937,7 @@ function renderDenpaRosterView(): void {
     ? { icon: '⚔️', title: 'パーティ', text: 'いっしょに冒険に出る仲間です。戦うと経験値がもらえます。' }
     : denpaRosterTab === 'box'
     ? { icon: '❄️', title: 'ボックス', text: '島でおるすばん中。傷む速さは10分の1（止まりはしません）。冒険と経験値はお休みです。' }
-    : { icon: '📋', title: 'ぜんいん', text: '⚔️パーティ＝冒険に出る　❄️ボックス＝島でおるすばん' };
+    : { icon: '📋', title: '全員', text: '⚔️パーティ＝冒険に出る ❄️ボックス＝島でおるすばん' };
   // パーティタブ時はバナー不要（カードで十分伝わる）
   const roleBannerHtml = denpaRosterTab === 'party' ? '' : `
     <div class="roster-role-banner ${denpaRosterTab}-role" role="region" aria-label="この画面の説明">
@@ -1039,7 +1039,7 @@ function renderDenpaRosterView(): void {
       const iconUrl = getFighterIconUrl(item.f);
       const globalIdx = allEntries.findIndex(e => e.f === item.f);
       const badgeHtml = isParty
-        ? '<div class="denpa-slot-check" title="タップでパーティから外す">✔</div>'
+        ? '<div class="denpa-slot-check" title="タップでパーティからはずす">✔</div>'
         : (!explorationPartyLocked ? '<div class="denpa-slot-add" title="タップでパーティに入れる">＋</div>' : '');
       const freshInfo = getDenpaFreshnessInfo(item.f);
       const freshnessCls = freshInfo ? ` freshness-${freshInfo.cls}` : '';
@@ -1098,7 +1098,7 @@ function renderDenpaRosterView(): void {
       } else if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled">探索中入替不可（島にもどると入れかえできるよ）</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act swap remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)" title="パーティから外して、ボックス（島でおるすばん）に預けます">❄️ パーティから外す</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act swap remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)" title="パーティからはずして、ボックス（島でおるすばん）に預けます">❄️ パーティからはずす</button>`;
       }
     } else {
       if (explorationPartyLocked) {
@@ -1132,7 +1132,7 @@ function renderDenpaRosterView(): void {
     const freshnessRowHtml = selFreshInfo ? `
       <div class="denpa-detail-freshness-row">
         <span class="denpa-freshness-pill ${selFreshInfo.cls}">${selFreshInfo.icon} ${escapeHtml(selFreshInfo.label)}</span>
-        <div class="denpa-freshness-meter-track" title="鮮度ゲージ: 残り${selFreshInfo.pct}%">
+        <div class="denpa-freshness-meter-track" title="鮮度ゲージ： 残り${selFreshInfo.pct}%">
           <div class="denpa-freshness-meter-fill ${selFreshInfo.cls}" style="width:${selFreshInfo.pct}%;"></div>
         </div>
         <span class="denpa-freshness-time ${selFreshInfo.cls}">${escapeHtml(selFreshInfo.deadlineText)}</span>
@@ -1174,7 +1174,7 @@ function renderDenpaRosterView(): void {
           ${shareBtnHtml}
           ${statusBtnHtml}
           ${equipBtnHtml}
-          ${denpaRosterTab === 'party' ? '<button class="denpa-btn-act secondary party-detail-close" onclick="closePartyCardDetail()" aria-label="詳細を閉じる">閉じる</button>' : ''}
+          ${denpaRosterTab === 'party' ? '<button class="denpa-btn-act secondary party-detail-close" onclick="closePartyCardDetail()" aria-label="詳細をとじる">とじる</button>' : ''}
         </div>
       </div>
     `;
@@ -1220,10 +1220,10 @@ function renderDenpaRosterView(): void {
             <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
           </div>
           ${denpaRosterTab === 'box' ? `
-            <section class="box-fridge-showcase" aria-label="冷蔵庫の中で過ごす仲間たち">
-              <div class="box-fridge-heading"><span>❄️ ひんやり冷蔵庫</span><span>${boxCount}体 おるすばん中</span></div>
-              <canvas id="box-fridge-canvas" class="box-fridge-canvas" aria-label="冷蔵庫の中を仲間たちが歩き回る3Dシーン"></canvas>
-              <div class="box-fridge-fallback" hidden>❄️ 冷蔵庫の中で仲間たちがおるすばん中</div>
+            <section class="box-fridge-showcase" aria-label="れいぞうこの中で過ごす仲間たち">
+              <div class="box-fridge-heading"><span>❄️ ひんやりれいぞうこ</span><span>${boxCount}体 おるすばん中</span></div>
+              <canvas id="box-fridge-canvas" class="box-fridge-canvas" aria-label="れいぞうこの中を仲間たちが歩き回る3Dシーン"></canvas>
+              <div class="box-fridge-fallback" hidden>❄️ れいぞうこの中で仲間たちがおるすばん中</div>
               <div class="box-fridge-caption">仲間たちはここでひと休み。鮮度の減りはパーティの10分の1です。</div>
               <div id="box-fridge-more" class="box-fridge-more"></div>
             </section>
@@ -1256,11 +1256,11 @@ window.showPartyBoxDiffHelp = function(): void {
     (window as any).showDialogue([
       { name: '案内役', text: '【⚔️ パーティ】と【❄️ ボックス】の違いを説明するよ！' },
       { name: '案内役', text: '【⚔️ パーティ】\nいっしょに冒険に出る仲間だよ（あなた＋最大3体）。\n戦うと経験値がもらえて、レベルが上がるよ。ただし食べ物なので、時間がたつと鮮度は落ちていくよ。' },
-      { name: '案内役', text: '【❄️ ボックス】\n島でおるすばんしている仲間だよ。冷蔵庫なので、傷む速さが10分の1になるよ（止まるわけじゃないよ）。\nそのかわり、冒険には出られないし、経験値ももらえないよ。「たべる」はここからできるよ。' },
-      { name: '案内役', text: '【💡 入れかえかた】\n① 仲間のカードをタップして選ぶ\n② 下に出る「⚔️ パーティへ入れる」か「❄️ パーティから外す」を押すだけ！\nパーティがいっぱいのときは、先に1体はずしてね。' },
+      { name: '案内役', text: '【❄️ ボックス】\n島でおるすばんしている仲間だよ。れいぞうこなので、傷む速さが10分の1になるよ（止まるわけじゃないよ）。\nそのかわり、冒険には出られないし、経験値ももらえないよ。「たべる」はここからできるよ。' },
+      { name: '案内役', text: '【💡 入れかえかた】\n① 仲間のカードをタップして選ぶ\n② 下に出る「⚔️ パーティへ入れる」か「❄️ パーティからはずす」を押すだけ！\nパーティがいっぱいのときは、先に1体はずしてね。' },
     ]);
   } else if (typeof (window as any).showToast === 'function') {
-    (window as any).showToast('パーティ＝いっしょに冒険に出る仲間 / ボックス＝島でおるすばん（傷む速さが10分の1の冷蔵庫）だよ');
+    (window as any).showToast('パーティ＝いっしょに冒険に出る仲間 / ボックス＝島でおるすばん（傷む速さが10分の1のれいぞうこ）だよ');
   }
 };
 
@@ -1375,7 +1375,7 @@ window.togglePartyBoxScreen = function(): void {
 };
 
 /**
- * 2026/12/09 追加: 胃袋が空で出発できないときの「冷蔵庫の子を食べよう」導入。
+ * 2026/12/09 追加: 胃袋が空でステージに入れないときの「冷蔵庫の子を食べよう」導入。
  * パーティ画面をボックス(れいぞうこ)表示で開き、「たべる」ボタンへそのまま案内する。
  * 呼び出し側(stomach.ts の startStomachEmptyGuidance)が確認ダイアログの「はい」で呼ぶ。
  */
@@ -1512,7 +1512,7 @@ window.openEquipManager = function(fighterIdx: number) {
           </div>
           <div class="equip-sub">
             ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
-            ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため: ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
+            ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため： ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため： ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
             ${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(item).length > 0 ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipEffectLabels(item).join(' / '))}</span>` : (item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : '')}
             ${typeof getEquipSkillChangeLabel === 'function' && getEquipSkillChangeLabel(item) ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSkillChangeLabel(item))}</span>` : ''}
           </div>
@@ -1568,7 +1568,7 @@ window.openEquipManager = function(fighterIdx: number) {
             </div>
             ${isChanging
               ? (equipmentPreviewItemId === -1
-                  ? `<button class="denpa-equip-btn-confirm" style="background:#e53935;" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">外す決定</button>`
+                  ? `<button class="denpa-equip-btn-confirm" style="background:#e53935;" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">はずす決定</button>`
                   : `<button class="denpa-equip-btn-confirm" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">そうび決定</button>`)
               : `<span style="font-size:var(--fs-xs); color:#666; font-weight:800;">一覧から選んで試着</span>`}
           </div>
@@ -1930,8 +1930,8 @@ let dexFilter = 'all';
 
 // 17シート No.12: 「図鑑説明(ギャップ演出)」に該当する子だけの一言キャッチ
 const DEX_GAP_CATCHPHRASES: Record<string, string> = {
-  'バースデーケーキ王': '見た目:こわい／中身:とてもデリケート',
-  '羊羹将軍':       '見た目:地味／中身:圧倒的サバイバル力',
+  'バースデーケーキ王': '見た目：こわい／中身：とてもデリケート',
+  '羊羹将軍':       '見た目：地味／中身：圧倒的サバイバル力',
 };
 
 /** ずかん一覧画面を描画して開く */
@@ -2066,7 +2066,7 @@ function renderDexGrid() {
           <div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>
           <div class="dex-cell-num">No.${idx + 1}</div>
           <div class="dex-cell-name">？？？</div>
-          ${homeStage ? `<div class="dex-cell-home">出現:${formatStageLabel(homeStage)}</div>` : ''}
+          ${homeStage ? `<div class="dex-cell-home">出現：${formatStageLabel(homeStage)}</div>` : ''}
         </div>`;
     }
     const iconUrl = getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false);
@@ -2173,7 +2173,7 @@ function buildDexNutritionMemoHtml(type: any): string {
     extraHtml += `<div style="margin-top:4px;">からだでの働き：${memo.bodyRoleText}</div>`;
     if (typeof getMonsterKnowledgeEntries === 'function') {
       const entries = getMonsterKnowledgeEntries(type.name) || [];
-      const preferred = entries.find((e: any) => Array.isArray(e.usageIdeas) && e.usageIdeas.includes('図鑑説明')) || entries[0];
+      const preferred = entries.find((e: any) => Array.isArray(e.usageIdeas) && e.usageIdeas.includes('ずかん説明')) || entries[0];
       const rest = entries.filter((e: any) => e !== preferred).slice(0, 2);
       if (rest.length > 0) {
         extraHtml += rest.map((e: any) => `<div style="margin-top:4px;">📖 ${e.title}：${e.content}</div>`).join('');
@@ -2294,7 +2294,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
     const count = (typeof caughtCounts !== 'undefined' && caughtCounts[type.name]) ? caughtCounts[type.name] : 1;
     bodyHtml = `
       ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
-      ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+      ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい……'}
       <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 弁当につめた</div>
       ${buildDexNutritionMemoHtml(type)}
       ${buildDexThornCounterHtml(type)}
@@ -2376,7 +2376,7 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   const triviaEl = document.getElementById('dex-new-registration-trivia')!;
   triviaEl.innerHTML = `
     ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
-    ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+    ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい……'}
     ${nutritionLine ? `<div class="dex-new-registration-nutrition">${nutritionLine}</div>` : ''}
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
@@ -2546,18 +2546,18 @@ function updateInventoryUI() {
     }
     fishRows.push({
       icon: '<span class="icon-kanji-badge">冷</span>',
-      label: '魚の冷蔵庫',
+      label: '魚のれいぞうこ',
       // 2026/12/09 修正(実機指摘): 数とボタンを横並びのまま詰め込むと、カードから
       // はみ出して見えた。数とボタンを縦に積み、カード内に収まる形にする
       className: 'inventory-row-fridge',
-      value: `<span>${fishSum.cold}ひき入り${fishSum.warm > 0 ? `（外に ${fishSum.warm}ひき）` : ''}</span>${fishSum.warm > 0 ? fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0') : ''}`,
+      value: `<span>${fishSum.cold}匹入り${fishSum.warm > 0 ? `（外に ${fishSum.warm}匹）` : ''}</span>${fishSum.warm > 0 ? fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0') : ''}`,
     });
     // 2026/12/11 配線: 傷んだ魚(消費期限切れ)を捨てる手段が無かったため、行と「すてる」ボタンを足した
     if (fishSum.spoiled > 0) {
       fishRows.push({
         icon: '<span class="icon-kanji-badge">傷</span>',
         label: '傷んだ魚',
-        value: `${fishSum.spoiled}ひき${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', 'var(--red)')}`,
+        value: `${fishSum.spoiled}匹${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', 'var(--red)')}`,
       });
     }
 
@@ -2591,7 +2591,7 @@ function updateInventoryUI() {
         return `<article class="fish-inventory-card ${state[1]} ${rare ? 'rare' : ''}" title="${sp.name}：${useText}">
           <div class="fish-inventory-top"><span class="fish-inventory-species">${sp.name}</span><span class="fish-inventory-count">×${total}</span>${rare ? '<span class="fish-inventory-rare">★ レア</span>' : ''}</div>
           <div class="fish-inventory-art">${buildFishSvg(sp.name)}</div>
-          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>HP回復</small></div>
+          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}匹冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>HP回復</small></div>
           <button class="btn fish-inventory-eat" style="background:${eatColor};" onclick="requestEatFishSpecies('${sp.name}')">食べる</button>
         </article>`;
       }).join('')}</div>`;
@@ -2805,7 +2805,7 @@ function initDex3DViewer() {
   
   _viewerRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
-  if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('図鑑', _viewerRenderer.domElement);
+  if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('ずかん', _viewerRenderer.domElement);
   _viewerRenderer.setSize(width, height);
   _viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   // 2026/09/30 修正: 島・フィールド・戦闘をリニア出力(トーンマッピングなし)にそろえたため、ここもそろえる。
@@ -3366,7 +3366,7 @@ function boxGuideTick(): void {
   if (boxGuideSentOnce && !boxGuideToastShown
       && document.querySelector('#party-roster .denpa-roster-view.denpa-tab-box')) {
     boxGuideToastShown = true;
-    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。カードの「あと◯◯」を見てね。あずけると 傷む速さが 10分の1で、のびるよ！', { duration: 4200 });
+    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。カードの「あと◯◯」を見てね。あずけると 傷む速さが 10分の1になって、期限がのびるよ！', { duration: 4200 });
   }
 
   const step = boxGuideCurrentStep();

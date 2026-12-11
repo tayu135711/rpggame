@@ -299,10 +299,10 @@ const recorded = ev('hasEatenMonster("羊羹将軍")') === true;
 const h = ev(`buildDexNutritionMemoHtml(${youkanType})`);
 return recorded && h.includes('からだでの働き') && h.includes('エネルギー源');
 })());
-check('弱点を発見すると、メモに弱点の栄養(タンパク質)と理由が出る', (() => {
+check('弱点を発見すると、メモに弱点の栄養(たんぱく質)と理由が出る', (() => {
 ev('markWeaknessDiscovered("羊羹将軍");');
 const h = ev(`buildDexNutritionMemoHtml(${youkanType})`);
-return h.includes('弱点の栄養') && h.includes('タンパク質') && h.includes('不足しがち');
+return h.includes('弱点の栄養') && h.includes('たんぱく質') && h.includes('不足しがち');
 })());
 check('栄養メモは捕獲済みの本文にだけ足されている(未捕獲の表示は今まで通り)', (() => {
 const src = fsx('js/island-dex.ts');

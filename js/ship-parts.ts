@@ -732,7 +732,7 @@ function shipPartsCommentFor(slot: ShipCustomizeSlot): string {
   if (slot === 'flag') {
     return shipFlagCharName
       ? `「${shipFlagCharName}」の旗はいい顔してるぜ。港でも目立つぞ`
-      : '集めたキャラを旗に出せるぜ。図鑑に登録したキャラから選んでくれ';
+      : '集めたキャラを旗に出せるぜ。ずかんに登録したキャラから選んでくれ';
   }
   const def = equippedShipPartDef(slot);
   if (!def) {
@@ -1052,7 +1052,7 @@ function renderShipPartsList(coinsNow: number): void {
         ? '<button class="btn ship-part-btn" disabled>使用中</button>'
         : '<button class="btn ship-part-btn" data-action="flag" data-key="">これにする</button>'}</div></div>`;
     if (flagCandidates.length === 0) {
-      html += '<div class="ship-flag-empty">図鑑に登録したキャラがまだいない。キャラを集めると、旗に出せるようになるよ。</div>';
+      html += '<div class="ship-flag-empty">ずかんに登録したキャラがまだいない。キャラを集めると、旗に出せるようになるよ。</div>';
     } else {
       html += '<div class="ship-flag-grid">';
       flagCandidates.forEach(cand => {
@@ -1090,7 +1090,7 @@ function renderShipPartsList(coinsNow: number): void {
       let action = '';
       if (equipped) action = '<button class="btn ship-part-btn" disabled>装備中</button>';
       else if (owned) action = `<button class="btn ship-part-btn" data-action="equip" data-slot="${slot}" data-key="${def.key}">つける</button>`;
-      else if (def.price) action = `<button class="btn ship-part-btn" data-action="buy" data-key="${def.key}" ${coinsNow < def.price ? 'disabled' : ''}>買う ${def.price}G</button>`;
+      else if (def.price) action = `<button class="btn ship-part-btn" data-action="buy" data-key="${def.key}" ${coinsNow < def.price ? 'disabled' : ''}>買う ${def.price}コイン</button>`;
       else action = `<span class="ship-part-source">${shipPartSourceLabel(def)}</span>`;
       html += `<div class="ship-part-row${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-unowned'}">
         <div class="ship-part-info"><div class="ship-part-name">${def.icon} ${def.name}</div>
@@ -1106,7 +1106,7 @@ function renderShipPartsList(coinsNow: number): void {
 function renderShipPartsUI(): void {
   const coinsEl = document.getElementById('ship-parts-coins');
   const coinsNow = typeof (window as any).coins === 'number' ? (window as any).coins : 0;
-  if (coinsEl) coinsEl.textContent = `所持コイン: ${coinsNow} G`;
+  if (coinsEl) coinsEl.textContent = `所持コイン：${coinsNow}`;
   renderShipPartsSlots();
   renderShipPartsPerf();
   renderShipPartsComment();

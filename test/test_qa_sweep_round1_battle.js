@@ -88,7 +88,7 @@ console.log('\n[3] 味方必殺技の平均ダメージは、追撃まで含め�
   const ult = sliceBetween(commandsSrc, 'async function executeBossUltimateSkill', 'async function executeSingleAttack');
   const dsIdx = ult.indexOf("ultimateEffect === 'doubleStrike'");
   const summaryIdx = ult.indexOf('showAreaDamageSummary(totalDmg');
-  const totalLogIdx = ult.indexOf('てき ぜんいんに ごうけい ${totalDmg}');
+  const totalLogIdx = ult.indexOf('てき 全員に ごうけい ${totalDmg}');
   check('平均ダメージ表示が doubleStrike 追撃より後にある', dsIdx >= 0 && summaryIdx > dsIdx);
   check('合計ダメージのログも追撃より後にある', totalLogIdx > dsIdx);
   const enemyUlt = sliceBetween(uiSrc, 'async function performBossUltimateCore', 'function finishRoundBookkeeping');

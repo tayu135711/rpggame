@@ -46,7 +46,7 @@ check('未解放の敵名欄は？？？だけになる',
 check('推奨Lvは相当ステージ番号ではなく実レベル帯で出す',
   direct.includes('getStageLevelInfo(stageNo)')
   && direct.includes('`イベント / 推奨 Lv.${levelInfo.recommended}〜`')
-  && direct.includes('`登場モンスター: Lv.${levelInfo.minLv}〜${levelInfo.maxLv}`')
+  && direct.includes('`登場モンスター： Lv.${levelInfo.minLv}〜${levelInfo.maxLv}`')
   && !direct.includes('推奨 Lv.9〜') && !direct.includes('推奨 Lv.11〜')
   && !direct.includes('推奨 Lv.8〜') && !direct.includes('推奨 Lv.12〜'));
 check('オアシス(99)の表示は残っていない (2026/12/07 削除)',

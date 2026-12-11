@@ -62,7 +62,7 @@ return cs.api(method, path, body, cs.deviceId());
 function onlineRequireCloud(): boolean {
 const cs = onlineCloud();
 if (!cs ||!cs.isReady()) {
-showToast('セーブの自動保存を始めると オンライン機能が使えます（設定から）');
+showToast('セーブの自動保存を始めると オンライン機能が使えます（設定から）。');
 return false;
 }
 return true;
@@ -205,7 +205,7 @@ async function onlineRenderAnnouncements(body: HTMLElement): Promise<void> {
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知らせです。'));
 const list = onlineFeatureEl2('div', 'announce-list');
-list.append(onlineStateCard('読み込み中…', { loading: true }));
+list.append(onlineStateCard('読み込み中……', { loading: true }));
 body.append(list);
 const result = await onlineApi('GET', '/api/v1/announcements');
 const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
@@ -342,7 +342,7 @@ function onlinePresentContentsParts(contents: any): string[] {
 const parts: string[] = [];
 if (!contents || typeof contents !== 'object') return parts;
 const coins = Math.floor(Number(contents.coins) || 0);
-if (coins > 0) parts.push(`コイン${coins}`);
+if (coins > 0) parts.push(`コイン ${coins}`);
 const diamonds = Math.floor(Number(contents.diamonds) || 0);
 if (diamonds > 0) parts.push(`ダイヤ ${diamonds}`);
 if (Array.isArray(contents.items)) {
@@ -393,7 +393,7 @@ async function onlineRenderPresents(body: HTMLElement): Promise<void> {
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '受け取れるプレゼントの一覧です。'));
 const list = onlineFeatureEl2('div', 'present-list');
-list.append(onlineStateCard('読み込み中…', { loading: true }));
+list.append(onlineStateCard('読み込み中……', { loading: true }));
 body.append(list);
 onlineProcessPendingPresentGrants();
 const result = await onlineApi('GET', '/api/v1/presents');
@@ -424,7 +424,7 @@ info.append(contents);
 const expiry = onlineFormatDate(item.expiresAt);
 if (expiry) {
 const remaining = onlineExpiryRemainingText(item.expiresAt);
-const expiryEl = onlineFeatureEl2('span', `present-expiry${remaining ? ' expiry-soon' : ''}`, `期限: ${expiry}${remaining}`);
+const expiryEl = onlineFeatureEl2('span', `present-expiry${remaining ? ' expiry-soon' : ''}`, `期限： ${expiry}${remaining}`);
 info.append(expiryEl);
 }
 card.append(info);
@@ -867,7 +867,7 @@ const parts: string[] = [];
 let convertCoins = 0;
 if (plan.coins > 0) {
 data.coins = (typeof data.coins === 'number' ? data.coins : 0) + plan.coins;
-parts.push(`コイン${plan.coins}`);
+parts.push(`コイン ${plan.coins}`);
 }
 if (plan.diamonds > 0) {
 data.diamonds = (typeof data.diamonds === 'number' ? data.diamonds : 0) + plan.diamonds;
@@ -889,7 +889,7 @@ const owned = data.equipInventory.some((it: any) => it && ((entry.effectEquipKey
 if (owned) {
 const c = onlinePresentEquipConvertCoins(entry);
 convertCoins += c;
-parts.push(`装備「${entry.name}」は持っていたのでコイン${c}に変わりました`);
+parts.push(`装備「${entry.name}」は持っていたのでコイン ${c}に変わりました`);
 } else {
 const item = onlinePresentCreateEquipItem(entry);
 if (!item) return fail;
@@ -911,7 +911,7 @@ const owned = (data.decorationInventory[def.key] || 0) > 0 || placedValues.inclu
 if (owned) {
 const c = onlinePresentFurnitureConvertCoins(def);
 convertCoins += c;
-parts.push(`家具「${def.label}」は持っていたのでコイン${c}に変わりました`);
+parts.push(`家具「${def.label}」は持っていたのでコイン ${c}に変わりました`);
 } else {
 data.decorationInventory[def.key] = (data.decorationInventory[def.key] || 0) + 1;
 parts.push(`家具「${def.label}」`);
@@ -939,7 +939,7 @@ if (fighter.evolved) {
 if (!Array.isArray(data.seenEvolvedMonsters)) data.seenEvolvedMonsters = [];
 if (!data.seenEvolvedMonsters.includes(type.name)) data.seenEvolvedMonsters.push(type.name);
 }
-parts.push(`${fighter.name} Lv${fighter.level} が仲間になりました`);
+parts.push(`${fighter.name} Lv.${fighter.level} が仲間になりました`);
 }
 }
 if (convertCoins > 0) {
@@ -1040,7 +1040,7 @@ try {
 if (plan.coins > 0) {
 if (typeof w.coins !== 'number') throw new Error('present-ungrantable');
 w.coins += plan.coins;
-parts.push(`コイン${plan.coins}`);
+parts.push(`コイン ${plan.coins}`);
 }
 if (plan.diamonds > 0) {
 if (typeof w.diamonds !== 'number') throw new Error('present-ungrantable');
@@ -1060,7 +1060,7 @@ const owned = inv.some((it: any) => it && ((entry.effectEquipKey && it.effectEqu
 if (owned) {
 const c = onlinePresentEquipConvertCoins(entry);
 convertCoins += c;
-parts.push(`装備「${entry.name}」は持っていたのでコイン${c}に変わりました`);
+parts.push(`装備「${entry.name}」は持っていたのでコイン ${c}に変わりました`);
 } else {
 const equipItem = onlinePresentCreateEquipItem(entry);
 if (!equipItem) throw new Error('present-ungrantable');
@@ -1075,7 +1075,7 @@ const owned = (typeof w.hasDecorationKind === 'function')
 if (owned) {
 const c = onlinePresentFurnitureConvertCoins(def);
 convertCoins += c;
-parts.push(`家具「${def.label}」は持っていたのでコイン${c}に変わりました`);
+parts.push(`家具「${def.label}」は持っていたのでコイン ${c}に変わりました`);
 } else {
 if (typeof w.decorationInventory !== 'object' || !w.decorationInventory) throw new Error('present-ungrantable');
 w.decorationInventory[def.key] = (w.decorationInventory[def.key] || 0) + 1;
@@ -1099,7 +1099,7 @@ if (typeof w.markMonsterCaught === 'function') {
 if (w.markMonsterCaught(type.name)) dexFirstCatch = true;
 }
 if (typeof w.recordLoreMaxLevel === 'function') w.recordLoreMaxLevel(type.name, fighter.level);
-parts.push(`${fighter.name} Lv${fighter.level} が仲間になりました`);
+parts.push(`${fighter.name} Lv.${fighter.level} が仲間になりました`);
 }
 if (convertCoins > 0) {
 if (typeof w.coins !== 'number') throw new Error('present-ungrantable');
@@ -1234,7 +1234,7 @@ if (btn.disabled) return;
 const label = btn.textContent;
 btn.disabled = true;
 btn.setAttribute('aria-busy', 'true');
-btn.textContent = '受け取り中…';
+btn.textContent = '受け取り中……';
 restoreBtn = () => {
 btn.disabled = false;
 btn.removeAttribute('aria-busy');
@@ -1776,7 +1776,7 @@ nameRow.append(onlineArenaEl2('span', `arena-element-chip element-${opts.element
 if (opts.drawn) nameRow.append(onlineArenaEl2('span', 'arena-drawn-chip', 'お絵かき'));
 info.append(nameRow);
 info.append(onlineArenaEl2('div', 'arena-fighter-stats', `Lv.${opts.level}${opts.hpText ? `　${opts.hpText}` : ''}`));
-if (opts.skillName) info.append(onlineArenaEl2('div', 'arena-fighter-skill', `とくぎ: ${opts.skillName}`));
+if (opts.skillName) info.append(onlineArenaEl2('div', 'arena-fighter-skill', `とくぎ： ${opts.skillName}`));
 card.append(info);
 return card;
 }
@@ -1940,7 +1940,7 @@ const body = document.getElementById('arena-body');
 if (!body) return;
 const seq = ++onlineArenaViewSeq;
 body.textContent = '';
-body.append(onlineStateCard('読み込み中…', { loading: true }));
+body.append(onlineStateCard('読み込み中……', { loading: true }));
 const meResult = await onlineApi('GET', '/api/v1/arena/me');
 if (seq !== onlineArenaViewSeq) return;
 body.textContent = '';
@@ -2014,7 +2014,7 @@ rankingSection.append(onlineArenaEl2('h3', 'arena-section-title', 'ランキン�
 const rankingBtn = document.createElement('button');
 rankingBtn.type = 'button';
 rankingBtn.className = 'btn';
-rankingBtn.textContent = onlineArenaRankingOpen ? 'ランキングを閉じる' : 'ランキングを見る';
+rankingBtn.textContent = onlineArenaRankingOpen ? 'ランキングをとじる' : 'ランキングを見る';
 rankingBtn.addEventListener('click', () => {
 onlineArenaRankingOpen = !onlineArenaRankingOpen;
 void onlineRenderArenaHome();
@@ -2128,7 +2128,7 @@ if (claimedArenaRewardMilestones.has(milestoneWins)) return null;
 let granted = '';
 if (claim.type === 'coins' && typeof claim.coins === 'number' && claim.coins > 0 && typeof w.coins === 'number') {
 w.coins += claim.coins;
-granted = `コイン${claim.coins}`;
+granted = `コイン ${claim.coins}`;
 } else if (claim.type === 'diamonds' && typeof claim.diamonds === 'number' && claim.diamonds > 0 && typeof w.diamonds === 'number') {
 w.diamonds += claim.diamonds;
 granted = `ダイヤ${claim.diamonds}`;
@@ -2198,7 +2198,7 @@ void onlineRenderArenaHome();
 }
 
 async function onlineRenderArenaRewards(host: HTMLElement): Promise<void> {
-host.textContent = '読み込み中…';
+host.textContent = '読み込み中……';
 onlineProcessArenaRewardPending();
 try {
 const result = await onlineApi('GET', '/api/v1/arena/rewards');
@@ -2295,7 +2295,7 @@ host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得でき
 }
 
 async function onlineRenderArenaHistory(host: HTMLElement): Promise<void> {
-host.textContent = '読み込み中…';
+host.textContent = '読み込み中……';
 try {
 const result = await onlineApi('GET', '/api/v1/arena/history');
 const history = result.body && Array.isArray(result.body.history) ? result.body.history : null;
@@ -2326,7 +2326,7 @@ host.append(onlineArenaEl2('p', 'arena-p', '対戦履歴を取得できません
 }
 
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
-host.textContent = '読み込み中…';
+host.textContent = '読み込み中……';
 try {
 // 表彰台は上位3位だけ見せるが、自分の順位(4位以下)を正確に出すため取得は100件(サーバー上限)
 const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
@@ -2397,7 +2397,7 @@ if (body) {
 body.textContent = '';
 const searchPanel = onlineArenaEl2('div', 'arena-searching');
 searchPanel.append(onlineArenaEl2('span', 'online-spinner arena-search-spinner'));
-searchPanel.append(onlineArenaEl2('p', 'arena-searching-title', '相手を探しています…'));
+searchPanel.append(onlineArenaEl2('p', 'arena-searching-title', '相手を探しています……'));
 const searchCount = onlineArenaEl2('p', 'arena-searching-count', '0秒');
 searchPanel.append(searchCount);
 searchPanel.append(onlineArenaEl2('p', 'arena-note', 'ほかのプレイヤーの編成の中から対戦相手を選びます。'));
@@ -2529,7 +2529,7 @@ names.append(onlineArenaEl2('span', 'arena-found-name arena-found-opponent', onl
 names.append(onlineArenaEl2('span', 'arena-vs-mark arena-found-mark', 'VS'));
 names.append(onlineArenaEl2('span', 'arena-found-name arena-found-mine', 'あなたの編成'));
 panel.append(names);
-panel.append(onlineArenaEl2('p', 'arena-found-strength', `相手の強さ：Lv合計 ${summary.opponentLevelTotal}　／　あなたの強さ：Lv合計 ${summary.myLevelTotal}`));
+panel.append(onlineArenaEl2('p', 'arena-found-strength', `相手の強さ：Lv合計 ${summary.opponentLevelTotal} ／ あなたの強さ：Lv合計 ${summary.myLevelTotal}`));
 panel.append(onlineArenaEl2('p', 'arena-found-firstmove', `${summary.firstMove.text}（すばやさで決まります）`));
 panel.append(onlineArenaEl2('p', 'arena-found-hint', 'タップで進む'));
 body.append(panel);
@@ -2700,7 +2700,7 @@ const body = document.getElementById('arena-body');
 if (!body) return;
 body.textContent = '';
 const panel = onlineArenaEl2('div', `arena-result ${result === 'win' ? 'win' : 'lose'}`);
-panel.append(onlineArenaEl2('h3', 'arena-result-title', result === 'win' ? '勝利！' : '敗北…'));
+panel.append(onlineArenaEl2('h3', 'arena-result-title', result === 'win' ? 'しょうり！' : 'はいぼく……'));
 panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}との対戦`));
 if (report.ok) {
 panel.append(onlineArenaEl2('p', 'arena-result-reward', `${report.rewardCoins}コイン獲得`));

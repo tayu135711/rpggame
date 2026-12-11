@@ -194,7 +194,7 @@ function battleResultKindForLog(plainText: string): BattleResultKind | null {
   if (/たおれた/.test(plainText)) return 'faint';
   if (/回復|かいふく|ふっかつ|まんたんだ/.test(plainText)) return 'heal';
   if (/上がった|かたくなった|すばやくなった|ひきつけた|もとにもどった/.test(plainText)) return 'buff';
-  if (/さがった|きかなかった|いまひとつ|うごけなくなった|絡めとられた|打ち消された/.test(plainText)) return 'debuff';
+  if (/さがった|きかなかった|いまひとつ|うごけなくなった|からみつかれて|打ち消された/.test(plainText)) return 'debuff';
   if (/ダメージ|ごうけい/.test(plainText)) return 'damage';
   return null;
 }
@@ -408,7 +408,7 @@ function requestBattleRetire(): void {
     pvp: 'リタイアする？\nあなたの負けとして 決着します',
     coop: 'リタイアする？\nあなただけ 戦闘から離脱します。\n報酬は もらえません',
     arena: 'リタイアする？\n負けとして 記録されます',
-    trainer: 'リタイアする？\n敗北として扱われ、もう一度 挑戦できます。\n報酬は もらえません',
+    trainer: 'リタイアする？\nはいぼくとして扱われ、もう一度 挑戦できます。\n報酬は もらえません',
     normal: 'リタイアする？\n戦闘をあきらめて 島に戻ります。\n報酬は もらえません',
   };
   openConfirmDialog({
@@ -870,7 +870,7 @@ function maybeStartNutritionAllOutPractice(): void {
   const weakName = (typeof window.getNutritionDisplayName === 'function' && window.getNutritionDisplayName(ready.weak)) || '弱点の栄養';
   const hint = document.getElementById('battle-tutorial-hint');
   if (hint) {
-    hint.textContent = `実習：胃袋の${weakName}が この敵の弱点だ！ 右上の「特殊必殺技」を押してみよう`;
+    hint.textContent = `実習：胃袋の${weakName}が このてきの弱点だ！ 右上の「特殊必殺技」を押してみよう`;
     hint.style.display = 'block';
   }
   if (typeof window.updateTakeoTutorialCursor === 'function') {
@@ -1027,7 +1027,7 @@ function updateCommandUI(): void {
       if (skillTextEl) {
         skillTextEl.textContent = 'とくぎ！';
       }
-      btnSkill.title = skill ? `${skill.name} (消費MP: ${mpCost})` : '';
+      btnSkill.title = skill ? `${skill.name} （消費MP: ${mpCost}）` : '';
       btnSkill.disabled = notEnoughMp;
     } else {
       // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)
@@ -1058,7 +1058,7 @@ function updateCommandUI(): void {
 // 2026/12/08 追加(実機指摘): スマホ横持ちの味方カードは幅が狭く、バッジが1つずつ
 // 縦に積まれて下部バーが高くなっていた。狭い画面では2文字の短いラベルにして2列に並べる
 const STATUS_BADGE_SHORT_LABELS: Record<string, string> = {
-  '攻撃力↑': '攻↑', '攻撃力↓': '攻↓', '防御力↑': '防↑', '防御力↓': '防↓',
+  'こうげきりょく↑': '攻↑', 'こうげきりょく↓': '攻↓', 'ぼうぎょりょく↑': '防↑', 'ぼうぎょりょく↓': '防↓',
   '会心↑': '会↑', 'ぼうぎょ中': '防御', 'うごけない': '停止', '挑発中': '挑発',
   'こんらん': '混乱', 'おこり': '怒り', 'にらまれ': '睨み', 'きぜつ': '気絶',
 };
@@ -1083,15 +1083,15 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
     badges.push({ label: dotLabel, description: '毎ターン継続ダメージ', turns: e.dotTurns, colorVar: e.dotColorVar || '--defend', icon: dotLabel === 'やけど' ? '🔥' : '☠️' });
   }
   if ((e.atkDebuffTurns || 0) > 0) {
-    badges.push({ label: '攻撃力↓', description: '攻撃力ダウン', turns: e.atkDebuffTurns, colorVar: '--red', icon: '🔻' });
+    badges.push({ label: 'こうげきりょく↓', description: 'こうげきりょくダウン', turns: e.atkDebuffTurns, colorVar: '--red', icon: '🔻' });
   }
   if ((e.atkBuffTurns || 0) > 0) {
-    badges.push({ label: '攻撃力↑', description: '攻撃力アップ', turns: e.atkBuffTurns, colorVar: '--gold', icon: '🔺' });
+    badges.push({ label: 'こうげきりょく↑', description: 'こうげきりょくアップ', turns: e.atkBuffTurns, colorVar: '--gold', icon: '🔺' });
   }
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
     const isDown = (e.defBuffMult ?? 1) > 1;
-    badges.push({ label: isDown ? '防御力↓' : '防御力↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue', icon: '🛡️' });
+    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue', icon: '🛡️' });
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;
@@ -1102,14 +1102,14 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
   if ((e.tauntTurns || 0) > 0) {
-    badges.push({ label: '挑発中', description: '敵から狙われやすい', turns: e.tauntTurns, colorVar: '--blue', icon: '😡' });
+    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns, colorVar: '--blue', icon: '😡' });
   }
   // 2026/12/03 追加(da): こんらん・おこり・にらみのバッジ。にらみは敵専用でターン数は持たない。
   if ((e.confuseTurns || 0) > 0) {
     badges.push({ label: 'こんらん', description: '自分のターンに 味方や自分を 攻撃してしまうことがある', turns: e.confuseTurns, colorVar: '--purple', icon: '🌀' });
   }
   if ((e.angerTurns || 0) > 0) {
-    badges.push({ label: 'おこり', description: '指示できないけど こうげき力が上がる', turns: e.angerTurns, colorVar: '--red', icon: '💢' });
+    badges.push({ label: 'おこり', description: '指示できないけど こうげきりょくが上がる', turns: e.angerTurns, colorVar: '--red', icon: '💢' });
   }
   if ((e.glareTurns || 0) > 0) {
     badges.push({ label: 'にらまれ', description: 'にらまれて 次の行動ができない', turns: null, colorVar: '--dark', icon: '👁️' });
@@ -1806,7 +1806,7 @@ function triggerStoryBattleCutscene(stageNo: number, phase: string = 'intro', en
     window.triggerCameraShake(phase === 'victory' ? 0.18 : 0.08);
   }
   if (typeof window.showToast === 'function' && phase === 'intro') {
-    const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた…', 5: '海の精霊が試練を始める…', 9: '深海の王が、玉座から立ち上がる…', 11: 'おにぎりロードが挑戦状を掲げた…', 12: '森の奥で、タケオの記憶がざわめく…', 13: '夕焼けの祭壇で、記憶の影が目を覚ます…' };
+    const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた……', 5: '海の精霊が試練を始める……', 9: '深海の王が、玉座から立ち上がる……', 11: 'おにぎりロードが挑戦状を掲げた……', 12: '森の奥で、タケオの記憶がざわめく……', 13: '夕焼けの祭壇で、記憶の影が目を覚ます……' };
     if (labels[stageNo]) window.showToast(labels[stageNo]);
   }
 }
@@ -2246,13 +2246,13 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       : enemy.isBoss
       ? `ボスが たちふさがった！ ${enemy.type.name}`
       : (group.length > 1
-          ? `やせいの ${enemy.type.name} たちが ${group.length}ひき あらわれた！`
+          ? `やせいの ${enemy.type.name} たちが ${group.length}匹 あらわれた！`
           : `やせいの ${enemy.type.name} があらわれた！`);
   }
   const enemyNameEl = document.getElementById('enemy-name');
   if (enemyNameEl && enemy.type) {
     enemyNameEl.textContent =
-      enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
+      enemy.type.name + (enemy.isBoss ? '（ボス）' : '');
   }
   log('戦闘開始！');
   // 2026/12/11 追加(ボス捕獲の案内): ボス捕獲の可否を戦闘開始時に知らせる。
@@ -2999,14 +2999,14 @@ function showBattleVictoryResults(onDone: () => void): void {
     // 2026/09/16 修正: 「コイン/経験値の獲得数字が一瞬で確定表示されるのは味気ない」との
     // 指摘を受け、0から目標値までシャリシャリ増えるカウントアップ表示に変更。
     // 数字部分だけ後からJSで書き換えられるよう、値をspanのdata属性に持たせておく。
-    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin" data-count-to="${gainedCoins}">+0</span>　経験値 <span class="battle-victory-exp" data-count-to="${gainedExp}">+0</span>（なかま全員）${(expBoostGoldActive && gainedExp > 0) ? `　けいけんブースト・ゴールド のこり${expBoostShop.expBoostGoldBattles}戦` : ((expBoostActive && gainedExp > 0) ? `　けいけんブースト のこり${expBoostShop.expBoostBattles}戦` : '')}`;
+    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin" data-count-to="${gainedCoins}">+0</span> 経験値 <span class="battle-victory-exp" data-count-to="${gainedExp}">+0</span>（みかた全員）${(expBoostGoldActive && gainedExp > 0) ? ` けいけんブースト・ゴールド のこり${expBoostShop.expBoostGoldBattles}戦` : ((expBoostActive && gainedExp > 0) ? ` けいけんブースト のこり${expBoostShop.expBoostBattles}戦` : '')}`;
     if (typeof window.animateNumberCountUp === 'function') {
       const coinEl = rewardsEl.querySelector('.battle-victory-coin') as HTMLElement | null;
       const expEl  = rewardsEl.querySelector('.battle-victory-exp') as HTMLElement | null;
       if (coinEl) window.animateNumberCountUp(coinEl, gainedCoins, { prefix: '+', duration: 700 });
       if (expEl)  window.animateNumberCountUp(expEl,  gainedExp,  { prefix: '+', duration: 700, delay: 120 });
     } else {
-      rewardsEl.innerHTML = `コイン <span class="battle-victory-coin">+${gainedCoins}</span>　経験値 <span class="battle-victory-exp">+${gainedExp}</span>（なかま全員）`;
+      rewardsEl.innerHTML = `コイン <span class="battle-victory-coin">+${gainedCoins}</span> 経験値 <span class="battle-victory-exp">+${gainedExp}</span>（みかた全員）`;
     }
   }
 
@@ -3204,7 +3204,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
 
     if (promptEl) promptEl.textContent = 'おめでとう！ しんかした！';
     if (titleEl) titleEl.textContent = `【${postName}】`;
-    if (textEl) textEl.innerHTML = `<strong>${entry.preEvoName || 'モンスター'}</strong> は <strong>${postName}</strong> に進化した！`;
+    if (textEl) textEl.innerHTML = `<strong>${entry.preEvoName || 'モンスター'}</strong> は <strong>${postName}</strong> にしんかした！`;
 
     // ステータス上昇バッジ
     if (statsEl) {
@@ -3607,19 +3607,19 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
     if (statusGuarded) noteGuard();
     else {
       target.confuseTurns = skill.confuseTurns || 2;
-      log(`<span style="color:var(--purple);">${escapeHtml(target.name)}は こんらんした！</span>`);
+      log(`<span style="color:var(--purple);">${escapeHtml(target.name)} は こんらんした！</span>`);
     }
   }
   if ((skill.angerChance || 0) > 0 && Math.random() < skill.angerChance) {
     target.angerTurns = skill.angerTurns || 2;
     target.angerAtkMult = 1.3;
-    log(`<span style="color:var(--red);">${escapeHtml(target.name)}は おこった！ こうげき力が 上がった！</span>`);
+    log(`<span style="color:var(--red);">${escapeHtml(target.name)} は おこった！ こうげきりょくが 上がった！</span>`);
   }
   if ((skill.glareChance || 0) > 0 && Math.random() < skill.glareChance) {
     if (statusGuarded) noteGuard();
     else {
       target.bound = true;
-      log(`<span style="color:var(--dark);">${escapeHtml(target.name)}は にらまれて うごけなくなった！</span>`);
+      log(`<span style="color:var(--dark);">${escapeHtml(target.name)} は にらまれて うごけなくなった！</span>`);
     }
   }
   if ((skill.poisonChance || 0) > 0 && Math.random() < skill.poisonChance) {
@@ -3628,7 +3628,7 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
     target.dotPctPerTurn = skill.poisonPct || 0.06;
     target.dotLabel = 'どく';
     target.dotColorVar = '--defend';
-    log(`<span style="color:var(--defend);">${escapeHtml(target.name)}は 「どく」状態になった！</span>`);
+    log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は 「どく」状態になった！</span>`);
   }
 }
 
@@ -3679,7 +3679,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
 
   // 2026/12/09 追加(みんなと対戦の体験): 行動前に少し間を入れて、
   // 相手が考えてから動く感じにする(技の使い分けは上の抽選どおり)。
-  log(`${escapeHtml(e.type.name)}は ようすをうかがっている…`);
+  log(`${escapeHtml(e.type.name)} は ようすをうかがっている…`);
   await wait(500);
   if (!battleState) return;
 
@@ -4592,7 +4592,7 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
   battleState.enemies.push(summoned);
   if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered(allyType.name);
 
-  log(`<span style="color:var(--dark);">${escapeHtml(allyType.name)}が かけつけた！</span>`);
+  log(`<span style="color:var(--dark);">${escapeHtml(allyType.name)} が かけつけた！</span>`);
   if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#3a2848', 0.35);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossAppear === 'function') window.SFX.bossAppear();
 
@@ -4645,7 +4645,7 @@ async function performCaptainSummonWave(e: BattleEnemy): Promise<void> {
     battleState.enemies.push(summoned as BattleEnemy);
     summonedCount++;
     if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered(allyType.name);
-    log(`<span style="color:var(--dark);">${escapeHtml(allyType.name)}が かけつけた！</span>`);
+    log(`<span style="color:var(--dark);">${escapeHtml(allyType.name)} が かけつけた！</span>`);
     if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#3a2848', 0.3);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossAppear === 'function') window.SFX.bossAppear();
     if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
@@ -4800,7 +4800,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   const isOnigiriUltimate = e.type.ultimateEffect === 'onigiriRain';
 
   if (isOnigiriUltimate) {
-    log(`<span style="color:var(--red);">${e.type.name}は ちからを ためている……</span>`);
+    log(`<span style="color:var(--red);">${e.type.name} は ちからを ためている……</span>`);
     await wait(700);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--red);">ちからを かいほうした！</span>`);
@@ -5190,7 +5190,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
       if (bindHit) {
         boundTarget.bound = true;
-        log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)}は 根っこに 絡めとられた！</span>`);
+        log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)} は 根っこに からみつかれて 動けない！</span>`);
       } else {
         log(`${escapeHtml(boundTarget.name)} には きかなかった！`);
       }
@@ -5201,7 +5201,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const sleepers = survivors.filter(() => Math.random() < sleepChance);
     sleepers.forEach(t => { t.bound = true; });
     if (sleepers.length > 0) {
-      log(`<span style="color:var(--dark);">${sleepers.map(t => t.name).join('、')}は ねむけに おそわれた！</span>`);
+      log(`<span style="color:var(--dark);">${sleepers.map(t => t.name).join('、')} は ねむけに おそわれた！</span>`);
     }
   } else if (e.type.ultimateEffect === 'lifesteal') {
     // 2026/09/08 追加: 与えたダメージの一部を自分のHPに変換して回復
@@ -5212,8 +5212,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/12/08 修正(夜間監査): HP上限で削られた分を除き、実際に回復した分を表示する
     const actualHeal = e.hp - hpBeforeHeal;
     updateHpBar();
-    if (actualHeal > 0) log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
-    else log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとったが、HPは まんたんだ！</span>`);
+    if (actualHeal > 0) log(`<span style="color:var(--defend);">${e.type.name} は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    else log(`<span style="color:var(--defend);">${e.type.name} は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (e.type.ultimateEffect === 'trueDamage') {
     if (survivors.length > 0) log(`<span style="color:var(--dark);">ぼうぎょを ものともせず、力づくで 押しつぶした！</span>`);
   } else if (e.type.ultimateEffect === 'guardUp') {
@@ -5222,14 +5222,14 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     e.defBuffMult  = mergedEnemyGuardUp.mult;
     e.defBuffTurns = mergedEnemyGuardUp.turns;
     updateHpBar(); // 2026/10/08 追加: 敵バッジ(DEF↑)を即反映
-    log(`<span style="color:var(--blue);">${e.type.name}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
+    log(`<span style="color:var(--blue);">${e.type.name} は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'selfBuff') {
     // 2026/09/08 追加: 自身のこうげきりょくを一時的に上げる
     const mergedEnemySelfBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(e.atkBuffMult, e.atkBuffTurns, (e.type.selfAtkBuffMult as number) || 1.35, (e.type.selfBuffTurns as number) || 2, 'higher') : { mult: (e.type.selfAtkBuffMult as number) || 1.35, turns: (e.type.selfBuffTurns as number) || 2 };
     e.atkBuffMult  = mergedEnemySelfBuff.mult;
     e.atkBuffTurns = mergedEnemySelfBuff.turns;
     updateHpBar(); // 2026/10/08 追加: 敵バッジ(ATK↑)を即反映
-    log(`<span style="color:var(--red);">${e.type.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
+    log(`<span style="color:var(--red);">${e.type.name} は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'dispel') {
     // 2026/09/08 追加: パーティにかかっている強化効果をすべて打ち消す
     // 2026/12/10 変更(阻害の確率化): 強化打ち消しも対象ごとに50%で判定する。
@@ -5245,7 +5245,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が 打ち消された…</span>`);
   } else if (isOnigiriUltimate && e.type.stunOnSurvive) {
     if (survivors.length > 0) {
-      log(`<span style="color:var(--gold);">${e.type.name}「おれの ひっさつわざを たえるだと!!？？」</span>`);
+      log(`<span style="color:var(--gold);">${e.type.name}「おれの ひっさつわざを たえるだと！！？？」</span>`);
       e.stunTurns = (e.stunTurns || 0) + 1;
     }
   }
@@ -5263,20 +5263,20 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       return Math.random() < confuseChance;
     });
     confused.forEach(t => { t.confuseTurns = (e.type.ultimateConfuseTurns as number) || 2; });
-    if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.name).join('、')}は こんらんした！</span>`);
+    if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.name).join('、')} は こんらんした！</span>`);
   }
   const angerChance = (e.type.ultimateAngerChance as number) || 0;
   if (angerChance > 0 && survivors.length > 0) {
     const angered = survivors.filter(() => Math.random() < angerChance);
     angered.forEach(t => { t.angerTurns = (e.type.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3; });
-    if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.name).join('、')}は おこった！ こうげき力が 上がった！</span>`);
+    if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.name).join('、')} は おこった！ こうげきりょくが 上がった！</span>`);
   }
 
   updateAllyHpList();
   if (typeof window.showAreaDamageSummary === 'function') {
     window.showAreaDamageSummary(totalDmg, targets.length);
   }
-  log(`パーティ ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
+  log(`パーティ 全員に ごうけい ${totalDmg} の ダメージ！`);
 
   const perTargetWaitMs = 70 * targets.length;
   const remainingMotionMs = Math.max(0, (ultimateTotalMs - ultimateStrikeMs) - perTargetWaitMs);
@@ -5348,7 +5348,7 @@ function finishRoundBookkeeping(): void {
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
       if (typeof window.showToast === 'function') {
-        window.showToast(lostCoins > 0 ? '島のベッドで 目を覚ました…(コインを落としてしまった)' : '島のベッドで 目を覚ました…');
+        window.showToast(lostCoins > 0 ? '島のベッドで 目を覚ました……（コインを落としてしまった）' : '島のベッドで 目を覚ました……');
       }
     }, 2400);
     return;
@@ -5378,8 +5378,8 @@ function finishRoundBookkeeping(): void {
         // 2026/12/02 追加(技ログ): 味方の継続ダメージを数える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(f.name, actualDotDmg, f.dotLabel || 'どく', false);
         // HP1で止まって減らなかったときは「0のダメージ」と出さず、耐えている文にする
-        if (actualDotDmg > 0) log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
-        else log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」に たえている！</span>`);
+        if (actualDotDmg > 0) log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)} は 「${f.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
+        else log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)} は 「${f.dotLabel || 'どく'}」に たえている！</span>`);
         f.dotTurns = (f.dotTurns || 0) - 1;
         if (f.dotTurns <= 0) { f.dotPctPerTurn = 0; f.dotLabel = undefined; }
       }
@@ -5416,7 +5416,7 @@ function finishRoundBookkeeping(): void {
       const actualDotDmg = hpBeforeDot - e.hp;
       // 2026/12/02 追加(技ログ): 敵への継続ダメージを数える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(e.type.name, actualDotDmg, e.dotLabel || 'どく', true);
-      log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name}は 「${e.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
+      log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name} は 「${e.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
       e.dotTurns = (e.dotTurns || 0) - 1;
       if (e.dotTurns <= 0) { e.dotPctPerTurn = 0; e.dotLabel = undefined; }
       if (e.hp <= 0) {

@@ -100,7 +100,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // ごうもうのハサミで力づくで押しつぶす演出に合わせた。S4 の攻撃を 26→30 にする
     // 難易度曲線の調整で atk 16→19(出現時 16×1.6=26 → 19×1.6=30)。
     ultimateEffect: 'trueDamage',
-    ultimateDesc: 'ごうもうの ハサミで てき ぜんいんを はさみこむ。ぼうぎょを ものともせず、力づくで 押しつぶす',
+    ultimateDesc: 'ごうもうの ハサミで てき 全員を はさみこむ。ぼうぎょを ものともせず、力づくで 押しつぶす',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
   { name: '水しぶきの分身', color: 0x6fd0e8, build: buildWaterEcho, baseHp: 80, atk: 15, catchMod: 1.0, element: 'water',
@@ -217,7 +217,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
     // 2026/09/08 修正: apex(ラスボス格)なので他のcritボスより一段強い倍率に個性化
     ultimateEffect: 'crit', critChance: 0.4, critMult: 1.5,
-    ultimateDesc: '黄金の大バサミで てき ぜんいんを 挟みこむ。急所を狙い 会心の一撃になることも',
+    ultimateDesc: '黄金の大バサミで てき 全員を 挟みこむ。急所を狙い 会心の一撃になることも',
     // 2026/08/15追加(仕様会議⑧): 第2形態(真の姿)専用の必殺技。通常時の「おうごんのハサミ」とは
     // 別物として、専用の技名・演出文・セリフを持つ(performBossUltimate側でe.isPhase2を見て分岐)。
     phase2MoveName: 'まっ赤な十文字ばさみ',
@@ -416,8 +416,8 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'ムキムキマン', color: 0xc0392b, build: buildMukimukiManNPC, baseHp: 100, captureBaseHp: 90, atk: 20, catchMod: 0, element: 'fire',
     uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ムキムキパンチ', ultimateMotion: 'breadclub',
     ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
-    ultimateDesc: '筋肉を もりあげて こうげき力を 2ターン あげる',
-    allyUltimateDesc: '筋肉を もりあげて こうげき力を 2ターン あげる' },
+    ultimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる',
+    allyUltimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる' },
   // 2026/12/03 追加(dq): 壁から飛び出す板チョコ。迷宮のチョコの壁に擬態している。
   // ミミックと同じくらいの強さで、ステージに合わせて spawnChocoBar が baseHp/atk を上書きする。
   // 壁からしか出ないが、捕獲できる(図鑑に載る)。進化はしない。手足は付けない。

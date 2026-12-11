@@ -114,12 +114,12 @@ function makeSandbox(enemies, targetIdx, opts) {
     const { sandbox, logs } = makeSandbox([dead, blocked], 1);
     await sandbox.__capture(false, dead);
     check('流れ先が捕獲不可なら理由ログが出る',
-      logs.some((l) => l.includes('いちごスライムは たおれてしまった！') && l.includes('カビもちは 弁当につめられない')),
+      logs.some((l) => l.includes('いちごスライムは たおれてしまった！') && l.includes('カビもち は 弁当につめられない')),
       'logs=' + JSON.stringify(logs));
     check('流れ先が捕獲不可なら捕獲回数は減らない', sandbox.captureUsesLeft === 3,
       'captureUsesLeft=' + sandbox.captureUsesLeft);
     check('流れ先が捕獲不可なら弁当箱は投げない',
-      !logs.some((l) => l.includes('お弁当箱をなげた')));
+      !logs.some((l) => l.includes('おべんとう箱をなげた')));
   }
 
   // ---- 2. 対象が倒れて捕獲可能な敵へ流れた → 通常どおり捕獲判定 ----
@@ -129,7 +129,7 @@ function makeSandbox(enemies, targetIdx, opts) {
     const { sandbox, logs } = makeSandbox([dead, catchable], 1, { rand: 0.99 });
     await sandbox.__capture(false, dead);
     check('流れ先が捕獲可能なら弁当箱を投げる',
-      logs.some((l) => l.includes('お弁当箱をなげた')), 'logs=' + JSON.stringify(logs));
+      logs.some((l) => l.includes('おべんとう箱をなげた')), 'logs=' + JSON.stringify(logs));
     check('流れ先が捕獲可能なら捕獲回数が1減る', sandbox.captureUsesLeft === 2,
       'captureUsesLeft=' + sandbox.captureUsesLeft);
     check('流れ先が捕獲可能なら捕獲不可ログは出ない',
@@ -165,7 +165,7 @@ function makeSandbox(enemies, targetIdx, opts) {
     const { sandbox, logs } = makeSandbox([dead, cakeKing], 1, { stageNo: 1, stageCleared: false });
     await sandbox.__capture(false, dead);
     check('ステージ1ボス初回へ流れたら理由ログが出る',
-      logs.some((l) => l.includes('バースデーケーキ王は 弁当につめられない')),
+      logs.some((l) => l.includes('バースデーケーキ王 は 弁当につめられない')),
       'logs=' + JSON.stringify(logs));
     check('ステージ1ボス初回へ流れたら捕獲回数は減らない', sandbox.captureUsesLeft === 3);
   }

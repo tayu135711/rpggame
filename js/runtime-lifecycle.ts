@@ -73,7 +73,7 @@
     const timeText = now.toLocaleString('ja-JP', { hour12: false });
     const count = webglContextRegistry.size;
     const labels = getWebglContextLabels();
-    const detail = `画面「${screenName}」の3D表示が止まりました(WebGLコンテキストロスト) ${timeText} 同時コンテキスト数:${count}${labels.length ? ` (${labels.join('・')})` : ''}`;
+    const detail = `画面「${screenName}」の3D表示が止まりました（WebGLコンテキストロスト） ${timeText} 同時コンテキスト数：${count}${labels.length ? ` (${labels.join('・')})` : ''}`;
     console.error('[WebGL] コンテキストロスト', detail);
     diagnostics.recordError(detail, 'webglcontextlost');
     // 複数の画面が連鎖してロストしても、ダイアログは1回だけ出す。

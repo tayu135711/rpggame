@@ -260,7 +260,7 @@ function renderAppearanceFormOptions(formEl: HTMLElement, currentForm: string, o
   const forms: any[] = (typeof window !== 'undefined' && Array.isArray(window.HERO_FORMS)) ? window.HERO_FORMS : [{ id: 'human', label: '主人公', implemented: true, unlockTypeName: null }];
   formEl.innerHTML = forms.filter((f: any) => f && f.implemented).map((f: any) => {
     const unlocked = (typeof window.isHeroFormUnlocked === 'function') ? window.isHeroFormUnlocked(f.id) : true;
-    const note = unlocked ? '' : `<span class="appearance-form-note">🔒 ${f.unlockTypeName}を なかまにすると…</span>`;
+    const note = unlocked ? '' : `<span class="appearance-form-note">🔒 ${f.unlockTypeName}を なかまにすると……</span>`;
     return `<button class="appearance-gender ${f.id === currentForm ? 'selected' : ''} ${unlocked ? '' : 'appearance-form-locked'}" data-form="${f.id}" type="button" role="radio" aria-checked="${f.id === currentForm}" ${unlocked ? '' : 'disabled aria-disabled="true"'}><span>${f.label}</span>${note}</button>`;
   }).join('');
   formEl.onclick = (ev) => {
@@ -474,7 +474,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
     appearancePendingDone = null;
     // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
     if (done) {
-      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', () => done());
       else done();
     }
   };
@@ -517,7 +517,7 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   const updatePreview = () => {
     appearancePreviewSkin = skin;
     if (nameEl) nameEl.textContent = `選択中：${labelOf(skin)}`;
-    if (currentEl) currentEl.textContent = `選択中：${labelOf(skin)}　（${skins.findIndex(s => s.id === skin) + 1}番）`;
+    if (currentEl) currentEl.textContent = `選択中：${labelOf(skin)} （${skins.findIndex(s => s.id === skin) + 1}番）`;
     if (appearancePreview) appearanceSetPreviewModel('short', 'boy');
   };
   /** 選んだ見た目をゲーム本体(フィールド/島/アイコン)へ反映する。絵が届いてから作り直す */
@@ -585,7 +585,7 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     appearancePendingDone = null;
     // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
     if (done) {
-      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', () => done());
       else done();
     }
   };
@@ -650,7 +650,7 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
     appearancePendingDone = null;
     // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
     if (done) {
-      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', () => done());
       else done();
     }
   };

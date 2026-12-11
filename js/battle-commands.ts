@@ -1429,6 +1429,13 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
   }
 
+  // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動でダメージを受ける。
+  // 使用1回につき1回だけ (全体技でも対象数分は重ならない)。自傷では倒れずHP1で残る。
+  // とげの反撃で倒れた場合は自傷を受けない (applyExplosionSelfDamageToFighter 側で hp を見る)。
+  if (typeof window.applyExplosionSelfDamageToFighter === 'function') {
+    window.applyExplosionSelfDamageToFighter(fighter, skill);
+  }
+
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
     defeatedTargets.forEach((t: BattleEnemy) => handleEnemyDefeated(t));

@@ -99,6 +99,12 @@ for (const [file, id, label] of safeConfirms) {
     closeFn.includes("closeConfirmDialog('village-buy-confirm')"));
   check('確認表示中のEscapeは確認側に任せ店を閉じない',
     vtSrc.includes('confirmDialogOpen) vtCloseShop()'));
+  // 2026/12/11 夜間点検: 部屋コード対戦の画面が z-index:12000 で確認ダイアログと
+  // 会話ウィンドウを後ろに隠していた。対戦画面はモーダル層に置く。
+  const cssSrc = read('css/style.css');
+  const pvpOv = cssSrc.slice(cssSrc.indexOf('.pvp-overlay {'), cssSrc.indexOf('.pvp-overlay {') + 500);
+  check('部屋コード対戦の画面は確認ダイアログより下の層に置く',
+    pvpOv.includes('z-index: calc(var(--z-modal) + 2)') && !pvpOv.includes('z-index: 12000'));
 }
 {
   const saveSrc = read('js/save.ts');

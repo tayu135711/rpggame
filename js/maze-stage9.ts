@@ -132,6 +132,12 @@ function updateStage9CrestPuzzle(): void {
         stage9CrestChestSpawned = true;
         spawnChest(-5.4, 7.2, false, 'stage9-crest-cache');
         showToast('三つの紋章が共鳴した！ 入口に隠し宝箱が現れた');
+        // 2026/12/11 追加(ユーザー決定): 紋章の由来を1行だけ添える
+        if (typeof showDialogueOnce === 'function') {
+          showDialogueOnce('stage9-crest-done', [
+            { name: '', text: '王冠・盾・カニ爪の紋章は、王と城と民を表す城のしるしだという。' },
+          ]);
+        }
       } else {
         showToast(`${position.label}の紋章が光った`);
       }
@@ -281,7 +287,18 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
     if (n === 1) spawnEnemy(0, enemyZ, [36], { standGuard: true });      // カニ衛兵隊長・壱
     else if (n === 2) spawnEnemy(0, enemyZ, [37], { standGuard: true }); // カニ衛兵隊長・弐
     else if (n === 3) spawnEnemy(0, enemyZ, [38], { standGuard: true }); // カニ衛兵隊長・参
-    else if (n === 4) {
+    // 2026/12/11 追加(ユーザー決定): 衛兵3戦に短い会話を足す。壱は制止、
+    // 弐は焦り、参は忠誠と不安、と段階を付け、「カニロードが操られている」
+    // 伏線を少しずつ進める。戦闘の扱い(強さ・報酬・捕獲・逃走不可)は不変。
+    if (n >= 1 && n <= 3 && typeof showDialogueOnce === 'function') {
+      const guardIntroLines = {
+        1: [{ name: 'カニ衛兵隊長・壱', text: '止まれ。ここから先は 王の間だ。王の命により、誰も通さない。' }],
+        2: [{ name: 'カニ衛兵隊長・弐', text: '壱が 倒れた……！？ ま、まさか。ここは 俺が 止める！' }],
+        3: [{ name: 'カニ衛兵隊長・参', text: '王は 変わってしまった……それでも 俺は 王を守る。来い！' }],
+      } as const;
+      showDialogueOnce(`stage9-guard${n}-intro`, guardIntroLines[n as 1 | 2 | 3].map((l) => ({ ...l })));
+    }
+    if (n === 4) {
       spawnTakeoEnemy(0, enemyZ);
       if (typeof showDialogueOnce === 'function') {
         showDialogueOnce('stage9-takeo-warn', [
@@ -294,7 +311,19 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
     // このアリーナの敵を倒したら、次のゲートを出す (2026/08/06 追加のフック機構)
     window.onArenaEnemyCleared = () => {
       if (n < 4) {
-        spawnStage9NextGate((n + 1) as 2 | 3 | 4);
+        // 2026/12/11 追加(ユーザー決定): 衛兵を倒した直後の一言をはさんでから
+        // 次のゲートを出す。2回目以降は showDialogueOnce が即 onComplete を呼ぶ。
+        const openNextGate = () => spawnStage9NextGate((n + 1) as 2 | 3 | 4);
+        if (typeof showDialogueOnce === 'function') {
+          const guardWinLines = {
+            1: [{ name: 'カニ衛兵隊長・壱', text: 'ぐっ……王の命に、背くわけには……いかなかったんだ……' }],
+            2: [{ name: 'カニ衛兵隊長・弐', text: '王は……前は こんな命令、しなかったのに……' }],
+            3: [{ name: 'カニ衛兵隊長・参', text: '王を……止めてくれ。あの方は、もう 自分じゃない……' }],
+          } as const;
+          showDialogueOnce(`stage9-guard${n}-win`, guardWinLines[n as 1 | 2 | 3].map((l) => ({ ...l })), openNextGate);
+        } else {
+          openNextGate();
+        }
       } else {
         // タケオを撃破 → 短い会話をはさんでから、本物のボスゲート(カニロード)を出す
         const openFinalGate = () => {

@@ -1,6 +1,6 @@
 /* =========================================================
    freshness.js — 鮮度システム (賞味期限・消費期限) (2026/08/01 追加)
-   依存: config.js (FRESHNESS_TABLE, FRESHNESS_STATUS, HOUR_MS/DAY_MS等), party.js (party/box)
+   依存: config.js (FRESHNESS_TABLE, FRESHNESS_STATUS, HOUR_MS等), party.js (party/box)
    読み込み順: config.js → ... → party.js → freshness.js → island.js → save.js → battle-*.js → main.js
 
    仕様まとめ (仕様書「8_鮮度システム」「9_食材別鮮度表」より):
@@ -673,25 +673,6 @@ function getFreshnessLabel(fighter: Fighter): string {
 }
 
 /**
- * 期限の説明1行のHTML片(「消費期限まで あと12分」など。対象外は空文字)。
- * カードの名前の下などに置く。色は鮮度バッジと同じ(緑=新鮮/黄=もうすぐ期限・賞味期限切れ/赤=危険)。
- */
-function getFreshnessDeadlineHtml(fighter: Fighter): string {
-  if (!isFreshnessTarget(fighter)) return '';
-  const text = getFreshnessDeadlineText(fighter);
-  if (!text) return '';
-  const color = getFreshnessBadgeColor(fighter);
-  // 2026/11/04 追加: 鮮度の良い側(新鮮ボーナス・食べ頃)を、期限の1行の下に一言で出す。鮮度を気にする理由が見えるようにする
-  const q = getFreshnessQuality(fighter);
-  const noteColors: Record<string, string> = { peak: '#c98a00', fresh: '#2f9a4f', overripe: '#c9741a', unripe: '#7a7a4a', aging: '#a07a2a', stale: '#a07a2a' };
-  const qualityLine = (q && q.note)
-    ? `<div class="freshness-quality" style="font-size:var(--fs-xs); font-weight:800; line-height:1.4; margin:2px 0 0; color:${noteColors[q.phase] || 'var(--ink)'};">${q.note}</div>`
-    : '';
-  // カードの名前の横(細い列)ではなく、カード全幅の行として置く前提。スマホの2列のボックスカードでも折り返しを少なくする
-  return `<div class="freshness-deadline" style="font-size:var(--fs-xs); font-weight:800; line-height:1.4; margin:7px 0 0;"><span style="display:inline-block; width:7px; height:7px; background:${color}; border:1px solid var(--ink); margin-right:4px;"></span>${text}</div>${qualityLine}`;
-}
-
-/**
  * なかまアイコンに重ねる丸バッジのHTML片を返す(対象外のfighterは空文字)。
  * 呼び出し側のアイコンラッパーに position:relative を付けておくこと。
  */
@@ -700,16 +681,6 @@ function getFreshnessDotHtml(fighter: Fighter): string {
   const color = getFreshnessBadgeColor(fighter);
   const label = getFreshnessLabel(fighter);
   return `<span class="freshness-dot" title="鮮度: ${label}" style="position:absolute; bottom:-1px; right:-1px; width:9px; height:9px; border-radius:50%; background:${color}; border:1.5px solid var(--ink); box-shadow:0 0 0 1px rgba(255,255,255,0.6);"></span>`;
-}
-
-/**
- * パーティ編成画面などで使う、テキスト付きの鮮度バッジHTML片を返す(対象外のfighterは空文字)。
- */
-function getFreshnessBadgeHtml(fighter: Fighter): string {
-  if (!isFreshnessTarget(fighter)) return '';
-  const color = getFreshnessBadgeColor(fighter);
-  const label = getFreshnessLabel(fighter);
-  return `<span style="background:${color}; color:#fff; font-size:var(--fs-xs); padding:1px 4px; border:1.5px solid var(--ink); font-weight:800; border-radius:3px; white-space:nowrap;">${label}</span>`;
 }
 
 // 他のファイルからも参照できるよう公開
@@ -726,11 +697,9 @@ window.getFreshnessTintHex     = getFreshnessTintHex;
 window.getFreshnessBadgeColor  = getFreshnessBadgeColor;
 window.getFreshnessLabel       = getFreshnessLabel;
 window.getFreshnessDotHtml     = getFreshnessDotHtml;
-window.getFreshnessBadgeHtml   = getFreshnessBadgeHtml;
 window.getDeadlineType         = getDeadlineType;
 window.getFreshnessStatusName  = getFreshnessStatusName;
 window.formatDeadlineDuration  = formatDeadlineDuration;
 window.getFreshnessDeadlineText = getFreshnessDeadlineText;
-window.getFreshnessDeadlineHtml = getFreshnessDeadlineHtml;
 window.getFreshnessQuality     = getFreshnessQuality;
 window.getFreshnessEatMultByStatus = getFreshnessEatMultByStatus;

@@ -67,7 +67,7 @@ console.log('--- 素材ストックと星くずメロン ---');
     && !('festivalFruits' in ev('getCompostSaveState()')));
   ev('restoreCompostSaveState({ growth: 1, berries: 2, nuts: 3 })');
   check('旧セーブ(まつりの実り無し)でも復元できる',
-    ev('getCompostSaveState().berries') === 2 && ev('getCompostSaveState().growth') === 1);
+    ev('getCompostSaveState().berries') === 2 && !('growth' in ev('getCompostSaveState()')));
 
   // 星くずメロン: 付与・消費・セーブ往復
   ev('restoreFieldSaveState({ vegetable: 0, herb: 0, melon: 0 })');
@@ -84,7 +84,7 @@ console.log('--- 素材ストックと星くずメロン ---');
 console.log('--- イベントクリア報酬(まつりの実りなし・数値は従来どおり) ---');
 {
   const src = read('js/event-stage.ts');
-  const compost = { growth: 0, berries: 0, nuts: 0 };
+  const compost = { berries: 0, nuts: 0 };
   const ctx = {
     console,
     updateEventGardenQuestHud() {},
@@ -138,7 +138,7 @@ console.log('--- イベントクリア報酬(まつりの実りなし・数値�
   const r4 = ev('grantEventStationClearRewards()');
   check('宇宙ステーションの初回報酬(野いちご+10・木の実+8)', compost.berries === 24 && compost.nuts === 18 && r4.firstClear === true);
   check('コイン報酬も壊れていない', ctx.window.coins > coinsBeforeStation && coinsBeforeStation > 0);
-  check('報酬で丘の成長は増えない', compost.growth === 0);
+  check('報酬でセーブ状態に growth は現れない', !('growth' in compost));
   check('報酬表にまつりの実りが残っていない', !src.includes('festivalFruits'));
 }
 

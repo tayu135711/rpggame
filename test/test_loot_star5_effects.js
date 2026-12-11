@@ -422,7 +422,7 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   const logs = [];
   const nutrients = [];
   const partyFns = loadFunctions('js/party.ts',
-    ['getEquippedEffectEquips', 'hasEquipEffect', 'getFighterEquipEffects', 'equipEffectLog', 'applyBattleStartEquipEffects', 'applyEquipRegenTick', 'maybeApplyEquipDebuffOnHit'],
+    ['getEquippedEffectEquips', 'getFighterEquipEffects', 'equipEffectLog', 'applyBattleStartEquipEffects', 'applyEquipRegenTick', 'maybeApplyEquipDebuffOnHit'],
     {
       getEffectEquipDef: getEffectEquipDefStub,
       getAllFighters: () => partyFns._fighters,

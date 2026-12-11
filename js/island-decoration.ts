@@ -1,7 +1,7 @@
 /* =========================================================
    island-decoration.ts — 島の空きスポットに家具を飾る「デコレーションモード」
    依存: THREE, config.js, models-scenery.js(buildBench/buildFlowerBed/buildStoneLantern),
-        island-scene.js(islandScene/islandPlayer/isFacingTarget/getCurrentIslandRadius)
+        island-scene.js(islandScene/islandPlayer/getCurrentIslandRadius)
    2026/09/01 追加: 島の可動範囲フェーズ解放(getCurrentIslandRadius)と連動し、
    フェーズB/Cで新しく歩けるようになった帯にだけ、飾り付け用の空きスポットを出現させる。
    2026/12/03 追加: 「もうちょい島を自由にしてほしい」という意見を受けて、

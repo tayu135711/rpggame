@@ -99,5 +99,57 @@ check('波括弧の数が合っている', (() => {
   return open === close && open > 0;
 })());
 
+
+console.log('\n[dead-code] 2026/12/11 棚卸し分: 削除したものが復活していない');
+{
+  const eventStage = read('js/event-stage.ts');
+  check('イベント案内カード一式は無い', !/getEventGuideEntries|openEventGuideCard|checkEventGuideCard|guideShownDay|EVENT_GUIDE_INFO/.test(eventStage));
+  check('曜日お知らせは残っている', /function checkEventWeekdayNotice/.test(eventStage));
+  check('scaleEnemyAtk は無い(scaleEnemyHp は残る)', !/scaleEnemyAtk/.test(config) && /function scaleEnemyHp/.test(config));
+  const battleUi = read('js/battle-ui.ts');
+  check('window.isAutoBattle は無い(battleTimeScale は残る)', !/isAutoBattle/.test(battleUi) && /battleTimeScale/.test(battleUi));
+  check('buildKinakoNPC は無い', !/buildKinakoNPC/.test(read('js/models-trainer.ts')));
+  check('DIAMOND_DECORATION_WILLOWISP_PRICE は無い', !/DIAMOND_DECORATION_WILLOWISP_PRICE/.test(config));
+  check('DAY_MS は無い(HOUR_MS は残る)', !/\bDAY_MS\b/.test(config) && /const HOUR_MS/.test(config));
+  check('getStageVisualProfile は無い(台帳と検証は残る)', !/getStageVisualProfile/.test(config) && /STAGE_VISUAL_PROFILES/.test(config) && /validateStageVisualProfiles/.test(config));
+  check('dashWasEmpty は無い(dashExhausted は残る)', !/dashWasEmpty/.test(config) && /dashExhausted/.test(config));
+  check('BGM予備キーは無い(strongEnemy は残る)',
+    !/^\s+(desert|desertLine|snowStage|dragonStage|mysteriousForest|autumnForest|stageGeneric1|superPeaceful|forestPlain|plaza):/m.test(config)
+    && /^\s+strongEnemy:/m.test(config));
+  const effects = read('js/battle-effects.ts');
+  check('spawnBreathBeamFX は無い(薙ぎ払い版は残る)', !/spawnBreathBeamFX/.test(effects) && /function spawnBreathSweepFX/.test(effects));
+  const freshness = read('js/freshness.ts');
+  check('鮮度HTML2関数は無い(ドット版と文言版は残る)', !/getFreshnessDeadlineHtml|getFreshnessBadgeHtml/.test(freshness) && /getFreshnessDotHtml/.test(freshness) && /getFreshnessDeadlineText/.test(freshness));
+  check('getTransitionLoadingTipLine は無い', !/getTransitionLoadingTipLine/.test(read('js/modal-manager.ts')));
+  check('applyBlockySkin は無い(applyBlockyParts は残る)', !/applyBlockySkin/.test(read('js/models-blocky-hero.ts')) && /applyBlockyParts/.test(read('js/models-blocky-hero.ts')));
+  check('hasEquipEffect は無い(統一ビューは残る)', !/hasEquipEffect/.test(read('js/party.ts')) && /getFighterEquipEffects/.test(read('js/party.ts')));
+  const stomachSrc = read('js/stomach.ts');
+  check('canRecoverNutritionBalance は無い(assessNutrition の recoveryNutrients が担う)', !/canRecoverNutritionBalance/.test(stomachSrc) && /recoveryNutrients/.test(stomachSrc));
+  check('COMBO_WEAKNESS_MULT_CAP は無い', !/COMBO_WEAKNESS_MULT_CAP/.test(stomachSrc));
+  check('activeBattleNutrient の get/set は無い(reset の echo 回数リセットは残る)',
+    !/\bactiveBattleNutrient\b/.test(stomachSrc) && !/\bgetActiveBattleNutrient\b|\bsetActiveBattleNutrient\b/.test(stomachSrc)
+    && /function resetActiveBattleNutrient/.test(stomachSrc) && /nutritionEchoCharges = 1/.test(stomachSrc));
+  check('emergencyFoodLastAt は無い', !/emergencyFoodLastAt/.test(stomachSrc) && !/emergencyFoodLastAt/.test(read('js/save.ts')));
+  check('isNightFishingSpotActive は無い(表示判定は残る)', !/isNightFishingSpotActive/.test(read('js/weather-time.ts')) && /updateNightFishingSpot/.test(read('js/weather-time.ts')));
+  check('isFacingTarget は無い', !/function isFacingTarget/.test(read('js/island-scene.ts')));
+  check('SHIP_PART_SLOTS は無い', !/SHIP_PART_SLOTS/.test(read('js/ship-parts.ts')));
+  const onlineHub = read('js/online-hub.ts');
+  check('online-hub の互換ラッパー2件は無い', !/onlineStartArenaBattle|onlineShowArenaRanking/.test(onlineHub) && /onlineRenderArenaRanking/.test(onlineHub));
+  const infinite = read('js/infinite-island.ts');
+  check('infinite の getter 2件は無い(getInfiniteSaveState は残る)', !/getInfiniteRecord|isInfiniteRunActive/.test(infinite) && /getInfiniteSaveState/.test(infinite));
+  const shop = read('js/island-shop.ts');
+  check('currentShopTheme は無い(currentShopNpc は残る)', !/currentShopTheme/.test(shop) && /currentShopNpc/.test(shop));
+  check('dailyQuizResetAt は無い(dailyQuizDayKey は残る)', !/dailyQuizResetAt/.test(shop) && !/dailyQuizResetAt/.test(read('js/save.ts')) && /dailyQuizDayKey/.test(shop));
+  const islandStage = read('js/island-stage.ts');
+  check('portCooldownUntil は無い(portPromptAnswered は残る)', !/portCooldownUntil/.test(islandStage) && /portPromptAnswered/.test(islandStage));
+  const compost = read('js/island-compost.ts');
+  check('堆肥の丘の残骸は無い(在庫は残る)',
+    !/compostHill|getCompostStage|isCompostUnlocked|compostGrowth|mountCompostHillToIsland|updateCompostHillAppearance/.test(compost)
+    && /compostBerries/.test(compost) && /fieldVegetable/.test(compost));
+  const indexHtml = read('index.html');
+  check('#stage11-danger-vignette は無い(残り時間バッジは残る)', !/stage11-danger-vignette/.test(indexHtml) && !/stage11-danger-vignette/.test(style) && /#stage11-timer-badge/.test(style));
+  check('傷んだ魚の「すてる」ボタンが配線されている', /discardSpoiledFishAndRefresh\(\)/.test(read('js/island-dex.ts')) && /function discardSpoiledFishAndRefresh/.test(read('js/island-fishing.ts')));
+}
+
 console.log(`\ndead code cleanup test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

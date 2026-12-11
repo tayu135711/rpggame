@@ -286,7 +286,7 @@ console.log('--- loadGame 統合テスト ---');
     check('魚の数・好感度・つりざお・えさ・クイズ回数が範囲に収まる',
       ctx.fishCount === 0 && ctx.fishFoodCount === 0 && ctx.takeoAffinity === 0
       && ctx.fishingRodTier === 3 && ctx.baitCount === 0 && ctx.dailyQuizCount === 0);
-    check('クイズのリセット時刻の Infinity は現在時刻に落ちる', Number.isFinite(ctx.dailyQuizResetAt));
+    check('削除済みの dailyQuizResetAt は復元対象にならない (未知項目として壊れない)', ok === true);
     check('ログインボーナス日数999は 7 に収まる', ctx.loginBonusClaimedDays === 7);
     check('図鑑ボーナスの Infinity・負数・0倍率は既定値に落ちる',
       ctx.dexHpBonus === 0 && ctx.dexAtkBonus === 0 && ctx.dexSpeedBonusMult === 1 && ctx.dexExpBonusMult === 1 && ctx.dexCoinBonusMult === 1);
@@ -449,7 +449,7 @@ console.log('--- loadGame 統合テスト ---');
     const { ctx, localStorage } = makeCtx();
     const t = Date.now() - 1000;
     const ok = loadObj(ctx, localStorage, baseSave({ emergencyFoodLastAt: t }));
-    check('緊急食クールダウンが復元される(S10)', ok === true && ctx.emergencyFoodLastAt === t);
+    check('emergencyFoodLastAt のある旧セーブでもロードが壊れない(S10)', ok === true);
     runIn(ctx, 'saveGame(false)');
     runIn(ctx, 'deleteSave()');
     check('deleteSave で本体・バックアップ・保存時刻が消える(S11)',

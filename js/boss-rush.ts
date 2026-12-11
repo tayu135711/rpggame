@@ -212,7 +212,7 @@ function updateBossRushIndicator(): void {
   // window.battleState は戦闘開始直後の再同期より前に呼ばれるため、実体の battleState を見る
   const inBattle = typeof battleState !== 'undefined' && !!battleState;
   if (bossRushRun.active && inBattle) {
-    el.textContent = `⚔️ ${bossRushRun.fightIndex + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS}　${bossRushBossName(bossRushRun.fightIndex)}`;
+    el.textContent = `⚔️ ${bossRushRun.fightIndex + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS} ${bossRushBossName(bossRushRun.fightIndex)}`;
     el.style.display = 'block';
   } else {
     el.style.display = 'none';
@@ -341,7 +341,7 @@ function finishBossRushRun(reason: 'clear' | 'wipe' | 'interrupt'): void {
   } else if (reason === 'wipe') {
     if (typeof showToast === 'function') showToast(`20連戦は ${wins}連勝で終わった。最高記録は ${bossRushRecord.bestStreak}連勝`);
   } else {
-    if (typeof showToast === 'function') showToast(`20連戦の挑戦を終えた(${wins}連勝)。最高記録は ${bossRushRecord.bestStreak}連勝`);
+    if (typeof showToast === 'function') showToast(`20連戦の挑戦を終えた（${wins}連勝）。最高記録は ${bossRushRecord.bestStreak}連勝`);
   }
 }
 

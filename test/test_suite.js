@@ -1756,11 +1756,11 @@ test('とくぎは最初(Lv.1)から使える(SKILL_UNLOCK_LEVEL = 1)', () => {
 
 test('とくぎパネルの「対象」ラベルは、実際の対象から決まる(説明の「全員」と食い違わない)', () => {
   const label = loadActualFunction('js/battle-commands.ts', 'getSkillTargetLabel', {}).invoke;
-  assert.strictEqual(label({ role: 'attack', aoe: true }), '敵全体');
-  assert.strictEqual(label({ role: 'attack' }), '敵1体');
-  assert.strictEqual(label({ role: 'debuff', target: 'all' }), '敵全体', 'てき全員を下げるデバフ');
-  assert.strictEqual(label({ role: 'debuff' }), '敵1体');
-  assert.strictEqual(label({ role: 'debuff', bindTarget: true, target: 'single' }), '敵1体');
+  assert.strictEqual(label({ role: 'attack', aoe: true }), 'てき全体');
+  assert.strictEqual(label({ role: 'attack' }), 'てき1体');
+  assert.strictEqual(label({ role: 'debuff', target: 'all' }), 'てき全体', 'てき全員を下げるデバフ');
+  assert.strictEqual(label({ role: 'debuff' }), 'てき1体');
+  assert.strictEqual(label({ role: 'debuff', bindTarget: true, target: 'single' }), 'てき1体');
   assert.strictEqual(label({ role: 'heal', healPct: 0.3 }), '味方全体', 'みかた全員を回復(target未指定)');
   assert.strictEqual(label({ role: 'buff', atkBuffMult: 1.3 }), '味方全体');
   assert.strictEqual(label({ role: 'buff', defBuffMult: 0.7, target: 'single', targetKind: 'alive' }), '味方1体');
@@ -2010,7 +2010,7 @@ test('出航演出で、船はワールド座標で目標を決めてからロ�
 
 test('宝箱ポップアップの装備数値は、実在する項目(atkBonus/hpBonus)から作られる', () => {
   const src = readSrc('js/maze-generate.ts');
-  assert.match(src, /newEquip\.atkBonus \? `攻撃力\+\$\{newEquip\.atkBonus\}`/);
+  assert.match(src, /newEquip\.atkBonus \? `こうげきりょく\+\$\{newEquip\.atkBonus\}`/);
   assert.ok(!/newEquip\.(def|speed)\b/.test(src), '存在しない項目(def/speed)を見ている');
 });
 
@@ -2422,7 +2422,7 @@ test('賞味期限切れ(おいしさの期限)は食べても安全: 食中毒�
 test('あそびかたヘルプ: 鮮度と期限・冷蔵庫・食中毒・魚の傷みを説明している(古い説明は残っていない)', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="party-modal"'));
-  ['鮮度と期限', '冷蔵庫(ボックス)', '食中毒', '栄養とバランス', 'バランス総攻撃', '消費期限', '賞味期限', '10分の1', '元に戻りません', '魚の消費期限', '新鮮のごほうび・食べ頃', '追熟'].forEach(w => {
+  ['鮮度と期限', 'れいぞうこ（ボックス）', '食中毒', '栄養とバランス', 'バランス総攻撃', '消費期限', '賞味期限', '10分の1', '元に戻ることがあります', '魚の消費期限', '新鮮のごほうび・食べ頃', '追熟'].forEach(w => {
     assert.ok(help.includes(w), `ヘルプに「${w}」の説明があること`);
   });
   assert.ok(!help.includes('いつも確認が出ます'), '「鮮度が悪い仲間を食べる時はいつも確認が出る」という古い説明は消えていること');
@@ -2538,7 +2538,7 @@ test('パーティ編成: できる操作を明示し、カード選択と編成
   const islandDex = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
   assert.ok(islandDex.includes('denpa-interaction-guide') && islandDex.includes('カードを選ぶ'), 'カード選択と詳細表示の案内がある');
-  assert.ok(islandDex.includes('パーティへ入れる') && islandDex.includes('パーティから外す'), '編成へ加える・外す操作が文言で分かる');
+  assert.ok(islandDex.includes('パーティへ入れる') && islandDex.includes('パーティからはずす'), '編成へ加える・外す操作が文言で分かる');
   assert.ok(islandDex.includes('aria-pressed=') && islandDex.includes('aria-label='), '選択中のタブと仲間カードにアクセシブルな状態・名前がある');
   assert.ok(!islandDex.includes('再クリックで編成入替') && !islandDex.includes('ondblclick="onDenpaSlotDblClick'), 'カード再クリックの隠し操作がない');
   assert.ok(css.includes('.denpa-interaction-guide') && css.includes('height: clamp(156px, 29vh, 245px)'), '案内を追加してもカード一覧が画面内に収まりやすい');  // 2026/11/05 UI整理: 文字・ボタンを大きくした分、カード一覧の高さを 34vh → 29vh に詰めた
@@ -2636,7 +2636,7 @@ test('ステージ4ギミック: 釣りで海路を開く仕組みが実マッ�
   const maze = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
   assert.ok(stage4.includes('placeMazeFishingGate') && stage4.includes('fishingSpot'), 'ステージ4で釣り場ゲートを配置する');
   assert.ok(maze.includes('魚が つれた！ 道が ひらけた！'), '釣り成功時の結果が分かる');
-  assert.ok(maze.includes('interactKeyDeLabel()') && maze.includes('つりを する(魚を釣らないと この先へ進めない)'), '釣りの目的を近づいた時に説明する');
+  assert.ok(maze.includes('interactKeyDeLabel()') && maze.includes('つりを する（魚を釣らないと この先へ進めない）'), '釣りの目的を近づいた時に説明する');
 });
 
 test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖域へ入れる', () => {

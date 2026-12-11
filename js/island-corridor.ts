@@ -166,7 +166,7 @@ function openShrineQuiz(questionIdx: number) {
         resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.quizCorrect === 'function') SFX.quizCorrect();
       } else {
-        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
+        resultEl.innerHTML = `ざんねん……正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.quizWrong === 'function') SFX.quizWrong();
       }
 
@@ -247,7 +247,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   } else if (correctCount === 0) {
     // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す
     icon.textContent = '✕';
-    title.textContent = '0問 正解…';
+    title.textContent = '0問 正解……';
     body.innerHTML = '1問でも 正解すると クリアになって<br>コインが もらえるよ。<br>おぼえたら また ちょうせんしてね！';
   } else {
     icon.textContent = '宝';

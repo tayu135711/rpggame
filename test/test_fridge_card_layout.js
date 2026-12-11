@@ -22,7 +22,7 @@ function check(name, cond, detail) {
 
 console.log('[静的チェック]');
 check('冷蔵庫の行に専用クラスが付く', /className: 'inventory-row-fridge'/.test(dex));
-check('数はspanで出す (ボタンと縦積み)', /<span>\$\{fishSum\.cold\}ひき入り/.test(dex));
+check('数はspanで出す (ボタンと縦積み)', /<span>\$\{fishSum\.cold\}匹入り/.test(dex));
 check('行クラスが出力に反映される', /r\.className \? ' ' \+ r\.className/.test(dex));
 check('冷蔵庫の値は縦積み', /\.inventory-row-fridge \.inventory-row-value \{[^}]*flex-direction: column/.test(css));
 check('冷蔵庫カードの高さを確保', /\.inventory-row-fridge \{ min-height: 84px; \}/.test(css));

@@ -373,32 +373,32 @@ function slotPos(deg: number, radius: number): { x: number; z: number } {
 // 2026/09/01 追加: もちものメニューの「かざってある場所」欄で使う表示名。
 // 正確な地名ではなく、島を回るときの目印になる程度のざっくりした方角ラベル。
 const DECORATION_SLOTS: DecorationSlot[] = [
-  { id: 'decoB1', ...slotPos(40, 9.6),  minPhase: 'B', label: '浜辺スポット(北東)' },
-  { id: 'decoB2', ...slotPos(100, 9.4), minPhase: 'B', label: '浜辺スポット(東)' },
-  { id: 'decoB3', ...slotPos(160, 9.8), minPhase: 'B', label: '浜辺スポット(南)' },
-  { id: 'decoB4', ...slotPos(230, 9.5), minPhase: 'B', label: '浜辺スポット(南西)' },
-  { id: 'decoC1', ...slotPos(60, 12.3),  minPhase: 'C', label: '外周スポット(東)' },
-  { id: 'decoC2', ...slotPos(150, 12.5), minPhase: 'C', label: '外周スポット(南)' },
+  { id: 'decoB1', ...slotPos(40, 9.6),  minPhase: 'B', label: '浜辺スポット（北東）' },
+  { id: 'decoB2', ...slotPos(100, 9.4), minPhase: 'B', label: '浜辺スポット（東）' },
+  { id: 'decoB3', ...slotPos(160, 9.8), minPhase: 'B', label: '浜辺スポット（南）' },
+  { id: 'decoB4', ...slotPos(230, 9.5), minPhase: 'B', label: '浜辺スポット（南西）' },
+  { id: 'decoC1', ...slotPos(60, 12.3),  minPhase: 'C', label: '外周スポット（東）' },
+  { id: 'decoC2', ...slotPos(150, 12.5), minPhase: 'C', label: '外周スポット（南）' },
   // 2026/10/08 変更: 210°→222°。港を島の左奥(約203°)へ移したため、210°だと桟橋の通路(幅±0.9)とほぼ重なる
   //   (中心線から約1.5しか離れていない)。222°なら通路から約4離れる。置いてある飾りは、このスロットの位置に追従して動く
-  { id: 'decoC3', ...slotPos(222, 12.2), minPhase: 'C', label: '外周スポット(北西)' },
+  { id: 'decoC3', ...slotPos(222, 12.2), minPhase: 'C', label: '外周スポット（北西）' },
   // 2026/12/03 追加(島の拡張D): 拡張Dの外周(半径13.9)に3か所。既存スポット・建物・
   // 桟橋のあき(港190〜216°・釣り桟橋300〜326°)・フェーズCのランドマーク(見晴らし台270°・
   // 感謝の広場0°)と重ならない角度を選んである。既存スポットとの最小間隔は約4.8
   // (decoD2とdecoC1)。minPhase 'D' はステージ進行ではなく拡張Dの購入
   // (islandExpansionLevel>=1)で解放される。
-  { id: 'decoD1', ...slotPos(30, 13.9),  minPhase: 'D', label: '外周スポット(南東)' },
-  { id: 'decoD2', ...slotPos(130, 13.9), minPhase: 'D', label: '外周スポット(北東)' },
-  { id: 'decoD3', ...slotPos(250, 13.9), minPhase: 'D', label: '外周スポット(北西)' },
+  { id: 'decoD1', ...slotPos(30, 13.9),  minPhase: 'D', label: '外周スポット（南東）' },
+  { id: 'decoD2', ...slotPos(130, 13.9), minPhase: 'D', label: '外周スポット（北東）' },
+  { id: 'decoD3', ...slotPos(250, 13.9), minPhase: 'D', label: '外周スポット（北西）' },
   // 2026/12/03 追加(島の拡張E・F): Eは南の浜辺(半径15.0)、Fは夕日の入り江(半径16.2)に3か所ずつ。
   // 港のあき(190〜216°)・釣り桟橋のあき(300〜326°)と、既存スポット・建物・ランドマークと
   // 重ならない角度を選んである。EのスポットはDのスポットから約8以上、FはEから約8以上離れている。
-  { id: 'decoE1', ...slotPos(75, 15.0),  minPhase: 'E', label: '浜辺スポット(南東)' },
-  { id: 'decoE2', ...slotPos(165, 15.0), minPhase: 'E', label: '浜辺スポット(北東)' },
-  { id: 'decoE3', ...slotPos(285, 15.0), minPhase: 'E', label: '浜辺スポット(北西)' },
-  { id: 'decoF1', ...slotPos(15, 16.2),  minPhase: 'F', label: '入り江スポット(南東)' },
-  { id: 'decoF2', ...slotPos(105, 16.2), minPhase: 'F', label: '入り江スポット(北東)' },
-  { id: 'decoF3', ...slotPos(225, 16.2), minPhase: 'F', label: '入り江スポット(北西)' },
+  { id: 'decoE1', ...slotPos(75, 15.0),  minPhase: 'E', label: '浜辺スポット（南東）' },
+  { id: 'decoE2', ...slotPos(165, 15.0), minPhase: 'E', label: '浜辺スポット（北東）' },
+  { id: 'decoE3', ...slotPos(285, 15.0), minPhase: 'E', label: '浜辺スポット（北西）' },
+  { id: 'decoF1', ...slotPos(15, 16.2),  minPhase: 'F', label: '入り江スポット（南東）' },
+  { id: 'decoF2', ...slotPos(105, 16.2), minPhase: 'F', label: '入り江スポット（北東）' },
+  { id: 'decoF3', ...slotPos(225, 16.2), minPhase: 'F', label: '入り江スポット（北西）' },
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
@@ -750,7 +750,7 @@ function updateDecorationEditorUI(): void {
         : info.canRotate ? '動かす・まわす・しまうが使えるよ' : '動かすことができるよ';
     } else {
       // 2026/12/09 追加(家具の効果): 置いている家具の効果合計をいつでも確認できるようにする
-      statusEl.textContent = `「家具をえらぶ」を押してね（今の効果: ${getDecorationBonusSummaryText()}）`;
+      statusEl.textContent = `「家具をえらぶ」を押してね（今の効果： ${getDecorationBonusSummaryText()}）`;
     }
   }
   if (saveEl) {
@@ -827,7 +827,7 @@ function restoreDecorationUndoSnapshot(snapshot: DecorationUndoSnapshot): void {
   reconcileDecorationBonuses();
   decorationSessionChanged = true;
   decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
-  if (typeof showToast === 'function') showToast(decorationLastSaveOk ? 'ひとつ前に戻したよ' : '戻したけれど、セーブに失敗しました…');
+  if (typeof showToast === 'function') showToast(decorationLastSaveOk ? 'ひとつ前に戻したよ' : '戻したけれど、セーブに失敗しました……');
   updateDecorationEditorUI();
 }
 
@@ -1099,7 +1099,7 @@ function setDecorationMode(active: boolean): void {
     clearDecorationSelection();
     if (typeof followIslandCamera === 'function') followIslandCamera(true);
     if (wasActive && decorationSessionChanged && typeof showToast === 'function') {
-      showToast(decorationLastSaveOk ? '島の飾りを保存したよ' : '島の飾りのセーブに失敗しました…');
+      showToast(decorationLastSaveOk ? '島の飾りを保存したよ' : '島の飾りのセーブに失敗しました……');
     }
   }
   Object.keys(decorationSlotMarkers).forEach(id => {
@@ -1360,7 +1360,7 @@ function renderDecorationPickerList(): void {
   // 2026/12/09 追加(家具の効果): 置いている家具の効果合計をピッカーの先頭で確認できるようにする
   const summary = document.createElement('div');
   summary.className = 'decoration-picker-section';
-  summary.textContent = `置いている家具の効果: ${getDecorationBonusSummaryText()}（同じ種類は1回だけ）`;
+  summary.textContent = `置いている家具の効果： ${getDecorationBonusSummaryText()}（同じ種類は1回だけ）`;
   decorationPickerList.appendChild(summary);
   const ownedDefs = DECORATION_ITEM_DEFS.filter(def => (decorationInventory[def.key] || 0) > 0);
   const ownedHeader = document.createElement('div');
@@ -1377,7 +1377,7 @@ function renderDecorationPickerList(): void {
   }
   const toggle = document.getElementById('btn-decoration-toggle-unowned') as HTMLButtonElement | null;
   if (toggle) {
-    toggle.textContent = decorationPickerShowUnowned ? 'もっていない家具を閉じる' : 'もっていない家具を見る';
+    toggle.textContent = decorationPickerShowUnowned ? 'もっていない家具をとじる' : 'もっていない家具を見る';
     toggle.setAttribute('aria-expanded', String(decorationPickerShowUnowned));
   }
   if (decorationPickerShowUnowned) {
@@ -1460,7 +1460,7 @@ function openDecorationRemoveConfirm(slotId: string): void {
       removeDecoration(slotId);
       decorationSessionChanged = true;
       decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
-      if (!decorationLastSaveOk && typeof showToast === 'function') showToast('かたづけたけれど、セーブに失敗しました…');
+      if (!decorationLastSaveOk && typeof showToast === 'function') showToast('かたづけたけれど、セーブに失敗しました……');
       updateDecorationEditorUI();
     },
     onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
@@ -2112,7 +2112,7 @@ function confirmDecorationPlacement(): void {
   }
   decorationSessionChanged = true;
   decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
-  if (!decorationLastSaveOk && typeof showToast === 'function') showToast('配置はできたけれど、セーブに失敗しました…');
+  if (!decorationLastSaveOk && typeof showToast === 'function') showToast('配置はできたけれど、セーブに失敗しました……');
   updateDecorationEditorUI();
 }
 
@@ -2183,7 +2183,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     decoFlags.decoFirstPlacedChoice = true;
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
-      { name: 'スイートポテト', text: `わあ、${itemDef.label}を飾ったのね！ 島が素敵になったわ。` },
+      { name: 'スイートポテト', text: `わあ、${itemDef.label}を飾ったのね！ 島が素てきになったわ。` },
       
     ]);
   }
@@ -2356,7 +2356,7 @@ function openDecorationFreeRemoveConfirm(id: string): void {
       removeFreeDecoration(id);
       decorationSessionChanged = true;
       decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
-      if (!decorationLastSaveOk && typeof showToast === 'function') showToast('かたづけたけれど、セーブに失敗しました…');
+      if (!decorationLastSaveOk && typeof showToast === 'function') showToast('かたづけたけれど、セーブに失敗しました……');
       updateDecorationEditorUI();
     },
     onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },

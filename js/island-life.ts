@@ -8,12 +8,12 @@ let activeIslandMeal: IslandMeal | null = null;
 // 2026/11/18 作り直し: 料理はそれぞれ「栄養」を1つ持つ。出発時におべんとうを食べると、その栄養が胃袋に入り、
 // 戦闘の総攻撃(連携攻撃)で消費できる。5種類の栄養(炎・水・自然・闇・光)に1つずつ対応している。
 const MEAL_RECIPES: IslandMeal[] = [
-  { name: 'ぽかぽかおべんとう', description: '攻撃力が20%アップ', atkMult: 1.2, poisonResist: 0, critBonus: 0, uses: 1, nutrient: 'protein' },
+  { name: 'ぽかぽかおべんとう', description: 'こうげきりょくが20%アップ', atkMult: 1.2, poisonResist: 0, critBonus: 0, uses: 1, nutrient: 'protein' },
   { name: 'やさいスープ', description: '食中毒に強くなる', atkMult: 1, poisonResist: 0.5, critBonus: 0, uses: 1, nutrient: 'vitamin' },
   { name: 'キラキラおにぎり', description: '会心率が15%アップ', atkMult: 1, poisonResist: 0, critBonus: 0.15, uses: 1, nutrient: 'carb' },
-  { name: 'バターさかなソテー', description: '攻撃力10%・会心率5%アップ', atkMult: 1.1, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'fat' },
-  { name: 'うみのミネラルしる', description: '食中毒に少し強く、攻撃力5%アップ', atkMult: 1.05, poisonResist: 0.3, critBonus: 0, uses: 1, nutrient: 'mineral' },
-  { name: 'きなこだんご', description: '攻撃力5%・会心率5%アップ', atkMult: 1.05, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'carb' },
+  { name: 'バターさかなソテー', description: 'こうげきりょく10%・会心率5%アップ', atkMult: 1.1, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'fat' },
+  { name: 'うみのミネラルしる', description: '食中毒に少し強く、こうげきりょく5%アップ', atkMult: 1.05, poisonResist: 0.3, critBonus: 0, uses: 1, nutrient: 'mineral' },
+  { name: 'きなこだんご', description: 'こうげきりょく5%・会心率5%アップ', atkMult: 1.05, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'carb' },
 ];
 
 /** 料理の画像 (2026/12/04 追加)。料理名→画像ファイル名 (images/dishes/ 配下)。
@@ -82,7 +82,7 @@ function unlockRecipe(recipeName: string, reason?: string): boolean {
   if (unlockedRecipes.includes(recipeName)) return false;
   unlockedRecipes.push(recipeName);
   if (typeof showToast === 'function') {
-    showToast(`レシピを おぼえた！「${recipeName}」${reason ? `（${reason}）` : ''}　料理の画面で作れるよ`, { duration: 4200 });
+    showToast(`レシピを おぼえた！「${recipeName}」${reason ? `（${reason}）` : ''} 料理の画面で作れるよ`, { duration: 4200 });
   }
   if (typeof saveGame === 'function') saveGame(false);
   return true;
@@ -156,7 +156,7 @@ function getFieldHarvestText(): string {
   const c = (typeof (window as any).getFieldHarvestCounts === 'function')
     ? (window as any).getFieldHarvestCounts()
     : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
-  return `料理の素材: やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}・星くずメロン×${c.melon || 0}`;
+  return `料理の素材： やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}・星くずメロン×${c.melon || 0}`;
 }
 /* 2026/12/04 削除(実機指摘): 島メニューの「料理・おべんとう」ボタンに出ていた
    状態バッジ(未作成/準備中)は、「未作成」が未実装の意味に読めて製品版の
@@ -196,17 +196,17 @@ function renderCookingModal() {
   const flow = document.getElementById('cooking-flow'); if (flow) flow.style.display = cookingTab === 'make' ? '' : 'none';
   const bentoTabCount = document.getElementById('cooking-tab-bento-count'); if (bentoTabCount) bentoTabCount.textContent = String(cookedMeals.length);
   if (cookingTab === 'bento') {
-    status.textContent = cookedMeals.length > 0 ? `もっているおべんとう ${cookedMeals.length}こ　出発すると「食べる」ぶんに ✓` : 'まだ おべんとうが ないよ';
+    status.textContent = cookedMeals.length > 0 ? `もっているおべんとう ${cookedMeals.length}こ 出発すると「食べる」ぶんに ✓` : 'まだ おべんとうが ないよ';
     list.innerHTML = cookedMeals.length === 0
       ? '<div class="cooking-empty">「つくる」で 魚をつかって おべんとうを作ろう。<br>食べると 栄養が胃袋に入って、戦闘の総攻撃で使えるよ。</div>'
-      : cookedMeals.map((m, i) => { const img = dishImageHtml(m.name, 'cooking-dish-img'); return `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)}　のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`; }).join('');
+      : cookedMeals.map((m, i) => { const img = dishImageHtml(m.name, 'cooking-dish-img'); return `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`; }).join('');
     list.querySelectorAll<HTMLButtonElement>('.cooking-bento').forEach(b => b.addEventListener('click', () => {
       const meal = cookedMeals[Number(b.dataset.bento)]; if (!meal) return;
       activeIslandMeal = meal; (window as any).cookingBuff = meal; renderCookingModal();
     }));
     return;
   }
-  status.textContent = `材料: ${getCookingFishBreakdownText()}（1品につき1匹）　${getFieldHarvestText()}`;
+  status.textContent = `材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
   // 2026/12/03 変更(料理B・レシピ集め): まだおぼえていないレシピは「？？？」で出し、
   // おぼえ方(ヒント)を出す。押すとヒントをトーストで伝える(作れない)。
   // 2026/12/09 修正(実機指摘「押しても反応しない」): 以前はレシピカードへ
@@ -345,11 +345,11 @@ function buildCookedMeal(recipe: IslandMeal, speciesName: string): IslandMeal {
  * やさいは合う魚がいない代わりに2食分できる(やさいたっぷり)。 */
 interface ComboIngredientDef { kind: string; name: string; nutrient: Nutrient; effectText: string; }
 const COMBO_INGREDIENTS: ComboIngredientDef[] = [
-  { kind: 'vegetable', name: 'やさい', nutrient: 'vitamin', effectText: '食中毒耐性+0.2' },
+  { kind: 'vegetable', name: 'やさい', nutrient: 'vitamin', effectText: '食中毒確率-20%' },
   { kind: 'herb', name: 'ハーブ', nutrient: 'mineral', effectText: '会心率+5%' },
-  { kind: 'nuts', name: '木の実', nutrient: 'fat', effectText: '攻撃力+5%' },
+  { kind: 'nuts', name: '木の実', nutrient: 'fat', effectText: 'こうげきりょく+5%' },
   // どうぐやで買える高級素材。甘さ(糖分=炭水化物)が栄養になり、効果は強めの攻撃力+10%。
-  { kind: 'melon', name: '星くずメロン', nutrient: 'carb', effectText: '攻撃力+10%' },
+  { kind: 'melon', name: '星くずメロン', nutrient: 'carb', effectText: 'こうげきりょく+10%' },
 ];
 /** 組み合わせ料理の名前 (2026/12/03 追加 ct)。材料ごとに名前を付け、魚種はおべんとう一覧で前に付く
  * (例: 「タイのやさいたっぷりスープ」「ブリのハーブソテー」)。基本5レシピの名前とは重ならないようにする */
@@ -364,7 +364,7 @@ function getComboMealName(ingredientKind: string): string {
 }
 interface ComboMealCalc { nutrient: Nutrient; atkMult: number; poisonResist: number; critBonus: number; uses: number; matched: boolean; ingredientName: string; }
 /** 組み合わせ料理のできあがりを計算する (2026/12/03 追加 cs・料理C)。
- * ベースは攻撃×1.05・食中毒耐性+0.1・会心+2%。材料の効果を足す。
+ * ベースは攻撃×1.05・食中毒確率-10%・会心+2%。材料の効果を足す。
  * 魚の栄養と材料の栄養が合うと材料の効果が2倍になる（相性ぴったり）。
  * やさいは2食分、レアな魚（回復量3以上）も2食分。基本レシピの効果は変えない */
 function computeComboMeal(fishName: string, ingredientKind: string): ComboMealCalc | null {
@@ -391,15 +391,15 @@ function getComboPreviewText(fishName: string, ingredientKind: string): string {
   const calc = computeComboMeal(fishName, ingredientKind);
   if (!calc) return '';
   const nutrientText = (typeof NUTRIENT_NAMES !== 'undefined' && NUTRIENT_NAMES[calc.nutrient]) || calc.nutrient;
-  const parts = [`${nutrientText}`, `攻撃×${calc.atkMult}`, `食中毒耐性+${calc.poisonResist}`, `会心率+${Math.round(calc.critBonus * 100)}%`, `${calc.uses}食分`];
-  return `できあがり: ${parts.join('・')}${calc.matched ? '（相性ぴったり！）' : ''}`;
+  const parts = [`${nutrientText}`, `攻撃×${calc.atkMult}`, `食中毒確率-${Math.round(calc.poisonResist * 100)}%`, `会心率+${Math.round(calc.critBonus * 100)}%`, `${calc.uses}食分`];
+  return `できあがり： ${parts.join('・')}${calc.matched ? '（相性ぴったり！）' : ''}`;
 }
 /** 組み合わせ料理を作る (2026/12/03 追加 cs・料理C、2026/12/03 変更 ct: 材料ごとに名前を付ける)。
  * 名前は材料で決まり、魚種はおべんとう一覧で前に付く(例: 「タイのハーブソテー」)。基本レシピの名前は変えない */
 function buildComboMeal(fishName: string, ingredientKind: string): IslandMeal | null {
   const calc = computeComboMeal(fishName, ingredientKind);
   if (!calc) return null;
-  const desc = `${calc.ingredientName}入り。攻撃×${calc.atkMult}・食中毒耐性+${calc.poisonResist}・会心率+${Math.round(calc.critBonus * 100)}%${calc.matched ? '（相性ぴったり！）' : ''}`;
+  const desc = `${calc.ingredientName}入り。攻撃×${calc.atkMult}・食中毒確率-${Math.round(calc.poisonResist * 100)}%・会心率+${Math.round(calc.critBonus * 100)}%${calc.matched ? '（相性ぴったり！）' : ''}`;
   return {
     name: getComboMealName(ingredientKind),
     description: desc,
@@ -465,7 +465,7 @@ function renderCookingFishPicker(recipeIndex: number): void {
 
 function chooseCookingFish(index: number): void {
   if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-  if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません…'); return; }
+  if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません……'); return; }
   const recipe = MEAL_RECIPES[index]; if (!recipe) return;
   renderCookingFishPicker(index);
 }
@@ -486,7 +486,7 @@ function cookMealWithFish(index: number, speciesName: string): void {
       fishFoodCount--; // 保険(在庫の部品が読み込まれていない環境)
       consumedName = speciesName;
     }
-    if (!consumedName) { showToast('魚が なくなってしまった…'); renderCookingModal(); return; }
+    if (!consumedName) { showToast('魚が なくなってしまった……'); renderCookingModal(); return; }
     if (typeof updateFishUI === 'function') updateFishUI();
     const meal = buildCookedMeal(recipe, consumedName);
     cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
@@ -535,7 +535,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
   const fishNutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(fishName) : '';
   const fishNutrientText = fishNutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[fishNutrient] : '';
   status.textContent = `「${fishName}」に合わせる素材をえらんでね。ボタンに できあがりが書いてあるよ`;
-  list.innerHTML = `<div class="cooking-combo-preview">つかう魚: ${escapeMealText(fishName)}${fishNutrientText ? `（${fishNutrientText}）` : ''}</div>` +
+  list.innerHTML = `<div class="cooking-combo-preview">つかう魚： ${escapeMealText(fishName)}${fishNutrientText ? `（${fishNutrientText}）` : ''}</div>` +
     COMBO_INGREDIENTS.map(c => {
       const preview = getComboPreviewText(fishName, c.kind);
       const img = dishImageHtml(getComboMealName(c.kind), 'cooking-dish-img');
@@ -561,7 +561,7 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     const counts = (typeof (window as any).getFieldHarvestCounts === 'function')
       ? (window as any).getFieldHarvestCounts()
       : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
-    if (!counts || (counts[ingredientKind] || 0) <= 0) { showToast(`${ingredient.name}が なくなってしまった…`); renderCookingModal(); return; }
+    if (!counts || (counts[ingredientKind] || 0) <= 0) { showToast(`${ingredient.name}が なくなってしまった……`); renderCookingModal(); return; }
     let consumedName: string | null = null;
     // 2026/12/03 変更(バグ修正の弾・I3): 傷んだ魚は料理に使わない(consumeCookableFish)。
     if (typeof consumeCookableFish === 'function') {
@@ -571,11 +571,11 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
       fishFoodCount--;
       consumedName = fishName;
     }
-    if (!consumedName) { showToast('魚が なくなってしまった…'); renderCookingModal(); return; }
+    if (!consumedName) { showToast('魚が なくなってしまった……'); renderCookingModal(); return; }
     const ingredientOk = (typeof (window as any).consumeFieldHarvest === 'function')
       ? (window as any).consumeFieldHarvest(ingredientKind)
       : false;
-    if (!ingredientOk) { showToast(`${ingredient.name}が なくなってしまった…`); renderCookingModal(); return; }
+    if (!ingredientOk) { showToast(`${ingredient.name}が なくなってしまった……`); renderCookingModal(); return; }
     if (typeof updateFishUI === 'function') updateFishUI();
     cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
@@ -585,7 +585,7 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (typeof showDialogue === 'function') {
       if (matched) {
         showDialogue([
-          { name: 'スイートポテト', text: `相性ぴったり！ ${meal.name}、とっても美味しそう！` },
+          { name: 'スイートポテト', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
           
         ]);
       } else {

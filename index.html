@@ -48,7 +48,7 @@
   <span>新しいバージョンがあります</span>
   <button id="btn-apply-app-update" type="button">更新する</button>
 </div>
-<!-- 2026/09/16 追加: 「起動時のローディング画面が無い」との指摘を受けて追加。
+<!-- 2026/09/16 追加: 「起動時のローディング画面がない」との指摘を受けて追加。
      src/main.tsのbootstrap()が60個近いレガシースクリプトを順番に読み込む間、
      真っ白/真っ黒な画面が見えてしまわないよう最初から覆っておく静的な起動画面。
      JSに一切依存せず素のHTML/CSSだけで最初のペイントから表示され、
@@ -168,8 +168,8 @@
      HUD (フィールド操作ガイド)
 ======================================================== -->
 <div id="hud" class="tag-panel">
-  移動: WASD / 矢印キー<br>
-  敵シンボルに近づくとエンカウント
+  移動： WASD / 矢印キー<br>
+  てきシンボルに近づくとエンカウント
 </div>
 
 <!-- 探索中メニュー(パーティ確認・もちもの・リタイア) (2026/08/03 追加, 2026/10/15 もちもの追加) -->
@@ -246,8 +246,8 @@
      パーティパネル (フィールド右上)
 ======================================================== -->
 <div id="party-panel" class="tag-panel">
-  <h3 class="display" id="party-panel-header"><span id="party-panel-toggle-icon">▾</span> パーティ (<span id="party-count">0</span>/3)</h3>
-  <div id="party-list" style="color:#999;">まだ誰もいない…</div>
+  <h3 class="display" id="party-panel-header"><span id="party-panel-toggle-icon">▾</span> パーティ （<span id="party-count">0</span>/3)</h3>
+  <div id="party-list" style="color:#999;">まだ誰もいない……</div>
 </div>
 
 <!-- ========================================================
@@ -298,7 +298,7 @@
     <div id="game-over-overlay" class="modal-overlay">
       <div class="game-over-box">
         <div class="game-over-title">ゲームオーバー</div>
-        <div class="game-over-desc">みんな たおれてしまった…</div>
+        <div class="game-over-desc">みんな たおれてしまった……</div>
       </div>
     </div>
 
@@ -327,12 +327,12 @@
     </div>
     <div id="battle-top-bonus">
     </div>
-    <div id="battle-title" class="display">やせいの ??? があらわれた！</div>
+    <div id="battle-title" class="display">やせいの ？？？ があらわれた！</div>
 
-    <!-- 敵HPバー (背景の上にフロート表示) -->
+    <!-- てきHPバー (背景の上にフロート表示) -->
     <div id="enemy-hp-float">
       <div class="hpbar-label">
-        <span id="enemy-name">敵</span>
+        <span id="enemy-name">てき</span>
         <span class="hp-label-tag">HP</span>
         <span id="enemy-hp-text">0/0</span>
       </div>
@@ -343,7 +343,7 @@
       <div id="enemy-weakness-badge" class="enemy-weakness-badge" style="display:none"></div>
     </div>
 
-    <!-- 敵が複数いるときのターゲット切り替え行 (2026/07/25 追加) -->
+    <!-- てきが複数いるときのターゲット切り替え行 (2026/07/25 追加) -->
     <!-- 2026/10/07 修正: ターゲット行と「候補」札が別々の固定位置(top:160/196px)で、
          ターゲット行の背が伸びる(HPバー・状態表示)と札が重なっていた。1つの縦並びの枠に入れて、
          上から順に自然に積むようにした。位置の基準は #enemy-target-stack のtopだけ。 -->
@@ -512,7 +512,7 @@
     <button class="title-icon-btn" id="btn-title-feedback" type="button"><span class="title-icon-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><circle cx="12" cy="6.4" r="1.1" fill="currentColor" stroke="none"/><path d="M8.5 10.8h7M8.5 14.2h7M8.5 17.6h4.5"/></svg></span><span class="title-icon-label">ご意見箱</span></button>
     <button class="title-icon-btn" id="btn-title-presents" type="button"><span class="title-icon-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="9.5" rx="1"/><path d="M12 10.5V20M4 14.5h16"/><path d="M12 10.5C9.2 10.5 7.5 9.4 7.5 7.9 7.5 6.4 9 5.6 10.1 6.2c1.2.7 1.9 2.3 1.9 4.3zm0 0c2.8 0 4.5-1.1 4.5-2.6 0-1.5-1.5-2.3-2.6-1.7-1.2.7-1.9 2.3-1.9 4.3z"/></svg></span><span class="title-icon-label">プレゼント</span><span id="title-present-badge" class="title-icon-badge" style="display:none;" aria-label="未受取あり"></span></button>
   </div>
-  <!-- 左下: つづきから(主)と はじめから。セーブが無い初回は「はじめから」だけ(JSで出し分け) -->
+  <!-- 左下: つづきから(主)と はじめから。セーブがない初回は「はじめから」だけ(JSで出し分け) -->
   <div id="title-menu" role="menu">
     <button class="btn title-btn title-btn-primary" id="btn-title-continue" role="menuitem"><span>つづきから</span></button>
     <button class="btn title-btn title-btn-secondary" id="btn-title-new" role="menuitem"><span>はじめから</span></button>
@@ -586,7 +586,7 @@
         <button class="gfx-preset-btn" type="button" data-gfx-preset="normal"><strong>ふつう</strong><small>これまでと同じ</small></button>
         <button class="gfx-preset-btn" type="button" data-gfx-preset="high"><strong>きれい</strong><small>性能の高いPC向け</small></button>
       </div>
-      <p id="gfx-preset-note" class="gfx-note">いまの画質: ふつう</p>
+      <p id="gfx-preset-note" class="gfx-note">いまの画質： ふつう</p>
       <div class="gfx-row"><span class="gfx-label">解像度<small>大きいほどくっきり・おもい</small></span>
         <div class="gfx-seg" data-gfx-key="renderScale"><button type="button" data-value="0.75">75%</button><button type="button" data-value="1">100%</button><button type="button" data-value="1.5">150%</button><button type="button" data-value="native">画面に合わせる</button></div></div>
       <div class="gfx-row"><span class="gfx-label">影<small>おもい端末は「なし」</small></span>
@@ -803,7 +803,7 @@
     <div id="pvp-battle-stage" class="pvp-battle-stage" aria-hidden="true"></div>
     <header class="pvp-dialog-header">
       <h2 id="pvp-room-title">部屋コード対戦</h2>
-      <button class="btn" id="pvp-close" type="button" aria-label="対戦画面を閉じる">とじる</button>
+      <button class="btn" id="pvp-close" type="button" aria-label="対戦画面をとじる">とじる</button>
     </header>
     <div id="pvp-room-setup">
       <p class="pvp-room-lead">部屋を作ってコードを友だちに伝えるか、受け取ったコードを入力してください。</p>
@@ -816,10 +816,10 @@
         </div>
         <div class="pvp-room-card">
           <h3 class="pvp-room-card-title">コードで入る</h3>
-          <p class="pvp-room-card-text">友だちから受け取った6文字のコードを入力してください。</p>
+          <p class="pvp-room-card-text">友だちから受け取った4〜6文字のコードを入力してください。</p>
           <label class="pvp-room-code-label" for="pvp-room-code">部屋コード</label>
           <input id="pvp-room-code" type="text" inputmode="text" autocomplete="off" maxlength="6" placeholder="K7QX2M" aria-describedby="pvp-room-code-hint">
-          <span class="pvp-room-code-hint" id="pvp-room-code-hint">6文字の英数字です。Enterキーでも入れます。</span>
+          <span class="pvp-room-code-hint" id="pvp-room-code-hint">4〜6文字の英数字です。Enterキーでも入れます。</span>
           <button class="btn pvp-room-primary-btn" id="pvp-join-room" type="button">部屋に入る</button>
         </div>
       </div>
@@ -835,7 +835,7 @@
         </button>
       </div>
       <div id="pvp-bg-panel" class="pvp-bg-panel" role="dialog" aria-label="背景をえらぶ" hidden>
-        <div class="pvp-bg-panel-title">背景をえらぶ <small>(あいての画面も同じ背景になります)</small></div>
+        <div class="pvp-bg-panel-title">背景をえらぶ <small>（あいての画面も同じ背景になります）</small></div>
         <div id="pvp-bg-list" class="pvp-bg-list" role="radiogroup" aria-label="背景"></div>
       </div>
       <ol id="pvp-battle-log" class="pvp-battle-log" aria-label="対戦ログ"></ol>
@@ -857,8 +857,8 @@
 ======================================================== -->
 <div id="fishing-ring-modal">
   <div id="fishing-ring-box" class="modal-box tag-panel">
-    <div id="fishing-ring-prompt">静かな水面を見つめる…</div>
-    <div id="fishing-ring-status" style="font-size:var(--fs-xs); font-weight:800; color:#3d6b7a; margin:5px 0;">食べられる魚: 0　えさ: 0こ</div>
+    <div id="fishing-ring-prompt">静かな水面を見つめる……</div>
+    <div id="fishing-ring-status" style="font-size:var(--fs-xs); font-weight:800; color:#3d6b7a; margin:5px 0;">食べられる魚： 0 えさ： 0こ</div>
     <div id="fishing-rod-effect" style="font-size:var(--fs-xs); font-weight:700; color:#7a5a1e; margin:0 0 5px;"></div>
     <div id="fishing-ring-wrap" style="display:none;">
       <div id="fishing-ring-el"></div>
@@ -1092,18 +1092,18 @@
     <div class="help-section help-summary"><strong>迷ったら</strong><p>島メニューの「やること帳」を開いて、上から1つずつ進めよう。新しい機能は、使えるようになった時に説明が出ます。</p></div>
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キー（スマホは左のスティック）で歩きます。人や施設に近づいて、Z・Enter・Space（スマホは「はなす」ボタン）で話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>味方の行動を選ぶと、すばやさ順に行動します。全員の行動が終わると、てきの番です。「こうげき」はMPを使わない基本攻撃、「とくぎ」はMPを使う強力な技です（回復・補助・属性攻撃など、仲間ごとに効果が違います）。技を選ぶと、対象と効果を確認できます。「アイテム」はHP・MPの回復や復活、「ぼうぎょ」はそのターンの被ダメージを減らします。「弁当につめる」は弱ったてきを弁当箱に入れて仲間にするチャンスです。ボスは、はじめての戦いでは弁当につめられません。1回たおしたあと、もういちど戦うと弁当につめられるようになります。まずはたおすことに集中しましょう。「にげる」は戦闘を離脱しますが、失敗することがあります。ボス戦・トレーナー戦・イベント戦では「にげる」は選べません。「リタイア」は戦闘をあきらめて島に戻る選択肢で、にげるが選べない戦闘でも使えます。リタイアすると経験値・コインなどの報酬はもらえませんが、全滅したときのコイン没収もありません。トレーナー戦のリタイアは敗北扱いで、もう一度挑戦できます。みんなと対戦のリタイアは負けとして記録されます。協力ボス戦では、リタイアした人だけが離脱して、残りのメンバーは戦闘を続けられます（離脱した人に勝利報酬は渡りません）。探索を終えて帰る「島にもどる」は探索中のメニューからで、戦闘中のリタイアとは別です。</p></div>
-    <div class="help-section"><strong>属性と食べ物</strong><p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると胃袋に栄養がたまります。戦闘中は右の「胃袋の栄養」から使いたい栄養をタップで選んで、その下の「特殊必殺技」ボタンを押すと、選んだ栄養が1つ消費されて、その属性の連携攻撃になります（例: 脂質→闇）。敵の弱点の栄養（敵のHPバーの横に表示）を使うと「弱点ヒット！」で追加ダメージ+25%に、ザコは足止め・ボスは攻撃力ダウンのおまけがつきます。栄養を使いたくないときや空のときは、「ふつうの総攻撃」ボタンを押してね。</p></div>
-    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間を食べると回復します。魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。胃袋が空で出発できないときは、冷蔵庫の仲間を食べるか、スイートポテトの非常食（300コイン）でも回復できます。コインが足りないときはツケになって、次に稼いだコインから返していきます。</p></div>
-    <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると、「特殊必殺技」ボタンから「バランス総攻撃！」が使えます。おべんとうを食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
-    <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
-    <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、弁当につめた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
-    <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
-    <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
-    <div class="help-section"><strong>釣り</strong><p>最初の釣りざおは、島のつり場でタケオがくれます。釣り場で決定キー、魚がかかったら表示に合わせて決定キーを押します。釣りざおは3段階あります。はじめての（アタリまで1.2〜3.0秒・あわせ猶予1.7秒・成功ゾーン70°）、じょうきゅうの（ステージ9クリア後600コイン：アタリまで0.9〜2.0秒・猶予2.1秒・ゾーン85°・レア魚ブリとマグロが1.5倍・サイズ+4cm）、でんせつの（ステージ14クリア後2500コイン：アタリまで0.6〜1.4秒・猶予2.5秒・ゾーン100°・レア魚2.5倍・サイズ+6cm・10%で2匹連釣）。上位の竿はどうぐやで買えます。雨の日と夜はレア魚がさらに出やすくなります。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
+    <div class="help-section"><strong>属性と食べ物</strong><p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると胃袋に栄養がたまります。戦闘中は右の「胃袋の栄養」から使いたい栄養をタップで選んで、その下の「特殊必殺技」ボタンを押すと、選んだ栄養が1つ消費されて、その属性の連携攻撃になります（例： 脂質→闇）。てきの弱点の栄養（てきのHPバーの横に表示）を使うと「弱点ヒット！」で追加ダメージ+25%に、ザコは足止め・ボスはこうげきりょくダウンのおまけがつきます。栄養を使いたくないときや空のときは、「ふつうの総攻撃」ボタンを押してください。</p></div>
+    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間を食べると回復します。魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。胃袋が空でステージに入れないときは、れいぞうこの仲間を食べるか、スイートポテトの非常食（300コイン）でも回復できます。コインが足りないときはツケになって、次に稼いだコインから返していきます。</p></div>
+    <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると、「特殊必殺技」ボタンから「バランス総攻撃！」が使えます。弁当につめた仲間を食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
+    <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」（安全に食べられる期限）で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」（おいしく食べられる期限）で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
+    <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります（+5%）。食べたときの強さ（主人公が強くなる量・全員のHP回復）も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、弁当につめた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強（戦闘+15%・食べると力が1.5倍）ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
+    <div class="help-section"><strong>れいぞうこ（ボックス）</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んだものも、プレゼントで期限を戻せば元に戻ることがあります。傷む前に預けるのがコツです。</p></div>
+    <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの（傷んでいるもの）を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状（命中率が下がる、動けなくなる、すばやさが下がるなど）が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
+    <div class="help-section"><strong>釣り</strong><p>最初の釣りざおは、島のつり場でタケオがくれます。釣り場で決定キー、魚がかかったら表示に合わせて決定キーを押します。釣りざおは3段階あります。はじめての（アタリまで1.2〜3.0秒・あわせ猶予1.7秒・成功ゾーン70°）、じょうきゅうの（ステージ9クリア後600コイン：アタリまで0.9〜2.0秒・猶予2.1秒・ゾーン85°・レア魚ブリとマグロが1.5倍・サイズ+4cm）、でんせつの（ステージ14クリア後2500コイン：アタリまで0.6〜1.4秒・猶予2.5秒・ゾーン100°・レア魚2.5倍・サイズ+6cm・10%で2匹連釣）。上位の竿はどうぐやで買えます。雨の日と夜はレア魚がさらに出やすくなります。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」でれいぞうこに入れましょう。</p></div>
     <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
-    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。渦潮に入ると少しの間速くなります。岩のすき間を通る近道もあります。船は最後に上陸した港から出航します。海図で見つけた島を選ぶと、その港へ直接移動できます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。あらなみ海としんかい・封印海域にはでかい敵船がいて、近づくと海が荒れて主人公が気配に気づきます。沈めるとコインが多めにもらえます。島はステージを順番にクリアすると解放されます。クリアすると次の島が解放されたお知らせが出るので、船で探しに行きましょう。まだ解放されていない島には上陸できません。</p></div>
+    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。とじたゲートは、ステージを進めると開きます。渦潮に入ると少しの間速くなります。岩のすき間を通る近道もあります。船は、選んでいるステージの港から出航します。海図で見つけた島を選ぶと、その港へ直接移動できます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。あらなみ海としんかい・封印海域にはでかいてき船がいて、近づくと海が荒れて主人公が気配に気づきます。沈めるとコインが多めにもらえます。島はステージを順番にクリアすると解放されます。クリアすると次の島が解放されたお知らせが出るので、船で探しに行きましょう。まだ解放されていない島には上陸できません。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
-    <div class="help-section"><strong>クレジット</strong><p>BGM: MusMus（https://musmus.main.jp）／創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／BGM: PeriTune（https://peritune.com/）。3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal。効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）。効果音：Kenney（https://www.kenney.nl/）。Three.js は MIT ライセンスです。</p></div>
+    <div class="help-section"><strong>クレジット</strong><p>BGM: MusMus（https://musmus.main.jp）／創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／PeriTune（https://peritune.com/）。3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal。効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）。効果音：Kenney（https://www.kenney.nl/）。Three.js は MIT ライセンスです。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
 </div>
@@ -1140,7 +1140,7 @@
 </div>
 
 <!-- ========================================================
-     モンスター図鑑 (2026/08/04 追加。17シート参照)
+     モンスターずかん (2026/08/04 追加。17シート参照)
 ======================================================== -->
 <div id="dex-modal" class="modal-overlay">
   <div id="dex-box" class="modal-box tag-panel">
@@ -1160,7 +1160,7 @@
 </div>
 
 <!-- ========================================================
-     黄金の図鑑台 (2026/12/08 追加・全図鑑達成報酬)
+     黄金の図鑑台 (2026/12/08 追加・全ずかん達成報酬)
      島に飾った図鑑台を調べると開く。達成日とBGMジュークボックス。
 ======================================================== -->
 <div id="dexstand-modal" class="modal-overlay">
@@ -1176,7 +1176,7 @@
   </div>
 </div>
 
-<!-- 図鑑「新登録」演出画面 -->
+<!-- ずかん「新登録」演出画面 -->
 <div id="dex-new-registration">
   <div id="dex-new-registration-box" class="modal-box tag-panel">
     <div class="modal-title display">ずかんに とうろくされました！</div>
@@ -1483,7 +1483,7 @@
           <div class="badge-pill lv-pill" id="stage-detail-lv-badge">推奨 Lv.1</div>
         </div>
 
-        <!-- 風景だけでなく、出現する敵を名前で確認できるようにする -->
+        <!-- 風景だけでなく、出現するてきを名前で確認できるようにする -->
         <div id="stage-preview-enemies" aria-live="polite">
           <div class="stage-preview-enemies-heading">
             <span>このステージに出現</span>
@@ -1528,7 +1528,7 @@
     </div>
   </div>
 
-  <!-- 閉じる／島にもどるボタン -->
+  <!-- とじる／島にもどるボタン -->
   <button class="btn" id="btn-stage-select-exit">✕ 島にもどる</button>
   <!-- 旧モーダル互換用 (古いJSキャッシュ対策) -->
   <div id="stage-detail-bar" style="display:none;">
@@ -1577,7 +1577,7 @@
 <!-- ボスの間へ進むか確認するダイアログ (2026/07/24 追加) -->
 <!-- ========================================================
      会話ウィンドウ (2026/07/26 追加: ストーリー演出用)
-     タップ/クリックで次の行に進む。名前が無いナレーション行にも対応。
+     タップ/クリックで次の行に進む。名前がないナレーション行にも対応。
 ======================================================== -->
 <div id="dialogue-box" class="modal-box tag-panel">
   <div id="dialogue-name-row">
@@ -1706,7 +1706,7 @@
 <div id="loading-overlay" role="status" aria-live="polite" aria-hidden="true">
   <div class="loading-overlay-card">
     <div class="loading-spinner" aria-hidden="true"></div>
-    <p id="loading-overlay-text">読み込み中…</p>
+    <p id="loading-overlay-text">読み込み中……</p>
   </div>
 </div>
 
@@ -1837,7 +1837,7 @@
         <button type="button" class="ally-draw-size selected" data-size="normal"><span class="ally-draw-size-dot ally-draw-size-dot-normal"></span><small>ふつう</small></button>
         <button type="button" class="ally-draw-size" data-size="thick"><span class="ally-draw-size-dot ally-draw-size-dot-thick"></span><small>ふとい</small></button>
         </div>
-        <div id="ally-draw-element-label">色：炎（ふつう）　筆：マーカー　太さ：ふつう</div>
+        <div id="ally-draw-element-label">色：炎（ふつう） 筆：マーカー 太さ：ふつう</div>
         <div id="ally-draw-name-row">
         <label for="ally-draw-name-input">なまえ（空欄でもOK）</label>
         <input id="ally-draw-name-input" type="text" maxlength="10" placeholder="じぶんの相棒">
@@ -1911,17 +1911,17 @@
      3. models-*.js       … 3Dモデル生成(旧models.js。2026/08/11分割: common→trainer→
                              scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types)
      4. maze-render.js    … 迷路: テクスチャ・松明・座標変換・ミニマップ         ┐
-     4. maze-generate.js  … 迷路: 生成アルゴリズム・壁・宝箱・回復地点・敵スポーン │ 旧 maze.js
+     4. maze-generate.js  … 迷路: 生成アルゴリズム・壁・宝箱・回復地点・てきスポーン │ 旧 maze.js
      4. maze-stage1.js〜5.js … ステージ1〜5個別レイアウト                        ┘ (2026/08/03 分割)
      5. party.js          … パーティ管理・追従
      5.5 character-draw.ts … 「はじめての仲間」お絵かきイベント (2026/09/25 追加)
      6. island-scene.ts / island-fishing.ts / island-stage.ts / island-shop.ts /
         island-fusion.ts / island-dex.ts / island-corridor.ts … 島の各機能
      7. save.ts           … セーブ/ロード (localStorage)
-     8. battle-scene.ts   … バトル: 3Dシーン初期化・敵配置・基本エフェクト        ┐
+     8. battle-scene.ts   … バトル: 3Dシーン初期化・てき配置・基本エフェクト        ┐
      8. battle-camera.ts  … バトル: カメラワーク                                  │
      8. battle-effects.ts … バトル: 属性エフェクト・入場演出・攻撃モーション       │ 旧 battle.js
-     8. battle-ui.js      … バトル: UIヘルパー・開始/終了・敵の反撃              │ (2026/08/03 分割)
+     8. battle-ui.js      … バトル: UIヘルパー・開始/終了・てきの反撃              │ (2026/08/03 分割)
      8. battle-commands.js… バトル: コマンド実行(こうげき/つかまえる/アイテム/にげる) ┘
      9. main.ts           … メインシーン初期化・プレイヤー・ループ・タイトル画面
 ======================================================== -->
@@ -1934,7 +1934,7 @@
 <!--
   この一覧は src/main.ts の legacyScripts と完全一致させること (test/test_script_lists_sync.js が見張っている)
   2026/12/04 修正(バグ): この注意書き自体がコメント記号で囲われていたため、外側のコメントが
-  ここで閉じてしまい、下の script タグ一覧が「コメントのつもりが実物」になっていた。
+  ここでとじてしまい、下の script タグ一覧が「コメントのつもりが実物」になっていた。
   本番(dist)では .ts ファイルが無く全て404になり、開発サーバーでは全ファイルが二重に実行されていた。
 <script src="js/vendor/three.min.js"></script>
 <script src="js/vendor/EffectComposer.js"></script>

@@ -260,7 +260,7 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   let fishHealNote = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
     healPartyOnEat(0.2 * fishEatMult); // 2026/11/04 変更: 鮮度で回復の割合が変わる(新鮮=20% / もうすぐ期限=17%)
-    fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが すこし回復した！</span>';
+    fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが すこし回復した！</span>';
   }
 
   if (typeof updateFishUI === 'function') updateFishUI();
@@ -444,7 +444,7 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '',
   // いっしょに食べる仲間(名前を並べる。仲間がいなければ出さない)
   if (companionsEl) {
     if (together && companions.length > 0) {
-      companionsEl.textContent = `いっしょに食べる: ${companions.join('・')}`;
+      companionsEl.textContent = `いっしょに食べる： ${companions.join('・')}`;
       companionsEl.style.display = 'block';
     } else {
       companionsEl.textContent = '';
@@ -563,8 +563,8 @@ function performEat(index: number): void {
   let ripenessNote = '';
   if (eatQuality && !isSuspicious) {
     if (eatQuality.phase === 'peak') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:var(--gold);">食べ頃だった！ ふだんより 力が みなぎる！</span>';
-    else if (eatQuality.phase === 'unripe') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:#a09a5a;">まだ固かった…あと少し待てば 食べ頃だったかも</span>';
-    else if (eatQuality.phase === 'overripe') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:#c9741a;">熟しすぎていた…食べ頃は 少し前だったみたい</span>';
+    else if (eatQuality.phase === 'unripe') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:#a09a5a;">まだ固かった……あと少し待てば 食べ頃だったかも</span>';
+    else if (eatQuality.phase === 'overripe') ripenessNote = '<br><span style="font-size:var(--fs-xs); color:#c9741a;">熟しすぎていた……食べ頃は 少し前だったみたい</span>';
   }
 
   // 2026/10/14 追加: 消費期限切れ(危険)でなければ、食べた仲間の栄養が胃袋の中身に入る
@@ -583,7 +583,7 @@ function performEat(index: number): void {
   let eatHealNote = '';
   if (!isSuspicious) {
     healPartyOnEat(0.5 * getEatMultOfFighter(fighter)); // 2026/11/04 変更: 鮮度で強さが変わる(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
-    eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
+    eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが おおきく回復した！</span>';
   }
 
   // 図鑑の栄養メモ用: この種族を食べたことを記録する(初めてのときだけセーブもする)
@@ -690,7 +690,7 @@ const NUTRIENT_ROLE_TEXT: Record<Nutrient, string> = {
 /** 弱点の栄養を使ったときの追加ダメージ(総ダメージに対する割合)。battle-coop.ts と表示文で共通に使う */
 const NUTRIENT_WEAKNESS_BONUS_RATE = 0.25;
 /** 弱点ヒットの効果を、プレイヤー向けに短く言った文 */
-const WEAKNESS_EFFECT_TEXT = `ダメージ+${Math.round(NUTRIENT_WEAKNESS_BONUS_RATE * 100)}%＆ザコは足止め/ボスは攻撃力ダウン`;
+const WEAKNESS_EFFECT_TEXT = `ダメージ+${Math.round(NUTRIENT_WEAKNESS_BONUS_RATE * 100)}%＆ザコは足止め/ボスはこうげきりょくダウン`;
 /** 釣った魚の主な栄養。魚種ごとに総攻撃の分岐を増やす。 */
 const FISH_NUTRIENT: Record<string, Nutrient> = {
   'アジ': 'protein', 'イワシ': 'protein', 'サバ': 'protein',
@@ -888,7 +888,7 @@ function updateNutritionBattleUI(): void {
     const weakMark = willHitWeak ? '<span class="btn-weak">弱点</span>' : '';
     const mainName = isCombo ? plan.name : elName;
     const btnLabel = `<span class="btn-cap">特殊必殺技</span><span class="btn-main${String(mainName).length > 6 ? ' is-xlong' : String(mainName).length > 5 ? ' is-long' : ''}">${mainName}</span>${weakMark}`;
-    const weakTitle = willHitWeak ? `　この敵の弱点！ ${WEAKNESS_EFFECT_TEXT}` : '';
+    const weakTitle = willHitWeak ? ` このてきの弱点！ ${WEAKNESS_EFFECT_TEXT}` : '';
     specialBtnHtml = `<button type="button" id="btn-nutrition-all-out" class="nutrition-all-out-trigger${isCombo ? ' is-combo' : ''}${unavailable ? ' is-unavailable' : ''}${willHitWeak ? ' is-weak-hit' : ''}" onclick="triggerAllOutFromNutrition()" title="胃袋の栄養を消費して特殊必殺技を発動！${weakTitle}">${btnLabel}</button>`;
   }
   const normalBtnHtml = `<button type="button" id="btn-normal-all-out" class="normal-all-out-trigger${unavailable ? ' is-unavailable' : ''}" onclick="triggerNormalAllOut()" title="栄養を使わない、ふつうの総攻撃（栄養は減らないよ）"><span class="btn-cap">ふつう</span><span class="btn-main">総攻撃</span></button>`;
@@ -1194,11 +1194,11 @@ interface NutrientComboDef {
 // 栄養1つだけでも、属性を変えるだけの総攻撃にならないよう役割を分ける。
 // 「何を食べたか」が、威力・支援効果・モーションのすべてに反映される。
 const NUTRIENT_SINGLE_TABLE: Record<Nutrient, NutrientComboDef> = {
-  protein: { id: 'protein_rush', name: 'たんぱく質ラッシュ', desc: '味方攻撃力UP(2T)', dmgMult: 1.25, atkBuff: 1.12, motionStyle: 'rush', ready: true },
+  protein: { id: 'protein_rush', name: 'たんぱく質ラッシュ', desc: '味方こうげきりょくUP(2T)', dmgMult: 1.25, atkBuff: 1.12, motionStyle: 'rush', ready: true },
   carb:    { id: 'carb_smash', name: '炭水化物ごりごりアタック', desc: '大ダメージ', dmgMult: 1.65, motionStyle: 'smash', ready: true },
   fat:     { id: 'fat_recovery', name: '脂質リカバリー', desc: '味方全体HP28%回復', dmgMult: 0.78, healPct: 0.28, motionStyle: 'heal', ready: true },
   vitamin: { id: 'vitamin_cleanse', name: 'ビタミンリフレッシュ', desc: '全体HP12%回復＋弱体解除', dmgMult: 0.95, healPct: 0.12, cleanse: true, motionStyle: 'cleanse', ready: true },
-  mineral: { id: 'mineral_break', name: 'ミネラルブレイク', desc: '敵の防御力ダウン(2T)', dmgMult: 1.08, defDebuff: 1.18, motionStyle: 'break', ready: true },
+  mineral: { id: 'mineral_break', name: 'ミネラルブレイク', desc: 'てきのぼうぎょりょくダウン（2T）', dmgMult: 1.08, defDebuff: 1.18, motionStyle: 'break', ready: true },
 };
 
 /**
@@ -1214,15 +1214,15 @@ const NUTRIENT_SINGLE_TABLE: Record<Nutrient, NutrientComboDef> = {
 const NUTRIENT_COMBO_TABLE: Record<string, NutrientComboDef> = {
   'carb+protein':    { id: 'muscle_charge',  name: '筋力チャージ',      desc: 'ダメージ 1.60倍', dmgMult: 1.60, ready: true },
   'double':          { id: 'double',         name: 'ダブル',           desc: 'ダメージ 1.50倍', dmgMult: 1.50, ready: true },
-  'full_course':     { id: 'full_course',    name: 'フルコース',       desc: 'ダメージ 2.00倍 + 全体回復35% + 敵攻撃ダウン', dmgMult: 2.00, healPct: 0.35, atkDebuff: 0.75, ready: true },
-  'fat+protein':     { id: 'stamina_boost',  name: 'げんきブースト',  desc: '味方攻撃力UP(2T)', dmgMult: 1.15, atkBuff: 1.15,   ready: true },
-  'carb+fat':        { id: 'calorie_over',   name: 'カロリーオーバー',  desc: '敵防御力ダウン(2T)', dmgMult: 1.15, defDebuff: 1.15, ready: true },
-  'protein+vitamin': { id: 'protect_meat',   name: 'プロテクトミート',  desc: '味方防御力UP(2T)', dmgMult: 1.15, defBuff: 0.80,   ready: true },
-  'mineral+protein': { id: 'calcium_bone',   name: 'カルシウムボーン',  desc: '敵攻撃力ダウン(2T)', dmgMult: 1.15, atkDebuff: 0.75, ready: true },
+  'full_course':     { id: 'full_course',    name: 'フルコース',       desc: 'ダメージ 2.00倍 + 全体回復35% + てき攻撃ダウン', dmgMult: 2.00, healPct: 0.35, atkDebuff: 0.75, ready: true },
+  'fat+protein':     { id: 'stamina_boost',  name: 'げんきブースト',  desc: '味方こうげきりょくUP(2T)', dmgMult: 1.15, atkBuff: 1.15,   ready: true },
+  'carb+fat':        { id: 'calorie_over',   name: 'カロリーオーバー',  desc: 'てきぼうぎょりょくダウン（2T）', dmgMult: 1.15, defDebuff: 1.15, ready: true },
+  'protein+vitamin': { id: 'protect_meat',   name: 'プロテクトミート',  desc: '味方ぼうぎょりょくUP(2T)', dmgMult: 1.15, defBuff: 0.80,   ready: true },
+  'mineral+protein': { id: 'calcium_bone',   name: 'カルシウムボーン',  desc: 'てきこうげきりょくダウン（2T）', dmgMult: 1.15, atkDebuff: 0.75, ready: true },
   'carb+vitamin':    { id: 'energy_supply',  name: 'エナジーサプライ',  desc: '全体HP15%回復',   dmgMult: 1.15, healPct: 0.15,   ready: true },
   'carb+mineral':    { id: 'electrolyte',    name: '電解質チャージ',    desc: '全体弱体解除',    dmgMult: 1.15, cleanse: true,   ready: true },
-  'fat+vitamin':     { id: 'glossy_guard',   name: 'ツヤツヤガード',    desc: '被ダメ半減(1T)',  dmgMult: 1.00, defBuff: 0.50, turns: 1, ready: true },
-  'fat+mineral':     { id: 'deep_salt',      name: 'ディープソルト',    desc: '敵攻撃力ダウン(2T)', dmgMult: 1.10, atkDebuff: 0.75, ready: true },
+  'fat+vitamin':     { id: 'glossy_guard',   name: 'ツヤツヤガード',    desc: '被ダメ半減（1T）',  dmgMult: 1.00, defBuff: 0.50, turns: 1, ready: true },
+  'fat+mineral':     { id: 'deep_salt',      name: 'ディープソルト',    desc: 'てきこうげきりょくダウン（2T）', dmgMult: 1.10, atkDebuff: 0.75, ready: true },
   'mineral+vitamin': { id: 'refresh',        name: 'リフレッシュ',      desc: '弱体解除+HP25%回復', dmgMult: 1.00, healPct: 0.25, cleanse: true, ready: true },
 };
 
@@ -1245,13 +1245,13 @@ interface EnemyWeaknessRule {
 /** 食べ物の種類ごとの弱点。「不足しがちな栄養」で統一してある */
 const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
   // お菓子・乳製品: 砂糖と脂が中心で、タンパク質が不足しがち
-  dairy:   { nutrient: 'protein', reason: 'お菓子は砂糖と脂が中心で、タンパク質が不足しがち', hint: 'お菓子は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  dairy:   { nutrient: 'protein', reason: 'お菓子は砂糖と脂が中心で、たんぱく質が不足しがち', hint: 'お菓子は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   // 果物: タンパク質がほとんど入っていない
-  fruit:   { nutrient: 'protein', reason: '果物はタンパク質がほとんど入っていない', hint: '果物は「からだをつくる栄養」がほとんど入っていない。その栄養が弱点のはず' },
+  fruit:   { nutrient: 'protein', reason: '果物はたんぱく質がほとんど入っていない', hint: '果物は「からだをつくる栄養」がほとんど入っていない。その栄養が弱点のはず' },
   // 魚介: 炭水化物がほとんど入っていない
   seafood: { nutrient: 'carb',    reason: '魚介は炭水化物がほとんど入っていない', hint: '魚介は「エネルギーのもとになる栄養」がほとんど入っていない。その栄養が弱点のはず' },
   // 肉: タンパク質と脂は豊富だけど、ビタミン(とくにC)が不足しがち
-  meat:    { nutrient: 'vitamin', reason: '肉はタンパク質と脂は豊富だけど、ビタミン（とくにC）が不足しがち', hint: '肉は「からだの調子を整える栄養」が不足しがち。その栄養が弱点のはず' },
+  meat:    { nutrient: 'vitamin', reason: '肉はたんぱく質と脂は豊富だけど、ビタミン（とくにC）が不足しがち', hint: '肉は「からだの調子を整える栄養」が不足しがち。その栄養が弱点のはず' },
   // パン: 炭水化物が中心で、ミネラルが不足しがち
   bread:   { nutrient: 'mineral', reason: 'パンは炭水化物が中心で、ミネラルが不足しがち', hint: 'パンは「骨や血をつくる栄養」が不足しがち。その栄養が弱点のはず' },
 };
@@ -1265,21 +1265,21 @@ const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
 const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {
   // おにぎり(ごはん)は炭水化物が中心。属性(闇)で決めると「炭水化物が弱点」に
   // なって食べ物としての説明がつかないため、不足しがちな栄養で個別に決める
-  'おにぎりロード': { nutrient: 'protein', reason: 'おにぎり（ごはん）は炭水化物が中心で、タンパク質が不足しがち', hint: 'ごはんは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  'おにぎりロード': { nutrient: 'protein', reason: 'おにぎり（ごはん）は炭水化物が中心で、たんぱく質が不足しがち', hint: 'ごはんは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   // 栗はでんぷん(炭水化物)が中心で、タンパク質が少なめ。おにぎりロードと同じ理由で個別に決める
-  'マロンライダー': { nutrient: 'protein', reason: '栗はでんぷん（炭水化物）が中心で、タンパク質が少なめ', hint: '栗は「からだをつくる栄養」が少なめ。その栄養が弱点のはず' },
+  'マロンライダー': { nutrient: 'protein', reason: '栗はでんぷん（炭水化物）が中心で、たんぱく質が少なめ', hint: '栗は「からだをつくる栄養」が少なめ。その栄養が弱点のはず' },
   // ケーキ(甘いもの)なので種類ルール(お菓子→タンパク質)と同じ。種類表に名前が無いボスのため個別に置く
-  'ダークモンブラン': { nutrient: 'protein', reason: 'ケーキなどの甘いものは、タンパク質が不足しがち', hint: '甘いケーキは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  'ダークモンブラン': { nutrient: 'protein', reason: 'ケーキなどの甘いものは、たんぱく質が不足しがち', hint: '甘いケーキは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   // 塩(ミネラル)にはカビを抑える力がある。塩漬けや梅干しが保存食になるのと同じ理屈
   'カビカビ船長': { nutrient: 'mineral', reason: '塩（ミネラル）にはカビを抑える力がある', hint: 'カビは塩に弱いらしい' },
   // 第2章のボス。長く棚に置かれた食べ物は、時間とともにビタミンが失われていく
   'たな卸し大佐': { nutrient: 'vitamin', reason: '長く棚に置かれた食べ物は、ビタミンが失われて不足している', hint: '長く置かれた食べ物は「からだの調子を整える栄養」が失われがち。その栄養が弱点のはず' },
   // ステージ14〜16のボス(通常の敵は属性ルールのまま)
   'キーンとひめ': { nutrient: 'vitamin', reason: 'アイスや氷のお菓子は、ビタミンがほとんど入っていない', hint: '氷のお菓子は「からだの調子を整える栄養」がほとんど入っていない。その栄養が弱点のはず' },
-  '高野豆腐将軍': { nutrient: 'vitamin', reason: '豆腐はタンパク質が豊富だけど、ビタミンCがほとんど入っていない', hint: '豆腐は「からだの調子を整える栄養」の一部が入っていない。その栄養が弱点のはず' },
+  '高野豆腐将軍': { nutrient: 'vitamin', reason: '豆腐はたんぱく質が豊富だけど、ビタミンCがほとんど入っていない', hint: '豆腐は「からだの調子を整える栄養」の一部が入っていない。その栄養が弱点のはず' },
   '龍のひげ飴の精': { nutrient: 'mineral', reason: '飴は砂糖だけなので、ミネラルが不足している', hint: '飴は「骨や血をつくる栄養」が入っていない。その栄養が弱点のはず' },
   // 菌王は段階ごとに弱点が変わる必殺ギミック(胃袋の栄養を切りかえて戦う)。仮の姿=タンパク質 → ①炭水化物 → ②脂質 → ③ミネラル
-  '寄生虫ビブリオ': { nutrient: 'protein', reason: '寄生虫は宿主のタンパク質を奪って生きるので、タンパク質の連携が効く', hint: '寄生虫は「からだをつくる栄養」を奪うらしい' },
+  '寄生虫ビブリオ': { nutrient: 'protein', reason: '寄生虫は宿主のたんぱく質を奪って生きるので、たんぱく質の連携が効く', hint: '寄生虫は「からだをつくる栄養」を奪うらしい' },
   'ベタベタ菌王': { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '菌は糖をエサに増えるらしい' },
   'ぷくぷく菌王': { nutrient: 'fat',     reason: '菌の体は脂の膜でできているので、脂質の連携が効く', hint: '菌の体は脂の膜でできているらしい' },
   'のこりび菌王': { nutrient: 'mineral', reason: 'ミネラル（塩分）は菌の増殖を抑える', hint: '塩分は菌を抑えるらしい' },
@@ -1288,7 +1288,7 @@ const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {
 /** 属性フォールバック。食べ物でない相手(菌・精霊など)用に残してある */
 const ENEMY_WEAKNESS_BY_ELEMENT: Record<string, EnemyWeaknessRule> = {
   fire:   { nutrient: 'mineral', reason: 'ミネラルは熱で壊れないので、燃える相手に効く', hint: '燃える相手は、熱で壊れない栄養が苦手らしい' },
-  nature: { nutrient: 'protein', reason: '植物はタンパク質が不足しがち', hint: '植物は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  nature: { nutrient: 'protein', reason: '植物はたんぱく質が不足しがち', hint: '植物は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   water:  { nutrient: 'fat',     reason: '脂質は水に溶けないので、水の相手に効く', hint: '水の相手は、水に溶けない栄養が苦手らしい' },
   dark:   { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '闇の相手は、糖の栄養と相性が悪いらしい' },
 };
@@ -1772,9 +1772,9 @@ function getEatenBonusToastNote(r: { stat: EatStat; gain: number } | null): stri
   if (!r) return '';
   const name = EAT_STAT_NAMES[r.stat];
   if (r.gain <= 0) {
-    return `<br><span style="font-size:var(--fs-xs); color:var(--gold);">あなたの ${name}は これいじょう のびないよ(さいだい)</span>`;
+    return `<br><span style="font-size:var(--fs-xs); color:var(--gold);">あなたの ${name}は これいじょう のびないよ（さいだい）</span>`;
   }
-  return `<br><span style="font-size:var(--fs-xs); color:var(--green);">あなたの ${name}が +${r.gain}！(たべたぶん ${eatenBonus[r.stat]}/${EAT_BONUS_CAP[r.stat]})</span>`;
+  return `<br><span style="font-size:var(--fs-xs); color:var(--green);">あなたの ${name}が +${r.gain}！（たべたぶん ${eatenBonus[r.stat]}/${EAT_BONUS_CAP[r.stat]}）</span>`;
 }
 
 /** 食べた時のトーストに添える一言。総攻撃が変わる栄養のときだけ出す(効果の無い栄養は静かに記録するだけ) */
@@ -1895,7 +1895,7 @@ function activateFoodPoison(severityKey: 'EXPIRED' | 'SPOILED', causeName?: stri
   // 2026/08/02 修正: 原因(食べた個体名)を名指しすることで、潜伏期間があっても
   // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
   const causeText = causeName ? `${causeName}を 食べたときの` : '';
-  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも)`);
+  showToast(`……なんだか おなかの ようすが おかしい……！（${causeText}${cfg.label}の 食中毒かも）`);
   updateFoodPoisonBadge();
 }
 
@@ -1915,7 +1915,7 @@ function updateFoodPoisonBadge(): void {
   if (iconEl) iconEl.textContent = '毒';
   if (labelEl) {
     const causeText = activeFoodPoison.causeName ? `${activeFoodPoison.causeName}で ` : '';
-    labelEl.textContent = `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回`;
+    labelEl.textContent = `${causeText}食中毒中…… のこり${activeFoodPoison.ticksLeft}回`;
   }
 }
 window.updateFoodPoisonBadge = updateFoodPoisonBadge;
@@ -2036,7 +2036,7 @@ window.hasEdibleMonsterInBox = hasEdibleMonsterInBox;
 function getStomachDepletedHelpMessage(): string {
   // 1. ボックスに食べられる仲間がいる場合
   if (hasEdibleMonsterInBox()) {
-    return '胃袋が空っぽ…「もちもの」の「れいぞうこ(ボックス)」から仲間を食べて回復しよう！';
+    return '胃袋が空っぽ……「もちもの」の「れいぞうこ（ボックス）」から仲間を食べて回復しよう！';
   }
 
   // 2. 非常食(300コイン。借金制なので足りなくても全額引いてツケになる)
@@ -2045,9 +2045,9 @@ function getStomachDepletedHelpMessage(): string {
   const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
   const price = getEmergencyFoodPrice();
   if (currentCoins >= price) {
-    return `胃袋が空っぽ…スイートポテトの非常食(${price}コイン)で満たそう！`;
+    return `胃袋が空っぽ……スイートポテトの非常食（${price}コイン）で満たそう！`;
   }
-  return `胃袋が空っぽ…クイズでコインを集めるか、スイートポテトの非常食(${price}コイン。足りない分はツケになるよ)で満たそう！`;
+  return `胃袋が空っぽ……クイズでコインを集めるか、スイートポテトの非常食（${price}コイン。足りない分はツケになるよ）で満たそう！`;
 }
 window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
 
@@ -2086,13 +2086,13 @@ function grantEmergencyFood(): void {
 
   const priceLine = afterCoins >= 0
     ? `非常食をあげるよ。${price}コインね！`
-    : `非常食は${price}コインなんだけど……今の所持金だと足りないね。足りない分はツケにしておくよ(借金${-afterCoins}コイン)。稼いだら返してね！`;
+    : `非常食は${price}コインなんだけど……今の所持金だと足りないね。足りない分はツケにしておくよ（借金${-afterCoins}コイン）。稼いだら返してね！`;
   const lines = [
     { name: 'スイートポテト', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
     { name: 'スイートポテト', text: priceLine },
     { name: 'スイートポテト', text: '……次はちゃんと 食べ物を確保してね？' },
   ];
-  const toastText = `非常食で 胃袋がすこし回復した！(-${price}コイン、所持金 ${afterCoins}コイン${afterCoins < 0 ? '・ツケ中' : ''})` + ' もう一度「出発する」を押してね';
+  const toastText = `非常食で 胃袋がすこし回復した！（-${price}コイン、所持金 ${afterCoins}コイン${afterCoins < 0 ? '・ツケ中' : ''}）` + ' もう一度「出発する」を押してね';
   if (typeof showDialogue === 'function') {
     showDialogue(lines, () => showToast(toastText));
   } else {
@@ -2124,7 +2124,7 @@ function startStomachEmptyGuidance(): boolean {
 
   const askEmergencyFood = (): void => {
     const afterCoins = haveCoins - price;
-    const message = `スイートポテトの非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})(所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ' : ''})`;
+    const message = `スイートポテトの非常食を ${price}コインで買う？（胃袋+${EMERGENCY_FOOD_RESTORE}）（所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ' : ''}）`;
     const opened = openConfirmDialog({
       id: 'emergency-food-buy',
       message,
@@ -2151,7 +2151,7 @@ function startStomachEmptyGuidance(): boolean {
   if (edibles.length > 0) {
     const first = edibles[0]!;
     const firstName = first.typeName || first.name || (first.typeRef && first.typeRef.name) || '仲間';
-    const who = edibles.length > 1 ? `${firstName}たち(${edibles.length}体)` : firstName;
+    const who = edibles.length > 1 ? `${firstName}たち（${edibles.length}体）` : firstName;
     const opened = openConfirmDialog({
       id: 'stomach-empty-eat-guide',
       message: `冷蔵庫に${who}がいるよ。食べて胃袋を満たす？`,

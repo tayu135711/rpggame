@@ -116,7 +116,7 @@ console.log('--- B8: 食中毒の経験値ログ ---');
   const shownCount = (battleCmdSrc.match(/gainedExpShown/g) || []).length;
   check('撃破時と捕獲時の両方で、表示用の経験値(倍率適用後)を使う', shownCount >= 4);
   check('撃破時のログが gainedExpShown を出す',
-    battleCmdSrc.includes('log(`なかま全員が ${gainedExpShown} のけいけんちをえた！`)'));
+    battleCmdSrc.includes('log(`みかた全員が ${gainedExpShown} のけいけんちをえた！`)'));
   check('lastBattleRewardExp にも倍率適用後の値を足す',
     battleCmdSrc.includes('window.lastBattleRewardExp = (window.lastBattleRewardExp || 0) + gainedExpShown'));
   check('gainExp には倍率適用前の値を渡す(内部で掛ける)', partySrc.includes('foodPoisonRewardMult'));

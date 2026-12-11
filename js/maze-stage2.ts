@@ -418,7 +418,7 @@ function setupStage2Floor1(): void {
     const watergateCell = { r: bridgeR, c: Math.max(0, pond.c0 - 1) };
     const ledgerBlocked = new Set<string>(wagashiBlocked);
     for (const pc of wagashiPondCells(cols, rows)) ledgerBlocked.add(`${pc.r},${pc.c}`);
-    resetExploration(grid, 'ステージ2 (1かい)');
+    resetExploration(grid, 'ステージ2 （1かい）');
     const ledger = beginMazePlacement(grid, cols, rows, stairCell, ledgerBlocked);
     // 池のセルは ledgerBlocked で配置除外済み (金箱と石は固定で置く)
     ledger.claimFixed(watergateCell.r, watergateCell.c, 'gimmick');
@@ -489,7 +489,7 @@ function setupStage2Floor1(): void {
           onOpen: () => {
             if (typeof window.showDialogueOnce === 'function') {
               window.showDialogueOnce('stage2-f1-nutrition-memo', [
-                { name: '', text: '栄養メモ: 炭水化物は 体を動かすエネルギーのもと。' },
+                { name: '', text: '栄養メモ： 炭水化物は 体を動かすエネルギーのもと。' },
                 { name: '', text: '和菓子の仲間は 炭水化物が多いみたいだ。' },
               ]);
             }
@@ -712,7 +712,7 @@ function setupStage2Floor2(): void {
     const deepCell = pickStage2FixedChestCell(ledgerGrid, cols, rows, bossCell, wagashiBlocked);
     const ledgerBlocked = new Set<string>(wagashiBlocked);
     for (const pc of wagashiPondCells(cols, rows, bridgeShift)) ledgerBlocked.add(`${pc.r},${pc.c}`);
-    resetExploration(grid, 'ステージ2 (2かい)');
+    resetExploration(grid, 'ステージ2 （2かい）');
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell, ledgerBlocked);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
     ledger.claimFixed(healCell.r, healCell.c, 'heal');
@@ -777,7 +777,7 @@ function setupStage2Floor2(): void {
               if (typeof window.showDialogueOnce === 'function') {
                 window.showDialogueOnce('stage2-f2-bamboo-memo', [
                   { name: '', text: '竹の行灯を見つけた！ 島に飾れる家具だ。' },
-                  { name: '', text: '栄養メモ: 竹は食物繊維が豊富。おなかの調子を整えてくれる。' },
+                  { name: '', text: '栄養メモ： 竹は食物繊維が豊富。おなかの調子を整えてくれる。' },
                   {
                     choiceTitle: '竹の影のメモ',
                     choice: [

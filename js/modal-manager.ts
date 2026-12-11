@@ -9,16 +9,16 @@ type SceneTransition = 'cooking' | 'battle' | 'stairs' | 'fall' | 'start' | 'sta
 const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: string }> = {
   cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
   // 2026/12/03 追加(dc): 戦闘開始・階段上昇のローディング。caption は表示時に豆知識1行へ差し替える。
-  battle: { title: '戦闘準備中…', caption: 'たべものたちが てくてく移動中……' },
-  stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },
+  battle: { title: '戦闘準備中……', caption: 'たべものたちが てくてく移動中……' },
+  stairs: { title: '2かいへ のぼる……', caption: '階段を のぼっています……' },
   // 2026/12/03 追加(dj): 落とし穴で下の階へ落ちるときのローディング。
   fall: { title: 'おちた！', caption: 'ゆかの下へ ずるずる……' },
   // 2026/12/04 追加(後読み分割): タイトルで「つづきから/はじめから」を押した時点で
   // 後読みスクリプト(戦闘など)がまだ揃っていないときの待ち表示。
-  start: { title: 'ゲームの準備中…', caption: 'たべものたちが てくてく移動中……' },
+  start: { title: 'ゲームの準備中……', caption: 'たべものたちが てくてく移動中……' },
   // 2026/12/07 追加(ロード画面の見直し): ステージ入場・海域移動・帰港。
   // タイトルは呼び出し側が「○○へ移動中…」のように行き先で上書きする。
-  stage: { title: '移動中…', caption: 'たべものたちが てくてく移動中……' },
+  stage: { title: '移動中……', caption: 'たべものたちが てくてく移動中……' },
 };
 
 // 2026/12/03 追加(dc): ローディング画面(戦闘開始・階段上昇)。
@@ -124,7 +124,7 @@ function getTransitionLoadingTip(tipContext?: { kind?: string; species?: string[
 
 function getTransitionLoadingTipLine(): string {
   const tip = getTransitionLoadingTip();
-  if (tip) return `豆知識: ${tip.title}。${tip.content}`;
+  if (tip) return `豆知識： ${tip.title}。${tip.content}`;
   return TRANSITION_LOADING_TIP_FALLBACK;
 }
 

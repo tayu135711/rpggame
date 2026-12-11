@@ -115,7 +115,7 @@ function setupStage7Floor1(): void {
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
-    resetExploration(grid, 'ステージ7 (1かい)');
+    resetExploration(grid, 'ステージ7 （1かい）');
     const ledger = beginMazePlacement(grid, cols, rows, stairCell);
 
     buildMazeWallsFromGrid(grid, cols, rows);
@@ -327,7 +327,7 @@ function setupStage7Floor2(): void {
     if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
     const ledgerGrid = cloneMazeGrid(grid);
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
-    resetExploration(grid, 'ステージ7 (2かい)');
+    resetExploration(grid, 'ステージ7 （2かい）');
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
@@ -434,7 +434,7 @@ function setupStage7Floor2(): void {
     }
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
-      label: '溶岩ステーキ王が 待ちうけている…！ すすみますか？',
+      label: '溶岩ステーキ王が 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 
@@ -781,7 +781,7 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
       } else {
         spawnStage7SmokePuffs(x, z);
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
-        if (typeof window.showToast === 'function') window.showToast('煙が 上がって 敵が あらわれた！');
+        if (typeof window.showToast === 'function') window.showToast('煙が 上がって てきが あらわれた！');
         // 敵は1体だけ。すぐ戦闘にはせず、その場に現れるだけなので逃げられる
         const angles = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
         for (const ang of angles) {
@@ -872,7 +872,7 @@ function triggerStage7Grill(g: Stage7GrillCell): void {
   spawnStage7SteamBurst(g.x, g.z);
   const lured = attractStage7GrillEnemies();
   if (lured > 0 && typeof window.showToast === 'function') {
-    window.showToast('ジューッ！ 焼けたにおいで敵が気づいた！');
+    window.showToast('ジューッ！ 焼けたにおいでてきが気づいた！');
   }
 }
 
@@ -948,7 +948,7 @@ function updateStage7Gimmicks(dt: number): void {
       animateStage7Steam(g.mesh, now, onThis ? 1 : 0.45);
       if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
         stage7GrillHintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと ジューッと焼けて 敵が 寄ってくるよ');
+        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと ジューッと焼けて てきが 寄ってくるよ');
       }
     }
     const next = stage7GrillNextState(stage7GrillWasOn, onGrill, stage7GrillTimer, dt, airborne);
@@ -1085,7 +1085,7 @@ function updateStage7Gimmicks(dt: number): void {
         if (typeof window.showDialogueOnce === 'function') {
           window.showDialogueOnce('stage7-f2-iron-table-memo', [
             { name: '', text: '鉄板テーブルを見つけた！ 島に飾れる家具だ。' },
-            { name: '', text: '栄養メモ: 鉄板で焼くと 肉のうまみが閉じ込められる。焼きすぎには注意。' },
+            { name: '', text: '栄養メモ： 鉄板で焼くと 肉のうまみが閉じ込められる。焼きすぎには注意。' },
             {
               choiceTitle: '冷蔵室の奥のメモ',
               choice: [

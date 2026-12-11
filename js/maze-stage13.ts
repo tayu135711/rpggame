@@ -96,7 +96,7 @@ function setupStage13Floor1() {
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
     braidMaze(grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
-    resetExploration(grid, 'ステージ13 (記憶の回廊)');
+    resetExploration(grid, 'ステージ13 （記憶の回廊）');
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {

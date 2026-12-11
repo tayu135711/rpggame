@@ -256,7 +256,7 @@ check('お金が足りないときは確認ダイアログが出ず、足りな�
   calls.confirm.length === 0
   && calls.dialogue.length === 3
   && calls.dialogue[2][0].text.includes('1000')
-  && calls.dialogue[2][0].text.includes('2000G'),
+  && calls.dialogue[2][0].text.includes('2000コイン'),
   `dialogue回数: ${calls.dialogue.length}, confirm回数: ${calls.confirm.length}`);
 
 resetFlow();
@@ -294,7 +294,7 @@ const storyBlock = (key) => {
   return m ? m[1] : '';
 };
 check('拡張の案内のセリフがある(2000G・デコスポットに言及)',
-  storyBlock('mukimukiExpansionOffer').includes('2000G')
+  storyBlock('mukimukiExpansionOffer').includes('2000コイン')
   && storyBlock('mukimukiExpansionOffer').includes('デコスポット'));
 check('工事中のセリフがある(ガンガン！)',
   storyBlock('mukimukiExpansionBuilding').includes('ガンガン'));

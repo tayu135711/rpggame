@@ -619,8 +619,8 @@ console.log('--- 配線の静的チェック ---');
 
   // 読み取りやすさ(2026/12/10): 潮のバッジ・筋の動き・金の門の発光
   check('潮バッジ: 残り秒数が文言に入る',
-    stage6TideBadgeText(true, 32000) === '満潮 (橋が使える) あと32秒'
-    && stage6TideBadgeText(false, 4500) === '干潮 (道が開いている) あと5秒',
+    stage6TideBadgeText(true, 32000) === '満潮 （橋が使える） あと32秒'
+    && stage6TideBadgeText(false, 4500) === '干潮 （道が開いている） あと5秒',
     stage6TideBadgeText(true, 32000) + ' / ' + stage6TideBadgeText(false, 4500));
   check('ベルトの筋: 押し流しの向きへ動き、区間内で循環する',
     stage6BeltStripeOffset(0, 1, 1, 4) > stage6BeltStripeOffset(0, 0, 1, 4)

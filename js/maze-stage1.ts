@@ -475,7 +475,7 @@ function setupStage1Floor1(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ1 (1かい)');
+    resetExploration(grid, 'ステージ1 （1かい）');
     const ledger = beginMazePlacement(grid, cols, rows, stairCell, spongeBlocked);
     // 固定配置を先に確保する(川・橋・スイッチ・空っぽ宝箱・隠し2件・ろうそく)
     for (const segment of SPONGE_RIVER_SEGMENTS) {
@@ -758,7 +758,7 @@ function setupStage1Floor2(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ1 (2かい)');
+    resetExploration(grid, 'ステージ1 （2かい）');
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell, cakeBlocked);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
     ledger.claimFixed(healCell.r, healCell.c, 'heal');

@@ -443,7 +443,7 @@ function deserializeMonster(
     ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
         skillProfile: {
           role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
-          effectElement: 'light', motion: 'slash', desc: '釣り竿で敵1体を ひきよせて 斬りつける',
+          effectElement: 'light', motion: 'slash', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
         },
         build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel } satisfies FighterTypeRef
     : isSweetPotato
@@ -451,7 +451,7 @@ function deserializeMonster(
           skillProfile: {
             role: 'buff', name: 'みんな応援！', effectElement: 'light',
             atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
-            desc: 'みかた全員の こうげき力と 会心率を 3ターン上げる',
+            desc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる',
           },
           build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel } satisfies FighterTypeRef
     : (isDrawnAlly && drawnVisual)
@@ -480,7 +480,7 @@ function deserializeMonster(
   const restoredMaxHp = Math.max(1, Math.floor(numOr(data.maxHp, numOr(data.hp, (type as any).baseHp || 10))));
   const restoredHp = Math.max(0, Math.min(restoredMaxHp, numOr(data.hp, restoredMaxHp)));
   const f: Fighter = {
-    name:    (data.evolved ? (type.evolvedName ?? type.name) : type.name) ?? '(不明)',
+    name:    (data.evolved ? (type.evolvedName ?? type.name) : type.name) ?? '（不明）',
     color:   type.color,
     typeRef: type,
     element: type.element,
@@ -840,7 +840,7 @@ function tryRestoreSaveBackup(): boolean {
   let backup: string | null = null;
   try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
   if (!backup) {
-    showToast('セーブデータを よめませんでした…');
+    showToast('セーブデータを よめませんでした……');
     return true;
   }
   if (typeof openConfirmDialog === 'function') {
@@ -851,7 +851,7 @@ function tryRestoreSaveBackup(): boolean {
       noLabel: 'やめる',
       onYes: () => {
         const run = () => restoreSaveContent(backup as string, 'バックアップから戻しました！');
-        if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+        if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
         else run();
       },
     });
@@ -911,10 +911,10 @@ function saveGame(showMsg: boolean = true): boolean {
     // 容量不足(QuotaExceededError)のときは、セッションに1回だけトーストで知らせる。
     const isQuota = !!err && ((err as any).name === 'QuotaExceededError' || (err as any).code === 22);
     if (showMsg) {
-      showToast(isQuota ? 'セーブに しっぱいしました…(容量がいっぱいかも)' : 'セーブに しっぱいしました…');
+      showToast(isQuota ? 'セーブに しっぱいしました……（容量がいっぱいかも）' : 'セーブに しっぱいしました……');
     } else if (isQuota && !saveQuotaWarned && typeof showToast === 'function') {
       saveQuotaWarned = true;
-      showToast('セーブに しっぱいしました…(容量がいっぱいかも)');
+      showToast('セーブに しっぱいしました……（容量がいっぱいかも）');
     }
     return false;
   }
@@ -1065,7 +1065,7 @@ function loadGame(showMsg: boolean = true): boolean {
   // 旧バージョンのフィールド変換をここで一括処理してからロードを続ける
   festivalFruitConversionCoins = 0;
   try { data = migrateSaveData(data); }
-  catch (err) { console.warn('マイグレーション失敗(続行):', err); }
+  catch (err) { console.warn('マイグレーション失敗（続行）:', err); }
   // 2026/12/10 追加: 未知項目を控えて、次のセーブで落とさないようにする
   captureUnknownSaveFields(data);
 
@@ -1096,7 +1096,7 @@ function loadGame(showMsg: boolean = true): boolean {
     Object.assign(TRAINER, {
       name: 'あなた', appearance: 'short', gender: 'boy', skin: 'e', form: 'human', formColor: 0, color: 0x2f6fd0,
       hp: 50, maxHp: 50, atk: 9, isTrainer: true, element: 'light',
-      skillProfile: { role: 'attack', name: 'ゆうきの一撃', dmgMult: 1.3, mpCost: 8, effectElement: 'light', motion: 'slash', desc: '敵1体に 光のこうげき' },
+      skillProfile: { role: 'attack', name: 'ゆうきの一撃', dmgMult: 1.3, mpCost: 8, effectElement: 'light', motion: 'slash', desc: 'てき1体に 光のこうげき' },
       level: 1, exp: 0, rarity: 1,
       equips: { 頭: null, 服: null, 足: null },
       mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
@@ -1760,7 +1760,7 @@ function loadGame(showMsg: boolean = true): boolean {
       if (compensated && typeof window.showToast === 'function') showToast('不具合で届かなかった薬を お届けしました！');
       if (typeof saveGame === 'function') saveGame(false);
     } catch (err) {
-      console.warn('薬の補償に失敗しました(ロード自体は成功):', err);
+      console.warn('薬の補償に失敗しました（ロード自体は成功）:', err);
       potionCompensationGranted = true;
     }
   }
@@ -1867,7 +1867,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       return;
     }
     if (!parsed || !isValidSaveData(parsed)) {
-      showToast('セーブを 戻せませんでした…');
+      showToast('セーブを 戻せませんでした……');
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
@@ -1898,11 +1898,11 @@ function restoreSaveContent(content: string, successMessage: string): void {
       if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
     } else {
-      showToast('セーブを 戻せませんでした…');
+      showToast('セーブを 戻せませんでした……');
     }
   } catch (err) {
     console.error('セーブ復元に失敗しました', err);
-    showToast('セーブを 戻せませんでした…');
+    showToast('セーブを 戻せませんでした……');
   }
 }
 
@@ -1953,7 +1953,7 @@ function exportSaveToFile(): void {
 
 function importSaveFromFile(file: File): void {
   // 2026/12/09 追加: ファイル選択直後から読み込み中を表示する(確認ダイアログの前で一旦消す)
-  if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
+  if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
@@ -1985,7 +1985,7 @@ function importSaveFromFile(file: File): void {
         keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => {
           const run = () => restoreSaveContent(content, 'ファイルから読み込みました！');
-          if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+          if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
           else run();
         },
       });

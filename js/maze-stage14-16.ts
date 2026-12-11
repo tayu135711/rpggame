@@ -50,7 +50,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: 'こおりの宮殿：キーンとひめに 立ちむかおう',
     gateLabel: 'こおりの宮殿へ すすみますか？',
     gateDesc: '「冷やしておけば安心」と 食べ物を ねむらせていた ひめの いる場所だ',
-    mapLabel: 'ステージ14 (こおりの回廊)',
+    mapLabel: 'ステージ14 （こおりの回廊）',
     secretMessage: 'こおりの中に ねむっていた 箱をみつけた！',
     roomCount: 1,
   },
@@ -67,7 +67,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '封印の門：高野豆腐将軍に 立ちむかおう',
     gateLabel: '封印の門へ すすみますか？',
     gateDesc: '「干せば増えない」と 菌王の ふういんを 守る 将軍の いる場所だ',
-    mapLabel: 'ステージ15 (かわいた砂の道)',
+    mapLabel: 'ステージ15 （かわいた砂の道）',
     secretMessage: '砂に うまっていた 干物の箱を みつけた！',
     roomCount: 1,
   },
@@ -86,7 +86,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
     gateLabel: '龍の谷の最奥へ すすみますか？',
     gateDesc: 'さいごの ふういんを 守る 龍のひげ飴の精が いる場所だ',
-    mapLabel: 'ステージ16 (あめ細工の回廊)',
+    mapLabel: 'ステージ16 （あめ細工の回廊）',
     secretMessage: 'あめ細工の かげに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
@@ -107,7 +107,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '最終決戦：菌王ビブリオ大王に 立ちむかおう',
     gateLabel: '決戦の間へ すすみますか？',
     gateDesc: '封印の奥で、菌王ビブリオ大王が 目覚めようとしている場所だ',
-    mapLabel: 'ステージ17 (決戦ロード)',
+    mapLabel: 'ステージ17 （決戦ロード）',
     secretMessage: 'カビの かげに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
@@ -124,7 +124,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '船長室：カビカビ船長に立ちむかおう',
     gateLabel: '船長室へ すすみますか？',
     gateDesc: '食べ残されて 忘れられた 食べ物たちの 船長が いる場所だ',
-    mapLabel: 'イベント (難破船の船内)',
+    mapLabel: 'イベント （難破船の船内）',
     secretMessage: '船底に かくれていた 箱を みつけた！',
     roomCount: 1,
   },
@@ -142,7 +142,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '海溝の最奥：ギョロリ大王に立ちむかおう',
     gateLabel: '海溝の最奥へ すすみますか？',
     gateDesc: 'うらみを持った魚たちの王、ギョロリ大王が いる場所だ',
-    mapLabel: 'イベント (魚のうらみ)',
+    mapLabel: 'イベント （魚のうらみ）',
     secretMessage: '海藻の かげに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
@@ -154,12 +154,12 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     villageWall: 0x5a6470, villageFloor: 0x2e3238,
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
     glow: 0xffc86a, rock: 0x9a6f42,
-    introGuide: '忘れられた倉庫：棚卸しラッシュのあと、奥の事務室へ',
-    floorGuide: '倉庫：入口のベルで棚卸しラッシュ！ 緑テープの荷物は仕分け箱へ',
+    introGuide: '忘れられた倉庫：たな卸しラッシュのあと、奥の事務室へ',
+    floorGuide: '倉庫：入口のベルでたな卸しラッシュ！ 緑テープの荷物は仕分け箱へ',
     bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
     gateLabel: '事務室へ すすみますか？',
     gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
-    mapLabel: 'イベント (忘れられた倉庫)',
+    mapLabel: 'イベント （忘れられた倉庫）',
     secretMessage: '棚のうらに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
@@ -178,7 +178,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '工房の大窯：ねむたげフランスパン元帥に挑もう',
     gateLabel: '工房の大窯へ すすみますか？',
     gateDesc: '焼きたての香りを守る フランスパン元帥が いる場所だ',
-    mapLabel: 'イベント (おかし工房の市場)',
+    mapLabel: 'イベント （おかし工房の市場）',
     secretMessage: '市場の棚の奥に かくれていた おかし箱をみつけた！',
     roomCount: 1,
   },
@@ -197,7 +197,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossGuide: '中央管制室：冷凍庫の番人に立ちむかおう',
     gateLabel: '中央管制室へ すすみますか？',
     gateDesc: 'ステーションの冷凍庫を守る 番人がいる場所だ',
-    mapLabel: 'イベント (星くず宇宙ステーション)',
+    mapLabel: 'イベント （星くず宇宙ステーション）',
     secretMessage: '管制室の端末のうらに ひみつの星くず箱をみつけた！',
     roomCount: 2,
   },
@@ -1132,7 +1132,7 @@ function refreshWarehouse102RushGuide(force: boolean): void {
     rush.lastGuideSecond = sec;
     const mm = Math.floor(sec / 60);
     const ss = String(sec % 60).padStart(2, '0');
-    setLateStageGuide(`棚卸しラッシュ！ のこり ${mm}:${ss} ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
+    setLateStageGuide(`たな卸しラッシュ！ のこり ${mm}:${ss} ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
   } else if (rush.state === 'done') {
     setLateStageGuide('倉庫：棚卸し完了！ 奥の事務室で たな卸し大佐が待っている');
   }
@@ -1169,7 +1169,7 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   const escape = (typeof escapeHtml === 'function')
     ? escapeHtml
     : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const labels = ['OKスタンプ（新鮮として通す）', '仕分け箱へ（期限切れとして外す）'];
+  const labels = ['OKスタンプ（新鮮として通す）', '仕分け箱へ（期限切れとしてはずす）'];
   optsEl.innerHTML = labels.map((label, i) =>
     `<button class="btn quiz-option-btn" data-idx="${i}">${escape(label)}</button>`
   ).join('');
@@ -1215,8 +1215,8 @@ function resolveWarehouse102Sort(cargo: Warehouse102Cargo, action: 'stamp' | 'bo
     warehouse102Sfx('chocoRumble');
     if (typeof window.showToast === 'function') {
       window.showToast(cargo.kind === 'spoiled'
-        ? `❌ 期限切れを通してしまった！ -${WAREHOUSE102_SCORE_PASS_PENALTY}、敵も出た！`
-        : '❌ 新鮮なのに仕分け箱へ……！ 中から敵が出た！');
+        ? `❌ 期限切れを通してしまった！ -${WAREHOUSE102_SCORE_PASS_PENALTY}、てきも出た！`
+        : '❌ 新鮮なのに仕分け箱へ……！ 中からてきが出た！');
     }
     if (cargo.kind === 'spoiled') {
       rush.score = Math.max(0, rush.score - WAREHOUSE102_SCORE_PASS_PENALTY);
@@ -1283,8 +1283,8 @@ function startWarehouse102Rush(): void {
   };
   if (typeof window.showDialogue === 'function') {
     window.showDialogue([
-      { name: '棚卸しベル', text: 'チーン！ 棚卸しラッシュ、スタート！' },
-      { name: '棚卸しベル', text: '流れてくる荷物を仕分けよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。間違えると敵が出るよ！' },
+      { name: 'たな卸しベル', text: 'チーン！ たな卸しラッシュ、スタート！' },
+      { name: 'たな卸しベル', text: '流れてくる荷物を仕分けよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。間違えるとてきが出るよ！' },
     ], begin);
   } else {
     begin();
@@ -1374,7 +1374,7 @@ function finishWarehouse102Rush(): void {
   refreshWarehouse102RushGuide(true);
   const lines: { name: string; text: string }[] = [
     { name: '棚卸しメモ', text: `ラッシュ終了！ ${rush.judged}こ判定して ${rush.correct}こ正解（正確さ ${accuracy}%）／ スコア ${rush.score}点` },
-    { name: '棚卸しメモ', text: `ランク【${rank}】！ 参加ボーナス: コイン 300まい / まんたんぐすり 1こ ＋ ランクボーナス ${rankCoins}G` },
+    { name: '棚卸しメモ', text: `ランク【${rank}】！ 参加ボーナス： コイン 300まい / まんたんぐすり 1こ ＋ ランクボーナス ${rankCoins}コイン` },
   ];
   if (bestLine) lines.push({ name: '棚卸しメモ', text: bestLine });
   lines.push({ name: '棚卸しメモ', text: '事務室の扉が開いた！ 奥で たな卸し大佐が待っている' });
@@ -1401,7 +1401,7 @@ function warehouse102GateBlocked(): boolean {
       ]
       : [
         '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
-        { name: 'あなた', text: '先に 棚卸しラッシュを 終わらせよう。入口のベルを鳴らすと 始まるよ。' },
+        { name: 'あなた', text: '先に たな卸しラッシュを 終わらせよう。入口のベルを鳴らすと 始まるよ。' },
       ]);
   }
   return true;
@@ -1449,7 +1449,7 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
   stageDecorations.push(bell);
   const bellInteract: LateStageInteractable = {
     x: startWX + 1.7, z: startWZ + 1.9, radius: 2.2,
-    hint: `${interactPressLabel()} ベルを鳴らして 棚卸しラッシュ開始`,
+    hint: `${interactPressLabel()} ベルを鳴らして たな卸しラッシュ開始`,
     onUse: () => startWarehouse102Rush(),
   };
   warehouse102BellInteract = bellInteract;
@@ -1576,12 +1576,12 @@ function renderMarketStallModal(): void {
     const q = marketStallQuiz.quiz;
     haggle += marketStallQuiz.correct
       ? `<p style="color:#2e7d32; font-weight:700;">せいかい！「${stallEscapeHtml(q.correctTitle)}」</p>`
-      : `<p>ざんねん…正解は「${stallEscapeHtml(q.correctAnswer)}」だったよ</p>`;
+      : `<p>ざんねん……正解は「${stallEscapeHtml(q.correctAnswer)}」だったよ</p>`;
     if (typeof (window as any).quizContentHtml === 'function') haggle += (window as any).quizContentHtml(q.correctContent);
   }
   boxEl.innerHTML =
     '<h2 style="margin:0 0 6px;">市場の屋台</h2>' +
-    `<p style="margin:0 0 8px;">店主: マカロンの精　/　てもち: ${coins} コイン</p>` +
+    `<p style="margin:0 0 8px;">店主： マカロンの精 / てもち： ${coins} コイン</p>` +
     haggle +
     `<div>${rows}</div>` +
     '<button type="button" class="btn" style="margin-top:12px;" onclick="closeMarketStallModal()">とじる</button>';
@@ -1699,7 +1699,7 @@ const MARKET103_MENU: Market103MenuItem[] = [
 ];
 const MARKET103_NUTRIENT_ORDER: Market103Nutrient[] = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
 const MARKET103_REQUEST_LINES: Record<Market103Nutrient, string> = {
-  protein: 'タンパク質が ほしい！ 力がつくものを ちょうだい',
+  protein: 'たんぱく質が ほしい！ 力がつくものを ちょうだい',
   carb: '炭水化物が ほしい！ おなかに たまるものが いいな',
   fat: '脂質が ほしい！ こってり甘いもの、ある？',
   vitamin: 'ビタミンが ほしい！ さっぱりしたものを ちょうだい',
@@ -1784,7 +1784,7 @@ function refreshMarket103RushGuide(force: boolean): void {
     rush.lastGuideSecond = sec;
     const mm = Math.floor(sec / 60);
     const ss = String(sec % 60).padStart(2, '0');
-    setLateStageGuide(`屋台ラッシュ！ のこり ${mm}:${ss} ／ 売上 ${rush.sales}G（${rush.combo}れんぞく中）`);
+    setLateStageGuide(`屋台ラッシュ！ のこり ${mm}:${ss} ／ 売上 ${rush.sales}コイン（${rush.combo}れんぞく中）`);
   } else if (rush.state === 'done') {
     setLateStageGuide('市場：屋台ラッシュ完了！ 大窯で 元帥が待っている');
   }
@@ -1879,7 +1879,7 @@ function renderMarket103Rush(): void {
         `<button type="button" class="btn" style="display:block; width:100%; margin:4px 0;" onclick="answerMarket103RushQuiz(${i})">${stallEscapeHtml(opt)}</button>`).join('');
   } else if (rush.phase === 'feedback') {
     body = `<p style="font-weight:700; font-size:1.1em;">${stallEscapeHtml(rush.feedback)}</p>` +
-      '<p style="opacity:0.75;">つぎのお客さんが 来るよ…</p>';
+      '<p style="opacity:0.75;">つぎのお客さんが 来るよ……</p>';
   } else if (rush.current) {
     const c = rush.current;
     body = `<p style="font-weight:700;">🧑 ${stallEscapeHtml(c.label)} の注文</p>` +
@@ -1889,7 +1889,7 @@ function renderMarket103Rush(): void {
   }
   boxEl.innerHTML =
     '<h2 style="margin:0 0 6px;">屋台ラッシュ</h2>' +
-    `<p style="margin:0 0 8px;">のこり ${mm}:${ss}　/　売上 ${rush.sales}G　/　${rush.combo}れんぞく中${rush.crowdBoost ? '　/　客足アップ中！' : ''}</p>` +
+    `<p style="margin:0 0 8px;">のこり ${mm}:${ss} / 売上 ${rush.sales}コイン / ${rush.combo}れんぞく中${rush.crowdBoost ? '　/　客足アップ中！' : ''}</p>` +
     body +
     '<button type="button" class="btn" style="margin-top:12px;" onclick="closeMarketStallModal()">やめる（報酬なし）</button>';
 }
@@ -1911,12 +1911,12 @@ function serveMarket103Item(idx: number): void {
     rush.sales += gained;
     rush.combo++;
     rush.bestCombo = Math.max(rush.bestCombo, rush.combo);
-    rush.feedback = `⭕ ${item.name}を渡した！ +${gained}G（${rush.combo}れんぞく）`;
+    rush.feedback = `⭕ ${item.name}を渡した！ +${gained}コイン（${rush.combo}れんぞく）`;
     market103Sfx('pickup');
   } else {
     rush.combo = 0;
     const names = (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES : null;
-    rush.feedback = `❌ ${item.name}は ${names ? names[actual] : actual} の品だった…。お客さんは帰ってしまった`;
+    rush.feedback = `❌ ${item.name}は ${names ? names[actual] : actual} の品だった……。お客さんは帰ってしまった`;
     market103Sfx('captureFail');
   }
   rush.phase = 'feedback';
@@ -1940,7 +1940,7 @@ function answerMarket103RushQuiz(idx: number): void {
     rush.feedback = `⭕ せいかい！「${q.correctTitle}」値引き交渉せいこうで、客足が増えた！`;
     market103Sfx('levelUp');
   } else {
-    rush.feedback = `❌ ざんねん…正解は「${q.correctAnswer}」だったよ`;
+    rush.feedback = `❌ ざんねん……正解は「${q.correctAnswer}」だったよ`;
     market103Sfx('captureFail');
   }
   rush.phase = 'feedback';
@@ -2006,13 +2006,13 @@ function finishMarket103Rush(): void {
   let bestLine = '';
   if (typeof (window as any).recordMarketRushResult === 'function') {
     const rec = (window as any).recordMarketRushResult(rush.sales);
-    if (rec.isNewBest && rush.sales > 0) bestLine = `ベスト売上更新！（${rec.best}G）`;
-    else if (rec.best > 0) bestLine = `ベスト売上は ${rec.best}G`;
+    if (rec.isNewBest && rush.sales > 0) bestLine = `ベスト売上更新！（${rec.best}コイン）`;
+    else if (rec.best > 0) bestLine = `ベスト売上は ${rec.best}コイン`;
   }
   refreshMarket103RushGuide(true);
   const lines: { name: string; text: string }[] = [
-    { name: '屋台のマカロンの精', text: `閉店！ ${rush.served}人に 応対して ${rush.correct}人 正解 ／ 売上 ${rush.sales}G（最高 ${rush.bestCombo}れんぞく）` },
-    { name: '屋台のマカロンの精', text: `ランク【${rank}】！ 参加ボーナス: コイン 300まい ＋ ランクボーナス ${rankCoins}G` },
+    { name: '屋台のマカロンの精', text: `閉店！ ${rush.served}人に 応対して ${rush.correct}人 正解 ／ 売上 ${rush.sales}コイン（最高 ${rush.bestCombo}れんぞく）` },
+    { name: '屋台のマカロンの精', text: `ランク【${rank}】！ 参加ボーナス： コイン 300まい ＋ ランクボーナス ${rankCoins}コイン` },
   ];
   if (bestLine) lines.push({ name: '屋台のマカロンの精', text: bestLine });
   lines.push({ name: '屋台のマカロンの精', text: '大窯の扉が開いた！ 奥で 元帥が待っているよ' });
@@ -2150,7 +2150,7 @@ function loadEventKenneyModel(stageNo: number, file: string, target: number, fit
       resolve(pivot);
     }, undefined, (err: any) => {
       // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
-      console.warn(`[event-kenney] 読み込み失敗: ${url}`, err);
+      console.warn(`[event-kenney] 読み込み失敗： ${url}`, err);
       delete eventKenneyCache[key];
       resolve(null);
     });
@@ -2509,7 +2509,7 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
       mergeStage17StatueMeshes(group);
     }
   } catch (err) {
-    console.warn('[stage17] 石像の生成に失敗:', err);
+    console.warn('[stage17] 石像の生成に失敗：', err);
   }
   group.position.set(x, 0, z);
   if (window.scene) window.scene.add(group);
@@ -3199,7 +3199,7 @@ function registerShip101Interactables(): void {
         .filter((tr) => tr.area === 'deck' && tr.ref && tr.ref.alive)
         .sort((a, b) => Math.hypot(a.ref.mesh.position.x - 5, a.ref.mesh.position.z - 27)
           - Math.hypot(b.ref.mesh.position.x - 5, b.ref.mesh.position.z - 27))[0];
-      if (!target) { ship101Toast('ねらえる敵が 甲板にいない'); return; }
+      if (!target) { ship101Toast('ねらえるてきが 甲板にいない'); return; }
       cannonBUsed = true;
       ship101Sfx('hitBig');
       if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(900);
@@ -3251,7 +3251,7 @@ function openShip101CaptainChest(mesh: any): void {
       const coins = 700;
       if (typeof window.coins === 'number') window.coins += coins;
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-      ship101Toast(`船長の宝箱を開けた！ 金貨の山だった！ +${coins}G`);
+      ship101Toast(`船長の宝箱を開けた！ 金貨の山だった！ +${coins}コイン`);
     } else {
       if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;
       addShip101Fruit(2, 0);
@@ -3338,7 +3338,7 @@ function updateShip101(_dt: number): void {
         const coins = 40 + Math.floor(Math.random() * 51);
         if (typeof window.coins === 'number') window.coins += coins;
         if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-        ship101Toast(`流れ着いた樽を開けた！ +${coins}G`);
+        ship101Toast(`流れ着いた樽を開けた！ +${coins}コイン`);
       }
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
@@ -3416,7 +3416,7 @@ function grantShip101RankRewards(firstClear: boolean): string[] {
   addShip101Fruit(reward.berries, reward.nuts);
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  messages.push(`難破船ランク【${rank}】！ +${reward.coins}G / 野いちご+${reward.berries} / 木の実+${reward.nuts}（撃破${ship101Run.defeats}体・被ダメージ${ship101Run.damageTaken}）`);
+  messages.push(`難破船ランク【${rank}】！ +${reward.coins}コイン / 野いちご+${reward.berries} / 木の実+${reward.nuts}（撃破${ship101Run.defeats}体・被ダメージ${ship101Run.damageTaken}）`);
   return messages;
 }
 

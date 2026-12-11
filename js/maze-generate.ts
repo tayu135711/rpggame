@@ -650,10 +650,10 @@ function createPlacementLedger(
     const key = keyOf(r, c);
     const existing = claims.get(key);
     if (existing && existing.owner !== owner) {
-      conflicts.push(`固定配置 ${owner} が ${existing.owner} と競合 (${key})`);
+      conflicts.push(`固定配置 ${owner} が ${existing.owner} と競合 （${key}）`);
     }
     if (!hasOpening(r, c) || dist[r]![c]! < 0) {
-      conflicts.push(`固定配置 ${owner} が歩けないセルにある (${key})`);
+      conflicts.push(`固定配置 ${owner} が歩けないセルにある （${key}）`);
     }
     claims.set(key, { r, c, owner, priority: priorityOf(owner) });
     return true;
@@ -741,13 +741,13 @@ function createPlacementLedger(
   const validate = (): string[] => {
     const issues: string[] = [...conflicts];
     for (const cl of claims.values()) {
-      if (dist[cl.r]![cl.c]! < 0) issues.push(`到達できない配置 ${cl.owner} (${cl.r},${cl.c})`);
+      if (dist[cl.r]![cl.c]! < 0) issues.push(`到達できない配置 ${cl.owner} （${cl.r},${cl.c}）`);
       if ((cl.owner === 'trainer' || cl.owner === 'guard')) {
         const rt = ratio(cl.r, cl.c);
-        if (rt < 0.4 || rt > 0.6) issues.push(`トレーナー/衛兵が距離帯40〜60%の外 ${cl.owner} (${cl.r},${cl.c}) ratio=${rt.toFixed(2)}`);
+        if (rt < 0.4 || rt > 0.6) issues.push(`トレーナー/衛兵が距離帯40〜60%の外 ${cl.owner} （${cl.r},${cl.c}） ratio=${rt.toFixed(2)}`);
       }
       if (cl.owner === 'secret' && visibleFromMainPath(cl.r, cl.c)) {
-        issues.push(`隠しが本線から見える (${cl.r},${cl.c})`);
+        issues.push(`隠しが本線から見える （${cl.r},${cl.c}）`);
       }
     }
     return issues;
@@ -2378,7 +2378,7 @@ function spawnPitfallTreasure(): void {
     if (typeof spawnChest === 'function') spawnChest(x, z, false, id);
     return;
   }
-  console.warn(`[pitfall] 宝箱を置ける場所が無かった(ステージ${stageNo})。`);
+  console.warn(`[pitfall] 宝箱を置ける場所が無かった（ステージ${stageNo}）。`);
 }
 
 /** チョコの川を作る。流れるチョコの床。(cx, cz) は川全体の中心。
@@ -2693,7 +2693,7 @@ function startCandyWitchBattle(house: CandyHouse): void {
   const idx = pickCandyWitchTypeIdx(house.stageNo, types);
   const type = idx >= 0 ? types[idx] : null;
   if (!type) {
-    if (typeof window.showToast === 'function') window.showToast('魔女は いなかったみたい…');
+    if (typeof window.showToast === 'function') window.showToast('魔女は いなかったみたい……');
     return;
   }
   const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
@@ -2729,7 +2729,7 @@ function eatCandyHouseWall(house: CandyHouse): void {
     if (house.group && typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== house.group);
     startCandyWitchBattle(house);
   } else if (house.bites === CANDY_HOUSE_MAX_BITES - 1) {
-    if (typeof window.showToast === 'function') window.showToast('家の中から 怒った声が聞こえる…！');
+    if (typeof window.showToast === 'function') window.showToast('家の中から 怒った声が聞こえる……！');
   }
 }
 
@@ -3288,11 +3288,11 @@ function validateTrapPlacement(
   const seen = new Set<string>();
   for (const t of traps) {
     const k = keyOf(t.r, t.c);
-    if (seen.has(k)) issues.push(`わなが同じセルに重なっている (${k})`);
+    if (seen.has(k)) issues.push(`わなが同じセルに重なっている （${k}）`);
     seen.add(k);
-    if (t.r === startR && t.c === startC) issues.push(`わなが入口にある (${k})`);
-    if (t.r === goalR && t.c === goalC) issues.push(`わながゴールにある (${k})`);
-    if (Math.max(Math.abs(t.r - startR), Math.abs(t.c - startC)) <= 1) issues.push(`わなが入口の隣にある (${k})`);
+    if (t.r === startR && t.c === startC) issues.push(`わなが入口にある （${k}）`);
+    if (t.r === goalR && t.c === goalC) issues.push(`わながゴールにある （${k}）`);
+    if (Math.max(Math.abs(t.r - startR), Math.abs(t.c - startC)) <= 1) issues.push(`わなが入口の隣にある （${k}）`);
   }
   const cellAt = (r: number, c: number) => {
     if (r < 0 || r >= rows || c < 0 || c >= cols) return null;
@@ -3327,11 +3327,11 @@ function validateTrapPlacement(
   const thornKeys = new Set<string>(traps.filter(t => t.kind === 'thorn').map(t => keyOf(t.r, t.c)));
   const safeReached = bfs(thornKeys);
   if (!safeReached.has(keyOf(goalR, goalC))) {
-    issues.push('とげ床を避けるとゴールへ到達できない(安全な道がない)');
+    issues.push('とげ床を避けるとゴールへ到達できない（安全な道がない）');
   }
   const allReached = bfs(new Set<string>());
   for (const t of traps) {
-    if (!allReached.has(keyOf(t.r, t.c))) issues.push(`わなへ到達できない ${t.kind} (${t.r},${t.c})`);
+    if (!allReached.has(keyOf(t.r, t.c))) issues.push(`わなへ到達できない ${t.kind} （${t.r},${t.c}）`);
   }
   return issues;
 }
@@ -3939,7 +3939,7 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
         resetSwitchButtonVisual(b);
       }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
-      if (typeof window.showToast === 'function') window.showToast('焼き色の順番がちがうみたい……窯が閉じた。1階の棚を思い出そう');
+      if (typeof window.showToast === 'function') window.showToast('焼き色の順番がちがうみたい……窯がとじた。1かいの棚を思い出そう');
       return;
     }
   }
@@ -3979,14 +3979,14 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
     if (need > 0 && typeof window.showToast === 'function') {
       const message = String(btn.groupId) === 'stage3-f1-fruit-colors'
-        ? `${FRUIT_COLOR_ORDER_NAMES[fruitColorIndexOfButton(btn)] || ''}の色が ともった！ つぎは ${FRUIT_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}色)`
+        ? `${FRUIT_COLOR_ORDER_NAMES[fruitColorIndexOfButton(btn)] || ''}の色が ともった！ つぎは ${FRUIT_COLOR_ORDER_NAMES[pressedCount] || ''} （あと ${need}色）`
         : String(btn.groupId) === 'stage8-f2-bake-order'
-          ? `${BAKE_COLOR_ORDER_NAMES[bakeColorIndexOfButton(btn)] || ''}の窯が開いた！ つぎは ${BAKE_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}つ)`
+          ? `${BAKE_COLOR_ORDER_NAMES[bakeColorIndexOfButton(btn)] || ''}の窯が開いた！ つぎは ${BAKE_COLOR_ORDER_NAMES[pressedCount] || ''} （あと ${need}つ）`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
-          ? `精霊の光が ともった！ (あと ${need}つ)`
+          ? `精霊の光が ともった！ （あと ${need}つ）`
           : String(btn.groupId) === 'stage1-f1-candles'
-            ? `ろうそくを 吹き消した！ (のこり ${need}本)`
-            : `ボタンを押した！ (のこり ${need}こ)`;
+            ? `ろうそくを 吹き消した！ （のこり ${need}本）`
+            : `ボタンを押した！ （のこり ${need}こ）`;
       window.showToast(message);
     }
   }
@@ -6306,7 +6306,7 @@ function openChest(chest: MazeChest): void {
         icon: '🪙',
         name: `コイン +${gotCoins}`,
         badgeClass: 'badge-coin',
-        subText: `所持コイン: ${window.coins}`
+        subText: `所持コイン： ${window.coins}`
       });
       showcaseIcon = '🪙';
       showcaseName = `コイン +${gotCoins}`;
@@ -6456,7 +6456,7 @@ function openChest(chest: MazeChest): void {
         // 2026/10/08 修正: 装備の実際の項目名は atkBonus / hpBonus(def・speedは存在しない)。
         // 以前は存在しない atk/def/speed/hp を見ていたため、宝箱ポップアップの数値表示が常に空になっていた。
         const statLabel = [
-          newEquip.atkBonus ? `攻撃力+${newEquip.atkBonus}` : '',
+          newEquip.atkBonus ? `こうげきりょく+${newEquip.atkBonus}` : '',
           newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
         // 2026/12/06 追加(宝箱見直し Phase 3): 特殊効果つき (固定ドロップ等) は効果名も出す
@@ -6480,7 +6480,7 @@ function openChest(chest: MazeChest): void {
           stars: rarityStars,
           statTag: [statLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
           // 2026/12/09 追加(星5の希少化): 星5抽選の当たりはポップアップでも分かるようにする
-          subText: [newEquip.part ? `[${newEquip.part}そうび]` : '', star5LotteryHit ? '★5そうび' : ''].filter(Boolean).join('・') || undefined
+          subText: [newEquip.part ? `[${newEquip.part === '頭' ? 'あたま' : newEquip.part === '服' ? 'からだ' : 'あし'}そうび]` : '', star5LotteryHit ? '★5そうび' : ''].filter(Boolean).join('・') || undefined
         });
         showcaseIcon = partIcon;
         showcaseName = newEquip.name;
@@ -6534,7 +6534,7 @@ function openChest(chest: MazeChest): void {
         const effectRarity = effectEquip.rarity || 4;
         const effectStars = '★'.repeat(effectRarity) + '☆'.repeat(Math.max(0, 5 - effectRarity));
         const effectStatLabel = [
-          effectEquip.atkBonus ? `攻撃力+${effectEquip.atkBonus}` : '',
+          effectEquip.atkBonus ? `こうげきりょく+${effectEquip.atkBonus}` : '',
           effectEquip.hpBonus ? `HP+${effectEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
         const effectLabel = (typeof getEquipEffectLabels === 'function')
@@ -6548,7 +6548,7 @@ function openChest(chest: MazeChest): void {
           badgeClass: `badge-equip-r${Math.min(5, Math.max(1, effectRarity))}`,
           stars: effectStars,
           statTag: [effectStatLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
-          subText: effectEquip.part ? `[${effectEquip.part}そうび]` : undefined
+          subText: effectEquip.part ? `[${effectEquip.part === '頭' ? 'あたま' : effectEquip.part === '服' ? 'からだ' : 'あし'}そうび]` : undefined
         });
         showcaseIcon = effectPartIcon;
         showcaseName = effectEquip.name;
@@ -6560,7 +6560,7 @@ function openChest(chest: MazeChest): void {
         const displayRarity = specialEquip.rarity || 4;
         const rarityStars = '★'.repeat(displayRarity) + '☆'.repeat(Math.max(0, 5 - displayRarity));
         const statLabel = [
-          specialEquip.atkBonus ? `攻撃力+${specialEquip.atkBonus}` : '',
+          specialEquip.atkBonus ? `こうげきりょく+${specialEquip.atkBonus}` : '',
           specialEquip.hpBonus ? `HP+${specialEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
         const skillLabel = (typeof getEquipSkillChangeLabel === 'function') ? getEquipSkillChangeLabel(specialEquip) : '';
@@ -6572,7 +6572,7 @@ function openChest(chest: MazeChest): void {
           badgeClass: `badge-equip-r${Math.min(5, Math.max(1, displayRarity))}`,
           stars: rarityStars,
           statTag: [statLabel, skillLabel].filter(Boolean).join(' / ') || undefined,
-          subText: specialEquip.part ? `[${specialEquip.part}そうび]` : undefined
+          subText: specialEquip.part ? `[${specialEquip.part === '頭' ? 'あたま' : specialEquip.part === '服' ? 'からだ' : 'あし'}そうび]` : undefined
         });
         showcaseIcon = partIcon;
         showcaseName = specialEquip.name;
@@ -6627,7 +6627,7 @@ function openChest(chest: MazeChest): void {
       if (gotCoins > 0) {
         chestDialogueLines.push({
           name: '宝箱',
-          text: `コイン +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins})`
+          text: `コイン +${gotCoins} を手に入れた！\n(所持コイン： ${window.coins})`
         });
       }
       if (gotConsumableDef) {
@@ -6644,15 +6644,15 @@ function openChest(chest: MazeChest): void {
       }
       if (newEquip) {
         const stars = '★'.repeat(newEquip.rarity || 1);
-        const partName = newEquip.part ? `[${newEquip.part}] ` : '';
+        const partName = newEquip.part ? `[${newEquip.part === '頭' ? 'あたま' : newEquip.part === '服' ? 'からだ' : 'あし'}] ` : '';
         const statLabel = [
-          newEquip.atkBonus ? `攻撃力+${newEquip.atkBonus}` : '',
+          newEquip.atkBonus ? `こうげきりょく+${newEquip.atkBonus}` : '',
           newEquip.hpBonus ? `HP+${newEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
         chestDialogueLines.push({
           name: '宝箱',
           // 2026/12/09 追加(星5の希少化): 星5抽選の当たりは獲得行でも分かるようにする
-          text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}${star5LotteryHit ? '\nごくまれな ★5そうびだ！' : ''}`
+          text: `そうび品 ${partName}「${newEquip.name}」（${stars}） を手に入れた！${statLabel ? '\n' + statLabel : ''}${star5LotteryHit ? '\nごくまれな ★5そうびだ！' : ''}`
         });
       }
       if (gotItem) {
@@ -7977,14 +7977,14 @@ function rollClownRoulette(): 'jackpot' | 'prize' | 'miss' {
 /** ルーレット演出(結果の文字が回って止まる)を見せてから結果を適用する */
 function runClownRoulette(elder: any): void {
   const result = rollClownRoulette();
-  const labels: Record<string, string> = { jackpot: '🎉 大当たり！', prize: '🎁 中当たり！', miss: '💥 ハズレ…' };
+  const labels: Record<string, string> = { jackpot: '🎉 大当たり！', prize: '🎁 中当たり！', miss: '💥 ハズレ……' };
   const keys = ['jackpot', 'prize', 'miss'];
   let step = 0;
   const totalSteps = 12;
   const tick = () => {
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.rouletteTick === 'function') window.SFX.rouletteTick();
     const key = step >= totalSteps - 1 ? result : keys[step % keys.length]!;
-    if (typeof window.showToast === 'function') window.showToast(`ピエロのルーレット… ${labels[key]}`);
+    if (typeof window.showToast === 'function') window.showToast(`ピエロのルーレット…… ${labels[key]}`);
     step++;
     if (step < totalSteps) {
       setTimeout(tick, 70 + step * 22); // だんだんゆっくり止まる
@@ -8930,7 +8930,8 @@ const MONSTER_DIALOGUES: Record<number, {
       kind: 'battle',
       intro: [
         { name: '大福おばけ', text: '和菓子の里のあんこは、こしあんのなめらかさが一番だよ！' },
-        { name: '大福おばけ', text: 'おまえはこしあんはだよな😤😤😤😤😤😤いーやつぶあんだ！' },
+        { name: '大福おばけ', text: 'おまえも こしあん派だよな！' },
+        { name: 'たい焼き忍者', text: 'いーや、つぶあんだ！' },
         { name: 'たい焼き忍者', text: 'ぬっ。つぶあんの粒の存在感こそ、和菓子の心意気でござる。' },
         { name: '大福おばけ', text: '旅人さん！ どっちが正しいか決めてよ！' },
         { name: 'たい焼き忍者', text: '決着は、言葉か勝負か……おぬしの返事次第でござる。' },
@@ -9148,7 +9149,7 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'ぎょうざ忍者', buildKey: 'buildGyozaNinja' },
       kind: 'talk',
       intro: [
-        { name: 'えびフライ兵士', text: '見回り中です！ 闘技場の回廊は、油断すると敵が寄ってきますよ。' },
+        { name: 'えびフライ兵士', text: '見回り中です！ 闘技場の回廊は、油断するとてきが寄ってきますよ。' },
         { name: 'ぎょうざ忍者', text: '忍びの心得その一。衣は、はがれる前に守るべし。' },
         { name: 'えびフライ兵士', text: '旅人さんも、装備の点検を忘れずに！' },
       ],
@@ -9410,7 +9411,7 @@ const MONSTER_DIALOGUES: Record<number, {
           { name: 'カビパン海賊', text: 'これは、船で拾った釣りのえさだ。' },
         ], reward: { kind: 'bait', n: 2 } },
         { tone: 'funny', label: '船長に 会わせてよ', reaction: [
-          { name: 'カビパン海賊', text: '船長はカビの皇帝だぜ？ 会ったら大変だぞ。' },
+          { name: 'カビパン海賊', text: '船長はカビカビ船長だぜ？ 会ったら大変だぞ。' },
           { name: 'カビみかん砲手', text: 'ははは！ コインをやるよ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
@@ -9440,7 +9441,7 @@ const MONSTER_DIALOGUES: Record<number, {
           { name: '期限切れおべんとう兵', text: 'それは消費期限の説明だよ。惜しいね。' },
           { name: '期限切れ缶づめ兵', text: '賞味期限は、おいしさの目安だ。覚えておけ。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { tone: 'funny', label: 'ぼくたちが元気な期限', reaction: [
+        { tone: 'funny', label: '期限切れでも元気な期限', reaction: [
           { name: '期限切れ缶づめ兵', text: 'ふっ……ぼくたちは期限切れだが、元気だぞ。' },
           { name: '期限切れおべんとう兵', text: '正解は「おいしさの目安」だよ。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
@@ -9719,7 +9720,7 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
       { name: 'トレーナーのユイ', text: 'でも わたしは 手加減しないよ' },
     ],
     win: [
-      { name: 'トレーナーのユイ', text: 'す、すごい……わたしの 3ひきを たおすなんて' },
+      { name: 'トレーナーのユイ', text: 'す、すごい……わたしの 3匹を たおすなんて' },
       // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
       {
         choiceTitle: 'トレーナーのユイへの へんじ',
@@ -9973,8 +9974,8 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
           { name: 'あなた', text: 'ありがとう！' },
           { name: 'トレーナーのミオ', text: 'こちらこそ！ また勝負しましょう！' },
         ]},
-        { label: '仲間、美味しそうだった', tone: 'funny', lines: [
-          { name: 'あなた', text: '仲間、美味しそうだった。' },
+        { label: '仲間、おいしそうだった', tone: 'funny', lines: [
+          { name: 'あなた', text: '仲間、おいしそうだった。' },
           { name: 'トレーナーのミオ', text: '食べちゃダメだよ！ ……気持ちは分かるけど！' },
         ]},
         ],
@@ -10629,7 +10630,7 @@ function addDiscountStickerToMesh(mesh: any, tier: '30' | '50' = '30'): void {
   ctx.font = '900 15px sans-serif';
   ctx.fillText('表示価格より', 0, -44);
   ctx.font = isHalf ? '900 56px sans-serif' : '900 44px sans-serif';
-  ctx.fillText(isHalf ? '半額' : '３割引き', 0, 2);
+  ctx.fillText(isHalf ? '半額' : '3割引き', 0, 2);
   ctx.font = '900 17px sans-serif';
   ctx.fillText(isHalf ? 'EXP 5000％' : 'EXP 3000％', 0, 44);
   ctx.restore();
@@ -11302,11 +11303,11 @@ function updateMazeFishingGate(): void {
   if (near && mazeFishingState === 'idle' && performance.now() > mazeFishingHintUntil) {
     mazeFishingHintUntil = performance.now() + 2200;
     if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-      if (typeof window.showToast === 'function') window.showToast('つりざおが無い…島のタケオに 相談してみよう');
+      if (typeof window.showToast === 'function') window.showToast('つりざおがない……島のタケオに 相談してみよう');
     } else if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
-      if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
+      if (typeof window.showToast === 'function') window.showToast('えさがない……どうぐやで買ってこよう');
     } else {
-      if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する(魚を釣らないと この先へ進めない)`);
+      if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する（魚を釣らないと この先へ進めない）`);
     }
   }
 
@@ -11320,7 +11321,7 @@ function updateMazeFishingGate(): void {
   if (mazeFishingState === 'idle') {
     // 2026/12/03 追加: クールダウン中にZを押しても何も起きず、壊れたように見えていたので一言出す(島と同じ)
     if (performance.now() < mazeFishingCooldownUntil) {
-      if (typeof window.showToast === 'function') window.showToast('つりの じゅんびちゅう… もうすこし まってね');
+      if (typeof window.showToast === 'function') window.showToast('つりの じゅんびちゅう…… もうすこし まってね');
       return;
     }
     requestStartMazeFishing();
@@ -11334,7 +11335,7 @@ function requestStartMazeFishing(): void {
     return;
   }
   if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
-    if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    if (typeof window.showToast === 'function') window.showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
   if (typeof window.showFishingStartConfirm !== 'function') { startMazeFishing(); return; }
@@ -11348,14 +11349,14 @@ function startMazeFishing(): void {
     return;
   }
   if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
-    if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    if (typeof window.showToast === 'function') window.showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
   // 2026/12/03 修正: えさの消費は spendFishingBait にまとめた。以前は window.baitCount だけを
   // 減らしており、let の baitCount が古いままになって次に島で釣ったときに消えていた(えさ無料バグ)。
   if (typeof window.spendFishingBait === 'function') {
     if (!window.spendFishingBait(1)) {
-      if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+      if (typeof window.showToast === 'function') window.showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
       return;
     }
   } else if (typeof window.baitCount === 'number') {
@@ -11747,7 +11748,7 @@ function reloadCurrentStage(stageNo: number): void {
   if (typeof setupFn === 'function') {
     setupFn();
   } else {
-    console.warn('[reloadCurrentStage] setupStage' + stageNo + '(Floor1) が見つかりません。フィールドの雰囲気だけ復元します。');
+    console.warn('[reloadCurrentStage] setupStage' + stageNo + '（Floor1） が見つかりません。フィールドの雰囲気だけ復元します。');
     if (typeof window.resetFieldAtmosphere === 'function') window.resetFieldAtmosphere();
   }
 }

@@ -205,7 +205,7 @@ function calcPresentResult(fighter: Fighter, kind: string): { ok: boolean; reaso
   const growthCapped = current >= def.cap;
   const extendedMinutes = elapsed > 0 ? def.minutes : 0;
   // 期限も延びず育成もできないときだけ、材料を消費せずに止める
-  if (elapsed <= 0 && growthAmount <= 0) return { ok: false, reason: 'まだ新鮮だよ(いまは 効果がないよ)', newElapsedMs: elapsed, unmolded: false, growthAmount, growthCapped, extendedMinutes };
+  if (elapsed <= 0 && growthAmount <= 0) return { ok: false, reason: 'まだ新鮮だよ（いまは 効果がないよ）', newElapsedMs: elapsed, unmolded: false, growthAmount, growthCapped, extendedMinutes };
   const newElapsed = Math.max(0, elapsed - def.minutes * MINUTE_MS);
   const wasMolded = !!fighter.molded;
   // かびが取れるか: 消費期限(useByMs)より手前に戻れば、かびは取れる
@@ -274,7 +274,7 @@ function givePresentToFighter(fighter: Fighter, kind: string): boolean {
     }
     if (result.growthAmount > 0) parts.push(`${def.statLabel}が ${result.growthAmount} あがった！`);
     if (result.extendedMinutes > 0) parts.push(`期限が ${result.extendedMinutes}分 のびたよ`);
-    if (result.growthCapped && result.extendedMinutes > 0) parts.push(`(${def.statLabel}の育成は上限だよ)`);
+    if (result.growthCapped && result.extendedMinutes > 0) parts.push(`（${def.statLabel}の育成は上限だよ）`);
     showToast(parts.join(' '));
   } else if (result.unmolded) {
     fighter.molded = false;
@@ -301,7 +301,7 @@ function checkMoldedFighters(): void {
     fighter.molded = true;
     fighter.moldedFrom = fighter.typeRef ? fighter.typeRef.name : fighter.name;
     if (typeof showToast === 'function') {
-      showToast(`${escapeHtml(fighter.name)}は かびてしまった…！ プレゼントをあげると もどるかも`, { duration: 4200 });
+      showToast(`${escapeHtml(fighter.name)}は かびてしまった……！ プレゼントをあげると もどるかも`, { duration: 4200 });
     }
   }
 }
@@ -376,10 +376,10 @@ function getFreshnessDeadlineText(fighter: Fighter): string {
   const status = getFreshnessStatus(fighter);
   const type = getDeadlineType(fighter);
   if (status === FRESHNESS_STATUS.SPOILED) {
-    return type === 'use' ? '消費期限切れ(食べると危険)' : '傷んでいる(食べると危険)';
+    return type === 'use' ? '消費期限切れ（食べると危険）' : '傷んでいる（食べると危険）';
   }
   if (status === FRESHNESS_STATUS.EXPIRED && type === 'best') {
-    return '賞味期限切れ(食べても安全・味は落ちる)';
+    return '賞味期限切れ（食べても安全・味は落ちる）';
   }
   const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
   const table = FRESHNESS_TABLE[name!]!;
@@ -388,7 +388,7 @@ function getFreshnessDeadlineText(fighter: Fighter): string {
   const mult = getFreshnessDecayMult(fighter);
   const realRemainMs = mult > 0 ? remainMs / mult : remainMs;
   const label = type === 'use' ? '消費期限' : '賞味期限';
-  const note = mult > 0 && mult < 1 ? '(冷蔵中)' : (mult > 1 ? '(暑さで早まる)' : '');
+  const note = mult > 0 && mult < 1 ? '（冷蔵中）' : (mult > 1 ? '（暑さで早まる）' : '');
   return `${label}まで あと${formatDeadlineDuration(realRemainMs)}${note}`;
 }
 
@@ -440,9 +440,9 @@ function getFreshnessQuality(fighter: Fighter): FreshnessQuality | null {
   }
   if (status === FRESHNESS_STATUS.EXPIRED) {
     if (type === 'best') {
-      return { phase: 'stale', atkMult: FRESHNESS_EXPIRED_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.stale, note: '味が落ちた(こうげき-10%・食べる力は半分)' };
+      return { phase: 'stale', atkMult: FRESHNESS_EXPIRED_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.stale, note: '味が落ちた（こうげき-10%・食べる力は半分）' };
     }
-    return { phase: 'aging', atkMult: 1, eatMult: FRESHNESS_EAT_MULT.aging, note: '新鮮ボーナスは おわり(食べる力 85%)' };
+    return { phase: 'aging', atkMult: 1, eatMult: FRESHNESS_EAT_MULT.aging, note: '新鮮ボーナスは おわり（食べる力 85%）' };
   }
   // ここから新鮮(FRESH)。追熟する食材だけ「食べ頃」がある
   const ripening = getRipening(fighter);
@@ -450,15 +450,15 @@ function getFreshnessQuality(fighter: Fighter): FreshnessQuality | null {
     const elapsed = fighter.freshnessElapsedMs || 0;
     if (elapsed < ripening.peakStartMs) {
       const wait = formatDeadlineDuration(freshnessRealMs(fighter, ripening.peakStartMs - elapsed));
-      return { phase: 'unripe', atkMult: 1, eatMult: FRESHNESS_EAT_MULT.unripe, note: `まだ固い…あと${wait}で食べ頃(いま食べると力は7割)` };
+      return { phase: 'unripe', atkMult: 1, eatMult: FRESHNESS_EAT_MULT.unripe, note: `まだ固い……あと${wait}で食べ頃（いま食べると力は7割）` };
     }
     if (elapsed < ripening.peakEndMs) {
       const left = formatDeadlineDuration(freshnessRealMs(fighter, ripening.peakEndMs - elapsed));
-      return { phase: 'peak', atkMult: FRESHNESS_PEAK_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.peak, note: `食べ頃！ こうげき+15%・食べると力が1.5倍(あと${left})` };
+      return { phase: 'peak', atkMult: FRESHNESS_PEAK_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.peak, note: `食べ頃！ こうげき+15%・食べると力が1.5倍（あと${left}）` };
     }
-    return { phase: 'overripe', atkMult: FRESHNESS_FRESH_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.overripe, note: '熟しすぎ…そろそろ 傷みはじめる(こうげき+5%)' };
+    return { phase: 'overripe', atkMult: FRESHNESS_FRESH_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.overripe, note: '熟しすぎ……そろそろ 傷みはじめる（こうげき+5%）' };
   }
-  return { phase: 'fresh', atkMult: FRESHNESS_FRESH_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.fresh, note: '新鮮ボーナス こうげき+5%(食べる力は満額)' };
+  return { phase: 'fresh', atkMult: FRESHNESS_FRESH_ATK_MULT, eatMult: FRESHNESS_EAT_MULT.fresh, note: '新鮮ボーナス こうげき+5%（食べる力は満額）' };
 }
 
 /** 現在の鮮度状態に応じたATK倍率を返す(通常攻撃・とくぎのダメージ計算に掛ける) */

@@ -34,7 +34,7 @@ check('スタッフロール: PeriTune表記', ending.includes('BGM: PeriTune（
 check('スタッフロール: 旧ラスボス曲の表記が残っていない', !ending.includes(LASTBOSS));
 check('あそびかた: MusMus表記', indexHtml.includes(MUSMUS));
 check('あそびかた: さくら紅葉表記', indexHtml.includes(SAKURA));
-check('あそびかた: PeriTune表記', indexHtml.includes('BGM: PeriTune（https://peritune.com/）'));
+check('あそびかた: PeriTune表記', indexHtml.includes('PeriTune（https://peritune.com/）'));
 check('README: MusMus表記', readme.includes(MUSMUS));
 check('README: さくら紅葉表記', readme.includes(SAKURA));
 check('README: PeriTune表記', readme.includes('BGM: PeriTune（https://peritune.com/）'));

@@ -1783,7 +1783,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       const destInfo = (typeof (window as any).getStageLoadingInfo === 'function')
         ? (window as any).getStageLoadingInfo(destStageNo) : null;
       (window as any).showTransitionLoading('stage', {
-        title: `${destInfo ? destInfo.name : '？？？'}へ移動中…`,
+        title: `${destInfo ? destInfo.name : '？？？'}へ移動中……`,
         tipContext: { kind: 'stage', species: destInfo ? destInfo.species : [] },
       });
       (window as any).hideTransitionLoading();
@@ -2239,7 +2239,7 @@ function openIslandOverlay() {
   // 探索中の消耗はステージ内だけの駆け引きになり、島は休憩の拠点になる。
   if (typeof healPartyFully === 'function' && healPartyFully()) {
     if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
-    showToast('❤ 島にもどって、なかま全員の HP・MP が かんぜんかいふくした！');
+    showToast('❤ 島にもどって、みかた全員の HP・MP が かんぜんかいふくした！');
     if (typeof saveGame === 'function') saveGame(false);
     // 2026/12/09 追加(実機指摘): 回復したことが見た目で分かるよう、主人公の
     // 回復モーションと緑の光の粒をトーストと同じタイミングで出す。
@@ -2504,7 +2504,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     102: 'ステージ11をクリアすると解放されます',
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
-    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}ぴき あげると解放されます`,
+    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}匹 あげると解放されます`,
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -2626,7 +2626,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const descriptions: Record<number, string> = {
     101: 'カビ海賊の難破船を探索して、船長を倒そう。腐った食材を武器にする海賊団が、船長室への道をふさいでいる。甲板から船内へ、順に進んでいこう。',
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう。古倉庫に眠っていた食材たちが次々に立ちはだかってくる。期限を見ながら、奥の在庫まで一掃しよう。',
-    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわい敵が潜んでいる。',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわいてきが潜んでいる。',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう。冷凍食材が漂う回廊では、アイスの精たちが中央管制室を守っている。重力の渦に乗って、奥へ進もう。',
     105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
@@ -2646,7 +2646,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       : 'linear-gradient(135deg, #33485c, #121820)';
     scenePreview.classList.toggle('has-image', !!diorama);
     scenePreview.innerHTML = unlocked
-      ? `<span>敵編成プレビュー / ${names[stageNo]}</span>`
+      ? `<span>てき編成プレビュー / ${names[stageNo]}</span>`
       : '<span>🔒 ？？？</span>';
   }
   const previewHero = document.getElementById('stage-preview-hero');
@@ -2667,13 +2667,13 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     104: 'いちごかき氷の精 / ソフトクリームスライム',
     105: 'さけにぎり坊や / まぐろ一太刀',
   };
-  setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター: Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
+  setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター： Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
   if (mapLabelEl) mapLabelEl.textContent = unlocked ? (names[stageNo] ?? '探索マップ') : '？？？';
   if (enemyListEl) {
     enemyListEl.innerHTML = unlocked
-      ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表敵' : '道中にも出現'}</small></span>`).join('')
+      ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表のてき' : '道中にも出現'}</small></span>`).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
   // 未解放のうちは詳細の説明もカードと同じ目的1行だけにする
@@ -2723,7 +2723,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
     101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
-    103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
+    103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわいてきが潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
     105: { mood: 'タケオに魚をあげすぎて、海の魚たちがうらみを持って集まってきた。', hint: 'さけにぎり坊や・まぐろ一太刀・えびフライ兵士を越えて、ギョロリ大王を鎮めよう。' },
   };
@@ -3530,7 +3530,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       ? uniqueIndices.slice(0, 5).map((idx: number, index: number) => {
           const enemy = enemyTypes[idx];
           const name = enemy?.name || '？？？';
-          const role = index < 2 ? '代表敵' : '道中にも出現';
+          const role = index < 2 ? '代表てき' : '道中にも出現';
           return `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${role}</small></span>`;
         }).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
@@ -3564,7 +3564,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const titleNameEl = document.getElementById('stage-detail-name');
   if (titleNameEl) {
     titleNameEl.textContent = !st.unlocked
-      ? `ステージ${st.no} (未解放)`
+      ? `ステージ${st.no} （未解放）`
       : sailDiscoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`;
   }
 
@@ -3583,7 +3583,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       lvBadgeEl.style.display = 'inline-flex';
     }
     if (monsterLvEl) {
-      monsterLvEl.textContent = `登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
+      monsterLvEl.textContent = `登場モンスター： Lv.${lv.minLv}〜${lv.maxLv}`;
       monsterLvEl.style.display = 'inline-flex';
     }
   } else {
@@ -3614,7 +3614,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
               : '<span class="readiness-nutrition empty">栄養：出発前に食べると総攻撃が変わるよ</span>'
         : '';
       readinessEl.className = warnings.length ? 'has-warning' : 'ready';
-      readinessEl.innerHTML = `<strong>出発前チェック (平均Lv.${avgLevel})</strong>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備完了！</span>'}${nutritionLine}`;
+      readinessEl.innerHTML = `<strong>出発前チェック （平均Lv.${avgLevel}）</strong>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備完了！</span>'}${nutritionLine}`;
       readinessEl.style.display = 'flex';
     } else {
       readinessEl.style.display = 'none';
@@ -3708,7 +3708,7 @@ function prepareStageEntryDeparture(): boolean {
     }
     const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
       ? getStomachDepletedHelpMessage()
-      : '胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう';
+      : '胃袋が空っぽ……ボックスの子を食べるか、非常食で満たそう';
     showToast(helpMsg);
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return false;
@@ -4099,8 +4099,8 @@ function selectExStage(exIdx: number, tileEl: any) {
     // 2026/10/23 変更: 証が足りないときは、どうすれば手に入るかも書く
     if (exDescEl) {
       exDescEl.textContent = stageProofs >= EX_STAGE_PROOF_COST
-        ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(いま ${stageProofs}こ もっている)`
-        : `証が たりないよ(いま ${stageProofs}こ)。ステージを クリアすると 証が もらえる`;
+        ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ（いま ${stageProofs}こ もっている）`
+        : `証が たりないよ（いま ${stageProofs}こ）。ステージを クリアすると 証が もらえる`;
     }
     if (btnExStageAction) {
       btnExStageAction.textContent = '証をささげて解放する';
@@ -4161,7 +4161,7 @@ function updateExStageSelectProgressUI() {
       ? `ステージ11まで あと${remain}体`
       : 'ステージ11が まもなく解放されます';
   }
-  el.textContent = `解放: ${unlockedCount}/${EX_STAGES.length}　クリア: ${clearedCount}/${EX_STAGES.length}　${stage11Text}`;
+  el.textContent = `解放： ${unlockedCount}/${EX_STAGES.length} クリア： ${clearedCount}/${EX_STAGES.length} ${stage11Text}`;
 }
 
 function openExStageSelectScreen() {

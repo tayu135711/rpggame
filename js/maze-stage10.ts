@@ -538,13 +538,13 @@ function updateAltarInfoPanel(nearIdx: number | null) {
     } else {
       status = '鍵がかかっている'; action = `証が たりない（ステージを クリアすると 証が もらえる）`;
     }
-    html = `<div class="altar-info-name">試練${nearIdx + 1}　${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status">　${status}</span></div>`
+    html = `<div class="altar-info-name">試練${nearIdx + 1} ${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status"> ${status}</span></div>`
          + `<div class="altar-info-action">${action}</div>`
-         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ ／ ${getAltarGoalText()}</div>`;
   } else {
-    html = `<div class="altar-info-name">試練の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
+    html = `<div class="altar-info-name">試練の祭壇<span class="altar-info-status"> 証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
          + `<div class="altar-info-action">鳥居に ちかづいて ${interactKeyLabel()} で しらべよう</div>`
-         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ ／ ${getAltarGoalText()}</div>`;
   }
   if (html !== altarInfoLastHtml) { el.innerHTML = html; altarInfoLastHtml = html; }
   el.style.display = 'block';
@@ -603,7 +603,7 @@ function openAltarGatePrompt(exIdx: number) {
   let label, desc, action;
 
   if (st.unlocked) {
-    label = st.cleared ? `${ex.name}に もう一度 いどみますか？` : `${ex.name}が まちうけている…！ いどみますか？`;
+    label = st.cleared ? `${ex.name}に もう一度 いどみますか？` : `${ex.name}が まちうけている……！ いどみますか？`;
     desc  = 'かてば きんの たからばこが てにはいる';
     // 2026/12/04 移植時調整: 旧ラインでは「試練の間」に入る時に神様の一言が出た。現行には試練の間が
     // 無いため、祭壇の鳥居から挑戦する時(アリーナ入場直後)に声が響く形にした。
@@ -611,10 +611,10 @@ function openAltarGatePrompt(exIdx: number) {
     action = () => { enterExArena(exIdx); showAltarGodTrialLine(); };
   } else if (stageProofs >= EX_STAGE_PROOF_COST) {
     label = `証を${EX_STAGE_PROOF_COST}つ ささげて「EX${exIdx + 1}（ステージ${ex.baseStage}のボスの強化版）」を かいほうしますか？`;
-    desc  = `のこりの証: ${stageProofs}こ (一度かいほうすれば ずっと挑戦できます)`;
+    desc  = `のこりの証： ${stageProofs}こ （一度かいほうすれば ずっと挑戦できます）`;
     action = () => unlockExStage(exIdx);
   } else {
-    showToast('証が たりない…ステージを クリアして 手に入れよう');
+    showToast('証が たりない……ステージを クリアして 手に入れよう');
     return;
   }
 
@@ -628,7 +628,7 @@ function openAltarGatePrompt(exIdx: number) {
 
 /** 証を1つ消費してEXステージを解放する(以後ずっと解放されたまま) */
 function unlockExStage(exIdx: number) {
-  if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない…'); return; }
+  if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない……'); return; }
   const ex = EX_STAGES[exIdx];
   const st = exStageState[exIdx];
   if (!ex || !st) return;

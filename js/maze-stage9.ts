@@ -131,7 +131,7 @@ function updateStage9CrestPuzzle(): void {
       if (result.complete) {
         stage9CrestChestSpawned = true;
         spawnChest(-5.4, 7.2, false, 'stage9-crest-cache');
-        showToast('三つの紋章が共鳴した！入口に隠し宝箱が現れた');
+        showToast('三つの紋章が共鳴した！ 入口に隠し宝箱が現れた');
       } else {
         showToast(`${position.label}の紋章が光った`);
       }
@@ -140,7 +140,7 @@ function updateStage9CrestPuzzle(): void {
 
     if (now > stage9CrestHintUntil) {
       stage9CrestHintUntil = now + 2200;
-      showToast(`${position.label}の紋章。Zで調べる`);
+      showToast(`${position.label}の紋章。${interactPressLabel()} 調べる`);
     }
     return;
   }
@@ -205,7 +205,7 @@ function setupStage9() {
 
     spawnBossGate(0, -6, {
       kind: 'stairs',
-      label: 'カニ衛兵隊長・壱が 立ちふさがる…！ すすみますか？',
+      label: 'カニ衛兵隊長・壱が 立ちふさがる……！ すすみますか？',
       desc:  'ここから先は、たおすまで もどれません',
       nextAction: () => setupStage9Arena(1),
     });
@@ -276,7 +276,7 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
         // タケオを撃破 → 短い会話をはさんでから、本物のボスゲート(カニロード)を出す
         const openFinalGate = () => {
           spawnBossGate(0, -(STAGE9_ARENA_HALF - 3), {
-            label: 'カニロードが 待ちうけている…！ すすみますか？',
+            label: 'カニロードが 待ちうけている……！ すすみますか？',
             desc:  'この先に入ると、たおすまで もどれません',
           });
         };
@@ -302,7 +302,7 @@ function spawnStage9NextGate(next: 2 | 3 | 4) {
   };
   spawnBossGate(0, -(STAGE9_ARENA_HALF - 3), {
     kind: 'stairs',
-    label: `${labels[next]}が 立ちふさがる…！ すすみますか？`,
+    label: `${labels[next]}が 立ちふさがる……！ すすみますか？`,
     desc:  'ここから先は、たおすまで もどれません',
     nextAction: () => setupStage9Arena(next),
   });

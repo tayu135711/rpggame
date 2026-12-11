@@ -239,7 +239,7 @@ function openLookoutSurvey(): void {
     lines.push({ name: '', text: `いま ひろえそうな ものが ${now.length}か所 ある！ 光の柱が たっているところだ。（${now.map(d => d.name).join('、')}）` });
     now.forEach(def => createIslandBeam(def.pos.x, def.pos.z, def.color, LOOKOUT_BEAM_SECONDS, 'lookout', def));
   } else if (later.length) {
-    const when = (d: IslandDiscoveryDef) => d.time === 'morning' ? '朝(5〜10時)' : '夜(18〜5時)';
+    const when = (d: IslandDiscoveryDef) => d.time === 'morning' ? '朝（5〜10時）' : '夜（18〜5時）';
     lines.push({ name: '', text: `いまは ひろえるものが 見あたらない。${later.map(d => `${when(d)}に ${d.name}`).join('、')}が 見つかりそうだ。` });
   } else {
     lines.push({ name: '', text: '島の ひろいものは ぜんぶ ひろったようだ。いい景色だ。' });

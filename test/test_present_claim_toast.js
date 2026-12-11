@@ -121,7 +121,7 @@ async function main() {
       claimResponse: { status: 200, body: { payloadJson: JSON.stringify({ coins: 400 }) } },
     });
     await api.onlineClaimPresent({ id: 'p2' });
-    check('受け取りトーストが出る', toasts.some(t => t.includes('コイン400を受け取りました')), toasts.join(' / '));
+    check('受け取りトーストが出る', toasts.some(t => t.includes('コイン 400を受け取りました')), toasts.join(' / '));
     const saved = JSON.parse(store.get('capture_rpg_save_v1'));
     check('コインが付与される', saved.coins === 500, String(saved.coins));
     check('セーブ側に付与記録が残る', (saved.claimedPresentIds || []).includes('p2'));

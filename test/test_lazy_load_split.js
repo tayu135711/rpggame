@@ -87,7 +87,7 @@ check('リサイズの resizeBattleCanvas は存在確認してから呼ぶ',
   legacyMainSrc.includes("typeof window.resizeBattleCanvas === 'function'"));
 const modalSrc = read('js/modal-manager.ts');
 check("遷移ローディングに 'start'(ゲームの準備中) がある",
-  modalSrc.includes("start: { title: 'ゲームの準備中…'"));
+  modalSrc.includes("start: { title: 'ゲームの準備中……'"));
 
 // ---------- (3) jsdom 機能チェック ----------
 console.log('\n[後読み分割: jsdom 機能チェック]');

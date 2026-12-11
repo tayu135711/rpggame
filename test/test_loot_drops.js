@@ -317,9 +317,9 @@ console.log('\n[loot-drops] 戦闘ドロップの抽選 (実関数の振る舞�
 
   randVal = 0; dropFn(mob('チョコドロップ'));
   check('対象種を倒して抽選に当たれば入手し、表示行が積まれる', grantedKeys.length === 1 && drops.some(l => l.includes('カカオのかけら')));
-  check('初入手のときは図鑑記録の行も積まれる', drops.some(l => l.includes('図鑑')));
+  check('初入手のときは図鑑記録の行も積まれる', drops.some(l => l.includes('ずかん')));
   randVal = 0; dropFn(mob('大福おばけ'));
-  check('2種目も落とす (図鑑記録の行は種ごとに初回だけ)', grantedKeys.length === 2 && drops.filter(l => l.includes('図鑑')).length === 2);
+  check('2種目も落とす (図鑑記録の行は種ごとに初回だけ)', grantedKeys.length === 2 && drops.filter(l => l.includes('ずかん')).length === 2);
   randVal = 0.99; dropFn(mob('チョコドロップ'));
   check('抽選に外れたら何も起きない', grantedKeys.length === 2);
   randVal = 0; dropFn(mob('スライム'));

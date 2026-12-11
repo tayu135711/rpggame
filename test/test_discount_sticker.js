@@ -128,7 +128,7 @@ function drawSticker(tier) {
 {
   const { mesh, rec } = drawSticker('30');
   const texts = rec.texts.map((t) => t.text);
-  check('3割引きのシール: 「３割引き」の文字がある', texts.includes('３割引き'));
+  check('3割引きのシール: 「3割引き」の文字がある', texts.includes('3割引き'));
   check('3割引きのシール: 「EXP 3000％」の文字がある', texts.includes('EXP 3000％'));
   check('3割引きのシール: 「表示価格より」の文字がある', texts.includes('表示価格より'));
   check('3割引きのシール: 赤い丸がある(半径96の円弧・赤)', rec.arcs.some((a) => a.r === 96 && a.fillStyle === '#e73632'));
@@ -142,7 +142,7 @@ function drawSticker(tier) {
   const texts = rec.texts.map((t) => t.text);
   check('半額のシール: 「半額」の文字がある', texts.includes('半額'));
   check('半額のシール: 「EXP 5000％」の文字がある', texts.includes('EXP 5000％'));
-  check('半額のシール: 「３割引き」の文字は無い', !texts.includes('３割引き'));
+  check('半額のシール: 「3割引き」の文字は無い', !texts.includes('3割引き'));
   check('半額のシール: 青い丸がある(半径96の円弧・青)', rec.arcs.some((a) => a.r === 96 && a.fillStyle === '#1d4ed8'));
   check('半額のシール: 3割引きと丸の色が違う', rec.arcs.some((a) => a.fillStyle === '#1d4ed8'));
   check('半額のシール: ギザギザは3割引きと同じ黄色', rec.fills.includes('#ffe14d'));
@@ -267,15 +267,15 @@ console.log('--- 戦闘側 ---');
 check('戦闘の経験値倍率がヘルパー経由(2か所: 撃破時と捕獲時)',
   (battleSrc.match(/window\.getDiscountStickerExpMult\(e\)/g) || []).length === 2);
 check('撃破時のログが種類別(3割引き3000% / 半額5000%)',
-  battleSrc.includes("log(`${e.discountTier === '50' ? '半額' : '３割引き'}！ 経験値${rareExpMult * 100}％！`)"));
+  battleSrc.includes("log(`${e.discountTier === '50' ? '半額' : '3割引き'}！ 経験値${rareExpMult * 100}％！`)"));
 check('捕獲時のログが種類別(半額個体/3割引き個体)',
-  battleSrc.includes("log(`${e.discountTier === '50' ? '半額' : '３割引き'}個体だった"));
+  battleSrc.includes("log(`${e.discountTier === '50' ? '半額' : '3割引き'}個体だった"));
 check('捕獲で★5確定は変わらない(rollFloor(5))',
   /e\.isDiscountSticker\s*\n?\s*\? rollFloor\(5\)/.test(battleSrc));
 check('鮮度が2.5倍速で悪くなるのは変わらない',
   /if \(e\.isDiscountSticker\) captured\.freshnessDecayMult = 2\.5/.test(battleSrc));
 check('3割引きの旧ログ文面が残っている箇所は無い(種類別に置き換え済み)',
-  !battleSrc.includes("log('３割引き！ 経験値3000％！')"));
+  !battleSrc.includes("log('3割引き！ 経験値3000％！')"));
 
 // ---------- CSS ----------
 console.log('--- CSS ---');

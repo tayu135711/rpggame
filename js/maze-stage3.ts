@@ -247,7 +247,7 @@ function setupStage3Floor1(): void {
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
-    resetExploration(grid, 'ステージ3 (1かい)');
+    resetExploration(grid, 'ステージ3 （1かい）');
 
     // 赤・黄・緑の「色」を集めると、メイン進行とは別の隠しパーラーが開く。
     // 2026/12/09 変更(迷宮再設計 Phase 2): 色は順番パズル (あか→きいろ→みどり)。
@@ -382,7 +382,7 @@ function setupStage3Floor1(): void {
           if (typeof window.showDialogueOnce === 'function') {
             window.showDialogueOnce('stage3-f1-fruit-memo', [
               { name: '', text: 'フルーツの棚を見つけた！ 島に飾れる家具だ。' },
-              { name: '', text: '栄養メモ: ビタミンは体の調子を整える。果物にたくさん入っているよ。' },
+              { name: '', text: '栄養メモ： ビタミンは体の調子を整える。果物にたくさん入っているよ。' },
               {
                 choiceTitle: 'フルーツの棚のメモ',
                 choice: [
@@ -644,7 +644,7 @@ function setupStage3Floor2(): void {
     if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
     const ledgerGrid = cloneMazeGrid(grid);
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
-    resetExploration(grid, 'ステージ3 (2かい)');
+    resetExploration(grid, 'ステージ3 （2かい）');
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 

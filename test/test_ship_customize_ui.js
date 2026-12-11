@@ -87,7 +87,7 @@ check('帆のひとことは帆に触れる', sailLine.includes('しましま帆
 const hullLine = ctx.shipPartsCommentFor('hull');
 check('船体のひとことは帆のひとことと違う', hullLine !== sailLine, hullLine);
 const flagLine0 = ctx.shipPartsCommentFor('flag');
-check('旗未選択のひとことは図鑑に触れる', flagLine0.includes('図鑑'), flagLine0);
+check('旗未選択のひとことは図鑑に触れる', flagLine0.includes('ずかん'), flagLine0);
 check('旗に図鑑登録キャラを選べる', ctx.setShipFlagChar('いちごスライム') === true);
 const flagLine1 = ctx.shipPartsCommentFor('flag');
 check('旗選択後のひとことはキャラ名に触れる', flagLine1.includes('いちごスライム'), flagLine1);

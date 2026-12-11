@@ -326,11 +326,11 @@ function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   // 2026/12/10 変更(ユーザーの実機指摘): 海のお宝の返事3択は外し、獲得行だけ残す
   if (typeof showDialogue === 'function') {
     showDialogue([
-      { name: '海のお宝', text: `お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた${bonusCoins > 0 ? `（完璧な引き上げボーナス +${bonusCoins}G！）` : ''}` },
+      { name: '海のお宝', text: `お宝を 引き上げた！ ${coins}コイン${extras ? 'と' + extras : ''}を 手に入れた${bonusCoins > 0 ? `（完璧な引き上げボーナス +${bonusCoins}コイン！）` : ''}` },
       
     ]);
   } else if (typeof showToast === 'function') {
-    showToast(`お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた`);
+    showToast(`お宝を 引き上げた！ ${coins}コイン${extras ? 'と' + extras : ''}を 手に入れた`);
   }
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -1378,7 +1378,7 @@ const SAIL_BIG_SHIP_RADIUS = 5.8;
 const SAIL_BIG_PRESENCE_ENTER = 58;
 const SAIL_BIG_PRESENCE_EXIT = 74;
 /** 気配に気づいたときの主人公のセリフ */
-const SAIL_BIG_PRESENCE_LINE = '……大気があれている。でかい船がいる…！';
+const SAIL_BIG_PRESENCE_LINE = '……大気があれている。でかい船がいる……！';
 
 /** 海域の敵船編成定義を引く */
 function sailSeaEnemyAreaDef(areaId: number): SailSeaEnemyAreaDef {
@@ -4514,7 +4514,7 @@ function sailReturnToPort(): void {
       if (typeof (window as any).showTransitionLoading === 'function'
         && typeof (window as any).hideTransitionLoading === 'function') {
         (window as any).showTransitionLoading('stage', {
-          title: '島へ帰る…',
+          title: '島へ帰る……',
           tipContext: { kind: 'sea' },
         });
         (window as any).hideTransitionLoading();
@@ -4583,14 +4583,14 @@ function sailTravelThroughGate(gate: SailGateDef): void {
         if (typeof (window as any).showTransitionLoading === 'function'
           && typeof (window as any).hideTransitionLoading === 'function') {
           (window as any).showTransitionLoading('stage', {
-            title: `${sailAreaById(gate.toAreaId).name}へ移動中…`,
+            title: `${sailAreaById(gate.toAreaId).name}へ移動中……`,
             tipContext: { kind: 'sea' },
           });
           loadingShown = true;
           (window as any).hideTransitionLoading(() => {
             sailTransitioning = false;
             if (typeof showToast === 'function') {
-              showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
+              showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った！`);
             }
             sailMaybeShowNewAreaDialogue(gate.toAreaId);
           });
@@ -4603,7 +4603,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
       sailFadeFromBlack(450);
     }
     if (!loadingShown && typeof showToast === 'function') {
-      showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
+      showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った！`);
     }
     if (!loadingShown) sailMaybeShowNewAreaDialogue(gate.toAreaId);
   }, 380);
@@ -4853,7 +4853,7 @@ function sailLandAtPort(port: SailPortDef): void {
           ? (window as any).getStageLoadingInfo(port.stageNo) : null;
         const destName = firstDiscovery ? '？？？' : (destInfo ? destInfo.name : '？？？');
         (window as any).showTransitionLoading('stage', {
-          title: `${destName}へ移動中…`,
+          title: `${destName}へ移動中……`,
           // 初回発見では種族別の豆知識も出さない(敵の顔ぶれを先に明かさない)。
           tipContext: { kind: 'sea', species: firstDiscovery ? [] : (destInfo ? destInfo.species : []) },
         });
@@ -5107,7 +5107,7 @@ function sailRequestSeaFishing(spot: SailFishSpotDef): void {
     return;
   }
   if (sailFishingBaitCount() <= 0) {
-    if (typeof showToast === 'function') showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    if (typeof showToast === 'function') showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
   seaFishSpot = spot;
@@ -5123,7 +5123,7 @@ function sailStartSeaFishing(): void {
   if (!sailingActive || seaFishState !== 'idle' || !seaFishSpot) return;
   if (sailFishingRodTier() <= 0 || sailFishingBaitCount() <= 0) return;
   if (typeof (window as any).spendFishingBait === 'function' && !(window as any).spendFishingBait(1)) {
-    if (typeof showToast === 'function') showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    if (typeof showToast === 'function') showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
   const boat = sailBoat();
@@ -5703,7 +5703,7 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
               // 2026/12/09 追加(会話選択肢の拡大): 初回に影をまいたときは会話で喜びの返事を選ぶ
               if (typeof showDialogue === 'function') {
                 showDialogue([
-                  { name: '巨大な影', text: `影を まいた！ ごほうびに ${reward}G もらった` },
+                  { name: '巨大な影', text: `影を まいた！ ごほうびに ${reward}コイン もらった` },
                   {
                     choiceTitle: '巨大な影への へんじ',
                     choicePrompt: 'なんて言う？',
@@ -5723,7 +5723,7 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
                     ],
                   },
                 ]);
-              } else if (typeof showToast === 'function') showToast(`影を まいた！ ごほうびに ${reward}G もらった`);
+              } else if (typeof showToast === 'function') showToast(`影を まいた！ ごほうびに ${reward}コイン もらった`);
             } else if (typeof showToast === 'function') {
               showToast('影を まいた！');
             }
@@ -5775,9 +5775,9 @@ function sailLandOnTurtle(): void {
     if (typeof window.addCompostBerries === 'function') window.addCompostBerries(5);
     if (typeof window.addCompostNuts === 'function') window.addCompostNuts(5);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-    if (typeof showToast === 'function') showToast(`甲羅の島に 上陸した！ 宝物 ${reward}G と 野いちご・木の実を 見つけた`);
+    if (typeof showToast === 'function') showToast(`甲羅の島に 上陸した！ 宝物 ${reward}コイン と 野いちご・木の実を 見つけた`);
   } else {
-    if (typeof showToast === 'function') showToast('甲羅の島で ひとやすみした。なかま全員 かんぜんかいふく！');
+    if (typeof showToast === 'function') showToast('甲羅の島で ひとやすみした。みかた全員 かんぜんかいふく！');
   }
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cure === 'function') (window as any).SFX.cure();
   // 2026/12/10 追加(お宝地図): 甲羅の島への初上陸で t3b の地図
@@ -6356,7 +6356,7 @@ function updateSailing(dt: number): void {
         sailHullHitCooldownUntil = sailTime + 1.5;
         sailSpeed *= 0.35;
         if (typeof SFX !== 'undefined' && typeof (SFX as any).shipCrash === 'function') (SFX as any).shipCrash();
-        if (typeof showToast === 'function') showToast(`岩にぶつかった！ 船が傷んだ (船体 ${sailHullHp}%)`);
+        if (typeof showToast === 'function') showToast(`岩にぶつかった！ 船が傷んだ （船体 ${sailHullHp}%）`);
         sailApplyHullDamageVisual(boat);
         if (typeof saveGame === 'function') saveGame(false);
       }
@@ -6391,7 +6391,7 @@ function updateSailing(dt: number): void {
       sailGateToastAt = now;
       const need = sailAreaById(near.closed.gate.toAreaId).unlockStageNo;
       if (typeof showToast === 'function') {
-        showToast(`この先の「${near.closed.gate.label}」は まだ開いていない…… (ステージ${need}を 解放すると 進めるよ)`);
+        showToast(`この先の「${near.closed.gate.label}」は まだ開いていない…… （ステージ${need}を 解放すると 進めるよ）`);
       }
     }
   }

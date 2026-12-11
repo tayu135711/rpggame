@@ -194,7 +194,7 @@ life(`renderCookingModal()`);
 const cookingStatus = lifeElements.get('cooking-status').textContent;
 check('料理の画面で魚の内訳と素材が見える',
   cookingStatus.includes('タイ×2') && cookingStatus.includes('ブリ×1')
-  && cookingStatus.includes('料理の素材: やさい×3・ハーブ×2・野いちご×1・木の実×0')
+  && cookingStatus.includes('料理の素材： やさい×3・ハーブ×2・野いちご×1・木の実×0')
   && !cookingStatus.includes('料理当番'));
 
 // (7) 実り交換は削除され、おまつりへの導線は無い (実り自体はプレゼント育成等で残る)

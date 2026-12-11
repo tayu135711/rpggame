@@ -274,7 +274,7 @@ async function executeAllOutAttack(
   battleActionVariant = 'wide';
   battleCameraActionLocked = true; // ワイド画面に固定する演出中は自動リセットを止める
   if (typeof window.setBattleActionStatus === 'function') window.setBattleActionStatus('なかまみんなで攻撃中！');
-  else log('パーティ ぜんいんの こうげき！');
+  else log('パーティ 全員の こうげき！');
   await wait(460); // カメラが切り替わってから一拍おいて攻撃を始める
   if (!battleState) {
     battleActionVariant = 'default';
@@ -505,7 +505,7 @@ function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): Ski
       role: 'attack',
       name: (fighter.typeRef!.moveName as string) || `${fighter.name}の とくぎ`,
       // 2026/10/08 変更: 味方になった後の説明が野生時と違う技(allyUltimateDesc)はそちらを優先する
-      desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき ぜんいんに、野生時と おなじ 必殺の 全体こうげき！`,
+      desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき 全員に、野生時と おなじ 必殺の 全体こうげき！`,
       aoe: true, // 2026/10/08 追加: 説明は「てき ぜんいん」なのに、パネルの対象ラベルが「敵1体」になっていた
       mpCost: (baseSkill && baseSkill.mpCost) || 12,
     };
@@ -550,9 +550,9 @@ window.getFighterSecondSkillInfo = getFighterSecondSkillInfo;
  *  taunt=自分 / target:'single'=味方1体 / それ以外の回復・バフ・復活=味方全体)
  */
 function getSkillTargetLabel(skill: SkillDef): string {
-  if (skill.aoe) return '敵全体';
-  if (skill.role === 'debuff') return skill.target === 'all' ? '敵全体' : '敵1体';
-  if (skill.role === 'attack') return '敵1体';
+  if (skill.aoe) return 'てき全体';
+  if (skill.role === 'debuff') return skill.target === 'all' ? 'てき全体' : 'てき1体';
+  if (skill.role === 'attack') return 'てき1体';
   if (skill.role === 'taunt') return '自分';
   if (skill.target === 'single') return '味方1体';
   return '味方全体';
@@ -626,7 +626,7 @@ function renderSkillPanel(): void {
   // 2026/12/09 修正(実機動画の指摘対応): 「【対象：〇〇】」の途中で折り返さないよう、
   // 対象の部分だけ改行しない span に入れる
   if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>`;
-  if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
+  if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
   renderSkillChoiceList();
@@ -674,7 +674,7 @@ if (btnSkillUse) {
     if (!skill) return;
     const mpCost = (skill && skill.mpCost) || 0;
     if ((fighter.mp || 0) < mpCost) {
-      log(`<span style="color:var(--red);">MPが たりない！ (のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost})</span>`);
+      log(`<span style="color:var(--red);">MPが たりない！ （のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost}）</span>`);
       return;
     }
     const override = skillPanelSkillOverride;
@@ -751,11 +751,11 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)}は ${preImpairment.reasonText}</span>`);
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
     await wait(500);
     return;
   }
-  if (preImpairment && preImpairment.flavorText) log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preImpairment.flavorText}</span>`);
+  if (preImpairment && preImpairment.flavorText) log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)} は ${preImpairment.flavorText}</span>`);
 
   // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
   // 対象の有効判定は演出の前に行う(行動は順番に実行されるため、演出中に状態は変わらない)。
@@ -899,7 +899,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
-    if (buffTargets.length > 0) log(`<span style="color:var(--red);">${buffWho ? `${buffWho} の` : 'みかた全員の'} こうげき力が 上がった！</span>`);
+    if (buffTargets.length > 0) log(`<span style="color:var(--red);">${buffWho ? `${buffWho} の` : 'みかた全員の'} こうげきりょくが 上がった！</span>`);
   }
   if (skill.critBuffPct) {
     buffTargets.forEach(f => {
@@ -954,7 +954,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       fighter.defBuffMult = mergedSelfDef.mult;
       fighter.defBuffTurns = mergedSelfDef.turns;
     }
-    log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}が てきの こうげきを ひきつけた！</span>`);
+    log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)} が てきの こうげきを ひきつけた！</span>`);
   }
   // 2026/12/07 仕様変更: 単体デバフの対象もコマンド選択時の控えで決める(味方対象の補助は対象外)
   // 2026/12/10: 対象の有効判定で使った解決結果をそのまま使う
@@ -1036,23 +1036,23 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
     const bossResist = t.isBoss ? 0.5 : 1;
     if ((skill.confuseChance || 0) > 0 && Math.random() < (skill.confuseChance as number) * bossResist) {
       t.confuseTurns = skill.confuseTurns || 2;
-      log(`<span style="color:var(--purple);">${t.type.name}は こんらんした！</span>`);
+      log(`<span style="color:var(--purple);">${t.type.name} は こんらんした！</span>`);
     }
     if ((skill.angerChance || 0) > 0 && Math.random() < (skill.angerChance as number)) {
       t.angerTurns = skill.angerTurns || 2;
       t.angerAtkMult = 1.3;
-      log(`<span style="color:var(--red);">${t.type.name}は おこった！ こうげき力が 上がった！</span>`);
+      log(`<span style="color:var(--red);">${t.type.name} は おこった！ こうげきりょくが 上がった！</span>`);
     }
     if ((skill.glareChance || 0) > 0 && Math.random() < (skill.glareChance as number) * bossResist) {
       t.glareTurns = skill.glareTurns || 1;
-      log(`<span style="color:var(--dark);">${t.type.name}は にらまれて うごけなくなりそうだ！</span>`);
+      log(`<span style="color:var(--dark);">${t.type.name} は にらまれて うごけなくなりそうだ！</span>`);
     }
     if ((skill.poisonChance || 0) > 0 && Math.random() < (skill.poisonChance as number)) {
       t.dotTurns = skill.poisonTurns || 3;
       t.dotPctPerTurn = (skill.poisonPct || 0.06) * bossResist;
       t.dotLabel = 'どく';
       t.dotColorVar = '--defend';
-      log(`<span style="color:var(--defend);">${t.type.name}は 「どく」状態になった！</span>`);
+      log(`<span style="color:var(--defend);">${t.type.name} は 「どく」状態になった！</span>`);
     }
   });
 }
@@ -1093,12 +1093,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const preSkillImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preSkillImpairment && (preSkillImpairment.failed || preSkillImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)}は ${preSkillImpairment.reasonText}</span>`);
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preSkillImpairment.reasonText}</span>`);
     await wait(500);
     return;
   }
   if (preSkillImpairment && preSkillImpairment.flavorText) {
-    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preSkillImpairment.flavorText}</span>`);
+    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)} は ${preSkillImpairment.flavorText}</span>`);
   }
 
   fighter.mp = Math.max(0, (fighter.mp || 0) - ((skill && skill.mpCost) || 0));
@@ -1311,7 +1311,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
           if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'heal');
         }
       });
-      log('なかま全員が すこし かいふくした！'); updateAllyHpList();
+      log('みかた全員が すこし かいふくした！'); updateAllyHpList();
       // 2026/12/02 追加(音): 攻撃と同時に回復するとくぎも今まで無音だった。回復したときだけ回復音を鳴らす。
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     }
@@ -1348,7 +1348,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         if (fMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
       });
     }
-    log('<span style="color:var(--red);">なかま全員の こうげき力が 上がった！</span>');
+    log('<span style="color:var(--red);">みかた全員の こうげきりょくが 上がった！</span>');
   }
   if (skill.defBuffMult) {
     if (typeof window.getAllFighters === 'function') {
@@ -1364,7 +1364,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         if (fMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
       });
     }
-    log('<span style="color:var(--blue);">なかま全員が かたくなった！</span>');
+    log('<span style="color:var(--blue);">みかた全員が かたくなった！</span>');
   }
   if (skill.spdBuffMult) {
     if (typeof window.getAllFighters === 'function') {
@@ -1380,7 +1380,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         if (fMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
       });
     }
-    log('<span style="color:var(--purple);">なかま全員が すばやくなった！</span>');
+    log('<span style="color:var(--purple);">みかた全員が すばやくなった！</span>');
   }
 
   // 2026/12/10 追加(うに大王のとげの反撃): とくぎが当たった敵ごとに1回発動する
@@ -1447,7 +1447,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
     }
-    log('なかま全員の からだの へんかが もとにもどった！');
+    log('みかた全員の からだの へんかが もとにもどった！');
   }
 
   // 着弾のアップを少し見せてから通常のカメラへ戻る(カット割りが無いときは従来どおり)
@@ -1464,12 +1464,12 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   const preUltImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preUltImpairment && (preUltImpairment.failed || preUltImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)}は ${preUltImpairment.reasonText}</span>`);
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preUltImpairment.reasonText}</span>`);
     await wait(500);
     return;
   }
   if (preUltImpairment && preUltImpairment.flavorText) {
-    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preUltImpairment.flavorText}</span>`);
+    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)} は ${preUltImpairment.flavorText}</span>`);
   }
 
   // 2026/12/04 変更(海賊ステージ作り替え): 必殺技専用の名前(ultimateName)があればそちらを出す
@@ -1687,7 +1687,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
     if (bindHit) {
       boundTarget.bound = true;
-      log(`<span style="color:var(--dark);">${boundTarget.type.name}は 根っこに 絡めとられた！</span>`);
+      log(`<span style="color:var(--dark);">${boundTarget.type.name} は 根っこに からみつかれて 動けない！</span>`);
     } else {
       log(`${boundTarget.type.name} には きかなかった！`);
     }
@@ -1695,7 +1695,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const sleepChance = (typeRef.sleepChance as number) || 0.4;
     const sleepers = allySurvivors.filter(() => Math.random() < sleepChance);
     sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
-    if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんに ねむけが おそいかかった！</span>`);
+    if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
   } else if (typeRef.ultimateEffect === 'lifesteal') {
     const stealPct = (typeRef.lifestealPct as number) || 0.5;
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
@@ -1706,22 +1706,22 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, actualHeal, { skill: moveName });
     updateAllyHpList();
-    if (actualHeal > 0) log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
-    else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとったが、HPは まんたんだ！</span>`);
+    if (actualHeal > 0) log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)} は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)} は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
     // 2026/12/02 追加(技ログ): 自己防御バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
     const mergedGuardUp = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(fighter.defBuffMult, fighter.defBuffTurns, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3) : { mult: (typeRef.selfDefBuffMult as number) || 0.6, turns: (typeRef.selfBuffTurns as number) || 3 };
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, mergedGuardUp.mult, mergedGuardUp.turns);
     fighter.defBuffMult  = mergedGuardUp.mult;
     fighter.defBuffTurns = mergedGuardUp.turns;
-    log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
+    log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)} は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'selfBuff') {
     // 2026/12/02 追加(技ログ): 自己攻撃バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
     const mergedSelfBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(fighter.atkBuffMult, fighter.atkBuffTurns, (typeRef.selfAtkBuffMult as number) || 1.35, (typeRef.selfBuffTurns as number) || 2, 'higher') : { mult: (typeRef.selfAtkBuffMult as number) || 1.35, turns: (typeRef.selfBuffTurns as number) || 2 };
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'atk', fighter.atkBuffMult, mergedSelfBuff.mult, mergedSelfBuff.turns);
     fighter.atkBuffMult  = mergedSelfBuff.mult;
     fighter.atkBuffTurns = mergedSelfBuff.turns;
-    log(`<span style="color:var(--red);">${escapeHtml(fighter.name)}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
+    log(`<span style="color:var(--red);">${escapeHtml(fighter.name)} は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'dispel') {
     // 2026/09/11 修正: 敵側(battle-ui.ts)はatk/def/spd/critの4種すべてを打ち消すのに対し、
     // 仲間側はatk/defの2種しか打ち消していない食い違いがあったため揃えた。
@@ -1744,13 +1744,13 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   if (ultConfuseChance > 0 && allySurvivors.length > 0) {
     const confused = allySurvivors.filter(() => Math.random() < ultConfuseChance);
     confused.forEach((t: BattleEnemy) => { t.confuseTurns = (typeRef.ultimateConfuseTurns as number) || 2; });
-    if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.type.name).join('、')}は こんらんした！</span>`);
+    if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.type.name).join('、')} は こんらんした！</span>`);
   }
   const ultAngerChance = (typeRef.ultimateAngerChance as number) || 0;
   if (ultAngerChance > 0 && allySurvivors.length > 0) {
     const angered = allySurvivors.filter(() => Math.random() < ultAngerChance);
     angered.forEach((t: BattleEnemy) => { t.angerTurns = (typeRef.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3; });
-    if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.type.name).join('、')}は おこった！ こうげき力が 上がった！</span>`);
+    if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.type.name).join('、')} は おこった！ こうげきりょくが 上がった！</span>`);
   }
 
   // 2026/12/02 追加(戦闘の刷新H): 味方の必殺技の全体攻撃も、ボスの必殺技と
@@ -1760,7 +1760,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   if (typeof window.showAreaDamageSummary === 'function') {
     window.showAreaDamageSummary(totalDmg, targets.length);
   }
-  log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
+  log(`てき 全員に ごうけい ${totalDmg} の ダメージ！`);
 
   // 2026/12/10 追加(うに大王のとげの反撃): 必殺技が当たった敵ごとに1回発動する
   // (追撃(doubleStrike)込みで1回)。倒れた敵からは発動しない。
@@ -1804,12 +1804,12 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)}は ${preImpairment.reasonText}</span>`);
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
     await wait(500);
     return;
   }
   if (preImpairment && preImpairment.flavorText) {
-    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preImpairment.flavorText}</span>`);
+    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)} は ${preImpairment.flavorText}</span>`);
   }
 
   updateAllyHpList();
@@ -2015,12 +2015,12 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)}は ${preImpairment.reasonText}</span>`);
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
     await wait(500);
     return;
   }
   if (preImpairment && preImpairment.flavorText) {
-    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preImpairment.flavorText}</span>`);
+    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)} は ${preImpairment.flavorText}</span>`);
   }
 
   updateAllyHpList();
@@ -2029,7 +2029,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
 
-  log(`${escapeHtml(fighter.name)}は 魔法のフォークを 構えた……！`);
+  log(`${escapeHtml(fighter.name)} は 魔法のフォークを 構えた……！`);
   await wait(300);
   if (!battleState) return;
 
@@ -2167,7 +2167,7 @@ function unlockNextStageAndSave(): void {
       // 食材合成屋は定数ベースで正しく判定できていたのに、どうぐやだけ取り残されていた)。
       // 2026/12/08 追加: 対戦系の解放通知。ステージ解放演出のあとに軽く知らせる。
       if (versusJustUnlocked) {
-        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・みんなと対戦・協力ボスが解放されました！島のメニューから遊べるよ');
+        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・みんなと対戦・協力ボスが解放されました！ 島のメニューから遊べるよ');
         if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
       }
       if (nextStage.no === 3 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
@@ -2380,7 +2380,7 @@ function runTrainerVictory(e: any): void {
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.addCompostBerries === 'function') window.addCompostBerries(2);
     if (typeof window.saveGame === 'function') window.saveGame(false);
-    log(`トレーナーに 勝った！ しょうきん ${scaled}G と 野いちご2こ を もらった！`);
+    log(`トレーナーに 勝った！ しょうきん ${scaled}コイン と 野いちご2こ を もらった！`);
   }
   const proceed = () => {
     battleScopedTimeout(() => showPostBattlePopups(() => { endBattle(); }), 900);
@@ -2633,7 +2633,7 @@ function maybeDropSignatureEquip(e: BattleEnemy): void {
   pendingBattleDrops.push(`🎁 ${e.type.name} が 「${def.name}」 を落とした！`);
   log(`「${def.name}」 を手に入れた！（${e.type.name} の専用装備）`);
   if (granted.isFirstForSpecies) {
-    pendingBattleDrops.push(`📖 図鑑に ${e.type.name} の専用装備が記録された！`);
+    pendingBattleDrops.push(`📖 ずかんに ${e.type.name} の専用装備が記録された！`);
   }
 }
 window.maybeDropSignatureEquip = maybeDropSignatureEquip;
@@ -2699,7 +2699,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
       ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1);
   const gainedExp = Math.round(((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
   if (expBoostMult > 1) log(expBoostGoldActive ? 'けいけんブースト・ゴールド！ けいけんちが 3倍になった！' : 'けいけんブースト！ けいけんちが 2倍になった！');
-  if (e.isDiscountSticker) log(`${e.discountTier === '50' ? '半額' : '３割引き'}！ 経験値${rareExpMult * 100}％！`);
+  if (e.isDiscountSticker) log(`${e.discountTier === '50' ? '半額' : '3割引き'}！ 経験値${rareExpMult * 100}％！`);
   // 2026/12/03 修正(小バグB8): ログ・リザルトには食中毒の倍率を掛けたあとの値を出す。
   // gainExp() の中で倍率を掛けるため、掛ける前の値だと実際に増えた量と合わない。
   // gainExp() に渡す gainedExp 自体はそのまま(中で倍率が掛かる)。
@@ -2707,7 +2707,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   let gainedCoins = Math.round((((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
   if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   gainedCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gainedCoins) : gainedCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
-  log(`なかま全員が ${gainedExpShown} のけいけんちをえた！`);
+  log(`みかた全員が ${gainedExpShown} のけいけんちをえた！`);
   log(`コイン+${gainedCoins} を手に入れた！`);
   if ((e as any).isSillyMimic) log('あほなミミックは コインを たくさん 持っていた！'); // 2026/12/03 追加(db)
   if (typeof window.coins === 'number') window.coins += gainedCoins;
@@ -2758,7 +2758,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // typeof ガードは、関数を抜き出して使うテスト環境でも壊れないようにするため。
   if (typeof recordFaintedEnemy === 'function') recordFaintedEnemy(e);
   // 2026/12/08 追加: 参戦したトレーナーが倒れたときの一言
-  if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name}は へとへとに なった！`);
+  if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name} は へとへとに なった！`);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
@@ -2845,7 +2845,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
       const fromName = (flowedFrom.type && flowedFrom.type.name) ? flowedFrom.type.name : 'てき';
       const goneText = flowedFrom.hp <= 0 ? `${fromName}は たおれてしまった！` : `${fromName}は もう いない！`;
       const toName = (e.type && e.type.name) ? e.type.name : 'てき';
-      log(`${goneText} ${toName}は 弁当につめられない…！`);
+      log(`${goneText} ${toName} は 弁当につめられない…！`);
     }
     return;
   }
@@ -2876,7 +2876,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
   // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
   const caught = Math.random() < chance;
-  log(`お弁当箱をなげた！ (つめる成功率 約${Math.round(chance * 100)}%)`);
+  log(`おべんとう箱をなげた！ （つめる成功率 約${Math.round(chance * 100)}%）`);
   if (typeof window.playBentoCaptureCinematic === 'function') {
     await window.playBentoCaptureCinematic(e, caught);
   }
@@ -2896,7 +2896,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
       ? rollFloor(5)
       : rollCapture(e.type);
     if (e.isDiscountSticker) {
-      log(`${e.discountTier === '50' ? '半額' : '３割引き'}個体だった……！ まさかの掘り出し物、星5確定だ！`);
+      log(`${e.discountTier === '50' ? '半額' : '3割引き'}個体だった……！ まさかの掘り出し物、星5確定だ！`);
     }
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
     const calcLv = (typeof window.calcCaptureLevel === 'function')
@@ -2943,7 +2943,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
           pendingBattleDrops.push(`✨ ${e.type.name} は 「${sigDef.name}」 を持っていた！`);
           log(`✨ ${e.type.name} は 「${sigDef.name}」 を持っていた！`);
           if (granted.isFirstForSpecies) {
-            pendingBattleDrops.push(`📖 図鑑に ${e.type.name} の専用装備が記録された！`);
+            pendingBattleDrops.push(`📖 ずかんに ${e.type.name} の専用装備が記録された！`);
           }
         }
       }
@@ -2991,7 +2991,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     let gainedCoins = Math.round((((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
     if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   gainedCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gainedCoins) : gainedCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
-    log(`なかま全員が ${gainedExpShown} のけいけんちをえた！`);
+    log(`みかた全員が ${gainedExpShown} のけいけんちをえた！`);
     log(`コイン+${gainedCoins} を手に入れた！`);
     if ((e as any).isSillyMimic) log('あほなミミックは コインを たくさん 持っていた！'); // 2026/12/03 追加(db)
     if (typeof window.coins === 'number') window.coins += gainedCoins;
@@ -3030,14 +3030,14 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
-    log(`あ！ 弁当につめられなかった… ${e.type.name} が お弁当箱から でてしまった！`);
+    log(`あ！ 弁当につめられなかった… ${e.type.name} が おべんとう箱から でてしまった！`);
 
     // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド保険があれば先にそちらを聞く。
     // 使って失敗したら、この失敗処理がもう一度走り、通常の保険も聞ける。
     if (typeof consumables !== 'undefined' && consumables.catchInsuranceGold > 0 && battleState) {
       const useGold = await confirmDiamondPrompt(
         'もういっかい！ゴールドを つかいますか？',
-        `成功率が15ポイント上がって なげなおせます (のこり${consumables.catchInsuranceGold}こ)`
+        `成功率が15ポイント上がって なげなおせます （のこり${consumables.catchInsuranceGold}こ）`
       );
       if (useGold && battleState) {
         consumables.catchInsuranceGold--;
@@ -3053,11 +3053,11 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
       const useInsurance = await confirmDiamondPrompt(
         'もういっかい！を つかいますか？',
-        `もう一度 なげなおせます (のこり${consumables.catchInsurance}こ)`
+        `もう一度 なげなおせます （のこり${consumables.catchInsurance}こ）`
       );
       if (useInsurance && battleState) {
         consumables.catchInsurance--;
-        log('「もういっかい！」を つかった！もう一度 なげなおす…');
+        log('「もういっかい！」を つかった！ もう一度 なげなおす…');
         const maxCapUses = typeof window.MAX_CAPTURE_USES !== 'undefined' ? window.MAX_CAPTURE_USES : 3;
         const curCapUses = typeof captureUsesLeft === 'number' ? captureUsesLeft : 0;
         captureUsesLeft = Math.min(maxCapUses, curCapUses + 1);
@@ -3111,7 +3111,7 @@ function flushPendingRecruits(): void {
     } else {
       boxList.push(r.fighter);
     }
-    const msg = toParty ? `${r.type.name} が なかまになった！` : `${r.type.name} が なかまになった！(パーティがいっぱいなので ボックスへ)`;
+    const msg = toParty ? `${r.type.name} が なかまになった！` : `${r.type.name} が なかまになった！（パーティがいっぱいなので ボックスへ）`;
     if (typeof window.showToast === 'function') setTimeout(() => window.showToast(msg), i * 900);
   });
   if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
@@ -3337,7 +3337,7 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   }
 
   target.hp = Math.max(1, Math.round(target.maxHp * tier.pct));
-  log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(target.name)} が ふっかつした！ (HP ${target.hp})</span>`); // 2026/10/08 追加
+  log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(target.name)} が ふっかつした！ （HP ${target.hp}）</span>`); // 2026/10/08 追加
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
@@ -3352,7 +3352,7 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally');
-  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('復活！', `${target.name}　HP ${target.hp}/${target.maxHp}`, 'revive');
+  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('ふっかつ！', `${target.name}　HP ${target.hp}/${target.maxHp}`, 'revive');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
 
@@ -3491,7 +3491,7 @@ if (btnRun) {
       ? 0
       : Math.max(0.04, Math.min(0.88, runChance));
 
-    log(`パーティ全員で にげだそうと している… (成功率: 約${Math.round(runChance * 100)}%)`);
+    log(`パーティ全員で にげだそうと している… （成功率： 約${Math.round(runChance * 100)}%）`);
     // 2026/12/02 追加(音): 逃走の試みは今まで無音だった。SFX.flee(定義はあるが呼ばれていなかった)を鳴らす。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.flee === 'function') window.SFX.flee();
     await wait(800);

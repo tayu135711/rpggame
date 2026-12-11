@@ -2900,6 +2900,7 @@ function isStageCleared(stageNo: number): boolean {
 
 function renderStageSelectGrid() {
   stageSelectGridEl.innerHTML = '';
+  renderStageSelectObjective();
   if (stageSelectTab === 'event') {
     renderEventStageCard();
     return;
@@ -2955,11 +2956,84 @@ function renderStageSelectGrid() {
   }
 }
 
-function getStageUnlockHint(stageNo: number): string {
+/**
+ * ステージの解放条件文 (2026/12/11 追加)。
+ * 解放判定そのもの (前のステージのボス撃破で次が開く。ステージ11は
+ * 試練の必要数 EX_STAGES_NEEDED_FOR_STAGE11、EX非表示時はステージ10解放=
+ * ステージ9クリア) と同じ定義から文を作る。表示と判定を食い違わせない。
+ */
+function getStageUnlockConditionText(stageNo: number): string {
   if (stageNo === 1) return 'さいしょから あそべるよ';
-  if (stageNo === 11) return window.FEATURE_FLAGS?.exStages ? 'ステージ10の試練を7つ乗り越えると解放' : 'ステージ9を クリアして解放';
-  if (stageNo >= 12) return '前のステージを クリアして解放';
+  if (stageNo === 11) {
+    if (!window.FEATURE_FLAGS?.exStages) return 'ステージ9を クリアして解放';
+    const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+    return `ステージ10の試練を${needed}つ乗り越えると解放`;
+  }
   return `ステージ${stageNo - 1}を クリアして解放`;
+}
+
+function getStageUnlockHint(stageNo: number): string {
+  return getStageUnlockConditionText(stageNo);
+}
+
+/**
+ * つぎの目的の表示内容 (2026/12/11 追加)。
+ * 次のステージ・次に開く島の解放条件・やること帳の近い目標を、
+ * 解放/クリア判定とやること帳の定義からそのまま取る。
+ * 未発見の島名は伏せ、未解放の島は名前を出さず条件だけを出す。
+ */
+function getNextObjectiveInfo(): { stageLabel: string; lockedLabel: string; todoLabel: string } {
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : [];
+  const mainStages = stages.filter(s => s.no !== 10);
+  const nextStage = mainStages.find(s => s.unlocked && !isStageCleared(s.no));
+  let stageLabel = '';
+  if (nextStage) {
+    const discoveryBlocked = typeof (window as any).isSailDiscoveryBlocked === 'function'
+      && (window as any).isSailDiscoveryBlocked(nextStage.no);
+    stageLabel = discoveryBlocked
+      ? `ステージ${nextStage.no}（船で探しに行こう）`
+      : `${nextStage.no}. ${nextStage.name}`;
+  } else if (mainStages.length > 0) {
+    stageLabel = 'メインステージを すべて攻略';
+  }
+  // 次に開く島: 最初の未解放ステージ (名前は伏せ、解放条件だけ出す)
+  const nextLocked = stages.find(s => !s.unlocked);
+  const lockedLabel = nextLocked
+    ? `つぎの島は ${getStageUnlockConditionText(nextLocked.no)}`
+    : '';
+  // やること帳の近い目標: 受け取れる報酬を優先し、なければ進行中の最初の段
+  let todoLabel = '';
+  if (typeof todoEntries === 'function') {
+    const entries = todoEntries();
+    const claimable = entries.find(e => e.tiers.some(t => typeof isTodoTierClaimable === 'function' && isTodoTierClaimable(e, t)));
+    if (claimable) {
+      todoLabel = `やること帳：「${claimable.title}」の ごほうびが 受け取れるよ`;
+    } else {
+      const active = entries.find(e => e.state === 'active' && e.tiers.some(t => !t.achieved));
+      if (active) {
+        const tier = active.tiers.find(t => !t.achieved);
+        todoLabel = `やること帳：${active.title}（${tier ? tier.label : ''}）`;
+      }
+    }
+  }
+  return { stageLabel, lockedLabel, todoLabel };
+}
+
+/** ステージ選択の「つぎの目的」バナーを更新する (2026/12/11 追加) */
+function renderStageSelectObjective(): void {
+  const el = document.getElementById('stage-select-objective');
+  if (!el) return;
+  if (stageSelectTab === 'event') {
+    el.style.display = 'none';
+    return;
+  }
+  const info = getNextObjectiveInfo();
+  const lines: string[] = [];
+  if (info.stageLabel) lines.push(`🎯 つぎの目的：${info.stageLabel}`);
+  if (info.lockedLabel) lines.push(`🔒 ${info.lockedLabel}`);
+  if (info.todoLabel) lines.push(`📒 ${info.todoLabel}`);
+  el.innerHTML = lines.map(line => `<div class="stage-objective-line">${line}</div>`).join('');
+  el.style.display = lines.length > 0 ? '' : 'none';
 }
 
 function getStageCaution(stageNo: number): string {

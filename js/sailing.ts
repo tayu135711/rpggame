@@ -1893,6 +1893,44 @@ function sailIsAreaOpen(area: SailAreaDef): boolean {
 }
 
 /**
+ * つぎの目的のステージ (2026/12/11 追加): 解放済みで未クリアの最も若い
+ * ステージ番号。解放・クリアの判定は呼び出し側の定義をそのまま使う
+ * (表示と実際の進行判定を食い違わせないため)。無ければ null。
+ */
+function sailNextObjectiveStageNo(
+  stageNos: number[],
+  isUnlocked: (stageNo: number) => boolean,
+  isCleared: (stageNo: number) => boolean
+): number | null {
+  const sorted = [...stageNos].sort((a, b) => a - b);
+  for (const no of sorted) {
+    if (isUnlocked(no) && !isCleared(no)) return no;
+  }
+  return null;
+}
+
+/**
+ * つぎの目的を海図の行き先と同じ形にする (2026/12/11 追加)。
+ * 未発見の島は名前を伏せて「ステージN」とだけ出す (未発見の島名は明かさない)。
+ */
+function sailObjectiveTarget(
+  stageNo: number | null,
+  ports: SailPortDef[],
+  isVisited: (stageNo: number) => boolean
+): SailChartTarget | null {
+  if (stageNo === null) return null;
+  const port = ports.find(p => p.stageNo === stageNo);
+  if (!port) return null;
+  return {
+    kind: 'port',
+    areaId: port.areaId,
+    stageNo: port.stageNo,
+    toAreaId: 0,
+    name: isVisited(port.stageNo) ? port.name : `ステージ${port.stageNo}`,
+  };
+}
+
+/**
  * 進行記録から「行ったことがある」と言える港か (2026/12/07 追加)。
  * クリア済みの島は、船で辿り着いた記録 (visitedPorts) が無くても発見済みとして扱う。
  * ステージ1は船移動の解放前にメニューから入ってクリアするため、記録だけを見ると
@@ -8490,8 +8528,9 @@ function updateSailing(dt: number): void {
 
 /**
  * HUDの行き先案内 (2026/12/07 追加): 海図で選んだ行き先を最優先にし、
- * 次に近い閉じたゲート、開いたゲートと一番近い島のうち近い方を、
- * 画面基準の矢印と距離で出す。行き先に着いたら arrived を返す。
+ * 次につぎの目的 (次の未クリアステージ。2026/12/11 追加)、近い閉じた
+ * ゲート、開いたゲートと一番近い島のうち近い方を、画面基準の矢印と
+ * 距離で出す。海図の行き先に着いたら arrived を返す。
  */
 function sailHudGuidance(
   bx: number, bz: number, camYaw: number, areaId: number,
@@ -8503,7 +8542,9 @@ function sailHudGuidance(
   stage11Visible: boolean,
   homeDock: { x: number; z: number },
   // 2026/12/10 追加(段階開示): 入っていない海域の名前は案内でも伏せる
-  revealed: (areaId: number) => boolean = () => true
+  revealed: (areaId: number) => boolean = () => true,
+  // 2026/12/11 追加: つぎの目的 (海図の行き先が無いときの常時表示)
+  objective: SailChartTarget | null = null
 ): { text: string; arrived: boolean } {
   const arrowTo = (tx: number, tz: number) =>
     sailBearingArrow(sailAngleDiff(camYaw, sailBearingTo(bx, bz, tx, tz)));
@@ -8518,6 +8559,19 @@ function sailHudGuidance(
       // (確認ダイアログと距離表示が食い違わないように。2026/12/10)
       if (arrived) return { text: `🧭 ${point.name} に着いた`, arrived };
       return { text: `🧭 ${point.name} ${arrowTo(point.x, point.z)} あと${shown}m`, arrived };
+    }
+  }
+  // つぎの目的 (海図で行き先を選んでいないときの常時表示)
+  if (objective) {
+    const point = sailChartTargetPoint(objective, areaId, ports, gates, homeDock, revealed);
+    if (point) {
+      const dist = Math.hypot(bx - point.x, bz - point.z);
+      const arrived = objective.areaId === areaId && dist <= point.arriveRadius;
+      if (arrived) return { text: `🎯 つぎの目的：${objective.name} に着いたよ`, arrived: false };
+      const shown = Math.max(0, Math.round(dist - point.shoreAdjust));
+      // 別の海域の目的は、まず次のゲートへの距離を出す (目的名も添える)
+      const via = objective.areaId !== areaId ? `・${point.name}へ` : '';
+      return { text: `🎯 つぎの目的：${objective.name} ${arrowTo(point.x, point.z)} あと${shown}m${via}`, arrived: false };
     }
   }
   const near = sailNearestGates(bx, bz, areaId, gates, isOpen);
@@ -8575,6 +8629,13 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
   }
   const label = document.getElementById('sailing-dest-label');
   if (!label) return;
+  // つぎの目的: 解放・クリアの判定はステージ側の定義をそのまま使う
+  const objectiveStageNo = sailNextObjectiveStageNo(
+    SAIL_PORT_NOS,
+    sailIsStageUnlocked,
+    stageNo => typeof isStageCleared === 'function' && isStageCleared(stageNo)
+  );
+  const objective = sailObjectiveTarget(objectiveStageNo, SAIL_PORTS, isSailPortVisited);
   const guidance = sailHudGuidance(
     bx, bz, sailCamYaw, sailCurrentAreaId, sailChartTarget,
     SAIL_PORTS, SAIL_GATES,
@@ -8582,7 +8643,8 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     isSailPortVisited,
     sailIsStage11Visible(),
     SAIL_HOME_DOCK,
-    sailIsAreaRevealed
+    sailIsAreaRevealed,
+    objective
   );
   if (guidance.arrived) sailChartTarget = null;
   // 敵船が近いときは警告を添える (2026/12/06)。追跡中はその旨を出す (2026/12/07)
@@ -9658,6 +9720,11 @@ function getSailLayout(): any {
 /** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台)。中身を書き換えられないよう複製を返す */
 (window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers.map(m => ({ ...m }));
 (window as any).getSailChartTarget = (): SailChartTarget | null => sailChartTarget;
+(window as any).getSailNextObjectiveStageNo = (): number | null => sailNextObjectiveStageNo(
+  SAIL_PORT_NOS,
+  sailIsStageUnlocked,
+  stageNo => typeof isStageCleared === 'function' && isStageCleared(stageNo)
+);
 /** E2E・デバッグ用: 船の停泊港と直接移動 (2026/12/07 追加) */
 (window as any).getSailShipDockStageNo = (): number => sailShipDockStageNo;
 (window as any).sailFastTravelToPort = sailFastTravelToPort;

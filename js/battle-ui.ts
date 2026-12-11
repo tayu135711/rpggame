@@ -4886,10 +4886,12 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const sweepTargets = targets.filter((t: Fighter) => t.hp > 0).map((t: Fighter) => findModelFor(t)).filter(Boolean);
     window.spawnWeaponSweepFX(bossElement2, sweepTargets, weaponSweepMs, weaponStyle);
   }
+  let enemyUltHitIndex = 0;
   for (const target of targets) {
     // 2026/12/09 追加(星5は最強格): 反撃で倒れたボスの必殺技は残りの味方へ当たらない
     if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) break;
     if (target.hp <= 0) continue;
+    const enemyUltIdx = enemyUltHitIndex++;
     const targetModel = findModelFor(target);
 
     // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する(必殺技も同じ)。
@@ -4982,7 +4984,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${escapeHtml(target.name)}に 大ダメージ！</span>`);
     if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
     if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, sourceMesh: mesh });
+    // 2026/12/11 修正(音の仕上げ): 薙ぎ払い(220〜280ms間隔)は着弾ごとに鳴らすが、
+    // 一斉着弾は大きな打撃音が重なるため2人目以降を無音にする(味方必殺と同じ形)
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, muteSe: enemyUltIdx > 0 && !isBreathUlt && !ultimateMotion, sourceMesh: mesh });
     // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字には受けた味方の名前を付ける
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name);
     if (target.hp <= 0) {
@@ -5061,8 +5065,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/09/08 追加: 大バサミで二段構えの追撃。1発ずつは軽めだが着実に削る。
     if (survivors.length > 0) {
       log(`<span style="color:var(--red);">たたみかける ふりきり追撃！</span>`);
+      let followHitIndex = 0;
       for (const target of survivors) {
         if (target.hp <= 0) continue;
+        const followIdx = followHitIndex++;
         const targetModel = findModelFor(target);
         // 2026/12/02(タスクC): 追撃も ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
         const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
@@ -5112,7 +5118,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         totalDmg += followDmg;
         // 2026/12/02 追加(技ログ): 追撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(e.type.name, target.name, followDmg, { skill: moveName + '（追撃）' });
-        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, sourceMesh: mesh });
+        // 2026/12/11 修正(音の仕上げ): 追撃の波は60ms間隔で全員に当たるため、打撃音は1人目だけ鳴らす
+        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, muteSe: followIdx > 0, sourceMesh: mesh });
         if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name);
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);

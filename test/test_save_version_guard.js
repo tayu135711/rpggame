@@ -3,7 +3,8 @@
   実測で確定した問題: 古いクライアントが新しいセーブを読み込んで保存・同期すると
   新項目が無言で消える。原因はセーブのバージョン番号が項目追加後も version 4 の
   まま据え置きで、未来版ガードが効いていなかったこと。
-  - v5: SAVE_VERSION が 5 で、v4 セーブの移行(不足項目の補完)と未知項目の保持が効く
+  - v5: SAVE_VERSION が 6 で、v4 セーブの移行(不足項目の補完)と未知項目の保持が効く
+  - v6: みはらし台と朝の拾い物の撤去(v5→v6 移行で返金・取り除き)が効く
   - future: 未来版セーブは「新しいバージョンのセーブです。ゲームを更新してください」と
     案内され、バックアップ復元の案内経路へ回らない。ファイル経由も同じ
   - cloud: サーバーのセーブが未来版のとき、競合・上書き・取り込みでサーバーの
@@ -47,10 +48,11 @@ if (caseName === 'pins') {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 
   const saveVersionMatch = configSrc.match(/const SAVE_VERSION = (\d+);/);
-  check('SAVE_VERSION が 5 である', saveVersionMatch && saveVersionMatch[1] === '5', saveVersionMatch && saveVersionMatch[1]);
+  check('SAVE_VERSION が 6 である', saveVersionMatch && saveVersionMatch[1] === '6', saveVersionMatch && saveVersionMatch[1]);
   check('項目追加時は版を上げる運用が config のコメントに明記されている',
     /項目の追加・削除・型変更のいずれでも SAVE_VERSION を上げる/.test(configSrc));
   check('migrateSaveData に v4→v5 の移行がある', /v < 5/.test(saveSrc) && /data\.version = 5/.test(saveSrc));
+  check('migrateSaveData に v5→v6 の移行(みはらし台の返金・取り除き)がある', /v < 6/.test(saveSrc) && /data\.version = 6/.test(saveSrc) && saveSrc.includes('LOOKOUT_REFUND_COINS'));
   check('未来版の案内文言が固定されている',
     saveSrc.includes("const FUTURE_SAVE_MESSAGE = '新しいバージョンのセーブです。ゲームを更新してください';"));
   check('未知項目の保持(SAVE_KNOWN_FIELDS と持ち越し)がある',
@@ -238,7 +240,7 @@ function makeSave({ version, coins, maxStage, level, proofs, extra }) {
 // v4 セーブ(v5 で補う項目を持たず、未知項目 futureFieldX を持つ)
 const S_V4 = makeSave({ version: 4, coins: 100, maxStage: 5, level: 18, proofs: 4, extra: { futureFieldX: { nested: [1, 2], note: 'keep-me' } } });
 // 未来版セーブ(version 6)
-const S_FUTURE = makeSave({ version: 6, coins: 999, maxStage: 9, level: 30, proofs: 8, extra: { futureFieldX: 'from-the-future' } });
+const S_FUTURE = makeSave({ version: 7, coins: 999, maxStage: 9, level: 30, proofs: 8, extra: { futureFieldX: 'from-the-future' } });
 // バックアップ欄の正常な v4 セーブ
 const S_BACKUP = makeSave({ version: 4, coins: 555, maxStage: 3, level: 10, proofs: 2 });
 
@@ -362,11 +364,11 @@ async function run() {
   if (loadErrors.length) console.log(loadErrors.slice(0, 5).join('\n'));
 
   if (caseName === 'v5') {
-    check('SAVE_VERSION が 5 である', ev('SAVE_VERSION') === 5, ev('SAVE_VERSION'));
+    check('SAVE_VERSION が 6 である', ev('SAVE_VERSION') === 6, ev('SAVE_VERSION'));
     const loaded = ev('loadGame(false)');
     check('v4 セーブが読み込める', loaded === true, `loaded=${loaded}`);
     const built = JSON.parse(ev('JSON.stringify(buildSaveData())'));
-    check('セーブ組み立てで version が現行 SAVE_VERSION(5) になる', built.version === 5, `version=${built.version}`);
+    check('セーブ組み立てで version が現行 SAVE_VERSION(6) になる', built.version === 6, `version=${built.version}`);
     check('未知項目 futureFieldX が組み立て結果に持ち越される',
       built.futureFieldX && built.futureFieldX.note === 'keep-me' && built.futureFieldX.nested[1] === 2,
       JSON.stringify(built.futureFieldX));
@@ -376,17 +378,39 @@ async function run() {
     const missing = builtKeys.filter(k => !known.includes(k));
     check('SAVE_KNOWN_FIELDS が buildSaveData の全キーを網羅する(ずれ固定)', missing.length === 0, missing.join(','));
     const migrated = JSON.parse(ev(`JSON.stringify(migrateSaveData(JSON.parse(${JSON.stringify(S_V4)})))`));
-    check('v4→v5 移行で version が 5 になる', migrated.version === 5, `version=${migrated.version}`);
+    check('v4→移行で version が 6 になる', migrated.version === 6, `version=${migrated.version}`);
     check('移行で不足項目が補われる(claimedPresentIds 等)',
       Array.isArray(migrated.claimedPresentIds) && migrated.decoHpBonusApplied === 0
       && migrated.seenShopAssortmentTier === 0 && migrated.dexCompletedAt === null,
       JSON.stringify({ c: migrated.claimedPresentIds, h: migrated.decoHpBonusApplied, s: migrated.seenShopAssortmentTier, d: migrated.dexCompletedAt }));
     check('移行で既存の値は壊れない', migrated.coins === 100 && migrated.futureFieldX.note === 'keep-me');
+    // v5→v6: みはらし台の所持・設置を取り除き、1個120コインで返金する
+    const v5WithLookout = JSON.parse(S_V4);
+    v5WithLookout.version = 5;
+    v5WithLookout.coins = 1000;
+    v5WithLookout.decorationInventory = { lookout: 2, bench: 1 };
+    v5WithLookout.placedDecorations = { decoB1: 'lookout', decoB2: 'bench' };
+    v5WithLookout.freeDecorations = [
+      { id: 'f1', itemKey: 'lookout', x: 1, z: 2, rotation: 0 },
+      { id: 'f2', itemKey: 'bench', x: 3, z: 4, rotation: 0 },
+    ];
+    v5WithLookout.storyFlags = { foundIslandDiscovery_morningHerb: true, keepMe: true };
+    const migrated6 = JSON.parse(ev(`JSON.stringify(migrateSaveData(${JSON.stringify(v5WithLookout)}))`));
+    check('v5→v6 移行でみはらし台が所持・設置から消える',
+      !('lookout' in migrated6.decorationInventory) && migrated6.decorationInventory.bench === 1
+      && !('decoB1' in migrated6.placedDecorations) && migrated6.placedDecorations.decoB2 === 'bench'
+      && migrated6.freeDecorations.length === 1 && migrated6.freeDecorations[0].itemKey === 'bench',
+      JSON.stringify({ inv: migrated6.decorationInventory, placed: migrated6.placedDecorations, free: migrated6.freeDecorations }));
+    check('v5→v6 移行でみはらし台4個ぶん480コインが返金される', migrated6.coins === 1480, `coins=${migrated6.coins}`);
+    check('v5→v6 移行で朝露ハーブの取得フラグだけ消える',
+      !('foundIslandDiscovery_morningHerb' in migrated6.storyFlags) && migrated6.storyFlags.keepMe === true);
+    const migrated6again = JSON.parse(ev(`JSON.stringify(migrateSaveData(${JSON.stringify(migrated6)}))`));
+    check('v6 セーブを再移行しても返金は二重にならない', migrated6again.coins === 1480 && migrated6again.version === 6, `coins=${migrated6again.coins}`);
     // 保存→再読み込みでも未知項目が残る
     ev('saveGame(false)');
-    await waitUntil('保存後のセーブが書き込まれる', async () => { try { return JSON.parse(localSave()).version === 5; } catch (e) { return false; } });
+    await waitUntil('保存後のセーブが書き込まれる', async () => { try { return JSON.parse(localSave()).version === 6; } catch (e) { return false; } });
     const persisted = JSON.parse(localSave());
-    check('保存後のセーブにも未知項目が残る', persisted.futureFieldX && persisted.futureFieldX.note === 'keep-me' && persisted.version === 5);
+    check('保存後のセーブにも未知項目が残る', persisted.futureFieldX && persisted.futureFieldX.note === 'keep-me' && persisted.version === 6);
     // はじめから(deleteSave)では未知項目を持ち越さない
     ev('deleteSave()');
     ev('saveGame(false)');

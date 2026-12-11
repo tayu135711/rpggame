@@ -2077,78 +2077,7 @@ function buildStoneLantern() {
 }
 
 /**
- * 見晴らし台 (2026/09/01 追加): 島の可動範囲フェーズC(ステージ12クリア後のポストゲーム)で
- * 出現する最終エリア用の建造物。高さのある木造プラットフォームで、島を一望できる締めのスポット。
- */
-function buildLookoutPlatform() {
-  const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb8875a, flatShading: true, roughness: 0.95 });
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.9 });
-
-  // 4本の支柱(高さ1.1)
-  const postOffsets: Array<[number, number]> = [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]];
-  postOffsets.forEach(([px, pz]) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.1, 8), woodMat);
-    post.position.set(px, 0.55, pz);
-    post.castShadow = true;
-    g.add(post);
-  });
-
-  // 見晴らし床
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 2.7), woodMat);
-  floor.position.y = 1.12;
-  floor.castShadow = true;
-  g.add(floor);
-
-  // 上る階段(斜めの板)
-  // 2026/10/23 修正: 以前は海側(-z)に付いていて、板の先も床の下で止まり、手すりでふさがれていた。
-  // このモデルは「+zが島の中心側」(island-scene.ts で lookoutRad+π 回転)なので、階段は島側(+z)に付け、
-  // 板の上端を床の手前の縁(z=1.35・床の上面y=1.21)にぴったり合わせる。
-  // 走り1.9・高さ1.15 → 板の長さ=√(1.9²+1.15²)≈2.22、傾き=atan(1.15/1.9)≈0.544rad
-  const stair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 2.22), woodMat);
-  stair.position.set(0, 0.565, 2.3);
-  stair.rotation.x = 0.544;
-  stair.castShadow = true;
-  g.add(stair);
-
-  // 手すり(奥・手前)
-  const railFB = new THREE.BoxGeometry(2.7, 0.5, 0.08);
-  const railBack  = new THREE.Mesh(railFB, railMat);
-  railBack.position.set(0, 1.5, -1.3);
-  g.add(railBack);
-  // 手前(島側)は階段の上り口をあけるため、中央1.0ぶんをぬいた左右2本にする(2026/10/23)
-  const railFrontSide = new THREE.BoxGeometry(0.85, 0.5, 0.08);
-  const railFrontL = new THREE.Mesh(railFrontSide, railMat);
-  railFrontL.position.set(-0.925, 1.5, 1.3);
-  g.add(railFrontL);
-  const railFrontR = new THREE.Mesh(railFrontSide, railMat);
-  railFrontR.position.set(0.925, 1.5, 1.3);
-  g.add(railFrontR);
-  // 手すり(左・右)
-  const railLR = new THREE.BoxGeometry(0.08, 0.5, 2.7);
-  const railLeft  = new THREE.Mesh(railLR, railMat);
-  railLeft.position.set(-1.3, 1.5, 0);
-  g.add(railLeft);
-  const railRight = new THREE.Mesh(railLR, railMat);
-  railRight.position.set(1.3, 1.5, 0);
-  g.add(railRight);
-
-  // てっぺんの旗
-  const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6), railMat);
-  flagPole.position.set(0, 1.9, 0);
-  g.add(flagPole);
-  const flag = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.4, 0.26),
-    new THREE.MeshStandardMaterial({ color: 0xff9ec6, flatShading: true, side: THREE.DoubleSide })
-  );
-  flag.position.set(0.22, 2.25, 0);
-  g.add(flag);
-
-  return g;
-}
-
-/**
- * 感謝の広場 (2026/09/01 追加): フェーズCで見晴らし台とあわせて出現する、物語の締めにふさわしい
+ * 感謝の広場 (2026/09/01 追加): フェーズCで出現する、物語の締めにふさわしい
  * 小さな広場マーカー。ベンチ・とうろうと同じく既存プロップ(buildSignboard/buildStoneLantern)を流用。
  */
 function buildGratitudePlaza() {

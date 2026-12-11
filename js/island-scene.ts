@@ -194,7 +194,7 @@ function updateIslandAtmosphere(dt: number): void {
      - 島の街灯(高さ約1.97)・ヤシの木(約2.05×scale)
      - 拡張帯(E・F)のヤシの木・パラソル(生成時に登録される)
      - デコレの一部(ISLAND_OCCLUSION_DECOR_PROFILES にある種類だけ)
-   対象外: 建物・デコ部屋・噴水・見晴らし台などの建造物、NPC、
+   対象外: 建物・デコ部屋・噴水などの建造物、NPC、
    低くて体が隠れない物(ベンチ・花だん・岩・茂み・木箱など)、
    元から透けて見える物(干し網=ワイヤーフレーム、ウィルオウィスプ=
    半透明の浮遊光)。広くて低い物まで対象にすると、近くを通るたびに
@@ -754,24 +754,15 @@ window.restoreIslandMovableDecorationSaveState = restoreIslandMovableDecorationS
 window.registerIslandDynamicObstacle?.('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.55);
 
 /**
- * フェーズC(ステージ13解放=ポストゲーム)の最終エリア。見晴らし台+感謝の広場を、
+ * フェーズC(ステージ13解放=ポストゲーム)の最終エリア。感謝の広場を、
  * 境界岩と同じ帯(半径13.4付近)の、デコレーションスロット(island-decoration.tsが使う
  * 60°/150°/222°)と重ならない位置に配置する。一度作ったら撤去しない(ポストゲームなので後戻りしない)。
+ * 見晴らし台は2026/12/11に撤去した(ユーザーの決定。家具のみはらし台とあわせて撤去)。
  */
 let phaseCLandmarksBuilt = false;
 function buildPhaseCLandmarksIfNeeded(radius: number): void {
   if (phaseCLandmarksBuilt || radius < ISLAND_RADIUS_PHASE_C) return;
   phaseCLandmarksBuilt = true;
-
-  const lookoutRad = 270 * Math.PI / 180;
-  const lookout = buildLookoutPlatform();
-  lookout.position.set(Math.sin(lookoutRad) * 12.8, 0, Math.cos(lookoutRad) * 12.8);
-  lookout.rotation.y = lookoutRad + Math.PI; // 島の中心を向く
-  islandScene.add(lookout);
-  // 2026/12/11 追加: スロープと床を歩ける面として登録する(板へのめり込み防止)
-  if (typeof (window as any).registerIslandLookoutSurface === 'function') {
-    (window as any).registerIslandLookoutSurface('island-lookout-fixed', lookout.position.x, lookout.position.z, lookout.rotation.y);
-  }
 
   const plazaRad = 0;
   const plaza = buildGratitudePlaza();
@@ -944,7 +935,7 @@ function buildExpansionFBandIfNeeded(): void {
 }
 
 /**
- * 境界岩・見晴らし台/感謝の広場・桟橋の食い込み位置など、「見た目」だけを現在の半径に
+ * 境界岩・感謝の広場・桟橋の食い込み位置など、「見た目」だけを現在の半径に
  * 同期させる関数。報酬の付与は行わないので、セーブロード時など何度呼んでも安全。
  */
 /**

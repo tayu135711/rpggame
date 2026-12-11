@@ -237,8 +237,8 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
 }
 
 console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台と隠し家具を除く・未所持優先)');
-check('家具は35種すべて定義されている(うち黄金の図鑑台と隠し家具7種と無限の島の記念碑は宝箱対象外)',
-  decoDefs.length === 35
+check('家具は34種すべて定義されている(みはらし台は撤去済み。うち黄金の図鑑台と隠し家具7種と無限の島の記念碑は宝箱対象外)',
+  decoDefs.length === 34 && !decoDefs.some(d => d.key === 'lookout')
   && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex'
   && decoDefs.filter(d => d.source === 'hidden').length === 7
   && decoDefs.find(d => d.key === 'abyssmonument')?.source === 'infinite', `len=${decoDefs.length}`);

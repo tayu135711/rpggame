@@ -554,6 +554,7 @@ let potionCompensationGranted = false;
 let festivalFruitsConverted = false;
 /** 換金で増えたコイン数(ロード成功時のトースト用。セーブには残さない)。 */
 let festivalFruitConversionCoins = 0;
+let lookoutRemovalRefundCoins = 0;
 
 // 2026/12/10 追加(旧クライアントのバージョンずれ対策): 読み込んだセーブの
 // 未知項目(このクライアントが知らないトップレベル項目)の持ち越し。
@@ -1019,6 +1020,42 @@ function migrateSaveData(data: SaveData): SaveData {
     v = 5;
   }
 
+  if (v < 6) {
+    // v5→v6 (2026/12/11 みはらし台と朝の拾い物の撤去):
+    // 家具のみはらし台を所持・設置から取り除き、持っていた分は1個120コインで
+    // 返金する。セーブには入手経路(店か宝箱か)が残っていないため、宝箱で
+    // 入手した分も含めて全て返金する(取りこぼしで損をさせない側に倒す)。
+    // 朝限定の採集ポイント(朝露ハーブ)の取得フラグも取り除く。
+    const LOOKOUT_REFUND_COINS = 120;
+    let lookoutCount = 0;
+    if (data.decorationInventory && typeof data.decorationInventory === 'object') {
+      lookoutCount += Math.max(0, Math.floor(Number((data.decorationInventory as any).lookout) || 0));
+      delete (data.decorationInventory as any).lookout;
+    }
+    if (data.placedDecorations && typeof data.placedDecorations === 'object') {
+      for (const slotId of Object.keys(data.placedDecorations)) {
+        if ((data.placedDecorations as any)[slotId] === 'lookout') {
+          lookoutCount += 1;
+          delete (data.placedDecorations as any)[slotId];
+        }
+      }
+    }
+    if (Array.isArray(data.freeDecorations)) {
+      const before = data.freeDecorations.length;
+      data.freeDecorations = data.freeDecorations.filter((rec: any) => rec && rec.itemKey !== 'lookout');
+      lookoutCount += before - data.freeDecorations.length;
+    }
+    if (lookoutCount > 0) {
+      data.coins = (data.coins || 0) + lookoutCount * LOOKOUT_REFUND_COINS;
+      lookoutRemovalRefundCoins = lookoutCount * LOOKOUT_REFUND_COINS;
+    }
+    if (data.storyFlags && typeof data.storyFlags === 'object') {
+      delete (data.storyFlags as any).foundIslandDiscovery_morningHerb;
+    }
+    data.version = 6;
+    v = 6;
+  }
+
   return data;
 }
 
@@ -1061,6 +1098,7 @@ function loadGame(showMsg: boolean = true): boolean {
   // バージョンマイグレーション (2026/08/17 追加)
   // 旧バージョンのフィールド変換をここで一括処理してからロードを続ける
   festivalFruitConversionCoins = 0;
+  lookoutRemovalRefundCoins = 0;
   try { data = migrateSaveData(data); }
   catch (err) { console.warn('マイグレーション失敗（続行）:', err); }
   // 2026/12/10 追加: 未知項目を控えて、次のセーブで落とさないようにする
@@ -1666,7 +1704,7 @@ function loadGame(showMsg: boolean = true): boolean {
   }
 
   // 2026/09/01 追加: STAGESの解放状況が上のdata.stages.forEach()で丸ごと入れ替わったため、
-  // 島の可動範囲フェーズ(境界岩・見晴らし台/感謝の広場・桟橋の食い込み位置)も
+  // 島の可動範囲フェーズ(境界岩・感謝の広場・桟橋の食い込み位置)も
   // 現在のステージ進行に合わせて同期する。報酬付与はしない(syncIslandBoundaryVisualsのみ呼ぶ、
   // refreshIslandBoundaryではないことに注意 — さもないと再ログインのたびにデコアイテムが増え続けてしまう)。
   if (typeof window.syncIslandBoundaryVisuals === 'function' && typeof getCurrentIslandRadius === 'function') {
@@ -1718,6 +1756,7 @@ function loadGame(showMsg: boolean = true): boolean {
     if (data.decorationInventory && typeof data.decorationInventory === 'object' && !Array.isArray(data.decorationInventory)) {
       const clean: Record<string, number> = {};
       for (const [k, v] of Object.entries(data.decorationInventory as Record<string, unknown>)) {
+        if (k === 'lookout') continue; // 2026/12/11 撤去済みの家具は読み込まない(返金は移行側)
         clean[k] = Math.max(0, Math.floor(numOr(v, 0)));
       }
       decorationInventory = clean;
@@ -1727,7 +1766,7 @@ function loadGame(showMsg: boolean = true): boolean {
     if (data.placedDecorations && typeof data.placedDecorations === 'object' && !Array.isArray(data.placedDecorations)) {
       const clean: Record<string, string> = {};
       for (const [k, v] of Object.entries(data.placedDecorations as Record<string, unknown>)) {
-        if (typeof v === 'string') clean[k] = v;
+        if (typeof v === 'string' && v !== 'lookout') clean[k] = v; // 2026/12/11 撤去済みの家具は置かない
       }
       placedDecorations = clean;
     }
@@ -1738,7 +1777,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof freeDecorations !== 'undefined') {
     freeDecorations = Array.isArray(data.freeDecorations)
       ? data.freeDecorations
-          .filter((rec: any) => rec && typeof rec.id === 'string' && typeof rec.itemKey === 'string'
+          .filter((rec: any) => rec && typeof rec.id === 'string' && typeof rec.itemKey === 'string' && rec.itemKey !== 'lookout'
             && Number.isFinite(rec.x) && Number.isFinite(rec.z))
           .map((rec: any) => ({
             id: rec.id, itemKey: rec.itemKey, x: rec.x, z: rec.z,
@@ -1824,6 +1863,9 @@ function loadGame(showMsg: boolean = true): boolean {
   if (festivalFruitConversionCoins > 0 && typeof window.showToast === 'function') {
     showToast(`まつりの実りは ${festivalFruitConversionCoins}コインに換金したよ`);
   }
+  if (lookoutRemovalRefundCoins > 0 && typeof window.showToast === 'function') {
+    showToast(`みはらし台は かたづけたよ。${lookoutRemovalRefundCoins}コインを もどしたよ`);
+  }
 
   if (showMsg) showToast('セーブデータを よみこみました！');
   return true;
@@ -1840,6 +1882,7 @@ function deleteSave(): void {
   (window as any).__kuutabiSaveStateLoaded = true;
   festivalFruitsConverted = false;
   festivalFruitConversionCoins = 0;
+  lookoutRemovalRefundCoins = 0;
   // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。
   // 定義側(island-scene.ts の var 初期値)も0だが、同じページで続きを読み込んだ後に
   // はじめからを選ぶ経路でも前回の所持が残らないよう、ここで明示的に0へ戻す。

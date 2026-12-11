@@ -681,6 +681,29 @@ window.__mi = (() => {
     check('ステージ3: 壁面沿いの滑り(北東)で食い込まない', s3.found && s3.penNE <= 0.01 && s3.slidNE >= 1.0, JSON.stringify(s3));
     check('ステージ3: 壁面へ食い込んでも脱出して移動できる', s3.found && s3.rescueStand === true && s3.esc >= 0.5, JSON.stringify(s3));
   }
+  // --- 戦闘復帰・再配置直後の仲間重なり(ステージ3 (2,2) 再現) ---
+  {
+    const br = ev(`(() => {
+      const walls = mazeWallColliders.filter(w => (w.maxZ - w.minZ) >= 4 && (w.maxX - w.minX) <= 0.6);
+      const w = walls[0];
+      const mz = (w.minZ + w.maxZ) / 2;
+      const px = w.minX - 0.5;
+      // 戦闘復帰直後: 仲間が主人公の西0.2に重なって再配置された状態から東へ
+      const east = window.__mi.followerSim(px - 2, mz, px - 2.2, mz, 1, 0, 1.5);
+      // 重なりを減らす斜め移動(南西)が通る
+      const diag = window.__mi.followerSim(px, mz, px - 0.2, mz, -1, 1, 1.5);
+      // ワープ着地で壁へ食い込み+仲間がちょうど重なった状態から脱出できる
+      const warp = window.__mi.followerSim(w.minX - 0.2, mz, w.minX - 0.2, mz, -1, 0, 2);
+      return { eastDist: Math.hypot(east.x - (px - 2), east.z - mz), eastSep: east.dist,
+               diagDist: Math.hypot(diag.x - px, diag.z - mz), diagSep: diag.dist,
+               warpDist: Math.hypot(warp.x - (w.minX - 0.2), warp.z - mz), warpSep: warp.dist,
+               warpStand: window.__mi.canStandStrict(warp.x, warp.z) };
+    })()`);
+    check('戦闘復帰直後: 仲間が重なっていても移動できる', br.eastDist >= 1.0, JSON.stringify(br));
+    check('戦闘復帰直後: 仲間が重なったまま残らない', br.eastSep >= 0.4, JSON.stringify(br));
+    check('戦闘復帰直後: 重なりを減らす斜め移動が通る', br.diagDist >= 0.5 && br.diagSep >= 0.4, JSON.stringify(br));
+    check('再配置直後: 食い込み+仲間重なりでも脱出できる', br.warpStand === true && br.warpDist >= 0.5 && br.warpSep >= 0.4, JSON.stringify(br));
+  }
 
   // --- 不具合5再発型: 立てる地点で全方向停止にならないこと ---
   for (const [label, setup] of scanAreas) {

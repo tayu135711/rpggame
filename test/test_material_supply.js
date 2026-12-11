@@ -254,14 +254,13 @@ console.log('--- 旧セーブ読み込みで在庫と丘の段階が保たれる
     ev(`getCompostSaveState().berries`) === 3 && ev(`getCompostSaveState().nuts`) === 2
     && ev(`getFieldHarvestCounts().vegetable`) === 2 && ev(`getFieldHarvestCounts().herb`) === 1
     && ev(`getFieldHarvestCounts().melon`) === 1);
-  check('(5) 丘の段階が保たれる(growth6 → 段階3)', ev(`getCompostStage()`) === 3 && ev(`getCompostSaveState().growth`) === 6);
+  check('(5) growth は読み捨てられセーブ状態に残らない', !('growth' in ev(`getCompostSaveState()`)));
   check('(5) まつりの実りと crop は読み捨てられる',
     !('festivalFruits' in ev(`getCompostSaveState()`)) && !('crop' in ev(`getFieldSaveState()`)));
   ev(`grantFieldHarvest('vegetable', 1)`);
   ev(`addCompostBerries(2)`);
-  check('(5) 読み込み後も素材は増え、丘の成長は増えない',
-    ev(`getFieldHarvestCounts().vegetable`) === 3 && ev(`getCompostSaveState().berries`) === 5
-    && ev(`getCompostSaveState().growth`) === 6);
+  check('(5) 読み込み後も素材は増える',
+    ev(`getFieldHarvestCounts().vegetable`) === 3 && ev(`getCompostSaveState().berries`) === 5);
 }
 
 console.log(`\n素材供給のテスト: passed=${passed} failed=${failed}`);

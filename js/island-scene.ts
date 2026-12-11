@@ -1314,7 +1314,10 @@ function updateIslandTutorialPractice() {
       islandTutorialWaypoints = null;
       islandTutorialStepIndex = -1;
       portPromptAnswered = false;
-      if (islandGuideHintEl) islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
+      if (islandGuideHintEl) {
+        islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
+        islandGuideHintEl.classList.add('show'); // 2026/12/11: 初出発までの案内として表示する
+      }
     } else if (wp.id === 'fishing'
         && typeof storyFlags !== 'undefined' && !storyFlags.takeoRodGifted
         && typeof window.grantTakeoRodGift === 'function') {
@@ -1377,6 +1380,21 @@ function refreshIslandTutorialGuide() {
   islandGuideTargets.takeo.visible = takeoGuideVisible;
 
   const wp = currentIslandTutorialWaypoint();
+  // 2026/12/11 追加(最初の15分点検): 目的地案内はチュートリアル中(タケオの説明前・
+  // 実習ツアー中・最初の仲間を描くまで・初出発まで)だけ表示する。通常プレイでは
+  // 従来どおり出さない(2026/10/27の非表示方針は通常時に維持)。
+  const drawnFirstAlly = typeof storyFlags !== 'undefined' && !!storyFlags.drawnFirstAlly;
+  // sailDepartedOnce は sailing.ts の let でこのファイルより後に読み込まれるため、
+  // 直接参照せず window 経由の関数で読む(TDZ回避)。ただし sailDepartedOnce は
+  // 海の船移動で出航した時だけ立つため、ステージ選択から初出発した人や
+  // sailing 項目の無い旧セーブでは立たない。島の案内では「初出発済み」を
+  // 出発演出を見たこと/ステージ1クリアでも判定し、通常プレイで案内が残らないようにする。
+  const sailDepartedOnce = typeof (window as any).hasSailDepartedOnce === 'function' && !!(window as any).hasSailDepartedOnce();
+  const stageDepartureDone = (typeof storyFlags !== 'undefined' && !!storyFlags.departureCutsceneSeen)
+    || (typeof (window as any).isStageCleared === 'function' && !!(window as any).isStageCleared(1));
+  const departedOnce = sailDepartedOnce || stageDepartureDone;
+  const guideHintVisible = !!wp || !tutorialFinished || !drawnFirstAlly || !departedOnce;
+  if (islandGuideHintEl) islandGuideHintEl.classList.toggle('show', guideHintVisible);
   if (wp) {
     islandGuidePaths.port.clear();
     islandGuideTargets.port.clear();
@@ -1447,25 +1465,6 @@ const takeoTalkHintEl = document.getElementById('takeo-talk-hint')!;
 // 2026/12/05 追加(FTUE監査): index.htmlの静的文面はPC向けキー表記のままなので、
 // 端末に合わせて書き換える(タッチ端末では「はなす」ボタンが決定操作になる)。
 if (takeoTalkHintEl && typeof interactKeyLabel === 'function') takeoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`;
-
-/**
- * プレイヤーが対象物の方を向いているか判定する (2026/08/01 追加)
- * @param {object} targetPos - 対象の座標 {x, z}
- * @param {number} thresholdAngle - 許容する角度（ラジアン）。正面から±60度とする
- */
-function isFacingTarget(targetPos: any, thresholdAngle = Math.PI / 3) {
-  // プレイヤーからターゲットへの角度
-  const angleToTarget = Math.atan2(
-    targetPos.x - islandPlayer.position.x,
-    targetPos.z - islandPlayer.position.z
-  );
-  // プレイヤーの現在のY軸回転との差を計算
-  let diff = islandPlayer.rotation.y - angleToTarget;
-  // -PI から PI の範囲に正規化
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  return Math.abs(diff) <= thresholdAngle;
-}
 
 /**
  * 近づいたら「Z / Enter / Space で話す」ヒントを表示し、キーを押した瞬間だけ話しかける。

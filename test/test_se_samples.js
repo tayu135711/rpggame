@@ -33,7 +33,8 @@ check('最初の操作でプリロードする', audio.includes('preloadSeSample
 
 check('攻撃の振り音が技タイプで分かれる', audio.includes("playSample('iai'") && audio.includes("playSample('katanaMulti'") && audio.includes("playSample('katanaSwing'"));
 check('命中音がダメージ段階で分かれる', audio.includes("playSample(Math.random() < 0.5 ? 'punchHeavy1' : 'punchHeavy3'") && audio.includes("playSample('punchHeavy2'") && audio.includes("'punchLight1' : 'punchLight2'"));
-check('会心音がある', audio.includes("playSample('iai', 0.65") && audio.includes("playSample('punchHeavy1', 0.6"));
+// 2026/12/11 音の仕上げ: 会心音は居合音を重ねず、重い打撃音1系統にした
+check('会心音がある', audio.includes("playSample('punchHeavy1', 0.65") && !/critHit\(\) \{\s*\n\s*if \(playSample\('iai'/.test(audio));
 check('ぼうぎょ音がある', audio.includes("playSample('shield'"));
 check('回復音がある', audio.includes("playSample('healMagic'"));
 check('MP回復・治療・食事・船の音がある', audio.includes("playSample('gaugeHeal'") && audio.includes("playSample('cure'") && audio.includes("playSample('eat'") && audio.includes("playSample('shipWhistle'") && audio.includes("playSample('shipCrash'"));

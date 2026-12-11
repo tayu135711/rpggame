@@ -230,6 +230,18 @@ if (pumpTimer2) pumpTimer2.fn();
 check('キュー: 島に戻ると表示される', bonusModal().style.display === 'flex');
 get('closeLoginBonus()');
 
+// 航行中は出さない (操船入力を遮断しない。島へ戻ると出る)
+set('loginBonusLastDate', PAST);
+set('loginBonusDismissedDate', PAST);
+ctx.window.isSailingActive = () => true;
+get('checkLoginBonus()');
+check('キュー: 航行中はログインボーナスを出さない', bonusModal().style.display !== 'flex');
+ctx.window.isSailingActive = () => false;
+const pumpTimer3 = timers.filter(t => t.delay === 500).pop();
+if (pumpTimer3) pumpTimer3.fn();
+check('キュー: 上陸すると表示される', bonusModal().style.display === 'flex');
+get('closeLoginBonus()');
+
 // ---------- ロゴ(食パンの帆の船、2026/12/10 ユーザー選択) ----------
 // 2026/12/10 変更: ロゴ画像はタイトル画面には表示しない(ユーザー実機指摘。LINE等の共有用とアイコン用に残す)
 check('ロゴ: タイトルにロゴ画像を表示しない', !html.includes('id="title-logo-img"'));

@@ -109,10 +109,6 @@ function restoreInfiniteSaveState(raw: any): void {
   infiniteRecord = rec;
 }
 
-function getInfiniteRecord(): InfiniteRecord {
-  return getInfiniteSaveState();
-}
-
 function saveInfiniteRecord(): void {
   if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
 }
@@ -299,10 +295,6 @@ let infiniteReturnGates: Array<{ x: number; z: number; mesh: any }> = [];
 let infiniteInteractKeyWasDown = false;
 let infiniteGateGuideNear = false;
 let infiniteGateConfirmCooldownUntil = 0;
-
-function isInfiniteRunActive(): boolean {
-  return infiniteRun.active;
-}
 
 function infiniteFloorSeed(floor: number): number {
   return 1800000 + infiniteRun.runSeed * 1000 + floor * 37;
@@ -913,10 +905,8 @@ function infiniteDexRecordLine(): string {
 (window as any).pickInfiniteFloorPlacements = pickInfiniteFloorPlacements;
 (window as any).planInfiniteFloor = planInfiniteFloor;
 (window as any).isInfiniteIslandUnlocked = isInfiniteIslandUnlocked;
-(window as any).isInfiniteRunActive = isInfiniteRunActive;
 (window as any).getInfiniteSaveState = getInfiniteSaveState;
 (window as any).restoreInfiniteSaveState = restoreInfiniteSaveState;
-(window as any).getInfiniteRecord = getInfiniteRecord;
 (window as any).infiniteGrantMilestone = infiniteGrantMilestone;
 (window as any).infiniteGrantClearRewards = infiniteGrantClearRewards;
 (window as any).beginInfiniteIslandRun = beginInfiniteIslandRun;

@@ -40,7 +40,7 @@ declare global {
   var diamonds: number;
   // NOTE (2026/08/24): playerEquipInventory / takeoRecruited / takeoAffinity /
   // stamina / lastStaminaTick / fishCount / fishFoodCount / baitCount /
-  // fishingRodTier / dailyQuizCount / dailyQuizResetAt / updateCurrencyUI /
+  // fishingRodTier / dailyQuizCount / updateCurrencyUI /
   // updateFishUI / updateStaminaUI / regenStamina / consumeStamina /
   // renderPartyRoster / renderBoxRoster / updateInventoryUI は island-*.ts で
   // 実型定義済みのため削除。
@@ -132,7 +132,7 @@ declare global {
   // NOTE: isFreshnessTarget は freshness.ts で実型定義済みのため削除。
   // NOTE: updateMealCountBadge / dailyEatCount / dailyEatWindowStart / pendingFoodPoisons は
   //        stomach.ts で実型定義済みのため削除。
-  // dailyQuizCount / dailyQuizResetAt は island-*.ts で実型定義済みのため削除。
+  // dailyQuizCount は island-*.ts で実型定義済みのため削除。
 
   // NOTE (2026/08/25): keys / triggerFieldRumble / resetFieldAtmosphere は main.ts で実型定義済みのため削除。
   // story.ts (dialogueOpen は story.ts で実型定義済み)

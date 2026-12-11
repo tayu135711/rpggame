@@ -377,7 +377,8 @@ check('敵船はセーブに残らない (保存状態に敵船が無い)',
 // 大きな強敵船と気配の演出 (2026/12/07 追加)
 check('大船の船体は通常より大きく作られる',
   /buildSailEnemyShipMesh\(big = false\)/.test(sailing) && /g\.scale\.setScalar\(1\.55\)/.test(sailing));
-check('大船のラベルは「でかい船」と出る', /でかい船・\$\{leadName\}/.test(sailing));
+// 2026/12/10 変更(敵船の表示名): 先頭敵の名前から海賊団風の船名へ。「でかい船・」は維持
+check('大船のラベルは「でかい船」と出る', /でかい船・\$\{name\}/.test(sailing) && sailing.includes('sailEnemyShipLabelText'));
 check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, now, bx, bz\)/.test(sailing));
 check('気配のセリフは主人公のセリフ欄に出る',
   /sailing-hero-line/.test(sailing) && /SAIL_BIG_PRESENCE_LINE/.test(sailing)
@@ -390,7 +391,7 @@ check('大船の戦闘は代表ステージを帯の上限側で始める',
   && /isBigSeaShip: !!ship\.def\.big/.test(sailing));
 check('戦闘タイトルにでかい船の文言がある', /でかい船が あらわれた！/.test(battleUi));
 check('大船を沈めると追加コインがもらえる',
-  /でかい船を しずめた！ コイン/.test(sailing) && /SAIL_BIG_SHIP_BONUS_COINS\[ship\.def\.areaId\]/.test(sailing));
+  /でかい船（\$\{sailEnemyShipDisplayName\(ship\.def\)\}）を しずめた！ コイン/.test(sailing) && /SAIL_BIG_SHIP_BONUS_COINS\[ship\.def\.areaId\]/.test(sailing));
 check('出航・帰港で気配が初期化される',
   (sailing.match(/sailResetBigShipPresence\(\)/g) || []).length >= 2);
 // 追跡行動との整合 (2026/12/07): 大船も通常の敵船と同じく追跡対象になる。

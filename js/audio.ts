@@ -159,6 +159,30 @@ function preloadSeSamples(): void {
   Object.keys(SE_SAMPLE_PATHS).forEach(loadSeSample);
 }
 
+// 2026/12/11 追加(音の仕上げ): 同じ実音源が鳴っている最中に再び鳴らすと、
+// 前の音が残ったまま重なって濁る(多段ヒット表示・全体攻撃の連続着弾など)。
+// 同名の音は前の再生を短くフェードして止めてから鳴らし直す(音の奪い合い)。
+// 声素材(v〜)は onEnded でダッキングを戻すため、止めた側の onEnded は呼ばない
+// (呼び出し側の世代トークンでも二重に守っている)。
+const activeSampleVoices = new Map<string, { src: AudioBufferSourceNode; gain: GainNode }>();
+function stealSampleVoice(name: string): void {
+  const prev = activeSampleVoices.get(name);
+  if (!prev) return;
+  activeSampleVoices.delete(name);
+  try {
+    const ctx = ensureAudioCtx();
+    if (ctx) {
+      const now = ctx.currentTime;
+      prev.gain.gain.cancelScheduledValues(now);
+      prev.gain.gain.setValueAtTime(prev.gain.gain.value, now);
+      prev.gain.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+      prev.src.stop(now + 0.02);
+    } else {
+      prev.src.stop();
+    }
+  } catch { /* 止められなくても再生は続ける */ }
+}
+
 /** 実音源を鳴らす。鳴らせたら true、まだ読み込めていなければ false (呼び出し側が合成音へフォールバック) */
 function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 0, delay: number = 0,
   opts?: { absoluteGain?: number; onEnded?: () => void }): boolean {
@@ -167,13 +191,19 @@ function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 
   if (!ctx) return false;
   const buffer = seSampleBuffers.get(name);
   if (!buffer) { loadSeSample(name); return false; }
+  stealSampleVoice(name);
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   if (rateJitter > 0) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * rateJitter;
   const gain = ctx.createGain();
   gain.gain.value = Math.max(0.0001, opts && typeof opts.absoluteGain === 'number' ? opts.absoluteGain : gainScale * sfxVolume);
   src.connect(gain).connect(ctx.destination);
-  if (opts && opts.onEnded) src.onended = opts.onEnded;
+  const voice = { src, gain };
+  activeSampleVoices.set(name, voice);
+  src.onended = () => {
+    if (activeSampleVoices.get(name) === voice) activeSampleVoices.delete(name);
+    if (opts && opts.onEnded) opts.onEnded();
+  };
   src.start(ctx.currentTime + delay);
   return true;
 }
@@ -260,6 +290,9 @@ function jitterFreq(freq: number, pct: number = 0.07): number {
   return freq * (1 + (Math.random() * 2 - 1) * pct);
 }
 
+/** 属性音の直近の発火時刻(属性ごと)。二重発火の抑制に使う */
+const lastElementCastAt: Record<string, number> = {};
+
 /** 効果音まとめ。SFX.hit() のように呼ぶ */
 const SFX: Record<string, (...args: any[]) => void> = {
   cursor()      { if (!playSample('cursor', 0.35)) beep(jitterFreq(440, 0.03), 0.035, 'square', 0.09); },
@@ -317,25 +350,35 @@ const SFX: Record<string, (...args: any[]) => void> = {
   //   attack / critHit / pickup / select / warp は、呼び出す側(戦闘のカメラ・図鑑・迷路)には書いてあったのに、
   //   このファイルに本体が無く、`typeof SFX.attack === 'function'` の確認で毎回すり抜けて無音になっていた(呼び出しだけ残った死んだコード)。
   //   本体を足して鳴るようにした。あわせて、技の属性ごとの音(elementCast)と、魔法のフォーク用の音も追加。
-  /** 攻撃の振り(風切り音)。type: 'thrust'=鋭い突き / 'smash'・'bodyslam'・'roll'=重い一撃 / それ以外=ふつうの振り */
+  /** 攻撃の振り(風切り音)。モーションの系統で音を選ぶ。
+   *  2026/12/11 修正(音の仕上げ): 以前は全モーションで刀音が鳴り、平手打ち・爪・
+   *  体当たり等の攻撃でも「剣の音+パンチ音」が重なって聞こえていた。
+   *  刀音は斬撃系(slash/thrust/smash)だけにし、体を使う動きは風切り音の合成音、
+   *  ブレス・弾は属性音/発射音が別にあるので振り音を鳴らさない。 */
   attack(type: string = 'normal') {
-    // 2026/12/08: 効果音ラボの刀音へ差し替え (突き=居合抜き / 重い一撃=連続素振り / 通常=素振り)
-    // 2026/12/09 修正(音の重なり): 振り音は打撃音より控えめにし、素材も短く切り詰めた
-    if (type === 'smash' || type === 'bodyslam' || type === 'roll') {
-      if (!playSample('katanaMulti', 0.5, 0.04)) {
+    if (type === 'breath' || type === 'bolt') return;
+    if (type === 'slash') {
+      if (!playSample('katanaSwing', 0.48, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
+    } else if (type === 'thrust') {
+      if (!playSample('iai', 0.48, 0.04)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
+    } else if (type === 'smash') {
+      if (!playSample('katanaMulti', 0.42, 0.04)) {
         noiseBurst(0.2, 520, 150, 'lowpass', 0.2);
         sweep(jitterFreq(150, 0.06), 70, 0.17, 'triangle', 0.2);
       }
-    } else if (type === 'thrust') {
-      if (!playSample('iai', 0.55, 0.04)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
+    } else if (type === 'clamp') {
+      if (!playSample('metalClick', 0.5, 0.06)) noiseBurst(0.08, 3600, 1200, 'highpass', 0.12);
+    } else if (type === 'bodyslam' || type === 'roll' || type === 'headbutt') {
+      noiseBurst(0.22, 700, 180, 'lowpass', 0.16);
+      sweep(jitterFreq(170, 0.06), 80, 0.18, 'triangle', 0.13);
     } else {
-      if (!playSample('katanaSwing', 0.48, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
+      // normal / spin / jump / wobble / slap / claw / doubleSlap など体を使う動き
+      noiseBurst(0.2, jitterFreq(2300, 0.08), 650, 'bandpass', 0.13);
     }
   },
-  /** 会心の一撃: 鋭い打撃音+高い金属音 */
+  /** 会心の一撃: 重い打撃音+高い金属音 (2026/12/11: 居合音の重ねをやめ、打撃音1系統にそろえた) */
   critHit() {
-    if (playSample('iai', 0.65, 0.03)) {
-      playSample('punchHeavy1', 0.6, 0.04, 0.03);
+    if (playSample('punchHeavy1', 0.65, 0.03)) {
       beep(1760, 0.14, 'triangle', 0.12, 0.09);
     } else {
       sweep(900, 180, 0.13, 'square', 0.26);
@@ -346,6 +389,11 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   /** 技を放つ音。属性ごとに違う: 炎=燃え上がる / 水=しぶき / 自然=葉ずれ / 光=きらめき / 闇=低い唸り */
   elementCast(element: string = 'fire') {
+    // 2026/12/11 追加(音の仕上げ): 属性演出は攻撃側と着弾側の両方から呼ばれる経路があり、
+    // 同じ属性音が約250ms差で二重に鳴っていた。同じ属性は400ms以内の再発火を止める。
+    const nowMs = performance.now();
+    if (nowMs - (lastElementCastAt[element] ?? -1000) < 400) return;
+    lastElementCastAt[element] = nowMs;
     // 2026/12/08: 属性ごとの質感を実音源で重ねる (炎=斬撃の風 / 水=ガラスのしぶき /
     // 自然=葉ずれ代わりのページめくり / 光=弦のはじき / 闇=低いきしみ)
     // 2026/12/09 効果音見直し: 炎=火炎魔法 / 水=水しぶき / 自然=葉ずれ の実音源へ差し替え
@@ -406,8 +454,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
   enemyNotice() { if (!playSample('enemyNotice', 0.55)) { beep(1320, 0.07, 'square', 0.12); beep(1320, 0.07, 'square', 0.12, 0.11); beep(1760, 0.09, 'square', 0.12, 0.22); } },
   /** 崩れる音 (最終ボス撃破など) */
   collapse()    { if (!playSample('collapse', 0.5)) { noiseBurst(0.4, 600, 150, 'lowpass', 0.16); } },
-  /** 海図・図鑑を開く紙の音 */
-  page()        { if (!playSample('paper', 0.55, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
+  /** 海図・図鑑を開く紙の音 (2026/12/11: 実測-24.8 LUFSと小さかったため持ち上げた) */
+  page()        { if (!playSample('paper', 0.9, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
   /** 敵・ボス・トレーナーの声 (2026/12/08 追加、効果音ラボ声素材。nameはSE_SAMPLE_PATHSのv〜) */
   // 2026/12/08 変更: ボス・トレーナーの声もタケオのボイスと同じ仕組みに乗せる。
   // ボイス設定(オン/オフ・音量)に連動し、再生中はBGMを下げる(ダッキング)。
@@ -424,7 +472,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
   // 2026-12-02 追加(お弁当箱の捕獲演出): 箱がゆれるたびの短い「カタッ」という音。
-  captureTick() { if (!playSample('metalClick', 0.45)) beep(1250, 0.05, 'square', 0.12); },
+  captureTick() { if (!playSample('metalClick', 0.7)) beep(1250, 0.05, 'square', 0.12); },
   captureSuccess() { [392, 494, 659, 784].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.09)); },
   captureFail() { sweep(320, 120, 0.28, 'sawtooth', 0.2); },
 
@@ -440,14 +488,15 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
-  coin()        { if (!playSample('coins1', 0.5, 0.03)) { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); } },
-  chest()       { if (playSample('latch', 0.5)) { playSample('coins1', 0.35, 0, 0.12); } else { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); } },
+  // 2026/12/11 調整(音の仕上げ): coins1は実測-23.1 LUFSで他のSE(-16.4前後)より約7dB小さかったため持ち上げた
+  coin()        { if (!playSample('coins1', 0.8, 0.03)) { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); } },
+  chest()       { if (playSample('latch', 0.5)) { playSample('coins1', 0.55, 0, 0.12); } else { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); } },
   // 2026/12/03 追加: 金の宝箱専用の「ピコーン」。ふつうの宝箱(chest: 440〜698Hzの控えめな3音)とは
   // はっきり差をつけるため、高い音が一気に跳ね上がる主音(1568→3136Hzのsineスイープ)に、
   // 駆け上がるきらめき(2093/2637/3136Hz)と最後に残る高い余韻(4186Hz)を重ねた。
   // 全体で約0.6秒。beep/sweep 経由なので、ミュート・音量設定は他の効果音と同じに効く。
   goldChest() {
-    playSample('coins2', 0.5);
+    playSample('coins2', 0.75);
     sweep(1568, 3136, 0.16, 'sine', 0.13);
     [2093, 2637, 3136].forEach((f, i) => beep(f, 0.14, 'sine', 0.11, 0.07 + i * 0.055));
     beep(4186, 0.3, 'sine', 0.05, 0.26);
@@ -515,13 +564,15 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   allOutStart() {
     // 2026/12/08 変更: 全員で一斉にかかる感じに。開始は連続素振り、打撃は素振り+命中、締めは居合+崩れる音
-    playSample('katanaMulti', 0.6, 0.02);
+    // 2026/12/11 修正(音の仕上げ): 開始の合図は刀音ではなく全員の踏み込みの風切り音にそろえた
     noiseBurst(0.22, 900, 180, 'lowpass', 0.16);
+    noiseBurst(0.18, 2400, 700, 'bandpass', 0.1, 0.06);
     [196, 294, 392].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.16, i * 0.055));
   },
   allOutStrike(index: number = 0) {
-    playSample('katanaSwing', 0.5, 0.08);
-    playSample(index % 2 === 0 ? 'punchLight1' : 'punchLight2', 0.45, 0.06, 0.04);
+    // 2026/12/11 修正(音の仕上げ): 振り音と打撃音はモーション側(SFX.attack)と
+    // 被弾演出(triggerHitReaction)が鳴らすため、ここでは音階の合図だけにする。
+    // 以前は刀音+パンチ音をここでも鳴らし、1撃で刀音2回・パンチ2回になっていた。
     const notes = [330, 392, 494, 587, 659, 784];
     const f = notes[Math.abs(index) % notes.length] ?? 330;
     sweep(f, f * 1.8, 0.12, 'triangle', 0.11);
@@ -587,7 +638,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
 
   // 胃袋・食中毒システム (2026/08/01 追加)
   // 2026/12/08 変更: 効果音ラボ「お菓子を食べる」へ差し替え (読み込めていない間は従来のもぐもぐ合成音)
-  eat()         { if (!playSample('eat', 0.65, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
+  // 2026/12/11 調整(音の仕上げ): eatは実測-22.3 LUFSで他のSEより約6dB小さかったため持ち上げた
+  eat()         { if (!playSample('eat', 0.95, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
   // 2026/10/13 追加: 釣りの効果音(島の釣り場)。水の音はノイズ、アタリ・ピチピチは短いビープで合成する。
   fishCast()    { noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); sweep(260, 700, 0.18, 'sine', 0.07); }, // ヒュッ(竿を振る)
   fishSplash(power: number = 1) { // ぽちゃん・ざぱっ(powerが大きいほど大きな水音)
@@ -718,6 +770,9 @@ const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
   'village.bin': { start: 0.165, end: 100.064 },
   'stage9.bin': { start: 0.404, end: 317.456 },
   'upbeat_area.bin': { start: 0.127, end: 203.985 },
+  // 2026/12/11 実測(音の仕上げ): ループ点の無い17曲を silencedetect(-50dB) で再測し、
+  // stage_clear だけ頭0.104秒・末尾0.380秒の無音があったため追加した(他は無音なし)
+  'stage_clear.bin': { start: 0.104, end: 10.570 },
 };
 let bgmLoopWatcherStarted = false;
 function bgmLoopPointFor(file: string): { start: number; end: number } | null {

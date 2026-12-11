@@ -3268,7 +3268,7 @@ function updateSurpriseElements(dt: number): void {
   if (foodRain && foodRain.active) {
     if (!foodRain.started) {
       foodRain.started = true;
-      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね');
+      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね（取らなくても進めるよ）');
     }
     foodRain.elapsed += dt;
     if (foodRain.spawned < FOOD_RAIN_MAX && foodRain.elapsed < FOOD_RAIN_DURATION) {
@@ -3306,7 +3306,7 @@ function updateSurpriseElements(dt: number): void {
     if (dist < CANDY_HOUSE_TRIGGER_DIST && !h.promptAnswered) {
       if (typeof (window as any).openConfirmDialog === 'function') {
         const opened = (window as any).openConfirmDialog({
-          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ',
+          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ（食べなくても先へ進めるよ）',
           yesLabel: '食べる',
           noLabel: 'やめておく',
           onYes: () => { h.promptOpen = false; eatCandyHouseWall(h); },
@@ -4287,7 +4287,7 @@ function updateNutritionDoors(): void {
         if (typeof window.showToast === 'function') window.showToast(`${nutrientName}の扉が開いた！`);
         if (door.onOpen) door.onOpen();
       } else if (typeof window.showToast === 'function') {
-        window.showToast(`${nutrientName}の仲間がいると開きそうだ……`);
+        window.showToast(`${nutrientName}の仲間がいると開きそうだ……（開けなくても先へ進めるよ）`);
       }
       return;
     }
@@ -4296,7 +4296,7 @@ function updateNutritionDoors(): void {
       if (typeof window.showToast === 'function') {
         window.showToast(canOpen
           ? `${interactPressLabel()} ${nutrientName}の扉をあける`
-          : `${nutrientName}の扉だ。${nutrientName}の仲間がいると開きそう`);
+          : `${nutrientName}の扉だ。開けなくても先へ進めるよ。${nutrientName}の仲間がいると開きそう`);
       }
     }
   }

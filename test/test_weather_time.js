@@ -403,7 +403,13 @@ check('夜の釣り場: 桟橋の先にマーカーがある', (() => {
 })());
 check('夜の釣り場: 昼は見えない', (() => { wcall('updateNightFishingSpot(0.1, 0)'); return wcall('nightFishingSpotMarker.visible') === false; })());
 check('夜の釣り場: 夜は見える', (() => { wcall('updateNightFishingSpot(0.1, 1)'); return wcall('nightFishingSpotMarker.visible') === true; })());
-check('夜の釣り場: 夜だけ有効', wcall('isNightFishingSpotActive()') === (wcall('getGameTimeSlot()') === 'evening'));
+check('夜の釣り場: 旧判定関数 isNightFishingSpotActive は削除済み', wcall('typeof isNightFishingSpotActive') === 'undefined');
+check('夜の釣り場: 表示は夜の濃さ0.5超で切り替わる', (() => {
+  wcall('updateNightFishingSpot(0.1, 0.5)');
+  const atHalf = wcall('nightFishingSpotMarker.visible');
+  wcall('updateNightFishingSpot(0.1, 0.6)');
+  return atHalf === false && wcall('nightFishingSpotMarker.visible') === true;
+})());
 
 console.log('-- 天気・時間帯の常時表示は廃止(2026/12/06) --');
 check('天気の表示: 表示関数 renderIslandWeatherLine が無い', wcall('typeof renderIslandWeatherLine') === 'undefined');

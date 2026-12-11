@@ -1453,8 +1453,6 @@ window.updateIslandPlayer = updateIslandPlayer;
 window.islandRenderer = islandRenderer;
 window.islandScene = islandScene;
 window.islandCamera = islandCamera;
-// 丘の景色を島に置く。丘の表示と当たり判定の登録は island-compost.ts 側で行う。
-if (typeof (window as any).mountCompostHillToIsland === 'function') (window as any).mountCompostHillToIsland();
 
 /* ---------------------------------------------------------
    漂着オープニング演出 (2026/08/02 追加, 15シート No.4/No.5)
@@ -2245,7 +2243,6 @@ function openIslandOverlay() {
     // 回復モーションと緑の光の粒をトーストと同じタイミングで出す。
     playIslandHealAnimation();
   }
-  if (typeof updateCompostHillAppearance === 'function') updateCompostHillAppearance();
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
   checkStage5AftermathEvent();
@@ -2914,7 +2911,7 @@ const stageDioramaUrlCache: Record<number, string> = {};
 
 // 各ステージの出現代表モンスター(ENEMY_TYPESのインデックス)
 const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
-  1:  [0, 3],   // ケーキのしま: チョコドロップ, いちごタルト姫
+  1:  [0, 2],   // ケーキのしま: チョコドロップ, ドーナツリング (2026/12/11 変更: いちごタルト姫はフィールド出現が無いため実際に出現する種へ)
   2:  [6, 7],   // わがしのしま: 大福おばけ, たい焼き忍者
   3:  [10, 11], // フルーツパーラー: いちごスライム, パイナップル鎧武者
   4:  [14, 15], // カニ軍団: カニマン, ケガ二マン
@@ -2940,7 +2937,7 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
 // 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
 // ENEMY_TYPESのインデックス。ボス級は入れない。足りないステージは同じ種類を何体か並べる。
 const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
-  1:  [2, 4, 0, 3],
+  1:  [2, 4, 0, 4],
   2:  [8, 6, 7],
   3:  [12, 10, 11],
   4:  [14, 15, 14, 15],
@@ -3145,7 +3142,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const enemyTypes = (window as any).ENEMY_TYPES;
   if (!enemyTypes) return null;
 
-  const pair = STAGE_PREVIEW_MONSTERS[stageNo] || [0, 3];
+  const pair = STAGE_PREVIEW_MONSTERS[stageNo] || [0, 2];
   const type1 = enemyTypes[pair[0]];
   const type2 = enemyTypes[pair[1]];
   if (!type1 || !type2) return null;
@@ -4245,7 +4242,6 @@ function shouldHideIslandTalkHints(): boolean {
 window.shouldHideIslandTalkHints = shouldHideIslandTalkHints;
 
 let portPromptAnswered  = false;
-let portCooldownUntil   = 0;
 
 function guardTutorialPortDeparture(): boolean {
   if (typeof window.isIslandTutorialReadyToDepart !== 'function' || window.isIslandTutorialReadyToDepart()) return true;
@@ -4270,7 +4266,6 @@ function hidePortConfirm() {
 
 function updatePortProximity() {
   if (stageSelectOpen) return;
-  if (performance.now() < portCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - PORT_POS.x,
     islandPlayer.position.z - PORT_POS.z

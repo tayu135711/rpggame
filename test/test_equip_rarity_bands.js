@@ -235,7 +235,7 @@ console.log('\n[equip-bands] 固定品・目玉プール・試練・協力・店
     [101, 102, 103, 104, 105].every(s => fixedAt(s) && fixedAt(s).rarity === 4));
   check('目玉プールの解禁ステージが段階分けどおり',
     skillByKey.bravePendant.minStage === 5 && skillByKey.bigGameHook.minStage === 7
-    && skillByKey.matchingRibbon.minStage === 14
+    && skillByKey.matchingRibbon.minStage === 13
     && effectByKey.cheerMantle.minStage === 8 && effectByKey.windSocks.minStage === 9
     && skillByKey.windBandana.minStage === 10 && skillByKey.danceHappi.minStage === 12
     && skillByKey.hokuhokuHat.minStage === 15

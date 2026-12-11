@@ -157,7 +157,7 @@ check('ファイルバックアップは初期状態で閉じた折りたたみ�
 });
 check('折りたたみの中の説明とボタン(id・文言)が保たれている', () => {
   const details = document.querySelector('#file-backup-details');
-  assert.match(details.textContent, /普段は使わなくて大丈夫です。サーバーに保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。/);
+  assert.match(details.textContent, /普段は使わなくて大丈夫です。自動保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。/);
   const exportBtn = details.querySelector('#btn-export-save');
   const importBtn = details.querySelector('#btn-import-save-trigger');
   const input = details.querySelector('#input-import-save');
@@ -168,8 +168,14 @@ check('折りたたみの中の説明とボタン(id・文言)が保たれてい
 });
 check('引き継ぎコード注意文がファイル保存の案内つきになっている', () => {
   const cloud = document.querySelector('#cloud-settings-section');
-  assert.match(cloud.textContent, /コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。/);
+  assert.match(cloud.textContent, /コードと端末の両方を失うと、保存されたセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。/);
   assert.ok(!cloud.textContent.includes('なくすとセーブを取り戻す方法はありません'), '旧注意文が残っている');
+});
+check('設定画面のセーブまわりの文言に「サーバー」が残っていない', () => {
+  const cloud = document.querySelector('#cloud-settings-section');
+  const details = document.querySelector('#file-backup-details');
+  assert.ok(!cloud.textContent.includes('サーバー'), 'セーブの引き継ぎ欄に「サーバー」が残っている');
+  assert.ok(!details.textContent.includes('サーバー'), 'ファイル折りたたみに「サーバー」が残っている');
 });
 check('設定画面のセーブまわりの文言に「クラウド」が残っていない', () => {
   const cloud = document.querySelector('#cloud-settings-section');

@@ -427,6 +427,10 @@ const remaining = onlineExpiryRemainingText(item.expiresAt);
 const expiryEl = onlineFeatureEl2('span', `present-expiry${remaining ? ' expiry-soon' : ''}`, `期限： ${expiry}${remaining}`);
 info.append(expiryEl);
 }
+// 期限切れの未受け取りは30日だけ一覧に残る(受け取ることはできない)
+const presentExpired = !item.claimed && (item.expired === true
+  || (item.expiresAt && new Date(String(item.expiresAt)).getTime() <= Date.now()));
+if (presentExpired) info.append(onlineFeatureEl2('span', 'present-expired-chip', '期限切れ'));
 card.append(info);
 const actions = onlineFeatureEl2('div', 'present-actions');
 if (item.claimed) {
@@ -441,6 +445,8 @@ reclaimBtn.textContent = '受け取り直す';
 reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item, reclaimBtn); });
 actions.append(reclaimBtn);
 }
+} else if (presentExpired) {
+actions.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取れません'));
 } else {
 const claimBtn = document.createElement('button');
 claimBtn.type = 'button';
@@ -454,7 +460,7 @@ list.append(card);
 }
 onlineUpdateBadges(
 await onlineHasUnreadAnnouncements(),
-items.some((item: any) => !item.claimed),
+items.some((item: any) => !item.claimed && item.expired !== true),
 );
 }
 
@@ -2837,7 +2843,8 @@ try {
 const result = await onlineApi('GET', '/api/v1/presents');
 const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
 if (result.status !== 200 || !items) return false;
-return items.some((item: any) => !item.claimed);
+return items.some((item: any) => !item.claimed && item.expired !== true
+  && !(item.expiresAt && new Date(String(item.expiresAt)).getTime() <= Date.now()));
 } catch (err) {
 return false;
 }

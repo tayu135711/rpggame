@@ -401,13 +401,19 @@ const ev = (code) => window.eval(code);
     if (code.length !== 6 || ![...code].every(ch => PRC.alphabet.includes(ch))) genOk = false;
   }
   check('PvP: 生成コードは6文字で生成集合内', genOk);
-  check('PvP: 旧4文字コードも受け付ける', PRC.validate('ab23').ok === true && PRC.validate('ab23').code === 'AB23');
+  check('PvP: 旧4文字コードは受け付けない', PRC.validate('ab23').ok === false && PRC.validate('ab23').reason.includes('6文字'));
   check('PvP: 6文字コードを受け付ける', PRC.validate('ABC234').ok === true);
-  check('PvP: 短すぎるコードは理由付きで拒否', PRC.validate('AB2').ok === false && PRC.validate('AB2').reason.includes('4〜6文字'));
-  check('PvP: 長すぎるコードは理由付きで拒否', PRC.validate('ABC2345').ok === false && PRC.validate('ABC2345').reason.includes('4〜6文字'));
-  check('PvP: 使えない文字は理由付きで拒否', PRC.validate('AB-23').ok === false && PRC.validate('AB-23').reason.includes('「-」'));
+  check('PvP: 短すぎるコードは理由付きで拒否', PRC.validate('AB2').ok === false && PRC.validate('AB2').reason.includes('6文字'));
+  check('PvP: 長すぎるコードは理由付きで拒否', PRC.validate('ABC2345').ok === false && PRC.validate('ABC2345').reason.includes('6文字'));
+  check('PvP: 使えない文字は理由付きで拒否', PRC.validate('AB-234').ok === false && PRC.validate('AB-234').reason.includes('「-」'));
   check('PvP: 協力側と理由文が同じ作法',
     window.CoopBattle._validateCode('AB1').reason === PRC.validate('AB2').reason);
+  // PvP封筒形式: relay封筒はほどいて中身だけを処理する
+  const unwrapped = PRC.unwrapEnvelope({ type: 'relay', from: 'm2', data: { t: 'move', x: 1 } });
+  check('PvP封筒: relay封筒をほどける', !!unwrapped && unwrapped.t === 'move' && unwrapped.x === 1);
+  check('PvP封筒: 旧形式はそのまま通る', PRC.unwrapEnvelope({ t: 'move' }).t === 'move');
+  check('PvP封筒: 文字列dataの偽装は無視する', PRC.unwrapEnvelope({ type: 'relay', from: 'm2', data: 'start' }) === null);
+  check('PvP封筒: t無しdataは無視する', PRC.unwrapEnvelope({ type: 'relay', from: 'm2', data: { x: 1 } }) === null);
 
   // ---------- 8. みんなと対戦の体験(検索の間・履歴・制限時間・順位変化) ----------
   // ホームを開くと対戦履歴(防衛側を含む)が出る
@@ -577,11 +583,14 @@ const ev = (code) => window.eval(code);
   codeInput.value = 'AB';
   document.getElementById('pvp-join-room').click();
   check('PvP: 不正コードは接続せず理由を表示',
-    wsUrls.length === 0 && document.getElementById('pvp-room-status').textContent.includes('4〜6文字'),
+    wsUrls.length === 0 && document.getElementById('pvp-room-status').textContent.includes('6文字'),
     document.getElementById('pvp-room-status').textContent);
   codeInput.value = 'ab23';
   document.getElementById('pvp-join-room').click();
-  check('PvP: 4文字コードで接続できる(大文字化)', wsUrls.length === 1 && wsUrls[0].includes('code=AB23'), wsUrls.join(','));
+  check('PvP: 旧4文字コードでは接続しない', wsUrls.length === 0, wsUrls.join(','));
+  codeInput.value = 'abc234';
+  document.getElementById('pvp-join-room').click();
+  check('PvP: 6文字コードで接続できる(大文字化・封筒形式)', wsUrls.length === 1 && wsUrls[0].includes('code=ABC234') && wsUrls[0].includes('fmt=envelope'), wsUrls.join(','));
   // 1007切断: 部屋コード不正と表示する
   if (wsListeners.close) wsListeners.close({ code: 1007 });
   check('PvP: 1007は「部屋コードが正しくありません」と表示',

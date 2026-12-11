@@ -972,7 +972,7 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
   if (badges.length > 0) {
     const status = document.createElement('div');
     status.className = 'ally-card-status';
-    status.textContent = badges.join(' ');
+    pvpRenderStatusBadges(status, badges);
     body.appendChild(status);
   }
   if (pvpAllyTargetPick) {
@@ -984,26 +984,64 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
 }
 
 /** カード・チップに出す状態表示 (バフ・デバフ・状態異常と残りターン) */
-function pvpStatusBadges(fighter: PvpFighter): string[] {
-  const badges: string[] = [];
-  if ((fighter.atkBuffTurns || 0) > 0) badges.push(`攻↑${fighter.atkBuffTurns}`);
-  if ((fighter.defBuffTurns || 0) > 0) badges.push(`守↑${fighter.defBuffTurns}`);
-  if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) >= 1) badges.push(`速↑${fighter.spdBuffTurns}`);
-  if ((fighter.critBuffTurns || 0) > 0) badges.push(`会心↑${fighter.critBuffTurns}`);
-  if ((fighter.atkDebuffTurns || 0) > 0) badges.push(`攻↓${fighter.atkDebuffTurns}`);
-  if ((fighter.tauntTurns || 0) > 0) badges.push(`挑発中${fighter.tauntTurns}`);
-  if (fighter.bound) badges.push('足止め');
-  if ((fighter.confuseTurns || 0) > 0) badges.push(`こんらん${fighter.confuseTurns}`);
-  if ((fighter.angerTurns || 0) > 0) badges.push(`おこり${fighter.angerTurns}`);
-  if ((fighter.glareTurns || 0) > 0) badges.push(`にらみ${fighter.glareTurns}`);
-  if ((fighter.dotTurns || 0) > 0) badges.push(`${fighter.dotLabel || 'どく'}${fighter.dotTurns}`);
-  if ((fighter.defDebuffTurns || 0) > 0) badges.push(`守↓${fighter.defDebuffTurns}`);
-  if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) < 1) badges.push(`速↓${fighter.spdBuffTurns}`);
-  if ((fighter.counterStanceTurns || 0) > 0) badges.push(`反撃の構え${fighter.counterStanceTurns}`);
-  if ((fighter.coverTurns || 0) > 0) badges.push(`かばう中${fighter.coverTurns}`);
-  if (fighter.chargingSkillId) badges.push('ため中');
-  if ((fighter.boundTurns || 0) > 1) badges.push(`足止め${fighter.boundTurns}`);
+// 2026/12/11 修正(夜間点検): 通常戦闘のバッジ (バフ=青・丸・▲ / デバフ=赤・角・▼、
+// 残りターンは「あと○」) と見分け方をそろえる。以前は文字の羅列だけで、
+// 数字が効果量にも見えていた。
+type PvpStatusBadge = { label: string; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; turns: number | null };
+function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
+  const badges: PvpStatusBadge[] = [];
+  if ((fighter.atkBuffTurns || 0) > 0) badges.push({ label: '攻', kind: 'buff', dir: 'up', turns: fighter.atkBuffTurns! });
+  if ((fighter.defBuffTurns || 0) > 0) badges.push({ label: '守', kind: 'buff', dir: 'up', turns: fighter.defBuffTurns! });
+  if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) >= 1) badges.push({ label: '速', kind: 'buff', dir: 'up', turns: fighter.spdBuffTurns! });
+  if ((fighter.critBuffTurns || 0) > 0) badges.push({ label: '会心', kind: 'buff', dir: 'up', turns: fighter.critBuffTurns! });
+  if ((fighter.atkDebuffTurns || 0) > 0) badges.push({ label: '攻', kind: 'debuff', dir: 'down', turns: fighter.atkDebuffTurns! });
+  if ((fighter.tauntTurns || 0) > 0) badges.push({ label: '挑発中', kind: 'buff', turns: fighter.tauntTurns! });
+  if (fighter.bound) badges.push({ label: '足止め', kind: 'debuff', turns: (fighter.boundTurns || 0) > 1 ? fighter.boundTurns! : null });
+  if ((fighter.confuseTurns || 0) > 0) badges.push({ label: 'こんらん', kind: 'debuff', turns: fighter.confuseTurns! });
+  if ((fighter.angerTurns || 0) > 0) badges.push({ label: 'おこり', kind: 'debuff', turns: fighter.angerTurns! });
+  if ((fighter.glareTurns || 0) > 0) badges.push({ label: 'にらみ', kind: 'debuff', turns: fighter.glareTurns! });
+  if ((fighter.dotTurns || 0) > 0) badges.push({ label: fighter.dotLabel || 'どく', kind: 'debuff', turns: fighter.dotTurns! });
+  if ((fighter.defDebuffTurns || 0) > 0) badges.push({ label: '守', kind: 'debuff', dir: 'down', turns: fighter.defDebuffTurns! });
+  if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) < 1) badges.push({ label: '速', kind: 'debuff', dir: 'down', turns: fighter.spdBuffTurns! });
+  if ((fighter.counterStanceTurns || 0) > 0) badges.push({ label: '反撃の構え', kind: 'buff', turns: fighter.counterStanceTurns! });
+  if ((fighter.coverTurns || 0) > 0) badges.push({ label: 'かばう中', kind: 'buff', turns: fighter.coverTurns! });
+  if (fighter.chargingSkillId) badges.push({ label: 'ため中', kind: 'buff', turns: null });
   return badges;
+}
+
+/** PvP バッジを通常戦闘と同じ形 (status-badge) で描く */
+function pvpRenderStatusBadges(container: HTMLElement, badges: PvpStatusBadge[], compact?: boolean): void {
+  container.classList.add('status-badges');
+  if (compact) container.classList.add('compact');
+  for (const b of badges) {
+    const span = document.createElement('span');
+    span.className = `status-badge status-badge-${b.kind}`;
+    span.dataset.kind = b.kind;
+    span.style.setProperty('--badge-color', `var(${b.kind === 'buff' ? '--blue' : '--red'})`);
+    const detail = `${b.label}${b.dir ? (b.dir === 'up' ? 'アップ' : 'ダウン') : ''}${b.turns != null ? `・のこり${b.turns}ターン` : ''}`;
+    span.title = detail;
+    span.setAttribute('aria-label', detail);
+    span.dataset.statusDetail = detail;
+    if (b.dir) {
+      const dir = document.createElement('span');
+      dir.className = 'status-badge-dir';
+      dir.setAttribute('aria-hidden', 'true');
+      dir.textContent = b.dir === 'up' ? '▲' : '▼';
+      span.appendChild(dir);
+    }
+    span.appendChild(document.createTextNode(b.label));
+    if (b.turns != null) {
+      const turns = document.createElement('span');
+      turns.className = 'status-badge-turns';
+      turns.textContent = `あと${b.turns}`;
+      span.appendChild(turns);
+    }
+    container.appendChild(span);
+  }
+}
+
+function pvpStatusBadgesText(badges: PvpStatusBadge[]): string {
+  return badges.map((b) => `${b.label}${b.dir ? (b.dir === 'up' ? '▲' : '▼') : ''}${b.turns != null ? `あと${b.turns}` : ''}`).join(' ');
 }
 
 function pvpRenderAllyCards(): void {
@@ -1050,9 +1088,9 @@ function pvpRenderEnemyRow(): void {
     if (badges.length > 0) {
       const status = document.createElement('div');
       status.className = 'enemy-target-status';
-      status.textContent = badges.join(' ');
+      pvpRenderStatusBadges(status, badges, true);
       chip.appendChild(status);
-      chip.title += ` / ${badges.join(' ')}`;
+      chip.title += ` / ${pvpStatusBadgesText(badges)}`;
     }
     return chip;
   }));

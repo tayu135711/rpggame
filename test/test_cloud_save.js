@@ -93,6 +93,8 @@ function makeMockBackend() {
   let putFailure = false;
   let delaySaveGetMs = 0;
   let delaySaveGetSkip = 0;
+  // 2026/12/11 追加(夜間点検): 次のPUTの直前に別端末の保存が入った状態を作る
+  let advanceOnPutSave = null;
   const counts = { put: 0, issue: 0 };
   const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
@@ -144,6 +146,7 @@ function makeMockBackend() {
       if (putFailure) return err(500, 'server_error');
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
+      if (advanceOnPutSave) { player.save = advanceOnPutSave; player.revision += 1; advanceOnPutSave = null; }
       if (body.baseRevision !== player.revision) {
         return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision });
       }
@@ -194,6 +197,7 @@ function makeMockBackend() {
   mockFetch.failSaveGetAfter = (skip) => { failSaveGetSkip = skip; failSaveGetOnce = true; };
   mockFetch.setPutFailure = (v) => { putFailure = !!v; };
   mockFetch.delaySaveGetAfter = (skip, ms) => { delaySaveGetSkip = skip; delaySaveGetMs = ms; };
+  mockFetch.advanceServerSaveOnNextPut = (save) => { advanceOnPutSave = save; };
   mockFetch.counts = counts;
   return mockFetch;
 }
@@ -622,6 +626,7 @@ function makeProgressedSave() {
     check('上書き完了後に選択ダイアログが再表示されない',
       await expectNever(async () => document.body.textContent.includes('どちらの続きから遊びますか？'), 600));
 
+
     // サーバー取得に失敗した簡易表示では材料を比べられていないため、
     // 進行度が低い場合の明示確認(PR #82 の歯止め)を残す(2026/12/09)
     const progressed2 = JSON.parse(makeProgressedSave()); progressed2.coins = 5001;
@@ -642,6 +647,64 @@ function makeProgressedSave() {
     [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
     await waitFor('この端末のセーブが保存される(簡易表示後)', async () => (await serverCoins()) === 5001);
     check('簡易表示後もこの端末の続きを選べる', (await serverCoins()) === 5001);
+
+    // 2026/12/11 追加(夜間点検): 上書き処理のGETとPUTの間に別端末が保存すると
+    // 上書きPUTが409になる。このとき競合状態のまま選択画面が再表示されず、
+    // 再読み込みまで競合を解決できない形になっていた回帰。上書きが競合で
+    // 終わったら選択画面へ戻し、選び直せるようにする。
+    const progressedRace2 = JSON.parse(makeProgressedSave()); progressedRace2.coins = 5003;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(progressedRace2));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putInitialRace2 = await directPut(makeSave(50));
+    check('競合テスト用にサーバーを進められる(上書き409)', putInitialRace2.status === 200, `status=${putInitialRace2.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(上書き409)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    window.fetch.advanceServerSaveOnNextPut(makeSave(5151)); // 上書きPUTの直前に別端末の保存が入る
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
+    // 再表示された選択画面は別端末の保存(コイン5151)を映す。元の画面(コイン50)では出ない値で判定する
+    await waitFor('上書きが409でも選択画面に戻る', async () => document.body.textContent.includes('どちらの続きから遊びますか？') && document.body.textContent.includes('5151'));
+    check('上書き409後に選択画面が再表示される', document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('上書き409でサーバーのセーブが消えていない', (await serverCoins()) === 5151);
+    check('上書き409でこの端末のセーブも残る', JSON.parse(localSave()).coins === 5003);
+    await dismissCodePromptIfAny();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
+    await waitFor('再選択でこの端末のセーブが保存される', async () => (await serverCoins()) === 5003);
+    check('再選択で上書きが完了する', (await serverCoins()) === 5003);
+
+    // 2026/12/11 追加(夜間点検): 競合状態で選択画面が閉じているとき、設定の
+    // 「今すぐ保存」から選択画面へ戻れること。未来版セーブの案内を閉じた
+    // 状態(競合状態のまま画面だけ閉じた形)で確認する。
+    const futureSave = JSON.parse(makeSave(60)); futureSave.version = 99;
+    const putFuture = await directPut(JSON.stringify(futureSave));
+    check('未来版テスト用にサーバーを進められる', putFuture.status === 200, `status=${putFuture.status}`);
+    const progressedFuture = JSON.parse(localSave()); progressedFuture.coins = 5004;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(progressedFuture));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('未来版の案内モーダル', async () => document.body.textContent.includes('セーブの更新が必要です'));
+    check('未来版では更新案内が出る', document.body.textContent.includes('新しいバージョンのセーブです'));
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.includes('セーブの更新が必要です'))?.click();
+    await waitFor('未来版モーダルが閉じる', async () => !document.body.textContent.includes('セーブの更新が必要です'));
+    document.getElementById('btn-cloud-sync-now')?.click();
+    await waitFor('今すぐ保存で未来版の案内へ戻れる', async () => document.body.textContent.includes('セーブの更新が必要です'));
+    check('競合状態では今すぐ保存で選択・案内画面へ戻れる', document.body.textContent.includes('セーブの更新が必要です'));
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.includes('セーブの更新が必要です'))?.click();
+    await waitFor('未来版モーダルが再び閉じる', async () => !document.body.textContent.includes('セーブの更新が必要です'));
+    check('未来版のセーブは上書きされていない', (await serverCoins()) === 60);
+    // 後続テストへ競合状態を持ち越さない: サーバーを通常版に戻し、この端末を選んで同期済みに戻す
+    const progressedBack = JSON.parse(makeProgressedSave()); progressedBack.coins = 5001;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(progressedBack));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putBack = await directPut(makeSave(40));
+    check('後始末用にサーバーを通常版へ戻せる', putBack.status === 200, `status=${putBack.status}`);
+    document.getElementById('btn-cloud-sync-now')?.click();
+    await waitFor('後始末のセーブ選択モーダル', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
+    await waitFor('後始末で同期済みに戻る', async () => (await serverCoins()) === 5001);
+    check('後始末で同期済みに戻る', (await serverCoins()) === 5001);
+    // 後続テストは「変更あり」の状態から同期で競合を作るため、変更ありに戻しておく
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+
 
     // 基本5項目が一致しても実質差(ダイヤ)がある場合は、違う項目をカードに出す
     // (2026/12/11 実機報告対策: 表示が同じで選ぶ理由が分からない形をなくす)

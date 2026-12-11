@@ -200,7 +200,10 @@
 .pvp-overlay {
   position: fixed;
   inset: 0;
-  z-index: 12000;
+  /* 2026/12/11 夜間点検: 以前は 12000 で、確認ダイアログ(--z-confirm:70)と
+     会話ウィンドウが対戦画面の後ろに隠れていた(接続中の「とじる」確認が見えない)。
+     重なり順は共通の表に合わせ、モーダル層に置く。 */
+  z-index: calc(var(--z-modal) + 2);
   display: grid;
   place-items: center;
   padding: 16px;

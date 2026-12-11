@@ -222,6 +222,14 @@ interface PvpEvent {
   targetIdx?: number;
   /** damage イベントの対象側 (こんらんの味方攻撃では side と同じ側になる)。未設定なら相手側 */
   targetSide?: PvpSide;
+  /**
+   * 2026/12/11 追加(かばいの合図): かばいが発生した damage イベントだけに載る表示用の合図。
+   * targetIdx がかばう側(実際にダメージを受けた者)、coveredFromIdx が本来の対象
+   * (かばわれた味方、対象側チーム内の番号)。再生側はこの合図を見て、
+   * かばう側が守る味方の前へ出る動きを出す。任意項目のため古いクライアントが
+   * 無視しても壊れない。判定には使わない(両クライアントで同じ値になる)。
+   */
+  coveredFromIdx?: number;
   damage?: number;
   /** heal / revive イベントの回復量 (revive は復活後のHP) */
   amount?: number;
@@ -515,6 +523,7 @@ function resolvePvpRound(
       moveName: skill?.name || 'こうげき',
       actionType: skill ? 'skill' : 'attack',
       mpCost: skill ? (opts?.chargeFire ? 0 : skill.mpCost) : 0,
+      ...(covered ? { coveredFromIdx: targetIdx } : {}),
       ...(forced ? { forced } : {}),
     });
     if (target.hp === 0) {

@@ -362,6 +362,15 @@ interface CoopEvent {
   actorRef?: string; // 'fighter0' | 'boss' | 'minion0'
   targetRef?: string; // 'boss' | 'minion0' | 'ally0'
   targetIndex?: number; // 対象の味方番号(ally対象のとき)
+  // 2026/12/11 追加(かばいの合図): かばいが発生したダメージイベントだけに載る表示用の合図。
+  // coverRef/coverIndex = かばう側(実際にダメージを受けた味方)、
+  // coveredRef/coveredIndex = 本来の対象(かばわれた味方)。
+  // 再生側はこの合図を見て、かばう側が守る味方の前へ出る動きを出す。
+  // 任意項目のため、古いクライアントが無視しても壊れない。判定には使わない。
+  coverRef?: string; // 'ally0'
+  coverIndex?: number;
+  coveredRef?: string; // 'ally1'
+  coveredIndex?: number;
   skillName?: string;
   mpCost?: number; // 2026/12/10 追加: 実際に消費したMP(対象無効で不発なら0)。再生側のMP表示に使う
   element?: string;
@@ -379,7 +388,6 @@ interface CoopEvent {
   chargeRelease?: boolean; // 2026/12/11 追加: ため攻撃の解放の再生用
   counter?: boolean; // 2026/12/11 追加: 反撃の再生用
   covered?: boolean; // 2026/12/11 追加: かばって受けた攻撃の再生用(盾の閃光)
-  coveredFromIndex?: number; // 2026/12/11 追加: かばわれた味方の番号(飛び出しの再生用)
   mimic?: boolean; // 2026/12/11 追加: まねるの合図の再生用
   desperateIntensity?: number; // 2026/12/11 追加: 背水の一撃の強さ(0〜1、再生用)
   bigAttack?: boolean;
@@ -434,7 +442,7 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   dmg = Math.max(1, dmg);
   r.hp = Math.max(0, r.hp - dmg);
   const actorKind = sourceRef.startsWith('minion') ? 'minion' as const : 'boss' as const;
-  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, ...(coveredFrom ? { covered: true, coveredFromIndex: idx } : {}), text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
+  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, ...(coveredFrom ? { covered: true, coverRef: `ally${recipientIdx}`, coverIndex: recipientIdx, coveredRef: `ally${idx}`, coveredIndex: idx } : {}), text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
   if (r.hp <= 0) {
     r.chargingSkill = null;
     r.chargeTarget = undefined;
@@ -800,8 +808,8 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
     events.push({ kind: 'info', actor: f.name, ...actorBase, mimic: true, text: `${f.name} は ${mimicFrom} の ${skill.name} を まねた！` });
   }
   f.mp -= mpCost;
-  // まねるの記録(必殺・復活系・ため攻撃・まねる自体は記録しない)
-  if (!ownSkill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.revivePct) {
+  // まねるの記録(必殺・復活系・ため攻撃・まねる自体・発酵のめぐみは記録しない)
+  if (!ownSkill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.revivePct && !skill.nutritionGain) {
     state.lastAllySkill = { skill, fighterName: f.name };
   }
   // ため攻撃: ためたターンはMPを消費して「ため中」になるだけ。発動は次のターン。
@@ -4147,7 +4155,7 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   const allyModel = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (ev.covered && allyModel && typeof w.playCoverStepMotion === 'function') {
-    const coveredFighter = (typeof ev.coveredFromIndex === 'number') ? coopFighterAt(ev.coveredFromIndex) : null;
+    const coveredFighter = (typeof ev.coveredIndex === 'number') ? coopFighterAt(ev.coveredIndex) : null;
     const coveredModel = (coveredFighter && typeof w.findModelFor === 'function') ? w.findModelFor(coveredFighter) : null;
     w.playCoverStepMotion(allyModel, coveredModel);
   }

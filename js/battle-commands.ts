@@ -113,7 +113,12 @@ function queueAllOut(special: boolean): boolean {
     if (typeof window.saveGame === 'function') window.saveGame(false);
     if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceAllOutToast);
   }
-  const fightersToAct = [activeFighter, ...turnQueue];
+  // 2026/12/11 修正(夜間点検): ため中の味方は総攻撃に参加しない。ため開始ターンは
+  // 攻撃せず構えに入る仕様のため、総攻撃で攻撃してしまうと「攻撃しない」ぶんの
+  // 代償が消えてしまう。ため自体は残り、次のターンに発動する。
+  const chargingFighters = turnQueue.filter(f => !!f.chargingSkill);
+  const fightersToAct = [activeFighter, ...turnQueue.filter(f => !f.chargingSkill)];
+  chargingFighters.forEach(f => log(`${escapeHtml(f.name)} は ためているので 総攻撃には 参加しない！`));
   const leadFighter = fightersToAct[0];
   if (!leadFighter) return false;
   // 総攻撃をキューへ積んだ瞬間の選択対象を保存する。
@@ -665,8 +670,15 @@ function renderSkillPanel(): void {
     ? (mimicRec ? ` いま まねられる技：${mimicRec.skill.name}（MP${mpCost}）` : ' まねる もとが ない')
     : '';
   // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは協力では使えない表示にする。
-  const coopNutritionBlocked = !!skill.nutritionGain && typeof window.isCoopBattle === 'function' && window.isCoopBattle();
-  const nutritionNote = coopNutritionBlocked ? ' ※協力では つかえないよ' : '';
+  // 2026/12/11 修正(夜間点検): 栄養満タン・この戦闘で使用済みのときも、実行時の
+  // 不発判定 (executeSupportSkill) とそろえて「つかう」を押せない表示にする。
+  const nutritionBlockedReason = !skill.nutritionGain ? ''
+    : (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) ? ' ※協力では つかえないよ'
+    : (battleState && (battleState as any).nutritionSkillUsed) ? ' ※この戦闘では もう つかえないよ'
+    : (typeof window.getNutritionBufferCount === 'function' && window.getNutritionBufferCount() >= 3) ? ' ※栄養は もう まんたんだよ'
+    : '';
+  const nutritionBlocked = nutritionBlockedReason !== '';
+  const nutritionNote = nutritionBlockedReason;
   if (skillPanelNameEl) skillPanelNameEl.textContent = skill.name;
   const targetLabel = getSkillTargetLabel(skill);
   // 2026/10/08 追加: バフ/デバフ/挑発の「◯ターン」は、使ったラウンドも1ターンに数える仕様
@@ -687,7 +699,7 @@ function renderSkillPanel(): void {
   if (skillPanelMpEl) skillPanelMpEl.textContent = skill.mimic && !mimicRec
     ? `ひつようMP: - （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`
     : `ひつようMP: ${mpCost} （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`;
-  if (btnSkillUse) btnSkillUse.disabled = notEnoughMp || coopNutritionBlocked;
+  if (btnSkillUse) btnSkillUse.disabled = notEnoughMp || nutritionBlocked;
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
   renderSkillChoiceList();
 }
@@ -1286,7 +1298,10 @@ window.applySkillStatusEffects = applySkillStatusEffects;
 let executingMimicSkill = false;
 function recordAllySkillForMimic(fighter: Fighter, skill: SkillDef): void {
   if (!battleState || !skill || executingMimicSkill) return;
-  if (skill.mimic || skill.chargeMult || skill.revivePct || skill.role === 'revive') return;
+  // 2026/12/11 修正(夜間点検): 発酵のめぐみも記録しない。記録するとまねても
+  // 「この戦闘では もう つかえない！」で必ず不発になり、まねられる技の記録も
+  // 上書きされてしまうため (アリーナ・PvP の記録条件とそろえる)。
+  if (skill.mimic || skill.chargeMult || skill.revivePct || skill.role === 'revive' || skill.nutritionGain) return;
   (battleState as any).lastAllySkill = { skill, fighterName: fighter.name };
 }
 window.recordAllySkillForMimic = recordAllySkillForMimic;

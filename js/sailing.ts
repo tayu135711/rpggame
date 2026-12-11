@@ -2593,10 +2593,10 @@ function sailChartLayoutLabels(
             const xs = new Set<number>([r.cx, item.defCx]);
             const ys = new Set<number>([r.cy, item.defCy]);
             for (const er of edgeRects) {
-              xs.add(er.x - r.w / 2 - 0.5);
-              xs.add(er.x + er.w + r.w / 2 + 0.5);
-              ys.add(er.y - r.h / 2 - 0.5);
-              ys.add(er.y + er.h + r.h / 2 + 0.5);
+              xs.add(er.x - r.w / 2 - 1.5);
+              xs.add(er.x + er.w + r.w / 2 + 1.5);
+              ys.add(er.y - r.h / 2 - 1.5);
+              ys.add(er.y + er.h + r.h / 2 + 1.5);
             }
             for (const ex of xs) { tryPos(ex, r.cy); tryPos(ex, item.defCy); }
             for (const ey of ys) { tryPos(r.cx, ey); tryPos(item.defCx, ey); }
@@ -2631,7 +2631,8 @@ function sailChartLayoutLabels(
         x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h,
         owner: o.ownerId ? (idxById2.get(o.ownerId) ?? -1) : -1,
       }));
-      const sizes2 = mine.map(r => ({ iw: Math.ceil(r.w), ih: Math.ceil(r.h) }));
+      // 判定の余白 (1px) を含めた大きさで探索する (実寸の矩形は +1 ずらして置く)
+      const sizes2 = mine.map(r => ({ iw: Math.ceil(r.w) + 2, ih: Math.ceil(r.h) + 2 }));
       const defs2 = mine.map(r => { const it = itemById.get(r.id)!; return { cx: it.defCx, cy: it.defCy }; });
       interface Cand2 { x: number; y: number; moved: number }
       // 候補生成の高速化: 障害物の占有を累積和にし、セルで重なる位置だけ正確に判定する
@@ -2675,7 +2676,7 @@ function sailChartLayoutLabels(
             }
             if (oo === 0) {
               const r = mine[i]!;
-              list.push({ x, y, moved: Math.hypot(x + r.w / 2 - defs2[i]!.cx, y + r.h / 2 - defs2[i]!.cy) });
+              list.push({ x, y, moved: Math.hypot(x + 1 + r.w / 2 - defs2[i]!.cx, y + 1 + r.h / 2 - defs2[i]!.cy) });
             }
           }
         }
@@ -2687,6 +2688,7 @@ function sailChartLayoutLabels(
         const assignment = new Map<number, Cand2>();
         let nodes = 0;
         let nodeCap = 1500;
+        let trials = 0;
         const dfs = (lists: Map<number, Cand2[]>): boolean => {
           if (assignment.size === mine.length) return true;
           if (++nodes > nodeCap) return false;
@@ -2698,6 +2700,7 @@ function sailChartLayoutLabels(
           }
           const ps = sizes2[pick]!;
           for (const c of pickList!) {
+            if (++trials > 1500) return false;
             const next = new Map<number, Cand2[]>();
             let alive = true;
             for (const [i, list] of lists) {
@@ -2725,20 +2728,20 @@ function sailChartLayoutLabels(
           const limited = new Map<number, Cand2[]>();
           let ok = true;
           for (const [i, list] of candLists) {
-            const sub = (radius === Infinity ? list : list.filter(c => c.moved <= radius)).slice(0, 1500);
+            const sub = (radius === Infinity ? list : list.filter(c => c.moved <= radius)).slice(0, 150);
             if (!sub.length) { ok = false; break; }
             limited.set(i, sub);
           }
           if (!ok) continue;
-          nodes = 0;
-          nodeCap = radius === Infinity ? 4000 : 1500;
+          nodes = 0; trials = 0;
+          nodeCap = radius === Infinity ? 400 : 300;
           assignment.clear();
           if (dfs(limited)) { solved = true; break; }
         }
         if (solved) {
           mine.forEach((r, i) => {
             const c = assignment.get(i)!;
-            r.x = c.x; r.y = c.y;
+            r.x = c.x + 1; r.y = c.y + 1;
             r.cx = r.x + r.w / 2; r.cy = r.y + r.h / 2;
           });
           polish();
@@ -2752,7 +2755,7 @@ function sailChartLayoutLabels(
       x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h,
       owner: o.ownerId ? (idxById.get(o.ownerId) ?? -1) : -1,
     }));
-    const sizes = mine.map(r => ({ iw: Math.ceil(r.w), ih: Math.ceil(r.h) }));
+    const sizes = mine.map(r => ({ iw: Math.ceil(r.w) + 2, ih: Math.ceil(r.h) + 2 }));
     const defs = mine.map(r => { const it = itemById.get(r.id)!; return { cx: it.defCx, cy: it.defCy }; });
     const overlapRect = (ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): number => {
       const ox = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
@@ -2775,17 +2778,17 @@ function sailChartLayoutLabels(
               oo += overlapRect(x, y, iw, ih, o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
               if (oo > 0) break;
             }
-            if (oo === 0) list.push({ x, y, moved: Math.hypot(x + r.w / 2 - defs[i]!.cx, y + r.h / 2 - defs[i]!.cy) });
+            if (oo === 0) list.push({ x, y, moved: Math.hypot(x + 1 + r.w / 2 - defs[i]!.cx, y + 1 + r.h / 2 - defs[i]!.cy) });
           }
         }
         list.sort((a, b) => a.moved - b.moved);
-        return list.slice(0, 1500);
+        return list.slice(0, 600);
       });
       }
       const cands = freeCands;
-      const pos = mine.map(r => ({
-        x: Math.max(gx0, Math.min(gx1 - Math.ceil(r.w), Math.round(r.x))),
-        y: Math.max(gy0, Math.min(gy1 - Math.ceil(r.h), Math.round(r.y))),
+      const pos = mine.map((r, i) => ({
+        x: Math.max(gx0, Math.min(gx1 - sizes[i]!.iw, Math.round(r.x) - 1)),
+        y: Math.max(gy0, Math.min(gy1 - sizes[i]!.ih, Math.round(r.y) - 1)),
       }));
       const scoreOf = (i: number, x: number, y: number): { lo: number; oo: number; moved: number } => {
         const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
@@ -2806,7 +2809,7 @@ function sailChartLayoutLabels(
           if (oy > 0) oo += ox * oy;
         }
         const r = mine[i]!;
-        return { lo, oo, moved: Math.hypot(x + r.w / 2 - defs[i]!.cx, y + r.h / 2 - defs[i]!.cy) };
+        return { lo, oo, moved: Math.hypot(x + 1 + r.w / 2 - defs[i]!.cx, y + 1 + r.h / 2 - defs[i]!.cy) };
       };
       const energyOf = (s: { lo: number; oo: number; moved: number }): number => s.lo * 3 + s.oo * 2 + s.moved * 0.02;
       const totalOf = (): { overlap: number; moved: number } => {
@@ -2828,7 +2831,7 @@ function sailChartLayoutLabels(
       };
       let best = totalOf();
       let bestPos = pos.map(p => ({ ...p }));
-      const iters = 60000;
+      const iters = 8000;
       let badCache: number[] = [];
       for (let iter = 0; iter < iters; iter++) {
         if (iter % 1000 === 0) {
@@ -2844,7 +2847,7 @@ function sailChartLayoutLabels(
           ? badCache[Math.floor(rand() * badCache.length)]!
           : Math.floor(rand() * mine.length);
         const r = mine[i]!;
-        const iw = Math.ceil(r.w), ih = Math.ceil(r.h);
+        const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
         const old = scoreOf(i, pos[i]!.x, pos[i]!.y);
         const oldX = pos[i]!.x, oldY = pos[i]!.y;
         let nx: number, ny: number;
@@ -2897,8 +2900,8 @@ function sailChartLayoutLabels(
         }
         const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
         let bestS = { x: pos[i]!.x, y: pos[i]!.y, lo: Infinity, oo: Infinity, moved: Infinity };
-        for (let y = gy0; y + ih <= gy1; y++) {
-          for (let x = gx0; x + iw <= gx1; x++) {
+        for (let y = gy0; y + ih <= gy1; y += 2) {
+          for (let x = gx0; x + iw <= gx1; x += 2) {
             const s = scoreOf(i, x, y);
             if (s.lo < bestS.lo || (s.lo === bestS.lo && (s.oo < bestS.oo || (s.oo === bestS.oo && s.moved < bestS.moved)))) {
               bestS = { x, y, ...s };
@@ -2915,7 +2918,7 @@ function sailChartLayoutLabels(
         }
         return list;
       };
-      for (let round = 0; round < 6; round++) {
+      for (let round = 0; round < 3; round++) {
         const badIdx = mine.map((_, i) => i).filter(i => { const s = scoreOf(i, pos[i]!.x, pos[i]!.y); return s.lo > 0 || s.oo > 0; });
         if (!badIdx.length) break;
         let improved = false;
@@ -2930,13 +2933,14 @@ function sailChartLayoutLabels(
         for (const i of stillBad) {
           const savedI = { ...pos[i]! };
           let done = false;
+          const beforeTotal = totalOf().overlap;
+          pos[i]!.x = -10000; // 一時的に外す (候補は相手ごとに再計算しない)
+          const iCands = zeroCands(i, 40);
           for (let j = 0; j < mine.length && !done; j++) {
             if (j === i) continue;
             const savedJ = { ...pos[j]! };
-            const beforeTotal = totalOf().overlap;
-            pos[i]!.x = -10000; pos[j]!.x = -10000; // 両方を一時的に外す
-            const iCands = zeroCands(i, 40);
-            const jCands = zeroCands(j, 300);
+            pos[j]!.x = -10000; // 両方を一時的に外す
+            const jCands = zeroCands(j, 120);
             let combo: { ix: number; iy: number; jx: number; jy: number } | null = null;
             let comboScore = Infinity;
             for (const c of iCands) {
@@ -2978,9 +2982,9 @@ function sailChartLayoutLabels(
                 const beforeTotal = totalOf().overlap;
                 const saved = [i, j, k].map(t => ({ ...pos[t]! }));
                 [i, j, k].forEach(t => { pos[t]!.x = -10000; });
-                const iCands = zeroCands(i, 24).filter(c => c.oo === 0);
-                const jCands = zeroCands(j, 200);
-                const kCands = zeroCands(k, 200);
+                const iCands = zeroCands(i, 12).filter(c => c.oo === 0);
+                const jCands = zeroCands(j, 80);
+                const kCands = zeroCands(k, 80);
                 let combo3: { ix: number; iy: number; jx: number; jy: number; kx: number; ky: number } | null = null;
                 for (const c of iCands) {
                   pos[i]!.x = c.x; pos[i]!.y = c.y;
@@ -3041,17 +3045,18 @@ function sailChartLayoutLabels(
                 }
                 if (bad) continue;
                 const r = mine[i]!;
-                list.push({ x, y, moved: Math.hypot(x + r.w / 2 - defs[i]!.cx, y + r.h / 2 - defs[i]!.cy) });
+                list.push({ x, y, moved: Math.hypot(x + 1 + r.w / 2 - defs[i]!.cx, y + 1 + r.h / 2 - defs[i]!.cy) });
               }
             }
             if (!list.length) { feasible = false; break; }
             list.sort((a, b) => a.moved - b.moved);
-            candLists.set(i, list.slice(0, 1200));
+            candLists.set(i, list.slice(0, 150));
           }
           if (feasible) {
             const assignment = new Map<number, Cand3>();
             let nodes = 0;
-            const NODE_CAP = 4000;
+            const NODE_CAP = 400;
+            let trials3 = 0;
             const dfs = (lists: Map<number, Cand3[]>): boolean => {
               if (assignment.size === subset.length) return true;
               if (++nodes > NODE_CAP) return false;
@@ -3063,6 +3068,7 @@ function sailChartLayoutLabels(
               }
               const ps = sizes[pick]!;
               for (const c of pickList!) {
+                if (++trials3 > 1500) return false;
                 const next = new Map<number, Cand3[]>();
                 let alive = true;
                 for (const [i, list] of lists) {
@@ -3090,7 +3096,7 @@ function sailChartLayoutLabels(
         }
       }
       mine.forEach((r, i) => {
-        r.x = pos[i]!.x; r.y = pos[i]!.y;
+        r.x = pos[i]!.x + 1; r.y = pos[i]!.y + 1;
         r.cx = r.x + r.w / 2; r.cy = r.y + r.h / 2;
       });
       polish();

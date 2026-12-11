@@ -30,37 +30,121 @@ function scatterMazeDecorations(grid: MazeCell[][], cols: number, rows: number, 
   const [minS, maxS] = opts.scaleRange || [0.85, 1.25];
   const exclude  = new Set((opts.excludeCells || []).map((p: any) => `${p.r},${p.c}`));
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
   const edgeOffset = cellConst * 0.32;
+  // 2026/12/11 修正(配置重なり): 飾りの占有範囲(フットプリント)が壁面や
+  // 隣セルの配置物へはみ出さないよう、実寸を測って寄せ量を制限する。
+  // 従来は一律 CELL*0.32 寄せていたため、岩の集まり(半径約1.06)などが
+  // 壁へ最大0.4ほどめり込んでいた(実測: ステージ7・2階の岩)。
+  const wallFaceDist = cellConst / 2 - wallThick / 2; // セル中心から壁の内面まで
+  const ledger: any = (typeof currentPlacementLedger !== 'undefined') ? currentPlacementLedger : null;
+  if (ledger && !Array.isArray(ledger.__decorFootprints)) ledger.__decorFootprints = [];
+  const footprints: Array<{ x: number; z: number; r: number }> = ledger ? ledger.__decorFootprints : [];
+  const measureRadius = (obj: any): number => {
+    try {
+      const b = new THREE.Box3().setFromObject(obj);
+      const rx = (b.max.x - b.min.x) / 2;
+      const rz = (b.max.z - b.min.z) / 2;
+      const rad = Math.max(rx, rz);
+      return Number.isFinite(rad) && rad > 0 ? rad : 0.6;
+    } catch (e) { return 0.6; }
+  };
+  // 隣セルの確保済み配置物(門・宝箱・敵の家など)との交差判定用の半径
+  const claimRadius = (owner: string | null): number => {
+    if (owner === 'goal') return 1.7;
+    if (owner === 'chest' || owner === 'chest-fixed' || owner === 'chest-night') return 0.8;
+    if (owner === 'enemy' || owner === 'enemy-tutorial') return 1.0;
+    if (owner === 'heal') return 1.3;
+    if (owner === 'surprise') return 1.2;
+    return 1.0;
+  };
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (exclude.has(`${r},${c}`)) continue;
       // 2026/12/09 追加(Phase 0): 配置台帳で確保済みのセルには飾りを置かない
-      if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger && currentPlacementLedger.isClaimed(r, c)) continue;
+      if (ledger && ledger.isClaimed(r, c)) continue;
       const cell = grid[r]![c]!;
       const closedDirs: { dx: number; dz: number }[] = [];
-      if (cell.walls.N) closedDirs.push({ dx: 0, dz: -edgeOffset });
-      if (cell.walls.S) closedDirs.push({ dx: 0, dz:  edgeOffset });
-      if (cell.walls.E) closedDirs.push({ dx:  edgeOffset, dz: 0 });
-      if (cell.walls.W) closedDirs.push({ dx: -edgeOffset, dz: 0 });
+      if (cell.walls.N) closedDirs.push({ dx: 0, dz: -1 });
+      if (cell.walls.S) closedDirs.push({ dx: 0, dz:  1 });
+      if (cell.walls.E) closedDirs.push({ dx:  1, dz: 0 });
+      if (cell.walls.W) closedDirs.push({ dx: -1, dz: 0 });
       if (!closedDirs.length) continue;
       if (Math.random() > density) continue;
 
-      const pick = closedDirs[Math.floor(Math.random() * closedDirs.length)]!;
       const obj  = buildFn();
       obj.userData = obj.userData || {};
       obj.userData.mazePropObstacleCandidate = true;
       const s    = minS + Math.random() * (maxS - minS);
       obj.scale.set(s, s, s);
       obj.rotation.y = Math.random() * Math.PI * 2;
-      obj.position.set(cellToWorldX(c) + pick.dx, 0, cellToWorldZ(r) + pick.dz);
+      const radius = measureRadius(obj);
+      // 壁面へめり込まない寄せ量。半径が壁面までの距離を超える飾りは置かない
+      const maxOffset = wallFaceDist - radius - 0.04;
+      if (maxOffset < 0) continue;
+      const offset = Math.min(edgeOffset, maxOffset);
+      const cx = cellToWorldX(c), cz = cellToWorldZ(r);
+      // 寄せる向きを順に試し、占有範囲が交差しない向きを選ぶ
+      const startIdx = Math.floor(Math.random() * closedDirs.length);
+      let placed: { x: number; z: number } | null = null;
+      for (let i = 0; i < closedDirs.length && !placed; i++) {
+        const dir = closedDirs[(startIdx + i) % closedDirs.length]!;
+        const px = cx + dir.dx * offset;
+        const pz = cz + dir.dz * offset;
+        let ok = true;
+        for (const fp of footprints) {
+          if (Math.hypot(fp.x - px, fp.z - pz) < fp.r + radius + 0.05) { ok = false; break; }
+        }
+        if (ok && ledger) {
+          for (let dr = -1; dr <= 1 && ok; dr++) {
+            for (let dc = -1; dc <= 1 && ok; dc++) {
+              if (dr === 0 && dc === 0) continue;
+              const nr = r + dr, nc = c + dc;
+              if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+              const owner = ledger.ownerAt(nr, nc);
+              if (!owner || owner === 'decor' || owner === 'reserved') continue;
+              const nx = cellToWorldX(nc), nz = cellToWorldZ(nr);
+              if (Math.hypot(nx - px, nz - pz) < claimRadius(owner) + radius + 0.05) ok = false;
+            }
+          }
+        }
+        if (ok) placed = { x: px, z: pz };
+      }
+      if (!placed) continue;
+      obj.position.set(placed.x, 0, placed.z);
       if (window.scene) window.scene.add(obj);
       stageDecorations.push(obj);
+      footprints.push({ x: placed.x, z: placed.z, r: radius });
       // 2026/12/09 追加(Phase 0): 飾りを置いたセルを台帳に記録し、岩・松明と重ならないようにする
-      if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) currentPlacementLedger.claim(r, c, 'decor');
+      if (ledger) ledger.claim(r, c, 'decor');
     }
   }
 }
+
+/**
+ * 飾りのずらし量を、占有範囲(半径 radius)が壁面とセル境界を越えない範囲へ
+ * 制限する (2026/12/11 追加・配置重なり修正)。ステージ個別の飾りループ
+ * (岩・松明・ヤシなど)が使う。乱数の消費順は従来の
+ * (Math.random() - 0.5) * spread と同じ1回分。
+ */
+function decorJitterAxis(grid: MazeCell[][], r: number, c: number, axis: 'x' | 'z', spread: number, radius: number): number {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  let off = (Math.random() - 0.5) * spread;
+  const cell = grid[r]?.[c];
+  const wallFace = cellConst / 2 - wallThick / 2 - radius - 0.04;
+  const cellFace = cellConst / 2 - radius - 0.04;
+  if (axis === 'x') {
+    if (off > 0) off = Math.min(off, cell && cell.walls.E ? wallFace : cellFace);
+    else if (off < 0) off = Math.max(off, -(cell && cell.walls.W ? wallFace : cellFace));
+  } else {
+    if (off > 0) off = Math.min(off, cell && cell.walls.S ? wallFace : cellFace);
+    else if (off < 0) off = Math.max(off, -(cell && cell.walls.N ? wallFace : cellFace));
+  }
+  return off;
+}
+if (typeof window !== 'undefined') (window as any).decorJitterAxis = decorJitterAxis;
 
 /* ---------------------------------------------------------
    部屋(ルーム)データ構造 (2026/09 Phase 1追加: ダンジョン探索刷新)
@@ -649,7 +733,9 @@ function createPlacementLedger(
     if (!inBounds(r, c)) return false;
     const key = keyOf(r, c);
     const existing = claims.get(key);
-    if (existing && existing.owner !== owner) {
+    // 2026/12/11 修正(配置重なり): 'reserved' は門前などの柔らかい予約なので、
+    // 固定配置が上書きしても競合として扱わない。
+    if (existing && existing.owner !== owner && existing.owner !== 'reserved') {
       conflicts.push(`固定配置 ${owner} が ${existing.owner} と競合 （${key}）`);
     }
     if (!hasOpening(r, c) || dist[r]![c]! < 0) {
@@ -798,6 +884,23 @@ function beginMazePlacement(
   currentPlacementLedger = ledger;
   ledger.claimFixed(0, 0, 'start');
   ledger.claimFixed(goalCell.r, goalCell.c, 'goal');
+  // 2026/12/11 修正(配置重なり): 門(ゴール)の占有範囲として、開いている隣セル
+  // (門前)も柔らかく予約する。門前に岩・飾り・敵の家が置かれると門の扉に
+  // めり込んで見えるため。固定配置(深い宝箱など)は claimFixed で上書きできる。
+  {
+    const goalGridCell = grid[goalCell.r]?.[goalCell.c];
+    if (goalGridCell && goalGridCell.walls) {
+      const dirs: Array<{ open: boolean; dr: number; dc: number }> = [
+        { open: !goalGridCell.walls.N, dr: -1, dc: 0 },
+        { open: !goalGridCell.walls.S, dr: 1, dc: 0 },
+        { open: !goalGridCell.walls.E, dr: 0, dc: 1 },
+        { open: !goalGridCell.walls.W, dr: 0, dc: -1 },
+      ];
+      for (const d of dirs) {
+        if (d.open) ledger.claim(goalCell.r + d.dr, goalCell.c + d.dc, 'reserved');
+      }
+    }
+  }
   // 既に置かれている物の取り込み
   if (typeof stageDecorations !== 'undefined') {
     for (const d of stageDecorations) {
@@ -824,7 +927,13 @@ function beginMazePlacement(
   }
   if (typeof pitfalls !== 'undefined') for (const p of pitfalls) ledger.claim(p.r, p.c, 'surprise');
   if (typeof swarmZones !== 'undefined') for (const s of swarmZones) ledger.claim(s.r, s.c, 'surprise');
-  if (typeof fakeExits !== 'undefined') for (const f of fakeExits) ledger.claim(f.r, f.c, 'surprise');
+  if (typeof fakeExits !== 'undefined') for (const f of fakeExits) {
+    // 2026/12/11 修正(配置重なり): 記録セルが無い/ずれている場合はワールド座標から取り込む
+    const cell = (typeof f.r === 'number' && typeof f.c === 'number' && (f.r !== 0 || f.c !== 0))
+      ? { r: f.r, c: f.c }
+      : placementCellFromWorld(f.x, f.z, cols, rows);
+    ledger.claim(cell.r, cell.c, 'surprise');
+  }
   if (typeof candyHouses !== 'undefined') for (const h of candyHouses) ledger.claim(h.r, h.c, 'surprise');
   if (typeof chocoRivers !== 'undefined') {
     for (const river of chocoRivers) {
@@ -1109,14 +1218,18 @@ function spawnMovingChocolateWall(cx: number, cz: number, axis: 'x' | 'z', start
   group.add(mesh);
 
   // チョコの天板(壁の上端にのせるミルクチョコ色の帯。動く壁だと分かる目印)
+  // 2026/12/11 修正(配置重なり): 壁の上端はテーマ形状で波打つ(炎テーマは
+  // 最低で高さの76%)ため、従来の高さ0.42の天板は谷の上で最大0.35浮いて
+  // 「浮いた板」に見えていた。天板を下へ伸ばして壁の上端へ食い込ませ、
+  // どのテーマでも隙間なく接する形にする(上面の高さは wallH のまま)。
   const capMat = new THREE.MeshStandardMaterial({ color: MOVING_CHOCO_WALL_CAP_COLOR, flatShading: true, roughness: 0.7 });
   const capLen = cell + 0.12;
   const cap = new THREE.Mesh(
     axis === 'x'
-      ? new THREE.BoxGeometry(wallThick + 0.18, 0.42, capLen)
-      : new THREE.BoxGeometry(capLen, 0.42, wallThick + 0.18),
+      ? new THREE.BoxGeometry(wallThick + 0.18, 0.95, capLen)
+      : new THREE.BoxGeometry(capLen, 0.95, wallThick + 0.18),
     capMat);
-  cap.position.y = wallH - 0.21;
+  cap.position.y = wallH - 0.475;
   cap.castShadow = true;
   group.add(cap);
 
@@ -1279,7 +1392,7 @@ function shoveEnemiesOutOfMovingWall(wall: MovingChocolateWall): void {
  *  条件: 辺が開いていて、両側のセルが「まっすぐな廊下」(開いている壁が南北だけ・または東西だけ)。
  *  部屋の中や曲がり角は対象外(壁があっても回り込めて脅かしにならないため)。
  *  スタートと最奥(ボス付近)の近くは避ける。 */
-function findMovingChocoWallCandidates(grid: MazeCell[][], cols: number, rows: number, startR: number = 0, startC: number = 0): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
+function findMovingChocoWallCandidates(grid: MazeCell[][], cols: number, rows: number, startR: number = 0, startC: number = 0, hotspots: Array<{ r: number; c: number }> = []): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
   const candidates: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
   if (!grid) return candidates;
   const cellAt = (r: number, c: number): MazeCell | null =>
@@ -1311,6 +1424,11 @@ function findMovingChocoWallCandidates(grid: MazeCell[][], cols: number, rows: n
     }
   }
   const far = (typeof findFarthestCell === 'function') ? findFarthestCell(grid, cols, rows, startR, startC) : null;
+  // 2026/12/11 修正(配置重なり): 実ゴール/固定宝箱セルに触れる辺には動くチョコ壁を置かない
+  // (門前を塞いで門と重なって見えるのを防ぐ)。辺の両側のセルで判定する。
+  const hotspotList = Array.isArray(hotspots) ? hotspots : [];
+  const nearHotspot = (r: number, c: number): boolean =>
+    hotspotList.some(h => Math.max(Math.abs(r - h.r), Math.abs(c - h.c)) < 2);
   return candidates.filter(cd => {
     const dStart = Math.max(Math.abs(cd.r - startR), Math.abs(cd.c - startC));
     if (dStart < 2) return false;
@@ -1318,6 +1436,8 @@ function findMovingChocoWallCandidates(grid: MazeCell[][], cols: number, rows: n
       const dFar = Math.max(Math.abs(cd.r - far.r), Math.abs(cd.c - far.c));
       if (dFar < 2) return false;
     }
+    if (nearHotspot(cd.r, cd.c)) return false;
+    if (cd.dir === 'E' ? nearHotspot(cd.r, cd.c + 1) : nearHotspot(cd.r + 1, cd.c)) return false;
     return true;
   });
 }
@@ -1332,7 +1452,7 @@ function movingChocoWallEdgePosition(r: number, c: number, dir: 'E' | 'S'): { x:
 
 /** 今のフロアに動くチョコ壁を置く。resetExploration() から呼ぶ。
  *  対象外のステージ・候補が無いフロアでは何もしない。 */
-function spawnMovingChocolateWallsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0): void {
+function spawnMovingChocolateWallsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0, hotspots: Array<{ r: number; c: number }> = []): void {
   clearMovingChocolateWalls();
   const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
   if (MOVING_CHOCO_WALL_STAGES.indexOf(stageNo) < 0) return;
@@ -1345,7 +1465,7 @@ function spawnMovingChocolateWallsForStage(grid: MazeCell[][], startR: number = 
   const floorIdx = movingChocoWallFloorCounter++;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
-  const candidates = findMovingChocoWallCandidates(grid, cols, rows, startR, startC);
+  const candidates = findMovingChocoWallCandidates(grid, cols, rows, startR, startC, hotspots);
   if (candidates.length === 0) return;
   // 決定的な選択(シード付き乱数を使わない。乱数の流れを変えないため)
   const pickIdx = (stageNo * 31 + floorIdx * 17) % candidates.length;
@@ -2550,7 +2670,7 @@ function applyFakeExitTell(gate: any, kind: 'stairs' | 'boss'): void {
 }
 
 /** 偽の出口を作る。本物のゲートと同じ形で、わずかな違いだけ付ける。 */
-function spawnFakeExit(x: number, z: number, kind: 'stairs' | 'boss'): FakeExit | null {
+function spawnFakeExit(x: number, z: number, kind: 'stairs' | 'boss', r: number = 0, c: number = 0): FakeExit | null {
   const scene = (typeof window !== 'undefined') ? window.scene : null;
   if (!scene) return null;
   const mesh = kind === 'stairs' ? buildStairsGate() : buildBossGate('boss');
@@ -2560,7 +2680,10 @@ function spawnFakeExit(x: number, z: number, kind: 'stairs' | 'boss'): FakeExit 
   mesh.rotation.y = 0.06;
   scene.add(mesh);
   stageDecorations.push(mesh);
-  const rec: FakeExit = { group: mesh, mesh, x, z, r: 0, c: 0, kind, used: false, promptOpen: false, promptAnswered: false };
+  // 2026/12/11 修正(配置重なり): 置いたセルを記録する。従来は r/c が 0,0 のままで、
+  // beginMazePlacement の台帳取り込みが偽の出口のセルを確保できず、他の配置物が
+  // 同じセルへ重なって置かれる余地があった。
+  const rec: FakeExit = { group: mesh, mesh, x, z, r, c, kind, used: false, promptOpen: false, promptAnswered: false };
   fakeExits.push(rec);
   return rec;
 }
@@ -2710,9 +2833,18 @@ function startCandyWitchBattle(house: CandyHouse): void {
   else begin();
 }
 
-/** お菓子の家の壁を1回食べる。3回目で魔女戦になる。 */
+/** お菓子の家の壁を1回食べる。3回目で魔女戦になる。
+ *  2026/12/11 変更(ユーザー決定): 食べられない理由は栄養が満ちている状態にそろえる。
+ *  栄養総攻撃で消費すれば島へ戻らなくてもまた食べられる。入り直しでも回復する。 */
 function eatCandyHouseWall(house: CandyHouse): void {
   if (house.done) return;
+  if (typeof (window as any).isNutrientBufferFull === 'function' && (window as any).isNutrientBufferFull()) {
+    house.promptAnswered = true;
+    if (typeof window.showToast === 'function') {
+      window.showToast('栄養がいっぱい……栄養総攻撃で消費すると また食べられる（食べなくても先へ進めるよ）');
+    }
+    return;
+  }
   house.bites++;
   const nutrient = SURPRISE_NUTRIENTS[Math.floor(Math.random() * SURPRISE_NUTRIENTS.length)]!;
   grantSurpriseNutrient(nutrient, 'お菓子の壁を食べた！');
@@ -2735,7 +2867,7 @@ function eatCandyHouseWall(house: CandyHouse): void {
 
 /** 今のフロアに驚き要素5つを置く。resetExploration() から呼ぶ。
  *  対象外のステージ・候補が無いフロアでは何もしない。 */
-function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0, stageLabel: string = ''): void {
+function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0, stageLabel: string = '', hotspots: Array<{ r: number; c: number }> = []): void {
   clearSurpriseElements();
   const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
   if (SURPRISE_STAGES.indexOf(stageNo) < 0) return;
@@ -2749,12 +2881,23 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
   const far = (typeof findFarthestCell === 'function') ? findFarthestCell(grid, cols, rows, startR, startC) : null;
   const farR = far ? far.r : rows - 1;
   const farC = far ? far.c : cols - 1;
+  // 2026/12/11 修正(配置重なり): ゴール(ボス門/階段)と固定宝箱のセルは、
+  // ブレイド前の最奥セルで決まるため、ブレイド後の最奥(far)とずれることがある。
+  // ずれた場合に偽の出口・大群・お菓子の家が門や固定宝箱のセルへ重なっていた
+  // (実測: ステージ7・2階で偽の出口がボス門セル、大群が固定宝箱セルと一致)。
+  // ステージ側が渡す実ゴール/固定宝箱セル(hotspots)の近くも候補から外す。
+  const hotspotList = Array.isArray(hotspots) ? hotspots : [];
+  const nearHotspot = (r: number, c: number): boolean =>
+    hotspotList.some(h => Math.max(Math.abs(r - h.r), Math.abs(c - h.c)) < 2);
+  const edgeNearHotspot = (r: number, c: number, dir: 'E' | 'S'): boolean =>
+    nearHotspot(r, c) || (dir === 'E' ? nearHotspot(r, c + 1) : nearHotspot(r + 1, c));
   const usedCells = new Set<string>();
   // 壁ミミックの辺は倒すまで通れないため、川の配置検証では塞がれた辺として扱う
   const mimicBlockedEdges = new Set<string>();
 
   // 1 壁ミミック(壁の辺を1つ選び、グリッドの壁を外して抜け道にする)
-  const walledEdges = findSurpriseWalledEdges(grid, cols, rows, startR, startC, farR, farC);
+  const walledEdges = findSurpriseWalledEdges(grid, cols, rows, startR, startC, farR, farC)
+    .filter(e => !edgeNearHotspot(e.r, e.c, e.dir));
   const wallPick = surprisePick(walledEdges, stageNo, floorIdx, 3);
   if (wallPick) {
     const a = grid[wallPick.r]![wallPick.c]!;
@@ -2773,7 +2916,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
   // 2 落とし穴(1階だけ。落ちるとふりだしに戻される)
   if (floorIdx === 0) {
     const corridorCells = findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
-      .filter(cd => !usedCells.has(`${cd.r},${cd.c}`));
+      .filter(cd => !usedCells.has(`${cd.r},${cd.c}`) && !nearHotspot(cd.r, cd.c));
     const pitPick = surprisePick(corridorCells, stageNo, floorIdx, 11);
     if (pitPick) {
       usedCells.add(`${pitPick.r},${pitPick.c}`);
@@ -2788,13 +2931,15 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
   // 「下流端から入口へ戻るループがある」ことを確かめる。成立しない
   // 候補は別の候補を選び、どれも成立しなければ川を置かない。
   const riverCorridors = findSurpriseRiverCorridors(grid, cols, rows, startR, startC, farR, farC)
-    .filter(rc => !usedCells.has(`${rc.r},${rc.c}`) && !usedCells.has(`${rc.r2},${rc.c2}`));
+    .filter(rc => !usedCells.has(`${rc.r},${rc.c}`) && !usedCells.has(`${rc.r2},${rc.c2}`)
+      && !nearHotspot(rc.r, rc.c) && !nearHotspot(rc.r2, rc.c2));
   {
     // 広げられる先は「まっすぐな廊下のセル(同じ向き)」だけ。廊下セルは
     // スタート・最奥の近くを既に除いてあるので、進行の要所には広がらない。
     // 落とし穴など先に置いた要素のセル(usedCells)にも広げない。
     const corridorOrient = new Map<string, string>(
       findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
+        .filter(cd => !nearHotspot(cd.r, cd.c))
         .map(cd => [`${cd.r},${cd.c}`, cd.orient] as [string, string]));
     const expandRiverCells = (seed: { r: number; c: number; r2: number; c2: number; axis: 'x' | 'z' }): Array<{ r: number; c: number }> => {
       const wantOrient = seed.axis === 'x' ? 'ew' : 'ns';
@@ -2840,7 +2985,8 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     // まっすぐな廊下の候補がどれも成立しないフロアでは、横の開口がある
     // セルを含む区間も候補にする(戻りループのある区間を拾うため)。
     if (!chosen && !fallback) {
-      const segments = findSurpriseRiverSegments(grid, cols, rows, startR, startC, farR, farC, usedCells);
+      const segments = findSurpriseRiverSegments(grid, cols, rows, startR, startC, farR, farC, usedCells)
+        .filter(seg => !seg.cells.some(cell => nearHotspot(cell.r, cell.c)));
       if (segments.length > 0) {
         const segStartIdx = (stageNo * 31 + floorIdx * 17 + 23) % segments.length;
         for (let i = 0; i < segments.length && !chosen; i++) {
@@ -2867,7 +3013,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
 
   // 4 敵の大群(行き止まり)
   const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
-    .filter(d => !usedCells.has(`${d.r},${d.c}`));
+    .filter(d => !usedCells.has(`${d.r},${d.c}`) && !nearHotspot(d.r, d.c));
   const swarmPick = surprisePick(deadEnds, stageNo, floorIdx, 41);
   if (swarmPick) {
     usedCells.add(`${swarmPick.r},${swarmPick.c}`);
@@ -2880,7 +3026,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     usedCells.add(`${fakePick.r},${fakePick.c}`);
     const hasFloor2 = surpriseHasFloor2(stageNo);
     const kind: 'stairs' | 'boss' = (hasFloor2 && floorIdx === 0) ? 'stairs' : 'boss';
-    spawnFakeExit(cellToWorldX(fakePick.c), cellToWorldZ(fakePick.r), kind);
+    spawnFakeExit(cellToWorldX(fakePick.c), cellToWorldZ(fakePick.r), kind, fakePick.r, fakePick.c);
   }
 
   // 6・7 食べ物の雨 / お菓子の家(2026/12/10 追加)。1回の入場でどちらか
@@ -2888,7 +3034,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
   const eventKind = surpriseEventKindForFloor(stageNo, floorIdx);
   if (eventKind === 'rain') {
     const cells = findSurpriseOpenCells(grid, cols, rows, startR, startC, farR, farC)
-      .filter(cell => !usedCells.has(`${cell.r},${cell.c}`));
+      .filter(cell => !usedCells.has(`${cell.r},${cell.c}`) && !nearHotspot(cell.r, cell.c));
     if (cells.length > 0) {
       foodRain = {
         active: true, started: false, elapsed: 0, spawnTimer: 0, spawned: 0,
@@ -2899,7 +3045,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     const candyDeadEnds = deadEnds.filter(d => !usedCells.has(`${d.r},${d.c}`));
     const candyPick = surprisePick(candyDeadEnds, stageNo, floorIdx, 83)
       ?? surprisePick(
-        findSurpriseOpenCells(grid, cols, rows, startR, startC, farR, farC).filter(cell => !usedCells.has(`${cell.r},${cell.c}`)),
+        findSurpriseOpenCells(grid, cols, rows, startR, startC, farR, farC).filter(cell => !usedCells.has(`${cell.r},${cell.c}`) && !nearHotspot(cell.r, cell.c)),
         stageNo, floorIdx, 83);
     if (candyPick) {
       usedCells.add(`${candyPick.r},${candyPick.c}`);
@@ -2913,7 +3059,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
  *  場所は日付で変わる(決定的)。大群・偽の出口と別の場所にするため salt は大きめに。
  *  2026/12/06 変更(宝箱見直し Phase 2): 毎日復活する金箱は格と矛盾するため、ふつうの宝箱に格下げ。
  *  夕方限定の出現ギミックと日替わり復活はそのまま維持し、見た目と中身だけ普通格にした(IDは不変)。 */
-function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: number, stageLabel: string): void {
+function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: number, stageLabel: string, hotspots: Array<{ r: number; c: number }> = []): void {
   const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
   if (SURPRISE_STAGES.indexOf(stageNo) < 0) return;
   if (!grid) return;
@@ -2925,7 +3071,9 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
   const far = (typeof findFarthestCell === 'function') ? findFarthestCell(grid, cols, rows, startR, startC) : null;
   const farR = far ? far.r : rows - 1;
   const farC = far ? far.c : cols - 1;
-  const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC);
+  // 2026/12/11 修正(配置重なり): 実ゴール/固定宝箱セルの近くには夜の宝箱も置かない
+  const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
+    .filter(d => !(Array.isArray(hotspots) ? hotspots : []).some(h => Math.max(Math.abs(d.r - h.r), Math.abs(d.c - h.c)) < 2));
   const dayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : '';
   let daySalt = 0;
   for (let i = 0; i < dayKey.length; i++) daySalt = (daySalt * 31 + dayKey.charCodeAt(i)) >>> 0;
@@ -3129,7 +3277,7 @@ function updateSurpriseElements(dt: number): void {
   if (foodRain && foodRain.active) {
     if (!foodRain.started) {
       foodRain.started = true;
-      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね');
+      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね（取らなくても進めるよ）');
     }
     foodRain.elapsed += dt;
     if (foodRain.spawned < FOOD_RAIN_MAX && foodRain.elapsed < FOOD_RAIN_DURATION) {
@@ -3165,9 +3313,17 @@ function updateSurpriseElements(dt: number): void {
     if (h.done || h.promptOpen) continue;
     const dist = Math.hypot(player.position.x - h.x, player.position.z - h.z);
     if (dist < CANDY_HOUSE_TRIGGER_DIST && !h.promptAnswered) {
+      // 栄養が満ちている間は確認を出さず、回復方法を知らせる(離れれば再度聞ける)
+      if (typeof (window as any).isNutrientBufferFull === 'function' && (window as any).isNutrientBufferFull()) {
+        h.promptAnswered = true;
+        if (typeof window.showToast === 'function') {
+          window.showToast('栄養がいっぱい……栄養総攻撃で消費すると また食べられる（食べなくても先へ進めるよ）');
+        }
+        continue;
+      }
       if (typeof (window as any).openConfirmDialog === 'function') {
         const opened = (window as any).openConfirmDialog({
-          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ',
+          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ（食べなくても先へ進めるよ）',
           yesLabel: '食べる',
           noLabel: 'やめておく',
           onYes: () => { h.promptOpen = false; eatCandyHouseWall(h); },
@@ -4148,7 +4304,7 @@ function updateNutritionDoors(): void {
         if (typeof window.showToast === 'function') window.showToast(`${nutrientName}の扉が開いた！`);
         if (door.onOpen) door.onOpen();
       } else if (typeof window.showToast === 'function') {
-        window.showToast(`${nutrientName}の仲間がいると開きそうだ……`);
+        window.showToast(`${nutrientName}の仲間がいると開きそうだ……（開けなくても先へ進めるよ）`);
       }
       return;
     }
@@ -4157,7 +4313,7 @@ function updateNutritionDoors(): void {
       if (typeof window.showToast === 'function') {
         window.showToast(canOpen
           ? `${interactPressLabel()} ${nutrientName}の扉をあける`
-          : `${nutrientName}の扉だ。${nutrientName}の仲間がいると開きそう`);
+          : `${nutrientName}の扉だ。開けなくても先へ進めるよ。${nutrientName}の仲間がいると開きそう`);
       }
     }
   }

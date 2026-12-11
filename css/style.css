@@ -5228,7 +5228,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
 #cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px)); margin: 0; transform: translateX(-50%); pointer-events: auto; }
 #cooking-modal.is-entering #cooking-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
-#cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
+/* 2026/12/11 UI統一点検: 見出しと「とじる」を固定し、レシピ一覧だけをスクロールさせる */
+#cooking-box { width: min(390px, 92vw); max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; text-align: center; }
+#cooking-box > :not(#cooking-list) { flex: 0 0 auto; }
 .cooking-combo-btn { width: 100%; border-style: dashed; }
 .cooking-combo-preview { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 800; color: var(--plum); }
 .cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
@@ -5239,7 +5241,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-flow[data-phase="1"] span[data-flow="1"], #cooking-flow[data-phase="2"] span[data-flow="2"], #cooking-flow[data-phase="3"] span[data-flow="3"] { border-color: var(--c-amber-400b); background: var(--c-amber-100b); color: var(--c-brown-700); box-shadow: 0 2px 0 rgba(142,76,39,.14); }
 #cooking-flow[data-phase="2"] span[data-flow="1"] { opacity: .65; }
 #cooking-flow[data-phase="3"] span[data-flow="1"], #cooking-flow[data-phase="3"] span[data-flow="2"] { opacity: .65; }
-#cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+#cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; align-content: start; }
 .cooking-recipe { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); cursor: pointer; text-align: left; }
 /* 2026/12/09 追加: 押したことが分かる反応 (実機指摘「押しても反応しない」の再発防止) */
 .cooking-recipe:active { transform: scale(0.985); background: var(--c-amber-100); border-color: var(--c-amber-600); }
@@ -5592,6 +5594,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 10px 4px;
   margin-bottom: 10px;
 }
+/* 2026/12/11 UI統一点検: 絞り込み0件の案内 */
+.dex-empty-note { grid-column: 1 / -1; padding: 28px 12px; text-align: center; font-weight: 800; color: var(--plum); line-height: 1.6; }
 .dex-cell {
   display: flex;
   flex-direction: column;
@@ -10356,6 +10360,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    設定画面は項目が増えたので、広い画面ではスクロールなしで収まるよう上限を伸ばす。 */
 #appearance-box, #audio-settings-box { max-height: calc(min(680px, 92vh) - 24px); }
 #audio-settings-box { max-height: calc(min(920px, 92vh) - 52px); }
+/* 2026/12/11 UI統一点検: 見出しと「とじる」を固定し、設定項目だけをスクロールさせる */
+#audio-settings-box { display: flex; flex-direction: column; overflow: hidden; }
+#audio-settings-box > .appearance-heading, #audio-settings-box > .audio-settings-close { flex: 0 0 auto; }
+#audio-settings-box > .audio-settings-close { margin-top: 12px; }
+.settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 
 /* 2026/10/16 追加: 設定「文字の大きさ」(js/graphics-settings.ts が --gfx-text-scale を 1 / 1.2 / 1.4 に設定する) */
 #dialogue-text { font-size: calc(14px * var(--gfx-text-scale, 1)); }
@@ -11963,6 +11972,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* 2026/12/11 UI統一点検: スマホ横持ちでも押しやすい高さにする */
+  min-height: 40px;
+  box-sizing: border-box;
   padding: 3px 8px;
   border-radius: 8px;
   border: 2px solid var(--c-green-500);
@@ -12044,6 +12056,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  /* 2026/12/11 UI統一点検: スマホ横持ちでも押しやすい高さにする */
+  min-height: 40px;
   padding: 4px 6px;
   background: var(--white);
   border: 2px solid var(--c-green-400b);

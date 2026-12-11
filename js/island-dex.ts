@@ -2081,6 +2081,15 @@ function renderDexGrid() {
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
       </div>`;
   }).join('') + (dexFilter === 'all' ? allyCells : '');
+  // 2026/12/11 UI統一点検: 絞り込みで0件のときは空欄にせず理由を出す
+  if (filteredEnemyCells.length === 0) {
+    const emptyText = dexFilter === 'unseen'
+      ? 'まだ会っていない子はいないよ。みんな発見済み！'
+      : dexFilter === 'uncaught'
+        ? 'つめていない子はいないよ。みんな弁当につめた！'
+        : 'この条件の子はいないよ。表示を「すべて」に戻してみてね。';
+    dexGridEl.innerHTML = `<div class="dex-empty-note">${emptyText}</div>`;
+  }
 }
 
 window.openTakeoDexDetail = function() {

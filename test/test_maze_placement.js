@@ -199,10 +199,47 @@ function independentRiverCheck(grid, cols, rows, goal, choice) {
   };
   const ordered = choice.v.dirSign === 1 ? choice.cells : choice.cells.slice().reverse();
   const monotonic = ordered.every((cell, i) => i === 0 || dist[cell.r][cell.c] > dist[ordered[i - 1].r][ordered[i - 1].c]);
+  // 2026/12/12 追加: 入口から到達できる全セルが入口へ戻れること(下流の先の
+  // 行き止まりへ流れで入って戻れない詰みを防ぐ。実コードの検証と独立に確かめる)
+  const stepOk = (r, c, dr, dc) => {
+    const nr = r + dr, nc = c + dc;
+    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) return false;
+    if (!open(r, c, nr, nc)) return false;
+    const touches = riverSet.has(`${r},${c}`) || riverSet.has(`${nr},${nc}`);
+    if (touches) {
+      const along = choice.axis === 'x' ? (dr === 0 && dc !== 0) : (dc === 0 && dr !== 0);
+      if (along && (choice.axis === 'x' ? dc : dr) !== choice.v.dirSign) return false;
+    }
+    return true;
+  };
+  const directedSet = (reverse) => {
+    const seen = new Set(['0,0']);
+    const qq = [[0, 0]];
+    while (qq.length) {
+      const [r, c] = qq.shift();
+      for (const [dr, dc] of dirs) {
+        if (reverse) {
+          const pr = r - dr, pc = c - dc;
+          if (pr < 0 || pc < 0 || pr >= rows || pc >= cols || seen.has(`${pr},${pc}`)) continue;
+          if (!stepOk(pr, pc, dr, dc)) continue;
+          seen.add(`${pr},${pc}`); qq.push([pr, pc]);
+        } else {
+          if (!stepOk(r, c, dr, dc)) continue;
+          const nr = r + dr, nc = c + dc;
+          if (seen.has(`${nr},${nc}`)) continue;
+          seen.add(`${nr},${nc}`); qq.push([nr, nc]);
+        }
+      }
+    }
+    return seen;
+  };
+  const fwdSet = directedSet(false), returnSet = directedSet(true);
+  const allReturn = [...fwdSet].every(key => returnSet.has(key));
   return {
     monotonic,
     startToGoal: reach(0, 0, goal.r, goal.c),
     downstreamToStart: reach(choice.v.downstream.r, choice.v.downstream.c, 0, 0),
+    allReturn,
   };
 }
 
@@ -357,16 +394,23 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
       if (river.chosen) {
         const ind = independentRiverCheck(grid, cols, rows, goal, river.chosen);
         check(`${label}: 川の流れは入口→ゴール向きで下流端から入口へ戻れる`,
-          ind.monotonic && ind.startToGoal && ind.downstreamToStart,
+          ind.monotonic && ind.startToGoal && ind.downstreamToStart && ind.allReturn,
           JSON.stringify(ind));
       }
+    } else if (opts.allowNoRiver && !river.chosen) {
+      // 2026/12/12: 「入れるセルは必ず戻れる」検証を強めた結果、安全に置ける
+      // 川候補がない階は川なしになる(下流の先の行き止まりへの詰み防止)。
+      // 候補があるのに置けないのではなく、候補自体が全て危険な階であることを確かめる
+      check(`${label}: 安全な川候補がないため川なし(候補は全て戻りループ不成立)`,
+        river.candidateCount > 0 && river.validCount === 0,
+        `candidates=${river.candidateCount} valid=${river.validCount}`);
     } else {
       check(`${label}: 置けるチョコの川の候補がある`, !!river.chosen,
         `candidates=${river.candidateCount} valid=${river.validCount}`);
       if (river.chosen) {
         const ind = independentRiverCheck(grid, cols, rows, goal, river.chosen);
         check(`${label}: 川の流れは入口→ゴール向きで下流端から入口へ戻れる`,
-          ind.monotonic && ind.startToGoal && ind.downstreamToStart,
+          ind.monotonic && ind.startToGoal && ind.downstreamToStart && ind.allReturn,
           JSON.stringify(ind));
       }
     }
@@ -415,7 +459,7 @@ console.log('--- ステージ1(1階スポンジの回廊 11x7 / 2階ケーキ 9x
     if (v.ok) {
       const ind = independentRiverCheck(grid1, 11, 7, { r: 0, c: 10 }, { axis: 'z', cells: seg, v });
       check(`S1F1: 川${i + 1}は入口→ゴール向きで下流端から入口へ戻れる`,
-        ind.monotonic && ind.startToGoal && ind.downstreamToStart, JSON.stringify(ind));
+        ind.monotonic && ind.startToGoal && ind.downstreamToStart && ind.allReturn, JSON.stringify(ind));
     }
   });
 
@@ -574,6 +618,9 @@ for (const stage of [3, 5, 7, 8]) {
         : floor === 1 && stage === 5 ? Math.max(1, Math.floor(11 * 0.65)) : undefined,
       trainer: true,
       seed: stage * 100 + floor,
+      // 2026/12/12: S5F1 は全候補が下流の先の行き止まりへ流れる危険があり
+      // 「入れるセルは必ず戻れる」検証で全て弾かれるため川なしが正しい
+      allowNoRiver: stage === 5 && floor === 1,
     });
   }
 }

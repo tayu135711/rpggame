@@ -2246,6 +2246,20 @@ function validateChocoRiverPlacement(
   const downstream = dirSign === 1 ? last : first;
   // 川を一方通行として扱った有向グラフの到達判定
   const riverSet = new Set(cells.map(cell => `${cell.r},${cell.c}`));
+  const directedStep = (r: number, c: number, dr: number, dc: number): boolean => {
+    const nr = r + dr, nc = c + dc;
+    if (!inBounds(nr, nc)) return false;
+    if (!isOpenEdge(r, c, nr, nc)) return false;
+    const touchesRiver = riverSet.has(`${r},${c}`) || riverSet.has(`${nr},${nc}`);
+    if (touchesRiver) {
+      const alongAxis = axis === 'x' ? (dr === 0 && dc !== 0) : (dc === 0 && dr !== 0);
+      if (alongAxis) {
+        const stepSign = axis === 'x' ? dc : dr;
+        if (stepSign !== dirSign) return false; // 上流へは進めない
+      }
+    }
+    return true;
+  };
   const directedReachable = (fromR: number, fromC: number, toR: number, toC: number): boolean => {
     if (fromR === toR && fromC === toC) return true;
     const seen = new Set<string>([`${fromR},${fromC}`]);
@@ -2253,19 +2267,10 @@ function validateChocoRiverPlacement(
     while (q.length) {
       const cur = q.shift()!;
       for (const d of dirs) {
+        if (!directedStep(cur.r, cur.c, d.dr, d.dc)) continue;
         const nr = cur.r + d.dr, nc = cur.c + d.dc;
-        if (!inBounds(nr, nc)) continue;
         const key = `${nr},${nc}`;
         if (seen.has(key)) continue;
-        if (!isOpenEdge(cur.r, cur.c, nr, nc)) continue;
-        const touchesRiver = riverSet.has(`${cur.r},${cur.c}`) || riverSet.has(key);
-        if (touchesRiver) {
-          const alongAxis = axis === 'x' ? (d.dr === 0 && d.dc !== 0) : (d.dc === 0 && d.dr !== 0);
-          if (alongAxis) {
-            const stepSign = axis === 'x' ? d.dc : d.dr;
-            if (stepSign !== dirSign) continue; // 上流へは進めない
-          }
-        }
         if (nr === toR && nc === toC) return true;
         seen.add(key);
         q.push({ r: nr, c: nc });
@@ -2277,11 +2282,47 @@ function validateChocoRiverPlacement(
   const startToUpstream = directedReachable(startR, startC, upstream.r, upstream.c);
   const downstreamToStart = directedReachable(downstream.r, downstream.c, startR, startC);
   const downstreamToGoal = directedReachable(downstream.r, downstream.c, goalR, goalC);
-  const ok = startToGoal && startToUpstream && downstreamToStart && downstreamToGoal;
+  // 2026/12/12 追加(詰み防止): 下流端だけでなく、入口から到達できる全セルが
+  // 入口へ戻れることを確かめる。下流の先にある行き止まりセル(下流端の先の
+  // 1セルだけの部屋など)は、流れで入れてしまうのに上流へ戻れず詰むため、
+  // そのような川は置かない(ステージ11・13で実測)。
+  const directedSet = (fromR: number, fromC: number, reverse: boolean): Set<string> => {
+    const seen = new Set<string>([`${fromR},${fromC}`]);
+    const q: Array<{ r: number; c: number }> = [{ r: fromR, c: fromC }];
+    while (q.length) {
+      const cur = q.shift()!;
+      for (const d of dirs) {
+        if (reverse) {
+          const pr = cur.r - d.dr, pc = cur.c - d.dc;
+          if (!inBounds(pr, pc)) continue;
+          const key = `${pr},${pc}`;
+          if (seen.has(key)) continue;
+          if (!directedStep(pr, pc, d.dr, d.dc)) continue;
+          seen.add(key);
+          q.push({ r: pr, c: pc });
+        } else {
+          if (!directedStep(cur.r, cur.c, d.dr, d.dc)) continue;
+          const nr = cur.r + d.dr, nc = cur.c + d.dc;
+          const key = `${nr},${nc}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          q.push({ r: nr, c: nc });
+        }
+      }
+    }
+    return seen;
+  };
+  const fwdSet = directedSet(startR, startC, false);
+  const returnSet = directedSet(startR, startC, true);
+  let allReturn = true;
+  for (const key of fwdSet) {
+    if (!returnSet.has(key)) { allReturn = false; break; }
+  }
+  const ok = startToGoal && startToUpstream && downstreamToStart && downstreamToGoal && allReturn;
   return {
     ok, dirSign, upstream, downstream,
     startToGoal, startToUpstream, downstreamToStart, downstreamToGoal,
-    reason: ok ? 'ok' : (!startToGoal ? 'no-start-to-goal' : !startToUpstream ? 'no-start-to-upstream' : !downstreamToStart ? 'no-return-loop' : 'no-downstream-to-goal'),
+    reason: ok ? 'ok' : (!startToGoal ? 'no-start-to-goal' : !startToUpstream ? 'no-start-to-upstream' : !downstreamToStart ? 'no-return-loop' : !allReturn ? 'no-return-loop-cell' : 'no-downstream-to-goal'),
   };
 }
 
@@ -7999,6 +8040,32 @@ function spawnPuddingFloor(x: number, z: number, r: number, c: number): void {
   puddingFloors.push({ x, z, r, c, mesh, armed: true, squashT: 0, phase: Math.random() * Math.PI * 2, hintShown: false });
 }
 
+/** その座標に主人公が立てるか(壁・丸障害物・立入禁止のいずれにも重ならない) */
+function isStandableFieldPoint(x: number, z: number): boolean {
+  if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.4)) return false;
+  if (typeof checkCollision === 'function' && checkCollision(x, z, 0.5)) return false;
+  if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(x, z)) return false;
+  return true;
+}
+
+/** 近くで立てる場所を探す(跳躍・ワープの着地用。見つからなければ null) */
+function findStandablePointNear(x: number, z: number, maxR: number): { x: number; z: number } | null {
+  for (let r = 0.2; r <= maxR; r += 0.2) {
+    for (let k = 0; k < 16; k++) {
+      const ang = (k / 16) * Math.PI * 2;
+      const tx = x + Math.cos(ang) * r, tz = z + Math.sin(ang) * r;
+      if (isStandableFieldPoint(tx, tz)) return { x: tx, z: tz };
+    }
+  }
+  return null;
+}
+
+/** 渦ワープの安全な着地点(中心が立てる場所でなければ近くの立てる場所。無ければ null=飛ばない) */
+function findSafeWarpLanding(x: number, z: number): { x: number; z: number } | null {
+  if (isStandableFieldPoint(x, z)) return { x, z };
+  return findStandablePointNear(x, z, 1.6);
+}
+
 /** 跳ねた先のセルが安全な着地点かどうか(川・範囲外・開口なしは不可) */
 function puddingLandingOk(r: number, c: number): boolean {
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
@@ -8023,13 +8090,20 @@ function startPuddingBounce(pf: PuddingFloor, dirX: number, dirZ: number): boole
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
   const landR = pf.r + dirR;
   const landC = pf.c + dirC;
+  // 着地点は隣セルの中心より手前(プリン側へ1.2戻した位置)。中心に宝箱などが
+  // あっても重ならず、壁の向こうへ確実に入る。
+  // 2026/12/12 修正(詰み防止): 着地点そのものが壁・障害物にめり込む場合は
+  // 近くの立てる場所へずらす。見つからなければその場の小さな跳ねにする。
+  let bounceTo: { x: number; z: number } | null = null;
   if ((dirR !== 0 || dirC !== 0) && puddingLandingOk(landR, landC)) {
-    // 着地点は隣セルの中心より手前(プリン側へ1.2戻した位置)。中心に宝箱などが
-    // あっても重ならず、壁の向こうへ確実に入る
+    const lx = pf.x + dirC * (cell - 1.2), lz = pf.z + dirR * (cell - 1.2);
+    bounceTo = isStandableFieldPoint(lx, lz) ? { x: lx, z: lz } : findStandablePointNear(lx, lz, 1.4);
+  }
+  if (bounceTo) {
     puddingBounce = {
       t: 0, dur: 0.5,
       fromX: player.position.x, fromZ: player.position.z,
-      toX: pf.x + dirC * (cell - 1.2), toZ: pf.z + dirR * (cell - 1.2),
+      toX: bounceTo.x, toZ: bounceTo.z,
       peak: 2.6, pf,
     };
   } else {
@@ -12230,23 +12304,13 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
   let dx = cellToWorldX(dest.centerC);
   let dz = cellToWorldZ(dest.centerR);
 
-  // 安全着地チェック: もし部屋の中心が壁や障害物に重なっている場合、安全な空き座標を探す
-  if (typeof collidesWithWalls === 'function' && collidesWithWalls(dx, dz, 0.45)) {
-    let foundSafe = false;
-    const offsets = [
-      [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6],
-      [1.0, 0], [-1.0, 0], [0, 1.0], [0, -1.0]
-    ];
-    for (const [ox = 0, oz = 0] of offsets) {
-      if (!collidesWithWalls(dx + ox, dz + oz, 0.45)) {
-        dx += ox;
-        dz += oz;
-        foundSafe = true;
-        break;
-      }
-    }
-    if (!foundSafe) return; // 壁内などへの不正ワープを防ぎ、プレイヤーが詰むのを防ぐ
-  }
+  // 安全着地チェック: 壁・丸障害物・立入禁止に重ならない着地点を探す。
+  // 2026/12/12 修正(詰み防止): 以前は壁だけを見ていたため、丸障害物に
+  // めり込んだ着地がありえた。立てる場所が無ければ飛ばない。
+  const safeLanding = findSafeWarpLanding(dx, dz);
+  if (!safeLanding) return; // 壁内などへの不正ワープを防ぎ、プレイヤーが詰むのを防ぐ
+  dx = safeLanding.x;
+  dz = safeLanding.z;
   if (!isInsideMazeGrid(dx, dz)) return; // 2026/11/11 追加: 最終的な着地点がグリッドの外なら中止
 
   mazeWarpCooldownUntil = performance.now() + 1200;

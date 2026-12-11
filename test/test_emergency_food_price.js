@@ -180,7 +180,7 @@ function makeRuntime(overrides) {
   const { ctx, calls } = makeRuntime({ coins: 1000, box: [{ name: 'チョコドロップ' }] });
   ctx.startStomachEmptyGuidance();
   const c1 = calls.confirms[0];
-  check('冷蔵庫に仲間: まず食べるか聞く', c1.message.includes('冷蔵庫にチョコドロップがいるよ') && c1.message.includes('食べて胃袋を満たす'), c1.message);
+  check('冷蔵庫に仲間: まず食べるか聞く', c1.message.includes('れいぞうこにチョコドロップがいるよ') && c1.message.includes('食べて胃袋を満たす'), c1.message);
   c1.onYes();
   check('はい: ボックス画面(たべる導入)が開く', calls.boxGuide === 1);
   check('はい: この時点ではコインも胃袋も変わらない', ctx.coins === 1000 && ctx.stamina === 0);

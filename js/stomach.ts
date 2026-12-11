@@ -2000,7 +2000,7 @@ window.hasEdibleMonsterInBox = hasEdibleMonsterInBox;
 function getStomachDepletedHelpMessage(): string {
   // 1. ボックスに食べられる仲間がいる場合
   if (hasEdibleMonsterInBox()) {
-    return '胃袋が空っぽ…「もちもの」の「れいぞうこ(ボックス)」から仲間を食べて回復しよう！';
+    return '胃袋が空っぽ……「もちもの」の「れいぞうこ（ボックス）」から仲間を食べて回復しよう！';
   }
 
   // 2. 非常食(300コイン。借金制なので足りなくても全額引いてツケになる)
@@ -2009,9 +2009,9 @@ function getStomachDepletedHelpMessage(): string {
   const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
   const price = getEmergencyFoodPrice();
   if (currentCoins >= price) {
-    return `胃袋が空っぽ…スイートポテトの非常食(${price}コイン)で満たそう！`;
+    return `胃袋が空っぽ……スイートポテトの非常食（${price}コイン）で満たそう！`;
   }
-  return `胃袋が空っぽ…クイズでコインを集めるか、スイートポテトの非常食(${price}コイン。足りない分はツケになるよ)で満たそう！`;
+  return `胃袋が空っぽ……クイズでコインを集めるか、スイートポテトの非常食（${price}コイン。足りない分はツケになるよ）で満たそう！`;
 }
 window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
 
@@ -2114,10 +2114,10 @@ function startStomachEmptyGuidance(): boolean {
   if (edibles.length > 0) {
     const first = edibles[0]!;
     const firstName = first.typeName || first.name || (first.typeRef && first.typeRef.name) || '仲間';
-    const who = edibles.length > 1 ? `${firstName}たち(${edibles.length}体)` : firstName;
+    const who = edibles.length > 1 ? `${firstName}たち（${edibles.length}体）` : firstName;
     const opened = openConfirmDialog({
       id: 'stomach-empty-eat-guide',
-      message: `冷蔵庫に${who}がいるよ。食べて胃袋を満たす？`,
+      message: `れいぞうこに${who}がいるよ。食べて胃袋を満たす？`,
       yesLabel: 'はい',
       noLabel: 'いいえ',
       onYes: () => {

@@ -211,7 +211,7 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
   };
 
   if (L.coins > 0) push(10, '金', `コイン +${L.coins}`, '<span class="icon-coin"></span>');
-  if (L.exp > 0) push(11, '✨', `けいけんち +${L.exp}（なかま全員）`);
+  if (L.exp > 0) push(11, '✨', `けいけんち +${L.exp}（みかた全員）`);
   if (L.diamonds > 0) push(12, '💎', `ダイヤ +${L.diamonds}`);
   if (L.proofs > 0) push(13, '証', `証 +${L.proofs}`, '<span class="icon-proof"></span>');
 
@@ -241,7 +241,7 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     const newNames: string[] = [];
     caughtMonsters.forEach((name: string) => { if (!L.caughtSet.has(name)) newNames.push(name); });
     newNames.sort();
-    for (const name of newNames) push(31, '📖', `図鑑に新規登録：${name}`);
+    for (const name of newNames) push(31, '📖', `ずかんに新規登録：${name}`);
   }
   if (typeof dexClaimedMilestones !== 'undefined' && dexClaimedMilestones) {
     const milestones: any[] = (typeof window !== 'undefined' && Array.isArray((window as any).DEX_MILESTONES))
@@ -251,7 +251,7 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     gained.sort((a, b) => a - b);
     for (const n of gained) {
       const m = milestones.find((x: any) => x && x.count === n);
-      push(32, '📖', `図鑑 ${n}種たっせい！${m && m.label ? ` ${m.label}` : ''}`);
+      push(32, '📖', `ずかん ${n}種たっせい！${m && m.label ? ` ${m.label}` : ''}`);
     }
   }
 

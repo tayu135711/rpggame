@@ -204,31 +204,39 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   });
 
   // 太い筋肉質の両腕(上腕+前腕の2段構成、参考画像のマッシブな腕を再現)+ 金の肩当て・腕輪
+  // 2026/12/11 変更: 肩を軸にしたグループにし、攻撃モーションで腕ごと振れるようにした
+  // (見た目の位置は従来どおり。userData.armL/armR に登録する)。
   const armMat = new THREE.MeshStandardMaterial({ color: 0xf0ead8, flatShading: true, roughness: 0.72 });
+  const armGroups: Record<string, any> = {};
   [-1, 1].forEach(side => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.92, 1.62, 0.15);
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), goldMat);
-    shoulder.position.set(side * 0.92, 1.62, 0.15);
-    g.add(shoulder);
+    arm.add(shoulder);
     const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.24, 0.62, 8), armMat);
-    upperArm.position.set(side * 1.15, 1.25, 0.1);
+    upperArm.position.set(side * 0.23, -0.37, -0.05);
     upperArm.rotation.z = side * 0.4;
-    g.add(upperArm);
+    arm.add(upperArm);
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), armMat);
-    elbow.position.set(side * 1.42, 0.92, 0.2);
-    g.add(elbow);
+    elbow.position.set(side * 0.5, -0.7, 0.05);
+    arm.add(elbow);
     const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.55, 8), armMat);
-    foreArm.position.set(side * 1.55, 0.62, 0.32);
+    foreArm.position.set(side * 0.63, -1.0, 0.17);
     foreArm.rotation.z = side * 0.25;
     foreArm.rotation.x = -0.3;
-    g.add(foreArm);
+    arm.add(foreArm);
     const fist = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), armMat);
-    fist.position.set(side * 1.68, 0.32, 0.5);
-    g.add(fist);
+    fist.position.set(side * 0.76, -1.3, 0.35);
+    arm.add(fist);
     const gaunt = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 6, 12), goldMat);
-    gaunt.position.set(side * 1.62, 0.46, 0.44);
+    gaunt.position.set(side * 0.7, -1.16, 0.29);
     gaunt.rotation.y = Math.PI / 2;
-    g.add(gaunt);
+    arm.add(gaunt);
+    g.add(arm);
+    armGroups[side < 0 ? 'armL' : 'armR'] = arm;
   });
+  (g as any).userData.armL = armGroups.armL;
+  (g as any).userData.armR = armGroups.armR;
 
   // 太くて短い脚
   const legMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, flatShading: true, roughness: 0.8 });
@@ -239,34 +247,41 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   });
 
   // 金格子模様の四角い巨大槌(参考画像の巨大な金づちを翻案。柄+四角い槌頭+格子の意匠)
+  // 2026/12/11 変更: 握りを軸にしたグループにし、武器として登録した
+  // (攻撃モーションで槌そのものが振れる。見た目の位置は従来どおり)。
+  const hammerGrip = new THREE.Group();
+  hammerGrip.position.set(-0.76, -1.3, 0.35); // 左手の拳の位置(腕グループ内)
   const handleMat = new THREE.MeshStandardMaterial({ color: 0xb3843a, flatShading: true, roughness: 0.6 });
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1.35, 8), handleMat);
-  handle.position.set(-1.85, 1.35, 0.55);
+  handle.position.set(-0.17, 1.03, 0.05);
   handle.rotation.z = 0.3;
-  g.add(handle);
+  hammerGrip.add(handle);
   const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.5), goldMat);
-  hammerHead.position.set(-2.35, 2.02, 0.72);
+  hammerHead.position.set(-0.67, 1.7, 0.22);
   hammerHead.rotation.z = 0.3;
-  g.add(hammerHead);
+  hammerGrip.add(hammerHead);
   // 格子模様(縦横のバー)
   const gridMat = new THREE.MeshStandardMaterial({ color: 0xb3843a, flatShading: true, roughness: 0.55, metalness: 0.2 });
   [-0.22, 0, 0.22].forEach(off => {
     const barV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.87, 0.52), gridMat);
-    barV.position.set(-2.35 + Math.sin(0.3) * off, 2.02 + Math.cos(0.3) * off, 0.72);
+    barV.position.set(-0.67 + Math.sin(0.3) * off, 1.7 + Math.cos(0.3) * off, 0.22);
     barV.rotation.z = 0.3;
-    g.add(barV);
+    hammerGrip.add(barV);
   });
   [-0.22, 0, 0.22].forEach(off => {
     const barH = new THREE.Mesh(new THREE.BoxGeometry(0.87, 0.06, 0.52), gridMat);
-    barH.position.set(-2.35 - Math.sin(0.3) * off, 2.02 + Math.cos(0.3) * off, 0.72);
+    barH.position.set(-0.67 - Math.sin(0.3) * off, 1.7 + Math.cos(0.3) * off, 0.22);
     barH.rotation.z = 0.3;
-    g.add(barH);
+    hammerGrip.add(barH);
   });
   const hammerRim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.42), new THREE.MeshStandardMaterial({ color: 0xffe066, flatShading: true, metalness: 0.5, roughness: 0.25 }));
-  hammerRim.position.set(-2.35, 2.02, 0.72);
+  hammerRim.position.set(-0.67, 1.7, 0.22);
   hammerRim.rotation.z = 0.3;
   hammerRim.scale.set(1.06, 1.06, 0.3);
-  g.add(hammerRim);
+  hammerGrip.add(hammerRim);
+  armGroups.armL.add(hammerGrip);
+  (g as any).userData.weaponMesh = hammerGrip;
+  (g as any).userData.weaponKind = 'hammer';
 
   return g;
 }

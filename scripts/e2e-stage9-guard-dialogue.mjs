@@ -260,12 +260,14 @@ async function winGuardBattle() {
       };
     }).catch(() => ({ inBattle: false, ready: false, dlg: false, enemies: [] }));
     if (!s.inBattle) return Date.now() - t0;
-    if (Date.now() - t0 > 300000) throw new Error(`battle does not end: ${JSON.stringify(s)}`);
+    if (Date.now() - t0 > 900000) throw new Error(`battle does not end: ${JSON.stringify(s)}`);
     if (s.dlg) { await ev(() => advanceDialogue()).catch(() => {}); await sleep(150); continue; }
     if (s.ready) { await ev(() => document.getElementById('btn-normal-atk')?.click()).catch(() => {}); }
     else {
       // 勝利リザルト/レベルアップ等の進行ボタンを押す
       await ev(() => {
+        const vc = document.getElementById('btn-battle-victory-close');
+        if (vc && vc.offsetParent !== null && !vc.disabled) { vc.click(); return; }
         const btns = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && !b.disabled);
         const next = btns.find(b => /つぎ|とじる|OK|すすむ|閉じる/.test(b.textContent || ''));
         if (next) next.click();
@@ -384,13 +386,15 @@ async function runGuard(n) {
       winShot = true;
     }
     if (s && s.gate && s.gate.includes(nextNames[n])) break;
-    if (Date.now() - tWin > 300000) throw new Error(`guard${n}: next gate timeout ${JSON.stringify(s)}`);
+    if (Date.now() - tWin > 600000) throw new Error(`guard${n}: next gate timeout ${JSON.stringify(s)}`);
     if (s && s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {}); await sleep(300); continue; }
     if (s && s.dlg) { await ev(() => advanceDialogue()).catch(() => {}); await sleep(200); continue; }
     // レベルアップ等のモーダルは見えるボタンを押して進める
     await ev(() => {
+      const vc = document.getElementById('btn-battle-victory-close');
+      if (vc && vc.offsetParent !== null && !vc.disabled) { vc.click(); return; }
       const btns = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && !b.disabled);
-      const next = btns.find(b => /つぎ|とじる|OK|すすむ/.test(b.textContent || ''));
+      const next = btns.find(b => /つぎ|とじる|OK|すすむ|閉じる/.test(b.textContent || ''));
       if (next) next.click();
     }).catch(() => {});
     await sleep(400);

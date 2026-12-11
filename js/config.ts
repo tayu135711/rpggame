@@ -133,6 +133,9 @@ interface SkillDef {
   // 2026/12/11 追加: 爆発系の技の目印。モーション側が「溜め→爆発→反動」の
   // 見せ方を重ねるためのもので、数値・攻撃時間・当たる瞬間は変えない。
   explosion?: boolean;
+  // 2026/12/11 追加(ユーザー決定): 爆発系の技の自傷ダメージ。使用者の最大HPの
+  // 割合で、技の使用1回につき1回だけ受ける。自傷では倒れずHP1で残る。
+  selfDamagePct?: number;
   // 2026/09/13 追加(taunt役専用): 自分自身が何ターン敵の通常攻撃を引きつけるか。
   tauntTurns?: number;
   // taunt役が挑発と同時に受けるダメージを減らすための、自分専用の防御バフ倍率
@@ -1404,6 +1407,45 @@ function calcMaxMp(level: number): number {
  *   defBuffMult / buffTurns  : みかた全員の 被ダメージを一定ターン下げる(自然属性)
  *   spdBuffMult / buffTurns  : みかた全員の すばやさを一定ターン上げる(闇属性)
  */
+/**
+ * 2026/12/11 追加(ユーザー決定): 爆発系の技の自傷ダメージ。
+ * だいばくはつ・アツアツ大爆発と、敵の爆発系の通常攻撃
+ * (アツアツばくはつ・だいばくはつあくび・あつあつスープばくだん) が対象。
+ * 自傷量は使用者の最大HPの割合で、技の使用1回につき1回だけ受ける。
+ * 自傷では倒れずHP1で残る (HP1のときは自傷ダメージ0)。
+ * 割合ダメージのため属性相性・防御・バフは乗らず、装備反撃・とげの反撃も
+ * 発動しない (自傷は反撃の発動経路を通らない)。乱数を使わないため
+ * 対戦(PvP)でも両クライアントで結果が一致する。
+ * 量はシミュレーションで決めた (scripts/sim-explosion-self-damage.mjs)。
+ */
+const EXPLOSION_SELF_DAMAGE_PCT = 0.10;
+/** 敵の爆発系の通常攻撃名 (moveName)。この攻撃をした敵は自傷を受ける。 */
+const EXPLOSION_ENEMY_MOVES: ReadonlySet<string> = new Set([
+  'アツアツばくはつ',
+  'だいばくはつあくび',
+  'あつあつスープばくだん',
+]);
+
+/** 爆発の自傷ダメージ量 (最大HPの割合、最低1)。HP1残りの上限は呼び出し側で掛ける。 */
+function calcExplosionSelfDamage(maxHp: number | null | undefined, pct: number | null | undefined): number {
+  const p = (typeof pct === 'number' && pct > 0) ? pct : 0;
+  if (p <= 0) return 0;
+  return Math.max(1, Math.round((maxHp || 1) * p));
+}
+
+/** 現在HPに対して実際に受ける自傷量。自傷では倒れない (HP1で残る)。 */
+function explosionSelfDamageAmount(hp: number, maxHp: number | null | undefined, pct: number | null | undefined): number {
+  if (hp <= 1) return 0;
+  return Math.min(calcExplosionSelfDamage(maxHp, pct), hp - 1);
+}
+
+/** 敵の行動が爆発系かどうかで自傷の割合を返す (技の selfDamagePct が優先)。 */
+function enemyExplosionSelfDamagePct(skill: SkillDef | null | undefined, moveName: string | null | undefined): number {
+  if (skill && typeof skill.selfDamagePct === 'number' && skill.selfDamagePct > 0) return skill.selfDamagePct;
+  if (moveName && EXPLOSION_ENEMY_MOVES.has(moveName)) return EXPLOSION_SELF_DAMAGE_PCT;
+  return 0;
+}
+
 const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
   // 2026/08/03 修正: 「全体攻撃を持つキャラもほしい」という要望を受け、だいばくはつを
   // 全体攻撃(aoe)にした。全員に当たる分、単体特化だった頃よりdmgMultは少し抑えている
@@ -1415,8 +1457,8 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
   // 防御アップ=自然, すばやさアップ=闇, 復活を全員に拡張=光, 全体回復は水のまま強化)。
   // それに伴い、より多機能になった分も含めてmpCostをさらに引き下げた。
   // 2026/08/17: 複数効果を1つの技へ詰め込む方式を廃止し、属性ごとに役割を分担する。
-  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12, explosion: true,
-            desc: 'てき全員に ばくはつこうげき！' },
+  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12, explosion: true, selfDamagePct: 0.10, // EXPLOSION_SELF_DAMAGE_PCT と同値 (テストで一致を固定)
+            desc: 'てき全員に ばくはつこうげき！ 自分も最大HPの10%のダメージを受ける' },
   // 2026/09/15 修正: 「復活もち・回復もちを増やしたい/特技を全体的にはっきり強くしたい」
   // との要望を受け、基本の回復/復活の数値を底上げ(0.28→0.32 / 0.5→0.55)。
   water:  { role: 'heal', name: 'いやしのしずく', healPct: 0.32, mpCost: 9,
@@ -1473,7 +1515,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // アイデンティティを進化前から一貫させるため、進化前から単体復活の専用技を持たせる。
   // (0.35→進化後0.85で、育てるほど復活率が上がる分かりやすい成長曲線にもなる)
   'プレッツェルの騎士': { role: 'revive', name: 'ソルティレスキュー', revivePct: 0.35, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'water', motion: 'revive', desc: 'たおれた みかた1人を HP35%で復活' },
-  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, desc: 'てき全員に 大爆発' },
+  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, selfDamagePct: 0.10, desc: 'てき全員に 大爆発。自分も最大HPの10%のダメージを受ける' },
   // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
   // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
   // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)
@@ -3709,6 +3751,10 @@ window.validateStageDifficultyCurve = validateStageDifficultyCurve;
 window.STAGES = STAGES;
 window.ELEMENT_NAMES = ELEMENT_NAMES;
 window.ELEMENT_AFFINITY = ELEMENT_AFFINITY;
+window.EXPLOSION_SELF_DAMAGE_PCT = EXPLOSION_SELF_DAMAGE_PCT;
+window.calcExplosionSelfDamage = calcExplosionSelfDamage;
+window.explosionSelfDamageAmount = explosionSelfDamageAmount;
+window.enemyExplosionSelfDamagePct = enemyExplosionSelfDamagePct;
 window.ELEMENT_SKILLS = ELEMENT_SKILLS;
 window.ALLY_SKILL_PROFILES = ALLY_SKILL_PROFILES;
 window.SKILL_MP_MAX = SKILL_MP_MAX;

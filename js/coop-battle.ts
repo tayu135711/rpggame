@@ -619,6 +619,16 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       } else {
         coopDamageToBoss(state, dmg, element, events, f.name, fighterIdx, crit, true);
       }
+      // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動を受ける。
+      // 使用1回につき1回だけ。自傷では倒れずHP1で残る。乱数を使わないため
+      // ホスト解決の結果は全クライアントで一致する。
+      if (typeof skill.selfDamagePct === 'number' && skill.selfDamagePct > 0 && f.hp > 1) {
+        const selfDmg = Math.min(Math.max(1, Math.round(f.maxHp * skill.selfDamagePct)), f.hp - 1);
+        if (selfDmg > 0) {
+          f.hp = Math.max(1, f.hp - selfDmg);
+          events.push({ kind: 'attack', actor: f.name, target: f.name, amount: selfDmg, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} は ばくはつの はんどうで ${selfDmg} ダメージ` });
+        }
+      }
       if (skill.bindTarget) {
         // 2026/12/10 変更(阻害の確率化): 攻撃+足止めは付与確率 (hitRate) で判定する。
         // ボスの次の行動を止める（chargeTurnsを1遅らせる形で表現）
@@ -789,6 +799,8 @@ function coopSkillSnapshot(skill: any): any {
     // 2026/12/08 追加(アリーナ作り直しC): 相手の技をそのまま再現するため、
     // 多段ヒット・すばやさバフ・状態異常付与も持つ(協力側は未使用項目を無視する)。
     hits: skill.hits, spdBuffMult: skill.spdBuffMult, cleanseSelf: !!skill.cleanseSelf,
+    // 2026/12/11 追加(爆発の自傷): 協力でも使用者へ反動を適用するため割合を持つ。
+    selfDamagePct: skill.selfDamagePct,
     confuseChance: skill.confuseChance, confuseTurns: skill.confuseTurns,
     angerChance: skill.angerChance, angerTurns: skill.angerTurns,
     glareChance: skill.glareChance, glareTurns: skill.glareTurns,
@@ -877,6 +889,7 @@ function coopSanitizeSkill(skill: any): any {
   clampOpt('glareChance', 0, 1);
   clampOpt('poisonChance', 0, 1);
   clampOpt('poisonPct', 0, 1);
+  clampOpt('selfDamagePct', 0, 0.5);
   clampOpt('spdBuffMult', 0, 3);
   clampOpt('atkBuffMult', 0, 3);
   clampOpt('defBuffMult', 0, 3);

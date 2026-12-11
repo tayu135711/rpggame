@@ -816,6 +816,9 @@ function animate() {
   const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
   // 2026/08/13 追加: 食材合成屋画面もここに登録しないと開いても真っ暗になる
   const fusionShopVisible = document.getElementById('fusion-shop-screen')?.style.display === 'block';
+  // 2026/12/11 修正: ステージ7の熱ゲージは場面分岐の外で毎フレーム判定する。
+  // フィールド分岐の中だけで呼んでいたため、島へ戻ったあとも表示が残っていた。
+  if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
   // 2026/12/03 追加: フィールド探索中は、戦闘の先読み(そのステージで出る敵と今の味方の
   // モデル事前生成+シェーダーの事前コンパイル)を済ませておく。エンカウントの瞬間に
   // 重い処理が来ないようにするため。先読み側でステージごとに1回だけ実行される。
@@ -1044,7 +1047,6 @@ function animate() {
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の発酵・食べられる壁・窯の判定
     if (typeof updateStage8Field === 'function') updateStage8Field(dt);
-    if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
     if (typeof updateStage7Gimmicks === 'function') updateStage7Gimmicks(dt);
     if (typeof updateStage6Tide === 'function') updateStage6Tide();

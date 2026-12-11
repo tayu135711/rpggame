@@ -2783,6 +2783,7 @@ function sailChartLayoutLabels(
         return list.slice(0, 1500);
       });
       }
+      const cands = freeCands;
       const pos = mine.map(r => ({
         x: Math.max(gx0, Math.min(gx1 - Math.ceil(r.w), Math.round(r.x))),
         y: Math.max(gy0, Math.min(gy1 - Math.ceil(r.h), Math.round(r.y))),
@@ -2892,7 +2893,7 @@ function sailChartLayoutLabels(
         return lo;
       };
       const scanAll = (i: number): { x: number; y: number; lo: number; oo: number; moved: number } => {
-        for (const c of freeCands[i]!) {
+        for (const c of cands[i]!) {
           if (labelOverlapAt(i, c.x, c.y) === 0) return { x: c.x, y: c.y, lo: 0, oo: 0, moved: c.moved };
         }
         const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
@@ -2909,7 +2910,7 @@ function sailChartLayoutLabels(
       };
       const zeroCands = (i: number, cap: number): Array<{ x: number; y: number; oo: number; moved: number }> => {
         const list: Array<{ x: number; y: number; oo: number; moved: number }> = [];
-        for (const c of freeCands[i]!) {
+        for (const c of cands[i]!) {
           if (labelOverlapAt(i, c.x, c.y) === 0) list.push({ x: c.x, y: c.y, oo: 0, moved: c.moved });
           if (list.length >= cap) break;
         }

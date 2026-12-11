@@ -802,6 +802,41 @@ window.__mi = (() => {
     } catch (e) { check(label + ': 到達可能な全地点から戻れる', false, 'ERROR ' + e.message); }
   }
 
+  // --- 出現直後: 全ステージの出現地点で仲間が重なっていても動ける ---
+  {
+    const spawnSetups = [
+      ['S1F1', 'setupStage1Floor1();'], ['S1F2', 'setupStage1Floor2();'],
+      ['S2F1', 'setupStage2Floor1();'], ['S3F1', 'setupStage3Floor1();'],
+      ['S3F2', 'setupStage3Floor2();'], ['S4村', 'setupStage4();'],
+      ['S5F1', 'setupStage5Floor1();'], ['S6F1', 'setupStage6Floor1();'],
+      ['S6F2', 'setupStage6Floor2();'], ['S7F1', 'setupStage7Floor1();'],
+      ['S8F1', 'setupStage8Floor1();'], ['S9村', 'setupStage9();'],
+      ['S10村', 'setupStage10();'], ['S11村', 'setupStage11();'],
+      ['S12部屋1', 'setupStage12Room1();'], ['S13F1', 'setupStage13Floor1();'],
+      ['S14F1', 'setupStage14Floor1();'], ['S15F1', 'setupStage15Floor1();'],
+      ['S16F1', 'setupStage16Floor1();'], ['S1村', 'setupStage1();'],
+    ];
+    for (const [label, setup] of spawnSetups) {
+      try {
+        ev('openedChestIds.clear(); ' + setup);
+        await sleep(30);
+        const r = ev(`(() => {
+          const px = player.position.x, pz = player.position.z;
+          let best = 0, sepOk = true;
+          for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const out = window.__mi.followerSim(px, pz, px - 0.2, pz, dx, dz, 1.5);
+            best = Math.max(best, Math.hypot(out.x - px, out.z - pz));
+            if (out.dist < 0.4) sepOk = false;
+          }
+          return { best, sepOk, stand: window.__mi.canStandStrict(px, pz) };
+        })()`);
+        check(label + ': 出現直後に仲間が重なっていても1方向へ移動できる', r.best >= 0.5 && r.sepOk, JSON.stringify(r));
+      } catch (e) { check(label + ': 出現直後に仲間が重なっていても1方向へ移動できる', false, 'ERROR ' + e.message); }
+    }
+  }
+
+
+
   console.log('\n結果: ' + passed + ' passed / ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })();

@@ -125,6 +125,61 @@ check('列: 下限2.6', cineMinLookDistance('row', 1.6, 1.6, 2.4) === 2.6,
   check('新構図でも寄りの近さは保たれる(注視点距離2.5以下)', effDist <= 2.5, `look=${effDist.toFixed(2)}`);
 }
 
+// ---------- 数値再現: 巨大ボスの顔アップ(おにぎりロード戦の実機動画) ----------
+// 2026/12/11: 常時武器を含む箱は 高さ4.53・前面z=1.53(ボス位置z=-2.9、前面までの
+// 距離 frontOffset=4.43)。旧: dist=高さ×1.35×0.9=5.50、終点z=-2.9+5.50×0.78=1.39 で
+// 箱の中に入り、押し出しで武器先端の0.3手前に張り付いた。溜めの拡大1.2倍で
+// 前面はz=2.42まで迫る。新: 終点が前面+clearanceで止まる距離まで dist を上げる。
+{
+  const h = 4.53, cz = -2.9, boxFrontZ = 1.53;
+  const frontOffset = boxFrontZ - cz;
+  const oldDist = Math.max(1.0, h * 1.35) * 0.9;
+  const oldToZ = cz + oldDist * 0.78;
+  check('旧構図では顔アップの終点が箱の中に入る(再現)', oldToZ < boxFrontZ,
+    `toZ=${oldToZ.toFixed(2)} front=${boxFrontZ}`);
+  const clearance = Math.max(0.6, frontOffset * 0.25);
+  const newDist = Math.max(oldDist, (frontOffset + clearance) / 0.78);
+  const newToZ = cz + newDist * 0.78;
+  check('新構図では終点が箱の前面より手前で止まる', newToZ >= boxFrontZ + clearance - 1e-9,
+    `toZ=${newToZ.toFixed(2)} front=${boxFrontZ} clearance=${clearance.toFixed(2)}`);
+  const chargedFrontZ = cz + frontOffset * 1.2; // 溜めの拡大1.2倍
+  check('溜めの拡大後も終点は箱の前面より手前にある', newToZ > chargedFrontZ,
+    `toZ=${newToZ.toFixed(2)} chargedFront=${chargedFrontZ.toFixed(2)}`);
+  check('顔アップの最小距離も新しい基準距離に連動する',
+    Math.abs(cineMinLookDistance('face', h, h, newDist) - newDist * 0.72) < 1e-9,
+    `実際: ${cineMinLookDistance('face', h, h, newDist)}`);
+  // 通常サイズの敵では従来の距離が勝ち、構図は変わらない
+  const smallFront = 0.8, smallOld = Math.max(1.0, 1.6 * 1.35) * 0.9;
+  const smallNew = Math.max(smallOld, (smallFront + Math.max(0.6, smallFront * 0.25)) / 0.78);
+  check('通常サイズの敵では顔アップの距離は変わらない', smallNew === smallOld,
+    `old=${smallOld.toFixed(2)} new=${smallNew.toFixed(2)}`);
+}
+
+// ---------- 押し出し: 底面へは出さない ----------
+const cinePushCameraOutOfBoxes = loadFn('function cinePushCameraOutOfBoxes');
+check('cinePushCameraOutOfBoxes を抜き出せる', typeof cinePushCameraOutOfBoxes === 'function');
+{
+  const mkBox = (min, max) => ({
+    min, max,
+    containsPoint(p) { return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && p.z >= min.z && p.z <= max.z; },
+  });
+  // 巨大ボスの箱(余白込み)。カメラが低い位置で箱の中にある(底が最も近い)
+  const box = mkBox({ x: -5.23, y: -0.42, z: -7.18 }, { x: 3.78, y: 4.71, z: 1.83 });
+  const pos = { x: 0, y: 0.4, z: 0.2 }; // 底まで0.82、前面まで1.63、上面まで4.31
+  cinePushCameraOutOfBoxes(pos, [box]);
+  check('底が最も近くても地面より下へは出されない', pos.y >= 0.25 && !box.containsPoint(pos),
+    `y=${pos.y} z=${pos.z}`);
+  check('底の代わりに前面へ押し出される', Math.abs(pos.z - (box.max.z + 0.02)) < 1e-9, `z=${pos.z}`);
+  // 上面が最も近いときは上面へ出る(従来どおり)
+  const pos2 = { x: 0, y: 4.5, z: -2.0 };
+  cinePushCameraOutOfBoxes(pos2, [box]);
+  check('上面が最も近いときは上面へ押し出される', Math.abs(pos2.y - (box.max.y + 0.02)) < 1e-9, `y=${pos2.y}`);
+  // 箱の外にあるカメラは動かさない
+  const pos3 = { x: 0, y: 2.0, z: 5.0 };
+  cinePushCameraOutOfBoxes(pos3, [box]);
+  check('箱の外のカメラは動かさない', pos3.z === 5.0 && pos3.y === 2.0);
+}
+
 // ---------- 配線の確認 ----------
 // 着弾は味方の列より前に置く制約を守り、距離の下限は列を越えない範囲で決まる
 check('着弾は味方の列より前の制約を守る', cameraSrc.includes('limitZ = homeZ - 0.55') && cameraSrc.includes('minLookDist = Math.min(minLookDist, cap)'));
@@ -135,6 +190,9 @@ check('押し出し余白の下限は0.30', cameraSrc.includes('const modelMargi
 check('全カットで最小距離を設定する', (cameraSrc.match(/minLookDist = cineMinLookDistance/g) || []).length === 4,
   `実際: ${(cameraSrc.match(/minLookDist = cineMinLookDistance/g) || []).length}`);
 check('姿勢計算で最小距離を保証する', cameraSrc.includes('cineEnforceMinLookDistance(cinePos, cineLook, s.minLookDist || 0)'));
+// 顔アップは箱の前面までの距離で下限を上げ、地面より下へは出さない
+check('顔アップの距離は箱の前面で下限を上げる', cameraSrc.includes('const frontOffset = facing === 1 ? (box.max.z - cz) : (cz - box.min.z)') && cameraSrc.includes('dist = Math.max(dist, (frontOffset + clearance) / 0.78)'));
+check('カメラは地面より下へ出ない', cameraSrc.includes('if (cinePos.y < 0.25) cinePos.y = 0.25;'));
 
 console.log(`\n結果: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

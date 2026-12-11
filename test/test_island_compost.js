@@ -89,9 +89,11 @@ function check(name, condition) {
   console.log(`  [PASS] ${name}`);
 }
 
-check('丘の段階が成長度から割り出せる(0/1/3/6/10)', [0, 1, 2, 3, 4].every((stage, index) => (
-  ev(`getCompostStage(${[0, 1, 3, 6, 10][index]})`) === stage
-)));
+check('堆肥の丘の段階・景色の関数は削除済み',
+  ev(`typeof getCompostStage`) === 'undefined'
+  && ev(`typeof isCompostUnlocked`) === 'undefined'
+  && ev(`typeof updateCompostHillAppearance`) === 'undefined'
+  && ev(`typeof mountCompostHillToIsland`) === 'undefined');
 
 check('畑・おまつりの関数はもう無い',
   ev(`typeof plantFieldCrop`) === 'undefined'
@@ -123,19 +125,16 @@ check('素材を付与して料理の材料として使える',
 check('やさいを手に入れるとやさいスープの解放が呼ばれる',
   unlockCalls.some(([name]) => name === 'やさいスープ'));
 
-check('素材の付与・消費で丘の成長は増えない(段階は固定)',
-  ev('getCompostSaveState().growth') === 0);
+check('素材の付与・消費でセーブ状態は在庫だけになる',
+  JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ berries: 1, nuts: 1 }));
 
 ev('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })');
-check('丘の成長と食材在庫をセーブ状態から復元できる',
-  JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ growth: 6, berries: 2, nuts: 1 }));
-check('成長段階は復元された成長度から割り出せる',
-  ev('getCompostStage()') === 3);
+check('growth のある旧セーブでも在庫は復元でき、growth は残らない',
+  JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ berries: 2, nuts: 1 }));
 
 ev('restoreCompostSaveState({ growth: 10, berries: 4, nuts: 3, festivalFruits: 9 })');
-check('旧セーブのまつりの実りは読み捨てられ、在庫と段階は保たれる',
-  ev('getCompostStage()') === 4
-  && JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ growth: 10, berries: 4, nuts: 3 }));
+check('旧セーブのまつりの実りと growth は読み捨てられ、在庫は保たれる',
+  JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ berries: 4, nuts: 3 }));
 
 ev(`restoreFieldSaveState({ crop: 'herb', vegetable: 2, herb: 3, melon: 1 })`);
 check('旧セーブの作物(crop)は読み捨てられ、素材在庫は保たれる',

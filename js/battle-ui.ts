@@ -203,8 +203,7 @@ function battleResultKindForLog(plainText: string): BattleResultKind | null {
 // 2026/11/27: 動きが速すぎて分かりにくいとの指摘で、モーション側(battle-scene.ts の BATTLE_ANIMATION_BASE_SCALE を 1.0 → 0.75)と
 // 同じ比率(÷0.75)で待ち時間も伸ばした。動きだけ遅くして待ちが短いままだと、演出の途中で次の行動が始まってしまう。
 const BATTLE_PACE_MULT: number = 1.15 / 0.75;
-// 2026/09/24 追加: 倍速機能とオートバトル
-window.isAutoBattle = false;
+// 2026/09/24 追加: 倍速機能
 window.battleTimeScale = 1.0;
 
 // 2026/10/22 追加: 戦闘スコープのタイマー一括管理

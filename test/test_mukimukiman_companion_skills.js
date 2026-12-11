@@ -322,8 +322,8 @@ console.log('--- 7) 毒の広がり(普通の技でも付与) ---');
   };
   check('ぎょうざ忍者「にんにく煙幕・大」で毒(40%)', hasPoisonField('ぎょうざ忍者', '0.4'));
   check('あんぱん地蔵「静かな大祈り」で毒(30%)', hasPoisonField('あんぱん地蔵', '0.3'));
-  check('たい焼き忍者「あんこ幻惑の術」で混乱(50%)', /'たい焼き忍者'[\s\S]{0,300}confuseChance: 0\.5/.test(configSrc));
-  check('ぶどう妖精トリオ「ぶどうミスト」で混乱(35%)', /'ぶどう妖精トリオ'[\s\S]{0,300}confuseChance: 0\.35/.test(configSrc));
+  check('期限切れおべんとう兵「期限切れのにおい」で混乱(20%)', /'期限切れおべんとう兵'[\s\S]{0,300}confuseChance: 0\.2/.test(configSrc));
+  check('たい焼き忍者は背水の一撃に差し替え済み', /'たい焼き忍者'[\s\S]{0,200}desperate: true/.test(configSrc));
   check('ハンバーグ小僧「なみだのオニオンソース」で怒り(35%)', /'ハンバーグ小僧'[\s\S]{0,300}angerChance: 0\.35/.test(configSrc));
   check('からあげ番長「からあげ大旋回」で怒り(30%)', /'からあげ番長'[\s\S]{0,300}angerChance: 0\.3/.test(configSrc));
   check('まぐろ一太刀「大トロいっせん」でにらみ(25%)', /'まぐろ一太刀'[\s\S]{0,300}glareChance: 0\.25/.test(configSrc));
@@ -386,7 +386,7 @@ console.log('--- 9) 召喚の拡大 ---');
   check('テーマに合った仲間を呼ぶ(羊羹将軍→和菓子[大福おばけ・みたらし団子])',
     /'羊羹将軍'[\s\S]{0,500}summonAllyIndices: \[6, 8\]/.test(enemyTypesSrc));
   check('テーマに合った仲間を呼ぶ(うに大王→海の幸[いくらの大群・カニマン])',
-    /'うに大王'[\s\S]{0,500}summonAllyIndices: \[22, 14\]/.test(enemyTypesSrc));
+    /'うに大王'[\s\S]{0,900}summonAllyIndices: \[22, 14\]/.test(enemyTypesSrc));
   check('テーマに合った仲間を呼ぶ(ぷくぷく菌王→カビの仲間+腐った食べ物)',
     /'ぷくぷく菌王'[\s\S]{0,700}summonAllyIndices: \[56, 57, 58, 77, 78, 79, 69, 70\]/.test(enemyTypesSrc));
   check('召喚の回数を数えている(summonCount)', uiSrc.includes('e.summonCount = (e.summonCount || 0) + 1'));

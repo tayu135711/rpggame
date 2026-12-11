@@ -3458,7 +3458,7 @@ function setupLateStageFloor1(no: number) {
     braidMaze(grid, cols, rows);
     if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
-    resetExploration(grid, t.mapLabel);
+    resetExploration(grid, t.mapLabel, 0, 0, [bossCell]);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -3550,7 +3550,7 @@ function setupLateStageFloor1(no: number) {
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
+      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2));
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。

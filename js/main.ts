@@ -634,6 +634,113 @@ function checkCollision(x: number, z: number, radius: number, fromX?: number, fr
    立てる場所で壁を押し続けている通常の操作では発動しない。
 --------------------------------------------------------- */
 let fieldWedgeTimer = 0;
+/* ---------------------------------------------------------
+   めり込み押し出し (2026/12/12 追加: 詰み不具合4の修正)
+   壁セグメントの端点や角をまたいだ位置では、壁と丸障害物の
+   「深くならない動きだけ許す」救済同士が競合し、全方向の
+   移動が拒否されるデッドロックが起きた。移動判定の救済に
+   頼らず、めり込んでいる間は毎フレーム最小の押し出しで
+   めり込み自体を解消する。立てる場所(めり込みなし)では
+   何もしないので通常の壁押し・操作感には影響しない。
+--------------------------------------------------------- */
+function fieldPenetrationPush(x: number, z: number): { px: number; pz: number; pen: number } {
+  let px = 0, pz = 0, pen = 0;
+  for (const w of mazeWallColliders) {
+    const depth = wallPenetrationDepth(w, x, z, 0.4);
+    if (depth <= 0) continue;
+    pen = Math.max(pen, depth);
+    const cx = Math.max(w.minX, Math.min(x, w.maxX));
+    const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
+    const dx = x - cx, dz = z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 0) {
+      const d = Math.sqrt(d2);
+      px += (dx / d) * depth;
+      pz += (dz / d) * depth;
+    } else {
+      // 箱の中: いちばん近い面の外へ押し出す
+      const west = x - w.minX, east = w.maxX - x, north = z - w.minZ, south = w.maxZ - z;
+      const m = Math.min(west, east, north, south);
+      if (m === west) px -= west + 0.4;
+      else if (m === east) px += east + 0.4;
+      else if (m === north) pz -= north + 0.4;
+      else pz += south + 0.4;
+    }
+  }
+  for (const o of obstacles) {
+    const reach = 0.5 + o.r;
+    const dx = x - o.x, dz = z - o.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist >= reach) continue;
+    pen = Math.max(pen, reach - dist);
+    if (dist > 1e-6) {
+      px += (dx / dist) * (reach - dist);
+      pz += (dz / dist) * (reach - dist);
+    } else {
+      pz -= reach;
+    }
+  }
+  return { px, pz, pen };
+}
+function depenetrateFieldPosition(): boolean {
+  const p = (typeof player !== 'undefined' && player) ? player : (window as any).player;
+  if (!p) return false;
+  let moved = false;
+  // 壁・障害物ごとに順に押し出す(合計ベクトルだと角で打ち消し合って
+  // 止まるため)。1つ押し出すたびに次の判定は新しい位置で行う。
+  const applyPush = (px: number, pz: number): boolean => {
+    const len = Math.hypot(px, pz);
+    if (len < 1e-6) return false;
+    const scale = Math.min(1, 0.25 / len);
+    let nx = p.position.x + px * scale;
+    let nz = p.position.z + pz * scale;
+    if (!isFieldPositionAllowed(nx, nz)) {
+      nx = p.position.x + px * scale * 0.5;
+      nz = p.position.z + pz * scale * 0.5;
+      if (!isFieldPositionAllowed(nx, nz)) return false;
+    }
+    p.position.x = nx;
+    p.position.z = nz;
+    moved = true;
+    return true;
+  };
+  for (let iter = 0; iter < 12; iter++) {
+    let anyPen = false;
+    for (const w of mazeWallColliders) {
+      const x = p.position.x, z = p.position.z;
+      const depth = wallPenetrationDepth(w, x, z, 0.4);
+      if (depth <= 0) continue;
+      anyPen = true;
+      const cx = Math.max(w.minX, Math.min(x, w.maxX));
+      const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
+      const dx = x - cx, dz = z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 0) {
+        const d = Math.sqrt(d2);
+        applyPush((dx / d) * (depth + 0.01), (dz / d) * (depth + 0.01));
+      } else {
+        const west = x - w.minX, east = w.maxX - x, north = z - w.minZ, south = w.maxZ - z;
+        const m = Math.min(west, east, north, south);
+        if (m === west) applyPush(-(west + 0.41), 0);
+        else if (m === east) applyPush(east + 0.41, 0);
+        else if (m === north) applyPush(0, -(north + 0.41));
+        else applyPush(0, south + 0.41);
+      }
+    }
+    for (const o of obstacles) {
+      const x = p.position.x, z = p.position.z;
+      const reach = 0.5 + o.r;
+      const dx = x - o.x, dz = z - o.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= reach) continue;
+      anyPen = true;
+      if (dist > 1e-6) applyPush((dx / dist) * (reach - dist + 0.01), (dz / dist) * (reach - dist + 0.01));
+      else applyPush(0, -reach);
+    }
+    if (!anyPen) break;
+  }
+  return moved;
+}
 function recoverFieldWedgeIfNeeded(dt: number, movingInput: boolean, movedDist: number): boolean {
   if (!movingInput || movedDist > 0.001) { fieldWedgeTimer = 0; return false; }
   fieldWedgeTimer += dt;
@@ -644,38 +751,70 @@ function recoverFieldWedgeIfNeeded(dt: number, movingInput: boolean, movedDist: 
   const standable = (x: number, z: number): boolean =>
     isFieldPositionAllowed(x, z) && !checkCollision(x, z, 0.5) && !collidesWithWalls(x, z, 0.4);
   const sx = p.position.x, sz = p.position.z;
-  if (standable(sx, sz)) return false;
-  const wallDepthAt = (x: number, z: number): number => {
-    let m = 0;
-    for (const w of mazeWallColliders) m = Math.max(m, wallPenetrationDepth(w, x, z, 0.4));
-    return m;
-  };
-  const obsPenAt = (x: number, z: number): number => {
-    let m = 0;
-    for (const o of obstacles) m = Math.max(m, 0.5 + o.r - Math.hypot(x - o.x, z - o.z));
-    return m;
-  };
-  const startWall = wallDepthAt(sx, sz), startObs = obsPenAt(sx, sz);
-  const pathOk = (tx: number, tz: number): boolean => {
-    const dist = Math.hypot(tx - sx, tz - sz);
-    const steps = Math.max(1, Math.ceil(dist / 0.05));
-    for (let i = 1; i <= steps; i++) {
-      const x = sx + (tx - sx) * (i / steps), z = sz + (tz - sz) * (i / steps);
-      if (!isFieldPositionAllowed(x, z)) return false;
-      if (wallDepthAt(x, z) > startWall + 0.01) return false;
-      if (obsPenAt(x, z) > startObs + 0.01) return false;
-    }
-    return true;
-  };
-  for (let r = 0.1; r <= 2.0; r += 0.1) {
-    for (let k = 0; k < 16; k++) {
-      const ang = (k / 16) * Math.PI * 2;
-      const tx = sx + Math.cos(ang) * r, tz = sz + Math.sin(ang) * r;
-      if (standable(tx, tz) && pathOk(tx, tz)) {
-        p.position.x = tx;
-        p.position.z = tz;
-        return true;
+  // 2026/12/12 修正(詰み不具合5再発型): めり込んでいなくても、移動先の
+  // 重なり判定と滑りの接触条件の組み合わせで全方向が止まる状態が
+  // ありえた。立てるかどうかではなく「実際に動ける方向があるか」で
+  // 判定する。動ける方向が1つでもあれば通常の壁押しなので発動しない。
+  const canMoveSomewhere = (x: number, z: number): boolean => {
+    for (const step of [0.08, 0.02]) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        const l = Math.hypot(dx, dz);
+        const mx = (dx / l) * step, mz = (dz / l) * step;
+        let nx2 = x, nz2 = z;
+        if (isFieldPositionAllowed(nx2 + mx, nz2) && !checkCollision(nx2 + mx, nz2, 0.5, nx2, nz2) && !collidesWithWalls(nx2 + mx, nz2, 0.4, nx2, nz2)) nx2 += mx;
+        if (isFieldPositionAllowed(nx2, nz2 + mz) && !checkCollision(nx2, nz2 + mz, 0.5, nx2, nz2) && !collidesWithWalls(nx2, nz2 + mz, 0.4, nx2, nz2)) nz2 += mz;
+        if (nx2 === x && nz2 === z && mx !== 0 && mz !== 0) {
+          const diagX = x + mx, diagZ = z + mz;
+          if (isFieldPositionAllowed(diagX, diagZ) && !checkCollision(diagX, diagZ, 0.5, x, z) && !collidesWithWalls(diagX, diagZ, 0.4, x, z)) { nx2 = diagX; nz2 = diagZ; }
+        }
+        if (Math.hypot(nx2 - x, nz2 - z) > 0.001) return true;
       }
+    }
+    return false;
+  };
+  // めり込んでいる場合は従来どおり救済する。立てる場合は、全方向
+  // 止まる状態のときだけ救済する(通常の壁押しでは発動しない)。
+  if (standable(sx, sz) && canMoveSomewhere(sx, sz)) return false;
+  // 2026/12/12 修正(詰み不具合4): 直線で「深くならない」経路だけでは
+  // 壁の角をまたいだ位置から出られないことがあった。格子探索で
+  // めり込みが開始時よりほぼ深くならない範囲をたどり、最も近い
+  // 立てる場所へ戻す。戻り先は「立てる」だけでなく「実際に動ける」
+  // 場所にする(全方向停止の再発防止)。
+  const penAt = (x: number, z: number): number => fieldPenetrationPush(x, z).pen;
+  const startPen = penAt(sx, sz);
+  // 立てるが全方向止まるシールでは、壁と障害物の隙間(主人公より狭い)を
+  // 通る経路しか無いことがある。壁の箱の中心に入る深さ(0.4以上)には
+  // 届かない範囲で、隙間を通る救済を許す(壁抜けにはならない)。
+  const penAllowance = standable(sx, sz) ? 0.35 : startPen + 0.1;
+  const STEP = 0.1, R = 3.0;
+  const n = Math.floor((R * 2) / STEP) + 1;
+  const ox = sx - R, oz = sz - R;
+  const idx = (i: number, j: number) => j * n + i;
+  const seen = new Uint8Array(n * n);
+  const queue = new Int32Array(n * n);
+  let qh = 0, qt = 0;
+  const si = Math.round((sx - ox) / STEP), sj = Math.round((sz - oz) / STEP);
+  seen[idx(si, sj)] = 1;
+  queue[qt++] = idx(si, sj);
+  while (qh < qt) {
+    const cur = queue[qh++] as number;
+    const ci = cur % n, cj = Math.floor(cur / n);
+    const cx = ox + ci * STEP, cz = oz + cj * STEP;
+    if (cur !== idx(si, sj) && standable(cx, cz) && canMoveSomewhere(cx, cz)) {
+      p.position.x = cx;
+      p.position.z = cz;
+      return true;
+    }
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      const ni = ci + di, nj = cj + dj;
+      if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+      const nk = idx(ni, nj);
+      if (seen[nk]) continue;
+      const nx2 = ox + ni * STEP, nz2 = oz + nj * STEP;
+      if (!isFieldPositionAllowed(nx2, nz2)) continue;
+      if (penAt(nx2, nz2) > penAllowance) continue;
+      seen[nk] = 1;
+      queue[qt++] = nk;
     }
   }
   return false;
@@ -1039,16 +1178,39 @@ function animate() {
       let nx = player.position.x;
       let nz = player.position.z;
       const prevX = nx, prevZ = nz;
-      const tryX = nx + moveX;
-      if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4, nx, nz)) {
-        nx = tryX;
-      }
-      const tryZ = nz + moveZ;
-      if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4, nx, nz)) {
-        nz = tryZ;
+      // 2026/12/12 修正(詰み不具合4): 1フレームの移動を0.1刻みに分ける。
+      // 大きな歩幅のまま判定すると壁の角を飛び越えてめり込み位置へ
+      // 入り込むことがあるため、刻んで判定して食い込み自体を防ぐ。
+      const subSteps = Math.max(1, Math.ceil(Math.max(Math.abs(moveX), Math.abs(moveZ)) / 0.1));
+      const subX = moveX / subSteps, subZ = moveZ / subSteps;
+      for (let s = 0; s < subSteps; s++) {
+        const fromX = nx, fromZ = nz;
+        const tryX = nx + subX;
+        if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4, nx, nz)) {
+          nx = tryX;
+        }
+        const tryZ = nz + subZ;
+        if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4, nx, nz)) {
+          nz = tryZ;
+        }
+        // 2026/12/12 追加(詰み不具合5再発型): 軸ごとの移動が両方とも
+        // 拒否されても、斜めの移動先自体は空いていることがある
+        // (壁の角と障害物の組み合わせで軸成分だけが当たる)。その場合は
+        // 斜めの移動先をまとめて判定し、進めるなら進む。
+        if (nx === fromX && nz === fromZ && subX !== 0 && subZ !== 0) {
+          const diagX = fromX + subX, diagZ = fromZ + subZ;
+          if (!checkCollision(diagX, diagZ, 0.5, fromX, fromZ) && !collidesWithWalls(diagX, diagZ, 0.4, fromX, fromZ)) {
+            nx = diagX;
+            nz = diagZ;
+          }
+        }
       }
       player.position.x = nx;
       player.position.z = nz;
+      // 2026/12/12 追加(詰み不具合4): めり込んだ状態は毎フレーム押し出して解消する
+      depenetrateFieldPosition();
+      nx = player.position.x;
+      nz = player.position.z;
       // 2026/12/12 追加(詰み防止): めり込み状態で入力しても動けない場合の脱出救済
       recoverFieldWedgeIfNeeded(dt, movingInput, Math.hypot(nx - prevX, nz - prevZ));
       if (movingInput) {
@@ -1071,6 +1233,9 @@ function animate() {
       }
     }
     if (!hasMovement && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
+    // 2026/12/12 追加(詰み不具合4): 入力が無くても、動く壁などが
+    // 食い込んできた場合は押し出して解消する(立てる場所では何もしない)
+    if (!hasMovement) depenetrateFieldPosition();
     updateWalkAnimation(player, dt, Math.hypot(dx * PLAYER_SPEED + driftX, dz * PLAYER_SPEED + driftZ) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(player, camera);

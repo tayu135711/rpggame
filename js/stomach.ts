@@ -260,7 +260,7 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   let fishHealNote = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
     healPartyOnEat(0.2 * fishEatMult); // 2026/11/04 変更: 鮮度で回復の割合が変わる(新鮮=20% / もうすぐ期限=17%)
-    fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが すこし回復した！</span>';
+    fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが すこし回復した！</span>';
   }
 
   if (typeof updateFishUI === 'function') updateFishUI();
@@ -583,7 +583,7 @@ function performEat(index: number): void {
   let eatHealNote = '';
   if (!isSuspicious) {
     healPartyOnEat(0.5 * getEatMultOfFighter(fighter)); // 2026/11/04 変更: 鮮度で強さが変わる(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
-    eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが おおきく回復した！</span>';
+    eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが おおきく回復した！</span>';
   }
 
   // 図鑑の栄養メモ用: この種族を食べたことを記録する(初めてのときだけセーブもする)
@@ -1246,13 +1246,13 @@ interface EnemyWeaknessRule {
 /** 食べ物の種類ごとの弱点。「不足しがちな栄養」で統一してある */
 const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
   // お菓子・乳製品: 砂糖と脂が中心で、タンパク質が不足しがち
-  dairy:   { nutrient: 'protein', reason: 'お菓子は砂糖と脂が中心で、タンパク質が不足しがち', hint: 'お菓子は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  dairy:   { nutrient: 'protein', reason: 'お菓子は砂糖と脂が中心で、たんぱく質が不足しがち', hint: 'お菓子は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   // 果物: タンパク質がほとんど入っていない
-  fruit:   { nutrient: 'protein', reason: '果物はタンパク質がほとんど入っていない', hint: '果物は「からだをつくる栄養」がほとんど入っていない。その栄養が弱点のはず' },
+  fruit:   { nutrient: 'protein', reason: '果物はたんぱく質がほとんど入っていない', hint: '果物は「からだをつくる栄養」がほとんど入っていない。その栄養が弱点のはず' },
   // 魚介: 炭水化物がほとんど入っていない
   seafood: { nutrient: 'carb',    reason: '魚介は炭水化物がほとんど入っていない', hint: '魚介は「エネルギーのもとになる栄養」がほとんど入っていない。その栄養が弱点のはず' },
   // 肉: タンパク質と脂は豊富だけど、ビタミン(とくにC)が不足しがち
-  meat:    { nutrient: 'vitamin', reason: '肉はタンパク質と脂は豊富だけど、ビタミン（とくにC）が不足しがち', hint: '肉は「からだの調子を整える栄養」が不足しがち。その栄養が弱点のはず' },
+  meat:    { nutrient: 'vitamin', reason: '肉はたんぱく質と脂は豊富だけど、ビタミン（とくにC）が不足しがち', hint: '肉は「からだの調子を整える栄養」が不足しがち。その栄養が弱点のはず' },
   // パン: 炭水化物が中心で、ミネラルが不足しがち
   bread:   { nutrient: 'mineral', reason: 'パンは炭水化物が中心で、ミネラルが不足しがち', hint: 'パンは「骨や血をつくる栄養」が不足しがち。その栄養が弱点のはず' },
 };
@@ -1266,21 +1266,21 @@ const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
 const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {
   // おにぎり(ごはん)は炭水化物が中心。属性(闇)で決めると「炭水化物が弱点」に
   // なって食べ物としての説明がつかないため、不足しがちな栄養で個別に決める
-  'おにぎりロード': { nutrient: 'protein', reason: 'おにぎり（ごはん）は炭水化物が中心で、タンパク質が不足しがち', hint: 'ごはんは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  'おにぎりロード': { nutrient: 'protein', reason: 'おにぎり（ごはん）は炭水化物が中心で、たんぱく質が不足しがち', hint: 'ごはんは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   // 栗はでんぷん(炭水化物)が中心で、タンパク質が少なめ。おにぎりロードと同じ理由で個別に決める
-  'マロンライダー': { nutrient: 'protein', reason: '栗はでんぷん（炭水化物）が中心で、タンパク質が少なめ', hint: '栗は「からだをつくる栄養」が少なめ。その栄養が弱点のはず' },
+  'マロンライダー': { nutrient: 'protein', reason: '栗はでんぷん（炭水化物）が中心で、たんぱく質が少なめ', hint: '栗は「からだをつくる栄養」が少なめ。その栄養が弱点のはず' },
   // ケーキ(甘いもの)なので種類ルール(お菓子→タンパク質)と同じ。種類表に名前が無いボスのため個別に置く
-  'ダークモンブラン': { nutrient: 'protein', reason: 'ケーキなどの甘いものは、タンパク質が不足しがち', hint: '甘いケーキは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  'ダークモンブラン': { nutrient: 'protein', reason: 'ケーキなどの甘いものは、たんぱく質が不足しがち', hint: '甘いケーキは「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   // 塩(ミネラル)にはカビを抑える力がある。塩漬けや梅干しが保存食になるのと同じ理屈
   'カビカビ船長': { nutrient: 'mineral', reason: '塩（ミネラル）にはカビを抑える力がある', hint: 'カビは塩に弱いらしい' },
   // 第2章のボス。長く棚に置かれた食べ物は、時間とともにビタミンが失われていく
   'たな卸し大佐': { nutrient: 'vitamin', reason: '長く棚に置かれた食べ物は、ビタミンが失われて不足している', hint: '長く置かれた食べ物は「からだの調子を整える栄養」が失われがち。その栄養が弱点のはず' },
   // ステージ14〜16のボス(通常の敵は属性ルールのまま)
   'キーンとひめ': { nutrient: 'vitamin', reason: 'アイスや氷のお菓子は、ビタミンがほとんど入っていない', hint: '氷のお菓子は「からだの調子を整える栄養」がほとんど入っていない。その栄養が弱点のはず' },
-  '高野豆腐将軍': { nutrient: 'vitamin', reason: '豆腐はタンパク質が豊富だけど、ビタミンCがほとんど入っていない', hint: '豆腐は「からだの調子を整える栄養」の一部が入っていない。その栄養が弱点のはず' },
+  '高野豆腐将軍': { nutrient: 'vitamin', reason: '豆腐はたんぱく質が豊富だけど、ビタミンCがほとんど入っていない', hint: '豆腐は「からだの調子を整える栄養」の一部が入っていない。その栄養が弱点のはず' },
   '龍のひげ飴の精': { nutrient: 'mineral', reason: '飴は砂糖だけなので、ミネラルが不足している', hint: '飴は「骨や血をつくる栄養」が入っていない。その栄養が弱点のはず' },
   // 菌王は段階ごとに弱点が変わる必殺ギミック(胃袋の栄養を切りかえて戦う)。仮の姿=タンパク質 → ①炭水化物 → ②脂質 → ③ミネラル
-  '寄生虫ビブリオ': { nutrient: 'protein', reason: '寄生虫は宿主のタンパク質を奪って生きるので、タンパク質の連携が効く', hint: '寄生虫は「からだをつくる栄養」を奪うらしい' },
+  '寄生虫ビブリオ': { nutrient: 'protein', reason: '寄生虫は宿主のたんぱく質を奪って生きるので、たんぱく質の連携が効く', hint: '寄生虫は「からだをつくる栄養」を奪うらしい' },
   'ベタベタ菌王': { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '菌は糖をエサに増えるらしい' },
   'ぷくぷく菌王': { nutrient: 'fat',     reason: '菌の体は脂の膜でできているので、脂質の連携が効く', hint: '菌の体は脂の膜でできているらしい' },
   'のこりび菌王': { nutrient: 'mineral', reason: 'ミネラル（塩分）は菌の増殖を抑える', hint: '塩分は菌を抑えるらしい' },
@@ -1289,7 +1289,7 @@ const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {
 /** 属性フォールバック。食べ物でない相手(菌・精霊など)用に残してある */
 const ENEMY_WEAKNESS_BY_ELEMENT: Record<string, EnemyWeaknessRule> = {
   fire:   { nutrient: 'mineral', reason: 'ミネラルは熱で壊れないので、燃える相手に効く', hint: '燃える相手は、熱で壊れない栄養が苦手らしい' },
-  nature: { nutrient: 'protein', reason: '植物はタンパク質が不足しがち', hint: '植物は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
+  nature: { nutrient: 'protein', reason: '植物はたんぱく質が不足しがち', hint: '植物は「からだをつくる栄養」が不足しがち。その栄養が弱点のはず' },
   water:  { nutrient: 'fat',     reason: '脂質は水に溶けないので、水の相手に効く', hint: '水の相手は、水に溶けない栄養が苦手らしい' },
   dark:   { nutrient: 'carb',    reason: '菌は糖（炭水化物）をエサに増えるので、その連携で増殖のバランスが崩れる', hint: '闇の相手は、糖の栄養と相性が悪いらしい' },
 };

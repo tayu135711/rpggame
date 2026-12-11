@@ -402,6 +402,23 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   }
 }
 
+/**
+ * 2026/12/11 変更(協力の流れ先): しもべ対象の解決。通常戦闘と同じく
+ * 「選んだ時点で固定、対象が倒れていれば次の生存敵へ流れる」形にする。
+ * 狙ったしもべが生きていればそのしもべ、倒れていれば次の生存しもべ
+ * (番号順に後ろ→先頭へ回り込む)、しもべが全滅していれば -1(ボス)。
+ */
+function coopResolveMinionTarget(state: CoopBattleState, targetMinion: number): number {
+  const n = state.minions.length;
+  if (targetMinion < 0 || n === 0) return -1;
+  if (state.minions[targetMinion] && state.minions[targetMinion]!.hp > 0) return targetMinion;
+  for (let k = 1; k <= n; k++) {
+    const i = (targetMinion + k) % n;
+    if (state.minions[i] && state.minions[i]!.hp > 0) return i;
+  }
+  return -1;
+}
+
 function coopResolveTurn(state: CoopBattleState, commands: Record<number, { action: string; target?: string }>): CoopEvent[] {
   const def = coopBossDef(state.bossKey);
   const events: CoopEvent[] = [];
@@ -434,11 +451,12 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         // MPの消費は coopApplySkill 側で、対象が有効なときだけ行う(2026/12/10)
         coopApplySkill(state, actor.idx, cmd.target, events, rand);
       } else {
-        // 通常攻撃
-        const targetMinion = cmd.target && cmd.target.startsWith('minion')
+        // 通常攻撃(2026/12/11 変更: しもべ対象が倒れていたら次の生存しもべへ流れる)
+        const pickedMinion = cmd.target && cmd.target.startsWith('minion')
           ? Number(cmd.target.slice('minion'.length)) : -1;
+        const targetMinion = coopResolveMinionTarget(state, pickedMinion);
         const dmg = Math.max(1, Math.round(f.atk * atkMult * rand(0.9, 1.2)));
-        if (targetMinion >= 0 && state.minions[targetMinion] && state.minions[targetMinion]!.hp > 0) {
+        if (targetMinion >= 0) {
           state.minions[targetMinion]!.hp = Math.max(0, state.minions[targetMinion]!.hp - dmg);
           events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, targetRef: `minion${targetMinion}`, element: f.element, targetDown: state.minions[targetMinion]!.hp <= 0, text: `${f.name} の攻撃！ ${def.minionName || 'しもべ'}に ${dmg} ダメージ${state.minions[targetMinion]!.hp <= 0 ? ` ${def.minionName || 'しもべ'}を倒した！` : ''}` });
         } else {
@@ -590,8 +608,9 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
           }
         });
       } else if (target && target.startsWith('minion')) {
-        const mi = Number(target.slice('minion'.length));
-        if (state.minions[mi] && state.minions[mi]!.hp > 0) {
+        // 2026/12/11 変更(協力の流れ先): しもべ対象が倒れていたら次の生存しもべへ流れる
+        const mi = coopResolveMinionTarget(state, Number(target.slice('minion'.length)));
+        if (mi >= 0) {
           state.minions[mi]!.hp = Math.max(0, state.minions[mi]!.hp - dmg);
           events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, ...actorBase, targetRef: `minion${mi}`, crit, targetDown: state.minions[mi]!.hp <= 0, text: `${def.minionName || 'しもべ'}に ${dmg} ダメージ${crit ? ' 会心！' : ''}` });
         } else {

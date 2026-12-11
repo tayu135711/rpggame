@@ -2886,16 +2886,17 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   let smashArcTrail: any = null;
   if (style === 'smash') {
     // 2026/12/11 追加: 叩きつけの軌跡。縦の弧を振りの後ろに残し、槌の振りが読めるようにする。
-    const arcGeo = new THREE.RingGeometry(0.5, 0.95, 24, 1, -0.4, 2.4);
+    // 弧の面は正面カメラから帯として読めるよう少し傾ける(真横向きだと線になって見えない)。
+    const arcGeo = new THREE.RingGeometry(0.4, 1.05, 24, 1, -0.4, 2.4);
     const arcMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     smashArc = new THREE.Mesh(arcGeo, arcMat);
-    smashArc.rotation.y = Math.PI / 2;
+    smashArc.rotation.y = Math.PI / 2 - 0.55;
     smashArc.scale.setScalar(weaponScale);
     markBattleTransient(smashArc);
     battleScene.add(smashArc);
     const trailMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     smashArcTrail = new THREE.Mesh(arcGeo, trailMat);
-    smashArcTrail.rotation.y = Math.PI / 2;
+    smashArcTrail.rotation.y = Math.PI / 2 - 0.55;
     smashArcTrail.scale.setScalar(weaponScale);
     markBattleTransient(smashArcTrail);
     battleScene.add(smashArcTrail);
@@ -3012,14 +3013,14 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
       const arcFade = t < strikeAt ? arcP : Math.pow(Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)), arcSharp ? 0.4 : 0.75);
       smashArc.position.set(group.position.x, group.position.y + 0.55 * weaponScale, group.position.z + forwardZ * 0.06);
       smashArc.rotation.x = group.rotation.x - 0.3;
-      smashArc.scale.setScalar(weaponScale * (0.85 + 0.5 * arcP));
-      smashArc.material.opacity = 0.5 * arcFade;
+      smashArc.scale.setScalar(weaponScale * (0.95 + 0.55 * arcP));
+      smashArc.material.opacity = 0.7 * arcFade;
       smashArc.visible = arcFade > 0.01;
       if (smashArcTrail) {
         smashArcTrail.position.copy(smashArc.position);
         smashArcTrail.rotation.x = smashArc.rotation.x + 0.35;
-        smashArcTrail.scale.setScalar(weaponScale * (0.8 + 0.45 * arcP));
-        smashArcTrail.material.opacity = 0.26 * arcFade;
+        smashArcTrail.scale.setScalar(weaponScale * (0.9 + 0.5 * arcP));
+        smashArcTrail.material.opacity = 0.4 * arcFade;
         smashArcTrail.visible = arcFade > 0.01;
       }
     }

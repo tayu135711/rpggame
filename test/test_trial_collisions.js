@@ -65,7 +65,7 @@ function extractFunction(src, name) {
 
 // ---------- 1. EX捕獲の記録は素の種族で数える ----------
 console.log('--- 1. EX捕獲の記録統一 ---');
-check('executeCapture が EX の素の種族を引く', battleCommands.includes('const exBaseType') && battleCommands.includes('EX_STAGES[(e as any).exIdx].bossTypeIdx'));
+check('executeCapture が EX の素の種族を引く', battleCommands.includes('const exBaseType') && battleCommands.includes('ENEMY_TYPES[exDef.bossTypeIdx]'));
 check('捕獲記録は素の種族名で付ける', battleCommands.includes('window.markMonsterCaught(capturedType.name)'));
 check('図鑑登録ポップアップは素の種族で出す', battleCommands.includes('pendingDexNewRegistrations.push(capturedType)'));
 check('仲間になる個体は素の種族 (name/typeRef)', battleCommands.includes('name:    capturedType.name') && battleCommands.includes('typeRef: capturedType'));

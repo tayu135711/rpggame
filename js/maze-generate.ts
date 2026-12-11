@@ -864,17 +864,29 @@ interface MazeRemovableWallHandle {
   collider: MazeWallCollider;
 }
 
-function createMazeWallSegmentMesh(width: number, wallH: number, depth: number): any {
+function createMazeWallSegmentMesh(width: number, wallH: number, depth: number, worldOffset = 0): any {
   const createGeometry = (window as any).createMazeWallGeometry;
   const geometry = typeof createGeometry === 'function'
-    ? createGeometry(width, wallH, depth)
+    ? createGeometry(width, wallH, depth, worldOffset)
     : new THREE.BoxGeometry(width, wallH, depth);
   const mesh = new THREE.Mesh(geometry, wallMat);
   if (depth > width) mesh.rotation.y = Math.PI / 2;
   return mesh;
 }
 
-function addWallSegment(cx: number, cz: number, width: number, depth: number): void {
+/**
+ * 壁セグメントの模様(胸壁の凹凸など)を世界座標に固定するための開始位置。
+ * 2026/12/11 追加(実機報告): 従来はセグメント内の相対位置で凹凸が決まっていたため、
+ * 長さの違う壁がつながる場所で凹凸の位相がずれて「つながっていない」ように見えた。
+ * 横壁は世界X、縦壁(回転して置く)は世界Zの符号反転を模様座標にする。
+ */
+function mazeWallPatternOffset(cx: number, cz: number, width: number, depth: number): number {
+  const horizontal = Math.max(width, depth);
+  return depth > width ? -cz - horizontal / 2 : cx - horizontal / 2;
+}
+if (typeof window !== 'undefined') (window as any).mazeWallPatternOffset = mazeWallPatternOffset;
+
+function addWallSegment(cx: number, cz: number, width: number, depth: number, heightOverride?: number): void {
   if (mazeThemeNeedsColorRefresh) {
     applyMazeVisualTheme(typeof currentStageNo === 'number' ? currentStageNo : 1);
     mazeThemeNeedsColorRefresh = false;
@@ -893,8 +905,10 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
     Math.abs(c.minX - rect.minX) < 0.01 && Math.abs(c.maxX - rect.maxX) < 0.01 &&
     Math.abs(c.minZ - rect.minZ) < 0.01 && Math.abs(c.maxZ - rect.maxZ) < 0.01);
   if (isDuplicate) return;
-  const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
-  const mesh = createMazeWallSegmentMesh(width, wallH, depth);
+  const wallH = typeof heightOverride === 'number' && heightOverride > 0
+    ? heightOverride
+    : (typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5);
+  const mesh = createMazeWallSegmentMesh(width, wallH, depth, mazeWallPatternOffset(cx, cz, width, depth));
   mesh.position.set(cx, 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
@@ -912,7 +926,7 @@ function addRemovableWallSegment(cx: number, cz: number, width: number, depth: n
     mazeThemeNeedsColorRefresh = false;
   }
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
-  const mesh = createMazeWallSegmentMesh(width, wallH, depth);
+  const mesh = createMazeWallSegmentMesh(width, wallH, depth, mazeWallPatternOffset(cx, cz, width, depth));
   mesh.position.set(cx, 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
@@ -5028,7 +5042,9 @@ function scheduleSafeStagePropObstacles(): void {
   setTimeout(() => {
     if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== 'stage') return;
     const candidates: { x: number; z: number; r: number }[] = [];
-    stageDecorations.filter((obj: any) => obj?.userData?.mazePropObstacleCandidate).forEach((obj: any) => {
+    // 2026/12/11 修正(実機報告): 松明は torches 側に登録されるため、候補の走査に含める
+    const torchList: any[] = (typeof torches !== 'undefined' && Array.isArray(torches)) ? torches : [];
+    [...stageDecorations, ...torchList].filter((obj: any) => obj?.userData?.mazePropObstacleCandidate).forEach((obj: any) => {
       obj.updateWorldMatrix?.(true, true);
       const box = new THREE.Box3().setFromObject(obj);
       if (box.isEmpty()) return;
@@ -7388,6 +7404,10 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   if (typeof currentStageNo !== 'number' || currentMapMode !== 'stage' || !window.scene) return;
   const stageNo = currentStageNo;
   if (stageNo === 10) return; // 祭壇は専用の建築物を持つ
+  // 2026/12/11 修正(実機報告): ステージ9は手作りアリーナで迷路グリッド座標が
+  // アリーナの実座標と対応しないため、ランドマークが壁の外(15,-15)に置かれていた。
+  // 紋章がステージの目印を兼ねるので、ランドマークは置かない。
+  if (stageNo === 9) return;
 
   const cell = typeof window.CELL === 'number' ? window.CELL : 4;
   // 2026/12/09 変更(Phase 0): 固定座標が配置台帳で確保済み・歩行不可なら、近くの空きセルへずらす

@@ -1594,8 +1594,15 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
       // 2026/12/09 修正(夜間監査): 攻撃とくぎも一律 bolt にせず、技のモーションを使う。
       // 必殺技(そのキャラの moveName)は武器FXと専用の体の動きも出す。
-      const pvpSkill = event.actionType === 'skill'
+      const pvpSkillOwn = event.actionType === 'skill'
         ? fighter.skills.find((entry) => entry.name === event.moveName) : undefined;
+      // 2026/12/11 追加(新とくぎ3案): まねるは記録した技の名前で届くため、
+      // 自分の技に無い名前+まねる所持なら、同じ陣営の技から記録技を引いて合図を出す
+      const pvpMimic = event.actionType === 'skill' && !pvpSkillOwn
+        && fighter.skills.some((entry) => (entry as any).mimic);
+      const pvpSkill = pvpSkillOwn || (pvpMimic
+        ? pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
+        : undefined);
       const pvpType = (window.ENEMY_TYPES || []).find((entry: any) => entry && entry.name === fighter.name);
       const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
         ? String(pvpType.ultimateMotion || '') : '';
@@ -1615,6 +1622,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const strikeDelay = isCounter ? 230 : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
       const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
       window.setBattleCameraMode?.('action');
+      if (pvpMimic && attackerModel && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(attackerModel);
       if (isCounter && typeof (window as any).playCounterMotion === 'function') {
         (window as any).playCounterMotion(attackerModel, targetModel);
       } else {
@@ -1630,6 +1638,9 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           bossMotion: pvpUltimateMotion || undefined,
           explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
           chargeRelease: pvpChargeRelease,
+          desperateIntensity: (pvpSkill as any)?.desperate
+            ? Math.max(0, Math.min(1, 1 - ((pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.hp : fighter.hp) || 0) / Math.max(1, fighter.maxHp)))
+            : 0,
         });
       }
       if (pvpUltimateMotion && pvpUltimateMotion !== 'breath'
@@ -1821,6 +1832,9 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
             const stanceFacing = pvpIsLocalSide(event.side) ? -1 : 1;
             if (stanceModel && event.stat === 'cover' && event.moveName === 'かばう' && typeof (window as any).flashStanceShield === 'function') {
               (window as any).flashStanceShield(stanceModel);
+              if (typeof (window as any).playCoverStepMotion === 'function' && typeof event.targetIdx === 'number') {
+                (window as any).playCoverStepMotion(stanceModel, pvpModelForSide(event.side, event.targetIdx));
+              }
             } else if (stanceModel && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
               (window as any).setStanceGlow(stanceModel, event.stat === 'cover' ? 'cover' : 'counter', viewTarget, stanceFacing);
             }

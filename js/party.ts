@@ -2016,6 +2016,8 @@ function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined): { target: B
   log(`<span style="color:var(--blue); font-weight:bold;">${esc(coverer.type.name)} が ${esc(e.type.name)} を かばった！</span>`);
   const coverMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(coverer) : coverer.mesh;
   if (coverMesh && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverMesh);
+  const coveredMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(e) : e.mesh;
+  if (coverMesh && typeof (window as any).playCoverStepMotion === 'function') (window as any).playCoverStepMotion(coverMesh, coveredMesh);
   return { target: coverer, covered: true };
 }
 window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;

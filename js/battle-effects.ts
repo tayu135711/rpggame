@@ -2579,6 +2579,187 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   }
 }
 
+// 2026/12/11 追加(新とくぎ3案): 背水の一撃の光の粒と閃光。
+// HPが低いほど(intensityが大きいほど)粒が増えて閃光が強くなる。
+function spawnDesperateAuraParticle(mesh: BattleObject3DLike, intensity: number): void {
+  const bScene = window.battleScene;
+  if (!bScene || !mesh) return;
+  const color = intensity > 0.66 ? 0xff5a3c : intensity > 0.33 ? 0xff8a3c : 0xffb03c;
+  const p = new THREE.Mesh(
+    new THREE.SphereGeometry(0.04 + intensity * 0.03, 6, 5),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  const ang = Math.random() * Math.PI * 2;
+  const rad = 0.35 + Math.random() * 0.25;
+  p.position.set(mesh.position.x + Math.cos(ang) * rad, mesh.position.y + 0.15 + Math.random() * 0.3, mesh.position.z + Math.sin(ang) * rad);
+  markBattleTransient(p);
+  bScene.add(p);
+  const start = battleNow();
+  (function animateDesperateParticle() {
+    const t = Math.min(1, (battleNow() - start) / 420);
+    p.position.y += 0.012 + intensity * 0.01;
+    p.material.opacity = 0.9 * (1 - t);
+    p.scale.setScalar(1 + t * 0.8);
+    if (t >= 1) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
+    requestAnimationFrame(animateDesperateParticle);
+  })();
+}
+
+function spawnDesperateBurstFX(mesh: BattleObject3DLike, intensity: number): void {
+  const bScene = window.battleScene;
+  if (!bScene || !mesh) return;
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.desperateStrike === 'function') (window as any).SFX.desperateStrike(intensity);
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.set(mesh.position.x, mesh.position.y + 0.55, mesh.position.z);
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4 + intensity * 0.35, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff7a3c, transparent: true, opacity: 0.55 + intensity * 0.3, depthWrite: false }),
+  );
+  group.add(flash);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.44, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffa03c, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -0.5;
+  group.add(ring);
+  const sparks: BattleObject3DLike[] = [];
+  const sparkCount = Math.round(6 + intensity * 12);
+  for (let i = 0; i < sparkCount; i++) {
+    const s = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 5, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.95, depthWrite: false }),
+    );
+    const ang = (i / sparkCount) * Math.PI * 2;
+    s.userData.vx = Math.cos(ang) * (0.5 + intensity * 0.5);
+    s.userData.vz = Math.sin(ang) * (0.5 + intensity * 0.5);
+    s.userData.vy = 0.6 + Math.random() * 0.7;
+    group.add(s);
+    sparks.push(s);
+  }
+  bScene.add(group);
+  const start = battleNow();
+  (function animateDesperateBurst() {
+    const t = Math.min(1, (battleNow() - start) / 380);
+    flash.scale.setScalar(1 + t * (1.2 + intensity));
+    flash.material.opacity = (0.55 + intensity * 0.3) * (1 - t);
+    ring.scale.setScalar(1 + t * (1.6 + intensity * 1.4));
+    ring.material.opacity = 0.8 * (1 - t);
+    for (const s of sparks) {
+      s.position.x += s.userData.vx * 0.016;
+      s.position.z += s.userData.vz * 0.016;
+      s.position.y += s.userData.vy * 0.016;
+      s.userData.vy -= 0.03;
+      s.material.opacity = 0.95 * (1 - t);
+    }
+    if (t >= 1) { try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {} return; }
+    requestAnimationFrame(animateDesperateBurst);
+  })();
+}
+window.spawnDesperateBurstFX = spawnDesperateBurstFX;
+
+// 2026/12/11 追加(新とくぎ3案): まねるの合図。まねた技の実行前に短い構えを重ねる。
+// 顔カットの時間に重なるので、全体のテンポはほぼ増えない。
+function playMimicPose(mesh: BattleObject3DLike): void {
+  if (!mesh || !mesh.userData) return;
+  mesh.userData.mimicAnim = { start: battleNow(), duration: 460 };
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.mimicCopy === 'function') (window as any).SFX.mimicCopy();
+  const bScene = window.battleScene;
+  if (!bScene) return;
+  for (let i = 0; i < 8; i++) {
+    const p = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 5, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.95, depthWrite: false }),
+    );
+    const ang = (i / 8) * Math.PI * 2;
+    p.position.set(mesh.position.x + Math.cos(ang) * 0.4, mesh.position.y + 0.25, mesh.position.z + Math.sin(ang) * 0.4);
+    markBattleTransient(p);
+    bScene.add(p);
+    const start = battleNow();
+    (function animateMimicSparkle() {
+      const t = Math.min(1, (battleNow() - start) / 440);
+      p.position.y += 0.014;
+      p.material.opacity = 0.95 * (1 - t);
+      if (t >= 1) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
+      requestAnimationFrame(animateMimicSparkle);
+    })();
+  }
+}
+window.playMimicPose = playMimicPose;
+
+function updateMimicPoseForMesh(mesh: BattleObject3DLike): void {
+  const a = mesh.userData ? mesh.userData.mimicAnim : null;
+  if (!a) return;
+  const t = Math.min(1, (battleNow() - a.start) / a.duration);
+  if (t >= 1) { delete mesh.userData.mimicAnim; return; }
+  const hop = Math.sin(t * Math.PI);
+  mesh.position.y += hop * 0.13;
+  mesh.rotation.y += Math.sin(t * Math.PI * 2) * 0.35;
+  const pulse = 1 + hop * 0.05;
+  mesh.scale.set(mesh.scale.x * pulse, mesh.scale.y * (1 + hop * 0.04), mesh.scale.z * pulse);
+  const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+  if (parts) {
+    for (const p of parts) {
+      if (!p.node) continue;
+      if (p.role === 'weapon') p.node.rotation.x = p.baseX - 0.8 * hop;
+      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.65 * hop;
+    }
+  }
+  if (mesh.userData.armL && mesh.userData.armR) {
+    mesh.userData.armL.rotation.x = -0.65 * hop;
+    mesh.userData.armR.rotation.x = -0.65 * hop;
+  }
+}
+
+// 2026/12/11 追加(新とくぎ3案): かばうの飛び出し。攻撃の予兆に重ねて短く前へ出て、
+// 着弾まで構え、終わったら戻る。追加の待ち時間は入れない。多段ヒットでは
+// 飛び出しを繰り返さず、盾の閃光だけを出す(呼び出し側で1回だけ呼ぶ)。
+function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject3DLike | null): void {
+  if (!mesh || !mesh.userData) return;
+  if (mesh.userData.coverAnim) return;
+  const facing = (window.enemyBattleModels || []).includes(mesh) ? 1 : -1;
+  let toX = mesh.position.x;
+  let toZ = mesh.position.z + facing * 0.35;
+  if (coveredMesh && coveredMesh.position) {
+    const frontX = coveredMesh.position.x;
+    const frontZ = coveredMesh.position.z + facing * 0.45;
+    const dx = frontX - mesh.position.x;
+    const dz = frontZ - mesh.position.z;
+    const len = Math.hypot(dx, dz);
+    const move = Math.min(0.65, len * 0.6);
+    if (len > 0.05) { toX = mesh.position.x + (dx / len) * move; toZ = mesh.position.z + (dz / len) * move; }
+  }
+  mesh.userData.coverAnim = {
+    start: battleNow(), duration: 1150,
+    fromX: mesh.position.x, fromZ: mesh.position.z, toX, toZ,
+  };
+}
+window.playCoverStepMotion = playCoverStepMotion;
+
+function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
+  const a = mesh.userData ? mesh.userData.coverAnim : null;
+  if (!a) return;
+  const t = Math.min(1, (battleNow() - a.start) / a.duration);
+  if (t >= 1) { delete mesh.userData.coverAnim; return; }
+  const step = t < 0.23 ? 1 - Math.pow(1 - t / 0.23, 3) : t < 0.78 ? 1 : 1 - (t - 0.78) / 0.22;
+  mesh.position.x += (a.toX - a.fromX) * step;
+  mesh.position.z += (a.toZ - a.fromZ) * step;
+  mesh.position.y += Math.sin(Math.min(1, t / 0.23) * Math.PI) * 0.05 * (t < 0.23 ? 1 : 0);
+  const brace = Math.min(1, step * 1.4);
+  const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+  if (parts) {
+    for (const p of parts) {
+      if (!p.node) continue;
+      if (p.role === 'weapon') p.node.rotation.x = p.baseX - 0.45 * brace;
+      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.4 * brace;
+    }
+  }
+  if (mesh.userData.armL && mesh.userData.armR) {
+    mesh.userData.armL.rotation.x = -0.4 * brace;
+    mesh.userData.armR.rotation.x = -0.4 * brace;
+  }
+}
+
 /** パーツを3拍子で動かす。技の種類で発動の形を変える */
 function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, motionType: string, profile: any): void {
   const parts: MotionPart[] | undefined = mesh.userData ? mesh.userData.motionParts : undefined;
@@ -2669,7 +2850,7 @@ window.applyMotionParts = applyMotionParts;
 window.resetMotionParts = resetMotionParts;
 window.motionPartSwing = motionPartSwing;
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -2716,6 +2897,10 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     // 2026/12/11 追加: ため攻撃の解放は、当たる瞬間に閃光と伸びを重ねる
     chargeRelease: !!(meta as any)?.chargeRelease,
     chargeReleaseFired: false,
+    // 2026/12/11 追加: 背水の一撃は、HPが低いほど光と震えを強くする(0=満タン〜1=瀕死)
+    desperateIntensity: Math.max(0, Math.min(1, Number((meta as any)?.desperateIntensity) || 0)),
+    desperateFired: false,
+    desperateLastSpawn: 0,
     bossMotion: (meta as any)?.bossMotion || null,
     characterProfile,
   };
@@ -6214,6 +6399,30 @@ function updateAttackMotions() {
         }
       }
 
+      // 2026/12/11 追加: 背水の一撃は、HPが低いほど「背水」感を強くする。
+      // 当たる前は赤〜橙の光の粒と震え、当たる瞬間は強さに応じた閃光と火花。
+      // 倍率の式(1.2+(1-HP割合)×1.8)と見た目の強さが連動する。攻撃時間と当たる瞬間は不変。
+      if (a.desperateIntensity > 0 && t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate) {
+        const dStrikeT = a.type === 'bolt' ? 0.46
+          : a.type === 'doubleSlap' ? 0.415
+          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+        const inten = a.desperateIntensity;
+        if (t < dStrikeT) {
+          const rise = Math.min(1, t / Math.max(0.05, dStrikeT));
+          mesh.position.x += Math.sin(t * 150) * 0.014 * inten * rise;
+          const swell = 1 + 0.05 * inten * rise;
+          mesh.scale.set(mesh.scale.x * swell, mesh.scale.y * (1 + 0.03 * inten * rise), mesh.scale.z * swell);
+          const nowMs = battleNow();
+          if (nowMs - (a.desperateLastSpawn || 0) >= 70) {
+            a.desperateLastSpawn = nowMs;
+            spawnDesperateAuraParticle(mesh, inten);
+          }
+        } else if (!a.desperateFired) {
+          a.desperateFired = true;
+          spawnDesperateBurstFX(mesh, inten);
+        }
+      }
+
       // 2026/12/09 追加: パーツ(腕・爪・帽子・しっぽなど)を構え→発動→余韻の3拍子で振らせる。
       // 当たる瞬間は本体と同じ比率を使う。終わりには元の角度に戻る
       if (!a.lordSmash && !a.bossUltimate && typeof applyMotionParts === 'function') {
@@ -6669,6 +6878,8 @@ function updateAttackMotions() {
     if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
     if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
     if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
+    if (typeof updateMimicPoseForMesh === 'function') updateMimicPoseForMesh(mesh);
+    if (typeof updateCoverStepForMesh === 'function') updateCoverStepForMesh(mesh);
   });
 
   // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する

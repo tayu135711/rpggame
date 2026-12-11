@@ -726,17 +726,43 @@ async function goStairs(nextFloorExpr) {
 }
 /** ボスゲートからボス戦に入って勝つ */
 async function winBossBattle() {
-  const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
-  teleport(g.x, g.z + 1.6);
-  await waitForGateConfirm('ボスの確認が出る', 30000);
-  click('#btn-generic-confirm-yes');
-  await fieldSettle('ボスの間に入る', `currentMapMode === 'bossArena' || (typeof battleState !== 'undefined' && !!battleState)`, 60000);
+  // 2026/12/11 修正: ゲート確認の前後で近くのフィールド敵に触れて通常戦闘が始まることがある
+  // (実プレイでも起きる。勝ってから入り直すのが通常の流れ)。ボスの間(bossArena)に入れたことを
+  // 確認できるまで入り直す。以前は battleState の有無だけで「入れた」とみなしていたため、
+  // フィールド戦闘に勝ったあとクリア記録待ちでタイムアウトする間欠失敗があった。
+  let enteredArena = false;
+  for (let attempt = 0; attempt < 5 && !enteredArena; attempt++) {
+    const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
+    // 確認プロンプトの判定範囲から一度離れて、出し直せる状態に戻す
+    teleport(g.x, g.z + 4);
+    await sleep(300);
+    teleport(g.x, g.z + 1.6);
+    await waitForGateConfirm('ボスの確認が出る', 30000);
+    click('#btn-generic-confirm-yes');
+    try {
+      await fieldSettle('ボスの間に入る', `currentMapMode === 'bossArena'`, 25000);
+      enteredArena = true;
+    } catch (e) {
+      // フィールド戦闘が割り込んだ場合は勝ってから入り直す。
+      // 戦闘が始まらなかった場合(エンカウント演出が場面変化で中止された等)も入り直す。
+      if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+        await driveBattle(() => '#btn-normal-atk', 300000);
+        await fieldSettle('割り込み戦闘が終わる', `typeof battleState === 'undefined' || !battleState`, 90000);
+      }
+      continue;
+    }
+  }
+  if (!enteredArena) throw new Error('ボスの間に入れない 状態=' + dumpState());
   await drainDialogues(15000);
   // ボスに近づくと戦闘が始まる
   if (!ev(`typeof battleState !== 'undefined' && !!battleState`)) {
     ev(`(() => { const b = enemies.find(e => e.isBoss) || enemies[0]; if (b) player.position.set(b.mesh.position.x, 0, b.mesh.position.z + 0.8); })()`);
   }
   await waitForBattleStart('ボス戦が始まる', 60000);
+  // ボス戦であることを敵編成で確認する(フィールド戦闘と取り違えない)
+  if (!ev(`typeof battleState !== 'undefined' && !!battleState && battleState.enemies.some(e => e.isBoss)`)) {
+    throw new Error('ボス戦になっていない 状態=' + dumpState());
+  }
   await driveBattle(() => '#btn-normal-atk', 300000);
   await fieldSettle('ボス戦が終わる', `typeof battleState === 'undefined' || !battleState`, 90000);
 }

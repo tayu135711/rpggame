@@ -61,6 +61,7 @@ function extractFunction(src, name) {
 {
   const fnCode = [
     extractFunction(battleUi, 'bossDefeatCountForCapture'),
+    extractFunction(battleUi, 'isBossSpeciesForCapture'),
     extractFunction(battleUi, 'isBossCaptureLocked'),
     extractFunction(battleUi, 'isCurrentEnemyUncatchable'),
   ].join('\n');
@@ -88,7 +89,9 @@ function extractFunction(src, name) {
   };
   const cakeKing = { isBoss: true, enemyTypeIdx: 1, type: { name: 'バースデーケーキ王' } };
   const yokan = { isBoss: true, enemyTypeIdx: 9, type: { name: '羊羹将軍' } };
-  const guard = { isBoss: true, isGuardBoss: true, enemyTypeIdx: 36, type: { name: 'カニ衛兵隊長' } };
+  // 2026/12/11 変更(入手経路監査): 実配置は isGuardBoss のみ (isBoss 未設定)。
+  // 旧フィクスチャは isBoss:true を付けていたため実配置との差を検出できていなかった
+  const guard = { isGuardBoss: true, enemyTypeIdx: 36, type: { name: 'カニ衛兵隊長・壱' } };
   const exBoss = { isBoss: true, isExBoss: true, enemyTypeIdx: 9, type: { name: '怒りの羊羹将軍' } };
 
   check('ステージ1ボス・初回は捕獲不可', run({}, cakeKing).uncatchable === true);
@@ -99,7 +102,10 @@ function extractFunction(src, name) {
   check('他ステージのボスもクリア記録で捕獲できる', run({ stageNo: 2, clearedStages: [2] }, yokan).uncatchable === false);
   check('試練(ステージ10)のステージ1ボス再戦は捕獲できる', run({ stageNo: 10, counts: { 'バースデーケーキ王': 1 } }, cakeKing).uncatchable === false);
   check('衛兵ボスも初回は捕獲不可', run({ stageNo: 9 }, guard).locked === true);
-  check('衛兵ボスも1回倒したあとは捕獲できる', run({ stageNo: 9, counts: { 'カニ衛兵隊長': 1 } }, guard).locked === false);
+  check('衛兵ボスも1回倒したあとは捕獲できる', run({ stageNo: 9, counts: { 'カニ衛兵隊長・壱': 1 } }, guard).locked === false);
+  check('衛兵ボスはステージ9クリア記録でも捕獲できる', run({ stageNo: 9, clearedStages: [9] }, guard).locked === false);
+  check('板チョコ (isGuardBoss だがボス種ではない) は捕獲ロックの対象外',
+    run({ stageNo: 2 }, { isGuardBoss: true, isChocoBar: true, enemyTypeIdx: 67, type: { name: '板チョコ' } }).locked === false);
   check('EXボスは素のボスの撃破記録で捕獲できる', run({ stageNo: 2, counts: { '羊羹将軍': 1 } }, exBoss).locked === false);
   check('常時捕獲不可のボスは再戦案内の対象外(locked=false・uncatchable=true)',
     (() => { const r = run({ stageNo: 17 }, { isBoss: true, enemyTypeIdx: 54, type: { name: 'のこりび菌王', uncatchable: true } }); return r.locked === false && r.uncatchable === true; })());

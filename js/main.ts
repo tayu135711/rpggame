@@ -1031,7 +1031,6 @@ function animate() {
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6のベルト・金の皿の門・滝・漂流瓶
     if (typeof updateStage6Belt === 'function') updateStage6Belt(dt);
-    if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定
     if (typeof (window as any).updateStage5SpiritLight === 'function') (window as any).updateStage5SpiritLight(dt);
     // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)

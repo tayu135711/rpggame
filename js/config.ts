@@ -739,7 +739,9 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   },
   {
     key: 'matchingRibbon', name: 'おそろいのリボン', part: '頭', rarity: 4,
-    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 14,
+    // 2026/12/11 変更(入手経路監査): 目玉枠を出せる金の宝箱は村のお礼金箱
+    // (実効ステージ最大13) しか無く、minStage14 では入手不能だったため13へ下げた
+    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 13,
     // みんな応援！ (全体バフ/MP10) → 全体回復への役割転換。
     // 回復量は既存の全体回復 いやしのしずく (最大HPの32%/MP9) の 0.94倍に収め、
     // 「バフを失う代わりに回復できる」選択肢として位置づける。
@@ -2545,7 +2547,7 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
 const STAGES: StageDef[] = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ' },
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない' },
-  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。……どこか、見おぼえがある 気がするのは きのせい？' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう' },
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも' },
   { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている' },

@@ -754,6 +754,16 @@ function isBalancedNutrition(buffer: readonly Nutrient[] = nutrientBuffer): bool
   return assessNutrition(buffer).isBalanced;
 }
 
+/**
+ * 栄養が満ちているか (2026/12/11 追加・ユーザー決定)。
+ * お菓子の家など「栄養を食べる」ギミックは、胃袋(出発回数)ではなく
+ * この栄養バッファの満ちで止まる。栄養総攻撃で消費すればまた食べられる。
+ */
+function isNutrientBufferFull(buffer: readonly Nutrient[] = nutrientBuffer): boolean {
+  return buffer.length >= NUTRIENT_BUFFER_MAX;
+}
+if (typeof window !== 'undefined') (window as any).isNutrientBufferFull = isNutrientBufferFull;
+
 function setNutritionChangeNote(before: NutritionAssessment, after: NutritionAssessment, added?: Nutrient): void {
   if (added) {
     if (after.isBalanced) {

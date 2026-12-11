@@ -126,7 +126,7 @@ const sailCtx = runBundle([
   extractConst(sailing, 'let sailHullHp', ';'),
   extractConst(sailing, 'let sailHullHitCooldownUntil', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
-    'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
+    'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea',
     'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'sailWakeFade', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
@@ -147,6 +147,14 @@ const sailCtx = runBundle([
   isEventStageUnlocked: () => false,
 });
 const S = (expr) => vm.runInContext(expr, sailCtx);
+// 点と線分の距離 (テスト側の幾何ヘルパー。ゲーム本体では使わない)
+const segDistPt = (x, z, x1, z1, x2, z2) => {
+  const dx = x2 - x1, dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  let t = lenSq > 0 ? ((x - x1) * dx + (z - z1) * dz) / lenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+};
 
 // --- 2026/12/08: 海域拡大・岩礁・船体ダメージ ---
 // 2026/12/09 変更: 島同士の間隔を広げた (半径215→365、配置は中心から1.7倍)
@@ -220,7 +228,7 @@ check('岩礁の見た目は主岩＋副岩で、沈み込みは浅い (-0.15r�
   const HUB_R = S('SAIL_HUB_KEEP_OUT');
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
   const dockOf = (p) => S(`sailDockPoint(SAIL_PORTS.find(q => q.stageNo === ${p.stageNo}))`);
-  const segDist = (r, a, b) => S(`sailDistanceToSegment(${r.x}, ${r.z}, ${a.x}, ${a.z}, ${b.x}, ${b.z})`);
+  const segDist = (r, a, b) => segDistPt(r.x, r.z, a.x, a.z, b.x, b.z);
   const bad = [];
   for (const r of rocks) {
     const tag = `岩(${r.x},${r.z})海域${r.areaId}`;
@@ -539,7 +547,7 @@ check('渦潮: 他海域の渦は効かない', S('sailWhirlpoolAt(-73, -90, 2, 
     // 隙間幅: 中心線から最も近い岩までの空き×2
     let minClear = Infinity;
     for (const r of rocks.filter((q) => q.areaId === c.areaId)) {
-      const d = S(`sailDistanceToSegment(${r.x}, ${r.z}, ${c.ax}, ${c.az}, ${c.bx}, ${c.bz})`);
+      const d = segDistPt(r.x, r.z, c.ax, c.az, c.bx, c.bz);
       if (d < 30) minClear = Math.min(minClear, d - r.r);
     }
     if (!(minClear * 2 >= BOAT_R * 2.5)) bad.push(`${tag} 隙間が狭すぎる (空き${(minClear * 2).toFixed(2)})`);

@@ -1011,7 +1011,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   // 乱舞: 1人ずつの突撃。踏み込みの風切り音 → 当たる瞬間にダメージを入れる
   plan.rows.forEach((row, i) => {
-    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('thrust'); } });
+    // 2026/12/11 修正(音の仕上げ): 突撃は全員が刀音(thrust)だったため、体の動きの風切り音にそろえた
+    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('normal'); } });
     events.push({ at: coopStrikeImpactAt(i, n), run: () => {
       // 2026/12/10 仕様変更: 前の突撃で的が倒れていたら、乗り換えずにここで終了する。
       if (!coopTargetAlive()) { coopEndedByKill = true; return; }

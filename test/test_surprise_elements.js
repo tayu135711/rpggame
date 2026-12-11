@@ -743,7 +743,7 @@ console.log('-- 片付け・ガード --');
 }
 
 console.log('-- フック・SFX(ソース確認) --');
-check('フック: resetExploration から驚き要素を置く', mazeSrc.includes('spawnSurpriseElementsForStage') && renderSrc.includes('spawnSurpriseElementsForStage(grid, startR, startC, stageLabel)'));
+check('フック: resetExploration から驚き要素を置く', mazeSrc.includes('spawnSurpriseElementsForStage') && renderSrc.includes('spawnSurpriseElementsForStage(grid, startR, startC, stageLabel, hotspots)'));
 check('フック: main.ts から毎フレーム更新する', mainSrc.includes('updateSurpriseElements(dt)'));
 check('フック: 落下中はエンカウントしないガードがある', mainSrc.includes('surprisePitfallFalling'));
 check('フック: clearStageObjects で片付ける', mazeSrc.includes('clearSurpriseElements'));

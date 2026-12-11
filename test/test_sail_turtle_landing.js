@@ -75,7 +75,8 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_BOAT_RADIUS', ';'),
   ...['sailTurtleShoreDist', 'sailGiantObstacle', 'sailTurtleLocalPos',
     'sailTurtleWorldPos', 'sailTurtleWalkClamp', 'sailTurtleBoatAnchor',
-    'sailTurtleLandingReward', 'sailPushOutOfCircles']
+    'sailTurtleLandingReward', 'sailPushOutOfCircles',
+    'sailDesiredHeading', 'sailTurtleGroundY', 'sailTurtleNearPier', 'sailTurtleWalkStep']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {});
 const S = (expr) => vm.runInContext(expr, ctx);
@@ -129,8 +130,103 @@ check('歩行範囲: 外へ出ようとしても甲羅の縁で止まる',
   S(`(() => { const c = sailTurtleWalkClamp(10, 0); return Math.abs(Math.hypot(c.lx, c.lz) - SAIL_TURTLE_WALK_R) < 1e-9; })()`));
 check('歩行範囲: 内側はそのまま',
   S(`(() => { const c = sailTurtleWalkClamp(1, -1); return c.lx === 1 && c.lz === -1; })()`));
-check('歩行範囲: 桟橋の根元 (lz=3.4) まで歩ける',
+check('歩行範囲: 桟橋の根元 (lz=3.0) まで歩ける',
   S(`SAIL_TURTLE_PIER_LOCAL_Z <= SAIL_TURTLE_WALK_R`));
+
+/* ================= 丘から降りられる (2026/12/11 実機動画) ================= */
+{
+  // 地面の高さ: 草地の上面→斜面→砂の上面へ段差なくつながる
+  check('地面: 丘の上は草地の上面 (3.35)', S(`sailTurtleGroundY(0, 0)`) === 3.35);
+  check('地面: 斜面の途中は表面をなぞる (r=3.9 で約3.10)',
+    Math.abs(S(`sailTurtleGroundY(3.9, 0)`) - 3.10) < 0.01);
+  check('地面: 縁は砂の上面 (2.95)', S(`sailTurtleGroundY(4.1, 0)`) === 2.95);
+  check('地面: 半径方向に段差が無い (0.01刻みで変化0.02未満)',
+    S(`(() => { let prev = sailTurtleGroundY(0, 0);
+      for (let r = 0.01; r <= 4.1; r += 0.01) {
+        const y = sailTurtleGroundY(r, 0);
+        if (Math.abs(y - prev) >= 0.02) return false;
+        prev = y;
+      }
+      return true; })()`));
+  check('地面: 外側ほど低くなる (単調)',
+    S(`(() => { let prev = Infinity;
+      for (let r = 0; r <= 4.1; r += 0.05) {
+        const y = sailTurtleGroundY(r, 0);
+        if (y > prev + 1e-9) return false;
+        prev = y;
+      }
+      return true; })()`));
+  // 降りられる: 丘のどこからでも「下」を押し続ければ桟橋に着く
+  // (カメラの向きは上陸時のまま固定 = 海亀の向き。画面の下 = しっぽ側 = 桟橋側)
+  check('降りられる: 丘のどこからでも下入力で桟橋に着く (全開始点・全向き)',
+    S(`(() => {
+      const dt = 1 / 60;
+      for (const h of [0, 1.1, -2.0, 2.8]) {
+        for (let lx = -3; lx <= 3; lx += 1.5) {
+          for (let lz = -3; lz <= 3; lz += 1.5) {
+            if (Math.hypot(lx, lz) > 4.1) continue;
+            let local = { lx, lz };
+            let reached = false;
+            for (let t = 0; t < 4; t += dt) {
+              local = sailTurtleWalkStep(local, h, 0, 1, h, dt);
+              if (sailTurtleNearPier(local.lx, local.lz)) { reached = true; break; }
+            }
+            if (!reached) return false;
+          }
+        }
+      }
+      return true; })()`));
+  check('降りられる: 右入力はまっすぐ右の縁へ (回り続けない)',
+    S(`(() => {
+      const dt = 1 / 60;
+      let local = { lx: 0, lz: 0 };
+      for (let t = 0; t < 2; t += dt) local = sailTurtleWalkStep(local, 0, 1, 0, 0, dt);
+      return local.lx > 3.5 && Math.abs(local.lz) < 0.5; })()`));
+  check('降りられる: 斜め入力でも桟橋側の縁へ寄る',
+    S(`(() => {
+      const dt = 1 / 60;
+      let local = { lx: -2, lz: -2 };
+      for (let t = 0; t < 4; t += dt) {
+        local = sailTurtleWalkStep(local, 0, 0.7, 0.7, 0, dt);
+        if (sailTurtleNearPier(local.lx, local.lz)) return true;
+      }
+      return false; })()`));
+  check('桟橋判定: しっぽ側の縁は斜めでも船にもどれる、頭側・横の縁では出ない',
+    S(`sailTurtleNearPier(2.9, 2.9) && sailTurtleNearPier(0, 4.1)
+      && !sailTurtleNearPier(4.1, 0) && !sailTurtleNearPier(0, -4.1)
+      && !sailTurtleNearPier(0, 2.6)`));
+  // 旧方式の再現 (負の対照): 旧コードは向きの差の符号が逆で、カメラが主人公から
+  // 離れる向きに回り続けた。斜め入力では丘の上から桟橋に着かない
+  check('旧方式の再現: 符号逆転+カメラ追従では斜め入力で桟橋に着かない (検査の感度確認)',
+    S(`(() => {
+      const dt = 1 / 60;
+      const diff = (from, to) => { let d = to - from;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        return d; };
+      let local = { lx: -2, lz: -2 };
+      let heading = 0, camYaw = 0;
+      for (let t = 0; t < 10; t += dt) {
+        const desired = sailDesiredHeading(-0.7, 0.7, camYaw);
+        local = sailTurtleWalkStep(local, 0, -0.7, 0.7, camYaw, dt);
+        heading += diff(desired, heading) * (1 - Math.exp(-14 * dt));
+        camYaw += diff(heading, camYaw) * (1 - Math.exp(-2.2 * dt));
+        if (sailTurtleNearPier(local.lx, local.lz)) return false;
+      }
+      return true; })()`));
+  check('配線: 歩行中はカメラの向きを主人公に追従させない',
+    !sailing.includes('sailTurtleWalkCamYaw +='));
+  check('配線: 主人公の向きは進む方向へ寄せる (差の符号が正しい)',
+    sailing.includes('sailAngleDiff(sailTurtleWalkHeading, desired)'));
+  check('横展開: 船の旋回も同じ符号規約 (現在→目標) で寄せる',
+    sailing.includes('const diff = sailAngleDiff(heading, desired);')
+    && sailing.includes('sailAlignmentFactor(sailAngleDiff(sailHeading, desired))'));
+  check('配線: 高さは地面関数から取る (段差の切り替えは無い)',
+    sailing.includes('sailTurtleGroundY(sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz)')
+    && !sailing.includes('r <= 3.6 ? 3.35 : 2.95'));
+  check('配線: 船にもどる判定は桟橋近接の純関数を使う',
+    sailing.includes('sailTurtleNearPier(sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz)'));
+}
 check('係留: 船は桟橋の沖に甲羅へ船首を向けて止まる',
   S(`(() => { const a = sailTurtleBoatAnchor(2003, 75, 0.9);
     const d = Math.hypot(a.x - 2003, a.z - 75);

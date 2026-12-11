@@ -150,8 +150,8 @@ function sailGiantObstacle(kind: string, x: number, z: number): { x: number; z: 
 }
 /** 海亀の甲羅の上を歩ける半径 (草地3.6＋砂の縁。純関数) */
 const SAIL_TURTLE_WALK_R = 4.1;
-/** 甲羅の島の桟橋がある側 (海亀ローカルの +z = しっぽ側) */
-const SAIL_TURTLE_PIER_LOCAL_Z = 3.4;
+/** 甲羅の島の桟橋がある側 (海亀ローカルの +z = しっぽ側)。この lz 以上で「船にもどる」が出る */
+const SAIL_TURTLE_PIER_LOCAL_Z = 3.0;
 /**
  * ワールド座標を海亀ローカル座標へ写す (純関数)。
  * 海亀の向き heading は進行方向 (atan2(dx,dz))、頭はローカル -z。
@@ -176,6 +176,43 @@ function sailTurtleWalkClamp(lx: number, lz: number): { lx: number; lz: number }
   if (d <= SAIL_TURTLE_WALK_R || d < 1e-6) return { lx, lz };
   const k = SAIL_TURTLE_WALK_R / d;
   return { lx: lx * k, lz: lz * k };
+}
+/**
+ * 甲羅の島の地面の高さ (純関数)。モデルの形に合わせる:
+ * 草地の上面 (半径3.6まで y=3.35) → 草地の斜面 → 砂の上面 (y=2.95)。
+ * 以前は半径3.6を境に高さが0.4段差で切り替わり、斜面で体が沈んで見えた
+ * (2026/12/11 実機動画)。斜面の表面をそのままなぞる形にして段差を無くす。
+ */
+function sailTurtleGroundY(lx: number, lz: number): number {
+  const r = Math.hypot(lx, lz);
+  if (r <= 3.6) return 3.35;
+  return Math.max(2.95, 3.35 - (r - 3.6) * (0.5 / 0.6));
+}
+/** 桟橋のそばか (純関数)。しっぽ側の縁 (半径3.0以上・しっぽ方向60度以内) で船にもどれる */
+function sailTurtleNearPier(lx: number, lz: number): boolean {
+  const r = Math.hypot(lx, lz);
+  return r >= SAIL_TURTLE_PIER_LOCAL_Z && lz >= r * 0.5;
+}
+/**
+ * 甲羅の島の歩行1ステップ (純関数)。
+ * カメラの向き (camYaw) は上陸時のまま固定して使う。カメラが主人公の向きを
+ * 追いかけると、画面基準の入力と循環して主人公が丘を回り続け、桟橋へ
+ * 降りられなくなる (2026/12/11 実機動画)。向きを固定すれば、押し続けた
+ * 方向へまっすぐ進み、縁では円に沿ってすべって桟橋側へ寄る。
+ */
+function sailTurtleWalkStep(
+  local: { lx: number; lz: number }, turtleHeading: number,
+  inputX: number, inputZ: number, camYaw: number, dt: number,
+): { lx: number; lz: number } {
+  const mag = Math.hypot(inputX, inputZ);
+  if (mag <= 0.12) return local;
+  const desired = sailDesiredHeading(inputX, inputZ, camYaw);
+  const speed = 4.2 * Math.min(1, mag);
+  const dx = Math.sin(desired) * speed * dt;
+  const dz = Math.cos(desired) * speed * dt;
+  const cur = sailTurtleWorldPos(0, 0, turtleHeading, local.lx, local.lz);
+  const nextLocal = sailTurtleLocalPos(0, 0, turtleHeading, cur.x + dx, cur.z + dz);
+  return sailTurtleWalkClamp(nextLocal.lx, nextLocal.lz);
 }
 /** 甲羅の島の桟橋の船の停泊位置 (純関数)。しっぽ側の沖に船首を向けて止める */
 function sailTurtleBoatAnchor(tx: number, tz: number, heading: number): { x: number; z: number; heading: number } {
@@ -7515,6 +7552,7 @@ let sailTurtleWalkActive = false;
 let sailTurtleWalkLocal = { lx: 0, lz: 2.6 };
 let sailTurtleWalkHeading = 0;
 let sailTurtleWalkCamYaw = 0;
+let sailTurtleWalkY = 3.35; // 主人公の足元の高さ (地面へ滑らかに寄せる)
 
 function sailTurtleStateNow(): SailGiantState | null {
   return sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
@@ -7566,7 +7604,7 @@ function sailLandOnTurtle(): void {
   sailTurtleWalkCamYaw = turtle.heading;
   const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
   if (hero) hero.visible = true;
-  sailPlaceTurtleWalker();
+  sailPlaceTurtleWalker(true);
   sailSnapTurtleWalkCamera();
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -7589,15 +7627,17 @@ function sailTurtleReboard(): void {
 }
 (window as any).sailTurtleReboard = sailTurtleReboard;
 
-/** 主人公を甲羅の上の歩行位置へ置く */
-function sailPlaceTurtleWalker(): void {
+/** 主人公を甲羅の上の歩行位置へ置く。高さは地面 (斜面含む) へ滑らかに寄せる */
+function sailPlaceTurtleWalker(snapY = false, dt = 0): void {
   const turtle = sailTurtleStateNow();
   const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
   if (!turtle || !hero) return;
   const p = sailTurtleWorldPos(turtle.x, turtle.z, turtle.heading, sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
   const meshY = turtle.mesh ? turtle.mesh.position.y : 0;
-  const r = Math.hypot(sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
-  hero.position.set(p.x, meshY + (r <= 3.6 ? 3.35 : 2.95), p.z);
+  const groundY = meshY + sailTurtleGroundY(sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
+  if (snapY || dt <= 0) sailTurtleWalkY = groundY;
+  else sailTurtleWalkY += (groundY - sailTurtleWalkY) * (1 - Math.exp(-10 * dt));
+  hero.position.set(p.x, sailTurtleWalkY, p.z);
   hero.rotation.y = sailTurtleWalkHeading;
 }
 
@@ -7652,19 +7692,17 @@ function sailUpdateTurtleWalkFrame(dt: number, now: number, blocked: boolean): v
   const mag = Math.hypot(rawX, rawZ);
   const moving = mag > 0.12;
   if (moving) {
+    // 2026/12/11 修正(実機動画): カメラの向きは上陸時のまま固定する。
+    // 主人公の向きをカメラが追うと画面基準の入力と循環し、丘を回り続けて
+    // 桟橋へ降りられなかった。向きを固定すれば押し続けた方向へまっすぐ進む。
     const desired = sailDesiredHeading(rawX, rawZ, sailTurtleWalkCamYaw);
-    const speed = 4.2 * Math.min(1, mag);
-    const dx = Math.sin(desired) * speed * dt;
-    const dz = Math.cos(desired) * speed * dt;
-    const cur = sailTurtleWorldPos(turtle.x, turtle.z, turtle.heading, sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
-    const nextLocal = sailTurtleLocalPos(turtle.x, turtle.z, turtle.heading, cur.x + dx, cur.z + dz);
-    sailTurtleWalkLocal = sailTurtleWalkClamp(nextLocal.lx, nextLocal.lz);
-    const diff = sailAngleDiff(desired, sailTurtleWalkHeading);
+    sailTurtleWalkLocal = sailTurtleWalkStep(
+      sailTurtleWalkLocal, turtle.heading, rawX, rawZ, sailTurtleWalkCamYaw, dt);
+    // 向きの差は sailAngleDiff(現在, 目標)。逆にすると目標から離れる向きに回り続ける
+    const diff = sailAngleDiff(sailTurtleWalkHeading, desired);
     sailTurtleWalkHeading += diff * (1 - Math.exp(-14 * dt));
-    const camDiff = sailAngleDiff(sailTurtleWalkHeading, sailTurtleWalkCamYaw);
-    sailTurtleWalkCamYaw += camDiff * (1 - Math.exp(-2.2 * dt));
   }
-  sailPlaceTurtleWalker();
+  sailPlaceTurtleWalker(false, dt);
   const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
   if (hero && typeof (window as any).updateWalkAnimation === 'function') {
     (window as any).updateWalkAnimation(hero, dt, moving);
@@ -7686,7 +7724,7 @@ function sailUpdateTurtleWalkFrame(dt: number, now: number, blocked: boolean): v
   // 桟橋のそばで「船にもどる」ボタンを出す
   const btn = document.getElementById('btn-sail-action');
   if (btn) {
-    const nearPier = sailTurtleWalkLocal.lz >= SAIL_TURTLE_PIER_LOCAL_Z;
+    const nearPier = sailTurtleNearPier(sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
     btn.style.display = nearPier ? '' : 'none';
     if (nearPier && btn.textContent !== '⛵ 船にもどる') btn.textContent = '⛵ 船にもどる';
   }
@@ -9529,6 +9567,7 @@ function sailDrawSeaChart(): void {
 }));
 (window as any).getSailTurtleWalkState = () => ({
   active: sailTurtleWalkActive, lx: sailTurtleWalkLocal.lx, lz: sailTurtleWalkLocal.lz,
+  y: sailTurtleWalkY, camYaw: sailTurtleWalkCamYaw,
 });
 
 function sailUpdateChartFooter(): void {

@@ -254,8 +254,10 @@ function updateStage11LightOfferings(dt: number) {
 /* ==========================================================
    追跡イベント「おにぎりの亡霊」(2026/12/08 追加)
    暗い迷路で、怖い敵が迷路を抜けて追いかけてくる。ボスの間のゲートまで
-   逃げ切れば成功。捕まると戦闘になり、逃げれば追跡が再開する。
-   戦闘で倒すか、逃げ切ればイベント完了(報酬は初回のみ)。
+   逃げ切れば成功(報酬は初回のみ)。
+   2026/12/11 変更(ユーザー決定): 捕まると戦闘にはならず、迷宮の振り出しへ
+   戻されて亡霊は消える。振り出し付近を離れると亡霊が再出現して追跡が
+   再開する。戻されても開けた宝箱・倒した敵などの進行は巻き戻らない。
    追跡中は制限時間を止める(圧力は追跡そのものが担う)。
 ========================================================== */
 const STAGE11_CHASE_REWARD_COINS = 500;
@@ -263,6 +265,9 @@ let stage11ChaseArmed = false;
 let stage11ChaseActive = false;
 let stage11ChaseEnemy: any = null;
 let stage11ChaseElapsed = 0;
+// 2026/12/11 追加: 一度捕まった後は、振り出しから離れたときだけ再出現する
+// (時間経過だけでは出ない。戻された直後に振り出しで即捕まらないため)
+let stage11ChaseCaughtOnce = false;
 
 function stage11ChaseCleared(): boolean {
   return typeof storyFlags !== 'undefined' && !!storyFlags.chaseEscape11Cleared;
@@ -273,6 +278,7 @@ function armStage11Chase(): void {
   stage11ChaseActive = false;
   stage11ChaseEnemy = null;
   stage11ChaseElapsed = 0;
+  stage11ChaseCaughtOnce = false;
   stage11ChaseSetVignette(false);
 }
 
@@ -335,10 +341,13 @@ function spawnStage11Chaser(): void {
     isDiscountSticker: false,
     fleeWhenSpotted: false,
     chaseEvent: true,
+    // 2026/12/11 追加: 捕まると戦闘ではなく振り出しへ戻される亡霊だけの印
+    // (main.ts のエンカウント判定がこの印で分岐する。ピエロ・寄せた敵には付けない)
+    ghostReturnOnCatch: true,
     chasePath: [] as Array<{ r: number; c: number }>,
     chasePathTimer: 0,
     eventGroupSize: 1,
-    fleeableEvent: false, // 2026/12/08 変更: イベント戦も逃走不可(捕まると戦闘で決着)
+    fleeableEvent: false, // 2026/12/11 変更: 捕まっても戦闘にならないため逃走判定は使わない
     alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(11, true),
     labelHeight: chaseLabelHeight,
@@ -350,28 +359,53 @@ function spawnStage11Chaser(): void {
   showToast('……うしろから、なにかが くる！ ボスの間のゲートまで にげて！', { duration: 4200 });
 }
 
-function finishStage11Chase(clearedBy: 'escape' | 'defeat'): void {
+// 2026/12/11 変更: 完了は「ゲートまで逃げ切る」だけになった(戦闘で倒す経路は廃止)
+function finishStage11Chase(): void {
   stage11ChaseActive = false;
   stage11ChaseArmed = false;
   stage11ChaseSetVignette(false);
   if (stage11ChaseEnemy) {
-    if (clearedBy === 'escape') {
-      stage11ChaseEnemy.alive = false;
-      if (window.scene && stage11ChaseEnemy.mesh) window.scene.remove(stage11ChaseEnemy.mesh);
-    }
+    stage11ChaseEnemy.alive = false;
+    if (window.scene && stage11ChaseEnemy.mesh) window.scene.remove(stage11ChaseEnemy.mesh);
+    const idx = enemies.indexOf(stage11ChaseEnemy);
+    if (idx >= 0) enemies.splice(idx, 1);
     stage11ChaseEnemy = null;
   }
   if (!stage11ChaseCleared()) {
     storyFlags.chaseEscape11Cleared = true;
     if (typeof window.coins === 'number') window.coins += STAGE11_CHASE_REWARD_COINS;
     if (typeof saveGame === 'function') saveGame(false);
-    showToast(clearedBy === 'escape'
-      ? `ふりきった！ 亡霊は 暗闇へ きえた。ごほうび ${STAGE11_CHASE_REWARD_COINS}コイン！`
-      : `亡霊を たおした！ ごほうび ${STAGE11_CHASE_REWARD_COINS}コイン！`, { duration: 4600 });
+    showToast(`ふりきった！ 亡霊は 暗闇へ きえた。ごほうび ${STAGE11_CHASE_REWARD_COINS}コイン！`, { duration: 4600 });
   }
 }
 
-/** 追跡イベントの進行(毎フレーム)。出現条件・ゴール到達・撃破を判定する。 */
+/**
+ * 2026/12/11 追加: 亡霊に捕まったときの処理。戦闘にはならず、振り出しへ
+ * 戻されて亡霊は消える。プレイヤーと仲間の位置だけを戻し、開けた宝箱・
+ * 倒した敵・拾った捧げものなどの進行には触れない。
+ * 再出現は振り出し付近を離れたとき(updateStage11Chase の距離判定)。
+ */
+function onStage11GhostCaught(): void {
+  if (!stage11ChaseActive || !stage11ChaseEnemy) return;
+  stage11ChaseEnemy.alive = false;
+  if (window.scene && stage11ChaseEnemy.mesh) window.scene.remove(stage11ChaseEnemy.mesh);
+  const idx = enemies.indexOf(stage11ChaseEnemy);
+  if (idx >= 0) enemies.splice(idx, 1);
+  stage11ChaseEnemy = null;
+  stage11ChaseActive = false;
+  stage11ChaseCaughtOnce = true;
+  stage11ChaseElapsed = 0;
+  stage11ChaseSetVignette(false);
+  player.position.set(stage11EntranceX, 0, stage11EntranceZ);
+  player.rotation.y = 0;
+  fieldPartyModels.forEach((m, i) => {
+    m.position.set(stage11EntranceX, 0, stage11EntranceZ - 1.3 * (i + 1));
+  });
+  showToast('つかまった！ 亡霊に ふりだしへ もどされた……', { duration: 4200 });
+}
+window.onStage11GhostCaught = onStage11GhostCaught;
+
+/** 追跡イベントの進行(毎フレーム)。出現条件とゴール到達を判定する(捕獲は main.ts のエンカウント判定から onStage11GhostCaught)。 */
 function updateStage11Chase(dt: number): void {
   if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
@@ -380,24 +414,23 @@ function updateStage11Chase(dt: number): void {
     if (!stage11ChaseArmed) return;
     stage11ChaseElapsed += dt;
     const distFromEntrance = Math.hypot(player.position.x - stage11EntranceX, player.position.z - stage11EntranceZ);
-    if (distFromEntrance > 10 || stage11ChaseElapsed > 25) spawnStage11Chaser();
-    return;
-  }
-  // 戦闘で倒した
-  if (!stage11ChaseEnemy || !stage11ChaseEnemy.alive) {
-    finishStage11Chase('defeat');
+    // 2026/12/11 変更: 捕まった後の再出現は「振り出しから離れたとき」だけ
+    // (初回だけ、離れなくても25秒で出る従来の保険を残す)
+    if (distFromEntrance > 10 || (!stage11ChaseCaughtOnce && stage11ChaseElapsed > 25)) spawnStage11Chaser();
     return;
   }
   // ゴール(ボスの間のゲート)に届いた
   if (bossGate && bossGate.x !== null && bossGate.z !== null) {
     const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
-    if (gateDist < 3.4) finishStage11Chase('escape');
+    if (gateDist < 3.4) finishStage11Chase();
   }
 }
 window.updateStage11Chase = updateStage11Chase;
 window.stage11ChaseSpawnNow = () => { if (!stage11ChaseActive) spawnStage11Chaser(); };
 window.stage11ChaseState = () => ({
-  armed: stage11ChaseArmed, active: stage11ChaseActive,
+  armed: stage11ChaseArmed, active: stage11ChaseActive, caughtOnce: stage11ChaseCaughtOnce,
+  playerPos: { x: player.position.x, z: player.position.z },
+  entrance: { x: stage11EntranceX, z: stage11EntranceZ },
   cleared: stage11ChaseCleared(),
   enemyAlive: !!(stage11ChaseEnemy && stage11ChaseEnemy.alive),
   enemyPos: stage11ChaseEnemy ? { x: stage11ChaseEnemy.mesh.position.x, z: stage11ChaseEnemy.mesh.position.z } : null,

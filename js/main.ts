@@ -1397,8 +1397,14 @@ function animate() {
         const toPlayerZ = player.position.z - e.mesh.position.z;
         const dot = enemyForwardX * toPlayerX + enemyForwardZ * toPlayerZ;
         // 敵の前方とプレイヤーの位置ベクトルの内積が負なら背後から接触
-        window.isPreemptiveStrike = !e.isBoss && dot < -0.3;
-        triggerEncounter(e);
+        // 2026/12/11 追加: ステージ11の亡霊(ghostReturnOnCatch)は捕まると戦闘ではなく
+        // 振り出しへ戻される。ピエロ・寄せた敵は従来どおり戦闘になる。
+        if (e.ghostReturnOnCatch && typeof (window as any).onStage11GhostCaught === 'function') {
+          (window as any).onStage11GhostCaught();
+        } else {
+          window.isPreemptiveStrike = !e.isBoss && dot < -0.3;
+          triggerEncounter(e);
+        }
       }
     }
 

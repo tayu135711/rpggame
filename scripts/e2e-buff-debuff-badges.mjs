@@ -298,6 +298,7 @@ async function measure(page, vp) {
         rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
         inViewport: r.left >= 0 && r.top >= 0 && r.right <= vpArg.width + 0.5 && r.bottom <= vpArg.height + 0.5,
         clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
+        clipDiff: { w: b.scrollWidth - b.clientWidth, h: b.scrollHeight - b.clientHeight },
         visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden',
       };
     });

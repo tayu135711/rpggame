@@ -9057,7 +9057,7 @@ function applyPairReward(reward: any): void {
     const max = Math.max(min, reward.max || 100);
     const n = min + Math.floor(Math.random() * (max - min + 1));
     if (typeof window.coins === 'number') window.coins += n;
-    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(n);
+    if (typeof window.recordStageRunCoins === 'function') window.recordStageRunCoins(n);
     toast(`コイン +${n} をもらった！`);
   } else if (reward.kind === 'bait') {
     const n = reward.n || 2;

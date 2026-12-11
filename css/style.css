@@ -10074,6 +10074,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .skill-choice-btn {
   display: flex;
   align-items: center;
+  /* 2026/12/11 修正(確率表示): 確率の文字が長い行で技名が潰れないよう、
+     入りきらないときは確率とMPが次の行へ折り返す */
+  flex-wrap: wrap;
   gap: 6px;
   /* 2026/12/09 修正(実機指摘): width:100% に padding と枠が足されて横にはみ出し、
      横スクロールバーの原因になっていた。枠込みの幅にする */
@@ -10126,7 +10129,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 .skill-choice-name {
-  flex: 1;
+  /* 2026/12/11 修正(確率表示): 技名は全文の幅を保ち、入りきらないときは
+     確率とMPのほうが次の行へ折り返す (スマホ横持ちでも技名が切れない) */
+  flex: 1 1 5.5em;
+  min-width: min-content;
   font-weight: 900;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10172,6 +10178,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 /* 2026/12/09 追加(実機動画の指摘対応): とくぎ説明の「【対象：〇〇】」は途中で折り返さない */
 .skill-target-tag {
   white-space: nowrap;
+}
+
+/* 2026/12/11 追加(確率表示): 「【対象：〇〇】」の右に出す付与確率。
+   対象表示と区別できるようプラム色の太字にし、途中で折り返さない */
+.skill-proc-tag {
+  white-space: nowrap;
+  font-weight: 900;
+  color: var(--plum);
+}
+
+/* 2026/12/11 追加(確率表示): 選択リストの行に出す付与確率 */
+.skill-choice-proc {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--plum);
+  white-space: nowrap;
+}
+
+.skill-choice-btn.selected .skill-choice-proc {
+  color: var(--white);
 }
 
 #skill-panel-mp {

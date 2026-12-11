@@ -16893,6 +16893,10 @@ body.field-ui-blocked #hud {
   flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 900; color: var(--plum);
   background: var(--cream); border: 1.5px solid var(--plum); border-radius: 999px; padding: 2px 10px;
 }
+.present-expired-chip {
+  flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 900; color: var(--red);
+  background: var(--cream); border: 1.5px solid var(--red); border-radius: 999px; padding: 2px 10px;
+}
 
 /* ご意見箱: カテゴリ＋本文フォーム＋送信結果 */
 .feedback-form { display: flex; flex-direction: column; gap: 10px; }

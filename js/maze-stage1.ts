@@ -504,7 +504,11 @@ function setupStage1Floor1(): void {
     buildMazeWallsFromGrid(grid, cols, rows);
 
     // 橋の扉(取り外し壁2枚。いちごの重しスイッチで開く)と深い隠しのチョコの壁
-    const bridgeGateW = addRemovableWallSegment(cellToWorldX(5) - cellConst / 2, cellToWorldZ(3), wallThick, cellConst);
+    // 2026/12/12 修正(詰み防止): 西の扉は北端を0.5短くする。川(2,5)の南壁に
+    // 流れで張り付いた状態から西へ抜ける余裕が0.25しかなく、実プレイ検証で
+    // 脱出できない詰みが確定したため。短くしても北端の角の隙間は主人公の
+    // 直径0.8未満(約0.79)で、スイッチ前は橋を渡れない(テストで固定)。
+    const bridgeGateW = addRemovableWallSegment(cellToWorldX(5) - cellConst / 2, cellToWorldZ(3) + 0.25, wallThick, cellConst - 0.5);
     const bridgeGateE = addRemovableWallSegment(cellToWorldX(6) - cellConst / 2, cellToWorldZ(3), wallThick, cellConst);
     registerSwitchGate(bridgeGateW, 'stage1-f1-bridge', 1);
     registerSwitchGate(bridgeGateE, 'stage1-f1-bridge', 1);

@@ -625,6 +625,62 @@ function checkCollision(x: number, z: number, radius: number, fromX?: number, fr
   return false;
 }
 
+/* ---------------------------------------------------------
+   めり込み状態からの脱出救済 (2026/12/12 追加: 詰み防止)
+   「移動で入れる場所は、移動で出られる」不変条件の最後の保証。
+   壁・丸障害物にめり込んだ状態(跳躍やワープの着地、壁の出現などで
+   起こりうる)で、入力しても0.5秒間まったく動けないときだけ、
+   めり込みが深くならない経路で最も近い立てる場所へ戻す。
+   立てる場所で壁を押し続けている通常の操作では発動しない。
+--------------------------------------------------------- */
+let fieldWedgeTimer = 0;
+function recoverFieldWedgeIfNeeded(dt: number, movingInput: boolean, movedDist: number): boolean {
+  if (!movingInput || movedDist > 0.001) { fieldWedgeTimer = 0; return false; }
+  fieldWedgeTimer += dt;
+  if (fieldWedgeTimer < 0.5) return false;
+  fieldWedgeTimer = 0;
+  const p = (typeof player !== 'undefined' && player) ? player : (window as any).player;
+  if (!p) return false;
+  const standable = (x: number, z: number): boolean =>
+    isFieldPositionAllowed(x, z) && !checkCollision(x, z, 0.5) && !collidesWithWalls(x, z, 0.4);
+  const sx = p.position.x, sz = p.position.z;
+  if (standable(sx, sz)) return false;
+  const wallDepthAt = (x: number, z: number): number => {
+    let m = 0;
+    for (const w of mazeWallColliders) m = Math.max(m, wallPenetrationDepth(w, x, z, 0.4));
+    return m;
+  };
+  const obsPenAt = (x: number, z: number): number => {
+    let m = 0;
+    for (const o of obstacles) m = Math.max(m, 0.5 + o.r - Math.hypot(x - o.x, z - o.z));
+    return m;
+  };
+  const startWall = wallDepthAt(sx, sz), startObs = obsPenAt(sx, sz);
+  const pathOk = (tx: number, tz: number): boolean => {
+    const dist = Math.hypot(tx - sx, tz - sz);
+    const steps = Math.max(1, Math.ceil(dist / 0.05));
+    for (let i = 1; i <= steps; i++) {
+      const x = sx + (tx - sx) * (i / steps), z = sz + (tz - sz) * (i / steps);
+      if (!isFieldPositionAllowed(x, z)) return false;
+      if (wallDepthAt(x, z) > startWall + 0.01) return false;
+      if (obsPenAt(x, z) > startObs + 0.01) return false;
+    }
+    return true;
+  };
+  for (let r = 0.1; r <= 2.0; r += 0.1) {
+    for (let k = 0; k < 16; k++) {
+      const ang = (k / 16) * Math.PI * 2;
+      const tx = sx + Math.cos(ang) * r, tz = sz + Math.sin(ang) * r;
+      if (standable(tx, tz) && pathOk(tx, tz)) {
+        p.position.x = tx;
+        p.position.z = tz;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function isFieldPositionAllowed(x: number, z: number): boolean {
   const isStage4Map = currentStageNo === 4 && currentMapMode === 'stage';
   const isStage4Safe = (window as any).isStage4SafePosition;
@@ -993,6 +1049,8 @@ function animate() {
       }
       player.position.x = nx;
       player.position.z = nz;
+      // 2026/12/12 追加(詰み防止): めり込み状態で入力しても動けない場合の脱出救済
+      recoverFieldWedgeIfNeeded(dt, movingInput, Math.hypot(nx - prevX, nz - prevZ));
       if (movingInput) {
         const targetAngle = Math.atan2(dx, dz);
         let angleDelta = targetAngle - playerAngle;

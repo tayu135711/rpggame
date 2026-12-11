@@ -2636,6 +2636,12 @@ function nextActor(): void {
     const chargeTarget = f.chargeTargetRef || null;
     log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(f.name)} の ためが 完了した！</span>`);
     setActionButtons(false);
+    if (isCoopBattle()) {
+      // 2026/12/11 追加(キャラ強さ調整): 協力では発動もホストが解決するので、
+      // ローカル実行はせず「とくぎ」の意図だけを送る(対象はためた時点の控え)。
+      queueAction(f, () => {}, { coopIntent: { action: 'skill', targetRef: (f as any).coopChargeTarget || 'boss' } });
+      return;
+    }
     queueAction(f, () => {
       if (typeof window.executeSkillAttack === 'function') {
         return window.executeSkillAttack(f, null, chargeSkill, chargeTarget);

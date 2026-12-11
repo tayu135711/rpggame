@@ -662,6 +662,9 @@ function renderSkillPanel(): void {
   const mimicNote = skill.mimic
     ? (mimicRec ? ` いま まねられる技：${mimicRec.skill.name}（MP${mpCost}）` : ' まねる もとが ない')
     : '';
+  // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは協力では使えない表示にする。
+  const coopNutritionBlocked = !!skill.nutritionGain && typeof window.isCoopBattle === 'function' && window.isCoopBattle();
+  const nutritionNote = coopNutritionBlocked ? ' ※協力では つかえないよ' : '';
   if (skillPanelNameEl) skillPanelNameEl.textContent = skill.name;
   const targetLabel = getSkillTargetLabel(skill);
   // 2026/10/08 追加: バフ/デバフ/挑発の「◯ターン」は、使ったラウンドも1ターンに数える仕様
@@ -678,11 +681,11 @@ function renderSkillPanel(): void {
   const isUltimateSkill = !skillPanelSkillOverride && !!(activeFighter.typeRef && activeFighter.typeRef.bodySlam);
   const procLabel = getSkillPanelProcLabel(activeFighter, skill, isUltimateSkill);
   const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
-  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>${procTag}`;
+  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>${procTag}`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = skill.mimic && !mimicRec
     ? `ひつようMP: - （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`
     : `ひつようMP: ${mpCost} （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`;
-  if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
+  if (btnSkillUse) btnSkillUse.disabled = notEnoughMp || coopNutritionBlocked;
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
   renderSkillChoiceList();
 }

@@ -16094,15 +16094,6 @@ body.field-ui-blocked #hud {
   #login-bonus-box { width: min(700px, 92vw); }
   #login-bonus-cards { grid-template-columns: repeat(7, 1fr); }
   #daily-notice-box { width: min(700px, 92vw); }
-  #event-guide-box { width: min(860px, 94vw); }
-  #event-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
-  #event-guide-list .event-guide-item {
-    padding: 12px 14px;
-    border: 2px solid var(--ink);
-    border-radius: 12px;
-    background: var(--cream);
-    box-shadow: 2px 2px 0 var(--ink);
-  }
   /* 船カスタマイズ: プレビューを大きくし、性能欄とパーツ一覧も広げる */
   #ship-parts-box { width: min(1080px, 94vw); padding: 22px 26px; }
   #ship-parts-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }

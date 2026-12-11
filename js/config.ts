@@ -1660,10 +1660,6 @@ function scaleEnemyHp(baseHp: number): number {
   if (!(baseHp > 0)) return 1;
   return Math.max(1, Math.round(baseHp * ENEMY_HP_MULT));
 }
-function scaleEnemyAtk(atk: number): number {
-  if (!(atk > 0)) return 1;
-  return Math.max(1, Math.round(atk * ENEMY_ATK_MULT));
-}
 
 /**
  * 2026/12/10 追加(数値監査・バフの上書き): バフ/デバフの重ねがけは「強い方を残す」。
@@ -3620,7 +3616,6 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
-(window as any).scaleEnemyAtk = scaleEnemyAtk;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;

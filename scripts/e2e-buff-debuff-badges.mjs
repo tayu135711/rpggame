@@ -252,6 +252,16 @@ async function startBattleAndInject(page) {
     return { ok: true, fighters: fs.length };
   });
   if (!injected.ok) throw new Error('状態注入に失敗: ' + JSON.stringify(injected));
+  // 戦闘開始の会話が味方カードを隠すため、会話を閉じてから撮る
+  {
+    const tD = Date.now();
+    while (Date.now() - tD < 180000) {
+      const dlg = await ev(() => (typeof dialogueOpen !== 'undefined' ? dialogueOpen : false)).catch(() => false);
+      if (!dlg) break;
+      await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      await sleep(200);
+    }
+  }
   await sleep(800);
   // 再描画で上書きされないよう、もう一度注入してから撮る
   await ev(() => {
@@ -311,7 +321,7 @@ for (const vp of VIEWPORTS.filter((v) => !ONLY || ONLY.includes(v.name))) {
   try {
     await bootToIsland(page);
     await startBattleAndInject(page);
-    await page.screenshot({ path: path.join(OUT, `${vp.name}-battle.png`) });
+    await page.screenshot({ timeout: 240000, path: path.join(OUT, `${vp.name}-battle.png`) });
     const m = await measure(page, vp);
     // 味方カードと敵チップの拡大撮影
     const allyBox = await evT(page, () => {
@@ -320,14 +330,14 @@ for (const vp of VIEWPORTS.filter((v) => !ONLY || ONLY.includes(v.name))) {
       const r = el.getBoundingClientRect();
       return { x: Math.max(0, r.x - 6), y: Math.max(0, r.y - 6), width: Math.min(innerWidth, r.width + 12), height: Math.min(innerHeight, r.height + 12) };
     }).catch(() => null);
-    if (allyBox) await page.screenshot({ path: path.join(OUT, `${vp.name}-ally-badges.png`), clip: allyBox });
+    if (allyBox) await page.screenshot({ timeout: 240000, path: path.join(OUT, `${vp.name}-ally-badges.png`), clip: allyBox });
     const enemyBox = await evT(page, () => {
       const el = document.getElementById('enemy-target-row') || document.getElementById('enemy-status-badges');
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { x: Math.max(0, r.x - 6), y: Math.max(0, r.y - 6), width: Math.min(innerWidth, r.width + 12), height: Math.min(innerHeight, r.height + 12) };
     }).catch(() => null);
-    if (enemyBox) await page.screenshot({ path: path.join(OUT, `${vp.name}-enemy-badges.png`), clip: enemyBox });
+    if (enemyBox) await page.screenshot({ timeout: 240000, path: path.join(OUT, `${vp.name}-enemy-badges.png`), clip: enemyBox });
     metrics.runs.push({ viewport: vp.name, ...m });
     console.log(`  badges=${m.badgeCount} visible=${m.visibleCount} outOfViewport=${m.outOfViewport}`);
   } catch (e) {

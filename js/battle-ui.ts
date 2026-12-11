@@ -3796,7 +3796,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     // 2026/12/11 追加(ユーザー決定): 爆発系の通常攻撃は敵も反動を受ける (自傷では倒れない)。
     if (e.hp > 0 && typeof window.applyExplosionSelfDamageToEnemy === 'function') {
       const selfPct = (typeof window.enemyExplosionSelfDamagePct === 'function')
-        ? window.enemyExplosionSelfDamagePct(null, e.type ? e.type.moveName : null) : 0;
+        ? window.enemyExplosionSelfDamagePct(null, (e.type && typeof e.type.moveName === 'string') ? e.type.moveName : null) : 0;
       window.applyExplosionSelfDamageToEnemy(e, selfPct);
     }
     await finishMotion();
@@ -4002,7 +4002,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // 使用1回につき1回だけ。自傷では倒れずHP1で残る。
   if (e.hp > 0 && typeof window.applyExplosionSelfDamageToEnemy === 'function') {
     const selfPct = (typeof window.enemyExplosionSelfDamagePct === 'function')
-      ? window.enemyExplosionSelfDamagePct(skill, e.type ? e.type.moveName : null) : 0;
+      ? window.enemyExplosionSelfDamagePct(skill, (e.type && typeof e.type.moveName === 'string') ? e.type.moveName : null) : 0;
     window.applyExplosionSelfDamageToEnemy(e, selfPct);
   }
   updateAllyHpList();
@@ -4527,7 +4527,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 行動1回につき1回だけ (ボスの追撃では重ねない)。自傷では倒れずHP1で残る。
   if (followUpMult === null && e.hp > 0 && typeof window.applyExplosionSelfDamageToEnemy === 'function') {
     const selfPct = (typeof window.enemyExplosionSelfDamagePct === 'function')
-      ? window.enemyExplosionSelfDamagePct(skill, e.type ? e.type.moveName : null) : 0;
+      ? window.enemyExplosionSelfDamagePct(skill, (e.type && typeof e.type.moveName === 'string') ? e.type.moveName : null) : 0;
     window.applyExplosionSelfDamageToEnemy(e, selfPct);
   }
   // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない

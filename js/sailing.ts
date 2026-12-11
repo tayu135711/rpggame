@@ -1830,6 +1830,11 @@ function isSailingUnlocked(): boolean {
   return typeof isStageCleared === 'function' ? isStageCleared(1) : false;
 }
 
+/** 2026/12/11 追加(最初の15分点検): 島の目的地案内の表示判定用。初出発済みか。 */
+function hasSailDepartedOnce(): boolean {
+  return !!sailDepartedOnce;
+}
+
 /** ステージが解放 (挑戦可能) か。STAGES の unlocked フラグが正 */
 function sailIsStageUnlocked(stageNo: number): boolean {
   if (typeof STAGES === 'undefined') return false;
@@ -9174,6 +9179,7 @@ function getSailLayout(): any {
 (window as any).endSailingMode = endSailingMode;
 (window as any).sailReturnToPort = sailReturnToPort;
 (window as any).isSailingUnlocked = isSailingUnlocked;
+(window as any).hasSailDepartedOnce = hasSailDepartedOnce;
 (window as any).isSailDiscoveryBlocked = isSailDiscoveryBlocked;
 (window as any).sailIsPortLandable = sailIsPortLandable;
 (window as any).sailLockedPortReason = sailLockedPortReason;

@@ -988,6 +988,21 @@ function updateCommandUI(): void {
     }
   }
 
+  // 2026/12/11 追加(最初の15分点検): 捕獲の案内は「ボタンを押した後」だけだったため、
+  // 敵が弱ってきた時点で一度だけ先に知らせる(成功率はHPが減るほど上がる)。
+  // 押した時のトースト(battle-commands.ts)とフラグを共有し、どちらか一度だけ出る。
+  if (isTrainer && !uncatchable && captureUses > 0
+      && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
+      && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast
+      && typeof window.currentEnemy === 'function') {
+    const target = window.currentEnemy();
+    if (target && target.hp > 0 && target.maxHp > 0 && target.hp / target.maxHp <= 0.5) {
+      window.storyFlags.seenTakeoAdviceCapture = true;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+      if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceCaptureToast);
+    }
+  }
+
   // とくぎ (全キャラ共通レベルで解放。2026/07/27 修正: MPコスト表示とMP不足時のグレーアウトを追加)
   const skillReady = (activeFighter.level || 1) >= (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
   if (btnSkill) {

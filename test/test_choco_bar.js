@@ -187,7 +187,8 @@ console.log('-- 仲間まわりの表 --');
 console.log('-- 図鑑の流れ --');
 {
   check('図鑑: 戦闘で出会うと発見登録される(markMonsterDiscovered)', uiSrc.includes('markMonsterDiscovered(e.type.name)'));
-  check('図鑑: 捕獲すると捕獲登録される(markMonsterCaught)', commandsSrc.includes('markMonsterCaught(e.type.name)'));
+  // 2026/12/11 統一: EXボス捕獲は素の種族名で登録するため capturedType 経由になった(通常捕獲は e.type と同じ)
+  check('図鑑: 捕獲すると捕獲登録される(markMonsterCaught)', commandsSrc.includes('markMonsterCaught(capturedType.name)'));
   check('図鑑: 図鑑の一覧は ENEMY_TYPES から作る(板チョコが載る)', fs.readFileSync(path.join(root, 'js', 'island-dex.ts'), 'utf8').includes('ENEMY_TYPES.map((type, idx)'));
 }
 

@@ -189,7 +189,9 @@ console.log('\n仲間の追従:');
   const far = mkModel(30, 0);
   sandbox.fieldPartyModels = [far];
   upd(0.016);
-  check('大きく離れた仲間はリーダーの位置へ寄る', far.position.x === 0 && far.position.z === 0,
+  // 2026/12/12 修正(不具合5): リーダーへ寄ったあと、ちょうど重ならないよう
+  // FOLLOW_GAP の位置へ譲る。寄っていることと重なっていないことを確認する。
+  check('大きく離れた仲間はリーダーの位置へ寄る', Math.hypot(far.position.x, far.position.z) <= 1.31 && Math.hypot(far.position.x, far.position.z) >= 0.4,
     `pos=(${far.position.x},${far.position.z})`);
 
   const near = mkModel(2, 0);

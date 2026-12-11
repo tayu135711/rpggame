@@ -297,8 +297,11 @@ window.__mi = (() => {
       if (rd && typeof window.chocoRiverRemoveUpstreamComponent === 'function') {
         const adj = window.chocoRiverRemoveUpstreamComponent(vx, vz, rd); vx = adj.x; vz = adj.z;
       }
+      const fx0 = x, fz0 = z;
       if (canStep(x + vx * dt, z, x, z)) x += vx * dt;
       if (canStep(x, z + vz * dt, x, z)) z += vz * dt;
+      // 実ゲームと同じ斜め合算フォールバック(軸が両方止まっても斜め先が空いていれば進む)
+      if (x === fx0 && z === fz0 && vx !== 0 && vz !== 0 && canStep(fx0 + vx * dt, fz0 + vz * dt, fx0, fz0)) { x = fx0 + vx * dt; z = fz0 + vz * dt; }
       const drift = driftAt(x, z, beltSign);
       if (drift) {
         if (canStep(x + drift.dx * DRIFT * dt, z, x, z)) x += drift.dx * DRIFT * dt;
@@ -383,7 +386,124 @@ window.__mi = (() => {
     return { count: rooms.length, bad };
   };
   const colliderSnapshot = () => (typeof mazeWallColliders !== 'undefined' ? mazeWallColliders : []).map(w => w.minX.toFixed(2) + ',' + w.minZ.toFixed(2)).join('|');
-  return { auditArea, frameSim, gateClearance, bridgeReach, puddingCheck, warpCheck, colliderSnapshot, canStandStrict };
+  // --- G: めり込みデッドロック(壁端点またぎ)からの脱出 ---
+  const penAt = (x, z) => {
+    let m = -Infinity;
+    for (const w of (typeof mazeWallColliders !== 'undefined' ? mazeWallColliders : [])) m = Math.max(m, wallPenetrationDepth(w, x, z, 0.4));
+    for (const o of (typeof obstacles !== 'undefined' ? obstacles : [])) m = Math.max(m, 0.5 + o.r - Math.hypot(x - o.x, z - o.z));
+    return m;
+  };
+  // 実ゲームと同じ順序で救済を回す: 毎フレーム押し出し → 立てなければ安全装置
+  const rescueSim = (sx, sz) => {
+    const player = window.player;
+    player.position.set(sx, 0, sz);
+    for (let f = 0; f < 240; f++) {
+      if (typeof depenetrateFieldPosition === 'function') depenetrateFieldPosition();
+      if (canStandStrict(player.position.x, player.position.z)) break;
+      if (f % 30 === 29 && typeof recoverFieldWedgeIfNeeded === 'function') recoverFieldWedgeIfNeeded(0.6, true, 0);
+    }
+    return { x: player.position.x, z: player.position.z, standable: canStandStrict(player.position.x, player.position.z) };
+  };
+  const escapeMax = (x, z) => {
+    let best = 0;
+    for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      const q = frameSim(x, z, dx, dz, 1.5, 1);
+      best = Math.max(best, Math.hypot(q.x - x, q.z - z));
+    }
+    return best;
+  };
+  // 壁の角・端点と丸障害物の周囲を走査し、めり込み位置から必ず脱出できるか調べる
+  const scanOverlap = (maxTested) => {
+    const cand = new Set();
+    const add = (x, z) => cand.add(x.toFixed(2) + ',' + z.toFixed(2));
+    for (const w of (typeof mazeWallColliders !== 'undefined' ? mazeWallColliders : [])) {
+      for (const cx of [w.minX, w.maxX]) for (const cz of [w.minZ, w.maxZ]) {
+        for (let dx = -0.6; dx <= 0.61; dx += 0.1) for (let dz = -0.6; dz <= 0.61; dz += 0.1) add(cx + dx, cz + dz);
+      }
+      const mx = (w.minX + w.maxX) / 2, mz = (w.minZ + w.maxZ) / 2;
+      for (let d = -0.6; d <= 0.61; d += 0.1) { add(w.minX + d, mz); add(w.maxX + d, mz); add(mx, w.minZ + d); add(mx, w.maxZ + d); }
+    }
+    for (const o of (typeof obstacles !== 'undefined' ? obstacles : [])) {
+      for (let a = 0; a < 16; a++) for (const rr of [0.3, 0.5, 0.7, 0.9]) add(o.x + Math.cos(a / 16 * Math.PI * 2) * rr, o.z + Math.sin(a / 16 * Math.PI * 2) * rr);
+    }
+    const pts = [...cand].map(k => k.split(',').map(Number)).filter(([x, z]) => penAt(x, z) > 0);
+    const stride = Math.max(1, Math.floor(pts.length / (maxTested || 3000)));
+    let tested = 0, failures = 0;
+    const samples = [];
+    for (let i = 0; i < pts.length; i += stride) {
+      const [x, z] = pts[i];
+      tested++;
+      const r = rescueSim(x, z);
+      const esc = r.standable ? escapeMax(r.x, r.z) : 0;
+      if (!r.standable || esc < 1.0) {
+        failures++;
+        if (samples.length < 6) samples.push('(' + x.toFixed(2) + ',' + z.toFixed(2) + ') pen=' + penAt(x, z).toFixed(2) + ' stand=' + r.standable + ' esc=' + esc.toFixed(2));
+      }
+    }
+    return { tested, failures, samples };
+  };
+  // 実ゲームの1フレーム(サブステップ+斜め合算+押し出し+安全装置)を再現する移動シミュレーション
+  const stuckSim = (sx, sz, dirX, dirZ, seconds) => {
+    const player = window.player;
+    player.position.set(sx, 0, sz);
+    const dt = 1 / 60, SPEED = 4.8;
+    const l = Math.hypot(dirX, dirZ) || 1;
+    const mx = (dirX / l) * SPEED * dt, mz = (dirZ / l) * SPEED * dt;
+    const frames = Math.round(seconds / dt);
+    for (let f = 0; f < frames; f++) {
+      const prevX = player.position.x, prevZ = player.position.z;
+      let nx = prevX, nz = prevZ;
+      const subSteps = Math.max(1, Math.ceil(Math.max(Math.abs(mx), Math.abs(mz)) / 0.1));
+      const subX = mx / subSteps, subZ = mz / subSteps;
+      for (let s = 0; s < subSteps; s++) {
+        const fromX = nx, fromZ = nz;
+        if (canStep(nx + subX, nz, nx, nz)) nx += subX;
+        if (canStep(nx, nz + subZ, nx, nz)) nz += subZ;
+        if (nx === fromX && nz === fromZ && subX !== 0 && subZ !== 0 && canStep(fromX + subX, fromZ + subZ, fromX, fromZ)) { nx = fromX + subX; nz = fromZ + subZ; }
+      }
+      player.position.x = nx; player.position.z = nz;
+      if (typeof depenetrateFieldPosition === 'function') depenetrateFieldPosition();
+      if (typeof recoverFieldWedgeIfNeeded === 'function') recoverFieldWedgeIfNeeded(dt, true, Math.hypot(player.position.x - prevX, player.position.z - prevZ));
+    }
+    return { x: player.position.x, z: player.position.z, dist: Math.hypot(player.position.x - sx, player.position.z - sz) };
+  };
+  const bestEscape = (x, z) => {
+    let best = 0;
+    for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      best = Math.max(best, stuckSim(x, z, dx, dz, 1.5).dist);
+    }
+    return best;
+  };
+  // 不変条件(不具合5再発型): 立てる到達可能地点では、少なくとも1方向は実際に移動できる
+  const scanMobile = (maxTested) => {
+    const cand = new Set();
+    const add = (x, z) => cand.add(x.toFixed(2) + ',' + z.toFixed(2));
+    for (const w of (typeof mazeWallColliders !== 'undefined' ? mazeWallColliders : [])) {
+      for (const cx of [w.minX, w.maxX]) for (const cz of [w.minZ, w.maxZ]) {
+        for (let dx = -0.7; dx <= 0.71; dx += 0.05) for (let dz = -0.7; dz <= 0.71; dz += 0.05) add(cx + dx, cz + dz);
+      }
+      const mx = (w.minX + w.maxX) / 2, mz = (w.minZ + w.maxZ) / 2;
+      for (let d = -0.7; d <= 0.71; d += 0.05) { add(w.minX + d, mz); add(w.maxX + d, mz); add(mx, w.minZ + d); add(mx, w.maxZ + d); }
+    }
+    for (const o of (typeof obstacles !== 'undefined' ? obstacles : [])) {
+      for (let a = 0; a < 24; a++) for (const rr of [0.7, 0.8, 0.9, 1.0]) add(o.x + Math.cos(a / 24 * Math.PI * 2) * rr, o.z + Math.sin(a / 24 * Math.PI * 2) * rr);
+    }
+    const pts = [...cand].map(k => k.split(',').map(Number)).filter(([x, z]) => canStandStrict(x, z));
+    const stride = Math.max(1, Math.floor(pts.length / (maxTested || 1200)));
+    let tested = 0, failures = 0;
+    const samples = [];
+    for (let i = 0; i < pts.length; i += stride) {
+      const [x, z] = pts[i];
+      tested++;
+      const best = bestEscape(x, z);
+      if (best < 0.5) {
+        failures++;
+        if (samples.length < 6) samples.push('(' + x.toFixed(2) + ',' + z.toFixed(2) + ') best=' + best.toFixed(2));
+      }
+    }
+    return { tested, failures, samples };
+  };
+  return { auditArea, frameSim, gateClearance, bridgeReach, puddingCheck, warpCheck, colliderSnapshot, canStandStrict, penAt, rescueSim, escapeMax, scanOverlap, stuckSim, bestEscape, scanMobile };
 })();
 `);
 
@@ -416,6 +536,161 @@ window.__mi = (() => {
     check('壁にめり込んで入力しても動けない状態から立てる場所へ戻る', safeguard.moved1 === true && safeguard.stand1 === true, JSON.stringify(safeguard));
     check('立てる場所では救済が発動しない', safeguard.moved2 === false && Math.abs(safeguard.pos2.x + 5) < 0.01, JSON.stringify(safeguard));
     check('入力なし・移動中は救済が発動しない', safeguard.moved3 === false && safeguard.moved4 === false, JSON.stringify(safeguard));
+  }
+
+  // --- G: めり込みデッドロック(不具合4)からの脱出 ---
+  console.log('[めり込みデッドロック脱出]');
+  ev('openedChestIds.clear(); setupStage1Floor1();');
+  await sleep(30);
+  const dep4 = ev(`(() => {
+    const out = { exists: typeof depenetrateFieldPosition === 'function' };
+    if (!out.exists) return out;
+    const player = window.player;
+    // 立てる場所では押し出しが発動しない
+    player.position.set(-5, 0, 0);
+    out.noopMoved = depenetrateFieldPosition();
+    out.noopPos = { x: player.position.x, z: player.position.z };
+    // 橋ゲート西壁に西側からめり込んだ状態: 西側へ押し戻される(壁抜けしない)
+    player.position.set(-2.9, 0, 0);
+    depenetrateFieldPosition();
+    out.westSide = { x: player.position.x, stand: window.__mi.canStandStrict(player.position.x, player.position.z) };
+    // 東側からめり込んだ状態: 東側へ押し戻される
+    player.position.set(-2.1, 0, 0);
+    depenetrateFieldPosition();
+    out.eastSide = { x: player.position.x, stand: window.__mi.canStandStrict(player.position.x, player.position.z) };
+    // 壁の中(中心)からでも立てる場所へ出られる
+    const r = window.__mi.rescueSim(-2.5, 0);
+    out.centerRescue = r;
+    // スキャンで見つかったデッドロック地点(壁の角の内側)
+    const r2 = window.__mi.rescueSim(27.35, 7.5);
+    out.deadlockRescue = { standable: r2.standable, esc: r2.standable ? window.__mi.escapeMax(r2.x, r2.z) : 0, pen0: window.__mi.penAt(27.35, 7.5) };
+    return out;
+  })()`);
+  check('めり込み押し出しが存在する', dep4.exists === true, JSON.stringify(dep4));
+  if (dep4.exists) {
+    check('立てる場所では押し出しが発動しない', dep4.noopMoved === false && Math.abs(dep4.noopPos.x + 5) < 0.01, JSON.stringify(dep4));
+    check('壁の西側のめり込みは西側へ押し戻される(壁抜けしない)', dep4.westSide.stand === true && dep4.westSide.x < -2.75, JSON.stringify(dep4.westSide));
+    check('壁の東側のめり込みは東側へ押し戻される(壁抜けしない)', dep4.eastSide.stand === true && dep4.eastSide.x > -2.25, JSON.stringify(dep4.eastSide));
+    check('壁の中心からでも立てる場所へ出られる', dep4.centerRescue.standable === true, JSON.stringify(dep4.centerRescue));
+    check('デッドロック地点(27.35,7.5)から脱出して移動できる', dep4.deadlockRescue.standable === true && dep4.deadlockRescue.esc >= 1.0, JSON.stringify(dep4.deadlockRescue));
+  }
+  // --- 不具合5: 仲間の追従重なり(主人公の移動は仲間で塞がれない) ---
+  ev(`window.__mi.followerSim = (sx, sz, fx, fz, dx, dz, sec) => {
+    const saved = fieldPartyModels.slice();
+    fieldPartyModels.length = 0;
+    fieldPartyModels.push({ position: { x: fx, y: 0, z: fz }, rotation: { y: 0 }, userData: {}, id: 999001 });
+    player.position.x = sx; player.position.z = sz;
+    const frames = Math.round(sec * 60); const dt = 1 / 60;
+    const canStepF = (x, z, fx2, fz2) => !checkCollision(x, z, 0.5, fx2, fz2) && !collidesWithWalls(x, z, 0.4, fx2, fz2);
+    for (let i = 0; i < frames; i++) {
+      updateFieldFollowers(dt);
+      const prevX = player.position.x, prevZ = player.position.z;
+      const l = Math.hypot(dx, dz) || 1;
+      const mx = (dx / l) * PLAYER_SPEED * dt, mz = (dz / l) * PLAYER_SPEED * dt;
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(mx), Math.abs(mz)) / 0.1));
+      const subX = mx / steps, subZ = mz / steps;
+      let nx = prevX, nz = prevZ;
+      for (let s = 0; s < steps; s++) {
+        const fromX = nx, fromZ = nz;
+        if (canStepF(nx + subX, nz, nx, nz)) nx += subX;
+        if (canStepF(nx, nz + subZ, nx, nz)) nz += subZ;
+        if (nx === fromX && nz === fromZ && subX !== 0 && subZ !== 0 && canStepF(fromX + subX, fromZ + subZ, fromX, fromZ)) { nx = fromX + subX; nz = fromZ + subZ; }
+      }
+      player.position.x = nx; player.position.z = nz;
+      if (typeof depenetrateFieldPosition === 'function') depenetrateFieldPosition();
+      if (typeof recoverFieldWedgeIfNeeded === 'function') recoverFieldWedgeIfNeeded(dt, (dx !== 0 || dz !== 0), Math.hypot(player.position.x - prevX, player.position.z - prevZ));
+    }
+    const f = fieldPartyModels[0];
+    const out = { x: player.position.x, z: player.position.z, fx: f.position.x, fz: f.position.z, dist: Math.hypot(f.position.x - player.position.x, f.position.z - player.position.z) };
+    fieldPartyModels.length = 0; for (const m of saved) fieldPartyModels.push(m);
+    return out;
+  };`);
+  {
+    const r = ev('window.__mi.followerSim(27.35, 7.5, 28.6, 7.5, -1, 0, 1.5)');
+    const rEsc = ev(`window.__mi.escapeMax(${r.x}, ${r.z})`);
+    const rStand = ev(`window.__mi.canStandStrict(${r.x}, ${r.z})`);
+    check('不具合5再現: デッドロック地点で仲間が追従していても脱出して移動できる', rStand === true && rEsc >= 1.0, JSON.stringify(r) + ' esc=' + rEsc);
+    check('不具合5: 脱出後に仲間が主人公と重なっていない', r.dist >= 0.4, JSON.stringify(r));
+    const r2 = ev('window.__mi.followerSim(-5, 0, -5, 0, 0, 0, 0.5)');
+    check('不具合5: 仲間が主人公にちょうど重なっても譲って離れる', r2.dist >= 0.4, JSON.stringify(r2));
+    const east = ev('window.__mi.followerSim(-10, 0, -11.3, 0, 1, 0, 1)');
+    const west = ev(`window.__mi.followerSim(${east.x}, ${east.z}, ${east.fx}, ${east.fz}, -1, 0, 1.5)`);
+    check('不具合5: 通路で反転しても仲間が主人公の移動を塞がない', west.x <= east.x - 2.0, JSON.stringify({ east, west }));
+    check('不具合5: 反転後も仲間が主人公と重なっていない', west.dist >= 0.4, JSON.stringify(west));
+  }
+  // --- 不具合5再発型: 立てるが移動先判定と接触条件で全方向止まるシール ---
+  {
+    const seal = ev(`(() => {
+      const savedWalls = mazeWallColliders.slice();
+      const savedObs = obstacles.slice();
+      // 主人公(0,0)は立てるが、東・北は壁面まで0.01、西・南は丸障害物まで0.01のシール
+      // (0.02刻みの移動でも全方向止まる幅。脱出は南西の隙間を通る救済経路のみ)
+      mazeWallColliders.push({ minX: 0.41, maxX: 0.91, minZ: -2, maxZ: 2 });
+      mazeWallColliders.push({ minX: -2, maxX: 2, minZ: -0.91, maxZ: -0.41 });
+      obstacles.push({ x: -0.91, z: 0, r: 0.4 });
+      obstacles.push({ x: 0, z: 0.91, r: 0.4 });
+      const stand = window.__mi.canStandStrict(0, 0);
+      const pen = window.__mi.penAt(0, 0);
+      const best = window.__mi.bestEscape(0, 0);
+      const fol = window.__mi.followerSim(0, 0, -0.55, 0, 1, 0, 2);
+      mazeWallColliders.length = 0; for (const w of savedWalls) mazeWallColliders.push(w);
+      obstacles.length = 0; for (const o of savedObs) obstacles.push(o);
+      return { stand, pen, best, folDist: Math.hypot(fol.x, fol.z), folSep: fol.dist };
+    })()`);
+    check('不具合5再発型: シール地点は立てる(めり込みなし)', seal.stand === true && seal.pen <= 0, JSON.stringify(seal));
+    check('不具合5再発型: 全方向シールでも1方向へ実際に移動できる', seal.best >= 0.5, JSON.stringify(seal));
+    check('不具合5再発型: 仲間が西を塞ぐ形でも脱出できる', seal.folDist >= 0.5, JSON.stringify(seal));
+    check('不具合5再発型: 脱出後に仲間が主人公と重なっていない', seal.folSep >= 0.4, JSON.stringify(seal));
+  }
+  const scanAreas = [
+    ['S1F1', 'setupStage1Floor1();'], ['S1F2', 'setupStage1Floor2();'],
+    ['S3F1', 'setupStage3Floor1();'], ['S6F1', 'setupStage6Floor1();'],
+    ['S6F2', 'setupStage6Floor2();'], ['S1村', 'setupStage1();'],
+  ];
+  for (const [label, setup] of scanAreas) {
+    try {
+      ev('openedChestIds.clear(); ' + setup);
+      await sleep(30);
+      const sc = ev('window.__mi.scanOverlap(3000)');
+      check(label + ': 壁端点・角まわりのめり込み位置から全て脱出できる', sc.failures === 0,
+        'tested=' + sc.tested + ' failures=' + sc.failures + ' ' + (sc.samples || []).join(' '));
+    } catch (e) { check(label + ': 壁端点・角まわりのめり込み位置から全て脱出できる', false, 'ERROR ' + e.message); }
+  }
+
+  // --- ステージ3: 壁面に沿った滑りで食い込まない/食い込んでも脱出できる ---
+  {
+    ev('openedChestIds.clear(); setupStage3Floor1();');
+    await sleep(30);
+    const s3 = ev(`(() => {
+      const walls = mazeWallColliders.filter(w => (w.maxZ - w.minZ) >= 4 && (w.maxX - w.minX) <= 0.6);
+      if (!walls.length) return { found: false };
+      const w = walls[0];
+      const mz = (w.minZ + w.maxZ) / 2;
+      // 西面の西0.5から南東へ滑る(壁面に沿って南へ)
+      const slideSE = window.__mi.stuckSim(w.minX - 0.5, mz - 1.5, 1, 1, 2);
+      const penSE = window.__mi.penAt(slideSE.x, slideSE.z);
+      // 西面の西0.5から北東へ滑る
+      const slideNE = window.__mi.stuckSim(w.minX - 0.5, mz + 1.5, 1, -1, 2);
+      const penNE = window.__mi.penAt(slideNE.x, slideNE.z);
+      // 壁面へ0.2食い込んだ状態からでも脱出できる
+      const rescue = window.__mi.rescueSim(w.minX - 0.2, mz);
+      const esc = rescue.standable ? window.__mi.bestEscape(rescue.x, rescue.z) : 0;
+      return { found: true, penSE, penNE, slidSE: slideSE.z - (mz - 1.5), slidNE: (mz + 1.5) - slideNE.z, rescueStand: rescue.standable, esc };
+    })()`);
+    check('ステージ3: 壁面沿いの滑り(南東)で食い込まない', s3.found && s3.penSE <= 0.01 && s3.slidSE >= 1.0, JSON.stringify(s3));
+    check('ステージ3: 壁面沿いの滑り(北東)で食い込まない', s3.found && s3.penNE <= 0.01 && s3.slidNE >= 1.0, JSON.stringify(s3));
+    check('ステージ3: 壁面へ食い込んでも脱出して移動できる', s3.found && s3.rescueStand === true && s3.esc >= 0.5, JSON.stringify(s3));
+  }
+
+  // --- 不具合5再発型: 立てる地点で全方向停止にならないこと ---
+  for (const [label, setup] of scanAreas) {
+    try {
+      ev('openedChestIds.clear(); ' + setup);
+      await sleep(30);
+      const sc = ev('window.__mi.scanMobile(1200)');
+      check(label + ': 立てる地点では少なくとも1方向へ実際に移動できる', sc.failures === 0,
+        'tested=' + sc.tested + ' failures=' + sc.failures + ' ' + (sc.samples || []).join(' '));
+    } catch (e) { check(label + ': 立てる地点では少なくとも1方向へ実際に移動できる', false, 'ERROR ' + e.message); }
   }
 
   // --- B/C/D: ステージ1・1階の再現地点 ---

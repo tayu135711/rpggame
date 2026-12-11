@@ -1355,6 +1355,28 @@ function updateFieldFollowers(dt: number): void {
           model.position.z = pushZ;
         }
       }
+      // 2026/12/12 追加(不具合5: 仲間の追従重なり): 押し出し先が塞がれて
+      // いる場合や、ちょうど重なって押し出し方向が決まらない場合は、
+      // リーダーの周囲で立てる場所へ譲らせる。仲間が主人公に重なった
+      // まま残る状態を作らない(主人公の移動自体は仲間と衝突しない)。
+      {
+        const nowDist = Math.hypot(model.position.x - leaderPos.x, model.position.z - leaderPos.z);
+        if (nowDist < 0.4) {
+          for (let k = 0; k < 8; k++) {
+            const ang = (k / 8) * Math.PI * 2;
+            const cx = leaderPos.x + Math.cos(ang) * FOLLOW_GAP;
+            const cz = leaderPos.z + Math.sin(ang) * FOLLOW_GAP;
+            const isStage4Safe2 = (window as any).isStage4SafePosition;
+            const isStage4Map2 = currentStageNo === 4 && currentMapMode === 'stage';
+            if (isStage4Map2 && typeof isStage4Safe2 === 'function' && !isStage4Safe2(cx, cz)) continue;
+            if (typeof collidesWithWalls === 'function' && collidesWithWalls(cx, cz, 0.4)) continue;
+            if (typeof checkCollision === 'function' && checkCollision(cx, cz, 0.5)) continue;
+            model.position.x = cx;
+            model.position.z = cz;
+            break;
+          }
+        }
+      }
     }
     // ふわふわ浮遊。階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)
     const stairY = (typeof (window as any).stairsHeightAt === 'function')

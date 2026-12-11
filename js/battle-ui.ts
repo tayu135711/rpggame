@@ -1112,13 +1112,13 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   }
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃のバッジ。
   if ((e.counterStanceTurns || 0) > 0) {
-    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, colorVar: '--gold', icon: '↩️' });
+    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, kind: 'buff', icon: '↩️' });
   }
   if ((e.coverTurns || 0) > 0) {
-    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける', turns: e.coverTurns, colorVar: '--blue', icon: '🛡️' });
+    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける', turns: e.coverTurns, kind: 'buff', icon: '🛡️' });
   }
   if (e.chargingSkill) {
-    badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, colorVar: '--gold', icon: '💥' });
+    badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, kind: 'buff', icon: '💥' });
   }
   // 2026/12/03 追加(da): こんらん・おこり・にらみのバッジ。にらみは敵専用でターン数は持たない。
   if ((e.confuseTurns || 0) > 0) {

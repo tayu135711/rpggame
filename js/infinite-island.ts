@@ -594,6 +594,8 @@ function beginInfiniteIslandRun(startFloor: number): void {
     }
   }
   infiniteRun = { active: true, floor, runSeed: infiniteRecord.runSeedCounter, startFloor: floor, bossDefeated: false };
+  // 2026/12/11 追加(獲得台帳): 潜行中の獲得も制覇時に一覧で出す
+  if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') (window as any).beginStageRunLedger({ kind: 'infinite', stageNo: null, label: '無限の島' });
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   if (typeof setRaftVisual === 'function') setRaftVisual(false);
   saveInfiniteRecord();
@@ -611,9 +613,14 @@ function infiniteGrantMilestone(floor: number): { coins: number } {
   if (infiniteRecord.claimedMilestones.includes(floor)) return { coins: 0 };
   infiniteRecord.claimedMilestones.push(floor);
   if (typeof window.coins === 'number') window.coins += m.coins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(m.coins);
   if (typeof consumables !== 'undefined') {
     consumables.potionMax = (consumables.potionMax || 0) + m.potionMax;
     consumables.revive = (consumables.revive || 0) + m.revive;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+      (window as any).recordStageRunItem('consumable:potionMax', 'まんたんぐすり', m.potionMax, '🧪');
+      (window as any).recordStageRunItem('consumable:revive', 'ふっかつのくすり', m.revive, '🧪');
+    }
   }
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
@@ -634,11 +641,20 @@ function infiniteGrantClearRewards(): boolean {
   return firstClear;
 }
 
+// 2026/12/11 追加(獲得台帳): 制覇時は潜行中の獲得をステージクリアと同じ一覧で出す
+function showInfiniteClearLoot(): void {
+  if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger !== 'function' || typeof (window as any).showStageClearResultModal !== 'function') return;
+  const loot = (window as any).finishStageRunLedger();
+  setTimeout(() => (window as any).showStageClearResultModal(loot, '無限の島', undefined, 'とじる'), 700);
+}
+
 /** 挑戦を終える (制覇・全滅・中断・帰還の共通の締め) */
 function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): void {
   if (!infiniteRun.active) return;
   const reached = infiniteRun.floor;
   infiniteRun = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
+  // 制覇以外では獲得一覧を出さない
+  if (reason !== 'clear' && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
   infiniteReturnGates = [];
   updateInfiniteIndicator();
   saveInfiniteRecord();
@@ -701,10 +717,12 @@ function onInfiniteBossVictory(e: any): void {
           }
           finishInfiniteRun('clear');
           if (typeof openIslandOverlay === 'function') openIslandOverlay();
+          showInfiniteClearLoot();
         });
       } else {
         finishInfiniteRun('clear');
         if (typeof openIslandOverlay === 'function') openIslandOverlay();
+        showInfiniteClearLoot();
       }
       return;
     }

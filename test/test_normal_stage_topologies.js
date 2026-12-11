@@ -102,9 +102,11 @@ const stage9Arena = loadActualFunction('js/maze-stage9.ts', 'buildStage9Arena', 
 }).invoke;
 stage9Arena(10, true);
 assert.strictEqual(walls.length, 6, '城の入口は外周と2枚の仕切り壁で構成');
+// 2026/12/11 変更: 仕切り壁は床タイル(2.0)の境目に合わせ z=±2.0、高さは胸壁の1.7
+// (壁の北側でプレイヤーが壁の上に立って見える実機報告への対応。開口の左右交互は不変)
 assert.deepStrictEqual(walls.slice(4), [
-  [-3.25, 2.4, 13.5, 0.5],
-  [3.25, -2.4, 13.5, 0.5],
+  [-3.25, 2, 13.5, 0.5, 1.7],
+  [3.25, -2, 13.5, 0.5, 1.7],
 ], '仕切り壁の開口が左右交互になり、S字の通路になる');
 assert(stage9.includes('buildStage9Arena(10, true)') && stage9.includes('addStage9RouteStripe'),
   '入口にS字通路の床サインを配置する');

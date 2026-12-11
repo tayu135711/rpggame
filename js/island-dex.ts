@@ -1752,6 +1752,22 @@ function checkIslandMenuUnlockTutorials(): void {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
       return;
     }
+    const takeoPresent = !storyFlags.seenTakeoCurseAftermath
+      || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')));
+    if (!takeoPresent) {
+      // 2026/12/11: 発言者がいない場面の案内はシステム案内にする(ユーザー決定)。
+      const systemTexts: Record<string, string> = {
+        islandMenuUnlockDex: '島メニューに「ずかん」が増えた！ 仲間のことを詳しく見られるよ',
+        islandMenuUnlockFood: '島メニューに「もちもの」と「デコる」が増えた！',
+        islandMenuUnlockCooking: '「料理・おべんとう」が使えるようになった！',
+      };
+      if (typeof showToast === 'function') showToast(systemTexts[next.storyKey] || '島メニューが増えた！');
+      storyFlags[next.flag] = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      updateIslandMenuUnlocks();
+      checkIslandMenuUnlockTutorials();
+      return;
+    }
     showDialogueOnce(next.flag, (STORY as any)[next.storyKey], () => {
       updateIslandMenuUnlocks();
       checkIslandMenuUnlockTutorials();
@@ -1782,7 +1798,12 @@ function checkDexCompleteCelebration(): void {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);
       return;
     }
-    showDialogueOnce('seenDexCompleteCelebration', (STORY as any).dexCompleteCelebration, () => {
+    const takeoPresent = !storyFlags.seenTakeoCurseAftermath
+      || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')));
+    const celebrationLines = takeoPresent
+      ? (STORY as any).dexCompleteCelebration
+      : ((STORY as any).dexCompleteCelebrationTakeoAway || (STORY as any).dexCompleteCelebration);
+    showDialogueOnce('seenDexCompleteCelebration', celebrationLines, () => {
       storyFlags.dexCompleteCelebrationPending = false;
       if (typeof saveGame === 'function') saveGame(false);
     });

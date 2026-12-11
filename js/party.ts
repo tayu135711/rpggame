@@ -640,6 +640,7 @@ function gainExp(fighter: Fighter, amount: number): void {
       luEntry.hpAfter = fighter.maxHp;
       luEntry.atkAfter = fighter.atk;
       luEntry.evolved  = true;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunEvolution === 'function') (window as any).recordStageRunEvolution(preEvoName, fighter.name);
       luEntry.preEvoName = preEvoName;
       luEntry.preEvoIconUrl = preEvoIconUrl;
       luEntry.postEvoName = fighter.name;

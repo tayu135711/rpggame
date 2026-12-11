@@ -765,6 +765,7 @@ function grantHiddenRoomQuizReward(room: HiddenRoom): void {
     ? scaleCoinReward(HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE)
     : HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE;
   if (typeof window !== 'undefined' && typeof (window as any).coins === 'number') (window as any).coins += coins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
   if (typeof addCompostBerries === 'function') addCompostBerries(1);
   markHiddenRoomFlag(room.id, ':quiz');
   room.quizDone = true;

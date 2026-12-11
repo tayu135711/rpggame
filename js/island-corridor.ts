@@ -207,6 +207,7 @@ function finishShrineQuiz() {
 
   if (correctCount === 3) {
     coins += 120;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(120);
     updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     if (typeof shineShrineHonden === 'function') shineShrineHonden();
@@ -216,6 +217,7 @@ function finishShrineQuiz() {
   } else if (correctCount >= 1) {
     const rewardCoins = correctCount * 30;
     coins += rewardCoins;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(rewardCoins);
     updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     showShrineResult(false, () => {

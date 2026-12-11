@@ -770,6 +770,7 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
       const outcome = stage7CoalOutcome(Math.random());
       if (outcome === 'ingredient') {
         if (typeof consumables !== 'undefined') consumables.potion += 1;
+        if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪');
         if (typeof window.showToast === 'function') window.showToast('炭の下から きずぐすりが 出てきた！');
       } else if (outcome === 'chest') {
         spawnChest(x, z, false, `stage7-f1-coal-chest-${index}`);

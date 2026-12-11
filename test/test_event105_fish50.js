@@ -146,9 +146,10 @@ console.log('--- 魚渡しの挙動 ---');
   check('魚渡し関数が抜き出せる', !!giveSrc);
   if (giveSrc) {
     const makeGive = (initial) => {
-      const state = { fishLeft: 0, lines: null, saved: 0 };
+      const state = { fishLeft: 0, lines: null, saved: 0, storyFlags: {} };
       const ctx = {
         console,
+        storyFlags: state.storyFlags,
         window: {
           consumeOneFish: () => (state.fishLeft > 0 ? (state.fishLeft--, true) : false),
           showDialogue: (lines) => { state.lines = lines; },
@@ -178,6 +179,9 @@ console.log('--- 魚渡しの挙動 ---');
       && a.api.getProgress().fishGrudgeUnlocked === true
       && a.api.getProgress().fishGivenToTakeo === 50
       && a.state.saved >= 1);
+    check('魚渡しの会話で伝えた解放は島帰還通知で重複しない',
+      a.state.storyFlags.seenEventUnlock105 === true
+      && a.state.storyFlags.eventUnlockBadgePending === true);
     // 解放後にさらに渡しても解放の台詞は出ない
     a.state.fishLeft = 3;
     a.api.giveFishToTakeo();

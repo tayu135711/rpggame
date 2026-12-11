@@ -241,6 +241,8 @@ window.consumeOneFish = consumeOneFish;
  */
 function grantPinnedFreshFish(name: string): void {
   fishStock.push({ name, ageMs: 0, cold: false, pinnedFresh: true });
+  // 2026/12/11 追加(獲得台帳): 入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem(`fish:${name}`, name, 1, '🐟');
   syncFishCounts();
   if (typeof updateFishUI === 'function') updateFishUI();
 }
@@ -469,6 +471,8 @@ function addFishingBait(n: number): void {
   const count = Math.max(0, Math.floor(n));
   if (count <= 0) return;
   baitCount += count;
+  // 2026/12/11 追加(獲得台帳): 入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('bait', '魚のえさ', count, '🎣');
   window.baitCount = baitCount;
   if (typeof updateFishUI === 'function') updateFishUI();
 }
@@ -697,12 +701,15 @@ function addCaughtFishToStock(catchInfo: { name: string; sizeCm: number }, sea =
   tickFish();
   fishStock.push({ name: catchInfo.name, ageMs: 0, cold: false });
   fishCount += 1;
+  // 2026/12/11 追加(獲得台帳): 迷路の釣りゲートで釣った魚も入場中の獲得に入れる
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem(`fish:${catchInfo.name}`, catchInfo.name, 1, '🐟');
   queueFishRecipeNotice(catchInfo.name, catchInfo.sizeCm);
   lastFishingDoubleCatch = null;
   if (rollFishingDoubleCatch(fishingRodTier)) {
     const second = sea ? pickSeaFishCatch(fishingRodTier) : pickFishCatch(fishingRodTier);
     fishStock.push({ name: second.name, ageMs: 0, cold: false });
     fishCount += 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem(`fish:${second.name}`, second.name, 1, '🐟');
     lastFishingDoubleCatch = second;
     queueFishRecipeNotice(second.name, second.sizeCm);
   }

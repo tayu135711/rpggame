@@ -314,7 +314,7 @@ function applyMazeVisualTheme(stageNo: number): void {
 window.applyMazeVisualTheme = applyMazeVisualTheme;
 window.MAZE_VISUAL_THEMES = MAZE_VISUAL_THEMES;
 
-function createMazeWallGeometry(width: number, height: number, depth: number): any {
+function createMazeWallGeometry(width: number, height: number, depth: number, worldOffset = 0): any {
   /* 2026/12/05 追加(性能対策): 壁セグメントのジオメトリ共有キャッシュ。
      迷路の壁は1ステージで100〜200個のセグメントを並べるが、寸法は
      「1マス×壁厚」の2〜3種類しかなく、テーマ(壁の形)もステージ内で共通。
@@ -327,16 +327,33 @@ function createMazeWallGeometry(width: number, height: number, depth: number): a
      キャッシュは関数自身に持たせる (テストが関数単体を取り出して
      実行する作りなので、モジュール変数だと参照できないため)。 */
   const cache: Map<string, any> = ((createMazeWallGeometry as any).__geoCache ||= new Map<string, any>());
-  const cacheKey = [width, height, depth, activeMazeThemeStage].join('|');
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
   const horizontal = Math.max(width, depth);
   const thickness = Math.min(width, depth);
   const theme = (MAZE_VISUAL_THEMES[activeMazeThemeStage] || MAZE_VISUAL_THEMES[1])!;
+  // 2026/12/11 修正(実機報告): 胸壁(battlement)と棚(storage-rack)の凹凸は
+  // セグメント内の相対位置ではなく世界座標の周期で決める。長さの違う壁が
+  // つながっても凹凸の位相がずれない。周期の境目を正確に刻むため、
+  // 刻み幅は周期の約数(0.25)で固定する。キャッシュは周期内の位相で分ける。
+  const stepPattern = theme.wallShape === 'battlement'
+    ? { period: 2.5, high: 1, low: 0.78 }
+    : theme.wallShape === 'storage-rack'
+      ? { period: 2, high: 1, low: 0.72 }
+      : null;
+  const phaseKey = stepPattern
+    ? Math.round((((worldOffset % stepPattern.period) + stepPattern.period) % stepPattern.period) / 0.25)
+    : 0;
+  const cacheKey = [width, height, depth, activeMazeThemeStage, phaseKey].join('|');
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
   const shape = new THREE.Shape();
-  const steps = 40;
+  const steps = stepPattern ? Math.max(40, Math.ceil(horizontal / 0.25)) : 40;
   const edgeFactor = (t: number) => Math.min(1, t * 5, (1 - t) * 5);
   const topFactor = (t: number) => {
+    if (stepPattern) {
+      const worldX = worldOffset + t * horizontal;
+      const phase = ((worldX % stepPattern.period) + stepPattern.period) % stepPattern.period;
+      return phase < stepPattern.period / 2 ? stepPattern.high : stepPattern.low;
+    }
     const wave = (cycles: number, phase = 0) => Math.sin((t * cycles + phase) * Math.PI * 2);
     switch (theme.wallShape) {
       case 'frosting': return 0.78 + 0.14 * (0.5 + 0.5 * wave(3)) - 0.06 * Math.max(0, wave(3) - 0.6);
@@ -360,11 +377,12 @@ function createMazeWallGeometry(width: number, height: number, depth: number): a
     }
   };
   shape.moveTo(-horizontal / 2, 0);
-  shape.lineTo(-horizontal / 2, height);
+  shape.lineTo(-horizontal / 2, stepPattern ? height * topFactor(0) : height);
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const x = (t - 0.5) * horizontal;
-    const factor = 1 - edgeFactor(t) * (1 - topFactor(t));
+    // 周期模様(胸壁・棚)は継ぎ目で凹凸が続くよう、端のなじませをしない
+    const factor = stepPattern ? topFactor(t) : 1 - edgeFactor(t) * (1 - topFactor(t));
     shape.lineTo(x, height * factor);
   }
   shape.lineTo(horizontal / 2, 0);
@@ -640,6 +658,10 @@ function buildTorch(): any {
 function spawnTorch(x: number, z: number): void {
   const t = buildTorch();
   t.position.set(x, 0, z);
+  // 2026/12/11 修正(実機報告): 松明の柱に当たり判定が無く通り抜けられていた。
+  // 飾りと同じ安全な障害物候補として登録する(到達可能性は機構側で守る)。
+  t.userData = t.userData || {};
+  t.userData.mazePropObstacleCandidate = true;
   if (window.scene) window.scene.add(t);
   torches.push(t);
 }

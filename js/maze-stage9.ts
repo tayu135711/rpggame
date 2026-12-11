@@ -146,6 +146,21 @@ function updateStage9CrestPuzzle(): void {
   }
 }
 
+/**
+ * ステージ9の床をアリーナの大きさに合わせる (2026/12/11 追加、実機報告)。
+ * 汎用の setupMazeFloor は迷路グリッド(9x9)基準で47x47の市松床を敷くため、
+ * 20x20のアリーナでは床が壁の外へ大きくはみ出し、タイルの境目と壁の位置も
+ * 合っていなかった。タイルは2.0単位で刻み、壁の中心線(±10・±9・仕切り±2)が
+ * タイルの境目に来るよう床の範囲と繰り返しをそろえる。
+ */
+function fitStage9Floor(centerX: number, width: number, depth: number): void {
+  if (!mazeFloorMesh) return;
+  mazeFloorMesh.geometry.dispose();
+  mazeFloorMesh.geometry = new THREE.PlaneGeometry(width, depth);
+  mazeFloorMesh.position.set(centerX, 0.01, 0);
+  if (mazeFloorTexture) mazeFloorTexture.repeat.set(width / 2, depth / 2);
+}
+
 /** 決戦アリーナの壁・松明を組み立てる。入口だけはS字の城壁通路にする。 */
 function buildStage9Arena(half: number, approach = false) {
   addWallSegment(0, -half, half * 2, WALL_THICKNESS);
@@ -158,13 +173,18 @@ function buildStage9Arena(half: number, approach = false) {
     const turnX = half * 0.55;
     const firstGapWallCenter = -openingWidth / 2;
     const secondGapWallCenter = openingWidth / 2;
-    addWallSegment(firstGapWallCenter, half * 0.24, partitionWidth, WALL_THICKNESS);
-    addWallSegment(secondGapWallCenter, -half * 0.24, partitionWidth, WALL_THICKNESS);
+    // 2026/12/11 修正(実機報告): 仕切り壁は床タイルの境目(z=±2)に合わせ、
+    // 高さは胸壁程度(1.7)に下げる。3.2のままだと、壁の北側に立つプレイヤーが
+    // カメラから見て壁の上に立っているように見えていた。当たり判定は不変。
+    const partitionZ = 2;
+    const partitionHeight = 1.7;
+    addWallSegment(firstGapWallCenter, partitionZ, partitionWidth, WALL_THICKNESS, partitionHeight);
+    addWallSegment(secondGapWallCenter, -partitionZ, partitionWidth, WALL_THICKNESS, partitionHeight);
 
     addStage9RouteStripe(turnX / 2, half * 0.72, turnX, 0.18);
-    addStage9RouteStripe(turnX, half * 0.27, 0.18, half * 0.9);
+    addStage9RouteStripe(turnX, half * 0.36, 0.18, half * 0.72);
     addStage9RouteStripe(0, 0, turnX * 2, 0.18);
-    addStage9RouteStripe(-turnX, -half * 0.28, 0.18, half * 0.74);
+    addStage9RouteStripe(-turnX, -half * 0.36, 0.18, half * 0.72);
     addStage9RouteStripe(-turnX / 2, -half * 0.66, turnX, 0.18);
   }
   for (let i = 0; i < 6; i++) {
@@ -190,6 +210,8 @@ function setupStage9() {
     wallMat.color.setHex(0x585268);
     mazeFloorMat.color.setHex(0x3a1e2c);
 
+    // 床はアリーナ+隠し部屋(x=16.25まで)を覆う範囲に合わせる
+    fitStage9Floor(4, 28, 24);
     buildStage9Arena(10, true);
     buildStage9Crests();
 
@@ -237,6 +259,7 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
     wallMat.color.setHex(0x585268);
     mazeFloorMat.color.setHex(0x3a1e2c);
 
+    fitStage9Floor(0, 22, 22);
     buildStage9Arena(STAGE9_ARENA_HALF);
 
     const startZ = STAGE9_ARENA_HALF - 2;

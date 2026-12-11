@@ -1218,6 +1218,7 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
 (window as any).SHIP_PART_DEFS = SHIP_PART_DEFS;
 (window as any).getShipPartDef = getShipPartDef;
 (window as any).ownsShipPart = ownsShipPart;
+(window as any).getOwnedShipParts = () => Array.from(shipPartsOwned);
 (window as any).grantShipPart = grantShipPart;
 (window as any).equipShipPart = equipShipPart;
 (window as any).getEquippedShipParts = getEquippedShipParts;

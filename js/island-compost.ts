@@ -48,6 +48,8 @@ function addCompostBerries(n = 1): void {
   const count = Math.max(0, Math.floor(n));
   if (count <= 0) return;
   compostBerries += count;
+  // 2026/12/11 追加(獲得台帳): 入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('berries', '野いちご', count, '🍓');
   if (typeof saveGame === 'function') saveGame(false);
 }
 window.addCompostBerries = addCompostBerries;
@@ -105,6 +107,17 @@ function grantFieldHarvest(kind: 'vegetable' | 'herb' | 'nuts' | 'melon', n: num
   else if (kind === 'herb') fieldHerb += count;
   else if (kind === 'melon') fieldMelon += count;
   else compostNuts += count;
+  // 2026/12/11 追加(獲得台帳): 素材の獲得を入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+    const harvestLabels: Record<string, { label: string; icon: string }> = {
+      vegetable: { label: 'やさい', icon: '🥬' },
+      herb: { label: 'ハーブ', icon: '🌿' },
+      melon: { label: '星くずメロン', icon: '🍈' },
+      nuts: { label: '木の実', icon: '🌰' },
+    };
+    const def = harvestLabels[kind];
+    if (def) (window as any).recordStageRunItem(`harvest:${kind}`, def.label, count, def.icon);
+  }
   if (kind === 'vegetable' && typeof window.unlockRecipe === 'function') {
     window.unlockRecipe('やさいスープ', 'やさいを手に入れた');
   }

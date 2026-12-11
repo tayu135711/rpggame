@@ -51,6 +51,7 @@ check('出現はハズレの25%(まれ)', config.includes('const NIGHTMARE_CLOWN
 check('捕獲不可で図鑑の分母に影響しない', maze.includes('uncatchable: true') && !types.includes('悪夢のポップコーンピエロ'));
 check('逃走可能(逃げにくさ0.1、ボス級フラグなし)', maze.includes('fleeResistance: 0.1') && maze.includes('isNightmareClown: true'));
 check('出現前に強い敵の警告が出る', maze.includes('ヤバそうなヤツに出会ったよ！ あれは…サーカスの悪夢だ！'));
+check('警告の話者は主人公ではなく仲間になる', maze.includes('f && f.name && !f.isTrainer') && !maze.includes("f.name !== '主人公'"));
 check('赤い幕とタイトルの登場演出がある', read('index.html').includes('id="nightmare-curtain"')
   && read('css/style.css').includes('.nightmare-curtain-panel')
   && maze.includes('startNightmareClownStaging'));

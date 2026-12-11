@@ -56,6 +56,7 @@ function decorateStage2Village(startX: number, startZ: number, half: number): vo
           if (window.storyFlags) window.storyFlags.metSweetPotatoStage2 = true;
           if (typeof window.consumables !== 'undefined' && typeof window.consumables.potion === 'number') {
             window.consumables.potion++;
+            if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪');
           }
           if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
           if (typeof window.saveGame === 'function') window.saveGame(false);

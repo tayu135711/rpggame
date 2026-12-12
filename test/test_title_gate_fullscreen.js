@@ -239,13 +239,15 @@ const ev = (code) => window.eval(code);
     }
     await sleep(80);
   }
-  await waitFor('アリーナ画面', async () => document.body.textContent.includes('登録編成'));
+  await waitFor('アリーナ画面', async () => !!document.querySelector('#arena-modal .arena-screen-tab'));
   check('解放後はアリーナが開く', document.getElementById('arena-modal').hidden === false);
   document.querySelector('#arena-modal .arena-close-btn').click();
   window.CoopBattle.openLobby();
+  // 2026/12/12 作り直し: 入口は一画面一機能(①ボス選択→②遊び方)。
+  // 「部屋を作る」は②遊び方画面にあるため、開いた直後はボス選択画面で確認する
   check('解放後は協力ロビーが開く',
     document.getElementById('coop-modal').hidden === false
-    && [...document.querySelectorAll('#coop-modal button')].some(b => b.textContent === '部屋を作る'));
+    && [...document.querySelectorAll('#coop-modal button')].some(b => b.textContent.includes('ボス選択')));
   document.querySelector('#coop-modal .coop-lobby-close-btn').click();
   document.getElementById('btn-open-pvp').click();
   check('解放後は部屋コード対戦が開く', document.getElementById('pvp-room-overlay').hidden === false);

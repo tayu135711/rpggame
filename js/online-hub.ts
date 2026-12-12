@@ -1535,6 +1535,9 @@ let onlineArenaMeCache: any = null;
 let onlineArenaOpponent: { matchId: string; opponentName: string; members: any[] } | null = null;
 let onlineArenaPreBattle: Array<{ fighter: any; hp: number; mp: number }> | null = null;
 let onlineArenaRankingOpen = false;
+// 2026/12/12 作り直し: 一画面一機能。対戦/編成/ごほうび/ランキング/履歴を
+// タブで切り替え、選んだ画面だけを出す。再描画でもいまのタブを保つ。
+let onlineArenaTab: 'battle' | 'party' | 'rewards' | 'ranking' | 'history' = 'battle';
 let onlineArenaViewSeq = 0; // 画面描画の世代。古い非同期描画が新しい画面を上書きしないための印
 
 const ONLINE_ARENA_ELEMENT_LABELS: Record<string, string> = {
@@ -1932,6 +1935,7 @@ return;
 }
 if (!onlineRequireCloud()) return;
 if (onlineMaybeShowFirstGuide('arena', () => onlineOpenArena())) return;
+onlineArenaTab = 'battle';
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
 overlay.style.display = '';
@@ -1963,31 +1967,47 @@ const me = meResult.body || {};
 onlineArenaMeCache = me;
 const eligible = me.eligible !== false;
 const registered = !!(me.registered || me.partyRegistered);
-body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成と戦います。相手はその場にいません。戦ってもHPやMPは減りません。'));
-const record = onlineArenaEl2('div', 'arena-record');
-record.append(onlineArenaEl2('span', 'arena-record-text', eligible
-? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
-: '今のセーブは検証を通っていないため、みんなと対戦に参加できません。'));
-body.append(record);
 
-// スマホ横持ちでは対戦セクションが下の方にあるため、戦績のすぐ下にも
-// 同じ「対戦相手を探す」を置く(表示は高さの低い横画面だけ。2026/12/10 UI点検)
-const quickFindBtn = document.createElement('button');
-quickFindBtn.type = 'button';
-quickFindBtn.className = 'btn arena-main-btn arena-find-btn arena-quick-find';
-quickFindBtn.textContent = '対戦相手を探す';
-quickFindBtn.disabled = !eligible;
-quickFindBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
-body.append(quickFindBtn);
+// 2026/12/12 作り直し: タブで画面を切り替える(どこに何があるか分かる形)
+const tabBar = onlineArenaEl2('div', 'arena-screen-tabs');
+tabBar.setAttribute('role', 'tablist');
+const arenaTabs: Array<{ key: typeof onlineArenaTab; label: string; badge?: string }> = [
+{ key: 'battle', label: '対戦', badge: eligible ? onlineArenaRecordText(me) : undefined },
+{ key: 'party', label: '編成', badge: registered ? '登録済み' : '未登録' },
+{ key: 'rewards', label: 'ごほうび' },
+{ key: 'ranking', label: 'ランキング' },
+{ key: 'history', label: '履歴' },
+];
+for (const tab of arenaTabs) {
+const tabBtn = document.createElement('button');
+tabBtn.type = 'button';
+tabBtn.className = `btn arena-screen-tab${onlineArenaTab === tab.key ? ' active' : ''}`;
+tabBtn.dataset.tabKey = tab.key;
+tabBtn.setAttribute('role', 'tab');
+tabBtn.setAttribute('aria-selected', onlineArenaTab === tab.key ? 'true' : 'false');
+const tabLabel = document.createElement('span');
+tabLabel.textContent = tab.label;
+tabBtn.append(tabLabel);
+if (tab.badge) tabBtn.append(onlineArenaEl2('span', 'arena-screen-tab-badge', tab.badge));
+tabBtn.addEventListener('click', () => {
+onlineArenaTab = tab.key;
+void onlineRenderArenaHome();
+});
+tabBar.append(tabBtn);
+}
+body.append(tabBar);
 
 // 2026/12/10 追加(勝利節目報酬): 3勝ごとの報酬と「あとN勝で次の報酬」表示
+if (onlineArenaTab === 'rewards') {
 const rewardsSection = onlineArenaEl2('section', 'arena-section');
 rewardsSection.append(onlineArenaEl2('h3', 'arena-section-title', '勝利のごほうび'));
 const rewardsHost = onlineArenaEl2('div', 'arena-rewards');
 rewardsSection.append(rewardsHost);
 body.append(rewardsSection);
 void onlineRenderArenaRewards(rewardsHost);
+}
 
+if (onlineArenaTab === 'party') {
 const partySection = onlineArenaEl2('section', 'arena-section');
 partySection.append(onlineArenaEl2('h3', 'arena-section-title', '登録編成'));
 partySection.append(onlineArenaEl2('p', 'arena-p', 'いまの仲間編成が登録されます。編成を変えたら登録し直してください。'));
@@ -2000,7 +2020,15 @@ registerBtn.disabled = !eligible;
 registerBtn.addEventListener('click', () => { void onlineRegisterArenaParty(); });
 partySection.append(registerBtn);
 body.append(partySection);
+}
 
+if (onlineArenaTab === 'battle') {
+body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成と戦います。相手はその場にいません。戦ってもHPやMPは減りません。'));
+const record = onlineArenaEl2('div', 'arena-record');
+record.append(onlineArenaEl2('span', 'arena-record-text', eligible
+? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
+: '今のセーブは検証を通っていないため、みんなと対戦に参加できません。'));
+body.append(record);
 const battleSection = onlineArenaEl2('section', 'arena-section arena-battle-section');
 battleSection.append(onlineArenaEl2('h3', 'arena-section-title', '対戦'));
 battleSection.append(onlineArenaEl2('p', 'arena-p', '相手の編成は、相手の技や見た目そのままで登場します。アイテム・捕獲・にげる・栄養コンボは使えません（総攻撃は使えます）。'));
@@ -2017,33 +2045,27 @@ let partyHasTrainer = false;
 try { partyHasTrainer = localStorage.getItem('kuutabi_arena_party_has_trainer') === '1'; } catch (err) { partyHasTrainer = false; }
 if (registered && !partyHasTrainer) battleSection.append(onlineArenaEl2('p', 'arena-note', '編成を登録し直すと、主人公も一緒に戦えます（4対4）。'));
 body.append(battleSection);
+}
 
+if (onlineArenaTab === 'ranking') {
 const rankingSection = onlineArenaEl2('section', 'arena-section');
 rankingSection.append(onlineArenaEl2('h3', 'arena-section-title', 'ランキング'));
-const rankingBtn = document.createElement('button');
-rankingBtn.type = 'button';
-rankingBtn.className = 'btn';
-rankingBtn.textContent = onlineArenaRankingOpen ? 'ランキングをとじる' : 'ランキングを見る';
-rankingBtn.addEventListener('click', () => {
-onlineArenaRankingOpen = !onlineArenaRankingOpen;
-void onlineRenderArenaHome();
-});
-rankingSection.append(rankingBtn);
-if (onlineArenaRankingOpen) {
 const rankingHost = onlineArenaEl2('div', 'arena-ranking');
 rankingSection.append(rankingHost);
+body.append(rankingSection);
 void onlineRenderArenaRanking(rankingHost);
 }
-body.append(rankingSection);
 
 // 2026/12/09 追加(みんなと対戦の体験): 最近の対戦履歴。自分の編成が
 // 留守中に戦った分(防衛側)も見えるようにする。
+if (onlineArenaTab === 'history') {
 const historySection = onlineArenaEl2('section', 'arena-section');
 historySection.append(onlineArenaEl2('h3', 'arena-section-title', 'さいきんの対戦'));
 const historyHost = onlineArenaEl2('div', 'arena-history');
 historySection.append(historyHost);
 body.append(historySection);
 void onlineRenderArenaHistory(historyHost);
+}
 }
 
 function onlineArenaHistoryDateText(reportedAt: unknown): string {

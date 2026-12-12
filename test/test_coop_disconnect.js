@@ -221,7 +221,7 @@ const ev = (code) => window.eval(code);
       [...disc.querySelectorAll('button')].some((b) => b.textContent === 'ロビーへ戻る')
       && [...disc.querySelectorAll('button')].some((b) => b.textContent === '島へ戻る'));
     [...disc.querySelectorAll('button')].find((b) => b.textContent === 'ロビーへ戻る').click();
-    check('H-7: ロビーへ戻るで入口画面になる', cb._session() === null && !!document.querySelector('.coop-entry-grid'));
+    check('H-7: ロビーへ戻るで入口画面(ボス選択)になる', cb._session() === null && !!document.querySelector('.coop-boss-grid-portrait'));
   }
 
   // ---- 1007(部屋コード不正)の切断表示 ----
@@ -244,7 +244,7 @@ const ev = (code) => window.eval(code);
     check('H-7: 切断通知が重なっても一度だけ処理される', s.aborted === true && s.disconnectCode === 1006);
     const panel = document.getElementById('coop-disconnect-panel');
     [...panel.querySelectorAll('button')].find((b) => b.textContent === 'ロビーへ戻る').click();
-    check('H-7: 戦闘の切断からロビー入口へ戻れる', cb._session() === null && !!document.querySelector('.coop-entry-grid'));
+    check('H-7: 戦闘の切断からロビー入口(ボス選択)へ戻れる', cb._session() === null && !!document.querySelector('.coop-boss-grid-portrait'));
   }
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);

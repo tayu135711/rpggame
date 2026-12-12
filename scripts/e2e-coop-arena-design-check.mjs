@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /* =========================================================
-   協力ボス／みんなと対戦 デザイン格上げ 実ブラウザ確認 (2026/12/12 追加)
+   協力ボス／みんなと対戦 作り直し(一画面一機能) 実ブラウザ確認 (2026/12/12)
    使い方: node scripts/e2e-coop-arena-design-check.mjs [URL] [出力先]
    内容: クラウド通信をスタブ化し、PC(1280x720)とスマホ横持ち(740x360)で
-     1) 協力入口・ロビー(1人挑戦)・みんなと対戦入口・VS・結果を撮影
+     1) 協力のボス選択(大きな肖像カード)・遊び方・ロビーの各タブ、
+        みんなと対戦の各タブ・VS・結果を撮影
      2) 横はみ出し・説明文の切り捨て(ellipsis/非表示)を実測
-     3) 形式選択(パーティ戦)が画面に出ないことを確認
+     3) 一画面に他機能が集まっていないこと、パーティ戦が出ないことを確認
    ========================================================= */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -47,10 +48,10 @@ async function runViewport(label, viewport) {
     }
     throw new Error('evaluate が繰り返し失敗');
   };
-  const waitFor = async (desc, fn, ms = 180000) => {
+  const waitFor = async (desc, fn, ms = 180000, arg) => {
     const t0 = Date.now();
     for (;;) {
-      if (await safeEval(fn)) return true;
+      if (await safeEval(fn, arg)) return true;
       if (Date.now() - t0 > ms) throw new Error(`timeout: ${desc}`);
       await sleep(300);
     }
@@ -158,23 +159,61 @@ async function runViewport(label, viewport) {
       };
     });
 
-    // ---- 協力入口 ----
-    await safeEval(() => { window.CoopBattle.openLobby(); });
-    await waitFor('協力入口', () => !!document.querySelector('.coop-solo-btn'));
-    await sleep(600);
-    const entry = await assertLayout('coop-entry', 'coop-modal');
-    check(`${label}:coop-entry-no-party-format`, !entry.text.includes('パーティ戦'));
-    await shot('coop-entry');
+    const coopTab = (key) => safeEval((k) => {
+      [...document.querySelectorAll('#coop-modal .coop-screen-tab')].find(b => b.dataset.tabKey === k)?.click();
+    }, key);
+    const arenaTab = (key) => safeEval((k) => {
+      [...document.querySelectorAll('#arena-modal .arena-screen-tab')].find(b => b.dataset.tabKey === k)?.click();
+    }, key);
 
-    // ---- 協力ロビー(1人挑戦) ----
+    // ---- 協力入口・画面1: ボス選択(大きな肖像カードだけ) ----
+    await safeEval(() => { window.CoopBattle.openLobby(); });
+    await waitFor('ボス選択画面', () => document.querySelectorAll('.coop-boss-card').length === 4);
+    await sleep(600);
+    const entry = await assertLayout('coop-boss-select', 'coop-modal');
+    check(`${label}:coop-boss-select-no-party-format`, !entry.text.includes('パーティ戦'));
+    check(`${label}:coop-boss-select-one-function`, await safeEval(() =>
+      document.querySelectorAll('.coop-entry-card').length === 0
+      && document.querySelectorAll('.coop-boss-portrait').length === 4));
+    const portraitSize = await safeEval(() => {
+      const r = document.querySelector('.coop-boss-portrait').getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    });
+    check(`${label}:coop-boss-portrait-large`, portraitSize.w >= 140 && portraitSize.h >= 60, JSON.stringify(portraitSize));
+    await shot('coop-boss-select');
+
+    // ---- 協力入口・画面2: 遊び方 ----
+    await safeEval(() => { document.querySelector('.coop-entry-next-btn')?.click(); });
+    await waitFor('遊び方画面', () => !!document.querySelector('.coop-solo-btn'));
+    await sleep(400);
+    await assertLayout('coop-play', 'coop-modal');
+    check(`${label}:coop-play-one-function`, await safeEval(() =>
+      document.querySelectorAll('.coop-boss-card').length === 0
+      && document.querySelectorAll('.coop-entry-card').length === 3));
+    await shot('coop-play');
+
+    // ---- 協力ロビー(1人挑戦): タブごとに1機能 ----
     await safeEval(() => { document.querySelector('.coop-solo-btn')?.click(); });
     await waitFor('協力ロビー', () => !!document.querySelector('.coop-start-btn'));
     await sleep(600);
-    const lobby = await assertLayout('coop-lobby', 'coop-modal');
+    const lobby = await assertLayout('coop-lobby-pick', 'coop-modal');
     check(`${label}:coop-lobby-no-party-format`, !lobby.text.includes('パーティ戦') && await safeEval(() => document.querySelectorAll('.coop-segment-btn').length === 0));
     check(`${label}:coop-lobby-single`, await safeEval(() => window.CoopBattle._session().format === 'single' && window.CoopBattle._session().readyFighters.m1.length === 1));
-    await shot('coop-lobby');
+    check(`${label}:coop-lobby-one-function`, await safeEval(() =>
+      document.querySelectorAll('#coop-modal .coop-lobby-section').length === 1
+      && document.querySelectorAll('#coop-modal .coop-screen-tab').length === 4));
+    await shot('coop-lobby-pick');
+    await coopTab('members');
+    await sleep(400);
+    await assertLayout('coop-lobby-members', 'coop-modal');
+    await shot('coop-lobby-members');
+    await coopTab('boss');
+    await sleep(400);
+    await assertLayout('coop-lobby-boss', 'coop-modal');
+    await shot('coop-lobby-boss');
     // ボット候補まで開いて実測
+    await coopTab('bots');
+    await sleep(300);
     await safeEval(() => { [...document.querySelectorAll('#coop-modal button')].find(b => b.textContent.includes('ボット候補を取得'))?.click(); });
     await waitFor('ボット候補取得', () => [...document.querySelectorAll('#coop-modal button')].some(b => b.textContent.includes('ボット候補を見る')));
     await safeEval(() => { [...document.querySelectorAll('#coop-modal button')].find(b => b.textContent.includes('ボット候補を見る'))?.click(); });
@@ -190,8 +229,21 @@ async function runViewport(label, viewport) {
       return !!m && m.hidden === false && [...m.querySelectorAll('button')].some(b => b.textContent === '対戦相手を探す');
     });
     await sleep(800);
-    await assertLayout('arena-home', 'arena-modal');
-    await shot('arena-home');
+    await assertLayout('arena-battle', 'arena-modal');
+    check(`${label}:arena-battle-one-function`, await safeEval(() =>
+      document.querySelectorAll('#arena-modal .arena-section').length === 1
+      && document.querySelectorAll('#arena-modal .arena-screen-tab').length === 5));
+    await shot('arena-battle');
+    for (const [key, waitSel] of [['party', '.arena-register-btn'], ['rewards', '.arena-reward-next'], ['ranking', '.arena-ranking'], ['history', '.arena-history']]) {
+      await arenaTab(key);
+      await waitFor(`アリーナ-${key}`, (sel) => !!document.querySelector(`#arena-modal ${sel}`), 60000, waitSel).catch(() => {});
+      await sleep(500);
+      await assertLayout(`arena-${key}`, 'arena-modal');
+      await shot(`arena-${key}`);
+    }
+    await arenaTab('battle');
+    await waitFor('アリーナ対戦画面', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
+    await sleep(400);
 
     // ---- VS画面 ----
     await safeEval(() => {

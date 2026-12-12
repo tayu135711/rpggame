@@ -910,10 +910,10 @@ test('必殺技のバリエーション(dw): 1種類につき最大2体、10種�
   assert.ok(distinctUsed.size >= 10, `10種類以上の効果が使われていること(実際: ${distinctUsed.size}種類)`);
 });
 
-test('もりのぬし: ultimateEffect=bindに変更されている', () => {
+test('毒きのこ: ultimateEffect=bindに変更されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
-  const entryMatch = src.match(/\{ name: 'もりのぬし'[\s\S]*?evolvedBuild: buildMushroomBossEvolved \}/);
-  assert.ok(entryMatch, 'もりのぬしのエントリが見つかること');
+  const entryMatch = src.match(/\{ name: '毒きのこ'[\s\S]*?evolvedBuild: buildMushroomBossEvolved \}/);
+  assert.ok(entryMatch, '毒きのこのエントリが見つかること');
   assert.ok(entryMatch[0].includes("ultimateEffect: 'bind'"), 'ultimateEffectがbindに変更されていること');
 });
 
@@ -2486,7 +2486,7 @@ test('食べる演出: 主人公の3D食事シーンと受け継いだ栄養名�
   assert.ok(stomach.includes("caption.textContent = '食べ物を手に取る……'") && stomach.includes('ひと口ずつ、たいせつに味わう'), '食べ物を手に取る所作から食べる所作へ順番に進む');
   assert.ok(!stomach.includes('いただきます') && !islandLife.includes('いただきます'), '食事中に「いただきます」の文言は出さない');
   assert.ok(stomach.includes('party-modal') && stomach.includes('inventory-modal') && stomach.includes('fighterEatReturnDisplays'), '3D所作を見せる間だけ操作画面を退け、終了後に戻す');
-  assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('leftRotation: [-0.18, 0.06, 0.18]') && islandStage.includes('leftRotation: [-0.42, 0.08, 0.14]') && islandStage.includes('rightRotation: [-0.85, -0.12, -0.12]'), '主人公が右手で食べ物を口元へ運び、左手は自然に添えてから元の姿勢へ戻す');
+  assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('食べるモーション刷新') && islandStage.includes('placeArm(userData.armL') && islandStage.includes('bite1') && islandStage.includes('mouthY'), '主人公が両手で食べ物を支えて口へ運び、かんでから元の姿勢へ戻す');
   assert.ok(islandStage.includes('eyesClosed') && islandStage.includes('duration = 3200'), '感謝の間に目を閉じる演技があり、時間で確実に姿勢を戻す');
   assert.ok(islandStage.includes('function createIslandMealFood()') && islandStage.includes('new THREE.SphereGeometry(0.16') && islandStage.includes('isMealFood = true') && islandStage.includes('cameraFov: islandCamera.fov'), '3Dの食べ物を口元へ運び、食事シーン用カメラを復元する');
   assert.ok(islandLife.includes('window.playFighterEatAnimation(meal.name, meal.description)'), 'おべんとうも同じ食事モーションを使う');

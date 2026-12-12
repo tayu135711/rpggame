@@ -1490,6 +1490,31 @@ function sailWhirlpoolBoostMult(state: SailWhirlpoolState, now: number): number 
   return now < state.boostUntil ? SAIL_WHIRLPOOL_BOOST_MULT : 1;
 }
 
+/** 船ダッシュの最高速倍率 */
+const SAIL_DASH_MULT = 1.5;
+/** ダッシュと渦潮が重なったときの上乗せ倍率 (2026/12/12 実機要望) */
+const SAIL_BOOST_SYNERGY_MULT = 1.15;
+
+/**
+ * ダッシュと渦潮ブーストを合わせた最高速倍率 (純関数)。
+ * 単体は従来どおり (ダッシュ1.5 / 渦潮1.6)。重なると掛け算に
+ * さらに1.15倍が乗り、最高速は 10.5×2.76=約29.0 になる
+ * (従来の重なり25.2より速く、どちらか一方よりはっきり速い)。
+ */
+function sailSpeedBoostMult(dashing: boolean, whirlpoolMult: number): number {
+  const base = (dashing ? SAIL_DASH_MULT : 1) * whirlpoolMult;
+  return dashing && whirlpoolMult > 1 ? base * SAIL_BOOST_SYNERGY_MULT : base;
+}
+
+/**
+ * 加速演出の強さの目標 (0〜1、純関数)。渦潮は1、ダッシュ単体は
+ * 控えめな0.55で同じ航跡・泡・スピードラインを出す (2026/12/12 実機要望)。
+ */
+function sailBoostFxTarget(dashing: boolean, whirlpoolBoosting: boolean): number {
+  if (whirlpoolBoosting) return 1;
+  return dashing ? 0.55 : 0;
+}
+
 /**
  * ブースト演出の強さ (0〜1) を1ステップ進める (2026/12/10 実機指摘:
  * 「渦潮に乗った！」は出るがスピード感が足りない)。加速の数値
@@ -1497,9 +1522,9 @@ function sailWhirlpoolBoostMult(state: SailWhirlpoolState, now: number): number 
  * 航跡・水しぶき・船の振動の見た目だけをこの値で滑らかに出し入れする。
  * ブースト中は速く立ち上がり、終わったらゆっくり戻す。
  */
-function sailBoostFxStep(fx: number, boosting: boolean, dt: number): number {
-  const target = boosting ? 1 : 0;
-  const rate = boosting ? 5 : 2.2;
+function sailBoostFxStep(fx: number, boosting: boolean | number, dt: number): number {
+  const target = typeof boosting === 'number' ? Math.max(0, Math.min(1, boosting)) : (boosting ? 1 : 0);
+  const rate = target > fx ? 5 : 2.2;
   const next = fx + (target - fx) * (1 - Math.exp(-rate * Math.max(0, dt)));
   return Math.max(0, Math.min(1, next));
 }
@@ -1932,6 +1957,7 @@ let sailWhirlpoolVisuals: Array<{ def: SailWhirlpoolDef; group: any; mats: any[]
 let sailWhirlpoolState: SailWhirlpoolState = sailWhirlpoolInitialState();
 /** ブースト演出の強さ 0〜1 (FOV・スピードライン・航跡・水しぶき・振動の共通のつまみ) */
 let sailBoostFx = 0;
+let sailShipDashingNow = false; // Bダッシュ中か (加速演出の判定用)
 /** ブースト中の水しぶき (再利用する小さな粒のプール。スマホでも重くならない量) */
 let sailBoostSpray: any = null;
 let sailBoostSprayData: Array<{ vx: number; vy: number; vz: number; life: number }> = [];
@@ -8457,7 +8483,7 @@ function updateSailing(dt: number): void {
   const shipDashing = typeof window.updateDashStamina === 'function'
     ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput)
     : wantsShipDash && hasInput;
-  const shipDashMult = shipDashing ? 1.5 : 1.0;
+  sailShipDashingNow = shipDashing;
   // 2026/12/10 追加: 渦潮ブースト (渦に入ると3秒だけ最高速1.6倍。ダッシュと重なる)
   const whirlStep = sailWhirlpoolStep(sailWhirlpoolState, boat.position.x, boat.position.z, sailCurrentAreaId, sailTime, SAIL_WHIRLPOOLS);
   sailWhirlpoolState = whirlStep.state;
@@ -8468,7 +8494,7 @@ function updateSailing(dt: number): void {
     if (typeof showToast === 'function') showToast('渦潮に乗った！ 加速！');
   }
   const whirlpoolMult = sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime);
-  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult * shipDashMult * whirlpoolMult * sailHullSpeedMult(sailHullHp);
+  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult * sailSpeedBoostMult(shipDashing, whirlpoolMult) * sailHullSpeedMult(sailHullHp);
   let targetSpeed = 0;
   let dockBraking = false;
   let alignFactor = 1;
@@ -8705,7 +8731,7 @@ function updateSailing(dt: number): void {
   // 2026/12/10 追加: 渦潮ブーストの演出の強さを滑らかに出し入れする
   // (FOV・スピードライン・航跡・水しぶき・振動が共通で使う。数値は不変)
   sailBoostFx = sailBoostFxStep(sailBoostFx,
-    sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime) > 1, dt);
+    sailBoostFxTarget(sailShipDashingNow, sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime) > 1), dt);
   const bobPhase = boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0;
   const sway = sailHullSway(sailTime, speedFracNow, sailTurnVel, bobPhase);
   // ブースト中は船首を少し上げ、小さく振動させる (設定「ゆれ」の倍率に連動)
@@ -10005,6 +10031,9 @@ function getSailLayout(): any {
     z: boat ? boat.position.z : null,
     dockStageNo: sailShipDockStageNo,
     transitioning: sailTransitioning,
+    speed: sailSpeed,
+    dashing: sailShipDashingNow,
+    boostFx: sailBoostFx,
   };
 };
 (window as any).getSailHudGuidance = (): { text: string; arrived: boolean } => {

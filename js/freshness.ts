@@ -494,7 +494,7 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // ステージ1・2: ケーキ・わがし(乳製品) — リステリア菌イメージ、じわじわ効くATK低下
   'チョコドロップ': FOOD_CATEGORY.DAIRY, 'バースデーケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
   '板チョコ': FOOD_CATEGORY.DAIRY, 'ダークモンブラン': FOOD_CATEGORY.DAIRY,
-  'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, 'もりのぬし': FOOD_CATEGORY.DAIRY,
+  'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, '毒きのこ': FOOD_CATEGORY.DAIRY,
   '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'みたらし団子三兄弟': FOOD_CATEGORY.DAIRY,
   '羊羹将軍': FOOD_CATEGORY.DAIRY,
   // ステージ3: フルーツ — 赤痢菌イメージ、下痢中心ですばやさ低下
@@ -535,7 +535,7 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   //   種類(主食/氷菓子/飴)のルールと食い違ってしまうため。「種類表の敵は全員
   //   種類ルールどおりの弱点になる」という既存テストの原則に合わせた判断。
   //   食べたときの栄養は stomach.ts の栄養表に個別登録してあるので、図鑑メモは直る。
-  // いい菌の仲間: 麹の精 — 菌類つながりで、きのこ(もりのぬし)と同じ乳製品枠。
+  // いい菌の仲間: 麹の精 — 菌類つながりで、きのこ(毒きのこ)と同じ乳製品枠。
   // この枠の弱点ルール(タンパク質)は属性フォールバック(自然→タンパク質)とも一致する
   '麹の精': FOOD_CATEGORY.DAIRY,
   // イベント(難破船・倉庫): カビた食べ物たちと保存食。

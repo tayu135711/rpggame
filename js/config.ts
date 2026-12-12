@@ -1612,7 +1612,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/11 追加(キャラ強さ調整): ムキムキマンの専用とくぎ(第2のとくぎ)。筋肉で全員を鼓舞する。
   'ムキムキマン': { role: 'buff', name: 'ムキムキ筋肉増強', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン あげる。筋肉は裏切らない' },
   'カニ衛兵隊長・参':   { role: 'buff', name: '衛兵の進軍号令', defBuffMult: 0.7, spdBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、すばやさも少し上げる' },
-  'もりのぬし':         { role: 'buff', name: 'もりのぬしの加護', defBuffMult: 0.65, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 4ターンへらす' },
+  '毒きのこ':         { role: 'buff', name: '毒きのこの加護', defBuffMult: 0.65, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 4ターンへらす' },
   'ケガ二マン':         { role: 'heal', name: 'ケガ二マンの手当て', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
   'うに大王':           { role: 'heal', name: 'うに大王の恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   '冷凍庫の番人':       { role: 'heal', name: '冷凍庫の恵み', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
@@ -2155,7 +2155,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'ドーナツリング':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いちごタルト姫':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   '抹茶ロール':           { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
-  'もりのぬし':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  '毒きのこ':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   '大福おばけ':           { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'たい焼き忍者':         { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'みたらし団子三兄弟':   { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
@@ -3480,11 +3480,11 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   11: [12, 20, 21, 27, 33, 34],
   // 2026/08/15 追加: ステージ12(不気味な森)。専用モンスターは今後追加予定のため、
   // 森・闇属性で雰囲気の合う既存モンスターを再構成して流用している。
-  // 2026/09/10 追記: idx=5(もりのぬし)は仮ボスからマロンライダーへ差し替えた後も
+  // 2026/09/10 追記: idx=5(毒きのこ)は仮ボスからマロンライダーへ差し替えた後も
   // 意図的にここに残し、「不気味な森の隠れた強敵」として公式化(詳細はmodels-enemy-types.ts参照)。
   // 2026/12/05 変更(敵カーブ監査): 旧プール[0,4,5,6,12]はステージ1〜3の種族中心で、
   // 経験値効率がステージ8の4割まで落ち込む「谷」だったため、ステージ7〜8帯の既存種族へ
-  // 差し替えた(もりのぬしは隠れた強敵として残留)。1戦闘EXP 44.8→93.6。
+  // 差し替えた(毒きのこは隠れた強敵として残留)。1戦闘EXP 44.8→93.6。
   12: [5, 27, 33, 34],
   // ステージ13の戦闘中の増援も、道中と同じ敵プールから選ぶ。
   // 2026/12/05 変更(敵カーブ監査): 序盤組(いちごタルト姫・大福おばけ)を外し、

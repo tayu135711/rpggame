@@ -48,7 +48,7 @@ const mkFighter = (typeName, level, extra = {}) => ({
 });
 const save = structuredClone(template);
 save.party = [
-  mkFighter('もりのぬし', 11, {}),
+  mkFighter('毒きのこ', 11, {}),
   mkFighter('チョコドロップ', 13, {}),
   mkFighter('いちごスライム', 8, {}),
 ];
@@ -141,7 +141,7 @@ for (let i = 0; i < 10; i++) {
   await sleep(600);
 }
 
-const names = ['もりのぬし', 'チョコドロップ', 'いちごスライム', 'バースデーケーキ王'];
+const names = ['毒きのこ', 'チョコドロップ', 'いちごスライム', 'バースデーケーキ王'];
 const measured = await page.evaluate(async (names) => {
   const measure = async (url) => {
     if (!url || !url.startsWith('data:')) return null;

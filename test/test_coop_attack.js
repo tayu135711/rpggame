@@ -675,7 +675,7 @@ ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
   ev(`
     var _f1 = { name: 'テスト1', hp: 50, maxHp: 100, atk: 10, spd: 10, atkBuffTurns: 0, atkBuffMult: 1, defBuffTurns: 0, defBuffMult: 1, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
     var _f2 = { name: 'テスト2', hp: 60, maxHp: 100, atk: 10, spd: 10, atkBuffTurns: 0, atkBuffMult: 1, defBuffTurns: 0, defBuffMult: 1, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
-    var _target = { hp: 500, maxHp: 500, isBoss: false, atkDebuffMult: 1, atkDebuffTurns: 0, defBuffMult: 1, defBuffTurns: 0, type: { name: 'もりのぬし', element: 'nature' } };
+    var _target = { hp: 500, maxHp: 500, isBoss: false, atkDebuffMult: 1, atkDebuffTurns: 0, defBuffMult: 1, defBuffTurns: 0, type: { name: '毒きのこ', element: 'nature' } };
     var _fList = [_f1, _f2];
   `);
 
@@ -705,8 +705,8 @@ ev('resetActiveBattleNutrient(); nutrientBuffer.length = 0;');
     })()
   );
 
-  // 弱点ヒットテスト: もりのぬし の弱点は protein
-  check('applyNutrientComboEffects: もりのぬしにprotein含みコンボで弱点ヒット → ボーナスダメージあり',
+  // 弱点ヒットテスト: 毒きのこ の弱点は protein
+  check('applyNutrientComboEffects: 毒きのこにprotein含みコンボで弱点ヒット → ボーナスダメージあり',
     (() => {
       ev(`
         _target.hp = 500; _target.bound = false;
@@ -828,8 +828,8 @@ ev(`
   __enemy.type = { name: 'テスト敵', element: 'nature', foodCategory: undefined };
   __enemy.isBoss = false;
 `);
-// 弱点は敵ごとの個別表を使う(もりのぬし=たんぱく質)
-ev(`__enemy.type = { name: 'もりのぬし', element: 'nature' };`);
+// 弱点は敵ごとの個別表を使う(毒きのこ=たんぱく質)
+ev(`__enemy.type = { name: '毒きのこ', element: 'nature' };`);
 // (a) 栄養が空でも「ふつうの総攻撃」ボタンがパネルにある
 ev(`nutrientBuffer.length = 0; clearNutrientSelection(); __resetQueue(); updateNutritionBattleUI();`);
 check('栄養が空でも、パネルに「ふつうの総攻撃」ボタンがあり、特殊必殺技ボタンは無い', !!window.document.getElementById('btn-normal-all-out') && !window.document.getElementById('btn-nutrition-all-out'));
@@ -916,7 +916,7 @@ ev(`window.showToast = __origToast;`);
   check(`(弱点の確認) 敵の定義をENEMY_TYPES(${enemyTypesCount}種)と一致して読み取れている`, realEnemies.length === enemyTypesCount && realEnemies.length > 0, String(realEnemies.length));
   const weakOf = (e) => ev(`getEnemyNutrientWeakness(${JSON.stringify(e)})`);
   check('新しい原則どおり(羊羹将軍=タンパク質(お菓子) / ダークモンブラン=タンパク質(ケーキ) / カビカビ船長=ミネラル(塩はカビを抑える))',
-    weakOf({ name: '羊羹将軍', element: 'dark' }) === 'protein' && weakOf({ name: 'もりのぬし', element: 'nature' }) === 'protein' && weakOf({ name: 'ダークモンブラン', element: 'dark' }) === 'protein' && weakOf({ name: 'カビカビ船長', element: 'fire' }) === 'mineral');
+    weakOf({ name: '羊羹将軍', element: 'dark' }) === 'protein' && weakOf({ name: '毒きのこ', element: 'nature' }) === 'protein' && weakOf({ name: 'ダークモンブラン', element: 'dark' }) === 'protein' && weakOf({ name: 'カビカビ船長', element: 'fire' }) === 'mineral');
   check('指定が無い敵は、属性で決まる(炎=ミネラル / 自然=たんぱく質 / 水=脂質 / 闇=炭水化物 / 光=ビタミン)',
     weakOf({ name: 'ないしょの敵', element: 'fire' }) === 'mineral' && weakOf({ name: 'ないしょの敵', element: 'nature' }) === 'protein' && weakOf({ name: 'ないしょの敵', element: 'water' }) === 'fat' && weakOf({ name: 'ないしょの敵', element: 'dark' }) === 'carb' && weakOf({ name: 'ないしょの敵', element: 'light' }) === 'vitamin');
   check('【バグの再現防止】食べ物の種類が未設定の敵が、全員ミネラルにならない(自然の敵はたんぱく質、水の敵は脂質)',

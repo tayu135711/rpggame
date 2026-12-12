@@ -67,7 +67,7 @@ const a2 = context.cineProfileFor('あなた', 'spin');
 assert.deepStrictEqual(a1, a2, '同じ名前なら毎回同じ見せ方になる');
 assert.strictEqual(a1.sideDir, 1, 'あなた は専用の設定(右から)');
 assert.strictEqual(context.cineProfileFor('タケオ', 'jump').sideDir, -1, 'タケオ は専用の設定(左から)');
-const names = ['プレッツェルの騎士', 'いちごスライム', 'たこやきおばけ', 'もりのぬし', 'チョコドロップ', 'マロンライダー'];
+const names = ['プレッツェルの騎士', 'いちごスライム', 'たこやきおばけ', '毒きのこ', 'チョコドロップ', 'マロンライダー'];
 const keys = names.map(n => JSON.stringify(context.cineProfileFor(n, 'normal')));
 assert(new Set(keys).size >= 5, '名前が違えば見せ方も違う(少なくとも5通り以上)');
 assert(context.cineProfileFor('x', 'spin').orbit > context.cineProfileFor('x', 'normal').orbit, '回転技は回り込む角度が大きい');

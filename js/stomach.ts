@@ -1075,7 +1075,7 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
   const assigned: Record<string, Nutrient> = {
     'チョコドロップ': 'fat', 'バースデーケーキ王': 'fat', 'ドーナツリング': 'fat', 'ダークモンブラン': 'fat',
     '板チョコ': 'fat',
-    'いちごタルト姫': 'fat', 'もりのぬし': 'fat',
+    'いちごタルト姫': 'fat', '毒きのこ': 'fat',
     '抹茶ロール': 'carb', '大福おばけ': 'carb', 'たい焼き忍者': 'carb',
     'みたらし団子三兄弟': 'carb', '羊羹将軍': 'carb',
     'いちごスライム': 'vitamin', 'パイナップル鎧武者': 'vitamin',
@@ -1274,7 +1274,7 @@ const ENEMY_WEAKNESS_BY_CATEGORY: Record<string, EnemyWeaknessRule> = {
 /**
  * 個別指定。種類ルールでは決まらない・決めてはいけない相手だけを置く。
  * 種類ルールで説明できる相手(羊羹将軍・バースデーケーキ王・大福おばけ=お菓子、
- * パイナップル鎧武者=果物、くるくるクロワッサン=パン、もりのぬし=お菓子の種類表)
+ * パイナップル鎧武者=果物、くるくるクロワッサン=パン、毒きのこ=お菓子の種類表)
  * は個別指定を外し、種類ルールに寄せた。
  */
 const ENEMY_SPECIFIC_WEAKNESS_RULES: Record<string, EnemyWeaknessRule> = {

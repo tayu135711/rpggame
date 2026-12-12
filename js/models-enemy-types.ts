@@ -38,9 +38,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // STAGE_MOB_TYPE_IDX[12]の増援プールに残留させ「不気味な森の隠れた強敵」として公式化。
   // 松明パズルの誤点灯ペナルティで強制出現し、バトル中の増援にも低確率で紛れ込む。
   // captureRarityTier:'miniboss'・fleeResistance:0.9 はそのまま維持して重厚感を保つ。
-  // 2026/09/11 修正: 必殺技の個性化を継続。もりのぬしは「debuff」で他4体と被っていたため、
+  // 2026/09/11 修正: 必殺技の個性化を継続。毒きのこは「debuff」で他4体と被っていたため、
   // 森の主らしい「根っこで からめとる」bindに変更(未使用効果の1つを割り当て)。
-  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 174, atk: 10, catchMod: 0.7, element: 'nature',
+  { name: '毒きのこ',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 174, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
     ultimateEffect: 'bind',
     ultimateDesc: '地面から するどい 木の根を のばし、60%の確率で てきの だれか一人を からめとる。からめとられると しばらく うごけなくなる',
@@ -266,7 +266,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonMoveName: 'おにぎりを よぶ',
     evolvedName: '黄金おにぎりロード',     evolvedBuild: buildOnigiriLordEvolved },
 
-  // 2026/08/16 追加: ステージ12(不気味な森)専用ボス。「もりのぬし」(idx5)の仮配置から
+  // 2026/08/16 追加: ステージ12(不気味な森)専用ボス。「毒きのこ」(idx5)の仮配置から
   // 差し替え。タケオを蝕んでいた気配の正体(story.jsのstage12BossIntro/Victory参照)。
   // 参考動画(エンゼルライダーの「光のブレス」)の、しゃがんで溜めてから頭をもたげて
   // 全体攻撃を放つモーションを再現した(ultimateMotion:'breath')。

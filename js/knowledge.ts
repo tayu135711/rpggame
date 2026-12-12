@@ -442,7 +442,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'mushroom-mori-no-nushi',
     category: 'モンスター別',
-    target: 'もりのぬし',
+    target: '毒きのこ',
     title: 'キノコのうま味のもと！',
     content: 'キノコのうま味はグアニル酸という成分で、干すとさらに増えるよ。干ししいたけは水でゆっくり戻すと、だしがしっかり出るよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

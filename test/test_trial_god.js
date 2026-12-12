@@ -153,5 +153,13 @@ test('一言は祭壇の鳥居から挑戦する時(アリーナ入場の直後)
   assert.ok(fn.includes('enterExArena(exIdx); showAltarGodTrialLine();'));
 });
 
+test('祭壇出現のトーストと暗転フラッシュは出ない (2026/12/12 ユーザー要望)', () => {
+  const islandStage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+  const fn = islandStage.slice(islandStage.indexOf('function runStage9PostCredits()'), islandStage.indexOf('function playArrivalCutscene()'));
+  assert.ok(!fn.includes('showToast'), '出現メッセージを出さない');
+  assert.ok(!fn.includes('triggerScreenFlashGlobal'), '画面を暗くしない');
+  assert.ok(fn.includes("showDialogueOnce('seenStage9PostCredits', STORY.stage9PostCredits)"), '会話自体は残る');
+});
+
 console.log(`\n=====================================\nTotal: ${passed + failed}, Passed: ${passed}, Failed: ${failed}\n=====================================\n`);
 process.exit(failed ? 1 : 0);

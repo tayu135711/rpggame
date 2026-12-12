@@ -98,6 +98,8 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_WHIRLPOOL_BOOST_MULT', ';'),
   extractConst(sailing, 'const SAIL_WHIRLPOOL_BOOST_SEC', ';'),
   extractConst(sailing, 'const SAIL_WHIRLPOOL_COOLDOWN_SEC', ';'),
+  extractConst(sailing, 'const SAIL_DASH_MULT', ';'),
+  extractConst(sailing, 'const SAIL_BOOST_SYNERGY_MULT', ';'),
   extractConst(sailing, 'const SAIL_FISH_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_DRIFT_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_ROCKS', '];'),
@@ -128,7 +130,7 @@ const sailCtx = runBundle([
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea',
     'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
-    'sailWakeFade', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade',
+    'sailWakeFade', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade', 'sailSpeedBoostMult', 'sailBoostFxTarget',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailCompleteRevealedAreas', 'sailMarkAreaRevealed', 'sailIsAreaRevealed',
@@ -309,7 +311,18 @@ check('船体の傷みがセーブから復元される', S('sailHullHp') === 42
 check('船体の傷みがセーブに含まれる', S('getSailingSaveState().hullHp') === 42);
 S('restoreSailingSaveState({})');
 check('旧セーブでは船体は無傷', S('sailHullHp') === 100);
-check('船のダッシュ配線がある', sailing.includes('wantsShipDash') && sailing.includes('shipDashMult'));
+check('船のダッシュ配線がある', sailing.includes('wantsShipDash') && sailing.includes('sailSpeedBoostMult(shipDashing, whirlpoolMult)'));
+check('ダッシュ単体1.5倍・渦潮単体1.6倍・重なりは上乗せで2.76倍',
+  Math.abs(S('sailSpeedBoostMult(true, 1)') - 1.5) < 1e-9
+  && Math.abs(S('sailSpeedBoostMult(false, 1.6)') - 1.6) < 1e-9
+  && Math.abs(S('sailSpeedBoostMult(true, 1.6)') - 2.76) < 1e-9
+  && S('sailSpeedBoostMult(false, 1)') === 1);
+check('加速演出はダッシュ単体でも控えめに出て、渦潮で最大になる',
+  S('sailBoostFxTarget(true, false)') === 0.55
+  && S('sailBoostFxTarget(false, true)') === 1
+  && S('sailBoostFxTarget(true, true)') === 1
+  && S('sailBoostFxTarget(false, false)') === 0
+  && sailing.includes('sailBoostFxTarget(sailShipDashingNow'));
 check('岩衝突で船体が傷む配線がある', sailing.includes('sailHullDamageForSpeed(Math.abs(sailSpeed))'));
 check('港で修理される配線がある', sailing.includes('港で船を修理した'));
 

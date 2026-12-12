@@ -41,7 +41,7 @@ check('ステージ9: 門はS字の仕切り壁の奥にある',
 const stage12 = read('js/maze-stage12.ts');
 const stage12Calls = [...stage12.matchAll(/spawnBossGate\(([^;]*?)\)/g)].map(m => m[1]);
 check('ステージ12: 門は各部屋の奥に置かれる',
-  stage12Calls.length > 0 && stage12Calls.every(args => args.includes('-lenZ + 1.3') || args.includes('-10.2')),
+  stage12Calls.length > 0 && stage12Calls.every(args => args.includes('-lenZ + 1.3') || args.includes('-9.4')),
   JSON.stringify(stage12Calls));
 
 const stage1416 = read('js/maze-stage14-16.ts');

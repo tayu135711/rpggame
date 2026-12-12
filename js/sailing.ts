@@ -1952,6 +1952,7 @@ interface SailChartTarget {
 }
 let sailChartTarget: SailChartTarget | null = null;
 let sailChartOpen = false;
+let sailChartPageAreaId = 1; // 海図のページ (1海域ずつめくる。2026/12/13)
 /** 海図のマーカー (描画とタップ判定で共用する。座標はキャンバスのCSSピクセル) */
 interface SailChartMarker {
   kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure' | 'bossRush' | 'infinite' | 'whirlpool';
@@ -2374,10 +2375,24 @@ function sailChartTargetPoint(
 
 /** 海図の4パネル配置 (キャンバスのCSSピクセル座標) */
 interface SailChartPanel { areaId: number; x: number; y: number; w: number; h: number; headerH: number }
-function sailChartLayout(w: number, h: number): SailChartPanel[] {
+function sailChartLayout(w: number, h: number, pageAreaId?: number): SailChartPanel[] {
   const gap = 8;
   // 2026/12/10 変更(段階開示): 海域名を大きく読めるようヘッダーを高くした
   const headerH = 30;
+  // 2026/12/13 変更: 海図は1海域ずつページをめくる方式。pageAreaId を
+  // 渡すとその海域のパネル1枚だけを中央に大きく返す (省略時は従来の4枚)。
+  if (pageAreaId !== undefined) {
+    const panelH = h - gap * 2;
+    const panelW = Math.min(w - gap * 2, (panelH - headerH) * 1.45);
+    return [{
+      areaId: pageAreaId,
+      x: Math.max(gap, (w - panelW) / 2),
+      y: gap,
+      w: panelW,
+      h: panelH,
+      headerH,
+    }];
+  }
   const panelW = (w - gap * (SAIL_AREAS.length + 1)) / SAIL_AREAS.length;
   const panelH = h - gap * 2;
   return SAIL_AREAS.map((area, i) => ({
@@ -2437,7 +2452,9 @@ function sailChartBuildMarkers(
     const isVisited = visited.has(port.stageNo);
     markers.push({
       kind: 'port', areaId: port.areaId, stageNo: port.stageNo, toAreaId: 0,
-      name: isVisited ? port.name : null,
+      // 2026/12/13 変更: 解放済みの島は名前を出し、タップでワープできる。
+      // 未解放の島は従来どおり名前を伏せる (そもそもマーカー自体出さない)
+      name: isVisited || stageUnlocked(port.stageNo) ? port.name : null,
       visited: isVisited, open: false, x, y, r: 8,
     });
   });
@@ -2652,7 +2669,7 @@ function sailChartBuildLabelItems(
   markers.forEach(m => {
     const rect = sailChartMapRect(panelOf(m.areaId));
     if (m.kind === 'port') {
-      if (!m.visited || !m.name) return;
+      if (!m.name) return; // 解放済み未発見も名前を出す (2026/12/13)
       // 狭い画面では島名も他のラベルと同じ10pxにする (置ける場所を確保するため)
       const fontPx = rect.w < 170 ? 10 : 11;
       const h = fontPx + 5;
@@ -3869,9 +3886,9 @@ function sailCanFastTravelTo(
   if (stageNo === 0) return true;
   const port = ports.find(p => p.stageNo === stageNo);
   if (!port) return false;
-  // 2026/12/07: ステージ順次解放の決定に合わせ、直接移動も解放済みの
-  // ステージの港に限る (発見済みでも未解放のステージへは飛べない)
-  if (isUnlocked && !isUnlocked(stageNo)) return false;
+  // 2026/12/13 変更(ユーザー要望): ワープの条件はステージ解放済みのみ。
+  // 未発見でも解放済みなら海図からタップで移動できる。未解放は不可。
+  if (isUnlocked) return isUnlocked(stageNo);
   return visited.has(stageNo) && isOpen(port.areaId);
 }
 
@@ -9448,10 +9465,8 @@ function sailDrawSeaChart(): void {
   if (!canvas) return;
   const cssW = canvas.clientWidth;
   if (cssW <= 0) return;
-  const gap = 8;
-  const headerH = 30;
-  const panelW = (cssW - gap * (SAIL_AREAS.length + 1)) / SAIL_AREAS.length;
-  const cssH = Math.round(panelW + headerH + gap * 2 + 8);
+  // 2026/12/13 変更: 1海域ずつのページ表示。画面の高さに収まる大きさにする
+  const cssH = Math.round(Math.max(230, Math.min(cssW * 0.62, (window.innerHeight || 600) * 0.56)));
   canvas.style.height = `${cssH}px`;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(cssW * dpr);
@@ -9459,7 +9474,7 @@ function sailDrawSeaChart(): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.scale(dpr, dpr);
-  const panels = sailChartLayout(cssW, cssH);
+  const panels = sailChartLayout(cssW, cssH, sailChartPageAreaId);
   const ship = sailChartShipState();
   // 今いる海域は開けた扱いにする (2026/12/10 段階開示。入場点でも付けているが、
   // 停泊港から開いた場合など経路によらずそろえる)
@@ -9475,11 +9490,11 @@ function sailDrawSeaChart(): void {
     () => typeof (window as any).isInfiniteIslandUnlocked === 'function' && (window as any).isInfiniteIslandUnlocked(),
     sailIsAreaRevealed,
     id => sailTreasureMapOwned(id)
-  );
+  ).filter(m => m.areaId === sailChartPageAreaId);
   // 2026/12/10 追加(実機指摘: 海図の文字が重なる): ラベル配置を重なり回避で決める。
   // めくる演出の毎フレーム再計算を避けるため、マーカーと大きさが同じ間は使い回す
   {
-    const cacheKey = `${cssW}x${cssH}|`
+    const cacheKey = `${cssW}x${cssH}|p${sailChartPageAreaId}|`
       // 船マーカーは6px刻みに丸める (航行中に毎フレーム配置を計算し直さないため)
       + sailChartMarkers.map(m => `${m.kind}${m.stageNo},${m.toAreaId},${m.visited ? 1 : 0},${m.open ? 1 : 0},${m.kind === 'ship' ? Math.round(m.x / 6) : Math.round(m.x)},${m.kind === 'ship' ? Math.round(m.y / 6) : Math.round(m.y)}`).join(';')
       + '|' + SAIL_AREAS.map(a => sailIsAreaRevealed(a.id) ? '1' : '0').join('');
@@ -9640,7 +9655,7 @@ function sailDrawSeaChart(): void {
   // 港 (島の形で描く)
   sailChartMarkers.filter(m => m.kind === 'port').forEach(m => {
     const port = portByNo(m.stageNo);
-    if (m.visited && port) {
+    if (m.name && port) {
       drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7,
         sailChartCssColor(port.sandColor), sailChartCssColor(port.landColor));
       // 島名ラベルは重なり回避の配置で後から描く (2026/12/10)
@@ -9921,6 +9936,18 @@ function sailDrawSeaChart(): void {
 });
 
 function sailUpdateChartFooter(): void {
+  // ページ表示 (2026/12/13): 海域名と前へ・次への有効状態
+  const pageLabel = document.getElementById('sea-chart-page-label');
+  if (pageLabel) {
+    const revealed = sailIsAreaRevealed(sailChartPageAreaId);
+    pageLabel.textContent = revealed
+      ? `${sailAreaById(sailChartPageAreaId).name}（${sailChartPageAreaId} / ${SAIL_AREAS.length}）`
+      : `？（${sailChartPageAreaId} / ${SAIL_AREAS.length}）`;
+  }
+  const prevBtn = document.getElementById('btn-sea-chart-prev') as HTMLButtonElement | null;
+  const nextBtn = document.getElementById('btn-sea-chart-next') as HTMLButtonElement | null;
+  if (prevBtn) prevBtn.disabled = sailChartPageAreaId <= 1;
+  if (nextBtn) nextBtn.disabled = sailChartPageAreaId >= SAIL_AREAS.length;
   const label = document.getElementById('sea-chart-target-label');
   const clearBtn = document.getElementById('btn-sea-chart-clear') as HTMLButtonElement | null;
   const fastBtn = document.getElementById('btn-sea-chart-fasttravel') as HTMLButtonElement | null;
@@ -9929,9 +9956,9 @@ function sailUpdateChartFooter(): void {
   const canFast = !!target && target.kind === 'port' && sailFastTravelEligible(target.stageNo);
   if (label) {
     if (!target) {
-      label.textContent = '島やゲートをタップすると、行き先の目印になるよ';
+      label.textContent = '解放済みの島をタップすると、その港へワープできるよ';
     } else if (target.kind === 'port' && !canFast) {
-      label.textContent = `行き先：${target.name}（見つけていない島へは直接移動できないよ）`;
+      label.textContent = `行き先：${target.name}（解放していない島へはワープできないよ）`;
     } else if (canFast && sailIsAtPort(target.stageNo)) {
       label.textContent = `行き先：${target.name}（船はこの港にいるよ）`;
     } else {
@@ -9952,6 +9979,8 @@ function openSeaChart(): void {
     return;
   }
   sailChartOpen = true;
+  // 2026/12/13 変更: いまいる海域のページから開く
+  sailChartPageAreaId = sailChartShipState().areaId;
   // 2026/12/08 追加(音): 海図を開く紙の音 (効果音ラボ「紙を広げる」)
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.page === 'function') (window as any).SFX.page();
   // 開いている上陸確認が海図に重ならないよう閉じる (閉じた後は海図を閉じた時点で再度尋ねる)
@@ -10022,6 +10051,15 @@ function sailChartCanvasTap(clientX: number, clientY: number): void {
   if (!best) return;
   const target = sailChartTargetFromMarker(best);
   if (!target) return;
+  // 2026/12/13 変更(ユーザー要望): 解放済みの島をタップしたら
+  // そのままワープの確認を出す (行き先の目印+ボタンはゲート等に残す)
+  if (target.kind === 'port' && sailFastTravelEligible(target.stageNo)
+    && !sailIsAtPort(target.stageNo)) {
+    sailChartTarget = target;
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    sailFastTravelToPort(target.stageNo);
+    return;
+  }
   const same = sailChartTarget
     && sailChartTarget.kind === target.kind
     && sailChartTarget.stageNo === target.stageNo
@@ -10109,6 +10147,7 @@ function getSailLayout(): any {
 /** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台)。中身を書き換えられないよう複製を返す */
 (window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers.map(m => ({ ...m }));
 (window as any).getSailChartTarget = (): SailChartTarget | null => sailChartTarget;
+(window as any).getSailChartPageAreaId = (): number => sailChartPageAreaId;
 (window as any).getSailNextObjectiveStageNo = (): number | null => sailNextObjectiveStageNo(
   SAIL_PORT_NOS,
   sailIsStageUnlocked,
@@ -10212,6 +10251,29 @@ if (btnSeaChartFastTravelEl) {
     e.stopPropagation();
     if (sailChartTarget && sailChartTarget.kind === 'port') {
       sailFastTravelToPort(sailChartTarget.stageNo);
+    }
+  });
+}
+// 2026/12/13 追加: 海図のページめくり (前へ・次へ)
+const btnSeaChartPrevEl = document.getElementById('btn-sea-chart-prev');
+if (btnSeaChartPrevEl) {
+  btnSeaChartPrevEl.addEventListener('click', e => {
+    e.stopPropagation();
+    if (sailChartPageAreaId > 1) {
+      sailChartPageAreaId--;
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).page === 'function') (SFX as any).page();
+      sailDrawSeaChart();
+    }
+  });
+}
+const btnSeaChartNextEl = document.getElementById('btn-sea-chart-next');
+if (btnSeaChartNextEl) {
+  btnSeaChartNextEl.addEventListener('click', e => {
+    e.stopPropagation();
+    if (sailChartPageAreaId < SAIL_AREAS.length) {
+      sailChartPageAreaId++;
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).page === 'function') (SFX as any).page();
+      sailDrawSeaChart();
     }
   });
 }

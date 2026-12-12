@@ -146,20 +146,23 @@ check('行き先: 拠点の島は港の船着き場',
   })()`) === true);
 
 /* ================= 海図マーカー ================= */
-check('海図: 未発見の港は名前なし、発見済みは名前つき',
+check('海図: 未解放の港は名前なし、解放済み・発見済みは名前つき',
   S(`(() => {
     const panels = sailChartLayout(800, 240);
-    const markers = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 2, { areaId: 1, x: 0, z: 0 });
+    const markers = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 2, { areaId: 1, x: 0, z: 0 }, n => n <= 1);
     const p1 = markers.find(m => m.kind === 'port' && m.stageNo === 1);
     const p2 = markers.find(m => m.kind === 'port' && m.stageNo === 2);
-    return p1.name === 'ケーキのしま' && p2.name === null && p2.visited === false;
+    // 解放済み未発見 (2) は名前つきでワープできる (2026/12/13)
+    const markers2 = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 2, { areaId: 1, x: 0, z: 0 }, n => n <= 2);
+    const p2b = markers2.find(m => m.kind === 'port' && m.stageNo === 2);
+    return p1.name === 'ケーキのしま' && !p2 && p2b.name !== null && p2b.visited === false;
   })()`) === true);
 check('海図: ステージ11は姿が見えるまで出さない',
   S(`(() => {
     const panels = sailChartLayout(800, 240);
     const hidden = sailChartBuildMarkers(panels, new Set(), false, () => true, { areaId: 1, x: 0, z: 0 });
-    const shown = sailChartBuildMarkers(panels, new Set(), true, () => true, { areaId: 1, x: 0, z: 0 });
-    return !hidden.some(m => m.stageNo === 11) && shown.some(m => m.stageNo === 11 && m.name === null);
+    const shown = sailChartBuildMarkers(panels, new Set(), true, () => true, { areaId: 1, x: 0, z: 0 }, n => n <= 11);
+    return !hidden.some(m => m.stageNo === 11) && shown.some(m => m.stageNo === 11 && m.name !== null);
   })()`) === true);
 check('海図: 未解放ステージの港は出さない・未開海域のゲート名は伏せる',
   S(`(() => {

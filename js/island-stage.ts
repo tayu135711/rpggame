@@ -723,7 +723,7 @@ function restoreIslandPlayerCookingAnimation(): void {
 function playIslandPlayerCookingAnimation(): boolean {
   const player = window.islandPlayer;
   const userData = player?.userData;
-  if (!player || !userData?.armL || !userData?.armR || !userData?.headGroup) return false;
+  if (!player || !userData?.headGroup) return false;
   if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
   restoreIslandPlayerCookingAnimation();
   const pot = createIslandCookingPot();
@@ -752,7 +752,7 @@ function playIslandPlayerCookingAnimation(): boolean {
     chefApron,
     eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
   };
-  player.rotation.y = 0;
+  player.rotation.y = 0; // 正面(+z)を島カメラへ向けて料理する姿を見せる
   return true;
 }
 
@@ -794,17 +794,17 @@ window.playIslandPlayerCookingAnimation = playIslandPlayerCookingAnimation;
 function playIslandPlayerEatingAnimation(): boolean {
   const player = window.islandPlayer;
   const userData = player?.userData;
-  if (!player || !userData?.armL || !userData?.armR || !userData?.headGroup) return false;
+  if (!player || !userData?.headGroup) return false;
   if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
   const food = createIslandMealFood();
   player.add(food);
   islandPlayerEatAnimation = {
     player,
     startedAt: performance.now(),
-    leftPosition: [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z],
-    leftRotation: [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z],
-    rightPosition: [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z],
-    rightRotation: [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z],
+    leftPosition: userData.armL ? [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z] : [0, 0, 0],
+    leftRotation: userData.armL ? [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z] : [0, 0, 0],
+    rightPosition: userData.armR ? [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z] : [0, 0, 0],
+    rightRotation: userData.armR ? [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z] : [0, 0, 0],
     headRotation: [userData.headGroup.rotation.x, userData.headGroup.rotation.y, userData.headGroup.rotation.z],
     playerRotation: [player.rotation.x, player.rotation.y, player.rotation.z],
     cameraFov: islandCamera.fov,
@@ -814,6 +814,7 @@ function playIslandPlayerEatingAnimation(): boolean {
   };
   // 固定ポーズとGLTFの待機アニメーションが同じ腕を同時に動かすと、手が交差する。
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
+  // 主人公モデルの正面はローカル+z。島カメラは+z側にあるため rotation.y=0 でカメラを向く。
   player.rotation.y = 0;
   return true;
 }
@@ -824,10 +825,9 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const { player } = animation;
   const userData = player.userData;
   const restore = () => {
-    userData.armL.position.set(...animation.leftPosition);
-    userData.armL.rotation.set(...animation.leftRotation);
-    userData.armR.position.set(...animation.rightPosition);
-    userData.armR.rotation.set(...animation.rightRotation);
+    if (userData.armL) { userData.armL.position.set(...animation.leftPosition); userData.armL.rotation.set(...animation.leftRotation); }
+    if (userData.armR) { userData.armR.position.set(...animation.rightPosition); userData.armR.rotation.set(...animation.rightRotation); }
+    if ((animation as any).playerBaseY !== undefined) player.position.y = (animation as any).playerBaseY;
     userData.headGroup.rotation.set(...animation.headRotation);
     player.rotation.set(...animation.playerRotation);
     if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
@@ -852,116 +852,88 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     const clamped = Math.max(0, Math.min(1, t));
     return clamped * clamped * (3 - 2 * clamped);
   };
-  const mix = (from: number | undefined, to: number | undefined, t: number) => (from ?? 0) + ((to ?? 0) - (from ?? 0)) * smooth(t);
-  type ArmPose = { leftPosition: number[]; leftRotation: number[]; rightPosition: number[]; rightRotation: number[]; headRotation: number[] };
+  const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
+  const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionScale = reducedMotion ? 0.3 : 1;
 
-  // 食事開始時から両手を合わせず、右手で食べ物を取りに行く姿勢にする。
-  // 旧ポーズはブロック型主人公の腕ボーンと合わず、手が交差して見えていた。
-  const prayer: ArmPose = {
-    leftPosition: [-0.34, 0.58, 0.04],
-    leftRotation: [-0.18, 0.06, 0.18],
-    rightPosition: [0.27, 0.70, 0.16],
-    rightRotation: [-0.62, -0.10, -0.10],
-    headRotation: [animation.headRotation[0] + 0.10, animation.headRotation[1], animation.headRotation[2]],
-  };
+  // 食べるモーション刷新(2026/12/12): 手に取る→口へ運ぶ→かむ→もう一口→飲み込む→満足。
+  // 食べ物の位置を先に決め、両手は食べ物を下から支える位置へ追従する(手と食べ物が合う)。
+  // 口の高さは形態ごとに合わせる。腕のない形態(いちごスライム)は食べ物と体の動きだけで表す。
+  const form = userData.heroForm || 'human';
+  const mouthY = form === 'slime' ? 0.52 : form === 'golem' ? 0.82 : form === 'ghost' ? 0.62 : 1.14;
+  const holdY = mouthY - 0.44;
+  const holdZ = 0.5;
+  const mouthZ = 0.37;
 
-  // 自然な食事動作(右手でおにぎりを口元へ運び、左手は胸元に自然に添える)
-  const tasting: ArmPose = {
-    leftPosition: [-0.22, 0.65, 0.15],
-    leftRotation: [-0.42, 0.08, 0.14],
-    rightPosition: [0.18, 0.74, 0.22],
-    rightRotation: [-0.85, -0.12, -0.12],
-    headRotation: [animation.headRotation[0] + 0.04, animation.headRotation[1], animation.headRotation[2]],
-  };
+  // 食べ物の軌跡: 持つ(0-500)→口へ(500-1050)→かむ(1050-1650、少し下げる)
+  // →もう一口(1650-2250)→飲み込む(2250-2600、下げる)→満足(2600-3200、消える)
+  let foodY = holdY;
+  let foodZ = holdZ;
+  let lift = 0; // 0=持つ高さ 1=口元
+  if (elapsed < 500) lift = 0;
+  else if (elapsed < 1050) lift = smooth((elapsed - 500) / 550);
+  else if (elapsed < 1650) lift = 1 - 0.35 * smooth((elapsed - 1200) / 450);
+  else if (elapsed < 2250) lift = 0.65 + 0.35 * smooth((elapsed - 1650) / 400);
+  else if (elapsed < 2600) lift = 1 - smooth((elapsed - 2250) / 350);
+  else lift = 0;
+  foodY = holdY + (mouthY - holdY) * lift;
+  foodZ = holdZ + (mouthZ - holdZ) * lift;
+  // 持つ間と運ぶ間は小さく揺れて「手に取っている」感じを出す
+  foodY += Math.sin(elapsed / 160) * 0.012 * motionScale;
 
-  const resting: ArmPose = {
-    leftPosition: animation.leftPosition,
-    leftRotation: animation.leftRotation,
-    rightPosition: animation.rightPosition,
-    rightRotation: animation.rightRotation,
-    headRotation: animation.headRotation,
-  };
+  const chewing = (elapsed >= 1150 && elapsed < 1650) || (elapsed >= 2050 && elapsed < 2400);
+  const swallowing = elapsed >= 2400 && elapsed < 2750;
+  const satisfied = elapsed >= 2600;
+  // かじると段階的に小さくなる(1口目・2口目)
+  const bite1 = smooth((elapsed - 1080) / 180);
+  const bite2 = smooth((elapsed - 1980) / 180);
+  const foodScale = Math.max(0.02, 1 - bite1 * 0.34 - bite2 * 0.4);
+  animation.food.visible = elapsed < 2620;
+  animation.food.position.set(0, foodY, foodZ);
+  animation.food.rotation.set(-0.25 * lift, Math.sin(elapsed / 300) * 0.08, 0);
+  animation.food.scale.setScalar(foodScale);
 
-  let poseT = 0;
-  let fromPose: ArmPose = resting;
-  let toPose: ArmPose = prayer;
-  let chewHeadOffset = 0;
-
-  if (elapsed < 650) {
-    // 0〜650ms: 祈りのポーズへ移行
-    poseT = elapsed / 650;
-    fromPose = resting;
-    toPose = prayer;
-  } else if (elapsed < 1200) {
-    // 650〜1200ms: 感謝の合掌を保つ(ごく静かな呼吸の揺れ)
-    poseT = 1;
-    fromPose = prayer;
-    toPose = prayer;
-    chewHeadOffset = Math.sin((elapsed - 650) / 280) * 0.008;
-  } else if (elapsed < 1650) {
-    // 1200〜1650ms: おにぎりを口元へ運ぶ
-    poseT = (elapsed - 1200) / 450;
-    fromPose = prayer;
-    toPose = tasting;
-  } else if (elapsed < 2400) {
-    // 1650〜2400ms: 口元で味わう・もぐもぐ(滑らかな首の縦揺れ)
-    poseT = 1;
-    fromPose = tasting;
-    toPose = tasting;
-    const chewP = (elapsed - 1650) / 110;
-    chewHeadOffset = Math.sin(chewP) * 0.024;
-  } else {
-    // 2400〜3200ms: ごちそうさま、元の姿勢へ戻る
-    poseT = (elapsed - 2400) / (duration - 2400);
-    fromPose = tasting;
-    toPose = resting;
-  }
-
-  const applyPosition = (object: any, from: number[], target: number[]) => {
-    object.position.set(
-      mix(from[0], target[0], poseT),
-      mix(from[1], target[1], poseT),
-      mix(from[2], target[2], poseT)
+  // 両手: 基準姿勢から、食べ物を支える位置へ。満足時は両手を上げて喜ぶ。
+  const celebrate = satisfied ? Math.sin(Math.PI * smooth((elapsed - 2600) / 600)) * motionScale : 0;
+  const handT = elapsed < 350 ? smooth(elapsed / 350) : elapsed >= 2950 ? 1 - smooth((elapsed - 2950) / 250) : 1;
+  const placeArm = (arm: any, basePos: number[], baseRot: number[]) => {
+    if (!arm) return;
+    const side = (basePos[0] ?? 0) >= 0 ? 1 : -1;
+    const targetX = side * 0.17;
+    const targetY = foodY - 0.1 + celebrate * 0.55;
+    const targetZ = foodZ - 0.04;
+    arm.position.set(
+      mix(basePos[0] ?? 0, targetX, handT),
+      mix(basePos[1] ?? 0, targetY, handT),
+      mix(basePos[2] ?? 0, targetZ, handT)
+    );
+    arm.rotation.set(
+      mix(baseRot[0] ?? 0, -1.05 - celebrate * 1.2, handT),
+      mix(baseRot[1] ?? 0, 0, handT),
+      mix(baseRot[2] ?? 0, side * (0.22 + celebrate * 0.5), handT)
     );
   };
-  const applyRotation = (object: any, from: number[], target: number[]) => {
-    object.rotation.set(
-      mix(from[0], target[0], poseT),
-      mix(from[1], target[1], poseT),
-      mix(from[2], target[2], poseT)
-    );
-  };
+  placeArm(userData.armL, animation.leftPosition, animation.leftRotation);
+  placeArm(userData.armR, animation.rightPosition, animation.rightRotation);
 
-  applyPosition(userData.armL, fromPose.leftPosition, toPose.leftPosition);
-  applyPosition(userData.armR, fromPose.rightPosition, toPose.rightPosition);
-  applyRotation(userData.armL, fromPose.leftRotation, toPose.leftRotation);
-  applyRotation(userData.armR, fromPose.rightRotation, toPose.rightRotation);
-
+  // 頭: 食べ物を見てうなずき、かむ間はもぐもぐ、飲み込むとき少し上を向き、満足で首をかしげる
+  const chewBob = chewing ? Math.abs(Math.sin((elapsed % 500) / 500 * Math.PI * 3)) * 0.07 * motionScale : 0;
+  const nod = lift * 0.14 + (elapsed < 500 ? smooth(elapsed / 500) * 0.1 : 0);
+  const swallowTilt = swallowing ? -0.16 * Math.sin(Math.PI * smooth((elapsed - 2400) / 350)) : 0;
   userData.headGroup.rotation.set(
-    mix(fromPose.headRotation[0], toPose.headRotation[0], poseT) + chewHeadOffset,
+    animation.headRotation[0] + nod + chewBob + swallowTilt - celebrate * 0.08,
     animation.headRotation[1],
-    animation.headRotation[2]
+    animation.headRotation[2] + celebrate * 0.14
   );
+  // 体: かむ間は小さく弾み、満足で跳ねる(腕のない形態でも食べている感じが出る)
+  const baseY = (animation as any).playerBaseY ?? ((animation as any).playerBaseY = player.position.y);
+  const chewBounce = chewing ? Math.abs(Math.sin(elapsed / 95)) * 0.02 * motionScale : 0;
+  player.position.y = baseY + chewBounce + celebrate * 0.16;
+  if (elapsed >= duration - 1) player.position.y = baseY;
 
-  // 目の開閉: 祈り中(目を閉じて感謝)と、もぐもぐ時(嬉しそうに目を細める)
-  const eyesClosed = (elapsed >= 250 && elapsed < 1250) || (elapsed >= 1800 && elapsed < 2350);
+  const eyesClosed = chewing || satisfied;
   if (userData.openEyes) userData.openEyes.visible = eyesClosed ? false : animation.eyes.open;
   if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed ? true : animation.eyes.blink;
-
-  // 食べ物(おにぎり): 右手の動きに合わせて口元へ自然に届く
-  const foodProgress = Math.max(0, Math.min(1, (elapsed - 1200) / 450));
-  animation.food.visible = elapsed >= 1200 && elapsed < 2350;
-  // 右手(X:0.18〜0.12, Y:0.70〜0.80, Z:0.25〜0.32)にしっかり持たせる
-  animation.food.position.set(
-    0.20 - foodProgress * 0.10,
-    0.68 + foodProgress * 0.12,
-    0.26 + foodProgress * 0.08
-  );
-
-  // ひとくちかじると小さくなる
-  const biteProgress = Math.max(0, Math.min(1, (elapsed - 1700) / 400));
-  const biteScale = elapsed >= 1700 ? Math.max(0.02, 1 - biteProgress * 0.7) : 1;
-  animation.food.scale.setScalar(biteScale);
 }
 window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 

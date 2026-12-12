@@ -56,14 +56,14 @@ console.log('\n[trial-button] 説明文に重ならない配置');
   check('アクションバーは狭い幅で折り返す', /flex-wrap:\s*wrap/.test(footerRule));
 }
 {
-  // スマホ横持ち (高さ390/360px) でフッターが画面外へ押し出されないこと。
-  // 詳細ペイン全体をスクロールさせず、本文だけを流してフッターを残す。
+  // 高さが足りない画面でフッターが画面外へ押し出されないこと。
+  // 2026/12/12 変更(実機指摘): 詳細ペイン自体を縦スクロールにし、出発バーを
+  // 下部固定にした(PCの高さ720px級でも出発ボタンが見える形)。
   const paneRule = cssRule('#stage-detail-pane');
-  // 2026/12/12 変更(実機指摘・出発ボタンが見えない): ペイン自体を縦スクロールにし、
-  // 出発バーを下部固定する形へ変わったため、期待値もそちらへ合わせる
-  check('詳細ペインは縦スクロールし、出発バーは下部固定で常に見える',
-    /overflow-y:\s*auto/.test(paneRule)
-    && /#stage-preview-footer \{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css), paneRule);
+  const footerRule2 = cssRule('#stage-preview-footer');
+  check('詳細ペインは縦スクロールし、出発バーは下部固定 (フッターが画面外へ出ない)',
+    /overflow-y:\s*auto/.test(paneRule) && /overflow-x:\s*hidden/.test(paneRule)
+    && /position:\s*sticky/.test(footerRule2) && /bottom:\s*0/.test(footerRule2), paneRule);
   const bodyRule = cssRule('#stage-preview-body');
   check('本文だけがスクロールする', /overflow-y:\s*auto/.test(bodyRule) && /min-height:\s*calc\(1\.65em \* 3/.test(bodyRule), bodyRule);
   check('スマホ横持ちではペイン内スクロールでも出発バーが固定される',

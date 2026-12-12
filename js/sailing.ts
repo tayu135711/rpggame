@@ -558,16 +558,27 @@ let sailSalvageRaf = 0;
 let sailSalvageLastTs = 0;
 interface SailSalvageEls {
   overlay: HTMLElement;
+  panel: HTMLElement;
+  scene: HTMLElement;
   chest: HTMLElement;
+  rope: HTMLElement;
+  ropeBroken: HTMLElement;
+  winch: HTMLElement;
+  waveShape: HTMLElement;
+  splash: HTMLElement;
   depthFill: HTMLElement;
   depthText: HTMLElement;
   tensionFill: HTMLElement;
+  tensionNeedle: HTMLElement;
   wave: HTMLElement;
   assist: HTMLElement;
   status: HTMLElement;
   hold: HTMLElement;
+  holdLabel: HTMLElement;
   retry: HTMLElement;
 }
+let sailSalvageWinchDeg = 0;
+let sailSalvageSplashUntil = 0;
 let sailSalvageEls: SailSalvageEls | null = null;
 
 function sailSalvageSfx(name: string): void {
@@ -580,20 +591,86 @@ function sailSalvageBuildDom(): SailSalvageEls {
   if (!overlay) {
     overlay = document.createElement('div');
     overlay.id = 'sail-salvage-overlay';
+    // 2026/12/12 見た目改善: 海の断面シーン(船・ウィンチ・ロープ・宝箱・海底)で
+    // 巻く/張る/波/切断の状態が一目で分かる形にした。数値・判定は不変。
     overlay.innerHTML = `
-      <div class="sail-salvage-panel">
+      <div class="sail-salvage-panel" id="sail-salvage-panel">
         <div class="sail-salvage-title">お宝引き上げ</div>
-        <div class="sail-salvage-hint">おして まくと 宝箱が上がるよ。ロープの張りが赤に近づいたら離そう。波の予告が出たら緩めてね。</div>
+        <div class="sail-salvage-hint">長押しで巻くと宝箱が上がるよ。ロープが赤く張ったら離そう。波の予告が出たら緩めてね。</div>
         <div class="sail-salvage-assist" id="sail-salvage-assist" style="display:none">ゆっくり引き上げ中（補助：張りの上限が緩んで、波の跳ねも弱いよ）</div>
-        <div class="sail-salvage-wave" id="sail-salvage-wave" style="visibility:hidden">波がくる！</div>
-        <div class="sail-salvage-track"><div class="sail-salvage-chest" id="sail-salvage-chest">宝箱</div></div>
+        <div class="sail-salvage-scene" id="sail-salvage-scene">
+          <svg class="sail-salvage-svg" viewBox="0 0 480 210" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <defs>
+              <linearGradient id="salvage-sea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#2e8fd6"/><stop offset="0.55" stop-color="#1663a8"/><stop offset="1" stop-color="#0b3d6e"/>
+              </linearGradient>
+              <linearGradient id="salvage-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#bfe9ff"/><stop offset="1" stop-color="#e8f8ff"/>
+              </linearGradient>
+            </defs>
+            <rect x="0" y="0" width="480" height="62" fill="url(#salvage-sky)"/>
+            <circle cx="52" cy="26" r="14" fill="#ffd95e"/>
+            <g fill="#ffffff" opacity="0.9"><ellipse cx="120" cy="22" rx="30" ry="9"/><ellipse cx="392" cy="16" rx="36" ry="10"/></g>
+            <rect x="0" y="62" width="480" height="148" fill="url(#salvage-sea)"/>
+            <g fill="#ffffff" opacity="0.10"><polygon points="90,62 130,62 90,210 40,210"/><polygon points="300,62 330,62 310,210 270,210"/></g>
+            <path class="salvage-surface" d="M-40 62 q15 -7 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 L520 74 L-40 74 Z" fill="#7cc7f2" opacity="0.85"/>
+            <g class="salvage-bubbles" fill="#dff4ff">
+              <circle cx="96" cy="180" r="3.4"/><circle cx="112" cy="150" r="2.4"/><circle cx="368" cy="168" r="3"/><circle cx="386" cy="132" r="2.2"/><circle cx="150" cy="196" r="2.6"/><circle cx="330" cy="192" r="2.8"/>
+            </g>
+            <g fill="#0a2f52" opacity="0.55">
+              <path d="M30 128 q14 -8 28 0 q-14 8 -28 0 Z"/><polygon points="58,128 68,120 68,136"/>
+              <path d="M404 104 q12 -7 24 0 q-12 7 -24 0 Z"/><polygon points="428,104 437,97 437,111"/>
+            </g>
+            <path d="M0 210 L0 196 q60 -12 120 -4 q70 9 130 2 q80 -9 140 0 q50 7 90 0 L480 210 Z" fill="#c9a86a"/>
+            <g stroke="#2e8b57" stroke-width="4" fill="none" stroke-linecap="round">
+              <path d="M44 200 q-6 -18 2 -30"/><path d="M60 202 q6 -14 -2 -26"/><path d="M424 200 q-6 -18 2 -30"/><path d="M440 202 q6 -14 -2 -26"/>
+            </g>
+            <g id="sail-salvage-wave-shape" class="salvage-wave-shape">
+              <path d="M0 62 q26 -44 58 -34 q-16 4 -18 18 q14 -12 26 -4 q-20 6 -22 20 Z" fill="#1b74c4" stroke="#dff4ff" stroke-width="3"/>
+            </g>
+            <g class="salvage-ship">
+              <path d="M186 58 L294 58 L278 78 L202 78 Z" fill="#8a5a2b" stroke="#2b1810" stroke-width="3"/>
+              <rect x="196" y="50" width="88" height="10" rx="3" fill="#a9743f" stroke="#2b1810" stroke-width="2.5"/>
+              <rect x="236" y="6" width="6" height="46" fill="#6b4423"/>
+              <path d="M242 8 L282 44 L242 44 Z" fill="#fff7e0" stroke="#2b1810" stroke-width="2.5"/>
+              <path d="M236 12 L206 42 L236 42 Z" fill="#ffe9b8" stroke="#2b1810" stroke-width="2.5"/>
+              <polygon points="242,6 262,11 242,17" fill="#f05b57"/>
+            </g>
+            <line id="sail-salvage-rope" x1="240" y1="56" x2="240" y2="170" stroke="#e8d9b0" stroke-width="3.5" stroke-linecap="round"/>
+            <g id="sail-salvage-rope-broken" style="display:none" stroke="#e8d9b0" stroke-width="3.5" stroke-linecap="round">
+              <path d="M240 56 q6 26 -4 44" fill="none"/><path d="M240 150 q-8 18 2 30" fill="none"/>
+            </g>
+            <g id="sail-salvage-winch">
+              <circle cx="240" cy="52" r="11" fill="#5b3a1e" stroke="#2b1810" stroke-width="2.5"/>
+              <g stroke="#e8d9b0" stroke-width="3" stroke-linecap="round"><line x1="240" y1="43" x2="240" y2="61"/><line x1="231" y1="52" x2="249" y2="52"/></g>
+              <circle cx="240" cy="52" r="3.4" fill="#ffd95e"/>
+            </g>
+            <g id="sail-salvage-chest">
+              <ellipse cx="0" cy="26" rx="30" ry="7" fill="#062a4a" opacity="0.35"/>
+              <rect x="-27" y="-6" width="54" height="30" rx="5" fill="#a9743f" stroke="#2b1810" stroke-width="3"/>
+              <path d="M-27 -4 a27 15 0 0 1 54 0 Z" fill="#c08b4e" stroke="#2b1810" stroke-width="3"/>
+              <rect x="-27" y="-8" width="54" height="6" fill="#ffd95e" stroke="#2b1810" stroke-width="2"/>
+              <rect x="-6" y="-16" width="12" height="38" fill="#ffd95e" stroke="#2b1810" stroke-width="2"/>
+              <circle cx="0" cy="2" r="6" fill="#f5b301" stroke="#2b1810" stroke-width="2.5"/>
+              <circle cx="0" cy="2" r="2.2" fill="#2b1810"/>
+            </g>
+            <g id="sail-salvage-splash" class="salvage-splash" fill="#eaf7ff">
+              <circle cx="214" cy="58" r="4"/><circle cx="232" cy="48" r="3"/><circle cx="252" cy="46" r="3.6"/><circle cx="268" cy="56" r="3"/><circle cx="240" cy="40" r="2.6"/>
+            </g>
+            <text x="466" y="80" text-anchor="end" class="salvage-sea-label">海面</text>
+          </svg>
+          <div class="sail-salvage-wave" id="sail-salvage-wave" style="visibility:hidden">波がくる！ 緩めて！</div>
+        </div>
         <div class="sail-salvage-label">深さ <span id="sail-salvage-depth-text"></span></div>
         <div class="sail-salvage-bar"><div class="sail-salvage-fill sail-salvage-depth-fill" id="sail-salvage-depth-fill"></div></div>
-        <div class="sail-salvage-label">ロープの張り</div>
-        <div class="sail-salvage-bar sail-salvage-tension-bar"><div class="sail-salvage-fill sail-salvage-tension-fill" id="sail-salvage-tension-fill"></div></div>
+        <div class="sail-salvage-label">ロープの張り <span class="sail-salvage-tension-note">赤いところまで張ると切れるよ</span></div>
+        <div class="sail-salvage-bar sail-salvage-tension-bar">
+          <div class="sail-salvage-fill sail-salvage-tension-fill" id="sail-salvage-tension-fill"></div>
+          <div class="sail-salvage-tension-needle" id="sail-salvage-tension-needle"></div>
+        </div>
         <div class="sail-salvage-status" id="sail-salvage-status"></div>
         <div class="sail-salvage-buttons">
-          <button type="button" class="btn sail-salvage-hold" id="sail-salvage-hold">おして まく</button>
+          <button type="button" class="btn sail-salvage-hold" id="sail-salvage-hold"><span id="sail-salvage-hold-label">おして まく</span><span class="sail-salvage-hold-sub">長押し／スペース</span></button>
           <button type="button" class="btn" id="sail-salvage-retry" style="display:none">もういちど</button>
           <button type="button" class="btn" id="sail-salvage-cancel">やめる</button>
         </div>
@@ -610,14 +687,23 @@ function sailSalvageBuildDom(): SailSalvageEls {
   const q = (sel: string) => overlay!.querySelector(sel) as HTMLElement;
   return {
     overlay,
+    panel: q('#sail-salvage-panel'),
+    scene: q('#sail-salvage-scene'),
     chest: q('#sail-salvage-chest'),
+    rope: q('#sail-salvage-rope'),
+    ropeBroken: q('#sail-salvage-rope-broken'),
+    winch: q('#sail-salvage-winch'),
+    waveShape: q('#sail-salvage-wave-shape'),
+    splash: q('#sail-salvage-splash'),
     depthFill: q('#sail-salvage-depth-fill'),
     depthText: q('#sail-salvage-depth-text'),
     tensionFill: q('#sail-salvage-tension-fill'),
+    tensionNeedle: q('#sail-salvage-tension-needle'),
     wave: q('#sail-salvage-wave'),
     assist: q('#sail-salvage-assist'),
     status: q('#sail-salvage-status'),
     hold: q('#sail-salvage-hold'),
+    holdLabel: q('#sail-salvage-hold-label'),
     retry: q('#sail-salvage-retry'),
   };
 }
@@ -628,13 +714,44 @@ function sailSalvageRender(): void {
   const els = sailSalvageEls;
   const depthRatio = Math.max(0, Math.min(1, st.progress / st.diff.depth));
   els.depthFill.style.width = `${Math.round(depthRatio * 100)}%`;
-  els.depthText.textContent = `あと ${Math.max(0, Math.ceil(st.diff.depth - st.progress))}`;
+  els.depthText.textContent = `あと ${Math.max(0, Math.ceil(st.diff.depth - st.progress))}m`;
   const limit = sailSalvageLimit(st);
   const tensionRatio = Math.max(0, Math.min(1, st.tension / limit));
   els.tensionFill.style.width = `${Math.round(tensionRatio * 100)}%`;
   els.tensionFill.classList.toggle('is-danger', st.tension >= limit * 0.9);
-  els.chest.style.bottom = `${Math.round(depthRatio * 82)}%`;
-  els.wave.style.visibility = st.waveWarning && st.status === 'playing' ? 'visible' : 'hidden';
+  els.tensionNeedle.style.left = `${Math.round(tensionRatio * 100)}%`;
+  // 宝箱は海底(178)から海面(84)へ。張りが強いほど小刻みに震える
+  const now = performance.now();
+  const shake = st.status === 'playing' ? Math.max(0, tensionRatio - 0.55) * 5 : 0;
+  const sway = Math.sin(now / 420) * 2.2 + (shake ? Math.sin(now / 34) * shake : 0);
+  const chestY = st.status === 'failed' ? 178 : 178 - depthRatio * 94;
+  els.chest.setAttribute('transform', `translate(${240 + sway} ${chestY}) rotate(${Math.sin(now / 520) * 2.4})`);
+  els.chest.classList.toggle('is-sunk', st.status === 'failed');
+  els.rope.style.display = st.status === 'failed' ? 'none' : '';
+  els.ropeBroken.style.display = st.status === 'failed' ? '' : 'none';
+  els.rope.setAttribute('x2', String(240 + sway));
+  els.rope.setAttribute('y2', String(chestY - 18));
+  // ロープは張るほど赤く太くなる
+  const ropeColor = tensionRatio >= 0.9 ? '#f05b57' : tensionRatio >= 0.65 ? '#f59e0b' : '#e8d9b0';
+  els.rope.setAttribute('stroke', ropeColor);
+  els.rope.setAttribute('stroke-width', String(3.5 + tensionRatio * 1.6));
+  if (sailSalvageHolding && st.status === 'playing') sailSalvageWinchDeg = (sailSalvageWinchDeg + 9) % 360;
+  els.winch.setAttribute('transform', `rotate(${sailSalvageWinchDeg} 240 52)`);
+  // 波の予告: 大波が右から迫る(残り時間で位置が決まる)
+  const warning = st.waveWarning && st.status === 'playing';
+  els.wave.style.visibility = warning ? 'visible' : 'hidden';
+  if (warning) {
+    const t = Math.max(0, Math.min(1, 1 - st.waveTimer / SAIL_SALVAGE_WAVE_WARNING_SEC));
+    els.waveShape.setAttribute('transform', `translate(${430 - t * 150} 0)`);
+    els.waveShape.style.opacity = String(0.35 + t * 0.65);
+  } else {
+    els.waveShape.style.opacity = '0';
+  }
+  els.splash.classList.toggle('is-on', now < sailSalvageSplashUntil || st.status === 'success');
+  els.panel.classList.toggle('is-danger', st.status === 'playing' && st.tension >= limit * 0.9);
+  els.panel.classList.toggle('is-failed', st.status === 'failed');
+  els.panel.classList.toggle('is-success', st.status === 'success');
+  els.holdLabel.textContent = sailSalvageHolding && st.status === 'playing' ? '巻いてる… 離すと緩む' : 'おして まく';
   els.assist.style.display = st.fails >= SAIL_SALVAGE_ASSIST_AFTER_FAILS ? 'block' : 'none';
   if (st.status === 'failed') {
     els.status.textContent = 'ロープが切れた！ お宝は消えていないよ。もういちど挑戦できる。';
@@ -656,7 +773,7 @@ function sailSalvageLoop(ts: number): void {
   const dt = Math.min(0.05, sailSalvageLastTs ? (ts - sailSalvageLastTs) / 1000 : 0);
   sailSalvageLastTs = ts;
   const event = sailSalvageStep(sailSalvageState, dt, sailSalvageHolding, Math.random);
-  if (event === 'wave') sailSalvageSfx('shipCrash');
+  if (event === 'wave') { sailSalvageSfx('shipCrash'); sailSalvageSplashUntil = performance.now() + 650; }
   sailSalvageRender();
   if (sailSalvageState.status === 'success') {
     const st = sailSalvageState;

@@ -330,6 +330,97 @@ function check(name, cond, detail) {
     return probs;
   })()`);
 
+  // 2026/12/12 追加(実機指摘・壁の穴): 隠し部屋を壊した状態で、部屋の中から
+  // 部屋外の帯(本体の壁の向こう側で部屋の外)へ歩けないかを見る。
+  // 手作りマップ(9・10・12)は脇壁が本体の壁まで届かず幅2のすき間があった。
+  // ステージ4の自立式は開けたフィールドに立つため帯の概念が無く対象外
+  // (壁を越えられないことは test_hidden_rooms で固定)。
+  const auditHiddenRoomBand = () => ev(`(() => {
+    const probs = [];
+    const rooms = (typeof window.getHiddenRoomsDebug === 'function') ? window.getHiddenRoomsDebug() : [];
+    for (const room of rooms) {
+      if (room.id === 'hidden-4-f0') continue;
+      const dx = room.roomX - room.wallX, dz = room.roomZ - room.wallZ;
+      const alongX = Math.abs(dx) >= Math.abs(dz);
+      const dirSign = alongX ? Math.sign(dx) : Math.sign(dz);
+      const entrance = alongX ? room.wallX : room.wallZ;
+      const back = (alongX ? room.roomX : room.roomZ) + dirSign * 2;
+      const lateralCenter = alongX ? room.roomZ : room.roomX;
+      // ひび割れた壁のコライダーを一時的に外す(壊した状態)
+      const colliders = (typeof mazeWallColliders !== 'undefined') ? mazeWallColliders : [];
+      const idx = colliders.findIndex(c => room.wallX >= c.minX - 0.01 && room.wallX <= c.maxX + 0.01
+        && room.wallZ >= c.minZ - 0.01 && room.wallZ <= c.maxZ + 0.01
+        && (c.maxX - c.minX) <= 6.1 && (c.maxZ - c.minZ) <= 6.1
+        && Math.min(c.maxX - c.minX, c.maxZ - c.minZ) <= 0.6);
+      const removed = idx >= 0 ? colliders.splice(idx, 1)[0] : null;
+      const step = 0.25;
+      const minX = room.roomX - 8, maxX = room.roomX + 8, minZ = room.roomZ - 8, maxZ = room.roomZ + 8;
+      const key = (x, z) => Math.round(x / step) + ',' + Math.round(z / step);
+      const seen = new Set();
+      const q = [];
+      // 部屋の中央は宝箱・敵・回復スポットの障害物で塞がれていることがあるため、
+      // 部屋の中で立てる点をすべて開始点にする
+      for (let ox = -1.5; ox <= 1.51; ox += step) for (let oz = -1.5; oz <= 1.51; oz += step) {
+        const x = room.roomX + ox, z = room.roomZ + oz;
+        if (window.__blocked(x, z)) continue;
+        const k = key(x, z);
+        if (seen.has(k)) continue;
+        seen.add(k); q.push([x, z]);
+      }
+      let leak = null, entranceOk = false;
+      while (q.length) {
+        const [x, z] = q.pop();
+        const along = (alongX ? x : z) * dirSign;
+        const entranceA = entrance * dirSign, backA = back * dirSign;
+        const lateral = Math.abs((alongX ? z : x) - lateralCenter);
+        if (along < entranceA - 1 && lateral < 2) entranceOk = true;
+        if (!leak && along > entranceA + 0.6 && along < backA + 2 && (lateral > 2.6 || along > backA + 0.6)) {
+          leak = '(' + x.toFixed(2) + ',' + z.toFixed(2) + ')';
+        }
+        for (const [ox, oz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+          const nx = x + ox, nz = z + oz;
+          if (nx < minX || nx > maxX || nz < minZ || nz > maxZ) continue;
+          const k = key(nx, nz);
+          if (seen.has(k) || window.__blocked(nx, nz)) continue;
+          seen.add(k); q.push([nx, nz]);
+        }
+      }
+      if (removed) colliders.splice(idx, 0, removed);
+      if (leak) probs.push(room.id + ' 部屋外の帯へ出られる ' + leak);
+      if (!entranceOk) probs.push(room.id + ' 入口から迷路側へ戻れない');
+    }
+    return probs;
+  })()`);
+
+  // 囲まれた迷路(2階・無限島)で、外周の壁の切れ目から外へ漏れないかを見る。
+  // 出現位置からBFSし、壁コライダーの外接矩形+2の境界へ届いたら漏れ。
+  const auditBoundaryLeak = () => ev(`(() => {
+    const colliders = (typeof mazeWallColliders !== 'undefined') ? mazeWallColliders : [];
+    if (!colliders.length) return ['壁コライダーが無い'];
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    colliders.forEach(w => { minX = Math.min(minX, w.minX); maxX = Math.max(maxX, w.maxX); minZ = Math.min(minZ, w.minZ); maxZ = Math.max(maxZ, w.maxZ); });
+    minX -= 2; maxX += 2; minZ -= 2; maxZ += 2;
+    const sx = window.player.position.x, sz = window.player.position.z;
+    const step = 0.3;
+    const NX = Math.round((maxX - minX) / step) + 1, NZ = Math.round((maxZ - minZ) / step) + 1;
+    const idx = (x, z) => [Math.round((x - minX) / step), Math.round((z - minZ) / step)];
+    const seen = new Uint8Array(NX * NZ);
+    const [i0, j0] = idx(sx, sz);
+    const q = [[i0, j0]]; seen[i0 * NZ + j0] = 1;
+    let leak = null;
+    while (q.length) {
+      const [i, j] = q.pop();
+      if (i <= 1 || j <= 1 || i >= NX - 2 || j >= NZ - 2) { leak = '(' + (minX + i * step).toFixed(1) + ',' + (minZ + j * step).toFixed(1) + ')'; break; }
+      for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= NX || b >= NZ || seen[a * NZ + b]) continue;
+        if (window.__blocked(minX + a * step, minZ + b * step)) continue;
+        seen[a * NZ + b] = 1; q.push([a, b]);
+      }
+    }
+    return leak ? ['外周から漏れる ' + leak] : [];
+  })()`);
+
   console.log('[全ステージ 1階]');
   for (const n of [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,101,102,103,104,105]) {
     ev(`openedChestIds.clear(); if (typeof setupStage${n} === 'function') setupStage${n}(); else setupLateStageFloor1(${n});`);
@@ -368,7 +459,35 @@ function check(name, cond, detail) {
       ev(`setupStage${n}Floor2();`);
       const probs2 = auditFloor2Grid();
       check(`ステージ${n} 2階(階段の先): 配置が切り離されていない`, probs2.length === 0, probs2.slice(0, 4).join(' / '));
+      const leak2 = auditBoundaryLeak();
+      check(`ステージ${n} 2階: 壁の切れ目からマップ外へ出られない`, leak2.length === 0, leak2.join(' / '));
     }
+  }
+
+  console.log('[隠し部屋の壁の穴(全ステージ)]');
+  // 隠し部屋がある全ステージの迷宮側を組み立て、壊した状態で帯へ出られないか見る
+  for (const n of [1, 2, 3, 5, 6, 7, 8, 13]) {
+    ev(`openedChestIds.clear(); setupStage${n}Floor1();`);
+    const probs = auditHiddenRoomBand();
+    check(`ステージ${n} 隠し部屋: 壊したあと部屋外の帯へ出られない`, probs.length === 0, probs.join(' / '));
+  }
+  for (const n of [9, 10, 11, 12]) {
+    ev(`openedChestIds.clear(); setupStage${n}();`);
+    const probs = auditHiddenRoomBand();
+    check(`ステージ${n} 隠し部屋: 壊したあと部屋外の帯へ出られない`, probs.length === 0, probs.join(' / '));
+  }
+  for (const n of [14, 15, 16, 101, 102, 104]) {
+    ev(`openedChestIds.clear(); setupLateStageFloor1(${n});`);
+    const probs = auditHiddenRoomBand();
+    check(`ステージ${n} 隠し部屋: 壊したあと部屋外の帯へ出られない`, probs.length === 0, probs.join(' / '));
+  }
+
+  console.log('[無限島の外周]');
+  ev(`openedChestIds.add('stage-cleared:17'); beginInfiniteIslandRun(1);`);
+  for (const floor of [1, 10, 20, 30]) {
+    ev(`setupInfiniteFloor(${floor});`);
+    const leak = auditBoundaryLeak();
+    check(`無限島 ${floor}F: 壁の切れ目からマップ外へ出られない`, leak.length === 0, leak.join(' / '));
   }
 
   console.log('[村のランダム配置 ×8回]');

@@ -3020,6 +3020,7 @@ function selectStage(st: any, tileEl: any) {
   selectedStage = st;
   // 「船で出航する」の出航港表示を選んだ島に合わせる (2026/12/10)
   if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
+  if (typeof (window as any).refreshMealSelectButton === 'function') (window as any).refreshMealSelectButton();
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
 
   // 発見ゲート (sailing.ts): 未発見の島は、名前・出現する敵・風景・説明などの

@@ -251,7 +251,7 @@ interface SaveData {
   dexCoinBonusMult?: number;
   // 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めた日。旧セーブには無いので任意項目
   dexCompletedAt?: string | null;
-  cooking?: { cookedMeals: any[]; activeMealName: string | null; activeMealFishName?: string | null; unlockedRecipes?: string[] };
+  cooking?: { cookedMeals: any[]; activeMealName: string | null; activeMealFishName?: string | null; unlockedRecipes?: string[]; noMeal?: boolean };
   compost?: CompostSaveState;
   // 旧形式(釣り大会時代)の fishingTournament は読み込み時に無視する。おぼえたレシピは unlockedRecipes 側に残る
   // 2026/12/06 追加(船移動): 発見した島(港)の記録だけ。航行中の状態は保存しない。旧セーブでは未設定。

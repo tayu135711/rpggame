@@ -18117,3 +18117,10 @@ body .ally-card.compact {
   .coop-boss-grid-portrait .coop-boss-selected-chip { display: none; }
   .coop-boss-grid-portrait .coop-boss-meta { gap: 1px 5px; line-height: 1.35; }
 }
+
+/* 2026/12/13 追加: 出発前のごはん専用画面と設定タブ */
+#meal-select-box { display: flex; flex-direction: column; max-height: 82vh; }
+#meal-select-list { display: flex; flex-direction: column; gap: 7px; overflow-y: auto; min-height: 0; padding: 2px; }
+#meal-select-list .cooking-bento { flex: 0 0 auto; }
+#btn-meal-select-close { flex: 0 0 auto; align-self: center; min-width: 160px; margin-top: 10px; }
+#settings-tabs { margin: 8px 0 4px; }

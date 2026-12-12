@@ -58,8 +58,8 @@ const defOf = areaId => ({ id: 't' + areaId, areaId, coins: [0, 800, 1500, 2500,
 
 console.log('\n[難しさの段階付け]');
 check('海域1〜4すべてに難しさ定義がある', [1, 2, 3, 4].every(a => !!SAIL_SALVAGE_DIFFICULTY[a]));
-check('深さは海域が深いほど増える (100→300)',
-  SAIL_SALVAGE_DIFFICULTY[1].depth === 100 && SAIL_SALVAGE_DIFFICULTY[4].depth === 300
+check('深さは海域が深いほど増える (110→300)',
+  SAIL_SALVAGE_DIFFICULTY[1].depth === 110 && SAIL_SALVAGE_DIFFICULTY[4].depth === 300
   && SAIL_SALVAGE_DIFFICULTY[1].depth < SAIL_SALVAGE_DIFFICULTY[2].depth
   && SAIL_SALVAGE_DIFFICULTY[2].depth < SAIL_SALVAGE_DIFFICULTY[3].depth);
 check('張りの上がり方は海域が深いほどきつい',
@@ -68,6 +68,9 @@ check('波の間隔は海域が深いほど短い',
   SAIL_SALVAGE_DIFFICULTY[1].waveMin > SAIL_SALVAGE_DIFFICULTY[4].waveMin);
 check('波の跳ねは海域が深いほど大きい',
   SAIL_SALVAGE_DIFFICULTY[1].spikeMax < SAIL_SALVAGE_DIFFICULTY[4].spikeMax);
+check('2026/12/12 難易度引き上げ: 張り・跳ね・波頻度が旧水準よりきつい',
+  SAIL_SALVAGE_DIFFICULTY[1].tensionRate >= 10 && SAIL_SALVAGE_DIFFICULTY[4].tensionRate >= 15
+  && SAIL_SALVAGE_DIFFICULTY[4].spikeMax >= 27 && SAIL_SALVAGE_DIFFICULTY[4].waveMax <= 4.4);
 check('未知の海域は海域1の難しさに寄せる', sailSalvageDifficultyFor(99) === SAIL_SALVAGE_DIFFICULTY[1]);
 
 console.log('\n[巻く・緩める]');
@@ -87,7 +90,7 @@ console.log('\n[波とロープ切断]');
   const st = sailSalvageNewState(defOf(1), 0, randMid);
   st.waveTimer = 0.5;
   const ev0 = sailSalvageStep(st, 0.1, false, randMid);
-  check('波の0.8秒前から予告が出る', st.waveWarning === true && ev0 === null);
+  check('波の0.7秒前から予告が出る', st.waveWarning === true && ev0 === null);
   st.waveTimer = 0.05;
   const before = st.tension;
   const ev = sailSalvageStep(st, 0.1, false, randMid);

@@ -2764,7 +2764,11 @@ function startNewGameConfirmed(): void {
   // 2026/12/09: セーブ消去と見た目選択の開始は軽い処理なので同期実行する。
   // 重い導入開始は見た目選択の完了時(appearance-chooser側)の読み込み表示で覆う。
   if (typeof deleteSave === 'function') deleteSave();
-  if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
+  // ストーリーの既読フラグもリセット。bossBalance20261211 は「既存セーブの仲間へ
+  // 基礎値の差分を一度だけ加算する移行」(save.ts) の実施済み印で、新規セーブの
+  // 仲間は新しい基礎値で捕獲されるため、最初から実施済みにしておく
+  // (無いと初回リロードで差分が二重に加算されてしまう。2026/12/12 点検で検出)。
+  if (typeof storyFlags !== 'undefined') storyFlags = { bossBalance20261211: true };
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
   openAppearanceChooser(() => {
     closeTitleScreen();

@@ -171,6 +171,14 @@ check('取得フラグと報酬の本体は従来どおり',
   /flags\['treasure_' \+ id\] = true;/.test(sailing) && /def\.coins \+ Math\.max\(0, bonusRawCoins\)/.test(sailing));
 check('オーバーレイのCSSがある(横持ちの高さ調整つき)',
   /#sail-salvage-overlay/.test(css) && /\.sail-salvage-hold/.test(css) && /@media \(max-height: 520px\)/.test(css));
+check('海の断面シーンで状態が見える(船・ロープ・宝箱・波・切断)',
+  /sail-salvage-scene/.test(sailing) && /sail-salvage-rope-broken/.test(sailing)
+  && /sail-salvage-wave-shape/.test(sailing) && /sail-salvage-winch/.test(sailing)
+  && /\.sail-salvage-scene/.test(css) && /sail-salvage-tension-needle/.test(css));
+check('張りゲージは安全・注意・危険の地色と針で分かる',
+  /sail-salvage-tension-bar/.test(css) && /c-green-300/.test(css) && /c-red-500/.test(css));
+check('巻いている間はボタンの表示が変わる',
+  /巻いてる… 離すと緩む/.test(sailing));
 check('package.json のテストチェーンに登録されている',
   (pkg.scripts.test || '').includes('test_treasure_salvage.js'));
 

@@ -16360,7 +16360,9 @@ body.field-ui-blocked #hud {
   /* その他の主要モーダル */
   #help-box { width: min(800px, 92vw); padding: 24px 28px; }
   #todo-box { width: min(780px, 92vw); }
-  #todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: start; gap: 8px; }
+  /* 2026/12/13 実機指摘: 行が中身より縮んでカードが重なっていた。
+     行は中身の高さで固定し、あふれた分は一覧側でスクロールさせる */
+  #todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; align-items: start; gap: 8px; }
   #battle-victory-box { width: min(660px, 92vw); }
   #shrine-quiz-box, #shrine-result-box, #shop-quiz-box { width: min(660px, 92vw); }
   #login-bonus-box { width: min(700px, 92vw); }

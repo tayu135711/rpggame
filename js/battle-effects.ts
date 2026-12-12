@@ -6836,6 +6836,20 @@ function updateAttackMotions() {
           mesh.userData.legL.rotation.x *= 0.8;
           mesh.userData.legR.rotation.x *= 0.8;
         }
+        // 2026/12/12 修正(モーション点検): 味方の待機でもパーツを基準へ戻す。
+        // 構え・ための構えが終わったあと武器が上がったまま残るのを防ぐ。
+        const allyIdleParts: MotionPart[] | undefined = mesh.userData.motionParts;
+        if (allyIdleParts && allyIdleParts.length) {
+          const allyCycle = breathPhase * 2.8 + mesh.id;
+          for (const p of allyIdleParts) {
+            if (!p.node) continue;
+            if (p.role === 'top') { p.node.rotation.z = p.baseZ + Math.sin(allyCycle - 0.5) * 0.08; p.node.position.y = p.basePosY + Math.abs(Math.sin(allyCycle - 0.5)) * 0.015; }
+            else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(allyCycle * 1.7 - 0.6) * 0.10; }
+            else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + Math.sin(allyCycle - 0.25) * 0.10; }
+            else if (p.role === 'weapon') { p.node.rotation.x = p.baseX + Math.sin(allyCycle - 0.3) * 0.06; }
+            else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(allyCycle - 0.15) * 0.04; }
+          }
+        }
       } else {
         const enemyCycle = breathPhase * 4.2 + mesh.id;
         mesh.position.y = Math.abs(Math.sin(enemyCycle * 0.7)) * 0.055;

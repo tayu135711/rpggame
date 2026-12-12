@@ -702,7 +702,9 @@ function renderSkillPanel(): void {
   // (実測: 敵が先に動くと「敵の攻撃力を2ターン下げる」が実際には1回ぶんしか効かない場面がある)。
   // 説明どおりの回数を期待させないよう、ターン数のある技にだけ注記を足す。
   // 足止め(bindTarget)の「1ターン」は「敵の次の行動を1回飛ばす」意味で数え方が違うので対象外。
-  const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
+  // 2026/12/13 修正(夜のバグ確認): かばう・反撃の構えも持続ターンは使った
+  // ラウンドも数える (ラウンド終了で減る) ため、同じ注記を出す。
+  const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns || skill.coverTurns || skill.counterTurns);
   const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
   // 2026/12/09 修正(実機動画の指摘対応): 「【対象：〇〇】」の途中で折り返さないよう、
   // 対象の部分だけ改行しない span に入れる
@@ -3286,6 +3288,10 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   captureBlocked = captureBlocked || !!(e.type && (e.type.uncatchable || bossFirstBattle));
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
   captureBlocked = captureBlocked || !!(e as any).revivedByLight;
+  // 2026/12/13 修正(夜のバグ確認): 召喚体 (isSummoned) 自体もつかまえられない。
+  // 判定から漏れていて、ボスが呼んだ仲間 (カニ衛兵隊長などボス種を含む) を
+  // 初回戦闘でも弁当につめられていた。捕獲回数は減らさない。
+  captureBlocked = captureBlocked || !!(e as any).isSummoned;
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
   captureBlocked = captureBlocked || !!((e as any).isTrainerBattle || (e as any).isArenaBattle);
   if (captureBlocked) {

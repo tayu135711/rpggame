@@ -130,7 +130,7 @@ const sailCtx = runBundle([
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea',
     'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
-    'sailWakeFade', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade', 'sailSpeedBoostMult', 'sailBoostFxTarget',
+    'sailWakeFade', 'sailSeaCrestFoam', 'sailSeaSparkle', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade', 'sailSpeedBoostMult', 'sailBoostFxTarget',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailCompleteRevealedAreas', 'sailMarkAreaRevealed', 'sailIsAreaRevealed',
@@ -311,6 +311,18 @@ check('船体の傷みがセーブから復元される', S('sailHullHp') === 42
 check('船体の傷みがセーブに含まれる', S('getSailingSaveState().hullHp') === 42);
 S('restoreSailingSaveState({})');
 check('旧セーブでは船体は無傷', S('sailHullHp') === 100);
+check('波頭の白波は高い所だけに出る',
+  S('sailSeaCrestFoam(-1)') === 0 && S('sailSeaCrestFoam(0.4)') === 0
+  && S('sailSeaCrestFoam(1)') > 0.5 && S('sailSeaCrestFoam(0.8)') > 0);
+check('水面のきらめきは0〜1に収まり、場所と時刻で変わる', (() => {
+  let max = 0; const seen = new Set();
+  for (let x = -60; x <= 60; x += 3) for (let z = -60; z <= 60; z += 3) {
+    const v = S(`sailSeaSparkle(${x}, ${z}, 2.5)`);
+    if (v < 0 || v > 1) return false;
+    max = Math.max(max, v); seen.add(v.toFixed(2));
+  }
+  return max > 0.5 && seen.size > 5;
+})());
 check('船のダッシュ配線がある', sailing.includes('wantsShipDash') && sailing.includes('sailSpeedBoostMult(shipDashing, whirlpoolMult)'));
 check('ダッシュ単体1.5倍・渦潮単体1.6倍・重なりは上乗せで2.76倍',
   Math.abs(S('sailSpeedBoostMult(true, 1)') - 1.5) < 1e-9

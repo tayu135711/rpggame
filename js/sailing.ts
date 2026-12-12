@@ -1816,11 +1816,31 @@ interface SailSeaLookDef {
   waveSpeed: number;             // 波の速さ
 }
 const SAIL_SEA_LOOKS: Record<number, SailSeaLookDef> = {
-  1: { shallow: 0x46bcd9, deep: 0x1f7fc4, waveAmp: 0.10, waveSpeed: 1.0 },
-  2: { shallow: 0x35a5d2, deep: 0x1a6fb4, waveAmp: 0.12, waveSpeed: 1.1 },
-  3: { shallow: 0x2c8cc8, deep: 0x155a9e, waveAmp: 0.16, waveSpeed: 1.3 },
-  4: { shallow: 0x22639f, deep: 0x0f3a6e, waveAmp: 0.14, waveSpeed: 1.15 },
+  1: { shallow: 0x57c8e2, deep: 0x2a8fd0, waveAmp: 0.16, waveSpeed: 1.0 },
+  2: { shallow: 0x45b4dc, deep: 0x237fc0, waveAmp: 0.18, waveSpeed: 1.1 },
+  3: { shallow: 0x3a9cd2, deep: 0x1d6cae, waveAmp: 0.23, waveSpeed: 1.3 },
+  4: { shallow: 0x2e74b2, deep: 0x174a80, waveAmp: 0.20, waveSpeed: 1.15 },
 };
+
+/**
+ * 波頭の白さ (0〜1、純関数)。波の高さの正規化値 (-1〜1) が
+ * 0.45 を超えた分だけ白波として明るくする (2026/12/13 海っぽさ改善)。
+ */
+function sailSeaCrestFoam(hNorm: number): number {
+  const f = (hNorm - 0.45) / 0.55;
+  return Math.max(0, Math.min(1, f)) * 0.55;
+}
+
+/**
+ * 水面のきらめき (0〜1、純関数)。細かい波の重なりが重なった所だけ
+ * 光るようにし、平らな単色に見えないようにする (頂点色に足すだけ)。
+ */
+function sailSeaSparkle(x: number, z: number, t: number): number {
+  const a = Math.sin(x * 0.9 + t * 2.1) * Math.sin(z * 0.8 - t * 1.7);
+  const b = Math.sin((x - z) * 0.55 - t * 1.3);
+  const v = a * 0.7 + b * 0.3;
+  return Math.max(0, (v - 0.62) / 0.38);
+}
 
 /** 水面の高さ (3つの波の重ね合わせ)。|戻り値| は waveAmp 以下に収まる */
 function sailWaveHeight(x: number, z: number, t: number, look: SailSeaLookDef): number {
@@ -1848,7 +1868,7 @@ function sailPresenceLook(look: SailSeaLookDef, presence: number): SailSeaLookDe
   if (p <= 0) return look;
   return {
     shallow: look.shallow, deep: look.deep,
-    waveAmp: Math.min(0.22, look.waveAmp * (1 + 0.85 * p)),
+    waveAmp: Math.min(0.32, look.waveAmp * (1 + 0.85 * p)),
     waveSpeed: look.waveSpeed * (1 + 0.35 * p),
   };
 }
@@ -5226,6 +5246,55 @@ function sailEnsureWake(): void {
   sailSternFoam.scale.set(1.6, 0.8, 1);
 }
 
+/**
+ * 水面の波模様テクスチャ (2026/12/13 海っぽさ改善)。
+ * 白地に波の筋と泡の点々を描き、頂点色と掛け合わせて使う。
+ * 頂点だけでは細かい波が見えないため、模様はテクスチャで出す。
+ * 模様はゆっくり流して、止まって見えないようにする。
+ */
+let sailSeaTextureCache: any = null;
+function sailSeaTexture(): any {
+  if (sailSeaTextureCache) return sailSeaTextureCache;
+  const cvs = document.createElement('canvas');
+  cvs.width = 256; cvs.height = 256;
+  const ctx = cvs.getContext('2d')!;
+  ctx.fillStyle = '#d9e6ec';
+  ctx.fillRect(0, 0, 256, 256);
+  let seed = 1234567;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  // 波の筋 (横に流れる短い弧)
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 256, y = rnd() * 256, len = 14 + rnd() * 34;
+    ctx.strokeStyle = rnd() < 0.6 ? 'rgba(255,255,255,0.85)' : 'rgba(150,190,215,0.55)';
+    ctx.lineWidth = 1.6 + rnd() * 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + len / 2, y - 3 - rnd() * 4, x + len, y);
+    ctx.stroke();
+    // タイルの継ぎ目でも途切れないよう反対側にも描く
+    if (x + len > 256) {
+      ctx.beginPath();
+      ctx.moveTo(x - 256, y);
+      ctx.quadraticCurveTo(x - 256 + len / 2, y - 3, x - 256 + len, y);
+      ctx.stroke();
+    }
+  }
+  // 泡の点々
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * 256, y = rnd() * 256, r = 0.8 + rnd() * 2.0;
+    ctx.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(46, 46);
+  sailSeaTextureCache = tex;
+  return tex;
+}
+
 /** 海域1つ分の見た目を作る (水面・島・岩礁・ゲート・渦潮・魚影・漂流物) */
 function buildSailAreaGroup(area: SailAreaDef): any {
   const group = new THREE.Group();
@@ -5236,7 +5305,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
   // 不透明にして、島の水面 (半透明) と重なっても描画が安定するように。
   const look = SAIL_SEA_LOOKS[area.id] || SAIL_SEA_LOOKS[1]!;
   const seaSize = (area.radius + 80) * 2;
-  const seaGeo = new THREE.PlaneGeometry(seaSize, seaSize, 44, 44);
+  const seaGeo = new THREE.PlaneGeometry(seaSize, seaSize, 64, 64);
   seaGeo.rotateX(-Math.PI / 2);
   const seaPos = seaGeo.attributes.position;
   const seaBase = new Float32Array(seaPos.array);
@@ -5255,7 +5324,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
   seaGeo.setAttribute('color', new THREE.BufferAttribute(seaColors, 3));
   const sea = new THREE.Mesh(
     seaGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 })
+    new THREE.MeshStandardMaterial({ map: sailSeaTexture(), vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.08, emissive: 0x0a2e47, emissiveIntensity: 0.55 })
   );
   sea.position.set(area.cx, -0.14, area.cz);
   group.add(sea);
@@ -5263,10 +5332,10 @@ function buildSailAreaGroup(area: SailAreaDef): any {
   // 波紋 (島の周りの波紋と同じ表現を、海にも控えめに散らす。ゆっくり広がって消える)
   const rippleGeo = new THREE.RingGeometry(0.5, 0.72, 20);
   const areaRipples: any[] = [];
-  for (let i = 0; i < 8; i++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xc5efff, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+  for (let i = 0; i < 14; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
     const ripple = new THREE.Mesh(rippleGeo, mat);
-    const a = (i / 8) * Math.PI * 2 + area.id * 0.9 + 0.7;
+    const a = (i / 14) * Math.PI * 2 + area.id * 0.9 + 0.7;
     const r = 30 + (i % 4) * 27;
     ripple.rotation.x = -Math.PI / 2;
     ripple.position.set(area.cx + Math.cos(a) * r, -0.02, area.cz + Math.sin(a) * r);
@@ -5374,6 +5443,22 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     });
     group.add(rockGroup);
   });
+  // 岩の際の泡 (2026/12/13 海っぽさ改善): 岩に波が当たる白い輪。
+  // 岸の泡と同じ明滅リストに入れる。当たり判定は変えない。
+  {
+    const vis = sailSeaVisuals.find(v => v.areaId === area.id);
+    SAIL_ROCKS.filter(r => r.areaId === area.id).forEach((rock, i) => {
+      const foam = new THREE.Mesh(
+        new THREE.RingGeometry(rock.r + 0.4, rock.r + 1.5, 22),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+      );
+      foam.rotation.x = -Math.PI / 2;
+      foam.position.set(rock.x, 0.0, rock.z);
+      foam.userData.phase = i * 0.9 + area.id;
+      group.add(foam);
+      if (vis) vis.shoreFoams.push(foam);
+    });
+  }
 
   // 海域間ゲート (渦巻く光の輪 + 開いたゲートの光の柱 + 閉じたゲートのバリア)
   // 2026/12/07 追加: 水面の輪だけでは遠くから気づけないため、開いたゲートには
@@ -7318,29 +7403,39 @@ function sailUpdateSeaVisuals(dt: number): void {
   for (let i = 0; i < pos.count; i++) {
     const lx = vis.waterBase[i * 3]!;
     const lz = vis.waterBase[i * 3 + 2]!;
-    const h = sailWaveHeight(lx + area.cx, lz + area.cz, sailTime, look);
+    const wx = lx + area.cx, wz = lz + area.cz;
+    const h = sailWaveHeight(wx, wz, sailTime, look);
     pos.setY(i, h);
-    const bright = 1 + (look.waveAmp > 0 ? (h / look.waveAmp) * 0.16 : 0);
+    const hNorm = look.waveAmp > 0 ? h / look.waveAmp : 0;
+    const bright = 1 + hNorm * 0.3;
+    // 波頭の白波ときらめきを白へ寄せる (2026/12/13 海っぽさ改善)
+    const white = Math.min(0.75, sailSeaCrestFoam(hNorm) + sailSeaSparkle(wx, wz, sailTime) * 0.5);
     col.setXYZ(i,
-      Math.min(1, vis.waterBaseColors[i * 3]! * bright),
-      Math.min(1, vis.waterBaseColors[i * 3 + 1]! * bright),
-      Math.min(1, vis.waterBaseColors[i * 3 + 2]! * bright));
+      Math.min(1, vis.waterBaseColors[i * 3]! * bright + white * 0.85),
+      Math.min(1, vis.waterBaseColors[i * 3 + 1]! * bright + white * 0.92),
+      Math.min(1, vis.waterBaseColors[i * 3 + 2]! * bright + white));
   }
   pos.needsUpdate = true;
   col.needsUpdate = true;
   geo.computeVertexNormals();
+  // 波模様をゆっくり流す (止まった板に見えないように)
+  const seaMap = vis.water.material && vis.water.material.map;
+  if (seaMap) {
+    seaMap.offset.x = (sailTime * 0.008) % 1;
+    seaMap.offset.y = (sailTime * 0.005) % 1;
+  }
   // 波紋: ゆっくり広がって薄れる
   vis.ripples.forEach(rip => {
     const frac = (sailTime * 0.22 + rip.userData.phase) % 1;
     const sc = 2.0 + frac * 3.4;
     rip.scale.set(sc, sc, sc);
-    rip.material.opacity = 0.16 * (1 - frac);
+    rip.material.opacity = 0.24 * (1 - frac);
     rip.position.y = -0.02 + sailWaveHeight(rip.position.x, rip.position.z, sailTime, look) * 0.6;
   });
   // 岸の泡: 寄せては返す明滅
   vis.shoreFoams.forEach(foam => {
     const ph = sailTime * 1.35 + (foam.userData.phase || 0);
-    foam.material.opacity = 0.24 + 0.13 * Math.sin(ph);
+    foam.material.opacity = 0.36 + 0.17 * Math.sin(ph);
     const sc = 1 + 0.025 * Math.sin(ph);
     foam.scale.set(sc, sc, sc);
   });

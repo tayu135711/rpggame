@@ -2288,13 +2288,7 @@ function coopRenderVersusLocked(): void {
   overlay.style.display = '';
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
-  const header = coopDiv('coop-lobby-header');
-  const h = document.createElement('h2');
-  h.className = 'coop-lobby-title';
-  h.textContent = '協力ボスバトル';
-  header.append(h);
-  header.append(coopBtn('とじる', () => coopClose(), 'btn coop-lobby-close-btn'));
-  body.append(header);
+  body.append(coopLobbyHeader(coopBtn('とじる', () => coopClose(), 'btn coop-lobby-close-btn')));
   const panel = coopDiv('coop-locked');
   panel.append(coopDiv('coop-locked-title', 'まだ遊べません'));
   const msg = (window as any).VERSUS_LOCKED_MESSAGE;
@@ -2356,6 +2350,19 @@ function coopDiv(className: string, text = ''): HTMLElement {
   el.className = className;
   if (text) el.textContent = text;
   return el;
+}
+
+/** 2026/12/12 デザイン格上げ: 見出し＋副題を入口・ロビー・ロック・切断で統一する */
+function coopLobbyHeader(closeBtn: HTMLButtonElement): HTMLElement {
+  const header = coopDiv('coop-lobby-header');
+  const titles = coopDiv('coop-lobby-titles');
+  const h = document.createElement('h2');
+  h.className = 'coop-lobby-title';
+  h.textContent = '協力ボスバトル';
+  titles.append(h);
+  titles.append(coopDiv('coop-lobby-subtitle', 'みんなで力を合わせて、強いボスに挑もう（1人につき1体）'));
+  header.append(titles, closeBtn);
+  return header;
 }
 
 // ---- ロビー表示用の小道具(2026/12/08 ロビー作り直しB) ----
@@ -2567,12 +2574,7 @@ function coopRenderLobby(): void {
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
 
-  const header = coopDiv('coop-lobby-header');
-  const h = document.createElement('h2');
-  h.className = 'coop-lobby-title';
-  h.textContent = '協力ボスバトル';
-  header.append(h);
-  header.append(coopBtn(coopSession ? '部屋を出る' : 'とじる', () => {
+  const header = coopLobbyHeader(coopBtn(coopSession ? '部屋を出る' : 'とじる', () => {
     // 2026/12/10 誤タップ点検: 部屋に入っているときは確認を挟む(誤タップで部屋を閉じない)。
     if (!coopSession || typeof (window as any).openConfirmDialog !== 'function') { coopClose(); return; }
     const opened = (window as any).openConfirmDialog({
@@ -2616,12 +2618,14 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   const entryGrid = coopDiv('coop-entry-grid');
 
   const createCard = coopDiv('coop-entry-card');
+  createCard.append(coopDiv('coop-entry-badge', '友達を呼ぶ'));
   createCard.append(coopDiv('coop-entry-title', '部屋を作る'));
   createCard.append(coopP('部屋コードを発行して、友達を呼ぼう。参加は1人につき1体だけだよ。'));
   createCard.append(coopBtn('部屋を作る', () => coopCreateRoom(), 'btn coop-entry-btn'));
   entryGrid.append(createCard);
 
   const joinCard = coopDiv('coop-entry-card');
+  joinCard.append(coopDiv('coop-entry-badge', '友達の部屋へ'));
   joinCard.append(coopDiv('coop-entry-title', 'コードで参加'));
   joinCard.append(coopP('友達の部屋コードを入れて参加しよう。'));
   const codeRow = coopDiv('coop-code-row');
@@ -2656,6 +2660,7 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   entryGrid.append(joinCard);
 
   const soloCard = coopDiv('coop-entry-card coop-entry-solo');
+  soloCard.append(coopDiv('coop-entry-badge coop-entry-badge-solo', 'すぐ遊べる'));
   soloCard.append(coopDiv('coop-entry-title', '1人で挑戦'));
   soloCard.append(coopP('部屋なしで、そのままボスに挑めるよ。参加キャラを1体選んでね。ボットも呼べるよ。'));
   soloCard.append(coopBtn('1人で挑戦', () => coopStartSolo(coopLobbyEntryBoss), 'btn coop-entry-btn coop-solo-btn'));
@@ -3190,13 +3195,7 @@ function coopRenderDisconnected(code: number): void {
   overlay.style.display = '';
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
-  const header = coopDiv('coop-lobby-header');
-  const h = document.createElement('h2');
-  h.className = 'coop-lobby-title';
-  h.textContent = '協力ボスバトル';
-  header.append(h);
-  header.append(coopBtn('とじる', () => coopClose(), 'btn coop-lobby-close-btn'));
-  body.append(header);
+  body.append(coopLobbyHeader(coopBtn('とじる', () => coopClose(), 'btn coop-lobby-close-btn')));
   const panel = coopDiv('coop-disconnected');
   const title = document.createElement('p');
   title.className = 'coop-disconnected-title';

@@ -337,6 +337,16 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   const coopSrc = fs.readFileSync(path.join(root, 'js/coop-battle.ts'), 'utf8');
   check('ロビーのインラインスタイルが残っていない', !coopSrc.includes('max-width:820px') && !coopSrc.includes("style.cssText = 'margin:4px") && !coopSrc.includes("style.cssText = 'font-size:16px"));
   check('オンラインハブへの導線を作っていない', !/onlineOpenHub|btn-open-online/.test(coopSrc.slice(coopSrc.indexOf('function coopRenderLobby'), coopSrc.indexOf('function coopHardCleared'))));
+  // ---- デザイン格上げ(2026/12/12): 見出し帯・説明文を切り捨てない ----
+  cb.openLobby();
+  check('見出しに副題がある', !!q('.coop-lobby-subtitle') && q('.coop-lobby-subtitle').textContent.includes('1人につき1体'));
+  check('入口カードにバッジがある', qa('.coop-entry-badge').length === 3);
+  const designCss = css.slice(css.indexOf('協力ボス・みんなと対戦 デザイン格上げ'));
+  check('デザイン格上げCSSがある', designCss.length > 1000 && designCss.includes('.arena-quick-find'));
+  check('ボス説明は折り返して全部読める指定', /\.coop-boss-mini \{[^}]*white-space: normal/.test(designCss) && /\.coop-gimmick-chip span \{ display: inline; \}/.test(designCss));
+  check('スマホ横持ちでも説明を消さない指定', designCss.includes('.coop-boss-mini { display: block; }') && designCss.includes('.coop-format-note { display: block; }') && designCss.includes('.coop-fighter-stats, .coop-fighter-skill { display: block; }'));
+  check('みんなと対戦の主ボタンはPCでも見える指定', /\.arena-quick-find \{[^}]*display: inline-block/.test(designCss));
+  cb._close();
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

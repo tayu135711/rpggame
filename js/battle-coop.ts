@@ -769,6 +769,7 @@ function applyNutrientComboEffects(
       f.atkDebuffMult = 1;
       f.atkDebuffTurns = 0;
       (f as any).bound = false;
+      (f as any).boundTurns = 0;
     });
     msgs.push('弱体解除！');
   }

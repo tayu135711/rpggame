@@ -541,8 +541,14 @@ function arenaTimeoutGuard(): void {
   for (const f of remaining) {
     if (!f || f.hp <= 0) continue;
     if (f.bound) {
-      log(`${escapeHtml(f.name)} は からみつかれて うごけない！`);
-      f.bound = false;
+      // 2026/12/12 修正(戦闘点検): 時間切れでも足止めの残り回数を1回ぶん消費する
+      // (nextActor と同じ扱い。回数を持たない足止めは1回で解ける)。
+      const boundRemain = Math.max(0, ((f.boundTurns || 1) - 1));
+      f.boundTurns = boundRemain;
+      f.bound = boundRemain > 0;
+      log(boundRemain > 0
+        ? `${escapeHtml(f.name)} は からみつかれて まだ うごけない！`
+        : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
       continue;
     }
     if ((f as any).rotting) {
@@ -1080,9 +1086,9 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
     badges.push({ label: 'ぼうぎょ中', description: 'このターンの受けるダメージを軽減', turns: null, kind: 'buff', icon: '🛡️' });
   }
   // 2026/12/02 追加(F): 足止め/ねむけ(bound)は次の行動ができないのにバッジにすら出ていなかったので出す。
-  // (ターン数を持たないフラグなのでturns:nullで「バッジは出すが丸数字は出さない」扱いにする)
+  // 2026/12/12 修正(戦闘点検): 残り2回以上の足止めは「あと○」を出す (PvPバッジとそろえる)。
   if (e.bound) {
-    badges.push({ label: 'うごけない', description: '次の行動ができない', turns: null, kind: 'debuff', icon: '💤' });
+    badges.push({ label: 'うごけない', description: '次の行動ができない', turns: ((e.boundTurns || 0) > 1 ? e.boundTurns : null), kind: 'debuff', icon: '💤' });
   }
   if ((e.dotTurns || 0) > 0) {
     const dotLabel = e.dotLabel || 'どく';
@@ -1867,6 +1873,9 @@ function pushPlayerAwayFromEnemy(enemy: BattleEnemy, distance: number): void {
 function resetFighterBattleStatus(f: Fighter): void {
   f.defending = false;
   f.bound = false;
+  // 2026/12/12 修正(戦闘点検): 足止めの残り回数も戻す。残ると次の戦闘の
+  // ねむけ等の足止めがその回数ぶん長引いてしまう。
+  f.boundTurns = 0;
   f.atkDebuffMult = 1; f.atkDebuffTurns = 0;
   f.atkBuffMult = 1;   f.atkBuffTurns = 0;
   f.defBuffMult = 1;   f.defBuffTurns = 0;
@@ -2579,8 +2588,17 @@ function nextActor(): void {
   const f = turnQueue.shift();
   if (!f) return;
   if (f.bound) {
-    log(`${escapeHtml(f.name)} は からみつかれて うごけない！`);
-    f.bound = false;
+    // 2026/12/12 修正(戦闘点検): 足止めの残り回数 (boundTurns) を味方側でも消費する。
+    // 以前は回数を見ずに1回で解けていたため、大福おばけ「もちもちバインド」
+    // (bindTurns:2、説明は2ターン) が味方に当たった場合だけ1ターンで解けていた
+    // (敵側・PvP・協力は回数ぶん続く)。回数を持たない足止め (ねむけ等) は
+    // 従来どおり1回で解ける。
+    const boundRemain = Math.max(0, ((f.boundTurns || 1) - 1));
+    f.boundTurns = boundRemain;
+    f.bound = boundRemain > 0;
+    log(boundRemain > 0
+      ? `${escapeHtml(f.name)} は からみつかれて まだ うごけない！`
+      : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
     // 2026/12/11 追加(キャラ強さ調整): ため攻撃は拘束で中断する。
     if (f.chargingSkill) {
       log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
@@ -4817,6 +4835,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       if (typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
     } else if (enemyDebuffHit) {
       target.bound = true;
+      // 2026/12/12 修正(戦闘点検): 足止めの残り回数も付ける (アリーナ敵の付与とそろえる)。
+      // 以前は回数が付かず、bindTurns:2 の技でも味方は1ターンで解けていた。
+      target.boundTurns = Math.max(target.boundTurns || 0, skill.bindTurns || 1);
       log(`${escapeHtml(target.name)} は からみつかれて うごけなくなった！`);
     } else {
       log(`${escapeHtml(target.name)} には きかなかった！`);

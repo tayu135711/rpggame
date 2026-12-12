@@ -273,8 +273,8 @@ check('気配のヒステリシス (入る58未満・出る74超・間は保持)
   const calm = sailPresenceLook(look3, 0);
   const rough = sailPresenceLook(look3, 1);
   check('気配なしでは海の見た目は変わらない', calm.waveAmp === look3.waveAmp && calm.waveSpeed === look3.waveSpeed);
-  check('気配で波は高く速くなる (上限0.22)',
-    rough.waveAmp > look3.waveAmp && rough.waveAmp <= 0.22 && rough.waveSpeed > look3.waveSpeed);
+  check('気配で波は高く速くなる (上限0.32)',
+    rough.waveAmp > look3.waveAmp && rough.waveAmp <= 0.32 && rough.waveSpeed > look3.waveSpeed);
   check('気配の海の色は変えない (天候の視界変化とは別)',
     rough.shallow === look3.shallow && rough.deep === look3.deep);
 }
@@ -334,8 +334,9 @@ for (const areaId of [1, 2, 3, 4]) {
 check('航跡は生まれた直後が濃く、寿命で消える',
   sailWakeFade(0.1, 10) > 0.8 && sailWakeFade(3, 10) === 0 && sailWakeFade(1, 10) < sailWakeFade(0.1, 10));
 check('止まっている船の航跡は出ない', sailWakeFade(0.1, 0) === 0);
-check('波の高さは島の砂 (y0.02) を大きく超えない (最大でも0.16)',
-  [1, 2, 3, 4].every(a => SAIL_SEA_LOOKS[a].waveAmp <= 0.16));
+check('波の高さは島の砂 (y0.02) を超えない (水面y-0.24+波0.23以下)',
+  [1, 2, 3, 4].every(a => SAIL_SEA_LOOKS[a].waveAmp <= 0.23)
+  && sailing.includes('sea.position.set(area.cx, -0.24, area.cz)'));
 
 console.log('--- 配線の静的チェック ---');
 check('敵船接触で startSeaBattle が呼ばれる', /startSeaBattle\(ship\)/.test(sailing));

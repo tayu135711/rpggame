@@ -1529,16 +1529,13 @@ function checkStage9EndingEvent() {
   });
 }
 
-/** checkStage9EndingEvent() から呼ばれるポストクレジット本体。地鳴り+フラッシュ演出つき。 */
+/** checkStage9EndingEvent() から呼ばれるポストクレジット本体。地鳴り演出つき。 */
 function runStage9PostCredits() {
   if (typeof triggerFieldRumble === 'function') triggerFieldRumble();
-  // 2026/08/17 修正: 同様に、フラッシュ演出も島画面でのみ発火させる
-  setTimeout(() => runIfOnIsland(() => {
-    if (typeof triggerScreenFlashGlobal === 'function') triggerScreenFlashGlobal('#2a1830', 0.5);
-  }), 900); // 「祭壇が浮かび上がる」あたりのセリフに合わせて、少し遅らせて発火
-  showDialogueOnce('seenStage9PostCredits', STORY.stage9PostCredits, () => {
-    showToast('海辺に、見知らぬ祭壇が 姿を現した……');
-  });
+  // 2026/12/12 修正(ユーザー要望): 画面が少し黒くなるフラッシュと、
+  // 会話後の「海辺に、見知らぬ祭壇が 姿を現した……」トーストは不要のため外した。
+  // 祭壇の出現条件・機能と会話自体は変えていない。
+  showDialogueOnce('seenStage9PostCredits', STORY.stage9PostCredits);
 }
 
 function playArrivalCutscene() {

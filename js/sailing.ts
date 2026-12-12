@@ -474,18 +474,22 @@ interface SailSalvageDifficulty {
   spikeMin: number;     // 波で跳ねる張り
   spikeMax: number;
 }
-// 難しさは報酬段階(800→4000コイン)に合わせる。数値は初期値で実機の感触で調整する
+// 難しさは報酬段階(800→4000コイン)に合わせる。
+// 2026/12/12 難易度引き上げ(ユーザー許可): 張りの上がり方・波の跳ねと頻度・
+// 沈みを強め、予告を短くした。慎重な操作なら全海域クリアでき、
+// 張りを見ない操作は海域3・4で半分ほど切れる水準(シミュレーションで確認)。
+// 3回失敗の補助(上限120・跳ね半分)は据え置きで、詰みにはならない。
 const SAIL_SALVAGE_DIFFICULTY: Record<number, SailSalvageDifficulty> = {
-  1: { depth: 100, windRate: 8, tensionRate: 9, waveMin: 6, waveMax: 9, spikeMin: 12, spikeMax: 16 },
-  2: { depth: 160, windRate: 9.5, tensionRate: 11, waveMin: 5, waveMax: 7, spikeMin: 14, spikeMax: 19 },
-  3: { depth: 220, windRate: 10, tensionRate: 13, waveMin: 4, waveMax: 6, spikeMin: 16, spikeMax: 21 },
-  4: { depth: 300, windRate: 11, tensionRate: 14, waveMin: 3, waveMax: 5, spikeMin: 18, spikeMax: 22 },
+  1: { depth: 110, windRate: 8.5, tensionRate: 10, waveMin: 5, waveMax: 8, spikeMin: 15, spikeMax: 20 },
+  2: { depth: 170, windRate: 10, tensionRate: 12, waveMin: 4.2, waveMax: 6.2, spikeMin: 17, spikeMax: 23 },
+  3: { depth: 230, windRate: 11, tensionRate: 14, waveMin: 3.4, waveMax: 5.2, spikeMin: 19, spikeMax: 25 },
+  4: { depth: 300, windRate: 12.5, tensionRate: 15, waveMin: 2.6, waveMax: 4.4, spikeMin: 21, spikeMax: 27 },
 };
 const SAIL_SALVAGE_TENSION_LIMIT = 100;
 const SAIL_SALVAGE_ASSIST_LIMIT = 120;
-const SAIL_SALVAGE_RELEASE_RATE = 18; // 離したときの張りの下がり方(/秒)
-const SAIL_SALVAGE_SINK_RATE = 2;     // 離したときの沈み(/秒)
-const SAIL_SALVAGE_WAVE_WARNING_SEC = 0.8;
+const SAIL_SALVAGE_RELEASE_RATE = 17; // 離したときの張りの下がり方(/秒)
+const SAIL_SALVAGE_SINK_RATE = 2.6;   // 離したときの沈み(/秒)
+const SAIL_SALVAGE_WAVE_WARNING_SEC = 0.7;
 const SAIL_SALVAGE_ASSIST_AFTER_FAILS = 3;
 
 interface SailSalvageState {

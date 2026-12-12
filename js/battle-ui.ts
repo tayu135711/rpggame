@@ -2977,8 +2977,17 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
     models.forEach((m: any) => {
       delete m.userData.victoryAnim;
       if (m.userData.armL && m.userData.armR) {
-        m.userData.armL.rotation.set(0, 0, 0);
-        m.userData.armR.rotation.set(0, 0, 0);
+        // 2026/12/12 修正(主人公モーション点検): 腕は基準姿勢へ戻す(0へ戻すと
+        // 大福おばけ姿など基準で腕を開いている形態の姿勢が崩れる)
+        const armBase = m.userData.victoryArmBase;
+        if (armBase) {
+          m.userData.armL.rotation.set(armBase.lx, m.userData.armL.rotation.y, armBase.lz);
+          m.userData.armR.rotation.set(armBase.rx, m.userData.armR.rotation.y, armBase.rz);
+          delete m.userData.victoryArmBase;
+        } else {
+          m.userData.armL.rotation.set(0, 0, 0);
+          m.userData.armR.rotation.set(0, 0, 0);
+        }
       }
     });
     if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();

@@ -3549,8 +3549,12 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   height: 100%;
   /* 2026/12/07 修正: ペイン全体がスクロールすると下部の出発ボタンが画面外へ
      押し出される (スマホ横持ちで再現)。本文 (#stage-preview-body) だけを
-     スクロールさせ、フッターは常に見える位置に固定する。 */
-  overflow: hidden;
+     スクロールさせ、フッターは常に見える位置に固定する。
+     2026/12/12 修正(実機指摘): PCでも高さが足りないとフッターがペインの下へ
+     押し出されて出発ボタンが見えなくなった。ペイン自体を縦スクロールにし、
+     フッターを下部固定にして、どの高さでも出発ボタンが見える形にする。 */
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 12px 18px 16px;
   box-sizing: border-box;
   display: flex;
@@ -3573,7 +3577,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   align-items: center;
   justify-content: center;
   flex: 1 1 230px;
-  min-height: 150px;
+  /* 2026/12/12 修正: 下限150pxだと高さ720px級のPCでフッターが押し出された */
+  min-height: 96px;
 }
 #stage-detail-scene-preview {
   position: absolute;
@@ -3974,10 +3979,17 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   flex-wrap: wrap;
   gap: 8px 14px;
   padding-top: 8px;
+  padding-bottom: 2px;
   border-top: 1.5px solid var(--c-amber-200e);
   margin-top: auto;
   flex-shrink: 0;
   min-width: 0;
+  /* 2026/12/12 修正(実機指摘): 高さが足りない画面でも出発ボタンが常に見えるよう
+     ペインの下部に固定する (スマホ横持ちと同じ形を全画面に広げた) */
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--kt-paper);
 }
 #stage-preview-depart-info {
   display: flex;
@@ -6389,7 +6401,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   background: var(--scrim-strong);
 }
 .sail-salvage-panel {
-  width: min(520px, calc(100vw - 24px));
+  width: min(540px, calc(100vw - 24px));
   max-height: 94vh;
   overflow-y: auto;
   padding: 14px 16px 16px;
@@ -6398,58 +6410,123 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   background: var(--c-sea-chart-bg);
   color: var(--ink);
   box-sizing: border-box;
+  transition: box-shadow .15s ease;
 }
-.sail-salvage-title { font-size: 18px; font-weight: 900; margin-bottom: 4px; }
+.sail-salvage-panel.is-danger { box-shadow: 0 0 0 4px var(--c-red-500), 0 0 26px var(--c-red-500); }
+.sail-salvage-panel.is-failed { box-shadow: 0 0 0 4px var(--c-red-500); }
+.sail-salvage-panel.is-success { box-shadow: 0 0 0 4px var(--c-green-400), 0 0 26px var(--c-amber-400); }
+.sail-salvage-title { font-size: 19px; font-weight: 900; margin-bottom: 4px; }
 .sail-salvage-hint { font-size: var(--fs-sm); margin-bottom: 6px; }
 .sail-salvage-assist { font-size: var(--fs-sm); font-weight: 700; color: var(--c-green-700, var(--ink)); margin-bottom: 4px; }
-.sail-salvage-wave { min-height: 22px; font-size: 16px; font-weight: 900; color: var(--c-red-600, var(--ink)); text-align: center; }
-.sail-salvage-track {
+/* 海の断面シーン (2026/12/12 見た目改善) */
+.sail-salvage-scene {
   position: relative;
-  height: 120px;
-  margin: 4px 0 8px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: linear-gradient(180deg, var(--c-sky-100) 0%, var(--c-sky-100) 55%, var(--water) 100%);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
   overflow: hidden;
+  background: linear-gradient(180deg, var(--c-sky-100) 0 30%, var(--water) 30% 100%);
 }
-.sail-salvage-chest {
+.sail-salvage-svg { display: block; width: 100%; height: 196px; }
+.salvage-sea-label { font-size: 12px; font-weight: 800; fill: var(--white); }
+.salvage-surface { animation: salvage-surface-slide 2.6s linear infinite; }
+@keyframes salvage-surface-slide { from { transform: translateX(0); } to { transform: translateX(60px); } }
+.salvage-bubbles circle { animation: salvage-bubble-rise 3.4s ease-in infinite; }
+.salvage-bubbles circle:nth-child(2n) { animation-duration: 4.6s; animation-delay: .8s; }
+.salvage-bubbles circle:nth-child(3n) { animation-duration: 2.8s; animation-delay: 1.5s; }
+@keyframes salvage-bubble-rise { 0% { transform: translateY(0); opacity: .9; } 100% { transform: translateY(-52px); opacity: 0; } }
+.salvage-wave-shape { opacity: 0; transition: opacity .12s linear; }
+.salvage-splash { opacity: 0; }
+.salvage-splash.is-on { opacity: 1; animation: salvage-splash-pop .5s ease-out; }
+@keyframes salvage-splash-pop { 0% { transform: translateY(6px) scale(.7); transform-origin: 240px 58px; } 100% { transform: translateY(-4px) scale(1.15); transform-origin: 240px 58px; } }
+#sail-salvage-chest.is-sunk { opacity: .75; }
+.sail-salvage-wave {
   position: absolute;
+  top: 8px;
   left: 50%;
-  bottom: 0;
   transform: translateX(-50%);
-  padding: 3px 10px;
+  padding: 3px 14px;
   border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: var(--c-amber-200b, var(--c-amber-100));
-  font-size: var(--fs-sm);
-  font-weight: 800;
+  border-radius: 999px;
+  background: var(--c-red-500);
+  color: var(--white);
+  font-size: 16px;
+  font-weight: 900;
   white-space: nowrap;
+  animation: salvage-wave-pulse .28s ease-in-out infinite alternate;
 }
-.sail-salvage-label { font-size: var(--fs-sm); font-weight: 700; margin-top: 6px; }
+@keyframes salvage-wave-pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.09); } }
+.sail-salvage-label { font-size: var(--fs-sm); font-weight: 700; margin-top: 8px; }
+.sail-salvage-tension-note { font-weight: 600; opacity: .75; }
 .sail-salvage-bar {
-  height: 16px;
+  position: relative;
+  height: 18px;
   border: 2px solid var(--ink);
   border-radius: 999px;
   overflow: hidden;
   background: var(--white);
 }
 .sail-salvage-fill { height: 100%; width: 0%; transition: width .08s linear; }
-.sail-salvage-depth-fill { background: var(--water); }
-.sail-salvage-tension-fill { background: var(--c-amber-400); }
-.sail-salvage-tension-fill.is-danger { background: var(--c-red-500, var(--c-amber-400)); }
-.sail-salvage-status { min-height: 22px; margin-top: 8px; font-size: var(--fs-sm); font-weight: 700; }
+.sail-salvage-depth-fill {
+  background: repeating-linear-gradient(45deg, var(--water) 0 12px, var(--c-sky-400) 12px 24px);
+}
+/* 張りゲージは安全→注意→危険の地色の上を針が進む */
+.sail-salvage-tension-bar {
+  background: linear-gradient(90deg, var(--c-green-300) 0 55%, var(--c-amber-400) 55% 82%, var(--c-red-500) 82% 100%);
+  overflow: visible;
+}
+.sail-salvage-tension-fill { background: var(--ink); opacity: .28; border-radius: 999px; }
+.sail-salvage-tension-fill.is-danger { opacity: .45; }
+.sail-salvage-tension-needle {
+  position: absolute;
+  top: -4px;
+  left: 0%;
+  width: 5px;
+  height: 24px;
+  margin-left: -2px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--white);
+  transition: left .08s linear;
+  pointer-events: none;
+}
+.sail-salvage-status { min-height: 22px; margin-top: 8px; font-size: var(--fs-sm); font-weight: 800; text-align: center; }
 .sail-salvage-buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.sail-salvage-hold { flex: 1 1 200px; min-height: 56px; font-size: 16px; font-weight: 900; touch-action: none; user-select: none; -webkit-user-select: none; }
-.sail-salvage-hold.is-holding { filter: brightness(0.92); transform: translateY(1px); }
+.sail-salvage-hold {
+  flex: 1 1 220px;
+  min-height: 60px;
+  font-size: 18px;
+  font-weight: 900;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.sail-salvage-hold-sub { font-size: var(--fs-xs); font-weight: 700; opacity: .75; }
+.sail-salvage-hold.is-holding {
+  filter: brightness(0.94);
+  transform: translateY(2px) scale(.99);
+  background-image: repeating-linear-gradient(45deg, transparent 0 14px, var(--c-amber-100) 14px 28px);
+  animation: salvage-hold-stripes .5s linear infinite;
+}
+@keyframes salvage-hold-stripes { from { background-position: 0 0; } to { background-position: 40px 0; } }
 .sail-salvage-buttons .btn { min-height: 44px; }
 @media (max-height: 520px) {
   .sail-salvage-panel { padding: 10px 12px 12px; }
   .sail-salvage-title { font-size: 16px; }
-  .sail-salvage-track { height: 56px; margin: 2px 0 6px; }
+  .sail-salvage-svg { height: 108px; }
   .sail-salvage-hint { font-size: var(--fs-xs); margin-bottom: 2px; }
-  .sail-salvage-wave { min-height: 18px; font-size: 14px; }
+  .sail-salvage-wave { font-size: 14px; top: 5px; }
+  .sail-salvage-label { margin-top: 5px; }
+  .sail-salvage-bar { height: 14px; }
   .sail-salvage-status { min-height: 18px; margin-top: 4px; }
-  .sail-salvage-hold { min-height: 48px; }
+  .sail-salvage-hold { min-height: 50px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .salvage-surface, .salvage-bubbles circle, .sail-salvage-wave, .sail-salvage-hold.is-holding { animation: none; }
 }
 #sea-chart-footer {
   display: flex;

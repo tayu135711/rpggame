@@ -360,6 +360,10 @@ function scoreSpecies(t, coopMini) {
 
   // セーブ移行
   assert.match(save, /bossBalance20261211/, '既存セーブ移行フラグがある');
+  // 新規セーブは新しい基礎値で捕獲されるため、移行実施済みの印を最初から持つ
+  // (無いと初回リロードで差分が二重加算される。2026/12/12 セーブ点検で検出)
+  const main = fs.readFileSync(path.join(ROOT, 'js', 'main.ts'), 'utf8');
+  assert.match(main, /storyFlags = \{ bossBalance20261211: true \}/, '新規開始時に移行実施済みの印を立てる');
   assert.match(save, /'おにぎりロード': \{ old: 50/, '移行表におにぎりロードの旧基礎値がある');
   assert.match(save, /'ムキムキマン': \{ old: 90/, '移行表にムキムキマンの旧基礎値がある');
 }

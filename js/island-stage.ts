@@ -4189,7 +4189,10 @@ if (tabStageExEl) {
     if (!window.FEATURE_FLAGS?.exStages) return; // 2026/11/19: EXを隠している間は何もしない
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
     if (st10 && st10.unlocked && typeof openExStageSelectScreen === 'function') {
-      closeStageSelectScreen();
+      // 2026/12/12 修正(実機指摘): ここで closeStageSelectScreen() を呼ぶと
+      // stageSelectOpen が false になり、試練画面の「もどる」で戻り先が無く
+      // 真っ黒な画面になっていた。近道ボタンと同じく、ステージ選択は開いた
+      // まま試練画面を重ねる (openExStageSelectScreen が表示を切り替える)。
       openExStageSelectScreen();
     } else {
       if (typeof showToast === 'function') showToast('ステージ9をクリアすると 試練ステージが解放されるよ！');
@@ -4403,7 +4406,14 @@ function closeExStageSelectScreen() {
   exStageSelectOpen = false;
   // 呼び出し元(通常のステージ選択画面)に戻す。実際に出発する場合はこの直後に
   // closeStageSelectScreen()が呼ばれて上書きされるので問題ない
-  if (stageSelectOpen) stageSelectScreenEl.style.display = 'block';
+  if (stageSelectOpen) {
+    stageSelectScreenEl.style.display = 'block';
+  } else {
+    // 2026/12/12 修正(実機指摘): 戻り先が無いまま閉じると真っ黒な画面に
+    // なるため、島の画面に戻す (二重の守り)。
+    const io = document.getElementById('island-overlay');
+    if (io) io.style.display = 'block';
+  }
 }
 
 if (btnOpenExStageSelect) {

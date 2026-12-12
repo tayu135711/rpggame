@@ -166,5 +166,17 @@ const mazeSrc = read('js/maze-generate.ts');
 check('迷路の村人は、ブロックのモデルなら待機の動きを進め、従来モデルだけゆらゆら傾ける', /updateVillagerIdle[\s\S]{0,400}v\.mesh\.userData\.blockyMixer[\s\S]{0,200}updateBlockyHeroMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,200}else if \(v\.mesh && !v\.mesh\.userData\.dialogueTalkAnim\)/.test(mazeSrc));
 check('NPCに使う見た目の絵は、先に読み込まれる(会話の顔アイコンが違う服で撮られない)', /VILLAGER_BLOCKY_SKIN_IDS/.test(read('js/models-blocky-hero.ts')) && /VILLAGER_BLOCKY_SKIN_IDS = /.test(read('js/models-villagers.ts')));
 
+// 2026/12/12 実機指摘: 試練タブ→「もどる」で真っ黒になった。タブ側で
+// closeStageSelectScreen() を呼ぶと戻り先が消えるため、呼ばないことを固定する。
+{
+  const islandStageSrc = read('js/island-stage.ts');
+  const tabExBlock = islandStageSrc.slice(islandStageSrc.indexOf('if (tabStageExEl)'), islandStageSrc.indexOf('if (tabStageEventEl)'));
+  check('試練タブはステージ選択を閉じずに試練画面を開く (もどる先を残す)',
+    tabExBlock.includes('openExStageSelectScreen()') && !/^\s*closeStageSelectScreen\(\);/m.test(tabExBlock));
+  const closeExBlock = islandStageSrc.slice(islandStageSrc.indexOf('function closeExStageSelectScreen()'), islandStageSrc.indexOf('if (btnOpenExStageSelect)'));
+  check('試練画面を閉じるとき戻り先が無ければ島の画面に戻す',
+    closeExBlock.includes("document.getElementById('island-overlay')") && closeExBlock.includes("io.style.display = 'block'"));
+}
+
 console.log(`\nfeature flags test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

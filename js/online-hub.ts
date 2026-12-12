@@ -605,7 +605,7 @@ choice: [
 ],
 },
 ] : [
-{ name: 'スイートポテト', text: 'ここは協力ボスの入口よ。みんなで力を合わせて、強いボスに挑むの。' },
+{ name: 'スイートポテト', text: 'ここは協力ボスの入口よ。みんなで力を合わせて、強いボスに挑むの。参加は1人につき1体だけよ。' },
 {
 choiceTitle: '協力ボスへの へんじ',
 choicePrompt: 'なんて返事する？',
@@ -1860,7 +1860,10 @@ overlay.hidden = true;
 const box = document.createElement('div');
 box.className = 'modal-box tag-panel arena-box';
 const header = onlineArenaEl2('div', 'arena-header');
-header.append(onlineArenaEl2('h2', 'arena-title', 'みんなと対戦'));
+const arenaTitles = onlineArenaEl2('div', 'arena-titles');
+arenaTitles.append(onlineArenaEl2('h2', 'arena-title', 'みんなと対戦'));
+arenaTitles.append(onlineArenaEl2('div', 'arena-subtitle', 'ほかのプレイヤーの編成と戦おう'));
+header.append(arenaTitles);
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
 closeBtn.className = 'btn arena-close-btn';

@@ -17602,3 +17602,349 @@ body .ally-card.compact {
   .coop-stamp-bubble { bottom: 100px; }
   .enemy-target-chip.coop-enemy-chip { min-width: 100px; padding: 2px 6px; }
 }
+
+/* ==================================================
+   2026/12/12 協力ボス・みんなと対戦 デザイン格上げ
+   店・料理・図鑑など通常画面の水準にそろえる:
+   - 見出し帯(題名+副題+副ボタン)・セクションカード・主/副ボタンを統一
+   - 角丸は外側14px/内側10px、影は 3px 3px 0、色は既存トークンのみ
+   - 説明文は切り捨てない: ellipsis とスマホ横持ちの非表示をやめ、
+     折り返して全部読める形にする(入り切らない分はスクロール)
+================================================== */
+.coop-lobby-box, .arena-box {
+  --versus-radius: 14px;
+  --versus-radius-in: 10px;
+  --versus-shadow: 3px 3px 0 var(--ink);
+  --versus-card: var(--paper);
+  --versus-card-soft: var(--cream);
+  padding: 0;
+  overflow: hidden;
+}
+.coop-lobby-box { max-width: 1180px; }
+.arena-box { max-width: 1020px; }
+
+/* 見出し帯 */
+.coop-lobby-header, .arena-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0; padding: 12px 16px 10px; flex: 0 0 auto;
+  background: linear-gradient(180deg, var(--cream), var(--paper));
+  border-bottom: 2px solid var(--ink);
+}
+.coop-lobby-titles, .arena-titles { min-width: 0; border-left: 5px solid var(--plum); padding-left: 10px; }
+.coop-lobby-title, .arena-title {
+  margin: 0; font-size: var(--fs-xl); line-height: 1.2; font-weight: 950;
+  color: var(--plum); letter-spacing: .02em;
+}
+.coop-lobby-subtitle, .arena-subtitle {
+  font-size: var(--fs-xs); font-weight: 800; color: var(--ink); opacity: .78;
+  line-height: 1.4; margin-top: 2px;
+}
+/* 閉じる/部屋を出るは副ボタン(青い既定ボタンと混ぜない) */
+.coop-lobby-close-btn, .arena-close-btn {
+  flex: 0 0 auto; min-height: 44px; padding: 8px 18px;
+  background: var(--paper); color: var(--plum);
+  border: 2px solid var(--ink); border-radius: var(--versus-radius-in);
+  box-shadow: 2px 2px 0 var(--ink); font-size: var(--fs-sm); font-weight: 950;
+}
+.coop-lobby-close-btn:hover, .arena-close-btn:hover { background: var(--cream); filter: none; }
+
+/* 本文スクロール領域に余白を持たせ、帯と分ける */
+.coop-lobby-scroll { padding: 4px 16px 14px; scrollbar-width: thin; }
+.arena-body { padding: 4px 16px 16px; scrollbar-width: thin; }
+.coop-room-panel { margin: 12px 16px 0; }
+.coop-lobby-footer { margin: 0; padding: 10px 16px 12px; border-top: 2px solid var(--ink); background: linear-gradient(0deg, var(--cream), var(--paper)); }
+.coop-locked, .coop-disconnected { margin: 16px; }
+.arena-locked { margin-top: 12px; }
+
+/* セクションはカードとして立てる(中身のカードは一段明るく) */
+.coop-lobby-section, .arena-section {
+  margin-top: 12px; padding: 12px;
+  background: var(--versus-card);
+  border: 2px solid var(--ink); border-radius: var(--versus-radius);
+  box-shadow: var(--versus-shadow);
+}
+.arena-battle-section {
+  background: linear-gradient(180deg, var(--gold-pale), var(--cream));
+  border-color: var(--plum); box-shadow: 3px 3px 0 var(--plum);
+}
+.coop-lobby-section-title, .arena-section-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--fs-md); font-weight: 950; color: var(--plum);
+  line-height: 1.35; margin: 0 0 8px;
+}
+.arena-section-title::before {
+  content: ""; width: 5px; height: 18px; flex: 0 0 auto;
+  background: var(--plum); border-radius: 3px;
+}
+.coop-step-chip { width: 24px; height: 24px; box-shadow: 1.5px 1.5px 0 var(--ink); }
+.coop-lobby-lead, .arena-lead {
+  font-size: var(--fs-sm); font-weight: 800; line-height: 1.6;
+  margin: 12px 0 0; padding: 9px 12px;
+  background: var(--cream); border: 1.5px solid var(--ink);
+  border-radius: var(--versus-radius-in);
+}
+.coop-lobby-p, .arena-p { font-size: var(--fs-sm); line-height: 1.6; margin: 4px 0; }
+.coop-format-note, .arena-note, .coop-ready-note, .coop-room-note, .coop-lobby-note {
+  font-size: var(--fs-xs); font-weight: 700; line-height: 1.55; opacity: .88;
+}
+
+/* ボスカード: 説明(初回クリア仲間・ギミック)を全部読める形に */
+.coop-boss-grid { gap: 10px; }
+.coop-boss-card {
+  gap: 10px; padding: 10px; align-items: flex-start;
+  background: var(--cream); border-radius: var(--versus-radius);
+  box-shadow: var(--versus-shadow); line-height: 1.45;
+}
+.coop-boss-card.selected {
+  background: var(--gold-pale); border-color: var(--plum);
+  box-shadow: 0 0 0 2px var(--plum), 3px 3px 0 var(--plum); outline: none;
+}
+.coop-boss-canvas {
+  width: 76px; border-radius: var(--versus-radius-in);
+  background: var(--paper); align-self: flex-start;
+}
+.coop-boss-info { gap: 4px; }
+.coop-boss-name-row { flex-wrap: wrap; }
+.coop-boss-name {
+  font-size: var(--fs-md); line-height: 1.35;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.coop-boss-meta { white-space: normal; line-height: 1.5; gap: 2px 8px; }
+.coop-boss-mini {
+  font-size: var(--fs-xs); font-weight: 800; opacity: .9;
+  white-space: normal; overflow: visible; text-overflow: clip;
+  line-height: 1.55; padding: 0; overflow-wrap: anywhere;
+}
+.coop-boss-gimmicks { gap: 5px; margin-top: 2px; }
+.coop-gimmick-chip {
+  padding: 3px 9px 3px 7px; line-height: 1.4; white-space: normal;
+  background: var(--paper);
+}
+.coop-gimmick-chip span { display: inline; }
+.coop-boss-cleared { top: 10px; right: 10px; }
+.coop-boss-lock {
+  white-space: normal; text-align: center; line-height: 1.45;
+  max-width: 86%; border-radius: var(--versus-radius-in); padding: 6px 14px;
+}
+.coop-boss-detail {
+  display: block; margin-top: 8px; padding: 7px 10px;
+  font-size: var(--fs-xs); font-weight: 800; line-height: 1.55; color: var(--plum);
+  background: var(--cream); border: 1.5px dashed var(--plum);
+  border-radius: var(--versus-radius-in);
+}
+
+/* 入口カード */
+.coop-entry-grid { gap: 12px; margin-top: 12px; }
+.coop-entry-card {
+  gap: 6px; padding: 14px; border-radius: var(--versus-radius);
+  box-shadow: var(--versus-shadow); background: var(--paper);
+}
+.coop-entry-solo {
+  background: linear-gradient(180deg, var(--gold-pale), var(--cream));
+  border-color: var(--plum); box-shadow: 3px 3px 0 var(--plum);
+}
+.coop-entry-badge {
+  align-self: flex-start; padding: 2px 10px;
+  font-size: var(--fs-xs); font-weight: 950; color: var(--plum);
+  background: var(--cream); border: 1.5px solid var(--plum); border-radius: 999px;
+}
+.coop-entry-badge-solo { background: var(--plum); color: var(--white); }
+.coop-entry-title { font-size: var(--fs-lg); line-height: 1.3; }
+.coop-entry-card .coop-lobby-p { margin: 0 0 6px; }
+.coop-entry-btn {
+  width: 100%; min-height: 48px; margin-top: auto;
+  background: var(--plum); color: var(--white);
+  border: 2px solid var(--ink); border-radius: var(--versus-radius-in);
+  box-shadow: 2px 2px 0 var(--ink); font-size: var(--fs-md); font-weight: 950;
+}
+.coop-code-input { border-radius: var(--versus-radius-in); min-height: 48px; }
+.coop-code-row .coop-entry-btn { width: auto; flex: 0 0 auto; }
+
+/* 部屋コード・メンバー・参加キャラ・ボット */
+.coop-room-panel {
+  border-radius: var(--versus-radius); box-shadow: var(--versus-shadow);
+  background: var(--cream); padding: 9px 12px;
+}
+.coop-room-code { border-radius: var(--versus-radius-in); background: var(--paper); }
+.coop-copy-btn, .coop-bot-call-btn, .coop-bot-remove-btn, .coop-bot-fetch-btn, .coop-bot-toggle {
+  border: 2px solid var(--ink); border-radius: var(--versus-radius-in);
+  box-shadow: 2px 2px 0 var(--ink); font-weight: 950; min-height: 44px;
+}
+.coop-member-list, .coop-fighter-grid, .arena-fighter-grid { gap: 8px; }
+.coop-member-row, .coop-member-slot-empty, .coop-bot-row {
+  padding: 7px 9px; border-radius: var(--versus-radius-in); align-items: flex-start;
+}
+.coop-member-row { background: var(--cream); }
+.coop-member-name { font-size: var(--fs-xs); line-height: 1.4; flex-wrap: wrap; }
+.coop-member-name > span:first-child {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: keep-all;
+}
+.coop-member-fighters {
+  white-space: normal; overflow: visible; line-height: 1.5; flex-wrap: wrap;
+}
+.coop-member-fighters > span:last-child {
+  overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.coop-fighter-card, .arena-fighter-card {
+  padding: 8px; gap: 9px; align-items: flex-start;
+  background: var(--cream); border-radius: var(--versus-radius-in);
+  box-shadow: 2px 2px 0 var(--ink); line-height: 1.45;
+}
+.coop-fighter-card.selected {
+  background: var(--gold-pale); border-color: var(--plum);
+  box-shadow: 0 0 0 2px var(--plum), 2px 2px 0 var(--plum); outline: none;
+}
+.coop-fighter-name, .arena-fighter-name {
+  font-size: var(--fs-sm); line-height: 1.4;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.coop-fighter-stats, .arena-fighter-stats {
+  line-height: 1.5; white-space: normal; overflow: visible; text-overflow: clip;
+}
+.coop-fighter-skill, .arena-fighter-skill {
+  line-height: 1.5; white-space: normal; overflow: visible; text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.coop-ready-btn {
+  min-height: 48px; border: 2px solid var(--ink);
+  border-radius: var(--versus-radius-in); box-shadow: 2px 2px 0 var(--ink);
+  font-size: var(--fs-md); font-weight: 950;
+}
+.coop-footer-summary { line-height: 1.45; overflow-wrap: anywhere; }
+.coop-footer-reason { line-height: 1.5; }
+.coop-start-btn {
+  min-height: 54px; border: 2px solid var(--ink);
+  border-radius: var(--versus-radius-in); font-weight: 950;
+}
+.coop-footer-wait { border-radius: var(--versus-radius-in); }
+.coop-segment { border-radius: var(--versus-radius-in); }
+
+/* みんなと対戦: 戦績と主ボタンを見出し直下で見せる */
+.arena-record {
+  margin: 12px 10px 0 0; padding: 7px 14px;
+  border-radius: 999px; box-shadow: 2px 2px 0 var(--ink);
+  vertical-align: middle;
+}
+.arena-quick-find {
+  display: inline-block; width: auto; min-width: 280px;
+  margin-top: 12px; vertical-align: middle;
+}
+.arena-main-btn { background: var(--plum); color: var(--white); }
+.arena-main-btn, .arena-find-btn, .arena-fight-btn, .arena-register-btn,
+.arena-search-cancel, .arena-reward-claim-btn {
+  border: 2px solid var(--ink); border-radius: var(--versus-radius-in);
+  font-weight: 950;
+}
+.arena-find-btn, .arena-fight-btn { box-shadow: 0 0 0 3px var(--gold-pale), 3px 3px 0 var(--ink); }
+.arena-register-btn { background: var(--paper); color: var(--plum); box-shadow: 2px 2px 0 var(--ink); }
+.arena-battle-section .arena-find-btn { width: 100%; }
+.arena-reward-next, .arena-reward-card, .arena-history-row, .arena-reward-row {
+  border-radius: var(--versus-radius-in);
+}
+.arena-reward-next { background: var(--cream); box-shadow: 2px 2px 0 var(--ink); }
+.arena-reward-card, .arena-history-row { background: var(--cream); line-height: 1.5; }
+.arena-reward-label, .arena-history-name { overflow-wrap: anywhere; }
+.arena-podium-card { border-radius: var(--versus-radius-in); box-shadow: 2px 2px 0 var(--ink); }
+.arena-podium-name, .arena-ranking-name {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.arena-searching, .arena-found, .arena-locked, .coop-locked, .coop-disconnected {
+  padding: 22px 16px; background: var(--paper);
+  border: 2px solid var(--ink); border-radius: var(--versus-radius);
+  box-shadow: var(--versus-shadow);
+}
+.arena-found { margin-top: 12px; background: linear-gradient(180deg, var(--gold-pale), var(--paper)); }
+.arena-vs { gap: 12px; margin-top: 12px; }
+.arena-vs .arena-fighter-icon { width: 44px; height: 44px; }
+.arena-vs .arena-fighter-card { min-height: 0; padding: 7px 8px; }
+.arena-vs-side {
+  padding: 12px; border-radius: var(--versus-radius);
+  background: var(--paper);
+}
+.arena-vs-name {
+  height: auto; min-height: 1.35em; line-height: 1.4;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.arena-vs-mark {
+  background: linear-gradient(180deg, var(--plum), var(--ink));
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.arena-actions { margin-top: 14px; }
+.arena-actions .btn {
+  min-height: 50px; padding: 10px 24px;
+  border: 2px solid var(--ink); border-radius: var(--versus-radius-in);
+  box-shadow: 2px 2px 0 var(--ink); font-size: var(--fs-md); font-weight: 950;
+}
+.arena-actions .btn:not(.arena-fight-btn):not(.arena-main-btn) {
+  background: var(--paper); color: var(--plum);
+}
+.arena-result {
+  max-width: 600px; margin: 16px auto 0; padding: 22px 18px;
+  border-radius: var(--versus-radius); background: var(--paper);
+  box-shadow: var(--versus-shadow);
+}
+.arena-result.win { background: linear-gradient(180deg, var(--gold-pale), var(--paper)); }
+.arena-result-title { line-height: 1.25; }
+.arena-result-reward {
+  display: inline-block; padding: 4px 16px; margin: 8px 0;
+  color: var(--ink); background: var(--gold-pale);
+  border: 2px solid var(--gold); border-radius: 999px;
+}
+.arena-result-reward-progress { font-size: var(--fs-sm); font-weight: 900; color: var(--plum); line-height: 1.6; }
+.coop-result-card { border-radius: var(--versus-radius); padding: 22px 18px; }
+.coop-result-buttons .btn {
+  min-height: 50px; padding: 10px 24px;
+  border: 2px solid var(--ink); border-radius: var(--versus-radius-in);
+  box-shadow: 2px 2px 0 var(--ink); font-weight: 950;
+}
+
+/* スマホ横持ち: 説明を消さず、2列カード+スクロールで全部読める形に */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 700px) {
+  .coop-lobby-box, .arena-box { width: 98%; max-height: 97dvh; padding: 0; }
+  .coop-lobby-header, .arena-header { padding: 7px 12px 6px; }
+  .coop-lobby-title, .arena-title { font-size: var(--fs-lg); }
+  .coop-lobby-subtitle, .arena-subtitle { margin-top: 0; }
+  .coop-lobby-close-btn, .arena-close-btn { min-height: 40px; padding: 5px 14px; }
+  .coop-lobby-scroll { padding: 2px 12px 10px; }
+  .arena-body { padding: 2px 12px 12px; }
+  .coop-room-panel { margin: 8px 12px 0; padding: 6px 10px; }
+  .coop-lobby-footer { padding: 7px 12px 8px; }
+  .coop-lobby-section, .arena-section { margin-top: 8px; padding: 9px; }
+  .coop-lobby-section-title, .arena-section-title { font-size: var(--fs-sm); margin-bottom: 6px; }
+  .coop-lobby-lead, .arena-lead { margin-top: 8px; padding: 7px 10px; }
+  /* ボスは4列に潰さず2列。名前・仲間・ギミック説明を折り返して読めるように */
+  .coop-boss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .coop-boss-card { flex-direction: row; flex-wrap: nowrap; gap: 8px; padding: 8px; }
+  .coop-boss-canvas { width: 64px; height: auto; aspect-ratio: 220 / 170; }
+  .coop-boss-name { font-size: var(--fs-sm); }
+  .coop-element-chip, .coop-boss-selected-chip { display: inline-flex; }
+  .coop-boss-mini { display: block; }
+  .coop-gimmick-chip { padding: 2px 8px 2px 6px; }
+  .coop-gimmick-chip span { display: inline; }
+  .coop-format-note { display: block; }
+  .coop-entry-grid { gap: 8px; margin-top: 8px; }
+  .coop-entry-card { padding: 10px; }
+  .coop-entry-title { font-size: var(--fs-md); }
+  .coop-entry-btn { min-height: 44px; }
+  .coop-lobby-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "mid" "right"; }
+  .coop-member-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coop-fighter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .coop-fighter-card { padding: 6px; gap: 6px; }
+  .coop-fighter-icon { width: 34px; height: 34px; }
+  .coop-fighter-stats, .coop-fighter-skill { display: block; }
+  .coop-start-btn { min-width: 210px; min-height: 48px; padding: 9px 14px; }
+  .arena-record { margin-top: 8px; }
+  .arena-quick-find { display: block; width: 100%; min-width: 0; margin-top: 8px; }
+  .arena-vs .arena-fighter-card { min-height: 0; }
+  .arena-result { margin-top: 10px; padding: 14px; }
+  .arena-found { padding: 12px 8px 10px; }
+}
+@media (max-width: 900px) {
+  .coop-lobby-box, .arena-box { width: 98%; padding: 0; }
+  .coop-entry-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .coop-boss-grid { grid-template-columns: minmax(0, 1fr); }
+  .arena-quick-find { width: 100%; min-width: 0; }
+}

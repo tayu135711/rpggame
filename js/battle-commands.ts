@@ -116,9 +116,23 @@ function queueAllOut(special: boolean): boolean {
   // 2026/12/11 修正(夜間点検): ため中の味方は総攻撃に参加しない。ため開始ターンは
   // 攻撃せず構えに入る仕様のため、総攻撃で攻撃してしまうと「攻撃しない」ぶんの
   // 代償が消えてしまう。ため自体は残り、次のターンに発動する。
+  // 2026/12/12 修正(戦闘点検): うごけない味方 (足止め・腐敗) も参加しない。
+  // 以前はコマンド選択を経由しないぶん状態チェックをすり抜けて攻撃していた。
+  // 足止めは通常のコマンド選択と同じく、そのラウンドぶん消費する。
   const chargingFighters = turnQueue.filter(f => !!f.chargingSkill);
-  const fightersToAct = [activeFighter, ...turnQueue.filter(f => !f.chargingSkill)];
+  const boundFighters = turnQueue.filter(f => !f.chargingSkill && !!f.bound);
+  const rottingFighters = turnQueue.filter(f => !f.chargingSkill && !f.bound && !!(f as any).rotting);
+  const fightersToAct = [activeFighter, ...turnQueue.filter(f => !f.chargingSkill && !f.bound && !(f as any).rotting)];
   chargingFighters.forEach(f => log(`${escapeHtml(f.name)} は ためているので 総攻撃には 参加しない！`));
+  boundFighters.forEach(f => {
+    const boundRemain = Math.max(0, ((f.boundTurns || 1) - 1));
+    f.boundTurns = boundRemain;
+    f.bound = boundRemain > 0;
+    log(boundRemain > 0
+      ? `${escapeHtml(f.name)} は からみつかれて まだ うごけない！`
+      : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
+  });
+  rottingFighters.forEach(f => log(`${escapeHtml(f.name)} は 腐敗して うごけない！`));
   const leadFighter = fightersToAct[0];
   if (!leadFighter) return false;
   // 総攻撃をキューへ積んだ瞬間の選択対象を保存する。
@@ -324,6 +338,9 @@ async function executeAllOutAttack(
   let focusTarget: BattleEnemy | null = focusEnemyAtStart;
 
   for (const f of fighters) {
+    // 2026/12/12 修正(戦闘点検): 実行前に倒れた参加者は攻撃しない
+    // (連携攻撃は倒れた参加者を除いている。総攻撃だけ残っていた)。
+    if (f.hp <= 0) continue;
     const aliveEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
@@ -996,7 +1013,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     cleanseTargets.forEach(f => {
       let changed = false;
       if ((f.atkDebuffTurns || 0) > 0) { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; changed = true; }
-      if (f.bound) { f.bound = false; changed = true; }
+      if (f.bound) { f.bound = false; f.boundTurns = 0; changed = true; }
       if ((f.confuseTurns || 0) > 0) { f.confuseTurns = 0; changed = true; }
       if ((f.angerTurns || 0) > 0) { f.angerTurns = 0; f.angerAtkMult = 1.3; changed = true; }
       if ((f.dotTurns || 0) > 0) { f.dotTurns = 0; f.dotPctPerTurn = 0; f.dotLabel = undefined; f.dotColorVar = undefined; changed = true; }
@@ -1813,7 +1830,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
-      window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
+      window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; f.boundTurns = 0; });
     }
     log('みかた全員の からだの へんかが もとにもどった！');
   }

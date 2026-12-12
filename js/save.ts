@@ -404,6 +404,7 @@ function deserializeMonster(
     'ホールケーキ大王': 'バースデーケーキ大王',
     // 2026/12/12 追加: もりのぬし→毒きのこ (ユーザー決定、表示名のみ)
     'もりのぬし': '毒きのこ',
+    '大樹のぬし': '毒きのこ大王',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -1618,6 +1619,8 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/12 追加: もりのぬし→毒きのこ (ユーザー決定、表示名のみ)
     'もりのぬし': '毒きのこ',
     '怒りのもりのぬし': '怒りの毒きのこ',
+    '大樹のぬし': '毒きのこ大王',
+    '怒りの大樹のぬし': '怒りの毒きのこ大王',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

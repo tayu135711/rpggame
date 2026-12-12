@@ -44,7 +44,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
     ultimateEffect: 'bind',
     ultimateDesc: '地面から するどい 木の根を のばし、60%の確率で てきの だれか一人を からめとる。からめとられると しばらく うごけなくなる',
-    evolvedName: '大樹のぬし',            evolvedBuild: buildMushroomBossEvolved },
+    evolvedName: '毒きのこ大王',            evolvedBuild: buildMushroomBossEvolved },
   // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
   { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 50, atk: 9, catchMod: 1.25, element: 'dark',
     fleeResistance: 0.15, moveName: 'もちパンチ',

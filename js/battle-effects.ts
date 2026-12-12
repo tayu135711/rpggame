@@ -7006,7 +7006,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     (e as any).kinKingRewardRevivePending = false;
     // 2026/12/12 追加(敵バランス調整): 報酬の基準は倍率適用前のHPでそろえる(報酬仕様は不変)
     const rewardScale = (typeof window.getEnemyStageScale === 'function' && typeof currentStageNo === 'number')
-      ? window.getEnemyStageScale(currentStageNo).bossHp : 1;
+      ? window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp : 1;
     e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + Math.round(e.hp / rewardScale) });
   }
 
@@ -7230,7 +7230,7 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
     // 2026/12/12 追加(敵バランス調整): ステージ17ボスのHP倍率を形態変化後もそろえる
     // (ボスラッシュは専用調整のため対象外。報酬の合計HPは従来どおりの式で別に計算する)
     * ((typeof (e as any).bossRushHpBoost === 'number' || typeof window.getEnemyStageScale !== 'function')
-      ? 1 : window.getEnemyStageScale(currentStageNo).bossHp)));
+      ? 1 : window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp)));
   const prevBattleScale = (e.type as any)?.battleScale;
 
   e.enemyTypeIdx = nextIdx;

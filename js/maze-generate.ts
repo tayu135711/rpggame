@@ -9235,7 +9235,7 @@ function startPairBattle(enemyName: string): void {
     if (typeof window.showToast === 'function') window.showToast('勝負の相手が 見つからなかったよ');
     return;
   }
-  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, currentStageNo) : type.baseHp;
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
   const enemy: any = {
     type, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
     eventGroupSize: 1,
@@ -11183,7 +11183,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
 
   // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。ボスは
   // spawnBoss 側で BOSS_HP_MULT をかけた baseHp を持つので、ここは通らない。
-  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, currentStageNo) : type.baseHp;
+  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
   const spawnedEnemy: any = {
     mesh, type,
     hp: fieldHp, maxHp: fieldHp,
@@ -11300,7 +11300,7 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // bossHp倍率を掛ける。boost指定(ボスラッシュ・無限の島)は専用調整のため対象外。
   // ステージ10(EX)・11(おにぎりロード)・イベントは表に無い/1倍で従来どおり。
   const stageBossHpMult = (!boost && typeof window.getEnemyStageScale === 'function')
-    ? window.getEnemyStageScale(currentStageNo).bossHp : 1;
+    ? window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp : 1;
   const bossType = Object.assign({}, baseType, {
     baseHp:      Math.round(baseType.baseHp * hpMult * hpBoost * stageBossHpMult),
     atk:         Math.round(baseType.atk * atkMult * atkBoost),

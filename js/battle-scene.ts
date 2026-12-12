@@ -1706,7 +1706,7 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
     const trainerGroup = [seedEnemy];
     for (let i = 1; i < partyTypes.length; i++) {
       const type = partyTypes[i];
-      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, currentStageNo) : type.baseHp;
+      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
       trainerGroup.push({ type, hp: scaledHp, maxHp: scaledHp,
         alive: true, isBoss: false, mesh: null,
         isTrainerBattle: true,
@@ -1745,7 +1745,7 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
       uncatchable: true,
       isTrainerFighterType: true,
     };
-    const trainerHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(trainerType.baseHp, currentStageNo) : trainerType.baseHp;
+    const trainerHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(trainerType.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : trainerType.baseHp;
     trainerGroup.push({ type: trainerType, hp: trainerHp, maxHp: trainerHp,
       alive: true, isBoss: false, mesh: null,
       isTrainerBattle: true,
@@ -1809,7 +1809,7 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
     for (let i = 1; i < count; i++) {
       const type = seedEnemy.type;
       // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。
-      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, currentStageNo) : type.baseHp;
+      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
       eventGroup.push({ type, hp: scaledHp, maxHp: scaledHp,
         alive: true, isBoss: false, mesh: null,
         isGuardBoss: !!seedEnemy.isGuardBoss,

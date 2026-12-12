@@ -100,9 +100,9 @@ const maze = read('js/maze-generate.ts');
 const battleScene = read('js/battle-scene.ts');
 const battleUi = read('js/battle-ui.ts');
 const battleEffects = read('js/battle-effects.ts');
-check(maze.includes('window.scaleEnemyHp(type.baseHp, currentStageNo)'),
+check(maze.includes("window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null))"),
   'フィールドの雑魚出現にステージ倍率が掛かる');
-check(maze.includes('getEnemyStageScale(currentStageNo).bossHp') && maze.includes('!boost'),
+check(maze.includes('getEnemyStageScale((typeof currentStageNo') && maze.includes('!boost'),
   'ボスHP倍率はメインステージだけ(boost=ボスラッシュ・無限の島は対象外)');
 check(maze.includes('rewardBaseHp: Math.round(baseType.baseHp * hpMult * hpBoost)'),
   'ボスの経験値・コイン基準は倍率適用前で固定(報酬仕様は不変)');
@@ -115,7 +115,7 @@ check((battleUi.match(/enemyStageAtkMultFor\(e\)/g) || []).length >= 4,
 for (const flag of ['isArenaBattle', 'isCoopBattle', 'isSeaEncounter', 'isInfiniteEnemy', 'isBossRush', 'isMimic', 'isNightmareClown']) {
   check(battleUi.includes(flag), `こうげき倍率の対象外に ${flag} がある`);
 }
-check(battleEffects.includes('getEnemyStageScale(currentStageNo).bossHp'),
+check(battleEffects.includes('getEnemyStageScale((typeof currentStageNo'),
   '菌王の形態変化後もボスHP倍率がそろう');
 check(read('js/config.ts').includes('(window as any).getEnemyStageScale = getEnemyStageScale;'),
   'getEnemyStageScale が window へ公開されている');

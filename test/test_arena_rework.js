@@ -416,7 +416,7 @@ const ev = (code) => window.eval(code);
   check('PvP封筒: t無しdataは無視する', PRC.unwrapEnvelope({ type: 'relay', from: 'm2', data: { x: 1 } }) === null);
 
   // ---------- 8. みんなと対戦の体験(検索の間・履歴・制限時間・順位変化) ----------
-  // ホームを開くと対戦履歴(防衛側を含む)が出る
+  // 履歴タブを開くと対戦履歴(防衛側を含む)が出る
   // 2026/12/10 追加(監視係の指摘): 初回案内→返事→アリーナ画面が開く流れを明示確認する
   const guideFlagBefore = !!(window.storyFlags && window.storyFlags.arenaFirstGuideChoice);
   OH.openArena();
@@ -443,6 +443,9 @@ const ev = (code) => window.eval(code);
     document.getElementById('arena-modal').hidden === false);
   check('初回案内: 既読フラグが立って次回は案内を流さない',
     !!(window.storyFlags && window.storyFlags.arenaFirstGuideChoice));
+  // 2026/12/12 作り直し: 履歴はタブで切り替える
+  await waitFor('アリーナのタブ', () => !!document.querySelector('#arena-modal .arena-screen-tab[data-tab-key="history"]'));
+  document.querySelector('#arena-modal .arena-screen-tab[data-tab-key="history"]').click();
   await waitFor('対戦履歴', () => document.body.textContent.includes('あなたの編成が戦いました'));
   check('履歴: 自分の編成が戦った分が見える',
     document.body.textContent.includes('あなたの編成が戦いました') && document.body.textContent.includes('ライバル'));
@@ -452,6 +455,8 @@ const ev = (code) => window.eval(code);
     document.body.textContent.includes('あなたが挑戦しました'));
 
   // 相手検索: 経過秒とキャンセルが出て、キャンセルでホームへ戻る
+  document.querySelector('#arena-modal .arena-screen-tab[data-tab-key="battle"]').click();
+  await waitFor('対戦画面', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
   const findBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
   check('検索: 対戦相手を探すボタンがある', !!findBtn2);
   findBtn2.click();
@@ -461,8 +466,8 @@ const ev = (code) => window.eval(code);
   const cancelBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'キャンセル');
   check('検索: キャンセルボタンがある', !!cancelBtn);
   cancelBtn.click();
-  await waitFor('キャンセルでホームへ', () => document.body.textContent.includes('登録編成'));
-  check('検索: キャンセルでホームへ戻る', document.body.textContent.includes('登録編成'));
+  await waitFor('キャンセルでホームへ', () => !!document.querySelector('#arena-modal .arena-screen-tab.active[data-tab-key="battle"]'));
+  check('検索: キャンセルでホーム(対戦画面)へ戻る', !!document.querySelector('#arena-modal .arena-screen-tab.active[data-tab-key="battle"]'));
 
   // コマンド制限時間60秒: ラウンド開始でタイマーが動き、切れるとぼうぎょで実行される
   const timerEnemy = mkEnemy({ role: 'attack', name: 'テスト技', dmgMult: 1.2, mpCost: 10, effectElement: 'dark', motion: 'spin' });
@@ -521,7 +526,7 @@ const ev = (code) => window.eval(code);
   // 表示名が空の相手: 「あいての編成」ではなく名前が無いことが分かる表示になる
   const backBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'やめる');
   backBtn.click();
-  await waitFor('VSからホームへ', () => document.body.textContent.includes('登録編成'));
+  await waitFor('VSからホームへ', () => !!document.querySelector('#arena-modal .arena-screen-tab.active[data-tab-key="battle"]'));
   mockOpponentName = '';
   const findBtn4 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
   findBtn4.click();

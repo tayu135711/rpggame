@@ -157,6 +157,8 @@ const ev = (code) => window.eval(code);
 
   // ---- 協力: ロビー入力欄の経路 ----
   cb._renderLobby();
+  // 2026/12/12 作り直し: コード入力は「遊び方」画面にある
+  [...document.querySelectorAll('.coop-screen-tab')].find((b) => b.dataset.tabKey === 'play').click();
   const codeInput = document.querySelector('.coop-code-input');
   check('H-6協力: ロビー入力欄がある', !!codeInput);
   codeInput.value = 'l0o1i2';

@@ -2326,6 +2326,8 @@ function coopClose(): void {
   coopSession = null;
   coopLobbySelectedFighter = null;
   coopBotCandidatesOpen = false;
+  coopEntryScreen = 'boss';
+  coopLobbyTab = 'pick';
   if (coopEl) coopEl.hidden = true;
 }
 
@@ -2375,15 +2377,42 @@ let coopLobbySelectedFighter: any = null;
 const coopMemberIconCache: Record<string, string> = {};
 /** 2026/12/10 追加(ロビー組み直し): ボット候補リストを開いているか(再描画でも保つ) */
 let coopBotCandidatesOpen = false;
+/** 2026/12/12 作り直し: 一画面一機能。入口は「ボス選択」→「遊び方」の画面遷移、
+ *  部屋の中はタブ(ボス/メンバー/参加キャラ/ボット)で切り替える。
+ *  再描画(他メンバーの更新など)でもいまの画面・タブを保つ。 */
+let coopEntryScreen: 'boss' | 'play' = 'boss';
+let coopLobbyTab: 'boss' | 'members' | 'pick' | 'bots' = 'pick';
+
+/** 画面切り替えタブ(入口の手順・ロビーのタブで共通) */
+function coopScreenTabs(tabs: Array<{ key: string; label: string; badge?: string; active: boolean; onSelect: () => void }>): HTMLElement {
+  const bar = coopDiv('coop-screen-tabs');
+  bar.setAttribute('role', 'tablist');
+  for (const tab of tabs) {
+    const btn = coopBtn('', tab.onSelect, `btn coop-screen-tab${tab.active ? ' active' : ''}`);
+    btn.dataset.tabKey = tab.key;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', tab.active ? 'true' : 'false');
+    const label = document.createElement('span');
+    label.textContent = tab.label;
+    btn.append(label);
+    if (tab.badge) btn.append(coopDiv('coop-screen-tab-badge', tab.badge));
+    bar.append(btn);
+  }
+  return bar;
+}
 
 /** 2026/12/10 追加(ロビー組み直し): 手順番号つきの見出し(上から順に進める目印) */
 function coopStepTitle(step: number, text: string): HTMLElement {
   const title = coopDiv('coop-lobby-section-title');
-  const chip = coopDiv('coop-step-chip', String(step));
-  chip.setAttribute('aria-hidden', 'true');
+  // 2026/12/12 作り直し: タブで分けた画面では手順番号を出さない(step=0)
+  if (step > 0) {
+    const chip = coopDiv('coop-step-chip', String(step));
+    chip.setAttribute('aria-hidden', 'true');
+    title.append(chip);
+  }
   const label = document.createElement('span');
   label.textContent = text;
-  title.append(chip, label);
+  title.append(label);
   return title;
 }
 
@@ -2429,12 +2458,21 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   card.setAttribute('aria-pressed', opts.selected ? 'true' : 'false');
   if (locked) card.setAttribute('aria-disabled', 'true');
 
+  // 2026/12/12 作り直し: ボスの姿を大きく見せる肖像カード。
+  // 肖像エリアいっぱいに既存のボスモデルを描き、難易度リボンと
+  // クリア済み・未解放・選択中を肖像の上に重ねる。
+  const portrait = coopDiv(`coop-boss-portrait element-${def.element}`);
   const canvas = document.createElement('canvas');
   canvas.className = 'coop-boss-canvas';
-  canvas.width = 220;
-  canvas.height = 170;
-  card.append(canvas);
+  canvas.width = 440;
+  canvas.height = 360;
+  portrait.append(canvas);
   coopRenderBossModel(canvas, def);
+  portrait.append(coopDiv('coop-boss-ribbon', COOP_DIFFICULTY_LABELS[def.key] || ''));
+  if (opts.selected) portrait.append(coopDiv('coop-boss-check', '✓'));
+  if (coopBossCleared(def.key)) portrait.append(coopDiv('coop-boss-cleared', 'クリア済み'));
+  if (locked) portrait.append(coopDiv('coop-boss-lock', 'むずかしいクリアで解放'));
+  card.append(portrait);
 
   const info = coopDiv('coop-boss-info');
   const nameRow = coopDiv('coop-boss-name-row');
@@ -2468,9 +2506,6 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   def.gimmicks.forEach((g) => gimmicks.append(coopGimmickChip(g)));
   info.append(gimmicks);
   card.append(info);
-
-  if (coopBossCleared(def.key)) card.append(coopDiv('coop-boss-cleared', 'クリア済み'));
-  if (locked) card.append(coopDiv('coop-boss-lock', 'むずかしいクリアで解放'));
 
   card.addEventListener('click', () => {
     if (locked) { showToast('むずかしいをクリアすると解放されます'); return; }
@@ -2597,23 +2632,57 @@ function coopRenderLobby(): void {
   coopRenderLobbyRoom(body, coopSession);
 }
 
-/** 部屋に入る前の入口画面: ボス選び+部屋を作る/コードで参加/1人で挑戦 */
+/** 部屋に入る前の入口。2026/12/12 作り直し: 一画面一機能。
+ *  画面1「ボス選択」=大きな肖像カードだけ。画面2「遊び方」=部屋を作る/
+ *  コードで参加/1人で挑戦だけ。上の手順タブでいつでも戻れる。 */
 function coopRenderLobbyEntry(body: HTMLElement): void {
+  body.append(coopScreenTabs([
+    { key: 'boss', label: '① ボス選択', active: coopEntryScreen === 'boss',
+      onSelect: () => { coopEntryScreen = 'boss'; coopRenderLobby(); } },
+    { key: 'play', label: '② 遊び方', active: coopEntryScreen === 'play',
+      onSelect: () => { coopEntryScreen = 'play'; coopRenderLobby(); } },
+  ]));
+  if (coopEntryScreen === 'boss') coopRenderEntryBoss(body);
+  else coopRenderEntryPlay(body);
+}
+
+/** 入口・画面1: ボス選択(大きな肖像カードを並べるだけの画面) */
+function coopRenderEntryBoss(body: HTMLElement): void {
   const scroll = coopDiv('coop-lobby-scroll');
   body.append(scroll);
-  scroll.append(coopP('みんなで力を合わせてボスを倒そう。参加は1人につき1体だけ。1人でも挑戦できるよ。', 'coop-lobby-lead'));
-
-  const bossSection = coopDiv('coop-lobby-section');
-  bossSection.append(coopDiv('coop-lobby-section-title', '挑むボス'));
-  const bossGrid = coopDiv('coop-boss-grid');
+  scroll.append(coopP('みんなで力を合わせてボスを倒そう。参加は1人につき1体だけ。1人でも挑戦できるよ。挑むボスを選んでね。', 'coop-lobby-lead'));
+  const bossGrid = coopDiv('coop-boss-grid coop-boss-grid-portrait');
   for (const def of COOP_BOSSES) {
     bossGrid.append(coopBossCard(def, {
       selected: coopLobbyEntryBoss === def.key,
       onSelect: () => { coopLobbyEntryBoss = def.key; coopRenderLobby(); },
     }));
   }
-  bossSection.append(bossGrid);
-  scroll.append(bossSection);
+  scroll.append(bossGrid);
+
+  const footer = coopDiv('coop-lobby-footer coop-entry-footer');
+  const def = coopBossDef(coopLobbyEntryBoss);
+  const status = coopDiv('coop-footer-status');
+  status.append(coopDiv('coop-footer-summary', `${def.name}（${COOP_DIFFICULTY_LABELS[def.key] || ''}・${COOP_ELEMENT_NAMES[def.element] || def.element}属性）｜報酬 コイン ${def.coins}`));
+  status.append(coopDiv('coop-footer-reason', `初回クリアで「${def.miniName}」が仲間になるよ。`));
+  footer.append(status);
+  footer.append(coopBtn('遊び方を選ぶ →', () => { coopEntryScreen = 'play'; coopRenderLobby(); }, 'btn coop-start-btn ready coop-entry-next-btn'));
+  body.append(footer);
+}
+
+/** 入口・画面2: 遊び方(部屋を作る/コードで参加/1人で挑戦だけの画面) */
+function coopRenderEntryPlay(body: HTMLElement): void {
+  const scroll = coopDiv('coop-lobby-scroll');
+  body.append(scroll);
+
+  const def = coopBossDef(coopLobbyEntryBoss);
+  const summary = coopDiv('coop-entry-boss-summary');
+  const summaryText = coopDiv('coop-entry-boss-summary-text');
+  summaryText.append(coopDiv('coop-entry-boss-summary-label', '挑むボス'));
+  summaryText.append(coopDiv('coop-entry-boss-summary-name', `${def.name}（${COOP_DIFFICULTY_LABELS[def.key] || ''}・${COOP_ELEMENT_NAMES[def.element] || def.element}属性）｜報酬 コイン ${def.coins}`));
+  summary.append(summaryText);
+  summary.append(coopBtn('ボスを選び直す', () => { coopEntryScreen = 'boss'; coopRenderLobby(); }, 'btn coop-entry-back-btn'));
+  scroll.append(summary);
 
   const entryGrid = coopDiv('coop-entry-grid');
 
@@ -2627,7 +2696,7 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   const joinCard = coopDiv('coop-entry-card');
   joinCard.append(coopDiv('coop-entry-badge', '友達の部屋へ'));
   joinCard.append(coopDiv('coop-entry-title', 'コードで参加'));
-  joinCard.append(coopP('友達の部屋コードを入れて参加しよう。'));
+  joinCard.append(coopP('友達の部屋コードを入れて参加しよう。ボスは部屋のホストが決めるよ。'));
   const codeRow = coopDiv('coop-code-row');
   const codeInput = document.createElement('input');
   codeInput.type = 'text';
@@ -2699,21 +2768,27 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   }
   body.append(roomPanel);
 
+  // 2026/12/12 作り直し: 一画面一機能。ボス/メンバー/参加キャラ/ボットを
+  // タブで切り替え、選んだ画面だけを出す。部屋コードと開始バーは常時表示。
+  body.append(coopScreenTabs([
+    { key: 'boss', label: 'ボス', badge: coopBossDef(s.difficulty).name, active: coopLobbyTab === 'boss',
+      onSelect: () => { coopLobbyTab = 'boss'; coopRenderLobby(); } },
+    { key: 'members', label: 'メンバー', badge: `準備OK ${readyCount}/${s.members.length}`, active: coopLobbyTab === 'members',
+      onSelect: () => { coopLobbyTab = 'members'; coopRenderLobby(); } },
+    { key: 'pick', label: '参加キャラ', badge: myReady ? '準備OK' : '選んでね', active: coopLobbyTab === 'pick',
+      onSelect: () => { coopLobbyTab = 'pick'; coopRenderLobby(); } },
+    { key: 'bots', label: 'ボット参戦', badge: s.bots.length ? `${s.bots.length}体参加中` : '任意', active: coopLobbyTab === 'bots',
+      onSelect: () => { coopLobbyTab = 'bots'; coopRenderLobby(); } },
+  ]));
   const scroll = coopDiv('coop-lobby-scroll');
-  const grid = coopDiv('coop-lobby-grid');
-  const left = coopDiv('coop-lobby-col coop-lobby-col-left');
-  const mid = coopDiv('coop-lobby-col coop-lobby-col-mid');
-  const right = coopDiv('coop-lobby-col coop-lobby-col-right');
-
-  // 手順番号は形式選択の有無でずれるため、描画しながら数える。
-  let coopStep = 0;
-  const nextStep = () => ++coopStep;
+  const tabHost = coopDiv('coop-lobby-tab-host');
+  scroll.append(tabHost);
 
   // 形式(セグメント切替。変更はホストのみ)。2026/12/12: 1体編成だけに
   // するためフラグが閉じている間は画面に出さない(コード自体は残す)。
   if (COOP_PARTY_FORMAT_ENABLED) {
     const formatSection = coopDiv('coop-lobby-section');
-    formatSection.append(coopStepTitle(nextStep(), isHost ? '形式（ホストが選択）' : '形式'));
+    formatSection.append(coopStepTitle(0, isHost ? '形式（ホストが選択）' : '形式'));
     const segment = coopDiv('coop-segment');
     segment.setAttribute('role', 'group');
     segment.setAttribute('aria-label', '形式');
@@ -2736,13 +2811,13 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     }
     formatSection.append(segment);
     formatSection.append(coopP(s.format === 'single' ? '1人につき1体だけ参加するよ。' : 'パーティ全員で参加するよ。', 'coop-format-note'));
-    left.append(formatSection);
+    if (coopLobbyTab === 'boss') tabHost.append(formatSection);
   }
 
-  // 手順2: ボス選択カード(変更はホストのみ。ゲストは選択中のボスが見える)
+  // ボス選択カード(変更はホストのみ。ゲストは選択中のボスが見える)
   const bossSection = coopDiv('coop-lobby-section');
-  bossSection.append(coopStepTitle(nextStep(), isHost ? 'ボス（ホストが選択）' : 'ボス'));
-  const bossGrid = coopDiv('coop-boss-grid');
+  bossSection.append(coopStepTitle(0, isHost ? 'ボス（ホストが選択）' : 'ボス'));
+  const bossGrid = coopDiv('coop-boss-grid coop-boss-grid-portrait');
   for (const def of COOP_BOSSES) {
     bossGrid.append(coopBossCard(def, {
       selected: s.difficulty === def.key,
@@ -2759,12 +2834,12 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   const selectedDef = COOP_BOSSES.find((b) => b.key === s.difficulty) || COOP_BOSSES[0]!;
   const gimmickText = selectedDef.gimmicks.map((g) => (COOP_GIMMICK_INFO[g] || { label: g }).label).join('／');
   bossSection.append(coopDiv('coop-boss-detail', `${selectedDef.name}（${COOP_ELEMENT_NAMES[selectedDef.element] || selectedDef.element}属性）：${gimmickText}｜初回クリアで「${selectedDef.miniName}」が仲間に`));
-  left.append(bossSection);
+  if (coopLobbyTab === 'boss') tabHost.append(bossSection);
 
-  // 手順3: メンバー一覧(参加中のボットと空き枠も同じ欄に出す)
+  // メンバー一覧(参加中のボットと空き枠も同じ欄に出す)
   const occupied = s.members.length + s.bots.length;
   const memberSection = coopDiv('coop-lobby-section');
-  memberSection.append(coopStepTitle(nextStep(), `メンバー（${occupied}/4人分）`));
+  memberSection.append(coopStepTitle(0, `メンバー（${occupied}/4人分）`));
   const memberList = coopDiv('coop-member-list');
   for (const memberId of s.members) {
     const ready = coopReadyValid(memberId);
@@ -2833,12 +2908,11 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     memberList.append(row);
   }
   memberSection.append(memberList);
-  mid.append(memberSection);
+  if (coopLobbyTab === 'members') tabHost.append(memberSection);
 
-  // 手順4: 自分の参加キャラ選択
+  // 自分の参加キャラ選択
   const pickSection = coopDiv('coop-lobby-section');
-  const pickStep = nextStep();
-  pickSection.append(coopStepTitle(pickStep, s.format === 'single' ? 'あなたの参加キャラ（1体選ぶ）' : 'あなたの参加キャラ'));
+  pickSection.append(coopStepTitle(0, s.format === 'single' ? 'あなたの参加キャラ（1体選ぶ）' : 'あなたの参加キャラ'));
   const myFighters = coopMyFighters();
   if (!myFighters.length) {
     pickSection.append(coopP('参加できるキャラがいません。'));
@@ -2880,13 +2954,11 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
       pickSection.append(coopP('準備OK！ 別のキャラを押すと選び直せるよ。', 'coop-ready-note'));
     }
   }
-  mid.append(pickSection);
+  if (coopLobbyTab === 'pick') tabHost.append(pickSection);
 
-  // 手順5: ボット参戦(任意。候補は畳んで見せる)
-  right.append(coopRenderBotSection(s, isHost, nextStep()));
+  // ボット参戦(任意。候補は畳んで見せる)
+  if (coopLobbyTab === 'bots') tabHost.append(coopRenderBotSection(s, isHost, 0));
 
-  grid.append(left, mid, right);
-  scroll.append(grid);
   body.append(scroll);
 
   // 固定バー: 開始ボタンと状態を常に見せる
@@ -2898,7 +2970,7 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   if (allReady) {
     reason = isHost ? 'みんな準備OK。いざ出発！' : 'ホストの開始を待っています……';
   } else if (!myReady) {
-    reason = s.format === 'single' ? `手順${pickStep}で参加キャラを選ぶと準備OKになるよ。` : `手順${pickStep}の「準備OK」を押してね。`;
+    reason = s.format === 'single' ? '「参加キャラ」タブでキャラを選ぶと準備OKになるよ。' : '「参加キャラ」タブの「準備OK」を押してね。';
   } else {
     const waiting = s.members.filter((m) => !coopReadyValid(m)).map((m) => s.displayNames[m] || m);
     reason = `${waiting.join('・')}の準備待ちだよ。`;
@@ -3104,6 +3176,7 @@ function coopJoinRoom(rawCode: string): void {
     bots: [], botParties: null, botPartiesError: '', botPartiesLoading: false, lastStamp: null,
   };
   coopSession = session;
+  coopLobbyTab = 'pick';
   const ws = new WebSocket(coopWsUrl(code));
   session.ws = ws;
   ws.addEventListener('open', () => coopStartPing(session));
@@ -3212,6 +3285,7 @@ function coopRenderDisconnected(code: number): void {
   const btnRow = coopDiv('coop-result-buttons');
   btnRow.append(coopBtn('ロビーへ戻る', () => {
     coopSession = null;
+    coopEntryScreen = 'boss';
     coopRenderLobby();
   }, 'btn'));
   btnRow.append(coopBtn('島へ戻る', () => coopClose(), 'btn'));
@@ -3234,6 +3308,7 @@ function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
     bots: [], botParties: null, botPartiesError: '', botPartiesLoading: false, lastStamp: null,
   };
   coopSession = session;
+  coopLobbyTab = 'pick';
   const fighters = coopMyFighters();
   coopLobbySelectedFighter = fighters[0] || null;
   const picked = session.format === 'single' ? fighters.slice(0, 1) : fighters.slice(0, 4);
@@ -3846,11 +3921,12 @@ function coopRenderBossModel(canvas: HTMLCanvasElement, def: CoopBossDef): void 
   }
   try {
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    renderer.setSize(220, 170, false);
+    // 2026/12/12 作り直し: 肖像カード用に大きく・寄って描く(モデル自体は既存のまま)
+    renderer.setSize(440, 360, false);
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(40, 220 / 170, 0.1, 50);
-    camera.position.set(0, 1.4, 4.2);
-    camera.lookAt(0, 0.8, 0);
+    const camera = new THREE.PerspectiveCamera(40, 440 / 360, 0.1, 50);
+    camera.position.set(0, 1.35, 3.55);
+    camera.lookAt(0, 0.82, 0);
     scene.add(new THREE.AmbientLight(0xffffff, 0.9));
     const dir = new THREE.DirectionalLight(0xffffff, 1.2);
     dir.position.set(2, 4, 3);

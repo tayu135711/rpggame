@@ -116,6 +116,8 @@ const ev = (code) => window.eval(code);
 const q = (sel) => document.querySelector(sel);
 const qa = (sel) => Array.from(document.querySelectorAll(sel));
 const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); };
+// 2026/12/12 作り直し: 一画面一機能のタブ/画面を切り替える
+const coopTab = (key) => click(qa('.coop-screen-tab').find((b) => b.dataset.tabKey === key));
 
 (async () => {
   check('スクリプト読み込みエラーなし', loadErrors.length === 0, loadErrors.join(' / '));
@@ -172,6 +174,13 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   click(qa('.coop-boss-card')[1]);
   check('ボスカードで選択が切り替わる', qa('.coop-boss-card')[1].classList.contains('selected') && !qa('.coop-boss-card')[0].classList.contains('selected'));
 
+  // ---- 一画面一機能: ボス選択画面に遊び方カードは集まっていない ----
+  check('ボス選択画面に遊び方カードはない', qa('.coop-entry-card').length === 0 && !!q('.coop-entry-next-btn'));
+  click(q('.coop-entry-next-btn'));
+  check('遊び方画面に3カードと選んだボスの要約がある', qa('.coop-entry-card').length === 3
+    && q('.coop-entry-boss-summary-name').textContent.includes('カビ寿司職人'));
+  check('遊び方画面にボスカードはない', qa('.coop-boss-card').length === 0);
+
   // ---- 部屋コード手入力(H-2再利用) ----
   const codeInput = q('.coop-code-input');
   check('コード入力欄がある', !!codeInput);
@@ -194,9 +203,12 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('部屋コード欄の代わりに1人挑戦表示', q('.coop-room-label').textContent === '1人で挑戦');
   check('形式選択は画面に出ない(1体編成だけ)', qa('.coop-segment-btn').length === 0 && !document.getElementById('coop-body').textContent.includes('パーティ戦'));
   check('1人挑戦は1体編成で始まる', s1.format === 'single' && cb._partyFormatEnabled === false && cb._newSessionFormat('party') === 'single');
+  check('ロビーは参加キャラ画面から始まる', !!q('.coop-screen-tab.active') && q('.coop-screen-tab.active').dataset.tabKey === 'pick');
+  coopTab('members');
   const memberRows = qa('.coop-member-row');
   check('メンバー一覧に自分が準備OKで出る', memberRows.length === 1 && memberRows[0].querySelector('.coop-ready-badge').textContent === '準備OK');
   check('メンバーにアイコンが出る', !!memberRows[0].querySelector('img.coop-member-icon, .coop-member-icon-empty'));
+  coopTab('pick');
   const fighterCards = qa('.coop-fighter-card');
   check('参加キャラカードが2枚ある', fighterCards.length === 2, String(fighterCards.length));
   check('参加キャラカードにLv・HP/MP・技名がある', fighterCards.every((c) => /Lv\d+/.test(c.querySelector('.coop-fighter-name').textContent)
@@ -215,6 +227,7 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('準備編成は選んだ1体だけ', cb._session().readyFighters.m1.length === 1 && cb._session().readyFighters.m1[0].name === 'チョコ');
 
   // ---- ボス切替と未解放の扱い(ホスト) ----
+  coopTab('boss');
   click(qa('.coop-boss-card')[2]);
   check('ホストはボスを切り替えられる', cb._session().difficulty === 'hard');
   click(qa('.coop-boss-card')[3]);
@@ -237,12 +250,14 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('部屋コードが大きく表示される', q('.coop-room-code') && q('.coop-room-code').value === 'ABC234' && q('.coop-room-code').readOnly === true);
   check('コピーボタンがある', !!q('.coop-copy-btn'));
   check('他メンバー未準備では開始できない', q('.coop-start-btn').disabled === true && q('.coop-start-btn').textContent.includes('1/2'));
+  coopTab('members');
   check('他メンバー行が準備中', qa('.coop-member-row').length === 2 && qa('.coop-member-row')[1].querySelector('.coop-ready-badge').textContent === '準備中');
   s2.readyFighters.m2 = [{
     owner: 'm2', name: 'らくがき', typeName: 'らくがき', element: 'fire', level: 10, hp: 200, maxHp: 200, atk: 30, mp: 20, maxMp: 20, speed: 20,
     skill: null, drawn: { primaryElement: 'fire', primaryColor: 1, secondaryColor: 2, aspect: 1, coverage: 0.5, spikeCount: 2, iconUrl: 'data:image/png;base64,AAAA' },
   }];
   cb._renderLobby();
+  coopTab('members');
   check('他メンバー準備OKで開始できる', q('.coop-start-btn').classList.contains('ready') && q('.coop-start-btn').disabled === false);
   check('他メンバーの参加キャラ名が出る', qa('.coop-member-row')[1].querySelector('.coop-member-fighters').textContent.includes('らくがき'));
   check('他メンバーにお絵かきアイコンが出る', qa('.coop-member-row')[1].querySelector('img.coop-member-icon').src === 'data:image/png;base64,AAAA');
@@ -263,9 +278,11 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   // ---- ロビーへ戻る再描画(結果パネル戻りと同経路) ----
   cb._startSolo('hard', 'single');
   const s3 = cb._session();
+  coopTab('boss');
   check('ロビー再描画でボスが引き継がれ1体編成のまま', s3.difficulty === 'hard' && s3.format === 'single'
     && qa('.coop-boss-card')[2].classList.contains('selected')
     && qa('.coop-segment-btn').length === 0);
+  coopTab('pick');
   check('戻りでは先頭キャラが準備済み', cb._allReady(s3) === true && qa('.coop-fighter-card')[0].classList.contains('selected'));
   cb._renderLobby();
   cb._renderLobby();
@@ -273,7 +290,9 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   cb._close();
   check('とじるとモーダルが隠れる', q('#coop-modal').hidden === true && cb._session() === null);
   cb.openLobby();
-  check('閉じた後に開き直すと入口画面に戻る', !!q('.coop-solo-btn') && q('#coop-modal').hidden === false);
+  check('閉じた後に開き直すとボス選択画面に戻る', qa('.coop-boss-card').length === 4 && !q('.coop-solo-btn') && q('#coop-modal').hidden === false);
+  coopTab('play');
+  check('遊び方タブで1人挑戦ボタンが出る', !!q('.coop-solo-btn'));
 
   // ---- ロビー組み直し(2026/12/10): 固定バー・手順順・空き枠・ボット反映 ----
   cb._startSolo('easy', 'party'); // パーティ戦を指定しても1体編成になる
@@ -294,23 +313,28 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('固定バーにボス・準備数が要約される(形式名は出ない)', q('.coop-footer-summary').textContent.includes('でかプリン') && !q('.coop-footer-summary').textContent.includes('パーティ戦') && q('.coop-footer-summary').textContent.includes('ボット1体'));
   check('パーティ戦指定でも1体編成になる', s4.format === 'single');
   check('準備待ちの理由が固定バーに出る', q('.coop-footer-reason').textContent.includes('ともだち'));
-  const stepTexts = qa('.coop-lobby-section-title').map((t) => t.textContent);
-  check('手順順に並ぶ(ボス→メンバー→参加キャラ→ボット)',
-    stepTexts.length === 4
-    && stepTexts[0].includes('1') && stepTexts[0].includes('ボス')
-    && stepTexts[1].includes('2') && stepTexts[1].includes('メンバー')
-    && stepTexts[2].includes('3') && stepTexts[2].includes('参加キャラ')
-    && stepTexts[3].includes('4') && stepTexts[3].includes('ボット参戦'), stepTexts.join(' / '));
+  const tabTexts = qa('.coop-screen-tab').map((t) => t.textContent);
+  check('タブがボス→メンバー→参加キャラ→ボット参戦の順に並ぶ',
+    tabTexts.length === 4
+    && tabTexts[0].includes('ボス')
+    && tabTexts[1].includes('メンバー')
+    && tabTexts[2].includes('参加キャラ')
+    && tabTexts[3].includes('ボット参戦'), tabTexts.join(' / '));
+  check('一画面には選んだ機能だけが出る', qa('.coop-lobby-section').length === 1);
+  coopTab('members');
   check('参加中のボットがメンバー欄に反映される', qa('.coop-member-row').length === 3 && qa('.coop-bot-member-row').length === 1 && q('.coop-bot-member-row').textContent.includes('候補C（ボット）'));
   check('メンバー欄のボットに外すボタンがある', !!q('.coop-bot-member-row .coop-bot-remove-btn'));
   check('空き枠が4枠まで出る', qa('.coop-member-slot-empty').length === 1, String(qa('.coop-member-slot-empty').length));
+  coopTab('bots');
   check('ボット候補は最初は畳まれている', !!q('.coop-bot-toggle') && q('.coop-bot-candidates').hidden === true);
   click(q('.coop-bot-toggle'));
   const candNames = qa('.coop-bot-candidates .coop-bot-row .coop-member-name').map((n) => n.textContent);
   check('候補は強さの近い順に並ぶ', candNames.length === 3 && candNames[0].includes('候補B') && candNames[1].includes('候補C') && candNames[2].includes('候補A'), candNames.join(' / '));
   check('参加中の候補は「参加中」で押せない', qa('.coop-bot-candidates .coop-bot-call-btn')[1].disabled === true && qa('.coop-bot-candidates .coop-bot-call-btn')[1].textContent === '参加中');
   click(qa('.coop-bot-candidates .coop-bot-call-btn')[0]); // 候補B を呼ぶ
-  check('候補を呼ぶとメンバー欄に増える', cb._session().bots.length === 2 && qa('.coop-bot-member-row').length === 2 && qa('.coop-member-slot-empty').length === 0);
+  check('候補を呼ぶとボットが増える', cb._session().bots.length === 2);
+  coopTab('members');
+  check('呼んだボットがメンバー欄に増える', qa('.coop-bot-member-row').length === 2 && qa('.coop-member-slot-empty').length === 0);
   click(qa('.coop-bot-member-row .coop-bot-remove-btn')[0]); // 先頭のボットを外す
   check('メンバー欄からボットを外せる', cb._session().bots.length === 1 && qa('.coop-bot-member-row').length === 1);
   s4.readyFighters.m2 = [{ owner: 'm2', name: 'らくがき', typeName: 'らくがき', element: 'fire', level: 10, hp: 200, maxHp: 200, atk: 30, mp: 20, maxMp: 20, speed: 20, skill: null }];
@@ -326,6 +350,7 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   cb._onRelay('m1', { kind: 'settings', format: 'party', difficulty: 'normal', bots: [] });
   check('既存のパーティ戦の部屋の形式を受け付ける', cb._session().format === 'party' && cb._session().difficulty === 'normal');
   check('既存部屋でも形式選択とパーティ戦の文言は出ない', qa('.coop-segment-btn').length === 0 && !document.getElementById('coop-body').textContent.includes('パーティ戦'));
+  coopTab('pick');
   click(q('.coop-ready-btn'));
   check('既存部屋では編成全員で準備OKにできる', cb._session().readyFighters.m2.length === 2);
   cb._close();
@@ -333,19 +358,21 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   // ---- CSS/インラインスタイル ----
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
   check('ロビー用CSSクラスがある', css.includes('.coop-boss-card') && css.includes('.coop-segment-btn') && css.includes('.coop-start-btn.ready') && css.includes('.coop-member-row'));
-  check('PC2列とスマホ1列の切替がある', css.includes('grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr)') && /@media \(max-width: 900px\)[\s\S]{0,400}grid-template-columns: minmax\(0, 1fr\)/.test(css));
+  check('ボス肖像カードはPCで4枚横並び', css.includes('.coop-boss-grid-portrait { grid-template-columns: repeat(4, minmax(0, 1fr))'));
   const coopSrc = fs.readFileSync(path.join(root, 'js/coop-battle.ts'), 'utf8');
   check('ロビーのインラインスタイルが残っていない', !coopSrc.includes('max-width:820px') && !coopSrc.includes("style.cssText = 'margin:4px") && !coopSrc.includes("style.cssText = 'font-size:16px"));
   check('オンラインハブへの導線を作っていない', !/onlineOpenHub|btn-open-online/.test(coopSrc.slice(coopSrc.indexOf('function coopRenderLobby'), coopSrc.indexOf('function coopHardCleared'))));
   // ---- デザイン格上げ(2026/12/12): 見出し帯・説明文を切り捨てない ----
   cb.openLobby();
   check('見出しに副題がある', !!q('.coop-lobby-subtitle') && q('.coop-lobby-subtitle').textContent.includes('1人につき1体'));
+  coopTab('play');
   check('入口カードにバッジがある', qa('.coop-entry-badge').length === 3);
   const designCss = css.slice(css.indexOf('協力ボス・みんなと対戦 デザイン格上げ'));
-  check('デザイン格上げCSSがある', designCss.length > 1000 && designCss.includes('.arena-quick-find'));
+  check('デザイン格上げCSSがある', designCss.length > 1000 && designCss.includes('.coop-boss-card'));
   check('ボス説明は折り返して全部読める指定', /\.coop-boss-mini \{[^}]*white-space: normal/.test(designCss) && /\.coop-gimmick-chip span \{ display: inline; \}/.test(designCss));
   check('スマホ横持ちでも説明を消さない指定', designCss.includes('.coop-boss-mini { display: block; }') && designCss.includes('.coop-format-note { display: block; }') && designCss.includes('.coop-fighter-stats, .coop-fighter-skill { display: block; }'));
-  check('みんなと対戦の主ボタンはPCでも見える指定', /\.arena-quick-find \{[^}]*display: inline-block/.test(designCss));
+  check('画面切り替えタブのCSSがある', designCss.includes('.coop-screen-tab.active') && designCss.includes('.arena-screen-tab.active'));
+  check('ボス肖像エリアのCSSがある', designCss.includes('.coop-boss-portrait') && designCss.includes('.coop-boss-ribbon'));
   cb._close();
 
   console.log(`\n${passed} passed, ${failed} failed`);

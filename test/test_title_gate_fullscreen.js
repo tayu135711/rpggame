@@ -239,7 +239,7 @@ const ev = (code) => window.eval(code);
     }
     await sleep(80);
   }
-  await waitFor('アリーナ画面', async () => document.body.textContent.includes('登録編成'));
+  await waitFor('アリーナ画面', async () => !!document.querySelector('#arena-modal .arena-screen-tab'));
   check('解放後はアリーナが開く', document.getElementById('arena-modal').hidden === false);
   document.querySelector('#arena-modal .arena-close-btn').click();
   window.CoopBattle.openLobby();

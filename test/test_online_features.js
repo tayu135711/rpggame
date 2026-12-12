@@ -303,7 +303,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     }
     await sleep(80);
   }
-  await waitFor('アリーナ画面', async () => !!document.getElementById('arena-modal') && document.body.textContent.includes('登録編成'));
+  await waitFor('アリーナ画面', async () => !!document.getElementById('arena-modal') && !!document.querySelector('#arena-modal .arena-screen-tab'));
   check('アリーナ専用画面が開く', document.getElementById('arena-modal').hidden === false);
   check('アリーナ画面の見出しにオンラインを使わない',
     !document.querySelector('#arena-modal .arena-title').textContent.includes('オンライン'));
@@ -336,14 +336,19 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     !!(window.storyFlags && window.storyFlags.coopFirstGuideChoice));
 
   // ランキング: 表彰台(上位3位だけ)と自分の順位表示
+  // 2026/12/12 作り直し: 一画面一機能。ランキングはタブで切り替える
+  const arenaTab = (key) => [...document.querySelectorAll('#arena-modal .arena-screen-tab')]
+    .find(b => b.dataset.tabKey === key).click();
   const reopenRanking = async () => {
-    const closeBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングをとじる');
-    if (closeBtn) closeBtn.click();
+    arenaTab('battle');
     await sleep(60);
-    [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
+    arenaTab('ranking');
     await waitFor('ランキング表示', async () => !!document.querySelector('#arena-modal .arena-ranking-podium .arena-podium-place'));
   };
-  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
+  check('対戦画面にランキングや編成は集まっていない',
+    !document.querySelector('#arena-modal .arena-ranking')
+    && ![...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '編成を登録する'));
+  arenaTab('ranking');
   await waitFor('ランキング表示', async () => document.body.textContent.includes('ライバル') && document.body.textContent.includes('1位'));
   check('ランキングが表彰台になる(1人だけなら1位の段だけ)',
     document.querySelectorAll('#arena-modal .arena-podium-place').length === 1
@@ -396,7 +401,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   rankingMock = [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }];
   window.CloudSave.playerId = origPlayerId;
 
-  // アリーナ登録
+  // アリーナ登録(編成タブ)
+  arenaTab('party');
+  await waitFor('編成画面', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '編成を登録する'));
   const regBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
   regBtn.click();
   await waitFor('登録API', async () => calls.some(c => c.includes('PUT') && c.includes('/arena/party')));
@@ -405,6 +412,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   // 対戦相手を探す → VS画面 → 戦う(startBattleを捕捉)
   let capturedSeed = null;
   window.startBattle = (seed) => { capturedSeed = seed; };
+  arenaTab('battle');
   await waitFor('対戦相手を探すボタン', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す').click();
   await waitFor('登場演出', async () => {
@@ -445,12 +453,11 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('島へ戻るでアリーナ画面が閉じる', document.getElementById('arena-modal').hidden === true);
 
   // アリーナ仕様: ランキング100件(自分の順位を正確に出すため) / 409は記録済みとして戦績を取り直す / 参加不可ではボタン無効
-  // (アリーナは専用画面。入口は OnlineHub.openArena、ランキングは「ランキングを見る」)
+  // (アリーナは専用画面。入口は OnlineHub.openArena、ランキングはタブ)
   window.OnlineHub.openArena();
   await waitFor('アリーナ再表示', async () => document.getElementById('arena-modal').hidden === false
-    && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent.startsWith('ランキング')));
-  const rankBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る');
-  if (rankBtn2) rankBtn2.click();
+    && !!document.querySelector('#arena-modal .arena-screen-tab[data-tab-key="ranking"]'));
+  arenaTab('ranking');
   await waitFor('ランキング取得', async () => calls.some(c => c.includes('/arena/ranking?limit=100')));
   check('ランキングは100件で取得する', calls.some(c => c.includes('/arena/ranking?limit=100')));
 
@@ -464,6 +471,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   arenaResult409 = false;
 
   arenaParty400 = true;
+  arenaTab('party');
+  await waitFor('編成画面(400)', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '編成を登録する'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する').click();
   await waitFor('編成不正の案内', async () => document.body.textContent.includes('編成データが登録条件に合いませんでした'));
   check('編成不正(400)の理由が表示される', document.body.textContent.includes('編成データが登録条件に合いませんでした'));
@@ -473,8 +482,10 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   window.OnlineHub.openArena();
   await waitFor('参加不可表示', async () => document.body.textContent.includes('みんなと対戦に参加できません'));
   check('参加不可の理由が表示される', document.body.textContent.includes('みんなと対戦に参加できません'));
-  const regBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
   const battleBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
+  arenaTab('party');
+  await waitFor('編成画面(参加不可)', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '編成を登録する'));
+  const regBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
   check('参加不可では登録・対戦ボタンが押せない', !!regBtn2 && regBtn2.disabled === true && !!battleBtn2 && battleBtn2.disabled === true);
   arenaEligible = true;
 

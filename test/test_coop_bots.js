@@ -353,6 +353,8 @@ const ev = (code) => window.eval(code);
   s4.readyFighters.m1 = s3.readyFighters.m1;
   s4.botParties = cands;
   cb._renderLobby();
+  // 2026/12/12 作り直し: ボット参戦はタブで切り替える
+  [...document.querySelectorAll('.coop-screen-tab')].find((b) => b.dataset.tabKey === 'bots').click();
   const lobbyText = document.body.textContent || '';
   check('表示: ロビーに呼べる帯の案内が出る', lobbyText.includes('Lv合計41〜131'), lobbyText.slice(0, 200));
   check('表示: 帯外候補に呼べない理由が出る', lobbyText.includes('レベルが離れているため呼べません'));

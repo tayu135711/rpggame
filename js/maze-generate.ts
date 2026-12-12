@@ -2874,7 +2874,7 @@ function startCandyWitchBattle(house: CandyHouse): void {
     if (typeof window.showToast === 'function') window.showToast('魔女は いなかったみたい……');
     return;
   }
-  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, house.stageNo) : type.baseHp;
   const enemy: any = {
     type, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
     eventGroupSize: 1,
@@ -9235,7 +9235,7 @@ function startPairBattle(enemyName: string): void {
     if (typeof window.showToast === 'function') window.showToast('勝負の相手が 見つからなかったよ');
     return;
   }
-  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
   const enemy: any = {
     type, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
     eventGroupSize: 1,
@@ -10863,7 +10863,7 @@ function startTrainerBattle(t: MazeTrainer): void {
     return;
   }
   const firstType = partyTypes[0];
-  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(firstType.baseHp) : firstType.baseHp;
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(firstType.baseHp, t.stageNo) : firstType.baseHp;
   const seed: any = {
     type: firstType, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
     eventGroupSize: 1,
@@ -11183,7 +11183,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
 
   // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。ボスは
   // spawnBoss 側で BOSS_HP_MULT をかけた baseHp を持つので、ここは通らない。
-  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
   const spawnedEnemy: any = {
     mesh, type,
     hp: fieldHp, maxHp: fieldHp,
@@ -11296,10 +11296,20 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 2026/12/02 追加: ステージ16の追跡パート(mold-chase.ts)の結果で、ぷくぷく菌王だけHP・攻撃を強くする。指定なしなら従来どおり。
   const hpBoost = (boost && boost.hpMult > 0) ? boost.hpMult : 1;
   const atkBoost = (boost && boost.atkMult > 0) ? boost.atkMult : 1;
+  // 2026/12/12 追加(敵バランス調整): メインステージのボスHPに ENEMY_STAGE_SCALE の
+  // bossHp倍率を掛ける。boost指定(ボスラッシュ・無限の島)は専用調整のため対象外。
+  // ステージ10(EX)・11(おにぎりロード)・イベントは表に無い/1倍で従来どおり。
+  const stageBossHpMult = (!boost && typeof window.getEnemyStageScale === 'function')
+    ? window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp : 1;
   const bossType = Object.assign({}, baseType, {
-    baseHp:      Math.round(baseType.baseHp * hpMult * hpBoost),
+    baseHp:      Math.round(baseType.baseHp * hpMult * hpBoost * stageBossHpMult),
     atk:         Math.round(baseType.atk * atkMult * atkBoost),
     battleScale: bossScale,
+    // 2026/12/12 追加(敵バランス調整): 経験値・コインの基準は倍率適用前のHPでそろえる
+    // (報酬の仕様は変えない。捕獲時の強さは captureBaseHp 側で従来どおり)
+    ...(stageBossHpMult !== 1
+      ? { rewardBaseHp: Math.round(baseType.baseHp * hpMult * hpBoost) }
+      : {}),
   });
   const mesh = baseType.build();
   const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;

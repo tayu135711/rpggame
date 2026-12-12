@@ -18190,3 +18190,5 @@ body .ally-card.compact {
 #meal-select-list .cooking-bento { flex: 0 0 auto; }
 #btn-meal-select-close { flex: 0 0 auto; align-self: center; min-width: 160px; margin-top: 10px; }
 #settings-tabs { margin: 8px 0 4px; }
+#meal-select-modal { display: none; }
+#meal-select-modal.show { display: flex; }

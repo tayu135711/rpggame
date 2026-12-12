@@ -16928,89 +16928,155 @@ body.field-ui-blocked #hud {
 .arena-fight-btn { min-width: 150px; font-size: var(--fs-md); padding: 10px 30px; }
 
 /* ランキング: 表彰台(1位が中央で一番高く、2位・3位が左右)。4位以下の一覧は出さない。
-   2026/12/13 格上げ(ユーザー要望「もっと立派に」): 舞台の背景・スポットライト・
-   王冠とメダル色・段の高さの差を大きくして、対戦の場らしい見た目にした。
-   情報(順位・勝敗)は変えていない。 */
+   2026/12/13 作り直し: 金銀銅カードではなく、キャラが段の上に立つ舞台の形。
+   背景の幕と旗、スポットライト、床の奥行き、段の上面(天面)で立体感を出す。
+   名前札は段の前面に付け、情報(順位・名前・勝敗)は変えていない。 */
 .arena-ranking { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .arena-ranking-podium {
-  position: relative; box-sizing: border-box;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: end; gap: 10px; width: 100%; max-width: 720px;
-  margin: 6px auto 0; padding: 26px 18px 0;
+  position: relative; box-sizing: border-box; isolation: isolate;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: end; gap: 12px; width: 100%; max-width: 760px;
+  margin: 6px auto 0; padding: 34px 34px 0;
   border: 2.5px solid var(--ink); border-radius: 14px;
   background:
-    radial-gradient(ellipse 55% 70% at 50% 0%, color-mix(in srgb, var(--gold-bright) 34%, transparent), transparent 70%),
-    repeating-conic-gradient(from -90deg at 50% -10%, color-mix(in srgb, var(--gold-pale) 16%, transparent) 0deg 7deg, transparent 7deg 14deg),
-    linear-gradient(180deg, color-mix(in srgb, var(--plum) 16%, var(--cream)), var(--cream) 72%);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold-frame) 55%, transparent), 3px 3px 0 var(--ink);
+    radial-gradient(ellipse 46% 62% at 50% 6%, color-mix(in srgb, var(--gold-bright) 42%, transparent), transparent 72%),
+    radial-gradient(ellipse 30% 48% at 18% 10%, color-mix(in srgb, var(--gold-pale) 26%, transparent), transparent 72%),
+    radial-gradient(ellipse 30% 48% at 82% 10%, color-mix(in srgb, var(--gold-pale) 26%, transparent), transparent 72%),
+    repeating-conic-gradient(from -90deg at 50% -12%, color-mix(in srgb, var(--gold-pale) 9%, transparent) 0deg 6deg, transparent 6deg 12deg),
+    linear-gradient(180deg, color-mix(in srgb, var(--plum) 66%, var(--night)) 0%, color-mix(in srgb, var(--plum) 40%, var(--cream)) 62%, var(--cream) 100%);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold-frame) 55%, transparent), inset 0 -26px 34px color-mix(in srgb, var(--ink) 24%, transparent), 3px 3px 0 var(--ink);
   overflow: hidden;
 }
-.arena-podium-place { position: relative; display: flex; flex-direction: column; align-items: stretch; min-width: 0; grid-row: 1; }
+/* 舞台の幕(左右)と上の旗 */
+.arena-ranking-podium::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--plum) 72%, var(--ink)), color-mix(in srgb, var(--plum) 46%, var(--ink))) left top / 26px 100% no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--plum) 72%, var(--ink)), color-mix(in srgb, var(--plum) 46%, var(--ink))) right top / 26px 100% no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--white, var(--paper)) 22%, transparent) 0 3px, transparent 3px 9px) left top / 26px 100% no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--white, var(--paper)) 22%, transparent) 0 3px, transparent 3px 9px) right top / 26px 100% no-repeat,
+    repeating-conic-gradient(from 135deg at 50% 0%, var(--gold-bright) 0deg 18deg, color-mix(in srgb, var(--plum) 55%, var(--paper)) 18deg 36deg, var(--cream) 36deg 54deg, transparent 54deg 72deg) center top / 100% 20px no-repeat;
+  box-shadow: inset 26px 0 18px -12px color-mix(in srgb, var(--ink) 55%, transparent), inset -26px 0 18px -12px color-mix(in srgb, var(--ink) 55%, transparent);
+}
+/* 舞台の床(奥行きのある板張り) */
+.arena-ranking-podium::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 72% 120% at 50% 0%, color-mix(in srgb, var(--gold-bright) 30%, transparent), transparent 70%),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 20%, transparent) 0 2px, transparent 2px 64px),
+    linear-gradient(180deg, color-mix(in srgb, var(--gold) 34%, var(--cream)), color-mix(in srgb, var(--gold) 52%, var(--ink)));
+  border-top: 2px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  transform: perspective(240px) rotateX(38deg); transform-origin: top center;
+}
+.arena-podium-place { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; min-width: 0; grid-row: 1; }
 .arena-podium-place.rank-1 { grid-column: 2; }
 .arena-podium-place.rank-2 { grid-column: 1; }
 .arena-podium-place.rank-3 { grid-column: 3; }
+/* 段の上に立つキャラ。足元の影とスポットライトで「立っている」感じを出す */
+.arena-podium-figure {
+  position: relative; display: flex; align-items: flex-end; justify-content: center;
+  margin-bottom: -34px; pointer-events: none;
+}
+.arena-podium-figure::before {
+  content: ""; position: absolute; left: 50%; bottom: 2px; width: 58%; height: 155%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-pale) 26%, transparent), color-mix(in srgb, var(--gold-pale) 5%, transparent) 78%, transparent);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+}
+.arena-podium-figure::after {
+  content: ""; position: absolute; left: 50%; bottom: 0; width: 62%; height: 14px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--ink) 42%, transparent), transparent 70%);
+  border-radius: 50%;
+}
+.arena-podium-char {
+  position: relative; z-index: 1; display: block; width: auto; height: 142px; max-width: 92%;
+  object-fit: contain; object-position: bottom center;
+  filter: drop-shadow(0 3px 3px color-mix(in srgb, var(--ink) 35%, transparent));
+}
+.arena-podium-place.rank-1 .arena-podium-char { height: 176px; }
+.arena-podium-char-empty {
+  display: flex; align-items: center; justify-content: center; width: 96px;
+  font-size: 44px; font-weight: 950; color: var(--plum);
+  background: radial-gradient(circle at 50% 36%, var(--paper), var(--cream) 72%);
+  border: 2.5px solid var(--ink); border-radius: 50% 50% 46% 46%;
+}
+.arena-podium-medal {
+  position: absolute; z-index: 2; top: -4px; left: 60%;
+  font-size: 26px; line-height: 1;
+  filter: drop-shadow(1px 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
+}
+.arena-podium-place.rank-1 .arena-podium-medal { top: -12px; left: 50%; transform: translateX(-50%); font-size: 34px; }
+/* 段: 天面(::before)と前面で立体にし、前面に名前札を付ける */
+.arena-podium-step {
+  position: relative; margin-top: 12px;
+  border: 2.5px solid var(--ink); border-bottom: none; border-radius: 4px 4px 0 0;
+  background: var(--cream);
+  box-shadow: inset 0 -16px 20px color-mix(in srgb, var(--ink) 26%, transparent), inset 10px 0 14px -8px color-mix(in srgb, var(--white, var(--paper)) 55%, transparent), inset -10px 0 14px -8px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.arena-podium-step::before {
+  content: ""; position: absolute; left: -2.5px; right: -2.5px; top: -13px; height: 13px;
+  border: 2.5px solid var(--ink); border-bottom: none; border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--white, var(--paper)) 72%, var(--cream)), var(--cream));
+  transform: perspective(160px) rotateX(52deg); transform-origin: bottom center;
+}
+.arena-podium-place.rank-1 .arena-podium-step { height: 112px; background: linear-gradient(180deg, var(--gold-bright), var(--gold) 78%); }
+.arena-podium-place.rank-1 .arena-podium-step::before { background: linear-gradient(180deg, var(--gold-pale), var(--gold-bright)); }
+.arena-podium-place.rank-2 .arena-podium-step { height: 84px; background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 10%, var(--white, var(--paper))), color-mix(in srgb, var(--ink) 32%, var(--white, var(--paper)))); }
+.arena-podium-place.rank-3 .arena-podium-step { height: 62px; background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 58%, var(--paper)), color-mix(in srgb, var(--gold) 58%, var(--ink))); }
+.arena-podium-place.mine .arena-podium-step { box-shadow: inset 0 0 0 3px var(--plum), inset 0 -16px 20px color-mix(in srgb, var(--ink) 26%, transparent); }
+.arena-podium-step-num {
+  position: absolute; z-index: 2; top: -16px; right: 8px; width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 21px; font-weight: 950; line-height: 1; color: var(--ink);
+  background: radial-gradient(circle at 50% 34%, var(--white, var(--paper)), color-mix(in srgb, var(--ink) 24%, var(--white, var(--paper))) 78%);
+  border: 2.5px solid var(--ink); border-radius: 50%;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.arena-podium-place.rank-1 .arena-podium-step-num { width: 42px; height: 42px; top: -20px; font-size: 27px; color: var(--gold-ink); background: radial-gradient(circle at 50% 34%, var(--gold-pale), var(--gold-bright) 78%); }
+.arena-podium-place.rank-3 .arena-podium-step-num { background: radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--gold) 34%, var(--paper)), color-mix(in srgb, var(--gold) 72%, var(--ink)) 82%); }
+/* 名前札(段の前面) */
 .arena-podium-card {
-  position: relative;
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 10px 6px; margin-bottom: 8px; text-align: center;
-  background: linear-gradient(180deg, var(--paper), var(--paper-warm));
-  border: 2.5px solid var(--ink); border-radius: 12px; font-size: var(--fs-sm);
-  box-shadow: 2px 3px 0 color-mix(in srgb, var(--ink) 55%, transparent);
+  position: absolute; left: 6px; right: 6px; bottom: 6px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 6px;
+  padding: 5px 6px; text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper) 94%, transparent), color-mix(in srgb, var(--paper-warm) 94%, transparent));
+  border: 2px solid var(--ink); border-radius: 9px; font-size: var(--fs-sm);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent);
 }
 .arena-podium-place.rank-1 .arena-podium-card {
-  padding: 16px 8px 12px;
-  background: linear-gradient(180deg, var(--gold-pale), color-mix(in srgb, var(--gold-bright) 55%, var(--paper)));
+  background: linear-gradient(180deg, var(--gold-pale), color-mix(in srgb, var(--gold-bright) 48%, var(--paper)));
   border-color: var(--gold-deep);
-  box-shadow: 0 0 0 2px var(--gold-bright), 0 6px 18px color-mix(in srgb, var(--gold) 55%, transparent), 2px 3px 0 var(--ink);
+  box-shadow: 0 0 0 2px var(--gold-bright), 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent);
 }
-.arena-podium-place.rank-1 .arena-podium-card::before {
-  content: "👑"; position: absolute; top: -24px; left: 50%; transform: translateX(-50%);
-  font-size: 26px; line-height: 1; filter: drop-shadow(1px 2px 0 color-mix(in srgb, var(--ink) 45%, transparent));
-}
-.arena-podium-place.rank-2 .arena-podium-card {
-  background: linear-gradient(180deg, var(--white, var(--paper)), color-mix(in srgb, var(--ink) 10%, var(--paper)));
-  border-color: color-mix(in srgb, var(--ink) 45%, var(--white, var(--paper)));
-}
-.arena-podium-place.rank-3 .arena-podium-card {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 22%, var(--paper)), color-mix(in srgb, var(--gold) 38%, var(--paper)));
-  border-color: color-mix(in srgb, var(--gold) 65%, var(--ink));
-}
-.arena-podium-place.mine .arena-podium-card { border-color: var(--plum); box-shadow: 0 0 0 3px var(--plum), 0 6px 16px color-mix(in srgb, var(--plum) 45%, transparent), 2px 3px 0 var(--ink); }
-.arena-podium-step {
-  display: flex; align-items: flex-start; justify-content: center;
-  border: 2.5px solid var(--ink); border-bottom: none; border-radius: 10px 10px 0 0;
-  background: var(--cream);
-  box-shadow: inset 0 10px 0 color-mix(in srgb, var(--white, var(--paper)) 45%, transparent), inset 0 -14px 18px color-mix(in srgb, var(--ink) 22%, transparent);
-}
-.arena-podium-place.rank-1 .arena-podium-step { height: 104px; background: linear-gradient(180deg, var(--gold-bright), var(--gold)); }
-.arena-podium-place.rank-2 .arena-podium-step { height: 66px; background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 14%, var(--white, var(--paper))), color-mix(in srgb, var(--ink) 34%, var(--white, var(--paper)))); }
-.arena-podium-place.rank-3 .arena-podium-step { height: 44px; background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 62%, var(--paper)), color-mix(in srgb, var(--gold) 55%, var(--ink))); }
-.arena-podium-place.mine .arena-podium-step { box-shadow: inset 0 0 0 3px var(--plum), inset 0 10px 0 color-mix(in srgb, var(--white, var(--paper)) 45%, transparent); }
-.arena-podium-step-num { font-size: var(--fs-xl); font-weight: 950; color: var(--ink); line-height: 1.25; text-shadow: 0 2px 0 color-mix(in srgb, var(--white, var(--paper)) 55%, transparent); }
-.arena-podium-place.rank-1 .arena-podium-step-num { font-size: 36px; color: var(--gold-ink); }
-.arena-ranking-rank { font-weight: 950; color: var(--plum); }
-.arena-podium-place.rank-1 .arena-ranking-rank { color: var(--gold-deep); font-size: var(--fs-lg); letter-spacing: .08em; }
-.arena-podium-place.rank-2 .arena-ranking-rank { color: color-mix(in srgb, var(--ink) 62%, var(--white, var(--paper))); font-size: var(--fs-md); }
-.arena-podium-place.rank-3 .arena-ranking-rank { color: color-mix(in srgb, var(--gold) 70%, var(--ink)); font-size: var(--fs-md); }
-.arena-ranking-name { max-width: 100%; min-width: 0; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arena-podium-place.rank-1 .arena-ranking-name { font-size: var(--fs-lg); }
-.arena-ranking-record { font-weight: 800; color: var(--plum); white-space: nowrap; }
-.arena-podium-place.rank-1 .arena-ranking-record { font-size: var(--fs-md); }
+.arena-podium-place.mine .arena-podium-card { border-color: var(--plum); box-shadow: 0 0 0 3px var(--plum), 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent); }
+.arena-ranking-rank { font-weight: 950; color: var(--plum); white-space: nowrap; }
+.arena-podium-place.rank-1 .arena-ranking-rank { color: var(--gold-deep); font-size: var(--fs-md); letter-spacing: .06em; }
+.arena-podium-place.rank-2 .arena-ranking-rank { color: color-mix(in srgb, var(--ink) 62%, var(--white, var(--paper))); }
+.arena-podium-place.rank-3 .arena-ranking-rank { color: color-mix(in srgb, var(--gold) 72%, var(--ink)); }
+.arena-ranking-name { max-width: 100%; min-width: 0; font-weight: 900; }
+.arena-podium-place.rank-1 .arena-ranking-name { font-size: var(--fs-md); }
+.arena-ranking-record { flex-basis: 100%; font-weight: 800; color: var(--plum); white-space: nowrap; }
 .arena-ranking-mine { text-align: center; font-weight: 950; color: var(--plum); }
-/* スマホ横持ち: 表彰台を低くして1画面に収める */
+/* スマホ横持ち: 舞台を低くして1画面に収める */
 @media (orientation: landscape) and (max-height: 540px) {
-  .arena-ranking-podium { gap: 6px; margin-top: 2px; padding: 18px 10px 0; }
-  .arena-podium-card { padding: 5px 3px; margin-bottom: 5px; font-size: var(--fs-xs); gap: 1px; }
-  .arena-podium-place.rank-1 .arena-podium-card { padding: 10px 4px 7px; }
-  .arena-podium-place.rank-1 .arena-podium-card::before { top: -17px; font-size: 18px; }
+  .arena-ranking-podium { gap: 8px; margin-top: 2px; padding: 22px 26px 0; }
+  .arena-podium-figure { margin-bottom: -20px; }
+  .arena-podium-char { height: 78px; }
+  .arena-podium-place.rank-1 .arena-podium-char { height: 96px; }
+  .arena-podium-char-empty { width: 56px; font-size: 26px; }
+  .arena-podium-medal { top: -3px; font-size: 18px; }
+  .arena-podium-place.rank-1 .arena-podium-medal { top: -9px; font-size: 24px; }
+  .arena-podium-step { margin-top: 9px; }
+  .arena-podium-step::before { top: -9px; height: 9px; }
+  .arena-podium-place.rank-1 .arena-podium-step { height: 68px; }
+  .arena-podium-place.rank-2 .arena-podium-step { height: 54px; }
+  .arena-podium-place.rank-3 .arena-podium-step { height: 44px; }
+  .arena-podium-step-num { width: 25px; height: 25px; top: -12px; right: 5px; font-size: 15px; }
+  .arena-podium-place.rank-1 .arena-podium-step-num { width: 30px; height: 30px; top: -15px; font-size: 19px; }
+  .arena-podium-card { left: 4px; right: 4px; bottom: 4px; padding: 3px 4px; font-size: var(--fs-xs); gap: 0 4px; }
   .arena-podium-place.rank-1 .arena-ranking-name { font-size: var(--fs-sm); }
   .arena-podium-place.rank-1 .arena-ranking-rank { font-size: var(--fs-sm); }
-  .arena-podium-place.rank-1 .arena-ranking-record { font-size: var(--fs-xs); }
-  .arena-podium-place.rank-1 .arena-podium-step { height: 56px; }
-  .arena-podium-place.rank-2 .arena-podium-step { height: 38px; }
-  .arena-podium-place.rank-3 .arena-podium-step { height: 26px; }
-  .arena-podium-step-num { font-size: var(--fs-md); }
-  .arena-podium-place.rank-1 .arena-podium-step-num { font-size: var(--fs-lg); }
   .arena-ranking-mine { margin-top: 5px; }
 }
 

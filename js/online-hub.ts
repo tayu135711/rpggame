@@ -2365,9 +2365,52 @@ host.append(onlineArenaEl2('p', 'arena-p', '対戦履歴を取得できません
 }
 }
 
+// 表彰台に立つキャラの絵(2026/12/13 作り直し: カードではなく段の上に立つ舞台)。
+// ランキングAPIは名前と勝敗だけなので、他プレイヤーの見た目は分からない。
+// 自分は実際の主人公の姿、他は主人公モデルの見た目違いを代表として立たせる。
+// 絵が作れない環境では名前の頭文字タイルに落とす(情報は名前札で出す)。
+const onlineArenaPodiumCharCache: Record<string, string> = {};
+function onlineArenaPodiumCharUrl(rank: number, isMine: boolean): string {
+try {
+const w = window as any;
+if (typeof w.getPartyPortraitUrl !== 'function') return '';
+if (isMine && w.TRAINER) return String(w.getPartyPortraitUrl(w.TRAINER) || '');
+const variants = [
+{ skin: 'd', appearance: 'cap', gender: 'boy' },
+{ skin: 'a', appearance: 'short', gender: 'boy' },
+{ skin: 'm', appearance: 'ribbon', gender: 'girl' },
+];
+const v = variants[Math.min(Math.max(rank - 1, 0), variants.length - 1)]!;
+const key = `${v.skin}-${v.appearance}-${v.gender}`;
+if (onlineArenaPodiumCharCache[key]) return onlineArenaPodiumCharCache[key];
+const fighterLike = {
+isTrainer: true, form: 'human', skin: v.skin, appearance: v.appearance, gender: v.gender,
+equips: { '頭': null, '服': null, '足': null },
+};
+const url = String(w.getPartyPortraitUrl(fighterLike) || '');
+if (url) onlineArenaPodiumCharCache[key] = url;
+return url;
+} catch (err) {
+return '';
+}
+}
+
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
 host.textContent = '読み込み中……';
 try {
+// 立つキャラの絵を撮る前に、主人公モデルと見た目の絵の読み込みを待つ(取得と並行)。
+// 読み込み前に撮ると従来モデルや別の服の絵で固定されてしまうため。待ち切れなくても進む。
+const charWait = (async () => {
+try {
+const w = window as any;
+const waits: Promise<any>[] = [];
+if (typeof w.loadBlockyHeroAssets === 'function') waits.push(w.loadBlockyHeroAssets());
+if (typeof w.loadBlockySkinTexture === 'function') {
+for (const skin of ['d', 'a', 'm', w.TRAINER && w.TRAINER.skin]) waits.push(w.loadBlockySkinTexture(skin));
+}
+await Promise.all(waits);
+} catch (err) { /* 見た目だけなので続ける */ }
+})();
 // 表彰台は上位3位だけ見せるが、自分の順位(4位以下)を正確に出すため取得は100件(サーバー上限)
 const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
 const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
@@ -2384,6 +2427,7 @@ const cs = onlineCloud();
 const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
 const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
 onlineArenaMyRankCache = myIndex >= 0 ? myIndex + 1 : null;
+await Promise.race([charWait, new Promise((resolve) => setTimeout(resolve, 5000))]);
 // 表彰台: 1位が中央で一番高く、2位・3位が左右に並ぶ。4位以下の一覧は出さない。
 // DOM順は1位→2位→3位(読み上げ順)、配置はCSSのgrid-columnで 2位|1位|3位 にする。
 // 3人未満のときは空の段を出さず、1位は中央のままにする。
@@ -2395,14 +2439,29 @@ const isMine = i === myIndex;
 const place = onlineArenaEl2('div', `arena-podium-place rank-${i + 1}${isMine ? ' mine' : ''}`);
 place.setAttribute('role', 'listitem');
 place.setAttribute('aria-label', `${i + 1}位 ${onlineArenaPlayerDisplayName(r.displayName)} 勝ち${r.wins ?? 0} 負け${r.losses ?? 0}${isMine ? ' あなた' : ''}`);
+// 舞台の形: キャラが段の上に立ち、名前札は段の前面に付く
+const figure = onlineArenaEl2('div', 'arena-podium-figure');
+figure.setAttribute('aria-hidden', 'true');
+const charUrl = onlineArenaPodiumCharUrl(i + 1, isMine);
+if (charUrl) {
+const img = document.createElement('img');
+img.className = 'arena-podium-char';
+img.src = charUrl;
+img.alt = '';
+figure.append(img);
+} else {
+figure.append(onlineArenaEl2('span', 'arena-podium-char arena-podium-char-empty', onlineArenaPlayerDisplayName(r.displayName).slice(0, 1)));
+}
+figure.append(onlineArenaEl2('span', 'arena-podium-medal', i === 0 ? '👑' : (i === 1 ? '🥈' : '🥉')));
+place.append(figure);
+const step = onlineArenaEl2('div', 'arena-podium-step');
+step.append(onlineArenaEl2('span', 'arena-podium-step-num', `${i + 1}`));
 const card = onlineArenaEl2('div', 'arena-podium-card');
 card.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
 card.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
 if (isMine) card.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
 card.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
-place.append(card);
-const step = onlineArenaEl2('div', 'arena-podium-step');
-step.append(onlineArenaEl2('span', 'arena-podium-step-num', `${i + 1}`));
+step.append(card);
 place.append(step);
 podium.append(place);
 });

@@ -368,6 +368,10 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   ];
   await reopenRanking();
   check('表彰台は上位3位だけ', document.querySelectorAll('#arena-modal .arena-podium-place').length === 3);
+  // 2026/12/13 作り直し: カードではなく、キャラが段の上に立つ舞台の形
+  check('表彰台はキャラが段の上に立つ舞台になる',
+    document.querySelectorAll('#arena-modal .arena-podium-place .arena-podium-figure .arena-podium-char').length === 3
+    && document.querySelectorAll('#arena-modal .arena-podium-place .arena-podium-step .arena-podium-card').length === 3);
   check('表彰台に名前と勝ち負けが出る',
     document.querySelector('#arena-modal .arena-podium-place.rank-1').textContent.includes('一位の人')
     && document.querySelector('#arena-modal .arena-podium-place.rank-1').textContent.includes('勝ち12／負け2'));

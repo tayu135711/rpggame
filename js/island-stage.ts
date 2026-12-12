@@ -332,6 +332,7 @@ interface IslandClearCelebrationEntry {
   baseRotationY: number;
   basePosY: number;
   prevBlockyMixerPaused: any;
+  armBase?: { lx: number; lz: number; rx: number; rz: number };
 }
 interface IslandClearCelebrationState {
   startedAt: number;
@@ -483,10 +484,21 @@ function updateStageClearCelebration(now: number): void {
     model.position.y = entry.basePosY + pose.y * (entry.height / 1.69);
     const ud = model.userData;
     if (ud && ud.armL && ud.armR) {
-      ud.armL.rotation.x = -2.9 * pose.arm;
-      ud.armR.rotation.x = -2.9 * pose.arm;
-      ud.armL.rotation.z = -pose.spread;
-      ud.armR.rotation.z = pose.spread;
+      // 基準姿勢から上げる(大福おばけ姿など基準で腕を開く形態で腕が埋まらない)。
+      // 開く向きは腕のある側で決める(モデルにより左右の符号が逆)。
+      if (!entry.armBase) {
+        entry.armBase = {
+          lx: ud.armL.rotation.x, lz: ud.armL.rotation.z,
+          rx: ud.armR.rotation.x, rz: ud.armR.rotation.z,
+        };
+      }
+      const base = entry.armBase;
+      const outL = typeof (window as any).armOutwardSign === 'function' ? (window as any).armOutwardSign(ud.armL) : -1;
+      const outR = typeof (window as any).armOutwardSign === 'function' ? (window as any).armOutwardSign(ud.armR) : 1;
+      ud.armL.rotation.x = base.lx - 2.7 * pose.arm;
+      ud.armR.rotation.x = base.rx - 2.7 * pose.arm;
+      ud.armL.rotation.z = base.lz + outL * pose.spread;
+      ud.armR.rotation.z = base.rz + outR * pose.spread;
     }
   }
   if (elapsed >= total) finishStageClearCelebration();
@@ -506,8 +518,15 @@ function finishStageClearCelebration(): void {
     const model = entry.model;
     const ud = model.userData;
     if (ud && ud.armL && ud.armR) {
-      ud.armL.rotation.set(0, 0, 0);
-      ud.armR.rotation.set(0, 0, 0);
+      if (entry.armBase) {
+        ud.armL.rotation.x = entry.armBase.lx;
+        ud.armL.rotation.z = entry.armBase.lz;
+        ud.armR.rotation.x = entry.armBase.rx;
+        ud.armR.rotation.z = entry.armBase.rz;
+      } else {
+        ud.armL.rotation.set(0, 0, 0);
+        ud.armR.rotation.set(0, 0, 0);
+      }
     }
     model.position.y = entry.basePosY;
     if (entry.isHero) {
@@ -685,10 +704,9 @@ function restoreIslandPlayerCookingAnimation(): void {
   const animation = islandPlayerCookingAnimation;
   if (!animation) return;
   const userData = animation.player.userData;
-  userData.armL.position.set(...animation.leftPosition);
-  userData.armL.rotation.set(...animation.leftRotation);
-  userData.armR.position.set(...animation.rightPosition);
-  userData.armR.rotation.set(...animation.rightRotation);
+  if (userData.armL) { userData.armL.position.set(...animation.leftPosition); userData.armL.rotation.set(...animation.leftRotation); }
+  if (userData.armR) { userData.armR.position.set(...animation.rightPosition); userData.armR.rotation.set(...animation.rightRotation); }
+  if (userData.isBlockyHero) userData.blockyMixerPaused = (animation as any).blockyMixerPaused;
   userData.headGroup.rotation.set(...animation.headRotation);
   animation.player.rotation.set(...animation.playerRotation);
   if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
@@ -739,10 +757,10 @@ function playIslandPlayerCookingAnimation(): boolean {
   islandPlayerCookingAnimation = {
     player,
     startedAt: performance.now(),
-    leftPosition: [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z],
-    leftRotation: [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z],
-    rightPosition: [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z],
-    rightRotation: [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z],
+    leftPosition: userData.armL ? [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z] : [0, 0, 0],
+    leftRotation: userData.armL ? [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z] : [0, 0, 0],
+    rightPosition: userData.armR ? [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z] : [0, 0, 0],
+    rightRotation: userData.armR ? [userData.armR.rotation.x, userData.armR.rotation.y, userData.armR.rotation.z] : [0, 0, 0],
     headRotation: [userData.headGroup.rotation.x, userData.headGroup.rotation.y, userData.headGroup.rotation.z],
     playerRotation: [player.rotation.x, player.rotation.y, player.rotation.z],
     cameraFov: islandCamera.fov,
@@ -752,6 +770,8 @@ function playIslandPlayerCookingAnimation(): boolean {
     chefApron,
     eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
   };
+  (islandPlayerCookingAnimation as any).blockyMixerPaused = !!userData.blockyMixerPaused;
+  if (userData.isBlockyHero) userData.blockyMixerPaused = true;
   player.rotation.y = 0; // 正面(+z)を島カメラへ向けて料理する姿を見せる
   return true;
 }
@@ -778,10 +798,19 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   const stir = stirring ? Math.sin((elapsed - 450) / 95) * 0.09 * motionScale : 0;
   const reach = elapsed < 500 ? smooth(elapsed / 500) : finish ? 1 - smooth((elapsed - 3200) / 600) : 1;
   const celebrate = finish ? Math.sin(Math.PI * smooth((elapsed - 2350) / 850)) * motionScale : 0;
-  userData.armL.position.set(mix(animation.leftPosition[0], -0.29, reach), mix(animation.leftPosition[1], 0.86, reach), mix(animation.leftPosition[2], 0.3, reach));
-  userData.armL.rotation.set(mix(animation.leftRotation[0], -0.38, reach), 0, mix(animation.leftRotation[2], 0.78, reach));
-  userData.armR.position.set(mix(animation.rightPosition[0], 0.37, reach), mix(animation.rightPosition[1], 0.91, reach) + celebrate * 0.34, mix(animation.rightPosition[2], 0.36, reach));
-  userData.armR.rotation.set(mix(animation.rightRotation[0], -0.72, reach) - stir * 0.3, stir, mix(animation.rightRotation[2], -0.62, reach) - celebrate * 1.1);
+  // 腕の目標は腕のある側の符号で決める(モデルにより左右が逆で、固定符号だと腕が交差する)。
+  // 左手は鍋を押さえ、右手はスプーンを持って混ぜる。スプーンは右手の側へ置く。
+  const sideL = (animation.leftPosition[0] ?? 0) >= 0 ? 1 : -1;
+  const sideR = (animation.rightPosition[0] ?? 0) >= 0 ? 1 : -1;
+  if (userData.armL) {
+    userData.armL.position.set(mix(animation.leftPosition[0] ?? 0, sideL * 0.29, reach), mix(animation.leftPosition[1] ?? 0, 0.86, reach), mix(animation.leftPosition[2] ?? 0, 0.3, reach));
+    userData.armL.rotation.set(mix(animation.leftRotation[0] ?? 0, -0.38, reach), 0, mix(animation.leftRotation[2] ?? 0, sideL * 0.78, reach));
+  }
+  if (userData.armR) {
+    userData.armR.position.set(mix(animation.rightPosition[0] ?? 0, sideR * 0.37, reach), mix(animation.rightPosition[1] ?? 0, 0.91, reach) + celebrate * 0.34, mix(animation.rightPosition[2] ?? 0, 0.36, reach));
+    userData.armR.rotation.set(mix(animation.rightRotation[0] ?? 0, -0.72, reach) - stir * 0.3, stir, mix(animation.rightRotation[2] ?? 0, sideR * 0.62, reach) - celebrate * sideR * 1.1);
+  }
+  animation.spoon.position.x = sideR * 0.38;
   userData.headGroup.rotation.set(animation.headRotation[0] + (finish ? -0.02 : 0.09), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
   if (userData.openEyes) userData.openEyes.visible = finish ? animation.eyes.open : false;
   if (userData.blinkEyes) userData.blinkEyes.visible = finish || !animation.eyes.blink;

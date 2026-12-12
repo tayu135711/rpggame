@@ -629,11 +629,13 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     const strongestRewards = cb._grantRewards('strongest');
     check('最強初回で専用の証がもらえる', strongestRewards.some(l => l.includes('専用の証')), strongestRewards.join('/'));
 
-    // 形式は部屋ごとに選べる(1体戦/パーティ戦)
+    // 2026/12/12: 協力ボスは1体編成だけ。形式選択は画面に出ない
+    // (パーティ戦のコードは将来用に残し、既存部屋の形式は受け付ける)
     cb._sessionForTest();
     cb._onMessage('{"type":"joined","you":"m1","host":"m1","members":["m1","m2"]}');
     const lobbyText = document.getElementById('coop-body')?.textContent || '';
-    check('ロビーで1体戦とパーティ戦を選べる', lobbyText.includes('1体戦') && lobbyText.includes('パーティ戦'));
+    check('ロビーに形式選択とパーティ戦の文言が出ない', !lobbyText.includes('パーティ戦') && document.querySelectorAll('.coop-segment-btn').length === 0);
+    check('新規セッションの形式は常に1体編成', cb._partyFormatEnabled === false && cb._newSessionFormat('party') === 'single' && cb._newSessionFormat() === 'single');
     check('ボスHPは4体基準で調整される', cb._initialState('normal', [...fighters, ...fighters]).bossMaxHp === 5400);
     check('ボスHPは8体で約1.8倍になる(人数連動)', cb._initialState('normal', [...fighters, ...fighters, ...fighters, ...fighters]).bossMaxHp === 9734);
 

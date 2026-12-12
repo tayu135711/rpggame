@@ -27,13 +27,15 @@ const statsFn = loadActualFunction('js/config.ts', 'getNightmareClownStatsForSta
   STAGE_MOB_TYPE_IDX: POOLS, ENEMY_TYPES: TYPES, scaleEnemyHp: (v) => Math.round(v * 1.5),
   STAGE_BOSS_TYPE_IDX: { 5: 17, 17: 54 }, BOSS_HP_MULT: 7.7,
   NIGHTMARE_CLOWN_BOSS_HP_MULT: 2.2, NIGHTMARE_CLOWN_BOSS_ATK_MULT: 2.4,
+  // 2026/12/12 追加(敵バランス調整): ステージ17ボスのHP倍率1.05に追随する
+  getEnemyStageScale: (s) => (s === 17 ? { hp: 2.5, atk: 1.8, bossHp: 1.05, bossAtk: 1.0 } : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 }),
 });
 const stats = (s) => statsFn.invoke(s);
 {
   const s5 = stats(5);
   check('ステージ5は HP2372・こうげき88(ボスHP1078・こうげき37の2.2倍/2.4倍)', s5.hp === 2372 && s5.atk === 88, JSON.stringify(s5));
   const s17 = stats(17);
-  check('ステージ17は HP10164・こうげき169', s17.hp === 10164 && s17.atk === 169, JSON.stringify(s17));
+  check('ステージ17は HP10672・こうげき169(ボスHP倍率1.05に追随)', s17.hp === 10672 && s17.atk === 169, JSON.stringify(s17));
   const fb = loadActualFunction('js/config.ts', 'getNightmareClownStatsForStage', {
     NIGHTMARE_CLOWN_BOSS_HP_MULT: 2.2, NIGHTMARE_CLOWN_BOSS_ATK_MULT: 2.4,
   }).invoke(17);

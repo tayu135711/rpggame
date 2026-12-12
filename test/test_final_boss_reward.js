@@ -184,7 +184,8 @@ console.log('\n[4. 他のボスの報酬基準は変わらない]');
       const line = typesSrc.split('\n').find((l) => l.includes(`name: '${names[idx]}'`));
       return line && line.includes('rewardBaseHp');
     }));
-  check('spawnBoss の baseHp 出現倍率は不変', read('js/maze-generate.ts').includes('baseHp:      Math.round(baseType.baseHp * hpMult * hpBoost)'));
+  check('spawnBoss の baseHp 出現倍率+ステージ倍率(2026/12/12 敵バランス調整)', read('js/maze-generate.ts').includes('baseHp:      Math.round(baseType.baseHp * hpMult * hpBoost * stageBossHpMult)'));
+  check('spawnBoss は報酬基準を倍率適用前で固定する(報酬仕様は不変)', read('js/maze-generate.ts').includes('rewardBaseHp: Math.round(baseType.baseHp * hpMult * hpBoost)'));
   // rewardBaseHp を持たない通常ボス(S16ボス baseHp580)は従来どおり EXP2233
   const s16BaseHp = (() => {
     const line = typesSrc.split('\n').find((l) => l.includes("name: '龍のひげ飴の精'"));

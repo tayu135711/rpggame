@@ -2558,15 +2558,6 @@ test('パーティ編成: 人数は「主人公を除く仲間」で数え、一
   assert.ok(islandDex.includes('const isParty = isTrainer || allEntries.some'), '主人公の詳細はパーティ扱い(リーダー表示・そうび変更)');
 });
 
-test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養案内がつながる', () => {
-  const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
-  const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  assert.ok(stage.includes('戦闘でバランス総攻撃が使える') && stage.includes('ちがう栄養を3種類ためる'), '出発前に食べる案内がある (2026/12/11: 何が足りないかと効果が分かる文言)');
-  assert.ok(stage.includes('getNutritionBuffer()'), '出発前チェックが現在の栄養枠を読む');
-  assert.ok(stomach.includes('window.getNutritionDisplayName'), '栄養名を画面間で共有できる');
-  assert.ok(css.includes('.readiness-nutrition'), '出発前の栄養案内の見た目がある');
-});
 
 test('島メニュー: 機能ごとの段階解放と解放時チュートリアルが定義されている', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');

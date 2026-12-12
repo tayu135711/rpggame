@@ -164,8 +164,8 @@ check('ステージ選択: きょう開くカードに「今日！」バッジ',
   islandStageSrc.includes('event-stage-today-badge') && islandStageSrc.includes('今日！'));
 check('ステージ選択: 閉まっているカードは未解放と別の見た目',
   islandStageSrc.includes('weekday-closed') && islandStageSrc.includes('きょうはお休み'));
-check('ステージ詳細: 3状態 (未解放 / きょうは閉まっている / 出発前チェック)',
-  islandStageSrc.includes('🌙 きょうは閉まっているよ') && islandStageSrc.includes("btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発'"));
+check('ステージ詳細: 3状態 (未解放 / きょうは閉まっている / 出発可)',
+  islandStageSrc.includes("btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発'"));
 check('出発ハンドラーでも曜日チェックする (ボタンの disabled だけに頼らない)',
   islandStageSrc.includes('!isEventOpenToday(selectedEventStageNo)'));
 

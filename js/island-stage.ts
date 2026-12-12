@@ -2762,38 +2762,6 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const monster = document.getElementById('stage-detail-monsterlv');
   if (lv) lv.style.display = 'inline-flex';
   if (monster) monster.style.display = 'inline-flex';
-  const readiness = document.getElementById('stage-detail-readiness');
-  const readinessGoals: Record<number, string> = {
-    101: 'カビ海賊の船長を目指して出発しよう',
-    102: '期限切れ食材の大佐に挑もう',
-    103: 'おかし工房のボスをたおそう',
-    104: '宇宙ステーションの奥を目指そう',
-    105: '魚たちのうらみを鎮めよう',
-  };
-  const readinessLabels: Record<number, string> = {};
-  [101, 102, 103, 104, 105].forEach(no => {
-    const info = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(no) : null;
-    readinessLabels[no] = info ? `推奨 Lv.${info.recommended}〜 / ${readinessGoals[no]}` : readinessGoals[no];
-  });
-  if (readiness) {
-    if (!unlocked) {
-      readiness.className = 'not-ready';
-      readiness.innerHTML = `<strong>🔒 未解放のイベントステージ</strong><span>${getEventStageUnlockHint(stageNo)}</span>`;
-    } else if (!openToday) {
-      readiness.className = 'not-ready';
-      readiness.innerHTML = `<strong>🌙 きょうは閉まっているよ</strong><span>つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）</span>`;
-    } else {
-      const avgLevel = getStageReadinessAvgLevel();
-      const info = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
-      const recommendedLevel = info ? info.recommended : null;
-      const levelShort = avgLevel != null && recommendedLevel != null && avgLevel < recommendedLevel;
-      readiness.className = levelShort ? 'has-warning' : 'ready';
-      readiness.innerHTML = avgLevel != null
-        ? `<strong>出発前チェック</strong><span class="readiness-line readiness-level${levelShort ? ' short' : ''}">${buildStageReadinessLevelLine(recommendedLevel, avgLevel)}</span><span class="readiness-line">${readinessGoals[stageNo] ?? 'イベントステージへ出発できます'}</span>${buildStageReadinessNutritionLine()}`
-        : `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`;
-    }
-    readiness.style.display = 'flex';
-  }
   const discovery = document.getElementById('stage-detail-discovery');
   // 2026/12/05 変更(説明文の1行化): mood には、常時表示から外した元の紹介文をそのまま残す。
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
@@ -2995,48 +2963,6 @@ function getStageCaution(stageNo: number): string {
     13: '注意：見つからないように進む場面があります',
   };
   return cautions[stageNo] || '';
-}
-
-function stageReadinessNutritionName(n: string): string {
-  return typeof (window as any).getNutritionDisplayName === 'function' ? (window as any).getNutritionDisplayName(n) : n;
-}
-
-function buildStageReadinessNutritionLine(): string {
-  const assessment = typeof window.assessNutrition === 'function' && typeof window.getNutritionBuffer === 'function'
-    ? window.assessNutrition(window.getNutritionBuffer())
-    : null;
-  if (!assessment) return '';
-  if (assessment.isBalanced) {
-    return '<span class="readiness-line readiness-nutrition balanced">✓ 栄養：3種類そろった。戦闘でバランス総攻撃が使える</span>';
-  }
-  if (assessment.nutrients.length === 0) {
-    return '<span class="readiness-line readiness-nutrition empty">栄養：まだ空っぽ。ちがう栄養を3種類ためると、戦闘でバランス総攻撃が使える</span>';
-  }
-  const distinct = [...new Set(assessment.nutrients as string[])];
-  const currentText = distinct.map(stageReadinessNutritionName).join('・');
-  if (assessment.repeated.length > 0) {
-    const repeatedText = assessment.repeated.map(stageReadinessNutritionName).join('・');
-    const recovery = (assessment.recoveryNutrients || []).map(stageReadinessNutritionName);
-    if (recovery.length > 0) {
-      const recoveryText = recovery.length === 1 ? recovery[0] : `${recovery.join('・')}のどれか`;
-      return `<span class="readiness-line readiness-nutrition biased">栄養：${repeatedText}が重なっている。次は${recoveryText}を食べると3種類そろい、戦闘でバランス総攻撃が使える</span>`;
-    }
-    return `<span class="readiness-line readiness-nutrition biased">栄養：${repeatedText}が重なっている。今とちがう栄養を食べて3種類にすると、戦闘でバランス総攻撃が使える</span>`;
-  }
-  const need = Math.max(0, 3 - distinct.length);
-  return `<span class="readiness-line readiness-nutrition">栄養：今は${currentText}。今とちがう栄養があと${need}種類で、戦闘でバランス総攻撃が使える</span>`;
-}
-
-function buildStageReadinessLevelLine(recommendedLevel: number | null, avgLevel: number): string {
-  if (recommendedLevel == null) return `パーティ平均Lv.${avgLevel}`;
-  if (avgLevel >= recommendedLevel) return `推奨Lv.${recommendedLevel}：平均Lv.${avgLevel}で届いている`;
-  return `推奨Lv.${recommendedLevel}：平均Lv.${avgLevel}（あと${recommendedLevel - avgLevel}）`;
-}
-
-function getStageReadinessAvgLevel(): number | null {
-  if (typeof TRAINER === 'undefined') return null;
-  const fighters = [TRAINER, ...party];
-  return Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / Math.max(1, fighters.length));
 }
 
 // 出発前パーティのアイコン列。メイン・イベントのどちらの詳細でも下部に出すため共通化した
@@ -3773,7 +3699,6 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // 推奨Lv/登場モンスターLv帯
   const lvBadgeEl    = document.getElementById('stage-detail-lv-badge');
   const monsterLvEl  = document.getElementById('stage-detail-monsterlv');
-  const readinessEl   = document.getElementById('stage-detail-readiness');
   const cautionEl     = document.getElementById('stage-detail-caution');
   const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
   if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
@@ -3793,29 +3718,6 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     if (monsterLvEl) monsterLvEl.style.display = 'none';
   }
 
-  if (readinessEl) {
-    if (st.unlocked && !sailDiscoveryBlocked && typeof TRAINER !== 'undefined') {
-      const fighters = [TRAINER, ...party];
-      const avgLevel = Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / Math.max(1, fighters.length));
-      const lowHpCount = fighters.filter((f: any) => f.hp < f.maxHp).length;
-      const emptyMpCount = fighters.filter((f: any) => typeof f.maxMp === 'number' && f.maxMp > 0 && f.mp <= 0).length;
-      const warnings: string[] = [];
-      if (lowHpCount > 0) warnings.push(`HPが減っている ${lowHpCount}体`);
-      if (emptyMpCount > 0) warnings.push(`MPが空 ${emptyMpCount}体`);
-      if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋が空っぽ');
-      const recommendedLevel = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(st.no).recommended : null;
-      const levelShort = recommendedLevel != null && avgLevel < recommendedLevel;
-      const nutritionLine = buildStageReadinessNutritionLine();
-      const conditionLine = warnings.length
-        ? `<span class="readiness-line">⚠ ${warnings.join(' ／ ')}</span>`
-        : '<span class="readiness-line">✓ HP・MP・胃袋は問題なし</span>';
-      readinessEl.className = warnings.length || levelShort ? 'has-warning' : 'ready';
-      readinessEl.innerHTML = `<strong>出発前チェック</strong><span class="readiness-line readiness-level${levelShort ? ' short' : ''}">${buildStageReadinessLevelLine(recommendedLevel, avgLevel)}</span>${conditionLine}${nutritionLine}`;
-      readinessEl.style.display = 'flex';
-    } else {
-      readinessEl.style.display = 'none';
-    }
-  }
   if (cautionEl) {
     const caution = st.unlocked && !sailDiscoveryBlocked ? getStageCaution(st.no) : '';
     cautionEl.textContent = caution;

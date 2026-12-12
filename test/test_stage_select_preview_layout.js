@@ -2,7 +2,7 @@
 // ステージ選択画面のプレビュー拡大と右下の空白改善 (2026/12/09 実機指摘) の回帰テスト
 //   - プレビューが余白を吸収して大きくなる (固定高さの帯に戻らない)
 //   - 説明文が3行程度の長さを持つ
-//   - 出発前チェックとパーティが折りたたみの中ではなく下部にある
+//   - パーティが折りたたみの中ではなく下部にある (出発前チェックは2026/12/12撤去)
 //   - ジオラマが寄り気味に撮られ、キャラが大きく見える
 const fs = require('fs');
 const path = require('path');
@@ -37,9 +37,6 @@ check('プレビューの下限がフッターを押し出さない高さ', !!he
 check('パーティ枠は縮まず、幅不足では列ごと折り返す', /\.stage-detail-party-slot\s*\{[^}]*flex:\s*0 0 34px;[^}]*aspect-ratio:\s*1 \/ 1;/.test(css)
   && /#stage-preview-depart-info\s*\{[^}]*flex-wrap:\s*wrap;/.test(css)
   && /#stage-detail-party-wrap\s*\{[^}]*flex:\s*0 0 auto;/.test(css));
-check('出発前チェックは推奨Lvとの関係を出す', islandStage.includes('buildStageReadinessLevelLine') && islandStage.includes('推奨Lv.${recommendedLevel}：平均Lv.${avgLevel}で届いている') && islandStage.includes('（あと${recommendedLevel - avgLevel}）'));
-check('栄養表示は不足とそろった後の効果を出す', islandStage.includes('buildStageReadinessNutritionLine') && islandStage.includes('今とちがう栄養があと${need}種類で、戦闘でバランス総攻撃が使える') && islandStage.includes('3種類そろった。戦闘でバランス総攻撃が使える'));
-check('スマホ横持ちでも栄養表示を消さない', !/\.readiness-nutrition\s*\{\s*display:\s*none;\s*\}/.test(css));
 check('旧62px帯ルールが残っていない', !/#stage-detail-scene-preview\s*\{\s*height:\s*62px/.test(css));
 
 // --- 本文は伸びず、余白はプレビューへ ---
@@ -62,10 +59,11 @@ descs.forEach(m => {
   check(`ステージ${m[1]}の説明が70字以上`, m[2].length >= 70, m[2].length + '字: ' + m[2]);
 });
 
-// --- 下部: チェックとパーティがフッター内、折りたたみは食材ヒントだけ ---
+// --- 下部: パーティがフッター内、折りたたみはステージ情報だけ ---
 const footerStart = html.indexOf('id="stage-preview-footer"');
 const footerHtml = footerStart >= 0 ? html.slice(footerStart, html.indexOf('</div>\n      </div>', footerStart)) : '';
-check('フッター内に出発前チェックがある', footerHtml.includes('id="stage-detail-readiness"'));
+// 2026/12/12 ユーザー決定: 出発前チェックの欄は撤去
+check('出発前チェックの欄が無い', !html.includes('stage-detail-readiness') && !islandStage.includes('出発前チェック'));
 check('フッター内にパーティ列がある', footerHtml.includes('id="stage-detail-party-wrap"'));
 check('フッター内に下部情報の入れ物がある', footerHtml.includes('id="stage-preview-depart-info"'));
 check('フッター内に出発ボタンがある', footerHtml.includes('id="btn-depart"'));

@@ -572,6 +572,25 @@ window.__mi = (() => {
     check('壁の西側のめり込みは西側へ押し戻される(壁抜けしない)', dep4.westSide.stand === true && dep4.westSide.x < -2.75, JSON.stringify(dep4.westSide));
     check('壁の東側のめり込みは東側へ押し戻される(壁抜けしない)', dep4.eastSide.stand === true && dep4.eastSide.x > -2.25, JSON.stringify(dep4.eastSide));
     check('壁の中心からでも立てる場所へ出られる', dep4.centerRescue.standable === true, JSON.stringify(dep4.centerRescue));
+    // 2026/12/12 追加(壁の穴の横展開): 救済(押し出し+安全装置)の移動先が
+    // 壁の向こう側・マップ外にならないこと。壁の西半分にめり込んだら西側へ、
+    // 東半分なら東側へ戻る(壁抜け・近道にならない)。
+    const rescueSides = ev(`(() => {
+      const west = window.__mi.rescueSim(-2.65, 0);
+      const east = window.__mi.rescueSim(-2.35, 0);
+      const player = window.player;
+      player.position.set(-2.65, 0, 0);
+      const movedW = recoverFieldWedgeIfNeeded(0.6, true, 0);
+      const directWest = { x: player.position.x, moved: movedW, stand: window.__mi.canStandStrict(player.position.x, player.position.z) };
+      player.position.set(-2.35, 0, 0);
+      const movedE = recoverFieldWedgeIfNeeded(0.6, true, 0);
+      const directEast = { x: player.position.x, moved: movedE, stand: window.__mi.canStandStrict(player.position.x, player.position.z) };
+      return { west, east, directWest, directEast };
+    })()`);
+    check('救済: 壁の西半分のめり込みは西側へ戻る(壁抜けしない)', rescueSides.west.standable === true && rescueSides.west.x < -2.75, JSON.stringify(rescueSides.west));
+    check('救済: 壁の東半分のめり込みは東側へ戻る(壁抜けしない)', rescueSides.east.standable === true && rescueSides.east.x > -2.25, JSON.stringify(rescueSides.east));
+    check('救済: 安全装置だけでも西半分は西側へ戻る', rescueSides.directWest.stand === true && rescueSides.directWest.x < -2.75, JSON.stringify(rescueSides.directWest));
+    check('救済: 安全装置だけでも東半分は東側へ戻る', rescueSides.directEast.stand === true && rescueSides.directEast.x > -2.25, JSON.stringify(rescueSides.directEast));
     check('デッドロック地点(27.35,7.5)から脱出して移動できる', dep4.deadlockRescue.standable === true && dep4.deadlockRescue.esc >= 1.0, JSON.stringify(dep4.deadlockRescue));
   }
   // --- 不具合5: 仲間の追従重なり(主人公の移動は仲間で塞がれない) ---

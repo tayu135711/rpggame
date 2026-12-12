@@ -842,5 +842,75 @@ console.log('-- 実プールとの横断チェック --');
   }
 }
 
+// ---------- 壁の穴: 脇壁が本体の壁まで届いているか (2026/12/12 実機指摘) ----------
+// 手作りマップ(9・10・12)は部屋の中心が壁から4離れているため、脇壁(長さ4)が
+// 本体の壁まで届かず幅2のすき間が残り、壊したあと脇壁の端を回り込むと
+// 部屋外の帯状領域(マップ外)へ出られた。ステージ4の自立式は奥の壁が
+// ひび割れた壁側に重なり、反対側が開いていた。壁コライダー上でBFSし、
+// 部屋の外の帯へ歩けないこと・入口側へは歩けることを固定する。
+console.log('-- 壁の穴(脇壁のすき間) --');
+{
+  const reachOnColliders = (sx, sz, tx, tz, bounds) => {
+    const step = 0.25, radius = 0.4;
+    const blocked = (x, z) => ctx.mazeWallColliders.some((c) =>
+      x > c.minX - radius && x < c.maxX + radius && z > c.minZ - radius && z < c.maxZ + radius);
+    const key = (x, z) => `${Math.round(x / step)},${Math.round(z / step)}`;
+    const seen = new Set([key(sx, sz)]);
+    const q = [[sx, sz]];
+    while (q.length) {
+      const [x, z] = q.pop();
+      if (Math.hypot(x - tx, z - tz) <= step) return true;
+      for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < bounds.minX || nx > bounds.maxX || nz < bounds.minZ || nz > bounds.maxZ) continue;
+        const k = key(nx, nz);
+        if (seen.has(k) || blocked(nx, nz)) continue;
+        seen.add(k); q.push([nx, nz]);
+      }
+    }
+    return false;
+  };
+  const handCases = [
+    { no: 9, wallX: 10, wallZ: 7, roomX: 14, roomZ: 7, wallLen: 20, half: 10 },
+    { no: 10, wallX: 14, wallZ: 8, roomX: 18, roomZ: 8, wallLen: 28, half: 14 },
+    { no: 12, wallX: 11, wallZ: 8, roomX: 15, roomZ: 8, wallLen: 22, half: 11 },
+  ];
+  for (const c of handCases) {
+    resetWorld();
+    ctx.currentStageNo = c.no;
+    ctx.addWallSegment(c.wallX, 0, 0.5, c.wallLen);
+    // 実マップの南北の壁(部屋を囲む外壁)も置く。無いと東壁の端を回り込む
+    // 正規の経路で帯へ届いてしまい、すき間の有無を切り分けられない
+    ctx.addWallSegment(0, -c.half, c.half * 2, 0.5);
+    ctx.addWallSegment(0, c.half, c.half * 2, 0.5);
+    const room = spawnAtWall(c.no, 1, c.wallX, c.wallZ, 'z', 'E', c.roomX, c.roomZ, { cx: c.wallX, cz: 0, length: c.wallLen });
+    check(`壁の穴: ステージ${c.no}の部屋ができる`, room !== null);
+    breakWall(room);
+    // 探索範囲は部屋まわりに絞る(壁の外を大きく回り込む正規の経路は対象外。
+    // 実マップでは周囲の壁で囲まれている。ここでは脇壁のすき間だけを見る)
+    const bounds = { minX: c.wallX - 4, maxX: c.roomX + 2, minZ: c.roomZ - 5.5, maxZ: c.roomZ + 5.5 };
+    check(`壁の穴: ステージ${c.no}は壊したあと北の帯へ出られない`,
+      !reachOnColliders(c.roomX, c.roomZ, c.wallX + 1, c.roomZ - 4, bounds));
+    check(`壁の穴: ステージ${c.no}は壊したあと南の帯へ出られない`,
+      !reachOnColliders(c.roomX, c.roomZ, c.wallX + 1, c.roomZ + 4, bounds));
+    check(`壁の穴: ステージ${c.no}は壊したあと入口から迷路側へ戻れる`,
+      reachOnColliders(c.roomX, c.roomZ, c.wallX - 2, c.roomZ, bounds));
+  }
+  // ステージ4 自立式: ひび割れた壁は南側。壊す前に北側から入れてはいけない
+  resetWorld();
+  ctx.currentStageNo = 4;
+  const room4 = spawnFree(4, 1, 11, -14, 'S');
+  check('壁の穴: ステージ4の自立式の部屋ができる', room4 !== null);
+  // 探索範囲は部屋の幅の中に絞る(外を回り込む正規の経路は対象外)
+  const bounds4 = { minX: 9.5, maxX: 12.5, minZ: -17, maxZ: -10 };
+  check('壁の穴: ステージ4は壊す前に北側から部屋へ入れない',
+    !reachOnColliders(11, -16.5, 11, -14, bounds4));
+  breakWall(room4);
+  check('壁の穴: ステージ4は壊したあと南の入口から出入りできる',
+    reachOnColliders(11, -14, 11, -10.5, bounds4));
+  check('壁の穴: ステージ4は壊したあと北の壁を越えられない',
+    !reachOnColliders(11, -14, 11, -16.5, bounds4));
+}
+
 console.log(failed === 0 ? `\n全チェック合格` : `\n${failed}件の失敗`);
 process.exit(failed === 0 ? 0 : 1);

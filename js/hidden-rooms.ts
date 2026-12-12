@@ -392,12 +392,23 @@ function buildHiddenRoom(room: HiddenRoom, opts: {
   const backZ = room.roomZ + dv.dz * half;
   const sideDx = Math.abs(dv.dx) < 0.5 ? 1 : 0;
   const sideDz = Math.abs(dv.dz) < 0.5 ? 1 : 0;
+  // 2026/12/12 修正(実機指摘・壁の穴): 脇壁は部屋の大きさ分ではなく、
+  // 入口の壁面から奥の壁まで延ばす。手作りマップ(9・10・12)は部屋の中心が
+  // 壁から4離れているため、長さ4の脇壁では本体の壁まで届かず幅2のすき間が
+  // 残り、壊したあと脇壁の端を回り込んで部屋外の帯へ出られた。
+  // グリッド型・自立式は入口から奥までちょうど部屋の大きさ分なので不変。
+  const entranceAlong = dv.dx !== 0 ? room.wallX : room.wallZ;
+  const backAlong = dv.dx !== 0 ? backX : backZ;
+  const sideLen = Math.abs(backAlong - entranceAlong) || HIDDEN_ROOM_SIZE;
+  const sideCenterAlong = (entranceAlong + backAlong) / 2;
+  const sideCenterX = dv.dx !== 0 ? sideCenterAlong : room.roomX;
+  const sideCenterZ = dv.dz !== 0 ? sideCenterAlong : room.roomZ;
   const walls: { x: number; z: number; w: number; d: number }[] = [
     // 奥の壁（ひび割れた壁の反対側）
     { x: backX, z: backZ, w: room.axis === 'x' ? HIDDEN_ROOM_SIZE : wallThick, d: room.axis === 'x' ? wallThick : HIDDEN_ROOM_SIZE },
-    // 両脇の壁
-    { x: room.roomX - sideDx * half, z: room.roomZ - sideDz * half, w: room.axis === 'x' ? wallThick : HIDDEN_ROOM_SIZE, d: room.axis === 'x' ? HIDDEN_ROOM_SIZE : wallThick },
-    { x: room.roomX + sideDx * half, z: room.roomZ + sideDz * half, w: room.axis === 'x' ? wallThick : HIDDEN_ROOM_SIZE, d: room.axis === 'x' ? HIDDEN_ROOM_SIZE : wallThick },
+    // 両脇の壁（入口の壁面から奥の壁まで）
+    { x: sideCenterX - sideDx * half, z: sideCenterZ - sideDz * half, w: room.axis === 'x' ? wallThick : sideLen, d: room.axis === 'x' ? sideLen : wallThick },
+    { x: sideCenterX + sideDx * half, z: sideCenterZ + sideDz * half, w: room.axis === 'x' ? wallThick : sideLen, d: room.axis === 'x' ? sideLen : wallThick },
   ];
   if (typeof addWallSegment === 'function') {
     for (const w of walls) addWallSegment(w.x, w.z, w.w, w.d);
@@ -565,7 +576,10 @@ function spawnHiddenRoomFreestanding(stageNo: number, floorIdx: number, roomX: n
     kind: getHiddenRoomKind(stageNo),
     condition: getHiddenRoomCondition(stageNo),
     broken: hasHiddenRoomFlag(id),
-    wallX, wallZ, axis, dir: faceDir, roomX, roomZ,
+    // dir は他とそろえて「壁から見た部屋の方向」。faceDir は壁がある側なので反対向き。
+    // 以前は faceDir のまま渡していたため奥の壁がひび割れた壁側に重なり、
+    // 反対側が開いて壊さずに入れた(2026/12/12 実機指摘・壁の穴)。
+    wallX, wallZ, axis, dir: hiddenRoomOppositeDir(faceDir), roomX, roomZ,
     wallHandle: null, crackGroup: null, guardian: null, roomEnemy: null,
     switchGroupId: null,
     quizDone: hasHiddenRoomFlag(id, ':quiz'),

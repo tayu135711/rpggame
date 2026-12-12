@@ -28,6 +28,12 @@ check('PC広画面でプレビュー基準が300px', /#stage-preview-hero\s*\{\s
 check('PC広画面の旧215px固定が残っていない', !/#stage-preview-hero\s*\{\s*height:\s*215px/.test(css));
 check('スマホ横持ち(高さ520以下)でも下限つきで縮む', /flex:\s*0 0 clamp\(56px,\s*17dvh,\s*80px\);\s*min-height:\s*52px/.test(css));
 check('スマホ横持ちでは出発バーが下部に固定される', /#stage-preview-footer\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css));
+// 2026/12/12 実機指摘: PCでも高さが足りないと出発ボタンがペインの下へ押し出された。
+// ペインは縦スクロール、出発バーは全画面で下部固定、プレビュー下限は96px以下。
+check('詳細ペインは縦スクロールで出発バーを下部固定できる',
+  /#stage-detail-pane\s*\{[^}]*overflow-y:\s*auto;/.test(css)
+  && (css.match(/#stage-preview-footer\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/g) || []).length >= 2);
+check('プレビューの下限がフッターを押し出さない高さ', !!heroRule && /min-height:\s*96px/.test(heroRule[1]));
 check('パーティ枠は縮まず、幅不足では列ごと折り返す', /\.stage-detail-party-slot\s*\{[^}]*flex:\s*0 0 34px;[^}]*aspect-ratio:\s*1 \/ 1;/.test(css)
   && /#stage-preview-depart-info\s*\{[^}]*flex-wrap:\s*wrap;/.test(css)
   && /#stage-detail-party-wrap\s*\{[^}]*flex:\s*0 0 auto;/.test(css));

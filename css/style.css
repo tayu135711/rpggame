@@ -3549,8 +3549,12 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   height: 100%;
   /* 2026/12/07 修正: ペイン全体がスクロールすると下部の出発ボタンが画面外へ
      押し出される (スマホ横持ちで再現)。本文 (#stage-preview-body) だけを
-     スクロールさせ、フッターは常に見える位置に固定する。 */
-  overflow: hidden;
+     スクロールさせ、フッターは常に見える位置に固定する。
+     2026/12/12 修正(実機指摘): PCでも高さが足りないとフッターがペインの下へ
+     押し出されて出発ボタンが見えなくなった。ペイン自体を縦スクロールにし、
+     フッターを下部固定にして、どの高さでも出発ボタンが見える形にする。 */
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 12px 18px 16px;
   box-sizing: border-box;
   display: flex;
@@ -3573,7 +3577,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   align-items: center;
   justify-content: center;
   flex: 1 1 230px;
-  min-height: 150px;
+  /* 2026/12/12 修正: 下限150pxだと高さ720px級のPCでフッターが押し出された */
+  min-height: 96px;
 }
 #stage-detail-scene-preview {
   position: absolute;
@@ -3974,10 +3979,17 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   flex-wrap: wrap;
   gap: 8px 14px;
   padding-top: 8px;
+  padding-bottom: 2px;
   border-top: 1.5px solid var(--c-amber-200e);
   margin-top: auto;
   flex-shrink: 0;
   min-width: 0;
+  /* 2026/12/12 修正(実機指摘): 高さが足りない画面でも出発ボタンが常に見えるよう
+     ペインの下部に固定する (スマホ横持ちと同じ形を全画面に広げた) */
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--kt-paper);
 }
 #stage-preview-depart-info {
   display: flex;

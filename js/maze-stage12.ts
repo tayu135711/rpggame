@@ -203,7 +203,7 @@ const STAGE12_TORCH_POS = {
   E: { x:  9, z:  0 },
   S: { x:  0, z:  9 },
   W: { x: -9, z:  0 },
-  N: { x:  0, z: -9.5 }, // 北側は奥の扉に近いぶん少し手前に
+  N: { x:  0, z: -8.2 }, // 北側は奥の扉(階段)の手前に置く(階段に埋まらない位置)
 };
 
 function setupStage12Room1() {
@@ -354,7 +354,10 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
       stage12Room1GateOpen = true;
       stage12MarkRoomSolved('room1');
       showToast('灯りが 呼応するように輝き……奥への扉が現れた！');
-      spawnBossGate(0, -10.2, {
+      // 2026/12/12 修正(実機報告: 階段の上まで来ても進めない): ゲートが北壁(z=-11)まで
+      // 0.8しかなく、上段判定(中心から北0.2以上)に届く前に壁で止まっていた。
+      // 他の部屋と同じく壁から1.6離し、上段に立てる踊り場を確保する。
+      spawnBossGate(0, -9.4, {
         kind: 'stairs',
         label: '奥へ すすみますか？',
         desc:  'ここから先は、この部屋へは戻れません',
@@ -698,7 +701,7 @@ function setupStage12Room3() {
    正しい順番: 北→南西→東→西→南→北東 (STAGE12_TORCH_ORDER_ROOM4)
 --------------------------------------------------------- */
 const STAGE12_TORCH_POS_ROOM4 = {
-  N:  { x: 0,    z: -9.5 },
+  N:  { x: 0,    z: -8.2 }, // 部屋1と同じく階段の手前(埋まらない位置)
   NE: { x: 6.4,  z: -6.4 },
   E:  { x: 9,    z: 0 },
   W:  { x: -9,   z: 0 },
@@ -851,7 +854,10 @@ function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean })
     stage12Room4GateOpen = true;
     stage12MarkRoomSolved('room4');
     showToast('灯りが 呼応するように輝き……奥への扉が現れた！');
-    spawnBossGate(0, -10.2, {
+    // 2026/12/12 修正(実機報告: 階段の上まで来ても進めない): ゲートが北壁(z=-11)まで
+      // 0.8しかなく、上段判定(中心から北0.2以上)に届く前に壁で止まっていた。
+      // 他の部屋と同じく壁から1.6離し、上段に立てる踊り場を確保する。
+      spawnBossGate(0, -9.4, {
       kind: 'stairs',
       label: '奥へ すすみますか？',
       desc:  'ここから先は、この部屋へは戻れません',

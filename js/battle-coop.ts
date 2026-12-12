@@ -648,6 +648,16 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
   const cappedComboMult = Math.min(2.50, Math.max(0.1, comboMult));
 
   const rows: CoopHitRow[] = fighters.map((f) => {
+    // 2026/12/13 修正(夜のバグ確認): 実行前に倒れた参加者・腐敗中の参加者は
+    // 連携攻撃で攻撃しない。通常総攻撃は PR #281 で倒れた参加者を除いたが、
+    // 連携攻撃のダメージ計算には同じ除外が無く、倒れた仲間のダメージが
+    // そのまま入っていた。腐敗は通常の行動も実行されない (resolveRound)。
+    if (f.hp <= 0) {
+      return { fighter: f, dmg: 0, crit: false, blocked: true, note: 'たおれているので 参加できない' };
+    }
+    if ((f as any).rotting) {
+      return { fighter: f, dmg: 0, crit: false, blocked: true, note: '腐敗して うごけない' };
+    }
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
     if (impairment && (impairment.failed || impairment.missed)) {
       return { fighter: f, dmg: 0, crit: false, blocked: true, note: impairment.reasonText || 'ふらふらで うまく うごけない' };

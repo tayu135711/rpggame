@@ -361,7 +361,11 @@ function isCurrentEnemyUncatchable(): boolean {
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦の敵も捕獲不可にする。
   // トレーナーの「少し先のステージの敵」を捕まえて進行を崩せてしまううえ、
   // 最後の1体を捕獲で制すると勝利フラグ・賞金・アリーナ結果が付かなかった。
+  // 2026/12/13 修正(夜のバグ確認): 召喚体 (isSummoned) 自体が判定から漏れていて、
+  // ボスが呼んだ仲間を弁当につめられていた。カニロードが呼ぶカニ衛兵隊長は
+  // ボス種のため、初回戦闘でも捕獲できてボス捕獲ルールも迂回できていた。
   return !!(e && e.type && (e.type.uncatchable || bossFirstBattle || (e as any).revivedByLight
+    || (e as any).isSummoned
     || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
@@ -1000,7 +1004,9 @@ function updateCommandUI(): void {
       if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = ((typeof window.currentEnemy === 'function') && isBossCaptureLocked(window.currentEnemy()))
         ? 'ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'
-        : 'まぼろしの相手は 弁当につめられない';
+        : ((typeof window.currentEnemy === 'function') && (window.currentEnemy() as any)?.isSummoned)
+          ? 'よばれた仲間は 弁当につめられない'
+          : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
       // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
       btnCapture.classList.add('capture-uncatchable');

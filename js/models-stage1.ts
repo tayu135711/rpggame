@@ -504,7 +504,7 @@ function buildMatchaRollEvolved() {
   return g;
 }
 
-/** もりのぬし (自然属性) — 画像のようなずっしり丸い体に赤いキノコが生えているモンスター */
+/** 毒きのこ (自然属性) — 画像のようなずっしり丸い体に赤いキノコが生えているモンスター */
 function buildMushroomBoss() {
   const g = new THREE.Group();
 
@@ -614,7 +614,7 @@ function buildMushroomBoss() {
   return g;
 }
 
-/** もりのぬし 進化 (大樹キノコ王) */
+/** 毒きのこ 進化 (大樹キノコ王) */
 function buildMushroomBossEvolved() {
   const g = buildMushroomBoss();
   g.scale.set(1.2, 1.2, 1.2);

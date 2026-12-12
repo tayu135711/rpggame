@@ -2,7 +2,7 @@
 /* =========================================================
    レベルアップカード統一(2026/12/09)の実画面チェック
    使い方: npm run build && node scripts/verify-levelup-card-unify.mjs
-   内容: もりのぬし・チョコドロップ・いちごスライム・バースデーケーキ王の
+   内容: 毒きのこ・チョコドロップ・いちごスライム・バースデーケーキ王の
      レベルアップカードを開き、
      1) プレビュー画像の中でキャラが切れず、全キャラ同じ見かけの大きさか
         (不透明ピクセルの範囲を実測)
@@ -53,7 +53,7 @@ const mkFighter = (typeName, level, extra = {}) => ({
 });
 const save = structuredClone(template);
 save.party = [
-  mkFighter('もりのぬし', 11, { presentBonusHp: 0 }),
+  mkFighter('毒きのこ', 11, { presentBonusHp: 0 }),
   mkFighter('チョコドロップ', 13, { presentBonusHp: 4, presentBonusAtk: 2 }),
   mkFighter('いちごスライム', 8, {}),
 ];
@@ -157,7 +157,7 @@ async function runViewport(label, viewport) {
     await sleep(600);
   }
 
-  const names = ['もりのぬし', 'チョコドロップ', 'いちごスライム', 'バースデーケーキ王'];
+  const names = ['毒きのこ', 'チョコドロップ', 'いちごスライム', 'バースデーケーキ王'];
   const measured = [];
   for (const name of names) {
     const opened = await page.evaluate((n) => {

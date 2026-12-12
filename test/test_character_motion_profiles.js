@@ -412,7 +412,7 @@ check('終わりには元の角度に戻る', sidePart.node.rotation.x === sideP
 
 // 2026/12/10 試作(sharp): 溜め・加速・伸び・余韻の強化と、拍の区切り不変
 console.log('\n[試作] sharp代表キャラ');
-const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'マスクメロン将軍', '大将軍マスクメロン', '期限切れ缶づめ兵', 'もりのぬし', 'おにぎりロード', '黄金おにぎりロード'];
+const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'マスクメロン将軍', '大将軍マスクメロン', '期限切れ缶づめ兵', '毒きのこ', 'おにぎりロード', '黄金おにぎりロード'];
 for (const n of sharpNames) {
   check(`sharp代表: ${n} は swingSharp`, api.getCharacterMotionProfile(n).swingSharp === true);
 }

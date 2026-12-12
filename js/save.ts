@@ -402,6 +402,8 @@ function deserializeMonster(
     'ビターチョコおばけ': 'ビターチョコドロップ',
     'ホールケーキ王': 'バースデーケーキ王',
     'ホールケーキ大王': 'バースデーケーキ大王',
+    // 2026/12/12 追加: もりのぬし→毒きのこ (ユーザー決定、表示名のみ)
+    'もりのぬし': '毒きのこ',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -1425,7 +1427,7 @@ function loadGame(showMsg: boolean = true): boolean {
       'バースデーケーキ王': { old: 70, oldBoss: true, newBoss: true },
       'ドーナツリング': { old: 36, oldBoss: false, newBoss: false },
       '抹茶ロール': { old: 40, oldBoss: false, newBoss: false },
-      'もりのぬし': { old: 58, oldBoss: true, newBoss: true },
+      '毒きのこ': { old: 58, oldBoss: true, newBoss: true },
       '羊羹将軍': { old: 86, oldBoss: true, newBoss: true },
       'マスクメロン将軍': { old: 104, oldBoss: true, newBoss: true },
       'ケガ二マン': { old: 117, oldBoss: true, newBoss: true },
@@ -1613,6 +1615,9 @@ function loadGame(showMsg: boolean = true): boolean {
     // 怒りのホールケーキ王は現行の戦闘が記録する現行名と揃わなかった。
     '黒蜜の記憶喰らい': 'ダークモンブラン',
     '怒りのホールケーキ王': '怒りのバースデーケーキ王',
+    // 2026/12/12 追加: もりのぬし→毒きのこ (ユーザー決定、表示名のみ)
+    'もりのぬし': '毒きのこ',
+    '怒りのもりのぬし': '怒りの毒きのこ',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

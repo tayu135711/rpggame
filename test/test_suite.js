@@ -910,10 +910,10 @@ test('必殺技のバリエーション(dw): 1種類につき最大2体、10種�
   assert.ok(distinctUsed.size >= 10, `10種類以上の効果が使われていること(実際: ${distinctUsed.size}種類)`);
 });
 
-test('もりのぬし: ultimateEffect=bindに変更されている', () => {
+test('毒きのこ: ultimateEffect=bindに変更されている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
-  const entryMatch = src.match(/\{ name: 'もりのぬし'[\s\S]*?evolvedBuild: buildMushroomBossEvolved \}/);
-  assert.ok(entryMatch, 'もりのぬしのエントリが見つかること');
+  const entryMatch = src.match(/\{ name: '毒きのこ'[\s\S]*?evolvedBuild: buildMushroomBossEvolved \}/);
+  assert.ok(entryMatch, '毒きのこのエントリが見つかること');
   assert.ok(entryMatch[0].includes("ultimateEffect: 'bind'"), 'ultimateEffectがbindに変更されていること');
 });
 

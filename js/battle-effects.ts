@@ -1583,7 +1583,7 @@ const CHARACTER_MOTION_FAMILIES: CharacterMotionFamily[] = [
   { label: 'roller', match: /ドーナツ|団子|いくら|ボンバー|ハンバーグ|メロンパン|ロール|坊や|ぼうや|ぼうず|小僧|ぐるぐる|くるくる|ボム|シュークリーム|キャンディ|マカロン/, signatures: ['roll', 'spin', 'wobble', 'jump', 'roll'], flavors: ['corkscrew', 'spinTwirl', 'doubleHop', 'orbit'], idles: ['bounce', 'spinSlow', 'hopSteps', 'squashPulse'], fxShapes: ['sphere', 'torus', 'box', 'cone'], fxPatterns: ['spiral', 'scatter', 'rise', 'orbit'] },
   { label: 'sea', match: /さけ|まぐろ|えび|たこ|するめ|にぎり|水しぶき/, signatures: ['wobble', 'jump', 'roll', 'normal', 'spin'], flavors: ['wave', 'glide', 'zigzag', 'doubleHop'], idles: ['sway', 'float', 'hopSteps', 'glideCircle'], fxShapes: ['sphere', 'cone', 'box', 'tetra'], fxPatterns: ['wave', 'fountain', 'rise', 'spiral'] },
   { label: 'mold', match: /カビ|くされ|くさり|期限切れ|缶づめ|たな卸し/, signatures: ['wobble', 'bolt', 'roll', 'normal', 'spin'], flavors: ['tremble', 'wave', 'squash', 'orbit'], idles: ['tremble', 'wobbleIdle', 'sway', 'squashPulse'], fxShapes: ['box', 'octa', 'sphere', 'tetra'], fxPatterns: ['converge', 'rise', 'scatter', 'wave'] },
-  { label: 'heavy', match: /ロード|ゴーレム|地蔵|もりのぬし|大王|ステーキ王|ケーキ王/, signatures: ['bodyslam', 'normal', 'headbutt', 'slap'], flavors: ['stompSteps', 'squash', 'bowDip', 'tremble'], idles: ['stomp', 'nod', 'squashPulse', 'sway'], fxShapes: ['box', 'octa', 'cone', 'sphere'], fxPatterns: ['scatter', 'fountain', 'rise', 'wave'] },
+  { label: 'heavy', match: /ロード|ゴーレム|地蔵|毒きのこ|大王|ステーキ王|ケーキ王/, signatures: ['bodyslam', 'normal', 'headbutt', 'slap'], flavors: ['stompSteps', 'squash', 'bowDip', 'tremble'], idles: ['stomp', 'nod', 'squashPulse', 'sway'], fxShapes: ['box', 'octa', 'cone', 'sphere'], fxPatterns: ['scatter', 'fountain', 'rise', 'wave'] },
   { label: 'warrior', match: /将軍|鎧武者|騎士|兵士|衛兵|番長|バゲット|ライダー|大佐|元帥|船長|海賊|砲手|見張り|甲板員|航海士|調理長|番人|ムキムキマン/, signatures: ['normal', 'headbutt', 'slap', 'normal', 'jump'], flavors: ['stompSteps', 'dashPause', 'bowDip', 'backflipTilt'], idles: ['stomp', 'armWave', 'nod', 'hopSteps'], fxShapes: ['box', 'cone', 'tetra', 'octa'], fxPatterns: ['scatter', 'rise', 'wave', 'fountain'] },
   { label: 'plant', match: /メロン|いちご|ぶどう|抹茶|もり|梅干し|干し柿|杏仁|麹|ブルーチーズ/, signatures: ['wobble', 'spin', 'jump', 'normal'], flavors: ['wave', 'sideSway', 'stretch', 'riseTwist'], idles: ['sway', 'stretchIdle', 'nod', 'float'], fxShapes: ['box', 'sphere', 'cone', 'torus'], fxPatterns: ['rise', 'wave', 'spiral', 'orbit'] },
   { label: 'sweet', match: /パン|ケーキ|タルト|クロワッサン|プレッツェル|フランスパン|チョコ|飴|豆腐|小籠包|ぎょうざ|からあげ|ソーセージ|しゃぶしゃぶ/, signatures: ['roll', 'jump', 'wobble', 'spin', 'normal'], flavors: ['doubleHop', 'spinTwirl', 'squash', 'orbit'], idles: ['bounce', 'hopSteps', 'sway', 'spinSlow'], fxShapes: ['sphere', 'box', 'torus', 'cone'], fxPatterns: ['rise', 'spiral', 'scatter', 'fountain'] },
@@ -1647,9 +1647,9 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'カビパン海賊': { signatureMotion: 'slash' },
   'まぐろ一太刀': { signatureMotion: 'slash', swingSharp: true },
   '本まぐろ一太刀': { signatureMotion: 'slash', swingSharp: true },
-  // 2026/12/10 試作の代表: 槍(期限切れ缶づめ兵)と丸い球状(もりのぬし)
+  // 2026/12/10 試作の代表: 槍(期限切れ缶づめ兵)と丸い球状(毒きのこ)
   '期限切れ缶づめ兵': { signatureMotion: 'thrust', swingSharp: true },
-  'もりのぬし': { swingSharp: true },
+  '毒きのこ': { swingSharp: true },
   '大あくびフランスパン将軍': { signatureMotion: 'smash' },
   '目覚めのフランスパン将軍': { signatureMotion: 'smash' },
   'キーンとひめ': { signatureMotion: 'smash' },

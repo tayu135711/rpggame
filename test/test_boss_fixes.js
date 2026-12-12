@@ -94,7 +94,7 @@ check('食べると脂質', /'ダークモンブラン': 'fat'/.test(stomachSrc)
 console.log('\n--- 2. 必殺技のバリエーション ---');
 const expectedUlt = {
   'バースデーケーキ王': 'selfBuff', 'ムキムキマン': 'selfBuff',
-  'もりのぬし': 'bind', 'ベタベタ菌王': 'bind',
+  '毒きのこ': 'bind', 'ベタベタ菌王': 'bind',
   '羊羹将軍': 'crit', 'カニロード': 'crit',
   'マスクメロン将軍': 'spdDown', 'キーンとひめ': 'spdDown',
   'カニ衛兵隊長・弐': 'defDown',

@@ -48,7 +48,7 @@ const mkFighter = (typeName, level, extra = {}) => ({
 });
 const save = structuredClone(template);
 save.party = [
-  mkFighter('もりのぬし', 11, {}),
+  mkFighter('毒きのこ', 11, {}),
   mkFighter('チョコドロップ', 13, {}),
   mkFighter('いちごスライム', 8, {}),
 ];

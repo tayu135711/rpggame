@@ -222,7 +222,7 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     // 複数の敵: 本物の関数で行を作って、枠の中に出ること
     ev(`window.battleState = { enemies: [
         { type: { name: 'ドーナツリング' }, hp: 10, maxHp: 20 },
-        { type: { name: 'もりのぬし', bodySlam: true }, hp: 30, maxHp: 30 } ], targetIdx: 0 };
+        { type: { name: '毒きのこ', bodySlam: true }, hp: 30, maxHp: 30 } ], targetIdx: 0 };
         battleState = window.battleState;`);
     // 2026/12/03 更新: updateEnemyIntentPreview() は候補札と一緒に削除済みなので、呼ばない(復活もしていないことを確認する)。
     ev('updateEnemyTargetRow();');

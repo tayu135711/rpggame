@@ -183,7 +183,7 @@ console.log('--- 4) 手足の分別ルール ---');
   check('いちごスライムは手足なし(スライムの玉)', limbPolicyFor('いちごスライム') === 'none');
   check('ぶどう妖精トリオは手足なし(ぶどうの玉。羽は残る)', limbPolicyFor('ぶどう妖精トリオ') === 'none');
   check('チョコドロップは手足なし(丸い球状)', limbPolicyFor('チョコドロップ') === 'none');
-  check('もりのぬしは手足なし(丸い球状)', limbPolicyFor('もりのぬし') === 'none');
+  check('毒きのこは手足なし(丸い球状)', limbPolicyFor('毒きのこ') === 'none');
   check('海の精霊は腕だけ(精霊)', limbPolicyFor('海の精霊') === 'arms');
   check('たい焼き忍者は腕と脚(忍者)', limbPolicyFor('たい焼き忍者') === 'both');
   check('羊羹将軍は腕と脚(将軍)', limbPolicyFor('羊羹将軍') === 'both');

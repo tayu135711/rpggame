@@ -340,9 +340,9 @@ const fx = ev(`applyNutrientComboEffects({ name: 'テスト連携', nutrientsToS
 return fx.weaknessHit === true && fx.bonusDmg === 25 && ev('isWeaknessDiscovered("ダークモンブラン")') === true;
 })());
 check('弱点でない栄養では、弱点ヒットにも記録にもならない', (() => {
-ev(`var __tgt2 = { hp: 500, maxHp: 500, type: { name: 'もりのぬし', element: 'nature'}, defBuffTurns: 0, atkDebuffTurns: 0};`);
+ev(`var __tgt2 = { hp: 500, maxHp: 500, type: { name: '毒きのこ', element: 'nature'}, defBuffTurns: 0, atkDebuffTurns: 0};`);
 const fx = ev(`applyNutrientComboEffects({ name: 'テスト連携', nutrientsToSpend: ['carb'], kind: 'single'}, [], __tgt2, 100)`);
-return fx.weaknessHit === false && ev('isWeaknessDiscovered("もりのぬし")') === false;
+return fx.weaknessHit === false && ev('isWeaknessDiscovered("毒きのこ")') === false;
 })());
 
 // ======== 6. 弱点ヒット: 実際の連携攻撃で「弱点！」表示が出ること ========

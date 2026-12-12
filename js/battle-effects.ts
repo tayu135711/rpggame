@@ -4823,22 +4823,35 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    if (victoryProfile && victoryProfile.armStyle === 'alternate') {
-      const alt = Math.sin(Math.max(0, t - 280) / 1000 * Math.PI * 2) * 0.5;
-      mesh.userData.armL.rotation.x = -2.9 * pose.arm + alt;
-      mesh.userData.armR.rotation.x = -2.9 * pose.arm - alt;
-    } else if (victoryProfile && victoryProfile.armStyle === 'right') {
-      mesh.userData.armL.rotation.x = -1.2 * pose.arm;
-      mesh.userData.armR.rotation.x = -2.9 * pose.arm;
-    } else if (victoryProfile && victoryProfile.armStyle === 'left') {
-      mesh.userData.armL.rotation.x = -2.9 * pose.arm;
-      mesh.userData.armR.rotation.x = -1.2 * pose.arm;
-    } else {
-      mesh.userData.armL.rotation.x = -2.9 * pose.arm;
-      mesh.userData.armR.rotation.x = -2.9 * pose.arm;
+    // 2026/12/12 修正(主人公モーション点検): 腕の基準姿勢を保ったまま上げる。
+    // 大福おばけ姿など基準で腕を開いている形態は、基準を上書きすると腕が体に埋まる。
+    if (!mesh.userData.victoryArmBase) {
+      mesh.userData.victoryArmBase = {
+        lx: mesh.userData.armL.rotation.x, lz: mesh.userData.armL.rotation.z,
+        rx: mesh.userData.armR.rotation.x, rz: mesh.userData.armR.rotation.z,
+      };
     }
-    mesh.userData.armL.rotation.z = -pose.spread;
-    mesh.userData.armR.rotation.z =  pose.spread;
+    const armBase = mesh.userData.victoryArmBase;
+    // 主人公は両腕そろえて上げる(片腕だけの形はガッツポーズとして変に見えた実機指摘)
+    const isHero = !!(mesh.userData.isBlockyHero || mesh.userData.heroForm);
+    if (!isHero && victoryProfile && victoryProfile.armStyle === 'alternate') {
+      const alt = Math.sin(Math.max(0, t - 280) / 1000 * Math.PI * 2) * 0.5;
+      mesh.userData.armL.rotation.x = armBase.lx - 2.9 * pose.arm + alt;
+      mesh.userData.armR.rotation.x = armBase.rx - 2.9 * pose.arm - alt;
+    } else if (!isHero && victoryProfile && victoryProfile.armStyle === 'right') {
+      mesh.userData.armL.rotation.x = armBase.lx - 1.2 * pose.arm;
+      mesh.userData.armR.rotation.x = armBase.rx - 2.9 * pose.arm;
+    } else if (!isHero && victoryProfile && victoryProfile.armStyle === 'left') {
+      mesh.userData.armL.rotation.x = armBase.lx - 2.9 * pose.arm;
+      mesh.userData.armR.rotation.x = armBase.rx - 1.2 * pose.arm;
+    } else {
+      mesh.userData.armL.rotation.x = armBase.lx - 2.7 * pose.arm;
+      mesh.userData.armR.rotation.x = armBase.rx - 2.7 * pose.arm;
+    }
+    const spreadSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(mesh.userData.armL) : -1;
+    const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(mesh.userData.armR) : 1;
+    mesh.userData.armL.rotation.z = armBase.lz + spreadSignL * pose.spread;
+    mesh.userData.armR.rotation.z = armBase.rz + spreadSignR * pose.spread;
   }
 }
 window.computeVictoryPose = computeVictoryPose;
@@ -6827,10 +6840,23 @@ function updateAttackMotions() {
         mesh.rotation.z = 0;
         if (mesh.userData.armL && mesh.userData.armR) {
           const sway = Math.sin(breathPhase * 2.8 + mesh.id) * 0.16;
-          mesh.userData.armR.rotation.x = -0.35 + sway;
-          mesh.userData.armL.rotation.x = 0.22 - sway;
-          mesh.userData.armR.rotation.z = -0.14;
-          mesh.userData.armL.rotation.z = 0.14;
+          if (mesh.userData.isBlockyHero || mesh.userData.heroForm) {
+            // 2026/12/12 修正(主人公モーション点検): 主人公の待機は両腕そろえて小さく揺らす。
+            // 片腕だけ前に曲がった形は不自然に見えた。基準の開き(大福おばけ姿など)も保つ。
+            const heroArmBase = mesh.userData.heroArmBase || (mesh.userData.heroArmBase = {
+              lx: mesh.userData.armL.rotation.x, lz: mesh.userData.armL.rotation.z,
+              rx: mesh.userData.armR.rotation.x, rz: mesh.userData.armR.rotation.z,
+            });
+            mesh.userData.armR.rotation.x = heroArmBase.rx + sway * 0.6;
+            mesh.userData.armL.rotation.x = heroArmBase.lx - sway * 0.6;
+            mesh.userData.armR.rotation.z = heroArmBase.rz;
+            mesh.userData.armL.rotation.z = heroArmBase.lz;
+          } else {
+            mesh.userData.armR.rotation.x = -0.35 + sway;
+            mesh.userData.armL.rotation.x = 0.22 - sway;
+            mesh.userData.armR.rotation.z = -0.14;
+            mesh.userData.armL.rotation.z = 0.14;
+          }
         }
         if (mesh.userData.legL && mesh.userData.legR) {
           mesh.userData.legL.rotation.x *= 0.8;

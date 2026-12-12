@@ -635,6 +635,8 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('夜間点検: アリーナのまねる合図フラグが残らない', uiSrc.includes('if (!useSkill) (e as any)._arenaMimic = false;'));
   check('夜間点検: 背水は満タンでも弱い合図が出る', cmdSrc.includes('0.15 + 0.85 *') && coopSrc.includes('0.15 + 0.85 *'));
   check('モーション点検: 味方の待機で武器パーツが基準へ戻る', fxSrc.includes('allyIdleParts') && fxSrc.includes("p.role === 'weapon'"));
+  check('主人公点検: 勝利ポーズは両腕そろえて基準姿勢から上げる', fxSrc.includes('victoryArmBase') && fxSrc.includes('isBlockyHero || mesh.userData.heroForm'));
+  check('主人公点検: 主人公の待機は両腕そろえて揺らす', fxSrc.includes('heroArmBase'));
 }
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

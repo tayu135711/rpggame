@@ -756,6 +756,9 @@ check('巨大生物: 海域ごとに1種いて戦闘にならない寄り道に�
   sailing.includes("id: 'turtle'") && sailing.includes("id: 'shadow'") &&
   sailing.includes('sailUpdateGiants(dt, now, blocked || fishingLock)') &&
   sailing.includes('甲羅の島に 上陸しますか') && sailing.includes('影を まいた'));
+check('巨大生物: クラゲは傘のふち・触手・波紋・発光の脈動で見分けられる',
+  sailing.includes('bellMats') && sailing.includes('TorusGeometry') && sailing.includes('RingGeometry')
+  && sailing.includes('glowLight') && sailing.includes('発光の脈動'));
 check('巨大生物: 影の追跡速度は通常航行より速くダッシュより遅い',
   sailing.includes('SAIL_SHADOW_CHASE_SPEED = 12.5'));
 check('main.ts の読み込み順に sailing がある', main.includes("'js/island-stage.ts', 'js/sailing.ts'"));

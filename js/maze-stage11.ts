@@ -327,7 +327,7 @@ function spawnStage11Chaser(): void {
   if (chaseMarkerPlace && typeof placeFieldBossMarker === 'function') {
     placeFieldBossMarker(marker, chaseMarkerPlace.topY, chaseMarkerPlace.scale, 2.0);
   }
-  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, 11) : type.baseHp;
   stage11ChaseEnemy = {
     mesh, type,
     hp: fieldHp, maxHp: fieldHp,

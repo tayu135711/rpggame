@@ -7030,7 +7030,10 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   // 復活HPを加えることで「戦ったHPの合計」と一致する(復活率が変わっても追随する)。
   if ((e as any).kinKingRewardRevivePending && typeof (e.type as any).rewardBaseHp === 'number') {
     (e as any).kinKingRewardRevivePending = false;
-    e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + e.hp });
+    // 2026/12/12 追加(敵バランス調整): 報酬の基準は倍率適用前のHPでそろえる(報酬仕様は不変)
+    const rewardScale = (typeof window.getEnemyStageScale === 'function' && typeof currentStageNo === 'number')
+      ? window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp : 1;
+    e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + Math.round(e.hp / rewardScale) });
   }
 
   // 2026/12/10 追加: 専用モデルを持つ第2形態(マロンライダーの剥けた姿)は、
@@ -7249,7 +7252,11 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
     ? (window as any).KIN_KING_FORM_HP_MULT[nextIdx] : 1;
   const newMaxHp = Math.max(1, Math.round((nextType.baseHp || 100) * hpMult * formHpMult
     // 2026/12/09 追加(ボスラッシュ20連戦): 出現倍率のブーストを形態変化後も引き継ぐ
-    * (typeof (e as any).bossRushHpBoost === 'number' ? (e as any).bossRushHpBoost : 1)));
+    * (typeof (e as any).bossRushHpBoost === 'number' ? (e as any).bossRushHpBoost : 1)
+    // 2026/12/12 追加(敵バランス調整): ステージ17ボスのHP倍率を形態変化後もそろえる
+    // (ボスラッシュは専用調整のため対象外。報酬の合計HPは従来どおりの式で別に計算する)
+    * ((typeof (e as any).bossRushHpBoost === 'number' || typeof window.getEnemyStageScale !== 'function')
+      ? 1 : window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp)));
   const prevBattleScale = (e.type as any)?.battleScale;
 
   e.enemyTypeIdx = nextIdx;

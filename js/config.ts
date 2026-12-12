@@ -1744,6 +1744,42 @@ function scaleCoinReward(amount: number): number {
 const ENEMY_HP_MULT = 1.5;
 const ENEMY_ATK_MULT = 0.75;
 /**
+ * 2026/12/12 追加(敵バランス調整): メインステージ中盤以降の敵の強さ倍率。
+ * 実機感想「ステージが進むにつれて味方の強さに敵が追いついていない。ステージ12の
+ * 敵がすぐ倒れて弱い」を受け、シミュレーション(verify-scripts/enemy-balance-sim.cjs、
+ * ユーザー編成相当と通常編成の2条件)で測って決めた。
+ * 測った実態: 雑魚プールの平均baseHpはステージ8で130まで伸びたあと、9〜12は
+ * 107〜116へ落ち込み、13でも130、14〜16で153〜173と、味方の攻撃力の伸び
+ * (主人公の攻撃力はLv36で65→Lv56で95→Lv76で125)に対して敵HPの伸びが鈍かった。
+ * 通常編成・推奨Lvの雑魚戦は序盤2.6〜3.3ターンだったのが、ステージ11以降は
+ * 1.7〜2.2ターン・被ダメージほぼ0まで落ちていた。
+ * 対策は種族の定義(baseHp/atk)を変えず、メインステージの出現時にだけ倍率を掛ける形。
+ * 種族定義を変えないので、捕獲した仲間の強さ(captureBaseHp)・経験値・コイン
+ * (baseHp連動)・図鑑表示は不変。序盤(ステージ1〜5)は現行維持で倍率1。
+ * ステージ10(試練の祭壇・EXボス)とイベント(101〜105)・無限の島(18)・
+ * ボスラッシュ・協力・アリーナ・PvP・海上の敵船には掛けない(表に無い=1倍)。
+ * ステージ11のボス(おにぎりロード HP6000・攻撃52)は水準を壊さないため boss倍率1。
+ * hp/atk=雑魚(守り配置・トレーナー戦・ミミック等の帯連動も含む)、
+ * bossHp/bossAtk=ステージボス(spawnBoss経由。菌王の形態変化後も同じ倍率)。
+ */
+const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
+  6:  { hp: 1.15, atk: 1.10, bossHp: 1.10, bossAtk: 1.05 },
+  7:  { hp: 1.30, atk: 1.15, bossHp: 1.05, bossAtk: 1.00 },
+  8:  { hp: 1.45, atk: 1.20, bossHp: 1.05, bossAtk: 1.00 },
+  9:  { hp: 1.90, atk: 1.35, bossHp: 1.15, bossAtk: 1.10 },
+  11: { hp: 2.30, atk: 1.50, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 2.50, atk: 1.55, bossHp: 1.15, bossAtk: 1.10 },
+  13: { hp: 2.40, atk: 1.60, bossHp: 1.30, bossAtk: 1.15 },
+  14: { hp: 2.20, atk: 1.65, bossHp: 1.35, bossAtk: 1.15 },
+  15: { hp: 2.30, atk: 1.70, bossHp: 1.35, bossAtk: 1.15 },
+  16: { hp: 2.50, atk: 1.75, bossHp: 1.15, bossAtk: 1.10 },
+  17: { hp: 2.50, atk: 1.80, bossHp: 1.05, bossAtk: 1.00 },
+};
+function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
+  if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
+  return { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 };
+}
+/**
  * 2026/12/10 追加(総攻撃の強さ調整): 総攻撃・連携攻撃の1人ぶんダメージに掛ける倍率。
  * 実測(scripts/measure-allout-damage.mjs): 従来は1人ぶん=通常攻撃そのままで、
  * 育てたパーティ4体の合計は同帯の雑魚HPの118〜202%(帯中央147〜184%)あり、
@@ -1810,9 +1846,12 @@ const ENEMY_LIGHT_REVIVE_PCT = 0.30;
  */
 const KIN_KING_FORM_TYPE_IDX: number[] = [68, 52, 53, 54];
 const KIN_KING_FORM_HP_MULT: Record<number, number> = { 68: 0.4, 52: 0.5, 53: 0.6, 54: 0.85 };
-function scaleEnemyHp(baseHp: number): number {
+function scaleEnemyHp(baseHp: number, stageNo?: number | null): number {
   if (!(baseHp > 0)) return 1;
-  return Math.max(1, Math.round(baseHp * ENEMY_HP_MULT));
+  // 2026/12/12 追加(敵バランス調整): メインステージ中盤以降は ENEMY_STAGE_SCALE の
+  // 雑魚HP倍率も掛ける。stageNo を渡さない呼び出し(海上・イベント等)は従来どおり。
+  const stageHpMult = (typeof getEnemyStageScale === 'function') ? getEnemyStageScale(stageNo).hp : 1;
+  return Math.max(1, Math.round(baseHp * ENEMY_HP_MULT * stageHpMult));
 }
 
 /**
@@ -3200,7 +3239,7 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
       const baseHp = Number(t.baseHp);
       const atk = Number(t.atk);
       if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
-      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp) : baseHp);
+      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp, s) : baseHp);
       if (atk > topAtk) topAtk = atk;
     }
     if (fieldHps.length > 0 && topAtk > 0) {
@@ -3209,7 +3248,8 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
       const hi = fieldHps[mid] ?? 0;
       const lo = fieldHps[mid - 1] ?? hi;
       const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
-      return { hp: Math.round(median * MIMIC_HP_BAND_MULT), atk: Math.round(topAtk * MIMIC_ATK_BAND_MULT) };
+      // 2026/12/12 追加(敵バランス調整): こうげきも帯の雑魚と同じ倍率で追随させる
+      return { hp: Math.round(median * MIMIC_HP_BAND_MULT), atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * MIMIC_ATK_BAND_MULT) };
     }
   }
   const v = Math.max(1, Math.min(17, s));
@@ -3239,9 +3279,11 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
     const bossAtk = Number(boss.atk);
     if (Number.isFinite(bossHp) && Number.isFinite(bossAtk)) {
       const bossHpMult = (typeof BOSS_HP_MULT === 'number') ? BOSS_HP_MULT : 7.7;
+      // 2026/12/12 追加(敵バランス調整): 帯のボスと同じ倍率で追随させる(帯のボスより強い水準を維持)
+      const stageScale = (typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s) : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 };
       return {
-        hp: Math.round(bossHp * bossHpMult * NIGHTMARE_CLOWN_BOSS_HP_MULT),
-        atk: Math.round(bossAtk * 1.6 * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
+        hp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_BOSS_HP_MULT),
+        atk: Math.round(bossAtk * 1.6 * stageScale.bossAtk * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
       };
     }
   }
@@ -3257,7 +3299,7 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       const baseHp = Number(t.baseHp);
       const atk = Number(t.atk);
       if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
-      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp) : baseHp);
+      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp, s) : baseHp);
       if (atk > topAtk) topAtk = atk;
     }
     if (fieldHps.length > 0 && topAtk > 0) {
@@ -3266,7 +3308,7 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       const hi = fieldHps[mid] ?? 0;
       const lo = fieldHps[mid - 1] ?? hi;
       const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
-      return { hp: Math.round(median * 20), atk: Math.round(topAtk * 5.2) };
+      return { hp: Math.round(median * 20), atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * 5.2) };
     }
   }
   const v = Math.max(1, Math.min(17, s));
@@ -3921,6 +3963,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
+(window as any).ENEMY_STAGE_SCALE = ENEMY_STAGE_SCALE;
+(window as any).getEnemyStageScale = getEnemyStageScale;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;

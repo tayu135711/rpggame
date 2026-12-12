@@ -5326,7 +5326,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     seaGeo,
     new THREE.MeshStandardMaterial({ map: sailSeaTexture(), vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.08, emissive: 0x0a2e47, emissiveIntensity: 0.55 })
   );
-  sea.position.set(area.cx, -0.14, area.cz);
+  sea.position.set(area.cx, -0.24, area.cz); // 波頭でも島の砂 (y0.02) を超えない高さ
   group.add(sea);
 
   // 波紋 (島の周りの波紋と同じ表現を、海にも控えめに散らす。ゆっくり広がって消える)

@@ -6333,6 +6333,24 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   overflow-y: auto;
   padding: 14px 16px 12px;
 }
+#sea-chart-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 2px 0 8px;
+}
+#sea-chart-page-label {
+  font-weight: 900;
+  font-size: 16px;
+}
+#btn-sea-chart-prev, #btn-sea-chart-next {
+  min-height: 40px;
+  padding: 6px 14px;
+}
+#btn-sea-chart-prev:disabled, #btn-sea-chart-next:disabled {
+  opacity: 0.4;
+}
 #sea-chart-canvas {
   display: block;
   width: 100%;

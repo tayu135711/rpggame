@@ -122,6 +122,19 @@ console.log('--- 直接移動できる港の判定 (sailCanFastTravelTo) ---');
     sailCanFastTravelTo(8, visited, openAll, SAIL_PORTS, (n) => n <= 7) === false
     && sailCanFastTravelTo(8, visited, openAll, SAIL_PORTS, (n) => n <= 8) === true
     && sailCanFastTravelTo(0, visited, openAll, SAIL_PORTS, () => false) === true);
+  // 2026/12/13 変更(ユーザー要望): ワープ条件はステージ解放済みのみ
+  check('未発見でも解放済みならワープ対象 (4)',
+    sailCanFastTravelTo(4, visited, open12, SAIL_PORTS, (n) => n <= 4) === true);
+  check('未解放なら発見済みでもワープ対象外 (8)',
+    sailCanFastTravelTo(8, visited, openAll, SAIL_PORTS, (n) => n <= 7) === false);
+  check('海図は1海域ずつのページ表示で前へ・次へがある',
+    sailing.includes('sailChartPageAreaId')
+    && indexHtml.includes('btn-sea-chart-prev')
+    && indexHtml.includes('btn-sea-chart-next')
+    && indexHtml.includes('sea-chart-page-label'));
+  check('解放済みの島タップでワープ確認を出す配線がある',
+    sailing.includes('sailFastTravelEligible(target.stageNo)')
+    && sailing.includes('sailFastTravelToPort(target.stageNo)'));
   check('未発見のステージ11は対象外 (発見後は対象)',
     sailCanFastTravelTo(11, visited, openAll, SAIL_PORTS) === false
     && sailCanFastTravelTo(11, new Set([11]), openAll, SAIL_PORTS) === true);

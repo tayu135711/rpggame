@@ -17714,8 +17714,11 @@ body .ally-card.compact {
 .coop-gimmick-chip span { display: inline; }
 .coop-boss-cleared { top: 10px; right: 10px; }
 .coop-boss-lock {
+  /* 2026/12/13 実機指摘: 中央に重ねると説明文とタグが読めないため、
+     カード下部の1行として置き、重なりをなくす */
+  position: static; transform: none; flex: 1 1 100%;
   white-space: normal; text-align: center; line-height: 1.45;
-  max-width: 86%; border-radius: var(--versus-radius-in); padding: 6px 14px;
+  max-width: none; border-radius: var(--versus-radius-in); padding: 6px 14px;
 }
 .coop-boss-detail {
   display: block; margin-top: 8px; padding: 7px 10px;
@@ -17906,7 +17909,7 @@ body .ally-card.compact {
   .coop-lobby-lead, .arena-lead { margin-top: 8px; padding: 7px 10px; }
   /* ボスは4列に潰さず2列。名前・仲間・ギミック説明を折り返して読めるように */
   .coop-boss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-  .coop-boss-card { flex-direction: row; flex-wrap: nowrap; gap: 8px; padding: 8px; }
+  .coop-boss-card { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 8px; }
   .coop-boss-canvas { width: 64px; height: auto; aspect-ratio: 220 / 170; }
   .coop-boss-name { font-size: var(--fs-sm); }
   .coop-element-chip, .coop-boss-selected-chip { display: inline-flex; }

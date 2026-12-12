@@ -59,8 +59,11 @@ console.log('\n[trial-button] 説明文に重ならない配置');
   // スマホ横持ち (高さ390/360px) でフッターが画面外へ押し出されないこと。
   // 詳細ペイン全体をスクロールさせず、本文だけを流してフッターを残す。
   const paneRule = cssRule('#stage-detail-pane');
-  check('詳細ペイン全体はスクロールしない (フッターが画面外へ出ない)',
-    /overflow:\s*hidden/.test(paneRule) && !/overflow-y:\s*auto/.test(paneRule), paneRule);
+  // 2026/12/12 変更(実機指摘・出発ボタンが見えない): ペイン自体を縦スクロールにし、
+  // 出発バーを下部固定する形へ変わったため、期待値もそちらへ合わせる
+  check('詳細ペインは縦スクロールし、出発バーは下部固定で常に見える',
+    /overflow-y:\s*auto/.test(paneRule)
+    && /#stage-preview-footer \{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css), paneRule);
   const bodyRule = cssRule('#stage-preview-body');
   check('本文だけがスクロールする', /overflow-y:\s*auto/.test(bodyRule) && /min-height:\s*calc\(1\.65em \* 3/.test(bodyRule), bodyRule);
   check('スマホ横持ちではペイン内スクロールでも出発バーが固定される',

@@ -5658,33 +5658,94 @@ function buildSailGiantMesh(def: SailGiantDef): any {
     g.userData.spout = spout;
     g.userData.tail = tail;
   } else if (def.kind === 'jelly') {
-    const domeMat = new THREE.MeshStandardMaterial({
-      color: 0xbfe8ff, transparent: true, opacity: 0.55, roughness: 0.3,
-      emissive: 0x66ccff, emissiveIntensity: 0.15,
+    // 2026/12/12 見た目改善(実機指摘「クラゲなの?」): 半球だけでは氷山に見えたため、
+    // 傘のふちのフリル・光る芯・水面に広がる触手と波紋・発光の脈動で
+    // クラゲだと一目で分かる形にした。出現・挙動・報酬は不変。
+    const bellMats = [0x6fd3ff, 0xff9fd0].map(color => new THREE.MeshStandardMaterial({
+      color, transparent: true, opacity: 0.52, roughness: 0.25,
+      emissive: color, emissiveIntensity: 0.35,
+    }));
+    const rimMats = [0x38b6e8, 0xff7fb8].map(color => new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.9,
+    }));
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff3b8, transparent: true, opacity: 0.95 });
+    const tentMats = [0x7fd4f5, 0xffa8cf].map(color => new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.75,
+    }));
+    const rippleMat = new THREE.MeshBasicMaterial({
+      color: 0xbfeaff, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false,
     });
-    const tentMat = new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.5 });
     const jellies: any[] = [];
     for (let i = 0; i < 9; i++) {
       const j = new THREE.Group();
-      const r = 1.1 + (i % 3) * 0.45;
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
-      j.add(dome);
-      for (let t = 0; t < 5; t++) {
-        const tent = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.02, r * 1.6, 5), tentMat);
-        const ang = (t / 5) * Math.PI * 2;
-        tent.position.set(Math.cos(ang) * r * 0.55, -r * 0.8, Math.sin(ang) * r * 0.55);
-        j.add(tent);
+      const r = 1.25 + (i % 3) * 0.5;
+      const ci = i % 2;
+      // 傘: 水面より上に持ち上げ、少し縦長にしてクラゲの形にする
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), bellMats[ci]);
+      bell.scale.y = 1.18;
+      bell.position.y = 0.12;
+      j.add(bell);
+      // 傘のふちのフリル (波打つ輪)
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.97, r * 0.13, 8, 28), rimMats[ci]);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.12 - r * 0.3;
+      rim.scale.z = 0.55;
+      j.add(rim);
+      // 光る芯 (傘の透け越しに見える)
+      const core = new THREE.Mesh(new THREE.SphereGeometry(r * 0.42, 12, 10), coreMat);
+      core.scale.y = 1.25;
+      core.position.y = 0.12 + r * 0.28;
+      j.add(core);
+      // 傘の模様の斑点
+      for (let d = 0; d < 6; d++) {
+        const ang = (d / 6) * Math.PI * 2 + i;
+        const spot = new THREE.Mesh(new THREE.SphereGeometry(r * 0.1, 8, 6), rimMats[ci]);
+        spot.position.set(Math.cos(ang) * r * 0.72, 0.12 + r * 0.62, Math.sin(ang) * r * 0.72);
+        j.add(spot);
       }
+      // 口腕: 傘の中心から垂れる太い触手 (水面の上まで見える)
+      for (let t = 0; t < 4; t++) {
+        const ang = (t / 4) * Math.PI * 2 + 0.4;
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.09, r * 0.04, r * 1.15, 6), tentMats[ci]);
+        arm.position.set(Math.cos(ang) * r * 0.3, -r * 0.42, Math.sin(ang) * r * 0.3);
+        arm.rotation.set(Math.sin(ang) * 0.35, 0, -Math.cos(ang) * 0.35);
+        j.add(arm);
+      }
+      // 触手: 傘のふちから水面に広がって漂う (海面は不透明なので水面上で見せる)
+      for (let t = 0; t < 8; t++) {
+        const ang = (t / 8) * Math.PI * 2 + i * 0.3;
+        const len = r * (1.15 + (t % 3) * 0.3);
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.06, r * 0.02, len, 5), tentMats[ci]);
+        tent.position.set(Math.cos(ang) * (r + len * 0.32), -r * 0.34, Math.sin(ang) * (r + len * 0.32));
+        tent.rotation.set(Math.sin(ang) * 1.02, 0, -Math.cos(ang) * 1.02);
+        j.add(tent);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(r * 0.07, 8, 6), rimMats[ci]);
+        tip.position.set(Math.cos(ang) * (r + len * 0.78), -r * 0.3, Math.sin(ang) * (r + len * 0.78));
+        j.add(tip);
+      }
+      // 水面の波紋
+      const ripple = new THREE.Mesh(new THREE.RingGeometry(r * 1.25, r * 1.45, 32), rippleMat);
+      ripple.rotation.x = -Math.PI / 2;
+      ripple.position.y = -r * 0.36;
+      j.add(ripple);
       const ang = (i / 9) * Math.PI * 2;
       const dist = i === 0 ? 0 : 4.5 + (i % 3) * 2.2;
-      j.position.set(Math.cos(ang) * dist, -0.4, Math.sin(ang) * dist);
-      j.userData.baseY = -0.4;
+      j.position.set(Math.cos(ang) * dist, 0.35, Math.sin(ang) * dist);
+      j.userData.baseY = 0.35;
       j.userData.phase = i * 0.9;
+      j.userData.ripple = ripple;
+      j.userData.core = core;
       g.add(j);
       jellies.push(j);
     }
+    // 夕方・夜に群れ全体を照らす光 (脈動は更新側)
+    const glowLight = new THREE.PointLight(0x7fd4ff, 0, 34);
+    glowLight.position.y = 2.2;
+    g.add(glowLight);
     g.userData.jellies = jellies;
-    g.userData.domeMat = domeMat;
+    g.userData.bellMats = bellMats;
+    g.userData.coreMat = coreMat;
+    g.userData.glowLight = glowLight;
   } else if (def.kind === 'turtle') {
     const shellMat = sailMat(0x5a7a4a);
     const shell = new THREE.Mesh(new THREE.SphereGeometry(6.5, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
@@ -7569,14 +7630,30 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
       st.x = st.def.homeX + Math.cos(st.phase) * 16;
       st.z = st.def.homeZ + Math.sin(st.phase) * 16;
       st.mesh.position.set(st.x, 0, st.z);
-      const glow = slot === 'evening' ? 1.6 : 0.15;
-      const domeMat = st.mesh.userData.domeMat;
-      if (domeMat) domeMat.emissiveIntensity += (glow - domeMat.emissiveIntensity) * Math.min(1, dt * 2);
+      // 発光の脈動: 昼も弱く光り、夕方・夜は強く明滅する (夜でも読める形)
+      const pulse = 0.5 + 0.5 * Math.sin(sailTime * 2.1 + st.phase * 3);
+      const glowBase = slot === 'evening' ? 1.35 : 0.32;
+      const glowAmp = slot === 'evening' ? 0.75 : 0.22;
+      const bellMats = st.mesh.userData.bellMats || [];
+      bellMats.forEach((m: any) => {
+        m.emissiveIntensity += ((glowBase + pulse * glowAmp) - m.emissiveIntensity) * Math.min(1, dt * 3);
+      });
+      const coreMat = st.mesh.userData.coreMat;
+      if (coreMat) coreMat.opacity = 0.75 + pulse * 0.25;
+      const glowLight = st.mesh.userData.glowLight;
+      if (glowLight) glowLight.intensity = slot === 'evening' ? 0.9 + pulse * 1.1 : 0;
       const jellies = st.mesh.userData.jellies || [];
       jellies.forEach((j: any) => {
-        j.position.y = j.userData.baseY + Math.sin(sailTime * 1.4 + j.userData.phase) * 0.3;
-        const s = 1 + Math.sin(sailTime * 1.4 + j.userData.phase) * 0.07;
+        // 傘をすぼめる→浮く、の泳ぎの脈動
+        const swim = Math.sin(sailTime * 1.7 + j.userData.phase);
+        j.position.y = j.userData.baseY + swim * 0.34;
+        const s = 1 + swim * 0.11;
         j.scale.set(s, 2 - s, s);
+        const ripple = j.userData.ripple;
+        if (ripple) {
+          const rs = 1 + (0.5 + 0.5 * Math.sin(sailTime * 1.7 + j.userData.phase - 1.2)) * 0.45;
+          ripple.scale.set(rs, rs, 1);
+        }
       });
       if (dist < 30) {
         sailGiantToastFirst(st, slot === 'evening'

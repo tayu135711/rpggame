@@ -127,8 +127,9 @@ try {
     return { ok, end };
   };
 
-  // 北(W)へ歩き、泉を越えて蓋壁(隠し壁 z=-1)の手前まで届く
-  const north = await walkUntil('w', (s) => s.z < setup.hz - 1.2, 'north');
+  // 北(W)へ歩き、泉を越えて蓋壁(隠し壁 z=-1、壁面 z=-0.75)の手前まで届く。
+  // 主人公の壁判定半径0.4のため、北端は z=-0.35 付近で止まる。
+  const north = await walkUntil('w', (s) => s.z < setup.hz - 0.7, 'north');
   check('泉のある細いレーンを通って隠し壁の手前まで歩ける', north.ok, JSON.stringify(north.end));
   await page.screenshot({ path: path.join(OUT, '02-past-spring.png'), timeout: 180000 });
 

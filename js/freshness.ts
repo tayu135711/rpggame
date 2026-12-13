@@ -77,7 +77,15 @@ function getFreshnessDecayMult(fighter: Fighter): number {
     // その最中(島に戻っていない間)だけ鮮度劣化がSTAGE7_HEAT_DECAY_MULT倍で進む
     const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
     const inStage7Heat = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
-    const base = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : 1;
+    // 2026/12/13 追加(ステージ14刷新「迷宮全体が冷蔵庫」): 冷蔵庫の棚ごとに
+    // 鮮度の進みが変わる。倍率は maze-stage14-16.ts の温度帯判定が
+    // window.__stage14FreshnessMult に置く(野菜室=1 / 冷蔵棚=冷蔵庫と同じ /
+    // 冷凍棚=その半分)。ステージ14の外では効かない。
+    const stage14Mult = (!islandVisible && typeof currentStageNo !== 'undefined' && currentStageNo === 14
+      && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+      && typeof window !== 'undefined' && typeof (window as any).__stage14FreshnessMult === 'number')
+      ? (window as any).__stage14FreshnessMult : null;
+    const base = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : (stage14Mult !== null ? stage14Mult : 1);
     return base * (fighter.freshnessDecayMult || 1);
   }
   if (inBox) return ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0) * (fighter.freshnessDecayMult || 1);

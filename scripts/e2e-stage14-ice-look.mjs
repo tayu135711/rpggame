@@ -23,7 +23,7 @@ const probe = () => new Promise((resolve) => {
 });
 for (let i = 0; i < 120; i++) { if (await probe()) break; await sleep(500); }
 const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 300)));
 await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 });
 
@@ -147,8 +147,9 @@ async function shot(name, setupFn) {
   await drainDialogues(30000);
   await ev(() => { const d = document.getElementById('dialogue-box'); if (d) d.style.display = 'none'; });
   await sleep(1500);
-  await page.screenshot({ path: path.join(OUT, `${LABEL}-${name}.png`), timeout: 180000 });
   results[name] = { ...(await metrics()), frameMsAvg: await Promise.race([frameMs(), sleep(20000).then(() => null)]) };
+  fs.writeFileSync(path.join(OUT, `${LABEL}-metrics.json`), JSON.stringify(results, null, 2));
+  await page.screenshot({ path: path.join(OUT, `${LABEL}-${name}.png`), timeout: 600000 });
   console.log(name, JSON.stringify(results[name]));
 }
 
@@ -157,7 +158,7 @@ await shot('floor1', () => { window.setupStage14Floor1(); });
 // 迷路の中央付近へ寄せて壁・床・飾りを見る (敵に触れる前に撮る)
 await ev(() => { if (typeof player !== 'undefined' && player) player.position.set(0, 0, 0); });
 await sleep(1200);
-await page.screenshot({ path: path.join(OUT, `${LABEL}-floor1-center.png`), timeout: 180000 });
+await page.screenshot({ path: path.join(OUT, `${LABEL}-floor1-center.png`), timeout: 600000 });
 results['floor1-center'] = await metrics();
 console.log('floor1-center', JSON.stringify(results['floor1-center']));
 await shot('boss', () => { if (typeof setupLateStageBossArena === 'function') setupLateStageBossArena(14); });

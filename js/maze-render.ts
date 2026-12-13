@@ -15,8 +15,8 @@ interface MazeVisualTheme {
   shade: string;
   light: string;
   accent: string;
-  pattern: 'brick' | 'moss' | 'sand' | 'wave' | 'ice' | 'shell' | 'ember' | 'pastry' | 'royal' | 'crystal' | 'shrine' | 'berry' | 'wreck' | 'warehouse' | 'market' | 'space';
-  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch' | 'ship-hull' | 'storage-rack' | 'oven-arch' | 'orbit' | 'bone-ridge';
+  pattern: 'brick' | 'moss' | 'sand' | 'wave' | 'ice' | 'shell' | 'ember' | 'pastry' | 'royal' | 'crystal' | 'shrine' | 'berry' | 'wreck' | 'warehouse' | 'market' | 'space' | 'snow';
+  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch' | 'ship-hull' | 'storage-rack' | 'oven-arch' | 'orbit' | 'bone-ridge' | 'icicle' | 'dune-ridge' | 'candy-ridge' | 'mold-spire';
 }
 
 const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
@@ -33,6 +33,12 @@ const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
   11: { name: '深淵のしま', wall: '#7656a0', floor: '#334f82', mortar: '#282a58', shade: '#493b7b', light: '#9f8be0', accent: '#66d5d1', pattern: 'crystal', wallShape: 'crystal' },
   12: { name: '森のしま', wall: '#79ad5b', floor: '#527b43', mortar: '#344d36', shade: '#5e8c48', light: '#c2d979', accent: '#edc66b', pattern: 'moss', wallShape: 'canopy' },
   13: { name: 'ベリーのしま', wall: '#c27691', floor: '#785171', mortar: '#51394f', shade: '#995b78', light: '#f2b1ad', accent: '#f4d18c', pattern: 'berry', wallShape: 'berry-arch' },
+  // 2026/12/13 追加(実機指摘): 14〜17にテーマが無く、ステージ1のお菓子色(暖色)へ
+  // フォールバックしていた。ステージ14「こおりの回廊」が暖かい床・壁だった原因。
+  14: { name: 'ひえひえの雪国', wall: '#a9d2ec', floor: '#c2dfef', mortar: '#6f9cbd', shade: '#7fb0d2', light: '#eaf6ff', accent: '#7fd4f2', pattern: 'snow', wallShape: 'icicle' },
+  15: { name: 'ほしがきの砂漠', wall: '#d9b078', floor: '#e8c88f', mortar: '#a87a48', shade: '#c49a5c', light: '#f7e2b0', accent: '#e08a4a', pattern: 'sand', wallShape: 'dune-ridge' },
+  16: { name: '龍のひげ飴の谷', wall: '#8a3a2c', floor: '#4a2018', mortar: '#2e140e', shade: '#6e2c20', light: '#c46a4a', accent: '#ffb35d', pattern: 'ember', wallShape: 'candy-ridge' },
+  17: { name: '最終決戦の間', wall: '#33523c', floor: '#223528', mortar: '#14231a', shade: '#27402e', light: '#5a7a5e', accent: '#7fe07a', pattern: 'crystal', wallShape: 'mold-spire' },
   101: { name: 'カビた難破船', wall: '#55736a', floor: '#183b3c', mortar: '#172c30', shade: '#35544e', light: '#87a79a', accent: '#5be0b8', pattern: 'wreck', wallShape: 'ship-hull' },
   102: { name: '忘れられた倉庫', wall: '#a18a62', floor: '#584a36', mortar: '#382f26', shade: '#776243', light: '#cbb27b', accent: '#ec513e', pattern: 'warehouse', wallShape: 'storage-rack' },
   103: { name: 'おかし工房の市場', wall: '#f0a74e', floor: '#8a492e', mortar: '#532d26', shade: '#c56c3a', light: '#ffd47c', accent: '#76bc65', pattern: 'market', wallShape: 'oven-arch' },
@@ -108,6 +114,7 @@ interface MazeChest {
   isMimic: boolean;
   isSillyMimic?: boolean; // 2026/12/03 追加(db): あほなミミックの宝箱
   isBossReward: boolean;
+  obstacle?: any; // 2026/12/13 追加: 宝箱の当たり判定(obstacles の丸)。開けたら外す
 }
 
 interface MazeBossGate {
@@ -206,6 +213,37 @@ function createStoneTexture(theme: MazeVisualTheme, wall: boolean): any {
       ctx.fillRect(left, top, width, Math.max(2, tileH * 0.08));
       ctx.fillStyle = 'rgba(0,0,0,0.13)';
       ctx.fillRect(left, top + height - 3, width, 3);
+
+      // 2026/12/13 追加(実機指摘): 雪・氷はタイルごとにひび割れ線ときらめきを描き、
+      // 青白い石だたみではなく凍った面として読めるようにする(乱数は使わない)。
+      if (theme.pattern === 'snow' || theme.pattern === 'ice') {
+        const cx = left + width * (0.3 + hash(col + 31, row + 17) * 0.4);
+        const cy = top + height * (0.3 + hash(col + 13, row + 41) * 0.4);
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - width * 0.32, cy + height * 0.18);
+        ctx.lineTo(cx - width * 0.08, cy - height * 0.04);
+        ctx.lineTo(cx + width * 0.14, cy + height * 0.1);
+        ctx.lineTo(cx + width * 0.34, cy - height * 0.16);
+        ctx.moveTo(cx - width * 0.08, cy - height * 0.04);
+        ctx.lineTo(cx + width * 0.02, cy + height * 0.3);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(110,170,210,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(cx - width * 0.32, cy + height * 0.22);
+        ctx.lineTo(cx - width * 0.08, cy);
+        ctx.lineTo(cx + width * 0.14, cy + height * 0.14);
+        ctx.stroke();
+        if (hash(col + 53, row + 3) > 0.45) {
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          const sx = left + width * (0.15 + hash(col + 7, row + 59) * 0.7);
+          const sy = top + height * (0.15 + hash(col + 61, row + 23) * 0.7);
+          ctx.fillRect(sx, sy, 2, 2);
+          ctx.fillRect(sx - 2, sy + 0.5, 6, 1);
+          ctx.fillRect(sx + 0.5, sy - 2, 1, 6);
+        }
+      }
 
       if (hash(col + 11, row + 7) > 0.83) {
         ctx.fillStyle = theme.accent;
@@ -310,6 +348,15 @@ function applyMazeVisualTheme(stageNo: number): void {
   }
   wallMat.color.set(0xffffff);
   mazeFloorMat.color.set(0xffffff);
+  // 2026/12/13 追加(実機指摘): 氷・雪・結晶はつやのある面にして、光の反射でも
+  // 冷たさが読めるようにする。他テーマは従来どおり粗い面へ戻す。
+  const glossy = theme.pattern === 'snow' || theme.pattern === 'ice';
+  wallMat.roughness = glossy ? 0.38 : theme.pattern === 'crystal' ? 0.5 : 1;
+  mazeFloorMat.roughness = glossy ? 0.28 : theme.pattern === 'crystal' ? 0.45 : 1;
+  wallMat.metalness = glossy ? 0.05 : 0;
+  mazeFloorMat.metalness = glossy ? 0.05 : 0;
+  wallMat.needsUpdate = true;
+  mazeFloorMat.needsUpdate = true;
 }
 window.applyMazeVisualTheme = applyMazeVisualTheme;
 window.MAZE_VISUAL_THEMES = MAZE_VISUAL_THEMES;
@@ -374,6 +421,10 @@ function createMazeWallGeometry(width: number, height: number, depth: number, wo
       case 'oven-arch': return 0.78 + 0.18 * Math.pow(Math.max(0, wave(2, 0.2)), 0.6);
       case 'orbit': return 0.7 + 0.3 * (0.5 + 0.5 * wave(6, 0.08));
       case 'bone-ridge': return 0.72 + 0.26 * Math.pow(Math.max(0, wave(5, 0.3)), 1.6); // 魚の骨の背びれ
+      case 'icicle': return 0.72 + 0.28 * Math.pow(1 - Math.abs(2 * ((t * 5) % 1) - 1), 1.5); // 氷柱の鋭い山
+      case 'dune-ridge': return 0.78 + 0.2 * Math.pow((t * 3) % 1, 0.7); // 風紋の砂丘(のこぎり状)
+      case 'candy-ridge': return 0.76 + 0.24 * Math.pow(Math.max(0, wave(3, 0.4)), 0.35); // あめ細工のうねり
+      case 'mold-spire': return 0.7 + 0.3 * Math.pow(Math.max(0, wave(5, 0.15)), 2); // カビの胞子の柱
     }
   };
   shape.moveTo(-horizontal / 2, 0);
@@ -420,9 +471,14 @@ function setupMazeFloor(): void {
   // 2026/12/09 追加(実機報告): 迷宮の端では床の外側に何も無く、背景色の空白が
   // 大きく映っていた。床の下に暗い下地を広く敷き、空白にならないようにする
   // (見た目だけ。当たり判定・配置には関与しない)。
+  // 2026/12/13 修正(実機指摘): 下地が暖かい茶色固定だと、氷のステージでは床の外が
+  // 暖色に見えた。雪・氷テーマだけ青白い下地にする(他は従来どおり)。
+  const backdropTheme = (MAZE_VISUAL_THEMES[stageNo] || MAZE_VISUAL_THEMES[1])!;
+  const backdropColor = (backdropTheme.pattern === 'snow' || backdropTheme.pattern === 'ice')
+    ? backdropTheme.shade : 0x2e241a;
   const backdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshStandardMaterial({ color: 0x2e241a, roughness: 1 })
+    new THREE.MeshStandardMaterial({ color: backdropColor, roughness: 1 })
   );
   backdrop.rotation.x = -Math.PI / 2;
   backdrop.position.y = -0.02;
@@ -611,8 +667,10 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
 /* ---------------------------------------------------------
    松明 (迷路の暗がりを照らす明かり)
 --------------------------------------------------------- */
-/** 松明1本分のモデル+点光源をまとめて生成する */
-function buildTorch(): any {
+/** 松明1本分のモデル+点光源をまとめて生成する。
+ *  flameHex を渡すと炎と光の色を変える(2026/12/13: こおりの回廊の青白い炎用)。 */
+function buildTorch(flameHex?: number, withLight = true): any {
+  const cold = typeof flameHex === 'number';
   const g = new THREE.Group();
 
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: true });
@@ -631,23 +689,23 @@ function buildTorch(): any {
   // 炎 (内側は明るい黄・外側はオレンジの2層 — ブルーム(発光)がかかる明るさにしてある)
   const flameOuter = new THREE.Mesh(
     new THREE.ConeGeometry(0.13, 0.34, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff8a30 })
+    new THREE.MeshBasicMaterial({ color: cold ? flameHex : 0xff8a30 })
   );
   flameOuter.position.y = 1.34;
   g.add(flameOuter);
 
   const flameInner = new THREE.Mesh(
     new THREE.ConeGeometry(0.07, 0.22, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffe45e })
+    new THREE.MeshBasicMaterial({ color: cold ? 0xe8fbff : 0xffe45e })
   );
   flameInner.position.y = 1.32;
   g.add(flameInner);
 
   // 2026/09/08 修正: 「マップが暗すぎる」との指摘で、松明の明るさ・届く距離を拡張
   // (intensity 1.1→1.35, distance 6.5→8.5, decay 2→1.7でなめらかな減衰に)
-  const light = new THREE.PointLight(0xffaa55, 1.35, 8.5, 1.7);
-  light.position.y = 1.3;
-  g.add(light);
+  // 2026/12/13: 点光源は描画の重さの主因。飾りの松明は炎の見た目だけにできる
+  const light = withLight ? new THREE.PointLight(cold ? flameHex : 0xffaa55, cold ? 0.8 : 1.35, 8.5, 1.7) : null;
+  if (light) { light.position.y = 1.3; g.add(light); }
 
   g.userData.flameOuter = flameOuter;
   g.userData.flameInner = flameInner;
@@ -657,9 +715,9 @@ function buildTorch(): any {
   return g;
 }
 
-/** 松明をワールド座標(x, z)に設置する */
-function spawnTorch(x: number, z: number): void {
-  const t = buildTorch();
+/** 松明をワールド座標(x, z)に設置する。flameHex で炎の色を変えられる。 */
+function spawnTorch(x: number, z: number, flameHex?: number, withLight = true): void {
+  const t = buildTorch(flameHex, withLight);
   t.position.set(x, 0, z);
   // 2026/12/11 修正(実機報告): 松明の柱に当たり判定が無く通り抜けられていた。
   // 飾りと同じ安全な障害物候補として登録する(到達可能性は機構側で守る)。
@@ -679,7 +737,7 @@ function updateTorches(): void {
     const s = 1 + flick * 0.12;
     torch.userData.flameOuter.scale.set(s, 1 + flick * 0.18, s);
     torch.userData.flameInner.scale.set(s, 1 + flick * 0.18, s);
-    torch.userData.light.intensity = 1.0 + flick * 0.35;
+    if (torch.userData.light) torch.userData.light.intensity = 1.0 + flick * 0.35;
   }
 }
 

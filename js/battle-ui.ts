@@ -108,8 +108,8 @@ window.setBattleActionStatus = setBattleActionStatus;
 
 function log(msg: string): void {
   setBattleActionStatus(msg, /ダメージ|回復|ふっかつ|ごうけい/.test(msg) ? 'result' : 'action');
-  // 2026/12/02 追加(戦闘の刷新B): 「結果」の行だけ、画面中央の大きな表示にも出す。
-  // 行動の開始の行(「○○の『技名』！」)は中央に出さない(技名はバナーが出しているため)。
+  // 2026/12/02 追加(戦闘の刷新B): 「結果」の行だけ、下部の結果テキストにも出す。
+  // 行動の開始の行(「○○の『技名』！」)は結果テキストに出さない(技名はバナーが出しているため)。
   const plain = stripBattleLogTags(msg);
   if (/の 「[^」]*」！$/.test(plain)) return;
   const kind = battleResultKindForLog(plain);
@@ -149,13 +149,15 @@ function logHeal(target: string, amount: number): void {
 const battleResultDisplayEl = document.getElementById('battle-result-display') as HTMLElement | null;
 const battleResultTextEl = document.getElementById('battle-result-text') as HTMLElement | null;
 
-/** 中央の結果表示の種類 → 色分け(data-kind)。bossline はボスの第2形態のセリフ用(2026/12/03 追加) */
+/** 結果テキストの種類 → 色分け(data-kind)。bossline はボスの第2形態のセリフ用(2026/12/03 追加) */
 type BattleResultKind = 'damage' | 'crit' | 'heal' | 'buff' | 'debuff' | 'status' | 'faint' | 'bossline';
 
 /**
- * 2026/12/02 追加(戦闘の刷新B): 技の結果を画面中央に大きく出す(電波人間風)。
- * 技名は #skill-banner のバナーが出すので、ここは「結果」だけを出す。
- * 1.2秒ほど表示してフェードアウトする。次の技名バナーが出たら消える。
+ * 2026/12/02 追加(戦闘の刷新B): 技の結果を出す。技名は #skill-banner の
+ * バナーが出すので、ここは「結果」だけを出す。
+ * 2026/12/13 変更(実機指摘): 画面中央の大きな表示は敵を隠すため、戦闘ステージの
+ * 下端(行動ステータス行のすぐ上)に小さく出す形にした(CSS側)。表示は約1.15秒で
+ * フェードアウトし、次の技名バナーが出たら消える。同じ文は行動ステータスにも残る。
  */
 function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage'): void {
   if (!battleResultDisplayEl || !battleResultTextEl) return;
@@ -167,16 +169,16 @@ function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage
 }
 window.showBattleResultCentered = showBattleResultCentered;
 
-/** 中央の結果表示をすぐに消す(次の技名バナーが出るとき・戦闘開始時) */
+/** 結果テキストをすぐに消す(次の技名バナーが出るとき・戦闘開始時) */
 function hideBattleResultCentered(): void {
   if (!battleResultDisplayEl) return;
   battleResultDisplayEl.classList.remove('show');
 }
 window.hideBattleResultCentered = hideBattleResultCentered;
 
-/** ログのHTMLからタグを除いた plain text を取り出す(中央表示用) */
+/** ログのHTMLからタグを除いた plain text を取り出す(結果テキスト用) */
 function stripBattleLogTags(html: string): string {
-  // 2026/12/04 B-1: 名前はエスケープ済みでログに入るので、textContent で出す中央表示では
+  // 2026/12/04 B-1: 名前はエスケープ済みでログに入るので、textContent で出す結果テキストでは
   // エンティティを元に戻す (&amp; は最後に処理して二重デコードを防ぐ)。
   return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
@@ -2175,7 +2177,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const damagePopupContainer = document.getElementById('damage-popup-container');
   if (skillBannerEl) skillBannerEl.classList.remove('show');
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
-  // 2026/12/02 追加(戦闘の刷新B): 前の戦闘の中央の結果表示も残さない
+  // 2026/12/02 追加(戦闘の刷新B): 前の戦闘の結果テキストも残さない
   hideBattleResultCentered();
   // 2026/11/26 追加: 前の戦闘のステージクリアバナー(2.6秒のCSSアニメ)が次の戦闘に重ならないようにする
   document.getElementById('stage-clear-banner')?.classList.remove('show');
@@ -2458,11 +2460,21 @@ let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選ん�
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
  * 全員選び終わったら resolveRound() が呼ばれて一斉に実行される。
  */
+// 2026/12/13 修正(最終決戦で「○○の番です」のまま止まる実機バグ):
+// 演出・表示まわりの例外でターン進行そのものが止まらないよう、
+// 表示系の呼び出しは失敗しても握りつぶしてコマンド選択/次ラウンドへ必ず進める。
+// (数値・判定は変えない。例外は console.error に残す)
+function battlePresentationGuard(label: string, fn: () => void): void {
+  try { fn(); } catch (err) { console.error(`[battle] ${label} に失敗(進行は継続)`, err); }
+}
+
 function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string } } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
+  let speed = fighter.spd || 10;
+  battlePresentationGuard('行動順の速さ計算', () => { speed = getSpd(fighter); });
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed: getSpd(fighter), run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent });
+  pendingActions.push({ fighter, speed, run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent });
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -2489,11 +2501,17 @@ function undoLastQueuedAction(): void {
   }
   activeFighter = lastFighter;
 
-  if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
-  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter);
-  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
+  try {
+    if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+    if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter!);
+    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
+  } catch (err) {
+    console.error('[battle] もどる時のモデル表示に失敗(進行は継続)', err);
+  }
   setActionButtons(true);
-  updateCommandUI();
+  try { updateCommandUI(); } catch (err) {
+    console.error('[battle] もどる時のコマンド表示に失敗(進行は継続)', err);
+  }
 }
 
 if (btnCmdBack) {
@@ -2529,11 +2547,15 @@ function startRound(): void {
     const anyRotting = fs.some((f: Fighter) => (f as any).rotting && f.hp > 0);
     const anyActionable = fs.some((f: Fighter) => f.hp > 0 && !(f as any).rotting);
     if (anyRotting && !anyActionable) {
-      battleState.enemies.forEach((en: BattleEnemy) => (window as any).releaseKinKingRot(en));
+      battlePresentationGuard('腐敗の解除', () => {
+        battleState!.enemies.forEach((en: BattleEnemy) => (window as any).releaseKinKingRot(en));
+      });
     }
   }
   // 2026/12/02 追加(技ログ): ラウンド数を数える。OFFなら何もしない。
-  if (typeof window !== 'undefined' && typeof window.skillLogRoundStart === 'function') window.skillLogRoundStart();
+  battlePresentationGuard('ラウンド数の記録', () => {
+    if (typeof window !== 'undefined' && typeof window.skillLogRoundStart === 'function') window.skillLogRoundStart();
+  });
   // 前ラウンドで発動した「ぼうぎょ」の効果はここでリセットする
   // (敵の反撃 → finishEnemyTurn → startRound の順で呼ばれるため、
   //  防御の効果が実際に使われた"後"にリセットされる)
@@ -2548,13 +2570,15 @@ function startRound(): void {
   } else {
     turnQueue = [];
   }
-  if (isCoopBattle() && typeof (window as any).coopOnRoundStart === 'function') {
-    (window as any).coopOnRoundStart();
-  }
+  battlePresentationGuard('協力のラウンド開始', () => {
+    if (isCoopBattle() && typeof (window as any).coopOnRoundStart === 'function') {
+      (window as any).coopOnRoundStart();
+    }
+  });
   // ラウンド開始時は queuedFighters をクリアしておく
   queuedFighters = [];
   // 2026/12/09 追加(みんなと対戦): コマンド選択の制限時間60秒を始める
-  startArenaCommandTimer();
+  battlePresentationGuard('対戦の制限時間', () => startArenaCommandTimer());
   nextActor();
 }
 
@@ -2715,46 +2739,56 @@ function nextActor(): void {
   activeFighter = f;
   battleCurrentActionActor = f.name;
   setBattleActionStatus(`${escapeHtml(f.name)}の番です`); // 2026/12/04 B-1追加確認: 名前は innerHTML に入るのでエスケープする
-  if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+  battlePresentationGuard('味方モデルの表示切り替え', () => {
+    if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+  });
 
   // タケオ(ゲストNPC)は操作させず、自動で通常こうげきを行う (2026/07/28 追加)
   if (f.isGuestNPC) {
-    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle');
+    battlePresentationGuard('ゲストのカメラ切り替え', () => {
+      if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle');
+    });
     if (itemPanel) itemPanel.style.display = 'none';
     if (skillPanel) skillPanel.style.display = 'none';
     setActionButtons(false);
-    // 2026/12/10 追加(ステージ12): 支援役のタケオはおべんとう回復ととくぎも使う
-    if (f.guestSupport) {
-      queueGuestSupportAction(f);
-      return;
-    }
-    // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
-    const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
-    queueAction(f, () => {
-      if (typeof window.executeSingleAttack === 'function') {
-        return window.executeSingleAttack(f, null, guestTarget);
+    try {
+      // 2026/12/10 追加(ステージ12): 支援役のタケオはおべんとう回復ととくぎも使う
+      if (f.guestSupport) {
+        queueGuestSupportAction(f);
+        return;
       }
-    });
+      // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
+      const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
+      queueAction(f, () => {
+        if (typeof window.executeSingleAttack === 'function') {
+          return window.executeSingleAttack(f, null, guestTarget);
+        }
+      });
+    } catch (err) {
+      // ゲストの自動行動を積めなくても、その1体を飛ばして次へ進める(止まらない)
+      console.error('[battle] ゲストの自動行動に失敗(次へ進む)', err);
+      nextActor();
+    }
     return;
   }
 
-  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
-  // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
-  if (battleJustStarted) {
+  // 2026/12/13 修正: モデル・カメラの表示切り替えが失敗しても、
+  // 「○○の番です」のままボタン無効で止まらないよう必ず有効化まで進める。
+  battlePresentationGuard('コマンド選択の表示切り替え', () => {
+    if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
+    // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
     if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
     battleJustStarted = false;
-  } else {
-    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
-  }
+  });
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   setActionButtons(true);
-  updateCommandUI();
+  battlePresentationGuard('コマンド表示の更新', () => updateCommandUI());
   // 2026/08/18 追加: 実習中(battleTutorialPracticeActive)にラウンドが進んで
   // ここに戻ってきた場合、上のsetActionButtons(true)で全ボタンが解放されて
   // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
   if (battleTutorialPracticeActive && typeof showBattleTutorialStep === 'function') {
-    showBattleTutorialStep();
+    battlePresentationGuard('戦闘実習の表示', () => showBattleTutorialStep());
   }
 }
 
@@ -3492,9 +3526,11 @@ async function resolveRound(): Promise<void> {
     pendingActions = [];
     queuedFighters = [];
     setActionButtons(false);
-    if (typeof (window as any).coopSubmitLocalCommands === 'function') {
-      (window as any).coopSubmitLocalCommands(intents);
-    }
+    battlePresentationGuard('協力コマンドの送信', () => {
+      if (typeof (window as any).coopSubmitLocalCommands === 'function') {
+        (window as any).coopSubmitLocalCommands(intents);
+      }
+    });
     return;
   }
   // 2026/12/04 追加: ラウンド実行中フラグ。コマンドを全員分選び終わってから行動が
@@ -3503,7 +3539,8 @@ async function resolveRound(): Promise<void> {
   // 対象は選択時に固定されるようになったが、実行中の切り替えは「ロック中」表示と
   // 次のラウンドの初期ロックを紛らわしくするため、無効化はそのまま残す。
   // 総攻撃中の isAllOutAttackInProgress と同じ考え方で、こちらはラウンド実行全体を覆う。
-  const enemyActions = buildEnemyActions();
+  let enemyActions: ReturnType<typeof buildEnemyActions> = [];
+  battlePresentationGuard('敵の行動の組み立て', () => { enemyActions = buildEnemyActions(); });
   // 2026/08/03 修正: 防御はスピードに関係なく必ず先行して効果を発揮させ、かつ
   // 複数人が防御を選んでいた場合は「そうこうげき」と同じように全員同時に
   // 防御の構えを取る演出にする
@@ -3534,7 +3571,11 @@ async function resolveRound(): Promise<void> {
 
   if (defendActions.length > 0) {
     if (typeof window.executeGroupDefend === 'function') {
-      await window.executeGroupDefend(defendActions.map(a => a.fighter));
+      try {
+        await window.executeGroupDefend(defendActions.map(a => a.fighter));
+      } catch (err) {
+        console.error('[battle] ぼうぎょ演出に失敗(進行は継続)', err);
+      }
     }
     if (!battleState) { (window as any).isBattleResolving = false; setBattlePerforming(false); return; }
   }
@@ -3561,10 +3602,18 @@ async function resolveRound(): Promise<void> {
       // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
       if (action.enemy && (action.enemy.hp <= 0 || action.enemy.alive === false)) continue;
       executedActions.add(action);
-      if (typeof action.run === 'function') await action.run();
+      // 2026/12/13 修正: 1つの行動の例外でラウンド全体が止まらないよう、
+      // 失敗した行動だけ飛ばして残りの行動とラウンド終了処理へ必ず進める。
+      try {
+        if (typeof action.run === 'function') await action.run();
+      } catch (err) {
+        console.error('[battle] 行動の実行に失敗(次の行動へ進む)', err);
+      }
       // 行動が終わったら定位置へ戻しつつ、次の行動へ素早く繋ぐ
-      if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
-      if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+      battlePresentationGuard('行動後のモデル表示', () => {
+        if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+        if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+      });
       await wait(160);
     }
   } finally {
@@ -3576,7 +3625,20 @@ async function resolveRound(): Promise<void> {
     setBattlePerforming(false);
   }
   if (!battleState) return;
-  finishRoundBookkeeping();
+  try {
+    finishRoundBookkeeping();
+  } catch (err) {
+    console.error('[battle] ラウンド終了処理に失敗', err);
+    // 戦闘が続いているのに次ラウンドへ進めていない場合だけ、コマンド選択へ戻す。
+    // (勝利・全滅で戦闘が終わっている場合は battleState 側の状態で判定して何もしない)
+    const enemiesLeft = !!battleState && battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
+    const alliesLeft = (typeof window.getPlayerFighters === 'function')
+      ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
+    if (battleState && enemiesLeft && alliesLeft && !activeFighter) {
+      turnQueue = [];
+      battlePresentationGuard('次ラウンドの再開', () => startRound());
+    }
+  }
 }
 
 /** 生きている敵それぞれの行動を1つずつ組み立てる */
@@ -4031,9 +4093,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   logAction(e.type.name, String(skill.name || 'とくぎ'));
 
   if (role === 'heal') {
-    if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: skillElement });
-    }
+    // 2026/12/13 変更: 回復・バフ系は支援モーションで長く見せる(効果時点は従来どおり280ms後)
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'heal');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'heal');
     await wait(280);
     if (!battleState) return;
     const healTargets = (skill.target === 'single')
@@ -4070,14 +4132,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     updateHpBar();
-    await wait(500);
+    await wait(1120); // 支援モーションの余韻まで見せる
     return;
   }
 
   if (role === 'revive') {
-    if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: skillElement });
-    }
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'revive');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'revive');
     await wait(280);
     if (!battleState) return;
     const revivePct = (typeof skill.revivePct === 'number' && skill.revivePct > 0) ? skill.revivePct : 0.55;
@@ -4109,13 +4170,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     updateHpBar();
     updateAllyHpList();
-    await wait(500);
+    await wait(1370); // 支援モーションの余韻まで見せる
     return;
   }
 
   if (role === 'taunt') {
-    if (typeof window.triggerDefendMotion === 'function') window.triggerDefendMotion(mesh);
-    else if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: skillElement });
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'taunt');
     await wait(280);
     if (!battleState) return;
     (e as any).tauntTurns = skill.tauntTurns || 3;
@@ -4135,14 +4195,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     battleState.targetIdx = Math.max(0, battleState.enemies.indexOf(e));
     updateHpBar();
     if (typeof updateEnemyTargetRow === 'function') updateEnemyTargetRow();
-    await wait(500);
+    await wait(1020); // 支援モーションの余韻まで見せる
     return;
   }
 
   if (role === 'buff') {
-    if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: skillElement });
-    }
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'buff');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'buff');
     await wait(280);
     if (!battleState) return;
     let buffTargets: BattleEnemy[];
@@ -4191,7 +4250,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」！</span>`);
     updateHpBar();
-    await wait(500);
+    await wait(1120); // 支援モーションの余韻まで見せる
     return;
   }
 
@@ -4739,10 +4798,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, skill ? 'skill' : 'attack', skill ? 1 : 0.5);
 
   if (skill && skill.healPct) {
-    // 水: 攻撃せず自己回復。専用モーションは無いため、従来どおりnormalモーションで代用する。
-    if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: enemyElement });
-    }
+    // 水: 攻撃せず自己回復。2026/12/13 変更: 支援モーションで長く見せる(効果時点は従来どおり280ms後)。
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'heal');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'heal');
     await wait(280);
     if (!battleState) return;
     // 2026/12/03 修正(dw): 水属性ボスの自己回復は BOSS_WATER_HEAL_PCT(0.15)。
@@ -4762,16 +4820,15 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     // 前は満タンでも healAmt ぶんの「+回復」が出ていた。
     if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy');
     updateHpBar();
-    await wait(500);
+    await wait(1120); // 支援モーションの余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
     if (followUpMult === null && typeof maybeChargeBossUltimate === 'function') maybeChargeBossUltimate(e);
     return;
   }
   // 2026/08/20 追加: 自然(なかまをまもる)は敵全員をかたくする防御バフ。
   if (skill && skill.defBuffMult) {
-    if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: enemyElement });
-    }
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'buff');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'buff');
     await wait(280);
     if (!battleState) return;
     const livingEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
@@ -4783,7 +4840,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     log(`<span style="color:var(--blue);">${e.type.name} は なかまを まもる たいせいを とった！</span>`);
-    await wait(500);
+    await wait(1120); // 支援モーションの余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
     if (followUpMult === null && typeof maybeChargeBossUltimate === 'function') maybeChargeBossUltimate(e);
     return;
@@ -4805,9 +4862,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     const faintedEnemies = faintedPool.filter((en: BattleEnemy) => en.hp <= 0
       && (typeof (window as any).isLightReviveEligible !== 'function' || (window as any).isLightReviveEligible(en)));
     if (faintedEnemies.length > 0) {
-      if (typeof window.triggerAttackMotion === 'function') {
-        window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: enemyElement });
-      }
+      if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'revive');
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'revive');
       await wait(280);
       if (!battleState) return;
       const revivePct = (typeof window.ENEMY_LIGHT_REVIVE_PCT === 'number') ? window.ENEMY_LIGHT_REVIVE_PCT : 0.30;
@@ -4840,7 +4896,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       });
       updateHpBar();
       updateAllyHpList();
-      await wait(500);
+      await wait(1370); // 支援モーションの余韻まで見せる
       // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
       if (followUpMult === null && typeof maybeChargeBossUltimate === 'function') maybeChargeBossUltimate(e);
       return;

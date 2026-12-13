@@ -122,6 +122,11 @@ const ONIGIRI_LORD_GIANT_HEIGHT = 4.3;
 const ONIGIRI_LORD_GIANT_SPAN = 7.6;
 window.ONIGIRI_LORD_GIANT_HEIGHT = ONIGIRI_LORD_GIANT_HEIGHT;
 window.ONIGIRI_LORD_GIANT_SPAN = ONIGIRI_LORD_GIANT_SPAN;
+// 2026/12/13 追加: カビカビ船長の戦闘での目標高さ(通常/ボス時)。テストから参照する
+const MOLDY_CAPTAIN_HEIGHT = 2.15;
+const MOLDY_CAPTAIN_BOSS_HEIGHT = 2.6;
+window.MOLDY_CAPTAIN_HEIGHT = MOLDY_CAPTAIN_HEIGHT;
+window.MOLDY_CAPTAIN_BOSS_HEIGHT = MOLDY_CAPTAIN_BOSS_HEIGHT;
 const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
@@ -2474,7 +2479,10 @@ function placeBattleModels(): void {
       const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
       // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
       const isNightmareClown = !!(e as any).isNightmareClown;
-      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown)
+      // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
+      // 海上戦闘では isBoss が立たず船員と同じ大きさだったため、名前で判定する(数値・判定は不変)。
+      const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown || isMoldyCaptain)
         ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
@@ -2495,15 +2503,17 @@ function placeBattleModels(): void {
           ? 2.6
           : e.isMimic
           ? 1.55
-          : isBossType
-            ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
-            : e.isGuardBoss
-              ? 1.95
-              : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
+          : isMoldyCaptain
+            ? (e.isBoss ? MOLDY_CAPTAIN_BOSS_HEIGHT : MOLDY_CAPTAIN_HEIGHT)
+            : isBossType
+              ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
+              : e.isGuardBoss
+                ? 1.95
+                : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isMoldyCaptain ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
@@ -2773,7 +2783,8 @@ function showDamagePopup(
   let y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
   if (anchor && battleCanvas) {
     const worldPos = anchor.position.clone();
-    worldPos.y += side === 'ally' ? 1.15 : 1.35;
+    // 2026/12/13 変更(実機指摘): 数字がモデルの顔に重ならないよう、頭上からの距離を少し広げた
+    worldPos.y += side === 'ally' ? 1.35 : 1.55;
     const projected = projectToCanvasPos(worldPos);
     const width = battleCanvas.clientWidth || battleCanvas.width || 1;
     const height = battleCanvas.clientHeight || battleCanvas.height || 1;
@@ -2813,10 +2824,10 @@ function showDamagePopup(
   }
 }
 
-/** 全体攻撃の結果を「平均ダメージ」として画面中央に大きく出す。 */
+/** 全体攻撃の結果を「平均ダメージ」として下部の結果テキストに出す。 */
 function showAreaDamageSummary(totalDmg: number, targetCount: number): void {
   // 2026/12/02 変更(戦闘の刷新H): 合計の小さなポップアップはやめ、平均をBの
-  // 中央の結果テキストで大きく出す。同じ結果を2か所に出すと二重になるため。
+  // 結果テキストに出す。同じ結果を2か所に出すと二重になるため。
   const avg = targetCount > 0 ? Math.round(totalDmg / targetCount) : 0;
   if (typeof window.showBattleResultCentered === 'function') {
     window.showBattleResultCentered(`全体攻撃！ 平均 ${avg} ダメージ`, 'damage');
@@ -2875,7 +2886,7 @@ function triggerSkillBurst(element: string): void {
 
 function showSkillBanner(name: string, element: string): void {
   if (!skillBannerEl || !skillBannerTextEl) return;
-  // 2026/12/02 追加(戦闘の刷新B): 次の技名バナーが出たら、前の技の中央の結果表示は消す
+  // 2026/12/02 追加(戦闘の刷新B): 次の技名バナーが出たら、前の技の結果テキストは消す
   // 2026/12/03 修正(dw): ただし表示中の kind が 'bossline'(第2形態のセリフ)の場合は消さない。
   // セリフは 2.5秒表示するため、バナーが出ても最後まで読めるようにする。
   const resultDisplayEl = document.getElementById('battle-result-display');
@@ -2952,9 +2963,9 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   if (isBoss) skillCutinEl.classList.add('boss');
   if (isPhase2) skillCutinEl.classList.add('phase2');
   // 2026/12/09 追加(実機動画の指摘対応): 表示時間を倍速設定に合わせる。
-  // CSSの基準(big=2秒 / 通常=1.05秒)を倍速で割り、帯・顔・技名のアニメーションも
+  // CSSの基準(big=1.6秒 / 通常=1.05秒。2026/12/13に大きい版を短くした)を倍速で割り、帯・顔・技名のアニメーションも
   // 同じ長さにして、終わったらクラスを外す。倍速でも次のラウンドへ残らない。
-  const cutinDurMs = (big ? 2000 : 1050) / ((typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1);
+  const cutinDurMs = (big ? 1600 : 1050) / ((typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1);
   const cutinDurCss = `${cutinDurMs}ms`;
   skillCutinEl.style.animationDuration = cutinDurCss;
   const cutinBarEl = document.getElementById('skill-cutin-bar');
@@ -3022,8 +3033,9 @@ window.showSkillBanner = showSkillBanner;
 
 /* ---------------------------------------------------------
    ボスのセリフ (2026/10/23 追加)
-   ボスが技を出すとき、画面上のふきだしで台詞をしゃべる(台詞は config.ts の BOSS_SPEECH_LINES)。
-   画面左側に出すので、中央のボスの攻撃モーションに重ならない。ふきだしは画面固定(モデルには追従しない)。
+   ボスが技を出すとき、ふきだしで台詞をしゃべる(台詞は config.ts の BOSS_SPEECH_LINES)。
+   2026/12/13 変更: ふきだしは左端(メニュー・ボーナス表示の下)に出し、中央の攻撃モーションと重ねない。
+   ふきだしは画面固定(モデルには追従しない)。
 --------------------------------------------------------- */
 let bossSpeechTimer: ReturnType<typeof setTimeout> | null = null;
 

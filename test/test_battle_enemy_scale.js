@@ -9,7 +9,7 @@ const checks = [
   ['通常敵はモデル実寸から目標身長へ正規化する', /const rawHeight = bounds\.max\.y - bounds\.min\.y;[\s\S]*?targetHeight[\s\S]*?targetHeight \/ rawHeight/.test(scene)],
   ['ミミックは通常敵に近いサイズへ抑える', /e\.isMimic\s*\?\s*1\.55/.test(scene)],
   ['ボスは種類ごとの控えめな目標身長にそろえる', /e\.isBoss \? 2\.35 : \(e\.isExBoss \? 2\.45/.test(scene)],
-  ['横に広いボスも幅上限でクランプする(通常は2.15、おにぎりロードの巨大化だけ専用の幅上限。2026/12/03更新)', /const maxSpanScale = rawSpan > 0\.1 \? \(isGiantBoss \? ONIGIRI_LORD_GIANT_SPAN : 2\.15\) \/ rawSpan : 999;[\s\S]*?Math\.min\(targetHeight \/ rawHeight, maxSpanScale\)/.test(scene)],
+  ['横に広いボスも幅上限でクランプする(通常は2.15、おにぎりロードとカビカビ船長だけ専用の幅上限。2026/12/13更新)', /const maxSpanScale = rawSpan > 0\.1 \? \(isGiantBoss \? ONIGIRI_LORD_GIANT_SPAN : isMoldyCaptain \? 2\.9 : 2\.15\) \/ rawSpan : 999;[\s\S]*?Math\.min\(targetHeight \/ rawHeight, maxSpanScale\)/.test(scene)],
   ['モデルの実際の描画倍率に目標身長・幅の補正を使う', /m\.scale\.set\(bScale, bScale, bScale\)/.test(scene)],
   ['フィールドのボスはモデル実寸を補正して通常敵より大きくする', /function normalizeFieldBossMesh[\s\S]*?new THREE\.Box3\(\)\.setFromObject\(mesh\)[\s\S]*?mesh\.scale\.setScalar\(scale\)[\s\S]*?normalizeFieldBossMesh\(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan\)/.test(maze)],
   ['フィールドのボス目標身長は3.6に設定されている(2026/12/09 2.4から拡大)', /const FIELD_BOSS_TARGET_HEIGHT = 3\.6/.test(config)],

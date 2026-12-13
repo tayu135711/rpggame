@@ -42,7 +42,7 @@ function check(label, ok, detail) {
   check('カットイン開始時にアイテムパネルを閉じる',
     body.includes("document.getElementById('item-panel')") && body.includes("itemPanelEl.style.display = 'none'"));
   check('カットインの表示時間を倍速で割る',
-    body.includes('(big ? 2000 : 1050)') && body.includes('window.battleTimeScale'));
+    body.includes('(big ? 1600 : 1050)') && body.includes('window.battleTimeScale'));
   check('カットインのアニメーション長も倍速に合わせる',
     body.includes('skillCutinEl.style.animationDuration = cutinDurCss')
     && body.includes("document.getElementById('skill-cutin-bar')")

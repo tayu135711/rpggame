@@ -1637,6 +1637,11 @@ const SAIL_BIG_PRESENCE_ENTER = 58;
 const SAIL_BIG_PRESENCE_EXIT = 74;
 /** 気配に気づいたときの主人公のセリフ */
 const SAIL_BIG_PRESENCE_LINE = '……大気があれている。でかい船がいる……！';
+/** 2026/12/13 追加(ユーザー要望): カビカビ船長の船が近いときのスイートポテトの警告 */
+const SAIL_CAPTAIN_WARNING_SPEAKER = 'スイートポテト';
+function sailCaptainWarningLine(shipName: string): string {
+  return `ここら辺は危ないから気をつけて。${shipName}の船だよ…！`;
+}
 
 /** 海域の敵船編成定義を引く */
 function sailSeaEnemyAreaDef(areaId: number): SailSeaEnemyAreaDef {
@@ -2452,7 +2457,7 @@ function sailChartBuildMarkers(
     const isVisited = visited.has(port.stageNo);
     markers.push({
       kind: 'port', areaId: port.areaId, stageNo: port.stageNo, toAreaId: 0,
-      // 2026/12/13 変更: 解放済みの島は名前を出し、タップでワープできる。
+      // 2026/12/13 変更: 解放済みの島は名前を出し、クリア済みならタップでワープできる。
       // 未解放の島は従来どおり名前を伏せる (そもそもマーカー自体出さない)
       name: isVisited || stageUnlocked(port.stageNo) ? port.name : null,
       visited: isVisited, open: false, x, y, r: 8,
@@ -3886,8 +3891,8 @@ function sailCanFastTravelTo(
   if (stageNo === 0) return true;
   const port = ports.find(p => p.stageNo === stageNo);
   if (!port) return false;
-  // 2026/12/13 変更(ユーザー要望): ワープの条件はステージ解放済みのみ。
-  // 未発見でも解放済みなら海図からタップで移動できる。未解放は不可。
+  // 2026/12/13 変更(ユーザー要望): ワープの条件はそのステージをクリア済みのみ。
+  // 解放済みでも未クリアの島へはワープできない (船で航行して行く)。
   if (isUnlocked) return isUnlocked(stageNo);
   return visited.has(stageNo) && isOpen(port.areaId);
 }
@@ -4999,9 +5004,11 @@ function sailPirateFlagTexture(): any {
  */
 function buildSailEnemyShipMesh(big = false): any {
   const g = new THREE.Group();
-  const hullMat = sailMat(big ? 0x3d2a1c : 0x4a3423);
-  const deckMat = sailMat(0x6e5136);
-  const mastMat = sailMat(0x3a2c1e);
+  // 2026/12/13 変更(ユーザー要望): カビカビ船長の船(big)はどす黒くして遠くからでも目立たせる。
+  // 船体・甲板・マスト・帆を黒寄りにし、赤いランタンだけを目印に残す(判定は不変)。
+  const hullMat = sailMat(big ? 0x17100c : 0x4a3423);
+  const deckMat = sailMat(big ? 0x241a12 : 0x6e5136);
+  const mastMat = sailMat(big ? 0x100c08 : 0x3a2c1e);
   // 船体と船首
   const hull = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 3.2), hullMat);
   hull.position.y = 0.22;
@@ -5028,7 +5035,7 @@ function buildSailEnemyShipMesh(big = false): any {
     sp.setZ(i, 0.28 * (1 - Math.abs(x) / 0.9));
   }
   sailGeo.computeVertexNormals();
-  const sail = new THREE.Mesh(sailGeo, new THREE.MeshStandardMaterial({ color: big ? 0x333a47 : 0x454b57, flatShading: true, roughness: 0.95, side: THREE.DoubleSide }));
+  const sail = new THREE.Mesh(sailGeo, new THREE.MeshStandardMaterial({ color: big ? 0x101218 : 0x454b57, flatShading: true, roughness: 0.95, side: THREE.DoubleSide }));
   sail.position.set(0, 2.0, -0.22);
   g.add(sail);
   const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 5), mastMat);
@@ -5043,7 +5050,7 @@ function buildSailEnemyShipMesh(big = false): any {
   flag.position.set(big ? 0.58 : 0.42, 3.28, -0.3);
   g.add(flag);
   // 船尾の赤いランタン (敵の目印)
-  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), sailGlowMat(0xff5a3a));
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(big ? 0.19 : 0.14, 8, 6), sailGlowMat(big ? 0xff3a22 : 0xff5a3a));
   lantern.position.set(0, 1.25, 1.6);
   g.add(lantern);
   // 両舷の大砲 (飾り。撃たない)
@@ -5055,7 +5062,7 @@ function buildSailEnemyShipMesh(big = false): any {
   });
   if (big) {
     // 大きな強敵船 (2026/12/07 追加): 後ろのマストと帆、大砲とランタンを増やして
-    // 通常の敵船より大きく・強そうに見せる (全体も 1.55 倍)
+    // 通常の敵船より大きく・強そうに見せる (全体も 1.68 倍)
     const mast2 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 2.2, 6), mastMat);
     mast2.position.set(0, 1.65, 1.05);
     g.add(mast2);
@@ -5073,11 +5080,11 @@ function buildSailEnemyShipMesh(big = false): any {
       g.add(cannon2);
     });
     [-0.42, 0.42].forEach(x => {
-      const lantern2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), sailGlowMat(0xff5a3a));
+      const lantern2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), sailGlowMat(0xff3a22));
       lantern2.position.set(x, 1.1, 1.62);
       g.add(lantern2);
     });
-    g.scale.setScalar(1.55);
+    g.scale.setScalar(1.68);
   }
   g.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; });
   return g;
@@ -6518,7 +6525,7 @@ function sailFastTravelEligible(stageNo: number): boolean {
   return sailCanFastTravelTo(
     stageNo, sailVisitedPorts,
     areaId => sailIsAreaOpen(sailAreaById(areaId)), SAIL_PORTS,
-    n => sailIsStageUnlocked(n)
+    n => typeof isStageCleared === 'function' && isStageCleared(n)
   );
 }
 
@@ -6541,7 +6548,7 @@ function sailIsAtPort(stageNo: number): boolean {
 function sailFastTravelToPort(stageNo: number): void {
   if (sailTransitioning || seaBattlePending || seaBattleActive) return;
   if (!sailFastTravelEligible(stageNo)) {
-    if (typeof showToast === 'function') showToast('見つけていない島へは 直接移動できないよ');
+    if (typeof showToast === 'function') showToast('まだクリアしていない島へは ワープできないよ。船で行こう');
     return;
   }
   if (sailIsAtPort(stageNo)) {
@@ -7605,10 +7612,12 @@ function sailApplyBoostSpeedLines(): void {
 --------------------------------------------------------- */
 
 /** 主人公のセリフ欄 (航行中専用) を出す。会話ボックスとは別物で、操作は止めない */
-function sailShowHeroLine(text: string): void {
+function sailShowHeroLine(text: string, speaker = 'あなた'): void {
   const el = document.getElementById('sailing-hero-line');
   const textEl = document.getElementById('sailing-hero-line-text');
   if (!el || !textEl) return;
+  const nameEl = el.querySelector('.sail-hero-name');
+  if (nameEl) nameEl.textContent = speaker;
   textEl.textContent = text;
   el.style.display = 'flex';
   el.classList.add('sailing-hero-line-visible');
@@ -7666,10 +7675,12 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
     sailBigLineShown = true;
     sailBigLineUntil = now + 3800;
     // 2026/12/10 変更(敵船の表示名): 船の名前とそろえる
+    // 2026/12/13 変更(ユーザー要望): 主人公の気づきではなく、スイートポテトの警告にする。
+    // 1回の接近で1回だけ(離れると sailBigLineShown が戻り、再接近で再表示)。操作は止めない。
     const bigShip = sailEnemyShips.find(s => s.def.big && s.def.areaId === sailCurrentAreaId);
     sailShowHeroLine(bigShip
-      ? `……大気があれている。${sailEnemyShipDisplayName(bigShip.def)}の でかい船だ…！`
-      : SAIL_BIG_PRESENCE_LINE);
+      ? sailCaptainWarningLine(sailEnemyShipDisplayName(bigShip.def))
+      : SAIL_BIG_PRESENCE_LINE, SAIL_CAPTAIN_WARNING_SPEAKER);
   }
   if (sailBigLineUntil > 0 && now >= sailBigLineUntil) {
     sailBigLineUntil = 0;
@@ -9966,9 +9977,9 @@ function sailUpdateChartFooter(): void {
   const canFast = !!target && target.kind === 'port' && sailFastTravelEligible(target.stageNo);
   if (label) {
     if (!target) {
-      label.textContent = '解放済みの島をタップすると、その港へワープできるよ';
+      label.textContent = 'クリア済みの島をタップすると、その港へワープできるよ';
     } else if (target.kind === 'port' && !canFast) {
-      label.textContent = `行き先：${target.name}（解放していない島へはワープできないよ）`;
+      label.textContent = `行き先：${target.name}（まだクリアしていない島へはワープできないよ。船で行こう）`;
     } else if (canFast && sailIsAtPort(target.stageNo)) {
       label.textContent = `行き先：${target.name}（船はこの港にいるよ）`;
     } else {
@@ -10061,7 +10072,7 @@ function sailChartCanvasTap(clientX: number, clientY: number): void {
   if (!best) return;
   const target = sailChartTargetFromMarker(best);
   if (!target) return;
-  // 2026/12/13 変更(ユーザー要望): 解放済みの島をタップしたら
+  // 2026/12/13 変更(ユーザー要望): クリア済みの島をタップしたら
   // そのままワープの確認を出す (行き先の目印+ボタンはゲート等に残す)
   if (target.kind === 'port' && sailFastTravelEligible(target.stageNo)
     && !sailIsAtPort(target.stageNo)) {

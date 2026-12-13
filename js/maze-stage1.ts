@@ -368,6 +368,8 @@ function spawnStage1EmptyChest(): void {
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
+  // 2026/12/13 追加: 宝箱の見た目なので当たり判定も付ける(開けても残る飾りのため外さない)
+  if (typeof (window as any).addChestObstacle === 'function') (window as any).addChestObstacle(x, z);
   const flags = (window as any).storyFlags;
   if (flags && flags.seenStage1EmptyChest) return; // 開封済み: 飾りとして残すだけ
   stageSecrets.push({ x, z, mesh, resolved: false, kind: 'emptyChest', id: 'stage1-f1-empty-chest' });

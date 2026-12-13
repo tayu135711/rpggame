@@ -232,11 +232,10 @@ test('ボス以外はしゃべらない / 戦闘が終わったらふきだし�
   assert.ok(/function endBattle\(\): void \{[\s\S]{0,200}window\.hideBossSpeech\(\)/.test(ui));
   assert.ok(fx.includes("'boss-speech'"));
 });
-test('ふきだしは画面左側に出て、中央のボスの攻撃モーションに重ならない', () => {
+test('ふきだしは左端(メニュー・ボーナス表示の下)に出て中央のモーションと重ならない(2026/12/13)', () => {
   const css = read('css/style.css');
   const block = css.slice(css.indexOf('#boss-speech {'), css.indexOf('#boss-speech {') + 300);
-  assert.ok(/top: 18%;/.test(block) && /left: 4%;/.test(block) && !/left: 50%;/.test(block)
-    && /pointer-events: none;/.test(css.slice(css.indexOf('#boss-speech {'), css.indexOf('#boss-speech.show')) ));
+  assert.ok(/top: 132px;/.test(block) && /left: 12px;/.test(block) && /pointer-events: none;/.test(css.slice(css.indexOf('#boss-speech {'), css.indexOf('#boss-speech.show')) ));
 });
 
 // ---------------------------------------------------------

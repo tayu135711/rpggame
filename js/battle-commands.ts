@@ -953,7 +953,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   logAction(fighter.name, skill.name); // 2026/10/08 追加: 戦闘ログ(テキスト)
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, effectElement);
   if (fighter.isSweetPotatoAlly) {
-    if (typeof window.triggerSweetPotatoCheerEffect === 'function') window.triggerSweetPotatoCheerEffect(model);
+    // 湯気と甘い粒は専用モーションの発動の山で出す(triggerSupportSkillMotion側)
     if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoHappy === 'function') (SFX as any).sweetPotatoHappy();
     if (typeof window.showToast === 'function') window.showToast('スイートポテトの声援が みんなの背中を押した！');
   }
@@ -969,6 +969,15 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   fighter.mp = Math.max(0, (fighter.mp || 0) - (skill.mpCost || 0));
   updateAllyHpList();
   recordAllySkillForMimic(fighter, skill);
+  // 2026/12/13 変更(ユーザー要望): 回復・バフ系のモーションを攻撃技と同程度の
+  // 長さにし、効果を付けたあと終わりまで待つ。効果の発生時点は従来どおり
+  // (この直後)で、数値・効果量は変えない。スイートポテトは専用モーションで
+  // 少し長くなるため、その分も待つ。
+  const supportMotionStartAt = Date.now();
+  const supportMotionMs = Math.max(
+    (typeof window.getSupportSkillMotionDuration === 'function') ? window.getSupportSkillMotionDuration(skill.role) : 1400,
+    fighter.isSweetPotatoAlly ? 1600 : 0
+  );
   if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role);
   if (typeof window.setSkillCameraStyle === 'function') {
     window.setSkillCameraStyle(skill.role === 'heal' ? 'wide' : skill.role === 'revive' ? 'medium' : skill.role === 'debuff' ? 'low' : 'close');
@@ -979,7 +988,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 2カット目 = 効果を受ける味方を正面から映す(顔と回復の数字が見える)。相手の敵を弱らせる技(debuff)は対象外
   if (typeof window.cineCut === 'function' && skill.role !== 'debuff') {
     const supportMeshes = (skill.revivePct ? allies.filter(f => f.hp <= 0 || f === fighter) : selectedAllies).map(f => findModelFor(f)).filter(Boolean);
-    window.cineCut('row', { ...supportCineInfo, targets: supportMeshes.length ? supportMeshes : [model], soft: true, dur: 900 });
+    window.cineCut('row', { ...supportCineInfo, targets: supportMeshes.length ? supportMeshes : [model], soft: true, dur: supportMotionMs });
   }
   if (skill.healPct) {
     // 2026/12/03 修正(小バグB6): 回復とくぎは生きている味方にだけ使う。
@@ -1294,6 +1303,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     applySkillStatusEffects(effSkill, hitTargets, true);
   }
   updateAllyHpList();
+  // モーションの余韻まで見せてから次へ進む(効果は付け終わっている)
+  await wait(Math.max(240, supportMotionStartAt + supportMotionMs - Date.now()));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }

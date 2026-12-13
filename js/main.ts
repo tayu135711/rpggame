@@ -1305,6 +1305,8 @@ function animate() {
     if (typeof (window as any).updateStage3RipeFloors === 'function') (window as any).updateStage3RipeFloors(dt);
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
+    // 2026/12/13 追加(ステージ13刷新): 焼きいもの香りの粒子の更新
+    if (typeof (window as any).updateStage13Scent === 'function') (window as any).updateStage13Scent(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
     if (typeof (window as any).updateStage11Chase === 'function') (window as any).updateStage11Chase(dt);
     if (typeof (window as any).updateNightmareClownChase === 'function') (window as any).updateNightmareClownChase(dt);
@@ -2419,6 +2421,7 @@ function showHealSpotConfirm(spot: any) {
       if (s) {
         s.promptOpen = false;
         s.promptAnswered = true;
+        if (typeof window !== 'undefined') (window as any).markHealSpringUsed?.();
         const healed = healPartyFully();
         playSpringHealMotion();
         showToast(healed ? 'いやしのいずみで やすんだ！ なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');

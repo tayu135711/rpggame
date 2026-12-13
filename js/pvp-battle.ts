@@ -453,7 +453,15 @@ function resolvePvpRound(
   }
 
   // 行動順はバフ込みのすばやさで決める (ラウンド開始時点の状態で固定)
+  const isMimicAction = (entry: { side: PvpSide; action: PvpAction }): boolean => {
+    const fighter = teamFor(entry.side).fighters[entry.action.fighterIdx]!;
+    const skill = entry.action.type === 'skill' && entry.action.skillId
+      ? fighter.skills.find((s) => s.id === entry.action.skillId) : undefined;
+    return !!skill?.mimic;
+  };
   actionEntries.sort((a, b) => {
+    const aMimic = isMimicAction(a); const bMimic = isMimicAction(b);
+    if (aMimic !== bMimic) return aMimic ? 1 : -1; // まねるは必ず一番遅い
     const aFighter = teamFor(a.side).fighters[a.action.fighterIdx]!;
     const bFighter = teamFor(b.side).fighters[b.action.fighterIdx]!;
     return pvpEffSpd(bFighter) - pvpEffSpd(aFighter)
@@ -700,7 +708,7 @@ function resolvePvpRound(
     // 2026/12/11 追加(キャラ強さ調整): まねる。同じ陣営で直前に使われたとくぎを
     // そのまま実行する。MPはまねた技のコスト。もとが無ければMP消費なしで不発。
     if (skill.mimic) {
-      const rec = lastSkillBySide[side];
+      const rec = lastSkillBySide[otherSide(side)]; // 敵のターンの技をまねる
       if (!rec || actor.mp < rec.skill.mpCost) {
         events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
         events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });

@@ -511,7 +511,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   // 行動順: すばやさ順（味方とボスとしもべ）
   type Actor = { kind: 'fighter' | 'boss' | 'minion'; idx: number; speed: number };
   const actors: Actor[] = [];
-  state.fighters.forEach((f, i) => { if (coopFighterActive(f)) actors.push({ kind: 'fighter', idx: i, speed: f.speed * (((f.spdBuffTurns || 0) > 0 && f.spdBuffMult) ? f.spdBuffMult : 1) }); });
+  state.fighters.forEach((f, i) => { if (coopFighterActive(f)) actors.push({ kind: 'fighter', idx: i, speed: (commands[i] && commands[i]!.action === 'skill' && f.skill && f.skill.mimic) ? -9999 : f.speed * (((f.spdBuffTurns || 0) > 0 && f.spdBuffMult) ? f.spdBuffMult : 1) }); });
   actors.push({ kind: 'boss', idx: -1, speed: state.bossSpeed * (((state.bossSpdTurns || 0) > 0 && state.bossSpdMult) ? state.bossSpdMult : 1) });
   state.minions.forEach((m, i) => { if (m.hp > 0) actors.push({ kind: 'minion', idx: i, speed: 14 }); });
   actors.sort((a, b) => b.speed - a.speed);
@@ -748,14 +748,14 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   let mimicFrom: string | null = null;
   let effectiveTarget = target;
   if (ownSkill.mimic) {
-    const rec = state.lastAllySkill;
+    const rec = (state as any).lastEnemySkill;
     if (!rec || !rec.skill) {
       events.push({ kind: 'skill', actor: f.name, actorIndex: fighterIdx, actorKind: 'fighter', actorRef: `fighter${fighterIdx}`, skillName: ownSkill.name, element: ownSkill.effectElement || f.element, motion: ownSkill.motion, mpCost: 0, text: `${f.name} の ${ownSkill.name}！` });
       events.push({ kind: 'info', actor: f.name, actorIndex: fighterIdx, actorKind: 'fighter', actorRef: `fighter${fighterIdx}`, text: `${f.name} は まねる もとが ない！` });
       return;
     }
     skill = rec.skill;
-    mimicFrom = rec.fighterName;
+    mimicFrom = rec.enemyName;
     if (skill.role === 'heal' && skill.target === 'single') {
       const t = state.fighters[Number((effectiveTarget || 'ally0').slice(4))];
       if (!t || !coopFighterActive(t)) {
@@ -1022,6 +1022,8 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   // ため→大技(発動だけは召喚より優先する)
   if (def.gimmicks.includes('charge') && state.chargeTurns === 0) {
     state.chargeTurns = -1;
+    // まねる用にボスの大技を記録する(必殺級のため威力は抑えた形でまねる)。
+    (state as any).lastEnemySkill = { skill: { name: def.bigAttackName || '大技', role: 'attack', aoe: true, dmgMult: 2.2, mpCost: 12, effectElement: def.element, motion: 'smash', desc: 'てき全員に 大ダメージ' }, enemyName: state.bossName };
     events.push({ kind: 'boss', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', bigAttack: true, skillName: def.bigAttackName || '大技', element: def.element, text: `${state.bossName} の${def.bigAttackName || '大技'}！` });
     // 大技の圧は人数が多いほど少し上がる(回復役の数も増えるため、正面で受け続けると崩れる水準に保つ)
     // シールド中の大技はさらに重い(シールドを放置して正面から受け続けると崩れる)

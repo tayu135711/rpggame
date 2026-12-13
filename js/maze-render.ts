@@ -922,8 +922,17 @@ function updateExploration(): void {
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   if (r < 0 || r >= rows || c < 0 || c >= cols) return;
-  if (exploredCells[r] && !exploredCells[r][c]) {
-    exploredCells[r][c] = true;
+  // 2026/12/14 修正(実機報告「ステージ1でマップとフィールドの実態が違う」):
+  // 従来は踏んだマスだけが開くため、開けた部屋でもミニマップは1マス幅の
+  // 軌跡になり、隣の開けたマスが黒く「壁・虚空」に見えてフィールドと食い違った。
+  // フィールドのカメラは壁越しに隣のマスまで見えているので、周囲3x3マスを
+  // 開いて、見えている範囲とマップを一致させる(宝箱・出口の方針は不変)。
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+      if (exploredCells[rr]) exploredCells[rr][cc] = true;
+    }
   }
   renderMinimap();
 }
@@ -956,6 +965,16 @@ function minimapGateWallRects(): Array<{ minX: number; maxX: number; minZ: numbe
     for (const gate of switchGates) {
       if (gate.opened || !gate.handle || !gate.handle.collider) continue;
       rects.push(gate.handle.collider);
+    }
+  }
+  // 2026/12/14 追加(同系統の横展開): 壁ミミック(チョコのかべ)はグリッド上
+  // 開いている抜け道の辺を塞ぐため、描かないとミニマップは「通れる」表示に
+  // なるのにフィールドは壁で塞がれている。普通の壁として描く(正体は明かさない。
+  // 剥がれたあとは抜け道が開くので描かない)。
+  if (typeof wallMimics !== 'undefined' && Array.isArray(wallMimics)) {
+    for (const m of wallMimics) {
+      if (m.popped || !m.collider) continue;
+      rects.push(m.collider);
     }
   }
   return rects;
@@ -1044,11 +1063,15 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
       if (!exploredCells[r] || !exploredCells[r]![c]) continue;
       const x = offsetX + c * cell, y = offsetY + r * cell;
 
+      const wcell = currentMazeGrid?.[r]?.[c];
+      // 開口が1つも無いマス(クリームの壁・スポンジの塊)はフィールドでは
+      // 壁の塊なので、床色ではなく壁色で塗って実態と一致させる
+      // (2026/12/14 追加: 周囲3x3開放でこうしたマスも見えるようになったため)。
+      const solid = !!(wcell && wcell.walls && wcell.walls.N && wcell.walls.S && wcell.walls.E && wcell.walls.W);
       // 川のマスはチョコ色にして、流れのある場所だと分かるようにする
-      ctx.fillStyle = riverCells.has(`${r},${c}`) ? '#8a5a33' : '#5a4c3e';
+      ctx.fillStyle = solid ? '#8a7a5f' : (riverCells.has(`${r},${c}`) ? '#8a5a33' : '#5a4c3e');
       ctx.fillRect(x, y, cell, cell);
 
-      const wcell = currentMazeGrid?.[r]?.[c];
       if (wcell && wcell.walls) {
         ctx.strokeStyle = '#f0e6cc';
         ctx.lineWidth = Math.max(1, cell * 0.1);
@@ -1177,7 +1200,10 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
 
   // プレイヤー(現在地は常に表示)
   if (window.player) {
-    const { r: pr, c: pc } = worldToCell(window.player.position.x, window.player.position.z);
+    const cellPos = worldToCell(window.player.position.x, window.player.position.z);
+    // 隠し部屋などグリッド外にいるときも矢印がマップ外へ消えないよう端に寄せる
+    const pc = Math.max(0, Math.min(cols - 1, cellPos.c));
+    const pr = Math.max(0, Math.min(rows - 1, cellPos.r));
     const px = offsetX + pc * cell + cell / 2, py = offsetY + pr * cell + cell / 2;
     const angle = typeof playerAngle === 'number' ? playerAngle : 0;
     ctx.save();

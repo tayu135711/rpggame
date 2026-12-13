@@ -1590,12 +1590,12 @@ const SAKURAMOCHI_QUALITY = {
   palette: {
     // 淡く落ち着いた桜色。彩度と自己発光を落とし、顔と輪郭で読ませる
     skin: 0xe58fa8, skinEmissive: 0xcf7d97, flesh: 0xffd97a, blush: 0xf08ca8,
-    sakuraLeaf: 0x4e7d58, sakuraVein: 0x35603f,
+    sakuraLeaf: 0x47734f, sakuraVein: 0x2f5638,
     // 塩漬けの桜の花: 生花より少し沈んだ、塩で締まった桃色
     saltedPetal: 0xc65f87, saltedPetalEdge: 0xa94e70, saltedCore: 0xf2d492,
     saltedCalyx: 0x7a7a52,
     pouchCloth: 0x8a5a3b, pouchClothLight: 0x9c6a44, pouchCord: 0xd9b380,
-    embroidery: 0xffc2d4, embroideryCore: 0xffe08a, outline: 0x6e3a58,
+    embroidery: 0xffc2d4, embroideryCore: 0xffe08a, outline: 0x5f2f4b,
     eyeDark: 0x2a1a2a, mouth: 0x8a4a3a, highlight: 0xffffff,
   },
   // 餅の種類は道明寺(関西風)。丸い体を葉で包む今の姿は、薄い皮で巻く
@@ -1610,7 +1610,7 @@ const SAKURAMOCHI_QUALITY = {
   // 光源は左上前方に1つだけ置く。影は右後ろへ伸び、光沢とリムライトも
   // この同じ方向を参照する (第2弾1: 右ほおの白楕円を第2のほっぺにしない)
   light: { direction: [-0.55, 0.8, 0.35] },
-  shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, x: 0, y: 0.015, z: 0, stretch: 1.12, offset: 0.17 },
+  shadow: { color: 0x2a1a2e, opacity: 0.5, radiusX: 0.72, radiusZ: 0.5, x: 0, y: 0.015, z: 0, stretch: 1.12, offset: 0.17 },
   iris: { top: 0x5b2a6e, mid: 0xa03a7a, bottom: 0xff7fab, pupil: 0x2a1a2a, radius: 0.072 },
   // 戦闘距離の顔補正: 近距離(referenceDistance以下)は不変、遠いほど目と
   // ハイライトをやや大きくし、虹彩の色を濃くする (第2弾2)
@@ -1621,26 +1621,27 @@ const SAKURAMOCHI_QUALITY = {
     nearHighlightOpacity: 0.94, farHighlightOpacity: 1,
   },
   outline: {
-    outerWidth: 0.014, innerWidth: 0.010, faceWidth: 0.007,
+    // 淡い桜色を明るい背景でも読ませるため、色は戻さず輪郭を太く濃くする
+    outerWidth: 0.017, innerWidth: 0.012, faceWidth: 0.007, bodyDistanceBoost: 1.35,
     // 腕とスカートは戦闘距離で境目が弱くなるため、近距離はそのままに
     // 距離補正だけ強める (第4弾3。スカート輪郭も補正対象に含める)
-    armWidth: 0.016, armDistanceBoost: 1.4, skirtDistanceBoost: 1.5,
+    armWidth: 0.018, armDistanceBoost: 1.5, skirtDistanceBoost: 1.65,
     referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 2.6,
-    distanceExponent: 1.5, minFarFactor: 1.3,
+    distanceExponent: 1.5, minFarFactor: 1.55,
   },
   // リムライトは彩度でなく明るさで作る: 地色より明るい白寄りの淡ピンク、幅は狭く (第3弾3)
   rim: { color: 0xffe6f0, intensity: 0.16, power: 4.6, scale: 1.012, directionalFloor: 0.05 },
   specular: { color: 0xffffff, opacity: 0.13, width: 0.09, height: 0.024, depth: 0.02 },
   bodyGradient: {
-    top: [1.03, 1.01, 1.02], mid: [1, 0.97, 0.99], bottom: [0.95, 0.87, 0.92],
+    top: [1.02, 1.0, 1.01], mid: [0.99, 0.95, 0.98], bottom: [0.92, 0.83, 0.89],
   },
   // 接触影は地色より少し暗い桜色で薄く細く、葉の縁より体側だけに乗せる (第3弾4)
-  contactShadow: { color: 0xd99db2, opacity: 0.12, height: 0.045, lift: 0.014, startOffset: 0.006 },
+  contactShadow: { color: 0xcf8fa9, opacity: 0.16, height: 0.045, lift: 0.014, startOffset: 0.006 },
   // 体の下半分の情報量 (第4弾4。斑点は使わない): スカート上端から体への
   // ごく薄い光の回り込み帯と、正面中央のわずかな縦の陰。顔より目立たせない
   bodyDetail: {
     skirtLight: { color: 0xffe0ec, opacity: 0.2, height: 0.13, lift: 0.016, startOffset: 0.035 },
-    centerShade: { strength: 0.07, width: 0.2, topY: 0.82, bottomY: 0.34 },
+    centerShade: { strength: 0.09, width: 0.2, topY: 0.82, bottomY: 0.34 },
   },
   closedEye: { tube: 0.016, lashLength: 0.055 },
   // 目のハイライト (仕上げ調整1): 大は目の幅の約1/4で左上に完全に収め、
@@ -1701,10 +1702,10 @@ const SAKURAMOCHI_QUALITY = {
   // 花びら5枚を少し縮れた形にし、戦闘距離でも読めるよう輪郭の距離補正を強める。
   // 必殺バフや攻撃では、花が少し開く(広がる)動きで蕾の開花の役割を引き継ぐ
   flower: {
-    position: [-0.3, 0.52, 0.2], rotation: [-0.22, -0.32, 0.22],
+    position: [-0.22, 0.55, 0.16], rotation: [-0.18, -0.22, 0.14],
     petalRadius: 0.085, petalScale: [0.68, 1.18, 0.24], petalDistance: 0.075,
     petalCup: 0.34, coreRadius: 0.03, stamenCount: 7,
-    calyxRadius: 0.045, outlineWidth: 0.018, distanceBoost: 1.9,
+    calyxRadius: 0.045, outlineWidth: 0.021, distanceBoost: 2.1,
     openScale: 1.18,
   },
   // 腕 A案本実装 (第3弾5): 1部品、体と同じ色。付け根は体の側面の中ほど。
@@ -1890,7 +1891,8 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   const body = new THREE.Mesh(bodyGeo, skin);
   body.scale.set(1, 1, 0.88);
   body.castShadow = true;
-  addRoundOutline(body, Q.outline.outerWidth);
+  addRoundOutline(body, Q.outline.outerWidth, outlineMat,
+    { distanceBoost: Q.outline.bodyDistanceBoost });
   g.add(body);
   // リムライト: 輪郭の内側に明るい縁取り (フレネル)。立体感を出す
   const rimMesh = new THREE.Mesh(bodyGeo, new THREE.ShaderMaterial({
@@ -2647,7 +2649,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   signatureHead.userData.isSignatureHeadwear = true;
   headGroup.add(signatureHead);
 
-  // 塩漬けの桜の花 (頭の左上に斜めに付ける。芽とリボンは外した)。
+  // 塩漬けの桜の花 (頭の左上だが少し中央寄りに付け、重心を整える。芽とリボンは外した)。
   // 花びら5枚は少し縮れて内側へ丸まり、中心に雄しべの粒を置く。
   // 待機では体に少し遅れて揺れ、必殺バフや攻撃では少し開く動きで
   // 蕾の開花の役割を引き継ぐ (花びらが外へ広がり、花全体が少し大きくなる)

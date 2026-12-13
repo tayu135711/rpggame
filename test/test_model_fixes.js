@@ -616,11 +616,11 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の口はω形(2つの弧)', sp.userData.mouth && sp.userData.mouth.children.length === 2);
   check('桜餅のほっぺは目の下外側で頭に埋まる楕円', spm.filter((o) => spColor(o, 0xf08ca8) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.27, 0.01) && o.position.y < 0.15 && o.position.z < 0.3).length === 2);
   check('桜餅の輪郭線は落ち着いた紫でそろう', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 12
-    && spm.filter((o) => o.userData && o.userData.characterOutline).every((o) => spColor(o, 0x6e3a58)));
+    && spm.filter((o) => o.userData && o.userData.characterOutline).every((o) => spColor(o, 0x5f2f4b)));
   check('桜餅の輪郭線の太さは設定値にそろう(内側・外周・腕・花)', (() => {
     const widths = [...new Set(spm.filter((o) => o.userData && o.userData.outlineWidth).map((o) => o.userData.outlineWidth))].sort((a, b) => a - b);
-    return widths.length === 4 && approx(widths[0], 0.010, 0.0001) && approx(widths[1], 0.014, 0.0001)
-      && approx(widths[2], 0.016, 0.0001) && approx(widths[3], 0.018, 0.0001)
+    return widths.length === 4 && approx(widths[0], 0.012, 0.0001) && approx(widths[1], 0.017, 0.0001)
+      && approx(widths[2], 0.018, 0.0001) && approx(widths[3], 0.021, 0.0001)
       && typeof sp.userData.updateOutlineForDistance === 'function';
   })());
   check('桜餅の腕はA案(涙型1部品・体と同じ色)で体の側面の中ほどに付く', (() => {
@@ -648,8 +648,12 @@ console.log('--- 17) トレーナー ---');
       && !spm.some((o) => o.userData && (o.userData.isSakuramochiRibbonLoop
         || o.userData.isSakuramochiRibbonTail || o.userData.isSakuramochiRibbonKnot));
   })());
-  check('桜餅の下側は大きな桜の葉1枚で斜めに包まれている', spm.filter((o) => spColor(o, 0x4e7d58) && o.geometry.type === 'BufferGeometry').length === 1);
-  check('桜餅の葉に中央と斜めの葉脈がある', spm.filter((o) => spColor(o, 0x35603f) && o.geometry.type === 'TubeGeometry').length >= 36);
+  check('桜餅の花は少し中央寄りで顔にかからない', (() => {
+    const f = sp.userData.flowerGroup.position;
+    return f.x > -0.26 && f.x < -0.15 && f.y >= 0.53 && f.z <= 0.18;
+  })());
+  check('桜餅の下側は大きな桜の葉1枚で斜めに包まれている', spm.filter((o) => spColor(o, 0x47734f) && o.geometry.type === 'BufferGeometry').length === 1);
+  check('桜餅の葉に中央と斜めの葉脈がある', spm.filter((o) => spColor(o, 0x2f5638) && o.geometry.type === 'TubeGeometry').length >= 36);
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
     .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
   check('桜餅の塩漬けの花は沈んだ桃色で雄しべと萼があり開く余地を持つ', (() => {
@@ -795,7 +799,7 @@ console.log('--- 17) トレーナー ---');
     // 同じ角度の列(361点おき)での帯の高さを見る。縁の高さ自体は角度で変わる
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < pos.count; i += pos.count / 9) { minY = Math.min(minY, pos.getY(i)); maxY = Math.max(maxY, pos.getY(i)); }
-    return contact.material.uniforms.bandColor.value.getHex() === 0xd99db2
+    return contact.material.uniforms.bandColor.value.getHex() === 0xcf8fa9
       && contact.material.uniforms.bandOpacity.value <= 0.16
       && (maxY - minY) < 0.12;
   })());
@@ -845,8 +849,8 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の輪郭距離補正は腕・スカート・花まで含み近距離で戻る', (() => {
     const entries = sp.userData.qualityOutlines || [];
     const skirt = entries.find((o) => o.kind === 'skirt');
-    const flowerEntry = entries.find((o) => approx(o.width, 0.018, 0.0001));
-    const armEntry = entries.find((o) => approx(o.width, 0.016, 0.0001));
+    const flowerEntry = entries.find((o) => approx(o.width, 0.021, 0.0001));
+    const armEntry = entries.find((o) => approx(o.width, 0.018, 0.0001));
     if (!skirt || !flowerEntry || !armEntry) return false;
     sp.userData.updatePresentationForDistance(3.9);
     const near = [skirt.mesh.scale.x, flowerEntry.mesh.scale.x, armEntry.mesh.scale.x];
@@ -898,7 +902,7 @@ console.log('--- 17) トレーナー ---');
   })());
   check('桜餅の輪郭は遠くで最小値を下回らず近距離は変わらない', (() => {
     const entries = sp.userData.qualityOutlines || [];
-    const bodyEntry = entries.find((o) => approx(o.width, 0.014, 0.0001) && !o.kind);
+    const bodyEntry = entries.find((o) => approx(o.width, 0.017, 0.0001) && !o.kind);
     if (!bodyEntry) return false;
     sp.userData.updatePresentationForDistance(3.9);
     const nearScale = bodyEntry.mesh.scale.x;

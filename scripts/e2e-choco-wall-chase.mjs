@@ -305,6 +305,8 @@ try {
       if (!ready) { await enterStage(2).catch(() => {}); await sleep(1500); }
     }
     check('壁ミミックのあるフロアでフィールド更新が動く', ready);
+    // 入場時の会話が開いたままだとサプライズ更新が止まるので閉じ切る
+    await drainDialogues(60000);
     // 他の敵を取り除いて板チョコだけにする
     await safeEv(() => { const G = (name) => { try { return eval(name); } catch (e) { return undefined; } }; const es = G('enemies'); if (Array.isArray(es)) es.length = 0; });
     return ready;
@@ -329,7 +331,13 @@ try {
     const st0 = await readChoco();
     check('壁ミミックが配置されている', !!st0.mimic && !st0.mimic.popped, JSON.stringify(st0.mimic));
     const spot = await pickSide(st0.mimic, 2.2);
+    // 壁から離れる向きへダッシュしながら近づく(剥がれた直後から逃げている状態)
+    const away = { x: spot.x - st0.mimic.x, z: spot.z - st0.mimic.z };
+    const key = Math.abs(away.x) >= Math.abs(away.z)
+      ? (away.x >= 0 ? 'd' : 'a') : (away.z >= 0 ? 's' : 'w');
     await safeEv((p) => { window.player.position.set(p.x, 0, p.z); }, spot);
+    await page.keyboard.down('Shift');
+    await page.keyboard.down(key);
     const popped = await waitFor(async () => {
       const s = await readChoco();
       return s && s.choco ? s : null;
@@ -340,17 +348,17 @@ try {
       check('板チョコは追跡状態で逃げ切れない速さ(8.8)',
         popped.choco.chaseEvent === true && popped.choco.speed === 8.8, JSON.stringify(popped.choco));
       await page.screenshot({ path: path.join(OUT, 'choco-popped.png'), timeout: 120000 }).catch(() => {});
-      // 壁から離れる向きへダッシュで逃げる
-      const away = { x: spot.x - st0.mimic.x, z: spot.z - st0.mimic.z };
-      const key = Math.abs(away.x) >= Math.abs(away.z)
-        ? (away.x >= 0 ? 'd' : 'a') : (away.z >= 0 ? 's' : 'w');
-      const posBefore = (await readChoco()).player;
-      await page.keyboard.down('Shift');
-      await page.keyboard.down(key);
-      await sleep(1500);
-      const mid = await readChoco();
-      const moved = mid && mid.player && posBefore
-        ? Math.hypot(mid.player.x - posBefore.x, mid.player.z - posBefore.z) : 0;
+      // 低FPS環境でも測れるよう、戦闘に入るまでの最大移動量を追う
+      let moved = 0;
+      const moveT0 = Date.now();
+      while (Date.now() - moveT0 < 30000) {
+        const mid = await readChoco();
+        if (mid && mid.player) {
+          moved = Math.max(moved, Math.hypot(mid.player.x - spot.x, mid.player.z - spot.z));
+        }
+        if (moved > 1.5 || (mid && mid.inBattle)) break;
+        await sleep(300);
+      }
       check('姿が出たあとプレイヤーは移動できる', moved > 1.5, 'moved=' + moved.toFixed(2));
       await page.screenshot({ path: path.join(OUT, 'choco-chasing.png'), timeout: 120000 }).catch(() => {});
       // 逃げ続けても追いつかれて戦闘になる(壁に当たって止まっても捕まる)
@@ -366,6 +374,9 @@ try {
           JSON.stringify(caught.battleEnemyNames));
       }
       await page.screenshot({ path: path.join(OUT, 'choco-caught-battle.png'), timeout: 120000 }).catch(() => {});
+    } else {
+      await page.keyboard.up(key).catch(() => {});
+      await page.keyboard.up('Shift').catch(() => {});
     }
   }
 

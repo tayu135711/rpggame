@@ -49,7 +49,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0xcfe6f5, floor: 0xe8f2fa, bossWall: 0x86a9c6, bossFloor: 0xc8dcec,
     glow: 0x9fe3ff, rock: 0xb8c9d6,
     introGuide: 'ひえひえの雪国：奥の門を目指そう',
-    floorGuide: 'こおりの回廊：ひえた道をたどって宮殿へ',
+    floorGuide: 'こおりの回廊：冷蔵庫の棚を進んで宮殿へ。凍った床は雪の岸で止まれるよ',
     bossGuide: 'こおりの宮殿：キーンとひめに 立ちむかおう',
     gateLabel: 'こおりの宮殿へ すすみますか？',
     gateDesc: '「冷やしておけば安心」と 食べ物を ねむらせていた ひめの いる場所だ',
@@ -205,6 +205,265 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     roomCount: 2,
   },
 };
+
+
+/* ---------------------------------------------------------
+   2026/12/13 追加(ステージ14刷新・主役ギミック):
+   「迷宮全体が冷蔵庫」。迷宮全体が大きな冷蔵庫で、入口側から
+   野菜室(ぬるい)→冷蔵棚→冷凍棚(強い冷気)と温度帯が分かれる。
+   - 温度帯で仲間の鮮度の進みが変わる(野菜室=通常 / 冷蔵棚=
+     冷蔵庫と同じ遅さ / 冷凍棚=その半分)。「冷やしておけば安心」
+     というひめの主張を探索のルールとして体験させる。
+   - 冷蔵棚・冷凍棚のまっすぐな通路は凍った床で、乗ると滑って
+     雪の岸(雪だまりのセル)で止まる。滑り判定はゼリーの床
+     (maze-generate.ts の addJellyRect kind='ice')を土台にする。
+     落下・ダメージなし。壁にぶつかれば止まる(詰みなし)。
+   - かき氷の山を調べると削れて、下から通常宝箱が出る
+     (従来の隠し箱を、総数を増やさず見える形へ寄せた)。
+   - 隠しは霜の模様の壁(既存の隠し部屋)。冷気の粒子が壁へ
+     吸い込まれる流れを手がかり1段階目として補強する。
+   粒子は THREE.Points 1つ・点光源なし(重さ対策)。
+--------------------------------------------------------- */
+type Stage14Zone = 'veggie' | 'fridge' | 'freezer';
+
+/** 入口からの距離帯(0〜1)から温度帯を決める (純粋関数) */
+function stage14ZoneForBand(band: number): Stage14Zone {
+  if (band < 0.34) return 'veggie';
+  if (band < 0.72) return 'fridge';
+  return 'freezer';
+}
+
+/** 温度帯ごとの鮮度の進み(倍率) (純粋関数)。
+ *  冷蔵棚はボックス(冷蔵庫)の FRIDGE_DECAY_MULT=0.1 と同じ、
+ *  冷凍棚はその半分。野菜室は通常どおり(罰は付けない)。 */
+function stage14ZoneFreshnessMult(zone: Stage14Zone): number {
+  if (zone === 'freezer') return 0.05;
+  if (zone === 'fridge') return 0.1;
+  return 1;
+}
+
+/** 温度帯に入ったときの案内文 (純粋関数) */
+function stage14ZoneToastText(zone: Stage14Zone): string {
+  if (zone === 'freezer') return '冷凍棚だ！ キンキンに冷えて、鮮度がほとんど進まない';
+  if (zone === 'fridge') return '冷蔵棚だ。ひんやりして、鮮度の進みがゆっくりになる';
+  return '野菜室だ。ここはぬるくて、鮮度はふつうに進む';
+}
+
+/** 温度帯の名前 (純粋関数) */
+function stage14ZoneLabel(zone: Stage14Zone): string {
+  if (zone === 'freezer') return '冷凍棚';
+  if (zone === 'fridge') return '冷蔵棚';
+  return '野菜室';
+}
+
+interface Stage14IceRun {
+  cells: Array<{ r: number; c: number }>;
+  iceCells: Array<{ r: number; c: number }>;
+  dir: 'E' | 'S';
+}
+
+/**
+ * 凍った床を敷く通路を選ぶ (純粋関数)。
+ * まっすぐ3セル以上つながる通路のうち、冷蔵棚・冷凍棚(距離帯0.3以上)に
+ * あり、配置物(blockedKeys)と重ならないものを、長い順に重なりなく選ぶ。
+ * 両端のセルは雪の岸(滑り止め)として凍らせない。
+ */
+function stage14SelectIceRuns(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number,
+  dist: number[][], bossDist: number,
+  blockedKeys: string[],
+): Stage14IceRun[] {
+  const blocked = new Set(blockedKeys);
+  const candidates: Stage14IceRun[] = [];
+  const bandOf = (r: number, c: number) => (bossDist > 0 && dist[r] && dist[r]![c]! >= 0)
+    ? dist[r]![c]! / bossDist : -1;
+  const consider = (cells: Array<{ r: number; c: number }>, dir: 'E' | 'S') => {
+    if (cells.length < 3) return;
+    for (const p of cells) {
+      if (blocked.has(`${p.r},${p.c}`)) return;
+      const band = bandOf(p.r, p.c);
+      if (band < 0.3 || band > 0.98) return;
+    }
+    candidates.push({ cells, iceCells: cells.slice(1, -1), dir });
+  };
+  // 横方向のまっすぐな通路
+  for (let r = 0; r < rows; r++) {
+    let run: Array<{ r: number; c: number }> = [{ r, c: 0 }];
+    for (let c = 0; c < cols; c++) {
+      const open = c + 1 < cols && grid[r] && grid[r]![c] && !grid[r]![c]!.walls.E;
+      if (open) run.push({ r, c: c + 1 });
+      else { consider(run, 'E'); run = [{ r, c: c + 1 }]; }
+    }
+  }
+  // 縦方向のまっすぐな通路
+  for (let c = 0; c < cols; c++) {
+    let run: Array<{ r: number; c: number }> = [{ r: 0, c }];
+    for (let r = 0; r < rows; r++) {
+      const open = r + 1 < rows && grid[r] && grid[r]![c] && !grid[r]![c]!.walls.S;
+      if (open) run.push({ r: r + 1, c });
+      else { consider(run, 'S'); run = [{ r: r + 1, c }]; }
+    }
+  }
+  candidates.sort((a, b) =>
+    b.cells.length - a.cells.length
+    || a.cells[0]!.r - b.cells[0]!.r
+    || a.cells[0]!.c - b.cells[0]!.c
+    || (a.dir < b.dir ? -1 : 1));
+  const usedCells = new Set<string>();
+  const selected: Stage14IceRun[] = [];
+  let iceTotal = 0;
+  for (const cand of candidates) {
+    if (selected.length >= 8 || iceTotal + cand.iceCells.length > 24) continue;
+    if (cand.cells.some(p => usedCells.has(`${p.r},${p.c}`))) continue;
+    cand.cells.forEach(p => usedCells.add(`${p.r},${p.c}`));
+    iceTotal += cand.iceCells.length;
+    selected.push(cand);
+  }
+  return selected;
+}
+
+let stage14Dist: number[][] | null = null;
+let stage14BossDist = 0;
+let stage14Cols = 0;
+let stage14Rows = 0;
+let stage14CurrentZone: Stage14Zone | null = null;
+let stage14IceCellKeys: string[] = [];
+let stage14KakigoriCell: { r: number; c: number } | null = null;
+let stage14MistPoints: any = null;
+let stage14MistParticles: Array<{
+  ax: number; az: number; bx: number; bz: number;
+  phase: number; speed: number; y: number;
+}> = [];
+let stage14MistTime = 0;
+
+/** かき氷の山の見た目(削ると宝箱が出る)。点光源は付けない */
+function buildStage14KakigoriMound(x: number, z: number): any {
+  const group = new THREE.Group();
+  const bowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.85, 0.55, 0.4, 14),
+    new THREE.MeshStandardMaterial({ color: 0x7fb6d9, flatShading: true, roughness: 0.5 })
+  );
+  bowl.position.y = 0.2;
+  bowl.castShadow = true;
+  group.add(bowl);
+  const ice = new THREE.Mesh(
+    new THREE.ConeGeometry(0.95, 1.15, 14),
+    new THREE.MeshStandardMaterial({
+      color: 0xf4fbff, flatShading: true, roughness: 0.35,
+      emissive: 0xbfe6f7, emissiveIntensity: 0.18,
+    })
+  );
+  ice.position.y = 0.95;
+  ice.castShadow = true;
+  group.add(ice);
+  const syrup = new THREE.Mesh(
+    new THREE.ConeGeometry(0.55, 0.62, 14),
+    new THREE.MeshStandardMaterial({
+      color: 0xff8fb3, flatShading: true, roughness: 0.4,
+      emissive: 0xff5c8a, emissiveIntensity: 0.25,
+    })
+  );
+  syrup.position.y = 1.22;
+  group.add(syrup);
+  const sparkle = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.13, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 })
+  );
+  sparkle.position.y = 1.95;
+  group.add(sparkle);
+  group.position.set(x, 0, z);
+  group.userData.sparkle = sparkle;
+  group.userData.marker = syrup;
+  group.userData.bobTime = Math.random() * Math.PI * 2;
+  return group;
+}
+
+/** 冷気の霧の粒子(温度帯の冷たさと、霜の壁への吸い込みを見せる) */
+function buildStage14Mist(
+  segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>,
+): void {
+  stage14MistParticles = [];
+  stage14MistPoints = null;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const col = new THREE.Color();
+  for (const seg of segments) {
+    col.setHex(seg.color);
+    for (let i = 0; i < seg.count; i++) {
+      const jitter = () => (Math.random() - 0.5) * 1.6;
+      stage14MistParticles.push({
+        ax: seg.ax + jitter(), az: seg.az + jitter(),
+        bx: seg.bx + jitter(), bz: seg.bz + jitter(),
+        phase: Math.random(), speed: 0.05 + Math.random() * 0.05,
+        y: 0.35 + Math.random() * 0.7,
+      });
+      positions.push(seg.ax, 0.6, seg.az);
+      colors.push(col.r, col.g, col.b);
+    }
+  }
+  if (!stage14MistParticles.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.7, vertexColors: true, transparent: true, opacity: 0.4,
+    depthWrite: false, sizeAttenuation: true,
+  });
+  stage14MistPoints = new THREE.Points(geo, mat);
+  stage14MistPoints.frustumCulled = false;
+  scene.add(stage14MistPoints);
+  stageDecorations.push(stage14MistPoints);
+}
+
+/** 冷気の霧を流し、温度帯の変化を鮮度と案内に反映する(main.ts から毎フレーム) */
+function updateStage14Fridge(dt: number): void {
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 14) return;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  if (stage14MistPoints && stage14MistParticles.length) {
+    stage14MistTime += dt;
+    const pos = stage14MistPoints.geometry.attributes.position;
+    for (let i = 0; i < stage14MistParticles.length; i++) {
+      const p = stage14MistParticles[i]!;
+      const t = (stage14MistTime * p.speed + p.phase) % 1;
+      pos.setXYZ(i,
+        p.ax + (p.bx - p.ax) * t,
+        p.y + Math.sin(stage14MistTime * 1.2 + p.phase * 6.28) * 0.1,
+        p.az + (p.bz - p.az) * t);
+    }
+    pos.needsUpdate = true;
+  }
+  const playerRef = (window as any).player;
+  if (!playerRef || !stage14Dist || stage14BossDist <= 0) return;
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 5;
+  const c = Math.round(playerRef.position.x / cellConst + (stage14Cols - 1) / 2);
+  const r = Math.round(playerRef.position.z / cellConst + (stage14Rows - 1) / 2);
+  if (r < 0 || r >= stage14Rows || c < 0 || c >= stage14Cols) return;
+  const d = stage14Dist[r] ? stage14Dist[r]![c]! : -1;
+  if (d < 0) return;
+  const zone = stage14ZoneForBand(d / stage14BossDist);
+  (window as any).__stage14FreshnessMult = stage14ZoneFreshnessMult(zone);
+  if (zone !== stage14CurrentZone) {
+    const first = stage14CurrentZone === null;
+    stage14CurrentZone = zone;
+    if (!first && typeof window.showToast === 'function') {
+      window.showToast(stage14ZoneToastText(zone));
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateStage14Fridge = updateStage14Fridge;
+// 実ブラウザ確認用(表示・数値には影響しない)
+if (typeof window !== 'undefined') {
+  (window as any).getStage14Debug = () => ({
+    zone: stage14CurrentZone,
+    freshnessMult: (window as any).__stage14FreshnessMult ?? null,
+    iceCells: [...stage14IceCellKeys],
+    kakigoriCell: stage14KakigoriCell,
+    mistParticles: stage14MistParticles.length,
+    chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
+      ? chests.map((ch: any) => ch && ch.id) : [],
+  });
+}
 
 /* ---------------------------------------------------------
    イベント102/103 Kenney景観
@@ -3488,6 +3747,23 @@ function setupLateStageFloor1(no: number) {
     if (no === 102) spawnEventKenneyMazeWalls(eventKenneyEnvironment, grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, t.mapLabel, 0, 0, [bossCell]);
+    // 2026/12/13 追加(ステージ14刷新): 配置台帳を開始し、敵・宝箱・かき氷の山・
+    // 凍った床・飾り・隠し部屋の入口が重ならないようにする(ステージ13と同じ形)。
+    // ステージ14は TRAP_STAGES の対象のため、台帳開始でわなも置かれる
+    // (見える・避けられる既存仕様。ダメージは最大HP5%・HP1で止まる)。
+    const ledger14 = no === 14 ? beginMazePlacement(grid, cols, rows, bossCell) : null;
+    if (no === 14 && ledger14) {
+      stage14Dist = ledger14.dist;
+      stage14BossDist = ledger14.goalDist;
+      stage14Cols = cols;
+      stage14Rows = rows;
+      stage14CurrentZone = null;
+      stage14IceCellKeys = [];
+      stage14KakigoriCell = null;
+      stage14MistParticles = [];
+      stage14MistPoints = null;
+      (window as any).__stage14FreshnessMult = stage14ZoneFreshnessMult('veggie');
+    }
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -3508,15 +3784,25 @@ function setupLateStageFloor1(no: number) {
 
     const pool = lateStageEnemyIndices(t.mobNames);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
-    let spawned = 0, guard = 0;
-    while (spawned < 8 && guard++ < 500) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (used.has(key) || !pool.length) continue;
-      used.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), pool);
-      spawned++;
+    if (ledger14) {
+      // 敵8体(総数は現行維持)。台帳から確保して宝箱・凍った床等と重ねない。
+      for (let spawned = 0; spawned < 8 && pool.length; spawned++) {
+        const spot = ledger14.pick('enemy', { minDistFromStart: 3, minSeparation: 2 });
+        if (!spot) break;
+        used.add(`${spot.r},${spot.c}`);
+        spawnEnemy(cellToWorldX(spot.c), cellToWorldZ(spot.r), pool);
+      }
+    } else {
+      let spawned = 0, guard = 0;
+      while (spawned < 8 && guard++ < 500) {
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        const key = `${r},${c}`;
+        if (used.has(key) || !pool.length) continue;
+        used.add(key);
+        spawnEnemy(cellToWorldX(c), cellToWorldZ(r), pool);
+        spawned++;
+      }
     }
 
     // 2026/12/03 追加(de): 仲良し2人組を行き止まりに置く(14・15・16・101・102・104)
@@ -3542,24 +3828,110 @@ function setupLateStageFloor1(no: number) {
     });
 
     const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
-    if (healCell) spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
+    if (healCell) {
+      used.add(`${healCell.r},${healCell.c}`);
+      if (ledger14) ledger14.claim(healCell.r, healCell.c, 'heal');
+      spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
+    }
 
     // 寄り道の隠し箱を1つ(ボス直行の最短ルートには置かない)
     let secretPos: { x: number; z: number } | null = null;
-    let secretGuard = 0;
-    while (secretGuard++ < 500) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (used.has(key) || (r === 0 && c === 0) || (r === bossCell.r && c === bossCell.c)) continue;
-      used.add(key);
-      secretPos = { x: cellToWorldX(c), z: cellToWorldZ(r) };
-      placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
-        kind: 'chest',
-        id: `stage${no}-secret-${r}-${c}`,
-        message: t.secretMessage,
+    if (ledger14) {
+      // 2026/12/13 変更(ステージ14刷新): 隠し箱はかき氷の山の下の通常宝箱へ寄せた。
+      // 宝箱の総数は現行維持(この1つ＋隠し部屋の金箱が隠し報酬)。
+      // IDは従来の stage14-secret-<r>-<c> 形式のまま。配置セルが従来と変わるため、
+      // 開封済みセーブでは一度だけ復活しうる。
+      const chestCell = ledger14.pick('chest', {
+        bandMin: 0.25, bandMax: 0.9, minOffPath: 1, preferDeadEnd: true, minSeparation: 2,
       });
-      break;
+      if (chestCell) {
+        used.add(`${chestCell.r},${chestCell.c}`);
+        stage14KakigoriCell = chestCell;
+        const cx = cellToWorldX(chestCell.c), cz = cellToWorldZ(chestCell.r);
+        secretPos = { x: cx, z: cz };
+        const chestId = `stage14-secret-${chestCell.r}-${chestCell.c}`;
+        if (!(typeof openedChestIds !== 'undefined' && openedChestIds.has(chestId))) {
+          const mound = buildStage14KakigoriMound(cx, cz);
+          scene.add(mound);
+          stageDecorations.push(mound);
+          stageSecrets.push({
+            x: cx, z: cz, mesh: mound, resolved: false, kind: 'dialogue',
+            id: 'stage14-kakigori-mound',
+            lines: [
+              '大きな かき氷の山だ。冷蔵庫の冷気で カチカチに凍っている。',
+              '山を けずってみよう。',
+            ],
+            onReveal: (secret: any) => {
+              secret.resolved = true;
+              if (secret.mesh && scene) scene.remove(secret.mesh);
+              spawnChest(cx, cz, false, chestId);
+              if (typeof window.showToast === 'function') window.showToast(t.secretMessage);
+            },
+          } as any);
+        }
+      }
+    } else {
+      let secretGuard = 0;
+      while (secretGuard++ < 500) {
+        const r = Math.floor(Math.random() * rows);
+        const c = Math.floor(Math.random() * cols);
+        const key = `${r},${c}`;
+        if (used.has(key) || (r === 0 && c === 0) || (r === bossCell.r && c === bossCell.c)) continue;
+        used.add(key);
+        secretPos = { x: cellToWorldX(c), z: cellToWorldZ(r) };
+        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
+          kind: 'chest',
+          id: `stage${no}-secret-${r}-${c}`,
+          message: t.secretMessage,
+        });
+        break;
+      }
+    }
+
+    // 2026/12/13 追加(ステージ14刷新): 隠し部屋を先に置き、霜の壁への
+    // 冷気の流れ(手がかり1段階目)と凍った床の配置に使う。
+    // 他ステージは従来どおり最後に置く(乱数の消費順を変えない)。
+    const hiddenRoom14 = (ledger14 && typeof spawnHiddenRoomForGridStage === 'function')
+      ? spawnHiddenRoomForGridStage(14, 0) : null;
+    if (ledger14) {
+      // 凍った床: 冷蔵棚・冷凍棚のまっすぐな通路に敷き、両端は雪の岸にする。
+      const blockedKeys = [...used, ...ledger14.claimsList().map(cl => `${cl.r},${cl.c}`)];
+      const iceRuns = stage14SelectIceRuns(grid, cols, rows, ledger14.dist, ledger14.goalDist, blockedKeys);
+      const mistSegments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }> = [];
+      for (const run of iceRuns) {
+        for (const p of run.cells) ledger14.claim(p.r, p.c, 'decor');
+        const first = run.iceCells[0]!, last = run.iceCells[run.iceCells.length - 1]!;
+        const cx = (cellToWorldX(first.c) + cellToWorldX(last.c)) / 2;
+        const cz = (cellToWorldZ(first.r) + cellToWorldZ(last.r)) / 2;
+        const w = run.dir === 'E' ? run.iceCells.length * CELL : CELL * 0.92;
+        const d = run.dir === 'S' ? run.iceCells.length * CELL : CELL * 0.92;
+        addJellyRect(cx, cz, w, d, 'ice');
+        run.iceCells.forEach(p => stage14IceCellKeys.push(`${p.r},${p.c}`));
+        // 雪の岸(滑り止め)。判定は付けない(通れる雪だまり)。
+        for (const end of [run.cells[0]!, run.cells[run.cells.length - 1]!]) {
+          const mound = buildSnowMoundProp();
+          mound.scale.setScalar(1.6);
+          mound.position.set(cellToWorldX(end.c), 0, cellToWorldZ(end.r));
+          scene.add(mound);
+          stageDecorations.push(mound);
+        }
+        const a = run.cells[0]!, b = run.cells[run.cells.length - 1]!;
+        mistSegments.push({
+          ax: cellToWorldX(a.c), az: cellToWorldZ(a.r),
+          bx: cellToWorldX(b.c), bz: cellToWorldZ(b.r),
+          color: 0xdff4ff, count: 6,
+        });
+      }
+      if (hiddenRoom14 && !hiddenRoom14.broken) {
+        // 入口セルの中心から、霜の模様の壁へ冷気が吸い込まれる
+        const dv = hiddenRoomDirVector(hiddenRoom14.dir);
+        mistSegments.push({
+          ax: hiddenRoom14.wallX - dv.dx * CELL * 0.75, az: hiddenRoom14.wallZ - dv.dz * CELL * 0.75,
+          bx: hiddenRoom14.wallX, bz: hiddenRoom14.wallZ,
+          color: 0xffffff, count: 10,
+        });
+      }
+      buildStage14Mist(mistSegments);
     }
 
     // 当たり判定をつけても「行けなくならない」地点: 出発点・仲間・ボス・回復・隠し箱・敵
@@ -3583,16 +3955,25 @@ function setupLateStageFloor1(no: number) {
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
     addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ(14は結晶・雪だまり)
     for (let i = 0; i < 12; i++) {
+      // こおりの回廊の松明は青白い炎にして、暖色の光で氷らしさを消さない
+      if (ledger14) {
+        // 松明12本(総数は現行維持)。台帳で確保して配置物と重ねない。
+        const spot = ledger14.pick('decor', { minDistFromStart: 1 });
+        if (!spot) break;
+        spawnTorch(cellToWorldX(spot.c) + decorJitterAxis(grid, spot.r, spot.c, 'x', 1.0, 0.2),
+          cellToWorldZ(spot.r) + decorJitterAxis(grid, spot.r, spot.c, 'z', 1.0, 0.2), 0x9fe3ff);
+        continue;
+      }
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      // こおりの回廊の松明は青白い炎にして、暖色の光で氷らしさを消さない
       spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2),
         no === 14 ? 0x9fe3ff : undefined);
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。
     // 103は市場で迷路ではないため、spawnHiddenRoomForGridStage 側で対象外になる。
-    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
+    // ステージ14は刷新で先に置いたため、ここでは置かない。
+    if (no !== 14 && typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
   });
 
   const floorKey = `stage${no}FloorIntro`;

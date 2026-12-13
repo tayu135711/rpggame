@@ -4821,7 +4821,7 @@ if (typeof window !== 'undefined') (window as any).buildMazeOutsideRoom = buildM
 
 /* ----- ゼリーの床 (滑る床) ----- */
 
-interface JellyRect { minX: number; maxX: number; minZ: number; maxZ: number; kind: 'jelly' | 'wet' }
+interface JellyRect { minX: number; maxX: number; minZ: number; maxZ: number; kind: 'jelly' | 'wet' | 'ice' }
 let jellyRects: JellyRect[] = [];
 let jellySlideDir: { dx: number; dz: number } | null = null;
 let jellySlideLastX = 0;
@@ -4859,7 +4859,8 @@ function jellyRectDistance(rect: JellyRect, x: number, z: number): number {
 if (typeof window !== 'undefined') (window as any).jellyRectDistance = jellyRectDistance;
 
 /** ゼリーの床に近づいたときの案内文 (純粋関数) */
-function jellyNearHintText(kind: 'jelly' | 'wet'): string {
+function jellyNearHintText(kind: 'jelly' | 'wet' | 'ice'): string {
+  if (kind === 'ice') return '凍った床だ！ 乗ると滑って止まれないよ。雪の岸で止まれるよ';
   return kind === 'wet'
     ? '濡れた床だ！ 乗ると滑って止まれないよ'
     : 'ゼリーの床だ！ 乗ると滑って止まれないよ';
@@ -4871,13 +4872,18 @@ if (typeof window !== 'undefined') (window as any).jellyNearHintText = jellyNear
  * 乗ると滑って止まれない。滑る向きは入ったときの移動方向で、
  * 床を出るか壁にぶつかるまで滑り続ける。ダメージは無い。
  */
-function addJellyRect(cx: number, cz: number, w: number, d: number, kind: 'jelly' | 'wet' = 'jelly'): JellyRect {
+function addJellyRect(cx: number, cz: number, w: number, d: number, kind: 'jelly' | 'wet' | 'ice' = 'jelly'): JellyRect {
   const rect: JellyRect = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, kind };
   jellyRects.push(rect);
-  const color = kind === 'jelly' ? 0xff8fb3 : 0x6ab8e8;
+  const color = kind === 'jelly' ? 0xff8fb3 : kind === 'ice' ? 0xbfe6f7 : 0x6ab8e8;
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(w, 0.08, d),
-    new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55, roughness: 0.25, emissive: color, emissiveIntensity: 0.12 })
+    new THREE.MeshStandardMaterial({
+      color, transparent: true,
+      opacity: kind === 'ice' ? 0.72 : 0.55,
+      roughness: kind === 'ice' ? 0.12 : 0.25,
+      emissive: color, emissiveIntensity: kind === 'ice' ? 0.05 : 0.12,
+    })
   );
   mesh.position.set(cx, 0.04, cz);
   mesh.receiveShadow = true;

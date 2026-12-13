@@ -87,6 +87,14 @@ check('待機はFlying_loop・攻撃はAttack・必殺はAttackPose',
   && dragonModel.includes("'AttackPose'"));
 check('MixerはbattleNowで進む(ヒットストップ同期)',
   dragonModel.includes('window.battleNow()'));
+check('暗いパレット色を明るい色へ置き換える(色がない見え方の修正)',
+  dragonModel.includes('DRAGON_PALETTE_RECOLOR')
+  && dragonModel.includes("'30,22,60': [122, 62, 196]"));
+check('同じ色替え絵をemissiveMapに使い一律色の自己発光で潰さない',
+  dragonModel.includes('m.emissiveMap = recolored')
+  && !dragonModel.includes('m.emissive.setHex(0x9a4420)'));
+check('輪郭線の骨なし複製(bind poseの黒い塊)を付けない',
+  dragonModel.includes('node.userData.skipCharacterPolish = true'));
 
 // --- クレジット ---
 const CREDIT = '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり';

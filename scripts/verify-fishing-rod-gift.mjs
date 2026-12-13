@@ -337,8 +337,8 @@ try {
     check('会話後に竿とえさを受け取る', r.done && r.d.bait === 5, JSON.stringify(r.d));
   }
 
-  /* ===== 4. 追いつき導線(スイートポテト) ===== */
-  logLine('== 4. 追いつき導線(スイートポテト) ==');
+  /* ===== 4. 追いつき導線(桜餅) ===== */
+  logLine('== 4. 追いつき導線(桜餅) ==');
   await ensureIsland();
   await safeEv(() => {
     const G = (name) => eval(name);
@@ -349,9 +349,9 @@ try {
     window.checkTakeoRodGiftCatchUp();
   });
   {
-    const r = await runCatchUp('sweet', 'スイートポテト');
-    check('タケオ不在時はスイートポテトが渡す', r.sawDialogue, JSON.stringify(r.d));
-    check('スイートポテト経由でも受け取れる', r.done && r.d.bait === 5, JSON.stringify(r.d));
+    const r = await runCatchUp('sweet', '桜餅');
+    check('タケオ不在時は桜餅が渡す', r.sawDialogue, JSON.stringify(r.d));
+    check('桜餅経由でも受け取れる', r.done && r.d.bait === 5, JSON.stringify(r.d));
   }
 
   /* ===== 5. 釣り画面の竿効果表示＋竿の見た目 ===== */

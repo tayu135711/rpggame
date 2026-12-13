@@ -62,7 +62,7 @@ check('ゴールド保険は通常保険より先に聞く',
 // --- 新入荷の印と一言 ---
 check('新入荷の印のCSSがある', css.includes('.shop-new-badge'));
 check('入店時に新入荷を判定して既読を進める', shop.includes('function markShopAssortmentSeen()') && shop.includes('seenShopAssortmentTier = current;'));
-check('どうぐや入店時にスイートポテトが一言添える', shop.includes('新しい品が入ったよ！「新入荷」の印がついてるから見てみて！'));
+check('どうぐや入店時に桜餅が一言添える', shop.includes('新しい品が入ったよ！「新入荷」の印がついてるから見てみて！'));
 check('ダイヤショップ入店時にも一言添える', shop.includes('おっ、新しい品が入ったよ！「新入荷」の印を見てみな！'));
 check('既読はセーブに残る(保存・復元・初期化)', save.includes('seenShopAssortmentTier?: number;')
   && save.includes('seenShopAssortmentTier = Math.max(0, Math.floor(numOr(data.seenShopAssortmentTier, 0)));')

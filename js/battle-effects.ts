@@ -995,10 +995,10 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     try { charProfile = characterMotionProfileForMesh(mesh); } catch (e) { charProfile = null; }
   }
   const supportStyle: string = charProfile && typeof charProfile.supportStyle === 'string' ? charProfile.supportStyle : '';
-  // 2026/12/13 追加(ユーザー要望): スイートポテト専用の「ほくほく」モーション。
+  // 2026/12/13 追加(ユーザー要望): 桜餅専用の「ほくほく」モーション。
   // 焼き芋らしく、しゃがんで溜める→ふっくら膨らんで二段跳び→湯気と甘い粒を
   // ふわっと広げる→余韻で小さく揺れる。手足は既存の腕だけを動かす。
-  const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === 'スイートポテト');
+  const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅');
   if (isHokuhoku) profile.duration = Math.max(profile.duration, 1600);
   const supportAmp: number = charProfile && typeof charProfile.flavorAmp === 'number' ? charProfile.flavorAmp : 1;
   const supportSpinDir: number = charProfile && charProfile.spinDir === -1 ? -1 : 1;
@@ -1271,7 +1271,7 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   })();
 }
 
-/** スイートポテト専用。焼き芋の湯気と甘い香りの粒をふわっと広げる。
+/** 桜餅専用。焼き芋の湯気と甘い香りの粒をふわっと広げる。
  *  2026/12/13 変更(ユーザー要望): 花びらだけの応援演出から、ほくほくの
  *  湯気(クリーム色の柔らかい玉が膨らみながら上る)+甘い粒(金・桃色)が
  *  周りへ届く形にし、技の発動の山で出す。粒は上限16個以内。 */
@@ -1789,7 +1789,7 @@ const CHARACTER_MOTION_BOLT_SHAPES = ['sphere', 'octa', 'cone', 'tetra', 'torus'
 const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>> = {
   '主人公': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'bounce', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0x2f6fd0 },
   'タケオ': { signatureMotion: 'normal', flavor: 'bowDip', idleStyle: 'sway', armStyle: 'both', hitStyle: 'lean', defendStyle: 'crouch', supportStyle: 'raise', fxShape: 'box', fxPattern: 'wave', fxColor: 0xffd36b },
-  'スイートポテト': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffb84d },
+  '桜餅': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffb84d },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
   // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },

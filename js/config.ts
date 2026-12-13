@@ -175,7 +175,7 @@ interface SkillDef {
   nutritionGain?: number;
 }
 
-/** 物語加入キャラ(スイートポテト等)の図鑑プロフィール */
+/** 物語加入キャラ(桜餅等)の図鑑プロフィール */
 interface AllyDexProfile {
   name: string;
   element: ElementKey;
@@ -289,7 +289,7 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
   6: { cols: 15, rows: 7, roomCount: 0 }, // 魚介の渓谷: 川のように曲がりくねった一本道＋横穴3つ(ボリューム重視)
   7: { cols: 11, rows: 11 }, // 焼肉のしま: 焼き席6つ＋溶岩グリルの間4x4＋蛇行する廊下(ボリューム重視)
   8: { cols: 11, rows: 11 }, // パン屋さんの島: 窯の間4x4＋棚の間6つ＋廊下(ボリューム重視)
-  13: { cols: 11, rows: 11 }, // スイートポテトの記憶: 思い出の間6つ＋祭壇の間4x4＋縦に蛇行する回廊(ボリューム重視)
+  13: { cols: 11, rows: 11 }, // 桜餅の記憶: 思い出の間6つ＋祭壇の間4x4＋縦に蛇行する回廊(ボリューム重視)
   14: { cols: 11, rows: 11 }, // ひえひえの雪国: 雪の間6つ＋こおりの宮殿の間4x4＋蛇行する回廊(ボリューム重視)
   15: { cols: 11, rows: 11 }, // ほしがきの砂漠: 砂の間6つ＋封印の門の間4x4(中央)＋渦巻きの廊下(ボリューム重視)
   16: { cols: 11, rows: 11 }, // 龍のひげ飴の谷: あめ細工の間7つ＋龍の巣の間4x4＋うねる回廊(ボリューム重視)
@@ -722,7 +722,7 @@ window.getEquipSpecialEffectLabel = getEquipSpecialEffectLabel;
 
 /* ---------------------------------------------------------
    特技変更装備 (2026/12/06 追加・宝箱と装備の見直し Phase 4)
-   装備できる3人 (主人公・タケオ・スイートポテト) それぞれに1品ずつ、
+   装備できる3人 (主人公・タケオ・桜餅) それぞれに1品ずつ、
    「付けている間だけ第1のとくぎが差し替わる」固定装備を用意する。
    ランダム生成には混ぜず、入手は金の宝箱の目玉プール (CHEST_SPECIAL_POOL) と
    試練 (EX) のボス報酬箱だけ。ガチャには入れない。
@@ -781,7 +781,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     key: 'matchingRibbon', name: 'おそろいのリボン', part: '頭', rarity: 4,
     // 2026/12/11 変更(入手経路監査): 目玉枠を出せる金の宝箱は村のお礼金箱
     // (実効ステージ最大13) しか無く、minStage14 では入手不能だったため13へ下げた
-    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 13,
+    forChara: 'sweetPotato', charaName: '桜餅', minStage: 13,
     // みんな応援！ (全体バフ/MP10) → 全体回復への役割転換。
     // 回復量は既存の全体回復 いやしのしずく (最大HPの32%/MP9) の 0.94倍に収め、
     // 「バフを失う代わりに回復できる」選択肢として位置づける。
@@ -823,7 +823,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   },
   {
     key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
-    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 15,
+    forChara: 'sweetPotato', charaName: '桜餅', minStage: 15,
     // みんな応援！ (こうげき+25%・会心+15%/3ターン/MP10) → 回復35%+
     // 攻撃+35%+会心+12%の最強格の複合技 (2026/12/13 確率標準B)。MP13 が対価。
     skill: {
@@ -1059,7 +1059,7 @@ window.getEquipEffectLabels = getEquipEffectLabels;
 /* ---------------------------------------------------------
    雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
    種族ごとに1枠だけ開放する「その種の個体だけが付けられる専用装備」。
-   汎用の頭/服/足(主人公・タケオ・スイートポテト専用)とは別枠で、
+   汎用の頭/服/足(主人公・タケオ・桜餅専用)とは別枠で、
    ステータス補正は持たず「その種の役割を伸ばす効果」だけを持つ。
    入手は2経路: その種を倒したときのドロップ / 捕獲した個体が持っていることがある。
    実装(所持・付け替え・効果の適用)は party.ts の SignatureEquip 系関数。
@@ -1292,7 +1292,7 @@ window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS;
      中ボス/ステージボス('miniboss') → ★3 固定
      島の仲間たち('ally')           → ★4 固定
      おにぎりロード級/最強格('apex') → ★5 固定
-   2026/09/03 追記: 「島の仲間たち」はタケオ・スイートポテトに決定。ただしこの2体は
+   2026/09/03 追記: 「島の仲間たち」はタケオ・桜餅に決定。ただしこの2体は
    ENEMY_TYPES経由の「捕獲」ではなく party.ts 側のストーリー加入関数
    (recruitTakeoPermanently / buildSweetPotatoGuestFighter)で直接パーティに
    加わるため、captureRarityTier: 'ally' の対応表(この仕組み)は経由しない。
@@ -1703,8 +1703,8 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
     skillName: '一本釣りスラッシュ',
     skillDesc: '愛用の釣り竿でてき単体を豪快に引き寄せて斬りつける。',
   },
-  'スイートポテト': {
-    name: 'スイートポテト', element: 'water', role: 'buff', roleName: '応援役',
+  '桜餅': {
+    name: '桜餅', element: 'water', role: 'buff', roleName: '応援役',
     title: '記憶を抱いて歩く、やさしい行商人',
     description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を封じても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
     skillName: 'みんな応援！',
@@ -2574,7 +2574,7 @@ const RIPENING_TABLE: Record<string, { peakStartMs: number; peakEndMs: number }>
  * 胃袋システム (2026/08/01 追加, 仕様書「11_胃袋システム」より)
  * 既存のスタミナ制度(MAX_STAMINA/STAMINA_COST_STAGE)を「胃袋」と呼び替えて流用する。
  * 【確定】壁時計による自動回復(STAMINA_REGEN_MS)は廃止。回復手段は
- * 「ボックス(冷蔵庫)の子を食べる」か「スイートポテトの非常食」のみになる。
+ * 「ボックス(冷蔵庫)の子を食べる」か「桜餅の非常食」のみになる。
  */
 const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごとに胃袋+1 (回復量は未決定パラメータ。たたき台として採用)
 
@@ -2586,7 +2586,7 @@ const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごと�
  */
 // タケオの正式加入はステージ12クリア時に一本化。魚渡しは好感度・会話イベント専用。
 const TAKEO_RECRUIT_FISH_THRESHOLD = 5; // 旧セーブ/既存参照との互換用(加入判定には使用しない)
-const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)。値段は EMERGENCY_FOOD_PRICE(300コイン)
+const EMERGENCY_FOOD_RESTORE   = 1; // 桜餅の非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)。値段は EMERGENCY_FOOD_PRICE(300コイン)
 
 /**
  * 食中毒システム (2026/08/01 追加, 仕様書「12_食中毒システム(理不尽版)」より)
@@ -2684,7 +2684,7 @@ const BGM_PATHS: Record<string, string> = {
   boss11:     'audio/dragon_stage.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
   stage12:    'audio/forest_plain.bin',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
   boss12:     'audio/mysterious_forest.bin', // ステージ12ボス戦(マロンライダー)。2026/12/02 差し替え: 仮のstrong_enemyから、不気味な森に合うmysterious_forestへ(新しいmp3は無いので既存曲で対応)
-  stage13:    'audio/autumn_forest.bin', // ステージ13(スイートポテトの記憶)探索中
+  stage13:    'audio/autumn_forest.bin', // ステージ13(桜餅の記憶)探索中
   boss13:     'audio/boss_alt2.bin',    // ステージ13ボス戦
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
   stage14:    'audio/snow_stage.bin',        // ステージ14(ひえひえの雪国)探索中
@@ -3056,7 +3056,7 @@ const STAGES: StageDef[] = [
   // 2026/08/15 追加: おにぎりロード撃破後、タケオが島に帰還したことで開放される新章。
   // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
   { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？ 松明の 順番と 落とし穴に 気をつけて、胞子の 森道を すすもう。保存に 強い 食材が 旅の 助けになるかも。' },
-  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島。夕暮れの 道では 食材に 宿る 記憶と 仲間の 過去が よみがえる。光る道を たどって すすむ 場面もあるよ。' },
+  { no:13, name:'桜餅の記憶', letter:'桜', unlocked:false, desc:'桜餅が 封じていた、あまくて ほろ苦い ふるさとの島。夕暮れの 道では 食材に 宿る 記憶と 仲間の 過去が よみがえる。光る道を たどって すすむ 場面もあるよ。' },
   // 2026/11/20 追加: 最終章(ステージ14〜16)。食中毒予防の流れ(冷やす→干す→加熱)に重ねた構成。
   // 14=雪(キーンとひめ) / 15=砂漠(高野豆腐将軍) / 16=龍(龍のひげ飴の精 → 菌王)。
   { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。氷の 回廊を すすむと、冷気の むこうに 宮殿が 見えてくる。……あたたかい ものが ほしくなる 寒さだよ。' },

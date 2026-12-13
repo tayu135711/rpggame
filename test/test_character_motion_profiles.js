@@ -2,7 +2,7 @@
   キャラごとのモーション・演出プロファイルのテスト (2026/12/09 追加)
    ・全83種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
    ・敵のときも味方のときも同じプロファイルになる(進化後は進化後の姿として別になる)
-   ・主人公のすがた・タケオ・スイートポテト・お絵かき味方も区別される
+   ・主人公のすがた・タケオ・桜餅・お絵かき味方も区別される
    ・攻撃の味付けは途中の姿勢だけを変え、終わりには元の姿勢にぴったり戻る(当たる瞬間は変えない)
    ・待機・被弾もキャラごとに違い、被弾は攻撃者から離れる向きを保って元に戻る
    ・演出の粒は、攻撃したキャラによって形・色・飛び方が変わる
@@ -90,8 +90,8 @@ check('主人公の4つのすがたが互いに違う動きになる',
 check('いちごスライムのすがたは、いちごスライム本人の動きになる(キャラそのものになる仕様)',
   heroSlime === slimeBase);
 const takeo = api.getCharacterMotionProfile({ typeRef: { name: 'タケオ', element: 'light', color: 0xffd36b }, name: 'タケオ' });
-const sweetPotato = api.getCharacterMotionProfile({ typeRef: { name: 'スイートポテト', element: 'light', color: 0xff9fca }, name: 'スイートポテト' });
-check('タケオとスイートポテトも互いに違う動きになる', tupleOf(takeo) !== tupleOf(sweetPotato) && takeo.key === 'タケオ' && sweetPotato.key === 'スイートポテト');
+const sweetPotato = api.getCharacterMotionProfile({ typeRef: { name: '桜餅', element: 'light', color: 0xff9fca }, name: '桜餅' });
+check('タケオと桜餅も互いに違う動きになる', tupleOf(takeo) !== tupleOf(sweetPotato) && takeo.key === 'タケオ' && sweetPotato.key === '桜餅');
 const drawnA = api.getCharacterMotionProfile({ typeRef: { name: 'あかまる', element: 'fire', drawnVisual: { primaryColor: 0xff0000, primaryElement: 'fire' } }, name: 'あかまる' });
 const drawnB = api.getCharacterMotionProfile({ typeRef: { name: 'あおしかく', element: 'water', drawnVisual: { primaryColor: 0x0000ff, primaryElement: 'water' } }, name: 'あおしかく' });
 check('お絵かき味方も、名前と色で違う動き・演出になる', tupleOf(drawnA) !== tupleOf(drawnB) && drawnA.fxColor !== drawnB.fxColor);

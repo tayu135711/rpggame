@@ -629,7 +629,7 @@ try {
         // 仲間が1体もいなければ、確認用に1体入れる(倒れた味方の確認に2体以上必要)
         if ((eval('getAllFighters')() || []).length < 2) {
           const types = G('ENEMY_TYPES') || [];
-          const t0 = types.find((t) => t && t.name !== 'スイートポテト' && t.name !== 'タケオ' && !t.bodySlam);
+          const t0 = types.find((t) => t && t.name !== '桜餅' && t.name !== 'タケオ' && !t.bodySlam);
           const partyArr = G('party') || [];
           if (t0) partyArr.push({ name: t0.name, color: t0.color, hp: 40, maxHp: 40, atk: 5, typeRef: t0, element: t0.element, level: 5, exp: 0, rarity: 1, mp: 10, maxMp: 10, equips: { '頭': null, '服': null, '足': null }, freshnessElapsedMs: 0, lastFreshnessTick: Date.now() });
         }
@@ -661,10 +661,10 @@ try {
         // ボックスの子を食べるとパーティ全員が回復する(倒れた味方は回復しない)
         const boxArr = G('box') || [];
         let eatHealed = null;
-        let eatIdx = boxArr.findIndex((f) => f && !f.isSweetPotatoAlly && !f.isTakeoAlly && !f.isDrawnAlly && f.typeRef && f.typeRef.name !== 'スイートポテト' && f.typeRef.name !== 'タケオ');
+        let eatIdx = boxArr.findIndex((f) => f && !f.isSweetPotatoAlly && !f.isTakeoAlly && !f.isDrawnAlly && f.typeRef && f.typeRef.name !== '桜餅' && f.typeRef.name !== 'タケオ');
         if (eatIdx < 0) {
           const types = G('ENEMY_TYPES') || [];
-          const t0 = types.find((t) => t && t.name !== 'スイートポテト' && t.name !== 'タケオ' && !t.bodySlam);
+          const t0 = types.find((t) => t && t.name !== '桜餅' && t.name !== 'タケオ' && !t.bodySlam);
           if (t0) {
             const f = { name: t0.name, color: t0.color, hp: 30, maxHp: 30, atk: 5, typeRef: t0, element: t0.element, level: 5, exp: 0, rarity: 1, mp: 10, maxMp: 10, equips: { '頭': null, '服': null, '足': null }, freshnessElapsedMs: 0, lastFreshnessTick: Date.now() };
             boxArr.push(f);

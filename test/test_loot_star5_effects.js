@@ -475,7 +475,7 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   partyFns._fighters = [
     mkFighter('主人公', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 100, mp: 10, maxMp: 30 }),
     mkFighter('タケオ', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 200 }),
-    mkFighter('スイートポテト', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 0 }),
+    mkFighter('桜餅', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 0 }),
   ];
   logs.length = 0;
   partyFns.applyEquipRegenTick();

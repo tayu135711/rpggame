@@ -2275,14 +2275,14 @@ async function finishCharacterDraw(): Promise<void> {
       if (typeof showToast === 'function') showToast('なにか書こう！');
       return;
     }
-    // 2026/09/25 追加: 「タケオ」「スイートポテト」という名前だと、本物のタケオ/
-    // スイートポテトと表示上ごっちゃになって紛らわしいので、予約名として弾く
+    // 2026/09/25 追加: 「タケオ」「桜餅」という名前だと、本物のタケオ/
+    // 桜餅と表示上ごっちゃになって紛らわしいので、予約名として弾く
     // (セーブ/ロード自体はisDrawnAllyフラグで区別されるため誤動作はしないが、
     //  同じ名前が2体並ぶのはプレイヤーが混乱するのでUI側でも防いでおく)。
     // finishCharacterDraw()を呼ばず、モーダルは開いたまま名前を直せるようにする。
     const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
     const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
-    if (rawName === 'タケオ' || rawName === 'スイートポテト') {
+    if (rawName === 'タケオ' || rawName === '桜餅' || rawName === 'スイートポテト') { // 旧名も保存キーと紛れるため予約名のまま
       if (typeof showToast === 'function') showToast('その名前は タケオたちと かぶっちゃうから、べつの名前にしてね');
       return;
     }

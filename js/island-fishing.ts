@@ -264,7 +264,7 @@ window.hasPinnedFreshFish = hasPinnedFreshFish;
  * つりざお(3段階)とえさ (2026/08/04 追加)。
  * 2026/12/09 変更(ユーザー決定): 1段階目のつりざおは店で売らず、タケオが
  * チュートリアルのつり場案内でプレゼントする(釣り関門で必須のため)。
- * 2・3段階目はスイートポテトのお店で、料金とステージクリア条件つきで買える。
+ * 2・3段階目は桜餅のお店で、料金とステージクリア条件つきで買える。
  * えさは1回のキャストにつき1個消費する消費アイテム。
  */
 let fishingRodTier = 0; // 0=未所持, 1〜3=所持している最高段階のつりざお
@@ -426,7 +426,7 @@ let takeoRodGiftWatchId: ReturnType<typeof setTimeout> | null = null;
 /**
  * 追いつき導線: 島に戻ったときに、島が静かになるまで待って1回だけプレゼント会話を出す。
  * 店紹介(checkShopRevealEvents)と同じ監視パターン。タケオ不在(ステージ4後日談後)は
- * スイートポテトが預かりを渡す会話に分岐する。
+ * 桜餅が預かりを渡す会話に分岐する。
  */
 function checkTakeoRodGiftCatchUp(): void {
   if (typeof storyFlags === 'undefined' || storyFlags.takeoRodGifted) return;

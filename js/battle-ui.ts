@@ -2255,7 +2255,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const storyFlagsNow: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags : {};
   const takeoWithPartyInStory = (stageNo: number | null | undefined): boolean =>
     isTakeoStoryGuestAllowed(stageNo, storyFlagsNow);
-  // 2026/12/03 追加(da): ムキムキマン挑戦は1対1。タケオ・スイートポテトのゲスト参戦はしない。
+  // 2026/12/03 追加(da): ムキムキマン挑戦は1対1。タケオ・桜餅のゲスト参戦はしない。
   const isMukimukiChallenge = (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive());
   // 2026/12/10 追加(ユーザー決定): ステージ12のボス戦は、タケオを蝕んでいた気配の正体との
   // 戦いのため、タケオが支援役として参戦する(おべんとう回復+とくぎ+通常攻撃)。
@@ -2275,13 +2275,13 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   } else {
     takeoGuestActive = false;
   }
-  // ステージ13ではスイートポテト本人を操作可能なゲストとして必ず戦闘に参加させる。
+  // ステージ13では桜餅本人を操作可能なゲストとして必ず戦闘に参加させる。
   // ボス撃破後に正式加入させるため、パーティ満員でもこの章では一時枠を使う。
   const sweetPotatoAlreadyPermanent = typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly);
   if (!isMukimukiChallenge && currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
     sweetPotatoGuestActive = true;
     sweetPotatoFighter = window.buildSweetPotatoGuestFighter();
-    if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered('スイートポテト');
+    if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered('桜餅');
   } else {
     sweetPotatoGuestActive = false;
     sweetPotatoFighter = null;

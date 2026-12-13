@@ -144,7 +144,7 @@ console.log('--- 2) 専用の1対1ボス戦 ---');
   check('挑戦開始でパーティが空になる(主人公だけの1対1)', pctx.party.length === 0 && isActive() === true);
   end();
   check('戦闘終了でパーティが元に戻る', pctx.party.length === 3 && pctx.party[1].name === 'カニマン' && isActive() === false);
-  check('ゲスト参戦(タケオ・スイートポテト)は挑戦中はしない', uiSrc.includes('isMukimukimanChallengeActive')
+  check('ゲスト参戦(タケオ・桜餅)は挑戦中はしない', uiSrc.includes('isMukimukimanChallengeActive')
     && /const isMukimukiChallenge = \(typeof isMukimukimanChallengeActive/.test(uiSrc));
   check('戦闘終了(endBattle)でパーティを戻す', uiSrc.includes('endMukimukiChallengeParty()'));
 }

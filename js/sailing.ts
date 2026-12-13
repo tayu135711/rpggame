@@ -87,7 +87,7 @@ const SAIL_PORTS: SailPortDef[] = [
   { stageNo: 11, name: '？？？',             x: 2163, z: 92,   landRadius: 15, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
   // 第4海域「しんかい・封印海域」
   { stageNo: 12, name: '不気味な森',         x: 2857, z: -68,  landRadius: 15, areaId: 4, kind: 'island', sandColor: 0x6a7a5a, landColor: 0x47663c },
-  { stageNo: 13, name: 'スイートポテトの記憶', x: 3095, z: -143, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
+  { stageNo: 13, name: '桜餅の記憶', x: 3095, z: -143, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
   { stageNo: 14, name: 'ひえひえの雪国',     x: 2915, z: 95,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xffffff, landColor: 0xeef6ff },
   { stageNo: 15, name: 'ほしがきの砂漠',     x: 3150, z: 44,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d9a0, landColor: 0xe6c884 },
   { stageNo: 16, name: '龍のひげ飴の谷',     x: 3000, z: -211, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0dfae, landColor: 0xd9a84e },
@@ -1637,8 +1637,8 @@ const SAIL_BIG_PRESENCE_ENTER = 58;
 const SAIL_BIG_PRESENCE_EXIT = 74;
 /** 気配に気づいたときの主人公のセリフ */
 const SAIL_BIG_PRESENCE_LINE = '……大気があれている。でかい船がいる……！';
-/** 2026/12/13 追加(ユーザー要望): カビカビ船長の船が近いときのスイートポテトの警告 */
-const SAIL_CAPTAIN_WARNING_SPEAKER = 'スイートポテト';
+/** 2026/12/13 追加(ユーザー要望): カビカビ船長の船が近いときの桜餅の警告 */
+const SAIL_CAPTAIN_WARNING_SPEAKER = '桜餅';
 function sailCaptainWarningLine(shipName: string): string {
   return `ここら辺は危ないから気をつけて。${shipName}の船だよ…！`;
 }
@@ -4391,7 +4391,7 @@ function decorateSailForestIsland(g: any): void {
 }
 
 function decorateSailMemoryIsland(g: any): void {
-  // スイートポテトの記憶: 紫の丘と焼きいもと記憶の灯
+  // 桜餅の記憶: 紫の丘と焼きいもと記憶の灯
   const mound = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 9), sailMat(0x9a76a8));
   mound.scale.set(1, 0.45, 1);
   mound.position.y = 0.1;
@@ -4852,7 +4852,7 @@ function decorateSailIslandExtras(port: SailPortDef, g: any): void {
       break;
     }
     case 13: {
-      // スイートポテトの記憶: 焼きいもの山と記憶の灯
+      // 桜餅の記憶: 焼きいもの山と記憶の灯
       [[-4.4, -3.0], [4.6, 3.2]].forEach(([x, z]) => {
         const potato = new THREE.Mesh(new THREE.SphereGeometry(0.95, 9, 7), sailMat(0x9a5a7a));
         potato.scale.set(1.5, 0.75, 0.9);
@@ -7675,7 +7675,7 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
     sailBigLineShown = true;
     sailBigLineUntil = now + 3800;
     // 2026/12/10 変更(敵船の表示名): 船の名前とそろえる
-    // 2026/12/13 変更(ユーザー要望): 主人公の気づきではなく、スイートポテトの警告にする。
+    // 2026/12/13 変更(ユーザー要望): 主人公の気づきではなく、桜餅の警告にする。
     // 1回の接近で1回だけ(離れると sailBigLineShown が戻り、再接近で再表示)。操作は止めない。
     const bigShip = sailEnemyShips.find(s => s.def.big && s.def.areaId === sailCurrentAreaId);
     sailShowHeroLine(bigShip

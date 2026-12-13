@@ -547,6 +547,26 @@ function updateItemShopProximity() {
 /** どうぐや画面の現在のタブ('buy'=購入する / 'sell'=売却する。2026/08/13 追加) */
 let itemShopTab = 'buy';
 let itemShopCategory = 'all';
+// 2026/12/13 追加(ユーザー要望): アイテムは一気に30個まで買えて、所持上限は99個。
+let shopBuyQty = 1;
+const SHOP_ITEM_CAP = 99;
+/** まとめ買いの個数。選んだ個数・上限99までの残り・払える個数のうち一番小さいもの */
+function shopBulkCount(price: number, current: number): number {
+  const qty = typeof shopBuyQty === 'number' && shopBuyQty > 0 ? shopBuyQty : 1;
+  const room = Math.max(0, SHOP_ITEM_CAP - current);
+  const affordable = price > 0 ? Math.floor(coins / price) : qty;
+  return Math.max(0, Math.min(qty, room, affordable));
+}
+function shopBulkFail(price: number, current: number): void {
+  if (current >= SHOP_ITEM_CAP) {
+    showToast('もう99こ持っているよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'それ以上は持てないみたいだね。';
+  } else {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
+  }
+  triggerSweetPotatoReaction('sad');
+}
 
 function renderItemShopList() {
   // 買うたびに一覧を作り直すと、パネルのスクロール位置が先頭に戻って
@@ -579,6 +599,9 @@ function renderItemShopList() {
     return;
   }
 
+  itemShopListEl.querySelectorAll('.shop-qty-btn').forEach(btn => {
+    btn.addEventListener('click', () => { shopBuyQty = Number((btn as HTMLElement).dataset.qty) || 1; renderItemShopList(); });
+  });
   const buyBtn = document.getElementById('btn-buy-potion')!;
   if (buyBtn) buyBtn.addEventListener('click', buyPotion);
   const reviveBtn = document.getElementById('btn-buy-revive')!;
@@ -657,7 +680,7 @@ function renderTierShopRows(family: 'potion' | 'revive'): string {
         <div class="shop-item-name">${t.name}</div>
         <div class="shop-item-desc">${desc} (のこり ${consumableCount(t.key)}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-${t.key}`, t.price, `${t.price}コインで買う`)}
+      ${renderPurchaseButton(`btn-buy-${t.key}`, t.price, `${t.price * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>`;
   }).join('');
 }
@@ -666,17 +689,13 @@ function renderTierShopRows(family: 'potion' | 'revive'): string {
 function buyTierItem(key: string): void {
   const tier: any = [...POTION_TIERS, ...REVIVE_TIERS].find((t: any) => t.key === key);
   if (!tier || !tier.price || !isStageReachedNo(tier.unlockStage)) return;
-  if (coins < tier.price) {
-    showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
-    triggerSweetPotatoReaction('sad');
-    return;
-  }
-  coins -= tier.price;
+  const count = shopBulkCount(tier.price, consumableCount(tier.key));
+  if (count <= 0) { shopBulkFail(tier.price, consumableCount(tier.key)); return; }
+  coins -= tier.price * count;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  consumables[tier.key as keyof typeof consumables]++;
+  consumables[tier.key as keyof typeof consumables] += count;
   updateCurrencyUI();
-  showToast(`${tier.name}を 買った！`);
+  showToast(`${tier.name}を ${count}こ 買った！`);
   if (shopDialogueEl) shopDialogueEl.textContent = 'とっておきの品だよ。ここぞという時に つかってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
@@ -690,12 +709,17 @@ function renderItemShopBuyRows() {
   const coinCount = typeof coins === 'number' ? coins : 0;
   return `
     <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
+    <div class="shop-category-bar" aria-label="買う個数">
+      <span style="align-self:center;font-size:12px;">買う個数</span>
+      ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
+      <span style="align-self:center;font-size:12px;">（上限99こ）</span>
+    </div>
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-potion', POTION_PRICE, `${POTION_PRICE}コインで買う`)}
+      ${renderPurchaseButton('btn-buy-potion', POTION_PRICE, `${POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>
     ${renderTierShopRows('potion')}
     <div class="shop-item-row shop-recovery-row">
@@ -703,14 +727,14 @@ function renderItemShopBuyRows() {
         <div class="shop-item-name">MPのくすり</div>
         <div class="shop-item-desc">なかま1体の MPを 全回復 (のこり ${mpPotionCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE, `${MP_POTION_PRICE}コインで買う`)}
+      ${renderPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE, `${MP_POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">ふっかつのくすり</div>
         <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE, `${REVIVE_PRICE}コインで買う`)}
+      ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE, `${REVIVE_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>
     ${renderTierShopRows('revive')}
     ${renderMaterialShopRows()}
@@ -733,7 +757,7 @@ function renderMaterialShopRows(): string {
         <div class="shop-item-name">${item.name}</div>
         <div class="shop-item-desc">${item.desc} (のこり ${stock[item.kind]}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-material-${item.kind}`, item.price, `${item.price}コインで買う`, 'coins', 'btn-buy-material')}
+      ${renderPurchaseButton(`btn-buy-material-${item.kind}`, item.price, `${item.price * shopBuyQty}コインで${shopBuyQty}こ買う`, 'coins', 'btn-buy-material')}
     </div>`).join('');
   return `<div class="shop-item-row shop-section-title shop-material-row">料理の素材</div>${rows}`;
 }
@@ -742,21 +766,26 @@ function renderMaterialShopRows(): string {
 function buyMaterialItem(kind: string): void {
   const item = MATERIAL_SHOP_ITEMS.find((m) => m.kind === kind);
   if (!item) return;
-  if (coins < item.price) {
-    showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
+  const qty = typeof shopBuyQty === 'number' && shopBuyQty > 0 ? shopBuyQty : 1;
+  const counts = (typeof (window as any).getFieldHarvestCounts === 'function')
+    ? (window as any).getFieldHarvestCounts() : {};
+  const current = counts[item.kind] || 0;
+  const count = Math.max(0, Math.min(qty, 99 - current, Math.floor(coins / item.price)));
+  if (count <= 0) {
+    showToast(current >= 99 ? 'もう99こ持っているよ！' : 'コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = current >= 99 ? 'それ以上は持てないみたいだね。' : 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
-  coins -= item.price;
+  coins -= item.price * count;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
   if (item.kind === 'berries') {
-    if (typeof (window as any).addCompostBerries === 'function') (window as any).addCompostBerries(1);
+    if (typeof (window as any).addCompostBerries === 'function') (window as any).addCompostBerries(count);
   } else if (typeof (window as any).grantFieldHarvest === 'function') {
-    (window as any).grantFieldHarvest(item.kind, 1);
+    (window as any).grantFieldHarvest(item.kind, count);
   }
   updateCurrencyUI();
-  showToast(`${item.name}を 買った！`);
+  showToast(`${item.name}を ${count}こ 買った！`);
   if (shopDialogueEl) shopDialogueEl.textContent = '料理の材料だね。おいしく作ってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
@@ -1304,17 +1333,14 @@ function buyPremiumBait() {
 }
 
 function buyPotion() {
-  if (coins < POTION_PRICE) {
-    showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
-    triggerSweetPotatoReaction('sad');
-    return;
-  }
-  coins -= POTION_PRICE;
+  const current = (typeof consumables !== 'undefined') ? consumables.potion : 0;
+  const count = shopBulkCount(POTION_PRICE, current);
+  if (count <= 0) { shopBulkFail(POTION_PRICE, current); return; }
+  coins -= POTION_PRICE * count;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  if (typeof consumables !== 'undefined') consumables.potion++;
+  if (typeof consumables !== 'undefined') consumables.potion += count;
   updateCurrencyUI();
-  showToast('きずぐすりを 買った！');
+  showToast('きずぐすりを ' + count + 'こ 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ だいじに つかってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
@@ -1322,17 +1348,14 @@ function buyPotion() {
 }
 
 function buyRevive() {
-  if (coins < REVIVE_PRICE) {
-    showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
-    triggerSweetPotatoReaction('sad');
-    return;
-  }
-  coins -= REVIVE_PRICE;
+  const current = (typeof consumables !== 'undefined') ? consumables.revive : 0;
+  const count = shopBulkCount(REVIVE_PRICE, current);
+  if (count <= 0) { shopBulkFail(REVIVE_PRICE, current); return; }
+  coins -= REVIVE_PRICE * count;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  if (typeof consumables !== 'undefined') consumables.revive++;
+  if (typeof consumables !== 'undefined') consumables.revive += count;
   updateCurrencyUI();
-  showToast('ふっかつのくすりを 買った！');
+  showToast('ふっかつのくすりを ' + count + 'こ 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'いざという時のお守りだよ。持っておいて損はないさ！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
@@ -1341,17 +1364,14 @@ function buyRevive() {
 
 /** MPのくすりを購入する (2026/08/14 追加: 「みんなMP回復もほしい」との要望から) */
 function buyMpPotion() {
-  if (coins < MP_POTION_PRICE) {
-    showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
-    triggerSweetPotatoReaction('sad');
-    return;
-  }
-  coins -= MP_POTION_PRICE;
+  const current = (typeof consumables !== 'undefined') ? consumables.mpPotion : 0;
+  const count = shopBulkCount(MP_POTION_PRICE, current);
+  if (count <= 0) { shopBulkFail(MP_POTION_PRICE, current); return; }
+  coins -= MP_POTION_PRICE * count;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  if (typeof consumables !== 'undefined') consumables.mpPotion++;
+  if (typeof consumables !== 'undefined') consumables.mpPotion += count;
   updateCurrencyUI();
-  showToast('MPのくすりを 買った！');
+  showToast('MPのくすりを ' + count + 'こ 買った！');
   if (shopDialogueEl) shopDialogueEl.textContent = 'とくぎを たくさん つかいたい時に どうぞ！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);

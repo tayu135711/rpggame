@@ -621,6 +621,7 @@
     </section>
     <section class="settings-section" data-settings-panel="save" id="cloud-settings-section" aria-label="セーブの引き継ぎ">
       <h3 class="settings-heading">セーブの引き継ぎ</h3>
+      <p style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 10px;">遊んだ記録は自動で保存されます。普段は何もしなくて大丈夫です。<br>スマホやパソコンを変えるときは、古い端末で「引き継ぎコード発行」を押して出た合言葉を、新しい端末の「コードで引き継ぐ」に入れてください。</p>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <p id="cloud-display-name" style="font-size:14px;color:#eee;margin:0;flex:1;min-width:140px;"></p>
         <button class="btn" id="btn-cloud-display-name" type="button" style="background:#4a5568;">✏️ 表示名を変える</button>
@@ -637,12 +638,12 @@
       <details style="margin-top:10px;">
         <summary style="font-size:12px;color:#aaa;cursor:pointer;">セーブの引き継ぎについて（保存するもの・引き継ぎコード・削除）</summary>
         <div style="font-size:12px;color:#888;line-height:1.7;margin-top:6px;">
-          <p style="margin:0 0 6px;">セーブを自動で保存します。端末を変えても、引き継ぎコードで続きから遊べます。</p>
+          <p style="margin:0 0 6px;">遊んだ記録は自動で保存されます。端末を変えても、引き継ぎコードで続きから遊べます。</p>
           <p style="margin:0 0 2px;color:#aaa;">保存するもの</p>
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>セーブデータ（ゲームの進行状況）</li>
-            <li>端末を識別するための情報（ランダムなIDのハッシュ値。元のIDは保存しません）</li>
-            <li>不正利用を防ぐための記録（操作の種類と、IPアドレスを変換した値。90日で自動的に消えます）</li>
+            <li>端末を見分けるための情報（元のIDは保存しません）</li>
+            <li>不正利用を防ぐための記録（90日で自動的に消えます）</li>
           </ul>
           <p style="margin:0 0 6px;">メールアドレスや名前などの個人情報は集めません。表示名を設定した場合のみ、その表示名を保存します。</p>
           <p style="margin:0 0 2px;color:#aaa;">引き継ぎコードについて</p>

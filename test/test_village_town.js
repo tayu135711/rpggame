@@ -500,7 +500,8 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
         if (!c) return -1;
         const cx = c.mesh.position.x, cz = c.mesh.position.z;
         let min = 99;
-        obstacles.forEach(o => { min = Math.min(min, Math.hypot(o.x - cx, o.z - cz) - o.r); });
+        // 宝箱自身の当たり判定(2026/12/13 追加)は「他の物」ではないので除く
+        obstacles.forEach(o => { if (o !== c.obstacle) min = Math.min(min, Math.hypot(o.x - cx, o.z - cz) - o.r); });
         villagerNPCs.forEach(v => { min = Math.min(min, Math.hypot(v.mesh.position.x - cx, v.mesh.position.z - cz)); });
         stageDecorations.forEach(d => {
           if (d === c.mesh || d.isInstancedMesh || (d.isMesh && Math.abs(d.rotation.x + Math.PI / 2) < 0.01)) return;

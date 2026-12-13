@@ -5370,8 +5370,31 @@ const CHEST_RARITY_COLORS: Record<ChestRarity, { trim: number; wood: number; mar
  * 開けても残るので判定も残す。
  */
 const CHEST_OBSTACLE_R = 0.62;
+/**
+ * 置物の判定半径を、壁や他の丸障害物との間に細い隙間(通行幅0以上0.5未満)が
+ * できない大きさへ縮める (2026/12/13 追加)。隠し部屋の中央や家の隅の宝箱は
+ * 壁に近く、そのままの半径だと隙間の先のくぼみに入り込んで出られなくなる
+ * ポケットができる(test_flow_pockets / test_movement_invariant で確定)。
+ * 縮めるのは隙間が0.5以上になる分だけで、開けられる距離は保たれる。
+ */
+function fitPropObstacleRadius(x: number, z: number, r: number): number {
+  let fitted = r;
+  const walls = (typeof mazeWallColliders !== 'undefined' && Array.isArray(mazeWallColliders)) ? mazeWallColliders : [];
+  for (const w of walls) {
+    const dx = x - Math.max(w.minX, Math.min(x, w.maxX));
+    const dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
+    const passage = Math.hypot(dx, dz) - (fitted + 0.5) - 0.4;
+    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+  }
+  const others = (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) ? obstacles : [];
+  for (const o of others) {
+    const passage = Math.hypot(x - o.x, z - o.z) - (fitted + 0.5) - (o.r + 0.5);
+    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+  }
+  return fitted;
+}
 function addChestObstacle(x: number, z: number): any {
-  const obstacle = { x, z, r: CHEST_OBSTACLE_R };
+  const obstacle = { x, z, r: fitPropObstacleRadius(x, z, CHEST_OBSTACLE_R) };
   if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push(obstacle);
   return obstacle;
 }
@@ -8045,7 +8068,7 @@ function spawnHealSpot(x: number, z: number): void {
   if (window.scene) window.scene.add(mesh);
   // 2026/12/13 追加(宝箱と同じ系統の点検): 水盤(半径0.7)を通り抜けられない形にする。
   // 発動判定は中心距離1.8未満なので、判定半径0.55+主人公0.5=1.05まで近づければ届く。
-  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push({ x, z, r: 0.55 });
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push({ x, z, r: fitPropObstacleRadius(x, z, 0.55) });
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 

@@ -29,13 +29,16 @@ function extractFn(src, name) {
 
 const gen = stripTypes('js/maze-generate.ts', read('js/maze-generate.ts'));
 const obstacles = [];
-const ctx = vm.createContext({ Math, obstacles, window: {} });
+const mazeWallColliders = [];
+const ctx = vm.createContext({ Math, obstacles, mazeWallColliders, window: {} });
 vm.runInContext(`
   const CHEST_OBSTACLE_R = 0.62;
+  ${extractFn(gen, 'fitPropObstacleRadius')}
   ${extractFn(gen, 'addChestObstacle')}
   ${extractFn(gen, 'removeChestObstacle')}
   this.__add = addChestObstacle;
   this.__remove = removeChestObstacle;
+  this.__fit = fitPropObstacleRadius;
 `, ctx);
 
 const checks = [];
@@ -60,6 +63,14 @@ check('判定半径+主人公半径(0.5)が開ける距離(1.4)より小さい',
 check('回復の泉の判定半径+主人公半径が発動距離(1.8)より小さい', () => {
   assert(0.55 + 0.5 < 1.8);
 });
+check('壁に近い宝箱は、細い隙間ができない半径へ縮む', () => {
+  // 隠し部屋の中央(壁の内面まで1.75)では通行幅0.23の隙間になるため0.35へ縮む
+  mazeWallColliders.push({ minX: 1.75, maxX: 2.25, minZ: -5, maxZ: 5 });
+  const r = ctx.__fit(0, 0, 0.62);
+  assert(Math.abs(r - 0.35) < 1e-9, 'r=' + r);
+  mazeWallColliders.length = 0;
+  assert.strictEqual(ctx.__fit(0, 0, 0.62), 0.62); // 壁が無ければそのまま
+});
 
 /* ---- 組み込み(ソースの確認) ---- */
 const genSrc = read('js/maze-generate.ts');
@@ -69,7 +80,7 @@ check('通常・ミミック・あほなミミックの宝箱すべてに判定�
 });
 check('openChest で判定を外す', () => assert(/function openChest\(chest: MazeChest\): void \{\s*if \(chest\.opened\) return;\s*chest\.opened = true;[\s\S]{0,200}?removeChestObstacle\(chest\);/.test(genSrc)));
 check('開ける判定は中心距離1.4未満のまま', () => assert(/if \(cd < 1\.4\)/.test(mainSrc)));
-check('回復の泉にも判定が付く', () => assert(/function spawnHealSpot[\s\S]{0,600}?obstacles\.push\(\{ x, z, r: 0\.55 \}\)/.test(genSrc)));
+check('回復の泉にも判定が付く', () => assert(/function spawnHealSpot[\s\S]{0,600}?obstacles\.push\(\{ x, z, r: fitPropObstacleRadius\(x, z, 0\.55\) \}\)/.test(genSrc)));
 check('ステージ1の空っぽ宝箱と101の船長の宝箱にも判定が付く', () => {
   assert(/addChestObstacle\(x, z\)/.test(read('js/maze-stage1.ts')));
   assert(/addChestObstacle\(x, z\)/.test(read('js/maze-stage14-16.ts')));

@@ -79,7 +79,7 @@ for (let t0 = Date.now();;) {
   await sleep(800);
 }
 await waitFor('new button', () => { const b = document.getElementById('btn-title-new'); return !!b && b.getClientRects().length > 0; }, 300000);
-await ev(() => document.getElementById('btn-title-new').click());
+await ev(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
 for (let t0 = Date.now(), lastClick = Date.now();;) {
   const st = await ev(() => ({ confirm: window.confirmDialogOpen === true, appearance: document.getElementById('appearance-modal')?.classList.contains('show'), yesVisible: (() => { const b = document.getElementById('btn-generic-confirm-yes'); return !!b && b.getClientRects().length > 0; })() })).catch(() => null);
   if (st && st.appearance) break;

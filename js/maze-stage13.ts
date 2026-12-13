@@ -162,7 +162,8 @@ function setupStage13Floor1() {
     }
 
     scatterMazeDecorations(grid, cols, rows,
-      () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(0xd86a80) : buildRockClusterProp(0x574052),
+      // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
+      () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(0xd86a80, undefined, { withLight: false }) : buildRockClusterProp(0x574052),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
@@ -202,7 +203,7 @@ function setupStage13BossArena() {
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
       spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5);
-      const mush = buildGlowMushroomClusterProp(0xe16b91);
+      const mush = buildGlowMushroomClusterProp(0xe16b91, undefined, { withLight: false }); // 2026/12/13: 輪のキノコは点光源なし(松明8本が残る)
       mush.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(mush);
       stageDecorations.push(mush);

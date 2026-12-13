@@ -138,8 +138,10 @@ check('ship-parts.ts: 付け替えでプレビューを更新する', partsSrc.i
 check('ship-parts.ts: プレビューのレンダラーを破棄する', partsSrc.includes('forceContextLoss'));
 check('ship-parts.ts: ドラッグで船を回せる', partsSrc.includes('pointerdown') && partsSrc.includes('userAngle'));
 const cssSrc = read('css/style.css');
-check('css: スロットの配置クラスが5つある',
-  ['.slot-flag', '.slot-sail', '.slot-figurehead', '.slot-cannon', '.slot-hull'].every(c => cssSrc.includes(c)));
+check('一画面一機能: ①部位を選ぶ→②パーツを選ぶの案内がある',
+  htmlSrc.includes('① 部位を選ぶ') && partsSrc.includes('② ${shipCustomizeSlotLabel(slot)}を選ぶ'));
+check('css: 部位ボタンはプレビューに重ねずタブとして並ぶ',
+  /#ship-parts-slots \{[^}]*display: grid/.test(cssSrc) && !cssSrc.includes('.ship-slot-btn.slot-flag'));
 check('css: スロットボタンは44px以上', /\.ship-slot-btn \{[^}]*min-height: (4[4-9]|[5-9]\d)px/.test(cssSrc));
 check('css: パーツボタンは44px以上', /\.ship-part-btn \{[^}]*min-height: 44px/.test(cssSrc));
 check('css: スマホ横持ち向けの詰めがある', cssSrc.includes('#ship-parts-stage { min-height: 190px'));

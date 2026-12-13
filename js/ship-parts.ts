@@ -1041,7 +1041,7 @@ function renderShipPartsList(coinsNow: number): void {
   const list = document.getElementById('ship-parts-list');
   if (!list) return;
   const slot = shipPartsSelectedSlot;
-  let html = `<div class="ship-part-slot-title">${shipCustomizeSlotLabel(slot)}のパーツ</div>`;
+  let html = `<div class="ship-part-slot-title">② ${shipCustomizeSlotLabel(slot)}を選ぶ（いま：${shipCustomizeEquippedName(slot)}）</div>`;
   if (slot === 'flag') {
     // 旗: 図鑑に登録したキャラを選んで旗に出す (見た目だけ)
     const flagCandidates = getShipFlagCandidates();

@@ -2566,7 +2566,7 @@ function setupStage17Road(): void {
     });
     for (let i = 0; i < 16; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const cluster = buildGlowMushroomClusterProp(t.glow);
+      const cluster = buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 2026/12/13: 決戦ロードの16群れは点光源なし
       cluster.position.set(side * (halfW + 2.5 + Math.random() * 11), 0, -halfL + Math.random() * halfL * 2);
       cluster.scale.setScalar(1.3 + Math.random() * 0.9);
       if (window.scene) window.scene.add(cluster);
@@ -3576,7 +3576,8 @@ function setupLateStageFloor1(no: number) {
     scatterMazeDecorations(grid, cols, rows,
       no === 14
         ? () => Math.random() < 0.6 ? buildIceCrystalClusterProp(t.glow) : buildSnowMoundProp()
-        : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow) : buildRockClusterProp(t.rock),
+        // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
+        : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
     addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ(14は結晶・雪だまり)
     for (let i = 0; i < 12; i++) {
@@ -3622,7 +3623,7 @@ function setupLateStageBossArena(no: number) {
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
       spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, no === 14 ? 0x9fe3ff : undefined);
-      const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow) : buildGlowMushroomClusterProp(t.glow);
+      const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow) : buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 輪のキノコは点光源なし(松明8本が残る)
       crystal.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(crystal);
       stageDecorations.push(crystal);
@@ -3632,7 +3633,7 @@ function setupLateStageBossArena(no: number) {
     if (no === 17) {
       for (let i = 0; i < 8; i++) {
         const a = (i + 0.5) / 8 * Math.PI * 2;
-        const cluster = buildGlowMushroomClusterProp(t.glow);
+        const cluster = buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 2026/12/13: 外周のキノコも点光源なし
         cluster.position.set(Math.cos(a) * 9.8, 0, Math.sin(a) * 9.8);
         cluster.scale.setScalar(1.5);
         scene.add(cluster);

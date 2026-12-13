@@ -85,13 +85,13 @@ const fallbackEval = loadActualFunction('js/character-draw.ts', 'buildDrawnAllyF
   check('heal: 説明が実効果(全体回復)と一致', heal.desc.includes('味方全員') && heal.desc.includes('回復'), heal.desc);
 
   const buff = buildByEffect('buff', 'fire', 'light', 0.55, 0.7, 1, 3);
-  check('buff: カラフル・エール(攻撃1.18倍・会心+0.1・2ターン)', buff.role === 'buff' && buff.atkBuffMult === 1.18 && buff.critBuffPct === 0.1 && buff.buffTurns === 2 && buff.target === 'all', JSON.stringify(buff));
+  check('buff: カラフル・エール(攻撃1.18倍・会心+0.06・2ターン)', buff.role === 'buff' && buff.atkBuffMult === 1.18 && buff.critBuffPct === 0.06 && buff.buffTurns === 2 && buff.target === 'all', JSON.stringify(buff));
   check('buff: effectElementは副属性優先', buff.effectElement === 'light', buff.effectElement);
 
   const debuffBind = buildByEffect('debuff', 'dark', null, 0.8, 0.5, 1, 5);
-  check('debuff(線が多い): 束縛・命中1', debuffBind.role === 'debuff' && debuffBind.bindTarget === true && debuffBind.hitRate === 1 && debuffBind.target === 'single', JSON.stringify(debuffBind));
+  check('debuff(線が多い): 束縛・命中0.85', debuffBind.role === 'debuff' && debuffBind.bindTarget === true && debuffBind.hitRate === 0.85 && debuffBind.target === 'single', JSON.stringify(debuffBind));
   const debuffAtk = buildByEffect('debuff', 'dark', null, 0.8, 0.5, 1, 2);
-  check('debuff(線が少ない): 攻撃0.75倍・2ターン・命中0.95', debuffAtk.atkDebuffMult === 0.75 && debuffAtk.debuffTurns === 2 && debuffAtk.hitRate === 0.95 && !debuffAtk.bindTarget, JSON.stringify(debuffAtk));
+  check('debuff(線が少ない): 攻撃0.75倍・2ターン・命中0.85', debuffAtk.atkDebuffMult === 0.75 && debuffAtk.debuffTurns === 2 && debuffAtk.hitRate === 0.85 && !debuffAtk.bindTarget, JSON.stringify(debuffAtk));
 
   const guard = buildByEffect('guard', 'nature', null, 0.8, 0.5, 1, 2);
   check('guard: 全体防御0.75・2ターン・MP10', guard.role === 'buff' && guard.defBuffMult === 0.75 && guard.buffTurns === 2 && guard.target === 'all' && guard.mpCost === 10, JSON.stringify(guard));
@@ -99,7 +99,7 @@ const fallbackEval = loadActualFunction('js/character-draw.ts', 'buildDrawnAllyF
   const aoe = buildByEffect('attack', 'fire', null, 0.6, 0.5, 1.5, 2);
   check('attack(横長): 全体攻撃1.05', aoe.role === 'attack' && aoe.aoe === true && aoe.dmgMult === 1.05, JSON.stringify(aoe));
   const crit = buildByEffect('attack', 'fire', null, 0.6, 0.5, 0.6, 2);
-  check('attack(縦長): 会心1.35・会心率0.2', crit.dmgMult === 1.35 && crit.critChance === 0.2, JSON.stringify(crit));
+  check('attack(縦長): 会心1.35・会心率0.14', crit.dmgMult === 1.35 && crit.critChance === 0.14, JSON.stringify(crit));
   const bind = buildByEffect('attack', 'fire', null, 0.5, 0.5, 1, 5);
   check('attack(線が多い): 束縛1.05', bind.bindTarget === true && bind.dmgMult === 1.05, JSON.stringify(bind));
   const plain = buildByEffect('attack', 'fire', null, 0.5, 0.5, 1, 2);

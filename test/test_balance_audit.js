@@ -110,9 +110,10 @@ const capLv = loadActualFunction('js/config.ts', 'calcCaptureLevel', {
 check(capLv.invoke(null, false, 1) === 1 && capLv.invoke(null, false, 9) === 41 && capLv.invoke(null, true, 9) === 52,
   'calcCaptureLevel: S1=1 / S9=41 / S9ボス=52');
 const critFn = loadActualFunction('js/battle-commands.ts', 'fighterCritChance', { window: {} });
-check(approx(critFn.invoke({ critBuffTurns: 2, critBuffPct: 0.2 }, { critChance: 0.5 }), 0.7)
-  && approx(critFn.invoke({}, { critChance: 0.95 }), 0.9)
-  && approx(critFn.invoke({}, null), 0), 'fighterCritChance: バフ+固有の合算と上限0.9');
+check(approx(critFn.invoke({ critBuffTurns: 2, critBuffPct: 0.2 }, { critChance: 0.3 }), 0.5)
+  && approx(critFn.invoke({ critBuffTurns: 2, critBuffPct: 0.2 }, { critChance: 0.5 }), 0.65)
+  && approx(critFn.invoke({}, { critChance: 0.95 }), 0.65)
+  && approx(critFn.invoke({}, null), 0), 'fighterCritChance: バフ+固有の合算と上限0.65');
 
 /* ---------------- ソース断片チェック (再現した式が元コードと一致することの担保) ---------------- */
 console.log('=== 計算式のソース照合 ===');

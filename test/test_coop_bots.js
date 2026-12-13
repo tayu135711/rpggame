@@ -131,9 +131,9 @@ const ev = (code) => window.eval(code);
   // ---- 編成変換と枠 ----
   const partyFighters = cb._botFighters(partyJson, 'bot:p1', 'テストさん', 'party');
   check('パーティ戦: 編成全員がボット味方になる', partyFighters.length === 4 && partyFighters.every(f => f.isBot && f.owner === 'bot:p1' && f.botName === 'テストさん'));
-  check('パーティ戦: 強さはスナップショットどおり', partyFighters[0].maxHp === 500 && partyFighters[0].atk === 70 && partyFighters[1].skill.role === 'heal');
+  check('パーティ戦: ボットは少し弱め(0.7倍)', partyFighters.some(f => f.name === 'ボット主人公' && f.maxHp === 350 && f.atk === 49) && partyFighters.some(f => f.skill.role === 'heal'));
   const singleFighters = cb._botFighters(partyJson, 'bot:p1', 'テストさん', 'single');
-  check('1体戦: 先頭1体だけが参加する', singleFighters.length === 1 && singleFighters[0].name === 'ボット主人公');
+  check('1体戦: 代表1体だけが参加する(持ち主でばらける)', singleFighters.length === 1 && !!singleFighters[0].name);
   check('枠: メンバー2人＋ボット1体で残り1枠', cb._botSlots(2, 1) === 1);
   check('枠: メンバー4人でボットは呼べない', cb._botSlots(4, 0) === 0);
   check('枠: 1人＋ボット3体で上限', cb._botSlots(1, 3) === 0);

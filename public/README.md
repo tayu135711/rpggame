@@ -23,6 +23,7 @@ https://github.com/tayu135711/rpggame
 - BGM: MusMus（https://musmus.main.jp）
 - BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
 - BGM: PeriTune（https://peritune.com/）
+- 龍の3Dモデル: "Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり
 - 3Dモデル・効果音: Kenney（https://www.kenney.nl/）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人

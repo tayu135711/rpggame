@@ -6860,6 +6860,16 @@ function openChest(chest: MazeChest): void {
       // 保険: 会話を閉じ忘れても帰還できるよう長めのタイマーを張っておく
       // (会話を閉じれば onChestClosed が 1600ms に張り替える)
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
+      // 2026/12/13追加(裏ボス龍): ステージ16のボス宝箱を開けたら、奥に赤い
+      // ゲートを出す。龍自身の宝箱(idにdragon)では出さない(無限ループ防止)。
+      // 任意の強敵なので自動帰還は長めの保険だけにし、帰還はメニューの
+      // 「島にもどる」か龍撃破後の通常帰還に任せる。
+      if (currentStageNo === 16 && !(chest.id || '').includes('dragon')
+          && typeof (window as any).spawnDragonGate === 'function') {
+        (window as any).dragonGatePending = true;
+        if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(30 * 60 * 1000);
+        (window as any).spawnDragonGate();
+      }
     }
     if (sameScene) {
       // 2026/11/16 変更: 宝箱の開封メッセージを中央モーダルではなく、いつもの会話ダイアログ(下部)でテンポよく表示する
@@ -6932,7 +6942,10 @@ function openChest(chest: MazeChest): void {
         // 2026/12/03 追加(cn): 初めて装備を手に入れたときの案内。宝箱を閉じた直後に出す。
         // ボス報酬の宝箱は閉じた直後に帰還するため出さない(島に戻ったときに改めて出る)。
         if (!chest.isBossReward && typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
-        if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
+        if (chest.isBossReward && !exBossReturnPending && (window as any).dragonGatePending) {
+          // 裏ボス龍のゲートが出ている間は自動で島へ戻さない(任意の強敵)。
+          // 案内はゲート出現時のトーストとガイド表示で行う。
+        } else if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
         } else if (chest.isBossReward && exBossReturnPending && typeof (window as any).scheduleAltarReturn === 'function') {
           // 2026/10/23 追加: EXボスの宝箱は、ポップアップを閉じたら祭壇へ戻す(以前は撃破から15秒の固定タイマーだけで、
@@ -7325,9 +7338,10 @@ function buildStairsGate(): any {
 function buildBossGate(kind: string = 'boss'): any {
   if (kind === 'stairs') return buildStairsGate();
   const gate = new THREE.Group();
-  const stone  = new THREE.MeshStandardMaterial({ color: 0x4a3028, flatShading: true });
-  const accentColor = kind === 'stairs' ? 0x3fa0c8 : 0xd49b38;
-  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: 0x102a3a, emissiveIntensity: 0.2, flatShading: true });
+  const stone  = new THREE.MeshStandardMaterial({ color: kind === 'dragon' ? 0x2a1418 : 0x4a3028, flatShading: true });
+  // 2026/12/13追加: 裏ボス龍の赤いゲート(kind='dragon')は扉も目印も赤く光る
+  const accentColor = kind === 'stairs' ? 0x3fa0c8 : kind === 'dragon' ? 0xc0271b : 0xd49b38;
+  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: kind === 'dragon' ? 0x7a0d05 : 0x102a3a, emissiveIntensity: kind === 'dragon' ? 0.85 : 0.2, flatShading: true });
   [-1.25, 1.25].forEach(x => {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.3, 0.7), stone);
     pillar.position.set(x, 1.65, 0);
@@ -7342,7 +7356,7 @@ function buildBossGate(kind: string = 'boss'): any {
   door.position.set(0, 1.25, 0.12);
   door.castShadow = true;
   gate.add(door);
-  const sign = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : 0xffe45e }));
+  const sign = new THREE.Mesh(new THREE.SphereGeometry(kind === 'dragon' ? 0.26 : 0.18, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : kind === 'dragon' ? 0xff3b2a : 0xffe45e }));
   sign.position.set(0, 3.55, 0);
   gate.add(sign);
   return gate;
@@ -11337,14 +11351,16 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
   // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
+  // 2026/12/13追加: 裏ボス飴の大龍はフィールドでも戦闘と同じ巨大さで立たせる
+  const isFieldDragonBoss = !!baseType && baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
     : 4.3;
   const fieldGiantMaxSpan = typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number'
     ? window.ONIGIRI_LORD_GIANT_SPAN
     : 7.6;
-  const effectiveFieldTargetHeight = isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
-  const effectiveFieldMaxSpan = isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
+  const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.6 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
+  const effectiveFieldMaxSpan = isFieldDragonBoss ? 6.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
   const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -11439,6 +11455,10 @@ function clearStageObjects(): void {
   mazeTrainers = [];
   mazeTrainerInteractKeyWasDown = false;
   bossGate = null;
+  // 2026/12/13追加(裏ボス龍): 場面が変わったら龍ゲート/龍戦の目印を残さない
+  // (龍アリーナのセットアップはこの後に dragonBossActive を立て直す)
+  (window as any).dragonGatePending = false;
+  (window as any).dragonBossActive = false;
   obstacles.length = 0;
   if (typeof resetVillageTown === 'function') resetVillageTown(); // 2026/10/01 追加: 村の刷新(village-town.ts)の状態・画面部品を片付ける
   // 2026/12/03 削除(バグ修正の弾): resetStageRandomEvents の呼び出しを消した。

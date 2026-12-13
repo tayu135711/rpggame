@@ -1325,7 +1325,10 @@ function animate() {
     // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
     // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
     if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
-    if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
+    // 2026/12/13追加(裏ボス龍): 赤いゲートはボスの間(bossArena)の中に出るため、
+    // その場合だけ bossArena でも近接確認を出す
+    if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && bossGate.kind === 'dragon'))
+        && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;
       const gateZ = gate.z;

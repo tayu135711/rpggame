@@ -1,0 +1,107 @@
+/**
+ * test/test_stage17_refresh.js — ステージ17刷新「発酵の参道」(2026/12/13)
+ * 1) 発酵の進み: 封印の松明の点火数で0→1。色は腐敗(緑)→発酵(暖色)へ移り、
+ *    胞子の濃さは収まり、光は少し明るくなる。点光源は増やさない。
+ * 2) 石像の回想会話: 3択(真面目/普通/面白)、主人公の一人称なし、
+ *    全部読むと限定会話。読まなくても進行に影響なし。
+ * 3) 通常宝箱1つ(道脇)＋隠し1か所(台座の陰のひび割れ壁、金箱は★4上限)。
+ * 4) 静的ピン: 案内文、松明の順番点火は不変、粒子はPoints 1つ、
+ *    隠し壁の3分割、到達可能性の要所(宝箱・隠し入口)が登録されている。
+ * 実行方法: node test/test_stage17_refresh.js
+ */
+const fs = require('fs');
+const path = require('path');
+const { loadActualFunction } = require('./actual_logic_loader');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const src = read('js/maze-stage14-16.ts');
+const storySrc = read('js/story.ts');
+const generateSrc = read('js/maze-generate.ts');
+
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+
+const progress = loadActualFunction('js/maze-stage14-16.ts', 'stage17FermentationProgress').invoke;
+const lerp = loadActualFunction('js/maze-stage14-16.ts', 'stage17LerpColor').invoke;
+const palette = loadActualFunction('js/maze-stage14-16.ts', 'stage17FermentationPalette', {
+  stage17LerpColor: lerp,
+}).invoke;
+const statueDialogue = loadActualFunction('js/maze-stage14-16.ts', 'stage17StatueDialogue').invoke;
+const allRead = loadActualFunction('js/maze-stage14-16.ts', 'stage17StatuesAllRead').invoke;
+const isStarCappedChestId = loadActualFunction('js/maze-generate.ts', 'isStarCappedChestId', {
+  window: {}, EVENT_UNLOCK_GOLD_CHEST_IDS: [],
+}).invoke;
+const capChestEquipRarity = loadActualFunction('js/maze-generate.ts', 'capChestEquipRarity', {
+  window: {}, isStarCappedChestId,
+}).invoke;
+
+// ---- 発酵の進み ----
+check('発酵の進み: 未点火は0、全点火は1', progress(0, 16) === 0 && progress(16, 16) === 1);
+check('発酵の進み: 半分点火は0.5', progress(8, 16) === 0.5);
+check('発酵の進み: 範囲外は0〜1に収まる', progress(-1, 16) === 0 && progress(99, 16) === 1 && progress(1, 0) === 0);
+const p0 = palette(0), pHalf = palette(0.5), p1 = palette(1);
+check('色: 腐敗(緑)から発酵(暖色)へ移る(海の赤成分が増え緑成分が減る)',
+  ((p1.sea >> 16) & 255) > ((p0.sea >> 16) & 255)
+  && ((pHalf.sea >> 16) & 255) > ((p0.sea >> 16) & 255)
+  && ((p1.sea >> 16) & 255) > ((pHalf.sea >> 16) & 255));
+check('胞子: 発酵が進むと濃さが収まる', p0.sporeOpacity > pHalf.sporeOpacity && pHalf.sporeOpacity > p1.sporeOpacity);
+check('光: 発酵が進むと少し明るくなる(点光源は増やさない)',
+  p1.hemi > p0.hemi && p1.sun > p0.sun && p0.hemi === 0.76 && p0.sun === 0.4);
+check('色の混ぜ方: 端点は元の色そのまま', lerp(0x112233, 0x445566, 0) === 0x112233 && lerp(0x112233, 0x445566, 1) === 0x445566);
+
+// ---- 石像の回想会話 ----
+for (const idx of [0, 5, 13]) {
+  const lines = statueDialogue('テストボス', idx);
+  const choice = lines.find((l) => l && Array.isArray(l.choice));
+  check(`石像${idx + 1}: 3択が真面目/普通/面白の順`,
+    !!choice && choice.choice.length === 3
+    && choice.choice.map((c) => c.tone).join(',') === 'serious,normal,funny');
+  const heroLines = [];
+  for (const l of lines) {
+    if (l && l.name === 'あなた') heroLines.push(l.text);
+    if (l && Array.isArray(l.choice)) for (const c of l.choice) {
+      for (const cl of c.lines) if (cl.name === 'あなた') heroLines.push(cl.text);
+    }
+  }
+  check(`石像${idx + 1}: 主人公の一人称(ぼく/わたし)が無い`,
+    heroLines.length > 0 && heroLines.every((t) => !/ぼく|わたし/.test(t)), heroLines.join('/'));
+  check(`石像${idx + 1}: 台座にボス名が刻まれている`, String(lines[0]).includes('テストボス'));
+}
+check('全部読んだ判定', allRead(14, 14) === true && allRead(13, 14) === false && allRead(0, 0) === false);
+check('全部読んだときの限定会話がある', storySrc.includes('stage17StatueAllRead: ['));
+check('石像の既読は storyFlags に保存される', src.includes('stage17StatueRead${statueIndex + 1}'));
+
+// ---- 宝箱と隠し ----
+check('隠しの金箱は★4上限の対象(hidden-17-road-chest)',
+  isStarCappedChestId('hidden-17-road-chest') === true
+  && capChestEquipRarity('hidden-17-road-chest', 5) === 4);
+check('通常宝箱は★4上限の対象ではない(本線の箱として通常抽選)',
+  isStarCappedChestId('stage17-road-chest') === false);
+check('隠しは spawnHiddenRoomCustom で金箱(kind chest・direct)',
+  src.includes("kind: 'chest', condition: 'direct'") && src.includes('id: STAGE17_HIDDEN_ID'));
+check('通常宝箱を道脇に置く', src.includes('spawnChest(STAGE17_CHEST_POS.x, STAGE17_CHEST_POS.z, false, STAGE17_CHEST_ID)'));
+
+// ---- 静的ピン ----
+check('案内文が発酵の参道を指す', src.includes('発酵の参道：封印の松明を灯すと、腐敗が発酵に変わっていく'));
+check('入場会話に発酵と石像の説明がある', storySrc.includes('腐敗の気配が少しずつ発酵の香りに変わっていく'));
+check('松明は順番にしか灯らない(現行維持)',
+  /if \(Math\.hypot\(dx, dz\) < 3\.6\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(src));
+check('胞子はPoints 1つ・点光源なし',
+  src.includes('new THREE.Points(geo, mat)') && !/buildStage17SporePoints[\s\S]*?PointLight[\s\S]*?spawnStage17StatueSecret/.test(src));
+check('東の壁は隠し入口で3分割される', src.includes('東の壁は隠し部屋の入口(石像の台座の陰)で3つに分ける'));
+check('到達可能性の要所に宝箱と隠し入口が入っている',
+  src.includes('{ x: STAGE17_CHEST_POS.x + 1.4, z: STAGE17_CHEST_POS.z }')
+  && src.includes('{ x: halfW - 1.6, z: hiddenZ }'));
+check('半分点火で発酵のトーストが出る', src.includes('腐敗のにおいが、発酵の香りに変わってきた'));
+check('決戦の間には発酵の演出を持ち込まない', src.includes('発酵の演出も決戦の間には持ち込まない'));
+check('確認用の getStage17Debug がある', src.includes('window.getStage17Debug = getStage17Debug')
+  || src.includes('(window as any).getStage17Debug = getStage17Debug'));
+check('敵の配置は現行維持(くされおにぎり/くさりたまご/プール)',
+  src.includes('spawnEnemy(0, 17, [rottenOnigiri]') && src.includes('spawnEnemy(0, 1, [rottenEgg]'));
+
+console.log(`\n結果: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

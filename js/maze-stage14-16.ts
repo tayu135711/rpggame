@@ -105,12 +105,12 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     villageWall: 0x2e4a34, villageFloor: 0x1d2f24,
     wall: 0x2e4a34, floor: 0x1d2f24, bossWall: 0x1d3325, bossFloor: 0x121f16,
     glow: 0x7fe07a, rock: 0x3a4a3a,
-    introGuide: '最終決戦の間：決戦ロードへ進もう',
-    floorGuide: '決戦ロード：封印の松明を灯しながら、まっすぐ決戦の間へ',
+    introGuide: '最終決戦の間：発酵の参道へ進もう',
+    floorGuide: '発酵の参道：封印の松明を灯すと、腐敗が発酵に変わっていく。まっすぐ決戦の間へ',
     bossGuide: '最終決戦：菌王ビブリオ大王に 立ちむかおう',
     gateLabel: '決戦の間へ すすみますか？',
     gateDesc: '封印の奥で、菌王ビブリオ大王が 目覚めようとしている場所だ',
-    mapLabel: 'ステージ17 （決戦ロード）',
+    mapLabel: 'ステージ17 （発酵の参道）',
     secretMessage: 'カビの かげに かくれていた 箱を みつけた！',
     roomCount: 1,
   },
@@ -4107,6 +4107,242 @@ const STAGE17_ROAD_HALF_LENGTH = 35;  // 道の半分の長さ(入口 z=+33、�
 let stage17SealingTorches: { group: any; z: number; lit: boolean }[] = [];
 let stage17TorchToastStage = 0; // 0=未表示 1=最初の点火を表示済み 2=全点火を表示済み
 
+/* ---------------------------------------------------------
+   ステージ17刷新「発酵の参道」(2026/12/13 追加)
+   決戦ロード(一本道)の性格は維持し、封印の松明が灯るたびに
+   参道全体が「腐敗から発酵へ」変わる全域演出を主役にする。
+   ・胞子・泡の粒子(THREE.Points 1つ、点光源なし)が収まり、
+     カビの海・霧・背景・光の色が緑の腐敗色から暖かい発酵色へ移る。
+   ・歴代ボスの石像は調べると回想会話(3択)が出る。全部読むと限定会話。
+   ・隠し1か所: 石像の台座の陰のひび割れ壁の奥に金の宝箱(★4上限)。
+   ・通常宝箱1つを道脇に置く。判定・順番・敵・数値は現行のまま。
+--------------------------------------------------------- */
+/** 隠し部屋の入口がある東の壁の位置(石像の台座の陰) */
+const STAGE17_HIDDEN_Z = -9.6; // 石像(z=-7.75)の台座の陰。石像の調べ判定と重ならない位置
+/** 通常宝箱の位置(西の道脇、石像と石像のあいだ) */
+const STAGE17_CHEST_POS = { x: -3.7, z: -0.5 };
+const STAGE17_CHEST_ID = 'stage17-road-chest';
+const STAGE17_HIDDEN_ID = 'hidden-17-road';
+
+/** 松明の点火数から発酵の進み具合(0〜1)を出す(純粋関数) */
+function stage17FermentationProgress(lit: number, total: number): number {
+  if (!(total > 0)) return 0;
+  return Math.max(0, Math.min(1, lit / total));
+}
+
+/** 2色を混ぜる(純粋関数) */
+function stage17LerpColor(a: number, b: number, t: number): number {
+  const k = Math.max(0, Math.min(1, t));
+  const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+  const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+  const r = Math.round(ar + (br - ar) * k);
+  const g = Math.round(ag + (bg - ag) * k);
+  const bl = Math.round(ab + (bb - ab) * k);
+  return (r << 16) | (g << 8) | bl;
+}
+
+/**
+ * 発酵の進み具合に応じた場の色(純粋関数)。
+ * 0=腐敗(緑のカビ色)、1=発酵(麹・味噌のような暖かい色)。
+ */
+function stage17FermentationPalette(progress: number): {
+  sea: number; fog: number; bg: number; spore: number;
+  hemi: number; sun: number; sporeOpacity: number;
+} {
+  const k = Math.max(0, Math.min(1, progress));
+  return {
+    sea: stage17LerpColor(0x1d3325, 0x4a3a1e, k),
+    fog: stage17LerpColor(0x14231a, 0x2a2114, k),
+    bg: stage17LerpColor(0x0a140d, 0x171008, k),
+    spore: stage17LerpColor(0x7fe07a, 0xffd98a, k),
+    hemi: 0.76 + 0.16 * k,
+    sun: 0.4 + 0.14 * k,
+    sporeOpacity: 0.85 - 0.4 * k,
+  };
+}
+
+/** 石像の回想会話(真面目／普通／面白の3択。数値・解放条件は変えない) */
+function stage17StatueDialogue(bossName: string, statueIndex: number): any[] {
+  const memories = [
+    'あの戦いの熱は、今もこの参道に残っている気がする。',
+    '倒した相手の石像が並ぶ道は、思ったより静かだ。',
+    'ここまで来た道のりが、石になって見守っている。',
+    '食べ物への恨みも、思い出も、全部ここに集まっている。',
+  ];
+  const memory = memories[Math.abs(statueIndex) % memories.length];
+  return [
+    `石像の台座に「${bossName}」と刻まれていた。${memory}`,
+    {
+      choiceTitle: '石像への へんじ',
+      choicePrompt: 'なんて返事する？',
+      choice: [
+        { label: 'ここまで来られたよ', tone: 'serious', lines: [
+          { name: 'あなた', text: 'ここまで来られたよ。あの戦いも、無駄じゃなかった。' },
+          { name: '桜餅', text: 'うん。みんなの思い出が、背中を押してくれてるね。' },
+        ]},
+        { label: 'なつかしいな', tone: 'normal', lines: [
+          { name: 'あなた', text: 'なつかしいな。あのときは必死だった。' },
+          { name: '桜餅', text: 'ふふ、今は頼もしい顔してるよ。' },
+        ]},
+        { label: '石になっても強そう', tone: 'funny', lines: [
+          { name: 'あなた', text: '石になっても強そうだね。' },
+          { name: '桜餅', text: 'もう、戦う気まんまんじゃない。……でも、その意気だよ。' },
+        ]},
+      ],
+    },
+  ];
+}
+
+/** 石像を全部読んだか(純粋関数) */
+function stage17StatuesAllRead(readCount: number, total: number): boolean {
+  return total > 0 && readCount >= total;
+}
+
+interface Stage17FermentState {
+  points: any | null;
+  basePositions: Float32Array | null;
+  seaMats: any[];
+  shown: number;
+  halfToastShown: boolean;
+  statueTotal: number;
+}
+let stage17Ferment: Stage17FermentState = {
+  points: null, basePositions: null, seaMats: [], shown: 0,
+  halfToastShown: false, statueTotal: 0,
+};
+let stage17HiddenRoom: any = null;
+
+function resetStage17Fermentation(): void {
+  stage17Ferment = {
+    points: null, basePositions: null, seaMats: [], shown: 0,
+    halfToastShown: false, statueTotal: 0,
+  };
+  stage17HiddenRoom = null;
+}
+
+/** 発酵の色を場へ反映する(霧・背景・光・カビの海・胞子) */
+function applyStage17Fermentation(progress: number): void {
+  const pal = stage17FermentationPalette(progress);
+  stage17Ferment.shown = Math.max(0, Math.min(1, progress));
+  for (const mat of stage17Ferment.seaMats) {
+    if (mat && mat.color) mat.color.setHex(pal.sea);
+  }
+  const sceneRef = (typeof window !== 'undefined') ? (window as any).scene : null;
+  if (sceneRef && sceneRef.fog && sceneRef.fog.color) sceneRef.fog.color.setHex(pal.fog);
+  if (sceneRef && sceneRef.background && sceneRef.background.setHex) sceneRef.background.setHex(pal.bg);
+  const hemiRef = (typeof window !== 'undefined') ? (window as any).hemi : null;
+  const sunRef = (typeof window !== 'undefined') ? (window as any).sun : null;
+  if (hemiRef) hemiRef.intensity = pal.hemi;
+  if (sunRef) sunRef.intensity = pal.sun;
+  const pts = stage17Ferment.points;
+  if (pts && pts.material) {
+    pts.material.color.setHex(pal.spore);
+    pts.material.opacity = pal.sporeOpacity;
+  }
+}
+
+/**
+ * 胞子・泡の粒子を作る(THREE.Points 1つ、点光源なし)。
+ * 道の両側のカビの海と道の上に漂い、隠し壁の台座へ集まる流れも含める
+ * (手がかり1段階目: 遠くで胞子の粒子が台座に集まる)。
+ */
+function buildStage17SporePoints(halfW: number, halfL: number): void {
+  const positions: number[] = [];
+  // 参道全体に漂う胞子
+  for (let i = 0; i < 380; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const overRoad = Math.random() < 0.35;
+    const x = overRoad ? (Math.random() * 2 - 1) * halfW
+      : side * (halfW + 0.5 + Math.random() * 11);
+    positions.push(x, 0.2 + Math.random() * 2.8, (Math.random() * 2 - 1) * halfL);
+  }
+  // 隠し壁の台座へ吸い込まれる流れ
+  for (let i = 0; i < 48; i++) {
+    const t = i / 48;
+    positions.push(
+      2.2 + t * (halfW + 0.25 - 2.2) + (Math.random() - 0.5) * 0.5,
+      0.3 + Math.random() * 1.4,
+      STAGE17_HIDDEN_Z + (Math.random() - 0.5) * (2.4 - t * 1.8),
+    );
+  }
+  const geo = new THREE.BufferGeometry();
+  const arr = new Float32Array(positions);
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const pal = stage17FermentationPalette(0);
+  const mat = new THREE.PointsMaterial({
+    color: pal.spore, size: 0.18, transparent: true, opacity: pal.sporeOpacity,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geo, mat);
+  if (window.scene) window.scene.add(points);
+  stageDecorations.push(points);
+  stage17Ferment.points = points;
+  stage17Ferment.basePositions = new Float32Array(arr);
+}
+
+/** 石像の回想会話を調べられる形で置く(小さな光の目印、点光源なし) */
+function spawnStage17StatueSecret(x: number, z: number, bossName: string, statueIndex: number): void {
+  const group = new THREE.Group();
+  const sparkle = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.11, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.9 }),
+  );
+  sparkle.position.y = 0.72;
+  group.add(sparkle);
+  group.position.set(x, 0, z);
+  group.userData.sparkle = sparkle;
+  group.userData.bobTime = statueIndex * 0.7;
+  if (window.scene) window.scene.add(group);
+  stageDecorations.push(group);
+  const flag = `stage17StatueRead${statueIndex + 1}`;
+  stageSecrets.push({
+    x, z, mesh: group, resolved: false, kind: 'dialogue',
+    id: `stage17-statue-${statueIndex + 1}`,
+    lines: stage17StatueDialogue(bossName, statueIndex),
+    onReveal: () => {
+      const flags = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
+      if (!flags || flags[flag]) return;
+      flags[flag] = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      let read = 0;
+      for (let i = 0; i < stage17Ferment.statueTotal; i++) {
+        if (flags[`stage17StatueRead${i + 1}`]) read++;
+      }
+      if (stage17StatuesAllRead(read, stage17Ferment.statueTotal)
+        && typeof showDialogueOnce === 'function'
+        && typeof STORY !== 'undefined' && (STORY as any).stage17StatueAllRead) {
+        showDialogueOnce('stage17StatueAllRead', (STORY as any).stage17StatueAllRead);
+      } else if (typeof window.showToast === 'function') {
+        window.showToast(`石像の回想を 読んだ（${read}/${stage17Ferment.statueTotal}）`);
+      }
+    },
+  } as any);
+}
+
+/** e2e・確認用の状態公開 */
+function getStage17Debug(): any {
+  const lit = stage17SealingTorches.filter((t) => t.lit).length;
+  const flags = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
+  let statueRead = 0;
+  for (let i = 0; i < stage17Ferment.statueTotal; i++) {
+    if (flags && flags[`stage17StatueRead${i + 1}`]) statueRead++;
+  }
+  return {
+    litTorches: lit,
+    totalTorches: stage17SealingTorches.length,
+    progress: stage17FermentationProgress(lit, stage17SealingTorches.length),
+    shownProgress: stage17Ferment.shown,
+    sporeParticles: stage17Ferment.basePositions ? stage17Ferment.basePositions.length / 3 : 0,
+    statueRead,
+    statueTotal: stage17Ferment.statueTotal,
+    chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
+      ? chests.map((ch: any) => ch && ch.id) : [],
+    hiddenBroken: !!(stage17HiddenRoom && stage17HiddenRoom.broken),
+    hiddenPos: { x: STAGE17_ROAD_HALF_WIDTH + 0.25, z: STAGE17_HIDDEN_Z },
+  };
+}
+(window as any).getStage17Debug = getStage17Debug;
+
 /** 封印の松明を1本置く。最初は消えていて、updateStage17SealingTorches が順番に灯す */
 function spawnStage17SealingTorch(x: number, z: number): void {
   const torch = buildTorch();
@@ -4133,6 +4369,12 @@ function lightStage17SealingTorch(entry: { group: any; z: number; lit: boolean }
     } else if (stage17TorchToastStage === 1 && stage17SealingTorches.every((t) => t.lit)) {
       stage17TorchToastStage = 2;
       window.showToast('すべての封印の松明が 灯った……！ 決戦の間は もうすぐだ');
+    } else if (!stage17Ferment.halfToastShown
+      && stage17FermentationProgress(
+        stage17SealingTorches.filter((t) => t.lit).length,
+        stage17SealingTorches.length) >= 0.5) {
+      stage17Ferment.halfToastShown = true;
+      window.showToast('腐敗のにおいが、発酵の香りに変わってきた……');
     }
   }
 }
@@ -4162,6 +4404,25 @@ function updateStage17SealingTorches(): void {
     const dz = p.position.z - entry.z;
     if (Math.hypot(dx, dz) < 3.6) lightStage17SealingTorch(entry);
     break;
+  }
+  // 発酵の全域演出: 点火数に応じて場の色をなめらかに移し、胞子を漂わせる
+  const litCount = stage17SealingTorches.filter((t) => t.lit).length;
+  const target = stage17FermentationProgress(litCount, stage17SealingTorches.length);
+  const shown = stage17Ferment.shown + (target - stage17Ferment.shown) * 0.04;
+  if (Math.abs(shown - stage17Ferment.shown) > 0.0005 || Math.abs(target - shown) > 0.001) {
+    applyStage17Fermentation(Math.abs(target - shown) <= 0.001 ? target : shown);
+  }
+  const pts = stage17Ferment.points;
+  const base = stage17Ferment.basePositions;
+  if (pts && base && pts.geometry && pts.geometry.attributes.position) {
+    const attr = pts.geometry.attributes.position;
+    const arr = attr.array as Float32Array;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] = base[i]! + Math.sin(t0 * 0.6 + i) * 0.25;
+      arr[i + 1] = base[i + 1]! + Math.sin(t0 * 0.9 + i * 0.7) * 0.3;
+      arr[i + 2] = base[i + 2]!;
+    }
+    attr.needsUpdate = true;
   }
 }
 (window as any).updateStage17SealingTorches = updateStage17SealingTorches;
@@ -4283,6 +4544,7 @@ function setupStage17Road(): void {
     clearStageObjects();
     stage17SealingTorches = [];
     stage17TorchToastStage = 0;
+    resetStage17Fermentation();
     applyStageMazeSize(17);
     setupMazeFloor();
     setLateStageAtmosphere(17);
@@ -4295,12 +4557,21 @@ function setupStage17Road(): void {
     const roadLen = halfL * 2 + 5;
     // 道の両側と両端の壁(端の壁の向こうには出られない)
     addWallSegment(-halfW - 0.25, 0, WALL_THICKNESS, roadLen);
-    addWallSegment(halfW + 0.25, 0, WALL_THICKNESS, roadLen);
+    // 東の壁は隠し部屋の入口(石像の台座の陰)で3つに分ける。
+    // 真ん中の4の区間をひび割れ壁に置き換える(spawnHiddenRoomCustom)。
+    const hiddenZ = STAGE17_HIDDEN_Z;
+    const wallEnd = roadLen / 2;
+    addWallSegment(halfW + 0.25, (wallEnd + hiddenZ + 2) / 2,
+      WALL_THICKNESS, wallEnd - (hiddenZ + 2));
+    addWallSegment(halfW + 0.25, hiddenZ, WALL_THICKNESS, 4);
+    addWallSegment(halfW + 0.25, ((hiddenZ - 2) - wallEnd) / 2,
+      WALL_THICKNESS, (hiddenZ - 2) + wallEnd);
     addWallSegment(0, halfL + 2.5, halfW * 2 + 1, WALL_THICKNESS);
     addWallSegment(0, -halfL - 2.5, halfW * 2 + 1, WALL_THICKNESS);
 
     // 両側のカビの海(歩けない。見た目だけの面+光るキノコ)
     const seaMat = new THREE.MeshStandardMaterial({ color: t.bossWall, roughness: 1, flatShading: true });
+    stage17Ferment.seaMats.push(seaMat); // 発酵の進みで色が移る
     [-1, 1].forEach((side) => {
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(27, roadLen + 6), seaMat);
       sea.rotation.x = -Math.PI / 2;
@@ -4328,12 +4599,52 @@ function setupStage17Road(): void {
     // 歴代ボスの石像を両脇に交互に並べる(ステージ1〜16のボス。思い出ロード)
     const statueGroups: any[] = [];
     const bossStages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16];
+    stage17Ferment.statueTotal = bossStages.length;
     bossStages.forEach((stageNo, i) => {
       const idx = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined;
       if (typeof idx !== 'number') return;
       const side = i % 2 === 0 ? -1 : 1;
-      statueGroups.push(buildStage17BossStatue(idx, side * (halfW - 1.2), 26 - i * 3.75));
+      const statueZ = 26 - i * 3.75;
+      statueGroups.push(buildStage17BossStatue(idx, side * (halfW - 1.2), statueZ));
+      // 石像の回想会話(調べると3択。読まなくても進行に影響なし)
+      const bossName = (ENEMY_TYPES[idx] && ENEMY_TYPES[idx].name) || '歴代ボス';
+      spawnStage17StatueSecret(side * (halfW - 2.2), statueZ, bossName, i);
     });
+
+    // 通常宝箱1つ(西の道脇)。現行の参道には宝箱が無かったため新設し、
+    // 隠しの金箱と合わせて宝箱は通常1＋隠し1にする(報告に明記)。
+    if (!(typeof openedChestIds !== 'undefined' && openedChestIds.has(STAGE17_CHEST_ID))) {
+      spawnChest(STAGE17_CHEST_POS.x, STAGE17_CHEST_POS.z, false, STAGE17_CHEST_ID);
+    }
+
+    // 隠し1か所: 石像の台座の陰のひび割れ壁の奥に金の宝箱(★4上限)。
+    // 手がかりは3段階(胞子が台座に集まる→近づくと音とひび→Zで壊す)。
+    // 奥の小部屋は既存の壁で囲む(奥と両脇を先に建てる)。
+    addWallSegment(halfW + 4.5, hiddenZ, WALL_THICKNESS, 4.5);
+    addWallSegment(halfW + 2.375, hiddenZ - 2, 4.75, WALL_THICKNESS);
+    addWallSegment(halfW + 2.375, hiddenZ + 2, 4.75, WALL_THICKNESS);
+    const alcoveFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.75, 4.5),
+      new THREE.MeshStandardMaterial({ color: t.floor, roughness: 1, flatShading: true }),
+    );
+    alcoveFloor.rotation.x = -Math.PI / 2;
+    alcoveFloor.position.set(halfW + 2.375, 0.03, hiddenZ);
+    alcoveFloor.receiveShadow = true;
+    if (window.scene) window.scene.add(alcoveFloor);
+    stageDecorations.push(alcoveFloor);
+    if (typeof spawnHiddenRoomCustom === 'function') {
+      stage17HiddenRoom = spawnHiddenRoomCustom({
+        id: STAGE17_HIDDEN_ID, stageNo: 17, floorIdx: 0,
+        kind: 'chest', condition: 'direct',
+        wallX: halfW + 0.25, wallZ: hiddenZ, axis: 'z', dir: 'E',
+        roomX: halfW + 2.5, roomZ: hiddenZ,
+        existingWall: { cx: halfW + 0.25, cz: hiddenZ, length: 4 },
+      });
+    }
+
+    // 胞子・泡の粒子(発酵の全域演出。点光源なし)
+    buildStage17SporePoints(halfW, halfL);
+    applyStage17Fermentation(0);
 
     // プレイヤーは入口(南)から、門(-z方向)を向いて始める
     player.position.set(0, 0, halfL - 2);
@@ -4360,6 +4671,8 @@ function setupStage17Road(): void {
     eventPropKeyPoints = [
       { x: 0, z: halfL - 2 }, { x: 0, z: 20 }, { x: 0, z: 10 }, { x: 0, z: 0 },
       { x: 0, z: -10 }, { x: 0, z: -20 }, { x: 0, z: -27 }, { x: 0, z: -33 },
+      { x: STAGE17_CHEST_POS.x + 1.4, z: STAGE17_CHEST_POS.z },
+      { x: halfW - 1.6, z: hiddenZ },
     ];
     addPropObstaclesFor(statueGroups); // 石像(台座)
   });
@@ -5648,6 +5961,7 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
   withSeededRandom(t.bossSeed, () => {
     clearStageObjects();
     stage17SealingTorches = []; // 決戦ロードの松明の状態は、ボスの間では使わない
+    resetStage17Fermentation(); // 発酵の演出も決戦の間には持ち込まない
     applyStageMazeSize(no);
     setupMazeFloor();
     setLateStageAtmosphere(no);

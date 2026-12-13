@@ -1937,6 +1937,11 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
 
     type Cand = { node: any; vol: number; role: string; c: any };
     const cands: Cand[] = [];
+    // 顔の飾り(目・頬・王冠など)。単独では動かさず、頭(top部品)と一緒に動かす。
+    // 2026/12/13 修正: キーンとひめのように頭が高い位置にあるモデルでは、目の
+    // relY が 0.9 を超え relZ も小さいため除外条件をすり抜け、目だけが top 部品
+    // として頭と別々に振れて「目と体がずれる」見た目になっていた。
+    const faceDecor: { node: any; c: any }[] = [];
     let largest: any = null; let largestVol = 0;
     (mesh as any).traverse((o: any) => {
       if (!o || !o.isMesh || !o.geometry) return;
@@ -1954,8 +1959,9 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
       const relY = size.y > 0 ? (c.y - modelBox.min.y) / size.y : 0.5;
       const relX = size.x > 0 ? (c.x - center.x) / size.x : 0;
       const relZ = size.z > 0 ? (c.z - center.z) / size.z : 0;
-      // 顔の飾り(目・頬など): 前面の顔の高さにある小さな部品は動かさない
-      if (vol / modelVol < 0.04 && relY > 0.5 && relY < 0.9 && relZ > 0.18) return;
+      // 顔の飾り(目・頬など): 前面の上部にある小さな部品は単独では動かさない
+      // (頭の部品へ付け替えて一緒に動かす。付け先が無ければそのまま置く)
+      if (vol / modelVol < 0.04 && relY > 0.5 && relZ > 0.08) { faceDecor.push({ node: o, c }); return; }
       // 腕のような細長い部品は体積が小さいので、長さでも拾う
       const longest = Math.max(s.x, s.y, s.z);
       if (vol / modelVol > 0.45) return;
@@ -1969,6 +1975,7 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
       cands.push({ node: o, vol, role, c });
     });
     cands.sort((a, b) => b.vol - a.vol);
+    let faceDecorAttached = false;
     for (const cand of cands) {
       if (parts.length >= 8) break;
       if (cand.node === largest) continue;
@@ -1980,6 +1987,21 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
       pivot.position.copy(parent.worldToLocal(attachWorld.clone()));
       parent.add(pivot);
       pivot.attach(cand.node);
+      // 頭(top)部品には、頭の範囲内にある顔の飾りを付け替えて一緒に動かす。
+      // 範囲は頭の外接箱を少し広げたもの(王冠など頭の少し上の飾りも含める)。
+      if (cand.role === 'top' && !faceDecorAttached && faceDecor.length) {
+        faceDecorAttached = true;
+        try {
+          const headBox = new THREE.Box3().setFromObject(cand.node);
+          // 横と上(王冠・帽子)は広げるが、下はほとんど広げない(胸の宝石などを巻き込まない)
+          headBox.min.x -= size.x * 0.12; headBox.max.x += size.x * 0.12;
+          headBox.min.z -= size.z * 0.12; headBox.max.z += size.z * 0.12;
+          headBox.min.y -= size.y * 0.04; headBox.max.y += size.y * 0.14;
+          for (const decor of faceDecor) {
+            if (decor.node !== cand.node && headBox.containsPoint(decor.c)) pivot.attach(decor.node);
+          }
+        } catch (e) { /* 付け替えに失敗しても飾りは元の位置に残る */ }
+      }
       addPart(pivot, cand.role);
     }
   } catch (e) { /* 登録に失敗しても全身の動きで戦闘は続ける */ }

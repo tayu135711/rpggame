@@ -1318,17 +1318,22 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   mouth.rotation.x = Math.PI;
   headGroup.add(mouth);
 
-  // 麦わら帽子 (2026/09/03 修正: hatless指定時は頭装備との二重表示を避けるためスキップ)
-  if (!opts?.hatless) {
+  // 麦わら帽子 (2026/12/13 修正: 頭装備で帽子を外すと丸い地肌頭になってタケオらしくないため、
+  // hatless指定でも麦わら帽子は残し、装備の帽子はその上に重ねて載せる。attachEquipmentVisuals側が
+  // userData.equipSignatureHead を見て載せる位置を決める)
+  {
+    const signatureHat = new THREE.Group();
+    signatureHat.userData.isSignatureHeadwear = true;
+    headGroup.add(signatureHat);
     // つば (24分割で美しく滑らかに)
     const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.045, 24), hatMat);
     hatBrim.position.y = 0.58;
-    headGroup.add(hatBrim);
+    signatureHat.add(hatBrim);
 
     // 頭頂部 (少し丸みを帯びた円筒)
     const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.24, 20), hatMat);
     hatTop.position.y = 0.72;
-    headGroup.add(hatTop);
+    signatureHat.add(hatTop);
 
     // 濃赤のリボンバンド
     const hatBand = new THREE.Mesh(
@@ -1337,7 +1342,8 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
     );
     hatBand.rotation.x = Math.PI / 2;
     hatBand.position.y = 0.61;
-    headGroup.add(hatBand);
+    signatureHat.add(hatBand);
+    for (const o of signatureHat.children) o.userData.isSignatureHeadwear = true; signatureHat.userData.isSignatureHeadwear = true;
   }
 
   // 6. 愛用の釣り竿 (リール金具付きで本格的に)
@@ -1385,6 +1391,10 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   g.userData.weaponMesh = rodGroup;
   g.userData.weaponKind = 'fishingRod';
   g.userData.isMuscularTakeo = muscular; // 2026/12/03 追加: ムキムキ版の目印(ログインボーナスのポートレート用)
+  // 2026/12/13 追加: 頭装備は麦わら帽子の上に少し傾けて重ねる(帽子自体は特徴として残す)。
+  // 釣り竿は頭アンカーの推定から外す(回転した竿の箱が頭より高く・横にずれて兜が浮く原因だった)
+  for (const o of rodGroup.children) o.userData.equipAnchorIgnore = true; rodGroup.userData.equipAnchorIgnore = true;
+  g.userData.equipSignatureHead = { x: 0, y: 2.0, z: 0, scale: 0.85, tiltZ: -0.1 };
 
   // まばたきヘルパー
   g.userData.setBlink = (blink: boolean) => {
@@ -1721,10 +1731,14 @@ function buildSweetPotatoNPC() {
   mouth.rotation.x = Math.PI;
   headGroup.add(mouth);
 
+  // 2026/12/13 追加: 葉っぱの髪とリボンは特徴として残し、頭装備は葉っぱの脇に傾けて載せる
+  const signatureHead = new THREE.Group();
+  signatureHead.userData.isSignatureHeadwear = true;
+  headGroup.add(signatureHead);
   // 葉っぱの茎 (自然なディテール)
   const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.1, 8), stem);
-  stemMesh.position.set(0, 0.67, 0.05);
-  headGroup.add(stemMesh);
+  stemMesh.position.set(0, 0.80, 0.05);
+  signatureHead.add(stemMesh);
 
   // 葉っぱの髪 (3枚。中央が少し大きく)
   [-0.16, 0, 0.16].forEach((ex, i) => {
@@ -1733,36 +1747,36 @@ function buildSweetPotatoNPC() {
       new THREE.ConeGeometry(isMid ? 0.09 : 0.075, isMid ? 0.25 : 0.21, 12),
       leaf
     );
-    leafMesh.position.set(ex, 0.71 + (isMid ? 0.04 : 0), 0.05);
+    leafMesh.position.set(ex, 0.86 + (isMid ? 0.04 : 0), 0.05);
     leafMesh.rotation.z = ex * -1.0;
     leafMesh.rotation.x = -0.2;
-    headGroup.add(leafMesh);
+    signatureHead.add(leafMesh);
   });
 
   // 6. リボン (中央結び目 + ふんわり羽根 + 垂れ下がる2本の足)
   const ribbonCenter = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), ribbon);
-  ribbonCenter.position.set(-0.22, 0.63, 0.16);
-  headGroup.add(ribbonCenter);
+  ribbonCenter.position.set(-0.37, 0.72, 0.24);
+  signatureHead.add(ribbonCenter);
 
   [-1, 1].forEach(side => {
     const wing = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.11, 12), ribbon);
-    wing.position.set(-0.22 + side * 0.08, 0.63, 0.16);
+    wing.position.set(-0.37 + side * 0.08, 0.72, 0.24);
     wing.rotation.z = side * 1.0;
-    headGroup.add(wing);
+    signatureHead.add(wing);
   });
 
   // リボンの垂れ足 (2本)
   const ribbonTailL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.11, 8), ribbon);
-  ribbonTailL.position.set(-0.25, 0.55, 0.17);
+  ribbonTailL.position.set(-0.40, 0.63, 0.25);
   ribbonTailL.rotation.z = 0.35;
   ribbonTailL.rotation.x = 0.15;
-  headGroup.add(ribbonTailL);
+  signatureHead.add(ribbonTailL);
 
   const ribbonTailR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.11, 8), ribbon);
-  ribbonTailR.position.set(-0.19, 0.55, 0.17);
+  ribbonTailR.position.set(-0.34, 0.63, 0.25);
   ribbonTailR.rotation.z = -0.3;
   ribbonTailR.rotation.x = 0.15;
-  headGroup.add(ribbonTailR);
+  signatureHead.add(ribbonTailR);
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
   g.userData.headGroup = headGroup;
@@ -1776,6 +1790,8 @@ function buildSweetPotatoNPC() {
   g.userData.mouth     = mouth;
   g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
+  for (const o of signatureHead.children) o.userData.isSignatureHeadwear = true; signatureHead.userData.isSignatureHeadwear = true;
+  g.userData.equipSignatureHead = { x: 0.30, y: 1.42, z: 0.04, scale: 0.8, tiltZ: -0.24 };
 
   // まばたきヘルパー
   g.userData.setBlink = (blink: boolean) => {

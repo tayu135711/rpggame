@@ -207,7 +207,7 @@ try {
   async function ensureInStage(stageNo) {
     for (let attempt = 0; attempt < 4; attempt++) {
       // ステージ入場もページ内で完結させる (外側の evaluate 往復を減らす)
-      const ok = await page.evaluate(async (n) => {
+      const ok = await Promise.race([page.evaluate(async (n) => {
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
         const clearEnemies = () => { const es = G('enemies'); if (Array.isArray(es)) es.length = 0; };
@@ -252,7 +252,7 @@ try {
           await sleep(500);
         }
         return G('currentStageNo') === n && !!window.player;
-      }, stageNo).catch(() => false);
+      }, stageNo).catch(() => false), sleep(240000).then(() => false)]);
       if (ok) return true;
       const status = await Promise.race([bootInPage(90000), sleep(150000).then(() => 'timeout')]);
       logLine('  [reboot] ' + status);

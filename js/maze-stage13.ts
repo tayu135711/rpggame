@@ -11,6 +11,218 @@ const STAGE13_F1_SEED      = 1300200;
 const STAGE13_BOSS_SEED    = 1300300;
 const STAGE13_BOSS_TYPE_IDX = 42;
 
+/* ---------------------------------------------------------
+   2026/12/13 追加(ステージ13刷新・主役ギミック):
+   「焼きいもの香りの回廊」。迷宮全体が焼きいも屋台の香りに満ち、
+   香りの筋(湯気の粒子)が本線の道筋をほのかに示す。枝にそれる
+   香りの先には記憶のかけら3つがあり、そろえると祭壇前の
+   記憶の扉が開いて限定会話と隠し報酬(金の宝箱・★4上限)が出る。
+   香りは案内だけで、たどらなくても本線は通れる(失敗要素なし)。
+   ふしぎな渦(ランダムワープ)とは併存する。粒子は点光源を持たない
+   (THREE.Points 1つで描く。重さ対策)。
+--------------------------------------------------------- */
+const STAGE13_FRAGMENT_FLAGS: string[] = [
+  'stage13MemoryFragment1', 'stage13MemoryFragment2', 'stage13MemoryFragment3',
+];
+const STAGE13_MEMORY_DOOR_CHEST_ID = 'hidden-13-memory-door-chest';
+
+interface Stage13ScentParticle {
+  ax: number; az: number; bx: number; bz: number;
+  phase: number; speed: number; y: number;
+}
+let stage13ScentParticles: Stage13ScentParticle[] = [];
+let stage13ScentPoints: any = null;
+let stage13ScentTime = 0;
+let stage13MemoryDoorPanel: any = null;
+let stage13MemoryDoorCell: { r: number; c: number } | null = null;
+
+/** 集めた記憶のかけらの数 (純粋関数寄り。storyFlags を読むだけ) */
+function stage13FragmentCount(): number {
+  if (typeof storyFlags === 'undefined' || !storyFlags) return 0;
+  return STAGE13_FRAGMENT_FLAGS.filter(f => !!storyFlags[f]).length;
+}
+
+/** 本線(入口→ボスの門)のセル列。入口セルを含む (純粋関数) */
+function stage13MainPathCells(grid: any[][], bossCell: { r: number; c: number }): Array<{ r: number; c: number }> {
+  const path = (typeof mazeFindPath === 'function') ? mazeFindPath(grid, 0, 0, bossCell.r, bossCell.c) : [];
+  return [{ r: 0, c: 0 }, ...path];
+}
+
+/** 枝の香りのセル列(入口→かけら のうち本線に無いセルだけ) (純粋関数) */
+function stage13BranchCells(grid: any[][], mainPath: Array<{ r: number; c: number }>, target: { r: number; c: number }): Array<{ r: number; c: number }> {
+  const mainSet = new Set(mainPath.map(p => `${p.r},${p.c}`));
+  const path = (typeof mazeFindPath === 'function') ? mazeFindPath(grid, 0, 0, target.r, target.c) : [];
+  return path.filter(p => !mainSet.has(`${p.r},${p.c}`));
+}
+
+/** 香りの粒子の柔らかい丸テクスチャ(プロシージャル生成・外部画像なし) */
+function stage13ScentTexture(): any {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * 香りの粒子を置く。本線は暖かい橙、枝は淡い桃色、隠し部屋の壁へ
+ * 吸い込まれる粒子は白っぽい色(手がかり1段階目の補強)。
+ * segments は [ax,az,bx,bz,colorHex,個数] の列。
+ */
+function buildStage13Scent(segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>): void {
+  stage13ScentParticles = [];
+  stage13ScentPoints = null;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const col = new THREE.Color();
+  for (const seg of segments) {
+    col.setHex(seg.color);
+    for (let i = 0; i < seg.count; i++) {
+      const jitter = () => (Math.random() - 0.5) * 1.1;
+      stage13ScentParticles.push({
+        ax: seg.ax + jitter(), az: seg.az + jitter(),
+        bx: seg.bx + jitter(), bz: seg.bz + jitter(),
+        phase: Math.random(), speed: 0.10 + Math.random() * 0.08,
+        y: 0.65 + Math.random() * 0.8,
+      });
+      positions.push(seg.ax, 1, seg.az);
+      colors.push(col.r, col.g, col.b);
+    }
+  }
+  if (!stage13ScentParticles.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.55, map: stage13ScentTexture(), vertexColors: true,
+    transparent: true, opacity: 0.75, depthWrite: false,
+    blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  });
+  stage13ScentPoints = new THREE.Points(geo, mat);
+  stage13ScentPoints.frustumCulled = false;
+  scene.add(stage13ScentPoints);
+  stageDecorations.push(stage13ScentPoints);
+}
+
+/** 香りの粒子を流す(main.ts から毎フレーム呼ぶ) */
+function updateStage13Scent(dt: number): void {
+  if (!stage13ScentPoints || !stage13ScentParticles.length) return;
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 13) return;
+  stage13ScentTime += dt;
+  const pos = stage13ScentPoints.geometry.attributes.position;
+  for (let i = 0; i < stage13ScentParticles.length; i++) {
+    const p = stage13ScentParticles[i]!;
+    const t = (stage13ScentTime * p.speed + p.phase) % 1;
+    pos.setXYZ(i,
+      p.ax + (p.bx - p.ax) * t,
+      p.y + Math.sin((stage13ScentTime * 1.6 + p.phase * 6.28)) * 0.14 + t * 0.35,
+      p.az + (p.bz - p.az) * t);
+  }
+  pos.needsUpdate = true;
+}
+if (typeof window !== 'undefined') (window as any).updateStage13Scent = updateStage13Scent;
+// 実ブラウザ確認用(表示・数値には影響しない)
+if (typeof window !== 'undefined') {
+  (window as any).getStage13Debug = () => ({
+    scentParticles: stage13ScentParticles.length,
+    fragmentCount: stage13FragmentCount(),
+    doorCell: stage13MemoryDoorCell,
+    chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
+      ? chests.map((c: any) => c && c.id) : [],
+  });
+}
+
+/** 記憶のかけらの見た目(光るかけら。点光源は付けない) */
+function buildStage13FragmentMarker(x: number, z: number): any {
+  const group = new THREE.Group();
+  const shard = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.34, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xffb36b, flatShading: true, roughness: 0.35,
+      emissive: 0xff8a3c, emissiveIntensity: 0.85,
+    })
+  );
+  shard.position.y = 0.95;
+  shard.castShadow = true;
+  group.add(shard);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.55, 0.045, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.8 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.16;
+  group.add(ring);
+  group.position.set(x, 0, z);
+  // updateStageInteractables の上下動アニメーションに乗せる
+  group.userData.sparkle = shard;
+  group.userData.marker = shard;
+  group.userData.bobTime = Math.random() * Math.PI * 2;
+  return group;
+}
+
+/** 祭壇前の記憶の扉(枠＋扉板)。判定は付けない(任意要素・詰み防止) */
+function buildStage13MemoryDoor(x: number, z: number, faceAngle: number, opened: boolean): void {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a3b26, flatShading: true, roughness: 0.8 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xffb36b, flatShading: true, roughness: 0.5,
+    emissive: 0xff8a3c, emissiveIntensity: 0.45,
+  });
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.5, 0.24), woodMat);
+    post.position.set(side * 1.05, 1.25, 0);
+    post.castShadow = true;
+    group.add(post);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), glowMat);
+    lamp.position.set(side * 1.05, 2.62, 0);
+    group.add(lamp);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.26, 0.3), woodMat);
+  lintel.position.y = 2.45;
+  lintel.castShadow = true;
+  group.add(lintel);
+  stage13MemoryDoorPanel = null;
+  if (!opened) {
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(1.85, 2.25, 0.14),
+      new THREE.MeshStandardMaterial({
+        color: 0x9a5a34, flatShading: true, roughness: 0.75,
+        emissive: 0x572a10, emissiveIntensity: 0.35,
+      })
+    );
+    panel.position.set(0, 1.12, 0.42);
+    panel.castShadow = true;
+    group.add(panel);
+    stage13MemoryDoorPanel = panel;
+  }
+  group.position.set(x, 0, z);
+  group.rotation.y = faceAngle;
+  scene.add(group);
+  stageDecorations.push(group);
+}
+
+/** 記憶の扉を開く(かけら3つそろったとき／再訪でそろっているとき) */
+function openStage13MemoryDoor(withDialogue: boolean): void {
+  if (stage13MemoryDoorPanel) {
+    if (scene) scene.remove(stage13MemoryDoorPanel);
+    stage13MemoryDoorPanel = null;
+  }
+  if (stage13MemoryDoorCell) {
+    spawnChest(
+      cellToWorldX(stage13MemoryDoorCell.c), cellToWorldZ(stage13MemoryDoorCell.r),
+      true, STAGE13_MEMORY_DOOR_CHEST_ID, false);
+  }
+  if (withDialogue && typeof showDialogueOnce === 'function'
+      && typeof STORY !== 'undefined' && STORY.stage13MemoryDoorOpen) {
+    showDialogueOnce('stage13MemoryDoorOpen', STORY.stage13MemoryDoorOpen);
+  }
+}
+
 function setSweetPotatoStageGuide(text: string) {
   const el = document.getElementById('stage-guide-hint');
   if (!el) return;
@@ -75,11 +287,16 @@ function setupStage13() {
 function setupStage13Floor1() {
   currentStageNo = 13;
   currentMapMode = 'stage';
-  setSweetPotatoStageGuide('記憶の回廊：光る道をたどって祭壇へ');
+  // 2026/12/13 変更(ステージ13刷新): 案内を主役ギミック「焼きいもの香りの筋」へ
+  setSweetPotatoStageGuide('記憶の回廊：焼きいもの香りの筋をたどって祭壇へ');
   if (typeof playBgm === 'function') playBgm(getStageBgm(13));
 
   withSeededRandom(STAGE13_F1_SEED, () => {
     clearStageObjects();
+    stage13ScentParticles = [];
+    stage13ScentPoints = null;
+    stage13MemoryDoorPanel = null;
+    stage13MemoryDoorCell = null;
     const stageMazeSize = applyStageMazeSize(13);
     setupMazeFloor();
     setSweetPotatoMemoryAtmosphere();
@@ -97,6 +314,11 @@ function setupStage13Floor1() {
     braidMaze(grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
     resetExploration(grid, 'ステージ13 （記憶の回廊）', 0, 0, [bossCell]);
+    // 2026/12/13 追加(ステージ13刷新): 配置台帳を開始し、敵・宝箱・かけら・
+    // 飾り・隠し部屋の入口が重ならないようにする(ステージ8と同じ形)。
+    // ステージ13は TRAP_STAGES の対象のため、台帳開始でわなも置かれる
+    // (見える・避けられる既存仕様。ダメージは最大HP5%・HP1で止まる)。
+    const ledger = beginMazePlacement(grid, cols, rows, bossCell);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -119,15 +341,12 @@ function setupStage13Floor1() {
     // ステージ8帯のパン種族にそろえた(config.ts の STAGE_MOB_TYPE_IDX[13] と一致させること)。
     const pool = stage13EnemyIndices(['メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット', 'プレッツェルの騎士']);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
-    let spawned = 0, guard = 0;
-    while (spawned < 8 && guard++ < 500) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (used.has(key) || !pool.length) continue;
-      used.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), pool);
-      spawned++;
+    // 敵8体(総数は現行維持)。台帳から確保して宝箱・かけら等と重ねない。
+    for (let spawned = 0; spawned < 8 && pool.length; spawned++) {
+      const spot = ledger.pick('enemy', { minDistFromStart: 3, minSeparation: 2 });
+      if (!spot) break;
+      used.add(`${spot.r},${spot.c}`);
+      spawnEnemy(cellToWorldX(spot.c), cellToWorldZ(spot.r), pool);
     }
 
     // 2026/12/03 追加(de): 仲良し2人組(いちごタルト姫＋プレッツェルの騎士)を行き止まりに置く
@@ -142,37 +361,131 @@ function setupStage13Floor1() {
     });
 
     const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
-    if (healCell) spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
-
-    // 記憶の回廊の脇道に、スイートポテトの思い出をしまった隠し箱を1つ置く。
-    // ボス直行の最短ルートには置かず、通常の寄り道探索で見つかる位置にする。
-    let memoryGuard = 0;
-    while (memoryGuard++ < 500) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (used.has(key) || (r === 0 && c === 0) || (r === bossCell.r && c === bossCell.c)) continue;
-      used.add(key);
-      placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {
-        kind: 'chest',
-        id: `stage13-memory-${r}-${c}`,
-        message: '焼きいもの香りがする 思い出の箱をみつけた！',
-      });
-      break;
+    if (healCell) {
+      used.add(`${healCell.r},${healCell.c}`);
+      ledger.claim(healCell.r, healCell.c, 'heal');
+      spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
     }
+
+    // 2026/12/13 変更(ステージ13刷新): 思い出の箱は隠し箱から通常宝箱へ寄せた。
+    // 宝箱の総数は現行維持(この1つ＋記憶の扉の金箱が隠し報酬)。
+    // IDは従来の stage13-memory-<r>-<c> 形式のまま(銀の宝箱)。
+    // 配置セルが従来と変わるため、開封済みセーブでは一度だけ復活しうる。
+    const chestCell = ledger.pick('chest', {
+      bandMin: 0.25, bandMax: 0.9, minOffPath: 1, preferDeadEnd: true, minSeparation: 2,
+    });
+    if (chestCell) {
+      used.add(`${chestCell.r},${chestCell.c}`);
+      spawnChest(cellToWorldX(chestCell.c), cellToWorldZ(chestCell.r), false,
+        `stage13-memory-${chestCell.r}-${chestCell.c}`);
+    }
+
+    // 記憶のかけら3つ。枝の香りの先(本線から外れた行き止まり寄り)に、
+    // 入口からの距離帯を分けて置く。集めた分は再訪で出ない。
+    const fragmentBands: Array<[number, number]> = [[0.12, 0.42], [0.4, 0.68], [0.66, 0.95]];
+    const fragmentCells: Array<{ r: number; c: number }> = [];
+    fragmentBands.forEach(([bandMin, bandMax], i) => {
+      const spot = ledger.pick('secret', {
+        bandMin, bandMax, minOffPath: 1, preferDeadEnd: true,
+        minSeparation: 2, minDistFromStart: 2,
+      });
+      if (!spot) return;
+      used.add(`${spot.r},${spot.c}`);
+      fragmentCells.push(spot);
+      const flag = STAGE13_FRAGMENT_FLAGS[i]!;
+      if (typeof storyFlags !== 'undefined' && storyFlags && storyFlags[flag]) return;
+      const x = cellToWorldX(spot.c), z = cellToWorldZ(spot.r);
+      const mesh = buildStage13FragmentMarker(x, z);
+      scene.add(mesh);
+      stageDecorations.push(mesh);
+      stageSecrets.push({
+        x, z, mesh, resolved: false, kind: 'dialogue',
+        id: `stage13-memory-fragment-${i + 1}`,
+        lines: (typeof STORY !== 'undefined') ? (STORY as any)[`stage13MemoryFragment${i + 1}`] : undefined,
+        onReveal: (secret: any) => {
+          if (typeof storyFlags === 'undefined' || !storyFlags || storyFlags[flag]) return;
+          storyFlags[flag] = true;
+          if (typeof saveGame === 'function') saveGame(false);
+          secret.resolved = true;
+          if (secret.mesh && scene) scene.remove(secret.mesh);
+          const count = stage13FragmentCount();
+          if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+            window.showToast(`記憶のかけらを みつけた！（${count}/3）`);
+          }
+          if (count >= 3) openStage13MemoryDoor(true);
+        },
+      } as any);
+    });
+
+    // 祭壇前の記憶の扉。かけら3つで開き、金の宝箱(★4上限)が出る。
+    // 扉に判定は付けないので、集めなくても祭壇へは進める。
+    const doorCell = ledger.pickNear('secret', bossCell.r, bossCell.c);
+    if (doorCell) {
+      used.add(`${doorCell.r},${doorCell.c}`);
+      stage13MemoryDoorCell = doorCell;
+      const mainPathForFace = stage13MainPathCells(grid, bossCell);
+      const prevCell = mainPathForFace.length > 1 ? mainPathForFace[mainPathForFace.length - 2]! : bossCell;
+      const faceAngle = Math.atan2(
+        cellToWorldX(prevCell.c) - cellToWorldX(doorCell.c),
+        cellToWorldZ(prevCell.r) - cellToWorldZ(doorCell.r));
+      const doorOpened = stage13FragmentCount() >= 3;
+      buildStage13MemoryDoor(cellToWorldX(doorCell.c), cellToWorldZ(doorCell.r), faceAngle, doorOpened);
+      if (doorOpened) openStage13MemoryDoor(false);
+    }
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    const hiddenRoom = (typeof spawnHiddenRoomForGridStage === 'function')
+      ? spawnHiddenRoomForGridStage(13, 0) : null;
+
+    // 香りの筋: 本線は暖かい橙の粒子が祭壇へ流れ、枝は淡い桃色が
+    // かけらへ続く。隠し部屋の壁へ吸い込まれる粒子は手がかりの補強。
+    const mainPath = stage13MainPathCells(grid, bossCell);
+    const scentSegments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }> = [];
+    for (let i = 0; i + 1 < mainPath.length; i++) {
+      const a = mainPath[i]!, b = mainPath[i + 1]!;
+      scentSegments.push({
+        ax: cellToWorldX(a.c), az: cellToWorldZ(a.r),
+        bx: cellToWorldX(b.c), bz: cellToWorldZ(b.r),
+        color: 0xffb36b, count: 3,
+      });
+    }
+    for (const frag of fragmentCells) {
+      const branch = stage13BranchCells(grid, mainPath, frag);
+      // 枝の入口(本線側の分岐点)からかけらまでを結ぶ
+      const fullPath = (typeof mazeFindPath === 'function') ? mazeFindPath(grid, 0, 0, frag.r, frag.c) : [];
+      const branchSet = new Set(branch.map(p => `${p.r},${p.c}`));
+      for (let i = 0; i + 1 < fullPath.length; i++) {
+        const a = fullPath[i]!, b = fullPath[i + 1]!;
+        if (!branchSet.has(`${b.r},${b.c}`)) continue;
+        scentSegments.push({
+          ax: cellToWorldX(a.c), az: cellToWorldZ(a.r),
+          bx: cellToWorldX(b.c), bz: cellToWorldZ(b.r),
+          color: 0xff9ec4, count: 2,
+        });
+      }
+    }
+    if (hiddenRoom && !hiddenRoom.broken) {
+      // 入口セルの中心から、ひび割れた壁へ粒子が吸い込まれる
+      const dv = hiddenRoomDirVector(hiddenRoom.dir);
+      scentSegments.push({
+        ax: hiddenRoom.wallX - dv.dx * CELL * 0.75, az: hiddenRoom.wallZ - dv.dz * CELL * 0.75,
+        bx: hiddenRoom.wallX, bz: hiddenRoom.wallZ,
+        color: 0xfff3d6, count: 8,
+      });
+    }
+    buildStage13Scent(scentSegments);
 
     scatterMazeDecorations(grid, cols, rows,
       // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
       () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(0xd86a80, undefined, { withLight: false }) : buildRockClusterProp(0x574052),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
+    // 松明12本(総数は現行維持)。台帳で確保して配置物と重ねない。
     for (let i = 0; i < 12; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2));
+      const spot = ledger.pick('decor', { minDistFromStart: 1 });
+      if (!spot) break;
+      spawnTorch(cellToWorldX(spot.c) + decorJitterAxis(grid, spot.r, spot.c, 'x', 1.0, 0.2),
+        cellToWorldZ(spot.r) + decorJitterAxis(grid, spot.r, spot.c, 'z', 1.0, 0.2));
     }
-
-    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
-    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(13, 0);
   });
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage13FloorIntro) {
     scopedStoryTimeout(() => showDialogueOnce('stage13FloorIntro', STORY.stage13FloorIntro, () => {

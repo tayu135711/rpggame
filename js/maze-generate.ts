@@ -11545,10 +11545,14 @@ function revealStageSecret(secret: MazeStageSecret): void {
   // 2026/12/09 追加(迷宮再設計 Phase 1): メモ等の会話は読み直せるよう解決済みにしない
   if (secret.kind === 'dialogue') {
     const lines = (secret as any).lines;
+    // 2026/12/13 追加(ステージ13刷新): 会話のあとに一度だけ後処理を走らせる
+    // (記憶のかけらの収集記録など)。onReveal が無い従来のメモは読み直せるまま。
+    const onReveal = (secret as any).onReveal;
     if (Array.isArray(lines) && typeof window.showDialogue === 'function') {
-      window.showDialogue(lines);
+      window.showDialogue(lines, typeof onReveal === 'function' ? () => onReveal(secret) : undefined);
     } else if (typeof window.showToast === 'function') {
       window.showToast(String(secret.message || 'メモが ある'));
+      if (typeof onReveal === 'function') onReveal(secret);
     }
     return;
   }

@@ -2455,11 +2455,21 @@ let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選ん�
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
  * 全員選び終わったら resolveRound() が呼ばれて一斉に実行される。
  */
+// 2026/12/13 修正(最終決戦で「○○の番です」のまま止まる実機バグ):
+// 演出・表示まわりの例外でターン進行そのものが止まらないよう、
+// 表示系の呼び出しは失敗しても握りつぶしてコマンド選択/次ラウンドへ必ず進める。
+// (数値・判定は変えない。例外は console.error に残す)
+function battlePresentationGuard(label: string, fn: () => void): void {
+  try { fn(); } catch (err) { console.error(`[battle] ${label} に失敗(進行は継続)`, err); }
+}
+
 function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string } } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
+  let speed = fighter.spd || 10;
+  battlePresentationGuard('行動順の速さ計算', () => { speed = getSpd(fighter); });
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed: getSpd(fighter), run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent });
+  pendingActions.push({ fighter, speed, run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent });
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -2486,11 +2496,17 @@ function undoLastQueuedAction(): void {
   }
   activeFighter = lastFighter;
 
-  if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
-  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter);
-  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
+  try {
+    if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+    if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter!);
+    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
+  } catch (err) {
+    console.error('[battle] もどる時のモデル表示に失敗(進行は継続)', err);
+  }
   setActionButtons(true);
-  updateCommandUI();
+  try { updateCommandUI(); } catch (err) {
+    console.error('[battle] もどる時のコマンド表示に失敗(進行は継続)', err);
+  }
 }
 
 if (btnCmdBack) {
@@ -2526,11 +2542,15 @@ function startRound(): void {
     const anyRotting = fs.some((f: Fighter) => (f as any).rotting && f.hp > 0);
     const anyActionable = fs.some((f: Fighter) => f.hp > 0 && !(f as any).rotting);
     if (anyRotting && !anyActionable) {
-      battleState.enemies.forEach((en: BattleEnemy) => (window as any).releaseKinKingRot(en));
+      battlePresentationGuard('腐敗の解除', () => {
+        battleState!.enemies.forEach((en: BattleEnemy) => (window as any).releaseKinKingRot(en));
+      });
     }
   }
   // 2026/12/02 追加(技ログ): ラウンド数を数える。OFFなら何もしない。
-  if (typeof window !== 'undefined' && typeof window.skillLogRoundStart === 'function') window.skillLogRoundStart();
+  battlePresentationGuard('ラウンド数の記録', () => {
+    if (typeof window !== 'undefined' && typeof window.skillLogRoundStart === 'function') window.skillLogRoundStart();
+  });
   // 前ラウンドで発動した「ぼうぎょ」の効果はここでリセットする
   // (敵の反撃 → finishEnemyTurn → startRound の順で呼ばれるため、
   //  防御の効果が実際に使われた"後"にリセットされる)
@@ -2545,13 +2565,15 @@ function startRound(): void {
   } else {
     turnQueue = [];
   }
-  if (isCoopBattle() && typeof (window as any).coopOnRoundStart === 'function') {
-    (window as any).coopOnRoundStart();
-  }
+  battlePresentationGuard('協力のラウンド開始', () => {
+    if (isCoopBattle() && typeof (window as any).coopOnRoundStart === 'function') {
+      (window as any).coopOnRoundStart();
+    }
+  });
   // ラウンド開始時は queuedFighters をクリアしておく
   queuedFighters = [];
   // 2026/12/09 追加(みんなと対戦): コマンド選択の制限時間60秒を始める
-  startArenaCommandTimer();
+  battlePresentationGuard('対戦の制限時間', () => startArenaCommandTimer());
   nextActor();
 }
 
@@ -2712,46 +2734,56 @@ function nextActor(): void {
   activeFighter = f;
   battleCurrentActionActor = f.name;
   setBattleActionStatus(`${escapeHtml(f.name)}の番です`); // 2026/12/04 B-1追加確認: 名前は innerHTML に入るのでエスケープする
-  if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+  battlePresentationGuard('味方モデルの表示切り替え', () => {
+    if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+  });
 
   // タケオ(ゲストNPC)は操作させず、自動で通常こうげきを行う (2026/07/28 追加)
   if (f.isGuestNPC) {
-    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle');
+    battlePresentationGuard('ゲストのカメラ切り替え', () => {
+      if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle');
+    });
     if (itemPanel) itemPanel.style.display = 'none';
     if (skillPanel) skillPanel.style.display = 'none';
     setActionButtons(false);
-    // 2026/12/10 追加(ステージ12): 支援役のタケオはおべんとう回復ととくぎも使う
-    if (f.guestSupport) {
-      queueGuestSupportAction(f);
-      return;
-    }
-    // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
-    const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
-    queueAction(f, () => {
-      if (typeof window.executeSingleAttack === 'function') {
-        return window.executeSingleAttack(f, null, guestTarget);
+    try {
+      // 2026/12/10 追加(ステージ12): 支援役のタケオはおべんとう回復ととくぎも使う
+      if (f.guestSupport) {
+        queueGuestSupportAction(f);
+        return;
       }
-    });
+      // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
+      const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
+      queueAction(f, () => {
+        if (typeof window.executeSingleAttack === 'function') {
+          return window.executeSingleAttack(f, null, guestTarget);
+        }
+      });
+    } catch (err) {
+      // ゲストの自動行動を積めなくても、その1体を飛ばして次へ進める(止まらない)
+      console.error('[battle] ゲストの自動行動に失敗(次へ進む)', err);
+      nextActor();
+    }
     return;
   }
 
-  if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
-  // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
-  if (battleJustStarted) {
+  // 2026/12/13 修正: モデル・カメラの表示切り替えが失敗しても、
+  // 「○○の番です」のままボタン無効で止まらないよう必ず有効化まで進める。
+  battlePresentationGuard('コマンド選択の表示切り替え', () => {
+    if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
+    // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
     if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
     battleJustStarted = false;
-  } else {
-    if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
-  }
+  });
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   setActionButtons(true);
-  updateCommandUI();
+  battlePresentationGuard('コマンド表示の更新', () => updateCommandUI());
   // 2026/08/18 追加: 実習中(battleTutorialPracticeActive)にラウンドが進んで
   // ここに戻ってきた場合、上のsetActionButtons(true)で全ボタンが解放されて
   // しまうので、現在の実習ステップの表示(次に押すべきボタンだけ有効)へ戻す。
   if (battleTutorialPracticeActive && typeof showBattleTutorialStep === 'function') {
-    showBattleTutorialStep();
+    battlePresentationGuard('戦闘実習の表示', () => showBattleTutorialStep());
   }
 }
 
@@ -3489,9 +3521,11 @@ async function resolveRound(): Promise<void> {
     pendingActions = [];
     queuedFighters = [];
     setActionButtons(false);
-    if (typeof (window as any).coopSubmitLocalCommands === 'function') {
-      (window as any).coopSubmitLocalCommands(intents);
-    }
+    battlePresentationGuard('協力コマンドの送信', () => {
+      if (typeof (window as any).coopSubmitLocalCommands === 'function') {
+        (window as any).coopSubmitLocalCommands(intents);
+      }
+    });
     return;
   }
   // 2026/12/04 追加: ラウンド実行中フラグ。コマンドを全員分選び終わってから行動が
@@ -3500,7 +3534,8 @@ async function resolveRound(): Promise<void> {
   // 対象は選択時に固定されるようになったが、実行中の切り替えは「ロック中」表示と
   // 次のラウンドの初期ロックを紛らわしくするため、無効化はそのまま残す。
   // 総攻撃中の isAllOutAttackInProgress と同じ考え方で、こちらはラウンド実行全体を覆う。
-  const enemyActions = buildEnemyActions();
+  let enemyActions: ReturnType<typeof buildEnemyActions> = [];
+  battlePresentationGuard('敵の行動の組み立て', () => { enemyActions = buildEnemyActions(); });
   // 2026/08/03 修正: 防御はスピードに関係なく必ず先行して効果を発揮させ、かつ
   // 複数人が防御を選んでいた場合は「そうこうげき」と同じように全員同時に
   // 防御の構えを取る演出にする
@@ -3531,7 +3566,11 @@ async function resolveRound(): Promise<void> {
 
   if (defendActions.length > 0) {
     if (typeof window.executeGroupDefend === 'function') {
-      await window.executeGroupDefend(defendActions.map(a => a.fighter));
+      try {
+        await window.executeGroupDefend(defendActions.map(a => a.fighter));
+      } catch (err) {
+        console.error('[battle] ぼうぎょ演出に失敗(進行は継続)', err);
+      }
     }
     if (!battleState) { (window as any).isBattleResolving = false; setBattlePerforming(false); return; }
   }
@@ -3558,10 +3597,18 @@ async function resolveRound(): Promise<void> {
       // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
       if (action.enemy && (action.enemy.hp <= 0 || action.enemy.alive === false)) continue;
       executedActions.add(action);
-      if (typeof action.run === 'function') await action.run();
+      // 2026/12/13 修正: 1つの行動の例外でラウンド全体が止まらないよう、
+      // 失敗した行動だけ飛ばして残りの行動とラウンド終了処理へ必ず進める。
+      try {
+        if (typeof action.run === 'function') await action.run();
+      } catch (err) {
+        console.error('[battle] 行動の実行に失敗(次の行動へ進む)', err);
+      }
       // 行動が終わったら定位置へ戻しつつ、次の行動へ素早く繋ぐ
-      if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
-      if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+      battlePresentationGuard('行動後のモデル表示', () => {
+        if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
+        if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
+      });
       await wait(160);
     }
   } finally {
@@ -3573,7 +3620,20 @@ async function resolveRound(): Promise<void> {
     setBattlePerforming(false);
   }
   if (!battleState) return;
-  finishRoundBookkeeping();
+  try {
+    finishRoundBookkeeping();
+  } catch (err) {
+    console.error('[battle] ラウンド終了処理に失敗', err);
+    // 戦闘が続いているのに次ラウンドへ進めていない場合だけ、コマンド選択へ戻す。
+    // (勝利・全滅で戦闘が終わっている場合は battleState 側の状態で判定して何もしない)
+    const enemiesLeft = !!battleState && battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
+    const alliesLeft = (typeof window.getPlayerFighters === 'function')
+      ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
+    if (battleState && enemiesLeft && alliesLeft && !activeFighter) {
+      turnQueue = [];
+      battlePresentationGuard('次ラウンドの再開', () => startRound());
+    }
+  }
 }
 
 /** 生きている敵それぞれの行動を1つずつ組み立てる */

@@ -2416,6 +2416,7 @@ function showHealSpotConfirm(spot: any) {
       if (s) {
         s.promptOpen = false;
         s.promptAnswered = true;
+        if (typeof window !== 'undefined') (window as any).markHealSpringUsed?.();
         const healed = healPartyFully();
         playSpringHealMotion();
         showToast(healed ? 'いやしのいずみで やすんだ！ なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');

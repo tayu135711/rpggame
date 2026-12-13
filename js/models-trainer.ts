@@ -1361,6 +1361,11 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   reel.rotation.z = Math.PI / 2;
   rodGroup.add(reel);
 
+  // 竿先の目印(戦闘の大物一本釣りで、糸の始点を竿先に合わせる)
+  const rodTip = new THREE.Group();
+  rodTip.position.set(0, 0.86, 0);
+  rodGroup.add(rodTip);
+
   // 釣り糸
   const rodLine = new THREE.Mesh(
     new THREE.CylinderGeometry(0.007, 0.007, 0.95, 6),
@@ -1380,6 +1385,11 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   g.userData.blinkEyes = blinkEyesGroup;
   g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
+  // 竿はタケオの武器パーツとして登録し、戦闘モーションで振れるようにする
+  g.userData.fishingRod = rodGroup;
+  g.userData.fishingRodTip = rodTip;
+  g.userData.weaponMesh = rodGroup;
+  g.userData.weaponKind = 'fishingRod';
   g.userData.isMuscularTakeo = muscular; // 2026/12/03 追加: ムキムキ版の目印(ログインボーナスのポートレート用)
   // 2026/12/13 追加: 頭装備は麦わら帽子の上に少し傾けて重ねる(帽子自体は特徴として残す)。
   // 釣り竿は頭アンカーの推定から外す(回転した竿の箱が頭より高く・横にずれて兜が浮く原因だった)

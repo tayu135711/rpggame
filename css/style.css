@@ -12280,14 +12280,15 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 
 
-/* ボスのセリフ (2026/10/23 追加): ボスが技を出すとき、画面上(14%)にふきだしで台詞を出す。
-   技名バナー(38%)・カットイン(54%)より上なので重ならない。クリックは素通り(pointer-events:none) */
+/* ボスのセリフ (2026/10/23 追加): ボスが技を出すとき、ふきだしで台詞を出す。
+   2026/12/13 修正: 画面中央上(14%)だと背の高いボスの頭・体に重なって攻撃
+   モーションが見えなかったため、左側へ寄せて幅も絞る。クリックは素通り */
 #boss-speech {
   position: absolute;
-  top: 14%;
-  left: 50%;
-  transform: translate(-50%, 10px) scale(0.92);
-  max-width: min(560px, 88vw);
+  top: 18%;
+  left: 4%;
+  transform: translate(0, 10px) scale(0.92);
+  max-width: min(420px, 44vw);
   padding: 10px 20px 12px;
   background: var(--c-gray-50);
   color: var(--c-brown-950);
@@ -12301,11 +12302,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   z-index: 42; /* skill-cutin(41)より前面 */
   transition: opacity 0.16s ease-out, transform 0.16s ease-out;
 }
-#boss-speech.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-#boss-speech::after { /* ふきだしのしっぽ(下向き) */
+#boss-speech.show { opacity: 1; transform: translate(0, 0) scale(1); }
+#boss-speech::after { /* ふきだしのしっぽ(右下向き。ボスは画面中央にいる) */
   content: '';
   position: absolute;
-  left: 50%;
+  left: 78%;
   bottom: -14px;
   width: 0;
   height: 0;
@@ -12328,12 +12329,12 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   pointer-events: none;
 }
 #battle-overlay.cutin-showing #boss-speech {
-  top: 8%;
+  top: 10%;
 }
 @media (max-height: 480px) {
   #battle-overlay.cutin-showing #boss-speech {
-    top: 4%;
-    max-width: 76vw;
+    top: 6%;
+    max-width: 52vw;
     padding: 6px 12px 8px;
   }
   #battle-overlay.cutin-showing .boss-speech-text { font-size: 15px; }

@@ -1302,14 +1302,14 @@ function pvpRenderSkillPanel(): void {
       : '';
     const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
     // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎ、発酵のめぐみは使えない表示
-    const mimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide()] : undefined;
+    const mimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
     const mimicNote = skill.mimic
       ? (mimicRec ? ` いま まねられる技：${mimicRec.skill.name}（MP${mimicRec.skill.mpCost}）` : ' まねる もとが ない')
       : '';
     const nutritionNote = skill.nutritionGain ? ' ※対戦では つかえないよ' : '';
     pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
-  const pvpMimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide()] : undefined;
+  const pvpMimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
   const pvpEffectiveMpCost = skill.mimic ? (pvpMimicRec ? pvpMimicRec.skill.mpCost : 0) : skill.mpCost;
   if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = skill.mimic && !pvpMimicRec
     ? `ひつようMP: - （のこりMP: ${Math.floor(fighter.mp)}）`
@@ -1321,7 +1321,7 @@ function pvpRenderSkillPanel(): void {
     const noReviveTarget = (skill.targetMode === 'fainted' || skill.targetMode === 'faintedAll')
       && !ownFighters.some((entry) => entry.hp <= 0);
     const noEnemyTarget = skill.targetMode === 'enemy' && pvpEnsureTarget() === null;
-    const mimicBlocked = !!skill.mimic && (!pvpMimicRec || fighter.mp < pvpMimicRec.skill.mpCost);
+    const mimicBlocked = false; // 一番遅く行動するので記録が無くても選べる(実行時不発)
     pvpSkillUseButton.disabled = !!skill.nutritionGain || mimicBlocked || fighter.mp < pvpEffectiveMpCost || noReviveTarget || noEnemyTarget;
   }
   if (!pvpSkillPanelList) return;

@@ -1591,11 +1591,21 @@ function coopParseBotParty(partyJson: any): any[] {
 function coopBotFightersFromParty(partyJson: any, botOwner: string, botName: string, format: string): CoopFighterState[] {
   const rawList = coopParseBotParty(partyJson);
   const cap = coopMaxFightersPerMember(format);
-  return rawList.slice(0, cap).map((raw) => {
+  // 2026/12/13 修正(実機指摘): ボットがみんな同じキャラに見えた。持ち主ごとに
+  // 編成の並びをずらして代表を変え、強さも少し下げる(報酬はプレイヤー分のみのまま)。
+  let hash = 0;
+  for (const ch of botOwner) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const rotated = rawList.length > 1
+    ? rawList.slice(hash % rawList.length).concat(rawList.slice(0, hash % rawList.length))
+    : rawList;
+  return rotated.slice(0, cap).map((raw) => {
     const snap = coopNormalizeSnapshot(raw, botOwner);
     snap.owner = botOwner;
     snap.isBot = true;
     snap.botName = botName;
+    snap.maxHp = Math.max(1, Math.round(snap.maxHp * 0.7));
+    snap.hp = snap.maxHp;
+    snap.atk = Math.max(1, Math.round(snap.atk * 0.7));
     return snap;
   });
 }

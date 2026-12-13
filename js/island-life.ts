@@ -649,6 +649,7 @@ function consumeActiveMeal() {
   // おべんとうの栄養を胃袋へ入れる(総攻撃で消費できる)
   if (meal.nutrient && typeof addNutrient === 'function') addNutrient(meal.nutrient);
   meal.uses--;
+  if (typeof showToast === 'function') showToast(`おべんとう「${meal.fishName ? meal.fishName + 'の' : ''}${meal.name}」を食べた！ のこり${Math.max(0, meal.uses)}食`);
   if (meal.uses <= 0) { cookedMeals = cookedMeals.filter(m => m !== meal); activeIslandMeal = cookedMeals[0] || null; (window as any).cookingBuff = activeIslandMeal; }
 }
 function playMealEatAnimation(meal: IslandMeal) {

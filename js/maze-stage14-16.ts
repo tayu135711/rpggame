@@ -3587,7 +3587,7 @@ function setupLateStageFloor1(no: number) {
       const c = Math.floor(Math.random() * cols);
       // こおりの回廊の松明は青白い炎にして、暖色の光で氷らしさを消さない
       spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2),
-        no === 14 ? 0x9fe3ff : undefined);
+        no === 14 ? 0x9fe3ff : undefined, i % 3 === 0); // 点光源は3本に1本(重さ対策)
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。
@@ -3624,7 +3624,7 @@ function setupLateStageBossArena(no: number) {
     addWallSegment(half, 0, WALL_THICKNESS, half * 2);
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
-      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, no === 14 ? 0x9fe3ff : undefined);
+      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, no === 14 ? 0x9fe3ff : undefined, i % 2 === 0); // 点光源は2本に1本
       const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow) : buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 輪のキノコは点光源なし(松明8本が残る)
       crystal.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(crystal);

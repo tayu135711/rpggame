@@ -605,7 +605,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
       return !!m && m.classList.contains('show');
     }, 20000);
     check('「はじめから」で見た目選択が開く', true);
-    click('#btn-appearance-start');
+    { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
 
     /* ===== 漂着カットシーン → 島 ===== */
     console.log('\n[漂着 → 島]');

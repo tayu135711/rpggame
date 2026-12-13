@@ -7070,7 +7070,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (typeof window.log === 'function') window.log(cfg.logText || `<b>${e.type.name}の 様子が おかしい…！</b>`);
   // 2026/12/03 追加: 変身の瞬間に「まだ終わっていない」という負けん気のセリフを出す。
   // 画面中央の大きな表示(戦闘の刷新Bの仕組み)に乗せ、ログにも残す。ターンは止めない。
-  // 中央表示は次の技名バナーで消える仕組みなので、バナー(showSkillBanner)のあとに呼ぶこと。
+  // 結果テキストは次の技名バナーで消える仕組みなので、バナー(showSkillBanner)のあとに呼ぶこと。
   const phase2Line = (typeof cfg.phase2Line === 'string') ? cfg.phase2Line : '';
   if (phase2Line) {
     const lineText = `${e.type.name}「${phase2Line}」`;
@@ -7329,7 +7329,7 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   }
   // 2026/12/10 変更(音): 菌王の形態変化の声をセリフと一致させる。
   // 第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」は
-  // 中央表示のセリフと同時に出るため即座に鳴らす。第1形態は中央表示が無いため、
+  // 結果テキストのセリフと同時に出るため即座に鳴らす。第1形態は結果テキストのセリフが無いため、
   // セリフ行「ようやく……封印が、とけた……。」が流れるタイミングで下のループ内から鳴らす。
   if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') {
     if (newFormNo === 2) (SFX as any).voice('vCookTaunt');

@@ -223,7 +223,7 @@ if (p54) {
 // --- 4-7. 第2形態のセリフ表示を長くする ---
 console.log('\n--- 4-7. 第2形態のセリフ表示を長くする ---');
 check('bossline の表示は 2.5秒', /#battle-result-display\[data-kind="bossline"\]\.show \{[^}]*animation-duration: 2\.5s/s.test(cssSrc));
-check('通常の表示は 1.2秒のまま', /battle-result-pop 1\.2s/.test(cssSrc));
+check('通常の表示は 1.15秒(2026/12/13 下端表示化に合わせ微短縮)', /battle-result-pop 1\.15s/.test(cssSrc));
 check("showSkillBanner は kind が 'bossline' のとき消さない",
   /dataset\.kind !== 'bossline'/.test(sceneSrc));
 
@@ -247,9 +247,9 @@ check('ふつうの技のカットイン呼び出しが無い', !/triggerSkillCu
 check('ふつうの技のカットインを削除した旨のコメントがある', commandsSrc.includes('以前ここにあった triggerSkillCutIn(fighter, skill.name, skillElement, false) を削除'));
 check('味方の必殺技は big=true で出す', /triggerSkillCutIn\(fighter, moveName, ultElement, true\)/.test(commandsSrc));
 check('ボスの必殺技は big=true で出す', /triggerSkillCutIn\(e, moveName, bossElement2, true\)/.test(uiSrc));
-check('カットインの顔アイコンは 200px', /#skill-cutin\.big #skill-cutin-art \{[^}]*width: 200px;[^}]*height: 200px;/s.test(cssSrc));
-check('カットインの技名は 40px', /#skill-cutin\.big #skill-cutin-name-text \{[^}]*font-size: 40px;/s.test(cssSrc));
-check('カットインの表示は 2秒', /#skill-cutin\.big\.show \{[^}]*animation-duration: 2s;/s.test(cssSrc));
+check('カットインの顔アイコンは最大140px(2026/12/13 縮小)', /#skill-cutin\.big #skill-cutin-art \{[^}]*width: clamp\(88px, 20vh, 140px\);[^}]*height: clamp\(88px, 20vh, 140px\);/s.test(cssSrc));
+check('カットインの技名は最大32px(2026/12/13 縮小)', /#skill-cutin\.big #skill-cutin-name-text \{[^}]*font-size: clamp\(24px, 4\.2vh, 32px\);/s.test(cssSrc));
+check('カットインの表示は 1.6秒(2026/12/13 攻撃モーション開始までに抜ける)', /#skill-cutin\.big\.show \{[^}]*animation-duration: 1\.6s;/s.test(cssSrc));
 check('ボス版の CSS がある(.boss)', cssSrc.includes('#skill-cutin.boss #skill-cutin-bar'));
 check('第2形態版の CSS がある(.phase2)', cssSrc.includes('#skill-cutin.phase2 #skill-cutin-bar'));
 check('ボス名の要素が index.html にある', htmlSrc.includes('id="skill-cutin-who"'));

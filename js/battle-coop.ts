@@ -453,22 +453,28 @@ function finishCoopAllyMesh(mesh: BattleObject3DLike): void {
    演出の部品: バナー・炎の柱
 --------------------------------------------------------- */
 
-/** 画面中央の大きな文字(「そうこうげき！」)。見た目は style を直接指定(CSSファイルに依存しない) */
+/** 総攻撃の文字(「そうこうげき！」)。見た目は style を直接指定(CSSファイルに依存しない) */
 function showCoopBanner(title: string, sub: string, color: string): void {
   removeCoopBanner();
   const el = document.createElement('div');
   el.id = 'coop-banner';
   // 2026/12/07 縮小(ユーザー報告「総攻撃のUIが画面を占める」): 全幅・特大文字をやめ、
-  // 文字幅ぶんだけの帯を画面上部に小さく出す。敵と味方の見え方を邪魔しない大きさにする。
-  el.style.cssText = 'position:fixed; left:50%; top:9%; max-width:94vw; text-align:center; z-index:60; pointer-events:none;'
+  // 文字幅ぶんだけの帯を小さく出す。敵と味方の見え方を邪魔しない大きさにする。
+  // 2026/12/13 変更(実機指摘): 上部中央(敵HPゲージと重なる)から下部の字幕位置へ移し、
+  // 中心は右下のコマンド群を避けた空きの真ん中に寄せる。文字も一段小さくした。
+  const coopBannerLeft = (typeof innerHeight === 'number' && typeof innerWidth === 'number' && innerHeight > innerWidth)
+    ? '50%'
+    : (typeof innerHeight === 'number' && innerHeight <= 520)
+      ? 'calc((100vw - 246px) / 2)' : 'calc((100vw - 302px) / 2)';
+  el.style.cssText = `position:fixed; left:${coopBannerLeft}; bottom:calc(17vh + 54px); max-width:min(700px, calc(100vw - 318px)); text-align:center; z-index:60; pointer-events:none;`
     + 'opacity:0; transform:translateX(-50%) scale(1.3); transition:opacity 0.18s ease-out, transform 0.28s cubic-bezier(.2,1.4,.4,1);'
     + 'font-weight:900; letter-spacing:0.06em; color:#fff;'
     + `text-shadow: 0 0 8px ${color}, 0 0 16px ${color}, 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;`;
   const t = document.createElement('div');
-  t.style.cssText = 'font-size:clamp(20px, 5.2vw, 34px); line-height:1.1;';
+  t.style.cssText = 'font-size:clamp(18px, 4.2vw, 28px); line-height:1.1;';
   t.textContent = title;
   const s = document.createElement('div');
-  s.style.cssText = 'font-size:clamp(11px, 2.4vw, 15px); margin-top:4px;';
+  s.style.cssText = 'font-size:clamp(11px, 2.2vw, 13px); margin-top:3px;';
   s.textContent = sub;
   el.appendChild(t);
   el.appendChild(s);

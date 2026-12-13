@@ -2768,7 +2768,8 @@ function showDamagePopup(
   let y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
   if (anchor && battleCanvas) {
     const worldPos = anchor.position.clone();
-    worldPos.y += side === 'ally' ? 1.15 : 1.35;
+    // 2026/12/13 変更(実機指摘): 数字がモデルの顔に重ならないよう、頭上からの距離を少し広げた
+    worldPos.y += side === 'ally' ? 1.35 : 1.55;
     const projected = projectToCanvasPos(worldPos);
     const width = battleCanvas.clientWidth || battleCanvas.width || 1;
     const height = battleCanvas.clientHeight || battleCanvas.height || 1;
@@ -2808,10 +2809,10 @@ function showDamagePopup(
   }
 }
 
-/** 全体攻撃の結果を「平均ダメージ」として画面中央に大きく出す。 */
+/** 全体攻撃の結果を「平均ダメージ」として下部の結果テキストに出す。 */
 function showAreaDamageSummary(totalDmg: number, targetCount: number): void {
   // 2026/12/02 変更(戦闘の刷新H): 合計の小さなポップアップはやめ、平均をBの
-  // 中央の結果テキストで大きく出す。同じ結果を2か所に出すと二重になるため。
+  // 結果テキストに出す。同じ結果を2か所に出すと二重になるため。
   const avg = targetCount > 0 ? Math.round(totalDmg / targetCount) : 0;
   if (typeof window.showBattleResultCentered === 'function') {
     window.showBattleResultCentered(`全体攻撃！ 平均 ${avg} ダメージ`, 'damage');
@@ -2870,7 +2871,7 @@ function triggerSkillBurst(element: string): void {
 
 function showSkillBanner(name: string, element: string): void {
   if (!skillBannerEl || !skillBannerTextEl) return;
-  // 2026/12/02 追加(戦闘の刷新B): 次の技名バナーが出たら、前の技の中央の結果表示は消す
+  // 2026/12/02 追加(戦闘の刷新B): 次の技名バナーが出たら、前の技の結果テキストは消す
   // 2026/12/03 修正(dw): ただし表示中の kind が 'bossline'(第2形態のセリフ)の場合は消さない。
   // セリフは 2.5秒表示するため、バナーが出ても最後まで読めるようにする。
   const resultDisplayEl = document.getElementById('battle-result-display');
@@ -2947,9 +2948,9 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   if (isBoss) skillCutinEl.classList.add('boss');
   if (isPhase2) skillCutinEl.classList.add('phase2');
   // 2026/12/09 追加(実機動画の指摘対応): 表示時間を倍速設定に合わせる。
-  // CSSの基準(big=2秒 / 通常=1.05秒)を倍速で割り、帯・顔・技名のアニメーションも
+  // CSSの基準(big=1.6秒 / 通常=1.05秒。2026/12/13に大きい版を短くした)を倍速で割り、帯・顔・技名のアニメーションも
   // 同じ長さにして、終わったらクラスを外す。倍速でも次のラウンドへ残らない。
-  const cutinDurMs = (big ? 2000 : 1050) / ((typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1);
+  const cutinDurMs = (big ? 1600 : 1050) / ((typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1);
   const cutinDurCss = `${cutinDurMs}ms`;
   skillCutinEl.style.animationDuration = cutinDurCss;
   const cutinBarEl = document.getElementById('skill-cutin-bar');
@@ -3017,8 +3018,9 @@ window.showSkillBanner = showSkillBanner;
 
 /* ---------------------------------------------------------
    ボスのセリフ (2026/10/23 追加)
-   ボスが技を出すとき、画面上のふきだしで台詞をしゃべる(台詞は config.ts の BOSS_SPEECH_LINES)。
-   技名バナー(38%)・カットイン(54%)より上の14%に出すので重ならない。ふきだしは画面固定(モデルには追従しない)。
+   ボスが技を出すとき、ふきだしで台詞をしゃべる(台詞は config.ts の BOSS_SPEECH_LINES)。
+   2026/12/13 変更: ふきだしは左端(メニュー・ボーナス表示の下)に出し、中央の攻撃モーションと重ねない。
+   ふきだしは画面固定(モデルには追従しない)。
 --------------------------------------------------------- */
 let bossSpeechTimer: ReturnType<typeof setTimeout> | null = null;
 

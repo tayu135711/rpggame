@@ -213,7 +213,7 @@ function renderCookingModal() {
     }));
     return;
   }
-  status.textContent = `材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
+  status.textContent = `① レシピをえらんでね　材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
   // 2026/12/03 変更(料理B・レシピ集め): まだおぼえていないレシピは「？？？」で出し、
   // おぼえ方(ヒント)を出す。押すとヒントをトーストで伝える(作れない)。
   // 2026/12/09 修正(実機指摘「押しても反応しない」): 以前はレシピカードへ
@@ -307,17 +307,17 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   result.textContent = '';
   if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   text.textContent = '食材を いれて……'; if (speech) speech.textContent = 'いっくよー！';
-  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 650);
-  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 1900);
+  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 250);
+  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 600);
   window.setTimeout(() => {
     text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
     // 2026/12/04 追加: できあがりに料理の画像も出す (対応画像が無い料理はテキストのみ)
     if (resultImg) { const p = getDishImagePath(recipe.name); if (p) { resultImg.src = p; resultImg.alt = recipe.name; resultImg.style.display = ''; } }
     animation.classList.add('complete'); setCookingFlowPhase(3);
-  }, 2750);
+  }, 900);
   window.setTimeout(() => {
     done();
-  }, 3800);
+  }, 1250);
 }
 /** 魚種ごとの料理ボーナス (2026/12/03 追加 cr)。
  * 魚の栄養がレシピの栄養と合うと効果が一段強くなる。レアな魚(回復量3以上)は2食分できる。
@@ -452,13 +452,13 @@ function renderCookingFishPicker(recipeIndex: number): void {
     .filter((e: any) => e.usable > 0);
   status.textContent = species.length === 0
     ? `「${recipe.name}」に使う魚がないよ（傷んだ魚は料理に使えないよ）`
-    : `「${recipe.name}」に使う魚をえらんでね（1匹つかうよ）`;
+    : `② 「${recipe.name}」に使う魚をえらんでね（1匹つかうよ）`;
   list.innerHTML = species.map(({ s, usable }: any) => {
     const bonus = getFishCookingBonus(recipe, s.name);
     const preview = bonus.notes.length > 0 ? bonus.notes.join('・') : 'いつもどおり';
     const nutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(s.name) : '';
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
-    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}${preview}</span></button>`;
+    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true">🐟</span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}${preview}</span></button>`;
   }).join('') + `<button class="cooking-recipe cooking-fish-back" data-fish-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">レシピをえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-pick').forEach(b => b.addEventListener('click', () => {
     const name = b.dataset.fish; if (!name) return;
@@ -489,7 +489,7 @@ function renderCookingQuantityPicker(recipeIndex: number, speciesName: string): 
   const maxCount = Math.max(0, Math.min(MEAL_BULK_MAX, usable, maxByStock));
   status.textContent = maxCount <= 0
     ? (getMealStockRoom() < perMeal ? `おべんとうがいっぱいだよ（上限${MEAL_STOCK_CAP}食）` : `「${speciesName}」がたりないよ`)
-    : `「${recipe.name}」をいくつ作る？（${speciesName} ×${usable}、1個で${perMeal}食分）`;
+    : `③ 「${recipe.name}」をいくつ作る？（${speciesName} ×${usable}、1個で${perMeal}食分）`;
   const options = [1, 5, 10, 30].filter(n => n <= maxCount);
   if (maxCount > 0 && !options.includes(maxCount)) options.push(maxCount);
   list.innerHTML = options.map(n =>
@@ -553,7 +553,7 @@ function renderCookingComboFishPicker(): void {
   list.innerHTML = species.map(({ s, usable }: any) => {
     const nutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(s.name) : '';
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
-    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}つぎに材料をえらぶよ</span></button>`;
+    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true">🐟</span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}つぎに材料をえらぶよ</span></button>`;
   }).join('') + `<button class="cooking-recipe cooking-fish-back" data-fish-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">レシピをえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-pick').forEach(b => b.addEventListener('click', () => {
     const name = b.dataset.fish; if (!name) return;
@@ -581,7 +581,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
     COMBO_INGREDIENTS.map(c => {
       const preview = getComboPreviewText(fishName, c.kind);
       const img = dishImageHtml(getComboMealName(c.kind), 'cooking-dish-img');
-      return `<button class="cooking-recipe cooking-combo-ingredient${img ? ' has-dish-img' : ''}" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}>${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></span></button>`;
+      return `<button class="cooking-recipe cooking-combo-ingredient${img ? ' has-dish-img' : ''}" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}>${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true">${({vegetable:'🥬',herb:'🌿',nuts:'🌰',melon:'🍈',berries:'🫐'} as Record<string,string>)[c.kind] || '🍽️'}</span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></span></button>`;
     }).join('') + `<button class="cooking-recipe cooking-fish-back" data-combo-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">魚をえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-combo-ingredient').forEach(b => b.addEventListener('click', () => {
     const kind = b.dataset.ingredient; if (!kind) return;

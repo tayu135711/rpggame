@@ -206,13 +206,8 @@ console.log('\n[ほくほく] 桜餅専用モーション');
     sweet.userData.characterMotionProfile = { name: '桜餅', supportStyle: 'hokuhoku' };
     sweet.userData.headGroup = { rotation: rot() };
     sweet.userData.pochette = part(0.478, 0.325, 0.358, 1.3);
-    sweet.userData.sproutGroup = part(0.04, 0.52, -0.02);
-    sweet.userData.ribbonGroup = part(-0.36, 0.56, 0.22, 1.3);
-    sweet.userData.budGroup = part(0, 0.14, 0.04);
-    sweet.userData.budBloom = part(0, 0.015, 0.01, 0.001);
-    sweet.userData.budBloom.visible = false;
-    sweet.userData.budBloomPetals = [{ material: { opacity: 0 } }];
-    sweet.userData.budBloomCore = { material: { opacity: 0 } };
+    sweet.userData.flowerGroup = part(-0.3, 0.52, 0.2);
+    sweet.userData.flowerPetals = [{ rotation: rot(), userData: { baseRotationX: -0.34 } }];
     sweet.userData.sakuraLeafMesh = part();
     sweet.userData.sakuraLeafOutline = part();
     sweet.userData.leafVeinGroup = part();
@@ -242,18 +237,19 @@ console.log('\n[ほくほく] 桜餅専用モーション');
     sweet2.userData.pochette.scale.x > 1.45
       && Math.abs(sweet2.userData.pochetteParts.folds[0].position.x) > 0.055,
     `pouchScale=${sweet2.userData.pochette.scale.x} foldX=${sweet2.userData.pochetteParts.folds[0].position.x}`);
-  check('桜餅バフ: 蕾が桜として咲き、葉スカートが蒸気で広がる',
-    sweet2.userData.budBloom.visible === true && sweet2.userData.budBloom.scale.x > 1.2
-      && sweet2.userData.budBloomPetals[0].material.opacity > 0.8
+  check('桜餅バフ: 塩漬けの花が開き、葉スカートが蒸気で広がる',
+    sweet2.userData.flowerGroup.scale.x > 1.1
+      && sweet2.userData.flowerPetals[0].rotation.x > 0
       && sweet2.userData.sakuraLeafMesh.scale.x > 1.02,
-    `bloom=${sweet2.userData.budBloom.scale.x} leaf=${sweet2.userData.sakuraLeafMesh.scale.x}`);
+    `flower=${sweet2.userData.flowerGroup.scale.x} leaf=${sweet2.userData.sakuraLeafMesh.scale.x}`);
   now = 100000 + 1600;
   drainOne();
-  check('桜餅バフ: 1600msで位置・大きさ・表情・巾着・蕾・葉が元に戻る',
+  check('桜餅バフ: 1600msで位置・大きさ・表情・巾着・花・葉が元に戻る',
     sweet2.position.y === 0 && sweet2.scale.x === 1 && sweet2.scale.y === 1
       && sweet2.userData.expression === 'normal'
       && Math.abs(sweet2.userData.pochette.scale.x - 1.3) < 0.0001
-      && sweet2.userData.budBloom.visible === false
+      && sweet2.userData.flowerGroup.scale.x === 1
+      && Math.abs(sweet2.userData.flowerPetals[0].rotation.x + 0.34) < 0.0001
       && sweet2.userData.sakuraLeafMesh.scale.x === 1,
     `y=${sweet2.position.y} expression=${sweet2.userData.expression} pouch=${sweet2.userData.pochette.scale.x}`);
 }

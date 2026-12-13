@@ -1625,7 +1625,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   const g = new THREE.Group();
 
   // 淡い桜色。少し濃くして自己発光を弱め、頭のてっぺんが白飛びしないようにする
-  const skin        = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: 0.02 });
+  const skin        = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: 0.88, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: 0.02, vertexColors: true });
   const flesh       = new THREE.MeshStandardMaterial({ color: Q.palette.flesh, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe8a83e, emissiveIntensity: 0.12 });
   const blush       = new THREE.MeshBasicMaterial({ color: Q.palette.blush, transparent: true, opacity: 0.9 });
   const leaf        = new THREE.MeshStandardMaterial({ color: Q.palette.leaf, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0x4da653, emissiveIntensity: 0.08 });
@@ -1695,11 +1695,56 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     [0.42, 1.09], [0.37, 1.17], [0.27, 1.24], [0.14, 1.27], [0.01, 1.28],
   ].map(([x, y]) => new THREE.Vector2(x, y)));
   const bodyProfile = bodyCurve.getPoints(72).map((p: any) => new THREE.Vector2(Math.max(0.001, p.x), p.y));
-  const body = new THREE.Mesh(new THREE.LatheGeometry(bodyProfile, 48), skin);
+  const bodyGeo = new THREE.LatheGeometry(bodyProfile, 48);
+  // 体グラデーション: 下半分の無地感を減らすため、下は少し濃く上は明るくする
+  {
+    const posAttr = bodyGeo.attributes.position;
+    const colors: number[] = [];
+    for (let i = 0; i < posAttr.count; i++) {
+      const t = Math.max(0, Math.min(1, posAttr.getY(i) / 1.28));
+      const m = t < 0.5
+        ? Q.bodyGradient.bottom + (Q.bodyGradient.mid - Q.bodyGradient.bottom) * (t * 2)
+        : Q.bodyGradient.mid + (Q.bodyGradient.top - Q.bodyGradient.mid) * ((t - 0.5) * 2);
+      colors.push(m, m, m);
+    }
+    bodyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
+  const body = new THREE.Mesh(bodyGeo, skin);
   body.scale.set(1, 1, 0.88);
   body.castShadow = true;
   addRoundOutline(body, Q.outline.outerWidth);
   g.add(body);
+  // リムライト: 輪郭の内側に明るい縁取り (フレネル)。立体感を出す
+  const rimMesh = new THREE.Mesh(bodyGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: {
+      rimColor: { value: new THREE.Color(Q.rim.color) },
+      rimIntensity: { value: Q.rim.intensity },
+      rimPower: { value: Q.rim.power },
+    },
+    vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vNormal = normalize(normalMatrix * normal); vView = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 rimColor; uniform float rimIntensity; uniform float rimPower; varying vec3 vNormal; varying vec3 vView; void main(){ float f = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), rimPower); gl_FragColor = vec4(rimColor, f * rimIntensity); }',
+  }));
+  rimMesh.scale.set(Q.rim.scale, Q.rim.scale, 0.88 * Q.rim.scale);
+  rimMesh.renderOrder = 2;
+  rimMesh.userData.skipCharacterPolish = true;
+  rimMesh.userData.isSakuramochiRim = true;
+  g.add(rimMesh);
+  // 弱いスペキュラ: 頭の上と肩のやわらかい光沢 (平たい白い楕円を表面に沿わせる)
+  const specularMat = new THREE.MeshBasicMaterial({
+    color: Q.specular.color, transparent: true, opacity: Q.specular.opacity, depthWrite: false,
+  });
+  [[-0.15, 1.17, 0.27, 0.13, 0.07, -0.5], [0.33, 0.74, 0.27, 0.09, 0.13, 0.4]].forEach(([x, y, z, sx, sy, rz]) => {
+    const spec = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), specularMat);
+    spec.scale.set(sx, sy, 0.03);
+    spec.position.set(x!, y!, z!);
+    spec.rotation.z = rz!;
+    spec.rotation.y = x! < 0 ? -0.35 : 0.55;
+    spec.renderOrder = 3;
+    spec.userData.skipCharacterPolish = true;
+    spec.userData.isSakuramochiSpecular = true;
+    g.add(spec);
+  });
 
   // 1b. 桜の葉 (大きな葉1枚で下のほうを斜めにふんわり包む。高さは体の
   //     3分の1までで、ピンクの部分を広く見せる。中央と斜めの葉脈、細かい

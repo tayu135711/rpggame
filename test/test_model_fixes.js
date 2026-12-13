@@ -600,8 +600,12 @@ console.log('--- 17) トレーナー ---');
   const spColor = (o, hex) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === hex;
   check('桜餅にバター(箱)がない', !spm.some((o) => o.geometry.type === 'BoxGeometry'));
   check('桜餅に湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
-  check('桜餅の体は淡い桜色でマット、影もピンク寄り', spm.some((o) => spColor(o, 0xf472a4) && o.material.roughness >= 0.9
+  check('桜餅の体は淡い桜色でマット、影もピンク寄り', spm.some((o) => spColor(o, 0xf472a4) && o.material.roughness >= 0.85
     && o.material.emissive && o.material.emissive.getHex() === 0xdd5f8d && o.material.emissiveIntensity <= 0.02));
+  check('桜餅にリムライトとスペキュラと体グラデーションがある',
+    spm.some((o) => o.userData && o.userData.isSakuramochiRim)
+    && spm.filter((o) => o.userData && o.userData.isSakuramochiSpecular).length === 2
+    && !!(sp.userData.head.geometry.attributes.color));
   check('桜餅の体は頭と胴がひと続きの回転体', sp.userData.head.geometry.type === 'LatheGeometry'
     && sp.userData.headGroup.position.y >= 0.7);
   check('桜餅の目は離れて低めに大きく、まつ毛がある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.19, 0.01) && approx(o.position.y, 0.2, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2

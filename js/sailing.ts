@@ -8730,6 +8730,16 @@ function updateSailing(dt: number): void {
     (window as any).bossRushGateUpdate(boat.position.x, boat.position.z, sailCurrentAreaId,
       blocked || sailTransitioning || seaBattlePending || seaBattleActive);
   }
+  // 2026/12/13 追加: フィールド戦闘の試作。でかクジラに近づくと任意で挑める(field-battle.ts)
+  if (!traveled && typeof (window as any).fieldBattleWhaleUpdate === 'function') {
+    const whaleSt = sailGiants.find(st => st.def.kind === 'whale' && st.def.areaId === sailCurrentAreaId);
+    if (whaleSt) {
+      (window as any).fieldBattleWhaleUpdate(
+        Math.hypot(boat.position.x - whaleSt.x, boat.position.z - whaleSt.z),
+        sailCurrentAreaId,
+        blocked || sailTransitioning || seaBattlePending || seaBattleActive);
+    }
+  }
   if (sailBossRushGateVisual) {
     const unlocked = typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked();
     sailBossRushGateVisual.group.visible = unlocked && sailCurrentAreaId === 4;

@@ -12354,11 +12354,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    クリックは素通り(pointer-events:none)。
    2026/12/13 変更(実機指摘「セリフと攻撃モーションが被る」): 画面上部中央(14%・
    最大560px・20px)では敵の頭・HPゲージと重なっていたため、左端(メニュー・
-   ボーナス表示の下)へ移し、幅と文字を小さくした。攻撃の動きは中央で見える。 */
+   ボーナス表示の下)へ移し、幅と文字を小さくした。攻撃の動きは中央で見える。
+   同日再変更(実機指摘「これ左すぎますせんか？」): 左端はボスから離れすぎて
+   見えたため、少し中央寄り(左15vw・上96px。HPゲージの下・ボスの左上)へ移した。
+   敵・味方のモデルとは重ならない位置を実測で確認済み。 */
 #boss-speech {
   position: absolute;
-  top: 132px;
-  left: 12px;
+  top: 96px;
+  left: clamp(80px, 15vw, 220px);
   transform: translate(0, 10px) scale(0.92);
   max-width: min(340px, 42vw);
   padding: 8px 14px 10px;
@@ -12394,22 +12397,24 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   .boss-speech-text { font-size: 15px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  #boss-speech { top: 112px; left: 8px; max-width: min(300px, 46vw); }
+  /* スマホ横持ちも左端(top:112px / left:8px / 最大300px)から少し中央寄りへ。
+     幅を260pxに絞ることで、長文でも敵モデルとの重なりが増えない形にした */
+  #boss-speech { top: 100px; left: 36px; max-width: min(260px, 42vw); }
 }
 
 /* 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間はボスのHPゲージを隠す。
-   2026/12/13 変更: ふきだしは左端の定位置のまま(帯は下端・ゲージは上部中央のため重ならない) */
+   2026/12/13 変更: ふきだしは定位置のまま(帯は下端・ゲージは上部中央のため重ならない) */
 #battle-overlay.cutin-showing #enemy-hp-float {
   opacity: 0;
   pointer-events: none;
 }
 #battle-overlay.cutin-showing #boss-speech {
-  top: 132px;
+  top: 96px;
 }
 @media (max-height: 520px) {
   #battle-overlay.cutin-showing #boss-speech {
-    top: 112px;
-    max-width: min(300px, 46vw);
+    top: 100px;
+    max-width: min(260px, 42vw);
     padding: 6px 12px 8px;
   }
   #battle-overlay.cutin-showing .boss-speech-text { font-size: 15px; }

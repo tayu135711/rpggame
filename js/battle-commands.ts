@@ -2923,10 +2923,13 @@ window.markEventBattleVictory = markEventBattleVictory;
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
-  // 2026/12/13追加: 裏ボス飴の大龍はステージ16ボスとは別の勝利セリフ
+  // 2026/12/13追加: 裏ボス(ストーンゴーレム/飴の大龍)は各ステージボスとは別の勝利セリフ
+  const isGolemVictoryLines = (window as any).golemBossActive === true;
   const isDragonVictoryLines = (window as any).dragonBossActive === true;
-  const lines = (isDragonVictoryLines && typeof (window as any).getDragonVictoryLines === 'function')
-    ? (window as any).getDragonVictoryLines()
+  const lines = (isGolemVictoryLines && typeof (window as any).getGolemVictoryLines === 'function')
+    ? (window as any).getGolemVictoryLines()
+    : (isDragonVictoryLines && typeof (window as any).getDragonVictoryLines === 'function')
+      ? (window as any).getDragonVictoryLines()
     : (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(currentStageNo ?? 1) : null;
 
   // 2026/12/04 変更(eb): 旧ステージ16連戦(龍→菌王3段階)は廃止。ステージ16は龍のひげ飴の精だけ、
@@ -2991,9 +2994,14 @@ function runBossVictorySequence(captured: boolean): void {
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
     }
     let chestSpawned = false;
-    // 2026/12/13追加(裏ボス龍): 龍撃破の記録と専用宝箱ID。
-    // 宝箱IDに dragon を含めることで、開封時に赤いゲートが再出現しない。
+    // 2026/12/13追加(裏ボス): ゴーレム/龍の撃破記録と専用宝箱ID。
+    // 宝箱IDに golem/dragon を含めることで、開封時に赤いゲートが再出現しない。
+    const isGolemVictory = (window as any).golemBossActive === true;
     const isDragonVictory = (window as any).dragonBossActive === true;
+    if (isGolemVictory) {
+      (window as any).golemBossActive = false;
+      if (typeof window.storyFlags !== 'undefined') window.storyFlags.stoneGolemDefeated = true;
+    }
     if (isDragonVictory) {
       (window as any).dragonBossActive = false;
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.dragonKingDefeated = true;
@@ -3002,7 +3010,7 @@ function runBossVictorySequence(captured: boolean): void {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
       // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)。
-      chestSpawned = window.spawnChest(0, -8, true, isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true) !== false;
+      chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true) !== false;
       if (typeof window.showToast === 'function' && chestSpawned) {
         window.showToast(captured
           ? 'ボスを弁当につめた！ 金の宝箱が出現した！ 取ってから しまにもどろう'

@@ -2482,6 +2482,8 @@ function placeBattleModels(): void {
       // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
       // 海上戦闘では isBoss が立たず船員と同じ大きさだったため、名前で判定する(数値・判定は不変)。
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
+      // 2026/12/13追加: 裏ボス ストーンゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
+      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム');
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown || isMoldyCaptain)
         ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
         : { outlineColor: 0x2d2030 });
@@ -2499,6 +2501,8 @@ function placeBattleModels(): void {
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
         : isGiantBoss
         ? ONIGIRI_LORD_GIANT_HEIGHT
+        : isStoneGolem
+          ? 2.6
         : isNightmareClown
           ? 2.6
           : e.isMimic
@@ -2513,7 +2517,7 @@ function placeBattleModels(): void {
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isMoldyCaptain ? 2.9 : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);

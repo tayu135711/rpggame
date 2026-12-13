@@ -135,6 +135,7 @@ const PRECACHE_URLS = [
   './js/models-stage4-5-sculpt.js',
   './js/models-stage6-8-sculpt.js',
   './js/models-stage9-16-sculpt.js',
+  './js/models-stone-golem.js', // 2026/12/13 追加: 裏ボス ストーンゴーレム。GLB本体(約3.5MB)はプリキャッシュに入れず、必要なときに読み込んで実行時キャッシュに任せる
   './js/models-enemy-types.js',
   './js/models-food-monsters.js', // 2026/12/13 追加: Food_Monsters素材モデル。gltf本体(合計約4.1MB)はプリキャッシュに入れず、必要なときに読み込んで実行時キャッシュに任せる
   './js/maze-render.js',

@@ -60,7 +60,11 @@ check('龍の宝箱ではゲートが再出現しない(専用ID)',
 check('ゲートの案内文「この先は強敵が待っています」がある',
   mazeStage.includes('この先は強敵が待っています'));
 check('赤いゲート(kind=dragon)は赤い扉で描かれる',
-  mazeGenerate.includes("kind === 'dragon' ? 0xc0271b"));
+  mazeGenerate.includes("isHiddenGate = kind === 'hidden' || kind === 'dragon'")
+  && mazeGenerate.includes('isHiddenGate ? 0xc0271b'));
+check('龍ゲートは推奨レベル99を赤く警告表示する',
+  mazeStage.includes("warning: '推奨レベル99'")
+  && mazeStage.includes('推奨レベル99の強敵が待っています'));
 check('ゲート出現中は自動帰還しない(任意の強敵)',
   mazeGenerate.includes('dragonGatePending'));
 check('龍撃破の記録は storyFlags(セーブ移行不要)',

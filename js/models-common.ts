@@ -1539,6 +1539,8 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, elapsedMs);
+  // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
+  if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, elapsedMs);
   const presentation = model?.userData?.characterPresentation;
   if (!presentation) return;
   const t = elapsedMs * 0.001 + presentation.phase;

@@ -4557,7 +4557,7 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
     // 2026/12/04 追加(eb): ステージ17の菌王は仮の姿のHP配分にする(1回の戦闘で4形態と戦うため)。
     if (no === 17) scaleKinKingForm1Hp();
     setLateStageGuide(opts?.dragon
-      ? '赤いゲートの先：飴の大龍に 立ちむかおう（この先は強敵が待っています）'
+      ? '赤いゲートの先：飴の大龍に 立ちむかおう（推奨レベル99。この先は強敵が待っています）'
       : t.bossGuide);
   });
 }
@@ -4565,6 +4565,7 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
 /**
  * 2026/12/13追加(裏ボス龍): ステージ16のボスを倒して金の宝箱を開けたあと、
  * 宝箱の奥(0,-10.5)に赤いゲートを出す。任意の強敵で進行必須ではない。
+ * ゲートには推奨レベル99を赤く表示し、確認ダイアログでも警告する。
  * ゲートに近づくと確認ダイアログが出て、はいで龍のアリーナへ進む。
  * いいえの場合はその場に残り、メニューの「島にもどる」で帰れる。
  */
@@ -4574,6 +4575,7 @@ function spawnDragonGate(): void {
     kind: 'dragon',
     label: '赤いゲートの先へ すすみますか？',
     desc: 'この先は強敵が待っています。飴の大龍を たおすまで もどれません',
+    warning: '推奨レベル99',
     nextAction: () => {
       (window as any).dragonGatePending = false;
       setupLateStageBossArena(16, { dragon: true });
@@ -4581,9 +4583,9 @@ function spawnDragonGate(): void {
   });
   if (typeof window.storyFlags !== 'undefined') window.storyFlags.dragonGateSeen = true;
   if (typeof window.showToast === 'function') {
-    window.showToast('奥に 赤いゲートが 現れた！ この先は強敵が待っています', { duration: 5000 });
+    window.showToast('奥に 赤いゲートが 現れた！ 推奨レベル99の強敵が待っています', { duration: 5000 });
   }
-  setLateStageGuide('赤いゲートが現れた！ この先は強敵が待っています（帰るときはメニューの「島にもどる」）');
+  setLateStageGuide('赤いゲートが現れた！ 推奨レベル99の強敵が待っています（帰るときはメニューの「島にもどる」）');
 }
 (window as any).spawnDragonGate = spawnDragonGate;
 

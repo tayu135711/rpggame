@@ -6960,6 +6960,16 @@ function openChest(chest: MazeChest): void {
       // 保険: 会話を閉じ忘れても帰還できるよう長めのタイマーを張っておく
       // (会話を閉じれば onChestClosed が 1600ms に張り替える)
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
+      // 2026/12/13追加(裏ボス): ステージ12のボス宝箱を開けたら、奥に赤い
+      // ゲートを出す。ゴーレム自身の宝箱(idにgolem)では出さない(無限ループ防止)。
+      // 任意の強敵なので自動帰還は長めの保険だけにし、帰還はメニューの
+      // 「島にもどる」かゴーレム撃破後の通常帰還に任せる。
+      if (currentStageNo === 12 && !(chest.id || '').includes('golem')
+          && typeof (window as any).spawnStoneGolemGate === 'function') {
+        (window as any).golemGatePending = true;
+        if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(30 * 60 * 1000);
+        (window as any).spawnStoneGolemGate();
+      }
       // 2026/12/13追加(裏ボス龍): ステージ16のボス宝箱を開けたら、奥に赤い
       // ゲートを出す。龍自身の宝箱(idにdragon)では出さない(無限ループ防止)。
       // 任意の強敵なので自動帰還は長めの保険だけにし、帰還はメニューの
@@ -7042,8 +7052,8 @@ function openChest(chest: MazeChest): void {
         // 2026/12/03 追加(cn): 初めて装備を手に入れたときの案内。宝箱を閉じた直後に出す。
         // ボス報酬の宝箱は閉じた直後に帰還するため出さない(島に戻ったときに改めて出る)。
         if (!chest.isBossReward && typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
-        if (chest.isBossReward && !exBossReturnPending && (window as any).dragonGatePending) {
-          // 裏ボス龍のゲートが出ている間は自動で島へ戻さない(任意の強敵)。
+        if (chest.isBossReward && !exBossReturnPending && ((window as any).golemGatePending || (window as any).dragonGatePending)) {
+          // 裏ボス(ゴーレム/龍)のゲートが出ている間は自動で島へ戻さない(任意の強敵)。
           // 案内はゲート出現時のトーストとガイド表示で行う。
         } else if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
@@ -7435,13 +7445,14 @@ function buildStairsGate(): any {
   return gate;
 }
 
-function buildBossGate(kind: string = 'boss'): any {
+function buildBossGate(kind: string = 'boss', warning?: string): any {
   if (kind === 'stairs') return buildStairsGate();
+  // 2026/12/13追加: 裏ボスの赤いゲート(kind='hidden' / 'dragon')は扉も目印も赤く光る
+  const isHiddenGate = kind === 'hidden' || kind === 'dragon';
   const gate = new THREE.Group();
-  const stone  = new THREE.MeshStandardMaterial({ color: kind === 'dragon' ? 0x2a1418 : 0x4a3028, flatShading: true });
-  // 2026/12/13追加: 裏ボス龍の赤いゲート(kind='dragon')は扉も目印も赤く光る
-  const accentColor = kind === 'stairs' ? 0x3fa0c8 : kind === 'dragon' ? 0xc0271b : 0xd49b38;
-  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: kind === 'dragon' ? 0x7a0d05 : 0x102a3a, emissiveIntensity: kind === 'dragon' ? 0.85 : 0.2, flatShading: true });
+  const stone  = new THREE.MeshStandardMaterial({ color: isHiddenGate ? 0x2a1418 : 0x4a3028, flatShading: true });
+  const accentColor = kind === 'stairs' ? 0x3fa0c8 : isHiddenGate ? 0xc0271b : 0xd49b38;
+  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: isHiddenGate ? 0x7a0d05 : 0x102a3a, emissiveIntensity: isHiddenGate ? 0.85 : 0.2, flatShading: true });
   [-1.25, 1.25].forEach(x => {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.3, 0.7), stone);
     pillar.position.set(x, 1.65, 0);
@@ -7456,9 +7467,35 @@ function buildBossGate(kind: string = 'boss'): any {
   door.position.set(0, 1.25, 0.12);
   door.castShadow = true;
   gate.add(door);
-  const sign = new THREE.Mesh(new THREE.SphereGeometry(kind === 'dragon' ? 0.26 : 0.18, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : kind === 'dragon' ? 0xff3b2a : 0xffe45e }));
+  const sign = new THREE.Mesh(new THREE.SphereGeometry(isHiddenGate ? 0.26 : 0.18, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : isHiddenGate ? 0xff3b2a : 0xffe45e }));
   sign.position.set(0, 3.55, 0);
   gate.add(sign);
+  // 2026/12/13追加: 裏ボスゲートには推奨レベルを赤く表示する(警告)
+  if (isHiddenGate && warning) {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = 'rgba(40,4,4,0.88)';
+        ctx.beginPath();
+        if (typeof (ctx as any).roundRect === 'function') (ctx as any).roundRect(6, 14, 500, 100, 24);
+        else ctx.rect(6, 14, 500, 100);
+        ctx.fill();
+        ctx.strokeStyle = '#ff3b2a'; ctx.lineWidth = 6; ctx.stroke();
+        ctx.fillStyle = '#ff5040';
+        ctx.font = 'bold 54px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(warning, 256, 66, 480);
+        const tex = new THREE.CanvasTexture(canvas);
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+        label.position.set(0, 4.35, 0);
+        label.scale.set(3.4, 0.85, 1);
+        label.name = 'hidden-gate-warning';
+        gate.add(label);
+      }
+    } catch (e) { /* 表示が付けられなくてもゲート自体は出す */ }
+  }
   return gate;
 }
 
@@ -7466,12 +7503,13 @@ interface BossGateOptions {
   kind?: string;
   label?: string;
   desc?: string;
+  warning?: string; // 2026/12/13追加: 裏ボスゲートの赤い警告表示(推奨レベル99など)
   nextAction?: () => void;
 }
 
 function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
   const kind = opts.kind || 'boss';
-  const mesh = buildBossGate(kind);
+  const mesh = buildBossGate(kind, opts.warning);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
@@ -7489,6 +7527,7 @@ function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
     kind,
     label: opts.label || 'ボスの間へ すすみますか？',
     desc:  opts.desc  || 'この先に入ると、たおすまで もどれません',
+    warning: opts.warning,
     nextAction: opts.nextAction || (() => { if (typeof setupBossArena === 'function') setupBossArena(); }),
   };
 }
@@ -11596,6 +11635,10 @@ function clearStageObjects(): void {
   mazeTrainers = [];
   mazeTrainerInteractKeyWasDown = false;
   bossGate = null;
+  // 2026/12/13追加(裏ボス): 場面切替でゴーレムのゲート待ち・戦闘中フラグを消す
+  // (ゴーレムアリーナのセットアップはこの後に golemBossActive を立て直す)
+  (window as any).golemGatePending = false;
+  (window as any).golemBossActive = false;
   // 2026/12/13追加(裏ボス龍): 場面が変わったら龍ゲート/龍戦の目印を残さない
   // (龍アリーナのセットアップはこの後に dragonBossActive を立て直す)
   (window as any).dragonGatePending = false;

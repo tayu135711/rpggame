@@ -34,6 +34,7 @@
 interface ConfirmDialogOptions {
   id?: string;
   message: string;
+  warning?: string; // 2026/12/13追加: 赤く表示する警告行(裏ボスの推奨レベルなど)
   yesLabel?: string;
   noLabel?: string;
   // 2026/12/03 注記(小バグE4・仕様として記録): initialFocus は「最初にフォーカスする
@@ -75,7 +76,18 @@ function openConfirmDialog(opts: ConfirmDialogOptions): boolean {
   confirmDialogYesCallback = opts.onYes;
   confirmDialogNoCallback  = opts.onNo || null;
   confirmDialogKeyboardFollowsFocus = !!opts.keyboardFollowsFocus;
-  if (confirmDialogMessageEl) confirmDialogMessageEl.textContent = opts.message;
+  if (confirmDialogMessageEl) {
+    confirmDialogMessageEl.textContent = opts.message;
+    // 2026/12/13追加: 警告行は赤く太く表示する
+    if (opts.warning) {
+      const warn = document.createElement('div');
+      warn.textContent = opts.warning;
+      warn.style.color = '#e0261a';
+      warn.style.fontWeight = 'bold';
+      warn.style.marginTop = '6px';
+      confirmDialogMessageEl.appendChild(warn);
+    }
+  }
   if (btnConfirmDialogYes) btnConfirmDialogYes.textContent = opts.yesLabel || 'はい';
   if (btnConfirmDialogNo)  btnConfirmDialogNo.textContent  = opts.noLabel  || 'いいえ';
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'block';

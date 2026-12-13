@@ -127,6 +127,7 @@ interface MazeBossGate {
   kind: string;
   label: string;
   desc: string;
+  warning?: string; // 2026/12/13追加: 裏ボスゲートの赤い警告(推奨レベル99など)
   nextAction: () => void;
 }
 

@@ -44,7 +44,7 @@ check('通しプレイの☆5期待値は約14個(変更前約35個)', totalAfte
 
 // --- ギョロリ大王 ---
 check('ENEMY_TYPES にギョロリ大王がいる', typesSrc.includes("name: 'ギョロリ大王'"));
-check('ギョロリ大王は idx80・龍は idx81(全82種)', (typesSrc.match(/\{ name: '/g) || []).length === 82);
+check('ギョロリ大王は idx80・龍は idx81(全83種)', (typesSrc.match(/\{ name: '/g) || []).length === 83);
 check('STAGE_BOSS_TYPE_IDX[105] = 80', /105: 80/.test(cfgSrc));
 check('強さはステージ9相当(HP300/攻撃30)、仲間時はボス級へ引き上げ', typesSrc.includes('baseHp: 300, captureBaseHp: 334, atk: 30'));
 check('必殺はうらみの大波(dispel)', typesSrc.includes("ultimateEffect: 'dispel'") && typesSrc.includes('うらみの大波'));

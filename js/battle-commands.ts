@@ -1204,7 +1204,9 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // MPを使うだけで何も起きず、たい焼き忍者「あんこ幻惑の術」も攻撃力ダウンだけで足止めが
   // かかっていなかった。ここ(デバフ役)でも足止めをかける。
   if (enemy && skill.bindTarget) {
-    if (debuffHitOnce) {
+    if (isDebuffImmuneTarget(enemy)) {
+      log(`<b>${enemy.type.name}</b> には デバフが きかなかった！`);
+    } else if (debuffHitOnce) {
       enemy.bound = true;
       // 2026/12/11 追加(キャラ強さ調整): 足止めの回数 (bindTurns、既定1回)
       (enemy as any).boundTurns = Math.max((enemy as any).boundTurns || 0, skill.bindTurns || 1);
@@ -1226,6 +1228,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
         : debuffHitOnce;
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
+      if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
@@ -1248,6 +1251,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
         : debuffHitOnce;
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
+      if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
       const mergedDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.defBuffMult, target.defBuffTurns, skill.defDebuffMult, skill.debuffTurns || 2) : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'defDown', target.defBuffMult ?? 1, mergedDefDown.mult ?? 1, mergedDefDown.turns);
@@ -1267,6 +1271,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
         : debuffHitOnce;
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
+      if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
       const mergedSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'spdDown', target.spdBuffMult ?? 1, mergedSpdDown.mult ?? 1, mergedSpdDown.turns);
@@ -1310,6 +1315,18 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
 }
 
 /**
+ * 2026/12/13 追加(終盤ボスのデバフ無効): 判定は config.ts の
+ * isDebuffImmuneBoss(ステージ12以降のメインステージボス)と同じ定義を使う。
+ * 能力低下と阻害(足止め・こんらん・にらみ・どく・やけど・ねむけ)が対象で、
+ * おこりと強化打ち消しは対象外。表示は敵HPバーの「デバフ無効」バッジ。
+ */
+function isDebuffImmuneTarget(t: BattleEnemy | null | undefined): boolean {
+  return !!(t && typeof (window as any).isDebuffImmuneBoss === 'function'
+    && (window as any).isDebuffImmuneBoss(t, typeof currentStageNo === 'number' ? currentStageNo : null));
+}
+(window as any).isDebuffImmuneTarget = isDebuffImmuneTarget;
+
+/**
  * 2026/12/03 追加(da): 技についた新しい状態異常(こんらん・おこり・にらみ・どく)を
  * 敵のリストに付与する。hitRoll=false(技の命中抽選に外れた)なら何もしない。
  * 各効果は skill の確率フィールドで個別に抽選する。倒れた敵には付かない。
@@ -1319,10 +1336,17 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
   if (!skill || !targets || !targets.length || !hitRoll) return;
   targets.forEach((t: BattleEnemy) => {
     if (!t || t.hp <= 0) return;
+    // 2026/12/13 追加(終盤ボスのデバフ無効): こんらん・にらみ・どく・やけどは
+    // 効かない(おこりは攻撃力が上がる側なので従来どおり付く)。
+    const debuffImmune = isDebuffImmuneTarget(t);
+    if (debuffImmune && ((skill.confuseChance || 0) > 0 || (skill.glareChance || 0) > 0
+        || (skill.poisonChance || 0) > 0 || (skill.burnChance || 0) > 0)) {
+      log(`${t.type.name} には デバフが きかなかった！`);
+    }
     // 2026/12/03 追加(dw): ボス耐性。ボスは こんらん・にらむの付与確率が半分、
     // どくの継続ダメージ(dotPctPerTurn)も半分。おこりはそのまま。
     const bossResist = t.isBoss ? 0.5 : 1;
-    if ((skill.confuseChance || 0) > 0 && Math.random() < (skill.confuseChance as number) * bossResist) {
+    if (!debuffImmune && (skill.confuseChance || 0) > 0 && Math.random() < (skill.confuseChance as number) * bossResist) {
       t.confuseTurns = skill.confuseTurns || 2;
       log(`<span style="color:var(--purple);">${t.type.name} は こんらんした！</span>`);
     }
@@ -1331,11 +1355,11 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
       t.angerAtkMult = 1.3;
       log(`<span style="color:var(--red);">${t.type.name} は おこった！ こうげきりょくが 上がった！</span>`);
     }
-    if ((skill.glareChance || 0) > 0 && Math.random() < (skill.glareChance as number) * bossResist) {
+    if (!debuffImmune && (skill.glareChance || 0) > 0 && Math.random() < (skill.glareChance as number) * bossResist) {
       t.glareTurns = skill.glareTurns || 1;
       log(`<span style="color:var(--dark);">${t.type.name} は にらまれて うごけなくなりそうだ！</span>`);
     }
-    if ((skill.poisonChance || 0) > 0 && Math.random() < (skill.poisonChance as number)) {
+    if (!debuffImmune && (skill.poisonChance || 0) > 0 && Math.random() < (skill.poisonChance as number)) {
       t.dotTurns = skill.poisonTurns || 3;
       t.dotPctPerTurn = (skill.poisonPct || 0.06) * bossResist;
       t.dotLabel = 'どく';
@@ -1344,7 +1368,7 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
     }
     // 2026/12/11 追加(キャラ強さ調整): やけど (どくと同じ継続ダメージの枠)。
     // どくと同時には重ならず、あとから付いた方に置き換わる (枠共有の現行仕様)。
-    if ((skill.burnChance || 0) > 0 && Math.random() < (skill.burnChance as number)) {
+    if (!debuffImmune && (skill.burnChance || 0) > 0 && Math.random() < (skill.burnChance as number)) {
       t.dotTurns = skill.burnTurns || 3;
       t.dotPctPerTurn = (skill.burnPct || 0.06) * bossResist;
       t.dotLabel = 'やけど';
@@ -1530,7 +1554,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (typeof window.triggerAttackMotion === 'function') {
     // 2026/12/03 追加: 単体の近接わざは相手の前まで近づいて当てる。全体わざは対象を渡さない
     const skillTargetMesh = skill.aoe ? null : ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh);
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, skillCharge: true, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
   }
   // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
   if (typeof window.cineCut === 'function') {
@@ -1840,7 +1864,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const effSkillAtk: SkillDef = (typeof applySignatureSkillAdjust === 'function') ? applySignatureSkillAdjust(fighter, skill) : skill;
   const debuffHit = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkillAtk) : true;
   if (skill.bindTarget) {
-    if (debuffHit) {
+    if (isDebuffImmuneTarget(e)) {
+      log(`${e.type.name} には デバフが きかなかった！`);
+    } else if (debuffHit) {
       e.bound = true;
       (e as any).boundTurns = Math.max((e as any).boundTurns || 0, skill.bindTurns || 1);
       // 2026/12/06 追加(同上): もちもちお守りの「ねばり」(足止めが長引くことがある)
@@ -1853,7 +1879,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     }
   }
   if (skill.atkDebuffMult) {
-    if (debuffHit) {
+    if (isDebuffImmuneTarget(e)) {
+      if (!skill.bindTarget) log(`${e.type.name} には デバフが きかなかった！`);
+    } else if (debuffHit) {
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(e.atkDebuffMult, e.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 0 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(e.type.name, skill.name, 'atkDown', e.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
@@ -2001,7 +2029,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : null;
   const isAllyWeaponUlt = !isAllyBreathUlt && !!allyWeaponStyle;
   const allyWeaponSweepMs = 220;
-  if (isAllyWeaponUlt && typeof window.spawnWeaponSweepFX === 'function') {
+  if (isAllyWeaponUlt && !(typeof (window as any).isNoWeaponBossMesh === 'function' && (window as any).isNoWeaponBossMesh(model)) && typeof window.spawnWeaponSweepFX === 'function') { // 武器なしボスは軌跡を出さない(間隔は従来どおり)
     const sweepTargets = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
     window.spawnWeaponSweepFX(ultElement, sweepTargets, allyWeaponSweepMs, allyWeaponStyle, { x: 0, z: -1 });
   }
@@ -2061,6 +2089,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/09/09 追加: カニ衛兵隊長・参の「こうげきダウン」を仲間版にも反映
     let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (isDebuffImmuneTarget(t)) { log(`${t.type.name} には デバフが きかなかった！`); return; }
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
@@ -2074,6 +2103,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/09/09 追加: カニ衛兵隊長・弐の「ぼうぎょダウン」を仲間版にも反映
     let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (isDebuffImmuneTarget(t)) { log(`${t.type.name} には デバフが きかなかった！`); return; }
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       // 2026/12/02 追加(技ログ): 防御デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
@@ -2087,6 +2117,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/09/09 追加: マスクメロン将軍の「すばやさダウン」を仲間版にも反映
     let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (isDebuffImmuneTarget(t)) { log(`${t.type.name} には デバフが きかなかった！`); return; }
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       // 2026/12/02 追加(技ログ): すばやさデバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
@@ -2101,6 +2132,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const label  = (typeRef.dotLabel as string) || (isBurn ? 'やけど' : 'どく');
     let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (isDebuffImmuneTarget(t)) { log(`${t.type.name} には デバフが きかなかった！`); return; }
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       ultHitCount++;
       t.dotTurns      = allyNum('allyDotTurns', (typeRef.dotTurns as number) || 3);
@@ -2138,7 +2170,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への60%判定 (以前は確定)。
     const boundTarget = allySurvivors[Math.floor(Math.random() * allySurvivors.length)]!;
     const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.4;
-    if (bindHit) {
+    if (isDebuffImmuneTarget(boundTarget)) {
+      log(`${boundTarget.type.name} には デバフが きかなかった！`);
+    } else if (bindHit) {
       boundTarget.bound = true;
       log(`<span style="color:var(--dark);">${boundTarget.type.name} は 根っこに からみつかれて 動けない！</span>`);
     } else {
@@ -2146,7 +2180,11 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     }
   } else if (typeRef.ultimateEffect === 'sleep') {
     const sleepChance = allyNum('allySleepChance', (typeRef.sleepChance as number) || 0.28);
-    const sleepers = allySurvivors.filter(() => Math.random() < sleepChance);
+    const sleepers = allySurvivors.filter((t: BattleEnemy) => !isDebuffImmuneTarget(t) && Math.random() < sleepChance);
+    if (allySurvivors.some((t: BattleEnemy) => isDebuffImmuneTarget(t))) {
+      allySurvivors.filter((t: BattleEnemy) => isDebuffImmuneTarget(t))
+        .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
+    }
     sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
     if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
   } else if (typeRef.ultimateEffect === 'lifesteal') {
@@ -2194,6 +2232,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (ultSpdDownMult > 0) {
       let spdHitCount = 0;
       allySurvivors.forEach((t: BattleEnemy) => {
+        if (isDebuffImmuneTarget(t)) { log(`${t.type.name} には デバフが きかなかった！`); return; }
         if (!rollUltDebuff()) return;
         spdHitCount++;
         const mergedUltSpd = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, ultSpdDownMult, allyNum('allyUltimateSpdDownTurns', 2)) : { mult: ultSpdDownMult, turns: allyNum('allyUltimateSpdDownTurns', 2) };
@@ -2221,7 +2260,11 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   // 別枠で、対応するボスだけが確率で付与する。生存している敵が対象。
   const ultConfuseChance = allyNum('allyUltimateConfuseChance', (typeRef.ultimateConfuseChance as number) || 0);
   if (ultConfuseChance > 0 && allySurvivors.length > 0) {
-    const confused = allySurvivors.filter(() => Math.random() < ultConfuseChance);
+    const confused = allySurvivors.filter((t: BattleEnemy) => !isDebuffImmuneTarget(t) && Math.random() < ultConfuseChance);
+    if (allySurvivors.some((t: BattleEnemy) => isDebuffImmuneTarget(t))) {
+      allySurvivors.filter((t: BattleEnemy) => isDebuffImmuneTarget(t))
+        .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
+    }
     confused.forEach((t: BattleEnemy) => { t.confuseTurns = (typeRef.ultimateConfuseTurns as number) || 2; });
     if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.type.name).join('、')} は こんらんした！</span>`);
   }
@@ -3006,6 +3049,7 @@ function runBossVictorySequence(captured: boolean): void {
       (window as any).dragonBossActive = false;
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.dragonKingDefeated = true;
     }
+    let hiddenGateSpawned = false;
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
@@ -3017,12 +3061,23 @@ function runBossVictorySequence(captured: boolean): void {
           : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
       }
     }
+    // 2026/12/13変更(裏ボス): マロンライダーを倒したら、金の宝箱と赤いゲートを
+    // 同時に出す。ゲートはゴゴゴとせり上がる演出つきで、宝箱を開ける前は入れない。
+    // 宝箱の直後に出すことで、ゲート出現の案内トーストが最後に残る。
+    if (currentStageNo === 12 && !isGolemVictory && currentMapMode === 'bossArena'
+        && typeof (window as any).spawnStoneGolemGate === 'function') {
+      (window as any).golemGatePending = true;
+      (window as any).spawnStoneGolemGate();
+      hiddenGateSpawned = true;
+    }
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     // 宝箱なしの通常ボスだけは、勝利リザルトを閉じた後に島へ戻す。
     // 待ち時間の長さで判定すると、EXボスや宝箱表示の短いタイマーまで巻き込む。
     // 2026/12/09 修正(実機指摘): 宝箱が出たときは撃破から15秒の自動帰還をやめ、
     // リザルトを閉じたあとに宝箱の見張り帰還へ切り替える (開け損ね防止)。
     if (chestSpawned) scheduleBossChestReturn();
+    // ゲートが出ている間は自動で島へ戻さない(任意の強敵)。長めの保険だけ張る。
+    else if (hiddenGateSpawned) scheduleBossReturn(30 * 60 * 1000);
     else scheduleBossReturn(1800, true);
     log('ステージクリア！');
     unlockNextStageAndSave();

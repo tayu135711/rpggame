@@ -5710,9 +5710,11 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
  * いいえの場合はその場に残り、メニューの「島にもどる」で帰れる。
  */
 function spawnDragonGate(): void {
+  if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'dragon') return; // 二重出現防止
   if (typeof (window as any).preloadDragonGlb === 'function') (window as any).preloadDragonGlb();
   spawnBossGate(0, -10.5, {
     kind: 'dragon',
+    appear: true, // 2026/12/13追加: ゴーレムのゲートと同じゴゴゴ出現演出(出現条件は従来どおり)
     label: '赤いゲートの先へ すすみますか？',
     desc: 'この先は強敵が待っています。飴の大龍を たおすまで もどれません',
     warning: '推奨レベル99',
@@ -5723,7 +5725,7 @@ function spawnDragonGate(): void {
   });
   if (typeof window.storyFlags !== 'undefined') window.storyFlags.dragonGateSeen = true;
   if (typeof window.showToast === 'function') {
-    window.showToast('奥に 赤いゲートが 現れた！ 推奨レベル99の強敵が待っています', { duration: 5000 });
+    window.showToast('ゴゴゴ…！ 奥に 赤いゲートが 現れた！ 推奨レベル99の強敵が待っています', { duration: 5000 });
   }
   setLateStageGuide('赤いゲートが現れた！ 推奨レベル99の強敵が待っています（帰るときはメニューの「島にもどる」）');
 }

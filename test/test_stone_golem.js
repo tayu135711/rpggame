@@ -1,6 +1,6 @@
 /*
   裏ボス「ストーンゴーレム」(Stone Golem GLB、2026/12/13) の回帰テスト
-  - マロンライダー撃破→金の宝箱→奥に赤いゲート(推奨レベル99を赤く警告)
+  - マロンライダー撃破→金の宝箱と赤いゲートが同時(ゴゴゴ出現演出・推奨レベル99を赤く警告)
   - 先読みが間に合わない・失敗したときは手組みモデル(戦闘中に差し替えない)
   - 捕獲不可で図鑑の分母(65種)とセーブ互換を壊さない
   - クレジット表記(ゲーム内・README・LICENSES.md、CC BY 4.0)
@@ -30,6 +30,9 @@ const licenses = read('LICENSES.md');
 const sw = read('sw.js');
 const srcMain = read('src/main.ts');
 const modelsCommon = read('js/models-common.ts');
+const battleEffects = read('js/battle-effects.ts');
+const battleScene = read('js/battle-scene.ts');
+const battleUiSrc = battleUi;
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -64,7 +67,7 @@ const atk = Number((golemLine.match(/atk: (\d+)/) || [])[1]);
 // spawnBoss倍率: HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50
 const effHp = Math.round(baseHp * 7.7 * 1.40);
 const effAtk = Math.round(atk * 1.6 * 1.50);
-check('実効HPが裏ボス級(8000前後)', effHp >= 7500 && effHp <= 9000, String(effHp));
+check('実効HPが裏ボス級(6500前後、かばう対処で勝てる水準)', effHp >= 6000 && effHp <= 7000, String(effHp));
 check('実効攻撃が裏ボス級(110前後)', effAtk >= 100 && effAtk <= 125, String(effAtk));
 check('必殺は既存機構(guardUp)の再利用', enemyTypes.includes("ultimateEffect: 'guardUp', selfDefBuffMult: 0.55"));
 check('図鑑の設定文がある', lore.includes("'ストーンゴーレム': ["));
@@ -76,7 +79,13 @@ check('ゲートは赤い(hidden)', stage12.includes("kind: 'hidden'"));
 check('ゲートに推奨レベル99の警告', stage12.includes("warning: '推奨レベル99'"));
 check('ゲートは宝箱の奥(0,-10.5)', stage12.includes('spawnBossGate(0, -10.5,'));
 check('表示レベル99', stage12.includes('displayLevel = 99'));
-check('ボス宝箱を開けたらゲート出現', mazeGenerate.includes('spawnStoneGolemGate') && mazeGenerate.includes("currentStageNo === 12"));
+check('撃破時に宝箱と同時にゲート出現', battleCommands.includes('spawnStoneGolemGate') && battleCommands.includes('currentStageNo === 12') && battleCommands.includes('hiddenGateSpawned'));
+check('宝箱開封時は保険のみ(二重出現防止)', mazeGenerate.includes('spawnStoneGolemGate') && stage12.includes("bossGate.kind === 'hidden') return"));
+check('ゲート出現演出(せり上がり)', stage12.includes('appear: true') && mazeGenerate.includes('function bossGateAppearPose') && mazeGenerate.includes('function updateBossGateAppearance'));
+check('出現演出は地鳴り音と画面揺れ', mazeGenerate.includes('SFX.collapse') && mazeGenerate.includes('triggerFieldRumble(2400)'));
+check('出現演出中は近接確認を出さない', main.includes('!bossGate.appearing'));
+check('宝箱を開ける前はゲートに入れない', stage12.includes('entryBlocked') && stage12.includes('hasUnopenedBossRewardChest') && main.includes('gate.entryBlocked'));
+check('ゴゴゴの案内トースト', stage12.includes('ゴゴゴ…！ 奥に 赤いゲートが 現れた！'));
 check('ゴーレム自身の宝箱ではゲートを出さない', mazeGenerate.includes("!(chest.id || '').includes('golem')"));
 check('ゲート出現中は自動帰還しない', mazeGenerate.includes('golemGatePending'));
 check('赤いゲートの描画(hidden/dragon)', mazeGenerate.includes("kind === 'hidden' || kind === 'dragon'"));
@@ -122,6 +131,16 @@ check('公開用READMEにクレジット', publicReadme.includes(credit));
 check('LICENSES.mdに作者・ライセンス・入手元・確認日',
   licenses.includes('vinish.dev') && licenses.includes('CC BY 4.0')
   && licenses.includes('https://vinish.dev/free-3d-models/') && licenses.includes('2026-12-13'));
+
+// --- 7. 武器なし+技の溜め(2026/12/13 ユーザー指示) ---
+check('素材・手組みとも武器なしの目印', (models.match(/noHeldWeapon = true/g) || []).length >= 2
+  && (models.match(/bossSkillChargeKind = 'golem'/g) || []).length >= 2);
+check('常時武器を付けない', battleScene.includes("opts.name === 'ストーンゴーレム'") && battleScene.includes('weaponKind: null'));
+check('必殺武器FXを召喚しない', battleEffects.includes('isNoWeaponBossMesh(mesh)) return;'));
+check('斬撃の軌跡を出さない', battleEffects.includes('武器なしボスは斬撃の軌跡も出さない'));
+check('技は咆哮で溜めてから攻撃', models.includes("playStoneGolemClip(model, 'charge')")
+  && models.includes('golemSkillReleaseAt') && models.includes("playStoneGolemClip(model, 'attack', ud.golemSkillReleaseMs)"));
+check('技の溜め判定(必殺・とくぎ)', battleEffects.includes('bossSkillCharge:') && battleUiSrc.includes('skillCharge: !!skill || useBodySlam'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

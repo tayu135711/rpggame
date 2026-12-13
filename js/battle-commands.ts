@@ -1339,7 +1339,7 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
     if (!t || t.hp <= 0) return;
     // 2026/12/13 追加(終盤ボスのデバフ無効): こんらん・にらみ・どく・やけどは
     // 効かない(おこりは攻撃力が上がる側なので従来どおり付く)。
-    const debuffImmune = isDebuffImmuneTarget(t);
+    const debuffImmune = (typeof isDebuffImmuneTarget === 'function' && isDebuffImmuneTarget(t));
     if (debuffImmune && ((skill.confuseChance || 0) > 0 || (skill.glareChance || 0) > 0
         || (skill.poisonChance || 0) > 0 || (skill.burnChance || 0) > 0)) {
       log(`${t.type.name} には デバフが きかなかった！`);

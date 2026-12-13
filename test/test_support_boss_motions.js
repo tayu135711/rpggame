@@ -92,7 +92,7 @@ check('期間は攻撃技と同程度(バフ・回復 1400ms、挑発・デバ�
     && /revive: \{ duration: 1650,/.test(fnSrc));
 check('長さの表と getSupportSkillMotionDuration が一致する',
   fxSrc.includes("const durations: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };"));
-check('スイートポテトは専用のほくほくモーション(supportStyle: hokuhoku)',
+check('桜餅は専用のほくほくモーション(supportStyle: hokuhoku)',
   fxSrc.includes("supportStyle: 'hokuhoku'") && fnSrc.includes('isHokuhoku'));
 check('復活がいちばん大きく跳ぶ(0.46)。バフ(0.34)も回復(0.26)より大きい',
   /revive: \{[^}]*hop: 0\.46/.test(fnSrc) && /buff: \{[^}]*hop: 0\.34/.test(fnSrc)
@@ -185,12 +185,12 @@ runMotion('heal', bareMesh, 1400);
 check('腕ノードの無いモデルでも、回復のあと向きが元に戻る', bareMesh.rotation.y === Math.PI);
 
 /* ---------------------------------------------------------
-   2b. スイートポテト専用「ほくほく」モーション
+   2b. 桜餅専用「ほくほく」モーション
 --------------------------------------------------------- */
-console.log('\n[ほくほく] スイートポテト専用モーション');
+console.log('\n[ほくほく] 桜餅専用モーション');
 {
   const sweet = makeMesh({ arms: true });
-  sweet.userData.characterMotionProfile = { name: 'スイートポテト', supportStyle: 'hokuhoku' };
+  sweet.userData.characterMotionProfile = { name: '桜餅', supportStyle: 'hokuhoku' };
   sweet.userData.headGroup = { rotation: rot() };
   let blink = null;
   sweet.userData.setBlink = (b) => { blink = b; };
@@ -198,7 +198,7 @@ console.log('\n[ほくほく] スイートポテト専用モーション');
   check('ほくほく: 構えでしゃがみ、横に膨らむ', sweet.position.y < 0.05 && sweet.scale.x > 1.03,
     `y=${sweet.position.y} sx=${sweet.scale.x} sy=${sweet.scale.y}`);
   const sweet2 = makeMesh({ arms: true });
-  sweet2.userData.characterMotionProfile = { name: 'スイートポテト', supportStyle: 'hokuhoku' };
+  sweet2.userData.characterMotionProfile = { name: '桜餅', supportStyle: 'hokuhoku' };
   sweet2.userData.headGroup = { rotation: rot() };
   let blink2 = null;
   sweet2.userData.setBlink = (b) => { blink2 = b; };
@@ -245,7 +245,7 @@ check('反応はモデルが無くても落ちない', (() => { try { motionApi.
 console.log('\n[spawnSupportSkillEffect] リング演出');
 const effectApi = runSlice(
   between('function getSupportSkillMotionDuration', 'function triggerSupportSkillMotion')
-    + between('function spawnSupportSkillEffect', '/** スイートポテト専用'),
+    + between('function spawnSupportSkillEffect', '/** 桜餅専用'),
   ['spawnSupportSkillEffect'],
 );
 function runEffect(role) {

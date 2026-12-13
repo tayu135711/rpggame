@@ -205,7 +205,7 @@ check('魚介(カニマン)=HP', stat('カニマン') === 'hp');
 check('果物(いちごスライム)=すばやさ', stat('いちごスライム') === 'spd');
 check('乳製品・菓子(大福おばけ)=MP', stat('大福おばけ') === 'mp');
 check('カテゴリ未登録(あんぱん地蔵・マロンライダー)は対象外(後で決める)', stat('あんぱん地蔵') === null && stat('マロンライダー') === null);
-check('登録外の名前(スイートポテト)も対象外', stat('スイートポテト') === null);
+check('登録外の名前(桜餅)も対象外', stat('桜餅') === null);
 
 // ======== 2. 上昇量(レベルで1.0〜1.5倍) ========
 const fresh = () => ev('restoreEatenBonus({}); TRAINER.atk = 9; TRAINER.maxHp = 50; TRAINER.hp = 50; TRAINER.maxMp = 30; TRAINER.mp = 30;');

@@ -1737,7 +1737,7 @@ window.playArrivalCutscene = playArrivalCutscene;
  * @param {function} setupFn - 暗転後に呼び出す、遷移先ステージのセットアップ関数
  */
 function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null) {
-  // 2026/12/09 追加(会話選択肢の拡大): 各ステージへの初回出発時は、スイートポテトの
+  // 2026/12/09 追加(会話選択肢の拡大): 各ステージへの初回出発時は、桜餅の
   // 見送りを先に流す(演出本体はそのあと)。2026/12/10 変更(実機指摘): 返事の選択肢は
   // 流れを止めるだけなので外し、セリフだけにした
   if (destStageNo && typeof storyFlags !== 'undefined' && typeof showDialogue === 'function'
@@ -1745,7 +1745,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
     storyFlags[`sendoff_stage${destStageNo}`] = true;
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
-      { name: 'スイートポテト', text: '行ってらっしゃい！ 気をつけてね。無事に帰ってきてね。' },
+      { name: '桜餅', text: '行ってらっしゃい！ 気をつけてね。無事に帰ってきてね。' },
     ], () => playDepartureCutscene(setupFn, destStageNo));
     return;
   }
@@ -2138,7 +2138,7 @@ function openIslandOverlay() {
   if (typeof bossReturnScheduled !== 'undefined') bossReturnScheduled = false;
 
   // 2026/12/09 追加(会話選択肢の拡大): 新しいステージをクリアして島へ戻ったときは、
-  // スイートポテトの出迎えを出す(ステージごとに1回。タイトル表示中は出さない)
+  // 桜餅の出迎えを出す(ステージごとに1回。タイトル表示中は出さない)
   setTimeout(() => {
     try {
       // 2026/12/10 修正: 900msの間に島を出ていたら出迎えを出さない
@@ -2162,12 +2162,12 @@ function openIslandOverlay() {
         clearedName ? `${clearedName}で見たもの、忘れないでね。きっと次で役に立つわ。` : '見たもの、忘れないでね。',
       ];
       showDialogue([
-        { name: 'スイートポテト', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
-        { name: 'スイートポテト', text: reflections[highest % reflections.length] },
+        { name: '桜餅', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
+        { name: '桜餅', text: reflections[highest % reflections.length] },
         // タケオが島にもパーティにもいない間は、タケオのセリフを出さない(不整合防止)
         ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))
           ? [{ name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' }]
-          : (nextName ? [{ name: 'スイートポテト', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
+          : (nextName ? [{ name: '桜餅', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
       ]);
     } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
   }, 900);
@@ -2343,7 +2343,7 @@ function openIslandOverlay() {
   // (このままでは港の「最初の仲間お絵かきイベント」が二度と発生しなくなる)。
   if (typeof window.maybeResumeIslandTutorialTour === 'function') window.maybeResumeIslandTutorialTour();
   // 2026/12/09 追加(ユーザー決定): つりざおの追いつき導線。チュートリアルを通らなかった
-  // セーブでも、ステージ4解放後の島帰還でタケオ(不在時はスイートポテト)から竿を受け取れる。
+  // セーブでも、ステージ4解放後の島帰還でタケオ(不在時は桜餅)から竿を受け取れる。
   if (typeof window.checkTakeoRodGiftCatchUp === 'function') window.checkTakeoRodGiftCatchUp();
 }
 
@@ -2351,7 +2351,7 @@ function openIslandOverlay() {
  * 新しく開いた店の紹介 (2026/10/23 追加)。
  * 以前は、店が解放されたことを知らせるのはステージクリア時の小さなトーストだけ(戦闘のリザルトの最中で見逃しやすい)で、
  * 島に戻ると建物が黙って増えているだけだった。いまは島に戻って最初の1回だけ、
- *   1) 新しい店の上に光の柱が立ち  2) 話し手(タケオ、島を離れたあとはスイートポテト)が場所と何ができる店かを話す。
+ *   1) 新しい店の上に光の柱が立ち  2) 話し手(タケオ、島を離れたあとは桜餅)が場所と何ができる店かを話す。
  * 会話は同時に2つ流れると後の方で上書きされるため、ステージ4の後日談などの既存イベントが終わって島が静かになるまで待つ。
  * 既にその先まで進んでいるセーブ(店を前から知っている人)には出さず、黙って「見た」ことにする。
  */
@@ -2417,7 +2417,7 @@ function checkShopRevealEvents() {
 
 /**
  * ステージ4クリア後、島に戻ってきた時に一度だけ再生される演出 (2026/07/28 追加)。
- * タケオが姿を消し、その後 残影のカニロードに惨敗、スイートポテトが海の精霊を提案するまでの一連の流れ。
+ * タケオが姿を消し、その後 残影のカニロードに惨敗、桜餅が海の精霊を提案するまでの一連の流れ。
  * ステージ5(次のステージ)が解放済み = ステージ4クリア済みの目印として使う。
  */
 function checkStage4AftermathEvent() {
@@ -2431,7 +2431,7 @@ function checkStage4AftermathEvent() {
 
 /**
  * ステージ5クリア後、島に戻ってきた時に一度だけ再生される演出 (2026/09/13 追加)。
- * タケオ不在のままスイートポテトが案内役を引き継いだことを、ここではっきりセリフで
+ * タケオ不在のまま桜餅が案内役を引き継いだことを、ここではっきりセリフで
  * 確定させる。ステージ6(次のステージ)が解放済み = ステージ5クリア済みの目印として使う。
  */
 function checkStage5AftermathEvent() {
@@ -2517,7 +2517,7 @@ const STAGE_THEME_COLORS: Record<number, string[]> = {
   9: ['#8a5aa8', '#2a1830'], // カニロードの城
   11: ['#3a1a52', '#0a0612'], // ？？？(深淵) — 2026/08/12 追加。灯りが消えていく世界観に合わせた暗い紫〜黒
   12: ['#3a5a34', '#14241a'], // 不気味な森 — 2026/08/15 追加。苔むした深緑〜黒に近い暗がり
-  13: ['#c87954', '#5a2432'], // スイートポテトの記憶 — あまい夕焼けとほろ苦い紫
+  13: ['#c87954', '#5a2432'], // 桜餅の記憶 — あまい夕焼けとほろ苦い紫
   14: ['#bfe8ff', '#4e7899'], // ひえひえの雪国 — 氷の光
   15: ['#e5ad56', '#8b4b28'], // ほしがきの砂漠 — 乾いた砂と橙色の夕日
   16: ['#ef8b55', '#681f24'], // 龍のひげ飴の谷 — 赤い熱気と飴細工
@@ -3067,7 +3067,7 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   10: [9, 6],   // 証の祭壇: 羊羹将軍, 大福おばけ
   11: [40, 0],  // ？？？: おにぎりロード, チョコドロップ
   12: [5, 41],  // 不気味な森: 毒きのこ, マロンライダー
-  13: [42, 8],  // スイートポテトの記憶: ダークモンブラン, みたらし団子三兄弟
+  13: [42, 8],  // 桜餅の記憶: ダークモンブラン, みたらし団子三兄弟
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [48, 46], // ほしがきの砂漠: 高野豆腐将軍, 干し柿ゴーレム
   16: [51, 49], // 龍のひげ飴の谷: 龍のひげ飴の精, 杏仁豆腐の精
@@ -3244,7 +3244,7 @@ const STAGE_PREVIEW_CAMERA_CONFIGS: Record<number, StagePreviewCameraConfig> = {
     m1Pos: [0.5, 0, 0.35], m1RotY: -Math.PI * 0.3,
     m2Pos: [-0.7, 0, -0.25], m2RotY: -Math.PI * 0.16,
   },
-  // ステージ13: スイートポテトの記憶 (左斜め・夕暮れの逆光があたたかく差し込むエモーショナルビュー)
+  // ステージ13: 桜餅の記憶 (左斜め・夕暮れの逆光があたたかく差し込むエモーショナルビュー)
   13: {
     camPos: [-2.4, 1.35, 2.7], lookAt: [0.1, 0.52, 0.0], fov: 39,
     lightColor: 0xffe2ba, hemiSky: 0xffc499, hemiGround: 0x48242e,

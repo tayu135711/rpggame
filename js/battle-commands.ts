@@ -517,7 +517,7 @@ window.executeGroupDefend = executeGroupDefend;
 /**
  * 行動キャラの「とくぎ」情報(名前・説明・MPコスト)を取得する。
  * 2026/12/06 変更(宝箱見直し Phase 4): 特技変更装備を付けている3人
- * (主人公・タケオ・スイートポテト) は、その技が最優先で差し替わる。
+ * (主人公・タケオ・桜餅) は、その技が最優先で差し替わる。
  * 外せば下の通常解決に戻る。対戦 (PvP) には装備由来の技を持ち込まないため、
  * チーム構築は opts.forPvp=true (装備技を見ない) で解決する。
  */
@@ -956,7 +956,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (fighter.isSweetPotatoAlly) {
     // 湯気と甘い粒は専用モーションの発動の山で出す(triggerSupportSkillMotion側)
     if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoHappy === 'function') (SFX as any).sweetPotatoHappy();
-    if (typeof window.showToast === 'function') window.showToast('スイートポテトの声援が みんなの背中を押した！');
+    if (typeof window.showToast === 'function') window.showToast('桜餅の声援が みんなの背中を押した！');
   }
   await wait(500); // 補助技も本人の表情と技名を確認できる間を取る
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -972,7 +972,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   recordAllySkillForMimic(fighter, skill);
   // 2026/12/13 変更(ユーザー要望): 回復・バフ系のモーションを攻撃技と同程度の
   // 長さにし、効果を付けたあと終わりまで待つ。効果の発生時点は従来どおり
-  // (この直後)で、数値・効果量は変えない。スイートポテトは専用モーションで
+  // (この直後)で、数値・効果量は変えない。桜餅は専用モーションで
   // 少し長くなるため、その分も待つ。
   const supportMotionStartAt = Date.now();
   const supportMotionMs = Math.max(
@@ -3721,7 +3721,7 @@ function flushPendingRecruits(): void {
   if (typeof window.saveGame === 'function') window.saveGame(false);
   // 2026/12/05 追加: 元ネタの種族(いちごスライム等)を仲間にしたら、主人公の形態が解放されることがある
   if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
-  // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後のスイートポテトの反応会話+3択は出さない。図鑑登録カードは従来どおり。
+  // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後の桜餅の反応会話+3択は出さない。図鑑登録カードは従来どおり。
 }
 
 /* ---------------------------------------------------------

@@ -379,9 +379,9 @@ function todoEntries(): TodoEntry[] {
     id: 'island-story',
     title: '島の物語を 進める',
     detail: sweetPotatoGuideSeen
-      ? 'スイートポテトが 案内役を 引きついだ'
+      ? '桜餅が 案内役を 引きついだ'
       : takeoAftermathSeen
-        ? 'スイートポテトの 話を聞いてみよう'
+        ? '桜餅の 話を聞いてみよう'
         : '島のみんなの 話を聞いてみよう',
     state: 'active',
     tiers: [

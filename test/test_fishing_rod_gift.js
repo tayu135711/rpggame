@@ -7,7 +7,7 @@
  * A. プレゼント本体(実走): grantTakeoRodGift で tier=1・えさ+5・フラグが立ち、2回目は
  *    何も起きないこと。すでに竿持ち(旧セーブで購入済み)では会話なしでフラグだけ立つこと。
  * B. 追いつき導線(実走): ステージ4解放前は出ず、解放後は島が静かになってから1回だけ出ること。
- *    タケオ不在(ステージ4後日談後)はスイートポテトの会話に分岐すること。会話中は待つこと。
+ *    タケオ不在(ステージ4後日談後)は桜餅の会話に分岐すること。会話中は待つこと。
  * C. 段階アップ(実走): 2段階目は600コイン＋ステージ9クリア後、3段階目は2500コイン＋
  *    ステージ14クリア後。未解放では買えず条件が表示されること。1段階目は店で売らないこと。
  * D. 静的確認: 価格・解放条件、案内文言の差し替え(maze-generate / island-fishing / sailing)、
@@ -101,7 +101,7 @@ function makeFishingRuntime(overrides = {}) {
     var STORY = {
       takeoRodGift: [{ name: 'タケオ', text: 'gift' }],
       takeoRodGiftCatchUp: [{ name: 'タケオ', text: 'catchup' }],
-      sweetPotatoRodGiftCatchUp: [{ name: 'スイートポテト', text: 'sweet-catchup' }],
+      sweetPotatoRodGiftCatchUp: [{ name: '桜餅', text: 'sweet-catchup' }],
     };
     var islandOverlayOpen = true;
     var openingCutscenePlaying = false;
@@ -170,7 +170,7 @@ console.log('== B. 追いつき導線(実走) ==');
   const ctx = makeFishingRuntime({ stage4Unlocked: true, flags: { seenTakeoCurseAftermath: true } });
   ctx.checkTakeoRodGiftCatchUp();
   ctx.__flushTimers();
-  check('タケオ不在時はスイートポテトの会話に分岐する', ctx.__calls.dialogue.length === 1 && ctx.__calls.dialogue[0][0].text === 'sweet-catchup' && ctx.fishingRodTier === 1);
+  check('タケオ不在時は桜餅の会話に分岐する', ctx.__calls.dialogue.length === 1 && ctx.__calls.dialogue[0][0].text === 'sweet-catchup' && ctx.fishingRodTier === 1);
 }
 {
   const ctx = makeFishingRuntime({ stage4Unlocked: true });
@@ -500,17 +500,17 @@ check('3段階目は2500コイン＋ステージ14', /price: 2500,\s+unlockStage
 check('maze-generate の関門文言が差し替わっている',
   mazeGenSrc.includes('つりざおがない……島のタケオに 相談してみよう') &&
   (mazeGenSrc.match(/島の タケオに 相談してみよう！/g) || []).length === 2 &&
-  !mazeGenSrc.includes('どうぐや(スイートポテト)で買ってこよう'));
-check('maze-stage6.ts に竿の購入案内は無い(変更なし)', !mazeStage6Src.includes('どうぐや(スイートポテト)で買ってこよう'));
+  !mazeGenSrc.includes('どうぐや(桜餅)で買ってこよう'));
+check('maze-stage6.ts に竿の購入案内は無い(変更なし)', !mazeStage6Src.includes('どうぐや(桜餅)で買ってこよう'));
 check('island-fishing の竿なし案内が差し替わっている',
   (fishingSrc.match(/島の タケオに 相談してみよう！/g) || []).length === 2 &&
   fishingSrc.includes('つりざおが ない（タケオにもらえるよ）') &&
-  !fishingSrc.includes('どうぐやの スイートポテトに 相談してみよう'));
+  !fishingSrc.includes('どうぐやの 桜餅に 相談してみよう'));
 check('sailing の竿なし案内が差し替わっている',
-  sailingSrc.includes('島の タケオに 相談してみよう！') && !sailingSrc.includes('どうぐやの スイートポテトに 相談してみよう'));
+  sailingSrc.includes('島の タケオに 相談してみよう！') && !sailingSrc.includes('どうぐやの 桜餅に 相談してみよう'));
 check('takeo_011/012 は親の新文言(魚は胃袋を満たさない仕様)が正',
   storySrc.includes("voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は、みんなの体力回復と栄養の補給になるぞ。'") &&
-  storySrc.includes("voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、冷蔵庫の仲間を食うか、スイートポテトの非常食で満たしとけよ。'"));
+  storySrc.includes("voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、冷蔵庫の仲間を食うか、桜餅の非常食で満たしとけよ。'"));
 {
   const seg = storySrc.slice(storySrc.indexOf('takeoRodGift:'), storySrc.indexOf('takeoTutorialPortReached:'));
   check('新規セリフ3種が追加されている', seg.includes('takeoRodGiftCatchUp:') && seg.includes('sweetPotatoRodGiftCatchUp:') && seg.includes('俺の予備のつりざおだ'));

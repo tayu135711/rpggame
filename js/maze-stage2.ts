@@ -43,7 +43,7 @@ function decorateStage2Village(startX: number, startZ: number, half: number): vo
   const metSweetPotato = storyFlags.metSweetPotatoStage2;
   if (metSweetPotato) {
     if (typeof window.getStage2SweetPotatoLines === 'function') {
-      spawnVillagerNPC(3, 1.5, window.getStage2SweetPotatoLines, 'スイートポテト');
+      spawnVillagerNPC(3, 1.5, window.getStage2SweetPotatoLines, '桜餅');
     }
     return;
   }
@@ -52,7 +52,7 @@ function decorateStage2Village(startX: number, startZ: number, half: number): vo
     if (typeof window.scopedStoryTimeout === 'function') {
       window.scopedStoryTimeout(() => {
         if (window.storyFlags && window.storyFlags.metSweetPotatoStage2) return;
-        window.showDialogueWithEntrance('スイートポテト', window.STORY.stage2MeetSweetPotato, () => {
+        window.showDialogueWithEntrance('桜餅', window.STORY.stage2MeetSweetPotato, () => {
           if (window.storyFlags) window.storyFlags.metSweetPotatoStage2 = true;
           if (typeof window.consumables !== 'undefined' && typeof window.consumables.potion === 'number') {
             window.consumables.potion++;

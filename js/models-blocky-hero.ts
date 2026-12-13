@@ -118,7 +118,7 @@ function loadBlockySkinTexture(skin: unknown): Promise<any> {
   const key = sanitizeBlockySkin(skin);
   if (blockySkinTextures[key]) return Promise.resolve(blockySkinTextures[key]);
   const base = blockyBaseTexture();
-  if (key === BLOCKY_DEFAULT_SKIN && base) { blockySkinTextures[key] = base; return Promise.resolve(base); }
+  if (key === 'e' && base) { blockySkinTextures[key] = base; return Promise.resolve(base); } // glb同梱の絵は紫の冒険者(e)。既定(d)は別途読み込む
   if (blockySkinLoading[key]) return blockySkinLoading[key];
   blockySkinLoading[key] = new Promise<any>((resolve) => {
     try {
@@ -520,7 +520,7 @@ function buildBlockyHeroModel(opts?: any): any | null {
   g.userData.blockySkin = skin;
   // 頭は選んだ見た目、胴・足は装備のレア度の服(opts.fighter が無いとき=選択画面などは、選んだ見た目だけ)
   const parts = blockyOutfitParts({ skin, equips: opts && opts.fighter ? opts.fighter.equips : undefined });
-  if (parts.head !== BLOCKY_DEFAULT_SKIN || parts.body !== BLOCKY_DEFAULT_SKIN || parts.legs !== BLOCKY_DEFAULT_SKIN) applyBlockyParts(g, parts);
+  if (parts.head !== 'e' || parts.body !== 'e' || parts.legs !== 'e') applyBlockyParts(g, parts); // glb同梱の絵はe
   else g.userData.blockyParts = parts;
   addFoodHeroAccessories(g);
   syncFoodHeroAccessories(g, opts && opts.fighter);

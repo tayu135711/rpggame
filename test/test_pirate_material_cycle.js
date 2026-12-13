@@ -171,8 +171,8 @@ check('知らない材料の名前は汎用のまま', life(`getComboMealName('s
 }
 check('基本5レシピの名前は変わっていない (+2026/12/04 ed: きなこだんごが末尾に追加された)',
   JSON.stringify(life(`MEAL_RECIPES.map(r => r.name)`)) === JSON.stringify(['ぽかぽかおべんとう', 'やさいスープ', 'キラキラおにぎり', 'バターさかなソテー', 'うみのミネラルしる', 'きなこだんご']));
-check('組み合わせの計算(栄養・効果)は変わっていない',
-  life(`computeComboMeal('タイ', 'herb').critBonus`) === 0.12
+check('組み合わせの計算(会心は確率標準Bで6%)',
+  life(`computeComboMeal('タイ', 'herb').critBonus`) === 0.06
   && life(`computeComboMeal('ブリ', 'nuts').atkMult`) === 1.15
   && life(`computeComboMeal('アジ', 'vegetable').uses`) === 2);
 life(`cookComboMeal('タイ', 'herb')`);

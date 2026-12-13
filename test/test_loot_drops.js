@@ -272,7 +272,7 @@ console.log('\n[loot-drops] 専用装備の所持・付け替え・効果 (実�
   api.equipSignatureItem(ninja, api.grantSignatureEquip('ankoShuriken').item);
   const baseSkill = { confuseChance: 0.5, confuseTurns: 2 };
   const adjusted = api.applySignatureSkillAdjust(ninja, baseSkill);
-  check('あんこの手裏剣: こんらん率 +0.15 (元の定義は書き換えない)', adjusted !== baseSkill && Math.abs(adjusted.confuseChance - 0.65) < 1e-9 && baseSkill.confuseChance === 0.5);
+  check('あんこの手裏剣: こんらん率 +0.10 (元の定義は書き換えない)', adjusted !== baseSkill && Math.abs(adjusted.confuseChance - 0.6) < 1e-9 && baseSkill.confuseChance === 0.5);
   check('あんこの手裏剣: こんらん率は 0.95 で頭打ち', api.applySignatureSkillAdjust(ninja, { confuseChance: 0.9 }).confuseChance === 0.95);
   check('専用装備なしでは技はそのまま (コピーを作らない)', api.applySignatureSkillAdjust(choco, baseSkill) === baseSkill);
   const daifuku = mkFighter('大福おばけ');

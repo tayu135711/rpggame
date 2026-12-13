@@ -130,8 +130,8 @@ const ctx = vm.createContext({
 const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
 const parts = [
   'let activeFighter = null;',
-  'const ULTIMATE_DEBUFF_CHANCE = 0.5;',
-  'const ULTIMATE_BIND_CHANCE = 0.6;',
+  'const ULTIMATE_DEBUFF_CHANCE = 0.35;',
+  'const ULTIMATE_BIND_CHANCE = 0.4;',
   'const CRIT_RATE_CAP = 0.9;',
   extractFunction(configSrc, 'function calcCritRateTotal'),
   extractFunction(configSrc, 'function skillProcPct'),
@@ -228,19 +228,19 @@ check('確率の無い技には確率タグが出ない', !skillPanelDescEl.inne
 api.__resetOverride();
 api.__setActiveFighter(bossAlly);
 api.renderSkillPanel();
-check('必殺の詳細に【対象ごとに 50%】が出る', skillPanelDescEl.innerHTML.includes('skill-proc-tag') && skillPanelDescEl.innerHTML.includes('【対象ごとに 50%】'), skillPanelDescEl.innerHTML);
-check('選択リストの必殺行に確率が出る', skillPanelListEl.innerHTML.includes('skill-choice-proc') && skillPanelListEl.innerHTML.includes('【対象ごとに 50%】'));
+check('必殺の詳細に【対象ごとに 35%】が出る', skillPanelDescEl.innerHTML.includes('skill-proc-tag') && skillPanelDescEl.innerHTML.includes('【対象ごとに 35%】'), skillPanelDescEl.innerHTML);
+check('選択リストの必殺行に確率が出る', skillPanelListEl.innerHTML.includes('skill-choice-proc') && skillPanelListEl.innerHTML.includes('【対象ごとに 35%】'));
 skillPanelListEl._buttons[1].click();
 check('確率の無い属性とくぎの詳細には確率タグが出ない', !skillPanelDescEl.innerHTML.includes('skill-proc-tag'), skillPanelDescEl.innerHTML);
 const debuffAlly = {
   name: 'ぶどう妖精トリオ', element: 'dark', level: 20, mp: 30,
   typeRef: { name: 'ぶどう妖精トリオ' },
-  skillProfile: { role: 'debuff', name: 'ぶどうミスト', desc: '95%の確率で 敵1体の こうげき力を 下げる。35%の確率で こんらんさせることもある', mpCost: 7, atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', confuseChance: 0.35, confuseTurns: 2 },
+  skillProfile: { role: 'debuff', name: 'ぶどうミスト', desc: '85%の確率で 敵1体の こうげき力を 下げる。25%の確率で こんらんさせることもある', mpCost: 7, atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.85, target: 'single', confuseChance: 0.25, confuseTurns: 2 },
 };
 api.__resetOverride();
 api.__setActiveFighter(debuffAlly);
 api.renderSkillPanel();
-check('デバフ技の詳細に実効確率【95%】【こんらん 33%】が出る (95%×35%)', skillPanelDescEl.innerHTML.includes('【95%】【こんらん 33%】'), skillPanelDescEl.innerHTML);
+check('デバフ技の詳細に実効確率【85%】【こんらん 21%（ボスには半分）】が出る (85%×25%)', skillPanelDescEl.innerHTML.includes('【85%】【こんらん 21%（ボスには半分）】'), skillPanelDescEl.innerHTML);
 
 // 9) 会心は通常分 (バフ+料理) と合わせた合計と内訳が出る (2026/12/13 実機指摘)
 const critAlly = {

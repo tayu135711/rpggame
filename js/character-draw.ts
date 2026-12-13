@@ -335,7 +335,7 @@ function buildDrawnAllySkill(
   const effectElement = secondary || primary;
   if (secondary && coverage >= 0.55) {
     return {
-      role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.1,
+      role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.06,
       buffTurns: 2, target: 'all', mpCost: 10, effectElement,
       motion: 'buff', desc: 'いろんな色の力で、味方全員を2ターン応援する',
     };
@@ -348,14 +348,14 @@ function buildDrawnAllySkill(
   }
   if (aspect <= 0.72 || primaryShare >= 0.7) {
     return {
-      role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.2,
+      role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.14,
       mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、てき1体に会心を狙う一撃',
     };
   }
   if (strokeCount >= 4) {
     return {
-      role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true,
-      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、てき1体の動きを止める',
+      role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true, hitRate: 0.85,
+      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、85%の確率でてき1体の動きを止める',
     };
   }
   return {
@@ -458,22 +458,22 @@ function buildDrawnAllySkillByEffect(
       };
     case 'buff':
       return {
-        role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.1,
+        role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.06,
         buffTurns: 2, target: 'all', mpCost: 10, effectElement,
         motion: 'buff', desc: 'いろんな色の力で、味方全員を2ターン応援する',
       };
     case 'debuff':
       if (strokeCount >= 4) {
         return {
-          role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 1,
+          role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 0.85,
           target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-          desc: 'たくさんの線で、てき1体の動きを必ず止める',
+          desc: 'たくさんの線で、85%の確率でてき1体の動きを止める',
         };
       }
       return {
-        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.95,
+        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.85,
         target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-        desc: 'にじんだ絵の力で、95%の確率でてき1体のこうげきりょくを2ターン下げる',
+        desc: 'にじんだ絵の力で、85%の確率でてき1体のこうげきりょくを2ターン下げる',
       };
     case 'guard':
       return {
@@ -490,14 +490,14 @@ function buildDrawnAllySkillByEffect(
       }
       if (aspect <= 0.72 || primaryShare >= 0.7) {
         return {
-          role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.2,
+          role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.14,
           mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、てき1体に会心を狙う一撃',
         };
       }
       if (strokeCount >= 4) {
         return {
-          role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true,
-          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、てき1体の動きを止める',
+          role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true, hitRate: 0.85,
+          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、85%の確率でてき1体の動きを止める',
         };
       }
       return {

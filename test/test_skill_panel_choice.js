@@ -132,6 +132,8 @@ const parts = [
   'let activeFighter = null;',
   'const ULTIMATE_DEBUFF_CHANCE = 0.5;',
   'const ULTIMATE_BIND_CHANCE = 0.6;',
+  'const CRIT_RATE_CAP = 0.9;',
+  extractFunction(configSrc, 'function calcCritRateTotal'),
   extractFunction(configSrc, 'function skillProcPct'),
   extractFunction(configSrc, 'function getSkillProcEntries'),
   extractFunction(configSrc, 'function formatSkillProcEntry'),
@@ -238,7 +240,25 @@ const debuffAlly = {
 api.__resetOverride();
 api.__setActiveFighter(debuffAlly);
 api.renderSkillPanel();
-check('デバフ技の詳細に【95%】【こんらん 35%】が出る', skillPanelDescEl.innerHTML.includes('【95%】【こんらん 35%】'), skillPanelDescEl.innerHTML);
+check('デバフ技の詳細に実効確率【95%】【こんらん 33%】が出る (95%×35%)', skillPanelDescEl.innerHTML.includes('【95%】【こんらん 33%】'), skillPanelDescEl.innerHTML);
+
+// 9) 会心は通常分 (バフ+料理) と合わせた合計と内訳が出る (2026/12/13 実機指摘)
+const critAlly = {
+  name: 'するどいラクガキ味方', element: 'dark', level: 20, mp: 30,
+  critBuffPct: 0.1, critBuffTurns: 2,
+  typeRef: { name: 'するどいラクガキ味方' },
+  skillProfile: { role: 'attack', name: 'するどいラクガキ', desc: 'てき1体に 会心を狙う一撃', mpCost: 10, dmgMult: 1.35, critChance: 0.2 },
+};
+ctx.window.cookingBuff = { critBonus: 0.05 };
+api.__resetOverride();
+api.__setActiveFighter(critAlly);
+api.renderSkillPanel();
+check('会心の詳細に合計【会心率 35%（通常15%＋20%）】が出る (バフ10%+料理5%+技20%)',
+  skillPanelDescEl.innerHTML.includes('【会心率 35%（通常15%＋20%）】'), skillPanelDescEl.innerHTML);
+ctx.window.cookingBuff = null;
+api.renderSkillPanel();
+check('料理なしでは【会心率 30%（通常10%＋20%）】になる',
+  skillPanelDescEl.innerHTML.includes('【会心率 30%（通常10%＋20%）】'), skillPanelDescEl.innerHTML);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

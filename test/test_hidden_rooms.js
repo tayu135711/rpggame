@@ -316,7 +316,7 @@ const api = runJsIn(ctx,
   'hidden-rooms.ts',
   `{ getHiddenRoomKind, getHiddenRoomCondition, hiddenRoomId, hasHiddenRoomFlag, hiddenRoomMobPool,
      pickHiddenRoomEntrance, spawnHiddenRoomForGridStage, spawnHiddenRoomAtWall,
-     spawnHiddenRoomFreestanding, updateHiddenRooms, clearHiddenRooms, breakHiddenRoomWall,
+     spawnHiddenRoomFreestanding, spawnHiddenRoomCustom, updateHiddenRooms, clearHiddenRooms, breakHiddenRoomWall,
      openHiddenRoomQuiz, answerHiddenRoomQuiz, closeHiddenRoomQuiz,
      getHiddenRoomsDebug: window.getHiddenRoomsDebug, getBrokenCrackedWallsDebug: window.getBrokenCrackedWallsDebug }`);
 const getKind = api.getHiddenRoomKind;
@@ -327,6 +327,7 @@ const pickEntrance = api.pickHiddenRoomEntrance;
 const spawnGrid = api.spawnHiddenRoomForGridStage;
 const spawnAtWall = api.spawnHiddenRoomAtWall;
 const spawnFree = api.spawnHiddenRoomFreestanding;
+const spawnCustom = api.spawnHiddenRoomCustom;
 const breakWall = api.breakHiddenRoomWall;
 const update = api.updateHiddenRooms;
 const clearAll = api.clearHiddenRooms;
@@ -910,6 +911,111 @@ console.log('-- 壁の穴(脇壁のすき間) --');
     reachOnColliders(11, -14, 11, -10.5, bounds4));
   check('壁の穴: ステージ4は壊したあと北の壁を越えられない',
     !reachOnColliders(11, -14, 11, -16.5, bounds4));
+}
+
+// ---------- 追加の隠し扉: ステージ12・部屋6の回復スポットの行き止まり (2026/12/13 実機指摘) ----------
+// 部屋6の実寸（halfW=4.2, lenZ=8, hubZ=2、レーン x=-3.15/-1.05/1.05/3.15、
+// 正しい道は左端 -3.15、外れは宝箱 -1.05・回復 1.05・敵 3.15、蓋は z=-1）を再現し、
+// 回復レーンの蓋を隠し扉に置き換える。壊す前は向こうへ行けず、壊したあとは
+// 金の宝箱まで行って戻れること、隣のレーンの向こう側へは出られないことを固定する。
+console.log('-- 追加の隠し扉(ステージ12・部屋6) --');
+{
+  const reachRoom6 = (sx, sz, tx, tz) => {
+    const step = 0.25, radius = 0.4;
+    const bounds = { minX: -4.2, maxX: 4.2, minZ: -8, maxZ: 8 };
+    const blocked = (x, z) => ctx.mazeWallColliders.some((c) =>
+      x > c.minX - radius && x < c.maxX + radius && z > c.minZ - radius && z < c.maxZ + radius);
+    const key = (x, z) => `${Math.round(x / step)},${Math.round(z / step)}`;
+    const seen = new Set([key(sx, sz)]);
+    const q = [[sx, sz]];
+    while (q.length) {
+      const [x, z] = q.pop();
+      if (Math.hypot(x - tx, z - tz) <= step) return true;
+      for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+        const nx = x + dx, nz = z + dz;
+        if (nx < bounds.minX || nx > bounds.maxX || nz < bounds.minZ || nz > bounds.maxZ) continue;
+        const k = key(nx, nz);
+        if (seen.has(k) || blocked(nx, nz)) continue;
+        seen.add(k); q.push([nx, nz]);
+      }
+    }
+    return false;
+  };
+  const buildRoom6Walls = () => {
+    const halfW = 4.2, lenZ = 8, hubZ = 2;
+    ctx.addWallSegment(0, lenZ, halfW * 2, 0.5);
+    ctx.addWallSegment(0, -lenZ, halfW * 2, 0.5);
+    ctx.addWallSegment(-halfW, 0, 0.5, lenZ * 2);
+    ctx.addWallSegment(halfW, 0, 0.5, lenZ * 2);
+    [-2.1, 0, 2.1].forEach((x) => ctx.addWallSegment(x, (hubZ - lenZ) / 2, 0.5, hubZ + lenZ));
+    // 外れレーンの蓋（宝箱 -1.05・敵 3.15 は通常の蓋、回復 1.05 は隠し扉に置き換える）
+    ctx.addWallSegment(-1.05, -1, 2.1, 0.5);
+    ctx.addWallSegment(3.15, -1, 2.1, 0.5);
+    ctx.addWallSegment(1.05, -1, 2.1, 0.5);
+  };
+  const spawnRoom6Door = () => spawnCustom({
+    id: 'hidden-12-room6', stageNo: 12, floorIdx: 0, kind: 'chest', condition: 'direct',
+    wallX: 1.05, wallZ: -1, axis: 'x', dir: 'N', roomX: 1.05, roomZ: -6.4,
+    existingWall: { cx: 1.05, cz: -1, length: 2.1 },
+  });
+
+  resetWorld();
+  ctx.currentStageNo = 12;
+  buildRoom6Walls();
+  const wallCallsBefore = wallCalls.length;
+  const door = spawnRoom6Door();
+  check('隠し扉: 部屋6の隠し扉ができる', door !== null && door.id === 'hidden-12-room6' && door.kind === 'chest' && door.condition === 'direct');
+  check('隠し扉: ひび割れた壁は蓋壁と同じ長さ(2.1)で建つ',
+    removableWallCalls.length === 1 && removableWallCalls[0].cx === 1.05 && removableWallCalls[0].cz === -1
+    && removableWallCalls[0].w === 2.1 && removableWallCalls[0].d === 0.5,
+    JSON.stringify(removableWallCalls));
+  check('隠し扉: 部屋の壁は追加で建てない（既存の壁で囲まれた帯を使う）', wallCalls.length === wallCallsBefore);
+  check('隠し扉: 向こう側に金の宝箱が出る（IDは hidden-12-room6-chest）',
+    chestCalls.length === 1 && chestCalls[0].isGolden === true && chestCalls[0].id === 'hidden-12-room6-chest'
+    && chestCalls[0].x === 1.05 && chestCalls[0].z === -6.4,
+    JSON.stringify(chestCalls));
+  check('隠し扉: 壊す前はひろばから宝箱へ行けない', !reachRoom6(0, 6.7, 1.05, -6.4));
+  check('隠し扉: 壊す前でも回復スポットと正しい道の奥へは行ける',
+    reachRoom6(0, 6.7, 1.05, 0.4) && reachRoom6(0, 6.7, -3.15, -6.7));
+
+  // 手がかり3段階: 遠くでは音、近づくとひび、近くでヒント
+  setPlayer(1.05, 4.5); // 壁から5.5
+  update(0.016);
+  check('隠し扉: 手がかり1段階目（遠くでは壁の向こうの音）',
+    toasts.some((t) => t.includes('壁の向こうで')), JSON.stringify(toasts));
+  check('隠し扉: 遠くではひびが見えない', door.crackGroup && door.crackGroup.visible === false);
+  setPlayer(1.05, 2.5); // 壁から3.5
+  update(0.016);
+  check('隠し扉: 手がかり2段階目（近づくとひびが見える）', door.crackGroup && door.crackGroup.visible === true);
+  setPlayer(1.05, 0.4); // 回復スポットの位置（壁から1.4）
+  toasts.length = 0;
+  update(0.016);
+  check('隠し扉: 手がかり3段階目（近くで壊すヒント）',
+    toasts.some((t) => t.includes('ひび割れた壁')), JSON.stringify(toasts));
+
+  // Zで壊す
+  ctx.window.keys = { z: true };
+  update(0.016);
+  ctx.window.keys = {};
+  check('隠し扉: Zで壊れて記録とセーブが残る',
+    door.broken === true && hasFlag('hidden-12-room6') && saveCalls.length >= 1
+    && debugBroken().includes('hidden-12-room6'));
+  check('隠し扉: 壊したあとは宝箱まで行ってひろばへ戻れる',
+    reachRoom6(0, 6.7, 1.05, -6.4) && reachRoom6(1.05, -6.4, 0, 6.7));
+  check('隠し扉: 隣のレーンの向こう側（宝箱・敵の帯）へは出られない',
+    !reachRoom6(1.05, -6.4, -1.05, -4) && !reachRoom6(1.05, -6.4, 3.15, -4));
+  check('隠し扉: 正しい道の奥（ボスの扉）へも従来どおり行ける', reachRoom6(0, 6.7, -3.15, -6.7));
+
+  // 再訪: 壊し済みなら開いたまま出て、宝箱も出る（開封済み判定は宝箱側）
+  resetWorld();
+  ctx.currentStageNo = 12;
+  buildRoom6Walls();
+  const doorAgain = spawnRoom6Door();
+  check('隠し扉: 再訪では壊し済みで開いたまま（ひび割れた壁を建て直さない）',
+    doorAgain !== null && doorAgain.broken === true && removableWallCalls.length === 0);
+  check('隠し扉: 再訪でも金の宝箱が出る', chestCalls.length === 1 && chestCalls[0].id === 'hidden-12-room6-chest');
+  check('隠し扉: 再訪でも宝箱まで行って戻れる',
+    reachRoom6(0, 6.7, 1.05, -6.4) && reachRoom6(1.05, -6.4, 0, 6.7));
 }
 
 console.log(failed === 0 ? `\n全チェック合格` : `\n${failed}件の失敗`);

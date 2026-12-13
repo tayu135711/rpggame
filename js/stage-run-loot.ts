@@ -210,23 +210,10 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     entries.push({ sort, icon, label, iconHtml });
   };
 
-  if (L.coins > 0) push(10, '金', `コイン +${L.coins}`, '<span class="icon-coin"></span>');
-  if (L.exp > 0) push(11, '✨', `けいけんち +${L.exp}（みかた全員）`);
-  if (L.diamonds > 0) push(12, '💎', `ダイヤ +${L.diamonds}`);
-  if (L.proofs > 0) push(13, '証', `証 +${L.proofs}`, '<span class="icon-proof"></span>');
 
-  // レベルアップ (入場時の控えとの差分)
+  // 2026/12/13 ユーザー指示: クリア画面は仲間と持ち物だけ。コイン・経験値・レベルアップ・図鑑の行は出さない(報酬は不変)
+
   const fightersNow = stageRunAllFighters();
-  for (const f of fightersNow) {
-    const before = L.fighterLevels.get(f);
-    if (!before) continue;
-    const nowLevel = Number(f.level) || before.level;
-    if (nowLevel > before.level) {
-      push(20, '⬆️', `${f.name || before.name} Lv.${before.level} → Lv.${nowLevel}`);
-    }
-  }
-  for (const evo of L.evolutions) push(21, '🌟', `しんか：${evo}`);
-
   // 新しく仲間になった個体 (捕獲・ストーリー加入・イベント報酬)
   for (const f of fightersNow) {
     if (L.fighterSet.has(f)) continue;
@@ -234,25 +221,6 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     const rarity = Number(f.rarity) || 0;
     const stars = rarity > 0 ? ` ${'★'.repeat(Math.min(5, rarity))}` : '';
     push(30, '🍱', `なかま：${f.name || 'なかま'} Lv.${lv}${stars}`);
-  }
-
-  // 図鑑の新規登録とマイルストーン
-  if (typeof caughtMonsters !== 'undefined' && caughtMonsters) {
-    const newNames: string[] = [];
-    caughtMonsters.forEach((name: string) => { if (!L.caughtSet.has(name)) newNames.push(name); });
-    newNames.sort();
-    for (const name of newNames) push(31, '📖', `ずかんに新規登録：${name}`);
-  }
-  if (typeof dexClaimedMilestones !== 'undefined' && dexClaimedMilestones) {
-    const milestones: any[] = (typeof window !== 'undefined' && Array.isArray((window as any).DEX_MILESTONES))
-      ? (window as any).DEX_MILESTONES : [];
-    const gained: number[] = [];
-    dexClaimedMilestones.forEach((n: number) => { if (!L.dexMilestoneSet.has(n)) gained.push(n); });
-    gained.sort((a, b) => a - b);
-    for (const n of gained) {
-      const m = milestones.find((x: any) => x && x.count === n);
-      push(32, '📖', `ずかん ${n}種たっせい！${m && m.label ? ` ${m.label}` : ''}`);
-    }
   }
 
   // どうぐ・実り・魚・えさ (付与経路で記録した分)

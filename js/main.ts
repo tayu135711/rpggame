@@ -503,11 +503,11 @@ document.addEventListener('fullscreenchange', () => {
 // 移動や迷路生成は共通のままなので、既存ステージの攻略感を壊さず差を出せる。
 const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> = {
   5:  { x:  0.0, y:  9.8, z: 7.2 }, // 精霊：見晴らしよく中央で安定した見下ろし視点
-  6:  { x:  3.2, y:  8.2, z: 6.4 }, // 魚介：横から港の奥行きを感じる
+  6:  { x:  0.0, y:  8.2, z: 6.4 }, // 魚介
   7:  { x:  0.0, y:  7.2, z: 5.1 }, // 焼肉：熱気の近い視点
   9:  { x:  0.0, y: 10.8, z: 8.0 }, // 城：少し引いて全体を見せる
-  12: { x: -2.2, y: 10.0, z: 7.7 }, // 森：木々の間を見渡す
-  13: { x:  2.0, y:  8.8, z: 6.3 }, // 記憶：斜めから追う視点
+  12: { x:  0.0, y: 10.0, z: 7.7 }, // 森
+  13: { x:  0.0, y:  8.8, z: 6.3 }, // 記憶
 };
 const _camOffset = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();

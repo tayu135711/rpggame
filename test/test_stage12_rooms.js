@@ -154,6 +154,14 @@ check('部屋6の外れ道には宝箱・回復スポット・敵が1つずつ�
   && stage12Src.includes('spawnHealSpot(l.x, deadEndZ + 1.4)')
   && stage12Src.includes('spawnEnemy(l.x, deadEndZ + 1.4, STAGE_MOB_TYPE_IDX[12])'));
 check('部屋6の外れ道は蓋でふさいである', stage12Src.includes('addWallSegment(l.x, deadEndZ, 2.1, WALL_THICKNESS)'));
+check('部屋6の回復スポットの行き止まりは隠し扉になっている',
+  stage12Src.includes('spawnHiddenRoomCustom({')
+  && stage12Src.includes("id: 'hidden-12-room6'")
+  && stage12Src.includes("kind: 'chest'")
+  && stage12Src.includes("condition: 'direct'"));
+check('部屋6の隠し扉は回復レーンの蓋壁を置き換える（宝箱・敵レーンの蓋は通常の壁）',
+  stage12Src.includes("const healLane = wrongLanes[wrongRewards.indexOf('heal')];")
+  && stage12Src.includes('if (healLane && l.x === healLane.x) return;'));
 check('部屋6の正しい道には人魂が連なっている', stage12Src.includes('spawnStage12Wisp(correctX, 0.5 - i * 2.5)'));
 check('部屋5の出口の近くに宝箱がある', stage12Src.includes("spawnChest(2.8, -10.5, false, 'stage12-room5-chest')"));
 

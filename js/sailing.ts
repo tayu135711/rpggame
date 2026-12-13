@@ -2457,7 +2457,7 @@ function sailChartBuildMarkers(
     const isVisited = visited.has(port.stageNo);
     markers.push({
       kind: 'port', areaId: port.areaId, stageNo: port.stageNo, toAreaId: 0,
-      // 2026/12/13 変更: 解放済みの島は名前を出し、タップでワープできる。
+      // 2026/12/13 変更: 解放済みの島は名前を出し、クリア済みならタップでワープできる。
       // 未解放の島は従来どおり名前を伏せる (そもそもマーカー自体出さない)
       name: isVisited || stageUnlocked(port.stageNo) ? port.name : null,
       visited: isVisited, open: false, x, y, r: 8,
@@ -3891,8 +3891,8 @@ function sailCanFastTravelTo(
   if (stageNo === 0) return true;
   const port = ports.find(p => p.stageNo === stageNo);
   if (!port) return false;
-  // 2026/12/13 変更(ユーザー要望): ワープの条件はステージ解放済みのみ。
-  // 未発見でも解放済みなら海図からタップで移動できる。未解放は不可。
+  // 2026/12/13 変更(ユーザー要望): ワープの条件はそのステージをクリア済みのみ。
+  // 解放済みでも未クリアの島へはワープできない (船で航行して行く)。
   if (isUnlocked) return isUnlocked(stageNo);
   return visited.has(stageNo) && isOpen(port.areaId);
 }
@@ -6525,7 +6525,7 @@ function sailFastTravelEligible(stageNo: number): boolean {
   return sailCanFastTravelTo(
     stageNo, sailVisitedPorts,
     areaId => sailIsAreaOpen(sailAreaById(areaId)), SAIL_PORTS,
-    n => sailIsStageUnlocked(n)
+    n => typeof isStageCleared === 'function' && isStageCleared(n)
   );
 }
 
@@ -6548,7 +6548,7 @@ function sailIsAtPort(stageNo: number): boolean {
 function sailFastTravelToPort(stageNo: number): void {
   if (sailTransitioning || seaBattlePending || seaBattleActive) return;
   if (!sailFastTravelEligible(stageNo)) {
-    if (typeof showToast === 'function') showToast('見つけていない島へは 直接移動できないよ');
+    if (typeof showToast === 'function') showToast('まだクリアしていない島へは ワープできないよ。船で行こう');
     return;
   }
   if (sailIsAtPort(stageNo)) {
@@ -9977,9 +9977,9 @@ function sailUpdateChartFooter(): void {
   const canFast = !!target && target.kind === 'port' && sailFastTravelEligible(target.stageNo);
   if (label) {
     if (!target) {
-      label.textContent = '解放済みの島をタップすると、その港へワープできるよ';
+      label.textContent = 'クリア済みの島をタップすると、その港へワープできるよ';
     } else if (target.kind === 'port' && !canFast) {
-      label.textContent = `行き先：${target.name}（解放していない島へはワープできないよ）`;
+      label.textContent = `行き先：${target.name}（まだクリアしていない島へはワープできないよ。船で行こう）`;
     } else if (canFast && sailIsAtPort(target.stageNo)) {
       label.textContent = `行き先：${target.name}（船はこの港にいるよ）`;
     } else {
@@ -10072,7 +10072,7 @@ function sailChartCanvasTap(clientX: number, clientY: number): void {
   if (!best) return;
   const target = sailChartTargetFromMarker(best);
   if (!target) return;
-  // 2026/12/13 変更(ユーザー要望): 解放済みの島をタップしたら
+  // 2026/12/13 変更(ユーザー要望): クリア済みの島をタップしたら
   // そのままワープの確認を出す (行き先の目印+ボタンはゲート等に残す)
   if (target.kind === 'port' && sailFastTravelEligible(target.stageNo)
     && !sailIsAtPort(target.stageNo)) {

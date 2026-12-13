@@ -213,7 +213,7 @@ function renderCookingModal() {
     }));
     return;
   }
-  status.textContent = `材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
+  status.textContent = `① レシピをえらんでね　材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
   // 2026/12/03 変更(料理B・レシピ集め): まだおぼえていないレシピは「？？？」で出し、
   // おぼえ方(ヒント)を出す。押すとヒントをトーストで伝える(作れない)。
   // 2026/12/09 修正(実機指摘「押しても反応しない」): 以前はレシピカードへ
@@ -307,17 +307,17 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   result.textContent = '';
   if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   text.textContent = '食材を いれて……'; if (speech) speech.textContent = 'いっくよー！';
-  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 650);
-  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 1900);
+  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 250);
+  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 600);
   window.setTimeout(() => {
     text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
     // 2026/12/04 追加: できあがりに料理の画像も出す (対応画像が無い料理はテキストのみ)
     if (resultImg) { const p = getDishImagePath(recipe.name); if (p) { resultImg.src = p; resultImg.alt = recipe.name; resultImg.style.display = ''; } }
     animation.classList.add('complete'); setCookingFlowPhase(3);
-  }, 2750);
+  }, 900);
   window.setTimeout(() => {
     done();
-  }, 3800);
+  }, 1250);
 }
 /** 魚種ごとの料理ボーナス (2026/12/03 追加 cr)。
  * 魚の栄養がレシピの栄養と合うと効果が一段強くなる。レアな魚(回復量3以上)は2食分できる。
@@ -452,7 +452,7 @@ function renderCookingFishPicker(recipeIndex: number): void {
     .filter((e: any) => e.usable > 0);
   status.textContent = species.length === 0
     ? `「${recipe.name}」に使う魚がないよ（傷んだ魚は料理に使えないよ）`
-    : `「${recipe.name}」に使う魚をえらんでね（1匹つかうよ）`;
+    : `② 「${recipe.name}」に使う魚をえらんでね（1匹つかうよ）`;
   list.innerHTML = species.map(({ s, usable }: any) => {
     const bonus = getFishCookingBonus(recipe, s.name);
     const preview = bonus.notes.length > 0 ? bonus.notes.join('・') : 'いつもどおり';
@@ -489,7 +489,7 @@ function renderCookingQuantityPicker(recipeIndex: number, speciesName: string): 
   const maxCount = Math.max(0, Math.min(MEAL_BULK_MAX, usable, maxByStock));
   status.textContent = maxCount <= 0
     ? (getMealStockRoom() < perMeal ? `おべんとうがいっぱいだよ（上限${MEAL_STOCK_CAP}食）` : `「${speciesName}」がたりないよ`)
-    : `「${recipe.name}」をいくつ作る？（${speciesName} ×${usable}、1個で${perMeal}食分）`;
+    : `③ 「${recipe.name}」をいくつ作る？（${speciesName} ×${usable}、1個で${perMeal}食分）`;
   const options = [1, 5, 10, 30].filter(n => n <= maxCount);
   if (maxCount > 0 && !options.includes(maxCount)) options.push(maxCount);
   list.innerHTML = options.map(n =>

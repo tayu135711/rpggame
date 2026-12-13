@@ -1423,6 +1423,48 @@ function calcMaxMp(level: number): number {
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
 // 2026/12/09 変更: 島に戻るとHP・MPが全回復するようになった(openIslandOverlay)。
 // MPの消費リソースとしての性格は「1回の探索の中」での駆け引きとして残る。
+//
+// 2026/12/13 追加(ユーザー指示): とくぎの消費MPもレベル帯に合わせて増やす。
+// 最大MPだけがレベルで伸びると、後半はとくぎを何度でも打てて消費リソースの
+// 駆け引きが消えるため。10レベルを1帯とし、帯ごとに基礎コストへ +20% ずつ
+// 上乗せする (上限 ×3.0)。Lv1〜10 は従来どおり (×1.0) で、Lv11〜20 ×1.2 /
+// Lv21〜30 ×1.4 / Lv31〜40 ×1.6 / Lv41〜50 ×1.8 / Lv51〜60 ×2.0 /
+// Lv61〜70 ×2.2 / Lv71〜80 ×2.4 / Lv81〜90 ×2.6 / Lv91〜100 ×2.8。
+// シミュレーション (基礎コスト9・最大MP=calcMaxMp): 使用回数の目安は
+// Lv10 で約4.8回 → Lv30 約5.6回 → Lv56 約6.2回 → Lv90 約7.1回と、
+// 序盤は現行に近く、後半でも使えなくならない範囲に収まる
+// (変更前は Lv56 約12.4回・Lv90 約18.1回まで増えていた)。
+// 協力のMP回復 (毎ターン+6) に対しても、Lv56 の基礎コスト9の技 (消費18) は
+// 空から約3ターンで1回打てる水準で、開始時の満タンぶんと合わせて枯渇しない。
+// 表示 (とくぎパネル・選択リスト・説明) と判定 (消費・使用可否・協力/対戦/
+// アリーナのスナップショット) は、すべてこの定義を通した値だけを使う。
+// 技定義側の mpCost は「基礎コスト」として不変で、まねるは記録された技の
+// 消費量 (元の使用者のレベル帯で決まった値) をそのまま払う。
+const SKILL_MP_COST_BAND_STEP = 0.2; // 10レベル帯ごとの上乗せ率
+const SKILL_MP_COST_MAX_MULT  = 3.0; // 倍率の上限 (高レベル帯でも使えなくならないため)
+/** 使用者のレベル帯に応じた消費MP倍率 (Lv1〜10 は 1.0) */
+function skillMpCostMultForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const band = Math.floor((lv - 1) / 10);
+  return Math.min(SKILL_MP_COST_MAX_MULT, 1 + band * SKILL_MP_COST_BAND_STEP);
+}
+/** 基礎コストと使用者のレベルから実際の消費MPを決める (表示と判定の共通定義) */
+function skillMpCostForLevel(baseMpCost: number, level: number): number {
+  const base = Math.max(0, Math.round(Number(baseMpCost) || 0));
+  if (base <= 0) return 0;
+  return Math.max(1, Math.round(base * skillMpCostMultForLevel(level)));
+}
+/**
+ * 技定義のコピーにレベル帯の消費MPを反映して返す。
+ * 消費量が変わらない帯 (Lv1〜10・基礎コスト0) では元の定義をそのまま返す
+ * (ため攻撃の同一性チェック等、既存の参照の扱いを変えないため)。
+ */
+function withSkillMpCostForLevel<T extends { mpCost: number }>(skill: T | null | undefined, level: number): T | null {
+  if (!skill) return null;
+  const cost = skillMpCostForLevel(skill.mpCost, level);
+  if (cost === skill.mpCost) return skill;
+  return { ...skill, mpCost: cost };
+}
 
 /**
  * 属性ごとの「とくぎ」定義。
@@ -1761,19 +1803,40 @@ const ENEMY_ATK_MULT = 0.75;
  * ステージ11のボス(おにぎりロード HP6000・攻撃52)は水準を壊さないため boss倍率1。
  * hp/atk=雑魚(守り配置・トレーナー戦・ミミック等の帯連動も含む)、
  * bossHp/bossAtk=ステージボス(spawnBoss経由。菌王の形態変化後も同じ倍率)。
+ *
+ * 2026/12/13 再調整(敵バランス再調整): 実機感想「マロンライダー戦が簡単すぎる。
+ * 味方Lv53〜58・HP279〜504でボスの必殺でも各51〜64ダメージ、全員生存」を受け、
+ * 中盤以降のボス全体と雑魚を一段上げた。測定は scripts/sim-enemy-balance.cjs
+ * (必殺のため予告→ぼうぎょ対処、ボス複数回攻撃、のしかかり・召喚・分身、
+ * マロンライダー第2形態とタケオ支援、菌王4形態まで入れたモデル)。
+ * 前回シミュレーションは必殺を3ターンごとに確定させていたため、ステージ7・8の
+ * ボス勝率を低く見積もり倍率を最小限に留めていた。実式(ため確率18%/25%)で
+ * 測り直すと両ボスとも勝率100%・残HP71〜78%で、上げる余地があった。
+ * 調整前(推奨Lv・中間編成・対処あり): ボス勝率は全帯100%、残HP79〜85%、
+ * マロンライダーはユーザー実編成相当で勝率100%・9.7ターン・必殺平均73・全員生存。
+ * 調整後: 中間編成・対処ありで勝率94〜100%(S12が94%で最も厳しい)、
+ * 素朴な戦い方ではS12勝率80%まで下がり、ため予告へのぼうぎょ・回復アイテムの
+ * 対処が効く水準。ユーザー実編成相当のマロンライダー戦は勝率99%・13.1ターン・
+ * 必殺平均93(第1形態の素の必殺は平均約89、第2形態は約123)・残HP77%。
+ * ステージ11ボスは従来どおり不変、ステージ17ボスは弱い編成ではすでに厳しいため
+ * bossAtkのみ1.00→1.10の小幅な引き上げに留めた。推奨Lv表示は、調整後も
+ * 中間編成・対処ありで推奨Lvの勝率94〜100%のため現行表示のまま(真実に一致)。
+ * ステージ13以降の道中の敵はユーザー指示でさらに上げた(雑魚HP×2.90〜3.20・
+ * こうげき×2.00〜2.20)。通常編成・推奨Lvの雑魚戦は2.7〜3.6ターン・残HP89〜93%
+ * から3.0〜4.2ターン・残HP88〜91%になり、勝率は100%のまま。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.15, atk: 1.10, bossHp: 1.10, bossAtk: 1.05 },
-  7:  { hp: 1.30, atk: 1.15, bossHp: 1.05, bossAtk: 1.00 },
-  8:  { hp: 1.45, atk: 1.20, bossHp: 1.05, bossAtk: 1.00 },
-  9:  { hp: 1.90, atk: 1.35, bossHp: 1.15, bossAtk: 1.10 },
-  11: { hp: 2.30, atk: 1.50, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.50, atk: 1.55, bossHp: 1.15, bossAtk: 1.10 },
-  13: { hp: 2.40, atk: 1.60, bossHp: 1.30, bossAtk: 1.15 },
-  14: { hp: 2.20, atk: 1.65, bossHp: 1.35, bossAtk: 1.15 },
-  15: { hp: 2.30, atk: 1.70, bossHp: 1.35, bossAtk: 1.15 },
-  16: { hp: 2.50, atk: 1.75, bossHp: 1.15, bossAtk: 1.10 },
-  17: { hp: 2.50, atk: 1.80, bossHp: 1.05, bossAtk: 1.00 },
+  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.30 },
+  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.35 },
+  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.35 },
+  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.45 },
+  11: { hp: 2.50, atk: 1.65, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.50 },
+  13: { hp: 3.10, atk: 2.00, bossHp: 1.55, bossAtk: 1.55 },
+  14: { hp: 2.90, atk: 2.05, bossHp: 1.55, bossAtk: 1.50 },
+  15: { hp: 3.00, atk: 2.10, bossHp: 1.55, bossAtk: 1.50 },
+  16: { hp: 3.20, atk: 2.15, bossHp: 1.45, bossAtk: 1.50 },
+  17: { hp: 3.20, atk: 2.20, bossHp: 1.05, bossAtk: 1.10 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -3315,11 +3378,23 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
  * scripts/sim-nightmare-clown.mjs)。全体技「悪夢ジャグリング」を持つ。
  * 捕獲不可・図鑑には載らないため、図鑑の分母(65種)は変わらない。
  * 逃走は可能で、逃げれば追跡が再開する。ゲートまで逃げ切れば終わる。
+ *
+ * 2026/12/13 変更(ユーザー指示): 火力をかなり高く、HPをかなり低くした。
+ * 短時間で倒せるが、攻撃を受けると危ない形。HP=ボスHP×0.6(従来×2.2の約1/4)、
+ * こうげき=ボスこうげき×3.6(従来×2.4の1.5倍)。帯/ボス倍率への追随は維持する
+ * (ボスHP・こうげきの出現時倍率を掛けたうえでこの倍率を掛ける)。
+ * シミュレーション(scripts/sim-enemy-balance.cjs、中間編成・推奨Lv):
+ * 調整前は11〜25ターンかかる耐久型だったのが、調整後は5〜7ターンで決着し、
+ * 素朴な戦い方では戦闘不能が平均約1人出る。対処あり(回復アイテム等)では
+ * 勝率98〜100%。逃走可能のため理不尽な詰みにはならない。
+ * 経験値・コインの基準(rewardBaseHp)は従来のHP式(×2.2)で固定し、報酬は不変。
+ * 捕獲不可のため味方側の定義は無く、仲間の強さにも影響しない。
  */
-const NIGHTMARE_CLOWN_BOSS_HP_MULT = 2.2;
-const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 2.4;
+const NIGHTMARE_CLOWN_BOSS_HP_MULT = 0.6;
+const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 3.6;
+const NIGHTMARE_CLOWN_REWARD_HP_MULT = 2.2; // 経験値・コイン基準は従来のHP式で固定(報酬不変)
 const NIGHTMARE_CLOWN_CHANCE = 0.25; // ルーレットのハズレのうち悪夢ピエロになる割合(全体では約5%/迷路)
-function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number; rewardBaseHp: number } {
   const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
   const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
   const bossIdxMap: Record<number, number> | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : null;
@@ -3335,6 +3410,7 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       return {
         hp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_BOSS_HP_MULT),
         atk: Math.round(bossAtk * 1.6 * stageScale.bossAtk * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
+        rewardBaseHp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_REWARD_HP_MULT),
       };
     }
   }
@@ -3359,11 +3435,17 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       const hi = fieldHps[mid] ?? 0;
       const lo = fieldHps[mid - 1] ?? hi;
       const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
-      return { hp: Math.round(median * 20), atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * 5.2) };
+      // 2026/12/13 変更: 本式(HP×0.6・こうげき×3.6)の形に合わせ、代替式も
+      // 低HP・高火力へ寄せた。報酬基準だけ従来式(中央値×20)で固定する。
+      return {
+        hp: Math.round(median * 5.5),
+        atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * 8.0),
+        rewardBaseHp: Math.round(median * 20),
+      };
     }
   }
   const v = Math.max(1, Math.min(17, s));
-  return { hp: Math.round(600 + 90 * v), atk: 30 + 5 * v };
+  return { hp: Math.round(300 + 200 * v), atk: 60 + 20 * v, rewardBaseHp: Math.round(600 + 90 * v) };
 }
 window.getNightmareClownStatsForStage = getNightmareClownStatsForStage;
 /**
@@ -3953,6 +4035,9 @@ window.ALLY_SKILL_PROFILES = ALLY_SKILL_PROFILES;
 window.SKILL_MP_MAX = SKILL_MP_MAX;
 window.SKILL_MP_PER_LEVEL = SKILL_MP_PER_LEVEL;
 window.calcMaxMp = calcMaxMp;
+window.skillMpCostMultForLevel = skillMpCostMultForLevel;
+window.skillMpCostForLevel = skillMpCostForLevel;
+window.withSkillMpCostForLevel = withSkillMpCostForLevel;
 window.BGM_PATHS = BGM_PATHS;
 window.BOSS_BGM_BY_TYPE_IDX = BOSS_BGM_BY_TYPE_IDX;
 window.BATTLE_BGM_BY_STAGE = BATTLE_BGM_BY_STAGE;

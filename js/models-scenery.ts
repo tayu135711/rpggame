@@ -628,7 +628,7 @@ function buildFallenLogProp(barkHex = 0x3a2c1e, mossHex = 0x3a5a34) {
  * 「不気味だけど幻想的」な森の足元を演出する小道具。傘の裏に自己発光の
  * MeshStandardMaterial(emissive)を使い、暗い森でもぼんやり自ら光って見える。
  */
-function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
+function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8, opts?: { withLight?: boolean }) {
   const g = new THREE.Group();
   const stemMat = new THREE.MeshStandardMaterial({ color: stemHex, flatShading: true, roughness: 0.8 });
   const capMat  = new THREE.MeshStandardMaterial({
@@ -653,9 +653,14 @@ function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
   }
   mergeStaticPropMeshes(g); // 2026/12/05: 茎は茎同士・傘は傘同士で各1メッシュに結合(見た目不変・点光源は対象外)
   // ほんのり地面を照らす、控えめな点光源(密集させすぎるとFPS負荷になるため呼び出し側で間引くこと)
-  const glow = new THREE.PointLight(capHex, 0.5, 2.2);
-  glow.position.y = 0.2;
-  g.add(glow);
+  // 2026/12/13 変更(ステージ13〜16の重さ対策): 点光源の数は前方描画では全ピクセルの
+  // 計算量に直結する。散布飾りのように数が多い場所では opts.withLight=false で
+  // 点光源を付けず、傘の自己発光(emissive)だけで光って見せる。
+  if (!opts || opts.withLight !== false) {
+    const glow = new THREE.PointLight(capHex, 0.5, 2.2);
+    glow.position.y = 0.2;
+    g.add(glow);
+  }
   return g;
 }
 

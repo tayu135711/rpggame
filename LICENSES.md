@@ -1,9 +1,47 @@
 # 素材ライセンス台帳
 
-外部素材の出どころ・ライセンス・確認日を記録する。クレジット画面・README・
-スタッフロールの表記と食い違わせないこと。
+外部素材・自作素材の出どころ・ライセンス・確認日を記録する台帳の入口。
+クレジット画面（スタッフロール `js/ending.ts`、あそびかた `index.html`）・
+README・公開用README（`public/README.md`）の表記と食い違わせないこと。
+素材を追加・変更するときは、ここに1行（または1節）追記する。
+出どころが分からない素材は使わない。分からない入手元URLは推測して書かない。
 
-## Food_Monsters（3Dキャラクターモデル）
+曲ごとの詳細は `docs/music-credits.md`、効果音ごとの詳細は
+`docs/se-credits.md` にある。全体点検の記録は
+`docs/2026-12-13-license-audit.md`（点検時点の記録）。
+
+## 自作素材
+
+### 料理画像13枚
+
+- 作者：きなこ（作成して割り当てた自作。2026-12-13ユーザー確認）
+- 素材：`images/dishes/*.webp` 13枚
+- ライセンス：自作（外部素材ではない）
+- 入手元：自作のためなし
+- 確認日：2026-12-13
+- クレジット表記：不要
+
+### アプリアイコン
+
+- 作者：きなこ（作成して割り当てた自作。2026-12-13ユーザー確認）
+- 素材：`icons/` と `public/icons/` のアイコン一式
+- ライセンス：自作（外部素材ではない）
+- 入手元：自作のためなし
+- 確認日：2026-12-13
+- クレジット表記：不要
+
+### タケオの声
+
+- 作者：制作者本人（本人録音）
+- 素材：`audio/voice/takeo/` 178件
+- ライセンス：本人録音（外部素材ではない）
+- 入手元：自作のためなし
+- 確認日：2026-12-13（全体点検で件数確認）
+- クレジット表記：公開用READMEに「タケオの声: 制作者本人」
+
+## 3Dモデル
+
+### Food_Monsters（3Dキャラクターモデル）
 
 - 作者：Quaternius
 - 素材：Ultimate Platformer Pack 同梱 Food_Monsters（7体）
@@ -14,10 +52,10 @@
 - 改変：大きさの調整など（modified）。モデル自体の形・色は変えていない
 - クレジット表記：3D models by Quaternius (CC0)
 
-## Stone Golem（3Dキャラクターモデル）
+### Stone Golem（3Dキャラクターモデル）
 
 - 作者：vinish.dev（Vinish.Dev）
-- 素材：Stone Golem（裏ボス「ストーンゴーレム」）
+- 素材：Stone Golem（裏ボス「ストーンゴーレム」、`images/models/stone-golem/`）
 - ライセンス：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）
 - 入手元URL：https://vinish.dev/free-3d-models/
 - 確認日：2026-12-13（GLB埋め込みの copyright / extras で確認：
@@ -25,12 +63,80 @@
 - 改変：大きさの調整など。モデル自体の形・色は変えていない
 - クレジット表記："Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
 
-## Low Poly Dragon（3Dキャラクターモデル）
+### Kenney 3Dモデル5キット
+
+- 作者：Kenney（www.kenney.nl）
+- 素材：Blocky Characters、Food Kit、Building Kit、Nature Kit、
+  Space Station Kit（`images/models/` 配下。内訳は
+  `images/models/LICENSE-kenney.txt`）
+- ライセンス：CC0 1.0 Universal
+- 入手元URL：https://www.kenney.nl/
+- 確認日：2026-12-13（全体点検で同梱ライセンス文を確認）
+- クレジット表記：Blocky Characters by Kenney (www.kenney.nl)、
+  CC0 1.0 Universal（CC0のため任意だが方針で表記）
+
+### 龍GLB（ステージ16裏ボス）
 
 - 作者：bocdagla
-- 素材：Low Poly Dragon（ステージ16裏ボス「飴の大龍」）
-- ライセンス：CC BY
+- 素材："Low Poly Dragon"（`images/models/dragon/`）
+- ライセンス：CC BY（バージョンは表記しない）
 - 入手元URL：https://bocdagla.itch.io/low-poly-dragon
 - 確認日：2026-12-13
 - 改変：大きさ・色などの改変あり
-- クレジット表記："Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり
+- クレジット表記："Low Poly Dragon" by bocdagla
+  (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり
+
+## 音楽・効果音
+
+### BGM（MusMus・創作堂さくら紅葉・PeriTune）
+
+- 作者・配布元：MusMus（watson、17曲）、創作堂さくら紅葉
+  （彼方サーバー・坂田白、5曲）、PeriTune（17曲）
+- ライセンス：各配布元の規約（MusMusと創作堂さくら紅葉は
+  クレジット表記必須、PeriTuneは任意）
+- 入手元URL：https://musmus.main.jp ／ https://yukizakura.net/ ／
+  https://peritune.com/
+- 確認日：2026-12-08（規約確認。曲一覧と条件の詳細は
+  `docs/music-credits.md`）
+- クレジット表記：BGM: MusMus（https://musmus.main.jp）／
+  創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／
+  BGM: PeriTune（https://peritune.com/）
+
+### 効果音ラボ（効果音・声素材）
+
+- 作者：効果音ラボ
+- ライセンス：配布元規約（商用無料、クレジット表記不要、改変可、
+  改変音源の配布禁止）
+- 入手元URL：https://soundeffect-lab.info/
+- 確認日：2026-12-08（公式FAQで確認。詳細は `docs/se-credits.md`）
+- クレジット表記：効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
+
+### Kenney 効果音
+
+- 作者：Kenney Vleugels（Kenney.nl）
+- 素材：UI SFX Set、Interface Sounds 1.0、RPG Audio
+- ライセンス：CC0（クレジット表記は任意）
+- 入手元URL：https://www.kenney.nl/
+- 確認日：2026-12-08（各パック同梱 License.txt で確認。
+  詳細は `docs/se-credits.md`）
+- クレジット表記：効果音：Kenney（https://www.kenney.nl/）
+
+## フォント・ライブラリ
+
+### フォント2種
+
+- 作者：各フォントの作者（Google Fonts経由で読み込み、同梱はしていない）
+- 素材：M PLUS Rounded 1c、Mochiy Pop One
+- ライセンス：SIL Open Font License 1.1
+- 入手元URL：https://fonts.googleapis.com （`index.html` で読み込み）
+- 確認日：2026-12-13（全体点検で確認）
+- クレジット表記：不要
+
+### Three.js
+
+- 作者：Three.js Authors
+- 素材：Three.js r128 と付属モジュール（`js/vendor/` に同梱）
+- ライセンス：MIT（ライセンス文は `js/vendor/LICENSE-three.txt` に保持）
+- 入手元URL：https://github.com/mrdoob/three.js/tree/r128
+- 確認日：2026-12-13（全体点検でライセンス文ファイルを確認）
+- クレジット表記：Three.js は MIT ライセンスです

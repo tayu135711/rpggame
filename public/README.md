@@ -29,5 +29,6 @@ https://github.com/tayu135711/rpggame
 - "Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0（大きさなどを改変）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人
+- Three.js は MIT ライセンスです
 
 曲ごとの出どころはソースリポジトリの `docs/music-credits.md`、効果音は `docs/se-credits.md` にまとめています。

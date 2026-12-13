@@ -1,5 +1,4 @@
-/* =========================================================
-   ending.ts — エンディング(スタッフロール)
+/* ==================================================   ending.ts — エンディング(スタッフロール)
    2026/11/20 新規追加
 
    ・ステージ17の最終戦で菌王ビブリオ大王(第3形態 のこりび菌王)を倒し、麹の精が仲間になったあと、島へ戻る直前に1回だけ流れる。
@@ -42,6 +41,7 @@ const ENDING_ASSET_CREDITS: string[] = [
   '3D models by Quaternius (CC0)',
   '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり',
   '"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0',
+  'Three.js は MIT ライセンスです',
 ];
 
 /** 効果音の出どころ。台帳(docs/se-credits.md)と食い違わせない */

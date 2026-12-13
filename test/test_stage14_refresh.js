@@ -184,9 +184,9 @@ check('鮮度: 温度帯の倍率が freshness へ配線されている',
 check('台帳: beginMazePlacement で配置を管理する',
   stage14Src.includes('beginMazePlacement(grid, cols, rows, bossCell)'));
 check('更新配線: main.ts が冷蔵庫の更新を呼ぶ', mainSrc.includes('updateStage14Fridge'));
-check('他ステージ不変: 16・イベントは従来の隠し箱と配置のまま(15は刷新で台帳化)',
+check('他ステージ不変: イベントは従来の隠し箱と配置のまま(15・16は刷新で台帳化)',
   stage14Src.includes("placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {")
-  && stage14Src.includes('no !== 14 && no !== 15 && typeof spawnHiddenRoomForGridStage'));
+  && stage14Src.includes('no !== 14 && no !== 15 && no !== 16 && typeof spawnHiddenRoomForGridStage'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

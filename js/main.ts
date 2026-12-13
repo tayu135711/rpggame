@@ -569,10 +569,21 @@ function updateCamera() {
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
   const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は少し引いて先の線路を見せる
+  const trolleyPullBack = (window as any).stage16TrolleyRiding ? 1.28 : 1;
   const stageOffset = typeof currentStageNo === 'number' ? STAGE_CAMERA_OFFSETS[currentStageNo] : null;
   // 2026/12/09 修正: 毎フレームの Vector3 生成をやめ、使い回しの作業用ベクトルで計算する
   _camOffset.set(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
-    .multiplyScalar(camDistanceScale * altarPullBack);
+    .multiplyScalar(camDistanceScale * altarPullBack * trolleyPullBack);
+  // 2026/12/13 追加(ステージ16刷新): 乗車中の小さな揺れ(設定の「画面のゆれ」に連動)
+  if ((window as any).stage16TrolleyRiding) {
+    const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+    if (shakeScale > 0) {
+      const t = performance.now() / 1000;
+      _camOffset.x += Math.sin(t * 23) * 0.045 * shakeScale;
+      _camOffset.y += Math.abs(Math.sin(t * 17)) * 0.05 * shakeScale;
+    }
+  }
   _camTarget.copy(player.position).add(_camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
@@ -1099,6 +1110,13 @@ function animate() {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
+    // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は徒歩の移動を止める
+    // (位置は updateStage16Trolley が線路に沿って進める。操作はブレーキ・
+    // 分岐の進路選択・停車中の降車と発車だけ)
+    if ((window as any).stage16TrolleyRiding) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
     if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
         const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
@@ -1317,6 +1335,9 @@ function animate() {
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     // 2026/12/13 追加(ステージ13刷新): 焼きいもの香りの粒子の更新
     if (typeof (window as any).updateStage13Scent === 'function') (window as any).updateStage13Scent(dt);
+    // 2026/12/13 追加(ステージ16刷新): 飴の線路のトロッコの更新
+    // (会話・メニュー表示中はこの分岐に入らないので自然に止まる)
+    if (typeof (window as any).updateStage16Trolley === 'function') (window as any).updateStage16Trolley(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
     if (typeof (window as any).updateStage11Chase === 'function') (window as any).updateStage11Chase(dt);
     if (typeof (window as any).updateNightmareClownChase === 'function') (window as any).updateNightmareClownChase(dt);
@@ -1337,10 +1358,12 @@ function animate() {
     // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
     // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
     if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
+    // 2026/12/13追加: 赤いゲートの出現演出(ゴゴゴとせり上がる)を進める
+    if (typeof (window as any).updateBossGateAppearance === 'function') (window as any).updateBossGateAppearance();
     // 2026/12/13追加(裏ボス): 赤いゲートはボスの間(bossArena)の中に出るため、
     // その場合だけ bossArena でも近接確認を出す
     if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && (bossGate.kind === 'hidden' || bossGate.kind === 'dragon')))
-        && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
+        && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen && !bossGate.appearing) {
       const gate = bossGate;
       const gateX = gate.x;
       const gateZ = gate.z;
@@ -1368,6 +1391,14 @@ function animate() {
         // 2026/12/07 追加(ステージ2もち兵隊): もち兵隊に勝つまでボスの間へ通れない。
         // 理由の会話は stage2MochiGateBlocked 側が出し、離れるまで再度は出さない(他と同じ扱い)。
         else if (typeof (window as any).stage2MochiGateBlocked === 'function' && (window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;
+        // 2026/12/13追加: 金の宝箱を開ける前は赤いゲートに入れない(中身の取り逃し防止)。
+        // 宝箱を開けたら promptAnswered が戻り、近づけば確認が出る。
+        else if (typeof gate.entryBlocked === 'function' && gate.entryBlocked()) {
+          gate.promptAnswered = true;
+          if (typeof window.showToast === 'function') {
+            window.showToast(gate.entryBlockedMessage || 'まだ すすめないようだ', { duration: 3600 });
+          }
+        }
         else showGateConfirm();
       } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && ((player.position.z - gateZ) > 1.6 || Math.abs(player.position.x - gateX) > 1.6)))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
@@ -1678,6 +1709,7 @@ function animate() {
       // 2026/12/03 追加(dj): 落とし穴で落下中はエンカウントしない(落下の遷移を壊さないため)
       // 2026/12/13 追加: 壁ミミックの溜め(chaseStartAt)中は接触しても戦闘にならない
       if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil && !(window as any).surprisePitfallFalling
+        && !(window as any).stage16TrolleyRiding
         && !(typeof e.chaseStartAt === 'number' && performance.now() < e.chaseStartAt)) {
         // 2026/10/07 追加: 敵の背後から接触した場合に「先制こうげきチャンス！」
         const enemyRotY = e.mesh.rotation.y || 0;
@@ -2111,6 +2143,7 @@ function triggerFieldRumble(durationMs = 1400) {
   canvasContainerEl.classList.add('field-rumble');
   setTimeout(() => canvasContainerEl.classList.remove('field-rumble'), durationMs);
 }
+(window as any).triggerFieldRumble = triggerFieldRumble;
 
 function getPlayerReferenceLevel() {
   // 現在のパーティの平均Lvを「プレイヤーのLv」の目安として使う

@@ -24,8 +24,15 @@
      同期)、フィールドでは実時間で進める。
    - 色空間: GLTFLoaderが baseColor テクスチャに sRGB を付ける。
      レンダラーは LinearEncoding のため既存GLB(Blocky)と同じ見え方に
-     そろえる(追加の変換はしない)。パレットの色にじみ防止に
-     NearestFilter を付ける。
+     そろえる。パレットの色にじみ防止に NearestFilter を付ける。
+   - 色 (2026/12/13 修正): 「色がない」見え方の主因は、輪郭線の仕上げ
+     (enhanceCharacterModel)が骨なし複製を作り、bind pose の黒い塊が
+     動く龍の上に残っていたこと。skipCharacterPolish で付けない。
+     あわせて素材パレットの大半を占める暗い紫(30,22,60)と一律の橙色の
+     自己発光で部位の色分けが潰れていたため、パレットの色ごとに飴らしい
+     明るい色へ置き換えたテクスチャを作り、同じ絵を emissiveMap にも
+     使って暗い場所でも部位ごとの色が残るようにする(改変。クレジットの
+     「色などの改変あり」に含む)。
 ========================================================= */
 
 const DRAGON_GLB_URL = 'images/models/dragon/dragon.glb';
@@ -39,6 +46,63 @@ const DRAGON_BATTLE_SPAN = 6.8;
 interface DragonGlbAsset {
   scene: any;
   animations: any[];
+}
+
+// 素材パレット(4x4)の色 → 飴の大龍の色。胴体・翼の主色は暗い紫から
+// 鮮やかな紫へ、緑系は腹・翼膜の差し色として青緑と飴色へ寄せる。
+// 赤い背景の戦闘画面でも紫と飴色は背景に溶けない。
+const DRAGON_PALETTE_RECOLOR: Record<string, [number, number, number]> = {
+  '30,22,60': [122, 62, 196],    // 胴体・翼の主色(暗い紫 → 鮮やかな紫)
+  '70,120,81': [32, 178, 150],   // 腹・脚まわり(暗い緑 → 青緑)
+  '113,193,131': [255, 170, 60], // 翼膜・棘まわり(明るい緑 → 飴色)
+  '120,74,61': [150, 84, 48],    // 足先(茶 → 明るい茶)
+  '237,147,122': [255, 224, 150],// 頭部の差し色(鮭色 → 薄い金)
+};
+let dragonPaletteTexture: any = null;
+
+/**
+ * 素材のパレット画像を色替えしたテクスチャを作る(1回だけ)。
+ * 知らない色は明るく持ち上げて残すので、素材が変わっても黒く沈まない。
+ * 失敗したら null を返し、元のテクスチャをそのまま使う。
+ */
+function recolorDragonPalette(sourceMap: any): any {
+  if (dragonPaletteTexture) return dragonPaletteTexture;
+  try {
+    const img = sourceMap && sourceMap.image;
+    if (!img || !img.width || !img.height || typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = data.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const hit = DRAGON_PALETTE_RECOLOR[`${px[i]},${px[i + 1]},${px[i + 2]}`];
+      if (hit) {
+        px[i] = hit[0]; px[i + 1] = hit[1]; px[i + 2] = hit[2];
+      } else {
+        px[i] = Math.min(255, Math.round(px[i] * 1.7 + 24));
+        px[i + 1] = Math.min(255, Math.round(px[i + 1] * 1.7 + 24));
+        px[i + 2] = Math.min(255, Math.round(px[i + 2] * 1.7 + 24));
+      }
+    }
+    ctx.putImageData(data, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.flipY = sourceMap.flipY;
+    tex.encoding = sourceMap.encoding;
+    tex.wrapS = sourceMap.wrapS;
+    tex.wrapT = sourceMap.wrapT;
+    tex.magFilter = THREE.NearestFilter; // パレットの色にじみ防止
+    tex.minFilter = THREE.NearestFilter; // 遠景でも色が平均化して濁らない
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    dragonPaletteTexture = tex;
+    return tex;
+  } catch (e) {
+    return null;
+  }
 }
 
 let dragonGlbAsset: DragonGlbAsset | null = null;
@@ -117,17 +181,37 @@ function cloneDragonScene(source: any): any {
       const mats = Array.isArray(node.material) ? node.material : [node.material];
       mats.forEach((m: any) => {
         if (m.map) {
-          m.map = m.map.clone();
-          m.map.magFilter = THREE.NearestFilter; // パレットの色にじみ防止
-          m.map.needsUpdate = true;
+          // 色替えパレットに差し替える。同じ絵を emissiveMap にも使い、
+          // 暗い谷・赤い戦闘背景でも部位ごとの色が読める明るさにする。
+          // 一律色の自己発光は色分けを潰すので使わない。
+          const recolored = recolorDragonPalette(m.map);
+          if (recolored) {
+            m.map = recolored;
+            if ('emissiveMap' in m) m.emissiveMap = recolored;
+          } else {
+            m.map = m.map.clone();
+            m.map.magFilter = THREE.NearestFilter; // パレットの色にじみ防止
+            m.map.minFilter = THREE.NearestFilter;
+            m.map.generateMipmaps = false;
+            m.map.needsUpdate = true;
+          }
         }
-        // 裏ボスらしく飴色の赤に寄せる(改変。クレジットに「色などの改変あり」)。
-        // 暗い谷の背景でも輪郭が読めるよう、弱い自己発光も足す
         if (m.color) m.color.setHex(0xffffff);
-        if (m.emissive) { m.emissive.setHex(0x9a4420); m.emissiveIntensity = 0.85; }
+        if (m.emissive) {
+          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.42; }
+          else { m.emissive.setHex(0x6a4a8a); m.emissiveIntensity = 0.35; }
+        }
+        if (typeof m.roughness === 'number') m.roughness = 0.55;
         m.flatShading = true;
+        m.needsUpdate = true;
       });
       node.castShadow = true;
+      node.receiveShadow = true;
+      // 輪郭線(enhanceCharacterModel)は骨なし複製で bind pose の黒い塊に
+      // なり、動く龍の上に色のない影として残るため付けない
+      // (models-food-monsters.ts / models-stone-golem.ts と同じ作法)。
+      // これが「ドラゴンに色がない」見え方の主因だった。
+      node.userData.skipCharacterPolish = true;
     }
   });
   return clone;
@@ -200,6 +284,9 @@ function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: 
 function buildDragonKingModel(_opts?: any): any {
   const group = new THREE.Group();
   group.userData.isDragonKing = true;
+  // 2026/12/13 ユーザー指示: 素材の攻撃モーションがあるので剣などを持たせない
+  group.userData.noHeldWeapon = true;
+  group.userData.bossSkillChargeKind = 'dragon';
   group.userData.dragonFallback = true;
   if (dragonGlbAsset) {
     attachDragonGlb(group);
@@ -214,7 +301,13 @@ function buildDragonKingModel(_opts?: any): any {
     fallback.traverse((node: any) => {
       if (node.isMesh && node.material && node.material.color) {
         node.material = node.material.clone();
-        node.material.color.multiply(new THREE.Color(0.72, 0.34, 0.3));
+        // 白い飴の体を紫がかった飴色に寄せる。暗く潰れない明るさにし、
+        // 自己発光も色に合わせて足して暗い場所でも色が読めるようにする
+        node.material.color.multiply(new THREE.Color(0.78, 0.5, 0.95));
+        if (node.material.emissive && node.material.emissive.copy) {
+          node.material.emissive.copy(node.material.color);
+          node.material.emissiveIntensity = 0.3;
+        }
       }
     });
     fallback.position.y = 0.3;
@@ -302,20 +395,31 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     playDragonClip(model, 'GroundToFly', false, 1.1);
     queue([['Flying_loop', true, 0.55, 760]]);
   }
+  // 支援技の溜め: AttackPoseで頭を引いて溜め、発動の山で待機へ戻す
+  if (ud.bossSkillChargeAnim && ud.dragonSupportChargeSeen !== ud.bossSkillChargeAnim) {
+    ud.dragonSupportChargeSeen = ud.bossSkillChargeAnim;
+    const totalMs = typeof ud.bossSkillChargeAnim.duration === 'number' ? ud.bossSkillChargeAnim.duration : 1400;
+    const chargeMs = Math.min(520, Math.max(320, Math.round(totalMs * 0.34)));
+    ud.dragonSkillChargeUntil = nowMs + chargeMs;
+    playDragonClip(model, 'AttackPose', false, 0.8);
+    queue([['Flying_loop', true, 1, chargeMs]]);
+  }
   // 攻撃・とくぎ・必殺の開始検知
   const atk = ud.atkAnim;
   if (atk && ud.dragonAtkSeen !== atk && !ud.dragonDefeated) {
     ud.dragonAtkSeen = atk;
     const durationMs = typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : 1450;
     if (atk.bossUltimate) {
-      // 大技「飴の大渦・天落とし」: 上空からAttack→着地Idle→待機。
-      // 着弾は breath 比率0.42×1900=798ms。Attackの山0.51秒を798msに合わせる
+      // 大技「飴の大渦・天落とし」: 溜め(AttackPose+頭を引く)→上空Attack→着地Idle→待機。
+      // 着弾は breath 比率0.42×1900=798ms。溜め300ms+Attackの山0.51/1.02≒500msで合わせる
       ud.dragonCharging = false;
-      playDragonClip(model, 'Attack', false, 0.51 / 0.798);
-      queue([['Idle_loop', false, 2.2, 1500], ['Flying_loop', true, 1, 2100]]);
+      ud.dragonSkillChargeUntil = nowMs + 300;
+      playDragonClip(model, 'AttackPose', false, 1.4);
+      queue([['Attack', false, 1.02, 300], ['Idle_loop', false, 2.2, 1500], ['Flying_loop', true, 1, 2100]]);
     } else if (atk.type === 'breath') {
-      // ブレス: 飛び上がり(GroundToFly)→上空Attack→着地Idle→待機。
-      // 着弾798ms = 飛び上がり約380ms + Attackの山0.51/1.22≒418ms
+      // ブレス: 溜めながら飛び上がり(GroundToFly+頭を引いて震える)→上空Attack→着地Idle→待機。
+      // 着弾798ms = 飛び上がり約380ms + Attackの山0.51/1.22≒418ms(従来どおり)
+      ud.dragonSkillChargeUntil = nowMs + 380;
       playDragonClip(model, 'GroundToFly', false, 2.2);
       queue([['Attack', false, 1.22, 380], ['Idle_loop', false, 2.2, 1450], ['Flying_loop', true, 1, 2050]]);
     } else {
@@ -355,7 +459,8 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     if (ud.dragonRoarUntil && nowMs < ud.dragonRoarUntil) {
       const k = Math.sin(Math.min(1, (ud.dragonRoarUntil - nowMs) / 900) * Math.PI);
       head.rotation.x = -0.55 * k; neck.rotation.x = -0.3 * k;
-    } else if (ud.dragonCharging) {
+    } else if (ud.dragonCharging || (ud.dragonSkillChargeUntil && nowMs < ud.dragonSkillChargeUntil)) {
+      // 溜め: 頭と首を引いて細かく震える(必殺の予告・ブレス・支援技共通)
       head.rotation.x = 0.35 + Math.sin(nowMs / 60) * 0.04;
       neck.rotation.x = 0.2;
     } else if (!ud.dragonDefeated) {

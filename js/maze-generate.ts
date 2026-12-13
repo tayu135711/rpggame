@@ -3243,6 +3243,9 @@ function updateSurpriseElements(dt: number): void {
   if (typeof battleState !== 'undefined' && battleState) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は驚き要素を発動させない
+  // (壁ミミックの飛び出し・落とし穴などで乗車が壊れないように)
+  if (typeof window !== 'undefined' && (window as any).stage16TrolleyRiding) return;
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   const now = performance.now();
@@ -3944,6 +3947,9 @@ function updateMazeTraps(dt: number): void {
   if (typeof battleState !== 'undefined' && battleState) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中はわなを踏まない
+  // (線路のセルにはわなを置かないが、隣セルのわなの範囲への保険)
+  if (typeof window !== 'undefined' && (window as any).stage16TrolleyRiding) return;
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   const now = performance.now();
@@ -6960,10 +6966,14 @@ function openChest(chest: MazeChest): void {
       // 保険: 会話を閉じ忘れても帰還できるよう長めのタイマーを張っておく
       // (会話を閉じれば onChestClosed が 1600ms に張り替える)
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
-      // 2026/12/13追加(裏ボス): ステージ12のボス宝箱を開けたら、奥に赤い
-      // ゲートを出す。ゴーレム自身の宝箱(idにgolem)では出さない(無限ループ防止)。
+      // 2026/12/13変更(裏ボス): 赤いゲートはマロンライダー撃破時に金の宝箱と
+      // 同時に出る(battle-commands.ts)。ここは撃破時に出せなかった場合の保険で、
+      // 既に出ていれば spawnStoneGolemGate 側で二重出現を防ぐ。
+      // ゴーレム自身の宝箱(idにgolem)では出さない(無限ループ防止)。
       // 任意の強敵なので自動帰還は長めの保険だけにし、帰還はメニューの
       // 「島にもどる」かゴーレム撃破後の通常帰還に任せる。
+      // 宝箱を開けたので、ゲートへ近づけば改めて確認を出せるようにする。
+      if (bossGate && (bossGate.kind === 'hidden' || bossGate.kind === 'dragon')) bossGate.promptAnswered = false;
       if (currentStageNo === 12 && !(chest.id || '').includes('golem')
           && typeof (window as any).spawnStoneGolemGate === 'function') {
         (window as any).golemGatePending = true;
@@ -7504,13 +7514,74 @@ interface BossGateOptions {
   label?: string;
   desc?: string;
   warning?: string; // 2026/12/13追加: 裏ボスゲートの赤い警告表示(推奨レベル99など)
+  appear?: boolean; // 2026/12/13追加: 地面からゴゴゴとせり上がる出現演出
+  entryBlocked?: () => boolean;
+  entryBlockedMessage?: string;
   nextAction?: () => void;
 }
+
+/**
+ * 2026/12/13追加: 赤いゲート出現演出の姿勢(進行度0〜1)。
+ * 地面の下から、段階的にガタガタ震えながらせり上がる。
+ * 完了時は y=0・横ずれ0 にぴたりと戻る。
+ */
+function bossGateAppearPose(progress: number): { y: number; jitterX: number; done: boolean } {
+  const p = Math.max(0, Math.min(1, progress));
+  if (p >= 1) return { y: 0, jitterX: 0, done: true };
+  // 3段の「ゴッ、ゴッ、ゴッ」とした上がり方にするため、緩やかな
+  // イージングに段差を少し混ぜる。
+  const eased = 1 - Math.pow(1 - p, 2.2);
+  const stepped = Math.floor(eased * 12) / 12;
+  const rise = eased * 0.72 + stepped * 0.28;
+  return {
+    y: -3.9 * (1 - rise),
+    jitterX: Math.sin(p * 46) * 0.045 * (1 - p),
+    done: false,
+  };
+}
+(window as any).bossGateAppearPose = bossGateAppearPose;
+
+/** 出現演出中の赤いゲートを進める(main.ts の毎フレーム処理から呼ぶ) */
+function updateBossGateAppearance(nowMs: number = Date.now()): void {
+  if (!bossGate || !bossGate.appearing || !bossGate.mesh) return;
+  const gate = bossGate;
+  const duration = gate.appearDurationMs || 2400;
+  const progress = (nowMs - (gate.appearStartedAt || nowMs)) / duration;
+  const pose = bossGateAppearPose(progress);
+  gate.mesh.position.set(gate.x! + pose.jitterX, pose.y, gate.z!);
+  if (gate.appearDust) {
+    const dustP = Math.max(0, Math.min(1, progress));
+    gate.appearDust.children.forEach((puff: any, i: number) => {
+      const spread = 0.6 + dustP * 1.5;
+      puff.position.x = puff.userData.baseX * spread;
+      puff.position.z = puff.userData.baseZ * (0.5 + dustP);
+      puff.position.y = 0.18 + dustP * 0.55 + (i % 3) * 0.08;
+      const s = (0.55 + dustP * 1.15) * puff.userData.baseScale;
+      puff.scale.set(s, s * 0.55, s);
+      if (puff.material) puff.material.opacity = 0.34 * (1 - dustP) + 0.05;
+    });
+  }
+  if (pose.done) {
+    gate.appearing = false;
+    gate.mesh.position.set(gate.x!, 0, gate.z!);
+    if (gate.appearDust) {
+      if (window.scene) window.scene.remove(gate.appearDust);
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(gate.appearDust);
+      gate.appearDust = null;
+    }
+    // せり上がり切った合図に低い衝撃音と小さな揺れを重ねる
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
+    if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(450);
+  }
+}
+(window as any).updateBossGateAppearance = updateBossGateAppearance;
 
 function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
   const kind = opts.kind || 'boss';
   const mesh = buildBossGate(kind, opts.warning);
-  mesh.position.set(x, 0, z);
+  // 2026/12/13追加: 裏ボスの赤いゲートは地面の下からゴゴゴとせり上がる
+  const appearing = !!opts.appear && (kind === 'hidden' || kind === 'dragon');
+  mesh.position.set(x, appearing ? bossGateAppearPose(0).y : 0, z);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
   // 2026/12/08 修正: ゲートの面に当たり判定を置き、確認を断ったあとに
@@ -7522,12 +7593,46 @@ function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
       mazeWallColliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 0.05, maxZ: z + 0.3 });
     }
   }
+  let appearDust: any = null;
+  if (appearing) {
+    // 足元の土煙。演出が終わったら updateBossGateAppearance が片付ける。
+    appearDust = new THREE.Group();
+    for (let i = 0; i < 16; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0x8a6a58, transparent: true, opacity: 0.36, depthWrite: false }),
+      );
+      const angle = (i / 16) * Math.PI * 2;
+      puff.userData.baseX = Math.cos(angle) * 1.55;
+      puff.userData.baseZ = Math.sin(angle) * 0.55;
+      puff.userData.baseScale = 0.75 + (i % 4) * 0.16;
+      puff.position.set(x + puff.userData.baseX * 0.6, 0.18, z + puff.userData.baseZ * 0.5);
+      appearDust.add(puff);
+    }
+    if (window.scene) window.scene.add(appearDust);
+    stageDecorations.push(appearDust);
+    // 地鳴りの音と画面の小さな揺れ(設定の「画面のゆれ」は triggerFieldRumble 側で尊重)
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') window.SFX.collapse();
+    if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(2400);
+    const gateRef = () => bossGate;
+    setTimeout(() => {
+      const g = gateRef();
+      if (g && g.appearing && g.mesh === mesh
+          && typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') window.SFX.collapse();
+    }, 1100);
+  }
   bossGate = {
     mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false,
     kind,
     label: opts.label || 'ボスの間へ すすみますか？',
     desc:  opts.desc  || 'この先に入ると、たおすまで もどれません',
     warning: opts.warning,
+    appearing,
+    appearStartedAt: appearing ? Date.now() : undefined,
+    appearDurationMs: appearing ? 2400 : undefined,
+    appearDust,
+    entryBlocked: opts.entryBlocked,
+    entryBlockedMessage: opts.entryBlockedMessage,
     nextAction: opts.nextAction || (() => { if (typeof setupBossArena === 'function') setupBossArena(); }),
   };
 }
@@ -12595,6 +12700,8 @@ function updateMazeWarpZones(dt: number = 0.016): void {
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (battleState) return;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は渦で飛ばされない
+  if ((window as any).stage16TrolleyRiding) return;
   if (performance.now() < mazeWarpCooldownUntil) return;
 
   const player = window.player;

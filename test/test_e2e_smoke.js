@@ -605,6 +605,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
       return !!m && m.classList.contains('show');
     }, 20000);
     check('「はじめから」で見た目選択が開く', true);
+    { const nameInput = document.getElementById('appearance-name-input'); if (nameInput) nameInput.value = 'てすと'; } // 2026/12/13 名前必須化に追随
     click('#btn-appearance-start');
 
     /* ===== 漂着カットシーン → 島 ===== */

@@ -638,6 +638,7 @@ async function retireToIsland(label = '島へ戻る') {
       const m = document.getElementById('appearance-modal');
       return !!m && m.classList.contains('show');
     }, 20000);
+    { const nameInput = document.getElementById('appearance-name-input'); if (nameInput) nameInput.value = 'てすと'; } // 2026/12/13 名前必須化に追随
     click('#btn-appearance-start');
     await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
     await drainDialogues(30000);

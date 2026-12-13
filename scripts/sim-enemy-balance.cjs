@@ -64,7 +64,8 @@ function evalDecls(source, names) {
   return ctx.__out;
 }
 const CFG = evalDecls(stripTypes('js/config.ts'),
-  ['STAGE_BOSS_TYPE_IDX', 'STAGE_MOB_TYPE_IDX', 'ENEMY_STAGE_SCALE', 'ELEMENT_AFFINITY']);
+  ['STAGE_BOSS_TYPE_IDX', 'STAGE_MOB_TYPE_IDX', 'ENEMY_STAGE_SCALE', 'ELEMENT_AFFINITY',
+   'NIGHTMARE_CLOWN_BOSS_HP_MULT', 'NIGHTMARE_CLOWN_BOSS_ATK_MULT']);
 const TYPES = evalDecls(stripTypes('js/models-enemy-types.ts'), ['ENEMY_TYPES']).ENEMY_TYPES;
 
 const SCALE_OVERRIDE = process.env.SCALE_JSON ? JSON.parse(process.env.SCALE_JSON) : null;
@@ -464,6 +465,98 @@ for (const stage of [6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
 console.log('--- S12 ユーザー実編成相当(Lv53-58・HP279-504・タケオ支援あり) ---');
 console.log(`  素朴:     ${fmt(simBoss(12, 'user', false))}`);
 console.log(`  対処あり: ${fmt(simBoss(12, 'user', true))}`);
+// 悪夢のポップコーンピエロ: ボス級フラグなし(複数回攻撃・ため必殺なし)。
+// 敵行動は通常攻撃が中心で、30%で闇とくぎ「のろいのことば」(単体こうげき低下・
+// ダメージなし)、3%でザコ必殺(全体・×1.0)。こうげき倍率は出現時に畳み込み済みで
+// ENEMY_STAGE_SCALE は二重に掛からない(enemyStageAtkMultFor の対象外)。
+// CLOWN_HP_MULT / CLOWN_ATK_MULT 環境変数で候補値を試せる。
+function clownStats(stage) {
+  const hpMult = Number(process.env.CLOWN_HP_MULT || CFG.NIGHTMARE_CLOWN_BOSS_HP_MULT);
+  const atkMult = Number(process.env.CLOWN_ATK_MULT || CFG.NIGHTMARE_CLOWN_BOSS_ATK_MULT);
+  const boss = TYPES[CFG.STAGE_BOSS_TYPE_IDX[stage]];
+  const scale = scaleOf(stage);
+  return {
+    hp: Math.round(boss.baseHp * 7.7 * scale.bossHp * hpMult),
+    atk: Math.round(boss.atk * 1.6 * scale.bossAtk * atkMult),
+  };
+}
+function simClown(stage, partyKind, prepared, trials = 600) {
+  let wins = 0, turns = 0, hpLeft = 0, dmgTaken = 0, deaths = 0;
+  for (let i = 0; i < trials; i++) {
+    const rand = rng(77000 + stage * 1000 + i * 7919 + (prepared ? 13 : 0));
+    const party = partyKind === 'user' ? userParty12()
+      : partyKind === 'mid' ? midParty(stage, REC[stage]) : normalParty(stage, REC[stage]);
+    party.forEach((f) => { f.atkDebuff = 1; f.atkDebuffTurns = 0; });
+    const totalHp = party.reduce((a, x) => a + x.maxHp, 0);
+    const clown = { ...clownStats(stage), element: 'dark' };
+    let potions = prepared ? 6 : 0, revives = prepared ? 2 : 0, t2 = 0;
+    while (t2 < 40 && clown.hp > 0 && party.some((f) => f.hp > 0)) {
+      t2++;
+      for (const f of party) {
+        if (f.hp <= 0 || clown.hp <= 0) continue;
+        const dead = party.find((x) => x.hp <= 0);
+        if (prepared && dead && revives > 0 && rand() < 0.8) { revives--; dead.hp = Math.round(dead.maxHp * 0.5); continue; }
+        const hurt = party.filter((x) => x.hp > 0 && x.hp <= x.maxHp * 0.45)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (prepared && hurt && potions > 0 && !f.healer) {
+          potions--; hurt.hp = Math.min(hurt.maxHp, hurt.hp + 200); continue;
+        }
+        if (f.healer && party.some((x) => x.hp > 0 && x.hp <= x.maxHp * 0.55) && f.mp >= 10) {
+          f.mp -= 10;
+          for (const x of party) if (x.hp > 0) x.hp = Math.min(x.maxHp, x.hp + Math.round(x.maxHp * 0.32));
+          continue;
+        }
+        const useSkill = f.mp >= f.skillMp && rand() < 0.6;
+        if (useSkill) f.mp -= f.skillMp;
+        let dmg = (f.atk + rand() * 5) * (prepared ? 1.1 : 1) * (f.atkDebuffTurns > 0 ? f.atkDebuff : 1)
+          * (useSkill ? f.skillMult * 1.3 : 1) * affinity(f.element, clown.element);
+        if (affinity(f.element, clown.element) > 1) dmg *= f.eq.weak;
+        if (rand() < (useSkill ? 0.1 : 0.05)) dmg *= 1.7;
+        clown.hp -= Math.max(1, Math.round(dmg));
+      }
+      if (clown.hp <= 0) break;
+      const aliveP = party.filter((f) => f.hp > 0);
+      if (!aliveP.length) break;
+      const roll = rand();
+      if (roll < 0.03) {
+        for (const t of aliveP) t.hp -= Math.max(1, Math.round(clown.atk * 0.75 * (0.9 + rand() * 0.3)));
+      } else if (roll < 0.33) {
+        const t = aliveP[Math.floor(rand() * aliveP.length)];
+        if (rand() < 0.95) { t.atkDebuff = 0.6; t.atkDebuffTurns = 2; }
+      } else {
+        const t = aliveP[Math.floor(rand() * aliveP.length)];
+        t.hp -= Math.max(1, Math.round(clown.atk * 0.75 * (0.8 + rand() * 0.4)));
+      }
+      for (const f of party) {
+        if (f.hp <= 0) continue;
+        if (f.eq.regen) f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * f.eq.regen));
+        f.mp = Math.min(f.maxMp, f.mp + 3);
+        if (f.atkDebuffTurns > 0) f.atkDebuffTurns--;
+      }
+    }
+    const win = clown.hp <= 0 && party.some((f) => f.hp > 0);
+    if (win) wins++;
+    turns += t2;
+    const left = party.reduce((a, x) => a + Math.max(0, x.hp), 0);
+    hpLeft += left / totalHp;
+    dmgTaken += Math.max(0, totalHp - left);
+    deaths += party.filter((f) => f.hp <= 0).length;
+  }
+  return { win: wins / trials, turns: turns / trials, hp: hpLeft / trials, dmg: dmgTaken / trials, deaths: deaths / trials };
+}
+console.log('--- 悪夢のポップコーンピエロ ---');
+for (const stage of [6, 9, 12, 13, 16, 17]) {
+  const cs = clownStats(stage);
+  const naive = simClown(stage, 'mid', false);
+  const prep = simClown(stage, 'mid', true);
+  console.log(`S${stage} HP${cs.hp} こうげき${cs.atk} | 中間編成・素朴: 勝率${(naive.win * 100).toFixed(0)}% ${naive.turns.toFixed(1)}T 残HP${(naive.hp * 100).toFixed(0)}% 被ダメ${naive.dmg.toFixed(0)} 戦闘不能${naive.deaths.toFixed(2)}人 | 対処あり: 勝率${(prep.win * 100).toFixed(0)}% ${prep.turns.toFixed(1)}T 残HP${(prep.hp * 100).toFixed(0)}% 被ダメ${prep.dmg.toFixed(0)} 戦闘不能${prep.deaths.toFixed(2)}人`);
+}
+{
+  const cs = clownStats(12);
+  const naive = simClown(12, 'user', false);
+  const prep = simClown(12, 'user', true);
+  console.log(`S12ユーザー相当 HP${cs.hp} こうげき${cs.atk} | 素朴: 勝率${(naive.win * 100).toFixed(0)}% ${naive.turns.toFixed(1)}T 残HP${(naive.hp * 100).toFixed(0)}% 被ダメ${naive.dmg.toFixed(0)} 戦闘不能${naive.deaths.toFixed(2)}人 | 対処あり: 勝率${(prep.win * 100).toFixed(0)}% ${prep.turns.toFixed(1)}T 残HP${(prep.hp * 100).toFixed(0)}% 被ダメ${prep.dmg.toFixed(0)} 戦闘不能${prep.deaths.toFixed(2)}人`);
+}
 const np = normalParty(12, 60), sp = strongParty(12, 60), up = userParty12();
 console.log('S12通常編成:', np.map((f) => `${f.name} HP${f.maxHp} 攻${f.atk}`).join(' / '));
 console.log('S12強編成:', sp.map((f) => `${f.name} HP${f.maxHp} 攻${f.atk}`).join(' / '));

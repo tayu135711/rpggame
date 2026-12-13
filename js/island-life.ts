@@ -458,7 +458,7 @@ function renderCookingFishPicker(recipeIndex: number): void {
     const preview = bonus.notes.length > 0 ? bonus.notes.join('・') : 'いつもどおり';
     const nutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(s.name) : '';
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
-    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true">🐟</span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}${preview}</span></button>`;
+    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}${preview}</span></button>`;
   }).join('') + `<button class="cooking-recipe cooking-fish-back" data-fish-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">レシピをえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-pick').forEach(b => b.addEventListener('click', () => {
     const name = b.dataset.fish; if (!name) return;
@@ -553,7 +553,7 @@ function renderCookingComboFishPicker(): void {
   list.innerHTML = species.map(({ s, usable }: any) => {
     const nutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(s.name) : '';
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
-    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true">🐟</span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}つぎに材料をえらぶよ</span></button>`;
+    return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}つぎに材料をえらぶよ</span></button>`;
   }).join('') + `<button class="cooking-recipe cooking-fish-back" data-fish-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">レシピをえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-pick').forEach(b => b.addEventListener('click', () => {
     const name = b.dataset.fish; if (!name) return;
@@ -581,7 +581,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
     COMBO_INGREDIENTS.map(c => {
       const preview = getComboPreviewText(fishName, c.kind);
       const img = dishImageHtml(getComboMealName(c.kind), 'cooking-dish-img');
-      return `<button class="cooking-recipe cooking-combo-ingredient${img ? ' has-dish-img' : ''}" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}>${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true">${({vegetable:'🥬',herb:'🌿',nuts:'🌰',melon:'🍈',berries:'🫐'} as Record<string,string>)[c.kind] || '🍽️'}</span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></span></button>`;
+      return `<button class="cooking-recipe cooking-combo-ingredient${img ? ' has-dish-img' : ''}" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}>${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></span></button>`;
     }).join('') + `<button class="cooking-recipe cooking-fish-back" data-combo-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">魚をえらび直す</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-combo-ingredient').forEach(b => b.addEventListener('click', () => {
     const kind = b.dataset.ingredient; if (!kind) return;

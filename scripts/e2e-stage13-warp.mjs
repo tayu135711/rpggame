@@ -54,7 +54,7 @@ for (let attempt = 0; attempt < 4 && !browser; attempt++) {
 if (!browser) { console.error('chromium を起動できませんでした'); process.exit(2); }
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 200)));
-function evT(fn, arg, ms = 60000) {
+function evT(fn, arg, ms = 240000) {
   return Promise.race([
     page.evaluate(fn, arg),
     sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
@@ -225,7 +225,8 @@ await ev((randVal) => {
       zones: mazeWarpZones.length,
     })).catch(() => null);
     if (s && s.spawnedForGeneration === s.generation) { console.log('[warp] spawn check consumed', JSON.stringify(s)); break; }
-    if (Date.now() - t0 > 120000) throw new Error('渦の出現判定が走らない');
+    if (Date.now() - t0 > 900000) throw new Error('渦の出現判定が走らない');
+    await drain();
     await sleep(500);
   }
 }

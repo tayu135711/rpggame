@@ -13,7 +13,9 @@
      材質も個体ごとに複製する(色づけが他へ移らないように)。
    ・外側は既存の戦闘モーション(接近・伸び縮み・当たる瞬間は不変)、
      内側は素材のアニメーションを AnimationMixer で再生する。
-   配置: images/models/food-monsters/*.gltf(ライセンス表記も同じ場所)
+   配置: images/models/food-monsters/*.glb(ライセンス表記も同じ場所)
+   2026/12/13 容量対策: .gltf(base64埋め込み)をGLB化し、法線・UV・
+   スキン重みを量子化した。頂点位置・骨・アニメーション・テクスチャは不変。
    クレジット: 3D models by Quaternius (CC0)
 ========================================================= */
 
@@ -28,13 +30,13 @@ interface FoodMonsterDef {
 }
 
 const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
-  mushnub:        { url: 'images/models/food-monsters/mushnub.gltf',         height: 1.5, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
-  mushroomKing:   { url: 'images/models/food-monsters/mushroom-king.gltf',   height: 1.7, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
-  mushnubEvolved: { url: 'images/models/food-monsters/mushnub-evolved.gltf', height: 1.3, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
-  chickenBlob:    { url: 'images/models/food-monsters/chicken-blob.gltf',    height: 1.0, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
-  fishBlob:       { url: 'images/models/food-monsters/fish-blob.gltf',       height: 1.2, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
-  fishBig:        { url: 'images/models/food-monsters/fish-big.gltf',        height: 1.6, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
-  squidle:        { url: 'images/models/food-monsters/squidle.gltf',         height: 1.3, idle: 'Flying_Idle', attack: 'Headbutt',   hit: 'HitReact',   death: 'Death', joy: 'Yes' },
+  mushnub:        { url: 'images/models/food-monsters/mushnub.glb',         height: 1.5, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  mushroomKing:   { url: 'images/models/food-monsters/mushroom-king.glb',   height: 1.7, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
+  mushnubEvolved: { url: 'images/models/food-monsters/mushnub-evolved.glb', height: 1.3, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  chickenBlob:    { url: 'images/models/food-monsters/chicken-blob.glb',    height: 1.0, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  fishBlob:       { url: 'images/models/food-monsters/fish-blob.glb',       height: 1.2, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  fishBig:        { url: 'images/models/food-monsters/fish-big.glb',        height: 1.6, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
+  squidle:        { url: 'images/models/food-monsters/squidle.glb',         height: 1.3, idle: 'Flying_Idle', attack: 'Headbutt',   hit: 'HitReact',   death: 'Death', joy: 'Yes' },
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形は evolved 側に書く */

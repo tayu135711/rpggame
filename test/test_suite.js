@@ -2504,7 +2504,7 @@ test('料理演出: 主人公が鍋をかき混ぜ、絵文字に頼らず料理
   assert.ok(!cookingScene.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u), '料理シーンの食材・調理役・鍋に絵文字を使わない');
   assert.ok(islandLife.includes('window.playIslandPlayerCookingAnimation?.()') && islandLife.includes('is-cooking-scene'), '料理中は島の主人公を動かし、カメラ中心の演出に切り替える');
   assert.ok(islandStage.includes('function createIslandCookingPot()') && islandStage.includes('function createIslandCookingSpoon()') && islandStage.includes('function updateIslandPlayerCookingAnimation'), '主人公が鍋とスプーンを使って調理する3Dモーションを用意する');
-  assert.ok(islandStage.includes('const duration = 3800') && islandLife.includes('}, 3800);'), '主人公の動作と料理演出を同期し、カメラ寄りの時間を確保する');
+  assert.ok(islandStage.includes('const duration = 1250') && islandLife.includes('}, 1250);'), '主人公の動作と料理演出を同期し、カメラ寄りの時間を確保する');
   assert.ok(css.includes('#cooking-modal.is-cooking-scene') && css.includes('#cooking-pot-icon::before'), '料理中は島を見せるシネマティックなレイアウトとCSSの鍋を表示する');
 });
 

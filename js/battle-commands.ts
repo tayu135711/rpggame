@@ -1554,7 +1554,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (typeof window.triggerAttackMotion === 'function') {
     // 2026/12/03 追加: 単体の近接わざは相手の前まで近づいて当てる。全体わざは対象を渡さない
     const skillTargetMesh = skill.aoe ? null : ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh);
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, skillCharge: true, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
   }
   // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
   if (typeof window.cineCut === 'function') {
@@ -2029,7 +2029,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : null;
   const isAllyWeaponUlt = !isAllyBreathUlt && !!allyWeaponStyle;
   const allyWeaponSweepMs = 220;
-  if (isAllyWeaponUlt && typeof window.spawnWeaponSweepFX === 'function') {
+  if (isAllyWeaponUlt && !(typeof (window as any).isNoWeaponBossMesh === 'function' && (window as any).isNoWeaponBossMesh(model)) && typeof window.spawnWeaponSweepFX === 'function') { // 武器なしボスは軌跡を出さない(間隔は従来どおり)
     const sweepTargets = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
     window.spawnWeaponSweepFX(ultElement, sweepTargets, allyWeaponSweepMs, allyWeaponStyle, { x: 0, z: -1 });
   }

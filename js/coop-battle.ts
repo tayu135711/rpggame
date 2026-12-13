@@ -4245,7 +4245,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   } else {
     if (ev.chargeRelease && model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
     if (typeof w.triggerAttackMotion === 'function') {
-      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
+      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, skillCharge: !!ev.skillName, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
     }
     await coopWait(timing.strikeDelayMs);
   }

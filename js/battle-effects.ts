@@ -83,6 +83,27 @@ function clearBattleTransientEffects(): void {
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
+/** 2026/12/13 ユーザー指示: ストーンゴーレムと飴の大龍は素材の攻撃モーションが
+ *  あるので、剣などの武器を持たせない・召喚しない・斬撃の軌跡も出さない。
+ *  素材モデルでも手組みモデルでも同じ扱いにするため、モデル側の目印
+ *  (noHeldWeapon / bossSkillChargeKind)と名前の両方で判定する。 */
+function bossSkillChargeKindForMesh(mesh: any): string | null {
+  const ud = mesh && mesh.userData;
+  if (!ud) return null;
+  if (ud.bossSkillChargeKind === 'golem' || ud.bossSkillChargeKind === 'dragon') return ud.bossSkillChargeKind;
+  if (ud.isStoneGolem || ud.isStoneGolemFallback) return 'golem';
+  if (ud.isDragonKing) return 'dragon';
+  const name = ud.bossName || ud.motionCharacterName || '';
+  if (name === 'ストーンゴーレム') return 'golem';
+  if (name === '飴の大龍') return 'dragon';
+  return null;
+}
+function isNoWeaponBossMesh(mesh: any): boolean {
+  return !!(mesh && mesh.userData && (mesh.userData.noHeldWeapon || bossSkillChargeKindForMesh(mesh)));
+}
+window.bossSkillChargeKindForMesh = bossSkillChargeKindForMesh;
+window.isNoWeaponBossMesh = isNoWeaponBossMesh;
+
 /* ---------------------------------------------------------
    Kenney Food Kit の通常総攻撃用ツール
    攻撃の瞬間だけ調理器具を持たせ、装備や次の戦闘へ残さない。
@@ -112,6 +133,7 @@ function preloadKenneyAllOutProps(): Promise<void> {
 }
 
 function attachKenneyAllOutProp(model: BattleObject3DLike, fighterIndex: number): BattleObject3DLike | null {
+  if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(model)) return null; // ゴーレム/龍は調理器具も持たせない
   const file: string = KENNEY_ALL_OUT_PROPS[fighterIndex % KENNEY_ALL_OUT_PROPS.length] ?? 'cooking-fork.glb';
   const source = kenneyAllOutPropCache[file];
   if (!model || !source || typeof source.clone !== 'function') return null;
@@ -410,6 +432,7 @@ function triggerHitEmissiveFlash(mesh: BattleObject3DLike, big: boolean = false)
 function spawnSlashArcFX(targetMesh: BattleObject3DLike, element: string = 'light', opts: { angle?: number; scale?: number; fxProfile?: any; sourceMesh?: BattleObject3DLike | null } = {}): void {
   const bScene = window.battleScene;
   if (!targetMesh || !bScene || typeof THREE === 'undefined') return;
+  if (opts.sourceMesh && typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(opts.sourceMesh)) return; // 武器なしボスは斬撃の軌跡も出さない
   const elementColor = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
   // 2026/12/09 追加: 斬撃の色・角度・回る向きを攻撃したキャラごとに変える
   const slashProfile = effectProfileFromOpts(opts);
@@ -986,6 +1009,11 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const baseRotY = mesh.rotation.y;
   const baseRot = mesh.rotation.z;
   const ud = mesh.userData;
+  // 2026/12/13 ユーザー指示: ゴーレム/龍の技は素材アニメーションで溜める。
+  // 支援技でも前半を溜め(咆哮/構え)にして、効果の瞬間と長さは変えない。
+  if (typeof bossSkillChargeKindForMesh === 'function' && bossSkillChargeKindForMesh(mesh)) {
+    ud.bossSkillChargeAnim = { start, duration: profile.duration, role };
+  }
   const useArms = !!(ud && ud.armL && ud.armR && !ud.isBlockyHero);
   const armLBase = useArms ? { x: ud.armL.rotation.x, y: ud.armL.rotation.y, z: ud.armL.rotation.z } : null;
   const armRBase = useArms ? { x: ud.armR.rotation.x, y: ud.armR.rotation.y, z: ud.armR.rotation.z } : null;
@@ -2574,6 +2602,7 @@ window.playCounterMotion = playCounterMotion;
 function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: number): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
+  if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh)) return; // 武器なしボスの反撃は体の動きだけで見せる
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   group.position.set(mesh.position.x + dirX * 0.75, mesh.position.y + 0.7, mesh.position.z + dirZ * 0.75);
   const arc = new THREE.Mesh(
@@ -3038,7 +3067,7 @@ window.applyMotionParts = applyMotionParts;
 window.resetMotionParts = resetMotionParts;
 window.motionPartSwing = motionPartSwing;
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number; skillCharge?: boolean } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -3091,6 +3120,11 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     desperateLastSpawn: 0,
     bossMotion: (meta as any)?.bossMotion || null,
     characterProfile,
+    // 2026/12/13 ユーザー指示: ゴーレム/龍の技モーションに溜めを作る。
+    // 必殺・とくぎ・ブレスだけを対象にし、通常攻撃と全体の長さ・着弾は変えない。
+    bossSkillChargeKind: typeof bossSkillChargeKindForMesh === 'function' ? bossSkillChargeKindForMesh(mesh) : null,
+    bossSkillCharge: typeof bossSkillChargeKindForMesh === 'function' && !!bossSkillChargeKindForMesh(mesh)
+      && (!!(meta as any)?.bossUltimate || !!(meta as any)?.skillCharge || type === 'breath'),
   };
 
   // 2026/12/03 追加: おにぎりロード(巨大ボス)の 'smash'(槌系)の動きだけは、
@@ -3801,6 +3835,9 @@ function restoreHeldWeaponAfterUltimate(mesh: BattleObject3DLike): void {
 function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof ULTIMATE_WEAPON_CONFIGS, dir: { x?: number; z?: number }) {
   const cfg = ULTIMATE_WEAPON_CONFIGS[weaponKey];
   if (!mesh || !cfg) return;
+  // 2026/12/13 ユーザー指示: ゴーレム/龍は武器を召喚しない(軌跡の弧も出さない)。
+  // 本体の素材モーションと溜めだけで見せる。
+  if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh)) return;
   // 2026/12/03 追加(dg): 常駐の武器を隠す(2本に見えないように)。終わったら戻す。
   hideHeldWeaponForUltimate(mesh);
   const style = cfg.style;
@@ -6864,6 +6901,29 @@ function updateAttackMotions() {
               mesh.scale.y * (1 - punch * 0.14 * punchAmp),
               mesh.scale.z * (1 + punch * 0.17 * punchAmp),
             );
+          }
+        }
+      }
+
+      // 2026/12/13 ユーザー指示: ゴーレム/龍の技の溜め(外側の体)。
+      // 前半は後ろへ引いて沈み、細かく震えながら力をため、着弾へ向けて戻る。
+      // 素材モデルでは内側の咆哮/構えと重なり、手組みモデルでも溜めが読める。
+      // 技全体の長さと当たる瞬間は変えない(包絡線は両端で0)。
+      if (a.bossSkillCharge && t > 0 && t < 1) {
+        const chargeEnd = 0.34;
+        const gather = t < chargeEnd
+          ? Math.sin((t / chargeEnd) * Math.PI * 0.5)
+          : Math.max(0, 1 - (t - chargeEnd) / 0.22);
+        if (gather > 0.01) {
+          const dirLenC = Math.hypot(a.dir.x, a.dir.z) || 1;
+          mesh.position.x -= (a.dir.x / dirLenC) * 0.16 * gather;
+          mesh.position.z -= (a.dir.z / dirLenC) * 0.16 * gather;
+          mesh.position.x += Math.sin(t * Math.PI * 36) * 0.012 * gather;
+          mesh.scale.set(mesh.scale.x * (1 + gather * 0.06), mesh.scale.y * (1 - gather * 0.09), mesh.scale.z * (1 + gather * 0.06));
+          mesh.rotation.x -= gather * 0.10;
+          if (mesh.userData.armL && mesh.userData.armR) {
+            mesh.userData.armL.rotation.x -= gather * 0.55;
+            mesh.userData.armR.rotation.x -= gather * 0.55;
           }
         }
       }

@@ -1394,6 +1394,8 @@ const GROUND_SHADOW_DEFAULTS = {
   y: 0.015,
   z: 0.02,
   stretch: 1,           // 光源と反対向きへの伸び (lightDirection 指定時)
+  offset: 0,            // 影の中心を影方向(光源と反対)へずらす量。楕円は対称なので、
+                        // 中心をずらさないと体の陰に隠れた分だけ反対側に出て見える
   shrinkPerLift: 0.55,  // 浮き1単位あたりの縮小率
   fadePerLift: 0.75,    // 浮き1単位あたりの薄くなり率
   minScaleRatio: 0.45,
@@ -1436,17 +1438,23 @@ function createGroundShadow(options?: any) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'ground-shadow';
   mesh.rotation.x = -Math.PI / 2;
-  // 影の中心は足元の中心にそろえ、伸びる向きだけ光源方向から決める
-  // (光が左上なら影は右へ伸びる。中心はずらさない)
+  // 影の向きは光源ベクトルから決める: 影は光源と反対側へ伸び、中心もそちらへずれる
+  // (光が左上前方なら影は右後ろ。符号を逆にすると光沢と矛盾する: 第3弾1)
+  let shadowDirX = 0, shadowDirZ = 0;
   if (Array.isArray(cfg.lightDirection)) {
     const dirX = -cfg.lightDirection[0];
     const dirZ = -(cfg.lightDirection[2] || 0);
+    const len = Math.hypot(dirX, dirZ) || 1;
+    shadowDirX = dirX / len;
+    shadowDirZ = dirZ / len;
     mesh.rotation.z = Math.atan2(-dirZ, dirX);
   }
-  mesh.position.set(cfg.x || 0, cfg.y, cfg.z);
+  mesh.position.set((cfg.x || 0) + shadowDirX * (cfg.offset || 0), cfg.y,
+    cfg.z + shadowDirZ * (cfg.offset || 0));
   mesh.scale.set(cfg.radiusX * (cfg.stretch || 1), cfg.radiusZ, 1);
   mesh.renderOrder = -2;
   mesh.userData.isGroundShadow = true;
+  mesh.userData.shadowDirection = [shadowDirX, shadowDirZ];
   mesh.userData.skipCharacterPolish = true;
   mesh.userData.groundShadowConfig = cfg;
   mesh.userData.setLift = (lift: number, spread = 1) => {

@@ -435,6 +435,9 @@ function updateSweetPotatoIdle(dt: number) {
     sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
     sweetPotatoNPC.rotation.z = 0;
     if (ud.sproutGroup) { ud.sproutGroup.rotation.z = 0; ud.sproutGroup.rotation.x = 0; }
+    [ud.armL, ud.armR].forEach((arm: any) => {
+      if (arm) arm.rotation.z = arm.userData.baseRotationZ ?? arm.rotation.z;
+    });
     sweetPotatoReactionTimer -= dt;
     if (sweetPotatoReactionType === 'happy') {
       // 喜んでピョンと跳ねる (2回バウンス + にっこり笑顔)
@@ -478,6 +481,14 @@ function updateSweetPotatoIdle(dt: number) {
   if (typeof ud.setGroundShadowLift === 'function') {
     ud.setGroundShadowLift(((0.5 + 0.5 * bounce) * 0.028) / 0.85, squashXZ);
   }
+
+  // 腕は小さく上下に揺れる (体の弾みから位相をずらし、双葉ともそろえない: 第3弾5)
+  [ud.armL, ud.armR].forEach((arm: any) => {
+    if (!arm) return;
+    const side = arm.userData.armSide ?? (arm === ud.armL ? -1 : 1);
+    arm.rotation.z = (arm.userData.baseRotationZ ?? 0)
+      + side * Math.sin(bouncePhase - 0.45) * 0.07;
+  });
 
   // 双葉は体の弾みに少し遅れて揺れる (位相をずらす)
   if (ud.sproutGroup) {

@@ -1597,7 +1597,7 @@ const SAKURAMOCHI_QUALITY = {
   // 光源は左上前方に1つだけ置く。影は右後ろへ伸び、光沢とリムライトも
   // この同じ方向を参照する (第2弾1: 右ほおの白楕円を第2のほっぺにしない)
   light: { direction: [-0.55, 0.8, 0.35] },
-  shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, x: 0, y: 0.015, z: 0, stretch: 1.12 },
+  shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, x: 0, y: 0.015, z: 0, stretch: 1.12, offset: 0.17 },
   iris: { top: 0x5b2a6e, mid: 0xa03a7a, bottom: 0xff7fab, pupil: 0x2a1a2a, radius: 0.072 },
   // 戦闘距離の顔補正: 近距離(referenceDistance以下)は不変、遠いほど目と
   // ハイライトをやや大きくし、虹彩の色を濃くする (第2弾2)
@@ -1612,32 +1612,46 @@ const SAKURAMOCHI_QUALITY = {
     referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 2.4,
     distanceExponent: 1.35,
   },
-  rim: { color: 0xffd7e8, intensity: 0.62, power: 2.6, scale: 1.012, directionalFloor: 0.22 },
+  // リムライトは彩度でなく明るさで作る: 地色より明るい白寄りの淡ピンク、幅は狭く (第3弾3)
+  rim: { color: 0xffe6f0, intensity: 0.4, power: 3.8, scale: 1.012, directionalFloor: 0.08 },
   specular: { color: 0xffffff, opacity: 0.36, width: 0.115, height: 0.03, depth: 0.02 },
   bodyGradient: {
-    top: [1.08, 1.02, 1.04], mid: [1, 0.94, 0.98], bottom: [0.9, 0.68, 0.82],
+    top: [1.08, 1.02, 1.04], mid: [1, 0.94, 0.98], bottom: [0.94, 0.76, 0.87],
   },
-  contactShadow: { color: 0x7a2a52, opacity: 0.26, height: 0.09, lift: 0.02 },
+  // 接触影は地色より少し暗い桜色で薄く細く、葉の縁より体側だけに乗せる (第3弾4)
+  contactShadow: { color: 0xe58cae, opacity: 0.16, height: 0.045, lift: 0.014, startOffset: 0.006 },
   closedEye: { tube: 0.014, lashLength: 0.055 },
   ribbon: {
     adopted: 'cream',
-    cream: { loop: 0xfff3d6, knot: 0xf2c184, shade: 0xd99a5b, outline: 0x8a4a3a },
+    cream: { loop: 0xfff3d6, knot: 0xeab676, shade: 0xd99a5b, outline: 0x8a4a3a },
     red: { loop: 0xd7263d, knot: 0xb31b34, shade: 0x8f1428, outline: 0x6e2a5e },
+    // 輪は横へ広げず結び目から斜め上に立ち上げ、垂れは先丸の短い帯2本で長短をつける (第3弾2)
+    shape: {
+      loopSpread: 0.072, loopScale: [1.02, 0.74, 0.42], loopTilt: 0.55, loopY: 0.03,
+      tailRadius: 0.042, tailScaleX: 0.66, tailScaleZ: 0.36,
+      tailLongScaleY: 1.7, tailShortScaleY: 1.32, tailTilt: 0.3,
+    },
   },
+  // 腕 A案本実装 (第3弾5): 根元が太く先が丸い涙型1部品、体と同じ色。
+  // 付け根は体の側面の中ほど、長さは仮案0.22の約1.27倍
+  arm: { length: 0.28, rootRadius: 0.06, rootX: 0.39, rootY: 0.8, z: 0.08, tilt: 0.6, idleSwing: 0.07 },
 };
 
 /**
  * 桜餅 (どうぐやの売り子NPC。2026/12/13 スイートポテトから改名)
  * 「ふたば デザイン案」の顔・丸いかわいさはそのままに、モチーフを桜餅へ:
  * 体は低めで下がふっくらした桜餅の形、淡い桜色で、下のほうを大きな桜の葉1枚で斜めにふんわり包む(葉の高さは体の3分の1まで)。
- * 双葉の間には小さな桜のつぼみ。腕と手は付けず、茶色の布の巾着
+ * 双葉の間には小さな桜のつぼみ。腕は根元が太く先が丸い涙型を体の側面に付け、茶色の布の巾着
  * (口を紐で結び、小さな桜の刺しゅうつき)は肩ひもなしで腰の横に直接付ける。首と胸の白い帯の
  * ような光は出さず、目やハイライトは横から見ても顔から飛び出さない。
  * 輪郭線は濃い紫で全部のパーツにそろえ、体の下側も頭と同じ濃さにする。
  * 装飾は葉(つぼみ含む)とリボンの2つだけ。装備してもこの姿のまま。
  */
-function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean; hatless?: boolean }) {
+function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean; hatless?: boolean; lightDirection?: number[] }) {
   const Q = SAKURAMOCHI_QUALITY;
+  // 光源は1つだけ。影・光沢・リムライトはすべてこの同じベクトルから計算する (第3弾1)
+  const lightDirection = (options && Array.isArray(options.lightDirection) && options.lightDirection.length >= 3)
+    ? options.lightDirection : Q.light.direction;
   const g = new THREE.Group();
 
   // 淡い桜色。少し濃くして自己発光を弱め、頭のてっぺんが白飛びしないようにする
@@ -1658,7 +1672,6 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   const ribbonColors = ribbonVariant === 'red' ? Q.ribbon.red : Q.ribbon.cream;
   const ribbon      = new THREE.MeshStandardMaterial({ color: ribbonColors.loop, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: ribbonColors.knot, emissiveIntensity: 0.08 });
   const ribbonKnot  = new THREE.MeshStandardMaterial({ color: ribbonColors.knot, flatShading: false, roughness: 0.8,  metalness: 0.0 });
-  const ribbonShade = new THREE.MeshStandardMaterial({ color: ribbonColors.shade, flatShading: false, roughness: 0.85, metalness: 0.0 });
   const ribbonOutlineMat = new THREE.MeshBasicMaterial({ color: ribbonColors.outline, side: THREE.BackSide, depthWrite: true, toneMapped: false });
   const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraLeaf, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
   const sakuraVein  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraVein, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
@@ -1666,7 +1679,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // 足元のぼかし接地影 (共通部品 createGroundShadow。足元幅の約1.2倍。
   // 上下動には userData.setGroundShadowLift で連動させる)
   const shadowMesh = (typeof createGroundShadow === 'function')
-    ? createGroundShadow({ ...Q.shadow, lightDirection: Q.light.direction })
+    ? createGroundShadow({ ...Q.shadow, lightDirection })
     : new THREE.Mesh(new THREE.CircleGeometry(Q.shadow.radiusX, 48),
         new THREE.MeshBasicMaterial({ color: Q.shadow.color, transparent: true, opacity: Q.shadow.opacity, depthWrite: false }));
   if (typeof createGroundShadow !== 'function') {
@@ -1749,7 +1762,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       rimColor: { value: new THREE.Color(Q.rim.color) },
       rimIntensity: { value: Q.rim.intensity },
       rimPower: { value: Q.rim.power },
-      lightDirection: { value: new THREE.Vector3(Q.light.direction[0], Q.light.direction[1], Q.light.direction[2]).normalize() },
+      lightDirection: { value: new THREE.Vector3(lightDirection[0], lightDirection[1], lightDirection[2]).normalize() },
       directionalFloor: { value: Q.rim.directionalFloor },
     },
     vertexShader: 'varying vec3 vNormal; varying vec3 vView; varying vec3 vLocalNormal; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vNormal = normalize(normalMatrix * normal); vView = normalize(-mv.xyz); vLocalNormal = normalize(normal); gl_Position = projectionMatrix * mv; }',
@@ -1767,8 +1780,8 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   });
   const spec = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), specularMat);
   spec.scale.set(Q.specular.width, Q.specular.height, Q.specular.depth);
-  spec.position.set(Q.light.direction[0]! * 0.4, 0.86 + Q.light.direction[1]! * 0.34, 0.3);
-  spec.rotation.set(0.2, -0.35, -0.55);
+  spec.position.set(lightDirection[0]! * 0.4, 0.86 + lightDirection[1]! * 0.34, 0.3);
+  spec.rotation.set(0.2, lightDirection[0]! < 0 ? -0.35 : 0.35, lightDirection[0]! < 0 ? -0.55 : 0.55);
   spec.renderOrder = 3;
   spec.userData.skipCharacterPolish = true;
   spec.userData.isSakuramochiSpecular = true;
@@ -1842,7 +1855,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       for (let i = 0; i <= uSeg; i++) {
         const th = (i / uSeg) * Math.PI * 2;
         const edge = sakuraLeafPoint(th, 1, 0, false);
-        const y = edge.y - 0.012 + v * Q.contactShadow.height;
+        const y = edge.y + Q.contactShadow.startOffset + v * Q.contactShadow.height;
         const r = bodyRadiusAt(y) + Q.contactShadow.lift;
         pos.push(Math.cos(th) * r, y, Math.sin(th) * r * 0.88);
         uv.push(i / uSeg, v);
@@ -1979,6 +1992,35 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   };
   const legL = makeLeg(-1);
   const legR = makeLeg(1);
+
+  // 3b. 腕 (A案本実装: 根元が太く先が丸い涙型1部品、体と同じ色で先に別の色は付けない。
+  //     付け根は体の側面の中ほどで体の中に埋め、回転軸も付け根に置くので
+  //     揺らしても離れない。右腕は巾着より上にあり干渉しない: 第3弾5)
+  const armMat = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: 0.88, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: 0.02 });
+  const makeArm = (side: number) => {
+    const armGroup = new THREE.Group();
+    armGroup.position.set(side * Q.arm.rootX, Q.arm.rootY, Q.arm.z);
+    armGroup.rotation.z = side * Q.arm.tilt;
+    armGroup.userData.baseRotationZ = side * Q.arm.tilt;
+    armGroup.userData.armSide = side;
+    const pts: any[] = [];
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18; // 0=先(下) 1=根元(上)
+      const r = Q.arm.rootRadius * Math.pow(Math.sin(Math.PI * (0.05 + 0.75 * t)), 0.55);
+      pts.push(new THREE.Vector2(Math.max(0.001, r), -Q.arm.length / 2 + Q.arm.length * t));
+    }
+    const armMesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), armMat);
+    armMesh.scale.set(1, 1, 0.82);
+    armMesh.position.y = -Q.arm.length / 2 + 0.03;
+    armMesh.castShadow = true;
+    armMesh.userData.isSakuramochiArm = true;
+    addRoundOutline(armMesh, Q.outline.outerWidth);
+    armGroup.add(armMesh);
+    g.add(armGroup);
+    return armGroup;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
 
   // 4. 頭部グループ (すぼまり y=0.74 を軸に、顔と装飾だけを少し傾けられる形。
   //    体そのものはひと続きなので、傾けても首の切れ目は出ない)
@@ -2166,16 +2208,19 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   signatureHead.add(ribbonGroup);
   [-1, 1].forEach(side => {
     const loop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 32, 22), ribbon);
-    loop.scale.set(1.42, 0.78, 0.42);
-    loop.position.set(side * 0.105, 0.018, 0);
-    loop.rotation.z = side * 0.24;
+    loop.scale.set(Q.ribbon.shape.loopScale[0], Q.ribbon.shape.loopScale[1], Q.ribbon.shape.loopScale[2]);
+    loop.position.set(side * Q.ribbon.shape.loopSpread, Q.ribbon.shape.loopY, 0);
+    loop.rotation.z = side * Q.ribbon.shape.loopTilt;
+    loop.userData.isSakuramochiRibbonLoop = true;
     addRoundOutline(loop, Q.outline.outerWidth, ribbonOutlineMat);
     ribbonGroup.add(loop);
-    // 短い垂れ (結び目の下から斜め下へ。暖色の濃いめで立たせる)
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.16, 18), ribbonShade);
-    tail.scale.set(1, 1, 0.38);
-    tail.position.set(side * 0.06, -0.095, -0.012);
-    tail.rotation.z = Math.PI + side * 0.42;
+    // 垂れは先が丸い短い帯2本で長短をつけ、本体と同じクリーム系にする。
+    // 立たせるのは暖色の濃いめの輪郭 (第3弾2。星形と黄色はやめる)
+    const tailScaleY = side < 0 ? Q.ribbon.shape.tailLongScaleY : Q.ribbon.shape.tailShortScaleY;
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(Q.ribbon.shape.tailRadius, 24, 18), ribbon);
+    tail.scale.set(Q.ribbon.shape.tailScaleX, tailScaleY, Q.ribbon.shape.tailScaleZ);
+    tail.position.set(side * 0.045, -0.045 - Q.ribbon.shape.tailRadius * tailScaleY * 0.55, -0.012);
+    tail.rotation.z = side * Q.ribbon.shape.tailTilt;
     tail.userData.isSakuramochiRibbonTail = true;
     addRoundOutline(tail, Q.outline.innerWidth, ribbonOutlineMat);
     ribbonGroup.add(tail);
@@ -2218,6 +2263,9 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.userData.headGroup = headGroup;
   g.userData.sproutGroup = sproutGroup;
   g.userData.pochette  = pochette;
+  g.userData.armL      = armL;
+  g.userData.armR      = armR;
+  g.userData.lightDirection = lightDirection.slice();
   g.userData.head      = body;
   g.userData.legL      = legL;
   g.userData.legR      = legR;

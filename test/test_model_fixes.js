@@ -621,8 +621,15 @@ console.log('--- 17) トレーナー ---');
     return widths.length === 2 && approx(widths[0], 0.010, 0.0001) && approx(widths[1], 0.014, 0.0001)
       && typeof sp.userData.updateOutlineForDistance === 'function';
   })());
-  check('桜餅に腕と手がなく、胸の前に丸いパーツがない', !sp.userData.armL && !sp.userData.armR
-    && !spm.some((o) => spColor(o, 0xf56a9b)));
+  check('桜餅の腕はA案(涙型1部品・体と同じ色)で体の側面の中ほどに付く', (() => {
+    const arms = spm.filter((o) => o.userData && o.userData.isSakuramochiArm);
+    return arms.length === 2 && arms.every((o) => spColor(o, 0xf472a4) && o.geometry.type === 'LatheGeometry')
+      && sp.userData.armL.position.x < 0 && sp.userData.armR.position.x > 0
+      && sp.userData.armL.position.y > 0.7 && sp.userData.armR.position.y > 0.7
+      && !spm.some((o) => spColor(o, 0xf56a9b));
+  })());
+  check('桜餅の右腕は巾着より上にあり干渉しない', sp.userData.armR.position.y > sp.userData.pochette.position.y + 0.35
+    && sp.userData.armR.position.z < sp.userData.pochette.position.z);
   check('桜餅の巾着は茶色の布で口を紐で結び桜の刺しゅうがあり、肩ひもはない',
     spm.some((o) => spColor(o, 0x8a5a3b) && o.geometry.type === 'LatheGeometry' && o.scale.z <= 0.65)
     && spm.some((o) => spColor(o, 0xd9b380) && o.geometry.type === 'TorusGeometry')
@@ -635,16 +642,28 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の双葉の間に桜のつぼみがある', spm.some((o) => spColor(o, 0xff8fab) && o.geometry.type === 'LatheGeometry'));
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
     .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
-  check('桜餅のリボンは丸い輪2つと結び目でクリーム色(採用案)', spm.filter((o) => spColor(o, 0xfff3d6) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
-    && spm.some((o) => spColor(o, 0xf2c184) && o.geometry.type === 'SphereGeometry' && o.userData.isSakuramochiRibbonKnot && !o.children.some((c) => c.userData && c.userData.characterOutline))
-    && spm.filter((o) => o.userData && o.userData.isSakuramochiRibbonTail).length === 2
-    && sp.userData.ribbonVariant === 'cream');
+  check('桜餅のリボンは斜め上に立つ輪2つと結び目でクリーム色(採用案)', (() => {
+    const loops = spm.filter((o) => o.userData && o.userData.isSakuramochiRibbonLoop);
+    const tails = spm.filter((o) => o.userData && o.userData.isSakuramochiRibbonTail);
+    return loops.length === 2 && loops.every((o) => spColor(o, 0xfff3d6) && Math.abs(o.position.x) <= 0.08
+        && Math.abs(o.rotation.z) > 0.4)
+      && spm.some((o) => spColor(o, 0xeab676) && o.geometry.type === 'SphereGeometry' && o.userData.isSakuramochiRibbonKnot && !o.children.some((c) => c.userData && c.userData.characterOutline))
+      && tails.length === 2 && tails.every((o) => spColor(o, 0xfff3d6) && o.geometry.type === 'SphereGeometry')
+      && Math.abs(tails[0].scale.y - tails[1].scale.y) > 0.2
+      && sp.userData.ribbonVariant === 'cream';
+  })());
   check('桜餅のリボン赤案も作れる', (() => {
     const red = ctx.buildSweetPotatoNPC({ ribbonVariant: 'red' });
     return red.userData.ribbonVariant === 'red'
-      && meshes(red).filter((o) => spColor(o, 0xd7263d)).length === 2;
+      && meshes(red).filter((o) => spColor(o, 0xd7263d)).length >= 2;
   })());
-  check('桜餅に円すい腕がない', !sp.userData.armL && !sp.userData.armR);
+  check('桜餅に円すい腕がない', !spm.some((o) => o.userData && o.userData.isSakuramochiArm && o.geometry.type === 'ConeGeometry'));
+  check('桜餅のリムライトは白寄りの淡ピンクで幅が狭い', (() => {
+    const rim = spm.find((o) => o.userData && o.userData.isSakuramochiRim);
+    return rim && rim.material.uniforms.rimColor.value.getHex() === 0xffe6f0
+      && rim.material.uniforms.rimIntensity.value <= 0.45
+      && rim.material.uniforms.rimPower.value >= 3.4;
+  })());
   check('桜餅の虹彩はピンク〜紫グラデーションで左右対称', (() => {
     const irises = spm.filter((o) => o.userData && o.userData.isSakuramochiIris);
     if (irises.length !== 2) return false;
@@ -656,9 +675,21 @@ console.log('--- 17) トレーナー ---');
   check('桜餅のハイライトは2点×2で同じ向き', spm.filter((o) => spColor(o, 0xffffff) && o.geometry.type === 'SphereGeometry' && o.position.z > 0.38).length === 4);
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
-  check('桜餅の接地影はぼかし楕円で足元幅の約1.2倍', !!(sp.userData.shadow && sp.userData.shadow.userData.isGroundShadow
+  check('桜餅の接地影はぼかし楕円で足元幅の約1.2倍、右後ろへずれる', !!(sp.userData.shadow && sp.userData.shadow.userData.isGroundShadow
     && approx(sp.userData.shadow.scale.x * 2, 1.44 * 1.12, 0.03) && sp.userData.shadow.scale.y < sp.userData.shadow.scale.x
-    && approx(sp.userData.shadow.position.x, 0, 0.001) && approx(sp.userData.shadow.position.z, 0, 0.001)));
+    && sp.userData.shadow.position.x > 0.1 && sp.userData.shadow.position.z < 0));
+  check('桜餅の光源を反転すると影・光沢・リムライトが一緒に反転する', (() => {
+    const flipped = ctx.buildSweetPotatoNPC({ lightDirection: [0.55, 0.8, 0.35] });
+    const fm = meshes(flipped);
+    const spec = fm.find((o) => o.userData && o.userData.isSakuramochiSpecular);
+    const rim = fm.find((o) => o.userData && o.userData.isSakuramochiRim);
+    const baseSpec = spm.find((o) => o.userData && o.userData.isSakuramochiSpecular);
+    const baseRim = spm.find((o) => o.userData && o.userData.isSakuramochiRim);
+    return sp.userData.shadow.position.x > 0 && flipped.userData.shadow.position.x < 0
+      && baseSpec.position.x < 0 && spec.position.x > 0
+      && baseRim.material.uniforms.lightDirection.value.x < 0
+      && rim.material.uniforms.lightDirection.value.x > 0;
+  })());
   {
     const beforeScale = sp.userData.shadow.scale.x;
     const beforeOpacity = sp.userData.shadow.material.opacity;
@@ -667,7 +698,17 @@ console.log('--- 17) トレーナー ---');
       && sp.userData.shadow.material.opacity < beforeOpacity && sp.userData.shadow.position.y < 0);
     sp.userData.setGroundShadowLift(0);
   }
-  check('桜餅の接触影がスカート境目にある', spm.some((o) => o.userData && o.userData.isSakuramochiContactShadow));
+  check('桜餅の接触影は薄い桜色で細くスカート境目の体側にある', (() => {
+    const contact = spm.find((o) => o.userData && o.userData.isSakuramochiContactShadow);
+    if (!contact) return false;
+    const pos = contact.geometry.attributes.position;
+    // 同じ角度の列(181点おき)での帯の高さを見る。縁の高さ自体は角度で変わる
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < pos.count; i += 181) { minY = Math.min(minY, pos.getY(i)); maxY = Math.max(maxY, pos.getY(i)); }
+    return contact.material.uniforms.shadowColor.value.getHex() === 0xe58cae
+      && contact.material.uniforms.shadowOpacity.value <= 0.22
+      && (maxY - minY) < 0.12;
+  })());
   check('桜餅の顔は戦闘距離で目とハイライトが大きくなり、近距離で戻る', (() => {
     const iris = spm.find((o) => o.userData && o.userData.isSakuramochiIris);
     const hl = spm.find((o) => spColor(o, 0xffffff) && o.geometry.type === 'SphereGeometry' && o.position.z > 0.38);

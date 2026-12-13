@@ -85,7 +85,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x7a2a22, floor: 0x3a1a14, bossWall: 0x4a1a16, bossFloor: 0x24100c,
     glow: 0xff6a4a, rock: 0x5a2a22,
     introGuide: '龍のひげ飴の谷：奥の門を目指そう',
-    floorGuide: 'あめ細工の回廊：熱をたよりに奥へ',
+    floorGuide: '飴の線路の谷：ホームでトロッコに乗ろう。日陰の線路は速く、日向はゆっくり。分岐は←→で進路を選ぶよ',
     bossGuide: '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
     gateLabel: '龍の谷の最奥へ すすみますか？',
     gateDesc: 'さいごの ふういんを 守る 龍のひげ飴の精が いる場所だ',
@@ -862,6 +862,1090 @@ if (typeof window !== 'undefined') {
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
       ? chests.map((ch: any) => ch && ch.id) : [],
   });
+}
+
+/* ---------------------------------------------------------
+   2026/12/13 追加(ステージ16刷新・主役ギミック):
+   「飴の線路のトロッコ」。谷全体が龍のひげ飴の細工場で、飴の糸を
+   撚って作った線路が迷宮全体に張り巡らされる。トロッコは水飴と
+   きな粉を運ぶ飴細工の荷車。
+   - 線路は入口→分岐→ボスの門前の本線と、分岐→枝の停留所の支線。
+     本線は徒歩でも到達でき、トロッコは「速い・枝へ行ける」手段。
+     線路のセルには敵・わな・飾りを置かない(乗車中の事故防止)。
+   - 乗車はホーム(入口・門前・枝の停留所)で調べる操作。前進は自動で、
+     操作はブレーキ(↓)・分岐の進路選択(←→)・停車中の降車(Z)と
+     発車(↑=奥へ / ↓=入口へ戻る)だけ。終点では必ず止まる。
+   - 温度帯: 日向の線路は飴が柔らかくたわんで遅く(6.0)、日陰の線路は
+     固くて速い(9.5)。ブレーキで3まで落とせる(温度で性質が変わる
+     食べ物の性質を全域の速度ルールにする)。
+   - 通常宝箱は枝の停留所の飴の糸の山の下(従来の隠し箱を総数を
+     増やさず見える形へ寄せた)。隠しは支線の線路が壁へ吸い込まれる
+     場所(既存の隠し部屋。糸の粒子の流れを手がかり1段階目にする)。
+   粒子は THREE.Points・点光源なし(重さ対策)。
+--------------------------------------------------------- */
+type Stage16Zone = 'sunny' | 'shade';
+
+/** 入口からの距離帯(0〜1)から温度帯を決める (純粋関数)。
+ *  日向(柔らかい飴)と日陰(固い飴)が交互に現れる。 */
+function stage16TrolleyZoneForBand(band: number): Stage16Zone {
+  const idx = Math.floor(Math.max(0, Math.min(0.999, band)) / 0.24);
+  return idx % 2 === 0 ? 'sunny' : 'shade';
+}
+
+/** トロッコの目標速度 (純粋関数)。ブレーキで3、日向6.0、日陰9.5 */
+function stage16TrolleyTargetSpeed(zone: Stage16Zone, braking: boolean): number {
+  if (braking) return 3;
+  return zone === 'shade' ? 9.5 : 6.0;
+}
+
+/** 温度帯が変わったときの案内文 (純粋関数) */
+function stage16ZoneToastText(zone: Stage16Zone): string {
+  return zone === 'shade'
+    ? '日陰だ。飴の線路が固くて、トロッコが速くなる！'
+    : '日向だ。飴が柔らかくたわんで、トロッコがゆっくりになる';
+}
+
+interface Stage16RouteCell { r: number; c: number }
+interface Stage16Route {
+  mainPath: Stage16RouteCell[];       // 入口→ボスセル
+  gateIndex: number;                  // 門前ホームの mainPath 上の位置
+  junctionIndex: number;              // 分岐の mainPath 上の位置(-1=支線なし)
+  branchPath: Stage16RouteCell[];     // 分岐→枝の停留所(分岐セルを含む)
+  dist: number[][];
+  goalDist: number;
+}
+
+/**
+ * トロッコの経路を選ぶ (純粋関数)。
+ * 本線は入口→ボスの最短路(まっすぐを優先して曲がりを減らす)。
+ * 支線は本線から外れた行き止まり(配置物と重ならない・帯0.25〜0.85)
+ * への最短の枝で、分岐は帯0.15〜0.75・門前ホームまで2セル以上残す。
+ * 支線が見つからなければ本線だけ(分岐なし)になる。
+ */
+function stage16BuildTrolleyRoute(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number,
+  bossCell: Stage16RouteCell,
+  blockedKeys: string[],
+): Stage16Route {
+  const blocked = new Set(blockedKeys);
+  const inBounds = (r: number, c: number) => r >= 0 && r < rows && c >= 0 && c < cols;
+  const neighbors = (r: number, c: number): Stage16RouteCell[] => {
+    const cell = grid[r] && grid[r]![c];
+    if (!cell) return [];
+    const out: Stage16RouteCell[] = [];
+    if (!cell.walls.N && inBounds(r - 1, c)) out.push({ r: r - 1, c });
+    if (!cell.walls.S && inBounds(r + 1, c)) out.push({ r: r + 1, c });
+    if (!cell.walls.E && inBounds(r, c + 1)) out.push({ r, c: c + 1 });
+    if (!cell.walls.W && inBounds(r, c - 1)) out.push({ r, c: c - 1 });
+    return out;
+  };
+  // 入口からのBFS距離
+  const dist: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const queue: Stage16RouteCell[] = [{ r: 0, c: 0 }];
+  dist[0]![0] = 0;
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const nb of neighbors(cur.r, cur.c)) {
+      if (dist[nb.r]![nb.c] === -1) {
+        dist[nb.r]![nb.c] = dist[cur.r]![cur.c]! + 1;
+        queue.push(nb);
+      }
+    }
+  }
+  const goalDist = dist[bossCell.r]![bossCell.c]!;
+  // 本線: ボスから入口へ、距離が1つ小さい隣へ戻る(まっすぐ優先)
+  const mainPath: Stage16RouteCell[] = [bossCell];
+  let prevDir: string | null = null;
+  let cur: Stage16RouteCell = bossCell;
+  while (!(cur.r === 0 && cur.c === 0)) {
+    const cands = neighbors(cur.r, cur.c)
+      .filter(p => dist[p.r]![p.c] === dist[cur.r]![cur.c]! - 1);
+    if (!cands.length) break;
+    const dirOf = (p: Stage16RouteCell) => `${Math.sign(p.r - cur.r)},${Math.sign(p.c - cur.c)}`;
+    const straight = prevDir ? cands.find(p => dirOf(p) === prevDir) : undefined;
+    const next = straight || cands[0]!;
+    prevDir = dirOf(next);
+    mainPath.unshift(next);
+    cur = next;
+  }
+  const gateIndex = Math.max(1, mainPath.length - 3);
+  const mainKeys = new Set(mainPath.map(p => `${p.r},${p.c}`));
+  // 本線からのBFS(支線の親を復元するため)
+  const offDist: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const offParent = new Map<string, string>();
+  const offQueue: Stage16RouteCell[] = [];
+  for (const p of mainPath) { offDist[p.r]![p.c] = 0; offQueue.push(p); }
+  while (offQueue.length) {
+    const cell = offQueue.shift()!;
+    for (const nb of neighbors(cell.r, cell.c)) {
+      if (offDist[nb.r]![nb.c] === -1) {
+        offDist[nb.r]![nb.c] = offDist[cell.r]![cell.c]! + 1;
+        offParent.set(`${nb.r},${nb.c}`, `${cell.r},${cell.c}`);
+        offQueue.push(nb);
+      }
+    }
+  }
+  const bandOf = (r: number, c: number) => (goalDist > 0 && dist[r]![c]! >= 0)
+    ? dist[r]![c]! / goalDist : -1;
+  const isDeadEnd = (r: number, c: number) => {
+    const cell = grid[r] && grid[r]![c];
+    if (!cell) return false;
+    return (['N', 'S', 'E', 'W'] as const).filter(d => cell.walls[d]).length >= 3;
+  };
+  let best: { cell: Stage16RouteCell; junction: Stage16RouteCell; score: number } | null = null;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const key = `${r},${c}`;
+      if (mainKeys.has(key) || blocked.has(key)) continue;
+      if (!isDeadEnd(r, c)) continue;
+      const off = offDist[r]![c]!;
+      if (off < 2 || off > 6) continue;
+      const band = bandOf(r, c);
+      if (band < 0.25 || band > 0.85) continue;
+      // 分岐セル(本線上の親)をたどる
+      let k: string | undefined = key;
+      let junction: Stage16RouteCell | null = null;
+      let pathOk = true;
+      while (k) {
+        const [pr, pc] = k.split(',').map(Number);
+        if (mainKeys.has(k)) { junction = { r: pr!, c: pc! }; break; }
+        if (blocked.has(k) && k !== key) { pathOk = false; break; }
+        k = offParent.get(k);
+      }
+      if (!pathOk || !junction) continue;
+      const jIndex = mainPath.findIndex(p => p.r === junction!.r && p.c === junction!.c);
+      const jBand = bandOf(junction.r, junction.c);
+      if (jIndex < 2 || gateIndex - jIndex < 2) continue;
+      if (jBand < 0.15 || jBand > 0.75) continue;
+      // 長い枝・帯0.55に近い行き止まりを優先(決定的)
+      const score = off * 10 - Math.abs(band - 0.55) * 4 - r * 0.001 - c * 0.0001;
+      if (!best || score > best.score) best = { cell: { r, c }, junction, score };
+    }
+  }
+  let junctionIndex = -1;
+  let branchPath: Stage16RouteCell[] = [];
+  if (best) {
+    junctionIndex = mainPath.findIndex(p => p.r === best!.junction.r && p.c === best!.junction.c);
+    const rev: Stage16RouteCell[] = [];
+    let k: string | undefined = `${best.cell.r},${best.cell.c}`;
+    while (k) {
+      const [pr, pc] = k.split(',').map(Number);
+      rev.unshift({ r: pr!, c: pc! });
+      if (pr === best.junction.r && pc === best.junction.c) break;
+      k = offParent.get(k);
+    }
+    branchPath = rev;
+  }
+  return { mainPath, gateIndex, junctionIndex, branchPath, dist, goalDist };
+}
+
+interface Stage16Node {
+  id: 'entrance' | 'junction' | 'gate' | 'branch';
+  r: number; c: number; x: number; z: number;
+  label: string;
+  alightX: number; alightZ: number;
+}
+interface Stage16Edge {
+  id: string;
+  a: string; b: string; // ノードID(a→bが「奥へ」方向)
+  cells: Stage16RouteCell[];
+  points: Array<{ x: number; z: number; band: number }>;
+  cum: number[];
+  length: number;
+}
+interface Stage16Cart {
+  mesh: any;
+  wheels: any[];
+  threads: any;
+  nodeId: string | null; // 停車中のホーム(走行中はnull)
+}
+let stage16Nodes: Stage16Node[] = [];
+let stage16Edges: Stage16Edge[] = [];
+let stage16Carts: Stage16Cart[] = [];
+let stage16ChestCell: Stage16RouteCell | null = null;
+let stage16RouteCells: Stage16RouteCell[] = [];
+let stage16Ride: {
+  cart: Stage16Cart;
+  edge: Stage16Edge;
+  dir: 1 | -1;
+  s: number;
+  speed: number;
+  state: 'stopped' | 'moving';
+  atNode: string;
+  choice: string | null; // 分岐で選んだ行き先ノードID
+  junctionWarned: boolean;
+  zone: Stage16Zone | null;
+  jointAcc: number;
+  prevKeys: Record<string, boolean>;
+} | null = null;
+let stage16SignArrows: Array<{ mesh: any; mat: any; toNode: string }> = [];
+let stage16WindPoints: any = null;
+let stage16WindParticles: Array<{ ox: number; oy: number; oz: number; phase: number }> = [];
+let stage16ThreadPoints: any = null;
+let stage16ThreadParticles: Array<{
+  ax: number; az: number; bx: number; bz: number;
+  phase: number; speed: number; y: number;
+}> = [];
+let stage16ParticleTime = 0;
+
+/** 線路の上の位置を距離sから求める */
+function stage16PointAt(edge: Stage16Edge, s: number): { x: number; z: number; band: number; dx: number; dz: number } {
+  const clamped = Math.max(0, Math.min(edge.length, s));
+  let i = 0;
+  while (i < edge.cum.length - 2 && edge.cum[i + 1]! < clamped) i++;
+  const segLen = Math.max(0.0001, edge.cum[i + 1]! - edge.cum[i]!);
+  const t = (clamped - edge.cum[i]!) / segLen;
+  const p0 = edge.points[i]!, p1 = edge.points[i + 1]!;
+  const dx = (p1.x - p0.x) / segLen, dz = (p1.z - p0.z) / segLen;
+  return {
+    x: p0.x + (p1.x - p0.x) * t,
+    z: p0.z + (p1.z - p0.z) * t,
+    band: p0.band + (p1.band - p0.band) * t,
+    dx, dz,
+  };
+}
+
+/** ノードから出る辺の一覧(行き先ノードIDつき) */
+function stage16ExitsFrom(nodeId: string, excludeEdgeId?: string): Array<{ edge: Stage16Edge; dir: 1 | -1; toNode: string }> {
+  const out: Array<{ edge: Stage16Edge; dir: 1 | -1; toNode: string }> = [];
+  for (const edge of stage16Edges) {
+    if (excludeEdgeId && edge.id === excludeEdgeId) continue;
+    if (edge.a === nodeId) out.push({ edge, dir: 1, toNode: edge.b });
+    else if (edge.b === nodeId) out.push({ edge, dir: -1, toNode: edge.a });
+  }
+  return out;
+}
+
+/** 分岐の既定の進路: 門前があれば門前、なければ入口側 (純粋関数) */
+function stage16DefaultJunctionChoice(toNodes: string[]): string | null {
+  if (toNodes.includes('gate')) return 'gate';
+  if (toNodes.includes('entrance')) return 'entrance';
+  return toNodes[0] ?? null;
+}
+
+/** 分岐の看板アイコン名 (純粋関数) */
+function stage16NodeIconLabel(nodeId: string): string {
+  if (nodeId === 'gate') return '門';
+  if (nodeId === 'branch') return '宝箱';
+  if (nodeId === 'entrance') return '村';
+  return nodeId;
+}
+
+/** 飴の糸が垂れる飾り(細工場の作業場)。点光源は付けない */
+function buildStage16CandyRackProp(): any {
+  const group = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6a3a2a, flatShading: true, roughness: 0.9 });
+  for (const sx of [-0.95, 0.95]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.1, 6), wood);
+    pole.position.set(sx, 1.05, 0);
+    pole.castShadow = true;
+    group.add(pole);
+  }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), wood);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.y = 2.02;
+  bar.castShadow = true;
+  group.add(bar);
+  const threadMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3e0, flatShading: true, roughness: 0.35,
+    emissive: 0xffd9a8, emissiveIntensity: 0.22,
+  });
+  const pinkMat = new THREE.MeshStandardMaterial({
+    color: 0xffb8c8, flatShading: true, roughness: 0.4,
+    emissive: 0xff8aa8, emissiveIntensity: 0.18,
+  });
+  for (let i = 0; i < 7; i++) {
+    const len = 0.9 + (i % 3) * 0.35;
+    const thread = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.02, len, 5),
+      i % 2 === 0 ? threadMat : pinkMat);
+    thread.position.set(-0.84 + i * 0.28, 2.02 - len / 2, 0);
+    group.add(thread);
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 5), i % 2 === 0 ? pinkMat : threadMat);
+    drop.position.set(-0.84 + i * 0.28, 2.02 - len, 0);
+    group.add(drop);
+  }
+  return group;
+}
+
+/** 飴の糸の山(通常宝箱の目印)。調べると糸がほどけて宝箱が出る */
+function buildStage16CandyMound(x: number, z: number): any {
+  const group = new THREE.Group();
+  const mound = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 12, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3e0, flatShading: true, roughness: 0.4,
+      emissive: 0xffd9a8, emissiveIntensity: 0.15,
+    }));
+  mound.scale.y = 0.55;
+  mound.position.y = 0.1;
+  mound.castShadow = true;
+  group.add(mound);
+  const pinkMat = new THREE.MeshStandardMaterial({
+    color: 0xffb8c8, flatShading: true, roughness: 0.4,
+    emissive: 0xff8aa8, emissiveIntensity: 0.2,
+  });
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * Math.PI * 2;
+    const strand = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.07, 6, 18), pinkMat);
+    strand.rotation.x = Math.PI / 2 + (i % 2 ? 0.35 : -0.2);
+    strand.rotation.z = a;
+    strand.position.y = 0.32 + i * 0.05;
+    group.add(strand);
+  }
+  const sparkle = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.13, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.9 }));
+  sparkle.position.y = 0.95;
+  group.add(sparkle);
+  group.position.set(x, 0, z);
+  group.userData.sparkle = sparkle;
+  return group;
+}
+
+/** トロッコ(水飴ときな粉を運ぶ飴細工の荷車) */
+function buildStage16Cart(): Stage16Cart {
+  const group = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a34, flatShading: true, roughness: 0.85 });
+  const candy = new THREE.MeshStandardMaterial({
+    color: 0xf2c14e, flatShading: true, roughness: 0.3,
+    emissive: 0xb87a1a, emissiveIntensity: 0.18,
+  });
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 2.6), wood);
+  bed.position.y = 0.55;
+  bed.castShadow = true;
+  group.add(bed);
+  for (const sx of [-0.8, 0.8]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 2.6), candy);
+    side.position.set(sx, 0.95, 0);
+    side.castShadow = true;
+    group.add(side);
+  }
+  for (const sz of [-1.23, 1.23]) {
+    const end = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.62, 0.14), candy);
+    end.position.set(0, 0.95, sz);
+    end.castShadow = true;
+    group.add(end);
+  }
+  // 荷物: 水飴の壺ときな粉の袋(後ろ寄りに置き、乗る場所を空ける)
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.62, 10),
+    new THREE.MeshStandardMaterial({ color: 0xd96a4a, flatShading: true, roughness: 0.5 }));
+  pot.position.set(-0.38, 0.97, -0.85);
+  pot.castShadow = true;
+  group.add(pot);
+  const sack = new THREE.Mesh(new THREE.SphereGeometry(0.4, 9, 7),
+    new THREE.MeshStandardMaterial({ color: 0xe8d8a8, flatShading: true, roughness: 0.95 }));
+  sack.scale.y = 0.8;
+  sack.position.set(0.4, 0.92, -0.85);
+  sack.castShadow = true;
+  group.add(sack);
+  // 飴の糸のなびき(速度で揺れる)
+  const threads = new THREE.Group();
+  const threadMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3e0, flatShading: true, roughness: 0.35,
+    emissive: 0xffd9a8, emissiveIntensity: 0.25,
+  });
+  for (let i = 0; i < 5; i++) {
+    const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.015, 1.1, 5), threadMat);
+    strand.position.set(-0.6 + i * 0.3, 0.35, -0.55);
+    strand.rotation.x = 0.9;
+    threads.add(strand);
+  }
+  threads.position.set(0, 1.25, -1.25);
+  group.add(threads);
+  const wheels: any[] = [];
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x4a3428, flatShading: true, roughness: 0.7 });
+  for (const sx of [-0.72, 0.72]) {
+    for (const sz of [-0.95, 0.95]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.16, 12), wheelMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(sx, 0.34, sz);
+      wheel.castShadow = true;
+      group.add(wheel);
+      wheels.push(wheel);
+    }
+  }
+  return { mesh: group, wheels, threads, nodeId: null };
+}
+
+/** ホーム(板張りの台と看板)。判定は付けない */
+function buildStage16Station(label: string): any {
+  const group = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a34, flatShading: true, roughness: 0.9 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.24, 3.4), wood);
+  deck.position.y = 0.12;
+  deck.receiveShadow = true;
+  group.add(deck);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.6, 6), wood);
+  pole.position.set(0, 1.3, -1.5);
+  pole.castShadow = true;
+  group.add(pole);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.62, 0.1),
+    new THREE.MeshStandardMaterial({
+      color: label === 'gate' ? 0xc23a2e : label === 'branch' ? 0xd9a62e : 0x5a8a4a,
+      flatShading: true, roughness: 0.6,
+      emissive: label === 'gate' ? 0x7a1a12 : label === 'branch' ? 0x8a6410 : 0x2e4a22,
+      emissiveIntensity: 0.35,
+    }));
+  board.position.set(0, 2.35, -1.5);
+  group.add(board);
+  return group;
+}
+
+/** 分岐の看板。行き先ごとの矢印板(選んだ矢印が光る) */
+function buildStage16JunctionSign(
+  junction: Stage16Node,
+  exits: Array<{ toNode: string; dx: number; dz: number }>,
+): void {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6a3a2a, flatShading: true, roughness: 0.9 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.8, 6), wood);
+  pole.position.set(junction.x + 1.9, 1.4, junction.z + 1.9);
+  pole.castShadow = true;
+  scene.add(pole);
+  stageDecorations.push(pole);
+  exits.forEach((exit, i) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: exit.toNode === 'gate' ? 0xc23a2e : exit.toNode === 'branch' ? 0xd9a62e : 0x5a8a4a,
+      flatShading: true, roughness: 0.55,
+      emissive: 0xffe9a8, emissiveIntensity: 0.05,
+    });
+    const arrow = new THREE.Group();
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.1), mat);
+    arrow.add(board);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 4), mat);
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.x = 1.05;
+    arrow.add(tip);
+    // アイコン: 門=鳥居の柱2本 / 宝箱=金色の箱 / 村=屋根
+    const iconMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3e0, flatShading: true, roughness: 0.5,
+      emissive: 0xffd9a8, emissiveIntensity: 0.3,
+    });
+    if (exit.toNode === 'gate') {
+      for (const sx of [-0.45, 0.45]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.14), iconMat);
+        pillar.position.set(sx - 0.1, 0.62, 0);
+        arrow.add(pillar);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.14, 0.16), iconMat);
+      lintel.position.set(-0.1, 1.0, 0);
+      arrow.add(lintel);
+    } else if (exit.toNode === 'branch') {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.48, 0.5), iconMat);
+      box.position.set(-0.1, 0.58, 0);
+      arrow.add(box);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.16, 0.54), iconMat);
+      lid.position.set(-0.1, 0.9, 0);
+      arrow.add(lid);
+    } else {
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.5, 4), iconMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.set(-0.1, 0.82, 0);
+      arrow.add(roof);
+      const house = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 0.6), iconMat);
+      house.position.set(-0.1, 0.42, 0);
+      arrow.add(house);
+    }
+    arrow.position.set(junction.x + 1.9, 2.5 - i * 0.85, junction.z + 1.9);
+    arrow.rotation.y = Math.atan2(-exit.dz, exit.dx);
+    scene.add(arrow);
+    stageDecorations.push(arrow);
+    stage16SignArrows.push({ mesh: arrow, mat, toNode: exit.toNode });
+  });
+}
+
+/** 飴の線路を敷く。日向は淡く柔らかい色、日陰は濃く固い色。
+ *  まっすぐな区間は1つの箱にまとめ、枕木は InstancedMesh で描く(重さ対策)。 */
+function buildStage16Rails(edge: Stage16Edge): void {
+  const sunnyMat = new THREE.MeshStandardMaterial({
+    color: 0xf7d9a8, flatShading: true, roughness: 0.25,
+    emissive: 0xd9a62e, emissiveIntensity: 0.28,
+  });
+  const shadeMat = new THREE.MeshStandardMaterial({
+    color: 0xb85a3a, flatShading: true, roughness: 0.15,
+    emissive: 0x7a2a12, emissiveIntensity: 0.3,
+  });
+  const tieMat = new THREE.MeshStandardMaterial({ color: 0x5a3a26, flatShading: true, roughness: 0.95 });
+  const sunPatchMat = new THREE.MeshBasicMaterial({
+    color: 0xffe9a8, transparent: true, opacity: 0.14, depthWrite: false,
+  });
+  const shadePatchMat = new THREE.MeshBasicMaterial({
+    color: 0x1a0d08, transparent: true, opacity: 0.3, depthWrite: false,
+  });
+  // 同じ向き・同じ温度帯の区間をまとめる
+  interface RailRun { x0: number; z0: number; x1: number; z1: number; zone: Stage16Zone }
+  const runs: RailRun[] = [];
+  for (let i = 0; i < edge.points.length - 1; i++) {
+    const p0 = edge.points[i]!, p1 = edge.points[i + 1]!;
+    const zone = stage16TrolleyZoneForBand((p0.band + p1.band) / 2);
+    const last = runs[runs.length - 1];
+    const sameDir = last
+      && Math.sign(last.x1 - last.x0) === Math.sign(p1.x - p0.x)
+      && Math.sign(last.z1 - last.z0) === Math.sign(p1.z - p0.z);
+    if (last && sameDir && last.zone === zone) {
+      last.x1 = p1.x; last.z1 = p1.z;
+    } else {
+      runs.push({ x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z, zone });
+    }
+  }
+  for (const run of runs) {
+    const mx = (run.x0 + run.x1) / 2, mz = (run.z0 + run.z1) / 2;
+    const len = Math.hypot(run.x1 - run.x0, run.z1 - run.z0);
+    const angle = Math.atan2(run.x1 - run.x0, run.z1 - run.z0);
+    const railMat = run.zone === 'shade' ? shadeMat : sunnyMat;
+    for (const side of [-0.72, 0.72]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, len + 0.1), railMat);
+      rail.position.set(mx + Math.cos(angle) * side, 0.12, mz - Math.sin(angle) * side);
+      rail.rotation.y = angle;
+      rail.receiveShadow = true;
+      scene.add(rail);
+      stageDecorations.push(rail);
+    }
+    // 温度帯の見た目: 日向は光の帯、日陰は影の帯を床に敷く
+    const patch = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.03, len),
+      run.zone === 'shade' ? shadePatchMat : sunPatchMat);
+    patch.position.set(mx, 0.02, mz);
+    patch.rotation.y = angle;
+    scene.add(patch);
+    stageDecorations.push(patch);
+  }
+  // 枕木はまとめて1回の描画で
+  const tiePositions: Array<{ x: number; z: number; angle: number }> = [];
+  for (let i = 0; i < edge.points.length - 1; i++) {
+    const p0 = edge.points[i]!, p1 = edge.points[i + 1]!;
+    const len = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    const angle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    const tieCount = Math.max(1, Math.round(len / 1.25));
+    for (let t = 0; t < tieCount; t++) {
+      const f = (t + 0.5) / tieCount;
+      tiePositions.push({ x: p0.x + (p1.x - p0.x) * f, z: p0.z + (p1.z - p0.z) * f, angle });
+    }
+  }
+  const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, 0.09, 0.42), tieMat, tiePositions.length);
+  const m4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const one = new THREE.Vector3(1, 1, 1);
+  tiePositions.forEach((tie, i) => {
+    euler.set(0, tie.angle, 0);
+    quat.setFromEuler(euler);
+    m4.compose(new THREE.Vector3(tie.x, 0.045, tie.z), quat, one);
+    ties.setMatrixAt(i, m4);
+  });
+  ties.receiveShadow = true;
+  scene.add(ties);
+  stageDecorations.push(ties);
+}
+
+/** 風の粒子(速度の見え方)。トロッコの周りを流れる */
+function buildStage16Wind(): void {
+  stage16WindParticles = [];
+  const positions: number[] = [];
+  for (let i = 0; i < 42; i++) {
+    stage16WindParticles.push({
+      ox: (Math.random() - 0.5) * 3.4,
+      oy: 0.5 + Math.random() * 1.8,
+      oz: (Math.random() - 0.5) * 6,
+      phase: Math.random(),
+    });
+    positions.push(0, -10, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xfff3e0, size: 0.32, transparent: true, opacity: 0,
+    depthWrite: false, sizeAttenuation: true,
+  });
+  stage16WindPoints = new THREE.Points(geo, mat);
+  stage16WindPoints.frustumCulled = false;
+  scene.add(stage16WindPoints);
+  stageDecorations.push(stage16WindPoints);
+}
+
+/** 飴の糸の粒子の流れ(隠し壁への吸い込みを見せる) */
+function buildStage16ThreadFlow(
+  segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>,
+): void {
+  stage16ThreadParticles = [];
+  stage16ThreadPoints = null;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const col = new THREE.Color();
+  for (const seg of segments) {
+    col.setHex(seg.color);
+    for (let i = 0; i < seg.count; i++) {
+      const jitter = () => (Math.random() - 0.5) * 1.4;
+      stage16ThreadParticles.push({
+        ax: seg.ax + jitter(), az: seg.az + jitter(),
+        bx: seg.bx + jitter(), bz: seg.bz + jitter(),
+        phase: Math.random(), speed: 0.07 + Math.random() * 0.06,
+        y: 0.4 + Math.random() * 1.1,
+      });
+      positions.push(seg.ax, 0.6, seg.az);
+      colors.push(col.r, col.g, col.b);
+    }
+  }
+  if (!stage16ThreadParticles.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.4, vertexColors: true, transparent: true, opacity: 0.6,
+    depthWrite: false, sizeAttenuation: true,
+  });
+  stage16ThreadPoints = new THREE.Points(geo, mat);
+  stage16ThreadPoints.frustumCulled = false;
+  scene.add(stage16ThreadPoints);
+  stageDecorations.push(stage16ThreadPoints);
+}
+
+/**
+ * ステージ16のトロッコ一式を配置する。
+ * 経路のセルは配置台帳で塞いであるため、敵・わな・飾りとは重ならない。
+ */
+function stage16SetupTrolley(
+  grid: any[][], cols: number, rows: number,
+  route: Stage16Route,
+  hiddenRoom: any,
+): void {
+  stage16Nodes = [];
+  stage16Edges = [];
+  stage16Carts = [];
+  stage16SignArrows = [];
+  stage16Ride = null;
+  (window as any).stage16TrolleyRiding = false;
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 5;
+  const bandOf = (p: Stage16RouteCell) => route.goalDist > 0
+    ? Math.max(0, route.dist[p.r]![p.c]!) / route.goalDist : 0;
+  const makeNode = (id: Stage16Node['id'], cell: Stage16RouteCell, label: string): Stage16Node => {
+    const x = cellToWorldX(cell.c), z = cellToWorldZ(cell.r);
+    // 降車位置: 壁の無い側へ1.7ずらす(ホームの脇)
+    const g = grid[cell.r] && grid[cell.r]![cell.c];
+    let ax = x + 1.7, az = z;
+    if (g && g.walls) {
+      if (!g.walls.E) { ax = x + 1.7; az = z; }
+      else if (!g.walls.W) { ax = x - 1.7; az = z; }
+      else if (!g.walls.S) { ax = x; az = z + 1.7; }
+      else if (!g.walls.N) { ax = x; az = z - 1.7; }
+    }
+    const node: Stage16Node = { id, r: cell.r, c: cell.c, x, z, label, alightX: ax, alightZ: az };
+    stage16Nodes.push(node);
+    return node;
+  };
+  const entrance = makeNode('entrance', route.mainPath[0]!, '入口ホーム');
+  const gate = makeNode('gate', route.mainPath[route.gateIndex]!, '門前ホーム');
+  let junction: Stage16Node | null = null;
+  let branch: Stage16Node | null = null;
+  if (route.junctionIndex >= 0 && route.branchPath.length >= 2) {
+    junction = makeNode('junction', route.mainPath[route.junctionIndex]!, '分岐');
+    branch = makeNode('branch', route.branchPath[route.branchPath.length - 1]!, '枝の停留所');
+  }
+  const makeEdge = (id: string, a: string, b: string, cells: Stage16RouteCell[]): Stage16Edge => {
+    const points = cells.map(p => ({
+      x: cellToWorldX(p.c), z: cellToWorldZ(p.r), band: bandOf(p),
+    }));
+    const cum = [0];
+    for (let i = 1; i < points.length; i++) {
+      cum.push(cum[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.z - points[i - 1]!.z));
+    }
+    const edge: Stage16Edge = { id, a, b, cells, points, cum, length: cum[cum.length - 1]! };
+    stage16Edges.push(edge);
+    return edge;
+  };
+  if (junction && branch) {
+    makeEdge('main-a', 'entrance', 'junction', route.mainPath.slice(0, route.junctionIndex + 1));
+    makeEdge('main-b', 'junction', 'gate', route.mainPath.slice(route.junctionIndex, route.gateIndex + 1));
+    makeEdge('branch', 'junction', 'branch', route.branchPath);
+  } else {
+    makeEdge('main', 'entrance', 'gate', route.mainPath.slice(0, route.gateIndex + 1));
+  }
+  for (const edge of stage16Edges) buildStage16Rails(edge);
+  // ホームとトロッコ(各ホームに1台)
+  for (const node of stage16Nodes) {
+    if (node.id === 'junction') continue;
+    const station = buildStage16Station(node.id);
+    // ホームは降車位置の側に寄せて置く
+    station.position.set(
+      node.x + Math.sign(node.alightX - node.x) * 1.9, 0,
+      node.z + Math.sign(node.alightZ - node.z) * 1.9);
+    station.rotation.y = Math.atan2(node.x - station.position.x, node.z - station.position.z);
+    scene.add(station);
+    stageDecorations.push(station);
+    const cart = buildStage16Cart();
+    cart.nodeId = node.id;
+    cart.mesh.position.set(node.x, 0, node.z);
+    // 向きは線路の方向(奥へ)
+    const exit = stage16ExitsFrom(node.id)[0];
+    if (exit) {
+      const p = stage16PointAt(exit.edge, exit.dir === 1 ? 0 : exit.edge.length);
+      cart.mesh.rotation.y = Math.atan2(p.dx * exit.dir, p.dz * exit.dir);
+    }
+    scene.add(cart.mesh);
+    stageDecorations.push(cart.mesh);
+    stage16Carts.push(cart);
+    registerLateStageInteractable({
+      x: node.x, z: node.z, radius: 2.6,
+      hint: `${node.label}だ。Zで トロッコに乗れるよ（↑奥へ ↓入口へ戻る）`,
+      onUse: () => stage16BoardTrolley(node.id),
+    });
+  }
+  // 分岐の看板(行き先アイコンと矢印)
+  if (junction) {
+    const exits = stage16ExitsFrom('junction').map(ex => {
+      const p = stage16PointAt(ex.edge, ex.dir === 1 ? 0 : ex.edge.length);
+      return { toNode: ex.toNode, dx: p.dx * ex.dir, dz: p.dz * ex.dir };
+    });
+    buildStage16JunctionSign(junction, exits);
+  }
+  buildStage16Wind();
+  // 隠し: 支線の線路が壁へ吸い込まれる流れ(手がかり1段階目)
+  const segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }> = [];
+  if (hiddenRoom && !hiddenRoom.broken) {
+    const dv = hiddenRoomDirVector(hiddenRoom.dir);
+    // 壁へ向かう短い支線の線路(見た目だけ。乗ることはできない)
+    const spur = new THREE.Group();
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0xf7d9a8, flatShading: true, roughness: 0.25,
+      emissive: 0xd9a62e, emissiveIntensity: 0.28,
+    });
+    for (const side of [-0.72, 0.72]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, cellConst * 0.9), railMat);
+      rail.position.set(
+        hiddenRoom.wallX - dv.dx * cellConst * 0.45 + dv.dz * side, 0.12,
+        hiddenRoom.wallZ - dv.dz * cellConst * 0.45 + dv.dx * side);
+      rail.rotation.y = Math.atan2(dv.dx, dv.dz);
+      spur.add(rail);
+    }
+    scene.add(spur);
+    stageDecorations.push(spur);
+    // 壁際の飴の糸の棚(影が落ちる)
+    const rack = buildStage16CandyRackProp();
+    rack.position.set(
+      hiddenRoom.wallX - dv.dx * 1.1 + dv.dz * 1.8, 0,
+      hiddenRoom.wallZ - dv.dz * 1.1 + dv.dx * 1.8);
+    rack.rotation.y = Math.atan2(dv.dx, dv.dz);
+    scene.add(rack);
+    stageDecorations.push(rack);
+    segments.push({
+      ax: hiddenRoom.wallX - dv.dx * cellConst * 0.85, az: hiddenRoom.wallZ - dv.dz * cellConst * 0.85,
+      bx: hiddenRoom.wallX, bz: hiddenRoom.wallZ,
+      color: 0xffffff, count: 12,
+    });
+  }
+  buildStage16ThreadFlow(segments);
+}
+
+function stage16NodeById(id: string): Stage16Node | null {
+  return stage16Nodes.find(n => n.id === id) || null;
+}
+
+function stage16Toast(text: string): void {
+  if (typeof window.showToast === 'function') window.showToast(text);
+}
+
+/** トロッコに乗る。ホームに台が無ければ、余っている台を戻す */
+function stage16BoardTrolley(nodeId: string): void {
+  if (stage16Ride) return;
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 16) return;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  // 停留所の飴の糸の山・宝箱を調べようとしている場合は乗車しない
+  // (Z操作の競合で、宝箱を開けるつもりが乗車になるのを防ぐ)
+  const playerRef0 = (window as any).player;
+  if (playerRef0) {
+    const px = playerRef0.position.x, pz = playerRef0.position.z;
+    if (typeof stageSecrets !== 'undefined' && Array.isArray(stageSecrets)
+      && stageSecrets.some((s: any) => s && !s.resolved && s.id === 'stage16-candy-mound'
+        && Math.hypot(px - s.x, pz - s.z) < 2.2)) return;
+    if (typeof chests !== 'undefined' && Array.isArray(chests)
+      && chests.some((ch: any) => ch && !ch.opened && ch.mesh && ch.mesh.position
+        && typeof ch.id === 'string' && ch.id.startsWith('stage16-secret-')
+        && Math.hypot(px - ch.mesh.position.x, pz - ch.mesh.position.z) < 1.8)) return;
+  }
+  let cart = stage16Carts.find(c => c.nodeId === nodeId);
+  if (!cart) {
+    // 徒歩で戻ってきたホームに台が無い場合: 他のホームの余り台を戻す
+    cart = stage16Carts.find(c => c.nodeId !== null);
+    if (!cart) return;
+    const node = stage16NodeById(nodeId);
+    if (!node) return;
+    cart.nodeId = nodeId;
+    cart.mesh.position.set(node.x, 0, node.z);
+    stage16Toast('トロッコが ホームへ戻ってきた');
+  }
+  const exits = stage16ExitsFrom(nodeId);
+  if (!exits.length) return;
+  const exit = exits[0]!;
+  stage16Ride = {
+    cart,
+    edge: exit.edge,
+    dir: exit.dir,
+    s: exit.dir === 1 ? 0 : exit.edge.length,
+    speed: 0,
+    state: 'stopped',
+    atNode: nodeId,
+    choice: null,
+    junctionWarned: false,
+    zone: null,
+    jointAcc: 0,
+    prevKeys: { ...(((window as any).keys || {}) as Record<string, boolean>) },
+  };
+  cart.nodeId = null;
+  (window as any).stage16TrolleyRiding = true;
+  const node = stage16NodeById(nodeId);
+  stage16Toast(`${node ? node.label : 'ホーム'}に停車中。↑で奥へ、↓で入口へ戻る、Zで降りる`);
+  stage16SyncRidePosition(0);
+}
+
+/** トロッコから降りる(停車中のみ) */
+function stage16AlightTrolley(): void {
+  if (!stage16Ride || stage16Ride.state !== 'stopped') return;
+  const node = stage16NodeById(stage16Ride.atNode);
+  stage16Ride.cart.nodeId = stage16Ride.atNode;
+  stage16Ride = null;
+  (window as any).stage16TrolleyRiding = false;
+  const playerRef = (window as any).player;
+  if (playerRef && node) {
+    playerRef.position.set(node.alightX, 0, node.alightZ);
+  }
+  if (typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels) && node) {
+    fieldPartyModels.forEach((m: any, i: number) => {
+      if (m && m.position) m.position.set(node.alightX + (i - 1) * 0.7, 0, node.alightZ + 1.1 + i * 0.4);
+    });
+  }
+  stage16Toast('トロッコから降りた');
+}
+
+/** 停車中の発車。forward=奥へ(門・枝の先)、back=入口へ戻る */
+function stage16DepartTrolley(forward: boolean): void {
+  if (!stage16Ride || stage16Ride.state !== 'stopped') return;
+  const atNode = stage16Ride.atNode;
+  const exits = stage16ExitsFrom(atNode);
+  // 奥へ = 入口以外へ向かう辺 / 戻る = 入口へ向かう辺(分岐からは来た辺の逆)
+  let exit = forward
+    ? exits.find(e => e.toNode !== 'entrance')
+    : exits.find(e => e.toNode === 'entrance' || e.toNode === 'junction');
+  if (!exit && !forward) exit = exits[0];
+  if (!exit) {
+    stage16Toast(forward ? 'ここが終点だ。↓で戻ろう' : 'ここが入口だ。↑で奥へ進もう');
+    return;
+  }
+  stage16Ride.edge = exit.edge;
+  stage16Ride.dir = exit.dir;
+  stage16Ride.s = exit.dir === 1 ? 0 : exit.edge.length;
+  stage16Ride.state = 'moving';
+  stage16Ride.choice = null;
+  stage16Ride.junctionWarned = false;
+  stage16Ride.zone = null;
+  const dest = stage16NodeById(exit.toNode);
+  stage16Toast(`出発！ ${dest ? dest.label : ''}へ向かう（↓でブレーキ）`);
+}
+
+/** 乗車中の見た目を線路上の位置へ合わせる */
+function stage16SyncRidePosition(dt: number): void {
+  if (!stage16Ride) return;
+  const ride = stage16Ride;
+  const p = stage16PointAt(ride.edge, ride.s);
+  const headingX = p.dx * ride.dir, headingZ = p.dz * ride.dir;
+  const angle = Math.atan2(headingX, headingZ);
+  ride.cart.mesh.position.set(p.x, 0, p.z);
+  ride.cart.mesh.rotation.y = angle;
+  const wheelSpin = ride.speed * dt / 0.34;
+  for (const wheel of ride.cart.wheels) wheel.rotation.x += wheelSpin;
+  if (ride.cart.threads) {
+    ride.cart.threads.rotation.x = Math.min(0.7, ride.speed * 0.06)
+      + Math.sin(stage16ParticleTime * 7) * 0.05 * Math.min(1, ride.speed / 6);
+  }
+  const playerRef = (window as any).player;
+  if (playerRef) {
+    playerRef.position.set(p.x, 0.66, p.z);
+    playerRef.rotation.y = angle;
+  }
+  if (typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels)) {
+    fieldPartyModels.forEach((m: any, i: number) => {
+      if (!m || !m.position) return;
+      const behind = stage16PointAt(ride.edge, ride.s - ride.dir * (0.95 + i * 0.75));
+      m.position.set(behind.x, 0.66, behind.z);
+      m.rotation.y = angle;
+    });
+  }
+  // 風の粒子: 速度に応じて後ろへ流れる
+  if (stage16WindPoints) {
+    const pos = stage16WindPoints.geometry.attributes.position;
+    const flow = Math.min(1, ride.speed / 9.5);
+    stage16WindPoints.material.opacity = flow * 0.55;
+    for (let i = 0; i < stage16WindParticles.length; i++) {
+      const w = stage16WindParticles[i]!;
+      const t = (stage16ParticleTime * (0.4 + flow * 1.6) + w.phase) % 1;
+      const along = 3 - t * 7;
+      const sideX = Math.cos(angle), sideZ = -Math.sin(angle);
+      pos.setXYZ(i,
+        p.x + headingX * along + sideX * w.ox,
+        w.oy,
+        p.z + headingZ * along + sideZ * w.ox);
+    }
+    pos.needsUpdate = true;
+  }
+}
+
+/** 分岐へ近づいたときの進路候補と、←→の割り当て */
+function stage16JunctionOptions(): Array<{ edge: Stage16Edge; dir: 1 | -1; toNode: string; dx: number; dz: number }> {
+  if (!stage16Ride) return [];
+  return stage16ExitsFrom('junction', stage16Ride.edge.id).map(ex => {
+    const p = stage16PointAt(ex.edge, ex.dir === 1 ? 0 : ex.edge.length);
+    return { ...ex, dx: p.dx * ex.dir, dz: p.dz * ex.dir };
+  });
+}
+
+function stage16UpdateSignGlow(): void {
+  const chosen = stage16Ride ? stage16Ride.choice : null;
+  for (const arrow of stage16SignArrows) {
+    arrow.mat.emissiveIntensity = chosen && arrow.toNode === chosen ? 0.85 : 0.05;
+  }
+}
+
+/** トロッコの更新(main.ts のフィールド分岐から毎フレーム) */
+function updateStage16Trolley(dt: number): void {
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 16) {
+    if (stage16Ride) { stage16Ride = null; (window as any).stage16TrolleyRiding = false; }
+    return;
+  }
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') {
+    if (stage16Ride) { stage16Ride = null; (window as any).stage16TrolleyRiding = false; }
+    return;
+  }
+  stage16ParticleTime += dt;
+  // 飴の糸の粒子の流れ(隠し壁への吸い込み)
+  if (stage16ThreadPoints && stage16ThreadParticles.length) {
+    const pos = stage16ThreadPoints.geometry.attributes.position;
+    for (let i = 0; i < stage16ThreadParticles.length; i++) {
+      const p = stage16ThreadParticles[i]!;
+      const t = (stage16ParticleTime * p.speed + p.phase) % 1;
+      pos.setXYZ(i,
+        p.ax + (p.bx - p.ax) * t,
+        p.y + Math.sin(stage16ParticleTime * 1.8 + p.phase * 6.28) * 0.08,
+        p.az + (p.bz - p.az) * t);
+    }
+    pos.needsUpdate = true;
+  }
+  if (!stage16Ride) {
+    if (stage16WindPoints) stage16WindPoints.material.opacity = 0;
+    return;
+  }
+  const ride = stage16Ride;
+  const keys = ((window as any).keys || {}) as Record<string, boolean>;
+  const pressed = (names: string[]) => names.some(n => keys[n] && !ride.prevKeys[n]);
+  const held = (names: string[]) => names.some(n => keys[n]);
+  if (ride.state === 'stopped') {
+    if (pressed(['z', 'enter', ' '])) stage16AlightTrolley();
+    else if (pressed(['w', 'arrowup'])) stage16DepartTrolley(true);
+    else if (pressed(['s', 'arrowdown'])) stage16DepartTrolley(false);
+    ride.prevKeys = { ...keys };
+    if (stage16Ride) stage16SyncRidePosition(dt);
+    return;
+  }
+  // 走行中: 分岐の進路選択(←→)。画面の左右に近い行き先を選ぶ
+  const destNode = ride.dir === 1 ? ride.edge.b : ride.edge.a;
+  const remain = ride.dir === 1 ? ride.edge.length - ride.s : ride.s;
+  if (destNode === 'junction') {
+    const options = stage16JunctionOptions();
+    if (!ride.choice) {
+      ride.choice = stage16DefaultJunctionChoice(options.map(o => o.toNode));
+      stage16UpdateSignGlow();
+    }
+    if (remain < 14 && !ride.junctionWarned) {
+      ride.junctionWarned = true;
+      const labels = options.map(o => stage16NodeIconLabel(o.toNode)).join(' / ');
+      stage16Toast(`分岐だ！ ←→で進路を選ぼう（${labels}）`);
+    }
+    if (pressed(['a', 'arrowleft']) || pressed(['d', 'arrowright'])) {
+      const wantLeft = pressed(['a', 'arrowleft']);
+      const sorted = [...options].sort((x, y) => x.dx - y.dx || x.dz - y.dz);
+      const pick = wantLeft ? sorted[0] : sorted[sorted.length - 1];
+      if (pick && pick.toNode !== ride.choice) {
+        ride.choice = pick.toNode;
+        stage16UpdateSignGlow();
+        stage16Toast(`進路は「${stage16NodeIconLabel(pick.toNode)}」へ`);
+        if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
+      }
+    }
+  }
+  // 速度: 温度帯とブレーキ
+  const here = stage16PointAt(ride.edge, ride.s);
+  const zone = stage16TrolleyZoneForBand(here.band);
+  if (ride.zone && ride.zone !== zone && ride.speed > 1) {
+    stage16Toast(stage16ZoneToastText(zone));
+  }
+  ride.zone = zone;
+  const braking = held(['s', 'arrowdown', 'shift', 'b']);
+  const target = stage16TrolleyTargetSpeed(zone, braking);
+  const accel = target > ride.speed ? 3.2 : braking ? 6.5 : 2.4;
+  ride.speed += Math.max(-accel * dt, Math.min(accel * dt, target - ride.speed));
+  // ホームへ近づいたら自動で減速して停まる(降り損ね防止)
+  if (destNode !== 'junction' && remain < 7) {
+    const stopSpeed = Math.max(0.9, remain * 0.85);
+    if (ride.speed > stopSpeed) ride.speed = Math.max(stopSpeed, ride.speed - 6.5 * dt);
+  }
+  const step = ride.speed * dt;
+  ride.s += ride.dir * step;
+  // 線路の継ぎ目音(速度に連動)
+  ride.jointAcc += step;
+  if (ride.jointAcc >= 2.5) {
+    ride.jointAcc = 0;
+    if (typeof SFX !== 'undefined' && typeof SFX.captureTick === 'function') SFX.captureTick();
+  }
+  // ノード到着
+  if (ride.s <= 0 || ride.s >= ride.edge.length) {
+    const arrivedNode = ride.s <= 0 ? ride.edge.a : ride.edge.b;
+    ride.s = Math.max(0, Math.min(ride.edge.length, ride.s));
+    if (arrivedNode === 'junction') {
+      const options = stage16JunctionOptions();
+      const next = options.find(o => o.toNode === ride.choice) || options[0];
+      if (next) {
+        ride.edge = next.edge;
+        ride.dir = next.dir;
+        ride.s = next.dir === 1 ? 0 : next.edge.length;
+        ride.choice = null;
+        ride.junctionWarned = false;
+        stage16UpdateSignGlow();
+        const dest = stage16NodeById(next.toNode);
+        stage16Toast(`分岐を通過。${dest ? dest.label : ''}へ向かう`);
+      }
+    } else {
+      ride.state = 'stopped';
+      ride.atNode = arrivedNode;
+      ride.speed = 0;
+      const node = stage16NodeById(arrivedNode);
+      stage16Toast(`${node ? node.label : 'ホーム'}に到着。↑で奥へ、↓で入口へ戻る、Zで降りる`);
+      if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
+    }
+  }
+  ride.prevKeys = { ...keys };
+  stage16SyncRidePosition(dt);
+}
+if (typeof window !== 'undefined') (window as any).updateStage16Trolley = updateStage16Trolley;
+// 実ブラウザ確認用(表示・数値には影響しない)
+if (typeof window !== 'undefined') {
+  (window as any).getStage16Debug = () => ({
+    nodes: stage16Nodes.map(n => ({ id: n.id, r: n.r, c: n.c, x: n.x, z: n.z })),
+    edges: stage16Edges.map(e => ({ id: e.id, a: e.a, b: e.b, length: e.length, cells: e.cells.length })),
+    carts: stage16Carts.map(c => ({ nodeId: c.nodeId, x: c.mesh.position.x, z: c.mesh.position.z })),
+    ride: stage16Ride ? {
+      state: stage16Ride.state, atNode: stage16Ride.atNode,
+      edgeId: stage16Ride.edge.id, dir: stage16Ride.dir,
+      s: stage16Ride.s, speed: stage16Ride.speed, choice: stage16Ride.choice,
+      zone: stage16Ride.zone,
+    } : null,
+    chestCell: stage16ChestCell,
+    junctionOptions: stage16Ride && (stage16Ride.dir === 1 ? stage16Ride.edge.b : stage16Ride.edge.a) === 'junction'
+      ? stage16JunctionOptions().map(o => ({ toNode: o.toNode, dx: o.dx, dz: o.dz }))
+      : [],
+    threadParticles: stage16ThreadParticles.length,
+    chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
+      ? chests.map((ch: any) => ch && ch.id) : [],
+  });
+  (window as any).stage16BoardTrolley = stage16BoardTrolley;
 }
 
 /* ---------------------------------------------------------
@@ -4126,6 +5210,9 @@ function setupLateStageFloor1(no: number) {
     captureUsesLeft = MAX_CAPTURE_USES;
   }
   clearLateStageInteractables();
+  // 2026/12/13 追加(ステージ16刷新): トロッコの乗車状態は場面切替で必ず解く
+  stage16Ride = null;
+  (window as any).stage16TrolleyRiding = false;
   // 2026/12/04 変更(海賊ステージ作り替え): 101はランダム迷路をやめ、甲板→船室→宝物庫の
   // 手作り3エリア構成にした(setupStage101Ship)。102〜104は従来どおり迷路生成。
   if (no === 101) { setupStage101Ship(); return; }
@@ -4158,7 +5245,27 @@ function setupLateStageFloor1(no: number) {
     // (見える・避けられる既存仕様。ダメージは最大HP5%・HP1で止まる)。
     // 2026/12/13 追加(ステージ15刷新): ステージ15も同じ台帳で配置する
     // (15も TRAP_STAGES の対象のため、わなが置かれるようになる)。
-    const ledgerLate = (no === 14 || no === 15) ? beginMazePlacement(grid, cols, rows, bossCell) : null;
+    // 2026/12/13 追加(ステージ16刷新): トロッコの経路を先に決め、線路の
+    // セルを台帳で塞いで敵・わな・飾り・松明が線路上に置かれないようにする
+    // (16も TRAP_STAGES の対象のため、わなが置かれるようになる)。
+    const stage16Route = no === 16
+      ? stage16BuildTrolleyRoute(grid, cols, rows, bossCell, [`${bossCell.r},${bossCell.c}`])
+      : null;
+    if (stage16Route) {
+      stage16RouteCells = [
+        ...stage16Route.mainPath.slice(0, stage16Route.gateIndex + 1),
+        ...stage16Route.branchPath,
+      ];
+      stage16ChestCell = stage16Route.branchPath.length >= 2
+        ? stage16Route.branchPath[stage16Route.branchPath.length - 1]!
+        : null;
+    }
+    const ledgerLate = (no === 14 || no === 15)
+      ? beginMazePlacement(grid, cols, rows, bossCell)
+      : no === 16
+        ? beginMazePlacement(grid, cols, rows, bossCell,
+          new Set(stage16RouteCells.map(p => `${p.r},${p.c}`)))
+        : null;
     if (no === 15 && ledgerLate) {
       stage15RunStates = [];
       stage15ChestCell = null;
@@ -4198,6 +5305,8 @@ function setupLateStageFloor1(no: number) {
 
     const pool = lateStageEnemyIndices(t.mobNames);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
+    // 2026/12/13 追加(ステージ16刷新): 線路のセルには仲良し・トレーナー・回復も置かない
+    if (no === 16) for (const p of stage16RouteCells) used.add(`${p.r},${p.c}`);
     if (ledgerLate) {
       // 敵8体(総数は現行維持)。台帳から確保して宝箱・凍った床等と重ねない。
       for (let spawned = 0; spawned < 8 && pool.length; spawned++) {
@@ -4253,27 +5362,46 @@ function setupLateStageFloor1(no: number) {
     if (ledgerLate) {
       // 2026/12/13 変更(ステージ14刷新): 隠し箱はかき氷の山の下の通常宝箱へ寄せた。
       // 2026/12/13 変更(ステージ15刷新): 隠し箱は砂の薄い場所に埋まった通常宝箱へ寄せた。
+      // 2026/12/13 変更(ステージ16刷新): 隠し箱は枝の停留所の飴の糸の山の下の
+      // 通常宝箱へ寄せた(支線が無い地形では台帳で選ぶ)。
       // 宝箱の総数は現行維持(この1つ＋隠し部屋の金箱が隠し報酬)。
       // IDは従来の stage<no>-secret-<r>-<c> 形式のまま。配置セルが従来と変わるため、
       // 開封済みセーブでは一度だけ復活しうる。
-      const chestCell = ledgerLate.pick('chest', {
-        bandMin: 0.25, bandMax: 0.9, minOffPath: 1, preferDeadEnd: true, minSeparation: 2,
-      });
+      const chestCell = (no === 16 && stage16ChestCell)
+        ? stage16ChestCell
+        : ledgerLate.pick('chest', {
+          bandMin: 0.25, bandMax: 0.9, minOffPath: 1, preferDeadEnd: true, minSeparation: 2,
+        });
       if (chestCell) {
         used.add(`${chestCell.r},${chestCell.c}`);
         if (no === 14) stage14KakigoriCell = chestCell;
         if (no === 15) stage15ChestCell = chestCell;
-        const cx = cellToWorldX(chestCell.c), cz = cellToWorldZ(chestCell.r);
+        if (no === 16) stage16ChestCell = chestCell;
+        let cx = cellToWorldX(chestCell.c), cz = cellToWorldZ(chestCell.r);
+        // 2026/12/13 追加(ステージ16刷新): 停留所の宝箱は線路・トロッコと
+        // 重ならないよう、支線の進行方向と直角に寄せて置く
+        if (no === 16 && stage16Route && stage16Route.branchPath.length >= 2
+          && chestCell === stage16ChestCell) {
+          const prev = stage16Route.branchPath[stage16Route.branchPath.length - 2]!;
+          const dx = Math.sign(chestCell.c - prev.c), dz = Math.sign(chestCell.r - prev.r);
+          cx += dz * 1.55;
+          cz += dx * 1.55;
+        }
         secretPos = { x: cx, z: cz };
         const chestId = `stage${no}-secret-${chestCell.r}-${chestCell.c}`;
         if (!(typeof openedChestIds !== 'undefined' && openedChestIds.has(chestId))) {
-          const mound = no === 15 ? buildStage15SandMound(cx, cz) : buildStage14KakigoriMound(cx, cz);
+          const mound = no === 16 ? buildStage16CandyMound(cx, cz)
+            : no === 15 ? buildStage15SandMound(cx, cz) : buildStage14KakigoriMound(cx, cz);
           scene.add(mound);
           stageDecorations.push(mound);
           stageSecrets.push({
             x: cx, z: cz, mesh: mound, resolved: false, kind: 'dialogue',
-            id: no === 15 ? 'stage15-buried-chest' : 'stage14-kakigori-mound',
-            lines: no === 15 ? [
+            id: no === 16 ? 'stage16-candy-mound'
+              : no === 15 ? 'stage15-buried-chest' : 'stage14-kakigori-mound',
+            lines: no === 16 ? [
+              '飴の糸が ふんわり積もった山だ。甘い香りがする。',
+              '糸を ほどいてみよう。',
+            ] : no === 15 ? [
               '砂が 薄くなっている場所だ。風で さらさらと 流れている。',
               '掘ってみよう。',
             ] : [
@@ -4444,6 +5572,10 @@ function setupLateStageFloor1(no: number) {
       }
       buildStage15SandWind(sandSegments);
     }
+    if (ledgerLate && no === 16 && stage16Route) {
+      // 飴の線路のトロッコ一式(線路・ホーム・分岐の看板・隠しの支線)
+      stage16SetupTrolley(grid, cols, rows, stage16Route, hiddenRoomLate);
+    }
 
     // 当たり判定をつけても「行けなくならない」地点: 出発点・仲間・ボス・回復・隠し箱・敵
     const keyPoints: { x: number; z: number }[] = [{ x: startX, z: startZ }];
@@ -4464,9 +5596,17 @@ function setupLateStageFloor1(no: number) {
         // 2026/12/13 追加(ステージ15刷新): 干し場らしく干し棚を散らす(点光源なし)
         : no === 15
           ? () => Math.random() < 0.7 ? buildStage15DryingRackProp() : buildRockClusterProp(t.rock)
-          // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
-          : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
-      { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
+          // 2026/12/13 追加(ステージ16刷新): 細工場らしく飴の糸の棚を散らす(点光源なし)
+          : no === 16
+            ? () => Math.random() < 0.7 ? buildStage16CandyRackProp() : buildRockClusterProp(t.rock)
+            // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
+            : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
+      {
+        density: 0.25,
+        excludeCells: no === 16
+          ? [{ r: 0, c: 0 }, bossCell, ...stage16RouteCells]
+          : [{ r: 0, c: 0 }, bossCell],
+      });
     addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ(14は結晶・雪だまり、15は干し棚・岩)
     for (let i = 0; i < 12; i++) {
       // こおりの回廊の松明は青白い炎にして、暖色の光で氷らしさを消さない
@@ -4488,8 +5628,8 @@ function setupLateStageFloor1(no: number) {
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。
     // 103は市場で迷路ではないため、spawnHiddenRoomForGridStage 側で対象外になる。
-    // ステージ14・15は刷新で先に置いたため、ここでは置かない。
-    if (no !== 14 && no !== 15 && typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
+    // ステージ14・15・16は刷新で先に置いたため、ここでは置かない。
+    if (no !== 14 && no !== 15 && no !== 16 && typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
   });
 
   const floorKey = `stage${no}FloorIntro`;

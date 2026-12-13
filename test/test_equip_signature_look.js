@@ -1,11 +1,9 @@
 /*
-  装備で特徴が壊れない見た目 (2026/12/13、実機指摘)
-   ・タケオは頭装備でも麦わら帽子が残り、装備の帽子はその上に重なる
-     (以前は hatless で帽子が消え、丸い地肌頭＋ずれた兜になっていた)
-   ・スイートポテトは葉っぱの髪とリボンが残り、装備の帽子は脇に傾けて載る
-   ・特徴パーツと釣り竿は頭アンカーの基準に含めない
-     (マフラー高さや装備位置がずれない)
-   ・主人公(髪ドーム)と仲間モンスターの装備反映は従来どおり付く
+  タケオとスイートポテトは装備しても見た目に反映しない (2026/12/13、ユーザー指示)
+   ・頭・服・足の全枠に★5を付けても、装備メッシュ・本体色替え・★5オーラは付かない
+   ・タケオの麦わら帽子と釣り竿、スイートポテトの葉とリボンはもともとの姿として残る
+   ・主人公など他のキャラの装備反映は従来どおり付く
+   ・数値と効果はこの見た目判定では触らない
 */
 const fs = require('fs');
 const path = require('path');
@@ -30,10 +28,10 @@ vm.runInContext(fs.readFileSync(path.join(root, 'js/vendor/three.min.js'), 'utf8
 vm.runInContext(strip('models-common.ts', read('js/models-common.ts')), context, { filename: 'models-common.ts' });
 vm.runInContext(strip('models-trainer.ts', read('js/models-trainer.ts')), context, { filename: 'models-trainer.ts' });
 
-const equips = {
-  '頭': { rarity: 3, name: 'ぎんのヘッドギア' },
-  '服': { rarity: 3, name: 'ぎんのマント' },
-  '足': { rarity: 3, name: 'ぎんのブーツ' },
+const equips5 = {
+  '頭': { rarity: 5, name: 'でんせつのヘッドギア' },
+  '服': { rarity: 5, name: 'でんせつのマント' },
+  '足': { rarity: 5, name: 'でんせつのブーツ' },
 };
 function countTagged(model, key) {
   let n = 0;
@@ -45,47 +43,93 @@ function equipMeshes(model, slot) {
   model.traverse((o) => { if (o.userData && o.userData.equipmentSlot === slot) found.push(o); });
   return found;
 }
+function allEquipMeshes(model) {
+  const found = [];
+  model.traverse((o) => { if (o.userData && o.userData.equipmentSlot) found.push(o); });
+  return found;
+}
+function materialHexes(model) {
+  const hexes = [];
+  model.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const materials = Array.isArray(o.material) ? o.material : [o.material];
+    materials.forEach((m) => { if (m && m.color) hexes.push(m.color.getHex()); });
+  });
+  return hexes;
+}
 
-/* タケオ: hatless 指定でも麦わら帽子が残り、装備帽子はその上に重なる */
+/* タケオ: hatless 指定でも麦わら帽子と釣り竿が残り、★5全枠でも見た目は変わらない */
 const takeo = context.buildTakeoNPC({ hatless: true });
 check('タケオ: hatlessでも麦わら帽子(特徴パーツ)が残る', countTagged(takeo, 'isSignatureHeadwear') >= 3,
   'signature=' + countTagged(takeo, 'isSignatureHeadwear'));
-check('タケオ: 装備の載せ位置指定がある', !!takeo.userData.equipSignatureHead);
-context.attachEquipmentVisuals(takeo, { equips });
-const takeoHat = equipMeshes(takeo, 'hat')[0];
-check('タケオ: 装備の帽子が付く', !!takeoHat);
-check('タケオ: 装備の帽子は麦わら帽子の上(y>=1.95)に中心で載る',
-  !!takeoHat && takeoHat.position.y >= 1.95 && Math.abs(takeoHat.position.x) < 0.05,
-  takeoHat && JSON.stringify(takeoHat.position));
-check('タケオ: 服・足の装備も付く',
-  equipMeshes(takeo, 'scarf').length === 1 && equipMeshes(takeo, 'boots').length === 1);
-const takeoScarf = equipMeshes(takeo, 'scarf')[0];
-check('タケオ: マフラーが首元(麦わら帽子基準で浮かない)',
-  !!takeoScarf && takeoScarf.position.y < 1.55,
-  takeoScarf && 'y=' + takeoScarf.position.y);
+check('タケオ: 釣り竿が残る', !!takeo.userData.fishingRod && takeo.userData.weaponKind === 'fishingRod');
+check('タケオ: 装備見た目を付けない目印がある', takeo.userData.equipmentVisualsDisabled === true);
+const takeoColorsBefore = materialHexes(takeo);
+const takeoMeshCountBefore = (() => { let n = 0; takeo.traverse((o) => { if (o.isMesh) n++; }); return n; })();
+context.attachEquipmentVisuals(takeo, {
+  name: 'タケオ',
+  isTakeoAlly: true,
+  typeRef: { name: 'タケオ' },
+  equips: equips5,
+});
+check('タケオ: ★5全枠でも頭・服・足の装備メッシュが付かない', allEquipMeshes(takeo).length === 0,
+  'slots=' + allEquipMeshes(takeo).map((o) => o.userData.equipmentSlot).join(','));
+check('タケオ: ★5でも装備オーラが付かない',
+  countTagged(takeo, 'equipmentAura') === 0 && !takeo.userData.equipTierAuraAdded);
+check('タケオ: 装備後も麦わら帽子と釣り竿が残る',
+  countTagged(takeo, 'isSignatureHeadwear') >= 3 && !!takeo.userData.fishingRod);
+check('タケオ: 本体の色が変わらない',
+  JSON.stringify(materialHexes(takeo)) === JSON.stringify(takeoColorsBefore));
+check('タケオ: メッシュ数が変わらない',
+  (() => { let n = 0; takeo.traverse((o) => { if (o.isMesh) n++; }); return n; })() === takeoMeshCountBefore);
 
-/* スイートポテト: 葉っぱ・リボンが残り、装備帽子は脇に傾く */
+/* fighter側のフラグだけでも除外される(モデル目印が無い経路の守り) */
+const takeoByFighter = context.buildTrainerModel({ clothed: true, hatless: true, bootless: true, appearance: 'cap' });
+context.attachEquipmentVisuals(takeoByFighter, { name: 'タケオ', isTakeoAlly: true, equips: equips5 });
+check('タケオ判定: fighterフラグでも装備メッシュとオーラが付かない',
+  allEquipMeshes(takeoByFighter).length === 0 && countTagged(takeoByFighter, 'equipmentAura') === 0);
+
+/* スイートポテト: 葉とリボンが残り、★5全枠でも見た目は変わらない */
 const sweet = context.buildSweetPotatoNPC();
-check('スイートポテト: 葉っぱ・リボン(特徴パーツ)がある', countTagged(sweet, 'isSignatureHeadwear') >= 6,
+check('スイートポテト: 葉とリボン(特徴パーツ)がある', countTagged(sweet, 'isSignatureHeadwear') >= 6,
   'signature=' + countTagged(sweet, 'isSignatureHeadwear'));
-context.attachEquipmentVisuals(sweet, { equips });
-const sweetHat = equipMeshes(sweet, 'hat')[0];
-check('スイートポテト: 装備の帽子が葉っぱの脇に傾けて載る',
-  !!sweetHat && sweetHat.position.x > 0.1 && Math.abs(sweetHat.rotation.z) > 0.1,
-  sweetHat && JSON.stringify(sweetHat.position) + ' rotZ=' + sweetHat.rotation.z);
-check('スイートポテト: 装備後も特徴パーツが残る', countTagged(sweet, 'isSignatureHeadwear') >= 6);
+check('スイートポテト: 装備見た目を付けない目印がある', sweet.userData.equipmentVisualsDisabled === true);
+const sweetColorsBefore = materialHexes(sweet);
+const sweetMeshCountBefore = (() => { let n = 0; sweet.traverse((o) => { if (o.isMesh) n++; }); return n; })();
+context.attachEquipmentVisuals(sweet, {
+  name: 'スイートポテト',
+  isSweetPotatoAlly: true,
+  typeRef: { name: 'スイートポテト' },
+  equips: equips5,
+});
+check('スイートポテト: ★5全枠でも頭・服・足の装備メッシュが付かない', allEquipMeshes(sweet).length === 0,
+  'slots=' + allEquipMeshes(sweet).map((o) => o.userData.equipmentSlot).join(','));
+check('スイートポテト: ★5でも装備オーラが付かない',
+  countTagged(sweet, 'equipmentAura') === 0 && !sweet.userData.equipTierAuraAdded);
+check('スイートポテト: 装備後も葉とリボンが残る', countTagged(sweet, 'isSignatureHeadwear') >= 6);
+check('スイートポテト: 本体の色が変わらない',
+  JSON.stringify(materialHexes(sweet)) === JSON.stringify(sweetColorsBefore));
+check('スイートポテト: メッシュ数が変わらない',
+  (() => { let n = 0; sweet.traverse((o) => { if (o.isMesh) n++; }); return n; })() === sweetMeshCountBefore);
 
-/* 主人公(手順型): 髪ドームが残り、装備が付く */
+/* fighter側の種族名だけでも除外される */
+const sweetByType = context.buildTrainerModel({ clothed: true, hatless: true, bootless: true, appearance: 'cap' });
+context.attachEquipmentVisuals(sweetByType, { name: '別の表示名', typeRef: { name: 'スイートポテト' }, equips: equips5 });
+check('スイートポテト判定: 種族名でも装備メッシュとオーラが付かない',
+  allEquipMeshes(sweetByType).length === 0 && countTagged(sweetByType, 'equipmentAura') === 0);
+
+/* 主人公(手順型): 従来どおり装備が付く */
 const hero = context.buildTrainerModel({ clothed: true, hatless: true, bootless: true, appearance: 'cap' });
-context.attachEquipmentVisuals(hero, { equips });
+context.attachEquipmentVisuals(hero, { name: '主人公', isTrainer: true, equips: equips5 });
 check('主人公: 装備の帽子・服・足が付く',
   equipMeshes(hero, 'hat').length === 1 && equipMeshes(hero, 'scarf').length === 1 && equipMeshes(hero, 'boots').length === 1);
+check('主人公: ★5の装備オーラが付く', countTagged(hero, 'equipmentAura') === 1 && hero.userData.equipTierAuraAdded === true);
 
-/* 装備なしでは特徴だけが残り、装備メッシュは付かない */
+/* 装備なしでも特徴だけが残る */
 const takeoBare = context.buildTakeoNPC();
-context.attachEquipmentVisuals(takeoBare, { equips: {} });
+context.attachEquipmentVisuals(takeoBare, { name: 'タケオ', isTakeoAlly: true, equips: {} });
 check('タケオ素: 麦わら帽子だけ残り装備メッシュなし',
-  countTagged(takeoBare, 'isSignatureHeadwear') >= 3 && equipMeshes(takeoBare, 'hat').length === 0);
+  countTagged(takeoBare, 'isSignatureHeadwear') >= 3 && allEquipMeshes(takeoBare).length === 0);
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

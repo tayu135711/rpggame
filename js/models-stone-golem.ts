@@ -75,11 +75,40 @@ function cloneStoneGolemScene(scene: any): any {
     }
     if (o && o.isMesh && o.material) {
       o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
-      // 素材は色が暗く、不気味な森では黒く沈むため自己発光で輪郭を読めるようにする
+      // 色の出し方(2026/12/13 ユーザー指摘「色が付いていないのでは」への修正):
+      // テクスチャ自体は明るい灰色だが、Rock / Fur は頂点カラー
+      // (平均0.1〜0.2の暗い茶・緑)が乗算されるため、そのままだと
+      // 黒く沈んで色が読めない。頂点カラーの色味(岩の茶・苔の緑)は
+      // 残したまま、材質色を1より大きくして持ち上げる。
+      // Glow_Core / Crystal は素材本来の青い自己発光を残して強める
+      // (以前は全材質を灰色の自己発光で上書きし、青が消えていた)。
       (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
-        if (m && m.emissive && typeof m.emissive.setHex === 'function') {
-          m.emissive.setHex(0x39424a);
-          m.emissiveIntensity = 0.55;
+        if (!m) return;
+        if (m.name === 'Glow_Core') {
+          if (m.emissive && typeof m.emissive.setRGB === 'function') {
+            m.emissive.setRGB(0.05, 0.75, 1.0);
+            m.emissiveIntensity = 1.35;
+          }
+          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(0.05, 0.35, 0.5);
+        } else if (m.name === 'Crystal') {
+          if (m.emissive && typeof m.emissive.setRGB === 'function') {
+            m.emissive.setRGB(0.02, 0.35, 0.55);
+            m.emissiveIntensity = 1.1;
+          }
+          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(0.25, 0.75, 0.95);
+        } else if (m.name === 'Fur') {
+          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(2.4, 2.2, 2.6);
+          if (m.emissive && typeof m.emissive.setHex === 'function') {
+            m.emissive.setHex(0x1d2b16);
+            m.emissiveIntensity = 0.5;
+          }
+        } else {
+          // Rock(その他も含む): 茶みのある岩肌を持ち上げる
+          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(3.4, 3.1, 2.8);
+          if (m.emissive && typeof m.emissive.setHex === 'function') {
+            m.emissive.setHex(0x2e2a24);
+            m.emissiveIntensity = 0.5;
+          }
         }
       });
       o.castShadow = true;
@@ -94,8 +123,8 @@ function cloneStoneGolemScene(scene: any): any {
 /** 先読みが間に合わないときの手組みゴーレム(岩の体・太い腕・光る目) */
 function buildStoneGolemFallback(): any {
   const g = new THREE.Group();
-  const rock = new THREE.MeshStandardMaterial({ color: 0x6b6f72, flatShading: true, roughness: 0.95 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x4a4d50, flatShading: true, roughness: 0.95 });
+  const rock = new THREE.MeshStandardMaterial({ color: 0x9a8d7d, flatShading: true, roughness: 0.95, emissive: 0x2e2a24, emissiveIntensity: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x6f7a68, flatShading: true, roughness: 0.95, emissive: 0x1d2b16, emissiveIntensity: 0.5 });
   const add = (geo: any, mat: any, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -111,7 +140,12 @@ function buildStoneGolemFallback(): any {
   armR.scale.set(0.8, 1.7, 0.8);
   add(new THREE.DodecahedronGeometry(0.3, 0), dark, -0.38, 0.32, 0).scale.set(0.85, 1.1, 0.85); // 脚
   add(new THREE.DodecahedronGeometry(0.3, 0), dark, 0.38, 0.32, 0).scale.set(0.85, 1.1, 0.85);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb03a });
+  // 胸の青い核(GLB版の Glow_Core に対応)
+  const core = add(new THREE.OctahedronGeometry(0.2, 0),
+    new THREE.MeshStandardMaterial({ color: 0x1a7fa8, emissive: 0x0d8fc7, emissiveIntensity: 1.2, flatShading: true, roughness: 0.3 }),
+    0, 1.35, 0.48);
+  core.scale.set(1, 1.35, 0.7);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x7fe3ff });
   [-0.13, 0.13].forEach((x) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
     eye.position.set(x, 2.05, 0.3);

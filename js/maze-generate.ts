@@ -3243,6 +3243,9 @@ function updateSurpriseElements(dt: number): void {
   if (typeof battleState !== 'undefined' && battleState) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は驚き要素を発動させない
+  // (壁ミミックの飛び出し・落とし穴などで乗車が壊れないように)
+  if (typeof window !== 'undefined' && (window as any).stage16TrolleyRiding) return;
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   const now = performance.now();
@@ -3944,6 +3947,9 @@ function updateMazeTraps(dt: number): void {
   if (typeof battleState !== 'undefined' && battleState) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中はわなを踏まない
+  // (線路のセルにはわなを置かないが、隣セルのわなの範囲への保険)
+  if (typeof window !== 'undefined' && (window as any).stage16TrolleyRiding) return;
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   const now = performance.now();
@@ -12694,6 +12700,8 @@ function updateMazeWarpZones(dt: number = 0.016): void {
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (battleState) return;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は渦で飛ばされない
+  if ((window as any).stage16TrolleyRiding) return;
   if (performance.now() < mazeWarpCooldownUntil) return;
 
   const player = window.player;

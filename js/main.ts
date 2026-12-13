@@ -569,10 +569,21 @@ function updateCamera() {
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
   const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
+  // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は少し引いて先の線路を見せる
+  const trolleyPullBack = (window as any).stage16TrolleyRiding ? 1.28 : 1;
   const stageOffset = typeof currentStageNo === 'number' ? STAGE_CAMERA_OFFSETS[currentStageNo] : null;
   // 2026/12/09 修正: 毎フレームの Vector3 生成をやめ、使い回しの作業用ベクトルで計算する
   _camOffset.set(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
-    .multiplyScalar(camDistanceScale * altarPullBack);
+    .multiplyScalar(camDistanceScale * altarPullBack * trolleyPullBack);
+  // 2026/12/13 追加(ステージ16刷新): 乗車中の小さな揺れ(設定の「画面のゆれ」に連動)
+  if ((window as any).stage16TrolleyRiding) {
+    const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+    if (shakeScale > 0) {
+      const t = performance.now() / 1000;
+      _camOffset.x += Math.sin(t * 23) * 0.045 * shakeScale;
+      _camOffset.y += Math.abs(Math.sin(t * 17)) * 0.05 * shakeScale;
+    }
+  }
   _camTarget.copy(player.position).add(_camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
@@ -1099,6 +1110,13 @@ function animate() {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
+    // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は徒歩の移動を止める
+    // (位置は updateStage16Trolley が線路に沿って進める。操作はブレーキ・
+    // 分岐の進路選択・停車中の降車と発車だけ)
+    if ((window as any).stage16TrolleyRiding) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
     if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
         const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
@@ -1317,6 +1335,9 @@ function animate() {
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     // 2026/12/13 追加(ステージ13刷新): 焼きいもの香りの粒子の更新
     if (typeof (window as any).updateStage13Scent === 'function') (window as any).updateStage13Scent(dt);
+    // 2026/12/13 追加(ステージ16刷新): 飴の線路のトロッコの更新
+    // (会話・メニュー表示中はこの分岐に入らないので自然に止まる)
+    if (typeof (window as any).updateStage16Trolley === 'function') (window as any).updateStage16Trolley(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
     if (typeof (window as any).updateStage11Chase === 'function') (window as any).updateStage11Chase(dt);
     if (typeof (window as any).updateNightmareClownChase === 'function') (window as any).updateNightmareClownChase(dt);
@@ -1688,6 +1709,7 @@ function animate() {
       // 2026/12/03 追加(dj): 落とし穴で落下中はエンカウントしない(落下の遷移を壊さないため)
       // 2026/12/13 追加: 壁ミミックの溜め(chaseStartAt)中は接触しても戦闘にならない
       if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil && !(window as any).surprisePitfallFalling
+        && !(window as any).stage16TrolleyRiding
         && !(typeof e.chaseStartAt === 'number' && performance.now() < e.chaseStartAt)) {
         // 2026/10/07 追加: 敵の背後から接触した場合に「先制こうげきチャンス！」
         const enemyRotY = e.mesh.rotation.y || 0;

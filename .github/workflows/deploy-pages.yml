@@ -36,7 +36,7 @@ jobs:
         run: node scripts/check-typecheck.mjs
 
       - name: Test
-        run: npm test
+        run: node scripts/run-tests-parallel.mjs
 
       - name: Build
         run: npm run build

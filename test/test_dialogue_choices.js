@@ -396,7 +396,7 @@ function checkSourceToneChoice(name, relPath, title) {
     btnBlocks.join(' ').slice(0, 120));
   const choiceOpenBlock = (cssSrc.match(/#dialogue-box\.choice-open \{[^}]*\}/) || [''])[0];
   check('選択肢表示中はボックスが画面内に収まる(max-height+内部スクロール)',
-    /max-height:\s*calc\(100dvh/.test(choiceOpenBlock) && /overflow-y:\s*auto/.test(choiceOpenBlock), choiceOpenBlock);
+    /max-height:\s*min\(46dvh/.test(choiceOpenBlock) && /overflow-y:\s*auto/.test(choiceOpenBlock), choiceOpenBlock);
   check('選択肢ボタンのスタイルが定義されている', /\.dialogue-choice-btn \{/.test(cssSrc));
 
   // タケオのボイスと競合しない: 選択肢が出る時点で前の行のボイスを止め、

@@ -3975,7 +3975,14 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
   coopUpdateInfoBar();
   for (const ev of events) {
     if (!coopAlive() || coopSession !== s) return;
-    await coopPlayEvent(ev, postState);
+    // 2026/12/13 修正(ターン停止の同系統点検): 1つのイベント再生の例外で
+    // s.playing が立ったまま残り、次のターンのコマンド選択が開かなくなるのを防ぐ。
+    // 失敗したイベントだけ飛ばして、確定状態(postState)への合流と次ターンへ進める。
+    try {
+      await coopPlayEvent(ev, postState);
+    } catch (err) {
+      console.error('[coop] イベント再生に失敗(次へ進む)', err);
+    }
   }
   if (!coopAlive() || coopSession !== s) return;
   s.playing = false;

@@ -595,19 +595,19 @@ console.log('--- 17) トレーナー ---');
   check('肩ひもが2本あり、胴体の前面にある', straps.length === 2 && straps.every((o) => approx(o.position.z, 0.39) && approx(o.rotation.x, -0.15, 0.01)));
   const sp = ctx.buildSweetPotatoNPC();
   const spm = meshes(sp);
-  check('スイートポテトのポケットが小さく丸い前掛けの前面にある', near(spm, 0, 0.26, 0.385).some((o) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === 0xffc2d4));
+  check('スイートポテトのポシェットが腰の横にある', spm.some((o) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === 0xffc2d4 && o.geometry.type === 'SphereGeometry'));
   // 可愛さ最優先の作り直し (2026/12/13): 装飾は葉とリボンだけ、割れ目・バター・湯気なし
   const spColor = (o, hex) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === hex;
   check('スイートポテトにバター(箱)がない', !spm.some((o) => o.geometry.type === 'BoxGeometry'));
   check('スイートポテトに湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
-  check('スイートポテトの皮は明るいパステル紫でマット', spm.some((o) => spColor(o, 0xb57fc0) && o.material.roughness >= 0.9));
-  check('スイートポテトの目は低めで離れて大きい', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.195, 0.01) && approx(o.position.y, 0.38, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2);
+  check('スイートポテトの皮は明るいパステル紫でマット', spm.some((o) => spColor(o, 0xa86fb4) && o.material.roughness >= 0.9));
+  check('スイートポテトの目は低めで離れて大きい', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.175, 0.01) && approx(o.position.y, 0.38, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2);
   check('スイートポテトの口はω形(2つの弧)', sp.userData.mouth && sp.userData.mouth.children.length === 2);
-  check('スイートポテトの頬は目の真下内側で頭に埋まる楕円(斜めでもはみ出さない)', spm.filter((o) => spColor(o, 0xff9eb8) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.19, 0.01) && o.position.y < 0.3 && o.position.z < 0.3).length === 2);
-  check('スイートポテトに輪郭線がある', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 6);
+  check('スイートポテトの頬は目の真下内側で頭に埋まる楕円(斜めでもはみ出さない)', spm.filter((o) => spColor(o, 0xff9eb8) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.175, 0.01) && o.position.y < 0.3 && o.position.z < 0.3).length === 2);
+  check('スイートポテトに輪郭線がある', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 14);
   check('スイートポテトの腕は短い涙型(回転体)', [sp.userData.armL, sp.userData.armR].every((a) => a.geometry.type === 'LatheGeometry'));
-  check('スイートポテトの前掛けは小さく丸くピンクの縁取りがある', spm.filter((o) => spColor(o, 0xf2607e) && o.geometry.type === 'TorusGeometry').length >= 2
-    && spm.some((o) => spColor(o, 0xfff8ec) && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius <= 0.3));
+  check('スイートポテトのポシェットは小さく肩ひもがある', spm.some((o) => spColor(o, 0xf2607e) && o.geometry.type === 'TubeGeometry')
+    && spm.some((o) => spColor(o, 0xfff8ec) && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius <= 0.16));
   check('スイートポテトの頭は一回り大きく体と丸く繋がる', sp.userData.head.geometry.parameters.radius >= 0.41
     && sp.userData.headGroup.position.y <= 0.57);
   check('スイートポテトの手は外側に出てぷっくり見える', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.46

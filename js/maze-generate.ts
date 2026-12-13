@@ -8444,11 +8444,13 @@ function spawnNightmareClownChaser(x: number, z: number): void {
   if (nightmareChaseActive) return;
   const stats = (typeof getNightmareClownStatsForStage === 'function')
     ? getNightmareClownStatsForStage(currentStageNo)
-    : { hp: 900, atk: 40 };
+    : { hp: 900, atk: 40, rewardBaseHp: 900 };
   const type = {
     name: '悪夢のポップコーンピエロ', color: 0x8f1420,
     build: window.buildNightmareClown || window.buildPopcornClown || (() => new THREE.Group()),
     baseHp: stats.hp, atk: stats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+    // 2026/12/13 追加: HPを下げても経験値・コインは従来基準のままにする
+    rewardBaseHp: stats.rewardBaseHp,
     fleeResistance: 0.1, moveName: '悪夢ジャグリング',
     skillProfile: { role: 'attack', name: '悪夢ジャグリング', dmgMult: 0.9, aoe: true, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '爆ぜるボールを全員に投げつける' },
   };

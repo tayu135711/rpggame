@@ -28,5 +28,6 @@ https://github.com/tayu135711/rpggame
 - 3D models by Quaternius (CC0) — Ultimate Platformer Pack 同梱 Food_Monsters（大きさなどを改変、modified）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人
+- Three.js は MIT ライセンスです
 
 曲ごとの出どころはソースリポジトリの `docs/music-credits.md`、効果音は `docs/se-credits.md` にまとめています。

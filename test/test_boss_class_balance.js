@@ -313,8 +313,8 @@ function scoreSpecies(t, coopMini) {
 
 /* ---------------- 必殺の味方専用パラメータ (敵側不変) ---------------- */
 {
-  assert.equal(typeByName.get('羊羹将軍').allyCritChance, 0.35, '羊羹将軍の必殺は味方専用パラメータで差別化');
-  assert.equal(typeByName.get('カニロード').allyCritChance, 0.5, 'カニロードの必殺は味方専用パラメータで差別化');
+  assert.equal(typeByName.get('羊羹将軍').allyCritChance, 0.25, '羊羹将軍の必殺は味方専用パラメータで差別化');
+  assert.equal(typeByName.get('カニロード').allyCritChance, 0.35, 'カニロードの必殺は味方専用パラメータで差別化');
   assert.equal(typeByName.get('海の精霊').allyDebuffAtkMult, 0.5, '海の精霊の必殺は味方専用パラメータで差別化');
   const commands = fs.readFileSync(path.join(ROOT, 'js', 'battle-commands.ts'), 'utf8');
   assert.match(commands, /allyNum\(/, '味方必殺経路が ally* フィールドを優先読みする');

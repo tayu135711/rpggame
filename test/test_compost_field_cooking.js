@@ -146,10 +146,10 @@ const life = (expr) => vm.runInContext(expr, lifeContext);
 check('既存5レシピの基本の効果が変わっていない(+きなこだんご追加)', JSON.stringify(life(`MEAL_RECIPES.map(r => [r.name, r.atkMult, r.poisonResist, r.critBonus, r.uses, r.nutrient])`)) === JSON.stringify([
   ['ぽかぽかおべんとう', 1.2, 0, 0, 1, 'protein'],
   ['やさいスープ', 1, 0.5, 0, 1, 'vitamin'],
-  ['キラキラおにぎり', 1, 0, 0.15, 1, 'carb'],
-  ['バターさかなソテー', 1.1, 0, 0.05, 1, 'fat'],
+  ['キラキラおにぎり', 1, 0, 0.07, 1, 'carb'],
+  ['バターさかなソテー', 1.1, 0, 0.03, 1, 'fat'],
   ['うみのミネラルしる', 1.05, 0.3, 0, 1, 'mineral'],
-  ['きなこだんご', 1.05, 0, 0.05, 1, 'carb'],
+  ['きなこだんご', 1.05, 0, 0.03, 1, 'carb'],
 ]));
 
 // (5) 魚種で料理の出来上がりが変わる
@@ -159,8 +159,8 @@ check('タイ/ヒラメはミネラル系で一段強い(ミネラルしる: 攻
   && life(`getFishCookingBonus(MEAL_RECIPES[4], 'ヒラメ').atkMult`) === 1.15
   && life(`getFishCookingBonus(MEAL_RECIPES[4], 'ヒラメ').poisonResist`) === 0.5);
 const buriBonus = life(`getFishCookingBonus(MEAL_RECIPES[3], 'ブリ')`);
-check('ブリ/マグロは脂質系で一段強く、2食分になる(ソテー: 攻撃1.1→1.2・会心0.05→0.1・uses2)',
-  buriBonus.atkMult === 1.2 && buriBonus.critBonus === 0.1 && buriBonus.uses === 2
+check('ブリ/マグロは脂質系で一段強く、2食分になる(ソテー: 攻撃1.1→1.2・会心0.03→0.06・uses2)',
+  buriBonus.atkMult === 1.2 && buriBonus.critBonus === 0.06 && buriBonus.uses === 2
   && life(`getFishCookingBonus(MEAL_RECIPES[3], 'マグロ').uses`) === 2);
 check('サバはたんぱく質でおべんとうが一段強い(攻撃1.2→1.3)',
   life(`getFishCookingBonus(MEAL_RECIPES[0], 'サバ').atkMult`) === 1.3

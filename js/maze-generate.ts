@@ -12244,8 +12244,14 @@ function buildWarpPortal(): any {
  * 成り立たないので、村・入口・回廊など「グリッド外の小さな場所」にいる時は発動させない/行き先にしない。
  */
 function isInsideMazeGrid(x: number, z: number, margin: number = 1.5): boolean {
-  const minX = cellToWorldX(0) - margin, maxX = cellToWorldX(MAZE_COLS - 1) + margin;
-  const minZ = cellToWorldZ(0) - margin, maxZ = cellToWorldZ(MAZE_ROWS - 1) + margin;
+  // 2026/12/13 修正(実機指摘): 東端・南端を素の定数 MAZE_COLS/MAZE_ROWS(常に9)で
+  // 計算していたため、11x11等のステージでは東側・南側の部屋が「グリッド外」と判定され、
+  // 渦の上に立ってもワープしなかった(ステージ13で再現)。cellToWorldX/Z と同じく
+  // window.MAZE_COLS/MAZE_ROWS(ステージ別サイズ)で計算する。
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : MAZE_COLS;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : MAZE_ROWS;
+  const minX = cellToWorldX(0) - margin, maxX = cellToWorldX(cols - 1) + margin;
+  const minZ = cellToWorldZ(0) - margin, maxZ = cellToWorldZ(rows - 1) + margin;
   return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 }
 
@@ -12253,6 +12259,26 @@ function isInsideMazeGrid(x: number, z: number, margin: number = 1.5): boolean {
 function isNearWarpKeepout(x: number, z: number, r: number = 3.0): boolean {
   if (bossGate && bossGate.x !== null && bossGate.z !== null && Math.hypot(x - bossGate.x, z - bossGate.z) < r) return true;
   return corridorEntrances.some(c => c.mesh && Math.hypot(x - c.mesh.position.x, z - c.mesh.position.z) < r);
+}
+
+/**
+ * 2026/12/13 追加: 渦の行き先として実際に飛べる部屋の一覧。
+ * 自分が今いる部屋・ゲート/回廊入口の近くの部屋を除き、安全な着地点が
+ * 迷宮グリッド内にある部屋だけを返す。設置時と発火時で同じ判定を使うことで、
+ * 「渦は見えるのに行き先が無くて一生発火しない」形を作らない。
+ */
+function mazeWarpDestinationRooms(fromX: number, fromZ: number): { room: MazeRoom; landing: { x: number; z: number } }[] {
+  if (!currentMazeRooms) return [];
+  const result: { room: MazeRoom; landing: { x: number; z: number } }[] = [];
+  for (const rm of currentMazeRooms) {
+    const wx = cellToWorldX(rm.centerC), wz = cellToWorldZ(rm.centerR);
+    if (Math.hypot(wx - fromX, wz - fromZ) <= 1.0) continue;
+    if (isNearWarpKeepout(wx, wz)) continue;
+    const landing = findSafeWarpLanding(wx, wz);
+    if (!landing || !isInsideMazeGrid(landing.x, landing.z)) continue;
+    result.push({ room: rm, landing });
+  }
+  return result;
 }
 
 /**
@@ -12280,10 +12306,18 @@ function trySpawnMazeWarpPortal(): void {
   });
   // 2026/11/11 変更: スタート地点の部屋・ゲート/回廊入口の近くの部屋は避ける。候補が無ければ渦は出さない
   // (以前は候補が無いと currentMazeRooms[0] に無条件で置いていた)。
-  const pool = currentMazeRooms.filter(rm => rm !== nearestStartRoom
-    && !isNearWarpKeepout(cellToWorldX(rm.centerC), cellToWorldZ(rm.centerR))
+  const pool = currentMazeRooms.filter(rm => {
+    if (rm === nearestStartRoom) return false;
+    const wx = cellToWorldX(rm.centerC), wz = cellToWorldZ(rm.centerR);
+    if (isNearWarpKeepout(wx, wz)) return false;
     // 2026/12/09 追加(Phase 0): 宝箱・敵などが確保済みの部屋中心には渦を置かない
-    && !(typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger && currentPlacementLedger.isClaimed(rm.centerR, rm.centerC)));
+    if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger && currentPlacementLedger.isClaimed(rm.centerR, rm.centerC)) return false;
+    // 2026/12/13 追加: 渦の判定範囲(r=1.1)の中に立てる場所があり、実際に飛べる行き先が
+    // ある部屋にだけ置く(見えるのに踏めない/飛べない渦を作らない)。
+    if (!isInsideMazeGrid(wx, wz)) return false;
+    if (!isStandableFieldPoint(wx, wz) && !findStandablePointNear(wx, wz, 1.0)) return false;
+    return mazeWarpDestinationRooms(wx, wz).length > 0;
+  });
   if (!pool.length) return;
   const room = pool[Math.floor(Math.random() * pool.length)]!;
   if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) currentPlacementLedger.claim(room.centerR, room.centerC, 'warp');
@@ -12308,24 +12342,14 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
 
   // 自分が今いる部屋以外を優先して行き先にする(同じ場所に戻ってきても驚きが無いため)。
   // 2026/11/11 追加: ゲート/回廊入口の近くの部屋は行き先にしない(着地した瞬間に確認ダイアログが出る事故を防ぐ)。
-  const candidates = currentMazeRooms.filter(rm => {
-    const wx = cellToWorldX(rm.centerC), wz = cellToWorldZ(rm.centerR);
-    return Math.hypot(wx - fromZone.x, wz - fromZone.z) > 1.0 && !isNearWarpKeepout(wx, wz);
-  });
-  if (!candidates.length) return; // 安全な行き先が無ければ飛ばない(以前は全部屋から選んでいた)
-  const pool = candidates;
-  const dest = pool[Math.floor(Math.random() * pool.length)]!;
-  let dx = cellToWorldX(dest.centerC);
-  let dz = cellToWorldZ(dest.centerR);
-
-  // 安全着地チェック: 壁・丸障害物・立入禁止に重ならない着地点を探す。
-  // 2026/12/12 修正(詰み防止): 以前は壁だけを見ていたため、丸障害物に
-  // めり込んだ着地がありえた。立てる場所が無ければ飛ばない。
-  const safeLanding = findSafeWarpLanding(dx, dz);
-  if (!safeLanding) return; // 壁内などへの不正ワープを防ぎ、プレイヤーが詰むのを防ぐ
-  dx = safeLanding.x;
-  dz = safeLanding.z;
-  if (!isInsideMazeGrid(dx, dz)) return; // 2026/11/11 追加: 最終的な着地点がグリッドの外なら中止
+  // 2026/12/13 変更: 安全な着地点がグリッド内にある部屋だけを候補にする
+  // (以前は抽選後に着地チェックで落ちるとそのフレームは飛ばず、候補が全滅していると
+  // 渦の上に立っても一生ワープしなかった)。
+  const candidates = mazeWarpDestinationRooms(fromZone.x, fromZone.z);
+  if (!candidates.length) return; // 安全な行き先が無ければ飛ばない
+  const dest = candidates[Math.floor(Math.random() * candidates.length)]!;
+  const dx = dest.landing.x;
+  const dz = dest.landing.z;
 
   mazeWarpCooldownUntil = performance.now() + 1200;
   if (typeof window.showToast === 'function') window.showToast('ふしぎな渦に すいこまれた……！');

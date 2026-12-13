@@ -101,6 +101,8 @@ check('★4上限: イベント解放の金箱は対象', isStarCappedChestId('s
   && isStarCappedChestId('stage5-f1-spirit-sanctuary') === true
   && isStarCappedChestId('stage6-tide-niche-chest') === true);
 check('★4上限: 隠し部屋の宝箱は対象', isStarCappedChestId('hidden-3-f0-chest') === true);
+check('★4上限: 追加の隠し扉の宝箱も対象', isStarCappedChestId('hidden-12-room6-chest') === true
+  && capChestEquipRarity('hidden-12-room6-chest', 5) === 4);
 check('★4上限: 通常の宝箱は対象外', isStarCappedChestId('stage3-f2-fixed-chest') === false
   && isStarCappedChestId('stage3-f1-secret-melon') === false
   && isStarCappedChestId(null) === false);

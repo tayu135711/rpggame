@@ -462,9 +462,11 @@ if (typeof window !== 'undefined') {
     mistParticles: stage14MistParticles.length,
     bossDist: stage14BossDist,
     cellBand: (() => {
-      if (!playerRef || !stage14Dist || stage14BossDist <= 0) return null;
-      const c = Math.round(playerRef.position.x / CELL + (stage14Cols - 1) / 2);
-      const r = Math.round(playerRef.position.z / CELL + (stage14Rows - 1) / 2);
+      const pl = (window as any).player;
+      if (!pl || !stage14Dist || stage14BossDist <= 0) return null;
+      const cellConst = typeof window.CELL === 'number' ? window.CELL : 5;
+      const c = Math.round(pl.position.x / cellConst + (stage14Cols - 1) / 2);
+      const r = Math.round(pl.position.z / cellConst + (stage14Rows - 1) / 2);
       const d = stage14Dist[r] && stage14Dist[r][c];
       return typeof d === 'number' ? { r, c, d, band: d / stage14BossDist } : null;
     })(),

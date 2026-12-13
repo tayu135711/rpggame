@@ -2013,6 +2013,8 @@ function weaponKindForUltimateMotion(motion?: string | null): string | null {
  * ENEMY_TYPES に同じ名前があれば、その必殺技の武器を優先する。
  */
 function weaponKindForName(name: string): string | null {
+  // 2026/12/13 ユーザー指示: ゴーレム/龍は素材の攻撃モーションがあるので武器を持たせない
+  if (name === 'ストーンゴーレム' || name === '飴の大龍') return null;
   const types = (window as any).ENEMY_TYPES || [];
   const entry = types.find((t: any) => t && t.name === name);
   if (entry) {
@@ -2053,6 +2055,19 @@ function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
 function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withWeapon?: boolean; weaponKind?: string | null } = {}): void {
   if (!m) return;
   if (!m.userData) m.userData = {};
+  // 2026/12/13 ユーザー指示: ゴーレム/龍(素材・手組みとも)は剣などを持たせない。
+  // 既に付いていたら外し、以後の武器付与も止める。手足の自動追加は従来どおり。
+  const noHeldWeapon = !!(m.userData.noHeldWeapon || m.userData.bossSkillChargeKind
+    || opts.name === 'ストーンゴーレム' || opts.name === '飴の大龍');
+  if (noHeldWeapon) {
+    m.userData.noHeldWeapon = true;
+    if (m.userData.weaponMesh) {
+      try { m.userData.weaponMesh.parent?.remove(m.userData.weaponMesh); } catch (e) { /* noop */ }
+      m.userData.weaponMesh = null;
+    }
+    m.userData.weaponKind = null;
+    opts = { ...opts, withWeapon: false, weaponKind: null };
+  }
   try {
     const needsArmL = !m.userData.armL;
     const needsArmR = !m.userData.armR;

@@ -120,6 +120,9 @@ function buildStoneGolemFallback(): any {
   g.userData.armL = armL;
   g.userData.armR = armR;
   g.userData.isStoneGolemFallback = true;
+  // 2026/12/13 ユーザー指示: 素材の攻撃モーションがあるので剣などを持たせない
+  g.userData.noHeldWeapon = true;
+  g.userData.bossSkillChargeKind = 'golem';
   return g;
 }
 
@@ -146,6 +149,8 @@ function buildStoneGolemModel(): any {
   const g = new THREE.Group();
   g.add(root);
   g.userData.isStoneGolem = true;
+  g.userData.noHeldWeapon = true;
+  g.userData.bossSkillChargeKind = 'golem';
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨を指す。
   const bone = (name: string) => root.getObjectByName(name) || null;
   const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };
@@ -236,6 +241,24 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
   };
   trigger(ud.defeatAnim, 'death');
   if (!ud.defeatAnim) {
+    // 2026/12/13 ユーザー指示: 技モーションに溜めを作る。技の前半は咆哮(Roar)で
+    // 溜め、後半で攻撃(Attack)へつなぐ。技全体の長さと効果の瞬間は変えない
+    // (攻撃クリップは残り時間に合わせて速める)。
+    const skillAnim = (ud.atkAnim && ud.atkAnim.bossSkillCharge) ? ud.atkAnim
+      : (ud.bossSkillChargeAnim || null);
+    if (skillAnim && typeof skillAnim.start === 'number' && played.skillCharge !== skillAnim.start) {
+      played.skillCharge = skillAnim.start;
+      const totalMs = typeof skillAnim.duration === 'number' && skillAnim.duration > 0 ? skillAnim.duration : 1400;
+      const chargeMs = Math.min(520, Math.max(320, Math.round(totalMs * 0.34)));
+      playStoneGolemClip(model, 'charge');
+      ud.golemSkillReleaseAt = elapsedMs + chargeMs;
+      ud.golemSkillReleaseMs = Math.max(420, totalMs - chargeMs);
+      played.attack = skillAnim.start; // 通常の攻撃トリガーと二重にしない
+    }
+    if (typeof ud.golemSkillReleaseAt === 'number' && elapsedMs >= ud.golemSkillReleaseAt) {
+      ud.golemSkillReleaseAt = null;
+      playStoneGolemClip(model, 'attack', ud.golemSkillReleaseMs);
+    }
     trigger(ud.atkAnim, 'attack');
     trigger(ud.hitAnim, 'hit');
     if (ud.victoryAnim && played.joy !== ud.victoryAnim.start) {
@@ -243,7 +266,7 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
       playStoneGolemClip(model, 'joy');
     }
     // ため予告: 溜めの光が出ている間は咆哮モーションで見せる
-    const charging = !!ud.chargeGlow || (typeof ud.bossChargeGlowAt === 'number' && Date.now() - ud.bossChargeGlowAt < 6000);
+    const charging = !ud.atkAnim && !ud.bossSkillChargeAnim && (!!ud.chargeGlow || (typeof ud.bossChargeGlowAt === 'number' && Date.now() - ud.bossChargeGlowAt < 6000));
     if (charging && played.charge !== 'on') {
       played.charge = 'on';
       playStoneGolemClip(model, 'charge');

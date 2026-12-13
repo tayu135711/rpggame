@@ -30,6 +30,9 @@ const licenses = read('LICENSES.md');
 const sw = read('sw.js');
 const srcMain = read('src/main.ts');
 const modelsCommon = read('js/models-common.ts');
+const battleEffects = read('js/battle-effects.ts');
+const battleScene = read('js/battle-scene.ts');
+const battleUiSrc = battleUi;
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -114,6 +117,16 @@ check('公開用READMEにクレジット', publicReadme.includes(credit));
 check('LICENSES.mdに作者・ライセンス・入手元・確認日',
   licenses.includes('vinish.dev') && licenses.includes('CC BY 4.0')
   && licenses.includes('https://vinish.dev/free-3d-models/') && licenses.includes('2026-12-13'));
+
+// --- 7. 武器なし+技の溜め(2026/12/13 ユーザー指示) ---
+check('素材・手組みとも武器なしの目印', (models.match(/noHeldWeapon = true/g) || []).length >= 2
+  && (models.match(/bossSkillChargeKind = 'golem'/g) || []).length >= 2);
+check('常時武器を付けない', battleScene.includes("opts.name === 'ストーンゴーレム'") && battleScene.includes('weaponKind: null'));
+check('必殺武器FXを召喚しない', battleEffects.includes('isNoWeaponBossMesh(mesh)) return;'));
+check('斬撃の軌跡を出さない', battleEffects.includes('武器なしボスは斬撃の軌跡も出さない'));
+check('技は咆哮で溜めてから攻撃', models.includes("playStoneGolemClip(model, 'charge')")
+  && models.includes('golemSkillReleaseAt') && models.includes("playStoneGolemClip(model, 'attack', ud.golemSkillReleaseMs)"));
+check('技の溜め判定(必殺・とくぎ)', battleEffects.includes('bossSkillCharge:') && battleUiSrc.includes('skillCharge: !!skill || useBodySlam'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

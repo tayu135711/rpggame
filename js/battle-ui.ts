@@ -4513,7 +4513,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     st.breathCd = DRAGON_BREATH_CD;
     logAction(e.type.name, '飴色の炎ブレス', 'みんな');
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'breath', { element: 'fire', bossUltimate: false });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'breath', { element: 'fire', bossUltimate: false, skillCharge: true });
     }
     await wait(800); // breath の着弾比率0.42×1900ms≒798ms
     if (!battleState) return true;
@@ -4935,7 +4935,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (e.type && e.type.spikeAttack) {
     motionUsed = 'thrust';
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill });
     }
     if (typeof window.spawnUltimateWeaponFX === 'function') {
       window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
@@ -4945,7 +4945,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     const wcfg = window.ULTIMATE_WEAPON_CONFIGS[ultimateMotionStr];
     motionUsed = wcfg ? wcfg.style : 'normal';
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam });
     }
     if (typeof window.spawnUltimateWeaponFX === 'function') {
       window.spawnUltimateWeaponFX(mesh, ultimateMotionStr as any, { x: 0, z: 1 });
@@ -4954,7 +4954,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   } else if (useBodySlam) {
     motionUsed = 'bodyslam';
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type ? e.type.element : null, explosion: explosionFlag });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type ? e.type.element : null, explosion: explosionFlag, skillCharge: true });
     }
     dmg = Math.round(dmg * 1.4); // のしかかりは強力
   } else {
@@ -5527,7 +5527,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     ? window.ULTIMATE_WEAPON_CONFIGS[ultimateMotion].style : null;
   const isWeaponUlt = !isBreathUlt && !!weaponStyle;
   const weaponSweepMs = 220;
-  if (isWeaponUlt && typeof window.spawnWeaponSweepFX === 'function') {
+  if (isWeaponUlt && !(typeof (window as any).isNoWeaponBossMesh === 'function' && (window as any).isNoWeaponBossMesh(mesh)) && typeof window.spawnWeaponSweepFX === 'function') { // 武器なしボスは軌跡を出さない(間隔は従来どおり)
     const sweepTargets = targets.filter((t: Fighter) => t.hp > 0).map((t: Fighter) => findModelFor(t)).filter(Boolean);
     window.spawnWeaponSweepFX(bossElement2, sweepTargets, weaponSweepMs, weaponStyle);
   }

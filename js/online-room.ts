@@ -680,7 +680,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         desperate: optFlag(rawSkill.desperate),
         nutritionGain: optNum(rawSkill.nutritionGain, 0, 3),
         motion: (typeof rawSkill.motion === 'string'
-          && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard'].includes(rawSkill.motion))
+          && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard', 'fishing'].includes(rawSkill.motion))
           ? rawSkill.motion : undefined,
         explosion: optFlag(rawSkill.explosion),
         selfDamagePct: optNum(rawSkill.selfDamagePct, 0, 0.5),
@@ -1619,7 +1619,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpSkillMotion = pvpUltimateMotion
         ? (pvpUltimateMotion === 'breath' ? 'breath'
           : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
-        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash'].includes(pvpSkill.motion)
+        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing'].includes(pvpSkill.motion)
           ? pvpSkill.motion
           : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));
       const motion = event.actionType === 'skill' ? pvpSkillMotion

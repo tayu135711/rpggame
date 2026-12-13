@@ -522,29 +522,41 @@ window.executeGroupDefend = executeGroupDefend;
  * チーム構築は opts.forPvp=true (装備技を見ない) で解決する。
  */
 function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): SkillDef | null {
+  // 2026/12/13 追加(ユーザー指示): 消費MPは使用者のレベル帯で増える。
+  // 表示も判定もこの解決結果だけを使うため、ここで一度だけ反映する
+  // (config.ts の withSkillMpCostForLevel が共通定義)。
+  // 協力の表示用Fighterはスナップショットの技 (作成時に反映済み) を持つため、
+  // 二重に掛けないようそのまま返す (ホスト判定の値と一致させる)。
+  const scaled = (skill: SkillDef | null | undefined): SkillDef | null => {
+    if (!skill) return null;
+    if ((fighter as any).isCoopFighter) return skill;
+    return (typeof window.withSkillMpCostForLevel === 'function')
+      ? window.withSkillMpCostForLevel(skill, fighter.level || 1)
+      : skill;
+  };
   if (!opts || !opts.forPvp) {
     if (typeof getEquippedSkillChangeSkill === 'function') {
       const equipSkill = getEquippedSkillChangeSkill(fighter);
-      if (equipSkill) return equipSkill;
+      if (equipSkill) return scaled(equipSkill);
     }
   }
   const baseSkill: SkillDef | null = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[fighter.element as string] : null;
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   if (isCapturedBoss) {
-    return {
+    return scaled({
       role: 'attack',
       name: (fighter.typeRef!.moveName as string) || `${fighter.name}の とくぎ`,
       // 2026/10/08 変更: 味方になった後の説明が野生時と違う技(allyUltimateDesc)はそちらを優先する
       desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき 全員に、野生時と おなじ 必殺の 全体こうげき！`,
       aoe: true, // 2026/10/08 追加: 説明は「てき ぜんいん」なのに、パネルの対象ラベルが「敵1体」になっていた
       mpCost: (baseSkill && baseSkill.mpCost) || 12,
-    };
+    });
   }
-  return fighter.skillProfile
+  return scaled(fighter.skillProfile
     || (fighter.typeRef && (fighter.typeRef.skillProfile as SkillDef))
     || (fighter.typeRef && window.ALLY_SKILL_PROFILES && window.ALLY_SKILL_PROFILES[fighter.typeRef.name as string])
     || baseSkill
-    || null;
+    || null);
 }
 window.getFighterSkillInfo = getFighterSkillInfo;
 
@@ -570,9 +582,16 @@ function getFighterSecondSkillInfo(fighter: Fighter): SkillDef | null {
   // 2026/12/11 変更(キャラ強さ調整): ボス級の第2のとくぎは、専用プロフィールがあれば
   // それを優先する(属性技の共有を解消)。専用が無いボス級(全員復活の4種など)は属性技のまま。
   const dedicated = window.ALLY_SKILL_PROFILES && window.ALLY_SKILL_PROFILES[fighter.typeRef.name as string];
-  if (dedicated) return dedicated;
+  // 2026/12/13 追加(ユーザー指示): 第2のとくぎもレベル帯の消費MPを反映する
+  // (表示・判定・対戦チーム構築が同じ値になるよう、解決の時点でそろえる)。
+  const scaled = (skill: SkillDef | null | undefined): SkillDef | null => (
+    skill && typeof window.withSkillMpCostForLevel === 'function'
+      ? window.withSkillMpCostForLevel(skill, fighter.level || 1)
+      : (skill || null)
+  );
+  if (dedicated) return scaled(dedicated);
   if (!fighter.element || !window.ELEMENT_SKILLS) return null;
-  return window.ELEMENT_SKILLS[fighter.element] || null;
+  return scaled(window.ELEMENT_SKILLS[fighter.element] || null);
 }
 window.getFighterSecondSkillInfo = getFighterSecondSkillInfo;
 
@@ -1882,7 +1901,11 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   const moveName = (fighter.typeRef && (fighter.typeRef as any).ultimateName as string) || (fighter.typeRef && fighter.typeRef.moveName as string) || `${fighter.name}の とくぎ`;
   const ultElement: ElementKey = fighter.element || 'nature';
   const baseSkill = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[ultElement] : null;
-  const mpCost = (baseSkill && baseSkill.mpCost) || 12;
+  // 2026/12/13 追加(ユーザー指示): 必殺技の消費もレベル帯で増える。
+  // パネル表示 (getFighterSkillInfo の捕獲ボス分岐) と同じ定義で決める。
+  const mpCost = (typeof window.skillMpCostForLevel === 'function')
+    ? window.skillMpCostForLevel((baseSkill && baseSkill.mpCost) || 12, fighter.level || 1)
+    : ((baseSkill && baseSkill.mpCost) || 12);
   fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
   updateAllyHpList();
 

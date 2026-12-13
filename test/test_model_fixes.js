@@ -633,8 +633,14 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の双葉の間に桜のつぼみがある', spm.some((o) => spColor(o, 0xff8fab) && o.geometry.type === 'LatheGeometry'));
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
     .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
-  check('桜餅のリボンは丸い輪2つと結び目', spm.filter((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
-    && spm.some((o) => spColor(o, 0xff7d9c) && o.geometry.type === 'SphereGeometry'));
+  check('桜餅のリボンは丸い輪2つと結び目でクリーム色(採用案)', spm.filter((o) => spColor(o, 0xfff3d6) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
+    && spm.some((o) => spColor(o, 0xffd9a8) && o.geometry.type === 'SphereGeometry')
+    && sp.userData.ribbonVariant === 'cream');
+  check('桜餅のリボン赤案も作れる', (() => {
+    const red = ctx.buildSweetPotatoNPC({ ribbonVariant: 'red' });
+    return red.userData.ribbonVariant === 'red'
+      && meshes(red).filter((o) => spColor(o, 0xd7263d)).length === 2;
+  })());
   check('桜餅に円すい腕がない', !sp.userData.armL && !sp.userData.armR);
   check('桜餅の虹彩はピンク〜紫グラデーションで左右対称', (() => {
     const irises = spm.filter((o) => o.userData && o.userData.isSakuramochiIris);

@@ -1620,7 +1620,7 @@ const SAKURAMOCHI_QUALITY = {
  * 輪郭線は濃い紫で全部のパーツにそろえ、体の下側も頭と同じ濃さにする。
  * 装飾は葉(つぼみ含む)とリボンの2つだけ。装備してもこの姿のまま。
  */
-function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
+function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean; hatless?: boolean }) {
   const Q = SAKURAMOCHI_QUALITY;
   const g = new THREE.Group();
 
@@ -1635,8 +1635,13 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   const pouchCord   = new THREE.MeshStandardMaterial({ color: Q.palette.pouchCord, flatShading: false, roughness: 0.95, metalness: 0.0 });
   const embroidery  = new THREE.MeshStandardMaterial({ color: Q.palette.embroidery, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe88cae, emissiveIntensity: 0.1 });
   const embroideryCore = new THREE.MeshStandardMaterial({ color: Q.palette.embroideryCore, flatShading: false, roughness: 0.9, metalness: 0.0 });
-  const ribbon      = new THREE.MeshStandardMaterial({ color: 0xf75c7c, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: 0xd13a5c, emissiveIntensity: 0.12 });
-  const ribbonKnot  = new THREE.MeshStandardMaterial({ color: 0xff7d9c, flatShading: false, roughness: 0.8,  metalness: 0.0 });
+    // リボン2案: cream(白寄りクリーム) / red(濃い赤)。採用は cream。
+  // 理由: 体のピンクとつぼみのピンクの両方から離れ、巾着の桜刺しゅうと足の黄色にも合う。
+  // 赤はつぼみ・ほっぺと競合して顔まわりがうるさくなるため見送り。
+  const ribbonVariant = (options && options.ribbonVariant === 'red') ? 'red' : Q.ribbon.adopted;
+  const ribbonColors = ribbonVariant === 'red' ? Q.ribbon.red : Q.ribbon.cream;
+  const ribbon      = new THREE.MeshStandardMaterial({ color: ribbonColors.loop, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: ribbonColors.knot, emissiveIntensity: 0.08 });
+  const ribbonKnot  = new THREE.MeshStandardMaterial({ color: ribbonColors.knot, flatShading: false, roughness: 0.8,  metalness: 0.0 });
   const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraLeaf, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
   const sakuraVein  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraVein, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
   const budPink     = new THREE.MeshStandardMaterial({ color: Q.palette.bud, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0xe85d84, emissiveIntensity: 0.16 });
@@ -2092,6 +2097,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   g.userData.mouth     = mouth;
   g.userData.shadow    = shadowMesh;
   g.userData.contactShadow = shadowMesh;
+  g.userData.ribbonVariant = ribbonVariant;
   g.userData.updateOutlineForDistance = updateOutlineForDistance;
   g.userData.qualityOutlines = qualityOutlines;
   g.userData.setGroundShadowLift = (lift: number, spread = 1) => {

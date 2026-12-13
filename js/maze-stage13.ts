@@ -168,7 +168,7 @@ function setupStage13Floor1() {
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2));
+      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2), undefined, i % 3 === 0); // 点光源は3本に1本
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
@@ -202,7 +202,7 @@ function setupStage13BossArena() {
     addWallSegment(half, 0, WALL_THICKNESS, half * 2);
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
-      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5);
+      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, undefined, i % 2 === 0); // 点光源は2本に1本
       const mush = buildGlowMushroomClusterProp(0xe16b91, undefined, { withLight: false }); // 2026/12/13: 輪のキノコは点光源なし(松明8本が残る)
       mush.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(mush);

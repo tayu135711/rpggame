@@ -93,7 +93,7 @@ check('コマンド選択に戻るときも cutin-showing を外す',
 uiSrc.includes("document.getElementById('battle-overlay')?.classList.remove('cutin-showing');"));
 check('CSS: カットイン中はボスのHPゲージを隠す',
 cssSrc.includes('#battle-overlay.cutin-showing #enemy-hp-float'));
-check('CSS: カットイン中はふきだしを上へ寄せる',
+check('CSS: カットイン中もふきだしの定位置(左端)を保つ',
 cssSrc.includes('#battle-overlay.cutin-showing #boss-speech'));
 
 console.log(failed === 0? '\n結果: 全て合格': `\n結果: ${failed}件 不合格`);

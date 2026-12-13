@@ -1409,7 +1409,8 @@ function getGroundShadowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = size; canvas.height = size;
   const ctx2d = canvas.getContext('2d');
-  if (!ctx2d) return null;
+  // canvas 2D が使えない環境(テスト等)では影テクスチャなしで続ける
+  if (!ctx2d || typeof ctx2d.createRadialGradient !== 'function') return null;
   // 境界が角ばって見えないよう、なめらかな多段グラデーションにする
   const grad = ctx2d.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
@@ -1747,16 +1748,30 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   //   hurt  … 目をぎゅっと細める(ダメージを受けた顔)
   //   happy … にっこり目(勝利・回復)。円板の目は半分閉じて笑った目に見せる
   const emotion = presentation.emotionUntil > now ? presentation.emotion : 'normal';
-  const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.35 : emotion === 'happy' ? 0.5 : 1;
-  presentation.faceParts?.forEach((part: any) => {
-    if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
-  });
-  // 主人公・タケオ: 専用の「開いた目/にっこり目」の切り替え(blinking や happy でにっこり目、hurt は開いた目を細める)
-  if (model.userData.openEyes && model.userData.blinkEyes) {
-    const smile = blinking || emotion === 'happy';
-    model.userData.openEyes.visible = !smile;
-    model.userData.blinkEyes.visible = smile;
-    model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.4 : 1;
+  // 2026/12/13 追加: 桜餅は表情差分(通常・喜・怒・悲・驚)を持つので、
+  // 汎用の目潰し・開閉切り替えで上書きしない。感情は表情へ写し、
+  // 専用モーションが表情を出している間(sakuramochiExpressionActive)は触らない。
+  if (model.userData.isSakuramochi && typeof model.userData.setExpression === 'function') {
+    if (!busy && !model.userData.sakuramochiExpressionActive) {
+      const mapped = emotion === 'happy' ? 'joy'
+        : emotion === 'hurt' ? 'surprised' : 'normal';
+      if (model.userData.expression !== mapped) model.userData.setExpression(mapped);
+      if (typeof model.userData.setBlink === 'function') {
+        model.userData.setBlink(blinking && mapped === 'normal');
+      }
+    }
+  } else {
+    const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.35 : emotion === 'happy' ? 0.5 : 1;
+    presentation.faceParts?.forEach((part: any) => {
+      if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
+    });
+    // 主人公・タケオ: 専用の「開いた目/にっこり目」の切り替え(blinking や happy でにっこり目、hurt は開いた目を細める)
+    if (model.userData.openEyes && model.userData.blinkEyes) {
+      const smile = blinking || emotion === 'happy';
+      model.userData.openEyes.visible = !smile;
+      model.userData.blinkEyes.visible = smile;
+      model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.4 : 1;
+    }
   }
 
   const chestAnim = model.userData.chestOpenAnim;

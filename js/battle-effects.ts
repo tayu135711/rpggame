@@ -1789,7 +1789,10 @@ const CHARACTER_MOTION_BOLT_SHAPES = ['sphere', 'octa', 'cone', 'tetra', 'torus'
 const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>> = {
   '主人公': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'bounce', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0x2f6fd0 },
   'タケオ': { signatureMotion: 'normal', flavor: 'bowDip', idleStyle: 'sway', armStyle: 'both', hitStyle: 'lean', defendStyle: 'crouch', supportStyle: 'raise', fxShape: 'box', fxPattern: 'wave', fxColor: 0xffd36b },
-  '桜餅': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'squashPulse', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffb84d },
+  // 2026/12/13 作り直し: 浮遊する glide・跳ねる hop・橙の orbit 粒は
+  // 蒸したての桜餅に合わないため、ぷるんと潰れる専用味付け(purun)と
+  // 桜色の粒へ変更。supportStyle は味方全体バフ側の作業のため不変。
+  '桜餅': { signatureMotion: 'wobble', flavor: 'purun', idleStyle: 'squashPulse', armStyle: 'spread', hitStyle: 'squash', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0xff8fab },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
   // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
@@ -1842,6 +1845,384 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'カニロード': { signatureMotion: 'clamp' },
   '真紅のカニロード': { signatureMotion: 'clamp' },
 };
+
+/* ---------------------------------------------------------
+   桜餅専用モーション (2026/12/13 作り直し)
+   味方全体バフ「みんな応援！」の専用演出は別作業のため、ここでは
+   通常攻撃・攻撃技・待機・被弾・防御・勝利だけを扱う。
+   蒸したての桜餅らしく「ぷるん」と潰れて伸び、葉スカート・蕾・
+   リボン・巾着が少し遅れて追いかける。腕はA案の涙型を基準姿勢
+   から動かし、汎用モーションの固定角度で上書きしない。
+   攻撃の長さ・当たる瞬間・数値は変えない。数値はすべてここに置く。
+--------------------------------------------------------- */
+const SAKURAMOCHI_MOTION = {
+  // 通常攻撃・攻撃技: 溜めで潰れる→当たる瞬間に伸びて押し出す→
+  // 余韻でぷるんと2回揺れて収まる。strike は wobble の 0.625 と一致させる
+  attack: {
+    strike: 0.625, windupEnd: 0.34, settleWobbles: 2.2,
+    crouchSquashY: 0.12, crouchSpreadXZ: 0.07, crouchSink: 0.05,
+    stretchY: 0.17, stretchXZ: 0.07, lean: 0.16, hop: 0.10,
+    armWindup: 0.55, armStrike: 1.45, armSpread: 0.50, armAsymmetry: 0.16,
+    headLag: 0.10, sproutLag: 0.20, ribbonLag: 0.16,
+    pouchSwing: 0.30, skirtFlare: 0.045, budBloom: 0.10,
+    expression: 'angry', expressionFrom: 0.30, expressionTo: 0.86,
+  },
+  // 待機: 店の待機と同じ「もちっと弾む」周期に寄せ、双葉・リボン・
+  // 巾着は位相をずらして遅らせる。腕は垂れた基準姿勢のまま小さく揺れる
+  idle: {
+    speed: 2.2, squashY: 0.055, squashXZ: 0.034, hop: 0.035,
+    tilt: 0.045, tiltPeriodSec: 8, tiltFromSec: 5.4, tiltLengthSec: 2,
+    armSwing: 0.09, armForward: 0.05,
+    sproutLagPhase: 0.9, sproutSwing: 0.085,
+    ribbonLagPhase: 1.25, ribbonSwing: 0.07,
+    pouchLagPhase: 0.55, pouchSwing: 0.06, skirtFlare: 0.012,
+  },
+  // 被弾: 跳ねて逃げるのではなく、ぷるんと潰れて後ろへ押され、
+  // 腕は顔の前へすぼめ、蕾とリボンが遅れて揺れる
+  hit: {
+    squashY: 0.15, spreadXZ: 0.08, recoil: 0.16, leanBack: 0.14,
+    wobbles: 2.6, armCover: 1.25, armInward: 0.30,
+    sproutLag: 0.24, ribbonLag: 0.18, pouchSwing: 0.34, skirtFlare: 0.05,
+    expression: 'surprised', expressionTo: 0.55, expressionAfter: 'sad',
+  },
+  // 防御: 葉スカートを広げて低く構え、腕を体の前でそろえ、
+  // 蕾は少し閉じる向きに沈む
+  defend: {
+    sink: 0.07, squashY: 0.10, spreadXZ: 0.07, lean: 0.10,
+    armGuard: 1.35, armInward: 0.34, skirtFlare: 0.07,
+    sproutDip: 0.08, ribbonDip: 0.05, pouchTuck: 0.10,
+    expression: 'angry',
+  },
+  // 勝利: 汎用の2回ジャンプに、着地の潰れと花びら・蒸気を重ねる
+  victory: {
+    squashY: 0.13, spreadXZ: 0.08, armRaise: 2.55, armSpread: 0.42,
+    sproutLag: 0.22, ribbonLag: 0.18, pouchSwing: 0.30, skirtFlare: 0.05,
+    expression: 'joy',
+  },
+  // 演出: 花びら(平たい楕円)と蒸気(柔らかい玉)だけ。粒の上限は合計16
+  fx: {
+    petalCount: 9, steamCount: 5, durationMs: 780,
+    petalColors: [0xff8fab, 0xff6f9c, 0xffc2d4], steamColor: 0xfff6ea,
+    petalRadius: 0.08, steamRadius: 0.08, spread: 1.15, rise: 0.60,
+  },
+};
+
+/** 桜餅かどうか。モデル側の印を優先し、プロファイル名でも拾う */
+function isSakuramochiMesh(mesh: any, profile?: any): boolean {
+  if (!mesh) return false;
+  if (mesh.userData && mesh.userData.isSakuramochi) return true;
+  const p = profile || (mesh.userData && mesh.userData.characterMotionProfile);
+  return !!(p && p.name === '桜餅');
+}
+
+/** 0〜1 のなめらかな山。両端で0になるので元の姿勢へぴったり戻る */
+function sakuramochiEnvelope(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return Math.sin(x * Math.PI);
+}
+
+/**
+ * 桜餅のポーズ量を時刻だけで決める純粋関数。
+ * kind: attack / hit / defend / victory。t は 0〜1。
+ * 返り値はすべて「基準姿勢からの差分」で、t=0 と t=1 では0に戻る
+ * (victory の armRaise だけは汎用勝利ポーズの arm 量に掛けて使う)。
+ */
+function sakuramochiMotionPose(kind: string, t: number, strikeOverride?: number): any {
+  const x = Math.max(0, Math.min(1, t));
+  const env = sakuramochiEnvelope(x);
+  const pose: any = {
+    squashY: 0, spreadXZ: 0, sink: 0, hop: 0, lean: 0, tilt: 0,
+    armRaise: 0, armSpread: 0, armPump: 0,
+    headLag: 0, sproutLag: 0, ribbonLag: 0, pouchSwing: 0,
+    skirtFlare: 0, budBloom: 0, expression: 'normal',
+  };
+  if (kind === 'attack') {
+    const A = { ...SAKURAMOCHI_MOTION.attack, strike: (typeof strikeOverride === 'number' && strikeOverride > 0.1 && strikeOverride < 0.95) ? strikeOverride : SAKURAMOCHI_MOTION.attack.strike };
+    // 溜め: 当たる瞬間の少し前まで潰れていく
+    const crouch = x < A.strike
+      ? Math.sin(Math.min(1, x / A.windupEnd) * Math.PI * 0.5)
+        * (1 - Math.max(0, (x - A.windupEnd) / Math.max(0.01, A.strike - A.windupEnd)) * 0.55)
+      : Math.max(0, 0.45 * (1 - (x - A.strike) / 0.16));
+    // 伸び: 当たる瞬間に山が来る
+    const stretch = Math.exp(-Math.pow((x - A.strike) / 0.11, 2));
+    // 余韻: 当たったあと減衰しながらぷるんと揺れる
+    const settle = x > A.strike
+      ? Math.sin((x - A.strike) / Math.max(0.01, 1 - A.strike) * Math.PI * A.settleWobbles)
+        * Math.pow(1 - (x - A.strike) / Math.max(0.01, 1 - A.strike), 1.4)
+      : 0;
+    pose.squashY = -A.crouchSquashY * crouch + A.stretchY * stretch + settle * 0.055;
+    pose.spreadXZ = A.crouchSpreadXZ * crouch - A.stretchXZ * stretch - settle * 0.035;
+    pose.sink = A.crouchSink * crouch;
+    pose.hop = A.hop * stretch;
+    pose.lean = A.lean * stretch - A.lean * 0.45 * crouch;
+    pose.tilt = settle * 0.05;
+    // 腕: 溜めで後ろへ引き、当たる瞬間に両腕を前へ押し出す。
+    // 右腕(巾着側)は少し遅らせて左右対称にしない
+    pose.armRaise = -A.armWindup * crouch + A.armStrike * stretch + settle * 0.18;
+    pose.armSpread = A.armSpread * stretch - A.armSpread * 0.4 * crouch;
+    pose.armPump = settle;
+    pose.headLag = -A.headLag * crouch + A.headLag * stretch;
+    pose.sproutLag = Math.sin(x * Math.PI * 2.2 - 0.9) * A.sproutLag * env;
+    pose.ribbonLag = Math.sin(x * Math.PI * 2.2 - 1.3) * A.ribbonLag * env;
+    pose.pouchSwing = Math.sin(x * Math.PI * 2.6 - 0.6) * A.pouchSwing * env;
+    pose.skirtFlare = A.skirtFlare * (crouch * 0.7 + stretch);
+    pose.budBloom = A.budBloom * stretch;
+    pose.expression = (x >= A.expressionFrom && x <= A.expressionTo) ? A.expression : 'normal';
+  } else if (kind === 'hit') {
+    const H = SAKURAMOCHI_MOTION.hit;
+    const wobble = Math.sin(x * Math.PI * H.wobbles) * Math.pow(1 - x, 1.3);
+    pose.squashY = -H.squashY * env + wobble * 0.05;
+    pose.spreadXZ = H.spreadXZ * env - wobble * 0.03;
+    pose.sink = 0.035 * env;
+    pose.lean = -H.leanBack * env;
+    pose.tilt = wobble * 0.07;
+    pose.armRaise = H.armCover * env;
+    pose.armSpread = -H.armInward * env;
+    pose.headLag = -0.12 * env;
+    pose.sproutLag = Math.sin(x * Math.PI * 3 - 1.0) * H.sproutLag * env;
+    pose.ribbonLag = Math.sin(x * Math.PI * 3 - 1.4) * H.ribbonLag * env;
+    pose.pouchSwing = Math.sin(x * Math.PI * 3.4 - 0.7) * H.pouchSwing * env;
+    pose.skirtFlare = H.skirtFlare * env;
+    pose.expression = x <= H.expressionTo ? H.expression : H.expressionAfter;
+  } else if (kind === 'defend') {
+    const D = SAKURAMOCHI_MOTION.defend;
+    pose.squashY = -D.squashY * env;
+    pose.spreadXZ = D.spreadXZ * env;
+    pose.sink = D.sink * env;
+    pose.lean = D.lean * env;
+    pose.armRaise = D.armGuard * env;
+    pose.armSpread = -D.armInward * env;
+    pose.headLag = 0.08 * env;
+    pose.sproutLag = D.sproutDip * env;
+    pose.ribbonLag = D.ribbonDip * env;
+    pose.pouchSwing = -D.pouchTuck * env;
+    pose.skirtFlare = D.skirtFlare * env;
+    pose.expression = env > 0.25 ? D.expression : 'normal';
+  } else if (kind === 'victory') {
+    const V = SAKURAMOCHI_MOTION.victory;
+    const wobble = Math.sin(x * Math.PI * 4) * env;
+    pose.squashY = wobble * V.squashY * 0.6;
+    pose.spreadXZ = -wobble * V.spreadXZ * 0.6;
+    pose.armRaise = V.armRaise;
+    pose.armSpread = V.armSpread;
+    pose.sproutLag = Math.sin(x * Math.PI * 4 - 0.9) * V.sproutLag * env;
+    pose.ribbonLag = Math.sin(x * Math.PI * 4 - 1.3) * V.ribbonLag * env;
+    pose.pouchSwing = Math.sin(x * Math.PI * 4.6 - 0.6) * V.pouchSwing * env;
+    pose.skirtFlare = V.skirtFlare * env;
+    pose.budBloom = 0.08 * env;
+    pose.expression = V.expression;
+  }
+  return pose;
+}
+/** 待機ポーズ(連続時間)。店の待機と同じ周期で、パーツは位相をずらす */
+function sakuramochiIdlePose(timeSec: number, amp: number = 1): any {
+  const I = SAKURAMOCHI_MOTION.idle;
+  const phase = timeSec * I.speed;
+  const bounce = Math.sin(phase);
+  const tiltCycle = ((timeSec % I.tiltPeriodSec) + I.tiltPeriodSec) % I.tiltPeriodSec;
+  const tiltDir = Math.floor(timeSec / I.tiltPeriodSec) % 2 === 0 ? 1 : -1;
+  const tiltEnv = (tiltCycle > I.tiltFromSec && tiltCycle < I.tiltFromSec + I.tiltLengthSec)
+    ? Math.sin(((tiltCycle - I.tiltFromSec) / I.tiltLengthSec) * Math.PI) : 0;
+  return {
+    squashY: bounce * I.squashY * amp,
+    spreadXZ: -bounce * I.squashXZ * amp,
+    hop: (0.5 + 0.5 * bounce) * I.hop * amp,
+    sink: 0, lean: 0,
+    tilt: tiltDir * I.tilt * tiltEnv * amp,
+    armRaise: I.armForward * amp + Math.sin(phase - 0.45) * I.armSwing * amp,
+    armSpread: Math.sin(phase - 0.45) * I.armSwing * 0.7 * amp,
+    armPump: 0,
+    headLag: tiltDir * 0.05 * tiltEnv * amp,
+    sproutLag: Math.sin(phase - I.sproutLagPhase) * I.sproutSwing * amp,
+    ribbonLag: Math.sin(phase - I.ribbonLagPhase) * I.ribbonSwing * amp,
+    pouchSwing: Math.sin(phase - I.pouchLagPhase) * I.pouchSwing * amp,
+    skirtFlare: (0.5 + 0.5 * bounce) * I.skirtFlare * amp,
+    budBloom: 0, expression: 'normal',
+  };
+}
+window.sakuramochiIdlePose = sakuramochiIdlePose;
+window.SAKURAMOCHI_MOTION = SAKURAMOCHI_MOTION;
+window.sakuramochiMotionPose = sakuramochiMotionPose;
+window.isSakuramochiMesh = isSakuramochiMesh;
+
+/** 桜餅パーツの基準変換を初回だけ控える(積み上がり防止) */
+function sakuramochiPartBases(mesh: any): any {
+  const ud = mesh.userData || (mesh.userData = {});
+  if (ud.sakuramochiPartBases) return ud.sakuramochiPartBases;
+  const parts = ud.sakuramochiParts || {
+    headGroup: ud.headGroup, sproutGroup: ud.sproutGroup,
+    bud: ud.budGroup, ribbonGroup: ud.ribbonGroup,
+    pochette: ud.pochette, skirt: ud.skirtMesh,
+    skirtOutline: null, armL: ud.armL, armR: ud.armR,
+  };
+  const bases: any = {};
+  Object.keys(parts).forEach((key: string) => {
+    const node = parts[key];
+    if (!node || !node.position || !node.rotation || !node.scale) return;
+    bases[key] = {
+      node,
+      px: node.position.x, py: node.position.y, pz: node.position.z,
+      rx: node.rotation.x, ry: node.rotation.y, rz: node.rotation.z,
+      sx: node.scale.x, sy: node.scale.y, sz: node.scale.z,
+    };
+  });
+  ud.sakuramochiPartBases = bases;
+  return bases;
+}
+
+/** 桜餅パーツを基準姿勢へ戻す */
+function resetSakuramochiParts(mesh: any): void {
+  if (!mesh || !mesh.userData || !mesh.userData.sakuramochiPartBases) return;
+  const bases = mesh.userData.sakuramochiPartBases;
+  Object.keys(bases).forEach((key: string) => {
+    const b = bases[key];
+    b.node.position.set(b.px, b.py, b.pz);
+    b.node.rotation.set(b.rx, b.ry, b.rz);
+    b.node.scale.set(b.sx, b.sy, b.sz);
+  });
+  if (mesh.userData.sakuramochiExpressionActive
+    && typeof mesh.userData.setExpression === 'function') {
+    mesh.userData.setExpression('normal');
+  }
+  mesh.userData.sakuramochiExpressionActive = false;
+}
+
+/**
+ * ポーズ量を桜餅のパーツへ反映する。毎回基準姿勢から計算するので
+ * フレームごとに積み上がらない。腕は基準の垂れ角度を保ったまま動かす。
+ * armScale は勝利ポーズのように外側で量を決める場合の倍率。
+ */
+function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): void {
+  if (!mesh || !pose) return;
+  const bases = sakuramochiPartBases(mesh);
+  const set = (key: string, fn: (b: any) => void) => {
+    const b = bases[key];
+    if (!b) return;
+    b.node.position.set(b.px, b.py, b.pz);
+    b.node.rotation.set(b.rx, b.ry, b.rz);
+    b.node.scale.set(b.sx, b.sy, b.sz);
+    fn(b);
+  };
+  // 腕: 前へ出す量(armRaise)と開く量(armSpread)。右腕は少し遅らせる
+  const asym = SAKURAMOCHI_MOTION.attack.armAsymmetry;
+  set('armL', (b: any) => {
+    b.node.rotation.x = b.rx - pose.armRaise * armScale;
+    b.node.rotation.z = b.rz - pose.armSpread * armScale;
+  });
+  set('armR', (b: any) => {
+    b.node.rotation.x = b.rx - pose.armRaise * armScale * (1 - asym)
+      + (pose.armPump || 0) * 0.12;
+    b.node.rotation.z = b.rz + pose.armSpread * armScale * (1 - asym * 0.5);
+  });
+  set('headGroup', (b: any) => {
+    b.node.rotation.x = b.rx + (pose.headLag || 0);
+    b.node.rotation.z = b.rz + (pose.tilt || 0) * 0.6;
+  });
+  set('sproutGroup', (b: any) => {
+    b.node.rotation.z = b.rz + (pose.sproutLag || 0);
+    b.node.rotation.x = b.rx + (pose.sproutLag || 0) * 0.35;
+  });
+  set('bud', (b: any) => {
+    const bloom = 1 + (pose.budBloom || 0);
+    b.node.scale.set(b.sx * bloom, b.sy * bloom, b.sz * bloom);
+    b.node.rotation.z = b.rz + (pose.sproutLag || 0) * 0.5;
+  });
+  set('ribbonGroup', (b: any) => {
+    b.node.rotation.z = b.rz + (pose.ribbonLag || 0);
+    b.node.rotation.x = b.rx + (pose.ribbonLag || 0) * 0.4;
+  });
+  set('pochette', (b: any) => {
+    b.node.rotation.z = b.rz + (pose.pouchSwing || 0) * 0.55;
+    b.node.rotation.x = b.rx + (pose.pouchSwing || 0) * 0.3;
+    b.node.position.y = b.py + Math.abs(pose.pouchSwing || 0) * 0.03;
+  });
+  // 葉スカート: 蒸気に反応して裾がふわりと広がる(輪郭も一緒に)
+  const flare = 1 + (pose.skirtFlare || 0);
+  set('skirt', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
+  set('skirtOutline', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
+  // 表情: 専用モーション中だけ切り替え、終わったら通常へ戻す
+  if (pose.expression && typeof mesh.userData.setExpression === 'function') {
+    if (mesh.userData.expression !== pose.expression) {
+      mesh.userData.setExpression(pose.expression);
+    }
+    mesh.userData.sakuramochiExpressionActive = pose.expression !== 'normal';
+  }
+}
+window.applySakuramochiPartPose = applySakuramochiPartPose;
+window.resetSakuramochiParts = resetSakuramochiParts;
+
+/**
+ * 桜餅の攻撃演出: 花びらと蒸気が当たる瞬間にふわりと広がる。
+ * 粒は合計16個以内。失敗してもダメージ処理には影響しない。
+ */
+function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any): void {
+  const bScene = typeof window !== 'undefined' ? window.battleScene : null;
+  if (!mesh || !bScene || typeof THREE === 'undefined') return;
+  const F = SAKURAMOCHI_MOTION.fx;
+  const origin = (targetMesh && targetMesh.position) ? targetMesh.position : mesh.position;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  const items: any[] = [];
+  for (let i = 0; i < F.petalCount; i++) {
+    const petal: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(F.petalRadius, 12, 8),
+      new THREE.MeshBasicMaterial({
+        color: F.petalColors[i % F.petalColors.length],
+        transparent: true, opacity: 0.95, depthWrite: false,
+      }));
+    petal.scale.set(1, 0.45, 0.7);
+    const angle = (i / F.petalCount) * Math.PI * 2;
+    petal.position.set(Math.cos(angle) * 0.35, 0.55 + (i % 3) * 0.09, Math.sin(angle) * 0.35 + 0.35);
+    group.add(petal);
+    items.push({ node: petal, angle, kind: 'petal', phase: i * 0.8 });
+  }
+  for (let i = 0; i < F.steamCount; i++) {
+    const puff: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(F.steamRadius, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: F.steamColor, transparent: true, opacity: 0.35, depthWrite: false,
+      }));
+    const angle = (i / F.steamCount) * Math.PI * 2 + 0.4;
+    puff.position.set(Math.cos(angle) * 0.45, 0.4 + (i % 2) * 0.1, Math.sin(angle) * 0.45 - 0.1);
+    group.add(puff);
+    items.push({ node: puff, angle, kind: 'steam', phase: i * 1.1 });
+  }
+  group.position.copy(origin);
+  bScene.add(group);
+  const start = battleNow();
+  (function animateSakuramochiFX() {
+    const t = Math.min(1, (battleNow() - start) / F.durationMs);
+    items.forEach((it: any) => {
+      if (it.kind === 'petal') {
+        const r = 0.35 + t * F.spread;
+        it.node.position.x = Math.cos(it.angle + t * 1.8) * r;
+        it.node.position.z = Math.sin(it.angle + t * 1.8) * r * 0.8 + 0.35;
+        it.node.position.y = 0.55 + Math.sin(t * Math.PI) * F.rise
+          + Math.sin(t * Math.PI * 3 + it.phase) * 0.05;
+        it.node.rotation.z = t * 4 + it.phase;
+        it.node.rotation.x = Math.sin(t * Math.PI * 2 + it.phase) * 0.8;
+        it.node.material.opacity = 0.95 * (1 - t * t);
+      } else {
+        const r = 0.45 + t * 0.35;
+        it.node.position.x = Math.cos(it.angle + t * 1.2) * r;
+        it.node.position.z = Math.sin(it.angle + t * 1.2) * r * 0.8 - 0.1;
+        it.node.position.y = 0.4 + t * 0.6;
+        const grow = 0.7 + t * 1.1;
+        it.node.scale.set(grow, grow * 0.8, grow);
+        it.node.material.opacity = 0.35 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+      }
+    });
+    if (t >= 1) {
+      try {
+        bScene.remove(group);
+        const disposeFn = window.disposeModel;
+        if (disposeFn) disposeFn(group);
+      } catch (e) { /* 片付け失敗でも戦闘は続ける */ }
+      return;
+    }
+    requestAnimationFrame(animateSakuramochiFX);
+  })();
+}
+window.spawnSakuramochiPetalFX = spawnSakuramochiPetalFX;
 
 function hashCharacterMotionKey(key: string): number {
   let h = 2166136261;
@@ -5225,6 +5606,27 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
     mesh.userData.armL.rotation.z = armBase.lz + spreadSignL * pose.spread;
     mesh.userData.armR.rotation.z = armBase.rz + spreadSignR * pose.spread;
   }
+  // 2026/12/13 作り直し: 桜餅の勝利は、跳ぶたびにぷるんと潰れ、
+  // 双葉・リボン・巾着が遅れて揺れ、喜びの表情で花びらを散らす。
+  // 腕は基準の垂れ角度から上げる(汎用の固定角度で上書きしない)。
+  if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, victoryProfile)) {
+    if (t >= VICTORY_POSE_MS) {
+      resetSakuramochiParts(mesh);
+    } else if (t > 0) {
+      const sakuraPose = sakuramochiMotionPose('victory', t / VICTORY_POSE_MS);
+      const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+      mesh.scale.set(
+        bs * (1 + sakuraPose.spreadXZ),
+        bs * (1 + sakuraPose.squashY),
+        bs * (1 + sakuraPose.spreadXZ));
+      applySakuramochiPartPose(mesh, sakuraPose, pose.arm);
+      const vv: any = v;
+      if (!vv.sakuramochiFxFired && t >= 530) {
+        vv.sakuramochiFxFired = true;
+        try { spawnSakuramochiPetalFX(mesh, mesh); } catch (e) { /* 演出失敗でも勝利は続ける */ }
+      }
+    }
+  }
 }
 window.computeVictoryPose = computeVictoryPose;
 window.applyVictoryPose = applyVictoryPose;
@@ -5902,7 +6304,10 @@ function updateAttackMotions() {
       // (2026/07/27 修正: 今まで属性つきの技にしか出ていなかったが、
       //  無属性の通常攻撃も「技を出してる感」が薄かったので、控えめな白い衝撃波を追加した)
       try {
-        if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
+        if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, a.characterProfile)) {
+          // 桜餅は汎用の属性粒ではなく、当たる瞬間に花びらと蒸気を出す
+          a.elementFxTriggered = true;
+        } else if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
           a.elementFxTriggered = true;
           spawnElementEffect(mesh, a.meta.element, { skill: true, offsetY: 0.25, fxProfile: a.characterProfile || null, sourceMesh: mesh });
         } else if ((!a.meta || !a.meta.element) && !a.elementFxTriggered && t > 0.32) {
@@ -6928,6 +7333,35 @@ function updateAttackMotions() {
         }
       }
 
+      // 2026/12/13 作り直し: 桜餅の通常攻撃・攻撃技は、汎用 wobble の
+      // 震えと浮遊ではなく「潰れて溜める→伸びて押し出す→ぷるんと収まる」
+      // 専用ポーズを重ねる。長さと当たる瞬間は元のモーションのまま。
+      if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, a.characterProfile) && !a.bossUltimate && !a.lordSmash) {
+        const sakuraStrikeT = a.type === 'bolt' ? 0.46
+          : a.type === 'doubleSlap' ? 0.645
+          : (typeof a.travelStrike === 'number' ? a.travelStrike
+            : ((ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] ?? SAKURAMOCHI_MOTION.attack.strike));
+        if (t >= 1) {
+          resetSakuramochiParts(mesh);
+        } else if (t > 0) {
+          const pose = sakuramochiMotionPose('attack', t, sakuraStrikeT);
+          mesh.scale.set(
+            mesh.scale.x * (1 + pose.spreadXZ),
+            mesh.scale.y * (1 + pose.squashY),
+            mesh.scale.z * (1 + pose.spreadXZ));
+          mesh.position.y += pose.hop - pose.sink;
+          mesh.rotation.x += pose.lean * (a.isEnemy ? -1 : 1);
+          mesh.rotation.z += pose.tilt;
+          applySakuramochiPartPose(mesh, pose);
+          if (!a.sakuramochiFxFired && t >= sakuraStrikeT) {
+            a.sakuramochiFxFired = true;
+            try {
+              spawnSakuramochiPetalFX(mesh, (a.meta && a.meta.targetMesh) || null);
+            } catch (e) { /* 演出失敗でも攻撃は止めない */ }
+          }
+        }
+      }
+
       // 2026/12/03 追加: 近接攻撃の「相手の前まで近づく」移動を、上のモーションが
       // 決めた位置へ上乗せする。着弾の瞬間(t = travelStrike)に相手の手前に着き、
       // モーションの終わりには元の位置に戻る。上の各分岐は位置を毎フレーム
@@ -7037,6 +7471,21 @@ function updateAttackMotions() {
         }
       }
 
+      // 2026/12/13 作り直し: 桜餅の被弾は跳ねず、ぷるんと潰れて
+      // 腕を顔の前へすぼめる。汎用パーツのけぞりのあとに上書きする。
+      if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh)) {
+        if (t >= 1) resetSakuramochiParts(mesh);
+        else {
+          const pose = sakuramochiMotionPose('hit', t);
+          mesh.scale.set(
+            mesh.scale.x * (1 + pose.spreadXZ * 0.6),
+            mesh.scale.y * (1 + pose.squashY * 0.6),
+            mesh.scale.z * (1 + pose.spreadXZ * 0.6));
+          mesh.rotation.z += pose.tilt;
+          applySakuramochiPartPose(mesh, pose);
+        }
+      }
+
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
         mesh.position.set(bx, 0, bz);
@@ -7085,6 +7534,19 @@ function updateAttackMotions() {
           if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front' || p.role === 'weapon') p.node.rotation.x = p.baseX - defendEnv * 0.5;
           else if (p.role === 'head') p.node.rotation.x = p.baseX + defendEnv * 0.12;
           else if (p.role === 'top') p.node.position.y = p.basePosY - defendEnv * 0.02;
+        }
+      }
+      // 2026/12/13 作り直し: 桜餅の防御は葉スカートを広げて低く構え、
+      // 腕を体の前でそろえる。
+      if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh)) {
+        if (t >= 1) resetSakuramochiParts(mesh);
+        else {
+          const pose = sakuramochiMotionPose('defend', t);
+          mesh.scale.set(
+            mesh.scale.x * (1 + pose.spreadXZ * 0.5),
+            mesh.scale.y * (1 + pose.squashY * 0.5),
+            mesh.scale.z * (1 + pose.spreadXZ * 0.5));
+          applySakuramochiPartPose(mesh, pose);
         }
       }
       if (t >= 1) {
@@ -7272,6 +7734,19 @@ function updateAttackMotions() {
             else if (p.role === 'weapon') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.3) * 0.07 * amp; }
             else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.15) * 0.05 * amp; }
           }
+        }
+        // 2026/12/13 作り直し: 桜餅の待機は店と同じ「もちっと弾む」周期。
+        // 汎用 spread の「両腕を前に上げっぱなし」を、垂れた基準姿勢からの
+        // 小さな揺れへ上書きし、双葉・リボン・巾着は遅れて追いかける。
+        if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, idleProfile)) {
+          const pose = sakuramochiIdlePose(breathPhase + idleProfile.idlePhase, amp);
+          mesh.position.y = pose.hop;
+          mesh.scale.set(
+            baseScale * (1 + pose.spreadXZ) * chargeScale,
+            baseScale * (1 + pose.squashY) * chargeScale,
+            baseScale * (1 + pose.spreadXZ) * chargeScale);
+          mesh.rotation.z = pose.tilt;
+          applySakuramochiPartPose(mesh, pose);
         }
       } else if (isAllyIdle) {
         const activeBoost = mesh.userData.isCommandActive ? 1.35 : 1.0;

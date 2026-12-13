@@ -2479,8 +2479,19 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   };
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
+  // 2026/12/13 追加: 桜餅専用モーションが体・葉・蕾・リボン・巾着を
+  // 基準姿勢から動かせるよう、印とパーツ参照をまとめて渡す。
+  // 基準変換はモーション側が初回に控えるので、ここでは参照だけを持つ。
+  g.userData.isSakuramochi = true;
+  g.userData.sakuramochiParts = {
+    body, skirt: sakuraLeafMesh, skirtOutline: sakuraLeafOutline,
+    pochette, headGroup, sproutGroup, bud, ribbonGroup, armL, armR, legL, legR,
+  };
   g.userData.headGroup = headGroup;
   g.userData.sproutGroup = sproutGroup;
+  g.userData.budGroup = bud;
+  g.userData.ribbonGroup = ribbonGroup;
+  g.userData.skirtMesh = sakuraLeafMesh;
   g.userData.pochette  = pochette;
   g.userData.armL      = armL;
   g.userData.armR      = armR;

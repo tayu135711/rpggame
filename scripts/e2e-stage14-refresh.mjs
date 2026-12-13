@@ -310,7 +310,9 @@ try {
       for (let r = 0; r < ledger.dist.length; r++) {
         for (let c = 0; c < ledger.dist[r].length; c++) {
           const band = ledger.goalDist > 0 ? ledger.dist[r][c] / ledger.goalDist : 0;
-          if (band >= 0.85 && band < 1 && !ice.has(r + ',' + c) && (!best || band > best.band)) best = { r, c, band };
+          if (band >= 0.8 && band < 1 && !ice.has(r + ',' + c)
+            && Math.max(Math.abs(r - ledger.goalR), Math.abs(c - ledger.goalC)) >= 2
+            && (!best || band > best.band)) best = { r, c, band };
         }
       }
       if (best) window.player.position.set((best.c - 5) * 5, 0, (best.r - 5) * 5);
@@ -323,7 +325,7 @@ try {
     st = await state();
     check('奥は冷凍棚で鮮度の進みが冷蔵庫の半分',
       !!(st && st.debug && st.debug.zone === 'freezer' && st.debug.freshnessMult === 0.05),
-      JSON.stringify(st && st.debug));
+      JSON.stringify({ debug: st && st.debug, player: st && st.player, goal: st && st.goal }));
     await shot('03-freezer-zone.png');
   }
 

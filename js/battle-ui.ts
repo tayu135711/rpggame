@@ -4486,10 +4486,11 @@ function dragonMitigate(target: Fighter, dmg: number): number {
  */
 async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<boolean> {
   const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
-  const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3 });
+  const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3, mimicCd: 1 });
   if (st.breathCd > 0) st.breathCd--;
   if (st.bindCd > 0) st.bindCd--;
   if (st.defCd > 0) st.defCd--;
+  if ((st.mimicCd || 0) > 0) st.mimicCd--;
   const awakened = !!(e as any).dragonAwakened;
 
   // 覚醒「飴の逆鱗」: HP1/3以下で一度だけ。攻撃×1.25＋咆哮間隔短縮、復活なし
@@ -4507,6 +4508,43 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
 
   const allyBuffed = alive.some((f: Fighter) => ((f as any).atkBuffTurns || 0) > 0 || ((f.defBuffTurns ?? 0) > 0 && (f.defBuffMult ?? 1) < 1));
   const roll = Math.random();
+
+  // 2026/12/13 追加(ドラゴンのまねる): 味方が直前に使った攻撃とくぎをまねて返す。
+  // 記録は既存の lastAllySkill(必殺・復活・ため攻撃は記録されない)。
+  // 威力はまねた技の dmgMult を龍の攻撃力で再現する。かばうは貫通する
+  // (全体技をまねた場合もかばうで集まらない)。クールダウン3ターン・発動40%。
+  const mimicRec = (battleState as any)?.lastAllySkill as { skill: any; fighterName: string } | undefined;
+  if ((st.mimicCd || 0) <= 0 && mimicRec && mimicRec.skill && mimicRec.skill.role === 'attack'
+      && (mimicRec.skill.dmgMult || mimicRec.skill.aoe) && Math.random() < 0.4) {
+    st.mimicCd = 3;
+    const mSkill = mimicRec.skill;
+    logAction(e.type.name, `まねる「${mSkill.name}」`, mSkill.aoe ? 'みんな' : 'みかた1人');
+    log(`<span style="color:var(--red); font-weight:bold;">飴の大龍が ${escapeHtml(mimicRec.fighterName)} の「${escapeHtml(mSkill.name)}」を まねて返した！ かばうを貫通する！</span>`);
+    if (typeof window.triggerAttackMotion === 'function') {
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, mSkill.motion || 'breath', { element: mSkill.effectElement || 'fire', bossUltimate: false });
+    }
+    await wait(800);
+    if (!battleState) return true;
+    const mimicTargets = mSkill.aoe ? alive.filter((t: Fighter) => t.hp > 0)
+      : [alive[Math.floor(Math.random() * alive.length)]].filter(Boolean);
+    for (const t of mimicTargets) {
+      if (t.hp <= 0) continue;
+      const dmg = dragonMitigate(t, dragonBaseDamage(e, (mSkill.dmgMult || 1) * (mSkill.aoe ? 0.8 : 1)));
+      t.hp = Math.max(0, t.hp - dmg);
+      const tm = findModelFor(t);
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, tm, true, '', t.name, t.hp <= 0);
+      if (t.hp <= 0) {
+        log(`${escapeHtml(t.name)} は たおれた！`);
+        if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(tm);
+      }
+      await wait(220);
+    }
+    updateHpBar();
+    await wait(420);
+    maybeChargeBossUltimate(e);
+    return true;
+  }
 
   // 崩しの咆哮「飴の亀裂」: 全体ぼうぎょダウン(既存defDown、被ダメージ×1.3、2ターン)
   if (st.defCd <= 0 && roll < (allyBuffed ? 0.55 : 0.3)) {
@@ -4786,7 +4824,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 挑発側が受ける (挑発が優先)。全体攻撃 (ボス必殺) と継続ダメージは対象外。
   let coverApplied = false;
   let coveredFrom: Fighter | null = null;
-  if (taunting.length === 0) {
+  // 2026/12/13 追加: 飴の大龍の攻撃はかばうを貫通する(通常攻撃・ブレス・まねる)。
+  // 必殺2000だけはかばうで集められる(そうしないと対処が無くクリア不可のため)。
+  if (taunting.length === 0 && !isDragonBossEnemy(e)) {
     const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== target);
     if (coverer) {
       coveredFrom = target;

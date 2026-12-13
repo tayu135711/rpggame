@@ -1665,7 +1665,9 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ケガ二マン':         { role: 'heal', name: 'ケガ二マンの手当て', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
   'うに大王':           { role: 'heal', name: 'うに大王の恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   '冷凍庫の番人':       { role: 'heal', name: '冷凍庫の恵み', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
-  'ギョロリ大王':       { role: 'heal', name: 'ギョロリの潮騒', healPct: 0.34, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
+  // 2026/12/13 変更(ユーザー指示): 捕獲できるボスにもう1体まねる。回復系ボス
+  // (うに大王・冷凍庫の番人等)と重なっていたギョロリ大王をまねる役に差し替え。
+  'ギョロリ大王':       { role: 'attack', name: 'うらみのまねっこ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
   'カニ衛兵隊長・弐':   { role: 'heal', name: '衛兵の手当て', healPct: 0.36, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   '大あくびフランスパン将軍': { role: 'attack', name: '大あくびの大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。18%の確率で こんらんさせることもある' },
   '龍のひげ飴の精':     { role: 'attack', name: '龍のひげ飴・大渦', chargeMult: 1.8, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '1ターンためて、てき全員に 大ダメージ' },

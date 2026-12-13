@@ -1643,8 +1643,15 @@ textarea,
 .stat-change-title { font-size: 15px; font-weight: 900; color: var(--plum); margin-bottom: 7px; }
 .stat-change-row { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; font-size: 12px; font-weight: 800; text-align: right; }
 .stat-change-row span { text-align: left; }.stat-change-row b { color: var(--c-gray-700); }.stat-change-row i { font-style: normal; color: var(--plum); }.stat-change-row strong { color: var(--red); font-size: 14px; }.stat-change-row em { font-style: normal; color: var(--c-green-700); }
-.battle-resource-callout { top: 33%; min-width: 230px; }
-.battle-resource-callout strong, .battle-resource-callout span { display: block; }.battle-resource-callout strong { font-size: 22px; }.battle-resource-callout span { margin-top: 4px; font-weight: 800; }.battle-resource-callout.heal { color: var(--c-green-700); border-color: var(--c-green-400c); background: var(--c-green-50); }.battle-resource-callout.revive { color: var(--c-orange-600); border-color: var(--c-amber-400c); background: var(--c-amber-50b); }.battle-resource-callout.mp { color: var(--water); border-color: var(--c-violet-500); background: var(--c-gray-100); }
+/* 2026/12/13 変更(実機指摘): 画面中央(33%)から左端(メニュー・ボーナス表示の下)へ移し小さくした。
+   同じ内容は下部の行動ステータスと回復ポップアップにも出る。 */
+.battle-resource-callout { top: 132px; left: 12px; min-width: 0; width: max-content; max-width: min(300px, 80vw); padding: 8px 12px; background: rgba(255,252,231,.94); transform: translate(0, -16px) scale(.9); }
+.battle-resource-callout.show { transform: translate(0, 0) scale(1); animation: battle-callout-enter .32s cubic-bezier(.2,1.4,.4,1) forwards; }
+@keyframes battle-callout-enter { 0% { opacity: 0; transform: translate(0,-16px) scale(.9); } 100% { opacity: 1; transform: translate(0,0) scale(1); } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .battle-resource-callout { top: 112px; left: 8px; }
+}
+.battle-resource-callout strong, .battle-resource-callout span { display: block; }.battle-resource-callout strong { font-size: 19px; }.battle-resource-callout span { margin-top: 3px; font-size: 13px; font-weight: 800; }.battle-resource-callout.heal { color: var(--c-green-700); border-color: var(--c-green-400c); background: var(--c-green-50); }.battle-resource-callout.revive { color: var(--c-orange-600); border-color: var(--c-amber-400c); background: var(--c-amber-50b); }.battle-resource-callout.mp { color: var(--water); border-color: var(--c-violet-500); background: var(--c-gray-100); }
 @keyframes stat-card-enter { 0% { opacity: 0; transform: translate(-50%,-16px) scale(.9); } 100% { opacity: 1; transform: translate(-50%,0) scale(1); } }
 
 #battle-title {
@@ -2940,7 +2947,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
    会話ボックスとは別物で、航行を止めずに下部中央へ短く出す。 */
 #sailing-hero-line {
   position: absolute;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
+  /* 2026/12/13 変更: トースト(bottom:24px)と重なって警告が隠れるため上へ逃がす */
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 104px);
   left: 50%;
   transform: translateX(-50%);
   align-items: center;
@@ -5140,7 +5148,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
    直前のセリフを隠さず、その下に問いかけと選択肢ボタンを積む。ボタンは .btn の
    min-height:44px をそのまま使い、スマホ横持ちでも押しやすい大きさを保つ。 */
 #dialogue-box.choice-open {
-  max-height: calc(100dvh - 48px);
+  /* 2026/12/13 実機指摘: 選択肢は画面中央のダイアログに見えないよう、画面下の会話ボックス内に収める */
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-height: min(46dvh, calc(100dvh - 48px));
   overflow-y: auto;
 }
 #dialogue-choice-area {
@@ -5162,7 +5172,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 #dialogue-choice-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 .dialogue-choice-btn {
@@ -6162,28 +6172,46 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   display: none;
 }
 
+/* 2026/12/13 刷新: 部位ボタンはプレビューへの重ね置きをやめ、
+   「① 部位を選ぶ」のタブとして右欄に並べる */
+.ship-step-title {
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--c-brown-900b);
+}
+
 #ship-parts-slots {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 .ship-slot-btn {
-  position: absolute;
-  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  min-width: 76px;
-  min-height: 46px;
+  min-height: 48px;
   padding: 5px 8px;
   border: 2px solid var(--ink);
   border-radius: 12px;
-  background: rgba(255, 250, 240, 0.94);
+  background: var(--paper);
   color: var(--ink);
   box-shadow: 2px 2px 0 rgba(60, 40, 20, 0.25);
   cursor: pointer;
+}
+
+#ship-parts-preview-label {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--c-brown-900b);
+  background: rgba(255, 250, 240, 0.9);
+  border-radius: 999px;
+  padding: 2px 10px;
+  pointer-events: none;
 }
 
 .ship-slot-btn.is-selected {
@@ -6209,13 +6237,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   white-space: nowrap;
 }
 
-/* スロット位置は船の部位に対応させる (船首は画面左寄り)。
-   旗スロットはマスト頂上の旗そのものを隠さないよう左上に置く */
-.ship-slot-btn.slot-flag { top: 6px; left: 6px; }
-.ship-slot-btn.slot-sail { top: 15%; right: 6px; }
-.ship-slot-btn.slot-figurehead { top: 36%; left: 6px; }
-.ship-slot-btn.slot-cannon { top: 52%; right: 6px; }
-.ship-slot-btn.slot-hull { bottom: 6px; left: 50%; transform: translateX(-50%); }
 
 #ship-parts-side {
   display: flex;
@@ -6317,7 +6338,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   #ship-parts-box { padding: 10px 14px; }
   #ship-parts-main { grid-template-columns: minmax(0, 1fr) 190px; gap: 8px; }
   #ship-parts-stage { min-height: 190px; max-height: 52vh; }
-  .ship-slot-btn { min-width: 64px; padding: 4px 6px; }
+  .ship-slot-btn { min-height: 42px; padding: 4px 6px; }
   .ship-slot-current { max-width: 84px; }
   .ship-perf-row { padding: 2px 0; }
   .ship-comment-text { font-size: 12px; }
@@ -8881,7 +8902,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .damage-popup {
   position: absolute;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 36px;
+  font-size: 30px;
   font-weight: 900;
   color: var(--white);
   text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
@@ -8891,13 +8912,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 .damage-popup.big {
-  font-size: 48px;
+  font-size: 40px;
   color: var(--c-amber-200b);
 }
 
 /* 連携攻撃で敵の弱点をついたときの「弱点！」表示(ダメージ数字と同じ演出表示) */
 .damage-popup.weak {
-  font-size: 44px;
+  font-size: 38px;
   color: var(--c-amber-200b);
   text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink),
                0 0 12px var(--c-orange-400b);
@@ -8906,7 +8927,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 /* 全体攻撃: 対象キャラの頭上に個別値を置き、中央の合計表示と区別する */
 .damage-popup.area-target {
-  font-size: 36px;
+  font-size: 30px;
   z-index: 2;
   animation: area-target-float 1.1s ease-out forwards;
 }
@@ -8915,7 +8936,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    数字が並ぶだけでは誰が何ダメージ受けたか追いにくかったため、名前を小さく上に付ける */
 .damage-popup-label {
   display: block;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 900;
   line-height: 1.1;
   text-align: center;
@@ -8935,12 +8956,12 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 .damage-popup.heal {
   color: var(--c-green-200);
-  font-size: 30px;
+  font-size: 26px;
 }
 
 /* 2026/08/14 追加: ボス必殺技の会心の一撃(クリティカル)専用スタイル */
 .damage-popup.crit {
-  font-size: 56px;
+  font-size: 46px;
   color: var(--c-red-500);
   text-shadow: 2px 2px 0 var(--c-red-950), -1px -1px 0 var(--c-red-950), 1px -1px 0 var(--c-red-950), -1px 1px 0 var(--c-red-950),
                0 0 14px var(--c-orange-400b);
@@ -8955,13 +8976,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 /* 2026/12/09 追加(迫力): 弱点をついたダメージ数字そのものの区別。
    大きく・橙色で光らせ、会心と重なったときは会心の赤を優先する */
 .damage-popup.big.weak {
-  font-size: 52px;
+  font-size: 44px;
   color: var(--c-orange-400b);
   text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink),
                0 0 16px var(--c-orange-400b);
 }
 .damage-popup.crit.weak {
-  font-size: 60px;
+  font-size: 50px;
   color: var(--c-red-500);
 }
 
@@ -9110,53 +9131,66 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 /* ==================================================   演出: とくぎ技名バナー (2026/07/28 追加)
    使用属性の色をアクセントにした斜体の技名テロップが
-   画面を横切るように出て、少し止まってから抜けていく。
+   少し止まってから抜けていく。
+   2026/12/13 変更(実機指摘「真ん中の文字で敵が見えない」): 画面中央(38%)から
+   戦闘ステージの下端(字幕の位置)へ移し、文字も小さくした。中心は右下の
+   コマンド群を避けた空きの真ん中(下部バーの逃げ場302pxと同じ考え方)。
+   技名は下部の行動ステータスにも出るので、情報は消えていない。
 ========================================================= */
 #skill-banner {
   --skill-color: var(--c-amber-200b);
   position: absolute;
-  top: 38%;
-  left: 50%;
-  transform: translate(-50%, -50%) skewX(-8deg) scaleX(0.4);
+  bottom: 60px;
+  left: calc((100% - 302px) / 2);
+  transform: translate(-50%, 50%) skewX(-8deg) scaleX(0.4);
   opacity: 0;
   pointer-events: none;
   z-index: 40;
   white-space: nowrap;
+  max-width: calc(100% - 318px);
 }
 #skill-banner span {
   display: inline-block;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 30px;
-  padding: 8px 28px;
+  font-size: clamp(19px, 3.2vw, 25px);
+  padding: 5px 20px;
   color: var(--white);
   /* 2026/12/07: 技の色が明るくても白文字が4.5:1を超えるよう、地を黒寄りに落とす (明るい黄でも約4.9:1) */
   background: linear-gradient(100deg, color-mix(in srgb, var(--skill-color) 45%, rgb(0,0,0)), color-mix(in srgb, var(--skill-color) 50%, rgb(0,0,0)) 50%, color-mix(in srgb, var(--skill-color) 45%, rgb(0,0,0)));
   border: 3px solid var(--ink);
   box-shadow: 4px 4px 0 rgba(0,0,0,0.35), 0 0 22px var(--skill-color);
   letter-spacing: 1px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #skill-banner.show {
   animation: skill-banner-pop 0.85s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
 @keyframes skill-banner-pop {
-  0%   { transform: translate(-50%, -50%) skewX(-8deg) scaleX(0.2); opacity: 0; }
-  18%  { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1.06); opacity: 1; }
-  28%  { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1); opacity: 1; }
-  78%  { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1); opacity: 1; }
-  100% { transform: translate(-50%, -50%) skewX(-8deg) scaleX(1) translateX(60px); opacity: 0; }
+  0%   { transform: translate(-50%, 50%) skewX(-8deg) scaleX(0.2); opacity: 0; }
+  18%  { transform: translate(-50%, 50%) skewX(-8deg) scaleX(1.06); opacity: 1; }
+  28%  { transform: translate(-50%, 50%) skewX(-8deg) scaleX(1); opacity: 1; }
+  78%  { transform: translate(-50%, 50%) skewX(-8deg) scaleX(1); opacity: 1; }
+  100% { transform: translate(-50%, 50%) skewX(-8deg) scaleX(1) translateX(60px); opacity: 0; }
 }
 
-/* ==================================================   演出: 技の結果の中央テキスト (2026/12/02 追加・戦闘の刷新B)
-   電波人間風に、技名バナー(#skill-banner)が「技名」を出すのに対し、
-   こちらは「結果」(ダメージ・回復・デバフなど)を画面中央に大きく出す。
-   バナーの下(48%)に置き、1.2秒でフェードアウトする。種類ごとに色を変える。
+/* ==================================================   演出: 技の結果テキスト (2026/12/02 追加・戦闘の刷新B)
+   技名バナー(#skill-banner)が「技名」を出すのに対し、こちらは「結果」
+   (ダメージ・回復・デバフなど)を出す。種類ごとに色を変える。
+   2026/12/13 変更(実機指摘「『からみつかれて うごけない！』が画面真ん中に出て
+   肝心の敵が見えない」): 画面中央(48%・最大38px)から、戦闘ステージの下端
+   (行動ステータス行のすぐ上・字幕の位置)へ移し、文字を小さくした。
+   同じ文は下部の行動ステータスにも残るので、読む場所は二重にある。
+   中心は右下のコマンド群を避けた空きの真ん中に寄せる。
 ========================================================= */
 #battle-result-display {
   position: absolute;
-  top: 48%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  max-width: 92vw;
+  bottom: 10px;
+  left: calc((100% - 302px) / 2);
+  transform: translate(-50%, 0);
+  width: max-content;
+  max-width: min(700px, calc(100% - 318px));
   opacity: 0;
   pointer-events: none;
   z-index: 42; /* skill-banner(40)・skill-cutin(41)より前面。結果が隠れないように */
@@ -9165,37 +9199,47 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #battle-result-display span {
   display: inline-block;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: clamp(24px, 5.5vw, 32px);
+  font-size: clamp(16px, 2.5vw, 21px);
   line-height: 1.3;
-  padding: 6px 20px;
+  padding: 4px 16px;
   color: var(--white);
-  background: rgba(15, 10, 15, 0.55);
+  background: rgba(15, 10, 15, 0.72);
   border: 2px solid rgba(255, 255, 255, 0.75);
   border-radius: 999px;
   text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
 }
 #battle-result-display[data-kind="damage"] span { color: var(--white); border-color: rgba(255, 255, 255, 0.75); }
-#battle-result-display[data-kind="crit"] span { font-size: clamp(28px, 6.5vw, 38px); color: var(--c-amber-200c); border-color: var(--c-amber-200c); }
+#battle-result-display[data-kind="crit"] span { font-size: clamp(19px, 3vw, 25px); color: var(--c-amber-200c); border-color: var(--c-amber-200c); }
 #battle-result-display[data-kind="heal"] span { color: var(--c-green-300); border-color: var(--c-green-300); }
 #battle-result-display[data-kind="buff"] span { color: var(--c-blue-300); border-color: var(--c-blue-300); }
 #battle-result-display[data-kind="debuff"] span { color: var(--c-amber-200b); border-color: var(--c-amber-200b); }
 #battle-result-display[data-kind="status"] span { color: var(--c-purple-300); border-color: var(--c-purple-300); }
 #battle-result-display[data-kind="faint"] span { color: var(--c-red-400); border-color: var(--c-red-400); }
-#battle-result-display[data-kind="bossline"] span { font-size: clamp(28px, 6.5vw, 38px); color: var(--c-red-500); border-color: var(--c-red-500); }
+#battle-result-display[data-kind="bossline"] span { font-size: clamp(19px, 3vw, 25px); color: var(--c-red-500); border-color: var(--c-red-500); }
 #battle-result-display.show {
-  animation: battle-result-pop 1.2s ease-out forwards;
+  animation: battle-result-pop 1.15s ease-out forwards;
 }
 /* 2026/12/03 追加(dw): 第2形態のセリフ(bossline)だけ 2.5秒表示する(読む時間を確保する)。 */
 #battle-result-display[data-kind="bossline"].show {
   animation-duration: 2.5s;
 }
 @keyframes battle-result-pop {
-  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
-  10%  { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
-  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  75%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+  0%   { opacity: 0; transform: translate(-50%, 8px) scale(0.92); }
+  12%  { opacity: 1; transform: translate(-50%, 0) scale(1.03); }
+  20%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  78%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 0) scale(1); }
+}
+/* スマホ横持ち: コマンド群の逃げ場は246px(下部バーの指定と合わせる) */
+@media (orientation: landscape) and (max-height: 520px) {
+  #skill-banner { left: calc((100% - 246px) / 2); max-width: calc(100% - 262px); bottom: 54px; }
+  #battle-result-display { left: calc((100% - 246px) / 2); max-width: calc(100% - 262px); bottom: 8px; }
+}
+/* 縦持ち(コマンド群がフロー内にある)では画面中央寄せに戻す */
+@media (max-width: 700px) and (orientation: portrait) {
+  #skill-banner { left: 50%; max-width: 94vw; }
+  #battle-result-display { left: 50%; max-width: 94vw; }
 }
 
 /* ==================================================   演出: 必殺技カットイン (2026/09 追加)
@@ -9205,14 +9249,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    skewさせ、顔アイコン・技名テキストは水平のまま乗せることで、
    斜めの勢いは出しつつ絵と文字は歪ませない構成にしている。
 ========================================================= */
+/* 2026/12/13 変更(実機指摘「真ん中の文字で敵が見えない」): 帯を画面中央(54%・
+   大きい版は高さ208px)から戦闘ステージの下端へ移し、高さと顔・技名を小さくした。
+   幅は右下のコマンド群を避けた空きまでにし、ため・顔アップの動きが見える形にする。
+   大きい版の表示は2秒→1.6秒(攻撃モーションが始まる頃に帯が抜ける。JS側も合わせる)。 */
 #skill-cutin {
   --skill-color: var(--c-amber-200b);
   position: absolute;
-  top: 54%;
+  bottom: 12px;
   left: 0;
-  width: 100%;
-  height: 116px;
-  transform: translateY(-50%);
+  width: calc(100% - 302px);
+  height: 92px;
   opacity: 0;
   display: none;
   pointer-events: none;
@@ -9234,8 +9281,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   position: absolute;
   top: 50%;
   left: 6%;
-  width: 108px;
-  height: 108px;
+  width: 84px;
+  height: 84px;
   transform: translate(-160%, -50%);
   border-radius: 50%;
   border: 4px solid var(--white);
@@ -9247,7 +9294,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #skill-cutin-name {
   position: absolute;
   top: 50%;
-  left: 22%;
+  left: 24%;
   transform: translate(-140%, -50%);
   white-space: nowrap;
 }
@@ -9255,15 +9302,15 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #skill-cutin-who {
   position: absolute;
   top: 50%;
-  left: 22%;
+  left: 24%;
   transform: translate(-140%, -50%);
-  margin-top: -36px;
+  margin-top: -30px;
   white-space: nowrap;
 }
 #skill-cutin-who-text {
   display: inline-block;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--white);
   letter-spacing: 2px;
@@ -9273,7 +9320,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #skill-cutin-name-text {
   display: inline-block;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 900;
   color: var(--white);
   letter-spacing: 1px;
@@ -9298,24 +9345,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 /* ボス必殺技(executeBossUltimateSkill)用の一回り大きい・少し長めのバリエーション */
 /* 2026/12/03 変更(dw): しっかり版。顔 132px→200px、技名 32px→40px、表示 1.35秒→2秒、帯は画面いっぱい */
+/* 2026/12/13 変更(実機指摘): 帯を下端へ移した上で、高さ208px→最大150px・顔200px→最大140px・
+   技名40px→最大32px・表示2秒→1.6秒に縮めた。スマホ横持ちでは vh でさらに小さくなる。 */
 #skill-cutin.big {
-  height: 208px;
+  height: clamp(104px, 24vh, 150px);
 }
 #skill-cutin.big #skill-cutin-art {
-  width: 200px;
-  height: 200px;
+  width: clamp(88px, 20vh, 140px);
+  height: clamp(88px, 20vh, 140px);
 }
 #skill-cutin.big #skill-cutin-name-text {
-  font-size: 40px;
+  font-size: clamp(24px, 4.2vh, 32px);
 }
 #skill-cutin.big #skill-cutin-who-text {
-  font-size: 20px;
+  font-size: clamp(14px, 2.4vh, 17px);
 }
 #skill-cutin.big #skill-cutin-who {
-  margin-top: -48px;
+  margin-top: -40px;
 }
 #skill-cutin.big.show {
-  animation-duration: 2s;
+  animation-duration: 1.6s;
 }
 #skill-cutin.big.show #skill-cutin-bar,
 #skill-cutin.big.show #skill-cutin-art,
@@ -9338,7 +9387,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #skill-cutin.boss #skill-cutin-name,
 #skill-cutin.boss #skill-cutin-who {
   left: auto;
-  right: 22%;
+  right: 24%;
   transform: translate(140%, -50%);
   text-align: right;
 }
@@ -9363,6 +9412,19 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 #skill-cutin.boss.phase2 #skill-cutin-bar {
   background: linear-gradient(260deg, var(--c-red-900), var(--c-amber-300) 55%, var(--c-red-600) 85%);
+}
+/* スマホ横持ち: コマンド群の逃げ場246pxに合わせる。縦持ちは全幅 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #skill-cutin { width: calc(100% - 246px); bottom: 8px; height: 64px; }
+  #skill-cutin-art { width: 56px; height: 56px; }
+  #skill-cutin-name-text { font-size: 18px; }
+  #skill-cutin.big { height: 80px; }
+  #skill-cutin.big #skill-cutin-art { width: 72px; height: 72px; }
+  #skill-cutin.big #skill-cutin-name-text { font-size: 22px; }
+  #skill-cutin.big #skill-cutin-who { margin-top: -28px; }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  #skill-cutin { width: 100%; }
 }
 
 /* ==================================================   演出: トレーナー戦の開始演出 (2026/12/07 追加)
@@ -9526,16 +9588,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 /* ==================================================   演出: 会心の一撃カットインスタンプ (2026/09 追加)
 ========================================================= */
+/* 2026/12/13 変更(実機指摘): 画面上部中央(30%)から下端の字幕位置の上へ移し小さくした */
 #crit-stamp {
   position: absolute;
-  top: 30%;
-  left: 50%;
-  transform: translate(-50%, -50%) scale(0.3) rotate(-8deg);
+  bottom: 116px;
+  left: calc((100% - 302px) / 2);
+  transform: translate(-50%, 50%) scale(0.3) rotate(-8deg);
   opacity: 0;
   pointer-events: none;
   z-index: 42;
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 34px;
+  font-size: clamp(22px, 3.6vw, 28px);
   font-weight: 900;
   color: var(--white);
   letter-spacing: 1px;
@@ -9547,11 +9610,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   animation: crit-stamp-pop 0.55s cubic-bezier(0.15, 0.9, 0.25, 1.3) forwards;
 }
 @keyframes crit-stamp-pop {
-  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(-14deg); }
-  30%  { opacity: 1; transform: translate(-50%, -50%) scale(1.25) rotate(-6deg); }
-  50%  { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-8deg); }
-  80%  { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-8deg); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.85) rotate(-8deg); }
+  0%   { opacity: 0; transform: translate(-50%, 50%) scale(0.2) rotate(-14deg); }
+  30%  { opacity: 1; transform: translate(-50%, 50%) scale(1.25) rotate(-6deg); }
+  50%  { opacity: 1; transform: translate(-50%, 50%) scale(1) rotate(-8deg); }
+  80%  { opacity: 1; transform: translate(-50%, 50%) scale(1) rotate(-8deg); }
+  100% { opacity: 0; transform: translate(-50%, 50%) scale(0.85) rotate(-8deg); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #crit-stamp { left: calc((100% - 246px) / 2); bottom: 104px; }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  #crit-stamp { left: 50%; }
 }
 
 /* ==================================================   演出: ステージクリアバナー (2026/10/07 追加)
@@ -11966,31 +12035,32 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .battle-nutrition-slots { margin-top: 3px; color: var(--cream); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .battle-nutrition-next { margin-top: 3px; color: var(--white); font-size: var(--fs-xs); }
 
+/* 2026/12/13 変更(実機指摘): 画面中央(34%)から左端(メニュー・ボーナス表示の下)へ移し小さくした */
 #balanced-nutrition-burst {
   position: absolute;
-  left: 50%;
-  top: 34%;
+  left: 12px;
+  top: 132px;
   z-index: var(--z-hud);
-  width: min(300px, 74vw);
-  padding: 10px 14px;
+  width: min(260px, 42vw);
+  padding: 7px 10px;
   border: 2px solid var(--c-amber-100);
   border-radius: 13px;
   background: rgba(70, 45, 11, .9);
   color: var(--c-amber-50b);
   text-align: center;
   opacity: 0;
-  transform: translate(-50%, 8px) scale(.86);
+  transform: translate(0, 8px) scale(.86);
   box-shadow: 0 0 18px rgba(255, 211, 78, .5), inset 0 0 12px rgba(255, 239, 161, .18);
   pointer-events: none;
   transition: opacity .18s ease-out, transform .22s cubic-bezier(.2, 1.3, .4, 1), filter .3s ease;
 }
-#balanced-nutrition-burst.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-#balanced-nutrition-burst.shatter { opacity: 0; transform: translate(-50%, -12px) scale(1.08); filter: blur(1px); }
-#balanced-nutrition-burst strong { display: block; font-size: clamp(17px, 4vw, 27px); letter-spacing: .06em; }
+#balanced-nutrition-burst.show { opacity: 1; transform: translate(0, 0) scale(1); }
+#balanced-nutrition-burst.shatter { opacity: 0; transform: translate(0, -12px) scale(1.08); filter: blur(1px); }
+#balanced-nutrition-burst strong { display: block; font-size: clamp(16px, 3vw, 22px); letter-spacing: .06em; }
 #balanced-nutrition-burst small { display: block; margin-top: 4px; font-size: var(--fs-xs); }
 .balanced-nutrition-slots { display: flex; justify-content: center; gap: 7px; margin-top: 7px; }
 /* 2026/12/07: 光属性色 (--light) の地に白文字だと約3.8:1だったため、地を暗い琥珀色へ */
-.balanced-nutrition-slots span { display: grid; place-items: center; width: 25px; height: 25px; border: 2px solid var(--c-amber-50b); border-radius: 6px; background: rgb(146, 98, 0); color: var(--white); font-size: var(--fs-xs); font-weight: 900; }
+.balanced-nutrition-slots span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--c-amber-50b); border-radius: 6px; background: rgb(146, 98, 0); color: var(--white); font-size: var(--fs-xs); font-weight: 900; }
 
 /* ボックスの一覧は顔と状態・操作を優先し、数値はステータス画面へ集約する */
 .denpa-tab-box .denpa-detail-stats { display: none; }
@@ -12005,7 +12075,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   body #battle-nutrition-feedback .battle-nutrition-slots { margin-top: 3px; gap: 3px; }
   #battle-nutrition-feedback .nutrition-allout-wrap { margin: 3px 0 1px; }
   .battle-nutrition-slots { font-size: var(--fs-xs); }
-  #balanced-nutrition-burst { top: 30%; }
+  #balanced-nutrition-burst { top: 112px; left: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12280,32 +12350,38 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 
 
-/* ボスのセリフ (2026/10/23 追加): ボスが技を出すとき、画面上(14%)にふきだしで台詞を出す。
-   技名バナー(38%)・カットイン(54%)より上なので重ならない。クリックは素通り(pointer-events:none) */
+/* ボスのセリフ (2026/10/23 追加): ボスが技を出すとき、ふきだしで台詞を出す。
+   クリックは素通り(pointer-events:none)。
+   2026/12/13 変更(実機指摘「セリフと攻撃モーションが被る」): 画面上部中央(14%・
+   最大560px・20px)では敵の頭・HPゲージと重なっていたため、左端(メニュー・
+   ボーナス表示の下)へ移し、幅と文字を小さくした。攻撃の動きは中央で見える。
+   同日再変更(実機指摘「これ左すぎますせんか？」): 左端はボスから離れすぎて
+   見えたため、少し中央寄り(左15vw・上96px。HPゲージの下・ボスの左上)へ移した。
+   敵・味方のモデルとは重ならない位置を実測で確認済み。 */
 #boss-speech {
   position: absolute;
-  top: 14%;
-  left: 50%;
-  transform: translate(-50%, 10px) scale(0.92);
-  max-width: min(560px, 88vw);
-  padding: 10px 20px 12px;
+  top: 96px;
+  left: clamp(80px, 15vw, 220px);
+  transform: translate(0, 10px) scale(0.92);
+  max-width: min(340px, 42vw);
+  padding: 8px 14px 10px;
   background: var(--c-gray-50);
   color: var(--c-brown-950);
   border: 3px solid var(--c-brown-950);
   border-radius: 18px;
   box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
   font-family: 'Mochiy Pop One', sans-serif;
-  text-align: center;
+  text-align: left;
   opacity: 0;
   pointer-events: none;
   z-index: 42; /* skill-cutin(41)より前面 */
   transition: opacity 0.16s ease-out, transform 0.16s ease-out;
 }
-#boss-speech.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-#boss-speech::after { /* ふきだしのしっぽ(下向き) */
+#boss-speech.show { opacity: 1; transform: translate(0, 0) scale(1); }
+#boss-speech::after { /* ふきだしのしっぽ(右下向き。ボスは画面中央にいる) */
   content: '';
   position: absolute;
-  left: 50%;
+  left: 78%;
   bottom: -14px;
   width: 0;
   height: 0;
@@ -12315,25 +12391,30 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-top: 14px solid var(--c-brown-950);
 }
 .boss-speech-name { display: block; margin-bottom: 2px; font-size: 12px; letter-spacing: 0.08em; color: var(--c-red-700); }
-.boss-speech-text { display: block; font-size: 20px; line-height: 1.45; }
+.boss-speech-text { display: block; font-size: 17px; line-height: 1.45; }
 @media (max-width: 700px) {
-  #boss-speech { padding: 8px 14px 10px; }
-  .boss-speech-text { font-size: 16px; }
+  #boss-speech { padding: 7px 12px 9px; }
+  .boss-speech-text { font-size: 15px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  /* スマホ横持ちも左端(top:112px / left:8px / 最大300px)から少し中央寄りへ。
+     幅を260pxに絞ることで、長文でも敵モデルとの重なりが増えない形にした */
+  #boss-speech { top: 100px; left: 36px; max-width: min(260px, 42vw); }
 }
 
-/* 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間はボスのHPゲージを隠し、
-   ふきだしを上へ寄せて、帯・ふきだし・ゲージが画面上部で重ならないようにする */
+/* 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間はボスのHPゲージを隠す。
+   2026/12/13 変更: ふきだしは定位置のまま(帯は下端・ゲージは上部中央のため重ならない) */
 #battle-overlay.cutin-showing #enemy-hp-float {
   opacity: 0;
   pointer-events: none;
 }
 #battle-overlay.cutin-showing #boss-speech {
-  top: 8%;
+  top: 96px;
 }
-@media (max-height: 480px) {
+@media (max-height: 520px) {
   #battle-overlay.cutin-showing #boss-speech {
-    top: 4%;
-    max-width: 76vw;
+    top: 100px;
+    max-width: min(260px, 42vw);
     padding: 6px 12px 8px;
   }
   #battle-overlay.cutin-showing .boss-speech-text { font-size: 15px; }

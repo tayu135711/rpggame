@@ -2152,8 +2152,22 @@ function openIslandOverlay() {
       storyFlags[`welcomed_stage${highest}`] = true;
       if (typeof saveGame === 'function') saveGame(false);
       // 2026/12/10 変更(実機指摘): 返事の選択肢は流れを止めるだけなので外し、セリフだけにした
+      // 2026/12/13 追加(ユーザー要望): クリアした島の振り返りと、次の島への案内を短く添える
+      const stages: any[] = (typeof window !== 'undefined' && Array.isArray((window as any).STAGES)) ? (window as any).STAGES : [];
+      const clearedName = (stages.find((st: any) => st && st.no === highest) || {}).name || '';
+      const nextName = (stages.find((st: any) => st && st.no === highest + 1) || {}).name || '';
+      const reflections = [
+        clearedName ? `${clearedName}、大変だったでしょう。よく帰ってきてくれたわ。` : '大変だったでしょう。よく帰ってきてくれたわ。',
+        clearedName ? `${clearedName}の冒険、おつかれさま。みんなの顔が、少し頼もしくなった気がするわ。` : '冒険、おつかれさま。',
+        clearedName ? `${clearedName}で見たもの、忘れないでね。きっと次で役に立つわ。` : '見たもの、忘れないでね。',
+      ];
       showDialogue([
         { name: 'スイートポテト', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
+        { name: 'スイートポテト', text: reflections[highest % reflections.length] },
+        // タケオが島にもパーティにもいない間は、タケオのセリフを出さない(不整合防止)
+        ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))
+          ? [{ name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' }]
+          : (nextName ? [{ name: 'スイートポテト', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
       ]);
     } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
   }, 900);

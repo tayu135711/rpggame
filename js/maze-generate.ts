@@ -5283,15 +5283,21 @@ function addSafePropObstacles(candidates: PropObstacleCandidate[], keyPoints: Ma
 window.addSafePropObstacles = addSafePropObstacles;
 
 /**
- * ステージ1〜13の迷路装飾を、通行可能性を確認してから当たり判定へ登録する。
+ * 迷路装飾を、通行可能性を確認してから当たり判定へ登録する。
  * setupMazeFloorから遅延実行し、各ステージが敵・宝箱・ボス門を配置し終えた後に評価する。
+ * 2026/12/13 変更(宝箱と同じ系統の点検): 従来はステージ1〜13の探索中だけだったため、
+ * ステージ14以降・イベント・無限の島・ボスの間の松明と飾りが通り抜けられた。
+ * 到達可能性の確認機構(addSafePropObstacles)が詰みを守るため、全ステージ・
+ * ボスの間でも同じ確認を通して登録する。
  */
 function scheduleSafeStagePropObstacles(): void {
   const generation = mazeSceneGeneration;
   const stageNo = currentStageNo;
-  if (stageNo < 1 || stageNo > 13 || currentMapMode !== 'stage') return;
+  const mapMode = currentMapMode;
+  if (typeof stageNo !== 'number' || stageNo < 1) return;
+  if (mapMode !== 'stage' && mapMode !== 'bossArena') return;
   setTimeout(() => {
-    if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== 'stage') return;
+    if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== mapMode) return;
     const candidates: { x: number; z: number; r: number }[] = [];
     // 2026/12/11 修正(実機報告): 松明は torches 側に登録されるため、候補の走査に含める
     const torchList: any[] = (typeof torches !== 'undefined' && Array.isArray(torches)) ? torches : [];
@@ -5393,6 +5399,54 @@ const CHEST_RARITY_COLORS: Record<ChestRarity, { trim: number; wood: number; mar
   bossGold: { trim: 0xffd447, wood: 0xb87818, marker: 0xffb020, emissive: 0x4a2600, emissiveIntensity: 0.5 },
 };
 
+/**
+ * 宝箱の当たり判定 (2026/12/13 追加・実機指示): 宝箱を通り抜けられない形にする。
+ * 見た目は幅1.48×奥行き1.0。丸型障害物(obstacles)で半径0.62にすると、
+ * 主人公の半径0.5と合わせて中心まで1.12までしか近づけない。
+ * 開ける判定は中心距離1.4未満(main.ts)なので、正面・横どちらからでも
+ * 開けられる距離に立てる。開けたらメッシュが消えるため判定も外す
+ * (openChest)。飾り宝箱(ステージ1の空っぽ宝箱・101の船長の宝箱)は
+ * 開けても残るので判定も残す。
+ */
+const CHEST_OBSTACLE_R = 0.62;
+/**
+ * 置物の判定半径を、壁や他の丸障害物との間に細い隙間(通行幅0以上0.5未満)が
+ * できない大きさへ縮める (2026/12/13 追加)。隠し部屋の中央や家の隅の宝箱は
+ * 壁に近く、そのままの半径だと隙間の先のくぼみに入り込んで出られなくなる
+ * ポケットができる(test_flow_pockets / test_movement_invariant で確定)。
+ * 縮めるのは隙間が0.5以上になる分だけで、開けられる距離は保たれる。
+ */
+function fitPropObstacleRadius(x: number, z: number, r: number): number {
+  let fitted = r;
+  const walls = (typeof mazeWallColliders !== 'undefined' && Array.isArray(mazeWallColliders)) ? mazeWallColliders : [];
+  for (const w of walls) {
+    const dx = x - Math.max(w.minX, Math.min(x, w.maxX));
+    const dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
+    const passage = Math.hypot(dx, dz) - (fitted + 0.5) - 0.4;
+    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+  }
+  const others = (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) ? obstacles : [];
+  for (const o of others) {
+    const passage = Math.hypot(x - o.x, z - o.z) - (fitted + 0.5) - (o.r + 0.5);
+    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+  }
+  return fitted;
+}
+function addChestObstacle(x: number, z: number): any {
+  const obstacle = { x, z, r: fitPropObstacleRadius(x, z, CHEST_OBSTACLE_R) };
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push(obstacle);
+  return obstacle;
+}
+if (typeof window !== 'undefined') (window as any).addChestObstacle = addChestObstacle;
+function removeChestObstacle(chest: MazeChest): void {
+  if (!chest || !chest.obstacle) return;
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+    const idx = obstacles.indexOf(chest.obstacle);
+    if (idx >= 0) obstacles.splice(idx, 1);
+  }
+  chest.obstacle = undefined;
+}
+
 function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): boolean {
   // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
   // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
@@ -5429,7 +5483,7 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   marker.position.y = 1.8;
   mesh.add(marker);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
-  chests.push({ mesh, opened: false, isGolden: rarity === 'gold' || rarity === 'bossGold', rarity, isFirstClearReward, id, isMimic: false, isBossReward });
+  chests.push({ mesh, opened: false, isGolden: rarity === 'gold' || rarity === 'bossGold', rarity, isFirstClearReward, id, isMimic: false, isBossReward, obstacle: addChestObstacle(x, z) });
   return true;
 }
 
@@ -5452,7 +5506,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
   marker.position.y = 1.8;
   mesh.add(marker);
-  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isBossReward: false });
+  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
 }
 
 /**
@@ -5470,7 +5524,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
   marker.position.y = 1.8;
   mesh.add(marker);
-  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isSillyMimic: true, isBossReward: false });
+  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isSillyMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
 }
 
 /* ---------------------------------------------------------
@@ -6466,6 +6520,9 @@ window.getBossShipPartDrop = getBossShipPartDrop;
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
+  // 2026/12/13 追加: 開けたら宝箱のメッシュが消える(ミミックは姿が変わる)ため、
+  // 当たり判定もここで外す。見えない壁を残さない。
+  removeChestObstacle(chest);
   const chestGeneration = mazeSceneGeneration;
   if (chest.isMimic) {
     if (chest.id) {
@@ -7753,7 +7810,7 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   const baseColors: Record<number, number> = {
     1: 0xffb36b, 2: 0xe8c58a, 3: 0xf05c74, 4: 0x4fa8bd, 5: 0x9be8ff,
     6: 0x4a9eb4, 7: 0xe35b2d, 8: 0xd99a45, 9: 0xb34d5a, 11: 0x8e62d1,
-    12: 0x6fc59b, 13: 0xe77d70,
+    12: 0x6fc59b, 13: 0xe77d70, 14: 0x9fe3ff, 15: 0xe8a34a, 16: 0xff6a4a, 17: 0x7fe07a,
   };
   const accent = baseColors[stageNo] || 0xd6a447;
   const baseMat = new THREE.MeshStandardMaterial({ color: 0x332b30, roughness: 0.9, flatShading: true });
@@ -7838,6 +7895,28 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
       potato.rotation.z = Math.PI / 2.3; potato.scale.set(1.5, 0.72, 0.72); potato.position.y = 0.55; potato.castShadow = true; group.add(potato);
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffc36c, emissive: 0xff6a2d, emissiveIntensity: 0.4 }));
       glow.position.set(0, 0.58, 0.2); group.add(glow); break;
+    }
+    case 14: { // 雪国: 大きな氷の結晶と雪だまり
+      const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.25, 6), accentMat);
+      crystal.position.y = 0.85; crystal.castShadow = true; group.add(crystal);
+      [-0.45, 0.45].forEach(px => {
+        const sub = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.75, 6), accentMat);
+        sub.position.set(px, 0.58, 0.12); sub.rotation.z = px > 0 ? -0.3 : 0.3; sub.castShadow = true; group.add(sub);
+      }); break;
+    }
+    case 15: { // 砂漠: 干し柿の串
+      addMesh(new THREE.SphereGeometry(0.34, 10, 8), 0.62, 1);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x8f5d2d }));
+      stick.rotation.z = 0.35; stick.position.set(0.24, 0.78, 0); group.add(stick); break;
+    }
+    case 16: { // 龍のひげ飴: 渦巻く飴の輪
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 8, 20), accentMat);
+      ring.position.y = 0.8; ring.castShadow = true; group.add(ring); break;
+    }
+    case 17: { // 最終決戦: カビの胞子の柱
+      addMesh(new THREE.CylinderGeometry(0.2, 0.34, 1.1, 8), 0.72, 1);
+      const spore = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), accentMat);
+      spore.position.y = 1.38; spore.castShadow = true; group.add(spore); break;
     }
     default: addMesh(new THREE.OctahedronGeometry(0.4, 0), 0.8, 1, accentMat); break;
   }
@@ -7934,6 +8013,16 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
       const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.035, 6, 18), propMat(0xd98bc8, 0x6b2c76));
       ribbon.rotation.x = Math.PI / 2;
       addSideProp(ribbon, 0, 0, 0.95);
+      break;
+    }
+    case 14: { // 雪国: 氷柱と雪だまり
+      [-0.85, 0.85].forEach(px => {
+        const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.95, 6), propMat(0xbfe9fa, 0x3a7ca8));
+        addSideProp(icicle, px, 0.1, 0.48);
+        const mound = new THREE.Mesh(new THREE.SphereGeometry(0.34, 9, 6), propMat(0xeef6fc));
+        mound.scale.y = 0.42;
+        addSideProp(mound, px * 0.55, 0.55, 0.14);
+      });
       break;
     }
     default: break;
@@ -8044,10 +8133,15 @@ function setupBossArena(): void {
 /* ---------------------------------------------------------
    回復地点 (いやしのいずみ)
 --------------------------------------------------------- */
+let healSpringUsedThisRun = false;
+if (typeof window !== 'undefined') (window as any).markHealSpringUsed = () => { healSpringUsedThisRun = true; }; // 2026/12/13 ユーザー指示: いやしのいずみは1回の挑戦で1回だけ。次の挑戦で復活
 function spawnHealSpot(x: number, z: number): void {
   const mesh = (typeof window.buildHealSpring === 'function') ? window.buildHealSpring() : new THREE.Group();
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
+  // 2026/12/13 追加(宝箱と同じ系統の点検): 水盤(半径0.7)を通り抜けられない形にする。
+  // 発動判定は中心距離1.8未満なので、判定半径0.55+主人公0.5=1.05まで近づければ届く。
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push({ x, z, r: fitPropObstacleRadius(x, z, 0.55) });
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 
@@ -8281,8 +8375,8 @@ function updateHealSpots(): void {
     if (!g || !g.userData) continue;
     const phase = g.userData.phase || 0;
     if (g.userData.crystal) g.userData.crystal.rotation.y = t0 * 0.8 + phase;
-    if (g.userData.light)   g.userData.light.intensity = 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
-    (g.userData.motes || []).forEach((mote: any, i: number) => {
+    if (g.userData.light)   g.userData.light.intensity = healSpringUsedThisRun ? 0.12 : 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
+    (g.userData.motes || []).forEach((mote: any, i: number) => { mote.visible = !healSpringUsedThisRun;
       const a = t0 * 0.6 + phase + (i / 5) * Math.PI * 2;
       mote.position.x = Math.cos(a) * 0.55;
       mote.position.z = Math.sin(a) * 0.55;
@@ -8310,7 +8404,10 @@ function updateHealSpotTrigger(): void {
       player.position.z - spot.mesh.position.z
     );
     if (dist < triggerDist && !spot.promptAnswered) {
-      if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
+      if (healSpringUsedThisRun) {
+        spot.promptAnswered = true;
+        if (typeof window.showToast === 'function') window.showToast('いやしのいずみは もう使ったよ。次の挑戦で また使えるよ');
+      } else if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
       break;
     } else if (dist > resetDist && spot.promptAnswered) {
       spot.promptAnswered = false;
@@ -11453,6 +11550,7 @@ function clearStageObjects(): void {
   chests = [];
   healSpots.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   healSpots = [];
+  healSpringUsedThisRun = false;
   mysteryElders.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
   mysteryElders = [];
   stageSecrets.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
@@ -11582,10 +11680,14 @@ function revealStageSecret(secret: MazeStageSecret): void {
   // 2026/12/09 追加(迷宮再設計 Phase 1): メモ等の会話は読み直せるよう解決済みにしない
   if (secret.kind === 'dialogue') {
     const lines = (secret as any).lines;
+    // 2026/12/13 追加(ステージ13刷新): 会話のあとに一度だけ後処理を走らせる
+    // (記憶のかけらの収集記録など)。onReveal が無い従来のメモは読み直せるまま。
+    const onReveal = (secret as any).onReveal;
     if (Array.isArray(lines) && typeof window.showDialogue === 'function') {
-      window.showDialogue(lines);
+      window.showDialogue(lines, typeof onReveal === 'function' ? () => onReveal(secret) : undefined);
     } else if (typeof window.showToast === 'function') {
       window.showToast(String(secret.message || 'メモが ある'));
+      if (typeof onReveal === 'function') onReveal(secret);
     }
     return;
   }

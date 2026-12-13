@@ -628,7 +628,7 @@ function buildFallenLogProp(barkHex = 0x3a2c1e, mossHex = 0x3a5a34) {
  * 「不気味だけど幻想的」な森の足元を演出する小道具。傘の裏に自己発光の
  * MeshStandardMaterial(emissive)を使い、暗い森でもぼんやり自ら光って見える。
  */
-function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
+function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8, opts?: { withLight?: boolean }) {
   const g = new THREE.Group();
   const stemMat = new THREE.MeshStandardMaterial({ color: stemHex, flatShading: true, roughness: 0.8 });
   const capMat  = new THREE.MeshStandardMaterial({
@@ -653,9 +653,58 @@ function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
   }
   mergeStaticPropMeshes(g); // 2026/12/05: 茎は茎同士・傘は傘同士で各1メッシュに結合(見た目不変・点光源は対象外)
   // ほんのり地面を照らす、控えめな点光源(密集させすぎるとFPS負荷になるため呼び出し側で間引くこと)
-  const glow = new THREE.PointLight(capHex, 0.5, 2.2);
-  glow.position.y = 0.2;
-  g.add(glow);
+  // 2026/12/13 変更(ステージ13〜16の重さ対策): 点光源の数は前方描画では全ピクセルの
+  // 計算量に直結する。散布飾りのように数が多い場所では opts.withLight=false で
+  // 点光源を付けず、傘の自己発光(emissive)だけで光って見せる。
+  if (!opts || opts.withLight !== false) {
+    const glow = new THREE.PointLight(capHex, 0.5, 2.2);
+    glow.position.y = 0.2;
+    g.add(glow);
+  }
+  return g;
+}
+
+/**
+ * 氷の結晶の群生。2026/12/13 追加(実機指摘: ステージ14「こおりの回廊」)。
+ * 発光きのこの代わりに置く氷の飾り。点光源は持たせず、自己発光とつやだけで
+ * 青白く見せる(きのこ1群生=点光源1つだった分、描画負荷も下がる)。
+ */
+function buildIceCrystalClusterProp(glowHex = 0x9fe3ff) {
+  const g = new THREE.Group();
+  const iceMat = new THREE.MeshStandardMaterial({
+    color: 0xcfeaf8, flatShading: true, roughness: 0.25, metalness: 0.05,
+    emissive: new THREE.Color(glowHex), emissiveIntensity: 0.35,
+    transparent: true, opacity: 0.92,
+  });
+  const count = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const s = 0.5 + Math.random() * 0.7;
+    const angle = Math.random() * Math.PI * 2, dist = Math.random() * 0.22;
+    const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.14 * s, 0.85 * s, 6), iceMat);
+    crystal.position.set(Math.cos(angle) * dist, 0.4 * s, Math.sin(angle) * dist);
+    crystal.rotation.set((Math.random() - 0.5) * 0.45, Math.random() * Math.PI, (Math.random() - 0.5) * 0.45);
+    crystal.castShadow = true;
+    g.add(crystal);
+  }
+  mergeStaticPropMeshes(g); // 同一マテリアルの結晶を1メッシュに結合(描画削減)
+  return g;
+}
+
+/** 雪だまり。2026/12/13 追加(ステージ14)。平たい雪の山2〜3個。点光源なし。 */
+function buildSnowMoundProp(snowHex = 0xeef6fc) {
+  const g = new THREE.Group();
+  const snowMat = new THREE.MeshStandardMaterial({ color: snowHex, flatShading: true, roughness: 0.65 });
+  const count = 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < count; i++) {
+    const r = 0.34 + Math.random() * 0.22;
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 6), snowMat);
+    mound.scale.y = 0.42;
+    mound.position.set((Math.random() - 0.5) * 0.55, r * 0.3, (Math.random() - 0.5) * 0.55);
+    mound.castShadow = true;
+    mound.receiveShadow = true;
+    g.add(mound);
+  }
+  mergeStaticPropMeshes(g); // 同一マテリアルの雪山を1メッシュに結合(描画削減)
   return g;
 }
 

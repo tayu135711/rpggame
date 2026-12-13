@@ -275,7 +275,7 @@
     <div id="damage-popup-container"></div>
     <div id="skill-burst"></div>
     <div id="skill-banner"><span id="skill-banner-text"></span></div>
-    <!-- 2026/12/02 追加(戦闘の刷新B): 技の結果を画面中央に大きく出す表示。技名は #skill-banner が出すので、ここは「結果」だけを出す -->
+    <!-- 2026/12/02 追加(戦闘の刷新B): 技の結果を出す表示。技名は #skill-banner が出すので、ここは「結果」だけを出す。2026/12/13: 敵を隠さないよう下端に小さく出す -->
     <div id="battle-result-display" aria-hidden="true"><span id="battle-result-text"></span></div>
     <!-- 2026/09 追加: 必殺技カットイン(顔アイコン+技名が斜めにスライドイン) -->
     <div id="skill-cutin">
@@ -1290,13 +1290,17 @@
     <!-- 2026/12/07 刷新: 船のプレビューを中心に、部位スロットを船の周りに置く
          (スライムもりもり3の船カスタマイズ画面の形を参考。素材は自前)。
          スロット・性能・ひとこと・パーツ一覧は js/ship-parts.ts が描く。 -->
+    <!-- 2026/12/13 刷新(実機指摘): 一画面一機能。①部位を選ぶ → ②パーツを選ぶ。
+         プレビューは常に見え、選んだ部位と付けた変化がその場で分かる形 -->
     <div id="ship-parts-main">
       <div id="ship-parts-stage">
         <canvas id="ship-parts-preview-canvas" aria-hidden="true"></canvas>
         <div id="ship-parts-preview-fallback" hidden>⛵</div>
-        <div id="ship-parts-slots"></div>
+        <div id="ship-parts-preview-label">いまの船（ドラッグで回せる）</div>
       </div>
       <div id="ship-parts-side">
+        <div class="ship-step-title">① 部位を選ぶ</div>
+        <div id="ship-parts-slots"></div>
         <div id="ship-parts-perf"></div>
         <div id="ship-parts-comment"></div>
       </div>

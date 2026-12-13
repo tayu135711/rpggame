@@ -933,6 +933,14 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
  *  デバフ=後ろに下がって右腕を突き出す / 挑発=腕を広げて踏み込む。終わったら元の姿勢に戻す。
  *  腕はブロックヒーロー(ミキサーが腕を動かす)以外だけ手で上げる。
  *  役割ごとの大きさの表は関数の中に置く(actual_logic_loader が関数だけを抜き出すため)。 */
+/** 支援技モーションの長さ(ms)。攻撃技(1150〜1900ms)と同程度にし、
+ *  構え→発動→効果が届く→余韻が見える長さにする(2026/12/13 ユーザー要望)。
+ *  効果そのものの発生時点・数値は呼び出し側の従来どおりで、ここは見た目だけ。 */
+function getSupportSkillMotionDuration(role: string = 'buff'): number {
+  const durations: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };
+  return durations[role] || 1300;
+}
+
 function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
   if (mesh && mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -943,19 +951,30 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   // forward: 前に出る距離(+は敵側へ。デバフだけ後ろに下がるのでマイナス)。
   // hop: 跳ぶ高さ(デバフはマイナスで身を引くように沈む)。spin: 回る角度(回復は1回転、復活は半回転)。
   // armRaise: 両腕を前に上げる角度。armSpread: 腕を横に開く角度。
-  // 期間は従来どおり(buff/taunt/heal/debuff 900ms、revive 1150ms)。数値は見た目だけのもの。
+  // 2026/12/13 変更(ユーザー要望): 回復・バフ系が一瞬で終わって使っているか
+  // 分からなかったため、攻撃技と同程度の長さにした(buff/heal 1400ms、
+  // taunt/debuff 1300ms、revive 1650ms)。効果の発生時点と数値は不変で、
+  // 呼び出し側が終わりまで待つことで構え→発動→余韻が見える。
   const profiles: Record<string, { duration: number; forward: number; hop: number; spin: number; armRaise: number; armSpread: number }> = {
-    buff: { duration: 900, forward: 0.42, hop: 0.34, spin: 0, armRaise: 1.25, armSpread: 0.35 },
-    taunt: { duration: 900, forward: 0.38, hop: 0.30, spin: 0, armRaise: 0.90, armSpread: 0.65 },
-    heal: { duration: 900, forward: 0.20, hop: 0.26, spin: Math.PI * 2, armRaise: 1.00, armSpread: 0.15 },
-    revive: { duration: 1150, forward: 0.30, hop: 0.46, spin: Math.PI, armRaise: 1.45, armSpread: 0.45 },
-    debuff: { duration: 900, forward: -0.26, hop: -0.06, spin: 0, armRaise: 1.20, armSpread: 0.10 },
+    buff: { duration: 1400, forward: 0.42, hop: 0.34, spin: 0, armRaise: 1.25, armSpread: 0.35 },
+    taunt: { duration: 1300, forward: 0.38, hop: 0.30, spin: 0, armRaise: 0.90, armSpread: 0.65 },
+    heal: { duration: 1400, forward: 0.20, hop: 0.26, spin: Math.PI * 2, armRaise: 1.00, armSpread: 0.15 },
+    revive: { duration: 1650, forward: 0.30, hop: 0.46, spin: Math.PI, armRaise: 1.45, armSpread: 0.45 },
+    debuff: { duration: 1300, forward: -0.26, hop: -0.06, spin: 0, armRaise: 1.20, armSpread: 0.10 },
   };
-  const profile = profiles[role] || { duration: 900, forward: 0.16, hop: 0.06, spin: 0, armRaise: 0, armSpread: 0 };
+  const profile = profiles[role] || { duration: 1300, forward: 0.16, hop: 0.06, spin: 0, armRaise: 0, armSpread: 0 };
   // 2026/12/09 追加: 役割の動きはそのままに、キャラごとの味付けを重ねる。
   // mesh に付いたプロファイルだけを見る(関数だけ抜き出すテストでも動くように)。
-  const charProfile: any = (mesh.userData && mesh.userData.characterMotionProfile) || null;
+  let charProfile: any = (mesh.userData && mesh.userData.characterMotionProfile) || null;
+  if (!charProfile && typeof characterMotionProfileForMesh === 'function') {
+    try { charProfile = characterMotionProfileForMesh(mesh); } catch (e) { charProfile = null; }
+  }
   const supportStyle: string = charProfile && typeof charProfile.supportStyle === 'string' ? charProfile.supportStyle : '';
+  // 2026/12/13 追加(ユーザー要望): スイートポテト専用の「ほくほく」モーション。
+  // 焼き芋らしく、しゃがんで溜める→ふっくら膨らんで二段跳び→湯気と甘い粒を
+  // ふわっと広げる→余韻で小さく揺れる。手足は既存の腕だけを動かす。
+  const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === 'スイートポテト');
+  if (isHokuhoku) profile.duration = Math.max(profile.duration, 1600);
   const supportAmp: number = charProfile && typeof charProfile.flavorAmp === 'number' ? charProfile.flavorAmp : 1;
   const supportSpinDir: number = charProfile && charProfile.spinDir === -1 ? -1 : 1;
   const start = battleNow();
@@ -968,15 +987,58 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const useArms = !!(ud && ud.armL && ud.armR && !ud.isBlockyHero);
   const armLBase = useArms ? { x: ud.armL.rotation.x, y: ud.armL.rotation.y, z: ud.armL.rotation.z } : null;
   const armRBase = useArms ? { x: ud.armR.rotation.x, y: ud.armR.rotation.y, z: ud.armR.rotation.z } : null;
+  const baseScale = (mesh.scale && typeof mesh.scale.x === 'number')
+    ? { x: mesh.scale.x, y: mesh.scale.y, z: mesh.scale.z } : null;
+  const headGroup = (ud && ud.headGroup && ud.headGroup.rotation) ? ud.headGroup : null;
+  const headBase = headGroup ? { x: headGroup.rotation.x, z: headGroup.rotation.z } : null;
+  let steamFired = false;
+  let blinkSet = false;
   (function animateSupport() {
     const t = Math.min(1, (battleNow() - start) / profile.duration);
-    const wave = Math.sin(t * Math.PI);
+    // 構え(0〜0.42で溜めて盛り上がる)→発動(0.42付近が山)→余韻(ゆっくり戻る)の包絡
+    const smooth = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+    const wave = t < 0.42 ? smooth(t / 0.42) : 1 - smooth((t - 0.42) / 0.58);
     mesh.position.z = baseZ + wave * profile.forward * supportAmp;
     // hop のキャラは二段跳び、twirl のキャラは余分に1回転する
     mesh.position.y = baseY + (supportStyle === 'hop' ? Math.abs(Math.sin(t * Math.PI * 2)) * profile.hop * supportAmp : wave * profile.hop * supportAmp);
     mesh.rotation.y = baseRotY + t * profile.spin * supportSpinDir + (supportStyle === 'twirl' ? t * Math.PI * 2 * supportSpinDir : 0);
     mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.10 * wave * (supportStyle === 'sway' ? 2.2 : 1);
     if (supportStyle === 'bow') mesh.rotation.x = wave * 0.32 * supportAmp;
+    // 溜めで少し縮み、発動で伸びる(全キャラ共通の構え→発動の読み取り)
+    if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
+      const gather = t < 0.3 ? smooth(t / 0.3) : 1 - smooth((t - 0.3) / 0.7);
+      const stretch = wave * 0.05 - gather * 0.04;
+      mesh.scale.set(baseScale.x * (1 - stretch * 0.7), baseScale.y * (1 + stretch), baseScale.z * (1 - stretch * 0.7));
+    }
+    if (isHokuhoku) {
+      // しゃがんで溜める(0〜0.28)→ふっくら膨らんで二段跳び(0.28〜0.72)→余韻の小揺れ
+      const crouch = t < 0.28 ? smooth(t / 0.28) : 1 - smooth((t - 0.28) / 0.3);
+      const puff = Math.sin(Math.max(0, Math.min(1, (t - 0.24) / 0.55)) * Math.PI);
+      mesh.position.y = baseY - crouch * 0.07 + Math.abs(Math.sin(Math.max(0, t - 0.24) * Math.PI * 2.6)) * 0.30 * puff;
+      mesh.position.z = baseZ + wave * 0.30;
+      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.38 * wave;
+      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 6) * 0.13 * wave;
+      mesh.rotation.x = -crouch * 0.10 + puff * 0.08;
+      if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
+        const sxz = 1 + crouch * 0.09 + puff * 0.07;
+        const sy = 1 - crouch * 0.13 + puff * 0.06;
+        mesh.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
+      }
+      if (headGroup && headBase) {
+        headGroup.rotation.z = headBase.z + Math.sin(t * Math.PI * 4) * 0.16 * wave;
+        headGroup.rotation.x = headBase.x - crouch * 0.12 + puff * 0.10;
+      }
+      // 発動の山で湯気と甘い粒を広げる(1回だけ)
+      if (!steamFired && t >= 0.34) {
+        steamFired = true;
+        if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(mesh);
+      }
+      // ほくほくの山ではにっこり閉じ目にする(モデルに表情ヘルパーがある場合だけ)
+      if (ud && typeof ud.setBlink === 'function') {
+        const wantBlink = t >= 0.34 && t < 0.78;
+        if (wantBlink !== blinkSet) { blinkSet = wantBlink; try { ud.setBlink(wantBlink); } catch (e) {} }
+      }
+    }
     if (useArms && armLBase && armRBase) {
       if (role === 'debuff') {
         // 呪いを投げる: 右腕だけ前に突き出し、左腕は後ろに引く
@@ -991,10 +1053,20 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : -1;
         const armWave = supportStyle === 'pump' ? Math.abs(Math.sin(t * Math.PI * 3)) : wave;
         const raiseMult = supportStyle === 'raise' ? 1.2 : 1;
-        ud.armL.rotation.x = armLBase.x - profile.armRaise * armWave * raiseMult;
-        ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
-        ud.armR.rotation.x = armRBase.x - profile.armRaise * armWave * raiseMult;
-        ud.armR.rotation.z = armRBase.z + spreadSignR * profile.armSpread * wave;
+        if (isHokuhoku) {
+          // 応援の腕振り: 左右交互に大きく振り上げる
+          const pumpL = 0.55 + 0.45 * Math.sin(t * Math.PI * 6);
+          const pumpR = 0.55 + 0.45 * Math.sin(t * Math.PI * 6 + Math.PI);
+          ud.armL.rotation.x = armLBase.x - 1.55 * wave * pumpL;
+          ud.armL.rotation.z = armLBase.z + spreadSignL * 0.5 * wave;
+          ud.armR.rotation.x = armRBase.x - 1.55 * wave * pumpR;
+          ud.armR.rotation.z = armRBase.z + spreadSignR * 0.5 * wave;
+        } else {
+          ud.armL.rotation.x = armLBase.x - profile.armRaise * armWave * raiseMult;
+          ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
+          ud.armR.rotation.x = armRBase.x - profile.armRaise * armWave * raiseMult;
+          ud.armR.rotation.z = armRBase.z + spreadSignR * profile.armSpread * wave;
+        }
       }
     }
     if (t >= 1) {
@@ -1007,6 +1079,16 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       if (useArms && armLBase && armRBase) {
         ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
         ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
+      }
+      if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
+        mesh.scale.set(baseScale.x, baseScale.y, baseScale.z);
+      }
+      if (headGroup && headBase) {
+        headGroup.rotation.x = headBase.x;
+        headGroup.rotation.z = headBase.z;
+      }
+      if (blinkSet && ud && typeof ud.setBlink === 'function') {
+        try { ud.setBlink(false); } catch (e) {}
       }
       return;
     }
@@ -1029,7 +1111,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   const reactStyle: string = reactProfile && typeof reactProfile.idleStyle === 'string' ? reactProfile.idleStyle : 'bounce';
   const reactAmp: number = reactProfile && typeof reactProfile.idleAmp === 'number' ? reactProfile.idleAmp : 1;
   const hop = (role === 'revive' ? 0.22 : role === 'heal' ? 0.18 : 0.14) * reactAmp;
-  const duration = 600;
+  const duration = 900; // 2026/12/13 変更: 効果が届いたことが分かる長さに(600→900ms)
   (function animateReaction() {
     const t = Math.min(1, (battleNow() - start) / duration);
     const wave = Math.sin(t * Math.PI);
@@ -1118,9 +1200,9 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   );
   ring2.rotation.x = Math.PI / 2;
   group.add(ring2);
-  // 回復・復活は光の粒が上に舞う
+  // 回復・復活・バフは光の粒が上に舞う(バフも効果が届くのが見えるように)
   const sparkles: BattleObject3DLike[] = [];
-  if (role === 'heal' || role === 'revive') {
+  if (role === 'heal' || role === 'revive' || role === 'buff') {
     const sparkleCount = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.min(16, Math.max(4, Math.round(8 * supportProfile.fxCountMult))) : 8;
     for (let i = 0; i < sparkleCount; i++) {
       const p: BattleObject3DLike = new THREE.Mesh(
@@ -1140,9 +1222,10 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   group.position.y += 0.2;
   bScene.add(group);
   const start = battleNow();
+  const effectDuration = getSupportSkillMotionDuration(role);
   (function animateSupportEffect() {
-    const t = Math.min(1, (battleNow() - start) / 900);
-    const t2 = Math.min(1, Math.max(0, (battleNow() - start - 150) / 750));
+    const t = Math.min(1, (battleNow() - start) / effectDuration);
+    const t2 = Math.min(1, Math.max(0, (battleNow() - start - 300) / Math.max(1, effectDuration - 300)));
     ring.rotation.z += (role === 'debuff' ? -0.08 : 0.08) * supportSpin * supportSpeed;
     ring2.rotation.z += (role === 'debuff' ? 0.06 : -0.06) * supportSpin * supportSpeed;
     group.scale.setScalar(0.7 + t * 1.7);
@@ -1158,36 +1241,59 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   })();
 }
 
-/** ステージ13限定。スイートポテトの応援を花びらと光の輪で強調する。 */
+/** スイートポテト専用。焼き芋の湯気と甘い香りの粒をふわっと広げる。
+ *  2026/12/13 変更(ユーザー要望): 花びらだけの応援演出から、ほくほくの
+ *  湯気(クリーム色の柔らかい玉が膨らみながら上る)+甘い粒(金・桃色)が
+ *  周りへ届く形にし、技の発動の山で出す。粒は上限16個以内。 */
 function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  const petals: { petal: BattleObject3DLike; angle: number }[] = [];
-  for (let i = 0; i < 8; i++) {
-    const petal: BattleObject3DLike = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 8, 6),
+  const steams: { puff: BattleObject3DLike; angle: number; phase: number }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const puff: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff4e0, transparent: true, opacity: 0.75 })
+    );
+    const angle = i / 7 * Math.PI * 2;
+    puff.position.set(Math.cos(angle) * 0.24, 0.55 + (i % 3) * 0.10, Math.sin(angle) * 0.24);
+    group.add(puff);
+    steams.push({ puff, angle, phase: i * 0.9 });
+  }
+  const sweets: { grain: BattleObject3DLike; angle: number }[] = [];
+  for (let i = 0; i < 9; i++) {
+    const grain: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 8, 6),
       new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffd36e : 0xff9fca, transparent: true, opacity: 0.95 })
     );
-    const angle = i / 8 * Math.PI * 2;
-    petal.position.set(Math.cos(angle) * 0.45, 0.3 + (i % 2) * 0.12, Math.sin(angle) * 0.45);
-    group.add(petal);
-    petals.push({ petal, angle });
+    const angle = i / 9 * Math.PI * 2;
+    grain.position.set(Math.cos(angle) * 0.4, 0.45 + (i % 2) * 0.15, Math.sin(angle) * 0.4);
+    group.add(grain);
+    sweets.push({ grain, angle });
   }
   group.position.copy(mesh.position);
   bScene.add(group);
   const start = battleNow();
-  (function animateCheer() {
-    const t = Math.min(1, (battleNow() - start) / 1200);
-    petals.forEach(({ petal, angle }) => {
-      const r = 0.45 + t * 1.35;
-      petal.position.x = Math.cos(angle + t * 3) * r;
-      petal.position.z = Math.sin(angle + t * 3) * r;
-      petal.position.y = 0.3 + t * 0.9 + Math.sin(t * Math.PI + angle) * 0.12;
-      petal.material.opacity = 0.95 * (1 - t);
+  (function animateSteam() {
+    const t = Math.min(1, (battleNow() - start) / 1400);
+    steams.forEach(({ puff, angle, phase }) => {
+      const rise = t * 0.65;
+      puff.position.x = Math.cos(angle + t * 1.6) * (0.24 + t * 0.22) + Math.sin(t * Math.PI * 3 + phase) * 0.06;
+      puff.position.z = Math.sin(angle + t * 1.6) * (0.24 + t * 0.22);
+      puff.position.y = 0.55 + rise + Math.sin(t * Math.PI * 2 + phase) * 0.05;
+      const grow = 0.7 + t * 1.0;
+      puff.scale.set(grow, grow * 0.82, grow);
+      puff.material.opacity = 0.75 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+    });
+    sweets.forEach(({ grain, angle }) => {
+      const r = 0.4 + t * 1.1;
+      grain.position.x = Math.cos(angle + t * 2.4) * r;
+      grain.position.z = Math.sin(angle + t * 2.4) * r;
+      grain.position.y = 0.45 + t * 0.85 + Math.sin(t * Math.PI + angle) * 0.12;
+      grain.material.opacity = 0.95 * (1 - t);
     });
     if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
-    requestAnimationFrame(animateCheer);
+    requestAnimationFrame(animateSteam);
   })();
 }
 
@@ -1342,7 +1448,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
  * モーション(updateAttackMotions)と弾の演出(spawnBoltProjectileFX)が、同じ値を見て動く。
  */
 const BOLT_MOTION = { duration: 1700, launch: 0.46, strike: 0.74 };
-const WEAPON_MOTION_DURATIONS: Record<string, number> = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600, slap: 1450, claw: 1500, headbutt: 1450, doubleSlap: 1750 };
+const WEAPON_MOTION_DURATIONS: Record<string, number> = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600, slap: 1450, claw: 1500, headbutt: 1450, doubleSlap: 1750, fishing: 1500 };
 const ENEMY_NORMAL_MOTION_DURATION = 1650;
 
 function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): number {
@@ -1360,7 +1466,7 @@ window.getAttackMotionDuration = getAttackMotionDuration;
 const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   normal_enemy: 0.72,
   normal_ally:  0.55,
-  thrust: 0.5, slash: 0.5, smash: 0.56, clamp: 0.55,
+  thrust: 0.5, slash: 0.5, smash: 0.56, clamp: 0.55, fishing: 0.5,
   bodyslam: 0.65, slap: 0.68, claw: 0.64, headbutt: 0.72, doubleSlap: 0.645,
   spin: 0.6, wobble: 0.625, roll: 0.6,
   jump: 0.85,
@@ -1376,7 +1482,7 @@ const ATTACK_MOTION_MULTI_STRIKE_RATIOS: Record<string, number[]> = {
 // 来るよう開始を早めた(以前は着弾後まで刀音が残って打撃音と重なっていた)。
 const ATTACK_MOTION_SOUND_RATIOS: Record<string, number> = {
   normal_enemy: 0.51, normal_ally: 0.34,
-  slash: 0.30, thrust: 0.30, smash: 0.36, clamp: 0.35,
+  slash: 0.30, thrust: 0.30, smash: 0.36, clamp: 0.35, fishing: 0.30,
   bodyslam: 0.47, slap: 0.48, claw: 0.44, headbutt: 0.52, doubleSlap: 0.22,
   spin: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66,
   breath: 0.30, bolt: BOLT_MOTION.launch,
@@ -1408,6 +1514,51 @@ function getAttackMotionSoundRatio(type?: string, isEnemyAttacker?: boolean): nu
   return ATTACK_MOTION_SOUND_RATIOS[key] ?? Math.max(0.05, (ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5) - 0.19);
 }
 window.getAttackMotionSoundRatio = getAttackMotionSoundRatio;
+
+/* ---------------------------------------------------------
+   タケオ「大物一本釣り」専用モーション (2026/12/13 追加)
+   旧 slash と同じ 1500ms・当たる瞬間 0.5 のまま、見た目だけを
+   構え(0〜0.28)→投げる(0.28〜0.5)→引く(0.5〜0.78)→
+   釣り上げる(0.78〜1) の4拍子にする。数値・ダメージ時刻・カメラは不変。
+--------------------------------------------------------- */
+const FISHING_MOTION = { duration: 1500, castStart: 0.28, strike: 0.5, pullEnd: 0.78 };
+function fishingMotionPose(t: number): { phase: string; stance: number; cast: number; pull: number; lift: number; rodPitch: number; rodBend: number; lean: number; armPitch: number } {
+  const x = Math.max(0, Math.min(1, t));
+  const seg = (a: number, b: number) => {
+    const p = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return p * p * (3 - 2 * p);
+  };
+  const stance = seg(0, FISHING_MOTION.castStart);
+  const cast = seg(FISHING_MOTION.castStart, FISHING_MOTION.strike);
+  const pull = seg(FISHING_MOTION.strike, FISHING_MOTION.pullEnd);
+  const lift = seg(FISHING_MOTION.pullEnd, 1);
+  const phase = x < FISHING_MOTION.castStart ? 'stance'
+    : x < FISHING_MOTION.strike ? 'cast'
+    : x < FISHING_MOTION.pullEnd ? 'pull' : 'lift';
+  // 竿: 後ろへ大きく振りかぶる→前へ投げる→引いてしなる→高く釣り上げて戻る
+  let rodPitch: number;
+  if (phase === 'stance') rodPitch = -1.18 * stance;
+  else if (phase === 'cast') rodPitch = -1.18 + 1.78 * (cast * cast);
+  else if (phase === 'pull') rodPitch = 0.60 - 1.02 * pull;
+  else rodPitch = -0.42 - 0.55 * Math.sin(lift * Math.PI) + 0.42 * lift;
+  const rodBend = phase === 'pull' ? Math.sin(pull * Math.PI) : phase === 'lift' ? Math.sin(lift * Math.PI) * 0.7 : 0;
+  // 体: 構えで沈んで引き、投げで前へ、引く拍子で踏ん張って後ろへ、最後に伸び上がる
+  let lean: number;
+  if (phase === 'stance') lean = -0.20 * stance;
+  else if (phase === 'cast') lean = -0.20 + 0.42 * cast;
+  else if (phase === 'pull') lean = 0.22 - 0.52 * pull;
+  else lean = -0.30 + 0.30 * lift;
+  // 両腕で竿を持つ: 掲げる→振り下ろす→引く→掲げ直す
+  let armPitch: number;
+  if (phase === 'stance') armPitch = -1.22 * stance;
+  else if (phase === 'cast') armPitch = -1.22 + 1.55 * (cast * cast);
+  else if (phase === 'pull') armPitch = 0.33 - 1.08 * pull;
+  else armPitch = -0.75 - 0.35 * Math.sin(lift * Math.PI) + 0.75 * lift;
+  return { phase, stance, cast, pull, lift, rodPitch, rodBend, lean, armPitch };
+}
+window.fishingMotionPose = fishingMotionPose;
+window.FISHING_MOTION = FISHING_MOTION;
+
 
 /** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
 // 既存の外部テスト・互換コード向けに、従来5種の一覧は維持する。
@@ -1608,7 +1759,7 @@ const CHARACTER_MOTION_BOLT_SHAPES = ['sphere', 'octa', 'cone', 'tetra', 'torus'
 const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>> = {
   '主人公': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'bounce', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0x2f6fd0 },
   'タケオ': { signatureMotion: 'normal', flavor: 'bowDip', idleStyle: 'sway', armStyle: 'both', hitStyle: 'lean', defendStyle: 'crouch', supportStyle: 'raise', fxShape: 'box', fxPattern: 'wave', fxColor: 0xffd36b },
-  'スイートポテト': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xff9fca },
+  'スイートポテト': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffb84d },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
   // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
@@ -2801,7 +2952,7 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
   // sharp: 構えの保持を少し早く完成させ、溜めたまま振りに入る
   const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - (sharp ? 0.20 : 0.16))) : 0;
   // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
-  const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt';
+  const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt' || motionType === 'fishing';
   // 自然な動きにするため、パーツごとに少し遅れて追いかける(腕が先、帽子やしっぽは後)
   const lagFor = (role: string) => role === 'head' ? 0.02 : role === 'top' ? 0.05 : role === 'back' ? 0.06 : (role === 'legL' || role === 'legR') ? 0.03 : 0;
   for (const p of parts) {
@@ -2811,7 +2962,17 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
     const swing = motionPartSwing(Math.max(0, t - lagFor(p.role)), strikeT, sharp) * swingScale;
     if (p.role === 'weapon') {
       // 武器を振る: 構えで後ろへ引いて、当たる瞬間に振り抜く。種類で振り方を変える
-      if (motionType === 'bolt') {
+      if (motionType === 'fishing') {
+        // 大物一本釣り: 竿そのものを構え→投げる→引く→釣り上げるで振る。
+        // 引く拍子では竿先がしなるよう横へも少し倒す。
+        const fp = fishingMotionPose(t);
+        n.rotation.x = p.baseX + fp.rodPitch;
+        n.rotation.z = p.baseZ + fp.rodBend * 0.38 * spinDir + Math.sin(t * Math.PI * 10) * 0.03 * fp.rodBend;
+      } else if (weaponKind === 'fishingRod') {
+        // タケオの通常攻撃など: 竿は剣のように振らず、控えめに追従させる
+        n.rotation.x = p.baseX + swing * 0.55 * amp;
+        n.rotation.z = p.baseZ + swing * 0.22 * spinDir * amp;
+      } else if (motionType === 'bolt') {
         // 撃つ技: 武器を掲げてから前に出す
         n.rotation.x = p.baseX - windupHold * 0.95 + swing * 0.55;
       } else if (weaponKind === 'spear') {
@@ -2986,6 +3147,8 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   // 誰の動きか分かる)。軌跡の向きは spawnDashTrailFX 側で陣営に合わせて逆にする。
   if (type === 'bolt') {
     try { spawnBoltProjectileFX(mesh, (meta && meta.targetMesh) || null, (meta && meta.element) || 'light'); } catch (e) { /* 演出が失敗しても、ダメージ処理は止めない */ }
+  } else if (type === 'fishing') {
+    try { spawnFishingCastFX(mesh, (meta && meta.targetMesh) || null); } catch (e) { /* 演出が失敗しても、ダメージ処理は止めない */ }
   } else if (type !== 'breath') {
     try { spawnDashTrailFX(mesh); } catch (e) { /* 演出失敗時も攻撃処理は止めない */ }
   }
@@ -2995,6 +3158,151 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     battleActionVariant = variantFn(type);
   }
 }
+
+
+/* ---------------------------------------------------------
+   大物一本釣りの糸・針・水しぶき・跳ねる魚 (2026/12/13 追加)
+   針は投げる拍子で相手へ飛び、当たる瞬間(0.5)に届く。
+   引く拍子は糸が張って震え、釣り上げる拍子で魚が跳ねて針が戻る。
+   粒は水しぶき12個まで。失敗してもダメージ処理には影響しない。
+--------------------------------------------------------- */
+function spawnFishingCastFX(mesh: BattleObject3DLike, targetMesh: BattleObject3DLike | null): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const enemyModels: any[] = window.enemyBattleModels || [];
+  const forwardZ = enemyModels.includes(mesh) ? 1 : -1;
+  const baseX = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
+  const baseZ = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+  const goal = (targetMesh && targetMesh.position)
+    ? new THREE.Vector3(targetMesh.position.x, 0.85, targetMesh.position.z)
+    : new THREE.Vector3(baseX, 0.85, baseZ + forwardZ * 3.2);
+
+  const group: any = markBattleTransient(new THREE.Group());
+  const hook = new THREE.Group();
+  const hookRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.09, 0.022, 8, 16, Math.PI * 1.45),
+    new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }),
+  );
+  hookRing.rotation.z = Math.PI * 0.78;
+  const lure = new THREE.Mesh(
+    new THREE.SphereGeometry(0.075, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffd36b }),
+  );
+  lure.position.y = 0.10;
+  hook.add(hookRing); hook.add(lure);
+  group.add(hook);
+
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.95 });
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 6), lineMat);
+  group.add(line);
+
+  // 跳ねる魚(釣り上げる拍子だけ見える)
+  const fish = new THREE.Group();
+  const fishBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.20, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0x7fd4e8, transparent: true, opacity: 0.95 }),
+  );
+  fishBody.scale.set(1.7, 0.72, 0.55);
+  const fishTail = new THREE.Mesh(
+    new THREE.ConeGeometry(0.16, 0.30, 8),
+    new THREE.MeshBasicMaterial({ color: 0x4fa8c8, transparent: true, opacity: 0.95 }),
+  );
+  fishTail.position.x = -0.42;
+  fishTail.rotation.z = Math.PI / 2;
+  fish.add(fishBody); fish.add(fishTail);
+  fish.visible = false;
+  group.add(fish);
+
+  const splash: { m: any; vx: number; vy: number; vz: number }[] = [];
+  const splashGeo = new THREE.SphereGeometry(0.055, 8, 6);
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(splashGeo, new THREE.MeshBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0 }));
+    m.visible = false;
+    group.add(m);
+    const ang = (i / 12) * Math.PI * 2;
+    splash.push({ m, vx: Math.cos(ang) * 0.9, vy: 1.6 + (i % 3) * 0.45, vz: Math.sin(ang) * 0.9 });
+  }
+  bScene.add(group);
+
+  const rodTipWorld = (): any => {
+    const tip = mesh.userData && mesh.userData.fishingRodTip;
+    if (tip && typeof tip.getWorldPosition === 'function') {
+      try { (mesh as any).updateMatrixWorld(true); return tip.getWorldPosition(new THREE.Vector3()); } catch (e) { /* fallback below */ }
+    }
+    return new THREE.Vector3(mesh.position.x, 1.9, mesh.position.z + forwardZ * 0.4);
+  };
+  const up = new THREE.Vector3(0, 1, 0);
+  const start = battleNow();
+  let splashed = false;
+  const cleanup = () => {
+    try { bScene.remove(group); } catch (e) { /* noop */ }
+    group.traverse((o: any) => {
+      try { if (o.geometry && o.geometry !== splashGeo) o.geometry.dispose(); } catch (e) { /* noop */ }
+      try { if (o.material) o.material.dispose(); } catch (e) { /* noop */ }
+    });
+    try { splashGeo.dispose(); } catch (e) { /* noop */ }
+  };
+  (function tick() {
+    const el = battleNow() - start;
+    const t = el / FISHING_MOTION.duration;
+    if (!bScene.children.includes(group) || t >= 1.03) { cleanup(); return; }
+    const tip = rodTipWorld();
+    const pose = fishingMotionPose(Math.min(1, t));
+    let hookPos: any;
+    if (pose.phase === 'stance') {
+      // 構え: 針は竿先から垂れて揺れる
+      hookPos = tip.clone();
+      hookPos.y -= 0.42 - pose.stance * 0.12;
+      hookPos.x += Math.sin(el * 0.012) * 0.06;
+    } else if (pose.phase === 'cast') {
+      // 投げる: 竿先から相手へ山なりに飛び、当たる瞬間に届く
+      const p = pose.cast;
+      const from = tip.clone(); from.y -= 0.30;
+      hookPos = from.lerp(goal.clone(), p);
+      hookPos.y += Math.sin(p * Math.PI) * 0.85;
+    } else if (pose.phase === 'pull') {
+      // 引く: 針は相手に掛かったまま、糸の張りで細かく震える
+      hookPos = goal.clone();
+      hookPos.x += Math.sin(el * 0.09) * 0.035 * pose.pull;
+      hookPos.y += Math.sin(el * 0.11) * 0.03 * pose.pull;
+      if (!splashed) {
+        splashed = true;
+        splash.forEach(sp => { sp.m.visible = true; sp.m.position.copy(goal); sp.m.material.opacity = 0.9; });
+      }
+    } else {
+      // 釣り上げる: 針が竿先へ戻り、魚が相手の前で跳ねる
+      const p = pose.lift;
+      hookPos = goal.clone().lerp(tip.clone(), p * p);
+      hookPos.y += Math.sin(p * Math.PI) * 0.9;
+      fish.visible = p > 0.05 && p < 0.92;
+      fish.position.copy(goal);
+      fish.position.y = 0.55 + Math.sin(Math.min(1, p * 1.15) * Math.PI) * 1.15;
+      fish.position.z += forwardZ * -0.35 * p;
+      fish.rotation.z = -0.7 + p * 1.5;
+      fish.rotation.y = forwardZ < 0 ? Math.PI : 0;
+    }
+    hook.position.copy(hookPos);
+    hook.rotation.z = Math.sin(el * 0.02) * 0.25;
+    // 糸: 竿先と針を結ぶ。引く拍子は太く見せて張りを出す
+    const mid = tip.clone().add(hookPos).multiplyScalar(0.5);
+    const delta = hookPos.clone().sub(tip);
+    const len = Math.max(0.01, delta.length());
+    line.position.copy(mid);
+    line.scale.set(pose.phase === 'pull' ? 1.8 : 1, len, pose.phase === 'pull' ? 1.8 : 1);
+    line.quaternion.setFromUnitVectors(up, delta.normalize());
+    lineMat.opacity = pose.phase === 'stance' ? 0.55 : 0.95;
+    if (splashed) {
+      const st = (el - FISHING_MOTION.duration * FISHING_MOTION.strike) / 1000;
+      splash.forEach(sp => {
+        if (st > 0.65) { sp.m.visible = false; return; }
+        sp.m.position.set(goal.x + sp.vx * st, goal.y + sp.vy * st - 3.2 * st * st, goal.z + sp.vz * st);
+        sp.m.material.opacity = 0.9 * (1 - st / 0.65);
+      });
+    }
+    requestAnimationFrame(tick);
+  })();
+}
+window.spawnFishingCastFX = spawnFishingCastFX;
 
 /* ---------------------------------------------------------
    遠距離の弾の攻撃「bolt」の弾の演出 (2026/11/19 追加)
@@ -5927,6 +6235,54 @@ function updateAttackMotions() {
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 0.9);
         }
 
+      } else if (a.type === 'fishing') {
+        // 大物一本釣り: その場で構え→投げる→引く→釣り上げる。
+        // 相手の前へは近づかない(糸が届く)。当たる瞬間は 0.5 のまま。
+        const fp = fishingMotionPose(t);
+        const fwd = (a.dir && a.dir.z < 0) ? -1 : 1;
+        mesh.position.x = a.baseX;
+        if (fp.phase === 'stance') {
+          mesh.position.z = a.baseZ - fwd * 0.20 * fp.stance;
+          mesh.position.y = -0.05 * fp.stance;
+          mesh.scale.set(baseScale * (1 + fp.stance * 0.04), baseScale * (1 - fp.stance * 0.07), baseScale * (1 + fp.stance * 0.04));
+        } else if (fp.phase === 'cast') {
+          mesh.position.z = a.baseZ + fwd * (-0.20 + 0.42 * fp.cast);
+          mesh.position.y = Math.sin(fp.cast * Math.PI) * 0.07;
+          mesh.scale.set(baseScale, baseScale * (1 + Math.sin(fp.cast * Math.PI) * 0.08), baseScale);
+        } else if (fp.phase === 'pull') {
+          // 踏ん張って引く: 後ろへ下がりながら小刻みに震える
+          mesh.position.z = a.baseZ + fwd * (0.22 - 0.48 * fp.pull) + Math.sin(t * Math.PI * 22) * 0.012 * fp.pull;
+          mesh.position.y = -0.04 * Math.sin(fp.pull * Math.PI);
+          mesh.scale.set(baseScale * (1 + fp.pull * 0.05), baseScale * (1 - fp.pull * 0.06), baseScale * (1 + fp.pull * 0.05));
+        } else {
+          mesh.position.z = a.baseZ - fwd * 0.26 * (1 - fp.lift);
+          mesh.position.y = Math.sin(fp.lift * Math.PI) * 0.16;
+          mesh.scale.set(baseScale, baseScale * (1 + Math.sin(fp.lift * Math.PI) * 0.10), baseScale);
+        }
+        mesh.rotation.x = fp.lean;
+        mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI)) + fp.rodBend * 0.10;
+        // 両腕で竿を持つ・両足で踏ん張る・頭は針を追う
+        if (mesh.userData.armL && mesh.userData.armR) {
+          mesh.userData.armL.rotation.x = fp.armPitch;
+          mesh.userData.armR.rotation.x = fp.armPitch * 0.92;
+          mesh.userData.armL.rotation.z = 0.28 + fp.rodBend * 0.12;
+          mesh.userData.armR.rotation.z = -0.28 - fp.rodBend * 0.12;
+        }
+        if (mesh.userData.legL && mesh.userData.legR) {
+          const brace = fp.phase === 'pull' ? Math.sin(fp.pull * Math.PI) : fp.stance * 0.5;
+          mesh.userData.legL.rotation.x = 0.38 * brace;
+          mesh.userData.legR.rotation.x = -0.38 * brace;
+        }
+        if (mesh.userData.headGroup) mesh.userData.headGroup.rotation.x = -fp.lean * 0.55;
+        if (t >= 1) {
+          mesh.position.set(a.baseX, 0, a.baseZ);
+          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.rotation.x = 0;
+          mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI));
+          if (mesh.userData.headGroup) mesh.userData.headGroup.rotation.x = 0;
+          delete mesh.userData.atkAnim;
+          if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
+        }
       } else if (a.type === 'bolt') {
         // 2026/11/19 追加: 遠距離の弾の攻撃。溜め(のけぞって震える・大きくなる) → 撃つ(反動で前のめり) → 余韻。
         // 弾そのものは spawnBoltProjectileFX が飛ばす。ここは敵の体の動きだけ。前に出ないので、その場から撃つ。
@@ -6354,7 +6710,7 @@ function updateAttackMotions() {
           a._flavorLastY = mesh.rotation.y;
         }
         // 腕の使い方もキャラごとに変える(腕があるモデルだけ。手足を新しく作ることはしない)
-        if (mesh.userData.armL && mesh.userData.armR && cp.armStyle && cp.armStyle !== 'none') {
+        if (a.type !== 'fishing' && mesh.userData.armL && mesh.userData.armR && cp.armStyle && cp.armStyle !== 'none') {
           const armWave = Math.sin(t * Math.PI * freq) * 0.35 * amp * env;
           if (cp.armStyle === 'alternate') {
             mesh.userData.armL.rotation.x += armWave;
@@ -6474,7 +6830,7 @@ function updateAttackMotions() {
       // 2026/12/09 追加(迫力): 当たる瞬間の前後で「溜め→打撃」のメリハリを強める。
       // 当たる直前に少し引いて縮み、当たる瞬間に前へ伸びて潰れる(オーバーシュート)。
       // 本体の長さ・当たる瞬間は変えない。包絡線は両端で0なので終わりには元に戻る。
-      if (t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate && a.type !== 'breath') {
+      if (t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate && a.type !== 'breath' && a.type !== 'fishing') {
         // 体当たりは本体が大きく膨らむので、打撃の伸縮は弱める(重なって膨らみすぎない)
         const punchAmp = (cp && typeof cp.flavorAmp === 'number' ? 0.75 + cp.flavorAmp * 0.45 : 1) * (a.type === 'bodyslam' ? 0.45 : 1);
         const dirLenP = Math.hypot(a.dir.x, a.dir.z) || 1;
@@ -7534,6 +7890,7 @@ window.spawnReviveEffect = spawnReviveEffect;
 window.spawnSkillChargeEffect = spawnSkillChargeEffect;
 window.spawnBossChargeGlow = spawnBossChargeGlow;
 window.triggerSupportSkillMotion = triggerSupportSkillMotion;
+window.getSupportSkillMotionDuration = getSupportSkillMotionDuration;
 window.triggerSupportTargetReaction = triggerSupportTargetReaction;
 window.triggerItemUseMotion = triggerItemUseMotion;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;

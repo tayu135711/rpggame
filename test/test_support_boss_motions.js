@@ -86,10 +86,14 @@ console.log('\n[triggerSupportSkillMotion] 役割ごとの大きさ(表)');
 const fnSrc = between('function triggerSupportSkillMotion', 'function triggerSupportTargetReaction');
 check('5つの役割(バフ・挑発・回復・復活・デバフ)の表がある',
   ['buff:', 'taunt:', 'heal:', 'revive:', 'debuff:'].every((r) => fnSrc.includes(r)));
-check('期間は従来どおり(バフ・挑発・回復・デバフ 900ms、復活 1150ms)',
-  /buff: \{ duration: 900,/.test(fnSrc) && /taunt: \{ duration: 900,/.test(fnSrc)
-    && /heal: \{ duration: 900,/.test(fnSrc) && /debuff: \{ duration: 900,/.test(fnSrc)
-    && /revive: \{ duration: 1150,/.test(fnSrc));
+check('期間は攻撃技と同程度(バフ・回復 1400ms、挑発・デバフ 1300ms、復活 1650ms)',
+  /buff: \{ duration: 1400,/.test(fnSrc) && /taunt: \{ duration: 1300,/.test(fnSrc)
+    && /heal: \{ duration: 1400,/.test(fnSrc) && /debuff: \{ duration: 1300,/.test(fnSrc)
+    && /revive: \{ duration: 1650,/.test(fnSrc));
+check('長さの表と getSupportSkillMotionDuration が一致する',
+  fxSrc.includes("const durations: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };"));
+check('スイートポテトは専用のほくほくモーション(supportStyle: hokuhoku)',
+  fxSrc.includes("supportStyle: 'hokuhoku'") && fnSrc.includes('isHokuhoku'));
 check('復活がいちばん大きく跳ぶ(0.46)。バフ(0.34)も回復(0.26)より大きい',
   /revive: \{[^}]*hop: 0\.46/.test(fnSrc) && /buff: \{[^}]*hop: 0\.34/.test(fnSrc)
     && /heal: \{[^}]*hop: 0\.26/.test(fnSrc));
@@ -122,39 +126,41 @@ function runMotion(role, mesh, atMs) {
   drainOne();
 }
 let m = makeMesh({ arms: true });
-runMotion('buff', m, 450);
+runMotion('buff', m, 588);
 check('バフ: 中間で大きく跳ぶ(高さ0.34)し、前に出る(0.42)',
   approx(m.position.y, 0.34) && approx(m.position.z, 0.42), `y=${m.position.y} z=${m.position.z}`);
 check('バフ: 中間で両腕を上げる(前に1.25)',
   approx(m.userData.armL.rotation.x, -1.25) && approx(m.userData.armR.rotation.x, -1.25),
   `armL.x=${m.userData.armL.rotation.x} armR.x=${m.userData.armR.rotation.x}`);
 m = makeMesh({ arms: true });
-runMotion('buff', m, 900);
+runMotion('buff', m, 1400);
 check('バフ: 終わったら位置・向き・腕が元に戻る',
   m.position.x === 0 && m.position.y === 0 && m.position.z === 0
     && m.rotation.y === 0 && m.rotation.z === 0
     && m.userData.armL.rotation.x === 0 && m.userData.armR.rotation.x === 0);
 
 m = makeMesh({ arms: true });
-runMotion('heal', m, 450);
+runMotion('heal', m, 700);
 check('回復: 中間で半回転している(向きがπだけ変わる)',
   approx(m.rotation.y, Math.PI), `rotY=${m.rotation.y}`);
-check('回復: 中間で両手を前に出す(腕が前に1.0)',
+m = makeMesh({ arms: true });
+runMotion('heal', m, 588);
+check('回復: 発動の山で両手を前に出す(腕が前に1.0)',
   approx(m.userData.armL.rotation.x, -1.0) && approx(m.userData.armR.rotation.x, -1.0));
 m = makeMesh({ arms: true });
-runMotion('heal', m, 900);
+runMotion('heal', m, 1400);
 check('回復: 1回転しても終わったら向きが元に戻る', m.rotation.y === 0 && m.position.y === 0);
 
 m = makeMesh({ arms: true });
-runMotion('revive', m, 575);
+runMotion('revive', m, 693);
 check('復活: 中間でいちばん大きく跳ぶ(高さ0.46)',
   approx(m.position.y, 0.46), `y=${m.position.y}`);
 m = makeMesh({ arms: true });
-runMotion('revive', m, 1150);
+runMotion('revive', m, 1650);
 check('復活: 終わったら位置・向きが元に戻る', m.position.y === 0 && m.rotation.y === 0);
 
 m = makeMesh({ arms: true });
-runMotion('debuff', m, 450);
+runMotion('debuff', m, 546);
 check('デバフ: 中間で後ろに下がり(-0.26)、身を引くように沈む(yがマイナス)',
   approx(m.position.z, -0.26) && m.position.y < 0, `z=${m.position.z} y=${m.position.y}`);
 check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに引く',
@@ -162,21 +168,51 @@ check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに
   `armR.x=${m.userData.armR.rotation.x} armL.x=${m.userData.armL.rotation.x}`);
 
 m = makeMesh({ arms: true });
-runMotion('taunt', m, 450);
+runMotion('taunt', m, 546);
 check('挑発: 腕をバフより広げる(左右に0.65)',
   approx(m.userData.armL.rotation.z, 0.65) && approx(m.userData.armR.rotation.z, -0.65),
   `armL.z=${m.userData.armL.rotation.z} armR.z=${m.userData.armR.rotation.z}`);
 
 m = makeMesh({ arms: true, hero: true });
 heroClip = '';
-runMotion('buff', m, 450);
+runMotion('buff', m, 588);
 check('主人公(ブロックヒーロー)は「うなずく」クリップを流し、腕は手で上げない',
   heroClip === 'emote-yes' && m.userData.armL.rotation.x === 0 && m.userData.armR.rotation.x === 0);
 
 check('モデルが無くても落ちない', (() => { try { motionApi.triggerSupportSkillMotion(null, 'buff'); return true; } catch (e) { return false; } })());
 const bareMesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
-runMotion('heal', bareMesh, 900);
+runMotion('heal', bareMesh, 1400);
 check('腕ノードの無いモデルでも、回復のあと向きが元に戻る', bareMesh.rotation.y === Math.PI);
+
+/* ---------------------------------------------------------
+   2b. スイートポテト専用「ほくほく」モーション
+--------------------------------------------------------- */
+console.log('\n[ほくほく] スイートポテト専用モーション');
+{
+  const sweet = makeMesh({ arms: true });
+  sweet.userData.characterMotionProfile = { name: 'スイートポテト', supportStyle: 'hokuhoku' };
+  sweet.userData.headGroup = { rotation: rot() };
+  let blink = null;
+  sweet.userData.setBlink = (b) => { blink = b; };
+  runMotion('buff', sweet, 400);
+  check('ほくほく: 構えでしゃがみ、横に膨らむ', sweet.position.y < 0.05 && sweet.scale.x > 1.03,
+    `y=${sweet.position.y} sx=${sweet.scale.x} sy=${sweet.scale.y}`);
+  const sweet2 = makeMesh({ arms: true });
+  sweet2.userData.characterMotionProfile = { name: 'スイートポテト', supportStyle: 'hokuhoku' };
+  sweet2.userData.headGroup = { rotation: rot() };
+  let blink2 = null;
+  sweet2.userData.setBlink = (b) => { blink2 = b; };
+  runMotion('buff', sweet2, 800);
+  check('ほくほく: 発動で跳び上がり、にっこり閉じ目になる', sweet2.position.y > 0.1 && blink2 === true,
+    `y=${sweet2.position.y} blink=${blink2}`);
+  check('ほくほく: 応援の腕振りで腕が上がる', sweet2.userData.armL.rotation.x < -0.5 || sweet2.userData.armR.rotation.x < -0.5,
+    `armL=${sweet2.userData.armL.rotation.x} armR=${sweet2.userData.armR.rotation.x}`);
+  now = 100000 + 1600;
+  drainOne();
+  check('ほくほく: 1600msで位置・大きさ・表情が元に戻る',
+    sweet2.position.y === 0 && sweet2.scale.x === 1 && sweet2.scale.y === 1 && blink2 === false,
+    `y=${sweet2.position.y} sx=${sweet2.scale.x} blink=${blink2}`);
+}
 
 /* ---------------------------------------------------------
    3. 受ける側の反応
@@ -190,16 +226,16 @@ function runReaction(role, mesh, atMs) {
   drainOne();
 }
 m = makeMesh();
-runReaction('heal', m, 300);
+runReaction('heal', m, 450);
 check('回復を受ける側は跳ねる(高さ0.18)', approx(m.position.y, 0.18), `y=${m.position.y}`);
 m = makeMesh();
-runReaction('heal', m, 600);
+runReaction('heal', m, 900);
 check('回復の反応は終わったら元の高さに戻る', m.position.y === 0);
 m = makeMesh();
-runReaction('revive', m, 300);
+runReaction('revive', m, 450);
 check('復活の反応は回復より大きく跳ぶ(0.22)', approx(m.position.y, 0.22), `y=${m.position.y}`);
 m = makeMesh();
-runReaction('buff', m, 300);
+runReaction('buff', m, 450);
 check('バフの反応も跳ねる(0.14)', approx(m.position.y, 0.14), `y=${m.position.y}`);
 check('反応はモデルが無くても落ちない', (() => { try { motionApi.triggerSupportTargetReaction(null, 'buff'); return true; } catch (e) { return false; } })());
 
@@ -208,7 +244,8 @@ check('反応はモデルが無くても落ちない', (() => { try { motionApi.
 --------------------------------------------------------- */
 console.log('\n[spawnSupportSkillEffect] リング演出');
 const effectApi = runSlice(
-  between('function spawnSupportSkillEffect', '/** ステージ13限定'),
+  between('function getSupportSkillMotionDuration', 'function triggerSupportSkillMotion')
+    + between('function spawnSupportSkillEffect', '/** スイートポテト専用'),
   ['spawnSupportSkillEffect'],
 );
 function runEffect(role) {
@@ -219,8 +256,8 @@ function runEffect(role) {
   return fakeScene.children[0];
 }
 let g = runEffect('buff');
-check('バフ: リングが2重になる(子が2つ)',
-  g && g.children.length === 2, `children=${g ? g.children.length : 'none'}`);
+check('バフ: リング2重+光の粒8つ(子が10つ)',
+  g && g.children.length === 10, `children=${g ? g.children.length : 'none'}`);
 check('バフのリングは金色(0xffd24a)', g && g.children[0].material.color.getHex() === 0xffd24a);
 g = runEffect('heal');
 check('回復: 光の粒も舞う(リング2つ+粒8つ=子が10つ)',
@@ -230,12 +267,12 @@ g = runEffect('debuff');
 check('デバフのリングは紫色(0x9a55df)', g && g.children[0].material.color.getHex() === 0x9a55df);
 g = runEffect('revive');
 check('復活: 光の粒も舞う(子が10つ)', g && g.children.length === 10);
-now = 100000 + 450;
+now = 100000 + 700;
 drainOne();
 check('リングは広がる(中間で大きさが1より大きい)', g.scale.x > 1, `scale=${g.scale.x}`);
-now = 100000 + 900;
+now = 100000 + 1650;
 drainOne();
-check('900msでリングが消えて何も残らない', fakeScene.children.length === 0);
+check('モーションの長さでリングが消えて何も残らない', fakeScene.children.length === 0);
 
 /* ---------------------------------------------------------
    5. ボスの「ため」の光

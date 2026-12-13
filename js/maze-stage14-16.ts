@@ -27,6 +27,8 @@ interface LateStageTheme {
   mobNames: string[];
   /** 空気感(霧・背景・明るさ) */
   fog: number; fogNear: number; fogFar: number; bg: number; hemi: number; sun: number;
+  /** 光の色(省略時は白系の既定)。氷のステージは冷たい色にする */
+  hemiSky?: number; hemiGround?: number; sunColor?: number;
   villageWall: number; villageFloor: number;
   wall: number; floor: number; bossWall: number; bossFloor: number;
   /** 飾りの色(光る結晶・岩・街灯) */
@@ -42,6 +44,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     bossName: 'キーンとひめ',
     mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
     fog: 0xbcd6ea, fogNear: 9, fogFar: 32, bg: 0x9ec0dc, hemi: 0.95, sun: 0.55,
+    hemiSky: 0xe8f4ff, hemiGround: 0x8fb2cc, sunColor: 0xf2f8ff,
     villageWall: 0x9fc2d8, villageFloor: 0xdbe9f3,
     wall: 0xcfe6f5, floor: 0xe8f2fa, bossWall: 0x86a9c6, bossFloor: 0xc8dcec,
     glow: 0x9fe3ff, rock: 0xb8c9d6,
@@ -2752,6 +2755,11 @@ function setLateStageAtmosphere(no: number) {
   scene.background.setHex(t.bg);
   hemi.intensity = t.hemi;
   sun.intensity = t.sun;
+  // 2026/12/13 追加(実機指摘): 光の色もテーマに合わせる。指定が無いステージは
+  // 既定へ戻し、前のステージの色が残らないようにする。
+  if (hemi.color) hemi.color.setHex(t.hemiSky ?? 0xffffff);
+  if (hemi.groundColor) hemi.groundColor.setHex(t.hemiGround ?? 0x556b2f);
+  if (sun.color) sun.color.setHex(t.sunColor ?? 0xfff6e0);
 }
 
 function lateStageEnemyIndices(names: string[]) {
@@ -2768,12 +2776,14 @@ function decorateLateStageVillage(no: number) {
     scene.add(lamp);
     stageDecorations.push(lamp);
   });
-  const log = buildFallenLogProp(t.rock, t.glow);
+  // 2026/12/13 修正(実機指摘): ステージ14の村は倒木・発光きのこではなく
+  // 雪だまりと氷の結晶にする(街灯の暖かい光は雪国の村の明かりとして残す)。
+  const log = no === 14 ? buildSnowMoundProp() : buildFallenLogProp(t.rock, t.glow);
   log.position.set(-2.4, 0, -2.6);
   log.rotation.y = Math.PI * 0.5;
   scene.add(log);
   stageDecorations.push(log);
-  const crystal = buildGlowMushroomClusterProp(t.glow);
+  const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow) : buildGlowMushroomClusterProp(t.glow);
   crystal.position.set(2.5, 0, -2.4);
   scene.add(crystal);
   stageDecorations.push(crystal);
@@ -3169,6 +3179,8 @@ function buildShip101CaptainChest(x: number, z: number): any {
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
+  // 2026/12/13 追加: 宝箱の見た目なので当たり判定も付ける(開けても残るため外さない)
+  if (typeof (window as any).addChestObstacle === 'function') (window as any).addChestObstacle(x, z);
   return mesh;
 }
 
@@ -3560,15 +3572,22 @@ function setupLateStageFloor1(no: number) {
     eventPropKeyPoints = keyPoints; // 非同期で読み込まれる Kenney 小物もこれを使う
 
     const decoStart = stageDecorations.length;
+    // 2026/12/13 修正(実機指摘): ステージ14は発光きのこ・岩ではなく氷の結晶と
+    // 雪だまりを散らす。配置の仕組み・密度・当たり判定の扱いは従来どおりで、
+    // 結晶は点光源を持たない分だけ描画負荷も下がる。
     scatterMazeDecorations(grid, cols, rows,
-      // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
-      () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
+      no === 14
+        ? () => Math.random() < 0.6 ? buildIceCrystalClusterProp(t.glow) : buildSnowMoundProp()
+        // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
+        : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
-    addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ
+    addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ(14は結晶・雪だまり)
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2));
+      // こおりの回廊の松明は青白い炎にして、暖色の光で氷らしさを消さない
+      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2),
+        no === 14 ? 0x9fe3ff : undefined);
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。
@@ -3605,8 +3624,8 @@ function setupLateStageBossArena(no: number) {
     addWallSegment(half, 0, WALL_THICKNESS, half * 2);
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
-      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5);
-      const crystal = buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 2026/12/13: 輪のキノコは点光源なし(松明8本が残る)
+      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, no === 14 ? 0x9fe3ff : undefined);
+      const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow) : buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 輪のキノコは点光源なし(松明8本が残る)
       crystal.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(crystal);
       stageDecorations.push(crystal);

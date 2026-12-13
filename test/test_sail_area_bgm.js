@@ -28,7 +28,7 @@ for (let areaId = 1; areaId <= 4; areaId++) {
 }
 check('割り当て: ひだまり海とうみかぜ海は同じ曲',
   (config.match(/sailArea[12]:\s*'audio\/sail_area1\.bin'/g) || []).length === 2);
-// 2026/12/11 変更: しんかい封印海域は Depthborn (sail_area4.bin) へ分けた
+// 2026/12/13 変更: しんかい封印海域は Dim2 (sail_area4.bin)
 check('割り当て: あらなみ海は sail_area3.bin、しんかい封印海域は sail_area4.bin',
   /sailArea3:\s*'audio\/sail_area3\.bin'/.test(config) && /sailArea4:\s*'audio\/sail_area4\.bin'/.test(config));
 check('同梱形式: 音源そのものではなく .bin で同梱されている',

@@ -10,10 +10,10 @@ const themes = render.slice(render.indexOf('const MAZE_VISUAL_THEMES'), render.i
 const stageEntries = [...themes.matchAll(/^\s*(\d+):\s*\{/gm)].map(match => Number(match[1]));
 const themeShapes = [...themes.matchAll(/^\s*(\d+):\s*\{[^\n]*wallShape: '([^']+)'/gm)]
   .map(match => [Number(match[1]), match[2]]);
-const expectedStages = [...Array.from({ length: 13 }, (_, index) => index + 1), 101, 102, 103, 104, 105];
+const expectedStages = [...Array.from({ length: 17 }, (_, index) => index + 1), 101, 102, 103, 104, 105];
 
 assert.deepStrictEqual(stageEntries, expectedStages,
-  '通常13ステージとイベント101〜105に個別の床・壁テーマがある');
+  '通常17ステージとイベント101〜105に個別の床・壁テーマがある(14〜17がステージ1へ落ちない)');
 assert(/interface MazeVisualTheme/.test(render) && /pattern: 'brick' \| 'moss'/.test(render)
   && /'wreck' \| 'warehouse' \| 'market' \| 'space'/.test(render),
   '色だけでなくタイル模様もテーマごとに切り替える');
@@ -33,6 +33,29 @@ assert(/function createMazeWallGeometry[\s\S]*?new THREE\.ExtrudeGeometry/.test(
 const themedStages = new Set(themeShapes.map(([stage]) => stage));
 assert([101, 102, 103, 104, 105].every(stage => themedStages.has(stage)),
   '5つのイベント迷路が通常ステージ1のテーマへフォールバックしない');
+assert([14, 15, 16, 17].every(stage => themedStages.has(stage)),
+  'ステージ14〜17が通常ステージ1のテーマへフォールバックしない');
+// 2026/12/13 実機指摘: ステージ14「こおりの回廊」は暖色ではなく青白い氷色であること
+const theme14 = themes.match(/^\s*14:\s*\{([^\n]*)\}/m)[1];
+const hex = (key) => theme14.match(new RegExp(key + ": '#([0-9a-f]{6})'"))[1];
+for (const key of ['wall', 'floor', 'mortar', 'shade']) {
+  const v = hex(key);
+  const r = parseInt(v.slice(0, 2), 16), b = parseInt(v.slice(4, 6), 16);
+  assert(b > r, `ステージ14の${key}は青が赤より強い氷色 (#${v})`);
+}
+assert(/pattern: 'snow'/.test(theme14) && /wallShape: 'icicle'/.test(theme14),
+  'ステージ14は雪の模様と氷柱の壁形状');
+assert(/pattern === 'snow' \|\| theme\.pattern === 'ice'/.test(render),
+  '雪・氷テクスチャにひび割れときらめきを描く');
+assert(/wallMat\.roughness = glossy/.test(render) && /mazeFloorMat\.roughness = glossy/.test(render),
+  '氷の床・壁はつやのある面になる');
+const late = fs.readFileSync(path.join(__dirname, '..', 'js/maze-stage14-16.ts'), 'utf8');
+assert(/buildIceCrystalClusterProp/.test(late) && /buildSnowMoundProp/.test(late),
+  'ステージ14の飾りは氷の結晶と雪だまり');
+assert(/no === 14 \? 0x9fe3ff : undefined/.test(late),
+  'ステージ14の松明は青白い炎');
+assert(/hemiSky: 0xe8f4ff/.test(late) && /sunColor: 0xf2f8ff/.test(late),
+  'ステージ14の光は冷たい色');
 
 const threeContext = { console };
 vm.createContext(threeContext);

@@ -64,7 +64,7 @@ const atk = Number((golemLine.match(/atk: (\d+)/) || [])[1]);
 // spawnBoss倍率: HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50
 const effHp = Math.round(baseHp * 7.7 * 1.40);
 const effAtk = Math.round(atk * 1.6 * 1.50);
-check('実効HPが裏ボス級(8000前後)', effHp >= 7500 && effHp <= 9000, String(effHp));
+check('実効HPが裏ボス級(6500前後、かばう対処で勝てる水準)', effHp >= 6000 && effHp <= 7000, String(effHp));
 check('実効攻撃が裏ボス級(110前後)', effAtk >= 100 && effAtk <= 125, String(effAtk));
 check('必殺は既存機構(guardUp)の再利用', enemyTypes.includes("ultimateEffect: 'guardUp', selfDefBuffMult: 0.55"));
 check('図鑑の設定文がある', lore.includes("'ストーンゴーレム': ["));

@@ -544,10 +544,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   //   新しい理不尽ギミック(召喚・分身・形態変化)は付けない。
   // 仲間化は今回は準備だけ: captureBaseHp 等の土台は持たせるが
   // uncatchable で捕獲不可にし、図鑑の分母(65種)にも入れない。
-  { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 740, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
+  { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
     uncatchable: true, fleeResistance: 0.98, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
-    ultimateDesc: '1ターンためてから、飴色の大渦を落とす。味方全員に2000ダメージ＋50%の確率で やけど状態になる。ぼうぎょで半減、かばうで1人に集められる',
+    ultimateDesc: '3ターン目に必ずためて、味方全員に2000ダメージ＋50%の確率で やけど状態になる。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）',
     speedBonus: 6 },
   // --- 裏ボス「ストーンゴーレム」(idx 82) 2026/12/13 ---
   // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる
@@ -557,10 +557,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 強さ: spawnBoss の倍率(HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50)で
   // 実効HP約8,268・攻撃約113。裏ボス龍(実効HP8,262・攻撃113)と同格。
   // 必殺はため予告→全体攻撃+自身のぼうぎょ上昇(guardUp、既存機構の再利用)。
-  { name: 'ストーンゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 767, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
+  { name: 'ストーンゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 603, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
     uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
-    ultimateDesc: '大地を ふみならして 味方全員に2000ダメージ。岩のからだを さらに かたくして ぼうぎょりょくが 上がる。ぼうぎょで半減、かばうで1人に集められる' },
+    ultimateDesc: '3ターン目に必ずためて、大地を ふみならして 味方全員に2000ダメージ。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。岩のからだを さらに かたくして ぼうぎょりょくが 上がる' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

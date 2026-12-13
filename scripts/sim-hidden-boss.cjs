@@ -12,8 +12,8 @@ function sim(kind, mode, trials = 600) {
   let wins = 0, turnsSum = 0, ults = 0;
   for (let t = 0; t < trials; t++) {
     const party = Array.from({ length: 4 }, () => ({ hp: 900, maxHp: 900, atk: 170, defending: false, cover: false }));
-    let bossHp = 8268, bossMax = 8268, phase2 = false, charged = false, cd = 0;
-    let potions = 6, revives = 2, turn = 0;
+    let bossHp = Number(process.env.BOSS_HP || 6500), bossMax = bossHp, phase2 = false, charged = false, cd = 0;
+    let potions = 6, revives = 2, turn = 0, ultFired = 0;
     const bossAtk = () => 113 * (phase2 ? (kind === 'dragon' ? 1.15 : 1.1) : 1);
     while (turn < 60) {
       turn++;
@@ -31,7 +31,7 @@ function sim(kind, mode, trials = 600) {
         const dead = party.find(x => x.hp <= 0);
         if (dead && revives > 0 && rand() < 0.7) { revives--; dead.hp = Math.round(dead.maxHp * 0.5); continue; }
         let dmg = f.atk * (0.9 + rand() * 0.2) * 1.3; // とくぎ込み平均
-        if (kind === 'golem' && phase2) dmg *= 0.7;
+        if (kind === 'golem' && phase2) dmg *= 0.75;
         bossHp -= dmg;
         if (kind === 'golem' && phase2 && bossHp > 0 && !counterUsed) {
           counterUsed = true;
@@ -40,14 +40,14 @@ function sim(kind, mode, trials = 600) {
         if (bossHp <= 0) break;
       }
       if (bossHp <= 0) {
-        if (!phase2) { phase2 = true; bossHp = Math.round(bossMax * 0.5); charged = false; cd = 0; }
+        if (!phase2) { phase2 = true; bossHp = Math.round(bossMax * (kind === 'golem' ? 0.35 : 0.5)); charged = false; cd = 0; }
         else break;
       }
       // ボス行動
       const targets = party.filter(f => f.hp > 0);
       if (!targets.length) break;
       if (charged) {
-        charged = false; cd = 2; ults++;
+        charged = false; cd = 2; ults++; ultFired++;
         const coverer = targets.find(f => f.cover);
         let pending = 0;
         for (const f of targets) {
@@ -64,8 +64,9 @@ function sim(kind, mode, trials = 600) {
           const t2 = targets[Math.floor(rand() * targets.length)];
           if (t2) t2.hp -= Math.round(bossAtk() * 0.75 * 1.55 * (0.85 + rand() * 0.3) * (t2.defending ? 0.5 : 1));
         }
-        if (cd > 0) cd--;
-        else if (rand() < (bossHp <= bossMax * 0.5 ? 0.35 : 0.25)) charged = true;
+        if (ultFired === 0 && turn >= 3) charged = true; // 初回は3ターン目に必ずためる
+        else if (cd > 0) cd--;
+        else if (rand() < (bossHp <= bossMax * 0.5 ? Number(process.env.CHARGE_LOW || 0.18) : Number(process.env.CHARGE || 0.12))) charged = true;
       }
       if (!party.some(f => f.hp > 0)) break;
     }

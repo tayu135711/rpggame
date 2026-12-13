@@ -3796,6 +3796,28 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
   // 2026/12/13 変更(必殺頻度): 中盤以降(S6〜9・S12〜17)は25%/35%に上げる
   // (config.ts の bossUltimateChargeChanceForStage。序盤・S11・メイン外は従来15%/20%)。
+  // 2026/12/13 追加(裏ボスはかばう必須): ストーンゴーレムと飴の大龍は
+  // 3ターン目に必ずためて必殺2000を放つ(かばうなしでは全滅級)。
+  // 2回目以降のため抽選は12%(HP50%以下18%)で、かばう対処で勝てる頻度に留める。
+  const isHidden = typeof window['isHiddenBossUltimate'] === 'function' && window['isHiddenBossUltimate'](e);
+  if (isHidden) {
+    (e as any).hiddenChargeCalls = ((e as any).hiddenChargeCalls || 0) + 1;
+    const guaranteed = !(e as any).hiddenUltFired && (e as any).hiddenChargeCalls >= 3;
+    if (guaranteed || Math.random() < (hpRatio <= 0.5 ? 0.18 : 0.12)) {
+      e.ultimateCharged = true;
+      (e as any).hiddenUltFired = true;
+      log(isDragonBossEnemy(e)
+        ? `<span style="color:var(--red); font-weight:bold;">${e.type.name} が 空高く舞い上がり、飴色の炎を ためている…！ 次のターン、全体2000ダメージが来る！ かばうで守れ！</span>`
+        : `<span style="color:var(--red); font-weight:bold;">${e.type.name} が 大地を ふみならして ためている…！ 次のターン、全体2000ダメージが来る！ かばうで守れ！</span>`);
+      const mesh2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+      if (mesh2 && typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh2, (e.type && e.type.element) || 'nature');
+      if (mesh2 && isDragonBossEnemy(e)) {
+        mesh2.userData.dragonCharge = { at: battleNow() };
+        if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh2, 'fire');
+      }
+    }
+    return;
+  }
   const chargeChance = (typeof window['bossUltimateChargeChanceForStage'] === 'function')
     ? window['bossUltimateChargeChanceForStage'](typeof currentStageNo === 'number' ? currentStageNo : null, hpRatio <= 0.5)
     : (hpRatio <= 0.5 ? BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP : BOSS_ULTIMATE_CHANCE);

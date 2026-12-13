@@ -1629,6 +1629,19 @@ if (typeof window !== 'undefined') {
 const SURPRISE_STAGES: number[] = [2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16];
 /** 壁ミミック: 近づいたら飛び出す距離 */
 const WALL_MIMIC_TRIGGER_DIST = 2.6;
+/** 壁ミミック(板チョコ)の追跡速度。2026/12/13 変更: 姿が出たら即戦闘ではなく、
+ *  プレイヤーが移動できる状態で追ってくる形にした。プレイヤーの最大速度
+ *  (歩き4.8×ダッシュ1.45×図鑑ボーナス1.15×晴れ1.05≒8.4)より速く、
+ *  ダッシュでも逃げ切れない。出現直後の溜め(WALL_MIMIC_REVEAL_PAUSE_MS)の間に
+ *  離れれば、ダッシュで約3秒・歩きで約1秒の追跡になる(実測値の計算は
+ *  test/test_choco_wall_chase.js)。 */
+const WALL_MIMIC_CHASE_SPEED = 8.8;
+/** 壁ミミック: 姿が出てから追い始めるまでの溜め。この間は動かず、接触しても戦闘にならない */
+const WALL_MIMIC_REVEAL_PAUSE_MS = 700;
+/** 壁ミミック: 板チョコの出現位置を壁の面からプレイヤー側へずらす距離。
+ *  壁の当たり判定(厚さ0.5の半分0.25+敵の半径0.65=0.9)より外に出し、
+ *  自分の壁に引っかかって追跡が止まらないようにする。 */
+const WALL_MIMIC_SPAWN_OFFSET = 1.15;
 /** 壁ミミックの目: 4000ms周期で550msだけパッと開く */
 const WALL_MIMIC_EYE_PERIOD_MS = 4000;
 const WALL_MIMIC_EYE_OPEN_MS = 550;
@@ -2436,19 +2449,41 @@ function spawnWallMimicDisguise(x: number, z: number, axis: 'x' | 'z', edge: { r
   return rec;
 }
 
-/** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れ、すぐ戦闘に)。 */
+/** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れる)。
+ *  2026/12/13 変更: すぐ戦闘には入らず、姿が出たあとプレイヤーは移動でき、
+ *  板チョコが逃げ切れない速さで追ってくる。捕まったら戦闘(逃走不可・
+ *  捕獲の扱いは従来どおり)。追跡の動きは main.ts の chaseEvent 分岐が担い、
+ *  速度と溜めは chaseEventSpeed / chaseStartAt で渡す(亡霊・ピエロは不変)。
+ *  出現位置は壁の面からプレイヤー側へずらし、自分の壁の当たり判定に
+ *  引っかかって止まらないようにする(抜け道は倒すまで塞いだまま)。 */
 function popWallMimic(m: WallMimic): void {
   m.popped = true;
   // 壁の見た目は剥がす(メッシュを隠す。片付けは clearSurpriseElements が行う)
   if (m.group) m.group.visible = false;
   if (typeof SFX !== 'undefined' && typeof SFX.surprisePop === 'function') SFX.surprisePop();
-  if (typeof window.showToast === 'function') window.showToast('かべが はがれた！ かべに化けた 板チョコだ！');
+  if (typeof window.showToast === 'function') window.showToast('かべが はがれた！ かべに化けた 板チョコが 追ってくる！');
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  // 壁の面に垂直な方向で、プレイヤーがいる側へずらして出す
+  let sx = m.x;
+  let sz = m.z;
+  if (m.axis === 'x') {
+    const side = player && player.position.x < m.x ? -1 : 1;
+    sx = m.x + side * WALL_MIMIC_SPAWN_OFFSET;
+  } else {
+    const side = player && player.position.z < m.z ? -1 : 1;
+    sz = m.z + side * WALL_MIMIC_SPAWN_OFFSET;
+  }
   const before = (typeof enemies !== 'undefined') ? enemies.length : 0;
-  if (typeof spawnChocoBar === 'function') spawnChocoBar(m.x, m.z);
+  if (typeof spawnChocoBar === 'function') spawnChocoBar(sx, sz);
   const e = (typeof enemies !== 'undefined' && enemies.length > before) ? enemies[enemies.length - 1] : null;
   if (e) {
     m.enemy = e;
-    if (typeof (window as any).triggerEncounter === 'function') (window as any).triggerEncounter(e);
+    e.chaseEvent = true;
+    e.chaseEventSpeed = WALL_MIMIC_CHASE_SPEED;
+    e.chaseStartAt = performance.now() + WALL_MIMIC_REVEAL_PAUSE_MS;
+    if (player && e.mesh && e.mesh.rotation) {
+      e.mesh.rotation.y = Math.atan2(player.position.x - sx, player.position.z - sz);
+    }
   }
 }
 
@@ -3394,6 +3429,8 @@ function updateSurpriseElements(dt: number): void {
 if (typeof window !== 'undefined') {
   (window as any).spawnSurpriseElementsForStage = spawnSurpriseElementsForStage;
   (window as any).updateSurpriseElements = updateSurpriseElements;
+  // 検証用: 今のフロアの壁ミミック一覧(位置・飛び出し済みか)を読む
+  (window as any).getWallMimics = () => wallMimics;
   (window as any).clearSurpriseElements = clearSurpriseElements;
   (window as any).surpriseFloorIdxFromLabel = surpriseFloorIdxFromLabel;
   (window as any).surprisePick = surprisePick;

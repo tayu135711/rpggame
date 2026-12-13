@@ -143,7 +143,7 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
   takeo_123: ['takeo_123.mp3'],
   takeo_124: ['takeo_124.mp3'],
   takeo_125: ['takeo_125.mp3'],
-  takeo_126: null, // 2026/12/13 文言変更(タケオらしい口調+火の玉)・撮り直し待ちで無音
+  takeo_126: ['takeo_126.mp3'], // 2026/12/13 文言変更・撮り直し待ちで無音集合入り(下記)
   takeo_127: ['takeo_127.mp3'],
   takeo_128: ['takeo_128.mp3'],
   takeo_129: ['takeo_129.mp3'],
@@ -209,7 +209,8 @@ const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前など
 // 撮り直したらこの集合から外すだけで有効化できる。
 // 2026/12/10 の追加録音で takeo_006/048/072/065/066/011/012/054 は有効化した。
 // takeo_005 は録音が「仲間につめて」と読んでいたため撮り直し、2026/12/10 に有効化した。
-const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>([]);
+// 2026/12/13: takeo_126 は文言変更(火の玉+タケオらしい口調)で撮り直し待ち。旧録音は残し無音にする
+const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_126']);
 
 function readStoredVoiceEnabled(): boolean {
   try {

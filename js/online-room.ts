@@ -1729,7 +1729,8 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         if (viewActor) viewActor.mp = Math.max(0, viewActor.mp - event.mpCost);
         pvpRefreshHud();
       }
-      if (!await pvpWaitForBattleTime(500, epoch)) return false;
+      // 2026/12/13 変更: 回復・バフ系モーションを長く見せる(効果イベントが続くため宣言側は850ms)
+      if (!await pvpWaitForBattleTime(850, epoch)) return false;
       window.setBattleCameraMode?.('room');
       continue;
     }
@@ -1753,7 +1754,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         if (viewTarget) viewTarget.hp = Math.min(viewTarget.maxHp, viewTarget.hp + amount);
         pvpRefreshHud();
       }
-      if (!await pvpWaitForBattleTime(420, epoch)) return false;
+      if (!await pvpWaitForBattleTime(600, epoch)) return false;
       continue;
     }
 
@@ -1770,7 +1771,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         if (viewTarget) viewTarget.hp = event.amount || viewTarget.hp;
         pvpRefreshHud();
       }
-      if (!await pvpWaitForBattleTime(480, epoch)) return false;
+      if (!await pvpWaitForBattleTime(650, epoch)) return false;
       continue;
     }
 
@@ -1861,7 +1862,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         }
         pvpRefreshHud();
       }
-      if (!await pvpWaitForBattleTime(300, epoch)) return false;
+      if (!await pvpWaitForBattleTime(450, epoch)) return false;
       continue;
     }
 

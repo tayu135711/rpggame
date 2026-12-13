@@ -4037,6 +4037,12 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
     if (typeof w.showSkillBanner === 'function') w.showSkillBanner(ev.skillName || '', ev.element || fighter.element || 'fire');
     if (model && typeof w.spawnSkillChargeEffect === 'function') w.spawnSkillChargeEffect(model, ev.element || fighter.element || 'fire');
+    // 2026/12/13 変更: 回復・バフ系は支援モーションで長く見せる
+    const coopSkillRole = (fighter.skillProfile && fighter.skillProfile.role) || 'attack';
+    if (model && coopSkillRole !== 'attack' && typeof w.triggerSupportSkillMotion === 'function') {
+      w.triggerSupportSkillMotion(model, coopSkillRole);
+      if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole);
+    }
     // 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構えに入ったら盾の光を出す
     if (model && typeof w.setStanceGlow === 'function') {
       const stanceKind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
@@ -4048,7 +4054,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const mpCost = typeof ev.mpCost === 'number' ? ev.mpCost : ((fighter.skillProfile && fighter.skillProfile.mpCost) || 0);
     fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
-    await coopWait(560);
+    await coopWait(coopSkillRole !== 'attack' ? 900 : 560);
     return;
   }
   if (ev.kind === 'attack') {
@@ -4085,7 +4091,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     }
     coopLog(ev.text);
-    await coopWait(560);
+    await coopWait(820);
     return;
   }
   if (ev.kind === 'buff') {
@@ -4108,7 +4114,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     }
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     coopLog(ev.text);
-    await coopWait(520);
+    await coopWait(780); // 効果が届く余韻
     return;
   }
   if (ev.kind === 'debuff') {
@@ -4116,7 +4122,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     if (bossMesh && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(bossMesh, ev.element || 'dark', 'debuff');
     if (bossMesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(bossMesh, 'debuff');
     coopLog(ev.text);
-    await coopWait(520);
+    await coopWait(780); // 効果が届く余韻
     return;
   }
   if (ev.kind === 'boss') {
@@ -4139,7 +4145,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     }
     coopLog(ev.text);
-    await coopWait(520);
+    await coopWait(780); // 効果が届く余韻
     return;
   }
   // info系: 召喚・ため・弱点変更・phase2・うごけない等
@@ -4307,7 +4313,7 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
     if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'enemy', false, mesh);
     coopLog(ev.text);
     coopRefreshBattleHud();
-    await coopWait(520);
+    await coopWait(780); // 効果が届く余韻
     return;
   }
   const fighter = coopFighterAt(ev.targetIndex);
@@ -4319,7 +4325,7 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   if (typeof w.logHeal === 'function') w.logHeal(fighter.name, amount);
   else coopLog(ev.text);
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
-  await coopWait(520);
+  await coopWait(780); // 効果が届く余韻
 }
 
 async function coopPlaySummon(ev: CoopEvent): Promise<void> {
@@ -4348,7 +4354,7 @@ async function coopPlaySummon(ev: CoopEvent): Promise<void> {
   if (typeof w.placeBattleModels === 'function') w.placeBattleModels();
   coopRefreshBattleHud();
   coopApplyDownVisuals();
-  await coopWait(520);
+  await coopWait(780); // 効果が届く余韻
 }
 
 /** しもべ撃破の見た目(通常の消滅演出)。報酬・図鑑・捕獲には触れない */
@@ -4385,7 +4391,7 @@ async function coopRemoveMinionVisual(enemy: any): Promise<void> {
     });
   }
   coopRefreshBattleHud();
-  await coopWait(520);
+  await coopWait(780); // 効果が届く余韻
 }
 
 /**

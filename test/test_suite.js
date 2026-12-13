@@ -1782,12 +1782,12 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
   const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
 
   animate(mesh, 'heal');
-  now += 900;
+  now += 1400;
   frames.shift()();
   assert.strictEqual(mesh.rotation.y, Math.PI, '苺スライムの回復演出後に向きが戻る');
 
   animate(mesh, 'revive');
-  now += 1150;
+  now += 1650;
   frames.shift()();
   assert.strictEqual(mesh.rotation.y, Math.PI, '復活演出後も開始時の向きが保たれる');
 });

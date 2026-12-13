@@ -119,12 +119,12 @@ expectSkill(configSrc, 'さかなダンス', ['confuseChance: 0.4', '40%の確�
 // 阻害のみ・単体 (95% / 必中)
 expectSkill(configSrc, 'のろいのことば', ['hitRate: 0.95', '95%の確率で てきの こうげきりょくを', 'mpCost: 9'], '阻害のみ95%');
 expectSkill(configSrc, 'もちもちバインド', ['hitRate: 1', '必ず 2ターン', 'mpCost: 7'], '阻害のみ必中');
-expectSkill(configSrc, 'なみだのオニオンソース', ['hitRate: 0.95', '95%の確率で てき1体の', '35%の確率で おこらせる', 'mpCost: 8'], '阻害のみ95%+おこり35%');
+expectSkill(configSrc, 'なみだのオニオンソース', ['hitRate: 0.95', '95%の確率で てき1体の', 'おこらせることもある', 'mpCost: 8'], '阻害のみ95%+おこり35%');
 // 阻害のみ・全体 (85% / 80%)
-expectSkill(configSrc, 'にんにく煙幕・大', ['hitRate: 0.85', '85%の確率で てき全員の', '40%の確率で どく', 'mpCost: 10'], '阻害のみ全体85%');
-expectSkill(configSrc, '静かな大祈り', ['hitRate: 0.85', '85%の確率で てき全員の', '30%の確率で どく', 'mpCost: 12'], '阻害のみ全体85%');
+expectSkill(configSrc, 'にんにく煙幕・大', ['hitRate: 0.85', '85%の確率で てき全員の', 'どくにすることもできる', 'mpCost: 10'], '阻害のみ全体85%');
+expectSkill(configSrc, '静かな大祈り', ['hitRate: 0.85', '85%の確率で てき全員の', 'どくにすることもできる', 'mpCost: 12'], '阻害のみ全体85%');
 expectSkill(configSrc, '極上パリッと煙幕', ['hitRate: 0.8', '80%の確率で てき全員のこうげきりょくを', 'mpCost: 13'], '阻害のみ全体80%');
-expectSkill(configSrc, '期限切れのにおい', ['hitRate: 0.85', '85%の確率で てき全員の すばやさを', '20%の確率で こんらん', 'mpCost: 10'], '阻害のみ全体85%+こんらん20%');
+expectSkill(configSrc, '期限切れのにおい', ['hitRate: 0.85', '85%の確率で てき全員の すばやさを', 'こんらんさせることもある', 'mpCost: 10'], '阻害のみ全体85%+こんらん20%');
 expectSkill(configSrc, '深海の威圧', ['hitRate: 0.85', '85%の確率で てき全員の ぼうぎょりょくを', 'mpCost: 11'], '阻害のみ全体85%');
 // お絵かき・協力
 check('からみつきラクガキは必中+「必ず」', drawSrc.includes("name: 'からみつきラクガキ', bindTarget: true, hitRate: 1") && drawSrc.includes('動きを必ず止める'));

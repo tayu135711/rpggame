@@ -547,7 +547,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 740, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
     uncatchable: true, fleeResistance: 0.98, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
-    ultimateDesc: '1ターンためてから、飴色の大渦を落とす。全体に大ダメージ＋50%の確率で やけど状態になる。ぼうぎょしても かなり削れる',
+    ultimateDesc: '1ターンためてから、飴色の大渦を落とす。味方全員に2000ダメージ＋50%の確率で やけど状態になる。ぼうぎょで半減、かばうで1人に集められる',
     speedBonus: 6 },
   // --- 裏ボス「ストーンゴーレム」(idx 82) 2026/12/13 ---
   // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる
@@ -560,7 +560,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'ストーンゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 767, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
     uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
-    ultimateDesc: '大地を ふみならして 全員を ふっとばし、岩のからだを さらに かたくする。ぼうぎょりょくが 上がる' },
+    ultimateDesc: '大地を ふみならして 味方全員に2000ダメージ。岩のからだを さらに かたくして ぼうぎょりょくが 上がる。ぼうぎょで半減、かばうで1人に集められる' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

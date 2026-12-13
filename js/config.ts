@@ -161,7 +161,7 @@ interface SkillDef {
   // counterTurns/counterMult: 反撃の構え。構え中に直接の攻撃を受けたら攻撃×counterMultで反撃する(1ターン1回まで)。
   counterTurns?: number;
   counterMult?: number;
-  // coverTurns/coverMult: かばう(全員型)。味方全員への直接の攻撃を代わりに受ける。
+  // coverTurns/coverMult: かばう(全員型)。味方全員への攻撃(全体攻撃を含む)を代わりに受ける。
   // かばって受けたダメージは coverMult 倍に軽減される(未設定なら0.7)。
   coverTurns?: number;
   coverMult?: number;
@@ -248,6 +248,8 @@ interface BossPhase2Config {
   mainStageOnly?: number;
   /** 第2形態のモデルを作り直すビルダー関数の名前(window経由)。未設定は再着色+拡大のみ (2026/12/10 追加) */
   phase2BuildName?: string;
+  /** 第2形態の防御倍率(受けるダメージ×この値)。未設定は防御変化なし (2026/12/13 追加) */
+  defMult?: number;
 }
 
 /* ---- 迷路パラメータ ---- */
@@ -1596,7 +1598,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ぶどう妖精トリオ':   { role: 'attack', name: '妖精のまねっこ', mimic: true, mpCost: 0, effectElement: 'dark', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
   // 2026/12/11 変更(キャラ強さ調整): かばう(全員型)に差し替え。挑発はパイナップル鎧武者が担う。
-  'カニマン':           { role: 'buff', name: 'ハサミの盾', coverTurns: 2, coverMult: 0.7, mpCost: 9, effectElement: 'water', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける（うけるダメージは へる）' },
+  'カニマン':           { role: 'buff', name: 'ハサミの盾', coverTurns: 2, coverMult: 0.7, mpCost: 9, effectElement: 'water', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる（かばった分は ダメージが へる）' },
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+MP回復小で単体回復系と差別化(MP補給は役割の穴)。
   'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.4, mpRestore: 6, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPとMPを 回復' },
   // 2026/09/15 修正: 「復活もち・回復もちを増やしたい」との要望。進化後(岩塩の聖騎士
@@ -1651,7 +1653,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ダークモンブラン':   { role: 'debuff', name: '闇のモンブラン・ヴェール', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.75, target: 'all', lifestealPct: 0.08, mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: '75%の確率で てき全員の こうげきりょくを 3ターン下げる。自分のHPも少し回復する' },
   'マロンライダー':     { role: 'debuff', name: 'むきぐり旋風', atkDebuffMult: 0.6, spdDebuffMult: 0.8, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: '75%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる' },
   'カニロード':         { role: 'debuff', name: '深海の威圧', defDebuffMult: 1.4, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: '75%の確率で てき全員の ぼうぎょりょくを 3ターン下げる' },
-  'カニ衛兵隊長・壱':   { role: 'buff', name: '衛兵の盾号令', coverTurns: 2, coverMult: 0.7, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.65, mpCost: 10, effectElement: 'dark', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受け、うけた こうげきに 反撃する' },
+  'カニ衛兵隊長・壱':   { role: 'buff', name: '衛兵の盾号令', coverTurns: 2, coverMult: 0.7, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.65, mpCost: 10, effectElement: 'dark', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる。うけた こうげきに 反撃する' },
   '羊羹将軍':           { role: 'debuff', name: '羊羹の重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: '85%の確率で てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'おにぎりロード':     { role: 'attack', name: 'おにぎり大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に おにぎりの大行進。20%の確率で おこらせることもある' },
   '溶岩ステーキ王':     { role: 'attack', name: '溶岩ステーキ・グリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。25%の確率で やけどさせることもある' },
@@ -1679,7 +1681,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
   // 2026/12/11 変更(キャラ強さ調整): 進化後もかばう(全員型)の強化版に統一。
-  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員への こうげきを 代わりに受け、自分の ぼうぎょも大きく上がる' },
+  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる。自分の ぼうぎょも大きく上がる' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.35, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.12, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員のこうげきりょくと会心率を4ターン大アップ' },
@@ -1829,19 +1831,25 @@ const ENEMY_ATK_MULT = 0.75;
  * ステージ13以降の道中の敵はユーザー指示でさらに上げた(雑魚HP×2.90〜3.20・
  * こうげき×2.00〜2.20)。通常編成・推奨Lvの雑魚戦は2.7〜3.6ターン・残HP89〜93%
  * から3.0〜4.2ターン・残HP88〜91%になり、勝率は100%のまま。
+ * 2026/12/13 追加(ボス攻撃力引き上げ): ユーザー指示「HP500で200ぐらい
+ * 削れる攻撃の水準」で bossAtk を中盤以降さらに上げ(S6 1.30→1.35、
+ * S7・8 1.35→1.40、S9 1.45→1.50、S12 1.50→1.55、S13 1.55→1.60、
+ * S14〜16 1.50→1.55、S17 1.10→1.20)、必殺倍率は下の
+ * bossUltimateDmgMultForStage で帯ごとに上げる。序盤(S1〜5)と
+ * S11おにぎりロードは不変。測定は scripts/sim-enemy-balance.cjs。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.30 },
-  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.35 },
-  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.35 },
-  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.45 },
+  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
+  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.40 },
+  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.40 },
+  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.50 },
   11: { hp: 2.50, atk: 1.65, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.50 },
-  13: { hp: 3.10, atk: 2.00, bossHp: 1.55, bossAtk: 1.55 },
-  14: { hp: 2.90, atk: 2.05, bossHp: 1.55, bossAtk: 1.50 },
-  15: { hp: 3.00, atk: 2.10, bossHp: 1.55, bossAtk: 1.50 },
-  16: { hp: 3.20, atk: 2.15, bossHp: 1.45, bossAtk: 1.50 },
-  17: { hp: 3.20, atk: 2.20, bossHp: 1.05, bossAtk: 1.10 },
+  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.55 },
+  13: { hp: 3.10, atk: 2.00, bossHp: 1.55, bossAtk: 1.60 },
+  14: { hp: 2.90, atk: 2.05, bossHp: 1.55, bossAtk: 1.55 },
+  15: { hp: 3.00, atk: 2.10, bossHp: 1.55, bossAtk: 1.55 },
+  16: { hp: 3.20, atk: 2.15, bossHp: 1.45, bossAtk: 1.55 },
+  17: { hp: 3.20, atk: 2.20, bossHp: 1.05, bossAtk: 1.20 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -1884,6 +1892,62 @@ const COOP_ALL_OUT_BASE_MULT = 0.5;
  * 合計 1.3 × 1.7 = 2.21 になる設計。
  */
 const BOSS_ULTIMATE_DMG_MULT = 1.3;
+/**
+ * 2026/12/13 追加(ボス攻撃力引き上げ): ボス必殺のダメージ倍率をステージ帯で分ける。
+ * 従来は全ボス一律1.3で、S12マロンライダーの必殺はユーザー実編成相当
+ * (HP279〜504)でも平均約95〜111しか削れなかった。ユーザー指示
+ * 「HP500で200ぐらい削れる攻撃の水準」に合わせ、中盤(S6〜9)は1.8、
+ * 終盤(S12〜17)は2.2にする(bossAtk引き上げと合わせて必殺は従来の約1.7倍、
+ * S12で素の必殺平均約180・第2形態約230・ぼうぎょで約90〜115)。
+ * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。序盤(S1〜5)・S11
+ * おにぎりロード(専用 ultimateDmgMult 1.7 との積2.21を維持)・
+ * イベント/試練/ボスラッシュ等のメイン外は従来どおり1.3。
+ * 種族ごとの ultimateMult(冷凍庫の番人2.0等)は従来どおり総倍率として優先する。
+ */
+function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number {
+  if (typeof stageNo !== 'number') return BOSS_ULTIMATE_DMG_MULT;
+  if (stageNo >= 12 && stageNo <= 17) return 2.2;
+  if (stageNo >= 6 && stageNo <= 9) return 1.8;
+  return BOSS_ULTIMATE_DMG_MULT;
+}
+/**
+ * 2026/12/13 追加(裏ボス必殺2000): ストーンゴーレム(ステージ12裏ボス)と
+ * 飴の大龍(ステージ16裏ボス)だけ、必殺技は味方全員に固定2000ダメージ。
+ * その他のボスには掛けない。ため予告→次ターン確定の既存経路のままなので、
+ * 対処は「ため中に倒し切る」「ぼうぎょで半減(1000)」「かばうで1人に集める」。
+ * ぼうぎょ・防御バフ・かばう軽減は通常どおり効く(表示と判定を一致させる)。
+ */
+const HIDDEN_BOSS_ULTIMATE_DAMAGE = 2000;
+function isHiddenBossUltimate(e: any): boolean {
+  const name = e && e.type && e.type.name;
+  return name === 'ストーンゴーレム' || name === '飴の大龍';
+}
+/**
+ * 2026/12/13 追加(必殺頻度): ボス必殺のため抽選は、序盤15%(HP50%以下20%)の
+ * まま、中盤以降(S6〜9・S12〜17)は25%(HP50%以下35%)に上げる。
+ * S11おにぎりロードは水準を壊さないため従来どおり。メイン外も従来どおり。
+ */
+function bossUltimateChargeChanceForStage(stageNo: number | null | undefined, lowHp: boolean): number {
+  const midOrLate = typeof stageNo === 'number'
+    && ((stageNo >= 6 && stageNo <= 9) || (stageNo >= 12 && stageNo <= 17));
+  if (midOrLate) return lowHp ? 0.35 : 0.25;
+  return lowHp ? 0.2 : 0.15;
+}
+/**
+ * 2026/12/13 追加(終盤ボスのデバフ無効): ステージ12以降のメインステージボスは
+ * 能力低下(こうげき/ぼうぎょ/すばやさダウン)と阻害(足止め・こんらん・
+ * にらみ・どく・やけど・ねむけ)が効かない。おこり(攻撃力は上がる)と
+ * 強化打ち消しは対象外。協力・アリーナ・PvP・ボスラッシュ・無限の島・
+ * イベントのボスには掛けない(メインステージの終盤ボスだけ)。
+ * 表示は敵HPバーの「デバフ無効」バッジと、効かなかったときのログで知らせる。
+ */
+const LATE_BOSS_DEBUFF_IMMUNE_STAGE = 12;
+function isDebuffImmuneBoss(e: any, stageNo: number | null | undefined): boolean {
+  if (!e || typeof stageNo !== 'number') return false;
+  if (stageNo < LATE_BOSS_DEBUFF_IMMUNE_STAGE || stageNo > 17) return false;
+  if (e.isArenaBattle || e.isCoopBattle || e.isBossRush || e.isInfiniteEnemy || e.isSeaEncounter) return false;
+  return !!(e.isBoss || e.isGuardBoss || e.isExBoss);
+}
 /**
  * 2026/12/03 追加(dw): 水属性ボスの自己回復の割合。
  * ELEMENT_SKILLS.water の healPct 0.32 は仲間の回復のまま。ボスだけ 0.20 に弱める。
@@ -2096,7 +2160,7 @@ function getSkillProcEntries(
       const effectiveRate = statusHitRate * def.rate;
       entries.push({
         kind: def.kind,
-        label: `${def.word} ${skillProcPct(effectiveRate)}%${def.bossHalf ? '（ボスには半分）' : ''}`,
+        label: `${def.word} ${skillProcPct(effectiveRate)}%${def.kind === 'anger' ? '' : def.bossHalf ? '（ボスには半分・終盤ボス無効）' : '（終盤ボス無効）'}`,
         pct: skillProcPct(effectiveRate),
         perTarget: statusPerTarget,
       });
@@ -2963,7 +3027,8 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
   // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
   // シミュレーション(scripts/sim-boss-phase2.mjs)でLv60・準備あり・星3装備中心の勝率約6割。
-  12: 60,
+  12: 63, // 2026/12/13 ボス攻撃力引き上げ(必殺約1.7倍)に合わせ60→63
+  13: 64, // 同上。式61では必殺172前後で通常編成が厳しいため64
   // 2026/12/10 変更: 菌王の覚醒復活が50%→100%になったため87→90。
   // 旧87は「主人公90・5回目に勝利」の実測を少し割り引いた値だったが、復活100%では
   // シミュレーションでLv90・準備ありの勝率67%、Lv87では41%のため、表示を90に合わせる。
@@ -3579,6 +3644,28 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2Dialogue: ['マロンライダー「いててて……！ 殻が剥けちまったじゃねえか！」', 'マロンライダー「だがな、剥けた栗は 固いんだぜ！ 財布は渡さねえ！」'],
     phase2Line: 'まだまだ！ 殻が剥けた栗は、ここからが本番だ！',
   },
+  // 2026/12/13 追加(ユーザー指示): ストーンゴーレム(ステージ12裏ボス)に第2形態。
+  // 第1形態は反撃なし。第2形態は防御が上がり(受けるダメージ×0.7)、
+  // 攻撃を受けると反撃を始める(party.ts の maybeEnemyCounterStanceAttack)。
+  // 復活HP50%・攻撃×1.1(必殺2000と合わせると厳しいため復活は半分に留めた)。必殺は両形態とも味方全員に2000ダメージ。
+  // ステージ12の本戦のみ。捕獲不可・図鑑の扱いは従来どおり。
+  82: { // ストーンゴーレム(ステージ12裏ボス)
+    colorHex: 0x3a3f45,
+    emissiveHex: 0xffd27a,
+    colorIntensity: 0.45,
+    scaleMult: 1.15,
+    atkMult: 1.1,
+    defMult: 0.7,
+    reviveHpPct: 0.5,
+    mainStageOnly: 12,
+    displaySuffix: '（岩盤の構え）',
+    bannerText: 'ストーンゴーレム、岩盤の構え！',
+    logText: '<b>砕けた岩が寄り集まり、ストーンゴーレムはさらに固い岩盤の姿になった……！ ぼうぎょりょくが大きく上がった！</b>',
+    phase2MoveName: '岩盤崩落',
+    phase2UltimateDesc: '岩盤のからだから大地をふみならし、味方全員に2000ダメージ。ぼうぎょで半減、かばうで1人に集められる',
+    phase2Dialogue: ['ストーンゴーレム「……まだ、崩れぬ」', 'ストーンゴーレム「岩は、砕けてからが固い」'],
+    phase2Line: '……まだ、崩れぬ',
+  },
 };
 
 /**
@@ -4106,6 +4193,12 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).ALL_OUT_DAMAGE_MULT = ALL_OUT_DAMAGE_MULT;
 (window as any).COOP_ALL_OUT_BASE_MULT = COOP_ALL_OUT_BASE_MULT;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
+(window as any).bossUltimateDmgMultForStage = bossUltimateDmgMultForStage;
+(window as any).LATE_BOSS_DEBUFF_IMMUNE_STAGE = LATE_BOSS_DEBUFF_IMMUNE_STAGE;
+(window as any).isDebuffImmuneBoss = isDebuffImmuneBoss;
+(window as any).HIDDEN_BOSS_ULTIMATE_DAMAGE = HIDDEN_BOSS_ULTIMATE_DAMAGE;
+(window as any).isHiddenBossUltimate = isHiddenBossUltimate;
+(window as any).bossUltimateChargeChanceForStage = bossUltimateChargeChanceForStage;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).ENEMY_STAGE_SCALE = ENEMY_STAGE_SCALE;

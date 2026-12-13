@@ -334,7 +334,11 @@ function pvpEffSpd(fighter: PvpFighter): number {
 /** バフを反映した会心率 (上限1.0は従来どおり) */
 function pvpEffCritChance(fighter: PvpFighter, skill: PvpSkill | null): number {
   const buff = (fighter.critBuffTurns || 0) > 0 ? fighter.critBuffPct || 0 : 0;
-  return Math.max(0, Math.min(1, fighter.critChance + (skill?.critChance || 0) + buff));
+  // 2026/12/13 変更(確率表示の合計表示): 表示と同じ calcCritRateTotal で
+  // 合計する (対戦の上限は従来どおり1.0)
+  return (typeof calcCritRateTotal === 'function')
+    ? calcCritRateTotal(fighter.critChance + buff, skill?.critChance || 0, 1)
+    : Math.max(0, Math.min(1, fighter.critChance + (skill?.critChance || 0) + buff));
 }
 
 function pvpRandom(seed: number): () => number {

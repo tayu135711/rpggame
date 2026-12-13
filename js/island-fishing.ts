@@ -50,12 +50,17 @@ function updateFishUI(): void {
   const rodEffectEl = document.getElementById('fishing-rod-effect');
   if (rodEffectEl) {
     const rod = FISHING_ROD_TIERS[fishingRodTier];
-    rodEffectEl.textContent = rod ? `${rod.name}：${getFishingRodEffectText(fishingRodTier)}` : '';
+    rodEffectEl.textContent = rod ? `${rod.name}\n${getFishingRodEffectText(fishingRodTier)}` : '';
   }
   const totalEl = document.getElementById('fish-catch-total')!;
   if (totalEl) totalEl.textContent = String(total);
   const baitEl = document.getElementById('fishing-bait-status')!;
   if (baitEl) baitEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `・とくせい ${consumables.premiumBait}こ` : ''}`;
+  const rodEffectConfirmEl = document.getElementById('fishing-rod-effect-confirm');
+  if (rodEffectConfirmEl) {
+    const rod2 = FISHING_ROD_TIERS[fishingRodTier];
+    rodEffectConfirmEl.textContent = rod2 ? getFishingRodEffectText(fishingRodTier) : '';
+  }
   const rodEl = document.getElementById('fishing-rod-status')!;
   if (rodEl) rodEl.textContent = (typeof FISHING_ROD_NAMES !== 'undefined' && FISHING_ROD_NAMES[fishingRodTier || 0]) || 'つりざお なし';
 }
@@ -279,11 +284,11 @@ const FISHING_ROD_TIERS = [
   // 最大化していた。600はステージ9時点の「1ステージ分の稼ぎで買える大きな買い物」、
   // 2500は終盤の貯蓄目標として、非常食300コインや節目報酬(3000〜12000)の経済感と釣り合う水準。
   // 1段階目はタケオのプレゼント専用(price 0・店では売らない)。
-  { name: 'つりざお（はじめての）',    price: 0,    unlockStage: 0,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70,
+  { name: 'つりざお 1段階目（はじめて）',    price: 0,    unlockStage: 0,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70,
     rareWeightMult: 1,   sizeBonusCm: 0, doubleCatchRate: 0,    splashPower: 1.6, rodColor: 0xc49a4a, reelColor: 0xaaaaaa, lineColor: 0xffffff },
-  { name: 'つりざお（じょうきゅうの）', price: 600,  unlockStage: 9,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85,
+  { name: 'つりざお 2段階目（上級）', price: 600,  unlockStage: 9,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85,
     rareWeightMult: 1.5, sizeBonusCm: 4, doubleCatchRate: 0,    splashPower: 2.2, rodColor: 0x3a7bd5, reelColor: 0xdfe6ee, lineColor: 0xffffff },
-  { name: 'つりざお（でんせつの）',    price: 2500, unlockStage: 14, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100,
+  { name: 'つりざお 3段階目（伝説）',    price: 2500, unlockStage: 14, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100,
     rareWeightMult: 2.5, sizeBonusCm: 6, doubleCatchRate: 0.10, splashPower: 2.6, rodColor: 0xf2c230, reelColor: 0xf7d774, lineColor: 0xffe98a },
 ];
 
@@ -294,15 +299,16 @@ const FISHING_ROD_TIERS = [
 function getFishingRodEffectText(tier: number): string {
   const rod = FISHING_ROD_TIERS[tier];
   if (!rod) return '';
+  // 2026/12/13 変更(実機指摘): 短く読みやすく。段階と効果が一目で分かる形
   const parts = [
-    `アタリまで${(rod.waitMin / 1000).toFixed(1)}〜${(rod.waitMax / 1000).toFixed(1)}秒`,
-    `あわせ猶予${(rod.hitDurationMs / 1000).toFixed(1)}秒`,
-    `成功ゾーン${rod.zoneSizeDeg}°`,
+    `アタリ ${(rod.waitMin / 1000).toFixed(1)}〜${(rod.waitMax / 1000).toFixed(1)}秒`,
+    `あわせ ${(rod.hitDurationMs / 1000).toFixed(1)}秒`,
+    `成功ゾーン ${rod.zoneSizeDeg}°`,
   ];
-  if (rod.rareWeightMult > 1) parts.push(`レア魚（ブリ・マグロ）${rod.rareWeightMult}倍`);
-  if (rod.sizeBonusCm > 0) parts.push(`サイズ+${rod.sizeBonusCm}cm`);
-  if (rod.doubleCatchRate > 0) parts.push(`${Math.round(rod.doubleCatchRate * 100)}%で2匹連釣`);
-  return parts.join('・');
+  if (rod.rareWeightMult > 1) parts.push(`レア魚 ${rod.rareWeightMult}倍`);
+  if (rod.sizeBonusCm > 0) parts.push(`サイズ +${rod.sizeBonusCm}cm`);
+  if (rod.doubleCatchRate > 0) parts.push(`${Math.round(rod.doubleCatchRate * 100)}%で2匹`);
+  return parts.join(' ／ ');
 }
 window.getFishingRodEffectText = getFishingRodEffectText;
 
@@ -861,8 +867,8 @@ window.isRareFish = isRareFish;
 
 /**
  * 釣り成果の「お披露目カットイン」(2026/09 追加)。竿を掲げて魚種・サイズ・
- * 食べられる魚+1をクラシックなRPGウィンドウで見せる。数秒後に自動で閉じるが、
- * タップ/クリックですぐ閉じてもよい。
+ * 食べられる魚+1をクラシックなRPGウィンドウで見せる。
+ * 「つづける」ボタンを押すまで残る (2026/12/13 実機指摘で自動で消すのをやめた)。
  */
 function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose?: () => void): void {
   const modal = document.getElementById('fish-catch-modal');
@@ -924,7 +930,6 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose
     closed = true;
     modal.style.display = 'none';
     if (closeBtn) closeBtn.removeEventListener('click', doClose);
-    clearTimeout(autoTimer);
     // 2026/12/09 修正(実機動画の順序バグ): 結果ダイアログを閉じてから
     // レシピ通知→鮮度の案内→待機プロンプト の順に出す
     fishCatchPresentationOpen = false;
@@ -932,7 +937,8 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose
     showFishSpoilHintOnce();
     if (onClose) onClose();
   };
-  const autoTimer = setTimeout(doClose, 2200);
+  // 2026/12/13 変更(実機指摘): 結果表示は勝手に消さない。
+  // 「つづける」ボタンを押すまで残す
   if (closeBtn) closeBtn.addEventListener('click', doClose);
 }
 

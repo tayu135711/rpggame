@@ -122,6 +122,11 @@ const ONIGIRI_LORD_GIANT_HEIGHT = 4.3;
 const ONIGIRI_LORD_GIANT_SPAN = 7.6;
 window.ONIGIRI_LORD_GIANT_HEIGHT = ONIGIRI_LORD_GIANT_HEIGHT;
 window.ONIGIRI_LORD_GIANT_SPAN = ONIGIRI_LORD_GIANT_SPAN;
+// 2026/12/13 追加: カビカビ船長の戦闘での目標高さ(通常/ボス時)。テストから参照する
+const MOLDY_CAPTAIN_HEIGHT = 2.15;
+const MOLDY_CAPTAIN_BOSS_HEIGHT = 2.6;
+window.MOLDY_CAPTAIN_HEIGHT = MOLDY_CAPTAIN_HEIGHT;
+window.MOLDY_CAPTAIN_BOSS_HEIGHT = MOLDY_CAPTAIN_BOSS_HEIGHT;
 const battleCameraLookAt = new THREE.Vector3(0, 1.0, -1.2);
 battleCamera.position.copy(battleCameraBase);
 battleCamera.lookAt(battleCameraLookAt);
@@ -2474,7 +2479,10 @@ function placeBattleModels(): void {
       const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
       // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
       const isNightmareClown = !!(e as any).isNightmareClown;
-      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown)
+      // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
+      // 海上戦闘では isBoss が立たず船員と同じ大きさだったため、名前で判定する(数値・判定は不変)。
+      const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown || isMoldyCaptain)
         ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
@@ -2490,15 +2498,17 @@ function placeBattleModels(): void {
           ? 2.6
           : e.isMimic
           ? 1.55
-          : isBossType
-            ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
-            : e.isGuardBoss
-              ? 1.95
-              : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
+          : isMoldyCaptain
+            ? (e.isBoss ? MOLDY_CAPTAIN_BOSS_HEIGHT : MOLDY_CAPTAIN_HEIGHT)
+            : isBossType
+              ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))
+              : e.isGuardBoss
+                ? 1.95
+                : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isMoldyCaptain ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);

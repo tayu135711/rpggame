@@ -35,7 +35,7 @@ const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
   13: { name: 'ベリーのしま', wall: '#c27691', floor: '#785171', mortar: '#51394f', shade: '#995b78', light: '#f2b1ad', accent: '#f4d18c', pattern: 'berry', wallShape: 'berry-arch' },
   // 2026/12/13 追加(実機指摘): 14〜17にテーマが無く、ステージ1のお菓子色(暖色)へ
   // フォールバックしていた。ステージ14「こおりの回廊」が暖かい床・壁だった原因。
-  14: { name: 'ひえひえの雪国', wall: '#bfe3f5', floor: '#dceef8', mortar: '#7fa8c4', shade: '#93c2de', light: '#ffffff', accent: '#7fd4f2', pattern: 'snow', wallShape: 'icicle' },
+  14: { name: 'ひえひえの雪国', wall: '#a9d2ec', floor: '#c2dfef', mortar: '#6f9cbd', shade: '#7fb0d2', light: '#eaf6ff', accent: '#7fd4f2', pattern: 'snow', wallShape: 'icicle' },
   15: { name: 'ほしがきの砂漠', wall: '#d9b078', floor: '#e8c88f', mortar: '#a87a48', shade: '#c49a5c', light: '#f7e2b0', accent: '#e08a4a', pattern: 'sand', wallShape: 'dune-ridge' },
   16: { name: '龍のひげ飴の谷', wall: '#8a3a2c', floor: '#4a2018', mortar: '#2e140e', shade: '#6e2c20', light: '#c46a4a', accent: '#ffb35d', pattern: 'ember', wallShape: 'candy-ridge' },
   17: { name: '最終決戦の間', wall: '#33523c', floor: '#223528', mortar: '#14231a', shade: '#27402e', light: '#5a7a5e', accent: '#7fe07a', pattern: 'crystal', wallShape: 'mold-spire' },
@@ -702,7 +702,7 @@ function buildTorch(flameHex?: number): any {
 
   // 2026/09/08 修正: 「マップが暗すぎる」との指摘で、松明の明るさ・届く距離を拡張
   // (intensity 1.1→1.35, distance 6.5→8.5, decay 2→1.7でなめらかな減衰に)
-  const light = new THREE.PointLight(cold ? flameHex : 0xffaa55, 1.35, 8.5, 1.7);
+  const light = new THREE.PointLight(cold ? flameHex : 0xffaa55, cold ? 0.8 : 1.35, 8.5, 1.7); // 青白い炎は白飛びを避けて弱め
   light.position.y = 1.3;
   g.add(light);
 

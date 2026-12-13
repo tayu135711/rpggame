@@ -219,7 +219,7 @@ check('初回会話の採集依頼解放は残っている',
   check('薬3種はどうぐやで買える',
     shopSrc.includes('btn-buy-potion') && shopSrc.includes('btn-buy-mp-potion') && shopSrc.includes('btn-buy-revive'));
   check('やさい・ハーブ・えさはどうぐやで買える',
-    shopSrc.includes("grantFieldHarvest(item.kind, 1)") && shopSrc.includes('buyBait'));
+    shopSrc.includes("grantFieldHarvest(item.kind, count)") && shopSrc.includes('buyBait'));
   check('干し網・看板はどうぐやで買える',
     /key: 'dryingnet'[^}]*source: 'shop'/.test(decoSrc) && /key: 'signboard'[^}]*source: 'shop'/.test(decoSrc));
 }

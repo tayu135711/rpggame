@@ -94,7 +94,8 @@ check('dt M10: #shrine-quiz-box に max-height: 82vh と overflow-y: auto', /#sh
 console.log('--- 購入フロー: 残高チェックが減算より前 ---');
 for (const fn of ['buyPotion', 'buyRevive', 'buyMpPotion', 'buyTierItem', 'buyDecorationItem', 'buyFishingRod', 'buyBait']) {
   const body = fnBody(islandShop, fn);
-  check(`${fn}: coins 残高チェックが coins -= より前`, !!body && body.indexOf('coins <') >= 0 && body.indexOf('coins <') < body.indexOf('coins -='));
+  // 2026/12/13 まとめ買い: くすり類は shopBulkCount が払える個数までに絞る形でも可
+  check(`${fn}: coins 残高チェックが coins -= より前`, !!body && ((body.indexOf('coins <') >= 0 && body.indexOf('coins <') < body.indexOf('coins -=')) || (body.indexOf('shopBulkCount(') >= 0 && body.indexOf('shopBulkCount(') < body.indexOf('coins -='))));
 }
 for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyNutritionEquip']) {
   const body = fnBody(islandShop, fn);

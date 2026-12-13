@@ -108,8 +108,8 @@ window.setBattleActionStatus = setBattleActionStatus;
 
 function log(msg: string): void {
   setBattleActionStatus(msg, /ダメージ|回復|ふっかつ|ごうけい/.test(msg) ? 'result' : 'action');
-  // 2026/12/02 追加(戦闘の刷新B): 「結果」の行だけ、画面中央の大きな表示にも出す。
-  // 行動の開始の行(「○○の『技名』！」)は中央に出さない(技名はバナーが出しているため)。
+  // 2026/12/02 追加(戦闘の刷新B): 「結果」の行だけ、下部の結果テキストにも出す。
+  // 行動の開始の行(「○○の『技名』！」)は結果テキストに出さない(技名はバナーが出しているため)。
   const plain = stripBattleLogTags(msg);
   if (/の 「[^」]*」！$/.test(plain)) return;
   const kind = battleResultKindForLog(plain);
@@ -149,13 +149,15 @@ function logHeal(target: string, amount: number): void {
 const battleResultDisplayEl = document.getElementById('battle-result-display') as HTMLElement | null;
 const battleResultTextEl = document.getElementById('battle-result-text') as HTMLElement | null;
 
-/** 中央の結果表示の種類 → 色分け(data-kind)。bossline はボスの第2形態のセリフ用(2026/12/03 追加) */
+/** 結果テキストの種類 → 色分け(data-kind)。bossline はボスの第2形態のセリフ用(2026/12/03 追加) */
 type BattleResultKind = 'damage' | 'crit' | 'heal' | 'buff' | 'debuff' | 'status' | 'faint' | 'bossline';
 
 /**
- * 2026/12/02 追加(戦闘の刷新B): 技の結果を画面中央に大きく出す(電波人間風)。
- * 技名は #skill-banner のバナーが出すので、ここは「結果」だけを出す。
- * 1.2秒ほど表示してフェードアウトする。次の技名バナーが出たら消える。
+ * 2026/12/02 追加(戦闘の刷新B): 技の結果を出す。技名は #skill-banner の
+ * バナーが出すので、ここは「結果」だけを出す。
+ * 2026/12/13 変更(実機指摘): 画面中央の大きな表示は敵を隠すため、戦闘ステージの
+ * 下端(行動ステータス行のすぐ上)に小さく出す形にした(CSS側)。表示は約1.15秒で
+ * フェードアウトし、次の技名バナーが出たら消える。同じ文は行動ステータスにも残る。
  */
 function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage'): void {
   if (!battleResultDisplayEl || !battleResultTextEl) return;
@@ -167,16 +169,16 @@ function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage
 }
 window.showBattleResultCentered = showBattleResultCentered;
 
-/** 中央の結果表示をすぐに消す(次の技名バナーが出るとき・戦闘開始時) */
+/** 結果テキストをすぐに消す(次の技名バナーが出るとき・戦闘開始時) */
 function hideBattleResultCentered(): void {
   if (!battleResultDisplayEl) return;
   battleResultDisplayEl.classList.remove('show');
 }
 window.hideBattleResultCentered = hideBattleResultCentered;
 
-/** ログのHTMLからタグを除いた plain text を取り出す(中央表示用) */
+/** ログのHTMLからタグを除いた plain text を取り出す(結果テキスト用) */
 function stripBattleLogTags(html: string): string {
-  // 2026/12/04 B-1: 名前はエスケープ済みでログに入るので、textContent で出す中央表示では
+  // 2026/12/04 B-1: 名前はエスケープ済みでログに入るので、textContent で出す結果テキストでは
   // エンティティを元に戻す (&amp; は最後に処理して二重デコードを防ぐ)。
   return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
@@ -2170,7 +2172,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const damagePopupContainer = document.getElementById('damage-popup-container');
   if (skillBannerEl) skillBannerEl.classList.remove('show');
   if (skillBurstEl)  skillBurstEl.classList.remove('show');
-  // 2026/12/02 追加(戦闘の刷新B): 前の戦闘の中央の結果表示も残さない
+  // 2026/12/02 追加(戦闘の刷新B): 前の戦闘の結果テキストも残さない
   hideBattleResultCentered();
   // 2026/11/26 追加: 前の戦闘のステージクリアバナー(2.6秒のCSSアニメ)が次の戦闘に重ならないようにする
   document.getElementById('stage-clear-banner')?.classList.remove('show');

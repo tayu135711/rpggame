@@ -1742,50 +1742,26 @@ function buildSweetPotatoNPC() {
     });
   }
 
-  // 2. ポシェット (平たい鞄を腰の横へ。フタと黄色い留め具つき。
-  //    肩ひもは斜めがけで背中まで回す)
-  // 肩ひもは体の表面に沿わせる (浮き輪のように浮かせない)。先はほっぺより
-  // 下から出し、前から後ろまで1本につなげる。腕の前を通る区間は腕より前に置く
-  const strapCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.3, 0.68, 0.31),
-    new THREE.Vector3(-0.15, 0.58, 0.42),
-    new THREE.Vector3(0.03, 0.48, 0.5),
-    new THREE.Vector3(0.21, 0.4, 0.52),
-    new THREE.Vector3(0.38, 0.35, 0.47),
-    new THREE.Vector3(0.53, 0.38, 0.28),
-    new THREE.Vector3(0.53, 0.46, -0.1),
-    new THREE.Vector3(0.42, 0.56, -0.34),
-    new THREE.Vector3(0.12, 0.64, -0.42),
-    new THREE.Vector3(-0.18, 0.69, -0.38),
-    new THREE.Vector3(-0.42, 0.7, -0.2),
-    new THREE.Vector3(-0.47, 0.69, 0.08),
-  ], true);
-  const strapOutline = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 72, 0.037, 14, true), outlineMat);
-  strapOutline.userData.characterOutline = true;
-  strapOutline.renderOrder = -1;
-  g.add(strapOutline);
-  const strap = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 72, 0.028, 14, true), ribbon);
-  strap.userData.skipCharacterPolish = true;
-  g.add(strap);
-
+  // 2. ポシェット (肩ひもは付けず、小さい平たい鞄を腰の横に直接付ける。
+  //    背面を葉と体の表面へ半分埋めて、浮いて見えないようにする)
   const pochette = new THREE.Group();
-  pochette.position.set(0.39, 0.3, 0.47);
-  pochette.rotation.y = -0.35;
+  pochette.position.set(0.47, 0.3, 0.38);
+  pochette.rotation.y = -0.55;
   pochette.rotation.z = -0.05;
   g.add(pochette);
-  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.145, 36, 26), bagCream);
-  bag.scale.set(1.3, 0.9, 0.42);
+  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.115, 36, 26), bagCream);
+  bag.scale.set(1.25, 0.9, 0.42);
   bag.castShadow = true;
   addRoundOutline(bag, 1.055);
   pochette.add(bag);
-  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.142, 36, 26), ribbon);
-  flap.scale.set(1.24, 0.58, 0.44);
-  flap.position.set(0, 0.058, 0.014);
+  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 36, 26), ribbon);
+  flap.scale.set(1.2, 0.58, 0.44);
+  flap.position.set(0, 0.046, 0.012);
   addRoundOutline(flap, 1.055);
   pochette.add(flap);
-  const button = new THREE.Mesh(new THREE.SphereGeometry(0.03, 18, 14), clasp);
+  const button = new THREE.Mesh(new THREE.SphereGeometry(0.026, 18, 14), clasp);
   button.scale.set(1, 1, 0.6);
-  button.position.set(0, 0.005, 0.07);
+  button.position.set(0, 0.004, 0.056);
   addRoundOutline(button, 1.12);
   pochette.add(button);
 
@@ -1801,24 +1777,43 @@ function buildSweetPotatoNPC() {
   const legL = makeLeg(-1);
   const legR = makeLeg(1);
 
-  // 4. 腕 (丸い関節は作らず、体からなめらかに生えた短い手にする。
-  //    付け根は体の中へ深く埋め、黄色い手は葉の外に出す)
+  // 4. 腕 (別の筒と手の球を貼らず、根元から先まで1つの回転体にする。
+  //    回転の軸は体の中に置き、根元は太く広がって体の中へ埋まるので、
+  //    表面に出る所で段差や継ぎ目ができない。先の黄色い手も別部品にせず
+  //    同じ部品の中で色を変える。輪郭線は根元では腕の中に隠れ、先のほう
+  //    だけ外へ出る形にして、体との境目に線を引かない)
   const armProfile: any[] = [];
-  [[0.001, -0.16], [0.045, -0.155], [0.072, -0.13], [0.088, -0.09], [0.094, -0.04], [0.094, 0.02], [0.09, 0.08], [0.082, 0.13], [0.068, 0.17], [0.001, 0.2]]
+  [[0.001, -0.3], [0.05, -0.285], [0.082, -0.25], [0.095, -0.19], [0.105, -0.12], [0.12, -0.05], [0.145, 0.03], [0.17, 0.12], [0.19, 0.22]]
     .forEach(([x, y]) => armProfile.push(new THREE.Vector2(x, y)));
-  const armGeo = new THREE.LatheGeometry(armProfile, 36);
+  const armGeo = new THREE.LatheGeometry(armProfile, 40);
+  // 先だけ黄色い手になるよう、頂点ごとに色を付ける (境目はなめらかに混ざる)
+  const armPos = armGeo.attributes.position;
+  const armColors: number[] = [];
+  const pinkCol = new THREE.Color(0xff7fae);
+  const handCol = new THREE.Color(0xffd97a);
+  for (let i = 0; i < armPos.count; i++) {
+    const y = armPos.getY(i);
+    const t = Math.min(1, Math.max(0, (-0.19 - y) / 0.05));
+    const c = pinkCol.clone().lerp(handCol, t * t * (3 - 2 * t));
+    armColors.push(c.r, c.g, c.b);
+  }
+  armGeo.setAttribute('color', new THREE.Float32BufferAttribute(armColors, 3));
+  const armMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0xff8fb8, emissiveIntensity: 0.05 });
+  const armOutlineProfile: any[] = [];
+  [[0.001, -0.312], [0.06, -0.285], [0.092, -0.24], [0.105, -0.17], [0.115, -0.1], [0.122, -0.03], [0.12, 0.03]]
+    .forEach(([x, y]) => armOutlineProfile.push(new THREE.Vector2(x, y)));
+  const armOutlineGeo = new THREE.LatheGeometry(armOutlineProfile, 40);
   const makeArm = (side: number) => {
-    const arm = new THREE.Mesh(armGeo, skin);
-    arm.position.set(side * 0.5, 0.52, 0.13);
-    arm.rotation.z = side * 0.34;
+    const arm = new THREE.Mesh(armGeo, armMat);
+    arm.position.set(side * 0.35, 0.56, 0.15);
+    arm.rotation.z = side * 0.55;
     arm.rotation.x = -0.06;
     arm.castShadow = true;
-    addRoundOutline(arm, 1.06);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.076, 32, 22), flesh);
-    hand.scale.set(1.05, 0.95, 1.05);
-    hand.position.set(0, -0.165, 0.015);
-    addRoundOutline(hand, 1.08);
-    arm.add(hand);
+    arm.userData.skipCharacterPolish = true;
+    const outline = new THREE.Mesh(armOutlineGeo, outlineMat);
+    outline.userData.characterOutline = true;
+    outline.renderOrder = -1;
+    arm.add(outline);
     g.add(arm);
     return arm;
   };

@@ -5422,21 +5422,55 @@ const CHEST_OBSTACLE_R = 0.62;
  * ポケットができる(test_flow_pockets / test_movement_invariant で確定)。
  * 縮めるのは隙間が0.5以上になる分だけで、開けられる距離は保たれる。
  */
-function fitPropObstacleRadius(x: number, z: number, r: number): number {
+function fitPropObstacleRadius(x: number, z: number, r: number, shrinkBelowZero: boolean = false): number {
   let fitted = r;
+  const floor = shrinkBelowZero ? 0.15 : 0.25;
   const walls = (typeof mazeWallColliders !== 'undefined' && Array.isArray(mazeWallColliders)) ? mazeWallColliders : [];
   for (const w of walls) {
     const dx = x - Math.max(w.minX, Math.min(x, w.maxX));
     const dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
     const passage = Math.hypot(dx, dz) - (fitted + 0.5) - 0.4;
-    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+    if (passage < 0.5 && (shrinkBelowZero || passage >= 0)) fitted = Math.max(floor, fitted - (0.5 - passage));
   }
   const others = (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) ? obstacles : [];
   for (const o of others) {
     const passage = Math.hypot(x - o.x, z - o.z) - (fitted + 0.5) - (o.r + 0.5);
-    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+    if (passage < 0.5 && (shrinkBelowZero || passage >= 0)) fitted = Math.max(floor, fitted - (0.5 - passage));
   }
   return fitted;
+}
+/**
+ * 置物の判定半径 r で、壁・他の丸障害物との間の通行幅の一覧。
+ * 通行幅0未満は、その方向の隙間を主人公が通れないことを表す。
+ */
+function propPassageWidths(x: number, z: number, r: number): number[] {
+  const widths: number[] = [];
+  const walls = (typeof mazeWallColliders !== 'undefined' && Array.isArray(mazeWallColliders)) ? mazeWallColliders : [];
+  for (const w of walls) {
+    const dx = x - Math.max(w.minX, Math.min(x, w.maxX));
+    const dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
+    widths.push(Math.hypot(dx, dz) - (r + 0.5) - 0.4);
+  }
+  const others = (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) ? obstacles : [];
+  for (const o of others) {
+    widths.push(Math.hypot(x - o.x, z - o.z) - (r + 0.5) - (o.r + 0.5));
+  }
+  return widths;
+}
+/**
+ * 回復の泉の当たり判定 (2026/12/13 実機指摘で修正)。
+ * 細い通路の真ん中に泉があると、判定半径を最小まで縮めても両側の隙間が
+ * 通れず、通路の先(ステージ12部屋6の隠し扉と金の宝箱)へ届かなくなった。
+ * 泉は平たい水盤なので、縮めても両側が塞がる場所では判定を付けず、
+ * 歩いて渡れる形にする。片側だけ壁に近い場所では縮めた判定を残す。
+ */
+function addHealSpotObstacle(x: number, z: number): any {
+  const r = fitPropObstacleRadius(x, z, 0.55, true);
+  const sealedSides = propPassageWidths(x, z, r).filter((w) => w < 0).length;
+  if (sealedSides >= 2) return null;
+  const obstacle = { x, z, r };
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push(obstacle);
+  return obstacle;
 }
 function addChestObstacle(x: number, z: number): any {
   const obstacle = { x, z, r: fitPropObstacleRadius(x, z, CHEST_OBSTACLE_R) };
@@ -8200,7 +8234,8 @@ function spawnHealSpot(x: number, z: number): void {
   if (window.scene) window.scene.add(mesh);
   // 2026/12/13 追加(宝箱と同じ系統の点検): 水盤(半径0.7)を通り抜けられない形にする。
   // 発動判定は中心距離1.8未満なので、判定半径0.55+主人公0.5=1.05まで近づければ届く。
-  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push({ x, z, r: fitPropObstacleRadius(x, z, 0.55) });
+  // 細い通路を塞ぐ場所では判定を付けない(addHealSpotObstacle)。
+  addHealSpotObstacle(x, z);
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 

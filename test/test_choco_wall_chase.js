@@ -117,7 +117,7 @@ check('追跡: 溜め(chaseStartAt)中は動かない',
 check('追跡: 溜め中は接触しても戦闘にならない',
   /distToPlayer < ENCOUNTER_DIST[\s\S]{0,300}chaseStartAt/.test(mainSrc));
 check('詰み保険: 近づけない状態が4秒続いたら戦闘(板チョコだけ)',
-  mainSrc.includes('if (e.isChocoBar)') && mainSrc.includes('e.chaseStuckSec > 4'));
+  mainSrc.includes('if (e.isChocoBar)') && mainSrc.includes('stuckSec > 4'));
 check('詰み保険: 近づけたら数え直す(開けた場所の長い追跡では発動しない)',
   mainSrc.includes('distNow < e.chaseBestDist - 0.1'));
 check('同系統: 亡霊の捕獲分岐(ghostReturnOnCatch)は不変',

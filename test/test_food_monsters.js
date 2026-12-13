@@ -3,7 +3,7 @@
   - 新規種は足さず、既存キャラの見た目だけを置き換える(図鑑・セーブ互換を壊さない)
   - 読み込みが間に合わない・失敗したときは手組みモデルに戻る(戦闘中に差し替えない)
   - クレジット表記(ゲーム内・README・LICENSES.md)
-  - gltf本体はプリキャッシュに入れない(実行時キャッシュ)
+  - glb本体はプリキャッシュに入れない(実行時キャッシュ)
   実行方法: node test/test_food_monsters.js
 */
 const fs = require('fs');
@@ -52,10 +52,12 @@ check('素材定義が7体ある', defs.length === 7, String(defs.length));
 let totalBytes = 0;
 defs.forEach(([, key, url, idle, attack, hit, death, joy]) => {
   const file = path.join(root, url);
-  check(`${key} のgltfファイルがある`, fs.existsSync(file), url);
+  check(`${key} のglbファイルがある`, fs.existsSync(file), url);
   if (!fs.existsSync(file)) return;
   totalBytes += fs.statSync(file).size;
-  const gltf = JSON.parse(fs.readFileSync(file, 'utf8'));
+  // GLBのJSONチャンクを読む(2026/12/13: 容量対策で.gltfから.glbへ変換)
+  const buf = fs.readFileSync(file);
+  const gltf = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
   const anims = (gltf.animations || []).map((a) => a.name);
   [idle, attack, hit, death, joy].forEach((clip) => {
     check(`${key} にアニメーション ${clip} がある`, anims.includes(clip), anims.join(','));
@@ -102,9 +104,9 @@ check('LICENSES.mdに確認日(2026-12-13)がある', licenses.includes('2026-12
 
 // --- 5. Service Worker ---
 check('sw.jsプリキャッシュに models-food-monsters.js がある', sw.includes("'./js/models-food-monsters.js'"));
-check('gltf本体はプリキャッシュに入れていない(実行時キャッシュ)',
-  !sw.includes('food-monsters/mushnub.gltf') && !sw.includes('food-monsters/fish-big.gltf') &&
-  !sw.includes('food-monsters/mushroom-king.gltf'));
+check('glb本体はプリキャッシュに入れていない(実行時キャッシュ)',
+  !sw.includes('food-monsters/mushnub.glb') && !sw.includes('food-monsters/fish-big.glb') &&
+  !sw.includes('food-monsters/mushroom-king.glb'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

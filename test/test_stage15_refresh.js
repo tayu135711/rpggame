@@ -188,11 +188,11 @@ check('飾り: 干し棚を散らす(発光きのこではない・点光源な�
 check('速度: 湿った砂の倍率が main.ts の移動へ配線されている',
   mainSrc.includes('getStage15MoveSpeedMult') && mainSrc.includes('stage15MoveMult'));
 check('台帳: beginMazePlacement で配置を管理する',
-  stage15Src.includes('(no === 14 || no === 15) ? beginMazePlacement(grid, cols, rows, bossCell)'));
+  stage15Src.includes('beginMazePlacement(grid, cols, rows, bossCell)'));
 check('更新配線: main.ts が干し場の更新を呼ぶ', mainSrc.includes('updateStage15DryYard'));
-check('他ステージ不変: 16・イベントは従来の隠し箱と配置のまま',
+check('他ステージ不変: イベントは従来の隠し箱と配置のまま(16は刷新で台帳化)',
   stage15Src.includes("placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {")
-  && stage15Src.includes('no !== 14 && no !== 15 && typeof spawnHiddenRoomForGridStage'));
+  && stage15Src.includes('no !== 14 && no !== 15 && no !== 16 && typeof spawnHiddenRoomForGridStage'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

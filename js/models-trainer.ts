@@ -1739,7 +1739,10 @@ function buildSweetPotatoNPC() {
   //    体の丸みに沿う向きにし、背面を葉と体の表面へ少しめり込ませて固定する。
   //    口は紐で結び、前面に小さな桜の刺しゅうを付ける)
   const pochette = new THREE.Group();
-  pochette.position.set(0.462, 0.31, 0.345);
+  // 2026/12/13 変更: 巾着だけ1.3倍。大きくなる分だけ少し外へ出し、
+  // 体と葉へのめり込みが深くなりすぎないようにする
+  pochette.scale.set(1.3, 1.3, 1.3);
+  pochette.position.set(0.478, 0.325, 0.358);
   pochette.rotation.y = 0.58;
   pochette.rotation.x = -0.08;
   pochette.rotation.z = -0.04;
@@ -1891,32 +1894,37 @@ function buildSweetPotatoNPC() {
   headGroup.add(signatureHead);
 
   // 双葉 (大きく、両端のとがった葉2枚と茎)
+  // 2026/12/13 変更: 茎の付け根を軸にしたグループにまとめ、待機で体の弾みに
+  // 少し遅れて揺らせるようにする(見た目の位置は今までどおり)
+  const sproutGroup = new THREE.Group();
+  sproutGroup.position.set(0.04, 0.52, -0.02);
+  signatureHead.add(sproutGroup);
   const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.2, 16), stem);
-  stemMesh.position.set(0.04, 0.6, -0.02);
+  stemMesh.position.set(0, 0.08, 0);
   stemMesh.rotation.z = -0.08;
   addRoundOutline(stemMesh, 1.1);
-  signatureHead.add(stemMesh);
+  sproutGroup.add(stemMesh);
   const leafProfile: any[] = [];
   for (let i = 0; i <= 16; i++) {
     const t = i / 16;
     leafProfile.push(new THREE.Vector2(Math.max(0.001, 0.105 * Math.pow(Math.sin(Math.PI * t), 0.75)), -0.22 + 0.44 * t));
   }
   const leafGeo = new THREE.LatheGeometry(leafProfile, 28);
-  [[-0.18, 0.74, 1.18], [0.26, 0.76, -1.18]].forEach(([x, y, rz]) => {
+  [[-0.22, 0.22, 1.18], [0.22, 0.24, -1.18]].forEach(([x, y, rz]) => {
     const leafMesh = new THREE.Mesh(leafGeo, leaf);
     leafMesh.scale.set(1, 1, 0.32);
-    leafMesh.position.set(x!, y!, -0.02);
+    leafMesh.position.set(x!, y!, 0);
     leafMesh.rotation.z = rz!;
     leafMesh.rotation.x = -0.18;
     addRoundOutline(leafMesh, 1.05);
-    signatureHead.add(leafMesh);
+    sproutGroup.add(leafMesh);
   });
 
   // 桜のつぼみ (双葉の間。葉の一部として扱う)
   const bud = new THREE.Group();
-  bud.position.set(0.04, 0.66, 0.02);
+  bud.position.set(0, 0.14, 0.04);
   bud.rotation.z = -0.1;
-  signatureHead.add(bud);
+  sproutGroup.add(bud);
   const budProfile: any[] = [];
   [[0.001, -0.05], [0.035, -0.04], [0.052, -0.01], [0.05, 0.03], [0.032, 0.065], [0.001, 0.085]]
     .forEach(([x, y]) => budProfile.push(new THREE.Vector2(x, y)));
@@ -1950,6 +1958,8 @@ function buildSweetPotatoNPC() {
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
   g.userData.headGroup = headGroup;
+  g.userData.sproutGroup = sproutGroup;
+  g.userData.pochette  = pochette;
   g.userData.head      = body;
   g.userData.legL      = legL;
   g.userData.legR      = legR;

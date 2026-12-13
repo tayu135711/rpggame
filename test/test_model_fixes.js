@@ -630,6 +630,11 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
   check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
+  check('桜餅の巾着は1.3倍で腰の横に付いている', !!(sp.userData.pochette
+    && approx(sp.userData.pochette.scale.x, 1.3, 0.001)
+    && sp.userData.pochette.position.x > 0.4 && sp.userData.pochette.position.y > 0.25));
+  check('桜餅の双葉は茎の付け根を軸に揺らせる', !!(sp.userData.sproutGroup
+    && sp.userData.sproutGroup.children.length >= 3));
 }
 
 // =========================================================

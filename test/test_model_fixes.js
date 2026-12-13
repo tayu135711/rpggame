@@ -612,9 +612,11 @@ console.log('--- 17) トレーナー ---');
     && spm.filter((o) => o.userData && o.userData.characterOutline).every((o) => spColor(o, 0x6e2a5e)));
   check('桜餅に腕と手がなく、胸の前に丸いパーツがない', !sp.userData.armL && !sp.userData.armR
     && !spm.some((o) => spColor(o, 0xf56a9b)));
-  check('桜餅のポシェットは小さく平たくフタと黄色い留め具があり、肩ひもはない',
-    spm.some((o) => spColor(o, 0xfff1cf) && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius <= 0.12 && o.scale.z <= 0.5)
-    && spm.some((o) => spColor(o, 0xffc93c) && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius <= 0.04)
+  check('桜餅の巾着は茶色の布で口を紐で結び桜の刺しゅうがあり、肩ひもはない',
+    spm.some((o) => spColor(o, 0x8a5a3b) && o.geometry.type === 'LatheGeometry' && o.scale.z <= 0.65)
+    && spm.some((o) => spColor(o, 0xd9b380) && o.geometry.type === 'TorusGeometry')
+    && spm.filter((o) => spColor(o, 0xffc2d4) && o.geometry.type === 'SphereGeometry').length === 5
+    && !spm.some((o) => spColor(o, 0xfff1cf) || spColor(o, 0xffc93c))
     && !spm.some((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'TubeGeometry'));
   check('桜餅の双葉は大きい', spm.filter((o) => spColor(o, 0x7ede6a) && o.geometry.type === 'LatheGeometry').length === 2);
   check('桜餅の下側は大きな桜の葉1枚で斜めに包まれている', spm.filter((o) => spColor(o, 0x4e7d58) && o.geometry.type === 'BufferGeometry').length === 1);

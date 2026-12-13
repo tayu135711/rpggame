@@ -1585,8 +1585,8 @@ function buildMukimukiManNPC() {
  * 桜餅 (どうぐやの売り子NPC。2026/12/13 スイートポテトから改名)
  * 「ふたば デザイン案」の顔・丸いかわいさはそのままに、モチーフを桜餅へ:
  * 体は低めで下がふっくらした桜餅の形、淡い桜色で、下のほうを大きな桜の葉1枚で斜めにふんわり包む(葉の高さは体の3分の1まで)。
- * 双葉の間には小さな桜のつぼみ。腕と手は付けず、ポシェットは肩ひもなしで
- * 腰の横に直接付ける。首と胸の白い帯の
+ * 双葉の間には小さな桜のつぼみ。腕と手は付けず、茶色の布の巾着
+ * (口を紐で結び、小さな桜の刺しゅうつき)は肩ひもなしで腰の横に直接付ける。首と胸の白い帯の
  * ような光は出さず、目やハイライトは横から見ても顔から飛び出さない。
  * 輪郭線は濃い紫で全部のパーツにそろえ、体の下側も頭と同じ濃さにする。
  * 装飾は葉(つぼみ含む)とリボンの2つだけ。装備してもこの姿のまま。
@@ -1600,10 +1600,13 @@ function buildSweetPotatoNPC() {
   const blush       = new THREE.MeshBasicMaterial({ color: 0xff8fb3, transparent: true, opacity: 0.9 });
   const leaf        = new THREE.MeshStandardMaterial({ color: 0x7ede6a, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0x4da653, emissiveIntensity: 0.08 });
   const stem        = new THREE.MeshStandardMaterial({ color: 0x4da653, flatShading: false, roughness: 0.9 });
-  const bagCream    = new THREE.MeshStandardMaterial({ color: 0xfff1cf, flatShading: false, roughness: 0.95, metalness: 0.0 });
+  const pouchCloth  = new THREE.MeshStandardMaterial({ color: 0x8a5a3b, flatShading: false, roughness: 1.0,  metalness: 0.0, emissive: 0x4a2c18, emissiveIntensity: 0.08 });
+  const pouchClothLight = new THREE.MeshStandardMaterial({ color: 0x9c6a44, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0x54331c, emissiveIntensity: 0.08 });
+  const pouchCord   = new THREE.MeshStandardMaterial({ color: 0xd9b380, flatShading: false, roughness: 0.95, metalness: 0.0 });
+  const embroidery  = new THREE.MeshStandardMaterial({ color: 0xffc2d4, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe88cae, emissiveIntensity: 0.1 });
+  const embroideryCore = new THREE.MeshStandardMaterial({ color: 0xffe08a, flatShading: false, roughness: 0.9, metalness: 0.0 });
   const ribbon      = new THREE.MeshStandardMaterial({ color: 0xf75c7c, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: 0xd13a5c, emissiveIntensity: 0.12 });
   const ribbonKnot  = new THREE.MeshStandardMaterial({ color: 0xff7d9c, flatShading: false, roughness: 0.8,  metalness: 0.0 });
-  const clasp       = new THREE.MeshStandardMaterial({ color: 0xffc93c, flatShading: false, roughness: 0.6,  metalness: 0.0, emissive: 0xd99a1e, emissiveIntensity: 0.15 });
   const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: 0x4e7d58, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
   const sakuraVein  = new THREE.MeshStandardMaterial({ color: 0x35603f, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
   const budPink     = new THREE.MeshStandardMaterial({ color: 0xff8fab, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0xe85d84, emissiveIntensity: 0.16 });
@@ -1732,29 +1735,72 @@ function buildSweetPotatoNPC() {
     });
   });
 
-  // 2. ポシェット (肩ひもは付けず、小さい平たい鞄を腰の横に直接付ける。
-  //    体の丸みに沿う向きにし、背面を葉と体の表面へ少しめり込ませて固定する)
+  // 2. 巾着 (肩ひもは付けず、茶色の布の巾着を腰の横に直接付ける。
+  //    体の丸みに沿う向きにし、背面を葉と体の表面へ少しめり込ませて固定する。
+  //    口は紐で結び、前面に小さな桜の刺しゅうを付ける)
   const pochette = new THREE.Group();
-  pochette.position.set(0.468, 0.305, 0.35);
+  pochette.position.set(0.462, 0.31, 0.345);
   pochette.rotation.y = 0.58;
-  pochette.rotation.x = -0.12;
-  pochette.rotation.z = -0.05;
+  pochette.rotation.x = -0.08;
+  pochette.rotation.z = -0.04;
   g.add(pochette);
-  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.115, 36, 26), bagCream);
-  bag.scale.set(1.25, 0.9, 0.42);
+  // 袋本体 (下がふっくらして口へすぼまる回転体を、体に沿うよう平たくする)
+  const pouchProfile = [
+    [0.001, -0.105], [0.055, -0.1], [0.095, -0.075], [0.112, -0.035],
+    [0.11, 0.01], [0.09, 0.045], [0.058, 0.068], [0.046, 0.082],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const bag = new THREE.Mesh(new THREE.LatheGeometry(pouchProfile, 36), pouchCloth);
+  bag.scale.set(1.05, 1, 0.58);
   bag.castShadow = true;
-  addRoundOutline(bag, 1.055);
+  addRoundOutline(bag, 1.05, 1.03);
   pochette.add(bag);
-  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 36, 26), ribbon);
-  flap.scale.set(1.2, 0.58, 0.44);
-  flap.position.set(0, 0.046, 0.012);
-  addRoundOutline(flap, 1.055);
-  pochette.add(flap);
-  const button = new THREE.Mesh(new THREE.SphereGeometry(0.026, 18, 14), clasp);
-  button.scale.set(1, 1, 0.6);
-  button.position.set(0, 0.004, 0.056);
-  addRoundOutline(button, 1.12);
-  pochette.add(button);
+  // 口の寄せ布 (紐で絞った上の布が、小さなひだになって開く)
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const fold = new THREE.Mesh(new THREE.SphereGeometry(0.03, 18, 14), pouchClothLight);
+    fold.scale.set(0.72, 1.45, 0.5);
+    fold.position.set(Math.cos(a) * 0.04, 0.112, Math.sin(a) * 0.026);
+    fold.rotation.z = -Math.cos(a) * 0.42;
+    fold.rotation.x = Math.sin(a) * 0.42;
+    addRoundOutline(fold, 1.07);
+    pochette.add(fold);
+  }
+  // 口を結ぶ紐 (輪と結び目と、前面に垂れる2本の端)
+  const cordRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 12, 36), pouchCord);
+  cordRing.rotation.x = Math.PI / 2;
+  cordRing.scale.set(1.05, 0.62, 1);
+  cordRing.position.set(0, 0.082, 0);
+  pochette.add(cordRing);
+  const cordKnot = new THREE.Mesh(new THREE.SphereGeometry(0.021, 18, 14), pouchCord);
+  cordKnot.scale.set(1.15, 0.85, 0.8);
+  cordKnot.position.set(0, 0.08, 0.04);
+  pochette.add(cordKnot);
+  [-1, 1].forEach((side: number) => {
+    const cordPts = [
+      new THREE.Vector3(side * 0.012, 0.078, 0.045),
+      new THREE.Vector3(side * 0.04, 0.045, 0.058),
+      new THREE.Vector3(side * 0.048, 0.008, 0.06),
+    ];
+    const cordEnd = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPts), 16, 0.0075, 8, false), pouchCord);
+    pochette.add(cordEnd);
+    const cordTip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 14, 10), pouchCord);
+    cordTip.position.set(side * 0.048, 0.004, 0.06);
+    pochette.add(cordTip);
+  });
+  // 小さな桜の刺しゅう (花びら5枚と中心を、袋の前面に少し浮かせて付ける)
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI / 2 + (i / 5) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.019, 18, 14), embroidery);
+    petal.scale.set(0.78, 1.18, 0.3);
+    petal.position.set(Math.cos(a) * 0.027, -0.028 + Math.sin(a) * 0.027, 0.06);
+    petal.rotation.z = a - Math.PI / 2;
+    pochette.add(petal);
+  }
+  const embroideryCenter = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 10), embroideryCore);
+  embroideryCenter.scale.set(1, 1, 0.45);
+  embroideryCenter.position.set(0, -0.028, 0.066);
+  pochette.add(embroideryCenter);
 
   // 3. 足 (黄色く平たい楕円。体の下に半分埋めて、すき間や破片を出さない)
   const makeLeg = (side: number) => {

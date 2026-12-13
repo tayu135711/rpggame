@@ -1761,19 +1761,37 @@ const ENEMY_ATK_MULT = 0.75;
  * ステージ11のボス(おにぎりロード HP6000・攻撃52)は水準を壊さないため boss倍率1。
  * hp/atk=雑魚(守り配置・トレーナー戦・ミミック等の帯連動も含む)、
  * bossHp/bossAtk=ステージボス(spawnBoss経由。菌王の形態変化後も同じ倍率)。
+ *
+ * 2026/12/13 再調整(敵バランス再調整): 実機感想「マロンライダー戦が簡単すぎる。
+ * 味方Lv53〜58・HP279〜504でボスの必殺でも各51〜64ダメージ、全員生存」を受け、
+ * 中盤以降のボス全体と雑魚を一段上げた。測定は scripts/sim-enemy-balance.cjs
+ * (必殺のため予告→ぼうぎょ対処、ボス複数回攻撃、のしかかり・召喚・分身、
+ * マロンライダー第2形態とタケオ支援、菌王4形態まで入れたモデル)。
+ * 前回シミュレーションは必殺を3ターンごとに確定させていたため、ステージ7・8の
+ * ボス勝率を低く見積もり倍率を最小限に留めていた。実式(ため確率18%/25%)で
+ * 測り直すと両ボスとも勝率100%・残HP71〜78%で、上げる余地があった。
+ * 調整前(推奨Lv・中間編成・対処あり): ボス勝率は全帯100%、残HP79〜85%、
+ * マロンライダーはユーザー実編成相当で勝率100%・9.7ターン・必殺平均73・全員生存。
+ * 調整後: 中間編成・対処ありで勝率94〜100%(S12が94%で最も厳しい)、
+ * 素朴な戦い方ではS12勝率80%まで下がり、ため予告へのぼうぎょ・回復アイテムの
+ * 対処が効く水準。ユーザー実編成相当のマロンライダー戦は勝率99%・13.1ターン・
+ * 必殺平均93(第1形態の素の必殺は平均約89、第2形態は約123)・残HP77%。
+ * ステージ11ボスは従来どおり不変、ステージ17ボスは弱い編成ではすでに厳しいため
+ * bossAtkのみ1.00→1.10の小幅な引き上げに留めた。推奨Lv表示は、調整後も
+ * 中間編成・対処ありで推奨Lvの勝率94〜100%のため現行表示のまま(真実に一致)。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.15, atk: 1.10, bossHp: 1.10, bossAtk: 1.05 },
-  7:  { hp: 1.30, atk: 1.15, bossHp: 1.05, bossAtk: 1.00 },
-  8:  { hp: 1.45, atk: 1.20, bossHp: 1.05, bossAtk: 1.00 },
-  9:  { hp: 1.90, atk: 1.35, bossHp: 1.15, bossAtk: 1.10 },
-  11: { hp: 2.30, atk: 1.50, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.50, atk: 1.55, bossHp: 1.15, bossAtk: 1.10 },
-  13: { hp: 2.40, atk: 1.60, bossHp: 1.30, bossAtk: 1.15 },
-  14: { hp: 2.20, atk: 1.65, bossHp: 1.35, bossAtk: 1.15 },
-  15: { hp: 2.30, atk: 1.70, bossHp: 1.35, bossAtk: 1.15 },
-  16: { hp: 2.50, atk: 1.75, bossHp: 1.15, bossAtk: 1.10 },
-  17: { hp: 2.50, atk: 1.80, bossHp: 1.05, bossAtk: 1.00 },
+  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.30 },
+  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.35 },
+  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.35 },
+  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.45 },
+  11: { hp: 2.50, atk: 1.65, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.50 },
+  13: { hp: 2.65, atk: 1.75, bossHp: 1.55, bossAtk: 1.55 },
+  14: { hp: 2.45, atk: 1.80, bossHp: 1.55, bossAtk: 1.50 },
+  15: { hp: 2.55, atk: 1.85, bossHp: 1.55, bossAtk: 1.50 },
+  16: { hp: 2.75, atk: 1.90, bossHp: 1.45, bossAtk: 1.50 },
+  17: { hp: 2.75, atk: 1.95, bossHp: 1.05, bossAtk: 1.10 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];

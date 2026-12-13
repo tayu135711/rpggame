@@ -85,14 +85,26 @@ for (const s of [6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
 }
 check(getScale(11).bossHp === 1 && getScale(11).bossAtk === 1,
   'ステージ11ボス(おにぎりロード)の水準は不変');
-check(getScale(12).hp === 2.5 && getScale(12).atk === 1.55,
-  'ステージ12の雑魚はHP×2.5・こうげき×1.55(実機指摘の中心)');
+check(getScale(12).hp === 2.75 && getScale(12).atk === 1.70,
+  'ステージ12の雑魚はHP×2.75・こうげき×1.70(実機指摘の中心)');
+// 2026/12/13 再調整: マロンライダーが簡単すぎるとの実機感想を受け、中盤以降の
+// ボス全体を引き上げた(scripts/sim-enemy-balance.cjs で測定)。
+check(getScale(12).bossHp === 1.40 && getScale(12).bossAtk === 1.50,
+  'ステージ12ボス(マロンライダー)はHP×1.40・こうげき×1.50');
+check(getScale(7).bossAtk > 1 && getScale(8).bossAtk > 1,
+  'ステージ7・8のボスも引き上げ対象(前回は必殺頻度の見積もり違いで据え置きだった)');
+for (const s of [6, 7, 8, 9, 12, 13, 14, 15, 16]) {
+  const v = getScale(s);
+  check(v.bossHp >= 1.3 && v.bossAtk >= 1.3, `ステージ${s}のボスはHP×${v.bossHp}・こうげき×${v.bossAtk}`);
+}
+check(getScale(17).bossHp === 1.05 && getScale(17).bossAtk === 1.10,
+  'ステージ17ボス(菌王)は小幅な引き上げのみ(弱い編成ではすでに厳しいため)');
 
 console.log('=== scaleEnemyHp ===');
 check(scaleHp(100) === 150, 'stageNoなし: 100→150(従来どおり×1.5)');
 check(scaleHp(100, 5) === 150, 'ステージ5: 100→150(序盤は現行維持)');
-check(scaleHp(132, 12) === 495, 'ステージ12プレッツェルの騎士: 132→495');
-check(scaleHp(64, 12) === 240, 'ステージ12毒きのこ(雑魚配置): 64→240');
+check(scaleHp(132, 12) === 545, 'ステージ12プレッツェルの騎士: 132→545');
+check(scaleHp(64, 12) === 264, 'ステージ12毒きのこ(雑魚配置): 64→264');
 check(scaleHp(100, 101) === 150, 'イベント101: 100→150(対象外)');
 
 console.log('=== 配線 ===');
@@ -128,6 +140,13 @@ check(marron.name === 'マロンライダー' && marron.baseHp === 420 && marron
   'マロンライダーの種族定義は不変(baseHp420・atk36・captureBaseHp378)');
 const pretzel = types[34];
 check(pretzel.baseHp === 132 && pretzel.atk === 22, 'プレッツェルの騎士の種族定義は不変');
+// マロンライダーの実数値: HP=420×7.7×1.40=4528(第2形態で同量復活し総計9056)、
+// 必殺平均=攻撃58×ENEMY_ATK_MULT0.75×bossAtk1.50×乱数平均1.05×必殺1.3≒89
+// (調整前はHP3719・必殺平均約65で、実機でも各51〜64・全員生存だった)。
+const marronHp = Math.round(marron.baseHp * 7.7 * getScale(12).bossHp);
+check(marronHp === 4528, `マロンライダーの出現HPは4528(第2形態込み総計9056): ${marronHp}`);
+const marronUltAvg = Math.round(marron.atk * 1.6) * 0.75 * getScale(12).bossAtk * 1.05 * 1.3;
+check(marronUltAvg > 85 && marronUltAvg < 95, `マロンライダーの必殺平均は約89: ${marronUltAvg.toFixed(1)}`);
 
 if (failures > 0) { console.log(`\n${failures}件失敗`); process.exit(1); }
 console.log('\n全て合格');

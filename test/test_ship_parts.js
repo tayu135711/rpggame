@@ -57,16 +57,19 @@ const ALL_NULL = { hull: null, cannon: null, sail: null, figurehead: null };
 console.log('(a) パーツ定義');
 const defs = ctx.SHIP_PART_DEFS;
 check('パーツは16品ある (2026/12/13 食べ物カスタマイズ3種を追加)', Array.isArray(defs) && defs.length === 16, String(defs && defs.length));
-const slots = ['hull', 'cannon', 'sail', 'figurehead'];
-slots.forEach(slot => {
+// 2026/12/13 食べ物カスタマイズ3種 (パンの船体・のりの帆・おにぎりの船首像) を追加し
+// hull 4 / cannon 3 / sail 4 / figurehead 5、店売り7品・宝箱品14品になった
+const slotCounts = { hull: 4, cannon: 3, sail: 4, figurehead: 5 };
+Object.keys(slotCounts).forEach(slot => {
   const inSlot = defs.filter(d => d.slot === slot);
-  check(`${slot} は${slot === 'figurehead' ? 4 : 3}品ある`, inSlot.length === (slot === 'figurehead' ? 4 : 3), String(inSlot.length));
+  check(`${slot} は${slotCounts[slot]}品ある`, inSlot.length === slotCounts[slot], String(inSlot.length));
 });
 check('キーは重複しない', new Set(defs.map(d => d.key)).size === defs.length);
 check('全品に名前と説明がある', defs.every(d => d.name && d.desc));
-check('店売り品は4品で値段がある', defs.filter(d => d.price).length === 4 && defs.filter(d => d.price).every(d => d.price > 0));
+check('店売り品は7品で値段がある', defs.filter(d => d.price).length === 7 && defs.filter(d => d.price).every(d => d.price > 0));
 // 2026/12/08 変更: 店売りの基本4品も金の宝箱で出るようになり、宝箱品は11品
-check('宝箱品は11品で解禁ステージがある', defs.filter(d => d.chestMinStage).length === 11 && defs.filter(d => d.chestMinStage).every(d => d.chestMinStage >= 1));
+// 2026/12/13 食べ物カスタマイズ3種も店売り+宝箱で、宝箱品は14品
+check('宝箱品は14品で解禁ステージがある', defs.filter(d => d.chestMinStage).length === 14 && defs.filter(d => d.chestMinStage).every(d => d.chestMinStage >= 1));
 check('基本4品は店売りと宝箱の両方で手に入る',
   ['hull_sturdy', 'cannon_bronze', 'sail_big', 'figurehead_star']
     .every(k => { const d = ctx.getShipPartDef(k); return d.price > 0 && d.chestMinStage >= 1; }));

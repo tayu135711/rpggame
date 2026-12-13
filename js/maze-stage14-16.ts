@@ -66,11 +66,11 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0xc79a5a, floor: 0xe3c58e, bossWall: 0xa87a3e, bossFloor: 0xcfa96a,
     glow: 0xffc36a, rock: 0xa8793f,
     introGuide: 'ほしがきの砂漠：奥の門を目指そう',
-    floorGuide: 'かわいた砂の道：封印の門をさがそう',
+    floorGuide: '干し場の迷宮：日よけを開けて干し足場を浮かせよう。砂の薄い場所には箱が埋まっているよ',
     bossGuide: '封印の門：高野豆腐将軍に 立ちむかおう',
     gateLabel: '封印の門へ すすみますか？',
     gateDesc: '「干せば増えない」と 菌王の ふういんを 守る 将軍の いる場所だ',
-    mapLabel: 'ステージ15 （かわいた砂の道）',
+    mapLabel: 'ステージ15 （干し場の迷宮）',
     secretMessage: '砂に うまっていた 干物の箱を みつけた！',
     roomCount: 1,
   },
@@ -476,6 +476,395 @@ if (typeof window !== 'undefined') {
 }
 
 /* ---------------------------------------------------------
+   2026/12/13 追加(ステージ15刷新・主役ギミック):
+   「干し場の迷宮」。迷宮全体が干し場で、干し柿・干物の棚が並ぶ。
+   - 日陰の湿った砂の区間は足が沈んで歩きにくい(速度0.45倍)。
+     区間の入口の日よけ(日光スイッチ)を開けると日光が当たって
+     干し足場が浮き上がり、ふつうに渡れる。閉めれば日陰に戻る。
+     湿ったままでも渡れるので詰みはない(干す・戻すの切り替え)。
+   - 砂に埋まった宝箱は、風で砂が薄くなっている場所(淡い砂と
+     砂粒子の流れ)を調べると掘れる(従来の隠し箱を、総数を
+     増やさず見える形へ寄せた)。
+   - 隠しは干し棚の影が落ちる壁(既存の隠し部屋)。砂粒子が壁へ
+     吸い込まれる流れと、壁際の干し棚を手がかり1段階目にする。
+   粒子は THREE.Points 1つ・点光源なし(重さ対策)。
+--------------------------------------------------------- */
+interface Stage15WetRun {
+  cells: Array<{ r: number; c: number }>;
+  wetCells: Array<{ r: number; c: number }>;
+  dir: 'E' | 'S';
+}
+
+/**
+ * 湿った砂の区間を選ぶ (純粋関数)。
+ * まっすぐ4セル以上つながる通路のうち、配置物(blockedKeys)と
+ * 重ならないものを、入口に近い順(学ぶ順)に重なりなく選ぶ。
+ * 両端のセルは乾いた岸として湿らせない。
+ */
+function stage15SelectWetRuns(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number,
+  dist: number[][], bossDist: number,
+  blockedKeys: string[],
+): Stage15WetRun[] {
+  const blocked = new Set(blockedKeys);
+  const candidates: Array<Stage15WetRun & { band: number }> = [];
+  const bandOf = (r: number, c: number) => (bossDist > 0 && dist[r] && dist[r]![c]! >= 0)
+    ? dist[r]![c]! / bossDist : -1;
+  const consider = (cells: Array<{ r: number; c: number }>, dir: 'E' | 'S') => {
+    if (cells.length < 4) return;
+    // 長い直線は4〜6セルの部分区間も候補にする(配置物で区間が
+    // まるごと潰れて1本も敷けなくなるのを避けるため)
+    for (let start = 0; start + 4 <= cells.length; start++) {
+      for (let len = 4; len <= Math.min(6, cells.length - start); len++) {
+        const sub = cells.slice(start, start + len);
+        let minBand = 1;
+        let ok = true;
+        for (const p of sub) {
+          if (blocked.has(`${p.r},${p.c}`)) { ok = false; break; }
+          const band = bandOf(p.r, p.c);
+          if (band < 0.12 || band > 0.96) { ok = false; break; }
+          if (band < minBand) minBand = band;
+        }
+        if (ok) candidates.push({ cells: sub, wetCells: sub.slice(1, -1), dir, band: minBand });
+      }
+    }
+  };
+  for (let r = 0; r < rows; r++) {
+    let run: Array<{ r: number; c: number }> = [{ r, c: 0 }];
+    for (let c = 0; c < cols; c++) {
+      const open = c + 1 < cols && grid[r] && grid[r]![c] && !grid[r]![c]!.walls.E;
+      if (open) run.push({ r, c: c + 1 });
+      else { consider(run, 'E'); run = [{ r, c: c + 1 }]; }
+    }
+  }
+  for (let c = 0; c < cols; c++) {
+    let run: Array<{ r: number; c: number }> = [{ r: 0, c }];
+    for (let r = 0; r < rows; r++) {
+      const open = r + 1 < rows && grid[r] && grid[r]![c] && !grid[r]![c]!.walls.S;
+      if (open) run.push({ r: r + 1, c });
+      else { consider(run, 'S'); run = [{ r: r + 1, c }]; }
+    }
+  }
+  candidates.sort((a, b) =>
+    a.band - b.band
+    || b.cells.length - a.cells.length
+    || a.cells[0]!.r - b.cells[0]!.r
+    || a.cells[0]!.c - b.cells[0]!.c
+    || (a.dir < b.dir ? -1 : 1));
+  const usedCells = new Set<string>();
+  const selected: Stage15WetRun[] = [];
+  let wetTotal = 0;
+  for (const cand of candidates) {
+    if (selected.length >= 4 || wetTotal + cand.wetCells.length > 16) continue;
+    if (cand.cells.some(p => usedCells.has(`${p.r},${p.c}`))) continue;
+    cand.cells.forEach(p => usedCells.add(`${p.r},${p.c}`));
+    wetTotal += cand.wetCells.length;
+    selected.push({ cells: cand.cells, wetCells: cand.wetCells, dir: cand.dir });
+  }
+  return selected;
+}
+
+/** 湿った砂の上での移動速度倍率 (純粋関数)。干し上がれば通常どおり */
+function stage15WetSpeedMult(dried: boolean): number {
+  return dried ? 1 : 0.45;
+}
+
+/** 日よけを開け閉めしたときの案内文 (純粋関数) */
+function stage15SwitchToastText(dried: boolean): string {
+  return dried
+    ? '日よけを開けた！ 日光で干し足場が浮き上がった'
+    : '日よけを閉めた。日陰になって、足場が沈んでいく……';
+}
+
+interface Stage15WetRect {
+  minX: number; maxX: number; minZ: number; maxZ: number; dried: boolean;
+}
+
+/** 座標に対する移動速度倍率 (純粋関数) */
+function stage15MoveSpeedMultAt(rects: Stage15WetRect[], x: number, z: number): number {
+  for (const rect of rects) {
+    if (x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ) {
+      return stage15WetSpeedMult(rect.dried);
+    }
+  }
+  return 1;
+}
+
+interface Stage15RunState {
+  cells: Array<{ r: number; c: number }>;
+  wetCells: Array<{ r: number; c: number }>;
+  dir: 'E' | 'S';
+  dried: boolean;
+  rect: Stage15WetRect;
+  platform: any;
+  awningCloth: any;
+  wetMesh: any;
+  beam: any;
+  switchX: number;
+  switchZ: number;
+}
+let stage15RunStates: Stage15RunState[] = [];
+let stage15ChestCell: { r: number; c: number } | null = null;
+let stage15SandPoints: any = null;
+let stage15SandParticles: Array<{
+  ax: number; az: number; bx: number; bz: number;
+  phase: number; speed: number; y: number;
+}> = [];
+let stage15SandTime = 0;
+let stage15WetHintShown = false;
+
+/** 干し棚の飾り(干し柿のれんと干物)。点光源は付けない */
+function buildStage15DryingRackProp(): any {
+  const group = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.9 });
+  for (const sx of [-0.95, 0.95]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.1, 6), wood);
+    pole.position.set(sx, 1.05, 0);
+    pole.castShadow = true;
+    group.add(pole);
+  }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), wood);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.y = 2.02;
+  bar.castShadow = true;
+  group.add(bar);
+  const persimmon = new THREE.MeshStandardMaterial({
+    color: 0xe07b2a, flatShading: true, roughness: 0.55,
+    emissive: 0x9a4a12, emissiveIntensity: 0.18,
+  });
+  for (const sx of [-0.62, 0, 0.62]) {
+    for (let i = 0; i < 3; i++) {
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), persimmon);
+      fruit.scale.y = 0.85;
+      fruit.position.set(sx, 1.78 - i * 0.42, 0);
+      fruit.castShadow = true;
+      group.add(fruit);
+    }
+  }
+  const surume = new THREE.MeshStandardMaterial({ color: 0xc9a06a, flatShading: true, roughness: 0.8 });
+  for (const sx of [-0.31, 0.31]) {
+    const fish = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.72, 0.05), surume);
+    fish.position.set(sx, 1.55, 0.02);
+    fish.castShadow = true;
+    group.add(fish);
+  }
+  return group;
+}
+
+/** 干し足場(すのこの筏)。日光で浮き、日陰で沈む */
+function buildStage15WetPlatform(length: number): any {
+  const group = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0xa8793f, flatShading: true, roughness: 0.85 });
+  const slatCount = Math.max(3, Math.round(length / 0.85));
+  for (let i = 0; i < slatCount; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, 3.4), wood);
+    slat.position.set(-length / 2 + (i + 0.5) * (length / slatCount), 0, 0);
+    slat.castShadow = true;
+    slat.receiveShadow = true;
+    group.add(slat);
+  }
+  const persimmon = new THREE.MeshStandardMaterial({
+    color: 0xe07b2a, flatShading: true, roughness: 0.55,
+    emissive: 0x9a4a12, emissiveIntensity: 0.15,
+  });
+  for (let i = 0; i < Math.max(2, Math.round(length / 2.2)); i++) {
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 5), persimmon);
+    fruit.scale.y = 0.8;
+    fruit.position.set(-length / 2 + (i + 0.5) * (length / Math.max(2, Math.round(length / 2.2))),
+      0.2, (i % 2 === 0 ? -1.25 : 1.25));
+    fruit.castShadow = true;
+    group.add(fruit);
+  }
+  return group;
+}
+
+/** 日よけ(日光スイッチ)。布の開閉で日陰と日向を切り替える */
+function buildStage15Awning(): any {
+  const group = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.9 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.4, 6), wood);
+  pole.position.y = 1.2;
+  pole.castShadow = true;
+  group.add(pole);
+  const clothPivot = new THREE.Group();
+  clothPivot.position.y = 2.35;
+  const cloth = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 0.06, 1.5),
+    new THREE.MeshStandardMaterial({ color: 0xd96a4a, flatShading: true, roughness: 0.8, side: THREE.DoubleSide })
+  );
+  cloth.position.x = 1.0;
+  cloth.castShadow = true;
+  clothPivot.add(cloth);
+  clothPivot.rotation.z = 0.5; // 閉めた状態(日陰)
+  group.add(clothPivot);
+  const lever = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0xffc36a, flatShading: true, roughness: 0.4,
+      emissive: 0xff9a2a, emissiveIntensity: 0.45,
+    })
+  );
+  lever.position.y = 1.15;
+  group.add(lever);
+  group.userData.clothPivot = clothPivot;
+  group.userData.lever = lever;
+  return group;
+}
+
+/** 砂の薄い場所(埋まった宝箱の目印)。淡い砂と小さな盛り上がり */
+function buildStage15SandMound(x: number, z: number): any {
+  const group = new THREE.Group();
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.5, 1.7, 0.1, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf2ddae, flatShading: true, roughness: 1 })
+  );
+  disc.position.y = 0.05;
+  disc.receiveShadow = true;
+  group.add(disc);
+  const mound = new THREE.Mesh(
+    new THREE.SphereGeometry(0.85, 10, 7),
+    new THREE.MeshStandardMaterial({ color: 0xeed9a8, flatShading: true, roughness: 1 })
+  );
+  mound.scale.y = 0.42;
+  mound.position.y = 0.08;
+  mound.castShadow = true;
+  group.add(mound);
+  const sparkle = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.12, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.9 })
+  );
+  sparkle.position.y = 0.72;
+  group.add(sparkle);
+  group.position.set(x, 0, z);
+  group.userData.sparkle = sparkle;
+  group.userData.marker = mound;
+  group.userData.bobTime = Math.random() * Math.PI * 2;
+  return group;
+}
+
+/** 砂粒子の流れ(風で砂が薄くなる場所と、隠し壁への吸い込みを見せる) */
+function buildStage15SandWind(
+  segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>,
+): void {
+  stage15SandParticles = [];
+  stage15SandPoints = null;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const col = new THREE.Color();
+  for (const seg of segments) {
+    col.setHex(seg.color);
+    for (let i = 0; i < seg.count; i++) {
+      const jitter = () => (Math.random() - 0.5) * 1.6;
+      stage15SandParticles.push({
+        ax: seg.ax + jitter(), az: seg.az + jitter(),
+        bx: seg.bx + jitter(), bz: seg.bz + jitter(),
+        phase: Math.random(), speed: 0.08 + Math.random() * 0.07,
+        y: 0.25 + Math.random() * 0.6,
+      });
+      positions.push(seg.ax, 0.4, seg.az);
+      colors.push(col.r, col.g, col.b);
+    }
+  }
+  if (!stage15SandParticles.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.45, vertexColors: true, transparent: true, opacity: 0.55,
+    depthWrite: false, sizeAttenuation: true,
+  });
+  stage15SandPoints = new THREE.Points(geo, mat);
+  stage15SandPoints.frustumCulled = false;
+  scene.add(stage15SandPoints);
+  stageDecorations.push(stage15SandPoints);
+}
+
+/** 日よけの開け閉め。干し上がりと日陰戻しを切り替える */
+function toggleStage15Awning(state: Stage15RunState): void {
+  state.dried = !state.dried;
+  state.rect.dried = state.dried;
+  if (state.wetMesh) {
+    state.wetMesh.material.color.setHex(state.dried ? 0xe8d0a0 : 0x7a6248);
+    state.wetMesh.material.opacity = state.dried ? 0.35 : 0.85;
+  }
+  if (typeof window.showToast === 'function') {
+    window.showToast(stage15SwitchToastText(state.dried));
+  }
+}
+
+/** 砂粒子を流し、干し足場の浮沈と日よけの開閉を進める(main.ts から毎フレーム) */
+function updateStage15DryYard(dt: number): void {
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 15) return;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  if (stage15SandPoints && stage15SandParticles.length) {
+    stage15SandTime += dt;
+    const pos = stage15SandPoints.geometry.attributes.position;
+    for (let i = 0; i < stage15SandParticles.length; i++) {
+      const p = stage15SandParticles[i]!;
+      const t = (stage15SandTime * p.speed + p.phase) % 1;
+      pos.setXYZ(i,
+        p.ax + (p.bx - p.ax) * t,
+        p.y + Math.sin(stage15SandTime * 1.6 + p.phase * 6.28) * 0.08,
+        p.az + (p.bz - p.az) * t);
+    }
+    pos.needsUpdate = true;
+  }
+  const blend = 1 - Math.exp(-2.2 * Math.max(0, dt));
+  for (const state of stage15RunStates) {
+    if (state.platform) {
+      const targetY = state.dried ? 0.16 : -0.24;
+      state.platform.position.y += (targetY - state.platform.position.y) * blend;
+      const targetTilt = state.dried ? 0 : 0.045;
+      state.platform.rotation.z += (targetTilt - state.platform.rotation.z) * blend;
+    }
+    if (state.awningCloth) {
+      const targetRot = state.dried ? -0.85 : 0.5;
+      state.awningCloth.rotation.z += (targetRot - state.awningCloth.rotation.z) * blend;
+    }
+    if (state.beam) {
+      const targetOpacity = state.dried ? 0.16 : 0;
+      state.beam.material.opacity += (targetOpacity - state.beam.material.opacity) * blend;
+    }
+  }
+  if (!stage15WetHintShown) {
+    const playerRef = (window as any).player;
+    if (playerRef && stage15MoveSpeedMultAt(
+      stage15RunStates.map(s => s.rect), playerRef.position.x, playerRef.position.z) < 1) {
+      stage15WetHintShown = true;
+      if (typeof window.showToast === 'function') {
+        window.showToast('湿った砂だ！ 足が沈んで歩きにくい。入口の日よけを開けて干そう');
+      }
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateStage15DryYard = updateStage15DryYard;
+if (typeof window !== 'undefined') {
+  (window as any).getStage15MoveSpeedMult = (x: number, z: number) => (
+    (typeof currentStageNo === 'undefined' || currentStageNo === 15)
+    && (typeof currentMapMode === 'undefined' || currentMapMode === 'stage')
+  ) ? stage15MoveSpeedMultAt(stage15RunStates.map(s => s.rect), x, z) : 1;
+}
+// 実ブラウザ確認用(表示・数値には影響しない)
+if (typeof window !== 'undefined') {
+  (window as any).getStage15Debug = () => ({
+    wetRuns: stage15RunStates.map(s => ({
+      cells: s.cells.map(p => `${p.r},${p.c}`),
+      wetCells: s.wetCells.map(p => `${p.r},${p.c}`),
+      dir: s.dir,
+      dried: s.dried,
+      switchX: s.switchX,
+      switchZ: s.switchZ,
+      platformY: s.platform ? s.platform.position.y : null,
+    })),
+    chestCell: stage15ChestCell,
+    sandParticles: stage15SandParticles.length,
+    chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
+      ? chests.map((ch: any) => ch && ch.id) : [],
+  });
+}
+
+/* ---------------------------------------------------------
    イベント102/103 Kenney景観
    既存の迷路セル・壁コリジョン・敵配置は変更せず、床と外周の装飾だけを
    イベント専用GLBで重ねる。読み込みに失敗しても従来の床へ戻れる構成にする。
@@ -795,6 +1184,9 @@ function clearLateStageInteractables(): void {
 
 function updateLateStageInteractables(dt: number): void {
   if (!lateStageInteractables.length) return;
+  // 2026/12/13 追加(ステージ15刷新): 日よけスイッチは迷路内だけ。
+  // ボスの間などへ移ったあとに同じ座標で反応しないようにする。
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
   // 浮遊アニメーション(カプセル)。会話中でも見た目だけは動かし続ける
   const nowMs = performance.now();
   for (const it of lateStageInteractables) {
@@ -3761,10 +4153,19 @@ function setupLateStageFloor1(no: number) {
     // 凍った床・飾り・隠し部屋の入口が重ならないようにする(ステージ13と同じ形)。
     // ステージ14は TRAP_STAGES の対象のため、台帳開始でわなも置かれる
     // (見える・避けられる既存仕様。ダメージは最大HP5%・HP1で止まる)。
-    const ledger14 = no === 14 ? beginMazePlacement(grid, cols, rows, bossCell) : null;
-    if (no === 14 && ledger14) {
-      stage14Dist = ledger14.dist;
-      stage14BossDist = ledger14.goalDist;
+    // 2026/12/13 追加(ステージ15刷新): ステージ15も同じ台帳で配置する
+    // (15も TRAP_STAGES の対象のため、わなが置かれるようになる)。
+    const ledgerLate = (no === 14 || no === 15) ? beginMazePlacement(grid, cols, rows, bossCell) : null;
+    if (no === 15 && ledgerLate) {
+      stage15RunStates = [];
+      stage15ChestCell = null;
+      stage15SandParticles = [];
+      stage15SandPoints = null;
+      stage15WetHintShown = false;
+    }
+    if (no === 14 && ledgerLate) {
+      stage14Dist = ledgerLate.dist;
+      stage14BossDist = ledgerLate.goalDist;
       stage14Cols = cols;
       stage14Rows = rows;
       stage14CurrentZone = null;
@@ -3794,10 +4195,10 @@ function setupLateStageFloor1(no: number) {
 
     const pool = lateStageEnemyIndices(t.mobNames);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
-    if (ledger14) {
+    if (ledgerLate) {
       // 敵8体(総数は現行維持)。台帳から確保して宝箱・凍った床等と重ねない。
       for (let spawned = 0; spawned < 8 && pool.length; spawned++) {
-        const spot = ledger14.pick('enemy', { minDistFromStart: 3, minSeparation: 2 });
+        const spot = ledgerLate.pick('enemy', { minDistFromStart: 3, minSeparation: 2 });
         if (!spot) break;
         used.add(`${spot.r},${spot.c}`);
         spawnEnemy(cellToWorldX(spot.c), cellToWorldZ(spot.r), pool);
@@ -3840,34 +4241,39 @@ function setupLateStageFloor1(no: number) {
     const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
     if (healCell) {
       used.add(`${healCell.r},${healCell.c}`);
-      if (ledger14) ledger14.claim(healCell.r, healCell.c, 'heal');
+      if (ledgerLate) ledgerLate.claim(healCell.r, healCell.c, 'heal');
       spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
     }
 
     // 寄り道の隠し箱を1つ(ボス直行の最短ルートには置かない)
     let secretPos: { x: number; z: number } | null = null;
-    if (ledger14) {
+    if (ledgerLate) {
       // 2026/12/13 変更(ステージ14刷新): 隠し箱はかき氷の山の下の通常宝箱へ寄せた。
+      // 2026/12/13 変更(ステージ15刷新): 隠し箱は砂の薄い場所に埋まった通常宝箱へ寄せた。
       // 宝箱の総数は現行維持(この1つ＋隠し部屋の金箱が隠し報酬)。
-      // IDは従来の stage14-secret-<r>-<c> 形式のまま。配置セルが従来と変わるため、
+      // IDは従来の stage<no>-secret-<r>-<c> 形式のまま。配置セルが従来と変わるため、
       // 開封済みセーブでは一度だけ復活しうる。
-      const chestCell = ledger14.pick('chest', {
+      const chestCell = ledgerLate.pick('chest', {
         bandMin: 0.25, bandMax: 0.9, minOffPath: 1, preferDeadEnd: true, minSeparation: 2,
       });
       if (chestCell) {
         used.add(`${chestCell.r},${chestCell.c}`);
-        stage14KakigoriCell = chestCell;
+        if (no === 14) stage14KakigoriCell = chestCell;
+        if (no === 15) stage15ChestCell = chestCell;
         const cx = cellToWorldX(chestCell.c), cz = cellToWorldZ(chestCell.r);
         secretPos = { x: cx, z: cz };
-        const chestId = `stage14-secret-${chestCell.r}-${chestCell.c}`;
+        const chestId = `stage${no}-secret-${chestCell.r}-${chestCell.c}`;
         if (!(typeof openedChestIds !== 'undefined' && openedChestIds.has(chestId))) {
-          const mound = buildStage14KakigoriMound(cx, cz);
+          const mound = no === 15 ? buildStage15SandMound(cx, cz) : buildStage14KakigoriMound(cx, cz);
           scene.add(mound);
           stageDecorations.push(mound);
           stageSecrets.push({
             x: cx, z: cz, mesh: mound, resolved: false, kind: 'dialogue',
-            id: 'stage14-kakigori-mound',
-            lines: [
+            id: no === 15 ? 'stage15-buried-chest' : 'stage14-kakigori-mound',
+            lines: no === 15 ? [
+              '砂が 薄くなっている場所だ。風で さらさらと 流れている。',
+              '掘ってみよう。',
+            ] : [
               '大きな かき氷の山だ。冷蔵庫の冷気で カチカチに凍っている。',
               '山を けずってみよう。',
             ],
@@ -3900,16 +4306,18 @@ function setupLateStageFloor1(no: number) {
 
     // 2026/12/13 追加(ステージ14刷新): 隠し部屋を先に置き、霜の壁への
     // 冷気の流れ(手がかり1段階目)と凍った床の配置に使う。
+    // 2026/12/13 追加(ステージ15刷新): ステージ15も先に置き、干し棚の影と
+    // 砂粒子の流れ(手がかり1段階目)と湿った砂の区間の配置に使う。
     // 他ステージは従来どおり最後に置く(乱数の消費順を変えない)。
-    const hiddenRoom14 = (ledger14 && typeof spawnHiddenRoomForGridStage === 'function')
-      ? spawnHiddenRoomForGridStage(14, 0) : null;
-    if (ledger14) {
+    const hiddenRoomLate = (ledgerLate && typeof spawnHiddenRoomForGridStage === 'function')
+      ? spawnHiddenRoomForGridStage(no, 0) : null;
+    if (ledgerLate && no === 14) {
       // 凍った床: 冷蔵棚・冷凍棚のまっすぐな通路に敷き、両端は雪の岸にする。
-      const blockedKeys = [...used, ...ledger14.claimsList().map(cl => `${cl.r},${cl.c}`)];
-      const iceRuns = stage14SelectIceRuns(grid, cols, rows, ledger14.dist, ledger14.goalDist, blockedKeys);
+      const blockedKeys = [...used, ...ledgerLate.claimsList().map(cl => `${cl.r},${cl.c}`)];
+      const iceRuns = stage14SelectIceRuns(grid, cols, rows, ledgerLate.dist, ledgerLate.goalDist, blockedKeys);
       const mistSegments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }> = [];
       for (const run of iceRuns) {
-        for (const p of run.cells) ledger14.claim(p.r, p.c, 'decor');
+        for (const p of run.cells) ledgerLate.claim(p.r, p.c, 'decor');
         const first = run.iceCells[0]!, last = run.iceCells[run.iceCells.length - 1]!;
         const cx = (cellToWorldX(first.c) + cellToWorldX(last.c)) / 2;
         const cz = (cellToWorldZ(first.r) + cellToWorldZ(last.r)) / 2;
@@ -3932,16 +4340,106 @@ function setupLateStageFloor1(no: number) {
           color: 0xdff4ff, count: 6,
         });
       }
-      if (hiddenRoom14 && !hiddenRoom14.broken) {
+      if (hiddenRoomLate && !hiddenRoomLate.broken) {
         // 入口セルの中心から、霜の模様の壁へ冷気が吸い込まれる
-        const dv = hiddenRoomDirVector(hiddenRoom14.dir);
+        const dv = hiddenRoomDirVector(hiddenRoomLate.dir);
         mistSegments.push({
-          ax: hiddenRoom14.wallX - dv.dx * CELL * 0.75, az: hiddenRoom14.wallZ - dv.dz * CELL * 0.75,
-          bx: hiddenRoom14.wallX, bz: hiddenRoom14.wallZ,
+          ax: hiddenRoomLate.wallX - dv.dx * CELL * 0.75, az: hiddenRoomLate.wallZ - dv.dz * CELL * 0.75,
+          bx: hiddenRoomLate.wallX, bz: hiddenRoomLate.wallZ,
           color: 0xffffff, count: 10,
         });
       }
       buildStage14Mist(mistSegments);
+    }
+    if (ledgerLate && no === 15) {
+      // 湿った砂の区間: 日陰で沈んだ干し足場と、入口の日よけ(日光スイッチ)。
+      const blockedKeys = [...used, ...ledgerLate.claimsList().map(cl => `${cl.r},${cl.c}`)];
+      const wetRuns = stage15SelectWetRuns(grid, cols, rows, ledgerLate.dist, ledgerLate.goalDist, blockedKeys);
+      const sandSegments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }> = [];
+      for (const run of wetRuns) {
+        for (const p of run.cells) ledgerLate.claim(p.r, p.c, 'decor');
+        const first = run.wetCells[0]!, last = run.wetCells[run.wetCells.length - 1]!;
+        const cx = (cellToWorldX(first.c) + cellToWorldX(last.c)) / 2;
+        const cz = (cellToWorldZ(first.r) + cellToWorldZ(last.r)) / 2;
+        const w = run.dir === 'E' ? run.wetCells.length * CELL : CELL * 0.92;
+        const d = run.dir === 'S' ? run.wetCells.length * CELL : CELL * 0.92;
+        const wetMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, 0.07, d),
+          new THREE.MeshStandardMaterial({
+            color: 0x7a6248, transparent: true, opacity: 0.85, roughness: 0.35,
+          })
+        );
+        wetMesh.position.set(cx, 0.035, cz);
+        wetMesh.receiveShadow = true;
+        scene.add(wetMesh);
+        stageDecorations.push(wetMesh);
+        const platformLength = (run.dir === 'E' ? w : d) * 0.98;
+        const platform = buildStage15WetPlatform(platformLength);
+        if (run.dir === 'S') platform.rotation.y = Math.PI / 2;
+        platform.position.set(cx, -0.24, cz);
+        scene.add(platform);
+        stageDecorations.push(platform);
+        const beam = new THREE.Mesh(
+          new THREE.BoxGeometry(w * 0.96, 3.2, d * 0.96),
+          new THREE.MeshBasicMaterial({
+            color: 0xffe9a8, transparent: true, opacity: 0, depthWrite: false,
+          })
+        );
+        beam.position.set(cx, 1.7, cz);
+        scene.add(beam);
+        stageDecorations.push(beam);
+        // 日よけは入口に近い側の岸に置く(学ぶ順に開けられるように)
+        const endA = run.cells[0]!, endB = run.cells[run.cells.length - 1]!;
+        const distA = ledgerLate.dist[endA.r]![endA.c]!;
+        const distB = ledgerLate.dist[endB.r]![endB.c]!;
+        const switchCell = distA <= distB ? endA : endB;
+        const switchX = cellToWorldX(switchCell.c) + (run.dir === 'S' ? 1.7 : 0);
+        const switchZ = cellToWorldZ(switchCell.r) + (run.dir === 'E' ? 1.7 : 0);
+        const awning = buildStage15Awning();
+        awning.position.set(switchX, 0, switchZ);
+        awning.rotation.y = run.dir === 'E' ? Math.PI : Math.PI / 2;
+        scene.add(awning);
+        stageDecorations.push(awning);
+        const state: Stage15RunState = {
+          cells: run.cells, wetCells: run.wetCells, dir: run.dir, dried: false,
+          rect: { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, dried: false },
+          platform, awningCloth: awning.userData.clothPivot, wetMesh, beam,
+          switchX, switchZ,
+        };
+        stage15RunStates.push(state);
+        registerLateStageInteractable({
+          x: switchX, z: switchZ, radius: 1.9,
+          hint: '日よけの ひもだ。Zで 開け閉めできるよ',
+          onUse: () => toggleStage15Awning(state),
+        });
+        sandSegments.push({
+          ax: cellToWorldX(endA.c), az: cellToWorldZ(endA.r),
+          bx: cellToWorldX(endB.c), bz: cellToWorldZ(endB.r),
+          color: 0xf2ddae, count: 4,
+        });
+      }
+      if (stage15ChestCell) {
+        // 風で砂が薄くなる流れ(埋まった宝箱の手がかり)
+        const cx = cellToWorldX(stage15ChestCell.c), cz = cellToWorldZ(stage15ChestCell.r);
+        sandSegments.push({ ax: cx - CELL * 0.7, az: cz, bx: cx + CELL * 0.4, bz: cz, color: 0xfff3b0, count: 8 });
+      }
+      if (hiddenRoomLate && !hiddenRoomLate.broken) {
+        // 干し棚の影が落ちる壁: 壁際に干し棚を置き、砂粒子が壁へ吸い込まれる
+        const dv = hiddenRoomDirVector(hiddenRoomLate.dir);
+        const rack = buildStage15DryingRackProp();
+        rack.position.set(
+          hiddenRoomLate.wallX - dv.dx * 1.1 + dv.dz * 1.8, 0,
+          hiddenRoomLate.wallZ - dv.dz * 1.1 + dv.dx * 1.8);
+        rack.rotation.y = Math.atan2(dv.dx, dv.dz);
+        scene.add(rack);
+        stageDecorations.push(rack);
+        sandSegments.push({
+          ax: hiddenRoomLate.wallX - dv.dx * CELL * 0.75, az: hiddenRoomLate.wallZ - dv.dz * CELL * 0.75,
+          bx: hiddenRoomLate.wallX, bz: hiddenRoomLate.wallZ,
+          color: 0xffffff, count: 10,
+        });
+      }
+      buildStage15SandWind(sandSegments);
     }
 
     // 当たり判定をつけても「行けなくならない」地点: 出発点・仲間・ボス・回復・隠し箱・敵
@@ -3960,18 +4458,23 @@ function setupLateStageFloor1(no: number) {
     scatterMazeDecorations(grid, cols, rows,
       no === 14
         ? () => Math.random() < 0.6 ? buildIceCrystalClusterProp(t.glow) : buildSnowMoundProp()
-        // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
-        : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
+        // 2026/12/13 追加(ステージ15刷新): 干し場らしく干し棚を散らす(点光源なし)
+        : no === 15
+          ? () => Math.random() < 0.7 ? buildStage15DryingRackProp() : buildRockClusterProp(t.rock)
+          // 2026/12/13: 散布キノコは点光源なし(傘の自己発光のみ)。数が多く重さの主因だった
+          : () => Math.random() < 0.6 ? buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }) : buildRockClusterProp(t.rock),
       { density: 0.25, excludeCells: [{ r: 0, c: 0 }, bossCell] });
-    addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ(14は結晶・雪だまり)
+    addPropObstaclesFor(stageDecorations.slice(decoStart)); // 岩・キノコ(14は結晶・雪だまり、15は干し棚・岩)
     for (let i = 0; i < 12; i++) {
       // こおりの回廊の松明は青白い炎にして、暖色の光で氷らしさを消さない
-      if (ledger14) {
+      if (ledgerLate) {
         // 松明12本(総数は現行維持)。台帳で確保して配置物と重ねない。
-        const spot = ledger14.pick('decor', { minDistFromStart: 1 });
+        // ステージ15は明るい砂漠のため点光源は3本に1本(重さ対策)。
+        const spot = ledgerLate.pick('decor', { minDistFromStart: 1 });
         if (!spot) break;
         spawnTorch(cellToWorldX(spot.c) + decorJitterAxis(grid, spot.r, spot.c, 'x', 1.0, 0.2),
-          cellToWorldZ(spot.r) + decorJitterAxis(grid, spot.r, spot.c, 'z', 1.0, 0.2), 0x9fe3ff);
+          cellToWorldZ(spot.r) + decorJitterAxis(grid, spot.r, spot.c, 'z', 1.0, 0.2),
+          no === 14 ? 0x9fe3ff : undefined, no === 14 ? true : i % 3 === 0);
         continue;
       }
       const r = Math.floor(Math.random() * rows);
@@ -3982,8 +4485,8 @@ function setupLateStageFloor1(no: number) {
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）。
     // 103は市場で迷路ではないため、spawnHiddenRoomForGridStage 側で対象外になる。
-    // ステージ14は刷新で先に置いたため、ここでは置かない。
-    if (no !== 14 && typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
+    // ステージ14・15は刷新で先に置いたため、ここでは置かない。
+    if (no !== 14 && no !== 15 && typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(no, 0);
   });
 
   const floorKey = `stage${no}FloorIntro`;

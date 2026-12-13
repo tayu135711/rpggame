@@ -1024,6 +1024,9 @@ function animate() {
   // 2026/12/13 追加(ステージ14刷新): 冷蔵庫の温度帯は会話中も鮮度に効くため、
   // 場面分岐の外で毎フレーム判定する(関数側でステージ14・迷路内だけに絞る)。
   if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt);
+  // 2026/12/13 追加(ステージ15刷新): 干し足場の浮沈と砂粒子も場面分岐の外で進める
+  // (関数側でステージ15・迷路内だけに絞る)。
+  if (typeof (window as any).updateStage15DryYard === 'function') (window as any).updateStage15DryYard(dt);
   // 2026/12/03 追加: フィールド探索中は、戦闘の先読み(そのステージで出る敵と今の味方の
   // モデル事前生成+シェーダーの事前コンパイル)を済ませておく。エンカウントの瞬間に
   // 重い処理が来ないようにするため。先読み側でステージごとに1回だけ実行される。
@@ -1146,7 +1149,11 @@ function animate() {
       // 2026/12/09 追加(わな): はちみつ粘着床の上では移動速度が半分
       const trapMoveMult = typeof (window as any).getTrapMoveSpeedMult === 'function'
         ? (window as any).getTrapMoveSpeedMult(player.position.x, player.position.z) : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult;
+      // 2026/12/13 追加(ステージ15刷新): 日陰の湿った砂では足が沈んで遅くなる。
+      // 日よけを開けて干し上がれば通常どおり(関数側でステージ15・迷路内だけに絞る)。
+      const stage15MoveMult = typeof (window as any).getStage15MoveSpeedMult === 'function'
+        ? (window as any).getStage15MoveSpeedMult(player.position.x, player.position.z) : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult * stage15MoveMult;
       let velX = dx * moveSpeed + driftX;
       let velZ = dz * moveSpeed + driftZ;
       // 2026/12/09 追加(チョコの川): 川の中では移動ベクトルの上流成分を

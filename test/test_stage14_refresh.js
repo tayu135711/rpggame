@@ -176,17 +176,17 @@ check('霧: Points 1つで描く',
 check('かき氷: 山を調べると宝箱が出る(隠し箱ではなく見える形)',
   stage14Src.includes('buildStage14KakigoriMound') && stage14Src.includes('spawnChest(cx, cz, false, chestId)'));
 check('かき氷: 宝箱IDは従来形式のまま(総数・報酬は不変)',
-  stage14Src.includes('`stage14-secret-${chestCell.r}-${chestCell.c}`'));
+  stage14Src.includes('`stage${no}-secret-${chestCell.r}-${chestCell.c}`'));
 check('隠し部屋: 霜の壁へ冷気が吸い込まれる手がかりを足す',
-  stage14Src.includes('spawnHiddenRoomForGridStage(14, 0)') && stage14Src.includes('hiddenRoom14.wallX'));
+  stage14Src.includes('spawnHiddenRoomForGridStage(no, 0)') && stage14Src.includes('hiddenRoomLate.wallX'));
 check('鮮度: 温度帯の倍率が freshness へ配線されている',
   freshnessSrc.includes('__stage14FreshnessMult') && stage14Src.includes('__stage14FreshnessMult'));
 check('台帳: beginMazePlacement で配置を管理する',
   stage14Src.includes('beginMazePlacement(grid, cols, rows, bossCell)'));
 check('更新配線: main.ts が冷蔵庫の更新を呼ぶ', mainSrc.includes('updateStage14Fridge'));
-check('他ステージ不変: 15・16・イベントは従来の隠し箱と配置のまま',
+check('他ステージ不変: 16・イベントは従来の隠し箱と配置のまま(15は刷新で台帳化)',
   stage14Src.includes("placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {")
-  && stage14Src.includes('no !== 14 && typeof spawnHiddenRoomForGridStage'));
+  && stage14Src.includes('no !== 14 && no !== 15 && typeof spawnHiddenRoomForGridStage'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

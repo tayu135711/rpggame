@@ -664,8 +664,7 @@ function appearanceCommitDisplayName(): boolean {
   if (!groupEl || groupEl.hidden) return true;
   const input = document.getElementById('appearance-name-input') as HTMLInputElement | null;
   if (!input) return true;
-  const name = input.value.trim();
-  if (!name) return true;
+  const name = input.value.trim() || 'たびびと'; // 名前なしにしない(空なら既定名)
   const length = [...name].length;
   const valid = length >= 1 && length <= 12 && /^[\p{L}\p{N} ]+$/u.test(name);
   if (!valid) {

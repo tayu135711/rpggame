@@ -173,14 +173,14 @@ function cloudStatusText(): string {
     case 'syncing': return '保存中……';
     case 'synced': return '保存済み';
     case 'offline': return 'まだ保存できていません（あとで送ります）';
-    case 'stopped': return '停止中（この端末に保存中）';
+    case 'stopped': return '自動保存は止まっています（この端末には保存されています）';
     case 'transferred': return '別の端末へ引き継ぎ済み';
     case 'conflict': return '確認が必要です';
     case 'adopt-pending': return 'セーブの読み込み待ちです';
     case 'error': return cloudLastErrorReason
-      ? `保存できません（${cloudLastErrorReason}。この端末に保存中）`
-      : '保存できません（この端末に保存中）';
-    default: return cloudState.deviceId ? '未保存' : '未設定';
+      ? `保存できません（${cloudLastErrorReason}。この端末には保存されています）`
+      : '保存できません（この端末には保存されています）';
+    default: return cloudState.deviceId ? 'まだ保存されていません' : '自動保存はまだ始まっていません';
   }
 }
 
@@ -803,7 +803,7 @@ function cloudShowRedeemAdoptRetryDialog(): void {
   cloudRedeemAdoptDialogOpen = true;
   const opened = openConfirmDialog({
     id: 'cloud-save-redeem-adopt-retry',
-    message: '引き継ぎは完了しましたが、セーブの読み込みに失敗しました。\n通信を確認して、「もう一度読み込む」を押してください。\n読み込みが終わるまで、保存された続きは上書きされません。',
+    message: '引き継ぎは完了しましたが、セーブの読み込みに失敗しました。\n通信を確認して、「もう一度読み込む」を押してください。\n読み込みが終わるまで、保存された続きはそのまま残ります。',
     yesLabel: 'もう一度読み込む',
     noLabel: 'あとで',
     onYes: () => { cloudRedeemAdoptDialogOpen = false; void cloudRetryRedeemAdopt(); },
@@ -995,7 +995,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       cloudSetStatus('conflict');
       const modal = cloudBuildModal('セーブの更新が必要です');
       const desc = document.createElement('p');
-      desc.textContent = '新しいバージョンのセーブです。ゲームを更新してください。保存された続きは新しいバージョンで保存されているため、この端末では読み込めません。同期は止まっています。この端末のセーブでそのまま遊べます。';
+      desc.textContent = '新しいバージョンのセーブです。ゲームを更新してください。保存された続きは新しいバージョンで保存されているため、この端末では読み込めません。自動保存は止まっています。この端末のセーブでそのまま遊べます。';
       desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
       modal.body.append(desc);
       modal.body.append(cloudModalButton('とじる', () => {
@@ -2198,7 +2198,7 @@ function cloudWireSettingsButtons(): void {
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('セーブの自動保存は未設定です'); return; }
+    if (!cloudState.deviceId) { showToast('自動保存はまだ始まっていません。下の「自動保存を始める」を押してください'); return; }
     if (typeof openConfirmDialog !== 'function') return;
     openConfirmDialog({
       id: 'cloud-save-delete',

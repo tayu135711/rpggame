@@ -1688,7 +1688,11 @@ function startBattle(enemy: BattleEnemy): void {
     const isExBoss = stageNo === 10 && !!(enemy as any).isExBoss;
     const exLines = (isExBoss && typeof window.getExBossIntroLines === 'function')
       ? window.getExBossIntroLines((enemy as any).exIdx) : null;
-    const lines = window.getBossIntroLines(stageNo) || exLines;
+    // 2026/12/13追加: 裏ボス ストーンゴーレムはステージ12ボスとは別の登場セリフ
+    const isGolemBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム');
+    const lines = (isGolemBoss && typeof (window as any).getGolemIntroLines === 'function'
+      ? (window as any).getGolemIntroLines() : null)
+      || window.getBossIntroLines(stageNo) || exLines;
     if (lines && lines.length && typeof window.showDialogueOnce === 'function') {
       pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
       if (stageNo >= 1) {
@@ -1709,7 +1713,8 @@ function startBattle(enemy: BattleEnemy): void {
         // 仲間が大きな会話窓で汎用の一言を言う演出)は、流れを止めるため取り除いた。
         // 残すのはボス自身の登場演出・叫び・物語の会話だけ。
         const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 104);
-        const introFlag = isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
+        const introFlag = isGolemBoss ? 'seenGolemIntro'
+          : isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
         const alreadySeen = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag];
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。
         const entranceStageNo = (isExBoss && typeof EX_STAGES !== 'undefined' && EX_STAGES[(enemy as any).exIdx])

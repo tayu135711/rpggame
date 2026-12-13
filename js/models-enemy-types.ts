@@ -529,6 +529,18 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
     summonMoveName: '魚たちを よびだす',
     evolvedName: '深海のギョロリ大王',   evolvedBuild: buildGyoroKingEvolved },
+  // --- 裏ボス「ストーンゴーレム」(idx 81) 2026/12/13 ---
+  // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる
+  // 赤いゲートの先にいる任意の強敵。推奨レベル99(ゲートに赤く警告表示)。
+  // 捕獲不可のため図鑑の分母(65種)は変わらない。仲間化は準備のみ
+  // (captureBaseHpだけ置き、uncatchableを外す段階で食材カテゴリを決める)。
+  // 強さ: spawnBoss の倍率(HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50)で
+  // 実効HP約8,268・攻撃約113。裏ボス龍(実効HP8,262・攻撃113)と同格。
+  // 必殺はため予告→全体攻撃+自身のぼうぎょ上昇(guardUp、既存機構の再利用)。
+  { name: 'ストーンゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 767, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
+    uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
+    ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
+    ultimateDesc: '大地を ふみならして 全員を ふっとばし、岩のからだを さらに かたくする。ぼうぎょりょくが 上がる' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

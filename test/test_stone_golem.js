@@ -1,0 +1,119 @@
+/*
+  裏ボス「ストーンゴーレム」(Stone Golem GLB、2026/12/13) の回帰テスト
+  - マロンライダー撃破→金の宝箱→奥に赤いゲート(推奨レベル99を赤く警告)
+  - 先読みが間に合わない・失敗したときは手組みモデル(戦闘中に差し替えない)
+  - 捕獲不可で図鑑の分母(65種)とセーブ互換を壊さない
+  - クレジット表記(ゲーム内・README・LICENSES.md、CC BY 4.0)
+  - GLB本体はプリキャッシュに入れない(実行時キャッシュ)
+  実行方法: node test/test_stone_golem.js
+*/
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const models = read('js/models-stone-golem.ts');
+const enemyTypes = read('js/models-enemy-types.ts');
+const stage12 = read('js/maze-stage12.ts');
+const mazeGenerate = read('js/maze-generate.ts');
+const main = read('js/main.ts');
+const confirmDialog = read('js/confirm-dialog.ts');
+const battleUi = read('js/battle-ui.ts');
+const battleCommands = read('js/battle-commands.ts');
+const story = read('js/story.ts');
+const lore = read('js/monster-lore.ts');
+const ending = read('js/ending.ts');
+const indexHtml = read('index.html');
+const readme = read('README.md');
+const publicReadme = read('public/README.md');
+const licenses = read('LICENSES.md');
+const sw = read('sw.js');
+const srcMain = read('src/main.ts');
+const modelsCommon = read('js/models-common.ts');
+
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+
+console.log('== 裏ボス ストーンゴーレム ==');
+
+// --- 1. GLB素材とアニメーション ---
+const glbPath = path.join(root, 'images/models/stone-golem/stone-golem.glb');
+check('GLBファイルがある', fs.existsSync(glbPath));
+if (fs.existsSync(glbPath)) {
+  const buf = fs.readFileSync(glbPath);
+  check('GLBマジックが正しい', buf.toString('ascii', 0, 4) === 'glTF');
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.toString('utf8', 20, 20 + jsonLen));
+  const anims = (gltf.animations || []).map((a) => a.name);
+  ['Idle', 'Walk', 'Run', 'Attack', 'Roar', 'Die'].forEach((clip) => {
+    check(`アニメーション ${clip} がある`, anims.includes(clip), anims.join(','));
+  });
+  check('骨(skin)がある', (gltf.skins || []).length >= 1 && gltf.skins[0].joints.length >= 30);
+  check('GLB埋め込みクレジットがCC BY 4.0', /vinish\.dev/.test(gltf.asset.copyright || '') && /CC BY 4\.0/.test(gltf.asset.copyright || ''));
+}
+
+// --- 2. 種族データ(強さ・捕獲不可・図鑑分母) ---
+const golemLine = enemyTypes.split('\n').find((l) => l.includes("name: 'ストーンゴーレム'")) || '';
+check('ENEMY_TYPESにストーンゴーレムがある', !!golemLine);
+check('捕獲不可(図鑑65種の分母を壊さない)', /uncatchable: true/.test(enemyTypes.slice(enemyTypes.indexOf("name: 'ストーンゴーレム'"), enemyTypes.indexOf("name: 'ストーンゴーレム'") + 400)));
+const baseHp = Number((golemLine.match(/baseHp: (\d+)/) || [])[1]);
+const atk = Number((golemLine.match(/atk: (\d+)/) || [])[1]);
+// spawnBoss倍率: HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50
+const effHp = Math.round(baseHp * 7.7 * 1.40);
+const effAtk = Math.round(atk * 1.6 * 1.50);
+check('実効HPが裏ボス級(8000前後)', effHp >= 7500 && effHp <= 9000, String(effHp));
+check('実効攻撃が裏ボス級(110前後)', effAtk >= 100 && effAtk <= 125, String(effAtk));
+check('必殺は既存機構(guardUp)の再利用', enemyTypes.includes("ultimateEffect: 'guardUp', selfDefBuffMult: 0.55"));
+check('図鑑の設定文がある', lore.includes("'ストーンゴーレム': ["));
+check('設定は撃破フラグで開く', lore.includes("'ストーンゴーレム': 'stoneGolemDefeated'"));
+
+// --- 3. 赤いゲートと推奨レベル99の警告 ---
+check('ゲート出現関数がある', stage12.includes('function spawnStoneGolemGate()'));
+check('ゲートは赤い(hidden)', stage12.includes("kind: 'hidden'"));
+check('ゲートに推奨レベル99の警告', stage12.includes("warning: '推奨レベル99'"));
+check('ゲートは宝箱の奥(0,-10.5)', stage12.includes('spawnBossGate(0, -10.5,'));
+check('表示レベル99', stage12.includes('displayLevel = 99'));
+check('ボス宝箱を開けたらゲート出現', mazeGenerate.includes('spawnStoneGolemGate') && mazeGenerate.includes("currentStageNo === 12"));
+check('ゴーレム自身の宝箱ではゲートを出さない', mazeGenerate.includes("!(chest.id || '').includes('golem')"));
+check('ゲート出現中は自動帰還しない', mazeGenerate.includes('golemGatePending'));
+check('赤いゲートの描画(hidden/dragon)', mazeGenerate.includes("kind === 'hidden' || kind === 'dragon'"));
+check('ゲート上の赤い警告ラベル', mazeGenerate.includes('hidden-gate-warning'));
+check('bossArenaでもゲート近接確認', main.includes("bossGate.kind === 'hidden'"));
+check('確認ダイアログの赤い警告行', confirmDialog.includes('opts.warning') && confirmDialog.includes('#e0261a'));
+check('ゲート確認に警告を渡す', main.includes('warning: (gate as any).warning'));
+
+// --- 4. 先読みと手組みフォールバック(戦闘中に差し替えない) ---
+check('先読み関数がある', models.includes('function preloadStoneGolemGlb()'));
+check('ボスの間に入った時点で先読み', stage12.includes('preloadStoneGolemGlb'));
+check('間に合わなければ手組みモデル', models.includes('return buildStoneGolemFallback()'));
+check('読み込み失敗時も手組みのまま', models.includes('slot.failed = true'));
+check('ため中はRoarで予告', models.includes("playStoneGolemClip(model, 'charge')"));
+check('mixer更新の配線', modelsCommon.includes('updateStoneGolemMixer'));
+check('読み込み順(index.html)', indexHtml.indexOf('models-stone-golem.ts') < indexHtml.indexOf('models-enemy-types.ts'));
+check('読み込み順(src/main.ts)', srcMain.indexOf('models-stone-golem.ts') < srcMain.indexOf('models-enemy-types.ts'));
+check('GLB本体はプリキャッシュに入れない', !sw.includes('stone-golem.glb'));
+check('モデルJSはプリキャッシュに入れる', sw.includes('./js/models-stone-golem.js'));
+
+// --- 5. 登場・勝利・専用宝箱 ---
+check('登場セリフがある', story.includes('stage12GolemIntro'));
+check('勝利セリフがある', story.includes('stage12GolemVictory'));
+check('登場セリフの配線', battleUi.includes('getGolemIntroLines'));
+check('勝利セリフの配線', battleCommands.includes('getGolemVictoryLines'));
+check('専用宝箱ID', battleCommands.includes('stage12-golem-boss-reward-chest'));
+check('撃破フラグを記録', battleCommands.includes('stoneGolemDefeated = true'));
+
+// --- 6. クレジット(CC BY 4.0) ---
+const credit = '"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0';
+check('スタッフロールにクレジット', ending.includes(credit));
+check('あそびかたにクレジット', indexHtml.includes(credit));
+check('READMEにクレジット', readme.includes(credit));
+check('公開用READMEにクレジット', publicReadme.includes(credit));
+check('LICENSES.mdに作者・ライセンス・入手元・確認日',
+  licenses.includes('vinish.dev') && licenses.includes('CC BY 4.0')
+  && licenses.includes('https://vinish.dev/free-3d-models/') && licenses.includes('2026-12-13'));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

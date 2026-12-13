@@ -166,7 +166,7 @@ const shipPartMinStage = {};
    ============================================================ */
 console.log('\n[(a) 種族の入手経路]');
 {
-  check('敵種は81種・捕獲可能は65種', enemyTypes.length === 81 && capturable.length === 65,
+  check('敵種は82種・捕獲可能は65種', enemyTypes.length === 82 && capturable.length === 65,
     `types=${enemyTypes.length} capturable=${capturable.length}`);
 
   const routes = new Map(); // idx -> Set(routeLabel)

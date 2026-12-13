@@ -1178,7 +1178,9 @@ function setupStage12Room6() {
    ボスの間(祭場)。2026/08/16: 専用ボス「マロンライダー」実装に伴い、
    仮ボスからの差し替えが完了(models-stage12.js参照)
 --------------------------------------------------------- */
-function setupStage12BossArena() {
+function setupStage12BossArena(opts?: { golem?: boolean }) {
+  // 2026/12/13追加(裏ボス): ボスの間に入った時点でゴーレムGLBの先読みを始める
+  if (typeof (window as any).preloadStoneGolemGlb === 'function') (window as any).preloadStoneGolemGlb();
   currentStageNo    = 12;
   currentMapMode    = 'bossArena';
   clearStage12PitfallTimer();
@@ -1266,7 +1268,13 @@ function setupStage12BossArena() {
     stage12PlaceFollowers(7, arenaHalf);
 
     spawnHealSpot(0, 4);
-    spawnBoss(0, -5, STAGE12_BOSS_TYPE_IDX);
+    // 2026/12/13追加(裏ボス): golem指定時はストーンゴーレムを置く。
+    // マロンライダーは通常のステージ12ボスとしてそのまま残る。
+    const golemIdx = ENEMY_TYPES.findIndex((e: any) => e.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム'));
+    spawnBoss(0, -5, opts?.golem && golemIdx >= 0 ? golemIdx : STAGE12_BOSS_TYPE_IDX);
+    (window as any).golemBossActive = !!opts?.golem;
+    // 裏ボスは推奨レベル99を頭上表示にも出す
+    if (opts?.golem && enemies.length) enemies[enemies.length - 1]!.displayLevel = 99;
     // 2026/08/16 修正: 「森の奥ぬしが あらわれた！」だけの単発トーストだったのを、
     // stage12BossIntro(story.js)の会話につながる一言に寄せた(実際の会話自体は
     // battle-ui.js側のgetBossIntroLines()経由でボス戦突入時に自動再生される)。
@@ -1274,10 +1282,36 @@ function setupStage12BossArena() {
     // 2026/09/10 追記: 差し替えられた「毒きのこ」はSTAGE_MOB_TYPE_IDX[12]の増援プールに
     // 残留し、「不気味な森の隠れた強敵」として正式に位置づけた。松明パズルの誤点灯ペナルティ
     // (spawnEnemy([0,6]))には含まれないが、バトル中の増援として低確率で姿を現す。
-    showToast('マロンライダーが 森の奥で 待ちうけている……');
+    showToast(opts?.golem
+      ? 'ストーンゴーレムが 森の奥で 待ちうけている……推奨レベル99！'
+      : 'マロンライダーが 森の奥で 待ちうけている……');
   });
 }
 
 // 2026/09/24 修正(バグ): island-stage.ts が window['setupStage'+no] で動的に関数を引くため、
 // Stage1〜8と同様にここで明示的に公開する。
+/**
+ * 2026/12/13追加(裏ボス): マロンライダーを倒して金の宝箱を開けたあと、
+ * 宝箱の奥(0,-10.5)に赤いゲートを出す。任意の強敵で進行必須ではない。
+ * ゲートには推奨レベル99を赤く表示し、確認ダイアログでも警告する。
+ * いいえの場合はその場に残り、メニューの「島にもどる」で帰れる。
+ */
+function spawnStoneGolemGate(): void {
+  if (typeof (window as any).preloadStoneGolemGlb === 'function') (window as any).preloadStoneGolemGlb();
+  spawnBossGate(0, -10.5, {
+    kind: 'hidden',
+    label: '赤いゲートの先へ すすみますか？',
+    desc: 'この先は強敵が待っています。ストーンゴーレムを たおすまで もどれません',
+    warning: '推奨レベル99',
+    nextAction: () => {
+      (window as any).golemGatePending = false;
+      setupStage12BossArena({ golem: true });
+    },
+  });
+  if (typeof window.storyFlags !== 'undefined') window.storyFlags.stoneGolemGateSeen = true;
+  showToast('奥に 赤いゲートが 現れた！ 推奨レベル99の強敵が待っています', { duration: 5000 });
+}
+(window as any).spawnStoneGolemGate = spawnStoneGolemGate;
+(window as any).setupStage12BossArena = setupStage12BossArena;
+
 window.setupStage12 = setupStage12;

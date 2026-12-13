@@ -13,3 +13,14 @@
   `images/models/food-monsters/License-Quaternius.txt`）
 - 改変：大きさの調整など（modified）。モデル自体の形・色は変えていない
 - クレジット表記：3D models by Quaternius (CC0)
+
+## Stone Golem（3Dキャラクターモデル）
+
+- 作者：vinish.dev（Vinish.Dev）
+- 素材：Stone Golem（裏ボス「ストーンゴーレム」）
+- ライセンス：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）
+- 入手元URL：https://vinish.dev/free-3d-models/
+- 確認日：2026-12-13（GLB埋め込みの copyright / extras で確認：
+  `"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0`）
+- 改変：大きさの調整など。モデル自体の形・色は変えていない
+- クレジット表記："Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0

@@ -887,6 +887,8 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
 function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
+  // GLBボス(ストーンゴーレム等)がため予告モーションを出すための目印
+  if (mesh.userData) mesh.userData.bossChargeGlowAt = Date.now();
   const elementColor = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
   // 2026/12/09 追加: 溜めの輪の色もボスごとに少し変える
   const glowProfile = (mesh.userData && mesh.userData.characterMotionProfile)

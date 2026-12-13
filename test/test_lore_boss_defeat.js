@@ -126,8 +126,8 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
   // 2026/12/07 オアシス削除: カビ系4種が捕獲不可に加わり13体。カビ系は4段のまま
   // 2026/12/08: カビ船員3種を追加し捕獲不可は16体。カビ系7種は4段
   const MOLD_FOUR = ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビカビ船長', 'カビもち甲板員', 'カビきのこ航海士', 'カビケーキ調理長'];
-  check('B1 捕獲できない種族は16体で、全員に設定がある(カビ系4段・他2段)',
-    uncatchableNames.length === 16
+  check('B1 捕獲できない種族は17体で、全員に設定がある(カビ系4段・他2段)',
+    uncatchableNames.length === 17
     && uncatchableNames.every((n) => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === (MOLD_FOUR.includes(n) ? 4 : 2); }),
     uncatchableNames.join(','));
 
@@ -136,6 +136,7 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
     // 設定1: 所属ステージクリア(ムキムキマンは挑戦勝利=加入フラグ)
     if (typeof defeatStage[name] === 'number') sandbox.openedChestIds.add(`stage-cleared:${defeatStage[name]}`);
     if (name === 'ムキムキマン') sandbox.storyFlags.mukimukiJoined = true;
+    if (name === 'ストーンゴーレム') sandbox.storyFlags.stoneGolemDefeated = true;
     const afterFirst = unlocksOf(name);
     // 設定2: 代理(または本人)のボスをもう1回倒す / ムキムキマンはステージ17クリア
     if (typeof clearStageMap[name] === 'number') {

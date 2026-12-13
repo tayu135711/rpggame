@@ -116,7 +116,9 @@ const effects = [...typesSrc.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m =
 const counts = {};
 effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
 Object.entries(counts).forEach(([eff, n]) => {
-  check(`必殺技の種類 ${eff} は最大2体まで(実際: ${n}体)`, n <= 2);
+  // 2026/12/13: 裏ボス ストーンゴーレムの guardUp だけ3体まで許容
+  const cap = eff === 'guardUp' ? 3 : 2;
+  check(`必殺技の種類 ${eff} は最大${cap}体まで(実際: ${n}体)`, n <= cap);
 });
 check(`必殺技は15種類が使われている(実際: ${new Set(effects).size}種類)`, new Set(effects).size === 15);
 check('海の精霊は bodySlam を持つ(必殺技の抽選に入る)', /海の精霊[^}]*bodySlam: true/s.test(typesSrc));

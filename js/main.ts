@@ -897,6 +897,7 @@ function syncFieldUiBlocked() {
   const anyOverlayOpen = typeof isAnyOverlayVisible === 'function' && isAnyOverlayVisible();
   const islandMenuFn = (window as any).isIslandMenuOpen;
   const blocked =
+    (window as any).fieldBattleActive === true ||
     anyOverlayOpen ||
     isFieldMenuOpen() ||
     (typeof islandMenuFn === 'function' && islandMenuFn()) ||
@@ -984,6 +985,12 @@ function animate() {
   // 2026/12/03 追加(dk): 天気と時間帯の更新(島・迷宮の明るさ・雨・ホタル)。タイトル画面でも動く。
   if (typeof window.updateWeatherTime === 'function') window.updateWeatherTime(dt);
 
+  // 2026/12/13 追加: フィールド戦闘の試作中は専用更新だけを回し、島・航行・通常戦闘を止める
+  if ((window as any).fieldBattleActive === true && typeof (window as any).updateFieldBattle === 'function') {
+    (window as any).updateFieldBattle(dt);
+    settleInteractKeyLatch();
+    return;
+  }
   if (titleScreenOpen) {
     // タイトル画面表示中は入力を受け付けず、島マップと歩く主人公を背景として映す
     if (typeof (window as any).updateTitleIslandPreview === 'function') (window as any).updateTitleIslandPreview(dt);

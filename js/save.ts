@@ -167,6 +167,12 @@ interface SaveData {
   };
   // 2026/12/10 追加(無限の島): 最高到達階・チェックポイント・制覇・節目受取・
   // 挑戦シードの通し番号・連絡/感謝シーン実施済み。旧セーブには無いので任意項目。
+  // 2026/12/13 追加(フィールド戦闘の試作): でかクジラ戦の記録。旧セーブには無いので任意項目。
+  fieldBattle?: {
+    whaleCleared?: boolean;
+    whaleWins?: number;
+    whaleProof?: boolean;
+  };
   infiniteIsland?: {
     bestFloor?: number;
     checkpoint?: number;
@@ -590,7 +596,7 @@ const SAVE_KNOWN_FIELDS = new Set<string>([
   'dexClaimedMilestones', 'dexHpBonus', 'dexAtkBonus',
   'dexSpeedBonusMult', 'dexExpBonusMult', 'dexCoinBonusMult', 'dexCompletedAt',
   'cooking', 'compost', 'field', 'festivalFruitsConverted',
-  'sailing', 'bossRushGate', 'infiniteIsland', 'eventGarden',
+  'sailing', 'bossRushGate', 'infiniteIsland', 'eventGarden', 'fieldBattle',
   'islandMovableDecorations',
 ]);
 let preservedUnknownSaveFields: Record<string, unknown> = {};
@@ -748,6 +754,8 @@ function buildSaveData(): SaveData {
     bossRushGate: (typeof (window as any).getBossRushSaveState === 'function') ? (window as any).getBossRushSaveState() : undefined,
     // 2026/12/10 追加(無限の島): 到達記録・チェックポイント・制覇の記録 (任意項目)
     infiniteIsland: (typeof (window as any).getInfiniteSaveState === 'function') ? (window as any).getInfiniteSaveState() : undefined,
+    // 2026/12/13 追加(フィールド戦闘の試作): でかクジラ戦の記録 (任意項目)
+    fieldBattle: (typeof (window as any).getFieldBattleSaveState === 'function') ? (window as any).getFieldBattleSaveState() : undefined,
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
     islandMovableDecorations: (typeof window.getIslandMovableDecorationSaveState === 'function')
       ? window.getIslandMovableDecorationSaveState()
@@ -1057,6 +1065,16 @@ function migrateSaveData(data: SaveData): SaveData {
     }
     data.version = 6;
     v = 6;
+  }
+
+  if (v < 7) {
+    // v6→v7 (2026/12/13 フィールド戦闘の試作): 記録 fieldBattle の追加のみ。
+    // 無ければ初期値で補完する(旧クライアントが上書きで消さないよう版を上げる)。
+    if (!data.fieldBattle || typeof data.fieldBattle !== 'object') {
+      data.fieldBattle = { whaleCleared: false, whaleWins: 0, whaleProof: false };
+    }
+    data.version = 7;
+    v = 7;
   }
 
   return data;
@@ -1498,6 +1516,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof (window as any).restoreBossRushSaveState === 'function') (window as any).restoreBossRushSaveState((data as any).bossRushGate || {});
   // 2026/12/10 追加(無限の島): 記録を復元 (旧セーブには無いので無ければ初期値)
   if (typeof (window as any).restoreInfiniteSaveState === 'function') (window as any).restoreInfiniteSaveState((data as any).infiniteIsland || {});
+  // 2026/12/13 追加(フィールド戦闘の試作): 記録を復元 (旧セーブには無いので無ければ初期値)
+  if (typeof (window as any).restoreFieldBattleSaveState === 'function') (window as any).restoreFieldBattleSaveState((data as any).fieldBattle || {});
   // 2026/11/17 追加: イベント進行(クリア回数・マイルストーン等)を復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
   // 2026/12/06 削除(おまつり削除): おまつりの進行は復元しない(旧セーブの festival は読み捨て)。

@@ -119,6 +119,8 @@ check(configAll.includes('82: { // ストーンゴーレム') && configAll.inclu
 check(read('js/party.ts').includes('golemCounter') && read('js/party.ts').includes('(enemy as any).isPhase2'), 'ゴーレムは第2形態から反撃を始める');
 check(battleUi.includes("label: '反撃'"), '反撃バッジで表示される');
 check(read('index.html').includes('味方全員に2000ダメージ'), 'あそびかたに裏ボス必殺2000の説明がある');
+check(configAll.includes('81: { // 飴の大龍'), 'ドラゴンにも第2形態がある');
+check((configAll.match(/colorIntensity: 0,/g) || []).length >= 2, 'ゴーレムとドラゴンは形態間で色味が同じ(再着色なし)');
 
 if (failures > 0) { console.log(`\n${failures}件失敗`); process.exit(1); }
 console.log('\n全て合格');

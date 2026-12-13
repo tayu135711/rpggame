@@ -3650,9 +3650,10 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
   // 復活HP50%・攻撃×1.1(必殺2000と合わせると厳しいため復活は半分に留めた)。必殺は両形態とも味方全員に2000ダメージ。
   // ステージ12の本戦のみ。捕獲不可・図鑑の扱いは従来どおり。
   82: { // ストーンゴーレム(ステージ12裏ボス)
+    // 色味は第1形態と同じにする(再着色なし。2026/12/13 ユーザー指示)
     colorHex: 0x3a3f45,
     emissiveHex: 0xffd27a,
-    colorIntensity: 0.45,
+    colorIntensity: 0,
     scaleMult: 1.15,
     atkMult: 1.1,
     defMult: 0.7,
@@ -3665,6 +3666,26 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2UltimateDesc: '岩盤のからだから大地をふみならし、味方全員に2000ダメージ。ぼうぎょで半減、かばうで1人に集められる',
     phase2Dialogue: ['ストーンゴーレム「……まだ、崩れぬ」', 'ストーンゴーレム「岩は、砕けてからが固い」'],
     phase2Line: '……まだ、崩れぬ',
+  },
+  // 2026/12/13 追加(ユーザー指示): 飴の大龍(ステージ16裏ボス)にも第2形態。
+  // 復活HP50%・攻撃×1.15。必殺は両形態とも味方全員に2000ダメージ。
+  // 色味は第1形態と同じ(再着色なし)。ステージ16の本戦のみ。
+  // 捕獲不可・図鑑の扱いは従来どおり。覚醒(HP1/3以下)とは別に重なる。
+  81: { // 飴の大龍(ステージ16裏ボス)
+    colorHex: 0xb03a2e,
+    emissiveHex: 0xff7a4a,
+    colorIntensity: 0,
+    scaleMult: 1.12,
+    atkMult: 1.15,
+    reviveHpPct: 0.5,
+    mainStageOnly: 16,
+    displaySuffix: '（真・大渦）',
+    bannerText: '飴の大龍、真の姿！',
+    logText: '<b>飴の大龍が空高く舞い上がり、飴色の大渦をまとって戻ってきた……！</b>',
+    phase2MoveName: '真・飴の大渦・天落とし',
+    phase2UltimateDesc: '真の姿となった大龍が飴色の大渦を落とし、味方全員に2000ダメージ。ぼうぎょで半減、かばうで1人に集められる',
+    phase2Dialogue: ['飴の大龍「まだだ……飴は、溶けてからが本番よ」', '飴の大龍「大渦に、のみこまれなさい」'],
+    phase2Line: 'まだだ……飴は、溶けてからが本番よ',
   },
 };
 

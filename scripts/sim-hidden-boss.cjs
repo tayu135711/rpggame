@@ -1,5 +1,6 @@
 // 裏ボス(ストーンゴーレム/飴の大龍)シミュレーション (2026/12/13)
 // 必殺=味方全員2000(ぼうぎょ半減・かばうで1人に集約)、ため抽選25%/35%・CD2。
+// ドラゴン: 倒すと第2形態(HP50%復活・攻撃×1.15)。
 // ゴーレム: 第1形態は反撃なし、倒すと第2形態
 // (HP50%復活・攻撃×1.1・受けるダメージ×0.7・反撃開始 1ラウンド1回×0.7)。
 // 味方はLv99想定(HP900・攻撃170×4、回復薬200×6・復活×2)。
@@ -13,7 +14,7 @@ function sim(kind, mode, trials = 600) {
     const party = Array.from({ length: 4 }, () => ({ hp: 900, maxHp: 900, atk: 170, defending: false, cover: false }));
     let bossHp = 8268, bossMax = 8268, phase2 = false, charged = false, cd = 0;
     let potions = 6, revives = 2, turn = 0;
-    const bossAtk = () => 113 * (phase2 ? 1.1 : 1);
+    const bossAtk = () => 113 * (phase2 ? (kind === 'dragon' ? 1.15 : 1.1) : 1);
     while (turn < 60) {
       turn++;
       const alive = party.filter(f => f.hp > 0);
@@ -39,7 +40,7 @@ function sim(kind, mode, trials = 600) {
         if (bossHp <= 0) break;
       }
       if (bossHp <= 0) {
-        if (kind === 'golem' && !phase2) { phase2 = true; bossHp = Math.round(bossMax * 0.5); charged = false; cd = 0; }
+        if (!phase2) { phase2 = true; bossHp = Math.round(bossMax * 0.5); charged = false; cd = 0; }
         else break;
       }
       // ボス行動

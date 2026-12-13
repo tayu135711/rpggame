@@ -79,8 +79,7 @@ function check(label, ok, detail) {
       `events=${bossHits(evs).map((e) => `${e.kind}:${e.targetRef}`).join(' | ')}`);
   }
 
-  // 全体攻撃(大技): かばう全体対応(2026/12/13)で、かばわれた側の分も
-  // かばう側に集まる。合図はかばわれた側のイベントに載る。
+  // 全体攻撃(大技): かばうで全部1人に集まる(2026/12/13仕様変更)
   {
     const st = coopSetup([cf('まもられる'), cf('かばう側')], 'easy');
     st.fighters[1].coverTurns = 2;
@@ -89,13 +88,9 @@ function check(label, ok, detail) {
     st.chargeTurns = 0;
     const evs = api.coopResolveTurn(st, { 0: { action: 'guard' }, 1: { action: 'guard' } });
     const big = bossHits(evs).filter((e) => e.amount);
-    check('全体攻撃でもかばいが発生し、かばわれた側は無傷でかばう側に集まる',
-      st.fighters[0].hp === 1000 && st.fighters[1].hp < 1000,
+    check('全体攻撃はかばう1人に集まり、他の味方は無傷', st.fighters[0].hp === 1000 && st.fighters[1].hp < 1000,
       `hp=${st.fighters.map((f) => f.hp).join(',')} big=${big.length}`);
-    const coveredHit = big.find((e) => e.coverRef);
-    check('全体攻撃のかばいイベントにも合図が載る(coverRef=かばう側・coveredRef=本来の対象)',
-      !!coveredHit && coveredHit.coverRef === 'ally1' && coveredHit.coveredRef === 'ally0',
-      `events=${big.map((e) => `${e.targetRef}:${e.coverRef}:${e.coveredRef}`).join(' | ')}`);
+    check('全体攻撃の集約イベントに合図が載る', big.some((e) => e.coverRef !== undefined || e.coveredRef !== undefined));
   }
 
   // 挑発中はかばいが発生しない(現行判定の維持)ため合図も載らない

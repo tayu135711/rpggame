@@ -1287,10 +1287,16 @@ function pvpRenderSkillPanel(): void {
     // 2026/12/11 追加(確率表示): 対戦でも通常戦闘と同じ付与確率の表示を出す。
     // 対戦の必殺には追加効果が無いため、技定義側の確率だけが対象になる。
     // 全体デバフ (enemyAll) は対象ごとに判定する (pvp-battle.ts と同じ)。
+    // 2026/12/13 修正(確率表示の合計表示): 会心は通常分 (素の会心率＋
+    // 会心バフ。判定 pvpEffCritChance と同じ内訳、上限1) と合わせた合計を出す
+    const pvpCritBaseRate = (fighter.critChance || 0)
+      + (((fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0);
     const procLabel = (typeof window.formatSkillProcLabel === 'function')
       ? window.formatSkillProcLabel(skill as unknown as SkillDef, {
         mainPerTarget: skill.targetMode === 'enemyAll',
         statusPerTarget: skill.targetMode === 'enemyAll',
+        critBaseRate: pvpCritBaseRate,
+        critCapRate: 1,
       })
       : '';
     const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
@@ -1340,6 +1346,8 @@ function pvpRenderSkillPanel(): void {
       ? window.formatSkillProcLabel(entry as unknown as SkillDef, {
         mainPerTarget: entry.targetMode === 'enemyAll',
         statusPerTarget: entry.targetMode === 'enemyAll',
+        critBaseRate: pvpCritBaseRate,
+        critCapRate: 1,
       })
       : '';
     const mp = document.createElement('span');

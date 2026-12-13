@@ -40,6 +40,8 @@ const ENDING_ASSET_CREDITS: string[] = [
   'by Kenney (www.kenney.nl)',
   'CC0 1.0 Universal',
   '3D models by Quaternius (CC0)',
+  '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり',
+  'Three.js は MIT ライセンスです',
 ];
 
 /** 効果音の出どころ。台帳(docs/se-credits.md)と食い違わせない */

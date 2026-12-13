@@ -2164,7 +2164,10 @@ function openIslandOverlay() {
       showDialogue([
         { name: 'スイートポテト', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
         { name: 'スイートポテト', text: reflections[highest % reflections.length] },
-        { name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' },
+        // タケオが島にもパーティにもいない間は、タケオのセリフを出さない(不整合防止)
+        ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))
+          ? [{ name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' }]
+          : (nextName ? [{ name: 'スイートポテト', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
       ]);
     } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
   }, 900);

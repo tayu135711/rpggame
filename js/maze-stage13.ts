@@ -484,7 +484,7 @@ function setupStage13Floor1() {
       const spot = ledger.pick('decor', { minDistFromStart: 1 });
       if (!spot) break;
       spawnTorch(cellToWorldX(spot.c) + decorJitterAxis(grid, spot.r, spot.c, 'x', 1.0, 0.2),
-        cellToWorldZ(spot.r) + decorJitterAxis(grid, spot.r, spot.c, 'z', 1.0, 0.2));
+        cellToWorldZ(spot.r) + decorJitterAxis(grid, spot.r, spot.c, 'z', 1.0, 0.2), undefined, i % 3 === 0); // 点光源は3本に1本
     }
   });
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.stage13FloorIntro) {
@@ -515,7 +515,7 @@ function setupStage13BossArena() {
     addWallSegment(half, 0, WALL_THICKNESS, half * 2);
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
-      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5);
+      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, undefined, i % 2 === 0); // 点光源は2本に1本
       const mush = buildGlowMushroomClusterProp(0xe16b91, undefined, { withLight: false }); // 2026/12/13: 輪のキノコは点光源なし(松明8本が残る)
       mush.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(mush);

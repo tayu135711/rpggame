@@ -669,7 +669,7 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
 --------------------------------------------------------- */
 /** 松明1本分のモデル+点光源をまとめて生成する。
  *  flameHex を渡すと炎と光の色を変える(2026/12/13: こおりの回廊の青白い炎用)。 */
-function buildTorch(flameHex?: number): any {
+function buildTorch(flameHex?: number, withLight = true): any {
   const cold = typeof flameHex === 'number';
   const g = new THREE.Group();
 
@@ -703,9 +703,9 @@ function buildTorch(flameHex?: number): any {
 
   // 2026/09/08 修正: 「マップが暗すぎる」との指摘で、松明の明るさ・届く距離を拡張
   // (intensity 1.1→1.35, distance 6.5→8.5, decay 2→1.7でなめらかな減衰に)
-  const light = new THREE.PointLight(cold ? flameHex : 0xffaa55, cold ? 0.8 : 1.35, 8.5, 1.7); // 青白い炎は白飛びを避けて弱め
-  light.position.y = 1.3;
-  g.add(light);
+  // 2026/12/13: 点光源は描画の重さの主因。飾りの松明は炎の見た目だけにできる
+  const light = withLight ? new THREE.PointLight(cold ? flameHex : 0xffaa55, cold ? 0.8 : 1.35, 8.5, 1.7) : null;
+  if (light) { light.position.y = 1.3; g.add(light); }
 
   g.userData.flameOuter = flameOuter;
   g.userData.flameInner = flameInner;
@@ -716,8 +716,8 @@ function buildTorch(flameHex?: number): any {
 }
 
 /** 松明をワールド座標(x, z)に設置する。flameHex で炎の色を変えられる。 */
-function spawnTorch(x: number, z: number, flameHex?: number): void {
-  const t = buildTorch(flameHex);
+function spawnTorch(x: number, z: number, flameHex?: number, withLight = true): void {
+  const t = buildTorch(flameHex, withLight);
   t.position.set(x, 0, z);
   // 2026/12/11 修正(実機報告): 松明の柱に当たり判定が無く通り抜けられていた。
   // 飾りと同じ安全な障害物候補として登録する(到達可能性は機構側で守る)。
@@ -737,7 +737,7 @@ function updateTorches(): void {
     const s = 1 + flick * 0.12;
     torch.userData.flameOuter.scale.set(s, 1 + flick * 0.18, s);
     torch.userData.flameInner.scale.set(s, 1 + flick * 0.18, s);
-    torch.userData.light.intensity = 1.0 + flick * 0.35;
+    if (torch.userData.light) torch.userData.light.intensity = 1.0 + flick * 0.35;
   }
 }
 

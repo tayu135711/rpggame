@@ -780,7 +780,7 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   const animation = islandPlayerCookingAnimation;
   if (!animation) return;
   const elapsed = now - animation.startedAt;
-  const duration = 3800;
+  const duration = 1250;
   if (elapsed >= duration) {
     restoreIslandPlayerCookingAnimation();
     return;

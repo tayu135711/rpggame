@@ -1,5 +1,7 @@
 /* 悪夢のポップコーンピエロのチェック (2026/12/10 ユーザー決定)
-   - 帯のボスより強い水準(HP=雑魚中央値×10、こうげき=最大×2.8)
+   - 帯のボスより強い水準。2026/12/13に火力をかなり高く・HPをかなり低くした
+     (HP=ボスHP×0.6、こうげき=ボスこうげき×3.6。短時間で倒せるが受けると危ない形。
+     経験値・コインの基準は従来のHP式×2.2で固定し報酬は不変)
    - ルーレットのハズレでまれに出る(25%)、出現前に警告、逃走可能
    - 報酬はコイン×6・経験値×3+装備1品(★4まで。星5の方針を守る)
    - 捕獲不可・図鑑に載らない(分母65種は不変) */
@@ -26,20 +28,25 @@ TYPES[17] = { baseHp: 140, atk: 23 }; TYPES[54] = { baseHp: 600, atk: 44 };
 const statsFn = loadActualFunction('js/config.ts', 'getNightmareClownStatsForStage', {
   STAGE_MOB_TYPE_IDX: POOLS, ENEMY_TYPES: TYPES, scaleEnemyHp: (v) => Math.round(v * 1.5),
   STAGE_BOSS_TYPE_IDX: { 5: 17, 17: 54 }, BOSS_HP_MULT: 7.7,
-  NIGHTMARE_CLOWN_BOSS_HP_MULT: 2.2, NIGHTMARE_CLOWN_BOSS_ATK_MULT: 2.4,
+  NIGHTMARE_CLOWN_BOSS_HP_MULT: 0.6, NIGHTMARE_CLOWN_BOSS_ATK_MULT: 3.6,
+  NIGHTMARE_CLOWN_REWARD_HP_MULT: 2.2,
   // 2026/12/12 追加(敵バランス調整): ステージ17ボスのHP倍率1.05に追随する
-  getEnemyStageScale: (s) => (s === 17 ? { hp: 2.5, atk: 1.8, bossHp: 1.05, bossAtk: 1.0 } : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 }),
+  // 2026/12/13 再調整: ステージ17は雑魚HP×3.20・こうげき×2.20、ボスこうげき×1.10
+  getEnemyStageScale: (s) => (s === 17 ? { hp: 3.2, atk: 2.2, bossHp: 1.05, bossAtk: 1.10 } : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 }),
 });
 const stats = (s) => statsFn.invoke(s);
 {
   const s5 = stats(5);
-  check('ステージ5は HP2372・こうげき88(ボスHP1078・こうげき37の2.2倍/2.4倍)', s5.hp === 2372 && s5.atk === 88, JSON.stringify(s5));
+  check('ステージ5は HP647・こうげき132(ボスHP1078の0.6倍・こうげき37の3.6倍)', s5.hp === 647 && s5.atk === 132, JSON.stringify(s5));
+  check('ステージ5の報酬基準は従来HP2372のまま(経験値・コイン不変)', s5.rewardBaseHp === 2372, JSON.stringify(s5));
   const s17 = stats(17);
-  check('ステージ17は HP10672・こうげき169(ボスHP倍率1.05に追随)', s17.hp === 10672 && s17.atk === 169, JSON.stringify(s17));
+  check('ステージ17は HP2911・こうげき279(ボス倍率に追随)', s17.hp === 2911 && s17.atk === 279, JSON.stringify(s17));
+  check('ステージ17の報酬基準は従来HP10672のまま', s17.rewardBaseHp === 10672, JSON.stringify(s17));
   const fb = loadActualFunction('js/config.ts', 'getNightmareClownStatsForStage', {
-    NIGHTMARE_CLOWN_BOSS_HP_MULT: 2.2, NIGHTMARE_CLOWN_BOSS_ATK_MULT: 2.4,
+    NIGHTMARE_CLOWN_BOSS_HP_MULT: 0.6, NIGHTMARE_CLOWN_BOSS_ATK_MULT: 3.6,
+    NIGHTMARE_CLOWN_REWARD_HP_MULT: 2.2,
   }).invoke(17);
-  check('データが無い環境では代替式になる', fb.hp === 2130 && fb.atk === 115, JSON.stringify(fb));
+  check('データが無い環境では代替式になる(低HP・高火力、報酬基準は従来式)', fb.hp === 3700 && fb.atk === 400 && fb.rewardBaseHp === 2130, JSON.stringify(fb));
 }
 
 const config = read('js/config.ts');

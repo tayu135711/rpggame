@@ -1872,6 +1872,22 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: Q.palette.eyeDark });
   const highlightMat = new THREE.MeshBasicMaterial({ color: Q.palette.highlight });
+  // 虹彩グラデーション (上が濃い紫、下が明るいピンク。頂点カラーで作る)
+  const makeIrisGeometry = () => {
+    const geo = new THREE.SphereGeometry(Q.iris.radius, 32, 24);
+    const posAttr = geo.attributes.position;
+    const colors: number[] = [];
+    const top = new THREE.Color(Q.iris.top), mid = new THREE.Color(Q.iris.mid), bottom = new THREE.Color(Q.iris.bottom);
+    for (let i = 0; i < posAttr.count; i++) {
+      const t = Math.max(0, Math.min(1, posAttr.getY(i) / Q.iris.radius * 0.5 + 0.5)); // 0=下 1=上
+      const c = t < 0.5 ? bottom.clone().lerp(mid, t * 2) : mid.clone().lerp(top, (t - 0.5) * 2);
+      colors.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return geo;
+  };
+  const irisMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const irisGeo = makeIrisGeometry();
 
   [-0.19, 0.19].forEach(ex => {
     const side = ex < 0 ? -1 : 1;
@@ -1880,13 +1896,26 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     eye.position.set(ex, 0.2, 0.335);
     eye.rotation.y = side * 0.2;
     openEyesGroup.add(eye);
+    // 虹彩と瞳孔 (左右とも同じ作りで、正面向きでは完全に対称)
+    const iris = new THREE.Mesh(irisGeo, irisMat);
+    iris.scale.set(1, 1.18, 0.32);
+    iris.position.set(ex, 0.2, 0.358);
+    iris.rotation.y = side * 0.2;
+    iris.userData.isSakuramochiIris = true;
+    openEyesGroup.add(iris);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.034, 20, 16), eyeMat);
+    pupil.scale.set(1, 1.25, 0.3);
+    pupil.position.set(ex, 0.2, 0.37);
+    pupil.rotation.y = side * 0.2;
+    openEyesGroup.add(pupil);
+    // ハイライト2点 (大きい1点+小さい1点。左右の目で同じ向きにそろえる)
     const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), highlightMat);
     hl1.scale.set(1, 1, 0.35);
-    hl1.position.set(ex + 0.032, 0.248, 0.366);
+    hl1.position.set(ex + 0.032, 0.248, 0.386);
     openEyesGroup.add(hl1);
     const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), highlightMat);
     hl2.scale.set(1, 1, 0.35);
-    hl2.position.set(ex - 0.028, 0.152, 0.369);
+    hl2.position.set(ex - 0.028, 0.152, 0.388);
     openEyesGroup.add(hl2);
     // まつ毛 (目の外上から斜め上へ1本)
     const lash = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.1, 10), eyeMat);

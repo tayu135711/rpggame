@@ -304,7 +304,7 @@ console.log('--- G. 借金制の周辺 ---');
 }
 {
   const shopSrc = read('js/island-shop.ts');
-  check('購入判定: 店・つりざおは coins < 価格 で弾く形', shopSrc.includes('if (coins < item.price)') && shopSrc.includes('if (coins < rod.price)'));
+  check('購入判定: 店・つりざおは coins < 価格 で弾く形', (shopSrc.includes('if (coins < item.price)') || shopSrc.includes('Math.floor(coins / item.price)')) && shopSrc.includes('if (coins < rod.price)'));
   // buyFishingRod を実コードで実行し、借金中は買えないことを確かめる
   const rodFn = extractFn(shopSrc, 'buyFishingRod');
   check('buyFishingRod を切り出せる', !!rodFn);

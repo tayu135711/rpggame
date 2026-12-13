@@ -108,6 +108,14 @@ check('勝利セリフの配線', battleCommands.includes('getGolemVictoryLines'
 check('専用宝箱ID', battleCommands.includes('stage12-golem-boss-reward-chest'));
 check('撃破フラグを記録', battleCommands.includes('stoneGolemDefeated = true'));
 
+// --- 5b. 色(暗い頂点カラーで黒く沈まない・青い発光を上書きしない) ---
+check('岩肌の材質色を持ち上げる', models.includes("m.name === 'Fur'") && models.includes('setRGB(3.4, 3.1, 2.8)'));
+check('苔の材質色を持ち上げる', models.includes('setRGB(2.4, 2.2, 2.6)'));
+check('青い核の自己発光を残して強める', models.includes("m.name === 'Glow_Core'") && models.includes('setRGB(0.05, 0.75, 1.0)'));
+check('青い結晶の自己発光を残して強める', models.includes("m.name === 'Crystal'") && models.includes('setRGB(0.02, 0.35, 0.55)'));
+check('全材質を灰色の自己発光で上書きしない', !models.includes('setHex(0x39424a)'));
+check('手組みモデルにも青い核がある', models.includes('0x0d8fc7'));
+
 // --- 6. クレジット(CC BY 4.0) ---
 const credit = '"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0';
 check('スタッフロールにクレジット', ending.includes(credit));

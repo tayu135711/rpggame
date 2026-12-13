@@ -6162,28 +6162,46 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   display: none;
 }
 
+/* 2026/12/13 刷新: 部位ボタンはプレビューへの重ね置きをやめ、
+   「① 部位を選ぶ」のタブとして右欄に並べる */
+.ship-step-title {
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--c-brown-900b);
+}
+
 #ship-parts-slots {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 .ship-slot-btn {
-  position: absolute;
-  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  min-width: 76px;
-  min-height: 46px;
+  min-height: 48px;
   padding: 5px 8px;
   border: 2px solid var(--ink);
   border-radius: 12px;
-  background: rgba(255, 250, 240, 0.94);
+  background: var(--paper);
   color: var(--ink);
   box-shadow: 2px 2px 0 rgba(60, 40, 20, 0.25);
   cursor: pointer;
+}
+
+#ship-parts-preview-label {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--c-brown-900b);
+  background: rgba(255, 250, 240, 0.9);
+  border-radius: 999px;
+  padding: 2px 10px;
+  pointer-events: none;
 }
 
 .ship-slot-btn.is-selected {
@@ -6209,13 +6227,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   white-space: nowrap;
 }
 
-/* スロット位置は船の部位に対応させる (船首は画面左寄り)。
-   旗スロットはマスト頂上の旗そのものを隠さないよう左上に置く */
-.ship-slot-btn.slot-flag { top: 6px; left: 6px; }
-.ship-slot-btn.slot-sail { top: 15%; right: 6px; }
-.ship-slot-btn.slot-figurehead { top: 36%; left: 6px; }
-.ship-slot-btn.slot-cannon { top: 52%; right: 6px; }
-.ship-slot-btn.slot-hull { bottom: 6px; left: 50%; transform: translateX(-50%); }
 
 #ship-parts-side {
   display: flex;
@@ -6317,7 +6328,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   #ship-parts-box { padding: 10px 14px; }
   #ship-parts-main { grid-template-columns: minmax(0, 1fr) 190px; gap: 8px; }
   #ship-parts-stage { min-height: 190px; max-height: 52vh; }
-  .ship-slot-btn { min-width: 64px; padding: 4px 6px; }
+  .ship-slot-btn { min-height: 42px; padding: 4px 6px; }
   .ship-slot-current { max-width: 84px; }
   .ship-perf-row { padding: 2px 0; }
   .ship-comment-text { font-size: 12px; }

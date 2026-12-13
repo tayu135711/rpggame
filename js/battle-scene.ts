@@ -468,7 +468,7 @@ const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
   10: ['pillar', 'torii', 'pillar'], // 証の祭壇: 石柱と鳥居
   11: ['crystal', 'rockCluster', 'crystal'], // 深淵: 紫の結晶
   12: ['pineTree', 'mushroom', 'pineTree'], // 不気味な森: 大きな松と光るキノコ
-  13: ['rockWall', 'torii', 'rockCluster'], // スイートポテト: 夕焼けの岩壁と鳥居
+  13: ['rockWall', 'torii', 'rockCluster'], // 桜餅: 夕焼けの岩壁と鳥居
   901: ['rockCluster', 'rockCluster', 'rockCluster'], // 海上戦闘: 岩礁
 };
 const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
@@ -719,7 +719,7 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 大きかった。苔地面を一段明るい緑へ・光を合計 1.13→1.22 へ寄せて指標 0.33 にした。
   // 不気味さは空の暗さと浮遊光点(spawnBattleBgWisps)で担保する。
   12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#2f4d33', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#12241a', hemiIntensity: 0.74, sunColor: '#7ab08a', sunIntensity: 0.48/*旧 0.55/0.4*/ }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
-  13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.74,  sunColor: '#ffcf9e', sunIntensity: 0.5/*旧 0.9/0.7*/ }, // スイートポテト: 夕焼け橙→紫、記憶の砂地
+  13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.74,  sunColor: '#ffcf9e', sunIntensity: 0.5/*旧 0.9/0.7*/ }, // 桜餅: 夕焼け橙→紫、記憶の砂地
   // 2026/12/05 追加: ここから下は従来テーマ表に無く、灰色の既定テーマ(STAGE_SKY_THEME_DEFAULT)に
   // 落ちていたステージ。フィールド側のテーマ色(maze-stage14-16.ts の LATE_STAGE_THEMES 等)に
   // そろえて専用テーマを持たせた。いずれも指標(地面の明るさ×光の合計)は上限1.15以内。

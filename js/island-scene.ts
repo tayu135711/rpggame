@@ -422,7 +422,7 @@ islandShop.traverse((child: any) => {
   }
 });
 
-// アイテムショップの建物 (向かって右。スイートポテトの店として復活させる)
+// アイテムショップの建物 (向かって右。桜餅の店として復活させる)
 const islandHouse = buildHouseBuilding();
 islandHouse.scale.set(0.72, 0.72, 0.72);
 islandHouse.position.set(6.5, 0, -2.6);

@@ -1,7 +1,7 @@
 /*
   宝箱・装備見直し Phase 4 (2026/12/06) の回帰テスト
   ・特技変更装備 第1弾3品 (主人公=ゆうきの連撃 / タケオ=大物一本釣り /
-    スイートポテト=やさしいお茶会): 装備中だけ第1のとくぎが差し替わり、
+    桜餅=やさしいお茶会): 装備中だけ第1のとくぎが差し替わり、
     外せば完全に元の技に戻る。本人以外が付けても発動しない
   ・数値検証: 新技の期待値は元の技の ±15% 以内 (監査ハーネスと同じ式での
     解析値 + 実ダメージ式のモンテカルロ)。既存技の数値は変えていない
@@ -130,7 +130,7 @@ function loadFunctions(relFile, names, globals = {}) {
 console.log('\n[loot-skillgear] 特技変更装備の定義表');
 const defs = evalLiteral(config, 'SKILL_CHANGE_EQUIP_DEFS');
 const defByKey = Object.fromEntries(defs.map(d => [d.key, d]));
-check('定義は6品 (主人公・タケオ・スイートポテトに2品ずつ)',
+check('定義は6品 (主人公・タケオ・桜餅に2品ずつ)',
   // 2026/12/06 変更(装備拡充): 星5の2品目 (かぜのバンダナ/おどるはっぴ/ほくほくの帽子) が加わり全6品
   defs.length === 6
   && defByKey.bravePendant && defByKey.bravePendant.forChara === 'trainer'
@@ -147,7 +147,7 @@ check('装備名と技名は設計どおり',
   && defByKey.windBandana.name === 'かぜのバンダナ' && defByKey.windBandana.skill.name === 'かぜきり'
   && defByKey.danceHappi.name === 'おどるはっぴ' && defByKey.danceHappi.skill.name === 'さかなダンス'
   && defByKey.hokuhokuHat.name === 'ほくほくの帽子' && defByKey.hokuhokuHat.skill.name === 'ほくほくガード');
-check('目玉プールの解禁ステージは加入後+段階分け (主人公5 / タケオ7 / スイートポテト13)',
+check('目玉プールの解禁ステージは加入後+段階分け (主人公5 / タケオ7 / 桜餅13)',
   // 2026/12/11 変更(入手経路監査): リボンは14だと目玉枠を出せる金箱 (実効最大13) が無く入手不能のため13
   defByKey.bravePendant.minStage === 5 && defByKey.bigGameHook.minStage === 7 && defByKey.matchingRibbon.minStage === 13
   && defByKey.windBandana.minStage === 10 && defByKey.danceHappi.minStage === 12 && defByKey.hokuhokuHat.minStage === 15);
@@ -245,9 +245,9 @@ const trainerWith = (item) => { const e = emptySlots(); if (item) e[item.part] =
   check('タケオが釣り針を付けると 大物一本釣り になる',
     (partyFns.getEquippedSkillChangeSkill(takeoWithHook) || {}).name === '大物一本釣り');
   const ribbon = { ...mkItem('matchingRibbon'), part: defByKey.matchingRibbon.part };
-  const spWithRibbon = { name: 'スイートポテト', isSweetPotatoAlly: true, element: 'water', equips: (() => { const e = emptySlots(); e[ribbon.part] = ribbon; return e; })() };
+  const spWithRibbon = { name: '桜餅', isSweetPotatoAlly: true, element: 'water', equips: (() => { const e = emptySlots(); e[ribbon.part] = ribbon; return e; })() };
   const spSkill = partyFns.getEquippedSkillChangeSkill(spWithRibbon);
-  check('スイートポテトがリボンを付けると やさしいお茶会 (全体回復) になる',
+  check('桜餅がリボンを付けると やさしいお茶会 (全体回復) になる',
     spSkill && spSkill.name === 'やさしいお茶会' && spSkill.role === 'heal' && spSkill.healPct === 0.30, JSON.stringify(spSkill));
   const monster = { name: 'チョコドロップ', element: 'dark', equips: (() => { const e = emptySlots(); e[pendant.part] = pendant; return e; })() };
   check('捕獲モンスターには発動しない', partyFns.getEquippedSkillChangeSkill(monster) === null);

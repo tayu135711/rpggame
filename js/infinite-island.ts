@@ -877,7 +877,7 @@ function maybeInfiniteIslandScene(reopen: () => void): boolean {
     saveInfiniteRecord();
     showDialogue([
       { name: 'タケオ', text: '……無限の島、制覇したのか。30階層、よく潜ったな' },
-      { name: 'スイートポテト', text: '深海の記念碑、島に飾りましょう！ しんかいのくつも、すごい速さですよ！' },
+      { name: '桜餅', text: '深海の記念碑、島に飾りましょう！ しんかいのくつも、すごい速さですよ！' },
       { name: 'タケオ', text: '海の底まで行って帰ってくるなんて、たいしたもんだ' },
     ], reopen);
     return true;

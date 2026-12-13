@@ -369,14 +369,14 @@ function checkSourceToneChoice(name, relPath, title) {
   checkSourceToneChoice('巨大な影をまいた', 'js/sailing.ts', '巨大な影への へんじ');
   check('海のお宝の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/sailing.ts'), 'utf8').includes('海のお宝への へんじ'));
   check('新しい海域の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/sailing.ts'), 'utf8').includes("area.name + 'への へんじ'"));
-  // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後のスイートポテトの反応会話+3択は廃止。図鑑登録カードは残る。
+  // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後の桜餅の反応会話+3択は廃止。図鑑登録カードは残る。
   check('捕獲直後の反応会話が無い', !fs.readFileSync(path.join(repoRoot, 'js/battle-commands.ts'), 'utf8').includes('新しい仲間だね'));
   check('料理の成功/失敗の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-life.ts'), 'utf8').includes('料理の成功への へんじ') && !fs.readFileSync(path.join(repoRoot, 'js/island-life.ts'), 'utf8').includes('料理の失敗への へんじ'));
   check('図鑑台初調べの返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-decoration.ts'), 'utf8').includes('図鑑台への へんじ'));
   check('家具初置きの返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-decoration.ts'), 'utf8').includes('家具への へんじ'));
   // 2026/12/10 削除(ユーザーの実機指摘「会話はあってもいいけど選択肢はいらない」):
   // 島の出迎え・出発の見送りはセリフだけにし、返事の3択を外した
-  check('島の出迎え・見送りの返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8').includes('スイートポテトへの へんじ'));
+  check('島の出迎え・見送りの返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8').includes('桜餅への へんじ'));
   check('島の出迎えのセリフは残る', fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8').includes('おかえりなさい！ 無事でよかった。'));
   check('出発の見送りのセリフは残る', fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8').includes('行ってらっしゃい！ 気をつけてね。'));
   const islandStageSrc = fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8');

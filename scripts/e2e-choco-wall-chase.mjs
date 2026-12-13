@@ -170,7 +170,7 @@ try {
     const t0 = Date.now();
     for (;;) {
       if (Date.now() - t0 > 1800000) throw new Error('島で動けるようにならない');
-      const status = await bootInPage(90000);
+      const status = await Promise.race([bootInPage(90000), sleep(150000).then(() => 'timeout')]);
       logLine('  [boot] ' + status);
       if (status === 'island') break;
       if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {});
@@ -254,7 +254,7 @@ try {
         return G('currentStageNo') === n && !!window.player;
       }, stageNo).catch(() => false);
       if (ok) return true;
-      const status = await bootInPage(90000);
+      const status = await Promise.race([bootInPage(90000), sleep(150000).then(() => 'timeout')]);
       logLine('  [reboot] ' + status);
       if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {});
       await sleep(500);
@@ -376,7 +376,7 @@ try {
     const t0 = Date.now();
     for (;;) {
       if (Date.now() - t0 > 900000) break;
-      const status = await bootInPage(90000);
+      const status = await Promise.race([bootInPage(90000), sleep(150000).then(() => 'timeout')]);
       logLine('  [boot2] ' + status);
       if (status === 'island') break;
       if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {});

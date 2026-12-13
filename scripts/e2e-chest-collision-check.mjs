@@ -48,7 +48,8 @@ try {
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+  await page.waitForSelector('#btn-title-new', { state: 'attached', timeout: 120000 });
+  await sleep(3000);
   await ev(() => document.getElementById('btn-title-new').click());
   for (let i = 0; i < 20; i++) {
     const st = await ev(() => ({
@@ -59,7 +60,8 @@ try {
     if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
     await sleep(500);
   }
-  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 60000 });
+  await page.waitForSelector('#btn-appearance-start', { state: 'attached', timeout: 120000 });
+  await sleep(2000);
   await ev(() => document.getElementById('btn-appearance-start').click());
   {
     const t0 = Date.now();

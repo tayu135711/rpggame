@@ -128,5 +128,18 @@ check('形態変化の会話キー(stage17FormChange1〜3)が story にあり、
   ['stage17FormChange1', 'stage17FormChange2', 'stage17FormChange3'].every(k => new RegExp(`\\n  ${k}: \\[`).test(story))
   && read('js/battle-effects.ts').includes('stage17FormChange'));
 
+// 2026/12/13 追加(ステージ13〜16の重さ対策): 散布飾りとボスの間の輪の光るキノコは
+// 点光源なし(withLight:false)。点光源の数は前方描画では全ピクセルの計算量に直結し、
+// 実測でステージ13〜16の1階は点光源27〜35個(ステージ1の1階は15個)だった。
+console.log('\n[点光源の削減]');
+const scenery = read('js/models-scenery.ts');
+check('buildGlowMushroomClusterProp が withLight オプションで点光源を付け外しできる',
+  scenery.includes('opts.withLight !== false'));
+const maze13 = read('js/maze-stage13.ts');
+check('ステージ13の散布キノコとボスの間の輪は点光源なし',
+  (maze13.match(/buildGlowMushroomClusterProp\([^)]*withLight: false/g) || []).length >= 2);
+check('ステージ14〜16・17の散布キノコとボスの間の輪は点光源なし',
+  (maze.match(/buildGlowMushroomClusterProp\([^)]*withLight: false/g) || []).length >= 4);
+
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

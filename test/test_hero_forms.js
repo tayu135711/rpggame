@@ -361,7 +361,9 @@ check('島メニューに「みため」ボタンがあり、選択画面にす�
 const dex = read('js/island-dex.ts');
 check('島メニュー: みためボタンの解放ルールとクリック配線がある',
   /btn-open-appearance/.test(dex) && /openAppearanceChooser/.test(dex) && /fromIsland: true/.test(dex));
-check('装備画面のみため表示が形態対応ラベルを使う', /getHeroFormEquipLookLabel\(item\.part, item\.rarity, fighter\)/.test(dex));
+// 2026/12/13: そうび一覧から「みため」表示を外した (効果と数値は不変) ため、
+// 装備画面に形態対応ラベルの表示が無いことを固定する。
+check('装備画面にみため表示が無い', !/getHeroFormEquipLookLabel\(item\.part, item\.rarity, fighter\)/.test(dex));
 const chooser = read('js/appearance-chooser.ts');
 check('選択画面: すがたの選択行とモンスター形態の専用フローがある',
   /renderAppearanceFormOptions/.test(chooser) && /openMonsterFormChooser/.test(chooser) && /appearancePreviewForm/.test(chooser));

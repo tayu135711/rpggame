@@ -990,6 +990,9 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
     // 主人公の料理人小物(コック帽など)は、頭装備を乗せる基準の「本体の頭頂部」には含めない。
     // 含めると、頭装備がコック帽のさらに上へずれて二重帽子のように見える。
     if (obj.userData && obj.userData.isFoodHeroAccessory) return;
+    // 2026/12/13 追加: 特徴パーツ(タケオの麦わら帽子・スイートポテトの葉っぱ/リボン)と
+    // 釣り竿のような小物は頭アンカーの基準に含めない(装備位置・マフラー高さがずれるため)
+    if (obj.userData && (obj.userData.isSignatureHeadwear || obj.userData.equipAnchorIgnore)) return;
     if (!obj || !obj.isMesh || !obj.geometry) return;
     tmpBox.setFromObject(obj);
     if (!isFinite(tmpBox.max.y)) return;
@@ -1104,8 +1107,17 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     const heroHatScale = model.userData.isBlockyHero
       ? THREE.MathUtils.clamp(fitScale * 0.82, 0.52, 0.9)
       : fitScale;
-    hat.scale.setScalar(heroHatScale * (1.12 + (headItem.rarity || 1) * 0.035));
-    hat.position.set(centerX, topY + (model.userData.isBlockyHero ? headHeight * 0.015 : -headHeight * 0.06), centerZ);
+    // 2026/12/13 追加: 特徴パーツを持つキャラ(タケオの麦わら帽子・スイートポテトの葉っぱ/リボン)は
+    // 特徴を消さず、装備の帽子をその上/脇に少し傾けて重ねる。位置はモデル側の指定を使う
+    const signatureHead = model.userData.equipSignatureHead;
+    if (signatureHead) {
+      hat.scale.setScalar(signatureHead.scale * (1.12 + (headItem.rarity || 1) * 0.035));
+      hat.position.set(signatureHead.x, signatureHead.y, signatureHead.z);
+      hat.rotation.z = signatureHead.tiltZ || 0;
+    } else {
+      hat.scale.setScalar(heroHatScale * (1.12 + (headItem.rarity || 1) * 0.035));
+      hat.position.set(centerX, topY + (model.userData.isBlockyHero ? headHeight * 0.015 : -headHeight * 0.06), centerZ);
+    }
     model.add(hat);
   }
   // 3Dモデルの主人公は、服・足の装備を「服の絵」で表す(blockyOutfitParts)ので、マント・ブーツの小物は出さない

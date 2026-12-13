@@ -687,7 +687,7 @@ function setupStage12Room3() {
       showDialogueOnce('stage12-room3-intro', [
         { name: '', text: '道が、三つに分かれている……' },
         { name: 'タケオ', voice: 'takeo_123', text: '……あっちから、風というか……気配みたいなのが 流れてきてる気がする。' },
-        { name: 'あなた', text: 'あの人魂が飛んでる方、だよね？ たどってみよう。' },
+        { name: 'あなた', text: 'あの火の玉が飛んでる方、だよね？ たどってみよう。' },
       ]);
     }
   });
@@ -1128,7 +1128,7 @@ function setupStage12Room6() {
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room6-intro', [
         { name: '', text: '道が、四つに分かれている……' },
-        { name: 'タケオ', voice: 'takeo_126', text: 'また分かれ道か。でも見て、人魂が飛んでる方があるよ。' },
+        { name: 'タケオ', voice: 'takeo_126', text: 'おっと、また分かれ道だな。あっち、火の玉が飛んでる方に行ってみようぜ。' },
         { name: 'あなた', text: '人魂の道をたどれば、ボスの間に着くはず。ほかの道にも何かあるかも。' },
       ]);
     }

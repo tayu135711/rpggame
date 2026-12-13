@@ -2642,13 +2642,16 @@ test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖�
   assert.ok(!stage5.includes('registerSwitchGate(spiritGateHandle'), '旧2スイッチゲートは廃止');
   assert.ok(stage5.includes('台座の光を持つと、光の橋が見えるらしい。'), '光運びの1行説明がある');
 });
-  test('ステージ11/13寄り道: 記憶をテーマにした隠し箱がある', () => {
+  test('ステージ11/13寄り道: 記憶をテーマにした寄り道がある', () => {
     const root = path.join(__dirname, '..');
     const stage11 = fs.readFileSync(path.join(root, 'js/maze-stage11.ts'), 'utf8');
     const stage13 = fs.readFileSync(path.join(root, 'js/maze-stage13.ts'), 'utf8');
     assert(stage11.includes('stage11-memory-') && stage11.includes('なくした記憶のかけら'), 'ステージ11の記憶箱が定義されている');
+    assert(stage11.includes('placeHiddenStageSecret'), 'ステージ11が共通の調べる操作を使っている');
+    // 2026/12/13 変更(ステージ13刷新): 思い出の箱は通常宝箱へ寄せ、
+    // 寄り道は記憶のかけら3つ+記憶の扉になった
     assert(stage13.includes('stage13-memory-') && stage13.includes('思い出の箱'), 'ステージ13の思い出箱が定義されている');
-    assert(stage11.includes('placeHiddenStageSecret') && stage13.includes('placeHiddenStageSecret'), '両ステージが共通の調べる操作を使っている');
+    assert(stage13.includes('stage13-memory-fragment-') && stage13.includes('hidden-13-memory-door-chest'), 'ステージ13の記憶のかけらと記憶の扉がある');
   });
   test('キャラクター表情: 共通のまばたき・呼吸・感情入口がある', () => {
     const common = fs.readFileSync(path.join(__dirname, '..', 'js/models-common.ts'), 'utf8');

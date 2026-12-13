@@ -3169,6 +3169,8 @@ function buildShip101CaptainChest(x: number, z: number): any {
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
+  // 2026/12/13 追加: 宝箱の見た目なので当たり判定も付ける(開けても残るため外さない)
+  if (typeof (window as any).addChestObstacle === 'function') (window as any).addChestObstacle(x, z);
   return mesh;
 }
 

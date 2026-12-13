@@ -331,10 +331,28 @@ try {
     const st0 = await readChoco();
     check('壁ミミックが配置されている', !!st0.mimic && !st0.mimic.popped, JSON.stringify(st0.mimic));
     const spot = await pickSide(st0.mimic, 2.2);
-    // 壁から離れる向きへダッシュしながら近づく(剥がれた直後から逃げている状態)
-    const away = { x: spot.x - st0.mimic.x, z: spot.z - st0.mimic.z };
-    const key = Math.abs(away.x) >= Math.abs(away.z)
-      ? (away.x >= 0 ? 'd' : 'a') : (away.z >= 0 ? 's' : 'w');
+    // 逃げる向きは、壁に当たらず進めて壁ミミックから離れる方向を選ぶ
+    const key = await safeEv(({ p, m }) => {
+      const dirs = [
+        { k: 'w', x: 0, z: -1 }, { k: 's', x: 0, z: 1 },
+        { k: 'a', x: -1, z: 0 }, { k: 'd', x: 1, z: 0 },
+      ];
+      let best = 's'; let bestScore = -Infinity;
+      for (const d of dirs) {
+        let free = 0;
+        for (let t = 0.5; t <= 3.0; t += 0.5) {
+          const tx = p.x + d.x * t; const tz = p.z + d.z * t;
+          const blocked = typeof collidesWithWalls === 'function' && collidesWithWalls(tx, tz, 0.4);
+          if (blocked) break;
+          free = t;
+        }
+        const gain = Math.hypot(p.x + d.x * free - m.x, p.z + d.z * free - m.z)
+          - Math.hypot(p.x - m.x, p.z - m.z);
+        const score = free + gain;
+        if (score > bestScore) { bestScore = score; best = d.k; }
+      }
+      return best;
+    }, { p: spot, m: st0.mimic });
     await safeEv((p) => { window.player.position.set(p.x, 0, p.z); }, spot);
     await page.keyboard.down('Shift');
     await page.keyboard.down(key);

@@ -210,12 +210,18 @@ const MEASURE_JS = (selectors) => {
     }
     texts[key] = r;
   }
+  const bs = texts.bossSpeech;
+  if (bs) {
+    bs.overlapHpPx = overlap(bs, rectOf(document.getElementById('enemy-hp-float')));
+    bs.overlapCommandPx = overlap(bs, rectOf(document.getElementById('battle-actions')));
+  }
   return {
     viewport: { w: innerWidth, h: innerHeight },
     stage: rectOf(document.getElementById('battle-stage-wrap')),
     bottomBar: rectOf(document.getElementById('battle-bottom-bar')),
     actionStatus: rectOf(document.getElementById('battle-action-status')),
     enemyHp: rectOf(document.getElementById('enemy-hp-float')),
+    command: rectOf(document.getElementById('battle-actions')),
     enemies, allies, texts,
   };
 };
@@ -237,12 +243,12 @@ const TEXT_SELECTORS = {
    left/top だけを上書きして比べる(文字サイズ・最大幅は現行のまま)。 */
 const BSP_LINE = 'とっておきを みせてやる！';
 const BSP_LONG_LINE = '大あくびと いっしょに、焼きたての 香りを まき散らす！！';
-const showSpeech = (line, left, top) => `(() => {
+const showSpeech = (line, left, top, maxWidth) => `(() => {
   window.showBossSpeech(battleState.enemies[0], 'skill', 1, 60000);
   const el = document.getElementById('boss-speech');
   const t = el.querySelector('.boss-speech-text'); if (t) t.textContent = '「${line}」';
   el.style.transition = 'none';
-  ${left === null ? "el.style.left = ''; el.style.top = '';" : `el.style.left = '${left}'; el.style.top = '${top}';`}
+  ${left === null ? "el.style.left = ''; el.style.top = ''; el.style.maxWidth = '';" : `el.style.left = '${left}'; el.style.top = '${top}'; el.style.maxWidth = '${maxWidth || ''}';`}
   el.classList.add('show');
 })();`;
 const SCENARIOS = [
@@ -253,19 +259,16 @@ if (process.env.BSP_CANDIDATES) {
   // PC(1280幅)とスマホ横持ち(740幅)の両方で同じ候補を測る。
   // 採用値はビューポートごとに決めるため、候補は px と vw の両方を置く。
   const CANDIDATES = [
-    ['cand-64-100', '64px', '100px'],
-    ['cand-80-96', '80px', '96px'],
-    ['cand-96-96', '96px', '96px'],
-    ['cand-12vw-96', '12vw', '96px'],
-    ['cand-15vw-96', '15vw', '96px'],
-    ['cand-15vw-112', '15vw', '112px'],
-    ['cand-18vw-108', '18vw', '108px'],
-    ['cand-18vw-120', '18vw', '120px'],
-    ['cand-20vw-108', '20vw', '108px'],
+    ['cand-r62-112', '62vw', '112px', 'min(320px, 34vw)'],
+    ['cand-r66-128', '66vw', '128px', 'min(320px, 31vw)'],
+    ['cand-r66-96', '66vw', '96px', 'min(320px, 31vw)'],
+    ['cand-r64-56', '64vw', '56px', 'min(240px, 33vw)'],
+    ['cand-r65-48', '65vw', '48px', 'min(230px, 32vw)'],
+    ['cand-r63-64', '63vw', '64px', 'min(250px, 34vw)'],
   ];
-  for (const [name, left, top] of CANDIDATES) {
-    SCENARIOS.push([name, showSpeech(BSP_LINE, left, top), 400]);
-    SCENARIOS.push([name + '-long', showSpeech(BSP_LONG_LINE, left, top), 400]);
+  for (const [name, left, top, maxWidth] of CANDIDATES) {
+    SCENARIOS.push([name, showSpeech(BSP_LINE, left, top, maxWidth), 400]);
+    SCENARIOS.push([name + '-long', showSpeech(BSP_LONG_LINE, left, top, maxWidth), 400]);
   }
   SCENARIOS.push(['boss-speech-reset', showSpeech(BSP_LINE, null, null), 400]);
 }

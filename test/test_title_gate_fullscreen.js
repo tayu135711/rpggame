@@ -292,22 +292,31 @@ const ev = (code) => window.eval(code);
     && ev('describeCurrentSaveProgress()').includes('仲間3人'), ev('describeCurrentSaveProgress()'));
 
   // はじめから: 確認ダイアログ(進行明記・やめる初期フォーカス・Enterでキャンセル)
+  // 保存された続きがある状態にして、注意文が出ることも確認する
+  ev('window.__origCloudSave = window.CloudSave; window.CloudSave = { isReady: () => true };');
   btnNew.click();
   const confirmPanel = document.getElementById('generic-confirm-panel');
   check('確認ダイアログが出る', confirmPanel.style.display === 'block');
   const confirmMsg = document.getElementById('generic-confirm-message').textContent;
   check('警告文に消える進行が明記される', confirmMsg.includes('ステージ5') && confirmMsg.includes('消えて'), confirmMsg);
-  check('クラウド上書きの注意も出る', confirmMsg.includes('サーバーの記録も'), confirmMsg);
+  check('保存された続きが変わる注意も出る', confirmMsg.includes('保存された続きも'), confirmMsg);
   check('安全側の「やめる」に初期フォーカス', document.activeElement === document.getElementById('btn-generic-confirm-no'));
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('Enterでキャンセルされセーブが残る',
     confirmPanel.style.display === 'none' && window.localStorage.getItem('capture_rpg_save_v1') === saveJson);
   check('キャンセル後は「はじめから」へフォーカスが戻る', document.activeElement === btnNew);
+  ev('window.CloudSave = window.__origCloudSave;');
 
   // 矢印キーで「はじめから」へ移して決定すると新規開始になる
   btnNew.click();
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   check('矢印キーで選択を移せる', document.activeElement === document.getElementById('btn-generic-confirm-yes'));
+  document.getElementById('btn-generic-confirm-yes').click();
+  // 2026/12/13 変更: うっかり消さないよう確認が2回ある。1回目ではまだ消えず、
+  // 「本当に消しますか？」の2回目で確定する
+  check('1回目の確認ではまだセーブが消えない',
+    window.localStorage.getItem('capture_rpg_save_v1') === saveJson
+    && document.getElementById('generic-confirm-message').textContent.includes('本当に消しますか'));
   document.getElementById('btn-generic-confirm-yes').click();
   // 2026/12/09 修正: 新規開始は読み込み中オーバーレイ(2フレーム待ち)を挟むようになったため、
   // セーブ削除の完了を待ってから確認する

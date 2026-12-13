@@ -1538,7 +1538,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'たい焼き忍者':       { role: 'attack', name: '背水の一閃', desperate: true, mpCost: 8, effectElement: 'fire', motion: 'slash', desc: '自分のHPが 低いほど 威力が上がる一撃' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
-  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 長く下げる。35%の確率で おこらせることもある' },
+  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 長く下げる。おこらせることもある' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+状態異常解除で単体回復系と差別化(状態異常解除は役割の穴)。
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.4, cleanse: 'target', target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、状態異常も治す' },
@@ -1569,7 +1569,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
   // 2026/12/11 変更(キャラ強さ調整): すばやさダウンを併せ、静かな大祈り(長期・強力)と差別化。
-  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。40%の確率で どくにすることもできる' },
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。どくにすることもできる' },
   'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.3, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。30%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
@@ -1579,7 +1579,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+ぼうぎょアップ小で単体回復系と差別化。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.4, defBuffMult: 0.85, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、2ターン守る' },
   'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを 4ターン上げる' },
-  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 4ターン下げる。30%の確率で どくにすることもできる' },
+  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 4ターン下げる。どくにすることもできる' },
   'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
   // 2026/12/11 追加(キャラ強さ調整): 属性技共有の通常種への専用とくぎ(付随効果・MP・倍率で差別化)。
   'シャーベットの精':   { role: 'heal', name: 'シャーベットシャワー', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
@@ -1594,7 +1594,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'キャンディツイスト': { role: 'attack', name: 'キャンディツイスト', dmgMult: 1.15, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'spin', confuseChance: 0.2, confuseTurns: 2, desc: 'てき全員に こうげき。20%の確率で こんらんさせることもある' },
   '干し柿ゴーレム':     { role: 'buff', name: '干し柿の守り', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
   '期限切れ卵兵':       { role: 'buff', name: '卵兵の号令', defBuffMult: 0.7, atkBuffMult: 1.1, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
-  '期限切れおべんとう兵': { role: 'debuff', name: '期限切れのにおい', spdDebuffMult: 0.7, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'dark', motion: 'debuff', confuseChance: 0.2, confuseTurns: 2, desc: '85%の確率で てき全員の すばやさを 3ターン下げる。20%の確率で こんらんさせることもある' },
+  '期限切れおべんとう兵': { role: 'debuff', name: '期限切れのにおい', spdDebuffMult: 0.7, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'dark', motion: 'debuff', confuseChance: 0.2, confuseTurns: 2, desc: '85%の確率で てき全員の すばやさを 3ターン下げる。こんらんさせることもある' },
   // 2026/12/11 追加(キャラ強さ調整): 栄養を増やすとくぎ(ユーザー案)。1戦闘にパーティ全体で1回まで。
   '麹の精':             { role: 'buff', name: '発酵のめぐみ', nutritionGain: 1, mpCost: 14, effectElement: 'nature', motion: 'buff', desc: '栄養を 1つ増やす（1戦闘に 1回まで）' },
   // 2026/12/11 追加(キャラ強さ調整): 全員復活の絞り込み(マカロンの精は軽い全員復活へ)。
@@ -1761,19 +1761,40 @@ const ENEMY_ATK_MULT = 0.75;
  * ステージ11のボス(おにぎりロード HP6000・攻撃52)は水準を壊さないため boss倍率1。
  * hp/atk=雑魚(守り配置・トレーナー戦・ミミック等の帯連動も含む)、
  * bossHp/bossAtk=ステージボス(spawnBoss経由。菌王の形態変化後も同じ倍率)。
+ *
+ * 2026/12/13 再調整(敵バランス再調整): 実機感想「マロンライダー戦が簡単すぎる。
+ * 味方Lv53〜58・HP279〜504でボスの必殺でも各51〜64ダメージ、全員生存」を受け、
+ * 中盤以降のボス全体と雑魚を一段上げた。測定は scripts/sim-enemy-balance.cjs
+ * (必殺のため予告→ぼうぎょ対処、ボス複数回攻撃、のしかかり・召喚・分身、
+ * マロンライダー第2形態とタケオ支援、菌王4形態まで入れたモデル)。
+ * 前回シミュレーションは必殺を3ターンごとに確定させていたため、ステージ7・8の
+ * ボス勝率を低く見積もり倍率を最小限に留めていた。実式(ため確率18%/25%)で
+ * 測り直すと両ボスとも勝率100%・残HP71〜78%で、上げる余地があった。
+ * 調整前(推奨Lv・中間編成・対処あり): ボス勝率は全帯100%、残HP79〜85%、
+ * マロンライダーはユーザー実編成相当で勝率100%・9.7ターン・必殺平均73・全員生存。
+ * 調整後: 中間編成・対処ありで勝率94〜100%(S12が94%で最も厳しい)、
+ * 素朴な戦い方ではS12勝率80%まで下がり、ため予告へのぼうぎょ・回復アイテムの
+ * 対処が効く水準。ユーザー実編成相当のマロンライダー戦は勝率99%・13.1ターン・
+ * 必殺平均93(第1形態の素の必殺は平均約89、第2形態は約123)・残HP77%。
+ * ステージ11ボスは従来どおり不変、ステージ17ボスは弱い編成ではすでに厳しいため
+ * bossAtkのみ1.00→1.10の小幅な引き上げに留めた。推奨Lv表示は、調整後も
+ * 中間編成・対処ありで推奨Lvの勝率94〜100%のため現行表示のまま(真実に一致)。
+ * ステージ13以降の道中の敵はユーザー指示でさらに上げた(雑魚HP×2.90〜3.20・
+ * こうげき×2.00〜2.20)。通常編成・推奨Lvの雑魚戦は2.7〜3.6ターン・残HP89〜93%
+ * から3.0〜4.2ターン・残HP88〜91%になり、勝率は100%のまま。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.15, atk: 1.10, bossHp: 1.10, bossAtk: 1.05 },
-  7:  { hp: 1.30, atk: 1.15, bossHp: 1.05, bossAtk: 1.00 },
-  8:  { hp: 1.45, atk: 1.20, bossHp: 1.05, bossAtk: 1.00 },
-  9:  { hp: 1.90, atk: 1.35, bossHp: 1.15, bossAtk: 1.10 },
-  11: { hp: 2.30, atk: 1.50, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.50, atk: 1.55, bossHp: 1.15, bossAtk: 1.10 },
-  13: { hp: 2.40, atk: 1.60, bossHp: 1.30, bossAtk: 1.15 },
-  14: { hp: 2.20, atk: 1.65, bossHp: 1.35, bossAtk: 1.15 },
-  15: { hp: 2.30, atk: 1.70, bossHp: 1.35, bossAtk: 1.15 },
-  16: { hp: 2.50, atk: 1.75, bossHp: 1.15, bossAtk: 1.10 },
-  17: { hp: 2.50, atk: 1.80, bossHp: 1.05, bossAtk: 1.00 },
+  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.30 },
+  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.35 },
+  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.35 },
+  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.45 },
+  11: { hp: 2.50, atk: 1.65, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.50 },
+  13: { hp: 3.10, atk: 2.00, bossHp: 1.55, bossAtk: 1.55 },
+  14: { hp: 2.90, atk: 2.05, bossHp: 1.55, bossAtk: 1.50 },
+  15: { hp: 3.00, atk: 2.10, bossHp: 1.55, bossAtk: 1.50 },
+  16: { hp: 3.20, atk: 2.15, bossHp: 1.45, bossAtk: 1.50 },
+  17: { hp: 3.20, atk: 2.20, bossHp: 1.05, bossAtk: 1.10 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -1932,11 +1953,31 @@ function rollUltimateBind(randomFn?: () => number): boolean {
  * 変換元で、パネル側は数字を自前で持たない。
  * - main: 足止め・攻撃力ダウンの付与 (hitRate)。100% は「必中」と出す
  *   (95% の技と一目で見分けられるため)。
- * - 状態異常 (こんらん・おこり・にらみ・どく) は個別の確率を出す。
- * - 会心 (critChance) は技による上乗せぶんを「会心+30%」と出す。
+ * - 状態異常 (こんらん・おこり・にらみ・どく) は、命中判定 (hitRate) を
+ *   通ってから付与抽選になるため、実効確率 (hitRate × 付与確率) を出す
+ *   (2026/12/13 修正・実機指摘: 別々に出すと合計が分からなかった)。
+ * - 会心 (critChance) は上乗せぶんだけではなく、通常分 (会心バフ・料理
+ *   ボーナス等。opts.critBaseRate で渡す) と合わせた合計を
+ *   「会心率 45%（通常15%＋30%）」と出す (2026/12/13 修正・実機指摘:
+ *   「会心+30%」だけでは合計で何%になるか分からなかった)。上限は判定と
+ *   同じ calcCritRateTotal で切り、上限にかかったらその旨も出す。
  * - 全体技で対象ごとに判定するものは perTarget=true (「対象ごとに」)。
  * opts で対象ごとの判定かどうかを上書きできる (対戦は targetMode で決まるため)。
  */
+
+/**
+ * 会心率の上限と合計の計算 (2026/12/13 追加・確率表示の合計表示)。
+ * 通常戦闘・アリーナの判定 (fighterCritChance 等) と表示の両方がここを
+ * 使うため、上限や足し算が表示と判定で食い違わない。対戦 (上限1.0) と
+ * 協力 (上限なし=1.0扱い) は capRate を渡して同じ計算を使う。
+ * 通常分 (baseRate) は会心バフ・料理ボーナス・素の会心率の合計で、
+ * 技による上乗せ (skillRate) を足して上限で切る。
+ */
+const CRIT_RATE_CAP = 0.9;
+function calcCritRateTotal(baseRate: number, skillRate: number, capRate?: number): number {
+  const cap = (typeof capRate === 'number') ? capRate : CRIT_RATE_CAP;
+  return Math.max(0, Math.min(cap, (baseRate || 0) + (skillRate || 0)));
+}
 interface SkillProcEntry {
   kind: 'main' | 'confuse' | 'anger' | 'glare' | 'poison' | 'crit' | 'bind' | 'sleep';
   label: string;
@@ -1945,12 +1986,27 @@ interface SkillProcEntry {
 }
 
 function skillProcPct(rate: number): number {
-  return Math.round(rate * 100);
+  // 0.95×0.3=28.5% のような実効確率が浮動小数点の誤差で28%に
+  // ならないよう、ごく小さい値を足してから丸める
+  return Math.round(rate * 100 + 1e-9);
+}
+
+interface SkillProcOpts {
+  mainPerTarget?: boolean;
+  statusPerTarget?: boolean;
+  // 会心の通常分 (会心バフ・料理ボーナス・素の会心率)。未指定は0
+  critBaseRate?: number;
+  // 会心率の上限。未指定は通常戦闘と同じ CRIT_RATE_CAP (対戦・協力は1)
+  critCapRate?: number;
+  // 状態異常が命中判定を通ってから付くか。未指定は true (通常・対戦・
+  // 協力のデバフ役)。協力の攻撃役だけ状態異常が命中判定を通らないため
+  // false を渡す (coop-battle.ts の coopApplyBossStatuses の呼び出し)
+  statusHitGate?: boolean;
 }
 
 function getSkillProcEntries(
   skill: SkillDef | null | undefined,
-  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+  opts?: SkillProcOpts,
 ): SkillProcEntry[] {
   if (!skill) return [];
   const entries: SkillProcEntry[] = [];
@@ -1978,21 +2034,34 @@ function getSkillProcEntries(
     { kind: 'poison', word: 'どく', rate: skill.poisonChance },
     { kind: 'poison', word: 'やけど', rate: skill.burnChance },
   ];
+  // 状態異常は命中判定 (hitRate) を通ってから付与抽選になるため、
+  // 表示は実効確率 (hitRate × 付与確率) にする。hitRate が1 (必中) の
+  // 技は従来どおり付与確率そのままになる。
+  const statusHitRate = (opts && opts.statusHitGate === false)
+    ? 1
+    : ((typeof skill.hitRate === 'number') ? skill.hitRate : 1);
   statusDefs.forEach((def) => {
     if (typeof def.rate === 'number' && def.rate > 0) {
+      const effectiveRate = statusHitRate * def.rate;
       entries.push({
         kind: def.kind,
-        label: `${def.word} ${skillProcPct(def.rate)}%`,
-        pct: skillProcPct(def.rate),
+        label: `${def.word} ${skillProcPct(effectiveRate)}%`,
+        pct: skillProcPct(effectiveRate),
         perTarget: statusPerTarget,
       });
     }
   });
   if (typeof skill.critChance === 'number' && skill.critChance > 0) {
+    // 上乗せぶんだけではなく、通常分と合わせた合計と内訳を出す。
+    // 合計は判定と同じ calcCritRateTotal (上限で切る) から作る。
+    const baseRate = (opts && typeof opts.critBaseRate === 'number') ? opts.critBaseRate : 0;
+    const capRate = (opts && typeof opts.critCapRate === 'number') ? opts.critCapRate : CRIT_RATE_CAP;
+    const totalRate = calcCritRateTotal(baseRate, skill.critChance, capRate);
+    const cappedNote = (baseRate + skill.critChance > capRate) ? `・上限${skillProcPct(capRate)}%` : '';
     entries.push({
       kind: 'crit',
-      label: `会心+${skillProcPct(skill.critChance)}%`,
-      pct: skillProcPct(skill.critChance),
+      label: `会心率 ${skillProcPct(totalRate)}%（通常${skillProcPct(baseRate)}%＋${skillProcPct(skill.critChance)}%${cappedNote}）`,
+      pct: skillProcPct(totalRate),
       perTarget: false,
     });
   }
@@ -2012,7 +2081,7 @@ function formatSkillProcEntry(entry: SkillProcEntry): string {
 
 function formatSkillProcLabel(
   skill: SkillDef | null | undefined,
-  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+  opts?: SkillProcOpts,
 ): string {
   return getSkillProcEntries(skill, opts).map(formatSkillProcEntry).join('');
 }
@@ -2055,9 +2124,11 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
   } else if (effect === 'crit') {
     const rate = (typeof typeRef.allyCritChance === 'number') ? typeRef.allyCritChance
       : (typeof typeRef.critChance === 'number') ? typeRef.critChance : 0.4;
+    // 必殺の会心は対象ごとにこの確率そのもので判定する (バフ・料理の
+    // 上乗せは無い) ため、この%がそのまま合計になる
     entries.push({
       kind: 'crit',
-      label: `会心 ${skillProcPct(rate)}%`,
+      label: `会心率 ${skillProcPct(rate)}%`,
       pct: skillProcPct(rate),
       perTarget: true,
     });
@@ -2558,9 +2629,10 @@ const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎ�
  * 上書きから守るため版を上げ、不足項目の補完を移行に入れた。
  * 2026/12/11: v5→v6。みはらし台と朝の拾い物の撤去に伴い、みはらし台の
  * 所持・設置を取り除いてコインを返金する破壊的変更。
+ * 2026/12/13: v6→v7。フィールド戦闘の試作の記録 fieldBattle を追加(不足項目の補完のみ)。
  */
 const SAVE_KEY     = 'capture_rpg_save_v1';
-const SAVE_VERSION = 6;
+const SAVE_VERSION = 7;
 
 /**
  * レア度別 装備ステータスボーナス (1個あたり)
@@ -3264,11 +3336,23 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
  * scripts/sim-nightmare-clown.mjs)。全体技「悪夢ジャグリング」を持つ。
  * 捕獲不可・図鑑には載らないため、図鑑の分母(65種)は変わらない。
  * 逃走は可能で、逃げれば追跡が再開する。ゲートまで逃げ切れば終わる。
+ *
+ * 2026/12/13 変更(ユーザー指示): 火力をかなり高く、HPをかなり低くした。
+ * 短時間で倒せるが、攻撃を受けると危ない形。HP=ボスHP×0.6(従来×2.2の約1/4)、
+ * こうげき=ボスこうげき×3.6(従来×2.4の1.5倍)。帯/ボス倍率への追随は維持する
+ * (ボスHP・こうげきの出現時倍率を掛けたうえでこの倍率を掛ける)。
+ * シミュレーション(scripts/sim-enemy-balance.cjs、中間編成・推奨Lv):
+ * 調整前は11〜25ターンかかる耐久型だったのが、調整後は5〜7ターンで決着し、
+ * 素朴な戦い方では戦闘不能が平均約1人出る。対処あり(回復アイテム等)では
+ * 勝率98〜100%。逃走可能のため理不尽な詰みにはならない。
+ * 経験値・コインの基準(rewardBaseHp)は従来のHP式(×2.2)で固定し、報酬は不変。
+ * 捕獲不可のため味方側の定義は無く、仲間の強さにも影響しない。
  */
-const NIGHTMARE_CLOWN_BOSS_HP_MULT = 2.2;
-const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 2.4;
+const NIGHTMARE_CLOWN_BOSS_HP_MULT = 0.6;
+const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 3.6;
+const NIGHTMARE_CLOWN_REWARD_HP_MULT = 2.2; // 経験値・コイン基準は従来のHP式で固定(報酬不変)
 const NIGHTMARE_CLOWN_CHANCE = 0.25; // ルーレットのハズレのうち悪夢ピエロになる割合(全体では約5%/迷路)
-function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number; rewardBaseHp: number } {
   const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
   const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
   const bossIdxMap: Record<number, number> | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : null;
@@ -3284,6 +3368,7 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       return {
         hp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_BOSS_HP_MULT),
         atk: Math.round(bossAtk * 1.6 * stageScale.bossAtk * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
+        rewardBaseHp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_REWARD_HP_MULT),
       };
     }
   }
@@ -3308,11 +3393,17 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       const hi = fieldHps[mid] ?? 0;
       const lo = fieldHps[mid - 1] ?? hi;
       const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
-      return { hp: Math.round(median * 20), atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * 5.2) };
+      // 2026/12/13 変更: 本式(HP×0.6・こうげき×3.6)の形に合わせ、代替式も
+      // 低HP・高火力へ寄せた。報酬基準だけ従来式(中央値×20)で固定する。
+      return {
+        hp: Math.round(median * 5.5),
+        atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * 8.0),
+        rewardBaseHp: Math.round(median * 20),
+      };
     }
   }
   const v = Math.max(1, Math.min(17, s));
-  return { hp: Math.round(600 + 90 * v), atk: 30 + 5 * v };
+  return { hp: Math.round(300 + 200 * v), atk: 60 + 20 * v, rewardBaseHp: Math.round(600 + 90 * v) };
 }
 window.getNightmareClownStatsForStage = getNightmareClownStatsForStage;
 /**
@@ -3972,6 +4063,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).rollUltimateBind = rollUltimateBind;
 (window as any).ULTIMATE_DEBUFF_CHANCE = ULTIMATE_DEBUFF_CHANCE;
 (window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
+(window as any).CRIT_RATE_CAP = CRIT_RATE_CAP;
+(window as any).calcCritRateTotal = calcCritRateTotal;
 (window as any).getSkillProcEntries = getSkillProcEntries;
 (window as any).formatSkillProcLabel = formatSkillProcLabel;
 (window as any).getUltimateProcEntries = getUltimateProcEntries;

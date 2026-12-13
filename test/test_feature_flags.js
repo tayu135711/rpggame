@@ -97,7 +97,7 @@ check('18種類そのものは残っている(装備の服の見た目・NPC・�
 check('装備のレア度で使う見た目は、すべて18種類に含まれる(装備画面の見た目の名前が出る)',
   [...Object.values(bapi.BLOCKY_OUTFIT_BY_RARITY.body), ...Object.values(bapi.BLOCKY_OUTFIT_BY_RARITY.legs)].every(id => bapi.BLOCKY_SKINS.some(s => s.id === id)));
 check('絞り込んだ後でも、a〜r は保存値として有効(別の見た目で遊んでいた旧セーブはそのまま)', 'abcdefghijklmnopqr'.split('').every(c => bapi.sanitizeBlockySkin(c) === c));
-check('壊れた保存値は初期の見た目に戻る', ['', 'z', 1, null, undefined, 'ab'].every(v => bapi.sanitizeBlockySkin(v) === 'e'));
+check('壊れた保存値は初期の見た目に戻る', ['', 'z', 1, null, undefined, 'ab'].every(v => bapi.sanitizeBlockySkin(v) === 'd'));
 check('BLOCKY_PLAYER_SKINS は window に公開されている', bw.BLOCKY_PLAYER_SKINS === bapi.BLOCKY_PLAYER_SKINS);
 const chooserSrc = read('js/appearance-chooser.ts');
 check('選択画面は BLOCKY_PLAYER_SKINS(6種類)を並べる', /window\.BLOCKY_PLAYER_SKINS \|\| window\.BLOCKY_SKINS/.test(chooserSrc));

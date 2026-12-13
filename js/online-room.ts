@@ -1277,6 +1277,11 @@ function pvpRenderSkillPanel(): void {
   if (!fighter || !skill) return;
   const meta = pvpSkillMeta[pvpSkillPanelFighter]?.get(skill.id);
   if (pvpSkillPanelName) pvpSkillPanelName.textContent = skill.name;
+  // 2026/12/13 修正(確率表示の合計表示): 会心は通常分 (素の会心率＋
+  // 会心バフ。判定 pvpEffCritChance と同じ内訳、上限1) と合わせた合計を出す。
+  // 詳細と選択リストの両方で使うため、説明欄の外で作る
+  const pvpCritBaseRate = (fighter.critChance || 0)
+    + (((fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0);
   if (pvpSkillPanelDesc) {
     // 全体攻撃の技は対戦では単体が仕様なので、その旨を注記する (攻撃技だけ)
     const aoeNote = skill.role === 'attack' && meta?.aoe ? ' ※対戦では てき1体が 対象だよ' : '';
@@ -1291,6 +1296,8 @@ function pvpRenderSkillPanel(): void {
       ? window.formatSkillProcLabel(skill as unknown as SkillDef, {
         mainPerTarget: skill.targetMode === 'enemyAll',
         statusPerTarget: skill.targetMode === 'enemyAll',
+        critBaseRate: pvpCritBaseRate,
+        critCapRate: 1,
       })
       : '';
     const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
@@ -1340,6 +1347,8 @@ function pvpRenderSkillPanel(): void {
       ? window.formatSkillProcLabel(entry as unknown as SkillDef, {
         mainPerTarget: entry.targetMode === 'enemyAll',
         statusPerTarget: entry.targetMode === 'enemyAll',
+        critBaseRate: pvpCritBaseRate,
+        critCapRate: 1,
       })
       : '';
     const mp = document.createElement('span');

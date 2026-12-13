@@ -16,7 +16,11 @@ function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
   const own = (skill && typeof skill.critChance === 'number') ? skill.critChance : 0;
   const meal = (typeof window !== 'undefined') ? (window as any).cookingBuff : null;
   const mealCrit = meal && typeof meal.critBonus === 'number' ? meal.critBonus : 0;
-  return Math.min(0.9, buff + own + mealCrit);
+  // 2026/12/13 変更(確率表示の合計表示): 合計と上限は表示と同じ
+  // calcCritRateTotal (config.ts) で計算し、表示と判定を食い違わせない
+  return (typeof calcCritRateTotal === 'function')
+    ? calcCritRateTotal(buff + mealCrit, own)
+    : Math.min(0.9, buff + own + mealCrit);
 }
 /**
  * 2026/12/08 追加(協力戦闘統合): 敵対象をホスト解決の targetRef へ変換する。
@@ -616,8 +620,22 @@ function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: b
   }
   const effSkill: SkillDef = (typeof applySignatureSkillAdjust === 'function')
     ? applySignatureSkillAdjust(fighter, skill) : skill;
+  // 2026/12/13 修正(確率表示の合計表示・実機指摘): 会心は上乗せぶんだけ
+  // ではなく、通常分 (会心バフ＋料理ボーナス) と合わせた合計を出す。
+  // 通常分は判定 (fighterCritChance) と同じ内訳で作る。協力の判定
+  // (coop-battle.ts) は料理ボーナスと上限が無いため、協力では
+  // バフぶんだけを通常分とし上限は1にする。協力の攻撃役は状態異常が
+  // 命中判定を通らないため、実効確率の掛け算もしない。
+  const inCoop = typeof window.isCoopBattle === 'function' && window.isCoopBattle();
+  const critBuff = ((fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0;
+  const meal = (typeof window !== 'undefined') ? (window as any).cookingBuff : null;
+  const mealCrit = (!inCoop && meal && typeof meal.critBonus === 'number') ? meal.critBonus : 0;
   return (typeof window.formatSkillProcLabel === 'function')
-    ? window.formatSkillProcLabel(effSkill)
+    ? window.formatSkillProcLabel(effSkill, {
+      critBaseRate: critBuff + mealCrit,
+      critCapRate: inCoop ? 1 : undefined,
+      statusHitGate: !(inCoop && skill.role === 'attack'),
+    })
     : '';
 }
 window.getSkillPanelProcLabel = getSkillPanelProcLabel;

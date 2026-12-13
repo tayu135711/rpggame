@@ -4206,7 +4206,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       else if (affinity < 1.0) anyWeak = true;
       for (let h = 0; h < hits; h++) {
         if (target.hp <= 0) break;
-        const critChance = Math.min(0.9, (skill.critChance || 0) + (((e.critBuffTurns || 0) > 0) ? (e.critBuffPct || 0) : 0));
+        const critChance = (typeof calcCritRateTotal === 'function')
+          ? calcCritRateTotal(((e.critBuffTurns || 0) > 0) ? (e.critBuffPct || 0) : 0, skill.critChance || 0)
+          : Math.min(0.9, (skill.critChance || 0) + (((e.critBuffTurns || 0) > 0) ? (e.critBuffPct || 0) : 0));
         const crit = Math.random() < critChance;
         let dmg = rollBaseDmg();
         if (crit) dmg = Math.round(dmg * 1.7);

@@ -1525,8 +1525,9 @@ function animate() {
               e.chaseBestDist = distNow;
               e.chaseStuckSec = 0;
             } else {
-              e.chaseStuckSec = ((e.chaseStuckSec as number) || 0) + dt;
-              if (e.chaseStuckSec > 4) {
+              const stuckSec = ((e.chaseStuckSec as number) || 0) + dt;
+              e.chaseStuckSec = stuckSec;
+              if (stuckSec > 4) {
                 e.chaseStuckSec = 0;
                 triggerEncounter(e);
               }

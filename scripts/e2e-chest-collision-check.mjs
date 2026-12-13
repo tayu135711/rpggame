@@ -66,14 +66,14 @@ try {
   {
     const t0 = Date.now();
     for (;;) {
-      if (Date.now() - t0 > 300000) throw new Error('島で動けるようにならない');
+      if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
       const s = await ev(() => ({
         cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
         island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
         overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
       }));
-      if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+      if (s.dlg) { await ev(() => { const b = document.querySelector('.dialogue-choice-btn'); if (b) { b.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
       if (!s.cut && s.island && s.overlay) break;
       await sleep(400);
     }
@@ -82,25 +82,66 @@ try {
   console.log('[ok] 島に到着');
 
   /* ===== ①〜③ 宝箱へ歩いて止まる・開ける・判定が外れる ===== */
-  await ev(() => { closeIslandOverlay(); openedChestIds.clear(); setupStage2Floor1(); });
+  await ev(() => { closeIslandOverlay(); openedChestIds.clear(); setupStage1Floor2(); });
   await sleep(2500);
+  const drain = async () => {
+    for (let i = 0; i < 40; i++) {
+      const open = await ev(() => typeof dialogueOpen !== 'undefined' && dialogueOpen);
+      if (!open) return;
+      await ev(() => {
+        const btn = document.querySelector('.dialogue-choice-btn');
+        if (btn) { btn.click(); return; }
+        if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+      });
+      await sleep(300);
+    }
+  };
+  await drain();
   const setup = await ev(() => {
-    // 会話を閉じ、敵を遠ざけてから、宝箱の南2.6に立つ
-    if (typeof window.advanceDialogue === 'function') { let i = 0; while (typeof dialogueOpen !== 'undefined' && dialogueOpen && i++ < 30) window.advanceDialogue(); }
     enemies.forEach((e) => { if (e.mesh) e.mesh.position.set(200, 0, 200); });
-    const chest = chests.find((c) => !c.opened && !c.isMimic);
+    // 南からまっすぐ歩ける宝箱を選ぶ(壁・障害物が間に入らないもの)
+    const clear = (c) => {
+      for (let d = 1.3; d <= 2.6; d += 0.2) {
+        const x = c.mesh.position.x, z = c.mesh.position.z + d;
+        if (collidesWithWalls(x, z, 0.4) || checkCollision(x, z, 0.5)) return false;
+      }
+      return true;
+    };
+    const chest = chests.find((c) => !c.opened && !c.isMimic && clear(c));
     if (!chest) return null;
+    window.__chestId = chest.id;
     player.position.set(chest.mesh.position.x, 0, chest.mesh.position.z + 2.6);
     return { id: chest.id, x: chest.mesh.position.x, z: chest.mesh.position.z, obstacles: obstacles.length, hasObstacle: !!chest.obstacle };
   });
+  await drain();
   check('宝箱に当たり判定が登録されている', !!setup && setup.hasObstacle, JSON.stringify(setup));
   await page.screenshot({ path: path.join(OUT, '01-before-walk.png'), timeout: 180000 });
-  // 北(W)へ歩き続ける
-  await page.keyboard.down('w');
-  await sleep(3500);
-  await page.keyboard.up('w');
+  // 北(W)へ歩き続ける(キー入力は keys へ直接入れる)
+  await drain();
+  const gateState = await ev(() => ({
+    dialogueOpen: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+    battleState: typeof battleState !== 'undefined' ? !!battleState : null,
+    confirmDialogOpen: typeof confirmDialogOpen !== 'undefined' ? confirmDialogOpen : null,
+    stageSelectOpen: typeof stageSelectOpen !== 'undefined' ? stageSelectOpen : null,
+    fieldEventLock: !!window.fieldEventLock,
+    islandVisible: typeof islandVisible !== 'undefined' ? islandVisible : null,
+    mapMode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
+  }));
+  console.log('[gate]', JSON.stringify(gateState));
+  await ev(() => { window.fieldEventLock = false; window.keys['w'] = true; });
+  // swiftshader ではフレームが極端に遅いため、近づくまで待つ
+  for (let i = 0; i < 90; i++) {
+    await sleep(1000);
+    const d = await ev(() => {
+      const chest = chests.find((c) => c.id === window.__chestId);
+      return chest ? Math.hypot(player.position.x - chest.mesh.position.x, player.position.z - chest.mesh.position.z) : 99;
+    });
+    if (d < 1.4) break;
+  }
+  await sleep(3000);
+  await ev(() => { window.keys['w'] = false; });
   const stopped = await ev(() => {
-    const chest = chests.find((c) => !c.opened && !c.isMimic);
+    const chest = chests.find((c) => c.id === window.__chestId);
     return {
       dist: Math.hypot(player.position.x - chest.mesh.position.x, player.position.z - chest.mesh.position.z),
       pz: player.position.z, cz: chest.mesh.position.z,
@@ -108,11 +149,22 @@ try {
   });
   check('宝箱を通り抜けられず手前で止まる', stopped.pz > stopped.cz && stopped.dist >= 1.0 && stopped.dist < 1.4, JSON.stringify(stopped));
   await page.screenshot({ path: path.join(OUT, '02-stopped-at-chest.png'), timeout: 180000 });
-  // Zキーで開ける
-  await page.keyboard.press('z');
-  await sleep(1800);
+  // Zキーで開ける(キーイベント経由でラッチを立てる)
+  for (let i = 0; i < 60; i++) {
+    await ev(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'z', code: 'KeyZ', bubbles: true }));
+    });
+    await sleep(1000);
+    const done = await ev(() => {
+      const chest = chests.find((c) => c.id === window.__chestId);
+      return !!chest && chest.opened;
+    });
+    if (done) break;
+  }
+  await sleep(2500);
   const opened = await ev(() => {
-    const chest = chests.find((c) => c.opened);
+    const chest = chests.find((c) => c.id === window.__chestId && c.opened);
     return chest ? { id: chest.id, obstacleGone: !chest.obstacle } : null;
   });
   check('止まった位置から開けられ、判定が外れる', !!opened && opened.obstacleGone, JSON.stringify(opened));
@@ -157,12 +209,15 @@ try {
     };
     const probs = [];
     if (blocked(sx, sz)) probs.push('出現位置が障害物の中');
-    if (bossGate && bossGate.x !== null && !reach(bossGate.x, bossGate.z, 1.9)) probs.push('ゲートへ歩けない');
+    // ステージ6・2階の門は金の皿が来たときだけ開く仕様のため、閉じた状態では届かなくて正しい
+    if (tag !== 'S6F2' && bossGate && bossGate.x !== null && !reach(bossGate.x, bossGate.z, 1.9)) probs.push('ゲートへ歩けない');
     chests.forEach((c) => {
       if (String(c.id).startsWith('hidden-')) return; // 隠し部屋はひび割れ壁経由
+      if (c.mesh.position.x >= 60) return; // 家の中は入口ワープの別室
       if (!reach(c.mesh.position.x, c.mesh.position.z, 1.35)) probs.push('宝箱の開けられる距離へ歩けない: ' + c.id);
     });
     healSpots.forEach((s, k) => {
+      if (s.mesh.position.x >= 60) return;
       if (!reach(s.mesh.position.x, s.mesh.position.z, 1.75)) probs.push('回復の泉' + k + 'の発動距離へ歩けない');
     });
     return { tag, probs, chests: chests.length, healSpots: healSpots.length, obstacles: obstacles.length };

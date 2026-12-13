@@ -437,8 +437,8 @@ function updateSweetPotatoIdle(dt: number) {
       const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
       if (typeof ud.setBlink === 'function') ud.setBlink(true); // にっこり目
-      if (ud.armL) ud.armL.rotation.z = 0.9 + Math.sin(phase * Math.PI * 6) * 0.2;
-      if (ud.armR) ud.armR.rotation.z = -0.9 - Math.sin(phase * Math.PI * 6) * 0.2;
+      if (ud.armL) ud.armL.rotation.z = -2.4 + Math.sin(phase * Math.PI * 6) * 0.2;
+      if (ud.armR) ud.armR.rotation.z = 2.4 - Math.sin(phase * Math.PI * 6) * 0.2;
       if (ud.headGroup) ud.headGroup.rotation.z = Math.sin(phase * Math.PI * 4) * 0.1;
       return;
     } else if (sweetPotatoReactionType === 'sad') {
@@ -449,8 +449,8 @@ function updateSweetPotatoIdle(dt: number) {
         ud.headGroup.rotation.x = 0.18 * Math.sin(phase * Math.PI);
         ud.headGroup.rotation.z = 0.15 * Math.sin(phase * Math.PI);
       }
-      if (ud.armL) ud.armL.rotation.z = 0.2;
-      if (ud.armR) ud.armR.rotation.z = -0.2;
+      if (ud.armL) ud.armL.rotation.z = -0.2;
+      if (ud.armR) ud.armR.rotation.z = 0.2;
       return;
     } else if (sweetPotatoReactionType === 'talk') {
       // ぴょこっと小さくお辞儀 + 手を振る
@@ -474,11 +474,11 @@ function updateSweetPotatoIdle(dt: number) {
 
   // 腕の自然なゆらめき
   if (ud.armL) {
-    ud.armL.rotation.z = 0.4;
+    ud.armL.rotation.z = -0.4;
     ud.armL.rotation.x = Math.cos(sweetPotatoIdleTime * 1.3) * 0.08;
   }
   if (ud.armR) {
-    ud.armR.rotation.z = -0.4;
+    ud.armR.rotation.z = 0.4;
     ud.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.6) * 0.18;
   }
 }

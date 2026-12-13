@@ -187,8 +187,8 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
   // ボス必殺技×1.3 はボスだけ・メインの1撃だけ
   const enemyUlt = sliceBetween(uiSrc, 'async function performBossUltimateCore', 'function finishRoundBookkeeping');
   // 2026/12/08 変更(夜間監査): ×1.3 の対象は bodySlam ではなくボス級判定になった
-  check('敵ボスの必殺技に BOSS_ULTIMATE_DMG_MULT(1.3)が掛かるのはボス級の敵だけ',
-    /if \(canUseBossUltimate\(e\)\) \{\s*const ultDmgMult/.test(enemyUlt));
+  check('敵ボスの必殺技に帯別倍率が掛かるのはボス級の敵だけ',
+    /if \(canUseBossUltimate\(e\)\) \{[\s\S]{0,500}?const ultDmgMult/.test(enemyUlt));
   check('BOSS_ULTIMATE_DMG_MULT は 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3/.test(configSrc));
   // 第2形態の発動条件
   const phase2Fn = sliceBetween(effectsSrc, 'function maybeTriggerBossPhase2', 'const ONIGIRI_RAIN_GIANT_SCALE');
@@ -221,7 +221,7 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
 console.log('\n[9] 状態異常の付与 (ボス耐性つき) を実行して確かめる');
 {
   // applySkillStatusEffects を vm で実行する
-  const fnSrc = sliceBetween(commandsSrc, 'function applySkillStatusEffects', 'window.applySkillStatusEffects');
+  const fnSrc = sliceBetween(commandsSrc, 'function isDebuffImmuneTarget', 'window.applySkillStatusEffects');
   const logs = [];
   function runStatus(skill, targets, randVal) {
     const ctx = vm.createContext({

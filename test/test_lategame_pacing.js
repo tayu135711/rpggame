@@ -79,16 +79,16 @@ for (const m of enemySrc.matchAll(/\bbuild[A-Z]\w*/g)) buildStubs[m[0]] = functi
 const { ENEMY_TYPES } = evalDecls(enemySrc, ['ENEMY_TYPES'], buildStubs);
 
 console.log('=== 倍率関数の実物検証 ===');
-check(CFG.LATE_STAGE_EXP_BONUS_FIRST_STAGE === 15 && CFG.LATE_STAGE_EXP_BONUS_LAST_STAGE === 17 && CFG.LATE_STAGE_EXP_BONUS_PER_STAGE === 1.09,
-  '定数: 対象ステージ 15〜17 / ×1.09 per stage');
+check(CFG.LATE_STAGE_EXP_BONUS_FIRST_STAGE === 15 && CFG.LATE_STAGE_EXP_BONUS_LAST_STAGE === 17 && CFG.LATE_STAGE_EXP_BONUS_PER_STAGE === 1.12,
+  '定数: 対象ステージ 15〜17 / ×1.12 per stage');
 const multFn = loadActualFunction('js/config.ts', 'lateStageExpMult', {
   LATE_STAGE_EXP_BONUS_FIRST_STAGE: CFG.LATE_STAGE_EXP_BONUS_FIRST_STAGE,
   LATE_STAGE_EXP_BONUS_LAST_STAGE: CFG.LATE_STAGE_EXP_BONUS_LAST_STAGE,
   LATE_STAGE_EXP_BONUS_PER_STAGE: CFG.LATE_STAGE_EXP_BONUS_PER_STAGE,
 });
 check(multFn.invoke(1) === 1 && multFn.invoke(13) === 1 && multFn.invoke(14) === 1, 'ステージ14以下は ×1 (序盤〜中盤とS14の手触りは不変)');
-check(approx(multFn.invoke(15), 1.09) && approx(multFn.invoke(16), 1.09 ** 2) && approx(multFn.invoke(17), 1.09 ** 3),
-  'ステージ15/16/17 = ×1.09 / ×1.1881 / ×1.295');
+check(approx(multFn.invoke(15), 1.12) && approx(multFn.invoke(16), 1.12 ** 2) && approx(multFn.invoke(17), 1.12 ** 3),
+  'ステージ15/16/17 = ×1.12 / ×1.2544 / ×1.4049');
 check(multFn.invoke(18) === 1 && multFn.invoke(99) === 1 && multFn.invoke(101) === 1 && multFn.invoke(104) === 1,
   '試練(99)・イベント(101〜104)には掛からない');
 check(multFn.invoke(null) === 1 && multFn.invoke(undefined) === 1, 'ステージ不明 (null/undefined) は ×1');

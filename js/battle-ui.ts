@@ -4525,8 +4525,8 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     }
     await wait(800);
     if (!battleState) return true;
-    const mimicTargets = mSkill.aoe ? alive.filter((t: Fighter) => t.hp > 0)
-      : [alive[Math.floor(Math.random() * alive.length)]].filter(Boolean);
+    const mimicTargets: Fighter[] = mSkill.aoe ? alive.filter((t: Fighter) => t.hp > 0)
+      : [alive[Math.floor(Math.random() * alive.length)]].filter((t): t is Fighter => !!t);
     for (const t of mimicTargets) {
       if (t.hp <= 0) continue;
       const dmg = dragonMitigate(t, dragonBaseDamage(e, (mSkill.dmgMult || 1) * (mSkill.aoe ? 0.8 : 1)));

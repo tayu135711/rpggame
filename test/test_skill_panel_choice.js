@@ -240,7 +240,7 @@ const debuffAlly = {
 api.__resetOverride();
 api.__setActiveFighter(debuffAlly);
 api.renderSkillPanel();
-check('デバフ技の詳細に実効確率【85%】【こんらん 21%（ボスには半分）】が出る (85%×25%)', skillPanelDescEl.innerHTML.includes('【85%】【こんらん 21%（ボスには半分）】'), skillPanelDescEl.innerHTML);
+check('デバフ技の詳細に実効確率【85%】【こんらん 21%（ボスには半分・終盤ボス無効）】が出る (85%×25%)', skillPanelDescEl.innerHTML.includes('【85%】【こんらん 21%（ボスには半分・終盤ボス無効）】'), skillPanelDescEl.innerHTML);
 
 // 9) 会心は通常分 (バフ+料理) と合わせた合計と内訳が出る (2026/12/13 実機指摘)
 const critAlly = {

@@ -284,6 +284,9 @@ function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: 
 function buildDragonKingModel(_opts?: any): any {
   const group = new THREE.Group();
   group.userData.isDragonKing = true;
+  // 2026/12/13 ユーザー指示: 素材の攻撃モーションがあるので剣などを持たせない
+  group.userData.noHeldWeapon = true;
+  group.userData.bossSkillChargeKind = 'dragon';
   group.userData.dragonFallback = true;
   if (dragonGlbAsset) {
     attachDragonGlb(group);
@@ -392,20 +395,31 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     playDragonClip(model, 'GroundToFly', false, 1.1);
     queue([['Flying_loop', true, 0.55, 760]]);
   }
+  // 支援技の溜め: AttackPoseで頭を引いて溜め、発動の山で待機へ戻す
+  if (ud.bossSkillChargeAnim && ud.dragonSupportChargeSeen !== ud.bossSkillChargeAnim) {
+    ud.dragonSupportChargeSeen = ud.bossSkillChargeAnim;
+    const totalMs = typeof ud.bossSkillChargeAnim.duration === 'number' ? ud.bossSkillChargeAnim.duration : 1400;
+    const chargeMs = Math.min(520, Math.max(320, Math.round(totalMs * 0.34)));
+    ud.dragonSkillChargeUntil = nowMs + chargeMs;
+    playDragonClip(model, 'AttackPose', false, 0.8);
+    queue([['Flying_loop', true, 1, chargeMs]]);
+  }
   // 攻撃・とくぎ・必殺の開始検知
   const atk = ud.atkAnim;
   if (atk && ud.dragonAtkSeen !== atk && !ud.dragonDefeated) {
     ud.dragonAtkSeen = atk;
     const durationMs = typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : 1450;
     if (atk.bossUltimate) {
-      // 大技「飴の大渦・天落とし」: 上空からAttack→着地Idle→待機。
-      // 着弾は breath 比率0.42×1900=798ms。Attackの山0.51秒を798msに合わせる
+      // 大技「飴の大渦・天落とし」: 溜め(AttackPose+頭を引く)→上空Attack→着地Idle→待機。
+      // 着弾は breath 比率0.42×1900=798ms。溜め300ms+Attackの山0.51/1.02≒500msで合わせる
       ud.dragonCharging = false;
-      playDragonClip(model, 'Attack', false, 0.51 / 0.798);
-      queue([['Idle_loop', false, 2.2, 1500], ['Flying_loop', true, 1, 2100]]);
+      ud.dragonSkillChargeUntil = nowMs + 300;
+      playDragonClip(model, 'AttackPose', false, 1.4);
+      queue([['Attack', false, 1.02, 300], ['Idle_loop', false, 2.2, 1500], ['Flying_loop', true, 1, 2100]]);
     } else if (atk.type === 'breath') {
-      // ブレス: 飛び上がり(GroundToFly)→上空Attack→着地Idle→待機。
-      // 着弾798ms = 飛び上がり約380ms + Attackの山0.51/1.22≒418ms
+      // ブレス: 溜めながら飛び上がり(GroundToFly+頭を引いて震える)→上空Attack→着地Idle→待機。
+      // 着弾798ms = 飛び上がり約380ms + Attackの山0.51/1.22≒418ms(従来どおり)
+      ud.dragonSkillChargeUntil = nowMs + 380;
       playDragonClip(model, 'GroundToFly', false, 2.2);
       queue([['Attack', false, 1.22, 380], ['Idle_loop', false, 2.2, 1450], ['Flying_loop', true, 1, 2050]]);
     } else {
@@ -445,7 +459,8 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     if (ud.dragonRoarUntil && nowMs < ud.dragonRoarUntil) {
       const k = Math.sin(Math.min(1, (ud.dragonRoarUntil - nowMs) / 900) * Math.PI);
       head.rotation.x = -0.55 * k; neck.rotation.x = -0.3 * k;
-    } else if (ud.dragonCharging) {
+    } else if (ud.dragonCharging || (ud.dragonSkillChargeUntil && nowMs < ud.dragonSkillChargeUntil)) {
+      // 溜め: 頭と首を引いて細かく震える(必殺の予告・ブレス・支援技共通)
       head.rotation.x = 0.35 + Math.sin(nowMs / 60) * 0.04;
       neck.rotation.x = 0.2;
     } else if (!ud.dragonDefeated) {

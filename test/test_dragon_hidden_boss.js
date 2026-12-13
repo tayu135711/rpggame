@@ -28,6 +28,8 @@ const mazeGenerate = read('js/maze-generate.ts');
 const mazeStage = read('js/maze-stage14-16.ts');
 const battleCommands = read('js/battle-commands.ts');
 const battleUi = read('js/battle-ui.ts');
+const battleEffects = read('js/battle-effects.ts');
+const battleScene = read('js/battle-scene.ts');
 const indexHtml = read('index.html');
 const sw = read('sw.js');
 
@@ -67,6 +69,8 @@ check('龍ゲートは推奨レベル99を赤く警告表示する',
   && mazeStage.includes('推奨レベル99の強敵が待っています'));
 check('ゲート出現中は自動帰還しない(任意の強敵)',
   mazeGenerate.includes('dragonGatePending'));
+check('龍ゲートもゴゴゴ出現演出(条件は従来どおり)',
+  mazeStage.includes('appear: true') && mazeStage.includes('ゴゴゴ…！ 奥に 赤いゲートが 現れた！'));
 check('龍撃破の記録は storyFlags(セーブ移行不要)',
   battleCommands.includes('storyFlags.dragonKingDefeated'));
 
@@ -136,6 +140,17 @@ check('GLB6種すべて使う(登場Walk/咆哮AttackPose/攻撃Attack/飛び上
 check('咆哮は頭と首の骨を動かす',
   dragonModel.includes('dragonHeadBone') && dragonModel.includes('dragonNeckBone'));
 check('待機は息の上下がある', dragonModel.includes('待機の息'));
+
+// --- 武器なし+技の溜め(2026/12/13 ユーザー指示) ---
+check('素材・手組みとも武器なしの目印', dragonModel.includes('noHeldWeapon = true')
+  && dragonModel.includes("bossSkillChargeKind = 'dragon'"));
+check('常時武器を付けない', battleScene.includes("name === '飴の大龍'") && battleScene.includes('weaponKind: null'));
+check('必殺武器FXを召喚しない', battleEffects.includes('isNoWeaponBossMesh(mesh)) return;'));
+check('斬撃の軌跡を出さない', battleEffects.includes('武器なしボスは斬撃の軌跡も出さない'));
+check('必殺は構えで溜めてから攻撃(着弾798ms維持)', dragonModel.includes('dragonSkillChargeUntil = nowMs + 300')
+  && dragonModel.includes("queue([['Attack', false, 1.02, 300]"));
+check('ブレスは頭を引いて溜めながら飛び上がる', dragonModel.includes('dragonSkillChargeUntil = nowMs + 380')
+  && battleUi.includes('skillCharge: true'));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

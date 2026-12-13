@@ -1,6 +1,11 @@
 // 敵バランス再調整用シミュレーション (2026-12-13)
 // 実コードのダメージ式に寄せたモデル。旧 enemy-balance-sim.cjs との違い:
-//  - ボス必殺は「ターン終わりに15%(HP半分以下20%)でため→次ターン確定全体×1.3」
+//  - ボス必殺は「ターン終わりにため抽選(序盤15%/HP半分以下20%、中盤以降25%/35%、
+//   使用後クールダウン2ターン)→次ターン確定全体」。
+//    必殺倍率は config.ts の bossUltimateDmgMultForStage(序盤1.3・中盤1.9・終盤2.4)。
+//    ULT_MULT_JSON 環境変数で帯別に上書きできる: {"12":1.3,...}(変更前の再現用)。
+//  - 終盤ボス(S12以降)のデバフ無効は、味方AIがデバフを使わないモデルのため
+//    勝率には影響しない(デバフ頼みの戦い方は実機で別途確認)。
 //    (2026/12/13 確率標準B。ULT_CHARGE / ULT_CHARGE_LOW 環境変数で変更前の値も測れる)
 //    (旧: 3ターンごとに確定)。ため予告を見てぼうぎょする対処AIも測る
 //  - ボス複数回攻撃 (S1-6:2回×0.75 / S7-12:3回×0.55 / S13-17:3回×0.6 / 菌王最終4回×0.5)
@@ -16,7 +21,7 @@
 //    Lv30進化でHP/攻撃×1.3、装備はレア度帯の3部位合計。
 //    通常編成=直近ステージ帯の雑魚捕獲中心+回復役1体。強編成=ボス級/衛兵級中心(ユーザー実編成相当)
 //  - 味方AI 2条件: 素朴(とくぎ/通常+回復とくぎのみ、ぼうぎょ・アイテムなし) /
-//    対処あり(ため予告でHP70%以下はぼうぎょ、きずぐすり6・復活2、料理攻撃×1.1、連携1回)
+//    対処あり(ため予告でHP85%以下はぼうぎょ、きずぐすり6・復活2、料理攻撃×1.1、連携1回)
 //  - 連携攻撃(栄養総攻撃)は対処あり条件で1回だけ近似(全員の通常攻撃合計×0.9)
 // SCALE_JSON 環境変数で倍率表を上書きできる: {"12":[mobHp,mobAtk,bossHp,bossAtk],...}
 // 無指定なら実コードの ENEMY_STAGE_SCALE を読む。
@@ -68,6 +73,19 @@ const CFG = evalDecls(stripTypes('js/config.ts'),
   ['STAGE_BOSS_TYPE_IDX', 'STAGE_MOB_TYPE_IDX', 'ENEMY_STAGE_SCALE', 'ELEMENT_AFFINITY',
    'NIGHTMARE_CLOWN_BOSS_HP_MULT', 'NIGHTMARE_CLOWN_BOSS_ATK_MULT']);
 const TYPES = evalDecls(stripTypes('js/models-enemy-types.ts'), ['ENEMY_TYPES']).ENEMY_TYPES;
+// 必殺倍率は config.ts の関数をそのまま評価する(表示・判定と同じ定義)
+const ULT_FN = (() => {
+  const src = stripTypes('js/config.ts');
+  const base = evalDecls(src, ['BOSS_ULTIMATE_DMG_MULT']);
+  const m = src.match(/function bossUltimateDmgMultForStage[\s\S]*?\n}/);
+  if (!m) throw new Error('bossUltimateDmgMultForStage が見つからない');
+  const ctx = { BOSS_ULTIMATE_DMG_MULT: base.BOSS_ULTIMATE_DMG_MULT };
+  vm.createContext(ctx);
+  vm.runInContext(`${m[0]}\n;globalThis.__fn = bossUltimateDmgMultForStage;`, ctx);
+  return ctx.__fn;
+})();
+const ULT_OVERRIDE = process.env.ULT_MULT_JSON ? JSON.parse(process.env.ULT_MULT_JSON) : null;
+const ultMultForStage = (stage) => (ULT_OVERRIDE && ULT_OVERRIDE[stage] != null) ? ULT_OVERRIDE[stage] : ULT_FN(stage);
 
 const SCALE_OVERRIDE = process.env.SCALE_JSON ? JSON.parse(process.env.SCALE_JSON) : null;
 function scaleOf(stage) {
@@ -77,7 +95,7 @@ function scaleOf(stage) {
   }
   return CFG.ENEMY_STAGE_SCALE[stage] || { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 };
 }
-const REC = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 11: 58, 12: 60, 13: 61, 14: 66, 15: 71, 16: 76, 17: 90 };
+const REC = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 11: 58, 12: 63, 13: 64, 14: 66, 15: 71, 16: 76, 17: 90 };
 const EQUIP = { 2: { hp: 12, atk: 6, weak: 1.0, regen: 0 }, 3: { hp: 21, atk: 9, weak: 1.0, regen: 0 }, 4: { hp: 36, atk: 16, weak: 1.15, regen: 0.05 }, 5: { hp: 96, atk: 39, weak: 1.35, regen: 0.08 } };
 const equipRarityFor = (stage) => (stage <= 8 ? 3 : stage <= 12 ? 3 : stage <= 16 ? 4 : 4);
 
@@ -172,7 +190,7 @@ function userParty12() {
 
 function bossForms(stage) {
   const scale = scaleOf(stage);
-  if (stage === 11) return [{ name: 'おにぎりロード', hp: 6000, atk: 52, element: 'dark', ultMult: 1.3 * 1.7, slam: true }];
+  if (stage === 11) return [{ name: 'おにぎりロード', hp: 6000, atk: 52, element: 'dark', ultMult: ultMultForStage(11) * 1.7, slam: true }];
   if (stage === 17) {
     const formMult = { 68: 0.4, 52: 0.5, 53: 0.6, 54: 0.85 };
     return [68, 52, 53, 54].map((idx) => {
@@ -215,7 +233,7 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
   const forms = bossForms(stage);
   let formIdx = 0;
   let boss = { ...forms[0], maxHp: forms[0].hp };
-  let phase2 = false, charged = false, summonCount = 0, cloneCount = 0, rotUsed = false;
+  let phase2 = false, charged = false, ultCd = 0, summonCount = 0, cloneCount = 0, rotUsed = false;
   let summons = [];
   let potions = prepared ? 6 : 0, revives = prepared ? 2 : 0, comboLeft = prepared ? 1 : 0;
   const mealMult = prepared ? 1.1 : 1.0;
@@ -252,7 +270,7 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
       if (f.rot > 0) { f.rot--; continue; }
       if (f.sleep > 0) { f.sleep--; continue; }
       f.defending = false;
-      if (prepared && charged && !f.isTakeo && f.hp <= f.maxHp * 0.7) { f.defending = true; continue; }
+      if (prepared && charged && !f.isTakeo && f.hp <= f.maxHp * 0.85) { f.defending = true; continue; }
       if (f.isTakeo) {
         const hurt = fighters.filter((x) => x.hp > 0 && x.hp <= x.maxHp * 0.55)
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -312,8 +330,8 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
     if (!targets.length) break;
     const pick = () => { const t = alive(); return t[Math.floor(rand() * t.length)]; };
     if (charged) {
-      charged = false; ultCount++;
-      const ultMult = (boss.ultMult || 1.3) * (phase2 ? 1.25 : 1);
+      charged = false; ultCd = 2; ultCount++;
+      const ultMult = (boss.ultMult || ultMultForStage(stage)) * (phase2 ? 1.25 : 1);
       for (const f of alive()) {
         const dmg = enemyDamage(boss.atk, ultMult, f);
         ultHits.push(dmg);
@@ -355,10 +373,13 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
       const t = pick();
       if (t) t.hp -= Math.max(1, Math.round(m.atk * 0.75 * (m.isClone ? scale.bossAtk : scale.atk) * (0.8 + rand() * 0.4) * (t.defending ? 0.5 : 1)));
     }
-    if (boss.hp > 0 && !charged) {
+    if (ultCd > 0) ultCd--;
+    if (boss.hp > 0 && !charged && ultCd <= 0) {
+      // 中盤以降(S6〜)は頻度引き上げ(既定25%/35%)、序盤は従来15%/20%
+      const mid = stage >= 6 && stage !== 11;
       const chance = boss.hp <= boss.maxHp * 0.5
-        ? Number(process.env.ULT_CHARGE_LOW || 0.2)
-        : Number(process.env.ULT_CHARGE || 0.15);
+        ? Number(process.env.ULT_CHARGE_LOW || (mid ? 0.35 : 0.2))
+        : Number(process.env.ULT_CHARGE || (mid ? 0.25 : 0.15));
       if (rand() < chance) charged = true;
     }
     for (const f of fighters) {

@@ -426,7 +426,7 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   const f = state.fighters[idx];
   if (!f || f.hp <= 0 || f.retired) return;
   // 2026/12/11 追加(キャラ強さ調整): かばう(全員型)。挑発中がいないときだけ、
-  // 単体への直接攻撃をかばう側が代わりに受ける(全体攻撃は opts.coverable=false)。
+  // 攻撃をかばう側が代わりに受ける(全体攻撃も1人に集まる。2026/12/13)。
   let recipientIdx = idx;
   let coveredFrom: CoopFighterState | null = null;
   if (opts?.coverable !== false) {
@@ -1026,7 +1026,7 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
     // 大技の圧は人数が多いほど少し上がる(回復役の数も増えるため、正面で受け続けると崩れる水準に保つ)
     // シールド中の大技はさらに重い(シールドを放置して正面から受け続けると崩れる)
     const bigMult = coopScalingFactors(state.fighters.length).bigAttackMult * (state.shield > 0 ? 1.2 : 1);
-    alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(bossAtkNow * bigMult * rand(0.85, 1.15)), events, state.bossName, 'boss', { coverable: false, counterable: true }));
+    alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(bossAtkNow * bigMult * rand(0.85, 1.15)), events, state.bossName, 'boss', { counterable: true }));
     return;
   }
   // しもべ召喚(味方の総数が多いほど、しもべの上限も増えるが、回復の壁にならない範囲に抑える)。
@@ -4245,7 +4245,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   } else {
     if (ev.chargeRelease && model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
     if (typeof w.triggerAttackMotion === 'function') {
-      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
+      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, skillCharge: !!ev.skillName, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
     }
     await coopWait(timing.strikeDelayMs);
   }

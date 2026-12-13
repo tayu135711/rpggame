@@ -306,7 +306,7 @@ try {
     }
     check('壁ミミックのあるフロアでフィールド更新が動く', ready);
     // 入場時の会話が開いたままだとサプライズ更新が止まるので閉じ切る
-    await drainDialogues(60000);
+    for (let i = 0; i < 3; i++) { if (await drainDialogues(120000)) break; }
     // 他の敵を取り除いて板チョコだけにする
     await safeEv(() => { const G = (name) => { try { return eval(name); } catch (e) { return undefined; } }; const es = G('enemies'); if (Array.isArray(es)) es.length = 0; });
     return ready;

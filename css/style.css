@@ -9401,7 +9401,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 /* スマホ横持ち: コマンド群の逃げ場246pxに合わせる。縦持ちは全幅 */
 @media (orientation: landscape) and (max-height: 520px) {
-  #skill-cutin { width: calc(100% - 246px); bottom: 8px; }
+  #skill-cutin { width: calc(100% - 246px); bottom: 8px; height: 64px; }
+  #skill-cutin-art { width: 56px; height: 56px; }
+  #skill-cutin-name-text { font-size: 18px; }
+  #skill-cutin.big { height: 80px; }
+  #skill-cutin.big #skill-cutin-art { width: 72px; height: 72px; }
+  #skill-cutin.big #skill-cutin-name-text { font-size: 22px; }
+  #skill-cutin.big #skill-cutin-who { margin-top: -28px; }
 }
 @media (orientation: portrait) and (max-width: 700px) {
   #skill-cutin { width: 100%; }

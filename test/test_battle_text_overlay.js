@@ -74,6 +74,9 @@ console.log('\n[3. 必殺カットインは下端・小さく・短く]');
   check('大きい版の高さは最大150px', /#skill-cutin\.big \{\s*height: clamp\(104px, 24vh, 150px\);/.test(css));
   check('大きい版の表示は1.6秒(CSS)', /#skill-cutin\.big\.show \{\s*animation-duration: 1\.6s;/.test(css));
   check('大きい版の表示は1600ms(JSも一致)', /const cutinDurMs = \(big \? 1600 : 1050\)/.test(scene));
+  check('スマホ横持ちは帯をさらに低くする(通常64px/大きい版80px)',
+    /#skill-cutin \{ width: calc\(100% - 246px\); bottom: 8px; height: 64px; \}/.test(css) &&
+    /#skill-cutin\.big \{ height: 80px; \}/.test(css));
 }
 
 console.log('\n[4. ボスのセリフは左端に小さく]');

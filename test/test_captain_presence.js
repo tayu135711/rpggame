@@ -46,7 +46,7 @@ check('名前で船長を判定している(海上戦闘はisBossが立たない
 check('船長の目標高さが敵配置に使われている',
   battleScene.includes('? (e.isBoss ? MOLDY_CAPTAIN_BOSS_HEIGHT : MOLDY_CAPTAIN_HEIGHT)'));
 check('船長の横幅上限が通常(2.15)より広い(コートが潰れない)',
-  /isMoldyCaptain \? 2\.9 : 2\.15/.test(battleScene));
+  /\(isMoldyCaptain \|\| isStoneGolem\) \? 2\.9 : 2\.15/.test(battleScene));
 check('船長にもボス級の強調(輪郭・アクセント)が付く',
   battleScene.includes('(isBossType || isNightmareClown || isMoldyCaptain)'));
 

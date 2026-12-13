@@ -209,7 +209,7 @@ const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前など
 // 撮り直したらこの集合から外すだけで有効化できる。
 // 2026/12/10 の追加録音で takeo_006/048/072/065/066/011/012/054 は有効化した。
 // takeo_005 は録音が「仲間につめて」と読んでいたため撮り直し、2026/12/10 に有効化した。
-const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>([]);
+const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_126']); // 2026/12/13 口調変更・撮り直し待ち
 
 function readStoredVoiceEnabled(): boolean {
   try {

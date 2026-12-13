@@ -128,6 +128,12 @@ interface MazeBossGate {
   label: string;
   desc: string;
   warning?: string; // 2026/12/13追加: 裏ボスゲートの赤い警告(推奨レベル99など)
+  appearing?: boolean; // 2026/12/13追加: ゴゴゴとせり上がる出現演出中(近接確認は出さない)
+  appearStartedAt?: number;
+  appearDurationMs?: number;
+  appearDust?: any;
+  entryBlocked?: () => boolean; // 宝箱を開ける前など、まだ入れない間は true
+  entryBlockedMessage?: string;
   nextAction: () => void;
 }
 

@@ -1337,10 +1337,12 @@ function animate() {
     // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
     // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
     if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
+    // 2026/12/13追加: 赤いゲートの出現演出(ゴゴゴとせり上がる)を進める
+    if (typeof (window as any).updateBossGateAppearance === 'function') (window as any).updateBossGateAppearance();
     // 2026/12/13追加(裏ボス): 赤いゲートはボスの間(bossArena)の中に出るため、
     // その場合だけ bossArena でも近接確認を出す
     if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && (bossGate.kind === 'hidden' || bossGate.kind === 'dragon')))
-        && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
+        && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen && !bossGate.appearing) {
       const gate = bossGate;
       const gateX = gate.x;
       const gateZ = gate.z;
@@ -1368,6 +1370,14 @@ function animate() {
         // 2026/12/07 追加(ステージ2もち兵隊): もち兵隊に勝つまでボスの間へ通れない。
         // 理由の会話は stage2MochiGateBlocked 側が出し、離れるまで再度は出さない(他と同じ扱い)。
         else if (typeof (window as any).stage2MochiGateBlocked === 'function' && (window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;
+        // 2026/12/13追加: 金の宝箱を開ける前は赤いゲートに入れない(中身の取り逃し防止)。
+        // 宝箱を開けたら promptAnswered が戻り、近づけば確認が出る。
+        else if (typeof gate.entryBlocked === 'function' && gate.entryBlocked()) {
+          gate.promptAnswered = true;
+          if (typeof window.showToast === 'function') {
+            window.showToast(gate.entryBlockedMessage || 'まだ すすめないようだ', { duration: 3600 });
+          }
+        }
         else showGateConfirm();
       } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && ((player.position.z - gateZ) > 1.6 || Math.abs(player.position.x - gateX) > 1.6)))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
@@ -2111,6 +2121,7 @@ function triggerFieldRumble(durationMs = 1400) {
   canvasContainerEl.classList.add('field-rumble');
   setTimeout(() => canvasContainerEl.classList.remove('field-rumble'), durationMs);
 }
+(window as any).triggerFieldRumble = triggerFieldRumble;
 
 function getPlayerReferenceLevel() {
   // 現在のパーティの平均Lvを「プレイヤーのLv」の目安として使う

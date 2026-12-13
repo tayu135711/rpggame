@@ -67,6 +67,8 @@ check('龍ゲートは推奨レベル99を赤く警告表示する',
   && mazeStage.includes('推奨レベル99の強敵が待っています'));
 check('ゲート出現中は自動帰還しない(任意の強敵)',
   mazeGenerate.includes('dragonGatePending'));
+check('龍ゲートもゴゴゴ出現演出(条件は従来どおり)',
+  mazeStage.includes('appear: true') && mazeStage.includes('ゴゴゴ…！ 奥に 赤いゲートが 現れた！'));
 check('龍撃破の記録は storyFlags(セーブ移行不要)',
   battleCommands.includes('storyFlags.dragonKingDefeated'));
 

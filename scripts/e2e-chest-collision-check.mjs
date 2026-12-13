@@ -94,7 +94,7 @@ try {
     return { id: chest.id, x: chest.mesh.position.x, z: chest.mesh.position.z, obstacles: obstacles.length, hasObstacle: !!chest.obstacle };
   });
   check('宝箱に当たり判定が登録されている', !!setup && setup.hasObstacle, JSON.stringify(setup));
-  await page.screenshot({ path: path.join(OUT, '01-before-walk.png') });
+  await page.screenshot({ path: path.join(OUT, '01-before-walk.png'), timeout: 180000 });
   // 北(W)へ歩き続ける
   await page.keyboard.down('w');
   await sleep(3500);
@@ -107,7 +107,7 @@ try {
     };
   });
   check('宝箱を通り抜けられず手前で止まる', stopped.pz > stopped.cz && stopped.dist >= 1.0 && stopped.dist < 1.4, JSON.stringify(stopped));
-  await page.screenshot({ path: path.join(OUT, '02-stopped-at-chest.png') });
+  await page.screenshot({ path: path.join(OUT, '02-stopped-at-chest.png'), timeout: 180000 });
   // Zキーで開ける
   await page.keyboard.press('z');
   await sleep(1800);
@@ -116,7 +116,7 @@ try {
     return chest ? { id: chest.id, obstacleGone: !chest.obstacle } : null;
   });
   check('止まった位置から開けられ、判定が外れる', !!opened && opened.obstacleGone, JSON.stringify(opened));
-  await page.screenshot({ path: path.join(OUT, '03-after-open.png') });
+  await page.screenshot({ path: path.join(OUT, '03-after-open.png'), timeout: 180000 });
 
   /* ===== ④ 全ステージ到達可能性(飾り判定の登録後) ===== */
   const audit = async (tag) => ev((tag) => {

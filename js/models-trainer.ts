@@ -1777,48 +1777,25 @@ function buildSweetPotatoNPC() {
   const legL = makeLeg(-1);
   const legR = makeLeg(1);
 
-  // 4. 腕 (別の筒と手の球を貼らず、根元から先まで1つの回転体にする。
-  //    回転の軸は体の中に置き、根元は太く広がって体の中へ埋まるので、
-  //    表面に出る所で段差や継ぎ目ができない。先の黄色い手も別部品にせず
-  //    同じ部品の中で色を変える。輪郭線は根元では腕の中に隠れ、先のほう
-  //    だけ外へ出る形にして、体との境目に線を引かない)
-  const armProfile: any[] = [];
-  [[0.001, -0.3], [0.05, -0.285], [0.082, -0.25], [0.095, -0.19], [0.105, -0.12], [0.12, -0.05], [0.145, 0.03], [0.17, 0.12], [0.19, 0.22]]
-    .forEach(([x, y]) => armProfile.push(new THREE.Vector2(x, y)));
-  const armGeo = new THREE.LatheGeometry(armProfile, 40);
-  // 先だけ黄色い手になるよう、頂点ごとに色を付ける (境目はなめらかに混ざる)
-  const armPos = armGeo.attributes.position;
-  const armColors: number[] = [];
-  const pinkCol = new THREE.Color(0xff7fae);
-  const handCol = new THREE.Color(0xffd97a);
-  for (let i = 0; i < armPos.count; i++) {
-    const y = armPos.getY(i);
-    const t = Math.min(1, Math.max(0, (-0.19 - y) / 0.05));
-    const c = pinkCol.clone().lerp(handCol, t * t * (3 - 2 * t));
-    armColors.push(c.r, c.g, c.b);
-  }
-  armGeo.setAttribute('color', new THREE.Float32BufferAttribute(armColors, 3));
-  const armMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0xff8fb8, emissiveIntensity: 0.05 });
-  const armOutlineProfile: any[] = [];
-  [[0.001, -0.312], [0.06, -0.285], [0.092, -0.24], [0.105, -0.17], [0.115, -0.1], [0.122, -0.03], [0.12, 0.03]]
-    .forEach(([x, y]) => armOutlineProfile.push(new THREE.Vector2(x, y)));
-  const armOutlineGeo = new THREE.LatheGeometry(armOutlineProfile, 40);
-  const makeArm = (side: number) => {
-    const arm = new THREE.Mesh(armGeo, armMat);
-    arm.position.set(side * 0.35, 0.56, 0.15);
-    arm.rotation.z = side * 0.55;
-    arm.rotation.x = -0.06;
-    arm.castShadow = true;
-    arm.userData.skipCharacterPolish = true;
-    const outline = new THREE.Mesh(armOutlineGeo, outlineMat);
-    outline.userData.characterOutline = true;
-    outline.renderOrder = -1;
-    arm.add(outline);
-    g.add(arm);
-    return arm;
+  // 4. 手 (腕は付けず、小さな丸い手を2つお腹の前で軽くそろえる。
+  //    位置は口より下で葉のふちの少し上、大きさは目と同じくらい。
+  //    体に少しめり込ませて浮いて見えないようにし、色は体より少し濃いピンク。
+  //    回転の軸は体の中に置き、待機アニメでは手が小さく動く)
+  const handMat = new THREE.MeshStandardMaterial({ color: 0xf56a9b, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0xe85d8c, emissiveIntensity: 0.05 });
+  const makeHand = (side: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.102, 0.5, 0.31);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.092, 36, 26), handMat);
+    hand.scale.set(1, 0.92, 0.78);
+    hand.position.set(0, 0, 0.132);
+    hand.castShadow = true;
+    addRoundOutline(hand, 1.07);
+    pivot.add(hand);
+    g.add(pivot);
+    return pivot;
   };
-  const armL = makeArm(-1);
-  const armR = makeArm(1);
+  const armL = makeHand(-1);
+  const armR = makeHand(1);
 
   // 5. 頭部グループ (すぼまり y=0.74 を軸に、顔と装飾だけを少し傾けられる形。
   //    体そのものはひと続きなので、傾けても首の切れ目は出ない)

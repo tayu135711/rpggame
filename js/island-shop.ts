@@ -437,8 +437,9 @@ function updateSweetPotatoIdle(dt: number) {
       const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
       if (typeof ud.setBlink === 'function') ud.setBlink(true); // にっこり目
-      if (ud.armL) ud.armL.rotation.z = -2.4 + Math.sin(phase * Math.PI * 6) * 0.2;
-      if (ud.armR) ud.armR.rotation.z = 2.4 - Math.sin(phase * Math.PI * 6) * 0.2;
+      // 小さな丸い手をぱたぱたさせる (軸は体の中)
+      if (ud.armL) { ud.armL.rotation.y = -0.35 - Math.sin(phase * Math.PI * 6) * 0.15; ud.armL.rotation.x = -0.25; }
+      if (ud.armR) { ud.armR.rotation.y = 0.35 + Math.sin(phase * Math.PI * 6) * 0.15; ud.armR.rotation.x = -0.25; }
       if (ud.headGroup) ud.headGroup.rotation.z = Math.sin(phase * Math.PI * 4) * 0.1;
       return;
     } else if (sweetPotatoReactionType === 'sad') {
@@ -449,15 +450,16 @@ function updateSweetPotatoIdle(dt: number) {
         ud.headGroup.rotation.x = 0.18 * Math.sin(phase * Math.PI);
         ud.headGroup.rotation.z = 0.15 * Math.sin(phase * Math.PI);
       }
-      if (ud.armL) ud.armL.rotation.z = -0.2;
-      if (ud.armR) ud.armR.rotation.z = 0.2;
+      if (ud.armL) { ud.armL.rotation.y = -0.05; ud.armL.rotation.x = 0.12; }
+      if (ud.armR) { ud.armR.rotation.y = 0.05; ud.armR.rotation.x = 0.12; }
       return;
     } else if (sweetPotatoReactionType === 'talk') {
       // ぴょこっと小さくお辞儀 + 手を振る
       const phase = (0.5 - sweetPotatoReactionTimer) / 0.5;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(phase * Math.PI) * 0.05;
       if (ud.headGroup) ud.headGroup.rotation.x = Math.sin(phase * Math.PI) * 0.12;
-      if (ud.armR) ud.armR.rotation.x = Math.sin(phase * Math.PI * 2) * 0.4;
+      if (ud.armL) { ud.armL.rotation.y = -0.05; ud.armL.rotation.x = 0; }
+      if (ud.armR) { ud.armR.rotation.y = 0.05; ud.armR.rotation.x = -Math.abs(Math.sin(phase * Math.PI * 2)) * 0.35; }
       return;
     }
   }
@@ -472,14 +474,14 @@ function updateSweetPotatoIdle(dt: number) {
     ud.headGroup.rotation.x = Math.sin(sweetPotatoIdleTime * 1.8) * 0.025;
   }
 
-  // 腕の自然なゆらめき
+  // 小さな丸い手の自然なゆらめき
   if (ud.armL) {
-    ud.armL.rotation.z = -0.4;
-    ud.armL.rotation.x = Math.cos(sweetPotatoIdleTime * 1.3) * 0.08;
+    ud.armL.rotation.y = -0.06 + Math.cos(sweetPotatoIdleTime * 1.3) * 0.04;
+    ud.armL.rotation.x = Math.cos(sweetPotatoIdleTime * 1.3) * 0.06;
   }
   if (ud.armR) {
-    ud.armR.rotation.z = 0.4;
-    ud.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.6) * 0.18;
+    ud.armR.rotation.y = 0.06 + Math.sin(sweetPotatoIdleTime * 1.6) * 0.04;
+    ud.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.6) * 0.08;
   }
 }
 

@@ -37,7 +37,7 @@ const typesSrc = read('js/models-enemy-types.ts');
 const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: (0x[0-9a-fA-F]+), build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)]
   .map(m => ({ name: m[1], color: parseInt(m[2], 16), element: m[3] }));
 const evolvedNames = {};
-for (const m of typesSrc.matchAll(/\{ name: '([^']+)',[\s\S]*?evolvedName: '([^']+)'/g)) evolvedNames[m[1]] = m[2];
+for (const m of typesSrc.matchAll(/\{ name: '([^']+)',(?:(?!\{ name:)[\s\S])*?evolvedName: '([^']+)'/g)) evolvedNames[m[1]] = m[2];
 enemies.forEach(e => { if (evolvedNames[e.name]) e.evolvedName = evolvedNames[e.name]; });
 check('敵の定義を90種読み取れている', enemies.length === 90, String(enemies.length));
 
@@ -68,6 +68,30 @@ check('得意な動きの長さと当たる瞬間が決まっている(ダメー
   profiles.every(p => { const d = api.getAttackMotionDuration(p.signatureMotion, false); const s = api.getAttackMotionStrikeDelay(p.signatureMotion, false); return d > 0 && s > 0 && s < d; }));
 check('味付けの種類が広く分かれている(10種類以上)', new Set(profiles.map(p => p.flavor)).size >= 10, [...new Set(profiles.map(p => p.flavor))].join());
 check('待機の種類が広く分かれている(8種類以上)', new Set(profiles.map(p => p.idleStyle)).size >= 8, [...new Set(profiles.map(p => p.idleStyle))].join());
+// 2026/12/13 点検: 数値の微差ではなく、見た目で分かる型の組み合わせで被りを見る。
+// 進化形も別形態として数え、主人公・タケオ・桜餅・トレーナーも含める。
+const allFormProfiles = [];
+for (const e of enemies) {
+  allFormProfiles.push(api.getCharacterMotionProfile(e));
+  if (e.evolvedName) allFormProfiles.push(api.getCharacterMotionProfile({ typeRef: e, name: e.evolvedName, evolved: true }));
+}
+for (const name of ['主人公', 'タケオ', '桜餅', 'トレーナー']) {
+  allFormProfiles.push(api.getCharacterMotionProfile({ typeRef: { name, element: 'light', color: 0xffffff }, name }));
+}
+const qualitativeOf = (p) => [p.signatureMotion, p.flavor, p.idleStyle, p.armStyle, p.hitStyle, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern].join('|');
+const coreOf = (p) => [p.signatureMotion, p.flavor, p.idleStyle, p.fxShape, p.fxPattern].join('|');
+check('進化形を含む全131形態の見た目の組み合わせが被らない',
+  allFormProfiles.length === 131 && new Set(allFormProfiles.map(qualitativeOf)).size === 131,
+  `forms=${allFormProfiles.length} unique=${new Set(allFormProfiles.map(qualitativeOf)).size}`);
+check('攻撃の味付け・待機・粒の核の組み合わせも全131形態で被らない',
+  new Set(allFormProfiles.map(coreOf)).size === 131,
+  'unique=' + new Set(allFormProfiles.map(coreOf)).size);
+check('腕・被弾・防御・支援の型が一部だけに偏らず全種類使われている',
+  new Set(allFormProfiles.map(p => p.armStyle)).size >= 6
+  && new Set(allFormProfiles.map(p => p.hitStyle)).size === 8
+  && new Set(allFormProfiles.map(p => p.defendStyle)).size === 6
+  && new Set(allFormProfiles.map(p => p.supportStyle)).size >= 6,
+  ['armStyle', 'hitStyle', 'defendStyle', 'supportStyle'].map(f => f + '=' + [...new Set(allFormProfiles.map(p => p[f]))].join(',')).join(' '));
 
 console.log('\n[プロファイル] 敵と味方で同じ・進化と形態の区別');
 check('敵の定義から作ったプロファイルと、味方(fighter)から作ったプロファイルが一致する',

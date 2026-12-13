@@ -2679,14 +2679,10 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ぎょうざ忍者': { signatureMotion: 'spin', flavor: 'corkscrew', idleStyle: 'nod', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral' },
   // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
   '羊羹将軍': { signatureMotion: 'slash' },
-  '大将軍羊羹': { signatureMotion: 'slash' },
   'マスクメロン将軍': { signatureMotion: 'slash', swingSharp: true },
-  '大将軍マスクメロン': { signatureMotion: 'slash', swingSharp: true },
   '溶岩ステーキ王': { signatureMotion: 'slash' },
-  '灼熱の溶岩ステーキ王': { signatureMotion: 'slash' },
   'プレッツェルの騎士': { signatureMotion: 'slash' },
   '岩塩の聖騎士プレッツェル': { signatureMotion: 'slash' },
-  '高野豆腐将軍': { signatureMotion: 'slash' },
   'カビパン海賊': { signatureMotion: 'slash' },
   'まぐろ一太刀': { signatureMotion: 'slash', swingSharp: true },
   '本まぐろ一太刀': { signatureMotion: 'slash', swingSharp: true },
@@ -2699,7 +2695,27 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ケガ二マン': { signatureMotion: 'clamp' },
   '大将軍ケガ二マン': { signatureMotion: 'clamp' },
   'カニロード': { signatureMotion: 'clamp' },
-  '真紅のカニロード': { signatureMotion: 'clamp' },
+  '真紅のカニロード': { signatureMotion: 'clamp', flavor: 'sideSway', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'scatter' },
+  // 2026/12/13 点検: 自動割り当てでも核(攻撃の味付け・待機・粒)が重なった
+  // 進化形と、別キャラで1項目しか違わなかった組み合わせだけ、見た目に合う
+  // 既存の型へ寄せて差を作る。攻撃の長さ・当たる瞬間・数値は変えない。
+  '大将軍羊羹': { signatureMotion: 'slash', flavor: 'bowDip', idleStyle: 'nod', fxShape: 'octa', fxPattern: 'fountain' },
+  '大将軍マスクメロン': { signatureMotion: 'slash', swingSharp: true, flavor: 'stompSteps', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'fountain' },
+  'ビッグクロー・カニマン': { flavor: 'sideSway', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'wave' },
+  '骨付きからあげ番長': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'cone', fxPattern: 'fountain' },
+  '灼熱の溶岩ステーキ王': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', fxShape: 'cone', fxPattern: 'scatter' },
+  '極上しゃぶしゃぶゆらり': { flavor: 'orbit', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'converge' },
+  '大あんぱん地蔵': { flavor: 'tremble', idleStyle: 'sway', supportStyle: 'bow', fxShape: 'cone', fxPattern: 'rise' },
+  '黄金マロンライダー': { flavor: 'zigzag', idleStyle: 'tremble', fxShape: 'cone', fxPattern: 'fountain' },
+  '干し柿ゴーレム': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'box', fxPattern: 'scatter' },
+  '梅干しの精': { flavor: 'wave', idleStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit' },
+  '板チョコ': { flavor: 'squash', idleStyle: 'squashPulse', fxShape: 'box', fxPattern: 'rise' },
+  'ごまみたらし団子三兄弟': { flavor: 'orbit', idleStyle: 'spinSlow', fxShape: 'sphere', fxPattern: 'orbit' },
+  '発酵バターくるくるクロワッサン': { flavor: 'spinTwirl', idleStyle: 'spinSlow', fxShape: 'sphere', fxPattern: 'scatter' },
+  'ねむたげフランスパン元帥': { flavor: 'bowDip', idleStyle: 'nod', fxShape: 'box', fxPattern: 'wave' },
+  'カビカビ船長': { flavor: 'orbit', idleStyle: 'squashPulse', fxShape: 'sphere', fxPattern: 'scatter' },
+  '高野豆腐将軍': { signatureMotion: 'slash', flavor: 'dashPause', idleStyle: 'stomp', fxShape: 'tetra', fxPattern: 'scatter' },
+  '深海のギョロリ大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
 };
 
 /* ---------------------------------------------------------
@@ -3276,6 +3292,15 @@ function getCharacterMotionProfile(input: any): CharacterMotionProfile {
   const famIdx = characterMotionFamilyIndex(id.name, id.typeIndex);
   const seed = (id.typeIndex >= 0 ? id.typeIndex * 3 + (id.evolved ? 7 : 0) : hashCharacterMotionKey(id.key));
   const pick = (arr: string[], stride: number, offset: number): string => arr[Math.abs(famIdx * stride + offset) % arr.length]!;
+  // 2026/12/13 点検: 系統内の順番だけで選ぶと、進化前後が同じ組み合わせになり、
+  // 腕・被弾・防御・支援も一部の型しか使われなかった。得意な動きは系統の
+  // 並びで固定し、それ以外は名前・種族番号・進化の有無から決める。
+  // これで同じキャラは敵でも味方でも同じで、別キャラ・進化形とは差が付く。
+  const variantSeed = hashCharacterMotionKey(id.key)
+    + (id.typeIndex >= 0 ? id.typeIndex * 131 : 0)
+    + (id.evolved ? 7919 : 0);
+  const pickVariant = (arr: string[], multiplier: number, offset: number): string =>
+    arr[Math.abs(variantSeed * multiplier + offset) % arr.length]!;
   const elementColor = ELEMENT_EFFECT_COLORS[id.element] || 0xffe066;
   let fxColor = elementColor;
   if (typeof id.color === 'number') {
@@ -3292,26 +3317,26 @@ function getCharacterMotionProfile(input: any): CharacterMotionProfile {
     name: id.name,
     family: fam.label,
     signatureMotion: pick(fam.signatures, 1, 0),
-    flavor: pick(fam.flavors, 1, 0),
+    flavor: pickVariant(fam.flavors, 17, famIdx),
     flavorAmp: 0.78 + ((seed * 29) % 45) / 100,
     flavorFreq: 1 + ((seed * 17) % 5),
     spinDir: seed % 2 === 0 ? 1 : -1,
-    armStyle: pick(CHARACTER_MOTION_ARM_STYLES, 2, 1),
-    idleStyle: pick(fam.idles, 2, 1),
+    armStyle: pickVariant(CHARACTER_MOTION_ARM_STYLES, 37, 1),
+    idleStyle: pickVariant(fam.idles, 29, famIdx * 2 + 1),
     idleSpeed: 0.75 + ((seed * 23) % 70) / 100,
     idleAmp: 0.7 + ((seed * 31) % 60) / 100,
     idlePhase: ((seed * 37) % 628) / 100,
-    hitStyle: pick(CHARACTER_MOTION_HIT_STYLES, 3, 2),
+    hitStyle: pickVariant(CHARACTER_MOTION_HIT_STYLES, 43, 2),
     hitAmp: 0.7 + ((seed * 41) % 60) / 100,
-    defendStyle: pick(CHARACTER_MOTION_DEFEND_STYLES, 2, 0),
-    supportStyle: pick(CHARACTER_MOTION_SUPPORT_STYLES, 3, 1),
-    fxShape: pick(fam.fxShapes, 2, 0),
-    fxPattern: pick(fam.fxPatterns, 3, 1),
+    defendStyle: pickVariant(CHARACTER_MOTION_DEFEND_STYLES, 47, 0),
+    supportStyle: pickVariant(CHARACTER_MOTION_SUPPORT_STYLES, 53, 1),
+    fxShape: pickVariant(fam.fxShapes, 59, 0),
+    fxPattern: pickVariant(fam.fxPatterns, 61, 1),
     fxColor,
     fxCountMult: 0.75 + ((seed * 13) % 60) / 100,
     fxSpeed: 0.8 + ((seed * 19) % 50) / 100,
     fxSpin: (seed % 2 === 0 ? 1 : -1) * (0.6 + ((seed * 7) % 40) / 100),
-    boltShape: pick(CHARACTER_MOTION_BOLT_SHAPES, 2, 1),
+    boltShape: pickVariant(CHARACTER_MOTION_BOLT_SHAPES, 67, 1),
     boltArc: 0.12 + ((seed * 11) % 35) / 100,
     slashAngle: (((seed * 43) % 180) / 180) * Math.PI - Math.PI / 2,
     swingSharp: false,
@@ -5898,6 +5923,19 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   const battleAtUltimate = (window as any).battleState;
   const style = cfg.style;
   const color = cfg.color;
+  // 2026/12/13 点検: 同じ必殺武器(fist/sword等)でも、軌跡の色・召喚の粒・
+  // 振りの角度はキャラのプロファイルで変える。武器そのものの色と命中時刻は不変。
+  const ultProfile: any = (() => {
+    try { return typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null; }
+    catch (e) { return null; }
+  })();
+  const arcColor = (() => {
+    if (!ultProfile || typeof ultProfile.fxColor !== 'number') return color;
+    const mixed = new THREE.Color(color);
+    mixed.lerp(new THREE.Color(ultProfile.fxColor), 0.45);
+    return mixed.getHex();
+  })();
+  const ultAngleOffset = ultProfile && typeof ultProfile.slashAngle === 'number' ? ultProfile.slashAngle * 0.12 : 0;
 
   const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
   const forwardZ = (dir.z || 0) < 0 ? -1 : 1;
@@ -5950,13 +5988,13 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     // 2026/12/11 追加: 叩きつけの軌跡。縦の弧を振りの後ろに残し、槌の振りが読めるようにする。
     // 弧の面は正面カメラから帯として読めるよう少し傾ける(真横向きだと線になって見えない)。
     const arcGeo = new THREE.RingGeometry(0.4, 1.05, 24, 1, -0.4, 2.4);
-    const arcMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    const arcMat = new THREE.MeshBasicMaterial({ color: arcColor, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     smashArc = new THREE.Mesh(arcGeo, arcMat);
     smashArc.rotation.y = Math.PI / 2 - 0.55;
     smashArc.scale.setScalar(weaponScale);
     markBattleTransient(smashArc);
     battleScene.add(smashArc);
-    const trailMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    const trailMat = new THREE.MeshBasicMaterial({ color: arcColor, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     smashArcTrail = new THREE.Mesh(arcGeo, trailMat);
     smashArcTrail.rotation.y = Math.PI / 2 - 0.55;
     smashArcTrail.scale.setScalar(weaponScale);
@@ -5967,12 +6005,12 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     // 2026/12/10 変更(必殺の刃の読み取り改善): 弧を太く・広くし、後ろに薄い残像の弧を重ねて
     // 振りの軌跡そのものが読めるようにする。必殺の回転中でも軌跡が残って刃の動きが伝わる。
     const arcGeo = new THREE.RingGeometry(0.46, 0.9, 24, 1, -0.5, 2.6);
-    const arcMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    const arcMat = new THREE.MeshBasicMaterial({ color: arcColor, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     slashArc = new THREE.Mesh(arcGeo, arcMat);
     slashArc.scale.setScalar(weaponScale);
     markBattleTransient(slashArc);
     battleScene.add(slashArc);
-    const trailMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    const trailMat = new THREE.MeshBasicMaterial({ color: arcColor, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     slashArcTrail = new THREE.Mesh(arcGeo, trailMat);
     slashArcTrail.scale.setScalar(weaponScale);
     markBattleTransient(slashArcTrail);
@@ -5980,7 +6018,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   }
 
   // 召喚のきらめき
-  spawnElementEffect(mesh, 'light', { offsetY: 0.5 });
+  spawnElementEffect(mesh, 'light', { offsetY: 0.5, sourceMesh: mesh, fxProfile: ultProfile });
 
   const duration = getAttackMotionDuration(style, isEnemyAttacker);
   const strikeAt = getAttackMotionStrikeDelay(style, isEnemyAttacker) / duration;
@@ -6005,14 +6043,14 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり振りかぶり、最後に一気に振り抜く
         group.scale.setScalar(weaponScale * (1 + impactPulse));
-        group.rotation.z = sideSign * (0.95 - tp * 2.2);
+        group.rotation.z = sideSign * (0.95 - tp * 2.2) + ultAngleOffset;
         group.rotation.y = -sideSign * 0.22;
         group.rotation.x = -0.12;
         group.position.set(anchor.x - sideSign * tp * 0.28, anchor.y + Math.sin(tp * Math.PI) * 0.12, anchor.z + forwardZ * tp * 0.35);
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp); // 振り抜いた後は減速しながら収まる
-        group.rotation.z = sideSign * (-1.25 + tp * 0.35);
+        group.rotation.z = sideSign * (-1.25 + tp * 0.35) + ultAngleOffset;
         group.rotation.y = -sideSign * 0.22;
         group.rotation.x = -0.12;
         // loop53: 着弾で高さが0→+0.05跳んでいた。山で寄せて終わりは従来どおり0
@@ -6539,7 +6577,23 @@ function removeBreathMuzzleGlow(a: any): void {
 
 function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetModels: BattleObject3DLike[], perTargetMs: number = 280, dir: { x?: number; z?: number } = { x: 0, z: 1 }): void {
   if (!mesh || !targetModels || targetModels.length === 0) return;
-  const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
+  const elementColor = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
+  // 2026/12/13 点検: breath を使うボスが複数いるため、色・太さ・揺れ・先端の形は
+  // キャラのプロファイルで変える。薙ぎ払いの速さと当たる順番は変えない。
+  const breathProfile: any = (() => {
+    try { return typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null; }
+    catch (e) { return null; }
+  })();
+  const color = (() => {
+    if (!breathProfile || typeof breathProfile.fxColor !== 'number') return elementColor;
+    const mixed = new THREE.Color(elementColor);
+    mixed.lerp(new THREE.Color(breathProfile.fxColor), 0.42);
+    return mixed.getHex();
+  })();
+  const beamWidth = breathProfile && typeof breathProfile.fxCountMult === 'number'
+    ? Math.max(0.82, Math.min(1.22, breathProfile.fxCountMult)) : 1;
+  const wobbleFreq = breathProfile && typeof breathProfile.flavorFreq === 'number' ? 0.03 + breathProfile.flavorFreq * 0.006 : 0.045;
+  const wobbleDir = breathProfile && breathProfile.spinDir === -1 ? -1 : 1;
 
   // 発射口(口元。龍は頭の骨の位置、他は従来どおり体の中心・高さ1.05)
   const muzzle = breathMuzzlePosition(mesh, dir, true);
@@ -6567,20 +6621,28 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
 
   // ビーム本体(芯の白 + 属性色の外側)。向きと長さを毎フレーム変える。
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1, 10, 1, true), coreMat);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * beamWidth, 0.16 * beamWidth, 1, 10, 1, true), coreMat);
   core.position.y = 0.5;
   core.scale.y = 0.0001;
   group.add(core);
 
   const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-  const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.55, 1, 12, 1, true), outerMat);
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * beamWidth, 0.55 * beamWidth, 1, 12, 1, true), outerMat);
   outer.position.y = 0.5;
   outer.scale.y = 0.0001;
   group.add(outer);
 
   // 先端の光球(ビームの先っぽ)。グループの先端に付けて一緒に動く。
   const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), headMat);
+  const headShape = breathProfile && typeof breathProfile.fxShape === 'string' ? breathProfile.fxShape : 'sphere';
+  const headGeo = headShape === 'octa' ? new THREE.OctahedronGeometry(0.28)
+    : headShape === 'tetra' ? new THREE.TetrahedronGeometry(0.3)
+    : headShape === 'cone' ? new THREE.ConeGeometry(0.24, 0.48, 8)
+    : headShape === 'torus' ? new THREE.TorusGeometry(0.22, 0.09, 8, 16)
+    : headShape === 'box' ? new THREE.BoxGeometry(0.36, 0.36, 0.36)
+    : headShape === 'cylinder' ? new THREE.CylinderGeometry(0.18, 0.18, 0.42, 10)
+    : new THREE.SphereGeometry(0.22, 12, 10);
+  const head = new THREE.Mesh(headGeo, headMat);
   head.position.y = 0.0001;
   group.add(head);
   const headGlowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 });
@@ -6611,7 +6673,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
     const len = Math.max(0.5, Math.hypot(dx, dy, dz));
     const dirVec = new THREE.Vector3(dx / len, dy / len, dz / len);
     group.quaternion.setFromUnitVectors(upAxis, dirVec);
-    const wobble = 1 + Math.sin(battleNow() * 0.045) * 0.12;
+    const wobble = 1 + Math.sin(battleNow() * wobbleFreq * wobbleDir) * 0.12;
     core.scale.set(wobble, len, wobble);
     outer.scale.set(0.9 + Math.sin(battleNow() * 0.03) * 0.15, len, 0.9 + Math.sin(battleNow() * 0.03) * 0.15);
     head.position.y = len;

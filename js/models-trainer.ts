@@ -1583,48 +1583,45 @@ function buildMukimukiManNPC() {
 
 /**
  * スイートポテト (どうぐやの売り子NPC)
- * 2026/12/13 可愛さ最優先で作り直し: 2〜2.5頭身・首なし・丸い大福型。
- * 装飾はリボンと葉の2つだけに整理し、焼き芋らしさは明るいパステル紫の皮と
- * 中身色の手足で出す。割れ目・バター・蜜・湯気は付けない。
- * 目は低めで離して大きく、口は約1.5倍のω形、頬は目の真下内側。
- * 同日62点評価の優先4点を修正: エプロンは小さく丸い前掛けに、手は外側に出して
- * ぷっくりと、頭は一回り大きくして体との境目を丸く繋ぎ、斜め向きでも目・頬が
- * 輪郭からはみ出さないよう顔パーツを頭の曲面に沿わせた。
- * 同日40点評価を受けて再修正: 前掛けは肩ひもつきの小さいポシェットを腰の横へ、
- * 影色は明るいピンクで白飛びを抑え、首と腕のつなぎ目をなじませて輪郭線をそろえ、
- * 双葉を1.5倍・リボンも大きくしてシルエットで分かる特徴にした。
+ * 2026/12/13 「ふたば デザイン案」の正面イラストに合わせて作り直し:
+ * 頭と胴をひと続きのなめらかな洋梨型にし、首の切れ目をなくした。
+ * 大きい双葉、丸い輪2つと結び目のリボン、平たいポシェット(フタと黄色い
+ * 留め具、肩ひもは背中まで回す)、明るいピンクで影もくすませない。
+ * 輪郭線は濃い紫で全部のパーツにそろえる。装飾は葉とリボンの2つだけ。
+ * 横と後ろは正面と同じ丸さで自然に作る。装備してもこの姿のまま。
  */
 function buildSweetPotatoNPC() {
   const g = new THREE.Group();
 
-  // マットで柔らかい質感 (明るいパステル紫の皮 + 中身色の手足)
-  const skin        = new THREE.MeshStandardMaterial({ color: 0xa86fb4, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0xb06aa8, emissiveIntensity: 0.16 });
-  const flesh       = new THREE.MeshStandardMaterial({ color: 0xffe3a3, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xd9a84e, emissiveIntensity: 0.14 });
-  const blush       = new THREE.MeshBasicMaterial({ color: 0xff9eb8, transparent: true, opacity: 0.85 });
-  const leaf        = new THREE.MeshStandardMaterial({ color: 0x7ed37a, flatShading: false, roughness: 0.85, metalness: 0.0 });
-  const stem        = new THREE.MeshStandardMaterial({ color: 0x57a34c, flatShading: false, roughness: 0.9 });
-  const apron       = new THREE.MeshStandardMaterial({ color: 0xfff8ec, flatShading: false, roughness: 0.95, metalness: 0.0 });
-  const apronPocket = new THREE.MeshStandardMaterial({ color: 0xffc2d4, flatShading: false, roughness: 0.95 });
-  const ribbon      = new THREE.MeshStandardMaterial({ color: 0xf2607e, flatShading: false, roughness: 0.8,  metalness: 0.0 });
-  const apronTrim   = new THREE.MeshStandardMaterial({ color: 0xf2607e, flatShading: false, roughness: 0.85 });
+  // 明るいピンク。自己発光もピンクに寄せて影側がくすんだ紫にならないようにする
+  const skin        = new THREE.MeshStandardMaterial({ color: 0xff7fbe, flatShading: false, roughness: 0.92, metalness: 0.0, emissive: 0xff7fb5, emissiveIntensity: 0.08 });
+  const flesh       = new THREE.MeshStandardMaterial({ color: 0xffd97a, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe8a83e, emissiveIntensity: 0.12 });
+  const blush       = new THREE.MeshBasicMaterial({ color: 0xff8fb3, transparent: true, opacity: 0.9 });
+  const leaf        = new THREE.MeshStandardMaterial({ color: 0x7ede6a, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0x4da653, emissiveIntensity: 0.08 });
+  const stem        = new THREE.MeshStandardMaterial({ color: 0x4da653, flatShading: false, roughness: 0.9 });
+  const bagCream    = new THREE.MeshStandardMaterial({ color: 0xfff1cf, flatShading: false, roughness: 0.95, metalness: 0.0 });
+  const ribbon      = new THREE.MeshStandardMaterial({ color: 0xf75c7c, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: 0xd13a5c, emissiveIntensity: 0.12 });
+  const ribbonKnot  = new THREE.MeshStandardMaterial({ color: 0xff7d9c, flatShading: false, roughness: 0.8,  metalness: 0.0 });
+  const clasp       = new THREE.MeshStandardMaterial({ color: 0xffc93c, flatShading: false, roughness: 0.6,  metalness: 0.0, emissive: 0xd99a1e, emissiveIntensity: 0.15 });
   const shadowMat   = new THREE.MeshBasicMaterial({ color: 0x2a1a2e, transparent: true, opacity: 0.35, depthWrite: false });
 
   // 足元のソフトシャドウ (接地感)
-  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.4, 48), shadowMat);
+  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 48), shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
   g.add(shadowMesh);
-  const shadowCore = new THREE.Mesh(new THREE.CircleGeometry(0.26, 48),
+  const shadowCore = new THREE.Mesh(new THREE.CircleGeometry(0.27, 48),
     new THREE.MeshBasicMaterial({ color: 0x1c1020, transparent: true, opacity: 0.28, depthWrite: false }));
   shadowCore.rotation.x = -Math.PI / 2;
   shadowCore.position.set(0, 0.02, 0.02);
   g.add(shadowCore);
 
-  // 輪郭線 (裏面だけ表示する少し大きい複製。共通仕上げの自動輪郭と二重にならないよう目印を付ける)
-  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x5a3555, side: THREE.BackSide, depthWrite: false, toneMapped: false });
-  const addRoundOutline = (mesh: any, scale = 1.035) => {
+  // 輪郭線 (濃い紫。裏面だけ表示する少し大きい複製で、全部のパーツにそろえる。
+  // 共通仕上げの自動輪郭と二重にならないよう目印を付ける)
+  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x6e2a5e, side: THREE.BackSide, depthWrite: false, toneMapped: false });
+  const addRoundOutline = (mesh: any, scale = 1.04, scaleY = 0) => {
     const outline = new THREE.Mesh(mesh.geometry, outlineMat);
-    outline.scale.setScalar(scale);
+    outline.scale.set(scale, scaleY || scale, scale);
     outline.userData.characterOutline = true;
     outline.renderOrder = -1;
     mesh.userData.skipCharacterPolish = true;
@@ -1632,81 +1629,90 @@ function buildSweetPotatoNPC() {
     return outline;
   };
 
-  // 1. 胴体 (下が広く上がすぼまる洋梨型の大福。雪だるま型を避けてシルエットに特徴を出す)
-  const torsoProfile: any[] = [];
-  [[0.01, -0.42], [0.16, -0.41], [0.3, -0.37], [0.4, -0.28], [0.45, -0.14], [0.46, 0.02], [0.43, 0.18], [0.36, 0.32], [0.24, 0.42], [0.01, 0.47]]
-    .forEach(([x, y]) => torsoProfile.push(new THREE.Vector2(x, y)));
-  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 40), skin);
-  torso.scale.set(1.02, 1, 0.92);
-  torso.position.y = 0.44; torso.castShadow = true;
-  addRoundOutline(torso, 1.03);
-  g.add(torso);
-  // 首のつなぎ目 (頭と胴体の境目をなじませる中継ぎ。輪郭線は付けず切れ目を見せない)
-  const neckBlend = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24), skin);
-  neckBlend.scale.set(1.18, 0.58, 0.98);
-  neckBlend.position.y = 0.74;
-  neckBlend.userData.skipCharacterPolish = true;
-  g.add(neckBlend);
+  // 1. 体 (頭と胴をひと続きのなめらかな形に。上が大きな頭、真ん中で少しすぼまり、
+  //    下は広く開く洋梨型。首の切れ目は作らない)
+  const bodyCurve = new THREE.SplineCurve([
+    [0.01, 0.07], [0.3, 0.07], [0.44, 0.1], [0.5, 0.18], [0.52, 0.32], [0.5, 0.48],
+    [0.44, 0.62], [0.385, 0.72], [0.385, 0.8], [0.42, 0.92], [0.44, 1.04], [0.43, 1.16],
+    [0.385, 1.27], [0.29, 1.36], [0.15, 1.41], [0.01, 1.43],
+  ].map(([x, y]) => new THREE.Vector2(x, y)));
+  const bodyProfile = bodyCurve.getPoints(72).map((p: any) => new THREE.Vector2(Math.max(0.001, p.x), p.y));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(bodyProfile, 48), skin);
+  body.scale.set(1, 1, 0.88);
+  body.castShadow = true;
+  addRoundOutline(body, 1.03, 1.016);
+  g.add(body);
 
-  // 2. ポシェット (肩ひもつきの小さい鞄を腰の横へ。主役を食わない大きさで、輪郭線もそろえる)
+  // 2. ポシェット (平たい鞄を腰の横へ。フタと黄色い留め具つき。
+  //    肩ひもは斜めがけで背中まで回す)
   const strapCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.27, 0.74, 0.24),
-    new THREE.Vector3(-0.1, 0.58, 0.4),
-    new THREE.Vector3(0.12, 0.45, 0.42),
-    new THREE.Vector3(0.3, 0.38, 0.34),
-  ]);
-  const strap = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 32, 0.03, 14, false), apronTrim);
-  addRoundOutline(strap, 1.12);
+    new THREE.Vector3(-0.33, 0.79, 0.17),
+    new THREE.Vector3(-0.1, 0.63, 0.4),
+    new THREE.Vector3(0.18, 0.51, 0.41),
+    new THREE.Vector3(0.4, 0.45, 0.27),
+    new THREE.Vector3(0.5, 0.48, -0.04),
+    new THREE.Vector3(0.42, 0.52, -0.27),
+    new THREE.Vector3(0.15, 0.6, -0.4),
+    new THREE.Vector3(-0.15, 0.7, -0.36),
+    new THREE.Vector3(-0.34, 0.79, -0.18),
+    new THREE.Vector3(-0.4, 0.82, 0.0),
+  ], true);
+  const strapOutline = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 72, 0.037, 14, true), outlineMat);
+  strapOutline.userData.characterOutline = true;
+  strapOutline.renderOrder = -1;
+  g.add(strapOutline);
+  const strap = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 72, 0.028, 14, true), ribbon);
+  strap.userData.skipCharacterPolish = true;
   g.add(strap);
+
   const pochette = new THREE.Group();
-  pochette.position.set(0.38, 0.27, 0.22);
-  pochette.rotation.y = -0.45;
-  pochette.rotation.z = -0.06;
+  pochette.position.set(0.38, 0.34, 0.37);
+  pochette.rotation.y = -0.35;
+  pochette.rotation.z = -0.05;
   g.add(pochette);
-  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.15, 32, 24), apronPocket);
-  bag.scale.set(1.15, 0.82, 0.5);
+  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.145, 36, 26), bagCream);
+  bag.scale.set(1.3, 0.9, 0.42);
   bag.castShadow = true;
-  addRoundOutline(bag, 1.05);
+  addRoundOutline(bag, 1.055);
   pochette.add(bag);
-  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), apronTrim);
-  flap.scale.set(1.02, 0.55, 0.5);
-  flap.position.set(0, 0.055, 0.018);
-  addRoundOutline(flap, 1.05);
+  const flap = new THREE.Mesh(new THREE.SphereGeometry(0.142, 36, 26), ribbon);
+  flap.scale.set(1.24, 0.58, 0.44);
+  flap.position.set(0, 0.058, 0.014);
+  addRoundOutline(flap, 1.055);
   pochette.add(flap);
-  const button = new THREE.Mesh(new THREE.SphereGeometry(0.028, 16, 12), apron);
+  const button = new THREE.Mesh(new THREE.SphereGeometry(0.03, 18, 14), clasp);
   button.scale.set(1, 1, 0.6);
-  button.position.set(0, 0.01, 0.082);
-  addRoundOutline(button, 1.1);
+  button.position.set(0, 0.005, 0.07);
+  addRoundOutline(button, 1.12);
   pochette.add(button);
 
-  // 3. 足 (小さく丸く、中身色)
-  const legL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 28, 20), flesh);
-  legL.scale.set(1.1, 0.75, 1.25);
-  legL.position.set(-0.16, 0.07, 0.08); addRoundOutline(legL, 1.07); g.add(legL);
-  const legR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 28, 20), flesh);
-  legR.scale.set(1.1, 0.75, 1.25);
-  legR.position.set(0.16, 0.07, 0.08); addRoundOutline(legR, 1.07); g.add(legR);
+  // 3. 足 (黄色く平たい楕円。体の下に半分埋めて、すき間や破片を出さない)
+  const makeLeg = (side: number) => {
+    const leg = new THREE.Mesh(new THREE.SphereGeometry(0.09, 32, 22), flesh);
+    leg.scale.set(1.3, 0.55, 1.15);
+    leg.position.set(side * 0.18, 0.045, 0.15);
+    addRoundOutline(leg, 1.08);
+    g.add(leg);
+    return leg;
+  };
+  const legL = makeLeg(-1);
+  const legR = makeLeg(1);
 
-  // 4. 腕 (短い涙型。体の側面やや下から外側へ自然に下げ、手はぷっくり見せる)
+  // 4. 腕 (短い涙型。付け根を体の広がりに深く埋めて、黄色い手だけ外へ出す)
   const armProfile: any[] = [];
-  [[0.001, -0.17], [0.045, -0.165], [0.075, -0.14], [0.092, -0.1], [0.098, -0.05], [0.096, 0.0], [0.088, 0.05], [0.07, 0.1], [0.045, 0.145], [0.001, 0.17]]
+  [[0.001, -0.17], [0.05, -0.165], [0.08, -0.14], [0.095, -0.1], [0.1, -0.05], [0.098, 0.0], [0.092, 0.05], [0.08, 0.1], [0.06, 0.145], [0.001, 0.17]]
     .forEach(([x, y]) => armProfile.push(new THREE.Vector2(x, y)));
   const armGeo = new THREE.LatheGeometry(armProfile, 36);
   const makeArm = (side: number) => {
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.12, 28, 20), skin);
-    shoulder.scale.set(0.9, 1.05, 0.95);
-    shoulder.position.set(side * 0.39, 0.55, 0.04);
-    shoulder.userData.skipCharacterPolish = true;
-    g.add(shoulder);
     const arm = new THREE.Mesh(armGeo, skin);
-    arm.position.set(side * 0.46, 0.5, 0.05);
+    arm.position.set(side * 0.46, 0.52, 0.03);
     arm.rotation.z = side * 0.4;
     arm.castShadow = true;
-    addRoundOutline(arm, 1.06);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 28, 20), flesh);
+    addRoundOutline(arm, 1.07);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 32, 22), flesh);
     hand.scale.set(1.05, 0.95, 1.05);
     hand.position.set(0, -0.175, 0.02);
-    addRoundOutline(hand, 1.07);
+    addRoundOutline(hand, 1.08);
     arm.add(hand);
     g.add(arm);
     return arm;
@@ -1714,28 +1720,23 @@ function buildSweetPotatoNPC() {
   const armL = makeArm(-1);
   const armR = makeArm(1);
 
-  // 5. 頭部グループ (首元 y=0.57 起点。一回り大きい頭を胴体へ深く重ね、境目を丸く繋いで首なしに)
+  // 5. 頭部グループ (すぼまり y=0.82 を軸に、顔と装飾だけを少し傾けられる形。
+  //    体そのものはひと続きなので、傾けても首の切れ目は出ない)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.57, 0);
+  headGroup.position.set(0, 0.82, 0);
   g.add(headGroup);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.41, 40, 30), skin);
-  head.scale.set(1.06, 0.96, 0.96);
-  head.position.y = 0.45; head.castShadow = true; head.receiveShadow = false;
-  addRoundOutline(head, 1.032);
-  headGroup.add(head);
-
-  // 頬 (目の真下内側。平らな円盤ではなく頭に埋まる楕円にして斜めでも輪郭からはみ出さない)
-  [-0.175, 0.175].forEach(ex => {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.08, 24, 18), blush);
-    cheek.scale.set(1.2, 0.8, 0.45);
-    cheek.position.set(ex, 0.245, 0.28);
-    cheek.rotation.y = ex < 0 ? -0.3 : 0.3;
-    cheek.rotation.x = 0.35;
+  // ほっぺ (目の下外側。頭に埋まる楕円にして斜めでも輪郭からはみ出さない)
+  [-0.27, 0.27].forEach(cx => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 28, 20), blush);
+    cheek.scale.set(1.25, 0.75, 0.4);
+    cheek.position.set(cx, 0.06, 0.26);
+    cheek.rotation.y = cx < 0 ? -0.42 : 0.42;
+    cheek.rotation.x = 0.3;
     headGroup.add(cheek);
   });
 
-  // 目 (低めで離して大きく) + 閉じ目 (同じ位置・幅のにっこりアーチ)
+  // 目 (離れて低めに大きく、まつ毛つき) + 閉じ目 (同じ位置・幅のにっこりアーチ)
   const openEyesGroup = new THREE.Group();
   const blinkEyesGroup = new THREE.Group();
   blinkEyesGroup.visible = false;
@@ -1745,44 +1746,49 @@ function buildSweetPotatoNPC() {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  [-0.175, 0.175].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.098, 28, 22), eyeMat);
-    eye.scale.set(1, 1.18, 0.55);
-    eye.position.set(ex, 0.38, 0.345);
-    eye.rotation.y = ex < 0 ? -0.18 : 0.18;
+  [-0.19, 0.19].forEach(ex => {
+    const side = ex < 0 ? -1 : 1;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.098, 32, 24), eyeMat);
+    eye.scale.set(1, 1.2, 0.52);
+    eye.position.set(ex, 0.2, 0.33);
+    eye.rotation.y = side * 0.2;
     openEyesGroup.add(eye);
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), highlightMat);
-    hl1.position.set(ex + 0.03, 0.425, 0.4);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), highlightMat);
+    hl1.scale.set(1, 1, 0.5);
+    hl1.position.set(ex + 0.032, 0.248, 0.372);
     openEyesGroup.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), highlightMat);
-    hl2.position.set(ex - 0.026, 0.335, 0.404);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), highlightMat);
+    hl2.scale.set(1, 1, 0.5);
+    hl2.position.set(ex - 0.028, 0.152, 0.376);
     openEyesGroup.add(hl2);
-    const lash = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.055, 8), eyeMat);
-    lash.position.set(ex + (ex < 0 ? -0.085 : 0.085), 0.47, 0.33);
-    lash.rotation.z = ex < 0 ? 0.9 : -0.9;
+    // まつ毛 (目の外上から斜め上へ1本)
+    const lash = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.1, 10), eyeMat);
+    lash.position.set(ex + side * 0.105, 0.315, 0.295);
+    lash.rotation.z = side * -1.05;
+    lash.rotation.y = side * 0.35;
     openEyesGroup.add(lash);
 
     const blinkArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.068, 0.02, 10, 16, Math.PI),
+      new THREE.TorusGeometry(0.07, 0.02, 10, 18, Math.PI),
       eyeMat
     );
-    blinkArc.position.set(ex, 0.36, 0.365);
+    blinkArc.position.set(ex, 0.185, 0.35);
     blinkArc.rotation.z = Math.PI;
-    blinkArc.rotation.y = ex < 0 ? -0.18 : 0.18;
+    blinkArc.rotation.y = side * 0.2;
     blinkEyesGroup.add(blinkArc);
   });
 
-  // 口 (約1.5倍のω形。2つの小さな∪を並べる)
+  // 口 (ω形。2つの小さな∪を並べる。ほっぺより少し上、すぼまりより上)
   const mouth = new THREE.Group();
   const mouthMat = new THREE.MeshBasicMaterial({ color: 0x8a4a3a });
   [-0.043, 0.043].forEach(mx => {
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.014, 10, 16, Math.PI), mouthMat);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.014, 10, 18, Math.PI), mouthMat);
     arc.position.set(mx, 0, 0);
     arc.rotation.z = Math.PI;
     mouth.add(arc);
   });
-  mouth.position.set(0, 0.26, 0.34);
-  mouth.rotation.x = 0.18;
+  mouth.position.set(0, 0.1, 0.355);
+  mouth.rotation.x = 0.15;
   headGroup.add(mouth);
 
   // 装飾は葉とリボンの2つだけ。装備してもこの姿のままにする
@@ -1790,50 +1796,50 @@ function buildSweetPotatoNPC() {
   signatureHead.userData.isSignatureHeadwear = true;
   headGroup.add(signatureHead);
 
-  // 葉 (芽吹きの2枚。1.5倍にしてシルエットで分かる特徴に)
-  const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.034, 0.15, 16), stem);
-  stemMesh.position.set(0.05, 0.85, -0.06);
-  stemMesh.rotation.z = -0.2;
-  addRoundOutline(stemMesh, 1.08);
+  // 双葉 (大きく、両端のとがった葉2枚と茎)
+  const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.2, 16), stem);
+  stemMesh.position.set(0.04, 0.68, -0.02);
+  stemMesh.rotation.z = -0.08;
+  addRoundOutline(stemMesh, 1.1);
   signatureHead.add(stemMesh);
-  [[-0.07, 0.99, -0.55], [0.19, 1.02, 0.55]].forEach(([x, y, rz]) => {
-    const leafMesh = new THREE.Mesh(new THREE.SphereGeometry(0.128, 28, 20), leaf);
-    leafMesh.scale.set(1.3, 0.78, 0.36);
-    leafMesh.position.set(x!, y!, -0.06);
+  const leafProfile: any[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    leafProfile.push(new THREE.Vector2(Math.max(0.001, 0.105 * Math.pow(Math.sin(Math.PI * t), 0.75)), -0.22 + 0.44 * t));
+  }
+  const leafGeo = new THREE.LatheGeometry(leafProfile, 28);
+  [[-0.18, 0.82, 1.18], [0.26, 0.84, -1.18]].forEach(([x, y, rz]) => {
+    const leafMesh = new THREE.Mesh(leafGeo, leaf);
+    leafMesh.scale.set(1, 1, 0.32);
+    leafMesh.position.set(x!, y!, -0.02);
     leafMesh.rotation.z = rz!;
-    leafMesh.rotation.x = -0.25;
-    addRoundOutline(leafMesh, 1.045);
+    leafMesh.rotation.x = -0.18;
+    addRoundOutline(leafMesh, 1.05);
     signatureHead.add(leafMesh);
   });
 
-  // リボン (頭の横に少し大きく。中央結び目 + 羽根 + 垂れ足。輪郭線もそろえる)
-  const ribbonCenter = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 16), ribbon);
-  ribbonCenter.position.set(-0.37, 0.68, 0.2);
-  addRoundOutline(ribbonCenter, 1.07);
-  signatureHead.add(ribbonCenter);
+  // リボン (丸い輪2つと結び目。頭の左上に斜めに付ける)
+  const ribbonGroup = new THREE.Group();
+  ribbonGroup.position.set(-0.31, 0.55, 0.23);
+  ribbonGroup.rotation.set(-0.15, -0.38, 0.18);
+  signatureHead.add(ribbonGroup);
   [-1, 1].forEach(side => {
-    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 24), ribbon);
-    wing.position.set(-0.37 + side * 0.105, 0.68, 0.2);
-    wing.rotation.z = side * 1.0;
-    addRoundOutline(wing, 1.06);
-    signatureHead.add(wing);
+    const loop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 32, 22), ribbon);
+    loop.scale.set(1.28, 0.88, 0.45);
+    loop.position.set(side * 0.098, 0.008, 0);
+    loop.rotation.z = side * 0.22;
+    addRoundOutline(loop, 1.07);
+    ribbonGroup.add(loop);
   });
-  const ribbonTailL = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.034, 0.14, 16), ribbon);
-  ribbonTailL.position.set(-0.405, 0.56, 0.18);
-  ribbonTailL.rotation.z = 0.35;
-  ribbonTailL.rotation.x = 0.15;
-  addRoundOutline(ribbonTailL, 1.08);
-  signatureHead.add(ribbonTailL);
-  const ribbonTailR = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.034, 0.14, 16), ribbon);
-  ribbonTailR.position.set(-0.325, 0.56, 0.18);
-  ribbonTailR.rotation.z = -0.3;
-  ribbonTailR.rotation.x = 0.15;
-  addRoundOutline(ribbonTailR, 1.08);
-  signatureHead.add(ribbonTailR);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.047, 24, 18), ribbonKnot);
+  knot.scale.set(1, 1, 0.62);
+  knot.position.set(0, 0, 0.028);
+  addRoundOutline(knot, 1.1);
+  ribbonGroup.add(knot);
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
   g.userData.headGroup = headGroup;
-  g.userData.head      = head;
+  g.userData.head      = body;
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
@@ -1843,7 +1849,7 @@ function buildSweetPotatoNPC() {
   g.userData.mouth     = mouth;
   g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
-  for (const o of signatureHead.children) o.userData.isSignatureHeadwear = true; signatureHead.userData.isSignatureHeadwear = true;
+  signatureHead.traverse((o: any) => { o.userData.isSignatureHeadwear = true; });
   // 2026/12/13 追加: スイートポテトは装備しても見た目に反映しない。
   // 葉とリボンを含むもともとの姿のままにする(数値と効果は不変)。
   g.userData.equipmentVisualsDisabled = true;

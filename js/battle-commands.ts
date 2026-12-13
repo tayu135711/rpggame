@@ -717,11 +717,13 @@ function renderSkillPanel(): void {
   const skill = skillPanelSkillOverride || getFighterSkillInfo(activeFighter);
   if (!skill) return;
   // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎの名前とMPを出す。
-  const mimicRec = skill.mimic ? ((battleState as any)?.lastAllySkill as { skill: SkillDef; fighterName: string } | undefined) : undefined;
+  const mimicRec = skill.mimic ? ((battleState as any)?.lastEnemySkill as { skill: SkillDef; enemyName: string } | undefined) : undefined;
   const mpCost = skill.mimic ? (mimicRec ? (mimicRec.skill.mpCost || 0) : 0) : (skill.mpCost || 0);
-  const notEnoughMp = skill.mimic ? (!mimicRec || (activeFighter.mp || 0) < mpCost) : (activeFighter.mp || 0) < mpCost;
+  // まねるは一番遅く行動するので、選択時点で記録が無くても選べる
+  // (敵がこのターンにとくぎを使えばそれをまねる。MP不足は実行時に不発)。
+  const notEnoughMp = skill.mimic ? false : (activeFighter.mp || 0) < mpCost;
   const mimicNote = skill.mimic
-    ? (mimicRec ? ` いま まねられる技：${mimicRec.skill.name}（MP${mpCost}）` : ' まねる もとが ない')
+    ? (mimicRec ? ` 一番おそく行動して 敵の技をまねる。いま まねられる技：${mimicRec.skill.name}（MP${mpCost}）` : ' 一番おそく行動して 敵の技をまねる（敵がとくぎを使えば それをまねる）')
     : '';
   // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは協力では使えない表示にする。
   // 2026/12/11 修正(夜間点検): 栄養満タン・この戦闘で使用済みのときも、実行時の
@@ -801,20 +803,18 @@ if (btnSkillUse) {
     const skill = skillPanelSkillOverride || getFighterSkillInfo(fighter);
     if (!skill) return;
     // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎのMPと対象仕様で判定する。
-    const mimicRec = skill.mimic ? ((battleState as any)?.lastAllySkill as { skill: SkillDef; fighterName: string } | undefined) : undefined;
-    const effectiveSkill: SkillDef | null = skill.mimic ? (mimicRec ? mimicRec.skill : null) : skill;
-    if (!effectiveSkill) {
-      log(`<span style="color:var(--red);">まねる もとが ない！</span>`);
-      return;
-    }
-    const mpCost = (effectiveSkill && effectiveSkill.mpCost) || 0;
+    // まねるは一番遅く行動し、敵のターンの技をまねる。選択時点では
+    // 記録が無くても積める(実行時に記録が無ければ不発・MP消費なし)。
+    const mimicRec = skill.mimic ? ((battleState as any)?.lastEnemySkill as { skill: SkillDef; enemyName: string } | undefined) : undefined;
+    const effectiveSkill: SkillDef | null = skill.mimic ? (mimicRec ? mimicRec.skill : skill) : skill;
+    const mpCost = skill.mimic ? 0 : ((effectiveSkill && effectiveSkill.mpCost) || 0);
     if ((fighter.mp || 0) < mpCost) {
       log(`<span style="color:var(--red);">MPが たりない！ （のこり${Math.floor(fighter.mp || 0)}/ひつよう${mpCost}）</span>`);
       return;
     }
     const override = skillPanelSkillOverride;
     if (skillPanel) skillPanel.style.display = 'none';
-    if (effectiveSkill.target === 'single' && effectiveSkill.targetKind) {
+    if (!skill.mimic && effectiveSkill.target === 'single' && effectiveSkill.targetKind) {
       // 対象選択へ進むときは上書きを残しておく(「もどる」で同じ技のパネルに戻るため)。
       // まねるのときは候補の絞り込みだけまねた技で行い、実行はまねる技のまま渡す。
       openSkillTargetSelect(fighter, effectiveSkill, override || undefined);
@@ -825,6 +825,7 @@ if (btnSkillUse) {
     const lockedTarget = snapshotCommandTarget();
     queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget), {
       coopIntent: coopIntentFor('skill', coopTargetRefForEnemy(lockedTarget)),
+      actLast: !!skill.mimic,
     });
   });
 }
@@ -1423,7 +1424,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/12/11 追加(キャラ強さ調整): まねる。実行時点の直前の味方とくぎを
   // そのまま実行する (MPはまねた技のコスト、モーションもまねた技のもの)。
   if (skill.mimic) {
-    const rec = (battleState as any)?.lastAllySkill as { skill: SkillDef; fighterName: string } | undefined;
+    const rec = (battleState as any)?.lastEnemySkill as { skill: SkillDef; enemyName: string } | undefined;
     if (!rec || !rec.skill) {
       if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
       log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は まねる もとが ない！</span>`);
@@ -1435,7 +1436,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       log(`<span style="color:var(--red);">MPが たりない！ （のこり${Math.floor(fighter.mp || 0)}/ひつよう${recorded.mpCost || 0}）</span>`);
       return;
     }
-    log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fighter.name)} は ${escapeHtml(rec.fighterName)} の ${escapeHtml(recorded.name)} を まねた！</span>`);
+    log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fighter.name)} は ${escapeHtml(rec.enemyName)} の ${escapeHtml(recorded.name)} を まねた！</span>`);
     // 2026/12/11 追加(新とくぎ3案): まねるの合図(短い構えと音)をまねた技の前に重ねる
     const mimicModel = (typeof window.findModelFor === 'function') ? window.findModelFor(fighter) : null;
     if (mimicModel && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(mimicModel);

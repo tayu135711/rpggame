@@ -2515,13 +2515,13 @@ function battlePresentationGuard(label: string, fn: () => void): void {
   try { fn(); } catch (err) { console.error(`[battle] ${label} に失敗(進行は継続)`, err); }
 }
 
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string } } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
   let speed = fighter.spd || 10;
   battlePresentationGuard('行動順の速さ計算', () => { speed = getSpd(fighter); });
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed, run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent });
+  pendingActions.push({ fighter, speed, run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent, actLast: !!opts.actLast } as any);
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -3621,6 +3621,9 @@ async function resolveRound(): Promise<void> {
     window.isPreemptiveStrike = false;
   }
 
+  // 2026/12/13 追加(まねる仕様変更): まねるは必ず一番遅く行動する
+  // (敵のターンを見てからまねるため。先制・★5足より後)。
+  nonDefendActions.forEach(a => { if ((a as any).actLast) a.speed = -9999; });
   const allActions = [...nonDefendActions, ...enemyActions].sort((a, b) => b.speed - a.speed);
   pendingActions = [];
   // 戻る操作のための queuedFighters スタックをリセットする（ラウンド実行後は不要）
@@ -4520,10 +4523,11 @@ function dragonMitigate(target: Fighter, dmg: number): number {
  */
 async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<boolean> {
   const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
-  const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3 });
+  const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3, mimicCd: 1 });
   if (st.breathCd > 0) st.breathCd--;
   if (st.bindCd > 0) st.bindCd--;
   if (st.defCd > 0) st.defCd--;
+  if ((st.mimicCd || 0) > 0) st.mimicCd--;
   const awakened = !!(e as any).dragonAwakened;
 
   // 覚醒「飴の逆鱗」: HP1/3以下で一度だけ。攻撃×1.25＋咆哮間隔短縮、復活なし
@@ -4541,6 +4545,65 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
 
   const allyBuffed = alive.some((f: Fighter) => ((f as any).atkBuffTurns || 0) > 0 || ((f.defBuffTurns ?? 0) > 0 && (f.defBuffMult ?? 1) < 1));
   const roll = Math.random();
+
+  // 2026/12/13 追加(ドラゴンのまねる): 味方が直前に使った攻撃とくぎをまねて返す。
+  // 記録は既存の lastAllySkill(必殺・復活・ため攻撃は記録されない)。
+  // 威力はまねた技の dmgMult を龍の攻撃力で再現する。かばうは貫通する
+  // (全体技をまねた場合もかばうで集まらない)。クールダウン3ターン・発動40%。
+  const mimicRec = (battleState as any)?.lastAllySkill as { skill: any; fighterName: string } | undefined;
+  if ((st.mimicCd || 0) <= 0 && mimicRec && mimicRec.skill && mimicRec.skill.role === 'attack'
+      && (mimicRec.skill.dmgMult || mimicRec.skill.aoe) && Math.random() < 0.4) {
+    st.mimicCd = 3;
+    const mSkill = mimicRec.skill;
+    logAction(e.type.name, `まねる「${mSkill.name}」`, mSkill.aoe ? 'みんな' : 'みかた1人');
+    log(`<span style="color:var(--red); font-weight:bold;">飴の大龍が ${escapeHtml(mimicRec.fighterName)} の「${escapeHtml(mSkill.name)}」を まねて返した！</span>`);
+    if (typeof window.triggerAttackMotion === 'function') {
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, mSkill.motion || 'breath', { element: mSkill.effectElement || 'fire', bossUltimate: false });
+    }
+    await wait(800);
+    if (!battleState) return true;
+    const mimicTargets: Fighter[] = mSkill.aoe ? alive.filter((t: Fighter) => t.hp > 0)
+      : [alive[Math.floor(Math.random() * alive.length)]].filter((t): t is Fighter => !!t);
+    // かばう通用: 全体技をまねた場合も、かばう役が他の味方の分を集めて受ける。
+    const mimicCoverer = alive.find((f: Fighter) => ((f as any).coverTurns || 0) > 0 && f.hp > 0) || null;
+    let mimicCoverExtra = 0;
+    for (const t of mimicTargets) {
+      if (t.hp <= 0) continue;
+      let dmg = dragonMitigate(t, dragonBaseDamage(e, (mSkill.dmgMult || 1) * (mSkill.aoe ? 0.8 : 1)));
+      if (mimicCoverer && t !== mimicCoverer) {
+        if (mSkill.aoe) { mimicCoverExtra += Math.round(dmg * (((mimicCoverer as any).coverMult as number) || 0.7)); continue; }
+        log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(mimicCoverer.name)} が ${escapeHtml(t.name)} を かばった！</span>`);
+        dmg = Math.round(dmg * (((mimicCoverer as any).coverMult as number) || 0.7));
+        const ct = mimicCoverer;
+        ct.hp = Math.max(0, ct.hp - dmg);
+        const cm = findModelFor(ct);
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, cm, true, '', ct.name, ct.hp <= 0);
+        if (ct.hp <= 0) log(`${escapeHtml(ct.name)} は たおれた！`);
+        await wait(220);
+        continue;
+      }
+      t.hp = Math.max(0, t.hp - dmg);
+      const tm = findModelFor(t);
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, tm, true, '', t.name, t.hp <= 0);
+      if (t.hp <= 0) {
+        log(`${escapeHtml(t.name)} は たおれた！`);
+        if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(tm);
+      }
+      await wait(220);
+    }
+    if (mimicCoverer && mimicCoverExtra > 0 && mimicCoverer.hp > 0) {
+      log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(mimicCoverer.name)} が みんなを かばった！</span>`);
+      mimicCoverer.hp = Math.max(0, mimicCoverer.hp - mimicCoverExtra);
+      const cm = findModelFor(mimicCoverer);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(mimicCoverExtra, true, false, 'ally', false, cm, true, '', mimicCoverer.name, mimicCoverer.hp <= 0);
+      if (mimicCoverer.hp <= 0) log(`${escapeHtml(mimicCoverer.name)} は たおれた！`);
+    }
+    updateHpBar();
+    await wait(420);
+    maybeChargeBossUltimate(e);
+    return true;
+  }
 
   // 崩しの咆哮「飴の亀裂」: 全体ぼうぎょダウン(既存defDown、被ダメージ×1.3、2ターン)
   if (st.defCd <= 0 && roll < (allyBuffed ? 0.55 : 0.3)) {
@@ -4820,6 +4883,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 挑発側が受ける (挑発が優先)。全体攻撃 (ボス必殺) と継続ダメージは対象外。
   let coverApplied = false;
   let coveredFrom: Fighter | null = null;
+  // 2026/12/13 訂正: かばうはドラゴン・ストーンゴーレムどちらにも通用する
+  // (かばう貫通はなし。全体2000も通常攻撃もかばうで集まる)。
   if (taunting.length === 0) {
     const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== target);
     if (coverer) {
@@ -4850,6 +4915,11 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     ? (hpRatio <= 0.5 ? BOSS_SKILL_CHANCE_LOW_HP : BOSS_SKILL_CHANCE) : 0.3;
   let skill = (followUpMult === null && !isAngry && Math.random() < skillChance && window.ELEMENT_SKILLS && e.type)
     ? window.ELEMENT_SKILLS[enemyElement] : null;
+  // 2026/12/13 追加(まねる仕様変更): 敵が使ったとくぎを記録する。
+  // まねるは一番遅く行動し、この記録(敵のターン)をまねる。
+  if (skill && battleState) {
+    (battleState as any).lastEnemySkill = { skill: { ...skill }, enemyName: e.type.name };
+  }
   // のしかかり(体当たり)もここで抽選する(確率 0.45 は従来通り。後ろのダメージ計算で使う)。
   const useBodySlam = followUpMult === null && !isAngry && !isDragonBossEnemy(e) && e.type.bodySlam && Math.random() < 0.45;
   // 2026/12/08 追加(ボス複数回攻撃): 追撃の合図

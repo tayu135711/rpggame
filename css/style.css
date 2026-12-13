@@ -5140,7 +5140,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
    直前のセリフを隠さず、その下に問いかけと選択肢ボタンを積む。ボタンは .btn の
    min-height:44px をそのまま使い、スマホ横持ちでも押しやすい大きさを保つ。 */
 #dialogue-box.choice-open {
-  max-height: calc(100dvh - 48px);
+  /* 2026/12/13 実機指摘: 選択肢は画面中央のダイアログに見えないよう、画面下の会話ボックス内に収める */
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-height: min(46dvh, calc(100dvh - 48px));
   overflow-y: auto;
 }
 #dialogue-choice-area {
@@ -5162,7 +5164,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 #dialogue-choice-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 .dialogue-choice-btn {

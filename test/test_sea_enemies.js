@@ -377,7 +377,7 @@ check('敵船はセーブに残らない (保存状態に敵船が無い)',
   !/getSailingSaveState[\s\S]{0,400}EnemyShip/.test(sailing));
 // 大きな強敵船と気配の演出 (2026/12/07 追加)
 check('大船の船体は通常より大きく作られる',
-  /buildSailEnemyShipMesh\(big = false\)/.test(sailing) && /g\.scale\.setScalar\(1\.55\)/.test(sailing));
+  /buildSailEnemyShipMesh\(big = false\)/.test(sailing) && /g\.scale\.setScalar\(1\.68\)/.test(sailing));
 // 2026/12/10 変更(敵船の表示名): 先頭敵の名前から海賊団風の船名へ。「でかい船・」は維持
 check('大船のラベルは「でかい船」と出る', /でかい船・\$\{name\}/.test(sailing) && sailing.includes('sailEnemyShipLabelText'));
 check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, now, bx, bz\)/.test(sailing));

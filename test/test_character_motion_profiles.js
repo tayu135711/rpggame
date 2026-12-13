@@ -398,7 +398,8 @@ partModel.userData = {};
 const parts = api.registerMotionParts(partModel);
 const roles = parts.map(p => p.role);
 check('横の部品と上の部品がパーツとして登録される', roles.includes('sideR') && roles.includes('top'), roles.join(','));
-check('目(顔の飾り)はパーツにしない', !parts.some(p => p.node === eyeMesh || (p.node.children && p.node.children.includes(eyeMesh))));
+check('目(顔の飾り)は単独パーツにしない', !parts.some(p => p.node === eyeMesh));
+check('帽子(top)より下の目は巻き込まれない', !parts.some(p => p.node.children && p.node.children.includes(eyeMesh)));
 check('3拍子: 構えで引き、発動で振り抜き、終わりに戻る',
   api.motionPartSwing(0.2, 0.55) < -0.5 && api.motionPartSwing(0.62, 0.55) > 0.5 && api.motionPartSwing(1, 0.55) === 0 && api.motionPartSwing(0, 0.55) === 0);
 const sidePart = parts.find(p => p.role === 'sideR');
@@ -409,6 +410,37 @@ api.applyMotionParts(partModel, 0.3, 0.55, 'bolt', prof);
 check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形)', sidePart.node.rotation.x < sidePart.baseX - 0.4, String(sidePart.node.rotation.x));
 api.resetMotionParts(partModel);
 check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
+
+// 2026/12/13 修正: 頭が高い位置にあるモデル(キーンとひめ型)でも目が頭と一緒に動く
+{
+  const tall = new THREE.Group();
+  const dress = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.85, 10), new THREE.MeshBasicMaterial());
+  dress.position.y = 0.45; tall.add(dress);
+  const torsoM = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), new THREE.MeshBasicMaterial());
+  torsoM.position.y = 1.65; tall.add(torsoM);
+  const headM = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), new THREE.MeshBasicMaterial());
+  headM.position.y = 2.0; tall.add(headM);
+  const eyes = [-0.09, 0.09].map(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial());
+    eye.position.set(ex, 2.0, 0.2); tall.add(eye); return eye;
+  });
+  const gem = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial());
+  gem.position.set(0, 1.6, 0.27); tall.add(gem);
+  tall.userData = {};
+  const tallParts = api.registerMotionParts(tall);
+  check('高い頭の目も単独パーツにならない', !tallParts.some(p => eyes.includes(p.node)), tallParts.map(p => p.role).join(','));
+  const topPart = tallParts.find(p => p.role === 'top');
+  check('高い頭の目は頭のピボットに付く', !!topPart && eyes.every(e => topPart.node.children.includes(e)));
+  check('胸の宝石は頭に巻き込まれない', !!topPart && !topPart.node.children.includes(gem));
+  // 頭が振れても目と頭の相対位置が保たれる
+  const relBefore = eyes.map(e => { const v = new THREE.Vector3(); e.getWorldPosition(v); const h = new THREE.Vector3(); headM.getWorldPosition(h); return v.sub(h).length(); });
+  api.applyMotionParts(tall, 0.62, 0.55, 'normal', prof);
+  tall.updateMatrixWorld(true);
+  const relAfter = eyes.map(e => { const v = new THREE.Vector3(); e.getWorldPosition(v); const h = new THREE.Vector3(); headM.getWorldPosition(h); return v.sub(h).length(); });
+  check('攻撃中も目と頭の距離が変わらない(ずれない)',
+    relBefore.every((d, i) => Math.abs(d - relAfter[i]) < 0.001), relBefore.join(',') + ' -> ' + relAfter.join(','));
+  api.resetMotionParts(tall);
+}
 
 // 2026/12/10 試作(sharp): 溜め・加速・伸び・余韻の強化と、拍の区切り不変
 console.log('\n[試作] sharp代表キャラ');

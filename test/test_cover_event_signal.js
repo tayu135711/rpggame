@@ -79,7 +79,7 @@ function check(label, ok, detail) {
       `events=${bossHits(evs).map((e) => `${e.kind}:${e.targetRef}`).join(' | ')}`);
   }
 
-  // 全体攻撃(大技): かばい自体が発生せず合図も載らない
+  // 全体攻撃(大技): かばうで全部1人に集まる(2026/12/13仕様変更)
   {
     const st = coopSetup([cf('まもられる'), cf('かばう側')], 'easy');
     st.fighters[1].coverTurns = 2;
@@ -88,9 +88,9 @@ function check(label, ok, detail) {
     st.chargeTurns = 0;
     const evs = api.coopResolveTurn(st, { 0: { action: 'guard' }, 1: { action: 'guard' } });
     const big = bossHits(evs).filter((e) => e.amount);
-    check('全体攻撃ではかばいが発生しない(全員が自分の分を受ける)', st.fighters[0].hp < 1000 && st.fighters[1].hp < 1000,
+    check('全体攻撃はかばう1人に集まり、他の味方は無傷', st.fighters[0].hp === 1000 && st.fighters[1].hp < 1000,
       `hp=${st.fighters.map((f) => f.hp).join(',')} big=${big.length}`);
-    check('全体攻撃のイベントに合図は載らない', big.every((e) => e.coverRef === undefined && e.coveredRef === undefined));
+    check('全体攻撃の集約イベントに合図が載る', big.some((e) => e.coverRef !== undefined || e.coveredRef !== undefined));
   }
 
   // 挑発中はかばいが発生しない(現行判定の維持)ため合図も載らない

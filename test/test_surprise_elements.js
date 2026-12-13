@@ -535,7 +535,11 @@ console.log('-- 壁ミミック(飛び出し・抜け道) --');
   setPlayer(m.x, m.z);
   update(0.016);
   check('壁ミミック: 近づくと板チョコが飛び出す', chocoBarCalls.length === 1);
-  check('壁ミミック: 飛び出したらすぐ戦闘になる', encounterCalls.length >= 1 && encounterCalls[0].type && encounterCalls[0].type.name === '板チョコ');
+  // 2026/12/13 変更: 飛び出しても即戦闘にはならず、逃げ切れない速さで追ってくる
+  check('壁ミミック: 飛び出してもすぐ戦闘にならない', encounterCalls.length === 0);
+  check('壁ミミック: 板チョコが追跡状態で出る',
+    enemies.length === 1 && enemies[0].chaseEvent === true
+    && enemies[0].chaseEventSpeed > 4.8 * 1.45 && typeof enemies[0].chaseStartAt === 'number');
   check('壁ミミック: 飛び出すときに板チョコだと分かるトーストが出る', toasts.some((t) => t.includes('板チョコ')));
   check('壁ミミック: 飛び出す音が鳴る', sfxCalls.includes('surprisePop'));
   check('壁ミミック: 飛び出した後は popped になる', debug().wallMimics[0].popped === true);

@@ -30,7 +30,11 @@ const GRILL_RADIUS = extractNumber(s7Src, 'STAGE7_GRILL_ATTRACT_RADIUS');
 const GRILL_MAX = extractNumber(s7Src, 'STAGE7_GRILL_ATTRACT_MAX');
 const GRILL_CHASE = extractNumber(s7Src, 'STAGE7_GRILL_CHASE_SPEED');
 const GRILL_RELEASE = extractNumber(s7Src, 'STAGE7_GRILL_RELEASE_SECONDS');
-const CHASE_EVENT_SPEED = extractNumber(mainSrc, 'CHASE_EVENT_SPEED');
+// 2026/12/13 変更: 壁ミミックだけ chaseEventSpeed で速くするため、既定値(寄せた敵・亡霊用)を読む
+const CHASE_EVENT_SPEED = (() => {
+  const m = mainSrc.match(/chaseEventSpeed === 'number'\) \? e\.chaseEventSpeed : ([0-9.]+)/);
+  return m ? parseFloat(m[1]) : extractNumber(mainSrc, 'CHASE_EVENT_SPEED');
+})();
 const POP_PERIOD = extractNumber(s7Src, 'STAGE7_POPCORN_PERIOD');
 const POP_AT = extractNumber(s7Src, 'STAGE7_POPCORN_POP_AT');
 const FLAME_PERIOD = extractNumber(s7Src, 'STAGE7_FLAME_PERIOD');

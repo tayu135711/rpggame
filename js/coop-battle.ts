@@ -156,7 +156,7 @@ const COOP_MINI_TYPES: Record<string, any> = {
     skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
     build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 280,
-    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.95, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '95%の確率で てき1体の こうげきりょくを 下げる。30%の確率で どくにすることもできる' },
+    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.95, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '95%の確率で てき1体の こうげきりょくを 下げる。どくにすることもできる' },
     build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 300,
     skillProfile: { role: 'buff', name: 'ひえひえバリア', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'water', motion: 'buff', desc: 'みかた全員を 3ターン守る' },
@@ -828,7 +828,11 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         ? 1.2 + (1 - hpRatio) * 1.8
         : (opts?.chargeFire ? (skill.chargeMult || 1.2) : (skill.dmgMult || 1.2));
       const base = Math.round(f.atk * atkMult * mult * rand(0.9, 1.2));
-      const critChance = (skill.critChance || 0) + (((f.critBuffTurns || 0) > 0) ? (f.critBuffPct || 0) : 0);
+      // 2026/12/13 変更(確率表示の合計表示): 表示と同じ calcCritRateTotal で
+      // 合計する (協力は従来どおり上限なし=1.0扱い、料理ボーナスも無し)
+      const critChance = (typeof calcCritRateTotal === 'function')
+        ? calcCritRateTotal(((f.critBuffTurns || 0) > 0) ? (f.critBuffPct || 0) : 0, skill.critChance || 0, 1)
+        : (skill.critChance || 0) + (((f.critBuffTurns || 0) > 0) ? (f.critBuffPct || 0) : 0);
       const crit = critChance > 0 && Math.random() < critChance;
       const dmg = crit ? Math.round(base * 1.5) : base;
       let hitMinionIdx = -1;

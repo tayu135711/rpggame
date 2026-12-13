@@ -1538,7 +1538,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'たい焼き忍者':       { role: 'attack', name: '背水の一閃', desperate: true, mpCost: 8, effectElement: 'fire', motion: 'slash', desc: '自分のHPが 低いほど 威力が上がる一撃' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
-  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 長く下げる。35%の確率で おこらせることもある' },
+  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 長く下げる。おこらせることもある' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+状態異常解除で単体回復系と差別化(状態異常解除は役割の穴)。
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.4, cleanse: 'target', target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、状態異常も治す' },
@@ -1569,7 +1569,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
   // 2026/12/11 変更(キャラ強さ調整): すばやさダウンを併せ、静かな大祈り(長期・強力)と差別化。
-  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。40%の確率で どくにすることもできる' },
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。どくにすることもできる' },
   'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.3, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。30%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
@@ -1579,7 +1579,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+ぼうぎょアップ小で単体回復系と差別化。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.4, defBuffMult: 0.85, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、2ターン守る' },
   'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを 4ターン上げる' },
-  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 4ターン下げる。30%の確率で どくにすることもできる' },
+  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 4ターン下げる。どくにすることもできる' },
   'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
   // 2026/12/11 追加(キャラ強さ調整): 属性技共有の通常種への専用とくぎ(付随効果・MP・倍率で差別化)。
   'シャーベットの精':   { role: 'heal', name: 'シャーベットシャワー', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
@@ -1594,7 +1594,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'キャンディツイスト': { role: 'attack', name: 'キャンディツイスト', dmgMult: 1.15, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'spin', confuseChance: 0.2, confuseTurns: 2, desc: 'てき全員に こうげき。20%の確率で こんらんさせることもある' },
   '干し柿ゴーレム':     { role: 'buff', name: '干し柿の守り', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
   '期限切れ卵兵':       { role: 'buff', name: '卵兵の号令', defBuffMult: 0.7, atkBuffMult: 1.1, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
-  '期限切れおべんとう兵': { role: 'debuff', name: '期限切れのにおい', spdDebuffMult: 0.7, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'dark', motion: 'debuff', confuseChance: 0.2, confuseTurns: 2, desc: '85%の確率で てき全員の すばやさを 3ターン下げる。20%の確率で こんらんさせることもある' },
+  '期限切れおべんとう兵': { role: 'debuff', name: '期限切れのにおい', spdDebuffMult: 0.7, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'dark', motion: 'debuff', confuseChance: 0.2, confuseTurns: 2, desc: '85%の確率で てき全員の すばやさを 3ターン下げる。こんらんさせることもある' },
   // 2026/12/11 追加(キャラ強さ調整): 栄養を増やすとくぎ(ユーザー案)。1戦闘にパーティ全体で1回まで。
   '麹の精':             { role: 'buff', name: '発酵のめぐみ', nutritionGain: 1, mpCost: 14, effectElement: 'nature', motion: 'buff', desc: '栄養を 1つ増やす（1戦闘に 1回まで）' },
   // 2026/12/11 追加(キャラ強さ調整): 全員復活の絞り込み(マカロンの精は軽い全員復活へ)。
@@ -1932,11 +1932,31 @@ function rollUltimateBind(randomFn?: () => number): boolean {
  * 変換元で、パネル側は数字を自前で持たない。
  * - main: 足止め・攻撃力ダウンの付与 (hitRate)。100% は「必中」と出す
  *   (95% の技と一目で見分けられるため)。
- * - 状態異常 (こんらん・おこり・にらみ・どく) は個別の確率を出す。
- * - 会心 (critChance) は技による上乗せぶんを「会心+30%」と出す。
+ * - 状態異常 (こんらん・おこり・にらみ・どく) は、命中判定 (hitRate) を
+ *   通ってから付与抽選になるため、実効確率 (hitRate × 付与確率) を出す
+ *   (2026/12/13 修正・実機指摘: 別々に出すと合計が分からなかった)。
+ * - 会心 (critChance) は上乗せぶんだけではなく、通常分 (会心バフ・料理
+ *   ボーナス等。opts.critBaseRate で渡す) と合わせた合計を
+ *   「会心率 45%（通常15%＋30%）」と出す (2026/12/13 修正・実機指摘:
+ *   「会心+30%」だけでは合計で何%になるか分からなかった)。上限は判定と
+ *   同じ calcCritRateTotal で切り、上限にかかったらその旨も出す。
  * - 全体技で対象ごとに判定するものは perTarget=true (「対象ごとに」)。
  * opts で対象ごとの判定かどうかを上書きできる (対戦は targetMode で決まるため)。
  */
+
+/**
+ * 会心率の上限と合計の計算 (2026/12/13 追加・確率表示の合計表示)。
+ * 通常戦闘・アリーナの判定 (fighterCritChance 等) と表示の両方がここを
+ * 使うため、上限や足し算が表示と判定で食い違わない。対戦 (上限1.0) と
+ * 協力 (上限なし=1.0扱い) は capRate を渡して同じ計算を使う。
+ * 通常分 (baseRate) は会心バフ・料理ボーナス・素の会心率の合計で、
+ * 技による上乗せ (skillRate) を足して上限で切る。
+ */
+const CRIT_RATE_CAP = 0.9;
+function calcCritRateTotal(baseRate: number, skillRate: number, capRate?: number): number {
+  const cap = (typeof capRate === 'number') ? capRate : CRIT_RATE_CAP;
+  return Math.max(0, Math.min(cap, (baseRate || 0) + (skillRate || 0)));
+}
 interface SkillProcEntry {
   kind: 'main' | 'confuse' | 'anger' | 'glare' | 'poison' | 'crit' | 'bind' | 'sleep';
   label: string;
@@ -1945,12 +1965,27 @@ interface SkillProcEntry {
 }
 
 function skillProcPct(rate: number): number {
-  return Math.round(rate * 100);
+  // 0.95×0.3=28.5% のような実効確率が浮動小数点の誤差で28%に
+  // ならないよう、ごく小さい値を足してから丸める
+  return Math.round(rate * 100 + 1e-9);
+}
+
+interface SkillProcOpts {
+  mainPerTarget?: boolean;
+  statusPerTarget?: boolean;
+  // 会心の通常分 (会心バフ・料理ボーナス・素の会心率)。未指定は0
+  critBaseRate?: number;
+  // 会心率の上限。未指定は通常戦闘と同じ CRIT_RATE_CAP (対戦・協力は1)
+  critCapRate?: number;
+  // 状態異常が命中判定を通ってから付くか。未指定は true (通常・対戦・
+  // 協力のデバフ役)。協力の攻撃役だけ状態異常が命中判定を通らないため
+  // false を渡す (coop-battle.ts の coopApplyBossStatuses の呼び出し)
+  statusHitGate?: boolean;
 }
 
 function getSkillProcEntries(
   skill: SkillDef | null | undefined,
-  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+  opts?: SkillProcOpts,
 ): SkillProcEntry[] {
   if (!skill) return [];
   const entries: SkillProcEntry[] = [];
@@ -1978,21 +2013,34 @@ function getSkillProcEntries(
     { kind: 'poison', word: 'どく', rate: skill.poisonChance },
     { kind: 'poison', word: 'やけど', rate: skill.burnChance },
   ];
+  // 状態異常は命中判定 (hitRate) を通ってから付与抽選になるため、
+  // 表示は実効確率 (hitRate × 付与確率) にする。hitRate が1 (必中) の
+  // 技は従来どおり付与確率そのままになる。
+  const statusHitRate = (opts && opts.statusHitGate === false)
+    ? 1
+    : ((typeof skill.hitRate === 'number') ? skill.hitRate : 1);
   statusDefs.forEach((def) => {
     if (typeof def.rate === 'number' && def.rate > 0) {
+      const effectiveRate = statusHitRate * def.rate;
       entries.push({
         kind: def.kind,
-        label: `${def.word} ${skillProcPct(def.rate)}%`,
-        pct: skillProcPct(def.rate),
+        label: `${def.word} ${skillProcPct(effectiveRate)}%`,
+        pct: skillProcPct(effectiveRate),
         perTarget: statusPerTarget,
       });
     }
   });
   if (typeof skill.critChance === 'number' && skill.critChance > 0) {
+    // 上乗せぶんだけではなく、通常分と合わせた合計と内訳を出す。
+    // 合計は判定と同じ calcCritRateTotal (上限で切る) から作る。
+    const baseRate = (opts && typeof opts.critBaseRate === 'number') ? opts.critBaseRate : 0;
+    const capRate = (opts && typeof opts.critCapRate === 'number') ? opts.critCapRate : CRIT_RATE_CAP;
+    const totalRate = calcCritRateTotal(baseRate, skill.critChance, capRate);
+    const cappedNote = (baseRate + skill.critChance > capRate) ? `・上限${skillProcPct(capRate)}%` : '';
     entries.push({
       kind: 'crit',
-      label: `会心+${skillProcPct(skill.critChance)}%`,
-      pct: skillProcPct(skill.critChance),
+      label: `会心率 ${skillProcPct(totalRate)}%（通常${skillProcPct(baseRate)}%＋${skillProcPct(skill.critChance)}%${cappedNote}）`,
+      pct: skillProcPct(totalRate),
       perTarget: false,
     });
   }
@@ -2012,7 +2060,7 @@ function formatSkillProcEntry(entry: SkillProcEntry): string {
 
 function formatSkillProcLabel(
   skill: SkillDef | null | undefined,
-  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+  opts?: SkillProcOpts,
 ): string {
   return getSkillProcEntries(skill, opts).map(formatSkillProcEntry).join('');
 }
@@ -2055,9 +2103,11 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
   } else if (effect === 'crit') {
     const rate = (typeof typeRef.allyCritChance === 'number') ? typeRef.allyCritChance
       : (typeof typeRef.critChance === 'number') ? typeRef.critChance : 0.4;
+    // 必殺の会心は対象ごとにこの確率そのもので判定する (バフ・料理の
+    // 上乗せは無い) ため、この%がそのまま合計になる
     entries.push({
       kind: 'crit',
-      label: `会心 ${skillProcPct(rate)}%`,
+      label: `会心率 ${skillProcPct(rate)}%`,
       pct: skillProcPct(rate),
       perTarget: true,
     });
@@ -3973,6 +4023,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).rollUltimateBind = rollUltimateBind;
 (window as any).ULTIMATE_DEBUFF_CHANCE = ULTIMATE_DEBUFF_CHANCE;
 (window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
+(window as any).CRIT_RATE_CAP = CRIT_RATE_CAP;
+(window as any).calcCritRateTotal = calcCritRateTotal;
 (window as any).getSkillProcEntries = getSkillProcEntries;
 (window as any).formatSkillProcLabel = formatSkillProcLabel;
 (window as any).getUltimateProcEntries = getUltimateProcEntries;

@@ -1,4 +1,5 @@
 // 確率で効く技の確率%表示の実画面確認 (2026/12/11 ユーザー要望)
+// 2026/12/13 更新: 会心は合計+内訳、状態異常は実効確率の表示に合わせた
 // 使い方: npm run build のあと node scripts/verify-skill-proc-display.mjs [before|after]
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -35,9 +36,9 @@ function buildSave() {
     equips: { '頭': null, '服': null, '足': null },
   });
   base.party = [
-    mk('ぶどう妖精トリオ', 20, false),   // ぶどうミスト 【95%】【こんらん 35%】
-    mk('カニロード', 30, false),         // 必殺 【対象ごとに 50%】+ 選択リスト
-    mk('まぐろ一太刀', 25, true),        // 大トロいっせん 【にらみ 25%】【会心+30%】
+    mk('ぎょうざ忍者', 20, false),       // にんにく煙幕・大 【対象ごとに 85%】【どく 対象ごとに 34%】(85%×40%)
+    mk('カニロード', 30, false),         // 必殺 【会心率 対象ごとに 50%】+ 選択リスト
+    mk('まぐろ一太刀', 25, true),        // 大トロいっせん 【にらみ 25%】【会心率 30%（通常0%＋30%）】
   ];
   base.trainer = { ...base.trainer, hp: 200, maxHp: 200, atk: 30, level: 20, mp: 50, maxMp: 50 };
   // 島の初回会話 (タケオの案内・出迎え等) で撮影が止まらないよう既読フラグを立てる
@@ -336,6 +337,7 @@ try {
 
   const scenarios = [
     { viewport: { width: 1280, height: 720 }, tag: 'pc' },
+    { viewport: { width: 740, height: 360 }, tag: 'phone740' },
     { viewport: { width: 844, height: 390 }, tag: 'phone844' },
     { viewport: { width: 915, height: 412 }, tag: 'phone915' },
   ];
@@ -352,11 +354,11 @@ try {
     await ensureIsland(sc.viewport);
     const st = await startBattleWait();
     check(`${sc.tag}: 戦闘コマンドまで到達`, st === 'ready', String(st));
-    // allies: [主人公, ぶどう妖精トリオ, カニロード, まぐろ一太刀(進化)]
+    // allies: [主人公, ぎょうざ忍者, カニロード, まぐろ一太刀(進化)]
     const cases = [
-      { ally: 'ぶどう妖精トリオ', file: 'grape-mist', expect: '【95%】【こんらん 35%】', listExpect: null },
-      { ally: 'カニロード', file: 'crab-ultimate', expect: '【会心 対象ごとに 40%】', listExpect: '【会心 対象ごとに 40%】' },
-      { ally: '本まぐろ一太刀', file: 'maguro-evolved', expect: '【にらみ 25%】【会心+30%】', listExpect: null },
+      { ally: 'ぎょうざ忍者', file: 'gyoza-smoke', expect: '【対象ごとに 85%】【どく 対象ごとに 34%】', listExpect: null },
+      { ally: 'カニロード', file: 'crab-ultimate', expect: '【会心率 対象ごとに 50%】', listExpect: '【会心率 対象ごとに 50%】' },
+      { ally: '本まぐろ一太刀', file: 'maguro-evolved', expect: '【にらみ 25%】【会心率 30%（通常0%＋30%）】', listExpect: null },
     ];
     for (const c of cases) {
       const m = await openPanelFor(c.ally);

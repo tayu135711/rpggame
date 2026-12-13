@@ -904,9 +904,9 @@ test('必殺技のバリエーション(dw): 1種類につき最大2体、10種�
   // 2026/12/03 修正(dw): 旧ルール「debuff は1体まで」→「1種類につき最大2体」に変更。
   // 海の精霊と高野豆腐将軍の2体が debuff を使う。debuff だけの特別扱いをやめ、全種類を同じ条件で見る。
   Object.entries(counts).forEach(([eff, n]) => {
-    // 2026/12/13: 裏ボス ストーンゴーレムの guardUp だけ3体まで許容
-    const cap = eff === 'guardUp' ? 3 : 2;
-    assert.ok(n <= cap, `${eff}は最大${cap}体まで(実際: ${n}体)`);
+    // 2026/12/13: 裏ボス(龍のburn/ゴーレムのguardUp)だけ3体まで許容
+    const limit = (eff === 'burn' || eff === 'guardUp') ? 3 : 2;
+    assert.ok(n <= limit, `${eff}は最大${limit}体まで(実際: ${n}体)`);
   });
   const distinctUsed = new Set(effects);
   assert.ok(distinctUsed.size >= 10, `10種類以上の効果が使われていること(実際: ${distinctUsed.size}種類)`);
@@ -2708,7 +2708,7 @@ test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖�
     assert(maze.includes('isBossReward: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す');
     assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みなら false、ボス宝箱は再戦でも出す');
     assert(maze.includes('isFirstClearReward'), 'ボス宝箱は初回かどうかを持つ (初回=証のみ)');
-    assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : null, true) !== false;"), '通常ボスは spawnChest の結果で宝箱の有無を決める');
+    assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true) !== false;"), '通常ボス・裏ボス(ゴーレム/龍)は spawnChest の結果で宝箱の有無を決める(裏ボスは専用IDで初回判定を分ける)');
     assert(!/window\.spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(cmds), '出たかどうかを見ずに chestSpawned=true にしない');
   });
   test('EXボス: 宝箱IDはEXボスごとに別で、出なかったときは祭壇へ戻す(宝箱待ちにしない)', () => {

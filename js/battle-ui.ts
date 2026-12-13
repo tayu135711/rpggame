@@ -1688,10 +1688,13 @@ function startBattle(enemy: BattleEnemy): void {
     const isExBoss = stageNo === 10 && !!(enemy as any).isExBoss;
     const exLines = (isExBoss && typeof window.getExBossIntroLines === 'function')
       ? window.getExBossIntroLines((enemy as any).exIdx) : null;
-    // 2026/12/13追加: 裏ボス ストーンゴーレムはステージ12ボスとは別の登場セリフ
+    // 2026/12/13追加: 裏ボス(ストーンゴーレム/飴の大龍)は各ステージボスとは別の登場セリフ
     const isGolemBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム');
-    const lines = (isGolemBoss && typeof (window as any).getGolemIntroLines === 'function'
+    const isDragonBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
+    const lines = ((isGolemBoss && typeof (window as any).getGolemIntroLines === 'function'
       ? (window as any).getGolemIntroLines() : null)
+      || (isDragonBoss && typeof (window as any).getDragonIntroLines === 'function'
+        ? (window as any).getDragonIntroLines() : null))
       || window.getBossIntroLines(stageNo) || exLines;
     if (lines && lines.length && typeof window.showDialogueOnce === 'function') {
       pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
@@ -1713,7 +1716,7 @@ function startBattle(enemy: BattleEnemy): void {
         // 仲間が大きな会話窓で汎用の一言を言う演出)は、流れを止めるため取り除いた。
         // 残すのはボス自身の登場演出・叫び・物語の会話だけ。
         const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 104);
-        const introFlag = isGolemBoss ? 'seenGolemIntro'
+        const introFlag = isGolemBoss ? 'seenGolemIntro' : isDragonBoss ? 'seenDragonIntro'
           : isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
         const alreadySeen = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag];
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。
@@ -3774,10 +3777,18 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
   const chargeChance = hpRatio <= 0.5 ? BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP : BOSS_ULTIMATE_CHANCE;
   if (Math.random() < chargeChance) {
     e.ultimateCharged = true;
-    log(`${e.type.name} は 力を ためている…`);
+    log(isDragonBossEnemy(e)
+      ? `<span style="color:var(--red); font-weight:bold;">${e.type.name} が 空高く舞い上がり、飴色の炎を ためている…！ 次のターン、大技が来る！</span>`
+      : `${e.type.name} は 力を ためている…`);
     const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
     const bossElement: ElementKey = (e.type && e.type.element) || 'nature';
     if (mesh && typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement);
+    // 2026/12/13追加(裏ボス龍): 溜めはモーションで予告する。
+    // 空へ舞い上がって(GroundToFly)炎をためる姿を、味方のターン中ずっと見せる。
+    if (mesh && isDragonBossEnemy(e)) {
+      mesh.userData.dragonCharge = { at: battleNow() };
+      if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement);
+    }
   }
 }
 (window as any).maybeChargeBossUltimate = maybeChargeBossUltimate;
@@ -4377,6 +4388,164 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
 }
 window.performArenaEnemyAction = performArenaEnemyAction;
 
+
+/* =========================================================
+   裏ボス飴の大龍の行動表 (2026/12/13、行動・モーション仕様書)
+   敵ボスにMPはなく、クールダウンと確率・条件で制御する。
+   状態異常・デバフは既存のみ(bind / defDown / やけど)、新機構なし。
+   溜め大技は既存 ultimateCharged 経路(performBossUltimate、
+   全体1.3倍＋やけど50%)をそのまま使う。
+   ========================================================= */
+const DRAGON_BREATH_CHANCE = 0.25;
+const DRAGON_BREATH_CHANCE_AWAKENED = 0.35;
+const DRAGON_BREATH_CD = 2;
+const DRAGON_BIND_ROAR_CD = 4;
+const DRAGON_BIND_ROAR_CD_AWAKENED = 3;
+const DRAGON_DEF_ROAR_CD = 5;
+const DRAGON_DEF_ROAR_CD_AWAKENED = 4;
+const DRAGON_AWAKEN_ATK_MULT = 1.25;
+(window as any).DRAGON_BREATH_CHANCE = DRAGON_BREATH_CHANCE;
+(window as any).DRAGON_BIND_ROAR_CD = DRAGON_BIND_ROAR_CD;
+(window as any).DRAGON_DEF_ROAR_CD = DRAGON_DEF_ROAR_CD;
+(window as any).DRAGON_AWAKEN_ATK_MULT = DRAGON_AWAKEN_ATK_MULT;
+
+function isDragonBossEnemy(e: BattleEnemy): boolean {
+  return !!(e && e.type && e.type.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍'));
+}
+(window as any).isDragonBossEnemy = isDragonBossEnemy;
+
+/** 龍の基礎ダメージ(既存の敵攻撃式と同じ作法。倍率だけ技ごとに変える) */
+function dragonBaseDamage(e: BattleEnemy, mult: number): number {
+  const enemyAtkMult = ((typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75)
+    * ((typeof enemyStageAtkMultFor === 'function') ? enemyStageAtkMultFor(e) : 1);
+  let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.9 + Math.random() * 0.2) * mult));
+  if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
+  if ((e.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkBuffMult ?? 1));
+  if ((e.angerTurns || 0) > 0) dmg = Math.round(dmg * (e.angerAtkMult ?? 1.3));
+  if ((e as any).dragonAwakened) dmg = Math.round(dmg * DRAGON_AWAKEN_ATK_MULT);
+  return Math.max(1, dmg);
+}
+
+/** ぼうぎょ・防御バフ等の軽減(全体技用。既存必殺と同じ作法) */
+function dragonMitigate(target: Fighter, dmg: number): number {
+  const defReduction = typeof window.DEFEND_DAMAGE_REDUCTION === 'number' ? window.DEFEND_DAMAGE_REDUCTION : 0.5;
+  if (target.defending) dmg = Math.max(1, Math.round(dmg * defReduction));
+  if ((target.defBuffTurns ?? 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
+  return Math.max(1, dmg);
+}
+
+/**
+ * 龍の通常ターン行動。true を返したらこのターンは終了。
+ * false のときは通常攻撃(うねる大龍の爪)へ進む。
+ */
+async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<boolean> {
+  const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+  const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3 });
+  if (st.breathCd > 0) st.breathCd--;
+  if (st.bindCd > 0) st.bindCd--;
+  if (st.defCd > 0) st.defCd--;
+  const awakened = !!(e as any).dragonAwakened;
+
+  // 覚醒「飴の逆鱗」: HP1/3以下で一度だけ。攻撃×1.25＋咆哮間隔短縮、復活なし
+  if (!awakened && e.maxHp > 0 && e.hp <= e.maxHp / 3) {
+    (e as any).dragonAwakened = true;
+    st.bindCd = Math.min(st.bindCd, 1);
+    st.defCd = Math.min(st.defCd, 2);
+    if (mesh) mesh.userData.dragonRoar = { kind: 'awaken', at: battleNow() };
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+    if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, 'fire');
+    log(`<span style="color:var(--red); font-weight:bold;">飴の大龍の逆鱗に触れた！ こうげきりょくが 上がった！</span>`);
+    await wait(1100);
+    return true;
+  }
+
+  const allyBuffed = alive.some((f: Fighter) => ((f as any).atkBuffTurns || 0) > 0 || ((f.defBuffTurns ?? 0) > 0 && (f.defBuffMult ?? 1) < 1));
+  const roll = Math.random();
+
+  // 崩しの咆哮「飴の亀裂」: 全体ぼうぎょダウン(既存defDown、被ダメージ×1.3、2ターン)
+  if (st.defCd <= 0 && roll < (allyBuffed ? 0.55 : 0.3)) {
+    st.defCd = awakened ? DRAGON_DEF_ROAR_CD_AWAKENED : DRAGON_DEF_ROAR_CD;
+    if (mesh) mesh.userData.dragonRoar = { kind: 'defDown', at: battleNow() };
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+    logAction(e.type.name, '飴の亀裂', 'みんな');
+    await wait(850);
+    if (!battleState) return true;
+    alive.forEach((t: Fighter) => {
+      const merged = (typeof mergeSharedBuffMultState === 'function')
+        ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, 1.3, 2)
+        : { mult: 1.3, turns: 2 };
+      t.defBuffMult = merged.mult;
+      t.defBuffTurns = merged.turns;
+      const tm = findModelFor(t);
+      if (tm && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tm, 'fire', { skill: true, sourceMesh: mesh });
+    });
+    log(`<span style="color:var(--dark);">パーティの ぼうぎょりょくが さがった！</span>`);
+    updateHpBar();
+    await wait(500);
+    maybeChargeBossUltimate(e);
+    return true;
+  }
+
+  // 封じの咆哮「飴の沈黙」: ランダム最大2体を行動封じ(既存bind、1ターン)
+  if (st.bindCd <= 0 && alive.length >= 2 && roll < 0.45) {
+    st.bindCd = awakened ? DRAGON_BIND_ROAR_CD_AWAKENED : DRAGON_BIND_ROAR_CD;
+    if (mesh) mesh.userData.dragonRoar = { kind: 'bind', at: battleNow() };
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+    logAction(e.type.name, '飴の沈黙', 'みんな');
+    await wait(850);
+    if (!battleState) return true;
+    const pool = alive.filter((f: Fighter) => !(f as any).bound);
+    const shuffled = pool.slice().sort(() => Math.random() - 0.5);
+    const victims = shuffled.slice(0, Math.min(2, shuffled.length));
+    victims.forEach((t: Fighter) => {
+      (t as any).bound = true;
+      (t as any).boundTurns = Math.max((t as any).boundTurns || 0, 1);
+      log(`<span style="color:var(--dark);">${escapeHtml(t.name)} は 飴の沈黙で うごけなくなった！</span>`);
+    });
+    updateHpBar();
+    await wait(500);
+    maybeChargeBossUltimate(e);
+    return true;
+  }
+
+  // とくぎ「飴色の炎ブレス」: 全体0.8倍＋やけど(3ターン・毎ターン最大HP6%)
+  if (st.breathCd <= 0 && Math.random() < (awakened ? DRAGON_BREATH_CHANCE_AWAKENED : DRAGON_BREATH_CHANCE)) {
+    st.breathCd = DRAGON_BREATH_CD;
+    logAction(e.type.name, '飴色の炎ブレス', 'みんな');
+    if (typeof window.triggerAttackMotion === 'function') {
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'breath', { element: 'fire', bossUltimate: false });
+    }
+    await wait(800); // breath の着弾比率0.42×1900ms≒798ms
+    if (!battleState) return true;
+    const sweepTargets = alive.filter((t: Fighter) => t.hp > 0).map((t: Fighter) => findModelFor(t)).filter(Boolean);
+    if (typeof window.spawnBreathSweepFX === 'function') window.spawnBreathSweepFX(mesh, 'fire', sweepTargets, 220);
+    for (const t of alive) {
+      if (!battleState || e.hp <= 0) break;
+      if (t.hp <= 0) continue;
+      const dmg = dragonMitigate(t, dragonBaseDamage(e, 0.8));
+      t.hp = Math.max(0, t.hp - dmg);
+      const tm = findModelFor(t);
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: 'fire', big: true, sourceMesh: mesh });
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, tm, true, '', t.name, t.hp <= 0);
+      if (t.hp <= 0) {
+        log(`${escapeHtml(t.name)} は たおれた！`);
+        if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(tm);
+      } else if (Math.random() < 0.5) {
+        t.dotTurns = 3; t.dotPctPerTurn = 0.06; t.dotLabel = 'やけど'; t.dotColorVar = '--red';
+        log(`<span style="color:var(--red);">${escapeHtml(t.name)} は 「やけど」状態になった！</span>`);
+      }
+      await wait(220);
+    }
+    updateHpBar();
+    await wait(420);
+    maybeChargeBossUltimate(e);
+    return true;
+  }
+
+  return false; // 通常攻撃「うねる大龍の爪」へ
+}
+(window as any).performDragonTurn = performDragonTurn;
+
 async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
 
@@ -4481,6 +4650,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if ((e as any).isArenaBattle) {
     await performArenaEnemyAction(e, alive);
     return;
+  }
+
+  // 2026/12/13追加(裏ボス龍): 龍専用の行動表。咆哮・ブレス・覚醒はここで処理し、
+  // 通常攻撃だけ既存経路(うねる大龍の爪)へ進む。属性とくぎ抽選と
+  // のしかかりは龍には出さない(skillChance/bodySlam 側で止める)。
+  if (followUpMult === null && isDragonBossEnemy(e)) {
+    if (await performDragonTurn(e, alive)) return;
   }
 
   // 2026/12/08 追加: 参戦したトレーナーは支援役。傷ついた味方モンスターがいるときは
@@ -4590,12 +4766,12 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
   // 2026/12/08 修正(夜間監査): maxHp>=300 の閾値でステージ1ボス(HP231)がザコ率に
   // なっていたため、ボス級判定に寄せる(衛兵隊長もボス率になる)
-  const skillChance = isBossGradeEnemy(e)
+  const skillChance = isDragonBossEnemy(e) ? 0 : isBossGradeEnemy(e)
     ? (hpRatio <= 0.5 ? BOSS_SKILL_CHANCE_LOW_HP : BOSS_SKILL_CHANCE) : 0.3;
   let skill = (followUpMult === null && !isAngry && Math.random() < skillChance && window.ELEMENT_SKILLS && e.type)
     ? window.ELEMENT_SKILLS[enemyElement] : null;
   // のしかかり(体当たり)もここで抽選する(確率 0.45 は従来通り。後ろのダメージ計算で使う)。
-  const useBodySlam = followUpMult === null && !isAngry && e.type.bodySlam && Math.random() < 0.45;
+  const useBodySlam = followUpMult === null && !isAngry && !isDragonBossEnemy(e) && e.type.bodySlam && Math.random() < 0.45;
   // 2026/12/08 追加(ボス複数回攻撃): 追撃の合図
   if (followUpMult !== null) log(`${e.type.name} の 追撃！`);
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
@@ -4743,6 +4919,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if ((e.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkBuffMult ?? 1));
   // 2026/12/03 追加(da): おこりの敵はこうげき力が上がる(既定1.3倍)。
   if ((e.angerTurns || 0) > 0) dmg = Math.round(dmg * (e.angerAtkMult ?? 1.3));
+  if ((e as any).dragonAwakened) dmg = Math.round(dmg * DRAGON_AWAKEN_ATK_MULT); // 飴の逆鱗
   if (skill && skill.role === 'attack' && typeof skill.dmgMult === 'number') {
     dmg = Math.round(dmg * skill.dmgMult);
   }
@@ -5383,6 +5560,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if ((e.angerTurns || 0) > 0) dmg = Math.round(dmg * (e.angerAtkMult ?? 1.3));
 
     if (e.isPhase2 && e.type.phase2MoveName) dmg = Math.round(dmg * 1.25);
+    if ((e as any).dragonAwakened) dmg = Math.round(dmg * DRAGON_AWAKEN_ATK_MULT); // 飴の逆鱗
 
     let isCrit = false;
     if (e.type.ultimateEffect === 'crit' && Math.random() < ((e.type.critChance as number) || 0.28)) {

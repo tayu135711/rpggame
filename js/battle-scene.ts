@@ -2494,7 +2494,12 @@ function placeBattleModels(): void {
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
       const isGiantBoss = isBossType && !!e.isBoss && !!e.type && e.type.name === 'おにぎりロード';
-      const targetHeight = isGiantBoss
+      // 2026/12/13追加: 裏ボス飴の大龍も巨大化する(長い胴体が通常ボスの
+      // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
+      const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || '飴の大龍');
+      const targetHeight = isDragonBoss
+        ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
+        : isGiantBoss
         ? ONIGIRI_LORD_GIANT_HEIGHT
         : isStoneGolem
           ? 2.6
@@ -2512,7 +2517,7 @@ function placeBattleModels(): void {
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
@@ -2520,8 +2525,8 @@ function placeBattleModels(): void {
       m.userData.baseScale = bScale;
       // 2026/12/03 追加: 巨大ボスの実寸(ワールド高さ)をカメラ側(battle-camera.ts)へ渡す。
       // カメラはこの値を見て、待機・行動カメラだけ少し引く(コマンドカメラは実寸で自動調整済み)。
-      m.userData.isGiantBoss = isGiantBoss;
-      if (isGiantBoss) giantBossWorldHeight = rawHeight * bScale;
+      m.userData.isGiantBoss = isGiantBoss || isDragonBoss;
+      if (isGiantBoss || isDragonBoss) giantBossWorldHeight = rawHeight * bScale;
       // 2026/12/03 追加: ダメージ反応の大きさ判定用に最大HPを覚えておく
       // (おにぎりロードが「最大HPの何%か」で ひるみ方を変えるために使う。他の敵では未使用)。
       m.userData.maxHp = e.maxHp || 0;

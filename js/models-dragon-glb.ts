@@ -1,0 +1,374 @@
+/* =========================================================
+   models-dragon-glb.ts — ステージ16裏ボス「飴の大龍」のGLBモデル
+   (2026/12/13 追加。仕様: 2026-12-13-dragon-glb-spec.md)
+
+   素材: "Low Poly Dragon" by bocdagla
+         (https://bocdagla.itch.io/low-poly-dragon), CC BY.
+         大きさ・色などの改変あり
+   ファイル: images/models/dragon/dragon.glb (骨あり・アニメーション6本)
+     Attack / AttackPose / Flying_loop / GroundToFly / Idle_loop /
+     Walk_menacing_loop。テクスチャはパレット方式(埋め込み)。
+
+   作法 (models-blocky-hero.ts と同じ):
+   - 遅延読み込み(ステージ16のボスの間に入った時点で先読み)。
+     読み込み前・失敗時は手組みモデル(龍のひげ飴の精の色替え)で
+     その場をしのぎ、読み込めたら外側のGroupの中身だけ差し替える。
+     外側Groupの同一性・倍率・位置は戦闘/フィールド側が持つので壊さない。
+   - 外側は既存の戦闘モーション(atkAnim等)が動かし、内側の骨は
+     AnimationMixer が動かす。待機は Flying_loop(空中でうねる)、
+     攻撃は Attack、必殺は AttackPose→Attack の順で見せる。
+   - 複数体でも骨が混ざらないよう、SkeletonUtils.clone 相当の
+     骨の張り替え複製を自前で行う(vendorにSkeletonUtilsが無いため)。
+   - マテリアルは個体ごとにクローンする(色替え・被弾フラッシュ対策)。
+   - Mixerの時間は戦闘中は battleNow()(ヒットストップ/スローモーション
+     同期)、フィールドでは実時間で進める。
+   - 色空間: GLTFLoaderが baseColor テクスチャに sRGB を付ける。
+     レンダラーは LinearEncoding のため既存GLB(Blocky)と同じ見え方に
+     そろえる(追加の変換はしない)。パレットの色にじみ防止に
+     NearestFilter を付ける。
+========================================================= */
+
+const DRAGON_GLB_URL = 'images/models/dragon/dragon.glb';
+const DRAGON_TYPE_NAME = '飴の大龍';
+// 戦闘画面での目標身長と横幅上限(おにぎりロードの巨大化と同じ考え方)。
+// 通常ボスの決まり(高さ2.35・幅2.15)だと長い胴体が潰れて小さく見えるため、
+// 裏ボス専用に大きくする。カメラは battleGiantBossHeight 経由で少し引く。
+const DRAGON_BATTLE_HEIGHT = 5.0;
+const DRAGON_BATTLE_SPAN = 6.8;
+
+interface DragonGlbAsset {
+  scene: any;
+  animations: any[];
+}
+
+let dragonGlbAsset: DragonGlbAsset | null = null;
+let dragonGlbLoadPromise: Promise<DragonGlbAsset | null> | null = null;
+let dragonGlbFailed = false;
+// 読み込み前に作られたモデル(中身差し替え待ち)
+const dragonPendingModels = new Set<any>();
+
+/** GLBを読み込む(1回だけ)。失敗したら null を返し、手組みモデルで続行する。 */
+function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
+  if (dragonGlbAsset) { flushDragonPendingModels(); return Promise.resolve(dragonGlbAsset); }
+  if (dragonGlbFailed) return Promise.resolve(null);
+  if (dragonGlbLoadPromise) return dragonGlbLoadPromise;
+  dragonGlbLoadPromise = new Promise((resolve) => {
+    try {
+      const loader = new THREE.GLTFLoader();
+      loader.load(DRAGON_GLB_URL, (gltf: any) => {
+        dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
+        // 待っていたモデルへ中身を差し替える。ただし戦闘中は差し替えない
+        // (2026/12/13 ユーザー確認: 間に合わなければ最後まで手組みモデルの
+        // まま戦う)。戦闘モデルはそのまま残し、次に作るモデルからGLBになる。
+        flushDragonPendingModels();
+        resolve(dragonGlbAsset);
+      }, undefined, () => {
+        dragonGlbFailed = true;
+        dragonPendingModels.clear();
+        resolve(null);
+      });
+    } catch (e) {
+      dragonGlbFailed = true;
+      dragonPendingModels.clear();
+      resolve(null);
+    }
+  });
+  return dragonGlbLoadPromise;
+}
+
+/**
+ * 読み込み待ちモデルへGLBを取り付ける。戦闘中は一切差し替えない:
+ * 戦闘モデル(battleIdleLife付き)は手組みのまま最後まで戦い、
+ * フィールドモデルも戦闘が終わるまで待つ。
+ */
+function flushDragonPendingModels(): void {
+  if (!dragonGlbAsset) return;
+  const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState;
+  if (inBattle) return;
+  dragonPendingModels.forEach((model) => {
+    if (!model.userData.battleIdleLife) attachDragonGlb(model);
+  });
+  dragonPendingModels.clear();
+}
+
+/**
+ * SkeletonUtils.clone 相当: 骨(SkinnedMeshのskeleton)を複製側の骨へ
+ * 張り替えて複製する。これをしないと複数体の龍が同じ骨を共有して
+ * 1体の動きに全員が引っ張られる。
+ */
+function cloneDragonScene(source: any): any {
+  const clone = source.clone(true);
+  const sourceBones: any[] = [];
+  const cloneBones: any[] = [];
+  source.traverse((node: any) => { if (node.isBone) sourceBones.push(node); });
+  clone.traverse((node: any) => { if (node.isBone) cloneBones.push(node); });
+  const boneMap = new Map<any, any>();
+  sourceBones.forEach((bone, i) => { if (cloneBones[i]) boneMap.set(bone, cloneBones[i]); });
+  clone.traverse((node: any) => {
+    if (node.isSkinnedMesh && node.skeleton) {
+      const bones = node.skeleton.bones.map((b: any) => boneMap.get(b) || b);
+      node.bind(new THREE.Skeleton(bones, node.skeleton.boneInverses), node.matrixWorld);
+    }
+    // マテリアルは個体ごとにクローン(被弾フラッシュ・色替えが他個体へ漏れない)
+    if (node.isMesh && node.material) {
+      node.material = Array.isArray(node.material)
+        ? node.material.map((m: any) => m.clone())
+        : node.material.clone();
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      mats.forEach((m: any) => {
+        if (m.map) {
+          m.map = m.map.clone();
+          m.map.magFilter = THREE.NearestFilter; // パレットの色にじみ防止
+          m.map.needsUpdate = true;
+        }
+        // 裏ボスらしく飴色の赤に寄せる(改変。クレジットに「色などの改変あり」)。
+        // 暗い谷の背景でも輪郭が読めるよう、弱い自己発光も足す
+        if (m.color) m.color.setHex(0xffffff);
+        if (m.emissive) { m.emissive.setHex(0x9a4420); m.emissiveIntensity = 0.85; }
+        m.flatShading = true;
+      });
+      node.castShadow = true;
+    }
+  });
+  return clone;
+}
+
+/** 読み込み済みGLBを外側Groupへ取り付け、Mixerを用意する。 */
+function attachDragonGlb(model: any): boolean {
+  if (!dragonGlbAsset || !model) return false;
+  // 手組みフォールバックを外す
+  while (model.children.length) model.remove(model.children[0]);
+  const inner = cloneDragonScene(dragonGlbAsset.scene);
+  // 龍は空中でうねる見せ方にするため、少し浮かせる
+  inner.position.y = 0.35;
+  model.add(inner);
+  const mixer = new THREE.AnimationMixer(inner);
+  const actions: Record<string, any> = {};
+  dragonGlbAsset.animations.forEach((clip: any) => {
+    actions[clip.name] = mixer.clipAction(clip);
+  });
+  model.userData.dragonInner = inner;
+  // 咆哮で頭と首を動かすための骨(Head / Body.003=首)。無ければ演出だけになる
+  inner.traverse((node: any) => {
+    if (node.isBone && node.name === 'Head') model.userData.dragonHeadBone = node;
+    if (node.isBone && node.name === 'Body.003') model.userData.dragonNeckBone = node;
+  });
+  model.userData.dragonMixer = mixer;
+  model.userData.dragonActions = actions;
+  model.userData.dragonCurrentClip = '';
+  model.userData.dragonFallback = false;
+  model.userData.dragonLastBattleNow = null;
+  model.userData.dragonLastRealNow = null;
+  playDragonClip(model, 'Flying_loop', true);
+  // 差し替え後に輪郭・影などの仕上げを掛け直す(enhance済みモデルのみ)
+  if (model.userData.characterPresentation && typeof window.enhanceCharacterModel === 'function') {
+    try {
+      // 手組みモデルの仕上げ(輪郭・足元リング)は中身と一緒に外れているため、
+      // 済みフラグを戻して龍の実寸で仕上げ直す
+      model.userData.characterPolishApplied = false;
+      window.enhanceCharacterModel(model, { outlineColor: 0x2d2030, accentColor: 0xff617a, accentIntensity: 0.62 });
+    } catch (e) { /* 仕上げ失敗でも龍自体は出す */ }
+  }
+  return true;
+}
+
+/** クリップを再生する。loop=false は1回だけ再生して待機へ戻る。 */
+function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: number = 1): void {
+  const actions = model?.userData?.dragonActions;
+  const mixer = model?.userData?.dragonMixer;
+  if (!actions || !mixer) return;
+  const next = actions[clipName];
+  if (!next) return;
+  if (model.userData.dragonCurrentClip === clipName && loop) return;
+  const prev = actions[model.userData.dragonCurrentClip];
+  next.reset();
+  next.timeScale = timeScale;
+  next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+  next.clampWhenFinished = !loop;
+  next.fadeIn(0.18);
+  next.play();
+  if (prev && prev !== next) prev.fadeOut(0.18);
+  model.userData.dragonCurrentClip = clipName;
+  model.userData.dragonClipLoop = loop;
+}
+
+/**
+ * 飴の大龍のモデルを作る。既存 buildXxx と同じく Group を返す。
+ * GLB未読み込みの間は手組みモデル(龍のひげ飴の精の深紅色替え)を入れ、
+ * 読み込めたら中身を差し替える。読み込み失敗時は手組みのまま。
+ */
+function buildDragonKingModel(_opts?: any): any {
+  const group = new THREE.Group();
+  group.userData.isDragonKing = true;
+  group.userData.dragonFallback = true;
+  if (dragonGlbAsset) {
+    attachDragonGlb(group);
+    return group;
+  }
+  // 手組みフォールバック(龍のひげ飴の精は削除せず、ここでも土台として使う)
+  try {
+    const beardFn = (globalThis as any).buildDragonBeardCandySpirit;
+    const fallback = (typeof beardFn === 'function')
+      ? beardFn()
+      : new THREE.Group();
+    fallback.traverse((node: any) => {
+      if (node.isMesh && node.material && node.material.color) {
+        node.material = node.material.clone();
+        node.material.color.multiply(new THREE.Color(0.72, 0.34, 0.3));
+      }
+    });
+    fallback.position.y = 0.3;
+    group.add(fallback);
+  } catch (e) { /* 空のGroupでも戦闘は続行できる */ }
+  if (!dragonGlbFailed) {
+    dragonPendingModels.add(group);
+    preloadDragonGlb();
+  }
+  return group;
+}
+
+/**
+ * Mixerを進める。updateCharacterPresentation(models-common.ts)から呼ばれる。
+ * 戦闘中は battleNow() の差分で進めるため、ヒットストップ・
+ * スローモーション・倍速に骨の動きも同期する。
+ * 攻撃モーション(atkAnim)の開始を見て Attack / 必殺の構えを再生する。
+ */
+function updateDragonMixer(model: any, _elapsedMs: number): void {
+  const mixer = model?.userData?.dragonMixer;
+  if (!mixer) return;
+  const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState
+    && typeof window.battleNow === 'function';
+  let dtSec = 0;
+  if (inBattle) {
+    const now = window.battleNow();
+    const last = model.userData.dragonLastBattleNow;
+    model.userData.dragonLastBattleNow = now;
+    model.userData.dragonLastRealNow = null;
+    if (typeof last === 'number') dtSec = Math.max(0, Math.min(0.25, (now - last) / 1000));
+  } else {
+    const now = performance.now();
+    const last = model.userData.dragonLastRealNow;
+    model.userData.dragonLastRealNow = now;
+    model.userData.dragonLastBattleNow = null;
+    if (typeof last === 'number') dtSec = Math.max(0, Math.min(0.25, (now - last) / 1000));
+  }
+  // --- 龍モーション(2026/12/13 仕様書: GLB6種すべて使う) ---
+  // 登場 Walk→咆哮 / 待機 Flying_loop+息 / 通常 構え→攻撃→止まる /
+  // 空中技 GroundToFly→上空Attack→着地Idle / 咆哮・溜め AttackPose+頭と首 /
+  // 被弾・撃破はコード側補完。数値・当たる瞬間は変えず再生速度で合わせる。
+  const ud = model.userData;
+  const nowMs = inBattle ? window.battleNow() : performance.now();
+  const queue = (items: Array<[string, boolean, number, number]>) => {
+    // [clip, loop, timeScale, delayMs]
+    ud.dragonQueue = items.map(([clip, loop, ts, delay]) => ({ clip, loop, ts, at: nowMs + delay }));
+  };
+  // 登場: 歩み寄る(Walk)→咆哮(AttackPose+頭)→空中待機(Flying_loop)
+  if (ud.enterAnim && ud.dragonEnterSeen !== ud.enterAnim) {
+    ud.dragonEnterSeen = ud.enterAnim;
+    playDragonClip(model, 'Walk_menacing_loop', true, 1.15);
+    ud.dragonRoarUntil = nowMs + 1250;
+    queue([['AttackPose', false, 0.8, 650], ['Flying_loop', true, 1, 1250]]);
+  }
+  // 撃破: 歩行を遅く+沈み込み・傾き。待機には戻らない
+  if (ud.defeatAnim && ud.dragonDefeatSeen !== ud.defeatAnim) {
+    ud.dragonDefeatSeen = ud.defeatAnim;
+    ud.dragonDefeated = true;
+    ud.dragonQueue = null;
+    playDragonClip(model, 'Walk_menacing_loop', true, 0.4);
+  }
+  if (ud.dragonDefeated && ud.dragonInner) {
+    const t = Math.min(1, ((nowMs - (ud.defeatAnim?.start || nowMs)) / 1600));
+    ud.dragonInner.position.y = 0.35 - 0.55 * t;
+    ud.dragonInner.rotation.z = 0.35 * t;
+  }
+  // 被弾: 骨の時間を一瞬落とす+のけぞり(外側の被弾処理と重ねる)
+  if (ud.hitAnim && ud.dragonHitSeen !== ud.hitAnim) {
+    ud.dragonHitSeen = ud.hitAnim;
+    ud.dragonHitSlowUntil = performance.now() + 180;
+  }
+  if (ud.dragonHitSlowUntil && performance.now() < ud.dragonHitSlowUntil) dtSec *= 0.15;
+  // 咆哮(飴の沈黙/飴の亀裂/逆鱗): AttackPose保持+頭と首+音波代わりの光
+  if (ud.dragonRoar && ud.dragonRoarSeen !== ud.dragonRoar) {
+    ud.dragonRoarSeen = ud.dragonRoar;
+    playDragonClip(model, 'AttackPose', false, 0.55); // 0.42秒を約760msに伸ばして保持
+    ud.dragonRoarUntil = nowMs + 900;
+    queue([['Flying_loop', true, 1, 900]]);
+  }
+  // 溜め予告: 空へ舞い上がり(GroundToFly)→上空で炎をためる(Flying_loop遅め+
+  // 頭を引いて震える)。味方のターン中ずっと「大技が来る」姿を見せる
+  if (ud.dragonCharge && ud.dragonChargeSeen !== ud.dragonCharge) {
+    ud.dragonChargeSeen = ud.dragonCharge;
+    ud.dragonCharging = true;
+    playDragonClip(model, 'GroundToFly', false, 1.1);
+    queue([['Flying_loop', true, 0.55, 760]]);
+  }
+  // 攻撃・とくぎ・必殺の開始検知
+  const atk = ud.atkAnim;
+  if (atk && ud.dragonAtkSeen !== atk && !ud.dragonDefeated) {
+    ud.dragonAtkSeen = atk;
+    const durationMs = typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : 1450;
+    if (atk.bossUltimate) {
+      // 大技「飴の大渦・天落とし」: 上空からAttack→着地Idle→待機。
+      // 着弾は breath 比率0.42×1900=798ms。Attackの山0.51秒を798msに合わせる
+      ud.dragonCharging = false;
+      playDragonClip(model, 'Attack', false, 0.51 / 0.798);
+      queue([['Idle_loop', false, 2.2, 1500], ['Flying_loop', true, 1, 2100]]);
+    } else if (atk.type === 'breath') {
+      // ブレス: 飛び上がり(GroundToFly)→上空Attack→着地Idle→待機。
+      // 着弾798ms = 飛び上がり約380ms + Attackの山0.51/1.22≒418ms
+      playDragonClip(model, 'GroundToFly', false, 2.2);
+      queue([['Attack', false, 1.22, 380], ['Idle_loop', false, 2.2, 1450], ['Flying_loop', true, 1, 2050]]);
+    } else {
+      // 通常攻撃「うねる大龍の爪」: 構え(AttackPose)→攻撃(Attack)→止まる。
+      // spin 1450ms・着弾0.6=870ms。構え300ms + 山0.51/0.89≒570ms
+      const strikeSec = (durationMs / 1000) * 0.6;
+      playDragonClip(model, 'AttackPose', false, 1.4);
+      const ts = Math.max(0.5, Math.min(1.8, 0.51 / Math.max(0.2, strikeSec - 0.3)));
+      queue([['Attack', false, ts, 300], ['Flying_loop', true, 1, durationMs + 150]]);
+    }
+  }
+  // キュー再生
+  if (Array.isArray(ud.dragonQueue) && ud.dragonQueue.length) {
+    while (ud.dragonQueue.length && nowMs >= ud.dragonQueue[0].at) {
+      const q = ud.dragonQueue.shift();
+      playDragonClip(model, q.clip, q.loop, q.ts);
+    }
+  }
+  // 1回再生が終わったら待機へ(キュー・撃破・溜め中は除く)
+  const current = model.userData.dragonActions?.[model.userData.dragonCurrentClip];
+  if (current && !model.userData.dragonClipLoop && !current.isRunning()
+      && !(Array.isArray(ud.dragonQueue) && ud.dragonQueue.length) && !ud.dragonDefeated) {
+    playDragonClip(model, 'Flying_loop', true, ud.dragonCharging ? 0.55 : 1);
+  }
+  // 待機の息: 空中で小さく上下。溜め中は高く上がって細かく震える
+  if (ud.dragonInner && !ud.dragonDefeated) {
+    const breath = Math.sin(nowMs / 620) * 0.07;
+    if (ud.dragonCharging) {
+      ud.dragonInner.position.y = 0.85 + breath + Math.sin(nowMs / 45) * 0.02;
+    } else if (model.userData.dragonCurrentClip === 'Flying_loop') {
+      ud.dragonInner.position.y = 0.35 + breath;
+    }
+  }
+  // 咆哮・溜めの頭と首: 咆哮は頭を上げ、溜めは頭を引いて炎をためる
+  const head = ud.dragonHeadBone; const neck = ud.dragonNeckBone;
+  if (head && neck) {
+    if (ud.dragonRoarUntil && nowMs < ud.dragonRoarUntil) {
+      const k = Math.sin(Math.min(1, (ud.dragonRoarUntil - nowMs) / 900) * Math.PI);
+      head.rotation.x = -0.55 * k; neck.rotation.x = -0.3 * k;
+    } else if (ud.dragonCharging) {
+      head.rotation.x = 0.35 + Math.sin(nowMs / 60) * 0.04;
+      neck.rotation.x = 0.2;
+    } else if (!ud.dragonDefeated) {
+      head.rotation.x *= 0.85; neck.rotation.x *= 0.85;
+    }
+  }
+  if (dtSec > 0) mixer.update(dtSec);
+}
+
+window.buildDragonKingModel = buildDragonKingModel;
+window.preloadDragonGlb = preloadDragonGlb;
+window.updateDragonMixer = updateDragonMixer;
+window.playDragonClip = playDragonClip;
+window.DRAGON_TYPE_NAME = DRAGON_TYPE_NAME;
+window.DRAGON_BATTLE_HEIGHT = DRAGON_BATTLE_HEIGHT;
+window.DRAGON_BATTLE_SPAN = DRAGON_BATTLE_SPAN;

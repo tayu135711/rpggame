@@ -3664,7 +3664,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 12 }; // 66=ムキムキマン、81=ストーンゴーレム(裏ボス、ステージ12)(島の挑戦。強さはステージ3相当)
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=飴の大龍(ステージ16裏ボス)、82=ストーンゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {

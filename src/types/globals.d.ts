@@ -145,6 +145,8 @@ declare global {
   // 他ファイルの onclick="" 文字列から参照されるため、bare identifier での
   // 呼び出しに備えてここでも宣言しておく。
   var openEquipManager: LegacyFn;
+  // 2026/12/13追加: 裏ボス飴の大龍のモデル生成(models-dragon-glb.ts)
+  var buildDragonKingModel: LegacyFn;
 
   // monster-lore.ts の関数(recordLoreMaxLevel 等)は monster-lore.ts 自身の
   // 関数宣言が型を提供する(tsconfig の include に入っているため、ここで

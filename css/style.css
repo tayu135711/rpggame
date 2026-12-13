@@ -12357,13 +12357,16 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    ボーナス表示の下)へ移し、幅と文字を小さくした。攻撃の動きは中央で見える。
    同日再変更(実機指摘「これ左すぎますせんか？」): 左端はボスから離れすぎて
    見えたため、少し中央寄り(左15vw・上96px。HPゲージの下・ボスの左上)へ移した。
-   敵・味方のモデルとは重ならない位置を実測で確認済み。 */
+   同日再々変更(実機指摘「え？これでもわからんくない？」+提案「もうちょい
+   ボスの右側とかでいいんじゃないか?」): ボスの右側(右上あたり)へ移し、
+   しっぽが左向きにボスを指す形にした。誰のセリフか一目で分かることを優先し、
+   HPゲージ・右側のコマンド群とは重ならない位置を実測で確認済み。 */
 #boss-speech {
   position: absolute;
-  top: 96px;
-  left: clamp(80px, 15vw, 220px);
+  top: 128px;
+  left: clamp(300px, 66vw, 880px);
   transform: translate(0, 10px) scale(0.92);
-  max-width: min(340px, 42vw);
+  max-width: min(320px, 31vw);
   padding: 8px 14px 10px;
   background: var(--c-gray-50);
   color: var(--c-brown-950);
@@ -12378,17 +12381,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   transition: opacity 0.16s ease-out, transform 0.16s ease-out;
 }
 #boss-speech.show { opacity: 1; transform: translate(0, 0) scale(1); }
-#boss-speech::after { /* ふきだしのしっぽ(右下向き。ボスは画面中央にいる) */
+#boss-speech::after { /* ふきだしのしっぽ(左向き。ボスはふきだしの左にいる) */
   content: '';
   position: absolute;
-  left: 78%;
-  bottom: -14px;
+  left: -14px;
+  top: 55%;
   width: 0;
   height: 0;
-  margin-left: -10px;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-top: 14px solid var(--c-brown-950);
+  margin-top: -10px;
+  border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent;
+  border-right: 14px solid var(--c-brown-950);
 }
 .boss-speech-name { display: block; margin-bottom: 2px; font-size: 12px; letter-spacing: 0.08em; color: var(--c-red-700); }
 .boss-speech-text { display: block; font-size: 17px; line-height: 1.45; }
@@ -12397,9 +12400,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   .boss-speech-text { font-size: 15px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  /* スマホ横持ちも左端(top:112px / left:8px / 最大300px)から少し中央寄りへ。
-     幅を260pxに絞ることで、長文でも敵モデルとの重なりが増えない形にした */
-  #boss-speech { top: 100px; left: 36px; max-width: min(260px, 42vw); }
+  /* スマホ横持ちもボスの右側(右上あたり)へ。HPゲージの右・コマンド群の上に置き、
+     幅を240pxに絞ることで、長文でも画面からはみ出さない形にした */
+  #boss-speech { top: 56px; left: 64vw; max-width: min(240px, 33vw); }
 }
 
 /* 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間はボスのHPゲージを隠す。
@@ -12409,12 +12412,12 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   pointer-events: none;
 }
 #battle-overlay.cutin-showing #boss-speech {
-  top: 96px;
+  top: 128px;
 }
 @media (max-height: 520px) {
   #battle-overlay.cutin-showing #boss-speech {
-    top: 100px;
-    max-width: min(260px, 42vw);
+    top: 56px;
+    max-width: min(240px, 33vw);
     padding: 6px 12px 8px;
   }
   #battle-overlay.cutin-showing .boss-speech-text { font-size: 15px; }

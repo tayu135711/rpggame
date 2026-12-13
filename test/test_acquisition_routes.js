@@ -100,7 +100,7 @@ function sliceBlock(src, startMarker, endMarker) {
   return e < 0 ? src.slice(s) : src.slice(s, e);
 }
 
-/* 敵種81種 */
+/* 敵種83種 */
 const enemyTypes = enemyTypesSrc.split(/\n\s*\{ name: '/).slice(1).map((p) => {
   const name = p.split("'")[0];
   const head = p.slice(0, 700);
@@ -166,7 +166,7 @@ const shipPartMinStage = {};
    ============================================================ */
 console.log('\n[(a) 種族の入手経路]');
 {
-  check('敵種は82種・捕獲可能は65種', enemyTypes.length === 82 && capturable.length === 65,
+  check('敵種は83種・捕獲可能は65種', enemyTypes.length === 83 && capturable.length === 65,
     `types=${enemyTypes.length} capturable=${capturable.length}`);
 
   const routes = new Map(); // idx -> Set(routeLabel)

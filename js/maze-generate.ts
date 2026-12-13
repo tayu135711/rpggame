@@ -6970,6 +6970,16 @@ function openChest(chest: MazeChest): void {
         if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(30 * 60 * 1000);
         (window as any).spawnStoneGolemGate();
       }
+      // 2026/12/13追加(裏ボス龍): ステージ16のボス宝箱を開けたら、奥に赤い
+      // ゲートを出す。龍自身の宝箱(idにdragon)では出さない(無限ループ防止)。
+      // 任意の強敵なので自動帰還は長めの保険だけにし、帰還はメニューの
+      // 「島にもどる」か龍撃破後の通常帰還に任せる。
+      if (currentStageNo === 16 && !(chest.id || '').includes('dragon')
+          && typeof (window as any).spawnDragonGate === 'function') {
+        (window as any).dragonGatePending = true;
+        if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(30 * 60 * 1000);
+        (window as any).spawnDragonGate();
+      }
     }
     if (sameScene) {
       // 2026/11/16 変更: 宝箱の開封メッセージを中央モーダルではなく、いつもの会話ダイアログ(下部)でテンポよく表示する
@@ -7042,8 +7052,9 @@ function openChest(chest: MazeChest): void {
         // 2026/12/03 追加(cn): 初めて装備を手に入れたときの案内。宝箱を閉じた直後に出す。
         // ボス報酬の宝箱は閉じた直後に帰還するため出さない(島に戻ったときに改めて出る)。
         if (!chest.isBossReward && typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
-        if (chest.isBossReward && !exBossReturnPending && (window as any).golemGatePending) {
-          // 裏ボスゴーレムのゲートが出ている間は自動で島へ戻さない(任意の強敵)。
+        if (chest.isBossReward && !exBossReturnPending && ((window as any).golemGatePending || (window as any).dragonGatePending)) {
+          // 裏ボス(ゴーレム/龍)のゲートが出ている間は自動で島へ戻さない(任意の強敵)。
+          // 案内はゲート出現時のトーストとガイド表示で行う。
         } else if (chest.isBossReward && !exBossReturnPending && typeof window.scheduleBossReturn === 'function') {
           window.scheduleBossReturn(1600);
         } else if (chest.isBossReward && exBossReturnPending && typeof (window as any).scheduleAltarReturn === 'function') {
@@ -11519,14 +11530,16 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
   // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
+  // 2026/12/13追加: 裏ボス飴の大龍はフィールドでも戦闘と同じ巨大さで立たせる
+  const isFieldDragonBoss = !!baseType && baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
     : 4.3;
   const fieldGiantMaxSpan = typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number'
     ? window.ONIGIRI_LORD_GIANT_SPAN
     : 7.6;
-  const effectiveFieldTargetHeight = isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
-  const effectiveFieldMaxSpan = isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
+  const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.6 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
+  const effectiveFieldMaxSpan = isFieldDragonBoss ? 6.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
   const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -11626,6 +11639,10 @@ function clearStageObjects(): void {
   // (ゴーレムアリーナのセットアップはこの後に golemBossActive を立て直す)
   (window as any).golemGatePending = false;
   (window as any).golemBossActive = false;
+  // 2026/12/13追加(裏ボス龍): 場面が変わったら龍ゲート/龍戦の目印を残さない
+  // (龍アリーナのセットアップはこの後に dragonBossActive を立て直す)
+  (window as any).dragonGatePending = false;
+  (window as any).dragonBossActive = false;
   obstacles.length = 0;
   if (typeof resetVillageTown === 'function') resetVillageTown(); // 2026/10/01 追加: 村の刷新(village-town.ts)の状態・画面部品を片付ける
   // 2026/12/03 削除(バグ修正の弾): resetStageRandomEvents の呼び出しを消した。

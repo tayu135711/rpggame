@@ -116,8 +116,8 @@ const effects = [...typesSrc.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m =
 const counts = {};
 effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
 Object.entries(counts).forEach(([eff, n]) => {
-  // 2026/12/13: 裏ボス ストーンゴーレムの guardUp だけ3体まで許容
-  const cap = eff === 'guardUp' ? 3 : 2;
+  // 2026/12/13: 裏ボス(龍のburn/ゴーレムのguardUp)だけ3体まで許容
+  const cap = (eff === 'burn' || eff === 'guardUp') ? 3 : 2;
   check(`必殺技の種類 ${eff} は最大${cap}体まで(実際: ${n}体)`, n <= cap);
 });
 check(`必殺技は15種類が使われている(実際: ${new Set(effects).size}種類)`, new Set(effects).size === 15);
@@ -173,7 +173,7 @@ check('HP50%以下のため確率は 0.2', /const BOSS_ULTIMATE_CHARGE_CHANCE_LO
 check('HP50%以下の属性とくぎ率は 0.25', /const BOSS_SKILL_CHANCE_LOW_HP = 0\.25;/.test(uiSrc));
 check('ため成功で「○○は 力を ためている…」と出す', uiSrc.includes('は 力を ためている…'));
 check('ため成功で spawnBossChargeGlow を呼ぶ', /spawnBossChargeGlow\(mesh, bossElement\)/.test(uiSrc));
-check('ため抽選は4か所から呼ばれる', (uiSrc.match(/maybeChargeBossUltimate\(e\)/g) || []).length === 4);
+check('ため抽選は7か所から呼ばれる(龍の咆哮・ブレス後を含む)', (uiSrc.match(/maybeChargeBossUltimate\(e\)/g) || []).length === 7);
 const actionCore = uiSrc.slice(uiSrc.indexOf('async function performEnemyActionCore'));
 check('ボスの必殺技の即時抽選が無い', !/Math\.random\(\) < BOSS_ULTIMATE_CHANCE/.test(actionCore));
 check('ターンの開始時にクールダウンを1減らす', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) e\.ultimateCooldown = \(e\.ultimateCooldown \|\| 0\) - 1;/.test(uiSrc));
@@ -308,7 +308,7 @@ check('ultimateMult(冷凍庫の番人2.0)が総倍率として配線されて�
   const base = Math.round(atk * 0.75 * 1.05); // 乱数中央(0.9+0.15)
   check('冷凍庫の番人の必殺技ダメージが2.0倍で計算される', Math.round(base * 2.0) > Math.round(base * 1.3) * 1.4, `atk=${atk} base=${base}`);
 }
-check('とくぎ率はボス級判定(maxHp閾値なし)', uiSrc.includes('const skillChance = isBossGradeEnemy(e)') && !uiSrc.includes('e.maxHp >= 300'));
+check('とくぎ率はボス級判定(maxHp閾値なし)', uiSrc.includes('const skillChance = isDragonBossEnemy(e) ? 0 : isBossGradeEnemy(e)') && !uiSrc.includes('e.maxHp >= 300'));
 check('衛兵隊長にもボス捕獲補正が掛かる', commandsSrc.includes('(e as any).isGuardBoss') && commandsSrc.includes('bossCatchPenalty'));
 check('trueDamage は★5服ガードも貫通する', uiSrc.includes("e.type.ultimateEffect !== 'trueDamage' && target.equips"));
 check('王冠の追撃は再抽選する(会心込み再利用をしない)', commandsSrc.includes('followCrit') && commandsSrc.includes('logDamage(e.type.name, followDmg, followCrit)'));

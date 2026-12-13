@@ -1,0 +1,133 @@
+/*
+  ステージ16裏ボス「飴の大龍」(龍GLB、2026/12/13) の回帰テスト
+  - 赤いゲートの出現条件(ステージ16ボス宝箱の開封後・龍宝箱では出ない)
+  - 強さが過去最強(実効HP・こうげきが既存最強格を上回る)
+  - 捕獲不可(図鑑の分母を変えない)・龍のひげ飴の精は残る
+  - GLB読み込み失敗時の手組みフォールバックと骨クローンの作法
+  - クレジット表記(ライセンスのバージョンを書かない)
+  実行方法: node test/test_dragon_hidden_boss.js
+*/
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+let passed = 0;
+let failed = 0;
+function check(name, ok, detail) {
+  if (ok) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? ' :: ' + detail : ''}`); }
+}
+
+console.log('== 裏ボス飴の大龍 ==');
+
+const enemyTypes = read('js/models-enemy-types.ts');
+const dragonModel = read('js/models-dragon-glb.ts');
+const mazeGenerate = read('js/maze-generate.ts');
+const mazeStage = read('js/maze-stage14-16.ts');
+const battleCommands = read('js/battle-commands.ts');
+const battleUi = read('js/battle-ui.ts');
+const indexHtml = read('index.html');
+const sw = read('sw.js');
+
+// --- 敵タイプと強さ ---
+const dragonEntry = enemyTypes.match(/name: '飴の大龍'[\s\S]*?speedBonus: 6 \}/);
+check('敵タイプに飴の大龍がいる', !!dragonEntry);
+const num = (re) => { const m = dragonEntry && dragonEntry[0].match(re); return m ? Number(m[1]) : NaN; };
+const baseHp = num(/baseHp: (\d+)/);
+const atk = num(/atk: (\d+)/);
+// 実効値: HP = baseHp×7.7(BOSS_HP_MULT)×1.45(S16 bossHp)
+//         こうげき = atk×1.6×1.5(S16 bossAtk)
+const effHp = Math.round(baseHp * 7.7 * 1.45);
+const effAtk = Math.round(atk * 1.6 * 1.5);
+check(`実効HP ${effHp} が龍のひげ飴の精(約6476)・おにぎりロード(6000)を上回る`,
+  effHp > 6476 && effHp > 6000);
+check(`実効こうげき ${effAtk} が龍のひげ飴の精(約98)を上回る`, effAtk > 98);
+check('捕獲不可(uncatchable)で図鑑の分母を変えない',
+  !!dragonEntry && dragonEntry[0].includes('uncatchable: true'));
+check('仲間化の土台(captureBaseHp)を持つ',
+  !!dragonEntry && /captureBaseHp: \d+/.test(dragonEntry[0]));
+check('龍のひげ飴の精は削除されていない',
+  enemyTypes.includes("name: '龍のひげ飴の精'") && mazeStage.includes("bossName: '龍のひげ飴の精'"));
+
+// --- ゲート出現条件 ---
+check('ステージ16のボス宝箱開封で赤いゲートが出る',
+  mazeGenerate.includes("currentStageNo === 16 && !(chest.id || '').includes('dragon')")
+  && mazeGenerate.includes('spawnDragonGate'));
+check('龍の宝箱ではゲートが再出現しない(専用ID)',
+  battleCommands.includes("'stage16-dragon-boss-reward-chest'"));
+check('ゲートの案内文「この先は強敵が待っています」がある',
+  mazeStage.includes('この先は強敵が待っています'));
+check('赤いゲート(kind=dragon)は赤い扉で描かれる',
+  mazeGenerate.includes("isHiddenGate = kind === 'hidden' || kind === 'dragon'")
+  && mazeGenerate.includes('isHiddenGate ? 0xc0271b'));
+check('龍ゲートは推奨レベル99を赤く警告表示する',
+  mazeStage.includes("warning: '推奨レベル99'")
+  && mazeStage.includes('推奨レベル99の強敵が待っています'));
+check('ゲート出現中は自動帰還しない(任意の強敵)',
+  mazeGenerate.includes('dragonGatePending'));
+check('龍撃破の記録は storyFlags(セーブ移行不要)',
+  battleCommands.includes('storyFlags.dragonKingDefeated'));
+
+// --- GLBモデル ---
+check('GLBファイルが同梱されている',
+  fs.existsSync(path.join(root, 'images/models/dragon/dragon.glb')));
+check('sw.jsプリキャッシュにGLBとモデルJSがある',
+  sw.includes("'./images/models/dragon/dragon.glb'")
+  && sw.includes("'./js/models-dragon-glb.js'"));
+check('読み込み失敗時は手組みモデルに戻る',
+  dragonModel.includes('dragonGlbFailed') && dragonModel.includes('buildDragonBeardCandySpirit'));
+check('骨の張り替え複製(SkeletonUtils.clone相当)がある',
+  dragonModel.includes('boneMap') && dragonModel.includes('new THREE.Skeleton'));
+check('マテリアルを個体ごとにクローンする',
+  dragonModel.includes('node.material.clone()'));
+check('待機はFlying_loop・攻撃はAttack・必殺はAttackPose',
+  dragonModel.includes("'Flying_loop'") && dragonModel.includes("'Attack'")
+  && dragonModel.includes("'AttackPose'"));
+check('MixerはbattleNowで進む(ヒットストップ同期)',
+  dragonModel.includes('window.battleNow()'));
+
+// --- クレジット ---
+const CREDIT = '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり';
+check('クレジット画面に指定の1行がそのままある', indexHtml.includes(CREDIT));
+check('公開用READMEにも同じクレジットがある', read('public/README.md').includes(CREDIT));
+check('戦闘中は手組みモデルから差し替えない',
+  dragonModel.includes('flushDragonPendingModels') && dragonModel.includes('if (inBattle) return;'));
+check('ステージ16突入時に先読みする',
+  mazeStage.includes('ステージ16突入時に龍GLBを先読みする'));
+check('ライセンスのバージョンを書いていない',
+  !/bocdagla[\s\S]{0,80}CC BY [0-9]/.test(indexHtml));
+
+
+// --- 行動表(2026/12/13 仕様書) ---
+check('必殺名は飴の大渦・天落とし(溜め→全体1.3倍+やけど)',
+  enemyTypes.includes("ultimateName: '飴の大渦・天落とし'") && enemyTypes.includes("ultimateEffect: 'burn'"));
+check('通常攻撃はうねる大龍の爪・のしかかり/属性とくぎは出ない',
+  enemyTypes.includes("moveName: 'うねる大龍の爪'")
+  && battleUi.includes('isDragonBossEnemy(e) ? 0 :')
+  && battleUi.includes('!isDragonBossEnemy(e) && e.type.bodySlam'));
+check('ブレス全体0.8倍+やけど・クールダウン2',
+  battleUi.includes('飴色の炎ブレス') && battleUi.includes('dragonBaseDamage(e, 0.8)')
+  && battleUi.includes('DRAGON_BREATH_CD = 2'));
+check('飴の沈黙は最大2体・1ターン・クールダウン4',
+  battleUi.includes('飴の沈黙') && battleUi.includes('slice(0, Math.min(2, shuffled.length))')
+  && battleUi.includes('DRAGON_BIND_ROAR_CD = 4'));
+check('飴の亀裂は全体ぼうぎょダウン×1.3・2ターン・クールダウン5',
+  battleUi.includes('飴の亀裂') && battleUi.includes('mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, 1.3, 2)')
+  && battleUi.includes('DRAGON_DEF_ROAR_CD = 5'));
+check('飴の逆鱗はHP1/3以下で攻撃×1.25・復活なし',
+  battleUi.includes('飴の大龍の逆鱗に触れた') && battleUi.includes('e.hp <= e.maxHp / 3')
+  && battleUi.includes('DRAGON_AWAKEN_ATK_MULT = 1.25'));
+check('溜めはモーションで予告する(GroundToFly+頭を引く)',
+  battleUi.includes('dragonCharge') && dragonModel.includes('dragonCharging')
+  && dragonModel.includes("'GroundToFly'"));
+check('GLB6種すべて使う(登場Walk/咆哮AttackPose/攻撃Attack/飛び上がりGroundToFly/待機Flying/着地Idle)',
+  ['Walk_menacing_loop','AttackPose','Attack','GroundToFly','Flying_loop','Idle_loop']
+    .every(c => dragonModel.includes(`'${c}'`)));
+check('咆哮は頭と首の骨を動かす',
+  dragonModel.includes('dragonHeadBone') && dragonModel.includes('dragonNeckBone'));
+check('待機は息の上下がある', dragonModel.includes('待機の息'));
+
+console.log(`\n結果: ${passed} passed / ${failed} failed`);
+process.exit(failed ? 1 : 0);

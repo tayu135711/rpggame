@@ -2248,6 +2248,28 @@ function pushEnemyAway(enemy: any) {
 function showGateConfirm() {
   if (!bossGate) return;
   const gate = bossGate;
+  // 2026/12/13 変更(ユーザー指示): ボスとの会話はフィールドで先に行い、それから戦闘へ入る。
+  // 初回だけ会話を出し、既読フラグは戦闘側と共通なので戦闘では繰り返さない。
+  if (gate.kind !== 'stairs' && typeof currentStageNo === 'number'
+    && typeof (window as any).getBossIntroLines === 'function'
+    && typeof (window as any).showDialogueOnce === 'function'
+    && !(typeof storyFlags !== 'undefined' && storyFlags[`seenBossIntro_stage${currentStageNo}`])) {
+    let lines = (window as any).getBossIntroLines(currentStageNo);
+    // タケオ不在時はタケオのセリフを出さない
+    if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath
+      && !(typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')))) {
+      lines = lines.filter((l: any) => l && l.name !== 'タケオ');
+    }
+    if (lines && lines.length) {
+      gate.promptOpen = true;
+      (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
+        gate.promptOpen = false;
+        gate.promptAnswered = false;
+        showGateConfirm();
+      });
+      return;
+    }
+  }
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
   // 旧: 開く前に立てていたので、他のダイアログが開いているときに上書きされて
   // promptOpen がずっと true のままになり、扉をロックすることがあった。

@@ -116,7 +116,7 @@ check('洗い出し: 沈めたトーストは船の名前を使う',
   && sailing.includes('${sailEnemyShipDisplayName(ship.def)}を しずめた！'));
 check('洗い出し: 捕獲後の離脱トーストは船の名前を使う',
   sailing.includes('のりこんだ ${sailEnemyShipDisplayName(ship.def)}は さっていった'));
-// 2026/12/13 変更(ユーザー要望): 気配セリフはスイートポテトの警告になり、船の名前は警告文に入る
+// 2026/12/13 変更(ユーザー要望): 気配セリフは桜餅の警告になり、船の名前は警告文に入る
 check('洗い出し: 大船の気配セリフは船の名前を使う',
   sailing.includes('sailCaptainWarningLine(sailEnemyShipDisplayName(bigShip.def))'));
 check('洗い出し: 旧・先頭敵の名前ラベルは残っていない',

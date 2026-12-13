@@ -6347,7 +6347,7 @@ function resolveBossNameForRewardChest(chest: MazeChest): string | null {
  * EX 箱では「まだ持っていない特技変更装備」を優先して出す (持っていれば通常の固定品)。
  * 通常ステージのボス報酬箱は Phase 3 の固定表どおりで変えない。
  * キーは EX_STAGES の baseStage: 1=バースデーケーキ王 (主人公のペンダント) /
- * 5=海の精霊 (タケオの釣り針)。スイートポテトのリボンは EX 対象ボスが無いため目玉プールのみ。
+ * 5=海の精霊 (タケオの釣り針)。桜餅のリボンは EX 対象ボスが無いため目玉プールのみ。
  */
 const EX_SKILL_CHANGE_DROP_BY_BASE_STAGE: Record<number, string> = {
   1: 'bravePendant',
@@ -8053,7 +8053,7 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 6), accentMat);
       cap.scale.y = 0.48; cap.position.set(0, 0.76, 0); group.add(cap); break;
     }
-    case 13: { // スイートポテト：焼き芋の断面
+    case 13: { // 桜餅：焼き芋の断面
       // Three.js r128にはCapsuleGeometryがないため、球体を伸ばして代用する。
       const potato = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshStandardMaterial({ color: 0xa84b3a, flatShading: true }));
       potato.rotation.z = Math.PI / 2.3; potato.scale.set(1.5, 0.72, 0.72); potato.position.y = 0.55; potato.castShadow = true; group.add(potato);
@@ -8726,7 +8726,7 @@ function startNightmareClownStaging(elder: any): void {
       const allyName = (() => {
         const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
         const named = fighters.find((f: any) => f && f.name && !f.isTrainer);
-        return named ? named.name : 'スイートポテト';
+        return named ? named.name : '桜餅';
       })();
       const lines = [
         { name: allyName, text: 'ヤバそうなヤツに出会ったよ！ あれは…サーカスの悪夢だ！' },
@@ -9069,10 +9069,10 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
     .filter((line: any) => line && typeof line === 'object' && typeof line.name === 'string')
     .map((line: any) => line.name)));
   // 2026/11/04 変更: 話し手の名前で見た目を変える(以前は全員同じ老人モデルだった)。
-  // セリフが関数で名前が取れない場面(ステージ2のスイートポテト等)は、4つ目の引数で話し手を教える。
+  // セリフが関数で名前が取れない場面(ステージ2の桜餅等)は、4つ目の引数で話し手を教える。
   const lookName: string = speakerHint || (names[0] as string) || '';
   let mesh: any;
-  if (lookName === 'スイートポテト' && typeof window.buildSweetPotatoNPC === 'function') {
+  if (lookName === '桜餅' && typeof window.buildSweetPotatoNPC === 'function') {
     mesh = window.buildSweetPotatoNPC();
     const sp = typeof VILLAGER_HEIGHT_BY_KIND !== 'undefined' ? VILLAGER_HEIGHT_BY_KIND.man : 1.0;
     const spBox = new THREE.Box3().setFromObject(mesh);
@@ -9999,7 +9999,7 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'プレッツェルの騎士', buildKey: 'buildPretzelKnight' },
       kind: 'request',
       intro: [
-        { name: 'いちごタルト姫', text: 'この村には、スイートポテトさんの思い出が眠っているのです。' },
+        { name: 'いちごタルト姫', text: 'この村には、桜餅さんの思い出が眠っているのです。' },
         { name: 'プレッツェルの騎士', text: '思い出の品を見つけたら、そっと扱ってほしいのだ。' },
         { name: 'いちごタルト姫', text: '旅人さん、お願いできますか？' },
       ],

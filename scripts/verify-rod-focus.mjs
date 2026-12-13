@@ -172,7 +172,7 @@ await ev(() => {
 }
 
 /* ===== C. catch-up SweetPotato ===== */
-log('== C. 追いつき導線（タケオ不在→スイートポテト） ==');
+log('== C. 追いつき導線（タケオ不在→桜餅） ==');
 await ensureIsland();
 await ev(() => {
   const G = (name) => eval(name);
@@ -184,8 +184,8 @@ await ev(() => {
 });
 {
   const r = await runCatchUp('sweet');
-  check('タケオ不在時はスイートポテトの会話が出る', r.sawDialogue && (r.sawName.includes('スイートポテト') || r.sawName === ''), `name=${r.sawName} ` + JSON.stringify(r.d));
-  check('スイートポテト経由でも受け取れる', r.done && r.d.bait === 5, JSON.stringify(r.d));
+  check('タケオ不在時は桜餅の会話が出る', r.sawDialogue && (r.sawName.includes('桜餅') || r.sawName === ''), `name=${r.sawName} ` + JSON.stringify(r.d));
+  check('桜餅経由でも受け取れる', r.done && r.d.bait === 5, JSON.stringify(r.d));
 }
 
 /* ===== D. tutorial gift dialogue ===== */

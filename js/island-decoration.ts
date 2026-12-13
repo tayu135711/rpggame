@@ -2193,7 +2193,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     decoFlags.decoFirstPlacedChoice = true;
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
-      { name: 'スイートポテト', text: `わあ、${itemDef.label}を飾ったのね！ 島が素てきになったわ。` },
+      { name: '桜餅', text: `わあ、${itemDef.label}を飾ったのね！ 島が素てきになったわ。` },
       
     ]);
   }

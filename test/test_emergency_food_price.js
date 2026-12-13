@@ -106,7 +106,7 @@ function makeRuntime(overrides) {
   c1.onYes();
   check('はい: 300コイン払う', ctx.coins === 700, `coins=${ctx.coins}`);
   check('はい: 胃袋+1', ctx.stamina === 1, `stamina=${ctx.stamina}`);
-  check('はい: スイートポテトの会話が出る', calls.dialogue.length === 1 && calls.dialogue[0].some(l => l.text.includes('300コインね')));
+  check('はい: 桜餅の会話が出る', calls.dialogue.length === 1 && calls.dialogue[0].some(l => l.text.includes('300コインね')));
   check('はい: トーストに支払い額と再出発の案内が出る', calls.toast.some(t => t.includes('-300コイン') && t.includes('出発する')), calls.toast.join(' / '));
   check('はい: トーストに支払い後の所持金が出る', calls.toast.some(t => t.includes('所持金 700コイン')), calls.toast.join(' / '));
   check('はい: 通貨表示とセーブが更新される', calls.currencyUI === 1 && calls.save === 1);
@@ -195,9 +195,9 @@ function makeRuntime(overrides) {
   check('非常食はい: 払って救済される', ctx.coins === 700 && ctx.stamina === 1);
 }
 {
-  const { ctx, calls } = makeRuntime({ coins: 1000, box: [{ isSweetPotatoAlly: true, name: 'スイートポテト' }] });
+  const { ctx, calls } = makeRuntime({ coins: 1000, box: [{ isSweetPotatoAlly: true, name: '桜餅' }] });
   ctx.startStomachEmptyGuidance();
-  check('冷蔵庫がスイートポテトだけ: 食べる導入ではなく購入確認', calls.confirms[0].message.includes('300コインで買う'), calls.confirms[0].message);
+  check('冷蔵庫が桜餅だけ: 食べる導入ではなく購入確認', calls.confirms[0].message.includes('300コインで買う'), calls.confirms[0].message);
 }
 
 // C. 案内の重なり防止

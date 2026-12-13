@@ -49,7 +49,7 @@ function makeEnv() {
     islandOverlayOpen: false,
     openingCutscenePlaying: false,
     openedChestIds: new Set(),
-    STORY: { dexCompleteCelebration: [{ name: 'タケオ', text: 'おめでとう' }], dexCompleteCelebrationTakeoAway: [{ name: 'スイートポテト', text: 'おめでとう' }], islandMenuUnlockDex: [{ name: 'タケオ', text: '図鑑' }] },
+    STORY: { dexCompleteCelebration: [{ name: 'タケオ', text: 'おめでとう' }], dexCompleteCelebrationTakeoAway: [{ name: '桜餅', text: 'おめでとう' }], islandMenuUnlockDex: [{ name: 'タケオ', text: '図鑑' }] },
     isIslandMenuOpen: () => false,
     getIslandGrowthStageCount: () => 0,
     updateIslandMenuUnlocks: () => {},
@@ -171,7 +171,7 @@ console.log('\n[タケオ不在時の話者切り替え]');
   api.checkDexCompleteCelebration();
   advanceAll();
   check('図鑑お祝いはタケオ不在用シーンになる', shownLines.length === 1
-    && shownLines[0].every(l => l.name === 'スイートポテト'));
+    && shownLines[0].every(l => l.name === '桜餅'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

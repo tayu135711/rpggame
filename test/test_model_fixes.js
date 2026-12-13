@@ -676,6 +676,45 @@ console.log('--- 17) トレーナー ---');
       && a.geometry.attributes.color && a.geometry.attributes.color.count > 100;
   })());
   check('桜餅のハイライトは2点×2で同じ向き', spm.filter((o) => spColor(o, 0xffffff) && o.geometry.type === 'SphereGeometry' && o.position.z > 0.38).length === 4);
+  check('桜餅の大ハイライトは小さく左上で目の内側に収まり左右対称', (() => {
+    const large = spm.filter((o) => o.userData && o.userData.isSakuramochiHighlight === 'large');
+    const small = spm.filter((o) => o.userData && o.userData.isSakuramochiHighlight === 'small');
+    if (large.length !== 2 || small.length !== 2) return false;
+    // 目の幅0.196の1/4〜1/3、中心からのずれ+半径が目の楕円の内側
+    const inside = (o, ex) => {
+      const dx = (Math.abs(o.position.x - ex) + o.geometry.parameters.radius) / 0.098;
+      const dy = (Math.abs(o.position.y - 0.2) + o.geometry.parameters.radius) / (0.098 * 1.2);
+      return dx * dx + dy * dy < 1.35;
+    };
+    return large.every((o) => o.geometry.parameters.radius * 2 >= 0.196 / 4.2
+        && o.geometry.parameters.radius * 2 <= 0.196 / 3
+        && o.position.y > 0.2)
+      && approx(large[0].position.x + 0.19, large[1].position.x - 0.19, 0.0001)
+      && large[0].position.x + 0.19 < 0 && large[1].position.x - 0.19 < 0
+      && approx(large[0].position.y, large[1].position.y, 0.0001)
+      && large[0].geometry === large[1].geometry
+      && small.every((o) => o.position.y < 0.2 && o.geometry.parameters.radius < large[0].geometry.parameters.radius)
+      && inside(large[0], -0.19) && inside(large[1], 0.19);
+  })());
+  check('桜餅の表情は5種をsetExpressionで切り替えられ、まばたきと競合しない', (() => {
+    if (typeof sp.userData.setExpression !== 'function') return false;
+    const mouths = {};
+    sp.traverse((o) => { if (o.userData && o.userData.isSakuramochiMouth) mouths[o.userData.isSakuramochiMouth] = o; });
+    if (Object.keys(mouths).length !== 5) return false;
+    const ok = ['normal', 'joy', 'angry', 'sad', 'surprised'].every((name) => {
+      sp.userData.setExpression(name);
+      return sp.userData.expression === name && mouths[name].visible
+        && Object.keys(mouths).every((k) => k === name || !mouths[k].visible);
+    });
+    sp.userData.setExpression('joy');
+    sp.userData.setBlink(true);
+    const blinkOk = sp.userData.blinkEyes.visible && !sp.userData.openEyes.visible;
+    sp.userData.setBlink(false);
+    const joyOk = !sp.userData.openEyes.visible && !sp.userData.blinkEyes.visible;
+    sp.userData.setExpression('normal');
+    return ok && blinkOk && joyOk && sp.userData.openEyes.visible
+      && ctx.buildSweetPotatoNPC({ expression: 'sad' }).userData.expression === 'sad';
+  })());
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
   check('桜餅の接地影はぼかし楕円で足元幅の約1.2倍、右後ろへずれる', !!(sp.userData.shadow && sp.userData.shadow.userData.isGroundShadow
@@ -705,9 +744,9 @@ console.log('--- 17) トレーナー ---');
     const contact = spm.find((o) => o.userData && o.userData.isSakuramochiContactShadow);
     if (!contact) return false;
     const pos = contact.geometry.attributes.position;
-    // 同じ角度の列(181点おき)での帯の高さを見る。縁の高さ自体は角度で変わる
+    // 同じ角度の列(361点おき)での帯の高さを見る。縁の高さ自体は角度で変わる
     let minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < pos.count; i += 181) { minY = Math.min(minY, pos.getY(i)); maxY = Math.max(maxY, pos.getY(i)); }
+    for (let i = 0; i < pos.count; i += 361) { minY = Math.min(minY, pos.getY(i)); maxY = Math.max(maxY, pos.getY(i)); }
     return contact.material.uniforms.bandColor.value.getHex() === 0xe58cae
       && contact.material.uniforms.bandOpacity.value <= 0.22
       && (maxY - minY) < 0.12;

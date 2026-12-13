@@ -1630,6 +1630,23 @@ const SAKURAMOCHI_QUALITY = {
     centerShade: { strength: 0.065, width: 0.16, topY: 0.82, bottomY: 0.34 },
   },
   closedEye: { tube: 0.014, lashLength: 0.055 },
+  // 目のハイライト (仕上げ調整1): 大は目の幅の約1/4で左上に完全に収め、
+  // 小は反対側の下に小さく置く。左右で同じ形・大きさ・位置にそろえる
+  eyeHighlight: {
+    largeRadius: 0.026, largeOffset: [-0.028, 0.045, 0.051],
+    smallRadius: 0.011, smallOffset: [0.03, -0.048, 0.053],
+  },
+  // 表情差分 (仕上げ調整2): buildSweetPotatoNPC({ expression: 'joy' }) か
+  // userData.setExpression('joy') で切り替える。既定は通常(ω)
+  expression: {
+    default: 'normal',
+    names: ['normal', 'joy', 'angry', 'sad', 'surprised'],
+    mouthTube: 0.013, browTube: 0.011, browY: 0.35,
+    joyMouth: { radius: 0.052, scale: [1.3, 1.0, 0.35], inner: 0x7a2e3f, tongue: 0xff8fab },
+  },
+  // 葉スカートの縁 (仕上げ調整3): 凹凸は細かい周期で振幅を小さくし、
+  // アップでも粗く見えないなめらかな波にする
+  skirtEdge: { teeth: 120, amplitude: 0.009, segments: 720 },
   ribbon: {
     adopted: 'cream',
     // 結び目は輪より明確に濃い色にして中心をはっきりさせる (第4弾2)
@@ -1668,7 +1685,7 @@ const SAKURAMOCHI_QUALITY = {
  * 輪郭線は濃い紫で全部のパーツにそろえ、体の下側も頭と同じ濃さにする。
  * 装飾は葉(つぼみ含む)とリボンの2つだけ。装備してもこの姿のまま。
  */
-function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean; hatless?: boolean; lightDirection?: number[] }) {
+function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean; hatless?: boolean; lightDirection?: number[]; expression?: string }) {
   const Q = SAKURAMOCHI_QUALITY;
   // 光源は1つだけ。影・光沢・リムライトはすべてこの同じベクトルから計算する (第3弾1)
   const lightDirection = (options && Array.isArray(options.lightDirection) && options.lightDirection.length >= 3)
@@ -1845,9 +1862,9 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // 体の高さ1.28の3分の1(約0.43)より下に収める
   const sakuraLeafPoint = (th: number, v: number, inflate: number, outline: boolean) => {
     const topY = 0.345 - 0.075 * Math.cos(th) + 0.01 * Math.sin(th * 2);
-    const toothPhase = Math.abs((((th / (Math.PI * 2)) * 72) % 1) - 0.5) * 2;
+    const tooth = Math.sin(th * Q.skirtEdge.teeth) * 0.5;
     let y = 0.015 + (topY - 0.015) * Math.pow(v, 0.92)
-      + Math.pow(v, 16) * (toothPhase - 0.5) * 0.02;
+      + Math.pow(v, 16) * tooth * Q.skirtEdge.amplitude;
     // 体のふくらみに沿い、真ん中で少しふんわり外へ膨らむ
     let r = leafInterp([[0, 0.48], [0.25, 0.61], [0.55, 0.645], [0.85, 0.625], [1, 0.6]], v);
     r += inflate + 0.018 * Math.sin(Math.PI * v);
@@ -1855,7 +1872,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     return new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r * 0.88);
   };
   const makeSakuraLeaf = (mat: any, outline: boolean) => {
-    const uSeg = 360, vSeg = 26;
+    const uSeg = Q.skirtEdge.segments, vSeg = 26;
     const pos: number[] = [], idx: number[] = [];
     for (let j = 0; j <= vSeg; j++) {
       const v = j / vSeg;
@@ -1898,9 +1915,9 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const bodyRadiusAt = (y: number) => leafInterp(
       [[0.05, 0.36], [0.15, 0.585], [0.26, 0.605], [0.38, 0.585], [0.5, 0.53], [0.6, 0.475]], y);
     const makeSkirtBand = (cfg: any, flag: string) => {
-      const uSeg = 180, pos: number[] = [], uv: number[] = [], idx: number[] = [];
-      for (let j = 0; j <= 4; j++) {
-        const v = j / 4;
+      const uSeg = 360, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+      for (let j = 0; j <= 8; j++) {
+        const v = j / 8;
         for (let i = 0; i <= uSeg; i++) {
           const th = (i / uSeg) * Math.PI * 2;
           const edge = sakuraLeafPoint(th, 1, 0, false);
@@ -1910,7 +1927,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
           uv.push(i / uSeg, v);
         }
       }
-      for (let j = 0; j < 4; j++) for (let i = 0; i < uSeg; i++) {
+      for (let j = 0; j < 8; j++) for (let i = 0; i < uSeg; i++) {
         const a = j * (uSeg + 1) + i, b = a + 1, c = a + uSeg + 1, d = c + 1;
         idx.push(a, c, b, b, c, d);
       }
@@ -2128,14 +2145,17 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   });
 
   // 目 (離れて低めに大きく、まつ毛つき) + 閉じ目 (同じ位置・幅のにっこりアーチ)
+  // 左右で同じジオメトリを共有し、形・大きさ・輪郭の太さがばらつかないようにする
   const openEyesGroup = new THREE.Group();
   const blinkEyesGroup = new THREE.Group();
+  const happyEyesGroup = new THREE.Group();
   blinkEyesGroup.visible = false;
+  happyEyesGroup.visible = false;
   headGroup.add(openEyesGroup);
   headGroup.add(blinkEyesGroup);
+  headGroup.add(happyEyesGroup);
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: Q.palette.eyeDark });
-  const highlightMat = new THREE.MeshBasicMaterial({ color: Q.palette.highlight });
   // 虹彩グラデーション (上が濃い紫、下が明るいピンク。頂点カラーで作る)
   const makeIrisGeometry = () => {
     const geo = new THREE.SphereGeometry(Q.iris.radius, 32, 24);
@@ -2162,10 +2182,17 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     });
   };
   const irisGeo = makeIrisGeometry();
+  const eyeGeo = new THREE.SphereGeometry(0.098, 32, 24);
+  const pupilGeo = new THREE.SphereGeometry(0.034, 20, 16);
+  const hlLargeGeo = new THREE.SphereGeometry(Q.eyeHighlight.largeRadius, 20, 16);
+  const hlSmallGeo = new THREE.SphereGeometry(Q.eyeHighlight.smallRadius, 16, 12);
+  const lashGeo = new THREE.ConeGeometry(0.013, 0.1, 10);
+  const blinkArcGeo = new THREE.TorusGeometry(0.07, Q.closedEye.tube, 10, 24, Math.PI);
+  const blinkLashGeo = new THREE.ConeGeometry(0.009, Q.closedEye.lashLength, 10);
 
   [-0.19, 0.19].forEach(ex => {
     const side = ex < 0 ? -1 : 1;
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.098, 32, 24), eyeMat);
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
     eye.scale.set(1, 1.2, 0.42);
     eye.position.set(ex, 0.2, 0.335);
     eye.rotation.y = side * 0.2;
@@ -2177,22 +2204,25 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     iris.rotation.y = side * 0.2;
     iris.userData.isSakuramochiIris = true;
     openEyesGroup.add(iris);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.034, 20, 16), eyeMat);
+    const pupil = new THREE.Mesh(pupilGeo, eyeMat);
     pupil.scale.set(1, 1.25, 0.3);
     pupil.position.set(ex, 0.2, 0.37);
     pupil.rotation.y = side * 0.2;
     openEyesGroup.add(pupil);
-    // ハイライト2点 (大きい1点+小さい1点。左右の目で同じ向きにそろえる)
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), highlightDistanceMat);
+    // ハイライト2点 (仕上げ調整1): 大は左上に小さく目の内側へ完全に収め、
+    // 小は反対側の下に置く。左右の目で位置・大きさ・形をそろえる
+    const hl1 = new THREE.Mesh(hlLargeGeo, highlightDistanceMat);
     hl1.scale.set(1, 1, 0.35);
-    hl1.position.set(ex + 0.032, 0.248, 0.386);
+    hl1.position.set(ex + Q.eyeHighlight.largeOffset[0]!, 0.2 + Q.eyeHighlight.largeOffset[1]!, 0.335 + Q.eyeHighlight.largeOffset[2]!);
+    hl1.userData.isSakuramochiHighlight = 'large';
     openEyesGroup.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), highlightDistanceMat);
+    const hl2 = new THREE.Mesh(hlSmallGeo, highlightDistanceMat);
     hl2.scale.set(1, 1, 0.35);
-    hl2.position.set(ex - 0.028, 0.152, 0.388);
+    hl2.position.set(ex + Q.eyeHighlight.smallOffset[0]!, 0.2 + Q.eyeHighlight.smallOffset[1]!, 0.335 + Q.eyeHighlight.smallOffset[2]!);
+    hl2.userData.isSakuramochiHighlight = 'small';
     openEyesGroup.add(hl2);
     // まつ毛 (目の外上から斜め上へ1本)
-    const lash = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.1, 10), eyeMat);
+    const lash = new THREE.Mesh(lashGeo, eyeMat);
     lash.position.set(ex + side * 0.105, 0.315, 0.3);
     lash.rotation.z = side * -1.05;
     lash.rotation.y = side * 0.35;
@@ -2205,17 +2235,13 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     registerFacePart(hl2, eyeCenter, 'highlight');
     registerFacePart(lash, eyeCenter, 'eye');
 
-    const blinkArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.07, Q.closedEye.tube, 10, 18, Math.PI),
-      eyeMat
-    );
+    const blinkArc = new THREE.Mesh(blinkArcGeo, eyeMat);
     blinkArc.position.set(ex, 0.185, 0.36);
     blinkArc.rotation.z = Math.PI;
     blinkArc.rotation.y = side * 0.2;
     blinkEyesGroup.add(blinkArc);
     // 閉じ目にも開き目のまつ毛の流れに合わせた小さな跳ねを足す (第2弾5)
-    const blinkLash = new THREE.Mesh(
-      new THREE.ConeGeometry(0.009, Q.closedEye.lashLength, 10), eyeMat);
+    const blinkLash = new THREE.Mesh(blinkLashGeo, eyeMat);
     blinkLash.position.set(ex + side * 0.082, 0.205, 0.345);
     blinkLash.rotation.z = side * -1.05;
     blinkLash.rotation.y = side * 0.35;
@@ -2224,20 +2250,119 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const blinkCenter = new THREE.Vector3(ex, 0.2, 0.335);
     registerFacePart(blinkArc, blinkCenter, 'eye');
     registerFacePart(blinkLash, blinkCenter, 'eye');
+    // 喜びの目 (にっこりアーチ。まばたき中は閉じ目が優先する)
+    const happyArc = new THREE.Mesh(blinkArcGeo, eyeMat);
+    happyArc.position.set(ex, 0.185, 0.36);
+    happyArc.rotation.y = side * 0.2;
+    happyArc.userData.isSakuramochiHappyEye = true;
+    happyEyesGroup.add(happyArc);
+    const happyLash = new THREE.Mesh(blinkLashGeo, eyeMat);
+    happyLash.position.set(ex + side * 0.082, 0.235, 0.345);
+    happyLash.rotation.z = side * -1.05;
+    happyLash.rotation.y = side * 0.35;
+    happyEyesGroup.add(happyLash);
+    registerFacePart(happyArc, blinkCenter, 'eye');
+    registerFacePart(happyLash, blinkCenter, 'eye');
   });
 
-  // 口 (ω形。2つの小さな∪を並べる。ほっぺより少し上、すぼまりより上)
-  const mouth = new THREE.Group();
+  // 口と眉の表情差分 (仕上げ調整2): 通常(ω)・喜(開口)・怒(への字)・
+  // 悲(下がり口)・驚(小さな丸口)。切り替えは setExpression(name)
   const mouthMat = new THREE.MeshBasicMaterial({ color: Q.palette.mouth });
-  [-0.043, 0.043].forEach(mx => {
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.014, 10, 18, Math.PI), mouthMat);
-    arc.position.set(mx, 0, 0);
-    arc.rotation.z = Math.PI;
-    mouth.add(arc);
+  const mouthRoot = new THREE.Group();
+  mouthRoot.position.set(0, 0.1, 0.39);
+  mouthRoot.rotation.x = 0.15;
+  headGroup.add(mouthRoot);
+  const tubeFrom = (pts: number[][], radius: number, mat: any) => new THREE.Mesh(
+    new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(pts.map((pt) => new THREE.Vector3(pt[0]!, pt[1]!, pt[2] || 0))),
+      24, radius, 8, false), mat);
+  const mouthGroups: any = {};
+  {
+    const normal = new THREE.Group();
+    [-0.043, 0.043].forEach(mx => {
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.014, 10, 24, Math.PI), mouthMat);
+      arc.position.set(mx, 0, 0);
+      arc.rotation.z = Math.PI;
+      normal.add(arc);
+    });
+    mouthGroups.normal = normal;
+    const joy = new THREE.Group();
+    const joyCfg = Q.expression.joyMouth;
+    const open = new THREE.Mesh(new THREE.SphereGeometry(joyCfg.radius, 28, 20),
+      new THREE.MeshBasicMaterial({ color: joyCfg.inner }));
+    open.scale.set(joyCfg.scale[0], joyCfg.scale[1], joyCfg.scale[2]);
+    open.position.set(0, -0.012, 0.004);
+    joy.add(open);
+    const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.028, 20, 14),
+      new THREE.MeshBasicMaterial({ color: joyCfg.tongue }));
+    tongue.scale.set(1.15, 0.55, 0.3);
+    tongue.position.set(0, -0.032, 0.016);
+    joy.add(tongue);
+    mouthGroups.joy = joy;
+    const angry = new THREE.Group();
+    angry.add(tubeFrom([[-0.055, -0.012], [-0.02, 0.016], [0, 0.026], [0.02, 0.016], [0.055, -0.012]],
+      Q.expression.mouthTube, mouthMat));
+    mouthGroups.angry = angry;
+    const sad = new THREE.Group();
+    const sadArc = new THREE.Mesh(new THREE.TorusGeometry(0.04, Q.expression.mouthTube, 10, 24, Math.PI), mouthMat);
+    sadArc.position.set(0, -0.018, 0);
+    sad.add(sadArc);
+    mouthGroups.sad = sad;
+    const surprised = new THREE.Group();
+    const oRing = new THREE.Mesh(new THREE.TorusGeometry(0.026, Q.expression.mouthTube, 10, 24), mouthMat);
+    surprised.add(oRing);
+    const oInner = new THREE.Mesh(new THREE.SphereGeometry(0.024, 20, 14),
+      new THREE.MeshBasicMaterial({ color: joyCfg.inner }));
+    oInner.scale.set(1, 1, 0.3);
+    surprised.add(oInner);
+    mouthGroups.surprised = surprised;
+  }
+  Object.keys(mouthGroups).forEach((name: string) => {
+    mouthGroups[name].visible = name === Q.expression.default;
+    mouthGroups[name].userData.isSakuramochiMouth = name;
+    mouthRoot.add(mouthGroups[name]);
   });
-  mouth.position.set(0, 0.1, 0.39);
-  mouth.rotation.x = 0.15;
-  headGroup.add(mouth);
+  const mouth = mouthGroups.normal;
+  // 眉 (通常は出さず、感情ごとに形を変える)
+  const browGroups: any = {};
+  Q.expression.names.forEach((name: string) => {
+    const browGroup = new THREE.Group();
+    [-0.19, 0.19].forEach(ex => {
+      const side = ex < 0 ? -1 : 1;
+      let pts: number[][] = [];
+      if (name === 'joy') pts = [[-0.055, 0], [-0.02, 0.022], [0.02, 0.022], [0.055, 0]];
+      if (name === 'angry') pts = [[side * -0.055, -0.028], [0, 0.004], [side * 0.06, 0.03]];
+      if (name === 'sad') pts = [[side * -0.055, 0.026], [0, 0.004], [side * 0.06, -0.02]];
+      if (name === 'surprised') pts = [[-0.055, 0.012], [0, 0.034], [0.055, 0.012]];
+      if (!pts.length) return;
+      const brow = tubeFrom(pts.map((pt) => [ex + pt[0]!, Q.expression.browY + pt[1]!, 0.345]),
+        Q.expression.browTube, eyeMat);
+      brow.userData.isSakuramochiBrow = name;
+      browGroup.add(brow);
+    });
+    browGroup.visible = false;
+    browGroups[name] = browGroup;
+    headGroup.add(browGroup);
+  });
+  let blinkState = false;
+  let expressionState = Q.expression.default;
+  const applyFaceState = () => {
+    openEyesGroup.visible = !blinkState && expressionState !== 'joy';
+    blinkEyesGroup.visible = blinkState;
+    happyEyesGroup.visible = !blinkState && expressionState === 'joy';
+    Object.keys(mouthGroups).forEach((name: string) => {
+      mouthGroups[name].visible = name === expressionState;
+    });
+    Object.keys(browGroups).forEach((name: string) => {
+      browGroups[name].visible = name === expressionState;
+    });
+    g.userData.expression = expressionState;
+  };
+  const setExpression = (name: string) => {
+    expressionState = Q.expression.names.includes(name) ? name : Q.expression.default;
+    applyFaceState();
+    return expressionState;
+  };
 
   // 装飾は葉とリボンの2つだけ。装備してもこの姿のままにする
   const signatureHead = new THREE.Group();
@@ -2366,6 +2491,9 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.userData.openEyes  = openEyesGroup;
   g.userData.blinkEyes = blinkEyesGroup;
   g.userData.mouth     = mouth;
+  g.userData.mouthRoot = mouthRoot;
+  g.userData.setExpression = setExpression;
+  g.userData.expression = expressionState;
   g.userData.shadow    = shadowMesh;
   g.userData.contactShadow = shadowMesh;
   g.userData.ribbonVariant = ribbonVariant;
@@ -2384,9 +2512,10 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
 
   // まばたきヘルパー
   g.userData.setBlink = (blink: boolean) => {
-    openEyesGroup.visible  = !blink;
-    blinkEyesGroup.visible = blink;
+    blinkState = !!blink;
+    applyFaceState();
   };
+  if (options && options.expression) setExpression(options.expression);
 
   return g;
 }

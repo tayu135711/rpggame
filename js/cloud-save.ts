@@ -2062,6 +2062,7 @@ function cloudOpenDisplayNameDialog(current: string): void {
 }
 
 async function cloudSaveDisplayName(name: string): Promise<boolean> {
+  if (!name) { showToast('名前を入れてね'); return false; }
   if (!cloudState.deviceId) return false;
   try {
     const result = await cloudApi('PUT', '/api/v1/players/me/display-name', { displayName: name }, cloudState.deviceId);

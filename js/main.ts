@@ -1337,7 +1337,10 @@ function animate() {
     // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
     // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
     if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
-    if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
+    // 2026/12/13追加(裏ボス龍): 赤いゲートはボスの間(bossArena)の中に出るため、
+    // その場合だけ bossArena でも近接確認を出す
+    if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && bossGate.kind === 'dragon'))
+        && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;
       const gateZ = gate.z;
@@ -2252,6 +2255,26 @@ function pushEnemyAway(enemy: any) {
 function showGateConfirm() {
   if (!bossGate) return;
   const gate = bossGate;
+  // 2026/12/13 変更(ユーザー指示): ボスとの会話はフィールドで先に行い、それから戦闘へ入る。
+  // 初回だけ会話を出し、既読フラグは戦闘側と共通なので戦闘では繰り返さない。
+  if (gate.kind !== 'stairs' && typeof currentStageNo === 'number'
+    && typeof (window as any).getBossIntroLines === 'function'
+    && typeof (window as any).showDialogueOnce === 'function'
+    && !(typeof storyFlags !== 'undefined' && storyFlags[`seenBossIntro_stage${currentStageNo}`])) {
+    let lines = (window as any).getBossIntroLines(currentStageNo);
+    // タケオ不在時はタケオのセリフを出さない
+    if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath
+      && !(typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')))) {
+      lines = lines.filter((l: any) => l && l.name !== 'タケオ');
+    }
+    if (lines && lines.length) {
+      (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
+        gate.promptAnswered = false;
+        showGateConfirm();
+      });
+      return;
+    }
+  }
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
   // 旧: 開く前に立てていたので、他のダイアログが開いているときに上書きされて
   // promptOpen がずっと true のままになり、扉をロックすることがあった。

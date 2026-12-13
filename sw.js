@@ -43,6 +43,7 @@ const PRECACHE_URLS = [
   './js/vendor/UnrealBloomPass.js',
   './js/vendor/GLTFLoader.js',
   './images/models/blocky/character-e.glb',
+  './images/models/dragon/dragon.glb', // 2026/12/13追加: ステージ16裏ボス龍GLB
   './images/models/blocky/Textures/texture-e.png',
   './images/models/blocky/Textures/texture-c.png',
   './images/models/blocky/Textures/texture-d.png',
@@ -129,6 +130,7 @@ const PRECACHE_URLS = [
   './js/models-stage11.js',
   './js/models-stage12.js',
   './js/models-stage14-16.js',
+  './js/models-dragon-glb.js', // 2026/12/13追加: ステージ16裏ボス龍GLB
   './js/models-event-wreck.js',
   './js/models-stage4-5-sculpt.js',
   './js/models-stage6-8-sculpt.js',

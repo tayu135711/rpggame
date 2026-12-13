@@ -218,8 +218,10 @@ const bossUltimateFn = extractFunction(uiSrc, 'function canUseBossUltimate(');
 const chargeFn = extractFunction(uiSrc, 'function maybeChargeBossUltimate(');
 // 2026/12/09 追加(ボス複数回攻撃): performEnemyActionCore が bossMultiAttackPlan を呼ぶため一緒に取り出す
 const bossPlanFn = extractFunction(uiSrc, 'function bossMultiAttackPlan(');
-check('ボス級判定ヘルパーを取り出せる', !!bossGradeFn && !!bossUltimateFn && !!chargeFn && !!bossPlanFn);
-const coreStripped = transformSync('eval.ts', [bossGradeFn, bossUltimateFn, chargeFn, bossPlanFn, core].join('\n'));
+// 2026/12/13追加(裏ボス龍): performEnemyActionCore が isDragonBossEnemy を呼ぶため一緒に取り出す
+const dragonBossFn = extractFunction(uiSrc, 'function isDragonBossEnemy(');
+check('ボス級判定ヘルパーを取り出せる', !!bossGradeFn && !!bossUltimateFn && !!chargeFn && !!bossPlanFn && !!dragonBossFn);
+const coreStripped = transformSync('eval.ts', [bossGradeFn, bossUltimateFn, chargeFn, bossPlanFn, dragonBossFn, core].join('\n'));
 if (coreStripped.errors.length > 0) throw new Error('型除去に失敗: ' + coreStripped.errors.map((e) => e.message).join('\n'));
 const coreCode = coreStripped.code;
 const enemyCalls = [];

@@ -3452,6 +3452,9 @@ function decorateLateStageVillage(no: number) {
 
 function setupLateStage(no: number) {
   const t = lateStageTheme(no);
+  // 2026/12/13追加(裏ボス龍): ステージ16突入時に龍GLBを先読みする。
+  // 戦闘中に手組みモデルから差し替えないため、ボス戦開始前に間に合わせる。
+  if (no === 16 && typeof (window as any).preloadDragonGlb === 'function') (window as any).preloadDragonGlb();
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false);
   setLateStageGuide(t.introGuide);
@@ -4495,10 +4498,12 @@ function setupLateStageFloor1(no: number) {
   }
 }
 
-function setupLateStageBossArena(no: number) {
+function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
   const t = lateStageTheme(no);
   currentStageNo = no;
   currentMapMode = 'bossArena';
+  // 2026/12/13追加(裏ボス龍): ステージ16のボスの間に入ったら龍GLBを先読みする
+  if (no === 16 && typeof (window as any).preloadDragonGlb === 'function') (window as any).preloadDragonGlb();
   if (typeof playBgm === 'function') playBgm(getBossBgm(no));
   withSeededRandom(t.bossSeed, () => {
     clearStageObjects();
@@ -4543,13 +4548,44 @@ function setupLateStageBossArena(no: number) {
     // 当たり判定をつけても行けなくならない地点: 出発点・仲間・回復・ボス
     eventPropKeyPoints = [{ x: 0, z: 7 }, ...fieldPartyModels.map((_m, i) => ({ x: 0, z: 7 + 1.3 * (i + 1) })), { x: 0, z: 4 }, { x: 0, z: -5 }];
     addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment`)); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
-    const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === t.bossName);
+    // 2026/12/13追加(裏ボス龍): dragon指定時は飴の大龍を置く。
+    // 龍のひげ飴の精は通常のステージ16ボスとしてそのまま残る。
+    const bossName = opts?.dragon ? ((window as any).DRAGON_TYPE_NAME || '飴の大龍') : t.bossName;
+    const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === bossName);
     spawnBoss(0, -5, bossIdx >= 0 ? bossIdx : (STAGE_BOSS_TYPE_IDX[no] ?? 0));
+    (window as any).dragonBossActive = !!opts?.dragon;
     // 2026/12/04 追加(eb): ステージ17の菌王は仮の姿のHP配分にする(1回の戦闘で4形態と戦うため)。
     if (no === 17) scaleKinKingForm1Hp();
-    setLateStageGuide(t.bossGuide);
+    setLateStageGuide(opts?.dragon
+      ? '赤いゲートの先：飴の大龍に 立ちむかおう（この先は強敵が待っています）'
+      : t.bossGuide);
   });
 }
+
+/**
+ * 2026/12/13追加(裏ボス龍): ステージ16のボスを倒して金の宝箱を開けたあと、
+ * 宝箱の奥(0,-10.5)に赤いゲートを出す。任意の強敵で進行必須ではない。
+ * ゲートに近づくと確認ダイアログが出て、はいで龍のアリーナへ進む。
+ * いいえの場合はその場に残り、メニューの「島にもどる」で帰れる。
+ */
+function spawnDragonGate(): void {
+  if (typeof (window as any).preloadDragonGlb === 'function') (window as any).preloadDragonGlb();
+  spawnBossGate(0, -10.5, {
+    kind: 'dragon',
+    label: '赤いゲートの先へ すすみますか？',
+    desc: 'この先は強敵が待っています。飴の大龍を たおすまで もどれません',
+    nextAction: () => {
+      (window as any).dragonGatePending = false;
+      setupLateStageBossArena(16, { dragon: true });
+    },
+  });
+  if (typeof window.storyFlags !== 'undefined') window.storyFlags.dragonGateSeen = true;
+  if (typeof window.showToast === 'function') {
+    window.showToast('奥に 赤いゲートが 現れた！ この先は強敵が待っています', { duration: 5000 });
+  }
+  setLateStageGuide('赤いゲートが現れた！ この先は強敵が待っています（帰るときはメニューの「島にもどる」）');
+}
+(window as any).spawnDragonGate = spawnDragonGate;
 
 // island-stage.ts が window['setupStage'+no] で、maze-generate.ts の reloadCurrentStage が
 // window['setupStage'+no+'Floor1'] で関数を動的に探すため、ステージごとに公開する(ステージ13と同じ)。

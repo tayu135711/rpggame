@@ -372,15 +372,15 @@ test('夜の拾い物は夜だけ拾える(依頼前の木の実は出ない)', 
 
 
 // ---------------------------------------------------------
-console.log('\n--- 店の解放の紹介(光の柱+会話。タケオが島を離れたあとはスイートポテト) ---');
+console.log('\n--- 店の解放の紹介(光の柱+会話。タケオが島を離れたあとは桜餅) ---');
 const storySrc = read('js/story.ts'), islandSrc = read('js/island-stage.ts');
 const SHOP_TEXT = new Function(`return (${storySrc.slice(storySrc.indexOf('= {', storySrc.indexOf('const SHOP_REVEAL_TEXT')) + 2, storySrc.indexOf('/** 店の紹介会話を返す。')).trim().replace(/;\s*$/, '')});`)();
 const revealLines = (id, takeoAway) => loadActualFunction('js/story.ts', 'getShopRevealLines', { SHOP_REVEAL_TEXT: SHOP_TEXT, storyFlags: { seenTakeoCurseAftermath: takeoAway } }).invoke(id);
-test('話し手: タケオが島にいる間はタケオ、離れたあと(seenTakeoCurseAftermath)はスイートポテト。1つの紹介で話し手が混ざらない', () => {
+test('話し手: タケオが島にいる間はタケオ、離れたあと(seenTakeoCurseAftermath)は桜餅。1つの紹介で話し手が混ざらない', () => {
   ['itemShop', 'diamondShop', 'fusionShop'].forEach(id => {
     const a = Array.from(revealLines(id, false)), b = Array.from(revealLines(id, true));
     assert.ok(a.length >= 2 && b.length === a.length, id);
-    assert.ok(a.every(l => l.name === 'タケオ') && b.every(l => l.name === 'スイートポテト'), id);
+    assert.ok(a.every(l => l.name === 'タケオ') && b.every(l => l.name === '桜餅'), id);
   });
   assert.strictEqual(Array.from(revealLines('unknownShop', false)).length, 0);
 });
@@ -428,14 +428,14 @@ test('ステージ2クリア直後: どうぐやの柱が立ち、タケオが�
   const again = runReveal({ unlockedNos: [1, 2, 3], flags: { seenShopReveal_itemShop: true } });
   assert.strictEqual(again.shown.length, 0); assert.strictEqual(again.beams.length, 0);
 });
-test('ステージ4クリア直後(タケオが島を離れた直後): ダイヤショップはスイートポテトが紹介する', () => {
+test('ステージ4クリア直後(タケオが島を離れた直後): ダイヤショップは桜餅が紹介する', () => {
   const r = runReveal({ unlockedNos: [1, 2, 3, 4, 5], flags: { seenShopReveal_itemShop: true, seenTakeoCurseAftermath: true } });
-  assert.deepStrictEqual(r.shown.map(x => `${x.flag}:${x.name}`), ['seenShopReveal_diamondShop:スイートポテト']);
+  assert.deepStrictEqual(r.shown.map(x => `${x.flag}:${x.name}`), ['seenShopReveal_diamondShop:桜餅']);
   assert.strictEqual(r.beams[0].z, -6.6);
 });
-test('ステージ7クリア直後: 食材合成屋もスイートポテト(既存の食材合成屋の説明と同じ話し手)', () => {
+test('ステージ7クリア直後: 食材合成屋も桜餅(既存の食材合成屋の説明と同じ話し手)', () => {
   const r = runReveal({ unlockedNos: [1, 2, 3, 4, 5, 6, 7, 8], flags: { seenShopReveal_itemShop: true, seenShopReveal_diamondShop: true, seenTakeoCurseAftermath: true } });
-  assert.deepStrictEqual(r.shown.map(x => `${x.flag}:${x.name}`), ['seenShopReveal_fusionShop:スイートポテト']);
+  assert.deepStrictEqual(r.shown.map(x => `${x.flag}:${x.name}`), ['seenShopReveal_fusionShop:桜餅']);
 });
 test('先まで進んでいる既存のセーブでは、店を前から知っているので出さず、黙って「見た」ことにする', () => {
   const r = runReveal({ unlockedNos: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], flags: { seenTakeoCurseAftermath: true } });

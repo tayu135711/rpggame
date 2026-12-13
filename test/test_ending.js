@@ -122,7 +122,7 @@ console.log('\n[最後の食卓(スタッフロールの直前)]');
   const block = i >= 0 ? story.slice(i, story.indexOf('\n  ],', i)) : '';
   const n = (block.match(/^\s{4}(\{|')/gm) || []).length;
   check('台本 finalFeast がある(10〜20行)', i >= 0 && n >= 10 && n <= 20, String(n));
-  check('登場は、あなた・タケオ・スイートポテト・麹の精(4人固定)', ['あなた', 'タケオ', 'スイートポテト', '麹の精'].every(s => block.includes(`name: '${s}'`)));
+  check('登場は、あなた・タケオ・桜餅・麹の精(4人固定)', ['あなた', 'タケオ', '桜餅', '麹の精'].every(s => block.includes(`name: '${s}'`)));
   check('4原則のうち「洗う」「加熱」「冷やす」が会話に出る', block.includes('手を洗') && block.includes('火を通') && block.includes('冷や'));
   check('旅の目的(うまいもの探し)が回収される', block.includes('うまいものを探して'));
   check('主人公のセリフに「ぼく」「わたし」が無い(性別に依存しない)', !/name: 'あなた', text: '[^']*(ぼく|わたし)/.test(block));

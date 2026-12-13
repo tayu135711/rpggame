@@ -624,18 +624,18 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (existingCombo) existingCombo.uses += meal.uses; else cookedMeals.push(meal);
     activeIslandMeal = existingCombo || meal; mealSkipNext = false; (window as any).cookingBuff = activeIslandMeal;
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
-    // 2026/12/10 変更(ユーザーの実機指摘): 料理の成功/失敗の返事3択は外し、スイートポテトの一言だけ残す
+    // 2026/12/10 変更(ユーザーの実機指摘): 料理の成功/失敗の返事3択は外し、桜餅の一言だけ残す
     const comboCalc = computeComboMeal(fishName, ingredientKind);
     const matched = !!(comboCalc && comboCalc.matched);
     if (typeof showDialogue === 'function') {
       if (matched) {
         showDialogue([
-          { name: 'スイートポテト', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
+          { name: '桜餅', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
           
         ]);
       } else {
         showDialogue([
-          { name: 'スイートポテト', text: `できたけど……${meal.name}、相性は いまいちかも。` },
+          { name: '桜餅', text: `できたけど……${meal.name}、相性は いまいちかも。` },
           
         ]);
       }

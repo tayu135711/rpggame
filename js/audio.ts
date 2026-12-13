@@ -692,7 +692,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   fishFail()    { sweep(520, 190, 0.25, 'sine', 0.12); },                                          // しゅん(にげられた)
   poisonHit()   { sweep(180, 70, 0.3, 'sawtooth', 0.22); }, // 食中毒が発動した瞬間の不穏な音
 
-  // スイートポテト専用ボイス・SE
+  // 桜餅専用ボイス・SE
   sweetPotatoChirp() {
     sweep(784, 1174, 0.12, 'sine', 0.16);
     beep(1318, 0.08, 'sine', 0.12, 0.08);

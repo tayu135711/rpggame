@@ -583,7 +583,7 @@ console.log('--- 14) ブルーチーズの精 ---');
 }
 
 // =========================================================
-// 17) トレーナー / 29) スイートポテト
+// 17) トレーナー / 29) 桜餅
 // =========================================================
 console.log('--- 17) トレーナー ---');
 {
@@ -598,31 +598,37 @@ console.log('--- 17) トレーナー ---');
   // 「ふたば デザイン案」に合わせた作り直し (2026/12/13):
   // 頭と胴はひと続き、大きい双葉、丸い輪のリボン、平たいポシェット、明るいピンク
   const spColor = (o, hex) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === hex;
-  check('スイートポテトにバター(箱)がない', !spm.some((o) => o.geometry.type === 'BoxGeometry'));
-  check('スイートポテトに湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
-  check('スイートポテトの体は明るいピンクでマット、影もピンク寄り', spm.some((o) => spColor(o, 0xff7fbe) && o.material.roughness >= 0.9
+  check('桜餅にバター(箱)がない', !spm.some((o) => o.geometry.type === 'BoxGeometry'));
+  check('桜餅に湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
+  check('桜餅の体は明るいピンクでマット、影もピンク寄り', spm.some((o) => spColor(o, 0xff66ad) && o.material.roughness >= 0.9
     && o.material.emissive && o.material.emissive.getHex() === 0xff7fb5));
-  check('スイートポテトの体は頭と胴がひと続きの回転体', sp.userData.head.geometry.type === 'LatheGeometry'
-    && sp.userData.headGroup.position.y >= 0.8);
-  check('スイートポテトの目は離れて低めに大きく、まつ毛がある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.19, 0.01) && approx(o.position.y, 0.2, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2
+  check('桜餅の体は頭と胴がひと続きの回転体', sp.userData.head.geometry.type === 'LatheGeometry'
+    && sp.userData.headGroup.position.y >= 0.7);
+  check('桜餅の目は離れて低めに大きく、まつ毛がある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.19, 0.01) && approx(o.position.y, 0.2, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2
     && spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.type === 'ConeGeometry').length === 2);
-  check('スイートポテトの口はω形(2つの弧)', sp.userData.mouth && sp.userData.mouth.children.length === 2);
-  check('スイートポテトのほっぺは目の下外側で頭に埋まる楕円', spm.filter((o) => spColor(o, 0xff8fb3) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.27, 0.01) && o.position.y < 0.15 && o.position.z < 0.3).length === 2);
-  check('スイートポテトの輪郭線は濃い紫で全部のパーツにそろう', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 16
+  check('桜餅の口はω形(2つの弧)', sp.userData.mouth && sp.userData.mouth.children.length === 2);
+  check('桜餅のほっぺは目の下外側で頭に埋まる楕円', spm.filter((o) => spColor(o, 0xff8fb3) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.27, 0.01) && o.position.y < 0.15 && o.position.z < 0.3).length === 2);
+  check('桜餅の輪郭線は濃い紫で全部のパーツにそろう', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 16
     && spm.filter((o) => o.userData && o.userData.characterOutline).every((o) => spColor(o, 0x6e2a5e)));
-  check('スイートポテトの腕は短い涙型(回転体)', [sp.userData.armL, sp.userData.armR].every((a) => a.geometry.type === 'LatheGeometry'));
-  check('スイートポテトのポシェットは平たくフタと黄色い留め具があり、肩ひもが背中まで回る',
+  check('桜餅の腕は短い涙型(回転体)', [sp.userData.armL, sp.userData.armR].every((a) => a.geometry.type === 'LatheGeometry'));
+  check('桜餅のポシェットは平たくフタと黄色い留め具があり、肩ひもが背中まで回る',
     spm.some((o) => spColor(o, 0xfff1cf) && o.geometry.type === 'SphereGeometry' && o.scale.z <= 0.5)
     && spm.some((o) => spColor(o, 0xffc93c) && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius <= 0.04)
     && spm.some((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'TubeGeometry'));
-  check('スイートポテトの双葉は大きい', spm.filter((o) => spColor(o, 0x7ede6a) && o.geometry.type === 'LatheGeometry').length === 2);
-  check('スイートポテトのリボンは丸い輪2つと結び目', spm.filter((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
+  check('桜餅の双葉は大きい', spm.filter((o) => spColor(o, 0x7ede6a) && o.geometry.type === 'LatheGeometry').length === 2);
+  check('桜餅の下側は大きな桜の葉3枚でくるまれている', spm.filter((o) => spColor(o, 0x4e7d58) && o.geometry.type === 'BufferGeometry').length === 3);
+  check('桜餅の葉に中央と斜めの葉脈がある', spm.filter((o) => spColor(o, 0x3f6b48) && o.geometry.type === 'TubeGeometry').length >= 27);
+  check('桜餅の腕は葉の外に出ている', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.52 && a.position.z >= 0.1));
+  check('桜餅の双葉の間に桜のつぼみがある', spm.some((o) => spColor(o, 0xff8fab) && o.geometry.type === 'LatheGeometry'));
+  check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
+    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
+  check('桜餅のリボンは丸い輪2つと結び目', spm.filter((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
     && spm.some((o) => spColor(o, 0xff7d9c) && o.geometry.type === 'SphereGeometry'));
-  check('スイートポテトの手は黄色くぷっくり見える', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.46
+  check('桜餅の手は黄色くぷっくり見える', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.46
     && a.children.some((c) => c.geometry && c.geometry.type === 'SphereGeometry' && c.geometry.parameters.radius >= 0.075)));
-  check('スイートポテトの足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
-  check('スイートポテトの足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
-  check('スイートポテトのuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
+  check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
+  check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
+  check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
 }
 
 // =========================================================

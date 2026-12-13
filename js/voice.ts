@@ -143,7 +143,7 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
   takeo_123: ['takeo_123.mp3'],
   takeo_124: ['takeo_124.mp3'],
   takeo_125: ['takeo_125.mp3'],
-  takeo_126: ['takeo_126.mp3'],
+  takeo_126: null, // 2026/12/13 文言変更(タケオらしい口調+火の玉)・撮り直し待ちで無音
   takeo_127: ['takeo_127.mp3'],
   takeo_128: ['takeo_128.mp3'],
   takeo_129: ['takeo_129.mp3'],

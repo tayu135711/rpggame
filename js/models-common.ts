@@ -1393,6 +1393,7 @@ const GROUND_SHADOW_DEFAULTS = {
   radiusZ: 0.5,         // 楕円の奥行き半径
   y: 0.015,
   z: 0.02,
+  stretch: 1,           // 光源と反対向きへの伸び (lightDirection 指定時)
   shrinkPerLift: 0.55,  // 浮き1単位あたりの縮小率
   fadePerLift: 0.75,    // 浮き1単位あたりの薄くなり率
   minScaleRatio: 0.45,
@@ -1402,15 +1403,19 @@ let groundShadowTextureCache: any = null;
 function getGroundShadowTexture() {
   if (groundShadowTextureCache) return groundShadowTextureCache;
   if (typeof document === 'undefined' || !document.createElement) return null;
-  const size = 128;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size; canvas.height = size;
   const ctx2d = canvas.getContext('2d');
   if (!ctx2d) return null;
+  // 境界が角ばって見えないよう、なめらかな多段グラデーションにする
   const grad = ctx2d.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.55, 'rgba(255,255,255,0.72)');
-  grad.addColorStop(0.82, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.88)');
+  grad.addColorStop(0.58, 'rgba(255,255,255,0.62)');
+  grad.addColorStop(0.76, 'rgba(255,255,255,0.36)');
+  grad.addColorStop(0.9, 'rgba(255,255,255,0.14)');
+  grad.addColorStop(0.97, 'rgba(255,255,255,0.04)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx2d.fillStyle = grad;
   ctx2d.fillRect(0, 0, size, size);
@@ -1422,15 +1427,24 @@ function createGroundShadow(options?: any) {
   const tex = getGroundShadowTexture();
   const material = new THREE.MeshBasicMaterial({
     color: cfg.color, transparent: true, opacity: cfg.opacity, depthWrite: false,
+    // 地面との深度競合でちらつかないよう、わずかに手前へ寄せる
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     ...(tex ? { map: tex } : {}),
   });
-  // テクスチャが無い環境(テスト等)では円板に落として四角く見せない
-  const geometry = tex ? new THREE.PlaneGeometry(2, 2) : new THREE.CircleGeometry(1, 48);
+  // 円板に放射グラデーションを貼る (四角い板だと縁が角ばって見える)
+  const geometry = new THREE.CircleGeometry(1, 64);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'ground-shadow';
   mesh.rotation.x = -Math.PI / 2;
+  // 影の中心は足元の中心にそろえ、伸びる向きだけ光源方向から決める
+  // (光が左上なら影は右へ伸びる。中心はずらさない)
+  if (Array.isArray(cfg.lightDirection)) {
+    const dirX = -cfg.lightDirection[0];
+    const dirZ = -(cfg.lightDirection[2] || 0);
+    mesh.rotation.z = Math.atan2(-dirZ, dirX);
+  }
   mesh.position.set(cfg.x || 0, cfg.y, cfg.z);
-  mesh.scale.set(cfg.radiusX, cfg.radiusZ, 1);
+  mesh.scale.set(cfg.radiusX * (cfg.stretch || 1), cfg.radiusZ, 1);
   mesh.renderOrder = -2;
   mesh.userData.isGroundShadow = true;
   mesh.userData.skipCharacterPolish = true;
@@ -1438,7 +1452,7 @@ function createGroundShadow(options?: any) {
   mesh.userData.setLift = (lift: number, spread = 1) => {
     const t = Math.max(0, Math.min(1.2, lift || 0));
     const s = Math.max(cfg.minScaleRatio, 1 - t * cfg.shrinkPerLift) * spread;
-    mesh.scale.set(cfg.radiusX * s, cfg.radiusZ * s, 1);
+    mesh.scale.set(cfg.radiusX * (cfg.stretch || 1) * s, cfg.radiusZ * s, 1);
     material.opacity = cfg.opacity * Math.max(cfg.minOpacityRatio, 1 - t * cfg.fadePerLift);
     // 本体が浮いても影は地面に残す
     mesh.position.y = cfg.y - t;
@@ -1651,9 +1665,11 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
   if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, elapsedMs);
   // 輪郭線の距離補正 (桜餅など updateOutlineForDistance を持つモデルだけ)
-  if (model?.userData?.updateOutlineForDistance && typeof window !== 'undefined' && (window as any).battleCamera) {
+  const distanceUpdater = model?.userData?.updatePresentationForDistance
+    || model?.userData?.updateOutlineForDistance;
+  if (distanceUpdater && typeof window !== 'undefined' && (window as any).battleCamera) {
     try {
-      model.userData.updateOutlineForDistance(
+      distanceUpdater(
         (window as any).battleCamera.position.distanceTo(model.position));
     } catch (e) { /* noop */ }
   }

@@ -1594,19 +1594,35 @@ const SAKURAMOCHI_QUALITY = {
     embroidery: 0xffc2d4, embroideryCore: 0xffe08a, outline: 0x6e2a5e,
     eyeDark: 0x2a1a2a, mouth: 0x8a4a3a, highlight: 0xffffff,
   },
-  shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, y: 0.015, z: 0.02 },
+  // 光源は左上前方に1つだけ置く。影は右後ろへ伸び、光沢とリムライトも
+  // この同じ方向を参照する (第2弾1: 右ほおの白楕円を第2のほっぺにしない)
+  light: { direction: [-0.55, 0.8, 0.35] },
+  shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, x: 0, y: 0.015, z: 0, stretch: 1.12 },
   iris: { top: 0x5b2a6e, mid: 0xa03a7a, bottom: 0xff7fab, pupil: 0x2a1a2a, radius: 0.072 },
+  // 戦闘距離の顔補正: 近距離(referenceDistance以下)は不変、遠いほど目と
+  // ハイライトをやや大きくし、虹彩の色を濃くする (第2弾2)
+  faceDistance: {
+    referenceDistance: 3.9, fullDistance: 6.2,
+    maxEyeScale: 1.18, maxHighlightScale: 1.45,
+    nearIrisTint: [1, 1, 1], farIrisTint: [1.22, 0.78, 1.12],
+    nearHighlightOpacity: 0.94, farHighlightOpacity: 1,
+  },
   outline: {
     outerWidth: 0.014, innerWidth: 0.010, faceWidth: 0.007,
-    referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 1.8,
+    referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 2.4,
+    distanceExponent: 1.35,
   },
-  rim: { color: 0xffd7e8, intensity: 0.55, power: 2.6, scale: 1.012 },
-  specular: { color: 0xffffff, opacity: 0.32 },
-  bodyGradient: { top: 1.1, mid: 1.0, bottom: 0.82 },
+  rim: { color: 0xffd7e8, intensity: 0.62, power: 2.6, scale: 1.012, directionalFloor: 0.22 },
+  specular: { color: 0xffffff, opacity: 0.36, width: 0.115, height: 0.03, depth: 0.02 },
+  bodyGradient: {
+    top: [1.08, 1.02, 1.04], mid: [1, 0.94, 0.98], bottom: [0.9, 0.68, 0.82],
+  },
+  contactShadow: { color: 0x7a2a52, opacity: 0.26, height: 0.09, lift: 0.02 },
+  closedEye: { tube: 0.014, lashLength: 0.055 },
   ribbon: {
     adopted: 'cream',
-    cream: { loop: 0xfff3d6, knot: 0xffd9a8 },
-    red: { loop: 0xd7263d, knot: 0xb31b34 },
+    cream: { loop: 0xfff3d6, knot: 0xf2c184, shade: 0xd99a5b, outline: 0x8a4a3a },
+    red: { loop: 0xd7263d, knot: 0xb31b34, shade: 0x8f1428, outline: 0x6e2a5e },
   },
 };
 
@@ -1642,18 +1658,20 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   const ribbonColors = ribbonVariant === 'red' ? Q.ribbon.red : Q.ribbon.cream;
   const ribbon      = new THREE.MeshStandardMaterial({ color: ribbonColors.loop, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: ribbonColors.knot, emissiveIntensity: 0.08 });
   const ribbonKnot  = new THREE.MeshStandardMaterial({ color: ribbonColors.knot, flatShading: false, roughness: 0.8,  metalness: 0.0 });
+  const ribbonShade = new THREE.MeshStandardMaterial({ color: ribbonColors.shade, flatShading: false, roughness: 0.85, metalness: 0.0 });
+  const ribbonOutlineMat = new THREE.MeshBasicMaterial({ color: ribbonColors.outline, side: THREE.BackSide, depthWrite: true, toneMapped: false });
   const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraLeaf, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
   const sakuraVein  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraVein, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
   const budPink     = new THREE.MeshStandardMaterial({ color: Q.palette.bud, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0xe85d84, emissiveIntensity: 0.16 });
   // 足元のぼかし接地影 (共通部品 createGroundShadow。足元幅の約1.2倍。
   // 上下動には userData.setGroundShadowLift で連動させる)
   const shadowMesh = (typeof createGroundShadow === 'function')
-    ? createGroundShadow(Q.shadow)
+    ? createGroundShadow({ ...Q.shadow, lightDirection: Q.light.direction })
     : new THREE.Mesh(new THREE.CircleGeometry(Q.shadow.radiusX, 48),
         new THREE.MeshBasicMaterial({ color: Q.shadow.color, transparent: true, opacity: Q.shadow.opacity, depthWrite: false }));
   if (typeof createGroundShadow !== 'function') {
     shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.set(0, Q.shadow.y, Q.shadow.z);
+    shadowMesh.position.set(Q.shadow.x, Q.shadow.y, Q.shadow.z);
     shadowMesh.scale.set(1, Q.shadow.radiusZ / Q.shadow.radiusX, 1);
   }
   g.add(shadowMesh);
@@ -1665,12 +1683,12 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // パーツ半径で割って拡大率へ直すので、小さいパーツでも大きいパーツでも
   // 画面上のピクセル幅がそろう。距離補正は updateOutlineForDistance で行う。
   const qualityOutlines: any[] = [];
-  const addRoundOutline = (mesh: any, width = Q.outline.outerWidth) => {
+  const addRoundOutline = (mesh: any, width = Q.outline.outerWidth, mat: any = outlineMat) => {
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const partRadius = Math.max(0.02, (mesh.geometry.boundingSphere?.radius ?? 0.3)
       * Math.max(Math.abs(mesh.scale.x), Math.abs(mesh.scale.y), Math.abs(mesh.scale.z)));
     const scale = 1 + Math.min(0.35, width / partRadius);
-    const outline = new THREE.Mesh(mesh.geometry, outlineMat);
+    const outline = new THREE.Mesh(mesh.geometry, mat);
     outline.scale.set(scale, scale, scale);
     outline.userData.characterOutline = true;
     outline.userData.outlineWidth = width;
@@ -1684,7 +1702,8 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   const updateOutlineForDistance = (distance: number) => {
     if (!distance || !Number.isFinite(distance)) return;
     const f = Math.max(Q.outline.minDistanceFactor,
-      Math.min(Q.outline.maxDistanceFactor, distance / Q.outline.referenceDistance));
+      Math.min(Q.outline.maxDistanceFactor,
+        Math.pow(distance / Q.outline.referenceDistance, Q.outline.distanceExponent)));
     qualityOutlines.forEach((o: any) => {
       const s = 1 + (o.baseScale - 1) * f;
       o.mesh.scale.set(s, s, s);
@@ -1707,10 +1726,14 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const colors: number[] = [];
     for (let i = 0; i < posAttr.count; i++) {
       const t = Math.max(0, Math.min(1, posAttr.getY(i) / 1.28));
-      const m = t < 0.5
-        ? Q.bodyGradient.bottom + (Q.bodyGradient.mid - Q.bodyGradient.bottom) * (t * 2)
-        : Q.bodyGradient.mid + (Q.bodyGradient.top - Q.bodyGradient.mid) * ((t - 0.5) * 2);
-      colors.push(m, m, m);
+      const from = t < 0.5 ? Q.bodyGradient.bottom : Q.bodyGradient.mid;
+      const to = t < 0.5 ? Q.bodyGradient.mid : Q.bodyGradient.top;
+      const k = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+      colors.push(
+        from[0]! + (to[0]! - from[0]!) * k,
+        from[1]! + (to[1]! - from[1]!) * k,
+        from[2]! + (to[2]! - from[2]!) * k,
+      );
     }
     bodyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   }
@@ -1726,30 +1749,30 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       rimColor: { value: new THREE.Color(Q.rim.color) },
       rimIntensity: { value: Q.rim.intensity },
       rimPower: { value: Q.rim.power },
+      lightDirection: { value: new THREE.Vector3(Q.light.direction[0], Q.light.direction[1], Q.light.direction[2]).normalize() },
+      directionalFloor: { value: Q.rim.directionalFloor },
     },
-    vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vNormal = normalize(normalMatrix * normal); vView = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'uniform vec3 rimColor; uniform float rimIntensity; uniform float rimPower; varying vec3 vNormal; varying vec3 vView; void main(){ float f = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), rimPower); gl_FragColor = vec4(rimColor, f * rimIntensity); }',
+    vertexShader: 'varying vec3 vNormal; varying vec3 vView; varying vec3 vLocalNormal; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vNormal = normalize(normalMatrix * normal); vView = normalize(-mv.xyz); vLocalNormal = normalize(normal); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 rimColor; uniform float rimIntensity; uniform float rimPower; uniform vec3 lightDirection; uniform float directionalFloor; varying vec3 vNormal; varying vec3 vView; varying vec3 vLocalNormal; void main(){ float f = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), rimPower); float facing = directionalFloor + (1.0 - directionalFloor) * max(dot(normalize(vLocalNormal), normalize(lightDirection)), 0.0); gl_FragColor = vec4(rimColor, f * rimIntensity * facing); }',
   }));
   rimMesh.scale.set(Q.rim.scale, Q.rim.scale, 0.88 * Q.rim.scale);
   rimMesh.renderOrder = 2;
   rimMesh.userData.skipCharacterPolish = true;
   rimMesh.userData.isSakuramochiRim = true;
   g.add(rimMesh);
-  // 弱いスペキュラ: 頭の上と肩のやわらかい光沢 (平たい白い楕円を表面に沿わせる)
+  // 弱いスペキュラ: 光源(左上)側の頭の上にだけ、細長い三日月状に置く。
+  // 右ほお周辺には置かない (第2弾1: 第2のほっぺに見える白楕円の除去)
   const specularMat = new THREE.MeshBasicMaterial({
     color: Q.specular.color, transparent: true, opacity: Q.specular.opacity, depthWrite: false,
   });
-  [[-0.15, 1.17, 0.27, 0.13, 0.07, -0.5], [0.33, 0.74, 0.27, 0.09, 0.13, 0.4]].forEach(([x, y, z, sx, sy, rz]) => {
-    const spec = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), specularMat);
-    spec.scale.set(sx, sy, 0.03);
-    spec.position.set(x!, y!, z!);
-    spec.rotation.z = rz!;
-    spec.rotation.y = x! < 0 ? -0.35 : 0.55;
-    spec.renderOrder = 3;
-    spec.userData.skipCharacterPolish = true;
-    spec.userData.isSakuramochiSpecular = true;
-    g.add(spec);
-  });
+  const spec = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), specularMat);
+  spec.scale.set(Q.specular.width, Q.specular.height, Q.specular.depth);
+  spec.position.set(Q.light.direction[0]! * 0.4, 0.86 + Q.light.direction[1]! * 0.34, 0.3);
+  spec.rotation.set(0.2, -0.35, -0.55);
+  spec.renderOrder = 3;
+  spec.userData.skipCharacterPolish = true;
+  spec.userData.isSakuramochiSpecular = true;
+  g.add(spec);
 
   // 1b. 桜の葉 (大きな葉1枚で下のほうを斜めにふんわり包む。高さは体の
   //     3分の1までで、ピンクの部分を広く見せる。中央と斜めの葉脈、細かい
@@ -1808,6 +1831,46 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   const sakuraLeafMesh = makeSakuraLeaf(sakuraLeaf, false);
   sakuraLeafMesh.castShadow = true;
   g.add(sakuraLeafMesh);
+  // スカートとの境目の接触影: 葉の縁の影が体に落ちる帯を、葉のふちの
+  // すぐ上に沿わせる。下ほど濃く上へ消える (第2弾6。斑点は使わない)
+  {
+    const bodyRadiusAt = (y: number) => leafInterp(
+      [[0.05, 0.36], [0.15, 0.585], [0.26, 0.605], [0.38, 0.585], [0.5, 0.53], [0.6, 0.475]], y);
+    const uSeg = 180, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= 4; j++) {
+      const v = j / 4;
+      for (let i = 0; i <= uSeg; i++) {
+        const th = (i / uSeg) * Math.PI * 2;
+        const edge = sakuraLeafPoint(th, 1, 0, false);
+        const y = edge.y - 0.012 + v * Q.contactShadow.height;
+        const r = bodyRadiusAt(y) + Q.contactShadow.lift;
+        pos.push(Math.cos(th) * r, y, Math.sin(th) * r * 0.88);
+        uv.push(i / uSeg, v);
+      }
+    }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < uSeg; i++) {
+      const a = j * (uSeg + 1) + i, b = a + 1, c = a + uSeg + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const contactGeo = new THREE.BufferGeometry();
+    contactGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    contactGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    contactGeo.setIndex(idx);
+    contactGeo.computeVertexNormals();
+    const contact = new THREE.Mesh(contactGeo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: {
+        shadowColor: { value: new THREE.Color(Q.contactShadow.color) },
+        shadowOpacity: { value: Q.contactShadow.opacity },
+      },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 shadowColor; uniform float shadowOpacity; varying vec2 vUv; void main(){ float a = shadowOpacity * pow(1.0 - vUv.y, 1.6); gl_FragColor = vec4(shadowColor, a); }',
+    }));
+    contact.renderOrder = 1;
+    contact.userData.skipCharacterPolish = true;
+    contact.userData.isSakuramochiContactShadow = true;
+    g.add(contact);
+  }
   // 葉脈 (正面・横・後ろとも、中央の1本から斜めに分かれる形にそろえる。
   // 横と後ろに短い斜め線だけを置くとひっかき傷に見えるため、どの向きでも
   // 中央の葉脈を起点にする)
@@ -1957,6 +2020,16 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     return geo;
   };
   const irisMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const highlightDistanceMat = new THREE.MeshBasicMaterial({
+    color: Q.palette.highlight, transparent: true, opacity: Q.faceDistance.nearHighlightOpacity, toneMapped: false,
+  });
+  const faceDistanceParts: any[] = [];
+  const registerFacePart = (mesh: any, center: any, kind: string) => {
+    faceDistanceParts.push({
+      mesh, center: center.clone(), kind,
+      basePosition: mesh.position.clone(), baseScale: mesh.scale.clone(),
+    });
+  };
   const irisGeo = makeIrisGeometry();
 
   [-0.19, 0.19].forEach(ex => {
@@ -1979,11 +2052,11 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     pupil.rotation.y = side * 0.2;
     openEyesGroup.add(pupil);
     // ハイライト2点 (大きい1点+小さい1点。左右の目で同じ向きにそろえる)
-    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), highlightMat);
+    const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), highlightDistanceMat);
     hl1.scale.set(1, 1, 0.35);
     hl1.position.set(ex + 0.032, 0.248, 0.386);
     openEyesGroup.add(hl1);
-    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), highlightMat);
+    const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), highlightDistanceMat);
     hl2.scale.set(1, 1, 0.35);
     hl2.position.set(ex - 0.028, 0.152, 0.388);
     openEyesGroup.add(hl2);
@@ -1993,15 +2066,33 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     lash.rotation.z = side * -1.05;
     lash.rotation.y = side * 0.35;
     openEyesGroup.add(lash);
+    const eyeCenter = new THREE.Vector3(ex, 0.2, 0.335);
+    registerFacePart(eye, eyeCenter, 'eye');
+    registerFacePart(iris, eyeCenter, 'eye');
+    registerFacePart(pupil, eyeCenter, 'eye');
+    registerFacePart(hl1, eyeCenter, 'highlight');
+    registerFacePart(hl2, eyeCenter, 'highlight');
+    registerFacePart(lash, eyeCenter, 'eye');
 
     const blinkArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.07, 0.02, 10, 18, Math.PI),
+      new THREE.TorusGeometry(0.07, Q.closedEye.tube, 10, 18, Math.PI),
       eyeMat
     );
     blinkArc.position.set(ex, 0.185, 0.36);
     blinkArc.rotation.z = Math.PI;
     blinkArc.rotation.y = side * 0.2;
     blinkEyesGroup.add(blinkArc);
+    // 閉じ目にも開き目のまつ毛の流れに合わせた小さな跳ねを足す (第2弾5)
+    const blinkLash = new THREE.Mesh(
+      new THREE.ConeGeometry(0.009, Q.closedEye.lashLength, 10), eyeMat);
+    blinkLash.position.set(ex + side * 0.082, 0.205, 0.345);
+    blinkLash.rotation.z = side * -1.05;
+    blinkLash.rotation.y = side * 0.35;
+    blinkLash.userData.isSakuramochiBlinkLash = true;
+    blinkEyesGroup.add(blinkLash);
+    const blinkCenter = new THREE.Vector3(ex, 0.2, 0.335);
+    registerFacePart(blinkArc, blinkCenter, 'eye');
+    registerFacePart(blinkLash, blinkCenter, 'eye');
   });
 
   // 口 (ω形。2つの小さな∪を並べる。ほっぺより少し上、すぼまりより上)
@@ -2066,24 +2157,62 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   addRoundOutline(sepal, Q.outline.innerWidth);
   bud.add(sepal);
 
-  // リボン (丸い輪2つと結び目。頭の左上に斜めに付ける)
+  // リボン (蝶結び: 左右の輪、中央の結び目、短い垂れ。頭の左上に斜めに付ける。
+  // クリーム色は頭のハイライトと同化しないよう、輪郭と垂れを暖色の濃いめにする。
+  // 結び目には輪郭線を付けず、細い白い輪のノイズを出さない: 第2弾3)
   const ribbonGroup = new THREE.Group();
   ribbonGroup.position.set(-0.31, 0.5, 0.23);
   ribbonGroup.rotation.set(-0.15, -0.38, 0.18);
   signatureHead.add(ribbonGroup);
   [-1, 1].forEach(side => {
     const loop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 32, 22), ribbon);
-    loop.scale.set(1.28, 0.88, 0.45);
-    loop.position.set(side * 0.098, 0.008, 0);
-    loop.rotation.z = side * 0.22;
-    addRoundOutline(loop, Q.outline.outerWidth);
+    loop.scale.set(1.42, 0.78, 0.42);
+    loop.position.set(side * 0.105, 0.018, 0);
+    loop.rotation.z = side * 0.24;
+    addRoundOutline(loop, Q.outline.outerWidth, ribbonOutlineMat);
     ribbonGroup.add(loop);
+    // 短い垂れ (結び目の下から斜め下へ。暖色の濃いめで立たせる)
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.16, 18), ribbonShade);
+    tail.scale.set(1, 1, 0.38);
+    tail.position.set(side * 0.06, -0.095, -0.012);
+    tail.rotation.z = Math.PI + side * 0.42;
+    tail.userData.isSakuramochiRibbonTail = true;
+    addRoundOutline(tail, Q.outline.innerWidth, ribbonOutlineMat);
+    ribbonGroup.add(tail);
   });
   const knot = new THREE.Mesh(new THREE.SphereGeometry(0.047, 24, 18), ribbonKnot);
-  knot.scale.set(1, 1, 0.62);
-  knot.position.set(0, 0, 0.028);
-  addRoundOutline(knot, Q.outline.innerWidth);
+  knot.scale.set(0.92, 1.05, 0.62);
+  knot.position.set(0, 0, 0.032);
+  knot.userData.isSakuramochiRibbonKnot = true;
   ribbonGroup.add(knot);
+
+  // 戦闘距離での顔補正: 遠いほど目をやや大きく、ハイライトを強く、
+  // 虹彩を濃くする。近距離では倍率1で見た目を変えない (第2弾2)
+  const updateFaceForDistance = (distance: number) => {
+    if (!distance || !Number.isFinite(distance)) return;
+    const F = Q.faceDistance;
+    const t = Math.max(0, Math.min(1,
+      (distance - F.referenceDistance) / Math.max(0.001, F.fullDistance - F.referenceDistance)));
+    const eyeScale = 1 + (F.maxEyeScale - 1) * t;
+    const highlightScale = eyeScale * (1 + (F.maxHighlightScale - 1) * t);
+    faceDistanceParts.forEach((part: any) => {
+      const f = part.kind === 'highlight' ? highlightScale : eyeScale;
+      part.mesh.position.copy(part.center)
+        .add(part.basePosition.clone().sub(part.center).multiplyScalar(eyeScale));
+      part.mesh.scale.copy(part.baseScale).multiplyScalar(f);
+    });
+    irisMat.color.setRGB(
+      F.nearIrisTint[0]! + (F.farIrisTint[0]! - F.nearIrisTint[0]!) * t,
+      F.nearIrisTint[1]! + (F.farIrisTint[1]! - F.nearIrisTint[1]!) * t,
+      F.nearIrisTint[2]! + (F.farIrisTint[2]! - F.nearIrisTint[2]!) * t,
+    );
+    highlightDistanceMat.opacity = F.nearHighlightOpacity
+      + (F.farHighlightOpacity - F.nearHighlightOpacity) * t;
+  };
+  const updatePresentationForDistance = (distance: number) => {
+    updateOutlineForDistance(distance);
+    updateFaceForDistance(distance);
+  };
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
   g.userData.headGroup = headGroup;
@@ -2099,6 +2228,8 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.userData.contactShadow = shadowMesh;
   g.userData.ribbonVariant = ribbonVariant;
   g.userData.updateOutlineForDistance = updateOutlineForDistance;
+  g.userData.updateFaceForDistance = updateFaceForDistance;
+  g.userData.updatePresentationForDistance = updatePresentationForDistance;
   g.userData.qualityOutlines = qualityOutlines;
   g.userData.setGroundShadowLift = (lift: number, spread = 1) => {
     if (shadowMesh.userData.setLift) shadowMesh.userData.setLift(lift, spread);

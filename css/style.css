@@ -9234,7 +9234,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   #battle-result-display { left: calc((100% - 246px) / 2); max-width: calc(100% - 262px); bottom: 8px; }
 }
 /* 縦持ち(コマンド群がフロー内にある)では画面中央寄せに戻す */
-@media (orientation: portrait) and (max-width: 700px) {
+@media (max-width: 700px) and (orientation: portrait) {
   #skill-banner { left: 50%; max-width: 94vw; }
   #battle-result-display { left: 50%; max-width: 94vw; }
 }
@@ -9420,7 +9420,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   #skill-cutin.big #skill-cutin-name-text { font-size: 22px; }
   #skill-cutin.big #skill-cutin-who { margin-top: -28px; }
 }
-@media (orientation: portrait) and (max-width: 700px) {
+@media (max-width: 700px) and (orientation: portrait) {
   #skill-cutin { width: 100%; }
 }
 
@@ -9616,7 +9616,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 @media (orientation: landscape) and (max-height: 520px) {
   #crit-stamp { left: calc((100% - 246px) / 2); bottom: 104px; }
 }
-@media (orientation: portrait) and (max-width: 700px) {
+@media (max-width: 700px) and (orientation: portrait) {
   #crit-stamp { left: 50%; }
 }
 
@@ -12384,7 +12384,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-right: 10px solid transparent;
   border-top: 14px solid var(--c-brown-950);
 }
-.boss-speech-name { display: block; margin-bottom: 2px; font-size: 11px; letter-spacing: 0.08em; color: var(--c-red-700); }
+.boss-speech-name { display: block; margin-bottom: 2px; font-size: 12px; letter-spacing: 0.08em; color: var(--c-red-700); }
 .boss-speech-text { display: block; font-size: 17px; line-height: 1.45; }
 @media (max-width: 700px) {
   #boss-speech { padding: 7px 12px 9px; }

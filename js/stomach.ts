@@ -2067,7 +2067,7 @@ function grantEmergencyFood(): void {
   const lines = [
     { name: '桜餅', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
     { name: '桜餅', text: priceLine },
-    { name: '桜餅', text: '……次はちゃんと 食べ物を確保してね？' },
+    { name: '桜餅', expression: 'angry', text: '……次はちゃんと 食べ物を確保してね？' },
   ];
   const toastText = `非常食で 胃袋がすこし回復した！(-${price}コイン、所持金 ${afterCoins}コイン${afterCoins < 0 ? '・ツケ中' : ''})` + ' もう一度「出発する」を押してね';
   if (typeof showDialogue === 'function') {

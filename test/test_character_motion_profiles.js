@@ -711,7 +711,8 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   const shopSrc = read('js/island-shop.ts');
   check('桜餅: 店の反応で喜び・悲しみの表情を使う',
     shopSrc.includes("sweetPotatoReactionType === 'happy' ? 'joy'")
-    && shopSrc.includes("sweetPotatoReactionType === 'sad' ? 'sad'"));
+    && shopSrc.includes("setSakuramochiShopExpression")
+    && shopSrc.includes("'shy'") && shopSrc.includes("'troubled'"));
   const commonSrc = read('js/models-common.ts');
   check('桜餅: 共通の感情処理が表情差分を上書きしない',
     commonSrc.includes('isSakuramochi') && commonSrc.includes('sakuramochiExpressionActive'));

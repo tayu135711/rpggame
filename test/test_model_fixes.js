@@ -700,12 +700,12 @@ console.log('--- 17) トレーナー ---');
       && small.every((o) => o.position.y < 0.2 && o.geometry.parameters.radius < large[0].geometry.parameters.radius)
       && inside(large[0], -0.19) && inside(large[1], 0.19);
   })());
-  check('桜餅の表情は5種をsetExpressionで切り替えられ、まばたきと競合しない', (() => {
+  check('桜餅の表情は7種をsetExpressionで切り替えられ、まばたきと競合しない', (() => {
     if (typeof sp.userData.setExpression !== 'function') return false;
     const mouths = {};
     sp.traverse((o) => { if (o.userData && o.userData.isSakuramochiMouth) mouths[o.userData.isSakuramochiMouth] = o; });
-    if (Object.keys(mouths).length !== 5) return false;
-    const ok = ['normal', 'joy', 'angry', 'sad', 'surprised'].every((name) => {
+    if (Object.keys(mouths).length !== 7) return false;
+    const ok = ['normal', 'joy', 'angry', 'sad', 'surprised', 'shy', 'troubled'].every((name) => {
       sp.userData.setExpression(name);
       return sp.userData.expression === name && mouths[name].visible
         && Object.keys(mouths).every((k) => k === name || !mouths[k].visible);
@@ -718,6 +718,54 @@ console.log('--- 17) トレーナー ---');
     sp.userData.setExpression('normal');
     return ok && blinkOk && joyOk && sp.userData.openEyes.visible
       && ctx.buildSweetPotatoNPC({ expression: 'sad' }).userData.expression === 'sad';
+  })());
+  check('桜餅の照れは虹彩が斜め下へそろい、頬が赤く大きく、眉は浅いハの字', (() => {
+    const iris = spm.filter((o) => o.userData && o.userData.isSakuramochiIris);
+    sp.userData.setExpression('normal');
+    const base = iris.map((o) => [o.position.x, o.position.y]);
+    sp.userData.setExpression('shy');
+    const shifted = iris.every((o, i) => o.position.x < base[i][0] - 0.005
+      && o.position.y < base[i][1] - 0.01);
+    const brows = spm.filter((o) => o.userData && o.userData.isSakuramochiBrow === 'shy');
+    const browOk = brows.length === 2 && brows.every((o) => o.userData.browSlopeSign === -1
+      && o.userData.browAngleDeg >= 8 && o.userData.browAngleDeg <= 12);
+    const cheeks = spm.filter((o) => o.material && o.material.transparent
+      && Math.abs(o.position.y - 0.06) < 0.01 && Math.abs(Math.abs(o.position.x) - 0.27) < 0.01);
+    const cheekOk = cheeks.length === 2 && cheeks.every((o) => o.scale.x > 1.4
+      && o.material.opacity >= 0.95);
+    sp.userData.setExpression('normal');
+    const restored = cheeks.every((o) => Math.abs(o.scale.x - 1.25) < 0.01);
+    return shifted && browOk && cheekOk && restored;
+  })());
+  check('桜餅の困り笑いは弓形の目と中間のハの字眉、汗のしずく、弱い潤み', (() => {
+    sp.userData.setExpression('troubled');
+    const eyesOk = sp.userData.troubledEyes.visible && !sp.userData.openEyes.visible
+      && !sp.userData.blinkEyes.visible;
+    sp.userData.setBlink(true);
+    const blinkOk = sp.userData.blinkEyes.visible && !sp.userData.troubledEyes.visible;
+    sp.userData.setBlink(false);
+    const brows = spm.filter((o) => o.userData && o.userData.isSakuramochiBrow === 'troubled');
+    const sadBrows = spm.filter((o) => o.userData && o.userData.isSakuramochiBrow === 'sad');
+    const shyBrows = spm.filter((o) => o.userData && o.userData.isSakuramochiBrow === 'shy');
+    const browOk = brows.length === 2 && brows.every((o) => o.userData.browSlopeSign === -1
+      && o.userData.browAngleDeg > shyBrows[0].userData.browAngleDeg
+      && o.userData.browAngleDeg < sadBrows[0].userData.browAngleDeg);
+    const tears = spm.filter((o) => o.userData && o.userData.isSakuramochiTearReflection);
+    const tearOk = tears.length === 2 && tears.every((o) => o.visible
+      && o.material.opacity < 0.95);
+    const sweatOk = !!(sp.userData.sweatDrop && sp.userData.sweatDrop.visible);
+    sp.userData.setExpression('joy');
+    const sweatHidden = !sp.userData.sweatDrop.visible;
+    sp.userData.setExpression('normal');
+    return eyesOk && blinkOk && browOk && tearOk && sweatOk && sweatHidden;
+  })());
+  check('桜餅の表情はsetExpressionForで保持され、手動切り替えで保持が解ける', (() => {
+    if (typeof sp.userData.setExpressionFor !== 'function') return false;
+    sp.userData.setExpressionFor('shy', 60000);
+    const held = sp.userData.expression === 'shy'
+      && sp.userData.sakuramochiExpressionHoldUntil > 0;
+    sp.userData.setExpression('normal');
+    return held && sp.userData.sakuramochiExpressionHoldUntil === 0;
   })());
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));

@@ -1750,11 +1750,13 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   //   hurt  … 目をぎゅっと細める(ダメージを受けた顔)
   //   happy … にっこり目(勝利・回復)。円板の目は半分閉じて笑った目に見せる
   const emotion = presentation.emotionUntil > now ? presentation.emotion : 'normal';
-  // 2026/12/13 追加: 桜餅は表情差分(通常・喜・怒・悲・驚)を持つので、
+  // 2026/12/13 追加: 桜餅は表情差分(通常・喜・怒・悲・驚・照れ・困り笑い)を持つので、
   // 汎用の目潰し・開閉切り替えで上書きしない。感情は表情へ写し、
-  // 専用モーションが表情を出している間(sakuramochiExpressionActive)は触らない。
+  // 専用モーションが表情を出している間(sakuramochiExpressionActive)と、
+  // 場面側が setExpressionFor で保持している間は触らない。
   if (model.userData.isSakuramochi && typeof model.userData.setExpression === 'function') {
-    if (!busy && !model.userData.sakuramochiExpressionActive) {
+    const expressionHeld = (model.userData.sakuramochiExpressionHoldUntil || 0) > now;
+    if (!busy && !model.userData.sakuramochiExpressionActive && !expressionHeld) {
       const mapped = emotion === 'happy' ? 'joy'
         : emotion === 'hurt' ? 'surprised' : 'normal';
       if (model.userData.expression !== mapped) model.userData.setExpression(mapped);

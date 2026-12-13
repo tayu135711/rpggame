@@ -384,28 +384,63 @@ applyShopTheme('item');
 let sweetPotatoIdleTime = 0;
 let sweetPotatoBlinkTimer = 3.0;
 let sweetPotatoBlinkRemaining = 0;
-let sweetPotatoReactionType: 'none' | 'happy' | 'sad' | 'talk' = 'none';
+type SweetPotatoReactionType = 'none' | 'happy' | 'sad' | 'talk'
+  | 'shy' | 'troubled' | 'surprised' | 'angry';
+let sweetPotatoReactionType: SweetPotatoReactionType = 'none';
 let sweetPotatoReactionTimer = 0;
+let sweetPotatoReactionDuration = 0.5;
+
+// 表情ごとの保持時間(秒)。終わったら通常へ戻る
+const SWEET_POTATO_REACTION_SECONDS: Record<string, number> = {
+  happy: 0.8, sad: 1.6, talk: 0.5,
+  shy: 1.8, troubled: 1.8, surprised: 0.9, angry: 1.4,
+};
 
 /** 桜餅のインタラクティブ・リアクションを発動する */
-function triggerSweetPotatoReaction(type: 'happy' | 'sad' | 'talk') {
+function triggerSweetPotatoReaction(type: Exclude<SweetPotatoReactionType, 'none'>) {
   sweetPotatoReactionType = type;
+  sweetPotatoReactionDuration = SWEET_POTATO_REACTION_SECONDS[type] || 0.5;
+  sweetPotatoReactionTimer = sweetPotatoReactionDuration;
   if (type === 'happy') {
-    sweetPotatoReactionTimer = 0.8;
     if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoHappy === 'function') {
       (SFX as any).sweetPotatoHappy();
     }
   } else if (type === 'sad') {
-    sweetPotatoReactionTimer = 0.7;
     if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoSad === 'function') {
       (SFX as any).sweetPotatoSad();
     }
   } else if (type === 'talk') {
-    sweetPotatoReactionTimer = 0.5;
     if (typeof SFX !== 'undefined' && typeof (SFX as any).sweetPotatoChirp === 'function') {
       (SFX as any).sweetPotatoChirp();
     }
   }
+}
+
+/**
+ * 台詞・イベント側から表情名で呼べる入口。
+ * normal/joy/angry/sad/surprised/shy/troubled を受け取り、
+ * 店の桜餅へ一定時間だけ表情と小さな動きを付け、終わったら通常へ戻す。
+ */
+function setSakuramochiShopExpression(name: string): string {
+  const map: Record<string, Exclude<SweetPotatoReactionType, 'none'>> = {
+    joy: 'happy', sad: 'sad', shy: 'shy', troubled: 'troubled',
+    surprised: 'surprised', angry: 'angry', normal: 'talk',
+  };
+  const type = map[name];
+  if (!type) return 'normal';
+  if (name === 'normal') {
+    sweetPotatoReactionType = 'none';
+    sweetPotatoReactionTimer = 0;
+    const ud = sweetPotatoNPC.userData;
+    if (typeof ud.setExpression === 'function') ud.setExpression('normal');
+    return 'normal';
+  }
+  triggerSweetPotatoReaction(type);
+  return name;
+}
+if (typeof window !== 'undefined') {
+  (window as any).setSakuramochiShopExpression = setSakuramochiShopExpression;
+  (window as any).triggerSweetPotatoReaction = triggerSweetPotatoReaction;
 }
 
 /** 店の桜餅パーツ(巾着・リボン)の基準回転を初回だけ控える */
@@ -456,12 +491,13 @@ function updateSweetPotatoIdle(dt: number) {
     if (typeof ud.setBlink === 'function') ud.setBlink(false);
     if (typeof ud.setExpression === 'function') {
       ud.setExpression(sweetPotatoReactionType === 'happy' ? 'joy'
-        : sweetPotatoReactionType === 'sad' ? 'sad' : 'normal');
+        : sweetPotatoReactionType === 'talk' ? 'normal'
+        : sweetPotatoReactionType);
     }
     sweetPotatoReactionTimer -= dt;
     if (sweetPotatoReactionType === 'happy') {
       // 喜んでピョンと跳ねる (2回バウンス + にっこり笑顔)
-      const phase = (0.8 - sweetPotatoReactionTimer) / 0.8;
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
       const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
       if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(hop / 0.85);
@@ -487,7 +523,7 @@ function updateSweetPotatoIdle(dt: number) {
       return;
     } else if (sweetPotatoReactionType === 'sad') {
       // しょんぼりうつむく (首を下げて少し傾げる)
-      const phase = (0.7 - sweetPotatoReactionTimer) / 0.7;
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
       if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(0);
       if (ud.headGroup) {
@@ -503,10 +539,15 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) - side * 0.12 * droop;
       });
       if (ud.sproutGroup) ud.sproutGroup.rotation.x = 0.14 * droop;
+      // 悲しいときは静かになって巾着を握る (右腕を巾着へ寄せる)
+      if (ud.armR) {
+        ud.armR.rotation.x = -0.55 * droop;
+        ud.armR.rotation.z = (ud.armR.userData.baseRotationZ ?? 0) - 0.3 * droop;
+      }
       return;
     } else if (sweetPotatoReactionType === 'talk') {
       // ぴょこっと小さくお辞儀
-      const phase = (0.5 - sweetPotatoReactionTimer) / 0.5;
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(phase * Math.PI) * 0.05;
       if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(Math.sin(phase * Math.PI) * 0.05 / 0.85);
       if (ud.headGroup) ud.headGroup.rotation.x = Math.sin(phase * Math.PI) * 0.12;
@@ -519,6 +560,67 @@ function updateSweetPotatoIdle(dt: number) {
       }
       if (ud.armR) ud.armR.rotation.x = -0.25 * wave;
       if (ud.sproutGroup) ud.sproutGroup.rotation.z = Math.sin(phase * Math.PI * 2 - 0.9) * 0.08;
+      return;
+    } else if (sweetPotatoReactionType === 'shy') {
+      // 照れ: 少しうつむいて首を傾げ、両腕を体へ寄せる
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
+      const env = Math.sin(phase * Math.PI);
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(0);
+      if (ud.headGroup) {
+        ud.headGroup.rotation.x = 0.14 * env;
+        ud.headGroup.rotation.z = -0.12 * env;
+      }
+      [ud.armL, ud.armR].forEach((arm: any) => {
+        if (!arm) return;
+        const side = arm.userData.armSide ?? (arm === ud.armL ? -1 : 1);
+        arm.rotation.x = -0.35 * env;
+        arm.rotation.z = (arm.userData.baseRotationZ ?? 0) - side * 0.22 * env;
+      });
+      if (ud.sproutGroup) ud.sproutGroup.rotation.z = Math.sin(phase * Math.PI * 2 - 0.9) * 0.06 * env;
+      return;
+    } else if (sweetPotatoReactionType === 'troubled') {
+      // 困り笑い: 首を傾げ、片腕を小さく振ってごまかす
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
+      const env = Math.sin(phase * Math.PI);
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(0);
+      if (ud.headGroup) ud.headGroup.rotation.z = 0.16 * env;
+      if (ud.armL) {
+        ud.armL.rotation.x = -0.5 * env;
+        ud.armL.rotation.z = (ud.armL.userData.baseRotationZ ?? 0)
+          + Math.sin(phase * Math.PI * 6) * 0.22 * env;
+      }
+      if (ud.armR) ud.armR.rotation.x = -0.3 * env;
+      return;
+    } else if (sweetPotatoReactionType === 'surprised') {
+      // 驚き: 小さく跳ねて両腕が上がる
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
+      const env = Math.sin(phase * Math.PI);
+      const hop = env * 0.09;
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(hop / 0.85);
+      [ud.armL, ud.armR].forEach((arm: any) => {
+        if (!arm) return;
+        const side = arm.userData.armSide ?? (arm === ud.armL ? -1 : 1);
+        arm.rotation.x = -1.1 * env;
+        arm.rotation.z = (arm.userData.baseRotationZ ?? 0) + side * 0.3 * env;
+      });
+      if (ud.sproutGroup) ud.sproutGroup.rotation.x = -0.12 * env;
+      return;
+    } else if (sweetPotatoReactionType === 'angry') {
+      // 怒り: 声は荒らげず、姿勢を正して両腕をきっぱり下ろす
+      const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
+      const env = Math.sin(phase * Math.PI);
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(0);
+      if (ud.headGroup) { ud.headGroup.rotation.x = -0.05 * env; ud.headGroup.rotation.z = 0; }
+      [ud.armL, ud.armR].forEach((arm: any) => {
+        if (!arm) return;
+        const side = arm.userData.armSide ?? (arm === ud.armL ? -1 : 1);
+        arm.rotation.x = 0.12 * env;
+        arm.rotation.z = (arm.userData.baseRotationZ ?? 0) + side * 0.14 * env;
+      });
       return;
     }
   }

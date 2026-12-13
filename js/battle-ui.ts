@@ -1241,6 +1241,10 @@ function refreshAllStatusOverheadIcons(): void {
       window.updateStatusOverheadIcon(f);
       if (typeof window.syncSakuramochiBuffAura === 'function') window.syncSakuramochiBuffAura(f);
     });
+    // 味方が倒れたら桜餅は悲の表情になる
+    if (typeof (window as any).syncSakuramochiAllyDownExpression === 'function') {
+      (window as any).syncSakuramochiAllyDownExpression();
+    }
   }
   if (battleState && battleState.enemies) {
     battleState.enemies.forEach((e: BattleEnemy) => { window.updateStatusOverheadIcon(e); });

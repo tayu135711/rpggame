@@ -2162,7 +2162,7 @@ function openIslandOverlay() {
         clearedName ? `${clearedName}で見たもの、忘れないでね。きっと次で役に立つわ。` : '見たもの、忘れないでね。',
       ];
       showDialogue([
-        { name: '桜餅', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
+        { name: '桜餅', expression: 'joy', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
         { name: '桜餅', text: reflections[highest % reflections.length] },
         // タケオが島にもパーティにもいない間は、タケオのセリフを出さない(不整合防止)
         ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))

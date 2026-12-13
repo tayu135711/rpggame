@@ -1637,10 +1637,14 @@ const SAKURAMOCHI_QUALITY = {
     smallRadius: 0.011, smallOffset: [0.03, -0.048, 0.053],
   },
   // 表情差分 (仕上げ調整2): buildSweetPotatoNPC({ expression: 'joy' }) か
-  // userData.setExpression('joy') で切り替える。既定は通常(ω)
+  // userData.setExpression('joy') で切り替える。既定は通常(ω)。
+  // 2026/12/14 追加: 照れ(shy)と困り笑い(troubled)を足して7種にした。
+  // 場面側は userData.setExpressionFor(name, holdMs?) で名前指定でき、
+  // 一定時間後に通常へ戻る (戻り時間は autoReturnMs が既定)
   expression: {
     default: 'normal',
-    names: ['normal', 'joy', 'angry', 'sad', 'surprised'],
+    names: ['normal', 'joy', 'angry', 'sad', 'surprised', 'shy', 'troubled'],
+    autoReturnMs: 2600,
     mouthTube: 0.013, browTube: 0.016, browY: 0.35,
     joyMouth: { radius: 0.052, scale: [1.3, 1.0, 0.35], inner: 0x7a2e3f, tongue: 0xff8fab },
     // 悲と怒の差 (仕上げ調整2回目1): 眉の傾きは正負逆で絶対値22度、
@@ -1655,6 +1659,22 @@ const SAKURAMOCHI_QUALITY = {
     angry: { browYOffset: -0.014, mouthHalfWidth: 0.045, mouthHeight: 0.03,
       eyeScaleY: 0.92, lashScale: 1.45, lashTilt: 0.78 },
     surprised: { eyeScale: 1.07 },
+    // 照れ: 褒められたとき。視線を斜め下へそらし、頬を赤く大きくし、
+    // 眉は悲より浅いゆるいハの字、口は小さな波線で上がり気味にする。
+    // 悲(潤んだ目・急なハの字眉・下がり口)と見分けられる形
+    shy: { browAngleDeg: 10, browHalfWidth: 0.07, browYOffset: 0.012,
+      eyeScaleY: 0.94, irisOffset: [-0.014, -0.02],
+      blushOpacity: 1, blushColor: 0xff6f9c, cheekScale: 1.2,
+      mouthHalfWidth: 0.04, mouthWave: 0.012 },
+    // 困り笑い: 記憶の話を笑ってごまかすとき。細めた弓形の目に
+    // わずかな潤み、眉は悲と同じ向きで角度は中間、口は片端だけ上がる
+    // 左右非対称の笑い。喜(大きな開口)・悲(下がり口)と見分けられる形。
+    // 汗のしずくは sweatDrop でON/OFFできる
+    troubled: { browAngleDeg: 20, browHalfWidth: 0.08, browYOffset: 0.018,
+      eyeArcScaleY: 0.52, eyeArcYOffset: -0.012, tearOpacity: 0.55, tearScale: 0.8,
+      blushOpacity: 0.65, mouthHalfWidth: 0.046, mouthRise: 0.02,
+      sweatDrop: true, sweatColor: 0x9fd8ff, sweatPosition: [0.37, 0.4, 0.16],
+      sweatRadius: 0.032 },
     normalBlushOpacity: 0.9,
   },
   // 葉スカートの縁 (仕上げ調整3): 凹凸は細かい周期で振幅を小さくし、
@@ -2189,11 +2209,15 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   const openEyesGroup = new THREE.Group();
   const blinkEyesGroup = new THREE.Group();
   const happyEyesGroup = new THREE.Group();
+  // 困り笑いの目: 喜の閉じ目より少し開いた、細めた弓形
+  const troubledEyesGroup = new THREE.Group();
   blinkEyesGroup.visible = false;
   happyEyesGroup.visible = false;
+  troubledEyesGroup.visible = false;
   headGroup.add(openEyesGroup);
   headGroup.add(blinkEyesGroup);
   headGroup.add(happyEyesGroup);
+  headGroup.add(troubledEyesGroup);
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: Q.palette.eyeDark });
   // 虹彩グラデーション (上が濃い紫、下が明るいピンク。頂点カラーで作る)
@@ -2215,15 +2239,17 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     color: Q.palette.highlight, transparent: true, opacity: Q.faceDistance.nearHighlightOpacity, toneMapped: false,
   });
   const faceDistanceParts: any[] = [];
-  const registerFacePart = (mesh: any, center: any, kind: string) => {
+  const registerFacePart = (mesh: any, center: any, kind: string, role = '') => {
     faceDistanceParts.push({
-      mesh, center: center.clone(), kind,
+      mesh, center: center.clone(), kind, role,
       basePosition: mesh.position.clone(), baseScale: mesh.scale.clone(),
     });
   };
   // 表情ごとの目の変形 (怒=少し細める、驚=見開く、怒のまつ毛跳ね上げ)。
-  // 距離補正で上書きされないよう、距離補正側でこの倍率を掛ける
+  // 距離補正で上書きされないよう、距離補正側でこの倍率を掛ける。
+  // 照れは虹彩と瞳孔だけ斜め下へずらし、ハイライトは目の内側に残す
   let eyeExprScaleX = 1, eyeExprScaleY = 1, lashExprScale = 1;
+  let irisExprOffsetX = 0, irisExprOffsetY = 0, tearExprScale = 1;
   let lastFaceDistance = Q.faceDistance.referenceDistance;
   let reapplyFaceDistance = (_distance: number) => {};
   const lashMeshes: any[] = [];
@@ -2279,7 +2305,8 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       0.2 + Q.expression.sad.tearOffset[1]!, 0.335 + Q.expression.sad.tearOffset[2]!);
     tear.visible = false;
     tear.userData.isSakuramochiTearReflection = true;
-    openEyesGroup.add(tear);
+    // 悲(開き目)と困り笑い(弓形の目)の両方で出すため、目のグループの外に置く
+    headGroup.add(tear);
     tearMeshes.push(tear);
     // まつ毛 (目の外上から斜め上へ1本。怒では跳ね上げを強める)
     const lash = new THREE.Mesh(lashGeo, eyeMat);
@@ -2292,11 +2319,11 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     lashMeshes.push(lash);
     const eyeCenter = new THREE.Vector3(ex, 0.2, 0.335);
     registerFacePart(eye, eyeCenter, 'eyeBall');
-    registerFacePart(iris, eyeCenter, 'eyeBall');
-    registerFacePart(pupil, eyeCenter, 'eyeBall');
+    registerFacePart(iris, eyeCenter, 'eyeBall', 'iris');
+    registerFacePart(pupil, eyeCenter, 'eyeBall', 'iris');
     registerFacePart(hl1, eyeCenter, 'highlight');
     registerFacePart(hl2, eyeCenter, 'highlight');
-    registerFacePart(tear, eyeCenter, 'highlight');
+    registerFacePart(tear, eyeCenter, 'highlight', 'tear');
     registerFacePart(lash, eyeCenter, 'lash');
 
     const blinkArc = new THREE.Mesh(blinkArcGeo, eyeMat);
@@ -2327,6 +2354,28 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     happyEyesGroup.add(happyLash);
     registerFacePart(happyArc, blinkCenter, 'eye');
     registerFacePart(happyLash, blinkCenter, 'eye');
+    // 困り笑いの目: 喜のにっこりアーチを平たく潰し、少し下げて、
+    // 下に虹彩の下端がわずかに見える「少し開いた」形にする
+    const troubledArc = new THREE.Mesh(blinkArcGeo, eyeMat);
+    troubledArc.scale.set(1, Q.expression.troubled.eyeArcScaleY, 1);
+    troubledArc.position.set(ex, 0.185 + Q.expression.troubled.eyeArcYOffset, 0.36);
+    troubledArc.rotation.y = side * 0.2;
+    troubledArc.userData.isSakuramochiTroubledEye = true;
+    troubledEyesGroup.add(troubledArc);
+    const troubledIris = new THREE.Mesh(irisGeo, irisMat);
+    troubledIris.scale.set(0.82, 0.3, 0.3);
+    troubledIris.position.set(ex, 0.162, 0.355);
+    troubledIris.rotation.y = side * 0.2;
+    troubledIris.userData.isSakuramochiTroubledIris = true;
+    troubledEyesGroup.add(troubledIris);
+    const troubledLash = new THREE.Mesh(blinkLashGeo, eyeMat);
+    troubledLash.position.set(ex + side * 0.082, 0.2, 0.345);
+    troubledLash.rotation.z = side * -1.25;
+    troubledLash.rotation.y = side * 0.35;
+    troubledEyesGroup.add(troubledLash);
+    registerFacePart(troubledArc, blinkCenter, 'eye');
+    registerFacePart(troubledIris, blinkCenter, 'eye');
+    registerFacePart(troubledLash, blinkCenter, 'eye');
   });
 
   // 口と眉の表情差分 (仕上げ調整2): 通常(ω)・喜(開口)・怒(への字)・
@@ -2383,6 +2432,46 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     oInner.scale.set(1, 1, 0.3);
     surprised.add(oInner);
     mouthGroups.surprised = surprised;
+    // 照れ: 小さな波線(〜)。両端が少し上がって、悲の下がり口と分ける
+    const shy = new THREE.Group();
+    const shyCfg = Q.expression.shy;
+    const shyPts: number[][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      shyPts.push([-shyCfg.mouthHalfWidth + shyCfg.mouthHalfWidth * 2 * t,
+        Math.sin(t * Math.PI * 2) * shyCfg.mouthWave + Math.abs(t - 0.5) * 0.014]);
+    }
+    shy.add(tubeFrom(shyPts, Q.expression.mouthTube, mouthMat));
+    mouthGroups.shy = shy;
+    // 困り笑い: 片端だけ上がる左右非対称の小さな笑い
+    const troubled = new THREE.Group();
+    const trCfg = Q.expression.troubled;
+    troubled.add(tubeFrom([
+      [-trCfg.mouthHalfWidth, -0.01], [-0.02, -0.004], [0.012, 0.002],
+      [trCfg.mouthHalfWidth * 0.82, trCfg.mouthRise * 0.55],
+      [trCfg.mouthHalfWidth, trCfg.mouthRise],
+    ], Q.expression.mouthTube, mouthMat));
+    mouthGroups.troubled = troubled;
+  }
+  // 困り笑いの汗のしずく (任意。設定値でON/OFFできる)
+  let sweatDrop: any = null;
+  if (Q.expression.troubled.sweatDrop) {
+    const sweatProfile: any[] = [];
+    [[0.001, -0.05], [0.026, -0.038], [0.034, -0.012], [0.026, 0.02], [0.01, 0.048], [0.001, 0.062]]
+      .forEach(([x, y]) => sweatProfile.push(new THREE.Vector2(
+        x! * (Q.expression.troubled.sweatRadius / 0.032),
+        y! * (Q.expression.troubled.sweatRadius / 0.032))));
+    sweatDrop = new THREE.Mesh(new THREE.LatheGeometry(sweatProfile, 20),
+      new THREE.MeshBasicMaterial({
+        color: Q.expression.troubled.sweatColor, transparent: true, opacity: 0.9, toneMapped: false,
+      }));
+    sweatDrop.position.set(Q.expression.troubled.sweatPosition[0]!,
+      Q.expression.troubled.sweatPosition[1]!, Q.expression.troubled.sweatPosition[2]!);
+    sweatDrop.rotation.z = -0.25;
+    sweatDrop.visible = false;
+    sweatDrop.userData.isSakuramochiSweatDrop = true;
+    sweatDrop.userData.skipCharacterPolish = true;
+    headGroup.add(sweatDrop);
   }
   Object.keys(mouthGroups).forEach((name: string) => {
     mouthGroups[name].visible = name === Q.expression.default;
@@ -2398,11 +2487,13 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       const side = ex < 0 ? -1 : 1;
       let pts: number[][] = [];
       let browYOffset = 0;
-      // 悲と怒は眉の傾きの正負を逆にし、絶対値を設定値の角度にそろえる
-      const browHalfWidth = name === 'sad' ? Q.expression.sad.browHalfWidth
-        : Q.expression.browHalfWidth;
-      const browAngleDeg = name === 'sad' ? Q.expression.sad.browAngleDeg
-        : Q.expression.browAngleDeg;
+      // 悲と怒は眉の傾きの正負を逆にし、絶対値を設定値の角度にそろえる。
+      // 照れは悲より浅いゆるいハの字、困り笑いは悲と同じ向きで中間の角度
+      const browCfg: any = name === 'sad' ? Q.expression.sad
+        : name === 'shy' ? Q.expression.shy
+        : name === 'troubled' ? Q.expression.troubled : null;
+      const browHalfWidth = browCfg ? browCfg.browHalfWidth : Q.expression.browHalfWidth;
+      const browAngleDeg = browCfg ? browCfg.browAngleDeg : Q.expression.browAngleDeg;
       const browDy = browHalfWidth * Math.tan(browAngleDeg * Math.PI / 180);
       if (name === 'joy') pts = [[-0.055, 0], [-0.02, 0.022], [0.02, 0.022], [0.055, 0]];
       if (name === 'angry') {
@@ -2410,10 +2501,10 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
           [side * browHalfWidth, browDy]];
         browYOffset = Q.expression.angry.browYOffset;
       }
-      if (name === 'sad') {
+      if (browCfg) {
         pts = [[side * -browHalfWidth, browDy], [0, 0],
           [side * browHalfWidth, -browDy]];
-        browYOffset = Q.expression.sad.browYOffset;
+        browYOffset = browCfg.browYOffset;
       }
       if (name === 'surprised') pts = [[-0.055, 0.012], [0, 0.034], [0.055, 0.012]];
       if (!pts.length) return;
@@ -2421,9 +2512,9 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
         Q.expression.browY + browYOffset + pt[1]!, 0.345]),
         Q.expression.browTube, eyeMat);
       brow.userData.isSakuramochiBrow = name;
-      // 内側から外側へ向かう傾き (怒は正、悲は負)。テストと確認用
-      brow.userData.browSlopeSign = name === 'angry' ? 1 : name === 'sad' ? -1 : 0;
-      brow.userData.browAngleDeg = (name === 'angry' || name === 'sad')
+      // 内側から外側へ向かう傾き (怒は正、悲・照れ・困り笑いは負)。テストと確認用
+      brow.userData.browSlopeSign = name === 'angry' ? 1 : browCfg ? -1 : 0;
+      brow.userData.browAngleDeg = (name === 'angry' || browCfg)
         ? browAngleDeg : 0;
       browGroup.add(brow);
     });
@@ -2433,10 +2524,14 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   });
   let blinkState = false;
   let expressionState = Q.expression.default;
+  let expressionReturnTimer: any = null;
   const applyFaceState = () => {
-    openEyesGroup.visible = !blinkState && expressionState !== 'joy';
+    openEyesGroup.visible = !blinkState
+      && expressionState !== 'joy' && expressionState !== 'troubled';
     blinkEyesGroup.visible = blinkState;
     happyEyesGroup.visible = !blinkState && expressionState === 'joy';
+    troubledEyesGroup.visible = !blinkState && expressionState === 'troubled';
+    if (sweatDrop) sweatDrop.visible = expressionState === 'troubled';
     Object.keys(mouthGroups).forEach((name: string) => {
       mouthGroups[name].visible = name === expressionState;
     });
@@ -2444,27 +2539,73 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       browGroups[name].visible = name === expressionState;
     });
     // 悲と怒の差: 怒は目を少し細めてまつ毛を跳ね上げ、悲は潤みを出して
-    // 頬の赤みを弱める。驚は目を見開く (ハイライトが収まる範囲)
+    // 頬の赤みを弱める。驚は目を見開く (ハイライトが収まる範囲)。
+    // 照れは目をやや伏せて虹彩を斜め下へそらし、頬を赤く大きくする。
+    // 困り笑いは弓形の目にわずかな潤みを足す
     eyeExprScaleX = expressionState === 'surprised' ? Q.expression.surprised.eyeScale : 1;
     eyeExprScaleY = expressionState === 'angry' ? Q.expression.angry.eyeScaleY
       : expressionState === 'sad' ? Q.expression.sad.eyeScaleY
+      : expressionState === 'shy' ? Q.expression.shy.eyeScaleY
       : expressionState === 'surprised' ? Q.expression.surprised.eyeScale : 1;
+    irisExprOffsetX = expressionState === 'shy' ? Q.expression.shy.irisOffset[0]! : 0;
+    irisExprOffsetY = expressionState === 'shy' ? Q.expression.shy.irisOffset[1]! : 0;
+    tearExprScale = expressionState === 'troubled' ? Q.expression.troubled.tearScale : 1;
     lashExprScale = expressionState === 'angry' ? Q.expression.angry.lashScale : 1;
     lashMeshes.forEach((lash: any) => {
       const side = lash.userData.lashSide;
       lash.rotation.z = side * -(expressionState === 'angry'
         ? Q.expression.angry.lashTilt : 1.05);
     });
-    tearMeshes.forEach((tear: any) => { tear.visible = expressionState === 'sad'; });
-    blush.opacity = expressionState === 'sad'
-      ? Q.expression.sad.blushOpacity : Q.expression.normalBlushOpacity;
+    tearMeshes.forEach((tear: any) => {
+      tear.visible = expressionState === 'sad' || expressionState === 'troubled';
+      if (tear.material) {
+        tear.material.opacity = expressionState === 'troubled'
+          ? Q.expression.troubled.tearOpacity : Q.expression.sad.tearOpacity;
+      }
+    });
+    blush.opacity = expressionState === 'sad' ? Q.expression.sad.blushOpacity
+      : expressionState === 'shy' ? Q.expression.shy.blushOpacity
+      : expressionState === 'troubled' ? Q.expression.troubled.blushOpacity
+      : Q.expression.normalBlushOpacity;
+    blush.color.setHex(expressionState === 'shy'
+      ? Q.expression.shy.blushColor : Q.palette.blush);
+    cheekMeshes.forEach((cheek: any) => {
+      const s = expressionState === 'shy' ? Q.expression.shy.cheekScale : 1;
+      cheek.scale.set(1.25 * s, 0.75 * s, 0.4);
+    });
     reapplyFaceDistance(lastFaceDistance);
     g.userData.expression = expressionState;
   };
+  const clearExpressionReturn = () => {
+    if (expressionReturnTimer !== null && typeof clearTimeout === 'function') {
+      clearTimeout(expressionReturnTimer);
+    }
+    expressionReturnTimer = null;
+    g.userData.sakuramochiExpressionHoldUntil = 0;
+  };
   const setExpression = (name: string) => {
+    clearExpressionReturn();
     expressionState = Q.expression.names.includes(name) ? name : Q.expression.default;
     applyFaceState();
     return expressionState;
+  };
+  // 場面側の入口: 名前で指定し、一定時間後に通常へ戻す。
+  // 待機ループや共通の感情処理が上書きしないよう、保持期限も残す
+  const setExpressionFor = (name: string, holdMs?: number) => {
+    const applied = setExpression(name);
+    const hold = (typeof holdMs === 'number' && holdMs > 0)
+      ? holdMs : Q.expression.autoReturnMs;
+    if (applied !== Q.expression.default && typeof setTimeout === 'function') {
+      g.userData.sakuramochiExpressionHoldUntil =
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) + hold;
+      expressionReturnTimer = setTimeout(() => {
+        expressionReturnTimer = null;
+        g.userData.sakuramochiExpressionHoldUntil = 0;
+        expressionState = Q.expression.default;
+        applyFaceState();
+      }, hold);
+    }
+    return applied;
   };
 
   // 装飾は葉とリボンの2つだけ。装備してもこの姿のままにする
@@ -2605,8 +2746,15 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       // 怒で目を細めたとき、ハイライトだけ虹彩の上に残らないよう
       // 表情の目の潰れにも追従させる (採点91点)
       if (part.kind === 'highlight') { offset.x *= eyeExprScaleX; offset.y *= eyeExprScaleY; }
+      // 照れ: 虹彩と瞳孔だけ斜め下へそらす。ハイライトは動かさず
+      // 目の内側に収めたままにする
+      if (part.role === 'iris') {
+        offset.x += irisExprOffsetX * eyeScale;
+        offset.y += irisExprOffsetY * eyeScale;
+      }
       part.mesh.position.copy(part.center).add(offset);
-      part.mesh.scale.copy(part.baseScale).multiplyScalar(f);
+      part.mesh.scale.copy(part.baseScale).multiplyScalar(
+        part.role === 'tear' ? f * tearExprScale : f);
       if (part.kind === 'eyeBall') {
         part.mesh.scale.x *= eyeExprScaleX;
         part.mesh.scale.y *= eyeExprScaleY;
@@ -2662,7 +2810,11 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.userData.mouth     = mouth;
   g.userData.mouthRoot = mouthRoot;
   g.userData.setExpression = setExpression;
+  g.userData.setExpressionFor = setExpressionFor;
   g.userData.expression = expressionState;
+  g.userData.sakuramochiExpressionHoldUntil = 0;
+  g.userData.troubledEyes = troubledEyesGroup;
+  g.userData.sweatDrop = sweatDrop;
   g.userData.shadow    = shadowMesh;
   g.userData.contactShadow = shadowMesh;
   g.userData.ribbonVariant = ribbonVariant;

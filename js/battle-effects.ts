@@ -971,8 +971,13 @@ const SAKURAMOCHI_BUFF_MOTION = {
     stretchEnd: 0.325,       // 280〜520ms: 伸びて跳ねる
     peakEnd: 0.475,          // 520〜760ms: 巾着が開き、蕾が咲く山
     scatterEnd: 0.70,        // 760〜1120ms: 粒が味方へ届き、揺れが収まる
+    // 表情: 溜め(しゃがみ)は通常の閉じ目、二段目の頂点では喜、
+    // 着地の瞬間は閉じ目、揺れが収まったら通常へ戻す
     expressionStart: 0.34,
-    expressionEnd: 0.78,
+    expressionEnd: 0.62,
+    crouchBlinkEnd: 0.175,
+    landingBlinkFrom: 0.70,
+    landingBlinkTo: 0.84,
     effectAt: 0.325,
   },
   body: {
@@ -1071,6 +1076,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   let steamFired = false;
   let blinkSet = false;
   let joySet = false;
+  if (isHokuhoku && ud) ud.sakuramochiBuffMotionActive = true;
   const baseExpression = (ud && typeof ud.expression === 'string') ? ud.expression : 'normal';
   // 桜餅のパーツ基準姿勢。巾着・蕾・葉・リボン・双葉だけを動かし、終わったら必ず戻す。
   const snapshotPart = (part: any) => (!part || !part.position || !part.rotation || !part.scale) ? null : {
@@ -1226,16 +1232,23 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         if (typeof triggerSakuramochiBuffEffect === 'function') triggerSakuramochiBuffEffect(mesh);
         else if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(mesh);
       }
-      // 山では喜び表情。開口とにっこり目で戦闘距離でも読めるため使う
+      // 表情の切り替え: 溜め(しゃがみ)は通常の閉じ目、二段目の頂点では
+      // 喜(開口とにっこり目)、着地の瞬間は閉じ目、収まったら通常へ戻す
+      const wantJoy = t >= tl.expressionStart && t < tl.expressionEnd;
+      const wantBlink = t < (tl.crouchBlinkEnd ?? tl.crouchEnd)
+        || (t >= (tl.landingBlinkFrom ?? 0.7) && t < (tl.landingBlinkTo ?? 0.84));
       if (ud && typeof ud.setExpression === 'function') {
-        const wantJoy = t >= tl.expressionStart && t < tl.expressionEnd;
         if (wantJoy !== joySet) {
           joySet = wantJoy;
           try { ud.setExpression(wantJoy ? 'joy' : baseExpression); } catch (e) {}
         }
-      } else if (ud && typeof ud.setBlink === 'function') {
-        const wantBlink = t >= tl.expressionStart && t < tl.expressionEnd;
-        if (wantBlink !== blinkSet) { blinkSet = wantBlink; try { ud.setBlink(wantBlink); } catch (e) {} }
+      }
+      if (ud && typeof ud.setBlink === 'function') {
+        const blinkNow = wantBlink && !wantJoy;
+        if (blinkNow !== blinkSet) {
+          blinkSet = blinkNow;
+          try { ud.setBlink(blinkNow); } catch (e) {}
+        }
       }
     }
     if (useArms && armLBase && armRBase) {
@@ -1299,6 +1312,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       }
       if (blinkSet && ud && typeof ud.setBlink === 'function') {
         try { ud.setBlink(false); } catch (e) {}
+      }
+      if (ud) ud.sakuramochiBuffMotionActive = false;
+      // バフが続いている間は待機でも蕾を開いたままにする
+      if (isHokuhoku && ud && ud.fighter
+        && typeof syncSakuramochiBuffAura === 'function') {
+        try { syncSakuramochiBuffAura(ud.fighter); } catch (e) {}
       }
       return;
     }
@@ -1549,6 +1568,23 @@ function syncSakuramochiBuffAura(entity: any): void {
     && (entity.sakuramochiBuffTurns || 0) > 0
     && (entity.atkBuffTurns || 0) > 0
     && (entity.critBuffTurns || 0) > 0;
+  // バフ中の待機は、桜餅本人の蕾が開いたままで通常の表情にする。
+  // 必殺モーション中はモーション側が蕾を動かすので触らない
+  if (model.userData.isSakuramochi && model.userData.budBloom
+    && !model.userData.sakuramochiBuffMotionActive) {
+    const bloom = model.userData.budBloom;
+    const B = SAKURAMOCHI_BUFF_MOTION;
+    bloom.visible = active;
+    if (active) {
+      bloom.scale.set(B.bud.bloomScale, B.bud.bloomScale, B.bud.bloomScale);
+      (model.userData.budBloomPetals || []).forEach((petal: any) => {
+        if (petal.material) petal.material.opacity = B.bud.petalOpacity;
+      });
+      if (model.userData.budBloomCore && model.userData.budBloomCore.material) {
+        model.userData.budBloomCore.material.opacity = 1;
+      }
+    }
+  }
   const existing = model.userData.sakuramochiBuffAura || null;
   if (!active) {
     if (existing) {
@@ -1600,6 +1636,31 @@ function syncSakuramochiBuffAura(entity: any): void {
     });
     requestAnimationFrame(animateAura);
   })();
+}
+
+/** 味方が倒れたとき、桜餅は悲の表情になる (性格: 仲間を置いていけない)。
+ *  HP表示の更新(refreshAllStatusOverheadIcons)から呼ばれる同期で、
+ *  倒れた味方がいる間は一度だけ悲を保持し、起き上がったら通常へ戻す。
+ *  保持中は待機ポーズ側で巾着を握る小さな動きが付く。 */
+function syncSakuramochiAllyDownExpression(): void {
+  const models: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
+  const model = models.find((m: any) => m && m.userData && m.userData.isSakuramochi);
+  if (!model || typeof model.userData.setExpressionFor !== 'function') return;
+  const fighters: any[] = (typeof window.getAllFighters === 'function')
+    ? window.getAllFighters() : [];
+  const self = model.userData.fighter;
+  const allyDown = fighters.some((f: any) => f && f !== self && f.hp <= 0);
+  const selfAlive = !self || self.hp > 0;
+  if (allyDown && selfAlive && !model.userData.sakuramochiAllyDownSeen) {
+    model.userData.sakuramochiAllyDownSeen = true;
+    model.userData.setExpressionFor('sad');
+  } else if (!allyDown && model.userData.sakuramochiAllyDownSeen) {
+    model.userData.sakuramochiAllyDownSeen = false;
+    if (model.userData.expression === 'sad'
+      && typeof model.userData.setExpression === 'function') {
+      model.userData.setExpression('normal');
+    }
+  }
 }
 
 /* ---------------------------------------------------------
@@ -2430,12 +2491,28 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   // 葉脈もスカートと一緒に広げる。置いていくと広がった表面に埋まって
   // 「ツルッとした緑の浮き輪」になる (採点91点の最大減点)
   set('skirtVeins', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
-  // 表情: 専用モーション中だけ切り替え、終わったら通常へ戻す
+  // 表情: 専用モーション中だけ切り替え、終わったら通常へ戻す。
+  // 待機ポーズ(通常)では、場面側が setExpressionFor で保持している
+  // 表情(味方が倒れたときの悲など)を上書きしない
+  const expressionHeld = (mesh.userData.sakuramochiExpressionHoldUntil || 0)
+    > (typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (pose.expression && typeof mesh.userData.setExpression === 'function') {
-    if (mesh.userData.expression !== pose.expression) {
-      mesh.userData.setExpression(pose.expression);
+    if (pose.expression === 'normal' && expressionHeld) {
+      mesh.userData.sakuramochiExpressionActive = false;
+    } else {
+      if (mesh.userData.expression !== pose.expression) {
+        mesh.userData.setExpression(pose.expression);
+      }
+      mesh.userData.sakuramochiExpressionActive = pose.expression !== 'normal';
     }
-    mesh.userData.sakuramochiExpressionActive = pose.expression !== 'normal';
+  }
+  // 悲しい場面では巾着を握るように右腕を巾着へ寄せる
+  // (待機で悲を保持しているときだけ。被弾のすぼめとは重ねない)
+  if (pose.expression === 'normal' && expressionHeld
+    && mesh.userData.expression === 'sad' && bases.armR) {
+    const b = bases.armR;
+    b.node.rotation.x = b.rx - 0.55;
+    b.node.rotation.z = b.rz - 0.3;
   }
   if (typeof pose.closedEyes === 'boolean'
     && typeof mesh.userData.setBlink === 'function') {
@@ -8741,6 +8818,7 @@ window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerSakuramochiBuffEffect = triggerSakuramochiBuffEffect;
 window.syncSakuramochiBuffAura = syncSakuramochiBuffAura;
+window.syncSakuramochiAllyDownExpression = syncSakuramochiAllyDownExpression;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
 window.playBossEntranceCinematic = playBossEntranceCinematic;
 

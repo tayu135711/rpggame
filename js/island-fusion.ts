@@ -89,7 +89,7 @@ function updateFusionShopProximity() {
 
   if (!confirmOpen && !fusionShopPromptAnswered) {
     // 2026/08/14 追加: 解放後、初めて近づいたときだけ先に説明会話をはさむ
-    // (タケオが島にいればタケオ、離脱済みならスイートポテトが代わりに説明する)
+    // (タケオが島にいればタケオ、離脱済みなら桜餅が代わりに説明する)
     if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopExplain
         && typeof showDialogueOnce === 'function' && typeof getFusionShopExplainLines === 'function') {
       showDialogueOnce('seenFusionShopExplain', getFusionShopExplainLines(), () => {
@@ -103,9 +103,9 @@ function updateFusionShopProximity() {
 
 /**
  * パーティ+ボックスの中から、合成に選べる仲間の一覧を返す。
- * トレーナー本体に加え、タケオ/スイートポテト(釣り等で恒久加入した特別枠の仲間)、
+ * トレーナー本体に加え、タケオ/桜餅(釣り等で恒久加入した特別枠の仲間)、
  * お絵かきで作った「はじめての仲間」(character-draw.ts)も対象外にする。
- * (2026/09/10 修正: タケオ/スイートポテトの除外漏れがあり、合成の材料に選んで消して
+ * (2026/09/10 修正: タケオ/桜餅の除外漏れがあり、合成の材料に選んで消して
  *  しまえてしまっていた。進化(getEvolutionInfo)や食中毒(stomach.ts)では既に同じ理由で
  *  除外されている。消してしまうと takeoRecruited 等のフラグは「恒久加入済み」のままなのに
  *  本人はもういない、という矛盾した状態になり、以後タケオがボス戦のゲスト参戦演出にも

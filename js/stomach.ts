@@ -10,7 +10,7 @@
    - 壁時計での自動回復は廃止(island.jsのregenStaminaを無効化済み)
    - ボックスの子を「食べる」と、その子は消滅して胃袋が回復する
    - 食べる前に確認ダイアログを出す(「今日はもう表示しない」で以降スキップ可)
-   - 箱もからっぽ・胃袋もからっぽの時だけ、スイートポテトが非常食をくれる
+   - 箱もからっぽ・胃袋もからっぽの時だけ、桜餅が非常食をくれる
      (2026/12/09変更: クールダウン制を廃止し、EMERGENCY_FOOD_PRICE=300コイン制にした。
       同日さらに借金制へ変更: 常に300コイン全額を引く。足りない分はツケ(所持金マイナス)に
       なり、借金に上限は付けない=救済が詰まらない形。借金は非常食だけに閉じ、店などの
@@ -128,15 +128,15 @@ function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
   if (!fighter) return;
 
-  // スイートポテト/タケオは食料ではなく、物語上の仲間キャラクター。
+  // 桜餅/タケオは食料ではなく、物語上の仲間キャラクター。
   // ボックスに入っていても「食べる」操作そのものを出さない/直接呼ばれても拒否する。
   // (2026/09/10 修正: タケオの除外が漏れており、パーティ満員時にボックスへ避難した
   //  タケオが「たべる」ボタンから実際に食べられてしまうバグがあった)
   // 2026/12/08 変更: お絵かき味方・AIデザイン味方はボックスにいれば食べられる
   // (確認ダイアログに名前が出るので誤食は防げる)。
-  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === '桜餅'
       || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
-    showToast('スイートポテトや タケオは 食べられない なかまだよ');
+    showToast('桜餅や タケオは 食べられない なかまだよ');
     return;
   }
 
@@ -538,9 +538,9 @@ function performEat(index: number): void {
   // 2026/09/10 修正: requestEatFromBox側のガードと同じ理由(タケオの除外漏れ)。
   // performEatは直接呼ばれる経路(isEatConfirmSkippedToday時など)もあるため、
   // ここでも二重チェックしておく。
-  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === '桜餅'
       || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
-    showToast('スイートポテトや タケオは 食べられない なかまだよ');
+    showToast('桜餅や タケオは 食べられない なかまだよ');
     return;
   }
 
@@ -1979,7 +1979,7 @@ window.getFoodPoisonShakeOffset = getFoodPoisonShakeOffset;
 window.foodPoisonRewardMult = 1;
 
 /* ---------------------------------------------------------
-   非常食(スイートポテトの救済措置): ボックス・胃袋の両方が空の時だけ
+   非常食(桜餅の救済措置): ボックス・胃袋の両方が空の時だけ
 --------------------------------------------------------- */
 // 2026/12/09 変更: クールダウン制(1時間に1回・無料)を廃止し、300コイン制にした。
 // 待ち時間で詰む事故はなくなり、代わりにコインが対価になる。同日さらに借金制へ変更:
@@ -1994,7 +1994,7 @@ function getEmergencyFoodPrice(): number {
 
 /**
  * ボックス内に「食べられる」仲間がいるかを判定する (2026/08/17 追加)。
- * スイートポテトやタケオなど食べられない仲間のみの場合は false を返す。
+ * 桜餅やタケオなど食べられない仲間のみの場合は false を返す。
  */
 function hasEdibleMonsterInBox(): boolean {
   if (typeof box === 'undefined' || !Array.isArray(box) || box.length === 0) return false;
@@ -2002,7 +2002,7 @@ function hasEdibleMonsterInBox(): boolean {
     if (!f) return false;
     if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
     const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
-    return name !== 'スイートポテト' && name !== 'タケオ';
+    return name !== '桜餅' && name !== 'タケオ';
   });
 }
 window.hasEdibleMonsterInBox = hasEdibleMonsterInBox;
@@ -2023,25 +2023,25 @@ function getStomachDepletedHelpMessage(): string {
   const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
   const price = getEmergencyFoodPrice();
   if (currentCoins >= price) {
-    return `胃袋が空っぽ……スイートポテトの非常食（${price}コイン）で満たそう！`;
+    return `胃袋が空っぽ……桜餅の非常食（${price}コイン）で満たそう！`;
   }
-  return `胃袋が空っぽ……クイズでコインを集めるか、スイートポテトの非常食（${price}コイン。足りない分はツケになるよ）で満たそう！`;
+  return `胃袋が空っぽ……クイズでコインを集めるか、桜餅の非常食（${price}コイン。足りない分はツケになるよ）で満たそう！`;
 }
 window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
 
-/** ボックス内の「食べられる」仲間の一覧(スイートポテト・タケオを除く) */
+/** ボックス内の「食べられる」仲間の一覧(桜餅・タケオを除く) */
 function getEdibleBoxMonsters(): Fighter[] {
   if (typeof box === 'undefined' || !Array.isArray(box)) return [];
   return box.filter((f: Fighter) => {
     if (!f) return false;
     if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
     const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
-    return name !== 'スイートポテト' && name !== 'タケオ';
+    return name !== '桜餅' && name !== 'タケオ';
   });
 }
 
 /**
- * 非常食を渡す本体。支払い(全額引き)・胃袋回復・スイートポテトの会話まで行う。
+ * 非常食を渡す本体。支払い(全額引き)・胃袋回復・桜餅の会話まで行う。
  * 2026/12/09 変更: クールダウン制を廃止し、EMERGENCY_FOOD_PRICE(300コイン)制にした。
  * 同日さらに借金制へ変更: 常に全額を引く。所持金が足りなければマイナス(ツケ)になり、
  * 借金に上限は付けない(救済が詰まらない形)。稼いだコインで自然に返済されていく。
@@ -2065,15 +2065,15 @@ function grantEmergencyFood(): void {
     ? `非常食をあげるよ。${price}コインね！`
     : `非常食は${price}コインなんだけど……今の所持金だと足りないね。足りない分はツケにしておくよ(借金${-afterCoins}コイン)。稼いだら返してね！`;
   const lines = [
-    { name: 'スイートポテト', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
-    { name: 'スイートポテト', text: priceLine },
-    { name: 'スイートポテト', text: '……次はちゃんと 食べ物を確保してね？' },
+    { name: '桜餅', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
+    { name: '桜餅', text: priceLine },
+    { name: '桜餅', text: '……次はちゃんと 食べ物を確保してね？' },
   ];
   const toastText = `非常食で 胃袋がすこし回復した！(-${price}コイン、所持金 ${afterCoins}コイン${afterCoins < 0 ? '・ツケ中' : ''})` + ' もう一度「出発する」を押してね';
   if (typeof showDialogue === 'function') {
     showDialogue(lines, () => showToast(toastText));
   } else {
-    showToast(`スイートポテトが 非常食をくれた！${toastText}`);
+    showToast(`桜餅が 非常食をくれた！${toastText}`);
   }
 }
 
@@ -2101,7 +2101,7 @@ function startStomachEmptyGuidance(): boolean {
 
   const askEmergencyFood = (): void => {
     const afterCoins = haveCoins - price;
-    const message = `スイートポテトの非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})(所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ' : ''})`;
+    const message = `桜餅の非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})(所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ' : ''})`;
     const opened = openConfirmDialog({
       id: 'emergency-food-buy',
       message,

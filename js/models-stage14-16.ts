@@ -1097,7 +1097,7 @@ function buildDarkMontBlanc(opts: { ally?: boolean } = {}) {
   shadowMesh.position.set(0, 0.015, 0.02);
   g.add(shadowMesh);
 
-  // 体 (丸くてちびっこい。スイートポテトと鏡合わせのシルエット)
+  // 体 (丸くてちびっこい。桜餅と鏡合わせのシルエット)
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), bodyMat);
   body.scale.set(1, 0.95, 0.92);
   body.position.y = 0.45;
@@ -1194,7 +1194,7 @@ function buildDarkMontBlanc(opts: { ally?: boolean } = {}) {
   heartTip.rotation.y = Math.PI / 4;
   g.add(heartTip);
 
-  // 首元の黒リボン (スイートポテトのチェリーリボンの対抗馬)
+  // 首元の黒リボン (桜餅のチェリーリボンの対抗馬)
   // 2026/12/02 可愛く: 結び目と羽を大きくして、下に垂れを2本足した。
   const knot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), blackMat);
   knot.position.set(0, 0.72, 0.36);

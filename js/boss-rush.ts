@@ -469,9 +469,9 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
     saveBossRushRecord();
     showDialogue([
       { name: 'タケオ', voice: 'takeo_174', text: '……やったな。20連戦、制覇だ' },
-      { name: 'スイートポテト', text: 'すごいです！ 歴代のボスみんなに勝つなんて！' },
+      { name: '桜餅', text: 'すごいです！ 歴代のボスみんなに勝つなんて！' },
       { name: 'タケオ', voice: 'takeo_175', text: '……ここまで遊んでくれて、ありがとう' },
-      { name: 'スイートポテト', text: 'これからも、くうたびをよろしくね！' },
+      { name: '桜餅', text: 'これからも、くうたびをよろしくね！' },
       { name: 'タケオ', voice: 'takeo_176', text: 'ほら、手紙だ。もちものから いつでも読み返せる' },
     ], () => {
       if (typeof showToast === 'function') showToast('💌 だいじなもの「ありがとうの手紙」を手に入れた！');
@@ -502,7 +502,7 @@ function readBossRushLetter(): void {
     { name: 'ありがとうの手紙', text: 'ここまで遊んでくれて、本当にありがとう。' },
     { name: 'ありがとうの手紙', text: '歴代のボスたちも、きっと驚いています。' },
     { name: 'ありがとうの手紙', text: 'これからも、くうたびの世界を楽しんでください。' },
-    { name: 'ありがとうの手紙', text: '―― タケオとスイートポテト、仲間たちより' },
+    { name: 'ありがとうの手紙', text: '―― タケオと桜餅、仲間たちより' },
   ]);
 }
 

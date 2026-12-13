@@ -287,7 +287,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     && !!document.getElementById('btn-open-presents') && !!document.getElementById('btn-open-feedback'));
   check('「オンライン」まとめボタンは無い', !document.getElementById('btn-open-online'));
   arenaBtn.click();
-  // 2026/12/09 追加(会話選択肢の拡大): 初回はスイートポテトの案内会話を先に流す
+  // 2026/12/09 追加(会話選択肢の拡大): 初回は桜餅の案内会話を先に流す
   await waitFor('アリーナ初回案内', async () => document.body.textContent.includes('みんなと対戦'));
   check('アリーナ初回案内が出る', document.body.textContent.includes('みんなと対戦'));
   // 回数上限ではなく時間予算で捌く(負荷で会話描画が遅れても進められる)

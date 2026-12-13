@@ -612,7 +612,7 @@ window.togglePartyMembership = function(f: Fighter): void {
       showToast('主人公は パーティから はずせません');
       return;
     }
-    // 2026/12/03 修正(小バグS13): ゲスト(タケオ/スイートポテト)は getAllFighters() には
+    // 2026/12/03 修正(小バグS13): ゲスト(タケオ/桜餅)は getAllFighters() には
     // いるが party[] にはいないため、moveToBox() は false を返す。失敗したら
     // 成功のトーストを出さない(以前は戻り値を見ずに「もどしました」と出ていた)。
     if (!moveToBox(f)) {
@@ -1085,7 +1085,7 @@ function renderDenpaRosterView(): void {
     const partyIdx = isTrainer ? getAllFighters().indexOf(sel) : (partyEntry ? partyEntry.partyIdx : -1);
 
     // 食べられる仲間判定 (テスト用 isTakeoAlly, isSweetPotatoAlly を含む)
-    const canEat = !isParty && !(sel.isSweetPotatoAlly || sel.typeRef?.name === 'スイートポテト'
+    const canEat = !isParty && !(sel.isSweetPotatoAlly || sel.typeRef?.name === '桜餅'
       || sel.isTakeoAlly || sel.typeRef?.name === 'タケオ');
 
     const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(sel) : isTrainer;
@@ -1949,8 +1949,8 @@ function renderDexGrid() {
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const takeoProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
-  const sweetProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
-  const sweetPotatoSeen = discovered.has('スイートポテト');
+  const sweetProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['桜餅'] : null;
+  const sweetPotatoSeen = discovered.has('桜餅');
   const sweetPotatoJoined = typeof storyFlags !== 'undefined' && !!storyFlags.sweetPotatoJoined;
 
   const extraAllyCount = (takeoProfile ? 1 : 0) + (sweetProfile ? 1 : 0);
@@ -1965,8 +1965,8 @@ function renderDexGrid() {
   // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
   // 2026/12/10 修正(再点検): 発見の分子も実在する名前だけ数える。
   // 種の改名・削除で古い名前が残るセーブでは分母を超えうるため、ENEMY_TYPES の名前と
-  // スイートポテト(味方プロフィール分)だけに絞る。
-  const discoveredCount = Array.from(discovered).filter(name => name === 'スイートポテト' || ENEMY_TYPES.some((type: any) => type.name === name)).length
+  // 桜餅(味方プロフィール分)だけに絞る。
+  const discoveredCount = Array.from(discovered).filter(name => name === '桜餅' || ENEMY_TYPES.some((type: any) => type.name === name)).length
     + (takeoProfile ? 1 : 0);
   // 2026/12/08 修正(全図鑑達成報酬): 「弁当につめた」の分母は全種ではなく、つかまえられる種+味方2人。
   // 菌王3形態などつかまえられない種まで分母に入れると、集め切っても満タンに見えなかった。
@@ -2038,10 +2038,10 @@ function renderDexGrid() {
     allyCells += `
       <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
         ${sweetPotatoSeen
-          ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="スイートポテト">`
+          ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="桜餅">`
           : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
         <div class="dex-cell-num">No.SP</div>
-        <div class="dex-cell-name">${sweetPotatoJoined ? 'スイートポテト' : '？？？'}</div>
+        <div class="dex-cell-name">${sweetPotatoJoined ? '桜餅' : '？？？'}</div>
       </div>`;
   }
 
@@ -2116,7 +2116,7 @@ window.openTakeoDexDetail = function() {
 };
 
 window.openSweetPotatoDexDetail = function() {
-  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
+  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['桜餅'] : null;
   if (!profile || typeof storyFlags === 'undefined' || !storyFlags.sweetPotatoJoined) return;
   dexBoxEl.style.display = 'none';
   dexDetailBoxEl.style.display = 'block';
@@ -3219,9 +3219,9 @@ window.openTakeo3DViewer = function() {
 };
 
 window.openSweetPotato3DViewer = function() {
-  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['スイートポテト'] : null;
+  const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['桜餅'] : null;
   openDex3DViewer({
-    name: profile ? profile.name : 'スイートポテト',
+    name: profile ? profile.name : '桜餅',
     element: profile?.element || 'water',
     buildFn: buildSweetPotatoNPC as any,
     isAlly: true,

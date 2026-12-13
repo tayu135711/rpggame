@@ -2,7 +2,7 @@
   カビカビ船長の威圧感 (2026/12/13 ユーザー要望) の回帰テスト
   - 戦闘画面で船長が船員より一回り大きくなる (海上戦闘は isBoss が立たない)
   - カビカビ船長の船 (big) がどす黒く、通常の敵船より暗い
-  - 船が近いときスイートポテトが警告する (1回の接近で1回、離れると再表示可)
+  - 船が近いとき桜餅が警告する (1回の接近で1回、離れると再表示可)
   - 数値・判定 (遭遇半径・気配の距離) は変えていない
   実行方法: node test/test_captain_presence.js
 */
@@ -71,7 +71,7 @@ if (sailMatch) {
 }
 check('船長の船は通常より大きいシルエット(1.68倍)', sailing.includes('g.scale.setScalar(1.68);'));
 
-// --- 3. スイートポテトの警告 ---
+// --- 3. 桜餅の警告 ---
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(transformSync('extract.ts', extractFunction(sailing, 'sailCaptainWarningLine')).code, ctx);
@@ -80,8 +80,8 @@ check('警告文に「ここら辺は危ないから気をつけて」が入る'
   && ctx.sailCaptainWarningLine('カビカビ海賊団').includes('ここら辺は危ないから気をつけて'));
 check('警告文に船の名前が入る',
   ctx.sailCaptainWarningLine('カビカビ大海賊団').includes('カビカビ大海賊団'));
-check('話者はスイートポテト', sailing.includes("const SAIL_CAPTAIN_WARNING_SPEAKER = 'スイートポテト';"));
-check('気配のセリフがスイートポテトの警告になっている',
+check('話者は桜餅', sailing.includes("const SAIL_CAPTAIN_WARNING_SPEAKER = '桜餅';"));
+check('気配のセリフが桜餅の警告になっている',
   sailing.includes('sailCaptainWarningLine(sailEnemyShipDisplayName(bigShip.def))')
   && sailing.includes('SAIL_CAPTAIN_WARNING_SPEAKER);'));
 check('セリフ欄の話者名を差し替えられる',

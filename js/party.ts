@@ -11,7 +11,7 @@
  * まだ型付けされていない間の暫定的な最小サブセットとして用意されていた
  * (両ファイルのコメントに「本格的な Fighter 型は party.ts を型付けする
  * タイミングでここへ合流させる想定」と明記済み)。ここで定義する Fighter が
- * その本格版で、TRAINER・捕獲した仲間・タケオ/スイートポテトのゲスト参戦
+ * その本格版で、TRAINER・捕獲した仲間・タケオ/桜餅のゲスト参戦
  * フォームをすべて1つの型で表す。バリエーションごとに存在有無が異なる
  * フィールドが多いためオプショナルを多用している。
  */
@@ -42,7 +42,7 @@ interface SignatureEquipItem {
   equippedTo: Fighter | null;
 }
 
-/** トレーナー本体・捕獲した仲間・タケオ/スイートポテトのゲスト参戦フォーム共通の形 */
+/** トレーナー本体・捕獲した仲間・タケオ/桜餅のゲスト参戦フォーム共通の形 */
 interface Fighter {
   name: string;
   /** 新規開始時に選んだ主人公の見た目。旧セーブはショートへフォールバック。 */
@@ -232,9 +232,9 @@ function recruitTakeoPermanently(): Fighter {
     exp: 0,
     hp: avgMaxHp, maxHp: avgMaxHp,
     atk: avgAtk,
-    // 2026/09/03 仕様決定: 「島の仲間たち」(タケオ/スイートポテト)はレア度★4固定。
+    // 2026/09/03 仕様決定: 「島の仲間たち」(タケオ/桜餅)はレア度★4固定。
     // ENEMY_TYPES側のcaptureRarityTier:'ally'は捕獲モンスター専用の経路で、
-    // タケオ/スイートポテトはストーリー加入(この関数)なので対象外。ここで直接指定する。
+    // タケオ/桜餅はストーリー加入(この関数)なので対象外。ここで直接指定する。
     rarity: 4,
     equips: { 頭: null, 服: null, 足: null },
     mp: mpMaxForLevel(avgLevel),
@@ -251,7 +251,7 @@ function recruitTakeoPermanently(): Fighter {
 window.recruitTakeoPermanently = recruitTakeoPermanently;
 
 /* ---------------------------------------------------------
-   スイートポテト (ステージ13の操作可能ゲスト → クリア後に正式加入)
+   桜餅 (ステージ13の操作可能ゲスト → クリア後に正式加入)
 --------------------------------------------------------- */
 let sweetPotatoGuestActive = false;
 let sweetPotatoFighter: Fighter | null = null;
@@ -262,9 +262,9 @@ function buildSweetPotatoGuestFighter(): Fighter {
   const avgMaxHp = Math.max(28, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
   const avgAtk = Math.max(5, Math.round(fighters.reduce((s, f) => s + f.atk, 0) / fighters.length));
   return {
-    name: 'スイートポテト', isTrainer: false, isSweetPotatoAlly: true,
+    name: '桜餅', isTrainer: false, isSweetPotatoAlly: true,
     element: 'water', typeRef: {
-      name: 'スイートポテト', build: buildSweetPotatoNPC,
+      name: '桜餅', build: buildSweetPotatoNPC,
       skillProfile: {
         role: 'buff', name: 'みんな応援！', effectElement: 'light',
         atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3, mpCost: 10,
@@ -678,7 +678,7 @@ function gainExp(fighter: Fighter, amount: number): void {
 function getEvolutionInfo(fighter: Fighter | null | undefined): EvolutionInfo | null {
   // 2026/09/25 追加: お絵かきの「はじめての仲間」も進化対象外に統一
   // (実際にはEVOLUTION_ALLOWED_NAMESにプレイヤーが付けた名前が一致することはまず無いが、
-  //  タケオ/スイートポテトと同じ「特別枠の仲間」として明示的に除外しておく)
+  //  タケオ/桜餅と同じ「特別枠の仲間」として明示的に除外しておく)
   if (!fighter || fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.isDrawnAlly) return null;
   const rawName = fighter.typeRef?.name || fighter.name;
   if (typeof EVOLUTION_ALLOWED_NAMES === 'undefined' || !EVOLUTION_ALLOWED_NAMES.has(rawName)) return null;
@@ -812,7 +812,7 @@ function renderFramedCapture(model: any, px: number): string {
 
 /**
  * 【2026/08/13 追加】会話ウィンドウの顔アイコン用。fighter(捕獲対象)に紐づかない
- * 任意のモデル(村人NPC・タケオ・スイートポテト等)も同じレンダリングパイプラインで
+ * 任意のモデル(村人NPC・タケオ・桜餅等)も同じレンダリングパイプラインで
  * サムネイル化できるよう、cacheKeyで結果を使い回す汎用版。
  * @param {string} cacheKey - 同じ見た目なら同じキーを渡すことでキャッシュを効かせる
  * @param {function} buildModelFn - 呼ぶと THREE.Group 等のモデルを返す関数
@@ -1547,7 +1547,7 @@ function canUseEquipment(fighter: Fighter | null | undefined): boolean {
     || (fighter.isTakeoAlly && !fighter.isGuestNPC)
     || (fighter.isSweetPotatoAlly && !fighter.isGuestNPC)
     || fighter.typeRef?.name === 'タケオ'
-    || fighter.typeRef?.name === 'スイートポテト'
+    || fighter.typeRef?.name === '桜餅'
   );
 }
 window.canUseEquipment = canUseEquipment;

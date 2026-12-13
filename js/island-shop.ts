@@ -160,7 +160,7 @@ window.createSkillChangeEquipItem = createSkillChangeEquipItem;
    アイテムショップ (どうぐや) — 2026/07/25 追加
    ステージ2クリアで解放。歩いて近づくと自動で入店する。
    (2026/07/27 変更: モーダルポップアップから専用の画面遷移に変更。
-    新キャラ「スイートポテト」が売り子として立つ)
+    新キャラ「桜餅」が売り子として立つ)
 --------------------------------------------------------- */
 const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
 const POTION_PRICE   = 15;
@@ -387,7 +387,7 @@ let sweetPotatoBlinkRemaining = 0;
 let sweetPotatoReactionType: 'none' | 'happy' | 'sad' | 'talk' = 'none';
 let sweetPotatoReactionTimer = 0;
 
-/** スイートポテトのインタラクティブ・リアクションを発動する */
+/** 桜餅のインタラクティブ・リアクションを発動する */
 function triggerSweetPotatoReaction(type: 'happy' | 'sad' | 'talk') {
   sweetPotatoReactionType = type;
   if (type === 'happy') {
@@ -408,7 +408,7 @@ function triggerSweetPotatoReaction(type: 'happy' | 'sad' | 'talk') {
   }
 }
 
-/** スイートポテトの待機アニメ (ゆったり呼吸 + 自然なまばたき + 首かしげ + リアクション) */
+/** 桜餅の待機アニメ (ゆったり呼吸 + 自然なまばたき + 首かしげ + リアクション) */
 function updateSweetPotatoIdle(dt: number) {
   sweetPotatoIdleTime += dt;
   const ud = sweetPotatoNPC.userData;
@@ -492,7 +492,7 @@ window.addEventListener('resize', resizeShopCanvas);
 const shopScreenEl   = document.getElementById('shop-screen')!;
 const shopDialogueEl = document.getElementById('shop-dialogue')!;
 const SWEET_POTATO_LINES = [
-  'いらっしゃい！ ここは なんでも屋の スイートポテトの お店だよ！',
+  'いらっしゃい！ ここは なんでも屋の 桜餅の お店だよ！',
   'きずぐすり、いる？ たびの おともに どうぞ！',
   'また きてね〜！',
 ];
@@ -961,8 +961,8 @@ function sellEquipItem(equipId: number) {
  * 同じ役割を果たすようになったため、任意のミニゲームとして再利用している。
  * 正解するとコイン少量 or えさ1個をランダムでもらえる(ペナルティ無し)。
  * 1日(ゲーム内時間。鮮度システムと同じHOUR_MS=1ゲーム内日の換算)に数回までの制限あり。
- * 2026/08/13: どうぐや(スイートポテト)に置いていたが、「情報屋」っぽいクイズ出題が
- * スイートポテトのキャラクター性に合っていなかったため、ダイヤショップのイカ商人に移設。
+ * 2026/08/13: どうぐや(桜餅)に置いていたが、「情報屋」っぽいクイズ出題が
+ * 桜餅のキャラクター性に合っていなかったため、ダイヤショップのイカ商人に移設。
  * 雑学・小ネタを振ってくる物知りキャラという方が「イカしてるねぇ」のノリとも噛み合う。
  */
 const QUIZ_DAILY_LIMIT = 3;
@@ -1265,7 +1265,7 @@ function buyFishingRod() {
     window.baitCount = baitCount;
     updateCurrencyUI();
     // 2026/12/09 追加(ユーザー承認): ランクアップの瞬間。購入が成立した時だけ、
-    // ファンファーレとスイートポテトの反応で「ランクアップ！」を伝える。
+    // ファンファーレと桜餅の反応で「ランクアップ！」を伝える。
     // 失敗・条件未達では出さない(上の分岐で return 済み)。既に上位竿を持つセーブでも出ない。
     if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
     if (typeof window.applyFishingRodTierVisual === 'function') window.applyFishingRodTierVisual(fishingRodTier);
@@ -1400,7 +1400,7 @@ function openItemShop() {
   // 確実に見える顔アイコンを別途セットする(「顔が隠れる」問題の根本対応)
   setShopNpcPortrait('shop-npc-portrait-img', 'sweetpotato', (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : null);
 
-  // 2026/08/14 追加: どうぐやに初めて入ったときだけ、スイートポテトが自己紹介+お店の説明をしてくれる
+  // 2026/08/14 追加: どうぐやに初めて入ったときだけ、桜餅が自己紹介+お店の説明をしてくれる
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenItemShopMerchantIntro
       && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
     showDialogueOnce('seenItemShopMerchantIntro', STORY.itemShopMerchantIntro);

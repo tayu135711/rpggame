@@ -1,6 +1,6 @@
 /**
  * test/test_equip_guide.js — 主人公が装備できることの導入 (2026/12/03 zip cn 追加、4件目)
- * 現状: 装備できるのは主人公とタケオ・スイートポテトだけ(canUseEquipment)。
+ * 現状: 装備できるのは主人公とタケオ・桜餅だけ(canUseEquipment)。
  *   入口は島のパーティ画面の「そうび変更」ボタンだけで、装備できること自体の説明が無かった。
  * 直し方: 最初に装備を手に入れたときに一度だけ、タケオの短い会話(3行)で案内する。
  *   パーティ画面の「そうび変更」ボタンには、案内を見るまで初回だけ目印(NEWバッジ+光る枠)を付け、
@@ -119,14 +119,14 @@ function makeGuideEnv() {
   check('戦闘中は案内が出ない', env.api.maybeShowEquipGuide() === false && env.dialogueCalls.length === 0);
 }
 
-// 5. タケオが島を離れたあとはスイートポテトが話す(店の紹介と同じ決まり)
+// 5. タケオが島を離れたあとは桜餅が話す(店の紹介と同じ決まり)
 {
   const env = makeGuideEnv();
   env.storyFlags.seenTakeoCurseAftermath = true;
   env.inventory.push({ id: 4, part: '頭', name: 'テストぼうし', rarity: 1 });
   env.api.maybeShowEquipGuide();
   const call = env.dialogueCalls[0];
-  check('タケオ不在のときはスイートポテトが案内する', !!call && call.lines.every((l) => l.name === 'スイートポテト'),
+  check('タケオ不在のときは桜餅が案内する', !!call && call.lines.every((l) => l.name === '桜餅'),
     call ? JSON.stringify(call.lines.map((l) => l.name)) : '呼び出し無し');
 }
 
@@ -141,7 +141,7 @@ const canUseEquipment = new Function(
 check('主人公は装備できる', canUseEquipment({ isTrainer: true }) === true);
 check('なかまモンスターは装備できない', canUseEquipment({ isTrainer: false, typeRef: { name: 'チョコドロップ' } }) === false);
 check('タケオは装備できる', canUseEquipment({ isTakeoAlly: true, isGuestNPC: false }) === true);
-check('ゲストのスイートポテトは装備できない', canUseEquipment({ isSweetPotatoAlly: true, isGuestNPC: true }) === false);
+check('ゲストの桜餅は装備できない', canUseEquipment({ isSweetPotatoAlly: true, isGuestNPC: true }) === false);
 check('「そうび変更」ボタンは equipmentAllowed のときだけ出る',
   dexSrc.includes('const equipBtnHtml = equipmentAllowed && partyIdx >= 0'));
 check('目印は equipBtnHtml の中だけ(ボタンが無ければ目印も無い)',

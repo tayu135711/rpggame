@@ -664,7 +664,13 @@ function appearanceCommitDisplayName(): boolean {
   if (!groupEl || groupEl.hidden) return true;
   const input = document.getElementById('appearance-name-input') as HTMLInputElement | null;
   if (!input) return true;
-  const name = input.value.trim() || 'たびびと'; // 空なら既定名
+  const name = input.value.trim();
+  // 2026/12/13 変更(ユーザー指示): 名前が空のままでは始められない
+  if (!name) {
+    if (typeof showToast === 'function') showToast('名前を入れてね');
+    input.focus();
+    return false;
+  }
   const length = [...name].length;
   const valid = length >= 1 && length <= 12 && /^[\p{L}\p{N} ]+$/u.test(name);
   if (!valid) {

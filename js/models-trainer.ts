@@ -1597,7 +1597,7 @@ const SAKURAMOCHI_QUALITY = {
   shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, y: 0.015, z: 0.02 },
   iris: { top: 0x5b2a6e, mid: 0xa03a7a, bottom: 0xff7fab, pupil: 0x2a1a2a, radius: 0.072 },
   outline: {
-    outerWidth: 0.019, innerWidth: 0.013, faceWidth: 0.009,
+    outerWidth: 0.014, innerWidth: 0.010, faceWidth: 0.007,
     referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 1.8,
   },
   rim: { color: 0xffd7e8, intensity: 0.55, power: 2.6, scale: 1.012 },
@@ -1656,14 +1656,34 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   // 輪郭線 (濃い紫。裏面だけ表示する少し大きい複製で、全部のパーツにそろえる。
   // 共通仕上げの自動輪郭と二重にならないよう目印を付ける)
   const outlineMat = new THREE.MeshBasicMaterial({ color: Q.palette.outline, side: THREE.BackSide, depthWrite: true, toneMapped: false });
-  const addRoundOutline = (mesh: any, scale = 1.04, scaleY = 0) => {
+  // 輪郭線の太さは「拡大率」ではなくワールド単位の目標幅でそろえる。
+  // パーツ半径で割って拡大率へ直すので、小さいパーツでも大きいパーツでも
+  // 画面上のピクセル幅がそろう。距離補正は updateOutlineForDistance で行う。
+  const qualityOutlines: any[] = [];
+  const addRoundOutline = (mesh: any, width = Q.outline.outerWidth) => {
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const partRadius = Math.max(0.02, (mesh.geometry.boundingSphere?.radius ?? 0.3)
+      * Math.max(Math.abs(mesh.scale.x), Math.abs(mesh.scale.y), Math.abs(mesh.scale.z)));
+    const scale = 1 + Math.min(0.35, width / partRadius);
     const outline = new THREE.Mesh(mesh.geometry, outlineMat);
-    outline.scale.set(scale, scaleY || scale, scale);
+    outline.scale.set(scale, scale, scale);
     outline.userData.characterOutline = true;
+    outline.userData.outlineWidth = width;
     outline.renderOrder = -1;
     mesh.userData.skipCharacterPolish = true;
     mesh.add(outline);
+    qualityOutlines.push({ mesh: outline, baseScale: scale, width });
     return outline;
+  };
+  // カメラ距離が変わっても画面上の太さが大きく変わらないよう補正する
+  const updateOutlineForDistance = (distance: number) => {
+    if (!distance || !Number.isFinite(distance)) return;
+    const f = Math.max(Q.outline.minDistanceFactor,
+      Math.min(Q.outline.maxDistanceFactor, distance / Q.outline.referenceDistance));
+    qualityOutlines.forEach((o: any) => {
+      const s = 1 + (o.baseScale - 1) * f;
+      o.mesh.scale.set(s, s, s);
+    });
   };
 
   // 1. 体 (頭と胴をひと続きのなめらかな形に。上が大きな頭、真ん中で少しすぼまり、
@@ -1678,7 +1698,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   const body = new THREE.Mesh(new THREE.LatheGeometry(bodyProfile, 48), skin);
   body.scale.set(1, 1, 0.88);
   body.castShadow = true;
-  addRoundOutline(body, 1.035, 1.02);
+  addRoundOutline(body, Q.outline.outerWidth);
   g.add(body);
 
   // 1b. 桜の葉 (大きな葉1枚で下のほうを斜めにふんわり包む。高さは体の
@@ -1705,7 +1725,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     // 体のふくらみに沿い、真ん中で少しふんわり外へ膨らむ
     let r = leafInterp([[0, 0.48], [0.25, 0.61], [0.55, 0.645], [0.85, 0.625], [1, 0.6]], v);
     r += inflate + 0.018 * Math.sin(Math.PI * v);
-    if (outline) { r += 0.014; y = 0.2 + (y - 0.2) * 1.06; }
+    if (outline) { r += Q.outline.outerWidth; y = 0.2 + (y - 0.2) * 1.06; }
     return new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r * 0.88);
   };
   const makeSakuraLeaf = (mat: any, outline: boolean) => {
@@ -1785,7 +1805,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   const bag = new THREE.Mesh(new THREE.LatheGeometry(pouchProfile, 36), pouchCloth);
   bag.scale.set(1.05, 1, 0.58);
   bag.castShadow = true;
-  addRoundOutline(bag, 1.05, 1.03);
+  addRoundOutline(bag, Q.outline.innerWidth);
   pochette.add(bag);
   // 口の寄せ布 (紐で絞った上の布が、小さなひだになって開く)
   for (let i = 0; i < 9; i++) {
@@ -1795,7 +1815,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     fold.position.set(Math.cos(a) * 0.04, 0.112, Math.sin(a) * 0.026);
     fold.rotation.z = -Math.cos(a) * 0.42;
     fold.rotation.x = Math.sin(a) * 0.42;
-    addRoundOutline(fold, 1.07);
+    addRoundOutline(fold, Q.outline.innerWidth);
     pochette.add(fold);
   }
   // 口を結ぶ紐 (輪と結び目と、前面に垂れる2本の端)
@@ -1840,7 +1860,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     const leg = new THREE.Mesh(new THREE.SphereGeometry(0.09, 32, 22), flesh);
     leg.scale.set(1.3, 0.55, 1.15);
     leg.position.set(side * 0.18, 0.04, 0.36);
-    addRoundOutline(leg, 1.08);
+    addRoundOutline(leg, Q.outline.outerWidth);
     g.add(leg);
     return leg;
   };
@@ -1961,7 +1981,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.2, 16), stem);
   stemMesh.position.set(0, 0.08, 0);
   stemMesh.rotation.z = -0.08;
-  addRoundOutline(stemMesh, 1.1);
+  addRoundOutline(stemMesh, Q.outline.innerWidth);
   sproutGroup.add(stemMesh);
   const leafProfile: any[] = [];
   for (let i = 0; i <= 16; i++) {
@@ -1975,7 +1995,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     leafMesh.position.set(x!, y!, 0);
     leafMesh.rotation.z = rz!;
     leafMesh.rotation.x = -0.18;
-    addRoundOutline(leafMesh, 1.05);
+    addRoundOutline(leafMesh, Q.outline.outerWidth);
     sproutGroup.add(leafMesh);
   });
 
@@ -1988,12 +2008,12 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   [[0.001, -0.05], [0.035, -0.04], [0.052, -0.01], [0.05, 0.03], [0.032, 0.065], [0.001, 0.085]]
     .forEach(([x, y]) => budProfile.push(new THREE.Vector2(x, y)));
   const budBody = new THREE.Mesh(new THREE.LatheGeometry(budProfile, 24), budPink);
-  addRoundOutline(budBody, 1.08);
+  addRoundOutline(budBody, Q.outline.innerWidth);
   bud.add(budBody);
   const sepal = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.055, 18), stem);
   sepal.rotation.x = Math.PI;
   sepal.position.set(0, -0.055, 0);
-  addRoundOutline(sepal, 1.08);
+  addRoundOutline(sepal, Q.outline.innerWidth);
   bud.add(sepal);
 
   // リボン (丸い輪2つと結び目。頭の左上に斜めに付ける)
@@ -2006,13 +2026,13 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
     loop.scale.set(1.28, 0.88, 0.45);
     loop.position.set(side * 0.098, 0.008, 0);
     loop.rotation.z = side * 0.22;
-    addRoundOutline(loop, 1.07);
+    addRoundOutline(loop, Q.outline.outerWidth);
     ribbonGroup.add(loop);
   });
   const knot = new THREE.Mesh(new THREE.SphereGeometry(0.047, 24, 18), ribbonKnot);
   knot.scale.set(1, 1, 0.62);
   knot.position.set(0, 0, 0.028);
-  addRoundOutline(knot, 1.1);
+  addRoundOutline(knot, Q.outline.innerWidth);
   ribbonGroup.add(knot);
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
@@ -2027,6 +2047,8 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
   g.userData.mouth     = mouth;
   g.userData.shadow    = shadowMesh;
   g.userData.contactShadow = shadowMesh;
+  g.userData.updateOutlineForDistance = updateOutlineForDistance;
+  g.userData.qualityOutlines = qualityOutlines;
   g.userData.setGroundShadowLift = (lift: number, spread = 1) => {
     if (shadowMesh.userData.setLift) shadowMesh.userData.setLift(lift, spread);
   };

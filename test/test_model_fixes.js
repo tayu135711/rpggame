@@ -610,6 +610,11 @@ console.log('--- 17) トレーナー ---');
   check('桜餅のほっぺは目の下外側で頭に埋まる楕円', spm.filter((o) => spColor(o, 0xff8fb3) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.27, 0.01) && o.position.y < 0.15 && o.position.z < 0.3).length === 2);
   check('桜餅の輪郭線は濃い紫で全部のパーツにそろう', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 15
     && spm.filter((o) => o.userData && o.userData.characterOutline).every((o) => spColor(o, 0x6e2a5e)));
+  check('桜餅の輪郭線の太さは設定値の3段階にそろう', (() => {
+    const widths = [...new Set(spm.filter((o) => o.userData && o.userData.outlineWidth).map((o) => o.userData.outlineWidth))].sort();
+    return widths.length === 2 && approx(widths[0], 0.010, 0.0001) && approx(widths[1], 0.014, 0.0001)
+      && typeof sp.userData.updateOutlineForDistance === 'function';
+  })());
   check('桜餅に腕と手がなく、胸の前に丸いパーツがない', !sp.userData.armL && !sp.userData.armR
     && !spm.some((o) => spColor(o, 0xf56a9b)));
   check('桜餅の巾着は茶色の布で口を紐で結び桜の刺しゅうがあり、肩ひもはない',

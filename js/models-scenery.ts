@@ -660,6 +660,50 @@ function buildGlowMushroomClusterProp(capHex = 0x6fe3a8, stemHex = 0xd8e8c8) {
 }
 
 /**
+ * 氷の結晶の群生。2026/12/13 追加(実機指摘: ステージ14「こおりの回廊」)。
+ * 発光きのこの代わりに置く氷の飾り。点光源は持たせず、自己発光とつやだけで
+ * 青白く見せる(きのこ1群生=点光源1つだった分、描画負荷も下がる)。
+ */
+function buildIceCrystalClusterProp(glowHex = 0x9fe3ff) {
+  const g = new THREE.Group();
+  const iceMat = new THREE.MeshStandardMaterial({
+    color: 0xcfeaf8, flatShading: true, roughness: 0.25, metalness: 0.05,
+    emissive: new THREE.Color(glowHex), emissiveIntensity: 0.35,
+    transparent: true, opacity: 0.92,
+  });
+  const count = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const s = 0.5 + Math.random() * 0.7;
+    const angle = Math.random() * Math.PI * 2, dist = Math.random() * 0.22;
+    const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.14 * s, 0.85 * s, 6), iceMat);
+    crystal.position.set(Math.cos(angle) * dist, 0.4 * s, Math.sin(angle) * dist);
+    crystal.rotation.set((Math.random() - 0.5) * 0.45, Math.random() * Math.PI, (Math.random() - 0.5) * 0.45);
+    crystal.castShadow = true;
+    g.add(crystal);
+  }
+  mergeStaticPropMeshes(g); // 同一マテリアルの結晶を1メッシュに結合(描画削減)
+  return g;
+}
+
+/** 雪だまり。2026/12/13 追加(ステージ14)。平たい雪の山2〜3個。点光源なし。 */
+function buildSnowMoundProp(snowHex = 0xeef6fc) {
+  const g = new THREE.Group();
+  const snowMat = new THREE.MeshStandardMaterial({ color: snowHex, flatShading: true, roughness: 0.65 });
+  const count = 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < count; i++) {
+    const r = 0.34 + Math.random() * 0.22;
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 6), snowMat);
+    mound.scale.y = 0.42;
+    mound.position.set((Math.random() - 0.5) * 0.55, r * 0.3, (Math.random() - 0.5) * 0.55);
+    mound.castShadow = true;
+    mound.receiveShadow = true;
+    g.add(mound);
+  }
+  mergeStaticPropMeshes(g); // 同一マテリアルの雪山を1メッシュに結合(描画削減)
+  return g;
+}
+
+/**
  * 人魂・鬼火(ふわふわ浮遊する小さな光の玉)。2026/08/16 追加。
  * updateWillOWisps()で毎フレーム呼び出すことで、上下にゆっくり漂う+明滅させる。
  * 「木々のすきまから、なにかの視線を感じる」という導入セリフの視覚的な裏付けとして使う。

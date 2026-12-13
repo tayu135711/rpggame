@@ -7714,7 +7714,7 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   const baseColors: Record<number, number> = {
     1: 0xffb36b, 2: 0xe8c58a, 3: 0xf05c74, 4: 0x4fa8bd, 5: 0x9be8ff,
     6: 0x4a9eb4, 7: 0xe35b2d, 8: 0xd99a45, 9: 0xb34d5a, 11: 0x8e62d1,
-    12: 0x6fc59b, 13: 0xe77d70,
+    12: 0x6fc59b, 13: 0xe77d70, 14: 0x9fe3ff, 15: 0xe8a34a, 16: 0xff6a4a, 17: 0x7fe07a,
   };
   const accent = baseColors[stageNo] || 0xd6a447;
   const baseMat = new THREE.MeshStandardMaterial({ color: 0x332b30, roughness: 0.9, flatShading: true });
@@ -7799,6 +7799,28 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
       potato.rotation.z = Math.PI / 2.3; potato.scale.set(1.5, 0.72, 0.72); potato.position.y = 0.55; potato.castShadow = true; group.add(potato);
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffc36c, emissive: 0xff6a2d, emissiveIntensity: 0.4 }));
       glow.position.set(0, 0.58, 0.2); group.add(glow); break;
+    }
+    case 14: { // 雪国: 大きな氷の結晶と雪だまり
+      const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.25, 6), accentMat);
+      crystal.position.y = 0.85; crystal.castShadow = true; group.add(crystal);
+      [-0.45, 0.45].forEach(px => {
+        const sub = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.75, 6), accentMat);
+        sub.position.set(px, 0.58, 0.12); sub.rotation.z = px > 0 ? -0.3 : 0.3; sub.castShadow = true; group.add(sub);
+      }); break;
+    }
+    case 15: { // 砂漠: 干し柿の串
+      addMesh(new THREE.SphereGeometry(0.34, 10, 8), 0.62, 1);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x8f5d2d }));
+      stick.rotation.z = 0.35; stick.position.set(0.24, 0.78, 0); group.add(stick); break;
+    }
+    case 16: { // 龍のひげ飴: 渦巻く飴の輪
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 8, 20), accentMat);
+      ring.position.y = 0.8; ring.castShadow = true; group.add(ring); break;
+    }
+    case 17: { // 最終決戦: カビの胞子の柱
+      addMesh(new THREE.CylinderGeometry(0.2, 0.34, 1.1, 8), 0.72, 1);
+      const spore = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), accentMat);
+      spore.position.y = 1.38; spore.castShadow = true; group.add(spore); break;
     }
     default: addMesh(new THREE.OctahedronGeometry(0.4, 0), 0.8, 1, accentMat); break;
   }
@@ -7895,6 +7917,16 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
       const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.035, 6, 18), propMat(0xd98bc8, 0x6b2c76));
       ribbon.rotation.x = Math.PI / 2;
       addSideProp(ribbon, 0, 0, 0.95);
+      break;
+    }
+    case 14: { // 雪国: 氷柱と雪だまり
+      [-0.85, 0.85].forEach(px => {
+        const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.95, 6), propMat(0xbfe9fa, 0x3a7ca8));
+        addSideProp(icicle, px, 0.1, 0.48);
+        const mound = new THREE.Mesh(new THREE.SphereGeometry(0.34, 9, 6), propMat(0xeef6fc));
+        mound.scale.y = 0.42;
+        addSideProp(mound, px * 0.55, 0.55, 0.14);
+      });
       break;
     }
     default: break;

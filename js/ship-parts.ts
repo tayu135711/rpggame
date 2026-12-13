@@ -73,6 +73,13 @@ const SHIP_PART_DEFS: ShipPartDef[] = [
     desc: '三日月の形の船首像。月の光で夜の海が見渡せる。', effectLabel: '夜の視界が 広くなる', nightVision: true },
   // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。price/chestMinStage/exBaseStage を
   // 付けないことで店・金の宝箱・試練の入手経路に入らない。効果は船首像3種の全部入り。
+  // --- 食べ物カスタマイズ (2026/12/13 追加) ---
+  { key: 'hull_bread', slot: 'hull', name: 'パンの船体', icon: '🍞', price: 900, chestMinStage: 6,
+    desc: 'こんがり焼けたパンの船体。いい匂いがする。', effectLabel: '見た目が おいしそうになる', hullColor: 0xd9a05b },
+  { key: 'sail_nori', slot: 'sail', name: 'のりの帆', icon: '🍙', price: 800, chestMinStage: 8,
+    desc: '大きなのりを張った帆。風をしっかり受ける。', effectLabel: '航行速度 +15%', speedMult: 1.15 },
+  { key: 'figurehead_onigiri', slot: 'figurehead', name: 'おにぎりの船首像', icon: '🍙', price: 700, chestMinStage: 9,
+    desc: '大きなおにぎりの船首像。魚たちが寄ってくるらしい。', effectLabel: '魚影に 近づきやすい', fishRadiusMult: 1.6 },
   { key: 'figurehead_gate', slot: 'figurehead', name: 'しんかいの門の船首像', icon: '⛩️', bossRushReward: true,
     desc: '20連戦を制覇した証。金色の門が船の進む先を照らす。',
     effectLabel: '魚影・岩の傷み軽減・夜の視界 ぜんぶ入り',

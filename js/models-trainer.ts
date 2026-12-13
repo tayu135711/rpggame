@@ -1343,7 +1343,7 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
     hatBand.rotation.x = Math.PI / 2;
     hatBand.position.y = 0.61;
     signatureHat.add(hatBand);
-    signatureHat.traverse((o: any) => { o.userData.isSignatureHeadwear = true; });
+    signatureHat.traverse((o) => { o.userData.isSignatureHeadwear = true; });
   }
 
   // 6. 愛用の釣り竿 (リール金具付きで本格的に)
@@ -1383,7 +1383,7 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   g.userData.isMuscularTakeo = muscular; // 2026/12/03 追加: ムキムキ版の目印(ログインボーナスのポートレート用)
   // 2026/12/13 追加: 頭装備は麦わら帽子の上に少し傾けて重ねる(帽子自体は特徴として残す)。
   // 釣り竿は頭アンカーの推定から外す(回転した竿の箱が頭より高く・横にずれて兜が浮く原因だった)
-  rodGroup.traverse((o: any) => { o.userData.equipAnchorIgnore = true; });
+  rodGroup.traverse((o) => { o.userData.equipAnchorIgnore = true; });
   g.userData.equipSignatureHead = { x: 0, y: 2.0, z: 0, scale: 0.85, tiltZ: -0.1 };
 
   // まばたきヘルパー

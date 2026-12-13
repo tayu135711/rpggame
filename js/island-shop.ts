@@ -408,7 +408,8 @@ function triggerSweetPotatoReaction(type: 'happy' | 'sad' | 'talk') {
   }
 }
 
-/** 桜餅の待機アニメ (ゆったり呼吸 + 自然なまばたき + 首かしげ + リアクション) */
+/** 桜餅の待機アニメ (もちっと弾む + 双葉が少し遅れて揺れる + 数秒おきのまばたき +
+ *  ときどき首をかしげるような傾き + リアクション) */
 function updateSweetPotatoIdle(dt: number) {
   sweetPotatoIdleTime += dt;
   const ud = sweetPotatoNPC.userData;
@@ -430,57 +431,72 @@ function updateSweetPotatoIdle(dt: number) {
 
   // 2. リアクション中の専用モーション
   if (sweetPotatoReactionTimer > 0) {
+    // 待機の弾み・傾きはリアクションへ持ち込まない
+    sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
+    sweetPotatoNPC.rotation.z = 0;
+    if (ud.sproutGroup) { ud.sproutGroup.rotation.z = 0; ud.sproutGroup.rotation.x = 0; }
     sweetPotatoReactionTimer -= dt;
     if (sweetPotatoReactionType === 'happy') {
-      // 喜んでピョンと跳ねる (2回バウンス + 両手バンザイパタパタ + にっこり笑顔)
+      // 喜んでピョンと跳ねる (2回バウンス + にっこり笑顔)
       const phase = (0.8 - sweetPotatoReactionTimer) / 0.8;
       const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(hop / 0.85);
       if (typeof ud.setBlink === 'function') ud.setBlink(true); // にっこり目
-      if (ud.armL) ud.armL.rotation.z = -2.4 + Math.sin(phase * Math.PI * 6) * 0.2;
-      if (ud.armR) ud.armR.rotation.z = 2.4 - Math.sin(phase * Math.PI * 6) * 0.2;
       if (ud.headGroup) ud.headGroup.rotation.z = Math.sin(phase * Math.PI * 4) * 0.1;
       return;
     } else if (sweetPotatoReactionType === 'sad') {
       // しょんぼりうつむく (首を下げて少し傾げる)
       const phase = (0.7 - sweetPotatoReactionTimer) / 0.7;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(0);
       if (ud.headGroup) {
         ud.headGroup.rotation.x = 0.18 * Math.sin(phase * Math.PI);
         ud.headGroup.rotation.z = 0.15 * Math.sin(phase * Math.PI);
       }
-      if (ud.armL) ud.armL.rotation.z = -0.2;
-      if (ud.armR) ud.armR.rotation.z = 0.2;
       return;
     } else if (sweetPotatoReactionType === 'talk') {
-      // ぴょこっと小さくお辞儀 + 手を振る
+      // ぴょこっと小さくお辞儀
       const phase = (0.5 - sweetPotatoReactionTimer) / 0.5;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(phase * Math.PI) * 0.05;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(Math.sin(phase * Math.PI) * 0.05 / 0.85);
       if (ud.headGroup) ud.headGroup.rotation.x = Math.sin(phase * Math.PI) * 0.12;
-      if (ud.armR) ud.armR.rotation.x = Math.sin(phase * Math.PI * 2) * 0.4;
       return;
     }
   }
 
   // 3. 通常待機モーション
-  // 上下の優しい呼吸バウンス
-  sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(sweetPotatoIdleTime * 2.0) * 0.02;
+  // 体がもちっと上下にゆっくり弾む (約2.9秒周期。沈むときは横へ少し広がり、
+  // 伸びるときは細くなる。足元が原点なので接地は崩れない)
+  const bouncePhase = sweetPotatoIdleTime * 2.2;
+  const bounce = Math.sin(bouncePhase);
+  sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + (0.5 + 0.5 * bounce) * 0.028;
+  const squashY = 1 + bounce * 0.024;
+  const squashXZ = 1 - bounce * 0.013;
+  sweetPotatoNPC.scale.set(0.85 * squashXZ, 0.85 * squashY, 0.85 * squashXZ);
+  // 接地影も上下動に連動 (浮くほど小さく薄く、沈むほど少し広がる)
+  if (typeof ud.setGroundShadowLift === 'function') {
+    ud.setGroundShadowLift(((0.5 + 0.5 * bounce) * 0.028) / 0.85, squashXZ);
+  }
 
-  // 首かしげ (headGroup)
+  // 双葉は体の弾みに少し遅れて揺れる (位相をずらす)
+  if (ud.sproutGroup) {
+    ud.sproutGroup.rotation.z = Math.sin(bouncePhase - 0.9) * 0.075;
+    ud.sproutGroup.rotation.x = Math.sin(bouncePhase - 0.7) * 0.03;
+  }
+
+  // ときどき首をかしげるように体を少し傾ける (8秒周期のうち約2秒だけ、
+  // 向きは周期ごとに交互。常時傾け続けない)
+  const tiltCycle = sweetPotatoIdleTime % 8;
+  const tiltDir = Math.floor(sweetPotatoIdleTime / 8) % 2 === 0 ? 1 : -1;
+  const tiltEnv = (tiltCycle > 5.4 && tiltCycle < 7.4)
+    ? Math.sin(((tiltCycle - 5.4) / 2) * Math.PI) : 0;
+  sweetPotatoNPC.rotation.z = tiltDir * 0.028 * tiltEnv;
   if (ud.headGroup) {
-    ud.headGroup.rotation.z = Math.sin(sweetPotatoIdleTime * 0.9) * 0.06 + Math.sin(sweetPotatoIdleTime * 0.35) * 0.04;
-    ud.headGroup.rotation.x = Math.sin(sweetPotatoIdleTime * 1.8) * 0.025;
+    ud.headGroup.rotation.z = tiltDir * 0.085 * tiltEnv + Math.sin(sweetPotatoIdleTime * 0.9) * 0.012;
+    ud.headGroup.rotation.x = Math.sin(sweetPotatoIdleTime * 1.8) * 0.018;
   }
 
-  // 腕の自然なゆらめき
-  if (ud.armL) {
-    ud.armL.rotation.z = -0.4;
-    ud.armL.rotation.x = Math.cos(sweetPotatoIdleTime * 1.3) * 0.08;
-  }
-  if (ud.armR) {
-    ud.armR.rotation.z = 0.4;
-    ud.armR.rotation.x = Math.sin(sweetPotatoIdleTime * 1.6) * 0.18;
-  }
 }
 
 function resizeShopCanvas() {

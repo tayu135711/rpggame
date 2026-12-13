@@ -85,7 +85,8 @@ const onlineRoom = read('js/online-room.ts');
 const coop = read('js/coop-battle.ts');
 const bossRush = read('js/boss-rush.ts');
 
-check(/btnRun\.disabled = !enabled \|\| battleFleeBlocked\(\);/.test(battleUi),
+check(/const fleeBlocked = battleFleeBlocked\(\);/.test(battleUi)
+  && /btnRun\.disabled = !enabled \|\| fleeBlocked;/.test(battleUi),
   '「にげる」ボタンは battleFleeBlocked で無効化される');
 check(battleCommands.includes('(window as any).battleFleeBlocked()'),
   '逃走の実行時にも同じ判定で保険がかかる');

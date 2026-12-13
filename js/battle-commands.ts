@@ -4080,21 +4080,21 @@ if (btnRun) {
     discardPendingActions(); // 2026/10/13 修正: 逃走でキューを捨てるとき、選択済みアイテムの個数を返す
     activeFighter  = null;
 
-    const partyLevels = (typeof window.getAllFighters === 'function')
-      ? window.getAllFighters().map((f: Fighter) => f.level || 1) : [1];
-    const maxPartyLevel = Math.max(...partyLevels);
-    const enemyLevel = Math.max(1, Math.round(e.maxHp / 6 + (e.type ? e.type.atk || 5 : 5) / 2));
-    const rawFleeResistance = (e.type && typeof e.type.fleeResistance === 'number') ? e.type.fleeResistance : 0.35;
-    const resistance = Math.min(0.95, rawFleeResistance);
-    let runChance = 0.82 - resistance * 0.78 + (maxPartyLevel - enemyLevel) * 0.018;
-    // 2026/12/04 修正(判断バッチ): fleeResistance=1 は逃走完全耐性(タケオ・ミミック等)。
-    // 以前は下限クランプ(最低4%)のせいで、完全耐性の敵からも4%で逃げられてしまった。
-    // 完全耐性のときはクランプせず成功率0にする。通常の敵の逃走率は従来どおり。
-    runChance = (rawFleeResistance >= 1)
-      ? 0
-      : Math.max(0.04, Math.min(0.88, runChance));
+    // 2026/12/13 変更(逃走のレベル帯化・ユーザー指示): 成功率は
+    // 主人公＋パーティの平均Lvと、生存中の敵全員の表示Lv・逃走耐性から
+    // 決まる (config.ts の calcBattleFleeChance が唯一の定義で、ボタンの
+    // 説明表示も同じ currentBattleFleeChance を使うため表示と判定は一致)。
+    // 旧式は敵レベルを最大HPから作っていたため、中盤以降は成功率が
+    // 常に下限4%に張り付いていた。同レベル・既定耐性では従来どおり54.7%。
+    const fleeInfo = (typeof (window as any).currentBattleFleeChance === 'function')
+      ? (window as any).currentBattleFleeChance() : null;
+    const runChance = fleeInfo ? fleeInfo.chance
+      : ((typeof (window as any).calcFleeChance === 'function')
+        ? (window as any).calcFleeChance(1, 1, e.type ? e.type.fleeResistance : undefined) : 0);
+    const runChancePct = (typeof (window as any).fleeChancePct === 'function')
+      ? (window as any).fleeChancePct(runChance) : Math.round(runChance * 100);
 
-    log(`パーティ全員で にげだそうと している… （成功率： 約${Math.round(runChance * 100)}%）`);
+    log(`パーティ全員で にげだそうと している… （成功率： 約${runChancePct}%）`);
     // 2026/12/02 追加(音): 逃走の試みは今まで無音だった。SFX.flee(定義はあるが呼ばれていなかった)を鳴らす。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.flee === 'function') window.SFX.flee();
     await wait(800);

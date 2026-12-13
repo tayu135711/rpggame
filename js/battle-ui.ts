@@ -641,6 +641,28 @@ function battleFleeBlocked(): boolean {
 }
 (window as any).battleFleeBlocked = battleFleeBlocked;
 
+/**
+ * 2026/12/13 追加(逃走のレベル帯化): 現在の戦闘の「にげる」成功率。
+ * 味方は主人公＋パーティの平均Lv (ゲストNPCは含めない)、敵は生存中の
+ * 全員の表示Lvと逃走耐性から一番低い成功率を取る (config.ts の
+ * calcBattleFleeChance が唯一の定義)。表示Lvが無い敵 (増援など) は
+ * ステージ基準Lv (calcCaptureLevel) で代用する。
+ * ボタンの説明表示と、実行時のログ・判定はすべてこの結果を使うため
+ * 食い違わない。戦闘中でなければ null。
+ */
+function currentBattleFleeChance(): { chance: number; partyLevel: number; enemyLevel: number; resistance: number } | null {
+  if (!battleState || !Array.isArray(battleState.enemies)) return null;
+  const fighters = (typeof (window as any).getPlayerFighters === 'function')
+    ? (window as any).getPlayerFighters()
+    : (typeof window.getAllFighters === 'function' ? window.getAllFighters() : []);
+  const partyLevels = (Array.isArray(fighters) ? fighters : []).map((f: any) => (f && f.level) || 1);
+  const fallbackEnemyLevel = (typeof window.calcCaptureLevel === 'function')
+    ? window.calcCaptureLevel(null, false, (typeof currentStageNo === 'number' ? currentStageNo : 1)) : 1;
+  if (typeof (window as any).calcBattleFleeChance !== 'function') return null;
+  return (window as any).calcBattleFleeChance(partyLevels, battleState.enemies, fallbackEnemyLevel);
+}
+(window as any).currentBattleFleeChance = currentBattleFleeChance;
+
 function setActionButtons(enabled: boolean): void {
   // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
@@ -674,7 +696,19 @@ function setActionButtons(enabled: boolean): void {
   if (btnRun) {
     // 2026/12/08 変更(逃走不可の戦闘): ボス戦・トレーナー戦・イベント戦・アリーナ戦は
     // 「にげる」ボタン自体を選べなくする(判定は battleFleeBlocked に集約)。
-    btnRun.disabled = !enabled || battleFleeBlocked();
+    const fleeBlocked = battleFleeBlocked();
+    btnRun.disabled = !enabled || fleeBlocked;
+    // 2026/12/13 追加(逃走のレベル帯化): 押す前に成功率が分かるよう、
+    // ボタンの説明に判定と同じ定義 (currentBattleFleeChance) の値を出す。
+    if (fleeBlocked) {
+      btnRun.title = 'この戦闘からは にげられない';
+    } else {
+      const flee = currentBattleFleeChance();
+      btnRun.title = flee
+        ? `にげる（成功率 約${(typeof (window as any).fleeChancePct === 'function')
+          ? (window as any).fleeChancePct(flee.chance) : Math.round(flee.chance * 100)}%）`
+        : 'にげる';
+    }
   }
   if (btnBattleRetireCmd) {
     // 2026/12/09 追加(戦闘リタイア): リタイアは逃走とは別扱いで、にげるが選べない

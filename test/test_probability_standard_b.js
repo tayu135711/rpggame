@@ -121,7 +121,7 @@ check('もちもちお守りのねばりは35%',
   config.includes('bindStickyChance: 0.35,') && party.includes('bindStickyChance: 0.35'));
 
 // --- 変えていないもの ---
-console.log('--- 変更なし（捕獲・逃走・宝箱・協力星5・釣り） ---');
+console.log('--- 変更なし（捕獲・宝箱・協力星5・釣り。逃走は後の指示でレベル帯化） ---');
 check('捕獲の基礎式・上限は従来どおり',
   commands.includes('const baseChance = 0.15 + (1 - hpPct) * 0.65;')
   && commands.includes('let chance = Math.min(0.95, baseChance * catchMod);'));
@@ -130,9 +130,14 @@ check('ボス捕獲補正・あまい香り・ゴールド加算・回数上限�
   && config.includes('const SWEET_SCENT_CATCH_MULT = 1.5;')
   && config.includes('const CATCH_INSURANCE_GOLD_BONUS = 0.15;')
   && config.includes('const MAX_CAPTURE_USES = 10;'));
-check('逃走の式は従来どおり',
-  commands.includes('let runChance = 0.82 - resistance * 0.78 + (maxPartyLevel - enemyLevel) * 0.018;')
-  && commands.includes('Math.max(0.04, Math.min(0.88, runChance))'));
+// 2026/12/13 追随: 逃走は標準Bでは変えなかったが、その後のユーザー指示で
+// レベル帯化された (同レベル・既定耐性54.7%と上限88%は従来どおり、
+// レベル差1で±3ポイント、下限10%)。詳細は test_flee_level_scaling.js。
+check('逃走の式はレベル帯化の定義どおり (標準Bの変更ではない)',
+  config.includes('const FLEE_CHANCE_BASE = 0.82;')
+  && config.includes('const FLEE_LEVEL_DIFF_RATE = 0.03;')
+  && config.includes('const FLEE_CHANCE_MAX = 0.88;')
+  && commands.includes('(window as any).currentBattleFleeChance()'));
 check('宝箱カテゴリは従来どおり',
   config.includes('const CHEST_LOOT_WEIGHTS = { coin: 40, item: 35, equip: 25 };')
   && config.includes('const SILVER_CHEST_LOOT_WEIGHTS = { item: 45, coin: 35, equip: 20 };')

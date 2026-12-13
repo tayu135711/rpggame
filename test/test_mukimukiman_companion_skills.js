@@ -252,7 +252,8 @@ check('のしかかりの確率は0.45のまま', uiSrc.includes('Math.random() 
 // ---------- 6) 新しいデバフ ----------
 console.log('--- 6) 新しいデバフ(混乱・怒り・にらむ) ---');
 {
-  const fn = extractFunction(commandsSrc, 'function applySkillStatusEffects');
+  const fn = extractFunction(commandsSrc, 'function isDebuffImmuneTarget') + '\n'
+    + extractFunction(commandsSrc, 'function applySkillStatusEffects');
   check('状態異常を付けるヘルパーがある', !!fn);
   const logs = [];
   const ctx = vm.createContext({ window: {}, log: (m) => logs.push(String(m)), isDebuffImmuneTarget: () => false });

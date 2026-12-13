@@ -3645,9 +3645,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2Line: 'まだまだ！ 殻が剥けた栗は、ここからが本番だ！',
   },
   // 2026/12/13 追加(ユーザー指示): ストーンゴーレム(ステージ12裏ボス)に第2形態。
-  // 第1形態は反撃なし。第2形態は防御が上がり(受けるダメージ×0.7)、
+  // 第1形態は反撃なし。第2形態は防御が上がり(受けるダメージ×0.75)、
   // 攻撃を受けると反撃を始める(party.ts の maybeEnemyCounterStanceAttack)。
-  // 復活HP50%・攻撃×1.1(必殺2000と合わせると厳しいため復活は半分に留めた)。必殺は両形態とも味方全員に2000ダメージ。
+  // 復活HP35%・攻撃×1.1(かばう対処で勝てる水準にシミュレーションで調整)。必殺は両形態とも味方全員に2000ダメージ。
   // ステージ12の本戦のみ。捕獲不可・図鑑の扱いは従来どおり。
   82: { // ストーンゴーレム(ステージ12裏ボス)
     // 色味は第1形態と同じにする(再着色なし。2026/12/13 ユーザー指示)
@@ -3656,8 +3656,8 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     colorIntensity: 0,
     scaleMult: 1.15,
     atkMult: 1.1,
-    defMult: 0.7,
-    reviveHpPct: 0.5,
+    defMult: 0.75,
+    reviveHpPct: 0.35,
     mainStageOnly: 12,
     displaySuffix: '（岩盤の構え）',
     bannerText: 'ストーンゴーレム、岩盤の構え！',

@@ -353,7 +353,7 @@ check('通常宝箱の開封済み抑制は不変 (開けた宝箱は復活し�
   maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;')
   && maze.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false)'));
 check('宝箱IDは不変 (村の家B・お礼・夜の宝箱)',
-  village.includes('spawnChest(cx - 3.9, cz - 0.8, false, `village-${vtStageNo}-house-b`)')
+  village.includes('spawnChest(cx - 3.0, cz - 0.8, false, `village-${vtStageNo}-house-b`)')
   && village.includes('spawnChest(spot[0]!, spot[1]!, true, `village-${stageNo}-thanks`)')
   && maze.includes('const id = `night-chest-${stageNo}-${floorIdx}-${dayKey}`;'));
 check('金の演出(showGoldenChestFx)は金とボスの金だけ',

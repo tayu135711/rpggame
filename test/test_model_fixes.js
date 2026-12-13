@@ -634,9 +634,13 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の巾着は茶色の布で口を紐で結び桜の刺しゅうがあり、肩ひもはない',
     spm.some((o) => spColor(o, 0x8a5a3b) && o.geometry.type === 'LatheGeometry' && o.scale.z <= 0.65)
     && spm.some((o) => spColor(o, 0xd9b380) && o.geometry.type === 'TorusGeometry')
-    && spm.filter((o) => spColor(o, 0xffc2d4) && o.geometry.type === 'SphereGeometry').length === 5
+    && spm.filter((o) => spColor(o, 0xffc2d4) && o.geometry.type === 'SphereGeometry' && !o.userData.isSakuramochiBudPetal).length === 5
     && !spm.some((o) => spColor(o, 0xfff1cf) || spColor(o, 0xffc93c))
     && !spm.some((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'TubeGeometry'));
+  check('桜餅の蕾は静止時に閉じていて、必殺の山でだけ咲く花びらを持つ',
+    sp.userData.budBloom && sp.userData.budBloom.visible === false
+    && sp.userData.budBloomPetals.length === 5
+    && sp.userData.pochetteParts && sp.userData.pochetteParts.folds.length === 9);
   check('桜餅の双葉は大きい', spm.filter((o) => spColor(o, 0x7ede6a) && o.geometry.type === 'LatheGeometry').length === 2);
   check('桜餅の下側は大きな桜の葉1枚で斜めに包まれている', spm.filter((o) => spColor(o, 0x4e7d58) && o.geometry.type === 'BufferGeometry').length === 1);
   check('桜餅の葉に中央と斜めの葉脈がある', spm.filter((o) => spColor(o, 0x35603f) && o.geometry.type === 'TubeGeometry').length >= 36);

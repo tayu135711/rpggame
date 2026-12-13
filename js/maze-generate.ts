@@ -4256,7 +4256,9 @@ function isStarCappedChestId(id: string | null | undefined): boolean {
   // 「星5はボス再戦・本線金箱・試練のみ」の方針をすり抜けていた。
   // 無限の島自体の星5はクリア報酬の「しんかいのくつ」(初回のみ)で別枠。
   if (/^infinite-\d+-f\d+-gold-\d+-\d+$/.test(id)) return true;
-  return /^hidden-\d+-f\d+-chest$/.test(id);
+  // 隠し部屋の金箱（hidden-<ステージ>-f<階>-chest）と追加の隠し扉の金箱
+  // （hidden-12-room6-chest など。2026/12/13 追加）
+  return /^hidden-[\w-]+-chest$/.test(id);
 }
 if (typeof window !== 'undefined') (window as any).isStarCappedChestId = isStarCappedChestId;
 

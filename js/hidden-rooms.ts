@@ -14,6 +14,9 @@
    ミニマップは壊したあとも壁を表示したまま（スイッチの壁と同じ今の仕様）。
    ステージ12の部屋4〜6はここでは作らない（バグ修正の弾でやる）。
    壁から出る敵を板チョコにする変更もここではやらない（バグ修正の弾でやる）。
+   2026/12/13 追加: spawnHiddenRoomCustom（追加の隠し扉）。ステージ12・部屋6の
+   回復スポットの行き止まりの蓋壁を置き換え、既存の壁で囲まれた向こう側を
+   金の宝箱（★4上限）の隠し部屋にする（実機指摘「見えない扉みたいにしてもいいかも」）。
 --------------------------------------------------------- */
 
 type HiddenRoomKind = 'chest' | 'rare' | 'heal' | 'mimic' | 'quiz';
@@ -188,18 +191,20 @@ function removeWallSegmentAt(x: number, z: number): boolean {
   return true;
 }
 
-/** ひび割れの見た目を作る。ジグザグの細い暗い箱を、壁の両面に付ける（壁ミミックと同じ作り方） */
-function buildHiddenRoomCracks(axis: 'x' | 'z'): any {
+/** ひび割れの見た目を作る。ジグザグの細い暗い箱を、壁の両面に付ける（壁ミミックと同じ作り方）。
+ *  width は壁の長さ（既定は1マス=4）。短い壁では割れ目の間隔を壁の中に収まるよう縮める。 */
+function buildHiddenRoomCracks(axis: 'x' | 'z', width: number = 4): any {
   const group = new THREE.Group();
   const crackMat = new THREE.MeshStandardMaterial({ color: HIDDEN_ROOM_CRACK_COLOR, flatShading: true, roughness: 1 });
   const wallThick = (typeof window !== 'undefined' && typeof (window as any).WALL_THICKNESS === 'number')
     ? (window as any).WALL_THICKNESS : 0.5;
+  const offScale = Math.min(1, Math.max(0.2, width / 4));
   // ジグザグに4本。中央の2本が長く、両端が短い（稲妻のような割れ目）
   const segs = [
-    { off: -1.3, y: 1.9, len: 0.55, tilt: 0.45 },
-    { off: -0.45, y: 1.45, len: 0.85, tilt: -0.5 },
-    { off: 0.45, y: 1.35, len: 0.85, tilt: 0.5 },
-    { off: 1.3, y: 1.85, len: 0.55, tilt: -0.45 },
+    { off: -1.3 * offScale, y: 1.9, len: 0.55, tilt: 0.45 },
+    { off: -0.45 * offScale, y: 1.45, len: 0.85, tilt: -0.5 },
+    { off: 0.45 * offScale, y: 1.35, len: 0.85, tilt: 0.5 },
+    { off: 1.3 * offScale, y: 1.85, len: 0.55, tilt: -0.45 },
   ];
   for (const side of [-1, 1]) {
     for (const s of segs) {
@@ -337,18 +342,23 @@ function buildHiddenRoom(room: HiddenRoom, opts: {
   /** 置き換える既存の壁（中心＋長さ）。null なら自立式（既存の壁は外さない） */
   existingWall: { cx: number; cz: number; length: number } | null;
   freestanding: boolean;
+  /** ひび割れた壁の長さ（既定は1マス分）。手作りマップの短い壁を丸ごと置き換えるときに使う */
+  wallLength?: number;
+  /** 部屋の残り3面の壁と床パッチを作らない（既存の壁で囲まれた場所を部屋にするとき） */
+  skipRoomWalls?: boolean;
 }): HiddenRoom | null {
   const cell = (typeof window !== 'undefined' && typeof (window as any).CELL === 'number') ? (window as any).CELL : 4;
   const wallThick = (typeof window !== 'undefined' && typeof (window as any).WALL_THICKNESS === 'number') ? (window as any).WALL_THICKNESS : 0.5;
-  const wallW = room.axis === 'x' ? cell : wallThick;
-  const wallD = room.axis === 'x' ? wallThick : cell;
+  const wallLength = (typeof opts.wallLength === 'number' && opts.wallLength > 0) ? opts.wallLength : cell;
+  const wallW = room.axis === 'x' ? wallLength : wallThick;
+  const wallD = room.axis === 'x' ? wallThick : wallLength;
 
   // 1. 既存の壁を外して、残りの部分を両脇に建て直す（自立式のステージ4はこの手順が無い）。
   // すき間は壁の中心とは限らない（手作りマップの長い壁の途中に作る）ので、
   // 壁の端からすき間の端までを測って両脇の長さを出す。
   if (!opts.freestanding && opts.existingWall !== null) {
     if (!removeWallSegmentAt(room.wallX, room.wallZ)) return null;
-    const gapHalf = cell / 2;
+    const gapHalf = wallLength / 2;
     const totalHalf = opts.existingWall.length / 2;
     const dirV = hiddenRoomDirVector(room.dir);
     // 壁に沿った方向（部屋の方向と垂直）。沿った方向の座標だけを見る
@@ -378,13 +388,13 @@ function buildHiddenRoom(room: HiddenRoom, opts: {
     if (typeof addRemovableWallSegment === 'function') {
       room.wallHandle = addRemovableWallSegment(room.wallX, room.wallZ, wallW, wallD);
     }
-    room.crackGroup = buildHiddenRoomCracks(room.axis);
+    room.crackGroup = buildHiddenRoomCracks(room.axis, wallLength);
     room.crackGroup.position.set(room.wallX, 0, room.wallZ);
     if (typeof window !== 'undefined' && window.scene) window.scene.add(room.crackGroup);
     if (typeof stageDecorations !== 'undefined') stageDecorations.push(room.crackGroup);
   }
 
-  // 3. 部屋の残り3面の壁
+  // 3. 部屋の残り3面の壁（既存の壁で囲まれた場所を使う場合は作らない）
   const half = HIDDEN_ROOM_SIZE / 2;
   const dv = hiddenRoomDirVector(room.dir);
   // 部屋の中心から見て、壁と反対側・両脇の3面
@@ -410,12 +420,14 @@ function buildHiddenRoom(room: HiddenRoom, opts: {
     { x: sideCenterX - sideDx * half, z: sideCenterZ - sideDz * half, w: room.axis === 'x' ? wallThick : sideLen, d: room.axis === 'x' ? sideLen : wallThick },
     { x: sideCenterX + sideDx * half, z: sideCenterZ + sideDz * half, w: room.axis === 'x' ? wallThick : sideLen, d: room.axis === 'x' ? sideLen : wallThick },
   ];
-  if (typeof addWallSegment === 'function') {
-    for (const w of walls) addWallSegment(w.x, w.z, w.w, w.d);
-  }
+  if (!opts.skipRoomWalls) {
+    if (typeof addWallSegment === 'function') {
+      for (const w of walls) addWallSegment(w.x, w.z, w.w, w.d);
+    }
 
-  // 4. 床パッチ
-  buildHiddenRoomFloorPatch(room.roomX, room.roomZ);
+    // 4. 床パッチ
+    buildHiddenRoomFloorPatch(room.roomX, room.roomZ);
+  }
 
   // 5. 壊す条件の仕掛け（壊し済みの部屋にはもう要らない）
   if (!room.broken) {
@@ -588,6 +600,49 @@ function spawnHiddenRoomFreestanding(stageNo: number, floorIdx: number, roomX: n
   return buildHiddenRoom(room, { existingWall: null, freestanding: true });
 }
 
+/**
+ * 追加の隠し扉（2026/12/13 追加・実機指摘）。
+ * ステージごとの隠し部屋（1ステージ1部屋）とは別に、手作りマップの
+ * 行き止まりの壁をひび割れた壁に置き換えて、既存の壁で囲まれた
+ * 向こう側を隠し部屋にする。手がかりは既存と同じ3段階
+ * （遠くでは音→近づくとひび→Zで壊す）。ID・種類・条件は呼び出し側が決める。
+ * 宝箱のIDは `${id}-chest` になり、isStarCappedChestId の対象（★4上限）。
+ */
+function spawnHiddenRoomCustom(opts: {
+  id: string;
+  stageNo: number;
+  floorIdx: number;
+  kind: HiddenRoomKind;
+  condition: HiddenRoomCondition;
+  wallX: number;
+  wallZ: number;
+  axis: 'x' | 'z';
+  dir: HiddenRoomDir;
+  roomX: number;
+  roomZ: number;
+  /** 置き換える既存の壁（中心＋長さ）。ひび割れた壁はこの長さで建てる */
+  existingWall: { cx: number; cz: number; length: number };
+}): HiddenRoom | null {
+  const room: HiddenRoom = {
+    id: opts.id, stageNo: opts.stageNo, floorIdx: opts.floorIdx,
+    kind: opts.kind,
+    condition: opts.condition,
+    broken: hasHiddenRoomFlag(opts.id),
+    wallX: opts.wallX, wallZ: opts.wallZ, axis: opts.axis, dir: opts.dir,
+    roomX: opts.roomX, roomZ: opts.roomZ,
+    wallHandle: null, crackGroup: null, guardian: null, roomEnemy: null,
+    switchGroupId: null,
+    quizDone: hasHiddenRoomFlag(opts.id, ':quiz'),
+    quizOpen: false, quizArmed: false, kenneyHidden: false, hintUntil: 0,
+  };
+  return buildHiddenRoom(room, {
+    existingWall: opts.existingWall,
+    freestanding: false,
+    wallLength: opts.existingWall.length,
+    skipRoomWalls: true,
+  });
+}
+
 /** 壁を壊す（Zで壊す場合と、スイッチで開いた場合の共通の後始末） */
 function markHiddenRoomBroken(room: HiddenRoom, opts: { silent?: boolean } = {}): void {
   if (room.broken) return;
@@ -744,7 +799,9 @@ function updateHiddenRooms(dt: number = 0.016): void {
     // 遠くでは壁の向こうの音だけが聞こえ、近づくとひびが見え、Zで壊す。
     const dist = Math.hypot(player.position.x - room.wallX, player.position.z - room.wallZ);
     if (room.crackGroup) room.crackGroup.visible = dist < 5;
-    if (dist < 8 && dist > HIDDEN_ROOM_BREAK_RANGE && now > (room as any).soundHintUntil) {
+    // 2026/12/13 修正: soundHintUntil 未初期化だと now > undefined が常に false で
+    // 音の手がかりが一度も出なかった（3段階の1段階目が死んでいた）
+    if (dist < 8 && dist > HIDDEN_ROOM_BREAK_RANGE && now > ((room as any).soundHintUntil || 0)) {
       (room as any).soundHintUntil = now + 8000;
       if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
         window.showToast('……壁の向こうで 何か音がする');
@@ -889,6 +946,7 @@ function clearHiddenRooms(): void {
 (window as any).spawnHiddenRoomForGridStage = spawnHiddenRoomForGridStage;
 (window as any).spawnHiddenRoomAtWall = spawnHiddenRoomAtWall;
 (window as any).spawnHiddenRoomFreestanding = spawnHiddenRoomFreestanding;
+(window as any).spawnHiddenRoomCustom = spawnHiddenRoomCustom;
 (window as any).updateHiddenRooms = updateHiddenRooms;
 (window as any).clearHiddenRooms = clearHiddenRooms;
 (window as any).breakHiddenRoomWall = breakHiddenRoomWall;

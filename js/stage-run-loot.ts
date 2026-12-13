@@ -249,7 +249,7 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     for (const key of (window as any).getOwnedShipParts()) {
       if (L.shipPartSet.has(key)) continue;
       const def = typeof (window as any).getShipPartDef === 'function' ? (window as any).getShipPartDef(key) : null;
-      push(61, '⛵', `船パーツ：${(def && def.name) || key}`);
+      push(61, '⛵', `船パーツ：${(def && def.name) || '船パーツ'}`);
     }
   }
 
@@ -262,7 +262,7 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     gained.sort();
     for (const id of gained) {
       const def = storyDefs.find((x: any) => x && x.id === id);
-      push(62, '証', (def && def.name) || id, '<span class="icon-proof"></span>');
+      push(62, '証', (def && def.name) || '証', '<span class="icon-proof"></span>');
     }
   }
 

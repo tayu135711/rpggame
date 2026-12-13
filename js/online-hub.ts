@@ -931,7 +931,7 @@ if (plan.items.length > 0) {
 if (!data.consumables || typeof data.consumables !== 'object') data.consumables = {};
 for (const entry of plan.items) {
 data.consumables[entry.id] = (typeof data.consumables[entry.id] === 'number' ? data.consumables[entry.id] : 0) + entry.qty;
-const name = ONLINE_PRESENT_ITEM_NAMES[entry.id] || entry.id;
+const name = ONLINE_PRESENT_ITEM_NAMES[entry.id] || 'どうぐ'; // 未知IDでも英語キーは出さない (2026/12/13 名前点検)
 parts.push(entry.qty > 1 ? `${name}×${entry.qty}` : name);
 }
 }
@@ -1146,7 +1146,7 @@ parts.push(`ダイヤ ${plan.diamonds}`);
 for (const entry of plan.items) {
 if (!bag || typeof bag[entry.id] !== 'number') throw new Error('present-ungrantable');
 bag[entry.id] += entry.qty;
-const name = ONLINE_PRESENT_ITEM_NAMES[entry.id] || entry.id;
+const name = ONLINE_PRESENT_ITEM_NAMES[entry.id] || 'どうぐ'; // 未知IDでも英語キーは出さない (2026/12/13 名前点検)
 parts.push(entry.qty > 1 ? `${name}×${entry.qty}` : name);
 }
 for (const entry of plan.equipment) {
@@ -2290,7 +2290,7 @@ granted = `ダイヤ${claim.diamonds}`;
 && w.consumables && typeof w.consumables === 'object') {
 const qty = Math.max(1, Math.floor(Number(claim.itemQty) || 1));
 w.consumables[claim.itemId] = (typeof w.consumables[claim.itemId] === 'number' ? w.consumables[claim.itemId] : 0) + qty;
-granted = String(claim.label || claim.itemId);
+granted = String(claim.label || ONLINE_PRESENT_ITEM_NAMES[claim.itemId] || 'どうぐ'); // 英語キーは出さない (2026/12/13 名前点検)
 } else if (claim.type === 'furniture') {
 granted = onlineGrantArenaFurniture();
 } else if (claim.type === 'star5') {

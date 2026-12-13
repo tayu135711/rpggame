@@ -638,7 +638,7 @@ async function retireToIsland(label = '島へ戻る') {
       const m = document.getElementById('appearance-modal');
       return !!m && m.classList.contains('show');
     }, 20000);
-    click('#btn-appearance-start');
+    { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
     await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
     await drainDialogues(30000);
     check('島に着く', true, dumpState());

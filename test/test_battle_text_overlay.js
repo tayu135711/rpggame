@@ -7,6 +7,8 @@
  * - 技名バナー(#skill-banner): 中央38%・30px → 下端の字幕位置・最大25px
  * - 必殺カットイン(#skill-cutin): 中央54%・高さ208px・2秒 → 下端・最大150px・1.6秒
  * - ボスのセリフ(#boss-speech): 上部中央14%・最大560px・20px → 左端・最大340px・17px
+ *   → 左端はボスから離れすぎ(実機指摘「これ左すぎますせんか？」)のため
+ *     少し中央寄り(左15vw・上96px、スマホ横持ちは左36px・上100px・最大260px)へ
  * - 会心スタンプ/栄養完成/回復コールアウト/総攻撃バナーも中央から端へ
  * - ダメージ数字は一段小さくし、頭上からの距離を広げた
  * 実測は scripts/e2e-battle-text-overlay.mjs (PC 1280x720 / スマホ横持ち 740x360)。
@@ -79,15 +81,17 @@ console.log('\n[3. 必殺カットインは下端・小さく・短く]');
     /#skill-cutin\.big \{ height: 80px; \}/.test(css));
 }
 
-console.log('\n[4. ボスのセリフは左端に小さく]');
+console.log('\n[4. ボスのセリフは少し中央寄りに小さく]');
 {
   const b = block('#boss-speech');
-  check('左端(top:132px / left:12px)に置く', /top: 132px;/.test(b) && /left: 12px;/.test(b), b);
+  check('少し中央寄り(top:96px / left:clamp(80px, 15vw, 220px))に置く',
+    /top: 96px;/.test(b) && /left: clamp\(80px, 15vw, 220px\);/.test(b), b);
+  check('左端(top:132px / left:12px)に戻っていない', !/top: 132px;/.test(b) && !/left: 12px;/.test(b));
   check('上部中央(top:14% / left:50%)に戻っていない', !/top: 14%;/.test(b) && !/left: 50%;/.test(b));
   check('幅は最大340px', /max-width: min\(340px, 42vw\);/.test(b));
   check('文字は17px', /\.boss-speech-text \{ display: block; font-size: 17px;/.test(css));
-  check('スマホ横持ちはtop:112px・最大300px',
-    /@media \(orientation: landscape\) and \(max-height: 520px\) \{\s*#boss-speech \{ top: 112px; left: 8px; max-width: min\(300px, 46vw\); \}/.test(css));
+  check('スマホ横持ちはtop:100px・left:36px・最大260px',
+    /@media \(orientation: landscape\) and \(max-height: 520px\) \{[\s\S]{0,200}#boss-speech \{ top: 100px; left: 36px; max-width: min\(260px, 42vw\); \}/.test(css));
   check('クリックは素通り(pointer-events:none)', /pointer-events: none;/.test(b));
 }
 

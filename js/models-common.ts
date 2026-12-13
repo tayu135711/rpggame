@@ -1378,6 +1378,97 @@ function tuneDiscEyes(model: any, eyes: any[]): void {
   model.updateMatrixWorld(true);
 }
 
+
+/* ==========================================================
+   接地影 (ぼかし楕円)。全キャラ共通部品 (2026/12/13 桜餅の品質改善で追加)
+   ・足元の幅の約1.1〜1.3倍の楕円を、放射グラデーションでぼかす
+   ・setLift(lift, spread) で上下動に連動する: 浮くほど小さく薄くなり、
+     影自体は地面の高さに残る (lift はモデルローカル単位)
+   ・数値は GROUND_SHADOW_DEFAULTS / options で調整する
+========================================================== */
+const GROUND_SHADOW_DEFAULTS = {
+  color: 0x2a1a2e,
+  opacity: 0.42,        // 中程度の濃さ (白背景でも見える)
+  radiusX: 0.72,        // 楕円の横半径 (足元幅の約1.2倍になるよう呼び出し側で指定)
+  radiusZ: 0.5,         // 楕円の奥行き半径
+  y: 0.015,
+  z: 0.02,
+  stretch: 1,           // 光源と反対向きへの伸び (lightDirection 指定時)
+  offset: 0,            // 影の中心を影方向(光源と反対)へずらす量。楕円は対称なので、
+                        // 中心をずらさないと体の陰に隠れた分だけ反対側に出て見える
+  shrinkPerLift: 0.55,  // 浮き1単位あたりの縮小率
+  fadePerLift: 0.75,    // 浮き1単位あたりの薄くなり率
+  minScaleRatio: 0.45,
+  minOpacityRatio: 0.25,
+};
+let groundShadowTextureCache: any = null;
+function getGroundShadowTexture() {
+  if (groundShadowTextureCache) return groundShadowTextureCache;
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx2d = canvas.getContext('2d');
+  if (!ctx2d) return null;
+  // 境界が角ばって見えないよう、なめらかな多段グラデーションにする
+  const grad = ctx2d.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.88)');
+  grad.addColorStop(0.58, 'rgba(255,255,255,0.62)');
+  grad.addColorStop(0.76, 'rgba(255,255,255,0.36)');
+  grad.addColorStop(0.9, 'rgba(255,255,255,0.14)');
+  grad.addColorStop(0.97, 'rgba(255,255,255,0.04)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx2d.fillStyle = grad;
+  ctx2d.fillRect(0, 0, size, size);
+  groundShadowTextureCache = new THREE.CanvasTexture(canvas);
+  return groundShadowTextureCache;
+}
+function createGroundShadow(options?: any) {
+  const cfg = { ...GROUND_SHADOW_DEFAULTS, ...(options || {}) };
+  const tex = getGroundShadowTexture();
+  const material = new THREE.MeshBasicMaterial({
+    color: cfg.color, transparent: true, opacity: cfg.opacity, depthWrite: false,
+    // 地面との深度競合でちらつかないよう、わずかに手前へ寄せる
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    ...(tex ? { map: tex } : {}),
+  });
+  // 円板に放射グラデーションを貼る (四角い板だと縁が角ばって見える)
+  const geometry = new THREE.CircleGeometry(1, 64);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'ground-shadow';
+  mesh.rotation.x = -Math.PI / 2;
+  // 影の向きは光源ベクトルから決める: 影は光源と反対側へ伸び、中心もそちらへずれる
+  // (光が左上前方なら影は右後ろ。符号を逆にすると光沢と矛盾する: 第3弾1)
+  let shadowDirX = 0, shadowDirZ = 0;
+  if (Array.isArray(cfg.lightDirection)) {
+    const dirX = -cfg.lightDirection[0];
+    const dirZ = -(cfg.lightDirection[2] || 0);
+    const len = Math.hypot(dirX, dirZ) || 1;
+    shadowDirX = dirX / len;
+    shadowDirZ = dirZ / len;
+    mesh.rotation.z = Math.atan2(-dirZ, dirX);
+  }
+  mesh.position.set((cfg.x || 0) + shadowDirX * (cfg.offset || 0), cfg.y,
+    cfg.z + shadowDirZ * (cfg.offset || 0));
+  mesh.scale.set(cfg.radiusX * (cfg.stretch || 1), cfg.radiusZ, 1);
+  mesh.renderOrder = -2;
+  mesh.userData.isGroundShadow = true;
+  mesh.userData.shadowDirection = [shadowDirX, shadowDirZ];
+  mesh.userData.skipCharacterPolish = true;
+  mesh.userData.groundShadowConfig = cfg;
+  mesh.userData.setLift = (lift: number, spread = 1) => {
+    const t = Math.max(0, Math.min(1.2, lift || 0));
+    const s = Math.max(cfg.minScaleRatio, 1 - t * cfg.shrinkPerLift) * spread;
+    mesh.scale.set(cfg.radiusX * (cfg.stretch || 1) * s, cfg.radiusZ * s, 1);
+    material.opacity = cfg.opacity * Math.max(cfg.minOpacityRatio, 1 - t * cfg.fadePerLift);
+    // 本体が浮いても影は地面に残す
+    mesh.position.y = cfg.y - t;
+  };
+  return mesh;
+}
+if (typeof window !== 'undefined') (window as any).createGroundShadow = createGroundShadow;
+
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
@@ -1465,15 +1556,13 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   const width = Math.max(0.45, box.max.x - box.min.x);
   const depth = Math.max(0.35, box.max.z - box.min.z);
   if (!model.userData.shadow) {
-    const contactShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.5, 24),
-      new THREE.MeshBasicMaterial({ color: 0x16101a, transparent: true, opacity: 0.19, depthWrite: false })
-    );
+    // 共通のぼかし接地影 (足元幅の約1.15倍。硬い円板より浮いて見えない)
+    const contactShadow = createGroundShadow({
+      color: 0x16101a, opacity: 0.34,
+      radiusX: width * 0.575, radiusZ: Math.max(0.2, depth * 0.42),
+      x: center.x, y: box.min.y + 0.012, z: center.z,
+    });
     contactShadow.name = 'character-contact-shadow';
-    contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.set(center.x, box.min.y + 0.012, center.z);
-    contactShadow.scale.set(width * 1.05, depth * 0.72, 1);
-    contactShadow.renderOrder = -2;
     model.add(contactShadow);
     model.userData.contactShadow = contactShadow;
   }
@@ -1583,6 +1672,15 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, elapsedMs);
   // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
   if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, elapsedMs);
+  // 輪郭線の距離補正 (桜餅など updateOutlineForDistance を持つモデルだけ)
+  const distanceUpdater = model?.userData?.updatePresentationForDistance
+    || model?.userData?.updateOutlineForDistance;
+  if (distanceUpdater && typeof window !== 'undefined' && (window as any).battleCamera) {
+    try {
+      distanceUpdater(
+        (window as any).battleCamera.position.distanceTo(model.position));
+    } catch (e) { /* noop */ }
+  }
   const presentation = model?.userData?.characterPresentation;
   if (!presentation) return;
   const t = elapsedMs * 0.001 + presentation.phase;

@@ -990,7 +990,7 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
     // 主人公の料理人小物(コック帽など)は、頭装備を乗せる基準の「本体の頭頂部」には含めない。
     // 含めると、頭装備がコック帽のさらに上へずれて二重帽子のように見える。
     if (obj.userData && obj.userData.isFoodHeroAccessory) return;
-    // 2026/12/13 追加: 特徴パーツ(タケオの麦わら帽子・スイートポテトの葉っぱ/リボン)と
+    // 2026/12/13 追加: 特徴パーツ(タケオの麦わら帽子・桜餅の葉っぱ/リボン)と
     // 釣り竿のような小物は頭アンカーの基準に含めない(装備位置・マフラー高さがずれるため)
     if (obj.userData && (obj.userData.isSignatureHeadwear || obj.userData.equipAnchorIgnore)) return;
     if (!obj || !obj.isMesh || !obj.geometry) return;
@@ -1047,7 +1047,7 @@ function createGolemFootBandMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string =
 
 /**
  * 装備しても見た目を変えないキャラかどうか (2026/12/13 追加)。
- * タケオとスイートポテトは、麦わら帽子・釣り竿・葉・リボンなど
+ * タケオと桜餅は、麦わら帽子・釣り竿・葉・リボンなど
  * もともとの姿を保つため、頭・服・足の装備メッシュだけでなく、
  * 本体の色替えと★5オーラも付けない。数値と効果は従来どおり効く。
  * モデル側の目印に加え、fighter側のフラグ・名前・種族名でも判定し、
@@ -1058,8 +1058,8 @@ function shouldHideEquipmentVisuals(model: any, fighter: Fighter) {
   if (!fighter) return false;
   if (fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return true;
   const typeName = fighter.typeRef && fighter.typeRef.name;
-  return fighter.name === 'タケオ' || fighter.name === 'スイートポテト'
-    || typeName === 'タケオ' || typeName === 'スイートポテト';
+  return fighter.name === 'タケオ' || fighter.name === '桜餅'
+    || typeName === 'タケオ' || typeName === '桜餅';
 }
 
 function attachEquipmentVisuals(model: any, fighter: Fighter) {
@@ -1137,7 +1137,7 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     const heroHatScale = model.userData.isBlockyHero
       ? THREE.MathUtils.clamp(fitScale * 0.82, 0.52, 0.9)
       : fitScale;
-    // 2026/12/13 追加: 特徴パーツを持つキャラ(タケオの麦わら帽子・スイートポテトの葉っぱ/リボン)は
+    // 2026/12/13 追加: 特徴パーツを持つキャラ(タケオの麦わら帽子・桜餅の葉っぱ/リボン)は
     // 特徴を消さず、装備の帽子をその上/脇に少し傾けて重ねる。位置はモデル側の指定を使う
     const signatureHead = model.userData.equipSignatureHead;
     if (signatureHead) {
@@ -1199,7 +1199,7 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   // 配色そのものも装備レベルに応じて変える。「もっと大胆に見た目の変化を」との要望を受け、
   // 遠くからでも分かる大きな色面を動かす演出。対象のモデルが
   // g.userData.equipTintMaterialsにタグ付けしている場合だけ働く。
-  // タケオとスイートポテトは上の除外でここまで来ない。
+  // タケオと桜餅は上の除外でここまで来ない。
   applyEquipTierTint(model, fighter);
 }
 
@@ -1233,7 +1233,7 @@ const EQUIP_TIER_PALETTE = {
  * g.userData.equipTintMaterials = { main, alt, trim } (alt/trimは無くても可) にタグ付けしておくだけでよい
  * (2026/08/17 追加)。
  * レベル5(頭・服・足すべて★5)では足元に黄金のオーラも追加する。
- * タケオとスイートポテトは装備で見た目を変えないため、ここでも除外する。
+ * タケオと桜餅は装備で見た目を変えないため、ここでも除外する。
  */
 function applyEquipTierTint(model: any, fighter: Fighter) {
   if (shouldHideEquipmentVisuals(model, fighter)) return;

@@ -376,19 +376,19 @@ test('魚を食べる: fishFoodCount が減少し胃袋(stamina)が回復する'
 });
 
 // ---------------------------------------------------------
-// 4. 装備可能キャラ制限テスト (主人公・タケオ・スイートポテト)
+// 4. 装備可能キャラ制限テスト (主人公・タケオ・桜餅)
 // ---------------------------------------------------------
 console.log('\n--- 4. Equipment Restrictions Tests ---');
 
 test('装備制限: 島の仲間3人以外には装備できない', () => {
   const isEquippableFighter = (fighter) => {
     if (!fighter) return false;
-    return !!(fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.typeName === 'タケオ' || fighter.name === 'タケオ' || fighter.name === 'スイートポテト');
+    return !!(fighter.isTrainer || fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.typeName === 'タケオ' || fighter.name === 'タケオ' || fighter.name === '桜餅');
   };
 
   const trainer = { isTrainer: true, name: '主人公' };
   const takeo = { isTakeoAlly: true, name: 'タケオ' };
-  const sweetPotato = { isSweetPotatoAlly: true, name: 'スイートポテト' };
+  const sweetPotato = { isSweetPotatoAlly: true, name: '桜餅' };
   const slime = { typeName: 'イチゴスライム', name: 'イチゴスライム' };
 
   assert.strictEqual(isEquippableFighter(trainer), true);
@@ -408,12 +408,12 @@ function hasEdibleMonsterInBox(box) {
     if (!f) return false;
     if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
     const name = f.typeName || f.name;
-    return name !== 'スイートポテト' && name !== 'タケオ';
+    return name !== '桜餅' && name !== 'タケオ';
   });
 }
 
 const stomachRuntime = loadActualFunction('js/stomach.ts', 'getStomachDepletedHelpMessage', {
-  hasEdibleMonsterInBox: () => stomachRuntime.context.box.some(f => f && f.name !== 'スイートポテト' && f.name !== 'タケオ'),
+  hasEdibleMonsterInBox: () => stomachRuntime.context.box.some(f => f && f.name !== '桜餅' && f.name !== 'タケオ'),
   localStorage: { getItem: () => '0' },
   HOUR_MS: 3600000,
   // 2026/12/09 変更: 非常食はクールダウン制から300コイン制になった。
@@ -431,8 +431,8 @@ test('詰み案内: ボックスにモンスターがいる場合はボックス
   assert.match(getStomachDepletedHelpMessage(), /れいぞうこ/);
 });
 
-test('詰み案内: スイートポテトしかボックスにいない場合は食べられる仲間なしと判定', () => {
-  stomachRuntime.context.box = [{ isSweetPotatoAlly: true, name: 'スイートポテト' }];
+test('詰み案内: 桜餅しかボックスにいない場合は食べられる仲間なしと判定', () => {
+  stomachRuntime.context.box = [{ isSweetPotatoAlly: true, name: '桜餅' }];
   stomachRuntime.context.fishFoodCount = 2;
   // 2026/12/09 変更: 魚は胃袋を回復しないので、魚を持っていても非常食案内になる
   assert.match(getStomachDepletedHelpMessage(), /非常食/);
@@ -504,7 +504,7 @@ test('進化対象チェック: 厳選された10体のみが進化可能', () =
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('カニマン'), true);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('チョコドロップ'), true);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('たい焼き忍者'), true);
-  assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('スイートポテト'), false);
+  assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('桜餅'), false);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('タケオ'), false);
   assert.strictEqual(EVOLUTION_ALLOWED_NAMES.has('カニロード'), false); // ボスは進化対象外
 });
@@ -676,10 +676,10 @@ const fusionRuntime = loadActualFunction('js/island-fusion.ts', 'getFusionCandid
 });
 const testGetFusionCandidates = fusionRuntime.invoke;
 
-test('合成候補: タケオ/スイートポテトはパーティにいても候補から除外される', () => {
+test('合成候補: タケオ/桜餅はパーティにいても候補から除外される', () => {
   const slime = { name: 'イチゴスライム' };
   const takeo = { name: 'タケオ', isTakeoAlly: true };
-  const sweetPotato = { name: 'スイートポテト', isSweetPotatoAlly: true };
+  const sweetPotato = { name: '桜餅', isSweetPotatoAlly: true };
   fusionRuntime.context.party = [slime, takeo];
   fusionRuntime.context.box = [sweetPotato];
 
@@ -734,11 +734,11 @@ test('calcRecruitStats: 捕獲(battle-commands.ts)と合成(island-fusion.ts)が
 });
 
 // ---------------------------------------------------------
-// 12. 冷蔵庫(ボックス)でタケオ/スイートポテトを食べられない保護テスト (2026/09/10 追加)
+// 12. 冷蔵庫(ボックス)でタケオ/桜餅を食べられない保護テスト (2026/09/10 追加)
 // ---------------------------------------------------------
 console.log('\n--- 12. Box Eat-Protection Tests (Takeo/SweetPotato) ---');
 
-test('requestEatFromBox: タケオ/スイートポテトの除外ガードが両方とも入っている', () => {
+test('requestEatFromBox: タケオ/桜餅の除外ガードが両方とも入っている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
   const requestFnMatch = src.match(/function requestEatFromBox[\s\S]*?\n}/);
   const performFnMatch = src.match(/function performEat[\s\S]*?\n(?=\/\* -{5})/);
@@ -750,7 +750,7 @@ test('requestEatFromBox: タケオ/スイートポテトの除外ガードが両
   assert.ok(performFnMatch[0].includes('isSweetPotatoAlly'), 'performEatがisSweetPotatoAllyを除外していること');
 });
 
-test('ボックス詳細: 「たべる」ボタンがタケオ/スイートポテトどちらにも出ない', () => {
+test('ボックス詳細: 「たべる」ボタンがタケオ/桜餅どちらにも出ない', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
   const fnMatch = src.match(/function renderDenpaRosterView[\s\S]*?\nwindow\.renderDenpaRosterView/);
   assert.ok(fnMatch, 'renderDenpaRosterView関数が見つかること');
@@ -1360,22 +1360,22 @@ test('island-scene.ts: 「はじめての仲間」イベントはパーティが
     'パーティが空の時しか発火しないガードが残っていること(既に仲間がいれば起動しない)');
 });
 
-test('character-draw.ts: 「タケオ」「スイートポテト」という名前は予約名として弾かれる', () => {
+test('character-draw.ts: 「タケオ」「桜餅」という名前は予約名として弾かれる', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
-  assert.ok(/rawName === 'タケオ' \|\| rawName === 'スイートポテト'/.test(src),
-    '本物のタケオ/スイートポテトと同名にする名付けを弾くチェックが残っていること');
+  assert.ok(/rawName === 'タケオ' \|\| rawName === '桜餅'/.test(src),
+    '本物のタケオ/桜餅と同名にする名付けを弾くチェックが残っていること');
 });
 
 test('save.ts: isDrawnAllyの判定がtypeName一致によるisTakeo/isSweetPotato判定より先に行われる(名前衝突バグの再発防止)', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
   const idxDrawnAlly = src.indexOf('const isDrawnAlly = !!data.isDrawnAlly;');
   const idxTakeo = src.indexOf("const isTakeo = !isDrawnAlly && data.typeName === 'タケオ';");
-  const idxSweetPotato = src.indexOf("const isSweetPotato = !isDrawnAlly && data.typeName === 'スイートポテト';");
+  const idxSweetPotato = src.indexOf("const isSweetPotato = !isDrawnAlly && (data.typeName === 'スイートポテト' || data.typeName === '桜餅');");
   assert.ok(idxDrawnAlly >= 0, 'isDrawnAllyの判定行が存在すること');
   assert.ok(idxTakeo > idxDrawnAlly,
     'isDrawnAllyがisTakeoより先に判定されること(仲間の名前を「タケオ」にした場合の誤復元を防ぐ)');
   assert.ok(idxSweetPotato > idxDrawnAlly,
-    'isDrawnAllyがisSweetPotatoより先に判定されること(仲間の名前を「スイートポテト」にした場合の誤復元を防ぐ)');
+    'isDrawnAllyがisSweetPotatoより先に判定されること(仲間の名前を「桜餅」にした場合の誤復元を防ぐ)');
 });
 
 test('お絵かきの仲間(isDrawnAlly)はボックスで食べられるが進化の対象外(2026/12/08 ユーザー決定)', () => {
@@ -1423,7 +1423,7 @@ test('お絵かきの仲間: 使用済みフラグは加入(saveGame)より前�
   assert.ok(/\}, \(\) => \{\n\s*\/\/ 加入と同じセーブに「使用済み」を乗せる[^\n]*\n\s*if \(typeof storyFlags !== 'undefined'\) storyFlags\[charge\.usedFlag\] = true;/.test(drawSrc),
     'おえかき小屋の使用済みフラグは加入前フック側で立てること');
   assert.ok(/if \(f\.isSweetPotatoAlly \|\| f\.isTakeoAlly\) return false;/.test(stomachSrc),
-    'hasEdibleMonsterInBox はスイートポテトとタケオだけを除外すること(お絵かき味方は食べられる)');
+    'hasEdibleMonsterInBox は桜餅とタケオだけを除外すること(お絵かき味方は食べられる)');
   const performEat = stomachSrc.slice(stomachSrc.indexOf('function performEat('), stomachSrc.indexOf('function performEat(') + 900);
   assert.ok(!performEat.includes('fighter.isDrawnAlly'), 'performEat の二重ガードに isDrawnAlly 除外が無いこと');
 });
@@ -1503,7 +1503,7 @@ test('island-scene.ts: 島の描画はトーンマッピングなし・リニア
   assert.strictEqual(clearGnd && clearGnd[1].toLowerCase(), hemi[1].toLowerCase(), '晴れ到達点のgroundColorが島の既定値と一致すること');
 });
 
-test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラグが復元され、予約名(タケオ/スイートポテト)でも本物に化けない(2026/09/28 追加)', () => {
+test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラグが復元され、予約名(タケオ/桜餅)でも本物に化けない(2026/09/28 追加)', () => {
   const globals = {
     equipIdOf: (x) => (x ? x.id : null),
     ENEMY_TYPES: [{ name: 'バースデーケーキ王' }],
@@ -1520,7 +1520,7 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
   const ser = loadActualFunction('js/save.ts', 'serializeMonster', { ...globals, serializeFighterCommon: common.invoke });
   const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals });
   const visual = { primaryElement: 'water', secondaryElement: 'fire', primaryColor: 0x1460b0, secondaryColor: 0xc8361a, aspect: 1.3, coverage: 0.6, spikeCount: 3 };
-  for (const name of ['ぷにあくあ', 'タケオ', 'スイートポテト']) {
+  for (const name of ['ぷにあくあ', 'タケオ', '桜餅']) {
     const f = {
       name, isTrainer: false, isDrawnAlly: true, element: 'water', level: 7, exp: 3, hp: 50, maxHp: 60, atk: 9, rarity: 2, mp: 20, maxMp: 30,
       equips: { 頭: null, 服: null, 足: null },
@@ -1530,7 +1530,7 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
     assert.ok(restored, `${name}: 復元結果がnullでないこと`);
     assert.strictEqual(restored.isDrawnAlly, true, `${name}: isDrawnAllyが復元されること`);
     assert.strictEqual(!!restored.isTakeoAlly, false, `${name}: 本物のタケオに化けないこと`);
-    assert.strictEqual(!!restored.isSweetPotatoAlly, false, `${name}: 本物のスイートポテトに化けないこと`);
+    assert.strictEqual(!!restored.isSweetPotatoAlly, false, `${name}: 本物の桜餅に化けないこと`);
     assert.strictEqual(restored.element, 'water', `${name}: 属性が復元されること`);
     assert.strictEqual(restored.typeRef.drawnVisual.aspect, 1.3, `${name}: 見た目パラメータ(縦横比)が復元されること`);
     assert.strictEqual(restored.typeRef.skillProfile.name, 'ラクガキアクア', `${name}: 必殺技名が復元されること`);
@@ -1967,7 +1967,7 @@ test('単体対象のバフ(target:single)は、選んだ味方だけに付く(�
 });
 
 test('役割がdebuffのとくぎでも、足止め(bindTarget)が実際にかかる(大福おばけ・たい焼き忍者が空振りしていた不具合)', () => {
-  assert.match(readSrc('js/battle-commands.ts'), /if \(enemy && skill\.bindTarget\) \{\n\s+if \(debuffHitOnce\) \{\n\s+enemy\.bound = true;/);
+  assert.match(readSrc('js/battle-commands.ts'), /if \(enemy && skill\.bindTarget\) \{\n\s+if \(isDebuffImmuneTarget\(enemy\)\) \{[\s\S]{0,200}\} else if \(debuffHitOnce\) \{\n\s+enemy\.bound = true;/);
 });
 
 test('ラウンド終了のバフ残りターン減算の「後」で、バッジ(ATK↑/DEF↑)を描き直している(表示が1段階遅れていた不具合)', () => {

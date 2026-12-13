@@ -1,8 +1,8 @@
 /* =========================================================
-   maze-stage13.js — ステージ13: スイートポテトの記憶
+   maze-stage13.js — ステージ13: 桜餅の記憶
    2026/08/17 新規追加
 
-   スイートポテトが自分の過去と向き合う、夕焼け色の記憶の島。
+   桜餅が自分の過去と向き合う、夕焼け色の記憶の島。
    村→一本道に近い迷宮→記憶喰らいの祭壇という、物語を追いやすい構成にする。
 ========================================================= */
 
@@ -246,7 +246,7 @@ function stage13EnemyIndices(names: string[]) {
 }
 
 function decorateStage13Village(startX: number, startZ: number, half: number) {
-  // 店では見せないスイートポテトの「故郷」らしく、焼きいも屋台と夕焼け色の灯りを置く。
+  // 店では見せない桜餅の「故郷」らしく、焼きいも屋台と夕焼け色の灯りを置く。
   [[-3.8, -1.8], [3.8, -1.6], [-4.4, 2.3], [4.3, 2.1]].forEach(([x, z], i) => {
     const lamp = buildLamppost();
     lamp.position.set(x, 0, z);
@@ -268,7 +268,7 @@ function decorateStage13Village(startX: number, startZ: number, half: number) {
 function setupStage13() {
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false);
-  setSweetPotatoStageGuide('スイートポテトの記憶：奥の門を目指そう');
+  setSweetPotatoStageGuide('桜餅の記憶：奥の門を目指そう');
   setupStageVillage(13, {
     atmosphereFn: setSweetPotatoMemoryAtmosphere,
     wallColor: 0x5a2830,
@@ -356,7 +356,7 @@ function setupStage13Floor1() {
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
       label: '記憶の祭壇へ すすみますか？',
-      desc: 'スイートポテトの過去と向き合う場所だ',
+      desc: '桜餅の過去と向き合う場所だ',
       nextAction: setupStage13BossArena,
     });
 
@@ -526,7 +526,7 @@ function setupStage13BossArena() {
     fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 7 + 1.3 * (i + 1)));
     spawnHealSpot(0, 4);
     spawnBoss(0, -5, STAGE13_BOSS_TYPE_IDX);
-    setSweetPotatoStageGuide('記憶の祭壇：スイートポテトと力を合わせよう');
+    setSweetPotatoStageGuide('記憶の祭壇：桜餅と力を合わせよう');
   });
 }
 

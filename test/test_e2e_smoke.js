@@ -1038,7 +1038,11 @@ async function driveBattle(plan, timeoutMs = 300000) {
     } else {
       check('金の宝箱が出ている', false, 'ボス報酬の宝箱が見つからない');
     }
-    await waitFor('島へ戻る', () => isShown(document.getElementById('island-overlay')), 60000);
+    // 金の宝箱を開けたらステージクリア画面が出て、閉じると島に戻る(2026/12/13)
+    await waitFor('島へ戻る', async () => {
+      await pumpBattleModals({ dismissConfirm: false });
+      return isShown(document.getElementById('island-overlay'));
+    }, 90000);
     check('ボス撃破後に島へ帰還する', true, dumpState());
     await drainDialogues(20000);
 

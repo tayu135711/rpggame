@@ -1,7 +1,7 @@
 /*
-  タケオとスイートポテトは装備しても見た目に反映しない (2026/12/13、ユーザー指示)
+  タケオと桜餅は装備しても見た目に反映しない (2026/12/13、ユーザー指示)
    ・頭・服・足の全枠に★5を付けても、装備メッシュ・本体色替え・★5オーラは付かない
-   ・タケオの麦わら帽子と釣り竿、スイートポテトの葉とリボンはもともとの姿として残る
+   ・タケオの麦わら帽子と釣り竿、桜餅の葉とリボンはもともとの姿として残る
    ・主人公など他のキャラの装備反映は従来どおり付く
    ・数値と効果はこの見た目判定では触らない
 */
@@ -89,33 +89,33 @@ context.attachEquipmentVisuals(takeoByFighter, { name: 'タケオ', isTakeoAlly:
 check('タケオ判定: fighterフラグでも装備メッシュとオーラが付かない',
   allEquipMeshes(takeoByFighter).length === 0 && countTagged(takeoByFighter, 'equipmentAura') === 0);
 
-/* スイートポテト: 葉とリボンが残り、★5全枠でも見た目は変わらない */
+/* 桜餅: 葉とリボンが残り、★5全枠でも見た目は変わらない */
 const sweet = context.buildSweetPotatoNPC();
-check('スイートポテト: 葉とリボン(特徴パーツ)がある', countTagged(sweet, 'isSignatureHeadwear') >= 6,
+check('桜餅: 葉とリボン(特徴パーツ)がある', countTagged(sweet, 'isSignatureHeadwear') >= 6,
   'signature=' + countTagged(sweet, 'isSignatureHeadwear'));
-check('スイートポテト: 装備見た目を付けない目印がある', sweet.userData.equipmentVisualsDisabled === true);
+check('桜餅: 装備見た目を付けない目印がある', sweet.userData.equipmentVisualsDisabled === true);
 const sweetColorsBefore = materialHexes(sweet);
 const sweetMeshCountBefore = (() => { let n = 0; sweet.traverse((o) => { if (o.isMesh) n++; }); return n; })();
 context.attachEquipmentVisuals(sweet, {
-  name: 'スイートポテト',
+  name: '桜餅',
   isSweetPotatoAlly: true,
-  typeRef: { name: 'スイートポテト' },
+  typeRef: { name: '桜餅' },
   equips: equips5,
 });
-check('スイートポテト: ★5全枠でも頭・服・足の装備メッシュが付かない', allEquipMeshes(sweet).length === 0,
+check('桜餅: ★5全枠でも頭・服・足の装備メッシュが付かない', allEquipMeshes(sweet).length === 0,
   'slots=' + allEquipMeshes(sweet).map((o) => o.userData.equipmentSlot).join(','));
-check('スイートポテト: ★5でも装備オーラが付かない',
+check('桜餅: ★5でも装備オーラが付かない',
   countTagged(sweet, 'equipmentAura') === 0 && !sweet.userData.equipTierAuraAdded);
-check('スイートポテト: 装備後も葉とリボンが残る', countTagged(sweet, 'isSignatureHeadwear') >= 6);
-check('スイートポテト: 本体の色が変わらない',
+check('桜餅: 装備後も葉とリボンが残る', countTagged(sweet, 'isSignatureHeadwear') >= 6);
+check('桜餅: 本体の色が変わらない',
   JSON.stringify(materialHexes(sweet)) === JSON.stringify(sweetColorsBefore));
-check('スイートポテト: メッシュ数が変わらない',
+check('桜餅: メッシュ数が変わらない',
   (() => { let n = 0; sweet.traverse((o) => { if (o.isMesh) n++; }); return n; })() === sweetMeshCountBefore);
 
 /* fighter側の種族名だけでも除外される */
 const sweetByType = context.buildTrainerModel({ clothed: true, hatless: true, bootless: true, appearance: 'cap' });
-context.attachEquipmentVisuals(sweetByType, { name: '別の表示名', typeRef: { name: 'スイートポテト' }, equips: equips5 });
-check('スイートポテト判定: 種族名でも装備メッシュとオーラが付かない',
+context.attachEquipmentVisuals(sweetByType, { name: '別の表示名', typeRef: { name: '桜餅' }, equips: equips5 });
+check('桜餅判定: 種族名でも装備メッシュとオーラが付かない',
   allEquipMeshes(sweetByType).length === 0 && countTagged(sweetByType, 'equipmentAura') === 0);
 
 /* 主人公(手順型): 従来どおり装備が付く */

@@ -320,6 +320,8 @@ function serializeMonster(f: Fighter): SerializedMonster {
   const visual = (f.isDrawnAlly && f.typeRef) ? (f.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
   return Object.assign(
     {
+      // 2026/12/13 改名(スイートポテト→桜餅): 表示名は桜餅だが、保存キーは
+      // 旧名のままにして旧セーブ・旧クライアントと互換を保つ。読み込みは両対応。
       typeName: f.isSweetPotatoAlly ? 'スイートポテト' : (f.typeRef ? f.typeRef.name : f.name) ?? f.name ?? '',
       evolved: !!f.evolved,
       // 鮮度システム (2026/08/01 追加): 未捕獲時代のセーブには無いのでフォールバックは読み込み側で行う
@@ -382,9 +384,9 @@ function deserializeMonster(
   // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
   // 状態でセーブ→リロードすると型が見つからず消えてしまう。
-  // 2026/09/25 修正: 名前(typeName)だけでタケオ/スイートポテト判定していたため、もし
-  // お絵かきの「はじめての仲間」に「タケオ」「スイートポテト」とそのまま名付けた場合、
-  // リロード時に本物のタケオ/スイートポテト(専用モデル・専用ステータス)として誤って
+  // 2026/09/25 修正: 名前(typeName)だけでタケオ/桜餅判定していたため、もし
+  // お絵かきの「はじめての仲間」に「タケオ」「桜餅」とそのまま名付けた場合、
+  // リロード時に本物のタケオ/桜餅(専用モデル・専用ステータス)として誤って
   // 復元されてしまうバグがあった。isDrawnAlly(保存時に明示的に立てるフラグ)を先に見ることで、
   // 名前が偶然一致していてもお絵かきの仲間として正しく復元されるようにする。
   // 2026/10/08 追加: 最大MPがレベルで伸びる設計になったので、旧セーブ(最大MP30固定)も現在のレベルぶんまで
@@ -397,7 +399,7 @@ function deserializeMonster(
     : (() => { const mm = Math.max(1, Math.floor(numOr(data.maxMp, mpFallback))); return { mp: Math.max(0, Math.min(mm, numOr(data.mp, mm))), maxMp: mm }; })();
   const isDrawnAlly = !!data.isDrawnAlly;
   const isTakeo = !isDrawnAlly && data.typeName === 'タケオ';
-  const isSweetPotato = !isDrawnAlly && data.typeName === 'スイートポテト';
+  const isSweetPotato = !isDrawnAlly && (data.typeName === 'スイートポテト' || data.typeName === '桜餅'); // 2026/12/13 改名: 保存キーは旧名、表示名の新名でも読める
   // 2026/12/03 追加: 旧名の仲間のセーブ移行。旧「黒蜜の記憶喰らい」は
   // 「ダークモンブラン」に置き換わったので、旧名で保存された仲間も新名で引く。
   // 2026/12/04 追加: ステージ1の改名(チョコおばけ→チョコドロップ、
@@ -411,6 +413,8 @@ function deserializeMonster(
     // 2026/12/12 追加: もりのぬし→毒きのこ (ユーザー決定、表示名のみ)
     'もりのぬし': '毒きのこ',
     '大樹のぬし': '毒きのこ大王',
+    // 2026/12/13 改名: スイートポテト→桜餅 (表示名のみ。保存キーは旧名のまま)
+    'スイートポテト': '桜餅',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -454,7 +458,7 @@ function deserializeMonster(
         },
         build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel } satisfies FighterTypeRef
     : isSweetPotato
-      ? { name: 'スイートポテト', evolvedName: 'スイートポテト', color: 0xd9875a, element: 'water',
+      ? { name: '桜餅', evolvedName: '桜餅', color: 0xd9875a, element: 'water',
           skillProfile: {
             role: 'buff', name: 'みんな応援！', effectElement: 'light',
             atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3, mpCost: 10,
@@ -496,7 +500,7 @@ function deserializeMonster(
     atk:     Math.max(0, Math.floor(numOr(data.atk, (type as any).atk || 5))),
     level:   Math.max(1, Math.min(maxLevel, Math.floor(numOr(data.level, 1)))),
     exp:     Math.max(0, numOr(data.exp, 0)),
-    // 2026/09/03 仕様変更: 「島の仲間たち」(タケオ/スイートポテト)はレア度★4固定。
+    // 2026/09/03 仕様変更: 「島の仲間たち」(タケオ/桜餅)はレア度★4固定。
     // それ以前に加入していた旧セーブでは★1/★2のまま保存されているため、ロード時に強制する。
     rarity:  (isTakeo || isSweetPotato) ? 4 : Math.max(1, Math.min(5, Math.floor(numOr(data.rarity, 1)))),
     evolved: !!data.evolved,
@@ -1641,6 +1645,8 @@ function loadGame(showMsg: boolean = true): boolean {
     '怒りのもりのぬし': '怒りの毒きのこ',
     '大樹のぬし': '毒きのこ大王',
     '怒りの大樹のぬし': '怒りの毒きのこ大王',
+    // 2026/12/13 改名: スイートポテト→桜餅 (図鑑などの名前記録を新名へ寄せる)
+    'スイートポテト': '桜餅',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

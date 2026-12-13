@@ -168,7 +168,7 @@ try {
     await page.evaluate(() => {
       const el = document.getElementById('dialogue-box');
       if (el) el.classList.remove('boss-talk');
-      showDialogue([{ name: 'スイートポテト', text: 'ふつうの会話も、画面のまん中に収まっているか確認するよ。' }]);
+      showDialogue([{ name: '桜餅', text: 'ふつうの会話も、画面のまん中に収まっているか確認するよ。' }]);
     });
     await sleep(2000);
     const m3 = await measure(page).catch(() => null);

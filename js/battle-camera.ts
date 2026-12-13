@@ -536,7 +536,7 @@ const CINE_PROFILE_OVERRIDES: Record<string, Partial<CineProfile>> = {
   'たい焼き忍者': { tilt: -0.1, sideDir: -1, orbit: 0.7, faceSide: -0.15 },
   'ハンバーグ小僧': { faceDist: 0.9, impactLow: true, faceHeight: 0.0 },
   '大福おばけ': { faceHeight: 0.1, faceSide: 0.0, tilt: 0.02, fovFace: 38 },
-  'スイートポテト': { faceHeight: 0.08, tilt: 0.08, faceSide: 0.18, fovFace: 36 },
+  '桜餅': { faceHeight: 0.08, tilt: 0.08, faceSide: 0.18, fovFace: 36 },
 };
 function cineHash(text: string): number {
   let h = 2166136261;

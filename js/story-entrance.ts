@@ -38,7 +38,7 @@ let dialogueEntranceActive: DialogueEntranceState | null = null;
 /** 話者名 → モデルのbuild関数、の対応表。載っていない話者はENEMY_TYPESから探す */
 const DIALOGUE_ENTRANCE_BUILDERS: Record<string, () => any> = {
   'タケオ':         () => (typeof window.buildTakeoNPC === 'function') ? window.buildTakeoNPC() : null,
-  'スイートポテト': () => (typeof window.buildSweetPotatoNPC === 'function') ? window.buildSweetPotatoNPC() : null,
+  '桜餅': () => (typeof window.buildSweetPotatoNPC === 'function') ? window.buildSweetPotatoNPC() : null,
   'イカ商人':       () => (typeof window.buildSquidMerchantNPC === 'function') ? window.buildSquidMerchantNPC() : null,
   'シャッフルさん': () => (typeof window.buildFusionMerchantNPC === 'function') ? window.buildFusionMerchantNPC() : null,
 };
@@ -55,7 +55,7 @@ function getEntranceBuilder(speaker: string): (() => any) | null {
 
 /**
  * 話者を歩いて登場させてから会話を表示する。
- * @param speaker - STORYの話者名(例: 'スイートポテト')
+ * @param speaker - STORYの話者名(例: '桜餅')
  * @param lines - showDialogue()と同じ形式の会話データ
  * @param onComplete - 会話が閉じて、退場アニメーションも終わったら呼ばれる
  * @param opts - 任意設定

@@ -286,7 +286,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateAngerChance: 0.28, ultimateAngerTurns: 2,
     evolvedName: '黄金マロンライダー',     evolvedBuild: buildChestnutRiderBossEvolved },
   // 2026/12/02 置き換え: ステージ13。旧「黒蜜の記憶喰らい」は羊羹将軍と見た目が
-  // 同じだったため削除し、スイートポテトの対抗馬「ダークモンブラン」にした。
+  // 同じだったため削除し、桜餅の対抗馬「ダークモンブラン」にした。
   // 地雷系(黒×ピンク+フリル+リボン)の専用モデル buildDarkMontBlanc。
   // 2026/12/03 復元: 2026/12/02のモデルを kani の古いzip(cn)から復元。
   // 難易度曲線の決定(2026/12/03): S13 は baseHp 480・atk 39(旧 420/37)。

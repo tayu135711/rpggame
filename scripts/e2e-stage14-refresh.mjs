@@ -318,10 +318,14 @@ try {
       if (best) window.player.position.set((best.c - 5) * 5, 0, (best.r - 5) * 5);
       return best;
     });
-    await teleportFreezer();
-    await sleep(600);
-    await teleportFreezer();
-    await sleep(600);
+    // ソフトウェア描画ではフレームが数秒に1回まで落ちるため、温度帯が
+    // 冷凍棚に切り替わるまで再配置しながら待つ(上限30秒)
+    for (let i = 0; i < 30; i++) {
+      await teleportFreezer();
+      await sleep(1000);
+      const z = await safeEv(() => window.getStage14Debug && window.getStage14Debug().zone);
+      if (z === 'freezer') break;
+    }
     st = await state();
     check('奥は冷凍棚で鮮度の進みが冷蔵庫の半分',
       !!(st && st.debug && st.debug.zone === 'freezer' && st.debug.freshnessMult === 0.05),

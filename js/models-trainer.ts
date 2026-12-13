@@ -1957,11 +1957,13 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // 葉脈 (正面・横・後ろとも、中央の1本から斜めに分かれる形にそろえる。
   // 横と後ろに短い斜め線だけを置くとひっかき傷に見えるため、どの向きでも
   // 中央の葉脈を起点にする)
+  const leafVeinGroup = new THREE.Group();
+  g.add(leafVeinGroup);
   const veinTube = (pts: any[], radius: number) => {
     const vein = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, radius, 6, false), sakuraVein);
     vein.userData.skipCharacterPolish = true;
-    g.add(vein);
+    leafVeinGroup.add(vein);
   };
   [Math.PI / 2, 0, -Math.PI / 2, Math.PI].forEach((centerTh: number) => {
     const centerPts: any[] = [];
@@ -1993,6 +1995,8 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   pochette.rotation.x = -0.08;
   pochette.rotation.z = -0.04;
   g.add(pochette);
+  const pochetteFolds: any[] = [];
+  const pochetteCordEnds: any[] = [];
   // 袋本体 (下がふっくらして口へすぼまる回転体を、体に沿うよう平たくする)
   const pouchProfile = [
     [0.001, -0.105], [0.055, -0.1], [0.095, -0.075], [0.112, -0.035],
@@ -2013,6 +2017,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     fold.rotation.x = Math.sin(a) * 0.42;
     addRoundOutline(fold, Q.outline.innerWidth);
     pochette.add(fold);
+    pochetteFolds.push(fold);
   }
   // 口を結ぶ紐 (輪と結び目と、前面に垂れる2本の端)
   const cordRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 12, 36), pouchCord);
@@ -2033,9 +2038,11 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const cordEnd = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cordPts), 16, 0.0075, 8, false), pouchCord);
     pochette.add(cordEnd);
+    pochetteCordEnds.push(cordEnd);
     const cordTip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 14, 10), pouchCord);
     cordTip.position.set(side * 0.048, 0.004, 0.06);
     pochette.add(cordTip);
+    pochetteCordEnds.push(cordTip);
   });
   // 小さな桜の刺しゅう (花びら5枚と中心を、袋の前面に少し浮かせて付ける)
   for (let i = 0; i < 5; i++) {
@@ -2412,6 +2419,36 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   sepal.position.set(0, -0.055, 0);
   addRoundOutline(sepal, Q.outline.innerWidth);
   bud.add(sepal);
+  // 必殺バフの山でだけ開く桜の花びら。静止時は見えず、シルエットは変えない。
+  const budBloom = new THREE.Group();
+  budBloom.position.set(0, 0.015, 0.01);
+  budBloom.scale.setScalar(0.001);
+  budBloom.visible = false;
+  budBloom.userData.isSakuramochiBudBloom = true;
+  const budBloomPetals: any[] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI / 2 + (i / 5) * Math.PI * 2;
+    const petalMat = new THREE.MeshStandardMaterial({
+      color: 0xff8fab, flatShading: false, roughness: 0.85, metalness: 0.0,
+      emissive: 0xd95f8e, emissiveIntensity: 0.12, transparent: true, opacity: 0,
+    });
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), petalMat);
+    petal.scale.set(0.72, 1.25, 0.28);
+    petal.position.set(Math.cos(a) * 0.062, Math.sin(a) * 0.062, 0.012);
+    petal.rotation.z = a - Math.PI / 2;
+    petal.userData.skipCharacterPolish = true;
+    petal.userData.isSakuramochiBudPetal = true;
+    budBloom.add(petal);
+    budBloomPetals.push(petal);
+  }
+  const budBloomCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.026, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0 }));
+  budBloomCore.scale.set(1, 1, 0.45);
+  budBloomCore.position.z = 0.035;
+  budBloomCore.userData.skipCharacterPolish = true;
+  budBloom.add(budBloomCore);
+  bud.add(budBloom);
 
   // リボン (蝶結び: 左右の輪、中央の結び目、短い垂れ。頭の左上に斜めに付ける。
   // クリーム色は頭のハイライトと同化しないよう、輪郭と垂れを暖色の濃いめにする。
@@ -2482,6 +2519,15 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.userData.headGroup = headGroup;
   g.userData.sproutGroup = sproutGroup;
   g.userData.pochette  = pochette;
+  g.userData.pochetteParts = { bag, folds: pochetteFolds, cordRing, cordKnot, cordEnds: pochetteCordEnds };
+  g.userData.sakuraLeafMesh = sakuraLeafMesh;
+  g.userData.sakuraLeafOutline = sakuraLeafOutline;
+  g.userData.leafVeinGroup = leafVeinGroup;
+  g.userData.ribbonGroup = ribbonGroup;
+  g.userData.budGroup = bud;
+  g.userData.budBloom = budBloom;
+  g.userData.budBloomPetals = budBloomPetals;
+  g.userData.budBloomCore = budBloomCore;
   g.userData.armL      = armL;
   g.userData.armR      = armR;
   g.userData.lightDirection = lightDirection.slice();

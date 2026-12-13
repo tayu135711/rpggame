@@ -958,6 +958,50 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
  *  デバフ=後ろに下がって右腕を突き出す / 挑発=腕を広げて踏み込む。終わったら元の姿勢に戻す。
  *  腕はブロックヒーロー(ミキサーが腕を動かす)以外だけ手で上げる。
  *  役割ごとの大きさの表は関数の中に置く(actual_logic_loader が関数だけを抜き出すため)。 */
+
+/** 桜餅の味方全体バフ必殺モーション設定 (2026/12/13)。
+ *  蒸したての桜餅がぷるんと跳ね、巾着から甘い粒をまく。
+ *  腕は使わず、体・葉スカート・蕾・リボン・巾着だけで成立させる。
+ *  既存「ほくほく」はこの形へ置き換え、二重には動かさない。
+ *  効果の発生時点・数値・持続ターンは呼び出し側の従来どおりで、ここは見た目だけ。 */
+const SAKURAMOCHI_BUFF_MOTION = {
+  durationMs: 1600,
+  timeline: {
+    crouchEnd: 0.175,        // 0〜280ms: 潰れて溜める
+    stretchEnd: 0.325,       // 280〜520ms: 伸びて跳ねる
+    peakEnd: 0.475,          // 520〜760ms: 巾着が開き、蕾が咲く山
+    scatterEnd: 0.70,        // 760〜1120ms: 粒が味方へ届き、揺れが収まる
+    expressionStart: 0.34,
+    expressionEnd: 0.78,
+    effectAt: 0.325,
+  },
+  body: {
+    crouchY: 0.07, crouchScaleX: 0.10, crouchScaleY: 0.14,
+    hopHeight: 0.34, stretchScaleX: 0.055, stretchScaleY: 0.085,
+    forward: 0.22, sway: 0.11, wobbleCycles: 3,
+  },
+  pouch: {
+    lag: 0.10, swing: 0.42, lift: 0.055, openScale: 1.16,
+    foldSpread: 0.75, cordLoosen: 1.35, knotLift: 0.035,
+  },
+  bud: { bloomScale: 1.45, bloomTilt: 0.16, petalOpacity: 0.96 },
+  leaf: { steamScale: 0.045, flutter: 0.035, lag: 0.08 },
+  ribbon: { flutter: 0.16, lag: 0.12 },
+  sprout: { lag: 0.14, sway: 0.10 },
+  particles: {
+    steamCount: 6, grainCount: 10, // 合計16個で支援演出の上限内
+    steamColor: 0xfff4e0, grainColors: [0xffd36e, 0xff9fca, 0xfff3d6],
+    effectDurationMs: 1050,
+    steamSize: 0.075,
+    grainSize: 0.055, arcHeight: 0.85,
+  },
+  aura: {
+    petalCount: 2, ringRadius: 0.60, petalColor: 0xffb7cd,
+    ringColor: 0xffd36e, opacity: 0.72, spinSpeed: 0.9, bob: 0.035,
+  },
+};
+if (typeof window !== 'undefined') (window as any).SAKURAMOCHI_BUFF_MOTION = SAKURAMOCHI_BUFF_MOTION;
+
 /** 支援技モーションの長さ(ms)。攻撃技(1150〜1900ms)と同程度にし、
  *  構え→発動→効果が届く→余韻が見える長さにする(2026/12/13 ユーザー要望)。
  *  効果そのものの発生時点・数値は呼び出し側の従来どおりで、ここは見た目だけ。 */
@@ -995,11 +1039,13 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     try { charProfile = characterMotionProfileForMesh(mesh); } catch (e) { charProfile = null; }
   }
   const supportStyle: string = charProfile && typeof charProfile.supportStyle === 'string' ? charProfile.supportStyle : '';
-  // 2026/12/13 追加(ユーザー要望): 桜餅専用の「ほくほく」モーション。
-  // 焼き芋らしく、しゃがんで溜める→ふっくら膨らんで二段跳び→湯気と甘い粒を
-  // ふわっと広げる→余韻で小さく揺れる。手足は既存の腕だけを動かす。
+  // 2026/12/13 変更(ユーザー要望): 桜餅専用「ほくほく」は、巾着から甘い粒をまく
+  // 全体バフ必殺モーションへ置き換える。二重に動かさず、腕は使わない。
+  // 関数だけ抜き出すテストでは設定値が無い場合があるため、そのときは従来尺だけ使う。
+  const sakuraBuff: any = (typeof SAKURAMOCHI_BUFF_MOTION !== 'undefined')
+    ? SAKURAMOCHI_BUFF_MOTION : { durationMs: 1600 };
   const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅');
-  if (isHokuhoku) profile.duration = Math.max(profile.duration, 1600);
+  if (isHokuhoku) profile.duration = Math.max(profile.duration, sakuraBuff.durationMs || 1600);
   const supportAmp: number = charProfile && typeof charProfile.flavorAmp === 'number' ? charProfile.flavorAmp : 1;
   const supportSpinDir: number = charProfile && charProfile.spinDir === -1 ? -1 : 1;
   const start = battleNow();
@@ -1008,6 +1054,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const baseZ = mesh.position.z;
   const baseRotY = mesh.rotation.y;
   const baseRot = mesh.rotation.z;
+  const baseRotX = mesh.rotation.x || 0;
   const ud = mesh.userData;
   // 2026/12/13 ユーザー指示: ゴーレム/龍の技は素材アニメーションで溜める。
   // 支援技でも前半を溜め(咆哮/構え)にして、効果の瞬間と長さは変えない。
@@ -1023,6 +1070,38 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const headBase = headGroup ? { x: headGroup.rotation.x, z: headGroup.rotation.z } : null;
   let steamFired = false;
   let blinkSet = false;
+  let joySet = false;
+  const baseExpression = (ud && typeof ud.expression === 'string') ? ud.expression : 'normal';
+  // 桜餅のパーツ基準姿勢。巾着・蕾・葉・リボン・双葉だけを動かし、終わったら必ず戻す。
+  const snapshotPart = (part: any) => (!part || !part.position || !part.rotation || !part.scale) ? null : {
+    part,
+    position: { x: part.position.x, y: part.position.y, z: part.position.z },
+    rotation: { x: part.rotation.x || 0, y: part.rotation.y || 0, z: part.rotation.z || 0 },
+    scale: { x: part.scale.x, y: part.scale.y, z: part.scale.z },
+    visible: part.visible,
+  };
+  const restorePart = (snap: any) => {
+    if (!snap) return;
+    snap.part.position.set(snap.position.x, snap.position.y, snap.position.z);
+    if (typeof snap.part.rotation.set === 'function') snap.part.rotation.set(snap.rotation.x, snap.rotation.y, snap.rotation.z);
+    else { snap.part.rotation.x = snap.rotation.x; snap.part.rotation.y = snap.rotation.y; snap.part.rotation.z = snap.rotation.z; }
+    snap.part.scale.set(snap.scale.x, snap.scale.y, snap.scale.z);
+    snap.part.visible = snap.visible;
+  };
+  const sakuraParts = isHokuhoku && ud ? {
+    pochette: snapshotPart(ud.pochette),
+    sprout: snapshotPart(ud.sproutGroup),
+    ribbon: snapshotPart(ud.ribbonGroup),
+    bud: snapshotPart(ud.budGroup),
+    budBloom: snapshotPart(ud.budBloom),
+    leaf: snapshotPart(ud.sakuraLeafMesh),
+    leafOutline: snapshotPart(ud.sakuraLeafOutline),
+    leafVeins: snapshotPart(ud.leafVeinGroup),
+    folds: ((ud.pochetteParts && ud.pochetteParts.folds) || []).map(snapshotPart),
+    cordRing: snapshotPart(ud.pochetteParts && ud.pochetteParts.cordRing),
+    cordKnot: snapshotPart(ud.pochetteParts && ud.pochetteParts.cordKnot),
+    cordEnds: ((ud.pochetteParts && ud.pochetteParts.cordEnds) || []).map(snapshotPart),
+  } : null;
   (function animateSupport() {
     const t = Math.min(1, (battleNow() - start) / profile.duration);
     // 構え(0〜0.42で溜めて盛り上がる)→発動(0.42付近が山)→余韻(ゆっくり戻る)の包絡
@@ -1040,37 +1119,130 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       const stretch = wave * 0.05 - gather * 0.04;
       mesh.scale.set(baseScale.x * (1 - stretch * 0.7), baseScale.y * (1 + stretch), baseScale.z * (1 - stretch * 0.7));
     }
-    if (isHokuhoku) {
-      // しゃがんで溜める(0〜0.28)→ふっくら膨らんで二段跳び(0.28〜0.72)→余韻の小揺れ
-      const crouch = t < 0.28 ? smooth(t / 0.28) : 1 - smooth((t - 0.28) / 0.3);
-      const puff = Math.sin(Math.max(0, Math.min(1, (t - 0.24) / 0.55)) * Math.PI);
-      mesh.position.y = baseY - crouch * 0.07 + Math.abs(Math.sin(Math.max(0, t - 0.24) * Math.PI * 2.6)) * 0.30 * puff;
-      mesh.position.z = baseZ + wave * 0.30;
-      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.38 * wave;
-      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 6) * 0.13 * wave;
-      mesh.rotation.x = -crouch * 0.10 + puff * 0.08;
+    if (isHokuhoku && sakuraBuff.timeline) {
+      const B = sakuraBuff;
+      const tl = B.timeline;
+      const seg = (a: number, b: number) => smooth((t - a) / Math.max(0.001, b - a));
+      const crouch = seg(0, tl.crouchEnd) * (1 - seg(tl.crouchEnd, tl.stretchEnd));
+      const stretch = seg(tl.crouchEnd, tl.stretchEnd) * (1 - seg(tl.peakEnd, tl.scatterEnd));
+      const hopPhase = Math.max(0, Math.min(1, (t - tl.crouchEnd) / Math.max(0.001, tl.scatterEnd - tl.crouchEnd)));
+      const hop = Math.pow(Math.sin(hopPhase * Math.PI), 1.25);
+      const landing = seg(tl.scatterEnd, 0.82) * (1 - seg(0.82, 1));
+      const rebound = Math.sin(Math.max(0, t - tl.scatterEnd) * Math.PI * 2.2) * 0.035 * (1 - seg(tl.scatterEnd, 1));
+      const wobble = Math.sin(Math.max(0, t - tl.peakEnd) * Math.PI * 2 * B.body.wobbleCycles)
+        * 0.045 * seg(tl.peakEnd, tl.scatterEnd) * (1 - seg(tl.scatterEnd, 1));
+      const open = seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 0.88));
+      const steamPulse = Math.max(crouch * 0.45, seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 1)));
+      mesh.position.y = baseY - crouch * B.body.crouchY + hop * B.body.hopHeight + rebound;
+      mesh.position.z = baseZ + stretch * B.body.forward;
+      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open);
+      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble;
+      mesh.rotation.x = baseRotX - crouch * 0.08 + stretch * 0.06;
       if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
-        const sxz = 1 + crouch * 0.09 + puff * 0.07;
-        const sy = 1 - crouch * 0.13 + puff * 0.06;
+        const sxz = 1 + crouch * B.body.crouchScaleX - stretch * B.body.stretchScaleX + landing * 0.055 + wobble * 0.5;
+        const sy = 1 - crouch * B.body.crouchScaleY + stretch * B.body.stretchScaleY - landing * 0.075 - wobble * 0.35;
         mesh.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
       }
       if (headGroup && headBase) {
-        headGroup.rotation.z = headBase.z + Math.sin(t * Math.PI * 4) * 0.16 * wave;
-        headGroup.rotation.x = headBase.x - crouch * 0.12 + puff * 0.10;
+        headGroup.rotation.z = headBase.z + Math.sin((t - B.sprout.lag) * Math.PI * 2) * 0.10 * Math.max(stretch, open);
+        headGroup.rotation.x = headBase.x - crouch * 0.10 + stretch * 0.07;
       }
-      // 発動の山で湯気と甘い粒を広げる(1回だけ)
-      if (!steamFired && t >= 0.34) {
+      if (sakuraParts) {
+        const delayed = (lag: number) => Math.max(0, Math.min(1, t - lag));
+        // 巾着が主役: 体より少し遅れて揺れ、山で口が開く
+        if (sakuraParts.pochette) {
+          const snap = sakuraParts.pochette;
+          const swing = Math.sin(delayed(B.pouch.lag) * Math.PI * 2.4) * B.pouch.swing * Math.max(stretch, open);
+          snap.part.position.set(
+            snap.position.x + open * 0.025,
+            snap.position.y - crouch * 0.025 + open * B.pouch.lift,
+            snap.position.z + open * 0.02);
+          snap.part.rotation.set(snap.rotation.x - open * 0.18, snap.rotation.y + swing * 0.35, snap.rotation.z - swing);
+          const ps = 1 + (B.pouch.openScale - 1) * open;
+          snap.part.scale.set(snap.scale.x * ps, snap.scale.y * ps, snap.scale.z * ps);
+        }
+        sakuraParts.folds.forEach((snap: any) => {
+          if (!snap) return;
+          snap.part.position.set(
+            snap.position.x * (1 + B.pouch.foldSpread * open),
+            snap.position.y + open * 0.028,
+            snap.position.z * (1 + B.pouch.foldSpread * open));
+          snap.part.rotation.set(
+            snap.rotation.x + Math.sign(snap.position.z || 1) * open * 0.38,
+            snap.rotation.y,
+            snap.rotation.z - Math.sign(snap.position.x || 1) * open * 0.38);
+        });
+        if (sakuraParts.cordRing) {
+          const snap = sakuraParts.cordRing;
+          const cs = 1 + (B.pouch.cordLoosen - 1) * open;
+          snap.part.scale.set(snap.scale.x * cs, snap.scale.y * cs, snap.scale.z);
+          snap.part.position.y = snap.position.y + open * 0.018;
+        }
+        if (sakuraParts.cordKnot) {
+          const snap = sakuraParts.cordKnot;
+          snap.part.position.y = snap.position.y + open * B.pouch.knotLift;
+          snap.part.rotation.z = snap.rotation.z + Math.sin(delayed(B.pouch.lag) * Math.PI * 3) * 0.25 * open;
+        }
+        sakuraParts.cordEnds.forEach((snap: any, i: number) => {
+          if (!snap) return;
+          snap.part.rotation.z = snap.rotation.z + Math.sin(delayed(B.pouch.lag) * Math.PI * 3 + i) * 0.22 * open;
+        });
+        // 蕾が桜として咲く。終われば元の蕾へ戻る
+        if (sakuraParts.bud) {
+          const snap = sakuraParts.bud;
+          snap.part.rotation.z = snap.rotation.z + Math.sin(delayed(B.sprout.lag) * Math.PI * 2) * 0.10 * Math.max(stretch, open);
+        }
+        if (sakuraParts.budBloom) {
+          const snap = sakuraParts.budBloom;
+          const bloom = Math.max(0.001, B.bud.bloomScale * open);
+          snap.part.visible = open > 0.02;
+          snap.part.scale.set(bloom, bloom, bloom);
+          snap.part.rotation.z = snap.rotation.z + open * B.bud.bloomTilt;
+          const petals = (ud && ud.budBloomPetals) || [];
+          petals.forEach((petal: any) => { if (petal.material) petal.material.opacity = B.bud.petalOpacity * open; });
+          if (ud && ud.budBloomCore && ud.budBloomCore.material) ud.budBloomCore.material.opacity = open;
+        }
+        // 葉スカートが蒸気に反応してふわりと広がる。葉脈と輪郭も同じだけ動かす
+        [sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins].forEach((snap: any) => {
+          if (!snap) return;
+          const ls = 1 + B.leaf.steamScale * steamPulse;
+          snap.part.scale.set(snap.scale.x * ls, snap.scale.y * (1 + B.leaf.steamScale * 0.55 * steamPulse), snap.scale.z * ls);
+          snap.part.rotation.y = snap.rotation.y + Math.sin(delayed(B.leaf.lag) * Math.PI * 2) * B.leaf.flutter * steamPulse;
+        });
+        // リボンと双葉は体より遅れて揺れる
+        if (sakuraParts.ribbon) {
+          const snap = sakuraParts.ribbon;
+          const flutter = Math.sin(delayed(B.ribbon.lag) * Math.PI * 3) * B.ribbon.flutter * Math.max(stretch, open);
+          snap.part.rotation.set(snap.rotation.x + flutter * 0.45, snap.rotation.y, snap.rotation.z + flutter);
+        }
+        if (sakuraParts.sprout) {
+          const snap = sakuraParts.sprout;
+          snap.part.rotation.z = snap.rotation.z + Math.sin(delayed(B.sprout.lag) * Math.PI * 2) * B.sprout.sway * Math.max(stretch, open);
+          snap.part.rotation.x = snap.rotation.x - crouch * 0.06 + stretch * 0.05;
+        }
+      }
+      if (!steamFired && t >= tl.effectAt) {
         steamFired = true;
-        if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(mesh);
+        if (typeof triggerSakuramochiBuffEffect === 'function') triggerSakuramochiBuffEffect(mesh);
+        else if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(mesh);
       }
-      // ほくほくの山ではにっこり閉じ目にする(モデルに表情ヘルパーがある場合だけ)
-      if (ud && typeof ud.setBlink === 'function') {
-        const wantBlink = t >= 0.34 && t < 0.78;
+      // 山では喜び表情。開口とにっこり目で戦闘距離でも読めるため使う
+      if (ud && typeof ud.setExpression === 'function') {
+        const wantJoy = t >= tl.expressionStart && t < tl.expressionEnd;
+        if (wantJoy !== joySet) {
+          joySet = wantJoy;
+          try { ud.setExpression(wantJoy ? 'joy' : baseExpression); } catch (e) {}
+        }
+      } else if (ud && typeof ud.setBlink === 'function') {
+        const wantBlink = t >= tl.expressionStart && t < tl.expressionEnd;
         if (wantBlink !== blinkSet) { blinkSet = wantBlink; try { ud.setBlink(wantBlink); } catch (e) {} }
       }
     }
     if (useArms && armLBase && armRBase) {
-      if (role === 'debuff') {
+      if (isHokuhoku) {
+        ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
+        ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
+      } else if (role === 'debuff') {
         // 呪いを投げる: 右腕だけ前に突き出し、左腕は後ろに引く
         ud.armR.rotation.x = armRBase.x - 1.2 * wave;
         ud.armR.rotation.z = armRBase.z - 0.1 * wave;
@@ -1084,13 +1256,9 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         const armWave = supportStyle === 'pump' ? Math.abs(Math.sin(t * Math.PI * 3)) : wave;
         const raiseMult = supportStyle === 'raise' ? 1.2 : 1;
         if (isHokuhoku) {
-          // 応援の腕振り: 左右交互に大きく振り上げる
-          const pumpL = 0.55 + 0.45 * Math.sin(t * Math.PI * 6);
-          const pumpR = 0.55 + 0.45 * Math.sin(t * Math.PI * 6 + Math.PI);
-          ud.armL.rotation.x = armLBase.x - 1.55 * wave * pumpL;
-          ud.armL.rotation.z = armLBase.z + spreadSignL * 0.5 * wave;
-          ud.armR.rotation.x = armRBase.x - 1.55 * wave * pumpR;
-          ud.armR.rotation.z = armRBase.z + spreadSignR * 0.5 * wave;
+          // 桜餅の全体バフは腕を使わない。巾着と体・葉・蕾・リボンだけで見せる。
+          ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
+          ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
         } else {
           ud.armL.rotation.x = armLBase.x - profile.armRaise * armWave * raiseMult;
           ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
@@ -1105,7 +1273,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       mesh.position.y = baseY;
       mesh.rotation.y = baseRotY;
       mesh.rotation.z = baseRot;
-      mesh.rotation.x = 0;
+      mesh.rotation.x = baseRotX;
       if (useArms && armLBase && armRBase) {
         ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
         ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
@@ -1116,6 +1284,18 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       if (headGroup && headBase) {
         headGroup.rotation.x = headBase.x;
         headGroup.rotation.z = headBase.z;
+      }
+      if (sakuraParts) {
+        [sakuraParts.pochette, sakuraParts.sprout, sakuraParts.ribbon, sakuraParts.bud,
+          sakuraParts.budBloom, sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins,
+          sakuraParts.cordRing, sakuraParts.cordKnot,
+          ...sakuraParts.folds, ...sakuraParts.cordEnds].forEach(restorePart);
+        const petals = (ud && ud.budBloomPetals) || [];
+        petals.forEach((petal: any) => { if (petal.material) petal.material.opacity = 0; });
+        if (ud && ud.budBloomCore && ud.budBloomCore.material) ud.budBloomCore.material.opacity = 0;
+      }
+      if (joySet && ud && typeof ud.setExpression === 'function') {
+        try { ud.setExpression(baseExpression); } catch (e) {}
       }
       if (blinkSet && ud && typeof ud.setBlink === 'function') {
         try { ud.setBlink(false); } catch (e) {}
@@ -1271,59 +1451,154 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   })();
 }
 
-/** 桜餅専用。焼き芋の湯気と甘い香りの粒をふわっと広げる。
- *  2026/12/13 変更(ユーザー要望): 花びらだけの応援演出から、ほくほくの
- *  湯気(クリーム色の柔らかい玉が膨らみながら上る)+甘い粒(金・桃色)が
- *  周りへ届く形にし、技の発動の山で出す。粒は上限16個以内。 */
-function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
+/** 桜餅専用・味方全体バフ必殺エフェクト。
+ *  葉スカートから蒸気が上がり、巾着の口から甘い粒が味方全員へ弧を描いて届く。
+ *  蒸気6個+粒10個=16個で、支援演出のパーティクル上限内。 */
+function triggerSakuramochiBuffEffect(mesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
+  const B = SAKURAMOCHI_BUFF_MOTION;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.userData.isSakuramochiBuffEffect = true;
+  const casterPos: any = mesh.position.clone ? mesh.position.clone() : new THREE.Vector3(mesh.position.x, mesh.position.y, mesh.position.z);
+  let pouchPos = casterPos.clone().add(new THREE.Vector3(0.42, 0.55, 0.3));
+  const pochette = mesh.userData && mesh.userData.pochette;
+  if (pochette && typeof pochette.getWorldPosition === 'function') {
+    try { pouchPos = pochette.getWorldPosition(new THREE.Vector3()); } catch (e) {}
+  }
+  const allyMeshes: BattleObject3DLike[] = (Array.isArray(window.allyModels) ? window.allyModels : [])
+    .filter((m: any) => m && m.visible !== false && (!m.userData || !m.userData.fighter || m.userData.fighter.hp > 0));
+  const targets = allyMeshes.length ? allyMeshes : [mesh];
   const steams: { puff: BattleObject3DLike; angle: number; phase: number }[] = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < B.particles.steamCount; i++) {
     const puff: BattleObject3DLike = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff4e0, transparent: true, opacity: 0.75 })
+      new THREE.SphereGeometry(0.105, 12, 9),
+      new THREE.MeshBasicMaterial({ color: B.particles.steamColor, transparent: true, opacity: 0.72, depthWrite: false })
     );
-    const angle = i / 7 * Math.PI * 2;
-    puff.position.set(Math.cos(angle) * 0.24, 0.55 + (i % 3) * 0.10, Math.sin(angle) * 0.24);
+    const angle = i / B.particles.steamCount * Math.PI * 2;
+    (puff.position as any).copy(casterPos).add(new THREE.Vector3(Math.cos(angle) * 0.34, 0.34, Math.sin(angle) * 0.3));
+    puff.userData.isSakuramochiSteam = true;
     group.add(puff);
     steams.push({ puff, angle, phase: i * 0.9 });
   }
-  const sweets: { grain: BattleObject3DLike; angle: number }[] = [];
-  for (let i = 0; i < 9; i++) {
+  const grains: { grain: BattleObject3DLike; from: any; to: any; delay: number; angle: number }[] = [];
+  for (let i = 0; i < B.particles.grainCount; i++) {
     const grain: BattleObject3DLike = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 8, 6),
-      new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffd36e : 0xff9fca, transparent: true, opacity: 0.95 })
+      new THREE.SphereGeometry(i % 3 === 0 ? 0.052 : 0.042, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: B.particles.grainColors[i % B.particles.grainColors.length],
+        transparent: true, opacity: 0.96, depthWrite: false,
+      })
     );
-    const angle = i / 9 * Math.PI * 2;
-    grain.position.set(Math.cos(angle) * 0.4, 0.45 + (i % 2) * 0.15, Math.sin(angle) * 0.4);
+    grain.scale.set(0.82, 1.18, 0.82);
+    const target = targets[i % targets.length]!;
+    const angle = i / B.particles.grainCount * Math.PI * 2;
+    const to: any = (target.position.clone ? target.position.clone() : new THREE.Vector3(target.position.x, target.position.y, target.position.z))
+      .add(new THREE.Vector3(Math.cos(angle) * 0.22, 0.82 + (i % 2) * 0.16, Math.sin(angle) * 0.18));
+    grain.position.copy(pouchPos);
+    grain.userData.isSakuramochiGrain = true;
     group.add(grain);
-    sweets.push({ grain, angle });
+    grains.push({ grain, from: pouchPos.clone(), to, delay: (i % 5) * 0.045, angle });
   }
-  group.position.copy(mesh.position);
   bScene.add(group);
   const start = battleNow();
-  (function animateSteam() {
-    const t = Math.min(1, (battleNow() - start) / 1400);
+  (function animateSakuramochiBuff() {
+    const t = Math.min(1, (battleNow() - start) / B.particles.effectDurationMs);
     steams.forEach(({ puff, angle, phase }) => {
-      const rise = t * 0.65;
-      puff.position.x = Math.cos(angle + t * 1.6) * (0.24 + t * 0.22) + Math.sin(t * Math.PI * 3 + phase) * 0.06;
-      puff.position.z = Math.sin(angle + t * 1.6) * (0.24 + t * 0.22);
-      puff.position.y = 0.55 + rise + Math.sin(t * Math.PI * 2 + phase) * 0.05;
-      const grow = 0.7 + t * 1.0;
-      puff.scale.set(grow, grow * 0.82, grow);
-      puff.material.opacity = 0.75 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+      const r = 0.34 + t * 0.34;
+      puff.position.set(
+        casterPos.x + Math.cos(angle + t * 1.5) * r + Math.sin(t * Math.PI * 3 + phase) * 0.045,
+        casterPos.y + 0.30 + t * 0.52 + Math.sin(t * Math.PI * 2 + phase) * 0.04,
+        casterPos.z + Math.sin(angle + t * 1.5) * r * 0.88);
+      const grow = 0.72 + t * 1.05;
+      puff.scale.set(grow, grow * 0.8, grow);
+      puff.material.opacity = 0.72 * Math.sin(Math.min(1, t * 1.12) * Math.PI);
     });
-    sweets.forEach(({ grain, angle }) => {
-      const r = 0.4 + t * 1.1;
-      grain.position.x = Math.cos(angle + t * 2.4) * r;
-      grain.position.z = Math.sin(angle + t * 2.4) * r;
-      grain.position.y = 0.45 + t * 0.85 + Math.sin(t * Math.PI + angle) * 0.12;
-      grain.material.opacity = 0.95 * (1 - t);
+    grains.forEach(({ grain, from, to, delay, angle }) => {
+      const gt = Math.max(0, Math.min(1, (t - delay) / Math.max(0.001, 1 - delay)));
+      const ease = gt * gt * (3 - 2 * gt);
+      (grain.position as any).lerpVectors(from, to, ease);
+      grain.position.y += Math.sin(gt * Math.PI) * B.particles.arcHeight;
+      grain.position.x += Math.sin(gt * Math.PI * 2 + angle) * 0.05 * (1 - gt);
+      grain.rotation.z = angle + gt * Math.PI * 2;
+      grain.material.opacity = 0.96 * (gt <= 0 ? 0 : 1 - Math.max(0, gt - 0.82) / 0.18);
     });
-    if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
-    requestAnimationFrame(animateSteam);
+    if (t >= 1) {
+      try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {}
+      return;
+    }
+    requestAnimationFrame(animateSakuramochiBuff);
+  })();
+}
+
+/** 旧名の互換。既存の呼び出しが残っていても新しい巾着演出へ寄せる。 */
+function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
+  triggerSakuramochiBuffEffect(mesh);
+}
+
+/** 桜餅バフ持続中の見せ方。
+ *  既存の残りターンバッジ・頭上アイコンはそのままに、各味方の足元へ
+ *  小さな桜粒2つと金の輪を出し、ゆっくり回す。解除・期限切れ・戦闘終了後の
+ *  同期で消える。1体あたり3オブジェクトで、4体でも12個に収まる。 */
+function syncSakuramochiBuffAura(entity: any): void {
+  if (!entity || typeof THREE === 'undefined') return;
+  const models: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
+  const model = models.find((m: any) => m && m.userData && m.userData.fighter === entity);
+  if (!model || !model.userData) return;
+  const active = entity.hp > 0
+    && (entity.sakuramochiBuffTurns || 0) > 0
+    && (entity.atkBuffTurns || 0) > 0
+    && (entity.critBuffTurns || 0) > 0;
+  const existing = model.userData.sakuramochiBuffAura || null;
+  if (!active) {
+    if (existing) {
+      try { model.remove(existing); } catch (e) {}
+      const disposeFn = window.disposeModel;
+      if (disposeFn) { try { disposeFn(existing); } catch (e) {} }
+      model.userData.sakuramochiBuffAura = null;
+    }
+    return;
+  }
+  if (existing) return;
+  const B = SAKURAMOCHI_BUFF_MOTION;
+  const aura: BattleObject3DLike = new THREE.Group();
+  aura.userData.isSakuramochiBuffAura = true;
+  const base = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
+    ? model.userData.baseScale : 1;
+  aura.position.y = 0.04 / base;
+  aura.scale.setScalar(1 / base);
+  const ring: BattleObject3DLike = new THREE.Mesh(
+    new THREE.TorusGeometry(B.aura.ringRadius, 0.018, 8, 36),
+    new THREE.MeshBasicMaterial({ color: B.aura.ringColor, transparent: true, opacity: B.aura.opacity, depthWrite: false }));
+  ring.rotation.x = Math.PI / 2;
+  aura.add(ring);
+  const petals: BattleObject3DLike[] = [];
+  for (let i = 0; i < B.aura.petalCount; i++) {
+    const petal: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 12, 9),
+      new THREE.MeshBasicMaterial({ color: B.aura.petalColor, transparent: true, opacity: 0.9, depthWrite: false }));
+    petal.scale.set(0.72, 1.2, 0.32);
+    petal.userData.isSakuramochiAuraPetal = true;
+    aura.add(petal);
+    petals.push(petal);
+  }
+  model.add(aura);
+  model.userData.sakuramochiBuffAura = aura;
+  const start = battleNow();
+  (function animateAura() {
+    if (model.userData.sakuramochiBuffAura !== aura) return;
+    const elapsed = Math.max(0, battleNow() - start) / 1000;
+    aura.rotation.y = elapsed * B.aura.spinSpeed;
+    ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2));
+    petals.forEach((petal, i) => {
+      const a = elapsed * B.aura.spinSpeed * 1.35 + i * Math.PI;
+      petal.position.set(
+        Math.cos(a) * B.aura.ringRadius,
+        0.10 + Math.sin(elapsed * Math.PI * 2 + i * Math.PI) * B.aura.bob,
+        Math.sin(a) * B.aura.ringRadius * 0.88);
+      petal.rotation.z = a;
+    });
+    requestAnimationFrame(animateAura);
   })();
 }
 
@@ -7966,6 +8241,8 @@ window.triggerSupportTargetReaction = triggerSupportTargetReaction;
 window.triggerItemUseMotion = triggerItemUseMotion;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
+window.triggerSakuramochiBuffEffect = triggerSakuramochiBuffEffect;
+window.syncSakuramochiBuffAura = syncSakuramochiBuffAura;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
 window.playBossEntranceCinematic = playBossEntranceCinematic;
 

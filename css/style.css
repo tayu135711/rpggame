@@ -5237,7 +5237,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene #cooking-flow,
 #cooking-modal.is-cooking-scene #cooking-list,
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
-#cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px)); margin: 0; transform: translateX(-50%); pointer-events: auto; }
+#cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; top: 50%; width: min(440px, calc(100vw - 24px)); margin: 0; transform: translate(-50%, -50%); pointer-events: auto; font-size: 20px; font-weight: 900; }
 #cooking-modal.is-entering #cooking-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
 /* 2026/12/11 UI統一点検: 見出しと「とじる」を固定し、レシピ一覧だけをスクロールさせる */
 #cooking-box { width: min(390px, 92vw); max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; text-align: center; }

@@ -49,7 +49,7 @@ try {
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 960, height: 600 } });
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 600 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());

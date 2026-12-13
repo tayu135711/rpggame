@@ -342,7 +342,8 @@ try {
         let free = 0;
         for (let t = 0.5; t <= 3.0; t += 0.5) {
           const tx = p.x + d.x * t; const tz = p.z + d.z * t;
-          const blocked = typeof collidesWithWalls === 'function' && collidesWithWalls(tx, tz, 0.4);
+          const blocked = (typeof collidesWithWalls === 'function' && collidesWithWalls(tx, tz, 0.4))
+            || (typeof checkCollision === 'function' && checkCollision(tx, tz, 0.5));
           if (blocked) break;
           free = t;
         }

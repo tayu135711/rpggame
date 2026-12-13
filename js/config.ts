@@ -77,7 +77,7 @@ interface StageDef {
 type SkillRole = 'attack' | 'heal' | 'buff' | 'debuff' | 'revive' | 'taunt';
 type SkillTarget = 'single' | 'all';
 type SkillTargetKind = 'alive' | 'fainted';
-type SkillMotion = 'spin' | 'heal' | 'buff' | 'jump' | 'slash' | 'debuff' | 'smash' | 'revive' | 'guard';
+type SkillMotion = 'spin' | 'heal' | 'buff' | 'jump' | 'slash' | 'debuff' | 'smash' | 'revive' | 'guard' | 'fishing';
 
 /** ELEMENT_SKILLS / ALLY_SKILL_PROFILES / EVOLVED_SKILL_PROFILES 共通の「とくぎ」定義。
  *  役割(role)ごとに使うフィールドが異なるため、あえて全項目オプショナルにしている。 */
@@ -771,7 +771,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     skill: {
       role: 'attack', name: '大物一本釣り', dmgMult: 1.5, mpCost: 12,
       bindTarget: true, hitRate: 0.25,
-      effectElement: 'light', motion: 'slash',
+      effectElement: 'light', motion: 'fishing',
       desc: 'てき1体に 大ダメージ。25%の確率で 足止め',
     },
   },

@@ -8096,6 +8096,8 @@ function setupBossArena(): void {
 /* ---------------------------------------------------------
    回復地点 (いやしのいずみ)
 --------------------------------------------------------- */
+let healSpringUsedThisRun = false;
+if (typeof window !== 'undefined') (window as any).markHealSpringUsed = () => { healSpringUsedThisRun = true; }; // 2026/12/13 ユーザー指示: いやしのいずみは1回の挑戦で1回だけ。次の挑戦で復活
 function spawnHealSpot(x: number, z: number): void {
   const mesh = (typeof window.buildHealSpring === 'function') ? window.buildHealSpring() : new THREE.Group();
   mesh.position.set(x, 0, z);
@@ -8336,8 +8338,8 @@ function updateHealSpots(): void {
     if (!g || !g.userData) continue;
     const phase = g.userData.phase || 0;
     if (g.userData.crystal) g.userData.crystal.rotation.y = t0 * 0.8 + phase;
-    if (g.userData.light)   g.userData.light.intensity = 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
-    (g.userData.motes || []).forEach((mote: any, i: number) => {
+    if (g.userData.light)   g.userData.light.intensity = healSpringUsedThisRun ? 0.12 : 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
+    (g.userData.motes || []).forEach((mote: any, i: number) => { mote.visible = !healSpringUsedThisRun;
       const a = t0 * 0.6 + phase + (i / 5) * Math.PI * 2;
       mote.position.x = Math.cos(a) * 0.55;
       mote.position.z = Math.sin(a) * 0.55;
@@ -8365,7 +8367,10 @@ function updateHealSpotTrigger(): void {
       player.position.z - spot.mesh.position.z
     );
     if (dist < triggerDist && !spot.promptAnswered) {
-      if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
+      if (healSpringUsedThisRun) {
+        spot.promptAnswered = true;
+        if (typeof window.showToast === 'function') window.showToast('いやしのいずみは もう使ったよ。次の挑戦で また使えるよ');
+      } else if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
       break;
     } else if (dist > resetDist && spot.promptAnswered) {
       spot.promptAnswered = false;
@@ -11508,6 +11513,7 @@ function clearStageObjects(): void {
   chests = [];
   healSpots.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   healSpots = [];
+  healSpringUsedThisRun = false;
   mysteryElders.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
   mysteryElders = [];
   stageSecrets.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });

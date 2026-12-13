@@ -7389,6 +7389,12 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 
   e.isPhase2 = true;
   e.alive = true;
+  // 2026/12/13 追加: 第2形態で防御が上がるボス(ストーンゴーレム)は、
+  // 防御バフ枠に永続(99ターン)で入れる。バッジは「ぼうぎょりょく↑」で表示。
+  if (typeof (cfg as any).defMult === 'number') {
+    (e as any).defBuffMult = (cfg as any).defMult;
+    (e as any).defBuffTurns = 99;
+  }
   // 2026/12/04 追加(eb): 菌王の覚醒も形態変化の一種なので、腐敗はここで解ける。
   // (他のボスでは rotTarget が無いので何も起きない。window 経由で呼ぶのは、
   // 関数を抜き出して使うテスト環境でも壊れないようにするため)

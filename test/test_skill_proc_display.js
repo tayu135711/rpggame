@@ -93,20 +93,20 @@ check('阻害のみ全体85% は【対象ごとに 85%】', label({ role: 'debuf
 check('必中 (hitRate 1) は【必中】', label({ role: 'debuff', bindTarget: true, hitRate: 1, target: 'single' }) === '【必中】');
 check('必中 (hitRate 未設定の足止め) は【必中】', label({ role: 'attack', bindTarget: true }) === '【必中】');
 check('全体+どくは実効確率【対象ごとに 85%】【どく 対象ごとに 34%】(85%×40%)',
-  label({ role: 'debuff', atkDebuffMult: 0.58, hitRate: 0.85, target: 'all', poisonChance: 0.4 }) === '【対象ごとに 85%】【どく 対象ごとに 34%】',
+  label({ role: 'debuff', atkDebuffMult: 0.58, hitRate: 0.85, target: 'all', poisonChance: 0.4 }) === '【対象ごとに 85%】【どく 対象ごとに 34%（終盤ボス無効）】',
   label({ role: 'debuff', atkDebuffMult: 0.58, hitRate: 0.85, target: 'all', poisonChance: 0.4 }));
-check('単体+こんらんは実効確率【95%】【こんらん 48%（ボスには半分）】(95%×50%)',
-  label({ role: 'debuff', bindTarget: true, atkDebuffMult: 0.8, hitRate: 0.95, target: 'single', confuseChance: 0.5 }) === '【95%】【こんらん 48%（ボスには半分）】',
+check('単体+こんらんは実効確率【95%】【こんらん 48%（ボスには半分・終盤ボス無効）】(95%×50%)',
+  label({ role: 'debuff', bindTarget: true, atkDebuffMult: 0.8, hitRate: 0.95, target: 'single', confuseChance: 0.5 }) === '【95%】【こんらん 48%（ボスには半分・終盤ボス無効）】',
   label({ role: 'debuff', bindTarget: true, atkDebuffMult: 0.8, hitRate: 0.95, target: 'single', confuseChance: 0.5 }));
 check('命中必中 (hitRate未設定) の状態異常は付与確率そのまま',
-  label({ role: 'attack', aoe: true, poisonChance: 0.3 }) === '【どく 対象ごとに 30%】');
+  label({ role: 'attack', aoe: true, poisonChance: 0.3 }) === '【どく 対象ごとに 30%（終盤ボス無効）】');
 check('協力の攻撃役 (statusHitGate=false) は命中と掛けない',
-  label({ role: 'attack', hitRate: 0.85, poisonChance: 0.4 }, { statusHitGate: false }) === '【どく 40%】',
+  label({ role: 'attack', hitRate: 0.85, poisonChance: 0.4 }, { statusHitGate: false }) === '【どく 40%（終盤ボス無効）】',
   label({ role: 'attack', hitRate: 0.85, poisonChance: 0.4 }, { statusHitGate: false }));
 check('全体攻撃+おこりは【おこり 対象ごとに 30%】',
   label({ role: 'attack', aoe: true, angerChance: 0.3 }) === '【おこり 対象ごとに 30%】');
-check('にらみ+会心は【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】',
-  label({ role: 'attack', glareChance: 0.15, critChance: 0.2 }) === '【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】',
+check('にらみ+会心は【にらみ 15%（ボスには半分・終盤ボス無効）】【会心率 20%（通常0%＋20%）】',
+  label({ role: 'attack', glareChance: 0.15, critChance: 0.2 }) === '【にらみ 15%（ボスには半分・終盤ボス無効）】【会心率 20%（通常0%＋20%）】',
   label({ role: 'attack', glareChance: 0.15, critChance: 0.2 }));
 check('会心のみは合計と内訳【会心率 50%（通常0%＋50%）】',
   label({ role: 'attack', critChance: 0.5 }) === '【会心率 50%（通常0%＋50%）】');
@@ -222,7 +222,7 @@ function expectedLabel(skill) {
   statuses.forEach(([word, rate, bossHalf]) => {
     if (typeof rate === 'number' && rate > 0) {
       const effective = pct(hitRate * rate);
-      const note = bossHalf ? '（ボスには半分）' : '';
+      const note = word === 'おこり' ? '' : bossHalf ? '（ボスには半分・終盤ボス無効）' : '（終盤ボス無効）';
       parts.push(statusPerTarget ? `【${word} 対象ごとに ${effective}%${note}】` : `【${word} ${effective}%${note}】`);
     }
   });
@@ -256,20 +256,20 @@ function labelOf(name) {
 }
 check('かぜきり は【40%】', labelOf('かぜきり') === '【40%】', labelOf('かぜきり'));
 check('大物一本釣り は【25%】', labelOf('大物一本釣り') === '【25%】', labelOf('大物一本釣り'));
-check('さかなダンス は【こんらん 25%（ボスには半分）】', labelOf('さかなダンス') === '【こんらん 25%（ボスには半分）】', labelOf('さかなダンス'));
+check('さかなダンス は【こんらん 25%（ボスには半分・終盤ボス無効）】', labelOf('さかなダンス') === '【こんらん 25%（ボスには半分・終盤ボス無効）】', labelOf('さかなダンス'));
 check('ゆうきの連撃 は【会心率 7%（通常0%＋7%）】', labelOf('ゆうきの連撃') === '【会心率 7%（通常0%＋7%）】', labelOf('ゆうきの連撃'));
 check('のろいのことば は【85%】', labelOf('のろいのことば') === '【85%】', labelOf('のろいのことば'));
 check('もちもちバインド は【85%】', labelOf('もちもちバインド') === '【85%】', labelOf('もちもちバインド'));
-check('期限切れのにおい は【対象ごとに 75%】【こんらん 対象ごとに 11%（ボスには半分）】(75%×15%)', labelOf('期限切れのにおい') === '【対象ごとに 75%】【こんらん 対象ごとに 11%（ボスには半分）】', labelOf('期限切れのにおい'));
-check('にんにく煙幕・大 は【対象ごとに 75%】【どく 対象ごとに 19%】(75%×25%)', labelOf('にんにく煙幕・大') === '【対象ごとに 75%】【どく 対象ごとに 19%】', labelOf('にんにく煙幕・大'));
+check('期限切れのにおい は【対象ごとに 75%】【こんらん 対象ごとに 11%（ボスには半分・終盤ボス無効）】(75%×15%)', labelOf('期限切れのにおい') === '【対象ごとに 75%】【こんらん 対象ごとに 11%（ボスには半分・終盤ボス無効）】', labelOf('期限切れのにおい'));
+check('にんにく煙幕・大 は【対象ごとに 75%】【どく 対象ごとに 19%（終盤ボス無効）】(75%×25%)', labelOf('にんにく煙幕・大') === '【対象ごとに 75%】【どく 対象ごとに 19%（終盤ボス無効）】', labelOf('にんにく煙幕・大'));
 check('極上パリッと煙幕 は【対象ごとに 70%】', labelOf('極上パリッと煙幕') === '【対象ごとに 70%】', labelOf('極上パリッと煙幕'));
-check('大トロいっせん は【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】', labelOf('大トロいっせん') === '【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】', labelOf('大トロいっせん'));
+check('大トロいっせん は【にらみ 15%（ボスには半分・終盤ボス無効）】【会心率 20%（通常0%＋20%）】', labelOf('大トロいっせん') === '【にらみ 15%（ボスには半分・終盤ボス無効）】【会心率 20%（通常0%＋20%）】', labelOf('大トロいっせん'));
 check('からあげ大旋回 は【おこり 対象ごとに 22%】', labelOf('からあげ大旋回') === '【おこり 対象ごとに 22%】', labelOf('からあげ大旋回'));
 check('秘剣・極上赤身斬り は【会心率 35%（通常0%＋35%）】', labelOf('秘剣・極上赤身斬り') === '【会心率 35%（通常0%＋35%）】', labelOf('秘剣・極上赤身斬り'));
 check('にじみラクガキ は【85%】', labelOf('にじみラクガキ') === '【85%】', labelOf('にじみラクガキ'));
 check('からみつきラクガキ は【85%】', labelOf('からみつきラクガキ') === '【85%】', labelOf('からみつきラクガキ'));
 check('するどいラクガキ は【会心率 14%（通常0%＋14%）】', labelOf('するどいラクガキ') === '【会心率 14%（通常0%＋14%）】', labelOf('するどいラクガキ'));
-check('カビまみれ は【85%】【どく 17%】(85%×20%)', labelOf('カビまみれ') === '【85%】【どく 17%】', labelOf('カビまみれ'));
+check('カビまみれ は【85%】【どく 17%】(85%×20%)', labelOf('カビまみれ') === '【85%】【どく 17%（終盤ボス無効）】', labelOf('カビまみれ'));
 check('カビの王剣 は【会心率 18%（通常0%＋18%）】', labelOf('カビの王剣') === '【会心率 18%（通常0%＋18%）】', labelOf('カビの王剣'));
 check('いやしのしずく は表示なし', labelOf('いやしのしずく') === '', labelOf('いやしのしずく'));
 check('ゆうきの一撃 は表示なし', labelOf('ゆうきの一撃') === '', labelOf('ゆうきの一撃'));

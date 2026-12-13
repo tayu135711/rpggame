@@ -302,7 +302,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
   if (nameInputEl && !opts?.fromIsland) {
     const cs = (window as any).CloudSave;
     const current = cs && typeof cs.displayName === 'function' ? cs.displayName() : '';
-    nameInputEl.value = current || '';
+    nameInputEl.value = (current && current !== 'たびびと') ? current : ''; // 既定名は入力済みにしない
   }
 
   // 2026/12/05 追加: 島から開いたときは開始ボタンの文言を「はじめる」ではなく「する」に変える

@@ -347,8 +347,7 @@ try {
       check('現れた直後は戦闘になっていない', popped.inBattle === false);
       check('板チョコは追跡状態で逃げ切れない速さ(8.8)',
         popped.choco.chaseEvent === true && popped.choco.speed === 8.8, JSON.stringify(popped.choco));
-      await page.screenshot({ path: path.join(OUT, 'choco-popped.png'), timeout: 120000 }).catch(() => {});
-      // 低FPS環境でも測れるよう、戦闘に入るまでの最大移動量を追う
+      // 低FPS環境でも測れるよう、戦闘に入るまでの最大移動量を追う(撮影は後)
       let moved = 0;
       const moveT0 = Date.now();
       while (Date.now() - moveT0 < 30000) {
@@ -360,6 +359,7 @@ try {
         await sleep(300);
       }
       check('姿が出たあとプレイヤーは移動できる', moved > 1.5, 'moved=' + moved.toFixed(2));
+      await page.screenshot({ path: path.join(OUT, 'choco-popped.png'), timeout: 120000 }).catch(() => {});
       await page.screenshot({ path: path.join(OUT, 'choco-chasing.png'), timeout: 120000 }).catch(() => {});
       // 逃げ続けても追いつかれて戦闘になる(壁に当たって止まっても捕まる)
       const caught = await waitFor(async () => {

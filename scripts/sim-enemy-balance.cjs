@@ -1,6 +1,7 @@
 // 敵バランス再調整用シミュレーション (2026-12-13)
 // 実コードのダメージ式に寄せたモデル。旧 enemy-balance-sim.cjs との違い:
-//  - ボス必殺は「ターン終わりに18%(HP半分以下25%)でため→次ターン確定全体×1.3」
+//  - ボス必殺は「ターン終わりに15%(HP半分以下20%)でため→次ターン確定全体×1.3」
+//    (2026/12/13 確率標準B。ULT_CHARGE / ULT_CHARGE_LOW 環境変数で変更前の値も測れる)
 //    (旧: 3ターンごとに確定)。ため予告を見てぼうぎょする対処AIも測る
 //  - ボス複数回攻撃 (S1-6:2回×0.75 / S7-12:3回×0.55 / S13-17:3回×0.6 / 菌王最終4回×0.5)
 //  - のしかかり45%×1.4(単体・複数回攻撃の代わり)、召喚20%最大5(第2形態不可)、
@@ -355,7 +356,9 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
       if (t) t.hp -= Math.max(1, Math.round(m.atk * 0.75 * (m.isClone ? scale.bossAtk : scale.atk) * (0.8 + rand() * 0.4) * (t.defending ? 0.5 : 1)));
     }
     if (boss.hp > 0 && !charged) {
-      const chance = boss.hp <= boss.maxHp * 0.5 ? 0.25 : 0.18;
+      const chance = boss.hp <= boss.maxHp * 0.5
+        ? Number(process.env.ULT_CHARGE_LOW || 0.2)
+        : Number(process.env.ULT_CHARGE || 0.15);
       if (rand() < chance) charged = true;
     }
     for (const f of fighters) {

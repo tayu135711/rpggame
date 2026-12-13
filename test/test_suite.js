@@ -1941,19 +1941,19 @@ test('魔法のフォークはとどめ判定後に専用3D武器を飛ばし、
   assert.match(effects, /spawnElementEffect\(target, profile\.element, \{ skill: true, offsetY: 0\.35 \}\)/);
 });
 
-test('とくぎ固有の会心率(critChance)が、会心バフに上乗せされ、上限は90%', () => {
+test('とくぎ固有の会心率(critChance)が、会心バフに上乗せされ、上限は65%', () => {
   const crit = loadActualFunction('js/battle-commands.ts', 'fighterCritChance', {}).invoke;
   assert.strictEqual(crit({ critBuffTurns: 0, critBuffPct: 0.5 }, null), 0, 'バフが切れていれば0');
   assert.strictEqual(crit({ critBuffTurns: 0 }, { critChance: 0.3 }), 0.3);
   assert.ok(Math.abs(crit({ critBuffTurns: 2, critBuffPct: 0.18 }, { critChance: 0.3 }) - 0.48) < 1e-9);
-  assert.strictEqual(crit({ critBuffTurns: 2, critBuffPct: 0.8 }, { critChance: 0.5 }), 0.9);
+  assert.strictEqual(crit({ critBuffTurns: 2, critBuffPct: 0.8 }, { critChance: 0.5 }), 0.65);
   assert.strictEqual(crit({ critBuffTurns: 2, critBuffPct: 0.18 }), 0.18, 'skill省略でも従来どおり');
 });
 
 test('説明に「会心」とあるまぐろ系の技には、実際に会心率(critChance)が設定されている', () => {
   const cfg = readSrc('js/config.ts');
-  assert.match(cfg, /'まぐろ一太刀':[^\n]*critChance: 0\.3/);
-  assert.match(cfg, /'本まぐろ一太刀':[^\n]*critChance: 0\.5/);
+  assert.match(cfg, /'まぐろ一太刀':[^\n]*critChance: 0\.2/);
+  assert.match(cfg, /'本まぐろ一太刀':[^\n]*critChance: 0\.35/);
 });
 
 test('単体対象のバフ(target:single)は、選んだ味方だけに付く(生きている味方全員(living)に付けていた不具合の回帰防止)', () => {

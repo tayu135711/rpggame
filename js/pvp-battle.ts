@@ -337,8 +337,8 @@ function pvpEffCritChance(fighter: PvpFighter, skill: PvpSkill | null): number {
   // 2026/12/13 変更(確率表示の合計表示): 表示と同じ calcCritRateTotal で
   // 合計する (対戦の上限は従来どおり1.0)
   return (typeof calcCritRateTotal === 'function')
-    ? calcCritRateTotal(fighter.critChance + buff, skill?.critChance || 0, 1)
-    : Math.max(0, Math.min(1, fighter.critChance + (skill?.critChance || 0) + buff));
+    ? calcCritRateTotal(fighter.critChance + buff, skill?.critChance || 0)
+    : Math.max(0, Math.min(0.65, fighter.critChance + (skill?.critChance || 0) + buff));
 }
 
 function pvpRandom(seed: number): () => number {

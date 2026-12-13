@@ -3548,11 +3548,11 @@ async function resolveRound(): Promise<void> {
   const nonDefendActions = pendingActions.filter(a => !a.isDefend);
   defendActions.forEach(a => { if (a.fighter) a.fighter.defending = true; });
 
-  // ★5足装備の特殊能力: 行動順決定時に25%の確率で先制 (2026/12/09 星5は最強格で15%→25%)(そのターン最速)
+  // ★5足装備の特殊能力: 行動順決定時に15%の確率で先制 (2026/12/13 確率標準B: 25%→15%)(そのターン最速)
   // speed を 9999 に上書きするだけで sort 後に自動的に先頭に来る
   nonDefendActions.forEach(a => {
     if (a.fighter && a.fighter.equips && a.fighter.equips['足']
-        && a.fighter.equips['足'].rarity === 5 && Math.random() < 0.25) {
+        && a.fighter.equips['足'].rarity === 5 && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
       a.speed = 9999;
       log(`<span style="color:var(--gold);">✦ ${escapeHtml(a.fighter.name)}の 足装備が光った！ 先制こうどう！</span>`);
     }
@@ -3722,7 +3722,7 @@ async function performEnemyAction(e: BattleEnemy): Promise<void> {
  * 召喚は1戦闘で最大 BOSS_SUMMON_MAX 回、分身は最大 BOSS_CLONE_MAX 体まで。
  */
 const BOSS_SUMMON_CHANCE = 0.20;
-const BOSS_ULTIMATE_CHANCE = 0.18;
+const BOSS_ULTIMATE_CHANCE = 0.15;
 const BOSS_SKILL_CHANCE = 0.20;
 const BOSS_CLONE_CHANCE = 0.12;
 // 2026/12/04 追加(eb): 菌王の固有技「腐敗」の発動率。形態ごとに1回まで・同時1体まで
@@ -3730,7 +3730,7 @@ const BOSS_CLONE_CHANCE = 0.12;
 // 召喚・分身よりは後の抽選にする。
 const KIN_KING_ROT_CHANCE = 0.25;
 // 2026/12/03 追加(dw): HP50%以下のボスだけ上がる確率。ため確率 0.18→0.25、属性とくぎ率 0.20→0.25。
-const BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP = 0.25;
+const BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP = 0.2;
 const BOSS_SKILL_CHANCE_LOW_HP = 0.25;
 const BOSS_SUMMON_MAX = 5;
 const BOSS_CLONE_MAX = 2;
@@ -3747,7 +3747,7 @@ const BOSS_CLONE_MAX = 2;
 /**
  * 2026/12/03 追加(dw): ボス必殺技の「ため」抽選。ボスのターンの終わりに呼ぶ。
  * 必殺技は即時抽選ではなく、前ターンの終わりにためて次ターン確定で使う。
- * ため確率 = BOSS_ULTIMATE_CHANCE(0.18)。HP50%以下なら 0.25。
+ * ため確率 = BOSS_ULTIMATE_CHANCE(0.15)。HP50%以下なら 0.2 (2026/12/13 確率標準B)。
  * クールダウン中・すでにため済み・ボス級でない敵はためない。
  * ためが成功したら e.ultimateCharged を立て、ログと溜めの光で予告する。
  * 通常攻撃・属性とくぎ・のしかかりで終わったターンだけ呼ぶこと
@@ -4013,7 +4013,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       const medalMult = getSignatureTauntDamageMult(target);
       if (medalMult < 1) dmg = Math.max(1, Math.round(dmg * medalMult));
     }
-    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5 && Math.random() < 0.25) {
+    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5 && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
       dmg = Math.max(1, Math.round(dmg * 0.5));
       clothesGuard = true;
     }
@@ -4285,7 +4285,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         if (target.hp <= 0) break;
         const critChance = (typeof calcCritRateTotal === 'function')
           ? calcCritRateTotal(((e.critBuffTurns || 0) > 0) ? (e.critBuffPct || 0) : 0, skill.critChance || 0)
-          : Math.min(0.9, (skill.critChance || 0) + (((e.critBuffTurns || 0) > 0) ? (e.critBuffPct || 0) : 0));
+          : Math.min(0.65, (skill.critChance || 0) + (((e.critBuffTurns || 0) > 0) ? (e.critBuffPct || 0) : 0));
         const crit = Math.random() < critChance;
         let dmg = rollBaseDmg();
         if (crit) dmg = Math.round(dmg * 1.7);
@@ -5021,7 +5021,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   let clothesGuard = false;
   if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-      && Math.random() < 0.25) {
+      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
     const before = dmg;
     dmg = Math.max(1, Math.round(dmg * 0.5));
     clothesGuard = true;
@@ -5560,7 +5560,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if ((e as any).dragonAwakened) dmg = Math.round(dmg * DRAGON_AWAKEN_ATK_MULT); // 飴の逆鱗
 
     let isCrit = false;
-    if (e.type.ultimateEffect === 'crit' && Math.random() < ((e.type.critChance as number) || 0.4)) {
+    if (e.type.ultimateEffect === 'crit' && Math.random() < ((e.type.critChance as number) || 0.28)) {
       isCrit = true;
       dmg = Math.round(dmg * ((e.type.critMult as number) || 1.7));
     }
@@ -5606,7 +5606,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     let clothesGuard = false;
     // 2026/12/08 修正(夜間監査): trueDamage は★5服のガードも貫通する(ぼうぎょ等と統一)
     if (e.type.ultimateEffect !== 'trueDamage' && target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-        && Math.random() < 0.25) {
+        && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
       const before = dmg;
       dmg = Math.max(1, Math.round(dmg * 0.5));
       clothesGuard = true;
@@ -5747,7 +5747,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         let followClothesGuard = false;
         let followMitigatedByClothes = 0;
         if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-            && Math.random() < 0.25) {
+            && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
           const before = followDmg;
           followDmg = Math.max(1, Math.round(followDmg * 0.5));
           followClothesGuard = true;
@@ -5798,7 +5798,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     }
   } else if (e.type.ultimateEffect === 'sleep') {
     // 2026/09/08 追加: 全員に眠気(各自確率で1ターン行動不能)
-    const sleepChance = (e.type.sleepChance as number) || 0.4;
+    const sleepChance = (e.type.sleepChance as number) || 0.28;
     const sleepers = survivors.filter(() => Math.random() < sleepChance);
     sleepers.forEach(t => { t.bound = true; });
     if (sleepers.length > 0) {

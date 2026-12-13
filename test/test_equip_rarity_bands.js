@@ -164,6 +164,7 @@ const configFns = loadFunctions('js/config.ts',
     STAR4_PLAIN_EFFECTS: star4Plain,
     STAR5_PLAIN_EFFECTS_BY_PART: star5Plain,
     STAR5_NAMED_EFFECTS: star5Named,
+    STAR5_PART_PROC_CHANCE: 0.15,
   });
 const getEquipStat = configFns.getEquipStat;
 
@@ -289,7 +290,7 @@ console.log('\n[equip-bands] 星4/星5固有効果の解決と表示');
     && JSON.stringify(plain({ rarity: 5, part: '服', name: 'でんせつの服' })) === JSON.stringify(['regenStrong'])
     && JSON.stringify(plain({ rarity: 5, part: '足', name: 'でんせつのくつ' })) === JSON.stringify(['statusGuardCounter'])
     && star5Plain['頭'].weaknessMult === 1.35 && star5Plain['服'].regenPct === 0.08 && star5Plain['服'].mpRegen === 3
-    && star5Plain['足'].counterChance === 0.3 && star5Plain['足'].counterMult === 0.5);
+    && star5Plain['足'].counterChance === 0.2 && star5Plain['足'].counterMult === 0.5);
   check('星5名前つき: 再生のマント=復活 / のこりび=HP10%+MP5 / 黄金帽=全体バフ / 氷結のティアラ=無効+弱点',
     JSON.stringify(plain({ rarity: 5, part: '服', name: '再生のマント' })) === JSON.stringify(['reviveOnce'])
     && star5Named['のこりびのマント'][0].regenPct === 0.10 && star5Named['のこりびのマント'][0].mpRegen === 5
@@ -304,10 +305,10 @@ console.log('\n[equip-bands] 星4/星5固有効果の解決と表示');
   const labels4 = configFns.getEquipEffectLabels({ rarity: 4, part: '服', name: '栄養の余韻の服', specialEffect: 'nutritionEcho' });
   const labels5 = configFns.getEquipEffectLabels({ rarity: 5, part: '足', name: 'でんせつのくつ' });
   const labelsNamed = configFns.getEquipEffectLabels({ rarity: 5, part: '服', name: '再生のマント' });
-  check('表示文: 星4は余韻+回復、星5足は無効反撃+先制25%、再生のマントは復活+服ガード25%',
+  check('表示文: 星4は余韻+回復、星5足は無効反撃+先制15%、再生のマントは復活+服ガード15%',
     labels4.some(l => l.includes('栄養の余韻')) && labels4.some(l => l.includes('最大HPの5%'))
-    && labels5.some(l => l.includes('状態異常を受けず')) && labels5.some(l => l.includes('25%で先制'))
-    && labelsNamed.some(l => l.includes('復活')) && labelsNamed.some(l => l.includes('25%でダメージが半分')),
+    && labels5.some(l => l.includes('状態異常を受けず')) && labels5.some(l => l.includes('15%で先制'))
+    && labelsNamed.some(l => l.includes('復活')) && labelsNamed.some(l => l.includes('15%でダメージが半分')),
     JSON.stringify({ labels4, labels5, labelsNamed }));
   check('表示経路: 装備画面・宝箱・店が getEquipEffectLabels を使う',
     dex.includes('getEquipEffectLabels(item)') && maze.includes('getEquipEffectLabels(newEquip)')
@@ -316,10 +317,11 @@ console.log('\n[equip-bands] 星4/星5固有効果の解決と表示');
     statByRarity[5].hp === 32 && statByRarity[5].atk === 13
     && statByRarity[4].hp === 12 && statByRarity[4].atk === 5
     && statByRarity[3].hp === 7 && statByRarity[2].hp === 4 && statByRarity[1].hp === 2);
-  check('星5の部位効果 (2回攻撃/服ガード/先制) は25%へ強化',
-    battleCommands.includes("fighter.equips['頭'].rarity === 5\n      && Math.random() < 0.25")
-    && (battleUi.match(/rarity === 5 && Math\.random\(\) < 0\.25/g) || []).length >= 2
-    && battleUi.includes('25%の確率で先制'));
+  check('星5の部位効果 (2回攻撃/服ガード/先制) は15% (確率標準B、表示と判定が同じ定数)',
+    config.includes('const STAR5_PART_PROC_CHANCE = 0.15;')
+    && battleCommands.includes('window.STAR5_PART_PROC_CHANCE')
+    && (battleUi.match(/window\.STAR5_PART_PROC_CHANCE/g) || []).length >= 4
+    && battleUi.includes('15%の確率で先制'));
 }
 
 /* ================= 戦闘ログ検証 (実関数) ================= */

@@ -73,7 +73,8 @@ check('配線: 完了はゲート到達だけ(撃破経路なし)', !stage11.inc
 check('配線: 捕まったことが分かる表示', stage11.includes('ふりだしへ もどされた'));
 check('非波及: ピエロは従来どおり捕まると戦闘(逃げられる)', mazeGenerate.includes('isNightmareClown: true') && mazeGenerate.includes('fleeableEvent: true') && !mazeGenerate.includes('ghostReturnOnCatch'));
 check('非波及: ステージ7の寄せた敵は従来どおり', stage7.includes('stage7Lured') && !stage7.includes('ghostReturnOnCatch'));
-check('非波及: 追跡速度は従来どおり', main.includes('CHASE_EVENT_SPEED = 4.35'));
+// 2026/12/13 変更: 壁ミミックだけ chaseEventSpeed で速くする。指定が無い亡霊等は従来の4.35
+check('非波及: 追跡速度は従来どおり', main.includes("chaseEventSpeed === 'number') ? e.chaseEventSpeed : 4.35"));
 check('配線: 追跡AIがBFS経路で動く', main.includes('e.chaseEvent') && main.includes('mazeFindPath(grid, from.r, from.c, to.r, to.c)'));
 check('配線: 戦闘直後の猶予中は追跡が止まる', main.includes('performance.now() > encounterGraceUntil'));
 check('配線: 追跡の更新が毎フレーム呼ばれる', main.includes('updateStage11Chase(dt)'));

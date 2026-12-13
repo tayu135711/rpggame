@@ -1468,12 +1468,16 @@ function animate() {
         // 2026/12/10 追加: ステージ7の網で寄せた敵(stage7Lured)も同じ追跡の動きを使う。
         // ただし寄せた敵は通常の雑魚なので、戦闘の逃走判定(chaseEvent)には含めない。
         // 迷路の壁を考慮した最短経路(BFS)でプレイヤーを追う。戦闘直後の猶予中は止まる。
-        const CHASE_EVENT_SPEED = 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
+        // 2026/12/13 追加: 壁ミミック(板チョコ)は chaseEventSpeed で逃げ切れない速さを
+        // 指定し、chaseStartAt までの溜めの間は動かない(姿が出ても即戦闘にしない)。
+        // 指定が無い亡霊・ピエロ・寄せた敵は従来どおり4.35。
+        const CHASE_EVENT_SPEED = (typeof e.chaseEventSpeed === 'number') ? e.chaseEventSpeed : 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
         e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
           e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
         }
-        if (performance.now() > encounterGraceUntil) {
+        if (performance.now() > encounterGraceUntil
+          && !(typeof e.chaseStartAt === 'number' && performance.now() < e.chaseStartAt)) {
           e.chasePathTimer = ((e.chasePathTimer as number) || 0) - dt;
           const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
           if (((e.chasePathTimer as number) || 0) <= 0 && grid && typeof mazeFindPath === 'function') {
@@ -1512,6 +1516,24 @@ function animate() {
               e.chasePathTimer = 0;
             }
             e.mesh.rotation.y = Math.atan2(ndx, ndz);
+          }
+          // 2026/12/13 追加(壁ミミックの詰み保険): 板チョコが壁などに阻まれて
+          // プレイヤーへ近づけない状態が4秒続いたら、その場で戦闘を始める
+          // (突進イベントの保険と同じ考え方)。近づけている間は数え直すので、
+          // 開けた場所で追跡が長引いても発動しない。亡霊・ピエロ・寄せた敵は対象外。
+          if (e.isChocoBar) {
+            const distNow = Math.hypot(player.position.x - e.mesh.position.x, player.position.z - e.mesh.position.z);
+            if (typeof e.chaseBestDist !== 'number' || distNow < e.chaseBestDist - 0.1) {
+              e.chaseBestDist = distNow;
+              e.chaseStuckSec = 0;
+            } else {
+              const stuckSec = ((e.chaseStuckSec as number) || 0) + dt;
+              e.chaseStuckSec = stuckSec;
+              if (stuckSec > 4) {
+                e.chaseStuckSec = 0;
+                triggerEncounter(e);
+              }
+            }
           }
         }
       } else if (isChasing) {
@@ -1641,7 +1663,9 @@ function animate() {
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
       // 2026/12/03 追加(dj): 落とし穴で落下中はエンカウントしない(落下の遷移を壊さないため)
-      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil && !(window as any).surprisePitfallFalling) {
+      // 2026/12/13 追加: 壁ミミックの溜め(chaseStartAt)中は接触しても戦闘にならない
+      if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil && !(window as any).surprisePitfallFalling
+        && !(typeof e.chaseStartAt === 'number' && performance.now() < e.chaseStartAt)) {
         // 2026/10/07 追加: 敵の背後から接触した場合に「先制こうげきチャンス！」
         const enemyRotY = e.mesh.rotation.y || 0;
         const enemyForwardX = Math.sin(enemyRotY);

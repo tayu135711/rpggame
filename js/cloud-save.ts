@@ -2157,7 +2157,7 @@ function cloudRenderSettings(): void {
       if (result.status === 200) {
         cloudState.displayName = result.body.displayName || '';
         cloudSaveState(cloudState);
-        nameEl.textContent = result.body.displayName ? `表示名：${result.body.displayName}` : '表示名：未設定';
+        nameEl.textContent = result.body.displayName ? `表示名：${result.body.displayName}` : '表示名：たびびと（既定）';
       }
     }).catch(() => { /* noop */ });
   }
@@ -2286,5 +2286,5 @@ window.CloudSave = {
   // 2026/12/09 追加: 最初のキャラ選択画面で決めた表示名の受け口。
   // 登録前なら保留し、登録完了時にサーバーへ送る。
   setDisplayName: cloudSetDisplayNamePublic,
-  displayName: () => cloudState.displayName || cloudState.pendingDisplayName || '',
+  displayName: () => cloudState.displayName || cloudState.pendingDisplayName || 'たびびと',
 };

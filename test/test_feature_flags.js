@@ -91,13 +91,13 @@ vm.runInContext(strip('models-blocky-hero.ts', read('js/models-blocky-hero.ts'))
 const bapi = bctx.api;
 const playerIds = bapi.BLOCKY_PLAYER_SKINS.map(s => s.id);
 check('主人公に選べるのは6種類(18種類から絞った)', playerIds.length === 6, playerIds.join());
-check('初期の見た目(紫の冒険者 e)は選べる', playerIds.includes(bapi.BLOCKY_DEFAULT_SKIN));
+check('初期の見た目(黄色いヒーロー)は選べる', playerIds.includes(bapi.BLOCKY_DEFAULT_SKIN));
 check('選べる6種類はすべて、18種類の中にある(名前つき)', playerIds.every(id => bapi.BLOCKY_SKINS.some(s => s.id === id && s.label)));
 check('18種類そのものは残っている(装備の服の見た目・NPC・旧セーブ用)', bapi.BLOCKY_SKINS.length === 18);
 check('装備のレア度で使う見た目は、すべて18種類に含まれる(装備画面の見た目の名前が出る)',
   [...Object.values(bapi.BLOCKY_OUTFIT_BY_RARITY.body), ...Object.values(bapi.BLOCKY_OUTFIT_BY_RARITY.legs)].every(id => bapi.BLOCKY_SKINS.some(s => s.id === id)));
 check('絞り込んだ後でも、a〜r は保存値として有効(別の見た目で遊んでいた旧セーブはそのまま)', 'abcdefghijklmnopqr'.split('').every(c => bapi.sanitizeBlockySkin(c) === c));
-check('壊れた保存値は初期の見た目に戻る', ['', 'z', 1, null, undefined, 'ab'].every(v => bapi.sanitizeBlockySkin(v) === 'e'));
+check('壊れた保存値は初期の見た目(黄色いヒーロー)に戻る', ['', 'z', 1, null, undefined, 'ab'].every(v => bapi.sanitizeBlockySkin(v) === bapi.BLOCKY_DEFAULT_SKIN) && bapi.BLOCKY_DEFAULT_SKIN === 'd');
 check('BLOCKY_PLAYER_SKINS は window に公開されている', bw.BLOCKY_PLAYER_SKINS === bapi.BLOCKY_PLAYER_SKINS);
 const chooserSrc = read('js/appearance-chooser.ts');
 check('選択画面は BLOCKY_PLAYER_SKINS(6種類)を並べる', /window\.BLOCKY_PLAYER_SKINS \|\| window\.BLOCKY_SKINS/.test(chooserSrc));

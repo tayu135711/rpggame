@@ -441,6 +441,7 @@ function updateSweetPotatoIdle(dt: number) {
       const phase = (0.8 - sweetPotatoReactionTimer) / 0.8;
       const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(hop / 0.85);
       if (typeof ud.setBlink === 'function') ud.setBlink(true); // にっこり目
       if (ud.headGroup) ud.headGroup.rotation.z = Math.sin(phase * Math.PI * 4) * 0.1;
       return;
@@ -448,6 +449,7 @@ function updateSweetPotatoIdle(dt: number) {
       // しょんぼりうつむく (首を下げて少し傾げる)
       const phase = (0.7 - sweetPotatoReactionTimer) / 0.7;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(0);
       if (ud.headGroup) {
         ud.headGroup.rotation.x = 0.18 * Math.sin(phase * Math.PI);
         ud.headGroup.rotation.z = 0.15 * Math.sin(phase * Math.PI);
@@ -457,6 +459,7 @@ function updateSweetPotatoIdle(dt: number) {
       // ぴょこっと小さくお辞儀
       const phase = (0.5 - sweetPotatoReactionTimer) / 0.5;
       sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(phase * Math.PI) * 0.05;
+      if (typeof ud.setGroundShadowLift === 'function') ud.setGroundShadowLift(Math.sin(phase * Math.PI) * 0.05 / 0.85);
       if (ud.headGroup) ud.headGroup.rotation.x = Math.sin(phase * Math.PI) * 0.12;
       return;
     }
@@ -471,6 +474,10 @@ function updateSweetPotatoIdle(dt: number) {
   const squashY = 1 + bounce * 0.024;
   const squashXZ = 1 - bounce * 0.013;
   sweetPotatoNPC.scale.set(0.85 * squashXZ, 0.85 * squashY, 0.85 * squashXZ);
+  // 接地影も上下動に連動 (浮くほど小さく薄く、沈むほど少し広がる)
+  if (typeof ud.setGroundShadowLift === 'function') {
+    ud.setGroundShadowLift(((0.5 + 0.5 * bounce) * 0.028) / 0.85, squashXZ);
+  }
 
   // 双葉は体の弾みに少し遅れて揺れる (位相をずらす)
   if (ud.sproutGroup) {

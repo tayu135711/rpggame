@@ -629,6 +629,16 @@ console.log('--- 17) トレーナー ---');
   check('桜餅に円すい腕がない', !spm.some((o) => o.material && o.material.vertexColors));
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
+  check('桜餅の接地影はぼかし楕円で足元幅の約1.2倍', !!(sp.userData.shadow && sp.userData.shadow.userData.isGroundShadow
+    && approx(sp.userData.shadow.scale.x * 2, 1.44, 0.02) && sp.userData.shadow.scale.y < sp.userData.shadow.scale.x));
+  {
+    const beforeScale = sp.userData.shadow.scale.x;
+    const beforeOpacity = sp.userData.shadow.material.opacity;
+    sp.userData.setGroundShadowLift(0.3);
+    check('桜餅の接地影は浮くと小さく薄くなり地面に残る', sp.userData.shadow.scale.x < beforeScale
+      && sp.userData.shadow.material.opacity < beforeOpacity && sp.userData.shadow.position.y < 0);
+    sp.userData.setGroundShadowLift(0);
+  }
   check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
   check('桜餅の巾着は1.3倍で腰の横に付いている', !!(sp.userData.pochette
     && approx(sp.userData.pochette.scale.x, 1.3, 0.001)

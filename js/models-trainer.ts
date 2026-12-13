@@ -1581,6 +1581,35 @@ function buildMukimukiManNPC() {
   return g;
 }
 
+
+/* ==========================================================
+   桜餅の見た目品質の設定値 (2026/12/13 製品レベル引き上げ)
+   調整はここだけ触ればよい。色は既存パレット(桜色/葉緑/巾着茶/濃紫の線)に合わせる。
+========================================================== */
+const SAKURAMOCHI_QUALITY = {
+  palette: {
+    skin: 0xf472a4, skinEmissive: 0xdd5f8d, flesh: 0xffd97a, blush: 0xff8fb3,
+    leaf: 0x7ede6a, stem: 0x4da653, sakuraLeaf: 0x4e7d58, sakuraVein: 0x35603f,
+    bud: 0xff8fab, pouchCloth: 0x8a5a3b, pouchClothLight: 0x9c6a44, pouchCord: 0xd9b380,
+    embroidery: 0xffc2d4, embroideryCore: 0xffe08a, outline: 0x6e2a5e,
+    eyeDark: 0x2a1a2a, mouth: 0x8a4a3a, highlight: 0xffffff,
+  },
+  shadow: { color: 0x2a1a2e, opacity: 0.42, radiusX: 0.72, radiusZ: 0.5, y: 0.015, z: 0.02 },
+  iris: { top: 0x5b2a6e, mid: 0xa03a7a, bottom: 0xff7fab, pupil: 0x2a1a2a, radius: 0.072 },
+  outline: {
+    outerWidth: 0.019, innerWidth: 0.013, faceWidth: 0.009,
+    referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 1.8,
+  },
+  rim: { color: 0xffd7e8, intensity: 0.55, power: 2.6, scale: 1.012 },
+  specular: { color: 0xffffff, opacity: 0.32 },
+  bodyGradient: { top: 1.1, mid: 1.0, bottom: 0.82 },
+  ribbon: {
+    adopted: 'cream',
+    cream: { loop: 0xfff3d6, knot: 0xffd9a8 },
+    red: { loop: 0xd7263d, knot: 0xb31b34 },
+  },
+};
+
 /**
  * 桜餅 (どうぐやの売り子NPC。2026/12/13 スイートポテトから改名)
  * 「ふたば デザイン案」の顔・丸いかわいさはそのままに、モチーフを桜餅へ:
@@ -1591,41 +1620,42 @@ function buildMukimukiManNPC() {
  * 輪郭線は濃い紫で全部のパーツにそろえ、体の下側も頭と同じ濃さにする。
  * 装飾は葉(つぼみ含む)とリボンの2つだけ。装備してもこの姿のまま。
  */
-function buildSweetPotatoNPC() {
+function buildSweetPotatoNPC(options?: { ribbonVariant?: string }) {
+  const Q = SAKURAMOCHI_QUALITY;
   const g = new THREE.Group();
 
   // 淡い桜色。少し濃くして自己発光を弱め、頭のてっぺんが白飛びしないようにする
-  const skin        = new THREE.MeshStandardMaterial({ color: 0xf472a4, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0xdd5f8d, emissiveIntensity: 0.02 });
-  const flesh       = new THREE.MeshStandardMaterial({ color: 0xffd97a, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe8a83e, emissiveIntensity: 0.12 });
-  const blush       = new THREE.MeshBasicMaterial({ color: 0xff8fb3, transparent: true, opacity: 0.9 });
-  const leaf        = new THREE.MeshStandardMaterial({ color: 0x7ede6a, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0x4da653, emissiveIntensity: 0.08 });
-  const stem        = new THREE.MeshStandardMaterial({ color: 0x4da653, flatShading: false, roughness: 0.9 });
-  const pouchCloth  = new THREE.MeshStandardMaterial({ color: 0x8a5a3b, flatShading: false, roughness: 1.0,  metalness: 0.0, emissive: 0x4a2c18, emissiveIntensity: 0.08 });
-  const pouchClothLight = new THREE.MeshStandardMaterial({ color: 0x9c6a44, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0x54331c, emissiveIntensity: 0.08 });
-  const pouchCord   = new THREE.MeshStandardMaterial({ color: 0xd9b380, flatShading: false, roughness: 0.95, metalness: 0.0 });
-  const embroidery  = new THREE.MeshStandardMaterial({ color: 0xffc2d4, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe88cae, emissiveIntensity: 0.1 });
-  const embroideryCore = new THREE.MeshStandardMaterial({ color: 0xffe08a, flatShading: false, roughness: 0.9, metalness: 0.0 });
+  const skin        = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: 0.02 });
+  const flesh       = new THREE.MeshStandardMaterial({ color: Q.palette.flesh, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe8a83e, emissiveIntensity: 0.12 });
+  const blush       = new THREE.MeshBasicMaterial({ color: Q.palette.blush, transparent: true, opacity: 0.9 });
+  const leaf        = new THREE.MeshStandardMaterial({ color: Q.palette.leaf, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0x4da653, emissiveIntensity: 0.08 });
+  const stem        = new THREE.MeshStandardMaterial({ color: Q.palette.stem, flatShading: false, roughness: 0.9 });
+  const pouchCloth  = new THREE.MeshStandardMaterial({ color: Q.palette.pouchCloth, flatShading: false, roughness: 1.0,  metalness: 0.0, emissive: 0x4a2c18, emissiveIntensity: 0.08 });
+  const pouchClothLight = new THREE.MeshStandardMaterial({ color: Q.palette.pouchClothLight, flatShading: false, roughness: 1.0, metalness: 0.0, emissive: 0x54331c, emissiveIntensity: 0.08 });
+  const pouchCord   = new THREE.MeshStandardMaterial({ color: Q.palette.pouchCord, flatShading: false, roughness: 0.95, metalness: 0.0 });
+  const embroidery  = new THREE.MeshStandardMaterial({ color: Q.palette.embroidery, flatShading: false, roughness: 0.9,  metalness: 0.0, emissive: 0xe88cae, emissiveIntensity: 0.1 });
+  const embroideryCore = new THREE.MeshStandardMaterial({ color: Q.palette.embroideryCore, flatShading: false, roughness: 0.9, metalness: 0.0 });
   const ribbon      = new THREE.MeshStandardMaterial({ color: 0xf75c7c, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: 0xd13a5c, emissiveIntensity: 0.12 });
   const ribbonKnot  = new THREE.MeshStandardMaterial({ color: 0xff7d9c, flatShading: false, roughness: 0.8,  metalness: 0.0 });
-  const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: 0x4e7d58, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
-  const sakuraVein  = new THREE.MeshStandardMaterial({ color: 0x35603f, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
-  const budPink     = new THREE.MeshStandardMaterial({ color: 0xff8fab, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0xe85d84, emissiveIntensity: 0.16 });
-  const shadowMat   = new THREE.MeshBasicMaterial({ color: 0x2a1a2e, transparent: true, opacity: 0.35, depthWrite: false });
-
-  // 足元のソフトシャドウ (接地感)
-  const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 48), shadowMat);
-  shadowMesh.rotation.x = -Math.PI / 2;
-  shadowMesh.position.set(0, 0.015, 0.02);
+  const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraLeaf, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
+  const sakuraVein  = new THREE.MeshStandardMaterial({ color: Q.palette.sakuraVein, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
+  const budPink     = new THREE.MeshStandardMaterial({ color: Q.palette.bud, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0xe85d84, emissiveIntensity: 0.16 });
+  // 足元のぼかし接地影 (共通部品 createGroundShadow。足元幅の約1.2倍。
+  // 上下動には userData.setGroundShadowLift で連動させる)
+  const shadowMesh = (typeof createGroundShadow === 'function')
+    ? createGroundShadow(Q.shadow)
+    : new THREE.Mesh(new THREE.CircleGeometry(Q.shadow.radiusX, 48),
+        new THREE.MeshBasicMaterial({ color: Q.shadow.color, transparent: true, opacity: Q.shadow.opacity, depthWrite: false }));
+  if (typeof createGroundShadow !== 'function') {
+    shadowMesh.rotation.x = -Math.PI / 2;
+    shadowMesh.position.set(0, Q.shadow.y, Q.shadow.z);
+    shadowMesh.scale.set(1, Q.shadow.radiusZ / Q.shadow.radiusX, 1);
+  }
   g.add(shadowMesh);
-  const shadowCore = new THREE.Mesh(new THREE.CircleGeometry(0.27, 48),
-    new THREE.MeshBasicMaterial({ color: 0x1c1020, transparent: true, opacity: 0.28, depthWrite: false }));
-  shadowCore.rotation.x = -Math.PI / 2;
-  shadowCore.position.set(0, 0.02, 0.02);
-  g.add(shadowCore);
 
   // 輪郭線 (濃い紫。裏面だけ表示する少し大きい複製で、全部のパーツにそろえる。
   // 共通仕上げの自動輪郭と二重にならないよう目印を付ける)
-  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x6e2a5e, side: THREE.BackSide, depthWrite: true, toneMapped: false });
+  const outlineMat = new THREE.MeshBasicMaterial({ color: Q.palette.outline, side: THREE.BackSide, depthWrite: true, toneMapped: false });
   const addRoundOutline = (mesh: any, scale = 1.04, scaleY = 0) => {
     const outline = new THREE.Mesh(mesh.geometry, outlineMat);
     outline.scale.set(scale, scaleY || scale, scale);
@@ -1840,8 +1870,8 @@ function buildSweetPotatoNPC() {
   headGroup.add(openEyesGroup);
   headGroup.add(blinkEyesGroup);
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a1a2a });
-  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: Q.palette.eyeDark });
+  const highlightMat = new THREE.MeshBasicMaterial({ color: Q.palette.highlight });
 
   [-0.19, 0.19].forEach(ex => {
     const side = ex < 0 ? -1 : 1;
@@ -1877,7 +1907,7 @@ function buildSweetPotatoNPC() {
 
   // 口 (ω形。2つの小さな∪を並べる。ほっぺより少し上、すぼまりより上)
   const mouth = new THREE.Group();
-  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x8a4a3a });
+  const mouthMat = new THREE.MeshBasicMaterial({ color: Q.palette.mouth });
   [-0.043, 0.043].forEach(mx => {
     const arc = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.014, 10, 18, Math.PI), mouthMat);
     arc.position.set(mx, 0, 0);
@@ -1967,6 +1997,10 @@ function buildSweetPotatoNPC() {
   g.userData.blinkEyes = blinkEyesGroup;
   g.userData.mouth     = mouth;
   g.userData.shadow    = shadowMesh;
+  g.userData.contactShadow = shadowMesh;
+  g.userData.setGroundShadowLift = (lift: number, spread = 1) => {
+    if (shadowMesh.userData.setLift) shadowMesh.userData.setLift(lift, spread);
+  };
   g.userData.walkPhase = 0;
   signatureHead.traverse((o: any) => { o.userData.isSignatureHeadwear = true; });
   // 2026/12/13 追加: 桜餅は装備しても見た目に反映しない。

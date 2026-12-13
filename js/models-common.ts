@@ -1378,6 +1378,75 @@ function tuneDiscEyes(model: any, eyes: any[]): void {
   model.updateMatrixWorld(true);
 }
 
+
+/* ==========================================================
+   接地影 (ぼかし楕円)。全キャラ共通部品 (2026/12/13 桜餅の品質改善で追加)
+   ・足元の幅の約1.1〜1.3倍の楕円を、放射グラデーションでぼかす
+   ・setLift(lift, spread) で上下動に連動する: 浮くほど小さく薄くなり、
+     影自体は地面の高さに残る (lift はモデルローカル単位)
+   ・数値は GROUND_SHADOW_DEFAULTS / options で調整する
+========================================================== */
+const GROUND_SHADOW_DEFAULTS = {
+  color: 0x2a1a2e,
+  opacity: 0.42,        // 中程度の濃さ (白背景でも見える)
+  radiusX: 0.72,        // 楕円の横半径 (足元幅の約1.2倍になるよう呼び出し側で指定)
+  radiusZ: 0.5,         // 楕円の奥行き半径
+  y: 0.015,
+  z: 0.02,
+  shrinkPerLift: 0.55,  // 浮き1単位あたりの縮小率
+  fadePerLift: 0.75,    // 浮き1単位あたりの薄くなり率
+  minScaleRatio: 0.45,
+  minOpacityRatio: 0.25,
+};
+let groundShadowTextureCache: any = null;
+function getGroundShadowTexture() {
+  if (groundShadowTextureCache) return groundShadowTextureCache;
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx2d = canvas.getContext('2d');
+  if (!ctx2d) return null;
+  const grad = ctx2d.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.72)');
+  grad.addColorStop(0.82, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx2d.fillStyle = grad;
+  ctx2d.fillRect(0, 0, size, size);
+  groundShadowTextureCache = new THREE.CanvasTexture(canvas);
+  return groundShadowTextureCache;
+}
+function createGroundShadow(options?: any) {
+  const cfg = { ...GROUND_SHADOW_DEFAULTS, ...(options || {}) };
+  const tex = getGroundShadowTexture();
+  const material = new THREE.MeshBasicMaterial({
+    color: cfg.color, transparent: true, opacity: cfg.opacity, depthWrite: false,
+    ...(tex ? { map: tex } : {}),
+  });
+  // テクスチャが無い環境(テスト等)では円板に落として四角く見せない
+  const geometry = tex ? new THREE.PlaneGeometry(2, 2) : new THREE.CircleGeometry(1, 48);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'ground-shadow';
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(cfg.x || 0, cfg.y, cfg.z);
+  mesh.scale.set(cfg.radiusX, cfg.radiusZ, 1);
+  mesh.renderOrder = -2;
+  mesh.userData.isGroundShadow = true;
+  mesh.userData.skipCharacterPolish = true;
+  mesh.userData.groundShadowConfig = cfg;
+  mesh.userData.setLift = (lift: number, spread = 1) => {
+    const t = Math.max(0, Math.min(1.2, lift || 0));
+    const s = Math.max(cfg.minScaleRatio, 1 - t * cfg.shrinkPerLift) * spread;
+    mesh.scale.set(cfg.radiusX * s, cfg.radiusZ * s, 1);
+    material.opacity = cfg.opacity * Math.max(cfg.minOpacityRatio, 1 - t * cfg.fadePerLift);
+    // 本体が浮いても影は地面に残す
+    mesh.position.y = cfg.y - t;
+  };
+  return mesh;
+}
+if (typeof window !== 'undefined') (window as any).createGroundShadow = createGroundShadow;
+
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
@@ -1465,15 +1534,13 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   const width = Math.max(0.45, box.max.x - box.min.x);
   const depth = Math.max(0.35, box.max.z - box.min.z);
   if (!model.userData.shadow) {
-    const contactShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.5, 24),
-      new THREE.MeshBasicMaterial({ color: 0x16101a, transparent: true, opacity: 0.19, depthWrite: false })
-    );
+    // 共通のぼかし接地影 (足元幅の約1.15倍。硬い円板より浮いて見えない)
+    const contactShadow = createGroundShadow({
+      color: 0x16101a, opacity: 0.34,
+      radiusX: width * 0.575, radiusZ: Math.max(0.2, depth * 0.42),
+      x: center.x, y: box.min.y + 0.012, z: center.z,
+    });
     contactShadow.name = 'character-contact-shadow';
-    contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.set(center.x, box.min.y + 0.012, center.z);
-    contactShadow.scale.set(width * 1.05, depth * 0.72, 1);
-    contactShadow.renderOrder = -2;
     model.add(contactShadow);
     model.userData.contactShadow = contactShadow;
   }

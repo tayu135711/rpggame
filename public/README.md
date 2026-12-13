@@ -23,6 +23,7 @@ https://github.com/tayu135711/rpggame
 - BGM: MusMus（https://musmus.main.jp）
 - BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
 - BGM: PeriTune（https://peritune.com/）
+- 龍の3Dモデル: "Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり
 - 3Dモデル・効果音: Kenney（https://www.kenney.nl/）
 - 3D models by Quaternius (CC0) — Ultimate Platformer Pack 同梱 Food_Monsters（大きさなどを改変、modified）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）

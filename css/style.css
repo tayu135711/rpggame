@@ -2947,7 +2947,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
    会話ボックスとは別物で、航行を止めずに下部中央へ短く出す。 */
 #sailing-hero-line {
   position: absolute;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
+  /* 2026/12/13 変更: トースト(bottom:24px)と重なって警告が隠れるため上へ逃がす */
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 104px);
   left: 50%;
   transform: translateX(-50%);
   align-items: center;

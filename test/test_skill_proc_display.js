@@ -80,7 +80,7 @@ fnNames.forEach((n, i) => check(`config.ts に ${n} がある`, !!fnSrcs[i]));
 
 const ctx = vm.createContext({ console });
 vm.runInContext(transformSync(path.join(root, 'js', 'config.ts'),
-  'const ULTIMATE_DEBUFF_CHANCE = 0.5;\nconst ULTIMATE_BIND_CHANCE = 0.6;\nconst CRIT_RATE_CAP = 0.9;\n' + fnSrcs.join('\n')).code
+  'const ULTIMATE_DEBUFF_CHANCE = 0.35;\nconst ULTIMATE_BIND_CHANCE = 0.4;\nconst CRIT_RATE_CAP = 0.65;\n' + fnSrcs.join('\n')).code
   + '\nglobalThis.getSkillProcEntries = getSkillProcEntries; globalThis.formatSkillProcLabel = formatSkillProcLabel;'
   + ' globalThis.getUltimateProcEntries = getUltimateProcEntries; globalThis.formatUltimateProcLabel = formatUltimateProcLabel;'
   + ' globalThis.calcCritRateTotal = calcCritRateTotal;', ctx);
@@ -95,8 +95,8 @@ check('必中 (hitRate 未設定の足止め) は【必中】', label({ role: 'a
 check('全体+どくは実効確率【対象ごとに 85%】【どく 対象ごとに 34%】(85%×40%)',
   label({ role: 'debuff', atkDebuffMult: 0.58, hitRate: 0.85, target: 'all', poisonChance: 0.4 }) === '【対象ごとに 85%】【どく 対象ごとに 34%】',
   label({ role: 'debuff', atkDebuffMult: 0.58, hitRate: 0.85, target: 'all', poisonChance: 0.4 }));
-check('単体+こんらんは実効確率【95%】【こんらん 48%】(95%×50%)',
-  label({ role: 'debuff', bindTarget: true, atkDebuffMult: 0.8, hitRate: 0.95, target: 'single', confuseChance: 0.5 }) === '【95%】【こんらん 48%】',
+check('単体+こんらんは実効確率【95%】【こんらん 48%（ボスには半分）】(95%×50%)',
+  label({ role: 'debuff', bindTarget: true, atkDebuffMult: 0.8, hitRate: 0.95, target: 'single', confuseChance: 0.5 }) === '【95%】【こんらん 48%（ボスには半分）】',
   label({ role: 'debuff', bindTarget: true, atkDebuffMult: 0.8, hitRate: 0.95, target: 'single', confuseChance: 0.5 }));
 check('命中必中 (hitRate未設定) の状態異常は付与確率そのまま',
   label({ role: 'attack', aoe: true, poisonChance: 0.3 }) === '【どく 対象ごとに 30%】');
@@ -105,24 +105,23 @@ check('協力の攻撃役 (statusHitGate=false) は命中と掛けない',
   label({ role: 'attack', hitRate: 0.85, poisonChance: 0.4 }, { statusHitGate: false }));
 check('全体攻撃+おこりは【おこり 対象ごとに 30%】',
   label({ role: 'attack', aoe: true, angerChance: 0.3 }) === '【おこり 対象ごとに 30%】');
-check('にらみ+会心は【にらみ 25%】【会心率 30%（通常0%＋30%）】',
-  label({ role: 'attack', glareChance: 0.25, critChance: 0.3 }) === '【にらみ 25%】【会心率 30%（通常0%＋30%）】',
-  label({ role: 'attack', glareChance: 0.25, critChance: 0.3 }));
+check('にらみ+会心は【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】',
+  label({ role: 'attack', glareChance: 0.15, critChance: 0.2 }) === '【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】',
+  label({ role: 'attack', glareChance: 0.15, critChance: 0.2 }));
 check('会心のみは合計と内訳【会心率 50%（通常0%＋50%）】',
   label({ role: 'attack', critChance: 0.5 }) === '【会心率 50%（通常0%＋50%）】');
 check('通常分15%+上乗せ20%は【会心率 35%（通常15%＋20%）】',
   label({ role: 'attack', critChance: 0.2 }, { critBaseRate: 0.15 }) === '【会心率 35%（通常15%＋20%）】',
   label({ role: 'attack', critChance: 0.2 }, { critBaseRate: 0.15 }));
-check('上限90%にかかったら合計は90%で上限を出す',
-  label({ role: 'attack', critChance: 0.5 }, { critBaseRate: 0.6 }) === '【会心率 90%（通常60%＋50%・上限90%）】',
-  label({ role: 'attack', critChance: 0.5 }, { critBaseRate: 0.6 }));
-check('対戦・協力の上限1では90%を超えて合計できる',
-  label({ role: 'attack', critChance: 0.5 }, { critBaseRate: 0.6, critCapRate: 1 }) === '【会心率 100%（通常60%＋50%・上限100%）】',
-  label({ role: 'attack', critChance: 0.5 }, { critBaseRate: 0.6, critCapRate: 1 }));
-check('calcCritRateTotal は判定と同じ合計・上限 (通常0.15+0.2=0.35、上限0.9)',
+check('上限65%にかかったら合計は65%で上限を出す',
+  label({ role: 'attack', critChance: 0.35 }, { critBaseRate: 0.6 }) === '【会心率 65%（通常60%＋35%・上限65%）】',
+  label({ role: 'attack', critChance: 0.35 }, { critBaseRate: 0.6 }));
+check('対戦・協力も上限65% (critCapRate 未指定で同じ)',
+  label({ role: 'attack', critChance: 0.35 }, { critBaseRate: 0.6 }) === '【会心率 65%（通常60%＋35%・上限65%）】');
+check('calcCritRateTotal は判定と同じ合計・上限 (通常0.15+0.2=0.35、上限0.65)',
   Math.abs(ctx.calcCritRateTotal(0.15, 0.2) - 0.35) < 1e-9
-  && ctx.calcCritRateTotal(0.6, 0.5) === 0.9
-  && ctx.calcCritRateTotal(0.6, 0.5, 1) === 1
+  && ctx.calcCritRateTotal(0.6, 0.35) === 0.65
+  && Math.abs(ctx.calcCritRateTotal(0.15, 0.1) - 0.25) < 1e-9
   && ctx.calcCritRateTotal(0, 0) === 0);
 check('確率の無い攻撃技は表示なし', label({ role: 'attack', dmgMult: 1.3 }) === '');
 check('回復・バフ技は表示なし', label({ role: 'heal', healPct: 0.3 }) === '' && label({ role: 'buff', atkBuffMult: 1.3 }) === '');
@@ -135,18 +134,18 @@ check('対戦向け上書き (単体) は対象ごとに無し',
 check('上乗せで100%になった技は【必中】', label({ role: 'debuff', atkDebuffMult: 0.6, hitRate: 1 }) === '【必中】');
 
 const ultLabel = (typeRef) => ctx.formatUltimateProcLabel(typeRef);
-check('必殺デバフは【対象ごとに 50%】', ultLabel({ ultimateEffect: 'debuff' }) === '【対象ごとに 50%】');
-check('必殺どくは【対象ごとに 50%】', ultLabel({ ultimateEffect: 'poison' }) === '【対象ごとに 50%】');
-check('必殺打ち消しは【対象ごとに 50%】', ultLabel({ ultimateEffect: 'dispel' }) === '【対象ごとに 50%】');
-check('必殺拘束は【拘束 60%】', ultLabel({ ultimateEffect: 'bind' }) === '【拘束 60%】');
-check('必殺ねむり40%は【ねむり 対象ごとに 40%】', ultLabel({ ultimateEffect: 'sleep', sleepChance: 0.4 }) === '【ねむり 対象ごとに 40%】');
-check('必殺ねむり (未設定) は既定40%', ultLabel({ ultimateEffect: 'sleep' }) === '【ねむり 対象ごとに 40%】');
-check('必殺会心は【会心率 対象ごとに 40%】(そのまま合計)', ultLabel({ ultimateEffect: 'crit', critChance: 0.4 }) === '【会心率 対象ごとに 40%】');
+check('必殺デバフは【対象ごとに 35%】', ultLabel({ ultimateEffect: 'debuff' }) === '【対象ごとに 35%】');
+check('必殺どくは【対象ごとに 35%】', ultLabel({ ultimateEffect: 'poison' }) === '【対象ごとに 35%】');
+check('必殺打ち消しは【対象ごとに 35%】', ultLabel({ ultimateEffect: 'dispel' }) === '【対象ごとに 35%】');
+check('必殺拘束は【拘束 40%】', ultLabel({ ultimateEffect: 'bind' }) === '【拘束 40%】');
+check('必殺ねむり28%は【ねむり 対象ごとに 28%】', ultLabel({ ultimateEffect: 'sleep', sleepChance: 0.28 }) === '【ねむり 対象ごとに 28%】');
+check('必殺ねむり (未設定) は既定28%', ultLabel({ ultimateEffect: 'sleep' }) === '【ねむり 対象ごとに 28%】');
+check('必殺会心は【会心率 対象ごとに 28%】(そのまま合計)', ultLabel({ ultimateEffect: 'crit', critChance: 0.28 }) === '【会心率 対象ごとに 28%】');
 check('必殺すばやさ低下+こんらんは両方出る',
-  ultLabel({ ultimateEffect: 'spdDown', ultimateConfuseChance: 0.4 }) === '【対象ごとに 50%】【こんらん 対象ごとに 40%】',
-  ultLabel({ ultimateEffect: 'spdDown', ultimateConfuseChance: 0.4 }));
+  ultLabel({ ultimateEffect: 'spdDown', ultimateConfuseChance: 0.28 }) === '【対象ごとに 35%】【こんらん 対象ごとに 28%】',
+  ultLabel({ ultimateEffect: 'spdDown', ultimateConfuseChance: 0.28 }));
 check('必殺やけど+おこりは両方出る',
-  ultLabel({ ultimateEffect: 'burn', ultimateAngerChance: 0.5 }) === '【対象ごとに 50%】【おこり 対象ごとに 50%】');
+  ultLabel({ ultimateEffect: 'burn', ultimateAngerChance: 0.35 }) === '【対象ごとに 35%】【おこり 対象ごとに 35%】');
 check('必殺自己バフは表示なし', ultLabel({ ultimateEffect: 'selfBuff' }) === '');
 check('必殺追撃は表示なし', ultLabel({ ultimateEffect: 'doubleStrike' }) === '');
 check('必殺おにぎり雨 (仲間版は追加効果なし) は表示なし', ultLabel({ ultimateEffect: 'onigiriRain', stunOnSurvive: true }) === '');
@@ -216,14 +215,15 @@ function expectedLabel(skill) {
   }
   const statusPerTarget = skill.target === 'all' || skill.aoe;
   const statuses = [
-    ['こんらん', skill.confuseChance], ['おこり', skill.angerChance],
-    ['にらみ', skill.glareChance], ['どく', skill.poisonChance], ['やけど', skill.burnChance],
+    ['こんらん', skill.confuseChance, true], ['おこり', skill.angerChance],
+    ['にらみ', skill.glareChance, true], ['どく', skill.poisonChance], ['やけど', skill.burnChance],
   ];
   const hitRate = typeof skill.hitRate === 'number' ? skill.hitRate : 1;
-  statuses.forEach(([word, rate]) => {
+  statuses.forEach(([word, rate, bossHalf]) => {
     if (typeof rate === 'number' && rate > 0) {
       const effective = pct(hitRate * rate);
-      parts.push(statusPerTarget ? `【${word} 対象ごとに ${effective}%】` : `【${word} ${effective}%】`);
+      const note = bossHalf ? '（ボスには半分）' : '';
+      parts.push(statusPerTarget ? `【${word} 対象ごとに ${effective}%${note}】` : `【${word} ${effective}%${note}】`);
     }
   });
   if (typeof skill.critChance === 'number' && skill.critChance > 0) {
@@ -256,21 +256,21 @@ function labelOf(name) {
 }
 check('かぜきり は【40%】', labelOf('かぜきり') === '【40%】', labelOf('かぜきり'));
 check('大物一本釣り は【25%】', labelOf('大物一本釣り') === '【25%】', labelOf('大物一本釣り'));
-check('さかなダンス は【こんらん 40%】', labelOf('さかなダンス') === '【こんらん 40%】', labelOf('さかなダンス'));
-check('ゆうきの連撃 は【会心率 10%（通常0%＋10%）】', labelOf('ゆうきの連撃') === '【会心率 10%（通常0%＋10%）】', labelOf('ゆうきの連撃'));
-check('のろいのことば は【95%】', labelOf('のろいのことば') === '【95%】', labelOf('のろいのことば'));
-check('もちもちバインド は【必中】', labelOf('もちもちバインド') === '【必中】', labelOf('もちもちバインド'));
-check('期限切れのにおい は【対象ごとに 85%】【こんらん 対象ごとに 17%】(85%×20%)', labelOf('期限切れのにおい') === '【対象ごとに 85%】【こんらん 対象ごとに 17%】', labelOf('期限切れのにおい'));
-check('にんにく煙幕・大 は【対象ごとに 85%】【どく 対象ごとに 34%】(85%×40%)', labelOf('にんにく煙幕・大') === '【対象ごとに 85%】【どく 対象ごとに 34%】', labelOf('にんにく煙幕・大'));
-check('極上パリッと煙幕 は【対象ごとに 80%】', labelOf('極上パリッと煙幕') === '【対象ごとに 80%】', labelOf('極上パリッと煙幕'));
-check('大トロいっせん は【にらみ 25%】【会心率 30%（通常0%＋30%）】', labelOf('大トロいっせん') === '【にらみ 25%】【会心率 30%（通常0%＋30%）】', labelOf('大トロいっせん'));
-check('からあげ大旋回 は【おこり 対象ごとに 30%】', labelOf('からあげ大旋回') === '【おこり 対象ごとに 30%】', labelOf('からあげ大旋回'));
-check('秘剣・極上赤身斬り は【会心率 50%（通常0%＋50%）】', labelOf('秘剣・極上赤身斬り') === '【会心率 50%（通常0%＋50%）】', labelOf('秘剣・極上赤身斬り'));
-check('にじみラクガキ は【95%】', labelOf('にじみラクガキ') === '【95%】', labelOf('にじみラクガキ'));
-check('からみつきラクガキ は【必中】', labelOf('からみつきラクガキ') === '【必中】', labelOf('からみつきラクガキ'));
-check('するどいラクガキ は【会心率 20%（通常0%＋20%）】', labelOf('するどいラクガキ') === '【会心率 20%（通常0%＋20%）】', labelOf('するどいラクガキ'));
-check('カビまみれ は【95%】【どく 29%】(95%×30%)', labelOf('カビまみれ') === '【95%】【どく 29%】', labelOf('カビまみれ'));
-check('カビの王剣 は【会心率 25%（通常0%＋25%）】', labelOf('カビの王剣') === '【会心率 25%（通常0%＋25%）】', labelOf('カビの王剣'));
+check('さかなダンス は【こんらん 25%（ボスには半分）】', labelOf('さかなダンス') === '【こんらん 25%（ボスには半分）】', labelOf('さかなダンス'));
+check('ゆうきの連撃 は【会心率 7%（通常0%＋7%）】', labelOf('ゆうきの連撃') === '【会心率 7%（通常0%＋7%）】', labelOf('ゆうきの連撃'));
+check('のろいのことば は【85%】', labelOf('のろいのことば') === '【85%】', labelOf('のろいのことば'));
+check('もちもちバインド は【85%】', labelOf('もちもちバインド') === '【85%】', labelOf('もちもちバインド'));
+check('期限切れのにおい は【対象ごとに 75%】【こんらん 対象ごとに 11%（ボスには半分）】(75%×15%)', labelOf('期限切れのにおい') === '【対象ごとに 75%】【こんらん 対象ごとに 11%（ボスには半分）】', labelOf('期限切れのにおい'));
+check('にんにく煙幕・大 は【対象ごとに 75%】【どく 対象ごとに 19%】(75%×25%)', labelOf('にんにく煙幕・大') === '【対象ごとに 75%】【どく 対象ごとに 19%】', labelOf('にんにく煙幕・大'));
+check('極上パリッと煙幕 は【対象ごとに 70%】', labelOf('極上パリッと煙幕') === '【対象ごとに 70%】', labelOf('極上パリッと煙幕'));
+check('大トロいっせん は【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】', labelOf('大トロいっせん') === '【にらみ 15%（ボスには半分）】【会心率 20%（通常0%＋20%）】', labelOf('大トロいっせん'));
+check('からあげ大旋回 は【おこり 対象ごとに 22%】', labelOf('からあげ大旋回') === '【おこり 対象ごとに 22%】', labelOf('からあげ大旋回'));
+check('秘剣・極上赤身斬り は【会心率 35%（通常0%＋35%）】', labelOf('秘剣・極上赤身斬り') === '【会心率 35%（通常0%＋35%）】', labelOf('秘剣・極上赤身斬り'));
+check('にじみラクガキ は【85%】', labelOf('にじみラクガキ') === '【85%】', labelOf('にじみラクガキ'));
+check('からみつきラクガキ は【85%】', labelOf('からみつきラクガキ') === '【85%】', labelOf('からみつきラクガキ'));
+check('するどいラクガキ は【会心率 14%（通常0%＋14%）】', labelOf('するどいラクガキ') === '【会心率 14%（通常0%＋14%）】', labelOf('するどいラクガキ'));
+check('カビまみれ は【85%】【どく 17%】(85%×20%)', labelOf('カビまみれ') === '【85%】【どく 17%】', labelOf('カビまみれ'));
+check('カビの王剣 は【会心率 18%（通常0%＋18%）】', labelOf('カビの王剣') === '【会心率 18%（通常0%＋18%）】', labelOf('カビの王剣'));
 check('いやしのしずく は表示なし', labelOf('いやしのしずく') === '', labelOf('いやしのしずく'));
 check('ゆうきの一撃 は表示なし', labelOf('ゆうきの一撃') === '', labelOf('ゆうきの一撃'));
 check('みんな応援！ は表示なし', labelOf('みんな応援！') === '', labelOf('みんな応援！'));
@@ -301,10 +301,10 @@ typeChunks.forEach((chunk) => {
   const pct = (r) => Math.round(r * 100 + 1e-9);
   const parts = [];
   const debuffEffects = ['debuff', 'defDown', 'spdDown', 'poison', 'burn', 'dispel'];
-  if (debuffEffects.includes(typeRef.ultimateEffect)) parts.push('【対象ごとに 50%】');
-  else if (typeRef.ultimateEffect === 'bind') parts.push('【拘束 60%】');
-  else if (typeRef.ultimateEffect === 'sleep') parts.push(`【ねむり 対象ごとに ${pct(typeRef.sleepChance ?? 0.4)}%】`);
-  else if (typeRef.ultimateEffect === 'crit') parts.push(`【会心率 対象ごとに ${pct(typeRef.critChance ?? 0.4)}%】`);
+  if (debuffEffects.includes(typeRef.ultimateEffect)) parts.push('【対象ごとに 35%】');
+  else if (typeRef.ultimateEffect === 'bind') parts.push('【拘束 40%】');
+  else if (typeRef.ultimateEffect === 'sleep') parts.push(`【ねむり 対象ごとに ${pct(typeRef.sleepChance ?? 0.28)}%】`);
+  else if (typeRef.ultimateEffect === 'crit') parts.push(`【会心率 対象ごとに ${pct(typeRef.critChance ?? 0.28)}%】`);
   if (typeRef.ultimateConfuseChance > 0) parts.push(`【こんらん 対象ごとに ${pct(typeRef.ultimateConfuseChance)}%】`);
   if (typeRef.ultimateAngerChance > 0) parts.push(`【おこり 対象ごとに ${pct(typeRef.ultimateAngerChance)}%】`);
   const expected = parts.join('');
@@ -327,17 +327,18 @@ check('判定 (fighterCritChance) も表示と同じ calcCritRateTotal を使う
   commandsSrc.includes('calcCritRateTotal(buff + mealCrit, own)'));
 check('config.ts が calcCritRateTotal と上限を window へ公開する',
   configSrc.includes('(window as any).calcCritRateTotal = calcCritRateTotal;')
-  && configSrc.includes('const CRIT_RATE_CAP = 0.9;'));
+  && configSrc.includes('const CRIT_RATE_CAP = 0.65;'));
 check('協力では必殺の確率を出さない (追加効果が無いため)', commandsSrc.includes('isUltimate && !(fighter as any).isCoopFighter'));
 check('対戦パネルが確率タグを出す', onlineRoomSrc.includes('skill-proc-tag') && onlineRoomSrc.includes('window.formatSkillProcLabel(skill as unknown as SkillDef'));
 check('対戦の選択リストが確率を出す', onlineRoomSrc.includes('skill-choice-proc') && onlineRoomSrc.includes('entryProcLabel'));
 check('対戦は enemyAll を対象ごとに判定として表示する', onlineRoomSrc.includes("mainPerTarget: skill.targetMode === 'enemyAll'"));
-check('対戦パネルは会心の通常分 (素+バフ) と上限1を渡す',
-  onlineRoomSrc.includes('critBaseRate: pvpCritBaseRate') && onlineRoomSrc.includes('critCapRate: 1'));
+check('対戦パネルは会心の通常分 (素+バフ) を渡し上限は通常と同じ65%',
+  onlineRoomSrc.includes('critBaseRate: pvpCritBaseRate') && !onlineRoomSrc.includes('critCapRate: 1'));
 check('CSS に確率タグのスタイルがある', cssSrc.includes('.skill-proc-tag') && cssSrc.includes('.skill-choice-proc'));
-// 確率の数値自体は変えていない (判定定数と代表技の hitRate)
-check('ULTIMATE_DEBUFF_CHANCE = 0.5 のまま', /const ULTIMATE_DEBUFF_CHANCE = 0\.5;/.test(configSrc));
-check('ULTIMATE_BIND_CHANCE = 0.6 のまま', /const ULTIMATE_BIND_CHANCE = 0\.6;/.test(configSrc));
+// 2026/12/13 確率標準B (技系のみ) の判定定数
+check('ULTIMATE_DEBUFF_CHANCE = 0.35', /const ULTIMATE_DEBUFF_CHANCE = 0\.35;/.test(configSrc));
+check('ULTIMATE_BIND_CHANCE = 0.4', /const ULTIMATE_BIND_CHANCE = 0\.4;/.test(configSrc));
+check('CRIT_RATE_CAP = 0.65', /const CRIT_RATE_CAP = 0\.65;/.test(configSrc));
 
 console.log(`\n結果: ${passed} 件成功 / ${failed} 件失敗`);
 if (failed > 0) process.exit(1);

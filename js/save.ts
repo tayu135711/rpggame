@@ -457,7 +457,7 @@ function deserializeMonster(
       ? { name: 'スイートポテト', evolvedName: 'スイートポテト', color: 0xd9875a, element: 'water',
           skillProfile: {
             role: 'buff', name: 'みんな応援！', effectElement: 'light',
-            atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
+            atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3, mpCost: 10,
             desc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる',
           },
           build: (typeof buildSweetPotatoNPC === 'function') ? buildSweetPotatoNPC : buildTrainerModel } satisfies FighterTypeRef

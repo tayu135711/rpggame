@@ -238,13 +238,13 @@ console.log('--- 4) ボス級の仲間の特技2つ ---');
 // ---------- 5) 敵ボスの技の確率 ----------
 console.log('--- 5) 敵ボスの技の確率 ---');
 check('召喚の確率が0.15→0.20に上がっている', num(/const BOSS_SUMMON_CHANCE\s*=\s*([\d.]+)/, uiSrc) === 0.20);
-check('必殺技の確率が0.12→0.18に上がっている', num(/const BOSS_ULTIMATE_CHANCE\s*=\s*([\d.]+)/, uiSrc) === 0.18);
+check('必殺技のため確率は0.15 (確率標準B)', num(/const BOSS_ULTIMATE_CHANCE\s*=\s*([\d.]+)/, uiSrc) === 0.15);
 check('属性とくぎ(ボス)の確率が0.12→0.20に上がっている', num(/const BOSS_SKILL_CHANCE\s*=\s*([\d.]+)/, uiSrc) === 0.20);
 check('確率の定数が window へ公開されている', uiSrc.includes('.BOSS_SUMMON_CHANCE = BOSS_SUMMON_CHANCE') && uiSrc.includes('.BOSS_ULTIMATE_CHANCE = BOSS_ULTIMATE_CHANCE') && uiSrc.includes('.BOSS_SKILL_CHANCE = BOSS_SKILL_CHANCE'));
 // 2026/12/03 変更(dw): ボスの必殺技は即時抽選をやめ、前ターンの終わりの「ため」抽選に変えた(仕様変更)。
-// ため確率 = BOSS_ULTIMATE_CHANCE(0.18)、HP50%以下は 0.25。ためたら次ターン確定で必殺技を使う。
+// ため確率 = BOSS_ULTIMATE_CHANCE(0.15)、HP50%以下は 0.2。ためたら次ターン確定で必殺技を使う。
 check('敵の行動で新しい定数を使っている', uiSrc.includes('Math.random() < BOSS_SUMMON_CHANCE') && uiSrc.includes('maybeChargeBossUltimate') && uiSrc.includes('BOSS_SKILL_CHANCE'));
-check('ボスの必殺技は「ため」抽選(ため確率=BOSS_ULTIMATE_CHANCE、HP50%以下は0.25)', uiSrc.includes('BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP = 0.25') && uiSrc.includes('ultimateCharged = true'));
+check('ボスの必殺技は「ため」抽選(ため確率=BOSS_ULTIMATE_CHANCE、HP50%以下は0.2)', uiSrc.includes('BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP = 0.2') && uiSrc.includes('ultimateCharged = true'));
 check('ためた必殺技は次ターン確定で使い、クールダウン2が付く', uiSrc.includes('e.ultimateCooldown = 2'));
 check('ザコの属性とくぎ確率は0.3のまま', /BOSS_SKILL_CHANCE\) : 0\.3/.test(uiSrc));
 check('のしかかりの確率は0.45のまま', uiSrc.includes('Math.random() < 0.45'));
@@ -309,8 +309,8 @@ console.log('--- 6) 新しいデバフ(混乱・怒り・にらむ) ---');
   check('戦闘終了で混乱・怒りが消える', uiSrc.includes('f.confuseTurns = 0') && uiSrc.includes('f.angerTurns = 0'));
   // 必殺技の追加効果(敵→味方)
   check('ボスの必殺技でこんらん・おこりを付ける枠がある', uiSrc.includes('ultimateConfuseChance') && uiSrc.includes('ultimateAngerChance'));
-  check('必殺技でこんらんを付けるボス(ぷくぷく菌王 50%)', /ぷくぷく菌王[\s\S]{0,1200}ultimateConfuseChance: 0\.5/.test(enemyTypesSrc));
-  check('必殺技でおこりを付けるボス(溶岩ステーキ王 50%)', /溶岩ステーキ王[\s\S]{0,1200}ultimateAngerChance: 0\.5/.test(enemyTypesSrc));
+  check('必殺技でこんらんを付けるボス(ぷくぷく菌王 35%)', /ぷくぷく菌王[\s\S]{0,1200}ultimateConfuseChance: 0\.35/.test(enemyTypesSrc));
+  check('必殺技でおこりを付けるボス(溶岩ステーキ王 35%)', /溶岩ステーキ王[\s\S]{0,1200}ultimateAngerChance: 0\.35/.test(enemyTypesSrc));
 }
 
 // ---------- 7) 毒の広がり ----------
@@ -320,13 +320,13 @@ console.log('--- 7) 毒の広がり(普通の技でも付与) ---');
     const re = new RegExp(`'${name}'[\\s\\S]{0,300}poisonChance: ${chance}`);
     return re.test(configSrc);
   };
-  check('ぎょうざ忍者「にんにく煙幕・大」で毒(40%)', hasPoisonField('ぎょうざ忍者', '0.4'));
-  check('あんぱん地蔵「静かな大祈り」で毒(30%)', hasPoisonField('あんぱん地蔵', '0.3'));
-  check('期限切れおべんとう兵「期限切れのにおい」で混乱(20%)', /'期限切れおべんとう兵'[\s\S]{0,300}confuseChance: 0\.2/.test(configSrc));
+  check('ぎょうざ忍者「にんにく煙幕・大」で毒(25%)', hasPoisonField('ぎょうざ忍者', '0.25'));
+  check('あんぱん地蔵「静かな大祈り」で毒(20%)', hasPoisonField('あんぱん地蔵', '0.2'));
+  check('期限切れおべんとう兵「期限切れのにおい」で混乱(15%)', /'期限切れおべんとう兵'[\s\S]{0,300}confuseChance: 0\.15/.test(configSrc));
   check('たい焼き忍者は背水の一撃に差し替え済み', /'たい焼き忍者'[\s\S]{0,200}desperate: true/.test(configSrc));
-  check('ハンバーグ小僧「なみだのオニオンソース」で怒り(35%)', /'ハンバーグ小僧'[\s\S]{0,300}angerChance: 0\.35/.test(configSrc));
-  check('からあげ番長「からあげ大旋回」で怒り(30%)', /'からあげ番長'[\s\S]{0,300}angerChance: 0\.3/.test(configSrc));
-  check('まぐろ一太刀「大トロいっせん」でにらみ(25%)', /'まぐろ一太刀'[\s\S]{0,300}glareChance: 0\.25/.test(configSrc));
+  check('ハンバーグ小僧「なみだのオニオンソース」で怒り(25%)', /'ハンバーグ小僧'[\s\S]{0,300}angerChance: 0\.25/.test(configSrc));
+  check('からあげ番長「からあげ大旋回」で怒り(22%)', /'からあげ番長'[\s\S]{0,300}angerChance: 0\.22/.test(configSrc));
+  check('まぐろ一太刀「大トロいっせん」でにらみ(15%)', /'まぐろ一太刀'[\s\S]{0,300}glareChance: 0\.15/.test(configSrc));
   check('SkillDef に新しい状態異常の項目がある', configSrc.includes('confuseChance?: number') && configSrc.includes('angerChance?: number')
     && configSrc.includes('glareChance?: number') && configSrc.includes('poisonChance?: number'));
   // 2026/12/06 変更(宝箱見直し Phase 3): 専用装備の上乗せを反映した技のコピー (effSkill/effSkillAtk) を

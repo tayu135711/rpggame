@@ -17,10 +17,10 @@ function getMealStockRoom(): number { return Math.max(0, MEAL_STOCK_CAP - getMea
 const MEAL_RECIPES: IslandMeal[] = [
   { name: 'ぽかぽかおべんとう', description: 'こうげきりょくが20%アップ', atkMult: 1.2, poisonResist: 0, critBonus: 0, uses: 1, nutrient: 'protein' },
   { name: 'やさいスープ', description: '食中毒に強くなる', atkMult: 1, poisonResist: 0.5, critBonus: 0, uses: 1, nutrient: 'vitamin' },
-  { name: 'キラキラおにぎり', description: '会心率が15%アップ', atkMult: 1, poisonResist: 0, critBonus: 0.15, uses: 1, nutrient: 'carb' },
-  { name: 'バターさかなソテー', description: 'こうげきりょく10%・会心率5%アップ', atkMult: 1.1, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'fat' },
+  { name: 'キラキラおにぎり', description: '会心率が7%アップ', atkMult: 1, poisonResist: 0, critBonus: 0.07, uses: 1, nutrient: 'carb' },
+  { name: 'バターさかなソテー', description: 'こうげきりょく10%・会心率3%アップ', atkMult: 1.1, poisonResist: 0, critBonus: 0.03, uses: 1, nutrient: 'fat' },
   { name: 'うみのミネラルしる', description: '食中毒に少し強く、こうげきりょく5%アップ', atkMult: 1.05, poisonResist: 0.3, critBonus: 0, uses: 1, nutrient: 'mineral' },
-  { name: 'きなこだんご', description: 'こうげきりょく5%・会心率5%アップ', atkMult: 1.05, poisonResist: 0, critBonus: 0.05, uses: 1, nutrient: 'carb' },
+  { name: 'きなこだんご', description: 'こうげきりょく5%・会心率3%アップ', atkMult: 1.05, poisonResist: 0, critBonus: 0.03, uses: 1, nutrient: 'carb' },
 ];
 
 /** 料理の画像 (2026/12/04 追加)。料理名→画像ファイル名 (images/dishes/ 配下)。
@@ -328,7 +328,7 @@ function getFishCookingBonus(recipe: IslandMeal, speciesName: string): FishCooki
   const fishNutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(speciesName) : null;
   if (recipe.nutrient && fishNutrient && fishNutrient === recipe.nutrient) {
     if (recipe.atkMult > 1) bonus.atkMult = Math.round((recipe.atkMult + 0.1) * 100) / 100;
-    if (recipe.critBonus > 0) bonus.critBonus = Math.round((recipe.critBonus + 0.05) * 100) / 100;
+    if (recipe.critBonus > 0) bonus.critBonus = Math.round((recipe.critBonus + 0.03) * 100) / 100; // 2026/12/13 確率標準B: 魚料理+5pt→+3pt (最大7+3=10%)
     if (recipe.poisonResist > 0) bonus.poisonResist = Math.round((recipe.poisonResist + 0.2) * 100) / 100;
     bonus.notes.push(`${speciesName}の力で効果アップ`);
   }
@@ -353,7 +353,7 @@ function buildCookedMeal(recipe: IslandMeal, speciesName: string): IslandMeal {
 interface ComboIngredientDef { kind: string; name: string; nutrient: Nutrient; effectText: string; }
 const COMBO_INGREDIENTS: ComboIngredientDef[] = [
   { kind: 'vegetable', name: 'やさい', nutrient: 'vitamin', effectText: '食中毒確率-20%' },
-  { kind: 'herb', name: 'ハーブ', nutrient: 'mineral', effectText: '会心率+5%' },
+  { kind: 'herb', name: 'ハーブ', nutrient: 'mineral', effectText: '会心率+2%' },
   { kind: 'nuts', name: '木の実', nutrient: 'fat', effectText: 'こうげきりょく+5%' },
   // どうぐやで買える高級素材。甘さ(糖分=炭水化物)が栄養になり、効果は強めの攻撃力+10%。
   { kind: 'melon', name: '星くずメロン', nutrient: 'carb', effectText: 'こうげきりょく+10%' },
@@ -371,7 +371,7 @@ function getComboMealName(ingredientKind: string): string {
 }
 interface ComboMealCalc { nutrient: Nutrient; atkMult: number; poisonResist: number; critBonus: number; uses: number; matched: boolean; ingredientName: string; }
 /** 組み合わせ料理のできあがりを計算する (2026/12/03 追加 cs・料理C)。
- * ベースは攻撃×1.05・食中毒確率-10%・会心+2%。材料の効果を足す。
+ * ベースは攻撃×1.05・食中毒確率-10%・会心+1% (2026/12/13 確率標準B)。材料の効果を足す。
  * 魚の栄養と材料の栄養が合うと材料の効果が2倍になる（相性ぴったり）。
  * やさいは2食分、レアな魚（回復量3以上）も2食分。基本レシピの効果は変えない */
 function computeComboMeal(fishName: string, ingredientKind: string): ComboMealCalc | null {
@@ -381,11 +381,11 @@ function computeComboMeal(fishName: string, ingredientKind: string): ComboMealCa
   const matched = !!fishNutrient && fishNutrient === def.nutrient;
   let atkMult = 1.05;
   let poisonResist = 0.1;
-  let critBonus = 0.02;
+  let critBonus = 0.01;
   // 2026/12/03 修正(バグ修正の弾・I4): やさいも相性が合うと2倍になる。
   // 旧: やさいだけ matched を使わず、毒耐性+0.2のままだった(ハーブ・木の実は相性で2倍)。
   if (def.kind === 'vegetable') poisonResist = Math.round((poisonResist + (matched ? 0.4 : 0.2)) * 100) / 100;
-  if (def.kind === 'herb') critBonus = Math.round((critBonus + (matched ? 0.1 : 0.05)) * 100) / 100;
+  if (def.kind === 'herb') critBonus = Math.round((critBonus + (matched ? 0.05 : 0.02)) * 100) / 100; // 確率標準B: 最大1+5=6%
   if (def.kind === 'nuts') atkMult = Math.round((atkMult + (matched ? 0.1 : 0.05)) * 100) / 100;
   // 2026/12/04 追加(イベント連動): 星くずメロンは攻撃力+10%(相性ぴったりで+20%)。
   if (def.kind === 'melon') atkMult = Math.round((atkMult + (matched ? 0.2 : 0.1)) * 100) / 100;

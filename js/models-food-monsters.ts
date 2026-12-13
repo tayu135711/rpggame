@@ -1,0 +1,283 @@
+/* =========================================================
+   models-food-monsters.ts — Quaternius「Ultimate Platformer Pack」
+   同梱 Food_Monsters 素材(CC0 1.0)の仲間・敵モデル 2026/12/13 追加
+
+   方針(docs/2026-12-13-food-monsters-plan.md):
+   ・新規種は足さない。既存キャラの見た目だけを置き換えるので、
+     図鑑65種・種族ID・数値・出現・捕獲条件・既存セーブは不変。
+   ・モデル生成は同期のまま。読み込み済みなら素材モデル、
+     まだなら従来の手組みモデルを返す。戦闘中に差し替えない。
+     読み込み失敗時も手組みモデルのまま最後まで戦う。
+   ・先読みは戦闘の事前生成(prewarm)が生成関数を呼ぶ時点で始まる。
+   ・骨つきモデルは骨ごと複製し、個体ごとにアニメーションを再生する。
+     材質も個体ごとに複製する(色づけが他へ移らないように)。
+   ・外側は既存の戦闘モーション(接近・伸び縮み・当たる瞬間は不変)、
+     内側は素材のアニメーションを AnimationMixer で再生する。
+   配置: images/models/food-monsters/*.gltf(ライセンス表記も同じ場所)
+   クレジット: 3D models by Quaternius (CC0)
+========================================================= */
+
+interface FoodMonsterDef {
+  url: string;
+  height: number;      // 手組みモデルとそろえる目標高さ
+  idle: string;
+  attack: string;
+  hit: string;
+  death: string;
+  joy: string;
+}
+
+const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
+  mushnub:        { url: 'images/models/food-monsters/mushnub.gltf',         height: 1.5, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  mushroomKing:   { url: 'images/models/food-monsters/mushroom-king.gltf',   height: 1.7, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
+  mushnubEvolved: { url: 'images/models/food-monsters/mushnub-evolved.gltf', height: 1.3, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  chickenBlob:    { url: 'images/models/food-monsters/chicken-blob.gltf',    height: 1.0, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  fishBlob:       { url: 'images/models/food-monsters/fish-blob.gltf',       height: 1.2, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  fishBig:        { url: 'images/models/food-monsters/fish-big.gltf',        height: 1.6, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
+  squidle:        { url: 'images/models/food-monsters/squidle.gltf',         height: 1.3, idle: 'Flying_Idle', attack: 'Headbutt',   hit: 'HitReact',   death: 'Death', joy: 'Yes' },
+};
+
+/** 置き換え表: キャラ名 → 素材キー。進化形は evolved 側に書く */
+const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
+  '毒きのこ': { build: 'mushnub', evolvedBuild: 'mushroomKing' },
+  'カビきのこ航海士': { build: 'mushnubEvolved' },
+  'からあげ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
+  'ギョロリ大王': { build: 'fishBlob', evolvedBuild: 'fishBig' },
+  'するめん': { build: 'squidle' },
+};
+
+const foodMonsterAssets: Record<string, { scene: any; clips: any[]; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
+
+/** 素材を読み込む(1体につき1回だけ)。終わるまでは buildFoodMonsterModel が null を返す */
+function loadFoodMonsterAsset(key: string): Promise<boolean> {
+  const def = FOOD_MONSTER_DEFS[key];
+  if (!def) return Promise.resolve(false);
+  let slot = foodMonsterAssets[key];
+  if (!slot) slot = foodMonsterAssets[key] = { scene: null, clips: [], loading: false, failed: false, promise: null };
+  if (slot.scene) return Promise.resolve(true);
+  if (slot.promise) return slot.promise;
+  if (slot.failed) return Promise.resolve(false);
+  if (typeof THREE === 'undefined' || typeof (THREE as any).GLTFLoader !== 'function') {
+    slot.failed = true;
+    return Promise.resolve(false);
+  }
+  slot.loading = true;
+  slot.promise = new Promise<boolean>((resolve) => {
+    try {
+      const loader = new (THREE as any).GLTFLoader();
+      loader.load(
+        def.url,
+        (gltf: any) => {
+          slot!.scene = gltf.scene;
+          slot!.clips = gltf.animations || [];
+          slot!.loading = false;
+          resolve(true);
+        },
+        undefined,
+        () => { slot!.failed = true; slot!.loading = false; resolve(false); },
+      );
+    } catch (_e) {
+      slot!.failed = true; slot!.loading = false;
+      resolve(false);
+    }
+  });
+  return slot.promise;
+}
+
+/**
+ * 骨つきモデルを骨ごと複製する(THREE r128 には SkeletonUtils が無いため自前)。
+ * 普通の clone(true) だと骨が元の体を指したままになり、複数体が同じ動きで
+ * 重なってしまう。複製した骨へ付け替えて、個体ごとに動けるようにする。
+ */
+function cloneFoodMonsterScene(scene: any): any {
+  const clone = scene.clone(true);
+  const boneMap = new Map<any, any>();
+  const srcBones: any[] = [];
+  const dstBones: any[] = [];
+  scene.traverse((o: any) => { if (o && o.isBone) srcBones.push(o); });
+  clone.traverse((o: any) => { if (o && o.isBone) dstBones.push(o); });
+  srcBones.forEach((bone: any, i: number) => { if (dstBones[i]) boneMap.set(bone, dstBones[i]); });
+  clone.traverse((o: any) => {
+    if (o && o.isSkinnedMesh && o.skeleton) {
+      const bones = o.skeleton.bones.map((b: any) => boneMap.get(b) || b);
+      o.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.matrixWorld);
+    }
+    // 色の変更(鮮度の色づけなど)が他の個体へ移らないよう、材質は1体ごとに複製する
+    if (o && o.isMesh && o.material) {
+      o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+      o.castShadow = true;
+      o.receiveShadow = true;
+      // 輪郭線(enhanceCharacterModel)は骨なし複製で bind pose の塊になるため付けない
+      o.userData.skipCharacterPolish = true;
+    }
+  });
+  return clone;
+}
+
+/**
+ * 素材モデルを作る。使えないときは null(= 従来の手組みモデルを使う)。
+ * 高さは素材ごとの目標値にそろえ、足元を y=0 に置く。正面は +z(手組みと同じ)。
+ */
+function buildFoodMonsterModel(key: string): any | null {
+  const def = FOOD_MONSTER_DEFS[key];
+  if (!def) return null;
+  const slot = foodMonsterAssets[key];
+  if (!slot || !slot.scene) {
+    loadFoodMonsterAsset(key); // 先読み開始。今回は手組みモデルのまま(戦闘中に差し替えない)
+    return null;
+  }
+  const root = cloneFoodMonsterScene(slot.scene);
+  const rawBox = new THREE.Box3().setFromObject(root);
+  const rawHeight = rawBox.max.y - rawBox.min.y;
+  if (Number.isFinite(rawHeight) && rawHeight > 0.1) {
+    const s = def.height / rawHeight;
+    root.scale.multiplyScalar(s);
+    root.position.y = -rawBox.min.y * s;
+    root.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
+    root.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+  }
+  const g = new THREE.Group();
+  g.add(root);
+  g.userData.isFoodMonster = true;
+  g.userData.foodMonsterKey = key;
+  // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨があればそれを指す。
+  const bone = (name: string) => root.getObjectByName(name) || null;
+  const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };
+  g.userData.armL = bone('UpperArm.L') || dummy();
+  g.userData.armR = bone('UpperArm.R') || dummy();
+  g.userData.legL = bone('Foot.L') || dummy();
+  g.userData.legR = bone('Foot.R') || dummy();
+  g.userData.head = bone('Head') || bone('Head3') || dummy();
+  g.userData.headGroup = g.userData.head;
+
+  const mixer = new THREE.AnimationMixer(root);
+  const actions: Record<string, any> = {};
+  slot.clips.forEach((clip: any) => { actions[clip.name] = mixer.clipAction(clip); });
+  g.userData.foodMixer = mixer;
+  g.userData.foodActions = actions;
+  g.userData.foodCurrent = null;
+  g.userData.foodPlayedFor = {};
+  playFoodMonsterClip(g, 'idle');
+  return g;
+}
+
+/**
+ * 素材のアニメーションを切り替える。
+ * kind: 'idle' | 'attack' | 'hit' | 'death' | 'joy'
+ * durationMs を渡すと、その長さに合うよう再生速度を調整する(攻撃・被弾・撃破)。
+ * death は最後の姿勢で止め、それ以外は終わったら待機へ戻る。
+ */
+function playFoodMonsterClip(model: any, kind: string, durationMs?: number): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.foodMixer || !ud.foodActions) return;
+  const def = FOOD_MONSTER_DEFS[ud.foodMonsterKey];
+  if (!def) return;
+  const clipName = (def as any)[kind] as string;
+  const next = ud.foodActions[clipName];
+  if (!next) return;
+  const prev = ud.foodCurrent;
+  if (kind === 'idle' && prev === next) return;
+  next.reset();
+  next.enabled = true;
+  const clipDur = next.getClip ? next.getClip().duration : 0;
+  next.timeScale = (durationMs && durationMs > 0 && clipDur > 0)
+    ? Math.max(0.35, Math.min(2.5, clipDur / (durationMs / 1000)))
+    : 1;
+  if (kind === 'idle') {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+  } else {
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+  }
+  if (prev && prev !== next) next.crossFadeFrom(prev, 0.08, false);
+  next.play();
+  ud.foodCurrent = next;
+  if (kind !== 'idle' && kind !== 'death') {
+    const idle = ud.foodActions[def.idle];
+    const mixer = ud.foodMixer;
+    const onFinished = (e: any) => {
+      if (e.action !== next) return;
+      mixer.removeEventListener('finished', onFinished);
+      if (idle && ud.foodCurrent === next) {
+        idle.reset(); idle.enabled = true; idle.timeScale = 1;
+        idle.setLoop(THREE.LoopRepeat, Infinity);
+        idle.crossFadeFrom(next, 0.12, false); idle.play();
+        ud.foodCurrent = idle;
+      }
+    };
+    mixer.addEventListener('finished', onFinished);
+  }
+}
+
+/**
+ * 毎フレーム呼ぶ(updateCharacterPresentation から)。
+ * 既存の戦闘モーション(atkAnim / hitAnim / defeatAnim / victoryAnim)の
+ * 開始を検知して、素材のアニメーションを重ねる。数値・タイミングは変えない。
+ */
+function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.foodMixer) return;
+  const played = ud.foodPlayedFor || (ud.foodPlayedFor = {});
+  const trigger = (anim: any, kind: string) => {
+    if (!anim || typeof anim.start !== 'number') return;
+    if (played[kind] === anim.start) return;
+    played[kind] = anim.start;
+    playFoodMonsterClip(model, kind, typeof anim.duration === 'number' ? anim.duration : undefined);
+  };
+  trigger(ud.defeatAnim, 'death');
+  if (!ud.defeatAnim) {
+    trigger(ud.atkAnim, 'attack');
+    trigger(ud.hitAnim, 'hit');
+    if (ud.victoryAnim && played.joy !== ud.victoryAnim.start) {
+      played.joy = ud.victoryAnim.start;
+      playFoodMonsterClip(model, 'joy');
+    }
+  }
+  const last = (typeof ud.foodLastMs === 'number') ? ud.foodLastMs : elapsedMs;
+  ud.foodLastMs = elapsedMs;
+  const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
+  ud.foodMixer.update(dt);
+}
+
+/**
+ * ENEMY_TYPES の生成関数を素材モデルへ差し替える。
+ * 読み込みが間に合わない・失敗したときは元の手組み生成関数へ戻る。
+ * からあげ番長の進化形は同じ素材にオーラを足して差別化する。
+ */
+function installFoodMonsterModels(): void {
+  const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
+  types.forEach((t: any) => {
+    const swap = t && FOOD_MONSTER_BY_NAME[t.name];
+    if (!swap) return;
+    if (swap.build && typeof t.build === 'function' && !t.build.__foodMonster) {
+      const original = t.build;
+      const key = swap.build;
+      const wrapped = function (this: any, ...args: any[]) {
+        return buildFoodMonsterModel(key) || original.apply(this, args);
+      };
+      (wrapped as any).__foodMonster = key;
+      t.build = wrapped;
+    }
+    if (swap.evolvedBuild && typeof t.evolvedBuild === 'function' && !t.evolvedBuild.__foodMonster) {
+      const original = t.evolvedBuild;
+      const key = swap.evolvedBuild;
+      const wrapped = function (this: any, ...args: any[]) {
+        const model = buildFoodMonsterModel(key);
+        if (!model) return original.apply(this, args);
+        if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
+        return model;
+      };
+      (wrapped as any).__foodMonster = key;
+      t.evolvedBuild = wrapped;
+    }
+  });
+}
+
+(window as any).FOOD_MONSTER_DEFS = FOOD_MONSTER_DEFS;
+(window as any).FOOD_MONSTER_BY_NAME = FOOD_MONSTER_BY_NAME;
+(window as any).loadFoodMonsterAsset = loadFoodMonsterAsset;
+(window as any).buildFoodMonsterModel = buildFoodMonsterModel;
+(window as any).playFoodMonsterClip = playFoodMonsterClip;
+(window as any).updateFoodMonsterMixer = updateFoodMonsterMixer;
+(window as any).installFoodMonsterModels = installFoodMonsterModels;
+installFoodMonsterModels();

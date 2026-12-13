@@ -1163,9 +1163,8 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
 
 /**
  * @param {{ hatless?: boolean; muscular?: boolean }} [opts]
- *        hatless=true で麦わら帽子を省略する
- *        (2026/09/03 追加: 仲間加入後に頭スロットへ装備すると、attachEquipmentVisuals側の
- *        帽子と二重表示になるバグの対策)
+ *        hatless は旧呼び出し互換のため受け取るだけで、麦わら帽子は省略しない
+ *        (2026/12/13 変更: タケオは装備しても見た目に反映しないため)
  *        muscular=true でムキムキ版にする (2026/12/03 追加: ログインボーナスの
  *        ポートレート用。腕・胴体を太くし、はっぴを白いタンクトップ風に変える)
  */
@@ -1317,9 +1316,7 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   mouth.rotation.x = Math.PI;
   headGroup.add(mouth);
 
-  // 麦わら帽子 (2026/12/13 修正: 頭装備で帽子を外すと丸い地肌頭になってタケオらしくないため、
-  // hatless指定でも麦わら帽子は残し、装備の帽子はその上に重ねて載せる。attachEquipmentVisuals側が
-  // userData.equipSignatureHead を見て載せる位置を決める)
+  // 麦わら帽子 (タケオのもともとの姿。hatless指定でも残し、装備の帽子も重ねない)
   {
     const signatureHat = new THREE.Group();
     signatureHat.userData.isSignatureHeadwear = true;
@@ -1390,19 +1387,17 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   g.userData.weaponMesh = rodGroup;
   g.userData.weaponKind = 'fishingRod';
   g.userData.isMuscularTakeo = muscular; // 2026/12/03 追加: ムキムキ版の目印(ログインボーナスのポートレート用)
-  // 2026/12/13 追加: 頭装備は麦わら帽子の上に少し傾けて重ねる(帽子自体は特徴として残す)。
-  // 釣り竿は頭アンカーの推定から外す(回転した竿の箱が頭より高く・横にずれて兜が浮く原因だった)
+  // 2026/12/13 追加: タケオは装備しても見た目に反映しない。
+  // 麦わら帽子と釣り竿を含むもともとの姿のままにする(数値と効果は不変)。
+  g.userData.equipmentVisualsDisabled = true;
+  // 釣り竿は頭アンカーの推定から外す(回転した竿の箱が頭より高く・横にずれるため)
   for (const o of rodGroup.children) o.userData.equipAnchorIgnore = true; rodGroup.userData.equipAnchorIgnore = true;
-  g.userData.equipSignatureHead = { x: 0, y: 2.0, z: 0, scale: 0.85, tiltZ: -0.1 };
 
   // まばたきヘルパー
   g.userData.setBlink = (blink: boolean) => {
     openEyesGroup.visible  = !blink;
     blinkEyesGroup.visible = blink;
   };
-
-  // 装備レベルによる色変え対象
-  g.userData.equipTintMaterials = { main: vest };
 
   return g;
 }
@@ -1790,7 +1785,7 @@ function buildSweetPotatoNPC() {
   mouth.rotation.x = 0.18;
   headGroup.add(mouth);
 
-  // 装飾は葉とリボンの2つだけ。頭装備はこれらを残して脇に傾けて載せる
+  // 装飾は葉とリボンの2つだけ。装備してもこの姿のままにする
   const signatureHead = new THREE.Group();
   signatureHead.userData.isSignatureHeadwear = true;
   headGroup.add(signatureHead);
@@ -1849,7 +1844,9 @@ function buildSweetPotatoNPC() {
   g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
   for (const o of signatureHead.children) o.userData.isSignatureHeadwear = true; signatureHead.userData.isSignatureHeadwear = true;
-  g.userData.equipSignatureHead = { x: 0.3, y: 1.37, z: 0.02, scale: 0.75, tiltZ: -0.24 };
+  // 2026/12/13 追加: スイートポテトは装備しても見た目に反映しない。
+  // 葉とリボンを含むもともとの姿のままにする(数値と効果は不変)。
+  g.userData.equipmentVisualsDisabled = true;
 
   // まばたきヘルパー
   g.userData.setBlink = (blink: boolean) => {

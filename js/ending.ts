@@ -39,6 +39,7 @@ const ENDING_ASSET_CREDITS: string[] = [
   'by Kenney (www.kenney.nl)',
   'CC0 1.0 Universal',
   '3D models by Quaternius (CC0)',
+  '3D models by Mint (CC0)',
   '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり',
   '"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0',
   'Three.js は MIT ライセンスです',

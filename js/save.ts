@@ -1132,7 +1132,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (!data.trainer && typeof TRAINER !== 'undefined') {
     // セーブにトレーナーが無ければ初期値に戻す(前のセーブの主人公が残らないようにする)
     Object.assign(TRAINER, {
-      name: 'あなた', appearance: 'short', gender: 'boy', skin: 'e', form: 'human', formColor: 0, color: 0x2f6fd0,
+      name: 'あなた', appearance: 'short', gender: 'boy', skin: 'd', form: 'human', formColor: 0, color: 0x2f6fd0,
       hp: 50, maxHp: 50, atk: 9, isTrainer: true, element: 'light',
       skillProfile: { role: 'attack', name: 'ゆうきの一撃', dmgMult: 1.3, mpCost: 8, effectElement: 'light', motion: 'slash', desc: 'てき1体に 光のこうげき' },
       level: 1, exp: 0, rarity: 1,

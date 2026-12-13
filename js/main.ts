@@ -2836,7 +2836,7 @@ if (btnTitleNew) {
       try {
         const cs = (window as any).CloudSave;
         return cs && typeof cs.isReady === 'function' && cs.isReady()
-          ? '\nサーバーの記録も、新しい冒険の記録に変わります。'
+          ? '\n保存された続きも、新しい冒険の記録に変わります。'
           : '';
       } catch (err) { return ''; }
     })();
@@ -2848,7 +2848,21 @@ if (btnTitleNew) {
       noLabel:  'やめる',
       initialFocus: 'no',
       keyboardFollowsFocus: true,
-      onYes: () => startNewGameConfirmed(),
+      // 2026/12/13 ユーザー要望: うっかり消さないよう、確認をもう1回はさむ。
+      // 2回とも「はじめから」を選んで初めて旧セーブを消して選択画面へ進む。
+      onYes: () => {
+        openConfirmDialog({
+          message: progress
+            ? `本当に消しますか？\n今の記録（${progress}）は、元に戻せません。`
+            : '本当に消しますか？\n今の記録は、元に戻せません。',
+          yesLabel: '消してはじめから',
+          noLabel: 'やめる',
+          initialFocus: 'no',
+          keyboardFollowsFocus: true,
+          onYes: () => startNewGameConfirmed(),
+          onNo: () => { btnTitleNew.focus(); },
+        });
+      },
       onNo: () => { btnTitleNew.focus(); },
     });
   });

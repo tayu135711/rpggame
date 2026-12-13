@@ -162,7 +162,7 @@ skinIds.forEach(id => {
   assert(fs.existsSync(path.join(root, `images/models/blocky/Previews/character-${id}.png`)), `選択画面の絵 character-${id}.png がある`);
 });
 assert.strictEqual(context.sanitizeBlockySkin('j'), 'j', '正しい値はそのまま');
-['', 'z', 'ab', null, undefined, 5, 'E'].forEach(v => assert.strictEqual(context.sanitizeBlockySkin(v), 'e', `不正値 ${String(v)} は e になる`));
+['', 'z', 'ab', null, undefined, 5, 'E'].forEach(v => assert.strictEqual(context.sanitizeBlockySkin(v), 'd', `不正値 ${String(v)} は d になる`));
 
 // 絵の差し替え: 読み込み済みの絵があれば、作ったモデルの絵が差し替わり、ほかのモデル・元の絵は変わらない
 context.USE_BLOCKY_HERO = true;
@@ -173,7 +173,7 @@ const eHero = context.buildBlockyHeroModel({ fighter: { skin: 'e' } });
 const badHero = context.buildBlockyHeroModel({ fighter: { skin: 'zzz' } });
 assert.strictEqual(jHero.userData.blockySkin, 'j', 'モデルが見た目 j を覚えている');
 assert.strictEqual(eHero.userData.blockySkin, 'e', 'モデルが見た目 e を覚えている');
-assert.strictEqual(badHero.userData.blockySkin, 'e', '不正な見た目は e');
+assert.strictEqual(badHero.userData.blockySkin, 'd', '不正な見た目は d');
 
 // 部品ごとの絵: 頭=e、胴と両腕=j、両足=r
 context.__texR = new THREE.Texture();
@@ -254,7 +254,7 @@ assert.strictEqual(dressed.legs, T.legs[5], '足の装備(レア度5)で足が�
 const onlyBody = context.blockyOutfitParts({ skin: 'a', equips: { '服': { rarity: 1 } } });
 assert.strictEqual(onlyBody.legs, 'a', '足の装備が無ければ、足は選んだ見た目のまま');
 const odd = context.blockyOutfitParts({ skin: 'zzz', equips: { '服': { rarity: 9 }, '足': { rarity: 'x' } } });
-assert.strictEqual(`${odd.head}${odd.body}${odd.legs}`, 'eee', '不正な見た目・レア度は、既定の見た目に落ちる');
+assert.strictEqual(`${odd.head}${odd.body}${odd.legs}`, 'ddd', '不正な見た目・レア度は、既定の見た目に落ちる');
 // モデルを作ると、装備の服が貼られる(絵が読み込み済みのとき)
 context.__tex3 = new THREE.Texture(); context.__tex5 = new THREE.Texture();
 vm.runInContext(`blockySkinTextures['${T.body[3]}'] = __tex3; blockySkinTextures['${T.legs[5]}'] = __tex5;`, context);
@@ -342,7 +342,7 @@ assert.strictEqual(chefHero.getObjectByName('food-hero-chef-cap').visible, false
   const saveSrc = read('js/save.ts');
   assert(/skin: \/\^\[a-r\]\$\/\.test\(f\.skin/.test(saveSrc), 'セーブに見た目(skin)を書き出す');
   assert(/TRAINER\.skin = \/\^\[a-r\]\$\/\.test\(data\.trainer\.skin/.test(saveSrc), 'ロード時は不正値・旧セーブを e にして読む');
-  assert(read('js/party.ts').includes("skin: 'e',"), 'TRAINER の初期の見た目は e');
+  assert(read('js/party.ts').includes("skin: 'd',"), 'TRAINER の初期の見た目は d');
   const chooser = read('js/appearance-chooser.ts');
   assert(chooser.includes('function openBlockySkinChooser') && chooser.includes("window.isBlockyHeroEnabled() && Array.isArray(window.BLOCKY_SKINS)"), '3Dモデルが使えるときは18種類の選択画面になる(使えないときは従来の画面)');
   assert(read('css/style.css').includes('#appearance-options.skin-grid'), '18種類を並べるCSSがある');

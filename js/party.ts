@@ -185,7 +185,7 @@ const TRAINER: Fighter = {
   name: 'あなた',
   appearance: 'short',
   gender: 'boy',
-  skin: 'e',
+  skin: 'd',
   form: 'human',
   formColor: 0,
   color: 0x2f6fd0,

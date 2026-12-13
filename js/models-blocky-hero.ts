@@ -20,7 +20,7 @@ const BLOCKY_HERO_HEIGHT = 1.715;
 const USE_BLOCKY_HERO_DEFAULT = true;
 
 // 見た目(絵)の18種類。形は全員同じで、絵(Textures/texture-X.png)だけが違う。Previews/character-X.png は選択画面の小さな絵
-const BLOCKY_DEFAULT_SKIN = 'e';
+const BLOCKY_DEFAULT_SKIN = 'd'; // 2026/12/13 ユーザー要望: 既定は黄色いヒーロー
 const BLOCKY_SKINS: { id: string; label: string }[] = [
   { id: 'a', label: '力じまんの旅人' }, { id: 'b', label: '赤シャツの青年' }, { id: 'c', label: '緑Tシャツの人' },
   { id: 'd', label: '黄色いヒーロー' }, { id: 'e', label: '紫の冒険者' }, { id: 'f', label: '緑シャツの青年' },
@@ -32,15 +32,15 @@ const BLOCKY_SKINS: { id: string; label: string }[] = [
 /**
  * 主人公として選べる見た目 (2026/11/19 追加)。
  * 18種類は多すぎたので、選択画面に出すのは下の6種類だけにした(id を足し引きすれば増減できる)。
- *   e 紫の冒険者(初期) / d 黄色いヒーロー / a 力じまんの旅人 / m レンジャー / n はちまきの武闘家 / b 赤シャツの青年
+ *   d 黄色いヒーロー(初期) / e 紫の冒険者 / a 力じまんの旅人 / m レンジャー / n はちまきの武闘家 / b 赤シャツの青年
  * ★ BLOCKY_SKINS(18種類)はそのまま残す。理由:
  *   ・装備のレア度で変わる「服・足の見た目」に c / f / p / j / q / d の絵を使っている(BLOCKY_OUTFIT_BY_RARITY)
  *   ・選ばれなかった見た目は、村人などのNPCに再利用している(models-villagers.ts の VILLAGER_BLOCKY_SKINS)
  *   ・すでに別の見た目で遊んでいるセーブは、そのまま使い続けられる(sanitizeBlockySkin は a〜r を有効とする)
  */
-const BLOCKY_PLAYER_SKIN_IDS = ['e', 'd', 'a', 'm', 'n', 'b'];
+const BLOCKY_PLAYER_SKIN_IDS = ['d', 'e', 'a', 'm', 'n', 'b'];
 const BLOCKY_PLAYER_SKINS: { id: string; label: string }[] = BLOCKY_SKINS.filter((s) => BLOCKY_PLAYER_SKIN_IDS.indexOf(s.id) !== -1);
-/** 保存値・不正値を必ず有効な見た目にする(旧セーブ・壊れたセーブは紫の冒険者) */
+/** 保存値・不正値を必ず有効な見た目にする(旧セーブ・壊れたセーブは黄色いヒーロー) */
 function sanitizeBlockySkin(v: unknown): string {
   return (typeof v === 'string' && /^[a-r]$/.test(v)) ? v : BLOCKY_DEFAULT_SKIN;
 }

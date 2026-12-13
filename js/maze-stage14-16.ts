@@ -460,6 +460,14 @@ if (typeof window !== 'undefined') {
     iceCells: [...stage14IceCellKeys],
     kakigoriCell: stage14KakigoriCell,
     mistParticles: stage14MistParticles.length,
+    bossDist: stage14BossDist,
+    cellBand: (() => {
+      if (!playerRef || !stage14Dist || stage14BossDist <= 0) return null;
+      const c = Math.round(playerRef.position.x / CELL + (stage14Cols - 1) / 2);
+      const r = Math.round(playerRef.position.z / CELL + (stage14Rows - 1) / 2);
+      const d = stage14Dist[r] && stage14Dist[r][c];
+      return typeof d === 'number' ? { r, c, d, band: d / stage14BossDist } : null;
+    })(),
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
       ? chests.map((ch: any) => ch && ch.id) : [],
   });

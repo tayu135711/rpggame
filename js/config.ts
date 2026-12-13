@@ -2027,6 +2027,109 @@ function calcCritRateTotal(baseRate: number, skillRate: number, capRate?: number
   const cap = (typeof capRate === 'number') ? capRate : CRIT_RATE_CAP;
   return Math.max(0, Math.min(cap, (baseRate || 0) + (skillRate || 0)));
 }
+
+/**
+ * 「にげる」成功率 (2026/12/13 変更・レベル帯化、ユーザー指示)。
+ * 自分のレベルが相手より高いほど逃げやすく、低いほど逃げにくい形にする。
+ * 表示 (ボタンの説明・戦闘ログの「成功率：約○%」) と判定は、どちらも
+ * ここ calcFleeChance / calcBattleFleeChance の結果だけを使う。
+ *
+ * 基準の決め方:
+ * - 味方レベル: 主人公＋パーティの平均Lv (battle-ui.ts の
+ *   currentBattleFleeChance が集める。ゲストNPCは含めない)。
+ *   フィールドの敵Lvラベルの色分け (パーティ平均Lvとの比較) と同じ考え方。
+ * - 敵レベル: 敵の表示Lv (displayLevel。出現時にステージ基準
+ *   「1+5×(ステージ-1)」±15%で決まり、ボス級は+11、無限の島は階層Lv、
+ *   海上は海域の代表ステージ帯)。表示Lvが無い敵 (戦闘中の増援など) は
+ *   そのステージの基準Lv (calcCaptureLevel) を使う。
+ * - 複数敵: 敵ごとに成功率を計算し、一番低いもの (一番逃げにくい相手) を
+ *   採用する。全員から逃げる必要があるため。ねらっている敵を変えても
+ *   成功率は変わらない。
+ * - 敵ごとの逃走耐性 (fleeResistance) は従来どおり合成する
+ *   (耐性が高い種ほど逃げにくい)。耐性1以上は完全耐性で成功率0のまま
+ *   (ミミック等。ただしボス・トレーナー・イベント・アリーナ・協力・
+ *   ボスラッシュは従来どおり battleFleeBlocked でボタン自体が無効)。
+ *
+ * 数値: 同レベル・既定耐性0.35で従来どおり54.7%。
+ * レベル差1につき±3ポイント (1ステージ分の5Lv差で±15ポイント)。
+ * 上限は従来どおり88% (格下でも確実ではない)、下限は4%→10%に上げた
+ * (大きく格上でも逃げられる余地を残す。期待試行回数は下限で10回)。
+ * 旧式は敵レベルを最大HPから作っていたため、敵HP倍率
+ * (ENEMY_HP_MULT・ENEMY_STAGE_SCALE) が掛かる中盤以降は疑似レベルが
+ * 100を超えて成功率が常に下限4%に張り付いていた。表示Lvを基準に
+ * することで、推奨Lv帯では同レベル付近の成功率になる。
+ */
+const FLEE_CHANCE_BASE = 0.82;          // 耐性0・同レベルの成功率
+const FLEE_RESISTANCE_WEIGHT = 0.78;    // 逃走耐性1あたりの下げ幅
+const FLEE_DEFAULT_RESISTANCE = 0.35;   // fleeResistance 未設定の敵の既定耐性
+const FLEE_LEVEL_DIFF_RATE = 0.03;      // レベル差1あたりの増減 (3ポイント)
+const FLEE_CHANCE_MIN = 0.10;           // 下限 (完全耐性の0は除く)
+const FLEE_CHANCE_MAX = 0.88;           // 上限
+function calcFleeChance(partyLevel: number, enemyLevel: number, fleeResistance?: number): number {
+  const rawResistance = (typeof fleeResistance === 'number' && isFinite(fleeResistance))
+    ? fleeResistance : FLEE_DEFAULT_RESISTANCE;
+  // 完全耐性 (タケオ・ミミック等) は下限クランプせず成功率0 (従来どおり)
+  if (rawResistance >= 1) return 0;
+  const resistance = Math.max(0, Math.min(0.95, rawResistance));
+  const partyLv = (typeof partyLevel === 'number' && isFinite(partyLevel) && partyLevel > 0) ? partyLevel : 1;
+  const enemyLv = (typeof enemyLevel === 'number' && isFinite(enemyLevel) && enemyLevel > 0) ? enemyLevel : 1;
+  const chance = FLEE_CHANCE_BASE - resistance * FLEE_RESISTANCE_WEIGHT
+    + (partyLv - enemyLv) * FLEE_LEVEL_DIFF_RATE;
+  return Math.max(FLEE_CHANCE_MIN, Math.min(FLEE_CHANCE_MAX, chance));
+}
+/** 表示用の成功率% (判定と同じ calcFleeChance の結果を丸めるだけ) */
+function fleeChancePct(chance: number): number {
+  return Math.round(chance * 100 + 1e-9);
+}
+interface FleeEnemyLike {
+  hp?: number;
+  displayLevel?: number;
+  type?: { fleeResistance?: number } | null;
+}
+interface BattleFleeChance {
+  chance: number;       // 採用する成功率 (0〜1)
+  partyLevel: number;   // 味方の平均Lv
+  enemyLevel: number;   // 一番逃げにくい相手のLv
+  resistance: number;   // その相手の逃走耐性
+}
+/**
+ * 戦闘全体の逃走成功率。味方は平均Lv、敵は生存中の全員について
+ * calcFleeChance を計算し、一番低い成功率を採用する。
+ * fallbackEnemyLevel は表示Lvが無い敵に使うステージ基準Lv。
+ */
+function calcBattleFleeChance(
+  partyLevels: number[],
+  enemies: FleeEnemyLike[],
+  fallbackEnemyLevel?: number,
+): BattleFleeChance {
+  const levels = (Array.isArray(partyLevels) ? partyLevels : [])
+    .filter((lv) => typeof lv === 'number' && isFinite(lv) && lv > 0);
+  const partyLevel = levels.length > 0
+    ? levels.reduce((sum, lv) => sum + lv, 0) / levels.length : 1;
+  const fallbackLv = (typeof fallbackEnemyLevel === 'number' && isFinite(fallbackEnemyLevel) && fallbackEnemyLevel > 0)
+    ? fallbackEnemyLevel : 1;
+  const alive = (Array.isArray(enemies) ? enemies : [])
+    .filter((en) => en && (typeof en.hp !== 'number' || en.hp > 0));
+  if (alive.length === 0) {
+    return {
+      chance: calcFleeChance(partyLevel, fallbackLv),
+      partyLevel, enemyLevel: fallbackLv, resistance: FLEE_DEFAULT_RESISTANCE,
+    };
+  }
+  let hardest: BattleFleeChance | null = null;
+  for (const en of alive) {
+    const enemyLevel = (typeof en.displayLevel === 'number' && isFinite(en.displayLevel) && en.displayLevel > 0)
+      ? en.displayLevel : fallbackLv;
+    const resistance = (en.type && typeof en.type.fleeResistance === 'number')
+      ? en.type.fleeResistance : FLEE_DEFAULT_RESISTANCE;
+    const chance = calcFleeChance(partyLevel, enemyLevel, resistance);
+    if (!hardest || chance < hardest.chance) {
+      hardest = { chance, partyLevel, enemyLevel, resistance };
+    }
+  }
+  // alive が1体以上あるので hardest は必ず入っている
+  return hardest as BattleFleeChance;
+}
 interface SkillProcEntry {
   kind: 'main' | 'confuse' | 'anger' | 'glare' | 'poison' | 'crit' | 'bind' | 'sleep';
   label: string;
@@ -4119,6 +4222,9 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
 (window as any).CRIT_RATE_CAP = CRIT_RATE_CAP;
 (window as any).calcCritRateTotal = calcCritRateTotal;
+(window as any).calcFleeChance = calcFleeChance;
+(window as any).fleeChancePct = fleeChancePct;
+(window as any).calcBattleFleeChance = calcBattleFleeChance;
 (window as any).getSkillProcEntries = getSkillProcEntries;
 (window as any).formatSkillProcLabel = formatSkillProcLabel;
 (window as any).getUltimateProcEntries = getUltimateProcEntries;

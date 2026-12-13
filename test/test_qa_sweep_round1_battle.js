@@ -323,11 +323,18 @@ console.log('\n[12] 二重実行・連打のガード');
   // 2026/12/09 変更(オンライン戦闘統合): 協力ボス(en.isCoopBattle)も逃走不可に加わった。
   check('にげるはボスからはできない', /\(window as any\)\.battleFleeBlocked\(\)/.test(commandsSrc)
     && /function battleFleeBlocked\(\): boolean \{[\s\S]*?en\.isBoss \|\| en\.isCoopBattle \|\| en\.isGuardBoss \|\| en\.isTrainerFighter/.test(uiSrc)
-    && /btnRun\.disabled = !enabled \|\| battleFleeBlocked\(\);/.test(uiSrc));
+    && /const fleeBlocked = battleFleeBlocked\(\);/.test(uiSrc)
+    && /btnRun\.disabled = !enabled \|\| fleeBlocked;/.test(uiSrc));
   // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
-  // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。
-  check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0', /runChance = \(rawFleeResistance >= 1\)\s*\?\s*0\s*:\s*Math\.max\(0\.04, Math\.min\(0\.88, runChance\)\)/.test(commandsSrc));
-  check('逃走率は生の fleeResistance を見てから上限0.95に丸める', /const rawFleeResistance = \(e\.type && typeof e\.type\.fleeResistance === 'number'\) \? e\.type\.fleeResistance : 0\.35;/.test(commandsSrc));
+  // 下限クランプを適用せず成功率0にすること。
+  // 2026/12/13 追随(逃走のレベル帯化): 定義は config.ts の calcFleeChance へ移り、
+  // 下限は4%→10%になった。完全耐性の扱いは従来どおり。
+  check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0',
+    /if \(rawResistance >= 1\) return 0;/.test(configSrc)
+    && /Math\.max\(FLEE_CHANCE_MIN, Math\.min\(FLEE_CHANCE_MAX, chance\)\)/.test(configSrc));
+  check('逃走率は生の fleeResistance を見てから上限0.95に丸める',
+    /const resistance = Math\.max\(0, Math\.min\(0\.95, rawResistance\)\);/.test(configSrc)
+    && configSrc.includes('const FLEE_DEFAULT_RESISTANCE = 0.35;'));
   // 2026/12/08 変更(ユーザー決定): トレーナー戦も逃走不可にする(道中イベント戦・ボス戦と統一)。
   // 2026/12/04 の「任意の再戦コンテンツなので逃走可」は上書きされた。
   check('トレーナー戦は逃走不可の対象に含める', /isTrainerBattle/.test(sliceBetween(uiSrc, 'function battleFleeBlocked', 'function setActionButtons')));

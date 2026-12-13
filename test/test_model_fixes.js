@@ -616,7 +616,9 @@ console.log('--- 17) トレーナー ---');
     && spm.some((o) => spColor(o, 0xffc93c) && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius <= 0.04)
     && spm.some((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'TubeGeometry'));
   check('桜餅の双葉は大きい', spm.filter((o) => spColor(o, 0x7ede6a) && o.geometry.type === 'LatheGeometry').length === 2);
-  check('桜餅の下側は桜の葉スカートでくるまれている', spm.some((o) => spColor(o, 0x4c8a57) && o.geometry.type === 'BufferGeometry'));
+  check('桜餅の下側は大きな桜の葉3枚でくるまれている', spm.filter((o) => spColor(o, 0x4e7d58) && o.geometry.type === 'BufferGeometry').length === 3);
+  check('桜餅の葉に中央と斜めの葉脈がある', spm.filter((o) => spColor(o, 0x3f6b48) && o.geometry.type === 'TubeGeometry').length >= 27);
+  check('桜餅の腕は葉の外に出ている', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.52 && a.position.z >= 0.1));
   check('桜餅の双葉の間に桜のつぼみがある', spm.some((o) => spColor(o, 0xff8fab) && o.geometry.type === 'LatheGeometry'));
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
     .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));

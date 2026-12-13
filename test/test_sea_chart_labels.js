@@ -171,15 +171,42 @@ function layoutScenario({ cssW, revealedIds, visited, mapOwned, ship, extras }) 
 
 let scenarioCount = 0;
 let worst = [];
+// 2026/12/13 追加: 全パターン掃引は重い(単独で約24分)ため、子プロセス4つに分けて並列に回す。
+// 判定内容は同じで、全シナリオを漏れなく分担する。
+const SHARD = process.env.SEA_LABEL_SHARD ? process.env.SEA_LABEL_SHARD.split('/').map(Number) : null;
+let scenarioIndex = 0;
 // 重なり判定は vm 内でまとめて行う (往復を減らす)
 const sweep = (cssW, revealedIds, visited, mapOwned, ship) =>
   S(`__sweep(${cssW}, ${cssHFor(cssW)}, ${JSON.stringify(revealedIds)}, ${JSON.stringify(visited)}, ${mapOwned}, ${JSON.stringify(ship)})`);
-for (const cssW of [640, 844, 1280]) {
+if (!SHARD) {
+  // 子プロセスを並列に起動して掃引を分担させる (結果は一時ファイル経由)
+  const { execFileSync } = require('child_process');
+  const os = require('os');
+  const shardCount = Math.max(1, Math.min(4, os.cpus().length));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sea-label-'));
+  const cmds = [];
+  for (let i = 0; i < shardCount; i++) {
+    cmds.push(`SEA_LABEL_SHARD=${i}/${shardCount} "${process.execPath}" "${__filename}" > "${tmpDir}/shard${i}.log" 2>&1`);
+  }
+  execFileSync('sh', ['-c', cmds.join(' & ') + ' & wait']);
+  for (let i = 0; i < shardCount; i++) {
+    const out = fs.readFileSync(path.join(tmpDir, `shard${i}.log`), 'utf8');
+    const line = out.split('\n').find(l => l.startsWith('SHARD_RESULT '));
+    if (!line) throw new Error('shard ' + i + ' failed:\n' + out.slice(-2000));
+    const r = JSON.parse(line.slice('SHARD_RESULT '.length));
+    scenarioCount = r.scenarioCount;
+    worst.push(...r.worst);
+    if (r.badCount > r.worst.length) worst.push(`(ほか${r.badCount - r.worst.length}件)`);
+  }
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
+for (const cssW of SHARD ? [640, 844, 1280] : []) {
   for (const revealedIds of [[1], [1, 2], [1, 2, 3], [1, 2, 3, 4]]) {
     for (const visited of [allPorts, [1, 2], []]) {
       for (const mapOwned of [true, false]) {
         for (const ship of shipSpots) {
           scenarioCount++;
+          if (SHARD && (scenarioIndex++ % SHARD[1]) !== SHARD[0]) continue;
           const bad = sweep(cssW, revealedIds, visited, mapOwned, ship);
           const tag = `w${cssW} 開${revealedIds.join('')} 発見${visited.length} 地図${mapOwned ? '有' : '無'} 船(${ship.areaId},${ship.x},${ship.z})`;
           bad.forEach(b => worst.push(`${tag}: ${b}`));
@@ -187,6 +214,10 @@ for (const cssW of [640, 844, 1280]) {
       }
     }
   }
+}
+if (SHARD) {
+  console.log('SHARD_RESULT ' + JSON.stringify({ scenarioCount, worst: worst.slice(0, 12), badCount: worst.length }));
+  process.exit(0);
 }
 check(`全パターン (${scenarioCount}件) でラベルの重なりゼロ・パネル内`,
   worst.length === 0, worst.slice(0, 12).join('\n'));
@@ -280,7 +311,29 @@ check(`全パターン (${scenarioCount}件) でラベルの重なりゼロ・�
     })()`);
   const ALL_TREASURES = ['t1a', 't1b', 't2a', 't2b', 't3a', 't3b', 't4a', 't4b'];
   const scenarios = [];
-  for (const cssW of [640, 844, 1280]) {
+  if (!SHARD) {
+  // 子プロセスを並列に起動して掃引を分担させる (結果は一時ファイル経由)
+  const { execFileSync } = require('child_process');
+  const os = require('os');
+  const shardCount = Math.max(1, Math.min(4, os.cpus().length));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sea-label-'));
+  const cmds = [];
+  for (let i = 0; i < shardCount; i++) {
+    cmds.push(`SEA_LABEL_SHARD=${i}/${shardCount} "${process.execPath}" "${__filename}" > "${tmpDir}/shard${i}.log" 2>&1`);
+  }
+  execFileSync('sh', ['-c', cmds.join(' & ') + ' & wait']);
+  for (let i = 0; i < shardCount; i++) {
+    const out = fs.readFileSync(path.join(tmpDir, `shard${i}.log`), 'utf8');
+    const line = out.split('\n').find(l => l.startsWith('SHARD_RESULT '));
+    if (!line) throw new Error('shard ' + i + ' failed:\n' + out.slice(-2000));
+    const r = JSON.parse(line.slice('SHARD_RESULT '.length));
+    scenarioCount = r.scenarioCount;
+    worst.push(...r.worst);
+    if (r.badCount > r.worst.length) worst.push(`(ほか${r.badCount - r.worst.length}件)`);
+  }
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
+for (const cssW of SHARD ? [640, 844, 1280] : []) {
     // 実機スクリーンショットの状態: ステージ11解放・12未解放、海域1-3開封、港1-9発見、船は海域3
     scenarios.push({ tag: '実機状態', cssW, revealed: [1, 2, 3], visited: [1, 2, 3, 4, 5, 6, 7, 8, 9], unlockedMax: 11, maps: ['t1a', 't1b', 't2a', 't2b', 't3a'], collected: [], ship: { areaId: 3, x: 1985, z: 40 }, extras: false });
     scenarios.push({ tag: '実機状態・回収済み', cssW, revealed: [1, 2, 3], visited: [1, 2, 3, 4, 5, 6, 7, 8, 9], unlockedMax: 11, maps: ['t1a', 't1b', 't2a', 't2b', 't3a'], collected: ['t1a', 't2a'], ship: { areaId: 3, x: 1985, z: 40 }, extras: false });

@@ -1114,6 +1114,12 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if (e.defending) {
     badges.push({ label: 'ぼうぎょ中', description: 'このターンの受けるダメージを軽減', turns: null, kind: 'buff', icon: '🛡️' });
   }
+  // 2026/12/13 追加(終盤ボスのデバフ無効): 判定と同じ定義
+  // (config.ts の isDebuffImmuneBoss)で、効かないことが戦う前に分かるバッジを出す。
+  if (typeof window !== 'undefined' && typeof window['isDebuffImmuneBoss'] === 'function'
+      && window['isDebuffImmuneBoss'](e, typeof currentStageNo === 'number' ? currentStageNo : null)) {
+    badges.push({ label: 'デバフ無効', description: '能力ダウンと状態異常が効かない', turns: null, kind: 'buff', icon: '🛡️' });
+  }
   // 2026/12/02 追加(F): 足止め/ねむけ(bound)は次の行動ができないのにバッジにすら出ていなかったので出す。
   // 2026/12/12 修正(戦闘点検): 残り2回以上の足止めは「あと○」を出す (PvPバッジとそろえる)。
   if (e.bound) {
@@ -1132,7 +1138,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
     const isDown = (e.defBuffMult ?? 1) > 1;
-    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: '🛡️' });
+    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns > 90 ? null : e.defBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: '🛡️' });
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;
@@ -1149,8 +1155,12 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.counterStanceTurns || 0) > 0) {
     badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, kind: 'buff', icon: '↩️' });
   }
+  // 2026/12/13 追加: ストーンゴーレム第2形態の反撃もバッジで知らせる
+  if (e.type && e.type.name === 'ストーンゴーレム' && e.isPhase2 && (e.counterStanceTurns || 0) <= 0) {
+    badges.push({ label: '反撃', description: 'こうげきを受けると 反撃する', turns: null, kind: 'buff', icon: '↩️' });
+  }
   if ((e.coverTurns || 0) > 0) {
-    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける', turns: e.coverTurns, kind: 'buff', icon: '🛡️' });
+    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける（全体こうげきも全部集まる）', turns: e.coverTurns, kind: 'buff', icon: '🛡️' });
   }
   if (e.chargingSkill) {
     badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, kind: 'buff', icon: '💥' });
@@ -3760,7 +3770,7 @@ const BOSS_CLONE_MAX = 2;
 /**
  * 2026/12/03 追加(dw): ボス必殺技の「ため」抽選。ボスのターンの終わりに呼ぶ。
  * 必殺技は即時抽選ではなく、前ターンの終わりにためて次ターン確定で使う。
- * ため確率 = BOSS_ULTIMATE_CHANCE(0.15)。HP50%以下なら 0.2 (2026/12/13 確率標準B)。
+ * ため確率 = 序盤0.15(HP50%以下0.2)、中盤以降0.25(HP50%以下0.35)(2026/12/13)。
  * クールダウン中・すでにため済み・ボス級でない敵はためない。
  * ためが成功したら e.ultimateCharged を立て、ログと溜めの光で予告する。
  * 通常攻撃・属性とくぎ・のしかかりで終わったターンだけ呼ぶこと
@@ -3784,7 +3794,11 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
   if ((e.ultimateCooldown || 0) > 0) return;
   if (e.ultimateCharged) return;
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
-  const chargeChance = hpRatio <= 0.5 ? BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP : BOSS_ULTIMATE_CHANCE;
+  // 2026/12/13 変更(必殺頻度): 中盤以降(S6〜9・S12〜17)は25%/35%に上げる
+  // (config.ts の bossUltimateChargeChanceForStage。序盤・S11・メイン外は従来15%/20%)。
+  const chargeChance = (typeof window['bossUltimateChargeChanceForStage'] === 'function')
+    ? window['bossUltimateChargeChanceForStage'](typeof currentStageNo === 'number' ? currentStageNo : null, hpRatio <= 0.5)
+    : (hpRatio <= 0.5 ? BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP : BOSS_ULTIMATE_CHANCE);
   if (Math.random() < chargeChance) {
     e.ultimateCharged = true;
     log(isDragonBossEnemy(e)
@@ -4801,8 +4815,39 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     battleActionVariant = 'default';
   }
   if (typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
-  await wait(240); // 危険予兆を見せてから素早く攻撃へ移る
-  if (!battleState) return;
+  // 2026/12/13 追加(ボスの技モーションの溜め): ボス級の攻撃とくぎ・のしかかりは、
+  // 必殺技と同じ溜めの見せ方(光が集まる+大きくなる+震える+溜め音)を攻撃の前に
+  // 入れる。従来は危険予兆240msだけで即攻撃に入っていた。回復・補助・復活の
+  // 支援とくぎと通常攻撃、ザコのとくぎは従来どおり。数値・判定は変えない。
+  const bossSkillCharge = isBossGradeEnemy(e) && !isDragonBossEnemy(e)
+    && ((skill && skill.role === 'attack') || useBodySlam);
+  if (bossSkillCharge) {
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossChargeUp === 'function') window.SFX.bossChargeUp();
+    if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, enemyElement);
+    if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, enemyElement);
+    if (mesh) {
+      const chargeStart = battleNow();
+      mesh.userData.chargeScale = 1;
+      mesh.userData.chargeTremble = 1;
+      mesh.userData.chargeStart = chargeStart;
+      (function animateBossSkillCharge() {
+        if (!window.battleState || !mesh || mesh.userData.chargeStart !== chargeStart) {
+          if (mesh && mesh.userData.chargeStart === chargeStart) { mesh.userData.chargeScale = 1; mesh.userData.chargeTremble = 0; }
+          return;
+        }
+        const t = Math.min(1, (battleNow() - chargeStart) / 650);
+        const eased = 1 - Math.pow(1 - t, 2);
+        mesh.userData.chargeScale = 1 + 0.14 * eased;
+        if (t < 1) requestAnimationFrame(animateBossSkillCharge);
+      })();
+    }
+    await wait(650); // 溜めの間(必殺技の1050msより短く、通常とくぎの重さに合わせる)
+    if (mesh) { mesh.userData.chargeStart = 0; mesh.userData.chargeScale = 1; mesh.userData.chargeTremble = 0; }
+    if (!battleState) return;
+  } else {
+    await wait(240); // 危険予兆を見せてから素早く攻撃へ移る
+    if (!battleState) return;
+  }
   // 敵のとくぎも味方の必殺技と同じ「ため」の見せ方にする(顔のアップ)
   if (skill && typeof window.cineCut === 'function') {
     window.cineCut('face', { name: e.type.name, motion: 'bodyslam', element: enemyElement, caster: mesh, facing: 1, dur: 900 });
@@ -5541,6 +5586,19 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const sweepTargets = targets.filter((t: Fighter) => t.hp > 0).map((t: Fighter) => findModelFor(t)).filter(Boolean);
     window.spawnWeaponSweepFX(bossElement2, sweepTargets, weaponSweepMs, weaponStyle);
   }
+  // 2026/12/13 変更(かばう): 全体攻撃もかばう対象。かばう中の味方がいれば、
+  // 他の味方へのダメージはかばう軽減(coverMult、既定0.7)を掛けて
+  // かばう側1人に集まる(自分の分は通常どおり)。状態異常等の追加効果も
+  // かばう側だけに付く(下の survivors を絞る)。
+  const ultCoverer: Fighter | null = targets.find((t: Fighter) => (t.coverTurns || 0) > 0) || null;
+  let ultCoverPending = 0;
+  if (ultCoverer && targets.length > 1) {
+    log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(ultCoverer.name)} が みんなを かばった！</span>`);
+    const coverModel = findModelFor(ultCoverer);
+    if (coverModel && typeof (window as any).playCoverStepMotion === 'function') {
+      (window as any).playCoverStepMotion(coverModel, null);
+    }
+  }
   let enemyUltHitIndex = 0;
   for (const target of targets) {
     // 2026/12/09 追加(星5は最強格): 反撃で倒れたボスの必殺技は残りの味方へ当たらない
@@ -5557,9 +5615,14 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/12/08 修正(夜間監査): 判定を bodySlam からボス級判定へ寄せ、種族ごとの
     // ultimateMult(冷凍庫の番人=2.0)が未配線だったため総倍率として使う。
     if (canUseBossUltimate(e)) {
+      // 2026/12/13 変更(ボス攻撃力引き上げ): 必殺倍率はステージ帯で分ける
+      // (config.ts の bossUltimateDmgMultForStage。中盤1.8・終盤2.2・序盤と
+      // おにぎりロードは従来1.3)。種族ごとの ultimateMult は従来どおり優先。
       const ultDmgMult = (typeof (e.type as any).ultimateMult === 'number')
         ? (e.type as any).ultimateMult
-        : ((typeof window.BOSS_ULTIMATE_DMG_MULT === 'number') ? window.BOSS_ULTIMATE_DMG_MULT : 1.3);
+        : ((typeof (window as any).bossUltimateDmgMultForStage === 'function')
+          ? (window as any).bossUltimateDmgMultForStage(typeof currentStageNo === 'number' ? currentStageNo : null)
+          : ((typeof window.BOSS_ULTIMATE_DMG_MULT === 'number') ? window.BOSS_ULTIMATE_DMG_MULT : 1.3));
       dmg = Math.round(dmg * ultDmgMult);
     }
     if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
@@ -5578,6 +5641,13 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       dmg = Math.round(dmg * ((e.type.critMult as number) || 1.7));
     }
 
+    // 2026/12/13 追加(裏ボス必殺2000): ストーンゴーレムと飴の大龍だけ
+    // 味方全員に固定2000ダメージ(攻撃力・倍率・会心・覚醒は掛けない)。
+    // ぼうぎょ・防御バフ・かばう軽減は下の通常経路で効く。
+    if (typeof window['isHiddenBossUltimate'] === 'function' && window['isHiddenBossUltimate'](e)) {
+      dmg = (typeof window['HIDDEN_BOSS_ULTIMATE_DAMAGE'] === 'number') ? window['HIDDEN_BOSS_ULTIMATE_DAMAGE'] : 2000;
+      isCrit = false;
+    }
     if (isOnigiriUltimate) {
       dmg = Math.round(dmg * ((e.type.ultimateDmgMult as number) || 1.7));
       // 2026/12/03 追加: 巨大化したおにぎりロードの必殺技として、雨の演出も巨大版にする
@@ -5633,6 +5703,15 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       if (mitigatedByMedal > 0) window.skillLogMitigation(target.name, mitigatedByMedal, 'ハサミの勲章');
     }
 
+    // かばう: 他の味方の分はかばう側へ集める(この味方自身は無傷)
+    if (ultCoverer && target !== ultCoverer && ultCoverer.hp > 0) {
+      const coveredDmg = Math.max(1, Math.round(dmg * (ultCoverer.coverMult ?? 0.7)));
+      ultCoverPending += coveredDmg;
+      totalDmg += coveredDmg;
+      if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(e.type.name, ultCoverer.name, coveredDmg, { crit: false, skill: moveName });
+      await wait(isBreathUlt ? breathSweepMs : isWeaponUlt ? weaponSweepMs : 70);
+      continue;
+    }
     target.hp = Math.max(0, target.hp - dmg);
     totalDmg += dmg;
     // 2026/12/02 追加(技ログ): ボス必殺技は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
@@ -5670,7 +5749,23 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     return;
   }
 
-  const survivors = targets.filter(t => t.hp > 0);
+  // かばうで集めた分をかばう側へまとめて当てる
+  if (ultCoverer && ultCoverPending > 0 && ultCoverer.hp > 0) {
+    ultCoverer.hp = Math.max(0, ultCoverer.hp - ultCoverPending);
+    const coverModel2 = findModelFor(ultCoverer);
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(coverModel2, { element: bossElement2, big: true, sourceMesh: mesh });
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(ultCoverPending, true, false, 'ally', false, coverModel2, true, '', ultCoverer.name, ultCoverer.hp <= 0);
+    log(`${escapeHtml(ultCoverer.name)} は かばって ${ultCoverPending} ダメージを 受けた！`);
+    if (ultCoverer.hp <= 0) {
+      log(`${escapeHtml(ultCoverer.name)} は たおれた！`);
+      if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(coverModel2);
+    }
+    updateHpBar();
+    await wait(420);
+  }
+  const survivors = (ultCoverer && targets.length > 1)
+    ? targets.filter(t => t === ultCoverer && t.hp > 0)
+    : targets.filter(t => t.hp > 0);
   // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
   // 味方の必殺も同じ判定 (battle-commands.ts)。外れた相手には「きかなかった！」を出す。
   const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.5;

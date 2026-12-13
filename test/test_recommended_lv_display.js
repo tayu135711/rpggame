@@ -32,13 +32,13 @@ const overrides = {};
 for (const m of tableSrc.matchAll(/(\d+)\s*:\s*(\d+)/g)) overrides[Number(m[1])] = Number(m[2]);
 
 console.log('--- 上書き表 ---');
-check('上書きはステージ3・6・11・12・17だけ', JSON.stringify(Object.keys(overrides).map(Number).sort((a, b) => a - b)) === JSON.stringify([3, 6, 11, 12, 17]),
+check('上書きはステージ3・6・11・12・13・17だけ', JSON.stringify(Object.keys(overrides).map(Number).sort((a, b) => a - b)) === JSON.stringify([3, 6, 11, 12, 13, 17]),
   JSON.stringify(overrides));
 check('ステージ3は15', overrides[3] === 15);
 check('ステージ6は28', overrides[6] === 28);
 check('ステージ11は58 (2026/12/07 弱体化に合わせた推定)', overrides[11] === 58);
 // 2026/12/10: マロンライダー第2形態(復活100%)の追加で12は60、菌王の復活100%化で17は90
-check('ステージ12は60 (第2形態追加に合わせたシミュレーション値)', overrides[12] === 60);
+check('ステージ12は63・13は64 (2026/12/13 ボス攻撃力引き上げに合わせたシミュレーション値)', overrides[12] === 63 && overrides[13] === 64);
 check('ステージ17は90 (復活100%化に合わせたシミュレーション値)', overrides[17] === 90);
 
 console.log('--- getStageLevelInfo の組み込み ---');
@@ -51,7 +51,7 @@ check('上書き表は表示関数と window 公開以外で使われていな�
 check('推奨Lvは前のメインステージを下回らない(単調フロア)', config.includes('recommended = Math.max(recommended, STAGE_RECOMMENDED_LV_DISPLAY[prev] ?? prevBase)'));
 
 console.log('--- メイン17ステージの表示値 ---');
-const expectedMain = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 10: 46, 11: 58, 12: 60, 13: 61, 14: 66, 15: 71, 16: 76, 17: 90 }; // 12は第2形態追加で60、17は復活100%化で90 (2026/12/10)
+const expectedMain = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 10: 46, 11: 58, 12: 63, 13: 64, 14: 66, 15: 71, 16: 76, 17: 90 }; // 12は第2形態追加で60、17は復活100%化で90 (2026/12/10)
 let mainOk = true;
 let floorSoFar = 0;
 for (let no = 1; no <= 17; no++) {

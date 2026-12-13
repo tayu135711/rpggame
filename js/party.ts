@@ -1894,6 +1894,8 @@ function maybeApplyEquipDebuffOnHit(fighter: Fighter | null | undefined, enemy: 
   if (!fighter || !enemy || enemy.hp <= 0) return;
   getFighterEquipEffects(fighter).forEach(eff => {
     if (eff.effectId !== 'atkDownOnHit' || !eff.debuffMult) return;
+    // 2026/12/13 追加(終盤ボスのデバフ無効): 装備の攻撃時デバフも効かない
+    if (typeof (window as any).isDebuffImmuneTarget === 'function' && (window as any).isDebuffImmuneTarget(enemy)) return;
     if (Math.random() >= (eff.debuffChance || 0)) return;
     const before = enemy.atkDebuffMult || 1;
     if (eff.debuffMult >= before) return; // 既により強いデバフが付いている
@@ -1988,7 +1990,10 @@ window.maybeCounterStanceAttack = maybeCounterStanceAttack;
  */
 function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined): void {
   if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
-  if (((enemy as any).counterStanceTurns || 0) <= 0) return;
+  // 2026/12/13 追加: ストーンゴーレムは第2形態(岩盤の構え)から反撃を始める
+  // (1ラウンド1回、攻撃×0.7)。第1形態は反撃なし。第2形態は防御も上がる。
+  const golemCounter = !!(enemy.type && enemy.type.name === 'ストーンゴーレム' && (enemy as any).isPhase2);
+  if (!golemCounter && ((enemy as any).counterStanceTurns || 0) <= 0) return;
   if ((enemy as any).counterUsedThisRound) return;
   (enemy as any).counterUsedThisRound = true;
   let dmg = Math.max(1, Math.round(((enemy.type && enemy.type.atk) || 1) * ((enemy as any).counterMult ?? 0.7)));

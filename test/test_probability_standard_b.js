@@ -88,8 +88,8 @@ check('にらみ付与15%', band('glareChance', 0.15, 0.15));
 check('どく付与20〜25%', band('poisonChance', 0.20, 0.25));
 check('やけど付与18〜25%', band('burnChance', 0.18, 0.25));
 check('あんこの手裏剣は+10pt', config.includes('confuseBonus: 0.10,') && party.includes('confuseBonus: 0.10,'));
-check('ボス耐性の注記が表示に出る（ボスには半分）',
-  config.includes("bossHalf: true") && config.includes('（ボスには半分）')
+check('ボス耐性の注記が表示に出る（ボスには半分・終盤ボス無効）',
+  config.includes("bossHalf: true") && config.includes('（ボスには半分・終盤ボス無効）')
   && commands.includes('const bossResist = t.isBoss ? 0.5 : 1;'));
 
 // --- 必殺・ボス必殺のため ---

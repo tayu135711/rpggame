@@ -5246,15 +5246,21 @@ function addSafePropObstacles(candidates: PropObstacleCandidate[], keyPoints: Ma
 window.addSafePropObstacles = addSafePropObstacles;
 
 /**
- * ステージ1〜13の迷路装飾を、通行可能性を確認してから当たり判定へ登録する。
+ * 迷路装飾を、通行可能性を確認してから当たり判定へ登録する。
  * setupMazeFloorから遅延実行し、各ステージが敵・宝箱・ボス門を配置し終えた後に評価する。
+ * 2026/12/13 変更(宝箱と同じ系統の点検): 従来はステージ1〜13の探索中だけだったため、
+ * ステージ14以降・イベント・無限の島・ボスの間の松明と飾りが通り抜けられた。
+ * 到達可能性の確認機構(addSafePropObstacles)が詰みを守るため、全ステージ・
+ * ボスの間でも同じ確認を通して登録する。
  */
 function scheduleSafeStagePropObstacles(): void {
   const generation = mazeSceneGeneration;
   const stageNo = currentStageNo;
-  if (stageNo < 1 || stageNo > 13 || currentMapMode !== 'stage') return;
+  const mapMode = currentMapMode;
+  if (typeof stageNo !== 'number' || stageNo < 1) return;
+  if (mapMode !== 'stage' && mapMode !== 'bossArena') return;
   setTimeout(() => {
-    if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== 'stage') return;
+    if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== mapMode) return;
     const candidates: { x: number; z: number; r: number }[] = [];
     // 2026/12/11 修正(実機報告): 松明は torches 側に登録されるため、候補の走査に含める
     const torchList: any[] = (typeof torches !== 'undefined' && Array.isArray(torches)) ? torches : [];
@@ -5356,6 +5362,54 @@ const CHEST_RARITY_COLORS: Record<ChestRarity, { trim: number; wood: number; mar
   bossGold: { trim: 0xffd447, wood: 0xb87818, marker: 0xffb020, emissive: 0x4a2600, emissiveIntensity: 0.5 },
 };
 
+/**
+ * 宝箱の当たり判定 (2026/12/13 追加・実機指示): 宝箱を通り抜けられない形にする。
+ * 見た目は幅1.48×奥行き1.0。丸型障害物(obstacles)で半径0.62にすると、
+ * 主人公の半径0.5と合わせて中心まで1.12までしか近づけない。
+ * 開ける判定は中心距離1.4未満(main.ts)なので、正面・横どちらからでも
+ * 開けられる距離に立てる。開けたらメッシュが消えるため判定も外す
+ * (openChest)。飾り宝箱(ステージ1の空っぽ宝箱・101の船長の宝箱)は
+ * 開けても残るので判定も残す。
+ */
+const CHEST_OBSTACLE_R = 0.62;
+/**
+ * 置物の判定半径を、壁や他の丸障害物との間に細い隙間(通行幅0以上0.5未満)が
+ * できない大きさへ縮める (2026/12/13 追加)。隠し部屋の中央や家の隅の宝箱は
+ * 壁に近く、そのままの半径だと隙間の先のくぼみに入り込んで出られなくなる
+ * ポケットができる(test_flow_pockets / test_movement_invariant で確定)。
+ * 縮めるのは隙間が0.5以上になる分だけで、開けられる距離は保たれる。
+ */
+function fitPropObstacleRadius(x: number, z: number, r: number): number {
+  let fitted = r;
+  const walls = (typeof mazeWallColliders !== 'undefined' && Array.isArray(mazeWallColliders)) ? mazeWallColliders : [];
+  for (const w of walls) {
+    const dx = x - Math.max(w.minX, Math.min(x, w.maxX));
+    const dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
+    const passage = Math.hypot(dx, dz) - (fitted + 0.5) - 0.4;
+    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+  }
+  const others = (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) ? obstacles : [];
+  for (const o of others) {
+    const passage = Math.hypot(x - o.x, z - o.z) - (fitted + 0.5) - (o.r + 0.5);
+    if (passage >= 0 && passage < 0.5) fitted = Math.max(0.25, fitted - (0.5 - passage));
+  }
+  return fitted;
+}
+function addChestObstacle(x: number, z: number): any {
+  const obstacle = { x, z, r: fitPropObstacleRadius(x, z, CHEST_OBSTACLE_R) };
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push(obstacle);
+  return obstacle;
+}
+if (typeof window !== 'undefined') (window as any).addChestObstacle = addChestObstacle;
+function removeChestObstacle(chest: MazeChest): void {
+  if (!chest || !chest.obstacle) return;
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+    const idx = obstacles.indexOf(chest.obstacle);
+    if (idx >= 0) obstacles.splice(idx, 1);
+  }
+  chest.obstacle = undefined;
+}
+
 function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): boolean {
   // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
   // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
@@ -5392,7 +5446,7 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   marker.position.y = 1.8;
   mesh.add(marker);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
-  chests.push({ mesh, opened: false, isGolden: rarity === 'gold' || rarity === 'bossGold', rarity, isFirstClearReward, id, isMimic: false, isBossReward });
+  chests.push({ mesh, opened: false, isGolden: rarity === 'gold' || rarity === 'bossGold', rarity, isFirstClearReward, id, isMimic: false, isBossReward, obstacle: addChestObstacle(x, z) });
   return true;
 }
 
@@ -5415,7 +5469,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
   marker.position.y = 1.8;
   mesh.add(marker);
-  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isBossReward: false });
+  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
 }
 
 /**
@@ -5433,7 +5487,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5b75 }));
   marker.position.y = 1.8;
   mesh.add(marker);
-  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isSillyMimic: true, isBossReward: false });
+  chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isSillyMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
 }
 
 /* ---------------------------------------------------------
@@ -6429,6 +6483,9 @@ window.getBossShipPartDrop = getBossShipPartDrop;
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
+  // 2026/12/13 追加: 開けたら宝箱のメッシュが消える(ミミックは姿が変わる)ため、
+  // 当たり判定もここで外す。見えない壁を残さない。
+  removeChestObstacle(chest);
   const chestGeneration = mazeSceneGeneration;
   if (chest.isMimic) {
     if (chest.id) {
@@ -8011,6 +8068,9 @@ function spawnHealSpot(x: number, z: number): void {
   const mesh = (typeof window.buildHealSpring === 'function') ? window.buildHealSpring() : new THREE.Group();
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
+  // 2026/12/13 追加(宝箱と同じ系統の点検): 水盤(半径0.7)を通り抜けられない形にする。
+  // 発動判定は中心距離1.8未満なので、判定半径0.55+主人公0.5=1.05まで近づければ届く。
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) obstacles.push({ x, z, r: fitPropObstacleRadius(x, z, 0.55) });
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 

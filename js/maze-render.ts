@@ -108,6 +108,7 @@ interface MazeChest {
   isMimic: boolean;
   isSillyMimic?: boolean; // 2026/12/03 追加(db): あほなミミックの宝箱
   isBossReward: boolean;
+  obstacle?: any; // 2026/12/13 追加: 宝箱の当たり判定(obstacles の丸)。開けたら外す
 }
 
 interface MazeBossGate {

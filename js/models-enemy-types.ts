@@ -547,7 +547,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
     uncatchable: true, fleeResistance: 0.98, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
-    ultimateDesc: '3ターン目に必ずためて、味方全員に2000ダメージ＋50%の確率で やけど状態になる。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）',
+    ultimateDesc: '3ターン目に必ずためて、味方全員に2000ダメージ＋50%の確率で やけど状態になる。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。味方の攻撃とくぎをまねて返し、通常攻撃・ブレス・まねるはかばうを貫通する',
     speedBonus: 6 },
   // --- 裏ボス「ストーンゴーレム」(idx 82) 2026/12/13 ---
   // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる

@@ -59,7 +59,8 @@ function sim(kind, mode, trials = 600) {
         if (coverer) coverer.hp -= pending;
       } else {
         // 通常攻撃+とくぎ平均(全体ブレス等を均した近似)
-        const n = kind === 'dragon' ? 2 : 2;
+        const n = 2;
+        if (kind === 'dragon' && turn % 3 === 0) { const mt = targets[Math.floor(rand() * targets.length)]; if (mt) mt.hp -= 130; } // まねる近似
         for (let i = 0; i < n; i++) {
           const t2 = targets[Math.floor(rand() * targets.length)];
           if (t2) t2.hp -= Math.round(bossAtk() * 0.75 * 1.55 * (0.85 + rand() * 0.3) * (t2.defending ? 0.5 : 1));

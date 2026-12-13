@@ -2494,13 +2494,17 @@ function undoLastQueuedAction(): void {
   }
   activeFighter = lastFighter;
 
-  battlePresentationGuard('もどる時のモデル表示', () => {
+  try {
     if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
     if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(activeFighter!);
     if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
-  });
+  } catch (err) {
+    console.error('[battle] もどる時のモデル表示に失敗(進行は継続)', err);
+  }
   setActionButtons(true);
-  battlePresentationGuard('もどる時のコマンド表示', () => updateCommandUI());
+  try { updateCommandUI(); } catch (err) {
+    console.error('[battle] もどる時のコマンド表示に失敗(進行は継続)', err);
+  }
 }
 
 if (btnCmdBack) {

@@ -687,7 +687,7 @@ function setupStage12Room3() {
       showDialogueOnce('stage12-room3-intro', [
         { name: '', text: '道が、三つに分かれている……' },
         { name: 'タケオ', voice: 'takeo_123', text: '……あっちから、風というか……気配みたいなのが 流れてきてる気がする。' },
-        { name: 'あなた', text: 'あの人魂が飛んでる方、だよね？ たどってみよう。' },
+        { name: 'あなた', text: 'あの火の玉が飛んでる方、だよね？ たどってみよう。' },
       ]);
     }
   });
@@ -1030,6 +1030,11 @@ function setupStage12Room5() {
    正しい道は STAGE12_ROOM6_SEED のハッシュで決まる（決定的）。
    毎フレーム処理は要らない(扉はボスゲートの仕組みで開く)ので、
    updateStage12Room6* は作らない。
+   2026/12/13 追加(実機指摘「見えない扉みたいにしてもいいかも」):
+   回復スポットの行き止まりの蓋壁はひび割れた壁になっていて、壊すと
+   向こう側（仕切り壁と外周で囲まれた帯）が金の宝箱（★4上限）の
+   隠し部屋になる。手がかりは隠し部屋共通の3段階（音→ひび→Zで壊す）。
+   進行には必須ではない任意の隠し要素。
 --------------------------------------------------------- */
 const STAGE12_ROOM6_LANES = [-3.15, -1.05, 1.05, 3.15];
 let stage12Room6CorrectLane = 0;
@@ -1074,9 +1079,44 @@ function setupStage12Room6() {
     // 外れの3レーンは行き止まり(z=-1で蓋をする)
     const deadEndZ = -1;
     const wrongLanes = STAGE12_ROOM6_LANES.map((x, i) => ({ x, i })).filter(l => l.i !== stage12Room6CorrectLane);
+    // 外れルートの見返りはレーンの並び順に宝箱・回復スポット・敵。
+    // 回復スポットのレーンの蓋だけ、隠し扉（ひび割れた壁）にする。
+    const wrongRewards = ['chest', 'heal', 'enemy'] as const;
+    const healLane = wrongLanes[wrongRewards.indexOf('heal')];
     wrongLanes.forEach(l => {
+      if (healLane && l.x === healLane.x) return; // 隠し扉として後で置き換える
       addWallSegment(l.x, deadEndZ, 2.1, WALL_THICKNESS);
     });
+    if (healLane) {
+      // 蓋壁を一度建ててから、隠し扉の仕組みでひび割れた壁に置き換える。
+      // 向こう側は仕切り壁と外周で囲まれた帯で、そのまま隠し部屋になる。
+      addWallSegment(healLane.x, deadEndZ, 2.1, WALL_THICKNESS);
+      if (typeof spawnHiddenRoomCustom === 'function') {
+        spawnHiddenRoomCustom({
+          id: 'hidden-12-room6',
+          stageNo: 12,
+          floorIdx: 0,
+          kind: 'chest',
+          condition: 'direct',
+          wallX: healLane.x,
+          wallZ: deadEndZ,
+          axis: 'x',
+          dir: 'N',
+          roomX: healLane.x,
+          roomZ: -6.4,
+          existingWall: { cx: healLane.x, cz: deadEndZ, length: 2.1 },
+        });
+      }
+      // 隠し部屋の中の雰囲気づけ（発光きのこと人魂。壁越しに光が見えるのも手がかりになる）
+      [[healLane.x - 0.75, -3.4], [healLane.x + 0.75, -5.2]].forEach(([x, z]) => {
+        const hiddenMush = buildGlowMushroomClusterProp(0x6fc8a0);
+        hiddenMush.scale.set(0.8, 0.8, 0.8);
+        hiddenMush.position.set(x, 0, z);
+        scene.add(hiddenMush);
+        stageDecorations.push(hiddenMush);
+      });
+      spawnStage12Wisp(healLane.x, -4.4);
+    }
 
     player.position.set(0, 0, lenZ - 1.3);
     player.rotation.y = Math.PI;
@@ -1091,7 +1131,6 @@ function setupStage12Room6() {
     });
 
     // 外れルートの見返り(レーンの並び順に宝箱・回復スポット・敵を1つずつ)
-    const wrongRewards = ['chest', 'heal', 'enemy'] as const;
     wrongLanes.forEach((l, k) => {
       const kind = wrongRewards[k];
       if (kind === 'chest') spawnChest(l.x, deadEndZ + 1.4, false, 'stage12-room6-chest');
@@ -1128,7 +1167,7 @@ function setupStage12Room6() {
     if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
       showDialogueOnce('stage12-room6-intro', [
         { name: '', text: '道が、四つに分かれている……' },
-        { name: 'タケオ', voice: 'takeo_126', text: 'また分かれ道か。でも見て、人魂が飛んでる方があるよ。' },
+        { name: 'タケオ', voice: 'takeo_126', text: 'おっと、また分かれ道だな。あっち、火の玉が飛んでる方に行ってみようぜ。' },
         { name: 'あなた', text: '人魂の道をたどれば、ボスの間に着くはず。ほかの道にも何かあるかも。' },
       ]);
     }

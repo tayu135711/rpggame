@@ -1423,6 +1423,48 @@ function calcMaxMp(level: number): number {
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
 // 2026/12/09 変更: 島に戻るとHP・MPが全回復するようになった(openIslandOverlay)。
 // MPの消費リソースとしての性格は「1回の探索の中」での駆け引きとして残る。
+//
+// 2026/12/13 追加(ユーザー指示): とくぎの消費MPもレベル帯に合わせて増やす。
+// 最大MPだけがレベルで伸びると、後半はとくぎを何度でも打てて消費リソースの
+// 駆け引きが消えるため。10レベルを1帯とし、帯ごとに基礎コストへ +20% ずつ
+// 上乗せする (上限 ×3.0)。Lv1〜10 は従来どおり (×1.0) で、Lv11〜20 ×1.2 /
+// Lv21〜30 ×1.4 / Lv31〜40 ×1.6 / Lv41〜50 ×1.8 / Lv51〜60 ×2.0 /
+// Lv61〜70 ×2.2 / Lv71〜80 ×2.4 / Lv81〜90 ×2.6 / Lv91〜100 ×2.8。
+// シミュレーション (基礎コスト9・最大MP=calcMaxMp): 使用回数の目安は
+// Lv10 で約4.8回 → Lv30 約5.6回 → Lv56 約6.2回 → Lv90 約7.1回と、
+// 序盤は現行に近く、後半でも使えなくならない範囲に収まる
+// (変更前は Lv56 約12.4回・Lv90 約18.1回まで増えていた)。
+// 協力のMP回復 (毎ターン+6) に対しても、Lv56 の基礎コスト9の技 (消費18) は
+// 空から約3ターンで1回打てる水準で、開始時の満タンぶんと合わせて枯渇しない。
+// 表示 (とくぎパネル・選択リスト・説明) と判定 (消費・使用可否・協力/対戦/
+// アリーナのスナップショット) は、すべてこの定義を通した値だけを使う。
+// 技定義側の mpCost は「基礎コスト」として不変で、まねるは記録された技の
+// 消費量 (元の使用者のレベル帯で決まった値) をそのまま払う。
+const SKILL_MP_COST_BAND_STEP = 0.2; // 10レベル帯ごとの上乗せ率
+const SKILL_MP_COST_MAX_MULT  = 3.0; // 倍率の上限 (高レベル帯でも使えなくならないため)
+/** 使用者のレベル帯に応じた消費MP倍率 (Lv1〜10 は 1.0) */
+function skillMpCostMultForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const band = Math.floor((lv - 1) / 10);
+  return Math.min(SKILL_MP_COST_MAX_MULT, 1 + band * SKILL_MP_COST_BAND_STEP);
+}
+/** 基礎コストと使用者のレベルから実際の消費MPを決める (表示と判定の共通定義) */
+function skillMpCostForLevel(baseMpCost: number, level: number): number {
+  const base = Math.max(0, Math.round(Number(baseMpCost) || 0));
+  if (base <= 0) return 0;
+  return Math.max(1, Math.round(base * skillMpCostMultForLevel(level)));
+}
+/**
+ * 技定義のコピーにレベル帯の消費MPを反映して返す。
+ * 消費量が変わらない帯 (Lv1〜10・基礎コスト0) では元の定義をそのまま返す
+ * (ため攻撃の同一性チェック等、既存の参照の扱いを変えないため)。
+ */
+function withSkillMpCostForLevel<T extends { mpCost: number }>(skill: T | null | undefined, level: number): T | null {
+  if (!skill) return null;
+  const cost = skillMpCostForLevel(skill.mpCost, level);
+  if (cost === skill.mpCost) return skill;
+  return { ...skill, mpCost: cost };
+}
 
 /**
  * 属性ごとの「とくぎ」定義。
@@ -3953,6 +3995,9 @@ window.ALLY_SKILL_PROFILES = ALLY_SKILL_PROFILES;
 window.SKILL_MP_MAX = SKILL_MP_MAX;
 window.SKILL_MP_PER_LEVEL = SKILL_MP_PER_LEVEL;
 window.calcMaxMp = calcMaxMp;
+window.skillMpCostMultForLevel = skillMpCostMultForLevel;
+window.skillMpCostForLevel = skillMpCostForLevel;
+window.withSkillMpCostForLevel = withSkillMpCostForLevel;
 window.BGM_PATHS = BGM_PATHS;
 window.BOSS_BGM_BY_TYPE_IDX = BOSS_BGM_BY_TYPE_IDX;
 window.BATTLE_BGM_BY_STAGE = BATTLE_BGM_BY_STAGE;

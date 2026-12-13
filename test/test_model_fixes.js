@@ -616,9 +616,10 @@ console.log('--- 17) トレーナー ---');
   check('桜餅のほっぺは目の下外側で頭に埋まる楕円', spm.filter((o) => spColor(o, 0xff8fb3) && o.geometry.type === 'SphereGeometry' && approx(Math.abs(o.position.x), 0.27, 0.01) && o.position.y < 0.15 && o.position.z < 0.3).length === 2);
   check('桜餅の輪郭線は濃い紫でそろい、リボンだけ暖色の濃いめ', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 15
     && spm.filter((o) => o.userData && o.userData.characterOutline).every((o) => spColor(o, 0x6e2a5e) || spColor(o, 0x8a4a3a)));
-  check('桜餅の輪郭線の太さは設定値の3段階にそろう', (() => {
-    const widths = [...new Set(spm.filter((o) => o.userData && o.userData.outlineWidth).map((o) => o.userData.outlineWidth))].sort();
-    return widths.length === 2 && approx(widths[0], 0.010, 0.0001) && approx(widths[1], 0.014, 0.0001)
+  check('桜餅の輪郭線の太さは設定値にそろう(内側・外周・腕・リボン)', (() => {
+    const widths = [...new Set(spm.filter((o) => o.userData && o.userData.outlineWidth).map((o) => o.userData.outlineWidth))].sort((a, b) => a - b);
+    return widths.length === 4 && approx(widths[0], 0.010, 0.0001) && approx(widths[1], 0.014, 0.0001)
+      && approx(widths[2], 0.016, 0.0001) && approx(widths[3], 0.018, 0.0001)
       && typeof sp.userData.updateOutlineForDistance === 'function';
   })());
   check('桜餅の腕はA案(涙型1部品・体と同じ色)で体の側面の中ほどに付く', (() => {
@@ -647,9 +648,11 @@ console.log('--- 17) トレーナー ---');
     const tails = spm.filter((o) => o.userData && o.userData.isSakuramochiRibbonTail);
     return loops.length === 2 && loops.every((o) => spColor(o, 0xfff3d6) && Math.abs(o.position.x) <= 0.08
         && Math.abs(o.rotation.z) > 0.4)
-      && spm.some((o) => spColor(o, 0xeab676) && o.geometry.type === 'SphereGeometry' && o.userData.isSakuramochiRibbonKnot && !o.children.some((c) => c.userData && c.userData.characterOutline))
+      && spm.some((o) => spColor(o, 0xb96a34) && o.geometry.type === 'SphereGeometry' && o.userData.isSakuramochiRibbonKnot && !o.children.some((c) => c.userData && c.userData.characterOutline))
       && tails.length === 2 && tails.every((o) => spColor(o, 0xfff3d6) && o.geometry.type === 'SphereGeometry')
-      && Math.abs(tails[0].scale.y - tails[1].scale.y) > 0.2
+      && Math.abs(tails[0].scale.y - tails[1].scale.y) > 0.4
+      && tails.every((o) => o.scale.y >= 1.9)
+      && approx(loops[0].parent.scale.x, 1.3, 0.001)
       && sp.userData.ribbonVariant === 'cream';
   })());
   check('桜餅のリボン赤案も作れる', (() => {
@@ -705,8 +708,8 @@ console.log('--- 17) トレーナー ---');
     // 同じ角度の列(181点おき)での帯の高さを見る。縁の高さ自体は角度で変わる
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < pos.count; i += 181) { minY = Math.min(minY, pos.getY(i)); maxY = Math.max(maxY, pos.getY(i)); }
-    return contact.material.uniforms.shadowColor.value.getHex() === 0xe58cae
-      && contact.material.uniforms.shadowOpacity.value <= 0.22
+    return contact.material.uniforms.bandColor.value.getHex() === 0xe58cae
+      && contact.material.uniforms.bandOpacity.value <= 0.22
       && (maxY - minY) < 0.12;
   })());
   check('桜餅の顔は戦闘距離で目とハイライトが大きくなり、近距離で戻る', (() => {
@@ -718,6 +721,55 @@ console.log('--- 17) トレーナー ---');
       && iris.material.color.r > 1 && iris.material.color.g < 1;
     sp.userData.updatePresentationForDistance(3.9);
     return farOk && approx(iris.scale.x, irisBase, 0.001) && approx(hl.scale.x, hlBase, 0.001);
+  })());
+  check('桜餅の腕は先が丸く垂れ下がり、左右非対称で根元に境界の影がある', (() => {
+    const arms = spm.filter((o) => o.userData && o.userData.isSakuramochiArm);
+    const rootShadows = spm.filter((o) => o.userData && o.userData.isSakuramochiArmRootShadow);
+    // 先端付近の半径が最大半径に近く、とがっていないこと
+    const tipFull = arms.every((o) => {
+      const pos = o.geometry.attributes.position;
+      let maxR = 0, tipR = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const r = Math.hypot(pos.getX(i), pos.getZ(i));
+        if (r > maxR) maxR = r;
+        if (pos.getY(i) < -0.1 && r > tipR) tipR = r;
+      }
+      return tipR > maxR * 0.8;
+    });
+    return arms.length === 2 && tipFull && rootShadows.length === 2
+      && Math.abs(sp.userData.armL.rotation.z) < 0.45
+      && Math.abs(sp.userData.armR.rotation.z) < 0.45
+      && Math.abs(Math.abs(sp.userData.armL.rotation.z) - Math.abs(sp.userData.armR.rotation.z)) > 0.03;
+  })());
+  check('桜餅のスカート上端に光の回り込み帯と正面中央の縦陰がある', (() => {
+    const light = spm.find((o) => o.userData && o.userData.isSakuramochiSkirtLight);
+    if (!light) return false;
+    const pos = sp.userData.head.geometry.attributes.position;
+    const col = sp.userData.head.geometry.attributes.color;
+    let centerSum = 0, centerN = 0, sideSum = 0, sideN = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < 0.45 || y > 0.65) continue;
+      if (Math.abs(pos.getX(i)) < 0.05 && pos.getZ(i) > 0.4) { centerSum += col.getX(i); centerN++; }
+      if (pos.getX(i) > 0.45 && Math.abs(pos.getZ(i)) < 0.1) { sideSum += col.getX(i); sideN++; }
+    }
+    return centerN > 0 && sideN > 0 && (centerSum / centerN) < (sideSum / sideN);
+  })());
+  check('桜餅の輪郭距離補正は腕・スカート・リボンまで含み近距離で戻る', (() => {
+    const entries = sp.userData.qualityOutlines || [];
+    const skirt = entries.find((o) => o.kind === 'skirt');
+    const ribbonEntry = entries.find((o) => approx(o.width, 0.018, 0.0001));
+    const armEntry = entries.find((o) => approx(o.width, 0.016, 0.0001));
+    if (!skirt || !ribbonEntry || !armEntry) return false;
+    sp.userData.updatePresentationForDistance(3.9);
+    const near = [skirt.mesh.scale.x, ribbonEntry.mesh.scale.x, armEntry.mesh.scale.x];
+    sp.userData.updatePresentationForDistance(6.2);
+    const farOk = skirt.mesh.scale.x > near[0]
+      && ribbonEntry.mesh.scale.x > near[1] && armEntry.mesh.scale.x > near[2]
+      && (ribbonEntry.mesh.scale.x - 1) > (armEntry.mesh.scale.x - 1);
+    sp.userData.updatePresentationForDistance(3.9);
+    return farOk && approx(skirt.mesh.scale.x, near[0], 0.0001)
+      && approx(ribbonEntry.mesh.scale.x, near[1], 0.0001);
   })());
   check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
   check('桜餅の巾着は1.3倍で腰の横に付いている', !!(sp.userData.pochette

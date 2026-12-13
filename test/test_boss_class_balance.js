@@ -435,27 +435,26 @@ function scoreSpecies(t, coopMini) {
     sameTwice(run);
   }
 
-  // まねる: 直前の味方の技をまねて、まねた技のMPを消費する
+  // まねる: 一番遅く行動し、敵のターンの技をまねて、まねた技のMPを消費する
   {
     const run = () => {
       const flame = { id: 'flame', name: 'ほのお', element: 'fire', dmgMult: 1.5, critChance: 0, mpCost: 6, role: 'attack', targetMode: 'enemy' };
       const mimic = { id: 'mimic', name: 'まねる', element: 'dark', dmgMult: 0, critChance: 0, mpCost: 0, role: 'attack', targetMode: 'enemy', mimic: true };
       const s0 = state(
-        [fighter('caster', { spd: 20, skills: [flame] }), fighter('mimicker', { spd: 10, skills: [mimic] })],
-        [fighter('target', { spd: 1 })],
+        [fighter('mimicker', { spd: 99, skills: [mimic] })],
+        [fighter('caster', { spd: 1, skills: [flame] })],
       );
-      const r1 = resolve(s0,
-        [{ fighterIdx: 0, type: 'skill', skillId: 'flame', targetIdx: 0 }, { fighterIdx: 1, type: 'defend' }],
-        [{ fighterIdx: 0, type: 'defend' }],
+      // 同じラウンドで敵がほのおを使い、まねる(最速でも一番遅い)がそれを返す
+      const r = resolve(s0,
+        [{ fighterIdx: 0, type: 'skill', skillId: 'mimic', targetIdx: 0 }],
+        [{ fighterIdx: 0, type: 'skill', skillId: 'flame', targetIdx: 0 }],
         3131);
-      const r2 = resolve(r1.state,
-        [{ fighterIdx: 0, type: 'defend' }, { fighterIdx: 1, type: 'skill', skillId: 'mimic', targetIdx: 0 }],
-        [{ fighterIdx: 0, type: 'defend' }],
-        3132);
-      const dmg = r2.events.find((e) => e.type === 'damage' && e.moveName === 'ほのお');
-      assert.ok(dmg, 'まねるで直前の技が実行される');
-      assert.equal(r2.state.parent.fighters[1].mp, 44, 'まねた技のMPコスト分を消費する');
-      return r2;
+      const flameEvents = r.events.filter((e) => e.type === 'damage' && e.moveName === 'ほのお');
+      assert.equal(flameEvents.length, 2, 'まねるで敵の技が実行される');
+      assert.equal(flameEvents[0].side, 'child', '敵が先に行動する');
+      assert.equal(flameEvents[1].side, 'parent', 'まねるは一番遅く行動する');
+      assert.equal(r.state.parent.fighters[0].mp, 44, 'まねた技のMPコスト分を消費する');
+      return r;
     };
     sameTwice(run);
   }

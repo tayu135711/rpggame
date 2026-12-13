@@ -1595,7 +1595,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/11 変更(キャラ強さ調整): 挑発+反撃の構えに強化(カニマンのかばうと役割を分ける)。
   'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, counterTurns: 3, counterMult: 0.7, mpCost: 9, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン てきの こうげきを ひきつけ、うけた こうげきに 反撃する' },
   // 2026/12/11 変更(キャラ強さ調整): まねるに差し替え(妖精のまねっこ)。
-  'ぶどう妖精トリオ':   { role: 'attack', name: '妖精のまねっこ', mimic: true, mpCost: 0, effectElement: 'dark', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
+  'ぶどう妖精トリオ':   { role: 'attack', name: '妖精のまねっこ', mimic: true, mpCost: 0, effectElement: 'dark', motion: 'spin', desc: '一番おそく行動して、敵が使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
   // 2026/12/11 変更(キャラ強さ調整): かばう(全員型)に差し替え。挑発はパイナップル鎧武者が担う。
   'カニマン':           { role: 'buff', name: 'ハサミの盾', coverTurns: 2, coverMult: 0.7, mpCost: 9, effectElement: 'water', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる（かばった分は ダメージが へる）' },
@@ -1667,13 +1667,13 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '冷凍庫の番人':       { role: 'heal', name: '冷凍庫の恵み', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
   // 2026/12/13 変更(ユーザー指示): 捕獲できるボスにもう1体まねる。回復系ボス
   // (うに大王・冷凍庫の番人等)と重なっていたギョロリ大王をまねる役に差し替え。
-  'ギョロリ大王':       { role: 'attack', name: 'うらみのまねっこ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
+  'ギョロリ大王':       { role: 'attack', name: 'うらみのまねっこ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく行動して、敵が使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
   'カニ衛兵隊長・弐':   { role: 'heal', name: '衛兵の手当て', healPct: 0.36, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   '大あくびフランスパン将軍': { role: 'attack', name: '大あくびの大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。18%の確率で こんらんさせることもある' },
   '龍のひげ飴の精':     { role: 'attack', name: '龍のひげ飴・大渦', chargeMult: 1.8, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '1ターンためて、てき全員に 大ダメージ' },
   'バースデーケーキ王': { role: 'revive', name: 'バースデーリザレクト', revivePct: 0.7, target: 'single', targetKind: 'fainted', mpCost: 11, effectElement: 'light', motion: 'revive', desc: 'たおれた みかた1人を HP70%で復活させる' },
   'カビカビ船長':       { role: 'attack', name: 'カビ砲弾', dmgMult: 1.25, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, poisonChance: 0.22, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員に カビ砲弾。22%の確率で どくにすることもできる' },
-  '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
+  '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく行動して、敵が使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */

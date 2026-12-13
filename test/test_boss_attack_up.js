@@ -124,7 +124,8 @@ check((configAll.match(/colorIntensity: 0,/g) || []).length >= 2, 'ゴーレム�
 check(battleUi.includes('hiddenUltFired') && battleUi.includes('全体2000ダメージが来る'), '裏ボスは3ターン目に必ずためて必殺2000(かばう必須)');
 check(read('js/models-enemy-types.ts').includes('かばうで1人に集めないと全滅級'), '必殺説明にかばう必須と明記');
 check(battleUi.includes('まねて返した') && battleUi.includes('lastAllySkill'), 'ドラゴンが味方の技をまねて返す');
-check(battleUi.includes('かばうを貫通する'), 'ドラゴンの攻撃はかばう貫通と表示・判定が一致');
+check(!battleUi.includes('かばうを貫通する'), 'かばうはドラゴンにも通用(貫通なし)');
+check(battleUi.includes('lastEnemySkill') && battleUi.includes('actLast'), 'まねるは一番遅く敵の技をまねる');
 check(read('js/config.ts').includes('うらみのまねっこ'), '捕獲できるボス(ギョロリ大王)にもまねる');
 
 if (failures > 0) { console.log(`\n${failures}件失敗`); process.exit(1); }

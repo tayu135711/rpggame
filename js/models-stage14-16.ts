@@ -181,25 +181,29 @@ function buildIceHeadachePrincess(opts: { ally?: boolean } = {}) {
   torso.castShadow = true;
   g.add(torso);
   const headY = y + 0.5;
+  // 2026/12/13 修正: 頭・ほっぺ・目・王冠を headGroup にまとめる。別々の部品だと
+  // 戦闘モーションで頭だけが振れて目や王冠が取り残され、ずれて見えていた。
+  const headGroup = new THREE.Group();
+  headGroup.position.y = headY;
+  g.add(headGroup);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skinMat);
-  head.position.y = headY;
   head.castShadow = true;
-  g.add(head);
+  headGroup.add(head);
 
   // ほっぺ(冷たさで少し赤らんでいる)
   const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff9ab0, flatShading: true });
   [-0.13, 0.13].forEach(ex => {
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), cheekMat);
-    cheek.position.set(ex, headY - 0.03, 0.18);
-    g.add(cheek);
+    cheek.position.set(ex, -0.03, 0.18);
+    headGroup.add(cheek);
   });
 
   // 目(opts.ally: 野生時は鋭い氷色、なかま後は落ち着いた色)
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a2a : 0x2a8ac0 });
   [-0.09, 0.09].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
-    eye.position.set(ex, headY, 0.2);
-    g.add(eye);
+    eye.position.set(ex, 0, 0.2);
+    headGroup.add(eye);
   });
 
   // 氷の王冠(小さな氷柱を環状に並べる)
@@ -209,10 +213,12 @@ function buildIceHeadachePrincess(opts: { ally?: boolean } = {}) {
   for (let i = 0; i < 7; i++) {
     const spike = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 5), crownMat);
     const angle = (i / 7) * Math.PI * 2;
-    spike.position.set(Math.cos(angle) * 0.18, headY + 0.24, Math.sin(angle) * 0.18);
+    spike.position.set(Math.cos(angle) * 0.18, 0.24, Math.sin(angle) * 0.18);
     spike.castShadow = true;
-    g.add(spike);
+    headGroup.add(spike);
   }
+  (g as any).userData.headGroup = headGroup;
+  (g as any).userData.head = head;
 
   // マント代わりの氷柱(肩から垂れ下がる、崩れる演出の土台として後で使える)
   [-0.3, 0.3].forEach(ex => {

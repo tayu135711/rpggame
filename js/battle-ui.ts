@@ -3340,9 +3340,14 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
     // 専用強化技の習得案内
     if (skillEl) {
       if (entry.learnedSkill) {
+        // 2026/12/13 追加(ユーザー指示): 消費MPはレベル帯で増えるため、
+        // 習得案内も実際の消費量 (config.ts の共通定義) で出す。
+        const learnedMpCost = (typeof window.skillMpCostForLevel === 'function')
+          ? window.skillMpCostForLevel(entry.learnedSkill.mpCost, entry.fighter.level || 1)
+          : entry.learnedSkill.mpCost;
         skillEl.innerHTML = `
           <div class="skill-title">専用とくぎ習得！「${entry.learnedSkill.name}」</div>
-          <div>${entry.learnedSkill.desc || ''} (消費MP: ${entry.learnedSkill.mpCost})</div>
+          <div>${entry.learnedSkill.desc || ''} (消費MP: ${learnedMpCost})</div>
         `;
         skillEl.style.display = 'block';
       } else {

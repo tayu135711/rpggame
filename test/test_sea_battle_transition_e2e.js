@@ -260,7 +260,7 @@ function sampleNow() {
       const m = document.getElementById('appearance-modal');
       return !!m && m.classList.contains('show');
     }, 20000);
-    click('#btn-appearance-start');
+    { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
     await waitFor('島に着く', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
     await drainDialogues(30000);
     check('新規開始から島に到着する', true);

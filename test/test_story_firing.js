@@ -111,7 +111,7 @@ const flag = (k) => ev(`!!(typeof storyFlags !== 'undefined' && storyFlags['${k}
   document.getElementById('btn-title-new').click();
   await sleep(500);
   const apBtn = document.getElementById('btn-appearance-start');
-  if (apBtn) apBtn.click();
+  { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } if (apBtn) apBtn.click();
   for (let i = 0; i < 200; i++) {
     if (ev(`typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`)) break;
     await sleep(300);

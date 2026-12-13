@@ -595,14 +595,19 @@ console.log('--- 17) トレーナー ---');
   check('肩ひもが2本あり、胴体の前面にある', straps.length === 2 && straps.every((o) => approx(o.position.z, 0.39) && approx(o.rotation.x, -0.15, 0.01)));
   const sp = ctx.buildSweetPotatoNPC();
   const spm = meshes(sp);
-  check('スイートポテトのポケットが前掛けの前面の外にある', near(spm, 0, 0.34, 0.17).length === 1);
+  check('スイートポテトのポケットが前掛けの前面の外にある', near(spm, 0, 0.31, 0.2).length === 1);
   // 焼き芋刷新: 割れ目の中身・バター・湯気・中身色の手足がある
   const spColor = (o, hex) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === hex;
   check('スイートポテトの頭頂に割れ目の中身(黄色)がある', spm.some((o) => spColor(o, 0xffd76a) && approx(o.position.y, 0.8, 0.03) && approx(o.position.x, 0, 0.03)));
   check('スイートポテトの割れ目にバターが載っている', spm.some((o) => o.geometry.type === 'BoxGeometry' && spColor(o, 0xfff3b0) && o.position.y > 0.85));
   check('スイートポテトの湯気が3つある', spm.filter((o) => o.material && o.material.transparent && o.material.opacity === 0.55).length === 3);
   check('スイートポテトの皮は紫茶色', spm.some((o) => spColor(o, 0x7e466f)));
-  check('スイートポテトの目が2つあり正面にある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.17, 0.01) && o.position.z > 0.35).length >= 2);
+  check('スイートポテトの目が2つあり正面にある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.195, 0.01) && o.position.z > 0.35).length >= 2);
+  // 丸み・輪郭・エプロン・影の仕上げ (2026/12/13)
+  check('スイートポテトに輪郭線がある', spm.filter((o) => o.userData && o.userData.characterOutline).length >= 6);
+  check('スイートポテトの腕は丸い筒(球を伸ばした形)', [sp.userData.armL, sp.userData.armR].every((a) => a.geometry.type === 'SphereGeometry' && a.scale.y > 1.5));
+  check('スイートポテトの前掛けにピンクの縁取りがある', spm.filter((o) => spColor(o, 0xe8506a) && o.geometry.type === 'TorusGeometry').length >= 3);
+  check('スイートポテトの足元の影が濃い', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.4));
   check('スイートポテトのuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
 }
 

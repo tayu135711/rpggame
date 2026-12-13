@@ -1883,7 +1883,9 @@ const SAKURAMOCHI_MOTION = {
     squashY: 0.15, spreadXZ: 0.08, recoil: 0.16, leanBack: 0.14,
     wobbles: 2.6, armCover: 1.25, armInward: 0.30,
     sproutLag: 0.24, ribbonLag: 0.18, pouchSwing: 0.34, skirtFlare: 0.05,
-    expression: 'surprised', expressionTo: 0.55, expressionAfter: 'sad',
+    // 採点91点: 潰れると開き目が点になって読めないため、山では
+    // 閉じ線にして悲の眉・口と合わせ、収まってから悲の開き目に戻す
+    expression: 'sad', closedFrom: 0.08, closedTo: 0.72,
   },
   // 防御: 葉スカートを広げて低く構え、腕を体の前でそろえ、
   // 蕾は少し閉じる向きに沈む
@@ -1903,7 +1905,11 @@ const SAKURAMOCHI_MOTION = {
   fx: {
     petalCount: 9, steamCount: 5, durationMs: 780,
     petalColors: [0xff8fab, 0xff6f9c, 0xffc2d4], steamColor: 0xfff6ea,
-    petalRadius: 0.08, steamRadius: 0.08, spread: 1.15, rise: 0.60,
+    petalRadius: 0.08, steamRadius: 0.08, spread: 1.15, rise: 0.34,
+    // 採点91点: 花びらが顔に重ならないよう、外側の低い軌道だけを通す。
+    // 顔(目 y約0.94)より下で広がり、正面側へは寄せない
+    petalStartRadius: 0.58, petalBaseY: 0.26, petalStepY: 0.07,
+    petalFrontOffset: 0.05, steamStartRadius: 0.5, steamBaseY: 0.3, steamRise: 0.4,
   },
 };
 
@@ -1934,7 +1940,7 @@ function sakuramochiMotionPose(kind: string, t: number, strikeOverride?: number)
     squashY: 0, spreadXZ: 0, sink: 0, hop: 0, lean: 0, tilt: 0,
     armRaise: 0, armSpread: 0, armPump: 0,
     headLag: 0, sproutLag: 0, ribbonLag: 0, pouchSwing: 0,
-    skirtFlare: 0, budBloom: 0, expression: 'normal',
+    skirtFlare: 0, budBloom: 0, expression: 'normal', closedEyes: false,
   };
   if (kind === 'attack') {
     const A = { ...SAKURAMOCHI_MOTION.attack, strike: (typeof strikeOverride === 'number' && strikeOverride > 0.1 && strikeOverride < 0.95) ? strikeOverride : SAKURAMOCHI_MOTION.attack.strike };
@@ -1983,7 +1989,8 @@ function sakuramochiMotionPose(kind: string, t: number, strikeOverride?: number)
     pose.ribbonLag = Math.sin(x * Math.PI * 3 - 1.4) * H.ribbonLag * env;
     pose.pouchSwing = Math.sin(x * Math.PI * 3.4 - 0.7) * H.pouchSwing * env;
     pose.skirtFlare = H.skirtFlare * env;
-    pose.expression = x <= H.expressionTo ? H.expression : H.expressionAfter;
+    pose.expression = H.expression;
+    pose.closedEyes = x >= H.closedFrom && x <= H.closedTo;
   } else if (kind === 'defend') {
     const D = SAKURAMOCHI_MOTION.defend;
     pose.squashY = -D.squashY * env;
@@ -2053,7 +2060,7 @@ function sakuramochiPartBases(mesh: any): any {
     headGroup: ud.headGroup, sproutGroup: ud.sproutGroup,
     bud: ud.budGroup, ribbonGroup: ud.ribbonGroup,
     pochette: ud.pochette, skirt: ud.skirtMesh,
-    skirtOutline: null, armL: ud.armL, armR: ud.armR,
+    skirtOutline: null, skirtVeins: ud.leafVeinGroup, armL: ud.armL, armR: ud.armR,
   };
   const bases: any = {};
   Object.keys(parts).forEach((key: string) => {
@@ -2085,6 +2092,11 @@ function resetSakuramochiParts(mesh: any): void {
     mesh.userData.setExpression('normal');
   }
   mesh.userData.sakuramochiExpressionActive = false;
+  if (mesh.userData.sakuramochiClosedEyesActive
+    && typeof mesh.userData.setBlink === 'function') {
+    mesh.userData.setBlink(false);
+  }
+  mesh.userData.sakuramochiClosedEyesActive = false;
 }
 
 /**
@@ -2140,12 +2152,22 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   const flare = 1 + (pose.skirtFlare || 0);
   set('skirt', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
   set('skirtOutline', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
+  // 葉脈もスカートと一緒に広げる。置いていくと広がった表面に埋まって
+  // 「ツルッとした緑の浮き輪」になる (採点91点の最大減点)
+  set('skirtVeins', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
   // 表情: 専用モーション中だけ切り替え、終わったら通常へ戻す
   if (pose.expression && typeof mesh.userData.setExpression === 'function') {
     if (mesh.userData.expression !== pose.expression) {
       mesh.userData.setExpression(pose.expression);
     }
     mesh.userData.sakuramochiExpressionActive = pose.expression !== 'normal';
+  }
+  if (typeof pose.closedEyes === 'boolean'
+    && typeof mesh.userData.setBlink === 'function') {
+    if (mesh.userData.sakuramochiClosedEyesActive !== pose.closedEyes) {
+      mesh.userData.setBlink(pose.closedEyes);
+    }
+    mesh.userData.sakuramochiClosedEyesActive = pose.closedEyes;
   }
 }
 window.applySakuramochiPartPose = applySakuramochiPartPose;
@@ -2171,7 +2193,7 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any): void {
       }));
     petal.scale.set(1, 0.45, 0.7);
     const angle = (i / F.petalCount) * Math.PI * 2;
-    petal.position.set(Math.cos(angle) * 0.35, 0.55 + (i % 3) * 0.09, Math.sin(angle) * 0.35 + 0.35);
+    petal.position.set(Math.cos(angle) * F.petalStartRadius, F.petalBaseY + (i % 3) * F.petalStepY, Math.sin(angle) * F.petalStartRadius + F.petalFrontOffset);
     group.add(petal);
     items.push({ node: petal, angle, kind: 'petal', phase: i * 0.8 });
   }
@@ -2182,7 +2204,7 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any): void {
         color: F.steamColor, transparent: true, opacity: 0.35, depthWrite: false,
       }));
     const angle = (i / F.steamCount) * Math.PI * 2 + 0.4;
-    puff.position.set(Math.cos(angle) * 0.45, 0.4 + (i % 2) * 0.1, Math.sin(angle) * 0.45 - 0.1);
+    puff.position.set(Math.cos(angle) * F.steamStartRadius, F.steamBaseY + (i % 2) * 0.08, Math.sin(angle) * F.steamStartRadius - 0.1);
     group.add(puff);
     items.push({ node: puff, angle, kind: 'steam', phase: i * 1.1 });
   }
@@ -2193,19 +2215,20 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any): void {
     const t = Math.min(1, (battleNow() - start) / F.durationMs);
     items.forEach((it: any) => {
       if (it.kind === 'petal') {
-        const r = 0.35 + t * F.spread;
+        const r = F.petalStartRadius + t * F.spread;
         it.node.position.x = Math.cos(it.angle + t * 1.8) * r;
-        it.node.position.z = Math.sin(it.angle + t * 1.8) * r * 0.8 + 0.35;
-        it.node.position.y = 0.55 + Math.sin(t * Math.PI) * F.rise
-          + Math.sin(t * Math.PI * 3 + it.phase) * 0.05;
+        it.node.position.z = Math.sin(it.angle + t * 1.8) * r * 0.8 + F.petalFrontOffset;
+        it.node.position.y = F.petalBaseY + (Math.round(it.phase / 0.8) % 3) * F.petalStepY
+          + Math.sin(t * Math.PI) * F.rise
+          + Math.sin(t * Math.PI * 3 + it.phase) * 0.04;
         it.node.rotation.z = t * 4 + it.phase;
         it.node.rotation.x = Math.sin(t * Math.PI * 2 + it.phase) * 0.8;
         it.node.material.opacity = 0.95 * (1 - t * t);
       } else {
-        const r = 0.45 + t * 0.35;
+        const r = F.steamStartRadius + t * 0.35;
         it.node.position.x = Math.cos(it.angle + t * 1.2) * r;
         it.node.position.z = Math.sin(it.angle + t * 1.2) * r * 0.8 - 0.1;
-        it.node.position.y = 0.4 + t * 0.6;
+        it.node.position.y = F.steamBaseY + t * F.steamRise;
         const grow = 0.7 + t * 1.1;
         it.node.scale.set(grow, grow * 0.8, grow);
         it.node.material.opacity = 0.35 * Math.sin(Math.min(1, t * 1.15) * Math.PI);

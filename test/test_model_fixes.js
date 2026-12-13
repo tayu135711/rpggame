@@ -810,13 +810,14 @@ console.log('--- 17) トレーナー ---');
     return farOk && approx(skirt.mesh.scale.x, near[0], 0.0001)
       && approx(ribbonEntry.mesh.scale.x, near[1], 0.0001);
   })());
-  check('桜餅の悲と怒は眉の傾きが逆で角度が18〜25度、目と頬でも差が付く', (() => {
+  check('桜餅の悲と怒は眉の傾きが逆で悲がより急、目と頬でも差が付く', (() => {
     const brows = spm.filter((o) => o.userData && o.userData.isSakuramochiBrow);
     const sadBrows = brows.filter((o) => o.userData.isSakuramochiBrow === 'sad');
     const angryBrows = brows.filter((o) => o.userData.isSakuramochiBrow === 'angry');
     if (sadBrows.length !== 2 || angryBrows.length !== 2) return false;
-    const angleOk = [...sadBrows, ...angryBrows].every((o) =>
-      o.userData.browAngleDeg >= 18 && o.userData.browAngleDeg <= 25);
+    const angleOk = angryBrows.every((o) =>
+      o.userData.browAngleDeg >= 18 && o.userData.browAngleDeg <= 25)
+      && sadBrows.every((o) => o.userData.browAngleDeg >= 28);
     const signOk = sadBrows.every((o) => o.userData.browSlopeSign === -1)
       && angryBrows.every((o) => o.userData.browSlopeSign === 1);
     const iris = spm.find((o) => o.userData && o.userData.isSakuramochiIris);
@@ -834,7 +835,7 @@ console.log('--- 17) トレーナー ---');
     sp.userData.setExpression('sad');
     const sadOk = tears.length === 2 && tears.every((o) => o.visible)
       && cheeks[0].material.opacity < normalBlush
-      && approx(iris.scale.y, normalIrisY, 0.001);
+      && iris.scale.y < normalIrisY && iris.scale.y > normalIrisY * 0.93;
     sp.userData.setExpression('surprised');
     const surprisedOk = iris.scale.y > normalIrisY * 1.04;
     sp.userData.setExpression('normal');
@@ -860,6 +861,14 @@ console.log('--- 17) トレーナー ---');
     sp.userData.updatePresentationForDistance(3.9);
     return midFactor >= 1.14 && battleFactor >= 1.3
       && approx(bodyEntry.mesh.scale.x, nearScale, 0.0001);
+  })());
+  check('桜餅の葉脈はグループ化されスカートと一緒に広げられる', (() => {
+    const veins = spm.filter((o) => o.userData && o.userData.isSakuramochiLeafVein);
+    return !!(sp.userData.leafVeinGroup
+      && sp.userData.sakuramochiParts
+      && sp.userData.sakuramochiParts.skirtVeins === sp.userData.leafVeinGroup
+      && veins.length >= 30
+      && veins.every((o) => o.parent === sp.userData.leafVeinGroup));
   })());
   check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
   check('桜餅の巾着は1.3倍で腰の横に付いている', !!(sp.userData.pochette

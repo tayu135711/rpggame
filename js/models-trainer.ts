@@ -1603,7 +1603,7 @@ const SAKURAMOCHI_QUALITY = {
   // ハイライトをやや大きくし、虹彩の色を濃くする (第2弾2)
   faceDistance: {
     referenceDistance: 3.9, fullDistance: 6.2,
-    maxEyeScale: 1.18, maxHighlightScale: 1.45,
+    maxEyeScale: 1.28, maxHighlightScale: 1.6,
     nearIrisTint: [1, 1, 1], farIrisTint: [1.22, 0.78, 1.12],
     nearHighlightOpacity: 0.94, farHighlightOpacity: 1,
   },
@@ -1629,11 +1629,11 @@ const SAKURAMOCHI_QUALITY = {
     skirtLight: { color: 0xffe0ec, opacity: 0.34, height: 0.13, lift: 0.016, startOffset: 0.035 },
     centerShade: { strength: 0.115, width: 0.2, topY: 0.82, bottomY: 0.34 },
   },
-  closedEye: { tube: 0.014, lashLength: 0.055 },
+  closedEye: { tube: 0.016, lashLength: 0.055 },
   // 目のハイライト (仕上げ調整1): 大は目の幅の約1/4で左上に完全に収め、
   // 小は反対側の下に小さく置く。左右で同じ形・大きさ・位置にそろえる
   eyeHighlight: {
-    largeRadius: 0.026, largeOffset: [-0.032, 0.04, 0.051],
+    largeRadius: 0.026, largeOffset: [-0.032, 0.032, 0.051],
     smallRadius: 0.011, smallOffset: [0.03, -0.048, 0.053],
   },
   // 表情差分 (仕上げ調整2): buildSweetPotatoNPC({ expression: 'joy' }) か
@@ -1646,8 +1646,12 @@ const SAKURAMOCHI_QUALITY = {
     // 悲と怒の差 (仕上げ調整2回目1): 眉の傾きは正負逆で絶対値22度、
     // 引きでも見分けられるよう眉を太く長くする
     browAngleDeg: 22, browHalfWidth: 0.075,
-    sad: { browYOffset: 0.01, mouthRadius: 0.032, blushOpacity: 0.4,
-      tearColor: 0xffd9e8, tearRadius: 0.03, tearOffset: [0.008, -0.068, 0.05] },
+    // 採点91点: 悲が怒り寄りに見えたため、悲だけ眉を長く急にして
+    // 内側を上げ、潤みを大きく濃くし、目をわずかに伏せる
+    sad: { browAngleDeg: 32, browHalfWidth: 0.09, browYOffset: 0.028,
+      mouthRadius: 0.03, mouthYOffset: -0.032, blushOpacity: 0.3, eyeScaleY: 0.96,
+      tearColor: 0xffe9f3, tearRadius: 0.038, tearOpacity: 0.95,
+      tearOffset: [0.008, -0.062, 0.052] },
     angry: { browYOffset: -0.014, mouthHalfWidth: 0.045, mouthHeight: 0.03,
       eyeScaleY: 0.92, lashScale: 1.45, lashTilt: 0.78 },
     surprised: { eyeScale: 1.07 },
@@ -1655,7 +1659,11 @@ const SAKURAMOCHI_QUALITY = {
   },
   // 葉スカートの縁 (仕上げ調整3): 凹凸は細かい周期で振幅を小さくし、
   // アップでも粗く見えないなめらかな波にする
-  skirtEdge: { teeth: 180, amplitude: 0.005, segments: 1080 },
+  skirtEdge: { teeth: 84, amplitude: 0.0032, segments: 840 },
+  // 葉脈 (採点91点): スカートが広がるとき葉脈も一緒に広げないと、
+  // スカート表面に埋まって消える。太さと浮かせ量も設定値にする
+  leafVein: { centerRadius: 0.011, branchRadius: 0.0065,
+    centerLift: 0.012, branchLift: 0.01 },
   // 蕾の根元 (仕上げ調整2回目2): 濃い緑の三角に見えた萼の円すいをやめ、
   // 淡い緑の丸い受け皿にして蕾の下に半分埋める。輪郭線も付けない
   bud: { calyxColor: 0x6fbf73, calyxRadius: 0.04, calyxScaleY: 0.55, calyxY: -0.048 },
@@ -1975,26 +1983,32 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // 葉脈 (正面・横・後ろとも、中央の1本から斜めに分かれる形にそろえる。
   // 横と後ろに短い斜め線だけを置くとひっかき傷に見えるため、どの向きでも
   // 中央の葉脈を起点にする)
+  // 葉脈はグループにまとめ、スカートが広がるとき一緒に広げる。
+  // 別々に置くと広がったスカート表面に埋まって消える (採点91点の最大減点)
+  const leafVeinGroup = new THREE.Group();
+  leafVeinGroup.userData.isSakuramochiLeafVeins = true;
+  g.add(leafVeinGroup);
   const veinTube = (pts: any[], radius: number) => {
     const vein = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, radius, 6, false), sakuraVein);
     vein.userData.skipCharacterPolish = true;
-    g.add(vein);
+    vein.userData.isSakuramochiLeafVein = true;
+    leafVeinGroup.add(vein);
   };
   [Math.PI / 2, 0, -Math.PI / 2, Math.PI].forEach((centerTh: number) => {
     const centerPts: any[] = [];
     for (let i = 0; i <= 12; i++) {
-      centerPts.push(sakuraLeafPoint(centerTh, 0.05 + 0.88 * (i / 12), 0.008, false));
+      centerPts.push(sakuraLeafPoint(centerTh, 0.05 + 0.88 * (i / 12), Q.leafVein.centerLift, false));
     }
-    veinTube(centerPts, 0.01);
+    veinTube(centerPts, Q.leafVein.centerRadius);
     [0.14, 0.32, 0.5, 0.66].forEach((v0: number) => {
       [-1, 1].forEach((side: number) => {
         const pts: any[] = [];
         for (let i = 0; i <= 8; i++) {
           const t = i / 8;
-          pts.push(sakuraLeafPoint(centerTh + side * 0.52 * Math.pow(t, 0.9), v0 + 0.28 * t, 0.006, false));
+          pts.push(sakuraLeafPoint(centerTh + side * 0.52 * Math.pow(t, 0.9), v0 + 0.28 * t, Q.leafVein.branchLift, false));
         }
-        veinTube(pts, 0.0055);
+        veinTube(pts, Q.leafVein.branchRadius);
       });
     });
   });
@@ -2253,7 +2267,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const tear = new THREE.Mesh(
       new THREE.SphereGeometry(Q.expression.sad.tearRadius, 20, 14),
       new THREE.MeshBasicMaterial({
-        color: Q.expression.sad.tearColor, transparent: true, opacity: 0.85, toneMapped: false,
+        color: Q.expression.sad.tearColor, transparent: true, opacity: Q.expression.sad.tearOpacity, toneMapped: false,
       }));
     tear.scale.set(1.4, 0.45, 0.3);
     tear.position.set(ex + Q.expression.sad.tearOffset[0]!,
@@ -2353,7 +2367,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const sad = new THREE.Group();
     const sadArc = new THREE.Mesh(
       new THREE.TorusGeometry(Q.expression.sad.mouthRadius, Q.expression.mouthTube, 10, 24, Math.PI), mouthMat);
-    sadArc.position.set(0, -0.022, 0);
+    sadArc.position.set(0, Q.expression.sad.mouthYOffset, 0);
     sad.add(sadArc);
     mouthGroups.sad = sad;
     const surprised = new THREE.Group();
@@ -2380,17 +2394,20 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       let pts: number[][] = [];
       let browYOffset = 0;
       // 悲と怒は眉の傾きの正負を逆にし、絶対値を設定値の角度にそろえる
-      const browDy = Q.expression.browHalfWidth
-        * Math.tan(Q.expression.browAngleDeg * Math.PI / 180);
+      const browHalfWidth = name === 'sad' ? Q.expression.sad.browHalfWidth
+        : Q.expression.browHalfWidth;
+      const browAngleDeg = name === 'sad' ? Q.expression.sad.browAngleDeg
+        : Q.expression.browAngleDeg;
+      const browDy = browHalfWidth * Math.tan(browAngleDeg * Math.PI / 180);
       if (name === 'joy') pts = [[-0.055, 0], [-0.02, 0.022], [0.02, 0.022], [0.055, 0]];
       if (name === 'angry') {
-        pts = [[side * -Q.expression.browHalfWidth, -browDy], [0, 0],
-          [side * Q.expression.browHalfWidth, browDy]];
+        pts = [[side * -browHalfWidth, -browDy], [0, 0],
+          [side * browHalfWidth, browDy]];
         browYOffset = Q.expression.angry.browYOffset;
       }
       if (name === 'sad') {
-        pts = [[side * -Q.expression.browHalfWidth, browDy], [0, 0],
-          [side * Q.expression.browHalfWidth, -browDy]];
+        pts = [[side * -browHalfWidth, browDy], [0, 0],
+          [side * browHalfWidth, -browDy]];
         browYOffset = Q.expression.sad.browYOffset;
       }
       if (name === 'surprised') pts = [[-0.055, 0.012], [0, 0.034], [0.055, 0.012]];
@@ -2402,7 +2419,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       // 内側から外側へ向かう傾き (怒は正、悲は負)。テストと確認用
       brow.userData.browSlopeSign = name === 'angry' ? 1 : name === 'sad' ? -1 : 0;
       brow.userData.browAngleDeg = (name === 'angry' || name === 'sad')
-        ? Q.expression.browAngleDeg : 0;
+        ? browAngleDeg : 0;
       browGroup.add(brow);
     });
     browGroup.visible = false;
@@ -2425,6 +2442,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     // 頬の赤みを弱める。驚は目を見開く (ハイライトが収まる範囲)
     eyeExprScaleX = expressionState === 'surprised' ? Q.expression.surprised.eyeScale : 1;
     eyeExprScaleY = expressionState === 'angry' ? Q.expression.angry.eyeScaleY
+      : expressionState === 'sad' ? Q.expression.sad.eyeScaleY
       : expressionState === 'surprised' ? Q.expression.surprised.eyeScale : 1;
     lashExprScale = expressionState === 'angry' ? Q.expression.angry.lashScale : 1;
     lashMeshes.forEach((lash: any) => {
@@ -2548,8 +2566,11 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     faceDistanceParts.forEach((part: any) => {
       const f = part.kind === 'highlight' ? highlightScale
         : part.kind === 'lash' ? eyeScale * lashExprScale : eyeScale;
-      part.mesh.position.copy(part.center)
-        .add(part.basePosition.clone().sub(part.center).multiplyScalar(eyeScale));
+      const offset = part.basePosition.clone().sub(part.center).multiplyScalar(eyeScale);
+      // 怒で目を細めたとき、ハイライトだけ虹彩の上に残らないよう
+      // 表情の目の潰れにも追従させる (採点91点)
+      if (part.kind === 'highlight') { offset.x *= eyeExprScaleX; offset.y *= eyeExprScaleY; }
+      part.mesh.position.copy(part.center).add(offset);
       part.mesh.scale.copy(part.baseScale).multiplyScalar(f);
       if (part.kind === 'eyeBall') {
         part.mesh.scale.x *= eyeExprScaleX;
@@ -2576,7 +2597,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // 基準変換はモーション側が初回に控えるので、ここでは参照だけを持つ。
   g.userData.isSakuramochi = true;
   g.userData.sakuramochiParts = {
-    body, skirt: sakuraLeafMesh, skirtOutline: sakuraLeafOutline,
+    body, skirt: sakuraLeafMesh, skirtOutline: sakuraLeafOutline, skirtVeins: leafVeinGroup,
     pochette, headGroup, sproutGroup, bud, ribbonGroup, armL, armR, legL, legR,
   };
   g.userData.headGroup = headGroup;
@@ -2584,6 +2605,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.userData.budGroup = bud;
   g.userData.ribbonGroup = ribbonGroup;
   g.userData.skirtMesh = sakuraLeafMesh;
+  g.userData.leafVeinGroup = leafVeinGroup;
   g.userData.pochette  = pochette;
   g.userData.armL      = armL;
   g.userData.armR      = armR;

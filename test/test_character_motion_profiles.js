@@ -693,13 +693,17 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('桜餅: 溜めで潰れて腕を引き、当たる瞬間に伸びて両腕を押し出す',
     windup.squashY < -0.05 && windup.armRaise < 0
     && strike.squashY > 0.08 && strike.armRaise > 0.8 && strike.expression === 'angry');
-  check('桜餅: 被弾は驚き→悲しみ、防御は怒り、勝利は喜びの表情',
-    sakuraPose('hit', 0.2).expression === 'surprised'
+  check('桜餅: 被弾は閉じ線＋悲しみ、防御は怒り、勝利は喜びの表情',
+    sakuraPose('hit', 0.2).expression === 'sad'
+    && sakuraPose('hit', 0.2).closedEyes === true
+    && sakuraPose('hit', 0.9).closedEyes === false
     && sakuraPose('hit', 0.8).expression === 'sad'
     && sakuraPose('defend', 0.5).expression === 'angry'
     && sakuraPose('victory', 0.5).expression === 'joy');
-  check('桜餅: 花びらと蒸気の粒は合計16個以内',
-    sakuraMotion.fx.petalCount + sakuraMotion.fx.steamCount <= 16);
+  check('桜餅: 花びらと蒸気の粒は合計16個以内で顔を避ける軌道',
+    sakuraMotion.fx.petalCount + sakuraMotion.fx.steamCount <= 16
+    && sakuraMotion.fx.petalStartRadius >= 0.55
+    && sakuraMotion.fx.petalBaseY + sakuraMotion.fx.rise < 0.75);
   check('桜餅: パーツは基準姿勢から計算し、終わりに戻す配線がある',
     fxSrc.includes('applySakuramochiPartPose(mesh, pose)')
     && fxSrc.includes('resetSakuramochiParts(mesh)')

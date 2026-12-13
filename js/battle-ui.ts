@@ -285,6 +285,13 @@ function bossDefeatCountForCapture(e: any): number {
       // そのステージをクリア済みなら「1回は倒した」として扱う (旧セーブ補い)
       if (n <= 0 && idx >= 36 && idx <= 38 && isStageCleared(9)) n = 1;
       if (n <= 0 && idx === 40 && isStageCleared(11)) n = 1;
+      // 2026/12/14 追加(裏ボス仲間化): 龍(idx81)・ゴーレム(idx82)はステージ
+      // クリアでは倒したことにならない(赤いゲートの先の任意の強敵)。
+      // 撃破記録が無い旧セーブは storyFlags の撃破フラグで補う。
+      if (n <= 0 && typeof storyFlags !== 'undefined' && storyFlags) {
+        if (idx === 82 && storyFlags.stoneGolemDefeated) n = 1;
+        if (idx === 81 && storyFlags.dragonKingDefeated) n = 1;
+      }
     }
   }
   return n;
@@ -306,6 +313,7 @@ function isBossSpeciesForCapture(e: any): boolean {
   }
   if (idx >= 36 && idx <= 38) return true;
   if (idx === 40) return true;
+  if (idx === 81 || idx === 82) return true; // 2026/12/14 追加: 裏ボス龍・ゴーレムもボスの種
   if (idx >= 0 && typeof STAGE_BOSS_TYPE_IDX !== 'undefined') {
     return Object.values(STAGE_BOSS_TYPE_IDX).includes(idx);
   }

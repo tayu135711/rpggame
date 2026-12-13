@@ -311,7 +311,7 @@ pressZAndUpdate();
 clickSortOption(1); // 新鮮なのに仕分け箱 = 間違い
 check('間違えると倉庫の専用敵が飛び出す',
 ev(`enemies.length`) === enemies0 + 1
-&& ev(`['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵'].includes(enemies[enemies.length - 1].type.name)`),
+&& ev(`['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵', 'ゆでたまごぼうや'].includes(enemies[enemies.length - 1].type.name)`),
 ev(`enemies.length? enemies[enemies.length - 1].type.name: 'なし'`));
 check('間違えるとコンボが切れる', ev(`warehouse102Rush.combo`) === 0);
 // 期限切れをスタンプで通す間違いは減点もある

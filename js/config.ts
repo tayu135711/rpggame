@@ -1674,6 +1674,13 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'バースデーケーキ王': { role: 'revive', name: 'バースデーリザレクト', revivePct: 0.7, target: 'single', targetKind: 'fainted', mpCost: 11, effectElement: 'light', motion: 'revive', desc: 'たおれた みかた1人を HP70%で復活させる' },
   'カビカビ船長':       { role: 'attack', name: 'カビ砲弾', dmgMult: 1.25, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, poisonChance: 0.22, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員に カビ砲弾。22%の確率で どくにすることもできる' },
   '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく行動して、敵が使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
+  // 2026/12/14 追加(仲間化): 裏ボス2体の第2のとくぎと、Mint新種4体の専用とくぎ。
+  '飴の大龍':           { role: 'attack', name: 'うねる飴の爪', dmgMult: 1.45, critChance: 0.15, mpCost: 12, effectElement: 'fire', motion: 'slash', burnChance: 0.2, burnTurns: 2, burnPct: 0.06, desc: '単体に 会心を狙う一撃。20%の確率で やけどさせることもある' },
+  'ストーンゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる。うけた こうげきに 反撃する' },
+  'ゆでたまごぼうや':     { role: 'heal', name: 'ぷりぷりエッグケア', healPct: 0.48, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  'チーズケーキの精':     { role: 'heal', name: 'とろけるチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
+  'バタークロワッサンぼうや': { role: 'buff', name: 'バターの香り号令', atkBuffMult: 1.28, spdBuffMult: 1.12, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくと すばやさを 3ターン上げる' },
+  'アボカドの精':         { role: 'buff', name: 'もりもりグリーンガード', defBuffMult: 0.72, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
@@ -2540,6 +2547,15 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'マカロンの精':           { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
   '冷凍庫の番人':           { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
   'シャーベットの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  // 2026/12/14 追加(仲間化): 飴の大龍は飴なので日持ちする。ストーンゴーレムは
+  // 石のため鮮度表に入れない(腐らない。ムキムキマンと同じ扱い)。
+  '飴の大龍':             { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  // Mint素材4点の新種。ゆで卵は消費期限型(卵兵は賞味期限型だが、ゆで卵は傷みやすい)、
+  // チーズケーキは生菓子で短め、クロワッサンはパンと同じ賞味期限型、アボカドは果物で短め。
+  'ゆでたまごぼうや':       { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  'チーズケーキの精':       { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'バタークロワッサンぼうや': { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'アボカドの精':           { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
 };
 
 /* ---------------------------------------------------------
@@ -3555,7 +3571,7 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
  * HP=そのステージのボスHP×2.2、こうげき=ボスこうげき×2.4 とする
  * (シミュレーションで適正パーティの勝率が低く、準備すれば勝てる水準に合わせた。
  * scripts/sim-nightmare-clown.mjs)。全体技「悪夢ジャグリング」を持つ。
- * 捕獲不可・図鑑には載らないため、図鑑の分母(65種)は変わらない。
+ * 捕獲不可・図鑑には載らないため、図鑑の分母(71種)は変わらない。
  * 逃走は可能で、逃げれば追跡が再開する。ゲートまで逃げ切れば終わる。
  *
  * 2026/12/13 変更(ユーザー指示): 火力をかなり高く、HPをかなり低くした。
@@ -3803,7 +3819,7 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
 const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   1: [0, 2, 3, 4, 5],
   2: [6, 7, 8],
-  3: [10, 11, 12],
+  3: [10, 11, 12, 86], // 86=アボカドの精(2026/12/14 Mint新種、野菜・果物)
   // 2026/12/09 変更(監視監査): 1種だけだったため、カニマンと水しぶきの分身を加えた。
   // プール平均は HP81.3/攻撃15.3 で、S3帯(74前後)とS5帯(79.2)のあいだに収まる。
   4: [14, 11, 12],
@@ -3814,7 +3830,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   5: [16, 12, 14, 18, 22, 10],
   6: [18, 19, 20, 21, 22],
   7: [24, 25, 26, 27, 28],
-  8: [30, 31, 32, 33, 34],
+  8: [30, 31, 32, 33, 34, 85], // 85=バタークロワッサンぼうや(2026/12/14 Mint新種、パン)
   // 2026/12/08 追加(監視監査): ステージ9(深海の城)・10もプール未登録で、増援の40%が
   // ステージ1の雑魚になっていた。直前の深海帯(ステージ8)の顔ぶれを登録する。
   // 2026/12/10 変更(ステージ9・10の敵割り当て修正): 9・10がステージ8のパン系のまま
@@ -3860,9 +3876,9 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚をあげると解放。敵は魚介の顔ぶれ
   105: [18, 19, 20, 21, 22],
   // 第2章「忘れられた倉庫」(ステージ番号102)
-  102: [61, 62, 63],
+  102: [61, 62, 63, 83], // 83=ゆでたまごぼうや(2026/12/14 Mint新種、卵・乳製品)
   // 第3章「おかし工房の市場」(2026/12/04 専用化: 専用敵2種+市場の常連パン2種)
-  103: [71, 72, 30, 31],
+  103: [71, 72, 30, 31, 84], // 84=チーズケーキの精(2026/12/14 Mint新種、お菓子)
   // 第4章「星くず宇宙ステーション」(2026/12/04 専用化: 冷凍スイーツ2種。それまで海産物5種の流用だった)
   104: [43, 44],
 };

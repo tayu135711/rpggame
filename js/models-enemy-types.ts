@@ -542,25 +542,47 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   //   全体180回復、必殺は全体1.3倍+やけど): ひげ飴 約11ターン/勝率100%に
   //   対し龍は約14ターン/勝率99.8%。過去最強だが、回復を回せば勝てる範囲。
   //   新しい理不尽ギミック(召喚・分身・形態変化)は付けない。
-  // 仲間化は今回は準備だけ: captureBaseHp 等の土台は持たせるが
-  // uncatchable で捕獲不可にし、図鑑の分母(65種)にも入れない。
+  // 2026/12/14 仲間化: 初回は捕獲不可・再戦で捕獲可(ボス捕獲ルール)。
+  // 図鑑の分母に入る(65種→71種。龍・ゴーレム・Mint4種)。
   { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
-    uncatchable: true, fleeResistance: 0.98, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
+    fleeResistance: 0.98, bodySlam: true, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '3ターン目に必ずためて、味方全員に2000ダメージ＋50%の確率で やけど状態になる。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。味方の攻撃とくぎをまねて返す。かばうは通用する',
+    // 2026/12/14 追加(仲間化): 仲間時の必殺は全体2000ではなく味方側の水準
+    // (全体攻撃+35%でやけど)。全体2000は裏ボス戦のギミック専用のまま。
+    allyUltimateDesc: '飴色の大渦を まとって てき全員を のみこむ。35%の確率で やけど状態になる',
     speedBonus: 6 },
   // --- 裏ボス「ストーンゴーレム」(idx 82) 2026/12/13 ---
   // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる
   // 赤いゲートの先にいる任意の強敵。推奨レベル99(ゲートに赤く警告表示)。
-  // 捕獲不可のため図鑑の分母(65種)は変わらない。仲間化は準備のみ
-  // (captureBaseHpだけ置き、uncatchableを外す段階で食材カテゴリを決める)。
+  // 2026/12/14 仲間化: 初回は捕獲不可・再戦で捕獲可(ボス捕獲ルール)。
+  // 食材カテゴリは既存の5分類に石が無いため、ミネラル(岩塩・鉱物)つながりで
+  // パン枠(カビ毒・弱点ミネラル)ではなく乳製品枠(既定の弱体化・弱点たんぱく質)
+  // にはせず、種類表には入れず弱点は個別指定(ミネラル)で決める(freshness.ts参照)。
   // 強さ: spawnBoss の倍率(HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50)で
   // 実効HP約8,268・攻撃約113。裏ボス龍(実効HP8,262・攻撃113)と同格。
   // 必殺はため予告→全体攻撃+自身のぼうぎょ上昇(guardUp、既存機構の再利用)。
   { name: 'ストーンゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 603, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
-    uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
+    fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
-    ultimateDesc: '3ターン目に必ずためて、大地を ふみならして 味方全員に2000ダメージ。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。岩のからだを さらに かたくして ぼうぎょりょくが 上がる' },
+    ultimateDesc: '3ターン目に必ずためて、大地を ふみならして 味方全員に2000ダメージ。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。岩のからだを さらに かたくして ぼうぎょりょくが 上がる',
+    // 2026/12/14 追加(仲間化): 仲間時の必殺は全体2000ではなく味方側の水準
+    // (全体攻撃+自身のぼうぎょ上昇)。全体2000は裏ボス戦のギミック専用のまま。
+    allyUltimateDesc: '大地を ふみならして てき全員を ゆらす。岩のからだを さらに かたくして ぼうぎょりょくが 上がる' },
+  // --- Mint素材4点の新種(idx 83〜86) 2026/12/14 ---
+  // Mint無料GLB(CC0)に目・口・頬を付けたモンスター。既存キャラの見た目置換
+  // (期限切れ卵兵・バースデーケーキ王・くるくるクロワッサン・マスクメロン将軍)
+  // とは飾り・色味で差別化する(models-mint-monsters.ts)。進化形は無し。
+  // 出現: ゆでたまご=イベント102(倉庫)、チーズケーキ=イベント103(市場)、
+  // バタークロワッサン=ステージ8(パン屋)、アボカド=ステージ3(フルーツ)。
+  { name: 'ゆでたまごぼうや', color: 0xf7e8b8, build: buildMintEggBoy, baseHp: 160, atk: 27, catchMod: 1.0, element: 'light',
+    fleeResistance: 0.3, moveName: 'ぷりぷりタックル' },
+  { name: 'チーズケーキの精', color: 0xf2d492, build: buildMintCheesecakeSprite, baseHp: 142, atk: 23, catchMod: 0.95, element: 'light',
+    fleeResistance: 0.3, moveName: 'とろけるチーズプレス' },
+  { name: 'バタークロワッサンぼうや', color: 0xe0a850, build: buildMintCroissantBoy, baseHp: 130, atk: 23, catchMod: 0.95, element: 'fire',
+    fleeResistance: 0.32, moveName: 'サクサクバタースピン' },
+  { name: 'アボカドの精', color: 0x6fae4e, build: buildMintAvocadoSprite, baseHp: 80, atk: 16, catchMod: 1.05, element: 'nature',
+    fleeResistance: 0.35, moveName: 'もりもりグリーンパンチ' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

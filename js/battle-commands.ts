@@ -20,7 +20,7 @@ function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
   // calcCritRateTotal (config.ts) で計算し、表示と判定を食い違わせない
   return (typeof calcCritRateTotal === 'function')
     ? calcCritRateTotal(buff + mealCrit, own)
-    : Math.min(0.9, buff + own + mealCrit);
+    : Math.min(0.65, buff + own + mealCrit);
 }
 /**
  * 2026/12/08 追加(協力戦闘統合): 敵対象をホスト解決の targetRef へ変換する。
@@ -642,8 +642,8 @@ function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: b
   // 2026/12/13 修正(確率表示の合計表示・実機指摘): 会心は上乗せぶんだけ
   // ではなく、通常分 (会心バフ＋料理ボーナス) と合わせた合計を出す。
   // 通常分は判定 (fighterCritChance) と同じ内訳で作る。協力の判定
-  // (coop-battle.ts) は料理ボーナスと上限が無いため、協力では
-  // バフぶんだけを通常分とし上限は1にする。協力の攻撃役は状態異常が
+  // (coop-battle.ts) は料理ボーナスが無いため、協力では
+  // バフぶんだけを通常分とする (上限は通常・協力とも65%)。協力の攻撃役は状態異常が
   // 命中判定を通らないため、実効確率の掛け算もしない。
   const inCoop = typeof window.isCoopBattle === 'function' && window.isCoopBattle();
   const critBuff = ((fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0;
@@ -652,7 +652,7 @@ function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: b
   return (typeof window.formatSkillProcLabel === 'function')
     ? window.formatSkillProcLabel(effSkill, {
       critBaseRate: critBuff + mealCrit,
-      critCapRate: inCoop ? 1 : undefined,
+      critCapRate: undefined,
       statusHitGate: !(inCoop && skill.role === 'attack'),
     })
     : '';
@@ -2018,7 +2018,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
 
     let isCrit = false;
-    if (typeRef.ultimateEffect === 'crit' && Math.random() < allyNum('allyCritChance', (typeRef.critChance as number) || 0.4)) {
+    if (typeRef.ultimateEffect === 'crit' && Math.random() < allyNum('allyCritChance', (typeRef.critChance as number) || 0.28)) {
       isCrit = true;
       dmg = Math.round(dmg * allyNum('allyCritMult', (typeRef.critMult as number) || 1.7));
     }
@@ -2056,7 +2056,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   const allySurvivors = targets.filter((t: BattleEnemy) => t.hp > 0);
   // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
   // 外れた相手には「きかなかった！」を出す。敵側の必殺も同じ判定 (battle-ui.ts)。
-  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.5;
+  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.35;
   if (typeRef.ultimateEffect === 'debuff') {
     // 2026/09/09 追加: カニ衛兵隊長・参の「こうげきダウン」を仲間版にも反映
     let ultHitCount = 0;
@@ -2137,7 +2137,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   } else if (typeRef.ultimateEffect === 'bind' && allySurvivors.length > 0) {
     // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への60%判定 (以前は確定)。
     const boundTarget = allySurvivors[Math.floor(Math.random() * allySurvivors.length)]!;
-    const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
+    const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.4;
     if (bindHit) {
       boundTarget.bound = true;
       log(`<span style="color:var(--dark);">${boundTarget.type.name} は 根っこに からみつかれて 動けない！</span>`);
@@ -2145,7 +2145,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       log(`${boundTarget.type.name} には きかなかった！`);
     }
   } else if (typeRef.ultimateEffect === 'sleep') {
-    const sleepChance = allyNum('allySleepChance', (typeRef.sleepChance as number) || 0.4);
+    const sleepChance = allyNum('allySleepChance', (typeRef.sleepChance as number) || 0.28);
     const sleepers = allySurvivors.filter(() => Math.random() < sleepChance);
     sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
     if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
@@ -2394,10 +2394,10 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     return;
   }
 
-  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に25%の確率で2回攻撃 (2026/12/09 星5は最強格で15%→25%)
+  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に15%の確率で2回攻撃 (2026/12/13 確率標準B: 25%→15%)
   // とげの反撃で倒れた場合は追撃しない
   if (!element && fighter.hp > 0 && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
-      && Math.random() < 0.25) {
+      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${escapeHtml(fighter.name)}の 王冠が輝いた！ もう1回こうげき！</span>`);

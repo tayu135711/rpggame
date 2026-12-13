@@ -550,7 +550,7 @@ console.log('\n[star5-effects] 特技変更装備 第2弾 (星5)');
   const potato = { isSweetPotatoAlly: true, equips: { '頭': { skillChangeKey: 'hokuhokuHat' }, '服': null, '足': null } };
   const potatoSkill = partyFns.getEquippedSkillChangeSkill(potato);
   check('ほくほくの帽子: 回復+攻撃アップの複合技になる',
-    potatoSkill && potatoSkill.name === 'ほくほくガード' && potatoSkill.healPct === 0.35 && potatoSkill.atkBuffMult === 1.35 && potatoSkill.critBuffPct === 0.20 && potatoSkill.mpCost === 13);
+    potatoSkill && potatoSkill.name === 'ほくほくガード' && potatoSkill.healPct === 0.35 && potatoSkill.atkBuffMult === 1.35 && potatoSkill.critBuffPct === 0.12 && potatoSkill.mpCost === 13);
   check('補助技の実行部は回復とバフを両方適用する (ソース)',
     battleCommands.includes('if (skill.healPct)') && battleCommands.includes('if (skill.atkBuffMult)'));
 }
@@ -693,7 +693,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
       }
       return score;
     };
-    const baseSkill = { atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3 };
+    const baseSkill = { atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3 };
     const newSkill = skillByKey.hokuhokuHat.skill;
     let newTotal = 0, baseTotal = 0;
     for (let i = 0; i < N; i++) { newTotal += simParty(newSkill); baseTotal += simParty(baseSkill); }

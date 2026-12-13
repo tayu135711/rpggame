@@ -267,7 +267,7 @@ function buildSweetPotatoGuestFighter(): Fighter {
       name: 'スイートポテト', build: buildSweetPotatoNPC,
       skillProfile: {
         role: 'buff', name: 'みんな応援！', effectElement: 'light',
-        atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
+        atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3, mpCost: 10,
         desc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる',
       },
     },
@@ -2308,7 +2308,7 @@ window.normalizeSignatureEquips = normalizeSignatureEquips;
 /* ---- 戦闘での効果適用ヘルパー (倍率は config.ts の SIGNATURE_EFFECT_VALUES) ---- */
 function signatureEffectValues(): typeof SIGNATURE_EFFECT_VALUES {
   return (typeof SIGNATURE_EFFECT_VALUES !== 'undefined') ? SIGNATURE_EFFECT_VALUES
-    : { darkSkillMult: 1.15, aoeSkillMult: 1.10, healMult: 1.15, confuseBonus: 0.15, tauntDamageMult: 0.85, bindStickyChance: 0.5 };
+    : { darkSkillMult: 1.15, aoeSkillMult: 1.10, healMult: 1.15, confuseBonus: 0.10, tauntDamageMult: 0.85, bindStickyChance: 0.35 };
 }
 
 /** 攻撃技の威力への専用装備倍率。闇技 (カカオのかけら) と全体攻撃 (ソースの極意書) */
@@ -2338,8 +2338,8 @@ window.getSignatureTauntDamageMult = getSignatureTauntDamageMult;
 /**
  * デバフ系の技への専用装備の上乗せを反映した技のコピーを返す。
  * - あんこの手裏剣: こんらん付与率 +confuseBonus (上限 0.95)
- * - もちもちお守り: デバフ命中率 +0.25 (上限 1)。もちもちバインド自体は必中 (hitRate 1)
- *   なので、お守りの主効果は「ねばり」(足止めが長引く) 側で出す (battle 側の bindSticky 参照)。
+ * - もちもちお守り: デバフ命中率 +0.25 (上限 1)。もちもちバインドは85%
+ *   (2026/12/13 確率標準B) なのでお守りで必中まで届く。「ねばり」35%も併せ持つ。
  * 上乗せが無い場合は元の skill をそのまま返す (コピーを作らない)。
  */
 function applySignatureSkillAdjust(fighter: Fighter | null | undefined, skill: SkillDef): SkillDef {

@@ -82,8 +82,8 @@ console.log('\n[1b. レシピ「きなこだんご」]');
   const life = (expr) => vm.runInContext(expr, lifeContext);
   check('レシピは6つになった', life(`MEAL_RECIPES.length`) === 6);
   const dango = life(`MEAL_RECIPES.find(r => r.name === 'きなこだんご')`);
-  check('きなこだんご がある(攻撃1.05・会心0.05・1食・炭水化物)',
-    !!dango && dango.atkMult === 1.05 && dango.poisonResist === 0 && dango.critBonus === 0.05 && dango.uses === 1 && dango.nutrient === 'carb',
+  check('きなこだんご がある(攻撃1.05・会心0.03・1食・炭水化物)',
+    !!dango && dango.atkMult === 1.05 && dango.poisonResist === 0 && dango.critBonus === 0.03 && dango.uses === 1 && dango.nutrient === 'carb',
     JSON.stringify(dango));
   check('既存レシピの並び(0〜4)は変わっていない', life(`MEAL_RECIPES[4].name`) === 'うみのミネラルしる' && life(`MEAL_RECIPES[0].name`) === 'ぽかぽかおべんとう');
   check('はじめは きなこだんご を おぼえていない', life(`isRecipeUnlocked('きなこだんご')`) === false);

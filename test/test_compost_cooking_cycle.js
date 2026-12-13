@@ -165,10 +165,10 @@ const life = (expr) => vm.runInContext(expr, lifeContext);
 check('既存5レシピの基本の効果が変わっていない(+きなこだんご追加)', JSON.stringify(life(`MEAL_RECIPES.map(r => [r.name, r.atkMult, r.poisonResist, r.critBonus, r.uses, r.nutrient])`)) === JSON.stringify([
   ['ぽかぽかおべんとう', 1.2, 0, 0, 1, 'protein'],
   ['やさいスープ', 1, 0.5, 0, 1, 'vitamin'],
-  ['キラキラおにぎり', 1, 0, 0.15, 1, 'carb'],
-  ['バターさかなソテー', 1.1, 0, 0.05, 1, 'fat'],
+  ['キラキラおにぎり', 1, 0, 0.07, 1, 'carb'],
+  ['バターさかなソテー', 1.1, 0, 0.03, 1, 'fat'],
   ['うみのミネラルしる', 1.05, 0.3, 0, 1, 'mineral'],
-  ['きなこだんご', 1.05, 0, 0.05, 1, 'carb'],
+  ['きなこだんご', 1.05, 0, 0.03, 1, 'carb'],
 ]));
 
 // (6) 料理Aの魚種ボーナスが残っている
@@ -179,8 +179,8 @@ check('料理Aの魚種ボーナスが残っている(タイのミネラルし�
 
 // (7) 材料の組み合わせで栄養と効果が決まる
 const taiHerb = life(`computeComboMeal('タイ', 'herb')`);
-check('タイ＋ハーブはミネラルで相性ぴったり(会心+12%・1食)',
-  taiHerb.nutrient === 'mineral' && taiHerb.matched === true && taiHerb.critBonus === 0.12
+check('タイ＋ハーブはミネラルで相性ぴったり(会心+6%・1食)',
+  taiHerb.nutrient === 'mineral' && taiHerb.matched === true && taiHerb.critBonus === 0.06
   && taiHerb.atkMult === 1.05 && taiHerb.poisonResist === 0.1 && taiHerb.uses === 1);
 const buriNuts = life(`computeComboMeal('ブリ', 'nuts')`);
 check('ブリ＋木の実は脂質で相性ぴったり(攻撃×1.15・レア魚で2食分)',
@@ -199,7 +199,7 @@ check('知らない材料では組み合わせができない',
 check('できあがりのプレビューに栄養・効果・相性が出る',
   life(`getComboPreviewText('タイ', 'herb')`).includes('ミネラル')
   && life(`getComboPreviewText('タイ', 'herb')`).includes('相性ぴったり')
-  && life(`getComboPreviewText('タイ', 'herb')`).includes('会心率+12%')
+  && life(`getComboPreviewText('タイ', 'herb')`).includes('会心率+6%')
   && life(`getComboPreviewText('アジ', 'vegetable')`).includes('2食分'));
 const comboMeal = life(`buildComboMeal('タイ', 'herb')`);
 check('組み合わせ料理の出来上がりに魚種と材料が残る',
@@ -226,7 +226,7 @@ check('組み合わせ料理ができて、魚とハーブが1つずつ減る',
   life(`cookedMeals.length`) === 1
   && life(`cookedMeals[0].name`) === 'ハーブソテー'
   && life(`cookedMeals[0].nutrient`) === 'mineral'
-  && life(`cookedMeals[0].critBonus`) === 0.12
+  && life(`cookedMeals[0].critBonus`) === 0.06
   && lifeFishStock.filter(f => f.name === 'タイ').length === 1
   && fieldStock.herb === 1);
 life(`cookComboMeal('ブリ', 'nuts')`);

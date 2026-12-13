@@ -125,8 +125,8 @@ check('うに大王の毒は dotTurns 3・dotPctPerTurn 0.06・どく',
   entryNum('うに大王', 'dotTurns') === 3 && entryNum('うに大王', 'dotPctPerTurn') === 0.06 && entryStr('うに大王', 'dotLabel') === 'どく');
 check('溶岩ステーキ王のやけどは dotTurns 3・dotPctPerTurn 0.06・やけど',
   entryNum('溶岩ステーキ王', 'dotTurns') === 3 && entryNum('溶岩ステーキ王', 'dotPctPerTurn') === 0.06 && entryStr('溶岩ステーキ王', 'dotLabel') === 'やけど');
-check('大あくびフランスパン将軍の sleepChance は 0.4', entryNum('大あくびフランスパン将軍', 'sleepChance') === 0.4);
-check('ぷくぷく菌王は guardUp でも混乱 0.5 を残す', entryNum('ぷくぷく菌王', 'ultimateConfuseChance') === 0.5);
+check('大あくびフランスパン将軍の sleepChance は 0.28', entryNum('大あくびフランスパン将軍', 'sleepChance') === 0.28);
+check('ぷくぷく菌王は guardUp でも混乱 0.35 を残す', entryNum('ぷくぷく菌王', 'ultimateConfuseChance') === 0.35);
 
 // --- 3. 難易度曲線 ---
 console.log('\n--- 3. 難易度曲線 ---');
@@ -166,8 +166,8 @@ check('doubleStrike の追撃には ×1.3 を掛けない',
 // --- 4-4/4-5. ため・クールダウン・HPで行動を変える ---
 console.log('\n--- 4-4/4-5. ため・クールダウン・HPで行動を変える ---');
 check('ため抽選の関数 maybeChargeBossUltimate がある', /function maybeChargeBossUltimate\(e: BattleEnemy\)/.test(uiSrc));
-check('ため確率 0.18 は BOSS_ULTIMATE_CHANCE', /const BOSS_ULTIMATE_CHANCE = 0\.18;/.test(uiSrc));
-check('HP50%以下のため確率は 0.25', /const BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP = 0\.25;/.test(uiSrc));
+check('ため確率 0.15 は BOSS_ULTIMATE_CHANCE', /const BOSS_ULTIMATE_CHANCE = 0\.15;/.test(uiSrc));
+check('HP50%以下のため確率は 0.2', /const BOSS_ULTIMATE_CHARGE_CHANCE_LOW_HP = 0\.2;/.test(uiSrc));
 check('HP50%以下の属性とくぎ率は 0.25', /const BOSS_SKILL_CHANCE_LOW_HP = 0\.25;/.test(uiSrc));
 check('ため成功で「○○は 力を ためている…」と出す', uiSrc.includes('は 力を ためている…'));
 check('ため成功で spawnBossChargeGlow を呼ぶ', /spawnBossChargeGlow\(mesh, bossElement\)/.test(uiSrc));

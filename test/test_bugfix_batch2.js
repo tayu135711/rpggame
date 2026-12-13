@@ -557,7 +557,7 @@ console.log('--- I4: 組み合わせ料理のやさいの相性ボーナス ---'
     const vegNoMatch = fn('サバ', 'vegetable');
     check('やさい: 相性が合わないときは毒耐性+0.2のまま', vegMatch.matched === true && vegNoMatch.matched === false && vegNoMatch.poisonResist === 0.3, `poisonResist=${vegNoMatch.poisonResist}`);
     const herbMatch = fn('ヒラメ', 'herb');
-    check('ハーブ: 相性が合うと会心率+10%(変わらず)', herbMatch.matched === true && herbMatch.critBonus === 0.12, `critBonus=${herbMatch.critBonus}`);
+    check('ハーブ: 相性が合うと会心率6% (確率標準B)', herbMatch.matched === true && herbMatch.critBonus === 0.06, `critBonus=${herbMatch.critBonus}`);
     const nutsMatch = fn('マグロ', 'nuts');
     check('木の実: 相性が合うと攻撃×1.15(変わらず)', nutsMatch.matched === true && nutsMatch.atkMult === 1.15, `atkMult=${nutsMatch.atkMult}`);
     const nutsNoMatch = fn('サバ', 'nuts');

@@ -1409,7 +1409,9 @@ function getGroundShadowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = size; canvas.height = size;
   const ctx2d = canvas.getContext('2d');
-  // canvas 2D が使えない環境(テスト等)では影テクスチャなしで続ける
+  // テスト環境や読み込み環境の canvas スタブは createRadialGradient を
+  // 持たないことがある。その場合は影テクスチャなし(単色の円板)で進み、
+  // 読み込み時に落とさない
   if (!ctx2d || typeof ctx2d.createRadialGradient !== 'function') return null;
   // 境界が角ばって見えないよう、なめらかな多段グラデーションにする
   const grad = ctx2d.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);

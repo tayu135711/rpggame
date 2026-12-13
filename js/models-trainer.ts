@@ -1612,8 +1612,8 @@ const SAKURAMOCHI_QUALITY = {
     // 腕とスカートは戦闘距離で境目が弱くなるため、近距離はそのままに
     // 距離補正だけ強める (第4弾3。スカート輪郭も補正対象に含める)
     armWidth: 0.016, armDistanceBoost: 1.4, skirtDistanceBoost: 1.5,
-    referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 2.4,
-    distanceExponent: 1.35,
+    referenceDistance: 3.9, minDistanceFactor: 0.75, maxDistanceFactor: 2.6,
+    distanceExponent: 1.5, minFarFactor: 1.3,
   },
   // リムライトは彩度でなく明るさで作る: 地色より明るい白寄りの淡ピンク、幅は狭く (第3弾3)
   rim: { color: 0xffe6f0, intensity: 0.4, power: 3.8, scale: 1.012, directionalFloor: 0.08 },
@@ -1626,14 +1626,14 @@ const SAKURAMOCHI_QUALITY = {
   // 体の下半分の情報量 (第4弾4。斑点は使わない): スカート上端から体への
   // ごく薄い光の回り込み帯と、正面中央のわずかな縦の陰。顔より目立たせない
   bodyDetail: {
-    skirtLight: { color: 0xffe0ec, opacity: 0.2, height: 0.1, lift: 0.016, startOffset: 0.035 },
-    centerShade: { strength: 0.065, width: 0.16, topY: 0.82, bottomY: 0.34 },
+    skirtLight: { color: 0xffe0ec, opacity: 0.34, height: 0.13, lift: 0.016, startOffset: 0.035 },
+    centerShade: { strength: 0.115, width: 0.2, topY: 0.82, bottomY: 0.34 },
   },
   closedEye: { tube: 0.014, lashLength: 0.055 },
   // 目のハイライト (仕上げ調整1): 大は目の幅の約1/4で左上に完全に収め、
   // 小は反対側の下に小さく置く。左右で同じ形・大きさ・位置にそろえる
   eyeHighlight: {
-    largeRadius: 0.026, largeOffset: [-0.028, 0.045, 0.051],
+    largeRadius: 0.026, largeOffset: [-0.032, 0.04, 0.051],
     smallRadius: 0.011, smallOffset: [0.03, -0.048, 0.053],
   },
   // 表情差分 (仕上げ調整2): buildSweetPotatoNPC({ expression: 'joy' }) か
@@ -1641,26 +1641,38 @@ const SAKURAMOCHI_QUALITY = {
   expression: {
     default: 'normal',
     names: ['normal', 'joy', 'angry', 'sad', 'surprised'],
-    mouthTube: 0.013, browTube: 0.011, browY: 0.35,
+    mouthTube: 0.013, browTube: 0.016, browY: 0.35,
     joyMouth: { radius: 0.052, scale: [1.3, 1.0, 0.35], inner: 0x7a2e3f, tongue: 0xff8fab },
+    // 悲と怒の差 (仕上げ調整2回目1): 眉の傾きは正負逆で絶対値22度、
+    // 引きでも見分けられるよう眉を太く長くする
+    browAngleDeg: 22, browHalfWidth: 0.075,
+    sad: { browYOffset: 0.01, mouthRadius: 0.032, blushOpacity: 0.4,
+      tearColor: 0xffd9e8, tearRadius: 0.03, tearOffset: [0.008, -0.068, 0.05] },
+    angry: { browYOffset: -0.014, mouthHalfWidth: 0.045, mouthHeight: 0.03,
+      eyeScaleY: 0.92, lashScale: 1.45, lashTilt: 0.78 },
+    surprised: { eyeScale: 1.07 },
+    normalBlushOpacity: 0.9,
   },
   // 葉スカートの縁 (仕上げ調整3): 凹凸は細かい周期で振幅を小さくし、
   // アップでも粗く見えないなめらかな波にする
-  skirtEdge: { teeth: 120, amplitude: 0.009, segments: 720 },
+  skirtEdge: { teeth: 180, amplitude: 0.005, segments: 1080 },
+  // 蕾の根元 (仕上げ調整2回目2): 濃い緑の三角に見えた萼の円すいをやめ、
+  // 淡い緑の丸い受け皿にして蕾の下に半分埋める。輪郭線も付けない
+  bud: { calyxColor: 0x6fbf73, calyxRadius: 0.04, calyxScaleY: 0.55, calyxY: -0.048 },
   ribbon: {
     adopted: 'cream',
     // 結び目は輪より明確に濃い色にして中心をはっきりさせる (第4弾2)
-    cream: { loop: 0xfff3d6, knot: 0xb96a34, shade: 0xd99a5b, outline: 0x8a4a3a },
+    cream: { loop: 0xfff3d6, knot: 0x9a4f24, shade: 0xd99a5b, outline: 0x8a4a3a },
     red: { loop: 0xd7263d, knot: 0x8f1428, shade: 0x8f1428, outline: 0x6e2a5e },
     // 輪は横へ広げず結び目から斜め上に立ち上げ、垂れは先丸の短い帯2本で長短をつける (第3弾2)
     // 全体を1.3倍、垂れは1.5倍に伸ばし、輪郭は暖色の濃いめでやや太く。
     // 戦闘距離でも白い点にならないよう距離補正を強める (第4弾2)
     shape: {
-      scale: 1.3,
+      scale: 1.42,
       loopSpread: 0.072, loopScale: [1.02, 0.74, 0.42], loopTilt: 0.55, loopY: 0.03,
       tailRadius: 0.042, tailScaleX: 0.66, tailScaleZ: 0.36,
-      tailLongScaleY: 2.55, tailShortScaleY: 1.98, tailTilt: 0.42,
-      knotScale: [0.68, 0.82, 0.5], outlineWidth: 0.018, distanceBoost: 1.7,
+      tailLongScaleY: 2.85, tailShortScaleY: 2.2, tailTilt: 0.42,
+      knotScale: [0.78, 0.92, 0.55], outlineWidth: 0.021, distanceBoost: 1.9,
     },
   },
   // 腕 A案本実装 (第3弾5): 1部品、体と同じ色。付け根は体の側面の中ほど。
@@ -1668,9 +1680,9 @@ const SAKURAMOCHI_QUALITY = {
   // 肘で少しだけ内側へ曲げ、根元にはごく薄い境界の影を入れ、
   // 左右の角度はわずかにずらして完全対称にしない
   arm: {
-    length: 0.29, rootRadius: 0.066, rootX: 0.425, rootY: 0.8, z: 0.1,
-    tiltLeft: 0.32, tiltRight: 0.38, elbowBend: 0.035, tipCapRatio: 0.22,
-    rootShadow: { color: 0xc94f7e, opacity: 0.16, radius: 0.078 },
+    length: 0.29, rootRadius: 0.07, rootX: 0.425, rootY: 0.8, z: 0.1,
+    tiltLeft: 0.26, tiltRight: 0.31, elbowBend: 0.045, tipCapRatio: 0.28,
+    rootShadow: { color: 0xc94f7e, opacity: 0.3, radius: 0.09 },
     idleSwing: 0.07,
   },
 };
@@ -1757,8 +1769,14 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const f = Math.max(Q.outline.minDistanceFactor,
       Math.min(Q.outline.maxDistanceFactor,
         Math.pow(distance / Q.outline.referenceDistance, Q.outline.distanceExponent)));
+    // 遠くで輪郭が細くなりすぎない最小値 (仕上げ調整2回目4)。
+    // 基準距離のすぐ先で急に太くならないよう、距離に応じてなめらかに効かせる
+    const farFloor = distance > Q.outline.referenceDistance
+      ? 1 + (Q.outline.minFarFactor - 1)
+        * Math.min(1, (distance - Q.outline.referenceDistance) / 1.4)
+      : 0;
     qualityOutlines.forEach((o: any) => {
-      const ef = f > 1 ? 1 + (f - 1) * (o.distanceBoost || 1) : f;
+      const ef = Math.max(farFloor, f > 1 ? 1 + (f - 1) * (o.distanceBoost || 1) : f);
       if (o.kind === 'skirt') {
         // スカート輪郭は膨らませた複製なので、幅の倍率を半径比へ直して広げる
         const s = (o.refRadius + o.width * ef) / (o.refRadius + o.width);
@@ -1915,7 +1933,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     const bodyRadiusAt = (y: number) => leafInterp(
       [[0.05, 0.36], [0.15, 0.585], [0.26, 0.605], [0.38, 0.585], [0.5, 0.53], [0.6, 0.475]], y);
     const makeSkirtBand = (cfg: any, flag: string) => {
-      const uSeg = 360, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+      const uSeg = 720, pos: number[] = [], uv: number[] = [], idx: number[] = [];
       for (let j = 0; j <= 8; j++) {
         const v = j / 8;
         for (let i = 0; i <= uSeg; i++) {
@@ -2135,8 +2153,11 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   g.add(headGroup);
 
   // ほっぺ (目の下外側。頭に埋まる楕円にして斜めでも輪郭からはみ出さない)
+  const cheekMeshes: any[] = [];
   [-0.27, 0.27].forEach(cx => {
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 28, 20), blush);
+    cheek.userData.isSakuramochiCheek = true;
+    cheekMeshes.push(cheek);
     cheek.scale.set(1.25, 0.75, 0.4);
     cheek.position.set(cx, 0.06, 0.28);
     cheek.rotation.y = cx < 0 ? -0.42 : 0.42;
@@ -2181,6 +2202,13 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
       basePosition: mesh.position.clone(), baseScale: mesh.scale.clone(),
     });
   };
+  // 表情ごとの目の変形 (怒=少し細める、驚=見開く、怒のまつ毛跳ね上げ)。
+  // 距離補正で上書きされないよう、距離補正側でこの倍率を掛ける
+  let eyeExprScaleX = 1, eyeExprScaleY = 1, lashExprScale = 1;
+  let lastFaceDistance = Q.faceDistance.referenceDistance;
+  let reapplyFaceDistance = (_distance: number) => {};
+  const lashMeshes: any[] = [];
+  const tearMeshes: any[] = [];
   const irisGeo = makeIrisGeometry();
   const eyeGeo = new THREE.SphereGeometry(0.098, 32, 24);
   const pupilGeo = new THREE.SphereGeometry(0.034, 20, 16);
@@ -2221,19 +2249,36 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     hl2.position.set(ex + Q.eyeHighlight.smallOffset[0]!, 0.2 + Q.eyeHighlight.smallOffset[1]!, 0.335 + Q.eyeHighlight.smallOffset[2]!);
     hl2.userData.isSakuramochiHighlight = 'small';
     openEyesGroup.add(hl2);
-    // まつ毛 (目の外上から斜め上へ1本)
+    // 悲の潤み: 虹彩の下側の明るい反射 (悲のときだけ出す)
+    const tear = new THREE.Mesh(
+      new THREE.SphereGeometry(Q.expression.sad.tearRadius, 20, 14),
+      new THREE.MeshBasicMaterial({
+        color: Q.expression.sad.tearColor, transparent: true, opacity: 0.85, toneMapped: false,
+      }));
+    tear.scale.set(1.4, 0.45, 0.3);
+    tear.position.set(ex + Q.expression.sad.tearOffset[0]!,
+      0.2 + Q.expression.sad.tearOffset[1]!, 0.335 + Q.expression.sad.tearOffset[2]!);
+    tear.visible = false;
+    tear.userData.isSakuramochiTearReflection = true;
+    openEyesGroup.add(tear);
+    tearMeshes.push(tear);
+    // まつ毛 (目の外上から斜め上へ1本。怒では跳ね上げを強める)
     const lash = new THREE.Mesh(lashGeo, eyeMat);
     lash.position.set(ex + side * 0.105, 0.315, 0.3);
     lash.rotation.z = side * -1.05;
     lash.rotation.y = side * 0.35;
+    lash.userData.isSakuramochiLash = true;
+    lash.userData.lashSide = side;
     openEyesGroup.add(lash);
+    lashMeshes.push(lash);
     const eyeCenter = new THREE.Vector3(ex, 0.2, 0.335);
-    registerFacePart(eye, eyeCenter, 'eye');
-    registerFacePart(iris, eyeCenter, 'eye');
-    registerFacePart(pupil, eyeCenter, 'eye');
+    registerFacePart(eye, eyeCenter, 'eyeBall');
+    registerFacePart(iris, eyeCenter, 'eyeBall');
+    registerFacePart(pupil, eyeCenter, 'eyeBall');
     registerFacePart(hl1, eyeCenter, 'highlight');
     registerFacePart(hl2, eyeCenter, 'highlight');
-    registerFacePart(lash, eyeCenter, 'eye');
+    registerFacePart(tear, eyeCenter, 'highlight');
+    registerFacePart(lash, eyeCenter, 'lash');
 
     const blinkArc = new THREE.Mesh(blinkArcGeo, eyeMat);
     blinkArc.position.set(ex, 0.185, 0.36);
@@ -2300,12 +2345,15 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     joy.add(tongue);
     mouthGroups.joy = joy;
     const angry = new THREE.Group();
-    angry.add(tubeFrom([[-0.055, -0.012], [-0.02, 0.016], [0, 0.026], [0.02, 0.016], [0.055, -0.012]],
+    const am = Q.expression.angry;
+    angry.add(tubeFrom([[-am.mouthHalfWidth, -0.01], [-0.018, am.mouthHeight * 0.55],
+      [0, am.mouthHeight], [0.018, am.mouthHeight * 0.55], [am.mouthHalfWidth, -0.01]],
       Q.expression.mouthTube, mouthMat));
     mouthGroups.angry = angry;
     const sad = new THREE.Group();
-    const sadArc = new THREE.Mesh(new THREE.TorusGeometry(0.04, Q.expression.mouthTube, 10, 24, Math.PI), mouthMat);
-    sadArc.position.set(0, -0.018, 0);
+    const sadArc = new THREE.Mesh(
+      new THREE.TorusGeometry(Q.expression.sad.mouthRadius, Q.expression.mouthTube, 10, 24, Math.PI), mouthMat);
+    sadArc.position.set(0, -0.022, 0);
     sad.add(sadArc);
     mouthGroups.sad = sad;
     const surprised = new THREE.Group();
@@ -2330,14 +2378,31 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     [-0.19, 0.19].forEach(ex => {
       const side = ex < 0 ? -1 : 1;
       let pts: number[][] = [];
+      let browYOffset = 0;
+      // 悲と怒は眉の傾きの正負を逆にし、絶対値を設定値の角度にそろえる
+      const browDy = Q.expression.browHalfWidth
+        * Math.tan(Q.expression.browAngleDeg * Math.PI / 180);
       if (name === 'joy') pts = [[-0.055, 0], [-0.02, 0.022], [0.02, 0.022], [0.055, 0]];
-      if (name === 'angry') pts = [[side * -0.055, -0.028], [0, 0.004], [side * 0.06, 0.03]];
-      if (name === 'sad') pts = [[side * -0.055, 0.026], [0, 0.004], [side * 0.06, -0.02]];
+      if (name === 'angry') {
+        pts = [[side * -Q.expression.browHalfWidth, -browDy], [0, 0],
+          [side * Q.expression.browHalfWidth, browDy]];
+        browYOffset = Q.expression.angry.browYOffset;
+      }
+      if (name === 'sad') {
+        pts = [[side * -Q.expression.browHalfWidth, browDy], [0, 0],
+          [side * Q.expression.browHalfWidth, -browDy]];
+        browYOffset = Q.expression.sad.browYOffset;
+      }
       if (name === 'surprised') pts = [[-0.055, 0.012], [0, 0.034], [0.055, 0.012]];
       if (!pts.length) return;
-      const brow = tubeFrom(pts.map((pt) => [ex + pt[0]!, Q.expression.browY + pt[1]!, 0.345]),
+      const brow = tubeFrom(pts.map((pt) => [ex + pt[0]!,
+        Q.expression.browY + browYOffset + pt[1]!, 0.345]),
         Q.expression.browTube, eyeMat);
       brow.userData.isSakuramochiBrow = name;
+      // 内側から外側へ向かう傾き (怒は正、悲は負)。テストと確認用
+      brow.userData.browSlopeSign = name === 'angry' ? 1 : name === 'sad' ? -1 : 0;
+      brow.userData.browAngleDeg = (name === 'angry' || name === 'sad')
+        ? Q.expression.browAngleDeg : 0;
       browGroup.add(brow);
     });
     browGroup.visible = false;
@@ -2356,6 +2421,21 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     Object.keys(browGroups).forEach((name: string) => {
       browGroups[name].visible = name === expressionState;
     });
+    // 悲と怒の差: 怒は目を少し細めてまつ毛を跳ね上げ、悲は潤みを出して
+    // 頬の赤みを弱める。驚は目を見開く (ハイライトが収まる範囲)
+    eyeExprScaleX = expressionState === 'surprised' ? Q.expression.surprised.eyeScale : 1;
+    eyeExprScaleY = expressionState === 'angry' ? Q.expression.angry.eyeScaleY
+      : expressionState === 'surprised' ? Q.expression.surprised.eyeScale : 1;
+    lashExprScale = expressionState === 'angry' ? Q.expression.angry.lashScale : 1;
+    lashMeshes.forEach((lash: any) => {
+      const side = lash.userData.lashSide;
+      lash.rotation.z = side * -(expressionState === 'angry'
+        ? Q.expression.angry.lashTilt : 1.05);
+    });
+    tearMeshes.forEach((tear: any) => { tear.visible = expressionState === 'sad'; });
+    blush.opacity = expressionState === 'sad'
+      ? Q.expression.sad.blushOpacity : Q.expression.normalBlushOpacity;
+    reapplyFaceDistance(lastFaceDistance);
     g.userData.expression = expressionState;
   };
   const setExpression = (name: string) => {
@@ -2402,15 +2482,20 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   bud.rotation.z = -0.1;
   sproutGroup.add(bud);
   const budProfile: any[] = [];
-  [[0.001, -0.05], [0.035, -0.04], [0.052, -0.01], [0.05, 0.03], [0.032, 0.065], [0.001, 0.085]]
+  [[0.001, -0.055], [0.028, -0.05], [0.046, -0.03], [0.052, -0.005], [0.05, 0.03], [0.032, 0.065], [0.001, 0.085]]
     .forEach(([x, y]) => budProfile.push(new THREE.Vector2(x, y)));
-  const budBody = new THREE.Mesh(new THREE.LatheGeometry(budProfile, 24), budPink);
+  const budBody = new THREE.Mesh(new THREE.LatheGeometry(budProfile, 40), budPink);
   addRoundOutline(budBody, Q.outline.innerWidth);
   bud.add(budBody);
-  const sepal = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.055, 18), stem);
-  sepal.rotation.x = Math.PI;
-  sepal.position.set(0, -0.055, 0);
-  addRoundOutline(sepal, Q.outline.innerWidth);
+  // 萼は円すいだと濃い緑の三角に見えるため、淡い緑の丸い受け皿にして
+  // 蕾の下に半分埋める。輪郭線も付けず、茎へ自然につなげる
+  const sepal = new THREE.Mesh(
+    new THREE.SphereGeometry(Q.bud.calyxRadius, 24, 16),
+    new THREE.MeshStandardMaterial({ color: Q.bud.calyxColor, flatShading: false, roughness: 0.9 }));
+  sepal.scale.set(1, Q.bud.calyxScaleY, 1);
+  sepal.position.set(0, Q.bud.calyxY, 0);
+  sepal.userData.isSakuramochiBudCalyx = true;
+  sepal.userData.skipCharacterPolish = true;
   bud.add(sepal);
 
   // リボン (蝶結び: 左右の輪、中央の結び目、短い垂れ。頭の左上に斜めに付ける。
@@ -2454,16 +2539,22 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
   // 虹彩を濃くする。近距離では倍率1で見た目を変えない (第2弾2)
   const updateFaceForDistance = (distance: number) => {
     if (!distance || !Number.isFinite(distance)) return;
+    lastFaceDistance = distance;
     const F = Q.faceDistance;
     const t = Math.max(0, Math.min(1,
       (distance - F.referenceDistance) / Math.max(0.001, F.fullDistance - F.referenceDistance)));
     const eyeScale = 1 + (F.maxEyeScale - 1) * t;
     const highlightScale = eyeScale * (1 + (F.maxHighlightScale - 1) * t);
     faceDistanceParts.forEach((part: any) => {
-      const f = part.kind === 'highlight' ? highlightScale : eyeScale;
+      const f = part.kind === 'highlight' ? highlightScale
+        : part.kind === 'lash' ? eyeScale * lashExprScale : eyeScale;
       part.mesh.position.copy(part.center)
         .add(part.basePosition.clone().sub(part.center).multiplyScalar(eyeScale));
       part.mesh.scale.copy(part.baseScale).multiplyScalar(f);
+      if (part.kind === 'eyeBall') {
+        part.mesh.scale.x *= eyeExprScaleX;
+        part.mesh.scale.y *= eyeExprScaleY;
+      }
     });
     irisMat.color.setRGB(
       F.nearIrisTint[0]! + (F.farIrisTint[0]! - F.nearIrisTint[0]!) * t,
@@ -2477,6 +2568,7 @@ function buildSweetPotatoNPC(options?: { ribbonVariant?: string; ally?: boolean;
     updateOutlineForDistance(distance);
     updateFaceForDistance(distance);
   };
+  reapplyFaceDistance = updateFaceForDistance;
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
   // 2026/12/13 追加: 桜餅専用モーションが体・葉・蕾・リボン・巾着を

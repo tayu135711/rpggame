@@ -718,7 +718,7 @@ function buildWillOWispProp(colorHex = 0x9fe8c8) {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return g;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return g;
   const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   const c = new THREE.Color(colorHex);
   const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;

@@ -56,7 +56,7 @@ const ALL_NULL = { hull: null, cannon: null, sail: null, figurehead: null };
 /* ---------- (a) パーツ定義 ---------- */
 console.log('(a) パーツ定義');
 const defs = ctx.SHIP_PART_DEFS;
-check('パーツは13品ある (2026/12/09 20連戦制覇の船首像を追加)', Array.isArray(defs) && defs.length === 13, String(defs && defs.length));
+check('パーツは16品ある (2026/12/13 食べ物カスタマイズ3種を追加)', Array.isArray(defs) && defs.length === 16, String(defs && defs.length));
 const slots = ['hull', 'cannon', 'sail', 'figurehead'];
 slots.forEach(slot => {
   const inSlot = defs.filter(d => d.slot === slot);

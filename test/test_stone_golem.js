@@ -1,6 +1,6 @@
 /*
   裏ボス「ストーンゴーレム」(Stone Golem GLB、2026/12/13) の回帰テスト
-  - マロンライダー撃破→金の宝箱→奥に赤いゲート(推奨レベル99を赤く警告)
+  - マロンライダー撃破→金の宝箱と赤いゲートが同時(ゴゴゴ出現演出・推奨レベル99を赤く警告)
   - 先読みが間に合わない・失敗したときは手組みモデル(戦闘中に差し替えない)
   - 捕獲不可で図鑑の分母(65種)とセーブ互換を壊さない
   - クレジット表記(ゲーム内・README・LICENSES.md、CC BY 4.0)
@@ -76,7 +76,13 @@ check('ゲートは赤い(hidden)', stage12.includes("kind: 'hidden'"));
 check('ゲートに推奨レベル99の警告', stage12.includes("warning: '推奨レベル99'"));
 check('ゲートは宝箱の奥(0,-10.5)', stage12.includes('spawnBossGate(0, -10.5,'));
 check('表示レベル99', stage12.includes('displayLevel = 99'));
-check('ボス宝箱を開けたらゲート出現', mazeGenerate.includes('spawnStoneGolemGate') && mazeGenerate.includes("currentStageNo === 12"));
+check('撃破時に宝箱と同時にゲート出現', battleCommands.includes('spawnStoneGolemGate') && battleCommands.includes('currentStageNo === 12') && battleCommands.includes('hiddenGateSpawned'));
+check('宝箱開封時は保険のみ(二重出現防止)', mazeGenerate.includes('spawnStoneGolemGate') && stage12.includes("bossGate.kind === 'hidden') return"));
+check('ゲート出現演出(せり上がり)', stage12.includes('appear: true') && mazeGenerate.includes('function bossGateAppearPose') && mazeGenerate.includes('function updateBossGateAppearance'));
+check('出現演出は地鳴り音と画面揺れ', mazeGenerate.includes('SFX.collapse') && mazeGenerate.includes('triggerFieldRumble(2400)'));
+check('出現演出中は近接確認を出さない', main.includes('!bossGate.appearing'));
+check('宝箱を開ける前はゲートに入れない', stage12.includes('entryBlocked') && stage12.includes('hasUnopenedBossRewardChest') && main.includes('gate.entryBlocked'));
+check('ゴゴゴの案内トースト', stage12.includes('ゴゴゴ…！ 奥に 赤いゲートが 現れた！'));
 check('ゴーレム自身の宝箱ではゲートを出さない', mazeGenerate.includes("!(chest.id || '').includes('golem')"));
 check('ゲート出現中は自動帰還しない', mazeGenerate.includes('golemGatePending'));
 check('赤いゲートの描画(hidden/dragon)', mazeGenerate.includes("kind === 'hidden' || kind === 'dragon'"));

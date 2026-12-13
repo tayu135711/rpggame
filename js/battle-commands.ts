@@ -3049,6 +3049,7 @@ function runBossVictorySequence(captured: boolean): void {
       (window as any).dragonBossActive = false;
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.dragonKingDefeated = true;
     }
+    let hiddenGateSpawned = false;
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
@@ -3060,12 +3061,23 @@ function runBossVictorySequence(captured: boolean): void {
           : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
       }
     }
+    // 2026/12/13変更(裏ボス): マロンライダーを倒したら、金の宝箱と赤いゲートを
+    // 同時に出す。ゲートはゴゴゴとせり上がる演出つきで、宝箱を開ける前は入れない。
+    // 宝箱の直後に出すことで、ゲート出現の案内トーストが最後に残る。
+    if (currentStageNo === 12 && !isGolemVictory && currentMapMode === 'bossArena'
+        && typeof (window as any).spawnStoneGolemGate === 'function') {
+      (window as any).golemGatePending = true;
+      (window as any).spawnStoneGolemGate();
+      hiddenGateSpawned = true;
+    }
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     // 宝箱なしの通常ボスだけは、勝利リザルトを閉じた後に島へ戻す。
     // 待ち時間の長さで判定すると、EXボスや宝箱表示の短いタイマーまで巻き込む。
     // 2026/12/09 修正(実機指摘): 宝箱が出たときは撃破から15秒の自動帰還をやめ、
     // リザルトを閉じたあとに宝箱の見張り帰還へ切り替える (開け損ね防止)。
     if (chestSpawned) scheduleBossChestReturn();
+    // ゲートが出ている間は自動で島へ戻さない(任意の強敵)。長めの保険だけ張る。
+    else if (hiddenGateSpawned) scheduleBossReturn(30 * 60 * 1000);
     else scheduleBossReturn(1800, true);
     log('ステージクリア！');
     unlockNextStageAndSave();

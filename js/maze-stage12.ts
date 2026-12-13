@@ -1291,15 +1291,22 @@ function setupStage12BossArena(opts?: { golem?: boolean }) {
 // 2026/09/24 修正(バグ): island-stage.ts が window['setupStage'+no] で動的に関数を引くため、
 // Stage1〜8と同様にここで明示的に公開する。
 /**
- * 2026/12/13追加(裏ボス): マロンライダーを倒して金の宝箱を開けたあと、
- * 宝箱の奥(0,-10.5)に赤いゲートを出す。任意の強敵で進行必須ではない。
- * ゲートには推奨レベル99を赤く表示し、確認ダイアログでも警告する。
- * いいえの場合はその場に残り、メニューの「島にもどる」で帰れる。
+ * 2026/12/13変更(裏ボス): マロンライダーを倒したら、金の宝箱と同時に
+ * 宝箱の奥(0,-10.5)に赤いゲートを出す。ゲートはゴゴゴとせり上がる演出つき。
+ * 任意の強敵で進行必須ではない。宝箱を開ける前はゲートに入れない
+ * (中身の取り逃し防止)。ゲートには推奨レベル99を赤く表示し、
+ * 確認ダイアログでも警告する。いいえの場合はその場に残り、
+ * メニューの「島にもどる」で帰れる。
  */
 function spawnStoneGolemGate(): void {
+  if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'hidden') return; // 二重出現防止
   if (typeof (window as any).preloadStoneGolemGlb === 'function') (window as any).preloadStoneGolemGlb();
   spawnBossGate(0, -10.5, {
     kind: 'hidden',
+    appear: true,
+    entryBlocked: () => typeof (window as any).hasUnopenedBossRewardChest === 'function'
+      && (window as any).hasUnopenedBossRewardChest(),
+    entryBlockedMessage: '金の宝箱を 開けてから すすもう！',
     label: '赤いゲートの先へ すすみますか？',
     desc: 'この先は強敵が待っています。ストーンゴーレムを たおすまで もどれません',
     warning: '推奨レベル99',
@@ -1309,7 +1316,7 @@ function spawnStoneGolemGate(): void {
     },
   });
   if (typeof window.storyFlags !== 'undefined') window.storyFlags.stoneGolemGateSeen = true;
-  showToast('奥に 赤いゲートが 現れた！ 推奨レベル99の強敵が待っています', { duration: 5000 });
+  showToast('ゴゴゴ…！ 奥に 赤いゲートが 現れた！ 推奨レベル99の強敵が待っています', { duration: 5000 });
 }
 (window as any).spawnStoneGolemGate = spawnStoneGolemGate;
 (window as any).setupStage12BossArena = setupStage12BossArena;

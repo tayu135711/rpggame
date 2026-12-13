@@ -256,7 +256,7 @@ console.log('--- 6) 新しいデバフ(混乱・怒り・にらむ) ---');
     + extractFunction(commandsSrc, 'function applySkillStatusEffects');
   check('状態異常を付けるヘルパーがある', !!fn);
   const logs = [];
-  const ctx = vm.createContext({ window: {}, log: (m) => logs.push(String(m)) });
+  const ctx = vm.createContext({ window: {}, log: (m) => logs.push(String(m)), isDebuffImmuneTarget: () => false });
   const apply = runJsIn(ctx, fn, 'battle-commands.ts', 'applySkillStatusEffects');
   const mkEnemy = (name) => ({ type: { name }, hp: 100, maxHp: 100 });
   // 混乱(確率1.0で必ず付く)

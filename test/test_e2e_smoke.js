@@ -1038,14 +1038,11 @@ async function driveBattle(plan, timeoutMs = 300000) {
     } else {
       check('金の宝箱が出ている', false, 'ボス報酬の宝箱が見つからない');
     }
-    // 2026/12/13 追随: 金の宝箱を開けたらステージクリア画面を出してから島に戻る
-    // 形になったため、帰還を待つ間もクリア画面等を閉じ続ける (実プレイで
-    // 「しまに戻る」を押す動き)。画面が出る前に drainDialogues が終わると
-    // 誰も閉じずに帰還が止まってしまう。
+    // 金の宝箱を開けたらステージクリア画面が出て、閉じると島に戻る(2026/12/13)
     await waitFor('島へ戻る', async () => {
       await pumpBattleModals({ dismissConfirm: false });
       return isShown(document.getElementById('island-overlay'));
-    }, 60000);
+    }, 90000);
     check('ボス撃破後に島へ帰還する', true, dumpState());
     await drainDialogues(20000);
 

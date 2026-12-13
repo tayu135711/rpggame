@@ -157,8 +157,8 @@ console.log('\n--- 4-1. 必殺技に1人あたりの倍率 ---');
 check('BOSS_ULTIMATE_DMG_MULT = 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3;/.test(configSrc));
 check('BOSS_ULTIMATE_DMG_MULT を window に公開', /window.*BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT/.test(configSrc));
 check('おにぎりロードの ultimateDmgMult は 1.7(合計 1.3×1.7=2.21)', entryNum('おにぎりロード', 'ultimateDmgMult') === 1.7);
-check('必殺技のメインの1撃に帯別倍率を掛ける(ボス級だけ)',
-  /if \(canUseBossUltimate\(e\)\) \{[\s\S]{0,500}?const ultDmgMult/.test(uiSrc));
+check('必殺技のメインの1撃にステージ帯別の倍率を掛ける(ボス級だけ)',
+  /if \(canUseBossUltimate\(e\)\) \{[\s\S]{0,500}bossUltimateDmgMultForStage/.test(uiSrc));
 const doubleStrikeBranch = uiSrc.slice(
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'doubleStrike') {"),
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'bind') {"));
@@ -173,7 +173,7 @@ check('HP50%以下のため確率は 0.2', /const BOSS_ULTIMATE_CHARGE_CHANCE_LO
 check('HP50%以下の属性とくぎ率は 0.25', /const BOSS_SKILL_CHANCE_LOW_HP = 0\.25;/.test(uiSrc));
 check('ため成功で「○○は 力を ためている…」と出す', uiSrc.includes('は 力を ためている…'));
 check('ため成功で spawnBossChargeGlow を呼ぶ', /spawnBossChargeGlow\(mesh, bossElement\)/.test(uiSrc));
-check('ため抽選は8か所から呼ばれる(龍の咆哮・ブレス後を含む)', (uiSrc.match(/maybeChargeBossUltimate\(e\)/g) || []).length === 8);
+check('ため抽選は8か所から呼ばれる(龍の咆哮・ブレス・まねる後を含む)', (uiSrc.match(/maybeChargeBossUltimate\(e\)/g) || []).length === 8);
 const actionCore = uiSrc.slice(uiSrc.indexOf('async function performEnemyActionCore'));
 check('ボスの必殺技の即時抽選が無い', !/Math\.random\(\) < BOSS_ULTIMATE_CHANCE/.test(actionCore));
 check('ターンの開始時にクールダウンを1減らす', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) e\.ultimateCooldown = \(e\.ultimateCooldown \|\| 0\) - 1;/.test(uiSrc));
@@ -197,8 +197,8 @@ console.log('\n--- 4-6. 第2形態を増やす ---');
 const phase2BlockStart = configSrc.indexOf('BOSS_PHASE2_CONFIGS');
 const phase2Block = configSrc.slice(phase2BlockStart, configSrc.indexOf('\n};', phase2BlockStart));
 const phase2Keys = [...phase2Block.matchAll(/^  (\d+): \{/gm)].map(m => m[1]);
-check(`第2形態は最終ボス・マロンライダー・裏ボス2体だけ(実際: ${phase2Keys.join(',')})`,
-  phase2Keys.length === 4 && ['54', '41', '81', '82'].every((k) => phase2Keys.includes(k)));
+check(`第2形態は最終ボス・マロンライダー・裏ボス2体の4体だけ(実際: ${phase2Keys.join(',')})`,
+  phase2Keys.length === 4 && ['54','41','82','81'].every(k => phase2Keys.includes(k)));
 function phase2Entry(idx) {
   const m = phase2Block.match(new RegExp(`^  ${idx}: \\{([^}]*)\\},`, 'ms'));
   return m ? m[1] : null;

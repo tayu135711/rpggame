@@ -4,7 +4,7 @@
 
    素材: "Stone Golem" by vinish.dev
          (https://vinish.dev/free-3d-models/), CC BY 4.0
-   配置: images/models/stone-golem/stone-golem.glb(約3.5MB)
+   配置: images/models/stone-golem/stone-golem.glb(約2.6MB、属性を量子化して軽量化済み)
 
    方針(Food_Monsters / 龍GLBと同じ):
    ・モデル生成は同期のまま。先読みが間に合えばGLBモデル、

@@ -2261,9 +2261,7 @@ function showGateConfirm() {
       lines = lines.filter((l: any) => l && l.name !== 'タケオ');
     }
     if (lines && lines.length) {
-      gate.promptOpen = true;
       (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
-        gate.promptOpen = false;
         gate.promptAnswered = false;
         showGateConfirm();
       });

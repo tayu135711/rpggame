@@ -120,12 +120,14 @@ console.log('-- 図鑑登録(ENEMY_TYPES) --');
 console.log('-- 出現 --');
 {
   check('出現: spawnChocoBar が maze-generate.ts にある', /function spawnChocoBar\(x: number, z: number\)/.test(mazeSrc));
-  check('出現: 壁の飛び出しは spawnChocoBar を呼ぶ', mazeSrc.includes('spawnChocoBar(m.x, m.z)'));
+  // 2026/12/13 変更: 出現位置は壁の面からプレイヤー側へずらす(自分の壁に引っかからないため)
+  check('出現: 壁の飛び出しは spawnChocoBar を呼ぶ', mazeSrc.includes('spawnChocoBar(sx, sz)'));
   check('出現: 壁の飛び出しはもう spawnMimic を呼ばない', !mazeSrc.includes('spawnMimic(m.x, m.z)'));
   check('出現: ミミックと同じ強さの式を使う(getMimicStatsForStage)', /function spawnChocoBar[\s\S]*?getMimicStatsForStage\(currentStageNo\)/.test(mazeSrc));
   check('出現: ENEMY_TYPES から板チョコを引く', mazeSrc.includes("ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')"));
   check('出現: 守りボス(isGuardBoss)で壁の敵(isChocoBar)', /function spawnChocoBar[\s\S]*?isGuardBoss: true, isChocoBar: true/.test(mazeSrc));
-  check('出現: 飛び出すときのトーストが板チョコ', mazeSrc.includes('かべに化けた 板チョコだ！'));
+  // 2026/12/13 変更: 即戦闘ではなく追ってくる形になったため文言も追跡に合わせた
+  check('出現: 飛び出すときのトーストが板チョコ＋追跡', mazeSrc.includes('かべに化けた 板チョコが 追ってくる！'));
   check('出現: 倒したときのトーストが板チョコ＋抜け道', mazeSrc.includes('板チョコを たおした！ 抜け道が ひらけた！'));
 }
 

@@ -39,6 +39,7 @@ const ENDING_ASSET_CREDITS: string[] = [
   'Blocky Characters',
   'by Kenney (www.kenney.nl)',
   'CC0 1.0 Universal',
+  '3D models by Quaternius (CC0)',
 ];
 
 /** 効果音の出どころ。台帳(docs/se-credits.md)と食い違わせない */

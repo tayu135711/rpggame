@@ -973,7 +973,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 長さにし、効果を付けたあと終わりまで待つ。効果の発生時点は従来どおり
   // (この直後)で、数値・効果量は変えない。スイートポテトは専用モーションで
   // 少し長くなるため、その分も待つ。
-  const supportMotionStartAt = battleNow();
+  const supportMotionStartAt = performance.now();
   const supportMotionMs = Math.max(
     (typeof window.getSupportSkillMotionDuration === 'function') ? window.getSupportSkillMotionDuration(skill.role) : 1400,
     fighter.isSweetPotatoAlly ? 1600 : 0
@@ -1304,7 +1304,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   updateAllyHpList();
   // モーションの余韻まで見せてから次へ進む(効果は付け終わっている)
-  await wait(Math.max(240, supportMotionStartAt + supportMotionMs - battleNow()));
+  await wait(Math.max(240, supportMotionStartAt + supportMotionMs - performance.now()));
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }

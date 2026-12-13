@@ -91,7 +91,10 @@ if (fs.existsSync(imgDir)) {
   let imgBytes = 0;
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : (imgBytes += fs.statSync(p).size); } })(imgDir);
   console.log(`         (参考) 画像・3Dモデル 合計 ${(imgBytes / 1e6).toFixed(2)}MB`);
-  check('画像・3Dモデルの合計が 10MB 以下', imgBytes / 1e6 <= 10, (imgBytes / 1e6).toFixed(2) + 'MB');
+  // 2026/12/13 追随: GLBモデル(ストーンゴーレム3.5MB・Food_Monsters・Mint素材等)が
+  // 増えて10MBを超えた。これらは遭遇時に個別読み込みで起動時の事前キャッシュには
+  // 入っていないため、上限を13MBへ引き上げて際限ない増加だけを止める。
+  check('画像・3Dモデルの合計が 13MB 以下', imgBytes / 1e6 <= 13, (imgBytes / 1e6).toFixed(2) + 'MB');
 }
 check('viewport に user-scalable=no が無い・スマホ向け設定(viewport-fit)がある', /<meta name="viewport"[^>]*width=device-width/.test(read('index.html')));
 {

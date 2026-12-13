@@ -1163,7 +1163,7 @@ function renderFishingGearShopRows() {
     rows += `
       <div class="shop-item-row shop-fishing-row">
         <div>
-          <div class="shop-item-name">つりざお(はじめての)</div>
+          <div class="shop-item-name">つりざお 1段階目（はじめて）</div>
           <div class="shop-item-desc">最初のつりざおはタケオにもらえるよ。島でタケオに相談してみてね<br>効果：${effectTextOf(1)}</div>
         </div>
       </div>`;
@@ -1193,7 +1193,7 @@ function renderFishingGearShopRows() {
     rows += `
       <div class="shop-item-row shop-fishing-row">
         <div>
-          <div class="shop-item-name">つりざお(でんせつの)</div>
+          <div class="shop-item-name">つりざお 3段階目（伝説）</div>
           <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！<br>効果：${effectTextOf(fishingRodTier)}</div>
         </div>
       </div>`;

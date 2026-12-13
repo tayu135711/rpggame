@@ -134,7 +134,7 @@ console.log('== A. プレゼント本体(実走) ==');
   check('プレゼントで tier=1 になる', r1 === true && ctx.fishingRodTier === 1, `tier=${ctx.fishingRodTier}`);
   check('えさが5こ増える', ctx.baitCount === 5, `bait=${ctx.baitCount}`);
   check('受け取り済みフラグが立つ', ctx.storyFlags.takeoRodGifted === true);
-  check('入手トーストが出る', ctx.__calls.toast.some(t => t.includes('つりざお（はじめての）')), ctx.__calls.toast.join(' | '));
+  check('入手トーストが出る', ctx.__calls.toast.some(t => t.includes('つりざお 1段階目（はじめて）')), ctx.__calls.toast.join(' | '));
   check('セーブされる', ctx.__calls.save >= 1);
   const r2 = ctx.grantTakeoRodGift();
   check('2回目は渡らない(えさも増えない)', r2 === false && ctx.baitCount === 5 && ctx.fishingRodTier === 1);
@@ -259,7 +259,7 @@ function makeShopRuntime(overrides = {}) {
   const ctx = makeShopRuntime({ tier: 1, coins: 1000, bait: 1, cleared: [9] });
   const rows = ctx.renderFishingGearShopRows();
   check('解放後は購入ボタンが出る', rows.includes('600コインで買う') && !rows.includes('disabled'));
-  check('店の竿行に効果が数値で書かれている(2段階目)', rows.includes('レア魚（ブリ・マグロ）1.5倍') && rows.includes('サイズ+4cm') && rows.includes('成功ゾーン85°') && rows.includes('あわせ猶予2.1秒'));
+  check('店の竿行に効果が数値で書かれている(2段階目)', rows.includes('レア魚 1.5倍') && rows.includes('サイズ +4cm') && rows.includes('成功ゾーン 85°') && rows.includes('あわせ 2.1秒'));
   ctx.buyFishingRod();
   check('2段階目を600コインで買える', ctx.fishingRodTier === 2 && ctx.coins === 400 && ctx.baitCount === 6, `tier=${ctx.fishingRodTier} coins=${ctx.coins} bait=${ctx.baitCount}`);
   check('購入成功でランクアップ演出(ファンファーレ+トースト)が出る', ctx.__calls.fanfare === 1 && ctx.__calls.toast.some(t => t.includes('ランクアップ')));
@@ -267,7 +267,7 @@ function makeShopRuntime(overrides = {}) {
 {
   const ctx = makeShopRuntime({ tier: 2, coins: 3000, bait: 0, cleared: [9, 14] });
   const rows = ctx.renderFishingGearShopRows();
-  check('店の竿行に効果が数値で書かれている(3段階目)', rows.includes('レア魚（ブリ・マグロ）2.5倍') && rows.includes('サイズ+6cm') && rows.includes('10%で2匹連釣'));
+  check('店の竿行に効果が数値で書かれている(3段階目)', rows.includes('レア魚 2.5倍') && rows.includes('サイズ +6cm') && rows.includes('10%で2匹'));
   ctx.buyFishingRod();
   check('3段階目を2500コインで買える', ctx.fishingRodTier === 3 && ctx.coins === 500 && ctx.baitCount === 8, `tier=${ctx.fishingRodTier} coins=${ctx.coins} bait=${ctx.baitCount}`);
   check('3段階目購入でもランクアップ演出が出る', ctx.__calls.fanfare === 1 && ctx.__calls.toast.some(t => t.includes('ランクアップ')));
@@ -444,18 +444,25 @@ function makeCatchRuntime(overrides = {}) {
 {
   const ctx = makeCatchRuntime();
   const e1 = ctx.getFishingRodEffectText(1), e2 = ctx.getFishingRodEffectText(2), e3 = ctx.getFishingRodEffectText(3);
-  check('効果文(1段階目)に数値が入っている', e1.includes('アタリまで1.2〜3.0秒') && e1.includes('あわせ猶予1.7秒') && e1.includes('成功ゾーン70°'));
-  check('効果文(2段階目)に数値が入っている', e2.includes('レア魚（ブリ・マグロ）1.5倍') && e2.includes('サイズ+4cm') && e2.includes('成功ゾーン85°'));
-  check('効果文(3段階目)に数値が入っている', e3.includes('レア魚（ブリ・マグロ）2.5倍') && e3.includes('サイズ+6cm') && e3.includes('10%で2匹連釣') && e3.includes('成功ゾーン100°'));
+  check('効果文(1段階目)に数値が入っている', e1.includes('アタリ 1.2〜3.0秒') && e1.includes('あわせ 1.7秒') && e1.includes('成功ゾーン 70°'));
+  check('効果文(2段階目)に数値が入っている', e2.includes('レア魚 1.5倍') && e2.includes('サイズ +4cm') && e2.includes('成功ゾーン 85°'));
+  check('効果文(3段階目)に数値が入っている', e3.includes('レア魚 2.5倍') && e3.includes('サイズ +6cm') && e3.includes('10%で2匹') && e3.includes('成功ゾーン 100°'));
 }
 check('見た目設定: 2段階目は青い竿+銀リール', fishingSrc.includes('rodColor: 0x3a7bd5') && fishingSrc.includes('reelColor: 0xdfe6ee'));
 check('見た目設定: 3段階目は金色の竿+光る糸', fishingSrc.includes('rodColor: 0xf2c230') && fishingSrc.includes('lineColor: 0xffe98a'));
 check('水しぶきは段階で大きくなる', fishingSrc.includes('splashPower: 1.6') && fishingSrc.includes('splashPower: 2.2') && fishingSrc.includes('splashPower: 2.6') && fishingSrc.includes('rodDef.splashPower'));
 check('虹色の光の演出がある', fishingSrc.includes('spawnFishingRainbowSparkle') && fishingSrc.includes('fish-legendary-rod'));
 check('カットインに連釣表示がある', fishingSrc.includes('2匹連釣！'));
+check('竿の名前は段階と漢字で分かりやすい',
+  fishingSrc.includes('つりざお 2段階目（上級）') && fishingSrc.includes('つりざお 3段階目（伝説）')
+  && !fishingSrc.includes('じょうきゅうの'));
+check('釣果ダイアログは自動で消えない (ボタンで閉じる)',
+  !fishingSrc.includes('setTimeout(doClose') && fishingSrc.includes("closeBtn.addEventListener('click', doClose)"));
+check('確認ダイアログにも竿の効果表示がある',
+  htmlSrc.includes('fishing-rod-effect-confirm') && fishingSrc.includes("getElementById('fishing-rod-effect-confirm')"));
 check('釣り画面に竿の効果表示がある', htmlSrc.includes('fishing-rod-effect') && fishingSrc.includes("getElementById('fishing-rod-effect')"));
 check('あそびかたに3段階の効果が数値で書かれている',
-  htmlSrc.includes('レア魚ブリとマグロが1.5倍') && htmlSrc.includes('サイズ+4cm') && htmlSrc.includes('レア魚2.5倍') && htmlSrc.includes('サイズ+6cm') && htmlSrc.includes('10%で2匹連釣'));
+  htmlSrc.includes('レア魚 1.5倍') && htmlSrc.includes('サイズ +4cm') && htmlSrc.includes('レア魚 2.5倍') && htmlSrc.includes('サイズ +6cm') && htmlSrc.includes('10%で2匹'));
 
 // ================= F. 実機動画バグの順序・表示(静的確認) =================
 console.log('== F. 実機動画バグの順序・表示 ==');
@@ -477,7 +484,7 @@ console.log('== F. 実機動画バグの順序・表示 ==');
 }
 check('待機プロンプトは釣果演出中に出ない', fishingSrc.includes("fishingState === 'idle' && !fishCatchPresentationOpen"));
 check('あたりのゲージ表示で古いトーストを消す', fishingSrc.includes("const toastEl = document.getElementById('toast');") && fishingSrc.includes("toastEl.style.opacity = '0';"));
-check('竿の段階名で表示する(さんぼん目を廃止)', dexSrc.includes("'つりざお（でんせつの）'") && !dexSrc.includes("'さんぼん目'"));
+check('竿の段階名で表示する(さんぼん目を廃止)', dexSrc.includes("'つりざお 3段階目（伝説）'") && !dexSrc.includes("'さんぼん目'"));
 check('迷路の道が開く通知は結果ダイアログの後に出る', mazeGenSrc.includes('window.showFishCatchCutin(caught, gateOpenedNotice)'));
 check('船上釣りは海上テーブルで連釣抽選する', sailingSrc.includes('addCaughtFishToStock(caught, true)'));
 check('成功ゾーンは70/85/100度', /zoneSizeDeg: 70/.test(fishingSrc) && /zoneSizeDeg: 85/.test(fishingSrc) && /zoneSizeDeg: 100/.test(fishingSrc));

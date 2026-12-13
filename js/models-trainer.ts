@@ -1362,7 +1362,7 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   rodGroup.add(reel);
 
   // 竿先の目印(戦闘の大物一本釣りで、糸の始点を竿先に合わせる)
-  const rodTip = new THREE.Object3D();
+  const rodTip = new THREE.Group();
   rodTip.position.set(0, 0.86, 0);
   rodGroup.add(rodTip);
 

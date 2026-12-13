@@ -1604,8 +1604,8 @@ function buildSweetPotatoNPC() {
   const ribbon      = new THREE.MeshStandardMaterial({ color: 0xf75c7c, flatShading: false, roughness: 0.8,  metalness: 0.0, emissive: 0xd13a5c, emissiveIntensity: 0.12 });
   const ribbonKnot  = new THREE.MeshStandardMaterial({ color: 0xff7d9c, flatShading: false, roughness: 0.8,  metalness: 0.0 });
   const clasp       = new THREE.MeshStandardMaterial({ color: 0xffc93c, flatShading: false, roughness: 0.6,  metalness: 0.0, emissive: 0xd99a1e, emissiveIntensity: 0.15 });
-  const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: 0x4c8a57, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2e5c38, emissiveIntensity: 0.14, side: THREE.DoubleSide });
-  const sakuraVein  = new THREE.MeshStandardMaterial({ color: 0x356b40, flatShading: false, roughness: 0.95, metalness: 0.0 });
+  const sakuraLeaf  = new THREE.MeshStandardMaterial({ color: 0x4e7d58, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2f4f36, emissiveIntensity: 0.07, side: THREE.DoubleSide });
+  const sakuraVein  = new THREE.MeshStandardMaterial({ color: 0x3f6b48, flatShading: false, roughness: 0.95, metalness: 0.0, emissive: 0x2c4a32, emissiveIntensity: 0.06 });
   const budPink     = new THREE.MeshStandardMaterial({ color: 0xff8fab, flatShading: false, roughness: 0.85, metalness: 0.0, emissive: 0xe85d84, emissiveIntensity: 0.16 });
   const shadowMat   = new THREE.MeshBasicMaterial({ color: 0x2a1a2e, transparent: true, opacity: 0.35, depthWrite: false });
 
@@ -1648,38 +1648,47 @@ function buildSweetPotatoNPC() {
   addRoundOutline(body, 1.035, 1.02);
   g.add(body);
 
-  // 1b. 桜の葉スカート (体の下側を葉でくるむ。上の縁は波打たせ、葉脈を付ける。
-  //     輪郭線は少し外側の濃い紫の殻で、体の下側も頭と同じ濃さに見せる)
-  const makeLeafSkirt = (inflate: number, mat: any, outline: boolean) => {
-    const rows: any[] = [];
-    const seg = 72, vSeg = 10;
-    // [v, y, 半径] 体の輪郭より少し外側に沿わせる
-    const prof: any[] = [[0, 0.05, 0.5], [0.35, 0.16, 0.565], [0.7, 0.3, 0.58], [1, 0.42, 0.555]];
-    const radiusAt = (v: number): [number, number] => {
-      for (let i = 1; i < prof.length; i++) {
-        if (v <= prof[i][0]) {
-          const t = (v - prof[i - 1][0]) / (prof[i][0] - prof[i - 1][0]);
-          return [prof[i - 1][1] + (prof[i][1] - prof[i - 1][1]) * t,
-                  prof[i - 1][2] + (prof[i][2] - prof[i - 1][2]) * t] as [number, number];
-        }
+  // 1b. 桜の葉 (大きな葉3枚を体に巻く。中央の葉脈と斜めの葉脈を入れ、
+  //     ふちは細かくそろったギザギザにする。葉は体の表面より外側に置き、
+  //     ピンクが葉を突き抜けないようにする。輪郭線は濃い紫の殻でそろえる)
+  const leafInterp = (prof: any[], v: number) => {
+    for (let i = 1; i < prof.length; i++) {
+      if (v <= prof[i][0]) {
+        const t = (v - prof[i - 1][0]) / (prof[i][0] - prof[i - 1][0]);
+        return prof[i - 1][1] + (prof[i][1] - prof[i - 1][1]) * t;
       }
-      return [prof[prof.length - 1][1], prof[prof.length - 1][2]] as [number, number];
-    };
+    }
+    return prof[prof.length - 1][1];
+  };
+  // u: 葉の横位置(-1..1)、v: 葉の縦位置(0=下のとがった先、1=上のふち)
+  const sakuraLeafPoint = (center: number, u: number, v: number, inflate: number, outline: boolean) => {
+    const halfSpan = leafInterp([[0, 0.38], [0.18, 0.95], [0.45, 1.24], [0.75, 1.34], [1, 1.24]], v);
+    let r = leafInterp([[0, 0.47], [0.18, 0.57], [0.45, 0.595], [0.75, 0.585], [1, 0.575]], v);
+    r += inflate + 0.012 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 1.05));
+    // 上のふちのギザギザ (細かくそろった歯を36枚)
+    const toothPhase = Math.abs((((u * 18) % 1) + 1) % 1 - 0.5) * 2;
+    let y = 0.02 + 0.43 * v - 0.09 * u * u * v * v
+      + Math.pow(v, 14) * (toothPhase - 0.5) * 0.026;
+    if (outline) y = 0.22 + (y - 0.22) * 1.05;
+    // 横のふちにも細かいギザギザ
+    const th = center + u * halfSpan
+      + Math.sign(u) * Math.pow(Math.abs(u), 10) * 0.014 * Math.sin(v * 88);
+    return new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r * 0.88);
+  };
+  const makeSakuraLeaf = (center: number, layer: number, mat: any, outline: boolean) => {
+    const uSeg = 288, vSeg = 28;
     const pos: number[] = [], idx: number[] = [];
     for (let j = 0; j <= vSeg; j++) {
       const v = j / vSeg;
-      const rp = radiusAt(v); const py = rp[0], pr = rp[1];
-      for (let i = 0; i <= seg; i++) {
-        const th = (i / seg) * Math.PI * 2;
-        // 上の縁だけ波打たせる (葉の重なりらしいスカートの裾ならぬ上端)
-        const wave = Math.pow(v, 3) * 0.025 * Math.sin(th * 8 + 0.6);
-        const r = pr + inflate + Math.pow(v, 3) * 0.012 * Math.cos(th * 8 + 0.6);
-        pos.push(Math.cos(th) * r, py + wave - inflate * 0.6, Math.sin(th) * r * 0.88);
+      for (let i = 0; i <= uSeg; i++) {
+        const u = (i / uSeg) * 2 - 1;
+        const pt = sakuraLeafPoint(center, u, v, layer + (outline ? 0.013 : 0), outline);
+        pos.push(pt.x, pt.y, pt.z);
       }
     }
     for (let j = 0; j < vSeg; j++) {
-      for (let i = 0; i < seg; i++) {
-        const a = j * (seg + 1) + i, b = a + 1, c = a + seg + 1, d = c + 1;
+      for (let i = 0; i < uSeg; i++) {
+        const a = j * (uSeg + 1) + i, b = a + 1, c = a + uSeg + 1, d = c + 1;
         idx.push(a, c, b, b, c, d);
       }
     }
@@ -1692,40 +1701,57 @@ function buildSweetPotatoNPC() {
     if (outline) { mesh.userData.characterOutline = true; mesh.renderOrder = -1; }
     return mesh;
   };
-  g.add(makeLeafSkirt(0.014, outlineMat, true));
-  const leafSkirt = makeLeafSkirt(0, sakuraLeaf, false);
-  leafSkirt.castShadow = true;
-  g.add(leafSkirt);
-  // 葉脈 (スカートの表面に沿う細い筋)
-  for (let k = 0; k < 12; k++) {
-    const th = (k / 12) * Math.PI * 2 + 0.25;
-    const veinPts: any[] = [];
-    [[0.07, 0.525], [0.18, 0.578], [0.3, 0.59], [0.4, 0.562]].forEach((pt: number[]) => {
-      veinPts.push(new THREE.Vector3(Math.cos(th) * pt[1]!, pt[0]!, Math.sin(th) * pt[1]! * 0.88));
+  // 葉脈 (中央の1本と、そこから斜めに分かれる筋。葉の表面に沿わせる)
+  const addSakuraVeins = (center: number, layer: number) => {
+    const veinTube = (pts: any[], radius: number) => {
+      const vein = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, radius, 6, false), sakuraVein);
+      vein.userData.skipCharacterPolish = true;
+      g.add(vein);
+    };
+    const centerPts: any[] = [];
+    for (let i = 0; i <= 12; i++) {
+      centerPts.push(sakuraLeafPoint(center, 0, 0.04 + 0.92 * (i / 12), layer + 0.007, false));
+    }
+    veinTube(centerPts, 0.009);
+    [0.16, 0.36, 0.56, 0.74].forEach((v0: number) => {
+      [-1, 1].forEach((side: number) => {
+        const pts: any[] = [];
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8;
+          pts.push(sakuraLeafPoint(center, side * 0.46 * Math.pow(t, 0.9), v0 + 0.22 * t, layer + 0.005, false));
+        }
+        veinTube(pts, 0.0045);
+      });
     });
-    const vein = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(veinPts), 12, 0.006, 6, false), sakuraVein);
-    vein.userData.skipCharacterPolish = true;
-    g.add(vein);
-  }
+  };
+  // 前・後ろ左・後ろ右の3枚。重なる部分は層の差でめり込ませない
+  [[Math.PI / 2, 0.016], [Math.PI / 2 + (Math.PI * 2) / 3, 0.008], [Math.PI / 2 + (Math.PI * 4) / 3, 0]]
+    .forEach(([center, layer]: any[]) => {
+      g.add(makeSakuraLeaf(center, layer, outlineMat, true));
+      const leafMesh = makeSakuraLeaf(center, layer, sakuraLeaf, false);
+      leafMesh.castShadow = true;
+      g.add(leafMesh);
+      addSakuraVeins(center, layer);
+    });
 
   // 2. ポシェット (平たい鞄を腰の横へ。フタと黄色い留め具つき。
   //    肩ひもは斜めがけで背中まで回す)
   // 肩ひもは体の表面に沿わせる (浮き輪のように浮かせない)。先はほっぺより
   // 下から出し、前から後ろまで1本につなげる。腕の前を通る区間は腕より前に置く
   const strapCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.3, 0.7, 0.27),
-    new THREE.Vector3(-0.16, 0.6, 0.385),
-    new THREE.Vector3(0.02, 0.5, 0.455),
-    new THREE.Vector3(0.2, 0.42, 0.44),
-    new THREE.Vector3(0.35, 0.37, 0.375),
-    new THREE.Vector3(0.5, 0.39, 0.14),
-    new THREE.Vector3(0.45, 0.47, -0.26),
-    new THREE.Vector3(0.18, 0.58, -0.39),
-    new THREE.Vector3(-0.1, 0.68, -0.365),
-    new THREE.Vector3(-0.32, 0.73, -0.23),
-    new THREE.Vector3(-0.42, 0.71, -0.02),
-    new THREE.Vector3(-0.38, 0.7, 0.14),
+    new THREE.Vector3(-0.31, 0.7, 0.3),
+    new THREE.Vector3(-0.16, 0.6, 0.4),
+    new THREE.Vector3(0.02, 0.5, 0.475),
+    new THREE.Vector3(0.2, 0.42, 0.49),
+    new THREE.Vector3(0.36, 0.38, 0.42),
+    new THREE.Vector3(0.57, 0.4, 0.16),
+    new THREE.Vector3(0.47, 0.48, -0.27),
+    new THREE.Vector3(0.18, 0.58, -0.4),
+    new THREE.Vector3(-0.1, 0.68, -0.39),
+    new THREE.Vector3(-0.34, 0.73, -0.26),
+    new THREE.Vector3(-0.45, 0.71, -0.02),
+    new THREE.Vector3(-0.41, 0.7, 0.17),
   ], true);
   const strapOutline = new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 72, 0.037, 14, true), outlineMat);
   strapOutline.userData.characterOutline = true;
@@ -1736,7 +1762,7 @@ function buildSweetPotatoNPC() {
   g.add(strap);
 
   const pochette = new THREE.Group();
-  pochette.position.set(0.36, 0.33, 0.4);
+  pochette.position.set(0.37, 0.33, 0.44);
   pochette.rotation.y = -0.35;
   pochette.rotation.z = -0.05;
   g.add(pochette);
@@ -1775,14 +1801,15 @@ function buildSweetPotatoNPC() {
   const armGeo = new THREE.LatheGeometry(armProfile, 36);
   const makeArm = (side: number) => {
     // 肩の丸みで付け根をなじませ、白い切れ目と途切れた輪郭線を出さない
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.1, 28, 20), skin);
-    shoulder.scale.set(1, 1.05, 0.95);
-    shoulder.position.set(side * 0.43, 0.59, -0.01);
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.105, 28, 20), skin);
+    shoulder.scale.set(1.25, 1.1, 1.0);
+    shoulder.position.set(side * 0.455, 0.6, 0.07);
     addRoundOutline(shoulder, 1.06);
     g.add(shoulder);
     const arm = new THREE.Mesh(armGeo, skin);
-    arm.position.set(side * 0.47, 0.54, -0.01);
-    arm.rotation.z = side * 0.4;
+    arm.position.set(side * 0.53, 0.55, 0.14);
+    arm.rotation.z = side * 0.32;
+    arm.rotation.x = -0.08;
     arm.castShadow = true;
     addRoundOutline(arm, 1.07);
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 32, 22), flesh);

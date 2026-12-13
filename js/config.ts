@@ -2472,7 +2472,7 @@ const BGM_PATHS: Record<string, string> = {
   sailArea1:  'audio/sail_area1.bin',    // ひだまり海 (Emerald Hill / PeriTune)
   sailArea2:  'audio/sail_area1.bin',    // うみかぜ海 (ひだまり海と同じ曲)
   sailArea3:  'audio/sail_area3.bin',    // あらなみ海 (Frosylva / PeriTune)
-  sailArea4:  'audio/sail_area4.bin',    // しんかい封印海域 (Depthborn / PeriTune。2026/12/11 あらなみ海と分けた)
+  sailArea4:  'audio/sail_area4.bin',    // しんかい封印海域 (Dim2 / PeriTune。2026/12/13 Depthbornから差し替え)
   shop:       'audio/shop.bin',          // どうぐや
   box:        'audio/box.bin',           // パーティ(ボックス)/ずかん画面 (2026/12/06 ガチャ削除で改名)
   stage1:     'audio/stage1.bin',        // ステージ1 (ケーキのしま) 1F/2F探索中

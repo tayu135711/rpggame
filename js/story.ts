@@ -2637,6 +2637,34 @@ const STORY: Record<string, any> = {
     { name: 'システム', text: 'タケオが なかまに くわわった！' },
   ],
 
+  // 2026/12/13追加: 裏ボス ストーンゴーレム(赤いゲートの先)の登場・勝利
+  stage12GolemIntro: [
+    '赤いゲートの先で、岩の巨人が ゆっくりと 立ち上がった。',
+    { name: 'ストーンゴーレム', text: '……森の 番人は、眠りを じゃまされることを きらう。' },
+    {
+      choiceTitle: 'ストーンゴーレムへの へんじ',
+      choicePrompt: 'なんて返事する？',
+      choice: [
+        { label: '全力でいきます！', tone: 'serious', lines: [
+          { name: 'あなた', text: '全力でいきます！' },
+          { name: 'ストーンゴーレム', text: '……よい 覚悟だ。岩の 重さを 知るがいい。' },
+        ]},
+        { label: 'お手合わせお願いします', tone: 'normal', lines: [
+          { name: 'あなた', text: 'お手合わせ お願いします。' },
+          { name: 'ストーンゴーレム', text: '……礼儀は わかる。だが、手加減は しない。' },
+        ]},
+        { label: 'でかい！かっこいい！', tone: 'funny', lines: [
+          { name: 'あなた', text: 'でかい！ かっこいい！' },
+          { name: 'ストーンゴーレム', text: '……ほめても、岩は やわらかくならん。' },
+        ]},
+      ],
+    },
+  ],
+  stage12GolemVictory: [
+    '岩の巨人は 静かに ひざをつき、森の静けさに 戻っていった。',
+    { name: 'ストーンゴーレム', text: '……見事だ。森は、お前たちを 認めた。' },
+  ],
+
   /* -------------------------------------------------------
      タケオさん (島の案内役NPC。2026/07/26 追加)
      見た目は気のいい漁師のおじさんだが、将来ボスになる予定なので
@@ -3116,6 +3144,15 @@ function getDragonVictoryLines(): DialogueLine[] | null {
 }
 window.getDragonIntroLines = getDragonIntroLines;
 window.getDragonVictoryLines = getDragonVictoryLines;
+/** 2026/12/13追加: 裏ボス ストーンゴーレムの登場・勝利セリフ(ステージ12ボスとは別) */
+function getGolemIntroLines(): DialogueLine[] | null {
+  return STORY.stage12GolemIntro || null;
+}
+function getGolemVictoryLines(): DialogueLine[] | null {
+  return STORY.stage12GolemVictory || null;
+}
+window.getGolemIntroLines = getGolemIntroLines;
+window.getGolemVictoryLines = getGolemVictoryLines;
 
 /**
  * ステージ10のEXボス用の短い導入(2026/12/03 追加)。

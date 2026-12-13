@@ -1,0 +1,266 @@
+/* =========================================================
+   models-stone-golem.ts — 裏ボス「ストーンゴーレム」GLBモデル
+   2026/12/13 追加
+
+   素材: "Stone Golem" by vinish.dev
+         (https://vinish.dev/free-3d-models/), CC BY 4.0
+   配置: images/models/stone-golem/stone-golem.glb(約3.5MB)
+
+   方針(Food_Monsters / 龍GLBと同じ):
+   ・モデル生成は同期のまま。先読みが間に合えばGLBモデル、
+     間に合わなければ手組みモデルを返す。戦闘中に差し替えない。
+     読み込み失敗時も手組みモデルのまま最後まで戦う。
+   ・先読みはステージ12ボスの間に入った時点と、赤いゲート出現時に始める。
+   ・骨つきモデルは骨ごと複製し、材質も個体ごとに複製する。
+   ・外側は既存の戦闘モーション(接近・当たる瞬間・カメラは不変)、
+     内側は素材のアニメーション(Idle / Walk / Run / Attack / Roar / Die)を
+     AnimationMixer で再生する。ため中は Roar で予告する。
+   ・GLB本体は sw.js のプリキャッシュに入れない(容量のため)。
+     必要なときに読み込んで実行時キャッシュに任せる。
+========================================================= */
+
+const STONE_GOLEM_TYPE_NAME = 'ストーンゴーレム';
+const STONE_GOLEM_GLB_URL = 'images/models/stone-golem/stone-golem.glb';
+const STONE_GOLEM_HEIGHT = 2.3;
+
+const stoneGolemAsset: { scene: any; clips: any[]; loading: boolean; failed: boolean; promise: Promise<boolean> | null } =
+  { scene: null, clips: [], loading: false, failed: false, promise: null };
+
+/** GLBを先読みする(1回だけ)。終わるまでは buildStoneGolemModel が手組みを返す */
+function preloadStoneGolemGlb(): Promise<boolean> {
+  const slot = stoneGolemAsset;
+  if (slot.scene) return Promise.resolve(true);
+  if (slot.promise) return slot.promise;
+  if (slot.failed) return Promise.resolve(false);
+  if (typeof THREE === 'undefined' || typeof (THREE as any).GLTFLoader !== 'function') {
+    slot.failed = true;
+    return Promise.resolve(false);
+  }
+  slot.loading = true;
+  slot.promise = new Promise<boolean>((resolve) => {
+    try {
+      const loader = new (THREE as any).GLTFLoader();
+      loader.load(
+        STONE_GOLEM_GLB_URL,
+        (gltf: any) => {
+          slot.scene = gltf.scene;
+          slot.clips = gltf.animations || [];
+          slot.loading = false;
+          resolve(true);
+        },
+        undefined,
+        () => { slot.failed = true; slot.loading = false; resolve(false); },
+      );
+    } catch (_e) {
+      slot.failed = true; slot.loading = false;
+      resolve(false);
+    }
+  });
+  return slot.promise;
+}
+
+/** 骨つきモデルを骨ごと複製する(models-food-monsters.ts と同じ作法) */
+function cloneStoneGolemScene(scene: any): any {
+  const clone = scene.clone(true);
+  const boneMap = new Map<any, any>();
+  const srcBones: any[] = [];
+  const dstBones: any[] = [];
+  scene.traverse((o: any) => { if (o && o.isBone) srcBones.push(o); });
+  clone.traverse((o: any) => { if (o && o.isBone) dstBones.push(o); });
+  srcBones.forEach((bone: any, i: number) => { if (dstBones[i]) boneMap.set(bone, dstBones[i]); });
+  clone.traverse((o: any) => {
+    if (o && o.isSkinnedMesh && o.skeleton) {
+      const bones = o.skeleton.bones.map((b: any) => boneMap.get(b) || b);
+      o.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.matrixWorld);
+    }
+    if (o && o.isMesh && o.material) {
+      o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+      // 素材は色が暗く、不気味な森では黒く沈むため自己発光で輪郭を読めるようにする
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+        if (m && m.emissive && typeof m.emissive.setHex === 'function') {
+          m.emissive.setHex(0x39424a);
+          m.emissiveIntensity = 0.55;
+        }
+      });
+      o.castShadow = true;
+      o.receiveShadow = true;
+      // 輪郭線(enhanceCharacterModel)は骨なし複製で bind pose の塊になるため付けない
+      o.userData.skipCharacterPolish = true;
+    }
+  });
+  return clone;
+}
+
+/** 先読みが間に合わないときの手組みゴーレム(岩の体・太い腕・光る目) */
+function buildStoneGolemFallback(): any {
+  const g = new THREE.Group();
+  const rock = new THREE.MeshStandardMaterial({ color: 0x6b6f72, flatShading: true, roughness: 0.95 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x4a4d50, flatShading: true, roughness: 0.95 });
+  const add = (geo: any, mat: any, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+  add(new THREE.DodecahedronGeometry(0.62, 0), rock, 0, 1.25, 0).scale.set(1.15, 1.05, 0.8); // 胴
+  add(new THREE.DodecahedronGeometry(0.34, 0), dark, 0, 2.0, 0); // 頭
+  const armL = add(new THREE.DodecahedronGeometry(0.34, 0), rock, -0.85, 1.15, 0);
+  armL.scale.set(0.8, 1.7, 0.8);
+  const armR = add(new THREE.DodecahedronGeometry(0.34, 0), rock, 0.85, 1.15, 0);
+  armR.scale.set(0.8, 1.7, 0.8);
+  add(new THREE.DodecahedronGeometry(0.3, 0), dark, -0.38, 0.32, 0).scale.set(0.85, 1.1, 0.85); // 脚
+  add(new THREE.DodecahedronGeometry(0.3, 0), dark, 0.38, 0.32, 0).scale.set(0.85, 1.1, 0.85);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb03a });
+  [-0.13, 0.13].forEach((x) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(x, 2.05, 0.3);
+    g.add(eye);
+  });
+  g.userData.armL = armL;
+  g.userData.armR = armR;
+  g.userData.isStoneGolemFallback = true;
+  return g;
+}
+
+/**
+ * ストーンゴーレムのモデルを作る(ENEMY_TYPES の build)。
+ * 先読み済みならGLB、まだなら手組みモデルを返す(戦闘中に差し替えない)。
+ */
+function buildStoneGolemModel(): any {
+  const slot = stoneGolemAsset;
+  if (!slot.scene) {
+    preloadStoneGolemGlb(); // 先読み開始。今回は手組みのまま
+    return buildStoneGolemFallback();
+  }
+  const root = cloneStoneGolemScene(slot.scene);
+  const rawBox = new THREE.Box3().setFromObject(root);
+  const rawHeight = rawBox.max.y - rawBox.min.y;
+  if (Number.isFinite(rawHeight) && rawHeight > 0.1) {
+    const s = STONE_GOLEM_HEIGHT / rawHeight;
+    root.scale.multiplyScalar(s);
+    root.position.y = -rawBox.min.y * s;
+    root.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
+    root.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+  }
+  const g = new THREE.Group();
+  g.add(root);
+  g.userData.isStoneGolem = true;
+  // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨を指す。
+  const bone = (name: string) => root.getObjectByName(name) || null;
+  const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };
+  g.userData.armL = bone('Arm_L') || dummy();
+  g.userData.armR = bone('Arm_R') || dummy();
+  g.userData.legL = bone('Foot_L') || dummy();
+  g.userData.legR = bone('Foot_R') || dummy();
+  g.userData.head = bone('Head') || dummy();
+  g.userData.headGroup = g.userData.head;
+
+  const mixer = new THREE.AnimationMixer(root);
+  const actions: Record<string, any> = {};
+  slot.clips.forEach((clip: any) => { actions[clip.name] = mixer.clipAction(clip); });
+  g.userData.golemMixer = mixer;
+  g.userData.golemActions = actions;
+  g.userData.golemCurrent = null;
+  g.userData.golemPlayedFor = {};
+  playStoneGolemClip(g, 'idle');
+  return g;
+}
+
+const STONE_GOLEM_CLIPS: Record<string, string> = {
+  idle: 'Idle', attack: 'Attack', hit: 'Roar', death: 'Die', joy: 'Roar', charge: 'Roar', walk: 'Walk',
+};
+
+/**
+ * 素材のアニメーションを切り替える。
+ * kind: 'idle' | 'attack' | 'hit' | 'death' | 'joy' | 'charge' | 'walk'
+ * durationMs を渡すと、その長さに合うよう再生速度を調整する。
+ * death は最後の姿勢で止め、それ以外は終わったら待機へ戻る。
+ */
+function playStoneGolemClip(model: any, kind: string, durationMs?: number): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.golemMixer || !ud.golemActions) return;
+  const clipName = STONE_GOLEM_CLIPS[kind];
+  if (!clipName) return;
+  const next = ud.golemActions[clipName];
+  if (!next) return;
+  const prev = ud.golemCurrent;
+  if ((kind === 'idle' || kind === 'charge') && prev === next) return;
+  next.reset();
+  next.enabled = true;
+  const clipDur = next.getClip ? next.getClip().duration : 0;
+  next.timeScale = (durationMs && durationMs > 0 && clipDur > 0)
+    ? Math.max(0.35, Math.min(2.5, clipDur / (durationMs / 1000)))
+    : 1;
+  if (kind === 'idle' || kind === 'walk' || kind === 'charge') {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+  } else {
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+  }
+  if (prev && prev !== next) next.crossFadeFrom(prev, 0.08, false);
+  next.play();
+  ud.golemCurrent = next;
+  if (kind !== 'idle' && kind !== 'death' && kind !== 'walk' && kind !== 'charge') {
+    const idle = ud.golemActions[STONE_GOLEM_CLIPS.idle!];
+    const mixer = ud.golemMixer;
+    const onFinished = (e: any) => {
+      if (e.action !== next) return;
+      mixer.removeEventListener('finished', onFinished);
+      if (idle && ud.golemCurrent === next) {
+        idle.reset(); idle.enabled = true; idle.timeScale = 1;
+        idle.setLoop(THREE.LoopRepeat, Infinity);
+        idle.crossFadeFrom(next, 0.12, false); idle.play();
+        ud.golemCurrent = idle;
+      }
+    };
+    mixer.addEventListener('finished', onFinished);
+  }
+}
+
+/**
+ * 毎フレーム呼ぶ(updateCharacterPresentation から)。
+ * 既存の戦闘モーションの開始を検知して素材アニメーションを重ねる。
+ * ため中(chargeGlow)は Roar を繰り返して予告を見せる。
+ * 数値・当たる瞬間・カメラは変えない。
+ */
+function updateStoneGolemMixer(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.golemMixer) return;
+  const played = ud.golemPlayedFor || (ud.golemPlayedFor = {});
+  const trigger = (anim: any, kind: string) => {
+    if (!anim || typeof anim.start !== 'number') return;
+    if (played[kind] === anim.start) return;
+    played[kind] = anim.start;
+    playStoneGolemClip(model, kind, typeof anim.duration === 'number' ? anim.duration : undefined);
+  };
+  trigger(ud.defeatAnim, 'death');
+  if (!ud.defeatAnim) {
+    trigger(ud.atkAnim, 'attack');
+    trigger(ud.hitAnim, 'hit');
+    if (ud.victoryAnim && played.joy !== ud.victoryAnim.start) {
+      played.joy = ud.victoryAnim.start;
+      playStoneGolemClip(model, 'joy');
+    }
+    // ため予告: 溜めの光が出ている間は咆哮モーションで見せる
+    const charging = !!ud.chargeGlow || (typeof ud.bossChargeGlowAt === 'number' && Date.now() - ud.bossChargeGlowAt < 6000);
+    if (charging && played.charge !== 'on') {
+      played.charge = 'on';
+      playStoneGolemClip(model, 'charge');
+    } else if (!charging && played.charge === 'on') {
+      played.charge = 'off';
+      playStoneGolemClip(model, 'idle');
+    }
+  }
+  const last = (typeof ud.golemLastMs === 'number') ? ud.golemLastMs : elapsedMs;
+  ud.golemLastMs = elapsedMs;
+  const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
+  ud.golemMixer.update(dt);
+}
+
+(window as any).STONE_GOLEM_TYPE_NAME = STONE_GOLEM_TYPE_NAME;
+(window as any).preloadStoneGolemGlb = preloadStoneGolemGlb;
+(window as any).buildStoneGolemModel = buildStoneGolemModel;
+(window as any).buildStoneGolemFallback = buildStoneGolemFallback;
+(window as any).playStoneGolemClip = playStoneGolemClip;
+(window as any).updateStoneGolemMixer = updateStoneGolemMixer;

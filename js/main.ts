@@ -1358,9 +1358,9 @@ function animate() {
     // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
     // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
     if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
-    // 2026/12/13追加(裏ボス龍): 赤いゲートはボスの間(bossArena)の中に出るため、
+    // 2026/12/13追加(裏ボス): 赤いゲートはボスの間(bossArena)の中に出るため、
     // その場合だけ bossArena でも近接確認を出す
-    if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && bossGate.kind === 'dragon'))
+    if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && (bossGate.kind === 'hidden' || bossGate.kind === 'dragon')))
         && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;
@@ -2302,6 +2302,7 @@ function showGateConfirm() {
   // promptOpen がずっと true のままになり、扉をロックすることがあった。
   const opened = openConfirmDialog({
     message: (gate.label || 'ボスの間へ すすみますか？') + '\n' + (gate.desc || 'この先に入ると、たおすまで もどれません'),
+    warning: (gate as any).warning,
     onYes: () => {
       const action = gate.nextAction;
       gate.triggered = true;

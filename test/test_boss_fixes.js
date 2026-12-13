@@ -116,8 +116,8 @@ const effects = [...typesSrc.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m =
 const counts = {};
 effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
 Object.entries(counts).forEach(([eff, n]) => {
-  // 2026/12/13: 裏ボス飴の大龍(炎の息=burn)は本線の進行外のため burn だけ3体まで許す
-  const cap = eff === 'burn' ? 3 : 2;
+  // 2026/12/13: 裏ボス(龍のburn/ゴーレムのguardUp)だけ3体まで許容
+  const cap = (eff === 'burn' || eff === 'guardUp') ? 3 : 2;
   check(`必殺技の種類 ${eff} は最大${cap}体まで(実際: ${n}体)`, n <= cap);
 });
 check(`必殺技は15種類が使われている(実際: ${new Set(effects).size}種類)`, new Set(effects).size === 15);

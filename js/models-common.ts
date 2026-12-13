@@ -1045,6 +1045,23 @@ function createGolemFootBandMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string =
   return finishEquipmentMesh(g, 'boots', rarity);
 }
 
+/**
+ * 装備しても見た目を変えないキャラかどうか (2026/12/13 追加)。
+ * タケオとスイートポテトは、麦わら帽子・釣り竿・葉・リボンなど
+ * もともとの姿を保つため、頭・服・足の装備メッシュだけでなく、
+ * 本体の色替えと★5オーラも付けない。数値と効果は従来どおり効く。
+ * モデル側の目印に加え、fighter側のフラグ・名前・種族名でも判定し、
+ * モデル生成経路が変わっても漏れないようにする。
+ */
+function shouldHideEquipmentVisuals(model: any, fighter: Fighter) {
+  if (model && model.userData && model.userData.equipmentVisualsDisabled) return true;
+  if (!fighter) return false;
+  if (fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return true;
+  const typeName = fighter.typeRef && fighter.typeRef.name;
+  return fighter.name === 'タケオ' || fighter.name === 'スイートポテト'
+    || typeName === 'タケオ' || typeName === 'スイートポテト';
+}
+
 function attachEquipmentVisuals(model: any, fighter: Fighter) {
   if (!fighter || !fighter.equips) return;
   const headItem  = fighter.equips['頭'];
@@ -1056,7 +1073,7 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   // traverse中の削除を避けるため、先に対象を集めてから削除する。
   const oldEquips: any[] = [];
   model.traverse((child: any) => {
-    if (child.userData && child.userData.equipmentSlot) {
+    if (child.userData && (child.userData.equipmentSlot || child.userData.equipmentAura)) {
       oldEquips.push(child);
     }
   });
@@ -1075,6 +1092,19 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   });
   // オーラリングの重複追加を防ぐためフラグもリセット
   model.userData.equipTierAuraAdded = false;
+  if (shouldHideEquipmentVisuals(model, fighter)) {
+    // 同じモデルを使い回していて以前に本体色が変わっていた場合も、元の色へ戻す。
+    const tagged = model.userData.equipTintMaterials;
+    const originals = model.userData.equipTintOriginalColors;
+    if (tagged && originals) {
+      (['main', 'alt', 'trim'] as const).forEach((key) => {
+        if (tagged[key] && tagged[key].color && typeof originals[key] === 'number') {
+          tagged[key].color.setHex(originals[key]);
+        }
+      });
+    }
+    return;
+  }
   if (!headItem && !scarfItem && !bootsItem) {
     applyEquipTierTint(model, fighter);
     return;
@@ -1165,10 +1195,11 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
     }
   }
 
-  // 2026/08/17 追加: 帽子・マフラー・ブーツだけでなく、本体の上着(プレイヤーのジャケット/
-  // タケオのはっぴ)の配色そのものも装備レベルに応じて変える。「もっと大胆に見た目の変化を」
-  // との要望を受け、遠くからでも分かる大きな色面を動かす演出。対象のモデルが
-  // buildTrainerModel/buildTakeoNPCでg.userData.equipTintMaterialsにタグ付けしている場合だけ働く。
+  // 2026/08/17 追加: 帽子・マフラー・ブーツだけでなく、本体の上着(プレイヤーのジャケット等)の
+  // 配色そのものも装備レベルに応じて変える。「もっと大胆に見た目の変化を」との要望を受け、
+  // 遠くからでも分かる大きな色面を動かす演出。対象のモデルが
+  // g.userData.equipTintMaterialsにタグ付けしている場合だけ働く。
+  // タケオとスイートポテトは上の除外でここまで来ない。
   applyEquipTierTint(model, fighter);
 }
 
@@ -1197,19 +1228,29 @@ const EQUIP_TIER_PALETTE = {
 };
 
 /**
- * fighterの装備レベルに応じて、モデル本体の上着(ジャケット/はっぴ)の色を塗り替える。
+ * fighterの装備レベルに応じて、モデル本体の上着(ジャケット等)の色を塗り替える。
  * モデル側は自分の主要な配色に使っているmaterialインスタンスを
  * g.userData.equipTintMaterials = { main, alt, trim } (alt/trimは無くても可) にタグ付けしておくだけでよい
- * (2026/08/17 追加: buildTrainerModel/buildTakeoNPCでタグ付け済み)。
+ * (2026/08/17 追加)。
  * レベル5(頭・服・足すべて★5)では足元に黄金のオーラも追加する。
+ * タケオとスイートポテトは装備で見た目を変えないため、ここでも除外する。
  */
 function applyEquipTierTint(model: any, fighter: Fighter) {
+  if (shouldHideEquipmentVisuals(model, fighter)) return;
   const tagged = model && model.userData && model.userData.equipTintMaterials;
   if (!tagged) return;
   const tier = getEquipVisualTier(fighter);
   if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
   const palette = EQUIP_TIER_PALETTE[tier as 1 | 2 | 3 | 4 | 5];
   if (!palette) return;
+  if (!model.userData.equipTintOriginalColors) {
+    model.userData.equipTintOriginalColors = {};
+    (['main', 'alt', 'trim'] as const).forEach((key) => {
+      if (tagged[key] && tagged[key].color) {
+        model.userData.equipTintOriginalColors[key] = tagged[key].color.getHex();
+      }
+    });
+  }
   if (model.userData.isBlockyHero) {
     // 3Dモデルの主人公は、装備のレア度を服の絵(blockyOutfitParts)で表すので、色は掛けない(掛けても濁るだけだった)
   } else {
@@ -1218,10 +1259,11 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
     if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
   }
   if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
-    // モデルごとに体格が違う(プレイヤー/タケオ)ため、足元の実際の横幅からリング半径を決める。
+    // モデルごとに体格が違うため、足元の実際の横幅からリング半径を決める。
     const box = new THREE.Box3().setFromObject(model);
     const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
-    addAuraRing(model, palette.trim, box.min.y + 0.02, radius);
+    const ring = addAuraRing(model, palette.trim, box.min.y + 0.02, radius);
+    if (ring && ring.userData) ring.userData.equipmentAura = true;
     model.userData.equipTierAuraAdded = true;
   }
 }
@@ -1539,6 +1581,8 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, elapsedMs);
+  // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
+  if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, elapsedMs);
   const presentation = model?.userData?.characterPresentation;
   if (!presentation) return;
   const t = elapsedMs * 0.001 + presentation.phase;

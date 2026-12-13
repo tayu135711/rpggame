@@ -1688,10 +1688,13 @@ function startBattle(enemy: BattleEnemy): void {
     const isExBoss = stageNo === 10 && !!(enemy as any).isExBoss;
     const exLines = (isExBoss && typeof window.getExBossIntroLines === 'function')
       ? window.getExBossIntroLines((enemy as any).exIdx) : null;
-    // 2026/12/13追加: 裏ボス飴の大龍はステージ16ボスとは別の登場セリフ
+    // 2026/12/13追加: 裏ボス(ストーンゴーレム/飴の大龍)は各ステージボスとは別の登場セリフ
+    const isGolemBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム');
     const isDragonBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
-    const lines = (isDragonBoss && typeof (window as any).getDragonIntroLines === 'function'
-      ? (window as any).getDragonIntroLines() : null)
+    const lines = ((isGolemBoss && typeof (window as any).getGolemIntroLines === 'function'
+      ? (window as any).getGolemIntroLines() : null)
+      || (isDragonBoss && typeof (window as any).getDragonIntroLines === 'function'
+        ? (window as any).getDragonIntroLines() : null))
       || window.getBossIntroLines(stageNo) || exLines;
     if (lines && lines.length && typeof window.showDialogueOnce === 'function') {
       pushPlayerAwayFromEnemy(enemy, 3.0); // 2026/07/30 追加: 会話中にモデルと重ならないよう距離を取る
@@ -1713,7 +1716,7 @@ function startBattle(enemy: BattleEnemy): void {
         // 仲間が大きな会話窓で汎用の一言を言う演出)は、流れを止めるため取り除いた。
         // 残すのはボス自身の登場演出・叫び・物語の会話だけ。
         const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 104);
-        const introFlag = isDragonBoss ? 'seenDragonIntro'
+        const introFlag = isGolemBoss ? 'seenGolemIntro' : isDragonBoss ? 'seenDragonIntro'
           : isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
         const alreadySeen = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag];
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。

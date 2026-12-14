@@ -188,7 +188,7 @@ function renderPurchaseButton(id: string, price: number, label: string, currency
   const unit = currency === 'diamonds' ? 'ダイヤ' : 'コイン';
   // 2026/12/09 変更(実機指摘): ダイヤは「あと何こ足りないか」まで出す。買えるかどうかが
   // 所持ダイヤの大きな表示と合わせて一目で分かるようにする。
-  const shortfallNote = affordable ? '' : (currency === 'diamonds' ? `（あと${price - balance}こ不足）` : `（${unit}不足）`);
+  const shortfallNote = affordable ? '' : (currency === 'diamonds' ? `（あと${price - balance}こ不足）` : `（あと${price - balance}${unit}不足）`);
   return `<button class="btn shop-buy-btn ${extraClass}${affordable ? ' shop-buy-btn-affordable' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${shortfallNote}</button>`;
 }
 

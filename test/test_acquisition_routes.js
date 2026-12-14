@@ -572,7 +572,8 @@ console.log('\n[衛兵ボスの捕獲ロック]');
     /isGuardBoss[\s\S]{0,80}isBossSpeciesForCapture|isBossSpeciesForCapture\(en\)/.test(battleUiSrc)
     && battleUiSrc.includes('このボスは 弁当につめられるよ！'));
   check('捕獲ボタンの説明は捕獲ロック判定を使う (衛兵にも効く)',
-    /btnCapture\.title = \(\(typeof window\.currentEnemy === 'function'\) && isBossCaptureLocked\(window\.currentEnemy\(\)\)\)/.test(battleUiSrc));
+    // 2026/12/14 変更(リリース前点検): 対象を capTarget に控えて理由ごとに分ける形になった
+    /btnCapture\.title = isBossCaptureLocked\(capTarget\)/.test(battleUiSrc));
   check('図鑑の未捕獲ボス案内は衛兵3種を含む',
     /bossSpeciesIdx[\s\S]{0,200}36, 37, 38, 40/.test(dexSrc)
     && dexSrc.includes('ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'));

@@ -114,7 +114,7 @@ function expectSkill(src, name, patterns, label) {
 expectSkill(configSrc, '大物一本釣り', ['hitRate: 0.25', '足止め', 'dmgMult: 1.5', 'mpCost: 12'], '攻撃+足止め25%');
 expectSkill(configSrc, 'かぜきり', ['hitRate: 0.6', 'てきのこうげきりょくを', 'dmgMult: 2.2', 'mpCost: 11'], '攻撃+攻撃低下60% (星5特技変更・異次元強化の例外)');
 expectSkill(configSrc, '大トロいっせん', ['glareChance: 0.15', 'にらんで', 'dmgMult: 1.4', 'mpCost: 11'], '攻撃+にらみ15%');
-expectSkill(configSrc, 'からあげ大旋回', ['angerChance: 0.22', 'おこらせる', 'dmgMult: 1.18', 'mpCost: 12'], '攻撃+おこり22%');
+expectSkill(configSrc, 'ニワトリ大旋回', ['angerChance: 0.22', 'おこらせる', 'dmgMult: 1.18', 'mpCost: 12'], '攻撃+おこり22%');
 expectSkill(configSrc, 'さかなダンス', ['confuseChance: 0.40', 'こんらんさせる', 'dmgMult: 2.1', 'mpCost: 12'], '攻撃+こんらん40% (星5特技変更・異次元強化の例外)');
 // 阻害のみ・単体 (85%)
 expectSkill(configSrc, 'のろいのことば', ['hitRate: 0.85', 'てきの こうげきりょくを', 'mpCost: 9'], '阻害のみ85%');

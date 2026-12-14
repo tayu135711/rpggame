@@ -110,7 +110,8 @@ function updateStage9CrestPuzzle(): void {
     if (!crest || !position || crest.activated) continue;
     const distance = Math.hypot(player.position.x - position.x, player.position.z - position.z);
     if (distance > 2.2) continue;
-    if ((keys['z'] || keys['enter']) && now > stage9CrestInteractUntil) {
+    // 2026/12/14 修正(ステージ9・10最終点検): 宝箱・鳥居と同じく Space でも調べられるようにする
+    if ((keys['z'] || keys['enter'] || keys[' ']) && now > stage9CrestInteractUntil) {
       stage9CrestInteractUntil = now + 800;
       const result = calculateStage9CrestProgress(stage9CrestProgress, i);
       if (!result.correct) {
@@ -207,6 +208,9 @@ function setupStage9() {
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
   currentStageNo = 9;
   currentMapMode = 'stage';
+  // 2026/12/14 修正(ステージ9・10最終点検): 手作りマップでグリッドが無いため、
+  // 前の迷宮のミニマップが残らないよう明示的に隠す(ステージ10・12と同じ扱い)。
+  if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
 
   if (typeof playBgm === 'function') playBgm(getStageBgm(9));
   withSeededRandom(890401, () => {
@@ -258,6 +262,7 @@ function setupStage9() {
 function setupStage9Arena(n: 1 | 2 | 3 | 4) {
   currentStageNo = 9;
   currentMapMode = 'stage';
+  if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
   if (typeof playBgm === 'function') playBgm(getStageBgm(9));
 
   withSeededRandom(890401 + n, () => {

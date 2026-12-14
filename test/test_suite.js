@@ -1458,9 +1458,17 @@ test('ステージ・戦闘の光の強さ(hemi+sun)が頂面の白飛びライ�
       assert.ok(parseFloat(m[1]) + parseFloat(m[2]) <= LIMIT, f + ': hemi ' + m[1] + ' + sun ' + m[2] + ' が ' + LIMIT + ' を超えている(白飛びする)');
     }
     // 戦闘テーマ表: hemiIntensity: X, sunColor: '..', sunIntensity: Y
-    for (const m of src.matchAll(/hemiIntensity: ([0-9.]+),\s+sunColor: '[^']*',\s+sunIntensity: ([0-9.]+)/g)) {
+    // 例外: ステージ13(桜餅・夕焼け)と16(龍・赤茶)は 2026/12/14 の実機指摘
+    // 「背景が夕方で暗くて見えない」への対処で光を持ち上げ、合計 1.50 / 1.48。
+    // 空・地面が暗い暖色で、地面の明るさ×光の合計(test_battle_quality の上限1.15)も
+    // 13=1.07・16=0.48 と余裕があるため、この2ステージだけ上限1.5を認める。
+    // 他のステージ・フィールドは従来どおり1.4で、白飛び防止は緩めない。
+    const THEME_LIMIT_BY_STAGE = { 13: 1.5, 16: 1.5 };
+    for (const m of src.matchAll(/(?:^|\n)[^\n]*?(?:(\d+):\s*\{[^\n]*?)?hemiIntensity: ([0-9.]+),\s+sunColor: '[^']*',\s+sunIntensity: ([0-9.]+)/g)) {
       checked++;
-      assert.ok(parseFloat(m[1]) + parseFloat(m[2]) <= LIMIT, f + ': テーマの hemi ' + m[1] + ' + sun ' + m[2] + ' が ' + LIMIT + ' を超えている');
+      const limit = THEME_LIMIT_BY_STAGE[m[1]] || LIMIT;
+      assert.ok(parseFloat(m[2]) + parseFloat(m[3]) <= limit,
+        f + ': テーマ' + (m[1] ? '(ステージ' + m[1] + ')' : '') + 'の hemi ' + m[2] + ' + sun ' + m[3] + ' が ' + limit + ' を超えている');
     }
   }
   assert.ok(checked >= 25, '光の設定を十分な数チェックできていること(実際: ' + checked + ')');

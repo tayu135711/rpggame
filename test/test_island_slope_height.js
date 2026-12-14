@@ -43,15 +43,13 @@ check('足元の高さの取得が公開されている',
   islandStage.includes('getIslandGroundHeightAt = getIslandGroundHeightAt')
   && islandStage.includes('canIslandStepTo = canIslandStepTo'));
 
-/* ---- 感謝の広場の台座 ---- */
-check('感謝の広場の台座の高さを反映する',
-  islandScene.includes('markIslandPlazaBuilt') && islandStage.includes('ISLAND_PLAZA_CENTER = { x: 0, z: 12.6 }')
-  && islandStage.includes('height = Math.max(height, 0.12);'));
-check('台座の上面はモデルの台座(中心0.06+高さ0.12/2=0.12)と合う',
-  modelsScenery.includes('CylinderGeometry(1.6, 1.7, 0.12, 24)') && modelsScenery.includes('base.position.y = 0.06;'));
-check('看板の柱ととうろうには当たる',
-  islandScene.includes("'island-plaza-sign'") && islandScene.includes("'island-plaza-lantern-l'")
-  && islandScene.includes("'island-plaza-lantern-r'"));
+/* ---- 感謝の広場(2026/12/14撤去)の残りが無いこと ---- */
+check('感謝の広場の台座の高さ・当たり判定・モデルは残っていない',
+  !islandScene.includes('markIslandPlazaBuilt') && !islandStage.includes('ISLAND_PLAZA_CENTER')
+  && !islandScene.includes('island-plaza-sign')
+  && !modelsScenery.includes('function buildGratitudePlaza'));
+check('自由配置の避け場所からも感謝の広場が外れている',
+  !islandDecoration.includes('landmarkSpots'));
 
 /* ---- 桟橋の板の高さ ---- */
 check('釣り桟橋と港の桟橋の板の上面を足元に反映する',

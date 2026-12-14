@@ -5417,6 +5417,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid var(--c-blue-400); border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
 .help-section p { margin:0; font-size:var(--fs-xs); line-height:1.55; font-weight:700; opacity:0.84; }
+.help-section p + p { margin-top:6px; }
 .help-current-guide { margin: 0 0 9px; padding: 10px 12px; border-radius: 9px; background: var(--c-amber-50b); border: 1.5px solid var(--c-amber-400b); color: var(--c-brown-900b); }
 .help-current-guide strong { display: block; margin-bottom: 3px; color: var(--c-orange-600); font-size: 12px; }
 .help-current-guide p { margin: 0; font-size: var(--fs-xs); line-height: 1.5; font-weight: 800; }

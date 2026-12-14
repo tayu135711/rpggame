@@ -7,6 +7,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
 const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(`使い方: node scripts/run-tests.mjs [オプション]
+  --filter=<語句>      指定した文字列を含むテストのみ実行
+  --continue           失敗しても最後まで実行し、最後にサマリ表示
+  --skip-missing-deps  未導入モジュール(rolldown/jsdom等)のエラーをSKIP扱い
+  --help, -h           このヘルプを表示`);
+  process.exit(0);
+}
 const filterArg = args.find((a) => a.startsWith('--filter='))?.slice('--filter='.length) ?? '';
 const continueOnFail = args.includes('--continue');
 const skipMissingDeps = args.includes('--skip-missing-deps');

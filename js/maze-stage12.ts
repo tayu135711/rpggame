@@ -429,6 +429,7 @@ function setupStage12Room2() {
   withSeededRandom(STAGE12_ROOM2_SEED, () => {
     clearStageObjects();
     stage12Wisps = []; // 前の部屋の人魂参照をリセット
+    stage12BogZones = []; // 2026/12/14修正(最終点検): 再セットアップで沼地が重複しないよう他部屋と同様にリセット
     setupMazeFloor();
     setEerieForestAtmosphere();
     wallMat.color.setHex(0x3b4a30);

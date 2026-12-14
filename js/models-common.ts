@@ -1509,6 +1509,9 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     // 縁取りを焼き込み済みで、常にカメラの方を向くよう自前で回転を制御しているため、
     // ここで複製した輪郭メッシュ(向きが追従しない)を重ねると二重輪郭・ズレの原因になる。
     if (object.userData?.skipCharacterPolish) return;
+    // 2026/12/14 夜間点検: 桜餅は専用輪郭・ハイライトを持つため共通輪郭を重ねない
+    // (顔パーツに余分な暗い縁が付き、距離補正にも追従しなかった)。
+    if (model.userData?.isSakuramochi) return;
     const type = object.geometry.type || '';
     if (/Circle|Torus|Plane|Ring/i.test(type)) return;
     meshes.push(object);
@@ -1616,6 +1619,8 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   const modelInverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
   model.traverse((object: any) => {
     if (!object?.isMesh || !object.geometry || object.userData?.characterOutline) return;
+    // 桜餅の目には専用ハイライトがあるため、共通の目検出・ハイライト追加をしない
+    if (model.userData?.isSakuramochi) return;
     const type = object.geometry.type || '';
     if (!/Sphere/i.test(type)) return;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
@@ -1715,20 +1720,30 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   }
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
   const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0;
+  // 2026/12/14 夜間点検: 戦闘でも接地影を地面に残す(跳ね・勝利・ひんしで影が浮いていた)
+  if (model.userData.isSakuramochi && typeof model.userData.setGroundShadowLift === 'function'
+    && model.userData.battleIdleLife) {
+    const bs = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
+      ? model.userData.baseScale : 1;
+    model.userData.setGroundShadowLift(Math.max(0, model.position.y) / bs);
+  }
   if (!busy) {
     // 2026/11/11 改善: 戦闘中のモデル(userData.battleIdleLife)は、待機の呼吸が0.8%と小さすぎて
     // ほぼ静止画に見えていた。伸び縮み(スカッシュ&ストレッチ)と上下のゆれを大きくして「生きてる」感を出す。
     //  敵は大きめ(軽くはずむ)、味方は控えめ(落ち着いて立つ)。体積が保たれるよう縦に伸びたら横は縮める。
     const lively = model.userData.battleIdleLife;
+    // 2026/12/14 夜間点検: 桜餅の待機は専用ポーズ(潰れ・傾き)が決めるため、
+    // 共通の呼吸で scale / rotation.z / 上下ゆれを上書きしない。
+    const sakuraDedicatedIdle = !!model.userData.isSakuramochi;
     const breathAmp = lively === 'enemy' ? 0.03 : lively ? 0.018 : 0.008;
     const breath = Math.sin(t * (lively === 'enemy' ? 2.3 : 1.8)) * breathAmp;
-    if (lively) {
+    if (lively && !sakuraDedicatedIdle) {
       const bobAmp = lively === 'enemy' ? 0.03 : 0.012;
       const bob = (Math.sin(t * (lively === 'enemy' ? 2.3 : 1.8) - 0.6) * 0.5 + 0.5) * bobAmp;
       model.position.y += bob - (presentation.lastBob || 0);
       presentation.lastBob = bob;
     }
-    model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * (lively ? 0.014 : 0.006);
+    if (!sakuraDedicatedIdle) model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * (lively ? 0.014 : 0.006);
     // 2026/10/30 改善: フィールド・島・戦闘の各モデルで保持している基準倍率(baseScale)を
     // 待機・呼吸演出の基準にも確実に同期する。モデル生成直後(1倍)のまま呼吸アニメが
     // 1倍へ戻してしまう問題を防ぐ。
@@ -1740,7 +1755,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
         presentation.baseScale.set(explicitBaseScale, explicitBaseScale, explicitBaseScale);
       }
     }
-    if (presentation.baseScale) {
+    if (presentation.baseScale && !sakuraDedicatedIdle) {
       model.scale.copy(presentation.baseScale);
       model.scale.y *= (1 + breath);
       model.scale.x *= (1 - breath * (lively ? 0.6 : 0.35));
@@ -1779,6 +1794,12 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model.userData.isSakuramochi && typeof model.userData.setExpression === 'function') {
     const expressionHeld = (model.userData.sakuramochiExpressionHoldUntil || 0) > now;
     if (expressionHeld && !busy && !model.userData.sakuramochiClosedEyesActive
+      && typeof model.userData.setBlink === 'function') {
+      model.userData.setBlink(blinking);
+    }
+    // アイテム使用・支援反応・総攻撃・入場中もまばたきだけは進める(閉じ目固定防止)
+    if (busy && !model.userData.sakuramochiExpressionActive
+      && !model.userData.sakuramochiClosedEyesActive
       && typeof model.userData.setBlink === 'function') {
       model.userData.setBlink(blinking);
     }

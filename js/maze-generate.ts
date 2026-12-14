@@ -9153,6 +9153,8 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
   const names = Array.from(new Set(lines
     .filter((line: any) => line && typeof line === 'object' && typeof line.name === 'string')
     .map((line: any) => line.name)));
+  // セリフが関数の場合も話者登録に含める(表情・会話アニメが届くように)
+  if (speakerHint && !names.includes(speakerHint)) names.push(speakerHint);
   // 2026/11/04 変更: 話し手の名前で見た目を変える(以前は全員同じ老人モデルだった)。
   // セリフが関数で名前が取れない場面(ステージ2の桜餅等)は、4つ目の引数で話し手を教える。
   const lookName: string = speakerHint || (names[0] as string) || '';
@@ -11394,6 +11396,10 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
       if (mat.emissive) {
         mat.emissive.copy(emissive);
         mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0.15, 0.35);
+        // 2026/12/14 夜間点検: 被弾フラッシュの復帰色も新しい発光色へ追随させる。
+        // 追随しないと第2形態で被弾後に第1形態の発光色へ戻っていた。
+        if (!mat.userData) mat.userData = {};
+        mat.userData._origEmissiveHex = emissiveHex;
       }
       if (mat.opacity !== undefined) mat.opacity = Math.min(1, (mat.opacity || 1) + 0.02);
     });

@@ -520,5 +520,19 @@ const endingSrc = read('js/ending.ts');
 check('スタッフロールに modified 表記がある',
   /Quaternius \(CC0\), modified/.test(endingSrc) && /Mint \(CC0\), modified/.test(endingSrc));
 
+// 2026/12/14 夜間点検の回帰
+check('撃破・ひんしでため光と構え盾を消す',
+  fxSrc.includes('mesh.userData.defeatAnim || mesh.userData.fainted')
+  && fxSrc.includes('setChargeGlow(mesh, false)') && fxSrc.includes('setStanceGlow(mesh, null)'));
+check('かばうは着弾まで保持する長さ', fxSrc.includes('duration: 1750'));
+check('桜餅バフは汎用の光粒を重ねない', fxSrc.includes('opts.sparkles === false'));
+check('花びらFXはbolt着弾とdoubleSlap両打撃に出す',
+  fxSrc.includes('BOLT_MOTION.strike') && fxSrc.includes('[0.415, 0.645]'));
+check('バフオーラrAFはモデル破棄で止まる', fxSrc.includes('current.includes(model)'));
+check('桜餅に共通輪郭・目ハイライトを重ねない',
+  commonSrc.includes('model.userData?.isSakuramochi) return;'));
+check('桜餅待機を共通呼吸で上書きしない', commonSrc.includes('sakuraDedicatedIdle'));
+check('店外表情も自動で通常へ戻る', shopSrc.includes('ud.setExpressionFor(name)'));
+
 console.log(`\nPassed: ${passed}, Failed: ${failed}`);
 process.exit(failed ? 1 : 0);

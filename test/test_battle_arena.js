@@ -282,6 +282,9 @@ if (skyThemeFn && skyThemes && skyDefault) {
   const getTheme = runFunction(skyThemeFn, ['STAGE_SKY_THEMES', 'STAGE_SKY_THEME_DEFAULT'], [skyThemes, skyDefault]);
   check('ステージ7の地面の色が取れる', getTheme(7).groundInner === '#7a2a12');
   check('表に無いステージは既定のテーマになる', getTheme(99).groundInner === '#e8ecef');
+  check('イベント105にも専用テーマがある(既定の灰色に落ちない)', getTheme(105).groundInner === '#bfe0d2');
+  check('イベント101〜105の中景と光輪色がある',
+    [101,102,103,104,105].every(n => sceneSrc.includes(n + ': [')) && sceneSrc.includes('105: 0xbdeeff'));
   const colorsFn = extractRunnableFunction(sceneSrc, 'function arenaMidgroundColors(', 'stageNo');
   check('arenaMidgroundColors を動かせる', !!colorsFn);
   if (colorsFn) {

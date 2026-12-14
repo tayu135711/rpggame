@@ -80,6 +80,18 @@ function clearBattleTransientEffects(): void {
   document.getElementById('crit-stamp')?.classList.remove('show');
   document.getElementById('battle-canvas')?.classList.remove('crit-punch');
   window.battleCinematic = null;
+  // 2026/12/14 夜間点検: バフオーラrAFと表情タイマーを戦闘終了で止める。
+  [...(window.allyModels || []), ...(window.enemyBattleModels || [])].forEach((m: any) => {
+    if (!m || !m.userData) return;
+    if (m.userData.sakuramochiBuffAura) {
+      try { m.remove(m.userData.sakuramochiBuffAura); } catch (e) {}
+      m.userData.sakuramochiBuffAura = null;
+    }
+    if (typeof m.userData.clearSakuramochiExpressionReturn === 'function') {
+      m.userData.clearSakuramochiExpressionReturn();
+    }
+    m.userData.sakuramochiExpressionHoldUntil = 0;
+  });
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
@@ -1412,7 +1424,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
 /** 支援技の役割を視覚的に分けるリング演出。
  *  2026/12/03(第14弾 di): リングを2重にして広がりを大きくし、回復・復活は光の粒も舞うようにした。
  *  役割ごとの色は従来どおり(バフ金・回復水色・復活淡黄・デバフ紫・挑発青)。 */
-function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff'): void {
+function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff', opts?: { sparkles?: boolean }): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df, taunt: 0x3a78d8 };
@@ -1445,7 +1457,8 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   group.add(ring2);
   // 回復・復活・バフは光の粒が上に舞う(バフも効果が届くのが見えるように)
   const sparkles: BattleObject3DLike[] = [];
-  if (role === 'heal' || role === 'revive' || role === 'buff') {
+  // 桜餅バフは専用演出(蒸気6+粒10=16)があるため汎用の光粒を重ねない(総数上限)
+  if ((role === 'heal' || role === 'revive' || role === 'buff') && !(opts && opts.sparkles === false)) {
     const sparkleCount = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.min(16, Math.max(4, Math.round(8 * supportProfile.fxCountMult))) : 8;
     for (let i = 0; i < sparkleCount; i++) {
       const p: BattleObject3DLike = new THREE.Mesh(
@@ -1637,7 +1650,10 @@ function syncSakuramochiBuffAura(entity: any): void {
   model.userData.sakuramochiBuffAura = aura;
   const start = battleNow();
   (function animateAura() {
+    // 2026/12/14 夜間点検: 戦闘終了でモデルが破棄されてもrAFが残っていた。
     if (model.userData.sakuramochiBuffAura !== aura) return;
+    const current: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
+    if (!current.includes(model)) { model.userData.sakuramochiBuffAura = null; return; }
     const elapsed = Math.max(0, battleNow() - start) / 1000;
     aura.rotation.y = elapsed * B.aura.spinSpeed;
     ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2));
@@ -1676,11 +1692,11 @@ function syncSakuramochiAllyDownExpression(): void {
       || model.userData.sakuramochiBuffMotionActive
       || (model.userData.overlayMotionCount || 0) > 0;
     if (!busyMotion && model.userData.expression !== 'sad') {
-      model.userData.setExpressionFor('sad', 60 * 60 * 1000);
+      model.userData.setExpressionFor('sad', 4000); // 同期で延ばし続ける。1時間タイマーを残さない
     } else if (!busyMotion) {
       // 保持期限を延ばし続ける
       model.userData.sakuramochiExpressionHoldUntil =
-        (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 60 * 60 * 1000;
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 4000;
     }
   } else if (!allyDown && model.userData.sakuramochiAllyDownSeen) {
     model.userData.sakuramochiAllyDownSeen = false;
@@ -2560,14 +2576,15 @@ window.resetSakuramochiParts = resetSakuramochiParts;
  * 桜餅の攻撃演出: 花びらと蒸気が当たる瞬間にふわりと広がる。
  * 粒は合計16個以内。失敗してもダメージ処理には影響しない。
  */
-function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any): void {
+function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any, countScale: number = 1): void {
   const bScene = typeof window !== 'undefined' ? window.battleScene : null;
   if (!mesh || !bScene || typeof THREE === 'undefined') return;
   const F = SAKURAMOCHI_MOTION.fx;
   const origin = (targetMesh && targetMesh.position) ? targetMesh.position : mesh.position;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const items: any[] = [];
-  for (let i = 0; i < F.petalCount; i++) {
+  const petalN = Math.max(1, Math.round(F.petalCount * countScale));
+  for (let i = 0; i < petalN; i++) {
     const petal: BattleObject3DLike = new THREE.Mesh(
       new THREE.SphereGeometry(F.petalRadius, 12, 8),
       new THREE.MeshBasicMaterial({
@@ -2575,18 +2592,19 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any): void {
         transparent: true, opacity: 0.95, depthWrite: false,
       }));
     petal.scale.set(1, 0.45, 0.7);
-    const angle = (i / F.petalCount) * Math.PI * 2;
+    const angle = (i / petalN) * Math.PI * 2;
     petal.position.set(Math.cos(angle) * F.petalStartRadius, F.petalBaseY + (i % 3) * F.petalStepY, Math.sin(angle) * F.petalStartRadius + F.petalFrontOffset);
     group.add(petal);
     items.push({ node: petal, angle, kind: 'petal', phase: i * 0.8 });
   }
-  for (let i = 0; i < F.steamCount; i++) {
+  const steamN = Math.max(1, Math.round(F.steamCount * countScale));
+  for (let i = 0; i < steamN; i++) {
     const puff: BattleObject3DLike = new THREE.Mesh(
       new THREE.SphereGeometry(F.steamRadius, 10, 8),
       new THREE.MeshBasicMaterial({
         color: F.steamColor, transparent: true, opacity: 0.35, depthWrite: false,
       }));
-    const angle = (i / F.steamCount) * Math.PI * 2 + 0.4;
+    const angle = (i / steamN) * Math.PI * 2 + 0.4;
     puff.position.set(Math.cos(angle) * F.steamStartRadius, F.steamBaseY + (i % 2) * 0.08, Math.sin(angle) * F.steamStartRadius - 0.1);
     group.add(puff);
     items.push({ node: puff, angle, kind: 'steam', phase: i * 1.1 });
@@ -3731,8 +3749,10 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
     const move = Math.min(0.65, len * 0.6);
     if (len > 0.05) { toX = mesh.position.x + (dx / len) * move; toZ = mesh.position.z + (dz / len) * move; }
   }
+  // 2026/12/14 夜間点検: 固定1150msでは敵通常攻撃の着弾(約1468ms)前に戻り切っていた。
+  // 着弾まで保持し、その後戻る長さにする(攻撃時間・数値は不変)。
   mesh.userData.coverAnim = {
-    start: battleNow(), duration: 1150,
+    start: battleNow(), duration: 1750,
     fromX: mesh.position.x, fromZ: mesh.position.z, toX, toZ,
   };
 }
@@ -3743,10 +3763,10 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
   if (!a) return;
   const t = Math.min(1, (battleNow() - a.start) / a.duration);
   if (t >= 1) { delete mesh.userData.coverAnim; return; }
-  const step = t < 0.23 ? 1 - Math.pow(1 - t / 0.23, 3) : t < 0.78 ? 1 : 1 - (t - 0.78) / 0.22;
+  const step = t < 0.15 ? 1 - Math.pow(1 - t / 0.15, 3) : t < 0.86 ? 1 : 1 - (t - 0.86) / 0.14;
   mesh.position.x += (a.toX - a.fromX) * step;
   mesh.position.z += (a.toZ - a.fromZ) * step;
-  mesh.position.y += Math.sin(Math.min(1, t / 0.23) * Math.PI) * 0.05 * (t < 0.23 ? 1 : 0);
+  mesh.position.y += Math.sin(Math.min(1, t / 0.15) * Math.PI) * 0.05 * (t < 0.15 ? 1 : 0);
   const brace = Math.min(1, step * 1.4);
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {
@@ -6446,6 +6466,20 @@ function updateAttackMotions() {
     const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
     const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
 
+    // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
+    // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。
+    if (mesh.userData.defeatAnim || mesh.userData.fainted) {
+      if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
+      if (mesh.userData.stanceGlow) setStanceGlow(mesh, null);
+      if (mesh.userData.coverAnim) delete mesh.userData.coverAnim;
+      if (mesh.userData.isSakuramochi && !mesh.userData.sakuramochiDownResetDone) {
+        mesh.userData.sakuramochiDownResetDone = true;
+        resetSakuramochiParts(mesh);
+        if (typeof mesh.userData.setExpression === 'function') mesh.userData.setExpression('sad');
+      }
+    } else if (mesh.userData.sakuramochiDownResetDone) {
+      mesh.userData.sakuramochiDownResetDone = false;
+    }
     // 2026/09/03 追加: 撃破の消滅演出(縮小+フェード)。終わったらonCompleteで片付ける。
     if (mesh.userData.defeatAnim) {
       const da = mesh.userData.defeatAnim;
@@ -7813,10 +7847,17 @@ function updateAttackMotions() {
           mesh.rotation.x += pose.lean * (a.isEnemy ? -1 : 1);
           mesh.rotation.z += pose.tilt;
           applySakuramochiPartPose(mesh, pose);
-          if (!a.sakuramochiFxFired && t >= sakuraStrikeT) {
-            a.sakuramochiFxFired = true;
+          // 花びらFXはポーズの山ではなく実際の着弾時刻に出す。
+          // boltは発射0.46・着弾0.74、doubleSlapは1発目0.415・2発目0.645に分け、
+          // 粒子総数は通常と同じ14個に収める。
+          const fxTimes = a.type === 'doubleSlap' ? [0.415, 0.645]
+            : a.type === 'bolt' ? [BOLT_MOTION.strike] : [sakuraStrikeT];
+          a.sakuramochiFxCount = a.sakuramochiFxCount || 0;
+          while (a.sakuramochiFxCount < fxTimes.length && t >= fxTimes[a.sakuramochiFxCount]) {
+            a.sakuramochiFxCount++;
             try {
-              spawnSakuramochiPetalFX(mesh, (a.meta && a.meta.targetMesh) || null);
+              spawnSakuramochiPetalFX(mesh, (a.meta && a.meta.targetMesh) || null,
+                fxTimes.length > 1 ? 0.5 : 1);
             } catch (e) { /* 演出失敗でも攻撃は止めない */ }
           }
         }

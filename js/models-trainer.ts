@@ -2634,12 +2634,17 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     if (applied !== Q.expression.default && typeof setTimeout === 'function') {
       g.userData.sakuramochiExpressionHoldUntil =
         (typeof performance !== 'undefined' ? performance.now() : Date.now()) + hold;
-      expressionReturnTimer = setTimeout(() => {
+      const fireReturn = () => {
+        // 保持期限が延ばされていたら、残り時間だけ待ち直す(ちらつき防止)
+        const remain = (g.userData.sakuramochiExpressionHoldUntil || 0)
+          - (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        if (remain > 30) { expressionReturnTimer = setTimeout(fireReturn, remain); return; }
         expressionReturnTimer = null;
         g.userData.sakuramochiExpressionHoldUntil = 0;
         expressionState = Q.expression.default;
         applyFaceState();
-      }, hold);
+      };
+      expressionReturnTimer = setTimeout(fireReturn, hold);
     }
     return applied;
   };
@@ -2783,6 +2788,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   g.userData.mouthRoot = mouthRoot;
   g.userData.setExpression = setExpression;
   g.userData.setExpressionFor = setExpressionFor;
+  g.userData.clearSakuramochiExpressionReturn = clearExpressionReturn;
   g.userData.expression = expressionState;
   g.userData.sakuramochiExpressionHoldUntil = 0;
   g.userData.troubledEyes = troubledEyesGroup;

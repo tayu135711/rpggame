@@ -996,7 +996,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     window.setSkillCameraStyle(skill.role === 'heal' ? 'wide' : skill.role === 'revive' ? 'medium' : skill.role === 'debuff' ? 'low' : 'close');
   }
   if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(skill.role === 'revive' ? 0.12 : 0.16);
-  if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role);
+  if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role, fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
 
   // 2カット目 = 効果を受ける味方を正面から映す(顔と回復の数字が見える)。相手の敵を弱らせる技(debuff)は対象外
   if (typeof window.cineCut === 'function' && skill.role !== 'debuff') {
@@ -1123,7 +1123,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.atkBuffTurns = mergedAtkBuff.turns;
       if (fighter.isSweetPotatoAlly) f.sakuramochiBuffTurns = Math.max(f.sakuramochiBuffTurns || 0, mergedAtkBuff.turns);
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1138,7 +1138,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.critBuffTurns = mergedCritBuff.turns;
       if (fighter.isSweetPotatoAlly) f.sakuramochiBuffTurns = Math.max(f.sakuramochiBuffTurns || 0, mergedCritBuff.turns);
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1152,7 +1152,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.defBuffMult = mergedDefBuff.mult;
       f.defBuffTurns = mergedDefBuff.turns;
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1166,7 +1166,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.spdBuffMult = mergedSpdBuff.mult;
       f.spdBuffTurns = mergedSpdBuff.turns;
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });

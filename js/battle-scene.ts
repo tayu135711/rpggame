@@ -476,6 +476,12 @@ const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
   15: ['rockCluster', 'crystal', 'rockCluster'], // かわいた砂の道: 砂色の岩と結晶
   16: ['crystal', 'candyCane', 'crystal'], // あめ細工の回廊: 燃える結晶とキャンディケイン(岩は置かない)
   17: ['pillar', 'crystal', 'pillar'], // 最終決戦の間: 石柱と菌の結晶
+  // 2026/12/14 夜間点検: イベント101〜105は中景が無く既定に落ちていた。舞台に合わせる。
+  101: ['rockCluster', 'pillar', 'rockCluster'], // 難破船: 岩礁と折れた柱
+  102: ['pillar', 'rockCluster', 'pillar'], // 倉庫: 棚の柱と荷物の山
+  103: ['cupcake', 'candyCane', 'cupcake'], // おかし工房の市場: おかしの屋台
+  104: ['crystal', 'pillar', 'crystal'], // 宇宙ステーション: 結晶と柱
+  105: ['rockCluster', 'crystal', 'rockCluster'], // 魚のうらみ: 岩と水色の結晶(魚介のステージ6と同じ)
   901: ['rockCluster', 'rockCluster', 'rockCluster'], // 海上戦闘: 岩礁
 };
 const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
@@ -756,6 +762,8 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   102: { skyTop: '#5a6470', skyHorizon: '#2a2e34', groundInner: '#4a5058', groundOuter: '#26292e', hemiSky: '#cfd8e2', hemiGround: '#2a2e34', hemiIntensity: 0.72, sunColor: '#ffe2ae', sunIntensity: 0.46 }, // 忘れられた倉庫: 灰青→暗灰、倉庫のコンクリ風の地面(光だけ暖色で電灯の感じを出す)
   103: { skyTop: '#ffd9a0', skyHorizon: '#e08a4a', groundInner: '#f0c47a', groundOuter: '#b8693d', hemiSky: '#fff0d0', hemiGround: '#b8693d', hemiIntensity: 0.78, sunColor: '#fff2c8', sunIntensity: 0.5 }, // おかし工房の市場: 甘い黄→焼き色、市場の石畳風の地面
   104: { skyTop: '#0a1830', skyHorizon: '#2a4a7a', groundInner: '#2c4a6e', groundOuter: '#101f38', hemiSky: '#a8c8ee', hemiGround: '#14263f', hemiIntensity: 0.7, sunColor: '#bfe0ff', sunIntensity: 0.5 }, // 星くず宇宙ステーション: 濃紺→鋼青、ステーションの床風の地面
+  // 2026/12/14 夜間点検: 105だけ専用テーマが無く灰色の既定に落ちていた。魚介のステージ6寄りの青緑にする。
+  105: { skyTop: '#8fd0dc', skyHorizon: '#14506e', groundInner: '#bfe0d2', groundOuter: '#1e5a72', hemiSky: '#d8f4f6', hemiGround: '#1a4a5e', hemiIntensity: 0.74, sunColor: '#e8fbff', sunIntensity: 0.51, fogNear: 9, fogFar: 24 }, // 魚のうらみ: 水色→深い海の青、海砂風の地面
   // 2026/12/06 追加: 海上の敵船との戦闘 (船の甲板の上)。青い海と空、木の甲板風の地面。
   901: { skyTop: '#7ec8ee', skyHorizon: '#cfeef8', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8f6ff', hemiGround: '#2a6a8a', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.5 },
 };
@@ -774,7 +782,7 @@ const STAGE_SKY_LANDMARK_COLORS: Record<number, number> = {
   10: 0xe6ffe9, 11: 0xb693e6, 12: 0xd3ffb4, 13: 0xffc0a6,
   // 2026/12/05 追加: 専用テーマを持たせたステージの光輪色(各ステージの glow 色に合わせた)
   14: 0xcfeaff, 15: 0xffd9a0, 16: 0xff8a5a, 17: 0x9fe89a,
-  101: 0xa8ecd8, 102: 0xffc86a, 103: 0xffe09b, 104: 0x8fd9ff,
+  101: 0xa8ecd8, 102: 0xffc86a, 103: 0xffe09b, 104: 0x8fd9ff, 105: 0xbdeeff,
   901: 0xfff2b8, // 海上戦闘: 太陽の光輪
 };
 
@@ -1907,6 +1915,15 @@ function disposeModel(m: BattleObject3DLike): void {
 function clearBattleModels(): void {
   // 2026/12/03 追加: 巨大ボス(おにぎりロード)の高さフラグも戦闘ごとに消す。
   (window as any).battleGiantBossHeight = 0;
+  // 2026/12/14 夜間点検: 戦闘中の再生成(第2形態など)で旧モデルのため光・構え盾が
+  // シーンに凍結して残っていた。モデルを消す前に重ね演出も消す。
+  [...allyModels, ...enemyBattleModels, ...defeatingModels].forEach(m => {
+    if (!m || !m.userData) return;
+    if (m.userData.chargeGlow && typeof window.setChargeGlow === 'function') window.setChargeGlow(m, false);
+    if (m.userData.stanceGlow && typeof window.setStanceGlow === 'function') window.setStanceGlow(m, null);
+    if (m.userData.sakuramochiBuffAura) m.userData.sakuramochiBuffAura = null;
+    if (typeof m.userData.clearSakuramochiExpressionReturn === 'function') m.userData.clearSakuramochiExpressionReturn();
+  });
   allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });

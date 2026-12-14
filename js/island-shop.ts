@@ -430,7 +430,16 @@ function setSakuramochiShopExpression(name: string): string {
     surprised: 'surprised', angry: 'angry', normal: 'talk',
   };
   const type = map[name];
-  if (!type) return 'normal';
+  if (!type) {
+    // 無効な名前でも前の表情を残さない
+    sweetPotatoReactionType = 'none';
+    sweetPotatoReactionTimer = 0;
+    try {
+      const ud = sweetPotatoNPC.userData;
+      if (typeof ud.setExpression === 'function') ud.setExpression('normal');
+    } catch (e) { /* NPC未生成なら何もしない */ }
+    return 'normal';
+  }
   if (name === 'normal') {
     sweetPotatoReactionType = 'none';
     sweetPotatoReactionTimer = 0;
@@ -449,7 +458,9 @@ function setSakuramochiShopExpression(name: string): string {
     sweetPotatoReactionTimer = 0;
     try {
       const ud = sweetPotatoNPC.userData;
-      if (typeof ud.setExpression === 'function') ud.setExpression(name);
+      // 店外でも一定時間後に通常へ戻す(会話が終わっても表情が残らない)
+      if (typeof ud.setExpressionFor === 'function') ud.setExpressionFor(name);
+      else if (typeof ud.setExpression === 'function') ud.setExpression(name);
     } catch (e) { /* NPC未生成なら何もしない */ }
     return name;
   }

@@ -483,24 +483,25 @@ function advanceDialogue(): void {
     dialogueNameEl.textContent = speaker;
     dialogueNameEl.style.display = speaker ? 'block' : 'none';
   }
+  // 桜餅の行は、店・島のモデルと話者モデルにも表情を反映する。
+  // 表情名が無い行は通常へ戻す (前の行の表情を持ち越さない)。
+  // 顔アイコンのDOMが無い環境でもモデル表情は反映する。
+  const lineExpression = (typeof line === 'object' && line) ? line.expression : undefined;
+  if (speaker === '桜餅') {
+    const exprName = lineExpression || 'normal';
+    if (typeof (window as any).setSakuramochiShopExpression === 'function') {
+      (window as any).setSakuramochiShopExpression(exprName);
+    }
+    const sm = dialogueSpeakerModel;
+    if (sm && sm.userData && sm.userData.isSakuramochi
+      && typeof sm.userData.setExpressionFor === 'function') {
+      sm.userData.setExpressionFor(exprName);
+    }
+  }
   if (dialoguePortraitEl && dialogueNameRowEl) {
     let portraitUrl: string | null = null;
-    const lineExpression = (typeof line === 'object' && line) ? line.expression : undefined;
     try { portraitUrl = getDialoguePortraitUrl(speaker, lineExpression); }
     catch (e) { portraitUrl = null; } // モデル生成に失敗しても会話自体は止めない
-    // 桜餅の行は、店・島のモデルと話者モデルにも表情を反映する。
-    // 表情名が無い行は通常へ戻す (前の行の表情を持ち越さない)
-    if (speaker === '桜餅') {
-      const exprName = lineExpression || 'normal';
-      if (typeof (window as any).setSakuramochiShopExpression === 'function') {
-        (window as any).setSakuramochiShopExpression(exprName);
-      }
-      const sm = dialogueSpeakerModel;
-      if (sm && sm.userData && sm.userData.isSakuramochi
-        && typeof sm.userData.setExpressionFor === 'function') {
-        sm.userData.setExpressionFor(exprName);
-      }
-    }
     if (portraitUrl) {
       dialoguePortraitEl.src = portraitUrl;
       dialoguePortraitEl.style.display = 'block';

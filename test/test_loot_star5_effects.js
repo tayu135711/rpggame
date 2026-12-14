@@ -440,7 +440,7 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
       },
     });
   // 戦闘開始: 攻撃バフ・すばやさバフ・栄養素+1
-  partyFns._buffer = ['protein'];
+  partyFns._buffer = [];
   partyFns._fighters = [
     mkFighter('主人公', { '頭': itemOf('manpukuHat'), '服': itemOf('cheerMantle'), '足': itemOf('windSocks') }),
     mkFighter('タケオ', { '頭': itemOf('manpukuHat'), '服': null, '足': null }),
@@ -452,8 +452,8 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
     hero.atkBuffMult === 1.15 && hero.atkBuffTurns === 2, JSON.stringify({ m: hero.atkBuffMult, t: hero.atkBuffTurns }));
   check('戦闘開始: すばやさが20%・3ターンのバフが付く',
     hero.spdBuffMult === 1.2 && hero.spdBuffTurns === 3);
-  check('戦闘開始: 栄養素が2つ増える (星5最強格。2人付けていても1回分)',
-    nutrients.length === 2 && nutrients.every(n => ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(n)),
+  check('戦闘開始: 栄養素が3つ増える (2026/12/14 星5異次元強化。2人付けていても1回分)',
+    nutrients.length === 3 && nutrients.every(n => ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(n)),
     JSON.stringify(nutrients));
   check('戦闘開始: 発動が戦闘ログに出る (装備名と効果)',
     logs.some(l => l.includes('まんぷくの帽子') && l.includes('増えた'))
@@ -479,14 +479,14 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   ];
   logs.length = 0;
   partyFns.applyEquipRegenTick();
-  check('ラウンド終了: 最大HPの8% (16) とMP4を回復する (星5最強格)',
-    partyFns._fighters[0].hp === 116 && partyFns._fighters[0].mp === 14,
+  check('ラウンド終了: 最大HPの15% (30) とMP8を回復する (2026/12/14 星5異次元強化)',
+    partyFns._fighters[0].hp === 130 && partyFns._fighters[0].mp === 18,
     JSON.stringify({ hp: partyFns._fighters[0].hp, mp: partyFns._fighters[0].mp }));
   check('ラウンド終了: 満タン・戦闘不能には回復しない',
     partyFns._fighters[1].hp === 200 && partyFns._fighters[2].hp === 0);
   check('ラウンド終了: 回復が戦闘ログに出る',
-    logs.some(l => l.includes('うるおいの首飾り') && l.includes('HPが 16 回復した'))
-    && logs.some(l => l.includes('MPが 4 回復した')), JSON.stringify(logs));
+    logs.some(l => l.includes('うるおいの首飾り') && l.includes('HPが 30 回復した'))
+    && logs.some(l => l.includes('MPが 8 回復した')), JSON.stringify(logs));
   partyFns._fighters = [mkFighter('主人公', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 198 })];
   partyFns.applyEquipRegenTick();
   check('ラウンド終了: 回復は最大HPで頭打ち', partyFns._fighters[0].hp === 200);
@@ -505,8 +505,8 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   logs.length = 0;
   const enemy1 = mkEnemy(50);
   debuffFns.maybeApplyEquipDebuffOnHit(wearer, enemy1);
-  check('攻撃時: 抽選に当たれば敵のこうげき力が35%・3ターン下がる (星5最強格)',
-    enemy1.atkDebuffMult === 0.65 && enemy1.atkDebuffTurns === 3, JSON.stringify(enemy1));
+  check('攻撃時: 抽選に当たれば敵のこうげき力が50%・3ターン下がる (2026/12/14 星5異次元強化)',
+    enemy1.atkDebuffMult === 0.50 && enemy1.atkDebuffTurns === 3, JSON.stringify(enemy1));
   check('攻撃時: デバフが戦闘ログに出る',
     logs.some(l => l.includes('ねばねばエプロン') && l.includes('さがった')), JSON.stringify(logs));
   const missFns = loadFunctions('js/party.ts',
@@ -524,9 +524,9 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   const enemy3 = mkEnemy(0);
   debuffFns.maybeApplyEquipDebuffOnHit(wearer, enemy3);
   check('攻撃時: 倒れた敵には付かない', enemy3.atkDebuffMult === 1);
-  const enemy4 = { ...mkEnemy(50), atkDebuffMult: 0.6, atkDebuffTurns: 1 };
+  const enemy4 = { ...mkEnemy(50), atkDebuffMult: 0.4, atkDebuffTurns: 1 };
   debuffFns.maybeApplyEquipDebuffOnHit(wearer, enemy4);
-  check('攻撃時: 既存の強いデバフは上書きしない', enemy4.atkDebuffMult === 0.6 && enemy4.atkDebuffTurns === 1);
+  check('攻撃時: 既存の強いデバフは上書きしない', enemy4.atkDebuffMult === 0.4 && enemy4.atkDebuffTurns === 1);
   // 戦闘経路への配線
   check('戦闘開始・ラウンド終了・攻撃時の各経路から効果が呼ばれる (ソース)',
     battleUi.includes('window.applyBattleStartEquipEffects()')
@@ -543,14 +543,14 @@ console.log('\n[star5-effects] 特技変更装備 第2弾 (星5)');
   const hero = { isTrainer: true, equips: { '頭': { skillChangeKey: 'windBandana' }, '服': null, '足': null } };
   const heroSkill = partyFns.getEquippedSkillChangeSkill(hero);
   check('かぜのバンダナ: 主人公のとくぎが かぜきり に差し替わる',
-    heroSkill && heroSkill.name === 'かぜきり' && heroSkill.dmgMult === 1.55 && heroSkill.atkDebuffMult === 0.70 && heroSkill.hitRate === 0.4 && heroSkill.mpCost === 11); // 2026/12/10 阻害確率化で 0.75→0.4
+    heroSkill && heroSkill.name === 'かぜきり' && heroSkill.dmgMult === 2.2 && heroSkill.atkDebuffMult === 0.60 && heroSkill.hitRate === 0.6 && heroSkill.mpCost === 11); // 2026/12/14 星5異次元強化
   const takeoWrong = { isTakeoAlly: true, equips: { '頭': { skillChangeKey: 'windBandana' }, '服': null, '足': null } };
   check('かぜのバンダナ: タケオが付けても発動しない',
     partyFns.getEquippedSkillChangeSkill(takeoWrong) === null);
   const potato = { isSweetPotatoAlly: true, equips: { '頭': { skillChangeKey: 'hokuhokuHat' }, '服': null, '足': null } };
   const potatoSkill = partyFns.getEquippedSkillChangeSkill(potato);
   check('ほくほくの帽子: 回復+攻撃アップの複合技になる',
-    potatoSkill && potatoSkill.name === 'ほくほくガード' && potatoSkill.healPct === 0.35 && potatoSkill.atkBuffMult === 1.35 && potatoSkill.critBuffPct === 0.12 && potatoSkill.mpCost === 13);
+    potatoSkill && potatoSkill.name === 'ほくほくガード' && potatoSkill.healPct === 0.60 && potatoSkill.atkBuffMult === 1.60 && potatoSkill.critBuffPct === 0.20 && potatoSkill.mpCost === 13); // 2026/12/14 星5異次元強化
   check('補助技の実行部は回復とバフを両方適用する (ソース)',
     battleCommands.includes('if (skill.healPct)') && battleCommands.includes('if (skill.atkBuffMult)'));
 }
@@ -622,8 +622,9 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
     const ratio = mine / base;
     console.log(`  ${def.name}: 効果品 ${mine.toFixed(1)} vs 星${def.rarity}${def.part}ステータス装備 ${base.toFixed(1)} → 比 ${ratio.toFixed(3)}`);
     // 2026/12/09: 星4は効果ぶん上回り、星5は最強格として一段上回る。
-    // 上限は「ボス戦が即終了する水準」にならないための歯止め。
-    const lo = def.rarity === 5 ? 1.15 : 1.10;
+    // 2026/12/14 星5異次元強化: ステータス自体が星4の5倍になったため、
+    // 効果の相対比は下がる (下限1.15→1.05)。上限は歯止めとして維持。
+    const lo = def.rarity === 5 ? 1.05 : 1.10;
     const hi = def.rarity === 5 ? 2.05 : 1.60;
     check(`${def.name} の合計期待値は同格ステータス装備を上回る (星${def.rarity}帯)`,
       ratio >= lo && ratio <= hi, `比 ${ratio.toFixed(3)} (期待 ${lo}〜${hi})`);
@@ -649,7 +650,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
     }
     const ratio = newTotal / baseTotal;
     console.log(`  かぜきり: ${(newTotal / N).toFixed(1)} vs ゆうきの一撃 ${(baseTotal / N).toFixed(1)} → 比 ${ratio.toFixed(3)} (MP 8→${newSkill.mpCost})`);
-    check('かぜきりの期待値は ゆうきの一撃 を一段上回る (最強格)', ratio >= 1.20 && ratio <= 1.40, `比 ${ratio.toFixed(3)}`);
+    check('かぜきりの期待値は ゆうきの一撃 を大きく上回る (2026/12/14 星5異次元強化)', ratio >= 1.45 && ratio <= 1.95, `比 ${ratio.toFixed(3)}`);
   }
   // さかなダンス vs 一本釣りスラッシュ (ダメージ + こんらんの期待値:
   // こんらん中は50%で敵が味方側を攻撃する = 被ダメ15回避 + 敵へ15ダメージ)
@@ -666,7 +667,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
     }
     const ratio = newTotal / baseTotal;
     console.log(`  さかなダンス: ${(newTotal / N).toFixed(1)} vs 一本釣りスラッシュ ${(baseTotal / N).toFixed(1)} → 比 ${ratio.toFixed(3)} (MP 9→${newSkill.mpCost})`);
-    check('さかなダンスの期待値は 一本釣りスラッシュ を一段上回る (最強格)', ratio >= 1.20 && ratio <= 1.40, `比 ${ratio.toFixed(3)}`);
+    check('さかなダンスの期待値は 一本釣りスラッシュ を大きく上回る (2026/12/14 星5異次元強化)', ratio >= 1.45 && ratio <= 1.95, `比 ${ratio.toFixed(3)}`);
   }
   // ほくほくガード vs みんな応援！ (3人パーティ・5ラウンド。味方はHP60%から開始し、
   // 1ラウンド目に技を使う。スコア = 与ダメージ + 回復量)
@@ -699,7 +700,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
     for (let i = 0; i < N; i++) { newTotal += simParty(newSkill); baseTotal += simParty(baseSkill); }
     const ratio = newTotal / baseTotal;
     console.log(`  ほくほくガード: ${(newTotal / N).toFixed(1)} vs みんな応援！ ${(baseTotal / N).toFixed(1)} → 比 ${ratio.toFixed(3)} (MP 10→${newSkill.mpCost})`);
-    check('ほくほくガードの期待値は みんな応援！ を一段上回る (最強格)', ratio >= 1.20 && ratio <= 1.40, `比 ${ratio.toFixed(3)}`);
+    check('ほくほくガードの期待値は みんな応援！ を大きく上回る (2026/12/14 星5異次元強化)', ratio >= 1.35 && ratio <= 1.75, `比 ${ratio.toFixed(3)}`);
   }
 }
 

@@ -160,9 +160,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'ぎょうざ忍者',         color: 0xf0d8a8, build: buildGyozaNinja,    baseHp: 112, atk: 20, catchMod: 1.05, element: 'fire',
     fleeResistance: 0.42, moveName: 'ぱりぱりしゅりけん',
     evolvedName: '一口サイズぎょうざ忍者',   evolvedBuild: buildGyozaNinjaEvolved },
-  { name: 'からあげ番長',         color: 0xc98a3f, build: buildKaraageBoss,   baseHp: 126, atk: 22, catchMod: 0.95, element: 'fire',
+  { name: 'ニワトリ番長',         color: 0xc98a3f, build: buildKaraageBoss,   baseHp: 126, atk: 22, catchMod: 0.95, element: 'fire',
     fleeResistance: 0.34, moveName: 'にんにくパンチ',
-    evolvedName: '骨付きからあげ番長',       evolvedBuild: buildKaraageBossEvolved },
+    evolvedName: '骨付きニワトリ番長',       evolvedBuild: buildKaraageBossEvolved },
   { name: 'うでぐるぐるソーセージ', color: 0xd65a44, build: buildSausageCoil,  baseHp: 108, atk: 19, catchMod: 1.1, element: 'fire',
     fleeResistance: 0.36, moveName: 'ぐるぐるロースト',
     evolvedName: 'とぐろジャンボソーセージ', evolvedBuild: buildSausageCoilEvolved },
@@ -175,7 +175,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 溶岩の剣で こがす演出に合わせた。ultimateAngerChance は確率標準Bで0.35。
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '灼熱の 溶岩の剣を ふるう。35%の確率で やけど状態になり、しばらく ダメージを うけつづける。35%の確率で おこらせることもある',
-    summonAllyIndices: [19, 26], // たこやきボンバー・からあげ番長(あつあつ)
+    summonAllyIndices: [19, 26], // たこやきボンバー・ニワトリ番長(あつあつ)
     summonMoveName: 'あつあつを よぶ',
     ultimateAngerChance: 0.35, ultimateAngerTurns: 2,
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
@@ -443,7 +443,8 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる',
     allyUltimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる' },
   // 2026/12/03 追加(dq): 壁から飛び出す板チョコ。迷宮のチョコの壁に擬態している。
-  // ミミックと同じくらいの強さで、ステージに合わせて spawnChocoBar が baseHp/atk を上書きする。
+  // ステージに合わせて spawnChocoBar が baseHp/atk を上書きする
+  // (2026/12/14 硬さ調整: HPはミミック式の0.7倍、こうげきはミミックと同じ)。
   // 壁からしか出ないが、捕獲できる(図鑑に載る)。進化はしない。手足は付けない。
   // 注意: 捕獲できる全種族が食材合成の素材にもなるため、板チョコも対象に入る。
   // 合成の対象にはならない(STAGE_MOB_TYPE_IDX / STAGE_BOSS_TYPE_IDX のプールにいないため)。

@@ -326,7 +326,7 @@ console.log('--- 7) 毒の広がり(普通の技でも付与) ---');
   check('期限切れおべんとう兵「期限切れのにおい」で混乱(15%)', /'期限切れおべんとう兵'[\s\S]{0,300}confuseChance: 0\.15/.test(configSrc));
   check('たい焼き忍者は背水の一撃に差し替え済み', /'たい焼き忍者'[\s\S]{0,200}desperate: true/.test(configSrc));
   check('ハンバーグ小僧「なみだのオニオンソース」で怒り(25%)', /'ハンバーグ小僧'[\s\S]{0,300}angerChance: 0\.25/.test(configSrc));
-  check('ニワトリ番長「からあげ大旋回」で怒り(22%)', /'ニワトリ番長'[\s\S]{0,300}angerChance: 0\.22/.test(configSrc));
+  check('ニワトリ番長「ニワトリ大旋回」で怒り(22%)', /'ニワトリ番長'[\s\S]{0,300}angerChance: 0\.22/.test(configSrc));
   check('まぐろ一太刀「大トロいっせん」でにらみ(15%)', /'まぐろ一太刀'[\s\S]{0,300}glareChance: 0\.15/.test(configSrc));
   check('SkillDef に新しい状態異常の項目がある', configSrc.includes('confuseChance?: number') && configSrc.includes('angerChance?: number')
     && configSrc.includes('glareChance?: number') && configSrc.includes('poisonChance?: number'));

@@ -4534,7 +4534,7 @@ function stage17StatueDialogue(bossName: string, statueIndex: number): any[] {
       ['糸で編み物したい', 'あの糸で、編み物ができそうだな。', '甘いマフラーになっちゃうね。'] ] },
   ];
   const tones = ['serious', 'normal', 'funny'];
-  const entry = recollections[Math.abs(statueIndex) % recollections.length];
+  const entry = recollections[Math.abs(statueIndex) % recollections.length]!;
   return [
     `石像の台座に「${bossName}」と刻まれていた。${entry.memory}`,
     {

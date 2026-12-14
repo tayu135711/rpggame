@@ -95,6 +95,10 @@ function makeMockBackend() {
   let delaySaveGetSkip = 0;
   // 2026/12/11 追加(夜間点検): 次のPUTの直前に別端末の保存が入った状態を作る
   let advanceOnPutSave = null;
+  // 2026/12/14 追加(リリース前点検): 発行/redeem/confirmの失敗注入
+  let issueFailureStatus = 0;
+  let redeemFailureStatus = 0;
+  let confirmFailureOnce = false;
   const counts = { put: 0, issue: 0 };
   const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
@@ -113,6 +117,7 @@ function makeMockBackend() {
       return json(200, { deviceId, playerId, pendingExpiresAt: new Date(Date.now() + 1800000).toISOString() });
     }
     if (p === '/api/v1/devices/confirm') {
+      if (confirmFailureOnce) { confirmFailureOnce = false; return err(500, 'server_error'); }
       const token = (headers.Authorization || '').replace('Bearer ', '');
       const device = devices.get(token);
       if (!device) return err(401, 'invalid_device');
@@ -155,6 +160,7 @@ function makeMockBackend() {
     }
     if (p === '/api/v1/transfer-codes' && method === 'POST') {
       counts.issue++;
+      if (issueFailureStatus) return err(issueFailureStatus, issueFailureStatus === 429 ? 'rate_limited' : 'server_error');
       const a = auth(headers); if (a.error) return a.error;
       for (const c of codes.values()) if (c.playerId === a.device.playerId && !c.used) c.used = true;
       const code = 'ABCD-EFGH-JKMN-PQRS';
@@ -162,6 +168,7 @@ function makeMockBackend() {
       return json(200, { code, expiresAt: new Date(Date.now() + 86400000).toISOString() });
     }
     if (p === '/api/v1/transfer-codes/redeem') {
+      if (redeemFailureStatus) return err(redeemFailureStatus, redeemFailureStatus === 429 ? 'rate_limited' : 'server_error');
       const normalized = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       let found = null;
       for (const [code, c] of codes) if (code.replace(/-/g, '') === normalized && !c.used) found = c;
@@ -198,6 +205,9 @@ function makeMockBackend() {
   mockFetch.setPutFailure = (v) => { putFailure = !!v; };
   mockFetch.delaySaveGetAfter = (skip, ms) => { delaySaveGetSkip = skip; delaySaveGetMs = ms; };
   mockFetch.advanceServerSaveOnNextPut = (save) => { advanceOnPutSave = save; };
+  mockFetch.setIssueFailure = (st) => { issueFailureStatus = st || 0; };
+  mockFetch.setRedeemFailure = (st) => { redeemFailureStatus = st || 0; };
+  mockFetch.failNextConfirm = () => { confirmFailureOnce = true; };
   mockFetch.counts = counts;
   return mockFetch;
 }
@@ -962,6 +972,80 @@ function makeProgressedSave() {
     check('再試行でサーバーのセーブ(coins=600)が読み込まれる', JSON.parse(localSave()).coins === 600);
     check('取り込み完了で取り込み待ちが解消される(revision一致)', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
     await dismissCodePromptIfAny();
+  }
+
+
+  // 2026/12/14 追加(リリース前点検): 引き継ぎまわりのエラー表示と復旧の歯止め
+  if (!useReal && window.fetch.setIssueFailure) {
+    const toastText = () => (document.getElementById('toast') || {}).textContent || '';
+    // コピー不可でも「コピーしました」と出さない
+    ev(`cloudShowCodeDialog('ABCD-EFGH-JKMN-PQRS')`);
+    const copyBtn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'コピーする');
+    check('コード表示にコピーボタンがある', !!copyBtn);
+    if (copyBtn) copyBtn.click();
+    await sleep(100);
+    check('コピー不可時は正直に案内する', toastText().includes('コピーできませんでした'), toastText());
+    check('コード表示に180日・1回限りの案内がある', document.body.textContent.includes('180日間・1回だけ'));
+    const closeBtn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'とじる');
+    if (closeBtn) closeBtn.click();
+
+    // 未プレイ判定: ダイヤ/ボックス/宝箱/仲間Lvがあるセーブは未プレイでない
+    check('ダイヤ所持セーブは未プレイでない',
+      ev(`cloudIsUnplayedSave({maxStage:1,level:1,coins:0,proofs:0,diamonds:5,boxCount:0,chestCount:0,partyCount:1,partyLevelSum:1})`) === false);
+    check('ボックスに仲間がいるセーブは未プレイでない',
+      ev(`cloudIsUnplayedSave({maxStage:1,level:1,coins:0,proofs:0,diamonds:0,boxCount:3,chestCount:0,partyCount:1,partyLevelSum:1})`) === false);
+    check('初期セーブ相当は未プレイ',
+      ev(`cloudIsUnplayedSave({maxStage:1,level:1,coins:0,proofs:0,diamonds:0,boxCount:0,chestCount:0,partyCount:1,partyLevelSum:1})`) === true);
+
+    // ファイル読み込みの断片JSON拒否
+    check('断片JSONはセーブファイルとして受け付けない', ev(`isPlausibleSaveFileData({coins:1})`) === false);
+    check('実セーブ相当は受け付ける', ev(`isPlausibleSaveFileData(JSON.parse(localStorage.getItem('capture_rpg_save_v1')))`) === true);
+
+    // 発行上限429の案内
+    window.fetch.setIssueFailure(429);
+    await ev(`cloudIssueCode()`);
+    check('発行上限では1日3回までと案内する', toastText().includes('1日3回まで'), toastText());
+    window.fetch.setIssueFailure(0);
+
+    // redeemの503を「コードが違う」と言わない
+    window.fetch.setRedeemFailure(503);
+    await ev(`cloudRedeem('ABCD-EFGH-JKMN-PQRS')`);
+    check('redeem503はコード違いと言わない', toastText().includes('いま引き継ぎできません'), toastText());
+    window.fetch.setRedeemFailure(0);
+
+    // 短いコードは通信せず16文字と案内
+    await ev(`cloudRedeem('ABCD')`);
+    check('短いコードは16文字と案内する', toastText().includes('16文字'), toastText());
+
+    // 全角コードでも引き継げる
+    await ev(`cloudIssueCode()`);
+    const closeBtn2 = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'とじる');
+    if (closeBtn2) closeBtn2.click();
+    const redeemOk = await ev(`cloudRedeem('ＡＢＣＤ－ＥＦＧＨ－ＪＫＭＮ－ＰＱＲＳ')`);
+    check('全角コードで引き継げる', redeemOk === true && cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+    await dismissCodePromptIfAny();
+
+    // confirm通信失敗は無言にせず、pending保持で自動再開できる
+    await ev(`cloudIssueCode()`);
+    const closeBtn3 = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'とじる');
+    if (closeBtn3) closeBtn3.click();
+    window.fetch.failNextConfirm();
+    const confirmFailOk = await ev(`cloudRedeem('ABCD-EFGH-JKMN-PQRS')`);
+    check('confirm失敗時は自動再開を案内する', confirmFailOk === false && toastText().includes('自動で再開'), toastText());
+    check('confirm失敗でもpendingが保持される', !!cloudState().pending, JSON.stringify(cloudState()));
+    ev(`cloudResumePending()`);
+    await waitFor('pending自動再開で確定する', async () => !cloudState().pending);
+    check('pending自動再開で引き継ぎが完了する', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+    await dismissCodePromptIfAny();
+
+    // バックアップ復元で壊れた本体が良い控えを上書きしない
+    window.localStorage.setItem('capture_rpg_save_v1', '{broken');
+    window.localStorage.setItem('capture_rpg_save_v1_backup', makeSave(777));
+    ev(`restoreSaveContent(localStorage.getItem('capture_rpg_save_v1_backup'), 'バックアップから戻しました！')`);
+    check('復元で本体がバックアップ内容になる', JSON.parse(localSave()).coins === 777);
+    check('復元後もバックアップ控えが残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_backup')).coins === 777);
+    await waitSyncQuiet();
   }
 
   // バージョン条件: minClientVersion 未満は通信停止＋更新案内

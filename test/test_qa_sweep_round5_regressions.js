@@ -143,7 +143,7 @@ check('R5-13 ステージ2の木・松明・散布装飾は歩行不可セルを
   (stage2Src.match(/if \(wagashiBlocked\.has\(`\$\{r\},\$\{c\}`\)\) continue;/g) || []).length >= 4
   && stage2Src.includes('...[...wagashiBlocked].map('));
 check('R5-14 セーブ復元は書き込み前に内容を検証する',
-  saveSrc.includes('if (!parsed || !hasSaveDataShape(parsed))'));
+  saveSrc.includes('if (!parsed || !isPlausibleSaveFileData(parsed))'));
 check('R5-15 気絶(stun)がバッジと頭上アイコンの両方に出る',
   battleUiSrc.includes("label: 'きぜつ'") && battleSceneSrc.includes("if ((entity.stunTurns || 0) > 0) return '💫';"));
 

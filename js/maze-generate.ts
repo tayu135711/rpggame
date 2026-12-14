@@ -11985,7 +11985,10 @@ function updateStageInteractables(dt: number = 0.016): void {
     if (secret.resolved || !secret.mesh || !secret.mesh.userData.sparkle) continue;
     const u = secret.mesh.userData;
     u.bobTime += dt;
-    u.sparkle.position.y = 0.72 + Math.sin(u.bobTime * 1.8) * 0.08;
+    // 2026/12/14 修正(ステージ14見直し): 高い場所のきらめき(かき氷の山の
+    // てっぺん)は sparkleBaseY を基準にする。未指定は従来どおり0.72。
+    u.sparkle.position.y = (typeof u.sparkleBaseY === 'number' ? u.sparkleBaseY : 0.72)
+      + Math.sin(u.bobTime * 1.8) * 0.08;
     u.sparkle.rotation.y += dt * 1.4;
     const pulse = 0.55 + Math.sin(u.bobTime * 2.2) * 0.35;
     if (u.glowLight) u.glowLight.intensity = 0.35 + pulse * 0.4;

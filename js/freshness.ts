@@ -83,6 +83,7 @@ function getFreshnessDecayMult(fighter: Fighter): number {
     // 冷凍棚=その半分)。ステージ14の外では効かない。
     const stage14Mult = (!islandVisible && typeof currentStageNo !== 'undefined' && currentStageNo === 14
       && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+      && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
       && typeof window !== 'undefined' && typeof (window as any).__stage14FreshnessMult === 'number')
       ? (window as any).__stage14FreshnessMult : null;
     const base = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : (stage14Mult !== null ? stage14Mult : 1);

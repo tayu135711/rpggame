@@ -374,6 +374,9 @@ function buildStage14KakigoriMound(x: number, z: number): any {
   group.add(sparkle);
   group.position.set(x, 0, z);
   group.userData.sparkle = sparkle;
+  // 2026/12/14 修正(ステージ14見直し): 共通の上下動は基準0.72で上書きするため、
+  // 山のてっぺんのきらめきが山の中に埋まっていた。基準の高さを渡す。
+  group.userData.sparkleBaseY = 1.95;
   group.userData.marker = syrup;
   group.userData.bobTime = Math.random() * Math.PI * 2;
   return group;
@@ -420,6 +423,14 @@ function buildStage14Mist(
 function updateStage14Fridge(dt: number): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 14) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  // 2026/12/14 修正(ステージ14見直し): 村も currentMapMode='stage' のため、
+  // 迷宮を出て村へ入り直すと前回の温度帯(冷凍棚×0.05等)が村でも効き、
+  // 温度帯のトーストまで出ていた。温度帯は迷宮内だけに効かせる。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) {
+    stage14CurrentZone = null;
+    (window as any).__stage14FreshnessMult = stage14ZoneFreshnessMult('veggie');
+    return;
+  }
   if (stage14MistPoints && stage14MistParticles.length) {
     stage14MistTime += dt;
     const pos = stage14MistPoints.geometry.attributes.position;

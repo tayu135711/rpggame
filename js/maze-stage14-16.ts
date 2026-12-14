@@ -3742,7 +3742,7 @@ interface Market103MenuItem { name: string; source: string; nutrient: Market103N
 /** 屋台の品ぞろえ。source は stomach.ts の主な栄養の割り当て名(実行時に照合する) */
 const MARKET103_MENU: Market103MenuItem[] = [
   { name: 'さけにぎり', source: 'さけにぎり坊や', nutrient: 'protein' },
-  { name: 'からあげ', source: 'からあげ番長', nutrient: 'protein' },
+  { name: 'からあげ', source: 'ニワトリ番長', nutrient: 'protein' },
   { name: 'ハンバーグ', source: 'ハンバーグ小僧', nutrient: 'protein' },
   { name: 'するめん', source: 'するめん', nutrient: 'protein' },
   { name: 'クロワッサン', source: 'くるくるクロワッサン', nutrient: 'carb' },

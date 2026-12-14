@@ -1403,7 +1403,7 @@ const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ
 // 既存セーブで既に進化済みの仲間は、fighter.evolved を維持してその姿を表示する。
 const EVOLUTION_ALLOWED_NAMES = new Set([
   'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
-  'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
+  'えびフライ兵士', 'ぎょうざ忍者', 'ニワトリ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
 /**
@@ -1598,6 +1598,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ぶどう妖精トリオ':   { role: 'attack', name: '妖精のまねっこ', mimic: true, mpCost: 0, effectElement: 'dark', motion: 'spin', desc: '一番おそく行動して、敵が使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
   // 2026/12/11 変更(キャラ強さ調整): かばう(全員型)に差し替え。挑発はパイナップル鎧武者が担う。
+  // 2026/12/14 仕様変更: 進化前のかばうは反撃なし(進化後のビッグクローで反撃が付く)。
   'カニマン':           { role: 'buff', name: 'ハサミの盾', coverTurns: 2, coverMult: 0.7, mpCost: 9, effectElement: 'water', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる（かばった分は ダメージが へる）' },
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+MP回復小で単体回復系と差別化(MP補給は役割の穴)。
   'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.4, mpRestore: 6, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPとMPを 回復' },
@@ -1619,11 +1620,11 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
   // 2026/12/11 変更(キャラ強さ調整): すばやさダウンを併せ、静かな大祈り(長期・強力)と差別化。
   'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.25, poisonTurns: 3, poisonPct: 0.06, desc: '75%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。どくにすることもできる' },
-  'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.22, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。22%の確率で おこらせることもある' },
+  'ニワトリ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.22, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。22%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
   // 2026/09/15 修正: 「回復もちを増やしたい」との要望で攻撃役(全体攻撃)→回復役に変更。
-  // バターのやわらかいイメージを活かし、全体こうげきの数はたこやき/からあげ番長で
+  // バターのやわらかいイメージを活かし、全体こうげきの数はたこやき/ニワトリ番長で
   // まだ確保できているため、こちらを支援側へ回す。
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+ぼうぎょアップ小で単体回復系と差別化。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.4, defBuffMult: 0.85, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、2ターン守る' },
@@ -1690,12 +1691,14 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
   // 2026/12/11 変更(キャラ強さ調整): 進化後もかばう(全員型)の強化版に統一。
-  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる。自分の ぼうぎょも大きく上がる' },
+  // 2026/12/14 仕様変更: かばうは進化前は反撃なしでかばうだけ、進化後はかばう+反撃。
+  // 進化しないボス級(カニ衛兵隊長・壱/ストーンゴーレム)は完成形として反撃付きのまま。
+  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, counterTurns: 3, counterMult: 0.7, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員への こうげきを 代わりに受ける。全体こうげきも 全部 自分に集まる。自分の ぼうぎょも大きく上がり、うけた こうげきに 反撃する' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.35, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.12, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員のこうげきりょくと会心率を4ターン大アップ' },
   '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.7, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: '70%の確率で てき全員のこうげきりょくを 4ターン大ダウン' },
-  '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
+  '骨付きニワトリ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
   '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
   // 2026/12/11 変更(キャラ強さ調整): ため攻撃に差し替え(1ターンためて×2.8)。
   '大食いくいしんぼうバゲット': { role: 'attack', name: 'ため込みクープスマッシュ', chargeMult: 2.8, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '1ターンためて、単体に 超ド級の粉砕こうげき' },
@@ -1846,19 +1849,43 @@ const ENEMY_ATK_MULT = 0.75;
  * S14〜16 1.50→1.55、S17 1.10→1.20)、必殺倍率は下の
  * bossUltimateDmgMultForStage で帯ごとに上げる。序盤(S1〜5)と
  * S11おにぎりロードは不変。測定は scripts/sim-enemy-balance.cjs。
+ * 2026/12/14 追加(終盤ボス威力引き上げ): ユーザー要望「ステージ12からの
+ * ボスの威力を、回復しないと追い付けないレベルに」で、S12〜17の
+ * bossAtk をさらに上げた(S12 1.55→1.60、S13 1.60→2.00、S14 1.55→1.94、
+ * S15 1.55→1.86、S16 1.55→1.94、S17 1.20→1.26)。S12・S17は変更前から
+ * 回復なし条件(対処あり・回復とくぎ/きずぐすりなし)の中間編成勝率が
+ * 8%/6%と回復必須だったため小幅にし、回復なしでも91%/72%/48%/91%勝てていた
+ * S13〜16を中心に上げた。必殺倍率も終盤2.2→2.35(下記)。シミュレーション
+ * (中間編成・推奨Lv・対処あり、回復あり/なし。硬さ調整のボスHP引き上げ込み):
+ * S12 76%/9%(推奨Lv65)、S13 100%/50%(推奨Lv66)、S14 98%/34%、
+ * S15 93%/22%、S16 100%/36%、S17 95%/4%で、回復なしでは大きく落ち、
+ * 回復を挟めば勝てる水準。序盤・中盤・S11と
+ * 裏ボス(全体2000・かばう必須)は不変。
+ * 2026/12/14 追加(硬さ調整): ユーザー要望「中盤から終盤までの敵の硬さを
+ * 上げて」。このゲームにぼうぎょ力のステータスは無い(被ダメージは
+ * defBuffMult の一時倍率のみ)ため、硬さ=HP(耐久)で表す従来方式で上げる。
+ * 雑魚HPは中盤〜終盤で +0.20〜0.25(約8〜16%)、ボスHPは余地のある帯だけ
+ * +0.05〜0.10。S12マロンライダー(中間編成・対処あり勝率81%)と
+ * S17菌王(通常編成ではすでに厳しい)はボスHP据え置き、S11ボスも不変。
+ * 測定(scripts/sim-enemy-balance.cjs、推奨Lv): 雑魚戦は全帯勝率100%のまま
+ * 1.7〜3.8ターン→1.9〜4.0ターン、ボスは中間編成・対処ありで
+ * S12の80%を除き97〜100%(調整前とほぼ同じ)。こうげき倍率は不変で、
+ * 経験値・コインの基準(rewardBaseHp)も従来どおり倍率適用前で固定。
+ * 序盤(S1〜5)は不変。板チョコだけは逆に柔らかくする
+ * (CHOCO_BAR_HP_RATIO、下の getChocoBarStatsForStage)。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
-  7:  { hp: 1.45, atk: 1.45, bossHp: 1.30, bossAtk: 1.40 },
-  8:  { hp: 1.60, atk: 1.55, bossHp: 1.30, bossAtk: 1.40 },
-  9:  { hp: 2.10, atk: 1.75, bossHp: 1.40, bossAtk: 1.50 },
-  11: { hp: 2.50, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
-  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 1.60 },
-  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.55 },
-  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.55 },
-  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.55 },
-  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
+  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.35 },
+  7:  { hp: 1.65, atk: 1.45, bossHp: 1.40, bossAtk: 1.40 },
+  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.40 },
+  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.50 },
+  11: { hp: 2.75, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.60 },
+  13: { hp: 3.35, atk: 2.35, bossHp: 1.65, bossAtk: 2.00 },
+  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.94 },
+  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.86 },
+  16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.94 },
+  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.26 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -1908,14 +1935,16 @@ const BOSS_ULTIMATE_DMG_MULT = 1.3;
  * 「HP500で200ぐらい削れる攻撃の水準」に合わせ、中盤(S6〜9)は1.8、
  * 終盤(S12〜17)は2.2にする(bossAtk引き上げと合わせて必殺は従来の約1.7倍、
  * S12で素の必殺平均約180・第2形態約230・ぼうぎょで約90〜115)。
- * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。序盤(S1〜5)・S11
+ * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。
+ * 2026/12/14 終盤ボス威力引き上げで終盤だけ2.2→2.35にした(bossAtk引き上げと
+ * 合わせ、S12素の必殺は約162・第2形態約203)。序盤(S1〜5)・S11
  * おにぎりロード(専用 ultimateDmgMult 1.7 との積2.21を維持)・
  * イベント/試練/ボスラッシュ等のメイン外は従来どおり1.3。
  * 種族ごとの ultimateMult(冷凍庫の番人2.0等)は従来どおり総倍率として優先する。
  */
 function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number {
   if (typeof stageNo !== 'number') return BOSS_ULTIMATE_DMG_MULT;
-  if (stageNo >= 12 && stageNo <= 17) return 2.2;
+  if (stageNo >= 12 && stageNo <= 17) return 2.35;
   if (stageNo >= 6 && stageNo <= 9) return 1.8;
   return BOSS_ULTIMATE_DMG_MULT;
 }
@@ -2481,7 +2510,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
   'ハンバーグ小僧':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'ぎょうざ忍者':           { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'からあげ番長':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
+  'ニワトリ番長':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
   'うでぐるぐるソーセージ': { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS },     // 元: 1日/3日(加工肉なので長持ち)
   'しゃぶしゃぶゆらり':     { deadlineType: 'use', bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
   '溶岩ステーキ王':         { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
@@ -2679,7 +2708,7 @@ const BGM_PATHS: Record<string, string> = {
   boss2:      'audio/boss_alt3.bin', // ステージ2ボス(羊羹将軍)
   boss3:      'audio/boss_alt2.bin',     // ステージ3ボス(マスクメロン将軍)
   boss4:      'audio/boss_alt3.bin',     // ステージ4ボス(ケガ二マン)
-  boss5:      'audio/boss_alt2.bin',      // ステージ5ボス(海の精霊)
+  boss5:      'audio/sea.bin',           // ステージ5ボス(海の精霊) (2026/12/14 ボス曲の種類を増やすため海の曲へ)
   stage4:     'audio/sea.bin',           // ステージ4 (カニ軍団のしま) イカダ探索中
   stage5:     'audio/peaceful_stage.bin',// ステージ5 (海の精霊の修行の場) 探索中
   stage6:     'audio/upbeat_area.bin',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
@@ -2689,7 +2718,7 @@ const BGM_PATHS: Record<string, string> = {
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
   stage8:     'audio/title.bin',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
-  boss8:      'audio/boss_alt2.bin',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるboss_alt2へ(新しいmp3は無いので既存曲で対応)
+  boss8:      'audio/stage_generic1.bin',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるboss_alt2へ(新しいmp3は無いので既存曲で対応)
   stage9:     'audio/stage9.bin',        // ステージ9(カニロードの城)探索中 (2026/12/10 PeriTune「Limpid_Water」へ差し替え。戦闘曲Fight2の探索流用を解消。衛兵隊長3連戦+タケオ戦は戦闘側の緊張グループ曲のまま)
   boss9:      'audio/boss_alt3.bin',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
@@ -2699,11 +2728,11 @@ const BGM_PATHS: Record<string, string> = {
   stage10:    'audio/stage10.bin', // ステージ10 (証の祭壇) 探索中 (2026/12/09 PeriTune「Strategy4」へ差し替え。ボス曲の探索流用を解消)
   boss10:     'audio/strong_enemy.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/12/10 緊張グループ曲 Fight2 へ復帰)
   stage11:    'audio/haunted_house.bin', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
-  boss11:     'audio/dragon_stage.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
+  boss11:     'audio/haunted_house.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
   stage12:    'audio/forest_plain.bin',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
   boss12:     'audio/mysterious_forest.bin', // ステージ12ボス戦(マロンライダー)。2026/12/02 差し替え: 仮のstrong_enemyから、不気味な森に合うmysterious_forestへ(新しいmp3は無いので既存曲で対応)
   stage13:    'audio/autumn_forest.bin', // ステージ13(桜餅の記憶)探索中
-  boss13:     'audio/boss_alt2.bin',    // ステージ13ボス戦
+  boss13:     'audio/autumn_forest.bin', // ステージ13ボス戦 (2026/12/14 秋の森の曲へ)
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
   stage14:    'audio/snow_stage.bin',        // ステージ14(ひえひえの雪国)探索中
   boss14:     'audio/boss14.bin',          // ステージ14ボス(キーンとひめ) (2026/12/09 PeriTune「Gothic_Dark」へ差し替え。使い回し解消)
@@ -2718,14 +2747,14 @@ const BGM_PATHS: Record<string, string> = {
   // 2026/12/10 追加(無限の島): 既存曲の流用(新規音源なし)。探索は階層テーマで
   // 歴代ステージの曲を巡回し、ボス戦はステージ17ボス曲を使う。
   stage18:    'audio/haunted_house.bin',     // 無限の島(探索の既定。実際は階層テーマで巡回)
-  boss18:     'audio/dragon_stage.bin',      // 無限の島の中ボス・しんかいの主
+  boss18:     'audio/strong_enemy.bin',      // 無限の島の中ボス・しんかいの主 (2026/12/14 緊張グループ曲へ)
   // 2026/12/08 差し替え: ラスボス専用曲を PeriTune「Epic Battle」へ変更(ユーザーの決定)。
   // 旧曲(自作・歌詞入り)は削除済み。.bin はエンコード済み音源(audio.ts で復号)。
   // のこりび菌王(最終形態・覚醒復活フェーズ含む)で BOSS_BGM_BY_TYPE_IDX 経由で引く。
   finalBattle: 'audio/final_battle.bin',     // ステージ17最終形態(のこりび菌王)の専用曲
   // 2026/11/21 追加: イベント難破船(ステージ番号101)。音源は余っていないので、雰囲気の合う既存曲を使い回す
   stage101:   'audio/haunted_house.bin',     // 難破船の探索中
-  boss101:    'audio/boss_alt3.bin',         // カビカビ船長
+  boss101:    'audio/boss1.bin',             // カビカビ船長 (2026/12/14 種類を増やすため)
   // 第2章「忘れられた倉庫」(ステージ番号102)。こちらも既存曲の使い回し
   stage102:   'audio/stage_generic1.bin',    // 倉庫の探索中
   boss102:    'audio/boss1.bin',             // たな卸し大佐
@@ -3152,8 +3181,8 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
   // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
   // シミュレーション(scripts/sim-boss-phase2.mjs)でLv60・準備あり・星3装備中心の勝率約6割。
-  12: 63, // 2026/12/13 ボス攻撃力引き上げ(必殺約1.7倍)に合わせ60→63
-  13: 64, // 同上。式61では必殺172前後で通常編成が厳しいため64
+  12: 65, // 2026/12/13 ボス攻撃力引き上げで60→63、2026/12/14 終盤ボス威力引き上げで63→65
+  13: 66, // 同上。2026/12/14 終盤ボス威力引き上げ(bossAtk 1.60→2.00)に合わせ64→66
   // 2026/12/10 変更: 菌王の覚醒復活が50%→100%になったため87→90。
   // 旧87は「主人公90・5回目に勝利」の実測を少し割り引いた値だったが、復活100%では
   // シミュレーションでLv90・準備ありの勝率67%、Lv87では41%のため、表示を90に合わせる。
@@ -3570,6 +3599,22 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
 }
 
 /**
+ * 2026/12/14 追加(硬さ調整): 壁ミミック(板チョコ)はミミックと同じ式
+ * (雑魚3体分のHP)だったが、ユーザー要望「板チョコの硬さを下げて」で
+ * HPだけミミックの0.7倍にする(こうげきはミミックと同じまま)。
+ * 中盤以降の雑魚HP引き上げ(ENEMY_STAGE_SCALE)で板チョコまで硬くなる
+ * のを避ける意味もある。例: S6 564→458、S11 1215→937、S16 2484→1875
+ * (いずれも調整前→調整後)。仲間時の強さ(captureBaseHp 70・atk 9)は
+ * もともと低めで進化もしないため不変。経験値・コインの基準
+ * (type.baseHp 60)も不変。
+ */
+const CHOCO_BAR_HP_RATIO = 0.7;
+function getChocoBarStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+  const mimic = getMimicStatsForStage(stageNo);
+  return { hp: Math.max(1, Math.round(mimic.hp * CHOCO_BAR_HP_RATIO)), atk: mimic.atk };
+}
+
+/**
  * 悪夢のポップコーンピエロ (2026/12/10 追加: ユーザー決定「かなり強い、見たことない敵」)
  * ピエロのルーレットのハズレでまれに現れる強敵。帯のボスより強い水準を狙い、
  * HP=そのステージのボスHP×2.2、こうげき=ボスこうげき×2.4 とする
@@ -3846,7 +3891,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // カビ系は従来どおり捕獲不可で、捕獲経路には影響しない)。
   9: [14, 21, 56, 57, 58],
   // ステージ10(試練の祭壇): 試練ステージの顔ぶれから、祭壇の守り手らしい戦士系を
-  // 集めた(まぐろ一太刀・えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧・からあげ番長)。
+  // 集めた(まぐろ一太刀・えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧・ニワトリ番長)。
   // プール中央値は HP112(×1.5で168)でステージ7帯と同水準、平均は HP113.6/攻撃20.4。
   10: [20, 21, 25, 24, 26],
   // 2026/12/05 追加(敵カーブ調整): ステージ11はプール未登録で、増援が共通フォールバック
@@ -4356,6 +4401,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).ENEMY_STAGE_SCALE = ENEMY_STAGE_SCALE;
 (window as any).getEnemyStageScale = getEnemyStageScale;
+(window as any).CHOCO_BAR_HP_RATIO = CHOCO_BAR_HP_RATIO;
+(window as any).getChocoBarStatsForStage = getChocoBarStatsForStage;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;

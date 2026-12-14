@@ -2072,8 +2072,13 @@ function grantEmergencyFood(): void {
   const priceLine = afterCoins >= 0
     ? `非常食をあげるよ。${price}コインね！`
     : `非常食は${price}コインなんだけど……今の所持金だと足りないね。足りない分はツケにしておくよ(借金${-afterCoins}コイン)。稼いだら返してね！`;
+  // 2026/12/14 修正(リリース前点検): ボックスに食べられる仲間がいて非常食を選んだ
+  // 場合も「ボックスも からっぽかぁ」と言っていたため、状況で言い分ける。
+  const boxEmpty = getEdibleBoxMonsters().length === 0;
   const lines = [
-    { name: '桜餅', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
+    { name: '桜餅', text: boxEmpty
+      ? 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。'
+      : 'あれ、おなかペコペコみたいだね……非常食にしよっか。' },
     { name: '桜餅', text: priceLine },
     { name: '桜餅', expression: 'angry', text: '……次はちゃんと 食べ物を確保してね？' },
   ];

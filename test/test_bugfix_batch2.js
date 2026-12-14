@@ -246,7 +246,8 @@ check('読み込みに失敗したらバックアップからの復元を案内�
   /tryRestoreSaveBackup/.test(mainSrc));
 check('読み込み失敗中はセーブしないフラグがある', /let saveLoadFailed = false;/.test(saveSrc));
 check('saveGame() は読み込み失敗中は何も書かずに false を返す',
-  /if \(saveLoadFailed\) return false;/.test(saveSrc));
+  // 2026/12/14 変更(リリース前点検): 手動セーブでは理由トーストつきの blocked() 経由になった
+  /if \(saveLoadFailed\) return (false|blocked\()/.test(saveSrc));
 check('読み込み成功でフラグが解除される', /saveLoadFailed = false;/.test(saveSrc));
 check('tryRestoreSaveBackup がある', /function tryRestoreSaveBackup\(\)/.test(saveSrc));
 check('バックアップが無いときは「よめませんでした」と伝える',

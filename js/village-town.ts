@@ -1444,7 +1444,7 @@ function vtRenderShop(msg: string = ''): void {
       + (can ? 'cursor:pointer;' : 'opacity:.4;cursor:default;');
     return `<div style="display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.14);">`
       + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${w.desc}</div></div>`
-      + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : `${w.price} コイン`}</button></div>`;
+      + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : coins < w.price ? `${w.price} コイン（コイン不足）` : `${w.price} コイン`}</button></div>`;
   }).join('');
   el.innerHTML = `<div class="vt-shop-box" style="background:#2a1f33;border:3px solid #ffd447;border-radius:14px;max-height:82vh;overflow:auto;color:#fff;">`
     + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:18px;font-weight:800;">${title}</div>`

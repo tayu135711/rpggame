@@ -139,6 +139,10 @@ interface SaveData {
   trainer: SerializedFighterCommon;
   party: SerializedMonster[];
   box: SerializedMonster[];
+  // 2026/12/14 追加(リリース前点検): 戦闘中に捕獲して保留中(戦闘終了で加入)の個体。
+  // 図鑑登録・マイルストーンは捕獲時点で確定するため、保留のまま閉じると個体だけ
+  // 消えていた。控えておき、読み込み時にパーティ/ボックスへ迎える。旧セーブには無い。
+  pendingRecruits?: SerializedMonster[];
   equipInventory: Omit<EquipItemLike, 'equippedTo'>[];
   stages: { no: number; unlocked: boolean }[];
   openedChests: string[];
@@ -578,7 +582,7 @@ let lookoutRemovalRefundCoins = 0;
 // (test_save_version_guard.js がずれを固定する)。
 const SAVE_KNOWN_FIELDS = new Set<string>([
   'version', 'savedAt', 'updatedAt', 'coins', 'diamonds', 'stageProofs',
-  'trainer', 'party', 'box', 'equipInventory',
+  'trainer', 'party', 'box', 'pendingRecruits', 'equipInventory',
   'signatureEquipInventory', 'signatureEquipObtained',
   'stages', 'openedChests', 'pressedSwitches', 'brokenCrackedWalls',
   'stage12SolvedRooms', 'storyItems', 'storyFlags', 'claimedPresentIds', 'claimedArenaRewardMilestones',
@@ -630,6 +634,9 @@ function buildSaveData(): SaveData {
     trainer: serializeFighterCommon(TRAINER),
     party:   party.map(serializeMonster),
     box:     box.map(serializeMonster),
+    // 2026/12/14 追加(リリース前点検): 保留中の捕獲個体も控える(読み込みで迎える)
+    pendingRecruits: (typeof window.getPendingRecruitFighters === 'function'
+      ? window.getPendingRecruitFighters() : []).map(serializeMonster),
     equipInventory: playerEquipInventory.map(it => ({
       id: it.id, name: it.name, part: it.part, rarity: it.rarity,
       hpBonus: it.hpBonus, atkBonus: it.atkBonus, specialEffect: it.specialEffect,
@@ -836,6 +843,18 @@ function isValidSaveData(data: any): boolean {
 }
 
 /**
+ * 2026/12/14 追加(リリース前点検): ファイル読み込み専用の厳しめ判定。
+ * isValidSaveData は旧セーブ互換のため緩く、{"coins":1} のような断片や
+ * 別ゲームのJSONでも通って進行を消し、サーバーへ同期してしまう。
+ * 実セーブには必ずある trainer(オブジェクト)と party(配列)を必須にする。
+ */
+function isPlausibleSaveFileData(data: any): boolean {
+  if (!isValidSaveData(data)) return false;
+  return !!data.trainer && typeof data.trainer === 'object' && !Array.isArray(data.trainer)
+    && Array.isArray(data.party);
+}
+
+/**
  * 2026/12/03 追加(バグ修正の弾・S1): 壊れたセーブのバックアップからの復元を案内する。
  * タイトル画面の「つづきから」が失敗したときに呼ぶ。バックアップがあれば
  * 確認ダイアログで復元を聞き、無ければ「よめなかった」とだけ伝える。
@@ -879,14 +898,20 @@ window.tryRestoreSaveBackup = tryRestoreSaveBackup;
 let saveQuotaWarned = false;
 
 function saveGame(showMsg: boolean = true): boolean {
+  // 2026/12/14 追加(リリース前点検): ガードで止まる場合、手動セーブ(showMsg)では
+  // 無言にせず理由を出す。オートセーブ(showMsg=false)は従来どおり静かに止まる。
+  const blocked = (reason: string): boolean => {
+    if (showMsg && typeof showToast === 'function') showToast(reason);
+    return false;
+  };
   // 2026/12/09 追加(実機事故対策): サーバーのセーブを取り込んで再読み込みする
   // 直前は、メモリ上の古い状態を書き戻さない。取り込みで localStorage は
   // サーバーのセーブに置き換わっており、ここで書くと古い状態が復活して
   // サーバーへ同期され、上書き事故になる(cloud-save.ts がフラグを立てる)。
-  if ((window as any).__kuutabiSuppressSaveForAdoptReload) return false;
+  if ((window as any).__kuutabiSuppressSaveForAdoptReload) return blocked('セーブを取り込み中だよ。少し待ってから試してね');
   // 2026/12/03 追加(バグ修正の弾・S1): 読み込みに失敗したセーブは、セーブで上書きしない。
   // (壊れた内容をバックアップにまで広げてしまうため。解除は読み込み成功・削除のとき)
-  if (saveLoadFailed) return false;
+  if (saveLoadFailed) return blocked('セーブを読み込めていないため、いまは保存できないよ。ページを再読み込みしてね');
   // 2026/12/10 追加(セーブ上書き経路の横展開点検): セーブをまだ読み込んでいない
   // 状態(タイトル画面で「つづきから」前)では、メモリは初期状態のため、既存
   // セーブがある間は書かない。離脱時オートセーブが初期状態を書き戻し、
@@ -894,13 +919,13 @@ function saveGame(showMsg: boolean = true): boolean {
   if ((window as any).__kuutabiSaveStateLoaded !== true) {
     let existingSave = false;
     try { existingSave = !!localStorage.getItem(SAVE_KEY); } catch (err) { existingSave = false; }
-    if (existingSave) return false;
+    if (existingSave) return blocked('まだセーブを読み込んでいないよ。「つづきから」で始めてね');
   }
   // 2026/12/03 追加(第1周B): ムキムキマン挑戦中はセーブしない。挑戦中はパーティを
   // いったん空にしているため、離脱時オートセーブ(beforeunload)が走ると空のパーティが
   // 保存され、退避していた仲間が消えてしまう。挑戦が終われば endMukimukiChallengeParty()
   // でパーティが戻るので、その後のセーブはふつうに書ける。
-  if (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive()) return false;
+  if (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive()) return blocked('ムキムキマン挑戦中はセーブできないよ。挑戦が終わってからね');
   try {
     const nextData = JSON.stringify(buildSaveData());
     const previous = localStorage.getItem(SAVE_KEY);
@@ -923,10 +948,10 @@ function saveGame(showMsg: boolean = true): boolean {
     // 容量不足(QuotaExceededError)のときは、セッションに1回だけトーストで知らせる。
     const isQuota = !!err && ((err as any).name === 'QuotaExceededError' || (err as any).code === 22);
     if (showMsg) {
-      showToast(isQuota ? 'セーブに しっぱいしました……（容量がいっぱいかも）' : 'セーブに しっぱいしました……');
+      showToast(isQuota ? 'セーブに しっぱいしました……（容量がいっぱいかも。設定のバックアップからファイルに書き出しておくと安心だよ）' : 'セーブに しっぱいしました……');
     } else if (isQuota && !saveQuotaWarned && typeof showToast === 'function') {
       saveQuotaWarned = true;
-      showToast('セーブに しっぱいしました……（容量がいっぱいかも）');
+      showToast('セーブに しっぱいしました……（容量がいっぱいかも。設定のバックアップからファイルに書き出しておくと安心だよ）');
     }
     return false;
   }
@@ -1320,6 +1345,26 @@ function loadGame(showMsg: boolean = true): boolean {
     if (!d || typeof d !== 'object') return;
     const f = deserializeMonster(d, findEquip, findSignatureEquip);
     if (f) {
+      applyOfflineDecay(f, false);
+      box.push(f);
+    }
+  });
+
+  // 2026/12/14 追加(リリース前点検): 前のセッションで保留中だった捕獲個体を迎える。
+  // メモリ側の古い保留は先に捨てる(同じページで読み直したときに二重に迎えないため。
+  // 保存はしない: 読み込み中のセーブを上書きしない)。
+  if (typeof (window as any).discardPendingRecruits === 'function') {
+    (window as any).discardPendingRecruits(true);
+  }
+  (Array.isArray(data.pendingRecruits) ? data.pendingRecruits : []).forEach((d: SerializedMonster) => {
+    if (!d || typeof d !== 'object') return;
+    const f = deserializeMonster(d, findEquip, findSignatureEquip);
+    if (!f) return;
+    if (party.length < MAX_PARTY) {
+      applyOfflineDecay(f, true);
+      party.push(f);
+      if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef);
+    } else {
       applyOfflineDecay(f, false);
       box.push(f);
     }
@@ -1933,6 +1978,8 @@ function deleteSave(): void {
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
   // 2026/12/09 追加(家具の効果): 新規開始で家具ボーナスの反映済み合計も持ち越さない
   if (typeof (window as any).resetDecorationBonusApplied === 'function') (window as any).resetDecorationBonusApplied();
+  // 2026/12/14 追加(リリース前点検): 保留中の捕獲個体も新しい冒険へ持ち越さない
+  if (typeof (window as any).discardPendingRecruits === 'function') (window as any).discardPendingRecruits(true);
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {
@@ -1991,11 +2038,18 @@ function restoreSaveContent(content: string, successMessage: string): void {
       return;
     }
     if (!parsed || !isValidSaveData(parsed)) {
-      showToast('セーブを 戻せませんでした……');
+      showToast('セーブを 戻せませんでした……（データの形が合わないみたい。別のバックアップファイルで試してね）');
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
-    if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
+    // 2026/12/14 修正(リリース前点検): 現在の本体が壊れている場合は
+    // バックアップ欄へ退避しない(良い控えを壊れた本体で上書きし、
+    // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
+    let currentValid = false;
+    if (current) {
+      try { currentValid = isValidSaveData(JSON.parse(current)); } catch (err) { currentValid = false; }
+    }
+    if (current && currentValid) localStorage.setItem(`${SAVE_KEY}_backup`, current);
     localStorage.setItem(SAVE_KEY, content);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
     if (loadGame(true)) {
@@ -2022,11 +2076,19 @@ function restoreSaveContent(content: string, successMessage: string): void {
       if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
     } else {
-      showToast('セーブを 戻せませんでした……');
+      // 2026/12/14 追加(リリース前点検): 適用に失敗したら、置き換える前の
+      // 本体へ戻す(正常だった場合のみ。壊れていた本体は戻さない)。
+      if (current && currentValid) {
+        try {
+          localStorage.setItem(SAVE_KEY, current);
+          loadGame(true);
+        } catch (err) { /* noop */ }
+      }
+      showToast('セーブを 戻せませんでした……（読み込みで止まったよ。ページを再読み込みしてから試してね）');
     }
   } catch (err) {
     console.error('セーブ復元に失敗しました', err);
-    showToast('セーブを 戻せませんでした……');
+    showToast('セーブを 戻せませんでした……（ページを再読み込みしてから試してね）');
   }
 }
 
@@ -2051,7 +2113,9 @@ function updateSaveMeta(): void {
 --------------------------------------------------------- */
 function exportSaveToFile(): void {
   try {
-    saveGame(false); // 最新の状態をセーブ
+    // 2026/12/14 修正(リリース前点検): 最新状態の保存に失敗した場合は、
+    // 保存済みの内容を書き出すことを正直に伝える(古い内容を最新と誤認させない)。
+    const savedLatest = saveGame(false); // 最新の状態をセーブ
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) {
       showToast('書き出せるセーブデータがありません');
@@ -2068,7 +2132,9 @@ function exportSaveToFile(): void {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('セーブファイルを書き出しました！');
+    showToast(savedLatest
+      ? 'セーブファイルを書き出しました！'
+      : '最新の状態を保存できなかったため、保存済みの内容を書き出しました');
   } catch (err) {
     console.error('エクスポートに失敗しました', err);
     showToast('ファイルの書き出しに しっぱいしました');
@@ -2094,15 +2160,24 @@ function importSaveFromFile(file: File): void {
       }
       // 基本的な構造チェック (2026/12/03 修正(バグ修正の弾・S2): isValidSaveData で強くする。
       // 旧チェックは「trainer・party・coins・version のどれか1つ」だけで、型の違うデータも通っていた)
-      if (!isValidSaveData(data)) {
+      if (!isPlausibleSaveFileData(data)) {
         showToast('セーブデータの形式が正しくありません');
         return;
       }
       if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
 
+      // 2026/12/14 追加(リリース前点検): 読み込む内容の進行度を確認文に出し、
+      // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
+      const importLevel = data.trainer && typeof data.trainer.level === 'number' ? data.trainer.level : null;
+      const importCoins = typeof data.coins === 'number' ? data.coins : null;
+      const importSummary = [
+        importLevel !== null ? `主人公Lv ${importLevel}` : null,
+        importCoins !== null ? `コイン ${importCoins}` : null,
+        `パーティ ${data.party.length}体`,
+      ].filter(Boolean).join('／');
       openConfirmDialog({
         id: 'restore-import',
-        message: '選択したセーブデータを読み込みますか？\n現在の進行状況は置き換えられます。',
+        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,
         yesLabel: '読み込む',
         noLabel: 'やめる',
         initialFocus: 'no',

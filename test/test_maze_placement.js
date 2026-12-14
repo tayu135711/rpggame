@@ -597,10 +597,20 @@ console.log('--- ステージ2(わがし庭園 9x9) ---');
   simulateFloor('S2F2', grid, 9, 9, blocked, { stage: 2, floor: 2, enemies: 10, trainer: true, seed: 202 });
 }
 
-console.log('--- ステージ3/5/7/8(通常迷路 11x11・実ステージのシード) ---');
+console.log('--- ステージ3/5/7/8(実寸・実ステージのシード) ---');
+// 2026/12/14 追随(全ステージ点検): 前提が一律11x11になっていたが実寸は
+// S3=11x11/7x13、S5=両階9x9、S7=両階9x9、S8=9x9/9x11(cols x rows)。
+// ゲーム側の迷宮サイズ自体は変えない。
 const STAGE_SEEDS = { 3: [370401, 370402], 5: [570401, 570402], 7: [780401, 780402], 8: [880401, 880402] };
+const STAGE_FLOOR_SIZES = {
+  3: [{ cols: 11, rows: 11 }, { cols: 7, rows: 13 }],
+  5: [{ cols: 9, rows: 9 }, { cols: 9, rows: 9 }],
+  7: [{ cols: 9, rows: 9 }, { cols: 9, rows: 9 }],
+  8: [{ cols: 9, rows: 9 }, { cols: 9, rows: 11 }],
+};
 for (const stage of [3, 5, 7, 8]) {
   for (const floor of [1, 2]) {
+    const { cols, rows } = STAGE_FLOOR_SIZES[stage][floor - 1];
     const localMath = mathWithRandom(mulberry32(STAGE_SEEDS[stage][floor - 1]));
     const genLocal = loadActualFunction('js/maze-generate.ts', 'generateMaze', {
       window: {}, currentMazeRooms: [], Math: localMath,
@@ -608,19 +618,21 @@ for (const stage of [3, 5, 7, 8]) {
     const braidLocal = loadActualFunction('js/maze-generate.ts', 'braidMaze', {
       window: { MAZE_BRAID_CHANCE: 0.18 }, Math: localMath,
     }).invoke;
-    const grid = genLocal(11, 11);
-    braidLocal(grid, 11, 11);
-    simulateFloor(`S${stage}F${floor}`, grid, 11, 11, undefined, {
+    const grid = genLocal(cols, rows);
+    braidLocal(grid, cols, rows);
+    simulateFloor(`S${stage}F${floor}`, grid, cols, rows, undefined, {
       stage, floor,
       enemies: floor === 1 ? (stage >= 7 ? 9 : 8) : (stage >= 7 ? 11 : 10),
       buttons: floor === 1 ? (stage === 3 ? 3 : stage === 5 ? 2 : 0) : 0,
-      gateCol: floor === 1 && stage === 3 ? Math.max(1, Math.floor(11 / 2))
-        : floor === 1 && stage === 5 ? Math.max(1, Math.floor(11 * 0.65)) : undefined,
+      gateCol: floor === 1 && stage === 3 ? Math.max(1, Math.floor(cols / 2))
+        : floor === 1 && stage === 5 ? Math.max(1, Math.floor(cols * 0.65)) : undefined,
       trainer: true,
       seed: stage * 100 + floor,
       // 2026/12/12: S5F1 は全候補が下流の先の行き止まりへ流れる危険があり
       // 「入れるセルは必ず戻れる」検証で全て弾かれるため川なしが正しい
-      allowNoRiver: stage === 5 && floor === 1,
+      // 2026/12/14: 実寸に直した結果、S3F2(7x13)とS7F1(9x9)も同じく
+      // 安全な候補が無く川なしが正しい(候補はあるが全て戻りループ不成立)。
+      allowNoRiver: (stage === 5 && floor === 1) || (stage === 3 && floor === 2) || (stage === 7 && floor === 1),
     });
   }
 }

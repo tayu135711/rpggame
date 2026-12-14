@@ -2284,6 +2284,8 @@ interface SkillProcOpts {
   // 協力のデバフ役)。協力の攻撃役だけ状態異常が命中判定を通らないため
   // false を渡す (coop-battle.ts の coopApplyBossStatuses の呼び出し)
   statusHitGate?: boolean;
+  // 協力戦闘ではおこり・にらみの付与判定が無いため表示から外す
+  excludeAngerGlare?: boolean;
 }
 
 function getSkillProcEntries(
@@ -2327,6 +2329,7 @@ function getSkillProcEntries(
     ? 1
     : ((typeof skill.hitRate === 'number') ? skill.hitRate : 1);
   statusDefs.forEach((def) => {
+    if (opts && opts.excludeAngerGlare && (def.kind === 'anger' || def.kind === 'glare')) return;
     if (typeof def.rate === 'number' && def.rate > 0) {
       const effectiveRate = statusHitRate * def.rate;
       entries.push({

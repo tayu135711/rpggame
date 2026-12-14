@@ -337,9 +337,9 @@ function setupStage13Floor1() {
     // 2026/12/04 修正(全面点検): 開始セルは北端の行で、北へ並べると2体目以降が壁の外に出ていた。壁の内側で止め、横にずらして重なりも避ける(ステージ12の前例と同じ考え方)。
     fieldPartyModels.forEach((m, i) => m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1)));
 
-    // 2026/12/05 変更(敵カーブ監査): 序盤組(大福おばけ・いちごタルト姫)を外し、
-    // ステージ8帯のパン種族にそろえた(config.ts の STAGE_MOB_TYPE_IDX[13] と一致させること)。
-    const pool = stage13EnemyIndices(['メロンパンぼうや', 'あんぱん地蔵', 'くいしんぼうバゲット', 'プレッツェルの騎士']);
+    // 2026/12/14 変更(敵プール組み替え): 焼きいも屋台の焼きもの・あん組へ組み替えた
+    // (config.ts の STAGE_MOB_TYPE_IDX[13] と一致させること)。
+    const pool = stage13EnemyIndices(['あんぱん地蔵', 'くるくるクロワッサン', 'ハンバーグ小僧', 'からあげ番長', 'ぎょうざ忍者']);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
     // 敵8体(総数は現行維持)。台帳から確保して宝箱・かけら等と重ねない。
     for (let spawned = 0; spawned < 8 && pool.length; spawned++) {

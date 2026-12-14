@@ -46,9 +46,9 @@ check('ステージ16のボス = 龍のひげ飴の精', names[bossMap[16]] === 
 
 const mobBlock = config.slice(config.indexOf('const STAGE_MOB_TYPE_IDX'));
 const mobOf = (no) => (mobBlock.match(new RegExp(`\\n  ${no}: \\[([^\\]]*)\\]`)) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
-check('ステージ14の雑魚 = かき氷の精・ソフトクリームスライム', mobOf(14).join() === 'いちごかき氷の精,ソフトクリームスライム', mobOf(14).join());
-check('ステージ15の雑魚 = 干し柿ゴーレム・するめん', mobOf(15).join() === '干し柿ゴーレム,するめん', mobOf(15).join());
-check('ステージ16の雑魚 = 杏仁豆腐の精・小籠包ボム', mobOf(16).join() === '杏仁豆腐の精,小籠包ボム', mobOf(16).join());
+check('ステージ14の雑魚 = 冷たい甘味+冷蔵庫の残り物5種', mobOf(14).join() === 'いちごかき氷の精,ソフトクリームスライム,期限切れ缶づめ兵,カビみかん砲手,期限切れおべんとう兵', mobOf(14).join());
+check('ステージ15の雑魚 = 干し物+保存食5種', mobOf(15).join() === '干し柿ゴーレム,するめん,期限切れ卵兵,カビハム見張り,プレッツェルの騎士', mobOf(15).join());
+check('ステージ16の雑魚 = 専用2種+飴・甘味4種', mobOf(16).join() === '杏仁豆腐の精,小籠包ボム,キャンディツイスト,カビもち甲板員', mobOf(16).join());
 
 console.log('\n[弱点・鮮度・セリフ]');
 for (const n of ['キーンとひめ', '高野豆腐将軍', '龍のひげ飴の精']) {
@@ -84,7 +84,7 @@ for (const no of [14, 15, 16]) {
   const boss = (blk.match(/bossName: '([^']+)'/) || [])[1];
   const mobs = [...(blk.match(/mobNames: \[([^\]]*)\]/) || [, ''])[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
   check(`ステージ${no}: ボス名(${boss})が実在し、STAGE_BOSS_TYPE_IDX と一致`, names.includes(boss) && names[bossMap[no]] === boss);
-  check(`ステージ${no}: 雑魚名が実在し、出現表と一致`, mobs.length === 2 && mobs.every(n => names.includes(n)) && mobs.join() === mobOf(no).join(), mobs.join());
+  check(`ステージ${no}: 雑魚名が実在し、出現表と一致`, mobs.length >= 4 && mobs.every(n => names.includes(n)) && mobs.join() === mobOf(no).join(), mobs.join());
 }
 
 

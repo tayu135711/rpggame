@@ -293,10 +293,15 @@ try {
     const [r, c] = d.iceCells[0].split(',').map(Number);
     const x = (c - 5) * 5, z = (r - 5) * 5;
     window.player.position.set(x, 0, z);
-    const v = window.getJellySlideVelocity(x, z, 4.8, 0);
-    return { x, z, speed: Math.hypot(v.x, v.z) };
+    // 2026/12/14 追随: 滑り始めをなめらかにしたため、初回は入った速度から
+    // 少し上がるだけ(5.232)。呼び続けて滑り速度の上限へ寄ることを確認する。
+    const first = window.getJellySlideVelocity(x, z, 4.8, 0);
+    let v = first;
+    for (let i = 0; i < 30; i++) v = window.getJellySlideVelocity(x, z, 4.8, 0);
+    return { x, z, firstSpeed: Math.hypot(first.x, first.z), speed: Math.hypot(v.x, v.z) };
   });
-  check('凍った床の上では滑り速度になる', !!(slide && slide.speed > 7), JSON.stringify(slide));
+  check('凍った床の上では滑り始めがなめらかで上限へ寄る',
+    !!(slide && slide.firstSpeed > 4.8 && slide.firstSpeed < 7 && slide.speed > 7), JSON.stringify(slide));
   await sleep(900);
   await shot('02-ice-floor.png');
 

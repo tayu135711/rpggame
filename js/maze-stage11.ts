@@ -100,8 +100,11 @@ function setupStage11() {
     stage11EntranceZ = cellToWorldZ(0);
     player.position.set(stage11EntranceX, 0, stage11EntranceZ);
     player.rotation.y = 0;
+    // 2026/12/14 修正(全ステージ点検): 入口は北西の角セルの中心で、北へ1.3刻みに
+    // 並べると2体目が北壁の中・3体目が壁の外に出ていた。他ステージの入口と
+    // 同じく横にずらして壁の内側(startZ-1.1)で止める。
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(stage11EntranceX, 0, stage11EntranceZ - 1.3 * (i + 1));
+      m.position.set(stage11EntranceX + (i - 1) * 0.7, 0, Math.max(stage11EntranceZ - 1.3 * (i + 1), stage11EntranceZ - 1.1));
     });
 
     const usedCells = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
@@ -399,8 +402,10 @@ function onStage11GhostCaught(): void {
   stage11ChaseSetVignette(false);
   player.position.set(stage11EntranceX, 0, stage11EntranceZ);
   player.rotation.y = 0;
+  // 2026/12/14 修正(全ステージ点検): 入場時と同じく壁の内側に横並びで戻す
+  // (北へ1.3刻みだと2体目が北壁の中・3体目が壁の外に出ていた)。
   fieldPartyModels.forEach((m, i) => {
-    m.position.set(stage11EntranceX, 0, stage11EntranceZ - 1.3 * (i + 1));
+    m.position.set(stage11EntranceX + (i - 1) * 0.7, 0, Math.max(stage11EntranceZ - 1.3 * (i + 1), stage11EntranceZ - 1.1));
   });
   showToast('つかまった！ 亡霊に ふりだしへ もどされた……', { duration: 4200 });
 }

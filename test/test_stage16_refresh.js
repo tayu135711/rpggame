@@ -67,6 +67,13 @@ const stage16ZoneToastText = loadActualFunction('js/maze-stage14-16.ts', 'stage1
 const stage16BuildTrolleyRoute = loadActualFunction('js/maze-stage14-16.ts', 'stage16BuildTrolleyRoute').invoke;
 const stage16DefaultJunctionChoice = loadActualFunction('js/maze-stage14-16.ts', 'stage16DefaultJunctionChoice').invoke;
 const stage16NodeIconLabel = loadActualFunction('js/maze-stage14-16.ts', 'stage16NodeIconLabel').invoke;
+const stage16SelectThreadShortcut = loadActualFunction('js/maze-stage14-16.ts', 'stage16SelectThreadShortcut', {
+  stage16TrolleyZoneForBand,
+}).invoke;
+const stage16ThreadSpeedMult = loadActualFunction('js/maze-stage14-16.ts', 'stage16ThreadSpeedMult').invoke;
+const stage16ThreadMultAt = loadActualFunction('js/maze-stage14-16.ts', 'stage16ThreadMultAt', {
+  stage16ThreadSpeedMult,
+}).invoke;
 
 // ---- 温度帯と速度 ----
 check('温度帯: 入口側は日向、進むと日陰と交互に変わる',
@@ -183,7 +190,7 @@ const trolleySrc = stage16Src.slice(
   stage16Src.indexOf('ステージ16刷新・主役ギミック'),
   stage16Src.indexOf('イベント102/103 Kenney景観'));
 check('案内: ガイド文がホーム・温度帯・分岐の操作を指す',
-  stage16Src.includes('飴の線路の谷：ホームでトロッコに乗ろう。日陰の線路は速く、日向はゆっくり。分岐は←→で進路を選ぶよ'));
+  stage16Src.includes('飴の線路の谷：ホームでトロッコに乗ろう。日陰の線路は速く、日向はゆっくり。分岐は←→で進路を選ぶよ。枝の近くには飴の糸の近道もあるよ'));
 check('案内: 入場会話が細工場と温度帯を説明する',
   storySrc.includes('谷全体が龍のひげ飴の細工場だ')
   && storySrc.includes('日陰の線路は固くて速くて、日向は柔らかくてゆっくり'));
@@ -227,6 +234,57 @@ check('カメラ: 乗車中は少し引き、揺れは設定に連動する',
 check('他ステージ不変: イベントは従来の隠し箱と配置のまま',
   stage16Src.includes("placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {")
   && stage16Src.includes('no !== 14 && no !== 15 && no !== 16 && typeof spawnHiddenRoomForGridStage'));
+
+// ---- 糸の近道(2026/12/14 追加) ----
+const shortcut = stage16SelectThreadShortcut(grid, route);
+check('糸の近道: 支線と本線を隔てる壁に架けられる',
+  !!shortcut
+  && route.branchPath.some(p => p.r === shortcut.branchCell.r && p.c === shortcut.branchCell.c)
+  && route.mainPath.some(p => p.r === shortcut.mainCell.r && p.c === shortcut.mainCell.c),
+  shortcut ? `branch=${shortcut.branchCell.r},${shortcut.branchCell.c} main=${shortcut.mainCell.r},${shortcut.mainCell.c}` : 'none');
+check('糸の近道: 分岐経由より3セル以上短い(近道になっている)',
+  !!shortcut && shortcut.saving >= 3,
+  shortcut ? `saving=${shortcut.saving}` : 'none');
+check('糸の近道: 停留所の宝箱セルと門前ホームより奥には架けない',
+  !!shortcut
+  && shortcut.branchIndex < route.branchPath.length - 1
+  && shortcut.mainIndex > route.junctionIndex + 1
+  && shortcut.mainIndex <= route.gateIndex);
+if (shortcut) {
+  const a = shortcut.branchCell, b = shortcut.mainCell;
+  const dir = b.r === a.r - 1 ? 'N' : b.r === a.r + 1 ? 'S' : b.c === a.c + 1 ? 'E' : 'W';
+  check('糸の近道: 架ける場所には壁がある(開ける前は通れない)',
+    grid[a.r][a.c].walls[dir] === true);
+  // 壁を開けると支線から本線へ直接歩ける(詰みなし・両方向)
+  const opp = { N: 'S', S: 'N', E: 'W', W: 'E' }[dir];
+  grid[a.r][a.c].walls[dir] = false;
+  grid[b.r][b.c].walls[opp] = false;
+  const viaThread = mazeFindPath(grid, a.r, a.c, b.r, b.c);
+  const backThread = mazeFindPath(grid, b.r, b.c, a.r, a.c);
+  const toBoss = mazeFindPath(grid, a.r, a.c, bossCell.r, bossCell.c);
+  check('糸の近道: 開けた後は両方向に歩けて、ボスの門へも到達できる',
+    viaThread.length > 0 && backThread.length > 0 && toBoss.length > 0);
+  check('糸の近道: 温度帯は線路と同じ判定(帯から決まる)',
+    shortcut.zone === stage16TrolleyZoneForBand(shortcut.band));
+}
+check('糸の速度: 日陰の固い糸は速く、日向の柔らかい糸はたわんで遅い',
+  stage16ThreadSpeedMult('shade') === 1.3 && stage16ThreadSpeedMult('sunny') === 0.75);
+check('糸の速度: 帯の上だけ倍率が効き、外れると通常どおり',
+  stage16ThreadMultAt({ ax: 0, az: 0, bx: 5, bz: 0, zone: 'shade' }, 2.5, 0.5) === 1.3
+  && stage16ThreadMultAt({ ax: 0, az: 0, bx: 5, bz: 0, zone: 'sunny' }, 2.5, 0) === 0.75
+  && stage16ThreadMultAt({ ax: 0, az: 0, bx: 5, bz: 0, zone: 'shade' }, 2.5, 3) === 1
+  && stage16ThreadMultAt(null, 0, 0) === 1);
+check('糸の近道: 橋の見た目があり、判定は付けない(詰み防止)',
+  trolleySrc.includes('buildStage16ThreadBridge')
+  && stage16Src.includes('stage16SelectThreadShortcut(grid, stage16Route)'));
+check('糸の近道: 壁はグリッドで外す(フィールド・ミニマップ・経路が一致)',
+  stage16Src.includes('grid[a.r]![a.c]!.walls.N = false')
+  && stage16Src.includes("ledgerLate.claim(a.r, a.c, 'decor')"));
+check('糸の速度: main.ts の移動速度に倍率が掛かる',
+  mainSrc.includes('getStage16ThreadMoveSpeedMult')
+  && mainSrc.includes('stage16ThreadMoveMult'));
+check('案内: 入場会話が糸の近道を説明する',
+  storySrc.includes('飴の糸を伝って歩いて渡る近道'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

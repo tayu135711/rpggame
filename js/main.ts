@@ -1171,7 +1171,11 @@ function animate() {
       // 日よけを開けて干し上がれば通常どおり(関数側でステージ15・迷路内だけに絞る)。
       const stage15MoveMult = typeof (window as any).getStage15MoveSpeedMult === 'function'
         ? (window as any).getStage15MoveSpeedMult(player.position.x, player.position.z) : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult * stage15MoveMult;
+      // 2026/12/14 追加(ステージ16・糸の近道): 日陰の固い糸は速く、日向の
+      // 柔らかい糸はたわんで遅い(関数側でステージ16・迷路内だけに絞る)。
+      const stage16ThreadMoveMult = typeof (window as any).getStage16ThreadMoveSpeedMult === 'function'
+        ? (window as any).getStage16ThreadMoveSpeedMult(player.position.x, player.position.z) : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult * stage15MoveMult * stage16ThreadMoveMult;
       let velX = dx * moveSpeed + driftX;
       let velZ = dz * moveSpeed + driftZ;
       // 2026/12/09 追加(チョコの川): 川の中では移動ベクトルの上流成分を

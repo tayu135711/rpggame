@@ -1312,10 +1312,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
           }
         });
       }
-      if (joySet && ud && typeof ud.setExpression === 'function') {
+      // 表情・閉じ目は、途中で切り替えが止まっても必ず戻す
+      // (技のあと顔が消えたままにならないための守り。2026/12/14)
+      if (ud && typeof ud.setExpression === 'function') {
         try { ud.setExpression(baseExpression); } catch (e) {}
       }
-      if (blinkSet && ud && typeof ud.setBlink === 'function') {
+      if (ud && typeof ud.setBlink === 'function') {
         try { ud.setBlink(false); } catch (e) {}
       }
       if (ud) ud.sakuramochiBuffMotionActive = false;
@@ -2811,7 +2813,7 @@ window.resolveCharacterMotionIdentity = resolveCharacterMotionIdentity;
    手足を新しく作ることはしない。既にある部品だけを動かす。
    目や頬などの顔の飾りと、ぼうぎょの盾マークは対象にしない。
 --------------------------------------------------------- */
-type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosY: number; basePosZ: number };
+type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosX: number; basePosY: number; basePosZ: number };
 
 /** 常時武器(右手の剣・槍など)をパーツとして登録する。腕の登録より後に武器が付くことがあるため、後からでも拾えるようにする */
 function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
@@ -2819,7 +2821,7 @@ function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
   const add = (node: any, role: string) => {
     if (!node || !node.isObject3D) return;
     if (parts.some(p => p.node === node)) return;
-    parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y, basePosZ: node.position.z });
+    parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosX: node.position.x, basePosY: node.position.y, basePosZ: node.position.z });
   };
   if (ud.armR) add(ud.armR, 'armR');
   if (ud.armL) add(ud.armL, 'armL');
@@ -2827,6 +2829,14 @@ function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
 }
 
 function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
+  // 2026/12/14 実機指摘「桜餅の顔が技を使うとなくなる」: 桜餅は専用ポーズ
+  // (applySakuramochiPartPose)が体・腕・葉・花・巾着・表情を基準姿勢から
+  // 動かす。汎用パーツ振りを重ねると、顔の飾りが top 部品へ付け替えられて
+  // 頭と別々に振れ、顔が体へ沈んで消えて見えるため、汎用登録をしない。
+  if (mesh && mesh.userData && mesh.userData.isSakuramochi) {
+    mesh.userData.motionParts = [];
+    return [];
+  }
   if (!mesh || typeof THREE === 'undefined' || typeof (mesh as any).traverse !== 'function') return [];
   if (mesh.userData && Array.isArray(mesh.userData.motionParts)) {
     claimWeaponPart(mesh, mesh.userData.motionParts);
@@ -2844,7 +2854,7 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
     const addPart = (node: any, role: string) => {
       if (!node || claimed.has(node)) return;
       claimed.add(node);
-      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y, basePosZ: node.position.z });
+      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosX: node.position.x, basePosY: node.position.y, basePosZ: node.position.z });
     };
     // 既に軸のある部品(主人公モデルなど)はそのまま使う
     const ud = mesh.userData || {};
@@ -3784,8 +3794,12 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
         // 大物一本釣り: 竿そのものを構え→投げる→引く→釣り上げるで振る。
         // 引く拍子では竿先がしなるよう横へも少し倒す。
         const fp = fishingMotionPose(t);
+        // 2026/12/14 実機指摘「タケオの技が少し変」: 竿が背中の後ろで斜めに
+        // 固定され、手が竿に触れていなかった。技の間だけ竿の握りを体の前へ
+        // 出し、斜めの倒れも弱めて、両手で持つ形に寄せる(終われば戻る)。
+        n.position.set(-0.16, 1.04, 0.44);
         n.rotation.x = p.baseX + fp.rodPitch;
-        n.rotation.z = p.baseZ + fp.rodBend * 0.38 * spinDir + Math.sin(t * Math.PI * 10) * 0.03 * fp.rodBend;
+        n.rotation.z = p.baseZ * 0.35 + fp.rodBend * 0.38 * spinDir + Math.sin(t * Math.PI * 10) * 0.03 * fp.rodBend;
       } else if (weaponKind === 'fishingRod') {
         // タケオの通常攻撃など: 竿は剣のように振らず、控えめに追従させる
         n.rotation.x = p.baseX + swing * 0.55 * amp;
@@ -3843,6 +3857,7 @@ function resetMotionParts(mesh: BattleObject3DLike): void {
   for (const p of parts) {
     if (!p.node) continue;
     p.node.rotation.set(p.baseX, p.baseY, p.baseZ);
+    if (typeof p.basePosX === 'number') p.node.position.x = p.basePosX;
     p.node.position.y = p.basePosY;
     p.node.position.z = p.basePosZ;
   }
@@ -7112,9 +7127,21 @@ function updateAttackMotions() {
         mesh.rotation.x = fp.lean;
         mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI)) + fp.rodBend * 0.10;
         // 両腕で竿を持つ・両足で踏ん張る・頭は針を追う
+        // 腕は中心が回転軸のため、そのまま回すと肩側が逆へ振れて変に見える。
+        // 肩を軸に回るよう腕の中心位置も一緒に動かす(2026/12/14 実機指摘)。
         if (mesh.userData.armL && mesh.userData.armR) {
-          mesh.userData.armL.rotation.x = fp.armPitch;
-          mesh.userData.armR.rotation.x = fp.armPitch * 0.92;
+          const armBase = mesh.userData._fishingArmBase || (mesh.userData._fishingArmBase = {
+            lx: mesh.userData.armL.position.x, rx: mesh.userData.armR.position.x,
+            y: mesh.userData.armL.position.y, z: mesh.userData.armL.position.z,
+          });
+          const shoulderY = armBase.y + 0.29;
+          const placeArm = (arm: any, baseX: number, pitch: number) => {
+            arm.rotation.x = pitch;
+            arm.position.set(baseX, shoulderY - Math.cos(pitch) * 0.29,
+              armBase.z - Math.sin(pitch) * 0.29);
+          };
+          placeArm(mesh.userData.armL, armBase.lx, fp.armPitch);
+          placeArm(mesh.userData.armR, armBase.rx, fp.armPitch * 0.92);
           mesh.userData.armL.rotation.z = 0.28 + fp.rodBend * 0.12;
           mesh.userData.armR.rotation.z = -0.28 - fp.rodBend * 0.12;
         }
@@ -7130,6 +7157,14 @@ function updateAttackMotions() {
           mesh.rotation.x = 0;
           mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI));
           if (mesh.userData.headGroup) mesh.userData.headGroup.rotation.x = 0;
+          if (mesh.userData._fishingArmBase && mesh.userData.armL && mesh.userData.armR) {
+            const b = mesh.userData._fishingArmBase;
+            mesh.userData.armL.position.set(b.lx, b.y, b.z);
+            mesh.userData.armR.position.set(b.rx, b.y, b.z);
+            mesh.userData.armL.rotation.set(0, 0, 0.2);
+            mesh.userData.armR.rotation.set(0, 0, -0.2);
+            delete mesh.userData._fishingArmBase;
+          }
           delete mesh.userData.atkAnim;
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }

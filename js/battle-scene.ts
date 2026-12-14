@@ -613,10 +613,18 @@ function populateBattleArenaMidground(stageNo: number): void {
     const obj = buildArenaMidgroundElement(kind, colors, random);
     if (!obj) continue;
     // x は -3.1〜3.1 に均等に広げ、z は -4.9〜-6.9 に置く(敵の後列が -3.8 まで下がったので奥へずらした)
-    const x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
-    const z = -4.9 - random() * 2.0;
+    let x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
+    let z = -4.9 - random() * 2.0;
+    let scaleMul = 1;
+    if (stageNo === 16) {
+      // 2026/12/14 実機指摘「龍の戦闘が岩などで見えない」: 大きな龍の
+      // 後ろ中央に岩が重ならないよう、左右へ逃がして奥へ下げ、小さくする。
+      x = (i === 0 ? -3.9 : i === count - 1 ? 3.9 : (x < 0 ? -2.6 : 2.6));
+      z = -6.4 - random() * 1.2;
+      scaleMul = 0.72;
+    }
     obj.position.set(x, 0, z);
-    const s = (BATTLE_ARENA_MIDGROUND_SCALE[kind] || 1) * (0.9 + random() * 0.2);
+    const s = (BATTLE_ARENA_MIDGROUND_SCALE[kind] || 1) * (0.9 + random() * 0.2) * scaleMul;
     obj.scale.set(s, s, s);
     obj.rotation.y = random() * Math.PI * 2;
     obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 中景も影を落とさず軽量に

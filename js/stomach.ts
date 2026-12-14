@@ -587,8 +587,10 @@ function performEat(index: number): void {
   }
 
   // 図鑑の栄養メモ用: この種族を食べたことを記録する(初めてのときだけセーブもする)
-  // 2026/12/07 追加(豆知識の表示場所): 食べて新しく開いた設定断片(4つ目)を
-  // 食べた直後に知らせるため、記録の前後で解放状態を比べる
+  // 2026/12/14 変更(要望): 豆知識などの設定は図鑑で見たときに見れる情報でよく、
+  // 食べたときの設定表示は不要になった。食べて開いた設定断片(4つ目)の知らせは
+  // 出さず、図鑑で見れる形にする。知らせ待ちに古い知らせが残らないよう、
+  // 差分検出と消費だけは従来通り行う(表示はしない)。
   const eatenSpeciesName = fighter.typeRef ? fighter.typeRef.name : fighter.name;
   const loreBeforeEat = (typeof (window as any).snapshotLoreUnlocks === 'function')
     ? (window as any).snapshotLoreUnlocks(eatenSpeciesName) : null;
@@ -597,14 +599,9 @@ function performEat(index: number): void {
       window.saveGame(false);
     }
   }
-  const loreOpenedByEat: { tier: number; text: string }[] = [];
   if (typeof (window as any).queueNewLoreUnlocks === 'function') {
     (window as any).queueNewLoreUnlocks(eatenSpeciesName, loreBeforeEat);
-    const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(eatenSpeciesName) : null;
-    ((window as any).consumeLoreUnlocks(eatenSpeciesName) as { tier: number }[]).forEach((u) => {
-      const text = lore && lore[u.tier] ? lore[u.tier] : '';
-      if (text) loreOpenedByEat.push({ tier: u.tier, text });
-    });
+    (window as any).consumeLoreUnlocks(eatenSpeciesName);
   }
 
   // ボックスから消滅させる
@@ -642,12 +639,6 @@ function performEat(index: number): void {
       const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
       showToast(`🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
-    // 2026/12/07 追加(豆知識の表示場所): 食べて開いた設定断片は、結果の知らせのあとに長めに出す
-    loreOpenedByEat.forEach((u, i) => {
-      setTimeout(() => {
-        showToast(`📖 ${escapeHtml(eatenSpeciesName)} の設定が開いた：${escapeHtml(u.text)}`, { duration: 7000 });
-      }, 3000 + i * 400);
-    });
   };
   playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '', { onFinish: showEatResultToasts });
 

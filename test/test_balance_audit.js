@@ -223,7 +223,7 @@ const typeByName = new Map(ENEMY_TYPES.map((t) => [t.name, t]));
 const profileKeyMisses = Object.keys(CFG.ALLY_SKILL_PROFILES).filter((k) => !typeByName.has(k));
 check(profileKeyMisses.length === 0, `ALLY_SKILL_PROFILES のキーが全て実在の種族名と一致 (不一致: ${profileKeyMisses.join(',') || 'なし'})`);
 const evoAllowed = ['チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
-  'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット'];
+  'えびフライ兵士', 'ぎょうざ忍者', 'ニワトリ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット'];
 const evoMisses = evoAllowed.filter((n) => {
   const t = typeByName.get(n);
   return !t || !t.evolvedName || !CFG.EVOLVED_SKILL_PROFILES[t.evolvedName];

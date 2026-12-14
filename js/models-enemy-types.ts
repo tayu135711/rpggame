@@ -160,9 +160,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'ぎょうざ忍者',         color: 0xf0d8a8, build: buildGyozaNinja,    baseHp: 112, atk: 20, catchMod: 1.05, element: 'fire',
     fleeResistance: 0.42, moveName: 'ぱりぱりしゅりけん',
     evolvedName: '一口サイズぎょうざ忍者',   evolvedBuild: buildGyozaNinjaEvolved },
-  { name: 'からあげ番長',         color: 0xc98a3f, build: buildKaraageBoss,   baseHp: 126, atk: 22, catchMod: 0.95, element: 'fire',
+  { name: 'ニワトリ番長',         color: 0xc98a3f, build: buildKaraageBoss,   baseHp: 126, atk: 22, catchMod: 0.95, element: 'fire',
     fleeResistance: 0.34, moveName: 'にんにくパンチ',
-    evolvedName: '骨付きからあげ番長',       evolvedBuild: buildKaraageBossEvolved },
+    evolvedName: '骨付きニワトリ番長',       evolvedBuild: buildKaraageBossEvolved },
   { name: 'うでぐるぐるソーセージ', color: 0xd65a44, build: buildSausageCoil,  baseHp: 108, atk: 19, catchMod: 1.1, element: 'fire',
     fleeResistance: 0.36, moveName: 'ぐるぐるロースト',
     evolvedName: 'とぐろジャンボソーセージ', evolvedBuild: buildSausageCoilEvolved },
@@ -175,7 +175,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 溶岩の剣で こがす演出に合わせた。ultimateAngerChance は確率標準Bで0.35。
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '溶岩の剣で全体攻撃。やけどとおこりを付ける',
-    summonAllyIndices: [19, 26], // たこやきボンバー・からあげ番長(あつあつ)
+    summonAllyIndices: [19, 26], // たこやきボンバー・ニワトリ番長(あつあつ)
     summonMoveName: 'あつあつを よぶ',
     ultimateAngerChance: 0.35, ultimateAngerTurns: 2,
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },

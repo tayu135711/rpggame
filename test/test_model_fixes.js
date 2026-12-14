@@ -873,14 +873,14 @@ console.log('--- 38) 高野豆腐 ---');
 }
 
 // =========================================================
-// 40) からあげ番長 / 43) ソーセージ / 44) しゃぶしゃぶ / 45) クロワッサン
+// 40) ニワトリ番長 / 43) ソーセージ / 44) しゃぶしゃぶ / 45) クロワッサン
 // =========================================================
-console.log('--- 40) からあげ番長 ---');
+console.log('--- 40) ニワトリ番長 ---');
 {
   const g = ctx.buildKaraageBoss();
   const ms = meshes(g);
   const collar = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'width'), 0.32, 0.005) && approx(geoParam(o, 'height'), 0.08, 0.005) && approx(o.position.y, 0.72));
-  check('からあげ番長の襟が本体に載っている', collar.length === 1);
+  check('ニワトリ番長の襟が本体に載っている', collar.length === 1);
   const topBumps = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.78) && approx(o.scale.x, 0.07, 0.005));
   check('スカルプトの衣の盛り上がりが3個あり、本体の上面に載っている', topBumps.length === 3);
   const sEyes = ms.filter((o) => isWhite(o) && approx(o.position.y, 0.54) && approx(Math.abs(o.position.x), 0.14));

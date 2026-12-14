@@ -1083,7 +1083,7 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
     'カニマン': 'protein', 'さけにぎり坊や': 'protein', 'たこやきボンバー': 'protein',
     'まぐろ一太刀': 'protein', 'ケガ二マン': 'mineral', 'えびフライ兵士': 'mineral',
     'いくらの大群': 'mineral', 'うに大王': 'mineral',
-    'ハンバーグ小僧': 'protein', 'ぎょうざ忍者': 'protein', 'からあげ番長': 'protein',
+    'ハンバーグ小僧': 'protein', 'ぎょうざ忍者': 'protein', 'ニワトリ番長': 'protein',
     'うでぐるぐるソーセージ': 'protein', 'しゃぶしゃぶゆらり': 'protein', '溶岩ステーキ王': 'protein',
     'くるくるクロワッサン': 'carb', 'メロンパンぼうや': 'carb',
     'あんぱん地蔵': 'carb', 'くいしんぼうバゲット': 'carb',

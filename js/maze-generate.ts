@@ -9883,30 +9883,30 @@ const MONSTER_DIALOGUES: Record<number, {
   7: [
     {
       pairA: { name: 'ハンバーグ小僧', buildKey: 'buildHambaguKid' },
-      pairB: { name: 'からあげ番長', buildKey: 'buildKaraageBoss' },
+      pairB: { name: 'ニワトリ番長', buildKey: 'buildKaraageBoss' },
       kind: 'talk',
       intro: [
-        { name: 'からあげ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
+        { name: 'ニワトリ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
         { name: 'ハンバーグ小僧', text: 'なにを！ ハンバーグの肉汁こそ、鉄板の主役だよ！' },
-        { name: 'からあげ番長', text: '旅人、決めてくれ。どっちがうまい？' },
+        { name: 'ニワトリ番長', text: '旅人、決めてくれ。どっちがうまい？' },
       ],
       prompt: '鉄板対決に どう答える？',
       options: [
         { tone: 'serious', label: '焼き加減次第で どっちも主役だよ', reaction: [
           { name: 'ハンバーグ小僧', text: '……たしかに。焼きすぎたら、どっちも台無しだね。' },
-          { name: 'からあげ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
+          { name: 'ニワトリ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
         { tone: 'normal', label: 'からあげ！', reaction: [
-          { name: 'からあげ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
+          { name: 'ニワトリ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
           { name: 'ハンバーグ小僧', text: 'くやしい……次は肉汁で勝つよ！' },
         ], reward: { kind: 'berries', n: 3 } },
         { tone: 'funny', label: '鉄板ごと食べたい', reaction: [
           { name: 'ハンバーグ小僧', text: '鉄板は食べ物じゃないよ！？' },
-          { name: 'からあげ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
+          { name: 'ニワトリ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
         ], reward: { kind: 'nuts', n: 2 } },
       ],
       repeat: [
-        { name: 'からあげ番長', text: '鉄板は熱いから、気をつけな。' },
+        { name: 'ニワトリ番長', text: '鉄板は熱いから、気をつけな。' },
         { name: 'ハンバーグ小僧', text: 'ポップコーンの弾ける音、聞こえる？' },
       ],
     },

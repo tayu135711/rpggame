@@ -297,6 +297,22 @@ function refreshAltarGateVisual(exIdx: number) {
   scene.add(mesh);
   stageDecorations.push(mesh);
   gate.mesh = mesh;
+  // 2026/12/14 修正(ステージ9・10最終点検): 鳥居の柱2本に当たり判定が無く
+  // 通り抜けられていた。柱の位置(ローカル±1.2を向きで回した場所)に丸判定を
+  // 1回だけ入れる(解放時の作り直しでは重ねない。再入場時は altarGates ごと
+  // 作り直され、obstacles も clearStageObjects で片付く)。
+  // 鳥居の調べ判定は中心距離2.0未満なので、柱の判定(半径0.28+主人公0.5)が
+  // あっても中心へ十分近づける。
+  if (!gate.pillarObstaclesAdded && typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+    gate.pillarObstaclesAdded = true;
+    [-1.2, 1.2].forEach((lx) => {
+      obstacles.push({
+        x: gate.x + lx * Math.cos(gate.facing),
+        z: gate.z - lx * Math.sin(gate.facing),
+        r: 0.28,
+      });
+    });
+  }
 }
 
 /* ---------------------------------------------------------
@@ -385,7 +401,7 @@ function showAltarGodTrialLine() {
 }
 
 /** 祭壇ハブ (ステージ10の入り口。島から選ぶと必ずここから始まる) */
-let altarGates: { x: number; z: number; exIdx: number; facing: number; mesh?: any }[] = [];
+let altarGates: { x: number; z: number; exIdx: number; facing: number; mesh?: any; pillarObstaclesAdded?: boolean }[] = [];
 let altarInteractKeyWasDown = false;
 let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
@@ -430,6 +446,12 @@ function setupStage10() {
     honden.position.set(0, 0, -10);
     scene.add(honden);
     stageDecorations.push(honden);
+    // 2026/12/14 修正(ステージ9・10最終点検): 本殿は飾りだけで当たり判定が無く、
+    // 建物の中を通り抜けて裏側まで歩けた。土台(幅6×奥行き5)と見た目が一致する
+    // 不可視の壁判定を入れる(clearStageObjects で毎回片付く。数値・報酬は不変)。
+    if (typeof mazeWallColliders !== 'undefined' && Array.isArray(mazeWallColliders)) {
+      mazeWallColliders.push({ minX: -3, maxX: 3, minZ: -12.5, maxZ: -7.5 });
+    }
     // 2026/10/23 追加: 本殿は飾りだけだった。いまは「ここがゴール」と分かる額を掲げ、ステージ11が開いたら扉が光る
     {
       const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
@@ -674,6 +696,7 @@ function enterExArena(exIdx: number) {
   clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない
   currentStageNo = 10;
   currentMapMode = 'bossArena';
+  if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.boss10 || BGM_PATHS.strongEnemy);
 
   withSeededRandom(1000200 + exIdx, () => {

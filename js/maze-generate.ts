@@ -5332,13 +5332,15 @@ window.addSafePropObstacles = addSafePropObstacles;
  * ステージ14以降・イベント・無限の島・ボスの間の松明と飾りが通り抜けられた。
  * 到達可能性の確認機構(addSafePropObstacles)が詰みを守るため、全ステージ・
  * ボスの間でも同じ確認を通して登録する。
+ * 2026/12/14 修正(ステージ9・10最終点検): 試練の祭壇(altar)だけ対象外で、
+ * 祭壇の松明8本が通り抜けられていた。祭壇も同じ確認を通して登録する。
  */
 function scheduleSafeStagePropObstacles(): void {
   const generation = mazeSceneGeneration;
   const stageNo = currentStageNo;
   const mapMode = currentMapMode;
   if (typeof stageNo !== 'number' || stageNo < 1) return;
-  if (mapMode !== 'stage' && mapMode !== 'bossArena') return;
+  if (mapMode !== 'stage' && mapMode !== 'bossArena' && mapMode !== 'altar') return;
   setTimeout(() => {
     if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== mapMode) return;
     const candidates: { x: number; z: number; r: number }[] = [];
@@ -5359,6 +5361,11 @@ function scheduleSafeStagePropObstacles(): void {
     if (window.player) keyPoints.push({ x: window.player.position.x, z: window.player.position.z });
     enemies.forEach((enemy: any) => { if (enemy.mesh) keyPoints.push({ x: enemy.mesh.position.x, z: enemy.mesh.position.z }); });
     chests.forEach((chest: any) => { if (chest.mesh) keyPoints.push({ x: chest.mesh.position.x, z: chest.mesh.position.z }); });
+    // 2026/12/14 追加(ステージ9・10最終点検): 回復の泉のそばに松明の判定が
+    // 重なって泉へ近づけなくなることがないよう、泉も到達を守る地点に入れる。
+    if (typeof healSpots !== 'undefined' && Array.isArray(healSpots)) {
+      healSpots.forEach((spot: any) => { if (spot.mesh) keyPoints.push({ x: spot.mesh.position.x, z: spot.mesh.position.z }); });
+    }
     if (bossGate && bossGate.x !== null && bossGate.z !== null) keyPoints.push({ x: bossGate.x, z: bossGate.z });
     if (keyPoints.length) addSafePropObstacles(candidates, keyPoints);
   }, 0);

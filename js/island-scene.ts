@@ -706,6 +706,19 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
   return true;
 }
 
+// 2026/12/14 追加(夜間点検): 可動家具の初期位置。項目が無い旧セーブの
+// 読み込みや新しい冒険では、前のセーブで動かした位置が残らないよう
+// ここへ戻す(restoreIslandMovableDecorationSaveState が使う)。
+const ISLAND_MOVABLE_DEFAULTS = {
+  fountain: { x: islandFountain.position.x, z: islandFountain.position.z },
+  boundaryRockAngles: [...islandBoundaryRockAngles],
+  props: Object.fromEntries([
+    ...islandLamps.map((o, i) => [`lamp-${i}`, { x: o.position.x, z: o.position.z }]),
+    ...islandBenches.map((o, i) => [`bench-${i}`, { x: o.position.x, z: o.position.z }]),
+    ...islandTrees.map((o, i) => [`tree-${i}`, { x: o.position.x, z: o.position.z }]),
+  ]) as Record<string, { x: number; z: number }>,
+};
+
 function getIslandMovableDecorationSaveState(): IslandMovableDecorationSaveState {
   const props: Record<string, { x: number; z: number }> = {};
   const savePropLocations = (prefix: string, objects: any[]) => objects.forEach((object, index) => {
@@ -722,23 +735,35 @@ function getIslandMovableDecorationSaveState(): IslandMovableDecorationSaveState
 }
 
 function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationSaveState | null | undefined): void {
+  // 2026/12/14 修正(夜間点検): 項目が無い・欠けている場合は初期位置へ戻す。
+  // 以前は何もしないため、項目の無い旧セーブを読み込んだときや新しい冒険で、
+  // 前のセーブで動かした噴水・街灯・ベンチ・木・境界岩の位置が残り、
+  // 次のセーブで新しい冒険の記録として書き出されていた。
   const fountain = state?.fountain;
   if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.z)) {
     islandFountain.position.set(fountain.x, 0, fountain.z);
+  } else {
+    islandFountain.position.set(ISLAND_MOVABLE_DEFAULTS.fountain.x, 0, ISLAND_MOVABLE_DEFAULTS.fountain.z);
   }
+  const applyProp = (id: string, position: { x: number; z: number } | undefined) => {
+    const match = id.match(/^(lamp|bench|tree)-(\d+)$/);
+    if (!match || !position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
+    const props = match[1] === 'lamp' ? islandLamps : match[1] === 'bench' ? islandBenches : islandTrees;
+    const prop = props[Number(match[2])];
+    if (prop) prop.position.set(position.x, 0, position.z);
+  };
+  // まず全て初期位置へ戻し、保存されている分だけ上書きする
+  Object.entries(ISLAND_MOVABLE_DEFAULTS.props).forEach(([id, position]) => applyProp(id, position));
   if (state?.props) {
-    Object.entries(state.props).forEach(([id, position]) => {
-      const match = id.match(/^(lamp|bench|tree)-(\d+)$/);
-      if (!match || !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return;
-      const props = match[1] === 'lamp' ? islandLamps : match[1] === 'bench' ? islandBenches : islandTrees;
-      const prop = props[Number(match[2])];
-      if (prop) prop.position.set(position.x, 0, position.z);
-    });
+    Object.entries(state.props).forEach(([id, position]) => applyProp(id, position));
   }
-  if (Array.isArray(state?.boundaryRockAngles)) {
+  if (Array.isArray(state?.boundaryRockAngles) && state.boundaryRockAngles.length > 0) {
     islandBoundaryRockAngles = state.boundaryRockAngles
       .filter(angle => Number.isFinite(angle))
       .map(angle => ((angle % 360) + 360) % 360);
+    buildBoundaryRocks(getCurrentIslandRadius());
+  } else {
+    islandBoundaryRockAngles = [...ISLAND_MOVABLE_DEFAULTS.boundaryRockAngles];
     buildBoundaryRocks(getCurrentIslandRadius());
   }
   if (typeof window.registerIslandDynamicObstacle === 'function') {

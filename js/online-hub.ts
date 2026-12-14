@@ -993,9 +993,11 @@ data.savedAt = Date.now();
 data.updatedAt = Date.now();
 const next = JSON.stringify(data);
 try {
-localStorage.setItem(`${key}_backup`, raw);
+// 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
+// プレゼント付与の本体保存まで止めない。本体の失敗は従来どおり失敗扱い
+try { localStorage.setItem(`${key}_backup`, raw); } catch (err) { /* 控えは書けなくても本体を優先する */ }
 localStorage.setItem(key, next);
-localStorage.setItem(`${key}_savedAt`, String(Date.now()));
+try { localStorage.setItem(`${key}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
 } catch (err) { return fail; }
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);

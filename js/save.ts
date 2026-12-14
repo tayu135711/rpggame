@@ -1016,9 +1016,30 @@ function saveGame(showMsg: boolean = true): boolean {
   try {
     const nextData = JSON.stringify(buildSaveData());
     const previous = localStorage.getItem(SAVE_KEY);
-    if (previous) localStorage.setItem(`${SAVE_KEY}_backup`, previous);
-    localStorage.setItem(SAVE_KEY, nextData);
-    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    // 2026/12/14 修正(セーブ候補3): 控え(_backup)と保存時刻は本体より優先しない。
+    // 容量不足で控えの書き込みが失敗しても本体保存まで止めず、本体自体が
+    // 容量不足のときは控えを消して空きを作り、本体だけ再試行する
+    // (前の本体は書き込み失敗でも残るため、控えを消しても進行は失われない)。
+    if (previous) {
+      try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (err) { /* 控えは書けなくても本体を優先する */ }
+    }
+    try {
+      localStorage.setItem(SAVE_KEY, nextData);
+    } catch (err) {
+      const isQuotaErr = !!err && ((err as any).name === 'QuotaExceededError' || (err as any).code === 22);
+      if (!isQuotaErr) throw err;
+      try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (removeErr) { /* noop */ }
+      try {
+        localStorage.setItem(SAVE_KEY, nextData);
+      } catch (retryErr) {
+        // 再試行も失敗したら控えを戻しておく(書ける範囲で)
+        if (previous) {
+          try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (restoreErr) { /* noop */ }
+        }
+        throw retryErr;
+      }
+    }
+    try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* 保存時刻は書けなくても本体保存は成功 */ }
     // 2026/12/10 追加: このセッションで書いたセーブはメモリと一致するため、
     // 以後の書き込みを許可する(未読み込みガードは「読み込んでいない既存
     // セーブの上書き」だけを止める)
@@ -2291,9 +2312,14 @@ function restoreSaveContent(content: string, successMessage: string): void {
     if (current) {
       try { currentValid = isValidSaveData(JSON.parse(current)); } catch (err) { currentValid = false; }
     }
-    if (current && currentValid) localStorage.setItem(`${SAVE_KEY}_backup`, current);
+    // 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
+    // 読み込み自体まで止めない。本体の書き込み失敗は従来どおり失敗として扱う
+    // (置き換え前の本体が残るため、ここでは控えを消してまで通さない)。
+    if (current && currentValid) {
+      try { localStorage.setItem(`${SAVE_KEY}_backup`, current); } catch (err) { /* 控えは書けなくても読み込みを優先する */ }
+    }
     localStorage.setItem(SAVE_KEY, content);
-    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
     if (loadGame(true)) {
       // 2026/12/14 追加(ファイル保存・読み込みの最終点検): 読み込んだ内容を
       // そのまま同期へ渡すと、旧版ファイル(v4等)では移行前の内容が送られ、
@@ -2301,11 +2327,18 @@ function restoreSaveContent(content: string, successMessage: string): void {
       // ください」と誤案内になっていた。移行済みの状態で保存し直してから、
       // 保存後の内容を同期へ渡す。控え(_backup)は置き換え前のセーブに戻し、
       // 読み込み直後の安全網として残す。
-      saveGame(false);
+      const resaved = saveGame(false);
       if (current && currentValid) {
         try { localStorage.setItem(`${SAVE_KEY}_backup`, current); } catch (err) { /* noop */ }
       }
-      const replaced = localStorage.getItem(SAVE_KEY) || content;
+      // 2026/12/14 修正(セーブ候補7): 保存し直しに失敗した場合、保存済みの
+      // 内容は移行前の旧版のままで、それを同期へ渡すと版数ダウンとして弾かれ
+      // 「ゲームを更新してください」と誤案内になる。失敗時はメモリ上の
+      // 移行済み内容を組み立て直して渡す(次回の保存で本体にも書かれる)。
+      let replaced = localStorage.getItem(SAVE_KEY) || content;
+      if (!resaved) {
+        try { replaced = JSON.stringify(buildSaveData()); } catch (err) { /* 組み立てられなければ保存済み内容のまま */ }
+      }
       // 2026/12/10 追加(セーブ上書き経路の横展開点検): 意図的な置き換えで
       // メモリも置き換え済みになったため、取り込みガードの前提(古い状態の
       // 保持)が消える。クラウド側へ伝えてガードを解き、通常の同期(競合時は
@@ -2337,7 +2370,10 @@ function restoreSaveContent(content: string, successMessage: string): void {
           localStorage.setItem(SAVE_KEY, current);
           loadGame(true);
         } catch (err) { /* noop */ }
-      } else if (!current) {
+      } else {
+        // 2026/12/14 修正(セーブ候補7): 置き換え前の本体が壊れていた場合も、
+        // 適用に失敗した内容を本体に残さない。壊れた本体は戻さず空にし、
+        // 控え(_backup)からの案内に回せる状態にする(控え自体は触らない)。
         try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
       }
       showToast('セーブを 戻せませんでした……（読み込みで止まったよ。ページを再読み込みしてから試してね）');
@@ -2538,3 +2574,15 @@ window.addEventListener('storage', (event: StorageEvent) => {
     showToast('別のタブでセーブが更新されたため、このタブでは保存を止めたよ。ページを再読み込みしてね');
   }
 });
+// 2026/12/14 追加(セーブ候補4): スマホではタブ破棄時に beforeunload が
+// 来ないことがあるため、pagehide と「画面が隠れたとき」でも同じ保存を走らせる。
+// 保存の可否判定は saveGame 側の既存ガード(未読み込み・取り込み中など)に
+// 一本化してあるので、ここでは呼ぶだけにする(複数タブ対策も saveGame 側で効く)。
+window.addEventListener('pagehide', () => {
+  saveGame(false);
+});
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveGame(false);
+  });
+}

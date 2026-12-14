@@ -836,6 +836,18 @@ function isValidSaveData(data: any): boolean {
 }
 
 /**
+ * 2026/12/14 追加(リリース前点検): ファイル読み込み専用の厳しめ判定。
+ * isValidSaveData は旧セーブ互換のため緩く、{"coins":1} のような断片や
+ * 別ゲームのJSONでも通って進行を消し、サーバーへ同期してしまう。
+ * 実セーブには必ずある trainer(オブジェクト)と party(配列)を必須にする。
+ */
+function isPlausibleSaveFileData(data: any): boolean {
+  if (!isValidSaveData(data)) return false;
+  return !!data.trainer && typeof data.trainer === 'object' && !Array.isArray(data.trainer)
+    && Array.isArray(data.party);
+}
+
+/**
  * 2026/12/03 追加(バグ修正の弾・S1): 壊れたセーブのバックアップからの復元を案内する。
  * タイトル画面の「つづきから」が失敗したときに呼ぶ。バックアップがあれば
  * 確認ダイアログで復元を聞き、無ければ「よめなかった」とだけ伝える。
@@ -1995,7 +2007,14 @@ function restoreSaveContent(content: string, successMessage: string): void {
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
-    if (current) localStorage.setItem(`${SAVE_KEY}_backup`, current);
+    // 2026/12/14 修正(リリース前点検): 現在の本体が壊れている場合は
+    // バックアップ欄へ退避しない(良い控えを壊れた本体で上書きし、
+    // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
+    let currentValid = false;
+    if (current) {
+      try { currentValid = isValidSaveData(JSON.parse(current)); } catch (err) { currentValid = false; }
+    }
+    if (current && currentValid) localStorage.setItem(`${SAVE_KEY}_backup`, current);
     localStorage.setItem(SAVE_KEY, content);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
     if (loadGame(true)) {
@@ -2022,6 +2041,14 @@ function restoreSaveContent(content: string, successMessage: string): void {
       if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
     } else {
+      // 2026/12/14 追加(リリース前点検): 適用に失敗したら、置き換える前の
+      // 本体へ戻す(正常だった場合のみ。壊れていた本体は戻さない)。
+      if (current && currentValid) {
+        try {
+          localStorage.setItem(SAVE_KEY, current);
+          loadGame(true);
+        } catch (err) { /* noop */ }
+      }
       showToast('セーブを 戻せませんでした……');
     }
   } catch (err) {
@@ -2051,7 +2078,9 @@ function updateSaveMeta(): void {
 --------------------------------------------------------- */
 function exportSaveToFile(): void {
   try {
-    saveGame(false); // 最新の状態をセーブ
+    // 2026/12/14 修正(リリース前点検): 最新状態の保存に失敗した場合は、
+    // 保存済みの内容を書き出すことを正直に伝える(古い内容を最新と誤認させない)。
+    const savedLatest = saveGame(false); // 最新の状態をセーブ
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) {
       showToast('書き出せるセーブデータがありません');
@@ -2068,7 +2097,9 @@ function exportSaveToFile(): void {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('セーブファイルを書き出しました！');
+    showToast(savedLatest
+      ? 'セーブファイルを書き出しました！'
+      : '最新の状態を保存できなかったため、保存済みの内容を書き出しました');
   } catch (err) {
     console.error('エクスポートに失敗しました', err);
     showToast('ファイルの書き出しに しっぱいしました');
@@ -2094,15 +2125,24 @@ function importSaveFromFile(file: File): void {
       }
       // 基本的な構造チェック (2026/12/03 修正(バグ修正の弾・S2): isValidSaveData で強くする。
       // 旧チェックは「trainer・party・coins・version のどれか1つ」だけで、型の違うデータも通っていた)
-      if (!isValidSaveData(data)) {
+      if (!isPlausibleSaveFileData(data)) {
         showToast('セーブデータの形式が正しくありません');
         return;
       }
       if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
 
+      // 2026/12/14 追加(リリース前点検): 読み込む内容の進行度を確認文に出し、
+      // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
+      const importLevel = data.trainer && typeof data.trainer.level === 'number' ? data.trainer.level : null;
+      const importCoins = typeof data.coins === 'number' ? data.coins : null;
+      const importSummary = [
+        importLevel !== null ? `主人公Lv ${importLevel}` : null,
+        importCoins !== null ? `コイン ${importCoins}` : null,
+        `パーティ ${data.party.length}体`,
+      ].filter(Boolean).join('／');
       openConfirmDialog({
         id: 'restore-import',
-        message: '選択したセーブデータを読み込みますか？\n現在の進行状況は置き換えられます。',
+        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,
         yesLabel: '読み込む',
         noLabel: 'やめる',
         initialFocus: 'no',

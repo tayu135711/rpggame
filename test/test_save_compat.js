@@ -382,7 +382,10 @@ console.log('--- F6: 破損時の復旧 ---');
   const loaded = runIn(ctx, 'loadGame(false)');
   check('本体が壊れていると loadGame は false', loaded === false);
   const restored = runIn(ctx, 'tryRestoreSaveBackup()');
-  check('バックアップ復元が走る', restored === true && localStorage.getItem(SAVE_KEY) === goodBackup);
+  // 2026/12/14: 復元後は移行済みの現行版で保存し直すため、文字列一致ではなく
+  // 中身(コインと版数)で確認する
+  const restoredSave = JSON.parse(localStorage.getItem(SAVE_KEY));
+  check('バックアップ復元が走る', restored === true && restoredSave.coins === 314 && !!restoredSave.trainer && Array.isArray(restoredSave.party));
   const ok = runIn(ctx, 'loadGame(false)');
   check('復元後は読めるようになる', ok === true && ctx.coins === 314);
 

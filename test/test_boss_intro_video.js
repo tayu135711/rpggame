@@ -23,10 +23,10 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8');
-const effectsSrc = fs.readFileSync(path.join(root, 'js', 'battle-effects.ts'), 'utf8');
-const uiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8');
-const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8').replace(/\r\n/g, '\n');
+const effectsSrc = fs.readFileSync(path.join(root, 'js', 'battle-effects.ts'), 'utf8').replace(/\r\n/g, '\n');
+const uiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8').replace(/\r\n/g, '\n');
+const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

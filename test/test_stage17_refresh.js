@@ -54,7 +54,9 @@ check('光: 発酵が進むと少し明るくなる(点光源は増やさない)
 check('色の混ぜ方: 端点は元の色そのまま', lerp(0x112233, 0x445566, 0) === 0x112233 && lerp(0x112233, 0x445566, 1) === 0x445566);
 
 // ---- 石像の回想会話 ----
-for (const idx of [0, 5, 13]) {
+const statueLabels = [];
+const statueMemories = [];
+for (let idx = 0; idx < 14; idx++) {
   const lines = statueDialogue('テストボス', idx);
   const choice = lines.find((l) => l && Array.isArray(l.choice));
   check(`石像${idx + 1}: 3択が真面目/普通/面白の順`,
@@ -70,7 +72,25 @@ for (const idx of [0, 5, 13]) {
   check(`石像${idx + 1}: 主人公の一人称(ぼく/わたし)が無い`,
     heroLines.length > 0 && heroLines.every((t) => !/ぼく|わたし/.test(t)), heroLines.join('/'));
   check(`石像${idx + 1}: 台座にボス名が刻まれている`, String(lines[0]).includes('テストボス'));
+  if (choice) statueLabels.push(...choice.choice.map((c) => c.label));
+  statueMemories.push(String(lines[0]));
 }
+check('石像14体: 選択肢ラベル42件がすべて石像ごとに違う',
+  statueLabels.length === 42 && new Set(statueLabels).size === 42);
+check('石像14体: 回想文も石像ごとに違う',
+  new Set(statueMemories).size === 14);
+// 薄い会話選択肢3か所は外し、セリフ自体は残す(2026/12/14 全ステージ点検)
+const stage7Src = read('js/maze-stage7.ts');
+const stage8Src = read('js/maze-stage8.ts');
+check('薄い選択肢: ステージ7「鉄板テーブル」は選択肢なし・セリフあり',
+  !stage7Src.includes("choiceTitle: '冷蔵室の奥のメモ'")
+  && stage7Src.includes('鉄板テーブルを見つけた！ 島に飾れる家具だ。'));
+check('薄い選択肢: ステージ8「焼き色の棚」は選択肢なし・セリフあり',
+  !stage8Src.includes("choiceTitle: '焼き色の棚'")
+  && stage8Src.includes('棚にパンが3つ並んでいる。うすい色、きつね色、こんがり色。'));
+check('薄い選択肢: ステージ8「窯の置物」は選択肢なし・セリフあり',
+  !stage8Src.includes("choiceTitle: '窯の置物のメモ'")
+  && stage8Src.includes('窯の置物を見つけた！ 島に飾れる家具だ。'));
 check('全部読んだ判定', allRead(14, 14) === true && allRead(13, 14) === false && allRead(0, 0) === false);
 check('全部読んだときの限定会話がある', storySrc.includes('stage17StatueAllRead: ['));
 check('石像の既読は storyFlags に保存される', src.includes('stage17StatueRead${statueIndex + 1}'));

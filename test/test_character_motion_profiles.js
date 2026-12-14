@@ -410,6 +410,13 @@ api.applyMotionParts(partModel, 0.3, 0.55, 'bolt', prof);
 check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形)', sidePart.node.rotation.x < sidePart.baseX - 0.4, String(sidePart.node.rotation.x));
 api.resetMotionParts(partModel);
 check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
+// 2026/12/14 実機指摘: 桜餅は専用ポーズで動かすため汎用パーツ登録をしない
+// (顔の飾りが top 部品へ付け替えられて技中に顔が消えるのを防ぐ)
+{
+  const sakura = new THREE.Group();
+  sakura.userData = { isSakuramochi: true };
+  check('桜餅は汎用モーションパーツに登録されない', api.registerMotionParts(sakura).length === 0);
+}
 
 // 2026/12/13 修正: 頭が高い位置にあるモデル(キーンとひめ型)でも目が頭と一緒に動く
 {

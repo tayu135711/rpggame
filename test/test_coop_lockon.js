@@ -25,11 +25,11 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const coopSrc = fs.readFileSync(path.join(root, 'js', 'battle-coop.ts'), 'utf8');
-const uiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8');
-const cmdSrc = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8');
-const sceneSrc = fs.readFileSync(path.join(root, 'js', 'battle-scene.ts'), 'utf8');
-const coopTestSrc = fs.readFileSync(path.join(root, 'test', 'test_coop_attack.js'), 'utf8');
+const coopSrc = fs.readFileSync(path.join(root, 'js', 'battle-coop.ts'), 'utf8').replace(/\r\n/g, '\n');
+const uiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8').replace(/\r\n/g, '\n');
+const cmdSrc = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
+const sceneSrc = fs.readFileSync(path.join(root, 'js', 'battle-scene.ts'), 'utf8').replace(/\r\n/g, '\n');
+const coopTestSrc = fs.readFileSync(path.join(root, 'test', 'test_coop_attack.js'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

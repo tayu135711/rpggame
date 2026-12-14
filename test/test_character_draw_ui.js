@@ -1,11 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const draw = fs.readFileSync(path.join(root, 'js/character-draw.ts'), 'utf8');
-const save = fs.readFileSync(path.join(root, 'js/save.ts'), 'utf8');
-const dex = fs.readFileSync(path.join(root, 'js/island-dex.ts'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const draw = fs.readFileSync(path.join(root, 'js/character-draw.ts'), 'utf8').replace(/\r\n/g, '\n');
+const save = fs.readFileSync(path.join(root, 'js/save.ts'), 'utf8').replace(/\r\n/g, '\n');
+const dex = fs.readFileSync(path.join(root, 'js/island-dex.ts'), 'utf8').replace(/\r\n/g, '\n');
+const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8').replace(/\r\n/g, '\n');
 const checks = [
   ['5種類の筆ボタンがある', ['marker', 'pencil', 'crayon', 'spray', 'stamp'].every((id) => html.includes(`data-brush="${id}"`))],
   ['筆の種類ごとの描画設定がある', ['marker', 'pencil', 'crayon', 'spray', 'stamp'].every((id) => draw.includes(`${id}:`))],

@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const sceneSrc = fs.readFileSync(path.join(root, 'js/battle-scene.ts'), 'utf8');
+const sceneSrc = fs.readFileSync(path.join(root, 'js/battle-scene.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 let pass = 0, fail = 0;
 function check(name, ok) {
@@ -91,7 +91,8 @@ check('中景の既定の組み合わせがある', Array.isArray(defaultKinds) 
 
 // ---------- 3. 中景の配置(敵の列の後ろ、遠景の前) ----------
 // 敵の列は z=-2.2〜-2.9、遠景は dist 9〜13(z≈-10.5〜-14.5)。中景はその間(z=-4.2〜-6.2)。
-check('中景の z が -4.9〜-6.9(敵の後列より奥)', sceneSrc.includes('const z = -4.9 - random() * 2.0;'));
+check('中景の z が -4.9〜-6.9(敵の後列より奥)', sceneSrc.includes('let z = -4.9 - random() * 2.0;'));
+check('龍(16)の中景は中央を空けて奥へ逃がす', sceneSrc.includes('stageNo === 16') && sceneSrc.includes('z = -6.4 - random() * 1.2;'));
 check('中景の x が -3.1〜3.1 に広がる', sceneSrc.includes('-3.1 + (6.2 * i) / (count - 1)'));
 check('中景は遠景とは別の乱数の種を使う', sceneSrc.includes('createBattleBackgroundRandom(stageNo + 1000)'));
 check('中景は影を落とさない', (() => {

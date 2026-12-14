@@ -13,12 +13,12 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8');
-const partySrc = fs.readFileSync(path.join(root, 'js', 'party.ts'), 'utf8');
-const dexSrc = fs.readFileSync(path.join(root, 'js', 'island-dex.ts'), 'utf8');
-const islandSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8');
-const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8');
-const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8').replace(/\r\n/g, '\n');
+const partySrc = fs.readFileSync(path.join(root, 'js', 'party.ts'), 'utf8').replace(/\r\n/g, '\n');
+const dexSrc = fs.readFileSync(path.join(root, 'js', 'island-dex.ts'), 'utf8').replace(/\r\n/g, '\n');
+const islandSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
+const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
+const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

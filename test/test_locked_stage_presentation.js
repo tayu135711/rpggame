@@ -136,7 +136,7 @@ check('未解放港の理由表示がある',
   sailing.includes('まだ行けない。${sailLockedPortReason(port.stageNo)}'));
 
 console.log('--- やること帳 ---');
-const todo = fs.readFileSync(path.join(root, 'js/island-todo.ts'), 'utf8');
+const todo = fs.readFileSync(path.join(root, 'js/island-todo.ts'), 'utf8').replace(/\r\n/g, '\n');
 check('やること帳はステージ総数を出さない',
   !todo.includes('${cleared}/${mainStages.length}') && todo.includes('${cleared} ステージクリア'));
 check('やること帳は未解放・未発見の島名を伏せる',

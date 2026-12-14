@@ -5,8 +5,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-const stage7 = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-stage7.ts'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8').replace(/\r\n/g, '\n');
+const stage7 = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-stage7.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {

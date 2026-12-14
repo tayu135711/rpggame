@@ -2234,7 +2234,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     cheek.userData.isSakuramochiCheek = true;
     cheekMeshes.push(cheek);
     cheek.scale.set(1.25, 0.75, 0.4);
-    cheek.position.set(cx, 0.06, 0.28);
+    cheek.position.set(cx, 0.06, 0.292);
     cheek.rotation.y = cx < 0 ? -0.42 : 0.42;
     cheek.rotation.x = 0.3;
     headGroup.add(cheek);
@@ -2303,19 +2303,19 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     const side = ex < 0 ? -1 : 1;
     const eye = new THREE.Mesh(eyeGeo, eyeMat);
     eye.scale.set(1, 1.2, 0.42);
-    eye.position.set(ex, 0.2, 0.335);
+    eye.position.set(ex, 0.2, 0.345);
     eye.rotation.y = side * 0.2;
     openEyesGroup.add(eye);
     // 虹彩と瞳孔 (左右とも同じ作りで、正面向きでは完全に対称)
     const iris = new THREE.Mesh(irisGeo, irisMat);
     iris.scale.set(1, 1.18, 0.32);
-    iris.position.set(ex, 0.2, 0.358);
+    iris.position.set(ex, 0.2, 0.368); // 目の引き出しに合わせて虹彩も前へ
     iris.rotation.y = side * 0.2;
     iris.userData.isSakuramochiIris = true;
     openEyesGroup.add(iris);
     const pupil = new THREE.Mesh(pupilGeo, eyeMat);
     pupil.scale.set(1, 1.25, 0.3);
-    pupil.position.set(ex, 0.2, 0.37);
+    pupil.position.set(ex, 0.2, 0.38);
     pupil.rotation.y = side * 0.2;
     openEyesGroup.add(pupil);
     // ハイライト2点 (仕上げ調整1): 大は左上に小さく目の内側へ完全に収め、
@@ -2338,7 +2338,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
       }));
     tear.scale.set(1.4, 0.45, 0.3);
     tear.position.set(ex + Q.expression.sad.tearOffset[0]!,
-      0.2 + Q.expression.sad.tearOffset[1]!, 0.335 + Q.expression.sad.tearOffset[2]!);
+      0.2 + Q.expression.sad.tearOffset[1]!, 0.345 + Q.expression.sad.tearOffset[2]!);
     tear.visible = false;
     tear.userData.isSakuramochiTearReflection = true;
     // 悲(開き目)と困り笑い(弓形の目)の両方で出すため、目のグループの外に置く
@@ -2363,7 +2363,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     registerFacePart(lash, eyeCenter, 'lash');
 
     const blinkArc = new THREE.Mesh(blinkArcGeo, eyeMat);
-    blinkArc.position.set(ex, 0.185, 0.36);
+    blinkArc.position.set(ex, 0.185, 0.368); // 本線の顔めり込み修正 (0.36→0.368)
     blinkArc.rotation.z = Math.PI;
     blinkArc.rotation.y = side * 0.2;
     blinkEyesGroup.add(blinkArc);
@@ -2379,7 +2379,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     registerFacePart(blinkLash, blinkCenter, 'eye');
     // 喜びの目 (にっこりアーチ。まばたき中は閉じ目が優先する)
     const happyArc = new THREE.Mesh(blinkArcGeo, eyeMat);
-    happyArc.position.set(ex, 0.185, 0.36);
+    happyArc.position.set(ex, 0.185, 0.368);
     happyArc.rotation.y = side * 0.2;
     happyArc.userData.isSakuramochiHappyEye = true;
     happyEyesGroup.add(happyArc);
@@ -2394,7 +2394,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     // 下に虹彩の下端がわずかに見える「少し開いた」形にする
     const troubledArc = new THREE.Mesh(blinkArcGeo, eyeMat);
     troubledArc.scale.set(1, Q.expression.troubled.eyeArcScaleY, 1);
-    troubledArc.position.set(ex, 0.185 + Q.expression.troubled.eyeArcYOffset, 0.36);
+    troubledArc.position.set(ex, 0.185 + Q.expression.troubled.eyeArcYOffset, 0.368);
     troubledArc.rotation.y = side * 0.2;
     troubledArc.userData.isSakuramochiTroubledEye = true;
     troubledEyesGroup.add(troubledArc);
@@ -2418,7 +2418,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   // 悲(下がり口)・驚(小さな丸口)。切り替えは setExpression(name)
   const mouthMat = new THREE.MeshBasicMaterial({ color: Q.palette.mouth });
   const mouthRoot = new THREE.Group();
-  mouthRoot.position.set(0, 0.1, 0.39);
+  mouthRoot.position.set(0, 0.1, 0.398); // 本線の顔めり込み修正 (0.39→0.398)
   mouthRoot.rotation.x = 0.15;
   headGroup.add(mouthRoot);
   const tubeFrom = (pts: number[][], radius: number, mat: any) => new THREE.Mesh(

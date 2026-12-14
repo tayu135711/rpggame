@@ -4923,20 +4923,39 @@ if (typeof window !== 'undefined') (window as any).jellyNearHintText = jellyNear
 function addJellyRect(cx: number, cz: number, w: number, d: number, kind: 'jelly' | 'wet' | 'ice' = 'jelly'): JellyRect {
   const rect: JellyRect = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, kind };
   jellyRects.push(rect);
-  const color = kind === 'jelly' ? 0xff8fb3 : kind === 'ice' ? 0xbfe6f7 : 0x6ab8e8;
+  // 2026/12/14 変更(全ステージ点検): 凍った床(ステージ14)は通常床(#c2dfef)と
+  // ほぼ同じ淡い水色で、滑る場所が一目で分からなかった。濃い青へ寄せて
+  // 不透明度も上げ、白い縁取りを付けて通常床と分ける(氷の見た目のまま)。
+  const color = kind === 'jelly' ? 0xff8fb3 : kind === 'ice' ? 0x2f9fd8 : 0x6ab8e8;
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(w, 0.08, d),
     new THREE.MeshStandardMaterial({
       color, transparent: true,
-      opacity: kind === 'ice' ? 0.72 : 0.55,
+      opacity: kind === 'ice' ? 0.88 : 0.55,
       roughness: kind === 'ice' ? 0.12 : 0.25,
-      emissive: color, emissiveIntensity: kind === 'ice' ? 0.05 : 0.12,
+      emissive: color, emissiveIntensity: kind === 'ice' ? 0.18 : 0.12,
     })
   );
   mesh.position.set(cx, 0.04, cz);
   mesh.receiveShadow = true;
   if (window.scene) window.scene.add(mesh);
   if (typeof stageDecorations !== 'undefined') stageDecorations.push(mesh);
+  if (kind === 'ice') {
+    // 凍った床の縁取り(滑る範囲の境目を白い枠で示す。判定は付けない)
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff });
+    const t = 0.16;
+    const edges: Array<[number, number, number, number]> = [
+      [cx, cz - d / 2 + t / 2, w, t], [cx, cz + d / 2 - t / 2, w, t],
+      [cx - w / 2 + t / 2, cz, t, d], [cx + w / 2 - t / 2, cz, t, d],
+    ];
+    for (const [ex, ez, ew, ed] of edges) {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(ew, 0.1, ed), edgeMat);
+      edge.position.set(ex, 0.05, ez);
+      edge.userData.iceFloorEdge = true;
+      if (window.scene) window.scene.add(edge);
+      if (typeof stageDecorations !== 'undefined') stageDecorations.push(edge);
+    }
+  }
   return rect;
 }
 if (typeof window !== 'undefined') (window as any).addJellyRect = addJellyRect;

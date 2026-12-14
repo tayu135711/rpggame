@@ -595,8 +595,8 @@ console.log('--- 17) トレーナー ---');
   check('肩ひもが2本あり、胴体の前面にある', straps.length === 2 && straps.every((o) => approx(o.position.z, 0.39) && approx(o.rotation.x, -0.15, 0.01)));
   const sp = ctx.buildSweetPotatoNPC();
   const spm = meshes(sp);
-  // 「ふたば デザイン案」に合わせた作り直し (2026/12/13):
-  // 頭と胴はひと続き、大きい双葉、丸い輪のリボン、平たいポシェット、明るいピンク
+  // 桜餅の現行デザイン (2026/12/14): 頭と胴はひと続き、芽とリボンは外して
+  // 頭の飾りは塩漬けの花だけ、淡く落ち着いた桜色、道明寺の粒感、表情7種
   const spColor = (o, hex) => o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === hex;
   check('桜餅にバター(箱)がない', !spm.some((o) => o.geometry.type === 'BoxGeometry'));
   check('桜餅に湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
@@ -654,8 +654,10 @@ console.log('--- 17) トレーナー ---');
   })());
   check('桜餅の下側は大きな桜の葉1枚で斜めに包まれている', spm.filter((o) => spColor(o, 0x47734f) && o.geometry.type === 'BufferGeometry').length === 1);
   check('桜餅の葉に中央と斜めの葉脈がある', spm.filter((o) => spColor(o, 0x2f5638) && o.geometry.type === 'TubeGeometry').length >= 36);
+  // 2026/12/14 本線の顔めり込み修正で目を体表面へ0.01引き出したため上限を0.39へ。
+  // 横から飛び出して見えない範囲であることは維持する
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
-    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
+    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.39));
   check('桜餅の塩漬けの花は沈んだ桃色で雄しべと萼があり開く余地を持つ', (() => {
     const petals = spm.filter((o) => o.userData && o.userData.isSakuramochiSaltedPetal);
     return petals.length === 5

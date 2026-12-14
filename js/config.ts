@@ -285,9 +285,9 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
   1: { cols: 9, rows: 9 },  // ケーキのしま: 同心円の層(外側のリング・中のリング・中心)
   2: { cols: 9, rows: 9 },  // わがしのしま: 日本庭園(茶室4つ＋中央の池3x3＋橋)
   3: { cols: 11, rows: 11 }, // フルーツパーラーのしま: メロンの木の間4x4＋棚の間7つ＋廊下(ボリューム重視)
-  5: { cols: 11, rows: 11 }, // 海の精霊の修行の場: 祭壇の間4x4＋修行の間5つ＋廊下(ボリューム重視)
+  5: { cols: 9, rows: 9 }, // 海の精霊の修行の場: 実寸9x9(2026/12/14 全ステージ点検で設定11x11と実寸の食い違いを実寸へ合わせた。レイアウトは不変)
   6: { cols: 15, rows: 7, roomCount: 0 }, // 魚介の渓谷: 川のように曲がりくねった一本道＋横穴3つ(ボリューム重視)
-  7: { cols: 11, rows: 11 }, // 焼肉のしま: 焼き席6つ＋溶岩グリルの間4x4＋蛇行する廊下(ボリューム重視)
+  7: { cols: 9, rows: 9 }, // 焼肉のしま: 実寸9x9(2026/12/14 全ステージ点検で設定11x11と実寸の食い違いを実寸へ合わせた。レイアウトは不変)
   8: { cols: 11, rows: 11 }, // パン屋さんの島: 窯の間4x4＋棚の間6つ＋廊下(ボリューム重視)
   13: { cols: 11, rows: 11 }, // 桜餅の記憶: 思い出の間6つ＋祭壇の間4x4＋縦に蛇行する回廊(ボリューム重視)
   14: { cols: 11, rows: 11 }, // ひえひえの雪国: 雪の間6つ＋こおりの宮殿の間4x4＋蛇行する回廊(ボリューム重視)
@@ -1849,16 +1849,16 @@ const ENEMY_ATK_MULT = 0.75;
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
-  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.40 },
-  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.40 },
-  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.50 },
-  11: { hp: 2.50, atk: 1.65, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.55 },
-  13: { hp: 3.10, atk: 2.00, bossHp: 1.55, bossAtk: 1.60 },
-  14: { hp: 2.90, atk: 2.05, bossHp: 1.55, bossAtk: 1.55 },
-  15: { hp: 3.00, atk: 2.10, bossHp: 1.55, bossAtk: 1.55 },
-  16: { hp: 3.20, atk: 2.15, bossHp: 1.45, bossAtk: 1.55 },
-  17: { hp: 3.20, atk: 2.20, bossHp: 1.05, bossAtk: 1.20 },
+  7:  { hp: 1.45, atk: 1.45, bossHp: 1.30, bossAtk: 1.40 },
+  8:  { hp: 1.60, atk: 1.55, bossHp: 1.30, bossAtk: 1.40 },
+  9:  { hp: 2.10, atk: 1.75, bossHp: 1.40, bossAtk: 1.50 },
+  11: { hp: 2.50, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
+  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 1.60 },
+  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.55 },
+  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.55 },
+  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.55 },
+  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -2245,9 +2245,11 @@ function getSkillProcEntries(
   // 2026/12/11 追加(キャラ強さ調整): ぼうぎょ/すばやさダウンも同じ主効果の判定
   if (skill.bindTarget || typeof skill.atkDebuffMult === 'number' || typeof skill.defDebuffMult === 'number' || typeof skill.spdDebuffMult === 'number') {
     const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
+    // 2026/12/14 修正(リリース前点検): 主効果(足止め・能力ダウン)も
+    // ステージ12以降のボスには効かないため、状態異常と同じく注記する
     entries.push({
       kind: 'main',
-      label: rate >= 1 ? '必中' : `${skillProcPct(rate)}%`,
+      label: rate >= 1 ? '必中（終盤ボス無効）' : `${skillProcPct(rate)}%（終盤ボス無効）`,
       pct: rate >= 1 ? null : skillProcPct(rate),
       perTarget: mainPerTarget,
     });
@@ -2296,7 +2298,7 @@ function getSkillProcEntries(
 }
 
 function formatSkillProcEntry(entry: SkillProcEntry): string {
-  if (entry.kind === 'main' && entry.pct === null) return '【必中】';
+  if (entry.kind === 'main' && entry.pct === null) return `【${entry.label}】`;
   if (entry.perTarget) {
     // 主効果は【対象ごとに 85%】、状態異常などは効果名を先に【どく 対象ごとに 40%】
     if (entry.kind === 'main') return `【対象ごとに ${entry.label}】`;
@@ -2327,14 +2329,14 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
   if (effect && debuffEffects.includes(effect)) {
     entries.push({
       kind: 'main',
-      label: `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%`,
+      label: effect === 'dispel' ? `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%` : `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%（終盤ボス無効）`,
       pct: skillProcPct(ULTIMATE_DEBUFF_CHANCE),
       perTarget: true,
     });
   } else if (effect === 'bind') {
     entries.push({
       kind: 'bind',
-      label: `拘束 ${skillProcPct(ULTIMATE_BIND_CHANCE)}%`,
+      label: `拘束 ${skillProcPct(ULTIMATE_BIND_CHANCE)}%（終盤ボス無効）`,
       pct: skillProcPct(ULTIMATE_BIND_CHANCE),
       perTarget: false,
     });
@@ -2344,7 +2346,7 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
       : (typeof typeRef.sleepChance === 'number') ? typeRef.sleepChance : 0.28;
     entries.push({
       kind: 'sleep',
-      label: `ねむり ${skillProcPct(rate)}%`,
+      label: `ねむり ${skillProcPct(rate)}%（終盤ボス無効）`,
       pct: skillProcPct(rate),
       perTarget: true,
     });
@@ -2366,7 +2368,7 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
   if (typeof confuseRate === 'number' && confuseRate > 0) {
     entries.push({
       kind: 'confuse',
-      label: `こんらん ${skillProcPct(confuseRate)}%`,
+      label: `こんらん ${skillProcPct(confuseRate)}%（終盤ボス無効）`,
       pct: skillProcPct(confuseRate),
       perTarget: true,
     });

@@ -15,14 +15,14 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const modalSrc = fs.readFileSync(path.join(root, 'js', 'modal-manager.ts'), 'utf8');
-const uiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8');
-const effectsSrc = fs.readFileSync(path.join(root, 'js', 'battle-effects.ts'), 'utf8');
-const sceneSrc = fs.readFileSync(path.join(root, 'js', 'battle-scene.ts'), 'utf8');
-const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8');
-const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
-const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
-const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const modalSrc = fs.readFileSync(path.join(root, 'js', 'modal-manager.ts'), 'utf8').replace(/\r\n/g, '\n');
+const uiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8').replace(/\r\n/g, '\n');
+const effectsSrc = fs.readFileSync(path.join(root, 'js', 'battle-effects.ts'), 'utf8').replace(/\r\n/g, '\n');
+const sceneSrc = fs.readFileSync(path.join(root, 'js', 'battle-scene.ts'), 'utf8').replace(/\r\n/g, '\n');
+const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
+const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8').replace(/\r\n/g, '\n');
+const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8').replace(/\r\n/g, '\n');
+const htmlSrc = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

@@ -594,14 +594,14 @@ function arenaTimeoutGuard(): void {
       log(`${escapeHtml(f.name)} は こんらんしている！`);
       pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
         if (typeof window.executeConfusedAllyAttack === 'function') return window.executeConfusedAllyAttack(f);
-      }, isDefend: false });
+      }, isDefend: false, auto: true });
       queuedFighters.push(f);
       continue;
     }
     if ((f.angerTurns || 0) > 0 || f.isGuestNPC) {
       // 2026/12/10 追加(ステージ12): 支援役ゲストは時間切れ経路でも支援行動を選ぶ
       if (f.isGuestNPC && f.guestSupport && (f.angerTurns || 0) <= 0) {
-        pendingActions.push({ fighter: f, speed: getSpd(f), run: decideGuestSupportRun(f), isDefend: false });
+        pendingActions.push({ fighter: f, speed: getSpd(f), run: decideGuestSupportRun(f), isDefend: false, auto: true });
         queuedFighters.push(f);
         continue;
       }
@@ -611,7 +611,7 @@ function arenaTimeoutGuard(): void {
         : ((typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null);
       pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
         if (typeof window.executeSingleAttack === 'function') return window.executeSingleAttack(f, null, target);
-      }, isDefend: false });
+      }, isDefend: false, auto: true });
       queuedFighters.push(f);
       continue;
     }
@@ -745,7 +745,10 @@ function setActionButtons(enabled: boolean): void {
   }
   if (btnCmdBack) {
     const qCount = Array.isArray(queuedFighters) ? queuedFighters.length : 0;
-    btnCmdBack.disabled = !enabled || qCount === 0;
+    // 2026/12/14 修正(リリース前点検): 直前が自動行動(こんらん・おこり・ため発動・
+    // ゲスト)なら「もどる」で差し戻せないようにする
+    const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
+    btnCmdBack.disabled = !enabled || qCount === 0 || !!(lastPending && lastPending.auto);
   }
 }
 
@@ -2553,6 +2556,10 @@ interface PendingBattleAction {
   enemy?: BattleEnemy;
   /** 2026/10/13 追加: アイテム行動を取り消したとき/実行されずに捨てられたときに、消費した個数を戻す処理 */
   refund?: () => void;
+  /** 2026/12/14 追加(リリース前点検): こんらん・おこり・ため発動・ゲスト等の
+   *  自動行動。「もどる」で差し戻して手動操作できてしまうのを防ぐ。 */
+  auto?: boolean;
+  actLast?: boolean;
 }
 let pendingActions: PendingBattleAction[] = [];
 let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選んだ順に積むスタック（戻る操作で使う）;
@@ -2569,13 +2576,13 @@ function battlePresentationGuard(label: string, fn: () => void): void {
   try { fn(); } catch (err) { console.error(`[battle] ${label} に失敗(進行は継続)`, err); }
 }
 
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
   let speed = fighter.spd || 10;
   battlePresentationGuard('行動順の速さ計算', () => { speed = getSpd(fighter); });
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed, run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent, actLast: !!opts.actLast } as any);
+  pendingActions.push({ fighter, speed, run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent, actLast: !!opts.actLast, auto: !!opts.auto });
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -2590,6 +2597,11 @@ function discardPendingActions(): void {
 /** 直前にキューに入れた行動を取り消して、前のキャラへ戻す (UIの「もどる」ボタン用) */
 function undoLastQueuedAction(): void {
   if (queuedFighters.length === 0) return;
+  // 2026/12/14 修正(リリース前点検): 自動行動は差し戻せない
+  // (こんらん・おこりを手動操作に戻したり、ため発動を差し戻して
+  //  chargingSkill が残ったまま翌ラウンドに自動発動させたりできてしまうため)
+  const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
+  if (lastPending && lastPending.auto) return;
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
   // 2026/10/13 修正: アイテムは対象を選んだ時点で個数が減るので、取り消すときは返す
   const undone = pendingActions.pop();
@@ -2713,7 +2725,7 @@ function decideGuestSupportRun(f: Fighter): () => Promise<void> | void {
 }
 
 function queueGuestSupportAction(f: Fighter): void {
-  queueAction(f, decideGuestSupportRun(f));
+  queueAction(f, decideGuestSupportRun(f), { auto: true });
 }
 (window as any).queueGuestSupportAction = queueGuestSupportAction;
 
@@ -2791,7 +2803,7 @@ function nextActor(): void {
       if (typeof window.executeConfusedAllyAttack === 'function') {
         return window.executeConfusedAllyAttack(f);
       }
-    });
+    }, { auto: true });
     return;
   }
   // 2026/12/03 追加(da): おこり。コマンドは選べず、通常攻撃だけする(こうげき力アップ)。
@@ -2813,7 +2825,7 @@ function nextActor(): void {
       if (typeof window.executeSingleAttack === 'function') {
         return window.executeSingleAttack(f, null, angerTarget);
       }
-    });
+    }, { auto: true });
     return;
   }
   // 2026/12/11 追加(キャラ強さ調整): ため攻撃の発動。前のターンにためた味方は
@@ -2827,14 +2839,14 @@ function nextActor(): void {
     if (isCoopBattle()) {
       // 2026/12/11 追加(キャラ強さ調整): 協力では発動もホストが解決するので、
       // ローカル実行はせず「とくぎ」の意図だけを送る(対象はためた時点の控え)。
-      queueAction(f, () => {}, { coopIntent: { action: 'skill', targetRef: (f as any).coopChargeTarget || 'boss' } });
+      queueAction(f, () => {}, { coopIntent: { action: 'skill', targetRef: (f as any).coopChargeTarget || 'boss' }, auto: true });
       return;
     }
     queueAction(f, () => {
       if (typeof window.executeSkillAttack === 'function') {
         return window.executeSkillAttack(f, null, chargeSkill, chargeTarget);
       }
-    });
+    }, { auto: true });
     return;
   }
   activeFighter = f;
@@ -2864,7 +2876,7 @@ function nextActor(): void {
         if (typeof window.executeSingleAttack === 'function') {
           return window.executeSingleAttack(f, null, guestTarget);
         }
-      });
+      }, { auto: true });
     } catch (err) {
       // ゲストの自動行動を積めなくても、その1体を飛ばして次へ進める(止まらない)
       console.error('[battle] ゲストの自動行動に失敗(次へ進む)', err);
@@ -3764,13 +3776,13 @@ async function resolveRound(): Promise<void> {
  */
 function bossMultiAttackPlan(e: BattleEnemy): { count: number; mult: number } | null {
   if (!e || !e.isBoss || (e as any).isClone || (e as any).isTrainerFighter) return null;
-  if (e.type && e.type.name === 'のこりび菌王') return { count: 4, mult: 0.5 };
-  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は後半帯(3回×60%)で戦う
-  if ((e as any).isInfiniteBoss) return { count: 3, mult: 0.6 };
+  if (e.type && e.type.name === 'のこりび菌王') return { count: 4, mult: 0.58 };
+  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は後半帯(3回×72%)で戦う
+  if ((e as any).isInfiniteBoss) return { count: 3, mult: 0.72 };
   const stageNo = (typeof currentStageNo === 'number') ? currentStageNo : 0;
   if (stageNo >= 1 && stageNo <= 6) return { count: 2, mult: 0.75 };
-  if (stageNo >= 13 && stageNo <= 17) return { count: 3, mult: 0.6 };
-  return { count: 3, mult: 0.55 };
+  if (stageNo >= 13 && stageNo <= 17) return { count: 3, mult: 0.72 };
+  return { count: 3, mult: 0.65 };
 }
 (window as any).bossMultiAttackPlan = bossMultiAttackPlan;
 
@@ -4407,6 +4419,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     : (skill.dmgMult || 1);
   let arenaTotalDealt = 0;
   let arenaDebuffHitAny = false;
+  // 2026/12/14 修正(リリース前点検): 全体とくぎもかばう役が他の味方の分を
+  // 集めて受ける仕様なのに、アリーナ敵の全体技だけ対象外になっていた。
+  // ボス必殺と同じく、他者の分は coverMult で集めて最後にかばう側へ当て、
+  // 状態異常等の追加効果もかばう役だけに付く。
+  const arenaAoeCoverer: Fighter | null = skill.aoe
+    ? (alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f.hp > 0) || null) : null;
+  let arenaCoverPending = 0;
+  if (arenaAoeCoverer && targets.length > 1) {
+    log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(arenaAoeCoverer.name)} が みんなを かばった！</span>`);
+  }
   const hits = Math.max(1, Math.floor(Number(skill.hits) || 1));
   const powerBonus = (typeof (window as any).SKILL_ATTACK_POWER_BONUS === 'number') ? (window as any).SKILL_ATTACK_POWER_BONUS : 1.3;
   let anyEffective = false;
@@ -4430,17 +4452,24 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         let dmg = rollBaseDmg();
         if (crit) dmg = Math.round(dmg * 1.7);
         dmg = Math.round(dmg * affinity * ((arenaBaseMult * powerBonus) / hits));
+        const coveredByAoe = !!(arenaAoeCoverer && target !== arenaAoeCoverer && arenaAoeCoverer.hp > 0);
         const mitigated = mitigateDamage(target, dmg, !!arenaCoveredFrom && !skill.aoe && target === primaryTarget);
-        if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
-        if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
-        arenaTotalDealt += mitigated.dmg;
-        applyDamageToFighter(target, mitigated.dmg, crit, skillElement);
+        if (coveredByAoe) {
+          const coveredDmg = Math.max(1, Math.round(mitigated.dmg * (arenaAoeCoverer!.coverMult ?? 0.7)));
+          arenaCoverPending += coveredDmg;
+          arenaTotalDealt += coveredDmg;
+        } else {
+          if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
+          if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
+          arenaTotalDealt += mitigated.dmg;
+          applyDamageToFighter(target, mitigated.dmg, crit, skillElement);
+        }
         // 2026/12/09 追加(星5は最強格): 反撃で倒れた相手の技はここで止める
         if (e.hp <= 0) break;
       }
     }
     if (e.hp <= 0) break;
-    if (target.hp > 0) {
+    if (target.hp > 0 && !(arenaAoeCoverer && target !== arenaAoeCoverer && arenaAoeCoverer.hp > 0)) {
       const needsHitRoll = !!(skill.bindTarget || skill.atkDebuffMult || skill.defDebuffMult || skill.spdDebuffMult || skill.confuseChance || skill.angerChance || skill.glareChance || skill.poisonChance || skill.burnChance);
       const hitRoll = needsHitRoll
         ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : Math.random() < (skill.hitRate ?? 1))
@@ -4498,6 +4527,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       }
     }
   }
+  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0 && e.hp > 0) {
+    applyDamageToFighter(arenaAoeCoverer, arenaCoverPending, false, skillElement);
+  }
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
@@ -4531,7 +4563,7 @@ window.performArenaEnemyAction = performArenaEnemyAction;
    敵ボスにMPはなく、クールダウンと確率・条件で制御する。
    状態異常・デバフは既存のみ(bind / defDown / やけど)、新機構なし。
    溜め大技は既存 ultimateCharged 経路(performBossUltimate、
-   全体1.3倍＋やけど50%)をそのまま使う。
+   全体2000＋やけど35%)をそのまま使う。
    ========================================================= */
 const DRAGON_BREATH_CHANCE = 0.25;
 const DRAGON_BREATH_CHANCE_AWAKENED = 0.35;
@@ -4602,8 +4634,9 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
 
   // 2026/12/13 追加(ドラゴンのまねる): 味方が直前に使った攻撃とくぎをまねて返す。
   // 記録は既存の lastAllySkill(必殺・復活・ため攻撃は記録されない)。
-  // 威力はまねた技の dmgMult を龍の攻撃力で再現する。かばうは貫通する
-  // (全体技をまねた場合もかばうで集まらない)。クールダウン3ターン・発動40%。
+  // 威力はまねた技の dmgMult を龍の攻撃力で再現する。かばうは通用する
+  // (全体技をまねた場合もかばう役が他の味方の分を集めて受ける)。
+  // クールダウン3ターン・発動40%。
   const mimicRec = (battleState as any)?.lastAllySkill as { skill: any; fighterName: string } | undefined;
   if ((st.mimicCd || 0) <= 0 && mimicRec && mimicRec.skill && mimicRec.skill.role === 'attack'
       && (mimicRec.skill.dmgMult || mimicRec.skill.aoe) && Math.random() < 0.4) {
@@ -4716,10 +4749,23 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     if (!battleState) return true;
     const sweepTargets = alive.filter((t: Fighter) => t.hp > 0).map((t: Fighter) => findModelFor(t)).filter(Boolean);
     if (typeof window.spawnBreathSweepFX === 'function') window.spawnBreathSweepFX(mesh, 'fire', sweepTargets, 220);
+    // 2026/12/14 修正(リリース前点検): 全体技はかばう役が他の味方の分を
+    // 集めて受ける仕様なのに、龍ブレスだけ未配線だった(やけど等の追加効果も
+    // かばう役だけに付く)。ボス必殺・龍のまねると同じ集約にする。
+    const breathCoverer = alive.find((f: Fighter) => ((f as any).coverTurns || 0) > 0 && f.hp > 0) || null;
+    let breathCoverExtra = 0;
+    if (breathCoverer && alive.filter((t: Fighter) => t.hp > 0).length > 1) {
+      log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(breathCoverer.name)} が みんなを かばった！</span>`);
+    }
     for (const t of alive) {
       if (!battleState || e.hp <= 0) break;
       if (t.hp <= 0) continue;
       const dmg = dragonMitigate(t, dragonBaseDamage(e, 0.8));
+      if (breathCoverer && t !== breathCoverer && breathCoverer.hp > 0) {
+        breathCoverExtra += Math.max(1, Math.round(dmg * (((breathCoverer as any).coverMult as number) || 0.7)));
+        await wait(220);
+        continue;
+      }
       t.hp = Math.max(0, t.hp - dmg);
       const tm = findModelFor(t);
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: 'fire', big: true, sourceMesh: mesh });
@@ -4732,6 +4778,16 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
         log(`<span style="color:var(--red);">${escapeHtml(t.name)} は 「やけど」状態になった！</span>`);
       }
       await wait(220);
+    }
+    if (breathCoverer && breathCoverExtra > 0 && breathCoverer.hp > 0) {
+      breathCoverer.hp = Math.max(0, breathCoverer.hp - breathCoverExtra);
+      const cm = findModelFor(breathCoverer);
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: 'fire', big: true, sourceMesh: mesh });
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(breathCoverExtra, true, false, 'ally', false, cm, true, '', breathCoverer.name, breathCoverer.hp <= 0);
+      if (breathCoverer.hp <= 0) {
+        log(`${escapeHtml(breathCoverer.name)} は たおれた！`);
+        if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(cm);
+      }
     }
     updateHpBar();
     await wait(420);
@@ -5946,9 +6002,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   const survivors = (ultCoverer && targets.length > 1)
     ? targets.filter(t => t === ultCoverer && t.hp > 0)
     : targets.filter(t => t.hp > 0);
-  // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
+  // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに35%で判定する(確率標準B)(以前は全員に確定)。
   // 味方の必殺も同じ判定 (battle-commands.ts)。外れた相手には「きかなかった！」を出す。
-  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.5;
+  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.35;
   if (e.type.ultimateEffect === 'debuff') {
     let ultHitCount = 0;
     survivors.forEach(t => {
@@ -6073,10 +6129,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     }
   } else if (e.type.ultimateEffect === 'bind') {
     // 2026/09/08 追加: 根っこに絡めとり、生存者の中から1体をランダムで拘束(次の行動を封じる)
-    // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への60%判定 (以前は確定)。
+    // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への40%判定(確率標準B) (以前は確定)。
     if (survivors.length > 0) {
       const boundTarget = survivors[Math.floor(Math.random() * survivors.length)]!;
-      const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
+      const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.4;
       if (bindHit) {
         boundTarget.bound = true;
         log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)} は 根っこに からみつかれて 動けない！</span>`);

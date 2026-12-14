@@ -325,10 +325,12 @@ check('窯の置物は隠しの固定付与で渡す (宝箱抽選に入れな�
   stage8Src.includes("grantDecorationItem('kilnornament'") && stage8Src.includes('stage8F1KilnOrnament'));
 check('主人公のセリフに一人称 (ぼく/わたし) が無い', !/ぼく|わたし/.test(stage8Src));
 {
-  const tones = [...stage8Src.matchAll(/tone: '(serious|normal|funny)'/g)].map(m => m[1]);
-  check('選択肢は真面目→普通→面白の3トーン順 (2か所)',
-    JSON.stringify(tones) === JSON.stringify(['serious', 'normal', 'funny', 'serious', 'normal', 'funny']),
-    JSON.stringify(tones));
+  // 2026/12/14 全ステージ点検: 「焼き色の棚」「窯の置物」の薄い選択肢は外し、セリフだけ残した
+  check('選択肢: 焼き色の棚・窯の置物の薄い選択肢は外れている(セリフは残る)',
+    !stage8Src.includes("choiceTitle: '焼き色の棚'")
+    && !stage8Src.includes("choiceTitle: '窯の置物のメモ'")
+    && stage8Src.includes('棚にパンが3つ並んでいる。うすい色、きつね色、こんがり色。')
+    && stage8Src.includes('窯の置物を見つけた！ 島に飾れる家具だ。'));
 }
 check('両フロアが辺ベース壁生成と配置台帳を使う',
   (stage8Src.match(/buildMazeWallsFromGrid\(grid, cols, rows/g) || []).length >= 2

@@ -85,8 +85,8 @@ for (const s of [6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
 }
 check(getScale(11).bossHp === 1 && getScale(11).bossAtk === 1,
   'ステージ11ボス(おにぎりロード)の水準は不変');
-check(getScale(12).hp === 2.75 && getScale(12).atk === 1.70,
-  'ステージ12の雑魚はHP×2.75・こうげき×1.70(実機指摘の中心)');
+check(getScale(12).hp === 2.75 && getScale(12).atk === 2.00,
+  'ステージ12の雑魚はHP×2.75・こうげき×2.00(実機指摘の中心)');
 // 2026/12/13 再調整: マロンライダーが簡単すぎるとの実機感想を受け、中盤以降の
 // ボス全体を引き上げた(scripts/sim-enemy-balance.cjs で測定)。
 check(getScale(12).bossHp === 1.40 && getScale(12).bossAtk === 1.55,
@@ -100,9 +100,9 @@ for (const s of [6, 7, 8, 9, 12, 13, 14, 15, 16]) {
 check(getScale(17).bossHp === 1.05 && getScale(17).bossAtk === 1.20,
   'ステージ17ボス(菌王)は小幅な引き上げのみ(弱い編成ではすでに厳しいため)');
 // 2026/12/13 追加指示: ステージ13以降の道中の敵をもっと上げる
-check(getScale(13).hp === 3.10 && getScale(13).atk === 2.00, 'ステージ13の雑魚はHP×3.10・こうげき×2.00');
-check(getScale(16).hp === 3.20 && getScale(16).atk === 2.15, 'ステージ16の雑魚はHP×3.20・こうげき×2.15');
-check(getScale(17).hp === 3.20 && getScale(17).atk === 2.20, 'ステージ17の雑魚はHP×3.20・こうげき×2.20');
+check(getScale(13).hp === 3.10 && getScale(13).atk === 2.35, 'ステージ13の雑魚はHP×3.10・こうげき×2.35');
+check(getScale(16).hp === 3.20 && getScale(16).atk === 2.55, 'ステージ16の雑魚はHP×3.20・こうげき×2.55');
+check(getScale(17).hp === 3.20 && getScale(17).atk === 2.65, 'ステージ17の雑魚はHP×3.20・こうげき×2.65');
 
 console.log('=== scaleEnemyHp ===');
 check(scaleHp(100) === 150, 'stageNoなし: 100→150(従来どおり×1.5)');

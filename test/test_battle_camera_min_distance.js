@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const cameraSrc = fs.readFileSync(path.join(root, 'js/battle-camera.ts'), 'utf8');
+const cameraSrc = fs.readFileSync(path.join(root, 'js/battle-camera.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail = '') {

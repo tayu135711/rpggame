@@ -888,6 +888,13 @@ window.applyNutrientComboEffects = applyNutrientComboEffects;
 async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanced: boolean = false, comboPlan?: any, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const element = NUTRIENT_ALLOUT_ELEMENT[nutrient];
   let target = coopPickTarget(lockedTarget);
+  // 2026/12/14 修正(リリース前点検): 連携攻撃もアリーナ敵のかばうを素通り
+  // していた。開始時に1回だけ対象を寄せ、かばった分は coverMult で軽減する。
+  let coopCovered = false;
+  if (target && typeof window.resolveEnemyCoverTarget === 'function') {
+    const cov = window.resolveEnemyCoverTarget(target);
+    if (cov.target) { target = cov.target; coopCovered = cov.covered; }
+  }
   let tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
   const meshes: (BattleObject3DLike | null)[] = fighters.map((f) => findModelFor(f) || null);
   // 演出に必要なもの(属性・敵・敵のモデル・味方のモデル)が揃っていなければ、いつもの総攻撃にする
@@ -930,6 +937,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   const comboMult = coopEffectiveComboMult(comboPlan, balanced);
   const plan = coopPlanDamage(fighters, target, element, comboMult);
+  if (coopCovered) {
+    const coverMult = ((target as any).coverMult as number) ?? 0.7;
+    plan.rows.forEach((row) => { if (!row.blocked && row.dmg > 0) row.dmg = Math.max(1, Math.round(row.dmg * coverMult)); });
+    if (plan.finisher > 0) plan.finisher = Math.max(1, Math.round(plan.finisher * coverMult));
+  }
   const n = fighters.length;
   let cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
   let cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
@@ -1053,6 +1065,10 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       if (target.hp <= 0) { coopKillingBlowDmg = row.dmg; coopKillingBlowCrit = row.crit; }
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit, tMesh, false, plan.affinity > 1.0 ? 'weak' : '', '', target.hp <= 0);
       shake(0.14);
+      // 2026/12/14 修正(リリース前点検): 連携攻撃にとげ反撃・反撃の構えが
+      // 未配線だった(仕様コメントは連携攻撃でも発動と明記)。1撃ごとに判定する。
+      if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(target, row.fighter);
+      if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(target, row.fighter);
       flashOrange(0.28);
       pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
       // 2026/12/09 修正(音の重なり・横展開): 打撃音は triggerHitReaction(通常)と

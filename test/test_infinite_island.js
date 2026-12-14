@@ -426,7 +426,7 @@ check('階層の勝敗をステージ計測に混ぜない', battleCommands.incl
 check('捕獲ガード (executeCapture)', battleCommands.includes('captureBlocked = captureBlocked || !!(e as any).isInfiniteBoss;'));
 check('捕獲ボタン無効化', battleUi.includes('infiniteBossBattle') && battleUi.includes('btnCapture.disabled'));
 check('逃走不可は isBoss で battleFleeBlocked に入る', battleUi.includes('battleFleeBlocked') && infiniteSrc.includes('isBoss: true') || infiniteSrc.includes('spawnBoss'));
-check('ボス複数回攻撃は後半帯 (3回×60%)', battleUi.includes('isInfiniteBoss) return { count: 3, mult: 0.6 }'));
+check('ボス複数回攻撃は後半帯 (3回×72%)', battleUi.includes('isInfiniteBoss) return { count: 3, mult: 0.72 }'));
 check('全滅で挑戦を終える配線', battleUi.includes('onInfiniteWipe'));
 check('増援も階層の強さへ寄せる', battleScene.includes('infiniteScaleReinforcement'));
 check('島帰還で挑戦中断・感謝シーンの配線', islandStage.includes('onInfiniteRunInterrupted') && islandStage.includes('maybeInfiniteIslandScene'));

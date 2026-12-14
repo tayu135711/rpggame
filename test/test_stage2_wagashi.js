@@ -13,9 +13,9 @@ function check(name, ok, detail) {
 }
 
 const root = path.join(__dirname, '..');
-const stageSrc = fs.readFileSync(path.join(root, 'js', 'maze-stage2.ts'), 'utf8');
-const mazeGenSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8');
-const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
+const stageSrc = fs.readFileSync(path.join(root, 'js', 'maze-stage2.ts'), 'utf8').replace(/\r\n/g, '\n');
+const mazeGenSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
+const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 // ---- 静的な配線チェック ----
 check('generateWagashiMaze がある', /function generateWagashiMaze\(cols: number, rows: number, opts: \{ bridgeShift\?: number; openPond\?: boolean \} = \{\}\): MazeCell\[\]\[\]/.test(stageSrc));

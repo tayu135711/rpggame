@@ -468,14 +468,6 @@ function updateStage8Field(dt: number = 0.016): void {
       window.showDialogueOnce('stage8-f1-bake-shelf', [
         { name: '', text: '棚にパンが3つ並んでいる。うすい色、きつね色、こんがり色。' },
         { name: '', text: '焼き色の順に濃くなっているみたいだ。窯を開ける順番のヒントかも。' },
-        {
-          choiceTitle: '焼き色の棚',
-          choice: [
-            { label: '順番を覚えておこう', tone: 'serious', lines: [{ name: '', text: 'うすい→きつね色→こんがり。忘れないようにしよう。' }] },
-            { label: 'いい匂いだな', tone: 'normal', lines: [{ name: '', text: '焼きたての匂いで おなかが鳴りそうだ。' }] },
-            { label: '全部食べちゃおう', tone: 'funny', lines: [{ name: '', text: '……棚のパンは見本みたいだ。がまん、がまん。' }] },
-          ],
-        },
       ]);
     }
   }
@@ -491,14 +483,6 @@ function updateStage8Field(dt: number = 0.016): void {
         window.showDialogueOnce('stage8-f1-kiln-ornament', [
           { name: '', text: '窯の置物を見つけた！ 島に飾れる家具だ。' },
           { name: '', text: '栄養メモ： パンは炭水化物。体を動かすエネルギーのもとになるよ。' },
-          {
-            choiceTitle: '窯の置物のメモ',
-            choice: [
-              { label: '大切に持ち帰ろう', tone: 'serious', lines: [{ name: '', text: '窯の置物を 大切にしまった。' }] },
-              { label: '島に飾ろう', tone: 'normal', lines: [{ name: '', text: '島にパン屋さんの雰囲気が出そうだ。' }] },
-              { label: '置物でパンを焼こう', tone: 'funny', lines: [{ name: '', text: '……置物では焼けない。たぶん。' }] },
-            ],
-          },
         ]);
       }
     }

@@ -28,7 +28,7 @@ const audioSrc = read('js/audio.ts');
 
 // 1. ボス複数回攻撃(案B)
 check('ボス複数回攻撃の計画関数がある', uiSrc.includes('function bossMultiAttackPlan'));
-check('序盤2回×75%・中盤3回×55%・後半3回×60%・菌王4回×50%', /count: 2, mult: 0\.75/.test(uiSrc) && /count: 3, mult: 0\.55/.test(uiSrc) && /count: 3, mult: 0\.6/.test(uiSrc) && /count: 4, mult: 0\.5/.test(uiSrc));
+check('序盤2回×75%・中盤3回×65%・後半3回×72%・菌王4回×58%', /count: 2, mult: 0\.75/.test(uiSrc) && /count: 3, mult: 0\.65/.test(uiSrc) && /count: 3, mult: 0\.72/.test(uiSrc) && /count: 4, mult: 0\.58/.test(uiSrc));
 check('追撃が行動リストに積まれる', uiSrc.includes('bossMultiAttackPlan(e)') && uiSrc.includes('performBossFollowUp(e, mult)'));
 
 // 2. S11ボス報酬

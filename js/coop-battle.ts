@@ -251,6 +251,8 @@ interface CoopBattleState {
   focusTurnsLeft: number; // 指名の残りターン(切れたら狙い直す)
   minions: Array<{ hp: number; maxHp: number; atk: number; dotTurns?: number; dotPct?: number; dotLabel?: string }>;
   // 2026/12/11 追加(キャラ強さ調整): ボスへのデバフ・継続ダメージ・こんらんと、まねるの記録。
+  bossAtkDebuffMult?: number;
+  bossAtkDebuffTurns?: number;
   bossDefDebuffMult?: number;
   bossDefDebuffTurns?: number;
   bossSpdMult?: number;
@@ -260,6 +262,7 @@ interface CoopBattleState {
   bossDotLabel?: string;
   bossConfuseTurns?: number;
   lastAllySkill?: { skill: any; fighterName: string } | null;
+  lastEnemySkill?: { skill: any; enemyName: string } | null;
   fighters: CoopFighterState[];
   turn: number;
   finished: boolean;
@@ -323,6 +326,8 @@ function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBa
     focusTurnsLeft: 0,
     minions: [],
     fighters: fighters.map((f) => ({ ...f, hp: f.maxHp, mp: f.maxMp, guarding: false, counterStanceTurns: 0, counterUsedThisTurn: false, coverTurns: 0, chargingSkill: null, chargeTarget: undefined, boundTurns: 0, spdBuffTurns: 0, critBuffTurns: 0 })),
+    bossAtkDebuffMult: 1,
+    bossAtkDebuffTurns: 0,
     bossDefDebuffMult: 1,
     bossDefDebuffTurns: 0,
     bossSpdMult: 1,
@@ -596,6 +601,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       m.dotTurns = (m.dotTurns || 0) - 1;
     }
   });
+  if ((state.bossAtkDebuffTurns || 0) > 0) state.bossAtkDebuffTurns = (state.bossAtkDebuffTurns || 0) - 1;
   if ((state.bossDefDebuffTurns || 0) > 0) state.bossDefDebuffTurns = (state.bossDefDebuffTurns || 0) - 1;
   if ((state.bossSpdTurns || 0) > 0) state.bossSpdTurns = (state.bossSpdTurns || 0) - 1;
   if ((state.bossConfuseTurns || 0) > 0) state.bossConfuseTurns = (state.bossConfuseTurns || 0) - 1;
@@ -690,7 +696,11 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
 // 命中判定は呼び出し側で1回だけ行い、ここは当たったときの適用だけを担う。
 function coopApplyBossDebuffs(state: CoopBattleState, skill: any, events: CoopEvent[], actorBase: any): void {
   if (skill.atkDebuffMult) {
-    state.bossAtk = Math.max(1, Math.round(state.bossAtk * skill.atkDebuffMult));
+    // 2026/12/14 修正(リリース前点検): 以前は bossAtk 本体を直接書き換えていたため
+    // 攻撃デバフが永続・累積していた。ぼうぎょ/すばやさダウンと同じく
+    // 倍率+残りターンで持ち、期限が切れたら戻る形にする(重ね掛けは強い方だけ)。
+    const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(state.bossAtkDebuffMult, state.bossAtkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2) : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
+    state.bossAtkDebuffMult = m.mult; state.bossAtkDebuffTurns = m.turns;
     events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} のこうげきりょくが下がった！` });
   }
   if (skill.defDebuffMult) {
@@ -1018,7 +1028,9 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   }
   // シールドが立っている間はボスの攻撃が少し重い(割るのが遅いほど苦しくなる)
   const shieldAtkMult = 1.3 + 0.2 * Math.min(1, Math.max(0, (state.fighters.length - 4) / 4));
-  const bossAtkNow = state.shield > 0 ? Math.round(state.bossAtk * shieldAtkMult) : state.bossAtk;
+  const bossAtkDebuffed = ((state.bossAtkDebuffTurns || 0) > 0 && state.bossAtkDebuffMult)
+    ? Math.max(1, Math.round(state.bossAtk * state.bossAtkDebuffMult)) : state.bossAtk;
+  const bossAtkNow = state.shield > 0 ? Math.round(bossAtkDebuffed * shieldAtkMult) : bossAtkDebuffed;
   // ため→大技(発動だけは召喚より優先する)
   if (def.gimmicks.includes('charge') && state.chargeTurns === 0) {
     state.chargeTurns = -1;
@@ -1396,6 +1408,7 @@ function coopSanitizeStartState(rawState: any, members: string[], format: string
   if (typeof state.shieldRegenCount !== 'number') state.shieldRegenCount = 0;
   if (typeof state.focusTurnsLeft !== 'number') state.focusTurnsLeft = 0;
   if (!Array.isArray(state.retiredOwners)) state.retiredOwners = [];
+  if (typeof state.bossAtkDebuffTurns !== 'number') state.bossAtkDebuffTurns = 0;
   if (typeof state.bossDefDebuffTurns !== 'number') state.bossDefDebuffTurns = 0;
   if (typeof state.bossSpdTurns !== 'number') state.bossSpdTurns = 0;
   if (typeof state.bossDotTurns !== 'number') state.bossDotTurns = 0;
@@ -1668,7 +1681,7 @@ function coopBotDecideCommand(
   // 2026/12/11 追加(キャラ強さ調整): ため中はためた技を返す(ホストが発動に置き換える)。
   // まねるは記録があるときだけ、発酵のめぐみは協力で使えないので候補にしない。
   if (f.chargingSkill) return { action: 'skill', target: f.chargeTarget || 'boss' };
-  const canSkill = !!skill && !skill.nutritionGain && (skill.mimic ? (!!state.lastAllySkill && f.mp >= (state.lastAllySkill.skill.mpCost || 0)) : f.mp >= (skill.mpCost || 0));
+  const canSkill = !!skill && !skill.nutritionGain && (skill.mimic ? (!!state.lastEnemySkill && f.mp >= (state.lastEnemySkill.skill.mpCost || 0)) : f.mp >= (skill.mpCost || 0)); // 2026/12/14 修正: まねるは敵の技をまねる仕様に統一済みのため、ボット判定も lastEnemySkill を見る
   const role = skill ? String(skill.role || 'attack') : '';
   const skillElement = skill ? (skill.effectElement || f.element) : f.element;
   const aliveAllies = state.fighters.map((x, i) => ({ x, i })).filter(({ x }) => coopFighterActive(x));

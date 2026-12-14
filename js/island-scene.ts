@@ -798,7 +798,7 @@ const EXPANSION_E_BAND_PROPS: ExpansionBandProp[] = [
   { kind: 'shell', deg: 145, radius: 15.1 },
   { kind: 'shell', deg: 275, radius: 15.1 },
   { kind: 'starfish', deg: 40, radius: 15.0 },
-  { kind: 'starfish', deg: 340, radius: 15.0 },
+  { kind: 'starfish', deg: 352, radius: 15.0 }, // 2026/12/14: ヤシの木(338°)と近すぎたためずらした
   { kind: 'tidepool', deg: 95, radius: 15.0 },
   { kind: 'tidepool', deg: 240, radius: 15.0 },
   { kind: 'sign', deg: 60, radius: 14.9, text: '南の浜辺' },

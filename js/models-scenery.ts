@@ -564,6 +564,226 @@ function buildAbyssMonumentProp() {
 }
 
 /**
+ * 焼きいも屋台 (2026/12/14 追加・隠し家具)。
+ * ステージ13「焼きいもの香りの回廊」の記憶の扉の金箱の報酬家具。
+ * 小さな屋台と石焼きの釜、焼きいも3本。点光源は付けず自己発光で温かく見せる。
+ */
+function buildYakiimoStallProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xb84a3a, flatShading: true, roughness: 0.9 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6a6a66, flatShading: true, roughness: 0.95 });
+  const imoMat = new THREE.MeshStandardMaterial({ color: 0x9a4a6a, flatShading: true, roughness: 0.6 });
+  const imoInsideMat = new THREE.MeshStandardMaterial({ color: 0xf6c94a, emissive: 0xcc8a2a, emissiveIntensity: 0.35, flatShading: true, roughness: 0.6 });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.6), woodMat);
+  counter.position.y = 0.25;
+  counter.castShadow = true;
+  g.add(counter);
+  for (const dx of [-0.58, 0.58]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), woodMat);
+    post.position.set(dx, 0.9, -0.22);
+    post.castShadow = true;
+    g.add(post);
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.85), clothMat);
+  roof.position.set(0, 1.36, 0);
+  roof.rotation.x = -0.18;
+  roof.castShadow = true;
+  g.add(roof);
+  const curtain = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.28, 0.04), clothMat);
+  curtain.position.set(0, 1.14, 0.36);
+  g.add(curtain);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.3, 10), stoneMat);
+  pot.position.set(-0.32, 0.65, 0.05);
+  pot.castShadow = true;
+  g.add(pot);
+  for (let i = 0; i < 3; i++) {
+    const imo = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), i === 1 ? imoInsideMat : imoMat);
+    imo.position.set(0.18 + i * 0.2, 0.58, 0.12 - (i % 2) * 0.18);
+    imo.scale.set(1.5, 0.8, 0.8);
+    imo.rotation.y = i * 0.5;
+    imo.castShadow = true;
+    g.add(imo);
+  }
+  return g;
+}
+
+/**
+ * かき氷機 (2026/12/14 追加・隠し家具)。
+ * ステージ14「迷宮全体が冷蔵庫」の隠し部屋(クイズ)の報酬家具。
+ * 青い機械と氷の山、シロップのかかったかき氷。
+ */
+function buildKakigoriMachineProp() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3a7ac8, flatShading: true, roughness: 0.5 });
+  const iceMat = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, emissive: 0x9fd4f0, emissiveIntensity: 0.35, flatShading: true, roughness: 0.3 });
+  const syrupMat = new THREE.MeshStandardMaterial({ color: 0xf26a9a, flatShading: true, roughness: 0.45 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0xb8c4cc, flatShading: true, roughness: 0.4 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.6), bodyMat);
+  base.position.y = 0.06;
+  base.castShadow = true;
+  g.add(base);
+  const column = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.75, 0.4), bodyMat);
+  column.position.set(-0.26, 0.5, 0);
+  column.castShadow = true;
+  g.add(column);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.5), bodyMat);
+  head.position.set(0.05, 0.98, 0);
+  head.castShadow = true;
+  g.add(head);
+  const iceBlock = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), iceMat);
+  iceBlock.position.set(0.18, 0.72, 0);
+  iceBlock.castShadow = true;
+  g.add(iceBlock);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 6, 14), metalMat);
+  wheel.position.set(-0.26, 1.28, 0);
+  wheel.castShadow = true;
+  g.add(wheel);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.13, 0.12, 10), metalMat);
+  bowl.position.set(0.2, 0.18, 0.05);
+  bowl.castShadow = true;
+  g.add(bowl);
+  const shaved = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.3, 10), iceMat);
+  shaved.position.set(0.2, 0.38, 0.05);
+  shaved.castShadow = true;
+  g.add(shaved);
+  const syrup = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.2, 10), syrupMat);
+  syrup.position.set(0.2, 0.46, 0.05);
+  g.add(syrup);
+  return g;
+}
+
+/**
+ * 干し柿のれん (2026/12/14 追加・隠し家具)。
+ * ステージ15「干し場の迷宮」の隠し部屋の金箱の報酬家具。
+ * 竹の物干し竿に干し柿が3連で下がる。
+ */
+function buildHoshigakiNorenProp() {
+  const g = new THREE.Group();
+  const bambooMat = new THREE.MeshStandardMaterial({ color: 0xc8a86a, flatShading: true, roughness: 0.8 });
+  const kakiMat = new THREE.MeshStandardMaterial({ color: 0xe07a2a, flatShading: true, roughness: 0.55 });
+  const kakiDarkMat = new THREE.MeshStandardMaterial({ color: 0xb85a1e, flatShading: true, roughness: 0.6 });
+  const stringMat = new THREE.MeshStandardMaterial({ color: 0x8a7a5a, flatShading: true, roughness: 0.9 });
+  for (const dx of [-0.62, 0.62]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 6), bambooMat);
+    post.position.set(dx, 0.675, 0);
+    post.castShadow = true;
+    g.add(post);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.3), bambooMat);
+    foot.position.set(dx, 0.035, 0);
+    foot.castShadow = true;
+    g.add(foot);
+  }
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.45, 6), bambooMat);
+  rod.position.y = 1.32;
+  rod.rotation.z = Math.PI / 2;
+  rod.castShadow = true;
+  g.add(rod);
+  for (let col = 0; col < 4; col++) {
+    const x = -0.45 + col * 0.3;
+    const str = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.85, 4), stringMat);
+    str.position.set(x, 0.9, 0);
+    g.add(str);
+    for (let row = 0; row < 3; row++) {
+      const kaki = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), (col + row) % 2 ? kakiDarkMat : kakiMat);
+      kaki.position.set(x, 1.18 - row * 0.27, 0);
+      kaki.scale.set(0.9, 1.1, 0.9);
+      kaki.castShadow = true;
+      g.add(kaki);
+    }
+  }
+  return g;
+}
+
+/**
+ * 飴の糸のトロッコ (2026/12/14 追加・隠し家具)。
+ * ステージ16「龍のひげ飴の糸の谷」の隠し部屋(レア敵)の報酬家具。
+ * 飴細工の荷車に水飴ときな粉の山、短い飴の線路つき。
+ */
+function buildAmeitoTrolleyProp() {
+  const g = new THREE.Group();
+  const candyMat = new THREE.MeshStandardMaterial({ color: 0xd84a3a, flatShading: true, roughness: 0.4 });
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xfff3e0, emissive: 0xf0d8a8, emissiveIntensity: 0.25, flatShading: true, roughness: 0.7 });
+  const kinakoMat = new THREE.MeshStandardMaterial({ color: 0xe8c88a, flatShading: true, roughness: 0.9 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  for (const dz of [-0.22, 0.22]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.07), candyMat);
+    rail.position.set(0, 0.1, dz);
+    rail.castShadow = true;
+    g.add(rail);
+  }
+  for (let i = 0; i < 5; i++) {
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.62), woodMat);
+    tie.position.set(-0.6 + i * 0.3, 0.045, 0);
+    g.add(tie);
+  }
+  const cart = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.42, 0.58), candyMat);
+  cart.position.y = 0.48;
+  cart.castShadow = true;
+  g.add(cart);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 0.68), threadMat);
+  rim.position.y = 0.72;
+  rim.castShadow = true;
+  g.add(rim);
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), kinakoMat);
+  mound.position.y = 0.78;
+  mound.scale.set(1.25, 0.55, 0.85);
+  mound.castShadow = true;
+  g.add(mound);
+  for (const dx of [-0.3, 0.3]) {
+    for (const dz of [-0.24, 0.24]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 10), woodMat);
+      wheel.position.set(dx, 0.16, dz);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.castShadow = true;
+      g.add(wheel);
+    }
+  }
+  return g;
+}
+
+/**
+ * 発酵の甕 (2026/12/14 追加・隠し家具)。
+ * ステージ17「発酵の参道」の隠し部屋の金箱の報酬家具。
+ * 大きな甕と木の蓋、泡立つ発酵の表面。
+ */
+function buildHakkouKameProp() {
+  const g = new THREE.Group();
+  const clayMat = new THREE.MeshStandardMaterial({ color: 0x7a4a2e, flatShading: true, roughness: 0.75 });
+  const clayDarkMat = new THREE.MeshStandardMaterial({ color: 0x5a3620, flatShading: true, roughness: 0.8 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xc8a86a, flatShading: true, roughness: 0.85 });
+  const bubbleMat = new THREE.MeshStandardMaterial({ color: 0xf6e3b0, emissive: 0xd8a83a, emissiveIntensity: 0.4, flatShading: true, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 10), clayMat);
+  body.position.y = 0.45;
+  body.scale.set(1, 0.92, 1);
+  body.castShadow = true;
+  g.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.22, 12), clayDarkMat);
+  neck.position.y = 0.88;
+  neck.castShadow = true;
+  g.add(neck);
+  const surface = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 12), bubbleMat);
+  surface.position.y = 0.97;
+  g.add(surface);
+  for (let i = 0; i < 5; i++) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.05 + (i % 3) * 0.02, 7, 7), bubbleMat);
+    const a = i * 1.7;
+    bubble.position.set(Math.cos(a) * 0.15, 1.02, Math.sin(a) * 0.15);
+    g.add(bubble);
+  }
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 12), woodMat);
+  lid.position.set(0.42, 0.1, 0.3);
+  lid.rotation.z = 0.5;
+  lid.castShadow = true;
+  g.add(lid);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.035, 6, 18), clayDarkMat);
+  band.position.y = 0.5;
+  band.rotation.x = Math.PI / 2;
+  g.add(band);
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */

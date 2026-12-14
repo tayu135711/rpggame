@@ -72,6 +72,10 @@ const stage16SmoothPathPoints = loadActualFunction('js/maze-stage14-16.ts', 'sta
 const stage16SmoothAngle = loadActualFunction('js/maze-stage14-16.ts', 'stage16SmoothAngle').invoke;
 const stage16SmoothSpeed = loadActualFunction('js/maze-stage14-16.ts', 'stage16SmoothSpeed').invoke;
 const stage16WalkAllowed = loadActualFunction('js/maze-stage14-16.ts', 'stage16WalkAllowed').invoke;
+const stage16CurveSpeedLimit = loadActualFunction('js/maze-stage14-16.ts', 'stage16CurveSpeedLimit').invoke;
+const stage16JunctionSpeedLimit = loadActualFunction('js/maze-stage14-16.ts', 'stage16JunctionSpeedLimit').invoke;
+const stage16TurnBlendFactor = loadActualFunction('js/maze-stage14-16.ts', 'stage16TurnBlendFactor').invoke;
+const stage16ResampleSmoothPoints = loadActualFunction('js/maze-stage14-16.ts', 'stage16ResampleSmoothPoints').invoke;
 
 // ---- 温度帯と速度 ----
 check('温度帯: 入口側は日向、進むと日陰と交互に変わる',
@@ -229,7 +233,7 @@ check('操作: ブレーキ長押しで途中停車し、↑再発車・↓逆�
   && trolleySrc.includes('線路の途中で停まった'));
 check('詰み回避: ホームへ近づくと残り距離に合わせて減速して停まる(降り損ねなし)',
   trolleySrc.includes('approachingStation')
-  && trolleySrc.includes('Math.max(0.9, remain * 0.55)'));
+  && trolleySrc.includes('Math.max(0.45, remain * 0.65)'));
 check('詰み回避: 台が無いホームでは余り台が戻ってくる',
   trolleySrc.includes('トロッコが ホームへ戻ってきた'));
 check('仲間: 荷台に一緒に乗る(後ろへ並べる)',
@@ -307,6 +311,64 @@ check('他ステージ不変: イベントは従来の隠し箱と配置のま�
   check('移動はトロッコだけ: 範囲外にいる場合は戻れる(詰み防止)',
     stage16WalkAllowed(zones, 14, 0, 15, 0) === true
     && stage16WalkAllowed([], 100, 100, 0, 0) === true);
+  // ---- カクカク再指摘(2026/12/14): 実測で見つけた跳ねの数値ピン ----
+  // 経路: Chaikin4回+等間隔取り直しで、頂点ごとの向き変化が小さい
+  const curve = stage16ResampleSmoothPoints(stage16SmoothPathPoints(corner, 4), 0.25, 8);
+  let maxTurn2 = 0;
+  let maxSeg = 0;
+  for (let i = 1; i < curve.length; i++) {
+    maxSeg = Math.max(maxSeg, Math.hypot(curve[i].x - curve[i - 1].x, curve[i].z - curve[i - 1].z));
+    if (i < curve.length - 1) {
+      const a1 = Math.atan2(curve[i].x - curve[i - 1].x, curve[i].z - curve[i - 1].z);
+      const a2 = Math.atan2(curve[i + 1].x - curve[i].x, curve[i + 1].z - curve[i].z);
+      let d = Math.abs(a2 - a1);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      maxTurn2 = Math.max(maxTurn2, d);
+    }
+  }
+  check('カクカク再指摘: 等間隔+平滑化で頂点の向き変化が小さい',
+    maxTurn2 < 0.16 && maxSeg < 0.45,
+    `maxTurn=${maxTurn2.toFixed(3)} maxSeg=${maxSeg.toFixed(3)} points=${curve.length}`);
+  check('カクカク再指摘: 平滑化しても両端は残り、角の内側に収まる',
+    curve[0].x === 0 && curve[0].z === 0
+    && curve[curve.length - 1].x === 10 && curve[curve.length - 1].z === 10
+    && curve.every(p => p.x <= 10.01 && p.z >= -0.01));
+  // カーブ上限: 段階切り替えではなく連続に下がる
+  let curveContinuous = true;
+  let prevLimit = stage16CurveSpeedLimit(1);
+  for (let theta = 0.01; theta <= Math.PI; theta += 0.01) {
+    const limit = stage16CurveSpeedLimit(Math.cos(theta));
+    if (Math.abs(limit - prevLimit) > 0.1 || limit > prevLimit + 1e-9) curveContinuous = false;
+    prevLimit = limit;
+  }
+  check('カクカク再指摘: カーブの速度上限が連続に下がる(直線9.5・きついカーブ4.4)',
+    curveContinuous
+    && stage16CurveSpeedLimit(1) === 9.5
+    && Math.abs(stage16CurveSpeedLimit(0) - 4.4) < 0.6
+    && stage16CurveSpeedLimit(-1) === 4.4);
+  // 分岐: 直進は落とさず、曲がるほど・近づくほど落とす
+  check('カクカク再指摘: 分岐は直進なら減速せず、曲がると近づくにつれて落とす',
+    stage16JunctionSpeedLimit(0, 2) === 9.5
+    && stage16JunctionSpeedLimit(Math.PI / 2, 20) === 9.5
+    && stage16JunctionSpeedLimit(Math.PI / 2, 4) < 6.2
+    && stage16JunctionSpeedLimit(Math.PI, 4) === 4.2
+    && stage16JunctionSpeedLimit(Math.PI / 2, 8) > stage16JunctionSpeedLimit(Math.PI / 2, 4));
+  // 分岐通過の表示混ぜ: 始めと終わりで速度が跳ねない形(smoothstep)
+  check('カクカク再指摘: 分岐の表示混ぜは両端でなめらか',
+    stage16TurnBlendFactor(0) === 0
+    && stage16TurnBlendFactor(2.4) === 1
+    && stage16TurnBlendFactor(10) === 1
+    && Math.abs(stage16TurnBlendFactor(1.2) - 0.5) < 1e-9
+    && stage16TurnBlendFactor(0.12) < 0.02);
+  check('カクカク再指摘: 本線全体を平滑化して辺に分ける(分岐で曲がりが集中しない)',
+    stage16Src.includes('本線全体を一度に平滑化してからノード位置で辺に分ける')
+    && stage16Src.includes('stage16ResampleSmoothPoints(stage16SmoothPathPoints(rawPoints, 4), 0.25, 8)'));
+  check('カクカク再指摘: 仲間は分岐直後に前の辺を追う(全員が固まらない)',
+    stage16Src.includes('仲間はまだ前の辺の上を追う'));
+  check('カクカク再指摘: 途中停車は速度0まで落とし切ってから停まる',
+    stage16Src.includes('長押しが続いたら目標を0にして'));
+  check('カクカク再指摘: カメラは乗車中だけ速度つきバネで追従する',
+    mainSrc.includes('_camSmoothPos') && mainSrc.includes('速度つきのバネで追従'));
 }
 check('移動はトロッコだけ: 歩いて渡る糸の近道は廃止された',
   !stage16Src.includes('buildStage16ThreadBridge')

@@ -108,6 +108,24 @@ console.log('clampMazeCameraTarget(カメラ反転防止):');
     }
   }
   check('全域スイープでカメラが北へ回らない', sweepOk, `最小z差=${worst.toFixed(2)}`);
+
+  // 2026/12/14 修正(カクカク再指摘): 南端の境界でカメラの高さが
+  // 一気に跳ね上がらない(以前は最小距離の条件に入った瞬間に
+  // 補い分が全部入り、1フレームで約6.8跳んでいた)。
+  const offTrolley = { x: 0, z: 7 * 1.28 }; // トロッコ乗車中の引き
+  let prevCam = null;
+  let maxCamJump = 0;
+  for (let pz3 = 10; pz3 <= halfZ + 0.4; pz3 += 0.05) {
+    const rr = clamp(
+      { x: 0, y: 9 * 1.28, z: pz3 + offTrolley.z }, { x: 0, z: pz3 }, offTrolley, halfX, halfZ);
+    if (prevCam) {
+      maxCamJump = Math.max(maxCamJump,
+        Math.hypot(rr.x - prevCam.x, rr.y - prevCam.y, rr.z - prevCam.z));
+    }
+    prevCam = rr;
+  }
+  check('南端の境界でカメラが跳ねない(高さの補いは少しずつ入る)',
+    maxCamJump < 0.12, `最大の跳び=${maxCamJump.toFixed(3)}`);
 }
 
 // ---------- shovePlayerOutOfMovingWall ----------

@@ -181,6 +181,15 @@ check('開けた地形ではレーンが2本見つかる', runs.length === 2, JS
 const allCells = runs.flatMap(r => r.cells);
 check('2本のレーンはセルが重ならない', new Set(allCells).size === allCells.length, JSON.stringify(allCells));
 check('レーンは2セル以上のまっすぐな通路', runs.every(r => r.n >= 2));
+const reservedRuns = ev(`(() => {
+const grid = [];
+for (let r = 0; r < 6; r++) { const row = []; for (let c = 0; c < 6; c++) row.push({ walls: { N: false, S: false, E: false, W: false}}); grid.push(row);}
+return findWarehouse102BeltRuns(grid, 6, 6, new Set(['0,0','0,1','0,2','0,3','0,4','0,5','1,0','2,0','3,0','4,0','5,0']))
+  .map(run => run.cells.map(cell => cell.r + ',' + cell.c));
+})()`);
+check('予約セル(敵・入口など)を通るレーンは選ばれない',
+reservedRuns.length === 2 && reservedRuns.flat().every(cell => !cell.startsWith('0,') && !cell.endsWith(',0')),
+JSON.stringify(reservedRuns));
 const lane = [{ x: 0, z: 0, dx: 1, dz: 0, halfLen: 10, halfWid: 1.7}];
 check('帯の中では流れ方向へ2.4で運ばれる',
 ev(`JSON.stringify(calculateLateStageEventDrift(102, 5, 1.5, 0, ${JSON.stringify(lane)}))`) === '{"dx":2.4,"dz":0}');
@@ -213,6 +222,11 @@ ev(`String(warehouse102Belts.length)`));
 check('ドリフトゾーンは全てレーン(帯)になっている',
 ev(`lateStageDriftZones.length === warehouse102Belts.length && lateStageDriftZones.every(z => typeof z.halfLen === 'number')`));
 check('開始ベルが置かれている', ev(`warehouse102BellInteract!== null && lateStageInteractables.includes(warehouse102BellInteract)`));
+check('ベルト帯に敵が重なっていない', ev(`warehouse102Belts.every(b => enemies.every(e => {
+const along = (e.mesh.position.x - b.cx) * b.dx + (e.mesh.position.z - b.cz) * b.dz;
+const across = Math.abs((e.mesh.position.x - b.cx) * -b.dz + (e.mesh.position.z - b.cz) * b.dx);
+return Math.abs(along) > b.halfLen || across > 1.7;
+}))`), ev(`JSON.stringify({ belts: warehouse102Belts.map(b => ({ cx: b.cx, cz: b.cz, halfLen: b.halfLen })), enemies: enemies.map(e => ({ name: e.type.name, x: e.mesh.position.x, z: e.mesh.position.z })) })`));
 check('荷物はまだ流れていない(ラッシュ前)', ev(`warehouse102CargoList.length === 0 && warehouse102Rush.state === 'idle'`),
 ev(`JSON.stringify({ n: warehouse102CargoList.length, s: warehouse102Rush.state})`));
 check('ガイドは1行でベルを案内する',

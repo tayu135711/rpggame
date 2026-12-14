@@ -787,7 +787,7 @@ function buildPhaseCLandmarksIfNeeded(radius: number): void {
  */
 interface ExpansionBandProp { kind: string; deg: number; radius: number; text?: string; }
 const EXPANSION_E_BAND_PROPS: ExpansionBandProp[] = [
-  { kind: 'palm', deg: 338, radius: 15.1 }, // 2026/12/14: ありがとうひろばの看板と重ならない位置へ
+  { kind: 'palm', deg: 330, radius: 15.1 }, // 2026/12/14: ありがとうひろばの看板とヒトデ(340度)と重ならない位置へ
   { kind: 'palm', deg: 120, radius: 15.1 },
   { kind: 'palm', deg: 230, radius: 15.1 },
   { kind: 'rock', deg: 50, radius: 15.2 },

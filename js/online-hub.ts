@@ -460,7 +460,11 @@ list.append(card);
 }
 onlineUpdateBadges(
 await onlineHasUnreadAnnouncements(),
-items.some((item: any) => !item.claimed && item.expired !== true),
+// 2026/12/14 修正(リリース前点検): カードの期限切れ表示(期限日基準)と
+// バッジ判定(expired フラグだけ)が食い違い、受け取れないのにバッジが
+// 残ることがあった。表示と同じ基準で未受取を数える。
+items.some((item: any) => !item.claimed && item.expired !== true
+&& !(item.expiresAt && new Date(String(item.expiresAt)).getTime() <= Date.now())),
 );
 }
 
@@ -929,6 +933,23 @@ if (!Array.isArray(data.party)) data.party = [];
 if (!Array.isArray(data.box)) data.box = [];
 const trainerLevel = (data.trainer && typeof data.trainer.level === 'number') ? data.trainer.level : 1;
 const maxParty = (typeof (window as any).MAX_PARTY === 'number') ? (window as any).MAX_PARTY : 3;
+// 2026/12/14 修正(リリース前点検): キャラ生成(calcRecruitStats/calcMaxMp)は
+// メモリ側の図鑑・家具ボーナスを読むが、タイトル画面ではセーブ未読み込みで
+// 初期値(0)のため、その個体だけボーナス無しで生まれ恒久に弱くなっていた。
+// 生成の間だけセーブ側のボーナス値へ差し替え、終わったら元へ戻す
+// (進化時の+30%もゲーム開始後経路と同じ土台で計算される)。
+const bonusNum = (v: any): number => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, v) : 0;
+const prevDexHpBonus = (typeof dexHpBonus === 'number') ? dexHpBonus : 0;
+const prevDexAtkBonus = (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0;
+const decoWindow = window as any;
+const prevDeco = (typeof decoWindow.getDecorationBonusApplied === 'function')
+? decoWindow.getDecorationBonusApplied() : { hp: 0, atk: 0, mp: 0 };
+try {
+if (typeof dexHpBonus !== 'undefined') dexHpBonus = bonusNum(data.dexHpBonus);
+if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = bonusNum(data.dexAtkBonus);
+if (typeof decoWindow.setDecorationBonusApplied === 'function') {
+decoWindow.setDecorationBonusApplied(bonusNum(data.decoHpBonusApplied), bonusNum(data.decoAtkBonusApplied), bonusNum(data.decoMpBonusApplied));
+}
 for (const entry of plan.characters) {
 const type = onlinePresentSpeciesType(entry.speciesIdx);
 if (!type) return fail;
@@ -941,11 +962,24 @@ if (!Array.isArray(data.caughtMonsters)) data.caughtMonsters = [];
 if (!data.caughtMonsters.includes(type.name)) data.caughtMonsters.push(type.name);
 if (!Array.isArray(data.discoveredMonsters)) data.discoveredMonsters = [];
 if (!data.discoveredMonsters.includes(type.name)) data.discoveredMonsters.push(type.name);
+// 2026/12/14 修正(同上): ゲーム開始後経路(markMonsterCaught/recordLoreMaxLevel)と
+// 同じく、捕獲回数と図鑑設定の最高レベルもセーブ側へ記録する
+if (!data.caughtCounts || typeof data.caughtCounts !== 'object' || Array.isArray(data.caughtCounts)) data.caughtCounts = {};
+data.caughtCounts[type.name] = bonusNum(data.caughtCounts[type.name]) + 1;
+if (!data.loreMaxLevels || typeof data.loreMaxLevels !== 'object' || Array.isArray(data.loreMaxLevels)) data.loreMaxLevels = {};
+data.loreMaxLevels[type.name] = Math.max(bonusNum(data.loreMaxLevels[type.name]), fighter.level || 1);
 if (fighter.evolved) {
 if (!Array.isArray(data.seenEvolvedMonsters)) data.seenEvolvedMonsters = [];
 if (!data.seenEvolvedMonsters.includes(type.name)) data.seenEvolvedMonsters.push(type.name);
 }
 parts.push(`${fighter.name} Lv.${fighter.level} が仲間になりました`);
+}
+} finally {
+if (typeof dexHpBonus !== 'undefined') dexHpBonus = prevDexHpBonus;
+if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = prevDexAtkBonus;
+if (typeof decoWindow.setDecorationBonusApplied === 'function') {
+decoWindow.setDecorationBonusApplied(prevDeco.hp || 0, prevDeco.atk || 0, prevDeco.mp || 0);
+}
 }
 }
 if (convertCoins > 0) {

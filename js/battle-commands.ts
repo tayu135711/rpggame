@@ -3687,8 +3687,13 @@ let pendingBattleDrops: string[] = [];
 window.pendingBattleDrops = pendingBattleDrops;
 
 /** 2026/12/09 追加(戦闘リタイア): リタイア時は戦闘中の捕獲を報酬にしないため保留を捨てる */
-function discardPendingRecruits(): void {
+function discardPendingRecruits(skipSave?: boolean): void {
+  const hadPending = pendingRecruits.length > 0;
   pendingRecruits = [];
+  // 2026/12/14 修正(リリース前点検): 保留個体はセーブにも控えるようになったため、
+  // 捨てた分が次回読み込みで復活しないよう保存して控えを消す。
+  // 読み込み・新規開始時の片付け(skipSave)では保存しない(セーブを上書きしないため)。
+  if (hadPending && !skipSave && typeof window.saveGame === 'function') window.saveGame(false);
 }
 window.discardPendingRecruits = discardPendingRecruits;
 

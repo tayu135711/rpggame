@@ -4,7 +4,7 @@
  *
  * ユーザー指示: ボスの攻撃をもっと上げる(HP500で200ぐらい削れる水準)、
  * ボスの技モーションに溜めを作る、終盤のボスはデバフ無効。
- *  - 必殺倍率は帯別(序盤1.3・中盤1.8・終盤2.2)、S11おにぎりロードは不変
+ *  - 必殺倍率は帯別(序盤1.3・中盤1.8・終盤2.35)、S11おにぎりロードは不変
  *  - bossAtk は中盤以降だけ小幅に上げる(序盤・S11は不変)
  *  - ステージ12以降のメインステージボスは能力低下と阻害が効かない
  *    (協力・アリーナ・ボスラッシュ等は対象外、表示は「デバフ無効」バッジ)
@@ -58,20 +58,24 @@ const { ENEMY_STAGE_SCALE, bossUltimateDmgMultForStage, isDebuffImmuneBoss, HIDD
 check(bossUltimateDmgMultForStage(1) === 1.3 && bossUltimateDmgMultForStage(5) === 1.3, '序盤(S1〜5)の必殺倍率は従来1.3');
 check(bossUltimateDmgMultForStage(6) === 1.8 && bossUltimateDmgMultForStage(9) === 1.8, '中盤(S6〜9)の必殺倍率は1.8');
 check(bossUltimateDmgMultForStage(11) === 1.3, 'S11おにぎりロードの必殺倍率は従来1.3(水準不変)');
-check(bossUltimateDmgMultForStage(12) === 2.2 && bossUltimateDmgMultForStage(17) === 2.2, '終盤(S12〜17)の必殺倍率は2.2');
+check(bossUltimateDmgMultForStage(12) === 2.35 && bossUltimateDmgMultForStage(17) === 2.35, '終盤(S12〜17)の必殺倍率は2.35(2026/12/14 終盤ボス威力引き上げ)');
 check(bossUltimateDmgMultForStage(101) === 1.3 && bossUltimateDmgMultForStage(null) === 1.3, 'イベント・メイン外は従来1.3');
 
 // S12マロンライダーの必殺がHP500で200前後になること(素の必殺・第2形態)
 const marronAtk = 36; // models-enemy-types.ts の atk
 // 出現時にatk×1.6された値が e.type.atk になる
 const ultBase = marronAtk * 1.6 * 0.75 * ENEMY_STAGE_SCALE[12].bossAtk * bossUltimateDmgMultForStage(12);
-check(ultBase > 140 && ultBase < 170, `S12必殺の素ダメージが約150(計算値${ultBase.toFixed(0)}、変更前約84)`);
-check(ultBase * 1.25 > 175, `S12第2形態の必殺は約185・会心で200超(計算値${(ultBase * 1.25).toFixed(0)})`);
+check(ultBase > 155 && ultBase < 175, `S12必殺の素ダメージが約162(計算値${ultBase.toFixed(0)}、変更前約147)`);
+check(ultBase * 1.25 > 195, `S12第2形態の必殺は約203(計算値${(ultBase * 1.25).toFixed(0)})`);
 
 // bossAtk の引き上げ範囲
 check(ENEMY_STAGE_SCALE[11].bossAtk === 1.0, 'S11ボスのbossAtkは不変');
-check(ENEMY_STAGE_SCALE[12].bossAtk === 1.55 && ENEMY_STAGE_SCALE[13].bossAtk === 1.60
-  && ENEMY_STAGE_SCALE[17].bossAtk === 1.20, '終盤ボスのbossAtkが引き上げ済み');
+check(ENEMY_STAGE_SCALE[12].bossAtk === 1.60 && ENEMY_STAGE_SCALE[13].bossAtk === 2.00
+  && ENEMY_STAGE_SCALE[14].bossAtk === 1.94 && ENEMY_STAGE_SCALE[15].bossAtk === 1.86
+  && ENEMY_STAGE_SCALE[16].bossAtk === 1.94 && ENEMY_STAGE_SCALE[17].bossAtk === 1.26,
+  '終盤ボス(S12〜17)のbossAtkが回復必須水準へ引き上げ済み(2026/12/14)');
+check(ENEMY_STAGE_SCALE[6].bossAtk === 1.35 && ENEMY_STAGE_SCALE[9].bossAtk === 1.50,
+  '中盤ボス(S6〜9)のbossAtkは不変');
 check(!ENEMY_STAGE_SCALE[1] && !ENEMY_STAGE_SCALE[5], '序盤(S1〜5)は倍率表に無く従来どおり');
 
 // デバフ無効の判定

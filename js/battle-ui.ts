@@ -5845,7 +5845,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // ultimateMult(冷凍庫の番人=2.0)が未配線だったため総倍率として使う。
     if (canUseBossUltimate(e)) {
       // 2026/12/13 変更(ボス攻撃力引き上げ): 必殺倍率はステージ帯で分ける
-      // (config.ts の bossUltimateDmgMultForStage。中盤1.8・終盤2.2・序盤と
+      // (config.ts の bossUltimateDmgMultForStage。中盤1.8・終盤2.35・序盤と
       // おにぎりロードは従来1.3)。種族ごとの ultimateMult は従来どおり優先。
       const ultDmgMult = (typeof (e.type as any).ultimateMult === 'number')
         ? (e.type as any).ultimateMult

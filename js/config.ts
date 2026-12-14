@@ -1846,6 +1846,17 @@ const ENEMY_ATK_MULT = 0.75;
  * S14〜16 1.50→1.55、S17 1.10→1.20)、必殺倍率は下の
  * bossUltimateDmgMultForStage で帯ごとに上げる。序盤(S1〜5)と
  * S11おにぎりロードは不変。測定は scripts/sim-enemy-balance.cjs。
+ * 2026/12/14 追加(終盤ボス威力引き上げ): ユーザー要望「ステージ12からの
+ * ボスの威力を、回復しないと追い付けないレベルに」で、S12〜17の
+ * bossAtk をさらに上げた(S12 1.55→1.60、S13 1.60→2.00、S14 1.55→1.94、
+ * S15 1.55→1.86、S16 1.55→1.94、S17 1.20→1.26)。S12・S17は変更前から
+ * 回復なし条件(対処あり・回復とくぎ/きずぐすりなし)の中間編成勝率が
+ * 8%/6%と回復必須だったため小幅にし、回復なしでも91%/72%/48%/91%勝てていた
+ * S13〜16を中心に上げた。必殺倍率も終盤2.2→2.35(下記)。シミュレーション
+ * (中間編成・推奨Lv・対処あり、回復あり/なし): S12 78%/9%(推奨Lv65)、
+ * S13 100%/59%(推奨Lv66)、S14 99%/39%、S15 95%/26%、S16 100%/47%、
+ * S17 96%/3%で、回復なしでは大きく落ち、回復を挟めば勝てる水準。序盤・中盤・S11と
+ * 裏ボス(全体2000・かばう必須)は不変。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
@@ -1853,12 +1864,12 @@ const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: numbe
   8:  { hp: 1.60, atk: 1.55, bossHp: 1.30, bossAtk: 1.40 },
   9:  { hp: 2.10, atk: 1.75, bossHp: 1.40, bossAtk: 1.50 },
   11: { hp: 2.50, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
-  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 1.60 },
-  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.55 },
-  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.55 },
-  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.55 },
-  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
+  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.60 },
+  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 2.00 },
+  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.94 },
+  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.86 },
+  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.94 },
+  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.26 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -1908,14 +1919,16 @@ const BOSS_ULTIMATE_DMG_MULT = 1.3;
  * 「HP500で200ぐらい削れる攻撃の水準」に合わせ、中盤(S6〜9)は1.8、
  * 終盤(S12〜17)は2.2にする(bossAtk引き上げと合わせて必殺は従来の約1.7倍、
  * S12で素の必殺平均約180・第2形態約230・ぼうぎょで約90〜115)。
- * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。序盤(S1〜5)・S11
+ * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。
+ * 2026/12/14 終盤ボス威力引き上げで終盤だけ2.2→2.35にした(bossAtk引き上げと
+ * 合わせ、S12素の必殺は約162・第2形態約203)。序盤(S1〜5)・S11
  * おにぎりロード(専用 ultimateDmgMult 1.7 との積2.21を維持)・
  * イベント/試練/ボスラッシュ等のメイン外は従来どおり1.3。
  * 種族ごとの ultimateMult(冷凍庫の番人2.0等)は従来どおり総倍率として優先する。
  */
 function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number {
   if (typeof stageNo !== 'number') return BOSS_ULTIMATE_DMG_MULT;
-  if (stageNo >= 12 && stageNo <= 17) return 2.2;
+  if (stageNo >= 12 && stageNo <= 17) return 2.35;
   if (stageNo >= 6 && stageNo <= 9) return 1.8;
   return BOSS_ULTIMATE_DMG_MULT;
 }
@@ -3152,8 +3165,8 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
   // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
   // シミュレーション(scripts/sim-boss-phase2.mjs)でLv60・準備あり・星3装備中心の勝率約6割。
-  12: 63, // 2026/12/13 ボス攻撃力引き上げ(必殺約1.7倍)に合わせ60→63
-  13: 64, // 同上。式61では必殺172前後で通常編成が厳しいため64
+  12: 65, // 2026/12/13 ボス攻撃力引き上げで60→63、2026/12/14 終盤ボス威力引き上げで63→65
+  13: 66, // 同上。2026/12/14 終盤ボス威力引き上げ(bossAtk 1.60→2.00)に合わせ64→66
   // 2026/12/10 変更: 菌王の覚醒復活が50%→100%になったため87→90。
   // 旧87は「主人公90・5回目に勝利」の実測を少し割り引いた値だったが、復活100%では
   // シミュレーションでLv90・準備ありの勝率67%、Lv87では41%のため、表示を90に合わせる。

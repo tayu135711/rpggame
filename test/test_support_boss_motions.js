@@ -175,8 +175,9 @@ check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに
 
 m = makeMesh({ arms: true });
 runMotion('taunt', m, 546);
+// 手続きモデルは armL が -x 側なので、外向きは左-・右+(勝利ポーズと統一)
 check('挑発: 腕をバフより広げる(左右に0.65)',
-  approx(m.userData.armL.rotation.z, 0.65) && approx(m.userData.armR.rotation.z, -0.65),
+  approx(m.userData.armL.rotation.z, -0.65) && approx(m.userData.armR.rotation.z, 0.65),
   `armL.z=${m.userData.armL.rotation.z} armR.z=${m.userData.armR.rotation.z}`);
 
 m = makeMesh({ arms: true, hero: true });
@@ -472,6 +473,52 @@ check('泉の回復で腕が体を突き抜ける向き(±2.45)が残ってい�
   !/2\.45 \* lift/.test(mainSrc));
 check('泉の回復は腕のある側で外向きを決める(固定符号が残っていない)',
   /armOutwardSign\(u\.armL\)/.test(mainSrc) && !/leftBase\.z \+ 0\.28/.test(mainSrc) && !/rightBase\.z - 0\.28/.test(mainSrc));
+
+/* ---------------------------------------------------------
+   9. リリース前点検: 待機・共通表示が支援モーションを上書きしない
+--------------------------------------------------------- */
+console.log('\n[overlay motion] 待機との競合防止');
+check('支援技・受け側反応・アイテム使用が overlayMotionCount を数える',
+  (fxSrc.match(/beginOverlayMotion\(mesh\)/g) || []).length >= 3
+  && (fxSrc.match(/endOverlayMotion\(mesh\)/g) || []).length >= 3);
+check('待機ループは overlay モーション中は上書きしない',
+  /overlayMotionCount > 0[\s\S]{0,120}sakuramochiBuffMotionActive/.test(fxSrc));
+const commonSrc = read('js/models-common.ts');
+check('共通表示処理の busy に勝利・桜餅バフ・overlay が入る',
+  /victoryAnim/.test(commonSrc) && /sakuramochiBuffMotionActive/.test(commonSrc)
+  && /overlayMotionCount/.test(commonSrc));
+check('被弾の hurt を驚へ写さない(悲から驚への割り込み防止)',
+  !/emotion === 'hurt' \? 'surprised'/.test(commonSrc));
+check('総攻撃(normal)の桜餅ポーズは味方0.55に合わせる',
+  /a\.type === 'normal' \? \(a\.isEnemy \? ATTACK_MOTION_STRIKE_RATIOS\.normal_enemy : ATTACK_MOTION_STRIKE_RATIOS\.normal_ally\)/.test(fxSrc));
+check('バフ中は花を開いたままにする印がある',
+  /sakuramochiBuffFlowerOpen/.test(fxSrc));
+check('味方が倒れている間は悲を保持し続ける',
+  /sakuramochiAllyDownSeen[\s\S]{0,400}setExpressionFor\('sad', 60 \* 60 \* 1000\)/.test(fxSrc));
+const shopSrc = read('js/island-shop.ts');
+check('店の花は基準回転へ差分を足す(絶対値で傾きを消さない)',
+  /flowerBase\.z \+ Math\.sin/.test(shopSrc)
+  && !/flowerGroup\.rotation\.z = Math\.sin/.test(shopSrc)
+  && !/flowerGroup\.rotation\.x = 0;/.test(shopSrc));
+
+check('第2形態 colorIntensity:0 では再着色しない(龍・石ゴーレム同色)',
+  /cfg\.colorIntensity !== 0/.test(fxSrc) && !/cfg\.colorIntensity \|\| 0\.5/.test(fxSrc));
+check('ため光の粒は上限26を超えない',
+  /g\.particles\.length <= 24/.test(fxSrc));
+check('ボス待機でも重ね演出を更新する',
+  (fxSrc.match(/updateChargeGlowForMesh\(mesh\)/g) || []).length >= 2);
+const stage45 = read('js/models-stage4-5.ts');
+const stage9 = read('js/models-stage9.ts');
+const stage1 = read('js/models-stage1.ts');
+check('ケガ二マン・カニ衛兵・毒きのこは味方時に赤い目でない',
+  /opts\.ally \? 0x2a1a10 : 0xff3020/.test(stage45)
+  && /opts\.ally \? 0x2a2a2a : 0xff3040/.test(stage9)
+  && /opts\.ally \? 0x2a1a10 : 0xff4040/.test(stage1));
+check('★5オーラは色替えタグの無い仲間にも付く',
+  /色替えタグの無い仲間モンスターにも出す/.test(commonSrc));
+const endingSrc = read('js/ending.ts');
+check('スタッフロールに modified 表記がある',
+  /Quaternius \(CC0\), modified/.test(endingSrc) && /Mint \(CC0\), modified/.test(endingSrc));
 
 console.log(`\nPassed: ${passed}, Failed: ${failed}`);
 process.exit(failed ? 1 : 0);

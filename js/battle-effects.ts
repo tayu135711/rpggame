@@ -1015,12 +1015,27 @@ function getSupportSkillMotionDuration(role: string = 'buff'): number {
   return durations[role] || 1300;
 }
 
+// 2026/12/14 リリース前点検: 支援技・受け側反応・アイテム使用は rAF で体を動かすが、
+// 待機ループ(updateAttackMotions)と共通表示処理が毎フレーム位置・大きさ・傾き・
+// 表情を上書きしていたため、桜餅の必殺バフ等が実画面でほぼ消えていた。
+// 実行中は数えて待機側を止める(数値・長さ・当たる瞬間は不変)。
+function beginOverlayMotion(mesh: any): void {
+  if (!mesh) return;
+  mesh.userData = mesh.userData || {};
+  mesh.userData.overlayMotionCount = (mesh.userData.overlayMotionCount || 0) + 1;
+}
+function endOverlayMotion(mesh: any): void {
+  if (!mesh || !mesh.userData) return;
+  mesh.userData.overlayMotionCount = Math.max(0, (mesh.userData.overlayMotionCount || 0) - 1);
+}
+
 function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
   if (mesh && mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
     window.playBlockyHeroClip(mesh, 'emote-yes');
   }
   if (!mesh) return;
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   // 役割ごとのモーションの大きさ(2026/12/03 第14弾 di: 攻撃と同じくらい分かりやすく大きくした)。
   // forward: 前に出る距離(+は敵側へ。デバフだけ後ろに下がるのでマイナス)。
   // hop: 跳ぶ高さ(デバフはマイナスで身を引くように沈む)。spin: 回る角度(回復は1回転、復活は半回転)。
@@ -1252,8 +1267,8 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       } else {
         // 2026/12/06 修正(癒しの泉の手の向きと同件): 「腕を横に開く」符号は腕のある側で決まる。
         // 固定符号(左+・右-)では armL が -x 側の手続きモデルで腕が内側へ寄っていた。
-        const spreadSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : 1;
-        const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : -1;
+        const spreadSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : -1;
+        const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : 1;
         const armWave = supportStyle === 'pump' ? Math.abs(Math.sin(t * Math.PI * 3)) : wave;
         const raiseMult = supportStyle === 'raise' ? 1.2 : 1;
         if (isHokuhoku) {
@@ -1304,6 +1319,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         try { ud.setBlink(false); } catch (e) {}
       }
       if (ud) ud.sakuramochiBuffMotionActive = false;
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
       // バフが続いている間は待機でも塩漬けの花を開いたままにする
       if (isHokuhoku && ud && ud.fighter
         && typeof syncSakuramochiBuffAura === 'function') {
@@ -1321,6 +1337,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
  *  上書きする形(既存の triggerSupportSkillMotion と同じ)で動かす。終わったら元に戻す。 */
 function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = 'buff'): void {
   if (!mesh) return;
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   const start = battleNow();
   const baseY = mesh.position.y;
   const baseRotZ = mesh.rotation.z;
@@ -1350,6 +1367,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
         const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
         mesh.scale.set(bs, bs, bs);
       }
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
       return;
     }
     requestAnimationFrame(animateReaction);
@@ -1366,6 +1384,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
   }
 
   // 従来モデルや仲間は、アイテムを掲げる代わりに2段ジャンプで使用を明示する。
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   const baseY = mesh.position.y;
   const baseRot = mesh.rotation.z;
   const start = battleNow();
@@ -1379,6 +1398,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
     if (t >= 1) {
       mesh.position.y = baseY;
       mesh.rotation.z = baseRot;
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
       return;
     }
     requestAnimationFrame(animateItemUse);
@@ -1560,6 +1580,9 @@ function syncSakuramochiBuffAura(entity: any): void {
     && (entity.critBuffTurns || 0) > 0;
   // バフ中の待機は、桜餅本人の塩漬けの花が開いたままで通常の表情にする。
   // 必殺モーション中はモーション側が花を動かすので触らない
+  if (model.userData.isSakuramochi) {
+    model.userData.sakuramochiBuffFlowerOpen = active;
+  }
   if (model.userData.isSakuramochi && model.userData.flowerGroup
     && !model.userData.sakuramochiBuffMotionActive) {
     const flower = model.userData.flowerGroup;
@@ -1639,9 +1662,22 @@ function syncSakuramochiAllyDownExpression(): void {
   const self = model.userData.fighter;
   const allyDown = fighters.some((f: any) => f && f !== self && f.hp <= 0);
   const selfAlive = !self || self.hp > 0;
-  if (allyDown && selfAlive && !model.userData.sakuramochiAllyDownSeen) {
+  if (allyDown && selfAlive) {
+    // 倒れた味方がいる間ずっと悲を保持する(2600msで通常へ戻らないよう
+    // 長い保持にし、行動で表情が切り替わっても同期のたびに悲へ戻す。
+    // 専用モーション中はそちらの表情を優先し、終わってから戻す)
     model.userData.sakuramochiAllyDownSeen = true;
-    model.userData.setExpressionFor('sad');
+    const busyMotion = model.userData.atkAnim || model.userData.hitAnim
+      || model.userData.defendAnim || model.userData.victoryAnim
+      || model.userData.sakuramochiBuffMotionActive
+      || (model.userData.overlayMotionCount || 0) > 0;
+    if (!busyMotion && model.userData.expression !== 'sad') {
+      model.userData.setExpressionFor('sad', 60 * 60 * 1000);
+    } else if (!busyMotion) {
+      // 保持期限を延ばし続ける
+      model.userData.sakuramochiExpressionHoldUntil =
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 60 * 60 * 1000;
+    }
   } else if (!allyDown && model.userData.sakuramochiAllyDownSeen) {
     model.userData.sakuramochiAllyDownSeen = false;
     if (model.userData.expression === 'sad'
@@ -2448,14 +2484,20 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
     b.node.rotation.z = b.rz + (pose.tilt || 0) * 0.6;
   });
   set('flowerGroup', (b: any) => {
-    const open = 1 + (pose.flowerOpen || 0);
+    // バフ中は塩漬けの花を開いたままにする(待機ポーズの flowerOpen:0 で閉じない)
+    const buffOpen = (mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen)
+      ? (SAKURAMOCHI_BUFF_MOTION.flower.openScale - 1) : 0;
+    const open = 1 + Math.max(pose.flowerOpen || 0, buffOpen);
     b.node.scale.set(b.sx * open, b.sy * open, b.sz * open);
     b.node.rotation.z = b.rz + (pose.flowerLag || 0);
     b.node.rotation.x = b.rx + (pose.flowerLag || 0) * 0.35 - (pose.flowerOpen || 0) * 0.6;
     // 花びらも少し開く。基準の丸まりから外へ倒す
     ((mesh.userData && mesh.userData.flowerPetals) || []).forEach((pivot: any) => {
       if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
-        pivot.rotation.x = pivot.userData.baseRotationX + (pose.flowerOpen || 0) * 2.2;
+        const buffSpread = (mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen)
+          ? SAKURAMOCHI_BUFF_MOTION.flower.petalSpread : 0;
+        pivot.rotation.x = pivot.userData.baseRotationX
+          + Math.max((pose.flowerOpen || 0) * 2.2, buffSpread);
       }
     });
   });
@@ -2474,6 +2516,12 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   // 表情: 専用モーション中だけ切り替え、終わったら通常へ戻す。
   // 待機ポーズ(通常)では、場面側が setExpressionFor で保持している
   // 表情(味方が倒れたときの悲など)を上書きしない
+  // 味方が倒れている間は、行動で表情が切り替わっても待機で悲へ戻す
+  if (pose.expression === 'normal' && mesh.userData.sakuramochiAllyDownSeen
+    && mesh.userData.expression !== 'sad'
+    && typeof mesh.userData.setExpressionFor === 'function') {
+    mesh.userData.setExpressionFor('sad', 60 * 60 * 1000);
+  }
   const expressionHeld = (mesh.userData.sakuramochiExpressionHoldUntil || 0)
     > (typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (pose.expression && typeof mesh.userData.setExpression === 'function') {
@@ -3234,7 +3282,7 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   g.shell.scale.setScalar(1 + pulse * 0.12);
   g.shell.material.opacity = 0.12 + pulse * 0.12;
   // 光の粒が外から中心へ集まる
-  if (now - g.lastSpawn > 90 && g.particles.length < 26) {
+  if (now - g.lastSpawn > 90 && g.particles.length <= 24) { // 2個足しても上限26を超えない
     g.lastSpawn = now;
     for (let i = 0; i < 2; i++) {
       const p = new THREE.Mesh(
@@ -7692,9 +7740,12 @@ function updateAttackMotions() {
       // 震えと浮遊ではなく「潰れて溜める→伸びて押し出す→ぷるんと収まる」
       // 専用ポーズを重ねる。長さと当たる瞬間は元のモーションのまま。
       if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, a.characterProfile) && !a.bossUltimate && !a.lordSmash) {
+        // 総攻撃は全員 normal(味方0.55)としてダメージが入るため、
+        // 桜餅ポーズも normal の比率に合わせる(既定0.625だと86ms遅れる)
         const sakuraStrikeT = a.type === 'bolt' ? 0.46
           : a.type === 'doubleSlap' ? 0.645
           : (typeof a.travelStrike === 'number' ? a.travelStrike
+            : a.type === 'normal' ? (a.isEnemy ? ATTACK_MOTION_STRIKE_RATIOS.normal_enemy : ATTACK_MOTION_STRIKE_RATIOS.normal_ally)
             : ((ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] ?? SAKURAMOCHI_MOTION.attack.strike));
         if (t >= 1) {
           resetSakuramochiParts(mesh);
@@ -7913,6 +7964,10 @@ function updateAttackMotions() {
         if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
         delete mesh.userData.defendAnim;
       }
+    } else if (mesh.userData.overlayMotionCount > 0
+      || mesh.userData.sakuramochiBuffMotionActive) {
+      // 支援技等の rAF モーション中は待機で上書きしない
+      return;
     } else {
       // 待機中のブレス・戦闘構えアニメーション
       // 2026/12/09 変更: 待機の動きもキャラごとに変える(idleStyle)。
@@ -7947,6 +8002,13 @@ function updateAttackMotions() {
             }
           }
         }
+        // ボス待機でも、ため光・構え・反撃等の重ね演出は更新する
+        if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
+        if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
+        if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
+        if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
+        if (typeof updateMimicPoseForMesh === 'function') updateMimicPoseForMesh(mesh);
+        if (typeof updateCoverStepForMesh === 'function') updateCoverStepForMesh(mesh);
         return;
       }
       if (idleProfile) {
@@ -8331,8 +8393,10 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     // 2026/12/04 追加: 覚醒したことをモデル側にも残す(見た目だけの印)。
     // のこりび菌王の待機モーションが「覚醒後は炎が強くなる」ために読む。
     mesh.userData.phase2 = true;
-    if (typeof window.applyColorVariantToMesh === 'function') {
-      window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
+    // colorIntensity:0 は「第1形態と同色」(龍・石ゴーレム)。0 を 0.5 に
+    // 化けさせず、再着色自体をしない(emissive 上書きも避ける)
+    if (typeof window.applyColorVariantToMesh === 'function' && cfg.colorIntensity !== 0) {
+      window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity ?? 0.5);
     }
     // 2026/12/02 追加(第2形態の変身演出): 大きさが一気に変わるのではなく、
     // いったん少し縮んでから跳ねるように大きくなる。詳しくは animateBossPhase2Scale。

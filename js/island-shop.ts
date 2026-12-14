@@ -465,6 +465,8 @@ function sweetPotatoPartBase(node: any): any {
 function updateSweetPotatoIdle(dt: number) {
   sweetPotatoIdleTime += dt;
   const ud = sweetPotatoNPC.userData;
+  // 塩漬けの花の基準回転を保ち、揺れは差分で足す(絶対値で書くと傾きが消える)
+  const flowerBase = sweetPotatoPartBase(ud.flowerGroup);
 
   // 1. まばたきタイマー制御
   if (sweetPotatoBlinkRemaining > 0) {
@@ -486,7 +488,7 @@ function updateSweetPotatoIdle(dt: number) {
     // 待機の弾み・傾きはリアクションへ持ち込まない
     sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
     sweetPotatoNPC.rotation.z = 0;
-    if (ud.flowerGroup) { ud.flowerGroup.rotation.z = 0; ud.flowerGroup.rotation.x = 0; }
+    if (ud.flowerGroup && flowerBase) { ud.flowerGroup.rotation.z = flowerBase.z; ud.flowerGroup.rotation.x = flowerBase.x; }
     [ud.armL, ud.armR].forEach((arm: any) => {
       if (arm) {
         arm.rotation.x = 0;
@@ -516,7 +518,7 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.x = -2.2 * raise;
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) + side * 0.35 * raise;
       });
-      if (ud.flowerGroup) ud.flowerGroup.rotation.z = Math.sin(phase * Math.PI * 4 - 0.9) * 0.16;
+      if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.z = flowerBase.z + Math.sin(phase * Math.PI * 4 - 0.9) * 0.16;
       const pouchBase = sweetPotatoPartBase(ud.pochette);
       if (ud.pochette && pouchBase) {
         ud.pochette.rotation.z = pouchBase.z + Math.sin(phase * Math.PI * 4 - 0.6) * 0.18;
@@ -540,7 +542,7 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.x = 0.22 * droop;
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) - side * 0.12 * droop;
       });
-      if (ud.flowerGroup) ud.flowerGroup.rotation.x = 0.14 * droop;
+      if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.x = flowerBase.x + 0.14 * droop;
       // 悲しいときは静かになって巾着を握る (右腕を巾着へ寄せる)
       if (ud.armR) {
         ud.armR.rotation.x = -0.55 * droop;
@@ -561,7 +563,7 @@ function updateSweetPotatoIdle(dt: number) {
           - 0.95 * wave + Math.sin(phase * Math.PI * 4) * 0.18 * wave;
       }
       if (ud.armR) ud.armR.rotation.x = -0.25 * wave;
-      if (ud.flowerGroup) ud.flowerGroup.rotation.z = Math.sin(phase * Math.PI * 2 - 0.9) * 0.08;
+      if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.z = flowerBase.z + Math.sin(phase * Math.PI * 2 - 0.9) * 0.08;
       return;
     } else if (sweetPotatoReactionType === 'shy') {
       // 照れ: 少しうつむいて首を傾げ、両腕を体へ寄せる
@@ -579,7 +581,7 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.x = -0.35 * env;
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) - side * 0.22 * env;
       });
-      if (ud.flowerGroup) ud.flowerGroup.rotation.z = Math.sin(phase * Math.PI * 2 - 0.9) * 0.06 * env;
+      if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.z = flowerBase.z + Math.sin(phase * Math.PI * 2 - 0.9) * 0.06 * env;
       return;
     } else if (sweetPotatoReactionType === 'troubled') {
       // 困り笑い: 首を傾げ、片腕を小さく振ってごまかす
@@ -608,7 +610,7 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.x = -1.1 * env;
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) + side * 0.3 * env;
       });
-      if (ud.flowerGroup) ud.flowerGroup.rotation.x = -0.12 * env;
+      if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.x = flowerBase.x - 0.12 * env;
       return;
     } else if (sweetPotatoReactionType === 'angry') {
       // 怒り: 声は荒らげず、姿勢を正して両腕をきっぱり下ろす
@@ -660,9 +662,9 @@ function updateSweetPotatoIdle(dt: number) {
   }
 
   // 塩漬けの花は体の弾みに少し遅れて揺れる (位相をずらす)
-  if (ud.flowerGroup) {
-    ud.flowerGroup.rotation.z = Math.sin(bouncePhase - 0.9) * 0.075;
-    ud.flowerGroup.rotation.x = Math.sin(bouncePhase - 0.7) * 0.03;
+  if (ud.flowerGroup && flowerBase) {
+    ud.flowerGroup.rotation.z = flowerBase.z + Math.sin(bouncePhase - 0.9) * 0.075;
+    ud.flowerGroup.rotation.x = flowerBase.x + Math.sin(bouncePhase - 0.7) * 0.03;
   }
 
   // ときどき首をかしげるように体を少し傾ける (8秒周期のうち約2秒だけ、

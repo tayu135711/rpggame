@@ -1224,7 +1224,7 @@ const EQUIP_TIER_PALETTE = {
   2: { main: 0x3f9e52, alt: 0x276b34, trim: 0xeaffd8 }, // 緑
   3: { main: 0x8a3fc0, alt: 0x5c2986, trim: 0xf0dcff }, // 紫
   4: { main: 0xe0662c, alt: 0xa8431a, trim: 0xfff0dc }, // 紅蓮
-  5: { main: 0xe8c23a, alt: 0xb8901e, trim: 0xfffbe0 }, // 黄金(頭・服・足すべて★5)
+  5: { main: 0xe8c23a, alt: 0xb8901e, trim: 0xfffbe0 }, // 黄金(装備中部位の平均が★5)
 };
 
 /**
@@ -1238,8 +1238,18 @@ const EQUIP_TIER_PALETTE = {
 function applyEquipTierTint(model: any, fighter: Fighter) {
   if (shouldHideEquipmentVisuals(model, fighter)) return;
   const tagged = model && model.userData && model.userData.equipTintMaterials;
-  if (!tagged) return;
   const tier = getEquipVisualTier(fighter);
+  // ★5オーラは色替えタグの無い仲間モンスターにも出す(タケオ・桜餅は上で除外済み)
+  if (!tagged) {
+    if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
+      const box = new THREE.Box3().setFromObject(model);
+      const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
+      const ring = addAuraRing(model, EQUIP_TIER_PALETTE[5].trim, box.min.y + 0.02, radius);
+      if (ring && ring.userData) ring.userData.equipmentAura = true;
+      model.userData.equipTierAuraAdded = true;
+    }
+    return;
+  }
   if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
   const palette = EQUIP_TIER_PALETTE[tier as 1 | 2 | 3 | 4 | 5];
   if (!palette) return;
@@ -1692,7 +1702,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
   }
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
-  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim;
+  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0;
   if (!busy) {
     // 2026/11/11 改善: 戦闘中のモデル(userData.battleIdleLife)は、待機の呼吸が0.8%と小さすぎて
     // ほぼ静止画に見えていた。伸び縮み(スカッシュ&ストレッチ)と上下のゆれを大きくして「生きてる」感を出す。
@@ -1756,9 +1766,12 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   // 場面側が setExpressionFor で保持している間は触らない。
   if (model.userData.isSakuramochi && typeof model.userData.setExpression === 'function') {
     const expressionHeld = (model.userData.sakuramochiExpressionHoldUntil || 0) > now;
+    if (expressionHeld && !busy && !model.userData.sakuramochiClosedEyesActive
+      && typeof model.userData.setBlink === 'function') {
+      model.userData.setBlink(blinking);
+    }
     if (!busy && !model.userData.sakuramochiExpressionActive && !expressionHeld) {
-      const mapped = emotion === 'happy' ? 'joy'
-        : emotion === 'hurt' ? 'surprised' : 'normal';
+      const mapped = emotion === 'happy' ? 'joy' : 'normal';
       if (model.userData.expression !== mapped) model.userData.setExpression(mapped);
       if (typeof model.userData.setBlink === 'function') {
         model.userData.setBlink(blinking && mapped === 'normal');

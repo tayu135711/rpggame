@@ -2593,7 +2593,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
         ? Q.expression.angry.lashTilt : 1.05);
     });
     tearMeshes.forEach((tear: any) => {
-      tear.visible = expressionState === 'sad' || expressionState === 'troubled';
+      tear.visible = !blinkState && (expressionState === 'sad' || expressionState === 'troubled');
       if (tear.material) {
         tear.material.opacity = expressionState === 'troubled'
           ? Q.expression.troubled.tearOpacity : Q.expression.sad.tearOpacity;

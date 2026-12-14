@@ -6175,7 +6175,7 @@ function playGoldenChestShowcase(chest: any): void {
     const gc = document.createElement('canvas');
     gc.width = 128; gc.height = 128;
     const gctx = gc.getContext('2d');
-    if (gctx) {
+    if (gctx && typeof gctx.createRadialGradient === 'function') {
       const grad = gctx.createRadialGradient(64, 64, 4, 64, 64, 64);
       grad.addColorStop(0, 'rgba(255,236,170,0.95)');
       grad.addColorStop(0.45, 'rgba(255,205,90,0.45)');

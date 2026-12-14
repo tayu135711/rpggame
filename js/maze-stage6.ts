@@ -35,6 +35,23 @@ let   stage6Floor: number     = 1;
 --------------------------------------------------------- */
 const STAGE6_TIDE_HALF_MS = 45000; // 満潮・干潮それぞれ45秒(周期90秒)
 const STAGE6_TIDE_WARN_MS = 5000;  // 切り替わり5秒前に知らせる
+/** 干潮小部屋の中心は開始セルから2セル先(隣セルのさらに奥のセル中心)。
+ *  2026/12/14 修正(最終全点検): 旧1.5セル先では小部屋の中心が
+ *  隣セルの奥のグリッド壁の真上に来て、金箱が壁に埋まっていた。 */
+const STAGE6_TIDE_NICHE_OFFSET_CELLS = 2;
+
+/**
+ * 干潮小部屋の扉になるグリッド壁の辺キー (純粋関数)。
+ * 開始セル(0,0)から tideDir 方向の隣セルの、さらに奥の辺。
+ * 隣がグリッド外(N/W)なら奥の辺はグリッド壁ではないので null
+ * (その場合は取り外し壁を別に置く)。
+ */
+function stage6TideDoorEdgeKey(dirKey: string): string | null {
+  if (dirKey === 'E') return 'V:0:2';
+  if (dirKey === 'S') return 'H:2:0';
+  return null;
+}
+if (typeof window !== 'undefined') (window as any).stage6TideDoorEdgeKey = stage6TideDoorEdgeKey;
 let stage6TideStartAt: number        = 0;
 let stage6TideHighApplied: boolean   = true; // true=満潮(橋が使える) false=干潮(小部屋が開く)
 let stage6TideWarnedHalf: number     = -1;
@@ -1012,7 +1029,14 @@ function setupStage6Floor1(): void {
     wallMat.color.setHex(0x5a4a36);
     mazeFloorMat.color.setHex(0x2d251b);
 
-    buildMazeWallsFromGrid(grid, cols, rows);
+    // 干潮小部屋の扉は隣セルの奥のグリッド壁そのものを使う。
+    // 通常の壁として作ると潮の壁を外してもグリッド壁が残って入れないため、
+    // 取り外し可能な壁として生成し、ハンドルを小部屋側で受け取る。
+    const startOpenKeys = (['N', 'S', 'E', 'W'] as const).filter(k => !grid[0]![0]!.walls[k]);
+    const tideDoorEdgeKey = startOpenKeys.length >= 2 ? stage6TideDoorEdgeKey(startOpenKeys[1]!) : null;
+    const wallHandles = buildMazeWallsFromGrid(grid, cols, rows,
+      tideDoorEdgeKey ? new Set([tideDoorEdgeKey]) : undefined);
+    let tideDoorHandle: any = tideDoorEdgeKey ? (wallHandles.get(tideDoorEdgeKey) ?? null) : null;
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
     if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(6, 0);
@@ -1065,23 +1089,26 @@ function setupStage6Floor1(): void {
       }
 
       // 2026/09/03 追加: 干潮小部屋。釣りゲートに使っていない別方向(openDirs[1])が
-      // あれば、そこからさらに1マス奥に隠し小部屋を作る。既存の迷路の壁配置とは
-      // 完全に独立した座標(cellConst*1.5ぶん先)を使うため、絶対に重ならない。
+      // あれば、隣セルのさらに奥のセルを隠し小部屋にする。
+      // 2026/12/14 修正(最終全点検): 中心を開始セルから1.5セル先に置いていたため
+      // 金箱が隣セルの奥のグリッド壁の真上に埋まっていた。2セル先(奥のセル中心)へ
+      // 移し、扉はそのグリッド壁を取り外し可能にしたものを使う。
       // 2026/12/09 Phase 3: 小部屋は干潮のときだけ入れる近道で、釣りで開く
       // 釣りゲートとは二重条件にしない(扉は潮の壁1枚だけ)。
       if (openDirs.length >= 2) {
         const tideDir = openDirs[1]!;
         let niCx = startX, niCz = startZ;
-        if (tideDir.key === 'N') niCz = startZ - cellConst * 1.5;
-        if (tideDir.key === 'S') niCz = startZ + cellConst * 1.5;
-        if (tideDir.key === 'E') niCx = startX + cellConst * 1.5;
-        if (tideDir.key === 'W') niCx = startX - cellConst * 1.5;
+        if (tideDir.key === 'N') niCz = startZ - cellConst * STAGE6_TIDE_NICHE_OFFSET_CELLS;
+        if (tideDir.key === 'S') niCz = startZ + cellConst * STAGE6_TIDE_NICHE_OFFSET_CELLS;
+        if (tideDir.key === 'E') niCx = startX + cellConst * STAGE6_TIDE_NICHE_OFFSET_CELLS;
+        if (tideDir.key === 'W') niCx = startX - cellConst * STAGE6_TIDE_NICHE_OFFSET_CELLS;
 
         if (tideDir.key === 'N' || tideDir.key === 'S') {
           const doorZ = tideDir.key === 'N' ? niCz + cellConst * 0.5 : niCz - cellConst * 0.5;
           const farZ  = tideDir.key === 'N' ? niCz - cellConst * 0.5 : niCz + cellConst * 0.5;
           stage6TideWallX = niCx; stage6TideWallZ = doorZ; stage6TideWallW = cellConst; stage6TideWallD = wallThick;
-          stage6TideWallHandle = addRemovableWallSegment(niCx, doorZ, cellConst, wallThick);
+          stage6TideWallHandle = tideDoorHandle ?? addRemovableWallSegment(niCx, doorZ, cellConst, wallThick);
+          tideDoorHandle = null;
           addWallSegment(niCx, farZ, cellConst, wallThick);
           addWallSegment(niCx - cellConst / 2, niCz, wallThick, cellConst);
           addWallSegment(niCx + cellConst / 2, niCz, wallThick, cellConst);
@@ -1091,7 +1118,8 @@ function setupStage6Floor1(): void {
           const doorX = tideDir.key === 'E' ? niCx - cellConst * 0.5 : niCx + cellConst * 0.5;
           const farX  = tideDir.key === 'E' ? niCx + cellConst * 0.5 : niCx - cellConst * 0.5;
           stage6TideWallX = doorX; stage6TideWallZ = niCz; stage6TideWallW = wallThick; stage6TideWallD = cellConst;
-          stage6TideWallHandle = addRemovableWallSegment(doorX, niCz, wallThick, cellConst);
+          stage6TideWallHandle = tideDoorHandle ?? addRemovableWallSegment(doorX, niCz, wallThick, cellConst);
+          tideDoorHandle = null;
           addWallSegment(farX, niCz, wallThick, cellConst);
           addWallSegment(niCx, niCz - cellConst / 2, cellConst, wallThick);
           addWallSegment(niCx, niCz + cellConst / 2, cellConst, wallThick);
@@ -1943,6 +1971,13 @@ function updateStage6Belt(dt: number = 0.016): void {
     }
     if (plate.kind === 'chest' && stage6ChestPlateChest && !stage6ChestPlateChest.opened && stage6ChestPlateChest.mesh) {
       stage6ChestPlateChest.mesh.position.set(pos.x, 0.14, pos.z);
+      if (plate.mesh) stage6ChestPlateChest.mesh.rotation.y = plate.mesh.rotation.y;
+      // 2026/12/14 修正(最終全点検): 宝箱の丸型障害物が出現位置に残り続け、
+      // 輪の途中に見えない壁ができていた。見た目と一緒に運ぶ。
+      if (stage6ChestPlateChest.obstacle) {
+        stage6ChestPlateChest.obstacle.x = pos.x;
+        stage6ChestPlateChest.obstacle.z = pos.z;
+      }
     }
     if (plate.kind === 'ingredient' && !plate.taken) {
       const dist = Math.hypot(player.position.x - pos.x, player.position.z - pos.z);

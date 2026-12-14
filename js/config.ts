@@ -1849,19 +1849,31 @@ const ENEMY_ATK_MULT = 0.75;
  * S14〜16 1.50→1.55、S17 1.10→1.20)、必殺倍率は下の
  * bossUltimateDmgMultForStage で帯ごとに上げる。序盤(S1〜5)と
  * S11おにぎりロードは不変。測定は scripts/sim-enemy-balance.cjs。
+ * 2026/12/14 追加(硬さ調整): ユーザー要望「中盤から終盤までの敵の硬さを
+ * 上げて」。このゲームにぼうぎょ力のステータスは無い(被ダメージは
+ * defBuffMult の一時倍率のみ)ため、硬さ=HP(耐久)で表す従来方式で上げる。
+ * 雑魚HPは中盤〜終盤で +0.20〜0.25(約8〜16%)、ボスHPは余地のある帯だけ
+ * +0.05〜0.10。S12マロンライダー(中間編成・対処あり勝率81%)と
+ * S17菌王(通常編成ではすでに厳しい)はボスHP据え置き、S11ボスも不変。
+ * 測定(scripts/sim-enemy-balance.cjs、推奨Lv): 雑魚戦は全帯勝率100%のまま
+ * 1.7〜3.8ターン→1.9〜4.0ターン、ボスは中間編成・対処ありで
+ * S12の80%を除き97〜100%(調整前とほぼ同じ)。こうげき倍率は不変で、
+ * 経験値・コインの基準(rewardBaseHp)も従来どおり倍率適用前で固定。
+ * 序盤(S1〜5)は不変。板チョコだけは逆に柔らかくする
+ * (CHOCO_BAR_HP_RATIO、下の getChocoBarStatsForStage)。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
-  7:  { hp: 1.45, atk: 1.45, bossHp: 1.30, bossAtk: 1.40 },
-  8:  { hp: 1.60, atk: 1.55, bossHp: 1.30, bossAtk: 1.40 },
-  9:  { hp: 2.10, atk: 1.75, bossHp: 1.40, bossAtk: 1.50 },
-  11: { hp: 2.50, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
-  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 1.60 },
-  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.55 },
-  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.55 },
-  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.55 },
-  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
+  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.35 },
+  7:  { hp: 1.65, atk: 1.45, bossHp: 1.40, bossAtk: 1.40 },
+  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.40 },
+  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.50 },
+  11: { hp: 2.75, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
+  13: { hp: 3.35, atk: 2.35, bossHp: 1.65, bossAtk: 1.60 },
+  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.55 },
+  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.55 },
+  16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.55 },
+  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -3573,6 +3585,22 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
 }
 
 /**
+ * 2026/12/14 追加(硬さ調整): 壁ミミック(板チョコ)はミミックと同じ式
+ * (雑魚3体分のHP)だったが、ユーザー要望「板チョコの硬さを下げて」で
+ * HPだけミミックの0.7倍にする(こうげきはミミックと同じまま)。
+ * 中盤以降の雑魚HP引き上げ(ENEMY_STAGE_SCALE)で板チョコまで硬くなる
+ * のを避ける意味もある。例: S6 564→458、S11 1215→937、S16 2484→1875
+ * (いずれも調整前→調整後)。仲間時の強さ(captureBaseHp 70・atk 9)は
+ * もともと低めで進化もしないため不変。経験値・コインの基準
+ * (type.baseHp 60)も不変。
+ */
+const CHOCO_BAR_HP_RATIO = 0.7;
+function getChocoBarStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+  const mimic = getMimicStatsForStage(stageNo);
+  return { hp: Math.max(1, Math.round(mimic.hp * CHOCO_BAR_HP_RATIO)), atk: mimic.atk };
+}
+
+/**
  * 悪夢のポップコーンピエロ (2026/12/10 追加: ユーザー決定「かなり強い、見たことない敵」)
  * ピエロのルーレットのハズレでまれに現れる強敵。帯のボスより強い水準を狙い、
  * HP=そのステージのボスHP×2.2、こうげき=ボスこうげき×2.4 とする
@@ -4359,6 +4387,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).ENEMY_STAGE_SCALE = ENEMY_STAGE_SCALE;
 (window as any).getEnemyStageScale = getEnemyStageScale;
+(window as any).CHOCO_BAR_HP_RATIO = CHOCO_BAR_HP_RATIO;
+(window as any).getChocoBarStatsForStage = getChocoBarStatsForStage;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;

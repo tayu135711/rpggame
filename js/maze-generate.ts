@@ -7200,17 +7200,21 @@ function spawnMimic(x: number, z: number): void {
  * (updateSurpriseElements の !m.enemy.alive) は倒したときと同じく動く。
  * 見た目は ENEMY_TYPES の板チョコ(buildChocoBar)。見つからないときの
  * 予備として、その場で同じ中身の型を作る。
+ * 2026/12/14 変更(硬さ調整): HPだけミミックの0.7倍(getChocoBarStatsForStage)。
+ * 経験値・コインの基準(rewardBaseHp)はミミック式のHPのまま固定し、
+ * 柔らかくした分だけ報酬が減らないようにする。
  */
 function spawnChocoBar(x: number, z: number): void {
   const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const chocoStats = (typeof getChocoBarStatsForStage === 'function') ? getChocoBarStatsForStage(currentStageNo) : mimicStats;
   const baseType = (typeof ENEMY_TYPES !== 'undefined')
     ? ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')
     : null;
   const chocoType: MazeEnemyType = baseType
-    ? (Object.assign({}, baseType, { baseHp: mimicStats.hp, atk: mimicStats.atk }) as MazeEnemyType)
+    ? (Object.assign({}, baseType, { baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp }) as MazeEnemyType)
     : {
       name: '板チョコ', color: 0x6b3a1f, build: window.buildChocoBar || (() => new THREE.Group()),
-      baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 1.0, element: 'dark' as ElementKey,
+      baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp, catchMod: 1.0, element: 'dark' as ElementKey,
       fleeResistance: 0.3, moveName: 'チョコパンチ',
     };
   const mesh = chocoType.build();

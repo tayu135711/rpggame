@@ -584,6 +584,11 @@ function arenaTimeoutGuard(): void {
       log(boundRemain > 0
         ? `${escapeHtml(f.name)} は からみつかれて まだ うごけない！`
         : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
+      // 2026/12/14 修正(朝までのバグ見つけ): 時間切れ経路でもため中断を処理する
+      if (f.chargingSkill) {
+        log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
+        f.chargingSkill = null; f.chargeTargetRef = null;
+      }
       continue;
     }
     if ((f as any).rotting) {
@@ -592,11 +597,19 @@ function arenaTimeoutGuard(): void {
     }
     if ((f.confuseTurns || 0) > 0 && Math.random() < 0.5) {
       log(`${escapeHtml(f.name)} は こんらんしている！`);
+      if (f.chargingSkill) {
+        log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
+        f.chargingSkill = null; f.chargeTargetRef = null;
+      }
       pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
         if (typeof window.executeConfusedAllyAttack === 'function') return window.executeConfusedAllyAttack(f);
       }, isDefend: false, auto: true });
       queuedFighters.push(f);
       continue;
+    }
+    if ((f.angerTurns || 0) > 0 && f.chargingSkill) {
+      log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
+      f.chargingSkill = null; f.chargeTargetRef = null;
     }
     if ((f.angerTurns || 0) > 0 || f.isGuestNPC) {
       // 2026/12/10 追加(ステージ12): 支援役ゲストは時間切れ経路でも支援行動を選ぶ
@@ -611,6 +624,18 @@ function arenaTimeoutGuard(): void {
         : ((typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null);
       pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
         if (typeof window.executeSingleAttack === 'function') return window.executeSingleAttack(f, null, target);
+      }, isDefend: false, auto: true });
+      queuedFighters.push(f);
+      continue;
+    }
+    // 2026/12/14 修正(朝までのバグ見つけ): ため発動待ちが時間切れでぼうぎょに
+    // されていた。通常経路と同じくためた技を自動発動する。
+    if (f.chargingSkill) {
+      const chargeSkill = f.chargingSkill;
+      const chargeTarget = f.chargeTargetRef || null;
+      log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(f.name)} の ためが 完了した！</span>`);
+      pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+        if (typeof window.executeSkillAttack === 'function') return window.executeSkillAttack(f, null, chargeSkill, chargeTarget);
       }, isDefend: false, auto: true });
       queuedFighters.push(f);
       continue;
@@ -4011,13 +4036,17 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // ため中はためた技を発動する(おこりでは中断)。まねるは敵側で直前に使われた技を
   // 実行する。発酵のめぐみはアリーナ敵では使わない(栄養の受け皿が無いため)。
   let arenaChargeFire = false;
+  (e as any)._arenaMimic = false;
   let arenaSkill = skill;
   if ((e.angerTurns || 0) > 0) (e as any).chargingSkill = null;
   if ((e as any).chargingSkill) {
     arenaSkill = (e as any).chargingSkill;
     arenaChargeFire = true;
   } else if (skill && skill.mimic) {
-    const rec = (battleState as any)?.lastArenaEnemySkill;
+    // 2026/12/14 修正(朝までのバグ見つけ): まねるは相手陣営の技をまねる仕様。
+    // アリーナ敵はプレイヤー側の直前のとくぎ(lastAllySkill)をまねる
+    // (以前は自陣の lastArenaEnemySkill を読んでいた)。
+    const rec = (battleState as any)?.lastAllySkill;
     arenaSkill = (rec && rec.skill) ? rec.skill : null;
     if (arenaSkill) (e as any)._arenaMimic = true;
   } else if (skill && skill.nutritionGain) {
@@ -4056,8 +4085,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   if (useSkill) {
     (e as any).arenaMp = currentMp - mpCost;
     // まねるの記録(必殺・復活系・ため攻撃・まねる自体・発酵のめぐみは記録しない)
-    if (effectiveSkill && !effectiveSkill.mimic && !effectiveSkill.chargeMult && effectiveSkill.role !== 'revive' && !effectiveSkill.nutritionGain && battleState) {
+    // まねて実行した技は再記録しない(まね返し連鎖防止。通常・協力・PvPと同じ)。
+    // プレイヤー側のまねる用に lastEnemySkill へも記録する(アリーナ敵の技は
+    // 通常敵経路を通らないため、以前はプレイヤーのまねるが常に不発だった)。
+    if (effectiveSkill && !(e as any)._arenaMimic && !effectiveSkill.mimic && !effectiveSkill.chargeMult && effectiveSkill.role !== 'revive' && !effectiveSkill.revivePct && !effectiveSkill.nutritionGain && battleState) {
       (battleState as any).lastArenaEnemySkill = { skill: effectiveSkill };
+      (battleState as any).lastEnemySkill = { skill: { ...effectiveSkill }, enemyName: e.type.name };
     }
     // ため攻撃: ためたターンは構えるだけ。発動は次のターン。
     if (effectiveSkill && effectiveSkill.chargeMult && !arenaChargeFire) {
@@ -4254,10 +4287,19 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
         if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(tMesh, { color: 0x5be0ff });
         if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'heal');
-        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(gained, false, true, 'enemy');
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(gained, false, true, 'enemy', false, tMesh, healTargets.length > 1, '', healTargets.length > 1 ? t.type.name : '');
         logHeal(t.type.name, gained);
       }
     }
+    // 2026/12/14 修正(朝までのバグ見つけ): 回復+バフ複合技(いちごケア等)は
+    // heal 分岐でバフが落ちていた。回復対象へバフも付ける。
+    healTargets.forEach((t: BattleEnemy) => {
+      const bt = skill.buffTurns || 2;
+      if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, bt, 'higher') : { mult: skill.atkBuffMult, turns: bt }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
+      if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, bt) : { mult: skill.defBuffMult, turns: bt }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
+      if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, bt) : { mult: skill.spdBuffMult, turns: bt }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
+      if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, bt, 'higher') : { mult: skill.critBuffPct, turns: bt }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
+    });
     if (skill.cleanse) {
       const cleanseTargets = skill.cleanse === 'all' ? livingAllies : healTargets;
       cleanseTargets.forEach((t: BattleEnemy) => {
@@ -4310,7 +4352,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (healOne) {
         const hpBefore = healOne.hp;
         healOne.hp = Math.min(healOne.maxHp, healOne.hp + Math.max(1, Math.round(healOne.maxHp * (skill.healPct || 0))));
-        if (healOne.hp > hpBefore) logHeal(healOne.type.name, healOne.hp - hpBefore);
+        if (healOne.hp > hpBefore) {
+          logHeal(healOne.type.name, healOne.hp - hpBefore);
+          const healMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(healOne) : healOne.mesh;
+          if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(healMesh, { color: 0x5be0ff });
+          if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healOne.hp - hpBefore, false, true, 'enemy', false, healMesh, false, '', healOne.type.name);
+        }
       }
     }
     updateHpBar();
@@ -4368,6 +4415,21 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
       if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
     });
+    // 2026/12/14 修正(朝までのバグ見つけ): バフ+回復複合技(ほくほくガード等)は
+    // buff 分岐で回復が落ちていた。バフ対象へ回復も付ける。
+    if (skill.healPct) {
+      buffTargets.forEach((t: BattleEnemy) => {
+        if (t.hp <= 0 || t.hp >= t.maxHp) return;
+        const hpBefore = t.hp;
+        t.hp = Math.min(t.maxHp, t.hp + Math.max(1, Math.round(t.maxHp * (skill.healPct || 0))));
+        if (t.hp > hpBefore) {
+          logHeal(t.type.name, t.hp - hpBefore);
+          const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
+          if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(tMesh, { color: 0x5be0ff });
+          if (typeof window.showDamagePopup === 'function') window.showDamagePopup(t.hp - hpBefore, false, true, 'enemy', false, tMesh, buffTargets.length > 1, '', buffTargets.length > 1 ? t.type.name : '');
+        }
+      });
+    }
     if (skill.cleanseSelf) {
       e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;

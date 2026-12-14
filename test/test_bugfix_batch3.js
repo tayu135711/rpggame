@@ -70,7 +70,7 @@ console.log('--- B6: 単体回復とくぎ ---');
 // ---------- B7: 蘇生アイテムが、対象がいないのに消費されない ----------
 console.log('--- B7: 蘇生アイテムの返金 ---');
 {
-  const fnSrc = extractFunction(battleCmdSrc, 'async function performReviveHeal(');
+  const fnSrc = extractFunction(battleCmdSrc, 'async function performReviveHealCore(');
   check('performReviveHeal が抜き出せる', !!fnSrc);
   if (fnSrc) {
     check('倒れている味方がいなければアイテムを1個戻す',
@@ -92,7 +92,7 @@ console.log('--- B7: 蘇生アイテムの返金 ---');
         updateAllyHpList: () => {},
       };
       vm.createContext(ctx);
-      const fn = runJsIn(ctx, 'js/battle-commands.ts', fnSrc, 'performReviveHeal');
+      const fn = runJsIn(ctx, 'js/battle-commands.ts', fnSrc, 'performReviveHealCore');
       await fn(null, { key: 'revive', pct: 0.5 });
       return { logs, reviveLeft: consumables.revive, fighters };
     };

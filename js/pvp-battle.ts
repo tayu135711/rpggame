@@ -480,7 +480,7 @@ function resolvePvpRound(
   const applyDamage = (
     side: PvpSide, actorIdx: number, targetSide: PvpSide, targetIdx: number,
     skill: PvpSkill | null, forced?: 'anger', opts?: { chargeFire?: boolean },
-  ): void => {
+  ): number => {
     const actor = teamFor(side).fighters[actorIdx]!;
     // 2026/12/11 追加(キャラ強さ調整): かばう(全員型)。挑発中がいないときだけ、
     // 敵からの単体攻撃をかばう側が代わりに受ける(こんらん攻撃は別経路で対象外)。
@@ -590,6 +590,7 @@ function resolvePvpRound(
         events.push({ type: 'faint', side, fighterIdx: actorIdx });
       }
     }
+    return recipientIdx;
   };
 
   /** こんらん中の味方攻撃 (通常戦闘の executeConfusedAllyAttack と同じ計算: 会心・ぼうぎょ軽減なし) */
@@ -695,7 +696,7 @@ function resolvePvpRound(
    * (2026/12/07 仕様合わせ。生存者がいなければ空振りでMPも消費しない)。
    * 味方対象(回復・蘇生)は対象の保存どおりで、流れない。
    */
-  const executeSkill = (side: PvpSide, action: PvpAction, actor: PvpFighter, skill: PvpSkill): void => {
+  const executeSkill = (side: PvpSide, action: PvpAction, actor: PvpFighter, skill: PvpSkill, opts?: { viaMimic?: boolean }): void => {
     const own = teamFor(side);
     const opp = opposingTeamFor(side);
     const oppSide = otherSide(side);
@@ -725,7 +726,7 @@ function resolvePvpRound(
         effTargetIdx = fi >= 0 ? fi : action.fighterIdx;
       }
       events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
-      executeSkill(side, { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: effTargetIdx, skillId: eff.id }, actor, eff);
+      executeSkill(side, { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: effTargetIdx, skillId: eff.id }, actor, eff, { viaMimic: true });
       return;
     }
     // 2026/12/11 追加(キャラ強さ調整): ため攻撃。ためたターンはMPを消費して構えるだけ、
@@ -774,13 +775,17 @@ function resolvePvpRound(
       actor.mp -= skill.mpCost;
     }
     // まねるの記録(必殺・復活系・ため攻撃・まねる自体・発酵のめぐみは記録しない)
-    if (!skill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.nutritionGain) {
+    // 2026/12/14 修正(朝までのバグ見つけ): まねて実行した技を自陣の記録として
+    // 再記録していて、まね返し連鎖が起きていた。通常・協力と同じく再記録しない。
+    if (!opts?.viaMimic && !skill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.revivePct && !skill.nutritionGain) {
       lastSkillBySide[side] = { skill: { ...skill }, fighterIdx: action.fighterIdx };
     }
 
     if (skill.role === 'attack') {
-      applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill, undefined, { chargeFire });
-      const target = opp.fighters[enemyTargetIdx]!;
+      // 2026/12/14 修正(朝までのバグ見つけ): かばわれた攻撃のデバフ・状態異常が
+      // 本来の対象に付いていた。実際に受けた者(かばう役)へ付ける。
+      const recipientIdx = applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill, undefined, { chargeFire });
+      const target = opp.fighters[recipientIdx]!;
       // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動を受ける。
       // 使用1回につき1回だけ。自傷では倒れずHP1で残る。乱数を使わないため
       // 両クライアントで結果が一致する。とげの反撃で倒れた場合は受けない。
@@ -805,8 +810,8 @@ function resolvePvpRound(
       }
       // 攻撃技についたデバフ効果は1回の命中抽選でまとめて決まる (通常戦闘と同じ)
       if (target.hp > 0 && hasDebuffRiders(skill)) {
-        if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, enemyTargetIdx, skill);
-        else events.push({ type: 'miss', side: oppSide, fighterIdx: enemyTargetIdx, moveName: skill.name });
+        if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, recipientIdx, skill);
+        else events.push({ type: 'miss', side: oppSide, fighterIdx: recipientIdx, moveName: skill.name });
       }
       if (skill.cleanseSelf) {
         own.fighters.forEach((fighter, idx) => {

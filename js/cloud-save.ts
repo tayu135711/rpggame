@@ -917,6 +917,32 @@ const CLOUD_SAVE_FILL_DEFAULTS: Record<string, unknown> = {
   decoMpBonusApplied: 0,
   dexCompletedAt: null,
 };
+// 2026/12/14 追加(夜間点検): 後から足された記録項目は、未着手でも初期値の
+// オブジェクトとして書き出される(boss-rush.ts / infinite-island.ts /
+// field-battle.ts / event-stage.ts / island-life.ts / island-compost.ts の
+// 初期値とそろえる)。項目が無い旧セーブと初期値だけの新セーブは同じ進行
+// なのに実質差ありと判定され、選ぶ理由の分からない競合ダイアログが出て
+// いた。初期値と完全に一致する記録は「無い」と同じ扱いに落とす。
+// 一部だけ欠けた記録(後からサブ項目が足された場合)は欠けた分を初期値で
+// 補ってから比べる。初期値から1つでも進んでいれば実質差として残る。
+const CLOUD_SAVE_DEFAULT_RECORDS: Record<string, Record<string, unknown>> = {
+  bossRushGate: { bestStreak: 0, cleared: false, claimedMilestones: [], letterOwned: false, thanksSeen: false, gateNoticeSeen: false },
+  infiniteIsland: { bestFloor: 0, checkpoint: 0, cleared: false, claimedMilestones: [], runSeedCounter: 0, noticeSeen: false, thanksSeen: false },
+  fieldBattle: { whaleCleared: false, whaleWins: 0, whaleProof: false },
+  eventGarden: {
+    bossCleared: false, wreckClears: 0, claimedWreckMilestones: [],
+    warehouseClears: 0, claimedWarehouseMilestones: [],
+    stationClears: 0, claimedStationMilestones: [],
+    marketClears: 0, claimedMarketMilestones: [],
+    weekdayNoticeDay: '', warehouseBestScore: 0, marketBestScore: 0,
+    stationBestCapsuleTime: 0, shipBattleBestRank: '', shipBattlePlays: 0,
+    fishGivenToTakeo: 0, fishGrudgeUnlocked: false, fishGrudgeClears: 0,
+    claimedFishGrudgeMilestones: [], travelerCharmGranted: false,
+  },
+  cooking: { cookedMeals: [], activeMealName: null, activeMealFishName: null, unlockedRecipes: ['ぽかぽかおべんとう'], noMeal: false },
+  compost: { berries: 0, nuts: 0 },
+  field: { vegetable: 0, herb: 0, melon: 0 },
+};
 
 function cloudStableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
@@ -935,6 +961,15 @@ function cloudCanonicalSave(saveData: string | null): string | null {
     for (const k of CLOUD_SAVE_METADATA_KEYS) delete d[k];
     for (const [k, v] of Object.entries(CLOUD_SAVE_FILL_DEFAULTS)) {
       if (d[k] === undefined) d[k] = v;
+    }
+    // 初期値だけの記録項目は「無い」と同じ扱いに落とす(上のコメント参照)。
+    // 欠けたサブ項目は初期値で補い、初期値と一致すれば落とす。
+    for (const [k, defaults] of Object.entries(CLOUD_SAVE_DEFAULT_RECORDS)) {
+      const rec = d[k];
+      if (!rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+      const filled: Record<string, unknown> = { ...defaults, ...(rec as Record<string, unknown>) };
+      if (cloudStableStringify(filled) === cloudStableStringify(defaults)) delete d[k];
+      else d[k] = filled;
     }
     // 空の入れ物は「無い」と同じ意味として落とす(旧セーブの欠けた項目との一致用)
     for (const k of Object.keys(d)) {

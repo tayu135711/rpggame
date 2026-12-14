@@ -755,6 +755,17 @@ function makeProgressedSave() {
     check('実質差判定: 魚の傷み(ageMs)だけの差は実質差なし', eq(
       { ...equalBase, fishStock: [{ name: 'アジ', ageMs: 99999, cold: false }] },
       { ...equalBase, fishStock: [{ name: 'アジ', ageMs: 0, cold: false }] }) === true);
+    check('実質差判定: 初期値だけの記録項目(bossRushGate等)の有無は実質差なし', eq(
+      { ...equalBase, version: 7,
+        bossRushGate: { bestStreak: 0, cleared: false, claimedMilestones: [], letterOwned: false, thanksSeen: false, gateNoticeSeen: false },
+        infiniteIsland: { bestFloor: 0, checkpoint: 0, cleared: false, claimedMilestones: [], runSeedCounter: 0, noticeSeen: false, thanksSeen: false },
+        fieldBattle: { whaleCleared: false, whaleWins: 0, whaleProof: false },
+        cooking: { cookedMeals: [], activeMealName: null, activeMealFishName: null, unlockedRecipes: ['ぽかぽかおべんとう'], noMeal: false },
+        compost: { berries: 0, nuts: 0 }, field: { vegetable: 0, herb: 0, melon: 0 } },
+      { ...equalBase, version: 6 }) === true);
+    check('実質差判定: 記録が進んでいれば実質差あり', eq(
+      { ...equalBase, bossRushGate: { bestStreak: 3, cleared: false, claimedMilestones: [], letterOwned: false, thanksSeen: false, gateNoticeSeen: false } },
+      equalBase) === false);
     check('実質差判定: コインの差は実質差あり', eq({ ...equalBase, coins: 989 }, equalBase) === false);
     check('実質差判定: ダイヤの差は実質差あり', eq({ ...equalBase, diamonds: 1 }, equalBase) === false);
     check('実質差判定: 開けた宝箱の差は実質差あり', eq({ ...equalBase, openedChests: ['a'] }, equalBase) === false);

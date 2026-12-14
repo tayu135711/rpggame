@@ -228,6 +228,110 @@ const WALL_MATCH_FN = `(() => {
   check('剥がれたあとは壁矩形から外れる(抜け道が開く表示になる)',
     mimic.afterPop === false, JSON.stringify(mimic));
 
+
+  /* ===== 2026/12/14 全ステージ点検の横展開 =====
+     追従キャラが壁の外・中に置かれないことと、門・壁のミニマップ表示。 */
+  const closeDlg = () => { try { ev(`if (typeof dialogueOpen !== 'undefined' && dialogueOpen && typeof closeDialogue === 'function') closeDialogue();`); } catch (e) {} };
+  ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
+  ev(`fieldPartyModels.length = 0; for (let i = 0; i < 3; i++) fieldPartyModels.push(new THREE.Group());`);
+  const followerPos = () => JSON.parse(ev(`JSON.stringify(fieldPartyModels.map(m => ({ x: +m.position.x.toFixed(2), z: +m.position.z.toFixed(2) })))`));
+  const inWall = (pos) => JSON.parse(ev(`JSON.stringify(${JSON.stringify(pos)}.map(p =>
+    (mazeWallColliders || []).some(c => p.x > c.minX && p.x < c.maxX && p.z > c.minZ && p.z < c.maxZ)))`));
+
+  // ステージ11入口: 北西の角セル。壁の中・外に出ない
+  ev(`setupStage11();`); await sleep(300); closeDlg();
+  let pos = followerPos();
+  check('ステージ11入口: 追従3体が壁の中・外に出ない',
+    pos.length === 3 && inWall(pos).every(v => !v)
+    && pos.every(p => Math.abs(p.x - pos[1].x) <= 0.71), JSON.stringify(pos));
+  // 亡霊に捕まった時も同じ
+  ev(`onStage11GhostCaught();`); await sleep(100); closeDlg();
+  pos = followerPos();
+  check('ステージ11亡霊捕獲時: 追従3体が壁の中・外に出ない',
+    inWall(pos).every(v => !v), JSON.stringify(pos));
+
+  // ステージ9入口: 南壁(z=10)の内側
+  ev(`setupStage9();`); await sleep(300); closeDlg();
+  pos = followerPos();
+  check('ステージ9入口: 追従3体が南壁の内側にいる',
+    pos.every(p => p.z < 10) && inWall(pos).every(v => !v), JSON.stringify(pos));
+
+  // ステージ10祭壇: 主人公(z=5)のすぐ後ろ
+  ev(`setupStage10();`); await sleep(300); closeDlg();
+  pos = followerPos();
+  check('ステージ10祭壇: 追従3体が主人公の後ろ(z=6.3〜8.9)にいる',
+    pos.every(p => p.z >= 6.3 && p.z <= 8.9), JSON.stringify(pos));
+
+  // 神社の回廊: 南壁(z=15)の内側
+  ev(`setupShrineArena(1);`); await sleep(300); closeDlg();
+  pos = followerPos();
+  check('神社の回廊: 追従3体が南壁の内側にいる',
+    pos.every(p => p.z < 15) && inWall(pos).every(v => !v), JSON.stringify(pos));
+
+  // ミニマップ: ステージ2の池の周囲壁
+  ev(`setupStage2Floor1();`); await sleep(300); closeDlg();
+  const s2 = JSON.parse(ev(`(() => {
+    const rects = minimapGateWallRects();
+    const handles = [...stage2PondPerimeterHandles, ...stage2BridgeGateHandles];
+    return JSON.stringify({ handles: handles.length,
+      included: handles.filter(h => rects.includes(h.collider)).length });
+  })()`));
+  check('ステージ2: 池の周囲壁・橋の出入口がミニマップの壁矩形に含まれる',
+    s2.handles > 0 && s2.included === s2.handles, JSON.stringify(s2));
+
+  // ステージ3へ移るとステージ2の壁は出ない(残留防止)
+  ev(`setupStage3Floor1();`); await sleep(300); closeDlg();
+  const stale = JSON.parse(ev(`(() => {
+    const rects = minimapGateWallRects();
+    const handles = [...stage2PondPerimeterHandles, ...stage2BridgeGateHandles];
+    return JSON.stringify({ leaked: handles.filter(h => rects.includes(h.collider)).length,
+      fakeRoom: !!stage3FakeRoom });
+  })()`));
+  check('別ステージでは前のステージの壁がミニマップに出ない', stale.leaked === 0, JSON.stringify(stale));
+  // 偽の部屋の棚が倒れた後は入口壁が出る
+  if (stale.fakeRoom) {
+    const fake = JSON.parse(ev(`(() => {
+      stage3FakeRoom.entryHandle = addRemovableWallSegment(stage3FakeRoom.entryCx, stage3FakeRoom.entryCz, stage3FakeRoom.entryW, stage3FakeRoom.entryD);
+      const included = minimapGateWallRects().includes(stage3FakeRoom.entryHandle.collider);
+      return JSON.stringify({ included });
+    })()`));
+    check('ステージ3: 倒れた棚の入口壁がミニマップに出る', fake.included === true, JSON.stringify(fake));
+  }
+
+  // ステージ5: 光のゲート・光の壁
+  ev(`setupStage5Floor1();`); await sleep(300); closeDlg();
+  const s5 = JSON.parse(ev(`(() => {
+    const rects = minimapGateWallRects();
+    const closed = spiritLightGates.filter(g => !g.open);
+    const solid = spiritLightWalls.filter(w => w.solid);
+    return JSON.stringify({
+      gates: closed.length, gatesIn: closed.filter(g => g.handle && rects.includes(g.handle.collider)).length,
+      walls: solid.length, wallsIn: solid.filter(w => rects.includes(w.collider)).length });
+  })()`));
+  check('ステージ5: 閉じた光のゲート・光の壁がミニマップに出る',
+    (s5.gates === 0 || s5.gatesIn === s5.gates) && (s5.walls === 0 || s5.wallsIn === s5.walls)
+    && (s5.gates + s5.walls) > 0, JSON.stringify(s5));
+
+  // ステージ6・2階: 金の皿門
+  ev(`setupStage6Floor2();`); await sleep(300); closeDlg();
+  const s6 = JSON.parse(ev(`(() => {
+    const rects = minimapGateWallRects();
+    return JSON.stringify({ hasGate: !!stage6GoldGateHandle,
+      included: !!(stage6GoldGateHandle && rects.includes(stage6GoldGateHandle.collider)) });
+  })()`));
+  check('ステージ6: 金の皿門がミニマップに出る', s6.hasGate && s6.included, JSON.stringify(s6));
+
+  // ステージ8: 発酵で閉じている近道の壁
+  ev(`setupStage8Floor1();`); await sleep(300); closeDlg();
+  const s8 = JSON.parse(ev(`(() => {
+    const rects = minimapGateWallRects();
+    const closed = stage8Ferment ? stage8Ferment.edges.filter(e => e.handle) : [];
+    return JSON.stringify({ closed: closed.length,
+      included: closed.filter(e => rects.includes(e.handle.collider)).length });
+  })()`));
+  check('ステージ8: 発酵で閉じた近道の壁がミニマップに出る',
+    s8.closed > 0 && s8.included === s8.closed, JSON.stringify(s8));
+
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error('テスト失敗:', e); process.exit(1); });

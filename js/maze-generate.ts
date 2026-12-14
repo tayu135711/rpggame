@@ -2552,7 +2552,9 @@ function runPitfallTransition(): void {
     player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
     const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
     followers.forEach((m: any, i: number) => {
-      if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
+      // 2026/12/14 修正(全ステージ点検): 南へ1.3刻みだと3体目がセル南壁の
+      // 向こう(壁の中・外)に出る。入口と同じく横並びで壁の内側に止める。
+      if (m) m.position.set(cellToWorldX(surpriseStartC) + (i - 1) * 0.7, 0, Math.max(cellToWorldZ(surpriseStartR) - 1.3 * (i + 1), cellToWorldZ(surpriseStartR) - 1.1));
     });
   }
   // 落ちたごほうびの宝箱は、従来どおり2かいがあるステージだけに出す
@@ -2787,7 +2789,9 @@ function triggerFakeExit(f: FakeExit): void {
     player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
     const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
     followers.forEach((m: any, i: number) => {
-      if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
+      // 2026/12/14 修正(全ステージ点検): 南へ1.3刻みだと3体目がセル南壁の
+      // 向こう(壁の中・外)に出る。入口と同じく横並びで壁の内側に止める。
+      if (m) m.position.set(cellToWorldX(surpriseStartC) + (i - 1) * 0.7, 0, Math.max(cellToWorldZ(surpriseStartR) - 1.3 * (i + 1), cellToWorldZ(surpriseStartR) - 1.1));
     });
   }
   if (f.mesh) {
@@ -12495,7 +12499,9 @@ function setupShrineArena(stageNo: number): void {
     player.rotation.y = Math.PI;
   }
   const fieldPartyModels: any[] = window.fieldPartyModels || [];
-  fieldPartyModels.forEach((m, i) => m.position.set(0, 0, 13 + 1.2 * (i + 1)));
+  // 2026/12/14 修正(全ステージ点検): 2・3体目が南壁(z=15)の外に出ていた。
+  // 壁の内側0.9で止め、重ならないよう横にもずらす。
+  fieldPartyModels.forEach((m, i) => m.position.set((i - 1) * 0.7, 0, Math.min(13 + 1.2 * (i + 1), pathLen / 2 - 0.9)));
 
   if (typeof window.initShrineQuizzes === 'function') {
     window.initShrineQuizzes(stageNo);
@@ -12719,7 +12725,9 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
   player.position.set(dx, 0, dz);
   if (typeof fieldPartyModels !== 'undefined' && fieldPartyModels) {
     fieldPartyModels.forEach((m: any, i: number) => {
-      m.position.set(dx + (Math.random() - 0.5) * 0.8, 0, dz + 1.0 + i * 0.6);
+      // 2026/12/14 修正(全ステージ点検): 南へ最大2.2ずれると着地セルの
+      // 南壁に食い込むことがあった。横並びで着地点のすぐ南にそろえる。
+      m.position.set(dx + (i - 1) * 0.7, 0, dz + 1.0);
     });
   }
 }

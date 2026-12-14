@@ -680,7 +680,7 @@ function renderTierShopRows(family: 'potion' | 'revive'): string {
         <div class="shop-item-name">${t.name}</div>
         <div class="shop-item-desc">${desc} (のこり ${consumableCount(t.key)}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-${t.key}`, t.price, `${t.price * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderPurchaseButton(`btn-buy-${t.key}`, t.price * shopBuyQty, `${t.price * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>`;
   }).join('');
 }
@@ -719,7 +719,7 @@ function renderItemShopBuyRows() {
         <div class="shop-item-name">きずぐすり</div>
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-potion', POTION_PRICE, `${POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderPurchaseButton('btn-buy-potion', POTION_PRICE * shopBuyQty, `${POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>
     ${renderTierShopRows('potion')}
     <div class="shop-item-row shop-recovery-row">
@@ -727,14 +727,14 @@ function renderItemShopBuyRows() {
         <div class="shop-item-name">MPのくすり</div>
         <div class="shop-item-desc">なかま1体の MPを 全回復 (のこり ${mpPotionCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE, `${MP_POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE * shopBuyQty, `${MP_POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">ふっかつのくすり</div>
         <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE, `${REVIVE_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE * shopBuyQty, `${REVIVE_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
     </div>
     ${renderTierShopRows('revive')}
     ${renderMaterialShopRows()}
@@ -757,7 +757,7 @@ function renderMaterialShopRows(): string {
         <div class="shop-item-name">${item.name}</div>
         <div class="shop-item-desc">${item.desc} (のこり ${stock[item.kind]}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-material-${item.kind}`, item.price, `${item.price * shopBuyQty}コインで${shopBuyQty}こ買う`, 'coins', 'btn-buy-material')}
+      ${renderPurchaseButton(`btn-buy-material-${item.kind}`, item.price * shopBuyQty, `${item.price * shopBuyQty}コインで${shopBuyQty}こ買う`, 'coins', 'btn-buy-material')}
     </div>`).join('');
   return `<div class="shop-item-row shop-section-title shop-material-row">料理の素材</div>${rows}`;
 }

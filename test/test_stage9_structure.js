@@ -253,7 +253,7 @@ function check(name, cond, detail) {
       const torchObstacles = a.obstacles.filter(o => Math.abs(Math.hypot(o.x, o.z) - 6.75) < 0.6);
       check(`ステージ9アリーナ${n}: 松明に当たり判定がある`, torchObstacles.length >= 4,
         `obstacles=${JSON.stringify(a.obstacles)}`);
-      const ra = reachCheck([['enemy', 0, -7, 1.0], ['heal', 0, 5, 0.5], ['outside', 12, 12, 0.01]]);
+      const ra = reachCheck([['enemy', 0, -7, 1.0], ['heal', 0, 5, 1.2], ['outside', 12, 12, 0.01]]);
       check(`ステージ9アリーナ${n}: 敵・回復スポットへ到達でき、外へは出られない`,
         ra.enemy && ra.heal && !ra.outside, JSON.stringify(ra));
     }

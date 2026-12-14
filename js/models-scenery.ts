@@ -2345,37 +2345,6 @@ function buildStoneLantern() {
   return g;
 }
 
-/**
- * 感謝の広場 (2026/09/01 追加): フェーズCで出現する、物語の締めにふさわしい
- * 小さな広場マーカー。ベンチ・とうろうと同じく既存プロップ(buildSignboard/buildStoneLantern)を流用。
- */
-function buildGratitudePlaza() {
-  const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe4d6b0, flatShading: true, roughness: 1 });
-
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.7, 0.12, 24), stoneMat);
-  base.position.y = 0.06;
-  base.castShadow = true;
-  g.add(base);
-
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.9 });
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.3, 8), postMat);
-  post.position.y = 0.77;
-  g.add(post);
-
-  const sign = buildSignboard('ありがとう ひろば', '#fff1ea');
-  sign.position.y = 1.35;
-  g.add(sign);
-
-  const lanternL = buildStoneLantern();
-  lanternL.position.set(-1.15, 0, 0.45);
-  g.add(lanternL);
-  const lanternR = buildStoneLantern();
-  lanternR.position.set(1.15, 0, 0.45);
-  g.add(lanternR);
-
-  return g;
-}
 
 
 function buildCrateBuoyStack() {

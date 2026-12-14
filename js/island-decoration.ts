@@ -557,11 +557,7 @@ function canPlaceFreeDecorationAt(radius: number, x: number, z: number, ignoreFr
   // 建物・タケオ・港の本体
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < radius + b.radius + 0.2)) return false;
 
-  // フェーズCのランドマーク(感謝の広場=0°。island-scene.ts の配置と合わせる)
-  const landmarkSpots = [
-    { x: 0, z: 12.6 },
-  ];
-  if (landmarkSpots.some(p => Math.hypot(x - p.x, z - p.z) < radius + 1.7 + 0.2)) return false;
+  // フェーズCのランドマーク(感謝の広場)は2026/12/14に撤去したため避け場所も外した
 
   // プレイヤーの出現地点(island-scene.ts で (0, 0, 3.6))の真上には置けない
   if (Math.hypot(x - 0, z - 3.6) < radius + 0.8 + 0.2) return false;
@@ -1495,10 +1491,6 @@ function getFreeDecorationPlacementIssue(radius: number, x: number, z: number, i
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < radius + b.radius + 0.2)) {
     return '施設や人の近くには置けないよ';
   }
-  const landmarkSpots = [
-    { x: 0, z: 12.6 },
-  ];
-  if (landmarkSpots.some(p => Math.hypot(x - p.x, z - p.z) < radius + 1.7 + 0.2)) return '施設や人の近くには置けないよ';
   if (Math.hypot(x, z - 3.6) < radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
   if (getDecorationMovableTargets().some(t => Math.hypot(x - t.x, z - t.z) < radius + t.radius + 0.2)) {
     return 'ほかの飾りと重なってしまうよ';

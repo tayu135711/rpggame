@@ -43,7 +43,7 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
 const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
   '毒きのこ': { build: 'mushnub', evolvedBuild: 'mushroomKing' },
   'カビきのこ航海士': { build: 'mushnubEvolved' },
-  'からあげ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
+  'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
   'ギョロリ大王': { build: 'fishBlob', evolvedBuild: 'fishBig' },
   'するめん': { build: 'squidle' },
 };
@@ -244,7 +244,7 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
 /**
  * ENEMY_TYPES の生成関数を素材モデルへ差し替える。
  * 読み込みが間に合わない・失敗したときは元の手組み生成関数へ戻る。
- * からあげ番長の進化形は同じ素材にオーラを足して差別化する。
+ * ニワトリ番長の進化形は同じ素材にオーラを足して差別化する。
  */
 function installFoodMonsterModels(): void {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];

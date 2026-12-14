@@ -57,8 +57,8 @@ console.log('\n[static] 豆知識・設定断片の表示場所の配線');
     /triviaEl\.style\.display = triviaEl\.textContent\.trim\(\) \? '' : 'none';/.test(dex));
   check('設定側: 差分検出と知らせ待ちの仕組みがある',
     /function snapshotLoreUnlocks/.test(lore) && /function queueNewLoreUnlocks/.test(lore) && /function consumeLoreUnlocks/.test(lore));
-  check('食べる場面: 記録の前後で差分を取り、開いた断片を知らせる',
-    /loreBeforeEat/.test(stomach) && /loreOpenedByEat/.test(stomach));
+  check('食べる場面: 設定の知らせは出さない(図鑑で見る。差分検出と消費だけ行う)',
+    /loreBeforeEat/.test(stomach) && !/loreOpenedByEat/.test(stomach) && !/の設定が開いた/.test(stomach));
 }
 
 /* ================= 機能チェック: 実物を駆動する ================= */

@@ -442,7 +442,7 @@ check('しんかいのくつは宝箱・店のプールに入らない', (() => 
 })());
 check('深海の記念碑は制覇限定 (source infinite・宝箱抽選外)',
   islandDecoration.includes("source: 'infinite'") && islandDecoration.includes("d.source !== 'infinite'"));
-check('記念碑の効果で全置き合計が上限内 (HP70/攻撃12/MP25)', (() => {
+check('全置き合計は上限(HP70/攻撃12/MP25)で止まる(隠し家具追加後は生の合計が上限を超える)', (() => {
   const caps = islandDecoration.match(/DECORATION_BONUS_CAPS[^=]*=\s*\{\s*hp:\s*(\d+),\s*atk:\s*(\d+),\s*mp:\s*(\d+)\s*\}/);
   if (!caps) return false;
   const totals = { hp: 0, atk: 0, mp: 0 };
@@ -453,7 +453,15 @@ check('記念碑の効果で全置き合計が上限内 (HP70/攻撃12/MP25)', (
     const get = (k) => { const mm = body.match(new RegExp(k + ':\\s*(\\d+)')); return mm ? Number(mm[1]) : 0; };
     totals.hp += get('hp'); totals.atk += get('atk'); totals.mp += get('mp');
   }
-  return totals.hp <= Number(caps[1]) && totals.atk <= Number(caps[2]) && totals.mp <= Number(caps[3]);
+  // 2026/12/14 変更(隠し家具): 生の合計は HP76/攻撃11/MP28 で上限を超えるため、
+  // computeDecorationBonuses の上限適用後に上限内であることを見る。
+  const capped = {
+    hp: Math.min(totals.hp, Number(caps[1])),
+    atk: Math.min(totals.atk, Number(caps[2])),
+    mp: Math.min(totals.mp, Number(caps[3])),
+  };
+  return capped.hp === 70 && capped.atk === 11 && capped.mp === 25
+    && /Math\.min\(total\.hp, DECORATION_BONUS_CAPS\.hp\)/.test(islandDecoration);
 })());
 check('会話選択肢は真面目/普通/面白の順で主人公の一人称なし', (() => {
   const tones = [...infiniteSrc.matchAll(/tone:\s*'(\w+)'/g)].map(m => m[1]);

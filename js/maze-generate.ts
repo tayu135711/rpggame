@@ -6624,7 +6624,15 @@ function openChest(chest: MazeChest): void {
     const bossProofOnly = chest.isBossReward && !isExBossChest && chest.isFirstClearReward === true;
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の隠し宝箱は中身を固定する
     // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
-    const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
+    // 2026/12/14 追加(隠し家具): ステージ13・15・17の隠し金箱は中身をテーマ家具に固定する
+    // (抽選にせず1品だけ。★4上限の対象のまま。14はクイズ・16はレア敵の隠し部屋側で付与)
+    const FIXED_FURNITURE_BY_CHEST_ID: Record<string, string> = {
+      'stage1-f1-cream-sofa': 'creamsofa',
+      'hidden-13-memory-door-chest': 'yakiimostall',
+      'hidden-15-f0-chest': 'hoshigakinoren',
+      'hidden-17-road-chest': 'hakkoukame',
+    };
+    const fixedFurnitureKey = (chest.id && FIXED_FURNITURE_BY_CHEST_ID[chest.id]) || null;
     const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion'
       : chest.id === 'stage6-f1-shell-secret' ? 'potion' : null;
     // 2026/12/09 追加(迷宮再設計 Phase 2): イベント解放の金箱と隠し部屋の金箱は

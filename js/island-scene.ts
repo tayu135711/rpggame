@@ -761,20 +761,9 @@ window.registerIslandDynamicObstacle?.('island-fountain', islandFountain.positio
  */
 let phaseCLandmarksBuilt = false;
 function buildPhaseCLandmarksIfNeeded(radius: number): void {
+  // 2026/12/14 撤去(ユーザー決定): ありがとう広場はなくした
   if (phaseCLandmarksBuilt || radius < ISLAND_RADIUS_PHASE_C) return;
   phaseCLandmarksBuilt = true;
-
-  const plazaRad = 0;
-  const plaza = buildGratitudePlaza();
-  plaza.position.set(Math.sin(plazaRad) * 12.6, 0, Math.cos(plazaRad) * 12.6);
-  islandScene.add(plaza);
-  // 2026/12/11 追加: 台座の段差(0.12)を足元に反映し、看板の柱ととうろうには当たるようにする
-  if (typeof (window as any).markIslandPlazaBuilt === 'function') (window as any).markIslandPlazaBuilt();
-  if (typeof window.registerIslandDynamicObstacle === 'function') {
-    window.registerIslandDynamicObstacle('island-plaza-sign', plaza.position.x, plaza.position.z, 0.3);
-    window.registerIslandDynamicObstacle('island-plaza-lantern-l', plaza.position.x - 1.15, plaza.position.z + 0.45, 0.3);
-    window.registerIslandDynamicObstacle('island-plaza-lantern-r', plaza.position.x + 1.15, plaza.position.z + 0.45, 0.3);
-  }
 }
 
 /**
@@ -787,7 +776,7 @@ function buildPhaseCLandmarksIfNeeded(radius: number): void {
  */
 interface ExpansionBandProp { kind: string; deg: number; radius: number; text?: string; }
 const EXPANSION_E_BAND_PROPS: ExpansionBandProp[] = [
-  { kind: 'palm', deg: 338, radius: 15.1 }, // 2026/12/14: ありがとうひろばの看板と重ならない位置へ
+  { kind: 'palm', deg: 330, radius: 15.1 }, // 2026/12/14: ありがとうひろばの看板とヒトデ(340度)と重ならない位置へ
   { kind: 'palm', deg: 120, radius: 15.1 },
   { kind: 'palm', deg: 230, radius: 15.1 },
   { kind: 'rock', deg: 50, radius: 15.2 },
@@ -798,7 +787,7 @@ const EXPANSION_E_BAND_PROPS: ExpansionBandProp[] = [
   { kind: 'shell', deg: 145, radius: 15.1 },
   { kind: 'shell', deg: 275, radius: 15.1 },
   { kind: 'starfish', deg: 40, radius: 15.0 },
-  { kind: 'starfish', deg: 340, radius: 15.0 },
+  { kind: 'starfish', deg: 352, radius: 15.0 }, // 2026/12/14: ヤシの木(338°)と近すぎたためずらした
   { kind: 'tidepool', deg: 95, radius: 15.0 },
   { kind: 'tidepool', deg: 240, radius: 15.0 },
   { kind: 'sign', deg: 60, radius: 14.9, text: '南の浜辺' },

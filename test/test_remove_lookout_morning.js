@@ -30,7 +30,7 @@ function check(name, cond, detail) {
 /* ---- 家具の定義 ---- */
 const defsSrc = decoration.slice(decoration.indexOf('const DECORATION_ITEM_DEFS'), decoration.indexOf('const DECORATION_THEME_ORDER'));
 check('家具の定義にみはらし台が無い', !defsSrc.includes("key: 'lookout'") && !defsSrc.includes('みはらし台'));
-check('家具は34種類(みはらし台の撤去で35→34)', (defsSrc.match(/key: '/g) || []).length === 34,
+check('家具は39種類(みはらし台の撤去後34種＋隠し家具5種)', (defsSrc.match(/key: '/g) || []).length === 39,
   `count=${(defsSrc.match(/key: '/g) || []).length}`);
 check('所持数の初期値にもみはらし台が無い', !/lookout: 0/.test(decoration));
 check('歩行障害物の半径表にもみはらし台が無い', !/lookout: 1\.2/.test(decoration));
@@ -49,8 +49,8 @@ check('家具コンプリート判定は定義から数える(撤去分で到達
 check('あそびかた等にみはらし台の表示が無い', !indexHtml.includes('みはらし台') && !indexHtml.includes('見晴らし台'));
 
 /* ---- 固定のみはらし台と案内 ---- */
-check('フェーズCのランドマークは感謝の広場だけになる',
-  scene.includes('function buildPhaseCLandmarksIfNeeded') && scene.includes('buildGratitudePlaza()')
+check('フェーズCのランドマークは撤去済み(感謝の広場も2026/12/14に撤去)',
+  scene.includes('function buildPhaseCLandmarksIfNeeded') && !scene.includes('buildGratitudePlaza()')
   && !scene.includes('buildLookoutPlatform()'));
 check('島を見わたす案内は撤去され、店を知らせる光の柱は残る',
   !discovery.includes('function openLookoutSurvey') && !discovery.includes('島を見わたす')

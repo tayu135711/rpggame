@@ -74,8 +74,10 @@ const totals = ev(`window.computeDecorationBonuses(${JSON.stringify(allKeys)})`)
 // 鉄板テーブルHP+5・窯の置物HP+3)を追加し34種。合計上限はHP70/攻撃12/MP25へ引き上げた。
 // 2026/12/10 変更(無限の島): 制覇報酬の深海の記念碑(HP+3・攻撃+1・MP+2)を追加し35種。
 // 全置き合計は上限(HP70/攻撃12/MP25)内に収まるため上限は据え置く。
-check('全34種を置いた合計は HP+70/攻撃+10/MP+24(みはらし台の撤去で攻撃-1)',
-  totals.hp === 70 && totals.atk === 10 && totals.mp === 24, `実際=${JSON.stringify(totals)}`);
+// 2026/12/14 変更(隠し家具): ステージ13〜17の隠し家具5種(HP+6・攻撃+1・MP+4)を追加し39種。
+// 生の合計は HP+76/攻撃+11/MP+28 で、HPとMPは上限(HP70/MP25)で止まる。
+check('全39種を置いた合計は HP+70/攻撃+11/MP+25(上限で止まる)',
+  totals.hp === 70 && totals.atk === 11 && totals.mp === 25, `実際=${JSON.stringify(totals)}`);
 check('合計は図鑑ボーナス合計(HP+130/攻撃+18)より小さい', totals.hp < 130 && totals.atk < 18);
 const starterTotals = ev(`window.computeDecorationBonuses(DECORATION_ITEM_DEFS.filter(d => d.starter).map(d => d.key))`);
 check('最初の7種を全部置いた合計は HP+16/攻撃+1/MP+5',

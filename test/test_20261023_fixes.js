@@ -497,9 +497,10 @@ test('食材合成屋: 2体そろうまではボタンは押せず「仲間を2�
   const ok = renderFusion({ coins: 500, selected: 2 });
   assert.ok(ok.includes('ごうせいする（80コイン）') && !/id="btn-fusion-execute"[^>]*disabled/.test(ok));
 });
-test('食材合成屋: コインが足りないときは、どうぐやと同じ「（コイン不足）」で押せない', () => {
+test('食材合成屋: コインが足りないときは、どうぐやと同じ不足額表示で押せない', () => {
+  // 2026/12/14 変更(リリース前点検): 「（コイン不足）」から不足額つき表示になった
   const html = renderFusion({ coins: 10, selected: 2 });
-  assert.ok(html.includes('（コイン不足）') && /id="btn-fusion-execute"[^>]*disabled/.test(html));
+  assert.ok(html.includes('コイン不足') && /id="btn-fusion-execute"[^>]*disabled/.test(html));
 });
 test('食材合成屋: 説明が間延びして見えなくなっていた原因(縦並びにした1枚の行)と、文字化けしやすい丸数字を使わない', () => {
   const fn = fusionSrc.slice(fusionSrc.indexOf('function renderFusionShopList()'), fusionSrc.indexOf('function consumeFighterForFusion'));

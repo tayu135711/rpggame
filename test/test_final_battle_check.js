@@ -33,7 +33,7 @@ check('とくぎ主効果に終盤ボス無効の注記', config.includes('足�
 check('必殺デバフ・拘束・ねむり・こんらんに終盤ボス無効の注記',
   (config.match(/終盤ボス無効/g) || []).length >= 6);
 // 4. とくぎパネルは安い方基準
-check('とくぎボタンは第1・第2の安い方で開ける', /Math\.min\(/.test(battleUi) && battleUi.includes('skill2'));
+check('とくぎボタンはどれか1つ使えれば開ける', battleUi.includes('skillAffordable') && battleUi.includes('getFighterSecondSkillInfo'));
 // 5. 自動行動は「もどる」で差し戻せない
 check('自動行動に auto フラグが付く', (battleUi.match(/auto: true/g) || []).length >= 6);
 check('もどるは自動行動で無効', /undoLastQueuedAction[\s\S]{0,600}auto/.test(battleUi));

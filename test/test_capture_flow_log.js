@@ -136,13 +136,17 @@ function makeSandbox(enemies, targetIdx, opts) {
       !logs.some((l) => l.includes('弁当につめられない…')));
   }
 
-  // ---- 3. 直接捕獲不可の敵を選んだ場合(保険経路) → 従来どおり無言・回数は減らない ----
+  // ---- 3. 直接捕獲不可の敵を選んだ場合(保険経路) → 理由ログが出て回数は減らない ----
+  // 2026/12/14 変更(リリース前点検): UI無効化の漏れで押せてしまったとき無言で
+  // ターンだけ消えていたため、直接選択でも理由ログを出す形に変えた。
   {
     const blocked = makeEnemy('カビもち', {});
     blocked.type.uncatchable = true;
     const { sandbox, logs } = makeSandbox([blocked], 0);
     await sandbox.__capture(false, blocked);
-    check('直接捕獲不可ならログは出ない', logs.length === 0, 'logs=' + JSON.stringify(logs));
+    check('直接捕獲不可なら理由ログが出る',
+      logs.some((l) => l.includes('カビもち は 弁当につめられない…！')),
+      'logs=' + JSON.stringify(logs));
     check('直接捕獲不可なら捕獲回数は減らない', sandbox.captureUsesLeft === 3);
   }
 

@@ -195,7 +195,7 @@ return body;
 // ---- お知らせ ----
 
 function onlineOpenAnnouncements(): void {
-if (onlineDialogueBusy()) return;
+if (onlineDialogueBusy()) { showToast('会話が終わってから開いてね'); return; }
 onlineEnsureCloudStarted();
 const body = onlineShowFeature('announcements');
 void onlineRenderAnnouncements(body);
@@ -382,7 +382,7 @@ return `${shown}${parts.length > 3 ? 'など' : ''}を受け取りました！`;
 }
 
 function onlineOpenPresents(): void {
-if (onlineDialogueBusy()) return;
+if (onlineDialogueBusy()) { showToast('会話が終わってから開いてね'); return; }
 onlineEnsureCloudStarted();
 if (!onlineRequireCloud()) return;
 const body = onlineShowFeature('presents');
@@ -460,7 +460,11 @@ list.append(card);
 }
 onlineUpdateBadges(
 await onlineHasUnreadAnnouncements(),
-items.some((item: any) => !item.claimed && item.expired !== true),
+// 2026/12/14 修正(リリース前点検): カードの期限切れ表示(期限日基準)と
+// バッジ判定(expired フラグだけ)が食い違い、受け取れないのにバッジが
+// 残ることがあった。表示と同じ基準で未受取を数える。
+items.some((item: any) => !item.claimed && item.expired !== true
+&& !(item.expiresAt && new Date(String(item.expiresAt)).getTime() <= Date.now())),
 );
 }
 
@@ -478,7 +482,7 @@ void onlineRefreshBadges();
 // ---- ご意見箱 ----
 
 function onlineOpenFeedback(): void {
-if (onlineDialogueBusy()) return;
+if (onlineDialogueBusy()) { showToast('会話が終わってから開いてね'); return; }
 onlineEnsureCloudStarted();
 if (!onlineRequireCloud()) return;
 const body = onlineShowFeature('feedback');
@@ -566,8 +570,8 @@ onlineSetFeedbackResult(resultEl, '送信できませんでした。少し待っ
 btn.disabled = false;
 }
 } catch (err) {
-showToast('通信に失敗しました');
-onlineSetFeedbackResult(resultEl, '通信に失敗しました。', false);
+showToast('通信に失敗しました。少し待ってから試してね');
+onlineSetFeedbackResult(resultEl, '通信に失敗しました。少し待ってから試してね。', false);
 btn.disabled = false;
 }
 }
@@ -631,7 +635,7 @@ return true;
 
 /** 協力ボスのロビーを開く(初回は案内会話を先に流す)。 */
 function onlineOpenCoop(): void {
-if (onlineDialogueBusy()) return;
+if (onlineDialogueBusy()) { showToast('会話が終わってから開いてね'); return; }
 const cb = (window as any).CoopBattle;
 if (!cb) return;
 if (onlineMaybeShowFirstGuide('coop', () => onlineOpenCoop())) return;
@@ -929,6 +933,23 @@ if (!Array.isArray(data.party)) data.party = [];
 if (!Array.isArray(data.box)) data.box = [];
 const trainerLevel = (data.trainer && typeof data.trainer.level === 'number') ? data.trainer.level : 1;
 const maxParty = (typeof (window as any).MAX_PARTY === 'number') ? (window as any).MAX_PARTY : 3;
+// 2026/12/14 修正(リリース前点検): キャラ生成(calcRecruitStats/calcMaxMp)は
+// メモリ側の図鑑・家具ボーナスを読むが、タイトル画面ではセーブ未読み込みで
+// 初期値(0)のため、その個体だけボーナス無しで生まれ恒久に弱くなっていた。
+// 生成の間だけセーブ側のボーナス値へ差し替え、終わったら元へ戻す
+// (進化時の+30%もゲーム開始後経路と同じ土台で計算される)。
+const bonusNum = (v: any): number => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, v) : 0;
+const prevDexHpBonus = (typeof dexHpBonus === 'number') ? dexHpBonus : 0;
+const prevDexAtkBonus = (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0;
+const decoWindow = window as any;
+const prevDeco = (typeof decoWindow.getDecorationBonusApplied === 'function')
+? decoWindow.getDecorationBonusApplied() : { hp: 0, atk: 0, mp: 0 };
+try {
+if (typeof dexHpBonus !== 'undefined') dexHpBonus = bonusNum(data.dexHpBonus);
+if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = bonusNum(data.dexAtkBonus);
+if (typeof decoWindow.setDecorationBonusApplied === 'function') {
+decoWindow.setDecorationBonusApplied(bonusNum(data.decoHpBonusApplied), bonusNum(data.decoAtkBonusApplied), bonusNum(data.decoMpBonusApplied));
+}
 for (const entry of plan.characters) {
 const type = onlinePresentSpeciesType(entry.speciesIdx);
 if (!type) return fail;
@@ -941,11 +962,24 @@ if (!Array.isArray(data.caughtMonsters)) data.caughtMonsters = [];
 if (!data.caughtMonsters.includes(type.name)) data.caughtMonsters.push(type.name);
 if (!Array.isArray(data.discoveredMonsters)) data.discoveredMonsters = [];
 if (!data.discoveredMonsters.includes(type.name)) data.discoveredMonsters.push(type.name);
+// 2026/12/14 修正(同上): ゲーム開始後経路(markMonsterCaught/recordLoreMaxLevel)と
+// 同じく、捕獲回数と図鑑設定の最高レベルもセーブ側へ記録する
+if (!data.caughtCounts || typeof data.caughtCounts !== 'object' || Array.isArray(data.caughtCounts)) data.caughtCounts = {};
+data.caughtCounts[type.name] = bonusNum(data.caughtCounts[type.name]) + 1;
+if (!data.loreMaxLevels || typeof data.loreMaxLevels !== 'object' || Array.isArray(data.loreMaxLevels)) data.loreMaxLevels = {};
+data.loreMaxLevels[type.name] = Math.max(bonusNum(data.loreMaxLevels[type.name]), fighter.level || 1);
 if (fighter.evolved) {
 if (!Array.isArray(data.seenEvolvedMonsters)) data.seenEvolvedMonsters = [];
 if (!data.seenEvolvedMonsters.includes(type.name)) data.seenEvolvedMonsters.push(type.name);
 }
 parts.push(`${fighter.name} Lv.${fighter.level} が仲間になりました`);
+}
+} finally {
+if (typeof dexHpBonus !== 'undefined') dexHpBonus = prevDexHpBonus;
+if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = prevDexAtkBonus;
+if (typeof decoWindow.setDecorationBonusApplied === 'function') {
+decoWindow.setDecorationBonusApplied(prevDeco.hp || 0, prevDeco.atk || 0, prevDeco.mp || 0);
+}
 }
 }
 if (convertCoins > 0) {
@@ -1316,10 +1350,10 @@ onlineRerenderPresentsIfOpen();
 showToast('このプレゼントは期限切れです');
 onlineRerenderPresentsIfOpen();
 } else {
-showToast('受け取れませんでした');
+showToast('受け取れませんでした。少し待ってから試してね');
 }
 } catch (err) {
-showToast('通信に失敗しました');
+showToast('通信に失敗しました。少し待ってから試してね');
 } finally {
 if (restoreBtn) restoreBtn();
 }
@@ -1472,7 +1506,7 @@ img.src = dataUrl;
 function onlineArenaRegisterErrorMessage(status: number, body: any): string {
 const code = body && typeof body.errorCode === 'string' ? body.errorCode : '';
 if (status === 403 || code === 'save_not_eligible') {
-return '今のセーブは検証を通っていないため登録できません';
+return '今のセーブは検証を通っていないため登録できません。設定の「今すぐ保存」で一度保存してから、開き直して試してください';
 }
 if (status === 400 && code === 'invalid_party') {
 return '編成データが登録条件に合いませんでした。仲間の編成を変えて、もう一度試してください';
@@ -1520,7 +1554,7 @@ if (seqAtStart === onlineArenaViewSeq && !onlineArenaOpponent) void onlineRender
 showToast(onlineArenaRegisterErrorMessage(result.status, result.body));
 }
 } catch (err) {
-showToast('通信に失敗しました');
+showToast('通信に失敗しました。少し待ってから試してね');
 }
 }
 
@@ -1925,7 +1959,7 @@ body.append(panel);
 }
 
 function onlineOpenArena(): void {
-if (onlineDialogueBusy()) return;
+if (onlineDialogueBusy()) { showToast('会話が終わってから開いてね'); return; }
 if (!onlineVersusUnlocked()) {
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
@@ -2027,7 +2061,7 @@ body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成
 const record = onlineArenaEl2('div', 'arena-record');
 record.append(onlineArenaEl2('span', 'arena-record-text', eligible
 ? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
-: '今のセーブは検証を通っていないため、みんなと対戦に参加できません。'));
+: '今のセーブは検証を通っていないため、みんなと対戦に参加できません。設定の「今すぐ保存」で一度保存してから、開き直してみてください。'));
 body.append(record);
 const battleSection = onlineArenaEl2('section', 'arena-section arena-battle-section');
 battleSection.append(onlineArenaEl2('h3', 'arena-section-title', '対戦'));
@@ -2217,7 +2251,7 @@ if (granted && typeof (window as any).showToast === 'function') {
 async function onlineClaimArenaReward(milestoneWins: number): Promise<void> {
 const result = await onlineApi('POST', '/api/v1/arena/rewards/claim', { milestoneWins });
 if (result.status !== 200 || !result.body) {
-if (typeof (window as any).showToast === 'function') (window as any).showToast('ごほうびを受け取れませんでした。');
+if (typeof (window as any).showToast === 'function') (window as any).showToast('ごほうびを受け取れませんでした。少し待ってから試してね。');
 return;
 }
 if (result.body.alreadyClaimed) {
@@ -2526,7 +2560,7 @@ stopSearchTimer();
 if (seq !== onlineArenaViewSeq) return;
 if (result.status === 409) { showToast('先に編成を登録してください'); void onlineRenderArenaHome(); return; }
 if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); void onlineRenderArenaHome(); return; }
-if (result.status !== 200) { showToast('対戦相手を取得できませんでした'); void onlineRenderArenaHome(); return; }
+if (result.status !== 200) { showToast('対戦相手を取得できませんでした。少し待ってから試してね'); void onlineRenderArenaHome(); return; }
 const members = JSON.parse(result.body.partyJson || '[]');
 if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); void onlineRenderArenaHome(); return; }
 onlineArenaOpponent = {
@@ -2537,7 +2571,7 @@ members: members.slice(0, 4),
 onlineShowArenaFoundIntro();
 } catch (err) {
 stopSearchTimer();
-showToast('通信に失敗しました');
+showToast('通信に失敗しました。少し待ってから試してね');
 void onlineRenderArenaHome();
 }
 }

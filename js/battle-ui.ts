@@ -724,7 +724,12 @@ function setActionButtons(enabled: boolean): void {
     // 全員の選択待ち・再生中でも離脱できるよう押せるままにする。
     btnBattleRetireCmd.disabled = battleRetireInProgress || (!enabled && !coopBattle);
   }
-  if (btnItem) btnItem.disabled       = !enabled || coopBattle || arenaBattle;
+  if (btnItem) {
+    btnItem.disabled = !enabled || coopBattle || arenaBattle;
+    // 2026/12/14 追加(リリース前点検): 捕獲・総攻撃とそろえて使えない理由を出す
+    btnItem.title = arenaBattle ? 'みんなと対戦では つかえないよ'
+      : coopBattle ? '協力バトルでは つかえないよ' : '';
+  }
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
   // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
   if (btnMagicFork) {
@@ -733,6 +738,8 @@ function setActionButtons(enabled: boolean): void {
     if (hasFork) {
       const usesLeft = (battleState && typeof battleState.forkUsesRemaining === 'number') ? battleState.forkUsesRemaining : 0;
       btnMagicFork.disabled = !enabled || coopBattle || usesLeft <= 0;
+      btnMagicFork.title = coopBattle ? '協力バトルでは つかえないよ'
+        : usesLeft <= 0 ? 'この戦闘では もう つかえないよ' : '';
       if (magicForkCountEl) magicForkCountEl.textContent = `(${usesLeft})`;
     }
   }
@@ -1040,6 +1047,17 @@ function updateCommandUI(): void {
       btnCapture.classList.add('mp-short');
       btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
+    } else if ((typeof window.currentEnemy === 'function') && ((window.currentEnemy() as any)?.isBossRush || (window.currentEnemy() as any)?.isInfiniteBoss)) {
+      // 2026/12/14 修正(リリース前点検): ボスラッシュ/無限の島ボスは setActionButtons で
+      // 無効化しても、この分岐が無くて「弁当につめる×N」表示+有効に戻り、押すと
+      // executeCapture が無言で止めてターンだけ消えていた。理由つきで無効表示にする。
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
+      btnCapture.title = (window.currentEnemy() as any)?.isBossRush
+        ? 'ボスラッシュでは 弁当につめられないよ'
+        : '無限の島のボスは 弁当につめられないよ';
+      btnCapture.classList.add('mp-short');
+      btnCapture.classList.add('capture-uncatchable');
+      btnCapture.disabled = true;
     } else if (!isTrainer) {
       if (captureTextEl) captureTextEl.textContent = '弁当につめる';
       btnCapture.title = 'なかまは 弁当につめられないよ';
@@ -1049,11 +1067,20 @@ function updateCommandUI(): void {
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
       if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
-      btnCapture.title = ((typeof window.currentEnemy === 'function') && isBossCaptureLocked(window.currentEnemy()))
+      // 2026/12/14 修正(リリース前点検): 常時捕獲不可種・光復活・トレーナー戦まで
+      // 一律「まぼろし」と誤表示していたため、理由ごとに分ける。
+      const capTarget: any = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+      btnCapture.title = isBossCaptureLocked(capTarget)
         ? 'ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'
-        : ((typeof window.currentEnemy === 'function') && (window.currentEnemy() as any)?.isSummoned)
+        : capTarget?.isSummoned
           ? 'よばれた仲間は 弁当につめられない'
-          : 'まぼろしの相手は 弁当につめられない';
+          : capTarget?.isTrainerBattle
+            ? 'トレーナーの仲間は 弁当につめられない'
+            : capTarget?.revivedByLight
+              ? '光で よみがえった相手は 弁当につめられない'
+              : capTarget?.type?.uncatchable
+                ? 'この相手は 弁当につめられない'
+                : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
       // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
       btnCapture.classList.add('capture-uncatchable');
@@ -1095,14 +1122,14 @@ function updateCommandUI(): void {
           ? window.ELEMENT_SKILLS[activeFighter.element]
           : null);
       const mpCost = (skill && skill.mpCost) || 0;
-      // 2026/12/14 修正(リリース前点検): ボス級は第2のとくぎの方が安い場合があり、
-      // 第1とくぎのMPだけでボタンを無効化すると使える第2とくぎに届かなかった。
-      // どちらか一方でも使えればパネルを開けるようにする。
+      // 2026/12/14 修正(リリース前点検): 必殺技のMPだけで無効化すると、MPの軽い
+      // 第2のとくぎ(パネル内で選ぶ)にも到達できなかった。PvP側と同じく
+      // 「どれか1つでも使える技があれば押せる」判定にする(まねるは選択可)。
       const secondSkill = (typeof window.getFighterSecondSkillInfo === 'function')
         ? window.getFighterSecondSkillInfo(activeFighter) : null;
-      const secondMpCost = secondSkill ? (secondSkill.mpCost || 0) : null;
-      const cheapestMpCost = secondMpCost === null ? mpCost : Math.min(mpCost, secondMpCost);
-      const notEnoughMp = (activeFighter.mp || 0) < cheapestMpCost;
+      const fighterMp = activeFighter.mp || 0;
+      const skillAffordable = (sk: any) => !!sk && (!!sk.mimic || fighterMp >= (sk.mpCost || 0));
+      const notEnoughMp = !skillAffordable(skill) && !skillAffordable(secondSkill);
       // 2026/10/07 修正: 技名と属性アイコンをわかりやすく表示
       const elemEmoji = activeFighter.element === 'fire' ? '🔥' : activeFighter.element === 'water' ? '💧' : activeFighter.element === 'nature' ? '🌿' : activeFighter.element === 'light' ? '✨' : activeFighter.element === 'dark' ? '💀' : '⚡';
       // 2026/10/13 変更: ボタンの文字は他のコマンドと同じ「名前だけ」に揃え、「とくぎ！」にする
@@ -1114,10 +1141,12 @@ function updateCommandUI(): void {
       if (skillTextEl) {
         skillTextEl.textContent = 'とくぎ！';
       }
-      btnSkill.title = skill
-        ? (secondSkill ? `${skill.name} （消費MP: ${mpCost}） / ${secondSkill.name} （消費MP: ${secondMpCost}）`
-          : `${skill.name} （消費MP: ${mpCost}）`)
-        : '';
+      btnSkill.title = notEnoughMp
+        ? `MPが たりないよ（のこりMP: ${Math.floor(fighterMp)}）`
+        : (skill && secondSkill)
+          ? `${skill.name} / ${secondSkill.name} から えらべるよ`
+          : skill ? `${skill.name} （消費MP: ${mpCost}）` : '';
+      if (notEnoughMp) btnSkill.classList.add('mp-short');
       btnSkill.disabled = notEnoughMp;
     } else {
       // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)

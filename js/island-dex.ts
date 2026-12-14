@@ -624,7 +624,7 @@ window.togglePartyMembership = function(f: Fighter): void {
   } else {
     const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 3;
     if (party.length >= maxParty) {
-      showToast(`パーティがいっぱいです！（最大${maxParty}体）`);
+      showToast(`パーティがいっぱいです！（最大${maxParty}体）誰かと入れ替えてね`);
       return;
     }
     moveToParty(f);
@@ -2459,7 +2459,11 @@ function fieldItemUseBtn(kind: string): string {
   if (consumableCount(kind) <= 0) return '';
   if (typeof battleState !== 'undefined' && battleState) return '';
   const usable = fieldItemTargets(kind).length > 0;
-  return ` <button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; margin-left:5px; background:var(--green);" ${usable ? '' : 'disabled'} onclick="openFieldItemTarget('${kind}')">つかう</button>`;
+  // 2026/12/14 追加(リリース前点検): 使えない理由を title とボタン文言で出す
+  const isReviveKind = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
+  const reason = usable ? '' : isReviveKind ? 'たおれている仲間がいないよ'
+    : kind === 'mpPotion' ? 'みんなMPまんたんだよ' : 'みんなHPまんたんだよ';
+  return ` <button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; margin-left:5px; background:var(--green);" ${usable ? '' : 'disabled'} title="${reason}" onclick="openFieldItemTarget('${kind}')">${usable ? 'つかう' : 'つかえない'}</button>`;
 }
 function openFieldItemTarget(kind: string): void {
   const list = document.getElementById('inventory-list');

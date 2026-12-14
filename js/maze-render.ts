@@ -1074,7 +1074,10 @@ function minimapChestMarkers(): Array<{ r: number; c: number; id: string | null 
   }
   if (typeof stageSecrets !== 'undefined' && Array.isArray(stageSecrets)) {
     for (const secret of stageSecrets) {
-      if (secret.resolved || secret.kind !== 'emptyChest') continue;
+      // 2026/12/14 修正(ステージ14見直し): かき氷の山は通常宝箱の見える形
+      // なのに、削る前(kind='dialogue')はマーカーに出ていなかった。
+      // 削ったあとの宝箱(stage14-secret-…)と合わせて常に出す。
+      if (secret.resolved || (secret.kind !== 'emptyChest' && secret.id !== 'stage14-kakigori-mound')) continue;
       const { r, c } = worldToCell(secret.x, secret.z);
       markers.push({ r, c, id: secret.id ?? null });
     }

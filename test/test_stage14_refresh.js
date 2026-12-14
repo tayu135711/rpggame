@@ -20,6 +20,7 @@ const storySrc = read('js/story.ts');
 const mainSrc = read('js/main.ts');
 const freshnessSrc = read('js/freshness.ts');
 const mazeGenSrc = read('js/maze-generate.ts');
+const mazeRenderSrc = read('js/maze-render.ts');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -184,6 +185,13 @@ check('鮮度: 温度帯の倍率が freshness へ配線されている',
 check('台帳: beginMazePlacement で配置を管理する',
   stage14Src.includes('beginMazePlacement(grid, cols, rows, bossCell)'));
 check('更新配線: main.ts が冷蔵庫の更新を呼ぶ', mainSrc.includes('updateStage14Fridge'));
+// 2026/12/14 追加(ステージ14見直し): 村への鮮度の漏れ・ミニマップ・きらめき
+check('鮮度: 村では温度帯が効かない(村も mode=stage のため明示で外す)',
+  stage14Src.includes('isCurrentVillage') && freshnessSrc.includes('isCurrentVillage'));
+check('かき氷: 削る前の山もミニマップの宝箱マーカーに出る',
+  mazeRenderSrc.includes("secret.id !== 'stage14-kakigori-mound'"));
+check('かき氷: てっぺんのきらめきが山の中に埋まらない(基準の高さを渡す)',
+  stage14Src.includes('sparkleBaseY = 1.95') && mazeGenSrc.includes('u.sparkleBaseY'));
 check('他ステージ不変: イベントは従来の隠し箱と配置のまま(15・16は刷新で台帳化)',
   stage14Src.includes("placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {")
   && stage14Src.includes('no !== 14 && no !== 15 && no !== 16 && typeof spawnHiddenRoomForGridStage'));

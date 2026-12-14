@@ -1074,7 +1074,15 @@ function minimapChestMarkers(): Array<{ r: number; c: number; id: string | null 
   }
   if (typeof stageSecrets !== 'undefined' && Array.isArray(stageSecrets)) {
     for (const secret of stageSecrets) {
-      if (secret.resolved || secret.kind !== 'emptyChest') continue;
+      if (secret.resolved) continue;
+      // 2026/12/14 修正(ステージ15見直し): かき氷の山(14)・埋蔵箱(15)・
+      // 飴の糸の山(16)は、掘る前は kind='dialogue' の山として置かれるため
+      // マーカーに出ていなかった。通常宝箱として見える形にした箱なので、
+      // 掘る前から宝箱マーカーを出す。メモ・かけら等の会話は出さない。
+      const isChestMound = secret.id === 'stage14-kakigori-mound'
+        || secret.id === 'stage15-buried-chest'
+        || secret.id === 'stage16-candy-mound';
+      if (secret.kind !== 'emptyChest' && !isChestMound) continue;
       const { r, c } = worldToCell(secret.x, secret.z);
       markers.push({ r, c, id: secret.id ?? null });
     }

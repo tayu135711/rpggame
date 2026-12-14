@@ -31,6 +31,8 @@
 - **DOM ID 参照**: `js/` 内の `document.getElementById(...)` について、HTML・動的生成IDとの突き合わせで死んだ参照は **0件**。
 - **`localStorage` キー**: 意図しないキー衝突は検出されず（全8キー）。
 - **境界値パターン**: `Math.round(Math.random())` や `<= arr.length` によるオフバイワンバグは検出されず。
+- **セーブ相乗りフラグ（`openedChestIds`）**: 全60箇所の `add`/`has` 呼び出しのうち、`:` や `-joined` を欠くキー混入は **0件**。
+- **データ定義整合性**: `FRESHNESS_TABLE`（83件）・`ALLY_SKILL_PROFILES`（70件）・`STAGE_BOSS_TYPE_IDX`（20件）と `ENEMY_TYPES` の間で未定義・範囲外参照は **0件**。
 
 ---
 

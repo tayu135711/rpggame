@@ -2603,6 +2603,10 @@ function updateLateStageInteractables(dt: number): void {
     if (dist > it.radius) continue;
     if ((keys['z'] || keys['enter']) && performance.now() > lateStageInteractCooldownUntil) {
       lateStageInteractCooldownUntil = performance.now() + 900;
+      // 2026/12/14 修正(ステージ15見直し): 操作直後の案内(日よけの開閉
+      // トースト等)が、近くのヒント再表示にすぐ上書きされて読めなく
+      // ならないよう、ヒントの再表示を少し遅らせる。
+      lateStageInteractHintUntil = performance.now() + 2600;
       it.onUse();
       return;
     }

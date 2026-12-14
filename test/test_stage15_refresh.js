@@ -168,6 +168,8 @@ check('案内: 入場会話が干し場と日よけを説明する',
 check('日よけ: 調べると開け閉めできる(インタラクト登録)',
   stage15Src.includes('registerLateStageInteractable({')
   && stage15Src.includes('toggleStage15Awning(state)'));
+check('日よけ: 操作直後の案内がヒント再表示に上書きされない',
+  stage15Src.includes('lateStageInteractHintUntil = performance.now() + 2600;'));
 check('日よけ: ボスの間では反応しない(迷路内だけ)',
   stage15Src.includes("currentMapMode !== 'stage') return;")
   && stage15Src.includes('getStage15MoveSpeedMult'));

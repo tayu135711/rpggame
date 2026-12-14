@@ -602,9 +602,10 @@ function setupStage5Floor1(): void {
 
     const spiritRoomX = cellToWorldX(spiritGateCol);
     const spiritRoomZ = cellToWorldZ(-1);
-    addWallSegment(spiritRoomX, spiritRoomZ - cellConst / 2, cellConst, wallThick);
-    addWallSegment(spiritRoomX - cellConst / 2, spiritRoomZ, wallThick, cellConst);
-    addWallSegment(spiritRoomX + cellConst / 2, spiritRoomZ, wallThick, cellConst);
+    // 2026/12/14 修正(最終全点検): 壁だけ手で置いていたため聖域の床が無く、
+    // 迷宮の床の外の下地色が見えていた。隠しの泉と同じ外側小部屋の作り
+    // (南を開けた壁3面+床)へそろえる。壁の位置は従来と同一。
+    buildMazeOutsideRoom(spiritRoomX, spiritRoomZ, 'S');
     spawnChest(spiritRoomX, spiritRoomZ, true, 'stage5-f1-spirit-sanctuary');
     // 光の橋: 光を持っている間だけ門が開き、橋と光の壁が現れる
     registerSpiritLightGate(spiritGateHandle, spiritRoomX, cellToWorldZ(0) - cellConst / 2, false);

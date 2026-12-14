@@ -1034,10 +1034,8 @@ function setupStage6Floor1(): void {
     // 取り外し可能な壁として生成し、ハンドルを小部屋側で受け取る。
     const startOpenKeys = (['N', 'S', 'E', 'W'] as const).filter(k => !grid[0]![0]!.walls[k]);
     const tideDoorEdgeKey = startOpenKeys.length >= 2 ? stage6TideDoorEdgeKey(startOpenKeys[1]!) : null;
-    const wallHandles = buildMazeWallsFromGrid(
-      grid, cols, rows,
-      tideDoorEdgeKey ? new Set([tideDoorEdgeKey]) : undefined,
-    );
+    const wallHandles = buildMazeWallsFromGrid(grid, cols, rows,
+      tideDoorEdgeKey ? new Set([tideDoorEdgeKey]) : undefined);
     let tideDoorHandle: any = tideDoorEdgeKey ? (wallHandles.get(tideDoorEdgeKey) ?? null) : null;
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）

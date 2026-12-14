@@ -275,11 +275,10 @@ const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findSt
     /updateStage7Gimmicks\(dt\)/.test(mainSrc));
   check('文言: 主人公の一人称 (ぼく/わたし) が無い',
     !/ぼく|わたし/.test(s7Src.split('迷宮再設計 Phase 3')[1] || ''));
-  const seriousAt = s7Src.indexOf("tone: 'serious'");
-  const normalAt = s7Src.indexOf("tone: 'normal'");
-  const funnyAt = s7Src.indexOf("tone: 'funny'");
-  check('選択肢: 真面目→普通→面白の3トーン順',
-    seriousAt >= 0 && seriousAt < normalAt && normalAt < funnyAt);
+  // 2026/12/14 全ステージ点検: 「鉄板テーブル」の薄い選択肢は外し、セリフだけ残した
+  check('選択肢: 鉄板テーブルの薄い選択肢は外れている(セリフは残る)',
+    !s7Src.includes("choiceTitle: '冷蔵室の奥のメモ'")
+    && s7Src.includes('鉄板テーブルを見つけた！ 島に飾れる家具だ。'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

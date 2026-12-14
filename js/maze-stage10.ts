@@ -473,6 +473,11 @@ function setupStage10() {
     // 2026/12/03 追加(de): 仲良し2人組(あんぱん地蔵)を祭壇の脇に置く
     if (typeof spawnFriendlyPairAt === 'function') spawnFriendlyPairAt(10, 0, -11, -6);
 
+    // 2026/12/14 追加(全ステージ点検): 試練の合間に回復できるよう、祭壇の
+    // 南東の隅に回復の泉を1つ置く(鳥居・松明・隠し部屋の入口と重ならない位置。
+    // 回復の数値は既存ステージと同じ spawnHealSpot)。
+    spawnHealSpot(11.5, 11.5);
+
     // 2026/12/03 追加(dm): 隠し部屋。東の壁(14, 8)の1マス分をひび割れた壁に置き換える。
     // 部屋は壁の東側（中心 (18, 8)）。置き換える壁全体は中心 (14, 0)・長さ28（祭壇 half=14 の2倍）。
     if (typeof spawnHiddenRoomAtWall === 'function') spawnHiddenRoomAtWall(10, 0, 14, 8, 'z', 'E', 18, 8, { cx: 14, cz: 0, length: 28 });
@@ -696,6 +701,10 @@ function enterExArena(exIdx: number) {
     fieldPartyModels.forEach((m, i) => {
       m.position.set(0, 0, Math.min(startZ + 1.3 * (i + 1), half - 0.9));
     });
+
+    // 2026/12/14 追加(全ステージ点検): EXアリーナにも回復の泉を1つ置く
+    // (開始位置の脇・南東の隅。ボス・松明と重ならない。数値は既存と同じ)。
+    spawnHealSpot(half - 3, half - 2);
 
     spawnExBoss(0, -(half - 3), exIdx);
     showToast(`${ex.name}が あらわれた！`);

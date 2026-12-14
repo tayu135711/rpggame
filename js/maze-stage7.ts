@@ -1095,14 +1095,6 @@ function updateStage7Gimmicks(dt: number): void {
           window.showDialogueOnce('stage7-f2-iron-table-memo', [
             { name: '', text: '鉄板テーブルを見つけた！ 島に飾れる家具だ。' },
             { name: '', text: '栄養メモ： 鉄板で焼くと 肉のうまみが閉じ込められる。焼きすぎには注意。' },
-            {
-              choiceTitle: '冷蔵室の奥のメモ',
-              choice: [
-                { label: '大切に持ち帰ろう', tone: 'serious', lines: [{ name: '', text: '鉄板テーブルを 大切にしまった。' }] },
-                { label: '島で焼肉をしよう', tone: 'normal', lines: [{ name: '', text: '島で焼肉をするのが楽しみだ。' }] },
-                { label: '目玉焼きで驚かそう', tone: 'funny', lines: [{ name: '', text: 'タケオを驚かせる計画が ひそかに始まった。' }] },
-              ],
-            },
           ]);
         }
       }

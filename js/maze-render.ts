@@ -53,6 +53,8 @@ interface MazeEnemyType extends EnemyTypeLike {
   name: string;
   baseHp: number;
   atk?: number;
+  /** 経験値・コインの基準HP(出現時倍率でHPだけ変えた敵が報酬を固定するために使う) */
+  rewardBaseHp?: number;
   build: (opts?: Record<string, unknown>) => any;
   element?: ElementKey;
   fleeResistance?: number;

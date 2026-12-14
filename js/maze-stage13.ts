@@ -59,7 +59,8 @@ function stage13BranchCells(grid: any[][], mainPath: Array<{ r: number; c: numbe
 function stage13ScentTexture(): any {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
   grad.addColorStop(0.55, 'rgba(255,255,255,0.45)');

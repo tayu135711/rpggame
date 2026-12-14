@@ -96,9 +96,11 @@ const fixedBuildings = [
   { x: takeoPos.x, z: takeoPos.z, radius: 0.9 },
   { x: portPos.x, z: portPos.z, radius: 1.8 },
 ];
+// 位置定数は別ファイル定義のため、初期化前参照で落ちない退避つき参照になっている
 check('建物の立ち入り禁止リストがソース側と一致する',
   deco.includes('{ x: -6.5, z: -2.6, radius: 1.65 }') && deco.includes('{ x: 0, z: -6.6, radius: 1.5 }')
-  && deco.includes('{ x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 }') && deco.includes('{ x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 }'));
+  && /TAKEO_POS[^]*?radius: 0\.9/.test(deco) && /MUKIMUKI_POS[^]*?radius: 0\.9/.test(deco)
+  && /PORT_POS[^]*?radius: 1\.8/.test(deco));
 
 let islandRadiusStub = 13.4;
 const freeStub = []; // canPlaceFreeDecorationAt 側と参照を共有するため、再代入せず中身を入れ替える

@@ -844,7 +844,7 @@ function buildBattleGroundTexture(stageNo: number): any {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
   grad.addColorStop(0, theme.groundInner);
   grad.addColorStop(1, theme.groundOuter);
@@ -918,7 +918,7 @@ function spawnBattleBgWisps(): void {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return;
   const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
   grad.addColorStop(0, 'rgba(210,255,200,0.95)');
   grad.addColorStop(0.4, 'rgba(140,220,150,0.55)');
@@ -1030,7 +1030,7 @@ function buildBattleBgHazePlane(themeColorHex: number): any {
   const canvas = document.createElement('canvas');
   canvas.width = 128; canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(64, 96, 4, 64, 96, 96);
   grad.addColorStop(0, 'rgba(255,255,255,0.22)');
   grad.addColorStop(0.55, 'rgba(255,255,255,0.08)');

@@ -213,8 +213,10 @@ check('ムキムキマンはタケオより一回り大きい',
   sceneSrc.includes('takeoIslandScale * 1.15'));
 check('ムキムキマンの当たり判定が islandObstacles にある',
   stageSrc.includes('MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, r: 0.6'));
+// 固定建物への登録。位置定数は別ファイル定義なので、初期化前参照で
+// 落ちないよう未定義時の退避座標つきで参照する形になっている
 check('ムキムキマンがデコレの固定建物に登録されている',
-  decoSrc.includes('MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9'));
+  /MUKIMUKI_POS[^]*?radius: 0\.9/.test(decoSrc.split('DECORATION_FIXED_BUILDINGS')[1].slice(0, 900)));
 check('毎フレームの待機アニメと話しかけ判定が呼ばれる',
   stageSrc.includes('updateMukimukiIdle(dt)') && stageSrc.includes('updateMukimukiProximity()'));
 check('ムキムキマンの会話ヒント要素がある(index.html)',

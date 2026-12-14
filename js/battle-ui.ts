@@ -1245,7 +1245,14 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
 function refreshAllStatusOverheadIcons(): void {
   if (typeof window.updateStatusOverheadIcon !== 'function') return;
   if (typeof window.getAllFighters === 'function') {
-    window.getAllFighters().forEach((f: Fighter) => { window.updateStatusOverheadIcon(f); });
+    window.getAllFighters().forEach((f: Fighter) => {
+      window.updateStatusOverheadIcon(f);
+      if (typeof window.syncSakuramochiBuffAura === 'function') window.syncSakuramochiBuffAura(f);
+    });
+    // 味方が倒れたら桜餅は悲の表情になる
+    if (typeof (window as any).syncSakuramochiAllyDownExpression === 'function') {
+      (window as any).syncSakuramochiAllyDownExpression();
+    }
   }
   if (battleState && battleState.enemies) {
     battleState.enemies.forEach((e: BattleEnemy) => { window.updateStatusOverheadIcon(e); });
@@ -1969,7 +1976,7 @@ function resetFighterBattleStatus(f: Fighter): void {
   f.atkBuffMult = 1;   f.atkBuffTurns = 0;
   f.defBuffMult = 1;   f.defBuffTurns = 0;
   f.spdBuffMult = 1;   f.spdBuffTurns = 0;
-  f.critBuffPct = 0;   f.critBuffTurns = 0;
+  f.critBuffPct = 0;   f.critBuffTurns = 0;   f.sakuramochiBuffTurns = 0;
   f.dotTurns = 0; f.dotPctPerTurn = 0; f.dotLabel = undefined; f.dotColorVar = undefined;
   f.tauntTurns = 0;
   // 2026/12/03 追加(da): こんらん・おこり・にらみも戦闘が終わったら消す。
@@ -6083,7 +6090,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
-      t.critBuffTurns = 0; t.critBuffPct = 0;
+      t.critBuffTurns = 0; t.critBuffPct = 0; t.sakuramochiBuffTurns = 0;
     });
     if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が 打ち消された…</span>`);
   } else if (isOnigiriUltimate && e.type.stunOnSurvive) {
@@ -6325,6 +6332,9 @@ function finishRoundBookkeeping(): void {
       if ((f.critBuffTurns || 0) > 0) {
         f.critBuffTurns = (f.critBuffTurns || 0) - 1;
         if (f.critBuffTurns <= 0) f.critBuffPct = 0;
+      }
+      if ((f.sakuramochiBuffTurns || 0) > 0) {
+        f.sakuramochiBuffTurns = (f.sakuramochiBuffTurns || 0) - 1;
       }
       // 2026/09/13 追加: 挑発(ヘイト獲得)状態のターン経過
       if ((f.tauntTurns || 0) > 0) {

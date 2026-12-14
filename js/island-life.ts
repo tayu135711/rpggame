@@ -630,12 +630,12 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (typeof showDialogue === 'function') {
       if (matched) {
         showDialogue([
-          { name: '桜餅', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
+          { name: '桜餅', expression: 'joy', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
           
         ]);
       } else {
         showDialogue([
-          { name: '桜餅', text: `できたけど……${meal.name}、相性は いまいちかも。` },
+          { name: '桜餅', expression: 'troubled', text: `できたけど……${meal.name}、相性は いまいちかも。` },
           
         ]);
       }

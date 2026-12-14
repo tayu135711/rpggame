@@ -258,7 +258,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'おにぎりシャイニングバード', ultimateMotion: 'paddle',
     // 2026/12/03 修正(dw): 必殺技の倍率 1.35→1.7。全ボス一律 ×1.3 と合わせて 2.21 倍。
     ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,
-    ultimateDesc: 'おにぎりを降らせて全体攻撃。1ターンうごけなくする',
+    ultimateDesc: 'おにぎりを降らせて全体攻撃。耐えられると本人が1ターンうごけなくなる',
     // 2026/10/08 追加: 仲間になった後(味方のとくぎパネル)用の説明。「耐えられると動揺して動けなくなる」は
     // ボス本人が自分を行動不能にする仕様で、味方版(executeBossUltimateSkill)には入っていないため、説明から外す
     allyUltimateDesc: '武器を高々とかかげ、力を解放して 無数のおにぎりを 降らせる',

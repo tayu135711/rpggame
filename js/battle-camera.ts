@@ -409,6 +409,12 @@ function resetBattleCameraState(): void {
   camFovPunchUntil = 0;
   camFovPunchMag = 0;
   camFovPunchApplied = 0;
+  // 2026/12/14 修正(朝までのバグ見つけ): NaNが現在位置に入ると補間がNaNのまま
+  // 戻らなかった。リセットで現在位置・注視点も初期値へ戻す。
+  battleCameraCurrentPos.copy(BATTLE_CAM_IDLE_POS);
+  battleCameraCurrentLook.copy(BATTLE_CAM_IDLE_LOOK);
+  cinePos.copy(BATTLE_CAM_IDLE_POS);
+  cineLook.copy(BATTLE_CAM_IDLE_LOOK);
   cineEnd(true);
 }
 
@@ -994,6 +1000,19 @@ function cineComputePose(now: number): void {
   // 着弾では味方の列より前という制約を最後に保証する(押し戻しで列を越えたら列の位置で止める。
   // 距離で稼げない分は画角の広さで補う設計のため、列の制約を優先する)
   if (typeof s.maxCamZ === 'number' && cinePos.z > s.maxCamZ) cinePos.z = s.maxCamZ;
+  // 2026/12/14 修正(朝までのバグ見つけ): 最小距離・maxCamZ の押し戻しで再び
+  // モデルの箱(龍の体など)の中へ戻ることがあった。最後にもう一度押し出す
+  // (maxCamZ は着弾の列制約なので、押し出し後に列を越えたら列で止める)。
+  if ((s.avoidBoxes && s.avoidBoxes.length) || (s.avoidModels && s.avoidModels.length)) {
+    const boxes2: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(0.02));
+    (s.avoidModels || []).forEach((m: any) => {
+      const mb = cineAvoidBoxFor(m, 0.30);
+      if (mb) boxes2.push(mb);
+    });
+    if (boxes2.length) cinePushCameraOutOfBoxes(cinePos, boxes2);
+    if (cinePos.y < 0.25) cinePos.y = 0.25;
+    if (typeof s.maxCamZ === 'number' && cinePos.z > s.maxCamZ) cinePos.z = s.maxCamZ;
+  }
 
   // 着弾の瞬間的なズームキック (ヒット時に一瞬画角をキュッと絞り、反動で余韻を残す)
   let fovKick = 0;
@@ -1115,7 +1134,17 @@ function cineCut(kind: string, opts: any = {}): void {
     fromPos = at(a0, 1.4); toPos = at(a1, 1.55);
     minLookDist = cineMinLookDistance('side', casterSize.y, casterSize.x, off);
     fromLook = new THREE.Vector3(mx, 0.75, mz); toLook = new THREE.Vector3(mx, 0.8, mz - reach * 0.1);
-    fromFov = 48; toFov = 42;
+    // 2026/12/14 修正(朝までのバグ見つけ): 横カットの画角が固定で、大きな対象や
+    // 端同士の組み合わせで溢れていた。対象の寸法と画面比から画角を決める。
+    const sideTargetBounds = opts.target ? cineBounds([opts.target]) : null;
+    const sideTargetH = sideTargetBounds && !sideTargetBounds.isEmpty() ? (sideTargetBounds.max.y - sideTargetBounds.min.y) : casterSize.y;
+    const sideSpan = Math.max(casterSize.y, sideTargetH, reach * 0.9);
+    const sideAspect = cam.aspect > 0 ? cam.aspect : 16 / 9;
+    const sideDistEff = Math.max(1.2, off);
+    const sideVFov = (2 * Math.atan((sideSpan * 0.72) / sideDistEff)) * 180 / Math.PI;
+    const sideHFov = (2 * Math.atan(((reach / 2 + 0.8) / sideDistEff) / sideAspect)) * 180 / Math.PI;
+    fromFov = Math.min(84, Math.max(48, sideVFov, sideHFov));
+    toFov = Math.max(40, fromFov - 6);
     dur = opts.dur || 520; lines = true;
   } else if (kind === 'impact' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
@@ -1134,7 +1163,7 @@ function cineCut(kind: string, opts: any = {}): void {
     const hugeTarget = (opts.targets as any[]).some((t: any) => {
       if (!t) return false;
       const tb = cineBounds([t]);
-      return !tb.isEmpty() && ((tb.max.y - tb.min.y) >= 3 || (tb.max.x - tb.min.x) >= 4);
+      return !tb.isEmpty() && ((tb.max.y - tb.min.y) >= 2.6 || (tb.max.x - tb.min.x) >= 3.4);
     });
     if (hugeTarget) dist = Math.min(dist, Math.max(5.5, w * 1.15));
     // 味方の列より前(敵側)にカメラを置く。列の中に入ると、手前の味方の体が敵を隠してしまう。
@@ -1166,9 +1195,19 @@ function cineCut(kind: string, opts: any = {}): void {
       const cap = Math.min(capFor(fromPos), capFor(toPos)) * 0.97;
       if (cap > 0 && isFinite(cap)) minLookDist = Math.min(minLookDist, cap);
     }
-    effDist = Math.max(effDist, minLookDist);
-    // 近いときは画角を広げて、敵の全身がおさまるようにする(近づくほど広角)
-    fromFov = Math.min(88, Math.max(36, (2 * Math.atan((h * 0.84) / effDist)) * 180 / Math.PI)); toFov = fromFov - 5;
+    // 2026/12/14 修正(朝までのバグ見つけ): 画角が高さだけで決まり、全体技で
+    // 端の敵が画面外になっていた。幅と画面比からも計算して大きい方を採る。
+    // 終点は近づく分を織り込み、effDist は終点の実距離で評価する
+    // (minLookDist を実距離とみなすと画角が狭めに出て頭と足が切れていた)。
+    const impactAspect = cam.aspect > 0 ? cam.aspect : 16 / 9;
+    const fovFor = (d: number): number => {
+      const dd = Math.max(0.4, d);
+      const vFov = (2 * Math.atan((h * 0.84) / dd)) * 180 / Math.PI;
+      const hFov = (2 * Math.atan(((w / 2 + 0.35) / dd) / impactAspect)) * 180 / Math.PI;
+      return Math.min(92, Math.max(36, vFov, hFov));
+    };
+    fromFov = fovFor(fromPos.distanceTo(fromLook));
+    toFov = Math.max(34, fovFor(toPos.distanceTo(fromLook)) - 2);
     dur = opts.dur || 700; lines = !opts.basic; impact = true; // basic=通常こうげき: 集中線は出さない
   } else if (kind === 'row' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
@@ -1363,6 +1402,13 @@ function updateCameraShake(): void {
   // 栄養つき総攻撃の専用カメラ。battle-coop.ts が登録する battleCinematic を
   // ここで毎フレーム実際のカメラ座標へ反映する(以前は登録だけされていて死んでいた)。
   const coopCinematic = window.battleCinematic;
+  // 2026/12/14 修正(朝までのバグ見つけ): 総攻撃カメラに失効が無く、例外時に
+  // その戦闘中ずっと固定されることがあった。開始+12秒で自動終了する。
+  if (coopCinematic && coopCinematic.active && typeof coopCinematic.start === 'number'
+    && battleNow() - coopCinematic.start > 12000) {
+    coopCinematic.active = false;
+    window.battleCinematic = null;
+  }
   // 2026/10/20 追加: compute(経過ms)を持つ演出(魔法のフォークなど)は、それで直接カメラ位置を決める
   if (coopCinematic && coopCinematic.active && typeof coopCinematic.compute === 'function') {
     const pose = coopCinematic.compute(battleNow() - coopCinematic.start);
@@ -1425,7 +1471,10 @@ function updateCameraShake(): void {
   // 2026/12/03 追加: 巨大ボス戦では、待機・行動(技フォーカス以外)のカメラを少し引いて
   // ボスの頭が画面に収まるようにする。他の戦闘では excess=0 で何も起きない。
   const giantExcess = giantBossCameraExcess();
-  if (giantExcess > 0 && (battleCameraMode === 'idle' || (battleCameraMode === 'action' && battleActionVariant !== 'skillFocus'))) {
+  // 2026/12/14 修正(朝までのバグ見つけ): cine/総攻撃カメラにも巨大引きが二重に
+  // 掛かり構図が崩れていた。通常カメラのときだけ適用する。
+  if (giantExcess > 0 && !cine.active && !(coopCinematic && coopCinematic.active)
+    && (battleCameraMode === 'idle' || (battleCameraMode === 'action' && battleActionVariant !== 'skillFocus'))) {
     BATTLE_CAM_GIANT_POS.copy(targetPos);
     BATTLE_CAM_GIANT_POS.y += giantExcess * 0.32;
     BATTLE_CAM_GIANT_POS.z += giantExcess * 2.1;
@@ -1434,6 +1483,15 @@ function updateCameraShake(): void {
     targetPos = BATTLE_CAM_GIANT_POS;
     targetLook = BATTLE_CAM_GIANT_LOOK;
   }
+
+  // 2026/12/14 修正(朝までのバグ見つけ): 目標・現在位置にNaNが入ったら初期値へ戻す
+  const finiteVec = (v: any) => v && isFinite(v.x) && isFinite(v.y) && isFinite(v.z);
+  if (!finiteVec(targetPos) || !finiteVec(targetLook)) {
+    targetPos = BATTLE_CAM_IDLE_POS; targetLook = BATTLE_CAM_IDLE_LOOK;
+    if (cine.active) cineEnd(true);
+  }
+  if (!finiteVec(battleCameraCurrentPos)) battleCameraCurrentPos.copy(BATTLE_CAM_IDLE_POS);
+  if (!finiteVec(battleCameraCurrentLook)) battleCameraCurrentLook.copy(BATTLE_CAM_IDLE_LOOK);
 
   const now = battleNow();
   const frameDeltaMs = lastCameraInterpolationAt === null

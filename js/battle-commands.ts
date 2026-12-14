@@ -1233,6 +1233,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       log(`<b>${enemy.type.name}</b> には きかなかった！`);
     }
   }
+  let debuffAnyHit = false;
   if (enemy && skill.atkDebuffMult) {
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
     let hitCount = 0;
@@ -1243,6 +1244,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
+      debuffAnyHit = true;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'atkDown', target.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
@@ -1252,7 +1254,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
-    if (hitCount > 0) log(skill.target === 'all' ? 'てき全員の こうげきりょくが さがった！' : `${enemy.type.name} の こうげきりょくが さがった！`);
+    if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の こうげきりょくが さがった！' : 'てきの こうげきりょくが さがった！') : `${enemy.type.name} の こうげきりょくが さがった！`);
   }
   // 2026/12/11 追加(キャラ強さ調整): ぼうぎょダウン (defDebuffMult>1 は受けるダメージ増)。
   // ぼうぎょの枠 (defBuffMult) を共有し、重ねがけは共有枠の規則 (逆方向は後勝ち) に従う。
@@ -1273,7 +1275,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
-    if (hitCount > 0) log(skill.target === 'all' ? 'てき全員の ぼうぎょりょくが さがった！' : `${enemy.type.name} の ぼうぎょりょくが さがった！`);
+    if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の ぼうぎょりょくが さがった！' : 'てきの ぼうぎょりょくが さがった！') : `${enemy.type.name} の ぼうぎょりょくが さがった！`);
   }
   // 2026/12/11 追加(キャラ強さ調整): すばやさダウン (spdDebuffMult<1)。すばやさの枠を共有する。
   if (enemy && skill.spdDebuffMult) {
@@ -1293,11 +1295,13 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
-    if (hitCount > 0) log(skill.target === 'all' ? 'てき全員の すばやさが さがった！' : `${enemy.type.name} の すばやさが さがった！`);
+    if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の すばやさが さがった！' : 'てきの すばやさが さがった！') : `${enemy.type.name} の すばやさが さがった！`);
   }
   // 2026/12/11 追加(キャラ強さ調整): デバフ技の吸収 (ダークモンブラン)。命中したら
   // 自分の最大HPの lifestealPct ぶん回復する。
-  if (enemy && skill.lifestealPct && debuffHitOnce && fighter.hp > 0 && fighter.hp < fighter.maxHp) {
+  // 2026/12/14 修正(朝までのバグ見つけ): 全体デバフの吸収回復は対象ごとの
+  // 成功と連動していなかった(別抽選)。1体でも当たったときだけ回復する。
+  if (enemy && skill.lifestealPct && (skill.target === 'all' ? debuffAnyHit : debuffHitOnce) && fighter.hp > 0 && fighter.hp < fighter.maxHp) {
     const drain = Math.max(1, Math.round(fighter.maxHp * skill.lifestealPct));
     const before = fighter.hp;
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + drain);
@@ -1419,7 +1423,10 @@ async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | nu
   try {
     await executeSkillAttackCore(fighter, selectedTarget, skillOverride, lockedTarget);
   } finally {
+    // 2026/12/14 修正(朝までのバグ見つけ): 例外時に variant/locked が残っていた
     if (typeof window.cineEnd === 'function') window.cineEnd();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
   }
 }
 
@@ -1624,7 +1631,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     : (desperateMult !== null ? desperateMult : (typeof skill.dmgMult === 'number' ? skill.dmgMult : 1.0));
   const skillDmgMult = baseSkillMult * SKILL_ATTACK_POWER_BONUS * sigSkillMult;
 
-  const hitPlans: Array<{ target: BattleEnemy; targetDmg: number; tMesh: any; hits: number[]; crits?: boolean[] }> = targets.map((target: BattleEnemy) => {
+  let hitPlans: Array<{ target: BattleEnemy; targetDmg: number; tMesh: any; hits: number[]; crits?: boolean[] }> = targets.map((target: BattleEnemy) => {
     const targetElement: ElementKey = target.type.element || 'nature';
     const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[skillElement] : null;
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
@@ -1670,6 +1677,27 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     return { target, targetDmg, tMesh, hits };
   });
 
+  // 2026/12/14 修正(朝までのバグ見つけ): プレイヤーの全体技だけアリーナ敵の
+  // かばうを素通りしていた(逆方向は修正済み)。他者の分は coverMult で
+  // かばう役へ集約し、状態異常等の追加効果もかばう役だけに付く形にそろえる。
+  const aoeEnemyCoverer: BattleEnemy | null = skill.aoe && targets.length > 1
+    ? (targets.find((t: BattleEnemy) => ((t as any).coverTurns || 0) > 0 && t.hp > 0) || null) : null;
+  if (aoeEnemyCoverer) {
+    const coverPlan = hitPlans.find((pl) => pl.target === aoeEnemyCoverer);
+    if (coverPlan) {
+      let pending = 0;
+      hitPlans.forEach((pl) => {
+        if (pl.target !== aoeEnemyCoverer) pending += Math.max(1, Math.round(pl.targetDmg * (((aoeEnemyCoverer as any).coverMult as number) ?? 0.7)));
+      });
+      if (pending > 0) {
+        log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(aoeEnemyCoverer.type.name)} が みんなを かばった！</span>`);
+        coverPlan.targetDmg += pending;
+        coverPlan.hits = [coverPlan.targetDmg];
+        coverPlan.crits = undefined;
+        hitPlans = [coverPlan];
+      }
+    }
+  }
   const maxHits = hitPlans.reduce((mx, p) => Math.max(mx, p.hits.length), 1);
   for (let hIdx = 0; hIdx < maxHits; hIdx++) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -1850,7 +1878,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/12/10 追加(うに大王のとげの反撃): とくぎが当たった敵ごとに1回発動する
   // (多段ヒット演出の分割表示では重ねない)。倒れた敵からは発動しない。
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
-    targets.forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
+    (aoeEnemyCoverer ? [aoeEnemyCoverer] : targets).forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
   }
 
   // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動でダメージを受ける。
@@ -1865,7 +1893,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     defeatedTargets.forEach((t: BattleEnemy) => handleEnemyDefeated(t));
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   }
-  if (!e || e.hp <= 0) {
+  // 2026/12/14 修正(朝までのバグ見つけ): 全体技で主対象だけ倒れると、生き残った
+  // 敵への状態異常・装備デバフ・自己解除まで丸ごと消えていた。生存対象が
+  // 残っている全体技では追加効果の処理へ進む(主デバフは主対象生存時のみ)。
+  if ((!e || e.hp <= 0) && !(skill.aoe && targets.some((t: BattleEnemy) => t.hp > 0))) {
     await wait(Math.max(200, motionStartAt + motionTiming.durationMs - battleNow()));
     battleActionVariant = 'default';
     battleCameraActionLocked = false;
@@ -1876,7 +1907,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せを反映したコピーで判定する (補助役と同じ)。
   const effSkillAtk: SkillDef = (typeof applySignatureSkillAdjust === 'function') ? applySignatureSkillAdjust(fighter, skill) : skill;
   const debuffHit = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkillAtk) : true;
-  if (skill.bindTarget) {
+  if (skill.bindTarget && e && e.hp > 0) {
     if (isDebuffImmuneTarget(e)) {
       log(`${e.type.name} には デバフが きかなかった！`);
     } else if (debuffHit) {
@@ -1891,7 +1922,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       log(`${e.type.name} には きかなかった！`);
     }
   }
-  if (skill.atkDebuffMult) {
+  if (skill.atkDebuffMult && e && e.hp > 0) {
     if (isDebuffImmuneTarget(e)) {
       if (!skill.bindTarget) log(`${e.type.name} には デバフが きかなかった！`);
     } else if (debuffHit) {
@@ -1911,13 +1942,13 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/12/03 追加(da): 新しい状態異常(こんらん・おこり・にらみ・どく)。命中率の抽選(debuffHit)に
   // 通った技だけが付与する。対象はこの技で攻撃した敵全員(倒れた敵には付かない)。
   if (debuffHit) {
-    const statusTargets = targets.filter((t: BattleEnemy) => t.hp > 0);
+    const statusTargets = (aoeEnemyCoverer ? [aoeEnemyCoverer] : targets).filter((t: BattleEnemy) => t.hp > 0);
     applySkillStatusEffects(effSkillAtk, statusTargets, true);
   }
   // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定。
   // この技で攻撃した生き残りの敵ごとに1回ずつ抽選する。
   if (typeof window.maybeApplyEquipDebuffOnHit === 'function') {
-    targets.filter((t: BattleEnemy) => t.hp > 0).forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
+    (aoeEnemyCoverer ? [aoeEnemyCoverer] : targets).filter((t: BattleEnemy) => t.hp > 0).forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
   }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
@@ -2021,6 +2052,13 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     return typeof v === 'number' ? v : fallback;
   };
   const targets = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
+  // 2026/12/14 修正(朝までのバグ見つけ): 味方必殺もアリーナ敵のかばうを
+  // 素通りしていた。他者の分は coverMult でかばう役へ集約し、追加効果も
+  // かばう役だけに付く形にそろえる(全体技・逆方向と同じ)。
+  const ultEnemyCoverer: BattleEnemy | null = targets.length > 1
+    ? (targets.find((t: BattleEnemy) => ((t as any).coverTurns || 0) > 0 && t.hp > 0) || null) : null;
+  let ultCoverPending = 0;
+  if (ultEnemyCoverer) log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(ultEnemyCoverer.type.name)} が みんなを かばった！</span>`);
   let totalDmg = 0;
   // 3カット目 = 着弾のアップ(敵の列ぜんぶ)
   if (typeof window.cineCut === 'function') {
@@ -2074,6 +2112,13 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/09/08 追加: 相手ボスの自己ぼうぎょ上昇(guardUp)状態を反映(trueDamageは無視して押し切る)
     if (typeRef.ultimateEffect !== 'trueDamage' && (target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
 
+    if (ultEnemyCoverer && target !== ultEnemyCoverer) {
+      const coveredDmg = Math.max(1, Math.round(dmg * (((ultEnemyCoverer as any).coverMult as number) ?? 0.7)));
+      ultCoverPending += coveredDmg;
+      totalDmg += coveredDmg;
+      await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
+      continue;
+    }
     target.hp -= dmg;
     totalDmg += dmg;
     // 2026/12/02 追加(技ログ): 仲間の必殺技は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
@@ -2091,10 +2136,17 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
   }
 
+  if (ultEnemyCoverer && ultCoverPending > 0 && ultEnemyCoverer.hp > 0) {
+    ultEnemyCoverer.hp -= ultCoverPending;
+    const coverMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(ultEnemyCoverer) : ultEnemyCoverer.mesh;
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(coverMesh, { big: true, sourceMesh: model });
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(ultCoverPending, true, false, 'enemy', false, coverMesh, true, '', ultEnemyCoverer.type.name, ultEnemyCoverer.hp <= 0);
+    logDamage(ultEnemyCoverer.type.name, ultCoverPending, false);
+  }
   updateHpBar();
 
   // 2026/09/08 追加: 仲間になったボスの必殺技でも、敵側だった時と同じ追加効果を発動できるようにする
-  const allySurvivors = targets.filter((t: BattleEnemy) => t.hp > 0);
+  const allySurvivors = (ultEnemyCoverer ? [ultEnemyCoverer] : targets).filter((t: BattleEnemy) => t.hp > 0);
   // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
   // 外れた相手には「きかなかった！」を出す。敵側の必殺も同じ判定 (battle-ui.ts)。
   const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.35;
@@ -2300,7 +2352,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   // 2026/12/10 追加(うに大王のとげの反撃): 必殺技が当たった敵ごとに1回発動する
   // (追撃(doubleStrike)込みで1回)。倒れた敵からは発動しない。
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
-    targets.forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
+    (ultEnemyCoverer ? [ultEnemyCoverer] : targets).forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
   }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
@@ -2328,6 +2380,8 @@ async function executeSingleAttack(fighter: Fighter, element: string | null, loc
     await executeSingleAttackCore(fighter, element, lockedTarget);
   } finally {
     if (typeof window.cineEnd === 'function') window.cineEnd();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
   }
 }
 
@@ -3913,6 +3967,17 @@ function confirmItemTarget(kind: string, target: Fighter): void {
 
 /** きずぐすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
 async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIERS[0]!, actor: Fighter | null = null): Promise<void> {
+  try {
+    await performPotionHealCore(target, tier, actor);
+  } finally {
+    // 2026/12/14 修正(朝までのバグ見つけ): 例外時も顔カットを必ず終了する
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+  }
+}
+
+async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_TIERS[0]!, actor: Fighter | null = null): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp <= 0) {
     const alive = fighters.filter(f => f.hp > 0);
@@ -3955,6 +4020,17 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
 
 /** ふっかつのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
 async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIERS[0]!, actor: Fighter | null = null): Promise<void> {
+  try {
+    await performReviveHealCore(target, tier, actor);
+  } finally {
+    // 2026/12/14 修正(朝までのバグ見つけ): 例外時も顔カットを必ず終了する
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+  }
+}
+
+async function performReviveHealCore(target: Fighter, tier: ReviveTier = REVIVE_TIERS[0]!, actor: Fighter | null = null): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp > 0) {
     target = fighters.find(f => f.hp <= 0)!;
@@ -4003,6 +4079,17 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
  * MPのくすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方)。(2026/08/14 追加)
  */
 async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null): Promise<void> {
+  try {
+    await performMpPotionHealCore(target, actor);
+  } finally {
+    // 2026/12/14 修正(朝までのバグ見つけ): 例外時も顔カットを必ず終了する
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+  }
+}
+
+async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = null): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!target || target.hp <= 0) {
     const alive = fighters.filter(f => f.hp > 0);

@@ -3769,13 +3769,13 @@ async function resolveRound(): Promise<void> {
  */
 function bossMultiAttackPlan(e: BattleEnemy): { count: number; mult: number } | null {
   if (!e || !e.isBoss || (e as any).isClone || (e as any).isTrainerFighter) return null;
-  if (e.type && e.type.name === 'のこりび菌王') return { count: 4, mult: 0.5 };
-  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は後半帯(3回×60%)で戦う
-  if ((e as any).isInfiniteBoss) return { count: 3, mult: 0.6 };
+  if (e.type && e.type.name === 'のこりび菌王') return { count: 4, mult: 0.58 };
+  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は後半帯(3回×72%)で戦う
+  if ((e as any).isInfiniteBoss) return { count: 3, mult: 0.72 };
   const stageNo = (typeof currentStageNo === 'number') ? currentStageNo : 0;
   if (stageNo >= 1 && stageNo <= 6) return { count: 2, mult: 0.75 };
-  if (stageNo >= 13 && stageNo <= 17) return { count: 3, mult: 0.6 };
-  return { count: 3, mult: 0.55 };
+  if (stageNo >= 13 && stageNo <= 17) return { count: 3, mult: 0.72 };
+  return { count: 3, mult: 0.65 };
 }
 (window as any).bossMultiAttackPlan = bossMultiAttackPlan;
 

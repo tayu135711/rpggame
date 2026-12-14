@@ -1849,16 +1849,16 @@ const ENEMY_ATK_MULT = 0.75;
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
-  7:  { hp: 1.45, atk: 1.30, bossHp: 1.30, bossAtk: 1.40 },
-  8:  { hp: 1.60, atk: 1.35, bossHp: 1.30, bossAtk: 1.40 },
-  9:  { hp: 2.10, atk: 1.50, bossHp: 1.40, bossAtk: 1.50 },
-  11: { hp: 2.50, atk: 1.65, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 1.70, bossHp: 1.40, bossAtk: 1.55 },
-  13: { hp: 3.10, atk: 2.00, bossHp: 1.55, bossAtk: 1.60 },
-  14: { hp: 2.90, atk: 2.05, bossHp: 1.55, bossAtk: 1.55 },
-  15: { hp: 3.00, atk: 2.10, bossHp: 1.55, bossAtk: 1.55 },
-  16: { hp: 3.20, atk: 2.15, bossHp: 1.45, bossAtk: 1.55 },
-  17: { hp: 3.20, atk: 2.20, bossHp: 1.05, bossAtk: 1.20 },
+  7:  { hp: 1.45, atk: 1.45, bossHp: 1.30, bossAtk: 1.40 },
+  8:  { hp: 1.60, atk: 1.55, bossHp: 1.30, bossAtk: 1.40 },
+  9:  { hp: 2.10, atk: 1.75, bossHp: 1.40, bossAtk: 1.50 },
+  11: { hp: 2.50, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
+  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 1.60 },
+  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.55 },
+  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.55 },
+  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.55 },
+  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];

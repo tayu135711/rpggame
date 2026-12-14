@@ -1833,7 +1833,7 @@ function buildSweetPotatoNPC() {
   [-0.27, 0.27].forEach(cx => {
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 28, 20), blush);
     cheek.scale.set(1.25, 0.75, 0.4);
-    cheek.position.set(cx, 0.06, 0.28);
+    cheek.position.set(cx, 0.06, 0.292);
     cheek.rotation.y = cx < 0 ? -0.42 : 0.42;
     cheek.rotation.x = 0.3;
     headGroup.add(cheek);
@@ -1853,20 +1853,20 @@ function buildSweetPotatoNPC() {
     const side = ex < 0 ? -1 : 1;
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.098, 32, 24), eyeMat);
     eye.scale.set(1, 1.2, 0.42);
-    eye.position.set(ex, 0.2, 0.335);
+    eye.position.set(ex, 0.2, 0.345);
     eye.rotation.y = side * 0.2;
     openEyesGroup.add(eye);
     const hl1 = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 10), highlightMat);
     hl1.scale.set(1, 1, 0.35);
-    hl1.position.set(ex + 0.032, 0.248, 0.366);
+    hl1.position.set(ex + 0.032, 0.248, 0.376);
     openEyesGroup.add(hl1);
     const hl2 = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), highlightMat);
     hl2.scale.set(1, 1, 0.35);
-    hl2.position.set(ex - 0.028, 0.152, 0.369);
+    hl2.position.set(ex - 0.028, 0.152, 0.379);
     openEyesGroup.add(hl2);
     // まつ毛 (目の外上から斜め上へ1本)
     const lash = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.1, 10), eyeMat);
-    lash.position.set(ex + side * 0.105, 0.315, 0.3);
+    lash.position.set(ex + side * 0.105, 0.315, 0.31);
     lash.rotation.z = side * -1.05;
     lash.rotation.y = side * 0.35;
     openEyesGroup.add(lash);
@@ -1875,7 +1875,7 @@ function buildSweetPotatoNPC() {
       new THREE.TorusGeometry(0.07, 0.02, 10, 18, Math.PI),
       eyeMat
     );
-    blinkArc.position.set(ex, 0.185, 0.36);
+    blinkArc.position.set(ex, 0.185, 0.368);
     blinkArc.rotation.z = Math.PI;
     blinkArc.rotation.y = side * 0.2;
     blinkEyesGroup.add(blinkArc);
@@ -1890,7 +1890,7 @@ function buildSweetPotatoNPC() {
     arc.rotation.z = Math.PI;
     mouth.add(arc);
   });
-  mouth.position.set(0, 0.1, 0.39);
+  mouth.position.set(0, 0.1, 0.398);
   mouth.rotation.x = 0.15;
   headGroup.add(mouth);
 
@@ -1958,7 +1958,9 @@ function buildSweetPotatoNPC() {
   ribbonGroup.add(knot);
 
   // userDataへの参照セット (外部からアニメーション・表情制御可能)
-  g.userData.headGroup = headGroup;
+  // 2026/12/14 修正: 桜餅は頭と胴体がひと続きの一体型(bodyがg直下)のため、
+  // 顔パーツだけの headGroup を公開して独立回転させると目・口が胴体に沈んで消える。
+  // headGroup は公開せず、頭全体モーションは head(=body) 側に任せる。
   g.userData.head      = body;
   g.userData.legL      = legL;
   g.userData.legR      = legR;

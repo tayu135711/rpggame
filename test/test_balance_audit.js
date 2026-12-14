@@ -303,10 +303,10 @@ function bossBattleStats(stage, t) {
 }
 // 2026/12/08 追加(ボス複数回攻撃・案B): 回数と威力倍率 (js/battle-ui.ts の bossMultiAttackPlan と同じ)
 function bossMultiPlan(stage, t) {
-  if (t && t.name === 'のこりび菌王') return { count: 4, mult: 0.5 };
+  if (t && t.name === 'のこりび菌王') return { count: 4, mult: 0.58 };
   if (stage >= 1 && stage <= 6) return { count: 2, mult: 0.75 };
-  if (stage >= 13 && stage <= 17) return { count: 3, mult: 0.6 };
-  return { count: 3, mult: 0.55 };
+  if (stage >= 13 && stage <= 17) return { count: 3, mult: 0.72 };
+  return { count: 3, mult: 0.65 };
 }
 // ボスの1ターン期待被ダメ (味方1人あたり): 単体攻撃は4人に分散 + 必殺技は全員
 function bossThreatPerAlly(t, battleAtk, avgAllyHp, stage) {

@@ -279,11 +279,11 @@ check('壱の前にも回復スポットがある(n >= 1)', /if \(n >= 1\) spawn
 // --- 5. ボス複数回攻撃 (2026/12/08・案B) ---
 console.log('\n--- 5. ボス複数回攻撃 ---');
 check('bossMultiAttackPlan がある', /function bossMultiAttackPlan\(e: BattleEnemy\)/.test(uiSrc));
-check('案Bの回数と倍率 (序盤2×0.75/中盤3×0.55/後半3×0.6/菌王最終4×0.5)',
-  uiSrc.includes("return { count: 4, mult: 0.5 }")
+check('案Bの回数と倍率 (序盤2×0.75/中盤3×0.65/後半3×0.72/菌王最終4×0.58)',
+  uiSrc.includes("return { count: 4, mult: 0.58 }")
   && uiSrc.includes("return { count: 2, mult: 0.75 }")
-  && uiSrc.includes("return { count: 3, mult: 0.6 }")
-  && uiSrc.includes("return { count: 3, mult: 0.55 }"));
+  && uiSrc.includes("return { count: 3, mult: 0.72 }")
+  && uiSrc.includes("return { count: 3, mult: 0.65 }"));
 check('分身とトレーナーには複数回攻撃を付けない',
   /!e\.isBoss \|\| \(e as any\)\.isClone \|\| \(e as any\)\.isTrainerFighter/.test(uiSrc));
 check('追撃は速さを下げて行動順に混ぜる', uiSrc.includes('speed: speed - 4 * i'));

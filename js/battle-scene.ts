@@ -469,6 +469,13 @@ const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
   11: ['crystal', 'rockCluster', 'crystal'], // 深淵: 紫の結晶
   12: ['pineTree', 'mushroom', 'pineTree'], // 不気味な森: 大きな松と光るキノコ
   13: ['rockWall', 'torii', 'rockCluster'], // 桜餅: 夕焼けの岩壁と鳥居
+  // 2026/12/14 追加: 14〜17は表に無く既定(岩・結晶・岩)に落ちていた。
+  // 特に16は大きな龍の背後に暗い岩が並び、龍と重なって見えにくかったため、
+  // 光る結晶とキャンディケイン(あめ細工の回廊)に替える。14/15/17も舞台に合わせる。
+  14: ['crystal', 'pillar', 'crystal'], // こおりの宮殿: 氷の結晶と石柱
+  15: ['rockCluster', 'crystal', 'rockCluster'], // かわいた砂の道: 砂色の岩と結晶
+  16: ['crystal', 'candyCane', 'crystal'], // あめ細工の回廊: 燃える結晶とキャンディケイン(岩は置かない)
+  17: ['pillar', 'crystal', 'pillar'], // 最終決戦の間: 石柱と菌の結晶
   901: ['rockCluster', 'rockCluster', 'rockCluster'], // 海上戦闘: 岩礁
 };
 const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
@@ -477,7 +484,14 @@ const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'cr
 function arenaMidgroundColors(stageNo: number): { rock: number; pillar: number; torii: number; crystal: number; leaf: number; trunk: number } {
   const theme = getStageSkyTheme(stageNo);
   const groundOuter = parseInt(theme.groundOuter.replace('#', ''), 16);
-  const base = { rock: groundOuter, pillar: 0xd8d0c0, torii: 0xc8402a, crystal: 0xfff0d4, leaf: 0x4a8a3a, trunk: 0x5a4028 };
+  // 2026/12/14 修正: 岩の色が groundOuter そのままだと、暗いステージ(7/11/13/16等)では
+  // ほぼ黒い塊になり敵の背後でシルエットを潰していた。groundInner と半分混ぜて持ち上げる。
+  const groundInner = parseInt(theme.groundInner.replace('#', ''), 16);
+  const rockR = Math.round((((groundOuter >> 16) & 255) + ((groundInner >> 16) & 255)) / 2);
+  const rockG = Math.round((((groundOuter >> 8) & 255) + ((groundInner >> 8) & 255)) / 2);
+  const rockB = Math.round(((groundOuter & 255) + (groundInner & 255)) / 2);
+  const rockColor = (rockR << 16) | (rockG << 8) | rockB;
+  const base = { rock: rockColor, pillar: 0xd8d0c0, torii: 0xc8402a, crystal: 0xfff0d4, leaf: 0x4a8a3a, trunk: 0x5a4028 };
   switch (stageNo) {
     case 2: return { ...base, leaf: 0x3a6a2e, trunk: 0x4a3624 };
     case 3: return { ...base, crystal: 0xffa83a, leaf: 0x8fbf4a, trunk: 0x8a5a2e };
@@ -636,6 +650,8 @@ const BATTLE_LIGHT_SHAFT_CONFIG: Record<number, { count: number; opacity: number
   10: { count: 4, opacity: 0.15, color: 0xfff2c8 }, // 証の祭壇: 神殿の光
   11: { count: 3, opacity: 0.14, color: 0xb693e6 }, // 深淵: 紫の光
   12: { count: 4, opacity: 0.15, color: 0xd3ffb4 }, // 不気味な森: 緑の木漏れ日
+  16: { count: 3, opacity: 0.13, color: 0xffb36b }, // あめ細工の回廊: 夕方の暖色の光(暗い背景で龍の輪郭を出す)
+  17: { count: 3, opacity: 0.13, color: 0x9fe89a }, // 最終決戦の間: 菌の緑の光
 };
 const BATTLE_LIGHT_SHAFT_DEFAULT = { count: 2, opacity: 0.07, color: 0xfff2c8 };
 
@@ -718,15 +734,15 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 2026/12/05 底上げ: 指標 0.23 はステージ11に次ぐ暗さで、フィールド側(合計1.38)と落差が
   // 大きかった。苔地面を一段明るい緑へ・光を合計 1.13→1.22 へ寄せて指標 0.33 にした。
   // 不気味さは空の暗さと浮遊光点(spawnBattleBgWisps)で担保する。
-  12: { skyTop: '#1a3020', skyHorizon: '#05080a', groundInner: '#2f4d33', groundOuter: '#0a1410', hemiSky: '#3a5a3e', hemiGround: '#12241a', hemiIntensity: 0.74, sunColor: '#7ab08a', sunIntensity: 0.48/*旧 0.55/0.4*/ }, // 不気味な森: 暗緑→黒、苔地面。緑よりの環境光+浮遊光点は下のspawnBattleBgWisps()
-  13: { skyTop: '#e8925a', skyHorizon: '#5a2e4a', groundInner: '#d8a06a', groundOuter: '#4a2438', hemiSky: '#f5c898', hemiGround: '#5a2e4a', hemiIntensity: 0.74,  sunColor: '#ffcf9e', sunIntensity: 0.5/*旧 0.9/0.7*/ }, // 桜餅: 夕焼け橙→紫、記憶の砂地
+  12: { skyTop: '#2c5238', skyHorizon: '#14261a', groundInner: '#3f6b46', groundOuter: '#1c3324', hemiSky: '#7fae8a', hemiGround: '#2a4a34', hemiIntensity: 0.78, sunColor: '#a8d8b0', sunIntensity: 0.52, fogNear: 9, fogFar: 22 }, // 不気味な森: 暗緑の森、苔地面。2026/12/14 実効光量が全ステージ最低(0.54)で敵が沈んでいたため、光の色と強さを持ち上げ霧を遠ざけた(不気味さは空の暗さと浮遊光点で担保)
+  13: { skyTop: '#e8925a', skyHorizon: '#8a4a5e', groundInner: '#d8a06a', groundOuter: '#7a4258', hemiSky: '#f5c898', hemiGround: '#8a5a6a', hemiIntensity: 0.78,  sunColor: '#ffcf9e', sunIntensity: 0.54, fogNear: 9, fogFar: 22 }, // 桜餅: 夕焼け橙→紫、記憶の砂地。2026/12/14 夕方の地平線・外周地面が暗く岩と敵が沈んでいたため持ち上げ、霧を遠ざけた
   // 2026/12/05 追加: ここから下は従来テーマ表に無く、灰色の既定テーマ(STAGE_SKY_THEME_DEFAULT)に
   // 落ちていたステージ。フィールド側のテーマ色(maze-stage14-16.ts の LATE_STAGE_THEMES 等)に
   // そろえて専用テーマを持たせた。いずれも指標(地面の明るさ×光の合計)は上限1.15以内。
   14: { skyTop: '#bfe0f2', skyHorizon: '#5f8ab0', groundInner: '#d6e8f4', groundOuter: '#8fb2cc', hemiSky: '#e8f4ff', hemiGround: '#7a9cc0', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.48 }, // こおりの宮殿: 淡氷色→青灰、雪氷の地面(指標1.11)
   15: { skyTop: '#f2c98a', skyHorizon: '#c07f3e', groundInner: '#e3c58e', groundOuter: '#a87a3e', hemiSky: '#ffedc8', hemiGround: '#a87a3e', hemiIntensity: 0.78, sunColor: '#ffe9bb', sunIntensity: 0.5 }, // かわいた砂の道: 乾いた黄→橙茶、砂漠の地面
-  16: { skyTop: '#8a3a26', skyHorizon: '#3a140e', groundInner: '#7a3a24', groundOuter: '#38160e', hemiSky: '#ffb08a', hemiGround: '#4a1c10', hemiIntensity: 0.72, sunColor: '#ff9a5a', sunIntensity: 0.52 }, // あめ細工の回廊: 熱を帯びた赤茶→暗赤、灼けた谷の地面
-  17: { skyTop: '#0d1f14', skyHorizon: '#2a4a30', groundInner: '#2f5240', groundOuter: '#0d1f14', hemiSky: '#9fd8a8', hemiGround: '#0d2013', hemiIntensity: 0.66, sunColor: '#a8e6b0', sunIntensity: 0.44 }, // 最終決戦の間: 暗緑→菌の緑、カビに覆われた決戦の地面(最終戦らしい重さは空の暗さで担保)
+  16: { skyTop: '#c96a3e', skyHorizon: '#7a3420', groundInner: '#a85a34', groundOuter: '#5f2c1a', hemiSky: '#ffb08a', hemiGround: '#7a3a22', hemiIntensity: 0.78, sunColor: '#ff9a5a', sunIntensity: 0.56, fogNear: 9, fogFar: 22 }, // あめ細工の回廊: 夕方の赤茶→暖色、灼けた谷の地面。2026/12/14 実機で「背景が夕方で暗くて龍が見えない」ため、夕方の色味は残して空・地面・光を持ち上げ、霧は龍までの距離で効かせない
+  17: { skyTop: '#1d3d28', skyHorizon: '#3f6b48', groundInner: '#3f6b52', groundOuter: '#1d3d28', hemiSky: '#9fd8a8', hemiGround: '#24402c', hemiIntensity: 0.74, sunColor: '#a8e6b0', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // 最終決戦の間: 暗緑→菌の緑、カビに覆われた決戦の地面。2026/12/14 光が弱く敵が沈んでいたため持ち上げ、霧を遠ざけた(重さは空の暗さで担保)
   101: { skyTop: '#7fa8a0', skyHorizon: '#2a4a42', groundInner: '#6b5a3a', groundOuter: '#3a2f1e', hemiSky: '#cfe8dd', hemiGround: '#3a4a3a', hemiIntensity: 0.74, sunColor: '#ffe8c0', sunIntensity: 0.5 }, // 難破船: 海霧の緑→深緑、木の甲板風の地面
   102: { skyTop: '#5a6470', skyHorizon: '#2a2e34', groundInner: '#4a5058', groundOuter: '#26292e', hemiSky: '#cfd8e2', hemiGround: '#2a2e34', hemiIntensity: 0.72, sunColor: '#ffe2ae', sunIntensity: 0.46 }, // 忘れられた倉庫: 灰青→暗灰、倉庫のコンクリ風の地面(光だけ暖色で電灯の感じを出す)
   103: { skyTop: '#ffd9a0', skyHorizon: '#e08a4a', groundInner: '#f0c47a', groundOuter: '#b8693d', hemiSky: '#fff0d0', hemiGround: '#b8693d', hemiIntensity: 0.78, sunColor: '#fff2c8', sunIntensity: 0.5 }, // おかし工房の市場: 甘い黄→焼き色、市場の石畳風の地面
@@ -2050,7 +2066,7 @@ function weaponKindForName(name: string): string | null {
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
   if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
-  if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
+  if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
 }

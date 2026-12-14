@@ -471,7 +471,7 @@ console.log('\n--- 7. Evolution System Tests ---');
 
 const EVOLUTION_ALLOWED_NAMES = new Set([
   'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
-  'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
+  'えびフライ兵士', 'ぎょうざ忍者', 'ニワトリ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
 const EVOLVED_SKILL_PROFILES = {
@@ -1988,11 +1988,11 @@ test('回復アイテム・ふっかつ薬・単体回復・足止めの結果�
   assert.match(readSrc('js/battle-ui.ts'), /logAction\(e\.type\.name,/, '敵の通常こうげきの行動行');
 });
 
-test('ターン数のあるとくぎには「※つかったターンも 数えるよ」の注記が出る(足止めは対象外)', () => {
+test('ターン数のあるとくぎには「※使用ターン含む」の注記が出る(足止めは対象外)', () => {
   const src = readSrc('js/battle-commands.ts');
   // 2026/12/13 変更(夜のバグ確認): かばう・反撃の構えも持続ターンは使ったラウンドも数えるため対象に加えた
   assert.match(src, /const countsCastTurn = !skill\.bindTarget && !!\(skill\.buffTurns \|\| skill\.debuffTurns \|\| skill\.tauntTurns \|\| skill\.coverTurns \|\| skill\.counterTurns\);/);
-  assert.match(src, /※つかったターンも 数えるよ/);
+  assert.match(src, /※使用ターン含む/);
 });
 
 test('タケオのとくぎ名が、戦闘(party.ts/save.ts)とずかん(config.ts)で一致している', () => {

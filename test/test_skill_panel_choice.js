@@ -228,8 +228,8 @@ check('確率の無い技には確率タグが出ない', !skillPanelDescEl.inne
 api.__resetOverride();
 api.__setActiveFighter(bossAlly);
 api.renderSkillPanel();
-check('必殺の詳細に【対象ごとに 35%（終盤ボス無効）】が出る', skillPanelDescEl.innerHTML.includes('skill-proc-tag') && skillPanelDescEl.innerHTML.includes('【対象ごとに 35%（終盤ボス無効）】'), skillPanelDescEl.innerHTML);
-check('選択リストの必殺行に確率が出る', skillPanelListEl.innerHTML.includes('skill-choice-proc') && skillPanelListEl.innerHTML.includes('【対象ごとに 35%（終盤ボス無効）】'));
+check('必殺の詳細に【対象ごとに 35%】が出る', skillPanelDescEl.innerHTML.includes('skill-proc-tag') && skillPanelDescEl.innerHTML.includes('【対象ごとに 35%】'), skillPanelDescEl.innerHTML);
+check('選択リストの必殺行に確率が出る', skillPanelListEl.innerHTML.includes('skill-choice-proc') && skillPanelListEl.innerHTML.includes('【対象ごとに 35%】'));
 skillPanelListEl._buttons[1].click();
 check('確率の無い属性とくぎの詳細には確率タグが出ない', !skillPanelDescEl.innerHTML.includes('skill-proc-tag'), skillPanelDescEl.innerHTML);
 const debuffAlly = {
@@ -240,7 +240,7 @@ const debuffAlly = {
 api.__resetOverride();
 api.__setActiveFighter(debuffAlly);
 api.renderSkillPanel();
-check('デバフ技の詳細に実効確率【85%（終盤ボス無効）】【こんらん 21%（ボスには半分・終盤ボス無効）】が出る (85%×25%)', skillPanelDescEl.innerHTML.includes('【85%（終盤ボス無効）】【こんらん 21%（ボスには半分・終盤ボス無効）】'), skillPanelDescEl.innerHTML);
+check('デバフ技の詳細に実効確率【85%】【こんらん 21%】が出る (85%×25%)', skillPanelDescEl.innerHTML.includes('【85%】【こんらん 21%】'), skillPanelDescEl.innerHTML);
 
 // 9) 会心は通常分 (バフ+料理) と合わせた合計と内訳が出る (2026/12/13 実機指摘)
 const critAlly = {
@@ -253,12 +253,12 @@ ctx.window.cookingBuff = { critBonus: 0.05 };
 api.__resetOverride();
 api.__setActiveFighter(critAlly);
 api.renderSkillPanel();
-check('会心の詳細に合計【会心率 35%（通常15%＋20%）】が出る (バフ10%+料理5%+技20%)',
-  skillPanelDescEl.innerHTML.includes('【会心率 35%（通常15%＋20%）】'), skillPanelDescEl.innerHTML);
+check('会心の詳細に合計【会心 35%】が出る (バフ10%+料理5%+技20%)',
+  skillPanelDescEl.innerHTML.includes('【会心 35%】'), skillPanelDescEl.innerHTML);
 ctx.window.cookingBuff = null;
 api.renderSkillPanel();
-check('料理なしでは【会心率 30%（通常10%＋20%）】になる',
-  skillPanelDescEl.innerHTML.includes('【会心率 30%（通常10%＋20%）】'), skillPanelDescEl.innerHTML);
+check('料理なしでは【会心 30%】になる',
+  skillPanelDescEl.innerHTML.includes('【会心 30%】'), skillPanelDescEl.innerHTML);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

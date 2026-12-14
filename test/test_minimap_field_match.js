@@ -332,6 +332,24 @@ const WALL_MATCH_FN = `(() => {
   check('ステージ8: 発酵で閉じた近道の壁がミニマップに出る',
     s8.closed > 0 && s8.included === s8.closed, JSON.stringify(s8));
 
+  // ステージ15: 埋蔵箱は掘る前から宝箱マーカーに出て、隠し金箱は出ない
+  // (2026/12/14 ステージ15見直し。掘る前は kind='dialogue' の砂の山のため
+  //  マーカーに出ていなかった)
+  ev(`setupStage15Floor1();`); await sleep(300); closeDlg();
+  const s15 = JSON.parse(ev(`(() => {
+    const ms = minimapChestMarkers();
+    const debug = window.getStage15Debug();
+    return JSON.stringify({
+      markers: ms,
+      chestCell: debug.chestCell,
+      buried: ms.some(m => m.id === 'stage15-buried-chest'
+        && debug.chestCell && m.r === debug.chestCell.r && m.c === debug.chestCell.c),
+      hidden: ms.some(m => m.id === 'hidden-15-f0-chest'),
+    });
+  })()`));
+  check('ステージ15: 埋蔵箱が掘る前にミニマップへ出る', s15.buried === true, JSON.stringify(s15));
+  check('ステージ15: 隠し金箱はミニマップに出ない', s15.hidden === false, JSON.stringify(s15));
+
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error('テスト失敗:', e); process.exit(1); });

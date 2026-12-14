@@ -304,7 +304,7 @@ check('集結のあいだカメラは見上げる: 見る先が頭上(高さ2.3�
 ev('nutrientBuffer.length = 0;');
 check('食べ物のジャンルから栄養が決まる: 肉・魚介=たんぱく質 / 果物=ビタミン / それ以外=炭水化物', (() => {
   const nutrientOf = (name) => ev(`getNutrientOfFighter({ name: ${JSON.stringify(name)}, typeRef: { name: ${JSON.stringify(name)} } })`);
-  return nutrientOf('からあげ番長') === 'protein' && nutrientOf('まぐろ一太刀') === 'protein'
+  return nutrientOf('ニワトリ番長') === 'protein' && nutrientOf('まぐろ一太刀') === 'protein'
     && nutrientOf('いちごスライム') === 'vitamin' && nutrientOf('羊羹将軍') === 'carb' && nutrientOf('あんぱん地蔵') === 'carb';
 })());
 check('魚種ごとに栄養が増える: 青魚=たんぱく質 / 白身魚=ミネラル / 脂の多い魚=脂質', (() => {
@@ -355,10 +355,10 @@ check('栄養が無くなると「特殊必殺技」ボタンも消える', !win
 // ======== 4. 食べると栄養が入る(仲間・魚) ========
 ev('nutrientBuffer.length = 0; pendingFoodPoisons.length = 0; stamina = 0;');
 ev(`var __mk = (name, minutes) => ({ name, typeRef: { name }, hp: 10, maxHp: 10, mp: 1, maxMp: 1, freshnessElapsedMs: minutes * 60000, lastFreshnessTick: Date.now() });`);
-ev('box.length = 0; party.length = 0; box.push(__mk("からあげ番長", 5)); performEat(0);');
+ev('box.length = 0; party.length = 0; box.push(__mk("ニワトリ番長", 5)); performEat(0);');
 check('新鮮な肉の仲間を食べると、たんぱく質が胃袋の中身に入る', ev('nutrientBuffer.join(",")') === 'protein');
 ev('window.__r = Math.random; Math.random = () => 0;');   // 食中毒の抽選は必ず当たる設定
-ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("からあげ番長", 400)); performEat(0);');
+ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("ニワトリ番長", 400)); performEat(0);');
 check('消費期限切れ(危険)を食べても、栄養は入らない(食中毒だけ)', ev('nutrientBuffer.length') === 0 && ev('pendingFoodPoisons.length') >= 1);
 ev('Math.random = window.__r; pendingFoodPoisons.length = 0;');
 ev('nutrientBuffer.length = 0; stamina = 0; box.length = 0; box.push(__mk("羊羹将軍", 8*60)); performEat(0);');

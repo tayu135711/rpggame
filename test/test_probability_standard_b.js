@@ -55,7 +55,8 @@ check('PvPの判定も上限65%', pvp.includes('calcCritRateTotal(fighter.critCh
 check('PvP表示も上限65%（critCapRate: 1 が無い）', !online.includes('critCapRate: 1'));
 check('通常パネル表示も上限65%（critCapRate: 1 が無い）', !commands.includes('critCapRate: inCoop ? 1'));
 const critBuffs = [config, draw, party, save].flatMap((s) => allNums(s, 'critBuffPct'));
-check('会心バフ最大15%', maxOf(critBuffs) === 0.15, JSON.stringify(critBuffs));
+// 2026/12/14 星5異次元強化: ほくほくの帽子 (星5特技変更) だけ会心バフ20%を許可
+check('会心バフ最大20% (星5ほくほくガードのみ。標準は15%)', maxOf(critBuffs) === 0.20, JSON.stringify(critBuffs));
 const skillCrits = [config, draw, coop].flatMap((s) => allNums(s, 'critChance'));
 check('技の会心上乗せ最大35%', maxOf(skillCrits) === 0.35, JSON.stringify(skillCrits));
 check('代表技まぐろ一太刀の会心上乗せは20%', config.includes("name: '大トロいっせん', dmgMult: 1.4, critChance: 0.2,"));
@@ -73,8 +74,9 @@ check('必殺の会心最大35%（敵側28%・味方側25/35%）', maxOf(ultCrit
 // --- デバフ命中・状態異常 ---
 console.log('--- デバフ命中・状態異常 ---');
 const hitRates = [config, draw, coop].flatMap((s) => allNums(s, 'hitRate'));
-check('デバフ命中は85/75/70%（攻撃+阻害の25/40%は従来どおり）',
-  hitRates.every((r) => [0.25, 0.4, 0.7, 0.75, 0.85].includes(r)), JSON.stringify(hitRates));
+// 2026/12/14 星5異次元強化: かぜきり (星5特技変更) の攻撃+阻害は60%を許可
+check('デバフ命中は85/75/70%（攻撃+阻害の25/40%は従来どおり、星5かぜきりは60%）',
+  hitRates.every((r) => [0.25, 0.4, 0.6, 0.7, 0.75, 0.85].includes(r)), JSON.stringify(hitRates));
 check('足止め（もちもちバインド・からみつきラクガキ）は85%',
   config.includes("name: 'もちもちバインド', bindTarget: true, bindTurns: 2, hitRate: 0.85")
   && (draw.match(/name: 'からみつきラクガキ'[^}]*hitRate: 0\.85/g) || []).length === 3);
@@ -82,14 +84,15 @@ const band = (key, lo, hi) => {
   const vals = [config, coop].flatMap((s) => allNums(s, key));
   return vals.length > 0 && vals.every((v) => v >= lo && v <= hi);
 };
-check('こんらん付与15〜25%', band('confuseChance', 0.15, 0.25));
+// 2026/12/14 星5異次元強化: さかなダンス (星5特技変更) だけこんらん40%を許可
+check('こんらん付与15〜40% (標準は25%まで、星5さかなダンスのみ40%)', band('confuseChance', 0.15, 0.40));
 check('おこり付与20〜25%', band('angerChance', 0.20, 0.25));
 check('にらみ付与15%', band('glareChance', 0.15, 0.15));
 check('どく付与20〜25%', band('poisonChance', 0.20, 0.25));
 check('やけど付与18〜25%', band('burnChance', 0.18, 0.25));
 check('あんこの手裏剣は+10pt', config.includes('confuseBonus: 0.10,') && party.includes('confuseBonus: 0.10,'));
-check('ボス耐性の注記が表示に出る（ボスには半分・終盤ボス無効）',
-  config.includes("bossHalf: true") && config.includes('（ボスには半分・終盤ボス無効）')
+check('ボス耐性の判定は残り、パネル注記は外した（技説明の短縮）',
+  config.includes("bossHalf: true") && !config.includes('（ボスには半分')
   && commands.includes('const bossResist = t.isBoss ? 0.5 : 1;'));
 
 // --- 必殺・ボス必殺のため ---
@@ -107,16 +110,17 @@ check('ボス必殺のため15% / HP半分以下20%',
 
 // --- 装備効果 ---
 console.log('--- 装備効果 ---');
-check('星5部位効果（追撃・半減・先制）は15%で表示と判定が同じ定数',
-  config.includes('const STAR5_PART_PROC_CHANCE = 0.15;')
+// 2026/12/14 星5異次元強化: 星5部位効果だけ標準Bの対象外として35%へ
+check('星5部位効果（追撃・半減・先制）は35%で表示と判定が同じ定数',
+  config.includes('const STAR5_PART_PROC_CHANCE = 0.35;')
   && config.includes('STAR5_PART_PROC_CHANCE * 100')
   && commands.includes('window.STAR5_PART_PROC_CHANCE')
   && (battleUi.match(/window\.STAR5_PART_PROC_CHANCE/g) || []).length >= 4);
-check('星5反撃は20%（表示は counterChance から作る）',
-  allNums(config, 'counterChance').every((v) => v === 0.2)
+check('星5反撃は40%（2026/12/14 異次元強化。表示は counterChance から作る）',
+  allNums(config, 'counterChance').every((v) => v === 0.4)
   && config.includes('Math.round((eff.counterChance || 0) * 100)'));
-check('ねばねばエプロンは45%で効果文も45%',
-  config.includes('debuffChance: 0.45,') && config.includes("atkDownOnHit: 'こうげき時45%で"));
+check('ねばねばエプロンは65%で効果文も65% (2026/12/14 異次元強化)',
+  config.includes('debuffChance: 0.65,') && config.includes("atkDownOnHit: 'こうげき時65%で"));
 check('もちもちお守りのねばりは35%',
   config.includes('bindStickyChance: 0.35,') && party.includes('bindStickyChance: 0.35'));
 

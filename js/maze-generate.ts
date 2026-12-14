@@ -4972,7 +4972,7 @@ if (typeof window !== 'undefined') (window as any).addJellyPitfall = addJellyPit
  * 移動ベクトルをゼリーの床に合わせて調整する (main.ts の移動処理から呼ぶ)。
  * 床の上では滑り方向の速度に置き換わり、入力では止まれない。
  */
-function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number): { x: number; z: number } {
+function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number, dt: number = 1 / 60): { x: number; z: number } {
   const rect = jellyRectAt(jellyRects, x, z) || jellyRectAt(jellyRects, x + velX * 0.016, z + velZ * 0.016);
   if (!rect) return { x: velX, z: velZ };
   if (!jellySlideDir) {
@@ -4983,7 +4983,9 @@ function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number)
   }
   // 2026/12/14 修正(同系統点検): 乗った瞬間に速度が7.5へ跳ねていたため、
   // 入ったときの速度から滑り速度へなめらかに上げる(上限は従来どおり)。
-  jellySlideSpeedNow += (JELLY_SLIDE_SPEED - jellySlideSpeedNow) * 0.16;
+  // 寄せ方は経過時間で決める(フレーム数で決めるとFPSで速さが変わる)。
+  jellySlideSpeedNow += (JELLY_SLIDE_SPEED - jellySlideSpeedNow)
+    * (1 - Math.exp(-10.5 * Math.max(0, dt)));
   return { x: jellySlideDir.dx * jellySlideSpeedNow, z: jellySlideDir.dz * jellySlideSpeedNow };
 }
 if (typeof window !== 'undefined') (window as any).getJellySlideVelocity = getJellySlideVelocity;
@@ -7200,17 +7202,21 @@ function spawnMimic(x: number, z: number): void {
  * (updateSurpriseElements の !m.enemy.alive) は倒したときと同じく動く。
  * 見た目は ENEMY_TYPES の板チョコ(buildChocoBar)。見つからないときの
  * 予備として、その場で同じ中身の型を作る。
+ * 2026/12/14 変更(硬さ調整): HPだけミミックの0.7倍(getChocoBarStatsForStage)。
+ * 経験値・コインの基準(rewardBaseHp)はミミック式のHPのまま固定し、
+ * 柔らかくした分だけ報酬が減らないようにする。
  */
 function spawnChocoBar(x: number, z: number): void {
   const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const chocoStats = (typeof getChocoBarStatsForStage === 'function') ? getChocoBarStatsForStage(currentStageNo) : mimicStats;
   const baseType = (typeof ENEMY_TYPES !== 'undefined')
     ? ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')
     : null;
   const chocoType: MazeEnemyType = baseType
-    ? (Object.assign({}, baseType, { baseHp: mimicStats.hp, atk: mimicStats.atk }) as MazeEnemyType)
+    ? (Object.assign({}, baseType, { baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp }) as MazeEnemyType)
     : {
       name: '板チョコ', color: 0x6b3a1f, build: window.buildChocoBar || (() => new THREE.Group()),
-      baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 1.0, element: 'dark' as ElementKey,
+      baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp, catchMod: 1.0, element: 'dark' as ElementKey,
       fleeResistance: 0.3, moveName: 'チョコパンチ',
     };
   const mesh = chocoType.build();
@@ -9883,30 +9889,30 @@ const MONSTER_DIALOGUES: Record<number, {
   7: [
     {
       pairA: { name: 'ハンバーグ小僧', buildKey: 'buildHambaguKid' },
-      pairB: { name: 'からあげ番長', buildKey: 'buildKaraageBoss' },
+      pairB: { name: 'ニワトリ番長', buildKey: 'buildKaraageBoss' },
       kind: 'talk',
       intro: [
-        { name: 'からあげ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
+        { name: 'ニワトリ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
         { name: 'ハンバーグ小僧', text: 'なにを！ ハンバーグの肉汁こそ、鉄板の主役だよ！' },
-        { name: 'からあげ番長', text: '旅人、決めてくれ。どっちがうまい？' },
+        { name: 'ニワトリ番長', text: '旅人、決めてくれ。どっちがうまい？' },
       ],
       prompt: '鉄板対決に どう答える？',
       options: [
         { tone: 'serious', label: '焼き加減次第で どっちも主役だよ', reaction: [
           { name: 'ハンバーグ小僧', text: '……たしかに。焼きすぎたら、どっちも台無しだね。' },
-          { name: 'からあげ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
+          { name: 'ニワトリ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
         { tone: 'normal', label: 'からあげ！', reaction: [
-          { name: 'からあげ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
+          { name: 'ニワトリ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
           { name: 'ハンバーグ小僧', text: 'くやしい……次は肉汁で勝つよ！' },
         ], reward: { kind: 'berries', n: 3 } },
         { tone: 'funny', label: '鉄板ごと食べたい', reaction: [
           { name: 'ハンバーグ小僧', text: '鉄板は食べ物じゃないよ！？' },
-          { name: 'からあげ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
+          { name: 'ニワトリ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
         ], reward: { kind: 'nuts', n: 2 } },
       ],
       repeat: [
-        { name: 'からあげ番長', text: '鉄板は熱いから、気をつけな。' },
+        { name: 'ニワトリ番長', text: '鉄板は熱いから、気をつけな。' },
         { name: 'ハンバーグ小僧', text: 'ポップコーンの弾ける音、聞こえる？' },
       ],
     },

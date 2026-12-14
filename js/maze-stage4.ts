@@ -570,6 +570,17 @@ function setupStage4(): void {
       }
     }
 
+    // 2026/12/14 追加(全ステージ点検): 回復スポットが無かったため、中島に
+    // 1つ足す。配置台帳(placed)へ登録し、敵・宝箱・門・橋の出入口と
+    // 重ならない空き地に置く(回復の数値は既存ステージと同じ spawnHealSpot)。
+    {
+      const spot = randomOpenSpotRetry(2.6, 1);
+      if (spot) {
+        placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+        spawnHealSpot(spot.x, spot.z);
+      }
+    }
+
     // 隠し部屋（自立式。壁が無い海のステージなので部屋自体を4面の壁で建てる）。
     // 北の島の東側、ひび割れた壁は南向き（島の中心・橋のほうを向く）。
     if (typeof spawnHiddenRoomFreestanding === 'function') spawnHiddenRoomFreestanding(4, 0, 11, -21, 'S');

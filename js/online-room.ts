@@ -1284,10 +1284,10 @@ function pvpRenderSkillPanel(): void {
     + (((fighter.critBuffTurns || 0) > 0) ? (fighter.critBuffPct || 0) : 0);
   if (pvpSkillPanelDesc) {
     // 全体攻撃の技は対戦では単体が仕様なので、その旨を注記する (攻撃技だけ)
-    const aoeNote = skill.role === 'attack' && meta?.aoe ? ' ※対戦では てき1体が 対象だよ' : '';
+    const aoeNote = skill.role === 'attack' && meta?.aoe ? ' ※対戦では単体' : '';
     // ターン数のある補助技は通常戦闘のパネルと同じ注記を付ける (足止めは数え方が違うので除く)
     const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
-    const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
+    const turnNote = countsCastTurn ? ' ※使用ターン含む' : '';
     // 2026/12/09 修正(実機動画の指摘対応): 通常戦闘と同じく「【対象：〇〇】」の途中で折り返さない
     // 2026/12/11 追加(確率表示): 対戦でも通常戦闘と同じ付与確率の表示を出す。
     // 対戦の必殺には追加効果が無いため、技定義側の確率だけが対象になる。
@@ -1304,9 +1304,9 @@ function pvpRenderSkillPanel(): void {
     // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎ、発酵のめぐみは使えない表示
     const mimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
     const mimicNote = skill.mimic
-      ? (mimicRec ? ` いま まねられる技：${mimicRec.skill.name}（MP${mimicRec.skill.mpCost}）` : ' まねる もとが ない')
+      ? (mimicRec ? ` まねる技：${mimicRec.skill.name}（MP${mimicRec.skill.mpCost}）` : ' まねる技なし')
       : '';
-    const nutritionNote = skill.nutritionGain ? ' ※対戦では つかえないよ' : '';
+    const nutritionNote = skill.nutritionGain ? ' ※対戦では不可' : '';
     pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
   const pvpMimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;

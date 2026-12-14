@@ -156,7 +156,7 @@ const COOP_MINI_TYPES: Record<string, any> = {
     skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
     build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 280,
-    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.2, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき1体の こうげきりょくを 下げる。どくにすることもできる' },
+    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.2, poisonTurns: 3, poisonPct: 0.06, desc: 'てき1体の こうげきりょくを 下げる。どくにする' },
     build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 300,
     skillProfile: { role: 'buff', name: 'ひえひえバリア', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'water', motion: 'buff', desc: 'みかた全員を 3ターン守る' },

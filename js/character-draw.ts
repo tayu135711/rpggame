@@ -355,7 +355,7 @@ function buildDrawnAllySkill(
   if (strokeCount >= 4) {
     return {
       role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true, hitRate: 0.85,
-      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、85%の確率でてき1体の動きを止める',
+      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、てき1体の動きを止める',
     };
   }
   return {
@@ -467,13 +467,13 @@ function buildDrawnAllySkillByEffect(
         return {
           role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 0.85,
           target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-          desc: 'たくさんの線で、85%の確率でてき1体の動きを止める',
+          desc: 'たくさんの線で、てき1体の動きを止める',
         };
       }
       return {
         role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.85,
         target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-        desc: 'にじんだ絵の力で、85%の確率でてき1体のこうげきりょくを2ターン下げる',
+        desc: 'にじんだ絵の力で、てき1体のこうげきりょくを2ターン下げる',
       };
     case 'guard':
       return {
@@ -497,7 +497,7 @@ function buildDrawnAllySkillByEffect(
       if (strokeCount >= 4) {
         return {
           role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true, hitRate: 0.85,
-          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、85%の確率でてき1体の動きを止める',
+          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、てき1体の動きを止める',
         };
       }
       return {

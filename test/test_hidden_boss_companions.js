@@ -123,9 +123,9 @@ check('チーズケーキはイベント103プール', /103: \[71, 72, 30, 31, 8
 // --- 5. 裏ボス戦ギミックは不変・仲間時の必殺は味方水準 ---
 check('全体2000は裏ボス戦ギミックのまま', configSrc.includes('const HIDDEN_BOSS_ULTIMATE_DAMAGE = 2000;'));
 check('龍の仲間時必殺説明は2000を含まない',
-  /allyUltimateDesc: '飴色の大渦/.test(enemyTypesSrc));
+  /allyUltimateDesc: '大渦でてき全員/.test(enemyTypesSrc));
 check('ゴーレムの仲間時必殺説明は2000を含まない',
-  /allyUltimateDesc: '大地を ふみならして/.test(enemyTypesSrc));
+  /allyUltimateDesc: '大地をふみならして/.test(enemyTypesSrc));
 check('龍に bodySlam がある(仲間時の必殺ゲート)', /name: '飴の大龍'[\s\S]{0,300}bodySlam: true/.test(enemyTypesSrc));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);

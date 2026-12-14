@@ -216,6 +216,11 @@ check('部屋4〜6の初回会話が一度だけ流れる(showDialogueOnce)',
   ['stage12-room4-intro', 'stage12-room5-intro', 'stage12-room6-intro']
     .every(k => stage12Src.includes(`showDialogueOnce('${k}'`)));
 check('テストが npm test のチェーンに入っている', packageJson.includes('node test/test_stage12_rooms.js'));
+// 2026/12/14 最終点検: 部屋2だけ沼地リセットが無く、再セットアップで重複していた
+{
+  const room2 = stage12Src.slice(stage12Src.indexOf('function setupStage12Room2'), stage12Src.indexOf('function setupStage12Room3'));
+  check('部屋2: 沼地ゾーンをリセットしてから置く', room2.includes('stage12BogZones = [];'));
+}
 
 console.log(`ステージ12の部屋4〜6テスト: ${failed === 0 ? '全チェック合格' : failed + '件失敗'}`);
 process.exitCode = failed ? 1 : 0;

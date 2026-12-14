@@ -254,9 +254,9 @@ function labelOf(name) {
   const skill = allSkills.find((s) => s.name === name);
   return skill ? label(skill) : '(定義なし)';
 }
-check('かぜきり は【40%】', labelOf('かぜきり') === '【40%】', labelOf('かぜきり'));
+check('かぜきり は【60%】(星5異次元強化)', labelOf('かぜきり') === '【60%】', labelOf('かぜきり'));
 check('大物一本釣り は【25%】', labelOf('大物一本釣り') === '【25%】', labelOf('大物一本釣り'));
-check('さかなダンス は【こんらん 25%】', labelOf('さかなダンス') === '【こんらん 25%】', labelOf('さかなダンス'));
+check('さかなダンス は【こんらん 40%】(星5異次元強化)', labelOf('さかなダンス') === '【こんらん 40%】', labelOf('さかなダンス'));
 check('ゆうきの連撃 は【会心 7%】', labelOf('ゆうきの連撃') === '【会心 7%】', labelOf('ゆうきの連撃'));
 check('のろいのことば は【85%】', labelOf('のろいのことば') === '【85%】', labelOf('のろいのことば'));
 check('もちもちバインド は【85%】', labelOf('もちもちバインド') === '【85%】', labelOf('もちもちバインド'));

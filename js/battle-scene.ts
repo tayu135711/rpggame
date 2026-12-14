@@ -1178,6 +1178,7 @@ function updateBattleBackground(): void {
       }
       battleBgGroup = battleBgCache.group;
       battleScene.add(battleBgGroup);
+      (window as any).battleBgGroup = battleBgGroup; // 戦闘カメラの遮蔽判定用
     }
     battleBgImageToken++; // 進行中の背景画像読み込みがあれば無効化しておく
     battleBgImagePlane = null;
@@ -1195,6 +1196,7 @@ function updateBattleBackground(): void {
     battleFloor.material.opacity = typeof cacheTheme.groundOpacity === 'number' ? cacheTheme.groundOpacity : 0.9;
     battleFloor.material.needsUpdate = true;
     updateBattleStageLighting(currentStage);
+    (window as any).battleBgGroup = battleBgGroup; // 戦闘カメラの遮蔽判定用
     return;
   }
 
@@ -1215,6 +1217,7 @@ function updateBattleBackground(): void {
   }
   battleBgGroup = new THREE.Group();
   battleScene.add(battleBgGroup);
+  (window as any).battleBgGroup = battleBgGroup; // 戦闘カメラの遮蔽判定用
   battleBgImagePlane = null;
   battleBgHazePlane  = null;
   // 2026/09/10 追加: スカイドーム・地平線ヘイズ・浮遊光点もbattleBgGroupと一緒に作り直す

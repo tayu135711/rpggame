@@ -126,20 +126,48 @@ assert(context.battleCamera.position.z <= 0.3 - 0.55 + 1e-6, '着弾の終点で
 assert(context.battleCamera.position.z > bigFoe.position.z + 0.5, '終点でも敵の手前から撮る');
 context.cineEnd();
 
-// 4. 味方の列を正面から(敵の全体技)
+// 4. 味方の列を斜め上から(敵の全体技)。敵の背後・中景の帯へは入らない
 const allyA = makeModel(-0.6, 0.3), allyB = makeModel(0.6, 0.3);
 context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: [allyA, allyB], power: 1.5 });
 settle();
-assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列は正面(敵側)から映す');
-assert(Math.abs(context.battleCamera.position.x) < 0.2, '列の中央から映す');
+assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列は敵側から映す');
+assert(Math.abs(context.battleCamera.position.x) > 0.5, '列は斜めから映す(敵の背後に回り込まない)');
+assert(context.battleCamera.position.y > 1.2, '列は上から見下ろして映す(敵の背中越しに見える)');
 context.cineEnd();
 
-// 4a2. 4人並んだ列でも全体が収まる距離から映す(近すぎて端が切れない)
+// 4a2. 4人並んだ列でも全体が収まる。ただし敵の列より奥(中景の岩の帯)へは入らない
 const row4 = [makeModel(-2.4, 0.3), makeModel(-0.8, 0.3), makeModel(0.8, 0.3), makeModel(2.4, 0.3)];
 context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: row4, power: 1.5 });
 settle();
-assert(context.battleCamera.position.z < row4[0].position.z - 4.5, '4人の列は全体が収まる距離から映す');
+assert(context.battleCamera.position.z > -3.9, '4人の列でもカメラは中景(岩など)の帯へ入らない');
+assert(context.battleCamera.fov > 41, '距離で稼げない分は画角を広げて列全体を収める');
 context.cineEnd();
+
+// 4a3. 敵が2体並んでいても、列の各人が敵の背中に隠れない(2026/12/14 実機指摘)
+// 桜餅が3番目の編成で補助技を使うと敵に隠れていた再現条件に合わせる
+{
+  const allies4 = [makeModel(-1.58, -0.1, 1.1, 0.7), makeModel(-0.52, -0.1, 1.0, 0.7), makeModel(0.53, -0.1, 1.1, 0.7), makeModel(1.58, -0.1, 1.0, 0.7)];
+  const foes2 = [makeModel(-1.3, -3.1, 2.0, 2.4), makeModel(1.3, -3.1, 1.5, 1.4)];
+  context.allyModels = allies4;
+  context.enemyBattleModels = foes2;
+  context.cineCut('row', { name: '桜餅', motion: 'normal', targets: allies4, soft: true });
+  settle();
+  const camPos = context.battleCamera.position.clone();
+  assert(camPos.z > -3.9, '補助技の列カットでもカメラは中景の帯へ入らない');
+  const foeBoxes = foes2.map(f => new THREE.Box3().setFromObject(f).expandByScalar(-0.05));
+  allies4.forEach((ally, i) => {
+    const look = new THREE.Vector3(ally.position.x, 0.75, ally.position.z);
+    const dir = look.clone().sub(camPos);
+    const len = dir.length();
+    const ray = new THREE.Ray(camPos, dir.divideScalar(len));
+    const hit = new THREE.Vector3();
+    const blocked = foeBoxes.some(b => b.containsPoint(camPos) || (ray.intersectBox(b, hit) && camPos.distanceTo(hit) < len - 0.6));
+    assert(!blocked, `列カットで${i + 1}番目の味方が敵に隠れない`);
+  });
+  context.cineEnd();
+  delete context.allyModels;
+  delete context.enemyBattleModels;
+}
 assert(cameraSrc.includes('const dist = 2.4 + w * 0.78'), '列カットの距離は列の幅に合わせて広がる');
 assert(cameraSrc.includes('defendFrontShield'), '構図の基準にぼうぎょの盾を含めない');
 assert(cameraSrc.includes('Math.sin(rp * Math.PI) * 1.5'), 'カットから戻るときは高く弧を描いて味方の中を通らない');
@@ -149,7 +177,7 @@ const hsBefore = context.hitStops;
 context.cineCut('row', { name: 'くるくるクロワッサン', motion: 'normal', targets: [allyA, allyB], soft: true });
 settle();
 assert.strictEqual(context.hitStops, hsBefore, '回復・補助のカットではヒットストップを入れない');
-assert(context.battleCamera.position.z < allyA.position.z - 1.5, '回復・補助でも味方を正面から映す');
+assert(context.battleCamera.position.z < allyA.position.z - 1.5, '回復・補助でも味方を敵側から映す');
 context.cineEnd();
 assert.notDeepStrictEqual(context.cineProfileFor('プレッツェルの騎士', 'normal'), context.cineProfileFor('くるくるクロワッサン', 'normal'), '仲間ごとに専用の見せ方がある');
 

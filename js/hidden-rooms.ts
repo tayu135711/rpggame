@@ -529,6 +529,17 @@ function pickHiddenRoomEntrance(grid: any[][] | null, cols: number, rows: number
     }
   }
   if (!candidates.length) return null;
+  // 2026/12/14 追加(ステージ16「移動はトロッコだけ」): ホームから歩いて
+  // 届く外周セルが指定されていれば、その中から選ぶ(隠しへ到達できる保証)。
+  if (stageNo === 16 && typeof window !== 'undefined'
+    && Array.isArray((window as any).stage16HiddenPreferredKeys)) {
+    const preferred = new Set<string>((window as any).stage16HiddenPreferredKeys);
+    const near = candidates.filter(cd => preferred.has(`${cd.r},${cd.c}`));
+    if (near.length) {
+      const saltNear = stageNo * 7 + floorIdx * 3;
+      return near[saltNear % near.length]!;
+    }
+  }
   const salt = stageNo * 7 + floorIdx * 3;
   return candidates[salt % candidates.length]!;
 }

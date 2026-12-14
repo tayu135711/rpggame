@@ -30,6 +30,7 @@ const lerp = loadActualFunction('js/maze-stage14-16.ts', 'stage17LerpColor').inv
 const palette = loadActualFunction('js/maze-stage14-16.ts', 'stage17FermentationPalette', {
   stage17LerpColor: lerp,
 }).invoke;
+const torchInRange = loadActualFunction('js/maze-stage14-16.ts', 'stage17TorchInLightRange').invoke;
 const statueDialogue = loadActualFunction('js/maze-stage14-16.ts', 'stage17StatueDialogue').invoke;
 const allRead = loadActualFunction('js/maze-stage14-16.ts', 'stage17StatuesAllRead').invoke;
 const isStarCappedChestId = loadActualFunction('js/maze-generate.ts', 'isStarCappedChestId', {
@@ -109,7 +110,18 @@ check('通常宝箱を道脇に置く', src.includes('spawnChest(STAGE17_CHEST_P
 check('案内文が発酵の参道を指す', src.includes('発酵の参道：封印の松明を灯すと、腐敗が発酵に変わっていく'));
 check('入場会話に発酵と石像の説明がある', storySrc.includes('腐敗の気配が少しずつ発酵の香りに変わっていく'));
 check('松明は順番にしか灯らない(現行維持)',
-  /if \(Math\.hypot\(dx, dz\) < 3\.6\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(src));
+  /if \(stage17TorchInLightRange\(dx, dz\)\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(src));
+// 2026/12/14 見直し: 松明は x=±3.8。旧半径3.6では道の真ん中を歩いても
+// 1本も灯らず発酵が始まらなかった。真ん中(横距離3.8)で灯り、
+// 次の対(縦に8先)は先回りして灯らないこと。
+check('松明: 道の真ん中を歩くと灯る(横距離3.8)',
+  torchInRange(3.8, 0) === true && torchInRange(-3.8, 1.5) === true);
+check('松明: 次の対は先回りして灯らない(縦8先・入口の5手前)',
+  torchInRange(3.8, 8) === false && torchInRange(3.8, 5) === false);
+check('松明: 柱に当たり判定候補が付く(通り抜け防止)',
+  src.includes('torch.userData.mazePropObstacleCandidate = true;'));
+check('松明: 点火で大きくした炎(1.3倍)がゆらぎで戻らない',
+  src.includes('const s = 1.3 * (1 + flick * 0.12); u.flameOuter.scale.set(s, 1.3 * (1 + flick * 0.18), s);'));
 check('胞子はPoints 1つ・点光源なし',
   src.includes('new THREE.Points(geo, mat)') && !/buildStage17SporePoints[\s\S]*?PointLight[\s\S]*?spawnStage17StatueSecret/.test(src));
 check('東の壁は隠し入口で3分割される', src.includes('東の壁は隠し部屋の入口(石像の台座の陰)で3つに分ける'));

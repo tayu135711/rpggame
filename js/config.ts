@@ -1849,19 +1849,43 @@ const ENEMY_ATK_MULT = 0.75;
  * S14〜16 1.50→1.55、S17 1.10→1.20)、必殺倍率は下の
  * bossUltimateDmgMultForStage で帯ごとに上げる。序盤(S1〜5)と
  * S11おにぎりロードは不変。測定は scripts/sim-enemy-balance.cjs。
+ * 2026/12/14 追加(終盤ボス威力引き上げ): ユーザー要望「ステージ12からの
+ * ボスの威力を、回復しないと追い付けないレベルに」で、S12〜17の
+ * bossAtk をさらに上げた(S12 1.55→1.60、S13 1.60→2.00、S14 1.55→1.94、
+ * S15 1.55→1.86、S16 1.55→1.94、S17 1.20→1.26)。S12・S17は変更前から
+ * 回復なし条件(対処あり・回復とくぎ/きずぐすりなし)の中間編成勝率が
+ * 8%/6%と回復必須だったため小幅にし、回復なしでも91%/72%/48%/91%勝てていた
+ * S13〜16を中心に上げた。必殺倍率も終盤2.2→2.35(下記)。シミュレーション
+ * (中間編成・推奨Lv・対処あり、回復あり/なし。硬さ調整のボスHP引き上げ込み):
+ * S12 76%/9%(推奨Lv65)、S13 100%/50%(推奨Lv66)、S14 98%/34%、
+ * S15 93%/22%、S16 100%/36%、S17 95%/4%で、回復なしでは大きく落ち、
+ * 回復を挟めば勝てる水準。序盤・中盤・S11と
+ * 裏ボス(全体2000・かばう必須)は不変。
+ * 2026/12/14 追加(硬さ調整): ユーザー要望「中盤から終盤までの敵の硬さを
+ * 上げて」。このゲームにぼうぎょ力のステータスは無い(被ダメージは
+ * defBuffMult の一時倍率のみ)ため、硬さ=HP(耐久)で表す従来方式で上げる。
+ * 雑魚HPは中盤〜終盤で +0.20〜0.25(約8〜16%)、ボスHPは余地のある帯だけ
+ * +0.05〜0.10。S12マロンライダー(中間編成・対処あり勝率81%)と
+ * S17菌王(通常編成ではすでに厳しい)はボスHP据え置き、S11ボスも不変。
+ * 測定(scripts/sim-enemy-balance.cjs、推奨Lv): 雑魚戦は全帯勝率100%のまま
+ * 1.7〜3.8ターン→1.9〜4.0ターン、ボスは中間編成・対処ありで
+ * S12の80%を除き97〜100%(調整前とほぼ同じ)。こうげき倍率は不変で、
+ * 経験値・コインの基準(rewardBaseHp)も従来どおり倍率適用前で固定。
+ * 序盤(S1〜5)は不変。板チョコだけは逆に柔らかくする
+ * (CHOCO_BAR_HP_RATIO、下の getChocoBarStatsForStage)。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
-  6:  { hp: 1.25, atk: 1.20, bossHp: 1.30, bossAtk: 1.35 },
-  7:  { hp: 1.45, atk: 1.45, bossHp: 1.30, bossAtk: 1.40 },
-  8:  { hp: 1.60, atk: 1.55, bossHp: 1.30, bossAtk: 1.40 },
-  9:  { hp: 2.10, atk: 1.75, bossHp: 1.40, bossAtk: 1.50 },
-  11: { hp: 2.50, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 2.75, atk: 2.00, bossHp: 1.40, bossAtk: 1.55 },
-  13: { hp: 3.10, atk: 2.35, bossHp: 1.55, bossAtk: 1.60 },
-  14: { hp: 2.90, atk: 2.40, bossHp: 1.55, bossAtk: 1.55 },
-  15: { hp: 3.00, atk: 2.45, bossHp: 1.55, bossAtk: 1.55 },
-  16: { hp: 3.20, atk: 2.55, bossHp: 1.45, bossAtk: 1.55 },
-  17: { hp: 3.20, atk: 2.65, bossHp: 1.05, bossAtk: 1.20 },
+  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.35 },
+  7:  { hp: 1.65, atk: 1.45, bossHp: 1.40, bossAtk: 1.40 },
+  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.40 },
+  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.50 },
+  11: { hp: 2.75, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
+  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.60 },
+  13: { hp: 3.35, atk: 2.35, bossHp: 1.65, bossAtk: 2.00 },
+  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.94 },
+  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.86 },
+  16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.94 },
+  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.26 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -1911,14 +1935,16 @@ const BOSS_ULTIMATE_DMG_MULT = 1.3;
  * 「HP500で200ぐらい削れる攻撃の水準」に合わせ、中盤(S6〜9)は1.8、
  * 終盤(S12〜17)は2.2にする(bossAtk引き上げと合わせて必殺は従来の約1.7倍、
  * S12で素の必殺平均約180・第2形態約230・ぼうぎょで約90〜115)。
- * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。序盤(S1〜5)・S11
+ * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。
+ * 2026/12/14 終盤ボス威力引き上げで終盤だけ2.2→2.35にした(bossAtk引き上げと
+ * 合わせ、S12素の必殺は約162・第2形態約203)。序盤(S1〜5)・S11
  * おにぎりロード(専用 ultimateDmgMult 1.7 との積2.21を維持)・
  * イベント/試練/ボスラッシュ等のメイン外は従来どおり1.3。
  * 種族ごとの ultimateMult(冷凍庫の番人2.0等)は従来どおり総倍率として優先する。
  */
 function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number {
   if (typeof stageNo !== 'number') return BOSS_ULTIMATE_DMG_MULT;
-  if (stageNo >= 12 && stageNo <= 17) return 2.2;
+  if (stageNo >= 12 && stageNo <= 17) return 2.35;
   if (stageNo >= 6 && stageNo <= 9) return 1.8;
   return BOSS_ULTIMATE_DMG_MULT;
 }
@@ -3155,8 +3181,8 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
   // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
   // シミュレーション(scripts/sim-boss-phase2.mjs)でLv60・準備あり・星3装備中心の勝率約6割。
-  12: 63, // 2026/12/13 ボス攻撃力引き上げ(必殺約1.7倍)に合わせ60→63
-  13: 64, // 同上。式61では必殺172前後で通常編成が厳しいため64
+  12: 65, // 2026/12/13 ボス攻撃力引き上げで60→63、2026/12/14 終盤ボス威力引き上げで63→65
+  13: 66, // 同上。2026/12/14 終盤ボス威力引き上げ(bossAtk 1.60→2.00)に合わせ64→66
   // 2026/12/10 変更: 菌王の覚醒復活が50%→100%になったため87→90。
   // 旧87は「主人公90・5回目に勝利」の実測を少し割り引いた値だったが、復活100%では
   // シミュレーションでLv90・準備ありの勝率67%、Lv87では41%のため、表示を90に合わせる。
@@ -3570,6 +3596,22 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
   }
   const v = Math.max(1, Math.min(17, s));
   return { hp: Math.round(60 + 12.5 * v), atk: 8 + 2 * v };
+}
+
+/**
+ * 2026/12/14 追加(硬さ調整): 壁ミミック(板チョコ)はミミックと同じ式
+ * (雑魚3体分のHP)だったが、ユーザー要望「板チョコの硬さを下げて」で
+ * HPだけミミックの0.7倍にする(こうげきはミミックと同じまま)。
+ * 中盤以降の雑魚HP引き上げ(ENEMY_STAGE_SCALE)で板チョコまで硬くなる
+ * のを避ける意味もある。例: S6 564→458、S11 1215→937、S16 2484→1875
+ * (いずれも調整前→調整後)。仲間時の強さ(captureBaseHp 70・atk 9)は
+ * もともと低めで進化もしないため不変。経験値・コインの基準
+ * (type.baseHp 60)も不変。
+ */
+const CHOCO_BAR_HP_RATIO = 0.7;
+function getChocoBarStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+  const mimic = getMimicStatsForStage(stageNo);
+  return { hp: Math.max(1, Math.round(mimic.hp * CHOCO_BAR_HP_RATIO)), atk: mimic.atk };
 }
 
 /**
@@ -4359,6 +4401,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).ENEMY_STAGE_SCALE = ENEMY_STAGE_SCALE;
 (window as any).getEnemyStageScale = getEnemyStageScale;
+(window as any).CHOCO_BAR_HP_RATIO = CHOCO_BAR_HP_RATIO;
+(window as any).getChocoBarStatsForStage = getChocoBarStatsForStage;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;

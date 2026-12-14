@@ -2,7 +2,7 @@
 // 実コードのダメージ式に寄せたモデル。旧 enemy-balance-sim.cjs との違い:
 //  - ボス必殺は「ターン終わりにため抽選(序盤15%/HP半分以下20%、中盤以降25%/35%、
 //   使用後クールダウン2ターン)→次ターン確定全体」。
-//    必殺倍率は config.ts の bossUltimateDmgMultForStage(序盤1.3・中盤1.9・終盤2.4)。
+//    必殺倍率は config.ts の bossUltimateDmgMultForStage(序盤1.3・中盤1.8・終盤2.35)。
 //    ULT_MULT_JSON 環境変数で帯別に上書きできる: {"12":1.3,...}(変更前の再現用)。
 //  - 終盤ボス(S12以降)のデバフ無効は、味方AIがデバフを使わないモデルのため
 //    勝率には影響しない(デバフ頼みの戦い方は実機で別途確認)。
@@ -22,6 +22,9 @@
 //    通常編成=直近ステージ帯の雑魚捕獲中心+回復役1体。強編成=ボス級/衛兵級中心(ユーザー実編成相当)
 //  - 味方AI 2条件: 素朴(とくぎ/通常+回復とくぎのみ、ぼうぎょ・アイテムなし) /
 //    対処あり(ため予告でHP85%以下はぼうぎょ、きずぐすり6・復活2、料理攻撃×1.1、連携1回)
+//  - 回復なし条件(2026/12/14 終盤ボス威力引き上げ): 対処ありのうち回復とくぎ・
+//    きずぐすり・タケオのおべんとう回復だけを止めた条件。ぼうぎょ・復活・料理・
+//    連携は残し、「回復しないと追い付けない」水準かを回復ありと比べる
 //  - 連携攻撃(栄養総攻撃)は対処あり条件で1回だけ近似(全員の通常攻撃合計×0.9)
 // SCALE_JSON 環境変数で倍率表を上書きできる: {"12":[mobHp,mobAtk,bossHp,bossAtk],...}
 // 無指定なら実コードの ENEMY_STAGE_SCALE を読む。
@@ -95,7 +98,7 @@ function scaleOf(stage) {
   }
   return CFG.ENEMY_STAGE_SCALE[stage] || { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 };
 }
-const REC = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 11: 58, 12: 63, 13: 64, 14: 66, 15: 71, 16: 76, 17: 90 };
+const REC = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 11: 58, 12: 65, 13: 66, 14: 66, 15: 71, 16: 76, 17: 90 };
 const EQUIP = { 2: { hp: 12, atk: 6, weak: 1.0, regen: 0 }, 3: { hp: 21, atk: 9, weak: 1.0, regen: 0 }, 4: { hp: 36, atk: 16, weak: 1.15, regen: 0.05 }, 5: { hp: 96, atk: 39, weak: 1.35, regen: 0.08 } };
 const equipRarityFor = (stage) => (stage <= 8 ? 3 : stage <= 12 ? 3 : stage <= 16 ? 4 : 4);
 
@@ -220,6 +223,7 @@ const multiPlan = (stage, formName) => {
 
 function runBossBattle(stage, makeParty, rand, opts = {}) {
   const prepared = !!opts.prepared;
+  const noHeal = !!opts.noHeal;
   const party = makeParty();
   let takeo = null;
   if (opts.takeo) {
@@ -235,7 +239,7 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
   let boss = { ...forms[0], maxHp: forms[0].hp };
   let phase2 = false, charged = false, ultCd = 0, summonCount = 0, cloneCount = 0, rotUsed = false;
   let summons = [];
-  let potions = prepared ? 6 : 0, revives = prepared ? 2 : 0, comboLeft = prepared ? 1 : 0;
+  let potions = (prepared && !noHeal) ? 6 : 0, revives = prepared ? 2 : 0, comboLeft = prepared ? 1 : 0;
   const mealMult = prepared ? 1.1 : 1.0;
   let turns = 0, ultHits = [], ultCount = 0, phase2Seen = false, deaths = 0;
   const alive = () => fighters.filter((f) => f.hp > 0);
@@ -274,7 +278,7 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
       if (f.isTakeo) {
         const hurt = fighters.filter((x) => x.hp > 0 && x.hp <= x.maxHp * 0.55)
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-        if (hurt && rand() < 0.45) { hurt.hp = Math.min(hurt.maxHp, hurt.hp + Math.round(hurt.maxHp * 0.3)); continue; }
+        if (!noHeal && hurt && rand() < 0.45) { hurt.hp = Math.min(hurt.maxHp, hurt.hp + Math.round(hurt.maxHp * 0.3)); continue; }
         const useSkill = f.mp >= 9 && rand() < 0.35;
         if (useSkill) f.mp -= 9;
         boss.hp -= allyDamage(f, useSkill, boss.element);
@@ -287,7 +291,7 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
       if (prepared && hurt && potions > 0 && !f.healer) {
         potions--; hurt.hp = Math.min(hurt.maxHp, hurt.hp + 200); continue;
       }
-      if (f.healer) {
+      if (f.healer && !noHeal) {
         const hurt2 = party.filter((x) => x.hp > 0 && x.hp <= x.maxHp * 0.55)
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (hurt2 && f.mp >= 10) {
@@ -397,7 +401,7 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
   return { win, turns, hpPct, deaths, phase2Seen, ultHits, ultCount, allAlive };
 }
 
-function simBoss(stage, partyKind, prepared, trials = 600) {
+function simBoss(stage, partyKind, prepared, trials = 600, noHeal = false) {
   let wins = 0, turns = 0, hp = 0, deaths = 0, ultSum = 0, ultN = 0, ultCnt = 0, allAlive = 0;
   for (let i = 0; i < trials; i++) {
     const rand = rng(50000 + stage * 1000 + i * 7919 + (prepared ? 13 : 0) + (partyKind === 'strong' ? 7 : partyKind === 'user' ? 11 : 0));
@@ -405,7 +409,7 @@ function simBoss(stage, partyKind, prepared, trials = 600) {
       : partyKind === 'strong' ? () => strongParty(stage, REC[stage])
       : partyKind === 'mid' ? () => midParty(stage, REC[stage])
       : () => normalParty(stage, REC[stage]);
-    const r = runBossBattle(stage, make, rand, { prepared, takeo: stage === 12 });
+    const r = runBossBattle(stage, make, rand, { prepared, noHeal, takeo: stage === 12 });
     if (r.win) wins++;
     turns += r.turns; hp += r.hpPct; deaths += r.deaths;
     ultSum += r.ultHits.reduce((a, b) => a + b, 0); ultN += r.ultHits.length; ultCnt += r.ultCount;
@@ -484,6 +488,7 @@ for (const stage of [6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
   console.log(`  ボス 通常編成・対処あり: ${fmt(simBoss(stage, 'normal', true))}`);
   console.log(`  ボス 中間編成・素朴:     ${fmt(simBoss(stage, 'mid', false))}`);
   console.log(`  ボス 中間編成・対処あり: ${fmt(simBoss(stage, 'mid', true))}`);
+  if (stage >= 12) console.log(`  ボス 中間編成・対処あり・回復なし: ${fmt(simBoss(stage, 'mid', true, 600, true))}`);
   console.log(`  ボス 強編成・対処あり:   ${fmt(simBoss(stage, 'strong', true))}`);
 }
 console.log('--- S12 ユーザー実編成相当(Lv53-58・HP279-504・タケオ支援あり) ---');

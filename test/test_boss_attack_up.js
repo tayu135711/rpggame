@@ -95,7 +95,7 @@ check(battleUi.includes('bossSkillCharge') && battleUi.includes('await wait(650)
 check(battleCommands.includes('isDebuffImmuneTarget'), '味方とくぎ・必殺のデバフ判定に無効が入る');
 check(party.includes('isDebuffImmuneTarget'), '装備の攻撃時デバフにも無効が入る');
 check(read('index.html').includes('ステージ12以降のボスはデバフ無効'), 'あそびかたにデバフ無効の説明がある');
-check(read('js/config.ts').includes('終盤ボス無効'), '確率表示に終盤ボス無効の注記がある');
+check(!read('js/config.ts').includes('（終盤ボス無効）'), '確率表示に終盤ボス無効の注記はない（技説明の短縮。バッジとあそびかたで知らせる）');
 
 // 裏ボス必殺2000(ゴーレムと龍だけ)
 check(HIDDEN_BOSS_ULTIMATE_DAMAGE === 2000, '裏ボス必殺は固定2000');
@@ -112,7 +112,7 @@ check(battleUi.includes('bossUltimateChargeChanceForStage'), 'ため抽選が帯
 // かばう全体対応
 check(battleUi.includes('ultCoverer') && battleUi.includes('みんなを かばった'), '全体必殺がかばう1人に集まる');
 check(read('js/coop-battle.ts').includes('{ counterable: true }'), '協力の全体必殺もかばう対象');
-check(read('js/config.ts').includes('全体こうげきも 全部 自分に集まる'), 'とくぎ説明にかばう全体対応を明記');
+check(read('js/config.ts').includes('全体も自分に集まる'), 'とくぎ説明にかばう全体対応を明記');
 // ゴーレム第2形態・反撃
 const configAll = read('js/config.ts');
 check(configAll.includes('82: { // ストーンゴーレム') && configAll.includes('defMult: 0.75'), 'ゴーレム第2形態は防御アップ(受けるダメージ×0.75)');

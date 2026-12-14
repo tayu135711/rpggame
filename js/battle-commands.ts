@@ -732,15 +732,15 @@ function renderSkillPanel(): void {
   // (敵がこのターンにとくぎを使えばそれをまねる。MP不足は実行時に不発)。
   const notEnoughMp = skill.mimic ? false : (activeFighter.mp || 0) < mpCost;
   const mimicNote = skill.mimic
-    ? (mimicRec ? ` 一番おそく行動して 敵の技をまねる。いま まねられる技：${mimicRec.skill.name}（MP${mpCost}）` : ' 一番おそく行動して 敵の技をまねる（敵がとくぎを使えば それをまねる）')
+    ? (mimicRec ? ` まねる技：${mimicRec.skill.name}（MP${mpCost}）` : '')
     : '';
   // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは協力では使えない表示にする。
   // 2026/12/11 修正(夜間点検): 栄養満タン・この戦闘で使用済みのときも、実行時の
   // 不発判定 (executeSupportSkill) とそろえて「つかう」を押せない表示にする。
   const nutritionBlockedReason = !skill.nutritionGain ? ''
-    : (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) ? ' ※協力では つかえないよ'
-    : (battleState && (battleState as any).nutritionSkillUsed) ? ' ※この戦闘では もう つかえないよ'
-    : (typeof window.getNutritionBufferCount === 'function' && window.getNutritionBufferCount() >= 3) ? ' ※栄養は もう まんたんだよ'
+    : (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) ? ' ※協力では不可'
+    : (battleState && (battleState as any).nutritionSkillUsed) ? ' ※この戦闘では使用済み'
+    : (typeof window.getNutritionBufferCount === 'function' && window.getNutritionBufferCount() >= 3) ? ' ※栄養まんたん'
     : '';
   const nutritionBlocked = nutritionBlockedReason !== '';
   const nutritionNote = nutritionBlockedReason;
@@ -753,7 +753,7 @@ function renderSkillPanel(): void {
   // 2026/12/13 修正(夜のバグ確認): かばう・反撃の構えも持続ターンは使った
   // ラウンドも数える (ラウンド終了で減る) ため、同じ注記を出す。
   const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns || skill.coverTurns || skill.counterTurns);
-  const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
+  const turnNote = countsCastTurn ? ' ※使用ターン含む' : '';
   // 2026/12/09 修正(実機動画の指摘対応): 「【対象：〇〇】」の途中で折り返さないよう、
   // 対象の部分だけ改行しない span に入れる
   // 2026/12/11 追加(確率表示・ユーザー要望): 確率で効く技は対象の右に

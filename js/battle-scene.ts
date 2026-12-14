@@ -727,6 +727,7 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 焼肉ステージの個性として残す。キャラ側の光量は他ステージ並みだった)。
   7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#5f1e0c', hemiIntensity: 0.74, sunColor: '#ff9a5a', sunIntensity: 0.58/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
   8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/ }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
+  9:  { skyTop: '#8a7ab8', skyHorizon: '#3a2a5e', groundInner: '#9a8ab8', groundOuter: '#4a3a6e', hemiSky: '#d8ccf2', hemiGround: '#4a3a66', hemiIntensity: 0.74, sunColor: '#ffe8c8', sunIntensity: 0.5 }, // カニロードの城: 紫紺の空と石畳風の地面(既定の灰色に落とさない)
   10: { skyTop: '#c7f2df', skyHorizon: '#397d72', groundInner: '#d9ead0', groundOuter: '#436d65', hemiSky: '#e2fff0', hemiGround: '#47776b', hemiIntensity: 0.76, sunColor: '#fff1b8', sunIntensity: 0.5 }, // 証の祭壇: 青磁色の空と翡翠の床
   // 2026/12/05 底上げ: 指標が 0.04 と全ステージ中最暗で、フィールド側(合計1.38に引き上げ済み)と
   // 落差が大きすぎた。漆黒の空と groundOpacity 0.15(闇の地面)は深淵の個性として残し、
@@ -2073,7 +2074,7 @@ function weaponKindForName(name: string): string | null {
 //   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|飴の大龍|ストーンゴーレム|もち兵隊/.test(n)) return 'none';
   if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';

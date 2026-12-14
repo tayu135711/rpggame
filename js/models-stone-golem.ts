@@ -138,8 +138,8 @@ function buildStoneGolemFallback(): any {
   armL.scale.set(0.8, 1.7, 0.8);
   const armR = add(new THREE.DodecahedronGeometry(0.34, 0), rock, 0.85, 1.15, 0);
   armR.scale.set(0.8, 1.7, 0.8);
-  add(new THREE.DodecahedronGeometry(0.3, 0), dark, -0.38, 0.32, 0).scale.set(0.85, 1.1, 0.85); // 脚
-  add(new THREE.DodecahedronGeometry(0.3, 0), dark, 0.38, 0.32, 0).scale.set(0.85, 1.1, 0.85);
+  const legL = add(new THREE.DodecahedronGeometry(0.3, 0), dark, -0.38, 0.32, 0); legL.scale.set(0.85, 1.1, 0.85); // 脚
+  const legR = add(new THREE.DodecahedronGeometry(0.3, 0), dark, 0.38, 0.32, 0); legR.scale.set(0.85, 1.1, 0.85);
   // 胸の青い核(GLB版の Glow_Core に対応)
   const core = add(new THREE.OctahedronGeometry(0.2, 0),
     new THREE.MeshStandardMaterial({ color: 0x1a7fa8, emissive: 0x0d8fc7, emissiveIntensity: 1.2, flatShading: true, roughness: 0.3 }),
@@ -153,6 +153,8 @@ function buildStoneGolemFallback(): any {
   });
   g.userData.armL = armL;
   g.userData.armR = armR;
+  g.userData.legL = legL;
+  g.userData.legR = legR;
   g.userData.isStoneGolemFallback = true;
   // 2026/12/13 ユーザー指示: 素材の攻撃モーションがあるので剣などを持たせない
   g.userData.noHeldWeapon = true;

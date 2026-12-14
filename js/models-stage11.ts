@@ -244,6 +244,7 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.42, 8), legMat);
     leg.position.set(x, 0.21, 0.05);
     g.add(leg);
+    (g as any).userData[x < 0 ? 'legL' : 'legR'] = leg;
   });
 
   // 金格子模様の四角い巨大槌(参考画像の巨大な金づちを翻案。柄+四角い槌頭+格子の意匠)

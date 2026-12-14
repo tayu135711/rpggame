@@ -291,6 +291,12 @@ function buildDragonKingModel(_opts?: any): any {
   group.userData.noHeldWeapon = true;
   group.userData.bossSkillChargeKind = 'dragon';
   group.userData.dragonFallback = true;
+  // 素材自体の手足と二重にならないよう、自動手足追加を止めるダミーを登録する
+  const dummyLimb = () => { const o = new THREE.Object3D(); group.add(o); return o; };
+  group.userData.armL = dummyLimb();
+  group.userData.armR = dummyLimb();
+  group.userData.legL = dummyLimb();
+  group.userData.legR = dummyLimb();
   if (dragonGlbAsset) {
     attachDragonGlb(group);
     return group;

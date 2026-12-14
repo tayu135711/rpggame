@@ -1239,9 +1239,12 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
   if (shouldHideEquipmentVisuals(model, fighter)) return;
   const tagged = model && model.userData && model.userData.equipTintMaterials;
   const tier = getEquipVisualTier(fighter);
+  // 黄金オーラは頭・服・足すべて★5のときだけ(平均で★5に見える場合には出さない)
+  const allStar5 = !!fighter && !!fighter.equips
+    && (['頭', '服', '足'] as const).every(part => fighter.equips[part]?.rarity === 5);
   // ★5オーラは色替えタグの無い仲間モンスターにも出す(タケオ・桜餅は上で除外済み)
   if (!tagged) {
-    if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
+    if (allStar5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
       const box = new THREE.Box3().setFromObject(model);
       const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
       const ring = addAuraRing(model, EQUIP_TIER_PALETTE[5].trim, box.min.y + 0.02, radius);
@@ -1250,7 +1253,14 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
     }
     return;
   }
-  if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
+  if (tier <= 1) {
+    // 同一モデル再利用で格下げ・全外ししたときは元の色へ戻す
+    const orig = model.userData.equipTintOriginalColors;
+    if (orig) (['main', 'alt', 'trim'] as const).forEach((key) => {
+      if (tagged[key] && tagged[key].color && typeof orig[key] === 'number') tagged[key].color.setHex(orig[key]);
+    });
+    return;
+  }
   const palette = EQUIP_TIER_PALETTE[tier as 1 | 2 | 3 | 4 | 5];
   if (!palette) return;
   if (!model.userData.equipTintOriginalColors) {
@@ -1268,7 +1278,7 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
     if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
     if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
   }
-  if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
+  if (allStar5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
     // モデルごとに体格が違うため、足元の実際の横幅からリング半径を決める。
     const box = new THREE.Box3().setFromObject(model);
     const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);

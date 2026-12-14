@@ -585,6 +585,53 @@ let   villagerNPCs: MazeVillagerNPC[] = []; // ステージの村人NPC (2026/08
 let   currentMapMode: string  = 'stage'; // stage / bossArena
 const enemies: MazeEnemy[]   = []; // { mesh, type, hp, maxHp, alive, isBoss, wanderTarget, wanderTimer }
 
+// 2026/12/14追加(最終点検): 実ブラウザ監査(e2e)から配置状態を読むための窓口。
+// getHiddenRoomsDebug と同じ読み取り専用の形で、ゲームの挙動は変えない。
+(window as any).getFieldObjectsDebug = () => ({
+  chests: chests.map((c) => ({
+    id: c.id ?? null, rarity: (c as any).rarity ?? null,
+    isGolden: !!(c as any).isGolden, isMimic: !!(c as any).isMimic,
+    isBossReward: !!(c as any).isBossReward, opened: !!c.opened,
+    x: c.mesh ? c.mesh.position.x : null, z: c.mesh ? c.mesh.position.z : null,
+  })),
+  enemies: enemies.filter((e) => e && e.alive).map((e) => ({
+    name: e.type ? e.type.name : null, isBoss: !!e.isBoss,
+    isGuardBoss: !!(e as any).isGuardBoss, chaseEvent: !!(e as any).chaseEvent,
+    ghost: !!(e as any).ghostReturnOnCatch,
+    x: e.mesh ? e.mesh.position.x : null, z: e.mesh ? e.mesh.position.z : null,
+  })),
+  healSpots: healSpots.map((s) => ({ x: s.mesh ? s.mesh.position.x : null, z: s.mesh ? s.mesh.position.z : null })),
+  obstacles: obstacles.map((o) => ({ x: o.x, z: o.z, r: o.r })),
+  walls: mazeWallColliders.map((w) => ({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ })),
+  torches: torches.map((t) => ({ x: t.position.x, z: t.position.z })),
+  decorations: stageDecorations.map((d) => ({ x: d.position.x, z: d.position.z })),
+  villagers: villagerNPCs.map((v) => ({ x: v.mesh ? v.mesh.position.x : null, z: v.mesh ? v.mesh.position.z : null })),
+  corridor: corridorEntrances.map((c) => ({ x: c.mesh ? c.mesh.position.x : null, z: c.mesh ? c.mesh.position.z : null })),
+  secrets: stageSecrets.map((s) => ({ id: s.id, kind: s.kind, x: s.x, z: s.z, resolved: !!s.resolved })),
+  bossGate: bossGate && bossGate.x !== null
+    ? { x: bossGate.x, z: bossGate.z, kind: bossGate.kind, label: bossGate.label, desc: bossGate.desc }
+    : null,
+});
+// 実ブラウザ監査でエンカウントに歩行を止められないよう、雑魚だけを取り除く窓口。
+// ボス・追跡イベント・(keepGuard時は)隠し部屋の番人は残す。通常プレイからは呼ばれない。
+(window as any).clearFieldMobsDebug = (keepGuard: boolean) => {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i]!;
+    if ((e as any).chaseEvent || e.isBoss || (keepGuard && (e as any).isGuardBoss)) continue;
+    if (e.mesh && typeof window !== 'undefined' && (window as any).scene) (window as any).scene.remove(e.mesh);
+    enemies.splice(i, 1);
+  }
+};
+// 隠し部屋の番人を倒した状態を監査で模擬するための窓口(通常プレイからは呼ばれない)。
+(window as any).defeatGuardBossDebug = () => {
+  for (const e of enemies) {
+    if ((e as any).isGuardBoss) {
+      e.alive = false;
+      if (e.mesh && typeof window !== 'undefined' && (window as any).scene) (window as any).scene.remove(e.mesh);
+    }
+  }
+};
+
 // 2026/08/17 追加(バグ対策): ステージ/フロアが切り替わるたびに増える世代カウンター。
 let   mazeSceneGeneration: number = 0;
 

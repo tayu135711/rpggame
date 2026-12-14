@@ -7813,6 +7813,8 @@ body.gold-chest-presenting #mobile-action {
 .shop-buy-btn {
   font-size: 12px;
   padding: 8px 14px;
+  white-space: nowrap; /* 2026/12/14: まとめ買いの長いラベルで崩れないように */
+  flex-shrink: 0;
   flex: 0 0 auto;
   white-space: nowrap;
 }

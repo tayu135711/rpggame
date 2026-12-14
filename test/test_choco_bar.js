@@ -3,7 +3,8 @@
  * 壁から飛び出す敵がミミックから板チョコになった。
  *  ・モデル buildChocoBar: チョコの板(区切り2列×3段・目・口)。目・口は前面の表面より前に出す。
  *  ・ENEMY_TYPES: 板チョコを追加(末尾・idx 67)。捕獲できる(図鑑に載る)。
- *  ・出現 spawnChocoBar: ミミックと同じ強さ(getMimicStatsForStage)。守りボス・壁の敵。
+ *  ・出現 spawnChocoBar: こうげきはミミックと同じ、HPはミミック式の0.7倍
+ *    (2026/12/14 硬さ調整 getChocoBarStatsForStage)。守りボス・壁の敵。
  *  ・仲間まわり: 鮮度・食中毒カテゴリ・栄養・仲間のとくぎ・ホームステージ・手足なし。
  * 実行方法: node test/test_choco_bar.js
  */
@@ -124,6 +125,9 @@ console.log('-- 出現 --');
   check('出現: 壁の飛び出しは spawnChocoBar を呼ぶ', mazeSrc.includes('spawnChocoBar(sx, sz)'));
   check('出現: 壁の飛び出しはもう spawnMimic を呼ばない', !mazeSrc.includes('spawnMimic(m.x, m.z)'));
   check('出現: ミミックと同じ強さの式を使う(getMimicStatsForStage)', /function spawnChocoBar[\s\S]*?getMimicStatsForStage\(currentStageNo\)/.test(mazeSrc));
+  // 2026/12/14 硬さ調整: HPはミミック式の0.7倍、報酬基準はミミック式のまま
+  check('出現: 板チョコ専用の式を使う(getChocoBarStatsForStage)', /function spawnChocoBar[\s\S]*?getChocoBarStatsForStage\(currentStageNo\)/.test(mazeSrc));
+  check('出現: 経験値・コイン基準はミミック式HPで固定(rewardBaseHp)', mazeSrc.includes('rewardBaseHp: mimicStats.hp'));
   check('出現: ENEMY_TYPES から板チョコを引く', mazeSrc.includes("ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')"));
   check('出現: 守りボス(isGuardBoss)で壁の敵(isChocoBar)', /function spawnChocoBar[\s\S]*?isGuardBoss: true, isChocoBar: true/.test(mazeSrc));
   // 2026/12/13 変更: 即戦闘ではなく追ってくる形になったため文言も追跡に合わせた
@@ -146,6 +150,8 @@ console.log('-- 出現の実行 --');
   // getMimicStatsForStage の帯基準(HP=帯中央値×3、こうげき=帯最大×1.6)をステージ2で再現する
   // ステージ2の帯: HP出現値 75/84/87 の中央値84×3=252、こうげき最大11×1.6=18
   ctx.getMimicStatsForStage = () => ({ hp: 252, atk: 18 });
+  // 2026/12/14 硬さ調整: HPだけ0.7倍(252→176)、こうげきは同じ
+  ctx.getChocoBarStatsForStage = () => ({ hp: 176, atk: 18 });
   ctx.ENEMY_TYPES = [{
     name: '板チョコ', color: 0x6b3a1f, build: ctx.buildChocoBar, baseHp: 60, captureBaseHp: 54, atk: 9,
     catchMod: 1.0, element: 'dark', fleeResistance: 0.3, moveName: 'チョコパンチ',
@@ -159,7 +165,8 @@ console.log('-- 出現の実行 --');
   ctx.spawnChocoBar(0, 0);
   const e = ctx.enemies[0];
   check('実行: 板チョコが1体出る', ctx.enemies.length === 1 && e && e.type.name === '板チョコ');
-  check('実行: ステージ2のミミックと同じ強さ(HP252・こうげき18)', e && e.hp === 252 && e.maxHp === 252 && e.type.atk === 18);
+  check('実行: ステージ2はHP176(ミミック252の0.7倍)・こうげき18', e && e.hp === 176 && e.maxHp === 176 && e.type.atk === 18);
+  check('実行: 経験値・コイン基準はミミック式の252のまま', e && e.type.rewardBaseHp === 252);
   check('実行: 守りボス(isGuardBoss)で壁の敵(isChocoBar)', e && e.isGuardBoss === true && e.isChocoBar === true);
   check('実行: 捕獲できる(uncatchable が無い)', e && !e.type.uncatchable);
   check('実行: 闇属性・捕獲しやすさ1.0', e && e.type.element === 'dark' && e.type.catchMod === 1.0);

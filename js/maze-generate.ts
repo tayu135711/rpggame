@@ -7202,17 +7202,21 @@ function spawnMimic(x: number, z: number): void {
  * (updateSurpriseElements の !m.enemy.alive) は倒したときと同じく動く。
  * 見た目は ENEMY_TYPES の板チョコ(buildChocoBar)。見つからないときの
  * 予備として、その場で同じ中身の型を作る。
+ * 2026/12/14 変更(硬さ調整): HPだけミミックの0.7倍(getChocoBarStatsForStage)。
+ * 経験値・コインの基準(rewardBaseHp)はミミック式のHPのまま固定し、
+ * 柔らかくした分だけ報酬が減らないようにする。
  */
 function spawnChocoBar(x: number, z: number): void {
   const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const chocoStats = (typeof getChocoBarStatsForStage === 'function') ? getChocoBarStatsForStage(currentStageNo) : mimicStats;
   const baseType = (typeof ENEMY_TYPES !== 'undefined')
     ? ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')
     : null;
   const chocoType: MazeEnemyType = baseType
-    ? (Object.assign({}, baseType, { baseHp: mimicStats.hp, atk: mimicStats.atk }) as MazeEnemyType)
+    ? (Object.assign({}, baseType, { baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp }) as MazeEnemyType)
     : {
       name: '板チョコ', color: 0x6b3a1f, build: window.buildChocoBar || (() => new THREE.Group()),
-      baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 1.0, element: 'dark' as ElementKey,
+      baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp, catchMod: 1.0, element: 'dark' as ElementKey,
       fleeResistance: 0.3, moveName: 'チョコパンチ',
     };
   const mesh = chocoType.build();
@@ -9885,30 +9889,30 @@ const MONSTER_DIALOGUES: Record<number, {
   7: [
     {
       pairA: { name: 'ハンバーグ小僧', buildKey: 'buildHambaguKid' },
-      pairB: { name: 'からあげ番長', buildKey: 'buildKaraageBoss' },
+      pairB: { name: 'ニワトリ番長', buildKey: 'buildKaraageBoss' },
       kind: 'talk',
       intro: [
-        { name: 'からあげ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
+        { name: 'ニワトリ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
         { name: 'ハンバーグ小僧', text: 'なにを！ ハンバーグの肉汁こそ、鉄板の主役だよ！' },
-        { name: 'からあげ番長', text: '旅人、決めてくれ。どっちがうまい？' },
+        { name: 'ニワトリ番長', text: '旅人、決めてくれ。どっちがうまい？' },
       ],
       prompt: '鉄板対決に どう答える？',
       options: [
         { tone: 'serious', label: '焼き加減次第で どっちも主役だよ', reaction: [
           { name: 'ハンバーグ小僧', text: '……たしかに。焼きすぎたら、どっちも台無しだね。' },
-          { name: 'からあげ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
+          { name: 'ニワトリ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
         { tone: 'normal', label: 'からあげ！', reaction: [
-          { name: 'からあげ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
+          { name: 'ニワトリ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
           { name: 'ハンバーグ小僧', text: 'くやしい……次は肉汁で勝つよ！' },
         ], reward: { kind: 'berries', n: 3 } },
         { tone: 'funny', label: '鉄板ごと食べたい', reaction: [
           { name: 'ハンバーグ小僧', text: '鉄板は食べ物じゃないよ！？' },
-          { name: 'からあげ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
+          { name: 'ニワトリ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
         ], reward: { kind: 'nuts', n: 2 } },
       ],
       repeat: [
-        { name: 'からあげ番長', text: '鉄板は熱いから、気をつけな。' },
+        { name: 'ニワトリ番長', text: '鉄板は熱いから、気をつけな。' },
         { name: 'ハンバーグ小僧', text: 'ポップコーンの弾ける音、聞こえる？' },
       ],
     },

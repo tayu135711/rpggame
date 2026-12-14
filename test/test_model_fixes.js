@@ -602,8 +602,10 @@ console.log('--- 17) トレーナー ---');
   check('桜餅に湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
   check('桜餅の体は明るいピンクでマット、影もピンク寄り', spm.some((o) => spColor(o, 0xff66ad) && o.material.roughness >= 0.9
     && o.material.emissive && o.material.emissive.getHex() === 0xff7fb5));
-  check('桜餅の体は頭と胴がひと続きの回転体', sp.userData.head.geometry.type === 'LatheGeometry'
-    && sp.userData.headGroup.position.y >= 0.7);
+  // 2026/12/14 修正: 一体型ボディで顔だけ独立回転すると目・口が胴体に沈むため、
+  // headGroup は公開しない (顔パーツは体表面へ引き出し済み)
+  check('桜餅の体は頭と胴がひと続きの回転体で、顔の独立回転用headGroupを公開しない',
+    sp.userData.head.geometry.type === 'LatheGeometry' && !sp.userData.headGroup);
   check('桜餅の目は離れて低めに大きく、まつ毛がある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.19, 0.01) && approx(o.position.y, 0.2, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2
     && spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.type === 'ConeGeometry').length === 2);
   check('桜餅の口はω形(2つの弧)', sp.userData.mouth && sp.userData.mouth.children.length === 2);
@@ -621,14 +623,14 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の腕は葉の外に出ている', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.52 && a.position.z >= 0.1));
   check('桜餅の双葉の間に桜のつぼみがある', spm.some((o) => spColor(o, 0xff8fab) && o.geometry.type === 'LatheGeometry'));
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
-    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
+    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.39));
   check('桜餅のリボンは丸い輪2つと結び目', spm.filter((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
     && spm.some((o) => spColor(o, 0xff7d9c) && o.geometry.type === 'SphereGeometry'));
   check('桜餅の手は黄色くぷっくり見える', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.46
     && a.children.some((c) => c.geometry && c.geometry.type === 'SphereGeometry' && c.geometry.parameters.radius >= 0.075)));
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
-  check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
+  check('桜餅のuserData参照がそろっている', !!(sp.userData.head && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
 }
 
 // =========================================================
@@ -871,14 +873,14 @@ console.log('--- 38) 高野豆腐 ---');
 }
 
 // =========================================================
-// 40) からあげ番長 / 43) ソーセージ / 44) しゃぶしゃぶ / 45) クロワッサン
+// 40) ニワトリ番長 / 43) ソーセージ / 44) しゃぶしゃぶ / 45) クロワッサン
 // =========================================================
-console.log('--- 40) からあげ番長 ---');
+console.log('--- 40) ニワトリ番長 ---');
 {
   const g = ctx.buildKaraageBoss();
   const ms = meshes(g);
   const collar = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'width'), 0.32, 0.005) && approx(geoParam(o, 'height'), 0.08, 0.005) && approx(o.position.y, 0.72));
-  check('からあげ番長の襟が本体に載っている', collar.length === 1);
+  check('ニワトリ番長の襟が本体に載っている', collar.length === 1);
   const topBumps = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.78) && approx(o.scale.x, 0.07, 0.005));
   check('スカルプトの衣の盛り上がりが3個あり、本体の上面に載っている', topBumps.length === 3);
   const sEyes = ms.filter((o) => isWhite(o) && approx(o.position.y, 0.54) && approx(Math.abs(o.position.x), 0.14));

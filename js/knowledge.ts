@@ -579,7 +579,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'karaage-bancho',
     category: 'モンスター別',
-    target: 'からあげ番長',
+    target: 'ニワトリ番長',
     title: '揚げた油は古くなるのが大てき！',
     content: '唐揚げがまずくなるのは、肉が腐るより先に衣の油が古くなるからだよ。揚げたてが一番で、保存は冷蔵で翌日中、温め直しはオーブントースターでね。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

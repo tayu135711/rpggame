@@ -159,5 +159,12 @@ function makeWorld() {
   check('停止: 解けると出現する', sandbox.stage11ChaseState().active === true);
 }
 
+// --- ボスの間では灯り演出とタイマーを消す(2026/12/14 最終点検)
+{
+  const arena = stage11.slice(stage11.indexOf('function setupStage11BossArena'));
+  check('ボスの間: スポットライトを消す', arena.includes("getElementById('stage11-vignette')") && arena.includes("bossVignetteEl.style.display = 'none'"));
+  check('ボスの間: 残り時間バッジを消す', arena.includes("getElementById('stage11-timer-badge')") && arena.includes("bossTimerBadgeEl.style.display = 'none'"));
+}
+
 console.log(failed === 0 ? '全チェック合格' : `${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

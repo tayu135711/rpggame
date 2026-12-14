@@ -94,6 +94,24 @@ let stage12Wisps: any[] = [];
 let stage12BogZones: any[] = [];
 let stage12BogHintUntil = 0;
 
+// 2026/12/14追加(最終点検): 実ブラウザ監査から部屋の状態を読むための読み取り専用窓口。
+(window as any).getStage12Debug = () => ({
+  room: stage12ActiveRoom,
+  torches: (typeof stage12Torches !== 'undefined' ? stage12Torches : []).map((t) => ({
+    dir: t.dir, lit: !!t.lit, x: t.mesh.position.x, z: t.mesh.position.z,
+    flame: !!(t.mesh.userData.flameOuter && t.mesh.userData.flameOuter.visible),
+    light: t.mesh.userData.light ? t.mesh.userData.light.intensity : null,
+  })),
+  room4Torches: (typeof stage12Room4Torches !== 'undefined' ? stage12Room4Torches : []).map((t) => ({
+    dir: t.dir, lit: !!t.lit, x: t.mesh.position.x, z: t.mesh.position.z,
+    flame: !!(t.mesh.userData.flameOuter && t.mesh.userData.flameOuter.visible),
+    light: t.mesh.userData.light ? t.mesh.userData.light.intensity : null,
+  })),
+  wisps: stage12Wisps.map((w) => ({ x: w.position.x, z: w.position.z })),
+  bogZones: stage12BogZones.map((b) => ({ x: b.x, z: b.z, r: b.r })),
+  correctLane: typeof stage12Room6CorrectLane !== 'undefined' ? stage12Room6CorrectLane : null,
+});
+
 /** 人魂を1体生成してscene・装飾破棄リスト・アニメ更新リストの3箇所へ登録する共通ヘルパー */
 function spawnStage12Wisp(x: number, z: number, colorHex?: number) {
   const wisp = buildWillOWispProp(colorHex);
@@ -429,6 +447,7 @@ function setupStage12Room2() {
   withSeededRandom(STAGE12_ROOM2_SEED, () => {
     clearStageObjects();
     stage12Wisps = []; // 前の部屋の人魂参照をリセット
+    stage12BogZones = []; // 2026/12/14修正(最終点検): 再セットアップで沼地が重複しないよう他部屋と同様にリセット
     setupMazeFloor();
     setEerieForestAtmosphere();
     wallMat.color.setHex(0x3b4a30);

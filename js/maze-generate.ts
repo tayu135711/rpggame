@@ -3166,8 +3166,20 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
   const farR = far ? far.r : rows - 1;
   const farC = far ? far.c : cols - 1;
   // 2026/12/11 修正(配置重なり): 実ゴール/固定宝箱セルの近くには夜の宝箱も置かない
-  const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
+  let deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
     .filter(d => !(Array.isArray(hotspots) ? hotspots : []).some(h => Math.max(Math.abs(d.r - h.r), Math.abs(d.c - h.c)) < 2));
+  // 2026/12/14 修正(最後の全点検): ステージ16は移動がトロッコだけのため、
+  // ホームから歩いて届かない行き止まりに置くと、出現の案内だけ出て
+  // 開けられない宝箱になる(実測: (5,6)は徒歩範囲の外だった)。
+  // ホームから徒歩範囲の中だけで届くセルに絞り、無ければ置かない。
+  if (stageNo === 16 && typeof window !== 'undefined'
+    && typeof (window as any).stage16WalkReachableKeysForGrid === 'function' && far) {
+    const bossHotspot = (Array.isArray(hotspots) && hotspots.length) ? hotspots[0]! : { r: farR, c: farC };
+    const reachable = (window as any).stage16WalkReachableKeysForGrid(
+      grid, cols, rows, bossHotspot,
+      typeof window.CELL === 'number' ? window.CELL : 5) as Set<string>;
+    deadEnds = deadEnds.filter(d => reachable.has(`${d.r},${d.c}`));
+  }
   const dayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : '';
   let daySalt = 0;
   for (let i = 0; i < dayKey.length; i++) daySalt = (daySalt * 31 + dayKey.charCodeAt(i)) >>> 0;

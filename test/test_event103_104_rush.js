@@ -184,6 +184,13 @@ ev(`JSON.stringify({ s: currentStageNo, m: currentMapMode })`));
 check('熱風のドリフトゾーンは置かれていない', ev(`lateStageDriftZones.length === 0`),
 ev(`String(lateStageDriftZones.length)`));
 check('市場の屋台が置かれている', ev(`marketStallInteract !== null && lateStageInteractables.includes(marketStallInteract)`));
+check('屋台と店主には当たり判定がある', ev(`(() => {
+const s = marketStallInteract;
+return obstacles.some(o => Math.hypot(o.x - (s.x - 0.45), o.z - s.z) < 0.01 && o.r === 0.45)
+  && obstacles.some(o => Math.hypot(o.x - (s.x + 0.45), o.z - s.z) < 0.01 && o.r === 0.45)
+  && obstacles.some(o => Math.hypot(o.x - s.x, o.z - (s.z - 0.55)) < 0.01 && o.r === 0.35)
+  && checkCollision(s.x, s.z, 0.5);
+})()`), ev(`JSON.stringify(obstacles.filter(o => Math.hypot(o.x - marketStallInteract.x, o.z - marketStallInteract.z) < 2))`));
 check('ラッシュ前は大窯の扉が開かない', ev(`market103GateBlocked()`) === true);
 ev(`window.__dialogues = [];`);
 

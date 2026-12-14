@@ -6,7 +6,7 @@
  *   (足止め25%・攻撃低下40%・状態異常15〜25%。必殺は対象ごと35%・拘束40%)。
  * - デバフ付与だけの技 (ダメージなし) は単体85%・全体70〜75%・足止め85% (2026/12/13 確率標準B)。
  * - 敵側も同じ SkillDef / 同じ判定を使うため、味方だけ弱くならない。
- * - 説明文に確率を書く (「○%の確率で〜」、確定なら「必ず」)。
+ * - 確率はパネルのタグで出す。説明文に確率%を重複させない (2026/12/14 技説明の短縮)。
  *
  * 確認すること:
  * 1) 実関数 rollDebuffHit / rollUltimateDebuff / rollUltimateBind が設定値どおりに判定する
@@ -111,25 +111,25 @@ function expectSkill(src, name, patterns, label) {
   patterns.forEach((p) => check(`${label} (${name}): ${p}`, line.includes(p), line.trim().slice(0, 200)));
 }
 // ダメージ+阻害 (低め)
-expectSkill(configSrc, '大物一本釣り', ['hitRate: 0.25', '25%の確率で 足止め', 'dmgMult: 1.5', 'mpCost: 12'], '攻撃+足止め25%');
-expectSkill(configSrc, 'かぜきり', ['hitRate: 0.6', '60%の確率で てきのこうげきりょくを', 'dmgMult: 2.2', 'mpCost: 11'], '攻撃+攻撃低下60% (星5特技変更・異次元強化の例外)');
-expectSkill(configSrc, '大トロいっせん', ['glareChance: 0.15', '15%の確率で にらんで', 'dmgMult: 1.4', 'mpCost: 11'], '攻撃+にらみ15%');
-expectSkill(configSrc, 'ニワトリ大旋回', ['angerChance: 0.22', '22%の確率で おこらせる', 'dmgMult: 1.18', 'mpCost: 12'], '攻撃+おこり22%');
-expectSkill(configSrc, 'さかなダンス', ['confuseChance: 0.40', '40%の確率で こんらん', 'dmgMult: 2.1', 'mpCost: 12'], '攻撃+こんらん40% (星5特技変更・異次元強化の例外)');
+expectSkill(configSrc, '大物一本釣り', ['hitRate: 0.25', '足止め', 'dmgMult: 1.5', 'mpCost: 12'], '攻撃+足止め25%');
+expectSkill(configSrc, 'かぜきり', ['hitRate: 0.6', 'てきのこうげきりょくを', 'dmgMult: 2.2', 'mpCost: 11'], '攻撃+攻撃低下60% (星5特技変更・異次元強化の例外)');
+expectSkill(configSrc, '大トロいっせん', ['glareChance: 0.15', 'にらんで', 'dmgMult: 1.4', 'mpCost: 11'], '攻撃+にらみ15%');
+expectSkill(configSrc, 'ニワトリ大旋回', ['angerChance: 0.22', 'おこらせる', 'dmgMult: 1.18', 'mpCost: 12'], '攻撃+おこり22%');
+expectSkill(configSrc, 'さかなダンス', ['confuseChance: 0.40', 'こんらんさせる', 'dmgMult: 2.1', 'mpCost: 12'], '攻撃+こんらん40% (星5特技変更・異次元強化の例外)');
 // 阻害のみ・単体 (85%)
-expectSkill(configSrc, 'のろいのことば', ['hitRate: 0.85', '85%の確率で てきの こうげきりょくを', 'mpCost: 9'], '阻害のみ85%');
-expectSkill(configSrc, 'もちもちバインド', ['hitRate: 0.85', '85%の確率で てき1体を 2ターン', 'mpCost: 7'], '阻害のみ足止め85%');
-expectSkill(configSrc, 'なみだのオニオンソース', ['hitRate: 0.85', '85%の確率で てき1体の', 'angerChance: 0.25', 'mpCost: 8'], '阻害のみ85%+おこり25%');
+expectSkill(configSrc, 'のろいのことば', ['hitRate: 0.85', 'てきの こうげきりょくを', 'mpCost: 9'], '阻害のみ85%');
+expectSkill(configSrc, 'もちもちバインド', ['hitRate: 0.85', 'てき1体を 2ターン', 'mpCost: 7'], '阻害のみ足止め85%');
+expectSkill(configSrc, 'なみだのオニオンソース', ['hitRate: 0.85', 'てき1体の', 'angerChance: 0.25', 'mpCost: 8'], '阻害のみ85%+おこり25%');
 // 阻害のみ・全体 (75% / 70%)
-expectSkill(configSrc, 'にんにく煙幕・大', ['hitRate: 0.75', '75%の確率で てき全員の', 'poisonChance: 0.25', 'mpCost: 10'], '阻害のみ全体75%+どく25%');
-expectSkill(configSrc, '静かな大祈り', ['hitRate: 0.75', '75%の確率で てき全員の', 'poisonChance: 0.2', 'mpCost: 12'], '阻害のみ全体75%+どく20%');
-expectSkill(configSrc, '極上パリッと煙幕', ['hitRate: 0.7', '70%の確率で てき全員のこうげきりょくを', 'mpCost: 13'], '阻害のみ全体70%');
-expectSkill(configSrc, '期限切れのにおい', ['hitRate: 0.75', '75%の確率で てき全員の すばやさを', 'confuseChance: 0.15', 'mpCost: 10'], '阻害のみ全体75%+こんらん15%');
-expectSkill(configSrc, '深海の威圧', ['hitRate: 0.75', '75%の確率で てき全員の ぼうぎょりょくを', 'mpCost: 11'], '阻害のみ全体75%');
+expectSkill(configSrc, 'にんにく煙幕・大', ['hitRate: 0.75', 'てき全員の', 'poisonChance: 0.25', 'mpCost: 10'], '阻害のみ全体75%+どく25%');
+expectSkill(configSrc, '静かな大祈り', ['hitRate: 0.75', 'てき全員の', 'poisonChance: 0.2', 'mpCost: 12'], '阻害のみ全体75%+どく20%');
+expectSkill(configSrc, '極上パリッと煙幕', ['hitRate: 0.7', 'てき全員のこうげきりょくを', 'mpCost: 13'], '阻害のみ全体70%');
+expectSkill(configSrc, '期限切れのにおい', ['hitRate: 0.75', 'てき全員の すばやさを', 'confuseChance: 0.15', 'mpCost: 10'], '阻害のみ全体75%+こんらん15%');
+expectSkill(configSrc, '深海の威圧', ['hitRate: 0.75', 'てき全員の ぼうぎょりょくを', 'mpCost: 11'], '阻害のみ全体75%');
 // お絵かき・協力
-check('からみつきラクガキは85%+説明文', drawSrc.includes("name: 'からみつきラクガキ', bindTarget: true, hitRate: 0.85") && drawSrc.includes('85%の確率でてき1体の動きを止める'));
-check('にじみラクガキは85%+説明文', drawSrc.includes("name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.85") && drawSrc.includes('85%の確率でてき1体のこうげきりょくを'));
-check('カビまみれは85%+説明文', coopSrc.includes("name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.85") && coopSrc.includes('85%の確率で てき1体の'));
+check('からみつきラクガキは85%+説明文', drawSrc.includes("name: 'からみつきラクガキ', bindTarget: true, hitRate: 0.85") && drawSrc.includes('てき1体の動きを止める'));
+check('にじみラクガキは85%+説明文', drawSrc.includes("name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.85") && drawSrc.includes('てき1体のこうげきりょくを'));
+check('カビまみれは85%+説明文', coopSrc.includes("name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.85") && coopSrc.includes('てき1体の'));
 // 必殺の説明文に確率がある
 const ultDescs = enemyTypesSrc.split('\n').filter((l) => l.includes('ultimateDesc:'));
 const debuffUltLines = enemyTypesSrc.split('\n').filter((l, i, arr) => {
@@ -137,11 +137,11 @@ const debuffUltLines = enemyTypesSrc.split('\n').filter((l, i, arr) => {
   return l.includes('ultimateDesc:') && /ultimateEffect: '(debuff|defDown|spdDown|poison|burn|bind|dispel)'/.test(prev);
 });
 check('阻害系必殺の説明文が15件ある(2026/12/13 裏ボス飴の大龍のやけどを追加)', debuffUltLines.length === 15, String(debuffUltLines.length));
-check('阻害系必殺の説明文すべてに % がある', debuffUltLines.every((l) => l.includes('%の確率で')), debuffUltLines.filter((l) => !l.includes('%の確率で')).join('\n'));
-check('拘束必殺の説明文は40%', debuffUltLines.filter((l) => l.includes('からめと')).every((l) => l.includes('40%の確率で')));
-check('ねむり必殺の説明文に確率がある', ultDescs.some((l) => l.includes('28%の確率で ねむけ')) && ultDescs.some((l) => l.includes('35%の確率で まばゆさ')));
-check('こんらん追加必殺の説明文に確率がある', ultDescs.some((l) => l.includes('28%の確率で こんらん')) && ultDescs.some((l) => l.includes('35%の確率で こんらん')));
-check('おこり追加必殺の説明文に確率がある', ultDescs.some((l) => l.includes('35%の確率で おこらせる')) && ultDescs.some((l) => l.includes('28%の確率で おこらせる')));
+check('阻害系必殺の説明文に確率%の重複がない', debuffUltLines.every((l) => !l.includes('%の確率で')));
+check('拘束必殺の説明文はからめとる', debuffUltLines.filter((l) => l.includes('からめと')).length >= 2);
+check('ねむり必殺の説明文がある', ultDescs.some((l) => l.includes('ねむけ')));
+check('こんらん追加必殺の説明文がある', ultDescs.some((l) => l.includes('こんらん')));
+check('おこり追加必殺の説明文がある', ultDescs.some((l) => l.includes('おこり')));
 
 // --- 3) 付与経路の判定 ---
 console.log('--- 付与経路 ---');

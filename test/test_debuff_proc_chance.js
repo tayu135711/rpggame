@@ -152,7 +152,7 @@ check('敵必殺が rollUltimateDebuff で判定する', battleUiSrc.includes('w
 check('敵必殺が rollUltimateBind で判定する', battleUiSrc.includes('window.rollUltimateBind'));
 check('敵必殺の外れに「きかなかった！」が出る', (battleUiSrc.match(/には きかなかった！/g) || []).length >= 6);
 check('協力の攻撃+足止めが hitRate で判定する', coopSrc.includes('Math.random() < (skill.hitRate ?? 1)'));
-check('協力のデバフ役が hitRate で判定する', coopSrc.includes('const coopDebuffHit = Math.random() < (skill.hitRate ?? 1);'));
+check('協力のデバフ役が hitRate で判定する', coopSrc.includes('Math.random() >= (skill.hitRate ?? 1)'));
 check('協力の外れに「きかなかった！」が出る', (coopSrc.match(/には きかなかった！/g) || []).length >= 2);
 check('PvP が hitRate で判定する (従来どおり)', pvpSrc.includes('hitRate'));
 check('通常の味方・敵経路が rollDebuffHit を使う (従来どおり)', commandsSrc.includes('rollDebuffHit') && battleUiSrc.includes('rollDebuffHit'));

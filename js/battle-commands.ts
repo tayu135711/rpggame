@@ -340,6 +340,14 @@ async function executeAllOutAttack(
   //  当時の不具合「行動を使い切ったのに攻撃しない」は、乗り換えではなく
   //  「対象を倒したら総攻撃自体が終わる」形で解消する)
   let focusTarget: BattleEnemy | null = focusEnemyAtStart;
+  // 2026/12/14 修正(リリース前点検): アリーナ敵のかばうは単体とくぎ・通常攻撃
+  // だけに配線され、総攻撃が素通りしていた。開始時に1回だけ対象を寄せ、
+  // かばった分は coverMult で軽減する(単体技と同じ扱い)。
+  let allOutCovered = false;
+  if (focusTarget && typeof window.resolveEnemyCoverTarget === 'function') {
+    const cov = window.resolveEnemyCoverTarget(focusTarget);
+    if (cov.target) { focusTarget = cov.target; allOutCovered = cov.covered; }
+  }
 
   for (const f of fighters) {
     // 2026/12/12 修正(戦闘点検): 実行前に倒れた参加者は攻撃しない
@@ -403,6 +411,7 @@ async function executeAllOutAttack(
     if (allOutCrit) dmg = Math.round(dmg * 1.7);
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
     if ((target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
+    if (allOutCovered) dmg = Math.max(1, Math.round(dmg * (((target as any).coverMult as number) ?? 0.7)));
 
     target.hp -= dmg;
     totalDmg += dmg;
@@ -2541,8 +2550,14 @@ window.executeConfusedAllyAttack = executeConfusedAllyAttack;
 async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
-  if (!e) return;
+  const resolvedFork = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
+  if (!resolvedFork) return;
+  // 2026/12/14 修正(リリース前点検): 魔法のフォークもアリーナ敵のかばうを
+  // 素通りしていた。単体直接攻撃として対象を寄せ、coverMult で軽減する。
+  const forkCover = (typeof window.resolveEnemyCoverTarget === 'function')
+    ? window.resolveEnemyCoverTarget(resolvedFork) : { target: resolvedFork, covered: false };
+  const e = forkCover.target!;
+  const forkCovered = forkCover.covered;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
@@ -2595,6 +2610,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
   if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
+  if (forkCovered) dmg = Math.max(1, Math.round(dmg * (((e as any).coverMult as number) ?? 0.7)));
   const isBigHit = tierMult >= 1.4;
 
   e.hp -= dmg;

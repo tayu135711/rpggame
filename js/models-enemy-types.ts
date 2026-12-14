@@ -547,7 +547,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
     fleeResistance: 0.98, bodySlam: true, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
-    ultimateDesc: '3ターン目に必ずためて、味方全員に2000ダメージ＋50%の確率で やけど状態になる。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。味方の攻撃とくぎをまねて返す。かばうは通用する',
+    ultimateDesc: '3ターン目に必ずためて、味方全員に2000ダメージ＋35%の確率で やけど状態になる。かばうで1人に集めないと全滅級（ぼうぎょでも半減の1000）。味方の攻撃とくぎをまねて返す。かばうは通用する',
     // 2026/12/14 追加(仲間化): 仲間時の必殺は全体2000ではなく味方側の水準
     // (全体攻撃+35%でやけど)。全体2000は裏ボス戦のギミック専用のまま。
     allyUltimateDesc: '飴色の大渦を まとって てき全員を のみこむ。35%の確率で やけど状態になる',

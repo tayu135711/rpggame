@@ -621,6 +621,22 @@ function cineCollectMidgroundBoxes(): any[] {
   if (!group || !Array.isArray(group.children)) return boxes;
   group.children.forEach((child: any) => {
     if (!child || child.visible === false) return;
+    // 2026/12/14 修正(リリース前点検): 半透明の光の筋(opacity 0.07〜0.15・
+    // depthWrite無効の平面)まで遮蔽物として数え、不要な回り込み・押し出しで
+    // カメラが跳ねていた。実体のある(不透明な)部品を持つものだけを数える。
+    let hasSolid = false;
+    const visit = (o: any) => {
+      if (!o || hasSolid) return;
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of mats) {
+        if (!m) continue;
+        const translucent = m.transparent === true && typeof m.opacity === 'number' && m.opacity < 0.35;
+        if (!translucent && m.depthWrite !== false) { hasSolid = true; return; }
+      }
+      (o.children || []).forEach(visit);
+    };
+    visit(child);
+    if (!hasSolid) return;
     if (typeof child.updateMatrixWorld === 'function') child.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(child);
     if (b.isEmpty()) return;
@@ -1088,7 +1104,11 @@ function cineCut(kind: string, opts: any = {}): void {
       casterSize.y,
       casterSize.z
     );
-    const a0 = 0, a1 = profile.orbit * profile.sideDir;
+    // 2026/12/14 修正(リリース前点検): 回り込み角に sideDir を掛けていたため
+    // 右側は手前(+z)、左側だけ敵の背後(-z)へ回る非対称になっていた
+    // (spin では z 下限に張り付き中景前面の帯そのものになる)。
+    // 左右とも手前向きに回り込むよう符号を統一する。
+    const a0 = 0, a1 = profile.orbit;
     // 2026/12/14 修正(実機指摘対応): 回り込みでカメラが中景(岩など)の帯へ
     // 入らないよう、奥行きに下限を設ける。回る向きと寄る流れは変えない。
     const at = (a: number, y: number) => new THREE.Vector3(mx + Math.cos(a) * off * profile.sideDir, y, Math.max(-3.9, mz + Math.sin(a) * off));
@@ -1156,11 +1176,17 @@ function cineCut(kind: string, opts: any = {}): void {
     const xOff = rowSide * Math.min(2.4, Math.max(0.9, dist * 0.42));
     minLookDist = cineMinLookDistance('row', h, w, Math.hypot(xOff, zDist));
     const y = box.min.y + h * 0.66 + 1.15;
-    fromPos = new THREE.Vector3(cx + xOff, y + 0.08, box.min.z - zDist);
-    toPos = new THREE.Vector3(cx + xOff * 0.92, y + 0.01, box.min.z - zDist * 0.94);
+    // 2026/12/14 修正(リリース前点検): 奥行きに絶対値の下限が無く、協力16体の
+    // 奥列(z=-1.0)ではカメラが中景プロップの帯(z≈-4.5)へ入っていた。
+    // z は中景の手前(-3.85)で止め、距離で稼げない分は画角で補う。
+    const fromZ = Math.max(-3.85, box.min.z - zDist);
+    const toZ = Math.max(-3.85, box.min.z - zDist * 0.94);
+    fromPos = new THREE.Vector3(cx + xOff, y + 0.08, fromZ);
+    toPos = new THREE.Vector3(cx + xOff * 0.92, y + 0.01, toZ);
     fromLook = new THREE.Vector3(cx, box.min.y + h * 0.55, cz); toLook = fromLook.clone();
     const aspect = cam.aspect > 0 ? cam.aspect : 16 / 9;
-    const fitFov = Math.min(76, Math.max(36, (2 * Math.atan(((w / 2 + 0.35) / zDist) * 1.12 / aspect)) * 180 / Math.PI));
+    const effZDist = Math.max(1.2, Math.min(zDist, cz - fromZ));
+    const fitFov = Math.min(76, Math.max(36, (2 * Math.atan(((w / 2 + 0.35) / effZDist) * 1.12 / aspect)) * 180 / Math.PI));
     fromFov = fitFov + 4; toFov = fitFov;
     dur = opts.dur || 900; lines = !opts.soft && !opts.basic; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
   } else {
@@ -1178,9 +1204,11 @@ function cineCut(kind: string, opts: any = {}): void {
   }));
   const extraLooks = kind === 'row'
     ? (opts.targets || []).filter(Boolean).flatMap((m: any) => bodyLooks(m, 0.8))
-    : (kind === 'face' || kind === 'side') && opts.caster
-      ? bodyLooks(opts.caster, 1)
-      : [];
+    : kind === 'side' && opts.caster
+      ? [...bodyLooks(opts.caster, 1), ...(opts.target ? bodyLooks(opts.target, 0.8) : [])]
+      : kind === 'face' && opts.caster
+        ? bodyLooks(opts.caster, 1)
+        : [];
   const avoided = cineAvoidOcclusion(fromPos, toPos, fromLook, excludes.filter(Boolean), extraLooks);
   fromPos = avoided.from; toPos = avoided.to;
   // 遮蔽回避の置き直しでも味方の列より後ろへ出ないようにする(着弾のみ)

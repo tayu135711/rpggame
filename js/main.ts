@@ -1087,6 +1087,10 @@ function animate() {
   // 2026/12/11 修正: ステージ7の熱ゲージは場面分岐の外で毎フレーム判定する。
   // フィールド分岐の中だけで呼んでいたため、島へ戻ったあとも表示が残っていた。
   if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
+  // 2026/12/14 修正(最終全点検): ステージ8のボス接近警告も場面分岐の外で
+  // 毎フレーム判定する。フィールド分岐の中だけでは、ボス戦や島帰還の
+  // あとも警告が残っていた (関数側でステージ8・2階だけに絞る)。
+  if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
   // 2026/12/13 追加(ステージ14刷新): 冷蔵庫の温度帯は会話中も鮮度に効くため、
   // 場面分岐の外で毎フレーム判定する(関数側でステージ14・迷路内だけに絞る)。
   if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt);
@@ -1367,7 +1371,6 @@ function animate() {
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(視界チェック・「！」・Z話しかけ)
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
-    if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の発酵・食べられる壁・窯の判定
     if (typeof updateStage8Field === 'function') updateStage8Field(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新

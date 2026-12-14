@@ -160,6 +160,9 @@ let cloudInvalidDeviceRecoveryInFlight = false;
 // 再試行ダイアログの重ね表示を防ぐ。
 let cloudRedeemAdoptInFlight = false;
 let cloudRedeemAdoptDialogOpen = false;
+// 2026/12/14 追加(リリース前点検): 発行処理の二重実行防止。同期待ちの間に
+// 再度発行すると、先に表示したコードが後発の発行で無効化されてしまうため。
+let cloudIssueInFlight = false;
 
 function cloudSetStatus(status: string): void {
   cloudStatus = status;
@@ -505,7 +508,26 @@ type CloudAdoptResult = 'adopted' | 'no-save' | 'failed' | 'cancelled';
  */
 // 2026/12/09 統合: セーブ選択モーダルで両方を見比べて選んだ場合は、
 // 進行度確認を重ねない(モーダル自体が明示確認の役割を果たす)。
-async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean; reloadAfter?: boolean }): Promise<CloudAdoptResult> {
+/**
+ * 2026/12/14 追加(リリース前点検): 取り込み・検証のGETで「この端末は
+ * 引き継ぎ済み/失効」と分かった場合の受け止め。汎用失敗として再試行を
+ * 繰り返すと無限ループ＋誤った案内になるため、引き継ぎ済み状態に倒して
+ * 取り込み待ちを解消し、案内ダイアログを出す。処理したら true。
+ */
+function cloudHandleDeviceGone(result: CloudApiResult): boolean {
+  if (result.status !== 401) return false;
+  const code = cloudErrorCode(result);
+  if (code !== 'device_transferred' && code !== 'device_revoked') return false;
+  cloudState.transferred = true;
+  cloudState.redeemAdoptPending = false;
+  cloudClearServerAdoptPending();
+  cloudSaveState(cloudState);
+  cloudSetStatus('transferred');
+  cloudShowTransferredDialog();
+  return true;
+}
+
+async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean; reloadAfter?: boolean; suppressBehindConfirm?: boolean }): Promise<CloudAdoptResult> {
   if (!cloudState.deviceId) return 'failed';
   try {
     const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
@@ -519,6 +541,7 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       await cloudSyncNow(true);
       return 'no-save';
     }
+    if (cloudHandleDeviceGone(result)) return 'failed';
     if (result.status !== 200) return 'failed';
     const saveData = result.body.saveData as string;
     // 2026/12/10 追加: サーバーのセーブが未来版のときは取り込まない。
@@ -538,6 +561,9 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       const serverSummary = cloudSummarizeSave(saveData);
       const localSummary = cloudSummarizeSave(previous, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
       if (!options?.alreadyCompared && serverSummary && localSummary && cloudProgressScore(serverSummary) < cloudProgressScore(localSummary)) {
+        // 2026/12/14 追加(リリース前点検): 自動再試行(30秒間隔・オンライン復帰)
+        // では確認ダイアログを繰り返し出さない。手動再試行のときだけ聞く。
+        if (options?.suppressBehindConfirm) return 'cancelled';
         const confirmed = await cloudConfirmAdoptBehindSave(serverSummary, localSummary);
         if (!confirmed) return 'cancelled';
       }
@@ -618,6 +644,10 @@ function cloudMarkServerAdoptPending(revision = 0, staleSaveData: string | null 
   cloudState.serverAdoptPending = true;
   if (revision > 0) cloudState.serverAdoptRevision = revision;
   if (staleSaveData !== null) cloudState.serverAdoptStaleHash = cloudSaveFingerprint(staleSaveData);
+  // 2026/12/14 追加(リリース前点検): 取り込み完了までは「取り込んだセーブの
+  // 指紋」を空にしておく。検証時に空なら取り込み未完了として取り込み直し、
+  // 古い枝で進めた内容を「取り込んだセーブから進んだ」と誤判定しない。
+  cloudState.serverAdoptSaveHash = '';
   cloudSaveState(cloudState);
   if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
   cloudSetStatus('adopt-pending');
@@ -657,6 +687,7 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       await cloudSyncNow(true);
       return;
     }
+    if (cloudHandleDeviceGone(result)) return;
     if (result.status !== 200 || typeof result.body.saveData !== 'string') {
       cloudSetStatus('adopt-pending');
       return;
@@ -698,6 +729,7 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     }
     const localHash = cloudSaveFingerprint(localSave);
     const isStaleRewrite = (!!localHash && localHash === cloudState.serverAdoptStaleHash)
+      || !cloudState.serverAdoptSaveHash
       || (substantivelyEqual && !!localSummary && !!serverSummary && serverSummary.savedAt > localSummary.savedAt);
     // 進行度(到達ステージ・証・レベル)が取り込んだセーブより後退している
     // ものは、古い状態の書き戻しとみなす。コインだけの増減では判定しない
@@ -757,7 +789,12 @@ async function cloudVerifyServerAdopt(): Promise<void> {
  */
 function cloudIsUnplayedSave(summary: CloudSaveSummary | null): boolean {
   if (!summary) return false;
-  return summary.maxStage <= 1 && summary.level <= 1 && summary.coins === 0 && summary.proofs === 0;
+  // 2026/12/14 修正(リリース前点検): ダイヤ・ボックス・開けた宝箱・仲間の
+  // レベルも見る。コインを使い切っただけの進行セーブを「未プレイ」と
+  // 誤判定して選択なしに捨てないため。
+  return summary.maxStage <= 1 && summary.level <= 1 && summary.coins === 0 && summary.proofs === 0
+    && summary.diamonds === 0 && summary.boxCount === 0 && summary.chestCount === 0
+    && summary.partyLevelSum <= summary.partyCount;
 }
 
 /**
@@ -770,7 +807,7 @@ async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolea
   if (cloudRedeemAdoptInFlight) return false;
   cloudRedeemAdoptInFlight = true;
   try {
-    const result = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
+    const result = await cloudAdoptCloudSaveDetailed({ reloadAfter: true, suppressBehindConfirm: !showDialogOnFailure });
     if (result === 'adopted') {
       showToast('引き継ぎが 完了しました！再読み込みします……');
       window.setTimeout(() => window.location.reload(), 800);
@@ -783,8 +820,9 @@ async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolea
     if (result === 'cancelled') {
       // 進行度の確認でやめた場合は、ローカルを守り同期を止めたままにする。
       // 再試行は設定の「今すぐ保存」や再起動時の再試行から行える。
+      // 自動再試行で確認を抑止した場合は、押していないのに「やめました」と出さない。
       cloudSetStatus('adopt-pending');
-      showToast('読み込みを やめました。この端末のセーブは そのままです');
+      if (showDialogOnFailure) showToast('読み込みを やめました。この端末のセーブは そのままです');
       return false;
     }
     cloudSetStatus('adopt-pending');
@@ -1017,7 +1055,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
           cloudConflictDialogOpen = false;
-          showToast('保存された続きを読み込みました。再読み込みします……');
+          showToast(adoptResult === 'no-save' ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……' : '保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
           return;
         }
@@ -1048,7 +1086,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
           cloudConflictDialogOpen = false;
-          showToast('保存された続きを読み込みました。再読み込みします……');
+          showToast(adoptResult === 'no-save' ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……' : '保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
           return;
         }
@@ -1225,7 +1263,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
-          showToast('保存された続きを読み込みました。再読み込みします……');
+          showToast(adoptResult === 'no-save' ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……' : '保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
         } else if (adoptResult === 'cancelled') {
           // 進行度の確認でやめた場合は、ローカルを守って選択画面へ戻す
@@ -1349,7 +1387,7 @@ function cloudResumePending(): void {
   void cloudConfirmPending();
 }
 
-async function cloudConfirmPending(): Promise<boolean> {
+async function cloudConfirmPending(fromUserAction = false): Promise<boolean> {
   const pending = cloudState.pending;
   if (!pending || cloudConfirmInFlight) return false;
   cloudConfirmInFlight = true;
@@ -1424,9 +1462,17 @@ async function cloudConfirmPending(): Promise<boolean> {
     }
     // 通信不明・一時エラーでは pending を捨てない
     cloudSetStatus('offline');
+    // 2026/12/14 追加(リリース前点検): 入力直後の失敗を無言にしない。
+    // コードは消費済みの可能性があるため、再入力ではなく自動再開を案内する。
+    if (fromUserAction && pending.operation === 'redeem') {
+      showToast('通信に 失敗しました。引き継ぎは 自動で再開します。コードを もう一度入力しないでください');
+    }
     return false;
   } catch (err) {
     cloudSetStatus('offline');
+    if (fromUserAction && pending.operation === 'redeem') {
+      showToast('通信に 失敗しました。引き継ぎは 自動で再開します。コードを もう一度入力しないでください');
+    }
     return false;
   } finally {
     cloudConfirmInFlight = false;
@@ -1544,13 +1590,30 @@ async function cloudRecoverInvalidDevice(): Promise<void> {
 }
 
 async function cloudRedeem(code: string): Promise<boolean> {
+  // 2026/12/14 追加(リリース前点検): 全角英数字・全角ハイフンを半角へ直し、
+  // 形式が明らかに違う入力は通信せずに案内する(試行回数を消費しない)。
+  const normalizedInput = code
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[－ー]/g, '-')
+    .trim();
+  if (normalizedInput.replace(/[\s-]/g, '').length !== 16) {
+    showToast('引き継ぎコードは 16文字です。入力を 確認してください');
+    return false;
+  }
   try {
     const idempotencyKey = cloudUuid();
-    const result = await cloudApi('POST', '/api/v1/transfer-codes/redeem', { code, idempotencyKey });
+    const result = await cloudApi('POST', '/api/v1/transfer-codes/redeem', { code: normalizedInput, idempotencyKey });
     if (result.status !== 200) {
-      showToast(result.status === 429
-        ? '試行回数が 多すぎます。少し待ってから 試してください'
-        : '引き継ぎコードが 正しくありません');
+      // 2026/12/14 修正(リリース前点検): メンテナンス・通信停止・サーバー
+      // エラーを「コードが違う」と表示しない(正しいコードの再発行で
+      // 旧コードを無効化する誤誘導になるため)。
+      if (result.status === 429) {
+        showToast('試行回数が 多すぎます。少し待ってから 試してください');
+      } else if (result.status === 503 || result.status === 0 || result.status >= 500) {
+        showToast('いま引き継ぎできません。少し待ってから、同じコードで もう一度 試してください');
+      } else {
+        showToast('引き継ぎコードが 正しくありません');
+      }
       return false;
     }
     cloudState.pending = {
@@ -1560,7 +1623,7 @@ async function cloudRedeem(code: string): Promise<boolean> {
     };
     cloudState.playerId = result.body.playerId || null;
     cloudSaveState(cloudState);
-    return cloudConfirmPending();
+    return cloudConfirmPending(true);
   } catch (err) {
     showToast('通信に 失敗しました。もう一度 試してください');
     return false;
@@ -1568,6 +1631,9 @@ async function cloudRedeem(code: string): Promise<boolean> {
 }
 
 async function cloudIssueCode(): Promise<void> {
+  if (cloudIssueInFlight) return;
+  cloudIssueInFlight = true;
+  try {
   if (!cloudState.deviceId) return;
   // 2026/12/09 追加: 発行前に同期を済ませる。未同期のまま発行すると、
   // コードが指すサーバー側セーブが古い/無い状態になり、引き継ぎ先で
@@ -1609,16 +1675,32 @@ async function cloudIssueCode(): Promise<void> {
   try {
     const result = await cloudApi('POST', '/api/v1/transfer-codes', {}, cloudState.deviceId);
     if (result.status !== 200) {
-      showToast('コードを 発行できませんでした');
+      // 2026/12/14 修正(リリース前点検): 発行上限・メンテナンス・通信停止を
+      // 区別して案内する(上限到達時に再試行を繰り返させないため)。
+      if (result.status === 429) {
+        showToast('今日はもう コードを発行できません。明日 もう一度 試してください（発行は1日3回までです）');
+      } else if (result.status === 503 || result.status === 0 || result.status >= 500) {
+        showToast('いまコードを 発行できません。少し待ってから もう一度 試してください');
+      } else if (cloudHandleDeviceGone(result)) {
+        return;
+      } else {
+        showToast('コードを 発行できませんでした');
+      }
       return;
     }
     const code = String(result.body.code || '');
+    if (!code) {
+      showToast('コードを 発行できませんでした。もう一度 試してください');
+      return;
+    }
     cloudShowCodeDialog(code);
   } catch (err) {
     showToast('通信に 失敗しました');
   }
+  } finally {
+    cloudIssueInFlight = false;
+  }
 }
-
 function cloudPromptIssueCode(message: string): void {
   if (typeof openConfirmDialog !== 'function') return;
   openConfirmDialog({
@@ -1809,7 +1891,15 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
     if (!localSave) {
       // 「はじめから」で消した直後は旧セーブを取り込まない(新しい冒険を守る)
       if (cloudSuppressAdoptAfterDelete) return;
-      await cloudAdoptCloudSave();
+      const adoptResult = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
+      if (adoptResult === 'adopted') {
+        showToast('保存された続きを読み込みました。再読み込みします……');
+        window.setTimeout(() => window.location.reload(), 800);
+      } else if (adoptResult === 'failed' && !cloudState.transferred) {
+        // 2026/12/14 修正(リリース前点検): 取り込み失敗を無言で終わらせず、
+        // ガードを立てて定期処理の検証で再試行し、その間PUTも止める。
+        cloudMarkServerAdoptPending(Number(result.body.revision) || 0, null);
+      }
       return;
     }
     if (remoteRevision > cloudState.lastRevision) {
@@ -1842,12 +1932,23 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
         cloudSetStatus('conflict');
         void cloudShowConflictDialog();
       } else {
-        const adoptResult = await cloudAdoptCloudSaveDetailed();
-        if (adoptResult === 'cancelled') {
+        // 2026/12/14 修正(リリース前点検): 取り込み開始時点でガードを立て、
+        // 起動直後に遊び始めても古い枝のセーブでサーバーを上書きしない。
+        // 取り込み後は再読み込みしてメモリも取り込んだセーブにそろえる。
+        cloudMarkServerAdoptPending(remoteRevision, localSave);
+        const adoptResult = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
+        if (adoptResult === 'adopted') {
+          showToast('保存された続きを読み込みました。再読み込みします……');
+          window.setTimeout(() => window.location.reload(), 800);
+        } else if (adoptResult === 'cancelled') {
           // 進行度の確認でやめた場合は、両方を見比べて選べる画面へ進む
+          cloudClearServerAdoptPending();
           cloudConflictPending = true;
           cloudSetStatus('conflict');
           void cloudShowConflictDialog();
+        } else if (adoptResult === 'failed' && !cloudState.transferred) {
+          // ガードを保ったまま定期処理の検証で再試行する(無言で終わらせない)
+          cloudSetStatus('adopt-pending');
         }
       }
       return;
@@ -1997,13 +2098,21 @@ function cloudCompareVersion(a: string, b: string): number {
 function cloudShowCodeDialog(code: string): void {
   const modal = cloudBuildModal('引き継ぎコード');
   const note = document.createElement('p');
-  note.textContent = 'このコードは一度だけ表示されます。メモして、人に見せないでください。新しいコードを発行すると、このコードは使えなくなります。';
+  note.textContent = 'このコードは一度だけ表示されます。メモして、人に見せないでください。新しいコードを発行すると、このコードは使えなくなります。コードは180日間・1回だけ使えます。';
   const codeEl = document.createElement('div');
   codeEl.textContent = code;
   codeEl.style.cssText = 'font-size:28px;letter-spacing:2px;text-align:center;margin:14px 0;font-weight:bold;';
   const copyBtn = cloudModalButton('コピーする', () => {
-    if (navigator.clipboard) void navigator.clipboard.writeText(code);
-    showToast('コピーしました');
+    // 2026/12/14 修正(リリース前点検): コピーできていないのに「コピーしました」
+    // と出すと、控えたつもりでコードを失う。結果を確認してから表示する。
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      showToast('コピーできませんでした。コードを メモしてください');
+      return;
+    }
+    navigator.clipboard.writeText(code).then(
+      () => showToast('コピーしました'),
+      () => showToast('コピーできませんでした。コードを メモしてください'),
+    );
   });
   const closeBtn = cloudModalButton('とじる', () => modal.remove());
   modal.body.append(note, codeEl, copyBtn, closeBtn);
@@ -2020,7 +2129,7 @@ function cloudOpenRedeemDialog(): void {
   input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
   const okBtn = cloudModalButton('引き継ぐ', () => {
     const code = input.value.trim();
-    if (!code) return;
+    if (!code) { showToast('引き継ぎコードを 入力してください'); return; }
     modal.remove();
     // 2026/12/09 追加: 通信待ちの間「引き継ぎ中…」を表示する。成功時は再読み込みまで表示を続け、失敗時だけ消す。
     if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中……');

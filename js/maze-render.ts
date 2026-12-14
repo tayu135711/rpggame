@@ -1044,6 +1044,12 @@ const MINIMAP_HIDDEN_CHEST_IDS: Record<string, boolean> = {
 };
 function isMinimapHiddenChest(id: string | null | undefined): boolean {
   if (!id) return false;
+  // 2026/12/14 修正(全ステージ点検): ステージ13〜16の刷新で通常宝箱化した箱
+  // (思い出の箱・かき氷の山・埋蔵箱・飴の糸の山)は、IDに memory/secret が
+  // 残っているため隠し扱いでマーカーに出ていなかった。通常宝箱として出す。
+  // 隠し部屋・記憶の扉の金箱(hidden-…)は従来どおり出さない。
+  if (/^stage13-memory-\d+-\d+$/.test(id)) return false;
+  if (/^stage1[456]-secret-\d+-\d+$/.test(id)) return false;
   if (MINIMAP_HIDDEN_CHEST_IDS[id]) return true;
   if (/secret|memory|hidden/.test(id)) return true;
   if (/^night-chest-/.test(id)) return true;

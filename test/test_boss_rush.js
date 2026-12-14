@@ -386,20 +386,20 @@ check('船首像は店・宝箱・試練の入手経路に入らない', !!gateP
 check('船首像の入手先表示は「20連戦制覇」', shipParts.includes("return '20連戦制覇'"));
 check('船首像の見た目 (金色の門) がある', shipParts.includes("def.key === 'figurehead_gate'"));
 const mantle = config.match(/key: 'gateMantle'[\s\S]*?\}/);
-check('装備「おうごんのゲートマント」がある (服・★5・継続回復HP10%+MP3)', !!mantle
+check('装備「おうごんのゲートマント」がある (服・★5・継続回復HP18%+MP6、2026/12/14 異次元強化)', !!mantle
   && mantle[0].includes("part: '服'") && mantle[0].includes('rarity: 5')
-  && mantle[0].includes('statRarity: 5') && mantle[0].includes('regenPct: 0.10')
-  && mantle[0].includes('mpRegen: 3'));
-check('ゲートマントの継続回復は効果つき装備の中で最上位 (星5服の固有回復8%より上)', (() => {
+  && mantle[0].includes('statRarity: 5') && mantle[0].includes('regenPct: 0.18')
+  && mantle[0].includes('mpRegen: 6'));
+check('ゲートマントの継続回復は効果つき装備の中で最上位 (星5服の固有回復15%より上)', (() => {
   const defs = [...config.matchAll(/key: '(\w+)', name: '[^']+', part: '[^']+', rarity: \d, statRarity: \d,\n    effectId: '\w+', minStage: \d+(?:, regenPct: ([\d.]+))?/g)];
   const gate = defs.find(d => d[1] === 'gateMantle');
-  return !!gate && Number(gate[2]) === 0.10
-    && defs.every(d => d[1] === 'gateMantle' || !d[2] || Number(d[2]) < 0.10);
+  return !!gate && Number(gate[2]) === 0.18
+    && defs.every(d => d[1] === 'gateMantle' || !d[2] || Number(d[2]) < 0.18);
 })());
 check('ゲートマントは宝箱の目玉プールに入っていない', !mazeGenerate.includes('gateMantle'));
 check('継続回復の発動は効果つき装備の regenPct/mpRegen を合算する経路に乗る',
   party.includes('function applyEquipRegenTick') && party.includes('getFighterEquipEffects(fighter).forEach'));
-check('効果文が10%+MP3と一致する', config.includes("gateRegen: 'ラウンド終了時、最大HPの10%とMP3を回復する'"));
+check('効果文が18%+MP6と一致する', config.includes("gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する'"));
 
 // ---- 読み込み一覧 ----
 console.log('\n[読み込み一覧]');

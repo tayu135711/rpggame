@@ -705,15 +705,15 @@ const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
   // 装備画面・宝箱の表示はこの表を引くので、効果の説明はここに書く。
   // 2026/12/09 変更(星5は最強格): 星5効果品の数値に合わせて文言を更新。
-  nutrientBoost: '戦闘開始時、ランダムで栄養素が2つ増える',
+  nutrientBoost: '戦闘開始時、ランダムで栄養素が3つ増える',
   startAtkBuff: '戦闘開始時、こうげきりょくが2ターン15%上がる',
   startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
-  regen: 'ラウンド終了時、最大HPの8%とMP4を回復する',
+  regen: 'ラウンド終了時、最大HPの15%とMP8を回復する',
   // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復
-  // (2026/12/10 調整: 星5服の固有回復8%+MP3より一段上のHP10%+MP3にした。
-  //  名前つき星5「のこりびのマント」(10%+MP5)よりは下。合算上限HP15%/MP8の内側)
-  gateRegen: 'ラウンド終了時、最大HPの10%とMP3を回復する',
-  atkDownOnHit: 'こうげき時45%で、てきのこうげきりょくを3ターン35%下げる',
+  // (2026/12/14 星5異次元強化: 星5服の固有回復15%+MP6より一段上のHP18%+MP6。
+  //  名前つき星5「のこりびのマント」(20%+MP10)よりは下。合算上限HP25%/MP12の内側)
+  gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する',
+  atkDownOnHit: 'こうげき時65%で、てきのこうげきりょくを3ターン50%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
@@ -800,34 +800,37 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     key: 'windBandana', name: 'かぜのバンダナ', part: '頭', rarity: 5,
     forChara: 'trainer', charaName: '主人公', minStage: 10,
     // ゆうきの一撃 (1.3倍/MP8) → 威力もデバフも上回る最強格の技。
+    // 2026/12/14 変更(星5異次元強化): 1.55倍→2.2倍、デバフ40%・30%減→60%・40%減。
     // ダメージ1.55倍 + 40%で2ターン攻撃力30%ダウン。MP11 が対価。
     // 2026/12/10 変更(阻害の確率化): 攻撃+阻害は付与確率を低めにする方針で 75%→40%。
     skill: {
-      role: 'attack', name: 'かぜきり', dmgMult: 1.55, mpCost: 11,
-      atkDebuffMult: 0.70, debuffTurns: 2, hitRate: 0.4,
+      role: 'attack', name: 'かぜきり', dmgMult: 2.2, mpCost: 11,
+      atkDebuffMult: 0.60, debuffTurns: 2, hitRate: 0.6,
       effectElement: 'nature', motion: 'slash',
-      desc: 'てき1体に かぜの こうげき。40%の確率で てきのこうげきりょくを 大きく下げる',
+      desc: 'てき1体に かぜの こうげき。60%の確率で てきのこうげきりょくを 大きく下げる',
     },
   },
   {
     key: 'danceHappi', name: 'おどるはっぴ', part: '服', rarity: 5,
     forChara: 'takeo', charaName: 'タケオ', minStage: 12,
     // 一本釣りスラッシュ (1.35倍/MP9) → 威力もこんらん率も上回る最強格の技。
+    // 2026/12/14 変更(星5異次元強化): 1.5倍→2.1倍、こんらん25%→40%。
     // ダメージ1.5倍 + こんらん25%・2ターン (2026/12/13 確率標準B: 40%→25%)。MP12 が対価。
     skill: {
-      role: 'attack', name: 'さかなダンス', dmgMult: 1.5, mpCost: 12,
-      confuseChance: 0.25, confuseTurns: 2,
+      role: 'attack', name: 'さかなダンス', dmgMult: 2.1, mpCost: 12,
+      confuseChance: 0.40, confuseTurns: 2,
       effectElement: 'water', motion: 'spin',
-      desc: 'てき1体に おどりの こうげき。25%の確率で こんらんさせる',
+      desc: 'てき1体に おどりの こうげき。40%の確率で こんらんさせる',
     },
   },
   {
     key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
     forChara: 'sweetPotato', charaName: '桜餅', minStage: 15,
     // みんな応援！ (こうげき+25%・会心+15%/3ターン/MP10) → 回復35%+
+    // 2026/12/14 変更(星5異次元強化): 回復35%→60%、攻撃+35%→+60%、会心+12%→+20%。
     // 攻撃+35%+会心+12%の最強格の複合技 (2026/12/13 確率標準B)。MP13 が対価。
     skill: {
-      role: 'buff', name: 'ほくほくガード', healPct: 0.35, atkBuffMult: 1.35, critBuffPct: 0.12, buffTurns: 3, mpCost: 13,
+      role: 'buff', name: 'ほくほくガード', healPct: 0.60, atkBuffMult: 1.60, critBuffPct: 0.20, buffTurns: 3, mpCost: 13,
       effectElement: 'fire', motion: 'buff',
       desc: 'みかた全員の HPを 大きく回復し、こうげきりょくと会心率を 上げる',
     },
@@ -892,12 +895,13 @@ interface EffectEquipDef {
 }
 // 2026/12/09 変更(装備レア度の段階分け・星5は最強格): 星4以上の装備は
 // ステータスを差し引かず (statRarity=rarity)、効果はその上に乗せる。
-// 星5の効果は最強格へ引き上げた (回復8%+MP、攻撃低下65%・35%減、栄養素2個)。
+// 2026/12/14 変更(星5異次元強化): 星5効果品をさらに引き上げた
+// (回復15%+MP8、攻撃低下65%・50%減、栄養素3個、しんかいのくつ すばやさ2倍)。
 // 星4の効果品は目玉プールの解禁ステージを段階分けに合わせた (5→8 / 6→9)。
 const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
   {
     key: 'manpukuHat', name: 'まんぷくの帽子', part: '頭', rarity: 5, statRarity: 5,
-    effectId: 'nutrientBoost', minStage: 9, nutrientCount: 2,
+    effectId: 'nutrientBoost', minStage: 9, nutrientCount: 3,
   },
   {
     key: 'cheerMantle', name: 'はげましのマント', part: '服', rarity: 4, statRarity: 4,
@@ -909,18 +913,18 @@ const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
   },
   {
     key: 'moistNecklace', name: 'うるおいの首飾り', part: '頭', rarity: 5, statRarity: 5,
-    effectId: 'regen', minStage: 11, regenPct: 0.08, mpRegen: 4,
+    effectId: 'regen', minStage: 11, regenPct: 0.15, mpRegen: 8,
   },
   {
     key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 5,
-    effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.45, debuffMult: 0.65, debuffTurns: 3,
+    effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.65, debuffMult: 0.50, debuffTurns: 3,
   },
   {
     // 2026/12/10 追加(無限の島): 制覇限定。★5の数値そのまま(statRarity5)+
     // 戦闘開始時のすばやさ大幅アップ(はやてのくつした★4の1.2倍より一段上)。
     // CHEST_SPECIAL_POOL には入れない(店・宝箱・試練では手に入らない)。
     key: 'abyssShoes', name: 'しんかいのくつ', part: '足', rarity: 5, statRarity: 5,
-    effectId: 'startSpdBuff', minStage: 17, buffMult: 1.5, buffTurns: 5,
+    effectId: 'startSpdBuff', minStage: 17, buffMult: 2.0, buffTurns: 5,
   },
   {
     // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。★5の数値そのまま(statRarity5)+継続回復。
@@ -929,7 +933,7 @@ const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
     // 合算上限 HP15%/MP8 の内側。期待値検証 test_loot_star5_effects の星5帯 1.15〜2.05 内)。
     // CHEST_SPECIAL_POOL には入れない(店・宝箱・試練では手に入らない)。
     key: 'gateMantle', name: 'おうごんのゲートマント', part: '服', rarity: 5, statRarity: 5,
-    effectId: 'gateRegen', minStage: 17, regenPct: 0.10, mpRegen: 3,
+    effectId: 'gateRegen', minStage: 17, regenPct: 0.18, mpRegen: 6,
   },
 ];
 function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | null {
@@ -945,8 +949,9 @@ window.EFFECT_EQUIP_DEFS = EFFECT_EQUIP_DEFS;
    部位ごとの固有効果を持たせる。効果はアイテムに保存せず、レア度・部位・
    名前から毎回引く (所持済みの装備にもそのまま付く)。
    星4: 頭=弱点ダメージ+15% / 服=毎ターンHP5%回復 / 足=毎ターンMP+4回復。
-   星5: 最強格。頭=弱点ダメージ+35% / 服=HP8%+MP3回復 (星5の服の
-   「15%でダメージ半減」) / 足=状態異常無効+反撃 (2026/12/13 確率標準Bで各25%→15%・反撃30%→20%)。
+   星5: 異次元の強さ (2026/12/14 強化)。頭=弱点ダメージ+70% / 服=HP15%+MP6回復
+   (星5の服の「35%でダメージ半減」) / 足=状態異常無効+反撃40%・こうげき力100%ぶん。
+   名前つきも同水準 (復活60% / のこりび回復20%+MP10 / 全体攻撃+40%・4ターン)。
    名前つきの星5 (ボス再戦の星5表など) は品目ごとに固有の効果を持つ。
    適用は party.ts の EquipEffect 系ヘルパー (本編の戦闘経路のみ)。
 --------------------------------------------------------- */
@@ -973,27 +978,27 @@ const STAR4_PLAIN_EFFECTS: Record<EquipPartKey, PlainEquipEffect> = {
   '服': { effectId: 'regenPlain', regenPct: 0.05 },
   '足': { effectId: 'mpRegen', mpRegen: 4 },
 };
-/** 星5部位効果 (頭=追撃・服=ダメージ半減・足=先制) の発動確率。2026/12/13 確率標準Bで25%→15%。表示 (getEquipEffectLabels) と判定 (battle-commands.ts / battle-ui.ts) が同じ定数を使う */
-const STAR5_PART_PROC_CHANCE = 0.15;
+/** 星5部位効果 (頭=追撃・服=ダメージ半減・足=先制) の発動確率。2026/12/14 星5異次元強化で15%→35% (星5だけは確率標準Bの対象外)。表示 (getEquipEffectLabels) と判定 (battle-commands.ts / battle-ui.ts) が同じ定数を使う */
+const STAR5_PART_PROC_CHANCE = 0.35;
 window.STAR5_PART_PROC_CHANCE = STAR5_PART_PROC_CHANCE;
 const STAR5_PLAIN_EFFECTS_BY_PART: Record<EquipPartKey, PlainEquipEffect> = {
-  '頭': { effectId: 'weaknessUpStrong', weaknessMult: 1.35 },
-  '服': { effectId: 'regenStrong', regenPct: 0.08, mpRegen: 3 },
-  '足': { effectId: 'statusGuardCounter', counterChance: 0.2, counterMult: 0.5 },
+  '頭': { effectId: 'weaknessUpStrong', weaknessMult: 1.70 },
+  '服': { effectId: 'regenStrong', regenPct: 0.15, mpRegen: 6 },
+  '足': { effectId: 'statusGuardCounter', counterChance: 0.4, counterMult: 1.0 },
 };
 /** 名前つき星5の固有効果 (BOSS_STAR5_DROP_TABLE の品目と振り替え先) */
 const STAR5_NAMED_EFFECTS: Record<string, PlainEquipEffect[]> = {
-  '再生のマント': [{ effectId: 'reviveOnce', revivePct: 0.3 }],
-  'のこりびのマント': [{ effectId: 'regenStrong', regenPct: 0.10, mpRegen: 5 }],
-  '船長の黄金帽': [{ effectId: 'partyStartBuff', buffMult: 1.2, buffTurns: 3 }],
-  '元帥の黄金肩章': [{ effectId: 'partyStartBuff', buffMult: 1.2, buffTurns: 3 }],
+  '再生のマント': [{ effectId: 'reviveOnce', revivePct: 0.6 }],
+  'のこりびのマント': [{ effectId: 'regenStrong', regenPct: 0.20, mpRegen: 10 }],
+  '船長の黄金帽': [{ effectId: 'partyStartBuff', buffMult: 1.4, buffTurns: 4 }],
+  '元帥の黄金肩章': [{ effectId: 'partyStartBuff', buffMult: 1.4, buffTurns: 4 }],
   '氷結のティアラ': [
-    { effectId: 'statusGuardCounter', counterChance: 0.2, counterMult: 0.5 },
-    { effectId: 'weaknessUpStrong', weaknessMult: 1.35 },
+    { effectId: 'statusGuardCounter', counterChance: 0.4, counterMult: 1.0 },
+    { effectId: 'weaknessUpStrong', weaknessMult: 1.70 },
   ],
-  '黒フリルのケープ': [{ effectId: 'statusGuardCounter', counterChance: 0.2, counterMult: 0.5 }],
-  '番人の氷結マント': [{ effectId: 'statusGuardCounter', counterChance: 0.2, counterMult: 0.5 }],
-  'カニの甲羅マント': [{ effectId: 'statusGuardCounter', counterChance: 0.2, counterMult: 0.5 }],
+  '黒フリルのケープ': [{ effectId: 'statusGuardCounter', counterChance: 0.4, counterMult: 1.0 }],
+  '番人の氷結マント': [{ effectId: 'statusGuardCounter', counterChance: 0.4, counterMult: 1.0 }],
+  'カニの甲羅マント': [{ effectId: 'statusGuardCounter', counterChance: 0.4, counterMult: 1.0 }],
 };
 /**
  * 通常装備 (効果つき装備・特技変更装備以外) の星4・星5固有効果を引く。
@@ -1020,17 +1025,37 @@ window.getPlainEquipEffects = getPlainEquipEffects;
 function plainEquipEffectLabel(eff: PlainEquipEffect): string {
   switch (eff.effectId) {
     case 'weaknessUp': return '弱点ダメージが15%上がる';
-    case 'weaknessUpStrong': return '弱点ダメージが35%上がる';
+    case 'weaknessUpStrong': return `弱点ダメージが${Math.round(((eff.weaknessMult || 1) - 1) * 100)}%上がる`;
     case 'regenPlain': return 'ラウンド終了時、最大HPの5%回復する';
     case 'regenStrong': return `ラウンド終了時、最大HPの${Math.round((eff.regenPct || 0) * 100)}%とMP${eff.mpRegen || 0}を回復する`;
     case 'mpRegen': return `ラウンド終了時、MPが${eff.mpRegen || 0}回復する`;
-    case 'reviveOnce': return '戦闘中1回だけ、倒れたときに最大HPの30%で復活する';
-    case 'statusGuardCounter': return `状態異常を受けず、攻撃されたとき${Math.round((eff.counterChance || 0) * 100)}%で反撃する`;
-    case 'partyStartBuff': return '戦闘開始時、みかた全員のこうげきりょくが3ターン20%上がる';
+    case 'reviveOnce': return `戦闘中1回だけ、倒れたときに最大HPの${Math.round((eff.revivePct || 0) * 100)}%で復活する`;
+    case 'statusGuardCounter': return `状態異常を受けず、攻撃されたとき${Math.round((eff.counterChance || 0) * 100)}%でこうげきりょく${Math.round((eff.counterMult || 0) * 100)}%ぶん反撃する`;
+    case 'partyStartBuff': return `戦闘開始時、みかた全員のこうげきりょくが${eff.buffTurns || 3}ターン${Math.round(((eff.buffMult || 1) - 1) * 100)}%上がる`;
     default: return '特別な効果';
   }
 }
 window.plainEquipEffectLabel = plainEquipEffectLabel;
+
+/** 効果つき装備1品の表示文 (定義の数値から作る。表示と実効果を一致させる) */
+function effectEquipDefLabel(def: EffectEquipDef): string {
+  switch (def.effectId) {
+    case 'nutrientBoost':
+      return `戦闘開始時、ランダムで栄養素が${def.nutrientCount || 1}つ増える`;
+    case 'startAtkBuff':
+      return `戦闘開始時、こうげきりょくが${def.buffTurns || 2}ターン${Math.round(((def.buffMult || 1) - 1) * 100)}%上がる`;
+    case 'startSpdBuff':
+      return `戦闘開始時、すばやさが${def.buffTurns || 3}ターン${Math.round(((def.buffMult || 1) - 1) * 100)}%上がる`;
+    case 'regen':
+    case 'gateRegen':
+      return `ラウンド終了時、最大HPの${Math.round((def.regenPct || 0) * 100)}%とMP${def.mpRegen || 0}を回復する`;
+    case 'atkDownOnHit':
+      return `こうげき時${Math.round((def.debuffChance || 0) * 100)}%で、てきのこうげきりょくを${def.debuffTurns || 3}ターン${Math.round((1 - (def.debuffMult || 1)) * 100)}%下げる`;
+    default:
+      return getEquipSpecialEffectLabel(def.effectId);
+  }
+}
+window.effectEquipDefLabel = effectEquipDefLabel;
 
 /**
  * 装備1品の効果表示文の一覧 (栄養の余韻・効果つき装備・星4/星5固有効果)。
@@ -1041,7 +1066,10 @@ function getEquipEffectLabels(item: { rarity?: number; part?: string; name?: str
   const labels: string[] = [];
   if (item.effectEquipKey) {
     const def = getEffectEquipDef(item.effectEquipKey);
-    if (def) labels.push(getEquipSpecialEffectLabel(def.effectId));
+    // 2026/12/14 変更(星5異次元強化・表示の真実): 同じ effectId でも品目ごとに
+    // 数値が違う (はやてのくつした★4 と しんかいのくつ★5 等) ため、表示文は
+    // 定義の数値から作る。数値を持たない効果は従来の固定文を使う。
+    if (def) labels.push(effectEquipDefLabel(def));
   } else if (item.specialEffect) {
     labels.push(getEquipSpecialEffectLabel(item.specialEffect));
   }
@@ -2907,14 +2935,18 @@ const SAVE_VERSION = 7;
  */
 // 2026/12/09 変更(装備レア度の段階分け・星5は破格): 星5は希少さに見合う
 // 破格の性能にするため、星4 (hp12/atk5) の約2.6倍 (hp32/atk13) へ引き上げた。
+// 2026/12/14 変更(星5異次元強化): 「まだ弱い範疇」との要望で星4の5倍
+// (hp60/atk25) へ。1式合計は HP+180/ATK+76 (星4一式 HP+36/ATK+16 の5倍/4.75倍)。
+// シミュレーション (推奨Lv相当パーティ・代表ボス4体) で平均ターンは
+// 星4一式5.0〜6.7 / 旧星5一式3.7〜5.0 / 新星5一式2.5〜3.2。
 // 星4以下は不変。所持済みの星4以上は読み込み時に再計算して追随する
-// (party.ts の refreshHighRarityEquipStats)。
+// (party.ts の refreshHighRarityEquipStats) ので、既存セーブの星5にも付く。
 const EQUIP_STAT_BY_RARITY: Record<Rarity, { hp: number; atk: number }> = {
   1: { hp:  2, atk: 1 },
   2: { hp:  4, atk: 2 },
   3: { hp:  7, atk: 3 },
   4: { hp: 12, atk: 5 },
-  5: { hp: 32, atk: 13 },
+  5: { hp: 60, atk: 25 },
 };
 
 /**
@@ -2949,7 +2981,7 @@ const EQUIP_SELL_PRICE_BY_RARITY: Record<Rarity, number> = {
   3: 30,
   4: 60,
   // 2026/12/09 変更(星5は破格): 性能の引き上げに合わせて売却価格も上げる
-  5: 200,
+  5: 500,
 };
 
 /* =========================================================

@@ -1731,7 +1731,7 @@ function getFighterEquipEffects(fighter: Fighter | null | undefined): FighterEqu
 }
 window.getFighterEquipEffects = getFighterEquipEffects;
 
-/** 弱点ダメージ倍率 (星4頭=1.15 / 星5頭=1.35)。弱点に当たったときだけ掛ける */
+/** 弱点ダメージ倍率 (星4頭=1.15 / 星5頭=1.70)。弱点に当たったときだけ掛ける */
 function getEquipWeaknessDamageMult(fighter: Fighter | null | undefined): number {
   let mult = 1;
   getFighterEquipEffects(fighter).forEach(eff => {
@@ -1847,6 +1847,8 @@ function applyEquipRegenTick(): void {
     if ((fighter as any).rotting) return; // 腐敗(仮死状態)の間は回復もしない
     // 2026/12/09 変更(装備レア度の段階分け): 効果つき装備と星4・星5固有効果の
     // 回復を合算する (重ね掛けの上限: HP15% / MP8。倒れた味方は回復しない)
+    // 2026/12/14 変更(星5異次元強化): 星5の回復引き上げ (通常15%・のこりび20%)
+    // に合わせ、合算上限を HP25% / MP12 へ上げた (単品の表示値がそのまま効く)。
     let regenPct = 0;
     let mpRegen = 0;
     let regenItem: EquipItemLike | null = null;
@@ -1855,8 +1857,8 @@ function applyEquipRegenTick(): void {
       if (eff.regenPct && eff.regenPct > 0) { regenPct += eff.regenPct; regenItem = eff.item; }
       if (eff.mpRegen && eff.mpRegen > 0) { mpRegen += eff.mpRegen; mpItem = eff.item; }
     });
-    regenPct = Math.min(0.15, regenPct);
-    mpRegen = Math.min(8, mpRegen);
+    regenPct = Math.min(0.25, regenPct);
+    mpRegen = Math.min(12, mpRegen);
     const regenItemNow = regenItem as EquipItemLike | null;
     const mpItemNow = mpItem as EquipItemLike | null;
     if (regenPct > 0 && regenItemNow && fighter.hp < fighter.maxHp) {
@@ -1912,8 +1914,9 @@ window.maybeApplyEquipDebuffOnHit = maybeApplyEquipDebuffOnHit;
 
 /**
  * 2026/12/09 追加(星5は最強格): 反撃 (状態異常無効+反撃の星5装備)。
- * 敵の攻撃でダメージを受けた直後に呼ばれ、30%で攻撃してきた敵へ
- * 自分のこうげき力の50%のダメージを返す。倒れた味方・倒れた敵には出ない。
+ * 敵の攻撃でダメージを受けた直後に呼ばれ、定義の確率 (星5は40%) で
+ * 攻撃してきた敵へ自分のこうげき力ぶん (100%) のダメージを返す。
+ * 倒れた味方・倒れた敵には出ない。
  */
 function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: BattleEnemy | null | undefined): void {
   if (!target || !attacker || target.hp <= 0 || attacker.hp <= 0) return;

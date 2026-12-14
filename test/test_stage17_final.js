@@ -96,7 +96,9 @@ console.log('\n[2. 決戦ロード(一本道)]');
   const gatePos = road.indexOf('spawnBossGate(0, -33');
   check('決戦の間の手前に回復スポットがある(回復→門の順)', healPos >= 0 && gatePos > healPos);
   const upd = extractFunction(maze, 'function updateStage17SealingTorches()');
-  check('松明は順番にしか灯らない(未点火で break する)', /if \(Math\.hypot\(dx, dz\) < 3\.6\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(upd));
+  // 2026/12/14 見直し: 点火判定は純粋関数へ。旧半径3.6では松明(x=±3.8)に
+  // 道の真ん中から届かず1本も灯らなかった(test_stage17_refresh で半径を固定)。
+  check('松明は順番にしか灯らない(未点火で break する)', /if \(stage17TorchInLightRange\(dx, dz\)\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(upd));
   check('松明の点火で炎と明かりが付く', extractFunction(maze, 'function lightStage17SealingTorch(').includes('flameOuter.visible = true'));
   check('石像はボスモデルを石の材質に変えて使う', extractFunction(maze, 'function buildStage17BossStatue(').includes('type.build()') && maze.includes('0x8d9291'));
 }

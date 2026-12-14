@@ -602,8 +602,10 @@ console.log('--- 17) トレーナー ---');
   check('桜餅に湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
   check('桜餅の体は明るいピンクでマット、影もピンク寄り', spm.some((o) => spColor(o, 0xff66ad) && o.material.roughness >= 0.9
     && o.material.emissive && o.material.emissive.getHex() === 0xff7fb5));
-  check('桜餅の体は頭と胴がひと続きの回転体', sp.userData.head.geometry.type === 'LatheGeometry'
-    && sp.userData.headGroup.position.y >= 0.7);
+  // 2026/12/14 修正: 一体型ボディで顔だけ独立回転すると目・口が胴体に沈むため、
+  // headGroup は公開しない (顔パーツは体表面へ引き出し済み)
+  check('桜餅の体は頭と胴がひと続きの回転体で、顔の独立回転用headGroupを公開しない',
+    sp.userData.head.geometry.type === 'LatheGeometry' && !sp.userData.headGroup);
   check('桜餅の目は離れて低めに大きく、まつ毛がある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.19, 0.01) && approx(o.position.y, 0.2, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2
     && spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.type === 'ConeGeometry').length === 2);
   check('桜餅の口はω形(2つの弧)', sp.userData.mouth && sp.userData.mouth.children.length === 2);
@@ -621,14 +623,14 @@ console.log('--- 17) トレーナー ---');
   check('桜餅の腕は葉の外に出ている', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.52 && a.position.z >= 0.1));
   check('桜餅の双葉の間に桜のつぼみがある', spm.some((o) => spColor(o, 0xff8fab) && o.geometry.type === 'LatheGeometry'));
   check('桜餅の目は横から見ても顔から飛び出さない', spm.filter((o) => spColor(o, 0x2a1a2a) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09)
-    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.38));
+    .every((o) => o.position.z + o.geometry.parameters.radius * o.scale.z <= 0.39));
   check('桜餅のリボンは丸い輪2つと結び目', spm.filter((o) => spColor(o, 0xf75c7c) && o.geometry.type === 'SphereGeometry' && approx(o.geometry.parameters.radius, 0.085, 0.005)).length === 2
     && spm.some((o) => spColor(o, 0xff7d9c) && o.geometry.type === 'SphereGeometry'));
   check('桜餅の手は黄色くぷっくり見える', [sp.userData.armL, sp.userData.armR].every((a) => Math.abs(a.position.x) >= 0.46
     && a.children.some((c) => c.geometry && c.geometry.type === 'SphereGeometry' && c.geometry.parameters.radius >= 0.075)));
   check('桜餅の足は黄色い', [sp.userData.legL, sp.userData.legR].every((l) => spColor(l, 0xffd97a)));
   check('桜餅の足元の影がある', spm.some((o) => o.material && o.material.transparent && o.material.opacity >= 0.35));
-  check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
+  check('桜餅のuserData参照がそろっている', !!(sp.userData.head && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
 }
 
 // =========================================================

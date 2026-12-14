@@ -364,8 +364,8 @@ console.log('--- S2: loadGame() の try/catch と検証 ---');
     /if \(!isValidSaveData\(data\)\) \{\s*\n\s*saveLoadFailed = true;/.test(saveSrc));
   check('loadGame() は適用全体を try/catch で囲む',
     /適用全体を try\/catch/.test(saveSrc) && /セーブデータの適用に失敗しました/.test(saveSrc));
-  check('インポートは isValidSaveData で検証する(旧来の弱いチェックは無い)',
-    /if \(!isValidSaveData\(data\)\)/.test(saveSrc)
+  check('インポートは hasSaveDataShape で検証する(旧来の弱いチェックは無い)',
+    /if \(!hasSaveDataShape\(data\)\)/.test(saveSrc)
     && !/!data\.trainer && !data\.party && !data\.coins/.test(saveSrc));
 }
 

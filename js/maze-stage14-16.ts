@@ -42,7 +42,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   14: {
     no: 14, villageSeed: 1400100, floorSeed: 1400200, bossSeed: 1400300,
     bossName: 'キーンとひめ',
-    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
+    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム', '期限切れ缶づめ兵', 'カビみかん砲手', '期限切れおべんとう兵'],
     fog: 0xbcd6ea, fogNear: 9, fogFar: 32, bg: 0x9ec0dc, hemi: 0.95, sun: 0.55,
     hemiSky: 0xe8f4ff, hemiGround: 0x8fb2cc, sunColor: 0xf2f8ff,
     villageWall: 0x9fc2d8, villageFloor: 0xdbe9f3,
@@ -60,7 +60,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   15: {
     no: 15, villageSeed: 1500100, floorSeed: 1500200, bossSeed: 1500300,
     bossName: '高野豆腐将軍',
-    mobNames: ['干し柿ゴーレム', 'するめん'],
+    mobNames: ['干し柿ゴーレム', 'するめん', '期限切れ卵兵', 'カビハム見張り', 'プレッツェルの騎士'],
     fog: 0xe6c48a, fogNear: 9, fogFar: 32, bg: 0xd9b072, hemi: 0.95, sun: 0.7,
     villageWall: 0xc79a5a, villageFloor: 0xe3c58e,
     wall: 0xc79a5a, floor: 0xe3c58e, bossWall: 0xa87a3e, bossFloor: 0xcfa96a,
@@ -77,7 +77,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   16: {
     no: 16, villageSeed: 1600100, floorSeed: 1600200, bossSeed: 1600300,
     bossName: '龍のひげ飴の精',
-    mobNames: ['杏仁豆腐の精', '小籠包ボム'],
+    mobNames: ['杏仁豆腐の精', '小籠包ボム', 'キャンディツイスト', 'カビもち甲板員'],
     // 2026/12/05 底上げ: 床色が暗く実効の暗さが最暗級だったため、谷の色味はそのままに
     // 光だけ引き上げた(hemi 0.72→0.8 / sun 0.4→0.44、合計 1.12→1.24)。
     fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.8, sun: 0.44,

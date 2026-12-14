@@ -1403,7 +1403,7 @@ const EVOLVE_LEVEL       = 30; // モンスターしんかレベル(仲間のみ
 // 既存セーブで既に進化済みの仲間は、fighter.evolved を維持してその姿を表示する。
 const EVOLUTION_ALLOWED_NAMES = new Set([
   'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
-  'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
+  'えびフライ兵士', 'ぎょうざ忍者', 'ニワトリ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
 /**
@@ -1620,11 +1620,11 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
   // 2026/12/11 変更(キャラ強さ調整): すばやさダウンを併せ、静かな大祈り(長期・強力)と差別化。
   'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.25, poisonTurns: 3, poisonPct: 0.06, desc: '75%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。どくにすることもできる' },
-  'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.22, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。22%の確率で おこらせることもある' },
+  'ニワトリ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.22, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。22%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
   // 2026/09/15 修正: 「回復もちを増やしたい」との要望で攻撃役(全体攻撃)→回復役に変更。
-  // バターのやわらかいイメージを活かし、全体こうげきの数はたこやき/からあげ番長で
+  // バターのやわらかいイメージを活かし、全体こうげきの数はたこやき/ニワトリ番長で
   // まだ確保できているため、こちらを支援側へ回す。
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+ぼうぎょアップ小で単体回復系と差別化。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.4, defBuffMult: 0.85, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、2ターン守る' },
@@ -1698,7 +1698,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.35, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.12, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員のこうげきりょくと会心率を4ターン大アップ' },
   '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.7, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: '70%の確率で てき全員のこうげきりょくを 4ターン大ダウン' },
-  '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
+  '骨付きニワトリ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
   '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
   // 2026/12/11 変更(キャラ強さ調整): ため攻撃に差し替え(1ターンためて×2.8)。
   '大食いくいしんぼうバゲット': { role: 'attack', name: 'ため込みクープスマッシュ', chargeMult: 2.8, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '1ターンためて、単体に 超ド級の粉砕こうげき' },
@@ -2484,7 +2484,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
   'ハンバーグ小僧':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'ぎょうざ忍者':           { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'からあげ番長':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
+  'ニワトリ番長':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間(揚げ物は少し足が早い)
   'うでぐるぐるソーセージ': { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS },     // 元: 1日/3日(加工肉なので長持ち)
   'しゃぶしゃぶゆらり':     { deadlineType: 'use', bestBeforeMs: 15 * MINUTE_MS, useByMs: 35 * MINUTE_MS },  // 元: 6時間/14時間(薄切り生肉、全モンスター中もっとも足が早い)
   '溶岩ステーキ王':         { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },      // 元: 7日/21日(ボス格、厚切りでよく焼けているぶん長持ち)
@@ -3849,7 +3849,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // カビ系は従来どおり捕獲不可で、捕獲経路には影響しない)。
   9: [14, 21, 56, 57, 58],
   // ステージ10(試練の祭壇): 試練ステージの顔ぶれから、祭壇の守り手らしい戦士系を
-  // 集めた(まぐろ一太刀・えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧・からあげ番長)。
+  // 集めた(まぐろ一太刀・えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧・ニワトリ番長)。
   // プール中央値は HP112(×1.5で168)でステージ7帯と同水準、平均は HP113.6/攻撃20.4。
   10: [20, 21, 25, 24, 26],
   // 2026/12/05 追加(敵カーブ調整): ステージ11はプール未登録で、増援が共通フォールバック

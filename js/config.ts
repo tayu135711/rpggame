@@ -2245,9 +2245,11 @@ function getSkillProcEntries(
   // 2026/12/11 追加(キャラ強さ調整): ぼうぎょ/すばやさダウンも同じ主効果の判定
   if (skill.bindTarget || typeof skill.atkDebuffMult === 'number' || typeof skill.defDebuffMult === 'number' || typeof skill.spdDebuffMult === 'number') {
     const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
+    // 2026/12/14 修正(リリース前点検): 主効果(足止め・能力ダウン)も
+    // ステージ12以降のボスには効かないため、状態異常と同じく注記する
     entries.push({
       kind: 'main',
-      label: rate >= 1 ? '必中' : `${skillProcPct(rate)}%`,
+      label: rate >= 1 ? '必中（終盤ボス無効）' : `${skillProcPct(rate)}%（終盤ボス無効）`,
       pct: rate >= 1 ? null : skillProcPct(rate),
       perTarget: mainPerTarget,
     });
@@ -2296,7 +2298,7 @@ function getSkillProcEntries(
 }
 
 function formatSkillProcEntry(entry: SkillProcEntry): string {
-  if (entry.kind === 'main' && entry.pct === null) return '【必中】';
+  if (entry.kind === 'main' && entry.pct === null) return `【${entry.label}】`;
   if (entry.perTarget) {
     // 主効果は【対象ごとに 85%】、状態異常などは効果名を先に【どく 対象ごとに 40%】
     if (entry.kind === 'main') return `【対象ごとに ${entry.label}】`;
@@ -2327,14 +2329,14 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
   if (effect && debuffEffects.includes(effect)) {
     entries.push({
       kind: 'main',
-      label: `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%`,
+      label: effect === 'dispel' ? `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%` : `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%（終盤ボス無効）`,
       pct: skillProcPct(ULTIMATE_DEBUFF_CHANCE),
       perTarget: true,
     });
   } else if (effect === 'bind') {
     entries.push({
       kind: 'bind',
-      label: `拘束 ${skillProcPct(ULTIMATE_BIND_CHANCE)}%`,
+      label: `拘束 ${skillProcPct(ULTIMATE_BIND_CHANCE)}%（終盤ボス無効）`,
       pct: skillProcPct(ULTIMATE_BIND_CHANCE),
       perTarget: false,
     });
@@ -2344,7 +2346,7 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
       : (typeof typeRef.sleepChance === 'number') ? typeRef.sleepChance : 0.28;
     entries.push({
       kind: 'sleep',
-      label: `ねむり ${skillProcPct(rate)}%`,
+      label: `ねむり ${skillProcPct(rate)}%（終盤ボス無効）`,
       pct: skillProcPct(rate),
       perTarget: true,
     });
@@ -2366,7 +2368,7 @@ function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefi
   if (typeof confuseRate === 'number' && confuseRate > 0) {
     entries.push({
       kind: 'confuse',
-      label: `こんらん ${skillProcPct(confuseRate)}%`,
+      label: `こんらん ${skillProcPct(confuseRate)}%（終盤ボス無効）`,
       pct: skillProcPct(confuseRate),
       perTarget: true,
     });

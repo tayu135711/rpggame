@@ -6207,7 +6207,7 @@ function playGoldenChestShowcase(chest: any): void {
     const gc = document.createElement('canvas');
     gc.width = 128; gc.height = 128;
     const gctx = gc.getContext('2d');
-    if (gctx) {
+    if (gctx && typeof gctx.createRadialGradient === 'function') {
       const grad = gctx.createRadialGradient(64, 64, 4, 64, 64, 64);
       grad.addColorStop(0, 'rgba(255,236,170,0.95)');
       grad.addColorStop(0.45, 'rgba(255,205,90,0.45)');
@@ -11521,7 +11521,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     ? { outlineColor: 0x2d2030, accentColor: guardAccent, accentIntensity: 0.48 }
     : { outlineColor: 0x2d2030 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
-  applyFieldLimbPolicy(mesh, type.name);
+  // 表示名(もち兵隊など)で判定すると丸い種に手足が付くため、元の種名で判定する
+  applyFieldLimbPolicy(mesh, baseType.name);
   const standGuard = !!opts.standGuard;
   // 2026/12/09 変更: 守りボス(衛兵隊長など)はボス級の大きさへ正規化する。
   // 通常の敵は今まで通り 1.3 のまま(大きさは変えない)。

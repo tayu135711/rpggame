@@ -2,7 +2,7 @@
  * test/test_weather_time.js — 天気と時間帯(大) (2026/12/03 zip dk 追加)
  * 1) ゲーム内時計: Asia/Tokyo の時刻から 朝(5-10)・昼(10-18)・夜(18-5) を決める。
  * 2) 天気: 日付のハッシュで決める(1日中同じ)。雨20%・くもり30%・晴れ50%。
- * 3) 雰囲気: 夜は暗くなるが下限あり(hemi 0.4・sun 0.2)。雨・くもりでも少し暗くなる。
+ * 3) 雰囲気: 夜は暗くなるが下限あり(hemi 0.52・sun 0.3)。雨・くもりでも少し暗くなる。
  * 4) 天気の効果: 晴れ=移動1.05倍、くもり=移動0.95倍・敵の視界0.8倍、雨=移動0.9倍・視界0.9倍・釣りがしやすい。
  * 5) 夜だけの内容: 闇属性の敵が出やすい、夜の釣り場(レアな魚が出やすい)、夜の宝箱(ふつうの宝箱。2026/12/06 格下げ)、ホタル+街灯。
  * 6) 時刻の統一: 島の発見物も Asia/Tokyo に統一。
@@ -221,18 +221,18 @@ check('雰囲気: 昼・晴れ は元と変わらない', (() => {
   const t = wcall(`computeAtmosphereTarget(${baseExpr}, 'sunny', 12)`);
   return approx(t.hemi, 0.67) && approx(t.sun, 0.55) && t.fog === 0x8fd0e8 && t.nightFactor === 0;
 })());
-check('雰囲気: 夜 は hemi×0.6・sun×0.55', (() => {
+check('雰囲気: 夜 は hemi×0.68・sun×0.64(夕方の暗さ緩和)', (() => {
   const t = wcall(`computeAtmosphereTarget(${baseExpr}, 'sunny', 22)`);
-  return approx(t.hemi, 0.67 * 0.6) && approx(t.sun, 0.55 * 0.55) && t.nightFactor === 1;
+  return approx(t.hemi, 0.52) && approx(t.sun, 0.55 * 0.64) && t.nightFactor === 1; // hemiは下限0.52
 })());
 check('雰囲気: 夜 は霧の色が紺色に寄る', (() => {
   const t = wcall(`computeAtmosphereTarget(${baseExpr}, 'sunny', 22)`);
   return t.fog !== 0x8fd0e8 && t.bg !== 0x8fd0e8;
 })());
-check('雰囲気: 暗いステージでも下限がある(hemi 0.4・sun 0.2)', (() => {
+check('雰囲気: 暗いステージでも下限がある(hemi 0.52・sun 0.3)', (() => {
   const dark = `{ hemi: 0.5, sun: 0.3, hemiSky: 0xffffff, hemiGround: 0x556b2f, sunColor: 0xfff6e0, fog: 0x8fd0e8, fogNear: 30, fogFar: 70, bg: 0x8fd0e8 }`;
   const t = wcall(`computeAtmosphereTarget(${dark}, 'sunny', 22)`);
-  return t.hemi === 0.4 && t.sun === 0.2;
+  return t.hemi === 0.52 && t.sun === 0.3;
 })());
 check('雰囲気: 雨の日 は昼でも暗くなる', (() => {
   const t = wcall(`computeAtmosphereTarget(${baseExpr}, 'rainy', 12)`);
@@ -264,7 +264,7 @@ check('レアな魚: 雨の夜 は 4倍', wcall(`getFishingRareWeightMult(new Da
 console.log('-- フィールドの雰囲気の適用 --');
 setClock(22, 'sunny');
 wcall('applyFieldAtmosphere()');
-check('フィールド: 夜 は hemi・sun が暗くなる', approx(ctx.window.hemi.intensity, 0.67 * 0.6) && approx(ctx.window.sun.intensity, 0.55 * 0.55));
+check('フィールド: 夜 は hemi・sun が暗くなる', approx(ctx.window.hemi.intensity, 0.52) && approx(ctx.window.sun.intensity, 0.55 * 0.64));
 check('フィールド: 夜 は霧の色が変わる', ctx.window.scene.fog.color.getHex() !== 0x8fd0e8);
 check('フィールド: 同じキーでは2回目は変わらない', (() => {
   ctx.window.hemi.intensity = 9;
@@ -277,21 +277,21 @@ check('フィールド: シーンが切り替わると元を取り直す', (() =
   ctx.window.sun.intensity = 0.48;
   ctx.window.scene.fog.color.setHex(0x1a1a2e);
   wcall('applyFieldAtmosphere()');
-  return approx(ctx.window.hemi.intensity, 0.9 * 0.6) && approx(ctx.window.sun.intensity, 0.48 * 0.55);
+  return approx(ctx.window.hemi.intensity, 0.9 * 0.68) && approx(ctx.window.sun.intensity, 0.48 * 0.64);
 })());
-check('フィールド: 下限を下回らない(元の hemi 0.5 → 0.4)', (() => {
+check('フィールド: 下限を下回らない(元の hemi 0.5 → 0.52)', (() => {
   ctx.mazeSceneGeneration = 3;
   ctx.window.hemi.intensity = 0.5;
   ctx.window.sun.intensity = 0.3;
   wcall('applyFieldAtmosphere()');
-  return ctx.window.hemi.intensity === 0.4 && ctx.window.sun.intensity === 0.2;
+  return ctx.window.hemi.intensity === 0.52 && ctx.window.sun.intensity === 0.3;
 })());
 check('フィールド: 元を捨てると次は今の値から取り直す', (() => {
   wcall('invalidateFieldAtmosphereBase()');
   ctx.window.hemi.intensity = 0.67;
   ctx.window.sun.intensity = 0.55;
   wcall('applyFieldAtmosphere()');
-  return approx(ctx.window.hemi.intensity, 0.67 * 0.6);
+  return approx(ctx.window.hemi.intensity, 0.52);
 })());
 check('夜の明かり: PointLight が夜だけ明るくなる', (() => {
   const light = { isPointLight: true, intensity: 1, userData: {} };
@@ -359,7 +359,7 @@ check('街灯: 当たり判定にも登録しない', ctx.islandObstacles.length
 check('街灯: 2回目も増えない', (() => { wcall('mountIslandStreetlights()'); return ctx.islandObstacles.length === 0; })());
 setClock(22, 'sunny');
 wcall('applyIslandAtmosphere()');
-check('島: 夜 は hemi・sun が暗くなる', approx(ctx.islandHemi.intensity, 0.67 * 0.6) && approx(ctx.islandSun.intensity, 0.55 * 0.55));
+check('島: 夜 は hemi・sun が暗くなる', approx(ctx.islandHemi.intensity, 0.52) && approx(ctx.islandSun.intensity, 0.55 * 0.64));
 check('街灯: 夜の更新でも落ちない(玉は無い)', wcall('islandStreetlightGlows.length') === 0);
 setClock(12, 'sunny');
 wcall('applyIslandAtmosphere()');
@@ -384,7 +384,7 @@ check('島: タイトルを閉じると実時刻の雰囲気に戻る', (() => {
   ctx.titleScreenOpen = false;
   setClock(22, 'sunny');
   wcall('applyIslandAtmosphere()');
-  return approx(ctx.islandHemi.intensity, 0.67 * 0.6) && approx(ctx.islandSun.intensity, 0.55 * 0.55);
+  return approx(ctx.islandHemi.intensity, 0.52) && approx(ctx.islandSun.intensity, 0.55 * 0.64);
 })());
 wcall('mountIslandFireflies()');
 check('ホタル: 24匹いる', wcall('islandFireflies.geometry.getAttribute(\'position\').array.length') === 24 * 3);

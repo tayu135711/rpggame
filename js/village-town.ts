@@ -782,7 +782,7 @@ function vtGroundTexture(ground: number, half: number, shape: VillageShape): any
   ctx.fillStyle = vtHexCss(ground, 1);
   ctx.fillRect(0, 0, S, S);
   // 柔らかいまだら: 中心から薄れる円形グラデーションを重ねる(境目が出ない)
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; typeof ctx.createRadialGradient === 'function' && i < 120; i++) {
     const x = (Math.random() * 2 - 1) * (half + 3);
     const z = (Math.random() * 2 - 1) * (half + 3);
     const r = (0.9 + Math.random() * 2.6) * sc;
@@ -825,11 +825,15 @@ function vtGroundTexture(ground: number, half: number, shape: VillageShape): any
   softRect(-(half - 2), 8.2, half - 2, 10.2);            // 小道(東西・民家の前)
   // 広場: 円の縁をグラデーションで薄れさせ、輪は柔らかく描く
   const plazaR = shape === 'round' ? 5.2 : 4.6;
-  const pg = ctx.createRadialGradient(px(0), pz(0), 0, px(0), pz(0), (plazaR + 1.0) * sc);
-  pg.addColorStop(0, vtHexCss(0xcdb894, 1));
-  pg.addColorStop(plazaR / (plazaR + 1.0), vtHexCss(0xcdb894, 1));
-  pg.addColorStop(1, vtHexCss(0xcdb894, 0));
-  ctx.fillStyle = pg;
+  if (typeof ctx.createRadialGradient === 'function') {
+    const pg = ctx.createRadialGradient(px(0), pz(0), 0, px(0), pz(0), (plazaR + 1.0) * sc);
+    pg.addColorStop(0, vtHexCss(0xcdb894, 1));
+    pg.addColorStop(plazaR / (plazaR + 1.0), vtHexCss(0xcdb894, 1));
+    pg.addColorStop(1, vtHexCss(0xcdb894, 0));
+    ctx.fillStyle = pg;
+  } else {
+    ctx.fillStyle = vtHexCss(0xcdb894, 1);
+  }
   ctx.beginPath();
   ctx.arc(px(0), pz(0), (plazaR + 1.0) * sc, 0, Math.PI * 2);
   ctx.fill();

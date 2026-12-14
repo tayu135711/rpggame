@@ -613,10 +613,18 @@ function populateBattleArenaMidground(stageNo: number): void {
     const obj = buildArenaMidgroundElement(kind, colors, random);
     if (!obj) continue;
     // x は -3.1〜3.1 に均等に広げ、z は -4.9〜-6.9 に置く(敵の後列が -3.8 まで下がったので奥へずらした)
-    const x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
-    const z = -4.9 - random() * 2.0;
+    let x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
+    let z = -4.9 - random() * 2.0;
+    let scaleMul = 1;
+    if (stageNo === 16) {
+      // 2026/12/14 実機指摘「龍の戦闘が岩などで見えない」: 大きな龍の
+      // 後ろ中央に岩が重ならないよう、左右へ逃がして奥へ下げ、小さくする。
+      x = (i === 0 ? -3.9 : i === count - 1 ? 3.9 : (x < 0 ? -2.6 : 2.6));
+      z = -6.4 - random() * 1.2;
+      scaleMul = 0.72;
+    }
     obj.position.set(x, 0, z);
-    const s = (BATTLE_ARENA_MIDGROUND_SCALE[kind] || 1) * (0.9 + random() * 0.2);
+    const s = (BATTLE_ARENA_MIDGROUND_SCALE[kind] || 1) * (0.9 + random() * 0.2) * scaleMul;
     obj.scale.set(s, s, s);
     obj.rotation.y = random() * Math.PI * 2;
     obj.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; }); // 中景も影を落とさず軽量に
@@ -719,6 +727,7 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 焼肉ステージの個性として残す。キャラ側の光量は他ステージ並みだった)。
   7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#5f1e0c', hemiIntensity: 0.74, sunColor: '#ff9a5a', sunIntensity: 0.58/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
   8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/ }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
+  9:  { skyTop: '#8a7ab8', skyHorizon: '#3a2a5e', groundInner: '#9a8ab8', groundOuter: '#4a3a6e', hemiSky: '#d8ccf2', hemiGround: '#4a3a66', hemiIntensity: 0.74, sunColor: '#ffe8c8', sunIntensity: 0.5 }, // カニロードの城: 紫紺の空と石畳風の地面(既定の灰色に落とさない)
   10: { skyTop: '#c7f2df', skyHorizon: '#397d72', groundInner: '#d9ead0', groundOuter: '#436d65', hemiSky: '#e2fff0', hemiGround: '#47776b', hemiIntensity: 0.76, sunColor: '#fff1b8', sunIntensity: 0.5 }, // 証の祭壇: 青磁色の空と翡翠の床
   // 2026/12/05 底上げ: 指標が 0.04 と全ステージ中最暗で、フィールド側(合計1.38に引き上げ済み)と
   // 落差が大きすぎた。漆黒の空と groundOpacity 0.15(闇の地面)は深淵の個性として残し、
@@ -860,7 +869,7 @@ function buildBattleGroundTexture(stageNo: number): any {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
   grad.addColorStop(0, theme.groundInner);
   grad.addColorStop(1, theme.groundOuter);
@@ -934,7 +943,7 @@ function spawnBattleBgWisps(): void {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return;
   const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
   grad.addColorStop(0, 'rgba(210,255,200,0.95)');
   grad.addColorStop(0.4, 'rgba(140,220,150,0.55)');
@@ -1046,7 +1055,7 @@ function buildBattleBgHazePlane(themeColorHex: number): any {
   const canvas = document.createElement('canvas');
   canvas.width = 128; canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(64, 96, 4, 64, 96, 96);
   grad.addColorStop(0, 'rgba(255,255,255,0.22)');
   grad.addColorStop(0.55, 'rgba(255,255,255,0.08)');
@@ -2070,7 +2079,7 @@ function weaponKindForName(name: string): string | null {
 //   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|飴の大龍|ストーンゴーレム|もち兵隊/.test(n)) return 'none';
   if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
@@ -2098,7 +2107,8 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
     const needsLegL = !m.userData.legL;
     const needsLegR = !m.userData.legR;
     // 2026/12/02 追加: 分別ルールで手足なしのキャラは何も付けない。
-    const policy = limbPolicyFor(opts.name || '');
+    const policy = (m.userData.heroForm === 'slime' || m.userData.heroForm === 'golem' || m.userData.heroForm === 'ghost')
+      ? 'none' : limbPolicyFor(opts.name || '');
     m.userData.limbPolicy = policy;
     if (policy === 'none') return;
     // 2026/12/02 修正: 以前は腕が2本ともあるとここで return して足が付かなかった。

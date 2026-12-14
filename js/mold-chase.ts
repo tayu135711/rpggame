@@ -283,9 +283,13 @@ function runMoldChase(onDone: (r: MoldChaseResult) => void): void {
       } else {
         g.save();
         g.shadowColor = '#7dff4f'; g.shadowBlur = 18 * S;
-        const gr = g.createRadialGradient(it.x, it.y, it.r * 0.1, it.x, it.y, it.r * 1.2);
-        gr.addColorStop(0, '#d6ff7a'); gr.addColorStop(0.6, '#3fae2a'); gr.addColorStop(1, '#1d4d17');
-        g.fillStyle = gr;
+        if (typeof g.createRadialGradient === 'function') {
+          const gr = g.createRadialGradient(it.x, it.y, it.r * 0.1, it.x, it.y, it.r * 1.2);
+          gr.addColorStop(0, '#d6ff7a'); gr.addColorStop(0.6, '#3fae2a'); gr.addColorStop(1, '#1d4d17');
+          g.fillStyle = gr;
+        } else {
+          g.fillStyle = '#3fae2a';
+        }
         drawSpike(it.x, it.y, it.r, it.rot); g.fill();
         g.fillStyle = 'rgba(20,0,30,.65)';
         g.beginPath(); g.arc(it.x - it.r * 0.25, it.y - it.r * 0.1, it.r * 0.15, 0, 6.283);
@@ -312,7 +316,7 @@ function runMoldChase(onDone: (r: MoldChaseResult) => void): void {
     g.restore();
 
     // カビのにじみ(当たるほど画面のふちが緑になる)
-    if (mold > 0) {
+    if (mold > 0 && typeof g.createRadialGradient === 'function') {
       const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
       vg.addColorStop(0, 'rgba(60,255,60,0)'); vg.addColorStop(1, `rgba(90,255,60,${0.1 + mold * 0.45})`);
       g.fillStyle = vg; g.fillRect(0, 0, W, H);

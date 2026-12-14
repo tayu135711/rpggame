@@ -663,6 +663,9 @@ function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: b
       critBaseRate: critBuff + mealCrit,
       critCapRate: undefined,
       statusHitGate: !(inCoop && skill.role === 'attack'),
+      // 2026/12/14 修正(最後の全点検): 協力のボス状態異常判定はこんらん・どく・やけどだけ。
+      // おこり・にらみは付与されないため、確率表示にも出さない(表示と判定を一致させる)
+      excludeAngerGlare: inCoop,
     })
     : '';
 }
@@ -3943,6 +3946,9 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await wait(500);
+  // 2026/12/14 修正(最後の全点検): 顔カットを終了しないと、次の行動が
+  // 通常攻撃・コマンド選択のとき最大約8.5秒顔アップのまま進んでいた
+  if (typeof window.cineEnd === 'function') window.cineEnd();
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -3988,6 +3994,7 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   // 2026/12/08 追加(音): ふっかつのくすりはステータス治療の音を重ねる (効果音ラボ)
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.cure === 'function') window.SFX.cure();
   await wait(600);
+  if (typeof window.cineEnd === 'function') window.cineEnd();
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -4025,6 +4032,9 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
   else if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await wait(500);
+  // 2026/12/14 修正(最後の全点検): 顔カットを終了しないと、次の行動が
+  // 通常攻撃・コマンド選択のとき最大約8.5秒顔アップのまま進んでいた
+  if (typeof window.cineEnd === 'function') window.cineEnd();
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }

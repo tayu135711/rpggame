@@ -608,6 +608,8 @@ console.log('--- 17) トレーナー ---');
     && spm.filter((o) => o.userData && o.userData.isSakuramochiSpecular).length === 1
     && spm.filter((o) => o.userData && o.userData.isSakuramochiSpecular).every((o) => o.position.x < 0 && o.position.y > 1.1)
     && !!(sp.userData.head.geometry.attributes.color));
+  // 本線では一体型ボディへ顔が沈む対策として旧headGroupの独立回転を廃止した。
+  // 新デザインのheadGroupは顔パーツ群で、顔は体表面へ引き出し済み(下の0.39チェック)
   check('桜餅の体は頭と胴がひと続きの回転体', sp.userData.head.geometry.type === 'LatheGeometry'
     && sp.userData.headGroup.position.y >= 0.7);
   check('桜餅の目は離れて低めに大きく、まつ毛がある', spm.filter((o) => spColor(o, 0x2a1a2a) && approx(Math.abs(o.position.x), 0.19, 0.01) && approx(o.position.y, 0.2, 0.01) && o.geometry.parameters && o.geometry.parameters.radius >= 0.09).length >= 2
@@ -924,7 +926,7 @@ console.log('--- 17) トレーナー ---');
       && veins.length >= 30
       && veins.every((o) => o.parent === sp.userData.leafVeinGroup));
   })());
-  check('桜餅のuserData参照がそろっている', !!(sp.userData.headGroup && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
+  check('桜餅のuserData参照がそろっている', !!(sp.userData.head && sp.userData.headGroup && sp.userData.armL && sp.userData.armR && sp.userData.legL && sp.userData.legR && typeof sp.userData.setBlink === 'function'));
   check('桜餅の巾着は1.3倍で腰の横に付いている', !!(sp.userData.pochette
     && approx(sp.userData.pochette.scale.x, 1.3, 0.001)
     && sp.userData.pochette.position.x > 0.4 && sp.userData.pochette.position.y > 0.25));
@@ -1173,14 +1175,14 @@ console.log('--- 38) 高野豆腐 ---');
 }
 
 // =========================================================
-// 40) からあげ番長 / 43) ソーセージ / 44) しゃぶしゃぶ / 45) クロワッサン
+// 40) ニワトリ番長 / 43) ソーセージ / 44) しゃぶしゃぶ / 45) クロワッサン
 // =========================================================
-console.log('--- 40) からあげ番長 ---');
+console.log('--- 40) ニワトリ番長 ---');
 {
   const g = ctx.buildKaraageBoss();
   const ms = meshes(g);
   const collar = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'width'), 0.32, 0.005) && approx(geoParam(o, 'height'), 0.08, 0.005) && approx(o.position.y, 0.72));
-  check('からあげ番長の襟が本体に載っている', collar.length === 1);
+  check('ニワトリ番長の襟が本体に載っている', collar.length === 1);
   const topBumps = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.78) && approx(o.scale.x, 0.07, 0.005));
   check('スカルプトの衣の盛り上がりが3個あり、本体の上面に載っている', topBumps.length === 3);
   const sEyes = ms.filter((o) => isWhite(o) && approx(o.position.y, 0.54) && approx(Math.abs(o.position.x), 0.14));

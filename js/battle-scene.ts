@@ -2059,7 +2059,7 @@ function weaponKindForName(name: string): string | null {
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
   if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
-  if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
+  if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
 }

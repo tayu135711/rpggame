@@ -342,7 +342,7 @@ function setupStage13Floor1() {
 
     // 2026/12/14 変更(敵プール組み替え): 焼きいも屋台の焼きもの・あん組へ組み替えた
     // (config.ts の STAGE_MOB_TYPE_IDX[13] と一致させること)。
-    const pool = stage13EnemyIndices(['あんぱん地蔵', 'くるくるクロワッサン', 'ハンバーグ小僧', 'からあげ番長', 'ぎょうざ忍者']);
+    const pool = stage13EnemyIndices(['あんぱん地蔵', 'くるくるクロワッサン', 'ハンバーグ小僧', 'ニワトリ番長', 'ぎょうざ忍者']);
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
     // 敵8体(総数は現行維持)。台帳から確保して宝箱・かけら等と重ねない。
     for (let spawned = 0; spawned < 8 && pool.length; spawned++) {

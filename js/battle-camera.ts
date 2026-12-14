@@ -1124,16 +1124,22 @@ function cineCut(kind: string, opts: any = {}): void {
     const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
     const cy = box.min.y + h * 0.55;
     let dist = Math.max(2.3, h * 1.8, w * 1.6);
+    // 2026/12/14 修正(実機指摘対応): 飴の大龍のような巨大な対象(高さ3以上/幅4以上)は、
+    // 「味方の列より前」という制約で距離が0.9まで潰れ、カメラが龍の体の中・岩の前に
+    // 張り付いて何が起きているか見えなかった。巨大な対象だけは制約を外し、
+    // 味方の列の後ろ上から全体が入る距離まで引く(味方は画面下の前景になる)。
+    const hugeTarget = h >= 3 || w >= 4;
+    if (hugeTarget) dist = Math.min(dist, Math.max(5.5, w * 1.15));
     // 味方の列より前(敵側)にカメラを置く。列の中に入ると、手前の味方の体が敵を隠してしまう。
     // 技を出した本人が踏み込んでいても列の位置は変わらないので、本人の「元の位置(baseZ)」を基準にする
     let limitZ: number | undefined;
-    if (opts.caster) {
+    if (opts.caster && !hugeTarget) {
       const homeZ = (opts.caster.userData && typeof opts.caster.userData.baseZ === 'number') ? opts.caster.userData.baseZ : opts.caster.position.z;
       limitZ = homeZ - 0.55;
       dist = Math.max(0.9, Math.min(dist, limitZ - box.max.z));
     }
     minLookDist = cineMinLookDistance('impact', h, w, dist);
-    const lowY = cy - (profile.impactLow ? 0.28 : -0.2) * h;
+    const lowY = hugeTarget ? cy + h * 0.18 : cy - (profile.impactLow ? 0.28 : -0.2) * h;
     fromPos = new THREE.Vector3(cx + profile.impactSide * w, lowY, box.max.z + dist);
     toPos = new THREE.Vector3(cx + profile.impactSide * w * 0.45, lowY + (profile.impactLow ? 0.06 : -0.06) * h, box.max.z + dist * 0.82);
     fromLook = new THREE.Vector3(cx, cy, cz); toLook = fromLook.clone();

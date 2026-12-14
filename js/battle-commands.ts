@@ -545,7 +545,7 @@ function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): Ski
   if (isCapturedBoss) {
     return scaled({
       role: 'attack',
-      name: (fighter.typeRef!.moveName as string) || `${fighter.name}の とくぎ`,
+      name: ((fighter.typeRef as any).ultimateName as string) || (fighter.typeRef!.moveName as string) || `${fighter.name}の とくぎ`,
       // 2026/10/08 変更: 味方になった後の説明が野生時と違う技(allyUltimateDesc)はそちらを優先する
       desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき 全員に、野生時と おなじ 必殺の 全体こうげき！`,
       aoe: true, // 2026/10/08 追加: 説明は「てき ぜんいん」なのに、パネルの対象ラベルが「敵1体」になっていた

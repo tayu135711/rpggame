@@ -2,7 +2,7 @@
   裏ボス「ストーンゴーレム」(Stone Golem GLB、2026/12/13) の回帰テスト
   - マロンライダー撃破→金の宝箱と赤いゲートが同時(ゴゴゴ出現演出・推奨レベル99を赤く警告)
   - 先読みが間に合わない・失敗したときは手組みモデル(戦闘中に差し替えない)
-  - 捕獲不可で図鑑の分母(65種)とセーブ互換を壊さない
+  - 2026/12/14 仲間化: 初回捕獲不可・再戦で捕獲可、図鑑の分母は71種
   - クレジット表記(ゲーム内・README・LICENSES.md、CC BY 4.0)
   - GLB本体はプリキャッシュに入れない(実行時キャッシュ)
   実行方法: node test/test_stone_golem.js
@@ -58,10 +58,10 @@ if (fs.existsSync(glbPath)) {
   check('GLB埋め込みクレジットがCC BY 4.0', /vinish\.dev/.test(gltf.asset.copyright || '') && /CC BY 4\.0/.test(gltf.asset.copyright || ''));
 }
 
-// --- 2. 種族データ(強さ・捕獲不可・図鑑分母) ---
+// --- 2. 種族データ(強さ・捕獲・図鑑分母) ---
 const golemLine = enemyTypes.split('\n').find((l) => l.includes("name: 'ストーンゴーレム'")) || '';
 check('ENEMY_TYPESにストーンゴーレムがある', !!golemLine);
-check('捕獲不可(図鑑65種の分母を壊さない)', /uncatchable: true/.test(enemyTypes.slice(enemyTypes.indexOf("name: 'ストーンゴーレム'"), enemyTypes.indexOf("name: 'ストーンゴーレム'") + 400)));
+check('捕獲可能(2026/12/14 仲間化。初回ロックは test_hidden_boss_companions で固定)', !/uncatchable: true/.test(enemyTypes.slice(enemyTypes.indexOf("name: 'ストーンゴーレム'"), enemyTypes.indexOf("name: 'ストーンゴーレム'") + 400)));
 const baseHp = Number((golemLine.match(/baseHp: (\d+)/) || [])[1]);
 const atk = Number((golemLine.match(/atk: (\d+)/) || [])[1]);
 // spawnBoss倍率: HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50

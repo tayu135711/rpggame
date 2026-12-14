@@ -211,7 +211,7 @@ const ev = (code) => window.eval(code);
   })(), JSON.stringify(ev('getFighterSkillInfo(box[box.length - 1])')));
   check('菌王の第2のとくぎも解決できる', !!ev('getFighterSecondSkillInfo(box[box.length - 1])'));
 
-  // 全83種が仲間として生成でき、とくぎが解決できる
+  // 全87種が仲間として生成でき、とくぎが解決できる
   let allOk = true; let badIdx = -1;
   for (let i = 0; i < ev('ENEMY_TYPES.length'); i++) {
     const f = hub.buildPresentFighter(ev(`ENEMY_TYPES[${i}]`), 20);
@@ -220,7 +220,7 @@ const ev = (code) => window.eval(code);
     const skill = ev('getFighterSkillInfo(window.__testFighter)');
     if (!f || !(f.maxHp > 0) || !(f.atk > 0) || !skill || !skill.name) { allOk = false; badIdx = i; break; }
   }
-  check('全83種が仲間として生成でき、とくぎが解決できる', allOk, `badIdx=${badIdx}`);
+  check('全87種が仲間として生成でき、とくぎが解決できる', allOk, `badIdx=${badIdx}`);
 
   // ---- セーブ失敗時は全部戻る ----
   const coinsBeforeFail = ev('coins');

@@ -2,7 +2,7 @@
  * test_stage_mob_pools.js — ステージ9・10の敵割り当て固定 (2026/12/10 追加)
  *
  * 目的: STAGE_MOB_TYPE_IDX のステージ9・10がステージ8のパン系のままだった問題を
- * 直し、変更後の割り当て・強さ帯・捕獲可能な全65種の入手経路・図鑑の出現ステージと
+ * 直し、変更後の割り当て・強さ帯・捕獲可能な全71種の入手経路・図鑑の出現ステージと
  * 推奨Lv表示が真実を語ることを固定する。
  *
  * 実行: node test/test_stage_mob_pools.js
@@ -86,8 +86,8 @@ check(JSON.stringify(POOLS[9]) === JSON.stringify([14, 21, 56, 57, 58]),
   `ステージ9のプールは [14,21,56,57,58] (${POOLS[9].map(nameOf).join('・')})`);
 check(JSON.stringify(POOLS[10]) === JSON.stringify([20, 21, 25, 24, 26]),
   `ステージ10のプールは [20,21,25,24,26] (${POOLS[10].map(nameOf).join('・')})`);
-check(JSON.stringify(POOLS[8]) === JSON.stringify([30, 31, 32, 33, 34]),
-  'ステージ8のプールは従来どおりパン系 [30,31,32,33,34]');
+check(JSON.stringify(POOLS[8]) === JSON.stringify([30, 31, 32, 33, 34, 85]),
+  'ステージ8のプールはパン系 [30,31,32,33,34] + バタークロワッサンぼうや(85)');
 const BREAD = [30, 31, 32, 33, 34, 35];
 check(!POOLS[9].some((i) => BREAD.includes(i)) && !POOLS[10].some((i) => BREAD.includes(i)),
   'ステージ9・10にパン系(30〜35)が残っていない');
@@ -113,13 +113,15 @@ check(scaledMedianHp(10) === 168 && scaledMedianHp(10) >= scaledMedianHp(8) * 0.
 check(avgAtk(9) >= 19 && avgAtk(10) >= 20,
   `平均攻撃力はステージ9=${avgAtk(9).toFixed(1)} / ステージ10=${avgAtk(10).toFixed(1)} で前後ステージの帯に収まる`);
 
-console.log('=== 捕獲可能な全65種の入手経路 ===');
+console.log('=== 捕獲可能な全71種の入手経路 ===');
 const capturable = ENEMY_TYPES.map((t, i) => ({ ...t, idx: i })).filter((t) => !t.uncatchable);
-check(capturable.length === 65, `捕獲可能な種は65種 (実際 ${capturable.length})`);
+check(capturable.length === 71, `捕獲可能な種は71種 (実際 ${capturable.length})`);
 const sources = new Set();
 for (const pool of Object.values(POOLS)) for (const i of pool) sources.add(i);
 for (const i of Object.values(CFG.STAGE_BOSS_TYPE_IDX)) sources.add(i);
 for (const i of Object.keys(CFG.MONSTER_HOME_STAGE_EXTRA)) sources.add(Number(i));
+// 裏ボス龍(81)・ゴーレム(82)は赤いゲートの先で再戦捕獲(2026/12/14 仲間化)
+sources.add(81); sources.add(82);
 const noSource = capturable.filter((t) => !sources.has(t.idx));
 check(noSource.length === 0,
   `捕獲可能種は全て出現表にある${noSource.length ? ' (不足: ' + noSource.map((t) => t.name).join(',') + ')' : ''}`);

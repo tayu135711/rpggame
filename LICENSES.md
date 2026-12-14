@@ -55,9 +55,12 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 ### Mint 食品モデル4点（3Dキャラクターモデル）
 
 - 作者：Mint
-- 素材：Hard Boiled Egg Half（期限切れ卵兵）、Cheesecake Slice
-  （バースデーケーキ王）、Butter Croissant（くるくるクロワッサン）、
-  Avocado Half（マスクメロン将軍）。配置は `images/models/mint/`
+- 素材：Hard Boiled Egg Half（期限切れ卵兵・ゆでたまごぼうや）、
+  Cheesecake Slice（バースデーケーキ王・チーズケーキの精）、
+  Butter Croissant（くるくるクロワッサン・バタークロワッサンぼうや）、
+  Avocado Half（マスクメロン将軍・アボカドの精）。
+  配置は `images/models/mint/`（2026-12-14に新種4体を追加。
+  素材自体は同じ4点で、新種は飾りで差別化）
 - ライセンス：CC0 1.0 Universal（Public Domain Dedication）
 - 入手元URL：https://mint.gg/free-3d-models/category/food
 - 確認日：2026-12-13（Mintの食品カテゴリページで、4点の掲載と

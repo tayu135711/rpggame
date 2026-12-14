@@ -152,7 +152,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   102: {
     no: 102, villageSeed: 0, floorSeed: 1020200, bossSeed: 1020300,
     bossName: 'たな卸し大佐',
-    mobNames: ['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵'],
+    mobNames: ['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵', 'ゆでたまごぼうや'], // 2026/12/14: Mint新種
     fog: 0x2a2f36, fogNear: 8, fogFar: 28, bg: 0x1a1e24, hemi: 0.8, sun: 0.45,
     villageWall: 0x5a6470, villageFloor: 0x2e3238,
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
@@ -171,7 +171,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     // 2026/12/04 専用化: ステージ8の将軍の流用をやめ、専用ボス「ねむたげフランスパン元帥」に。
     // 雑魚も専用2種(シュークリームぼうず・キャンディツイスト)を中心に、市場の常連パン2種を混ぜる。
     bossName: 'ねむたげフランスパン元帥',
-    mobNames: ['シュークリームぼうず', 'キャンディツイスト', 'くるくるクロワッサン', 'メロンパンぼうや'],
+    mobNames: ['シュークリームぼうず', 'キャンディツイスト', 'くるくるクロワッサン', 'メロンパンぼうや', 'チーズケーキの精'], // 2026/12/14: Mint新種
     fog: 0xf1d6a8, fogNear: 8, fogFar: 30, bg: 0xd79a61, hemi: 0.95, sun: 0.65,
     villageWall: 0xc47a42, villageFloor: 0xf1d09b,
     wall: 0xb8693d, floor: 0xf0c47a, bossWall: 0x8f4d31, bossFloor: 0xe3a15e,

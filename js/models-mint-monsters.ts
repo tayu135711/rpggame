@@ -3,8 +3,10 @@
    仲間・敵モデル 2026/12/13 追加
 
    方針:
-   ・新規種は足さない。既存キャラの見た目だけを置き換えるので、
-     図鑑65種・種族ID・数値・出現・捕獲・進化条件・既存セーブは不変。
+   ・既存キャラの見た目置換に加え、2026/12/14にMint素材4点の新種
+     (ゆでたまごぼうや・チーズケーキの精・バタークロワッサンぼうや・
+     アボカドの精)を追加した。新種は飾りで既存キャラと差別化する。
+     図鑑は65種→71種(龍・ゴーレム・Mint4種の仲間化)。
    ・素材は骨もアニメーションも無い静止モデルなので、目・口・頬を
      こちらで付けてモンスターらしくする。手足は付けない。
    ・モデル生成は同期のまま。読み込み済みなら素材モデル、
@@ -35,11 +37,16 @@ const MINT_MONSTER_DEFS: Record<string, MintMonsterDef> = {
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形は同じ素材にオーラを足して差別化する */
-const MINT_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
+const MINT_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: string; variant?: string }> = {
   '期限切れ卵兵': { build: 'egg' },
   'バースデーケーキ王': { build: 'cheesecake', evolvedBuild: 'cheesecake' },
   'くるくるクロワッサン': { build: 'croissant', evolvedBuild: 'croissant' },
   'マスクメロン将軍': { build: 'avocado', evolvedBuild: 'avocado' },
+  // 2026/12/14 追加: Mint素材4点の新種。variant:'new' で飾りを変えて差別化する
+  'ゆでたまごぼうや': { build: 'egg', variant: 'new' },
+  'チーズケーキの精': { build: 'cheesecake', variant: 'new' },
+  'バタークロワッサンぼうや': { build: 'croissant', variant: 'new' },
+  'アボカドの精': { build: 'avocado', variant: 'new' },
 };
 
 const mintMonsterAssets: Record<string, { scene: any; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
@@ -120,7 +127,7 @@ function makeMintCheek(r: number): any {
  * (高さ=def.height、足元 y=0、正面 +z、中心 x/z=0)のモデル座標。
  * 手足は付けない。
  */
-function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number): any[] {
+function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number, variant?: string): any[] {
   const eyes: any[] = [];
   const put = (obj: any, x: number, y: number, z: number) => { obj.position.set(x, y, z); g.add(obj); return obj; };
   if (key === 'egg') {
@@ -140,6 +147,17 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
       put(makeMintCheek(0.07), side * w * 0.33, h * 0.42, d * 0.52);
     });
     put(makeMintMouth(0.09, 0x7a3b2e), 0, h * 0.44, d * 0.56);
+    if (variant === 'new') {
+      // チーズケーキの精: 王冠ではなくいちごを頭にのせる(ケーキ王と差別化)
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xe84a5f, roughness: 0.45 }));
+      berry.scale.set(1, 1.15, 1);
+      berry.position.set(0, h * 1.04, -d * 0.05);
+      berry.userData.skipCharacterPolish = true;
+      berry.userData.mintProp = 'strawberry';
+      g.add(berry);
+      return eyes;
+    }
     const crown = new THREE.Group();
     const gold = new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.35, metalness: 0.55 });
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.23, 0.13, 20, 1, true), gold);
@@ -170,6 +188,23 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
     });
     put(makeMintMouth(0.095, 0xffe9c9), 0, h * 0.34, d * 0.56);
   }
+  if (variant === 'new' && key !== 'cheesecake') {
+    // 新種の目印: 頭の飾り(ゆでたまご=星、クロワッサン=バター、アボカド=葉っぱ)
+    const prop = key === 'egg'
+      ? new THREE.Mesh(new THREE.OctahedronGeometry(0.11),
+          new THREE.MeshStandardMaterial({ color: 0xffd85a, roughness: 0.3, metalness: 0.4, flatShading: true }))
+      : key === 'croissant'
+        ? new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.22),
+            new THREE.MeshStandardMaterial({ color: 0xffe28a, roughness: 0.5, flatShading: true }))
+        : new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0x3f8f3a, roughness: 0.6, flatShading: true }));
+    if (key === 'avocado') prop.scale.set(1.4, 0.45, 0.8);
+    prop.position.set(0, h * 1.03, 0);
+    prop.rotation.z = 0.25;
+    prop.userData.skipCharacterPolish = true;
+    prop.userData.mintProp = key === 'egg' ? 'star' : key === 'croissant' ? 'butter' : 'leaf';
+    g.add(prop);
+  }
   return eyes;
 }
 
@@ -177,7 +212,7 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
  * 素材モデルを作る。使えないときは null(= 従来の手組みモデルを使う)。
  * 高さは素材ごとの目標値にそろえ、足元を y=0 に置く。正面は +z(手組みと同じ)。
  */
-function buildMintMonsterModel(key: string): any | null {
+function buildMintMonsterModel(key: string, variant?: string): any | null {
   const def = MINT_MONSTER_DEFS[key];
   if (!def) return null;
   const slot = mintMonsterAssets[key];
@@ -217,7 +252,7 @@ function buildMintMonsterModel(key: string): any | null {
   g.add(inner);
   g.userData.isMintMonster = true;
   g.userData.mintMonsterKey = key;
-  const eyes = addMintMonsterFace(g, key, w, h, d);
+  const eyes = addMintMonsterFace(g, key, w, h, d, variant);
   g.userData.mintEyes = eyes;
   g.userData.setBlink = (blink: boolean) => {
     eyes.forEach((eye: any) => { eye.scale.y = blink ? 0.12 : 1; });
@@ -249,8 +284,9 @@ function installMintMonsterModels(): void {
     if (swap.build && typeof t.build === 'function' && !t.build.__mintMonster) {
       const original = t.build;
       const key = swap.build;
+      const variant = swap.variant;
       const wrapped = function (this: any, ...args: any[]) {
-        return buildMintMonsterModel(key) || original.apply(this, args);
+        return buildMintMonsterModel(key, variant) || original.apply(this, args);
       };
       (wrapped as any).__mintMonster = key;
       t.build = wrapped;

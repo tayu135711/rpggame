@@ -761,20 +761,9 @@ window.registerIslandDynamicObstacle?.('island-fountain', islandFountain.positio
  */
 let phaseCLandmarksBuilt = false;
 function buildPhaseCLandmarksIfNeeded(radius: number): void {
+  // 2026/12/14 撤去(ユーザー決定): ありがとう広場はなくした
   if (phaseCLandmarksBuilt || radius < ISLAND_RADIUS_PHASE_C) return;
   phaseCLandmarksBuilt = true;
-
-  const plazaRad = 0;
-  const plaza = buildGratitudePlaza();
-  plaza.position.set(Math.sin(plazaRad) * 12.6, 0, Math.cos(plazaRad) * 12.6);
-  islandScene.add(plaza);
-  // 2026/12/11 追加: 台座の段差(0.12)を足元に反映し、看板の柱ととうろうには当たるようにする
-  if (typeof (window as any).markIslandPlazaBuilt === 'function') (window as any).markIslandPlazaBuilt();
-  if (typeof window.registerIslandDynamicObstacle === 'function') {
-    window.registerIslandDynamicObstacle('island-plaza-sign', plaza.position.x, plaza.position.z, 0.3);
-    window.registerIslandDynamicObstacle('island-plaza-lantern-l', plaza.position.x - 1.15, plaza.position.z + 0.45, 0.3);
-    window.registerIslandDynamicObstacle('island-plaza-lantern-r', plaza.position.x + 1.15, plaza.position.z + 0.45, 0.3);
-  }
 }
 
 /**

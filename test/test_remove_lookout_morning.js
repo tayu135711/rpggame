@@ -49,8 +49,8 @@ check('家具コンプリート判定は定義から数える(撤去分で到達
 check('あそびかた等にみはらし台の表示が無い', !indexHtml.includes('みはらし台') && !indexHtml.includes('見晴らし台'));
 
 /* ---- 固定のみはらし台と案内 ---- */
-check('フェーズCのランドマークは感謝の広場だけになる',
-  scene.includes('function buildPhaseCLandmarksIfNeeded') && scene.includes('buildGratitudePlaza()')
+check('フェーズCのランドマークは撤去済み(感謝の広場も2026/12/14に撤去)',
+  scene.includes('function buildPhaseCLandmarksIfNeeded') && !scene.includes('buildGratitudePlaza()')
   && !scene.includes('buildLookoutPlatform()'));
 check('島を見わたす案内は撤去され、店を知らせる光の柱は残る',
   !discovery.includes('function openLookoutSurvey') && !discovery.includes('島を見わたす')

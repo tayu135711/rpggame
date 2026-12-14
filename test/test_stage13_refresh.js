@@ -218,5 +218,29 @@ check('記憶の扉: 開くときに扉板を親グループから外す(scene.r
 check('記憶の扉: 金箱を二重に出さない',
   stage13Src.includes('alreadySpawned'));
 
+// かけら配置: 距離帯の中に隣接セルしか無くても、帯を広げて分離距離を守る
+// (最終点検実測: かけら2つが (1,0)・(2,0) と隣り合っていた)
+{
+  const stage13PickFragmentCell = loadActualFunction('js/maze-stage13.ts', 'stage13PickFragmentCell', {
+    Math: mathWithRandom(mulberry32(7)),
+  }).invoke;
+  const claimed = new Set(['0,3']);
+  const fakeLedger = {
+    rows: 1, cols: 7,
+    walkable: () => true,
+    isClaimed: (r, c) => claimed.has(`${r},${c}`),
+    isDeadEnd: () => false,
+    offPath: [[1, 1, 1, 1, 1, 1, 1]],
+    dist: [[2, 3, 4, 5, 6, 7, 8]],
+    ratio: (r, c) => c / 6,
+    claimsList: () => [{ r: 0, c: 3, owner: 'secret', priority: 60 }],
+    claim: (r, c) => { claimed.add(`${r},${c}`); return true; },
+    pick: () => null,
+  };
+  const spot = stage13PickFragmentCell(fakeLedger, 0.4, 0.68);
+  check('かけら配置: 帯を広げてでも既存かけらと隣り合わない',
+    !!spot && Math.abs(spot.c - 3) >= 2, JSON.stringify(spot));
+}
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

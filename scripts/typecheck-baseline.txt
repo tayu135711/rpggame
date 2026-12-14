@@ -56,10 +56,7 @@ js/event-stage.ts|TS18048|'info' is possibly 'undefined'.
 js/island-life.ts|TS2532|Object is possibly 'undefined'.
 js/island-shop.ts|TS2345|Argument of type '{ id: number; name: string; part: EquipPartKey; rarity: Rarity; hpBonus: number; atkBonus: number; specialEffect: string | undefined; skillChangeKey: string | undefined; equippedTo: null; } | { ...; }' is not assignable to parameter of type '{ skillChangeKey?: string | undefined; } | null | undefined'.
 js/island-shop.ts|TS2532|Object is possibly 'undefined'.
-js/island-stage.ts|TS2322|Type 'string | undefined' is not assignable to type 'string'.
 js/login-bonus.ts|TS2322|Type 'string | undefined' is not assignable to type 'string'.
-js/maze-generate.ts|TS18047|'stageNo' is possibly 'null'.
-js/maze-generate.ts|TS18047|'stageNo' is possibly 'null'.
 js/maze-generate.ts|TS18048|'e' is possibly 'undefined'.
 js/maze-generate.ts|TS18048|'e' is possibly 'undefined'.
 js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.

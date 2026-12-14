@@ -609,8 +609,31 @@ const cineRay = new THREE.Ray();
 const cineHit = new THREE.Vector3();
 const cineDir = new THREE.Vector3();
 
+/**
+ * 中景プロップ(岩・鳥居・柱など)の箱を集める。
+ * 2026/12/14 追加(実機指摘対応): 列カットのカメラが敵の列より奥(中景の帯)へ
+ * 入り、岩が画面いっぱいに映ることがあった。背の高い中景だけを遮蔽物として
+ * 扱い、カメラがその中・手前すれすれに入らないようにする。
+ */
+function cineCollectMidgroundBoxes(): any[] {
+  const boxes: any[] = [];
+  const group = (window as any).battleBgGroup;
+  if (!group || !Array.isArray(group.children)) return boxes;
+  group.children.forEach((child: any) => {
+    if (!child || child.visible === false) return;
+    if (typeof child.updateMatrixWorld === 'function') child.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(child);
+    if (b.isEmpty()) return;
+    const h = b.max.y - b.min.y;
+    const cz = (b.min.z + b.max.z) / 2;
+    if (h < 0.8 || cz > -3.9) return; // 背の低い飾り・手前の小物は遮蔽物にしない
+    boxes.push(b);
+  });
+  return boxes;
+}
+
 /** カメラの邪魔になりうるモデルの箱(味方・敵のうち、映したいもの以外) */
-function cineCollectOccluders(exclude: any[], lookAt: any): any[] {
+function cineCollectOccluders(exclude: any[], lookAt: any, enemyAndPropsOnly = false): any[] {
   const boxes: any[] = [];
   const push = (arr: any) => {
     if (!Array.isArray(arr)) return;
@@ -624,8 +647,13 @@ function cineCollectOccluders(exclude: any[], lookAt: any): any[] {
       boxes.push(b);
     });
   };
-  push(window.allyModels);
+  if (!enemyAndPropsOnly) push(window.allyModels);
   push(window.enemyBattleModels);
+  cineCollectMidgroundBoxes().forEach((b: any) => {
+    const shrunk = b.clone();
+    shrunk.expandByScalar(-0.05);
+    if (!shrunk.containsPoint(lookAt)) boxes.push(shrunk);
+  });
   return boxes;
 }
 
@@ -651,6 +679,8 @@ function cineCollectAvoidBoxes(excludeModels: any[]): any[] {
   };
   push(window.allyModels);
   push(window.enemyBattleModels);
+  // 中景プロップ(岩など)の中も通らない
+  cineCollectMidgroundBoxes().forEach((b: any) => boxes.push(b));
   return boxes;
 }
 
@@ -741,22 +771,34 @@ function cineCountBlockers(pos: any, look: any, boxes: any[]): number {
  * ショットの始点・終点が隠れるなら、回り込み・寄り・上げを試して隠れにくい位置に置き直す。
  * 隠れないなら何も変えない。見つからなければ元のまま。
  */
-function cineAvoidOcclusion(fromPos: any, toPos: any, look: any, exclude: any[]): { from: any; to: any; moved: boolean } {
+function cineAvoidOcclusion(fromPos: any, toPos: any, look: any, exclude: any[], extraLooks: any[] = []): { from: any; to: any; moved: boolean } {
   const boxes = cineCollectOccluders(exclude, look);
-  if (!boxes.length) return { from: fromPos, to: toPos, moved: false };
-  const score = (f: any, t: any) => cineCountBlockers(f, look, boxes) + cineCountBlockers(t, look, boxes);
+  // 各人の体の見え方は、敵と中景プロップでだけ判定する。味方同士は列に並んで
+  // いるため、横カットで味方を避けようと回り込むと敵の背中側へ回ってしまう。
+  const enemyBoxes = cineCollectOccluders(exclude, look, true);
+  if (!boxes.length && !enemyBoxes.length) return { from: fromPos, to: toPos, moved: false };
+  // 2026/12/14 修正(実機指摘対応): 注視点(列の中央)だけを見ていたため、中央が
+  // 敵と敵のすき間から見えていれば「隠れていない」と判定し、端の味方が敵の
+  // 背中に隠れたままになっていた。映したい各人の位置もあわせて見る。
+  const looks = [{ pos: look, weight: 1, boxes }, ...extraLooks.filter(Boolean).map((l: any) => (
+    l && l.pos ? { ...l, boxes: enemyBoxes } : { pos: l, weight: 0.8, boxes: enemyBoxes }
+  ))];
+  const score = (f: any, t: any) => looks.reduce((sum: number, l: any) => {
+    return sum + l.weight * (cineCountBlockers(f, l.pos, l.boxes) + cineCountBlockers(t, l.pos, l.boxes));
+  }, 0);
   const base = score(fromPos, toPos);
   if (base === 0) return { from: fromPos, to: toPos, moved: false };
   let bestTotal = base;
   let best: { from: any; to: any } | null = null;
   const angles = [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.25, -1.25];
   [1, 0.75, 0.55].forEach((pull) => {
-    [0, 0.7].forEach((lift) => {
+    [0, 0.7, 1.3].forEach((lift) => {
       (pull === 1 && lift === 0 ? angles : [0, ...angles]).forEach((a) => {
         const c = Math.cos(a), s = Math.sin(a);
         const xf = (p: any) => {
           const dx = (p.x - look.x) * pull, dz = (p.z - look.z) * pull;
-          return new THREE.Vector3(look.x + dx * c - dz * s, p.y + lift, look.z + dx * s + dz * c);
+          // 回り込み先も中景(岩など)の帯へは入らない
+          return new THREE.Vector3(look.x + dx * c - dz * s, p.y + lift, Math.max(-3.95, look.z + dx * s + dz * c));
         };
         const f = xf(fromPos), t = xf(toPos);
         if (Math.hypot(f.x - look.x, f.z - look.z) < 1.0) return; // 寄りすぎない
@@ -959,7 +1001,7 @@ function cineComputePose(now: number): void {
  *  'face'   … 技を出す人の顔のアップ(正面から)。opts.caster=モデル, opts.facing=-1(味方・既定)/+1(敵)
  *  'side'   … 技を出す人と相手を横から映す。opts.caster, opts.target
  *  'impact' … 着弾。opts.targets=相手のモデル(複数なら列全体を映す)。会心などで opts.power を上げると強く
- *  'row'    … 味方全員を正面から映す(敵の全体攻撃用)。opts.targets=味方のモデル。opts.soft=true で回復・補助用(衝撃なし)
+ *  'row'    … 味方の列を斜め上から映す(敵の全体攻撃・回復・補助用)。opts.targets=味方のモデル。opts.soft=true で回復・補助用(衝撃なし)
  * opts.name=キャラ名(見せ方を決める), opts.motion=技の種類, opts.element=属性, opts.dur=ショットの長さ(ms)
  */
 /**
@@ -1017,6 +1059,9 @@ function cineCut(kind: string, opts: any = {}): void {
       const clearance = Math.max(0.6, frontOffset * 0.25);
       dist = Math.max(dist, (frontOffset + clearance) / 0.78);
     }
+    // 2026/12/14 修正(実機指摘対応): 大きな味方の顔アップでカメラが敵の列の
+    // 中まで入り、敵に隠れることがあった。敵の列の手前で止まる距離に抑える。
+    if (facing === -1) dist = Math.min(dist, Math.max(0.9, cz + 2.55));
     const y = headY + profile.faceHeight * h;
     const x = cx + profile.faceSide * h * (facing === -1 ? 1 : -1);
     fromPos = new THREE.Vector3(x, y, cz + facing * dist);
@@ -1044,7 +1089,9 @@ function cineCut(kind: string, opts: any = {}): void {
       casterSize.z
     );
     const a0 = 0, a1 = profile.orbit * profile.sideDir;
-    const at = (a: number, y: number) => new THREE.Vector3(mx + Math.cos(a) * off * profile.sideDir, y, mz + Math.sin(a) * off);
+    // 2026/12/14 修正(実機指摘対応): 回り込みでカメラが中景(岩など)の帯へ
+    // 入らないよう、奥行きに下限を設ける。回る向きと寄る流れは変えない。
+    const at = (a: number, y: number) => new THREE.Vector3(mx + Math.cos(a) * off * profile.sideDir, y, Math.max(-3.9, mz + Math.sin(a) * off));
     fromPos = at(a0, 1.4); toPos = at(a1, 1.55);
     minLookDist = cineMinLookDistance('side', casterSize.y, casterSize.x, off);
     fromLook = new THREE.Vector3(mx, 0.75, mz); toLook = new THREE.Vector3(mx, 0.8, mz - reach * 0.1);
@@ -1099,12 +1146,22 @@ function cineCut(kind: string, opts: any = {}): void {
     opts.targets.forEach((m: any) => m && m.updateMatrixWorld(true));
     // 2026/12/09 修正: 列全体が画面に収まる距離にする(以前は近すぎて端の味方と盾で画面が埋まった)
     const dist = 2.4 + w * 0.78;
-    minLookDist = cineMinLookDistance('row', h, w, dist);
-    const y = box.min.y + h * 0.66;
-    fromPos = new THREE.Vector3(cx, y + 0.08, box.min.z - dist);
-    toPos = new THREE.Vector3(cx, y + 0.01, box.min.z - dist * 0.9);
-    fromLook = new THREE.Vector3(cx, y - 0.08, cz); toLook = fromLook.clone();
-    fromFov = 46; toFov = 41;
+    // 2026/12/14 修正(実機指摘対応): 正面から dist だけ引くと、4人列ではカメラが
+    // 敵の列より奥(中景の岩の帯)へ入り、味方が敵の背中に隠れて岩が映っていた
+    // (桜餅が3番目の編成で補助技を使うと敵に隠れる、という指摘)。斜め上から
+    // 見下ろす位置にし、奥行きは中景の手前で止める。列全体が収まるよう、
+    // 距離で稼げない分は画角を広げる(寄る流れと長さは変えない)。
+    const rowSide = profile.sideDir || 1;
+    const zDist = Math.min(3.35, dist * 0.62);
+    const xOff = rowSide * Math.min(2.4, Math.max(0.9, dist * 0.42));
+    minLookDist = cineMinLookDistance('row', h, w, Math.hypot(xOff, zDist));
+    const y = box.min.y + h * 0.66 + 1.15;
+    fromPos = new THREE.Vector3(cx + xOff, y + 0.08, box.min.z - zDist);
+    toPos = new THREE.Vector3(cx + xOff * 0.92, y + 0.01, box.min.z - zDist * 0.94);
+    fromLook = new THREE.Vector3(cx, box.min.y + h * 0.55, cz); toLook = fromLook.clone();
+    const aspect = cam.aspect > 0 ? cam.aspect : 16 / 9;
+    const fitFov = Math.min(76, Math.max(36, (2 * Math.atan(((w / 2 + 0.35) / zDist) * 1.12 / aspect)) * 180 / Math.PI));
+    fromFov = fitFov + 4; toFov = fitFov;
     dur = opts.dur || 900; lines = !opts.soft && !opts.basic; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
   } else {
     return;
@@ -1115,7 +1172,16 @@ function cineCut(kind: string, opts: any = {}): void {
     : kind === 'side' ? [opts.caster, opts.target]
     : kind === 'impact' ? [...(opts.targets || []), opts.caster]
     : [...(opts.targets || [])];
-  const avoided = cineAvoidOcclusion(fromPos, toPos, fromLook, excludes.filter(Boolean));
+  // 体の上下2点で見る(中心だけ見えていて体が半分隠れる画を避ける)
+  const bodyLooks = (m: any, weight: number) => [0.35, 1.0].map((y) => ({
+    pos: new THREE.Vector3(m.position.x, y, m.position.z), weight,
+  }));
+  const extraLooks = kind === 'row'
+    ? (opts.targets || []).filter(Boolean).flatMap((m: any) => bodyLooks(m, 0.8))
+    : (kind === 'face' || kind === 'side') && opts.caster
+      ? bodyLooks(opts.caster, 1)
+      : [];
+  const avoided = cineAvoidOcclusion(fromPos, toPos, fromLook, excludes.filter(Boolean), extraLooks);
   fromPos = avoided.from; toPos = avoided.to;
   // 遮蔽回避の置き直しでも味方の列より後ろへ出ないようにする(着弾のみ)
   if (impactMaxZ !== undefined) {

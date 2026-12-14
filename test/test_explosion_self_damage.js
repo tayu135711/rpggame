@@ -42,7 +42,7 @@ check('技定義の自傷割合が定数と一致する', (() => {
   return fire && tako && parseFloat(fire[1]) === pct && parseFloat(tako[1]) === pct;
 })());
 check('だいばくはつの説明文に自傷の量がある', /てき全員に ばくはつこうげき！ 自分も最大HPの10%のダメージを受ける/.test(configSrc));
-check('アツアツ大爆発の説明文に自傷の量がある', /てき全員に 大爆発。自分も最大HPの10%のダメージを受ける/.test(configSrc));
+check('アツアツ大爆発の説明文に自傷の量がある', /てき全員に大爆発。自分も最大HP10%のダメージ/.test(configSrc));
 check('敵の爆発系の通常攻撃名が3件登録されている',
   /EXPLOSION_ENEMY_MOVES[\s\S]{0,200}'アツアツばくはつ'[\s\S]{0,120}'だいばくはつあくび'[\s\S]{0,120}'あつあつスープばくだん'/.test(configSrc));
 check('説明文の10%と定数が一致する', (() => {

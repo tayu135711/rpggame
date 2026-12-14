@@ -4976,10 +4976,14 @@ function stage17TorchInLightRange(dx: number, dz: number): boolean {
 /** 封印の松明を1本置く。最初は消えていて、updateStage17SealingTorches が順番に灯す */
 function spawnStage17SealingTorch(x: number, z: number): void {
   const torch = buildTorch();
-  // 2026/12/14 修正(ステージ17見直し): spawnTorch と同じく当たり判定候補に
-  // 登録する。封印の松明だけ候補漏れで、柱を通り抜けられていた。
-  // 実際に付けるかは到達可能性の確認機構(scheduleSafeStagePropObstacles)が決める。
-  torch.userData.mazePropObstacleCandidate = true;
+  // 2026/12/14 修正(ステージ17見直し): 封印の松明だけ当たり判定が無く、
+  // 柱を通り抜けられていた。候補登録(scheduleSafeStagePropObstacles)では
+  // 石像や壁との細い隙間を作る候補として全て弾かれ、実ブラウザ確認でも
+  // 付かなかったため、柱の半径ぶんを直接登録する。松明は道の両脇
+  // x=±3.8・半径0.25で、真ん中の通路は十分に残る(到達BFSで確認済み)。
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+    obstacles.push({ x, z, r: 0.25 });
+  }
   if (torch.userData.flameOuter) torch.userData.flameOuter.visible = false;
   if (torch.userData.flameInner) torch.userData.flameInner.visible = false;
   if (torch.userData.light) torch.userData.light.intensity = 0;

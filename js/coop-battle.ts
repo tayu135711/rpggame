@@ -610,13 +610,17 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     if (def.gimmicks.includes('summon') && state.minions.length > 0) {
       // しもべが多いほど回復が増える(しもべを放置する正面戦法への対策)。
       // 回復率に上限を付け、人数が増えても回復が火力を上回らないようにする(2026/12/10)
-      const heal = Math.round(state.bossMaxHp * 0.01 * Math.min(2.5, Math.max(1, state.minions.length / 2)) * Math.min(1, 0.5 + 0.125 * state.fighters.length));
-      state.bossHp = Math.min(state.bossMaxHp, state.bossHp + heal);
+      const healNominal = Math.round(state.bossMaxHp * 0.01 * Math.min(2.5, Math.max(1, state.minions.length / 2)) * Math.min(1, 0.5 + 0.125 * state.fighters.length));
+      const healBefore = state.bossHp;
+      state.bossHp = Math.min(state.bossMaxHp, state.bossHp + healNominal);
+      const heal = state.bossHp - healBefore;
       events.push({ kind: 'heal', actor: state.bossName, amount: heal, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${def.minionName || 'しもべ'}の力で ${state.bossName} が ${heal} 回復した` });
     }
     if (state.shield > 0 && def.key === 'hard') {
-      const heal = Math.round(state.bossMaxHp * 0.035);
-      state.bossHp = Math.min(state.bossMaxHp, state.bossHp + heal);
+      const healNominal = Math.round(state.bossMaxHp * 0.035);
+      const healBefore = state.bossHp;
+      state.bossHp = Math.min(state.bossMaxHp, state.bossHp + healNominal);
+      const heal = state.bossHp - healBefore;
       events.push({ kind: 'heal', actor: state.bossName, amount: heal, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${state.bossName} が${def.shieldHealText || '冷気で'} ${heal} 回復した` });
     }
     if (def.key === 'hard' && state.shield <= 0 && state.shieldRegenTurns > 0) {
@@ -901,8 +905,10 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         : state.fighters.filter((x) => coopFighterActive(x));
       targets.forEach((t) => {
         if (!coopFighterActive(t)) return;
-        const amount = Math.round(t.maxHp * pct);
-        t.hp = Math.min(t.maxHp, t.hp + amount);
+        // 2026/12/14 修正(最後の全点検): 名目量ではなく実際に増えた量を表示する
+        const hpBefore = t.hp;
+        t.hp = Math.min(t.maxHp, t.hp + Math.round(t.maxHp * pct));
+        const amount = t.hp - hpBefore;
         const ti = state.fighters.indexOf(t);
         events.push({ kind: 'heal', actor: f.name, target: t.name, amount, ...actorBase, targetRef: `ally${ti}`, targetIndex: ti, text: `${t.name} のHPが ${amount} 回復した` });
       });
@@ -1115,6 +1121,9 @@ function coopSkillSnapshot(skill: any): any {
     hits: skill.hits, spdBuffMult: skill.spdBuffMult, cleanseSelf: !!skill.cleanseSelf,
     // 2026/12/11 追加(爆発の自傷): 協力でも使用者へ反動を適用するため割合を持つ。
     selfDamagePct: skill.selfDamagePct,
+    // 2026/12/14 修正(最後の全点検): 爆発モーションの印がスナップショットに無く、
+    // 協力・アリーナで爆発系とくぎの見せ方が通常モーションになっていた
+    explosion: !!skill.explosion,
     confuseChance: skill.confuseChance, confuseTurns: skill.confuseTurns,
     angerChance: skill.angerChance, angerTurns: skill.angerTurns,
     glareChance: skill.glareChance, glareTurns: skill.glareTurns,

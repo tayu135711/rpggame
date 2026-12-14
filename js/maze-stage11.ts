@@ -480,6 +480,12 @@ function setupStage11BossArena() {
     setupMazeFloor();
     setVoidAtmosphere();
     // ボスの間は探索中と違い、灯りギミックの影響を受けない固定の薄暗さにする
+    // 2026/12/14修正(最終点検): スポットライトと残り時間バッジも消す。
+    // 残っていると、止まったタイマーがボス戦中も表示され続けていた。
+    const bossVignetteEl = document.getElementById('stage11-vignette');
+    if (bossVignetteEl) bossVignetteEl.style.display = 'none';
+    const bossTimerBadgeEl = document.getElementById('stage11-timer-badge');
+    if (bossTimerBadgeEl) bossTimerBadgeEl.style.display = 'none';
     scene.fog.far = 26;
     wallMat.color.setHex(0x301c42);
     mazeFloorMat.color.setHex(0x1c1030);

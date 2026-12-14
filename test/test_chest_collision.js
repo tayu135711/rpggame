@@ -14,7 +14,8 @@ function stripTypes(file, src) {
     const r = transformSync(path.join(root, file), src);
     if (r.errors.length === 0) return r.code;
   } catch (_e) { /* rolldown なし */ }
-  return src;
+  return src
+    .replace(/:\s*(number\[\]|number|boolean|any|void|MazeChest)(?=\s*[,)=;{])/g, '');
 }
 function extractFn(src, name) {
   const start = src.search(new RegExp(`function\\s+${name}\\s*\\(`));

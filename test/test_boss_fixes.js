@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 const typesSrc = read('js/models-enemy-types.ts');
 const modelSrc = read('js/models-stage14-16.ts');
 const configSrc = read('js/config.ts');

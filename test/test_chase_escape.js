@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 const mazeGenerate = read('js/maze-generate.ts');
 const stage11 = read('js/maze-stage11.ts');
 const stage7 = read('js/maze-stage7.ts');

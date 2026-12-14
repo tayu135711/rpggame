@@ -5,10 +5,10 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const sceneSrc = fs.readFileSync(path.join(root, 'js/battle-scene.ts'), 'utf8');
-const mainSrc = fs.readFileSync(path.join(root, 'js/main.ts'), 'utf8');
-const uiSrc = fs.readFileSync(path.join(root, 'js/battle-ui.ts'), 'utf8');
-const configSrc = fs.readFileSync(path.join(root, 'js/config.ts'), 'utf8');
+const sceneSrc = fs.readFileSync(path.join(root, 'js/battle-scene.ts'), 'utf8').replace(/\r\n/g, '\n');
+const mainSrc = fs.readFileSync(path.join(root, 'js/main.ts'), 'utf8').replace(/\r\n/g, '\n');
+const uiSrc = fs.readFileSync(path.join(root, 'js/battle-ui.ts'), 'utf8').replace(/\r\n/g, '\n');
+const configSrc = fs.readFileSync(path.join(root, 'js/config.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 let pass = 0, fail = 0;
 function check(name, ok) {

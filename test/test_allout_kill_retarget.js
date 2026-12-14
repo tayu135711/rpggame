@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

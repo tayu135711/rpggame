@@ -20,8 +20,8 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const kbSrc = fs.readFileSync(path.join(root, 'js', 'knowledge.ts'), 'utf8');
-const villageSrc = fs.readFileSync(path.join(root, 'js', 'village-town.ts'), 'utf8');
+const kbSrc = fs.readFileSync(path.join(root, 'js', 'knowledge.ts'), 'utf8').replace(/\r\n/g, '\n');
+const villageSrc = fs.readFileSync(path.join(root, 'js', 'village-town.ts'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

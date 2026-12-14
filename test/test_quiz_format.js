@@ -18,13 +18,13 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const kbSrc = fs.readFileSync(path.join(root, 'js', 'knowledge.ts'), 'utf8');
-const corridorSrc = fs.readFileSync(path.join(root, 'js', 'island-corridor.ts'), 'utf8');
-const shopSrc = fs.readFileSync(path.join(root, 'js', 'island-shop.ts'), 'utf8');
-const villageSrc = fs.readFileSync(path.join(root, 'js', 'village-town.ts'), 'utf8');
-const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8');
-const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8');
-const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+const kbSrc = fs.readFileSync(path.join(root, 'js', 'knowledge.ts'), 'utf8').replace(/\r\n/g, '\n');
+const corridorSrc = fs.readFileSync(path.join(root, 'js', 'island-corridor.ts'), 'utf8').replace(/\r\n/g, '\n');
+const shopSrc = fs.readFileSync(path.join(root, 'js', 'island-shop.ts'), 'utf8').replace(/\r\n/g, '\n');
+const villageSrc = fs.readFileSync(path.join(root, 'js', 'village-town.ts'), 'utf8').replace(/\r\n/g, '\n');
+const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
+const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8').replace(/\r\n/g, '\n');
+const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8').replace(/\r\n/g, '\n');
 
 let failed = 0;
 function check(label, ok, detail) {

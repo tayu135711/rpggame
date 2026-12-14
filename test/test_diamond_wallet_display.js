@@ -62,7 +62,8 @@ sandbox.diamonds = 25;
 const okBtn = sandbox.renderPurchaseButton('b2', 20, 'ダイヤ20こで買う', 'diamonds');
 check('買えるときは不足表示なし・押せる', !okBtn.includes('不足') && !okBtn.includes('disabled') && okBtn.includes('shop-buy-btn-affordable'), okBtn);
 const coinBtn = sandbox.renderPurchaseButton('b3', 500, '500コインで買う', 'coins');
-check('コイン不足は従来どおり', coinBtn.includes('（コイン不足）'), coinBtn);
+// 2026/12/14 変更(リリース前点検): コインもダイヤと同じく不足額を出す
+check('コイン不足は不足額つき', coinBtn.includes('コイン不足') && /あと\d+コイン不足/.test(coinBtn), coinBtn);
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

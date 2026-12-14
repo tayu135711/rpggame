@@ -67,7 +67,7 @@ console.log('--- 1) タンパク質10体で挑戦権 ---');
   const proteinConst = partySrc.match(/const PROTEIN_COMPANION_NAMES[^;]+;/s);
   check('タンパク質の仲間が10体定義されている', !!proteinConst
     && ['カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
-      'ぎょうざ忍者', 'からあげ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王']
+      'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王']
       .every((n) => proteinConst[0].includes(`'${n}'`)));
   const fns = ['function getOwnedCompanionNames', 'function hasAllProteinCompanions',
     'function getMissingProteinCompanions', 'function hasMukimukimanCompanion']
@@ -85,7 +85,7 @@ console.log('--- 1) タンパク質10体で挑戦権 ---');
     return { ctx, hasAll: runJsIn(ctx, code, 'party.ts', 'hasAllProteinCompanions') };
   };
   const ten = ['カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
-    'ぎょうざ忍者', 'からあげ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王'];
+    'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王'];
   const nine = ten.slice(0, 9);
   check('10体そろえたら挑戦権が出る', mkCtx(ten).hasAll() === true);
   check('9体では挑戦権が出ない', mkCtx(nine).hasAll() === false);
@@ -195,7 +195,7 @@ console.log('--- 3) 勝利で仲間になる ---');
   const lctx = vm.createContext({
     window: {},
     caughtMonsters: new Set(['カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
-      'ぎょうざ忍者', 'からあげ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王']),
+      'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王']),
     party: [], box: [], storyFlags: {},
   });
   const lcode = proteinConst + '\n' + fns.join('\n');
@@ -326,7 +326,7 @@ console.log('--- 7) 毒の広がり(普通の技でも付与) ---');
   check('期限切れおべんとう兵「期限切れのにおい」で混乱(15%)', /'期限切れおべんとう兵'[\s\S]{0,300}confuseChance: 0\.15/.test(configSrc));
   check('たい焼き忍者は背水の一撃に差し替え済み', /'たい焼き忍者'[\s\S]{0,200}desperate: true/.test(configSrc));
   check('ハンバーグ小僧「なみだのオニオンソース」で怒り(25%)', /'ハンバーグ小僧'[\s\S]{0,300}angerChance: 0\.25/.test(configSrc));
-  check('からあげ番長「からあげ大旋回」で怒り(22%)', /'からあげ番長'[\s\S]{0,300}angerChance: 0\.22/.test(configSrc));
+  check('ニワトリ番長「からあげ大旋回」で怒り(22%)', /'ニワトリ番長'[\s\S]{0,300}angerChance: 0\.22/.test(configSrc));
   check('まぐろ一太刀「大トロいっせん」でにらみ(15%)', /'まぐろ一太刀'[\s\S]{0,300}glareChance: 0\.15/.test(configSrc));
   check('SkillDef に新しい状態異常の項目がある', configSrc.includes('confuseChance?: number') && configSrc.includes('angerChance?: number')
     && configSrc.includes('glareChance?: number') && configSrc.includes('poisonChance?: number'));

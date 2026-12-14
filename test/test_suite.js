@@ -471,7 +471,7 @@ console.log('\n--- 7. Evolution System Tests ---');
 
 const EVOLUTION_ALLOWED_NAMES = new Set([
   'チョコドロップ', 'いちごタルト姫', 'たい焼き忍者', 'カニマン', 'まぐろ一太刀',
-  'えびフライ兵士', 'ぎょうざ忍者', 'からあげ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
+  'えびフライ兵士', 'ぎょうざ忍者', 'ニワトリ番長', 'プレッツェルの騎士', 'くいしんぼうバゲット',
 ]);
 
 const EVOLVED_SKILL_PROFILES = {

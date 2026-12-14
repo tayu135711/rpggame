@@ -148,7 +148,7 @@ const recLvFn = loadActualFunction('js/config.ts', 'getRecommendedLevelForMonste
 });
 check(homeFn.invoke(30) === 8, 'くるくるクロワッサンの出現ステージは8のまま');
 check(homeFn.invoke(14) === 4 && homeFn.invoke(20) === 6 && homeFn.invoke(26) === 7,
-  '既存種の出現ステージは変わらない (カニマン=4 / まぐろ一太刀=6 / からあげ番長=7)');
+  '既存種の出現ステージは変わらない (カニマン=4 / まぐろ一太刀=6 / ニワトリ番長=7)');
 check([56, 57, 58].every((i) => homeFn.invoke(i) === 9),
   'カビ3種の出現ステージは9 (ステージ9でも出会えるため)');
 check(recLvFn.invoke(56) === 41 && recLvFn.invoke(30) === 36,

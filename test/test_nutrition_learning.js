@@ -273,7 +273,7 @@ const d = ev('getDexNutrientMemoData("羊羹将軍")');
 return d && d.nutrient === 'carb' && d.nutrientName === '炭水化物' && d.roleText.length > 0 && d.bodyRoleText.includes('エネルギー源');
 })());
 check('栄養の割り当て表は名前引きに切り出されても、食べたときの栄養は今まで通り',
-ev('getNutrientOfMonsterName("羊羹将軍")') === 'carb' && ev('getNutrientOfMonsterName("からあげ番長")') === 'protein'
+ev('getNutrientOfMonsterName("羊羹将軍")') === 'carb' && ev('getNutrientOfMonsterName("ニワトリ番長")') === 'protein'
 // ダークモンブランは dw で復元された仲間・敵のため、割り当て表に載っている(脂質)。
 // 載っていない名前は null のまま。
 && ev('getNutrientOfMonsterName("ダークモンブラン")') === 'fat'

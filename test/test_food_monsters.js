@@ -34,7 +34,7 @@ console.log('== Food_Monsters素材モデル ==');
 const expected = [
   ['毒きのこ', 'mushnub', 'mushroomKing'],
   ['カビきのこ航海士', 'mushnubEvolved', null],
-  ['からあげ番長', 'chickenBlob', 'chickenBlob'],
+  ['ニワトリ番長', 'chickenBlob', 'chickenBlob'],
   ['ギョロリ大王', 'fishBlob', 'fishBig'],
   ['するめん', 'squidle', null],
 ];

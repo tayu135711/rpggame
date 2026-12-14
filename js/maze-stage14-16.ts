@@ -2895,6 +2895,12 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   vendor.position.set(x, 0, z - 0.55);
   scene.add(vendor);
   stageDecorations.push(vendor);
+  // 2026/12/14 修正(最後の全点検): 屋台と店主を通り抜けられないようにする。
+  // カウンター(幅1.5)は左右2つの円で、店主は小さな円で塞ぐ。操作半径1.9は
+  // その外から届くため、屋台ラッシュ/買い物の開始は妨げない。
+  obstacles.push({ x: x - 0.45, z, r: 0.45 });
+  obstacles.push({ x: x + 0.45, z, r: 0.45 });
+  obstacles.push({ x, z: z - 0.55, r: 0.35 });
   // 2026/12/06 変更(曜日イベント Phase 4): 屋台はまず「屋台ラッシュ」の入口になり、
   // ラッシュが終わったあとは従来どおり買い物の屋台として開く。
   const stallInteract: LateStageInteractable = {
@@ -3282,6 +3288,7 @@ let warehouse102BellInteract: LateStageInteractable | null = null;
 
 function clearWarehouse102Belts(): void {
   warehouse102Belts = [];
+  (window as any).warehouse102BeltCellKeys = new Set<string>();
   warehouse102CargoList = [];
   warehouse102Rush = freshWarehouse102Rush();
   warehouse102SortChoiceOpen = false;
@@ -3305,15 +3312,20 @@ interface Warehouse102BeltRun { horizontal: boolean; cells: { r: number; c: numb
  * 2セル以上の区間を集め、長い順(同点なら入口から遠い順)に最大2本を選ぶ。
  * 2本目は1本目とセルが重ならないものにする。
  */
-function findWarehouse102BeltRuns(grid: any[][], cols: number, rows: number): Warehouse102BeltRun[] {
-  const segments: Warehouse102BeltRun[] = [];
+function findWarehouse102BeltRuns(
+  grid: any[][],
+  cols: number,
+  rows: number,
+  reserved: Set<string> = new Set(),
+): Warehouse102BeltRun[] {
+  const rawSegments: Warehouse102BeltRun[] = [];
   for (let r = 0; r < rows; r++) {
     let start = 0;
     for (let c = 0; c < cols; c++) {
       const open = c < cols - 1 && !!(grid[r]?.[c]?.walls) && grid[r][c].walls.E === false;
       if (!open) {
         if (c - start + 1 >= 2) {
-          segments.push({ horizontal: true, cells: Array.from({ length: c - start + 1 }, (_, i) => ({ r, c: start + i })) });
+          rawSegments.push({ horizontal: true, cells: Array.from({ length: c - start + 1 }, (_, i) => ({ r, c: start + i })) });
         }
         start = c + 1;
       }
@@ -3325,11 +3337,27 @@ function findWarehouse102BeltRuns(grid: any[][], cols: number, rows: number): Wa
       const open = r < rows - 1 && !!(grid[r]?.[c]?.walls) && grid[r][c].walls.S === false;
       if (!open) {
         if (r - start + 1 >= 2) {
-          segments.push({ horizontal: false, cells: Array.from({ length: r - start + 1 }, (_, i) => ({ r: start + i, c })) });
+          rawSegments.push({ horizontal: false, cells: Array.from({ length: r - start + 1 }, (_, i) => ({ r: start + i, c })) });
         }
         start = r + 1;
       }
     }
+  }
+  // 2026/12/14 修正(最後の全点検): 敵・仲良し・トレーナー・入口・ボス門の
+  // 予約セルを通るベルトは、そのセルで区切る。ベルトの見た目とドリフト帯が
+  // 敵の足元に重なる状態を避け、残った2セル以上の区間だけを候補にする。
+  const segments: Warehouse102BeltRun[] = [];
+  for (const run of rawSegments) {
+    let cells: { r: number; c: number }[] = [];
+    const flush = () => {
+      if (cells.length >= 2) segments.push({ horizontal: run.horizontal, cells });
+      cells = [];
+    };
+    for (const cell of run.cells) {
+      if (reserved.has(`${cell.r},${cell.c}`)) flush();
+      else cells.push(cell);
+    }
+    flush();
   }
   // 2026/12/06 変更(曜日イベント Phase 2・棚卸しラッシュ): ラッシュの会場は入口寄りに
   // 寄せる。長さが最優先なのは従来どおりだが、同程度なら入口に近いレーンを選ぶ
@@ -3728,7 +3756,7 @@ function warehouse102GateBlocked(): boolean {
 
 function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reserved: Set<string>): void {
   clearWarehouse102Belts();
-  const runs = findWarehouse102BeltRuns(grid, cols, rows);
+  const runs = findWarehouse102BeltRuns(grid, cols, rows, reserved);
   if (!runs.length) {
     // 帯にできる通路が無い地形では、ラッシュは行わず事務室へ直行できるようにする(予備)
     warehouse102Rush.state = 'done';
@@ -3736,6 +3764,7 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
     return;
   }
   const startWX = cellToWorldX(0), startWZ = cellToWorldZ(0);
+  const beltCellKeys = new Set<string>();
   runs.forEach((run) => {
     const first = run.cells[0]!;
     const last = run.cells[run.cells.length - 1]!;
@@ -3757,9 +3786,14 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
     };
     warehouse102Belts.push(belt);
     lateStageDriftZones.push({ x: belt.cx, z: belt.cz, dx: belt.dx, dz: belt.dz, halfLen: belt.halfLen, halfWid: 1.7 });
-    run.cells.forEach((cell) => reserved.add(`${cell.r},${cell.c}`));
+    run.cells.forEach((cell) => {
+      reserved.add(`${cell.r},${cell.c}`);
+      beltCellKeys.add(`${cell.r},${cell.c}`);
+    });
     buildWarehouse102BeltVisual(belt);
   });
+  // 隠し部屋はこの後に置かれるため、入口セルがベルトと重ならないよう共有する。
+  (window as any).warehouse102BeltCellKeys = beltCellKeys;
   // 開始ベルを入口のそばに置く(ラッシュはここから始める)
   const bell = buildWarehouse102BellMesh();
   bell.position.set(startWX + 1.7, 0, startWZ + 1.9);

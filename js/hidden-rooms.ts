@@ -525,6 +525,11 @@ function pickHiddenRoomEntrance(grid: any[][] | null, cols: number, rows: number
       const ledger = (typeof window !== 'undefined' && typeof (window as any).getPlacementLedger === 'function')
         ? (window as any).getPlacementLedger() : null;
       if (ledger && ledger.isClaimed(r, c)) continue;
+      // 2026/12/14 修正(最後の全点検): 102のベルトセルを隠し入口にすると、
+      // 番人の敵がベルト帯の上に立つため入口候補から外す。
+      if (stageNo === 102 && typeof window !== 'undefined'
+        && (window as any).warehouse102BeltCellKeys instanceof Set
+        && (window as any).warehouse102BeltCellKeys.has(`${r},${c}`)) continue;
       candidates.push({ r, c, dir });
     }
   }

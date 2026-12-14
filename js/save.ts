@@ -850,8 +850,12 @@ function isValidSaveData(data: any): boolean {
  */
 function isPlausibleSaveFileData(data: any): boolean {
   if (!isValidSaveData(data)) return false;
+  // 2026/12/14 追加(ファイル保存・読み込みの最終点検): コインも必須にし、
+  // stages が型違いのものも弾く(実セーブはどの版でもコインを必ず持つ)。
   return !!data.trainer && typeof data.trainer === 'object' && !Array.isArray(data.trainer)
-    && Array.isArray(data.party);
+    && Array.isArray(data.party)
+    && typeof data.coins === 'number' && Number.isFinite(data.coins)
+    && (typeof data.stages === 'undefined' || Array.isArray(data.stages));
 }
 
 /**
@@ -2037,7 +2041,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       showFutureSaveMessage();
       return;
     }
-    if (!parsed || !isValidSaveData(parsed)) {
+    if (!parsed || !isPlausibleSaveFileData(parsed)) {
       showToast('セーブを 戻せませんでした……（データの形が合わないみたい。別のバックアップファイルで試してね）');
       return;
     }
@@ -2053,6 +2057,17 @@ function restoreSaveContent(content: string, successMessage: string): void {
     localStorage.setItem(SAVE_KEY, content);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
     if (loadGame(true)) {
+      // 2026/12/14 追加(ファイル保存・読み込みの最終点検): 読み込んだ内容を
+      // そのまま同期へ渡すと、旧版ファイル(v4等)では移行前の内容が送られ、
+      // サーバーに版数ダウンとして弾かれて同期が止まり「ゲームを更新して
+      // ください」と誤案内になっていた。移行済みの状態で保存し直してから、
+      // 保存後の内容を同期へ渡す。控え(_backup)は置き換え前のセーブに戻し、
+      // 読み込み直後の安全網として残す。
+      saveGame(false);
+      if (current && currentValid) {
+        try { localStorage.setItem(`${SAVE_KEY}_backup`, current); } catch (err) { /* noop */ }
+      }
+      const replaced = localStorage.getItem(SAVE_KEY) || content;
       // 2026/12/10 追加(セーブ上書き経路の横展開点検): 意図的な置き換えで
       // メモリも置き換え済みになったため、取り込みガードの前提(古い状態の
       // 保持)が消える。クラウド側へ伝えてガードを解き、通常の同期(競合時は
@@ -2060,7 +2075,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       // とみなしてサーバーのセーブへ戻し、読み込んだ内容が黙って取り消される。
       try {
         const cs = (window as any).CloudSave;
-        if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(content);
+        if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(replaced);
       } catch (err) { /* noop */ }
       updateSaveMeta();
       showToast(successMessage);
@@ -2078,11 +2093,14 @@ function restoreSaveContent(content: string, successMessage: string): void {
     } else {
       // 2026/12/14 追加(リリース前点検): 適用に失敗したら、置き換える前の
       // 本体へ戻す(正常だった場合のみ。壊れていた本体は戻さない)。
+      // 置き換え前が無かった場合は、読み込めない内容を残さない。
       if (current && currentValid) {
         try {
           localStorage.setItem(SAVE_KEY, current);
           loadGame(true);
         } catch (err) { /* noop */ }
+      } else if (!current) {
+        try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
       }
       showToast('セーブを 戻せませんでした……（読み込みで止まったよ。ページを再読み込みしてから試してね）');
     }
@@ -2113,9 +2131,14 @@ function updateSaveMeta(): void {
 --------------------------------------------------------- */
 function exportSaveToFile(): void {
   try {
-    // 2026/12/14 修正(リリース前点検): 最新状態の保存に失敗した場合は、
-    // 保存済みの内容を書き出すことを正直に伝える(古い内容を最新と誤認させない)。
-    const savedLatest = saveGame(false); // 最新の状態をセーブ
+    // 2026/12/14 修正(ファイル保存・読み込みの最終点検): セーブを読み込んで
+    // いない状態(タイトル画面)で保存し直すと、セーブが無いときに初期状態の
+    // セーブが作られて「つづきから」が出てしまっていた。読み込み済みのとき
+    // だけ最新状態を保存し、未読み込みなら既存セーブをそのまま書き出す。
+    // 最新状態の保存に失敗した場合は、保存済みの内容を書き出すことを
+    // 正直に伝える(古い内容を最新と誤認させない)。
+    const stateLoaded = (window as any).__kuutabiSaveStateLoaded === true;
+    const savedLatest = stateLoaded ? saveGame(false) : true; // 最新の状態をセーブ
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) {
       showToast('書き出せるセーブデータがありません');
@@ -2142,9 +2165,24 @@ function exportSaveToFile(): void {
 }
 
 function importSaveFromFile(file: File): void {
+  // 2026/12/14 追加(ファイル保存・読み込みの最終点検): セーブファイルは
+  // 大きくても数MB程度。桁違いに大きいファイルは読み込む前に弾き、
+  // 画面が固まったりメモリを使い切ったりしないようにする。
+  const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+  if (file && typeof file.size === 'number' && file.size > MAX_IMPORT_FILE_BYTES) {
+    showToast('ファイルが大きすぎます。セーブファイルか確認してください');
+    return;
+  }
   // 2026/12/09 追加: ファイル選択直後から読み込み中を表示する(確認ダイアログの前で一旦消す)
   if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
   const reader = new FileReader();
+  // 2026/12/14 追加: 読めないファイルでは onload が来ないため、失敗時も
+  // 読み込み中表示を必ず消す(残ると操作を受け付けなくなる)。
+  reader.onerror = () => {
+    if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+    showToast('ファイルの読み込みに しっぱいしました');
+  };
+  reader.onabort = reader.onerror;
   reader.onload = (e) => {
     try {
       const content = e.target?.result;
@@ -2160,6 +2198,9 @@ function importSaveFromFile(file: File): void {
       }
       // 基本的な構造チェック (2026/12/03 修正(バグ修正の弾・S2): isValidSaveData で強くする。
       // 旧チェックは「trainer・party・coins・version のどれか1つ」だけで、型の違うデータも通っていた)
+      // 2026/12/14 修正: セーブでないJSON({version:7}等)でも確認画面まで進んで
+      // 今のセーブが初期状態に置き換わっていたため、主人公・パーティ・コインが
+      // そろっているものだけを受け付ける(isPlausibleSaveFileData)。
       if (!isPlausibleSaveFileData(data)) {
         showToast('セーブデータの形式が正しくありません');
         return;
@@ -2195,7 +2236,14 @@ function importSaveFromFile(file: File): void {
       if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
     }
   };
-  reader.readAsText(file);
+  try {
+    reader.readAsText(file);
+  } catch (err) {
+    // 読めないものが渡された場合はここで例外になる。表示を消して知らせる。
+    console.error('インポートエラー', err);
+    if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+    showToast('ファイルの読み込みに しっぱいしました');
+  }
 }
 
 const btnExportSave = document.getElementById('btn-export-save');

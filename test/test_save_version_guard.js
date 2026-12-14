@@ -413,7 +413,9 @@ async function run() {
     const persisted = JSON.parse(localSave());
     check('保存後のセーブにも未知項目が残る', persisted.futureFieldX && persisted.futureFieldX.note === 'keep-me' && persisted.version === 7);
     // はじめから(deleteSave)では未知項目を持ち越さない
+    // (見た目選択が終わるまでは保存が抑制されるため、選択完了を模して解除する)
     ev('deleteSave()');
+    ev('window.__kuutabiSuppressSaveUntilNewGameStarts = false');
     ev('saveGame(false)');
     await waitUntil('はじめからのセーブが書き込まれる', async () => { try { const f = JSON.parse(localSave()); return !!f && !('futureFieldX' in f); } catch (e) { return false; } });
     const fresh = JSON.parse(localSave());

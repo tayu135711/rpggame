@@ -411,6 +411,8 @@ console.log('--- F6: 破損時の復旧 ---');
   check('復元できない場合も本体は壊れたまま保持される(勝手に消さない)', localStorage3.getItem(SAVE_KEY) === '{x');
   runIn(ctx3, 'deleteSave()');
   check('deleteSave で本体・バックアップが消える', runIn(ctx3, 'hasSaveData()') === false);
+  // 見た目選択が終わるまでは保存が抑制されるため、選択完了を模して解除する
+  runIn(ctx3, 'window.__kuutabiSuppressSaveUntilNewGameStarts = false');
   check('削除後はセーブできる(新規開始が詰まらない)', runIn(ctx3, 'saveGame(false)') === true);
 }
 

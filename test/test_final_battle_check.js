@@ -22,16 +22,14 @@ function check(label, ok, detail) {
 }
 
 // 1. 飴の大龍の必殺説明のやけど確率が判定(35%)と一致
-check('龍の野生時必殺説明はやけど35%', enemyTypes.includes('2000ダメージ＋35%の確率で やけど') && !enemyTypes.includes('2000ダメージ＋50%'));
+check('龍の必殺説明は2000ダメージ＋やけど（確率はタグ表示）', enemyTypes.includes('2000ダメージ＋やけど') && !enemyTypes.includes('2000ダメージ＋50%'));
 // 2. 必殺デバフ/拘束フォールバックが確率標準B
 check('必殺デバフのフォールバックは0.35', battleUi.includes('Math.random() < 0.35'));
 check('必殺拘束のフォールバックは0.4', battleUi.includes('Math.random() < 0.4'));
 check('旧フォールバック0.5/0.6が残っていない',
   !/rollUltimateDebuff[\s\S]{0,200}Math\.random\(\) < 0\.5/.test(battleUi));
-// 3. デバフ無効の注記
-check('とくぎ主効果に終盤ボス無効の注記', config.includes('足止め') && config.includes('（終盤ボス無効）'));
-check('必殺デバフ・拘束・ねむり・こんらんに終盤ボス無効の注記',
-  (config.match(/終盤ボス無効/g) || []).length >= 6);
+// 3. デバフ無効の注記はパネルから外し、バッジとあそびかたで知らせる (技説明の短縮)
+check('確率表示に終盤ボス無効の注記はない', !config.includes('（終盤ボス無効）') && !config.includes('（ボスには半分'));
 // 4. とくぎパネルは安い方基準
 check('とくぎボタンはどれか1つ使えれば開ける', battleUi.includes('skillAffordable') && battleUi.includes('getFighterSecondSkillInfo'));
 // 5. 自動行動は「もどる」で差し戻せない

@@ -225,7 +225,7 @@ function scoreSpecies(t, coopMini) {
   assert.equal(guard1.coverTurns, 2, 'かばう: カニ衛兵隊長・壱は2ターン');
   assert.equal(guard1.coverMult, 0.7, 'かばう: かばったダメージは70%に軽減');
   assert.equal(guard1.counterTurns, 2, 'カニ衛兵隊長・壱はかばうに反撃を併せる');
-  assert.match(guard1.desc, /代わりに受け/, 'かばうの説明に代わりに受けることが書かれている');
+  assert.match(guard1.desc, /かばう/, 'かばうの説明にかばうことが書かれている');
   assert.match(guard1.desc, /反撃/, 'かばう+反撃の説明に反撃が書かれている');
 
   const kaniman = CFG.ALLY_SKILL_PROFILES['カニマン'];
@@ -243,7 +243,7 @@ function scoreSpecies(t, coopMini) {
 
   const grape = CFG.ALLY_SKILL_PROFILES['ぶどう妖精トリオ'];
   assert.equal(grape.mimic, true, 'まねる: ぶどう妖精トリオ');
-  assert.match(grape.desc, /まねて使う/, 'まねるの説明がある');
+  assert.match(grape.desc, /まねる/, 'まねるの説明がある');
   const seaSpirit = CFG.ALLY_SKILL_PROFILES['海の精霊'];
   assert.equal(seaSpirit.mimic, true, 'まねる: 海の精霊');
 

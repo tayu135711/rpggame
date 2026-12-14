@@ -1100,7 +1100,7 @@ interface Stage16SmoothPoint { x: number; z: number; band: number }
 /**
  * 線路の中心線を角丸めする (純粋関数・Chaikin法)。
  * セル中心を結ぶ折れ線のままでは、角で向きが90度いきなり変わって
- * かくかくする。角を2回切り落として曲線にすると、向きが少しずつ
+ * かくかくする。角を繰り返し切り落として曲線にすると、向きが少しずつ
  * 変わる。切り落とした区間は角のセルの内側に収まるので、壁へは
  * 食い込まない。両端(ホーム)はそのまま残す。
  */
@@ -1149,6 +1149,87 @@ function stage16SmoothSpeed(
   const next = speed + (target - speed) * (1 - Math.exp(-rate * Math.max(0, dt)));
   // 目標を大きく行き過ぎない(上限・ブレーキ目標の維持)
   return target >= speed ? Math.min(target, next) : Math.max(target, next);
+}
+
+/**
+ * カーブでの速度上限 (純粋関数)。
+ * 2026/12/14 修正(カクカク再指摘): 以前は「先の向きとの内積が
+ * 0.85未満で5.6、0.55未満で4.4」と段階で切り替わっていたため、
+ * カーブの入り口で目標速度が跳ね、速度が波打って見えた。
+ * 曲がり角度に対して連続に下げる形にする(直線では上限9.5のまま、
+ * きついカーブでは4.4まで。温度帯の上限自体は変えない)。
+ */
+function stage16CurveSpeedLimit(dot: number): number {
+  const theta = Math.acos(Math.max(-1, Math.min(1, dot)));
+  return Math.max(4.4, 9.5 - 6.5 * Math.min(1, theta / 1.1));
+}
+
+/**
+ * 分岐を曲がるときの速度上限 (純粋関数)。
+ * 分岐では辺が切り替わり、進行方向がその場で変わる。曲がる角度が
+ * 大きいほど、分岐に近づくにつれてなめらかに落とす(直進なら上限の
+ * まま)。remain は分岐までの残り距離。
+ */
+function stage16JunctionSpeedLimit(turnAngle: number, remain: number): number {
+  const angle = Math.abs(turnAngle);
+  if (angle < 0.05) return 9.5;
+  const limit = Math.max(4.2, 9.5 - 6.0 * Math.sin(Math.min(Math.PI, angle) / 2));
+  const approach = Math.max(0, Math.min(1, (12 - remain) / 8));
+  return 9.5 + (limit - 9.5) * approach;
+}
+
+/**
+ * 分岐通過時の表示位置の混ぜ具合 (純粋関数)。
+ * 分岐では線路の向きがその場で変わるため、そのままでは進行方向が
+ * 瞬時に跳ねる。分岐を過ぎてから少しの間、入ってきた向きへ進んだ
+ * 位置と新しい線路上の位置をなめらかに混ぜて、曲がりを丸める。
+ * traveled は分岐を過ぎてからの走行距離。
+ */
+function stage16TurnBlendFactor(traveled: number): number {
+  const t = Math.max(0, Math.min(1, traveled / 2.4));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * 角丸めした中心線を等間隔に取り直して、さらに平滑化する (純粋関数)。
+ * 2026/12/14 追加(カクカク再指摘): Chaikin法だけでは頂点の間隔が
+ * ばらつき、角や分岐の近くで曲がりが短い区間に集中して、進行方向が
+ * 段状に変わっていた。等間隔に取り直して前後の点と混ぜると、曲がりが
+ * 長い区間に分散する。両端はそのまま残す。
+ */
+function stage16ResampleSmoothPoints(
+  points: Stage16SmoothPoint[], spacing: number = 0.25, passes: number = 8,
+): Stage16SmoothPoint[] {
+  if (points.length < 3) return points.map(p => ({ ...p }));
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) {
+    cum.push(cum[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.z - points[i - 1]!.z));
+  }
+  const total = cum[cum.length - 1]!;
+  if (total < spacing * 2) return points.map(p => ({ ...p }));
+  const n = Math.max(2, Math.round(total / spacing));
+  let pts: Stage16SmoothPoint[] = [];
+  for (let k = 0; k <= n; k++) {
+    const d = total * k / n;
+    let i = 0;
+    while (i < cum.length - 2 && cum[i + 1]! < d) i++;
+    const seg = Math.max(0.0001, cum[i + 1]! - cum[i]!);
+    const t = (d - cum[i]!) / seg;
+    pts.push({
+      x: points[i]!.x + (points[i + 1]!.x - points[i]!.x) * t,
+      z: points[i]!.z + (points[i + 1]!.z - points[i]!.z) * t,
+      band: points[i]!.band + (points[i + 1]!.band - points[i]!.band) * t,
+    });
+  }
+  for (let pass = 0; pass < passes; pass++) {
+    const next = pts.map(p => ({ ...p }));
+    for (let i = 1; i < pts.length - 1; i++) {
+      next[i]!.x = pts[i]!.x * 0.5 + (pts[i - 1]!.x + pts[i + 1]!.x) * 0.25;
+      next[i]!.z = pts[i]!.z * 0.5 + (pts[i - 1]!.z + pts[i + 1]!.z) * 0.25;
+    }
+    pts = next;
+  }
+  return pts;
 }
 
 interface Stage16WalkZone { x: number; z: number; r: number }
@@ -1219,6 +1300,15 @@ let stage16Ride: {
   zone: Stage16Zone | null;
   jointAcc: number;
   prevKeys: Record<string, boolean>;
+  // 2026/12/14 追加(カクカク再指摘): 分岐を過ぎた直後の丸め用。
+  // 入ってきた辺と向きを覚え、仲間は前の辺の上を追い、表示位置は
+  // 入ってきた向きと新しい線路を混ぜる(進行方向の瞬時の跳ね防止)。
+  prevEdge: Stage16Edge | null;
+  prevDir: 1 | -1;
+  turnFromX: number; // 分岐ノードの位置
+  turnFromZ: number;
+  turnDirX: number; // 入ってきた向き(単位ベクトル)
+  turnDirZ: number;
 } | null = null;
 let stage16SignArrows: Array<{ mesh: any; mat: any; toNode: string; junctionId: string }> = [];
 let stage16WindPoints: any = null;
@@ -1230,21 +1320,31 @@ let stage16ThreadParticles: Array<{
 }> = [];
 let stage16ParticleTime = 0;
 
-/** 線路の上の位置を距離sから求める */
+/** 線路の上の位置を距離sから求める(向きは前後の点から取る) */
 function stage16PointAt(edge: Stage16Edge, s: number): { x: number; z: number; band: number; dx: number; dz: number } {
-  const clamped = Math.max(0, Math.min(edge.length, s));
-  let i = 0;
-  while (i < edge.cum.length - 2 && edge.cum[i + 1]! < clamped) i++;
-  const segLen = Math.max(0.0001, edge.cum[i + 1]! - edge.cum[i]!);
-  const t = (clamped - edge.cum[i]!) / segLen;
-  const p0 = edge.points[i]!, p1 = edge.points[i + 1]!;
-  const dx = (p1.x - p0.x) / segLen, dz = (p1.z - p0.z) / segLen;
-  return {
-    x: p0.x + (p1.x - p0.x) * t,
-    z: p0.z + (p1.z - p0.z) * t,
-    band: p0.band + (p1.band - p0.band) * t,
-    dx, dz,
+  const posAt = (ss: number) => {
+    const clamped = Math.max(0, Math.min(edge.length, ss));
+    let i = 0;
+    while (i < edge.cum.length - 2 && edge.cum[i + 1]! < clamped) i++;
+    const segLen = Math.max(0.0001, edge.cum[i + 1]! - edge.cum[i]!);
+    const t = (clamped - edge.cum[i]!) / segLen;
+    const p0 = edge.points[i]!, p1 = edge.points[i + 1]!;
+    return {
+      x: p0.x + (p1.x - p0.x) * t,
+      z: p0.z + (p1.z - p0.z) * t,
+      band: p0.band + (p1.band - p0.band) * t,
+    };
   };
+  const here = posAt(s);
+  // 2026/12/14 修正(カクカク再指摘): 向きをその区間の直線の向きにすると、
+  // 頂点を過ぎるたびに向きが段状に跳ねる。前後1.1ずつの点から向きを
+  // 取ると、向きが少しずつ変わる(位置そのものは線路上のまま)。
+  const back = posAt(s - 1.1);
+  const fwd = posAt(s + 1.1);
+  let dx = fwd.x - back.x, dz = fwd.z - back.z;
+  const len = Math.hypot(dx, dz);
+  if (len < 0.0001) { dx = 0; dz = 1; } else { dx /= len; dz /= len; }
+  return { ...here, dx, dz };
 }
 
 /** ノードから出る辺の一覧(行き先ノードIDつき) */
@@ -1715,14 +1815,10 @@ function stage16SetupTrolley(
     branch.path[branch.path.length - 1]!,
     i === 0 ? '枝の停留所' : `枝の停留所${i + 1}`,
     branch.junctionIndex + branch.path.length - 1));
-  const makeEdge = (
-    id: string, a: string, b: string, kind: 'main' | 'branch', cells: Stage16RouteCell[],
+  const makeEdgeFromPoints = (
+    id: string, a: string, b: string, kind: 'main' | 'branch',
+    cells: Stage16RouteCell[], points: Stage16SmoothPoint[],
   ): Stage16Edge => {
-    const rawPoints = cells.map(p => ({
-      x: cellToWorldX(p.c), z: cellToWorldZ(p.r), band: bandOf(p),
-    }));
-    // 角を丸めて、向きが少しずつ変わる曲線にする(かくかく対策)
-    const points = stage16SmoothPathPoints(rawPoints, 2);
     const cum = [0];
     for (let i = 1; i < points.length; i++) {
       cum.push(cum[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.z - points[i - 1]!.z));
@@ -1731,15 +1827,81 @@ function stage16SetupTrolley(
     stage16Edges.push(edge);
     return edge;
   };
+  // 2026/12/14 修正(カクカク再指摘): 辺ごとに平滑化すると、分岐や
+  // 停留所のセルで曲がりが短い区間に集中し、通過の瞬間に進行方向が
+  // 跳ねていた(実測で速度ベクトルが1フレームに最大7.5跳ね)。
+  // 本線全体を一度に平滑化してからノード位置で辺に分けると、曲がりが
+  // ノードの前後に分散する。支線は分岐の手前の本線セルを足して
+  // 平滑化し、分岐セルの位置から先だけを使う。
+  const smoothCurve = (rawPoints: Stage16SmoothPoint[]) =>
+    stage16ResampleSmoothPoints(stage16SmoothPathPoints(rawPoints, 4), 0.25, 8);
+  const curveCum = (curve: Stage16SmoothPoint[]) => {
+    const cum = [0];
+    for (let i = 1; i < curve.length; i++) {
+      cum.push(cum[i - 1]! + Math.hypot(curve[i]!.x - curve[i - 1]!.x, curve[i]!.z - curve[i - 1]!.z));
+    }
+    return cum;
+  };
+  const projectOnCurve = (
+    curve: Stage16SmoothPoint[], cum: number[], pt: { x: number; z: number },
+  ): number => {
+    let best = 0, bestD = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < curve.length - 1; i++) {
+      const a = curve[i]!, b = curve[i + 1]!;
+      const vx = b.x - a.x, vz = b.z - a.z;
+      const len2 = vx * vx + vz * vz || 0.000001;
+      const t = Math.max(0, Math.min(1, ((pt.x - a.x) * vx + (pt.z - a.z) * vz) / len2));
+      const d = Math.hypot(pt.x - (a.x + vx * t), pt.z - (a.z + vz * t));
+      if (d < bestD) { bestD = d; best = cum[i]! + Math.sqrt(len2) * t; }
+    }
+    return best;
+  };
+  const sliceCurve = (
+    curve: Stage16SmoothPoint[], cum: number[], s0: number, s1: number,
+  ): Stage16SmoothPoint[] => {
+    const at = (ss: number): Stage16SmoothPoint => {
+      const clamped = Math.max(0, Math.min(cum[cum.length - 1]!, ss));
+      let i = 0;
+      while (i < cum.length - 2 && cum[i + 1]! < clamped) i++;
+      const seg = Math.max(0.0001, cum[i + 1]! - cum[i]!);
+      const t = (clamped - cum[i]!) / seg;
+      return {
+        x: curve[i]!.x + (curve[i + 1]!.x - curve[i]!.x) * t,
+        z: curve[i]!.z + (curve[i + 1]!.z - curve[i]!.z) * t,
+        band: curve[i]!.band + (curve[i + 1]!.band - curve[i]!.band) * t,
+      };
+    };
+    const pts: Stage16SmoothPoint[] = [at(s0)];
+    for (let i = 0; i < curve.length; i++) {
+      if (cum[i]! > s0 + 0.01 && cum[i]! < s1 - 0.01) pts.push({ ...curve[i]! });
+    }
+    pts.push(at(s1));
+    return pts;
+  };
+  const rawMain = route.mainPath.map(p => ({
+    x: cellToWorldX(p.c), z: cellToWorldZ(p.r), band: bandOf(p),
+  }));
+  const mainCurve = smoothCurve(rawMain);
+  const mainCum = curveCum(mainCurve);
+  const nodeArc = mainSpecs.map(spec => projectOnCurve(mainCurve, mainCum, rawMain[spec.index]!));
   for (let i = 0; i < mainSpecs.length - 1; i++) {
     const a = mainSpecs[i]!, b = mainSpecs[i + 1]!;
-    makeEdge(`main-${a.id}-${b.id}`, a.id, b.id, 'main',
-      route.mainPath.slice(a.index, b.index + 1));
+    makeEdgeFromPoints(`main-${a.id}-${b.id}`, a.id, b.id, 'main',
+      route.mainPath.slice(a.index, b.index + 1),
+      sliceCurve(mainCurve, mainCum, nodeArc[i]!, nodeArc[i + 1]!));
   }
   route.branches.forEach((branch, i) => {
     const junctionId = i === 0 ? 'junction' : `junction${i + 1}`;
     const branchId = i === 0 ? 'branch' : `branch${i + 1}`;
-    makeEdge(i === 0 ? 'branch' : `branch${i + 1}`, junctionId, branchId, 'branch', branch.path);
+    const ghost = route.mainPath.slice(Math.max(0, branch.junctionIndex - 2), branch.junctionIndex);
+    const raw = [...ghost, ...branch.path].map(p => ({
+      x: cellToWorldX(p.c), z: cellToWorldZ(p.r), band: bandOf(p),
+    }));
+    const curve = smoothCurve(raw);
+    const cum = curveCum(curve);
+    const startArc = projectOnCurve(curve, cum, raw[ghost.length]!);
+    makeEdgeFromPoints(i === 0 ? 'branch' : `branch${i + 1}`, junctionId, branchId, 'branch',
+      branch.path, sliceCurve(curve, cum, startArc, cum[cum.length - 1]!));
   });
   for (const edge of stage16Edges) buildStage16Rails(edge);
   // ホームとトロッコ(各ホームに1台)。徒歩範囲はホーム周辺だけ
@@ -1756,12 +1918,15 @@ function stage16SetupTrolley(
     stageDecorations.push(station);
     const cart = buildStage16Cart();
     cart.nodeId = node.id;
-    cart.mesh.position.set(node.x, 0, node.z);
-    // 向きは線路の方向(奥へ)
+    // 停車位置は線路の端(平滑化した曲線の上)。セル中心に置くと、
+    // 乗車した瞬間に曲線の上へ少し跳ぶ。
     const exit = stage16ExitsFrom(node.id)[0];
     if (exit) {
       const p = stage16PointAt(exit.edge, exit.dir === 1 ? 0 : exit.edge.length);
+      cart.mesh.position.set(p.x, 0, p.z);
       cart.mesh.rotation.y = Math.atan2(p.dx * exit.dir, p.dz * exit.dir);
+    } else {
+      cart.mesh.position.set(node.x, 0, node.z);
     }
     scene.add(cart.mesh);
     stageDecorations.push(cart.mesh);
@@ -1884,6 +2049,12 @@ function stage16BoardTrolley(nodeId: string): void {
     zone: null,
     jointAcc: 0,
     prevKeys: { ...(((window as any).keys || {}) as Record<string, boolean>) },
+    prevEdge: null,
+    prevDir: exit.dir,
+    turnFromX: startPoint.x,
+    turnFromZ: startPoint.z,
+    turnDirX: startPoint.dx * exit.dir,
+    turnDirZ: startPoint.dz * exit.dir,
   };
   cart.nodeId = null;
   (window as any).stage16TrolleyRiding = true;
@@ -1928,6 +2099,7 @@ function stage16DepartTrolley(forward: boolean): void {
     ride.choice = null;
     ride.junctionWarned = false;
     ride.zone = null;
+    ride.prevEdge = null;
     const destId = ride.dir === 1 ? ride.edge.b : ride.edge.a;
     const dest = stage16NodeById(destId);
     stage16Toast(`再出発！ ${dest ? dest.label : ''}へ向かう（↑加速・↓ブレーキ）`);
@@ -1957,6 +2129,7 @@ function stage16DepartTrolley(forward: boolean): void {
   ride.choice = null;
   ride.junctionWarned = false;
   ride.zone = null;
+  ride.prevEdge = null;
   const dest = stage16NodeById(exit.toNode);
   stage16Toast(`出発！ ${dest ? dest.label : ''}へ向かう（↑加速・↓ブレーキ・分岐は←→）`);
 }
@@ -1969,10 +2142,31 @@ function stage16SyncRidePosition(dt: number): void {
   const ride = stage16Ride;
   const p = stage16PointAt(ride.edge, ride.s);
   const headingX = p.dx * ride.dir, headingZ = p.dz * ride.dir;
-  const targetAngle = Math.atan2(headingX, headingZ);
+  let targetAngle = Math.atan2(headingX, headingZ);
+  // 2026/12/14 追加(カクカク再指摘): 分岐を過ぎた直後は、入ってきた
+  // 向きへ進んだ位置と新しい線路上の位置を混ぜて曲がりを丸める。
+  // そのままでは分岐で進行方向が瞬時に変わり、実測で速度ベクトルが
+  // 1フレームに最大7.5跳ねていた。混ぜ終われば線路上の位置に戻る。
+  // 向きの目標も同じ混ぜ具合で移す(分岐で向きが跳ねないように)。
+  let dispX = p.x, dispZ = p.z;
+  if (ride.prevEdge) {
+    const traveled = ride.dir === 1 ? ride.s : ride.edge.length - ride.s;
+    const blend = stage16TurnBlendFactor(traveled);
+    if (blend < 1) {
+      const extX = ride.turnFromX + ride.turnDirX * traveled;
+      const extZ = ride.turnFromZ + ride.turnDirZ * traveled;
+      dispX = extX + (p.x - extX) * blend;
+      dispZ = extZ + (p.z - extZ) * blend;
+      const fromAngle = Math.atan2(ride.turnDirX, ride.turnDirZ);
+      let diff = targetAngle - fromAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      targetAngle = fromAngle + diff * blend;
+    }
+  }
   const prevHeading = ride.heading;
   ride.heading = dt > 0
-    ? stage16SmoothAngle(ride.heading, targetAngle, dt, 7)
+    ? stage16SmoothAngle(ride.heading, targetAngle, dt, 5)
     : targetAngle;
   const angle = ride.heading;
   // カーブの傾き: 向きの変わり具合×速度で決め、なめらかに寄せる
@@ -1983,7 +2177,7 @@ function stage16SyncRidePosition(dt: number): void {
   const leanTarget = Math.max(-0.16, Math.min(0.16, -turnRate * ride.speed * 0.012));
   ride.lean += (leanTarget - ride.lean) * (dt > 0 ? 1 - Math.exp(-6 * dt) : 1);
   const bob = Math.sin(ride.distAcc * 2.1) * 0.035 * Math.min(1, ride.speed / 6);
-  ride.cart.mesh.position.set(p.x, bob, p.z);
+  ride.cart.mesh.position.set(dispX, bob, dispZ);
   ride.cart.mesh.rotation.y = angle;
   ride.cart.mesh.rotation.z = ride.lean;
   const wheelSpin = ride.speed * dt / 0.34;
@@ -1994,21 +2188,34 @@ function stage16SyncRidePosition(dt: number): void {
   }
   const playerRef = (window as any).player;
   if (playerRef) {
-    playerRef.position.set(p.x, 0.66 + bob, p.z);
+    playerRef.position.set(dispX, 0.66 + bob, dispZ);
     playerRef.rotation.y = angle;
   }
   if (typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels)) {
     fieldPartyModels.forEach((m: any, i: number) => {
       if (!m || !m.position) return;
-      const behindS = ride.s - ride.dir * (0.95 + i * 0.75);
-      const behind = stage16PointAt(ride.edge, behindS);
+      const behindDist = 0.95 + i * 0.75;
+      const traveled = ride.dir === 1 ? ride.s : ride.edge.length - ride.s;
+      let behind: { x: number; z: number; dx: number; dz: number };
+      let behindDir = ride.dir;
+      if (ride.prevEdge && traveled < behindDist) {
+        // 分岐を過ぎた直後: 仲間はまだ前の辺の上を追う。
+        // 以前は新しい辺の始点に全員が固まってから広がっていた。
+        const backOnPrev = behindDist - traveled;
+        const prevS = ride.prevDir === 1
+          ? ride.prevEdge.length - backOnPrev : backOnPrev;
+        behind = stage16PointAt(ride.prevEdge, prevS);
+        behindDir = ride.prevDir;
+      } else {
+        behind = stage16PointAt(ride.edge, ride.s - ride.dir * behindDist);
+      }
       // 仲間は自分の位置の接線を向く(カーブで全員が同じ向きにならない)
-      const behindAngle = Math.atan2(behind.dx * ride.dir, behind.dz * ride.dir);
+      const behindAngle = Math.atan2(behind.dx * behindDir, behind.dz * behindDir);
       const behindBob = Math.sin((ride.distAcc - 0.95 - i * 0.75) * 2.1) * 0.035
         * Math.min(1, ride.speed / 6);
       m.position.set(behind.x, 0.66 + behindBob, behind.z);
       m.rotation.y = dt > 0 && typeof m.userData?.stage16Heading === 'number'
-        ? stage16SmoothAngle(m.userData.stage16Heading, behindAngle, dt, 7)
+        ? stage16SmoothAngle(m.userData.stage16Heading, behindAngle, dt, 5)
         : behindAngle;
       if (m.userData) m.userData.stage16Heading = m.rotation.y;
     });
@@ -2018,15 +2225,18 @@ function stage16SyncRidePosition(dt: number): void {
     const pos = stage16WindPoints.geometry.attributes.position;
     const flow = Math.min(1, ride.speed / 9.5);
     stage16WindPoints.material.opacity = flow * 0.55;
+    // 風の向きは線路の接線ではなく、なめらかに寄せた表示上の向きに
+    // 合わせる(分岐や角で粒子の流れが跳ねないように)
+    const windX = Math.sin(angle), windZ = Math.cos(angle);
     for (let i = 0; i < stage16WindParticles.length; i++) {
       const w = stage16WindParticles[i]!;
       const t = (stage16ParticleTime * (0.4 + flow * 1.6) + w.phase) % 1;
       const along = 3 - t * 7;
       const sideX = Math.cos(angle), sideZ = -Math.sin(angle);
       pos.setXYZ(i,
-        p.x + headingX * along + sideX * w.ox,
+        dispX + windX * along + sideX * w.ox,
         w.oy,
-        p.z + headingZ * along + sideZ * w.ox);
+        dispZ + windZ * along + sideZ * w.ox);
     }
     pos.needsUpdate = true;
   }
@@ -2143,34 +2353,49 @@ function stage16UpdateTrolleyStep(dt: number): void {
   const braking = held(['s', 'arrowdown', 'shift', 'b']);
   const throttle = held(['w', 'arrowup']);
   let target = stage16TrolleyTargetSpeed(zone, braking);
-  // カーブの手前では少し落とす(上限は変えず、曲がりでの急な向き変化を和らげる)
+  // カーブの手前では少し落とす(上限は変えず、曲がりでの急な向き変化を
+  // 和らげる)。2026/12/14 修正: 段階切り替えをやめ、曲がり角度に対して
+  // 連続に下げる(目標速度の跳ねで速度が波打つのを防ぐ)。
   const ahead = stage16PointAt(ride.edge, ride.s + ride.dir * 3.2);
   const curveDot = here.dx * ahead.dx + here.dz * ahead.dz;
-  if (curveDot < 0.55) target = Math.min(target, 4.4);
-  else if (curveDot < 0.85) target = Math.min(target, 5.6);
-  // ホームへ近づいたら、残り距離に合わせてなめらかに落として停まる
+  target = Math.min(target, stage16CurveSpeedLimit(curveDot));
+  // 分岐を曲がる場合は、分岐に近づくにつれてなめらかに落とす。
+  // 以前は分岐の手前で減速せず、曲がる瞬間に進行方向だけが跳ねていた。
+  if (destInfo && destInfo.kind === 'junction' && ride.choice) {
+    const chosen = stage16JunctionOptions(destNode).find(o => o.toNode === ride.choice);
+    if (chosen) {
+      const inX = here.dx * ride.dir, inZ = here.dz * ride.dir;
+      const dot = Math.max(-1, Math.min(1, inX * chosen.dx + inZ * chosen.dz));
+      target = Math.min(target, stage16JunctionSpeedLimit(Math.acos(dot), remain));
+    }
+  }
+  // ホームへ近づいたら、残り距離に合わせてなめらかに落として停まる。
+  // 2026/12/14 修正: 下限0.9のまま到着で速度0に切り替わると最後に
+  // ガクッと止まるため、下限を下げて到着直前まで落とし切る。
   const approachingStation = destInfo && destInfo.kind === 'station';
   if (approachingStation) {
-    target = Math.min(target, Math.max(0.9, remain * 0.55));
+    target = Math.min(target, Math.max(0.45, remain * 0.65));
   }
-  ride.speed = stage16SmoothSpeed(ride.speed, target, dt, { braking, throttle });
   // ブレーキ長押しで途中停車できる(たくさん操作できるように)。
-  // 停まったら ↑で再発車、↓で逆向きに戻れる。降車はホームだけ。
+  // 2026/12/14 修正: 以前は速度3前後からその場で0に切り替わっていた。
+  // 長押しが続いたら目標を0にして、なめらかに停まり切ってから停車扱い。
   if (braking && ride.speed <= 3.4 && !approachingStation) {
     ride.brakeHold += dt;
-    if (ride.brakeHold >= 0.5) {
-      ride.state = 'stopped';
-      ride.midStop = true;
-      ride.atNode = destNode;
-      ride.speed = 0;
-      ride.brakeHold = 0;
-      ride.prevKeys = { ...keys };
-      stage16Toast('線路の途中で停まった。↑で進む、↓で戻る（降りるのはホームで）');
-      stage16SyncRidePosition(dt);
-      return;
-    }
+    if (ride.brakeHold >= 0.2) target = 0;
   } else {
     ride.brakeHold = 0;
+  }
+  ride.speed = stage16SmoothSpeed(ride.speed, target, dt, { braking, throttle });
+  if (braking && ride.brakeHold >= 0.2 && ride.speed <= 0.25 && !approachingStation) {
+    ride.state = 'stopped';
+    ride.midStop = true;
+    ride.atNode = destNode;
+    ride.speed = 0;
+    ride.brakeHold = 0;
+    ride.prevKeys = { ...keys };
+    stage16Toast('線路の途中で停まった。↑で進む、↓で戻る（降りるのはホームで）');
+    stage16SyncRidePosition(dt);
+    return;
   }
   const step = ride.speed * dt;
   ride.s += ride.dir * step;
@@ -2190,6 +2415,20 @@ function stage16UpdateTrolleyStep(dt: number): void {
       const options = stage16JunctionOptions(arrivedNode);
       const next = options.find(o => o.toNode === ride.choice) || options[0];
       if (next) {
+        // 入ってきた辺と向きを覚える(表示の丸め・仲間の追従用)。
+        // 向きは前後の点から取る接線ではなく、端の区間の実際の向きを
+        // 使う(接線だと分岐手前の曲がりを含んで、混ぜ始めに跳ねる)。
+        const inPoint = stage16PointAt(ride.edge, ride.s);
+        const pts = ride.edge.points;
+        const endA = ride.dir === 1 ? pts[pts.length - 2]! : pts[1]!;
+        const endB = ride.dir === 1 ? pts[pts.length - 1]! : pts[0]!;
+        const segLen = Math.hypot(endB.x - endA.x, endB.z - endA.z) || 1;
+        ride.prevEdge = ride.edge;
+        ride.prevDir = ride.dir;
+        ride.turnFromX = inPoint.x;
+        ride.turnFromZ = inPoint.z;
+        ride.turnDirX = (endB.x - endA.x) / segLen;
+        ride.turnDirZ = (endB.z - endA.z) / segLen;
         ride.edge = next.edge;
         ride.dir = next.dir;
         ride.s = next.dir === 1 ? 0 : next.edge.length;
@@ -2204,6 +2443,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
       ride.atNode = arrivedNode;
       ride.midStop = false;
       ride.speed = 0;
+      ride.prevEdge = null;
       const node = stage16NodeById(arrivedNode);
       stage16Toast(`${node ? node.label : 'ホーム'}に到着。↑で奥へ、↓で入口へ戻る、Zで降りる`);
       if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
@@ -2603,6 +2843,10 @@ function updateLateStageInteractables(dt: number): void {
     if (dist > it.radius) continue;
     if ((keys['z'] || keys['enter']) && performance.now() > lateStageInteractCooldownUntil) {
       lateStageInteractCooldownUntil = performance.now() + 900;
+      // 2026/12/14 修正(ステージ15見直し): 操作直後の案内(日よけの開閉
+      // トースト等)が、近くのヒント再表示にすぐ上書きされて読めなく
+      // ならないよう、ヒントの再表示を少し遅らせる。
+      lateStageInteractHintUntil = performance.now() + 2600;
       it.onUse();
       return;
     }

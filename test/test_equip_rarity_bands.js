@@ -164,7 +164,7 @@ const configFns = loadFunctions('js/config.ts',
     STAR4_PLAIN_EFFECTS: star4Plain,
     STAR5_PLAIN_EFFECTS_BY_PART: star5Plain,
     STAR5_NAMED_EFFECTS: star5Named,
-    STAR5_PART_PROC_CHANCE: 0.15,
+    STAR5_PART_PROC_CHANCE: 0.35,
   });
 const getEquipStat = configFns.getEquipStat;
 
@@ -285,15 +285,16 @@ console.log('\n[equip-bands] 星4/星5固有効果の解決と表示');
     && JSON.stringify(plain({ rarity: 4, part: '服', name: 'きんの服' })) === JSON.stringify(['regenPlain'])
     && JSON.stringify(plain({ rarity: 4, part: '足', name: 'きんのくつ' })) === JSON.stringify(['mpRegen'])
     && star4Plain['頭'].weaknessMult === 1.15 && star4Plain['服'].regenPct === 0.05 && star4Plain['足'].mpRegen === 4);
-  check('星5: 頭=弱点+35% / 服=HP8%+MP3 / 足=状態異常無効+反撃',
+  check('星5: 頭=弱点+70% / 服=HP15%+MP6 / 足=状態異常無効+反撃40%・100% (2026/12/14 異次元強化)',
     JSON.stringify(plain({ rarity: 5, part: '頭', name: 'でんせつの冠' })) === JSON.stringify(['weaknessUpStrong'])
     && JSON.stringify(plain({ rarity: 5, part: '服', name: 'でんせつの服' })) === JSON.stringify(['regenStrong'])
     && JSON.stringify(plain({ rarity: 5, part: '足', name: 'でんせつのくつ' })) === JSON.stringify(['statusGuardCounter'])
-    && star5Plain['頭'].weaknessMult === 1.35 && star5Plain['服'].regenPct === 0.08 && star5Plain['服'].mpRegen === 3
-    && star5Plain['足'].counterChance === 0.2 && star5Plain['足'].counterMult === 0.5);
-  check('星5名前つき: 再生のマント=復活 / のこりび=HP10%+MP5 / 黄金帽=全体バフ / 氷結のティアラ=無効+弱点',
+    && star5Plain['頭'].weaknessMult === 1.70 && star5Plain['服'].regenPct === 0.15 && star5Plain['服'].mpRegen === 6
+    && star5Plain['足'].counterChance === 0.4 && star5Plain['足'].counterMult === 1.0);
+  check('星5名前つき: 再生のマント=復活60% / のこりび=HP20%+MP10 / 黄金帽=全体バフ+40% / 氷結のティアラ=無効+弱点',
     JSON.stringify(plain({ rarity: 5, part: '服', name: '再生のマント' })) === JSON.stringify(['reviveOnce'])
-    && star5Named['のこりびのマント'][0].regenPct === 0.10 && star5Named['のこりびのマント'][0].mpRegen === 5
+    && star5Named['再生のマント'][0].revivePct === 0.6 && star5Named['のこりびのマント'][0].regenPct === 0.20 && star5Named['のこりびのマント'][0].mpRegen === 10
+    && star5Named['船長の黄金帽'][0].buffMult === 1.4 && star5Named['船長の黄金帽'][0].buffTurns === 4
     && JSON.stringify(plain({ rarity: 5, part: '頭', name: '船長の黄金帽' })) === JSON.stringify(['partyStartBuff'])
     && JSON.stringify(plain({ rarity: 5, part: '頭', name: '氷結のティアラ' })) === JSON.stringify(['statusGuardCounter', 'weaknessUpStrong']));
   check('星3以下・効果品・特技変更品には通常固有効果を重ねない',
@@ -305,23 +306,23 @@ console.log('\n[equip-bands] 星4/星5固有効果の解決と表示');
   const labels4 = configFns.getEquipEffectLabels({ rarity: 4, part: '服', name: '栄養の余韻の服', specialEffect: 'nutritionEcho' });
   const labels5 = configFns.getEquipEffectLabels({ rarity: 5, part: '足', name: 'でんせつのくつ' });
   const labelsNamed = configFns.getEquipEffectLabels({ rarity: 5, part: '服', name: '再生のマント' });
-  check('表示文: 星4は余韻+回復、星5足は無効反撃+先制15%、再生のマントは復活+服ガード15%',
+  check('表示文: 星4は余韻+回復、星5足は無効反撃+先制35%、再生のマントは復活60%+服ガード35%',
     labels4.some(l => l.includes('栄養の余韻')) && labels4.some(l => l.includes('最大HPの5%'))
-    && labels5.some(l => l.includes('状態異常を受けず')) && labels5.some(l => l.includes('15%で先制'))
-    && labelsNamed.some(l => l.includes('復活')) && labelsNamed.some(l => l.includes('15%でダメージが半分')),
+    && labels5.some(l => l.includes('状態異常を受けず')) && labels5.some(l => l.includes('35%で先制'))
+    && labelsNamed.some(l => l.includes('最大HPの60%で復活')) && labelsNamed.some(l => l.includes('35%でダメージが半分')),
     JSON.stringify({ labels4, labels5, labelsNamed }));
   check('表示経路: 装備画面・宝箱・店が getEquipEffectLabels を使う',
     dex.includes('getEquipEffectLabels(item)') && maze.includes('getEquipEffectLabels(newEquip)')
     && shop.includes('getEquipEffectLabels(newEquip)'));
-  check('星5ステータスは破格 (hp32/atk13 = 星4の約2.6倍)、星4以下は不変',
-    statByRarity[5].hp === 32 && statByRarity[5].atk === 13
+  check('星5ステータスは異次元 (hp60/atk25 = 星4の5倍、2026/12/14)、星4以下は不変',
+    statByRarity[5].hp === 60 && statByRarity[5].atk === 25
     && statByRarity[4].hp === 12 && statByRarity[4].atk === 5
     && statByRarity[3].hp === 7 && statByRarity[2].hp === 4 && statByRarity[1].hp === 2);
-  check('星5の部位効果 (2回攻撃/服ガード/先制) は15% (確率標準B、表示と判定が同じ定数)',
-    config.includes('const STAR5_PART_PROC_CHANCE = 0.15;')
+  check('星5の部位効果 (2回攻撃/服ガード/先制) は35% (2026/12/14 異次元強化、表示と判定が同じ定数)',
+    config.includes('const STAR5_PART_PROC_CHANCE = 0.35;')
     && battleCommands.includes('window.STAR5_PART_PROC_CHANCE')
     && (battleUi.match(/window\.STAR5_PART_PROC_CHANCE/g) || []).length >= 4
-    && battleUi.includes('15%の確率で先制'));
+    && battleUi.includes('35%の確率で先制'));
 }
 
 /* ================= 戦闘ログ検証 (実関数) ================= */
@@ -369,15 +370,15 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   const plain5 = (part, name) => ({ name: name || `星5${part}`, part, rarity: 5 });
 
   // 弱点倍率
-  check('弱点倍率: 星4頭=1.15 / 星5頭=1.35 / 氷結のティアラ=1.35 / 無し=1',
+  check('弱点倍率: 星4頭=1.15 / 星5頭=1.70 / 氷結のティアラ=1.70 / 無し=1',
     partyFns.getEquipWeaknessDamageMult(mk('A', { '頭': plain4('頭'), '服': null, '足': null })) === 1.15
-    && partyFns.getEquipWeaknessDamageMult(mk('B', { '頭': plain5('頭'), '服': null, '足': null })) === 1.35
-    && partyFns.getEquipWeaknessDamageMult(mk('C', { '頭': plain5('頭', '氷結のティアラ'), '服': null, '足': null })) === 1.35
+    && partyFns.getEquipWeaknessDamageMult(mk('B', { '頭': plain5('頭'), '服': null, '足': null })) === 1.70
+    && partyFns.getEquipWeaknessDamageMult(mk('C', { '頭': plain5('頭', '氷結のティアラ'), '服': null, '足': null })) === 1.70
     && partyFns.getEquipWeaknessDamageMult(mk('D', { '頭': null, '服': null, '足': null })) === 1);
   check('弱点倍率は弱点ヒット時だけ掛かる (battle-commands の配線)',
     battleCommands.includes('weakEquipMult') && battleCommands.includes('affinity > 1.0 && typeof getEquipWeaknessDamageMult'));
 
-  // 回復 (星4服5% / 星5服8%+MP3 / 星4足MP4 / 上限15%・MP8 / 倒れた味方は復活しない)
+  // 回復 (星4服5% / 星5服15%+MP6 / 星4足MP4 / 上限25%・MP12 / 倒れた味方は復活しない)
   partyFns._fighters = [
     mk('星4服', { '頭': null, '服': plain4('服'), '足': null }, { hp: 100, mp: 10 }),
     mk('星5服', { '頭': null, '服': plain5('服'), '足': null }, { hp: 100, mp: 10 }),
@@ -388,27 +389,27 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   logs.length = 0;
   partyFns.applyEquipRegenTick();
   const [f4, f5, f4f, fDown, fFull] = partyFns._fighters;
-  check('回復: 星4服はHP+10 (5%)、星5服はHP+16 (8%) とMP+3、星4足はMP+4',
-    f4.hp === 110 && f4.mp === 10 && f5.hp === 116 && f5.mp === 13 && f4f.hp === 100 && f4f.mp === 14,
+  check('回復: 星4服はHP+10 (5%)、星5服はHP+30 (15%) とMP+6、星4足はMP+4',
+    f4.hp === 110 && f4.mp === 10 && f5.hp === 130 && f5.mp === 16 && f4f.hp === 100 && f4f.mp === 14,
     JSON.stringify(partyFns._fighters.map(f => [f.name, f.hp, f.mp])));
   check('回復の境界: 倒れた味方は復活せず、満タンは超えない',
     fDown.hp === 0 && fFull.hp === 200 && fFull.mp === 30);
   check('回復が戦闘ログに出る (装備名と回復量)',
     logs.some(l => l.includes('星4服') && l.includes('HPが 10 回復した'))
-    && logs.some(l => l.includes('星5服') && l.includes('HPが 16 回復した'))
-    && logs.some(l => l.includes('MPが 3 回復した'))
+    && logs.some(l => l.includes('星5服') && l.includes('HPが 30 回復した'))
+    && logs.some(l => l.includes('MPが 6 回復した'))
     && logs.some(l => l.includes('MPが 4 回復した')), JSON.stringify(logs));
-  // 重ね掛け上限: うるおい(8%+MP4) + 星5服(8%+MP3) + 星4足(MP4) → HP15%上限・MP8上限
+  // 重ね掛け上限: うるおい(15%+MP8) + 星5服(15%+MP6) + 星4足(MP4) → HP25%上限・MP12上限
   partyFns._fighters = [mk('重ね掛け', {
     '頭': { effectEquipKey: 'moistNecklace', name: 'うるおいの首飾り', part: '頭', rarity: 5 },
     '服': plain5('服'), '足': plain4('足'),
   }, { hp: 100, mp: 0 })];
   partyFns.applyEquipRegenTick();
-  check('回復の重ね掛けは HP15% (30)・MP8 が上限',
-    partyFns._fighters[0].hp === 130 && partyFns._fighters[0].mp === 8,
+  check('回復の重ね掛けは HP25% (50)・MP12 が上限',
+    partyFns._fighters[0].hp === 150 && partyFns._fighters[0].mp === 12,
     JSON.stringify(partyFns._fighters[0]));
 
-  // 戦闘開始: 全体バフ (船長の黄金帽) と栄養素2個 (まんぷくの帽子)
+  // 戦闘開始: 全体バフ (船長の黄金帽) と栄養素3個 (まんぷくの帽子)
   partyFns._buffer = [];
   partyFns._fighters = [
     mk('船長帽', { '頭': plain5('頭', '船長の黄金帽'), '服': null, '足': null }),
@@ -417,11 +418,11 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   ];
   logs.length = 0; nutrients.length = 0;
   partyFns.applyBattleStartEquipEffects();
-  check('戦闘開始: 船長の黄金帽で生存者全員に攻撃+20%・3ターン (倒れた味方は対象外)',
-    partyFns._fighters[0].atkBuffMult === 1.2 && partyFns._fighters[0].atkBuffTurns === 3
-    && partyFns._fighters[1].atkBuffMult === 1.2 && partyFns._fighters[2].atkBuffMult === 1);
-  check('戦闘開始: まんぷくの帽子で栄養素が2個増え、ログに出る',
-    nutrients.length === 2 && logs.some(l => l.includes('まんぷくの帽子') && l.includes('増えた'))
+  check('戦闘開始: 船長の黄金帽で生存者全員に攻撃+40%・4ターン (倒れた味方は対象外)',
+    partyFns._fighters[0].atkBuffMult === 1.4 && partyFns._fighters[0].atkBuffTurns === 4
+    && partyFns._fighters[1].atkBuffMult === 1.4 && partyFns._fighters[2].atkBuffMult === 1);
+  check('戦闘開始: まんぷくの帽子で栄養素が3個増え、ログに出る',
+    nutrients.length === 3 && logs.some(l => l.includes('まんぷくの帽子') && l.includes('増えた'))
     && logs.some(l => l.includes('船長の黄金帽') && l.includes('みかた全員')), JSON.stringify(logs));
 
   // 状態異常無効 + 反撃
@@ -436,7 +437,7 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   check('状態異常無効は通常・アリーナ・必殺技の付与経路で効く (ソース)',
     battleUi.includes('getEquipStatusGuardItem(target)') && battleUi.includes('ultimateConfuseChance')
     && battleUi.includes('statusGuarded'));
-  // 反撃: 決定的乱数で 30% の当たり/外れと撃破処理を確認する
+  // 反撃: 決定的乱数で 40% の当たり/外れと撃破処理を確認する
   const counterFns = (rand) => loadFunctions('js/party.ts',
     ['getEquippedEffectEquips', 'getFighterEquipEffects', 'equipEffectLog', 'maybeEquipCounterAttack'],
     {
@@ -450,8 +451,8 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   logs.length = 0; defeated.length = 0;
   const enemyA = { hp: 100, type: { name: 'テスト敵' } };
   counterFns(0.1).maybeEquipCounterAttack(guarded, enemyA);
-  check('反撃: 30%に当たれば攻撃力の50% (20) を返しログに出る',
-    enemyA.hp === 80 && logs.some(l => l.includes('反撃') && l.includes('20 のダメージ')), JSON.stringify(enemyA));
+  check('反撃: 40%に当たれば攻撃力の100% (40) を返しログに出る',
+    enemyA.hp === 60 && logs.some(l => l.includes('反撃') && l.includes('40 のダメージ')), JSON.stringify(enemyA));
   const enemyB = { hp: 100, type: { name: 'テスト敵' } };
   counterFns(0.9).maybeEquipCounterAttack(guarded, enemyB);
   check('反撃: 外れればダメージ無し', enemyB.hp === 100);
@@ -465,7 +466,7 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   check('反撃は敵の行動経路から呼ばれる (通常・アリーナ・必殺技)',
     (battleUi.match(/maybeEquipCounterAttack/g) || []).length >= 3);
 
-  // 復活 (再生のマント): 全滅判定の前に1回だけ30%
+  // 復活 (再生のマント): 全滅判定の前に1回だけ60%
   partyFns._fighters = [
     mk('再生持ち', { '頭': null, '服': plain5('服', '再生のマント'), '足': null }, { hp: 0 }),
     mk('通常の倒れた味方', { '頭': null, '服': plain5('服'), '足': null }, { hp: 0 }),
@@ -473,8 +474,8 @@ console.log('\n[equip-bands] 戦闘ログ検証 (星4/星5効果の実関数)');
   logs.length = 0;
   partyFns.applyBattleStartEquipEffects(); // 復活フラグのリセット経路も通す
   const revived1 = partyFns.applyEquipReviveOnce();
-  check('復活: 再生のマント持ちだけ最大HPの30% (60) で復活しログに出る',
-    revived1 === 1 && partyFns._fighters[0].hp === 60 && partyFns._fighters[1].hp === 0
+  check('復活: 再生のマント持ちだけ最大HPの60% (120) で復活しログに出る',
+    revived1 === 1 && partyFns._fighters[0].hp === 120 && partyFns._fighters[1].hp === 0
     && logs.some(l => l.includes('再生のマント') && l.includes('ふっかつした')), JSON.stringify(logs));
   partyFns._fighters[0].hp = 0;
   const revived2 = partyFns.applyEquipReviveOnce();
@@ -515,13 +516,13 @@ console.log('\n[equip-bands] 星4装備時 vs 星5装備時 (ボス戦シミュ�
 {
   // 標準モデル: 攻撃力40・最大HP200・MP30の味方1人が、弱点属性で
   // ボス (HP1500・攻撃力30) と戦う。毎ラウンド通常攻撃 (弱点1.5倍・会心5%)、
-  // ボスは毎ラウンド30ダメージ (星5服は25%で半減)。回復はラウンド終了時。
-  // 星4セット = 頭(弱点1.15)+服(HP5%)+足(MP4)。星5セット = 頭(弱点1.35)+
-  // 服(HP8%+MP3)+足(無効+反撃30%×50%)。ステータス補正も含める。
+  // ボスは毎ラウンド30ダメージ (星5服は35%で半減)。回復はラウンド終了時。
+  // 星4セット = 頭(弱点1.15)+服(HP5%)+足(MP4)。星5セット = 頭(弱点1.70)+
+  // 服(HP15%+MP6)+足(無効+反撃40%×100%)。ステータス補正も含める (2026/12/14)。
   const simBoss = (rarity, trials = 4000) => {
     const stat = { '頭': getEquipStat('頭', rarity), '服': getEquipStat('服', rarity), '足': getEquipStat('足', rarity) };
-    const weakMult = rarity === 5 ? 1.35 : 1.15;
-    const regenPct = rarity === 5 ? 0.08 : 0.05;
+    const weakMult = rarity === 5 ? 1.70 : 1.15;
+    const regenPct = rarity === 5 ? 0.15 : 0.05;
     let turnsTotal = 0, dealtTotal = 0, takenTotal = 0, wins = 0;
     const rng = seededMath(rarity === 5 ? 555 : 444);
     for (let t = 0; t < trials; t++) {
@@ -532,15 +533,15 @@ console.log('\n[equip-bands] 星4装備時 vs 星5装備時 (ボス戦シミュ�
         turns++;
         let dmg = (atk + rng.random() * 5) * 1.5 * weakMult;
         if (rng.random() < 0.05) dmg *= 1.7;
-        if (rarity === 5 && rng.random() < 0.25) dmg += (atk + rng.random() * 5) * 1.5 * weakMult; // 星5頭の2回攻撃25%
+        if (rarity === 5 && rng.random() < 0.35) dmg += (atk + rng.random() * 5) * 1.5 * weakMult; // 星5頭の2回攻撃35%
         dmg = Math.round(dmg);
         bossHp -= dmg; dealt += dmg;
         if (bossHp <= 0) break;
         let bossDmg = 30;
-        if (rarity === 5 && rng.random() < 0.25) bossDmg = Math.round(bossDmg * 0.5); // 星5服ガード25%
+        if (rarity === 5 && rng.random() < 0.35) bossDmg = Math.round(bossDmg * 0.5); // 星5服ガード35%
         hp -= bossDmg; taken += bossDmg;
-        if (rarity === 5 && hp > 0 && rng.random() < 0.3) { // 反撃
-          const counter = Math.round(atk * 0.5);
+        if (rarity === 5 && hp > 0 && rng.random() < 0.4) { // 反撃
+          const counter = Math.round(atk * 1.0);
           bossHp -= counter; dealt += counter;
           if (bossHp <= 0) break;
         }
@@ -555,8 +556,8 @@ console.log('\n[equip-bands] 星4装備時 vs 星5装備時 (ボス戦シミュ�
   const s5 = simBoss(5);
   console.log(`  星4セット: 平均${s4.turns.toFixed(1)}ターン / 与ダメージ${s4.dealt.toFixed(0)} / 被ダメージ${s4.taken.toFixed(0)} / 勝率${(s4.winRate * 100).toFixed(0)}%`);
   console.log(`  星5セット: 平均${s5.turns.toFixed(1)}ターン / 与ダメージ${s5.dealt.toFixed(0)} / 被ダメージ${s5.taken.toFixed(0)} / 勝率${(s5.winRate * 100).toFixed(0)}%`);
-  check('星5セットは星4セットより速く倒せる (破格だが即終了ではない)',
-    s5.turns < s4.turns * 0.85 && s5.turns >= 4, `星4=${s4.turns.toFixed(1)} 星5=${s5.turns.toFixed(1)}`);
+  check('星5セットは星4セットよりずっと速く倒せる (異次元だが1ターン終了ではない)',
+    s5.turns < s4.turns * 0.6 && s5.turns >= 3, `星4=${s4.turns.toFixed(1)} 星5=${s5.turns.toFixed(1)}`);
   check('星5セットは被ダメージが少なく勝率が高い',
     s5.taken < s4.taken && s5.winRate >= s4.winRate,
     `被ダメ 星4=${s4.taken.toFixed(0)} 星5=${s5.taken.toFixed(0)} / 勝率 星4=${s4.winRate.toFixed(2)} 星5=${s5.winRate.toFixed(2)}`);
@@ -570,9 +571,9 @@ console.log('\n[equip-bands] 星4装備時 vs 星5装備時 (ボス戦シミュ�
       let bossHp = 1500, turns = 0;
       while (bossHp > 0 && turns < 60) {
         turns++;
-        let dmg = (atk + rng.random() * 5) * 1.5 * 1.35;
+        let dmg = (atk + rng.random() * 5) * 1.5 * 1.70;
         if (rng.random() < 0.05) dmg *= 1.7;
-        if (rng.random() < 0.25) dmg += (atk + rng.random() * 5) * 1.5 * 1.35;
+        if (rng.random() < 0.35) dmg += (atk + rng.random() * 5) * 1.5 * 1.70;
         bossHp -= Math.round(dmg);
       }
       total += turns;

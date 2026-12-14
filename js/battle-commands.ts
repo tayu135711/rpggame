@@ -2449,10 +2449,10 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     return;
   }
 
-  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に15%の確率で2回攻撃 (2026/12/13 確率標準B: 25%→15%)
+  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に35%の確率で2回攻撃 (2026/12/14 星5異次元強化: 15%→35%)
   // とげの反撃で倒れた場合は追撃しない
   if (!element && fighter.hp > 0 && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
-      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
+      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${escapeHtml(fighter.name)}の 王冠が輝いた！ もう1回こうげき！</span>`);

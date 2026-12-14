@@ -277,6 +277,11 @@ check('読み込み時に可動物の位置を復元する',
     islandBenches: benches,
     islandTrees: trees,
     islandBoundaryRockAngles: rockAngles,
+    ISLAND_MOVABLE_DEFAULTS: {
+      fountain: { x: 0, z: -4.6 },
+      boundaryRockAngles: [0, 30, 60],
+      props: { 'lamp-0': { x: -3.8, z: 3.4 }, 'lamp-1': { x: 3.8, z: 3.4 }, 'bench-0': { x: 2.6, z: 4.2 }, 'tree-0': { x: 5.6, z: 2.4 } },
+    },
     getCurrentIslandRadius: () => 13.4,
     buildBoundaryRocks: (r) => { rebuiltRadius = r; },
     getIslandMovableDecorationTargets: () => [],
@@ -310,12 +315,14 @@ check('読み込み時に可動物の位置を復元する',
   // 旧セーブ(項目なし)でも壊れない
   let threw = false;
   try { restore(null); restore(undefined); } catch (e) { threw = true; }
-  check('旧セーブ(可動物の項目なし)の復元でエラーにならず、位置が変わらない',
-    !threw && fountain.position.x === 2 && fountain.position.z === 3);
+  check('旧セーブ(可動物の項目なし)の復元でエラーにならず、初期位置に戻る(前のセーブの位置を残さない)',
+    !threw && fountain.position.x === 0 && fountain.position.z === -4.6
+    && lamps[0].position.x === -3.8 && lamps[0].position.z === 3.4
+    && JSON.stringify(restoreLoaded.context.islandBoundaryRockAngles) === JSON.stringify([0, 30, 60]));
   // 壊れた記録は弾く
   restore({ fountain: { x: NaN, z: 3 }, props: { 'lamp-0': { x: 5, z: NaN } }, boundaryRockAngles: [NaN, 'x', 20] });
-  check('壊れた記録(数値でない座標)は無視される',
-    fountain.position.x === 2 && lamps[0].position.x === -1);
+  check('壊れた記録(数値でない座標)は初期位置に戻る',
+    fountain.position.x === 0 && fountain.position.z === -4.6 && lamps[0].position.x === -3.8);
 }
 
 console.log('\n[decoration-refresh] 当たり判定・置けない場所のルール');

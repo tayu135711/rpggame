@@ -1128,7 +1128,14 @@ function cineCut(kind: string, opts: any = {}): void {
     // 「味方の列より前」という制約で距離が0.9まで潰れ、カメラが龍の体の中・岩の前に
     // 張り付いて何が起きているか見えなかった。巨大な対象だけは制約を外し、
     // 味方の列の後ろ上から全体が入る距離まで引く(味方は画面下の前景になる)。
-    const hugeTarget = h >= 3 || w >= 4;
+    // 2026/12/14 修正(最後の全点検): 対象全体の箱で判定すると、敵3〜4体の
+    // 全体技でも巨大扱いになりカメラが味方の列の後ろまで下がって味方の頭が
+    // 画面中央に並んでいた。巨大かどうかは1体ごとの大きさで判定する
+    const hugeTarget = (opts.targets as any[]).some((t: any) => {
+      if (!t) return false;
+      const tb = cineBounds([t]);
+      return !tb.isEmpty() && ((tb.max.y - tb.min.y) >= 3 || (tb.max.x - tb.min.x) >= 4);
+    });
     if (hugeTarget) dist = Math.min(dist, Math.max(5.5, w * 1.15));
     // 味方の列より前(敵側)にカメラを置く。列の中に入ると、手前の味方の体が敵を隠してしまう。
     // 技を出した本人が踏み込んでいても列の位置は変わらないので、本人の「元の位置(baseZ)」を基準にする
@@ -1217,6 +1224,12 @@ function cineCut(kind: string, opts: any = {}): void {
         : [];
   const avoided = cineAvoidOcclusion(fromPos, toPos, fromLook, excludes.filter(Boolean), extraLooks);
   fromPos = avoided.from; toPos = avoided.to;
+  // 2026/12/14 修正(最後の全点検): 協力16体の列カットで遮蔽回避の置き直しが
+  // 構図を壊し端の味方の足元が画面下へ切れていた。置き直したときは画角を
+  // 広げて列全体が収まる余地を作る(通常4人では置き直し自体が稀で影響小)
+  if (kind === 'row' && avoided.moved && (opts.targets || []).length > 4) {
+    fromFov = Math.min(84, fromFov + 8); toFov = Math.min(80, toFov + 8);
+  }
   // 遮蔽回避の置き直しでも味方の列より後ろへ出ないようにする(着弾のみ)
   if (impactMaxZ !== undefined) {
     if (fromPos.z > impactMaxZ) fromPos.z = impactMaxZ;

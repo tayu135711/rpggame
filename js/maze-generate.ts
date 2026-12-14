@@ -4972,7 +4972,7 @@ if (typeof window !== 'undefined') (window as any).addJellyPitfall = addJellyPit
  * 移動ベクトルをゼリーの床に合わせて調整する (main.ts の移動処理から呼ぶ)。
  * 床の上では滑り方向の速度に置き換わり、入力では止まれない。
  */
-function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number): { x: number; z: number } {
+function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number, dt: number = 1 / 60): { x: number; z: number } {
   const rect = jellyRectAt(jellyRects, x, z) || jellyRectAt(jellyRects, x + velX * 0.016, z + velZ * 0.016);
   if (!rect) return { x: velX, z: velZ };
   if (!jellySlideDir) {
@@ -4983,7 +4983,9 @@ function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number)
   }
   // 2026/12/14 修正(同系統点検): 乗った瞬間に速度が7.5へ跳ねていたため、
   // 入ったときの速度から滑り速度へなめらかに上げる(上限は従来どおり)。
-  jellySlideSpeedNow += (JELLY_SLIDE_SPEED - jellySlideSpeedNow) * 0.16;
+  // 寄せ方は経過時間で決める(フレーム数で決めるとFPSで速さが変わる)。
+  jellySlideSpeedNow += (JELLY_SLIDE_SPEED - jellySlideSpeedNow)
+    * (1 - Math.exp(-10.5 * Math.max(0, dt)));
   return { x: jellySlideDir.dx * jellySlideSpeedNow, z: jellySlideDir.dz * jellySlideSpeedNow };
 }
 if (typeof window !== 'undefined') (window as any).getJellySlideVelocity = getJellySlideVelocity;

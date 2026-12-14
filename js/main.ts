@@ -513,6 +513,15 @@ const _camOffset = new THREE.Vector3();
 let trolleyPullBackSmooth = 1; // 2026/12/14: トロッコ乗車時のカメラの引きをなめらかに変える
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
+// 2026/12/14 追加(カクカク再指摘): トロッコ乗車中だけ、カメラ位置を
+// 速度つきのバネで追従させる。剛体追従のままだと、フレーム落ちや
+// 線路の角での小さな速度変化がそのまま画面の揺れになる。目標の
+// 速度も見込むので、等速走行では遅れず、跳ねだけが丸まる。
+const _camSmoothPos = new THREE.Vector3();
+const _camSmoothVel = new THREE.Vector3();
+const _camPrevTarget = new THREE.Vector3();
+let camSmoothActive = false;
+let camPrevUpdateAt = 0;
 /* ---------------------------------------------------------
    迷宮カメラの範囲クランプ (2026/12/09 追加・実機報告対応)
    迷宮の南端などではカメラがマップの外まで出て、壁の裏側が画面を
@@ -538,10 +547,13 @@ function clampMazeCameraTarget(
   let y = target.y;
   // カメラがプレイヤーを追い越さない(南側に最小距離を保つ)
   const minZ = playerPos.z + MAZE_CAMERA_MIN_Z_OFFSET;
-  if (z < minZ) {
-    y += (playerPos.z + camOffset.z - minZ) * 1.0;
-    z = minZ;
-  }
+  if (z < minZ) z = minZ;
+  // 2026/12/14 修正(カクカク再指摘): 以前は最小距離の条件に入った瞬間に
+  // 高さの補い分(最大で約6.8)が一気に入り、カメラが1フレームで
+  // 跳ね上がっていた(実測でカメラ位置が6.76跳ぶ)。縮んだ距離の分だけ
+  // 少しずつ高さで補う形にして、境界でも連続に変える。
+  const shrinkZ = (playerPos.z + camOffset.z) - z;
+  if (shrinkZ > 0) y += shrinkZ * 1.0;
   // 横方向のオフセットの符号を保つ(ステージ別の斜め視点が反転しない)
   if (camOffset.x > 0) {
     const minX = playerPos.x + MAZE_CAMERA_MIN_X_OFFSET;
@@ -574,7 +586,14 @@ function updateCamera() {
   // 2026/12/14 修正(かくかく対策): 乗降で引きが瞬時に切り替わっていたため、
   // 目標値へなめらかに寄せる(フレーム間隔が取れない場合は小さく進める)。
   const trolleyPullBackTarget = (window as any).stage16TrolleyRiding ? 1.28 : 1;
-  trolleyPullBackSmooth += (trolleyPullBackTarget - trolleyPullBackSmooth) * 0.06;
+  // 2026/12/14 修正: フレームごとの固定割合だと、FPSで寄る速さが変わる。
+  // 経過時間で寄せる(低FPSでも同じ時間で引きが変わる)。
+  const camNowMs = performance.now();
+  const camDt = camPrevUpdateAt > 0
+    ? Math.max(0, Math.min(0.05, (camNowMs - camPrevUpdateAt) / 1000)) : 1 / 60;
+  camPrevUpdateAt = camNowMs;
+  trolleyPullBackSmooth += (trolleyPullBackTarget - trolleyPullBackSmooth)
+    * (1 - Math.exp(-3.6 * camDt));
   if (Math.abs(trolleyPullBackTarget - trolleyPullBackSmooth) < 0.002) {
     trolleyPullBackSmooth = trolleyPullBackTarget;
   }
@@ -590,8 +609,9 @@ function updateCamera() {
       const t = performance.now() / 1000;
       // 2026/12/14 修正(かくかく対策): 高周波の揺れ(23Hz/17Hz)が
       // かくかく感の一因だったため、弱くゆっくりにする。
+      // 上下は絶対値だと折り返しで速度が跳ねるため、正弦のままにする。
       _camOffset.x += Math.sin(t * 8) * 0.02 * shakeScale;
-      _camOffset.y += Math.abs(Math.sin(t * 6)) * 0.022 * shakeScale;
+      _camOffset.y += Math.sin(t * 6) * 0.018 * shakeScale;
     }
   }
   _camTarget.copy(player.position).add(_camOffset);
@@ -624,7 +644,32 @@ function updateCamera() {
     }
   }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
-  camera.position.copy(_camTarget);
+  // トロッコ乗車中だけは速度つきのバネで追従し、フレーム落ちや角での
+  // 小さな速度変化が画面の揺れにならないようにする(等速では遅れない)。
+  if ((window as any).stage16TrolleyRiding && camDt > 0) {
+    if (!camSmoothActive) {
+      _camSmoothPos.copy(_camTarget);
+      _camSmoothVel.set(0, 0, 0);
+      _camPrevTarget.copy(_camTarget);
+      camSmoothActive = true;
+    }
+    // 目標の速度を見込む(等速走行で遅れが出ないように)
+    const omega = 2 * Math.PI * 1.7;
+    const stiffness = omega * omega;
+    const damping = 2 * omega;
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const targetVel = (_camTarget[axis] - _camPrevTarget[axis]) / camDt;
+      const accel = (_camTarget[axis] - _camSmoothPos[axis]) * stiffness
+        + (targetVel - _camSmoothVel[axis]) * damping;
+      _camSmoothVel[axis] += accel * camDt;
+      _camSmoothPos[axis] += _camSmoothVel[axis] * camDt;
+    }
+    _camPrevTarget.copy(_camTarget);
+    camera.position.copy(_camSmoothPos);
+  } else {
+    camSmoothActive = false;
+    camera.position.copy(_camTarget);
+  }
   _camLook.copy(player.position);
   _camLook.y += 0.6;
   camera.lookAt(_camLook);
@@ -1210,7 +1255,7 @@ function animate() {
       // 2026/12/09 追加(迷宮再設計 Phase 2): ゼリーの床の上では滑り方向の
       // 速度に置き換わり、入力では止まれない (終了判定は updateJellyFloors 側)。
       if (typeof (window as any).getJellySlideVelocity === 'function') {
-        const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ);
+        const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ, dt);
         velX = jellyVel.x; velZ = jellyVel.z;
       }
       // 炭酸ふきだしの押し戻しは driftX/driftZ 側で加算済み

@@ -59,23 +59,17 @@ movableDecorationTargets.forEach((target: any) => {
     (window as any).registerIslandDynamicObstacle(key, target.x, target.z, target.radius);
   }
 });
-// 2026/12/11 追加: 島の歩ける面の高さ。感謝の広場の台座と桟橋の板の上では
+// 2026/12/11 追加: 島の歩ける面の高さ。桟橋の板の上では
 // 足元をその高さに合わせ、段差が大きすぎる場所は歩いて越えられないようにする
-// (主人公の y が常に 0 だと、板や台座に体がめり込んで見えるため)。
-// みはらし台のスロープ対応は、みはらし台の撤去(2026/12/11)で役目を終えた。
+// (主人公の y が常に 0 だと、板に体がめり込んで見えるため)。
+// みはらし台のスロープ対応は撤去(2026/12/11)で、感謝の広場の台座対応は
+// 広場の撤去(2026/12/14)で、それぞれ役目を終えた。
 const ISLAND_STEP_LIMIT = 0.35; // 歩いて越えられる段差の上限(これを超えると壁扱い)
-// 感謝の広場(フェーズC、中心 (0, 12.6)・台座の上面 y=0.12・半径1.6)
-const ISLAND_PLAZA_CENTER = { x: 0, z: 12.6 };
-let islandPlazaBuilt = false;
-(window as any).markIslandPlazaBuilt = () => { islandPlazaBuilt = true; };
 function getIslandGroundHeightAt(x: number, z: number): number {
   let height = 0;
   // 桟橋の板の上面(釣り桟橋 y=0.07 / 港の桟橋 y=0.06)
   if (typeof isOnFishingDock === 'function' && isOnFishingDock(x, z)) height = Math.max(height, 0.07);
   if (typeof isOnPortDock === 'function' && isOnPortDock(x, z)) height = Math.max(height, 0.06);
-  if (islandPlazaBuilt && Math.hypot(x - ISLAND_PLAZA_CENTER.x, z - ISLAND_PLAZA_CENTER.z) <= 1.6) {
-    height = Math.max(height, 0.12);
-  }
   return height;
 }
 // from の高さから to へ歩いて移れるか(上りも下りも段差の上限まで)

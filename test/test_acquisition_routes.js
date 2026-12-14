@@ -246,7 +246,7 @@ console.log('\n[(b) 家具の入手経路]');
     const priceM = /price: (\d+)/.exec(slice);
     defs.push({ key: m[1], label: m[2], source: srcM ? srcM[1] : null, unlockStage: unlockM ? Number(unlockM[1]) : null, price: priceM ? Number(priceM[1]) : null });
   });
-  check('家具は34種', defs.length === 34, `got ${defs.length}`);
+  check('家具は39種', defs.length === 39, `got ${defs.length}`);
 
   // 金箱プールの条件 (rollChestFurnitureKey のフィルタを実コードで確認)
   const rollFn = extractFunction(decorSrc, 'rollChestFurnitureKey');
@@ -277,9 +277,9 @@ console.log('\n[(b) 家具の入手経路]');
     if (d.unlockStage != null && !(d.unlockStage >= 1 && d.unlockStage <= 17)) routes.push('節目到達不能');
     if (routes.length === 0 || routes.includes('節目到達不能')) noRoute.push(`${d.key}(${d.source})`);
   }
-  check('家具34種すべてに入手プールまたは付与トリガーがある', noRoute.length === 0, noRoute.join(', '));
+  check('家具39種すべてに入手プールまたは付与トリガーがある', noRoute.length === 0, noRoute.join(', '));
   const hiddenKeys = defs.filter((d) => d.source === 'hidden').map((d) => d.key);
-  check('隠し家具は7種', hiddenKeys.length === 7, hiddenKeys.join(','));
+  check('隠し家具は12種', hiddenKeys.length === 12, hiddenKeys.join(','));
 }
 
 /* ============================================================
@@ -397,8 +397,11 @@ console.log('\n[(d) 目玉プールの到達可能性]');
   check('イベント解放・隠し部屋・無限の島の金箱は星上限つき (special を出せない)',
     ['stage2-f1-switch-treasure', 'stage3-f1-fruit-parlor', 'stage5-f1-spirit-sanctuary', 'stage6-tide-niche-chest',
      'hidden-5-f1-chest', 'infinite-3-f1-gold-1-2'].every((id) => isCapped(id) === true));
-  check('ステージ1の固定金箱は中身固定で special を引けない',
-    /fixedFurnitureKey = chest\.id === 'stage1-f1-cream-sofa'/.test(mazeSrc)
+  check('ステージ1・13・15・17の固定金箱は中身固定で special を引けない',
+    /'stage1-f1-cream-sofa': 'creamsofa'/.test(mazeSrc)
+    && /'hidden-13-memory-door-chest': 'yakiimostall'/.test(mazeSrc)
+    && /'hidden-15-f0-chest': 'hoshigakinoren'/.test(mazeSrc)
+    && /'hidden-17-road-chest': 'hakkoukame'/.test(mazeSrc)
     && /starCappedChest && rolledCategory === 'special'\) \? 'equip'/.test(mazeSrc));
   const maxSpecialStage = Math.max(...villageStages);
   check('special を出せる金箱の実効ステージ上限は13', maxSpecialStage === 13, `got ${maxSpecialStage}`);

@@ -99,6 +99,15 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 効果は全置き合計が上限(HP70/攻撃12/MP25)内に収まる小さな値にした
   // (全置き合計は HP+67→70・攻撃+10→11・MP+22→24 で上限内)。
   { key: 'abyssmonument', label: '深海の記念碑', build: () => buildAbyssMonumentProp(), icon: '🌊', price: 0,  theme: 'ふしぎ', source: 'infinite', starter: false, effect: { hp: 3, atk: 1, mp: 2 }},
+  // 2026/12/14 追加(隠し家具): ステージ13〜17の隠し報酬家具5種。宝箱抽選・店には入れず、
+  // 各ステージの隠し報酬経路(記憶の扉の金箱/隠し部屋のクイズ・レア敵・金箱)からだけ出る。
+  // 全置き合計は HP+76/攻撃+11/MP+28 になり、上限(HP70/攻撃12/MP25)で止まる
+  // (computeDecorationBonuses の上限が既存仕様。攻撃は上限内)。
+  { key: 'yakiimostall',    label: '焼きいも屋台',     build: () => buildYakiimoStallProp(),    icon: '🍠', price: 0, theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 3 }},
+  { key: 'kakigorimachine', label: 'かき氷機',         build: () => buildKakigoriMachineProp(), icon: '🍧', price: 0, theme: 'お菓子', source: 'hidden', starter: false, effect: { mp: 2 }},
+  { key: 'hoshigakinoren',  label: '干し柿のれん',     build: () => buildHoshigakiNorenProp(),  icon: '🍊', price: 0, theme: '和風',   source: 'hidden', starter: false, effect: { hp: 3 }},
+  { key: 'ameitotrolley',   label: '飴の糸のトロッコ', build: () => buildAmeitoTrolleyProp(),   icon: '🚃', price: 0, theme: 'ふしぎ', source: 'hidden', starter: false, effect: { atk: 1 }},
+  { key: 'hakkoukame',      label: '発酵の甕',         build: () => buildHakkouKameProp(),      icon: '🏺', price: 0, theme: '和風',   source: 'hidden', starter: false, effect: { mp: 2 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -358,6 +367,8 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   creamsofa: 0.95,
   // 2026/12/10 追加(無限の島): 深海の記念碑(石碑+結晶。幅0.9ほど)。
   abyssmonument: 0.6,
+  // 2026/12/14 追加(隠し家具): ステージ13〜17の隠し報酬家具5種。
+  yakiimostall: 0.8, kakigorimachine: 0.55, hoshigakinoren: 0.75, ameitotrolley: 0.85, hakkoukame: 0.6,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
@@ -413,7 +424,9 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
-  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0, abyssmonument: 0 };
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0, abyssmonument: 0,
+  // 2026/12/14 追加(隠し家具): ステージ13〜17の隠し報酬家具5種
+  yakiimostall: 0, kakigorimachine: 0, hoshigakinoren: 0, ameitotrolley: 0, hakkoukame: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。

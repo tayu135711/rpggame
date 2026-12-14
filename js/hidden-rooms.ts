@@ -63,6 +63,29 @@ const HIDDEN_ROOM_DEBRIS_LIFE_MS = 650;
 const HIDDEN_ROOM_QUIZ_COIN_BASE = 100;
 const HIDDEN_ROOM_QUIZ_COIN_PER_STAGE = 10;
 
+/**
+ * 2026/12/14 追加(隠し家具): 隠し部屋が金箱でないステージの隠し報酬家具。
+ * 14はクイズ正解の報酬(コイン＋野いちごの代わりに家具1品)、
+ * 16はレア敵を倒した報酬。どちらも1回だけ付与する。
+ * (13・15・17は隠し金箱の中身固定で付与する。maze-generate.ts 側)
+ */
+const HIDDEN_FURNITURE_BY_STAGE: Record<number, string> = {
+  14: 'kakigorimachine',
+  16: 'ameitotrolley',
+};
+
+/** 隠し家具を1個だけ付与する。既に持っていれば何もしない。付与したら家具名を返す */
+function grantHiddenRoomFurniture(stageNo: number): string | null {
+  const key = HIDDEN_FURNITURE_BY_STAGE[stageNo];
+  if (!key) return null;
+  const w = (typeof window !== 'undefined') ? (window as any) : null;
+  if (!w || typeof w.grantDecorationItem !== 'function') return null;
+  if (typeof w.getDecorationOwnedCount === 'function' && w.getDecorationOwnedCount(key) > 0) return null;
+  if (!w.grantDecorationItem(key, 1)) return null;
+  const def = (typeof w.getDecorationItemDef === 'function') ? w.getDecorationItemDef(key) : null;
+  return def ? def.label : key;
+}
+
 /** 壊したひび割れた壁の記録。セーブ項目（任意・旧セーブ互換）。
  *  1つの部屋につき最大3つのエントリが入る:
  *  - roomId そのもの: 壁を壊した（スイッチで開いた場合もここに入る）
@@ -764,13 +787,32 @@ function updateHiddenRooms(dt: number = 0.016): void {
     if ((room.kind === 'rare' || room.kind === 'mimic') && room.roomEnemy && room.roomEnemy.alive === false
       && !hasHiddenRoomFlag(room.id, ':cleared')) {
       markHiddenRoomFlag(room.id, ':cleared');
+      // 2026/12/14 追加(隠し家具): 家具が報酬のステージ(16)は倒したときに家具1品を渡す
+      const furnitureLabel = grantHiddenRoomFurniture(room.stageNo);
       if (typeof saveGame === 'function') saveGame(false);
       if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-        window.showToast(room.kind === 'rare' ? 'レアなてきを倒した！' : 'ミミックを倒した！');
+        window.showToast(furnitureLabel
+          ? `レアなてきを倒した！ 家具「${furnitureLabel}」を もらった！ 島に かざれるよ`
+          : (room.kind === 'rare' ? 'レアなてきを倒した！' : 'ミミックを倒した！'));
       }
     }
 
     if (room.broken) {
+      // 2026/12/14 追加(隠し家具): 家具追加前にクイズ正解・レア敵撃破済みのセーブでも、
+      // 部屋に入れば家具を受け取れるようにする(未所持のときだけ・1回だけ)。
+      if (HIDDEN_FURNITURE_BY_STAGE[room.stageNo]
+        && (hasHiddenRoomFlag(room.id, ':quiz') || hasHiddenRoomFlag(room.id, ':cleared'))) {
+        const distCenter = Math.hypot(player.position.x - room.roomX, player.position.z - room.roomZ);
+        if (distCenter < HIDDEN_ROOM_QUIZ_RANGE) {
+          const label = grantHiddenRoomFurniture(room.stageNo);
+          if (label) {
+            if (typeof saveGame === 'function') saveGame(false);
+            if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+              window.showToast(`家具「${label}」を もらった！ 島に かざれるよ`);
+            }
+          }
+        }
+      }
       // クイズの部屋：入ったらクイズを開く（一度出てからでないと再び開かない）
       if (room.kind === 'quiz' && !room.quizDone && !room.quizOpen) {
         const distCenter = Math.hypot(player.position.x - room.roomX, player.position.z - room.roomZ);
@@ -832,6 +874,20 @@ function updateHiddenRooms(dt: number = 0.016): void {
  *  付与関数そのものにもガードを置く（2026/12/05 追加コンテンツ監査で追加）。 */
 function grantHiddenRoomQuizReward(room: HiddenRoom): void {
   if (room.quizDone || hasHiddenRoomFlag(room.id, ':quiz')) return;
+  // 2026/12/14 追加(隠し家具): 家具が報酬のステージ(14)は、コイン＋野いちごの
+  // 代わりに家具1品だけを渡す(一宝箱一景品と同じ考え方)。
+  if (HIDDEN_FURNITURE_BY_STAGE[room.stageNo]) {
+    const label = grantHiddenRoomFurniture(room.stageNo);
+    markHiddenRoomFlag(room.id, ':quiz');
+    room.quizDone = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+      window.showToast(label
+        ? `クイズに せいかい！ 家具「${label}」を もらった！ 島に かざれるよ`
+        : 'クイズに せいかい！');
+    }
+    return;
+  }
   const coins = (typeof scaleCoinReward === 'function')
     ? scaleCoinReward(HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE)
     : HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE;

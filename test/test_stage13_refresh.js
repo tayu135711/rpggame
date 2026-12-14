@@ -184,5 +184,39 @@ check('扉: 判定を付けない(集めなくても祭壇へ進める)',
   !/addWallSegment|addRemovableWallSegment/.test(
     stage13Src.slice(stage13Src.indexOf('function buildStage13MemoryDoor'), stage13Src.indexOf('function openStage13MemoryDoor'))));
 
+// ---- 2026/12/14 見直し修正の回帰固定 ----
+// かけら配置: 距離帯・分離距離が厳しくても本線上へ置かない
+// (実測ではかけら3つのうち2つが本線上に置かれ、桃色粒子が2個だけだった)
+{
+  const stage13PickFragmentCell = loadActualFunction('js/maze-stage13.ts', 'stage13PickFragmentCell', {
+    Math: mathWithRandom(mulberry32(42)),
+  }).invoke;
+  const claimed = new Set(['1,2']);
+  const fakeLedger = {
+    rows: 3, cols: 5,
+    walkable: () => true,
+    isClaimed: (r, c) => claimed.has(`${r},${c}`),
+    isDeadEnd: () => false,
+    offPath: [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [1, 1, 1, 1, 1]],
+    dist: [[2, 3, 4, 5, 6], [0, 1, 2, 3, 4], [2, 3, 4, 5, 6]],
+    ratio: (r, c) => c / 4,
+    claimsList: () => [{ r: 1, c: 2, owner: 'goal', priority: 100 }],
+    claim: (r, c) => { claimed.add(`${r},${c}`); return true; },
+    pick: () => ({ r: 1, c: 2 }), // 従来pickの本線フォールバック相当
+  };
+  const spot = stage13PickFragmentCell(fakeLedger, 0.4, 0.68);
+  check('かけら配置: 分離距離を緩めても本線から外れたセルを選ぶ',
+    !!spot && fakeLedger.offPath[spot.r][spot.c] >= 1, JSON.stringify(spot));
+}
+check('かけら配置: 実配置が stage13PickFragmentCell を使う',
+  stage13Src.includes('stage13PickFragmentCell(ledger, bandMin, bandMax)'));
+check('枝の香り: 集めたかけらへは引かない(未収集だけ fragmentCells に入れる)',
+  /storyFlags\[flag\]\) return;\s*\n\s*fragmentCells\.push\(spot\);/.test(stage13Src));
+check('記憶の扉: 開くときに扉板を親グループから外す(scene.removeでは外れない)',
+  stage13Src.includes('stage13MemoryDoorPanel.parent.remove(stage13MemoryDoorPanel)')
+  && !stage13Src.includes('scene.remove(stage13MemoryDoorPanel);'));
+check('記憶の扉: 金箱を二重に出さない',
+  stage13Src.includes('alreadySpawned'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

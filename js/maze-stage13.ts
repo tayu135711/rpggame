@@ -55,6 +55,52 @@ function stage13BranchCells(grid: any[][], mainPath: Array<{ r: number; c: numbe
   return path.filter(p => !mainSet.has(`${p.r},${p.c}`));
 }
 
+/**
+ * 記憶のかけらの配置セルを選ぶ (2026/12/14 修正・ステージ13見直し)。
+ * 台帳の pick は条件を段階的に緩めるため、距離帯・分離距離の条件が
+ * 厳しいと minOffPath まで緩めて本線上のセルを返し、枝の淡い桃色の
+ * 香りが引けなくなっていた(実測: かけら3つのうち2つが本線上、
+ * 桃色粒子は2個だけ)。ここでは本線から外れていること(offPath>=1)
+ * だけは最後まで緩めず、距離帯・分離距離・行き止まり優先の順に
+ * 緩めて候補を探す。本線外の候補が皆無のときだけ従来の pick に戻す。
+ */
+function stage13PickFragmentCell(
+  ledger: any, bandMin: number, bandMax: number
+): { r: number; c: number } | null {
+  if (!ledger) return null;
+  const tiers: Array<{ lo: number; hi: number; minSeparation: number }> = [
+    { lo: bandMin, hi: bandMax, minSeparation: 2 },
+    { lo: bandMin, hi: bandMax, minSeparation: 1 },
+    { lo: Math.max(0, bandMin - 0.25), hi: Math.min(1, bandMax + 0.25), minSeparation: 1 },
+    { lo: 0, hi: 1, minSeparation: 1 },
+  ];
+  const claims = (typeof ledger.claimsList === 'function') ? ledger.claimsList() : [];
+  for (const tier of tiers) {
+    const candidates: Array<{ r: number; c: number; deadEnd: boolean }> = [];
+    for (let r = 0; r < ledger.rows; r++) {
+      for (let c = 0; c < ledger.cols; c++) {
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
+        if (!ledger.offPath[r] || ledger.offPath[r][c] < 1) continue;
+        if (!ledger.dist[r] || ledger.dist[r][c] < 2) continue;
+        const rt = ledger.ratio(r, c);
+        if (rt < tier.lo || rt > tier.hi) continue;
+        if (tier.minSeparation >= 2 && claims.some((cl: any) =>
+          cl.priority >= 40 && Math.max(Math.abs(cl.r - r), Math.abs(cl.c - c)) < 2)) continue;
+        candidates.push({ r, c, deadEnd: ledger.isDeadEnd(r, c) });
+      }
+    }
+    if (!candidates.length) continue;
+    const deadEnds = candidates.filter(p => p.deadEnd);
+    const pool = deadEnds.length ? deadEnds : candidates;
+    const chosen = pool[Math.floor(Math.random() * pool.length)]!;
+    if (ledger.claim(chosen.r, chosen.c, 'secret')) return { r: chosen.r, c: chosen.c };
+  }
+  return ledger.pick('secret', {
+    bandMin, bandMax, minOffPath: 1, preferDeadEnd: true,
+    minSeparation: 2, minDistFromStart: 2,
+  });
+}
+
 /** 香りの粒子の柔らかい丸テクスチャ(プロシージャル生成・外部画像なし) */
 function stage13ScentTexture(): any {
   const canvas = document.createElement('canvas');
@@ -134,6 +180,16 @@ if (typeof window !== 'undefined') {
     doorCell: stage13MemoryDoorCell,
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
       ? chests.map((c: any) => c && c.id) : [],
+    chestRarity: (typeof chests !== 'undefined' && Array.isArray(chests))
+      ? chests.map((c: any) => c && c.rarity) : [],
+    enemyNames: (typeof enemies !== 'undefined' && Array.isArray(enemies))
+      ? enemies.map((e: any) => e && e.type && e.type.name) : [],
+    trapKinds: (typeof mazeTraps !== 'undefined' && Array.isArray(mazeTraps))
+      ? mazeTraps.map((t: any) => t && t.kind) : [],
+    // 実ブラウザ確認で本線を歩くとき、敵との戦闘で止まらないよう空にする
+    clearEnemies: () => {
+      if (typeof enemies !== 'undefined' && Array.isArray(enemies)) enemies.length = 0;
+    },
   });
 }
 
@@ -211,13 +267,23 @@ function buildStage13MemoryDoor(x: number, z: number, faceAngle: number, opened:
 /** 記憶の扉を開く(かけら3つそろったとき／再訪でそろっているとき) */
 function openStage13MemoryDoor(withDialogue: boolean): void {
   if (stage13MemoryDoorPanel) {
-    if (scene) scene.remove(stage13MemoryDoorPanel);
+    // 2026/12/14 修正(ステージ13見直し): 扉板は扉グループの子なので、
+    // scene.remove では外れず、開いたあとも扉板が金箱を覆っていた
+    // (実ブラウザ撮影で確認)。親から外す。
+    if (stage13MemoryDoorPanel.parent) {
+      stage13MemoryDoorPanel.parent.remove(stage13MemoryDoorPanel);
+    }
     stage13MemoryDoorPanel = null;
   }
   if (stage13MemoryDoorCell) {
-    spawnChest(
-      cellToWorldX(stage13MemoryDoorCell.c), cellToWorldZ(stage13MemoryDoorCell.r),
-      true, STAGE13_MEMORY_DOOR_CHEST_ID, false);
+    // 同じ場面で開く処理が重なっても金箱を二重に出さない
+    const alreadySpawned = (typeof chests !== 'undefined' && Array.isArray(chests))
+      && chests.some((c: any) => c && c.id === STAGE13_MEMORY_DOOR_CHEST_ID && !c.opened);
+    if (!alreadySpawned) {
+      spawnChest(
+        cellToWorldX(stage13MemoryDoorCell.c), cellToWorldZ(stage13MemoryDoorCell.r),
+        true, STAGE13_MEMORY_DOOR_CHEST_ID, false);
+    }
   }
   if (withDialogue && typeof showDialogueOnce === 'function'
       && typeof STORY !== 'undefined' && STORY.stage13MemoryDoorOpen) {
@@ -385,17 +451,16 @@ function setupStage13Floor1() {
     // 記憶のかけら3つ。枝の香りの先(本線から外れた行き止まり寄り)に、
     // 入口からの距離帯を分けて置く。集めた分は再訪で出ない。
     const fragmentBands: Array<[number, number]> = [[0.12, 0.42], [0.4, 0.68], [0.66, 0.95]];
+    // 枝の香りは未収集のかけらへだけ引く(集めた先へ誘導し続けない。
+    // 隠し部屋の吸い込み粒子が壊したあと出ないのと同じ扱い)
     const fragmentCells: Array<{ r: number; c: number }> = [];
     fragmentBands.forEach(([bandMin, bandMax], i) => {
-      const spot = ledger.pick('secret', {
-        bandMin, bandMax, minOffPath: 1, preferDeadEnd: true,
-        minSeparation: 2, minDistFromStart: 2,
-      });
+      const spot = stage13PickFragmentCell(ledger, bandMin, bandMax);
       if (!spot) return;
       used.add(`${spot.r},${spot.c}`);
-      fragmentCells.push(spot);
       const flag = STAGE13_FRAGMENT_FLAGS[i]!;
       if (typeof storyFlags !== 'undefined' && storyFlags && storyFlags[flag]) return;
+      fragmentCells.push(spot);
       const x = cellToWorldX(spot.c), z = cellToWorldZ(spot.r);
       const mesh = buildStage13FragmentMarker(x, z);
       scene.add(mesh);

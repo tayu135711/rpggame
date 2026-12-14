@@ -162,6 +162,12 @@ function getDecorationOwnedCount(itemKey: string): number {
   if (typeof placedDecorations !== 'undefined' && placedDecorations) {
     Object.values(placedDecorations).forEach(k => { if (k === itemKey) count++; });
   }
+  // 2026/12/14 修正(リリース前点検): 自由配置分が漏れていた。自由配置中の
+  // 隠し家具が未所持扱いになり「1回だけ」の隠し報酬が再付与されていた
+  // (hasDecorationKind と同じく在庫+固定配置+自由配置で数える)。
+  if (typeof freeDecorations !== 'undefined' && Array.isArray(freeDecorations)) {
+    freeDecorations.forEach(rec => { if (rec && rec.itemKey === itemKey) count++; });
+  }
   return count;
 }
 window.getDecorationOwnedCount = getDecorationOwnedCount;

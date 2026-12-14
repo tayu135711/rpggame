@@ -139,6 +139,10 @@ interface SaveData {
   trainer: SerializedFighterCommon;
   party: SerializedMonster[];
   box: SerializedMonster[];
+  // 2026/12/14 追加(リリース前点検): 戦闘中に捕獲して保留中(戦闘終了で加入)の個体。
+  // 図鑑登録・マイルストーンは捕獲時点で確定するため、保留のまま閉じると個体だけ
+  // 消えていた。控えておき、読み込み時にパーティ/ボックスへ迎える。旧セーブには無い。
+  pendingRecruits?: SerializedMonster[];
   equipInventory: Omit<EquipItemLike, 'equippedTo'>[];
   stages: { no: number; unlocked: boolean }[];
   openedChests: string[];
@@ -578,7 +582,7 @@ let lookoutRemovalRefundCoins = 0;
 // (test_save_version_guard.js がずれを固定する)。
 const SAVE_KNOWN_FIELDS = new Set<string>([
   'version', 'savedAt', 'updatedAt', 'coins', 'diamonds', 'stageProofs',
-  'trainer', 'party', 'box', 'equipInventory',
+  'trainer', 'party', 'box', 'pendingRecruits', 'equipInventory',
   'signatureEquipInventory', 'signatureEquipObtained',
   'stages', 'openedChests', 'pressedSwitches', 'brokenCrackedWalls',
   'stage12SolvedRooms', 'storyItems', 'storyFlags', 'claimedPresentIds', 'claimedArenaRewardMilestones',
@@ -630,6 +634,9 @@ function buildSaveData(): SaveData {
     trainer: serializeFighterCommon(TRAINER),
     party:   party.map(serializeMonster),
     box:     box.map(serializeMonster),
+    // 2026/12/14 追加(リリース前点検): 保留中の捕獲個体も控える(読み込みで迎える)
+    pendingRecruits: (typeof window.getPendingRecruitFighters === 'function'
+      ? window.getPendingRecruitFighters() : []).map(serializeMonster),
     equipInventory: playerEquipInventory.map(it => ({
       id: it.id, name: it.name, part: it.part, rarity: it.rarity,
       hpBonus: it.hpBonus, atkBonus: it.atkBonus, specialEffect: it.specialEffect,
@@ -1325,6 +1332,26 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   });
 
+  // 2026/12/14 追加(リリース前点検): 前のセッションで保留中だった捕獲個体を迎える。
+  // メモリ側の古い保留は先に捨てる(同じページで読み直したときに二重に迎えないため。
+  // 保存はしない: 読み込み中のセーブを上書きしない)。
+  if (typeof (window as any).discardPendingRecruits === 'function') {
+    (window as any).discardPendingRecruits(true);
+  }
+  (Array.isArray(data.pendingRecruits) ? data.pendingRecruits : []).forEach((d: SerializedMonster) => {
+    if (!d || typeof d !== 'object') return;
+    const f = deserializeMonster(d, findEquip, findSignatureEquip);
+    if (!f) return;
+    if (party.length < MAX_PARTY) {
+      applyOfflineDecay(f, true);
+      party.push(f);
+      if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef);
+    } else {
+      applyOfflineDecay(f, false);
+      box.push(f);
+    }
+  });
+
   // 2026/08/17: 装備できるのは主人公とタケオだけ。旧セーブに残った
   // モンスター装備はインベントリへ戻し、ステータス補正も取り消す。
   if (typeof normalizeEquipmentOwners === 'function') normalizeEquipmentOwners();
@@ -1933,6 +1960,8 @@ function deleteSave(): void {
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
   // 2026/12/09 追加(家具の効果): 新規開始で家具ボーナスの反映済み合計も持ち越さない
   if (typeof (window as any).resetDecorationBonusApplied === 'function') (window as any).resetDecorationBonusApplied();
+  // 2026/12/14 追加(リリース前点検): 保留中の捕獲個体も新しい冒険へ持ち越さない
+  if (typeof (window as any).discardPendingRecruits === 'function') (window as any).discardPendingRecruits(true);
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {

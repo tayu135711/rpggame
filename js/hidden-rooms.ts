@@ -539,6 +539,19 @@ function pickHiddenRoomEntrance(grid: any[][] | null, cols: number, rows: number
       const saltNear = stageNo * 7 + floorIdx * 3;
       return near[saltNear % near.length]!;
     }
+    // 2026/12/14 修正(最後の全点検): ホーム近くの外周セルが全部線路の
+    // セルだと優先候補が空になる。その場合も、ホームから徒歩範囲の
+    // 中だけで届く入口(線路沿いの外周セルを含む)から選ぶ。
+    if (typeof (window as any).stage16WalkReachableKeysForGrid === 'function') {
+      const cellConst = typeof window.CELL === 'number' ? window.CELL : 5;
+      const reachable = (window as any).stage16WalkReachableKeysForGrid(
+        grid, cols, rows, boss, cellConst, true) as Set<string>;
+      const walkable = candidates.filter(cd => reachable.has(`${cd.r},${cd.c}`));
+      if (walkable.length) {
+        const saltWalk = stageNo * 7 + floorIdx * 3;
+        return walkable[saltWalk % walkable.length]!;
+      }
+    }
   }
   const salt = stageNo * 7 + floorIdx * 3;
   return candidates[salt % candidates.length]!;

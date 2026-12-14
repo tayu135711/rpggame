@@ -1261,6 +1261,158 @@ function stage16WalkAllowed(
   return false;
 }
 
+/**
+ * 徒歩範囲の中だけで、壁を越えずに歩いて届くセル (純粋関数)。
+ * 2026/12/14 修正(最後の全点検): 徒歩範囲の円が重なっていても、壁で
+ * 隔てられていれば歩いては届かない。回復の泉・隠し入口・夜の宝箱が
+ * 「範囲内なのに到達できない」場所に置かれていたため、配置の候補は
+ * この到達可能性で絞る。セル中心が範囲内にあるセル同士を、壁の無い
+ * 辺でつないでBFSする(開始セルは範囲外でも起点として含める)。
+ */
+function stage16WalkReachableCells(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number,
+  starts: Stage16RouteCell[], zones: Stage16WalkZone[], cellConst: number = 5,
+): Set<string> {
+  const centerX = (c: number) => (c - (cols - 1) / 2) * cellConst;
+  const centerZ = (r: number) => (r - (rows - 1) / 2) * cellConst;
+  const inside = (r: number, c: number) => zones.some(
+    zn => Math.hypot(centerX(c) - zn.x, centerZ(r) - zn.z) <= zn.r);
+  const seen = new Set<string>();
+  const queue: Stage16RouteCell[] = [];
+  for (const st of starts) {
+    const key = `${st.r},${st.c}`;
+    if (!seen.has(key)) { seen.add(key); queue.push(st); }
+  }
+  while (queue.length) {
+    const cur = queue.shift()!;
+    const cell = grid[cur.r] && grid[cur.r]![cur.c];
+    if (!cell || !cell.walls) continue;
+    const next: Array<{ r: number; c: number; open: boolean }> = [
+      { r: cur.r - 1, c: cur.c, open: !cell.walls.N },
+      { r: cur.r + 1, c: cur.c, open: !cell.walls.S },
+      { r: cur.r, c: cur.c + 1, open: !cell.walls.E },
+      { r: cur.r, c: cur.c - 1, open: !cell.walls.W },
+    ];
+    for (const nb of next) {
+      if (!nb.open || nb.r < 0 || nb.r >= rows || nb.c < 0 || nb.c >= cols) continue;
+      const key = `${nb.r},${nb.c}`;
+      if (seen.has(key) || !inside(nb.r, nb.c)) continue;
+      seen.add(key);
+      queue.push({ r: nb.r, c: nb.c });
+    }
+  }
+  return seen;
+}
+
+/**
+ * ステージ16で、ホームから歩いて届くセル全部 (純粋関数)。
+ * 夜の宝箱の配置(maze-generate.ts)が、到達できない宝箱を置かない
+ * ようにするために window 経由で参照する。経路は決定的なので、
+ * 配置側で作り直しても実際の線路と一致する。
+ */
+function stage16WalkReachableKeysForGrid(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number, bossCell: Stage16RouteCell, cellConst: number = 5,
+  includeRouteCells: boolean = false,
+): Set<string> {
+  const route = stage16BuildTrolleyRoute(grid, cols, rows, bossCell, [`${bossCell.r},${bossCell.c}`]);
+  const stations: Stage16RouteCell[] = [
+    route.mainPath[0]!,
+    ...route.stopIndices.map(i => route.mainPath[i]!),
+    route.mainPath[route.gateIndex]!,
+    ...route.branches.map(b => b.path[b.path.length - 1]!),
+  ];
+  const centerX = (c: number) => (c - (cols - 1) / 2) * cellConst;
+  const centerZ = (r: number) => (r - (rows - 1) / 2) * cellConst;
+  const zones: Stage16WalkZone[] = stations.map(st => ({ x: centerX(st.c), z: centerZ(st.r), r: 8 }));
+  zones.push({ x: centerX(bossCell.c), z: centerZ(bossCell.r), r: 7 });
+  const reachable = stage16WalkReachableCells(grid, cols, rows, stations, zones, cellConst);
+  // 線路・ホームのセル自体は配置先にしない(枝の停留所で飴の糸の山や
+  // トロッコと重なってしまうため)。隠し入口だけは線路沿いの外周セルも
+  // 入口になりうるため、includeRouteCells で含められるようにする。
+  if (!includeRouteCells) {
+    for (const p of route.mainPath) reachable.delete(`${p.r},${p.c}`);
+    for (const b of route.branches) for (const p of b.path) reachable.delete(`${p.r},${p.c}`);
+  }
+  return reachable;
+}
+if (typeof window !== 'undefined') {
+  (window as any).stage16WalkReachableKeysForGrid = stage16WalkReachableKeysForGrid;
+}
+
+/**
+ * 回復の泉の置き場 (純粋関数)。
+ * 2026/12/14 修正(最後の全点検): 従来はボスの門から幾何学的に近い
+ * 空きセルを選んでいたため、ステージ15では門から24セル先、ステージ16
+ * では徒歩範囲の外側に隔てられて歩いて届かない場所に置かれていた。
+ * 15は門からの経路距離が一番近いセル、16は門前ホームから徒歩範囲の
+ * 中だけで届くセルの中から門に近いセルを選ぶ。候補が無ければ null
+ * (呼び出し側が従来の選び方へ戻す)。数値・報酬・IDは変えない。
+ */
+function lateStageHealCell(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number, bossCell: Stage16RouteCell,
+  blockedKeys: Set<string>, gateCell: Stage16RouteCell | null, cellConst: number = 5,
+): Stage16RouteCell | null {
+  const free = (r: number, c: number) => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+    if (r === bossCell.r && c === bossCell.c) return false;
+    if (blockedKeys.has(`${r},${c}`)) return false;
+    const cell = grid[r] && grid[r]![c];
+    return !!cell && !!cell.walls
+      && (!cell.walls.N || !cell.walls.S || !cell.walls.E || !cell.walls.W);
+  };
+  // ボスの門からの経路距離
+  const dist: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const queue: Stage16RouteCell[] = [bossCell];
+  dist[bossCell.r]![bossCell.c] = 0;
+  while (queue.length) {
+    const cur = queue.shift()!;
+    const cell = grid[cur.r] && grid[cur.r]![cur.c];
+    if (!cell || !cell.walls) continue;
+    const next: Array<{ r: number; c: number; open: boolean }> = [
+      { r: cur.r - 1, c: cur.c, open: !cell.walls.N },
+      { r: cur.r + 1, c: cur.c, open: !cell.walls.S },
+      { r: cur.r, c: cur.c + 1, open: !cell.walls.E },
+      { r: cur.r, c: cur.c - 1, open: !cell.walls.W },
+    ];
+    for (const nb of next) {
+      if (!nb.open || nb.r < 0 || nb.r >= rows || nb.c < 0 || nb.c >= cols) continue;
+      if (dist[nb.r]![nb.c] !== -1) continue;
+      dist[nb.r]![nb.c] = dist[cur.r]![cur.c]! + 1;
+      queue.push({ r: nb.r, c: nb.c });
+    }
+  }
+  let candidates: Stage16RouteCell[] = [];
+  if (gateCell) {
+    const centerX = (c: number) => (c - (cols - 1) / 2) * cellConst;
+    const centerZ = (r: number) => (r - (rows - 1) / 2) * cellConst;
+    const reachable = stage16WalkReachableCells(grid, cols, rows, [gateCell], [
+      { x: centerX(gateCell.c), z: centerZ(gateCell.r), r: 8 },
+      { x: centerX(bossCell.c), z: centerZ(bossCell.r), r: 7 },
+    ], cellConst);
+    candidates = [...reachable]
+      .map(key => { const [r, c] = key.split(',').map(Number); return { r: r!, c: c! }; })
+      .filter(p => free(p.r, p.c)
+        && !(p.r === gateCell.r && p.c === gateCell.c)
+        && Math.max(Math.abs(p.r - bossCell.r), Math.abs(p.c - bossCell.c)) <= 3);
+  } else {
+    for (let r = bossCell.r - 2; r <= bossCell.r + 2; r++) {
+      for (let c = bossCell.c - 2; c <= bossCell.c + 2; c++) {
+        if (free(r, c)) candidates.push({ r, c });
+      }
+    }
+  }
+  candidates = candidates.filter(p => dist[p.r]![p.c]! > 0);
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (dist[a.r]![a.c]! - dist[b.r]![b.c]!)
+    || (Math.max(Math.abs(a.r - bossCell.r), Math.abs(a.c - bossCell.c))
+      - Math.max(Math.abs(b.r - bossCell.r), Math.abs(b.c - bossCell.c)))
+    || (a.r - b.r) || (a.c - b.c));
+  return candidates[0]!;
+}
+
 interface Stage16Node {
   id: string; // entrance / stop1 / stop2 / gate / branch / branch2 / branch3 / junction / junction2 / junction3
   kind: 'station' | 'junction';
@@ -2507,6 +2659,7 @@ if (typeof window !== 'undefined') {
       ? chests.map((ch: any) => ch && ch.id) : [],
   });
   (window as any).stage16BoardTrolley = stage16BoardTrolley;
+  (window as any).stage16WalkReachableCells = stage16WalkReachableCells;
 }
 
 /* ---------------------------------------------------------
@@ -6270,7 +6423,23 @@ function setupLateStageFloor1(no: number) {
           if (Math.max(Math.abs(r - bossCell.r), Math.abs(c - bossCell.c)) < 2) continue;
           const nearStation = stage16StationCells.some(
             st => Math.max(Math.abs(st.r - r), Math.abs(st.c - c)) <= 2);
-          if (nearStation) stage16HiddenPreferredKeys.push(`${r},${c}`);
+          if (!nearStation) continue;
+          // 2026/12/14 修正(最後の全点検): ホームからチェビシェフ距離2以内
+          // でも、壁で隔てられていれば徒歩範囲の中だけでは届かない
+          // (実測: 入口セル(4,10)は最寄りホームから経路48セル先で、
+          // 隠し部屋へ歩いて行けなかった)。ホームの徒歩範囲と隠し壁の
+          // 範囲(r7)の中だけで到達できるセルだけを優先候補にする。
+          const cellConst16 = typeof window.CELL === 'number' ? window.CELL : 5;
+          const wallZones: Stage16WalkZone[] = stage16StationCells.map(st => ({
+            x: cellToWorldX(st.c), z: cellToWorldZ(st.r), r: 8,
+          }));
+          if (r === 0) wallZones.push({ x: cellToWorldX(c), z: cellToWorldZ(r) - cellConst16 / 2, r: 7 });
+          if (r === rows - 1) wallZones.push({ x: cellToWorldX(c), z: cellToWorldZ(r) + cellConst16 / 2, r: 7 });
+          if (c === 0) wallZones.push({ x: cellToWorldX(c) - cellConst16 / 2, z: cellToWorldZ(r), r: 7 });
+          if (c === cols - 1) wallZones.push({ x: cellToWorldX(c) + cellConst16 / 2, z: cellToWorldZ(r), r: 7 });
+          const reachable = stage16WalkReachableCells(
+            grid, cols, rows, stage16StationCells, wallZones, cellConst16);
+          if (reachable.has(`${r},${c}`)) stage16HiddenPreferredKeys.push(`${r},${c}`);
         }
       }
       (window as any).stage16HiddenPreferredKeys = stage16HiddenPreferredKeys;
@@ -6309,6 +6478,23 @@ function setupLateStageFloor1(no: number) {
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
     // 2026/12/13 追加(ステージ16刷新): 線路のセルには仲良し・トレーナー・回復も置かない
     if (no === 16) for (const p of stage16RouteCells) used.add(`${p.r},${p.c}`);
+    // 2026/12/14 修正(最後の全点検): 15・16の回復の泉の置き場は、敵や
+    // NPCに候補セルを先に取られないよう、配置の最初に確保する。
+    // 幾何学的な近さではなく経路・徒歩範囲で実際に届く場所を選ぶ。
+    let healCellReserved: Stage16RouteCell | null = null;
+    if (no === 15 || no === 16) {
+      const healBlocked = new Set<string>(used);
+      if (ledgerLate) {
+        for (const cl of ledgerLate.claimsList()) healBlocked.add(`${cl.r},${cl.c}`);
+      }
+      healCellReserved = lateStageHealCell(grid, cols, rows, bossCell, healBlocked,
+        no === 16 && stage16Route ? stage16Route.mainPath[stage16Route.gateIndex]! : null,
+        typeof window.CELL === 'number' ? window.CELL : 5);
+      if (healCellReserved) {
+        used.add(`${healCellReserved.r},${healCellReserved.c}`);
+        if (ledgerLate) ledgerLate.claim(healCellReserved.r, healCellReserved.c, 'heal');
+      }
+    }
     // 2026/12/14 追加(移動はトロッコだけ): ステージ16では敵・仲良し・
     // トレーナーをホーム周辺(徒歩範囲内)に置き、トロッコで回って
     // 会える形にする。総数・敵プール・報酬は従来どおり。
@@ -6418,7 +6604,10 @@ function setupLateStageFloor1(no: number) {
       nextAction: () => setupLateStageBossArena(no),
     });
 
-    const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
+    // 2026/12/14 修正(最後の全点検): 15・16の回復の泉は配置の最初に
+    // 確保したセル(healCellReserved)へ置く。候補が無かった場合だけ
+    // 従来の選び方へ戻す。
+    const healCell = healCellReserved ?? findNearbyFreeCell(bossCell.r, bossCell.c, used);
     if (healCell) {
       used.add(`${healCell.r},${healCell.c}`);
       if (ledgerLate) ledgerLate.claim(healCell.r, healCell.c, 'heal');

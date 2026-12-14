@@ -112,6 +112,8 @@ interface Fighter {
   atkBuffTurns?: number;
   critBuffPct?: number;
   critBuffTurns?: number;
+  /** 桜餅の全体バフ持続表示用。数値効果は atk/crit 側が持ち、こちらは見た目だけ。 */
+  sakuramochiBuffTurns?: number;
   defBuffMult?: number;
   defBuffTurns?: number;
   spdBuffMult?: number;

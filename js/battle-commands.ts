@@ -1118,6 +1118,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, mergedAtkBuff.mult, mergedAtkBuff.turns);
       f.atkBuffMult = mergedAtkBuff.mult;
       f.atkBuffTurns = mergedAtkBuff.turns;
+      if (fighter.isSweetPotatoAlly) f.sakuramochiBuffTurns = Math.max(f.sakuramochiBuffTurns || 0, mergedAtkBuff.turns);
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
@@ -1132,6 +1133,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'crit', f.critBuffPct, mergedCritBuff.mult, mergedCritBuff.turns);
       f.critBuffPct = mergedCritBuff.mult;
       f.critBuffTurns = mergedCritBuff.turns;
+      if (fighter.isSweetPotatoAlly) f.sakuramochiBuffTurns = Math.max(f.sakuramochiBuffTurns || 0, mergedCritBuff.turns);
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
@@ -2234,7 +2236,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
-      t.critBuffTurns = 0; t.critBuffPct = 0;
+      t.critBuffTurns = 0; t.critBuffPct = 0; t.sakuramochiBuffTurns = 0;
     });
     if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
     // 2026/12/11 追加(キャラ強さ調整): ギョロリ大王は打ち消しに加えてすばやさも下げる

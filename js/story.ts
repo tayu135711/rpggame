@@ -55,6 +55,9 @@ type DialogueLine = string | {
   choice?: DialogueChoiceOption[];
   choiceTitle?: string;
   choicePrompt?: string;
+  // 2026/12/14 追加: 表情名(normal/joy/angry/sad/surprised/shy/troubled)。
+  // 桜餅の行に付けると、会話の顔と店・島のモデルがその表情になる
+  expression?: string;
   tutorialTarget?: string;
   tutorialCursorLabel?: string;
   [key: string]: any;
@@ -126,7 +129,7 @@ function isProtagonistSpeaker(speaker: string): boolean {
  * 「システム」「そこ知れぬ飢え」「？？？」等、姿の無い/明かされていない話者には
  * 何も出さず、従来通り名前のみ表示する。
  */
-function getDialoguePortraitUrl(speaker: string): string | null {
+function getDialoguePortraitUrl(speaker: string, expression?: string): string | null {
   if (!speaker) return null;
   if (typeof window.getPortraitIconUrl !== 'function') return null;
 
@@ -153,7 +156,10 @@ function getDialoguePortraitUrl(speaker: string): string | null {
     return window.getPortraitIconUrl('takeo', window.buildTakeoNPC);
   }
   if (speaker === '桜餅' && typeof window.buildSweetPotatoNPC === 'function') {
-    return window.getPortraitIconUrl('sweetpotato', window.buildSweetPotatoNPC);
+    const expr = ['normal', 'joy', 'angry', 'sad', 'surprised', 'shy', 'troubled']
+      .includes(expression || '') ? expression : 'normal';
+    return window.getPortraitIconUrl('sweetpotato-' + expr,
+      () => (window.buildSweetPotatoNPC as any)({ expression: expr }));
   }
   if (speaker === 'イカ商人' && typeof window.buildSquidMerchantNPC === 'function') {
     return window.getPortraitIconUrl('squidmerchant', window.buildSquidMerchantNPC);
@@ -479,8 +485,22 @@ function advanceDialogue(): void {
   }
   if (dialoguePortraitEl && dialogueNameRowEl) {
     let portraitUrl: string | null = null;
-    try { portraitUrl = getDialoguePortraitUrl(speaker); }
+    const lineExpression = (typeof line === 'object' && line) ? line.expression : undefined;
+    try { portraitUrl = getDialoguePortraitUrl(speaker, lineExpression); }
     catch (e) { portraitUrl = null; } // モデル生成に失敗しても会話自体は止めない
+    // 桜餅の行は、店・島のモデルと話者モデルにも表情を反映する。
+    // 表情名が無い行は通常へ戻す (前の行の表情を持ち越さない)
+    if (speaker === '桜餅') {
+      const exprName = lineExpression || 'normal';
+      if (typeof (window as any).setSakuramochiShopExpression === 'function') {
+        (window as any).setSakuramochiShopExpression(exprName);
+      }
+      const sm = dialogueSpeakerModel;
+      if (sm && sm.userData && sm.userData.isSakuramochi
+        && typeof sm.userData.setExpressionFor === 'function') {
+        sm.userData.setExpressionFor(exprName);
+      }
+    }
     if (portraitUrl) {
       dialoguePortraitEl.src = portraitUrl;
       dialoguePortraitEl.style.display = 'block';
@@ -1297,7 +1317,7 @@ const STORY: Record<string, any> = {
     'しまに もどると、港で 桜餅が まっていた。',
     { name: '桜餅', text: '……おかえり。海の精霊の ちから、うけとれたみたいだね。' },
     { name: 'あなた', text: 'うん。……でも、タケオは まだ 見つからない。' },
-    { name: '桜餅', text: 'そう……。あせらなくて いいよ。' },
+    { name: '桜餅', expression: 'sad', text: 'そう……。あせらなくて いいよ。' },
     { name: '桜餅', text: 'タケオが もどってくるまでの あいだ、わたしが かわりに あんないする。' },
     { name: 'あなた', text: 'あなたが……？' },
     { name: '桜餅', text: 'うん。お店番より 得意ってわけじゃ ないけど……ひとりで 行かせるよりは、いいでしょ♪' },
@@ -1319,7 +1339,7 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', voice: 'takeo_111', text: '……すまねぇ。ちょっと ひとりで 海を見てくる。心配すんな。' },
     'そう言い残すと、タケオは 呼びとめる声にも耳を貸さず、足早に 港の船へと向かってしまった。',
     '残されたのは、静まりかえった 島の中央広場だけだった。',
-    { name: '桜餅', text: '……どうしたの……？' },
+    { name: '桜餅', expression: 'surprised', text: '……どうしたの……？' },
     { name: 'あなた', text: '桜餅……！ タケオのことが心配なの……' },
     { name: '桜餅', text: '大丈夫！彼はこれでも漁師だったのよ。並大抵のことは問題ないと思うよ。' },
     { name: 'あなた', text: 'でも……やっぱり心配だ……' },
@@ -1790,7 +1810,7 @@ const STORY: Record<string, any> = {
       choice: [
         { label: 'その明かり、まだ覚えてるんだね', tone: 'serious', lines: [
           { name: 'あなた', text: 'その明かり、まだ覚えてるんだね。' },
-          { name: '桜餅', text: 'うん……忘れたつもりでも、香りが思い出させちゃうの。' },
+          { name: '桜餅', expression: 'troubled', text: 'うん……忘れたつもりでも、香りが思い出させちゃうの。' },
         ]},
         { label: 'いい匂いだね', tone: 'normal', lines: [
           { name: 'あなた', text: 'いい匂いだね。' },
@@ -1820,7 +1840,7 @@ const STORY: Record<string, any> = {
         ]},
         { label: '焼きいもは負けてないよ', tone: 'funny', lines: [
           { name: 'あなた', text: '焼きいもは負けてないよ。香りで勝ってる。' },
-          { name: '桜餅', text: 'ふふ……ありがとう。鼻のいい味方ね。' },
+          { name: '桜餅', expression: 'shy', text: 'ふふ……ありがとう。鼻のいい味方ね。' },
         ]},
       ],
     },
@@ -1850,7 +1870,7 @@ const STORY: Record<string, any> = {
   // 2026/12/13 追加(ステージ13刷新): かけら3つで開く祭壇前の記憶の扉の限定会話。
   stage13MemoryDoorOpen: [
     '記憶のかけらがそろい、祭壇前の扉があたたかな香りとともに開いた。',
-    { name: '桜餅', text: '……思い出を、全部つれてこられた。ありがとう。' },
+    { name: '桜餅', expression: 'joy', text: '……思い出を、全部つれてこられた。ありがとう。' },
     { name: '桜餅', text: '扉の向こうの宝物は、私の「また焼きに来ます」の証。受け取ってね♪' },
   ],
   stage13Midpoint: [

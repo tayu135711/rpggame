@@ -723,6 +723,13 @@ function setupStage8Floor1(): void {
             if (typeof window.showToast === 'function') window.showToast('棚の奥から 宝箱が出てきた！');
           },
         });
+        // 2026/12/14 修正(最終全点検): 棚を開けて宝箱を開けずに離れると、
+        // 棚の開封記録だけが残り宝箱が二度と出なかった。再入場時は
+        // 未開封の宝箱を出し直す (開封済みは spawnChest 側で抑制される)。
+        const shelfFlags = (window as any).storyFlags || {};
+        if (shelfFlags['stage8-f1-flour-shelf']) {
+          spawnChest(sx, sz, false, 'stage8-f1-secret-flour');
+        }
       }
     }
 
@@ -1018,12 +1025,29 @@ window.setupStage8Floor2 = setupStage8Floor2;
  * 既存のゲート確認ダイアログ(main.ts内、距離2.0未満で発火)より手前の距離で、
  * 2段階のテキストヒントだけを出す。戦闘トリガー自体には一切関与しない。 */
 function updateStage8GuardHint(): void {
-  if (stage8GuardGateX === null || stage8GuardGateZ === null) return;
-  const player = window.player;
   const hintEl = document.getElementById('stage8-guard-hint');
-  if (!player || !hintEl) return;
+  if (!hintEl) return;
+  // 2026/12/14 修正(最終全点検): ステージ7の熱ゲージと同系統で、
+  // ボス門の近くで戦闘に入ったり島へ戻ったりすると警告が残っていた。
+  // ステージ8の2階を歩いている間だけ出し、それ以外では必ず消す
+  // (呼び出しは main.ts の場面分岐の外で毎フレーム行う)。
+  const islandFlagOpen = typeof islandOverlayOpen === 'undefined' || islandOverlayOpen;
+  const islandVisible = islandFlagOpen && document.getElementById('island-overlay')?.style.display !== 'none';
+  const inStage8Floor2 = stage8GuardGateX !== null && stage8GuardGateZ !== null
+    && (typeof currentStageNo === 'undefined' || currentStageNo === 8)
+    && (typeof currentMapMode === 'undefined' || currentMapMode === 'stage')
+    && !islandVisible && !window.battleState;
+  if (!inStage8Floor2) {
+    if (stage8GuardHintTier !== 0 || hintEl.style.display !== 'none') {
+      stage8GuardHintTier = 0;
+      hintEl.style.display = 'none';
+    }
+    return;
+  }
+  const player = window.player;
+  if (!player) return;
 
-  const dist = Math.hypot(player.position.x - stage8GuardGateX, player.position.z - stage8GuardGateZ);
+  const dist = Math.hypot(player.position.x - stage8GuardGateX!, player.position.z - stage8GuardGateZ!);
   let tier = 0;
   if (dist < 3.0) tier = 2;
   else if (dist < 5.0) tier = 1;

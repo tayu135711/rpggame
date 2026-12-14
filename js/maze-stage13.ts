@@ -61,8 +61,12 @@ function stage13BranchCells(grid: any[][], mainPath: Array<{ r: number; c: numbe
  * 厳しいと minOffPath まで緩めて本線上のセルを返し、枝の淡い桃色の
  * 香りが引けなくなっていた(実測: かけら3つのうち2つが本線上、
  * 桃色粒子は2個だけ)。ここでは本線から外れていること(offPath>=1)
- * だけは最後まで緩めず、距離帯・分離距離・行き止まり優先の順に
- * 緩めて候補を探す。本線外の候補が皆無のときだけ従来の pick に戻す。
+ * だけは最後まで緩めず、距離帯・行き止まり優先の順に緩めて候補を
+ * 探す。本線外の候補が皆無のときだけ従来の pick に戻す。
+ * 2026/12/14 最終点検: 分離距離を距離帯より先に緩めていたため、
+ * かけら2つが隣り合うセル(1,0)・(2,0)に置かれ、枝の探索が
+ * 1か所で2つ集まる形になっていた。分離距離は距離帯を広げ切って
+ * から緩める。
  */
 function stage13PickFragmentCell(
   ledger: any, bandMin: number, bandMax: number
@@ -70,8 +74,9 @@ function stage13PickFragmentCell(
   if (!ledger) return null;
   const tiers: Array<{ lo: number; hi: number; minSeparation: number }> = [
     { lo: bandMin, hi: bandMax, minSeparation: 2 },
+    { lo: Math.max(0, bandMin - 0.25), hi: Math.min(1, bandMax + 0.25), minSeparation: 2 },
+    { lo: 0, hi: 1, minSeparation: 2 },
     { lo: bandMin, hi: bandMax, minSeparation: 1 },
-    { lo: Math.max(0, bandMin - 0.25), hi: Math.min(1, bandMax + 0.25), minSeparation: 1 },
     { lo: 0, hi: 1, minSeparation: 1 },
   ];
   const claims = (typeof ledger.claimsList === 'function') ? ledger.claimsList() : [];
@@ -84,6 +89,10 @@ function stage13PickFragmentCell(
         if (!ledger.dist[r] || ledger.dist[r][c] < 2) continue;
         const rt = ledger.ratio(r, c);
         if (rt < tier.lo || rt > tier.hi) continue;
+        // 既存のかけら(secret)との隣接だけは最後まで緩めない
+        // (他の配置物との分離で候補が尽きても、かけら同士は離す)
+        if (claims.some((cl: any) => cl.owner === 'secret'
+          && Math.max(Math.abs(cl.r - r), Math.abs(cl.c - c)) < 2)) continue;
         if (tier.minSeparation >= 2 && claims.some((cl: any) =>
           cl.priority >= 40 && Math.max(Math.abs(cl.r - r), Math.abs(cl.c - c)) < 2)) continue;
         candidates.push({ r, c, deadEnd: ledger.isDeadEnd(r, c) });

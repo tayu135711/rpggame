@@ -24,6 +24,7 @@ let stage3FakeRoom: {
   x: number; z: number;
   entryCx: number; entryCz: number; entryW: number; entryD: number;
   shortcutHandle: MazeRemovableWallHandle | null;
+  entryHandle: MazeRemovableWallHandle | null;
   triggered: boolean;
   shelfOpened: boolean;
 } | null = null;
@@ -156,7 +157,8 @@ function updateStage3FakeRoom(): void {
   const dist = Math.hypot(player.position.x - room.x, player.position.z - room.z);
   if (dist > 1.7) return;
   room.triggered = true;
-  addRemovableWallSegment(room.entryCx, room.entryCz, room.entryW, room.entryD);
+  // 2026/12/14 変更(全ステージ点検): ミニマップにも壁として描けるよう控える
+  room.entryHandle = addRemovableWallSegment(room.entryCx, room.entryCz, room.entryW, room.entryD);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
   if (typeof window.showToast === 'function') window.showToast('棚が倒れて 入口がふさがった！ 棚を押してみよう');
 }
@@ -411,6 +413,7 @@ function setupStage3Floor1(): void {
         x: fx, z: fz,
         entryCx: entrySeg.cx, entryCz: entrySeg.cz, entryW: entrySeg.w, entryD: entrySeg.d,
         shortcutHandle,
+        entryHandle: null,
         triggered: false,
         shelfOpened: shelfAlreadyOpened,
       };

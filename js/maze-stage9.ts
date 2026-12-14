@@ -227,8 +227,10 @@ function setupStage9() {
 
     player.position.set(0, 0, 7);
     player.rotation.y = Math.PI;
+    // 2026/12/14 修正(全ステージ点検): 3体目が南壁(z=10)の外(z=10.9)に出ていた。
+    // 決戦アリーナ側と同じく壁の内側0.9で止め、重ならないよう横にもずらす。
     fieldPartyModels.forEach((m, i) => {
-      m.position.set(0, 0, 7 + 1.3 * (i + 1));
+      m.position.set((i - 1) * 0.7, 0, Math.min(7 + 1.3 * (i + 1), 10 - 0.9));
     });
 
     spawnBossGate(0, -6, {

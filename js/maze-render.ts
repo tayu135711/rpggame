@@ -977,6 +977,53 @@ function minimapGateWallRects(): Array<{ minX: number; maxX: number; minZ: numbe
       rects.push(m.collider);
     }
   }
+  // 2026/12/14 追加(全ステージ点検の横展開): グリッド上は開いているのに
+  // フィールドでは門・壁で塞がれている辺が、スイッチゲートと壁ミミック以外にも
+  // あった。開いていないものだけ壁として描き、フィールドと一致させる。
+  // 隠し要素(隠し部屋の壁・栄養の扉・干潮小部屋・隠しの泉の壁)は従来どおり
+  // 描かない(隠しは隠しのまま)。
+  const pushHandle = (handle: any): void => {
+    if (handle && handle.collider) rects.push(handle.collider);
+  };
+  // 各ステージ固有の状態は離脱後も残るものがあるため、今いるステージの
+  // ものだけ描く(前のステージの壁が別の迷宮に重なって出ないように)。
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : null;
+  // ステージ5 光の近道ゲート(光を持っている間だけ開く)と光の壁
+  if (stageNo === 5 && typeof spiritLightGates !== 'undefined' && Array.isArray(spiritLightGates)) {
+    for (const gate of spiritLightGates) {
+      if (!gate.open) pushHandle(gate.handle);
+    }
+  }
+  if (stageNo === 5 && typeof spiritLightWalls !== 'undefined' && Array.isArray(spiritLightWalls)) {
+    for (const wall of spiritLightWalls) {
+      if (wall.solid && wall.collider) rects.push(wall.collider);
+    }
+  }
+  // ステージ6 金の皿門(開くとハンドル自体が消える)
+  if (stageNo === 6 && typeof stage6GoldGateHandle !== 'undefined') pushHandle(stage6GoldGateHandle);
+  // 釣りゲート(ステージ6・7入口。釣るまで塞がる)
+  if ((stageNo === 6 || stageNo === 7) && typeof mazeFishingGate !== 'undefined' && mazeFishingGate && !mazeFishingGate.resolved) {
+    for (const handle of mazeFishingGate.wallHandles || []) pushHandle(handle);
+  }
+  // ステージ2 中央の池の周囲壁(水がある間)と橋の出入口(水を抜いた間)
+  if (stageNo === 2 && typeof stage2PondPerimeterHandles !== 'undefined' && Array.isArray(stage2PondPerimeterHandles)) {
+    for (const handle of stage2PondPerimeterHandles) pushHandle(handle);
+  }
+  if (stageNo === 2 && typeof stage2BridgeGateHandles !== 'undefined' && Array.isArray(stage2BridgeGateHandles)) {
+    for (const handle of stage2BridgeGateHandles) pushHandle(handle);
+  }
+  // ステージ6 干潮で閉じる潮の橋(干潮小部屋の壁は隠しなので描かない)
+  if (stageNo === 6 && typeof stage6TideBridgeHandles !== 'undefined' && Array.isArray(stage6TideBridgeHandles)) {
+    for (const handle of stage6TideBridgeHandles) pushHandle(handle);
+  }
+  // ステージ8 発酵で閉じている近道の壁
+  if (stageNo === 8 && typeof stage8Ferment !== 'undefined' && stage8Ferment && Array.isArray(stage8Ferment.edges)) {
+    for (const edge of stage8Ferment.edges) pushHandle(edge.handle);
+  }
+  // ステージ3 偽の部屋で倒れた棚が塞いだ入口(発動後はフィールドでも壁)
+  if (stageNo === 3 && typeof stage3FakeRoom !== 'undefined' && stage3FakeRoom && stage3FakeRoom.entryHandle) {
+    pushHandle(stage3FakeRoom.entryHandle);
+  }
   return rects;
 }
 window.minimapGateWallRects = minimapGateWallRects;

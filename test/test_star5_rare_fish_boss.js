@@ -44,7 +44,7 @@ check('通しプレイの☆5期待値は約14個(変更前約35個)', totalAfte
 
 // --- ギョロリ大王 ---
 check('ENEMY_TYPES にギョロリ大王がいる', typesSrc.includes("name: 'ギョロリ大王'"));
-check('ギョロリ大王は idx80・龍は idx81(全83種)', (typesSrc.match(/\{ name: '/g) || []).length === 83);
+check('ギョロリ大王は idx80・龍は idx81(全87種)', (typesSrc.match(/\{ name: '/g) || []).length === 87);
 check('STAGE_BOSS_TYPE_IDX[105] = 80', /105: 80/.test(cfgSrc));
 check('強さはステージ9相当(HP300/攻撃30)、仲間時はボス級へ引き上げ', typesSrc.includes('baseHp: 300, captureBaseHp: 334, atk: 30'));
 check('必殺はうらみの大波(dispel)', typesSrc.includes("ultimateEffect: 'dispel'") && typesSrc.includes('うらみの大波'));
@@ -55,10 +55,10 @@ check('証はギョロリ大王の王冠ヒレ(idは互換のため据え置き)
 check('固定ドロップと星5表にギョロリ大王がある', genSrc.includes("'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ'") && genSrc.includes("'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ'"));
 check('図鑑の説明(ロア)がある', loreSrc.includes("'ギョロリ大王': ["));
 check('勝利後の会話がギョロリ大王', storySrc.includes("name: 'ギョロリ大王', text: '……魚を 大切に 食べるなら"));
-check('つかまえられる種は65種になる(64+ギョロリ大王)', (() => {
+check('つかまえられる種は71種になる(65+龍・ゴーレム・Mint新種4種)', (() => {
   const names = [...typesSrc.matchAll(/\{ name: '([^']+)'/g)].map(m => m[1]);
   const uncatchable = (typesSrc.match(/uncatchable: true/g) || []).length;
-  return names.length - uncatchable === 65;
+  return names.length - uncatchable === 71;
 })());
 
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);

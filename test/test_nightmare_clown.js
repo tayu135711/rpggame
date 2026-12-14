@@ -4,7 +4,7 @@
      経験値・コインの基準は従来のHP式×2.2で固定し報酬は不変)
    - ルーレットのハズレでまれに出る(25%)、出現前に警告、逃走可能
    - 報酬はコイン×6・経験値×3+装備1品(★4まで。星5の方針を守る)
-   - 捕獲不可・図鑑に載らない(分母65種は不変) */
+   - 捕獲不可・図鑑に載らない(分母71種は不変) */
 const fs = require('fs');
 const path = require('path');
 const { loadActualFunction } = require('./actual_logic_loader');

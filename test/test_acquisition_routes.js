@@ -3,7 +3,7 @@
  *
  * 入手経路監査 (content-audit-audit-routes.md) で見つかった死に経路・不整合の
  * 再発防止として、品目ごとに入手経路が実在することを機械的に固定する。
- *  (a) 捕獲可能種65種すべてに到達可能な入手経路が1つ以上ある
+ *  (a) 捕獲可能種71種すべてに到達可能な入手経路が1つ以上ある
  *      (出現テーブル・進化の素種・合体・加入のいずれか)
  *  (b) 家具34種すべてが入手プールまたは付与トリガーに含まれる(みはらし台は撤去済み)
  *  (c) 装備全品 (汎用45通り+名前つき65品=110品) が入手プール・固定表・店のいずれかに含まれる
@@ -100,7 +100,7 @@ function sliceBlock(src, startMarker, endMarker) {
   return e < 0 ? src.slice(s) : src.slice(s, e);
 }
 
-/* 敵種83種 */
+/* 敵種87種 */
 const enemyTypes = enemyTypesSrc.split(/\n\s*\{ name: '/).slice(1).map((p) => {
   const name = p.split("'")[0];
   const head = p.slice(0, 700);
@@ -162,11 +162,11 @@ const shipPartMinStage = {};
 }
 
 /* ============================================================
-   (a) 捕獲可能種65種の入手経路
+   (a) 捕獲可能種71種の入手経路
    ============================================================ */
 console.log('\n[(a) 種族の入手経路]');
 {
-  check('敵種は83種・捕獲可能は65種', enemyTypes.length === 83 && capturable.length === 65,
+  check('敵種は87種・捕獲可能は71種', enemyTypes.length === 87 && capturable.length === 71,
     `types=${enemyTypes.length} capturable=${capturable.length}`);
 
   const routes = new Map(); // idx -> Set(routeLabel)
@@ -207,6 +207,11 @@ console.log('\n[(a) 種族の入手経路]');
     /const SURPRISE_STAGES: number\[\] = \[2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16\]/.test(mazeSrc)
     && /function spawnChocoBar/.test(mazeSrc) && /popWallMimic/.test(mazeSrc));
   addRoute(67, '壁ミミック');
+  // 裏ボス龍(idx81)・ゴーレム(idx82): 赤いゲートの先で再戦捕獲(2026/12/14 仲間化)
+  check('裏ボス龍・ゴーレムは赤いゲート経由で出現する',
+    /spawnStoneGolemGate/.test(mazeSrc) && /dragonBossActive/.test(lateSrc));
+  addRoute(81, '裏ボス再戦S16');
+  addRoute(82, '裏ボス再戦S12');
   // 物語・イベント加入
   const grantSrc = lateSrc + eventStageSrc;
   for (const m of grantSrc.matchAll(/grantRecruitByName\('([^']+)'/g)) {
@@ -221,7 +226,7 @@ console.log('\n[(a) 種族の入手経路]');
   for (const idx of Object.values(bossMap)) addRoute(idx, '合体');
 
   const missing = capturable.filter((t) => !routes.has(t.idx) || routes.get(t.idx).size === 0);
-  check('捕獲可能65種すべてに入手経路が1つ以上ある', missing.length === 0,
+  check('捕獲可能71種すべてに入手経路が1つ以上ある', missing.length === 0,
     missing.map((t) => `${t.idx}:${t.name}`).join(', '));
   check('捕獲可能種は全て catchMod > 0', capturable.every((t) => t.catchMod > 0),
     capturable.filter((t) => !(t.catchMod > 0)).map((t) => t.name).join(','));

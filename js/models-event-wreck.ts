@@ -1273,3 +1273,39 @@ function buildStarCapsuleProp() {
   g.userData.band = band;
   return g;
 }
+
+/* =========================================================
+   Mint素材4点の新種(idx 83〜86) 2026/12/14 追加
+   本体は Mint 無料GLB(CC0、models-mint-monsters.ts が差し替える)。
+   ここは読み込みが間に合わない・失敗したときの手組みフォールバック。
+   丸い球状キャラのため手足は付けない。
+========================================================= */
+function buildMintFallback(bodyColor: number, accentColor: number, opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12),
+    new THREE.MeshStandardMaterial({ color: bodyColor, flatShading: true, roughness: 0.6 }));
+  body.scale.set(1, 1.08, 0.92);
+  body.position.y = 0.55;
+  body.castShadow = true;
+  g.add(body);
+  const accent = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10),
+    new THREE.MeshStandardMaterial({ color: accentColor, flatShading: true, roughness: 0.55 }));
+  accent.scale.set(1, 0.8, 0.55);
+  accent.position.set(0, 0.5, 0.36);
+  g.add(accent);
+  addMoldyEyes(g, 0.72, 0.4, 0.16, 0.075, opts.ally ? 0x2a2a2a : 0x40202a);
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x7a4322 }));
+  smile.position.set(0, 0.58, 0.43);
+  smile.rotation.z = Math.PI;
+  g.add(smile);
+  return g;
+}
+/** ゆでたまごぼうや: 白身の体に黄身のおなか */
+function buildMintEggBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfffaf0, 0xf2b83a, opts); }
+/** チーズケーキの精: クリーム色の体にいちご色のアクセント */
+function buildMintCheesecakeSprite(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf7e3ae, 0xe84a5f, opts); }
+/** バタークロワッサンぼうや: 焼き色の体にバター色のアクセント */
+function buildMintCroissantBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xd9903f, 0xffe28a, opts); }
+/** アボカドの精: 緑の体に種色のアクセント */
+function buildMintAvocadoSprite(opts: { ally?: boolean } = {}) { return buildMintFallback(0x7ab648, 0x8a5a2e, opts); }

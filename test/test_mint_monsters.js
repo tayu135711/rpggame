@@ -76,7 +76,7 @@ check('手足の自動追加を防ぐ', models.includes('g.userData.armL = dummy
 check('読み込み前は null を返して手組みモデルに任せる',
   models.includes('if (!slot || !slot.scene) {') && models.includes('return null;'));
 check('生成関数が手組みモデルへ戻る形になっている',
-  models.includes('return buildMintMonsterModel(key) || original.apply(this, args);'));
+  models.includes('return buildMintMonsterModel(key, variant) || original.apply(this, args);'));
 check('読み込み失敗を記録して再試行で壊れない', models.includes('slot.failed = true'));
 check('材質を個体ごとに複製する', models.includes('o.material.clone()'));
 check('輪郭線を付けない(素材の細部を潰さない)', models.includes('o.userData.skipCharacterPolish = true;'));

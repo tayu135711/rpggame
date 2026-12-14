@@ -2,7 +2,7 @@
   ステージ16裏ボス「飴の大龍」(龍GLB、2026/12/13) の回帰テスト
   - 赤いゲートの出現条件(ステージ16ボス宝箱の開封後・龍宝箱では出ない)
   - 強さが過去最強(実効HP・こうげきが既存最強格を上回る)
-  - 捕獲不可(図鑑の分母を変えない)・龍のひげ飴の精は残る
+  - 2026/12/14 仲間化: 初回捕獲不可・再戦で捕獲可・龍のひげ飴の精は残る
   - GLB読み込み失敗時の手組みフォールバックと骨クローンの作法
   - クレジット表記(ライセンスのバージョンを書かない)
   実行方法: node test/test_dragon_hidden_boss.js
@@ -46,8 +46,8 @@ const effAtk = Math.round(atk * 1.6 * 1.5);
 check(`実効HP ${effHp} が龍のひげ飴の精(約6476)・おにぎりロード(6000)を上回る`,
   effHp > 6476 && effHp > 6000);
 check(`実効こうげき ${effAtk} が龍のひげ飴の精(約98)を上回る`, effAtk > 98);
-check('捕獲不可(uncatchable)で図鑑の分母を変えない',
-  !!dragonEntry && dragonEntry[0].includes('uncatchable: true'));
+check('捕獲可能(2026/12/14 仲間化。初回ロックは test_hidden_boss_companions で固定)',
+  !!dragonEntry && !dragonEntry[0].includes('uncatchable: true'));
 check('仲間化の土台(captureBaseHp)を持つ',
   !!dragonEntry && /captureBaseHp: \d+/.test(dragonEntry[0]));
 check('龍のひげ飴の精は削除されていない',

@@ -42,7 +42,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   14: {
     no: 14, villageSeed: 1400100, floorSeed: 1400200, bossSeed: 1400300,
     bossName: 'キーンとひめ',
-    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
+    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム', '期限切れ缶づめ兵', 'カビみかん砲手', '期限切れおべんとう兵'],
     fog: 0xbcd6ea, fogNear: 9, fogFar: 32, bg: 0x9ec0dc, hemi: 0.95, sun: 0.55,
     hemiSky: 0xe8f4ff, hemiGround: 0x8fb2cc, sunColor: 0xf2f8ff,
     villageWall: 0x9fc2d8, villageFloor: 0xdbe9f3,
@@ -60,7 +60,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   15: {
     no: 15, villageSeed: 1500100, floorSeed: 1500200, bossSeed: 1500300,
     bossName: '高野豆腐将軍',
-    mobNames: ['干し柿ゴーレム', 'するめん'],
+    mobNames: ['干し柿ゴーレム', 'するめん', '期限切れ卵兵', 'カビハム見張り', 'プレッツェルの騎士'],
     fog: 0xe6c48a, fogNear: 9, fogFar: 32, bg: 0xd9b072, hemi: 0.95, sun: 0.7,
     villageWall: 0xc79a5a, villageFloor: 0xe3c58e,
     wall: 0xc79a5a, floor: 0xe3c58e, bossWall: 0xa87a3e, bossFloor: 0xcfa96a,
@@ -77,7 +77,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   16: {
     no: 16, villageSeed: 1600100, floorSeed: 1600200, bossSeed: 1600300,
     bossName: '龍のひげ飴の精',
-    mobNames: ['杏仁豆腐の精', '小籠包ボム'],
+    mobNames: ['杏仁豆腐の精', '小籠包ボム', 'キャンディツイスト', 'カビもち甲板員'],
     // 2026/12/05 底上げ: 床色が暗く実効の暗さが最暗級だったため、谷の色味はそのままに
     // 光だけ引き上げた(hemi 0.72→0.8 / sun 0.4→0.44、合計 1.12→1.24)。
     fog: 0x3a1c1c, fogNear: 7, fogFar: 27, bg: 0x24100f, hemi: 0.8, sun: 0.44,
@@ -85,7 +85,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     wall: 0x7a2a22, floor: 0x3a1a14, bossWall: 0x4a1a16, bossFloor: 0x24100c,
     glow: 0xff6a4a, rock: 0x5a2a22,
     introGuide: '龍のひげ飴の谷：奥の門を目指そう',
-    floorGuide: '飴の線路の谷：ホームでトロッコに乗ろう。日陰の線路は速く、日向はゆっくり。分岐は←→で進路を選ぶよ',
+    floorGuide: '飴の線路の谷：ホームでトロッコに乗ろう。日陰の線路は速く、日向はゆっくり。分岐は←→で進路を選ぶよ。枝の近くには飴の糸の近道もあるよ',
     bossGuide: '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
     gateLabel: '龍の谷の最奥へ すすみますか？',
     gateDesc: 'さいごの ふういんを 守る 龍のひげ飴の精が いる場所だ',
@@ -1040,6 +1040,91 @@ function stage16BuildTrolleyRoute(
   return { mainPath, gateIndex, junctionIndex, branchPath, dist, goalDist };
 }
 
+/* ---------------------------------------------------------
+   2026/12/14 追加(ステージ16・糸の近道):
+   元の案「飴の糸を伝って歩いて渡る」を、枝の近道として小さく残す。
+   支線のセルと本線のセルを隔てる壁1枚分を開け、飴の糸の橋を架ける。
+   主役はトロッコのままで、糸は「歩いても行ける短い道」程度の規模。
+   温度ルールは線路と同じ: 日陰の固い糸は速く歩け、日向の柔らかい
+   糸はたわんでゆっくりになる。落下・詰みはなく、両端とも通常の
+   通路セルなので乗る・降りるの操作自体が要らない。
+--------------------------------------------------------- */
+interface Stage16ThreadShortcut {
+  branchCell: Stage16RouteCell;
+  mainCell: Stage16RouteCell;
+  branchIndex: number;
+  mainIndex: number;
+  saving: number; // 分岐経由と比べて短くなるセル数
+  band: number;
+  zone: Stage16Zone;
+}
+
+/**
+ * 糸の近道を架ける壁を選ぶ (純粋関数)。
+ * 支線の途中セル(停留所の宝箱セルは除く)と、分岐より奥の本線セルを
+ * 隔てる壁のうち、分岐経由より3セル以上短くなり、短縮量が8セルに
+ * 一番近いもの(小さな近道に留めるため)を選ぶ。無ければ null。
+ */
+function stage16SelectThreadShortcut(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  route: Stage16Route,
+): Stage16ThreadShortcut | null {
+  if (route.junctionIndex < 0 || route.branchPath.length < 3) return null;
+  const mainIndexOf = new Map(route.mainPath.map((p, i) => [`${p.r},${p.c}`, i]));
+  let best: Stage16ThreadShortcut | null = null;
+  let bestScore = Infinity;
+  const dirs = [
+    { dr: -1, dc: 0, dir: 'N' as const },
+    { dr: 1, dc: 0, dir: 'S' as const },
+    { dr: 0, dc: 1, dir: 'E' as const },
+    { dr: 0, dc: -1, dir: 'W' as const },
+  ];
+  for (let bi = 1; bi < route.branchPath.length - 1; bi++) {
+    const cell = route.branchPath[bi]!;
+    for (const { dr, dc, dir } of dirs) {
+      const other = { r: cell.r + dr, c: cell.c + dc };
+      const mi = mainIndexOf.get(`${other.r},${other.c}`);
+      if (mi === undefined) continue;
+      if (mi <= route.junctionIndex + 1 || mi > route.gateIndex) continue;
+      const g = grid[cell.r] && grid[cell.r]![cell.c];
+      if (!g || !g.walls[dir]) continue; // 壁がある場所だけ開ける
+      const saving = (mi - route.junctionIndex) + bi - 1;
+      if (saving < 3) continue;
+      const score = Math.abs(saving - 8) * 10 - bi;
+      if (score >= bestScore) continue;
+      const band = route.goalDist > 0
+        ? Math.max(0, route.dist[cell.r]![cell.c]!) / route.goalDist : 0;
+      best = {
+        branchCell: cell, mainCell: other,
+        branchIndex: bi, mainIndex: mi, saving, band,
+        zone: stage16TrolleyZoneForBand(band),
+      };
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** 糸の上の歩行速度倍率 (純粋関数)。日陰の固い糸は速く、日向の柔らかい糸はたわんで遅い */
+function stage16ThreadSpeedMult(zone: Stage16Zone): number {
+  return zone === 'shade' ? 1.3 : 0.75;
+}
+
+/** 糸の近道の帯(両端セル中心を結ぶ線分・半幅1.1)の上なら速度倍率、違えば1 (純粋関数) */
+function stage16ThreadMultAt(
+  shortcut: { ax: number; az: number; bx: number; bz: number; zone: Stage16Zone } | null,
+  x: number, z: number,
+): number {
+  if (!shortcut) return 1;
+  const vx = shortcut.bx - shortcut.ax, vz = shortcut.bz - shortcut.az;
+  const len2 = vx * vx + vz * vz;
+  if (len2 <= 0) return 1;
+  const t = Math.max(0, Math.min(1, ((x - shortcut.ax) * vx + (z - shortcut.az) * vz) / len2));
+  const px = shortcut.ax + vx * t, pz = shortcut.az + vz * t;
+  if (Math.hypot(x - px, z - pz) > 1.1) return 1;
+  return stage16ThreadSpeedMult(shortcut.zone);
+}
+
 interface Stage16Node {
   id: 'entrance' | 'junction' | 'gate' | 'branch';
   r: number; c: number; x: number; z: number;
@@ -1065,6 +1150,13 @@ let stage16Edges: Stage16Edge[] = [];
 let stage16Carts: Stage16Cart[] = [];
 let stage16ChestCell: Stage16RouteCell | null = null;
 let stage16RouteCells: Stage16RouteCell[] = [];
+// 2026/12/14 追加(糸の近道): 架けた糸の橋の位置と温度帯。場面切替で必ず解く
+let stage16Thread: {
+  ax: number; az: number; bx: number; bz: number;
+  zone: Stage16Zone; saving: number;
+  branchCell: Stage16RouteCell; mainCell: Stage16RouteCell;
+} | null = null;
+let stage16ThreadHintShown = false;
 let stage16Ride: {
   cart: Stage16Cart;
   edge: Stage16Edge;
@@ -1201,6 +1293,88 @@ function buildStage16CandyMound(x: number, z: number): any {
   group.add(sparkle);
   group.position.set(x, 0, z);
   group.userData.sparkle = sparkle;
+  return group;
+}
+
+/**
+ * 飴の糸の橋(糸の近道)。開けた壁の場所に、糸を撚った歩道と
+ * 両脇の手すり糸・垂れる糸を架ける。判定は付けない(詰み防止)。
+ * 色は線路と同じ温度ルール: 日向は淡く柔らかい色、日陰は濃く固い色。
+ * 点光源は付けない(重さ対策)。
+ */
+function buildStage16ThreadBridge(
+  ax: number, az: number, bx: number, bz: number, zone: Stage16Zone,
+): any {
+  const group = new THREE.Group();
+  const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+  const len = Math.hypot(bx - ax, bz - az);
+  const angle = Math.atan2(bx - ax, bz - az);
+  const threadMat = new THREE.MeshStandardMaterial({
+    color: zone === 'shade' ? 0xb85a3a : 0xf7d9a8,
+    flatShading: true, roughness: zone === 'shade' ? 0.15 : 0.35,
+    emissive: zone === 'shade' ? 0x7a2a12 : 0xd9a62e, emissiveIntensity: 0.3,
+  });
+  const paleMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3e0, flatShading: true, roughness: 0.35,
+    emissive: 0xffd9a8, emissiveIntensity: 0.22,
+  });
+  const pinkMat = new THREE.MeshStandardMaterial({
+    color: 0xffb8c8, flatShading: true, roughness: 0.4,
+    emissive: 0xff8aa8, emissiveIntensity: 0.18,
+  });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6a3a2a, flatShading: true, roughness: 0.9 });
+  // 歩道: 糸を撚った太い束を3本並べる(日向は真ん中が少し垂れる)
+  const sag = zone === 'shade' ? 0 : 0.16;
+  for (const side of [-0.62, 0, 0.62]) {
+    const strand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.17, len, 7),
+      side === 0 ? threadMat : paleMat);
+    strand.rotation.x = Math.PI / 2;
+    const holder = new THREE.Group();
+    holder.add(strand);
+    holder.position.set(mx + Math.cos(angle) * side, 0.14 - (side === 0 ? sag : sag / 2), mz - Math.sin(angle) * side);
+    holder.rotation.y = angle;
+    strand.castShadow = true;
+    strand.receiveShadow = true;
+    group.add(holder);
+  }
+  // 温度帯の見た目: 線路と同じ光／影の帯を床に敷く
+  const patch = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.03, len),
+    new THREE.MeshBasicMaterial({
+      color: zone === 'shade' ? 0x1a0d08 : 0xffe9a8,
+      transparent: true, opacity: zone === 'shade' ? 0.3 : 0.14, depthWrite: false,
+    }));
+  patch.position.set(mx, 0.02, mz);
+  patch.rotation.y = angle;
+  group.add(patch);
+  // 両端の柱と手すり糸、垂れる糸(細工場の作業場らしく)
+  for (const end of [{ x: ax, z: az }, { x: bx, z: bz }]) {
+    for (const side of [-1.35, 1.35]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.7, 6), wood);
+      pole.position.set(end.x + Math.cos(angle) * side, 0.85, end.z - Math.sin(angle) * side);
+      pole.castShadow = true;
+      group.add(pole);
+    }
+  }
+  for (const side of [-1.35, 1.35]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len, 5), pinkMat);
+    rail.rotation.x = Math.PI / 2;
+    const holder = new THREE.Group();
+    holder.add(rail);
+    holder.position.set(mx + Math.cos(angle) * side, 1.55, mz - Math.sin(angle) * side);
+    holder.rotation.y = angle;
+    group.add(holder);
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 4;
+      const dropLen = 0.5 + (i % 2) * 0.3;
+      const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.018, dropLen, 5), paleMat);
+      drop.position.set(
+        ax + (bx - ax) * t + Math.cos(angle) * side, 1.55 - dropLen / 2,
+        az + (bz - az) * t - Math.sin(angle) * side);
+      group.add(drop);
+    }
+  }
   return group;
 }
 
@@ -1816,6 +1990,16 @@ function updateStage16Trolley(dt: number): void {
     return;
   }
   stage16ParticleTime += dt;
+  // 2026/12/14 追加(糸の近道): 糸の橋に初めて乗ったら温度ルールを知らせる
+  if (!stage16Ride && stage16Thread && !stage16ThreadHintShown) {
+    const playerRef = (window as any).player;
+    if (playerRef && stage16ThreadMultAt(stage16Thread, playerRef.position.x, playerRef.position.z) !== 1) {
+      stage16ThreadHintShown = true;
+      stage16Toast(stage16Thread.zone === 'shade'
+        ? '飴の糸の近道だ。日陰で固くて、速く歩ける！'
+        : '飴の糸の近道だ。日向で柔らかくたわんで、ゆっくりになる');
+    }
+  }
   // 飴の糸の粒子の流れ(隠し壁への吸い込み)
   if (stage16ThreadPoints && stage16ThreadParticles.length) {
     const pos = stage16ThreadPoints.geometry.attributes.position;
@@ -1925,6 +2109,14 @@ function updateStage16Trolley(dt: number): void {
   stage16SyncRidePosition(dt);
 }
 if (typeof window !== 'undefined') (window as any).updateStage16Trolley = updateStage16Trolley;
+// 2026/12/14 追加(糸の近道): 糸の上の歩行速度倍率(main.ts の移動速度に掛ける)
+if (typeof window !== 'undefined') {
+  (window as any).getStage16ThreadMoveSpeedMult = (x: number, z: number) => (
+    (typeof currentStageNo === 'undefined' || currentStageNo === 16)
+    && (typeof currentMapMode === 'undefined' || currentMapMode === 'stage')
+    && !(window as any).stage16TrolleyRiding
+  ) ? stage16ThreadMultAt(stage16Thread, x, z) : 1;
+}
 // 実ブラウザ確認用(表示・数値には影響しない)
 if (typeof window !== 'undefined') {
   (window as any).getStage16Debug = () => ({
@@ -1942,6 +2134,12 @@ if (typeof window !== 'undefined') {
       ? stage16JunctionOptions().map(o => ({ toNode: o.toNode, dx: o.dx, dz: o.dz }))
       : [],
     threadParticles: stage16ThreadParticles.length,
+    threadShortcut: stage16Thread ? {
+      ax: stage16Thread.ax, az: stage16Thread.az,
+      bx: stage16Thread.bx, bz: stage16Thread.bz,
+      zone: stage16Thread.zone, saving: stage16Thread.saving,
+      branchCell: stage16Thread.branchCell, mainCell: stage16Thread.mainCell,
+    } : null,
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
       ? chests.map((ch: any) => ch && ch.id) : [],
   });
@@ -5526,6 +5724,9 @@ function setupLateStageFloor1(no: number) {
   // 2026/12/13 追加(ステージ16刷新): トロッコの乗車状態は場面切替で必ず解く
   stage16Ride = null;
   (window as any).stage16TrolleyRiding = false;
+  // 2026/12/14 追加(糸の近道): 糸の橋の状態も場面切替で必ず解く
+  stage16Thread = null;
+  stage16ThreadHintShown = false;
   // 2026/12/04 変更(海賊ステージ作り替え): 101はランダム迷路をやめ、甲板→船室→宝物庫の
   // 手作り3エリア構成にした(setupStage101Ship)。102〜104は従来どおり迷路生成。
   if (no === 101) { setupStage101Ship(); return; }
@@ -5585,6 +5786,33 @@ function setupLateStageFloor1(no: number) {
       stage15SandParticles = [];
       stage15SandPoints = null;
       stage15WetHintShown = false;
+    }
+    if (no === 16 && ledgerLate && stage16Route) {
+      // 2026/12/14 追加(糸の近道): 支線と本線を隔てる壁1枚分を開け、
+      // 飴の糸の橋を架ける。壁を立てる前にグリッドの壁を外すので、
+      // フィールド・ミニマップ・経路探索の実態が一致する。両端セルは
+      // 線路セルとして台帳で塞いであるため敵・飾り・松明と重ならない。
+      const shortcut = stage16SelectThreadShortcut(grid, stage16Route);
+      if (shortcut) {
+        const a = shortcut.branchCell, b = shortcut.mainCell;
+        const dr = Math.sign(b.r - a.r), dc = Math.sign(b.c - a.c);
+        if (dr === -1) { grid[a.r]![a.c]!.walls.N = false; grid[b.r]![b.c]!.walls.S = false; }
+        if (dr === 1) { grid[a.r]![a.c]!.walls.S = false; grid[b.r]![b.c]!.walls.N = false; }
+        if (dc === 1) { grid[a.r]![a.c]!.walls.E = false; grid[b.r]![b.c]!.walls.W = false; }
+        if (dc === -1) { grid[a.r]![a.c]!.walls.W = false; grid[b.r]![b.c]!.walls.E = false; }
+        ledgerLate.claim(a.r, a.c, 'decor');
+        ledgerLate.claim(b.r, b.c, 'decor');
+        stage16Thread = {
+          ax: cellToWorldX(a.c), az: cellToWorldZ(a.r),
+          bx: cellToWorldX(b.c), bz: cellToWorldZ(b.r),
+          zone: shortcut.zone, saving: shortcut.saving,
+          branchCell: a, mainCell: b,
+        };
+        const bridge = buildStage16ThreadBridge(
+          stage16Thread.ax, stage16Thread.az, stage16Thread.bx, stage16Thread.bz, shortcut.zone);
+        scene.add(bridge);
+        stageDecorations.push(bridge);
+      }
     }
     if (no === 14 && ledgerLate) {
       stage14Dist = ledgerLate.dist;

@@ -104,7 +104,8 @@ function makeWorld() {
   check('捕獲: 振り出し戻りの処理が配線されている', typeof sandbox.onStage11GhostCaught === 'function');
   if (typeof sandbox.onStage11GhostCaught === 'function') sandbox.onStage11GhostCaught();
   check('捕獲: 振り出しへ戻される', Math.hypot(sandbox.player.position.x, sandbox.player.position.z) < 0.01);
-  check('捕獲: 仲間も振り出しへ戻る', sandbox.fieldPartyModels.every((mm) => mm.position.x === 0));
+  // 2026/12/14 追随: 仲間は横並びで壁の内側(z=-1.1)に戻る(北壁の中・外に出ない)
+  check('捕獲: 仲間も振り出しへ戻る', sandbox.fieldPartyModels.every((mm) => Math.abs(mm.position.x) <= 0.71 && Math.abs(mm.position.z + 1.1) < 0.01));
   check('捕獲: 亡霊が消える', state().active === false && state().enemyAlive === false && !sandbox.enemies.includes(ghost));
   check('捕獲: 演出が消える', vignetteEl.style.display === 'none');
   check('捕獲: 捕まったことが分かる表示', toasts.some((t) => t.includes('ふりだしへ もどされた')));

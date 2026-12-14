@@ -3422,14 +3422,18 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
   captureBlocked = captureBlocked || !!((e as any).isTrainerBattle || (e as any).isArenaBattle);
   if (captureBlocked) {
-    // 流れて捕獲できない相手に当たったときだけ理由を表示する(直接選んだ場合は
-    // UIでボタン無効化済みのため従来どおり無言)。捕獲回数は減らさず、
+    // 流れて捕獲できない相手に当たったときは理由を表示する。捕獲回数は減らさず、
     // 別の捕獲可能な敵への自動振り替えもしない。
+    // 2026/12/14 修正(リリース前点検): 直接選んだ場合も無言にしない。UI無効化の
+    // 漏れ(ボスラッシュ/無限の島)で押せてしまったとき、ターンだけ消えて
+    // 理由が分からなかったため、保険としてここでも理由を出す。
+    const toName = (e.type && e.type.name) ? e.type.name : 'てき';
     if (flowedFrom) {
       const fromName = (flowedFrom.type && flowedFrom.type.name) ? flowedFrom.type.name : 'てき';
       const goneText = flowedFrom.hp <= 0 ? `${fromName}は たおれてしまった！` : `${fromName}は もう いない！`;
-      const toName = (e.type && e.type.name) ? e.type.name : 'てき';
       log(`${goneText} ${toName} は 弁当につめられない…！`);
+    } else {
+      log(`${toName} は 弁当につめられない…！`);
     }
     return;
   }
@@ -3794,11 +3798,11 @@ function renderItemPanel(): void {
       ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t =>
         itemRow(`btn-use-${t.key}`, '🧪', t.name, t.full ? 'HP全回復' : `HP +${t.heal}`, potionCount(t.key), !battleState)
       ).join('')}
-      ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活`, consumables.revive, !canUseRevive)}
+      ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', hasFainted ? `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活` : 'たおれている仲間がいないよ', consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
-        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseReviveTier)
+        itemRow(`btn-use-${t.key}`, '✨', t.name, hasFainted ? `HP${Math.round(t.pct * 100)}%で復活` : 'たおれている仲間がいないよ', consumableCount(t.key), !canUseReviveTier)
       ).join('')}
-      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', 'MP全回復', consumables.mpPotion, !canUseMpPotion)}`;
+      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', hasMpToRestore ? 'MP全回復' : 'みんなMPまんたんだよ', consumables.mpPotion, !canUseMpPotion)}`;
     const useBtn = document.getElementById('btn-use-potion');
     if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));
     POTION_TIERS.slice(1).forEach(t => {

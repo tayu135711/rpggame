@@ -1097,7 +1097,7 @@ function renderShipPartsList(coinsNow: number): void {
       let action = '';
       if (equipped) action = '<button class="btn ship-part-btn" disabled>装備中</button>';
       else if (owned) action = `<button class="btn ship-part-btn" data-action="equip" data-slot="${slot}" data-key="${def.key}">つける</button>`;
-      else if (def.price) action = `<button class="btn ship-part-btn" data-action="buy" data-key="${def.key}" ${coinsNow < def.price ? 'disabled' : ''}>買う ${def.price}コイン</button>`;
+      else if (def.price) action = `<button class="btn ship-part-btn" data-action="buy" data-key="${def.key}" ${coinsNow < def.price ? 'disabled' : ''}>買う ${def.price}コイン${coinsNow < def.price ? '（コイン不足）' : ''}</button>`;
       else action = `<span class="ship-part-source">${shipPartSourceLabel(def)}</span>`;
       html += `<div class="ship-part-row${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-unowned'}">
         <div class="ship-part-info"><div class="ship-part-name">${def.icon} ${def.name}</div>

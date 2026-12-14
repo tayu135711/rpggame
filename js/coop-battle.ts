@@ -2286,7 +2286,10 @@ function coopOpenLobby(): void {
   // 2026/12/08 追加(重なり不具合): 会話中は協力ロビーを開かない。
   // 会話ボックス(--z-confirm)はモーダル(--z-modal)より手前に残るため、
   // 入口の下部ボタン(1人で挑戦など)が会話に隠れて押せなくなる。
-  if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
+  if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) {
+    if (typeof showToast === 'function') showToast('会話が終わってから開いてね');
+    return;
+  }
   // 2026/12/08 追加(ステージ5ゲート): 未解放のときは条件だけを伝えるロック表示を出す。
   if (typeof (window as any).isVersusUnlocked === 'function' && !(window as any).isVersusUnlocked()) {
     coopRenderVersusLocked();
@@ -2931,7 +2934,7 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   pickSection.append(coopStepTitle(0, s.format === 'single' ? 'あなたの参加キャラ（1体選ぶ）' : 'あなたの参加キャラ'));
   const myFighters = coopMyFighters();
   if (!myFighters.length) {
-    pickSection.append(coopP('参加できるキャラがいません。'));
+    pickSection.append(coopP('参加できるキャラがいません。島に戻って仲間を回復させてから来てね。'));
   } else {
     const pickGrid = coopDiv('coop-fighter-grid');
     for (const f of myFighters) {

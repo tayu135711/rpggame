@@ -1086,7 +1086,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const armRBase = useArms ? { x: ud.armR.rotation.x, y: ud.armR.rotation.y, z: ud.armR.rotation.z } : null;
   const baseScale = (mesh.scale && typeof mesh.scale.x === 'number')
     ? { x: mesh.scale.x, y: mesh.scale.y, z: mesh.scale.z } : null;
-  const headGroup = (ud && ud.headGroup && ud.headGroup.rotation) ? ud.headGroup : null;
+  const headGroup = (ud && ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup)) ? ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup) : null;
   const headBase = headGroup ? { x: headGroup.rotation.x, z: headGroup.rotation.z } : null;
   let steamFired = false;
   let blinkSet = false;
@@ -1125,7 +1125,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     // 構え(0〜0.42で溜めて盛り上がる)→発動(0.42付近が山)→余韻(ゆっくり戻る)の包絡
     const smooth = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
     const wave = t < 0.42 ? smooth(t / 0.42) : 1 - smooth((t - 0.42) / 0.58);
-    mesh.position.z = baseZ + wave * profile.forward * supportAmp;
+    mesh.position.z = baseZ + wave * profile.forward * supportAmp * (Math.cos(baseRotY) >= 0 ? 1 : -1);
     // hop のキャラは二段跳び、twirl のキャラは余分に1回転する
     mesh.position.y = baseY + (supportStyle === 'hop' ? Math.abs(Math.sin(t * Math.PI * 2)) * profile.hop * supportAmp : wave * profile.hop * supportAmp);
     mesh.rotation.y = baseRotY + t * profile.spin * supportSpinDir + (supportStyle === 'twirl' ? t * Math.PI * 2 * supportSpinDir : 0);
@@ -1152,7 +1152,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       const open = seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 0.88));
       const steamPulse = Math.max(crouch * 0.45, seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 1)));
       mesh.position.y = baseY - crouch * B.body.crouchY + hop * B.body.hopHeight + rebound;
-      mesh.position.z = baseZ + stretch * B.body.forward;
+      mesh.position.z = baseZ + stretch * B.body.forward * (Math.cos(baseRotY) >= 0 ? 1 : -1);
       mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open);
       mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble;
       mesh.rotation.x = baseRotX - crouch * 0.08 + stretch * 0.06;
@@ -1260,10 +1260,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
       } else if (role === 'debuff') {
         // 呪いを投げる: 右腕だけ前に突き出し、左腕は後ろに引く
+        const debuffSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : -1;
+        const debuffSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : 1;
         ud.armR.rotation.x = armRBase.x - 1.2 * wave;
-        ud.armR.rotation.z = armRBase.z - 0.1 * wave;
+        ud.armR.rotation.z = armRBase.z + debuffSignR * 0.1 * wave;
         ud.armL.rotation.x = armLBase.x + 0.3 * wave;
-        ud.armL.rotation.z = armLBase.z + 0.1 * wave;
+        ud.armL.rotation.z = armLBase.z + debuffSignL * 0.1 * wave;
       } else {
         // 2026/12/06 修正(癒しの泉の手の向きと同件): 「腕を横に開く」符号は腕のある側で決まる。
         // 固定符号(左+・右-)では armL が -x 側の手続きモデルで腕が内側へ寄っていた。
@@ -2546,9 +2548,8 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   }
   if (typeof pose.closedEyes === 'boolean'
     && typeof mesh.userData.setBlink === 'function') {
-    if (mesh.userData.sakuramochiClosedEyesActive !== pose.closedEyes) {
-      mesh.userData.setBlink(pose.closedEyes);
-    }
+    // 共通まばたきが閉じ目を残していても、ポーズ側の指定へ毎回そろえる
+    mesh.userData.setBlink(pose.closedEyes);
     mesh.userData.sakuramochiClosedEyesActive = pose.closedEyes;
   }
 }
@@ -6656,8 +6657,11 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.x -= Math.sin(t * Math.PI) * 0.12;
               mesh.userData.armR.rotation.x -= Math.sin(t * Math.PI) * 0.12;
             } else if (el === 'nature') {
-              mesh.userData.armL.rotation.z += Math.sin(t * Math.PI) * 0.06;
-              mesh.userData.armR.rotation.z -= Math.sin(t * Math.PI) * 0.06;
+              // 腕zは毎フレーム加算すると蓄積するため、差分だけ控えて後段で重ねる
+              const natureArmZ = Math.sin(t * Math.PI) * 0.06;
+              a._armFlavorDelta = { ...(a._armFlavorDelta || {}),
+                lz: ((a._armFlavorDelta && a._armFlavorDelta.lz) || 0) + natureArmZ,
+                rz: ((a._armFlavorDelta && a._armFlavorDelta.rz) || 0) - natureArmZ };
             }
           }
 
@@ -7595,27 +7599,31 @@ function updateAttackMotions() {
           a._flavorLastY = mesh.rotation.y;
         }
         // 腕の使い方もキャラごとに変える(腕があるモデルだけ。手足を新しく作ることはしない)
+        // 差分だけ控え、applyMotionParts の後で重ねる(上書きで消えたり、zが蓄積したりしないため)
         if (a.type !== 'fishing' && mesh.userData.armL && mesh.userData.armR && cp.armStyle && cp.armStyle !== 'none') {
           const armWave = Math.sin(t * Math.PI * freq) * 0.35 * amp * env;
+          const d = a._armFlavorDelta || (a._armFlavorDelta = {});
           if (cp.armStyle === 'alternate') {
-            mesh.userData.armL.rotation.x += armWave;
-            mesh.userData.armR.rotation.x -= armWave;
+            d.lx = (d.lx || 0) + armWave;
+            d.rx = (d.rx || 0) - armWave;
           } else if (cp.armStyle === 'right') {
-            mesh.userData.armR.rotation.x += armWave * 1.4;
-            mesh.userData.armL.rotation.x *= 0.55;
+            d.rx = (d.rx || 0) + armWave * 1.4;
+            d.lx = (d.lx || 0) + mesh.userData.armL.rotation.x * -0.45;
           } else if (cp.armStyle === 'left') {
-            mesh.userData.armL.rotation.x += armWave * 1.4;
-            mesh.userData.armR.rotation.x *= 0.55;
+            d.lx = (d.lx || 0) + armWave * 1.4;
+            d.rx = (d.rx || 0) + mesh.userData.armR.rotation.x * -0.45;
           } else if (cp.armStyle === 'spread') {
-            mesh.userData.armL.rotation.z += env * 0.30 * amp;
-            mesh.userData.armR.rotation.z -= env * 0.30 * amp;
+            const signL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(mesh.userData.armL) : -1;
+            const signR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(mesh.userData.armR) : 1;
+            d.lz = (d.lz || 0) + signL * env * 0.30 * amp;
+            d.rz = (d.rz || 0) + signR * env * 0.30 * amp;
           } else if (cp.armStyle === 'pump') {
             const pump = Math.abs(Math.sin(t * Math.PI * 3)) * 0.5 * amp * env;
-            mesh.userData.armL.rotation.x -= pump;
-            mesh.userData.armR.rotation.x -= pump;
+            d.lx = (d.lx || 0) - pump;
+            d.rx = (d.rx || 0) - pump;
           } else {
-            mesh.userData.armL.rotation.x += armWave * 0.6;
-            mesh.userData.armR.rotation.x += armWave * 0.6;
+            d.lx = (d.lx || 0) + armWave * 0.6;
+            d.rx = (d.rx || 0) + armWave * 0.6;
           }
         }
       }
@@ -7710,6 +7718,17 @@ function updateAttackMotions() {
             : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
           applyMotionParts(mesh, t, partStrikeT, a.type, cp);
         }
+      }
+      // 腕味付けの差分を最後に重ねる。zは前フレーム分を引いてから足し、蓄積させない
+      if (a._armFlavorDelta && mesh.userData.armL && mesh.userData.armR) {
+        const d = a._armFlavorDelta;
+        mesh.userData.armL.rotation.x += d.lx || 0;
+        mesh.userData.armR.rotation.x += d.rx || 0;
+        mesh.userData.armL.rotation.z += (d.lz || 0) - (a._armZAppliedL || 0);
+        mesh.userData.armR.rotation.z += (d.rz || 0) - (a._armZAppliedR || 0);
+        a._armZAppliedL = d.lz || 0;
+        a._armZAppliedR = d.rz || 0;
+        a._armFlavorDelta = null;
       }
 
       // 2026/12/09 追加(迫力): 当たる瞬間の前後で「溜め→打撃」のメリハリを強める。
@@ -8001,7 +8020,14 @@ function updateAttackMotions() {
       }
     } else if (mesh.userData.overlayMotionCount > 0
       || mesh.userData.sakuramochiBuffMotionActive) {
-      // 支援技等の rAF モーション中は待機で上書きしない
+      // 支援技等の rAF モーション中は待機で上書きしない。
+      // ただし、かばう盾・ため光等の重ね演出は本体へ追従させる
+      if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
+      if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
+      if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
+      if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
+      if (typeof updateMimicPoseForMesh === 'function') updateMimicPoseForMesh(mesh);
+      if (typeof updateCoverStepForMesh === 'function') updateCoverStepForMesh(mesh);
       return;
     } else {
       // 待機中のブレス・戦闘構えアニメーション

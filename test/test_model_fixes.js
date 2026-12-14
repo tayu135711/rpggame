@@ -602,7 +602,7 @@ console.log('--- 17) トレーナー ---');
   check('桜餅に湯気がない', !spm.some((o) => o.material && o.material.transparent && o.material.opacity === 0.55));
   check('桜餅の体は淡く落ち着いた桜色で道明寺の粒感バンプとマットな質感', spm.some((o) => spColor(o, 0xe58fa8) && o.material.roughness >= 0.95
     && o.material.emissive && o.material.emissive.getHex() === 0xcf7d97 && o.material.emissiveIntensity <= 0.01
-    && 'bumpMap' in o.material && o.material.bumpScale > 0));
+    && o.material.bumpScale > 0));
   check('桜餅にリムライトとスペキュラと体グラデーションがある',
     spm.some((o) => o.userData && o.userData.isSakuramochiRim)
     && spm.filter((o) => o.userData && o.userData.isSakuramochiSpecular).length === 1

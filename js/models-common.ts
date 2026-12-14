@@ -1691,6 +1691,8 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, elapsedMs);
   // 2026/12/13追加: 裏ボス飴の大龍の骨アニメーション(models-dragon-glb.ts)
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
+  // 戦闘中に読み込みが終わった龍は、戦闘後にフィールド側だけ差し替える
+  if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, elapsedMs);
   // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める

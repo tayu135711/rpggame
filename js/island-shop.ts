@@ -441,6 +441,18 @@ function setSakuramochiShopExpression(name: string): string {
     } catch (e) { /* NPC未生成なら表情だけ通常扱いにする */ }
     return 'normal';
   }
+  // 店画面の外(島・物語の会話)では効果音とリアクションを持ち越さず、表情だけ付ける
+  const shopVisible = typeof document !== 'undefined'
+    && document.getElementById('shop-screen')?.style.display === 'block';
+  if (!shopVisible) {
+    sweetPotatoReactionType = 'none';
+    sweetPotatoReactionTimer = 0;
+    try {
+      const ud = sweetPotatoNPC.userData;
+      if (typeof ud.setExpression === 'function') ud.setExpression(name);
+    } catch (e) { /* NPC未生成なら何もしない */ }
+    return name;
+  }
   triggerSweetPotatoReaction(type);
   return name;
 }

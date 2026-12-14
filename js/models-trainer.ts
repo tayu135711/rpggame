@@ -1774,7 +1774,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   };
   const mochiGrain = makeMochiGrainTexture();
   // 淡く落ち着いた桜色。ツヤを抑えて粉っぽいマットにし、白飛びを避ける
-  const skin        = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: Q.mochi.roughness, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: Q.mochi.emissiveIntensity, vertexColors: true, bumpMap: mochiGrain || undefined, bumpScale: Q.mochi.grainBumpScale });
+  const skin        = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: Q.mochi.roughness, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: Q.mochi.emissiveIntensity, vertexColors: true, ...(mochiGrain ? { bumpMap: mochiGrain, bumpScale: Q.mochi.grainBumpScale } : {}) });
   const flesh       = new THREE.MeshStandardMaterial({ color: Q.palette.flesh, flatShading: false, roughness: 0.95,  metalness: 0.0, emissive: 0xe8a83e, emissiveIntensity: 0.06 });
   const blush       = new THREE.MeshBasicMaterial({ color: Q.palette.blush, transparent: true, opacity: 0.9 });
   const pouchCloth  = new THREE.MeshStandardMaterial({ color: Q.palette.pouchCloth, flatShading: false, roughness: 1.0,  metalness: 0.0, emissive: 0x4a2c18, emissiveIntensity: 0.05 });
@@ -2161,7 +2161,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   //     肘の位置で少しだけ内側へ曲げ、根元にはごく薄い境界の影を入れて
   //     体に埋まって境目が消えるのを避ける。左右の角度はわずかにずらす。
   //     回転軸は付け根に置くので揺らしても離れない。右腕は巾着より上)
-  const armMat = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: Q.mochi.roughness, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: Q.mochi.emissiveIntensity, bumpMap: mochiGrain || undefined, bumpScale: Q.mochi.grainBumpScale });
+  const armMat = new THREE.MeshStandardMaterial({ color: Q.palette.skin, flatShading: false, roughness: Q.mochi.roughness, metalness: 0.0, emissive: Q.palette.skinEmissive, emissiveIntensity: Q.mochi.emissiveIntensity, ...(mochiGrain ? { bumpMap: mochiGrain, bumpScale: Q.mochi.grainBumpScale } : {}) });
   const makeArm = (side: number) => {
     const tilt = side < 0 ? Q.arm.tiltLeft : Q.arm.tiltRight;
     // 根元の境界の影: 腕の後ろに薄い楕円を置き、腕に隠れた分だけ縁が残る

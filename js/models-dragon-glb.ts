@@ -146,7 +146,7 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
  * フィールドモデルも戦闘が終わるまで待つ。
  */
 function flushDragonPendingModels(): void {
-  if (!dragonGlbAsset) return;
+  if (!dragonGlbAsset || dragonPendingModels.size === 0) return;
   const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState;
   if (inBattle) return;
   dragonPendingModels.forEach((model) => {
@@ -154,6 +154,7 @@ function flushDragonPendingModels(): void {
   });
   dragonPendingModels.clear();
 }
+if (typeof window !== 'undefined') (window as any).flushDragonPendingModels = flushDragonPendingModels;
 
 /**
  * SkeletonUtils.clone 相当: 骨(SkinnedMeshのskeleton)を複製側の骨へ
@@ -462,6 +463,8 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       ud.dragonInner.position.y = 0.35 + breath;
     }
   }
+  // Mixerを先に進め、その後に頭・首ポーズを重ねる(クリップの回転で上書きされないため)
+  if (dtSec > 0) mixer.update(dtSec);
   // 咆哮・溜めの頭と首: 咆哮は頭を上げ、溜めは頭を引いて炎をためる
   const head = ud.dragonHeadBone; const neck = ud.dragonNeckBone;
   if (head && neck) {
@@ -476,7 +479,6 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       head.rotation.x *= 0.85; neck.rotation.x *= 0.85;
     }
   }
-  if (dtSec > 0) mixer.update(dtSec);
 }
 
 window.buildDragonKingModel = buildDragonKingModel;

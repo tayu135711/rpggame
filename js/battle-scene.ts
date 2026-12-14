@@ -1722,6 +1722,11 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
     return (seedEnemy as any).coopParty;
   }
   if (seedEnemy.isBoss) return [seedEnemy];
+  // 2026/12/14 修正(最後の全点検): 板チョコ・ミミック(あほなミミック含む)は
+  // 出現時にステージ帯へ調整済みのHP・攻撃を持つ型のため、通常の増援抽選に
+  // 入ると調整済みの型へ倍率が二重に掛かり、本体より約5倍硬い増援が出ていた。
+  // 守りボスとして単体で出す
+  if ((seedEnemy as any).isChocoBar || (seedEnemy as any).isMimic) return [seedEnemy];
   // 2026/12/03 追加(df): 迷宮のトレーナー戦は、指定したパーティ(違う種類の敵)で出す。
   // trainerParty は型の配列(先頭が seedEnemy.type と同じ)。勝利フラグ類は全員に付ける
   // (最後に倒されたのがどの敵でも、勝利処理の分岐が働くようにする)。

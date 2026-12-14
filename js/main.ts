@@ -510,6 +510,7 @@ const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> 
   13: { x:  0.0, y:  8.8, z: 6.3 }, // 記憶
 };
 const _camOffset = new THREE.Vector3();
+let trolleyPullBackSmooth = 1; // 2026/12/14: トロッコ乗車時のカメラの引きをなめらかに変える
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
 /* ---------------------------------------------------------
@@ -570,7 +571,14 @@ function updateCamera() {
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
   const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
   // 2026/12/13 追加(ステージ16刷新): トロッコ乗車中は少し引いて先の線路を見せる
-  const trolleyPullBack = (window as any).stage16TrolleyRiding ? 1.28 : 1;
+  // 2026/12/14 修正(かくかく対策): 乗降で引きが瞬時に切り替わっていたため、
+  // 目標値へなめらかに寄せる(フレーム間隔が取れない場合は小さく進める)。
+  const trolleyPullBackTarget = (window as any).stage16TrolleyRiding ? 1.28 : 1;
+  trolleyPullBackSmooth += (trolleyPullBackTarget - trolleyPullBackSmooth) * 0.06;
+  if (Math.abs(trolleyPullBackTarget - trolleyPullBackSmooth) < 0.002) {
+    trolleyPullBackSmooth = trolleyPullBackTarget;
+  }
+  const trolleyPullBack = trolleyPullBackSmooth;
   const stageOffset = typeof currentStageNo === 'number' ? STAGE_CAMERA_OFFSETS[currentStageNo] : null;
   // 2026/12/09 修正: 毎フレームの Vector3 生成をやめ、使い回しの作業用ベクトルで計算する
   _camOffset.set(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
@@ -580,8 +588,10 @@ function updateCamera() {
     const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
     if (shakeScale > 0) {
       const t = performance.now() / 1000;
-      _camOffset.x += Math.sin(t * 23) * 0.045 * shakeScale;
-      _camOffset.y += Math.abs(Math.sin(t * 17)) * 0.05 * shakeScale;
+      // 2026/12/14 修正(かくかく対策): 高周波の揺れ(23Hz/17Hz)が
+      // かくかく感の一因だったため、弱くゆっくりにする。
+      _camOffset.x += Math.sin(t * 8) * 0.02 * shakeScale;
+      _camOffset.y += Math.abs(Math.sin(t * 6)) * 0.022 * shakeScale;
     }
   }
   _camTarget.copy(player.position).add(_camOffset);
@@ -1171,11 +1181,7 @@ function animate() {
       // 日よけを開けて干し上がれば通常どおり(関数側でステージ15・迷路内だけに絞る)。
       const stage15MoveMult = typeof (window as any).getStage15MoveSpeedMult === 'function'
         ? (window as any).getStage15MoveSpeedMult(player.position.x, player.position.z) : 1;
-      // 2026/12/14 追加(ステージ16・糸の近道): 日陰の固い糸は速く、日向の
-      // 柔らかい糸はたわんで遅い(関数側でステージ16・迷路内だけに絞る)。
-      const stage16ThreadMoveMult = typeof (window as any).getStage16ThreadMoveSpeedMult === 'function'
-        ? (window as any).getStage16ThreadMoveSpeedMult(player.position.x, player.position.z) : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult * stage15MoveMult * stage16ThreadMoveMult;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult * stage15MoveMult;
       let velX = dx * moveSpeed + driftX;
       let velZ = dz * moveSpeed + driftZ;
       // 2026/12/09 追加(チョコの川): 川の中では移動ベクトルの上流成分を
@@ -1222,14 +1228,23 @@ function animate() {
       // 入り込むことがあるため、刻んで判定して食い込み自体を防ぐ。
       const subSteps = Math.max(1, Math.ceil(Math.max(Math.abs(moveX), Math.abs(moveZ)) / 0.1));
       const subX = moveX / subSteps, subZ = moveZ / subSteps;
+      // 2026/12/14 追加(ステージ16「移動はトロッコだけ」): 徒歩は
+      // ホーム周辺のプラットフォーム内だけ。範囲外にいる場合は戻れるよう
+      // 止めない(判定関数側で保証)。
+      const stage16WalkOk = (tx: number, tz: number, fx: number, fz: number) => (
+        typeof (window as any).isStage16WalkAllowed !== 'function'
+        || (window as any).isStage16WalkAllowed(tx, tz, fx, fz)
+      );
       for (let s = 0; s < subSteps; s++) {
         const fromX = nx, fromZ = nz;
         const tryX = nx + subX;
-        if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4, nx, nz)) {
+        if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4, nx, nz)
+          && stage16WalkOk(tryX, nz, nx, nz)) {
           nx = tryX;
         }
         const tryZ = nz + subZ;
-        if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4, nx, nz)) {
+        if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4, nx, nz)
+          && stage16WalkOk(nx, tryZ, nx, nz)) {
           nz = tryZ;
         }
         // 2026/12/12 追加(詰み不具合5再発型): 軸ごとの移動が両方とも
@@ -1238,7 +1253,8 @@ function animate() {
         // 斜めの移動先をまとめて判定し、進めるなら進む。
         if (nx === fromX && nz === fromZ && subX !== 0 && subZ !== 0) {
           const diagX = fromX + subX, diagZ = fromZ + subZ;
-          if (!checkCollision(diagX, diagZ, 0.5, fromX, fromZ) && !collidesWithWalls(diagX, diagZ, 0.4, fromX, fromZ)) {
+          if (!checkCollision(diagX, diagZ, 0.5, fromX, fromZ) && !collidesWithWalls(diagX, diagZ, 0.4, fromX, fromZ)
+            && stage16WalkOk(diagX, diagZ, fromX, fromZ)) {
             nx = diagX;
             nz = diagZ;
           }
@@ -1500,7 +1516,15 @@ function animate() {
               e.mesh.position.z = ez2;
             }
           }
-          e.mesh.rotation.y = Math.atan2(ndx, ndz);
+          // 2026/12/14 修正(同系統点検): 追跡・徘徊で向きが瞬時に
+          // 切り替わっていたため、目標の向きへなめらかに寄せる。
+          {
+            const targetAngle = Math.atan2(ndx, ndz);
+            let diff = targetAngle - e.mesh.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            e.mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
+          }
         }
         e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
@@ -1563,7 +1587,15 @@ function animate() {
               e.chasePath = []; // 経路が塞がれたら次回計算し直す
               e.chasePathTimer = 0;
             }
-            e.mesh.rotation.y = Math.atan2(ndx, ndz);
+            // 2026/12/14 修正(同系統点検): 追跡・徘徊で向きが瞬時に
+          // 切り替わっていたため、目標の向きへなめらかに寄せる。
+          {
+            const targetAngle = Math.atan2(ndx, ndz);
+            let diff = targetAngle - e.mesh.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            e.mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
+          }
           }
           // 2026/12/13 追加(壁ミミックの詰み保険): 板チョコが壁などに阻まれて
           // プレイヤーへ近づけない状態が4秒続いたら、その場で戦闘を始める
@@ -1615,7 +1647,15 @@ function animate() {
               e.mesh.position.z = ez2;
             }
           }
-          e.mesh.rotation.y = Math.atan2(ndx, ndz);
+          // 2026/12/14 修正(同系統点検): 追跡・徘徊で向きが瞬時に
+          // 切り替わっていたため、目標の向きへなめらかに寄せる。
+          {
+            const targetAngle = Math.atan2(ndx, ndz);
+            let diff = targetAngle - e.mesh.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            e.mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
+          }
         }
       } else if (!e.isGuardBoss) {
         // === 彺徨モード: 配置位置(ホーム)のまわりを徘徊し、離れすぎたら戻る ===
@@ -1699,7 +1739,15 @@ function animate() {
           } else {
             e.wanderTimer = 0; // 壁衝突 → 次フレームで新目標を選択
           }
-          e.mesh.rotation.y = Math.atan2(ndx, ndz);
+          // 2026/12/14 修正(同系統点検): 追跡・徘徊で向きが瞬時に
+          // 切り替わっていたため、目標の向きへなめらかに寄せる。
+          {
+            const targetAngle = Math.atan2(ndx, ndz);
+            let diff = targetAngle - e.mesh.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            e.mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
+          }
         }
       }
 

@@ -1,8 +1,9 @@
 /**
  * test/test_stage16_refresh.js — ステージ16刷新「飴の線路のトロッコ」(2026/12/13)
  * 1) 温度帯と速度: 日向の柔らかい飴は6.0、日陰の固い飴は9.5、ブレーキで3。
- * 2) 経路: 本線は入口→ボスの門前、支線は分岐→枝の停留所(行き止まり)。
- *    本線は徒歩でも到達でき、線路のセルには敵・配置物を置かない。
+ * 2) 経路: 本線は入口→途中停留所→ボスの門前、支線は最大3本で各先に停留所。
+ *    移動はトロッコだけ(徒歩はホーム周辺だけ)。線路のセルには敵・配置物を置かない。
+ * 6) 滑らかさ: 角丸め曲線・速度の寄せ・徒歩範囲・祭壇の光(2026/12/14 実機指摘)。
  * 3) 通常宝箱1つ(枝の停留所の飴の糸の山・総数維持)・隠し部屋の金箱は★4上限。
  * 4) 分岐の既定進路と看板アイコン。
  * 5) 静的ピン: 案内文、乗降・分岐・ブレーキの操作、乗車中の事故防止
@@ -67,13 +68,10 @@ const stage16ZoneToastText = loadActualFunction('js/maze-stage14-16.ts', 'stage1
 const stage16BuildTrolleyRoute = loadActualFunction('js/maze-stage14-16.ts', 'stage16BuildTrolleyRoute').invoke;
 const stage16DefaultJunctionChoice = loadActualFunction('js/maze-stage14-16.ts', 'stage16DefaultJunctionChoice').invoke;
 const stage16NodeIconLabel = loadActualFunction('js/maze-stage14-16.ts', 'stage16NodeIconLabel').invoke;
-const stage16SelectThreadShortcut = loadActualFunction('js/maze-stage14-16.ts', 'stage16SelectThreadShortcut', {
-  stage16TrolleyZoneForBand,
-}).invoke;
-const stage16ThreadSpeedMult = loadActualFunction('js/maze-stage14-16.ts', 'stage16ThreadSpeedMult').invoke;
-const stage16ThreadMultAt = loadActualFunction('js/maze-stage14-16.ts', 'stage16ThreadMultAt', {
-  stage16ThreadSpeedMult,
-}).invoke;
+const stage16SmoothPathPoints = loadActualFunction('js/maze-stage14-16.ts', 'stage16SmoothPathPoints').invoke;
+const stage16SmoothAngle = loadActualFunction('js/maze-stage14-16.ts', 'stage16SmoothAngle').invoke;
+const stage16SmoothSpeed = loadActualFunction('js/maze-stage14-16.ts', 'stage16SmoothSpeed').invoke;
+const stage16WalkAllowed = loadActualFunction('js/maze-stage14-16.ts', 'stage16WalkAllowed').invoke;
 
 // ---- 温度帯と速度 ----
 check('温度帯: 入口側は日向、進むと日陰と交互に変わる',
@@ -94,15 +92,25 @@ check('案内: 温度帯の文が速い・ゆっくりを伝える',
   && stage16ZoneToastText('sunny').includes('ゆっくり'));
 
 // ---- 分岐 ----
-check('分岐: 既定の進路は門前(選ばなくても本線を進む)',
-  stage16DefaultJunctionChoice(['gate', 'branch']) === 'gate'
-  && stage16DefaultJunctionChoice(['branch', 'gate']) === 'gate');
-check('分岐: 門前が無ければ入口側へ戻る既定になる',
-  stage16DefaultJunctionChoice(['entrance', 'branch']) === 'entrance');
-check('看板: 行き先アイコンは門・宝箱・村',
+check('分岐: 既定の進路は本線の続き(選ばなくても本線を進む)',
+  stage16DefaultJunctionChoice([{ toNode: 'branch', kind: 'branch' }, { toNode: 'stop2', kind: 'main' }]) === 'stop2'
+  && stage16DefaultJunctionChoice(['gate', 'branch']) === 'gate');
+check('分岐: 本線の続きが無ければ入口側へ戻る既定になる',
+  stage16DefaultJunctionChoice(['entrance', 'branch']) === 'entrance'
+  && stage16DefaultJunctionChoice([{ toNode: 'branch2', kind: 'branch' }, { toNode: 'stop1', kind: 'main' }]) === 'stop1');
+check('分岐: 支線から来たら入口側の本線が既定(戻り方向)',
+  stage16DefaultJunctionChoice(
+    [{ toNode: 'stop1', kind: 'main', depth: 10 }, { toNode: 'stop2', kind: 'main', depth: 20 }],
+    { kind: 'branch', forward: false }) === 'stop1'
+  && stage16DefaultJunctionChoice(
+    [{ toNode: 'stop1', kind: 'main', depth: 10 }, { toNode: 'branch', kind: 'branch', depth: 18 }, { toNode: 'stop2', kind: 'main', depth: 20 }],
+    { kind: 'main', forward: true }) === 'stop2');
+check('看板: 行き先アイコンは門・宝箱・村・停留所',
   stage16NodeIconLabel('gate') === '門'
   && stage16NodeIconLabel('branch') === '宝箱'
-  && stage16NodeIconLabel('entrance') === '村');
+  && stage16NodeIconLabel('entrance') === '村'
+  && stage16NodeIconLabel('branch2') === '枝の停留所'
+  && stage16NodeIconLabel('stop1') === '停留所');
 
 // ---- 配置シミュレーション(実配置と同じ順序・条件) ----
 const COLS = 11, ROWS = 11;
@@ -112,7 +120,7 @@ const bossCell = findFarthestCell(grid, COLS, ROWS);
 const route = stage16BuildTrolleyRoute(grid, COLS, ROWS, bossCell, [`${bossCell.r},${bossCell.c}`]);
 const routeCells = [
   ...route.mainPath.slice(0, route.gateIndex + 1),
-  ...route.branchPath,
+  ...route.branches.flatMap(b => b.path),
 ];
 const routeKeys = routeCells.map(p => `${p.r},${p.c}`);
 
@@ -136,8 +144,20 @@ check('本線: 入口からボスの門までつながっている',
   `path=${route.mainPath.length} boss=${bossCell.r},${bossCell.c}`);
 check('本線: 門前ホームはボスの門の手前にある(終点で必ず止まる)',
   route.gateIndex >= 1 && route.gateIndex < route.mainPath.length - 1);
-check('本線: 徒歩でも入口からボスの門へ到達できる(トロッコ必須にしない)',
-  mazeFindPath(grid, 0, 0, bossCell.r, bossCell.c).length > 0);
+check('本線: 線路で入口からボスの門前までつながっている(移動はトロッコだけ)',
+  route.mainPath.slice(0, route.gateIndex + 1).length > 3
+  && connected(route.mainPath.slice(0, route.gateIndex + 1)));
+check('広さ: 支線が複数あり、各支線の先に停留所がある',
+  route.branches.length >= 2 && route.branches.length <= 3
+  && route.branches.every(b => b.path.length >= 3 && connected(b.path)),
+  `branches=${route.branches.length}`);
+check('広さ: 本線に途中停留所がある',
+  route.stopIndices.length >= 1
+  && route.stopIndices.every(i => i >= 3 && route.gateIndex - i >= 3),
+  `stops=${route.stopIndices.join(',')}`);
+check('広さ: 分岐同士・停留所同士が近すぎない',
+  route.branches.every((b, i) => route.branches.every((o, j) => i === j || Math.abs(b.junctionIndex - o.junctionIndex) >= 3))
+  && route.stopIndices.every(i => route.branches.every(b => Math.abs(b.junctionIndex - i) >= 3)));
 check('支線: 分岐から枝の停留所までつながっている',
   route.junctionIndex >= 2 && route.branchPath.length >= 3 && connected(route.branchPath),
   `junction=${route.junctionIndex} branch=${route.branchPath.length}`);
@@ -146,11 +166,11 @@ check('支線: 分岐は本線上で、門前ホームまで2セル以上残る'
   && route.branchPath[0].r === route.mainPath[route.junctionIndex].r
   && route.branchPath[0].c === route.mainPath[route.junctionIndex].c);
 const branchEnd = route.branchPath[route.branchPath.length - 1];
-check('支線: 停留所は行き止まりで、徒歩でも到達できる(通常宝箱の置き場)',
-  !!branchEnd && mazeFindPath(grid, 0, 0, branchEnd.r, branchEnd.c).length > 0);
+check('支線: 主支線の停留所は行き止まり(通常宝箱の置き場)',
+  !!branchEnd && route.branches[0].path[route.branches[0].path.length - 1].r === branchEnd.r);
 check('経路: 線路のセルに重なりがない(分岐セルだけ共有)',
-  new Set(routeKeys).size === routeKeys.length - 1,
-  `cells=${routeKeys.length} uniq=${new Set(routeKeys).size}`);
+  new Set(routeKeys).size === routeKeys.length - route.branches.length,
+  `cells=${routeKeys.length} uniq=${new Set(routeKeys).size} branches=${route.branches.length}`);
 
 // 台帳: 線路のセルを塞いで配置する(実配置と同じ)
 const ledger = createPlacementLedger(grid, COLS, ROWS, bossCell.r, bossCell.c, {
@@ -189,22 +209,27 @@ check('隠し報酬: ★5抽選でも★4に切られる', capChestEquipRarity('
 const trolleySrc = stage16Src.slice(
   stage16Src.indexOf('ステージ16刷新・主役ギミック'),
   stage16Src.indexOf('イベント102/103 Kenney景観'));
-check('案内: ガイド文がホーム・温度帯・分岐の操作を指す',
-  stage16Src.includes('飴の線路の谷：ホームでトロッコに乗ろう。日陰の線路は速く、日向はゆっくり。分岐は←→で進路を選ぶよ。枝の近くには飴の糸の近道もあるよ'));
+check('案内: ガイド文がトロッコだけ・加速・ブレーキ・分岐・温度帯を指す',
+  stage16Src.includes('飴の線路の谷：移動はトロッコだけ。ホームで乗って、↑で加速・↓でブレーキ、分岐は←→で進路を選ぶよ。日陰は速く、日向はゆっくり'));
 check('案内: 入場会話が細工場と温度帯を説明する',
   storySrc.includes('谷全体が龍のひげ飴の細工場だ')
   && storySrc.includes('日陰の線路は固くて速くて、日向は柔らかくてゆっくり'));
 check('乗車: ホームで調べると乗れる(インタラクト登録)',
   trolleySrc.includes('registerLateStageInteractable({')
   && trolleySrc.includes('stage16BoardTrolley(node.id)'));
-check('操作: 停車中は↑発車・↓戻る・Z降車、走行中は↓ブレーキ・←→進路選択',
+check('操作: 停車中は↑発車・↓戻る・Z降車、走行中は↑加速・↓ブレーキ・←→進路選択',
   trolleySrc.includes("pressed(['w', 'arrowup'])")
   && trolleySrc.includes("pressed(['s', 'arrowdown'])")
   && trolleySrc.includes("pressed(['z', 'enter', ' '])")
   && trolleySrc.includes("held(['s', 'arrowdown', 'shift', 'b'])")
+  && trolleySrc.includes("held(['w', 'arrowup'])")
   && trolleySrc.includes("pressed(['a', 'arrowleft'])"));
-check('詰み回避: ホームへ近づくと自動減速して停まる(降り損ねなし)',
-  trolleySrc.includes("destNode !== 'junction' && remain < 7"));
+check('操作: ブレーキ長押しで途中停車し、↑再発車・↓逆走できる',
+  trolleySrc.includes('midStop') && trolleySrc.includes('brakeHold')
+  && trolleySrc.includes('線路の途中で停まった'));
+check('詰み回避: ホームへ近づくと残り距離に合わせて減速して停まる(降り損ねなし)',
+  trolleySrc.includes('approachingStation')
+  && trolleySrc.includes('Math.max(0.9, remain * 0.55)'));
 check('詰み回避: 台が無いホームでは余り台が戻ってくる',
   trolleySrc.includes('トロッコが ホームへ戻ってきた'));
 check('仲間: 荷台に一緒に乗る(後ろへ並べる)',
@@ -229,62 +254,89 @@ check('乗車中: 徒歩移動を止め、エンカウントしない(main.ts配
   mainSrc.includes('stage16TrolleyRiding') && mainSrc.includes('updateStage16Trolley'));
 check('乗車中: 渦・わな・驚き要素で乗車が壊れない',
   (generateSrc.match(/stage16TrolleyRiding/g) || []).length >= 3);
-check('カメラ: 乗車中は少し引き、揺れは設定に連動する',
-  mainSrc.includes('trolleyPullBack') && mainSrc.includes('getScreenShakeScale'));
+check('カメラ: 乗車中は少し引き、引きと揺れはなめらか・設定に連動する',
+  mainSrc.includes('trolleyPullBackSmooth') && mainSrc.includes('getScreenShakeScale')
+  && !mainSrc.includes('Math.sin(t * 23)'));
 check('他ステージ不変: イベントは従来の隠し箱と配置のまま',
   stage16Src.includes("placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), {")
   && stage16Src.includes('no !== 14 && no !== 15 && no !== 16 && typeof spawnHiddenRoomForGridStage'));
 
-// ---- 糸の近道(2026/12/14 追加) ----
-const shortcut = stage16SelectThreadShortcut(grid, route);
-check('糸の近道: 支線と本線を隔てる壁に架けられる',
-  !!shortcut
-  && route.branchPath.some(p => p.r === shortcut.branchCell.r && p.c === shortcut.branchCell.c)
-  && route.mainPath.some(p => p.r === shortcut.mainCell.r && p.c === shortcut.mainCell.c),
-  shortcut ? `branch=${shortcut.branchCell.r},${shortcut.branchCell.c} main=${shortcut.mainCell.r},${shortcut.mainCell.c}` : 'none');
-check('糸の近道: 分岐経由より3セル以上短い(近道になっている)',
-  !!shortcut && shortcut.saving >= 3,
-  shortcut ? `saving=${shortcut.saving}` : 'none');
-check('糸の近道: 停留所の宝箱セルと門前ホームより奥には架けない',
-  !!shortcut
-  && shortcut.branchIndex < route.branchPath.length - 1
-  && shortcut.mainIndex > route.junctionIndex + 1
-  && shortcut.mainIndex <= route.gateIndex);
-if (shortcut) {
-  const a = shortcut.branchCell, b = shortcut.mainCell;
-  const dir = b.r === a.r - 1 ? 'N' : b.r === a.r + 1 ? 'S' : b.c === a.c + 1 ? 'E' : 'W';
-  check('糸の近道: 架ける場所には壁がある(開ける前は通れない)',
-    grid[a.r][a.c].walls[dir] === true);
-  // 壁を開けると支線から本線へ直接歩ける(詰みなし・両方向)
-  const opp = { N: 'S', S: 'N', E: 'W', W: 'E' }[dir];
-  grid[a.r][a.c].walls[dir] = false;
-  grid[b.r][b.c].walls[opp] = false;
-  const viaThread = mazeFindPath(grid, a.r, a.c, b.r, b.c);
-  const backThread = mazeFindPath(grid, b.r, b.c, a.r, a.c);
-  const toBoss = mazeFindPath(grid, a.r, a.c, bossCell.r, bossCell.c);
-  check('糸の近道: 開けた後は両方向に歩けて、ボスの門へも到達できる',
-    viaThread.length > 0 && backThread.length > 0 && toBoss.length > 0);
-  check('糸の近道: 温度帯は線路と同じ判定(帯から決まる)',
-    shortcut.zone === stage16TrolleyZoneForBand(shortcut.band));
+// ---- 滑らかさ・徒歩範囲・祭壇の光(2026/12/14 実機指摘) ----
+{
+  // 角丸め: 直角の折れ線が、向きの変化が小さい曲線になる
+  const corner = [
+    { x: 0, z: 0, band: 0 }, { x: 5, z: 0, band: 0.1 },
+    { x: 10, z: 0, band: 0.2 }, { x: 10, z: 5, band: 0.3 },
+    { x: 10, z: 10, band: 0.4 },
+  ];
+  const smooth = stage16SmoothPathPoints(corner, 2);
+  let maxTurn = 0;
+  for (let i = 1; i < smooth.length - 1; i++) {
+    const a1 = Math.atan2(smooth[i].x - smooth[i - 1].x, smooth[i].z - smooth[i - 1].z);
+    const a2 = Math.atan2(smooth[i + 1].x - smooth[i].x, smooth[i + 1].z - smooth[i].z);
+    let d = Math.abs(a2 - a1);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    maxTurn = Math.max(maxTurn, d);
+  }
+  check('滑らかさ: 角丸めで向きの急変が小さい(90度→小刻み)',
+    smooth.length > corner.length && maxTurn < Math.PI / 4,
+    `points=${smooth.length} maxTurn=${maxTurn.toFixed(3)}`);
+  check('滑らかさ: 両端(ホーム)はそのまま残る',
+    smooth[0].x === 0 && smooth[0].z === 0
+    && smooth[smooth.length - 1].x === 10 && smooth[smooth.length - 1].z === 10);
+  check('滑らかさ: 向きは目標へ少しずつ寄る',
+    Math.abs(stage16SmoothAngle(0, Math.PI / 2, 1 / 60, 7)) < 0.2
+    && Math.abs(stage16SmoothAngle(0, Math.PI / 2, 2, 7) - Math.PI / 2) < 0.01);
+  // 速度: 上限・ブレーキ目標を守りながら寄る
+  let v = 0;
+  for (let i = 0; i < 600; i++) v = stage16SmoothSpeed(v, 9.5, 1 / 60, { throttle: true });
+  check('滑らかさ: 加速しても日陰の上限9.5を超えない', v <= 9.5 && v > 9.4, `v=${v}`);
+  let vb = 9.5;
+  for (let i = 0; i < 60; i++) vb = stage16SmoothSpeed(vb, 3, 1 / 60, { braking: true });
+  check('滑らかさ: ブレーキは1秒で3近くまで効く(効きは維持)', vb < 3.6 && vb >= 3, `v=${vb}`);
+  let vs = 9.5;
+  for (let i = 0; i < 60; i++) vs = stage16SmoothSpeed(vs, 6.0, 1 / 60, {});
+  check('滑らかさ: 温度帯の切り替えは急に落ちない', vs > 6.5 && vs < 8.5, `v=${vs}`);
+  // 徒歩範囲
+  const zones = [{ x: 0, z: 0, r: 8 }, { x: 30, z: 0, r: 8 }];
+  check('移動はトロッコだけ: ホーム周辺は歩ける',
+    stage16WalkAllowed(zones, 5, 0, 0, 0) === true
+    && stage16WalkAllowed(zones, 30, 5, 30, 0) === true);
+  check('移動はトロッコだけ: ホーム周辺の外へは歩いて出られない',
+    stage16WalkAllowed(zones, 15, 0, 5, 0) === false);
+  check('移動はトロッコだけ: 範囲外にいる場合は戻れる(詰み防止)',
+    stage16WalkAllowed(zones, 14, 0, 15, 0) === true
+    && stage16WalkAllowed([], 100, 100, 0, 0) === true);
 }
-check('糸の速度: 日陰の固い糸は速く、日向の柔らかい糸はたわんで遅い',
-  stage16ThreadSpeedMult('shade') === 1.3 && stage16ThreadSpeedMult('sunny') === 0.75);
-check('糸の速度: 帯の上だけ倍率が効き、外れると通常どおり',
-  stage16ThreadMultAt({ ax: 0, az: 0, bx: 5, bz: 0, zone: 'shade' }, 2.5, 0.5) === 1.3
-  && stage16ThreadMultAt({ ax: 0, az: 0, bx: 5, bz: 0, zone: 'sunny' }, 2.5, 0) === 0.75
-  && stage16ThreadMultAt({ ax: 0, az: 0, bx: 5, bz: 0, zone: 'shade' }, 2.5, 3) === 1
-  && stage16ThreadMultAt(null, 0, 0) === 1);
-check('糸の近道: 橋の見た目があり、判定は付けない(詰み防止)',
-  trolleySrc.includes('buildStage16ThreadBridge')
-  && stage16Src.includes('stage16SelectThreadShortcut(grid, stage16Route)'));
-check('糸の近道: 壁はグリッドで外す(フィールド・ミニマップ・経路が一致)',
-  stage16Src.includes('grid[a.r]![a.c]!.walls.N = false')
-  && stage16Src.includes("ledgerLate.claim(a.r, a.c, 'decor')"));
-check('糸の速度: main.ts の移動速度に倍率が掛かる',
-  mainSrc.includes('getStage16ThreadMoveSpeedMult')
-  && mainSrc.includes('stage16ThreadMoveMult'));
-check('案内: 入場会話が糸の近道を説明する',
-  storySrc.includes('飴の糸を伝って歩いて渡る近道'));
+check('移動はトロッコだけ: 歩いて渡る糸の近道は廃止された',
+  !stage16Src.includes('buildStage16ThreadBridge')
+  && !mainSrc.includes('getStage16ThreadMoveSpeedMult')
+  && !storySrc.includes('飴の糸を伝って歩いて渡る近道'));
+check('移動はトロッコだけ: main.ts の移動判定に徒歩範囲が入る',
+  mainSrc.includes('isStage16WalkAllowed') && trolleySrc.includes('stage16WalkZones'));
+check('到達保証: 敵・仲良し・トレーナーはホーム周辺、隠し入口はホーム近くを優先',
+  stage16Src.includes('stage16PickNearStation')
+  && stage16Src.includes('stage16HiddenPreferredKeys'));
+check('祭壇の光: 石像の目印が大きく、輪と膜がある(ステージ17)',
+  stage16Src.includes('OctahedronGeometry(0.21, 0)')
+  && stage16Src.includes('未点火の松明が真っ暗な'));
+{
+  const stage10Src = read('js/maze-stage10.ts');
+  const stage13Src = read('js/maze-stage13.ts');
+  check('祭壇の光: 試練の祭壇の光の柱・台座・神様が強くなっている',
+    stage10Src.includes('opacity: 0.32') && stage10Src.includes('emissiveIntensity: unlocked ? 1.15 : 0'));
+  check('祭壇の光: 記憶の扉の灯りが強くなっている',
+    stage13Src.includes('emissiveIntensity: 0.95'));
+  check('同系統: ボスの門の扉が暖色に光る',
+    generateSrc.includes('emissive: isHiddenGate ? 0x7a0d05 : 0x8a5a10'));
+  const stage6Src = read('js/maze-stage6.ts');
+  check('同系統のかくかく: ベルトの皿・敵の向きがなめらかに寄る',
+    stage6Src.includes('角で皿の向きが90度いきなり'));
+  check('同系統のかくかく: ゼリーの滑り始めの速度が跳ねない',
+    generateSrc.includes('jellySlideSpeedNow'));
+  check('同系統のかくかく: 追跡・徘徊の敵の向きがなめらかに寄る',
+    mainSrc.includes('追跡・徘徊で向きが瞬時に'));
+}
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

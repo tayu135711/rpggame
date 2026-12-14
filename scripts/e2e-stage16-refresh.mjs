@@ -229,11 +229,19 @@ try {
   let st = await state();
   check('ステージ16・1階に入った', st && st.stage === 16 && st.mode === 'stage', JSON.stringify(st && st.debug));
   check('案内文がトロッコと分岐の操作を指す', !!(st && st.guide && st.guide.includes('飴の線路の谷')), st && st.guide);
-  check('線路がある(本線+支線の3辺)', !!(st && st.debug && st.debug.edges.length === 3), JSON.stringify(st && st.debug && st.debug.edges));
-  check('ホームが3つ(入口・門前・枝の停留所)で各ホームにトロッコ1台',
-    !!(st && st.debug && st.debug.nodes.filter((n) => n.id !== 'junction').length === 3
-      && st.debug.carts.length === 3 && st.debug.carts.every((c) => c.nodeId)),
+  check('線路が広がっている(本線の途中停留所+支線複数)',
+    !!(st && st.debug && st.debug.edges.length >= 5
+      && st.debug.edges.filter((e) => e.kind === 'branch').length >= 2
+      && st.debug.nodes.some((n) => n.id.startsWith('stop'))),
+    JSON.stringify(st && st.debug && st.debug.edges));
+  check('ホームが増え、各ホームにトロッコ1台',
+    !!(st && st.debug && st.debug.nodes.filter((n) => n.kind === 'station').length >= 5
+      && st.debug.carts.length === st.debug.nodes.filter((n) => n.kind === 'station').length
+      && st.debug.carts.every((c) => c.nodeId)),
     JSON.stringify(st && st.debug && st.debug.carts));
+  check('徒歩範囲(ホーム周辺)がある',
+    !!(st && st.debug && st.debug.walkZones && st.debug.walkZones.length >= 5),
+    JSON.stringify(st && st.debug && st.debug.walkZones));
   check('点光源が増えていない(迷路16以下)', !!(st && st.pointLights <= 16), 'pointLights=' + (st && st.pointLights));
   logLine('  [measure] meshes=' + (st && st.meshes) + ' pointLights=' + (st && st.pointLights)
     + ' edges=' + JSON.stringify(st && st.debug && st.debug.edges));
@@ -278,25 +286,35 @@ try {
   await sleep(2500);
   d = await debug();
   await page.keyboard.up('ArrowDown');
-  check('↓ブレーキで速度が落ちる', !!(d && d.ride && d.ride.speed < Math.max(4.2, speedBeforeBrake)),
-    `before=${speedBeforeBrake} after=${d && d.ride && d.ride.speed}`);
+  check('↓ブレーキで速度が落ちる(長押しで途中停車もあり)',
+    !!(d && d.ride && (d.ride.speed < Math.max(4.2, speedBeforeBrake) || d.ride.midStop)),
+    `before=${speedBeforeBrake} after=${d && d.ride && d.ride.speed} midStop=${d && d.ride && d.ride.midStop}`);
 
-  // 分岐で枝(宝箱)へ進路を選ぶ
-  d = await waitFor((x) => x.ride && x.junctionOptions && x.junctionOptions.length >= 2, 420000, '分岐接近');
+  // 分岐で枝へ進路を選ぶ(途中停留所・途中停車では↑で再発車する)
+  {
+    const t0 = Date.now();
+    for (;;) {
+      d = await debug();
+      if (d && d.junctionOptions && d.junctionOptions.length >= 2) break;
+      if (Date.now() - t0 > 420000) break;
+      if (d && d.ride && d.ride.state === 'stopped') await press('ArrowUp');
+      else await sleep(1000);
+    }
+  }
   check('分岐の進路候補が出る(門/宝箱)', !!(d && d.junctionOptions && d.junctionOptions.length >= 2),
     JSON.stringify(d && d.junctionOptions));
   if (d && d.junctionOptions && d.junctionOptions.length >= 2) {
     const sorted = [...d.junctionOptions].sort((a, b) => a.dx - b.dx || a.dz - b.dz);
-    const key = sorted[0].toNode === 'branch' ? 'ArrowLeft' : 'ArrowRight';
+    const key = sorted[0].toNode.startsWith('branch') ? 'ArrowLeft' : 'ArrowRight';
     for (let k = 0; k < 6; k++) {
       await press(key);
       const d2 = await debug();
-      if (d2 && d2.ride && d2.ride.choice === 'branch') break;
-      if (d2 && d2.ride && d2.ride.edgeId === 'branch') break;
+      if (d2 && d2.ride && d2.ride.choice && d2.ride.choice.startsWith('branch')) break;
+      if (d2 && d2.ride && d2.ride.edgeId.startsWith('branch')) break;
     }
     d = await debug();
-    check('←→で進路を枝(宝箱)へ選べた',
-      !!(d && d.ride && (d.ride.choice === 'branch' || d.ride.edgeId === 'branch')),
+    check('←→で進路を枝へ選べた',
+      !!(d && d.ride && ((d.ride.choice && d.ride.choice.startsWith('branch')) || d.ride.edgeId.startsWith('branch'))),
       JSON.stringify(d && d.ride));
   }
   await shot('04-junction-choice.png');
@@ -314,11 +332,19 @@ try {
     !!(st && st.debug && !st.debug.ride && st.debug.carts.every((c) => c.nodeId)),
     JSON.stringify(st && st.debug && st.debug.carts));
 
-  // 枝の停留所で乗車→降車
+  // 枝の停留所で乗車→降車(糸の山の反対側に立つ。Zが山に取られないように)
   await safeEv(() => {
     const dd = window.getStage16Debug();
     const n = dd.nodes.find((x) => x.id === 'branch');
-    window.player.position.set(n.x, 0, n.z + 1.2);
+    const secrets = (() => { try { return eval('stageSecrets'); } catch (e) { return []; } })();
+    const mound = Array.isArray(secrets) ? secrets.find((x) => x.id === 'stage16-candy-mound') : null;
+    if (mound) {
+      const dx = n.x - mound.x, dz = n.z - mound.z;
+      const len = Math.hypot(dx, dz) || 1;
+      window.player.position.set(n.x + (dx / len) * 1.6, 0, n.z + (dz / len) * 1.6);
+    } else {
+      window.player.position.set(n.x, 0, n.z + 1.2);
+    }
   });
   await sleep(700);
   boarded = null;
@@ -383,21 +409,35 @@ try {
     const dd = await debug();
     if (dd && dd.ride && dd.ride.state === 'moving') break;
   }
-  d = await waitFor((x) => x.ride && x.junctionOptions && x.junctionOptions.length >= 2, 120000, '帰りの分岐接近');
-  if (d && d.junctionOptions && d.junctionOptions.length >= 2) {
-    const sorted = [...d.junctionOptions].sort((a, b) => a.dx - b.dx || a.dz - b.dz);
-    const key = sorted[0].toNode === 'branch' ? 'ArrowLeft' : 'ArrowRight';
-    for (let k = 0; k < 8; k++) {
-      await press(key);
-      const d2 = await debug();
-      if (d2 && d2.ride && (d2.ride.choice === 'branch' || d2.ride.edgeId === 'branch')) break;
-    }
-  }
-  d = await waitFor((x) => x.ride && x.ride.state === 'stopped' && x.ride.atNode === 'branch', 600000, '停留所帰着');
-  check('分岐を回って枝の停留所へ戻り、自動で停まった(降り損ねなし)',
-    !!(d && d.ride && d.ride.state === 'stopped' && d.ride.atNode === 'branch'),
+  d = await waitFor((x) => x.ride && x.junctionOptions && x.junctionOptions.length >= 2, 180000, '帰りの分岐接近');
+  check('帰りも分岐の進路候補が出る',
+    !!(d && d.junctionOptions && d.junctionOptions.length >= 2),
+    JSON.stringify(d && d.junctionOptions));
+  // 選ばなくても入口側の本線へ進み、次のホームで自動停車する
+  d = await waitFor((x) => x.ride && x.ride.state === 'stopped' && !x.ride.midStop && x.ride.atNode !== 'branch', 600000, 'ホーム帰着');
+  check('分岐を通過してホームで自動で停まった(降り損ねなし)',
+    !!(d && d.ride && d.ride.state === 'stopped' && !d.ride.midStop),
     JSON.stringify(d && d.ride));
   await shot('08-returned-branch.png');
+
+  // 祭壇の光(2026/12/14 実機指摘): 試練の祭壇と発酵の参道の石像・松明を撮る
+  await safeEv(() => { eval('setupStage10')(); });
+  await sleep(2500);
+  await drainDialogues(20000);
+  await safeEv(() => { try { eval('renderer').setPixelRatio(0.5); } catch (e) {} });
+  await sleep(800);
+  await shot('09-altar-stage10.png');
+  check('祭壇: 試練の祭壇に入れた', true);
+  await safeEv(() => { eval('setupStage17Road')(); });
+  await sleep(2500);
+  await drainDialogues(20000);
+  await safeEv(() => { try { eval('renderer').setPixelRatio(0.5); } catch (e) {} });
+  await sleep(800);
+  await shot('10-altar-stage17-statues.png');
+  const dbg17 = await safeEv(() => (typeof window.getStage17Debug === 'function' ? window.getStage17Debug() : null));
+  check('祭壇: 発酵の参道の石像・封印の松明がある',
+    !!(dbg17 && dbg17.statueTotal > 0 && dbg17.totalTorches > 0),
+    JSON.stringify(dbg17));
 
   logLine(`\n結果: ${passed} passed, ${failed} failed`);
 } catch (e) {

@@ -4870,6 +4870,7 @@ let jellySlideDir: { dx: number; dz: number } | null = null;
 let jellySlideLastX = 0;
 let jellySlideLastZ = 0;
 let jellySlideStuckT = 0;
+let jellySlideSpeedNow = 0; // 2026/12/14: 滑り始めの速度の急変を和らげる
 let jellyPitfallTiles: any[] = [];
 let jellyHintShown = false;
 const JELLY_SLIDE_SPEED = 7.5;
@@ -4955,8 +4956,12 @@ function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number)
     jellySlideDir = computeJellySlideDirection(velX, velZ);
     if (!jellySlideDir) return { x: velX, z: velZ };
     jellySlideLastX = x; jellySlideLastZ = z; jellySlideStuckT = 0;
+    jellySlideSpeedNow = Math.hypot(velX, velZ);
   }
-  return { x: jellySlideDir.dx * JELLY_SLIDE_SPEED, z: jellySlideDir.dz * JELLY_SLIDE_SPEED };
+  // 2026/12/14 修正(同系統点検): 乗った瞬間に速度が7.5へ跳ねていたため、
+  // 入ったときの速度から滑り速度へなめらかに上げる(上限は従来どおり)。
+  jellySlideSpeedNow += (JELLY_SLIDE_SPEED - jellySlideSpeedNow) * 0.16;
+  return { x: jellySlideDir.dx * jellySlideSpeedNow, z: jellySlideDir.dz * jellySlideSpeedNow };
 }
 if (typeof window !== 'undefined') (window as any).getJellySlideVelocity = getJellySlideVelocity;
 
@@ -4982,6 +4987,7 @@ function updateJellyFloors(dt: number = 0.016): void {
   if (!jellySlideDir) return;
   if (!jellyRectAt(jellyRects, player.position.x, player.position.z)) {
     jellySlideDir = null;
+    jellySlideSpeedNow = 0;
     return;
   }
   const moved = Math.hypot(player.position.x - jellySlideLastX, player.position.z - jellySlideLastZ);
@@ -4989,7 +4995,7 @@ function updateJellyFloors(dt: number = 0.016): void {
   jellySlideLastZ = player.position.z;
   if (moved < 0.01) {
     jellySlideStuckT += dt;
-    if (jellySlideStuckT > 0.2) { jellySlideDir = null; jellySlideStuckT = 0; }
+    if (jellySlideStuckT > 0.2) { jellySlideDir = null; jellySlideStuckT = 0; jellySlideSpeedNow = 0; }
   } else {
     jellySlideStuckT = 0;
   }
@@ -7504,7 +7510,7 @@ function buildBossGate(kind: string = 'boss', warning?: string): any {
   const gate = new THREE.Group();
   const stone  = new THREE.MeshStandardMaterial({ color: isHiddenGate ? 0x2a1418 : 0x4a3028, flatShading: true });
   const accentColor = kind === 'stairs' ? 0x3fa0c8 : isHiddenGate ? 0xc0271b : 0xd49b38;
-  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: isHiddenGate ? 0x7a0d05 : 0x102a3a, emissiveIntensity: isHiddenGate ? 0.85 : 0.2, flatShading: true });
+  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: isHiddenGate ? 0x7a0d05 : 0x8a5a10, emissiveIntensity: isHiddenGate ? 0.85 : 0.55, flatShading: true }); // 2026/12/14: 通常門の扉が暗く光って見えなかったため暖色の発光へ
   [-1.25, 1.25].forEach(x => {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.3, 0.7), stone);
     pillar.position.set(x, 1.65, 0);
@@ -7519,7 +7525,7 @@ function buildBossGate(kind: string = 'boss', warning?: string): any {
   door.position.set(0, 1.25, 0.12);
   door.castShadow = true;
   gate.add(door);
-  const sign = new THREE.Mesh(new THREE.SphereGeometry(isHiddenGate ? 0.26 : 0.18, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : isHiddenGate ? 0xff3b2a : 0xffe45e }));
+  const sign = new THREE.Mesh(new THREE.SphereGeometry(isHiddenGate ? 0.26 : 0.24, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : isHiddenGate ? 0xff3b2a : 0xffe45e }));
   sign.position.set(0, 3.55, 0);
   gate.add(sign);
   // 2026/12/13追加: 裏ボスゲートには推奨レベルを赤く表示する(警告)

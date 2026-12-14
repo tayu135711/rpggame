@@ -171,14 +171,16 @@ function buildStage13MemoryDoor(x: number, z: number, faceAngle: number, opened:
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a3b26, flatShading: true, roughness: 0.8 });
   const glowMat = new THREE.MeshStandardMaterial({
     color: 0xffb36b, flatShading: true, roughness: 0.5,
-    emissive: 0xff8a3c, emissiveIntensity: 0.45,
+    // 2026/12/14 修正(祭壇が光らない指摘の同系統点検): 灯りが弱く
+    // 暗い回廊で埋もれていたため、発光を強める(点光源は増やさない)。
+    emissive: 0xff8a3c, emissiveIntensity: 0.95,
   });
   for (const side of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.5, 0.24), woodMat);
     post.position.set(side * 1.05, 1.25, 0);
     post.castShadow = true;
     group.add(post);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), glowMat);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 10), glowMat);
     lamp.position.set(side * 1.05, 2.62, 0);
     group.add(lamp);
   }

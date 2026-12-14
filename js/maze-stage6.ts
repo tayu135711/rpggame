@@ -1919,7 +1919,13 @@ function updateStage6Belt(dt: number = 0.016): void {
     const pos = stage6BeltPointAt(loop, plate.s);
     if (plate.mesh) {
       plate.mesh.position.set(pos.x, 0.08, pos.z);
-      plate.mesh.rotation.y = Math.atan2(pos.dx * stage6BeltDirSign, pos.dz * stage6BeltDirSign);
+      // 2026/12/14 修正(同系統点検): 角で皿の向きが90度いきなり
+      // 変わっていたため、目標の向きへなめらかに寄せる。
+      const targetAngle = Math.atan2(pos.dx * stage6BeltDirSign, pos.dz * stage6BeltDirSign);
+      let diff = targetAngle - plate.mesh.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      plate.mesh.rotation.y += diff * (1 - Math.exp(-7 * dt));
     }
     if (plate.kind === 'enemy' && plate.enemy && plate.enemy.alive && plate.enemy.mesh) {
       plate.enemy.mesh.position.x = pos.x;
@@ -1929,7 +1935,11 @@ function updateStage6Belt(dt: number = 0.016): void {
       if (plate.enemy.wanderTarget && typeof plate.enemy.wanderTarget.set === 'function') {
         plate.enemy.wanderTarget.set(pos.x, 0, pos.z);
       }
-      plate.enemy.mesh.rotation.y = Math.atan2(pos.dx * stage6BeltDirSign, pos.dz * stage6BeltDirSign);
+      const enemyTarget = Math.atan2(pos.dx * stage6BeltDirSign, pos.dz * stage6BeltDirSign);
+      let enemyDiff = enemyTarget - plate.enemy.mesh.rotation.y;
+      while (enemyDiff > Math.PI) enemyDiff -= Math.PI * 2;
+      while (enemyDiff < -Math.PI) enemyDiff += Math.PI * 2;
+      plate.enemy.mesh.rotation.y += enemyDiff * (1 - Math.exp(-7 * dt));
     }
     if (plate.kind === 'chest' && stage6ChestPlateChest && !stage6ChestPlateChest.opened && stage6ChestPlateChest.mesh) {
       stage6ChestPlateChest.mesh.position.set(pos.x, 0.14, pos.z);

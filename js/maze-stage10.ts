@@ -178,7 +178,7 @@ function buildAltarExGate(exIdx: number): any {
   const ringColor = cleared ? 0x4dd0a0 : (unlocked ? theme[1] : 0x2a2a34);
   const ring = new THREE.Mesh(
     new THREE.CylinderGeometry(1.0, 1.05, 0.1, 28),
-    new THREE.MeshStandardMaterial({ color: ringColor, emissive: unlocked ? ringColor : 0x000000, emissiveIntensity: unlocked ? 0.8 : 0, roughness: 0.6 })
+    new THREE.MeshStandardMaterial({ color: ringColor, emissive: unlocked ? ringColor : 0x000000, emissiveIntensity: unlocked ? 1.15 : 0, roughness: 0.6 })
   );
   ring.position.y = 0.05;
   // 2026/12/11 追加(実機指摘): 台座が影を受けないと、ボスの影が台座を素通りして床に落ち、
@@ -194,7 +194,7 @@ function buildAltarExGate(exIdx: number): any {
   if (unlocked && !cleared) {
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.55, 0.55, 6.5, 18, 1, true),
-      new THREE.MeshBasicMaterial({ color: theme[1], transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: theme[1], transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide })
     );
     beam.position.y = 3.3;
     g.add(beam);
@@ -267,7 +267,7 @@ function animateAltarGates() {
     if (!ud) return;
     if (ud.mini) ud.mini.rotation.y = Math.sin(t * 0.8 + i) * 0.7; // 正面を中心に左右へゆれる(額の文字といっしょに見える)
     if (ud.star) { ud.star.rotation.y = t * 1.6; ud.star.position.y = 2.3 + Math.sin(t * 2.2 + i) * 0.07; }
-    if (ud.beam) ud.beam.material.opacity = 0.17 + Math.sin(t * 1.8 + i) * 0.06;
+    if (ud.beam) ud.beam.material.opacity = 0.3 + Math.sin(t * 1.8 + i) * 0.08;
   });
   for (let i = altarUnlockEffects.length - 1; i >= 0; i--) {
     const e = altarUnlockEffects[i]!;
@@ -316,12 +316,12 @@ function buildAltarGodOrb(): any {
   const g = new THREE.Group();
   const core = new THREE.Mesh(
     new THREE.SphereGeometry(0.55, 24, 18),
-    new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffcf5e, emissiveIntensity: 1.1, roughness: 0.3 })
+    new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffcf5e, emissiveIntensity: 1.35, roughness: 0.3 })
   );
   g.add(core);
   const halo = new THREE.Mesh(
     new THREE.SphereGeometry(0.9, 24, 18),
-    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.16, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.24, depthWrite: false })
   );
   g.add(halo);
   try {

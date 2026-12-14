@@ -123,7 +123,7 @@ function buildGyozaNinjaEvolved() {
   return g;
 }
 
-/** からあげ番長 (火属性) */
+/** ニワトリ番長 (火属性) */
 function buildKaraageBoss() {
   const g = new THREE.Group();
   const coatMat = new THREE.MeshStandardMaterial({ color: 0xc98a3f, flatShading: true, roughness: 0.8 });

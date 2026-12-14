@@ -3664,11 +3664,11 @@ async function resolveRound(): Promise<void> {
   const nonDefendActions = pendingActions.filter(a => !a.isDefend);
   defendActions.forEach(a => { if (a.fighter) a.fighter.defending = true; });
 
-  // ★5足装備の特殊能力: 行動順決定時に15%の確率で先制 (2026/12/13 確率標準B: 25%→15%)(そのターン最速)
+  // ★5足装備の特殊能力: 行動順決定時に35%の確率で先制 (2026/12/14 星5異次元強化: 15%→35%)(そのターン最速)
   // speed を 9999 に上書きするだけで sort 後に自動的に先頭に来る
   nonDefendActions.forEach(a => {
     if (a.fighter && a.fighter.equips && a.fighter.equips['足']
-        && a.fighter.equips['足'].rarity === 5 && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
+        && a.fighter.equips['足'].rarity === 5 && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
       a.speed = 9999;
       log(`<span style="color:var(--gold);">✦ ${escapeHtml(a.fighter.name)}の 足装備が光った！ 先制こうどう！</span>`);
     }
@@ -4158,7 +4158,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       const medalMult = getSignatureTauntDamageMult(target);
       if (medalMult < 1) dmg = Math.max(1, Math.round(dmg * medalMult));
     }
-    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5 && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
+    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5 && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
       dmg = Math.max(1, Math.round(dmg * 0.5));
       clothesGuard = true;
     }
@@ -5308,7 +5308,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   let clothesGuard = false;
   if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
+      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
     const before = dmg;
     dmg = Math.max(1, Math.round(dmg * 0.5));
     clothesGuard = true;
@@ -5845,7 +5845,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // ultimateMult(冷凍庫の番人=2.0)が未配線だったため総倍率として使う。
     if (canUseBossUltimate(e)) {
       // 2026/12/13 変更(ボス攻撃力引き上げ): 必殺倍率はステージ帯で分ける
-      // (config.ts の bossUltimateDmgMultForStage。中盤1.8・終盤2.2・序盤と
+      // (config.ts の bossUltimateDmgMultForStage。中盤1.8・終盤2.35・序盤と
       // おにぎりロードは従来1.3)。種族ごとの ultimateMult は従来どおり優先。
       const ultDmgMult = (typeof (e.type as any).ultimateMult === 'number')
         ? (e.type as any).ultimateMult
@@ -5918,7 +5918,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     let clothesGuard = false;
     // 2026/12/08 修正(夜間監査): trueDamage は★5服のガードも貫通する(ぼうぎょ等と統一)
     if (e.type.ultimateEffect !== 'trueDamage' && target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-        && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
+        && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
       const before = dmg;
       dmg = Math.max(1, Math.round(dmg * 0.5));
       clothesGuard = true;
@@ -6084,7 +6084,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         let followClothesGuard = false;
         let followMitigatedByClothes = 0;
         if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-            && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.15)) {
+            && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
           const before = followDmg;
           followDmg = Math.max(1, Math.round(followDmg * 0.5));
           followClothesGuard = true;

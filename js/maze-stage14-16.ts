@@ -3746,7 +3746,7 @@ interface Market103MenuItem { name: string; source: string; nutrient: Market103N
 /** 屋台の品ぞろえ。source は stomach.ts の主な栄養の割り当て名(実行時に照合する) */
 const MARKET103_MENU: Market103MenuItem[] = [
   { name: 'さけにぎり', source: 'さけにぎり坊や', nutrient: 'protein' },
-  { name: 'からあげ', source: 'からあげ番長', nutrient: 'protein' },
+  { name: 'からあげ', source: 'ニワトリ番長', nutrient: 'protein' },
   { name: 'ハンバーグ', source: 'ハンバーグ小僧', nutrient: 'protein' },
   { name: 'するめん', source: 'するめん', nutrient: 'protein' },
   { name: 'クロワッサン', source: 'くるくるクロワッサン', nutrient: 'carb' },
@@ -4722,9 +4722,24 @@ function getStage17Debug(): any {
 }
 (window as any).getStage17Debug = getStage17Debug;
 
+/**
+ * 封印の松明が灯る距離(純粋関数)。
+ * 松明は道の両脇 x=±3.8 にあるため、判定半径がそれ以下だと
+ * 道の真ん中をまっすぐ歩いても1本も灯らず、発酵の演出が始まらない
+ * (2026/12/14 ステージ17見直しで発見: 旧半径3.6 < 3.8)。
+ * 真ん中を歩けば対の両方が灯り、次の対(8先)は先回りして灯らない半径にする。
+ */
+function stage17TorchInLightRange(dx: number, dz: number): boolean {
+  return Math.hypot(dx, dz) < 4.2;
+}
+
 /** 封印の松明を1本置く。最初は消えていて、updateStage17SealingTorches が順番に灯す */
 function spawnStage17SealingTorch(x: number, z: number): void {
   const torch = buildTorch();
+  // 2026/12/14 修正(ステージ17見直し): spawnTorch と同じく当たり判定候補に
+  // 登録する。封印の松明だけ候補漏れで、柱を通り抜けられていた。
+  // 実際に付けるかは到達可能性の確認機構(scheduleSafeStagePropObstacles)が決める。
+  torch.userData.mazePropObstacleCandidate = true;
   if (torch.userData.flameOuter) torch.userData.flameOuter.visible = false;
   if (torch.userData.flameInner) torch.userData.flameInner.visible = false;
   if (torch.userData.light) torch.userData.light.intensity = 0;
@@ -4784,14 +4799,17 @@ function updateStage17SealingTorches(): void {
       const u = entry.group.userData;
       const flick = Math.sin(t0 * 9 + (u.phase || 0)) * 0.5 + Math.sin(t0 * 17 + (u.phase || 0)) * 0.3;
       if (u.light) u.light.intensity = 1.25 + flick * 0.25;
-      if (u.flameOuter) { const s = 1 + flick * 0.12; u.flameOuter.scale.set(s, 1 + flick * 0.18, s); }
-      if (u.flameInner) { const s = 1 + flick * 0.12; u.flameInner.scale.set(s, 1 + flick * 0.18, s); }
+      // 点火時に大きくした炎(1.3倍)をゆらぎの基準にする。
+      // 基準が1だと、大きくした炎が次のフレームで元の大きさに戻ってしまう
+      // (2026/12/14 ステージ17見直しで発見)。
+      if (u.flameOuter) { const s = 1.3 * (1 + flick * 0.12); u.flameOuter.scale.set(s, 1.3 * (1 + flick * 0.18), s); }
+      if (u.flameInner) { const s = 1.3 * (1 + flick * 0.12); u.flameInner.scale.set(s, 1.3 * (1 + flick * 0.18), s); }
       continue;
     }
     // 未点火の松明に当たったら、そこで止まる(順番を飛ばさない)
     const dx = p.position.x - entry.group.position.x;
     const dz = p.position.z - entry.z;
-    if (Math.hypot(dx, dz) < 3.6) lightStage17SealingTorch(entry);
+    if (stage17TorchInLightRange(dx, dz)) lightStage17SealingTorch(entry);
     break;
   }
   // 発酵の全域演出: 点火数に応じて場の色をなめらかに移し、胞子を漂わせる

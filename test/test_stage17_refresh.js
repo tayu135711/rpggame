@@ -118,8 +118,8 @@ check('松明: 道の真ん中を歩くと灯る(横距離3.8)',
   torchInRange(3.8, 0) === true && torchInRange(-3.8, 1.5) === true);
 check('松明: 次の対は先回りして灯らない(縦8先・入口の5手前)',
   torchInRange(3.8, 8) === false && torchInRange(3.8, 5) === false);
-check('松明: 柱に当たり判定候補が付く(通り抜け防止)',
-  src.includes('torch.userData.mazePropObstacleCandidate = true;'));
+check('松明: 柱に当たり判定が付く(通り抜け防止。候補登録では隙間判定で弾かれた)',
+  src.includes('obstacles.push({ x, z, r: 0.25 });'));
 check('松明: 点火で大きくした炎(1.3倍)がゆらぎで戻らない',
   src.includes('const s = 1.3 * (1 + flick * 0.12); u.flameOuter.scale.set(s, 1.3 * (1 + flick * 0.18), s);'));
 check('胞子はPoints 1つ・点光源なし',

@@ -374,6 +374,9 @@ function buildStage14KakigoriMound(x: number, z: number): any {
   group.add(sparkle);
   group.position.set(x, 0, z);
   group.userData.sparkle = sparkle;
+  // 2026/12/14 修正(ステージ14見直し): 共通の上下動は基準0.72で上書きするため、
+  // 山のてっぺんのきらめきが山の中に埋まっていた。基準の高さを渡す。
+  group.userData.sparkleBaseY = 1.95;
   group.userData.marker = syrup;
   group.userData.bobTime = Math.random() * Math.PI * 2;
   return group;
@@ -420,6 +423,14 @@ function buildStage14Mist(
 function updateStage14Fridge(dt: number): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 14) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  // 2026/12/14 修正(ステージ14見直し): 村も currentMapMode='stage' のため、
+  // 迷宮を出て村へ入り直すと前回の温度帯(冷凍棚×0.05等)が村でも効き、
+  // 温度帯のトーストまで出ていた。温度帯は迷宮内だけに効かせる。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) {
+    stage14CurrentZone = null;
+    (window as any).__stage14FreshnessMult = stage14ZoneFreshnessMult('veggie');
+    return;
+  }
   if (stage14MistPoints && stage14MistParticles.length) {
     stage14MistTime += dt;
     const pos = stage14MistPoints.geometry.attributes.position;
@@ -4976,10 +4987,14 @@ function stage17TorchInLightRange(dx: number, dz: number): boolean {
 /** 封印の松明を1本置く。最初は消えていて、updateStage17SealingTorches が順番に灯す */
 function spawnStage17SealingTorch(x: number, z: number): void {
   const torch = buildTorch();
-  // 2026/12/14 修正(ステージ17見直し): spawnTorch と同じく当たり判定候補に
-  // 登録する。封印の松明だけ候補漏れで、柱を通り抜けられていた。
-  // 実際に付けるかは到達可能性の確認機構(scheduleSafeStagePropObstacles)が決める。
-  torch.userData.mazePropObstacleCandidate = true;
+  // 2026/12/14 修正(ステージ17見直し): 封印の松明だけ当たり判定が無く、
+  // 柱を通り抜けられていた。候補登録(scheduleSafeStagePropObstacles)では
+  // 石像や壁との細い隙間を作る候補として全て弾かれ、実ブラウザ確認でも
+  // 付かなかったため、柱の半径ぶんを直接登録する。松明は道の両脇
+  // x=±3.8・半径0.25で、真ん中の通路は十分に残る(到達BFSで確認済み)。
+  if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+    obstacles.push({ x, z, r: 0.25 });
+  }
   if (torch.userData.flameOuter) torch.userData.flameOuter.visible = false;
   if (torch.userData.flameInner) torch.userData.flameInner.visible = false;
   if (torch.userData.light) torch.userData.light.intensity = 0;

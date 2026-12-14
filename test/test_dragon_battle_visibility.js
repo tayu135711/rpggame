@@ -74,7 +74,7 @@ const kinds16 = kindsOf(16) || [];
 check('ステージ16の中景に岩(rockCluster/rockWall)が無い(龍の背後を塞がない)',
   kinds16.length > 0 && !kinds16.includes('rockCluster') && !kinds16.includes('rockWall'), kinds16.join(','));
 check('岩の色は groundOuter と groundInner の中間で持ち上げる',
-  /const rockColor = \(mixChannel\(16\) << 16\)/.test(scene) && scene.includes('const base = { rock: rockColor,'));
+  /const rockColor = \(rockR << 16\)/.test(scene) && scene.includes('const base = { rock: rockColor,'));
 check('ステージ16/17に光の筋がある',
   /16: \{ count: 3, opacity: 0\.13, color: 0xffb36b \}/.test(scene)
   && /17: \{ count: 3, opacity: 0\.13, color: 0x9fe89a \}/.test(scene));

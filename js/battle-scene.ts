@@ -487,8 +487,10 @@ function arenaMidgroundColors(stageNo: number): { rock: number; pillar: number; 
   // 2026/12/14 修正: 岩の色が groundOuter そのままだと、暗いステージ(7/11/13/16等)では
   // ほぼ黒い塊になり敵の背後でシルエットを潰していた。groundInner と半分混ぜて持ち上げる。
   const groundInner = parseInt(theme.groundInner.replace('#', ''), 16);
-  const mixChannel = (shift: number) => Math.round((((groundOuter >> shift) & 255) + ((groundInner >> shift) & 255)) / 2);
-  const rockColor = (mixChannel(16) << 16) | (mixChannel(8) << 8) | mixChannel(0);
+  const rockR = Math.round((((groundOuter >> 16) & 255) + ((groundInner >> 16) & 255)) / 2);
+  const rockG = Math.round((((groundOuter >> 8) & 255) + ((groundInner >> 8) & 255)) / 2);
+  const rockB = Math.round(((groundOuter & 255) + (groundInner & 255)) / 2);
+  const rockColor = (rockR << 16) | (rockG << 8) | rockB;
   const base = { rock: rockColor, pillar: 0xd8d0c0, torii: 0xc8402a, crystal: 0xfff0d4, leaf: 0x4a8a3a, trunk: 0x5a4028 };
   switch (stageNo) {
     case 2: return { ...base, leaf: 0x3a6a2e, trunk: 0x4a3624 };

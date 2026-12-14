@@ -521,6 +521,38 @@ console.log('--- F8: チュートリアル完了フラグの封印救済 ---');
   }
 }
 
+// ---------- F8: 知らない種族の仲間の持ち越し(2026/12/14 夜間点検) ----------
+console.log('--- F8: 知らない種族の仲間 ---');
+{
+  const localStorage = makeLocalStorage();
+  const ctx = makeCtx(localStorage);
+  const unknown = mon('未来のドラゴン', { hp: 999, maxHp: 1200, level: 50 });
+  const ok = loadObj(ctx, localStorage, baseSave({
+    party: [mon('チョコドロップ'), unknown],
+    box: [mon('未来のゴーレム', { level: 40 })],
+  }));
+  check('知らない種族がいても読み込める', ok === true && ctx.party.length === 1 && ctx.box.length === 0);
+  const savedOk = runIn(ctx, 'saveGame(false)');
+  const persisted = JSON.parse(localStorage.getItem(SAVE_KEY));
+  check('再保存で知らない種族がボックスに元の記録のまま残る(消えない)',
+    savedOk === true && persisted.box.length === 2
+    && persisted.box.some((m) => m.typeName === '未来のドラゴン' && m.hp === 999 && m.level === 50)
+    && persisted.box.some((m) => m.typeName === '未来のゴーレム' && m.level === 40),
+    persisted ? 'box=' + persisted.box.map((m) => m.typeName).join(',') : '');
+  // 読み直しても二重に増えない
+  const ok2 = loadObj(ctx, localStorage, persisted);
+  runIn(ctx, 'saveGame(false)');
+  const persisted2 = JSON.parse(localStorage.getItem(SAVE_KEY));
+  check('読み直して再保存しても知らない種族が増えない',
+    ok2 === true && persisted2.box.filter((m) => m.typeName.startsWith('未来の')).length === 2);
+  // 新しい冒険(deleteSave)へは持ち越さない
+  runIn(ctx, 'deleteSave()');
+  runIn(ctx, 'saveGame(false)');
+  const fresh = JSON.parse(localStorage.getItem(SAVE_KEY));
+  check('deleteSave 後は知らない種族を持ち越さない',
+    fresh && !fresh.box.some((m) => m.typeName && m.typeName.startsWith('未来の')));
+}
+
 // ---------- テスト配線 ----------
 console.log('--- テスト配線 ---');
 {

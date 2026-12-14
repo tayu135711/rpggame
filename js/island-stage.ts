@@ -2262,6 +2262,8 @@ function openIslandOverlay() {
   // 2026/12/11 追加: ステージ7の熱ゲージ・ステージ6の潮バッジ・追跡の暗転も
   // 島帰還の片付けで消す (毎フレーム判定と二重に守り、場面遷移で残さない)
   if (typeof (window as any).hideStage7HeatGauge === 'function') (window as any).hideStage7HeatGauge();
+  // 2026/12/14 追加(最終全点検): ステージ8のボス接近警告も島帰還で消す
+  if (typeof (window as any).resetStage8GuardHint === 'function') (window as any).resetStage8GuardHint();
   const stage6TideBadgeEl = document.getElementById('stage6-tide-badge');
   if (stage6TideBadgeEl) stage6TideBadgeEl.style.display = 'none';
   const chaseVignetteEl = document.getElementById('chase-vignette');

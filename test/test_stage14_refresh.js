@@ -189,7 +189,7 @@ check('更新配線: main.ts が冷蔵庫の更新を呼ぶ', mainSrc.includes('
 check('鮮度: 村では温度帯が効かない(村も mode=stage のため明示で外す)',
   stage14Src.includes('isCurrentVillage') && freshnessSrc.includes('isCurrentVillage'));
 check('かき氷: 削る前の山もミニマップの宝箱マーカーに出る',
-  mazeRenderSrc.includes("secret.id !== 'stage14-kakigori-mound'"));
+  mazeRenderSrc.includes("secret.id === 'stage14-kakigori-mound'") && mazeRenderSrc.includes('isChestMound'));
 check('かき氷: てっぺんのきらめきが山の中に埋まらない(基準の高さを渡す)',
   stage14Src.includes('sparkleBaseY = 1.95') && mazeGenSrc.includes('u.sparkleBaseY'));
 check('他ステージ不変: イベントは従来の隠し箱と配置のまま(15・16は刷新で台帳化)',

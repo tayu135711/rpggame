@@ -4929,6 +4929,9 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
     coopLog(ev.text);
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     await coopWait(620);
+    // loop24: 自傷で強調した味方を定位置へ戻す(とげ・通常攻撃の再生と同じ。
+    // 従来は次のイベントまで前に出たまま残っていた)。
+    coopResetAllyHighlight();
     return;
   }
   // 2026/12/16 修正(loop16): とげの反撃は通常戦闘では刺さるだけなのに、
@@ -5173,6 +5176,9 @@ async function coopPlayBossBigAttack(bannerEv: CoopEvent, hits: CoopEvent[]): Pr
   });
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
   await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  // loop24: 大技で全員を強調したまま次のイベント(戦闘不能等)へ残さない
+  // (味方の攻撃再生が終わりに定位置へ戻すのと同じ)。
+  coopResetAllyHighlight();
 }
 
 /**
@@ -5259,6 +5265,8 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   else coopLog(ev.text);
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
   await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  // loop24: 受けた味方の強調を次のイベントへ残さない(大技・自傷と同じ)。
+  coopResetAllyHighlight();
 }
 
 async function coopPlayHeal(ev: CoopEvent): Promise<void> {

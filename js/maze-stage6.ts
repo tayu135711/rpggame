@@ -117,7 +117,8 @@ if (typeof window !== 'undefined') (window as any).stage6BeltDirMap = stage6Belt
  *  筋は押し流される向きへ動く。戻り値は区間中心からのずれ(-len/2〜len/2)。 */
 function stage6BeltStripeOffset(base: number, phase: number, dirSign: number, len: number): number {
   if (len <= 0) return 0;
-  const raw = base + phase * dirSign;
+  // phase は向き込みで積算した距離。dirSign を掛け直すと反転の瞬間に筋が鏡像位置へ跳ぶ。
+  const raw = base + phase;
   return ((((raw % len) + len) % len) + len / 2) % len - len / 2 + 0;
 }
 if (typeof window !== 'undefined') (window as any).stage6BeltStripeOffset = stage6BeltStripeOffset;
@@ -566,6 +567,7 @@ interface Stage6Plate {
 let stage6BeltActive: boolean = false;
 let stage6BeltLoop: Stage6BeltLoop | null = null;
 let stage6BeltStartAt: number = 0;
+let stage6BeltElapsedMs: number = 0; // 反転時計は dt 積算(会話・戦闘・メニュー中は進めない)
 let stage6BeltDirSign: 1 | -1 = 1;
 let stage6BeltWarnedFlip: number = -1;
 let stage6BeltGuideShown: boolean = false;
@@ -1262,6 +1264,7 @@ function setupStage6Floor1(): void {
     stage6BeltLoop = stage6BuildBeltLoop(STAGE6_F1_BELT_CELLS.map(cell => ({ x: cellToWorldX(cell.c), z: cellToWorldZ(cell.r) })));
     stage6BeltActive = true;
     stage6BeltStartAt = Date.now();
+    stage6BeltElapsedMs = 0;
     stage6BeltDirSign = 1;
     stage6BeltWarnedFlip = -1;
     stage6BeltGuideShown = false;
@@ -1537,6 +1540,7 @@ function setupStage6Floor2(): void {
     stage6BeltLoop = stage6BuildBeltLoop(SUSHI_RING_CELLS.map(cell => ({ x: cellToWorldX(cell.c), z: cellToWorldZ(cell.r) })));
     stage6BeltActive = true;
     stage6BeltStartAt = Date.now();
+    stage6BeltElapsedMs = 0;
     stage6BeltDirSign = 1;
     stage6BeltWarnedFlip = -1;
     stage6BeltGuideShown = false;
@@ -1919,7 +1923,9 @@ function updateStage6Belt(dt: number = 0.016): void {
   if (!player) return;
   const loop = stage6BeltLoop;
   const now = Date.now();
-  const elapsed = now - stage6BeltStartAt;
+  // 反転時計は dt 積算。実時間だと会話・戦闘中に反転時刻を過ぎ、再開直後に予告なしで逆になる。
+  stage6BeltElapsedMs += Math.max(0, dt) * 1000;
+  const elapsed = stage6BeltElapsedMs;
 
   // 2階: 一定時間ごとにベルトの向きが逆になる(5秒前に知らせる)
   if (stage6Floor === 2) {
@@ -1936,7 +1942,7 @@ function updateStage6Belt(dt: number = 0.016): void {
   }
 
   // ベルトの筋を押し流しの向きへ動かす(流れの向きが分かるように)
-  stage6BeltStripePhase += dt * STAGE6_BELT_SPEED * 0.6;
+  stage6BeltStripePhase += dt * STAGE6_BELT_SPEED * 0.6 * stage6BeltDirSign; // 向き込みで積算し反転で跳ばない
   for (const s of stage6BeltStripes) {
     if (s.mesh) s.mesh.position.x = stage6BeltStripeOffset(s.base, stage6BeltStripePhase, stage6BeltDirSign, s.len);
   }

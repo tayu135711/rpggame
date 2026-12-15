@@ -512,7 +512,8 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       head.rotation.x = 0.35 + Math.sin(nowMs / 60) * 0.04;
       neck.rotation.x = 0.2;
     } else if (!ud.dragonDefeated) {
-      head.rotation.x *= 0.85; neck.rotation.x *= 0.85;
+      const headDecay = Math.exp(-9.7 * Math.max(0, dtSec)); // 60fpsで従来の0.85倍。FPSで戻りが変わらない
+      head.rotation.x *= headDecay; neck.rotation.x *= headDecay;
     }
   }
 }

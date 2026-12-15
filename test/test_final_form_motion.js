@@ -50,6 +50,7 @@ const baseCtx = {
   THREE, Math, console,
   window: { battleScene: fakeScene, disposeModel: () => {} },
   battleNow: () => now,
+  battleFxStepSeconds: (prevMs, nowMs) => (!(prevMs > 0) || !(nowMs > prevMs)) ? 1 / 60 : Math.min(0.05, (nowMs - prevMs) / 1000),
   requestAnimationFrame: raf,
   markBattleTransient: (o) => { o.userData = o.userData || {}; o.userData.battleTransient = true; return o; },
   disposeBattleTransientNode: (node) => { fakeScene.remove(node); },

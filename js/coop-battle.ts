@@ -2169,6 +2169,38 @@ const COOP_BGM_KEYS: Record<string, string> = {
   easy: 'boss1', normal: 'boss3', hard: 'boss5', strongest: 'finalBattle',
 };
 
+/** 権威stateのボス状態を表示用敵へ映す(頭上アイコン・バッジ用。数値判定は権威側のまま) */
+function coopApplyBossStatusToDisplay(enemy: any, state: CoopBattleState): void {
+  enemy.atkDebuffMult = state.bossAtkDebuffMult ?? 1;
+  enemy.atkDebuffTurns = state.bossAtkDebuffTurns ?? 0;
+  // 防御低下は「受けるダメージ倍率>1」として defBuff 側へ映す(通常戦闘の表示定義)
+  enemy.defBuffMult = state.bossDefDebuffMult ?? 1;
+  enemy.defBuffTurns = state.bossDefDebuffTurns ?? 0;
+  enemy.spdBuffMult = state.bossSpdMult ?? 1;
+  enemy.spdBuffTurns = state.bossSpdTurns ?? 0;
+  enemy.dotTurns = state.bossDotTurns ?? 0;
+  enemy.dotLabel = state.bossDotLabel || 'どく';
+  enemy.confuseTurns = state.bossConfuseTurns ?? 0;
+  enemy.bound = false; // ボスの足止めは大技遅延の表現なので通常の bound 表示にしない
+}
+if (typeof window !== 'undefined') (window as any).coopApplyBossStatusToDisplay = coopApplyBossStatusToDisplay;
+
+/** 権威stateのしもべ状態を表示用敵へ映す */
+function coopApplyMinionStatusToDisplay(enemy: any, minion: any): void {
+  enemy.atkDebuffMult = minion.atkDebuffMult ?? 1;
+  enemy.atkDebuffTurns = minion.atkDebuffTurns ?? 0;
+  enemy.defBuffMult = minion.defDebuffMult ?? 1;
+  enemy.defBuffTurns = minion.defDebuffTurns ?? 0;
+  enemy.spdBuffMult = minion.spdDebuffMult ?? 1;
+  enemy.spdBuffTurns = minion.spdDebuffTurns ?? 0;
+  enemy.dotTurns = minion.dotTurns ?? 0;
+  enemy.dotLabel = minion.dotLabel || 'どく';
+  enemy.confuseTurns = minion.confuseTurns ?? 0;
+  enemy.boundTurns = minion.boundTurns ?? 0;
+  enemy.bound = (minion.boundTurns ?? 0) > 0;
+}
+if (typeof window !== 'undefined') (window as any).coopApplyMinionStatusToDisplay = coopApplyMinionStatusToDisplay;
+
 /** COOP_BOSSES の build を使う通常戦闘用のボス敵を作る */
 function coopBuildBossEnemy(state: CoopBattleState): any {
   const def = coopBossDef(state.bossKey);
@@ -2201,6 +2233,7 @@ function coopBuildBossEnemy(state: CoopBattleState): any {
     bound: false,
     mesh: null,
   };
+  coopApplyBossStatusToDisplay(enemy, state);
   enemy.coopParty = [enemy];
   return enemy;
 }
@@ -2220,7 +2253,7 @@ function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxH
     moveName: 'しもべアタック',
     isCoopMinionType: true,
   };
-  return {
+  const enemy: any = {
     type,
     hp: minion.hp,
     maxHp: minion.maxHp,
@@ -2236,6 +2269,8 @@ function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxH
     bound: false,
     mesh: null,
   };
+  coopApplyMinionStatusToDisplay(enemy, minion);
+  return enemy;
 }
 
 function coopBattleStateNow(): any {
@@ -2324,6 +2359,7 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   s.bossEnemy.hp = state.bossHp;
   s.bossEnemy.maxHp = state.bossMaxHp;
   s.bossEnemy.type.atk = state.bossAtk;
+  coopApplyBossStatusToDisplay(s.bossEnemy, state); // 状態異常の持続表示を同期する
   s.minionEnemies = state.minions.map((m, i) => coopBuildMinionEnemy(state, m, i));
   const bs = coopBattleStateNow();
   if (bs) {
@@ -3516,7 +3552,7 @@ function coopRenderDisconnected(code: number): void {
   const panel = coopDiv('coop-disconnected');
   const title = document.createElement('p');
   title.className = 'coop-disconnected-title';
-  title.textContent = code === 1007 ? '部屋コードが正しくありません' : code === 1008 ? 'その部屋は満員です' : '接続が切れました';
+  title.textContent = code === 1007 ? '部屋コードが正しくありません' : code === 1008 ? 'その部屋は満員です' : code === 1013 ? 'メンテナンス中です' : '接続が切れました';
   panel.append(title);
   const text = document.createElement('p');
   text.className = 'coop-lobby-p';
@@ -3524,7 +3560,9 @@ function coopRenderDisconnected(code: number): void {
     ? 'コードを確かめて、もう一度入力してください。'
     : code === 1008
       ? '少し待ってから、もう一度参加してください。'
-      : '通信が切れました。もう一度部屋を作るか、参加し直してください。';
+      : code === 1013
+        ? 'しばらく待ってから、もう一度試してください。'
+        : '通信が切れました。もう一度部屋を作るか、参加し直してください。';
   panel.append(text);
   const btnRow = coopDiv('coop-result-buttons');
   btnRow.append(coopBtn('ロビーへ戻る', () => {
@@ -3571,7 +3609,10 @@ function coopOnMessage(raw: string): void {
     // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
     const text = msg.code === 1008 ? 'その部屋は満員です。'
       : msg.code === 1007 ? '部屋コードが正しくありません。'
+      : msg.code === 1013 ? 'メンテナンス中です。しばらく待ってから試してください。'
       : '部屋に入れませんでした。';
+    // メンテナンス中はロビーを閉じず、コードを残したまま再試行できるようにする
+    if (msg.code === 1013) { coopRenderDisconnected(1013); showToast(text); return; }
     coopClose();
     showToast(text);
     return;
@@ -4830,7 +4871,11 @@ function coopShowResultPanel(): void {
     coopSession.state = null;
     const prevDifficulty = coopSession.difficulty;
     const prevFormat = coopSession.format;
+    // 自分の準備解除を他メンバーへ知らせる。知らせないと相手側に前回の
+    // 準備OKが残り、選び直していない相手を含めて再戦が始まってしまう
+    coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });
     coopSession.readyFighters = {};
+    if (coopSession.readyAvailable) coopSession.readyAvailable = {};
     coopLobbySelectedFighter = null;
     if (coopSession.solo) coopStartSolo(prevDifficulty, prevFormat);
     else coopRenderLobby();

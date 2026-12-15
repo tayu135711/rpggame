@@ -101,7 +101,7 @@ check('タイトル全体を暗くする幕(黒いモヤ)が残っていない',
   && css.includes('rgba(5, 19, 29, .34)'));
 check('タイトルでは夜でも島が昼の明るさで見える',
   weatherSrc.includes('function isTitlePreviewActive()')
-  && weatherSrc.includes("const hour = titlePreview ? 12 : getGameJstHour()")
+  && /const hour = titlePreview \? 12 : getGameJstHour(Float)?\(\)/.test(weatherSrc)
   && weatherSrc.includes("const weather = titlePreview ? 'sunny' : getTodayWeather()"));
 check('お知らせカードの幕は他モーダルより薄い',
   css.includes('#daily-notice-modal { display: none; background: rgba(5,13,19,.40);'));

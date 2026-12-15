@@ -19,6 +19,15 @@ const ELEMENT_EFFECT_COLORS: Record<string, number> = {
   fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066,
 };
 
+/** 粒子演出の1フレーム分の経過秒(仮想時計基準)。
+ *  毎フレーム固定加算だと30/120Hzで移動距離・回転量が変わるため、
+ *  前フレームとの差分で進める。60fpsでは従来の0.016秒とほぼ同じ。 */
+function battleFxStepSeconds(prevMs: number, nowMs: number): number {
+  if (!(prevMs > 0) || !(nowMs > prevMs)) return 1 / 60;
+  return Math.min(0.05, (nowMs - prevMs) / 1000);
+}
+if (typeof window !== 'undefined') (window as any).battleFxStepSeconds = battleFxStepSeconds;
+
 /* 総攻撃は同じ形の粒子を短時間に大量生成するため、形状だけは属性ごとに共有する。
  * Materialは演出ごとに透明度を変えるので共有せず、演出終了時に破棄する。
  * これで1演出あたりのGeometry生成数を「粒子数個」から「属性ごとに1個」へ抑える。 */
@@ -672,11 +681,14 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
       vineGroup.position.y += 0.35;
       bScene.add(vineGroup);
       const vStart = battleNow();
+      let vPrev = vStart;
       (function animateVine() {
-        const vt = (battleNow() - vStart) / 620;
+        const vNow = battleNow();
+        const vStep = battleFxStepSeconds(vPrev, vNow) * 60; vPrev = vNow;
+        const vt = (vNow - vStart) / 620;
         if (vt >= 1) { try { bScene.remove(vineGroup); if (disposeFn) disposeFn(vineGroup); } catch (e) {} ; return; }
-        vineGroup.children[0]!.rotation.z += 0.22 * fxSpin * fxSpeed;
-        vineGroup.children[1]!.rotation.z -= 0.22 * fxSpin * fxSpeed;
+        vineGroup.children[0]!.rotation.z += 0.22 * fxSpin * fxSpeed * vStep;
+        vineGroup.children[1]!.rotation.z -= 0.22 * fxSpin * fxSpeed * vStep;
         vineGroup.scale.setScalar(1 + vt * 0.5);
         vineGroup.children.forEach((r) => { r.material.opacity = 0.75 * (1 - vt); });
         requestAnimationFrame(animateVine);
@@ -700,12 +712,15 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
       voidOrb.position.y += 0.3;
       bScene.add(voidOrb);
       const dStart = battleNow();
+      let dPrev = dStart;
       (function animateVoid() {
-        const dt = (battleNow() - dStart) / 560;
+        const dNow = battleNow();
+        const dStep = battleFxStepSeconds(dPrev, dNow) * 60; dPrev = dNow;
+        const dt = (dNow - dStart) / 560;
         if (dt >= 1) { try { bScene.remove(voidOrb); if (disposeFn) disposeFn(voidOrb); } catch (e) {} ; return; }
         const s = 1.4 - dt * 1.1;
         voidOrb.scale.setScalar(Math.max(0.05, s));
-        voidOrb.rotation.y += 0.25 * fxSpin * fxSpeed;
+        voidOrb.rotation.y += 0.25 * fxSpin * fxSpeed * dStep;
         coreMat.opacity = 0.78 * (1 - dt);
         rimMats.forEach((rimMat, i) => { rimMat.opacity = (0.62 - i * 0.08) * (1 - dt); });
         requestAnimationFrame(animateVoid);
@@ -726,10 +741,13 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
       rayGroup.position.y += 0.3;
       bScene.add(rayGroup);
       const lStart = battleNow();
+      let lPrev = lStart;
       (function animateRay() {
-        const lt = (battleNow() - lStart) / 460;
+        const lNow = battleNow();
+        const lStep = battleFxStepSeconds(lPrev, lNow) * 60; lPrev = lNow;
+        const lt = (lNow - lStart) / 460;
         if (lt >= 1) { try { bScene.remove(rayGroup); if (disposeFn) disposeFn(rayGroup); } catch (e) {} ; return; }
-        rayGroup.rotation.z += 0.05 * fxSpin * fxSpeed;
+        rayGroup.rotation.z += 0.05 * fxSpin * fxSpeed * lStep;
         rayGroup.scale.setScalar(1 + lt * 0.8);
         rayGroup.children.forEach((r) => { r.material.opacity = 0.55 * (1 - lt); });
         requestAnimationFrame(animateRay);
@@ -739,31 +757,35 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
 
   const start    = battleNow();
   const duration = opts.skill ? 720 : 550;
+  let prevFxAt = start;
   (function animateEffect() {
-    const t = (battleNow() - start) / duration;
+    const fxNow = battleNow();
+    const stepSec = battleFxStepSeconds(prevFxAt, fxNow); prevFxAt = fxNow;
+    const frameScale = stepSec * 60;
+    const t = (fxNow - start) / duration;
     if (t >= 1) { disposeElementParticleGroup(group, particleMat); return; }
     particleMat.opacity = 0.95 * (1 - t);
     group.children.forEach((p) => {
       if (p.userData.orbit) {
         // 2026/12/09 追加: orbit/spiral の粒は中心の周りを回りながら上がる
         const ob = p.userData.orbit;
-        ob.angle += 0.16 * fxSpin * fxSpeed;
+        ob.angle += 0.16 * fxSpin * fxSpeed * frameScale;
         p.position.x = Math.cos(ob.angle) * ob.radius;
         p.position.z = Math.sin(ob.angle) * ob.radius * 0.6;
-        ob.y += ob.rise * 0.016;
+        ob.y += ob.rise * stepSec;
         p.position.y = ob.y;
       } else {
-        p.position.x += p.userData.vel.x * 0.016;
-        p.position.y += p.userData.vel.y * 0.016;
-        p.position.z += p.userData.vel.z * 0.016;
+        p.position.x += p.userData.vel.x * stepSec;
+        p.position.y += p.userData.vel.y * stepSec;
+        p.position.z += p.userData.vel.z * stepSec;
         if (fxPattern === 'wave') {
-          p.position.y += Math.sin(t * 18 + (p.userData.wavePhase || 0)) * 0.012;
+          p.position.y += Math.sin(t * 18 + (p.userData.wavePhase || 0)) * 0.012 * frameScale;
         }
         // rain は下向きに落ち続けるので重力は弱め、fountain は強めに落ちて噴水らしくする
         const gravity = fxPattern === 'rain' ? 0.01 : fxPattern === 'fountain' ? 0.11 : fxPattern === 'converge' ? 0.015 : 0.05;
-        p.userData.vel.y -= gravity;
+        p.userData.vel.y -= gravity * frameScale;
       }
-      p.rotation.x += 0.2 * fxSpin; p.rotation.y += 0.15 * fxSpin;
+      p.rotation.x += 0.2 * fxSpin * frameScale; p.rotation.y += 0.15 * fxSpin * frameScale;
     });
     requestAnimationFrame(animateEffect);
   })();
@@ -794,18 +816,21 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
 
   const start    = battleNow();
   const duration = 750;
+  let prevHealAt = start;
   (function animateHeal() {
-    const t = (battleNow() - start) / duration;
+    const healNow = battleNow();
+    const stepSec = battleFxStepSeconds(prevHealAt, healNow); prevHealAt = healNow;
+    const t = (healNow - start) / duration;
     const disposeFn = window.disposeModel;
     if (t >= 1) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       return;
     }
     group.children.forEach((p) => {
-      p.userData.angle += 0.06;
+      p.userData.angle += 0.06 * stepSec * 60;
       p.position.x = Math.cos(p.userData.angle) * p.userData.radius * (1 - t * 0.3);
       p.position.z = Math.sin(p.userData.angle) * p.userData.radius * 0.6 * (1 - t * 0.3);
-      p.position.y += p.userData.riseSpeed * 0.016;
+      p.position.y += p.userData.riseSpeed * stepSec;
       p.material.opacity = 0.9 * (1 - t);
     });
     requestAnimationFrame(animateHeal);
@@ -848,10 +873,13 @@ function spawnReviveEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {})
 
   const start    = battleNow();
   const duration = 800;
+  let prevBeamAt = start;
   (function animateBeam() {
-    const t = (battleNow() - start) / duration;
+    const beamNow = battleNow();
+    const beamStep = battleFxStepSeconds(prevBeamAt, beamNow) * 60; prevBeamAt = beamNow;
+    const t = (beamNow - start) / duration;
     if (t >= 1) { try { bScene.remove(beam); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(beam); } catch (e) {} ; return; }
-    beam.rotation.y += 0.1;
+    beam.rotation.y += 0.1 * beamStep;
     beam.material.opacity = 0.5 * (1 - t);
     beam.scale.x = beam.scale.z = 1 + t * 0.4;
     requestAnimationFrame(animateBeam);
@@ -5382,10 +5410,13 @@ function playMagicForkAttackEffect(
     let threwSound = false;
     let impacted = false;
     let bannerRemoved = false;
+    let prevForkAt = start;
     (function frame() {
       if (finished) return;
       if (!window.battleState) { finish(); return; } // 戦闘が途中で終わったら片付けて終了
-      const t = battleNow() - start;
+      const forkNow = battleNow();
+      const forkStep = battleFxStepSeconds(prevForkAt, forkNow) * 60; prevForkAt = forkNow;
+      const t = forkNow - start;
 
       if (t < T_THROW) {
         // ①: 頭上に現れ、回りながら大きくなって光る。足元に輪が広がる
@@ -5414,16 +5445,16 @@ function playMagicForkAttackEffect(
         const elev = Math.atan2(nx.y - f.y, Math.hypot(nx.x - f.x, nx.z - f.z));
         outer.position.set(f.x, f.y, f.z);
         outer.rotation.set(-Math.PI / 2 + elev, heading, 0);
-        spinner.rotation.y += 0.9;
+        spinner.rotation.y += 0.9 * forkStep;
         outer.scale.setScalar(strong ? 1.35 : 1.2);
         haloMat.opacity = 0.5;
         halo.scale.setScalar(1.3);
-        ringMat.opacity = Math.max(0, ringMat.opacity - 0.1);
+        ringMat.opacity = Math.max(0, ringMat.opacity - 0.1 * forkStep);
         const tr = trail[trailHead]; trailHead = (trailHead + 1) % TRAIL_N;
         tr.sp.position.set(f.x, f.y, f.z); tr.sp.visible = true; tr.life = 1;
         trail.forEach((it) => {
           if (it.life <= 0) { it.sp.visible = false; return; }
-          it.life -= 0.085;
+          it.life -= 0.085 * forkStep;
           it.sp.material.opacity = Math.max(0, it.life) * 0.9;
           const sc = 0.25 + it.life * 0.7;
           it.sp.scale.set(sc, sc, 1);
@@ -6811,8 +6842,11 @@ function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boole
   }
 
   const start = battleNow();
+  let prevEruptionAt = start;
   (function animateEruption() {
-    const t = (battleNow() - start) / duration;
+    const eruptionNow = battleNow();
+    const stepSec = battleFxStepSeconds(prevEruptionAt, eruptionNow); prevEruptionAt = eruptionNow;
+    const t = (eruptionNow - start) / duration;
     if (t >= 1) { disposeBattleTransientNode(group); return; }
     // 火柱: 最初に一気に伸びて、後半は細りながら消える
     const grow = Math.min(1, t / 0.22);
@@ -6827,11 +6861,11 @@ function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boole
     ringMat.opacity = 0.55 * (1 - t);
     burstMat.opacity = 0.95 * (1 - t * t);
     burst.forEach((p) => {
-      p.position.x += p.userData.vel.x * 0.016;
-      p.position.y += p.userData.vel.y * 0.016;
-      p.position.z += p.userData.vel.z * 0.016;
-      p.userData.vel.y -= 0.09;
-      p.rotation.x += 0.25; p.rotation.y += 0.2;
+      p.position.x += p.userData.vel.x * stepSec;
+      p.position.y += p.userData.vel.y * stepSec;
+      p.position.z += p.userData.vel.z * stepSec;
+      p.userData.vel.y -= 0.09 * stepSec * 60;
+      p.rotation.x += 0.25 * stepSec * 60; p.rotation.y += 0.2 * stepSec * 60;
     });
     requestAnimationFrame(animateEruption);
   })();
@@ -8695,8 +8729,13 @@ function updateAttackMotions() {
           }
         }
         if (mesh.userData.legL && mesh.userData.legR) {
-          mesh.userData.legL.rotation.x *= 0.8;
-          mesh.userData.legR.rotation.x *= 0.8;
+          // 脚の戻りは経過時間基準(毎フレーム定数倍だとFPSで速さが変わる。60fpsで従来の0.8倍)
+          const idleNowMs = battleNow();
+          const idlePrevMs = typeof mesh.userData._allyIdlePrevMs === 'number' ? mesh.userData._allyIdlePrevMs : 0;
+          mesh.userData._allyIdlePrevMs = idleNowMs;
+          const legDecay = Math.exp(-13.4 * battleFxStepSeconds(idlePrevMs, idleNowMs));
+          mesh.userData.legL.rotation.x *= legDecay;
+          mesh.userData.legR.rotation.x *= legDecay;
         }
         // 2026/12/12 修正(モーション点検): 味方の待機でもパーツを基準へ戻す。
         // 構え・ための構えが終わったあと武器が上がったまま残るのを防ぐ。
@@ -9328,13 +9367,16 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike, opts?: { giant?: boo
   const animCap = giant ? 1600 : 1400;
   let shookOnce = false;
   let lastLandAt = -10000;
+  let prevRainAt = start;
   (function animateOnigiriRain() {
-    const elapsed = battleNow() - start;
+    const rainNow = battleNow();
+    const stepSec = battleFxStepSeconds(prevRainAt, rainNow); prevRainAt = rainNow;
+    const elapsed = rainNow - start;
     let allLanded = true;
     items.forEach(it => {
       if (!it.userData.landed) {
-        it.position.y -= it.userData.fallSpeed * 0.016;
-        it.rotation.z += it.userData.spin * 0.016;
+        it.position.y -= it.userData.fallSpeed * stepSec;
+        it.rotation.z += it.userData.spin * stepSec;
         if (it.position.y <= landY) {
           it.position.y = landY;
           it.userData.landed = true;

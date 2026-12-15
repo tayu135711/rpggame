@@ -844,10 +844,15 @@ function resolvePvpRound(
       }
       if (skill.cleanseSelf) {
         own.fighters.forEach((fighter, idx) => {
-          if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound) {
+          if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound || (fighter.boundTurns || 0) > 0) {
             fighter.atkDebuffTurns = 0;
             fighter.atkDebuffMult = 1;
             fighter.bound = false;
+            // 2026/12/16 修正(モーション点検loop19): bound だけ消して
+            // boundTurns が残っていたため、浄化したはずの味方が同ラウンドも
+            // 翌ラウンドも足止めで飛ばされ、バッジだけ消えて見えていた。
+            // 通常戦闘の味方側 cleanseSelf と同じく残り回数も消す。
+            fighter.boundTurns = 0;
             events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name });
           }
         });

@@ -7541,6 +7541,14 @@ function sailUpdateDrifts(now: number): void {
 /* ---------------------------------------------------------
    海の見た目の更新 (2026/12/06 追加): 波・波紋・岸の泡・雲・航跡
 --------------------------------------------------------- */
+/** 波紋の濃さの包絡。周期の両端で0になり、巻き戻しで跳ばない(周期・広がりは不変) */
+function sailRippleOpacity01(frac: number): number {
+  const t = ((frac % 1) + 1) % 1;
+  const edge = Math.min(1, Math.min(t, 1 - t) / 0.18);
+  const eased = edge * edge * (3 - 2 * edge);
+  return (1 - t) * eased;
+}
+
 function sailUpdateSeaVisuals(dt: number): void {
   const vis = sailSeaVisuals.find(v => v.areaId === sailCurrentAreaId);
   if (!vis) return;
@@ -7580,7 +7588,9 @@ function sailUpdateSeaVisuals(dt: number): void {
     const frac = (sailTime * 0.22 + rip.userData.phase) % 1;
     const sc = 2.0 + frac * 3.4;
     rip.scale.set(sc, sc, sc);
-    rip.material.opacity = 0.24 * (1 - frac);
+    // 2026/12/16 修正(モーション点検ループ19): 周期の巻き戻しで濃さが
+    // 0→0.24へ跳んでいた。両端で0になる包絡にする(周期・広がりは不変)。
+    rip.material.opacity = 0.24 * sailRippleOpacity01(frac) / 0.82;
     rip.position.y = -0.02 + sailWaveHeight(rip.position.x, rip.position.z, sailTime, look) * 0.6;
   });
   // 岸の泡: 寄せては返す明滅
@@ -9142,7 +9152,8 @@ function updateSailing(dt: number): void {
       const ph = ((v as any)._ripplePhase + i * 0.5) % 1;
       const sc = 0.7 + ph * 1.6;
       rip.scale.set(sc, sc, sc);
-      rip.material.opacity = (1 - ph) * 0.55;
+      // 同上(魚影の波紋): 巻き戻しの二値出現を包絡で消す
+      rip.material.opacity = 0.55 * sailRippleOpacity01(ph) / 0.82;
     });
     v.shadow.position.x = Math.sin(sailTime * 0.7 + v.phase) * 0.9;
     v.shadow.position.z = Math.cos(sailTime * 0.55 + v.phase) * 0.9;

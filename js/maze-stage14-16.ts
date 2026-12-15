@@ -157,8 +157,8 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     villageWall: 0x5a6470, villageFloor: 0x2e3238,
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
     glow: 0xffc86a, rock: 0x9a6f42,
-    introGuide: '忘れられた倉庫：たな卸しラッシュのあと、奥の事務室へ',
-    floorGuide: '倉庫：入口のベルでたな卸しラッシュ！ 緑テープの荷物は仕分け箱へ',
+    introGuide: '忘れられた倉庫：入口のベルで3分の仕分け開始。終わったら奥の事務室へ',
+    floorGuide: '倉庫：入口のベルを鳴らそう。3分間、荷物に近づいて調べ、新鮮はOKスタンプ・緑テープは仕分け箱へ',
     bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
     gateLabel: '事務室へ すすみますか？',
     gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
@@ -3425,12 +3425,15 @@ interface Warehouse102Rush {
   spawnTimer: number;
   nextBelt: number;
   lastGuideSecond: number;
+  announcedMinute: boolean;    // のこり1分の案内を出したか(フロア内だけ)
+  announcedHalfMinute: boolean; // のこり30秒の案内を出したか(フロア内だけ)
 }
 function freshWarehouse102Rush(): Warehouse102Rush {
   return {
     state: 'idle', timeLeft: 0, score: 0, combo: 0,
     correct: 0, judged: 0, spoiledPassed: 0,
     spawnTimer: 0, nextBelt: 0, lastGuideSecond: -1,
+    announcedMinute: false, announcedHalfMinute: false,
   };
 }
 let warehouse102Belts: Warehouse102Belt[] = [];
@@ -3629,7 +3632,7 @@ function refreshWarehouse102RushGuide(force: boolean): void {
     rush.lastGuideSecond = sec;
     const mm = Math.floor(sec / 60);
     const ss = String(sec % 60).padStart(2, '0');
-    setLateStageGuide(`たな卸しラッシュ！ のこり ${mm}:${ss} ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
+    setLateStageGuide(`たな卸しラッシュ！ のこり ${mm}:${ss} ／ 荷物に近づいて調べよう ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
   } else if (rush.state === 'done') {
     setLateStageGuide('倉庫：棚卸し完了！ 奥の事務室で たな卸し大佐が待っている');
   }
@@ -3658,8 +3661,8 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   if (gateNoEl) gateNoEl.innerHTML = '';
   titleEl.textContent = '荷物を 仕分ける';
   qEl.textContent = cargo.kind === 'spoiled'
-    ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする……'
-    : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。';
+    ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする…… どう仕分ける？'
+    : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。どう仕分ける？';
   if (resultEl) resultEl.style.display = 'none';
   if (nextBtn) nextBtn.style.display = 'none';
   optsEl.style.display = 'grid';
@@ -3764,7 +3767,7 @@ function buildWarehouse102BellMesh(): any {
   return g;
 }
 
-/** 開始ベルを鳴らしたとき: ルールを2行だけ伝えてラッシュ開始 */
+/** 開始ベルを鳴らしたとき: やること・時間・失敗・終了後を短く伝えてラッシュ開始 */
 function startWarehouse102Rush(): void {
   if (warehouse102Rush.state !== 'idle') return;
   const begin = () => {
@@ -3776,12 +3779,17 @@ function startWarehouse102Rush(): void {
     if (warehouse102BellInteract) warehouse102BellInteract.done = true;
     spawnWarehouse102RushCargo();
     refreshWarehouse102RushGuide(true);
+    if (typeof window.showToast === 'function') {
+      window.showToast('荷物に近づいて調べよう！ 新鮮はOKスタンプ、緑テープは仕分け箱へ');
+    }
     warehouse102Sfx('goldChest');
   };
   if (typeof window.showDialogue === 'function') {
     window.showDialogue([
-      { name: 'たな卸しベル', text: 'チーン！ たな卸しラッシュ、スタート！' },
-      { name: 'たな卸しベル', text: '流れてくる荷物を仕分けよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。間違えるとてきが出るよ！' },
+      { name: 'たな卸しベル', text: 'チーン！ たな卸しラッシュ、スタート！ 制限時間は3分だよ。' },
+      { name: 'たな卸しベル', text: '流れてくる荷物に近づいて調べよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。' },
+      { name: 'たな卸しベル', text: '間違えるとてきが出る。荷物がたまりすぎると そのまま出荷されて、期限切れだと減点だよ。' },
+      { name: 'たな卸しベル', text: '時間切れで終了。スコアでランクとボーナスが決まって、事務室の扉が開くよ！' },
     ], begin);
   } else {
     begin();
@@ -3822,6 +3830,15 @@ function updateWarehouse102Rush(dt: number): void {
   const rush = warehouse102Rush;
   if (rush.state !== 'running' || warehouse102RushPaused()) return;
   rush.timeLeft -= dt;
+  // 途中の案内: のこり1分と30秒で一度ずつ、次にやることを知らせる
+  if (!rush.announcedMinute && rush.timeLeft <= 60 && rush.timeLeft > 0) {
+    rush.announcedMinute = true;
+    if (typeof window.showToast === 'function') window.showToast('のこり1分！ 荷物を仕分け続けよう');
+  }
+  if (!rush.announcedHalfMinute && rush.timeLeft <= 30 && rush.timeLeft > 0) {
+    rush.announcedHalfMinute = true;
+    if (typeof window.showToast === 'function') window.showToast('のこり30秒！ たまった荷物から仕分けよう');
+  }
   rush.spawnTimer -= dt;
   if (rush.spawnTimer <= 0) {
     rush.spawnTimer = WAREHOUSE102_RUSH_SPAWN_INTERVAL;
@@ -3896,11 +3913,11 @@ function warehouse102GateBlocked(): boolean {
     window.showDialogue(warehouse102Rush.state === 'running'
       ? [
         '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
-        { name: 'あなた', text: 'ラッシュの途中だ。ベルトの荷物を 仕分けきろう！' },
+        { name: 'あなた', text: 'ラッシュの途中だ。のこり時間までに、ベルトの荷物に近づいて仕分けよう！' },
       ]
       : [
         '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
-        { name: 'あなた', text: '先に たな卸しラッシュを 終わらせよう。入口のベルを鳴らすと 始まるよ。' },
+        { name: 'あなた', text: '先に たな卸しラッシュを終わらせよう。入口のベルを鳴らすと、3分の仕分けが始まるよ。' },
       ]);
   }
   return true;

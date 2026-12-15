@@ -70,18 +70,19 @@ const motion = loadActualFunction('js/main.ts', 'playSpringHealMotion', {
   THREE: { Quaternion: MockQuaternion },
   armOutwardSign: loadActualFunction('js/main.ts', 'armOutwardSign').invoke,
   computeSpringHealArmQuaternion: loadActualFunction('js/main.ts', 'computeSpringHealArmQuaternion').invoke,
+  springHealElapsedMs: loadActualFunction('js/main.ts', 'springHealElapsedMs').invoke,
 });
 
 motion.invoke();
 check('主人公のブロックモデルのミキサーを一時停止する', model.userData.blockyMixerPaused === true);
 check('両腕の手上げアニメーションを予約する', frames.length === 1);
-now = 1500;
-frames.shift()();
+// ループ35: 経過はフレーム差分の積算(上限50ms)になったため、
+// 実フレーム刻みで1500msまで進める(1回で500ms跳ばすと50ms分だけ進む)
+while (now < 1500) { now = Math.min(1500, now + 16.7); frames.shift()(); }
 // 2026/12/03(第14弾 di): 両腕を頭上へ大きく回す形(左右に ±2.45)から、両腕を前に出す形へ変えた。
 // 腕が胴体を突き抜けないよう、x で前に上げて z は外側へ少しだけ開く。
 check('モーション中は両腕を前に出す(胴体を突き抜けない)', model.userData.armL.rotation.x < -0.8 && model.userData.armR.rotation.x < -0.8 && model.userData.armL.rotation.z > 0 && model.userData.armR.rotation.z < 0);
-now = 2800;
-frames.shift()();
+while (now < 2800 && frames.length) { now = Math.min(2800, now + 16.7); frames.shift()(); }
 check('モーション終了時に腕を戻し、ミキサーを再開する',
   model.userData.armL.rotation.z === 0 && model.userData.armR.rotation.z === 0
     && model.userData.blockyMixerPaused === false && model.userData.fieldHealMotionUntil === 0);

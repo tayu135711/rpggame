@@ -232,6 +232,16 @@ const activeBattleTimeouts: number[] = [];
 // そのため、敗北直後に別のボス戦へ入ると古いコールバックが新しい画面へ
 // 「ゲームオーバー」を一瞬だけ再表示することがあった。
 let gameOverReturnTimeout: number | null = null;
+// loop43: 保留タイマーは tick の連鎖で進むため、最初のIDを消すだけでは
+// 止まらない。世代を進めて古い帰還を弾く(ボス帰還loop36と同じ作法)。
+let gameOverReturnSeq = 0;
+function cancelGameOverReturn(): void {
+  gameOverReturnSeq++;
+  if (gameOverReturnTimeout !== null) {
+    window.clearTimeout(gameOverReturnTimeout);
+    gameOverReturnTimeout = null;
+  }
+}
 
 /**
  * ゲームオーバー画面を閉じる。
@@ -2041,10 +2051,7 @@ function startBattle(enemy: BattleEnemy): void {
   // ボス導入会話は実際の戦闘画面を開く前に始まる場合があるため、
   // ここでも前の敗北演出を消しておく。actualStartBattle()だけだと、
   // 会話中に古い「ゲームオーバー」が一瞬見える余地が残る。
-  if (gameOverReturnTimeout !== null) {
-    window.clearTimeout(gameOverReturnTimeout);
-    gameOverReturnTimeout = null;
-  }
+  if (gameOverReturnTimeout !== null) cancelGameOverReturn();
   hideGameOverOverlay();
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦では開幕の大砲斉射を予約する。
   captainBarragePending = currentStageNo === 101 && !!enemy.isBoss && !!(enemy as any).type && (enemy as any).type.name === 'カビカビ船長';
@@ -2523,10 +2530,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     mysteryElders.forEach((e: any) => { if (e) e.promptOpen = false; });
   }
   // 前の敗北演出の遅延処理と表示を、新しい戦闘へ持ち越さない。
-  if (gameOverReturnTimeout !== null) {
-    window.clearTimeout(gameOverReturnTimeout);
-    gameOverReturnTimeout = null;
-  }
+  if (gameOverReturnTimeout !== null) cancelGameOverReturn();
   hideGameOverOverlay();
   if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty && !(enemy as any).isBossRush) reportStageTelemetry('attempt');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
@@ -3350,8 +3354,7 @@ function endBattle(): void {
   // 出たまま残って、次の戦闘の開始時に一瞬だけ見えていた。ここで一緒に片付ける。
   // (ゲームオーバーの正規の流れでは、タイマーの中で null にしてから呼ぶので、ここは通らない)
   if (gameOverReturnTimeout !== null) {
-    window.clearTimeout(gameOverReturnTimeout);
-    gameOverReturnTimeout = null;
+    cancelGameOverReturn();
     hideGameOverOverlay();
   }
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
@@ -7061,7 +7064,13 @@ function finishRoundBookkeeping(): void {
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     setActionButtons(false);
-    gameOverReturnTimeout = setBattleTimeout(() => {
+    // loop43: ゲームオーバーの表示2400msだけ実時間で、縦持ち・タブ
+    // 非表示の裏で島へ戻り、画面も帰還トーストも見えずに消費されていた
+    // (アリーナ敗北loop33・協力終了loop27は保留済みの非対称)。
+    // 横向き・表示中の時間だけで数える(2400ms自体・ペナルティは不変)。
+    const gameOverSeq = ++gameOverReturnSeq;
+    gameOverReturnTimeout = portraitHeldTimeout(() => {
+      if (gameOverSeq !== gameOverReturnSeq) return;
       gameOverReturnTimeout = null;
       // 2026/12/02 追加(技ログ): 負けを控えてから戦闘を終える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');

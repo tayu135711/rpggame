@@ -3604,6 +3604,26 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
 }
 
 /** 驚き要素を全部片付ける(ステージ切り替え時。clearStageObjects() から呼ぶ)。 */
+/**
+ * 壁ミミックの見た目を破棄する。擬態の本体は全壁共有の wallMat を
+ * 使うため、disposeStageGeometry(マテリアルごと破棄)では共有
+ * マテリアルまで壊れる。ジオメトリと専用マテリアル(ひび・目)だけ
+ * 破棄する。場面片付けとステージ6の厨房前除去で共用する。
+ */
+function disposeWallMimicGroup(group: any): void {
+  if (!group || typeof group.traverse !== 'function') return;
+  group.traverse((obj: any) => {
+    if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+    const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+    mats.forEach((mat: any) => {
+      if (typeof wallMat !== 'undefined' && mat === wallMat) return;
+      if (mat.map && typeof mat.map.dispose === 'function') mat.map.dispose();
+      if (typeof mat.dispose === 'function') mat.dispose();
+    });
+  });
+}
+if (typeof window !== 'undefined') (window as any).disposeWallMimicGroup = disposeWallMimicGroup;
+
 function clearSurpriseElements(): void {
   pitfallFallState = null;
   (window as any).surprisePitfallFalling = false;
@@ -3613,20 +3633,7 @@ function clearSurpriseElements(): void {
       mazeWallColliders = mazeWallColliders.filter(c => c !== m.collider);
     }
     if (scene && m.group) scene.remove(m.group);
-    // 擬態の本体は全壁共有の wallMat を使うため、disposeStageGeometry
-    // (マテリアルごと破棄)では共有マテリアルまで壊れる。ジオメトリと
-    // 専用マテリアル(ひび・目)だけ破棄する
-    if (m.group && typeof m.group.traverse === 'function') {
-      m.group.traverse((obj: any) => {
-        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
-        mats.forEach((mat: any) => {
-          if (typeof wallMat !== 'undefined' && mat === wallMat) return;
-          if (mat.map && typeof mat.map.dispose === 'function') mat.map.dispose();
-          if (typeof mat.dispose === 'function') mat.dispose();
-        });
-      });
-    }
+    disposeWallMimicGroup(m.group);
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== m.group);
   }
   wallMimics = [];
@@ -5182,7 +5189,7 @@ function openCrackedSecret(secret: CrackedSecret): void {
   // 2026/12/16 修正(モーション点検ループ13): 開封姿勢が二値で跳んでいた
   // ため、開封の瞬間だけ短い dt 補間で寄せる(判定・報酬は即時確定のまま。
   // 再訪復元は applyCrackedSecretOpenedVisual で即時のまま)。
-  secret.crackMesh.visible = false;
+  // ループ31: ひびは開封瞬間に二値で消さず、開く動きと一緒に薄める
   secret.openFrom = {
     x: secret.mesh.position.x, y: secret.mesh.position.y, rotZ: secret.mesh.rotation.z,
   };
@@ -5206,6 +5213,7 @@ function updateCrackedSecrets(dt: number = 0.016): void {
     // 2026/12/16 修正(モーション点検ループ14): 条件付き本体(貝殻模様など)が
     // 条件の切替で二値ポップしていた。開封条件・報酬は即時のまま、本体だけ
     // 約0.35秒のスケールフェードで出し入れする。
+    let bodyK = 1;
     {
       const target = visible ? 1 : 0;
       const step = Math.max(0, dt || 0) / 0.35;
@@ -5213,21 +5221,22 @@ function updateCrackedSecrets(dt: number = 0.016): void {
         ? Math.min(target, secret.bodyFade01 + step)
         : Math.max(target, secret.bodyFade01 - step);
       const e = secret.bodyFade01;
-      const k = e * e * (3 - 2 * e);
+      bodyK = e * e * (3 - 2 * e);
       secret.mesh.visible = e > 0.01;
-      const sc = 0.55 + 0.45 * k;
+      const sc = 0.55 + 0.45 * bodyK;
       secret.mesh.scale.set(sc, sc, sc);
     }
-    if (!visible) { secret.crackMesh.visible = false; continue; }
     if (secret.shakeT > 0) {
       secret.shakeT = Math.max(0, secret.shakeT - dt);
       secret.mesh.rotation.z = Math.sin(secret.shakeT * 40) * 0.06 * (secret.shakeT / 0.6);
       if (secret.shakeT === 0) secret.mesh.rotation.z = 0;
     }
+    let openK = secret.opened ? 1 : 0;
     if (secret.openAnimT < 1 && secret.openFrom && secret.openTo) {
       secret.openAnimT = Math.min(1, secret.openAnimT + Math.max(0, dt || 0) / 0.35);
       const k0 = secret.openAnimT;
       const k = k0 * k0 * (3 - 2 * k0);
+      openK = k;
       secret.mesh.position.x = secret.openFrom.x + (secret.openTo.x - secret.openFrom.x) * k;
       secret.mesh.position.y = secret.openFrom.y + (secret.openTo.y - secret.openFrom.y) * k;
       if (secret.shakeT <= 0) {
@@ -5235,22 +5244,24 @@ function updateCrackedSecrets(dt: number = 0.016): void {
       }
       if (secret.openAnimT >= 1) { secret.openFrom = null; secret.openTo = null; }
     }
-    if (secret.opened) continue;
     const dist = Math.hypot(player.position.x - secret.x, player.position.z - secret.z);
-    // 段階1: 遠くでは音だけ (気づく)
-    if (dist < 7 && dist >= 2.2 && performance.now() > secret.soundUntil) {
-      secret.soundUntil = performance.now() + 7000;
-      if (typeof window.showToast === 'function') window.showToast(secret.soundText);
-    }
     // 段階2: 近づくとひびが見える (確かめる)。距離で濃さ・大きさを寄せ、
     // 4.5の境界で二値ポップしないようにする(手がかりの段階判定は不変)。
+    // ループ31: 本体の条件切替・開封でもひびだけ二値で消えていたため、
+    // 本体の包絡と開く動きの残り率も掛ける(段階判定・報酬は不変)。
     {
-      const fade = crackedSecretCrackFade(dist);
+      const fade = crackedSecretCrackFade(dist) * bodyK * (1 - openK);
       secret.crackMesh.visible = fade > 0.01;
       const crackMat = secret.crackMesh.userData && secret.crackMesh.userData.crackMat;
       if (crackMat) crackMat.opacity = fade;
       const csc = 0.85 + 0.15 * fade;
       secret.crackMesh.scale.set(csc, csc, csc);
+    }
+    if (!visible || secret.opened) continue;
+    // 段階1: 遠くでは音だけ (気づく)
+    if (dist < 7 && dist >= 2.2 && performance.now() > secret.soundUntil) {
+      secret.soundUntil = performance.now() + 7000;
+      if (typeof window.showToast === 'function') window.showToast(secret.soundText);
     }
     if (dist >= 2.2) continue;
     // 段階3: Zで開く
@@ -8650,6 +8661,9 @@ function ensureVillageDecorReachability(half: number): void {
     if (gi >= 0) stageDecorations.splice(gi, 1);
     const oi = obstacles.indexOf(d.obstacle as any);
     if (oi >= 0) obstacles.splice(oi, 1);
+    // ループ31: 装飾リストからも外すため場面片付けに掛からず、形状・
+    // 素材(飾り専用)が残っていた。除去と同時に破棄する
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(d.group);
   };
   while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
     removeDecor(villageVariationDecors.pop()!);
@@ -8689,6 +8703,8 @@ function pruneVillageSlitObstacles(): void {
       if (gi >= 0) stageDecorations.splice(gi, 1);
       const oi = obstacles.indexOf(d.obstacle as any);
       if (oi >= 0) obstacles.splice(oi, 1);
+      // ループ31: 到達保証側の除去と同じく、形状・素材まで破棄する
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(d.group);
     }
   }
   for (let guard = 0; guard < 1000; guard++) {
@@ -12098,6 +12114,8 @@ function updateMazeTrainers(dt: number = 0.016): void {
   const t0 = trainerIdlePhaseSec;
   mazeTrainers.forEach((t, trainerIndex) => {
     if (!t.mesh) return;
+    // 「！」の濃さ包絡は会話中も進める(発見・勝負開始の判定は即時のまま)
+    if (t.marker) updateAlertMarkerFade(t.marker, !!t.marker.userData.alertWantVisible, dt);
     const tud = t.mesh.userData;
     // 村人待機と同じ同系統修正: 同フロア全員が同じ位相で傾かず、
     // 会話終了後に待機傾きへ最大0.06rad跳ばないよう位相差+ブレンド
@@ -12189,7 +12207,8 @@ function updateMazeTrainers(dt: number = 0.016): void {
         t.spotted = true;
         // プレイヤーの方へなめらかに振り向く(村人と同じfaceTargetYaw方式)
         t.mesh.userData.faceTargetYaw = Math.atan2(dx, dz);
-        if (t.marker) t.marker.visible = true;
+        // ループ31: 「！」は二値出現させず、表示希望だけ立てて濃さを寄せる
+        if (t.marker) t.marker.userData.alertWantVisible = true;
         if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
         t.challengeRemainMs = TRAINER_CHALLENGE_DELAY_MS;
         continue;
@@ -12212,7 +12231,8 @@ function startTrainerChallenge(t: MazeTrainer): void {
   if (!t || t.inBattle) return;
   t.inBattle = true;
   t.challengeRemainMs = 0;
-  if (t.marker) t.marker.visible = false;
+  // ループ31: 勝負開始で「！」が二値消失していた。希望だけ落として薄める
+  if (t.marker) t.marker.userData.alertWantVisible = false;
   // プレイヤーの方を向く
   const player = window.player;
   if (player && t.mesh) {
@@ -12440,6 +12460,31 @@ function buildEnemyAlertMarker(isBoss: boolean = false, glyph: string = '!', col
   marker.visible = false;
   return marker;
 }
+
+/**
+ * 「！」マーカーの出し入れ包絡 (2026/12/16 修正・モーション点検ループ31)。
+ * 追跡開始/終了・視線の出入り・トレーナー発見で visible が二値切替し、
+ * 赤い「！」が瞬時に現れて瞬時に消えていた。表示したいかどうか
+ * (追跡・視線・発見の判定)は従来どおり即時で、濃さだけ約0.18秒で
+ * 寄せる。常時表示のボス等のマーカーはこの関数を通らないため不変。
+ * 初回は現在の visible から始める(最初から出ている衛兵は跳ばない)。
+ */
+const ALERT_MARKER_FADE_SEC = 0.18;
+function updateAlertMarkerFade(marker: any, wantVisible: boolean, dt: number): void {
+  if (!marker) return;
+  if (typeof marker.userData.alertFade01 !== 'number') {
+    marker.userData.alertFade01 = marker.visible ? 1 : 0;
+  }
+  const target = wantVisible ? 1 : 0;
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / ALERT_MARKER_FADE_SEC;
+  const cur = marker.userData.alertFade01;
+  marker.userData.alertFade01 = target > cur
+    ? Math.min(target, cur + step) : Math.max(target, cur - step);
+  const fade = marker.userData.alertFade01;
+  marker.visible = fade > 0.01;
+  if (marker.material) marker.material.opacity = fade * fade * (3 - 2 * fade);
+}
+if (typeof window !== 'undefined') (window as any).updateAlertMarkerFade = updateAlertMarkerFade;
 
 /**
  * 2026/12/09 追加: フィールドのボス級モデルを目標身長へ正規化する。

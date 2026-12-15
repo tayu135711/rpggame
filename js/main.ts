@@ -2404,9 +2404,37 @@ function animate() {
       }
 
       // 敷波浮遊 (Y軍バウンス)。突進中は跳ねながら駆け寄る動きにする(2026/12/07)
-      e.mesh.position.y = e.chargeToPlayer
-        ? Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24
-        : Math.sin(performance.now() / 400 + e.mesh.id) * 0.08;
+      // 2026/12/15 修正(モーション点検): 通常時は sin の上下動で半分の時間だけ
+      // 地面へ沈んでいた。移動距離で位相を進める歩行の弾みにし、止まっている
+      // 間は小さな呼吸の上下動だけにする。既存の腕・脚だけを交互に振る。
+      {
+        const eud = e.mesh.userData || (e.mesh.userData = {});
+        if (!eud.fieldWalk) {
+          eud.fieldWalk = { x: e.mesh.position.x, z: e.mesh.position.z, phase: e.mesh.id, amp: 0 };
+          eud.fieldWalkLimbBase = {
+            armL: eud.armL ? eud.armL.rotation.x : 0,
+            armR: eud.armR ? eud.armR.rotation.x : 0,
+            legL: eud.legL ? eud.legL.rotation.x : 0,
+            legR: eud.legR ? eud.legR.rotation.x : 0,
+          };
+        }
+        const fw = eud.fieldWalk;
+        const movedDist = Math.hypot(e.mesh.position.x - fw.x, e.mesh.position.z - fw.z);
+        fw.x = e.mesh.position.x; fw.z = e.mesh.position.z;
+        fw.phase += movedDist * 3.2;
+        fw.amp += ((movedDist > 0.001 ? 1 : 0) - fw.amp) * (1 - Math.exp(-8 * dt));
+        const chargeBob = e.chargeToPlayer
+          ? Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24 : 0;
+        const idleBob = (0.5 + 0.5 * Math.sin(performance.now() / 400 + e.mesh.id)) * 0.03 * (1 - fw.amp);
+        const walkBob = Math.abs(Math.sin(fw.phase)) * 0.09 * fw.amp;
+        e.mesh.position.y = Math.max(chargeBob, idleBob + walkBob);
+        const swing = Math.sin(fw.phase) * 0.5 * fw.amp;
+        const base = eud.fieldWalkLimbBase;
+        if (eud.armL) eud.armL.rotation.x = base.armL + swing;
+        if (eud.armR) eud.armR.rotation.x = base.armR - swing;
+        if (eud.legL) eud.legL.rotation.x = base.legL - swing;
+        if (eud.legR) eud.legR.rotation.x = base.legR + swing;
+      }
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)

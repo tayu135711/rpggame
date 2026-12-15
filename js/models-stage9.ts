@@ -13,7 +13,7 @@
 =========================================================== */
 
 /** カニ衛兵隊長・壱 (闇属性、盾のような大きなハサミを構える) */
-function buildCrabGuardOne() {
+function buildCrabGuardOne(opts: any = {}) {
   const g = new THREE.Group();
   const shellMat = new THREE.MeshStandardMaterial({ color: 0x3a2848, flatShading: true, roughness: 0.6 });
   const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), shellMat);
@@ -55,7 +55,7 @@ function buildCrabGuardOne() {
   g.userData.legL = builtInLegs[0];
   g.userData.legR = builtInLegs[2];
   // 目(闇属性らしく、赤く鋭い)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3040 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xff3040 });
   [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
     eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
@@ -63,8 +63,8 @@ function buildCrabGuardOne() {
   });
   return g;
 }
-function buildCrabGuardOneEvolved() {
-  const g = buildCrabGuardOne();
+function buildCrabGuardOneEvolved(opts: any = {}) {
+  const g = buildCrabGuardOne(opts);
   addAuraRing(g, 0x8a3fe0, 0.02, 0.5);
   return g;
 }

@@ -6219,7 +6219,7 @@ function playGoldenChestShowcase(chest: any): void {
     const gc = document.createElement('canvas');
     gc.width = 128; gc.height = 128;
     const gctx = gc.getContext('2d');
-    if (gctx) {
+    if (gctx && typeof gctx.createRadialGradient === 'function') {
       const grad = gctx.createRadialGradient(64, 64, 4, 64, 64, 64);
       grad.addColorStop(0, 'rgba(255,236,170,0.95)');
       grad.addColorStop(0.45, 'rgba(255,205,90,0.45)');
@@ -9165,6 +9165,8 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
   const names = Array.from(new Set(lines
     .filter((line: any) => line && typeof line === 'object' && typeof line.name === 'string')
     .map((line: any) => line.name)));
+  // セリフが関数の場合も話者登録に含める(表情・会話アニメが届くように)
+  if (speakerHint && !names.includes(speakerHint)) names.push(speakerHint);
   // 2026/11/04 変更: 話し手の名前で見た目を変える(以前は全員同じ老人モデルだった)。
   // セリフが関数で名前が取れない場面(ステージ2の桜餅等)は、4つ目の引数で話し手を教える。
   const lookName: string = speakerHint || (names[0] as string) || '';
@@ -11414,6 +11416,10 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
       if (mat.emissive) {
         mat.emissive.copy(emissive);
         mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0.15, 0.35);
+        // 2026/12/14 夜間点検: 被弾フラッシュの復帰色も新しい発光色へ追随させる。
+        // 追随しないと第2形態で被弾後に第1形態の発光色へ戻っていた。
+        if (!mat.userData) mat.userData = {};
+        mat.userData._origEmissiveHex = emissiveHex;
       }
       if (mat.opacity !== undefined) mat.opacity = Math.min(1, (mat.opacity || 1) + 0.02);
     });
@@ -11541,7 +11547,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     ? { outlineColor: 0x2d2030, accentColor: guardAccent, accentIntensity: 0.48 }
     : { outlineColor: 0x2d2030 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
-  applyFieldLimbPolicy(mesh, type.name);
+  // 表示名(もち兵隊など)で判定すると丸い種に手足が付くため、元の種名で判定する
+  applyFieldLimbPolicy(mesh, baseType.name);
   const standGuard = !!opts.standGuard;
   // 2026/12/09 変更: 守りボス(衛兵隊長など)はボス級の大きさへ正規化する。
   // 通常の敵は今まで通り 1.3 のまま(大きさは変えない)。

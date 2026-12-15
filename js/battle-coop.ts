@@ -974,6 +974,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     const baseX = (m.userData.baseX !== undefined) ? m.userData.baseX : m.position.x;
     const baseZ = (m.userData.baseZ !== undefined) ? m.userData.baseZ : m.position.z;
     delete m.userData.atkAnim;
+    // 攻撃途中で総攻撃へ移っても桜餅の怒表情・腕・花・葉が残らないように戻す
+    if (m.userData.isSakuramochi && typeof window.resetSakuramochiParts === 'function') {
+      window.resetSakuramochiParts(m);
+      if (typeof m.userData.setExpression === 'function') m.userData.setExpression('joy');
+    }
     m.userData.coopAnim = { start, ctx: { ...ctx, i, n, baseX, baseZ, baseScale } as CoopAllyCtx };
   });
   // カメラの動き(updateCameraShake が毎フレームこれを見て、位置を決める)

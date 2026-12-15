@@ -938,7 +938,7 @@ function buildWillOWispProp(colorHex = 0x9fe8c8) {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return g;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return g;
   const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   const c = new THREE.Color(colorHex);
   const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
@@ -2129,12 +2129,15 @@ function buildNightmareClown() {
     g.add(pop);
   });
   // 長く細い腕と爪
+  // 2026/12/14 夜間点検: 内蔵腕を登録していなかったため、戦闘で自動追加の
+  // かわいい手足が長い腕に重なっていた。内蔵腕を登録し、足はダミーで防ぐ。
   for (const side of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.85, 6), darkMat);
     arm.position.set(side * 0.78, 1.05, 0.05);
     arm.rotation.z = side * 0.5;
     arm.castShadow = true;
     g.add(arm);
+    if (side < 0) g.userData.armL = arm; else g.userData.armR = arm;
     for (let f = 0; f < 3; f++) {
       const claw = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.16, 5), faceMat);
       claw.position.set(side * (1.02 + f * 0.03), 0.68 - f * 0.02, 0.02 + (f - 1) * 0.07);
@@ -2157,6 +2160,9 @@ function buildNightmareClown() {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
   g.add(ring);
+  const dummyLeg = () => { const o = new THREE.Group(); g.add(o); return o; };
+  g.userData.legL = dummyLeg();
+  g.userData.legR = dummyLeg();
   return g;
 }
 window.buildNightmareClown = buildNightmareClown;

@@ -47,7 +47,11 @@ check('味方との間隔は前列で 2.9 以上', Math.min(...[...l2, ...l3].ma
 const PLATFORM = { x: 0, z: -1.3, r: 3.5 };
 check('敵全員が台の上に乗る', [...l1, ...l2, ...l3].every((p) => Math.hypot(p.x - PLATFORM.x, p.z - PLATFORM.z) <= PLATFORM.r),
   JSON.stringify([...l1, ...l2, ...l3].map((p) => Math.hypot(p.x, p.z + 1.3).toFixed(2))));
-check('中景は後列(-3.8)より奥(z=-4.9〜)', sceneSrc.includes('const z = -4.9 - random() * 2.0;'));
+// 2026/12/14 実機指摘「龍の戦闘が岩などで見えない」で、ステージ16だけ中景を
+// 左右へ逃がして奥(z=-6.4〜)へ下げ0.72倍にしたため、通常の中景 z は let になった。
+// 通常は従来どおり z=-4.9〜-6.9(後列-3.8より奥)で、16はさらに奥であることを見る。
+check('中景は後列(-3.8)より奥(z=-4.9〜)', sceneSrc.includes('let z = -4.9 - random() * 2.0;'));
+check('龍(16)の中景はさらに奥(z=-6.4〜)で0.72倍', sceneSrc.includes('z = -6.4 - random() * 1.2;') && sceneSrc.includes('scaleMul = 0.72;'));
 check('味方の z は今まで通り(-0.1)', sceneSrc.includes('const ALLY_BATTLE_Z = -0.1;'));
 // 対戦も同じ間隔(相手側 z=-2.95)
 check('対戦の相手側も z=-2.95 に広がっている', (sceneSrc.match(/side === 'ally' \? 0\.12 : -2\.95/g) || []).length >= 2);

@@ -4395,9 +4395,10 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   const motionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
   if (ev.counter && typeof w.playCounterMotion === 'function') {
-    // 反撃は受け止めて返す短い動きで見せる
-    w.playCounterMotion(model, targetMesh);
-    await coopWait(230);
+    // 反撃は受け止め→ため→反撃→余韻の専用モーションで見せる。
+    // 当たって見える瞬間(反撃専用時間の62%)まで待ってから数字を出す
+    const counterMs = w.playCounterMotion(model, targetMesh) || 1250;
+    await coopWait(Math.round(counterMs * 0.62));
   } else {
     if (ev.chargeRelease && model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
     if (typeof w.triggerAttackMotion === 'function') {
@@ -4431,7 +4432,10 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (ev.targetDown && enemy.isCoopMinion) {
     await coopRemoveMinionVisual(enemy);
   }
-  await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  // 反撃のときは余韻(残り38%)まで見せてから定位置へ戻す
+  await coopWait(ev.counter
+    ? Math.round(((w.COVER_COUNTER_MOTION && w.COVER_COUNTER_MOTION.durationMs) || 1250) * 0.38)
+    : Math.max(240, timing.durationMs - timing.strikeDelayMs));
   if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
   if (typeof w.hideAllAllyModels === 'function') w.hideAllAllyModels();
 }

@@ -69,7 +69,10 @@ check('ボス戦の会話がダークモンブラン', (storySrc.match(/name: '�
 check('会話に「甘さ勝負」がある(対抗馬の設定)', /甘さ勝負/.test(storySrc));
 check('待機モーションは float のまま', /'ダークモンブラン': 'float'/.test(effectsSrc));
 check('登場の字幕がダークモンブラン', /13: \{ caption: '記憶の夕焼けに、ダークモンブランが立つ'/.test(effectsSrc));
-check('攻撃モーションの分類にモンブラン', /モンブラン/.test(effectsSrc.split('caster')[1].slice(0, 200)));
+// 分類表の caster 行そのものを見る。単に 'caster' で割ると、分類より前に
+// casterPos のような変数名が増えたときに別の場所を見てしまう
+check('攻撃モーションの分類にモンブラン',
+  /label: 'caster',\s+match: \/[^/]*モンブラン/.test(effectsSrc));
 check('ボスの戦闘セリフがある', /'ダークモンブラン': \{\n    attack:/.test(configSrc));
 check('図鑑の豆知識がある', /target: 'ダークモンブラン'/.test(knowledgeSrc) && /モンブランは山の名前/.test(knowledgeSrc));
 check('鮮度の表にダークモンブラン', /'ダークモンブラン':\s+\{ deadlineType/.test(configSrc));

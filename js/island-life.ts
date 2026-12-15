@@ -1,5 +1,5 @@
 /* 島で暮らす仲間と料理システム (2026/10/22) */
-interface IslandLifeResident { fighter: Fighter; model: any; home: { x: number; z: number }; target: { x: number; z: number }; wait: number; phase: number; }
+interface IslandLifeResident { fighter: Fighter; model: any; home: { x: number; z: number }; target: { x: number; z: number }; wait: number; phase: number; walkPhase: number; walkAmp: number; baseScale: number; }
 interface IslandMeal { name: string; description: string; atkMult: number; poisonResist: number; critBonus: number; uses: number; nutrient?: Nutrient; fishName?: string; comboIngredient?: string; }
 
 const islandResidents: IslandLifeResident[] = [];
@@ -136,15 +136,60 @@ function syncIslandResidents() {
     const model = islandLifeBuildModel(fighter); if (!model) return;
     const home = { x: -3.4 + (index % 4) * 2.2, z: 2.6 + Math.floor(index / 4) * 1.5 };
     model.position.set(home.x, 0, home.z); model.rotation.y = Math.random() * Math.PI * 2; islandScene.add(model);
-    islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10 });
+    islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10, walkPhase: Math.random() * Math.PI * 2, walkAmp: 0, baseScale: model.scale.x || 1 });
   });
 }
 (window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
 function updateIslandLife(dt: number) {
   syncIslandResidents(); const now = performance.now();
-  islandResidents.forEach(r => { r.wait -= dt; const dx = r.target.x - r.model.position.x; const dz = r.target.z - r.model.position.z; const d = Math.hypot(dx, dz);
-    if (r.wait <= 0) { if (d < 0.15) { r.target = islandLifeRandomTarget(r.home); r.wait = 0.7 + Math.random() * 2.5; } else { r.model.position.x += dx / d * 0.45 * dt; r.model.position.z += dz / d * 0.45 * dt; r.model.rotation.y = Math.atan2(dx, dz); } }
-    r.model.position.y = Math.sin(now / 390 + r.phase) * 0.045;
+  islandResidents.forEach(r => {
+    r.wait -= dt;
+    const dx = r.target.x - r.model.position.x;
+    const dz = r.target.z - r.model.position.z;
+    const d = Math.hypot(dx, dz);
+    let moving = false;
+    if (r.wait <= 0) {
+      if (d < 0.15) { r.target = islandLifeRandomTarget(r.home); r.wait = 0.7 + Math.random() * 2.5; }
+      else {
+        moving = true;
+        const step = Math.min(d, 0.45 * dt);
+        r.model.position.x += dx / d * step;
+        r.model.position.z += dz / d * step;
+        // 2026/12/15 修正(モーション点検): 向きを瞬時に切り替えず、進行方向へなめらかに寄せる。
+        // 歩行位相は移動距離で進め、足が滑って見えないようにする。
+        const targetRotY = Math.atan2(dx, dz);
+        let diff = targetRotY - r.model.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        r.model.rotation.y += diff * (1 - Math.exp(-7.5 * dt));
+        r.walkPhase += step * 9;
+      }
+    }
+    // 歩いている間だけ弾み、止まると基準姿勢へなめらかに戻る。
+    // 以前は sin の上下動で半分の時間だけ地面へ沈んでいたため、上下動は 0 以上にする。
+    r.walkAmp += ((moving ? 1 : 0) - r.walkAmp) * (1 - Math.exp(-8 * dt));
+    const idleBob = (0.5 + 0.5 * Math.sin(now / 390 + r.phase)) * 0.018 * (1 - r.walkAmp);
+    const walkBob = Math.abs(Math.sin(r.walkPhase)) * 0.05 * r.walkAmp;
+    r.model.position.y = idleBob + walkBob;
+    const squash = Math.sin(r.walkPhase * 2) * 0.035 * r.walkAmp;
+    const bs = r.baseScale || r.model.scale.x || 1;
+    r.model.scale.set(bs * (1 - squash), bs * (1 + squash), bs * (1 - squash));
+    r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+    // 手足があるモデルだけ、既存の腕・脚を交互に振る。手足は付け足さない。
+    const ud = r.model.userData || {};
+    if (!ud.islandLifeLimbBase) {
+      ud.islandLifeLimbBase = {
+        armL: ud.armL ? ud.armL.rotation.x : 0,
+        armR: ud.armR ? ud.armR.rotation.x : 0,
+        legL: ud.legL ? ud.legL.rotation.x : 0,
+        legR: ud.legR ? ud.legR.rotation.x : 0,
+      };
+    }
+    const swing = Math.sin(r.walkPhase) * 0.5 * r.walkAmp;
+    if (ud.armL) ud.armL.rotation.x = ud.islandLifeLimbBase.armL + swing;
+    if (ud.armR) ud.armR.rotation.x = ud.islandLifeLimbBase.armR - swing;
+    if (ud.legL) ud.legL.rotation.x = ud.islandLifeLimbBase.legL - swing;
+    if (ud.legR) ud.legR.rotation.x = ud.islandLifeLimbBase.legR + swing;
   });
 }
 function getCookingMaterialCount() { return typeof fishFoodCount === 'number' ? fishFoodCount : 0; }
@@ -630,12 +675,12 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (typeof showDialogue === 'function') {
       if (matched) {
         showDialogue([
-          { name: '桜餅', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
+          { name: '桜餅', expression: 'joy', text: `相性ぴったり！ ${meal.name}、とってもおいしそう！` },
           
         ]);
       } else {
         showDialogue([
-          { name: '桜餅', text: `できたけど……${meal.name}、相性は いまいちかも。` },
+          { name: '桜餅', expression: 'troubled', text: `できたけど……${meal.name}、相性は いまいちかも。` },
           
         ]);
       }

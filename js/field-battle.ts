@@ -834,6 +834,7 @@ function fbBuildOverlay(): void {
   const bossBarOuter = fbEl('div',
     'height:14px;background:#10344d99;border:2px solid #ffffffcc;border-radius:8px;overflow:hidden;margin-top:3px;');
   const bossBar = fbEl('div', 'height:100%;width:100%;background:linear-gradient(90deg,#ff7a59,#ffb84d);transition:width .15s;');
+  bossBar.className = 'fb-bar-inner'; // loop39: reduced-motionで遷移を止めるための目印
   bossBarOuter.appendChild(bossBar);
   const message = fbEl('div',
     'margin-top:5px;color:#10344d;font-weight:700;font-size:clamp(13px,2.2vw,18px);text-shadow:0 1px 0 #ffffffcc;min-height:1.3em;',
@@ -851,6 +852,7 @@ function fbBuildOverlay(): void {
     row.appendChild(fbEl('span', 'color:#10344d;font-weight:800;font-size:12px;width:34px;text-shadow:0 1px 0 #ffffffaa;', label));
     const outer = fbEl('div', 'flex:1;height:11px;background:#10344d99;border:2px solid #ffffffcc;border-radius:7px;overflow:hidden;');
     const inner = fbEl('div', `height:100%;width:100%;background:${color};transition:width .12s;`);
+    inner.className = 'fb-bar-inner'; // loop39: 同上
     outer.appendChild(inner);
     row.appendChild(outer);
     status.appendChild(row);

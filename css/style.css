@@ -14359,6 +14359,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx.balanced::after,
   body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::before,
   body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::after,
+  /* loop39戦闘: 戦闘メニュー/ヘルプパネルの入り(0.16秒)だけ列挙漏れで、
+     縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .battle-help-panel,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
@@ -18874,4 +18877,33 @@ body .ally-card.compact {
   #coop-anime-fx .coop-dark-void::after { animation: none; }
   #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
   #enemy-hp-float, #boss-rush-indicator { transition: none; }
+}
+
+/* loop39戦闘: reduced-motion漏れの横展開(loop37の続き・申し送り分)。
+   戦闘開始タイトル(3.2秒)は読める姿勢で静止させ、消去はJSの保留
+   タイマー(3.2秒)が従来の表示時間で行う。ゲームオーバー(0.8秒)・
+   トレーナー登場の外枠・勝利EXPバー・ビネット・対象チップ/味方
+   カード/状態バッジ/協力カードの遷移と、弱点バッジの無限脈動も
+   即時/静止にする。フラッシュはJSがinline transitionで出すため
+   重要度で止める(1フレームの光だけ残り、減衰の動きは無くなる。
+   フラッシュ自体の有無は設定「画面のフラッシュ」が担う)。
+   フィールド戦闘のHP/MP/必殺/ボスバーはinline transitionのため
+   目印クラス+重要度で止める。数値・表示時間・判定は不変。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #battle-title {
+    animation: none; opacity: 1; transform: translateX(-50%);
+  }
+  #game-over-overlay, .game-over-box { transition: none; }
+  #game-over-overlay.show .game-over-box { transform: translateY(0); }
+  #battle-flash, #screen-flash-global { transition: none !important; }
+  #battle-nutrition-feedback .battle-nutrition-slot .slot-weak-badge {
+    animation: none; opacity: 1; transform: none;
+  }
+  #trainer-battle-intro, .battle-victory-expbar-inner,
+  #battle-stage-wrap::after, #battle-stage-wrap.vignette-hit::after,
+  .enemy-target-chip, .ally-card, .status-badge::after,
+  .coop-boss-card, .coop-fighter-card,
+  .nutrition-all-out-trigger { transition: none; }
+  .fb-bar-inner { transition: none !important; }
 }

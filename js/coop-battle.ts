@@ -4986,13 +4986,31 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     await coopWait(420);
     return;
   }
+  if (ev.actorKind === 'fighter' && typeof ev.text === 'string' && ev.text.includes('うごけない')) {
+    // loop39: 味方の足止めも生成側は行動時に boundTurns を消費するのに、
+    // 再生側はしもべ(loop18)・対戦だけ消費表示があり、味方は汎用infoへ
+    // 落ちてバッジの残りターンがターン終了の同期まで減らなかった。
+    coopResetAllyHighlight();
+    const boundFighter = coopFighterAt(ev.actorIndex);
+    if (boundFighter) {
+      if ((boundFighter.boundTurns || 0) > 0) boundFighter.boundTurns -= 1;
+      boundFighter.bound = (boundFighter.boundTurns || 0) > 0;
+    }
+    coopLog(ev.text);
+    coopRefreshBattleHud();
+    coopUpdateInfoBar();
+    await coopWait(420);
+    return;
+  }
   if (ev.actorKind === 'minion' && typeof ev.text === 'string' && ev.text.includes('うごけない')) {
     // loop18: しもべの足止めは行動時に boundTurns を消費するのに、再生側は
     // ログだけでバッジの残りターンがターン終了の同期まで減らなかった
     // (対戦の足止め消費表示の横展開)。こんらん文言とは区別する。
+    // loop39: にらみで止まった回は足止めの残りを消費しない(生成側は
+    // 束縛を先に判定し、にらみはターン終了に減る)。
     coopResetAllyHighlight(); // loop23: しもべの行動不能に前の味方強調を残さない
     const boundMinion = coopEnemyForRef(ev.targetRef || ev.actorRef);
-    if (boundMinion) {
+    if (boundMinion && !ev.text.includes('にらまれて')) {
       if ((boundMinion.boundTurns || 0) > 0) boundMinion.boundTurns -= 1;
       boundMinion.bound = (boundMinion.boundTurns || 0) > 0;
     }

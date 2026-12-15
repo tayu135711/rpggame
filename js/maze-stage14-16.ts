@@ -3035,6 +3035,8 @@ interface LateStageInteractable {
   // 回収時の退場演出(0..1)。完了で除去+破棄する
   exitT?: number;
   exitBaseScale?: number;
+  // 回収した瞬間の浮遊のずれ(baseYからの差)。退場の入りでYが跳ばないよう保持する
+  exitBobY?: number;
 }
 /**
  * イベント調べ物の退場包絡 (2026/12/16 追加・モーション点検ループ32)。
@@ -3045,6 +3047,20 @@ interface LateStageInteractable {
 function lateStageExitEase01(p: number): number {
   const c = Math.max(0, Math.min(1, p));
   return c * c * (3 - 2 * c);
+}
+/**
+ * 104カプセル退場の高さ (2026/12/16 修正・モーション点検ループ49)。
+ * 浮遊の上下動(±0.15)の途中で回収すると、退場が baseY から始まるため
+ * 高さが最大0.15跳んでいた。回収時のずれを包絡で畳みながら浮き上がる
+ * (退場0.4秒・終端 baseY+0.7・報酬は不変)。
+ */
+function lateStageCapsuleExitY(baseY: number, bobY: number, p: number): number {
+  const e = lateStageExitEase01(p);
+  return baseY + bobY * (1 - e) + e * 0.7;
+}
+/** カプセル退場の回転速度(rad/秒)。待機0.7から二値で6へ跳んでいたのを寄せる */
+function lateStageCapsuleExitSpinRate(p: number): number {
+  return 0.7 + 5.3 * lateStageExitEase01(p);
 }
 let lateStageInteractables: LateStageInteractable[] = [];
 let lateStageInteractCooldownUntil = 0;
@@ -3076,8 +3092,9 @@ function updateLateStageInteractables(dt: number): void {
       const exitEase = lateStageExitEase01(it.exitT);
       const sc = baseScale * Math.max(0.001, 1 - exitEase);
       if (it.mesh.scale) it.mesh.scale.set(sc, sc, sc);
-      it.mesh.position.y = it.baseY + exitEase * 0.7;
-      it.mesh.rotation.y += dt * 6;
+      it.mesh.position.y = lateStageCapsuleExitY(it.baseY,
+        typeof it.exitBobY === 'number' ? it.exitBobY : 0, it.exitT);
+      it.mesh.rotation.y += dt * lateStageCapsuleExitSpinRate(it.exitT);
       if (it.exitT >= 1) {
         if (it.mesh.parent) it.mesh.parent.remove(it.mesh);
         if (typeof disposeStageGeometry === 'function') disposeStageGeometry(it.mesh);
@@ -3358,6 +3375,9 @@ function collectStation104Capsule(cap: Station104Capsule): void {
     if (typeof cap.interact.baseY !== 'number' && cap.interact.mesh) {
       cap.interact.baseY = cap.interact.mesh.position.y;
     }
+    // ループ49: 浮遊のずれを控え、退場の入りで高さが跳ばないようにする
+    cap.interact.exitBobY = (cap.interact.mesh && typeof cap.interact.baseY === 'number')
+      ? cap.interact.mesh.position.y - cap.interact.baseY : 0;
   }
   run.collected++;
   coins += STATION104_CAPSULE_COINS;

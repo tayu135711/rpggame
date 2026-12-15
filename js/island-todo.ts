@@ -442,10 +442,11 @@ function claimTodoReward(id: string, tierId?: string): void {
   }
 
   if (typeof saveGame === 'function') saveGame(false);
-  renderTodoBook();
+  // loop49島: 受け取った段だけ印を付け、受取済表示の入りを寄せる
+  renderTodoBook(`${entry.id}:${tier.id}`);
 }
 
-function renderTodoBook(): void {
+function renderTodoBook(justClaimedKey?: string): void {
   if (!todoSummary || !todoList) return;
   const entries = todoEntries();
   const done = entries.filter(entry => entry.state === 'done').length;
@@ -471,7 +472,7 @@ function renderTodoBook(): void {
       } else {
         actionHtml = `<span class="todo-entry-action"><span class="todo-reward-badge">${tier.reward.label}</span></span>`;
       }
-      return `<div class="todo-tier-row${claimed ? ' claimed' : ''}${claimableTier ? ' claimable' : ''}">
+      return `<div class="todo-tier-row${claimed ? ' claimed' : ''}${claimableTier ? ' claimable' : ''}${justClaimedKey === `${entry.id}:${tier.id}` ? ' just-claimed' : ''}">
         <span class="todo-tier-label">${tier.achieved ? '✓' : '・'} ${tier.label}</span>
         ${actionHtml}
       </div>`;

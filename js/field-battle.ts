@@ -624,6 +624,16 @@ function fbClearPressed(): void {
 let fbStickPointerId: number | null = null;
 let fbLungeDir: { x: number; z: number } | null = null; // 突進発動イベントの向き(描画用)
 let fbHeroActionUntil = -1; // loop30: 主人公の攻撃/技/ダッシュの跳ね終わり(戦闘内秒)
+let fbHeroActionDur = 0.45; // loop49: 跳ねの長さ。包絡の分母は設定した長さとそろえる
+// loop49: 包絡の分母が必殺の0.45秒固定だったため、0.3秒の空振り/ダッシュ/
+// 被弾は開始瞬間に包絡0.866(跳ね0.139・腕-0.606rad)、0.4秒の技は0.342へ
+// 跳んでいた。設定した長さを控えて分母に使い、0から山を作る(長さ・判定は不変)。
+function fbStartHeroAction(durSec: number, extendOnly: boolean = false): void {
+  const until = (fbState ? fbState.time : 0) + durSec;
+  if (extendOnly && until <= fbHeroActionUntil) return;
+  fbHeroActionUntil = until;
+  fbHeroActionDur = durSec;
+}
 let fbWhaleHurtUntil = -1; // loop30: クジラ被弾の膨らみ終わり(戦闘内秒)
 /** loop30: アクション包絡(0→1→0の山)。判定・数値には使わない見た目専用。 */
 function fieldBattleActionEnvelope(remainSec: number, totalSec: number): number {
@@ -761,6 +771,11 @@ function fbBuildScene(): void {
   fbTelegraphKind = '';
   fbLungeDir = null;
   fbTailSwingUntil = -1;
+  // loop49: 主人公の跳ね・クジラ被弾の終わり時刻だけ開始時に戻しておらず、
+  // 前回戦闘の戦闘内時刻が残っていた。再戦で時刻がその付近に来ると
+  // 何もしていないのに跳ね/膨らみが再生されていた(尾びれと同じく戻す)。
+  fbHeroActionUntil = -1;
+  fbWhaleHurtUntil = -1;
 }
 
 function fbTelegraphGeometry(t: FieldBattleTelegraph): any {
@@ -1074,23 +1089,23 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
         break;
       case 'ultFx':
         fbShowMessage('ひっさつ！', 1400);
-        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.45;
+        fbStartHeroAction(0.45);
         break;
       // loop30: attackMiss/skillFx/dash/staggerEnd/bossHurt はイベントが
       // 発生しても表示側で捨てられ、空振り・技・回避・怯み終わり・被弾が無反応だった。
       case 'attackMiss':
         fbShowMessage('とどかなかった！ 弱点に近づいて攻撃！', 900);
-        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.3;
+        fbStartHeroAction(0.3);
         break;
       case 'skillFx':
-        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.4;
+        fbStartHeroAction(0.4);
         break;
       case 'dash':
-        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.3;
+        fbStartHeroAction(0.3);
         break;
       case 'bossHurt':
         fbWhaleHurtUntil = (fbState ? fbState.time : 0) + 0.3;
-        fbHeroActionUntil = Math.max(fbHeroActionUntil, (fbState ? fbState.time : 0) + 0.3);
+        fbStartHeroAction(0.3, true); // 既存の跳ねが長ければそちらを保つ(従来のmaxと同じ)
         break;
       case 'staggerEnd':
         fbShowMessage('でかクジラが 立ち直った！', 1200);
@@ -1137,7 +1152,7 @@ function fbSyncMeshes(now: number): void {
     const walkBob = Math.abs(Math.sin(fbHeroWalk.phase)) * 0.09 * fbHeroWalk.amp;
     // loop30: 攻撃・技・必殺・ダッシュの跳ね(手足の無い形態でも破綻しない全体の動き)
     const heroActionEnv = fbState.phase === 'fight'
-      ? fieldBattleActionEnvelope(fbHeroActionUntil - fbState.time, 0.45) : 0;
+      ? fieldBattleActionEnvelope(fbHeroActionUntil - fbState.time, fbHeroActionDur) : 0;
     fbHeroMesh.position.set(h.x, idleBob + walkBob + heroActionEnv * 0.16, h.z);
     fbHeroMesh.rotation.z = Math.sin(fbHeroWalk.phase) * 0.05 * fbHeroWalk.amp;
     const targetRotY = Math.atan2(h.faceX, h.faceZ);

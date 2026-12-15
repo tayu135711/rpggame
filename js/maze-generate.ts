@@ -11800,6 +11800,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
   // 2026/12/13追加: 裏ボス飴の大龍はフィールドでも戦闘と同じ巨大さで立たせる
+  // 2026/12/15 修正(実機感想): 戦闘側の縮小(高さ5.0→3.4)に合わせ、
+  // フィールドも高さ4.6→4.0・幅6.2→5.2へ。通常ボス(3.6)よりは大きい。
   const isFieldDragonBoss = !!baseType && baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
@@ -11807,8 +11809,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   const fieldGiantMaxSpan = typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number'
     ? window.ONIGIRI_LORD_GIANT_SPAN
     : 7.6;
-  const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.6 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
-  const effectiveFieldMaxSpan = isFieldDragonBoss ? 6.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
+  const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.0 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
+  const effectiveFieldMaxSpan = isFieldDragonBoss ? 5.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
   const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);

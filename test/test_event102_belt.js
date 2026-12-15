@@ -232,6 +232,19 @@ ev(`JSON.stringify({ n: warehouse102CargoList.length, s: warehouse102Rush.state}
 check('ガイドは1行でベルを案内する',
 (document.getElementById('stage-guide-hint')?.textContent || '').includes('ベル'),
 document.getElementById('stage-guide-hint')?.textContent);
+check('入場ガイドで3分の仕分けと調べ方が分かる',
+(document.getElementById('stage-guide-hint')?.textContent || '').includes('3分間')
+&& (document.getElementById('stage-guide-hint')?.textContent || '').includes('荷物に近づいて調べ'),
+document.getElementById('stage-guide-hint')?.textContent);
+{
+const islandStageSrc = fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8');
+check('イベント選択の1行説明でやることが分かる',
+islandStageSrc.includes("desc: '3分間、流れる荷物を仕分けてから大佐を倒そう'")
+&& islandStageSrc.includes('入口のベルを鳴らすと、3分間のたな卸しラッシュが始まる'));
+check('同系統の103・104も1行説明が実態に合う',
+islandStageSrc.includes("desc: '屋台ラッシュで客の注文に応えてから元帥を倒そう'")
+&& islandStageSrc.includes("desc: '星くずカプセルを集めて管制室を開け、番人を倒そう'"));
+}
 check('ラッシュ前は事務室の扉が開かない', ev(`warehouse102GateBlocked()`) === true);
 ev(`window.__dialogues = [];`);
 {
@@ -255,6 +268,18 @@ check('最初の荷物が流れてきた', ev(`warehouse102CargoList.filter(c =>
 ev(`String(warehouse102CargoList.length)`));
 check('ガイドに残り時間とスコアが出る',
 (document.getElementById('stage-guide-hint')?.textContent || '').includes('たな卸しラッシュ！'),
+document.getElementById('stage-guide-hint')?.textContent);
+check('開始会話で制限時間・調べ方・たまりすぎ・終了後が分かる',
+ev(`window.__dialogues.flat().some(l => String(l.text || '').includes('制限時間は3分'))`)
+&& ev(`window.__dialogues.flat().some(l => String(l.text || '').includes('荷物に近づいて調べよう'))`)
+&& ev(`window.__dialogues.flat().some(l => String(l.text || '').includes('たまりすぎると'))`)
+&& ev(`window.__dialogues.flat().some(l => String(l.text || '').includes('事務室の扉が開く'))`),
+ev(`JSON.stringify(window.__dialogues.flat().map(l => l.text))`));
+check('開始直後のトーストで最初の行動が分かる',
+ev(`window.__toasts.some(m => m.includes('荷物に近づいて調べよう'))`),
+ev(`JSON.stringify(window.__toasts)`));
+check('ラッシュ中ガイドに次の行動が出る',
+(document.getElementById('stage-guide-hint')?.textContent || '').includes('荷物に近づいて調べよう'),
 document.getElementById('stage-guide-hint')?.textContent);
 check('ラッシュ中も事務室の扉は開かない', ev(`warehouse102GateBlocked()`) === true);
 ev(`window.__dialogues = [];`);
@@ -366,6 +391,19 @@ ev(`JSON.stringify({ p: warehouse102Rush.spoiledPassed, s: warehouse102Rush.scor
 check('出荷されてもレーンの荷物は上限(6こ)のまま',
 ev(`warehouse102CargoList.filter(c =>!c.opened).length`) === 6,
 ev(`String(warehouse102CargoList.filter(c =>!c.opened).length)`));
+}
+
+console.log('\n[途中の残り時間案内]');
+{
+ev(`window.__toasts = []; warehouse102Rush.timeLeft = 61; updateWarehouse102Belts(2.0);`);
+check('のこり1分で案内が出る', ev(`window.__toasts.some(m => m.includes('のこり1分'))`),
+ev(`JSON.stringify(window.__toasts)`));
+ev(`window.__toasts = []; warehouse102Rush.timeLeft = 31; updateWarehouse102Belts(2.0);`);
+check('のこり30秒で案内が出る', ev(`window.__toasts.some(m => m.includes('のこり30秒'))`),
+ev(`JSON.stringify(window.__toasts)`));
+ev(`window.__toasts = []; updateWarehouse102Belts(1.0);`);
+check('残り時間案内は繰り返さない', ev(`window.__toasts.every(m => !m.includes('のこり30秒'))`),
+ev(`JSON.stringify(window.__toasts)`));
 }
 
 console.log('\n[時間切れで終了]');

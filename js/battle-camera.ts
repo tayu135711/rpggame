@@ -1431,7 +1431,17 @@ function cineCut(kind: string, opts: any = {}): void {
         // 実時間85ms固定で2倍速では相対的に倍長く残っていた
         const cineImpactScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
           ? window.battleTimeScale : 1;
-        setTimeout(() => canvasEl.classList.remove('cine-impact'), 85 / cineImpactScale);
+        // loop35: 色反転の削除だけ実時間で、縦持ちゲート裏で外れていた
+        // (crit-punchはCSS停止で残るのに反転だけ消える)。保留+世代で
+        // 次の着弾の反転を古い削除が消さないようにする。
+        const cineSeq = String(Number(canvasEl.dataset.cineImpactSeq || 0) + 1);
+        canvasEl.dataset.cineImpactSeq = cineSeq;
+        const cineHeld = (window as any).portraitHeldTimeout;
+        const removeCineImpact = () => {
+          if (canvasEl.dataset.cineImpactSeq === cineSeq) canvasEl.classList.remove('cine-impact');
+        };
+        if (typeof cineHeld === 'function') cineHeld(removeCineImpact, 85 / cineImpactScale);
+        else setTimeout(removeCineImpact, 85 / cineImpactScale);
         // loop32: カットイン着弾のcrit-punchも会心側のinline duration任せで、
         // 速度変更後は古い長さのままだった。ここでも倍速に合わせる
         canvasEl.style.animationDuration = `${320 / cineImpactScale}ms`;

@@ -3016,7 +3016,12 @@ function showDamagePopup(
   const popupAnimMs = (killingBlow ? 2300 : 1100) / popupTimeScale;
   el.style.animationDuration = crit ? `${popupAnimMs}ms, ${250 / popupTimeScale}ms` : `${popupAnimMs}ms`;
   damagePopupContainer.appendChild(el);
-  setTimeout(() => el.remove(), (killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS) / popupTimeScale);
+  // loop34: CSSアニメは縦持ちで停止する(loop30)のに削除タイマーだけ実時間で、
+  // ゲート裏で要素ごと消え、横に戻しても数字の続きが見えなかった(勝利粒子と同じ保留)。
+  const popupHeld = (window as any).portraitHeldTimeout;
+  const popupHoldMs = (killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS) / popupTimeScale;
+  if (typeof popupHeld === 'function') popupHeld(() => el.remove(), popupHoldMs);
+  else setTimeout(() => el.remove(), popupHoldMs);
 
   // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
@@ -3208,7 +3213,12 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
     skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
     if (battleOverlayEl) battleOverlayEl.classList.remove('cutin-showing');
   };
-  if (typeof window.setBattleTimeout === 'function') window.setBattleTimeout(hideCutin, cutinDurMs + 60);
+  // loop34: CSSは縦持ちで停止する(loop30)のに消去タイマーだけ実時間で、
+  // ゲート裏でクラスが外れ、横に戻してもカットインの続きが見えなかった。
+  // 世代(cutinSeq)で古い消去を弾くため、戦闘をまたいでも次の表示を消さない。
+  const cutinHeld = (window as any).portraitHeldTimeout;
+  if (typeof cutinHeld === 'function') cutinHeld(hideCutin, cutinDurMs + 60);
+  else if (typeof window.setBattleTimeout === 'function') window.setBattleTimeout(hideCutin, cutinDurMs + 60);
   else setTimeout(hideCutin, cutinDurMs + 60);
   // 2026/12/03 追加(dw): 画面フラッシュ＋軽い振動＋専用SE(既存の SFX.hitBig() を流用)。
   // 第2形態は少し強くする。どれも typeof ガード付き。

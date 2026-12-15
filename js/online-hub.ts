@@ -208,16 +208,20 @@ const url = typeof value === 'string' ? value : '';
 return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(url) ? url : '';
 }
 
+function onlineAnnouncementImg(imageUrl: string): HTMLImageElement {
+const img = document.createElement('img');
+img.className = 'announce-image';
+img.src = imageUrl;
+img.alt = '';
+return img;
+}
+
 async function onlineLoadAnnouncementImage(id: string, card: HTMLElement, bodyEl: HTMLElement): Promise<void> {
 try {
 const result = await onlineApi('GET', `/api/v1/announcements/${encodeURIComponent(id)}/image`);
 const imageUrl = result.status === 200 && result.body ? onlineAnnouncementImageUrl(result.body.imageDataUrl) : '';
 if (!imageUrl || !card.isConnected) return;
-const img = document.createElement('img');
-img.className = 'announce-image';
-img.src = imageUrl;
-img.alt = '';
-card.insertBefore(img, bodyEl);
+card.insertBefore(onlineAnnouncementImg(imageUrl), bodyEl);
 } catch { /* 画像だけ取れなくても本文は出す */ }
 }
 
@@ -254,13 +258,7 @@ const dateText = onlineFormatDate(item.publishedAt);
 if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
 card.append(head);
 const imageUrl = onlineAnnouncementImageUrl(item.imageDataUrl);
-if (imageUrl) {
-const img = document.createElement('img');
-img.className = 'announce-image';
-img.src = imageUrl;
-img.alt = '';
-card.append(img);
-}
+if (imageUrl) card.append(onlineAnnouncementImg(imageUrl));
 const bodyEl = onlineFeatureEl2('p', 'announce-body', String(item.body || ''));
 card.append(bodyEl);
 if (!imageUrl && item.hasImage) void onlineLoadAnnouncementImage(id, card, bodyEl);

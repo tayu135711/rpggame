@@ -4387,14 +4387,15 @@ function coopUpdateInfoBar(): void {
   // ゲージの要素も毎回新規になり width の transition が効いていなかった。
   // 既存のゲージ要素を控えて作り直し後に差し戻し、幅だけ更新する。
   const prevShieldGauge = bar.querySelector('.coop-shield-gauge');
+  const infoNum = (v: any, min: number, max: number, fallback: number): number => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
   const state = s.displayState || s.state;
   if (!state) { bar.textContent = ''; return; }
   const def = coopBossDef(state.bossKey);
   const chips: string[] = [];
-  chips.push(`<span class="coop-info-chip">ターン ${Math.floor(coopClampNum(state.turn, 1, 9999, 1))}</span>`);
+  chips.push(`<span class="coop-info-chip">ターン ${Math.floor(infoNum(state.turn, 1, 9999, 1))}</span>`);
   if (def.gimmicks.includes('weakness')) {
     const weak = coopSafeWeakness(state);
-    chips.push(`<span class="coop-info-chip coop-weak-chip element-${weak}">弱点：${COOP_ELEMENT_NAMES[weak]}（あと${Math.floor(coopClampNum(state.weaknessTurnsLeft, 0, 99, 0))}ターン）</span>`);
+    chips.push(`<span class="coop-info-chip coop-weak-chip element-${weak}">弱点：${COOP_ELEMENT_NAMES[weak]}（あと${Math.floor(infoNum(state.weaknessTurnsLeft, 0, 99, 0))}ターン）</span>`);
   } else {
     chips.push(`<span class="coop-info-chip element-${def.element}">属性：${COOP_ELEMENT_NAMES[def.element] || def.element}</span>`);
   }
@@ -4403,7 +4404,7 @@ function coopUpdateInfoBar(): void {
     const pct = Math.max(0, Math.min(100, Math.round((state.shield / state.shieldMax) * 100)));
     shieldPct = pct;
     // 2026/12/10 修正(協力16体): シールドは残量/最大を明示し、一目で読める形にする(数値自体は不変)
-    chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${Math.round(coopClampNum(state.shield, 0, 1000000000, 0))}/${Math.round(coopClampNum(state.shieldMax, 0, 1000000000, 0))}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
+    chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${Math.round(infoNum(state.shield, 0, 1000000000, 0))}/${Math.round(infoNum(state.shieldMax, 0, 1000000000, 0))}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
   }
   if (state.chargeTurns === 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.bigAttackName || '大技'}が来る！</span>`);
   else if (state.chargeTurns > 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.chargeStartText || '力をためている……'}</span>`);

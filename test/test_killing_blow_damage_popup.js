@@ -152,14 +152,14 @@ check('総攻撃の倍率は1.0(ALL_OUT_DAMAGE_MULT=1.0)', /const ALL_OUT_DAMAGE
 /* ---------- 4. 横展開: 各攻撃経路のとどめ判定 ---------- */
 console.log('\n[4. 横展開: 各攻撃経路のとどめ判定]');
 const sites = [
-  ['通常総攻撃', commands, "window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit, null, false, '', '', target.hp <= 0)"],
-  ['とくぎ(多段ヒット含む)', commands, "window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit, null, false, '', '', target.hp <= 0)"],
+  ['通常総攻撃', commands, "window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit, tMesh, false, '', '', target.hp <= 0)"],
+  ['とくぎ(多段ヒット含む)', commands, "window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit, tMesh, !!skill.aoe, '', skill.aoe ? target.type.name : '', target.hp <= 0)"],
   ['味方必殺技', commands, "window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name, target.hp <= 0)"],
-  ['必殺技の追撃', commands, "window.showDamagePopup(followDmg, false, false, 'enemy', false, null, false, '', '', target.hp <= 0)"],
+  ['必殺技の追撃', commands, "window.showDamagePopup(followDmg, false, false, 'enemy', false, tMesh2, false, '', '', target.hp <= 0)"],
   ['通常攻撃', commands, "window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit, targetMesh, false, affinity > 1.0 ? 'weak' : '', '', e.hp <= 0)"],
-  ['王冠の追撃', commands, "window.showDamagePopup(followDmg, false, false, 'enemy', followCrit, null, false, '', '', e.hp <= 0)"],
+  ['王冠の追撃', commands, "window.showDamagePopup(followDmg, false, false, 'enemy', followCrit, targetMesh, false, '', '', e.hp <= 0)"],
   ['こんらん味方の攻撃', commands, "window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name, victim.hp <= 0)"],
-  ['魔法のフォーク', commands, "window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit, null, false, '', '', e.hp <= 0)"],
+  ['魔法のフォーク', commands, "window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit, targetMesh, false, '', '', e.hp <= 0)"],
   ['敵の攻撃(共通処理)', ui, "window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0)"],
   ['敵のこんらん攻撃', ui, "window.showDamagePopup(confusedDmg, false, false, 'enemy', false, null, false, '', '', victim.hp - confusedDmg <= 0)"],
   ['敵の通常攻撃・とくぎ', ui, "window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel, false, '', '', target.hp <= 0)"],

@@ -1814,11 +1814,15 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   // 2026/12/08 変更(音): 「ヒッヒッヒ、死ぬがよい！」は菌王専用に移したので、船長の登場は声なし
   allies.forEach(ally => { ally.visible = false; });
   mesh.visible = true;
-  mesh.scale.setScalar(baseScale * profile.startScale);
-  mesh.position.set(startX, startY, startZ);
+  // 2026/12/15 修正(残り点検): 小さくした状態でカメラを決めると、登場終了時に
+  // 大きくなった龍の頭頂が画面外になった。等倍・定位置で測ってから縮める。
+  mesh.scale.setScalar(baseScale);
+  mesh.position.set(baseX, baseY, baseZ);
   if (typeof window.beginBattleCameraCinematic === 'function') {
     window.beginBattleCameraCinematic(mesh, profile.cameraDistance, profile.cameraHeight);
   }
+  mesh.scale.setScalar(baseScale * profile.startScale);
+  mesh.position.set(startX, startY, startZ);
 
   const start = performance.now();
   let impactTriggered = false;

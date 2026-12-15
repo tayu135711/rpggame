@@ -2039,7 +2039,7 @@ test('主人公の装備を付け外しすると、頭・服・足のどれで�
   const guard = /fighter\.isTrainer && typeof window\.refreshPlayerFieldModel === 'function'/g;
   assert.strictEqual((src.match(guard) || []).length, 2, 'equipItem と unequipItem の両方で主人公の見た目を作り直す');
   assert.strictEqual((src.match(/else if \(typeof refreshFieldFollowerModel === 'function'\) refreshFieldFollowerModel\(fighter\);/g) || []).length, 2, 'equipItem と unequipItem の両方で仲間の見た目も作り直す');
-  assert.match(src, /if \(part === '頭' \|\| part === '服' \|\| part === '足'\) fighter\._iconUrl = null;\n\s+\/\/ 2026\/08\/06/, '足を装備した時もアイコンを作り直す');
+  assert.match(src, /if \(part === '頭' \|\| part === '服' \|\| part === '足'\) \{ fighter\._iconUrl = null; fighter\._portraitUrl = null; \}.*\n\s+\/\/ 2026\/08\/06/, '足を装備した時もアイコンと大きな編成画像を作り直す');
 });
 
 test('主人公を作り直す時は、最初の組み立てと同じ順(輪郭などの仕上げ → 装備)で再構築する(作り直すと輪郭が消えていた不具合)', () => {

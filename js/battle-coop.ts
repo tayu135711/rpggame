@@ -354,11 +354,14 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
 function computeCoopCamera(c: CoopCtx, t: number): CoopCameraPose {
   const P = COOP_PHASE;
   const pb = c.pullback;
+  // 2026/12/15 修正(残り点検): 巨大対象では引くだけで注視高さが固定のため
+  // 龍・おにぎりロードの頭頂が切れていた。引き量に応じて注視点も上げる。
+  const lookLift = Math.min(0.6, pb * 0.3);
   const orbit = (theta: number, r: number, y: number, ly: number, lzOffset: number = 0): CoopCameraPose => ({
     px: c.cx + (r + pb) * Math.sin(theta),
     py: y + pb * 0.5,
     pz: c.cz + (r + pb) * Math.cos(theta),
-    lx: c.cx, ly, lz: c.cz + lzOffset,
+    lx: c.cx, ly: ly + lookLift, lz: c.cz + lzOffset,
   });
   const SWING = 0.75; // 横へ回り込む最大の角度(約43°)
 

@@ -1801,22 +1801,30 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
     });
   }
   el.style.top = `${Math.round(Math.max(84, window.innerHeight * 0.18, hudBottom + 14))}px`;
+  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay
+    & { timer?: () => void; hideTimer?: () => void };
+  // ループ30: 消え側の片付け(320ms)やクリックで消した後の本タイマーが
+  // 残っていると、その間に再表示したカードを古い予約が二値で消していた。
+  // 再表示・消去のたびに両方の予約を取り消してから張り直す(長さは不変)
+  if (withTimer.timer) { withTimer.timer(); withTimer.timer = undefined; }
+  if (withTimer.hideTimer) { withTimer.hideTimer(); withTimer.hideTimer = undefined; }
   el.classList.remove('hide');
   el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
   const hideOverlay = () => {
     if (!el) return;
+    if (withTimer.timer) { withTimer.timer(); withTimer.timer = undefined; }
+    if (withTimer.hideTimer) withTimer.hideTimer();
     el.classList.add('hide');
-    scheduleNoticeHide(() => {
+    withTimer.hideTimer = scheduleNoticeHide(() => {
+      withTimer.hideTimer = undefined;
       el?.classList.remove('show', 'hide');
     }, 320);
   };
   el.onclick = () => {
     hideOverlay();
   };
-  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: () => void };
-  if (withTimer.timer) withTimer.timer();
   withTimer.timer = scheduleNoticeHide(hideOverlay, 3500);
 }
 window.showStatChangeOverlay = showStatChangeOverlay;
@@ -1829,8 +1837,10 @@ window.showStatChangeOverlay = showStatChangeOverlay;
  * (消し方はクラスを外すだけで副作用はない。タイマーも止める)。
  */
 function hideStatChangeOverlay(): void {
-  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: () => void };
-  if (withTimer.timer) withTimer.timer();
+  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay
+    & { timer?: () => void; hideTimer?: () => void };
+  if (withTimer.timer) { withTimer.timer(); withTimer.timer = undefined; }
+  if (withTimer.hideTimer) { withTimer.hideTimer(); withTimer.hideTimer = undefined; }
   const el = document.getElementById('stat-change-overlay');
   if (el) el.classList.remove('show', 'hide');
 }

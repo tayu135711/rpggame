@@ -5036,7 +5036,9 @@ body.dialogue-active #fishing-talk-hint,          /* 2026/11/09 追加: 釣り�
 body.dialogue-active #takeo-talk-hint,            /* 2026/11/09 追加: タケオヒントも同様 */
 body.dialogue-active #mukimuki-talk-hint,         /* 2026/12/03 追加: ムキムキマンのヒントも同様 */
 body.dialogue-active #island-discovery-hint,      /* 2026/11/09 追加: 発見ヒントも同様 */
-body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊ヒントも同様 */
+body.dialogue-active #corridor-talk-hint,        /* 2026/11/09 追加: 回廊ヒントも同様 */
+body.dialogue-active #decoration-talk-hint,      /* ループ30: 列挙漏れ。会話中も残っていた */
+body.dialogue-active #dexstand-talk-hint {       /* ループ30: 列挙漏れ。会話中も残っていた */
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.2s ease;
@@ -5410,7 +5412,10 @@ body.boss-dialogue-staging #stage-guide-hint {
 .cooking-recipe.has-dish-img { flex-direction: row; align-items: center; gap: 10px; }
 .cooking-bento.has-dish-img { display: flex; flex-direction: row; align-items: center; gap: 10px; }
 .cooking-recipe-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; text-align: left; }
-#cooking-result-img { position: relative; z-index: 3; width: 118px; height: 118px; margin: 8px auto 0; object-fit: cover; border: 3px solid var(--white); border-radius: 16px; box-shadow: 0 6px 16px rgba(90,50,20,.28); }
+/* ループ30: cooking-result-pop は to だけのキーフレームで、開始姿勢は
+   要素の素の姿勢になる。結果テキストと同じ開始姿勢を素に置かないと、
+   画像だけ不透明・等倍で二値出現していた(0.45秒・終端は不変) */
+#cooking-result-img { position: relative; z-index: 3; width: 118px; height: 118px; margin: 8px auto 0; object-fit: cover; border: 3px solid var(--white); border-radius: 16px; box-shadow: 0 6px 16px rgba(90,50,20,.28); opacity: 0; transform: translateY(7px) scale(.9); }
 #cooking-animation.complete #cooking-result-img { animation: cooking-result-pop .45s cubic-bezier(.2,.9,.3,1.3) both; }
 #cooking-burst { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%,-50%) scale(.1); opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c-amber-200b) 0deg 5deg, transparent 5deg 16deg); pointer-events: none; }
 #cooking-burst.show { animation: cooking-burst .55s ease-out forwards; }
@@ -12861,6 +12866,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay, .modal-box { animation: none; }
+  /* ループ30: animation が !important の会話・確認・釣りリングは上の
+     .modal-box 指定(特異度でも重要度でも負ける)では止まらなかった */
+  #dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,
+  #generic-confirm-panel, #eat-confirm-panel, #diamond-confirm-panel,
+  #fishing-start-confirm-panel { animation: none !important; }
+  /* ループ30: 釣り成果のポップはID指定で .modal-box の停止に勝っていた。
+     素の姿勢が scale(.85)/opacity:0 のため、止めるだけでは見えなくなる */
+  #fish-catch-modal.fish-catch-pop #fish-catch-box {
+    animation: none; opacity: 1; transform: none;
+  }
+  /* ループ30: 料理の入り・材料落下・吹き出し・バースト・結果ポップも
+     reduced-motion で動いたままだった。終端の姿勢で静止させる */
+  #cooking-animation.show, #cooking-speech, #cooking-burst.show,
+  #cooking-animation.show #cooking-ingredient-a,
+  #cooking-animation.show #cooking-ingredient-b,
+  #cooking-animation.show #cooking-ingredient-c { animation: none; }
+  #cooking-animation.complete #cooking-result,
+  #cooking-animation.complete #cooking-result-img {
+    animation: none; opacity: 1; transform: none;
+  }
   #scene-transition-screen.is-active { animation: none; }
   .scene-walker, .scene-transition-sun { animation: none; }
   .scene-transition-bar { animation: none; }
@@ -14179,7 +14204,18 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #generic-confirm-panel,
   body.portrait-orientation-blocked #eat-confirm-panel,
   body.portrait-orientation-blocked #diamond-confirm-panel,
-  body.portrait-orientation-blocked #fishing-start-confirm-panel {
+  body.portrait-orientation-blocked #fishing-start-confirm-panel,
+  /* 2026/12/16 追加(モーション点検ループ30): 釣りリングは animation が
+     !important のID指定で、.modal-box の paused(特異度負け)が効かず
+     ゲート裏でポップが終わっていた。ロード画面の中身の浮かび上がり
+     (0.5秒+遅延0.36秒)・タイトルの浮かび上がり・上陸/船体バッジの
+     入りも同じくゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #fishing-ring-box,
+  body.portrait-orientation-blocked #scene-transition-screen.is-active .scene-transition-content > *,
+  body.portrait-orientation-blocked #title-logo-wrap,
+  body.portrait-orientation-blocked #title-menu,
+  body.portrait-orientation-blocked #btn-sail-action,
+  body.portrait-orientation-blocked #sailing-hull-label {
     animation-play-state: paused !important;
   }
   #orientation-hint {

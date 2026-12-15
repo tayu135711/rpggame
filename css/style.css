@@ -14319,7 +14319,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx.finisher::before,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
-  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback {
+  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
+  /* loop35島: 引き上げ補助の案内(入り0.3秒)と水しぶきのポップ(0.5秒)も
+     一回限り演出で、縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .sail-salvage-assist,
+  body.portrait-orientation-blocked .salvage-splash.is-on,
+  /* loop35島: エンディングのスタッフロール(60秒・animationendで閉じる
+     ボタン表示)も縦持ちゲート裏で流れ切っていた。横復帰で続きから流す */
+  body.portrait-orientation-blocked #ending-overlay .ending-scroll {
     animation-play-state: paused !important;
   }
   #orientation-hint {
@@ -17348,6 +17355,30 @@ body.field-ui-blocked #hud {
 @media (prefers-reduced-motion: reduce) {
   #stage-guide-hint, #boss-rush-indicator,
   #opening-sea-overlay.active, #evolution-light-aura.active {
+    animation: none;
+  }
+}
+/* loop35島: reduced-motion漏れの横展開。
+   船体/上陸バッジの入り・引き上げ補助の案内と水しぶき・ステージ場面
+   プレビューの明転・クリア祝いのタイトル/帯/スキップ案内点滅・
+   鮮度の警告/腐敗脈動(無限)と編成チェックのポップが動いたままだった。
+   いずれも素の姿勢が不透明・等倍で見える形のため止めるだけでよい。
+   タイトルメニューの浮かび上がりはID2つ+クラスの指定で、既存の
+   #title-menu 停止(特異度負け)に勝っていたため同特異度で止める。
+   起動画面スキップ後の食べ物の上下動(無限)もID+クラス2つの指定で
+   .boot-food 停止に勝っていたため同特異度・後勝ちで止める(演出長は不変) */
+@media (prefers-reduced-motion: reduce) {
+  #sailing-hull-label, #btn-sail-action,
+  .sail-salvage-assist, .salvage-splash.is-on,
+  #stage-detail-scene-preview.has-image,
+  #stage-clear-celebration-title, #stage-clear-celebration-stage,
+  .scc-skip-hint,
+  .denpa-slot.freshness-spoiled, .denpa-slot-freshness.warn,
+  .denpa-slot-freshness.spoiled, .denpa-freshness-pill.warn,
+  .denpa-freshness-pill.spoiled, .denpa-tray-slot.freshness-spoiled,
+  .denpa-slot-check,
+  #title-screen.title-menu-open #title-menu,
+  #boot-loading-screen.boot-splash-skip .boot-food {
     animation: none;
   }
 }

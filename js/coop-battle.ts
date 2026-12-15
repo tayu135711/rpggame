@@ -348,8 +348,8 @@ function coopTelegraph(state: CoopBattleState): string {
   const parts: string[] = [];
   if (state.chargeTurns === 0) parts.push(`${def.bigAttackName || '大技'}が来る！ ぼうぎょで受け止めよう`);
   else if (state.chargeTurns > 0) parts.push(def.chargeStartText || '力をためている……');
-  if (def.gimmicks.includes('weakness')) parts.push(`弱点：${COOP_ELEMENT_NAMES[state.weakness] || state.weakness}（あと${state.weaknessTurnsLeft}ターン）`);
-  if (state.shield > 0) parts.push(`${def.shieldName || 'シールド'} ${state.shield}（弱点属性 ${COOP_ELEMENT_NAMES[state.weakness] || state.weakness} で割ろう）`);
+  if (def.gimmicks.includes('weakness')) parts.push(`弱点：${COOP_ELEMENT_NAMES[COOP_ELEMENTS.includes(state.weakness) ? state.weakness : 'fire']}（あと${Math.floor(coopClampNum(state.weaknessTurnsLeft, 0, 99, 0))}ターン）`);
+  if (state.shield > 0) parts.push(`${def.shieldName || 'シールド'} ${Math.round(coopClampNum(state.shield, 0, 1000000000, 0))}（弱点属性 ${COOP_ELEMENT_NAMES[COOP_ELEMENTS.includes(state.weakness) ? state.weakness : 'fire']} で割ろう）`);
   if (state.minions.length > 0) parts.push(`${def.minionName || 'しもべ'}がいる間、ボスは回復してダメージも通りにくい。${def.minionName || 'しもべ'}を先に倒そう`);
   if (state.focusIdx >= 0 && state.fighters[state.focusIdx]
     && state.fighters[state.focusIdx]!.hp > 0 && !state.fighters[state.focusIdx]!.retired) {
@@ -1642,6 +1642,150 @@ function coopSanitizeReadyFighters(rawList: any, owner: string, format: string):
  * H-4: ホストから届いた start の state を検証する。形が壊れていれば null。
  * fighters は部屋のメンバー所有のものだけを人数上限で切り捨てて正規化する。
  */
+// 2026/12/16 修正(点検候補1): ホスト発の権威stateは味方・ボット以外が
+// 素通しで、弱点属性などが情報バーの innerHTML へ未エスケープで入っていた。
+// 悪意あるホストの細工した状態でゲスト側にHTML注入が成立し得るため、
+// start / turn_start / turn_result のすべてで同じ検証を通す。
+function coopSafeWeakness(state: CoopBattleState): string {
+  return COOP_ELEMENTS.includes(state.weakness) ? state.weakness : 'fire';
+}
+
+function coopSanitizeAuthorityState(rawState: any, current?: CoopBattleState | null): CoopBattleState | null {
+  if (!rawState || typeof rawState !== 'object' || !Array.isArray(rawState.fighters)) return null;
+  if (typeof rawState.turn !== 'number' || !Number.isFinite(rawState.turn)) return null;
+  if (typeof rawState.bossKey !== 'string' || !rawState.bossKey) return null;
+  let state: CoopBattleState;
+  try { state = coopCloneState(rawState as CoopBattleState); } catch (err) { return null; }
+  const def = coopBossDef(state.bossKey);
+  state.turn = Math.floor(coopClampNum(state.turn, 1, 9999, 1));
+  state.bossName = (typeof state.bossName === 'string' && state.bossName) ? state.bossName.slice(0, 64) : def.name;
+  state.bossMaxHp = Math.round(coopClampNum(state.bossMaxHp, 1, 1000000000, def.hp));
+  state.bossHp = Math.round(coopClampNum(state.bossHp, 0, state.bossMaxHp, state.bossMaxHp));
+  state.bossAtk = Math.round(coopClampNum(state.bossAtk, 0, 1000000, def.atk));
+  state.bossSpeed = coopClampNum(state.bossSpeed, 1, 1000, def.speed);
+  state.shieldMax = Math.round(coopClampNum(state.shieldMax, 0, 1000000000, 0));
+  state.shield = Math.round(coopClampNum(state.shield, 0, Math.max(state.shieldMax, 0), 0));
+  state.shieldRegenTurns = Math.floor(coopClampNum(state.shieldRegenTurns, -1, 99, -1));
+  state.shieldRegenCount = Math.floor(coopClampNum(state.shieldRegenCount, 0, 99, 0));
+  state.weakness = COOP_ELEMENTS.includes(state.weakness) ? state.weakness : (COOP_ELEMENTS.includes(def.element) ? def.element : 'fire');
+  state.weaknessTurnsLeft = Math.floor(coopClampNum(state.weaknessTurnsLeft, 0, 99, 3));
+  state.chargeTurns = Math.floor(coopClampNum(state.chargeTurns, -99, 99, -1));
+  state.phase2 = !!state.phase2;
+  state.focusIdx = Math.floor(coopClampNum(state.focusIdx, -1, 15, -1));
+  state.focusTurnsLeft = Math.floor(coopClampNum(state.focusTurnsLeft, 0, 99, 0));
+  state.finished = !!state.finished;
+  state.victory = !!state.victory;
+  const mult = (v: any) => coopClampNum(v, 0, 10, 1);
+  const turns = (v: any) => Math.floor(coopClampNum(v, 0, 99, 0));
+  state.bossAtkDebuffMult = mult(state.bossAtkDebuffMult);
+  state.bossAtkDebuffTurns = turns(state.bossAtkDebuffTurns);
+  state.bossDefDebuffMult = mult(state.bossDefDebuffMult);
+  state.bossDefDebuffTurns = turns(state.bossDefDebuffTurns);
+  state.bossSpdMult = mult(state.bossSpdMult);
+  state.bossSpdTurns = turns(state.bossSpdTurns);
+  state.bossDotTurns = turns(state.bossDotTurns);
+  state.bossDotPct = coopClampNum(state.bossDotPct, 0, 100, 0);
+  state.bossDotLabel = (typeof state.bossDotLabel === 'string') ? state.bossDotLabel.slice(0, 32) : undefined;
+  state.bossConfuseTurns = turns(state.bossConfuseTurns);
+  state.minions = (Array.isArray(state.minions) ? state.minions : []).slice(0, 16).map((m: any) => {
+    const src = (m && typeof m === 'object') ? m : {};
+    const maxHp = Math.round(coopClampNum(src.maxHp, 1, 1000000000, 1));
+    return {
+      hp: Math.round(coopClampNum(src.hp, 0, maxHp, maxHp)),
+      maxHp,
+      atk: Math.round(coopClampNum(src.atk, 0, 1000000, 0)),
+      dotTurns: turns(src.dotTurns),
+      dotPct: coopClampNum(src.dotPct, 0, 100, 0),
+      dotLabel: (typeof src.dotLabel === 'string') ? src.dotLabel.slice(0, 32) : undefined,
+      atkDebuffMult: mult(src.atkDebuffMult),
+      atkDebuffTurns: turns(src.atkDebuffTurns),
+      defDebuffMult: mult(src.defDebuffMult),
+      defDebuffTurns: turns(src.defDebuffTurns),
+      spdDebuffMult: mult(src.spdDebuffMult),
+      spdDebuffTurns: turns(src.spdDebuffTurns),
+      boundTurns: turns(src.boundTurns),
+      confuseTurns: turns(src.confuseTurns),
+    };
+  });
+  state.retiredOwners = (Array.isArray(state.retiredOwners) ? state.retiredOwners : [])
+    .filter((o: any) => typeof o === 'string').map((o: string) => o.slice(0, 64)).slice(0, 16);
+  // 味方の動的状態も丸める。owner/isBot は現在の状態があればそちらに固定し、
+  // ターン途中で持ち主をすり替えられないようにする。
+  state.fighters = state.fighters.slice(0, 16).map((f: any, i: number) => {
+    const src = (f && typeof f === 'object') ? f : {};
+    const cur = current && Array.isArray(current.fighters) ? current.fighters[i] : null;
+    const maxHp = Math.round(coopClampNum(src.maxHp, 1, 1000000, 1));
+    const maxMp = Math.round(coopClampNum(src.maxMp, 0, 100000, 0));
+    const out: any = { ...src };
+    out.owner = cur ? cur.owner : String(src.owner || '').slice(0, 64);
+    out.isBot = cur ? !!cur.isBot : String(out.owner).startsWith('bot:');
+    out.botName = (typeof src.botName === 'string') ? src.botName.slice(0, 64) : undefined;
+    out.name = String(src.name || src.typeName || 'なかま').slice(0, 64);
+    out.typeName = String(src.typeName || src.name || '').slice(0, 64);
+    out.element = COOP_ELEMENTS.includes(src.element) ? src.element : 'fire';
+    out.level = Math.floor(coopClampNum(src.level, 1, 300, 1));
+    out.maxHp = maxHp;
+    out.hp = Math.round(coopClampNum(src.hp, 0, maxHp, maxHp));
+    out.maxMp = maxMp;
+    out.mp = Math.round(coopClampNum(src.mp, 0, maxMp, maxMp));
+    out.atk = Math.round(coopClampNum(src.atk, 1, 100000, 5));
+    out.speed = coopClampNum(src.speed, 1, 200, 20);
+    out.spd = coopClampNum(src.spd, 1, 200, out.speed);
+    out.skill = src.skill ? coopSanitizeSkill(src.skill) : null;
+    out.chargingSkill = src.chargingSkill ? coopSanitizeSkill(src.chargingSkill) : null;
+    out.chargeTarget = (typeof src.chargeTarget === 'string') ? src.chargeTarget.slice(0, 32) : undefined;
+    out.guarding = !!src.guarding;
+    out.retired = !!src.retired;
+    out.bound = !!src.bound;
+    out.counterUsedThisTurn = !!src.counterUsedThisTurn;
+    for (const k of ['atkBuffTurns', 'defBuffTurns', 'tauntTurns', 'spdBuffTurns', 'critBuffTurns', 'counterStanceTurns', 'coverTurns', 'boundTurns']) {
+      out[k] = turns(src[k]);
+    }
+    for (const k of ['atkBuffMult', 'defBuffMult', 'spdBuffMult', 'counterMult', 'coverMult']) {
+      out[k] = mult(src[k]);
+    }
+    out.critBuffPct = coopClampNum(src.critBuffPct, 0, 100, 0);
+    return out as CoopFighterState;
+  });
+  return state;
+}
+
+// ホスト発イベントの検証。text は戦闘ログ(innerHTML)へそのまま渡るため、
+// ここで一度だけエスケープする。弱点・数値・参照も既知の範囲へ丸める。
+function coopSanitizeEvents(rawEvents: any): CoopEvent[] {
+  if (!Array.isArray(rawEvents)) return [];
+  const kinds = ['attack', 'skill', 'guard', 'heal', 'buff', 'debuff', 'boss', 'minion', 'info', 'down', 'revive'];
+  return rawEvents.slice(0, 200).filter((ev: any) => ev && typeof ev === 'object').map((ev: any) => {
+    const out: any = { ...ev };
+    out.kind = kinds.includes(ev.kind) ? ev.kind : 'info';
+    out.actor = String(ev.actor || '').slice(0, 64);
+    out.target = (typeof ev.target === 'string') ? ev.target.slice(0, 64) : undefined;
+    out.text = escapeHtml(String(ev.text || '').slice(0, 500));
+    if (ev.amount !== undefined) out.amount = Math.round(coopClampNum(ev.amount, -1000000000, 1000000000, 0));
+    if (ev.shieldAfter !== undefined) out.shieldAfter = Math.round(coopClampNum(ev.shieldAfter, 0, 1000000000, 0));
+    if (ev.weakness !== undefined) out.weakness = COOP_ELEMENTS.includes(ev.weakness) ? ev.weakness : undefined;
+    if (ev.element !== undefined) out.element = COOP_ELEMENTS.includes(ev.element) ? ev.element : undefined;
+    if (ev.focusIdx !== undefined) out.focusIdx = Math.floor(coopClampNum(ev.focusIdx, -1, 15, -1));
+    for (const k of ['actorIndex', 'targetIndex', 'coverIndex', 'coveredIndex']) {
+      if (ev[k] !== undefined) out[k] = Math.floor(coopClampNum(ev[k], -1, 15, -1));
+    }
+    for (const k of ['actorRef', 'targetRef', 'coverRef', 'coveredRef', 'skillName', 'status', 'statusLabel']) {
+      if (ev[k] !== undefined) out[k] = (typeof ev[k] === 'string') ? ev[k].slice(0, 64) : undefined;
+    }
+    if (ev.minion && typeof ev.minion === 'object') {
+      const maxHp = Math.round(coopClampNum(ev.minion.maxHp, 1, 1000000000, 1));
+      out.minion = {
+        hp: Math.round(coopClampNum(ev.minion.hp, 0, maxHp, maxHp)),
+        maxHp,
+        atk: Math.round(coopClampNum(ev.minion.atk, 0, 1000000, 0)),
+      };
+    } else if (ev.minion !== undefined) {
+      out.minion = undefined;
+    }
+    return out as CoopEvent;
+  });
+}
+
 function coopSanitizeStartState(rawState: any, members: string[], format: string): CoopBattleState | null {
   if (!rawState || typeof rawState !== 'object' || !Array.isArray(rawState.fighters)) return null;
   if (typeof rawState.turn !== 'number' || !Number.isFinite(rawState.turn)) return null;
@@ -1670,7 +1814,8 @@ function coopSanitizeStartState(rawState: any, members: string[], format: string
     fighters.push(snap);
   }
   if (!fighters.length) return null;
-  const state = coopCloneState(rawState as CoopBattleState);
+  const state = coopSanitizeAuthorityState(rawState);
+  if (!state) return null;
   // 旧形式の state でも新しいギミック状態が欠けて止まらないように既定値を入れる
   if (typeof state.shieldRegenTurns !== 'number') state.shieldRegenTurns = -1;
   if (typeof state.shieldRegenCount !== 'number') state.shieldRegenCount = 0;
@@ -3835,8 +3980,8 @@ function coopOnRelay(from: string, data: any): void {
     }
     case 'turn_start': {
       if (!s.started || !s.state) return;
-      const nextState = data.state as CoopBattleState;
-      if (!nextState || typeof nextState !== 'object' || !Array.isArray(nextState.fighters)) return;
+      const nextState = coopSanitizeAuthorityState(data.state, s.state);
+      if (!nextState) return;
       // ターン整合: 現在と同じか、次のターンだけ受け付ける(古い・飛びすぎた状態は捨てる)
       if (typeof nextState.turn !== 'number' || (nextState.turn !== s.state.turn && nextState.turn !== s.state.turn + 1)) return;
       if (nextState.fighters.length !== s.state.fighters.length) return;
@@ -3888,15 +4033,15 @@ function coopOnRelay(from: string, data: any): void {
     case 'turn_result': {
       // H-7: 切断で異常終了した戦闘では結果を受け付けない(報酬を付与しない)
       if (!s.started || !s.state || s.state.finished || s.aborted) return;
-      const postState = data.state as CoopBattleState;
-      if (!postState || typeof postState !== 'object' || !Array.isArray(postState.fighters)) return;
+      const postState = coopSanitizeAuthorityState(data.state, s.state);
+      if (!postState) return;
       // ターン整合: 解決後のターンは現在のターン+1。重複・古い結果も捨てる
       if (postState.turn !== s.state.turn + 1 || postState.turn <= s.lastResultTurn) return;
       if (postState.bossKey !== s.state.bossKey) return;
       if (postState.fighters.length !== s.state.fighters.length) return;
       s.lastResultTurn = postState.turn;
       const preState = coopCloneState(s.state);
-      void coopPlayEvents(Array.isArray(data.events) ? data.events : [], preState, postState);
+      void coopPlayEvents(coopSanitizeEvents(data.events), preState, postState);
       break;
     }
     case 'retire':
@@ -4229,9 +4374,10 @@ function coopUpdateInfoBar(): void {
   if (!state) { bar.textContent = ''; return; }
   const def = coopBossDef(state.bossKey);
   const chips: string[] = [];
-  chips.push(`<span class="coop-info-chip">ターン ${state.turn}</span>`);
+  chips.push(`<span class="coop-info-chip">ターン ${Math.floor(coopClampNum(state.turn, 1, 9999, 1))}</span>`);
   if (def.gimmicks.includes('weakness')) {
-    chips.push(`<span class="coop-info-chip coop-weak-chip element-${state.weakness}">弱点：${COOP_ELEMENT_NAMES[state.weakness] || state.weakness}（あと${state.weaknessTurnsLeft}ターン）</span>`);
+    const weak = coopSafeWeakness(state);
+    chips.push(`<span class="coop-info-chip coop-weak-chip element-${weak}">弱点：${COOP_ELEMENT_NAMES[weak]}（あと${Math.floor(coopClampNum(state.weaknessTurnsLeft, 0, 99, 0))}ターン）</span>`);
   } else {
     chips.push(`<span class="coop-info-chip element-${def.element}">属性：${COOP_ELEMENT_NAMES[def.element] || def.element}</span>`);
   }
@@ -4240,7 +4386,7 @@ function coopUpdateInfoBar(): void {
     const pct = Math.max(0, Math.min(100, Math.round((state.shield / state.shieldMax) * 100)));
     shieldPct = pct;
     // 2026/12/10 修正(協力16体): シールドは残量/最大を明示し、一目で読める形にする(数値自体は不変)
-    chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${state.shield}/${state.shieldMax}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
+    chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${Math.round(coopClampNum(state.shield, 0, 1000000000, 0))}/${Math.round(coopClampNum(state.shieldMax, 0, 1000000000, 0))}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
   }
   if (state.chargeTurns === 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.bigAttackName || '大技'}が来る！</span>`);
   else if (state.chargeTurns > 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.chargeStartText || '力をためている……'}</span>`);
@@ -4903,7 +5049,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     await coopWait(720);
     return;
   }
-  if (ev.weakness && s.displayState) {
+  if (ev.weakness && COOP_ELEMENTS.includes(ev.weakness) && s.displayState) {
     s.displayState.weakness = ev.weakness;
     s.displayState.weaknessTurnsLeft = 3;
     // loop19: 弱点が変わっても情報バーのチップが無言で切り替わるだけ
@@ -5817,6 +5963,8 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _submitLocal: coopSubmitLocalCommands,
   _sanitizeReady: coopSanitizeReadyFighters,
   _sanitizeStart: coopSanitizeStartState,
+  _sanitizeAuthority: coopSanitizeAuthorityState,
+  _sanitizeEvents: coopSanitizeEvents,
   _maxPerMember: coopMaxFightersPerMember,
   _generateCode: coopGenerateRoomCode,
   _buildBattleFighter: coopBuildBattleFighter,

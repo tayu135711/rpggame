@@ -88,7 +88,7 @@ window.fetch = async (url, opts = {}) => {
     return json(200, { revision: 2 });
   }
   if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: true, partyRegistered: false, wins: 0, losses: 0 });
-  if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [] });
+  if (u.includes('/api/v1/announcements')) return json(200, { announcements: [] });
   if (u.endsWith('/api/v1/presents')) return json(200, { presents: [] });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
   if (u.endsWith('/api/v1/version')) return json(200, { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.0.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });

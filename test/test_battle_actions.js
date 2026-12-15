@@ -84,7 +84,9 @@ check('戦闘の終了(endBattle)で、戻りの保留を解除する', /bossRet
 const story = read('js/story.ts');
 // 2026/12/08 更新(夜間監査でCIチェーンへ取り込み): 待機中は dialogueStartPendingCount で
 // 「会話が控えている」状態を数える形になったため、現行の実装に合わせて確認する
-check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{ dialogueStartPendingCount--; showDialogue\(lines, onComplete\); \}, 300\);/.test(story));
+// 2026/12/16 追随(loop37): 待ち条件に縦持ち・タブ非表示の保留
+// (dialogueHeldForOrientation)が加わった(結果表示中の待ち・300ms再試行は不変)。
+check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\) \|\| \(!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation\(\)\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{ dialogueStartPendingCount--; showDialogue\(lines, onComplete\); \}, 300\);/.test(story));
 
 /* ---- タケオ ---- */
 console.log('\n[takeo] ストーリー上いない時は参戦しない');

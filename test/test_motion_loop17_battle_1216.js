@@ -75,7 +75,9 @@ const guardAll = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [
   const singleSeg = segment(coopSrc, "if (ev.kind === 'boss') {", "if (ev.kind === 'down')");
   check('協力大技単体再生: 被弾が無い場合もため表示を消す',
     singleSeg.includes('s.displayState.chargeTurns = -1'));
-  const bindSeg = segment(coopSrc, "else if (ev.status === 'bind')", "else if (ev.status === 'confuse')");
+  // 2026/12/16 追随(loop41): おこり・にらみを拾うため状態種別は
+  // coopDebuffStatus に寄せられた(足止めでため表示を遅らせる挙動は不変)。
+  const bindSeg = segment(coopSrc, "else if (coopDebuffStatus === 'bind')", "else if (coopDebuffStatus === 'confuse')");
   check('協力足止め再生: ボスの大技遅延ぶんため表示も遅らせる',
     bindSeg.includes('s.displayState.chargeTurns >= 0')
     && bindSeg.includes('s.displayState.chargeTurns += turns'));

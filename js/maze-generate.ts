@@ -2875,7 +2875,7 @@ function spawnPitfallTreasure(): void {
       }
     }
     if (nearChest) continue;
-    if (typeof spawnChest === 'function') spawnChest(x, z, false, id);
+    if (typeof spawnChest === 'function') spawnChest(x, z, false, id, false, true);
     return;
   }
   console.warn(`[pitfall] 宝箱を置ける場所が無かった（ステージ${stageNo}）。`);
@@ -3009,7 +3009,12 @@ function triggerSwarmZone(zone: SwarmZone): void {
     const z = player.position.z + Math.sin(ang) * rad;
     if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.65)) continue;
     if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(x, z)) continue;
-    if (typeof spawnEnemy === 'function') spawnEnemy(x, z, pool);
+    if (typeof spawnEnemy === 'function') {
+      const swarmEnemy = spawnEnemy(x, z, pool);
+      // 2026/12/16 修正(モーション点検ループ22): 大群が等倍で二値出現
+      // していた。追加出現と同じせり上がりにする(数・強さ・即戦闘は不変)。
+      if (swarmEnemy) beginEnemySpawnRise(swarmEnemy);
+    }
     placed++;
   }
   // 一番近い敵とすぐ戦闘に入る
@@ -6045,7 +6050,7 @@ function removeChestObstacle(chest: MazeChest): void {
   chest.obstacle = undefined;
 }
 
-function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): boolean {
+function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false, riseIn: boolean = false): boolean {
   // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
   // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
   if (isBossReward && !id) id = `stage${currentStageNo || 1}-boss-reward-chest`;
@@ -6058,8 +6063,8 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   // 「金の宝箱が出現した！」と案内して宝箱を開けるのを待ち続け、宝箱が無いのに島へ戻れなくなっていた。
   if (!isBossReward && id && openedChestIds.has(id)) return false;
   // ミミック化はブロンズだけ (銀・金・ボスの金は対象外)
-  if (rarity === 'bronze' && isSillyMimicChestId(id, currentStageNo)) { spawnSillyMimicChest(x, z, id); return true; }
-  if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }
+  if (rarity === 'bronze' && isSillyMimicChestId(id, currentStageNo)) { spawnSillyMimicChest(x, z, id, riseIn); return true; }
+  if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id, riseIn); return true; }
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
   const colors = CHEST_RARITY_COLORS[rarity];
@@ -6082,6 +6087,11 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   mesh.add(marker);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
   chests.push({ mesh, opened: false, isGolden: rarity === 'gold' || rarity === 'bossGold', rarity, isFirstClearReward, id, isMimic: false, isBossReward, obstacle: addChestObstacle(x, z) });
+  // 2026/12/16 修正(モーション点検ループ22): 場面の途中で現れる宝箱
+  // (秘密・落とし穴のごほうび・紋章・記憶の扉・山掘り・炭掘り・試練報酬)が
+  // 等倍で二値出現していた。riseIn のときだけ小さい姿からせり上げる
+  // (判定・報酬・開封条件は従来どおり即時。初期配置の箱は従来どおり)。
+  if (riseIn) beginChestSpawnRise(mesh);
   return true;
 }
 
@@ -6094,7 +6104,7 @@ function hasUnopenedBossRewardChest(): boolean {
 }
 window.hasUnopenedBossRewardChest = hasUnopenedBossRewardChest;
 
-function spawnMimicChest(x: number, z: number, id: string | null = null): void {
+function spawnMimicChest(x: number, z: number, id: string | null = null, riseIn: boolean = false): void {
   if (id && openedChestIds.has(id)) return;
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
@@ -6105,6 +6115,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   marker.position.y = 1.8;
   mesh.add(marker);
   chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
+  if (riseIn) beginChestSpawnRise(mesh);
 }
 
 /**
@@ -6112,7 +6123,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
  * まったく同じ(マーカーも同じピンク)にしておき、開けるまであほなミミックか
  * 分からないようにする。驚きがネタなので、見た目では区別できないのが仕様。
  */
-function spawnSillyMimicChest(x: number, z: number, id: string | null = null): void {
+function spawnSillyMimicChest(x: number, z: number, id: string | null = null, riseIn: boolean = false): void {
   if (id && openedChestIds.has(id)) return;
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
@@ -6123,6 +6134,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
   marker.position.y = 1.8;
   mesh.add(marker);
   chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isSillyMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
+  if (riseIn) beginChestSpawnRise(mesh);
 }
 
 /* ---------------------------------------------------------
@@ -7967,6 +7979,23 @@ function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
 --------------------------------------------------------- */
 let openingChestAnims: any[] = [];
 let chestSparkleAnims: any[] = [];
+let chestSpawnRiseAnims: any[] = [];
+const CHEST_SPAWN_RISE_MS = 450;
+/** 途中出現の宝箱の大きさ。両端で速度0、終わりは等倍(判定・報酬は即時) */
+function chestSpawnRiseScale01(t: number): number {
+  return 0.35 + 0.65 * fieldSmooth01(t);
+}
+/** 途中出現の宝箱の沈み込み。終わりは従来の高さ0 */
+function chestSpawnRiseSinkY(t: number): number {
+  return -(1 - fieldSmooth01(t)) * 0.35;
+}
+function beginChestSpawnRise(mesh: any): void {
+  if (!mesh || !mesh.scale || !mesh.position) return;
+  const s0 = chestSpawnRiseScale01(0);
+  mesh.scale.set(s0, s0, s0);
+  mesh.position.y = chestSpawnRiseSinkY(0);
+  chestSpawnRiseAnims.push({ mesh, elapsedMs: 0, duration: CHEST_SPAWN_RISE_MS });
+}
 /**
  * 開封きらめきの濃さ。2026/12/16 修正(モーション点検ループ21):
  * 濃さ1・等倍で二値出現していた。最初の15%で入り、頂点1と
@@ -8009,6 +8038,16 @@ function triggerChestOpenAnimation(chest: any): void {
 /** 毎フレーム呼び出して、開封中の宝箱のふた・きらめきアニメを進める */
 function updateChestAnimations(dt: number = 0): void {
   const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+  if (chestSpawnRiseAnims.length) {
+    chestSpawnRiseAnims = chestSpawnRiseAnims.filter(a => {
+      a.elapsedMs += stepMs;
+      const t = Math.min(1, a.elapsedMs / a.duration);
+      const s = chestSpawnRiseScale01(t);
+      if (a.mesh.scale) a.mesh.scale.set(s, s, s);
+      if (a.mesh.position) a.mesh.position.y = chestSpawnRiseSinkY(t);
+      return t < 1;
+    });
+  }
   if (openingChestAnims.length) {
     openingChestAnims = openingChestAnims.filter(a => {
       a.elapsedMs += stepMs;
@@ -12919,10 +12958,13 @@ function revealStageSecret(secret: MazeStageSecret): void {
     stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
   }
   if (secret.kind === 'chest') {
-    spawnChest(secret.x, secret.z, false, secret.id);
+    spawnChest(secret.x, secret.z, false, secret.id, false, true);
     if (typeof window.showToast === 'function') window.showToast(String(secret.message || 'ひみつの たからばこを みつけた！'));
   } else if (secret.kind === 'enemy') {
-    spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
+    const secretEnemy = spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
+    // 2026/12/16 修正(モーション点検ループ22): 隠れた敵が等倍で二値出現
+    // していた。追加出現と同じせり上がりにする(強さ・判定は不変)。
+    if (secretEnemy) beginEnemySpawnRise(secretEnemy);
     if (typeof window.showToast === 'function') window.showToast('どこからか かくれたモンスターが あらわれた！');
   } else if (secret.kind === 'emptyChest') {
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の最初の宝箱は空っぽで、
@@ -12930,7 +12972,8 @@ function revealStageSecret(secret: MazeStageSecret): void {
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
     if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation({ mesh: secret.mesh });
     const spawnTutorialFromChest = (): void => {
-      spawnEnemy(secret.x, secret.z, [0]);
+      const tutorialSpawned = spawnEnemy(secret.x, secret.z, [0]);
+      if (tutorialSpawned) beginEnemySpawnRise(tutorialSpawned);
       const tutorialEnemy = enemies[enemies.length - 1];
       if (tutorialEnemy) {
         tutorialEnemy.isTutorialEnemy = true;

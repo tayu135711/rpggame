@@ -146,7 +146,7 @@ function updateStage9CrestPuzzle(dt: number = 0.016): void {
       crest.activated = true; // 表示は上の寄せで光る
       if (result.complete) {
         stage9CrestChestSpawned = true;
-        spawnChest(-5.4, 7.2, false, 'stage9-crest-cache');
+        spawnChest(-5.4, 7.2, false, 'stage9-crest-cache', false, true); // 途中出現はせり上がり(ループ22)
         showToast('三つの紋章が共鳴した！ 入口に隠し宝箱が現れた');
         // 2026/12/11 追加(ユーザー決定): 紋章の由来を1行だけ添える
         if (typeof showDialogueOnce === 'function') {

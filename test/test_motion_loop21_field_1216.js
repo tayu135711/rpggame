@@ -122,7 +122,8 @@ function continuous(fn, from, to, maxStep) {
     s1416.includes("(window as any).beginEnemyMeshFadeOut(target.ref.mesh);")
     && s1416.includes('target.ref.alive = false;')
     && s1416.includes("(window as any).beginEnemyMeshFadeOut(secret.mesh);")
-    && s1416.includes('spawnChest(cx, cz, false, chestId);')
+    // ループ22追随: 山の宝箱は途中出現のせり上がり(riseIn)付きになった
+    && s1416.includes('spawnChest(cx, cz, false, chestId, false, true);')
     && s13.includes("(window as any).beginEnemyMeshFadeOut(secret.mesh);")
     && s13.includes('storyFlags[flag] = true;')
     && s6.includes("(window as any).beginEnemyMeshFadeOut(bottle.mesh);")

@@ -444,7 +444,7 @@ interface CoopEvent {
   // 残りターン・倍率・表示名。再生側で表示用敵へ即反映してバッジ/
   // 頭上アイコンをラウンド終了まで遅らせない。任意項目で旧ホスト互換
   // (欠けた場合は従来どおり演出とログだけ)。
-  status?: 'atkDown' | 'defDown' | 'spdDown' | 'bind' | 'confuse' | 'poison' | 'burn';
+  status?: 'atkDown' | 'defDown' | 'spdDown' | 'bind' | 'confuse' | 'anger' | 'glare' | 'poison' | 'burn';
   // loop32: 効果が実際には付かなかったdebuff(ためていないボスへの束縛)の
   // 目印。再生側は輪・反応・状態反映を出さず結果ログだけ出す。任意項目で
   // 旧クライアントは無視しても壊れない(判定・数値には使わない)。
@@ -932,11 +932,11 @@ function coopApplyBossStatuses(state: CoopBattleState, skill: any, events: CoopE
       const m = state.minions[targetMinionIdx];
       if (m && m.hp > 0) {
         m.angerTurns = skill.angerTurns || 2;
-        events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は おこった！ こうげきりょくが 上がった！` });
+        events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, status: 'anger', statusTurns: m.angerTurns, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は おこった！ こうげきりょくが 上がった！` });
       }
     } else {
       state.bossAngerTurns = skill.angerTurns || 2;
-      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は おこった！ こうげきりょくが 上がった！` });
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', status: 'anger', statusTurns: state.bossAngerTurns, text: `${state.bossName} は おこった！ こうげきりょくが 上がった！` });
     }
   }
   if ((skill.glareChance || 0) > 0 && Math.random() < skill.glareChance * (targetMinionIdx >= 0 ? 1 : bossResist)) {
@@ -944,11 +944,11 @@ function coopApplyBossStatuses(state: CoopBattleState, skill: any, events: CoopE
       const m = state.minions[targetMinionIdx];
       if (m && m.hp > 0) {
         m.glareTurns = skill.glareTurns || 1;
-        events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は にらまれて うごけなくなりそうだ！` });
+        events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, status: 'glare', statusTurns: m.glareTurns, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は にらまれて うごけなくなりそうだ！` });
       }
     } else {
       state.bossGlareTurns = skill.glareTurns || 1;
-      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は にらまれて うごけなくなりそうだ！` });
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', status: 'glare', statusTurns: state.bossGlareTurns, text: `${state.bossName} は にらまれて うごけなくなりそうだ！` });
     }
   }
   const applyDot = (label: string, turns: number, pct: number): void => {
@@ -4294,11 +4294,14 @@ function coopStartTimer(): void {
   // loop36: 1人で挑戦(solo)は相手がいないのに、縦持ちゲート裏でも
   // コマンド制限60秒が実時間で消費され、横に戻すと時間切れ解決していた
   // (アリーナloop28と同じ。相手のいる協力・対戦は従来どおり実時間)。
+  // loop38: soloのタブ非表示でも期限だけ過ぎて戻った瞬間に時間切れ
+  // 解決していた。soloに限り非表示中も保留する(制限60秒自体は不変)。
   let coopTimerLastTickAt = Date.now();
   const tick = () => {
     const nowMs = Date.now();
-    const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const portraitBlocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden);
     if (s.solo && portraitBlocked) s.deadline += Math.max(0, nowMs - coopTimerLastTickAt);
     coopTimerLastTickAt = nowMs;
     const el = document.getElementById('coop-info-timer');
@@ -4997,12 +5000,21 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     // 表示用敵へ即反映し、チップ/バッジ/頭上アイコンをその場で更新する
     // (従来はラウンド終了の coopSyncFromAuthority まで遅れていた)。
     // status が無い旧ホストのイベントでは従来どおり演出とログだけ。
-    if (debuffTarget && ev.status && !ev.whiff) {
-      const turns = typeof ev.statusTurns === 'number' ? ev.statusTurns : 0;
-      if (ev.status === 'atkDown') { debuffTarget.atkDebuffMult = ev.statusMult ?? debuffTarget.atkDebuffMult; debuffTarget.atkDebuffTurns = turns; }
-      else if (ev.status === 'defDown') { debuffTarget.defBuffMult = ev.statusMult ?? debuffTarget.defBuffMult; debuffTarget.defBuffTurns = turns; }
-      else if (ev.status === 'spdDown') { debuffTarget.spdBuffMult = ev.statusMult ?? debuffTarget.spdBuffMult; debuffTarget.spdBuffTurns = turns; }
-      else if (ev.status === 'bind') {
+    // loop41: おこり・にらみだけ生成側に status が無く、バッジ・頭上
+    // アイコンがラウンド終了の同期まで出なかった(loop14の横展開漏れ。
+    // こんらん・どく等は即出る)。既存の任意項目 status/statusTurns に
+    // 値を載せ、無い旧ホストは文言と既定ターン(おこり2・にらみ1)で拾う。
+    const coopDebuffStatus = ev.status
+      || (typeof ev.text === 'string' && ev.text.includes('おこった！') ? 'anger'
+        : typeof ev.text === 'string' && ev.text.includes('にらまれて うごけなくなりそうだ') ? 'glare'
+        : undefined);
+    if (debuffTarget && coopDebuffStatus && !ev.whiff) {
+      const turns = typeof ev.statusTurns === 'number' ? ev.statusTurns
+        : coopDebuffStatus === 'anger' ? 2 : coopDebuffStatus === 'glare' ? 1 : 0;
+      if (coopDebuffStatus === 'atkDown') { debuffTarget.atkDebuffMult = ev.statusMult ?? debuffTarget.atkDebuffMult; debuffTarget.atkDebuffTurns = turns; }
+      else if (coopDebuffStatus === 'defDown') { debuffTarget.defBuffMult = ev.statusMult ?? debuffTarget.defBuffMult; debuffTarget.defBuffTurns = turns; }
+      else if (coopDebuffStatus === 'spdDown') { debuffTarget.spdBuffMult = ev.statusMult ?? debuffTarget.spdBuffMult; debuffTarget.spdBuffTurns = turns; }
+      else if (coopDebuffStatus === 'bind') {
         // ボスの足止めは大技遅延の表現なので通常の bound 表示にしない
         // (coopApplyBossStatusToDisplay と同じ分け方)。しもべだけ表示する。
         if (ev.targetRef !== 'boss') { debuffTarget.boundTurns = turns; debuffTarget.bound = turns > 0; }
@@ -5013,10 +5025,12 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
           s.displayState.chargeTurns += turns;
         }
       }
-      else if (ev.status === 'confuse') { debuffTarget.confuseTurns = turns; }
-      else if (ev.status === 'poison' || ev.status === 'burn') {
+      else if (coopDebuffStatus === 'confuse') { debuffTarget.confuseTurns = turns; }
+      else if (coopDebuffStatus === 'anger') { debuffTarget.angerTurns = turns; }
+      else if (coopDebuffStatus === 'glare') { debuffTarget.glareTurns = turns; }
+      else if (coopDebuffStatus === 'poison' || coopDebuffStatus === 'burn') {
         debuffTarget.dotTurns = turns;
-        debuffTarget.dotLabel = ev.statusLabel || (ev.status === 'burn' ? 'やけど' : 'どく');
+        debuffTarget.dotLabel = ev.statusLabel || (coopDebuffStatus === 'burn' ? 'やけど' : 'どく');
       }
     }
     coopRefreshBattleHud();
@@ -5132,13 +5146,31 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     await coopWait(420);
     return;
   }
+  if (ev.actorKind === 'fighter' && typeof ev.text === 'string' && ev.text.includes('うごけない')) {
+    // loop39: 味方の足止めも生成側は行動時に boundTurns を消費するのに、
+    // 再生側はしもべ(loop18)・対戦だけ消費表示があり、味方は汎用infoへ
+    // 落ちてバッジの残りターンがターン終了の同期まで減らなかった。
+    coopResetAllyHighlight();
+    const boundFighter = coopFighterAt(ev.actorIndex);
+    if (boundFighter) {
+      if ((boundFighter.boundTurns || 0) > 0) boundFighter.boundTurns -= 1;
+      boundFighter.bound = (boundFighter.boundTurns || 0) > 0;
+    }
+    coopLog(ev.text);
+    coopRefreshBattleHud();
+    coopUpdateInfoBar();
+    await coopWait(420);
+    return;
+  }
   if (ev.actorKind === 'minion' && typeof ev.text === 'string' && ev.text.includes('うごけない')) {
     // loop18: しもべの足止めは行動時に boundTurns を消費するのに、再生側は
     // ログだけでバッジの残りターンがターン終了の同期まで減らなかった
     // (対戦の足止め消費表示の横展開)。こんらん文言とは区別する。
+    // loop39: にらみで止まった回は足止めの残りを消費しない(生成側は
+    // 束縛を先に判定し、にらみはターン終了に減る)。
     coopResetAllyHighlight(); // loop23: しもべの行動不能に前の味方強調を残さない
     const boundMinion = coopEnemyForRef(ev.targetRef || ev.actorRef);
-    if (boundMinion) {
+    if (boundMinion && !ev.text.includes('にらまれて')) {
       if ((boundMinion.boundTurns || 0) > 0) boundMinion.boundTurns -= 1;
       boundMinion.bound = (boundMinion.boundTurns || 0) > 0;
     }

@@ -199,8 +199,11 @@ const WALL_MATCH_FN = `(() => {
 
   check('開口の無いマスは壁色で塗る描画になっている',
     ev(`drawMinimapOn.toString().includes('#8a7a5f')`) === true);
+  // ループ38追随: 矢印はマス中心吸着をやめ連続座標(minimapPlayerPoint)で
+  // 描くようになった。グリッド外を端へ寄せるクランプは同関数側にある
   check('グリッド外(隠し部屋)でもプレイヤー矢印を端に寄せる描画になっている',
-    ev(`drawMinimapOn.toString().includes('Math.min(cols - 1, cellPos.c)')`) === true);
+    ev(`drawMinimapOn.toString().includes('minimapPlayerPoint')`)
+    && ev(`minimapPlayerPoint.toString().includes('Math.min(cols - 1')`) === true);
 
   // ステージ1・2階
   ev(`setupStage1Floor2();`);

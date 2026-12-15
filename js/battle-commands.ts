@@ -1836,8 +1836,24 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (isFinalHit) {
       const stageWrap = document.getElementById('battle-stage-wrap');
       if (stageWrap) {
+        // loop43: ビネットだけ消去220ms・入り0.04秒・消え0.22秒が
+        // 実時間固定で、倍速では次の行動へ残り、縦持ち・タブ非表示の
+        // 裏でも消えていた(フラッシュloop42・会心スタンプloop37と
+        // 同じ横展開漏れ)。消去は保留+世代、遷移はCSS変数で倍速に
+        // 合わせる(1倍速では従来どおり)。
+        const vignetteScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+          ? window.battleTimeScale : 1;
+        stageWrap.style.setProperty('--battle-vignette-in', `${0.04 / vignetteScale}s`);
+        stageWrap.style.setProperty('--battle-vignette-out', `${0.22 / vignetteScale}s`);
         stageWrap.classList.add('vignette-hit');
-        battleScopedTimeout(() => stageWrap.classList.remove('vignette-hit'), 220);
+        const vignetteSeq = String(Number(stageWrap.dataset.vignetteHitSeq || 0) + 1);
+        stageWrap.dataset.vignetteHitSeq = vignetteSeq;
+        const vignetteHeld = (window as any).portraitHeldTimeout;
+        const removeVignetteIfCurrent = () => {
+          if (stageWrap.dataset.vignetteHitSeq === vignetteSeq) stageWrap.classList.remove('vignette-hit');
+        };
+        if (typeof vignetteHeld === 'function') vignetteHeld(removeVignetteIfCurrent, 220 / vignetteScale);
+        else battleScopedTimeout(removeVignetteIfCurrent, 220 / vignetteScale);
       }
     }
     updateHpBar();

@@ -861,8 +861,12 @@ function applyTorchFlicker(torch: any, t0?: number): void {
   const flick = Math.sin(t0 * 9 + phase) * 0.5 + Math.sin(t0 * 17 + phase) * 0.3;
   // 点火・消灯の見た目フェード(0〜1)。判定は呼び出し側で即時確定し、
   // 炎の大きさと光量だけを短時間で寄せる。未設定の松明は従来どおり1。
-  const fade = typeof torch.userData.flameFade01 === 'number'
+  const fadeRaw = typeof torch.userData.flameFade01 === 'number'
     ? Math.max(0, Math.min(1, torch.userData.flameFade01)) : 1;
+  // loop40: 点火・消灯フェードは線形進行のため、そのまま掛けると炎と
+  // 光量の両端で速度が跳んでいた。包絡を掛ける(長さ・終端は不変。
+  // flameFade01 未設定の通常松明は1のままで従来どおり)
+  const fade = fadeRaw * fadeRaw * (3 - 2 * fadeRaw);
   const s = (1 + flick * 0.12) * fade;
   if (torch.userData.flameOuter) torch.userData.flameOuter.scale.set(s, (1 + flick * 0.18) * fade, s);
   if (torch.userData.flameInner) torch.userData.flameInner.scale.set(s, (1 + flick * 0.18) * fade, s);
@@ -1395,11 +1399,14 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
 
   // プレイヤー(現在地は常に表示)
   if (window.player) {
-    const cellPos = worldToCell(window.player.position.x, window.player.position.z);
-    // 隠し部屋などグリッド外にいるときも矢印がマップ外へ消えないよう端に寄せる
-    const pc = Math.max(0, Math.min(cols - 1, cellPos.c));
-    const pr = Math.max(0, Math.min(rows - 1, cellPos.r));
-    const px = offsetX + pc * cell + cell / 2, py = offsetY + pr * cell + cell / 2;
+    // 2026/12/16 修正(モーション点検ループ38): 現在地矢印がマスの
+    // 中心へ吸着し、マスを跨ぐたびに1マス分跳んでいた。自分の位置は
+    // 連続座標で描く(敵・宝箱等のマーカーは探索情報のため従来どおり
+    // マス単位。隠し部屋などグリッド外では端のマス中心へ寄せる)。
+    const cellWorld = typeof window.CELL === 'number' ? window.CELL : 4;
+    const pt = minimapPlayerPoint(window.player.position.x, window.player.position.z,
+      cols, rows, cellWorld, cell, offsetX, offsetY);
+    const px = pt.x, py = pt.y;
     const angle = typeof playerAngle === 'number' ? playerAngle : 0;
     ctx.save();
     ctx.translate(px, py);
@@ -1419,6 +1426,21 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     ctx.restore();
   }
 }
+
+/**
+ * プレイヤー矢印の描画位置(px)。worldToCell の丸め前の連続マス座標を
+ * そのまま写すので、マス中心では従来位置と一致し、移動中は滑らかに
+ * 動く。グリッド外(隠し部屋等)は端のマス中心へ寄せ、マップ外へ
+ * 消えない従来挙動を保つ(ループ38)。
+ */
+function minimapPlayerPoint(worldX: number, worldZ: number, cols: number, rows: number,
+  cellWorld: number, cellPx: number, offsetX: number, offsetY: number): { x: number; y: number } {
+  const cw = cellWorld > 0 ? cellWorld : 4;
+  const cc = Math.max(0, Math.min(cols - 1, worldX / cw + (cols - 1) / 2));
+  const rr = Math.max(0, Math.min(rows - 1, worldZ / cw + (rows - 1) / 2));
+  return { x: offsetX + (cc + 0.5) * cellPx, y: offsetY + (rr + 0.5) * cellPx };
+}
+window.minimapPlayerPoint = minimapPlayerPoint;
 
 /** プレイヤー矢印の回転量。上向きに描いた矢印を、playerAngle(atan2(dx,dz), 0=南)へ合わせる */
 function minimapArrowRotation(playerAngleRad: number): number {

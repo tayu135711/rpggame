@@ -637,6 +637,8 @@ let sailSalvageWinchDeg = 0;
 // 縦持ち・タブ非表示で止まるため、表示時間650msのまま凍結に追随する。
 let sailSalvageSplashUntil = 0;
 let sailSalvageChestY = 178; // 宝箱の表示Y(失敗時は現在位置から海底へ落とす)
+let sailSalvageFallFromY: number | null = null; // ロープ切断時の落下開始Y
+let sailSalvageFallAgeSec = 0; // 落下開始からの表示時間(dt積算)
 let sailSalvageSwayMs = 0; // 宝箱の揺れ位相(dt積算。縦持ちで止まっている間に跳ばない)
 let sailSalvageFailSfxPlayed = false;
 let sailSalvageEls: SailSalvageEls | null = null;
@@ -805,6 +807,20 @@ function sailSalvageRopeColor(ratio: number): string {
   return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
 }
 
+/**
+ * 2026/12/16 修正(モーション点検ループ43): ロープ切断後の宝箱が
+ * 等速150px/秒で落ち、切れた瞬間に速度が0→150px/秒へ跳んでいた。
+ * 開始Y・海底178・到達時間(距離/150秒)は従来どおりで、静止から
+ * 加速する二乗の落下にする。判定・報酬・再挑戦可否は不変。
+ */
+function sailSalvageChestFallY(fromY: number, ageSec: number): number {
+  const distance = Math.max(0, 178 - fromY);
+  if (distance <= 0) return 178;
+  const durationSec = distance / 150;
+  const p = Math.max(0, Math.min(1, ageSec / durationSec));
+  return fromY + distance * p * p;
+}
+
 function sailSalvageRender(dt: number = 0): void {
   if (!sailSalvageState || !sailSalvageEls) return;
   const st = sailSalvageState;
@@ -827,9 +843,15 @@ function sailSalvageRender(dt: number = 0): void {
   // 判定・進捗は従来どおり即時確定で、表示だけが追いつく。
   const chestTargetY = st.status === 'failed' ? 178 : 178 - depthRatio * 94;
   if (st.status === 'failed') {
-    const fallStep = 150 * Math.max(0, dt); // 約0.6秒で海底へ
-    sailSalvageChestY = Math.min(chestTargetY, sailSalvageChestY + fallStep);
+    if (sailSalvageFallFromY === null) {
+      sailSalvageFallFromY = sailSalvageChestY;
+      sailSalvageFallAgeSec = 0;
+    }
+    sailSalvageFallAgeSec += Math.max(0, dt);
+    sailSalvageChestY = sailSalvageChestFallY(sailSalvageFallFromY, sailSalvageFallAgeSec);
   } else {
+    sailSalvageFallFromY = null;
+    sailSalvageFallAgeSec = 0;
     sailSalvageChestY = chestTargetY;
   }
   const chestY = sailSalvageChestY;
@@ -930,11 +952,49 @@ function sailSalvageLoop(ts: number): void {
   sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
 }
 
+function sailSalvageReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// 2026/12/16 修正(モーション点検ループ43): 引き上げ画面だけ暗幕ごと
+// 二値出現・消失していた。村の店・屋台と同じ0.18秒の不透明度遷移で
+// 出し入れする。開始・終了判定、報酬、入力可否の確定時刻は不変。
+function sailSalvageShowOverlay(overlay: HTMLElement): void {
+  const wasHidden = overlay.style.display === 'none' || overlay.style.display === '';
+  overlay.style.display = 'flex';
+  overlay.style.pointerEvents = 'auto';
+  if (wasHidden && !sailSalvageReducedMotion()) {
+    overlay.style.opacity = '0';
+    requestAnimationFrame(() => { if (sailSalvageOpen) overlay.style.opacity = '1'; });
+  } else {
+    overlay.style.opacity = '1';
+  }
+}
+
+function sailSalvageHideOverlay(overlay: HTMLElement): void {
+  if (overlay.style.display === 'none') return;
+  overlay.style.opacity = '0';
+  overlay.style.pointerEvents = 'none';
+  if (sailSalvageReducedMotion()) {
+    overlay.style.display = 'none';
+    return;
+  }
+  const fold = () => { if (!sailSalvageOpen) overlay.style.display = 'none'; };
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') schedule(fold, 180);
+  else setTimeout(fold, 180);
+}
+
 function sailSalvageRetry(): void {
   if (!sailSalvageState) return;
   sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageChestY = 178;
+  sailSalvageFallFromY = null;
+  sailSalvageFallAgeSec = 0;
   sailSalvageSwayMs = 0;
   sailSalvageSplashUntil = 0; // 揺れ時計を戻すので期限も戻す(前回の水しぶきを持ち越さない)
   sailSalvageFailSfxPlayed = false;
@@ -950,7 +1010,9 @@ function sailSalvageClose(collected: boolean): void {
   sailSalvageHolding = false;
   if (sailSalvageRaf) cancelAnimationFrame(sailSalvageRaf);
   sailSalvageRaf = 0;
-  if (sailSalvageEls) sailSalvageEls.overlay.style.display = 'none';
+  if (sailSalvageEls) sailSalvageHideOverlay(sailSalvageEls.overlay);
+  sailSalvageFallFromY = null;
+  sailSalvageFallAgeSec = 0;
   sailSalvageState = null;
   void collected;
 }
@@ -962,13 +1024,15 @@ function sailStartSalvage(id: string): void {
   sailSalvageEls = sailSalvageBuildDom();
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageChestY = 178;
+  sailSalvageFallFromY = null;
+  sailSalvageFallAgeSec = 0;
   sailSalvageSwayMs = 0;
   sailSalvageSplashUntil = 0; // 揺れ時計を戻すので期限も戻す(前回の水しぶきを持ち越さない)
   sailSalvageFailSfxPlayed = false;
   sailSalvageOpen = true;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
-  sailSalvageEls.overlay.style.display = 'flex';
+  sailSalvageShowOverlay(sailSalvageEls.overlay);
   sailSalvageRender();
   sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
 }
@@ -2004,6 +2068,18 @@ function sailWakeFade(ageSec: number, speed: number): number {
   if (ageSec < 0 || ageSec > life) return 0;
   const speedFactor = Math.max(0, Math.min(1, (speed - 1.2) / 5));
   return (1 - ageSec / life) * speedFactor;
+}
+
+/**
+ * 気配の見た目包絡 (2026/12/16 追加・モーション点検ループ42)。
+ * 気配の強さは一定速度(dt*0.7)で寄るため、暗転ベール・雲の色・霧の
+ * 距離が開始と満ち切りの瞬間に速度跳びしていた(ベール濃さ0.28/秒→0)。
+ * 見た目だけ両端で速度0の包絡にする(寄る時間・終端値・判定は不変。
+ * 波の高さ・速さは位相の連続性を守るため従来どおり素の強さで見る)。
+ */
+function sailPresenceVisual01(presence: number): number {
+  const p = Math.max(0, Math.min(1, presence));
+  return p * p * (3 - 2 * p);
 }
 
 /**
@@ -7741,7 +7817,10 @@ function sailRippleOpacity01(frac: number): number {
   const t = ((frac % 1) + 1) % 1;
   const edge = Math.min(1, Math.min(t, 1 - t) / 0.18);
   const eased = edge * edge * (3 - 2 * edge);
-  return (1 - t) * eased;
+  // loop44: 尾が線形で山(0.18)の直後に濃さの速度が跳んでいた。
+  // 尾も包絡にし山0.82・中間(0.59で0.41)・周期両端0は不変
+  const tail = Math.max(0, Math.min(1, (t - 0.18) / 0.82));
+  return 0.82 * (1 - tail * tail * (3 - 2 * tail)) * eased;
 }
 
 function sailUpdateSeaVisuals(dt: number): void {
@@ -7801,7 +7880,7 @@ function sailUpdateSeaVisuals(dt: number): void {
     if (cloud.position.x > area.cx + area.radius + 60) cloud.position.x -= (area.radius + 60) * 2;
     // 大きな強敵船の気配で雲も暗くなる (2026/12/07 追加)
     if (cloud.material && cloud.material.color) {
-      const p = sailBigPresence;
+      const p = sailPresenceVisual01(sailBigPresence); // loop42包絡
       cloud.material.color.setRGB(1 - 0.38 * p, 1 - 0.34 * p, 1 - 0.26 * p);
     }
   });
@@ -7897,7 +7976,10 @@ function sailUpdateBoostSpray(dt: number): void {
   if (!sailBoostSpray) return;
   const fx = sailBoostFx;
   const boat = sailBoat();
-  if (fx <= 0.05 || !boat) { sailBoostSpray.visible = false; return; }
+  // 2026/12/16 修正(モーション点検ループ43): 濃さ0.0425のまま
+  // fx=0.05で粒全体が二値消失していた。発生条件(fx>0.05)と濃さ式は
+  // 不変で、残った粒だけ濃さ0.00085まで薄れてから畳む。
+  if (fx <= 0.001 || !boat) { sailBoostSpray.visible = false; return; }
   sailBoostSpray.visible = true;
   sailBoostSpray.material.opacity = 0.85 * fx;
   const posAttr = sailBoostSpray.geometry.attributes.position;
@@ -7907,7 +7989,7 @@ function sailUpdateBoostSpray(dt: number): void {
   // 2026/12/16 修正(モーション点検ループ14): 発生ゲートが実時間基準で、
   // 会話・メニュー・海図の凍結中(dt=0)も粒だけ出し直して船首に溜まっていた。
   // 航行時計 sailTime 基準にし、凍結中は発生も止める(間隔70msは不変)。
-  if (dt > 0 && sailTime - sailBoostSprayLastAt > 0.07) {
+  if (fx > 0.05 && dt > 0 && sailTime - sailBoostSprayLastAt > 0.07) {
     sailBoostSprayLastAt = sailTime;
     let spawned = 0;
     for (let i = 0; i < sailBoostSprayData.length && spawned < 3; i++) {
@@ -7943,7 +8025,9 @@ function sailApplyBoostSpeedLines(): void {
   const el = document.getElementById('sailing-speed-lines');
   if (!el) return;
   const fx = sailingActive ? sailBoostFx : 0;
-  const opacity = fx <= 0.02 ? 0 : fx * (0.72 + 0.28 * Math.sin(sailTime * 9));
+  // loop44: fx=0.02で濃さ0.0088〜0.02のまま二値消失していた。
+  // 閾値を外し濃さ式のまま0まで薄れる形にする(最大濃さは不変)
+  const opacity = fx * (0.72 + 0.28 * Math.sin(sailTime * 9));
   el.style.opacity = String(Math.round(opacity * 100) / 100);
   el.style.transform = `scale(1.18) rotate(${Math.sin(sailTime * 2.2) * 1.6}deg)`;
 }
@@ -8002,7 +8086,7 @@ function sailHideHeroLine(): void {
 
 /** 気配の暗転ベール (画面の縁が暗くなる) の不透明度を気配の強さに合わせる */
 function sailApplyPresenceVeil(): void {
-  const opacity = Math.round(sailBigPresence * 40) / 100; // 0〜0.40
+  const opacity = Math.round(sailPresenceVisual01(sailBigPresence) * 40) / 100; // 0〜0.40(loop42包絡)
   if (Math.abs(opacity - sailVeilOpacityShown) < 0.01) return;
   sailVeilOpacityShown = opacity;
   const veil = document.getElementById('sailing-presence-veil');
@@ -9614,7 +9698,7 @@ function updateSailing(dt: number): void {
       if (Math.abs(target - sailNightVisionBlend) < 0.001) sailNightVisionBlend = target;
     }
     // 大きな強敵船の気配で視界が少し狭まる (2026/12/07 追加)
-    const [fogNear, fogFar] = sailSailingFogDistances(sailNightVisionBlend, sailBigPresence);
+    const [fogNear, fogFar] = sailSailingFogDistances(sailNightVisionBlend, sailPresenceVisual01(sailBigPresence)); // loop42包絡
     islandScene.fog.near = fogNear;
     islandScene.fog.far = fogFar;
   }

@@ -4268,12 +4268,15 @@ function ensureMarketStallModal(): HTMLElement {
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-label', '市場の屋台');
-  modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(20,10,4,0.55); box-sizing:border-box; padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));';
+  // 2026/12/16 修正(モーション点検ループ43): 村の店(loop28)と同じく
+  // 暗幕と屋台を不透明度の遷移で出し入れする。開閉判定・価格・
+  // ラッシュの時刻と報酬は従来どおり即時確定する。
+  modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(20,10,4,0.55); box-sizing:border-box; opacity:0; transition:opacity .18s ease; padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));';
   modal.innerHTML = '<div id="market-stall-box" style="max-width:520px; width:min(520px, calc(100vw - 24px)); max-height:min(86dvh, calc(100dvh - 24px)); overflow-y:auto; overscroll-behavior:contain; box-sizing:border-box; background:var(--panel-bg, #fff8ee); border-radius:14px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.35);"></div>';
   modal.addEventListener('click', (e) => { if (e.target === modal) closeMarketStallModal(); });
   document.body.appendChild(modal);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal && modal.style.display === 'flex') closeMarketStallModal();
+    if (e.key === 'Escape' && modal && marketStallOpen) closeMarketStallModal();
   });
   return modal;
 }
@@ -4321,17 +4324,53 @@ function renderMarketStallModal(): void {
     '<button type="button" class="btn" style="margin-top:12px;" onclick="closeMarketStallModal()">とじる</button>';
 }
 
+function marketStallReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function showMarketStallModal(modal: HTMLElement): void {
+  const wasHidden = modal.style.display === 'none' || modal.style.display === '';
+  modal.style.display = 'flex';
+  modal.style.pointerEvents = 'auto';
+  if (wasHidden && !marketStallReducedMotion()) {
+    modal.style.opacity = '0';
+    // 1フレーム置いて遷移を始める。閉じ直されていたら出さない。
+    requestAnimationFrame(() => { if (marketStallOpen) modal.style.opacity = '1'; });
+  } else {
+    modal.style.opacity = '1';
+  }
+}
+
+function hideMarketStallModal(modal: HTMLElement | null): void {
+  if (!modal || modal.style.display === 'none') return;
+  modal.style.opacity = '0';
+  modal.style.pointerEvents = 'none';
+  if (marketStallReducedMotion()) {
+    modal.style.display = 'none';
+    return;
+  }
+  // 消える側もフェードし、遷移後に畳む(開き直されたら畳まない)。
+  // 畳む待ちは縦持ち・タブ非表示では消費しない。
+  const fold = () => { if (!marketStallOpen) modal.style.display = 'none'; };
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') schedule(fold, 180);
+  else setTimeout(fold, 180);
+}
+
 function openMarketStallModal(): void {
   const modal = ensureMarketStallModal();
   marketStallOpen = true;
   renderMarketStallModal();
-  modal.style.display = 'flex';
+  showMarketStallModal(modal);
 }
 
 function closeMarketStallModal(): void {
   const modal = document.getElementById('market-stall-modal');
-  if (modal) modal.style.display = 'none';
   marketStallOpen = false;
+  hideMarketStallModal(modal);
   // 2026/12/06 追加(曜日イベント Phase 4): 屋台ラッシュの途中で閉じたら、
   // 報酬なしで中断する(状態が「開いたまま走り続ける」ことのないように)。
   if (market103Rush.state === 'running') abortMarket103Rush();
@@ -4507,7 +4546,13 @@ function updateMarketStallVendorIdle(): void {
 function clearMarket103Rush(): void {
   if (market103Rush.state === 'running') {
     const modal = document.getElementById('market-stall-modal');
-    if (modal) modal.style.display = 'none';
+    // 場面の片付けでは即時に畳む。次回開くときに一瞬見えないよう
+    // 不透明度と入力受付も閉じた姿勢へ戻す。
+    if (modal) {
+      modal.style.display = 'none';
+      modal.style.opacity = '0';
+      modal.style.pointerEvents = 'none';
+    }
     marketStallOpen = false;
     market103SetDialogueOpen(false);
   }
@@ -4566,10 +4611,9 @@ function beginMarket103Rush(): void {
   market103Rush.timeLeft = MARKET103_RUSH_DURATION;
   market103Rush.lastGuideSecond = -1;
   market103Rush.lastRenderSecond = -1;
-  ensureMarketStallModal();
-  const modal = document.getElementById('market-stall-modal');
-  if (modal) modal.style.display = 'flex';
+  const modal = ensureMarketStallModal();
   marketStallOpen = true;
+  showMarketStallModal(modal);
   market103SetDialogueOpen(true); // ラッシュ中はフィールドの入力・接触を止める(102の2択と同じ流儀)
   nextMarket103Customer();
   renderMarket103Rush();
@@ -5508,9 +5552,12 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
       // 点火フェード(約0.45秒)。既に灯っていた松明は1から始める。
       if (typeof u.flameFade01 !== 'number') u.flameFade01 = 1;
       u.flameFade01 = Math.min(1, u.flameFade01 + Math.max(0, dt) / 0.45);
-      const fade = u.flameFade01;
+      // loop40: 線形だと炎・光量・残り火の両端で速度が跳ぶため包絡を
+      // 掛ける(0.45秒・終端・点火判定は不変)
+      const fadeRaw = u.flameFade01;
+      const fade = fadeRaw * fadeRaw * (3 - 2 * fadeRaw);
       if (u.ember) {
-        u.ember.visible = fade < 1;
+        u.ember.visible = fadeRaw < 1;
         if (fade < 1) u.ember.scale.setScalar(Math.max(0.01, 1 - fade));
       }
       // 夜間ブーストはちらつきへ掛ける(weather-time 側の上書きと競合しない)

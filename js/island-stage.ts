@@ -1813,7 +1813,11 @@ let islandCameraLastAt = 0;
 function followIslandCamera(snap: boolean = false) {
   // 補間係数はフレームレート依存だったためdt換算する(60Hzでの見え方は同じ)
   const camNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
-  const camDt = islandCameraLastAt ? Math.min(0.1, Math.max(0, (camNow - islandCameraLastAt) / 1000)) : 1 / 60;
+  // 2026/12/16 修正(モーション点検ループ44): 上限がメインループの
+  // dt上限(0.05秒)より大きかったため、縦持ち・タブ非表示からの復帰
+  // フレームだけカメラが世界の2倍の時間分(通常追従で残距離の約47%)
+  // 一気に寄って跳んでいた。世界のdt上限にそろえる(通常時の追従は不変)
+  const camDt = islandCameraLastAt ? Math.min(0.05, Math.max(0, (camNow - islandCameraLastAt) / 1000)) : 1 / 60;
   islandCameraLastAt = camNow;
   const camLerp = (k: number) => 1 - Math.pow(1 - k, camDt * 60);
   if (islandPlayerEatAnimation) {
@@ -1980,6 +1984,34 @@ function playArrivalCutscene() {
     el.style.transition = 'opacity 1s ease';
     el.style.opacity = '0';
   });
+  // 2026/12/16 修正(モーション点検ループ43島): 明転後にインラインの
+  // transition(1秒)と opacity:1 が残り続け、以後ずっと会話中の島UI
+  // 非表示/復帰(CSS側は0.2秒)がインライン指定に負けて1秒かかっていた
+  // (新規開始のたびに発生)。明転が終わったら両方とも外してCSS本来の
+  // 遷移に戻す(1秒の明転・表示条件は不変)。縦持ち中は遷移自体が
+  // ゲート裏で終わるため transitionend で外れ、reduced では遷移が
+  // 止まって transitionend が来ないため保留タイマーの保険で外す。
+  const restoreArrivalUi = () => {
+    uiEls.forEach((el: HTMLElement | null) => {
+      if (!el) return;
+      el.style.opacity = '1';
+      const clearInline = () => {
+        if (el.style.opacity !== '1') return; // 再び隠されていたら触らない
+        el.style.opacity = '';
+        el.style.transition = '';
+      };
+      el.addEventListener('transitionend', function onEnd(ev: TransitionEvent) {
+        if (ev.propertyName !== 'opacity') return;
+        el.removeEventListener('transitionend', onEnd);
+        clearInline();
+      });
+      if (typeof (window as any).scheduleHeldTimeout === 'function') {
+        (window as any).scheduleHeldTimeout(clearInline, 1100);
+      } else {
+        setTimeout(clearInline, 1100);
+      }
+    });
+  };
 
   // トレーナーを波打ちぎわ寄りに、うつぶせ風の姿勢で配置
   islandPlayer.position.set(0, 0.22, 11.2);
@@ -2154,11 +2186,9 @@ function playArrivalCutscene() {
       if (seaOverlayEl) seaOverlayEl.classList.remove('active');
 
       if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
-        showDialogue(STORY.opening, () => {
-          uiEls.forEach((el: HTMLElement | null) => { if (el) el.style.opacity = '1'; });
-        });
+        showDialogue(STORY.opening, restoreArrivalUi);
       } else {
-        uiEls.forEach((el: HTMLElement | null) => { if (el) el.style.opacity = '1'; });
+        restoreArrivalUi();
       }
     }
   }
@@ -3850,16 +3880,24 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const type2 = enemyTypes[pair[1]];
   if (!type1 || !type2) return null;
 
+  // 2026/12/16 修正(モーション点検ループ41): 撮影途中で例外が出ると
+  // 成功経路の破棄に到達せず、使い捨てレンダラーのWebGLコンテキストが
+  // GC待ちで積み上がっていた(ステージ詳細を開くたび再試行される)。
+  // 例外経路でも解放できるよう、レンダラーとcanvasをtryの外で持つ。
+  let dioramaRenderer: any = null;
+  let dioramaCanvas: HTMLCanvasElement | null = null;
   try {
     // 2026/11/17: 高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
     // 2026/12/09: プレビュー枠が高くなったため、縦も増やしてキャラが大きく見える比率にした
     const width = 1080;
     const height = 460;
     const canvas = document.createElement('canvas');
+    dioramaCanvas = canvas;
     canvas.width = width;
     canvas.height = height;
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    dioramaRenderer = renderer;
     renderer.setSize(width, height);
     // 2026/12/08 改善: 影とトーンマッピングで島の立体感を出す
     renderer.shadowMap.enabled = true;
@@ -4194,6 +4232,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     return dataUrl;
   } catch (e) {
     console.warn('Diorama render failed:', e);
+    // 成功経路と同じくコンテキストを明示的に返し、台帳からも外す
+    if (dioramaRenderer) {
+      try { dioramaRenderer.dispose(); } catch (disposeErr) { /* noop */ }
+      try { if (typeof dioramaRenderer.forceContextLoss === 'function') dioramaRenderer.forceContextLoss(); } catch (disposeErr) { /* noop */ }
+    }
+    if (dioramaCanvas && typeof (window as any).gameRuntime?.unregisterWebglContext === 'function') {
+      (window as any).gameRuntime.unregisterWebglContext(dioramaCanvas);
+    }
     return null;
   }
 }

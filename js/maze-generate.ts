@@ -2607,7 +2607,9 @@ function fieldSmooth01(p: number): number {
 function enemySpawnDustOpacity01(p: number): number {
   const c = Math.max(0, Math.min(1, p));
   const inK = fieldSmooth01(c / 0.15);
-  return 0.4 * inK * Math.max(0, (1 - c) / 0.85);
+  // loop44: 尾が線形で頂点(0.15)と除去(1)の両方で濃さの速度が
+  // 跳んでいた。尾も包絡にし頂点0.4・中間(0.575で0.2)・終端0は不変
+  return 0.4 * inK * (1 - fieldSmooth01((c - 0.15) / 0.85));
 }
 /** 土煙の大きさ。入りだけ小さくし、包絡明け以降は従来線(0.7+p*1.1) */
 function enemySpawnDustScale01(p: number): number {
@@ -6653,6 +6655,46 @@ interface ChestLootEntry {
   subText?: string;
 }
 
+/**
+ * 宝箱・戦利品・クリア結果モーダルの出し入れ (2026/12/16 追加・
+ * モーション点検ループ44)。入りはCSSアニメーション(0.18〜0.3秒)で
+ * 寄せ済みだったが、閉じる側は暗幕ごと display 切替で二値消失して
+ * いた。屋台・引き上げ(loop43)と同じ0.18秒の不透明度遷移で畳む。
+ * 閉じた確定(コールバック・報酬・次の画面)は従来どおり即時で、
+ * 畳む待ちは縦持ち・タブ非表示では消費しない。開き直しは世代番号で
+ * 旧い畳み待ちを無効化し、畳んだあとは不透明度を素へ戻す
+ * (他所が display だけ切り替えても透明なまま出ない)。
+ */
+function fieldModalReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function showFieldModalFade(modal: HTMLElement): void {
+  modal.dataset.fieldModalFadeGen = String(Number(modal.dataset.fieldModalFadeGen || 0) + 1);
+  modal.style.display = 'flex';
+  modal.style.pointerEvents = 'auto';
+  modal.style.opacity = '1';
+}
+function hideFieldModalFade(modal: HTMLElement | null): void {
+  if (!modal || modal.style.display === 'none') return;
+  const gen = Number(modal.dataset.fieldModalFadeGen || 0) + 1;
+  modal.dataset.fieldModalFadeGen = String(gen);
+  modal.style.opacity = '0';
+  modal.style.pointerEvents = 'none';
+  const fold = () => {
+    if (Number(modal.dataset.fieldModalFadeGen || 0) !== gen) return;
+    modal.style.display = 'none';
+    modal.style.opacity = '';
+    modal.style.pointerEvents = '';
+  };
+  if (fieldModalReducedMotion()) { fold(); return; }
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') schedule(fold, 180);
+  else setTimeout(fold, 180);
+}
+
 function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): void {
   const modal = document.getElementById('chest-loot-modal');
   const container = document.getElementById('chest-loot-items-container');
@@ -6709,7 +6751,7 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
     container.appendChild(card);
   });
 
-  modal.style.display = 'flex';
+  showFieldModalFade(modal);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
     window.SFX.coin();
   }
@@ -6718,7 +6760,7 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
   const handleClose = () => {
     if (closed) return;
     closed = true;
-    modal.style.display = 'none';
+    hideFieldModalFade(modal);
     if (closeBtn) closeBtn.removeEventListener('click', handleClose);
     modal.removeEventListener('click', handleOverlayClick);
     window.removeEventListener('keydown', handleKeyClose);
@@ -6905,6 +6947,10 @@ function updateGoldenChestShowcase(dt: number): void {
   const RISE_START = 240;
   const RISE_MS = 1000;
   const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  // loop41: 線形フェード(入り220ms/消え180・350ms/ラベル200ms)と
+  // 宝石・粒子・柱の線形寄せは両端で速度が跳んでいた。包絡を掛ける
+  // (演出長・終端の濃さ/大きさ・報酬は不変)
+  const smooth01 = (v: number) => { const c = clamp01(v); return c * c * (3 - 2 * c); };
   const easeOutBack = (t: number) => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
   const elapsed = sc.elapsedMs;
   // 1) 蓋が開く (少し行き過ぎてから収まる)
@@ -6923,16 +6969,16 @@ function updateGoldenChestShowcase(dt: number): void {
   // 宝石が二値出現していた。せり上がりの最初の1/3で 0 から膨らませる
   // (せり上がり時間・最終の大きさ・報酬は不変)。
   sc.gem.scale.setScalar(Math.max(0.01,
-    (0.35 + 0.65 * clamp01(riseT * 1.6)) * clamp01(riseT * 3)));
+    (0.35 + 0.65 * smooth01(riseT * 1.6)) * smooth01(riseT * 3)));
   sc.gem.rotation.y = elapsed * 0.0028;
   sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
   sc.light.position.y = sc.gem.position.y;
-  const fadeIn = clamp01(elapsed / 220);
+  const fadeIn = smooth01(elapsed / 220);
   let fadeOut = 1;
-  if (sc.fadeElapsedMs >= 0) fadeOut = Math.max(0, 1 - sc.fadeElapsedMs / 180);
-  else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
+  if (sc.fadeElapsedMs >= 0) fadeOut = 1 - smooth01(sc.fadeElapsedMs / 180);
+  else if (elapsed > DURATION - 350) fadeOut = 1 - smooth01((elapsed - (DURATION - 350)) / 350);
   const k = fadeIn * fadeOut;
-  const riseK = clamp01(riseT);
+  const riseK = smooth01(riseT);
   sc.pillar.material.opacity = 0.36 * k * (0.35 + 0.65 * riseK);
   const pillarScale = 0.55 + 0.45 * riseK;
   sc.pillar.scale.set(pillarScale, 1, pillarScale);
@@ -6943,7 +6989,7 @@ function updateGoldenChestShowcase(dt: number): void {
   sc.gem.material.opacity = k;
   if (sc.labelSprite) {
     // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
-    const labelFade = sc.labelFadeElapsedMs >= 0 ? Math.max(0, 1 - sc.labelFadeElapsedMs / 200) : 1;
+    const labelFade = sc.labelFadeElapsedMs >= 0 ? 1 - smooth01(sc.labelFadeElapsedMs / 200) : 1;
     sc.labelSprite.material.opacity = k * labelFade;
     sc.labelSprite.visible = labelFade > 0;
   }
@@ -6958,7 +7004,7 @@ function updateGoldenChestShowcase(dt: number): void {
       pos.setXYZ(i, Math.cos(a) * s.radius, sc.gem.position.y + s.yOff + Math.sin(elapsed / 300 + s.phase) * 0.06, Math.sin(a) * s.radius);
     });
     pos.needsUpdate = true;
-    sc.sparkles.material.opacity = 0.95 * k * clamp01(riseT * 2);
+    sc.sparkles.material.opacity = 0.95 * k * smooth01(riseT * 2);
     sc.sparkles.visible = elapsed >= RISE_START;
   }
   if ((sc.fadeElapsedMs >= 0 && fadeOut <= 0) || elapsed >= DURATION) cleanupGoldenChestShowcase(sc);
@@ -8094,7 +8140,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
   const queue = lootQueue.slice();
   const showNext = () => {
     if (!queue.length) {
-      box.style.display = 'none';
+      hideFieldModalFade(box);
       if (btn) btn.onclick = null;
       onDone();
       return;
@@ -8102,7 +8148,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
     const item = queue.shift();
     if (iconEl) { if (item.iconHtml) iconEl.innerHTML = item.iconHtml; else iconEl.textContent = item.icon; }
     if (nameEl) nameEl.textContent = item.label;
-    box.style.display = 'flex';
+    showFieldModalFade(box);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
   };
 
@@ -8136,13 +8182,13 @@ function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?
       : '<div class="stage-clear-loot-row"><span>（この入場で手に入れたものは なかった）</span></div>';
     listEl.scrollTop = 0;
   }
-  modal.style.display = 'flex';
+  showFieldModalFade(modal);
 
   const btn = document.getElementById('btn-stage-clear-close');
   if (btn) {
     btn.textContent = closeLabel || 'しまへ もどる';
     btn.onclick = () => {
-      modal.style.display = 'none';
+      hideFieldModalFade(modal);
       btn.textContent = 'しまへ もどる';
       if (onClose) onClose();
     };
@@ -8188,7 +8234,9 @@ function beginChestSpawnRise(mesh: any): void {
 function chestSparkleOpacity01(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   const inK = fieldSmooth01(c / 0.15);
-  return inK * Math.max(0, (1 - c) / 0.85);
+  // loop44: 土煙と同じく線形の尾を包絡にし、頂点1・中間(0.575で0.5)・
+  // 終端0・500msは不変のまま両端の速度跳びを消す
+  return inK * (1 - fieldSmooth01((c - 0.15) / 0.85));
 }
 /** 開封きらめきの大きさ。入りだけ小さくし、包絡明け以降は従来線(1+t*3.2) */
 function chestSparkleScale01(t: number): number {
@@ -8436,6 +8484,17 @@ function bossGateAppearPose(progress: number): { y: number; jitterX: number; don
 (window as any).bossGateAppearPose = bossGateAppearPose;
 
 /**
+ * 赤いゲート出現の土煙の進み具合 (2026/12/16 追加・モーション点検ループ42)。
+ * 広がり・高さ・大きさ・濃さが進行度に線形で、出現開始と除去の瞬間に
+ * 速度が跳んでいた(濃さ-0.14/秒・大きさ+0.48/秒が急に0)。
+ * 両端で速度0の包絡にする(出現時間・終端値・除去時刻は不変)。
+ */
+function bossGateDust01(progress: number): number {
+  const p = Math.max(0, Math.min(1, progress));
+  return p * p * (3 - 2 * p);
+}
+
+/**
  * 出現演出中の赤いゲートを進める(main.ts のフィールド分岐から呼ぶ)。
  * 2026/12/16 修正(モーション点検ループ12): Date.now実時間だと会話・
  * メニュー・戦闘で止まっている間にせり上がりの山場を飛ばしていた。
@@ -8454,7 +8513,7 @@ function updateBossGateAppearance(dt: number = 0): void {
   const pose = bossGateAppearPose(progress);
   gate.mesh.position.set(gate.x! + pose.jitterX, pose.y, gate.z!);
   if (gate.appearDust) {
-    const dustP = Math.max(0, Math.min(1, progress));
+    const dustP = bossGateDust01(progress); // loop42: 線形の両端速度跳びを包絡で消す
     gate.appearDust.children.forEach((puff: any, i: number) => {
       const spread = 0.6 + dustP * 1.5;
       // 初期配置と同じくゲート座標を加える(加えないと土煙が原点付近へ跳ぶ)
@@ -13336,6 +13395,15 @@ let mazeFishingCooldownUntil: number = 0;
 // キャストの放物線アニメーションが終わる時刻。これより前は updateMazeFishingGate が
 // マーカーのY(上下動)を書かない(放物線側と競合させないため。詳細は下のbob処理の注記)
 let mazeFishingCastUntil: number = 0;
+// loop39: 放物線側(animateFishingCastArc)は縦持ち・非表示中進まないのに
+// この期限だけ実時間で切れ、横復帰後にマーカーの上下動が放物線のYを
+// 上書きして山なりが消えていた。止まっていた分だけ期限も繰り延べる
+// (main.ts の noteFieldMotionFrozenMs から呼ばれる。550ms自体は不変)。
+if (typeof window !== 'undefined') {
+  (window as any).noteMazeFishingFrozenMs = (frozenMs: number) => {
+    if (frozenMs > 0 && mazeFishingCastUntil > 0) mazeFishingCastUntil += frozenMs;
+  };
+}
 let mazeFishingInteractKeyWasDown: boolean = false;
 let mazeFishingHintUntil: number = 0;
 // 2026/12/03 追加: 釣りの挑戦ごとの通し番号。古い挑戦のタイマー(戦闘・会話待ちのリトライ含む)が

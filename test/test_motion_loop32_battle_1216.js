@@ -31,7 +31,8 @@ function check(label, ok, detail) {
   check('協力束縛再生: 空振りでは輪・反応・状態反映を出さない',
     coopSrc.includes("if (!ev.whiff && bossMesh && typeof w.spawnSupportSkillEffect")
     && coopSrc.includes("if (!ev.whiff && bossMesh && typeof w.triggerSupportTargetReaction")
-    && coopSrc.includes('if (debuffTarget && ev.status && !ev.whiff)'));
+    // loop44追随: loop41で状態判定が coopDebuffStatus へ改名されたため
+    && coopSrc.includes('if (debuffTarget && coopDebuffStatus && !ev.whiff)'));
   // プローブ: ため状態による分岐
   const bindResult = (chargeTurns, bindTurns) => chargeTurns >= 0
     ? { chargeTurns: chargeTurns + bindTurns, whiff: false }

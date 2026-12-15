@@ -247,6 +247,18 @@ function getDialogueTypingDelay(char: string, prevChar: string): number {
   return 17; // 元: 24
 }
 
+/**
+ * 縦持ちゲート・タブ非表示で会話の進行を保留すべきか
+ * (2026/12/16 追加・モーション点検ループ37)。文字送り・遅延会話・
+ * 会話の新規開始が実時間で進み、ゲート裏でセリフが表示し終わって
+ * いた。抽出環境(vm)では window/document が無くても落ちない。
+ */
+function dialogueHeldForOrientation(): boolean {
+  if (typeof window !== 'undefined' && (window as any).portraitOrientationBlocked) return true;
+  if (typeof document !== 'undefined' && document.hidden) return true;
+  return false;
+}
+
 function stopDialogueTyping(): void {
   if (dialogueTypingTimer !== null) {
     clearTimeout(dialogueTypingTimer);
@@ -339,6 +351,12 @@ function renderDialogueLineText(text: string, speaker: string): void {
   dialogueTextEl.textContent = '';
   const revealNextChar = () => {
     if (!dialogueTypingActive) return;
+    // ループ37: 縦持ち・タブ非表示中は文字を進めず、戻ってから続きを
+    // 出す(1文字ごとの間隔・音は不変。再確認は100msごと)。
+    if (typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation()) {
+      dialogueTypingTimer = window.setTimeout(revealNextChar, 100);
+      return;
+    }
     if (dialogueCurrentVisibleLength >= dialogueCurrentLineText.length) {
       dialogueTypingActive = false;
       dialogueTypingTimer = null;
@@ -415,7 +433,9 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   // 店紹介などの帰還会話が結果ボタンを覆わないよう、結果を閉じてから会話を始める。
   // 2026/12/07 追加(実機報告): 金の宝箱の発表バナーも同じ扱いにし、「宝箱をあけた！」の
   // 会話がバナーを覆わないよう、発表が終わってから会話を始める (発表はバナー1つに絞る)。
-  if (isBattleResultUiOpen()) {
+  // ループ37: 縦持ち・タブ非表示中も新規開始を控え、見える状態に
+  // 戻ってから開く(既に開いている会話への継ぎ足しは下で従来どおり)。
+  if (isBattleResultUiOpen() || (!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation())) {
     // 開始待ちの間は「会話が控えている」状態として数える。待つ側(帰還処理や
     // テストの会話捌き)が「会話なし」と誤判定して先へ進まないようにするため
     dialogueStartPendingCount++;
@@ -869,6 +889,16 @@ function scopedStoryTimeout(callback: () => void, delay: number, options?: { dur
       && (typeof nextGen === 'number')
       && nextGen !== scopedGeneration;
     if (changed) return; // 予約後に場面が切り替わっていたので、演出を出さずにキャンセル
+    // ループ37: 縦持ち・タブ非表示の裏で遅延会話・演出を出さない。
+    // 戦闘待ち・ロード待ちと同じ再確認方式(遅延そのものは不変)。
+    // 抽出環境(vm)では window/document が無くても落ちない形で見る。
+    const heldForOrientation =
+      (typeof window !== 'undefined' && !!(window as any).portraitOrientationBlocked)
+      || (typeof document !== 'undefined' && !!document.hidden);
+    if (heldForOrientation) {
+      setTimeout(run, 200);
+      return;
+    }
     // 2026/12/07 追加(ロード画面の見直し): ロード画面の裏で会話を出さない。
     // 最低表示が終わって画面が見えてから出す(タイプ表示も最初から見える)。
     if (isLoadingVisible()) {

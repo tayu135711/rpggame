@@ -1240,10 +1240,27 @@ function attachDrawnAllyArt(g: any, art: DrawnAllyArt): void {
 
 /** 使い捨てモデル(ブロブ)の中身を破棄する */
 function disposeDrawnAllyObject(o: any): void {
+  // 2026/12/16 修正(モーション点検ループ41): material.dispose() は
+  // テクスチャを解放しない。同系統の破棄漏れを再発させないよう形状・
+  // 素材・テクスチャを集めてから破棄する(ブロブの共有素材など同一
+  // モデル内の共有は二重破棄しない)
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
   o.traverse((n: any) => {
-    if (n.geometry) n.geometry.dispose();
-    if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m: any) => m.dispose());
+    if (n.geometry) geometries.add(n.geometry);
+    if (!n.material) return;
+    (Array.isArray(n.material) ? n.material : [n.material]).forEach((m: any) => {
+      if (!m) return;
+      materials.add(m);
+      Object.values(m).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
   });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
 }
 
 /**

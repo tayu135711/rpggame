@@ -43,15 +43,19 @@ function extractFn(src, name) {
 }
 
 // 2 金の宝箱の宝石は0から膨らんで出る(せり上がり時間・最終の大きさ不変)
+// loop42追随: loop41で線形clamp01が包絡smooth01へ変わったのに
+// この固定文字列だけ古いままだった(土台時点で失敗していた)
 check('2 宝石はせり上がりの最初の1/3で膨らむ',
-  gen.includes('(0.35 + 0.65 * clamp01(riseT * 1.6)) * clamp01(riseT * 3)')
+  gen.includes('(0.35 + 0.65 * smooth01(riseT * 1.6)) * smooth01(riseT * 3)')
   && gen.includes('const RISE_MS = 1000;'));
 
 // 3 ステージ7の湯気噴き出し・炭の煙は出た瞬間に二値出現しない
+// loop42追随: 入りが線形で両端速度が跳んでいたため包絡ヘルパーへ移した
+// (0.15秒・寿命・終端は不変。包絡の数値は loop42 テストで見る)
 check('3 湯気・煙は最初の0.15秒で濃さと大きさを寄せる(寿命不変)',
-  s7.includes('const burstIn = Math.min(1, s.t / 0.15);')
+  s7.includes('const burstIn = stage7PuffIn01(s.t);')
   && s7.includes('Math.max(0, 0.6 - s.t * 0.55) * burstIn')
-  && s7.includes('const smokeIn = Math.min(1, s.t / 0.15);')
+  && s7.includes('const smokeIn = stage7PuffIn01(s.t);')
   && s7.includes('Math.max(0, 0.55 - s.t * 0.45) * smokeIn')
   && s7.includes('if (s.t > 1.1)') && s7.includes('if (s.t > 1.3)'));
 

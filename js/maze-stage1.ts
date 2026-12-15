@@ -410,7 +410,10 @@ function updateStage1FieldObjects(dt: number = 0.016): void {
       ? Math.min(target, cur + fadeStep) : Math.max(target, cur - fadeStep);
     const f = stage1BridgeGroup.userData.fade01;
     stage1BridgeGroup.visible = f > 0;
-    stage1BridgeGroup.scale.set(1, Math.max(0.05, f), 1);
+    // loop40: 線形だと出現・消失の両端で伸縮速度が跳ぶため包絡を掛ける
+    // (0.45秒・終端の大きさ・橋の高さ判定は不変)
+    const fe = f * f * (3 - 2 * f);
+    stage1BridgeGroup.scale.set(1, Math.max(0.05, fe), 1);
   }
   if (pressed) {
     for (const cf of stage1CandleFlames) {
@@ -422,7 +425,8 @@ function updateStage1FieldObjects(dt: number = 0.016): void {
         ? Math.min(target, cur + fadeStep) : Math.max(target, cur - fadeStep);
       const f = cf.flame.userData.fade01;
       cf.flame.visible = f > 0;
-      cf.flame.scale.setScalar(Math.max(0.01, f));
+      const fe = f * f * (3 - 2 * f); // loop40: 橋と同じく両端速度0
+      cf.flame.scale.setScalar(Math.max(0.01, fe));
     }
   }
   if (stage1Floor !== 1) return;

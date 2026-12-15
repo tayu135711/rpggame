@@ -742,6 +742,49 @@ function bossDialogueAngleLerp(from: number, to: number, t: number): number {
 }
 
 /**
+ * 縦持ちゲート・タブ非表示で止まっていた分だけ、実時間(performance.now)
+ * 基準で進むフィールド演出の開始/期限を繰り延べる
+ * (2026/12/16 追加・モーション点検ループ39)。
+ * ボス会話カメラの入り(850ms)/退場(700ms)は phaseStartedAt からの
+ * 経過で blend を決めるため、途中で縦持ち/非表示を挟むと横復帰の
+ * 瞬間に blend が 0.14→1(退場は 0.80→0)へ跳んでカメラと主人公が
+ * 瞬間移動していた。宝箱の喜びモーション(start 基準・1850ms)と
+ * ダッシュ息切れ(dashExhaustionUntil 基準・1400ms)も同じく裏で
+ * 終わり切り、復帰時に山場を飛ばして姿勢が二値で戻っていた。
+ * 止まっていた分だけ時刻をずらし、続きから再生する
+ * (演出長・構図・数値は不変。会話・メニュー中は従来どおり進める)。
+ */
+function noteFieldMotionFrozenMs(frozenMs: number): void {
+  if (!(frozenMs > 0)) return;
+  const st = bossDialogueStaging;
+  if (st) {
+    st.phaseStartedAt += frozenMs;
+    if (st.closedSince) st.closedSince += frozenMs;
+    if ((st as any).lastSlideAt) (st as any).lastSlideAt += frozenMs;
+  }
+  const models = [
+    (typeof player !== 'undefined' ? player : null),
+    (typeof window !== 'undefined' ? (window as any).islandPlayer : null),
+  ];
+  for (const model of new Set(models)) {
+    const u = model && model.userData;
+    if (!u) continue;
+    if (u.chestOpenAnim && typeof u.chestOpenAnim.start === 'number') {
+      u.chestOpenAnim.start += frozenMs;
+    }
+    if (typeof u.dashExhaustionUntil === 'number' && u.dashExhaustionUntil > 0) {
+      u.dashExhaustionUntil += frozenMs;
+    }
+  }
+  // 迷宮釣りのキャスト期限(放物線側は保留済み)も同じ分だけ繰り延べる
+  if (typeof window !== 'undefined'
+    && typeof (window as any).noteMazeFishingFrozenMs === 'function') {
+    (window as any).noteMazeFishingFrozenMs(frozenMs);
+  }
+}
+if (typeof window !== 'undefined') (window as any).noteFieldMotionFrozenMs = noteFieldMotionFrozenMs;
+
+/**
  * カメラ候補の横方向について、遮る壁(前景)と背景になる壁・装飾の
  * 量を数える。背景は二人の向こう側(カメラと反対)を、ボス寄り・
  * 中央・主人公寄りの3列で数える。背景に壁がある側から撮ると、
@@ -1701,6 +1744,8 @@ function animate() {
       const frozenMs = gapMs - Math.max(0, dt) * 1000;
       if (frozenMs > 0) {
         fieldUiBlockedMs += frozenMs;
+        // loop39: ボス会話カメラ・宝箱喜び・息切れの実時間基準も同じ空白分だけ繰り延べる
+        noteFieldMotionFrozenMs(frozenMs);
         if (typeof (window as any).sailNotePortraitFrozenMs === 'function') {
           (window as any).sailNotePortraitFrozenMs(frozenMs);
         }
@@ -1718,6 +1763,8 @@ function animate() {
     // タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予)だけが
     // 縦持ち中に消費され、横に戻した瞬間に期限切れになっていた。
     fieldUiBlockedMs += Math.max(0, dt) * 1000;
+    // loop39: ボス会話カメラ・宝箱喜び・息切れの実時間基準も縦持ち分だけ繰り延べる
+    noteFieldMotionFrozenMs(Math.max(0, dt) * 1000);
     // 2026/12/16 修正(モーション点検ループ15): 航行中も同じく縦持ち分を
     // 凍結分へ積む(敵船・巨大生物・漂流物の期限が裏で消費されない)。
     // 遷移・戦闘中は航行側で積まず、従来どおり実時間で進める。
@@ -2959,6 +3006,17 @@ function updateEnemyHomeProgress(e: any, homeDistNow: number, dt: number): boole
 function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAbort?: () => void }) {
   if (encounterLocked) return;
   encounterLocked = true;
+  // 2026/12/16 修正(モーション点検ループ37): 演出の待ち(260/460/160ms)が
+  // 実時間だったため、接触直後に縦持ち・タブ非表示にすると「！」・暗転・
+  // 戦闘開始が全部ゲート裏で終わり、戻ったときには戦闘が始まっていた。
+  // 共通の保留タイマーで残り時間を保持する(待ち時間・順序は不変)。
+  // 抽出環境(vm)で保留タイマーが無い場合は従来の setTimeout に落ちる。
+  const scheduleEncounter = (fn: () => void, waitMs: number): void => {
+    const schedule = (window as any).scheduleHeldTimeout as
+      ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+    if (typeof schedule === 'function') schedule(fn, waitMs);
+    else setTimeout(fn, waitMs);
+  };
   const callHook = (fn?: () => void) => {
     if (!fn) return;
     try { fn(); } catch (err) { console.error('エンカウント演出フック失敗：', err); }
@@ -2994,7 +3052,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
   }
 
   // ② 少し間を置いてから、ゆっくり黒フェードアウト(「ジャジャーン」)
-  setTimeout(() => {
+  scheduleEncounter(() => {
     // 2026/12/04 追加(判断バッチ): 場面が切り替わっていたら演出ごと中止する
     if (encounterSceneChanged()) { encounterLocked = false; callHook(hooks?.onAbort); return; }
     if (encounterFlashEl) {
@@ -3003,7 +3061,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
     }
 
     // ③ 画面が黒い間にバトルへ切り替え
-    setTimeout(() => {
+    scheduleEncounter(() => {
       // 2026/12/04 追加(判断バッチ): 世代ガード。場面が変わっていたら戦闘を開始せず、
       // 黒フェードを戻してロックだけ解除する(ゲート確認等と戦闘開始が重なるのを防ぐ)。
       if (encounterSceneChanged()) {
@@ -3029,7 +3087,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
         callHook(hooks?.onAbort);
       } finally {
         // ④ 黒い状態を少し保ってから、バトル画面へフェードイン
-        setTimeout(() => {
+        scheduleEncounter(() => {
           if (encounterFlashEl) {
             encounterFlashEl.style.transition = 'opacity 0.5s ease-out';
             encounterFlashEl.style.opacity = '0';
@@ -3151,6 +3209,22 @@ function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } |
   return true;
 }
 
+/**
+ * Lvラベルの濃さ包絡を1フレーム進める(2026/12/16 追加・モーション
+ * 点検ループ38)。「！」マーカーはループ31で濃さ包絡になったのに、
+ * Lvラベルだけ壁の角で視線が切れた瞬間に二値で出入りしていた。
+ * 判定(視線・表示希望)は即時のまま、濃さだけマーカーと同じ
+ * 約0.18秒で寄せる。終端は0/1ちょうどで、残り濃さは残らない。
+ */
+const ENEMY_LABEL_FADE_SEC = 0.18;
+function enemyLabelFadeStep01(cur: number, wantVisible: boolean, dt: number): number {
+  const from = Number.isFinite(cur) ? Math.max(0, Math.min(1, cur)) : 0;
+  const target = wantVisible ? 1 : 0;
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / ENEMY_LABEL_FADE_SEC;
+  return target > from ? Math.min(target, from + step) : Math.max(target, from - step);
+}
+if (typeof window !== 'undefined') (window as any).enemyLabelFadeStep01 = enemyLabelFadeStep01;
+
 function updateEnemyLevelLabels(dt: number = 0.016) {
   if (!mapEnemyLabelsEl) return;
   const w = renderer.domElement.clientWidth  || window.innerWidth;
@@ -3163,30 +3237,45 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
 
   let shown = 0;
   for (const e of enemies) {
-    if (!e.alive || !e.mesh) continue;
-    const losClear = isEnemyVisibleFromPlayer(e, playerCell);
-    const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
-      ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
-      : losClear;
-    // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。
-    // ループ31: 判定は即時のまま、濃さだけ包絡で寄せる(二値ポップ解消)
-    const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
-    if (marker) {
-      const markerVisible = labelVisible && !!e.alertMarkerOn;
-      if (typeof (window as any).updateAlertMarkerFade === 'function') {
-        (window as any).updateAlertMarkerFade(marker, markerVisible, dt);
-      } else if (marker.visible !== markerVisible) {
-        marker.visible = markerVisible;
+    // ループ38: 消える側も最後の位置・文言で薄めるため、倒れた敵も
+    // 濃さが残っている間だけ描く(判定・文言・色分けは従来どおり)
+    if ((!e.alive || !e.mesh) && !(typeof e.__labelFade01 === 'number' && e.__labelFade01 > 0)) continue;
+    let wantLabel = false;
+    if (e.alive && e.mesh) {
+      const losClear = isEnemyVisibleFromPlayer(e, playerCell);
+      const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
+        ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
+        : losClear;
+      // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。
+      // ループ31: 判定は即時のまま、濃さだけ包絡で寄せる(二値ポップ解消)
+      const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
+      if (marker) {
+        const markerVisible = labelVisible && !!e.alertMarkerOn;
+        if (typeof (window as any).updateAlertMarkerFade === 'function') {
+          (window as any).updateAlertMarkerFade(marker, markerVisible, dt);
+        } else if (marker.visible !== markerVisible) {
+          marker.visible = markerVisible;
+        }
+      }
+      if (labelVisible && typeof e.displayLevel === 'number') {
+        // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
+        // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
+        const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
+        const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
+        v.project(camera);
+        if (v.z <= 1) {
+          wantLabel = true;
+          e.__labelLeftPx = Math.round((v.x * 0.5 + 0.5) * w);
+          e.__labelTopPx = Math.round((-v.y * 0.5 + 0.5) * h);
+          e.__labelText = `Lv.${e.displayLevel}`;
+          e.__labelClass = e.displayLevel > playerLv + 0.4 ? 'lv-higher' : e.displayLevel < playerLv - 0.4 ? 'lv-lower' : '';
+        }
       }
     }
-    if (!labelVisible || typeof e.displayLevel !== 'number') continue;
-
-    // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
-    // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
-    const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
-    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
-    v.project(camera);
-    if (v.z > 1) continue;
+    e.__labelFade01 = enemyLabelFadeStep01(
+      typeof e.__labelFade01 === 'number' ? e.__labelFade01 : 0, wantLabel, dt);
+    const fade = e.__labelFade01 as number;
+    if (fade <= 0.01 || typeof e.__labelLeftPx !== 'number') continue;
 
     let label = mapEnemyLabelPool[shown];
     if (!label) {
@@ -3197,10 +3286,10 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
     }
     // 2026/12/05 性能対策: 整数ピクセル・文言・クラスが前フレームと同じなら
     // DOM への書き込みを省く (毎フレーム全ラベル書き換えによる再計算を避ける)。
-    const leftPx = Math.round((v.x * 0.5 + 0.5) * w);
-    const topPx = Math.round((-v.y * 0.5 + 0.5) * h);
-    const lvText = `Lv.${e.displayLevel}`;
-    const lvClass = e.displayLevel > playerLv + 0.4 ? 'lv-higher' : e.displayLevel < playerLv - 0.4 ? 'lv-lower' : '';
+    const leftPx = e.__labelLeftPx as number;
+    const topPx = e.__labelTopPx as number;
+    const lvText = e.__labelText as string;
+    const lvClass = e.__labelClass as string;
     const writeKey = `${leftPx}|${topPx}|${lvText}|${lvClass}`;
     const labelAny = label as any;
     if (labelAny.__perfKey !== writeKey) {
@@ -3213,6 +3302,12 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
       if (lvClass) label.classList.add(lvClass);
     } else if (label.style.display !== 'block') {
       label.style.display = 'block';
+    }
+    // 濃さはマーカーと同じ滑らかさ(smoothstep)。変化が小さい間は書かない
+    const opacity = Math.round(fade * fade * (3 - 2 * fade) * 100) / 100;
+    if (labelAny.__opacityKey !== opacity) {
+      labelAny.__opacityKey = opacity;
+      label.style.opacity = String(opacity);
     }
     shown++;
   }
@@ -3343,7 +3438,17 @@ function showGateConfirm() {
           hideStairsLoading();
         }
       };
-      setTimeout(() => {
+      // 2026/12/16 修正(モーション点検ループ37): ゲート遷移の待ち(300ms)が
+      // 実時間だったため、はいを押した直後に縦持ち・タブ非表示にすると
+      // ボスの間・2階への遷移がゲート裏で終わっていた。共通の保留
+      // タイマーで残り時間を保持する(待ち時間・遷移内容は不変)。
+      const scheduleGate = (fn: () => void, waitMs: number): void => {
+        const schedule = (window as any).scheduleHeldTimeout as
+          ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+        if (typeof schedule === 'function') schedule(fn, waitMs);
+        else setTimeout(fn, waitMs);
+      };
+      scheduleGate(() => {
         if (battleState) {
           // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
           gate.triggered = false;

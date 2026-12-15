@@ -147,6 +147,7 @@ function logHeal(target: string, amount: number): void {
 }
 
 const battleResultDisplayEl = document.getElementById('battle-result-display') as HTMLElement | null;
+let battleResultDisplaySeq = 0; // loop37: 結果テキスト消去タイマーの世代
 const battleResultTextEl = document.getElementById('battle-result-text') as HTMLElement | null;
 
 /** 結果テキストの種類 → 色分け(data-kind)。bossline はボスの第2形態のセリフ用(2026/12/03 追加) */
@@ -170,11 +171,23 @@ function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage
   battleResultDisplayEl.classList.remove('show');
   void battleResultDisplayEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   battleResultDisplayEl.classList.add('show');
+  // loop37: 消去はCSSの forwards(透明化)任せで .show が残っていた。
+  // reduced-motionで静止表示にすると居座るため、表示時間(bossline
+  // 2500ms・他1150ms/倍速、縦持ち保留)でクラスを外す。世代ガード付き。
+  const resultSeq = ++battleResultDisplaySeq;
+  const resultHeld = (window as any).portraitHeldTimeout;
+  const hideResultIfCurrent = () => {
+    if (resultSeq === battleResultDisplaySeq) battleResultDisplayEl.classList.remove('show');
+  };
+  const resultHoldMs = kind === 'bossline' ? 2500 : 1150 / resultScale;
+  if (typeof resultHeld === 'function') resultHeld(hideResultIfCurrent, resultHoldMs);
+  else setTimeout(hideResultIfCurrent, resultHoldMs);
 }
 window.showBattleResultCentered = showBattleResultCentered;
 
 /** 結果テキストをすぐに消す(次の技名バナーが出るとき・戦闘開始時) */
 function hideBattleResultCentered(): void {
+  battleResultDisplaySeq++; // loop37: 保留中の消去が次の表示を消さない
   if (!battleResultDisplayEl) return;
   battleResultDisplayEl.classList.remove('show');
 }
@@ -219,6 +232,16 @@ const activeBattleTimeouts: number[] = [];
 // そのため、敗北直後に別のボス戦へ入ると古いコールバックが新しい画面へ
 // 「ゲームオーバー」を一瞬だけ再表示することがあった。
 let gameOverReturnTimeout: number | null = null;
+// loop43: 保留タイマーは tick の連鎖で進むため、最初のIDを消すだけでは
+// 止まらない。世代を進めて古い帰還を弾く(ボス帰還loop36と同じ作法)。
+let gameOverReturnSeq = 0;
+function cancelGameOverReturn(): void {
+  gameOverReturnSeq++;
+  if (gameOverReturnTimeout !== null) {
+    window.clearTimeout(gameOverReturnTimeout);
+    gameOverReturnTimeout = null;
+  }
+}
 
 /**
  * ゲームオーバー画面を閉じる。
@@ -265,11 +288,17 @@ window.clearAllBattleTimeouts = clearAllBattleTimeouts;
 // loop27: 縦持ちゲート裏では残り時間を消費しないタイマー(勝利リザルトの
 // victoryHeldTimeout と同じ作法)。表示演出の「見せる時間」がゲート裏で
 // 消えてしまう箇所(トレーナー登場・協力の終了遷移)で使う。
+// loop38: 共通の保留タイマー(scheduleHeldTimeout)や迷宮版(loop28)・
+// ダイヤ確認(loop36)はタブ非表示でも保留するのに、戦闘版だけ縦持ち
+// のみで、技名バナー・結果テキスト・会心スタンプ・カットイン・
+// ダメージ数字・協力スタンプ等の消去/遷移が非表示の裏で消費されて
+// いた。非表示中も残り時間を消費しない(待ち時間そのものは不変)。
 const portraitHeldTimeout = (fn: () => void, ms: number): number => {
   let remainMs = ms;
   const tick = () => {
-    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden);
     if (blocked) { setTimeout(tick, 100); return; }
     if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
     setTimeout(fn, Math.max(0, remainMs));
@@ -577,12 +606,15 @@ function startArenaCommandTimer(): void {
   // loop28: 縦持ちゲート裏ではコマンド制限時間を消費しない(入力できない
   // 間に時間切れで全員ぼうぎょになっていた。オンラインの協力・対戦は
   // 相手がいるため対象外、アリーナは1人用なので保留できる)。
+  // loop38: タブ非表示でも期限だけ実時間で過ぎ、戻った瞬間に時間切れ
+  // 解決していた(1人用なので縦持ちと同じく保留できる。制限時間は不変)。
   let arenaTimerLastTickAt = Date.now();
   const tick = () => {
     if (!battleState || !isArenaBattle()) { stopArenaCommandTimer(); return; }
     const nowMs = Date.now();
-    const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const portraitBlocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden);
     if (portraitBlocked) arenaCommandDeadline += Math.max(0, nowMs - arenaTimerLastTickAt);
     arenaTimerLastTickAt = nowMs;
     const left = Math.max(0, Math.ceil((arenaCommandDeadline - Date.now()) / 1000));
@@ -2019,10 +2051,7 @@ function startBattle(enemy: BattleEnemy): void {
   // ボス導入会話は実際の戦闘画面を開く前に始まる場合があるため、
   // ここでも前の敗北演出を消しておく。actualStartBattle()だけだと、
   // 会話中に古い「ゲームオーバー」が一瞬見える余地が残る。
-  if (gameOverReturnTimeout !== null) {
-    window.clearTimeout(gameOverReturnTimeout);
-    gameOverReturnTimeout = null;
-  }
+  if (gameOverReturnTimeout !== null) cancelGameOverReturn();
   hideGameOverOverlay();
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦では開幕の大砲斉射を予約する。
   captainBarragePending = currentStageNo === 101 && !!enemy.isBoss && !!(enemy as any).type && (enemy as any).type.name === 'カビカビ船長';
@@ -2501,10 +2530,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     mysteryElders.forEach((e: any) => { if (e) e.promptOpen = false; });
   }
   // 前の敗北演出の遅延処理と表示を、新しい戦闘へ持ち越さない。
-  if (gameOverReturnTimeout !== null) {
-    window.clearTimeout(gameOverReturnTimeout);
-    gameOverReturnTimeout = null;
-  }
+  if (gameOverReturnTimeout !== null) cancelGameOverReturn();
   hideGameOverOverlay();
   if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty && !(enemy as any).isBossRush) reportStageTelemetry('attempt');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
@@ -2678,6 +2704,24 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       : (group.length > 1
           ? `やせいの ${enemy.type.name} たちが ${group.length}匹 あらわれた！`
           : `やせいの ${enemy.type.name} があらわれた！`);
+    // loop39: 消去はCSSアニメーション(3.2秒 forwards)任せで、reduced-motion
+    // で静止表示にすると居座る。表示時間(3.2秒・縦持ち/非表示保留)は
+    // 変えずにJSでも消す。あわせて、戦闘画面を開いたまま次の戦闘へ入る
+    // 経路ではアニメーションが終わった姿勢(透明)のまま文言だけ替わって
+    // いたため、開始のたびに明示的に再生し直す。世代で古い消去が
+    // 次の戦闘のタイトルを消さないようにする。
+    battleTitleEl.style.visibility = '';
+    battleTitleEl.style.animation = 'none';
+    void battleTitleEl.offsetWidth;
+    battleTitleEl.style.animation = '';
+    const titleSeq = String(Number(battleTitleEl.dataset.battleTitleSeq || 0) + 1);
+    battleTitleEl.dataset.battleTitleSeq = titleSeq;
+    const hideTitleIfCurrent = () => {
+      if (battleTitleEl.dataset.battleTitleSeq === titleSeq) {
+        battleTitleEl.style.visibility = 'hidden';
+      }
+    };
+    portraitHeldTimeout(hideTitleIfCurrent, 3200);
   }
   const enemyNameEl = document.getElementById('enemy-name');
   if (enemyNameEl && enemy.type) {
@@ -3310,8 +3354,7 @@ function endBattle(): void {
   // 出たまま残って、次の戦闘の開始時に一瞬だけ見えていた。ここで一緒に片付ける。
   // (ゲームオーバーの正規の流れでは、タイマーの中で null にしてから呼ぶので、ここは通らない)
   if (gameOverReturnTimeout !== null) {
-    window.clearTimeout(gameOverReturnTimeout);
-    gameOverReturnTimeout = null;
+    cancelGameOverReturn();
     hideGameOverOverlay();
   }
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
@@ -3465,8 +3508,12 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
   const poll = () => {
     const nowReal = performance.now();
-    if (typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked()) {
+    // loop38: タブ非表示中はrAF自体が止まるため、復帰時の大きな間隔
+    // (戦闘時計のdt上限250msと同じ目安超え)も保留として除く。でないと
+    // 実時間上限だけ消費され、戻った瞬間に勝利ポーズが打ち切られていた。
+    if ((typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || nowReal - poseLastPollAt > 250) {
       poseBlockedMs += Math.max(0, nowReal - poseLastPollAt);
     }
     poseLastPollAt = nowReal;
@@ -3539,8 +3586,9 @@ function showBattleVictoryResults(onDone: () => void): void {
   const victoryHeldTimeout = (fn: () => void, ms: number): void => {
     let remainMs = ms;
     const tick = () => {
-      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-        && (window as any).isPortraitOrientationBlocked();
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden); // loop38: 非表示でも消費しない
       if (blocked) { setTimeout(tick, 100); return; }
       if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
       setTimeout(fn, Math.max(0, remainMs));
@@ -3783,8 +3831,9 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
   const evolutionHeldTimeout = (fn: () => void, ms: number): void => {
     let remainMs = ms;
     const tick = () => {
-      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-        && (window as any).isPortraitOrientationBlocked();
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden); // loop38: 非表示でも消費しない
       if (blocked) { setTimeout(tick, 100); return; }
       if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
       setTimeout(fn, Math.max(0, remainMs));
@@ -4684,6 +4733,17 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, bt) : { mult: skill.defBuffMult, turns: bt }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
       if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, bt) : { mult: skill.spdBuffMult, turns: bt }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
       if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, bt, 'higher') : { mult: skill.critBuffPct, turns: bt }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
+      // loop40: 全体回復+バフ(するめんのうまみ等)で回復対象でない味方
+      // (満タン等)はバフが付いても輪・反応が無く、誰に付いたか体で
+      // 分からなかった(味方支援技・協力/対戦再生・アリーナのバフ分岐・
+      // 通常敵の防御バフは対象ごとに輪・反応が出る)。回復対象は直前に
+      // 回復反応が出ているため重ねず、術者本人も宣言の輪と重ねない。
+      const arenaHealBuffApplied = !!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct);
+      const arenaHealBuffMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
+      if (arenaHealBuffApplied && !healTargets.includes(t) && arenaHealBuffMesh && arenaHealBuffMesh !== mesh) {
+        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(arenaHealBuffMesh, skillElement, 'buff');
+        if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(arenaHealBuffMesh, 'buff');
+      }
     });
     // loop32: 回復+バフ複合技(いちごケア等)はバフが付いても無言だった
     // (味方支援技・協力/対戦再生・アリーナのバフ分岐は上がった能力を出す。
@@ -4722,6 +4782,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       });
       if (arenaCleansedAny) arenaHealEffectAny = true;
       if (arenaCleansedAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
+      // loop37: 解けるものが無いと無言だった(味方支援技・協力・対戦は結果を出す)
+      else log('てきの からだの へんかは なかった！');
     }
     if (skill.mpRestore) {
       let arenaMpRestoredAny = false; // loop29: 全員MP満タンでも「かいふくした」と出ていた
@@ -4742,6 +4804,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         }
       });
       if (arenaMpRestoredAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で MPが かいふくした！</span>`);
+      // loop37: 全員MP満タンだと無言だった(味方支援技・協力・対戦は結果を出す)
+      else if (supportTargets.length > 0) log('てきの MPは まんたんだ！');
     }
     if (arenaHealEffectAny && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     updateHpBar();
@@ -4816,6 +4880,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       (e as any).counterMult = skill.counterMult ?? 0.7;
     }
     log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} は みんなの こうげきを ひきつける かまえを とった！</span>`);
+    // loop40: 挑発+反撃の複合技(パイナップル鎧武者のとげとげのかまえ)は
+    // 反撃の構えが付いても無言だった(味方挑発・協力・対戦再生・アリーナの
+    // バフ分岐は構えを出す。バッジ・盾の光だけでは気づきにくい)。
+    if (skill.counterTurns) {
+      log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} は 反撃の構えを とった！</span>`);
+    }
     // 挑発中は対象をその敵へ寄せる(プレイヤーは対象を変え直せる)
     battleState.targetIdx = Math.max(0, battleState.enemies.indexOf(e));
     updateHpBar();
@@ -4880,6 +4950,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
         // loop27: 浄化の緑の光が無かった(通常敵cleanseSelfはloop26で追加済み)
         if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+      } else {
+        // loop37: 解けるものが無いと無言だった(味方攻撃技cleanseSelf・対戦は結果を出す)
+        log('てきの からだの へんかは なかった！');
       }
     }
     // 2026/12/11 追加(キャラ強さ調整): かばう・反撃の構え(アリーナ敵)
@@ -5068,6 +5141,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
       // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    } else {
+      // loop37: 解けるものが無いと無言だった(味方攻撃技cleanseSelf・対戦は結果を出す)
+      log('てきの からだの へんかは なかった！');
     }
     updateHpBar();
   }
@@ -6092,6 +6168,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       log(`${e.type.name} は ちからを とりもどした！`);
       // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    } else {
+      // loop37: 解けるものが無いと無言だった(味方攻撃技cleanseSelf・対戦は結果を出す)
+      log('てきの からだの へんかは なかった！');
     }
   }
   // loop26: 足止め・攻撃力ダウン・浄化のバッジをその場で反映する
@@ -6985,7 +7064,13 @@ function finishRoundBookkeeping(): void {
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     setActionButtons(false);
-    gameOverReturnTimeout = setBattleTimeout(() => {
+    // loop43: ゲームオーバーの表示2400msだけ実時間で、縦持ち・タブ
+    // 非表示の裏で島へ戻り、画面も帰還トーストも見えずに消費されていた
+    // (アリーナ敗北loop33・協力終了loop27は保留済みの非対称)。
+    // 横向き・表示中の時間だけで数える(2400ms自体・ペナルティは不変)。
+    const gameOverSeq = ++gameOverReturnSeq;
+    gameOverReturnTimeout = portraitHeldTimeout(() => {
+      if (gameOverSeq !== gameOverReturnSeq) return;
       gameOverReturnTimeout = null;
       // 2026/12/02 追加(技ログ): 負けを控えてから戦闘を終える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
@@ -7329,8 +7414,9 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   let timeoutId = 0;
   const drawTick = () => {
     if (finished || aborted) return;
-    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden); // loop38: 描けない非表示中は制限時間を消費しない
     if (!blocked) {
       drawRemainMs -= 100;
       timerFill.style.transition = 'transform 100ms linear';
@@ -7427,6 +7513,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     }
 
     const flyImg = document.createElement('img');
+    flyImg.className = 'finisher-fly-img'; // loop42: reduced-motionで飛行遷移を止める目印
     flyImg.src = snapshotUrl;
     Object.assign(flyImg.style, {
       position: 'fixed',
@@ -7451,8 +7538,9 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     // 横向きに戻るまで飛行を始めず、着弾と結果の待ちは保留タイマーで数える。
     const startFlight = () => {
       if (aborted) return;
-      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-        && (window as any).isPortraitOrientationBlocked();
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden); // loop38: 非表示でも消費しない
       if (blocked) { window.setTimeout(startFlight, 100); return; }
       requestAnimationFrame(() => {
         if (aborted) return;

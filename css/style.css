@@ -2615,7 +2615,9 @@ body.title-screen-active #mobile-action {
 
 /* 初回の主人公外見選択 */
 #appearance-modal, #audio-settings-modal { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 1); display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim-strong); backdrop-filter: blur(7px) saturate(1.15); }
-#appearance-modal.show, #audio-settings-modal.show { display: flex; animation: modal-fade-in .18s ease-out; }
+/* loop42島: modal-fade-in はキーフレーム未定義で、見た目選択・音声設定が
+   二値で出ていた。既存モーダルと同じ dexRegistrationFadeIn(.18秒)へ寄せる */
+#appearance-modal.show, #audio-settings-modal.show { display: flex; animation: dexRegistrationFadeIn .18s ease-out; }
 #appearance-box, #audio-settings-box { box-sizing: border-box; width: min(650px, calc(100vw - 24px)); max-height: min(680px, calc(100vh - 24px)); overflow: auto; padding: 24px; border: 2px solid rgba(255,228,139,.58); border-radius: 18px; background: linear-gradient(145deg, var(--c-violet-950), var(--c-gray-950)); color: var(--c-amber-50); box-shadow: 8px 9px 0 rgba(2,10,18,.5), inset 0 1px 0 rgba(255,255,255,.1); }
 .appearance-heading { text-align: center; }.appearance-kicker { display: block; color: var(--c-amber-200); font-size: var(--fs-xs); font-weight: 950; letter-spacing: .22em; }
 .appearance-heading h2 { margin: 3px 0 5px; color: var(--c-amber-50); font-size: clamp(21px, 5vw, 30px); letter-spacing: .08em; }.appearance-heading p { margin: 0; color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; }
@@ -6522,6 +6524,9 @@ body.boss-dialogue-staging #stage-guide-hint {
   justify-content: center;
   padding: 12px;
   background: var(--scrim-strong);
+  /* loop43フィールド: 暗幕ごと二値出現・消失していたため出し入れを寄せる */
+  opacity: 0;
+  transition: opacity .18s ease;
 }
 .sail-salvage-panel {
   width: min(540px, calc(100vw - 24px));
@@ -14184,7 +14189,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (prefers-reduced-motion: reduce) {
   #island-menu-dropdown-panel.open { animation: none; }
   #island-menu-dropdown-panel { transition-duration: .01ms; }
-  :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms; }
+  /* loop42島: :where() は特異度0のため、.title-btn/.stage-tab-btn/
+     .denpa-slot 等クラス側の transition(.12〜.18秒)に負けて reduced でも
+     動いていた。意図どおり即時にするため重要度を付ける */
+  :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms !important; }
 }
 
 /* 2026/12/06 決定: 縦持ちは廃止し、横画面だけを設計・検証対象にする。
@@ -14340,6 +14348,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #chest-loot-modal,
   body.portrait-orientation-blocked #chest-loot-box,
   body.portrait-orientation-blocked .chest-loot-card,
+  /* loop37フィールド: エンカウント「！」ポップ(0.5秒)も一回限り演出で、
+     縦持ちゲート裏で終わっていた。JS側の待ち保留とそろえ、横復帰で
+     続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #encounter-exclaim.show,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
@@ -14355,6 +14367,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx.balanced::after,
   body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::before,
   body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::after,
+  /* loop39戦闘: 戦闘メニュー/ヘルプパネルの入り(0.16秒)だけ列挙漏れで、
+     縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .battle-help-panel,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
@@ -14364,6 +14379,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked .salvage-splash.is-on,
   /* loop35島: エンディングのスタッフロール(60秒・animationendで閉じる
      ボタン表示)も縦持ちゲート裏で流れ切っていた。横復帰で続きから流す */
+  /* loop42島: 記念撮影の入り(.18/.2秒)も縦持ちゲート裏で終わらせない */
+  body.portrait-orientation-blocked #feast-photo-overlay,
+  body.portrait-orientation-blocked .feast-photo-card,
+  /* loop43島: クイズ答え合わせの入り(.18秒)も縦持ちゲート裏で終わらせない */
+  body.portrait-orientation-blocked #shrine-quiz-result,
+  body.portrait-orientation-blocked #shop-quiz-result,
+  body.portrait-orientation-blocked #btn-shrine-quiz-next,
+  body.portrait-orientation-blocked #btn-shop-quiz-close,
   body.portrait-orientation-blocked #ending-overlay .ending-scroll {
     animation-play-state: paused !important;
   }
@@ -15414,8 +15437,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   background: var(--scrim-strong);
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
+  /* loop42島: 記念撮影だけ入りが無く二値で出ていた。他モーダルと同じ
+     フェード(.18秒)にする(表示条件・閉じ方は不変) */
+  animation: dexRegistrationFadeIn 0.18s ease;
 }
 .feast-photo-card {
+  /* loop42島: 箱側も他モーダルと同じポップ(.2秒) */
+  animation: modal-box-pop-in 0.2s ease-out;
   background: var(--paper); color: var(--ink);
   border: 3px solid var(--ink); border-radius: 18px;
   box-shadow: 6px 6px 0 var(--ink);
@@ -15723,12 +15751,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   z-index: 18;
   background: radial-gradient(circle at center, transparent 48%, rgba(5, 8, 18, 0.72) 100%);
   opacity: 0;
-  transition: opacity 0.22s ease-out;
+  /* loop43: 倍速時はJSがCSS変数で短くする(既定は従来どおり) */
+  transition: opacity var(--battle-vignette-out, 0.22s) ease-out;
 }
 
 #battle-stage-wrap.vignette-hit::after {
   opacity: 1;
-  transition: opacity 0.04s ease-in;
+  transition: opacity var(--battle-vignette-in, 0.04s) ease-in;
 }
 
 /* ==================================================   2026/11/27: スマホの横画面(高さが低い画面)で、右上の「胃袋の栄養」パネルが、右下のコマンドボタンの上に被っていた。
@@ -17449,6 +17478,115 @@ body.field-ui-blocked #hud {
     transition: none;
   }
 }
+/* loop37島: reduced-motionでアニメーションだけ止まって transition が
+   残っていた島系統の横展開。シーン切替の明転は .is-exiting 側の指定が
+   既存の #scene-transition-screen 停止に特異度で勝っていた。料理の
+   材料列・進化アイコン・ステージ場面プレビュー・航行の主人公セリフ・
+   島ガイド/発見ヒント・EX詳細バー・起動バーの伸び・引き上げの
+   水しぶき/宝箱・釣りリングの案内も即時反映にする。漂着・出航・航行の
+   暗転/明転(#opening-fade、CSS既定1.4秒)と漂着時の島UIの明転(1秒)は
+   JSがインラインで transition を書くため、重要度で止めないと効かない
+   (待ち時間・表示条件・演出長は不変。元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #scene-transition-screen.is-exiting, #cooking-ingredients,
+  #evolution-monster-icon, #stage-detail-scene-preview,
+  #sailing-hero-line, #island-guide-hint, #island-discovery-hint,
+  #ex-stage-detail-bar, #boot-loading-bar, .salvage-splash,
+  #sail-salvage-chest, #fishing-ring-action, .timing-ring-zone {
+    transition: none;
+  }
+  #opening-fade, #island-title, #island-hint, #island-currency,
+  #island-menu-buttons {
+    transition: none !important;
+  }
+}
+/* loop38島: reduced-motionでアニメーションだけ止まって transition が
+   残っていた島系統の横展開(ループ37の続き)。話しかけヒント7種の
+   出し入れ(.18秒)はアニメーション停止済みでも遷移が残っていた。
+   会話中の島UI非表示(.2秒)は body.dialogue-active 付き指定が
+   ループ37のID停止に特異度で勝ち、ガイド/発見ヒント等は会話の
+   出入りでだけ遷移が復活していたため、同特異度で止める。
+   会話窓の上下ずれ(.25秒)・パーティ欄/操作UIの明滅(.2〜.25秒)・
+   無限の島進行表示の消え(.25秒)・引き上げ警告と
+   ゲージ追従・シーン切替バーの伸びも即時反映にする
+   (表示条件・演出長・数値は不変。元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #villager-talk-hint, #takeo-talk-hint, #mukimuki-talk-hint,
+  #fishing-talk-hint, #corridor-talk-hint, #decoration-talk-hint,
+  #dexstand-talk-hint, #stage-guide-hint,
+  #infinite-island-indicator,
+  #dialogue-box, #party-panel, #explore-menu-buttons,
+  #mobile-controls, #mobile-action, #hud,
+  .sail-salvage-wave, .salvage-wave-shape, .sail-salvage-fill,
+  .sail-salvage-tension-needle, .scene-transition-bar,
+  body.dialogue-active #island-guide-hint,
+  body.dialogue-active #island-discovery-hint,
+  body.dialogue-active #stage-guide-hint,
+  body.dialogue-active #villager-talk-hint,
+  body.dialogue-active #fishing-talk-hint,
+  body.dialogue-active #takeo-talk-hint,
+  body.dialogue-active #mukimuki-talk-hint,
+  body.dialogue-active #corridor-talk-hint,
+  body.dialogue-active #decoration-talk-hint,
+  body.dialogue-active #dexstand-talk-hint,
+  body.dialogue-active #explore-menu-buttons,
+  body.dialogue-active #mobile-controls,
+  body.dialogue-active #mobile-action,
+  body.dialogue-active #hud,
+  body.boss-dialogue-staging #stage-guide-hint {
+    transition: none;
+  }
+}
+/* loop39島: エンディングのスタッフロール(60秒の大きなスクロール)が
+   reduced-motion でも流れ続けていた。素の姿勢は画面外
+   (translateY(100vh))で、止めるだけでは文字が見えず animationend も
+   来ないため、静止した全文をスクロールで読める形にし、閉じるボタンは
+   ending.ts 側で最初から出す。あわせて、経験値/鮮度メーター(ループ36)と
+   引き上げゲージ(ループ38)は止まっていたのに残っていたHPゲージ追従
+   (.2秒)・パーティ欄の開閉アイコン回転(.15秒)・引き上げパネルの
+   状態影(.15秒)も即時反映にする(表示条件・演出長・数値は不変。
+   元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #ending-overlay { overflow-y: auto; }
+  #ending-overlay .ending-scroll {
+    animation: none; transform: none;
+    padding: 48px 0 96px;
+  }
+  /* 全文スクロール中も閉じるボタンが流れて消えないよう画面に固定する */
+  #ending-overlay .ending-close { position: fixed; }
+  .denpa-tray-hp-fill, .party-card-hp-fill,
+  #party-panel-toggle-icon, .sail-salvage-panel {
+    transition: none;
+  }
+}
+/* loop40島: 合成の結果ボックスは素の姿勢が透明・縮小(scale(.3))で、
+   .show 側は不透明度も倍率も書かず fusion-result-pop の forwards
+   だけで終端姿勢にしていた。ループ31の reduced 停止はアニメーション
+   だけ止めたため、結果・星・閉じるボタンが透明なまま残っていた
+   (星とお絵かき誕生アイコンは終端姿勢済みだった横展開漏れ)。
+   終端姿勢で静止させる(通常時の0.5秒・表示条件は不変) */
+@media (prefers-reduced-motion: reduce) {
+  #fusion-reveal-result-box.show {
+    animation: none; opacity: 1; transform: none;
+  }
+}
+/* loop42島: 記念撮影の入りと、ボタンでない島系セル(div/span)の
+   ホバー・選択 transition(.1〜.15秒)が reduced でも残っていた。
+   上のボタン用 .01ms 規則は button 要素と列挙クラスにしか届かない。
+   素の姿勢が見える形のため止めるだけでよい(演出長・表示条件は不変) */
+@media (prefers-reduced-motion: reduce) {
+  #feast-photo-overlay, .feast-photo-card { animation: none; }
+  .stage-list-item, .dex-cell, .fusion-cell,
+  .dex-viewer-action-btn, .dex-3d-btn,
+  .denpa-slot-add, .denpa-tray-slot, .denpa-tray-slot-remove,
+  .denpa-btn-next, .denpa-page-arrow, .denpa-btn-act, .denpa-btn-heal,
+  .party-screen-tab, .denpa-equip-member-tab, .denpa-equip-part-btn,
+  .denpa-equip-item-card, .denpa-equip-btn-confirm,
+  #party-box:not(.equipment-mode) .denpa-roster-tab,
+  #title-screen .title-btn::before {
+    transition: none;
+  }
+}
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -18755,3 +18893,240 @@ body .ally-card.compact {
 #settings-tabs { margin: 8px 0 4px; }
 #meal-select-modal { display: none; }
 #meal-select-modal.show { display: flex; }
+
+/* loop37戦闘: reduced-motion漏れの横展開(通常・協力・対戦・アリーナ・
+   フィールド戦闘で共通のCSS演出)。技名バナー・結果テキスト・会心
+   スタンプはJS消去タイマー(loop37で追加)が同じ表示時間で外すため、
+   読める姿勢で静止させても居座らない。カットイン・ダメージ数字・
+   資源コールアウト・トレーナー登場・ボス登場・とどめ結果もJS側の
+   消去/削除が従来どおり行う。斬撃・輪・属性演出・光条・衝撃波・
+   キャンバスパンチは素が透明のため止めるだけで静止する。
+   HPバー等の transition も即時反映にする(数値・表示時間は不変)。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #skill-banner.show {
+    animation: none; opacity: 1;
+    transform: translate(-50%, 50%) skewX(-8deg) scaleX(1);
+  }
+  #battle-result-display.show {
+    animation: none; opacity: 1; transform: translate(-50%, 0);
+  }
+  #crit-stamp.show {
+    animation: none; opacity: 1;
+    transform: translate(-50%, 50%) scale(1) rotate(-8deg);
+  }
+  #finisher-draw-result.show { animation: none; opacity: 1; transform: scale(1); }
+  #skill-cutin.show { animation: none; opacity: 1; }
+  #skill-cutin.show #skill-cutin-bar { animation: none; transform: skewX(-10deg) translateX(0%); }
+  #skill-cutin.boss.show #skill-cutin-bar { transform: skewX(10deg) translateX(0%); }
+  #skill-cutin.show #skill-cutin-art,
+  #skill-cutin.show #skill-cutin-name,
+  #skill-cutin.show #skill-cutin-who {
+    animation: none; opacity: 1; transform: translate(0%, -50%);
+  }
+  .damage-popup, .damage-popup.area-target, .damage-popup.crit,
+  .damage-popup.killing-blow, .damage-popup.crit.killing-blow {
+    animation: none; opacity: 1; transform: translate(-50%, -50%);
+  }
+  .battle-particle { animation: none; opacity: .8; }
+  .battle-resource-callout.show { animation: none; }
+  .battle-resource-callout { transition: none; }
+  #trainer-battle-intro.show #trainer-battle-intro-band,
+  #trainer-battle-intro.show #trainer-battle-intro-art,
+  #trainer-battle-intro.show #trainer-battle-intro-name,
+  #trainer-battle-intro.show #trainer-battle-intro-call { animation: none; }
+  #boss-entrance-cinematic.active { animation: none; }
+  #boss-entrance-cinematic.active #boss-entrance-caption {
+    animation: none; opacity: 1; transform: translate(-50%, 0);
+  }
+  #skill-burst.show, #battle-canvas.crit-punch,
+  .battle-help-panel { animation: none; }
+  /* 衝撃波はJSがinline animationで出すため重要度で止める */
+  #battle-shockwave { animation: none !important; }
+  #coop-anime-fx *, #coop-anime-fx.balanced::after,
+  #coop-anime-fx.finisher::before,
+  #coop-anime-fx .coop-dark-void::before,
+  #coop-anime-fx .coop-dark-void::after { animation: none; }
+  #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
+  #enemy-hp-float, #boss-rush-indicator { transition: none; }
+}
+
+/* loop39戦闘: reduced-motion漏れの横展開(loop37の続き・申し送り分)。
+   戦闘開始タイトル(3.2秒)は読める姿勢で静止させ、消去はJSの保留
+   タイマー(3.2秒)が従来の表示時間で行う。ゲームオーバー(0.8秒)・
+   トレーナー登場の外枠・勝利EXPバー・ビネット・対象チップ/味方
+   カード/状態バッジ/協力カードの遷移と、弱点バッジの無限脈動も
+   即時/静止にする。フラッシュはJSがinline transitionで出すため
+   重要度で止める(1フレームの光だけ残り、減衰の動きは無くなる。
+   フラッシュ自体の有無は設定「画面のフラッシュ」が担う)。
+   フィールド戦闘のHP/MP/必殺/ボスバーはinline transitionのため
+   目印クラス+重要度で止める。数値・表示時間・判定は不変。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #battle-title {
+    animation: none; opacity: 1; transform: translateX(-50%);
+  }
+  #game-over-overlay, .game-over-box { transition: none; }
+  #game-over-overlay.show .game-over-box { transform: translateY(0); }
+  #battle-flash, #screen-flash-global { transition: none !important; }
+  #battle-nutrition-feedback .battle-nutrition-slot .slot-weak-badge {
+    animation: none; opacity: 1; transform: none;
+  }
+  #trainer-battle-intro, .battle-victory-expbar-inner,
+  #battle-stage-wrap::after, #battle-stage-wrap.vignette-hit::after,
+  .enemy-target-chip, .ally-card, .status-badge::after,
+  .coop-boss-card, .coop-fighter-card,
+  .nutrition-all-out-trigger { transition: none; }
+  .fb-bar-inner { transition: none !important; }
+}
+
+/* loop39フィールド: フィールド系バッジ・警告・ビネットの
+   reduced-motion漏れ(loop38申し送り)。熱ゲージ・潮/残り時間/
+   食中毒バッジ・守り警告・祭壇情報・ステージ11/追跡ビネットは
+   入り包絡(field-badge-in)と脈動(foodPoisonPulse/chase-vignette-
+   pulse/takeoHintBob)が reduced-motion でも動いていた。素の姿勢が
+   終端(不透明度1・translateX(-50%))のため止めるだけで読める姿で
+   静止する。追跡ビネットだけ素が脈動の最大(不透明度1)になるため
+   脈動の平均(.45〜1の中間.72)で静止させる。宝箱/戦利品/クリア
+   モーダルの入り・地鳴りの揺れも同じく止め、バッジ群の色/濃さの
+   transition とダッシュゲージの遷移は即時反映にする
+   (表示条件・判定・数値・演出長は不変。元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #stage11-vignette, #stage11-timer-badge, #food-poison-badge,
+  #stage7-heat-gauge, #stage6-tide-badge, #stage8-guard-hint,
+  #altar-info, #chest-loot-modal, #chest-loot-box,
+  #loot-reveal-modal, #stage-clear-modal,
+  #canvas-container.field-rumble {
+    animation: none;
+  }
+  #chase-vignette { animation: none; opacity: .72; }
+  #chase-vignette, #stage11-timer-badge, #stage7-heat-gauge,
+  #stage6-tide-badge, #stage8-guard-hint, #altar-info,
+  #dash-stamina-badge, #dash-stamina-ring span {
+    transition: none;
+  }
+}
+
+/* loop40戦闘: reduced-motion漏れの横展開(loop37/39の続き)。
+   ボスの吹き出しの入り・消え(0.16秒のtransition)と味方カードの
+   EXPバー(0.3秒のtransition)だけ即時反映になっていなかった
+   (勝利EXPバーはloop39で停止済み。表示時間・数値は不変。
+   元の指定より後ろに置き同特異度で後勝ちさせる) */
+@media (prefers-reduced-motion: reduce) {
+  #boss-speech, .expbar-inner { transition: none; }
+}
+
+/* loop41戦闘: reduced-motion漏れの横展開(loop37/39/40の続き)。
+   勝利モーダルの背景フェード(0.18秒)と箱のポップイン(0.2秒)だけ
+   動いたままだった(勝利EXPバーはloop39で停止済み)。素の姿勢が
+   不透明・等倍のため止めるだけで読める姿で静止する。表示時間・
+   数値は不変。元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #battle-victory-modal, #battle-victory-box { animation: none; }
+}
+
+/* loop42戦闘: reduced-motion漏れの横展開(loop37/39/40/41の続き)。
+   JSがinline transitionで出す戦闘演出(総攻撃バナーの入り・消え、
+   おにぎり雨の暗転、とどめ描画の飛行と制限時間バー)はCSS側の
+   停止指定が無く、reduced-motionでも遷移が動いていた。inline指定に
+   勝つため重要度で止める(フラッシュloop39・フィールドバーloop39と
+   同じ作法)。終端姿勢はJS側の値そのままで、表示時間・消去タイマー・
+   判定は不変。元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #coop-banner, #onigiri-rain-darkness,
+  .finisher-fly-img, #finisher-draw-timer-fill {
+    transition: none !important;
+  }
+}
+
+/* loop43島: 豆知識クイズ(店)・まなびの鳥居クイズの答え合わせは、
+   選択肢が消えた瞬間に結果文と次へ/閉じるボタンが二値で出ていた
+   (モーダル自体の入りは既存フェード済み)。他モーダルと同じ
+   フェード.18秒で出し、reduced は静止、縦持ちは paused で
+   横復帰に続きから再生する(表示条件・報酬・文言は不変。
+   結果欄は display:none から出すため表示のたびに再生される) */
+#shrine-quiz-result, #shop-quiz-result,
+#btn-shrine-quiz-next, #btn-shop-quiz-close {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #shrine-quiz-result, #shop-quiz-result,
+  #btn-shrine-quiz-next, #btn-shop-quiz-close { animation: none; }
+}
+/* loop43戦闘: reduced-motion漏れの横展開(loop37/39/40/41/42の続き)。
+   場面切替の暗転(#scene-fade-overlay、戦闘開始/終了・島・迷宮で共用)
+   はJSがinline transitionで出すためCSS側の停止指定が無く、
+   reduced-motionでも260ms等のフェードが動いていた(フラッシュ
+   loop39・総攻撃バナーloop42と同じ作法で重要度で止める。
+   終端は透明で、表示時間・判定は不変)。元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #scene-fade-overlay { transition: none !important; }
+}
+/* loop43フィールド: 村の店(loop28)・市場の屋台・お宝引き上げの
+   出し入れフェード(各0.18秒)が reduced-motion でも動いていた。
+   村の店と屋台はJSがinline transitionを書くため重要度で止める。
+   終端姿勢はJS側の不透明度そのままで、表示時間・判定は不変。
+   元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #village-shop-modal, #market-stall-modal, #sail-salvage-overlay {
+    transition: none !important;
+  }
+}
+/* loop44島: 店3画面(どうぐや・ダイヤ・食材合成屋)とステージ選択・
+   試練選択の全画面は display 切替で
+   全画面が二値で出ていた。モーダルと同じフェード.18秒で入る
+   (display:none から出すため入店のたびに再生される。閉じ側・
+   表示条件・クールダウンは不変)。
+   エンディングの黒幕も生成と同時に二値で出ていたため同じフェードにし、
+   記念撮影の写真・保存リンク・失敗文も撮影の瞬間に二値で出ていたため
+   そろえる。いずれも素の姿勢は不透明で、reduced は静止、縦持ちは
+   paused で横復帰に続きから再生する */
+#shop-screen, #diamond-shop-screen, #fusion-shop-screen,
+#stage-select-screen, #ex-stage-select-screen,
+#ending-overlay, .feast-photo-img, .feast-photo-note, .feast-photo-save {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #shop-screen, #diamond-shop-screen, #fusion-shop-screen,
+  #stage-select-screen, #ex-stage-select-screen,
+  #ending-overlay, .feast-photo-img, .feast-photo-note, .feast-photo-save {
+    animation: none;
+  }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #shop-screen,
+  body.portrait-orientation-blocked #diamond-shop-screen,
+  body.portrait-orientation-blocked #fusion-shop-screen,
+  body.portrait-orientation-blocked #stage-select-screen,
+  body.portrait-orientation-blocked #ex-stage-select-screen,
+  body.portrait-orientation-blocked #ending-overlay,
+  body.portrait-orientation-blocked .feast-photo-img,
+  body.portrait-orientation-blocked .feast-photo-note,
+  body.portrait-orientation-blocked .feast-photo-save {
+    animation-play-state: paused !important;
+  }
+
+}
+/* loop44戦闘: reduced-motion漏れの横展開(loop37/39/40/41/42/43の続き)。
+   戦闘突入の暗転(#encounter-flash)はJSがinline transitionで出すため
+   CSS側の停止指定が無く、reduced-motionでも0.3〜0.5秒のフェードが
+   動いていた(場面切替暗転loop43と同じ作法で重要度で止める。
+   終端はJS側の不透明度そのままで、表示時間・判定は不変)。
+   元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #encounter-flash { transition: none !important; }
+
+}
+/* loop44フィールド: 宝箱・戦利品・クリア結果モーダルの閉じフェード
+   (0.18秒)。入りは既存CSSアニメーションのままで、閉じる側だけ
+   JSが不透明度を遷移させてから畳む。reduced-motionでは遷移を止め
+   即時に畳む(JS側も同じ判定で畳む)。表示条件・判定・報酬は不変。
+   元の指定より後ろに置く */
+#chest-loot-modal, #loot-reveal-modal, #stage-clear-modal {
+  transition: opacity .18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  #chest-loot-modal, #loot-reveal-modal, #stage-clear-modal {
+    transition: none !important;
+  }
+}

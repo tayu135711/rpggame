@@ -9837,8 +9837,13 @@ function spawnOnigiriRainDarkness(): void {
       onigiriRainDarkEl.style.background = '#07040f';
       onigiriRainDarkEl.style.opacity = '0';
       onigiriRainDarkEl.style.pointerEvents = 'none';
-      onigiriRainDarkEl.style.transition = 'opacity 0.5s ease';
     }
+    // loop42: 暗転の遷移だけ実時間0.5秒で、倍速でも入り・消えが
+    // 遅れていた(解除時刻は戦闘時計で追随済み。要素は使い回すため
+    // 呼ぶたびに今の倍速で付け直す。1倍速では従来どおり0.5秒)。
+    const darkScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+      ? window.battleTimeScale : 1;
+    onigiriRainDarkEl.style.transition = `opacity ${0.5 / darkScale}s ease`;
     if (onigiriRainDarkEl.parentElement !== host) {
       const flash = document.getElementById('battle-flash');
       if (wrap && flash && flash.parentElement === wrap) wrap.insertBefore(onigiriRainDarkEl, flash.nextSibling);
@@ -10095,6 +10100,15 @@ function animateNumberCountUp(
   const delay    = opts.delay ?? 0;
   const prefix   = opts.prefix ?? '';
   const suffix   = opts.suffix ?? '';
+  // loop44: 勝利モーダル・EXPバーのCSSはreducedで止まるのに、コイン/経験値の
+  // カウントアップだけJSのrAFで700ms動き続けていた。確定値をその場で出し、
+  // 開始遅延も含めて動かさない(表示時間・数値は不変)。
+  const countupReduced = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (countupReduced) {
+    el.textContent = `${prefix}${target}${suffix}`;
+    return;
+  }
   const run = () => {
     // loop26: 縦持ちゲート裏ではカウントを進めない(勝利リザルトの数字が
     // ゲート裏で確定してしまっていた)。止まっていた時間だけ開始時刻を
@@ -10104,7 +10118,9 @@ function animateNumberCountUp(
     const step = (now: number) => {
       const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
         && (window as any).isPortraitOrientationBlocked();
-      if (blocked) startTime += Math.max(0, now - lastNow);
+      // loop38: タブ非表示中はrAFが止まり、復帰時に間隔ぶん一気に
+      // 確定値へ跳んでいた。大きな間隔(250ms超)は保留として除く。
+      if (blocked || now - lastNow > 250) startTime += Math.max(0, now - lastNow);
       lastNow = now;
       const t = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out

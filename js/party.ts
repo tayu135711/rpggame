@@ -371,6 +371,46 @@ function buildTakeoGuestFighter(opts: { support?: boolean } = {}): Fighter {
  */
 const box: Fighter[] = [];
 
+// 2026/12/16 修正(モーション点検ループ41): material.dispose() は
+// テクスチャを解放しない。アイコン・ポートレート・集合写真の撮影用
+// モデルとフィールド追従モデルは呼ぶたび build() で新規生成され、
+// お絵かき仲間の絵(map/emissiveMap)・桜餅の粒感(bumpMap)・素材
+// モデルのテクスチャもそのたび作られるのに、形状と素材しか破棄して
+// おらず撮影用/常駐レンダラーにGPUテクスチャが残っていた(ループ40
+// 島住民・冷蔵庫・図鑑の横展開)。対象はすべてこのファイルが生成して
+// 専有するモデルで、既に形状・素材を破棄していた。共有テクスチャは
+// 画像が残るため次回描画で再アップロードされる。同一モデル内の共有は
+// 二重破棄しない。
+function disposePartyModelObject(root: any): void {
+  if (!root || typeof root.traverse !== 'function') return;
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
+  root.traverse((o: any) => {
+    if (o.geometry) geometries.add(o.geometry);
+    if (!o.material) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+      if (!m) return;
+      materials.add(m);
+      Object.values(m).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+      if (m.uniforms) {
+        Object.values(m.uniforms).forEach((uniform: any) => {
+          const value = uniform && uniform.value;
+          if (value && value.isTexture) textures.add(value);
+          if (Array.isArray(value)) value.forEach((texture: any) => {
+            if (texture && texture.isTexture) textures.add(texture);
+          });
+        });
+      }
+    });
+  });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
+}
+
 /**
  * 仲間をパーティからボックスへ移動する(トレーナー本体は対象外)
  * @param fighter - party配列内の要素
@@ -390,12 +430,7 @@ function moveToBox(fighter: Fighter): boolean {
   const model = fieldPartyModels[idx];
   if (model) {
     scene.remove(model);
-    model.traverse((o: any) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-      }
-    });
+    disposePartyModelObject(model);
   }
   fieldPartyModels.splice(idx, 1);
 
@@ -835,12 +870,7 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   _portraitIconCache[cacheKey] = url;
 
   _iconScene.remove(model);
-  model.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-    }
-  });
+  disposePartyModelObject(model);
 
   return url;
 }
@@ -982,12 +1012,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   if (!isDragonFallbackCapture(model)) fighter._portraitUrl = portraitUrl;
 
   _portraitScene.remove(model);
-  model.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-    }
-  });
+  disposePartyModelObject(model);
 
   return portraitUrl;
 }
@@ -1115,12 +1140,7 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
     _groupPhotoStep.visible = false;
     placed.forEach(p => {
       _groupPhotoScene.remove(p.model);
-      p.model.traverse((o: any) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-        }
-      });
+      disposePartyModelObject(p.model);
     });
   }
 }
@@ -1153,12 +1173,7 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   // 使い終わったモデルは破棄してメモリリークを防ぐ
   _iconScene.remove(model);
-  model.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-    }
-  });
+  disposePartyModelObject(model);
 
   return iconUrl;
 }
@@ -1186,12 +1201,7 @@ function getStatusPreviewUrl(fighter: Fighter): string {
   if (!isDragonFallbackCapture(model)) fighter._statusPreviewUrl = statusPreviewUrl;
 
   _iconScene.remove(model);
-  model.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-    }
-  });
+  disposePartyModelObject(model);
 
   return statusPreviewUrl;
 }
@@ -1220,12 +1230,7 @@ function getMonsterTypeIconUrl(
   if (!isDragonFallbackCapture(model)) type[cacheKey] = dexIconUrl;
 
   _iconScene.remove(model);
-  model.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-    }
-  });
+  disposePartyModelObject(model);
 
   return dexIconUrl;
 }
@@ -1318,12 +1323,7 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(newModel, fighter);
 
   scene.remove(oldModel);
-  oldModel.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-    }
-  });
+  disposePartyModelObject(oldModel);
 
   scene.add(newModel);
   fieldPartyModels[idx] = newModel;

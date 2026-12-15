@@ -1329,16 +1329,27 @@ window.buildFish3D = buildFish3D;
 function disposeFishObject(obj: any): void {
   if (!obj) return;
   if (obj.parent) obj.parent.remove(obj);
+  // 2026/12/16 修正(モーション点検ループ41): material.dispose() は
+  // テクスチャを解放しない。現行の魚モデルは色だけの素材だが、同系統の
+  // 破棄漏れを再発させないよう形状・素材・テクスチャを集めてから破棄
+  // する(共有は二重破棄しない)
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
   obj.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      if (Array.isArray(o.material)) {
-        o.material.forEach((m: any) => m && m.dispose());
-      } else {
-        o.material.dispose();
-      }
-    }
+    if (o.geometry) geometries.add(o.geometry);
+    if (!o.material) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+      if (!m) return;
+      materials.add(m);
+      Object.values(m).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
   });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
 }
 
 /** 魚の実寸(世界の長さ)。マグロ120cmで約0.8、イワシ10cmで約0.35 */

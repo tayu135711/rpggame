@@ -143,6 +143,14 @@ function showEnding(onClose?: () => void): void {
     skipBtn.style.display = 'none';
     closeBtn.style.display = 'block';
   });
+  // loop39島: reduced-motion では CSS がロールを止めて全文を静止表示する
+  // ため animationend が来ない。閉じるボタンを最初から出し、スキップは
+  // 隠す(通常時の流れ・長さ・閉じ方は不変)。
+  if (typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    skipBtn.style.display = 'none';
+    closeBtn.style.display = 'block';
+  }
 
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.ending || BGM_PATHS.title);
 }

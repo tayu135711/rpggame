@@ -1903,8 +1903,12 @@ function triggerBattleFlash(color: string = '#ffffff', peak: number = 0.45): voi
   flashEl.style.transition = 'none';
   flashEl.style.background = color;
   flashEl.style.opacity    = String(peak);
+  // loop42: 減衰だけ実時間0.32秒で、倍速でも光が残っていた
+  // (バナー・暗転と同じ横展開。1倍速では従来どおり0.32秒)。
+  const flashScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
   requestAnimationFrame(() => {
-    flashEl.style.transition = 'opacity 0.32s ease-out';
+    flashEl.style.transition = `opacity ${0.32 / flashScale}s ease-out`;
     flashEl.style.opacity    = '0';
   });
 }
@@ -1962,6 +1966,17 @@ function triggerCriticalHitEffect(): void {
     void stampEl.offsetWidth;
     stampEl.style.animationDuration = `${550 / critFxScale}ms`;
     stampEl.classList.add('show');
+    // loop37: 消去はCSSの forwards(透明化)任せで .show が残っていた。
+    // reduced-motionで静止表示にすると居座るため、表示時間(550ms/倍速・
+    // 縦持ち保留)でクラスを外す。世代で次のスタンプを消さない。
+    const stampSeq = String(Number(stampEl.dataset.critStampSeq || 0) + 1);
+    stampEl.dataset.critStampSeq = stampSeq;
+    const stampHeld = (window as any).portraitHeldTimeout;
+    const hideStampIfCurrent = () => {
+      if (stampEl.dataset.critStampSeq === stampSeq) stampEl.classList.remove('show');
+    };
+    if (typeof stampHeld === 'function') stampHeld(hideStampIfCurrent, 550 / critFxScale);
+    else setTimeout(hideStampIfCurrent, 550 / critFxScale);
   }
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.critHit === 'function') window.SFX.critHit();

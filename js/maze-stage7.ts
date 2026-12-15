@@ -853,6 +853,17 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
   });
 }
 
+/**
+ * 湯気噴き出し・炭の煙の入り包絡 (2026/12/16 追加・モーション点検ループ42)。
+ * 最初の0.15秒が線形だったため、濃さの速度が入り終わりで
+ * +2.90/秒→-0.55/秒(煙は+2.77→-0.45)へ跳んでいた。両端で速度0の
+ * 包絡にする(0.15秒・寿命・終端の濃さと大きさは不変)。
+ */
+function stage7PuffIn01(tSec: number): number {
+  const k = Math.max(0, Math.min(1, tSec / 0.15));
+  return k * k * (3 - 2 * k);
+}
+
 /** 湯気・煙の終了片付け(シーン除去・装飾リスト除去・破棄をそろえる) */
 function disposeStage7Puff(mesh: any): void {
   if (window.scene) window.scene.remove(mesh);
@@ -863,9 +874,11 @@ function disposeStage7Puff(mesh: any): void {
 
 /** 炭を掘ったときの煙 (灰色の球が上がって消える) */
 function spawnStage7SmokePuffs(x: number, z: number): void {
-  const smokeMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, flatShading: true, transparent: true, opacity: 0.55 });
   for (let i = 0; i < 3; i++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + i * 0.1, 8, 6), smokeMat.clone());
+    // loop44: 複製元の素材を作って捨てていた(破棄漏れ)。粒ごとに
+    // 専用素材を直接作り、終了時の共通破棄で形状ごと片付ける
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + i * 0.1, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x9a9a9a, flatShading: true, transparent: true, opacity: 0.55 }));
     puff.position.set(x + (i - 1) * 0.3, 0.5, z + (i % 2) * 0.2);
     if (window.scene) window.scene.add(puff);
     stageDecorations.push(puff);
@@ -879,7 +892,10 @@ function stage7SteamOpacity01(phase: number): number {
   const t = Math.max(0, Math.min(1, phase));
   const inK = Math.min(1, t / 0.15);
   const easedIn = inK * inK * (3 - 2 * inK);
-  return (1 - t) * easedIn / 0.85;
+  // loop44: 尾が線形で山(0.15)と周期終端の両方で濃さの速度が
+  // 跳んでいた。尾も包絡にし山1・中間(0.575で0.5)・両端0は不変
+  const tail = Math.max(0, Math.min(1, (t - 0.15) / 0.85));
+  return (1 - tail * tail * (3 - 2 * tail)) * easedIn;
 }
 
 function animateStage7Steam(mesh: any, now: number, strengthTarget: number, dt: number = 0.016): void {
@@ -1176,7 +1192,7 @@ function updateStage7Gimmicks(dt: number): void {
       // 2026/12/16 修正(モーション点検ループ17): 出た瞬間に不透明度0.6・
       // 等倍で二値出現していた。最初の0.15秒だけ濃さと大きさを寄せる
       // (上昇速度・寿命1.1秒は不変)。
-      const burstIn = Math.min(1, s.t / 0.15);
+      const burstIn = stage7PuffIn01(s.t); // loop42: 線形の両端速度跳びを包絡で消す
       s.mesh.scale.setScalar((1 + s.t * 1.1) * (0.55 + 0.45 * burstIn));
       if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.6 - s.t * 0.55) * burstIn;
       if (s.t > 1.1) {
@@ -1195,7 +1211,7 @@ function updateStage7Gimmicks(dt: number): void {
       s.mesh.visible = true;
       s.mesh.position.y += dt * 1.1;
       // 同上(炭の煙): 出た瞬間の二値出現を最初の0.15秒で寄せる
-      const smokeIn = Math.min(1, s.t / 0.15);
+      const smokeIn = stage7PuffIn01(s.t); // loop42: 同上
       s.mesh.scale.setScalar((1 + s.t * 0.8) * (0.55 + 0.45 * smokeIn));
       if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.55 - s.t * 0.45) * smokeIn;
       if (s.t > 1.3) {

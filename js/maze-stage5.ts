@@ -142,7 +142,10 @@ function spiritFadeStep(obj: any, dt: number): number {
   const cur = obj.userData.fade01;
   obj.userData.fade01 = target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
   obj.visible = obj.userData.fade01 > 0;
-  return obj.userData.fade01;
+  // loop40: 戻り値(大きさ・濃さ・光量に使う)へ包絡を掛け、線形の
+  // 両端速度跳びを消す(0.45秒・終端・判定は不変。保持値は線形のまま)
+  const f = obj.userData.fade01;
+  return f * f * (3 - 2 * f);
 }
 function spiritSetFadeTarget(obj: any, target: number): void {
   if (!obj) return;

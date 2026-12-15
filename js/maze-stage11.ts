@@ -249,11 +249,14 @@ function updateStage11LightOfferings(dt: number) {
       // 回収の判定・時間回復は即時のまま、炎と姿だけ短く浮き上がって消す
       if (typeof offer.fadeT === 'number' && offer.fadeT < 1) {
         offer.fadeT = Math.min(1, offer.fadeT + Math.max(0, dt || 0) / 0.35);
-        const fade = 1 - offer.fadeT;
-        offer.mesh.userData.flameFade01 = fade;
+        // loop40: 線形だと縮み・浮き上がりの両端で速度が跳ぶため包絡を
+        // 掛ける(0.35秒・終端・回収判定/時間回復は不変)。炎側は
+        // applyTorchFlicker が同じ包絡を掛けるので線形のまま渡す
+        const exitE = offer.fadeT * offer.fadeT * (3 - 2 * offer.fadeT);
+        offer.mesh.userData.flameFade01 = 1 - offer.fadeT;
         if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(offer.mesh);
-        offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * fade));
-        offer.mesh.position.y = offer.fadeT * 0.3;
+        offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * (1 - exitE)));
+        offer.mesh.position.y = exitE * 0.3;
         if (offer.fadeT >= 1) {
           // 回収包絡の終わりで装飾リストから外して破棄する(場面片付けまで
           // 形状・素材を残さない。判定・時間回復は従来どおり即時)
@@ -341,6 +344,13 @@ function captureStage11GhostMats(mesh: any): Stage11GhostMatState[] {
   return mats;
 }
 
+/** 亡霊フェードの包絡。線形だと現れ際・消え際で濃さと浮き上がりの
+ * 速度が跳ぶため両端を滑らかにする(0.8秒/0.7秒・終端・判定は不変) */
+function stage11GhostFade01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
+
 function applyStage11GhostFade(mats: Stage11GhostMatState[], k: number): void {
   for (const s of mats) {
     s.mat.transparent = true;
@@ -373,15 +383,17 @@ function updateStage11GhostFades(dt: number): void {
       restoreStage11GhostMats(f.mats);
       stage11GhostFadeIn = null;
     } else {
-      applyStage11GhostFade(f.mats, f.t);
+      // loop41: 線形フェードの両端速度跳びを包絡で消す
+      applyStage11GhostFade(f.mats, stage11GhostFade01(f.t));
     }
   }
   if (!stage11GhostFades.length) return;
   stage11GhostFades = stage11GhostFades.filter((f) => {
     f.t += step / f.duration;
     const p = Math.min(1, f.t);
-    applyStage11GhostFade(f.mats, 1 - p);
-    f.mesh.position.y = f.baseY + p * 0.35;
+    const fadeE = stage11GhostFade01(p);
+    applyStage11GhostFade(f.mats, 1 - fadeE);
+    f.mesh.position.y = f.baseY + fadeE * 0.35;
     if (p < 1) return true;
     if (window.scene) window.scene.remove(f.mesh);
     if (typeof stageDecorations !== 'undefined') {

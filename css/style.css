@@ -4964,6 +4964,17 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   transition: opacity 0.2s ease;
 }
 
+/* 2026/12/15 追加(ボスのフィールド会話): 主人公とボスが向かい合う構図の間は、
+   ミニマップや胃袋バッジがボスを隠さないよう隠す(main.ts が body に付ける) */
+body.boss-dialogue-staging #minimap-wrap,
+body.boss-dialogue-staging #stamina-badge,
+body.boss-dialogue-staging #dash-stamina-badge,
+body.boss-dialogue-staging #stage-guide-hint {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.25s ease;
+}
+
 /* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。
    会話ウィンドウ(--z-confirm)より背面に置き、タップで会話を進められるようにする。 */
 #takeo-tutorial-lock {

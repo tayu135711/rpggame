@@ -19460,3 +19460,54 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop52島: 選択・購入・段替えの二値出現3か所を既存の作法で寄せる。
+   1. 食材合成のA/B枠は選ぶ/外す/差し替えるたび再描画で二値で替わって
+      いた。替わった枠だけ.25秒で入れる(選択判定・料金・文言は不変。
+      開き直し・合成後では再生しない)。
+   2. どうぐや/ダイヤショップは買うたび一覧を作り直し、買った行の
+      のこり数が二値で替わっていた。買った行だけ.25秒で入れる
+      (価格・在庫・セーブは不変。タブ/カテゴリ/個数切替・入店では
+      再生しない。売却で行が消える側は従来どおり)。
+   3. 料理の段替え(レシピ→魚→個数、組み合わせの魚→素材、もどる)は
+      一覧と案内文が二値で替わっていた。.18秒で入れる(材料・在庫・
+      文言は不変。開く・タブ切替・失敗で戻るときは再生しない)。
+   4. 同系統の横展開: 合成で選んだ候補セル、飾り付けピッカーの
+      「もっていない家具」を開いた分の見出し/カード、図鑑の進化前/後
+      タブ切替の中身も二値だったため同じ入りを付ける(閉じる側・
+      一覧から開くとき・開き直しでは再生しない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.fusion-slot.just-changed,
+.fusion-cell.just-changed,
+.shop-item-row.just-bought,
+.decoration-picker-section.just-expanded,
+.decoration-picker-card.just-expanded {
+  animation: field-badge-in .25s ease-out;
+}
+#cooking-list.just-stepped,
+#cooking-status.just-stepped,
+#dex-detail-content.just-switched {
+  animation: field-badge-in .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fusion-slot.just-changed,
+  .fusion-cell.just-changed,
+  .shop-item-row.just-bought,
+  .decoration-picker-section.just-expanded,
+  .decoration-picker-card.just-expanded,
+  #cooking-list.just-stepped,
+  #cooking-status.just-stepped,
+  #dex-detail-content.just-switched { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .fusion-slot.just-changed,
+  body.portrait-orientation-blocked .fusion-cell.just-changed,
+  body.portrait-orientation-blocked .shop-item-row.just-bought,
+  body.portrait-orientation-blocked .decoration-picker-section.just-expanded,
+  body.portrait-orientation-blocked .decoration-picker-card.just-expanded,
+  body.portrait-orientation-blocked #cooking-list.just-stepped,
+  body.portrait-orientation-blocked #cooking-status.just-stepped,
+  body.portrait-orientation-blocked #dex-detail-content.just-switched {
+    animation-play-state: paused !important;
+  }
+}

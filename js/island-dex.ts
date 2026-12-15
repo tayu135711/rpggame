@@ -2256,9 +2256,18 @@ window.openDexDetail = function(idx: number, showEvolved: boolean) {
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
   if (!discovered.has(type.name)) return; // 未発見は開けない
 
+  // loop52島: 進化前/後のタブ切替は中身が二値で替わっていた。
+  // 一覧から開くときは箱のポップ(.2秒)があるため付けず、表示中の
+  // 切替だけ中身を.18秒で入れる(判定・文言は不変)
+  const wasDetailVisible = dexDetailBoxEl.style.display === 'block';
   dexBoxEl.style.display = 'none';
   dexDetailBoxEl.style.display = 'block';
   renderDexDetailContent(type, idx, !!showEvolved);
+  if (wasDetailVisible) {
+    dexDetailContentEl.classList.remove('just-switched');
+    void dexDetailContentEl.offsetWidth;
+    dexDetailContentEl.classList.add('just-switched');
+  }
 };
 
 /**

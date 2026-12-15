@@ -340,7 +340,18 @@ function setCookingTab(tab: 'make' | 'bento') {
   renderCookingModal();
   setCookingButtonsDisabled(false);
 }
-function renderCookingModal(justSelectedBentoIndex?: number) { // loop50島: 選んだ段だけ印を付ける
+// loop52島: 料理の段(レシピ→魚→個数/素材)が替わったときだけ一覧を.18秒で入れる。
+// 開く・タブ切替・失敗で戻るときは付けない(一覧要素は使い回すため再始動を挟む)
+function markCookingListStepped(list: HTMLElement): void {
+  const status = document.getElementById('cooking-status');
+  [list, status].forEach(el => {
+    if (!el) return;
+    el.classList.remove('just-stepped');
+    void el.offsetWidth;
+    el.classList.add('just-stepped');
+  });
+}
+function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false) { // loop50島: 選んだ段だけ印を付ける
   cookingPendingRecipe = null;
   cookingPendingComboFish = null;
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
@@ -402,6 +413,7 @@ function renderCookingModal(justSelectedBentoIndex?: number) { // loop50島: 選
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
     renderCookingComboFishPicker();
   }));
+  if (justStepped) markCookingListStepped(list);
 }
 function openCookingModal() {
   cookingTab = 'make';
@@ -633,13 +645,14 @@ function renderCookingFishPicker(recipeIndex: number): void {
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
     return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}${preview}</span></button>`;
   }).join('') + `<button class="cooking-recipe cooking-fish-back" data-fish-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">レシピをえらび直す</span></button>`;
+  markCookingListStepped(list);
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-pick').forEach(b => b.addEventListener('click', () => {
     const name = b.dataset.fish; if (!name) return;
     renderCookingQuantityPicker(recipeIndex, name);
   }));
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-back').forEach(b => b.addEventListener('click', () => {
     cookingPendingRecipe = null;
-    renderCookingModal();
+    renderCookingModal(undefined, true);
   }));
 }
 
@@ -668,6 +681,7 @@ function renderCookingQuantityPicker(recipeIndex: number, speciesName: string): 
   list.innerHTML = options.map(n =>
     `<button class="cooking-recipe cooking-qty-pick" data-qty="${n}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${n}個つくる</span><span class="cooking-recipe-desc">${speciesName}を${n}匹つかって ${n * perMeal}食分</span></button>`
   ).join('') + `<button class="cooking-recipe cooking-fish-back" data-qty-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">魚をえらび直す</span></button>`;
+  markCookingListStepped(list);
   list.querySelectorAll<HTMLButtonElement>('.cooking-qty-pick').forEach(b => b.addEventListener('click', () => {
     cookMealWithFish(recipeIndex, speciesName, Number(b.dataset.qty) || 1);
   }));
@@ -728,13 +742,14 @@ function renderCookingComboFishPicker(): void {
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
     return `<button class="cooking-recipe cooking-fish-pick" data-fish="${escapeMealText(s.name)}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(s.name)} ×${usable}</span><span class="cooking-recipe-desc">${nutrientText ? nutrientText + '・' : ''}つぎに材料をえらぶよ</span></button>`;
   }).join('') + `<button class="cooking-recipe cooking-fish-back" data-fish-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">レシピをえらび直す</span></button>`;
+  markCookingListStepped(list);
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-pick').forEach(b => b.addEventListener('click', () => {
     const name = b.dataset.fish; if (!name) return;
     renderCookingComboIngredientPicker(name);
   }));
   list.querySelectorAll<HTMLButtonElement>('.cooking-fish-back').forEach(b => b.addEventListener('click', () => {
     cookingPendingComboFish = null;
-    renderCookingModal();
+    renderCookingModal(undefined, true);
   }));
 }
 
@@ -756,6 +771,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
       const img = dishImageHtml(getComboMealName(c.kind), 'cooking-dish-img');
       return `<button class="cooking-recipe cooking-combo-ingredient${img ? ' has-dish-img' : ''}" data-ingredient="${c.kind}" ${stock[c.kind] > 0 ? '' : 'disabled'}>${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${c.name} ×${stock[c.kind]}</span><span class="cooking-recipe-desc">${preview}</span></span></button>`;
     }).join('') + `<button class="cooking-recipe cooking-fish-back" data-combo-back="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>もどる</span><span class="cooking-recipe-desc">魚をえらび直す</span></button>`;
+  markCookingListStepped(list);
   list.querySelectorAll<HTMLButtonElement>('.cooking-combo-ingredient').forEach(b => b.addEventListener('click', () => {
     const kind = b.dataset.ingredient; if (!kind) return;
     cookComboMeal(fishName, kind);

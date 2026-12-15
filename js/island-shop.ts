@@ -964,7 +964,7 @@ function shopBulkFail(price: number, current: number): void {
   triggerSweetPotatoReaction('sad');
 }
 
-function renderItemShopList() {
+function renderItemShopList(justBoughtBtnId?: string) { // loop52島: 買った行だけ印を付ける
   // 買うたびに一覧を作り直すと、パネルのスクロール位置が先頭に戻って
   // 「下のほうの商品を続けて買えない」状態になっていた。描き直す前に控えて戻す。
   const shopPanel = document.getElementById('shop-list-panel');
@@ -1027,6 +1027,14 @@ function renderItemShopList() {
     row.classList.toggle('shop-category-hidden', itemShopCategory !== 'all' && category !== itemShopCategory);
   });
   if (shopPanel) shopPanel.scrollTop = prevScrollTop;
+  markJustBoughtShopRow(justBoughtBtnId);
+}
+
+// loop52島: 購入直後の行だけ.25秒で入れる(タブ/カテゴリ/個数切替・入店では付けない)
+function markJustBoughtShopRow(btnId?: string): void {
+  if (!btnId) return;
+  const btn = document.getElementById(btnId);
+  btn?.closest('.shop-item-row')?.classList.add('just-bought');
 }
 
 // 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目(5・9・13・16)で品揃えが増える。
@@ -1095,7 +1103,7 @@ function buyTierItem(key: string): void {
   if (shopDialogueEl) shopDialogueEl.textContent = 'とっておきの品だよ。ここぞという時に つかってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList(`btn-buy-${key}`);
 }
 
 function renderItemShopBuyRows() {
@@ -1185,7 +1193,7 @@ function buyMaterialItem(kind: string): void {
   if (shopDialogueEl) shopDialogueEl.textContent = '料理の材料だね。おいしく作ってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList(`btn-buy-material-${item.kind}`);
 }
 (window as any).buyMaterialItem = buyMaterialItem;
 
@@ -1242,7 +1250,7 @@ function buyDecorationItem(itemKey: string): void {
   triggerSweetPotatoReaction('happy');
   if (typeof checkDecorationCollectionMilestones === 'function') checkDecorationCollectionMilestones();
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList(`btn-buy-decoration-${itemKey}`);
 }
 
 /**
@@ -1672,7 +1680,7 @@ function buyFishingRod() {
       : 'ランクアップだね！ 青い竿に銀のリール、その竿なら いい魚が つれそうだね！';
     triggerSweetPotatoReaction('happy');
     if (typeof saveGame === 'function') saveGame(false);
-    renderItemShopList();
+    renderItemShopList('btn-buy-rod');
   };
   // 2026/12/10 誤タップ点検: 600/2500コインの大きな買い物は確認を挟む(消耗品の即買いは従来どおり)。
   // 確認UIが無い環境では従来どおり即購入する(テスト環境の互換)。
@@ -1705,7 +1713,7 @@ function buyBait() {
   if (shopDialogueEl) shopDialogueEl.textContent = '新鮮なえさだよ、釣れるといいね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList('btn-buy-bait');
 }
 
 // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを買う(ステージ9〜)
@@ -1725,7 +1733,7 @@ function buyPremiumBait() {
   if (shopDialogueEl) shopDialogueEl.textContent = 'レアな魚が よってくる えさだよ。いい釣果を期待してるね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList('btn-buy-premium-bait');
 }
 
 function buyPotion() {
@@ -1740,7 +1748,7 @@ function buyPotion() {
   if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ だいじに つかってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList('btn-buy-potion');
 }
 
 function buyRevive() {
@@ -1755,7 +1763,7 @@ function buyRevive() {
   if (shopDialogueEl) shopDialogueEl.textContent = 'いざという時のお守りだよ。持っておいて損はないさ！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList('btn-buy-revive');
 }
 
 /** MPのくすりを購入する (2026/08/14 追加: 「みんなMP回復もほしい」との要望から) */
@@ -1771,7 +1779,7 @@ function buyMpPotion() {
   if (shopDialogueEl) shopDialogueEl.textContent = 'とくぎを たくさん つかいたい時に どうぞ！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  renderItemShopList('btn-buy-mp-potion');
 }
 
 function openItemShop() {
@@ -1971,7 +1979,7 @@ function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => 
   }
 }
 
-function renderDiamondShopList() {
+function renderDiamondShopList(justBoughtBtnId?: string) { // loop52島: 買った行だけ印を付ける
   if (!diamondShopUiReady) return;
   // どうぐやと同じく、買い直すたびにスクロールが先頭へ戻らないよう位置を保つ
   const diamondPanel = document.getElementById('diamond-shop-list-panel');
@@ -2103,6 +2111,7 @@ function renderDiamondShopList() {
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
   if (diamondPanel) diamondPanel.scrollTop = prevScrollTop;
+  markJustBoughtShopRow(justBoughtBtnId);
 }
 
 // 2026/12/09 追加(店の品揃えパワーアップ): けいけんブースト・ゴールド(ステージ13〜)
@@ -2123,7 +2132,7 @@ function buyExpBoostGold() {
   showToast(`けいけんブースト・ゴールドを 買った！ 次の${battles}戦だけ けいけんち3倍！`);
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎの戦いから、けいけんちが3倍だよ！';
   if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
+  renderDiamondShopList('btn-buy-exp-boost-gold');
 }
 
 // 2026/12/09 追加(店の品揃えパワーアップ): もういっかい！ゴールド(ステージ13〜)
@@ -2143,7 +2152,7 @@ function buyCatchInsuranceGold() {
   showToast('「もういっかい！ゴールド」を 買った！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = '成功率が上がって投げなおせる、上位の保険だよ！';
   if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
+  renderDiamondShopList('btn-buy-catch-insurance-gold');
 }
 
 function buyCatchInsurance() {
@@ -2160,7 +2169,7 @@ function buyCatchInsurance() {
   showToast('「もういっかい！」を 買った！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'レアな子を逃したくない時にどうぞ！';
   if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
+  renderDiamondShopList('btn-buy-catch-insurance');
 }
 
 // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。買うと次の3戦ぶん、けいけんち2倍になる。
@@ -2180,7 +2189,7 @@ function buyExpBoost() {
   showToast(`けいけんブーストを 買った！ 次の${battles}戦だけ けいけんち2倍！`);
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎの戦いから、けいけんちが2倍だよ！';
   if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
+  renderDiamondShopList('btn-buy-exp-boost');
 }
 
 // 2026/12/02 追加(ダイヤショップ刷新): あまい香り。買うと次の1回の捕獲だけ成功率が上がる。
@@ -2199,7 +2208,7 @@ function buySweetScent() {
   showToast('あまい香りを 買った！ つぎの1回だけ つめる成功率アップ！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎにおべんとう箱を投げるとき、成功しやすくなるよ！';
   if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
+  renderDiamondShopList('btn-buy-sweet-scent');
 }
 
 // 2026/12/06 廃止(宝箱レア度): 家具「ウィルオウィスプ」は金の宝箱入手に移行したため、
@@ -2235,7 +2244,7 @@ function buyNutritionEquip(part: EquipPartKey, name: string) {
     ? `「${labelText}」つきの特別な装備だよ！パーティ編成で付けてみてね！`
     : '栄養の余韻つきの特別な装備だよ！パーティ編成で付けてみてね！';
   if (typeof saveGame === 'function') saveGame(false);
-  renderDiamondShopList();
+  renderDiamondShopList(part === '頭' ? 'btn-buy-nutrition-equip-head' : part === '服' ? 'btn-buy-nutrition-equip-body' : 'btn-buy-nutrition-equip-feet');
 }
 
 function openDiamondShop() {

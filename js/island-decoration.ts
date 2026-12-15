@@ -1543,7 +1543,7 @@ function createDecorationPickerCard(def: DecorationItemDef): HTMLButtonElement {
   return btn;
 }
 
-function renderDecorationPickerList(): void {
+function renderDecorationPickerList(justExpandedUnowned = false): void { // loop52島: 開いた分だけ印を付ける
   if (!decorationPickerList) return;
   decorationPickerList.innerHTML = '';
   const help = document.getElementById('decoration-picker-help');
@@ -1579,17 +1579,21 @@ function renderDecorationPickerList(): void {
   }
   if (decorationPickerShowUnowned) {
     const unownedHeader = document.createElement('div');
-    unownedHeader.className = 'decoration-picker-section';
+    unownedHeader.className = `decoration-picker-section${justExpandedUnowned ? ' just-expanded' : ''}`;
     unownedHeader.textContent = 'もっていない家具';
     decorationPickerList.appendChild(unownedHeader);
     DECORATION_THEME_ORDER.forEach(theme => {
       const defs = DECORATION_ITEM_DEFS.filter(def => def.theme === theme && (decorationInventory[def.key] || 0) <= 0);
       if (defs.length === 0) return;
       const header = document.createElement('div');
-      header.className = 'decoration-picker-section';
+      header.className = `decoration-picker-section${justExpandedUnowned ? ' just-expanded' : ''}`;
       header.textContent = theme;
       decorationPickerList.appendChild(header);
-      defs.forEach(def => decorationPickerList.appendChild(createDecorationPickerCard(def)));
+      defs.forEach(def => {
+        const card = createDecorationPickerCard(def);
+        if (justExpandedUnowned) card.classList.add('just-expanded');
+        decorationPickerList.appendChild(card);
+      });
     });
   }
 }
@@ -1626,7 +1630,7 @@ const btnDecorationToggleUnowned = document.getElementById('btn-decoration-toggl
 if (btnDecorationToggleUnowned) {
   btnDecorationToggleUnowned.addEventListener('click', () => {
     decorationPickerShowUnowned = !decorationPickerShowUnowned;
-    renderDecorationPickerList();
+    renderDecorationPickerList(decorationPickerShowUnowned);
   });
 }
 const btnDecorationShop = document.getElementById('btn-decoration-shop');

@@ -174,7 +174,7 @@ check('PvPの自傷は乱数を使わない (両クライアント一致)', (() 
   return idx >= 0 && !before.includes('random()');
 })());
 check('対戦の技直列化に selfDamagePct がある', /selfDamagePct: num\(candidate\.selfDamagePct\)/.test(onlineRoomSrc));
-check('対戦の技読み取りで selfDamagePct を切り捨てる', /selfDamagePct: optNum\(rawSkill\.selfDamagePct, 0, 0\.5\)/.test(onlineRoomSrc));
+check('対戦の技読み取りで selfDamagePct を切り捨てる', /selfDamagePct: optPosNum\(rawSkill\.selfDamagePct, 0\.5\)/.test(onlineRoomSrc));
 
 // ---- 反撃との相互作用 ----
 check('自傷は反撃の発動経路を通らない (自傷ヘルパーは反撃を呼ばない)', (() => {

@@ -82,7 +82,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(transformSync('b.ts',
-  fnBody(battleUi, 'scheduleBossChestReturn') + '\n' + fnBody(battleUi, 'startBossChestReturnWatch')).code, sandbox);
+  'let bossReturnSeq = 0;\n' + fnBody(battleUi, 'cancelBossReturnTimer') + '\n' + fnBody(battleUi, 'scheduleBossChestReturn') + '\n' + fnBody(battleUi, 'startBossChestReturnWatch')).code, sandbox);
 vm.runInContext(transformSync('m.ts', fnBody(maze, 'hasUnopenedBossRewardChest')).code, sandbox);
 
 check('未開封のボス宝箱を検出する', sandbox.hasUnopenedBossRewardChest() === true);

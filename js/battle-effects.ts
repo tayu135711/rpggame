@@ -1048,6 +1048,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   }
   if (!mesh) return;
   if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
+  mesh.userData = mesh.userData || {};
   mesh.userData.supportMotionCount = (mesh.userData.supportMotionCount || 0) + 1;
   // 役割ごとのモーションの大きさ(2026/12/03 第14弾 di: 攻撃と同じくらい分かりやすく大きくした)。
   // forward: 前に出る距離(+は敵側へ。デバフだけ後ろに下がるのでマイナス)。
@@ -1806,7 +1807,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   const allyVisibility = allies.map(ally => ally.visible);
   let overlayBegan = false;
   const complete = () => {
-    if (overlayBegan && mesh) { overlayBegan = false; endOverlayMotion(mesh); }
+    if (overlayBegan && mesh) { overlayBegan = false; if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh); }
     if (overlay) overlay.classList.remove('active');
     allies.forEach((ally, i) => { ally.visible = allyVisibility[i] ?? true; });
     if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
@@ -1814,7 +1815,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   };
   if (!mesh) { complete(); return; }
   // 2026/12/15 夜間点検: rAF演出を待機モーションが毎フレーム上書きして描画されなかった
-  beginOverlayMotion(mesh); overlayBegan = true;
+  if (typeof beginOverlayMotion === 'function') { beginOverlayMotion(mesh); overlayBegan = true; }
 
   const profile = BOSS_ENTRANCE_PROFILES[stageNo] || {
     caption: `${mesh.userData.fighter?.name || 'ボス'}が現れる`, element: 'light', duration: 1650,

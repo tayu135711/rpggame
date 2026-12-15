@@ -6524,6 +6524,9 @@ body.boss-dialogue-staging #stage-guide-hint {
   justify-content: center;
   padding: 12px;
   background: var(--scrim-strong);
+  /* loop43フィールド: 暗幕ごと二値出現・消失していたため出し入れを寄せる */
+  opacity: 0;
+  transition: opacity .18s ease;
 }
 .sail-salvage-panel {
   width: min(540px, calc(100vw - 24px));
@@ -19058,4 +19061,14 @@ body .ally-card.compact {
    終端は透明で、表示時間・判定は不変)。元の指定より後ろに置く */
 @media (prefers-reduced-motion: reduce) {
   #scene-fade-overlay { transition: none !important; }
+}
+/* loop43フィールド: 村の店(loop28)・市場の屋台・お宝引き上げの
+   出し入れフェード(各0.18秒)が reduced-motion でも動いていた。
+   村の店と屋台はJSがinline transitionを書くため重要度で止める。
+   終端姿勢はJS側の不透明度そのままで、表示時間・判定は不変。
+   元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #village-shop-modal, #market-stall-modal, #sail-salvage-overlay {
+    transition: none !important;
+  }
 }

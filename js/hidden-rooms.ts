@@ -340,6 +340,17 @@ function spawnHiddenRoomDebris(wallX: number, wallZ: number, axis: 'x' | 'z'): v
   }
 }
 
+/**
+ * 2026/12/16 修正(モーション点検ループ43): 接地後のかけらの縮小が
+ * 線形で、縮み始めと消える直前に大きさの速度が跳んでいた
+ * (0→-2.38/秒→除去)。縮小時間420ms・開始1・中間0.5・終端0.01は
+ * 従来どおりで、両端の速度だけ0にする。
+ */
+function hiddenRoomDebrisScale01(lifeMs: number): number {
+  const c = Math.max(0, Math.min(1, lifeMs / 420));
+  return Math.max(0.01, c * c * (3 - 2 * c));
+}
+
 /** かけらを動かす（updateHiddenRooms から毎フレーム呼ぶ） */
 function updateHiddenRoomDebris(dt: number): void {
   if (!hiddenRoomDebris.length) return;
@@ -361,7 +372,7 @@ function updateHiddenRoomDebris(dt: number): void {
       }
     } else {
       d.lifeMs -= stepMs;
-      const sc = Math.max(0.01, Math.min(1, d.lifeMs / 420));
+      const sc = hiddenRoomDebrisScale01(d.lifeMs);
       d.mesh.scale.set(sc, sc, sc);
       d.mesh.position.y = 0.06 * sc;
     }

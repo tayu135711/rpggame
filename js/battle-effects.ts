@@ -7549,6 +7549,14 @@ function updateAttackMotions() {
       mesh.rotation.z = 0;
       // 向きも基準へ戻す(味付けのひねりが終わりに少し残るのを防ぐ。各モーションは絶対値で決め直す)
       mesh.rotation.y = mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI);
+      // loop51: 本体モーションの場面境界(溜め→繰り出し等)で大きさ・位置・
+      // 傾きが1フレームで跳んでいた分を、境界の姿勢から着弾までに消える
+      // 包絡でつなぐ。境界時刻t0で1、t0+width(原則=着弾)で0になるため
+      // 着弾の姿勢・時刻・数値は従来どおり。
+      const phaseBlend = (t0: number, width: number): number => {
+        const bp = Math.min(1, Math.max(0, (t - t0) / Math.max(0.01, width)));
+        return (1 - bp) * (1 - bp);
+      };
 
       // 2026/12/16 追加(loop13): 逃走専用。手前へ振り向いて走り去り、戻らない。
       // 攻撃の腕振り・属性FX・味付け・パーツ振りは重ねない。終わっても
@@ -7760,13 +7768,16 @@ function updateAttackMotions() {
         } else if (t < settleEnd) {
           const tp = (t - windupEnd) / (settleEnd - windupEnd);
           const e = 1 - Math.pow(1 - tp, 3);
+          // loop51: 振りかぶり終わり(後退-0.22・sx1.0088/sy0.9215)から
+          // 着弾(0.56)までに消える包絡でつなぐ(旧は位置+0.22・sx-0.039・sy+0.049跳んでいた)
+          const pb = phaseBlend(windupEnd, strikeAt - windupEnd);
           // 前へ踏み込みながら、槌を一気に振り下ろす
-          mesh.position.x = a.baseX + a.dir.x * 0.55 * e;
-          mesh.position.z = a.baseZ + a.dir.z * 0.55 * e;
+          mesh.position.x = a.baseX + a.dir.x * (0.55 * e - 0.22 * pb);
+          mesh.position.z = a.baseZ + a.dir.z * (0.55 * e - 0.22 * pb);
           mesh.position.y = 0;
           mesh.rotation.x = -0.16 + 0.40 * e; // -0.16 → +0.24(体ごと倒し込む)
           const s = baseScale * (0.97 + e * 0.09);
-          mesh.scale.set(s * (1 + e * 0.05), s * (1 - e * 0.04), s * (1 + e * 0.05));
+          mesh.scale.set(s * (1 + e * 0.05) + baseScale * 0.0388 * pb, s * (1 - e * 0.04) - baseScale * 0.0485 * pb, s * (1 + e * 0.05) + baseScale * 0.0388 * pb);
           if (hammer) { hammer.rotation.z = -1.05 + 1.75 * e; hammer.rotation.x = -0.15 + 0.35 * e; }
           if (t >= strikeAt && !a.lordImpactDone) {
             a.lordImpactDone = true;
@@ -7781,7 +7792,9 @@ function updateAttackMotions() {
           mesh.position.z = a.baseZ + a.dir.z * 0.55 * (1 - e);
           mesh.position.y = 0;
           mesh.rotation.x = 0.24 * (1 - e);
-          mesh.scale.set(baseScale, baseScale, baseScale);
+          // loop51: 叩きつけ終わり(sx1.113/sy1.0176)から等倍へ跳ばず戻す
+          const pb = phaseBlend(settleEnd, 0.16);
+          mesh.scale.set(baseScale * (1 + 0.113 * pb), baseScale * (1 + 0.0176 * pb), baseScale * (1 + 0.113 * pb));
           if (hammer) { hammer.rotation.z = 0.70 * (1 - e); hammer.rotation.x = 0.20 * (1 - e); }
         }
         if (t >= 1) {
@@ -7826,13 +7839,16 @@ function updateAttackMotions() {
           const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.24 : 0;
           mesh.position.x = a.baseX + side;
           mesh.position.z = a.baseZ + wpnFwd * (-pull + eased * travel);
+          // loop51: 構え終わり(sharp sx1.05/sy0.93、通常0.95)から着弾までに
+          // 消える包絡でつなぐ(旧はsx∓0.05・sy+0.07/+0.05跳んでいた)
+          const pb = phaseBlend(windupEnd, strikeEnd - windupEnd);
           if (sharp) {
-            mesh.scale.set(baseScale * (1 + eased * 0.03), baseScale * (1 + eased * (a.type === 'clamp' ? 0.10 : 0.18)), baseScale * (1 + eased * 0.03));
+            mesh.scale.set(baseScale * (1 + eased * 0.03 + 0.05 * pb), baseScale * (1 + eased * (a.type === 'clamp' ? 0.10 : 0.18) - 0.07 * pb), baseScale * (1 + eased * 0.03 + 0.05 * pb));
           } else {
-            const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12));
+            const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12) - 0.05 * pb);
             mesh.scale.set(s, s, s);
           }
-          if (a.type === 'smash') mesh.rotation.x = -0.15 + eased * 0.35;
+          if (a.type === 'smash') mesh.rotation.x = -0.15 + eased * 0.35 - 0.05 * pb; // 構え終わり-0.20から連続
           if (a.type === 'smash') mesh.position.y = Math.sin(tp * Math.PI) * 0.12;
           if (a.type === 'thrust') mesh.rotation.x = -0.08 + eased * 0.12;
           if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - twist + eased * (sharp ? 0.95 : 0.8); // ひねりを戻しながら振り抜く
@@ -7884,7 +7900,10 @@ function updateAttackMotions() {
           const tp = (t - phase1End) / (phase2End - phase1End);
           const squash = 1 - tp * 0.55;
           const s = baseScale * 1.22;
-          mesh.scale.set(s * (1 + tp * 0.22), s * squash, s * (1 + tp * 0.22));
+          // loop51: 膨らみ終わり(sx1.30/sy1.534)から着弾(0.65)までに消える
+          // 包絡でつなぐ(旧はsx-0.08・sy-0.314跳んでいた)
+          const pb = phaseBlend(phase1End, 0.65 - phase1End);
+          mesh.scale.set(s * (1 + tp * 0.22) + baseScale * 0.08 * pb, s * squash + baseScale * 0.314 * pb, s * (1 + tp * 0.22) + baseScale * 0.08 * pb);
           mesh.position.z = a.baseZ - slamFwd * 0.8 + slamFwd * tp * 3.5;
           mesh.position.y = -tp * 0.25;
           mesh.rotation.x = slamFwd * (0.3 - tp * 0.6);
@@ -7898,7 +7917,10 @@ function updateAttackMotions() {
         } else {
           const tp = (t - phase2End) / (1 - phase2End);
           const bounce = Math.sin(tp * Math.PI) * 0.15;
-          mesh.scale.set(baseScale * (1 + bounce * 0.1), baseScale * (1 - bounce * 0.05), baseScale * (1 + bounce * 0.1));
+          // loop51: 潰れ終わり(sx1.488/sy0.549)から等倍へ跳ばず戻す
+          // (旧はsx-0.488・sy+0.451跳んでいた。着弾0.65の姿勢は不変)
+          const pb = phaseBlend(phase2End, 0.15);
+          mesh.scale.set(baseScale * (1 + bounce * 0.1 + 0.4884 * pb), baseScale * (1 - bounce * 0.05 - 0.451 * pb), baseScale * (1 + bounce * 0.1 + 0.4884 * pb));
           mesh.position.z = a.baseZ + slamFwd * (1 - tp) * 2.7;
           mesh.position.y = -0.25 * (1 - tp) + Math.sin(tp * Math.PI) * 0.08;
           mesh.rotation.x = -slamFwd * (1 - tp) * 0.3;
@@ -7932,7 +7954,8 @@ function updateAttackMotions() {
           mesh.position.z = a.baseZ + a.dir.z * lunge + Math.sin(tp * Math.PI) * 0.12;
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.rotation.y = spinBaseY - 0.5 + tp * (Math.PI * 4 + 0.5); // 2回転して元の向きに戻る(終わりに向きが跳ばない)
-          const s = baseScale * (1 + Math.sin(tp * Math.PI) * 0.2);
+          // loop51: 溜め終わり(0.92)から着弾(0.6)までに消える包絡でつなぐ
+          const s = baseScale * (1 + Math.sin(tp * Math.PI) * 0.2 - 0.08 * phaseBlend(windupEnd, 0.6 - windupEnd));
           mesh.scale.set(s, s, s);
           if (tp > 0.45 && tp < 0.6 && !a.shockwaveTriggered) {
             a.shockwaveTriggered = true;
@@ -7967,10 +7990,15 @@ function updateAttackMotions() {
           mesh.position.z = a.baseZ + a.dir.z * lunge;
           mesh.position.y = height;
           // 空中では少し縦に伸びる、着地直前は潰れる
-          const airStretch = height > 0.15 ? 1 + height * 0.12 : 1;
-          const landSquash = tp > 0.85 ? 1 - (tp - 0.85) * 1.2 : 1;
+          // loop51: 高さ0.15の境目で伸びが1→1.018へ跳んでいたため、
+          // 高さに比例させる形へ(山・着弾の高さでは従来と同じ値)。
+          // 着地の潰れは最小0.82のまま終わりに等倍へ戻す(旧は0.82→等倍へ跳んでいた)
+          const airStretch = 1 + height * 0.12;
+          const landSquash = tp > 0.85 ? 1 - Math.sin(((tp - 0.85) / 0.15) * Math.PI) * 0.18 : 1;
           const s = baseScale * airStretch * landSquash;
-          mesh.scale.set(s * (2 - airStretch), s * airStretch, s * (2 - airStretch));
+          // loop51: しゃがみ終わり(sx0.950/sy0.748)から着弾(0.85)までに消える包絡
+          const pb = phaseBlend(crouchEnd, 0.85 - crouchEnd);
+          mesh.scale.set(s * (2 - airStretch) - baseScale * 0.0496 * pb, s * airStretch - baseScale * 0.252 * pb, s * (2 - airStretch) - baseScale * 0.0496 * pb);
           if (tp > 0.82 && !a.shockwaveTriggered) {
             a.shockwaveTriggered = true;
             triggerCameraShake(0.14);
@@ -8032,7 +8060,7 @@ function updateAttackMotions() {
             } else {
               const tp2 = (t - strikeAt) / Math.max(0.01, rearEnd - strikeAt);
               const te = 1 - Math.pow(1 - Math.min(1, tp2), 2);
-              mesh.rotation.x = -(0.15 + leanBack) + te * (leanBack + 0.37); // のけぞり → 前へ突き出す
+              mesh.rotation.x = -(0.15 + leanBack) + te * (leanBack + 0.37 + ultBoost * 0.08); // のけぞり → 前へ突き出す(loop51: 収まる側の開始0.22+ult0.08と連続。発射瞬間te=0は不変)
               removeBreathMuzzleGlow(a);
               // 2026/12/04 追加: のこりび菌王の必殺技は、発射の瞬間に足元で噴火する。
               // ブレスの薙ぎ払い(対象側の演出)は呼び出し側が従来通り出す。ここは
@@ -8045,7 +8073,10 @@ function updateAttackMotions() {
               }
             }
             const s = baseScale * (0.9 + rear * 0.16);
-            mesh.scale.set(s * 1.12, s * (1.04 + rear * 0.10), s * 1.12); // 胸を張って大きく伸び上がる
+            // loop51: しゃがみ終わり(sx0.961/sy0.712、ultは0.864/0.56)から
+            // 発射(0.42)までに消える包絡でつなぐ(旧はsy+0.224/ult+0.376跳んでいた)
+            const pb = phaseBlend(crouchEnd, strikeAt - crouchEnd);
+            mesh.scale.set(s * 1.12 - baseScale * (0.0468 + ultBoost * 0.0972) * pb, s * (1.04 + rear * 0.10) - baseScale * (0.224 + ultBoost * 0.152) * pb, s * 1.12 - baseScale * (0.0468 + ultBoost * 0.0972) * pb); // 胸を張って大きく伸び上がる
             if (tp > 0.05 && !a.shockwaveTriggered) {
               a.shockwaveTriggered = true;
               triggerCameraShake(0.06);
@@ -8078,7 +8109,9 @@ function updateAttackMotions() {
             mesh.position.x = a.baseX + a.dir.x * rise * 0.35;
             mesh.rotation.x = -0.12 + rise * 0.22; // 頭をもたげる(吐息を放つ姿勢)
             const s = baseScale * (0.9 + rise * 0.14);
-            mesh.scale.set(s * 1.1, s * (1.02 + rise * 0.08), s * 1.1); // 胸を張って少し伸び上がる
+            // loop51: しゃがみ終わり(sx0.954/sy0.738)から発射までに消える包絡
+            const pb = phaseBlend(crouchEnd, strikeAt - crouchEnd);
+            mesh.scale.set(s * 1.1 - baseScale * 0.036 * pb, s * (1.02 + rise * 0.08) - baseScale * 0.18 * pb, s * 1.1 - baseScale * 0.036 * pb); // 胸を張って少し伸び上がる
             if (tp > 0.05 && !a.shockwaveTriggered) {
               a.shockwaveTriggered = true;
               triggerCameraShake(0.06);
@@ -8113,18 +8146,22 @@ function updateAttackMotions() {
           mesh.position.y = -0.05 * fp.stance;
           mesh.scale.set(baseScale * (1 + fp.stance * 0.04), baseScale * (1 - fp.stance * 0.07), baseScale * (1 + fp.stance * 0.04));
         } else if (fp.phase === 'cast') {
+          // loop51: 構え終わり(sx1.04/sy0.93・y-0.05)から当たる瞬間(0.5)までに消える包絡
+          const pb = phaseBlend(FISHING_MOTION.castStart, FISHING_MOTION.strike - FISHING_MOTION.castStart);
           mesh.position.z = a.baseZ + fwd * (-0.20 + 0.42 * fp.cast);
-          mesh.position.y = Math.sin(fp.cast * Math.PI) * 0.07;
-          mesh.scale.set(baseScale, baseScale * (1 + Math.sin(fp.cast * Math.PI) * 0.08), baseScale);
+          mesh.position.y = Math.sin(fp.cast * Math.PI) * 0.07 - 0.05 * pb;
+          mesh.scale.set(baseScale * (1 + 0.04 * pb), baseScale * (1 + Math.sin(fp.cast * Math.PI) * 0.08 - 0.07 * pb), baseScale * (1 + 0.04 * pb));
         } else if (fp.phase === 'pull') {
           // 踏ん張って引く: 後ろへ下がりながら小刻みに震える
           mesh.position.z = a.baseZ + fwd * (0.22 - 0.48 * fp.pull) + Math.sin(t * Math.PI * 22) * 0.012 * fp.pull;
           mesh.position.y = -0.04 * Math.sin(fp.pull * Math.PI);
           mesh.scale.set(baseScale * (1 + fp.pull * 0.05), baseScale * (1 - fp.pull * 0.06), baseScale * (1 + fp.pull * 0.05));
         } else {
+          // loop51: 引く終わり(sx1.05/sy0.94)から等倍へ跳ばず戻す
+          const pb = phaseBlend(FISHING_MOTION.pullEnd, 0.11);
           mesh.position.z = a.baseZ - fwd * 0.26 * (1 - fp.lift);
           mesh.position.y = Math.sin(fp.lift * Math.PI) * 0.16;
-          mesh.scale.set(baseScale, baseScale * (1 + Math.sin(fp.lift * Math.PI) * 0.10), baseScale);
+          mesh.scale.set(baseScale * (1 + 0.05 * pb), baseScale * (1 + Math.sin(fp.lift * Math.PI) * 0.10 - 0.06 * pb), baseScale * (1 + 0.05 * pb));
         }
         mesh.rotation.x = fp.lean;
         mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI)) + fp.rodBend * 0.10;
@@ -8148,7 +8185,8 @@ function updateAttackMotions() {
           mesh.userData.armR.rotation.z = -0.28 - fp.rodBend * 0.12;
         }
         if (mesh.userData.legL && mesh.userData.legR) {
-          const brace = fp.phase === 'pull' ? Math.sin(fp.pull * Math.PI) : fp.stance * 0.5;
+          // loop51: 踏ん張りが引く開始で0.5→0、釣り上げ開始で0→0.5へ跳んでいたため両端をつなぐ
+          const brace = fp.phase === 'pull' ? Math.sin(fp.pull * Math.PI) + 0.5 * (1 - fp.pull) * (1 - fp.pull) : fp.phase === 'lift' ? 0.5 * Math.sin(fp.lift * Math.PI) : fp.stance * 0.5;
           mesh.userData.legL.rotation.x = 0.38 * brace;
           mesh.userData.legR.rotation.x = -0.38 * brace;
         }
@@ -8219,11 +8257,13 @@ function updateAttackMotions() {
         } else {
           const tp = (t - windupEnd) / (1 - windupEnd);
           const lunge = Math.sin(tp * Math.PI) * 0.85;
-          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          // loop51: 溜め終わり(sx1.1/sy0.8・後退0.1)から着弾(0.625)までに消える包絡
+          const pb = phaseBlend(windupEnd, 0.625 - windupEnd);
+          mesh.position.z = a.baseZ + a.dir.z * (lunge - 0.1 * pb);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.rotation.z = Math.sin(tp * Math.PI * 12) * 0.2;
           mesh.position.y = Math.max(0, Math.sin(tp * Math.PI * 4) * 0.15);
-          mesh.scale.set(baseScale, baseScale, baseScale);
+          mesh.scale.set(baseScale * (1 + 0.1 * pb), baseScale * (1 - 0.2 * pb), baseScale * (1 + 0.1 * pb));
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -8245,7 +8285,7 @@ function updateAttackMotions() {
           // 溜めで引いた分をなだらかに戻しながら転がる(境目で跳ばない)
           mesh.position.z = a.baseZ + a.dir.z * (lunge - 0.2 * (1 - tp));
           mesh.position.x = a.baseX + a.dir.x * lunge;
-          mesh.rotation.x = tp * Math.PI * 4;
+          mesh.rotation.x = tp * Math.PI * 4 - 0.3 * phaseBlend(windupEnd, 0.6 - windupEnd); // loop51: 溜め終わり-0.3から連続(着弾0.6では2πで従来どおり)
           mesh.position.y = -0.05 * Math.sin(tp * Math.PI);
         }
         if (t >= 1) {
@@ -8285,11 +8325,16 @@ function updateAttackMotions() {
           mesh.position.z = a.baseZ + a.dir.z * (reach * eased - 0.16 * (1 - eased));
           if (a.type !== 'headbutt') mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'claw' ? 0.16 : -0.12);
           mesh.position.y = a.type === 'headbutt' ? Math.sin(beat * Math.PI) * 0.14 : impact * 0.045;
+          // loop51: 溜め終わりの大きさ(頭突きsx0.94/sy0.88、他sx0.96/sy1.035)から
+          // 着弾までに消える包絡でつなぐ(旧は等倍へ跳んでいた)
+          const pb = phaseBlend(windupEnd, (a.type === 'doubleSlap' ? 0.415 : a.type === 'claw' ? 0.64 : a.type === 'headbutt' ? 0.72 : 0.68) - windupEnd);
           if (a.type === 'headbutt') {
             mesh.rotation.x = -0.18 + eased * 0.42;
-            mesh.scale.set(baseScale * (1 + impact * 0.18), baseScale * (1 - impact * 0.08), baseScale * (1 + impact * 0.18));
-          } else if (mesh.userData.armL && mesh.userData.armR) {
-            if (a.type === 'claw') {
+            mesh.scale.set(baseScale * (1 + impact * 0.18 - 0.06 * pb), baseScale * (1 - impact * 0.08 - 0.12 * pb), baseScale * (1 + impact * 0.18 - 0.06 * pb));
+          } else {
+            mesh.scale.set(baseScale * (1 - 0.04 * pb), baseScale * (1 + 0.035 * pb), baseScale * (1 - 0.04 * pb));
+            if (mesh.userData.armL && mesh.userData.armR) {
+              if (a.type === 'claw') {
               const claw = first ? impact : -impact;
               mesh.userData.armL.rotation.x = -0.75 * eased + claw * 1.25;
               mesh.userData.armR.rotation.x = -0.75 * eased - claw * 1.25;
@@ -8301,6 +8346,7 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.x = -0.20 * eased - hand * 0.35;
               mesh.userData.armR.rotation.z = -0.38 * eased + hand * 0.34;
               mesh.userData.armL.rotation.z = 0.18 * eased;
+            }
             }
           }
           if (a.type === 'doubleSlap' && tp >= 0.25 && !a.firstStrikeFx) {
@@ -8321,7 +8367,8 @@ function updateAttackMotions() {
           mesh.position.y = Math.sin(tp * Math.PI) * 0.035;
           mesh.rotation.x = (a.type === 'headbutt' ? 0.24 : 0) * (1 - easedBack); // 頭突きの前のめり(-0.18+0.42)を戻す
           // 打撃の終わりのひねり(claw 0.16 / それ以外 -0.12)から戻す。前フレームの値に頼ると基準リセットで跳ぶ
-          mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'claw' ? 0.16 : -0.12) * (1 - easedBack);
+          // loop51: 頭突きは打撃中ひねっていないため、戻りで-0.12へ跳ばせない
+          mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'headbutt' ? 0 : a.type === 'claw' ? 0.16 : -0.12) * (1 - easedBack);
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -8399,20 +8446,23 @@ function updateAttackMotions() {
           const lunge = lungeFrom + eased * (lungeTo - lungeFrom);
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.position.z = a.baseZ + a.dir.z * lunge;
-          mesh.position.y = a.isEnemy ? Math.max(0, (1 - eased)) * 0.02 : Math.sin(tp * Math.PI) * 0.08;
+          // loop51: 溜め/歩み寄り終わりの姿勢(味方sx0.979/sy0.893・y-0.04・傾き-0.08、
+          // 敵0.98・y0.05・傾き0・腕-0.85/-0.45)から着弾までに消える包絡でつなぐ
+          const pb = phaseBlend(windupEnd, releaseEnd - windupEnd);
+          mesh.position.y = (a.isEnemy ? Math.max(0, (1 - eased)) * 0.02 + 0.03 * pb : Math.sin(tp * Math.PI) * 0.08 - 0.04 * pb);
           const s = baseScale * (0.95 + eased * 0.18);
-          mesh.scale.set(s, s, s);
-          mesh.rotation.x = -0.06 + eased * 0.14; // 体ごと倒しすぎず腕の振りを主役にする
+          mesh.scale.set(s + baseScale * (a.isEnemy ? 0.03 : 0.0285) * pb, s + baseScale * (a.isEnemy ? 0.03 : -0.057) * pb, s + baseScale * (a.isEnemy ? 0.03 : 0.0285) * pb);
+          mesh.rotation.x = -0.06 + eased * 0.14 + (a.isEnemy ? 0.06 : -0.02) * pb; // 体ごと倒しすぎず腕の振りを主役にする
           if (mesh.userData.armR) {
-            mesh.userData.armR.rotation.x = -1.45 + eased * 2.85; // 大きく前へ振り抜く
+            mesh.userData.armR.rotation.x = -1.45 + eased * 2.85 + (a.isEnemy ? 0.6 * pb : 0); // 大きく前へ振り抜く
             mesh.userData.armR.rotation.z = 0.35 - eased * 0.55;
           }
           if (mesh.userData.armL) {
-            mesh.userData.armL.rotation.x = 0.45 - eased * 0.95;
+            mesh.userData.armL.rotation.x = 0.45 - eased * 0.95 - (a.isEnemy ? 0.9 * pb : 0);
           }
           if (mesh.userData.legL && mesh.userData.legR) {
-            mesh.userData.legL.rotation.x = -0.35 + eased * 0.85;
-            mesh.userData.legR.rotation.x = 0.45 - eased * 0.85;
+            mesh.userData.legL.rotation.x = -0.35 + eased * 0.85 + (a.isEnemy ? 0.35 * pb : 0);
+            mesh.userData.legR.rotation.x = 0.45 - eased * 0.85 - (a.isEnemy ? 0.45 * pb : 0);
           }
         } else {
           const tp        = (t - releaseEnd) / (1 - releaseEnd);

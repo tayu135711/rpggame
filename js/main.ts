@@ -1816,6 +1816,12 @@ function animate() {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
+    // 落とし穴の落下中も移動を止める(歩行のまま穴から離れて沈んでいた)。
+    // 驚き落とし穴・隠し落とし穴・ステージ3熟れた床・ステージ12落とし穴が共通フラグを立てる。
+    if ((window as any).surprisePitfallFalling) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
     if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
         const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
@@ -2023,7 +2029,7 @@ function animate() {
     if (typeof updateStage8Field === 'function') updateStage8Field(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
     if (typeof updateStage7Gimmicks === 'function') updateStage7Gimmicks(dt);
-    if (typeof updateStage6Tide === 'function') updateStage6Tide();
+    if (typeof updateStage6Tide === 'function') updateStage6Tide(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6のベルト・金の皿の門・滝・漂流瓶
     if (typeof updateStage6Belt === 'function') updateStage6Belt(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定

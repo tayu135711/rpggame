@@ -193,7 +193,7 @@ function spawnSpiritLightWall(cx: number, cz: number, width: number, depth: numb
       transparent: true, opacity: 0.8, flatShading: true, roughness: 0.5,
     }),
   );
-  mesh.position.set(cx, 0, cz);
+  mesh.position.set(cx, wallH / 2, cz); // 中心原点の箱なので半分沈まないよう持ち上げる
   mesh.castShadow = true;
   mesh.visible = false;
   if (window.scene) window.scene.add(mesh);

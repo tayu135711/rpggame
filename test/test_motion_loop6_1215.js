@@ -51,7 +51,7 @@ check('出発の乗船歩行は実dtで進む',
   stage.includes('updateWalkAnimation(islandPlayer, boardDt, t < 1)')
   && !stage.includes('updateWalkAnimation(islandPlayer, 0.016'));
 check('会話中のムキムキマンと工事モーションが凍らない',
-  stage.includes('if (typeof dialogueOpen !== \'undefined\' && dialogueOpen) updateMukimukiIdle(dt);'));
+  stage.includes('if (inDialogue) updateMukimukiIdle(dt);'));
 check('食事・料理中も背景の住民・NPCが止まらない',
   (stage.match(/window\.updateIslandLife\(dt\)/g) || []).length >= 3);
 check('回復で跳ねる住民は近い順で、対象外も呼吸が進む',

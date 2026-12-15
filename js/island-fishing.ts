@@ -1572,6 +1572,7 @@ function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: n
 }
 
 let fishingIdleTime = 0;
+let fishingRodTheta = 1.0; // 状態遷移で竿角度が跳ばないよう目標へ寄せる
 
 // スマホ操作対応 (2026/08/05 追加): 円形ゲージのポップアップ自体をタップしても
 // Zキーと同じ「あわせ」操作になるようにする(押せるボタンが画面上にないと詰む対策)
@@ -1625,7 +1626,9 @@ function updateFishingIdle(dt: number) {
   } else if (waiting) {
     theta = 0.9 + Math.sin(fishingIdleTime * 1.5) * 0.02;
   }
-  fishingRod.rotation.x = theta;
+  // 状態ごとの式の境界値が一致していないため、そのまま代入すると竿が跳ねる
+  fishingRodTheta += (theta - fishingRodTheta) * (1 - Math.exp(-14 * Math.max(0, dt)));
+  fishingRod.rotation.x = fishingRodTheta;
   const tip = getFishingRodTipWorld();
   const tx = tip.x, ty = tip.y, tz = tip.z;
 
@@ -1691,8 +1694,11 @@ function updateFishingIdle(dt: number) {
       const flat = !!fish.userData.flat;
       fish.position.set(reel.land.x, reel.land.y + Math.abs(Math.sin(u * Math.PI * 4)) * 0.1 * (1 - u), reel.land.z);
       fish.rotation.y = reel.yaw + Math.sin(u * 22) * 0.25;
-      fish.rotation.z = Math.sin(u * 17) * 0.18;
-      fish.rotation.x = (flat ? 0 : Math.PI / 2) + Math.sin(u * 30) * 0.2; // 横向きに寝て、びちびち
+      // 着地の瞬間に向きが90°切り替わらないよう、倒れる姿勢へ短時間で寄せる
+      const landBlend = Math.min(1, (e - FISH_JUMP_MS) / 140);
+      const landEased = landBlend * landBlend * (3 - 2 * landBlend);
+      fish.rotation.z = Math.sin(u * 17) * 0.18 * landEased;
+      fish.rotation.x = ((flat ? 0 : Math.PI / 2) + Math.sin(u * 30) * 0.2) * landEased; // 横向きに寝て、びちびち
       lineShown = false; // 着地したら糸は切れる
     }
   }

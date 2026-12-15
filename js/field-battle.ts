@@ -528,6 +528,7 @@ let fbRenderer: any = null;
 let fbScene: any = null;
 let fbCamera: any = null;
 let fbHeroMesh: any = null;
+let fbHeroWalk = { x: 0, z: 0, phase: 0, amp: 0, lastNow: 0, init: false };
 let fbWhaleMesh: any = null;
 let fbWhaleTail: any = null;
 let fbSpoutMesh: any = null;
@@ -663,6 +664,7 @@ function fbBuildScene(): void {
     ? (window as any).buildHeroModel(trainer)
     : new THREE.Group();
   fbScene.add(fbHeroMesh);
+  fbHeroWalk = { x: 0, z: 0, phase: 0, amp: 0, lastNow: 0, init: false };
   fbTelegraphMesh = null;
   fbTelegraphKind = '';
 }
@@ -954,9 +956,40 @@ function fbSyncMeshes(now: number): void {
   const h = fbState.hero;
   const b = fbState.boss;
   if (fbHeroMesh) {
-    const bob = Math.sin(now * 0.008) * 0.05;
-    fbHeroMesh.position.set(h.x, bob, h.z);
-    fbHeroMesh.rotation.y = Math.atan2(h.faceX, h.faceZ);
+    // 2026/12/15 修正(モーション点検): 以前は移動中も待機中も同じ sin の上下動で、
+    // 半分の時間だけ地面へ沈み、歩行も見えなかった。移動距離で位相を進め、
+    // 止まると基準姿勢へ戻す。向きも瞬時に切り替えずなめらかに寄せる。
+    const dtSec = fbHeroWalk.lastNow > 0 ? Math.min(0.1, Math.max(0, (now - fbHeroWalk.lastNow) / 1000)) : 0;
+    fbHeroWalk.lastNow = now;
+    if (!fbHeroWalk.init) { fbHeroWalk.x = h.x; fbHeroWalk.z = h.z; fbHeroWalk.init = true; }
+    const moved = Math.hypot(h.x - fbHeroWalk.x, h.z - fbHeroWalk.z);
+    fbHeroWalk.x = h.x; fbHeroWalk.z = h.z;
+    fbHeroWalk.phase += moved * 2.6;
+    const moving = moved > 0.001;
+    fbHeroWalk.amp += ((moving ? 1 : 0) - fbHeroWalk.amp) * (dtSec > 0 ? 1 - Math.exp(-9 * dtSec) : 1);
+    const idleBob = (0.5 + 0.5 * Math.sin(now * 0.004)) * 0.02 * (1 - fbHeroWalk.amp);
+    const walkBob = Math.abs(Math.sin(fbHeroWalk.phase)) * 0.09 * fbHeroWalk.amp;
+    fbHeroMesh.position.set(h.x, idleBob + walkBob, h.z);
+    fbHeroMesh.rotation.z = Math.sin(fbHeroWalk.phase) * 0.05 * fbHeroWalk.amp;
+    const targetRotY = Math.atan2(h.faceX, h.faceZ);
+    let diff = targetRotY - fbHeroMesh.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    fbHeroMesh.rotation.y += diff * (dtSec > 0 ? 1 - Math.exp(-14 * dtSec) : 1);
+    const hud = fbHeroMesh.userData || {};
+    if (!hud.fbLimbBase) {
+      hud.fbLimbBase = {
+        armL: hud.armL ? hud.armL.rotation.x : 0,
+        armR: hud.armR ? hud.armR.rotation.x : 0,
+        legL: hud.legL ? hud.legL.rotation.x : 0,
+        legR: hud.legR ? hud.legR.rotation.x : 0,
+      };
+    }
+    const swing = Math.sin(fbHeroWalk.phase) * 0.55 * fbHeroWalk.amp;
+    if (hud.armL) hud.armL.rotation.x = hud.fbLimbBase.armL + swing;
+    if (hud.armR) hud.armR.rotation.x = hud.fbLimbBase.armR - swing;
+    if (hud.legL) hud.legL.rotation.x = hud.fbLimbBase.legL - swing;
+    if (hud.legR) hud.legR.rotation.x = hud.fbLimbBase.legR + swing;
     const hurt = fbState.time < h.hurtFlashUntil;
     fbHeroMesh.visible = !hurt || Math.floor(now / 90) % 2 === 0;
   }

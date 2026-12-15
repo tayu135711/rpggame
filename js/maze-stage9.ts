@@ -291,9 +291,10 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
     if (n >= 1) spawnHealSpot(0, startZ - 2);
 
     const enemyZ = -(STAGE9_ARENA_HALF - 2);
-    if (n === 1) spawnEnemy(0, enemyZ, [36], { standGuard: true });      // カニ衛兵隊長・壱
-    else if (n === 2) spawnEnemy(0, enemyZ, [37], { standGuard: true }); // カニ衛兵隊長・弐
-    else if (n === 3) spawnEnemy(0, enemyZ, [38], { standGuard: true }); // カニ衛兵隊長・参
+    let guardEnemy: any = null;
+    if (n === 1) guardEnemy = spawnEnemy(0, enemyZ, [36], { standGuard: true });      // カニ衛兵隊長・壱
+    else if (n === 2) guardEnemy = spawnEnemy(0, enemyZ, [37], { standGuard: true }); // カニ衛兵隊長・弐
+    else if (n === 3) guardEnemy = spawnEnemy(0, enemyZ, [38], { standGuard: true }); // カニ衛兵隊長・参
     // 2026/12/11 追加(ユーザー決定): 衛兵3戦に短い会話を足す。壱は制止、
     // 弐は焦り、参は忠誠と不安、と段階を付け、「カニロードが操られている」
     // 伏線を少しずつ進める。戦闘の扱い(強さ・報酬・捕獲・逃走不可)は不変。
@@ -303,11 +304,46 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
         2: [{ name: 'カニ衛兵隊長・弐', text: '壱が 倒れた……！？ ま、まさか。ここは 俺が 止める！' }],
         3: [{ name: 'カニ衛兵隊長・参', text: '王は 変わってしまった……それでも 俺は 王を守る。来い！' }],
       } as const;
-      showDialogueOnce(`stage9-guard${n}-intro`, guardIntroLines[n as 1 | 2 | 3].map((l) => ({ ...l })));
+      // 2026/12/15 追加(同系統点検): アリーナの奥にいる衛兵の声だけが
+      // 聞こえる形にならないよう、初回会話の間は主人公と衛兵が向かい合う
+      // 構図で映す(誰も動かさない。戦闘・配置は不変)。
+      const guardFlag = `stage9-guard${n}-intro`;
+      if (guardEnemy && guardEnemy.mesh
+        && !(typeof storyFlags !== 'undefined' && storyFlags[guardFlag])
+        && typeof (window as any).startBossDialogueStaging === 'function') {
+        (window as any).startBossDialogueStaging({
+          mesh: guardEnemy.mesh,
+          name: guardIntroLines[n as 1 | 2 | 3][0].name,
+          height: typeof guardEnemy.labelHeight === 'number' ? Math.max(1.5, guardEnemy.labelHeight - 0.5) : 3.1,
+          span: 3.5,
+          owned: false,
+          bossX: guardEnemy.mesh.position.x,
+          bossZ: guardEnemy.mesh.position.z,
+          speakerNames: [guardIntroLines[n as 1 | 2 | 3][0].name],
+        });
+      }
+      showDialogueOnce(guardFlag, guardIntroLines[n as 1 | 2 | 3].map((l) => ({ ...l })));
     }
     if (n === 4) {
       spawnTakeoEnemy(0, enemyZ);
       if (typeof showDialogueOnce === 'function') {
+        // 2026/12/15 追加(同系統点検): タケオの制止の会話も、本人が見える構図で映す
+        const takeoEnemy = (typeof enemies !== 'undefined' && Array.isArray(enemies))
+          ? enemies[enemies.length - 1] : null;
+        if (takeoEnemy && takeoEnemy.mesh
+          && !(typeof storyFlags !== 'undefined' && storyFlags['stage9-takeo-warn'])
+          && typeof (window as any).startBossDialogueStaging === 'function') {
+          (window as any).startBossDialogueStaging({
+            mesh: takeoEnemy.mesh,
+            name: 'タケオ',
+            height: 1.8,
+            span: 1.2,
+            owned: false,
+            bossX: takeoEnemy.mesh.position.x,
+            bossZ: takeoEnemy.mesh.position.z,
+            speakerNames: ['タケオ'],
+          });
+        }
         showDialogueOnce('stage9-takeo-warn', [
           { name: 'タケオ', voice: 'takeo_112', text: '……すまない。ここから先には 行かせられない。' },
           { name: 'タケオ', voice: 'takeo_113', text: '力ずくでも、通してもらう……！' },

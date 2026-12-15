@@ -643,6 +643,96 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('ため中: ためが解けたら表示も消える', fxSrc2.includes('!g.entity.chargingSkill && !g.entity.chargingSkillId'));
   check('ため開始: 構えのモーションと音がある', fxSrc2.includes('window.playChargeStartMotion = playChargeStartMotion') && fxSrc2.includes('SFX.chargeGather'));
   check('反撃: 受け止めて返す動きがある', fxSrc2.includes('window.playCounterMotion = playCounterMotion') && fxSrc2.includes('spawnCounterSlashFX'));
+  // かばう反撃の見せ場: 専用時間1250ms、5拍の姿勢、かばう中は重い受け止め
+  const counterSrc = fxSrc2.slice(fxSrc2.indexOf('const COVER_COUNTER_MOTION = {'), fxSrc2.indexOf('window.coverCounterPose = coverCounterPose;'));
+  const cctx = { window: {}, Math, console };
+  vm.createContext(cctx);
+  vm.runInContext(strip('counter.ts', counterSrc) + '\nthis.api = { COVER_COUNTER_MOTION, coverCounterPose };', cctx);
+  const cm = cctx.api.COVER_COUNTER_MOTION;
+  const pose = cctx.api.coverCounterPose;
+  check('反撃: 専用演出時間が1250msに延びている(旧460ms)', cm.durationMs === 1250 && cm.strikeT === 0.62);
+  const p0 = pose(0, true), pBrace = pose(cm.braceEndT, true), pCharge = pose(cm.chargeEndT, true);
+  const pStrike = pose(cm.strikeT, true), pFollow = pose(cm.followEndT, true), pEnd = pose(1, true);
+  check('反撃: 開始と終了は基準姿勢に戻る',
+    Math.abs(p0.offset) < 1e-9 && Math.abs(p0.sy - 1) < 1e-9 && Math.abs(p0.swing) < 1e-9
+    && Math.abs(pEnd.offset) < 1e-9 && Math.abs(pEnd.sy - 1) < 1e-9 && Math.abs(pEnd.swing) < 1e-9);
+  check('反撃: 受け止めで後ろへ下がって潰れる', pBrace.phase === 'charge' && pBrace.offset < -0.2 && pBrace.sy < 0.85 && pBrace.lean < 0);
+  check('反撃: ためで武器をいっぱいに引いて震える', pCharge.swing <= -1.0 && pCharge.tremble === 1 && pCharge.offset < 0);
+  check('反撃: 当たる瞬間に踏み込んで伸び、振り抜く', pStrike.offset > 0.6 && pStrike.sy > 1.05 && pStrike.swing > 0.8 && pStrike.lean > 0);
+  check('反撃: 余韻で振り抜きを保持してから戻る', pFollow.swing > 0.4 && pFollow.offset > 0.4 && Math.abs(pEnd.swing) < 1e-9);
+  const pBraceLight = pose(cm.braceEndT, false), pStrikeLight = pose(cm.strikeT, false);
+  check('反撃: かばう中(heavy)は受け止めも踏み込みも大きい',
+    Math.abs(pBrace.offset) > Math.abs(pBraceLight.offset) && pStrike.offset > pStrikeLight.offset && pBrace.sy < pBraceLight.sy);
+  check('反撃: かばう中を自動で重い受け止めとして判定する',
+    fxSrc2.includes('(entity.coverTurns || 0) > 0') && fxSrc2.includes('spawnCounterBraceFX(mesh, heavy)'));
+  check('反撃: かばう飛び出しが反撃の腕を上書きしない', fxSrc2.includes('if (mesh.userData.counterAnim) return;'));
+  const uiSrc2 = read('js/battle-ui.ts');
+  check('反撃: 行動の区切りで反撃の残り時間まで待つ(次の行動に潰されない)',
+    uiSrc2.includes('counterMotionRemainingMs') && fxSrc2.includes('window.counterMotionRemainingMs = counterMotionRemainingMs'));
+  check('反撃: 数字は当たる瞬間に出し、とどめは即時表示',
+    fxSrc2.includes('window.showCounterDamagePopup = showCounterDamagePopup') && fxSrc2.includes('if (killing ||'));
+  const coopSrc2 = read('js/coop-battle.ts');
+  const roomSrc2 = read('js/online-room.ts');
+  check('反撃: 協力・対戦の再生も当たる瞬間と余韻まで待つ',
+    coopSrc2.includes('counterMs * 0.62') && roomSrc2.includes('counterMs * 0.62'));
+  // 味方の歩行と追従配置: 大きさで間隔が変わり、手足なしでも弾んで歩く
+  const partySrc2 = read('js/party.ts');
+  const followSrc = partySrc2.slice(partySrc2.indexOf('const FIELD_FOLLOW_MOTION = {'),
+    partySrc2.indexOf('(window as any).updateFollowerWalkMotion = updateFollowerWalkMotion;'));
+  const fctx = { window: {}, Math, console, PLAYER_SPEED: 4.8, performance: { now: () => 0 } };
+  vm.createContext(fctx);
+  vm.runInContext(strip('follow.ts', followSrc)
+    + '\nthis.api = { FIELD_FOLLOW_MOTION, followerGapFor, updateFollowerWalkMotion };', fctx);
+  const gapSmall = fctx.api.followerGapFor(null, { userData: { followRadius: 0.32 } });
+  const gapGolem = fctx.api.followerGapFor(null, { userData: { followRadius: 0.75 } });
+  const gapDragon = fctx.api.followerGapFor({ userData: { followRadius: 0.75 } }, { userData: { followRadius: 1.15 } });
+  check('追従: 小さいキャラは近く、大きいキャラは離れて並ぶ',
+    gapSmall >= 1.05 && gapGolem > gapSmall && gapDragon > gapGolem,
+    `small=${gapSmall} golem=${gapGolem} dragon=${gapDragon}`);
+  const fakeModel = () => ({
+    position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    userData: { baseScale: 1, walkPhase: 0 },
+  });
+  const walker = fakeModel();
+  let maxBob = 0, maxSway = 0;
+  for (let i = 0; i < 60; i++) {
+    fctx.api.updateFollowerWalkMotion(walker, 1 / 60, 4.8 / 60);
+    maxBob = Math.max(maxBob, walker.userData._followWalkBob || 0);
+    maxSway = Math.max(maxSway, Math.abs(walker.rotation.z));
+  }
+  check('歩行: 手足のないキャラも上下に弾んで傾く', maxBob > 0.03 && maxSway > 0.03,
+    `bob=${maxBob} sway=${maxSway}`);
+  for (let i = 0; i < 120; i++) fctx.api.updateFollowerWalkMotion(walker, 1 / 60, 0);
+  check('歩行: 止まると弾みと傾きが収まる',
+    (walker.userData._followWalkBob || 0) < 0.005 && Math.abs(walker.rotation.z) < 0.01
+    && Math.abs(walker.scale.y - 1) < 0.01);
+  const legged = fakeModel();
+  legged.userData.legL = { rotation: { x: 0 } };
+  legged.userData.legR = { rotation: { x: 0 } };
+  legged.userData.armL = { rotation: { x: 0.2 } };
+  legged.userData.armR = { rotation: { x: 0.2 } };
+  let legSwing = 0;
+  for (let i = 0; i < 60; i++) {
+    fctx.api.updateFollowerWalkMotion(legged, 1 / 60, 4.8 / 60);
+    legSwing = Math.max(legSwing, Math.abs(legged.userData.legL.rotation.x - legged.userData.legR.rotation.x));
+  }
+  check('歩行: 手足があるキャラは腕・脚を交互に振る', legSwing > 0.5, `swing=${legSwing}`);
+  check('追従: 大きく離れたらリーダーの後ろへ置き、重ねない',
+    partySrc2.includes('placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap)'));
+  check('追従: 止まっているときはリーダーの向きへ寄せる(横向きで止まらない)',
+    partySrc2.includes(': leaderAngle;'));
+  check('追従: 壁に沿って滑れるよう軸ごとに試す',
+    partySrc2.includes('moveFollowerToward') && partySrc2.includes('followerPositionFree'));
+  const trainerSrc2 = read('js/models-trainer.ts');
+  check('歩行: 桜餅の葉スカート・ポシェット・頭飾りが遅れて揺れる部品に登録される',
+    trainerSrc2.includes('followLagParts = [...sakuraLeafSkirt, pochette, signatureHead]'));
+  check('歩行: タケオの釣り竿が遅れて揺れる部品に入る',
+    partySrc2.includes('add(model.userData.fishingRod)'));
+  const foodSrc2 = read('js/models-food-monsters.ts');
+  check('歩行: 素材モデルは歩行クリップがあれば使う',
+    foodSrc2.includes('/walk|run/i') && partySrc2.includes("playStoneGolemClip(model, clipState)")
+    && partySrc2.includes("'Walk_menacing_loop'"));
   const audioSrc = read('js/audio.ts');
   check('ため・反撃の音がある', audioSrc.includes('chargeGather()') && audioSrc.includes('chargePulse(') && audioSrc.includes('chargeRelease()') && audioSrc.includes('counterSlash()'));
   const cmdSrc = read('js/battle-commands.ts');

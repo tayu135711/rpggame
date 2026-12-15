@@ -1726,12 +1726,14 @@ function buildSweetPotatoNPC() {
     });
   };
   // 前・後ろ左・後ろ右の3枚。重なる部分は層の差でめり込ませない
+  const sakuraLeafSkirt: any[] = [];
   [[Math.PI / 2, 0.016], [Math.PI / 2 + (Math.PI * 2) / 3, 0.008], [Math.PI / 2 + (Math.PI * 4) / 3, 0]]
     .forEach(([center, layer]: any[]) => {
       g.add(makeSakuraLeaf(center, layer, outlineMat, true));
       const leafMesh = makeSakuraLeaf(center, layer, sakuraLeaf, false);
       leafMesh.castShadow = true;
       g.add(leafMesh);
+      sakuraLeafSkirt.push(leafMesh);
       addSakuraVeins(center, layer);
     });
 
@@ -1971,6 +1973,8 @@ function buildSweetPotatoNPC() {
   g.userData.mouth     = mouth;
   g.userData.shadow    = shadowMesh;
   g.userData.walkPhase = 0;
+  // 歩行で遅れて揺れる部品(葉スカート・ポシェット・頭の飾り)
+  g.userData.followLagParts = [...sakuraLeafSkirt, pochette, signatureHead];
   signatureHead.traverse((o: any) => { o.userData.isSignatureHeadwear = true; });
   // 2026/12/13 追加: 桜餅は装備しても見た目に反映しない。
   // 葉とリボンを含むもともとの姿のままにする(数値と効果は不変)。

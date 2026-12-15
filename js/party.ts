@@ -1255,12 +1255,20 @@ function updatePartyPanel(): void {
 function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
   if (!type.build) return;
   const m         = type.build({ ally: true, hatless: !!fighter?.equips?.['頭'] });
-  const behindDist = FOLLOW_GAP * (fieldPartyModels.length + 1);
   const angle      = player.rotation.y;
   // 2026/11/04 変更: 一律0.65倍をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。装備の見た目を付ける前に測る
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(m, 'field') : 0.65;
   m.scale.set(followScale, followScale, followScale);
+  m.userData.baseScale = followScale;
   if (fighter && typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(m, fighter);
+  // 2026/12/15 変更(追従配置): 体の大きさで間隔を決めるため、見た目の半径を測る。
+  // 小さい桜餅は近く、大きいゴーレム・龍は離れて並び、主人公に重ならない。
+  measureFollowerRadius(m);
+  const leaderModel = fieldPartyModels[fieldPartyModels.length - 1] || null;
+  const behindDist = fieldPartyModels.reduce(
+    (sum: number, other: any, i: number) => sum + followerGapFor(i === 0 ? null : fieldPartyModels[i - 1], other),
+    0,
+  ) + followerGapFor(leaderModel, m);
   m.position.set(
     player.position.x - Math.sin(angle) * behindDist,
     0,
@@ -1285,6 +1293,8 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
   const newModel = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(newModel, 'field') : 0.65;
   newModel.scale.set(followScale, followScale, followScale);
+  newModel.userData.baseScale = followScale;
+  measureFollowerRadius(newModel);
   newModel.position.copy(oldModel.position);
   newModel.rotation.y = oldModel.rotation.y;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(newModel, fighter);
@@ -1304,89 +1314,287 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
 /* ---------------------------------------------------------
    フィールド追従アニメーション (毎フレーム呼び出す)
 --------------------------------------------------------- */
+// 2026/12/15 変更(味方の歩行と追従配置): 追従の間隔・歩行モーションの設定。
+// 数値(移動速度・当たり判定・接触・宝箱/出口判定)は変えず、見た目だけを直す。
+const FIELD_FOLLOW_MOTION = {
+  playerRadius: 0.42,       // 主人公の見た目の半径
+  gapMargin: 0.38,          // 体同士のあいだに空ける余白
+  minGap: 1.05,             // 小さいキャラ同士でもこれ以上は離す
+  radiusMin: 0.32,          // 測った半径の下限
+  radiusMax: 1.15,          // 上限(龍の翼・長い胴体で離れすぎないよう抑える)
+  wallRadiusMax: 0.45,      // 壁判定に使う半径の上限(狭い通路で詰まらない)
+  turnRate: 7.5,            // 向きを寄せる速さ(1/s)
+  walkPhasePerMeter: 3.4,   // 歩行の位相: 1m進むごとに進む量
+  bobAmp: 0.055,            // 歩行中の上下の弾み
+  squashAmp: 0.045,         // 歩行中のぷるんとした伸び縮み
+  swayAmp: 0.055,           // 歩行中の左右の傾き(rad)
+  limbSwing: 0.55,          // 手足があるキャラの腕・脚の振り(rad)
+  lagSway: 0.09,            // 葉・巾着・花・竿など遅れて揺れる部品の振り(rad)
+  lagPhase: 0.9,            // 部品の遅れ(位相)
+  speedSmooth: 10,          // 歩行の強さのなめらかさ(1/s)
+};
+(window as any).FIELD_FOLLOW_MOTION = FIELD_FOLLOW_MOTION;
+
+/** 見た目の半径を測って userData.followRadius に入れる(追従間隔の基準)。 */
+function measureFollowerRadius(model: any): number {
+  let radius = 0.45;
+  try {
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model);
+    if (!box.isEmpty()) {
+      const size = box.getSize(new THREE.Vector3());
+      // 釣り竿のような細長い飾りで半径が膨らまないよう、横と奥行きの
+      // 小さいほうも混ぜる。龍のように長い体は上限で抑える。
+      radius = Math.max(size.x, size.z) / 2 * 0.82 + Math.min(size.x, size.z) / 2 * 0.18;
+    }
+  } catch (e) { /* 測れなければ既定値で続ける */ }
+  radius = Math.max(FIELD_FOLLOW_MOTION.radiusMin, Math.min(FIELD_FOLLOW_MOTION.radiusMax, radius));
+  model.userData.followRadius = radius;
+  return radius;
+}
+(window as any).measureFollowerRadius = measureFollowerRadius;
+
+/** リーダー(主人公 or 前の仲間)とこの仲間のあいだに空ける距離。 */
+function followerGapFor(leaderModel: any, model: any): number {
+  const leaderRadius = leaderModel
+    ? (typeof leaderModel.userData?.followRadius === 'number' ? leaderModel.userData.followRadius : 0.45)
+    : FIELD_FOLLOW_MOTION.playerRadius;
+  const ownRadius = typeof model?.userData?.followRadius === 'number' ? model.userData.followRadius : 0.45;
+  return Math.max(FIELD_FOLLOW_MOTION.minGap, leaderRadius + ownRadius + FIELD_FOLLOW_MOTION.gapMargin);
+}
+(window as any).followerGapFor = followerGapFor;
+
+/** その位置に立てるか(壁・丸障害物・ステージ4の安全判定)。見た目だけの判定。 */
+function followerPositionFree(model: any, x: number, z: number, fromX: number, fromZ: number): boolean {
+  const isStage4Safe = (window as any).isStage4SafePosition;
+  if (currentStageNo === 4 && currentMapMode === 'stage'
+      && typeof isStage4Safe === 'function' && !isStage4Safe(x, z)) return false;
+  const r = Math.min(FIELD_FOLLOW_MOTION.wallRadiusMax,
+    typeof model?.userData?.followRadius === 'number' ? model.userData.followRadius : 0.4);
+  if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, r, fromX, fromZ)) return false;
+  if (typeof checkCollision === 'function' && checkCollision(x, z, r + 0.08, fromX, fromZ)) return false;
+  return true;
+}
+
+/** 壁に沿って滑れるよう、斜め→横→縦の順に試して移動する。実際に動いた距離を返す。 */
+function moveFollowerToward(model: any, targetX: number, targetZ: number, maxMove: number): number {
+  const fromX = model.position.x;
+  const fromZ = model.position.z;
+  const dx = targetX - fromX;
+  const dz = targetZ - fromZ;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.001 || maxMove <= 0) return 0;
+  const step = Math.min(maxMove, dist);
+  const candidates: Array<[number, number]> = [
+    [fromX + (dx / dist) * step, fromZ + (dz / dist) * step],
+    [fromX + (dx / dist) * step, fromZ],
+    [fromX, fromZ + (dz / dist) * step],
+  ];
+  for (const [nx, nz] of candidates) {
+    if (Math.hypot(nx - fromX, nz - fromZ) < 0.0005) continue;
+    if (!followerPositionFree(model, nx, nz, fromX, fromZ)) continue;
+    model.position.x = nx;
+    model.position.z = nz;
+    return Math.hypot(nx - fromX, nz - fromZ);
+  }
+  return 0;
+}
+
+/** 大きく離れたとき、リーダーの後ろの立てる場所へ寄せる(重ねて置かない)。 */
+function placeFollowerBehindLeader(model: any, leaderPos: any, leaderAngle: number, gap: number): void {
+  for (let k = 0; k < 12; k++) {
+    // 後ろを優先し、塞がっていたら少しずつ角度をずらして探す
+    const ang = leaderAngle + Math.PI + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * 0.45;
+    const cx = leaderPos.x + Math.sin(ang) * gap;
+    const cz = leaderPos.z + Math.cos(ang) * gap;
+    if (!followerPositionFree(model, cx, cz, leaderPos.x, leaderPos.z)) continue;
+    model.position.x = cx;
+    model.position.z = cz;
+    model.rotation.y = leaderAngle;
+    return;
+  }
+  // どこも塞がっていたら従来どおりリーダーの位置へ(置き去り防止を優先)
+  model.position.x = leaderPos.x;
+  model.position.z = leaderPos.z;
+}
+
+/** 歩行で遅れて揺らす部品を集める(葉スカート・巾着・塩漬けの花・釣り竿など)。 */
+function followerLagParts(model: any): any[] {
+  if (Array.isArray(model.userData._followLagParts)) return model.userData._followLagParts;
+  const parts: any[] = [];
+  const add = (node: any) => {
+    if (!node || parts.some((p) => p.node === node)) return;
+    parts.push({ node, baseX: node.rotation.x, baseZ: node.rotation.z });
+  };
+  if (Array.isArray(model.userData.followLagParts)) model.userData.followLagParts.forEach(add);
+  add(model.userData.fishingRod);
+  add(model.userData.sakuramochiPouch);
+  add(model.userData.pouch);
+  add(model.userData.leafSkirt);
+  if (typeof model.traverse === 'function') {
+    model.traverse((o: any) => {
+      if (!o.userData) return;
+      if (o.userData.isSakuramochiSaltedFlower || o.userData.followLagPart) add(o);
+    });
+  }
+  model.userData._followLagParts = parts;
+  return parts;
+}
+
+/**
+ * 歩行モーション。手足があるキャラは腕・脚を振り、手足のないキャラは
+ * 体の上下の弾み・傾き・ぷるんとした伸び縮みで歩いている感じを出す。
+ * 素材モデルは歩行クリップがあればそれを使い、なければ体の動きで表す。
+ * 止まっているときは基準姿勢へなめらかに戻る。
+ */
+function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): void {
+  const ud = model.userData;
+  const c = FIELD_FOLLOW_MOTION;
+  const speed = dt > 0 ? movedDist / dt : 0;
+  const targetStrength = Math.max(0, Math.min(1, speed / (PLAYER_SPEED * 0.55)));
+  const prevStrength = typeof ud._followWalkStrength === 'number' ? ud._followWalkStrength : 0;
+  const strength = prevStrength + (targetStrength - prevStrength) * Math.min(1, dt * c.speedSmooth);
+  ud._followWalkStrength = strength;
+  if (typeof ud.walkPhase !== 'number') ud.walkPhase = 0;
+  ud.walkPhase += movedDist * c.walkPhasePerMeter;
+  const phase = ud.walkPhase;
+  const walking = strength > 0.04;
+
+  // 素材モデルの歩行クリップ(あるものだけ)。状態が変わったときだけ切り替える
+  const clipState = walking ? 'walk' : 'idle';
+  if (ud._followClipState !== clipState) {
+    ud._followClipState = clipState;
+    if (ud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') {
+      (window as any).playStoneGolemClip(model, clipState);
+    } else if (ud.dragonMixer && typeof (window as any).playDragonClip === 'function') {
+      // 龍は歩くときは歩行クリップ、止まっているときは空中でうねる待機
+      (window as any).playDragonClip(model, walking ? 'Walk_menacing_loop' : 'Flying_loop', true, walking ? 1.15 : 1);
+    } else if (ud.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') {
+      (window as any).playFoodMonsterClip(model, clipState);
+    }
+  }
+  const hasAssetClip = !!(ud.golemMixer || ud.dragonMixer || ud.foodMixer);
+
+  // 体の弾み・傾き・伸び縮み(手足のないキャラの歩行はこれが主役)
+  const bob = Math.abs(Math.sin(phase)) * c.bobAmp * strength;
+  ud._followWalkBob = bob;
+  const squash = Math.sin(phase * 2) * c.squashAmp * strength;
+  const baseScale = typeof ud.baseScale === 'number' ? ud.baseScale
+    : (typeof model.scale?.y === 'number' ? model.scale.y : 1);
+  // 素材クリップがあるキャラは体の伸び縮みを弱め、クリップの動きを邪魔しない
+  const bodyAmp = hasAssetClip ? 0.35 : 1;
+  if (typeof model.scale?.set === 'function') {
+    model.scale.set(
+      baseScale * (1 - squash * 0.6 * bodyAmp),
+      baseScale * (1 + squash * bodyAmp),
+      baseScale * (1 - squash * 0.6 * bodyAmp),
+    );
+  }
+  if (typeof ud._followBaseRotZ !== 'number') {
+    ud._followBaseRotZ = typeof model.rotation?.z === 'number' ? model.rotation.z : 0;
+  }
+  model.rotation.z = ud._followBaseRotZ + Math.sin(phase) * c.swayAmp * strength * bodyAmp;
+
+  // 手足があるキャラは腕・脚を交互に振る。基準姿勢からの差分で動かすため、
+  // 桜餅・タケオなど基準が0でない形でも崩れない。竿は下の遅れ揺れで持ったまま揺れる
+  const swing = Math.sin(phase) * c.limbSwing * strength;
+  const limb = (node: any, key: string, amount: number) => {
+    if (!node) return;
+    if (typeof ud[key] !== 'number') ud[key] = node.rotation.x;
+    node.rotation.x = ud[key] + amount;
+  };
+  limb(ud.legL, '_followLegLBaseX', swing);
+  limb(ud.legR, '_followLegRBaseX', -swing);
+  limb(ud.armL, '_followArmLBaseX', -swing * 0.8);
+  limb(ud.armR, '_followArmRBaseX', swing * 0.8);
+
+  // 葉スカート・巾着・塩漬けの花・釣り竿は少し遅れて揺れる
+  const lagSwing = Math.sin(phase - c.lagPhase) * c.lagSway * strength;
+  for (const part of followerLagParts(model)) {
+    part.node.rotation.z = part.baseZ + lagSwing;
+    part.node.rotation.x = part.baseX + lagSwing * 0.5;
+  }
+}
+(window as any).updateFollowerWalkMotion = updateFollowerWalkMotion;
+
 function updateFieldFollowers(dt: number): void {
   let leaderPos = player.position;
+  let leaderModel: any = null;
+  let leaderAngle = player.rotation.y;
+  const placed: Array<{ pos: any; radius: number }> = [
+    { pos: player.position, radius: FIELD_FOLLOW_MOTION.playerRadius },
+  ];
   for (const model of fieldPartyModels) {
-    const dx   = leaderPos.x - model.position.x;
-    const dz   = leaderPos.z - model.position.z;
+    if (typeof model.userData.followRadius !== 'number') measureFollowerRadius(model);
+    const gap = followerGapFor(leaderModel, model);
+    const dx = leaderPos.x - model.position.x;
+    const dz = leaderPos.z - model.position.z;
     const dist = Math.hypot(dx, dz);
-    // 2026/12/09 追加(詰み・置き去り防止): 落とし穴・はしご・ワープなどで
-    // 主人公だけが大きく移動したときや、ステージ4の安全判定で仲間が
-    // 向こう岸に取り残されたときは、リーダーの位置へ寄せる。リーダーの
-    // 立ち位置は主人公が立てている場所なので安全側に倒れる。
+    let moved = 0;
+    // 落とし穴・はしご・ワープなどで大きく離れたら、リーダーの後ろへ寄せる。
+    // 以前はリーダーとまったく同じ位置に置いていたため、主人公に重なって見えた
     if (dist > 14) {
-      model.position.x = leaderPos.x;
-      model.position.z = leaderPos.z;
+      placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       model.userData._stairY = (typeof (window as any).stairsHeightAt === 'function')
         ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
-    } else if (dist > FOLLOW_GAP) {
-      const move = Math.min(FOLLOW_SPEED * dt, dist - FOLLOW_GAP);
-      const nextX = model.position.x + (dx / dist) * move;
-      const nextZ = model.position.z + (dz / dist) * move;
-      const isStage4Safe = (window as any).isStage4SafePosition;
-      const isStage4Map = currentStageNo === 4 && currentMapMode === 'stage';
-      if (!isStage4Map || typeof isStage4Safe !== 'function' || isStage4Safe(nextX, nextZ)) {
-        model.position.x = nextX;
-        model.position.z = nextZ;
-        model.rotation.y  = Math.atan2(dx, dz);
-      } else if (dist > 6) {
-        // 2026/12/10 追加(実機動画): ステージ4の細い板の上で安全判定に
-        // 阻まれて仲間が向こう側に取り残され、戻り道で重なって詰まって
-        // 見えた。進めないまま離れたらリーダーの位置へ寄せる
-        // (リーダーの立ち位置は主人公が立てている安全な場所)。
-        model.position.x = leaderPos.x;
-        model.position.z = leaderPos.z;
+    } else if (dist > gap) {
+      // 間隔ぶん手前まで近づく。壁に沿って滑れるよう軸ごとに試す
+      const targetX = leaderPos.x - (dx / dist) * gap;
+      const targetZ = leaderPos.z - (dz / dist) * gap;
+      moved = moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt);
+      if (moved <= 0.0005 && dist > 6) {
+        // 壁で進めないまま大きく離れたら、リーダーの後ろへ寄せる(置き去り防止)
+        placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       }
     }
-    // 2026/12/10 追加(実機動画): 細い板の上で仲間同士・主人公と重なって
-    // 戻り道が見えなくなるのを防ぐ。近すぎたら少しだけ離れる
-    // (主人公の移動は仲間と衝突しないが、見た目の詰まりを解消する)。
-    {
-      const sepX = model.position.x - leaderPos.x;
-      const sepZ = model.position.z - leaderPos.z;
+    // 主人公・前の仲間と重なっていたら、体の大きさに応じた間隔まで離れる。
+    // 押し出し先が壁なら軸ごとに逃がし、それでもだめなら後ろの空きを探す
+    for (const other of placed) {
+      const minDist = other.radius + model.userData.followRadius + FIELD_FOLLOW_MOTION.gapMargin * 0.7;
+      const sepX = model.position.x - other.pos.x;
+      const sepZ = model.position.z - other.pos.z;
       const sepDist = Math.hypot(sepX, sepZ);
-      if (sepDist > 0.001 && sepDist < 0.55) {
-        const pushX = model.position.x + (sepX / sepDist) * (0.55 - sepDist);
-        const pushZ = model.position.z + (sepZ / sepDist) * (0.55 - sepDist);
-        const isStage4Safe = (window as any).isStage4SafePosition;
-        const isStage4Map = currentStageNo === 4 && currentMapMode === 'stage';
-        if (!isStage4Map || typeof isStage4Safe !== 'function' || isStage4Safe(pushX, pushZ)) {
-          model.position.x = pushX;
-          model.position.z = pushZ;
+      if (sepDist >= minDist) continue;
+      if (sepDist > 0.001) {
+        const push = minDist - sepDist;
+        const px = model.position.x + (sepX / sepDist) * push;
+        const pz = model.position.z + (sepZ / sepDist) * push;
+        if (followerPositionFree(model, px, pz, model.position.x, model.position.z)) {
+          model.position.x = px;
+          model.position.z = pz;
+        } else if (followerPositionFree(model, px, model.position.z, model.position.x, model.position.z)) {
+          model.position.x = px;
+        } else if (followerPositionFree(model, model.position.x, pz, model.position.x, model.position.z)) {
+          model.position.z = pz;
         }
       }
-      // 2026/12/12 追加(不具合5: 仲間の追従重なり): 押し出し先が塞がれて
-      // いる場合や、ちょうど重なって押し出し方向が決まらない場合は、
-      // リーダーの周囲で立てる場所へ譲らせる。仲間が主人公に重なった
-      // まま残る状態を作らない(主人公の移動自体は仲間と衝突しない)。
-      {
-        const nowDist = Math.hypot(model.position.x - leaderPos.x, model.position.z - leaderPos.z);
-        if (nowDist < 0.4) {
-          for (let k = 0; k < 8; k++) {
-            const ang = (k / 8) * Math.PI * 2;
-            const cx = leaderPos.x + Math.cos(ang) * FOLLOW_GAP;
-            const cz = leaderPos.z + Math.sin(ang) * FOLLOW_GAP;
-            const isStage4Safe2 = (window as any).isStage4SafePosition;
-            const isStage4Map2 = currentStageNo === 4 && currentMapMode === 'stage';
-            if (isStage4Map2 && typeof isStage4Safe2 === 'function' && !isStage4Safe2(cx, cz)) continue;
-            if (typeof collidesWithWalls === 'function' && collidesWithWalls(cx, cz, 0.4)) continue;
-            if (typeof checkCollision === 'function' && checkCollision(cx, cz, 0.5)) continue;
-            model.position.x = cx;
-            model.position.z = cz;
-            break;
-          }
-        }
+      if (Math.hypot(model.position.x - other.pos.x, model.position.z - other.pos.z) < minDist * 0.72) {
+        placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       }
     }
-    // ふわふわ浮遊。階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)
+    // 向き: 歩いているときは進行方向、止まっているときはリーダーの向きへ寄せる。
+    // 以前は止まると最後の接近方向のまま残り、龍などが横向きで止まって見えた
+    const desiredAngle = moved > 0.0005
+      ? Math.atan2(dx, dz)
+      : leaderAngle;
+    let angleDelta = desiredAngle - model.rotation.y;
+    angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
+    model.rotation.y += angleDelta * Math.min(1, dt * FIELD_FOLLOW_MOTION.turnRate);
+    // 階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)
     const stairY = (typeof (window as any).stairsHeightAt === 'function')
       ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
     const prevStairY = typeof model.userData._stairY === 'number' ? model.userData._stairY : 0;
     const smoothStairY = prevStairY + (stairY - prevStairY) * Math.min(1, (dt || 0.016) * 10);
     model.userData._stairY = smoothStairY;
-    model.position.y = smoothStairY + Math.sin(performance.now() / 400 + model.id) * 0.05;
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(model, performance.now());
+    // 歩行モーション(上下の弾みは位置へ、伸び縮み・手足・部品の揺れは姿勢へ)
+    updateFollowerWalkMotion(model, dt || 0.016, moved);
+    model.position.y = smoothStairY + (model.userData._followWalkBob || 0)
+      + Math.sin(performance.now() / 400 + model.id) * 0.02;
+    placed.push({ pos: model.position, radius: model.userData.followRadius });
     leaderPos = model.position;
+    leaderModel = model;
+    leaderAngle = model.rotation.y;
   }
 }
 
@@ -1934,7 +2142,10 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
     (window as any).playCounterMotion(findModelFor(target), mesh);
   }
-  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+  // 数字は反撃が当たって見える瞬間に出す(とどめは即時・保持表示)
+  if (typeof window !== 'undefined' && typeof (window as any).showCounterDamagePopup === 'function') {
+    (window as any).showCounterDamagePopup(dmg, 'enemy', mesh, attacker.hp <= 0);
+  } else if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
@@ -1974,8 +2185,11 @@ function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: 
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
     (window as any).playCounterMotion(findModelFor(target), mesh);
   }
-  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    // 2026/12/11 修正(夜間点検): とどめのときは保持表示にする (装備反撃・とげ反撃とそろえる)
+  // 数字は反撃が当たって見える瞬間に出す。とどめは即時・保持表示
+  // (2026/12/11 修正(夜間点検)の約束を守る)
+  if (typeof window !== 'undefined' && typeof (window as any).showCounterDamagePopup === 'function') {
+    (window as any).showCounterDamagePopup(dmg, 'enemy', mesh, attacker.hp <= 0);
+  } else if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
@@ -2017,8 +2231,11 @@ function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fi
     const counterMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
     if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh);
   }
-  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    // 2026/12/11 修正(夜間点検): とどめのときは保持表示にする (装備反撃・とげ反撃とそろえる)
+  // 数字は反撃が当たって見える瞬間に出す。とどめは即時・保持表示
+  // (2026/12/11 修正(夜間点検)の約束を守る)
+  if (typeof window !== 'undefined' && typeof (window as any).showCounterDamagePopup === 'function') {
+    (window as any).showCounterDamagePopup(dmg, 'ally', mesh, fighter.hp <= 0);
+  } else if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'ally', false, mesh, false, '', '', fighter.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();

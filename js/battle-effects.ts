@@ -2584,8 +2584,130 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
   }
 }
 
-function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3DLike | null): void {
-  if (!mesh || !mesh.userData) return;
+// 2026/12/15 変更(かばう反撃の見せ場): 反撃は460msの短い重ね演出で、
+// 受け止めた重さも反撃の瞬間も読み取りにくかった。反撃専用の演出時間を
+// 1250msに延ばし、構え→受け止め→ため→反撃→余韻の5拍で見せる。
+// かばう中(coverTurns>0)に反撃する場合は heavy として、後ろへ下がる量・
+// 潰れ・踏み込み・粒を増やし、全体攻撃を全部受け止めた重さが伝わる形にする。
+// 数値・威力・確率・発生条件・ダメージ計算・カメラは変えない。
+// ダメージの適用時点も従来どおり(反撃判定の直後)で、演出だけを長くする。
+const COVER_COUNTER_MOTION = {
+  durationMs: 1250,          // 反撃専用の演出時間(旧460ms)
+  strikeT: 0.62,             // 反撃が当たって見える瞬間(775ms)
+  braceEndT: 0.24,           // 受け止め終わり(300ms)
+  chargeEndT: 0.44,          // ため終わり・踏み込み開始(550ms)
+  followEndT: 0.78,          // 振り抜きの保持終わり(975ms)
+  backStep: 0.16,            // 受け止めて後ろへ下がる量
+  heavyBackStep: 0.23,       // かばう中の受け止めはさらに下がる
+  lunge: 0.52,               // 反撃の踏み込み量
+  heavyLunge: 0.63,
+  braceSquash: 0.11,         // 受け止めの潰れ(縦)
+  heavyBraceSquash: 0.16,
+  chargeSquash: 0.07,        // ための沈み込み(縦)
+  strikeStretch: 0.10,       // 反撃の瞬間の伸び(縦)
+  lift: 0.07,                // 踏み込みで少し浮く量
+  leanBrace: 0.10,           // 受け止めでのけぞる傾き(rad)
+  leanStrike: 0.14,          // 反撃で前へ倒れ込む傾き(rad)
+  weaponWindup: -1.05,       // 武器・腕を引く量
+  weaponStrike: 0.85,        // 武器・腕を振り抜く量
+  armRatio: 0.8,             // 腕系パーツは武器の何倍振るか
+  tremble: 0.012,            // ため中の小刻みな震え
+  fxDurationMs: 520,         // 反撃の瞬間の弧・輪・粒の寿命(旧300ms)
+  braceFxDurationMs: 420,    // 受け止めの足元輪の寿命
+  sparkCount: 10,            // 反撃の粒(上限16)
+  heavySparkCount: 16,
+  braceColor: 0x4da3ff,      // かばうの盾と同じ青
+  counterColor: 0xffc94d,    // 反撃の構えと同じ金
+};
+window.COVER_COUNTER_MOTION = COVER_COUNTER_MOTION;
+
+type CoverCounterPose = {
+  phase: 'brace' | 'charge' | 'strike' | 'follow' | 'return';
+  offset: number;   // 相手方向への移動量(負=後ろへ下がる)
+  lift: number;
+  sy: number;       // 縦の倍率(1が基準)
+  sxz: number;      // 横の倍率(1が基準)
+  lean: number;     // 相手方向への傾き(負=のけぞる)
+  swing: number;    // 武器の振り(負=引く、正=振り抜く)
+  tremble: number;  // ため中の震えの強さ(0〜1)
+};
+
+// 反撃の姿勢を時刻t(0〜1)から決める純粋関数。両端(t=0/1)は基準姿勢に戻る。
+function coverCounterPose(t: number, heavy: boolean): CoverCounterPose {
+  const c = COVER_COUNTER_MOTION;
+  const tt = Math.max(0, Math.min(1, t));
+  const back = heavy ? c.heavyBackStep : c.backStep;
+  const lunge = heavy ? c.heavyLunge : c.lunge;
+  const squash = heavy ? c.heavyBraceSquash : c.braceSquash;
+  const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+  const easeIn = (x: number) => x * x * x;
+  const easeInOut = (x: number) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  if (tt < c.braceEndT) {
+    // 受け止め: 後ろへ下がりながら潰れ、武器を引き始める
+    const p = easeOut(tt / c.braceEndT);
+    return {
+      phase: 'brace', offset: -back * p, lift: 0,
+      sy: 1 - squash * p, sxz: 1 + squash * 0.7 * p,
+      lean: -c.leanBrace * p, swing: c.weaponWindup * 0.65 * p, tremble: 0,
+    };
+  }
+  if (tt < c.chargeEndT) {
+    // ため: 下がった位置で沈み込み、武器をいっぱいに引いて震える
+    const p = easeInOut((tt - c.braceEndT) / (c.chargeEndT - c.braceEndT));
+    const sink = squash + c.chargeSquash * p;
+    return {
+      phase: 'charge', offset: -back * (1 - 0.15 * p), lift: 0,
+      sy: 1 - sink, sxz: 1 + sink * 0.7,
+      lean: -c.leanBrace * (1 - 0.4 * p),
+      swing: c.weaponWindup * (0.65 + 0.35 * p), tremble: p,
+    };
+  }
+  if (tt < c.strikeT) {
+    // 反撃: ためた位置から一気に踏み込み、伸びながら振り抜く
+    const p = easeIn((tt - c.chargeEndT) / (c.strikeT - c.chargeEndT));
+    const sink = squash + c.chargeSquash;
+    return {
+      phase: 'strike',
+      offset: -back * 0.85 + (lunge + back * 0.85) * p,
+      lift: c.lift * Math.sin(p * Math.PI),
+      sy: 1 - sink * (1 - p) + c.strikeStretch * p,
+      sxz: 1 + sink * 0.7 * (1 - p) - c.strikeStretch * 0.5 * p,
+      lean: -c.leanBrace * 0.6 * (1 - p) + c.leanStrike * p,
+      swing: c.weaponWindup + (c.weaponStrike - c.weaponWindup) * p,
+      tremble: 1 - p,
+    };
+  }
+  if (tt < c.followEndT) {
+    // 余韻の前半: 振り抜いた姿勢を少し保持してから緩める
+    const p = (tt - c.strikeT) / (c.followEndT - c.strikeT);
+    const hold = 1 - 0.35 * easeInOut(p);
+    return {
+      phase: 'follow', offset: lunge * (1 - 0.18 * p), lift: 0,
+      sy: 1 + c.strikeStretch * hold, sxz: 1 - c.strikeStretch * 0.5 * hold,
+      lean: c.leanStrike * hold, swing: c.weaponStrike * hold, tremble: 0,
+    };
+  }
+  // 余韻の後半: 定位置と基準姿勢へ戻る
+  const p = easeInOut((tt - c.followEndT) / (1 - c.followEndT));
+  const hold = 0.65 * (1 - p);
+  return {
+    phase: 'return', offset: lunge * 0.82 * (1 - p), lift: 0,
+    sy: 1 + c.strikeStretch * hold, sxz: 1 - c.strikeStretch * 0.5 * hold,
+    lean: c.leanStrike * hold, swing: c.weaponStrike * hold, tremble: 0,
+  };
+}
+window.coverCounterPose = coverCounterPose;
+
+// 反撃の演出が終わる時刻(仮想時計)。通常戦闘では行動の区切りで
+// ここまで待ってから次の行動へ進むため、反撃が次の行動に潰されない。
+let counterMotionUntil = 0;
+function counterMotionRemainingMs(): number {
+  return Math.max(0, counterMotionUntil - battleNow());
+}
+window.counterMotionRemainingMs = counterMotionRemainingMs;
+
+function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3DLike | null, opts?: { heavy?: boolean }): number {
+  if (!mesh || !mesh.userData) return 0;
   let dx = 0;
   let dz = (window.enemyBattleModels || []).includes(mesh) ? 1 : -1;
   if (targetMesh && targetMesh.position) {
@@ -2594,42 +2716,132 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
     const len = Math.hypot(vx, vz);
     if (len > 0.05) { dx = vx / len; dz = vz / len; }
   }
-  mesh.userData.counterAnim = { start: battleNow(), duration: 460, dirX: dx, dirZ: dz, fired: false };
+  // かばう中に受け止めて反撃する場合は重い受け止めとして見せる。
+  // 呼び出し側が明示した場合も優先する(協力・対戦の再生など)。
+  const entity = chargeGlowEntityFor(mesh);
+  const heavy = !!(opts && opts.heavy) || !!(entity && (entity.coverTurns || 0) > 0);
+  const duration = COVER_COUNTER_MOTION.durationMs;
+  mesh.userData.counterAnim = {
+    start: battleNow(), duration, dirX: dx, dirZ: dz, fired: false, heavy,
+    // 腕の基準は開始時点の姿勢から取る(桜餅・タケオなど基準が0でない形でも崩れない)
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+  };
+  counterMotionUntil = Math.max(counterMotionUntil, battleNow() + duration);
   flashStanceShield(mesh);
+  spawnCounterBraceFX(mesh, heavy);
+  return duration;
 }
 window.playCounterMotion = playCounterMotion;
 
-function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: number): void {
+// 反撃のダメージ数字は、反撃が当たって見える瞬間(strikeT)に出す。
+// HP・ログの反映時点は従来どおりで、数字の表示だけを合わせる。
+// とどめの数字は消えないよう即時表示する(保持表示の約束を守る)。
+function showCounterDamagePopup(dmg: number, side: 'ally' | 'enemy', mesh: BattleObject3DLike | null, killing: boolean): void {
+  if (typeof window === 'undefined' || typeof window.showDamagePopup !== 'function') return;
+  const show = () => window.showDamagePopup(dmg, false, false, side, false, mesh, false, '', '', killing);
+  if (killing || typeof window.setBattleTimeout !== 'function') { show(); return; }
+  const strikeMs = COVER_COUNTER_MOTION.durationMs * COVER_COUNTER_MOTION.strikeT;
+  // wait() と同じ換算(仮想時計→実時間)で当たる瞬間に合わせる
+  window.setBattleTimeout(show, (strikeMs * (1.15 / 0.75)) / (window.battleTimeScale || 1.0));
+}
+window.showCounterDamagePopup = showCounterDamagePopup;
+
+// 受け止めの合図: 足元から広がる輪。かばう中は盾と同じ青、それ以外は金。
+function spawnCounterBraceFX(mesh: BattleObject3DLike, heavy: boolean): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
-  if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh)) return; // 武器なしボスの反撃は体の動きだけで見せる
+  const c = COVER_COUNTER_MOTION;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  group.position.set(mesh.position.x + dirX * 0.75, mesh.position.y + 0.7, mesh.position.z + dirZ * 0.75);
-  const arc = new THREE.Mesh(
-    new THREE.RingGeometry(0.3, 0.52, 20, 1, -0.4, 2.2),
-    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+  group.position.set(mesh.position.x, mesh.position.y + 0.04, mesh.position.z);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color: heavy ? c.braceColor : c.counterColor, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
   );
-  arc.rotation.y = Math.atan2(dirX, dirZ);
-  group.add(arc);
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.9, depthWrite: false }),
-  );
-  group.add(flash);
+  ring.rotation.x = -Math.PI / 2;
+  group.add(ring);
   bScene.add(group);
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.counterSlash === 'function') window.SFX.counterSlash();
   const start = battleNow();
-  (function animateCounterFx() {
-    const t = (battleNow() - start) / 300;
+  (function animateBraceFx() {
+    const t = (battleNow() - start) / c.braceFxDurationMs;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
       return;
     }
-    arc.scale.setScalar(1 + t * 0.9);
-    arc.material.opacity = 0.9 * (1 - t);
-    arc.rotation.z = -t * 1.6;
+    ring.scale.setScalar(1 + t * (heavy ? 1.5 : 1.1));
+    ring.material.opacity = 0.8 * (1 - t);
+    requestAnimationFrame(animateBraceFx);
+  })();
+}
+window.spawnCounterBraceFX = spawnCounterBraceFX;
+
+function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: number, heavy?: boolean): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const c = COVER_COUNTER_MOTION;
+  // 武器なしボス(龍・石ゴーレム)は斬撃の弧と音を出さず、体の動きと輪・粒で見せる
+  const noWeapon = typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh);
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.set(mesh.position.x + dirX * 0.75, mesh.position.y + 0.7, mesh.position.z + dirZ * 0.75);
+  const arc: BattleObject3DLike | null = noWeapon ? null : new THREE.Mesh(
+    new THREE.RingGeometry(0.3, heavy ? 0.62 : 0.52, 20, 1, -0.4, 2.2),
+    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  if (arc) {
+    arc.rotation.y = Math.atan2(dirX, dirZ);
+    group.add(arc);
+  }
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(heavy ? 0.26 : 0.2, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  group.add(flash);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.4, 0.54, 28),
+    new THREE.MeshBasicMaterial({ color: heavy ? c.braceColor : c.counterColor, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(-dirX * 0.75, -0.66, -dirZ * 0.75);
+  group.add(ring);
+  const sparks: BattleObject3DLike[] = [];
+  const sparkCount = heavy ? c.heavySparkCount : c.sparkCount;
+  for (let i = 0; i < sparkCount; i++) {
+    const sp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: 0.95, depthWrite: false }),
+    );
+    const a = (i / sparkCount) * Math.PI * 2;
+    sp.userData.vx = Math.cos(a) * 1.4 + dirX * 1.2;
+    sp.userData.vz = Math.sin(a) * 1.4 + dirZ * 1.2;
+    sp.userData.vy = 1.0 + (i % 4) * 0.35;
+    group.add(sp);
+    sparks.push(sp);
+  }
+  bScene.add(group);
+  if (!noWeapon && typeof window.SFX !== 'undefined' && typeof window.SFX.counterSlash === 'function') window.SFX.counterSlash();
+  const start = battleNow();
+  (function animateCounterFx() {
+    const t = (battleNow() - start) / c.fxDurationMs;
+    if (t >= 1 || !bScene.children.includes(group)) {
+      try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
+      return;
+    }
+    if (arc) {
+      arc.scale.setScalar(1 + t * 0.9);
+      arc.material.opacity = 0.9 * (1 - t);
+      arc.rotation.z = -t * 1.6;
+    }
     flash.scale.setScalar(1 + t * 1.4);
     flash.material.opacity = 0.9 * (1 - t);
+    ring.scale.setScalar(1 + t * 2.2);
+    ring.material.opacity = 0.75 * (1 - t);
+    for (const sp of sparks) {
+      sp.position.x += sp.userData.vx * 0.016;
+      sp.position.z += sp.userData.vz * 0.016;
+      sp.position.y += sp.userData.vy * 0.016;
+      sp.userData.vy -= 0.045;
+      sp.material.opacity = 0.95 * (1 - t);
+    }
     requestAnimationFrame(animateCounterFx);
   })();
 }
@@ -2639,27 +2851,31 @@ function updateCounterMotionForMesh(mesh: BattleObject3DLike): void {
   if (!a) return;
   const t = Math.min(1, (battleNow() - a.start) / a.duration);
   if (t >= 1) { delete mesh.userData.counterAnim; return; }
-  const brace = t < 0.22 ? t / 0.22 : 0;
-  const lunge = t < 0.22 ? 0 : t < 0.5 ? 1 - Math.pow(1 - (t - 0.22) / 0.28, 3) : 1 - (t - 0.5) / 0.5;
-  const swing = t < 0.22 ? -brace * 0.7 : t < 0.5 ? -0.7 + ((t - 0.22) / 0.28) * 1.45 : 0.75 * (1 - (t - 0.5) / 0.5);
-  mesh.position.x += a.dirX * (lunge * 0.38 - brace * 0.08);
-  mesh.position.z += a.dirZ * (lunge * 0.38 - brace * 0.08);
-  mesh.scale.set(mesh.scale.x * (1 + brace * 0.05), mesh.scale.y * (1 - brace * 0.04 + lunge * 0.03), mesh.scale.z * (1 + brace * 0.05));
+  const pose = coverCounterPose(t, !!a.heavy);
+  const tremble = pose.tremble > 0 ? Math.sin(t * Math.PI * 60) * COVER_COUNTER_MOTION.tremble * pose.tremble : 0;
+  mesh.position.x += a.dirX * pose.offset - a.dirZ * tremble;
+  mesh.position.z += a.dirZ * pose.offset + a.dirX * tremble;
+  mesh.position.y += pose.lift;
+  mesh.scale.set(mesh.scale.x * pose.sxz, mesh.scale.y * pose.sy, mesh.scale.z * pose.sxz);
+  // 相手方向への傾き。味方は-dirZ、敵は+dirZが前になるよう符号を合わせる
+  mesh.rotation.x += pose.lean * (a.dirZ < 0 ? -1 : 1);
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {
     for (const p of parts) {
       if (!p.node) continue;
-      if (p.role === 'weapon') p.node.rotation.x = p.baseX + swing;
-      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + swing * 0.8;
+      if (p.role === 'weapon') p.node.rotation.x = p.baseX + pose.swing;
+      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + pose.swing * COVER_COUNTER_MOTION.armRatio;
+      else if (p.role === 'head') p.node.rotation.x = p.baseX - pose.lean * 0.5;
+      else if (p.role === 'top' || p.role === 'back') p.node.rotation.x = p.baseX - pose.swing * 0.18;
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = swing * 0.8;
-    mesh.userData.armR.rotation.x = swing * 0.8;
+    mesh.userData.armL.rotation.x = (a.armLBaseX || 0) + pose.swing * COVER_COUNTER_MOTION.armRatio;
+    mesh.userData.armR.rotation.x = (a.armRBaseX || 0) + pose.swing * COVER_COUNTER_MOTION.armRatio;
   }
-  if (!a.fired && t >= 0.5) {
+  if (!a.fired && t >= COVER_COUNTER_MOTION.strikeT) {
     a.fired = true;
-    spawnCounterSlashFX(mesh, a.dirX, a.dirZ);
+    spawnCounterSlashFX(mesh, a.dirX, a.dirZ, !!a.heavy);
   }
 }
 
@@ -2953,6 +3169,8 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
   mesh.position.z += (a.toZ - a.fromZ) * step;
   mesh.position.y += Math.sin(Math.min(1, t / 0.23) * Math.PI) * 0.05 * (t < 0.23 ? 1 : 0);
   const brace = Math.min(1, step * 1.4);
+  // 反撃中は腕・武器を反撃モーションに任せる(飛び出しの構えで上書きしない)
+  if (mesh.userData.counterAnim) return;
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {
     for (const p of parts) {

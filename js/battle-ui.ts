@@ -3753,6 +3753,12 @@ async function resolveRound(): Promise<void> {
       } catch (err) {
         console.error('[battle] 行動の実行に失敗(次の行動へ進む)', err);
       }
+      // 2026/12/15 変更(かばう反撃の見せ場): 反撃の演出が残っている間は
+      // 次の行動へ進まず、受け止め→ため→反撃→余韻まで見せ切る。
+      // 行動順・数値は変えず、反撃専用の演出時間だけを確保する。
+      const counterRemainMs = (typeof (window as any).counterMotionRemainingMs === 'function')
+        ? (window as any).counterMotionRemainingMs() : 0;
+      if (counterRemainMs > 0) await wait(counterRemainMs);
       // 行動が終わったら定位置へ戻しつつ、次の行動へ素早く繋ぐ
       battlePresentationGuard('行動後のモデル表示', () => {
         if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();

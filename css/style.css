@@ -14333,12 +14333,28 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #food-poison-badge,
   body.portrait-orientation-blocked #golden-chest-fx.show *,
   body.portrait-orientation-blocked #canvas-container.field-rumble,
+  /* loop36フィールド: 宝箱モーダルの中身カードの入り(0.2秒+1枚ごとに
+     0.1秒遅延)だけ列挙漏れで、縦持ちゲート裏で終わっていた。
+     モーダル・箱は .modal-overlay/.modal-box 経由でも止まるが、
+     ID指定アニメーションのため明示する。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #chest-loot-modal,
+  body.portrait-orientation-blocked #chest-loot-box,
+  body.portrait-orientation-blocked .chest-loot-card,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
   body.portrait-orientation-blocked #coop-anime-fx,
   body.portrait-orientation-blocked #coop-anime-fx *,
   body.portrait-orientation-blocked #coop-anime-fx.finisher::before,
+  /* loop36戦闘: ステージクリアバナー(2.6秒)・とどめ結果ポップ(0.6秒)と、
+     総攻撃の疑似要素アニメ(均衡オーラ::after・闇渦::before/::after)は
+     #coop-anime-fx * では疑似要素に届かず、縦持ちゲート裏で終わっていた。
+     横復帰で続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #stage-clear-banner.show,
+  body.portrait-orientation-blocked #finisher-draw-result.show,
+  body.portrait-orientation-blocked #coop-anime-fx.balanced::after,
+  body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::before,
+  body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::after,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
@@ -17402,6 +17418,35 @@ body.field-ui-blocked #hud {
   #title-screen.title-menu-open #title-menu,
   #boot-loading-screen.boot-splash-skip .boot-food {
     animation: none;
+  }
+}
+/* loop36島: reduced-motion漏れの横展開。
+   金の宝箱発表一式(寿命1.75秒・アイコンのポップ・輪・きらめき・
+   バナー入り)と宝箱カードの入り(0.2秒+段差遅延)が動いたままだった。
+   発表はJSの保留タイマー(1750ms)が消すため、止めても静止表示のまま
+   同じ長さで消える(輪ときらめきは素が透明で静止する)。
+   ステージクリアバナー(2.6秒)は素が透明・縮小のため終端姿勢で
+   静止させ、消去はJSの保留タイマー(2700ms)が行う。
+   あわせて、アニメーションだけ止まって transition が残っていた
+   起動画面の明転・豆知識カード・タイトル読み込み表示・航行ヒント・
+   進化オーラの拡大・島到着の海・ステータスの経験値/鮮度メーターも
+   即時反映にする(表示条件・演出長・数値は不変)。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  .golden-chest-fx-inner, #golden-chest-fx-icon,
+  .golden-chest-fx-ring, .gcfx-sparkle, #golden-chest-fx-banner,
+  .chest-loot-card {
+    animation: none;
+  }
+  #stage-clear-banner.show {
+    animation: none; opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  #boot-loading-screen, #boot-loading-tip-card, #title-load-status,
+  #sailing-hint, #evolution-light-aura, #opening-sea-overlay,
+  .denpa-exp-bar-fill, .denpa-freshness-box-meter-fill,
+  .denpa-freshness-meter-fill {
+    transition: none;
   }
 }
 

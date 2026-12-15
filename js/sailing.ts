@@ -7548,7 +7548,11 @@ function scheduleSeaFishingBite(attempt: number, waitMs: number): void {
 function sailTriggerSeaFishingBite(attempt: number): void {
   if (attempt !== seaFishAttempt || seaFishState !== 'waiting') return;
   if (!sailingActive) { sailCancelSeaFishing(); return; }
-  if ((window as any).portraitOrientationBlocked || sailInputBlocked() || sailTransitioning) {
+  // ループ36: タブ非表示中もアタリを出さない(待ちの刻み側でも保留するが、
+  // 再チェック待ちの間に非表示へ移ると裏でリングと音が出ていた)
+  if ((window as any).portraitOrientationBlocked
+    || (typeof document !== 'undefined' && document.hidden)
+    || sailInputBlocked() || sailTransitioning) {
     seaFishBiteTimer = window.setTimeout(() => {
       seaFishBiteTimer = null;
       sailTriggerSeaFishingBite(attempt);
@@ -9923,6 +9927,13 @@ function sailPendingStageReveals(): number[] {
 /** お知らせを出してよい場面か (島にいて、演出・会話・他の画面と重ならないとき) */
 function sailCanShowAreaNotice(): boolean {
   if (!isSailingFeatureOn()) return false;
+  // 2026/12/16 修正(モーション点検ループ36): 見張りは500ms間隔の
+  // 実時間タイマーで、縦持ち・タブ非表示中も回る。ここで止めないと
+  // 解放演出・海域お知らせがゲート裏で開き、ファンファーレだけが
+  // 裏で鳴って「出し終えた」記録まで付いていた。横・表示に戻ってから出す
+  // (出す条件・順序・演出長は不変)。
+  if ((window as any).portraitOrientationBlocked) return false;
+  if (typeof document !== 'undefined' && document.hidden) return false;
   if (sailingActive || sailTransitioning) return false;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return false;
@@ -10711,6 +10722,20 @@ function sailUpdateChartFooter(): void {
   }
 }
 
+/**
+ * 海図めくり演出の経過を1フレーム進める(純関数)。
+ * 2026/12/16 修正(モーション点検ループ36): rAFはタブ非表示中は
+ * 回らないため、復帰した最初のフレームでは document.hidden が
+ * 既に false で、非表示だった時間ぶん全部が経過に加算され、
+ * めくる演出(0.8秒)が一気に終わっていた。1フレームの進みを
+ * サルベージ・解放演出と同じ上限50msに抑える(演出長・見た目は不変)。
+ */
+function sailChartRevealElapsedMs(prevMs: number, deltaMs: number, held: boolean): number {
+  const prev = Number.isFinite(prevMs) ? Math.max(0, prevMs) : 0;
+  if (held || !Number.isFinite(deltaMs)) return prev;
+  return prev + Math.min(50, Math.max(0, deltaMs));
+}
+
 function openSeaChart(): void {
   if (!isSailingFeatureOn()) return;
   if (!isSailingUnlocked()) {
@@ -10749,8 +10774,10 @@ function openSeaChart(): void {
       if (!sailChartOpen) return;
       const nowAt = performance.now();
       // ループ28: タブ非表示を挟むと経過が跳んでめくる演出が終わっていた
-      if (!(window as any).portraitOrientationBlocked
-        && !(typeof document !== 'undefined' && document.hidden)) chartElapsedMs += nowAt - chartLastAt;
+      // ループ36: 復帰フレームでは hidden が解けているため、上限50msでも抑える
+      chartElapsedMs = sailChartRevealElapsedMs(chartElapsedMs, nowAt - chartLastAt,
+        !!(window as any).portraitOrientationBlocked
+        || (typeof document !== 'undefined' && document.hidden));
       chartLastAt = nowAt;
       const t = Math.min(1, chartElapsedMs / 800);
       sailChartAnimT = 1 - (1 - t) * (1 - t);

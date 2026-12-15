@@ -13549,7 +13549,10 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
     return;
   }
   // 縦持ち中もアタリを出さない(待ちの刻み側でも保留するが、保険として)
-  if ((window as any).portraitOrientationBlocked) {
+  // ループ36: タブ非表示も同じ。再チェック待ちの間に非表示へ移ると
+  // 裏でリングが開いていた(海の釣りと同じ横展開)
+  if ((window as any).portraitOrientationBlocked
+    || (typeof document !== 'undefined' && document.hidden)) {
     setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), 300);
     return;
   }

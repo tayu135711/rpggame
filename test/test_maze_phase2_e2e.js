@@ -861,6 +861,9 @@ async function openBossRewardAndReturn(stageNo) {
       ev(`enemies.map(e => e.type && e.type.name).join(',')`));
 
     await pressZUntil(wg.x, wg.z + 0.9, `stage2WaterDrained === false`, '水が戻る');
+    // 2026/12/16 追随: 宝箱の表示は水位アニメーション(約1.1秒)で徐々に消えるため、消えるまで待つ
+    await fieldSettle('水が戻って金の宝箱が消える',
+      `(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === false; })()`, 15000);
     check('水門: 水を戻すと金の宝箱は見えなくなる',
       ev(`(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === false; })()`));
 

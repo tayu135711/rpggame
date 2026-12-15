@@ -196,6 +196,8 @@ console.log('\n仲間の追従:');
     extractFunction(party, 'placeFollowerBehindLeader'),
     extractFunction(party, 'followerLagParts'),
     extractFunction(party, 'updateFollowerWalkMotion'),
+    // 2026/12/16 追随: ワープ検知の前回位置も一緒に用意する
+    'let followerPrevPlayerX = NaN; let followerPrevPlayerZ = NaN;',
     extractFunction(party, 'updateFieldFollowers'),
   ].join('\n') + '\nglobalThis.__api = { updateFieldFollowers };', sandbox);
   const upd = sandbox.__api.updateFieldFollowers;

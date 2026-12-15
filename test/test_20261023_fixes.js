@@ -308,7 +308,7 @@ test('鳥居の3つの状態: 未解放=？？？の額+黒いシルエット+�
 });
 test('近くの鳥居は「いちばん近い1本(2.0以内)」を選ぶ。鳥居の絵を毎フレーム動かす', () => {
   assert.ok(s10src.includes('let nearDist = 2.0;') && s10src.includes('if (dist < nearDist) { nearDist = dist; nearIdx = gate.exIdx; }'));
-  assert.ok(/function updateAltarGateProximity\(\) \{[\s\S]{0,200}animateAltarGates\(\);/.test(s10src));
+  assert.ok(/function updateAltarGateProximity\(dt: number = 0\.016\) \{[\s\S]{0,200}animateAltarGates\(dt\);/.test(s10src));
 });
 test('導入の説明は新しいキー(stage10-intro-v2)で、順番(鳥居→証→Z→宝箱→ステージ11)が分かる。本殿には進み具合の額がある', () => {
   assert.ok(s10src.includes("showDialogueOnce('stage10-intro-v2'") && !s10src.includes("showDialogueOnce('stage10-intro',"));
@@ -522,9 +522,9 @@ test('祭壇では、アーチ全体が見えるようカメラを引く(1.4倍�
   assert.ok(h >= 0.85 && h + u <= 1.4, `祭壇の明るさ ${h}+${u}`);
 });
 test('鍵をあけた瞬間の光の輪: 解放処理から呼ばれ、毎フレームの更新で進んで、終わったらシーンから片付ける(メモリを残さない)', () => {
-  assert.ok(/refreshAltarGateVisual\(exIdx\);\s*playAltarGateUnlockEffect\(exIdx\);/.test(s10src));
-  const fn = s10src.slice(s10src.indexOf('function animateAltarGates()'), s10src.indexOf('/** 鳥居1本を'));
-  assert.ok(fn.includes('altarUnlockEffects.splice(i, 1)') && fn.includes('scene.remove(e.mesh)') && fn.includes('geometry.dispose()') && fn.includes('material.dispose()'));
+  assert.ok(/refreshAltarGateVisual\(exIdx\);\s*playAltarGateUnlockEffect\(exIdx\);[^\n]*/.test(s10src));
+  const fn = s10src.slice(s10src.indexOf('function animateAltarGates('), s10src.indexOf('/** 鳥居1本を'));
+  assert.ok(fn.includes('altarUnlockEffects.splice(i, 1)') && fn.includes('scene.remove(e.mesh)') && fn.includes('e.mesh.geometry.dispose()') && fn.includes('e.mesh.material.dispose()'));
   assert.ok(s10src.includes('g.userData.beam = beam;') && fn.includes('ud.beam.material.opacity'));
 });
 

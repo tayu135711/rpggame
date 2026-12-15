@@ -94,7 +94,9 @@ check('return→再発見で chase', ctx.sailEnemyShipNextMode('return', 20, 10,
 /* ===== 配線の静的チェック ===== */
 // ループ14: UI凍結中は遷移を進めないため、発見音の時刻もshipNow基準へ変更(意図した変更)
 check('chase 遷移で発見音を鳴らす', sailing.includes('SFX.enemyNotice') && sailing.includes('sailEnemyNoticeShouldPlay(shipNow, sailEnemyNoticeSoundAt)'));
-check('「！」は chase 中だけ表示', sailing.includes("ship.notice.visible = ship.mode === 'chase'"));
+// ループ32: 表示希望は chase 中だけのまま、出入りは濃さ包絡(0.18秒)経由に変更(意図した変更)
+check('「！」は chase 中だけ表示', sailing.includes("sailEnemyNoticeFadeStep01(curFade, ship.mode === 'chase', dt)")
+  && sailing.includes('ship.notice.visible = nextFade > 0;'));
 check('「！」はボスの「！」と同じ系統 (白字+赤ティント+depthTest無効)',
   sailing.includes("ctx.fillText('!', 64, 65)") && sailing.includes('0xff5050') && sailing.includes('0xff2020') && sailing.includes('depthTest: false'));
 check('発見音の実音源が登録されている', audio.includes("enemyNotice: 'audio/se/enemy_notice.bin'") && audio.includes('enemyNotice()'));

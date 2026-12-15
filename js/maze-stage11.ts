@@ -379,12 +379,20 @@ function updateStage11GhostFades(dt: number): void {
   if (stage11GhostFadeIn) {
     const f = stage11GhostFadeIn;
     f.t += step / f.duration;
+    // loop54: 「！」マーカーの濃さは毎フレーム updateAlertMarkerFade が
+    // 書くため、本体フェードと同じ倍率を渡して掛け合わせる(本体が
+    // 透明な間もマーカーだけ全濃度で出ていた。0.8秒・終端は不変)
+    const marker = f.mesh && f.mesh.userData ? f.mesh.userData.chaseMarker : null;
+  if (marker && !marker.userData) marker.userData = {};
     if (f.t >= 1) {
       restoreStage11GhostMats(f.mats);
+      if (marker) marker.userData.alertFadeMul01 = 1;
       stage11GhostFadeIn = null;
     } else {
       // loop41: 線形フェードの両端速度跳びを包絡で消す
-      applyStage11GhostFade(f.mats, stage11GhostFade01(f.t));
+      const k = stage11GhostFade01(f.t);
+      applyStage11GhostFade(f.mats, k);
+      if (marker) marker.userData.alertFadeMul01 = k;
     }
   }
   if (!stage11GhostFades.length) return;
@@ -487,6 +495,11 @@ function spawnStage11Chaser(): void {
   // 薄く現れてせり上がる(二値出現の解消。追跡速度・捕獲判定は不変)
   const ghostMats = captureStage11GhostMats(mesh);
   applyStage11GhostFade(ghostMats, 0);
+  // loop54: 出現直後はマーカー倍率も0から(上の updateStage11GhostFades が育てる)
+  if (mesh.userData.chaseMarker) {
+    if (!mesh.userData.chaseMarker.userData) mesh.userData.chaseMarker.userData = {};
+    mesh.userData.chaseMarker.userData.alertFadeMul01 = 0;
+  }
   stage11GhostFadeIn = { mesh, t: 0, duration: 0.8, baseY: mesh.position.y, mats: ghostMats };
   if (typeof (window as any).beginEnemySpawnRise === 'function') (window as any).beginEnemySpawnRise(stage11ChaseEnemy);
   stage11ChaseActive = true;

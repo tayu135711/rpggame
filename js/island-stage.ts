@@ -1974,12 +1974,22 @@ function playArrivalCutscene() {
 
   const PAN_MS   = 3600; // カメラが寄り切るまでの時間
   const CLEAR_MS = 2200; // 照明が晴れていく時間(パン後半に重ねる)
-  const t0 = performance.now();
+  // 2026/12/16 修正(モーション点検ループ16): 経過は実時間でなくrAFの
+  // dt積算(縦持ち中は0・タブ復帰は100msまで)。以前は縦持ち・タブ非表示の
+  // 間にパン3600msが消費され、戻った瞬間に起き上がり完了へ跳んでいた。
+  // カメラの経路・演出長は不変。
+  let arrivalElapsedMs = 0;
+  let arrivalLastAt = 0;
   const lookNow = new THREE.Vector3();
 
   function frame(now: number) {
     if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
-    const elapsed = now - t0;
+    if (arrivalLastAt) {
+      arrivalElapsedMs += (window as any).isPortraitOrientationBlocked?.()
+        ? 0 : Math.min(100, Math.max(0, now - arrivalLastAt));
+    }
+    arrivalLastAt = now;
+    const elapsed = arrivalElapsedMs;
     const panT  = Math.min(1, elapsed / PAN_MS);
     const eased = 1 - Math.pow(1 - panT, 3); // ease-out
 
@@ -2091,7 +2101,12 @@ function playArrivalCutscene() {
       requestAnimationFrame(() => { fadeEl.classList.add('hidden'); }); // ここで1.4sかけて滑らかにフェードアウト
     });
   }
-  setTimeout(() => requestAnimationFrame(frame), 300);
+  // 黒画面の待ち300msも縦持ち・タブ非表示中は消費しない(長さは不変)
+  if (typeof (window as any).scheduleHeldTimeout === 'function') {
+    (window as any).scheduleHeldTimeout(() => requestAnimationFrame(frame), 300);
+  } else {
+    setTimeout(() => requestAnimationFrame(frame), 300);
+  }
 }
 window.playArrivalCutscene = playArrivalCutscene;
 
@@ -2226,7 +2241,12 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       fadeEl.style.transition = 'opacity 250ms ease';
       requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
     }
-    setTimeout(finishDeparture, 280);
+    // 縦持ち・タブ非表示中は暗転待ちを消費しない(280msは不変)
+    if (typeof (window as any).scheduleHeldTimeout === 'function') {
+      (window as any).scheduleHeldTimeout(finishDeparture, 280);
+    } else {
+      setTimeout(finishDeparture, 280);
+    }
   }
   function onSkipPointerDown() { requestSkipDeparture(); }
   function onSkipKeyDown(e: KeyboardEvent) {
@@ -2317,11 +2337,24 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   const lookNow = new THREE.Vector3();
 
   let boardPrevAt = 0;
+  // 2026/12/16 修正(モーション点検ループ16): 乗船・パンの経過は実時間で
+  // なくrAFのdt積算(縦持ち中は0・タブ復帰は100msまで)。以前は縦持ち・
+  // タブ非表示の間に乗船1100ms/パン2700msが消費され、戻った瞬間に
+  // 甲板・沖の位置へ跳んでいた。カメラ経路・演出長・スキップ条件は不変。
+  let boardElapsedMs = 0;
+  let panElapsedMs = 0;
+  let panPrevAt = 0;
+  const departureFrameDtMs = (now: number, prevAt: number): number => prevAt > 0
+    ? ((window as any).isPortraitOrientationBlocked?.()
+      ? 0 : Math.min(100, Math.max(0, now - prevAt)))
+    : 0;
   function boardFrame(now: number) {
     if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
-    const boardDt = boardPrevAt > 0 ? Math.min(0.05, Math.max(0.001, (now - boardPrevAt) / 1000)) : 0.016;
+    const boardFrameDtMs = departureFrameDtMs(now, boardPrevAt);
+    boardElapsedMs += boardFrameDtMs;
+    const boardDt = boardPrevAt > 0 ? Math.min(0.05, Math.max(0, boardFrameDtMs / 1000)) : 0.016;
     boardPrevAt = now;
-    const elapsed = now - tBoard0;
+    const elapsed = boardElapsedMs;
     const t = Math.min(1, elapsed / BOARD_MS);
     const eased = 1 - Math.pow(1 - t, 2); // ease-out
 
@@ -2339,7 +2372,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
     // 乗り込み中は進行方向へ回転、乗り込み完了間際に沖の出港方向へ身体を向ける
     islandPlayer.rotation.y = lerp(playerBoardStartRotY + boardRotDiff * eased, sailDirectionAngle, t * t);
     updateWalkAnimation(islandPlayer, boardDt, t < 1); // 凍った姿勢のまま滑らせない(実dtで足運びが端末に依らない)
-    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, now);
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, tBoard0 + elapsed); // 共通表示も仮想経過で進める
 
     if (t < 1) {
       requestAnimationFrame(boardFrame);
@@ -2358,6 +2391,8 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       }
       CAM_START.copy(islandCamera.position);
       t0 = performance.now();
+      panElapsedMs = 0;
+      panPrevAt = 0;
       requestAnimationFrame(frame);
     }
   }
@@ -2366,7 +2401,9 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
 
   function frame(now: number) {
     if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
-    const elapsed = now - t0;
+    panElapsedMs += departureFrameDtMs(now, panPrevAt);
+    panPrevAt = now;
+    const elapsed = panElapsedMs;
     const panT  = Math.min(1, elapsed / PAN_MS);
     const eased = 1 - Math.pow(1 - panT, 2); // ease-out
 
@@ -2421,7 +2458,12 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
     }
 
-    setTimeout(finishDeparture, FADE_MS + 60);
+    // 縦持ち・タブ非表示中は暗転待ちを消費しない(FADE_MS+60は不変)
+    if (typeof (window as any).scheduleHeldTimeout === 'function') {
+      (window as any).scheduleHeldTimeout(finishDeparture, FADE_MS + 60);
+    } else {
+      setTimeout(finishDeparture, FADE_MS + 60);
+    }
   }
 
   requestAnimationFrame(boardFrame);

@@ -1635,6 +1635,13 @@ type VtFishPracticeState = 'idle' | 'waiting' | 'sawDialogue' | 'done';
 let vtFishPracticeState: VtFishPracticeState = 'done';
 let vtFishChestWasOpened = true;
 let vtFishPracticeWaitStart = 0;
+// 宝箱会話待ちの仮想経過(2026/12/16 追加・モーション点検ループ16)。
+// vtFishPracticeTick のフレーム間隔積算でだけ進む(縦持ち中は0・
+// タブ復帰は100msまで)。以前は performance.now() の実時間で4000msを
+// 数えていたため、縦持ち・タブ非表示の間に待ちが消費され、戻った
+// 瞬間に実習会話が割り込んでいた。待ち時間4000ms自体は不変。
+let vtFishPracticeWaitMs = 0;
+let vtFishPracticeLastAt = 0;
 
 /** 毎フレーム updateVillageTown から呼ぶ。宝箱の会話が閉じるのを待って実習を始める */
 function vtFishPracticeTick(): void {
@@ -1644,13 +1651,21 @@ function vtFishPracticeTick(): void {
     if (openedChestIds.has(VT_TUT_CHEST)) {
       vtFishPracticeState = 'waiting';
       vtFishPracticeWaitStart = performance.now();
+      if (typeof vtFishPracticeWaitMs === 'number') vtFishPracticeWaitMs = 0;
+      if (typeof vtFishPracticeLastAt === 'number') vtFishPracticeLastAt = performance.now();
     }
     return;
   }
   if (vtFishPracticeState === 'waiting') {
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { vtFishPracticeState = 'sawDialogue'; return; }
     // 宝箱の会話が出てこないまま一定時間たったら、そのまま実習へ(取りこぼし防止)
-    if (performance.now() - vtFishPracticeWaitStart > 4000) vtStartFishPractice();
+    if (typeof vtFishPracticeWaitMs === 'number' && typeof vtFishPracticeLastAt === 'number') {
+      const nowAt = performance.now();
+      vtFishPracticeWaitMs += (window as any).isPortraitOrientationBlocked?.()
+        ? 0 : Math.min(100, Math.max(0, nowAt - vtFishPracticeLastAt));
+      vtFishPracticeLastAt = nowAt;
+      if (vtFishPracticeWaitMs > 4000) vtStartFishPractice();
+    } else if (performance.now() - vtFishPracticeWaitStart > 4000) vtStartFishPractice();
     return;
   }
   if (vtFishPracticeState === 'sawDialogue') {

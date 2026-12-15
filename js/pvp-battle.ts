@@ -255,6 +255,11 @@ interface PvpEvent {
   skillElement?: ElementKey;
   /** まねて実行した技の宣言か(再生側でまねる合図と宣言文を出す) */
   viaMimic?: boolean;
+  // 2026/12/16 追加(モーション点検loop16): 爆発系の自傷・とげの反撃の目印。
+  // 再生側は通常攻撃モーションで殴りに行かず、被弾・数字だけを見せる。
+  // 任意項目で、無い旧イベントは moveName+対象で拾う。
+  selfDamage?: boolean;
+  thorn?: boolean;
   winner?: PvpSide | 'draw';
   /** ラウンド上限 (PVP_MAX_ROUNDS) による残HP割合判定で決着したとき true。結果表示で理由を出すため */
   roundLimit?: boolean;
@@ -590,6 +595,7 @@ function resolvePvpRound(
         damage: thorn,
         critical: false,
         affinity: 1,
+        thorn: true,
         moveName: 'とげの反撃',
         actionType: 'attack',
         mpCost: 0,
@@ -818,6 +824,8 @@ function resolvePvpRound(
             damage: selfDmg,
             critical: false,
             affinity: 1,
+            selfDamage: true,
+            skillElement: skill.element,
             moveName: 'ばくはつの反動',
             actionType: 'attack',
             mpCost: 0,
@@ -1098,8 +1106,13 @@ function resolvePvpRound(
   for (const side of ['parent', 'child'] as const) {
     teamFor(side).fighters.forEach((fighter, idx) => {
       if ((fighter.dotTurns || 0) > 0 && fighter.hp > 0) {
-        const damage = Math.max(1, Math.round(fighter.maxHp * (fighter.dotPctPerTurn || 0.06)));
-        fighter.hp = Math.max(1, fighter.hp - damage);
+        const nominalDamage = Math.max(1, Math.round(fighter.maxHp * (fighter.dotPctPerTurn || 0.06)));
+        const hpBeforeDot = fighter.hp;
+        fighter.hp = Math.max(1, fighter.hp - nominalDamage);
+        // 2026/12/16 修正(loop16): HP1で止まるのに名目量(HP1では30等)を
+        // ログ・数字に出していた。通常戦闘と同じく実際に減った量を載せる
+        // (HP1で減らなければ0で、再生側は「たえている」にする)。
+        const damage = hpBeforeDot - fighter.hp;
         events.push({ type: 'poison', side, fighterIdx: idx, damage, dotLabel: fighter.dotLabel || 'どく' });
       }
     });

@@ -586,6 +586,7 @@ interface SailSalvageEls {
 let sailSalvageWinchDeg = 0;
 let sailSalvageSplashUntil = 0;
 let sailSalvageChestY = 178; // 宝箱の表示Y(失敗時は現在位置から海底へ落とす)
+let sailSalvageSwayMs = 0; // 宝箱の揺れ位相(dt積算。縦持ちで止まっている間に跳ばない)
 let sailSalvageFailSfxPlayed = false;
 let sailSalvageEls: SailSalvageEls | null = null;
 
@@ -730,8 +731,10 @@ function sailSalvageRender(dt: number = 0): void {
   els.tensionNeedle.style.left = `${Math.round(tensionRatio * 100)}%`;
   // 宝箱は海底(178)から海面(84)へ。張りが強いほど小刻みに震える
   const now = performance.now();
+  sailSalvageSwayMs += Math.max(0, dt) * 1000;
   const shake = st.status === 'playing' ? Math.max(0, tensionRatio - 0.55) * 5 : 0;
-  const sway = Math.sin(now / 420) * 2.2 + (shake ? Math.sin(now / 34) * shake : 0);
+  const sway = Math.sin(sailSalvageSwayMs / 420) * 2.2
+    + (shake ? Math.sin(sailSalvageSwayMs / 34) * shake : 0);
   // 2026/12/16 修正(モーション点検ループ11): 失敗した瞬間に宝箱が海底へ
   // 瞬間移動していた。現在Yを保持し、短時間で海底(178)へ落とす。
   // 判定・進捗は従来どおり即時確定で、表示だけが追いつく。
@@ -743,7 +746,7 @@ function sailSalvageRender(dt: number = 0): void {
     sailSalvageChestY = chestTargetY;
   }
   const chestY = sailSalvageChestY;
-  els.chest.setAttribute('transform', `translate(${240 + sway} ${chestY}) rotate(${Math.sin(now / 520) * 2.4})`);
+  els.chest.setAttribute('transform', `translate(${240 + sway} ${chestY}) rotate(${Math.sin(sailSalvageSwayMs / 520) * 2.4})`);
   els.chest.classList.toggle('is-sunk', st.status === 'failed');
   els.rope.style.display = st.status === 'failed' ? 'none' : '';
   els.ropeBroken.style.display = st.status === 'failed' ? '' : 'none';
@@ -792,6 +795,12 @@ function sailSalvageLoop(ts: number): void {
   // 保留する(メインループが止まってもサルベージだけ進んでいた)。
   // 水しぶきの期限も止まっていた分だけ繰り延べる。待ち・数値は不変。
   if ((window as any).portraitOrientationBlocked) {
+    // 縦持ち中は keyup が届かないため、巻き長押しはここで解除する
+    // (離したのに横復帰後も巻き続けるのを防ぐ)
+    if (sailSalvageHolding) {
+      sailSalvageHolding = false;
+      if (sailSalvageEls) sailSalvageEls.hold.classList.remove('is-holding');
+    }
     if (sailSalvageLastTs && sailSalvageSplashUntil > performance.now()) {
       sailSalvageSplashUntil += Math.max(0, ts - sailSalvageLastTs);
     }
@@ -837,6 +846,7 @@ function sailSalvageRetry(): void {
   sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageChestY = 178;
+  sailSalvageSwayMs = 0;
   sailSalvageFailSfxPlayed = false;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -862,6 +872,7 @@ function sailStartSalvage(id: string): void {
   sailSalvageEls = sailSalvageBuildDom();
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageChestY = 178;
+  sailSalvageSwayMs = 0;
   sailSalvageFailSfxPlayed = false;
   sailSalvageOpen = true;
   sailSalvageHolding = false;

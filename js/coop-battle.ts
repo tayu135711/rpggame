@@ -426,6 +426,11 @@ interface CoopEvent {
   // targetRef='allyN' だけでも再生側は判定できるが、旧イベント互換の
   // 受け皿と合わせて明示する。任意項目で判定・数値には使わない。
   selfDamage?: boolean;
+  // 2026/12/16 追加(モーション点検loop16): 味方の全体技で同時に当たった
+  // 1件ごとの目印。再生側はボス+しもべへの被弾を1回のモーションで
+  // 同時着弾させる(従来は対象ごとに攻撃モーションを繰り返していた)。
+  // 任意項目で、無い旧ホストのイベントは「にも」文言で拾う。
+  aoeHit?: boolean;
   // 2026/12/16 追加(モーション点検loop15): 足止めでためが中断した合図。
   // 再生側は表示用味方の chargingSkill とため光を消す。任意項目。
   chargeInterrupted?: boolean;
@@ -466,7 +471,7 @@ function coopBuffStatesSnapshot(state: CoopBattleState, indices: number[]): NonN
     });
 }
 
-function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false, skillName?: string, extra?: { counter?: boolean }): void {
+function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false, skillName?: string, extra?: { counter?: boolean; aoeHit?: boolean }): void {
   const def = coopBossDef(state.bossKey);
   let dmg = rawDamage;
   const isWeak = def.gimmicks.includes('weakness') && element === state.weakness;
@@ -477,7 +482,7 @@ function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: st
   if (state.minions.some((m) => m.hp > 0)) dmg = Math.max(1, Math.round(dmg * 0.35));
   const base = {
     actorIndex, actorKind: 'fighter' as const, actorRef: `fighter${actorIndex ?? 0}`,
-    targetRef: 'boss', element, crit: !!crit, weak: isWeak, ...(skillName ? { skillName } : {}), ...(extra?.counter ? { counter: true } : {}),
+    targetRef: 'boss', element, crit: !!crit, weak: isWeak, ...(skillName ? { skillName } : {}), ...(extra?.counter ? { counter: true } : {}), ...(extra?.aoeHit ? { aoeHit: true } : {}),
   };
   if (state.shield > 0) {
     // 弱点属性で割るのが正攻法。弱点以外は大きく減衰し、正面から殴るだけでは割りにくい
@@ -667,15 +672,21 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   // 2026/12/11 追加(キャラ強さ調整): どく・やけどの継続ダメージ(シールドは貫通する)
   if ((state.bossDotTurns || 0) > 0 && state.bossHp > 0) {
     const dotDmg = Math.max(1, Math.round(state.bossMaxHp * (state.bossDotPct || 0.06)));
+    const bossHpBeforeDot = state.bossHp;
     state.bossHp = Math.max(0, state.bossHp - dotDmg);
-    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', amount: dotDmg, dot: true, targetDown: state.bossHp <= 0, element: state.bossDotLabel === 'やけど' ? 'fire' : 'dark', text: `${state.bossName} は 「${state.bossDotLabel || 'どく'}」で ${dotDmg} ダメージ` });
+    // 2026/12/16 修正(loop16): 残りHPを超えた分まで数字・ログに出ていた。
+    // 通常戦闘の敵継続ダメージと同じく、実際に減った量を表示する。
+    const bossActualDot = bossHpBeforeDot - state.bossHp;
+    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', amount: bossActualDot, dot: true, targetDown: state.bossHp <= 0, element: state.bossDotLabel === 'やけど' ? 'fire' : 'dark', text: `${state.bossName} は 「${state.bossDotLabel || 'どく'}」で ${bossActualDot} ダメージ` });
     state.bossDotTurns = (state.bossDotTurns || 0) - 1;
   }
   state.minions.forEach((m, mi) => {
     if ((m.dotTurns || 0) > 0 && m.hp > 0) {
       const dotDmg = Math.max(1, Math.round(m.maxHp * (m.dotPct || 0.06)));
+      const minionHpBeforeDot = m.hp;
       m.hp = Math.max(0, m.hp - dotDmg);
-      events.push({ kind: 'info', actor: def.minionName || 'しもべ', actorKind: 'minion', actorRef: `minion${mi}`, targetRef: `minion${mi}`, amount: dotDmg, dot: true, targetDown: m.hp <= 0, element: m.dotLabel === 'やけど' ? 'fire' : 'dark', text: `${def.minionName || 'しもべ'}は 「${m.dotLabel || 'どく'}」で ${dotDmg} ダメージ` });
+      const minionActualDot = minionHpBeforeDot - m.hp; // loop16: 実量表示(ボス側と同じ)
+      events.push({ kind: 'info', actor: def.minionName || 'しもべ', actorKind: 'minion', actorRef: `minion${mi}`, targetRef: `minion${mi}`, amount: minionActualDot, dot: true, targetDown: m.hp <= 0, element: m.dotLabel === 'やけど' ? 'fire' : 'dark', text: `${def.minionName || 'しもべ'}は 「${m.dotLabel || 'どく'}」で ${minionActualDot} ダメージ` });
       m.dotTurns = (m.dotTurns || 0) - 1;
     }
   });
@@ -983,12 +994,12 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       const dmg = crit ? Math.round(base * 1.5) : base;
       let hitMinionIdx = -1;
       if (skill.aoe) {
-        coopDamageToBoss(state, dmg, element, events, f.name, fighterIdx, crit, true);
+        coopDamageToBoss(state, dmg, element, events, f.name, fighterIdx, crit, true, undefined, { aoeHit: true });
         state.minions.forEach((m, mi) => {
           if (m.hp > 0) {
             const dealt = Math.max(1, Math.round(dmg * coopMinionDefMult(m)));
             m.hp = Math.max(0, m.hp - dealt);
-            events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dealt, ...actorBase, targetRef: `minion${mi}`, crit, targetDown: m.hp <= 0, text: `${def.minionName || 'しもべ'}にも ${dealt} ダメージ` });
+            events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dealt, ...actorBase, targetRef: `minion${mi}`, crit, aoeHit: true, targetDown: m.hp <= 0, text: `${def.minionName || 'しもべ'}にも ${dealt} ダメージ` });
           }
         });
       } else if (effectiveTarget && effectiveTarget.startsWith('minion')) {
@@ -4336,6 +4347,27 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
       // 全体被弾(aoe)をまとめ、大技モーション1回＋全員同時の被弾・数字で
       // 再生する。間に挟まる戦闘不能・反撃・とげは同時着弾のあとに
       // 元の順序で再生する(ダメージ数値・対象は変えない)。
+      // 2026/12/16 修正(loop16): 味方の全体技はボス+しもべ全員へ同時のはずが、
+      // 対象ごとに攻撃モーションを繰り返して何度も殴って見えていた。
+      // aoeHit の連続(旧ホストは「にも」文言)を1モーション同時着弾にまとめる。
+      if (ev.kind === 'attack' && !ev.selfDamage && ev.skillName !== 'とげの反撃') {
+        const aoeHits: CoopEvent[] = [ev];
+        let k = evIdx + 1;
+        for (; k < events.length; k++) {
+          const next = events[k]!;
+          const marked = next.kind === 'attack' && next.aoeHit && next.actorIndex === ev.actorIndex;
+          const legacy = next.kind === 'attack' && next.actorIndex === ev.actorIndex
+            && !!next.targetRef && next.targetRef.startsWith('minion')
+            && typeof next.text === 'string' && next.text.includes('にも');
+          if (marked || legacy) aoeHits.push(next);
+          else break;
+        }
+        if (aoeHits.length > 1 && (ev.aoeHit || aoeHits[1]!.text.includes('にも'))) {
+          await coopPlayFighterAoeAttack(aoeHits);
+          evIdx = k - 1;
+          continue;
+        }
+      }
       if (ev.kind === 'boss' && ev.bigAttack) {
         const hits: CoopEvent[] = [];
         const deferred: CoopEvent[] = [];
@@ -4744,6 +4776,36 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
     await coopWait(620);
     return;
   }
+  // 2026/12/16 修正(loop16): とげの反撃は通常戦闘では刺さるだけなのに、
+  // 協力では通常攻撃モーションで殴りに行って見えていた。攻撃モーションは
+  // 出さず、対象の被弾・数字・HP反映だけを短く見せる(数値は不変)。
+  if (ev.skillName === 'とげの反撃') {
+    const thornFighter = coopFighterAt(ev.actorIndex);
+    const thornEnemy = coopEnemyForRef(ev.targetRef);
+    if (!s || !thornEnemy) { coopLog(ev.text); await coopWait(350); return; }
+    const thornModel = (thornFighter && typeof w.findModelFor === 'function') ? w.findModelFor(thornFighter) : null;
+    const thornTargetMesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(thornEnemy) : null;
+    if (thornFighter && typeof w.showAllyModel === 'function') w.showAllyModel(thornFighter, true);
+    if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+    const thornAmount = ev.amount || 0;
+    thornEnemy.hp = Math.max(0, thornEnemy.hp - thornAmount);
+    if (typeof w.triggerHitReaction === 'function') {
+      w.triggerHitReaction(thornTargetMesh, { element: ev.element, damage: thornAmount, sourceMesh: thornModel });
+    }
+    if (typeof w.showDamagePopup === 'function') {
+      w.showDamagePopup(thornAmount, false, false, 'enemy', false, thornTargetMesh, false, '', '', thornEnemy.hp <= 0);
+    }
+    coopLog(ev.text);
+    coopRefreshBattleHud();
+    if (ev.targetDown && thornEnemy.isCoopMinion) {
+      await coopRemoveMinionVisual(thornEnemy);
+    } else {
+      await coopWait(620);
+    }
+    if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
+    if (typeof w.hideAllAllyModels === 'function') w.hideAllAllyModels();
+    return;
+  }
   const fighter = coopFighterAt(ev.actorIndex);
   const enemy = coopEnemyForRef(ev.targetRef);
   if (!s || !fighter || !enemy) { coopLog(ev.text); await coopWait(350); return; }
@@ -4801,6 +4863,82 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   await coopWait(ev.counter
     ? Math.round(((w.COVER_COUNTER_MOTION && w.COVER_COUNTER_MOTION.durationMs) || 1250) * 0.38)
     : Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
+  if (typeof w.hideAllAllyModels === 'function') w.hideAllAllyModels();
+}
+
+/**
+ * 2026/12/16 追加(モーション点検loop16): 味方の全体技の再生。
+ * モーション1回→着弾の瞬間にボス+しもべ全員の被弾・数字・HPを同時に
+ * 反映する。ダメージ数値・対象・シールド判定はイベントどおり。
+ */
+async function coopPlayFighterAoeAttack(hits: CoopEvent[]): Promise<void> {
+  const s = coopSession;
+  const w = window as any;
+  const first = hits[0]!;
+  const fighter = coopFighterAt(first.actorIndex);
+  if (!s || !fighter) { hits.forEach((h) => coopLog(h.text)); await coopWait(350); return; }
+  const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  const firstEnemy = coopEnemyForRef(first.targetRef);
+  const firstMesh = (firstEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(firstEnemy) : null;
+  if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
+  if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+  if (typeof w.logAction === 'function') {
+    w.logAction(fighter.name, first.skillName || 'こうげき', firstEnemy ? firstEnemy.type.name : undefined);
+  }
+  const motionType = first.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  const timing = coopMotionTiming(motionType, false);
+  if (hits.some((h) => h.chargeRelease)) {
+    coopClearChargeDisplay(fighter);
+    if (model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+  }
+  if (typeof w.triggerAttackMotion === 'function') {
+    w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, {
+      element: first.element || null, targetMesh: firstMesh,
+      explosion: hits.some((h) => !!h.explosion), skillCharge: true,
+      chargeRelease: hits.some((h) => !!h.chargeRelease),
+      desperateIntensity: first.desperateIntensity || 0,
+    });
+  }
+  await coopWait(timing.strikeDelayMs);
+  if (!coopAlive()) return;
+  const downMinions: any[] = [];
+  hits.forEach((hit, hitIdx) => {
+    const enemy = coopEnemyForRef(hit.targetRef);
+    if (!enemy) { coopLog(hit.text); return; }
+    const targetMesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(enemy) : null;
+    const amount = hit.amount || 0;
+    if (hit.shieldHit) {
+      if (s.displayState && hit.shieldAfter !== undefined) s.displayState.shield = hit.shieldAfter;
+    } else {
+      enemy.hp = Math.max(0, enemy.hp - amount);
+    }
+    if (typeof w.triggerHitReaction === 'function') {
+      w.triggerHitReaction(targetMesh, {
+        big: !!(hit.weak || hit.crit), critical: !!hit.crit, element: hit.element,
+        damage: amount, sourceMesh: model, muteSe: hitIdx > 0,
+      });
+    }
+    if (hit.element && typeof w.spawnElementEffect === 'function') {
+      w.spawnElementEffect(targetMesh, hit.element, { sourceMesh: model });
+    }
+    if (typeof w.showDamagePopup === 'function') {
+      w.showDamagePopup(amount, !!(hit.weak || hit.crit), false, 'enemy', !!hit.crit, targetMesh, false, '', '', !hit.shieldHit && enemy.hp <= 0);
+    }
+    if (hit.shieldHit) {
+      coopLog(`<span class="coop-log-shield">シールドに ${amount} ダメージ${hit.weak ? '（弱点！）' : ''}${(hit.shieldAfter ?? 1) <= 0 ? ' シールドが割れた！' : ''}</span>`);
+    } else if (typeof w.logDamage === 'function') {
+      w.logDamage(enemy.type.name, amount, !!hit.crit);
+      if (hit.weak) coopLog('<span class="coop-log-weak">弱点をついた！</span>');
+    } else {
+      coopLog(hit.text);
+    }
+    if (hit.targetDown && enemy.isCoopMinion) downMinions.push(enemy);
+  });
+  coopRefreshBattleHud();
+  await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  // 倒れたしもべの消滅は同時着弾のあとにまとめて見せる
+  if (downMinions.length) await Promise.all(downMinions.map((m) => coopRemoveMinionVisual(m)));
   if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
   if (typeof w.hideAllAllyModels === 'function') w.hideAllAllyModels();
 }
@@ -4889,7 +5027,9 @@ async function coopPlayDotDamage(ev: CoopEvent): Promise<void> {
   }
   if (!enemy) { coopLog(ev.text); coopUpdateInfoBar(); await coopWait(420); return; }
   const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(enemy) : null;
-  const amount = ev.amount || 0;
+  // 2026/12/16 修正(loop16): 旧ホストの名目量でも、残りHPを超えた分は
+  // 数字・ログに出さない(生成側も実量に修正済み)。
+  const amount = Math.min(ev.amount || 0, Math.max(0, enemy.hp));
   enemy.hp = Math.max(0, enemy.hp - amount);
   if (typeof w.triggerHitReaction === 'function') {
     w.triggerHitReaction(mesh, { element: ev.element, damage: amount });
@@ -4900,7 +5040,7 @@ async function coopPlayDotDamage(ev: CoopEvent): Promise<void> {
   if (typeof w.showDamagePopup === 'function') {
     w.showDamagePopup(amount, false, false, 'enemy', false, mesh, false, '', '', enemy.hp <= 0);
   }
-  coopLog(ev.text);
+  coopLog(amount !== (ev.amount || 0) ? ev.text.replace(String(ev.amount || 0), String(amount)) : ev.text);
   coopRefreshBattleHud();
   if (ev.targetDown && enemy.isCoopMinion) {
     await coopRemoveMinionVisual(enemy);

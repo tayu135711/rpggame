@@ -1019,7 +1019,17 @@ function updateIslandPlayerCookingAnimation(now: number): void {
     userData.armR.position.set(mix(animation.rightPosition[0] ?? 0, sideR * cookLayout.armR[0], reach), mix(animation.rightPosition[1] ?? 0, cookLayout.armR[1], reach) + celebrate * 0.34, mix(animation.rightPosition[2] ?? 0, cookLayout.armR[2], reach));
     userData.armR.rotation.set(mix(animation.rightRotation[0] ?? 0, -0.72, reach) - stir * 0.3, mix(animation.rightRotation[1] ?? 0, stir, reach), mix(animation.rightRotation[2] ?? 0, sideR * 0.62, reach) - celebrate * sideR * 1.1);
   }
-  animation.spoon.position.x = sideR * cookLayout.spoonX; // 右手目標の横位置に合わせる
+  // スプーンは右手に追従させる。以前は固定位置のままで、腕が伸びる間・
+  // 仕上げで腕を上げる間に手だけがスプーンから離れて浮いて見えていた。
+  // 腕が無い形態では従来の固定位置を使う(鍋・演出長は不変)。
+  if (userData.armR) {
+    animation.spoon.position.set(
+      userData.armR.position.x + sideR * 0.01,
+      userData.armR.position.y + 0.07,
+      userData.armR.position.z + 0.11);
+  } else {
+    animation.spoon.position.set(sideR * cookLayout.spoonX, 0.98, 0.47);
+  }
   { // 向き: 開始0.22秒で正面へ、終わり0.27秒で元の向きへ戻す
     const fromYaw = animation.playerRotation[1] ?? 0;
     let dy = -fromYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -1282,7 +1292,8 @@ function playIslandHealAnimation(): boolean {
     scene.add(fxGroup);
     const fxRing = new THREE.Mesh(
       new THREE.RingGeometry(0.34 * ringScale, 0.46 * ringScale, 40),
-      new THREE.MeshBasicMaterial({ color: 0x62e58a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      // 出現瞬間に不透明度0.85でポップしないよう0で作り、更新側で上げる
+      new THREE.MeshBasicMaterial({ color: 0x62e58a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
     );
     fxRing.rotation.x = -Math.PI / 2;
     fxRing.position.y = 0.02;
@@ -1421,7 +1432,9 @@ function updateIslandHealAnimation(now: number): void {
     if (fxRing) {
       const ringT = Math.min(1, localT / 0.72);
       fxRing.scale.setScalar(1 + ringT * 1.65);
-      fxRing.material.opacity = 0.85 * (1 - ringT);
+      // 出現側も短い包絡を掛ける(最大0.85・広がり・1500msは不変)
+      const ringFadeIn = smooth(localT / 0.12);
+      fxRing.material.opacity = 0.85 * (1 - ringT) * ringFadeIn;
     }
     for (const p of fxParticles) {
       // 寿命は localT=1 でちょうど1になるよう正規化する。以前は遅い粒子が

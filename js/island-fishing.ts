@@ -1357,7 +1357,8 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
   const objs: any[] = [];
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.12, 0.17, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })
+    // 出現瞬間に不透明度0.8でポップしないよう0で作り、更新側で上げる
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(x, FISHING_WATER_Y + 0.02, z);
@@ -1367,7 +1368,7 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
   const n = Math.round(7 * power);
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.03 * (0.7 + 0.5 * power / 2), 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true }));
+      new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true, opacity: 0 }));
     m.position.set(x, FISHING_WATER_Y + 0.03, z);
     islandScene.add(m);
     objs.push(m);
@@ -1400,11 +1401,14 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
     }
     const s = 1 + t * 5 * power;
     ring.scale.set(s, s, s);
-    ring.material.opacity = 0.8 * (1 - t);
+    // 出現側も短い包絡を掛ける(最大0.8/1・700ms・軌跡は不変)
+    const splashFadeInRaw = Math.min(1, t / 0.15);
+    const splashFadeIn = splashFadeInRaw * splashFadeInRaw * (3 - 2 * splashFadeInRaw);
+    ring.material.opacity = 0.8 * (1 - t) * splashFadeIn;
     const sec = t * DUR / 1000;
     drops.forEach(d => {
       d.m.position.set(x + d.vx * sec, FISHING_WATER_Y + 0.03 + d.vy * sec - 4.9 * sec * sec, z + d.vz * sec);
-      d.m.material.opacity = 1 - t * t;
+      d.m.material.opacity = (1 - t * t) * splashFadeIn;
     });
     scheduleFishingAnimation(step);
   })();
@@ -1421,7 +1425,7 @@ function spawnFishingRainbowSparkle(x: number, z: number): void {
   for (let i = 0; i < 21; i++) {
     const m = new THREE.Mesh(
       new THREE.SphereGeometry(0.035, 6, 6),
-      new THREE.MeshBasicMaterial({ color: RAINBOW[i % RAINBOW.length], transparent: true })
+      new THREE.MeshBasicMaterial({ color: RAINBOW[i % RAINBOW.length], transparent: true, opacity: 0 })
     );
     m.position.set(x, FISHING_WATER_Y + 0.05, z);
     islandScene.add(m);
@@ -1452,7 +1456,10 @@ function spawnFishingRainbowSparkle(x: number, z: number): void {
     const sec = t * DUR / 1000;
     parts.forEach(p => {
       p.m.position.set(x + p.vx * sec, FISHING_WATER_Y + 0.05 + p.vy * sec - 3.2 * sec * sec, z + p.vz * sec);
-      p.m.material.opacity = 1 - t * t;
+      // 出現側も短い包絡を掛ける(最大1・900ms・軌跡は不変)
+      const rainbowFadeInRaw = Math.min(1, t / 0.15);
+      const rainbowFadeIn = rainbowFadeInRaw * rainbowFadeInRaw * (3 - 2 * rainbowFadeInRaw);
+      p.m.material.opacity = (1 - t * t) * rainbowFadeIn;
       const s = 1 + Math.sin(sec * p.spin * Math.PI) * 0.3;
       p.m.scale.set(s, s, s);
     });

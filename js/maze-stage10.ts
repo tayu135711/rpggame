@@ -597,7 +597,14 @@ function getAltarGoalText(): string {
 }
 function hideAltarInfoPanel() {
   const el = document.getElementById('altar-info');
-  if (el) el.style.display = 'none';
+  // 2026/12/16 修正(モーション点検ループ27): 入りは field-badge-in で
+  // 寄せ済みだったが、会話・確認を開いた瞬間は display 切替で二値消失
+  // していた。村人ヒント(ループ26)と同じく display は残し、不透明度と
+  // visibility の遷移で消す(判定・文言は不変)。
+  if (el && el.style.display !== 'none') {
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
+  }
   altarInfoLastHtml = '';
 }
 function updateAltarInfoPanel(nearIdx: number | null) {
@@ -632,6 +639,8 @@ function updateAltarInfoPanel(nearIdx: number | null) {
   }
   if (html !== altarInfoLastHtml) { el.innerHTML = html; altarInfoLastHtml = html; }
   el.style.display = 'block';
+  el.style.opacity = '1';
+  el.style.visibility = 'visible';
 }
 
 function updateAltarGateProximity(dt: number = 0.016) {
@@ -865,11 +874,15 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
   // リザルト→宝箱まで歩く、で15秒を超えることが多く、宝箱を取る前に祭壇へ飛ばされたり、開けても戻る合図が
   // 無かったりした。いまは「宝箱をあけてポップアップを閉じたら戻る」(maze-generate.ts)を基本にし、
   // 宝箱が無いときだけ「リザルトを閉じたあと」に戻す。固定タイマーは取り忘れ・想定外のときの保険(3分)に回す。
+  // 2026/12/16 修正(モーション点検ループ27): 勝利後のポップアップ待ち
+  // 900msが実時間で、通常ボス側(battleScopedTimeout)と違い縦持ち/
+  // タブ非表示の裏で進んでいた。祭壇帰還と同じ保留タイマーへ寄せる
+  // (待ち時間・報酬・帰還条件は不変)。
   if (chestSpawned) {
-    setTimeout(() => showPostBattlePopups(endBattle), 900);
+    schedulePortraitHeldTimeout(() => showPostBattlePopups(endBattle), 900);
     scheduleAltarReturn(180000);
   } else {
-    setTimeout(() => showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }), 900);
+    schedulePortraitHeldTimeout(() => showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }), 900);
   }
 
   if (!wasCleared) {
@@ -878,7 +891,8 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
       const st11 = STAGES.find(s => s.no === 11);
       if (st11 && !st11.unlocked) {
         st11.unlocked = true;
-        setTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 1200);
+        // 解放自体は即時。案内だけ縦持ちの裏で消費しない(ループ27)
+        schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 1200);
       }
     }
   }

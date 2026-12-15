@@ -1482,7 +1482,8 @@ function updateIslandHealAnimation(now: number): void {
       fxRing.scale.setScalar(1 + ringT * 1.65);
       // 出現側も短い包絡を掛ける(最大0.85・広がり・1500msは不変)
       const ringFadeIn = smooth(localT / 0.12);
-      fxRing.material.opacity = 0.85 * (1 - ringT) * ringFadeIn;
+      // 消える側も両端速度0の包絡(ループ27。最大0.85・中点0.425は不変)
+      fxRing.material.opacity = 0.85 * smooth(1 - ringT) * ringFadeIn;
     }
     for (const p of fxParticles) {
       // 寿命は localT=1 でちょうど1になるよう正規化する。以前は遅い粒子が
@@ -1497,8 +1498,10 @@ function updateIslandHealAnimation(now: number): void {
         0.08 + rise * 1.28,
         Math.sin(p.angle) * (p.radius * 0.72 + rise * 0.07)
       );
-      const fadeIn = Math.min(1, life / 0.16);
-      const fadeOut = life > 0.72 ? Math.max(0, 1 - (life - 0.72) / 0.28) : 1;
+      // 入り・消えとも線形だと境界で明るさの速度が跳んでいた(ループ27)。
+      // 両端速度0の包絡に寄せる(区間・最大0.95・各中点0.5は不変)
+      const fadeIn = smooth(life / 0.16);
+      const fadeOut = 1 - smooth((life - 0.72) / 0.28);
       p.mesh.material.opacity = 0.95 * fadeIn * fadeOut;
       p.mesh.scale.setScalar(p.size * (0.75 + Math.sin(life * Math.PI) * 0.45));
     }
@@ -2818,7 +2821,11 @@ function openIslandOverlay() {
   // 2026/12/14 追加(最終全点検): ステージ8のボス接近警告も島帰還で消す
   if (typeof (window as any).resetStage8GuardHint === 'function') (window as any).resetStage8GuardHint();
   const stage6TideBadgeEl = document.getElementById('stage6-tide-badge');
-  if (stage6TideBadgeEl) stage6TideBadgeEl.style.display = 'none';
+  // 潮バッジの消え側フェード(ループ27)とそろえ、島帰還でも二値で切らない
+  if (stage6TideBadgeEl && stage6TideBadgeEl.style.display !== 'none') {
+    stage6TideBadgeEl.style.opacity = '0';
+    stage6TideBadgeEl.style.visibility = 'hidden';
+  }
   const chaseVignetteEl = document.getElementById('chase-vignette');
   if (chaseVignetteEl) chaseVignetteEl.style.display = 'none';
   if (partyPanelEl) partyPanelEl.style.display = 'none';

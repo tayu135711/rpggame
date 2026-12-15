@@ -1404,11 +1404,18 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
     // 出現側も短い包絡を掛ける(最大0.8/1・700ms・軌跡は不変)
     const splashFadeInRaw = Math.min(1, t / 0.15);
     const splashFadeIn = splashFadeInRaw * splashFadeInRaw * (3 - 2 * splashFadeInRaw);
-    ring.material.opacity = 0.8 * (1 - t) * splashFadeIn;
+    // 消える側も両端速度0の包絡(ループ27。700ms・最大0.8・中点0.4は不変)
+    const splashFadeOutRaw = Math.max(0, Math.min(1, 1 - t));
+    const splashFadeOut = splashFadeOutRaw * splashFadeOutRaw * (3 - 2 * splashFadeOutRaw);
+    ring.material.opacity = 0.8 * splashFadeOut * splashFadeIn;
     const sec = t * DUR / 1000;
+    // (1-t^2) は終端で明るさの速度が-2と跳ぶため、最後の20%だけ
+    // 両端速度0の尾を掛ける(ループ27。中点0.75・t=0.8の0.36は不変)
+    const dropTailRaw = Math.max(0, Math.min(1, (t - 0.8) / 0.2));
+    const dropTail = 1 - dropTailRaw * dropTailRaw * (3 - 2 * dropTailRaw);
     drops.forEach(d => {
       d.m.position.set(x + d.vx * sec, FISHING_WATER_Y + 0.03 + d.vy * sec - 4.9 * sec * sec, z + d.vz * sec);
-      d.m.material.opacity = (1 - t * t) * splashFadeIn;
+      d.m.material.opacity = (1 - t * t) * dropTail * splashFadeIn;
     });
     scheduleFishingAnimation(step);
   })();
@@ -1459,7 +1466,10 @@ function spawnFishingRainbowSparkle(x: number, z: number): void {
       // 出現側も短い包絡を掛ける(最大1・900ms・軌跡は不変)
       const rainbowFadeInRaw = Math.min(1, t / 0.15);
       const rainbowFadeIn = rainbowFadeInRaw * rainbowFadeInRaw * (3 - 2 * rainbowFadeInRaw);
-      p.m.material.opacity = (1 - t * t) * rainbowFadeIn;
+      // 水しぶきの粒と同じく最後の20%に両端速度0の尾を掛ける(ループ27)
+      const rainbowTailRaw = Math.max(0, Math.min(1, (t - 0.8) / 0.2));
+      const rainbowTail = 1 - rainbowTailRaw * rainbowTailRaw * (3 - 2 * rainbowTailRaw);
+      p.m.material.opacity = (1 - t * t) * rainbowTail * rainbowFadeIn;
       const s = 1 + Math.sin(sec * p.spin * Math.PI) * 0.3;
       p.m.scale.set(s, s, s);
     });
@@ -1741,7 +1751,13 @@ function updateFishingIdle(dt: number) {
     const ph = (fishingRipplePhase + i * 0.5) % 1;
     const sc = 0.6 + ph * 1.3;
     r.scale.set(sc, sc, sc);
-    r.material.opacity = (1 - ph) * fishingRippleAmp;
+    // 周期の頭で不透明度が0→振幅へ跳んでいた(ループ27)。入り15%と
+    // 消える側の両方に両端速度0の包絡を掛ける(周期・振幅・中点0.5倍は不変)
+    const rippleFadeInRaw = Math.min(1, ph / 0.15);
+    const rippleFadeIn = rippleFadeInRaw * rippleFadeInRaw * (3 - 2 * rippleFadeInRaw);
+    const rippleFadeOutRaw = Math.max(0, Math.min(1, 1 - ph));
+    const rippleFadeOut = rippleFadeOutRaw * rippleFadeOutRaw * (3 - 2 * rippleFadeOutRaw);
+    r.material.opacity = rippleFadeIn * rippleFadeOut * fishingRippleAmp;
   });
 
   // 竿の出し入れ包絡を進める(タブ復帰で跳ばないようdtをクランプ)
@@ -2321,7 +2337,7 @@ function updateFishingProximity() {
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
-    if (fishingTalkHintEl) fishingTalkHintEl.style.display = 'none';
+    (window as any).setIslandTalkHintVisible?.(fishingTalkHintEl, false);
     fishingInteractKeyWasDown = keyDown;
     return;
   }
@@ -2334,7 +2350,7 @@ function updateFishingProximity() {
   // 2026/08/04 追加: つりざお未所持・えさ切れの時もひと目で分かるようにする
   if (fishingTalkHintEl) {
     // 2026/12/09 修正: 釣果演出(飛翔→結果ダイアログ)の最中は待機プロンプトを出さない
-    fishingTalkHintEl.style.display = (near && fishingState === 'idle' && !fishCatchPresentationOpen && !shouldHideIslandTalkHints()) ? 'block' : 'none';
+    (window as any).setIslandTalkHintVisible?.(fishingTalkHintEl, near && fishingState === 'idle' && !fishCatchPresentationOpen && !shouldHideIslandTalkHints());
     if (fishingRodTier <= 0) {
       fishingTalkHintEl.textContent = 'つりざおが ない（タケオにもらえるよ）';
     } else if (!hasAnyFishingBait()) {

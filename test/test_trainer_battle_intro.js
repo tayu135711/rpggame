@@ -87,6 +87,10 @@ console.log('\n[logic] 演出の表示・消去');
     console,
     performance: { now: () => fakeNow },
     setTimeout: (fn, ms) => { const id = ++timerSeq; timers.push({ id, fn, ms, cleared: false, fired: false }); return id; },
+    // loop27追随: 登場演出のタイマーは縦持ち保留(portraitHeldTimeout)経由に
+    // なった。抽出範囲外のヘルパーのため、ここでは素のタイマーとして渡す
+    // (保留そのものの検証は test_motion_loop27_battle_1216.js 側)。
+    portraitHeldTimeout: (fn, ms) => sandbox.setTimeout(fn, ms),
     clearTimeout: (id) => { const t = timers.find(t => t.id === id); if (t) t.cleared = true; },
     document: { getElementById: (id) => elements[id] || null },
     window: {

@@ -89,7 +89,8 @@ function continuous(fn, from, to, maxStep) {
   check('3 取得包絡の縮みは連続(数値)', ok
     && sail.includes('const SAIL_PICKUP_EXIT_SEC = 0.4;')
     && sail.includes('state.exit01 = 0;')          // 漂流物: 即時消失しない
-    && sail.includes('st.exit01 = 0; st.mesh.visible = true;') // お宝目印
+    && sail.includes('st.exit01 = typeof st.enter01 === \'number\' ? 1 - st.enter01 : 0;') // お宝目印(loop26: 入り包絡の途中でも大きさが跳ばない位置から退場)
+    && sail.includes('st.mesh.visible = true;')
     && !sail.includes('if (state.mesh) state.mesh.visible = false;')
     && s6.includes('const STAGE6_PLATE_FOOD_EXIT_SEC = 0.4;')
     && s6.includes('plate.foodExit01 = 0;')

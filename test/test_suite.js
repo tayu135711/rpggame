@@ -2278,7 +2278,9 @@ test('リザルトの経験値/コインは、複数の敵を倒した戦闘で�
 
 test('勝利リザルトを出すとき、倒した敵のHPバー(#enemy-hp-float)を隠す', () => {
   const ui = readSrc1013('js/battle-ui.ts');
-  const fn = ui.slice(ui.indexOf('function showBattleVictoryResults'), ui.indexOf("const results: LevelUpResult[]", ui.indexOf('function showBattleVictoryResults')) + 1200);
+  // 2026/12/16 追随(loop26): 縦持ち保留タイマーが関数冒頭に入り、HPバーを隠す行が
+  // 旧切り取り窓(+1200文字)の外へ出たため窓を広げる(隠す処理自体は不変)
+  const fn = ui.slice(ui.indexOf('function showBattleVictoryResults'), ui.indexOf("const results: LevelUpResult[]", ui.indexOf('function showBattleVictoryResults')) + 3000);
   assert.ok(fn.includes("getElementById('enemy-hp-float')") && fn.includes("style.display = 'none'"));
 });
 
@@ -2749,16 +2751,16 @@ test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖�
   test('金の宝箱: ボス宝箱は再戦でも出現し、通常宝箱は開封済みなら false を返す', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
     const cmds = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
-    assert(maze.includes('isBossReward: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す');
+    assert(maze.includes('isBossReward: boolean = false, riseIn: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す'); // loop22: せり上がり引数 riseIn が増えた
     assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みなら false、ボス宝箱は再戦でも出す');
     assert(maze.includes('isFirstClearReward'), 'ボス宝箱は初回かどうかを持つ (初回=証のみ)');
-    assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true) !== false;"), '通常ボス・裏ボス(ゴーレム/龍)は spawnChest の結果で宝箱の有無を決める(裏ボスは専用IDで初回判定を分ける)');
+    assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true, true) !== false;"), '通常ボス・裏ボス(ゴーレム/龍)は spawnChest の結果で宝箱の有無を決める(裏ボスは専用IDで初回判定を分ける)');
     assert(!/window\.spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(cmds), '出たかどうかを見ずに chestSpawned=true にしない');
   });
   test('EXボス: 宝箱IDはEXボスごとに別で、出なかったときは祭壇へ戻す(宝箱待ちにしない)', () => {
     const ex = fs.readFileSync(path.join(__dirname, '..', 'js/maze-stage10.ts'), 'utf8').replace(/\r\n/g, '\n');
     assert(ex.includes('`stage10-ex${exIdx}-boss-reward-chest`'), 'EXボスごとの固定ID');
-    assert(ex.includes('chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true) !== false;'), 'spawnChest の結果を使う');
+    assert(ex.includes('chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true, true) !== false;'), 'spawnChest の結果を使う');
     assert(!/spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(ex), '出たかどうかを見ずに chestSpawned=true にしない');
   });
   test('村マップ: 固定施設を保ったままシード付き装飾を変える', () => {

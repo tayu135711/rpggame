@@ -185,10 +185,10 @@ test('ミミックの強さ: 帯の雑魚3体分のHP・帯最大こうげき×1
   assert.strictEqual(fallback(17).hp, 273); assert.strictEqual(fallback(17).atk, 42);
   assert.ok(read('js/maze-generate.ts').includes('baseHp: mimicStats.hp, atk: mimicStats.atk'));
   // 金・銀・ボス報酬の箱はミミック化しない(従来どおりブロンズだけ)
-  assert.ok(read('js/maze-generate.ts').includes("if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }"));
+  assert.ok(read('js/maze-generate.ts').includes("if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id, riseIn); return true; }"));
 });
 test('spawnChest が、ミミック対象の箱を spawnMimicChest へ回す(ブロンズだけ。銀・金・ボス報酬は除く)', () => {
-  assert.ok(read('js/maze-generate.ts').includes("if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }"));
+  assert.ok(read('js/maze-generate.ts').includes("if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id, riseIn); return true; }"));
 });
 
 // ---------------------------------------------------------

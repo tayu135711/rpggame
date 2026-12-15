@@ -49,7 +49,7 @@ check('1 敵船はshipNow=now-sailUiFrozenMsで遷移判定(凍結中は進ま�
 
 // 2 ブースト水しぶき: sailTime基準+dt<=0で発生停止
 check('2 ブースト水しぶきはsailTime基準(70ms間隔不変、凍結中は出さない)',
-  sailing.includes('if (dt > 0 && sailTime - sailBoostSprayLastAt > 0.07) {')
+  sailing.includes('if (fx > 0.05 && dt > 0 && sailTime - sailBoostSprayLastAt > 0.07) {') // loop45: fx閾値追加後の前提へ更新
   && sailing.includes('sailBoostSprayLastAt = sailTime;')
   && sailing.includes('sailUpdateBoostSpray(stepDt);')
   && !sailing.includes('now - sailBoostSprayLastAt'));
@@ -134,9 +134,9 @@ check('9 101扉・バリケード樽はfollowersで沈下に追従(判定即時)
   const edge = extractFn(s1416, 'warehouse102ChevronEdgeScale');
   let ok = !!edge;
   if (ok) {
-    ok = Math.abs(edge(4.3, 5) - 0.2) < 1e-9
+    ok = Math.abs(edge(4.3, 5)) < 1e-9 // loop45: 端の残り0.2を0へ
       && edge(3.95, 5) > 0.5 && edge(3.95, 5) < 0.7
-      && edge(0, 5) === 1 && edge(-4.3, 5) === edge(4.3, 5);
+      && Math.abs(edge(0, 5) - 1) < 1e-9 && edge(-4.3, 5) === edge(4.3, 5);
     // 本数から決めた間隔は周回範囲を割り切る
     for (const halfLen of [3.1, 5.25, 7.75, 10.25]) {
       const range = halfLen * 2 - 1.4;

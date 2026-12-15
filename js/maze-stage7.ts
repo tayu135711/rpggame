@@ -863,6 +863,25 @@ function stage7PuffIn01(tSec: number): number {
   const k = Math.max(0, Math.min(1, tSec / 0.15));
   return k * k * (3 - 2 * k);
 }
+/**
+ * 網の湯気噴き出しの濃さ。2026/12/16 修正(モーション点検ループ45):
+ * 入りは包絡済みだったが尾が線形(0.6-0.55t)で、濃さ0へ届く
+ * 1.09秒付近で速度-0.55/秒が急に0になっていた。頂点
+ * (0.15秒で0.5175)・中間(0.62秒で0.259)・寿命1.1秒は不変。
+ */
+function stage7SteamBurstOpacity01(tSec: number): number {
+  const tail = Math.max(0, Math.min(1, (tSec - 0.15) / 0.94));
+  return 0.5175 * stage7PuffIn01(tSec) * (1 - tail * tail * (3 - 2 * tail));
+}
+/**
+ * 炭の煙の濃さ。同上、尾が線形(0.55-0.45t)で1.22秒付近の
+ * 速度跳びが残っていた。頂点(0.15秒で0.4825)・中間
+ * (0.686秒で約0.241)・寿命1.3秒は不変。
+ */
+function stage7SmokeOpacity01(tSec: number): number {
+  const tail = Math.max(0, Math.min(1, (tSec - 0.15) / 1.0722));
+  return 0.4825 * stage7PuffIn01(tSec) * (1 - tail * tail * (3 - 2 * tail));
+}
 
 /** 湯気・煙の終了片付け(シーン除去・装飾リスト除去・破棄をそろえる) */
 function disposeStage7Puff(mesh: any): void {
@@ -1194,7 +1213,7 @@ function updateStage7Gimmicks(dt: number): void {
       // (上昇速度・寿命1.1秒は不変)。
       const burstIn = stage7PuffIn01(s.t); // loop42: 線形の両端速度跳びを包絡で消す
       s.mesh.scale.setScalar((1 + s.t * 1.1) * (0.55 + 0.45 * burstIn));
-      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.6 - s.t * 0.55) * burstIn;
+      if (s.mesh.material) s.mesh.material.opacity = stage7SteamBurstOpacity01(s.t); // loop45: 線形の尾を包絡へ
       if (s.t > 1.1) {
         disposeStage7Puff(s.mesh);
         stage7SteamBursts.splice(i, 1);
@@ -1213,7 +1232,7 @@ function updateStage7Gimmicks(dt: number): void {
       // 同上(炭の煙): 出た瞬間の二値出現を最初の0.15秒で寄せる
       const smokeIn = stage7PuffIn01(s.t); // loop42: 同上
       s.mesh.scale.setScalar((1 + s.t * 0.8) * (0.55 + 0.45 * smokeIn));
-      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.55 - s.t * 0.45) * smokeIn;
+      if (s.mesh.material) s.mesh.material.opacity = stage7SmokeOpacity01(s.t); // loop45: 同上
       if (s.t > 1.3) {
         disposeStage7Puff(s.mesh);
         stage7SmokePuffs.splice(i, 1);

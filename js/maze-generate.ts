@@ -8493,6 +8493,16 @@ function bossGateDust01(progress: number): number {
   const p = Math.max(0, Math.min(1, progress));
   return p * p * (3 - 2 * p);
 }
+/**
+ * 赤いゲート土煙の濃さ。2026/12/16 修正(モーション点検ループ45):
+ * 従来は 0.34*(1-dustP)+0.05 で、除去の瞬間に濃さ0.05のまま
+ * 二値で消えていた。開始0.39・中間(進行0.5で0.22)は従来どおりで、
+ * 終端だけ0へ寄せる(出現時間・除去時刻は不変)。
+ */
+function bossGateDustOpacity01(progress: number): number {
+  const u = 1 - bossGateDust01(progress);
+  return 0.49 * u - 0.1 * u * u;
+}
 
 /**
  * 出現演出中の赤いゲートを進める(main.ts のフィールド分岐から呼ぶ)。
@@ -8522,7 +8532,7 @@ function updateBossGateAppearance(dt: number = 0): void {
       puff.position.y = 0.18 + dustP * 0.55 + (i % 3) * 0.08;
       const s = (0.55 + dustP * 1.15) * puff.userData.baseScale;
       puff.scale.set(s, s * 0.55, s);
-      if (puff.material) puff.material.opacity = 0.34 * (1 - dustP) + 0.05;
+      if (puff.material) puff.material.opacity = bossGateDustOpacity01(progress); // loop45: 除去時の濃さ0.05残りを解消
     });
   }
   if (pose.done) {

@@ -2887,20 +2887,22 @@ function showStageClearBanner(): void {
     el.classList.remove('show');
     void el.offsetWidth; // リフロー強制
     el.classList.add('show');
-    // 2026/12/16 修正(モーション点検ループ36島): 消去が戦闘スコープの
+    // 2026/12/16 修正(モーション点検ループ36島・戦闘): 消去が戦闘スコープの
     // 生タイマーで、CSS側を縦持ちpausedにしてもゲート裏で .show が
     // 外れ、横復帰時にポップの続きが見えなかった。reduced-motionでは
     // 終端姿勢で静止表示するため、戦闘終了で消去が消えると居座る。
     // 縦持ち保留タイマー+世代ガードにし、表示時間2700msは不変。
     // 次の戦闘の開始時にも actuallyStartBattle() が念のため .show を外す
     const generation = ++stageClearBannerGeneration;
-    const hide = () => {
-      if (generation === stageClearBannerGeneration) el.classList.remove('show');
+    const bannerSeq = String(Number(el.dataset.clearBannerSeq || 0) + 1);
+    el.dataset.clearBannerSeq = bannerSeq;
+    const hideBannerIfCurrent = () => {
+      if (generation === stageClearBannerGeneration && el.dataset.clearBannerSeq === bannerSeq) el.classList.remove('show');
     };
-    const held = (window as any).portraitHeldTimeout as
+    const bannerHeld = (window as any).portraitHeldTimeout as
       ((fn: () => void, ms: number) => number) | undefined;
-    if (typeof held === 'function') held(hide, 2700);
-    else battleScopedTimeout(hide, 2700);
+    if (typeof bannerHeld === 'function') bannerHeld(hideBannerIfCurrent, 2700);
+    else battleScopedTimeout(hideBannerIfCurrent, 2700);
   }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.stageClearFanfare === 'function') {
     window.SFX.stageClearFanfare();
@@ -2950,7 +2952,14 @@ function unlockNextStageAndSave(): void {
       && window.markVersusUnlockNotified();
     // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
     if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
-    setTimeout(() => {
+    // loop36: 解放トースト群の開始遅延1400msが実時間で、縦持ちゲート裏で
+    // トーストが消費され横復帰時に読めなかった(仲間加入トーストloop35と同じ)。
+    const unlockHeld = (window as any).portraitHeldTimeout;
+    const scheduleUnlockNotice = (fn: () => void, ms: number) => {
+      if (typeof unlockHeld === 'function') unlockHeld(fn, ms);
+      else setTimeout(fn, ms);
+    };
+    scheduleUnlockNotice(() => {
       // 2026/09/11 修正(バグ): どうぐやの実際の解放判定(isItemShopUnlocked)は2026/09/01の修正で
       // 「ステージ3が解放されたか(=ステージ2クリア済みか)」を見る方式に変わったが、この通知・
       // 見た目更新のトリガー条件だけが旧仕様(nextStage.no===2、ステージ1クリア時)のまま

@@ -14339,6 +14339,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx,
   body.portrait-orientation-blocked #coop-anime-fx *,
   body.portrait-orientation-blocked #coop-anime-fx.finisher::before,
+  /* loop36戦闘: ステージクリアバナー(2.6秒)・とどめ結果ポップ(0.6秒)と、
+     総攻撃の疑似要素アニメ(均衡オーラ::after・闇渦::before/::after)は
+     #coop-anime-fx * では疑似要素に届かず、縦持ちゲート裏で終わっていた。
+     横復帰で続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #stage-clear-banner.show,
+  body.portrait-orientation-blocked #finisher-draw-result.show,
+  body.portrait-orientation-blocked #coop-anime-fx.balanced::after,
+  body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::before,
+  body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::after,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
@@ -14350,7 +14359,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      バナーのポップ(2.6秒)も一回限り演出で、縦持ちゲート裏で
      終わっていた。横復帰で続きから再生する(表示時間は不変) */
   body.portrait-orientation-blocked .chest-loot-card,
-  body.portrait-orientation-blocked #stage-clear-banner.show,
   /* loop35島: エンディングのスタッフロール(60秒・animationendで閉じる
      ボタン表示)も縦持ちゲート裏で流れ切っていた。横復帰で続きから流す */
   body.portrait-orientation-blocked #ending-overlay .ending-scroll {

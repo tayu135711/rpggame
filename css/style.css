@@ -19175,3 +19175,24 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop45戦闘: reduced-motion停止指定の特異度負け(loop37の横展開漏れ)。
+   総攻撃アニメレイヤーは loop37 で #coop-anime-fx * { animation: none }
+   と止めたつもりだったが、元の指定(#coop-anime-fx.active .coop-speed-
+   lines 等、特異度1-2-0/1-2-1)が停止側(1-0-0/1-1-1)より強く、集中線
+   (1.2秒無限)・波紋(1.8秒無限)・蔓(1.7秒無限)・闇渦(1.15/0.8秒無限)・
+   光条(1.05秒無限)と斬撃・決め輪・炎の輪が reduced-motion でも動き
+   続けていた。重要度で止める(衝撃波・フラッシュと同じ作法。素の姿勢は
+   透明のため静止する。均衡時の集中線・オーラだけ静止画として残る)。
+   ボス会話ステージングで隠すHUDも、案内ヒントだけ reduced で即時化
+   されていて、ミニマップ・胃袋・ダッシュバッジの0.25秒フェードが
+   残っていたためそろえる。表示条件・表示時間・数値は不変。
+   元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #coop-anime-fx *, #coop-anime-fx.balanced::after,
+  #coop-anime-fx.finisher::before,
+  #coop-anime-fx .coop-dark-void::before,
+  #coop-anime-fx .coop-dark-void::after { animation: none !important; }
+  body.boss-dialogue-staging #minimap-wrap,
+  body.boss-dialogue-staging #stamina-badge,
+  body.boss-dialogue-staging #dash-stamina-badge { transition: none; }
+}

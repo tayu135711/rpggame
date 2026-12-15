@@ -5178,6 +5178,10 @@ body.boss-dialogue-staging #stage-guide-hint {
   pointer-events: none;
   /* 入場時の二値出現を入りだけ寄せる(ループ24。文言の差し替えでは再生しない) */
   animation: field-badge-in .3s ease-out;
+  /* ループ33: 会話・ボス会話で隠す側だけ遷移があり、戻る側は
+     遷移が外れて二値で再出現していた。他バッジと同じく本体にも
+     遷移を持たせ、出し入れ両方を寄せる(文言・判定は不変) */
+  transition: opacity .18s ease;
 }
 
 #battle-tutorial-hint {

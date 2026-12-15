@@ -2748,6 +2748,19 @@ if (typeof window !== 'undefined') (window as any).updateEnemyMeshFades = update
 // 判定・報酬・カウントは呼び出し側で従来どおり即時に確定し、見た目だけ遅らせる。
 if (typeof window !== 'undefined') (window as any).beginEnemyMeshFadeOut = beginEnemyMeshFadeOut;
 
+/**
+ * 壁ミミック剥がれ演出の沈み込み量(2026/12/16 修正・モーション点検
+ * ループ33)。従来は高さ2.5の壁が0.35だけ沈んで傾いた姿のまま
+ * visible=false で二値消失していた。前半は従来どおり倒れながら
+ * 沈み、後半で床下まで沈み切ってから消す(長さ・判定・追跡は不変)。
+ */
+function wallMimicPeelSinkY(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const eased = c * c * (3 - 2 * c);
+  const late = Math.max(0, Math.min(1, (c - 0.55) / 0.45));
+  return -eased * 0.35 - (late * late * (3 - 2 * late)) * 2.3;
+}
+
 /** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れる)。
  *  2026/12/13 変更: すぐ戦闘には入らず、姿が出たあとプレイヤーは移動でき、
  *  板チョコが逃げ切れない速さで追ってくる。捕まったら戦闘(逃走不可・
@@ -3147,6 +3160,21 @@ function foodRainDropExitEase01(p: number): number {
   const c = Math.max(0, Math.min(1, p));
   return c * c * (3 - 2 * c);
 }
+/**
+ * 着地退場の大きさ(2026/12/16 修正・モーション点検ループ33)。
+ * 従来は横0.6倍・縦0.1倍の潰れた姿のまま破棄され二値消失して
+ * いた。潰れ方は前半そのままに、後半でほぼ0まで寄せる
+ * (退場の長さ0.3秒・取得判定は不変)。
+ */
+function foodRainDropLandScale01(p: number): { xz: number; y: number } {
+  const c = Math.max(0, Math.min(1, p));
+  const late = Math.max(0, Math.min(1, (c - 0.6) / 0.4));
+  const remain = 1 - (late * late * (3 - 2 * late));
+  return {
+    xz: Math.max(0.001, (1 - c * 0.4) * remain),
+    y: Math.max(0.001, Math.max(0.05, 1 - c * 0.9) * remain),
+  };
+}
 interface FoodRainDropExit { mesh: any; t: number; kind: 'collect' | 'land'; x: number; y: number; z: number }
 let foodRainDropExits: FoodRainDropExit[] = [];
 function disposeFoodRainDropMesh(mesh: any): void {
@@ -3166,8 +3194,10 @@ function updateFoodRainDropExits(dt: number): void {
         exit.mesh.scale.set(sc, sc, sc);
         exit.mesh.position.set(exit.x, exit.y + p * 0.5, exit.z);
       } else {
-        // 着地は潰れて沈む(取得判定は着地時点で確定済み)
-        exit.mesh.scale.set(1 - p * 0.4, Math.max(0.05, 1 - p * 0.9), 1 - p * 0.4);
+        // 着地は潰れて沈む(取得判定は着地時点で確定済み)。
+        // ループ33: 終端はほぼ0まで寄せてから破棄する
+        const landScale = foodRainDropLandScale01(p);
+        exit.mesh.scale.set(landScale.xz, landScale.y, landScale.xz);
         exit.mesh.position.set(exit.x, exit.y - p * 0.25, exit.z);
       }
     }
@@ -3725,7 +3755,7 @@ function updateSurpriseElements(dt: number): void {
           m.group.rotation.x = -side * eased * 0.55;
           m.group.position.z = m.z - side * eased * 0.25;
         }
-        m.group.position.y = -eased * 0.35;
+        m.group.position.y = wallMimicPeelSinkY(p); // ループ33: 終端は床下まで沈み切る
         if (p >= 1) {
           m.group.visible = false;
           m.group.rotation.set(0, 0, 0);

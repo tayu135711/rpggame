@@ -539,6 +539,10 @@ function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; ho
   if (!next) return;
   const prev = ud.blockyCurrent;
   if (prev === next && opts.loop) return;
+  // 2026/12/16 修正(モーション点検loop11): hold(倒れる動き)は、既に同じ
+  // クリップが現在クリップなら最初から再生し直さない。姿勢リセットや
+  // 再配置のたびにひんし中の主人公が立ち上がって倒れ直していた。
+  if (prev === next && opts.hold) return;
   next.reset();
   next.enabled = true;
   if (opts.loop) {
@@ -564,6 +568,35 @@ function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; ho
     };
     mixer.addEventListener('finished', onFinished);
   }
+}
+
+/**
+ * 倒れる動き(die)の最終姿勢を即時適用する(再配置・姿勢リセット後の再適用用)。
+ * 新規ひんしは playBlockyHeroClip(mesh, 'die', { hold: true }) で再生し、
+ * こちらは再生せず終端へシークして clamp する。既に die が現在クリップなら
+ * 何もしない(再生中でも最終姿勢で止まっていても、最初へ戻さない)。
+ * 再配置直後の新モデル(idle再生中)は終端姿勢から始まる。
+ */
+function applyBlockyHeroDieFinalPose(model: any): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.blockyMixer || !ud.blockyActions) return;
+  const die = ud.blockyActions['die'];
+  if (!die) return;
+  if (ud.blockyCurrent === die) return;
+  Object.keys(ud.blockyActions).forEach((k) => {
+    const action = ud.blockyActions[k];
+    if (action !== die && typeof action.stop === 'function') action.stop();
+  });
+  die.reset();
+  die.enabled = true;
+  die.setLoop(THREE.LoopOnce, 1);
+  die.clampWhenFinished = true;
+  const clip = typeof die.getClip === 'function' ? die.getClip() : null;
+  const duration = clip && typeof clip.duration === 'number' ? clip.duration : 0;
+  if (duration > 0) die.time = duration;
+  die.play();
+  ud.blockyCurrent = die;
+  ud.blockyMixer.update(0); // 終端姿勢を即時反映する(clampでそのまま止まる)
 }
 
 /** 釣り竿をつなぐ位置(主人公の右手のあたり)。従来のモデルの位置は island-fishing.ts 側の既定値 */
@@ -600,6 +633,7 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).loadBlockyHeroAssets = loadBlockyHeroAssets;
 (window as any).buildBlockyHeroModel = buildBlockyHeroModel;
 (window as any).playBlockyHeroClip = playBlockyHeroClip;
+(window as any).applyBlockyHeroDieFinalPose = applyBlockyHeroDieFinalPose;
 (window as any).resetBlockyHeroPose = resetBlockyHeroPose;
 (window as any).updateBlockyHeroMixer = updateBlockyHeroMixer;
 (window as any).isBlockyHeroEnabled = isBlockyHeroEnabled;

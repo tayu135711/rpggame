@@ -254,8 +254,11 @@ function buildMintMonsterModel(key: string, variant?: string): any | null {
   g.userData.mintMonsterKey = key;
   const eyes = addMintMonsterFace(g, key, w, h, d, variant);
   g.userData.mintEyes = eyes;
-  g.userData.setBlink = (blink: boolean) => {
-    eyes.forEach((eye: any) => { eye.scale.y = blink ? 0.12 : 1; });
+  // まばたき・表情の潰れ率を受け取る。true=まばたき(0.12)、数値=その倍率で
+  // 目全体(黒目+白ハイライト)を潰す。共通表示(models-common.ts)が呼ぶ。
+  g.userData.setBlink = (blink: boolean | number) => {
+    const squash = typeof blink === 'number' ? blink : blink ? 0.12 : 1;
+    eyes.forEach((eye: any) => { eye.scale.y = squash; });
   };
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材に手足は付けない。
   const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };

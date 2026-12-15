@@ -1852,7 +1852,9 @@ function updateStage6Tide(dt: number = 0.016): void {
   }
 
   // 切り替わり5秒前は、水のパネルと目印を脈動させて場所でも知らせる
-  const pulseScale = st.warn ? 1 + Math.sin(now * 0.012) * 0.07 : 1;
+  const envMs = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() * 1000 : now;
+  const pulseScale = st.warn ? 1 + Math.sin(envMs * 0.012) * 0.07 : 1;
   for (const m of stage6TidePulseMeshes) {
     if (!m) continue;
     const targets = (m.userData && Array.isArray(m.userData.pulseMeshes)) ? m.userData.pulseMeshes : [m];
@@ -2074,7 +2076,10 @@ function updateStage6Belt(dt: number = 0.016): void {
   if (stage6Floor === 2 && stage6Waterfall) {
     const wf = stage6Waterfall;
     if (wf.mesh && wf.mesh.userData.fallMesh) {
-      wf.mesh.userData.fallMesh.material.opacity = 0.5 + Math.sin(performance.now() * 0.004) * 0.08;
+      // 環境時計基準(会話・メニュー・戦闘復帰時に滝の位相が跳ばない)
+      const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+        ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
+      wf.mesh.userData.fallMesh.material.opacity = 0.5 + Math.sin(envSec * 4) * 0.08;
     }
     const dist = Math.hypot(player.position.x - wf.x, player.position.z - wf.z);
     if (dist < 7 && dist >= 2.4 && performance.now() > wf.soundUntil) {

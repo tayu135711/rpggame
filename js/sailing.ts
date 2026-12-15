@@ -8229,8 +8229,11 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
     } else if (ship.mode === 'leaving') {
       const elapsed = (now - ship.modeAt) / 1000;
       const sp = Math.min(7, 1.5 + elapsed * 1.4);
-      ship.x += Math.sin(ship.leaveHeading) * sp * dt;
-      ship.z += Math.cos(ship.leaveHeading) * sp * dt;
+      // 2026/12/15 修正(夜間点検): 捕獲勝利後の離脱で向きが瞬時に反転していた。
+      // 追跡と同じ旋回速度制限で離脱方向へ寄せ、船首の向きへ進む。
+      ship.heading = sailTurnToward(ship.heading, ship.leaveHeading, SAIL_ENEMY_SHIP_CHASE_TURN_RATE * dt);
+      ship.x += Math.sin(ship.heading) * sp * dt;
+      ship.z += Math.cos(ship.heading) * sp * dt;
       // 去る船も陸地・岩礁・閉じたゲートをすり抜けない(chase/returnと同じ押し出し)
       const leaveObstacles: Array<{ x: number; z: number; r: number }> = [];
       if (ship.def.areaId === 1) leaveObstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
@@ -8242,7 +8245,6 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         .forEach(gt => leaveObstacles.push({ x: gt.x, z: gt.z, r: 5.0 }));
       [ship.x, ship.z] = sailPushOutOfCircles(ship.x, ship.z, leaveObstacles, SAIL_ENEMY_SHIP_HULL_RADIUS);
       [ship.x, ship.z] = sailClampToArea(ship.x, ship.z, sailAreaById(ship.def.areaId));
-      ship.heading = ship.leaveHeading;
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
       ship.mesh.rotation.order = 'YXZ';
       ship.mesh.rotation.set(0, ship.heading - Math.PI, Math.sin(sailTime * 0.8 + ship.def.phase) * 0.03);
@@ -8261,15 +8263,19 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         const spot = sailPickEnemyShipRespawn(area, Math.random, bx, bz, others, { x: ship.def.x, z: ship.def.z });
         ship.def.x = spot.x;
         ship.def.z = spot.z;
-        ship.x = spot.x; // 再出現の1フレームだけ旧位置・沈んだ姿で見せない
-        ship.z = spot.z;
-        ship.mesh.position.set(spot.x, 0, spot.z);
         ship.patrolT = 0;
+        // 2026/12/15 修正(夜間点検): 錨の位置に置くと、次の巡回更新で
+        // 巡回円の位置へ跳んでいた。再出現直後から巡回位置・向きで置く。
+        const [respawnX, respawnZ, respawnHeading] = sailEnemyShipPatrolPos(ship.def, 0);
+        ship.x = respawnX;
+        ship.z = respawnZ;
+        ship.heading = respawnHeading;
+        ship.mesh.position.set(respawnX, 0, respawnZ);
         ship.chaseSpeedNow = 0;
         ship.partyIdx = sailPickSeaParty(ship.def.areaId, Math.random, !!ship.def.big);
         sailRefreshEnemyShipLabel(ship);
         ship.mesh.rotation.order = 'YXZ';
-        ship.mesh.rotation.set(0, 0, 0);
+        ship.mesh.rotation.set(0, ship.heading - Math.PI, 0);
         ship.mesh.visible = true;
         ship.mode = 'patrol';
         ship.immunityUntil = now + 3000;

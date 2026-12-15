@@ -141,6 +141,29 @@ function isStage4SafePosition(x: number, z: number): boolean {
   return isStage4IslandPosition(x, z) || isStage4BridgePosition(x, z) || isStage4ScaffoldPosition(x, z);
 }
 
+/** 綱橋まわりの床面高さ(橋板の天面0.17、足場・戻り板・横板も各天面)。共通地面高さ判定用。 */
+function stage4BridgeHeightAt(x: number, z: number): number {
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 4) return 0;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return 0;
+  let h = 0;
+  for (const bridge of STAGE4_BRIDGES) {
+    if (z >= bridge.zNorth && z <= bridge.zSouth) {
+      const halfW = bridge.anchors.some(anchorZ => Math.abs(z - anchorZ) <= STAGE4_BRIDGE_ANCHOR_HALF_LENGTH)
+        ? 1.7 : 0.95; // 踊り場の板は幅3.4、通常の板は幅1.9
+      if (Math.abs(x - bridge.x) <= halfW) h = Math.max(h, 0.17);
+    }
+    const s = bridge.scaffold;
+    if (Math.abs(x - s.cx) <= s.hw && Math.abs(z - s.cz) <= s.hl) h = Math.max(h, 0.14);
+    const c = bridge.connector;
+    if (Math.abs(x - c.cx) <= c.hw && Math.abs(z - c.cz) <= c.hl) h = Math.max(h, 0.16);
+    const p = bridge.returnPlank;
+    if (Math.abs(x - p.x) <= 0.85
+      && z >= Math.min(p.zSouth, p.zNorth) && z <= Math.max(p.zSouth, p.zNorth)) h = Math.max(h, 0.15);
+  }
+  return h;
+}
+if (typeof window !== 'undefined') (window as any).stage4BridgeHeightAt = stage4BridgeHeightAt;
+
 /** 橋の出入口(各橋の両端)の通行を塞ぎうる範囲か。ランダム配置の除外に使う。 */
 function isStage4BridgeEntranceBlockedZone(x: number, z: number): boolean {
   return STAGE4_BRIDGES.some(bridge =>

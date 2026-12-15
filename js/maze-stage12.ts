@@ -402,6 +402,13 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
 /** 部屋1の松明インタラクション判定(毎フレーム呼び出す) */
 function updateStage12TorchPuzzle() {
   if (stage12ActiveRoom !== 'room1' || !stage12Torches.length) return;
+  // 2026/12/15 修正(夜間点検): 点火中のパズル松明の炎が静止していた。
+  // 通常松明と同じ式でちらつかせる(基準光量は点火時の1.1)。
+  for (const torch of stage12Torches) {
+    if (!torch.lit) continue;
+    torch.mesh.userData.baseLightIntensity = 1.1;
+    if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(torch.mesh);
+  }
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
 
@@ -904,6 +911,12 @@ function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean })
 /** 部屋4の松明インタラクション判定(毎フレーム呼び出す。main.ts から呼ばれる) */
 function updateStage12Room4TorchPuzzle() {
   if (stage12ActiveRoom !== 'room4' || !stage12Room4Torches.length) return;
+  // 点火中の炎のちらつき(部屋1と同じ。基準光量1.1)
+  for (const torch of stage12Room4Torches) {
+    if (!torch.lit) continue;
+    torch.mesh.userData.baseLightIntensity = 1.1;
+    if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(torch.mesh);
+  }
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
 

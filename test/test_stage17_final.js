@@ -95,7 +95,8 @@ console.log('\n[2. 決戦ロード(一本道)]');
   const healPos = road.indexOf('spawnHealSpot(0, -27)');
   const gatePos = road.indexOf('spawnBossGate(0, -33');
   check('決戦の間の手前に回復スポットがある(回復→門の順)', healPos >= 0 && gatePos > healPos);
-  const upd = extractFunction(maze, 'function updateStage17SealingTorches()');
+  // 2026/12/15: 発酵演出のフレームレート依存修正で dt 引数が付いたため検索文字列を追随
+  const upd = extractFunction(maze, 'function updateStage17SealingTorches(');
   // 2026/12/14 見直し: 点火判定は純粋関数へ。旧半径3.6では松明(x=±3.8)に
   // 道の真ん中から届かず1本も灯らなかった(test_stage17_refresh で半径を固定)。
   check('松明は順番にしか灯らない(未点火で break する)', /if \(stage17TorchInLightRange\(dx, dz\)\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(upd));

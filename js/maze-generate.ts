@@ -3711,6 +3711,11 @@ interface MazeTrap {
   bubbles: any;          // 炭酸: 泡グループ
 }
 let mazeTraps: MazeTrap[] = [];
+// 2026/12/15 修正(夜間点検): わな(杵・炭酸)の位相は実時間ではなく dt 積算時計で進める。
+// 会話・メニュー・戦闘中は updateMazeTraps が呼ばれないため位相も止まり、
+// 復帰直後に杵が落ちたり炭酸が吹き出したりする位相ジャンプが起きない
+// (ステージ6のベルト・潮と同じ方式)。初期値は配置時刻で、初回の位相分布は従来どおり。
+let trapClockSec = 0;
 let trapStunUntil = 0;      // とげ・杵で動けない間(performance.now() 基準)
 let trapInvulnUntil = 0;    // わなダメージの無敵期間
 let trapHintShown = false;  // このフロアでわなの説明を出したか
@@ -3824,6 +3829,7 @@ function clearMazeTraps(): void {
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== t.group);
   }
   mazeTraps = [];
+  trapClockSec = performance.now() / 1000;
   trapStunUntil = 0;
   trapInvulnUntil = 0;
   trapHintShown = false;
@@ -3921,7 +3927,7 @@ if (typeof window !== 'undefined') (window as any).isPlayerTrapStunned = isPlaye
 
 /** 炭酸ふきだしの押し戻し速度(吹き出し中だけ、吹き出し口から外向き) */
 function getSodaPushVelocity(x: number, z: number): { x: number; z: number } {
-  const nowSec = performance.now() / 1000;
+  const nowSec = trapClockSec; // 吹き出しの位相はわな時計(dt積算)で見る
   for (const t of mazeTraps) {
     if (t.kind !== 'soda') continue;
     const phase = ((nowSec + t.phaseOffset * TRAP_SODA_PERIOD_SEC) % TRAP_SODA_PERIOD_SEC);
@@ -3968,8 +3974,9 @@ function updateMazeTraps(dt: number): void {
   if (typeof window !== 'undefined' && (window as any).stage16TrolleyRiding) return;
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
+  trapClockSec += Math.max(0, dt || 0);
   const now = performance.now();
-  const nowSec = now / 1000;
+  const nowSec = trapClockSec;
   const px = player.position.x;
   const pz = player.position.z;
   for (const t of mazeTraps) {
@@ -8639,7 +8646,15 @@ function updateHealSpots(): void {
     if (!g || !g.userData) continue;
     const phase = g.userData.phase || 0;
     if (g.userData.crystal) g.userData.crystal.rotation.y = t0 * 0.8 + phase;
-    if (g.userData.light)   g.userData.light.intensity = healSpringUsedThisRun ? 0.12 : 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
+    if (g.userData.light) {
+      // 松明と同じく、毎フレームのゆらぎへ夜間ブーストを掛ける。
+      // weather-time 側の上書きと競合しないよう印を付ける。
+      g.userData.light.userData = g.userData.light.userData || {};
+      g.userData.light.userData._flickerManaged = true;
+      const nightBoost = (typeof (window as any).nightLightBoostFactor === 'function')
+        ? (window as any).nightLightBoostFactor() : 1;
+      g.userData.light.intensity = (healSpringUsedThisRun ? 0.12 : 0.85 + Math.sin(t0 * 2 + phase) * 0.25) * nightBoost;
+    }
     (g.userData.motes || []).forEach((mote: any, i: number) => { mote.visible = !healSpringUsedThisRun;
       const a = t0 * 0.6 + phase + (i / 5) * Math.PI * 2;
       mote.position.x = Math.cos(a) * 0.55;
@@ -11302,18 +11317,41 @@ window.startTrainerBattle = startTrainerBattle;
  * 階段ゲートの段差 (2026/12/08 追加): 階段の上にいる間、プレイヤーの高さを
  * 段に合わせて上げる。段に沈み込んだまま歩く見た目を直す。
  */
-/** 階段ゲートの上にいる場所の高さ。階段の外は0。仲間の追従でも使う
+/**
+ * 橋の床面高さ(2026/12/15 追加・夜間点検): 橋の板の天面に足が乗るよう、
+ * 各ステージの橋判定(ステージ1・4・5)を共通地面高さへ取り込む。
+ * 主人公(updateStairsStepUp)と追従仲間(party.ts)が同じ判定を使う。
+ */
+function bridgeHeightAt(x: number, z: number): number {
+  if (typeof window === 'undefined') return 0;
+  let h = 0;
+  const fns = ['stage1BridgeHeightAt', 'stage4BridgeHeightAt', 'stage5BridgeHeightAt'];
+  for (const name of fns) {
+    const fn = (window as any)[name];
+    if (typeof fn === 'function') h = Math.max(h, fn(x, z) || 0);
+  }
+  return h;
+}
+(window as any).bridgeHeightAt = bridgeHeightAt;
+
+/** 階段ゲートの上にいる場所の高さ。階段の外は橋の床面高さ(無ければ0)。仲間の追従でも使う
  * (2026/12/09 追加: 仲間だけ高さ0のままで段に埋まって見えた実機報告への対処)。 */
 function stairsHeightAt(x: number, z: number): number {
-  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return 0;
-  const lx = x - bossGate.x;
-  const lz = z - bossGate.z;
-  if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
-    if (lz <= -1.0) return 2.5;
-    const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
-    return 0.5 * (stepIdx + 1);
+  let stairH = 0;
+  if (bossGate && bossGate.kind === 'stairs' && bossGate.x !== null && bossGate.z !== null) {
+    const lx = x - bossGate.x;
+    const lz = z - bossGate.z;
+    if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
+      if (lz <= -1.0) stairH = 2.5;
+      else {
+        const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
+        stairH = 0.5 * (stepIdx + 1);
+      }
+    }
   }
-  return 0;
+  // 橋の床面(最大でも約0.41)も地面として扱う。階段の上段判定(2.0以上)には影響しない。
+  const bridgeH = (typeof bridgeHeightAt === 'function') ? bridgeHeightAt(x, z) : 0;
+  return Math.max(stairH, bridgeH);
 }
 (window as any).stairsHeightAt = stairsHeightAt;
 
@@ -11336,6 +11374,13 @@ function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
   if (typeof pitfallFallState !== 'undefined' && pitfallFallState) return; // 落下中は落下アニメ優先
+  // 2026/12/15 修正(夜間点検): 跳ね・飛行・落下で高さを決めている間は補正しない。
+  // 以前は毎フレーム地面高さへ寄せていたため、プリン床の跳ね・ポップコーン飛行・
+  // 隠し落とし穴・熟れた床の落下の高さが削られていた(驚き落とし穴の除外と同系統)。
+  if (typeof puddingBounce !== 'undefined' && puddingBounce) return;
+  if (typeof stage7PopcornFlight !== 'undefined' && stage7PopcornFlight) return;
+  if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
+  if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
   const targetY = stairsHeightAt(player.position.x, player.position.z);
   const k = Math.min(1, (dt || 0.016) * 10);
   player.position.y += (targetY - player.position.y) * k;

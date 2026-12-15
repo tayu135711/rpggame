@@ -1901,6 +1901,8 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
         turn: 0.42, motion: 'deep', flash: '#153e59', flashPeak: 0.32, shake: 0.12 },
     },
     performance: { now: () => now },
+    // 2026/12/15 追随(loop8): 登場カットは速度設定に同期する仮想時計 battleNow 基準になった。
+    battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
     // 2026/12/15 追随: 待機上書き防止のカウンタ(実物)
     beginOverlayMotion: loadActualFunction('js/battle-effects.ts', 'beginOverlayMotion').invoke,

@@ -13999,6 +13999,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    (2026/12/06 ユーザー決定で縦持ちは廃止。旧ピル案内はこの全面ゲートに置き換え) */
 @media (orientation: portrait) {
   body.portrait-orientation-blocked { overflow: hidden; }
+  /* 2026/12/16 追加(モーション点検ループ19): 合成・料理のCSS一回限り演出は
+     JS側タイマー(保留タイマー)と違い縦持ちゲート裏でも進んでしまい、
+     横復帰時に混ぜ合わせ・落下・バーストだけ終わっていた。ゲート中は
+     一時停止し、横復帰で続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #fusion-reveal-modal *,
+  body.portrait-orientation-blocked #cooking-animation,
+  body.portrait-orientation-blocked #cooking-animation *,
+  body.portrait-orientation-blocked #cooking-modal.is-entering #cooking-box {
+    animation-play-state: paused !important;
+  }
   #orientation-hint {
     position: fixed;
     inset: 0;

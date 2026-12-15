@@ -4743,6 +4743,20 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     await coopWait(420);
     return;
   }
+  if (ev.actorKind === 'minion' && typeof ev.text === 'string' && ev.text.includes('うごけない')) {
+    // loop18: しもべの足止めは行動時に boundTurns を消費するのに、再生側は
+    // ログだけでバッジの残りターンがターン終了の同期まで減らなかった
+    // (対戦の足止め消費表示の横展開)。こんらん文言とは区別する。
+    const boundMinion = coopEnemyForRef(ev.targetRef || ev.actorRef);
+    if (boundMinion) {
+      if ((boundMinion.boundTurns || 0) > 0) boundMinion.boundTurns -= 1;
+      boundMinion.bound = (boundMinion.boundTurns || 0) > 0;
+    }
+    coopLog(ev.text);
+    coopRefreshBattleHud();
+    await coopWait(420);
+    return;
+  }
   if (ev.chargeStart) {
     const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     if (bossMesh && typeof w.spawnBossChargeGlow === 'function') w.spawnBossChargeGlow(bossMesh, ev.element || 'fire');
@@ -5017,10 +5031,16 @@ async function coopPlayBossBigAttack(bannerEv: CoopEvent, hits: CoopEvent[]): Pr
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   // 全員の姿を見せてから同時に受ける(かばう側は守る味方の前へ出る)
   const coverStepped = new Set<number>();
+  const highlighted = new Set<number>();
   for (const hit of hits) {
     const fighter = coopFighterAt(hit.targetIndex);
     if (!fighter) continue;
-    if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
+    // loop18: 2人目以降は keepOthers で前の強調・かばう飛び出しを消さない。
+    // かばいで同じ味方に複数回当たる場合は強調も1回だけにする。
+    if (typeof hit.targetIndex === 'number' && !highlighted.has(hit.targetIndex)) {
+      highlighted.add(hit.targetIndex);
+      if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true, highlighted.size > 1);
+    }
     if (hit.covered && typeof hit.targetIndex === 'number' && !coverStepped.has(hit.targetIndex)
       && typeof w.playCoverStepMotion === 'function') {
       coverStepped.add(hit.targetIndex);
@@ -5111,6 +5131,10 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   if (!s || !fighter || !enemy) { coopLog(ev.text); await coopWait(350); return; }
   const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(enemy) : null;
   const allyModel = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  // loop18: 通常戦闘の敵攻撃は対象を前に出して見せるのに、協力の単体
+  // 敵攻撃だけ対象が列の中に埋もれたまま被弾していた。対象を強調する
+  // (かばう飛び出しはこの後に重ねる)。
+  if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (ev.covered && allyModel && typeof w.playCoverStepMotion === 'function') {
     const coveredFighter = (typeof ev.coveredIndex === 'number') ? coopFighterAt(ev.coveredIndex) : null;

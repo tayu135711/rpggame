@@ -426,8 +426,11 @@ function resetBattleCameraState(): void {
  * 指定した味方を、行動中の主役として強調表示する。
  * 他の味方も3D空間上に常時表示したまま、行動中のキャラだけ少し前に踏み出す。
  */
-function showAllyModel(fighter: any, show: boolean = true): void {
-  resetAllAllyPoses();
+function showAllyModel(fighter: any, show: boolean = true, keepOthers: boolean = false): void {
+  // 2026/12/16 修正(loop18): 全体攻撃で対象全員を強調しようと連続で呼ぶと、
+  // 冒頭の resetAllAllyPoses が前の対象の強調とかばう飛び出しを消し、
+  // 最後の1人だけが前に出ていた。keepOthers のときは既存の強調を残す。
+  if (!keepOthers) resetAllAllyPoses();
   if (!show || !fighter) return;
   const findModelFn = window.findModelFor;
   const m = typeof findModelFn === 'function' ? findModelFn(fighter) : null;

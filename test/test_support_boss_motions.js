@@ -31,6 +31,12 @@ const between = (startMarker, endMarker) => {
   return fxSrc.slice(a, b);
 };
 
+// 演出スライスが使う経過秒ヘルパーはスライス範囲外(ファイル冒頭)にあるため実物を読み込む
+const battleFxStepSeconds = vm.runInNewContext(
+  strip('fx-step.ts', between('function battleFxStepSeconds', '/* 総攻撃は')) + '\nbattleFxStepSeconds;',
+  { window: {} },
+);
+
 /* 偽の時計と rAF。モーションは battleNow() と requestAnimationFrame で進む */
 let now = 100000;
 const frames = [];
@@ -43,7 +49,7 @@ const fakeScene = {
 };
 let heroClip = '';
 const baseCtx = {
-  THREE, Math, console,
+  THREE, Math, console, battleFxStepSeconds,
   window: {
     battleScene: fakeScene,
     playBlockyHeroClip: (_m, clip) => { heroClip = clip; },

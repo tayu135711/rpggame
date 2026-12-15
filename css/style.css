@@ -17512,6 +17512,28 @@ body.field-ui-blocked #hud {
     transition: none;
   }
 }
+/* loop39島: エンディングのスタッフロール(60秒の大きなスクロール)が
+   reduced-motion でも流れ続けていた。素の姿勢は画面外
+   (translateY(100vh))で、止めるだけでは文字が見えず animationend も
+   来ないため、静止した全文をスクロールで読める形にし、閉じるボタンは
+   ending.ts 側で最初から出す。あわせて、経験値/鮮度メーター(ループ36)と
+   引き上げゲージ(ループ38)は止まっていたのに残っていたHPゲージ追従
+   (.2秒)・パーティ欄の開閉アイコン回転(.15秒)・引き上げパネルの
+   状態影(.15秒)も即時反映にする(表示条件・演出長・数値は不変。
+   元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #ending-overlay { overflow-y: auto; }
+  #ending-overlay .ending-scroll {
+    animation: none; transform: none;
+    padding: 48px 0 96px;
+  }
+  /* 全文スクロール中も閉じるボタンが流れて消えないよう画面に固定する */
+  #ending-overlay .ending-close { position: fixed; }
+  .denpa-tray-hp-fill, .party-card-hp-fill,
+  #party-panel-toggle-icon, .sail-salvage-panel {
+    transition: none;
+  }
+}
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

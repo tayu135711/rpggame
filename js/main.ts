@@ -1078,7 +1078,8 @@ function endBossDialogueStaging(immediate: boolean = false): void {
   if (Array.isArray(registry) && st.registryEntry) {
     (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => entry !== st.registryEntry);
   }
-  if (st.mesh && st.mesh.userData) delete st.mesh.userData.dialogueTalkAnim;
+  if (st.mesh && typeof (window as any).restoreDialogueSpeakerPose === 'function') (window as any).restoreDialogueSpeakerPose(st.mesh);
+  else if (st.mesh && st.mesh.userData) delete st.mesh.userData.dialogueTalkAnim;
   if (st.owned && st.mesh) {
     if (window.scene) window.scene.remove(st.mesh);
     if (typeof disposeStageGeometry === 'function') disposeStageGeometry(st.mesh);

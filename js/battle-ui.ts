@@ -770,14 +770,19 @@ function setActionButtons(enabled: boolean): void {
     btnRun.disabled = !enabled || fleeBlocked;
     // 2026/12/13 追加(逃走のレベル帯化): 押す前に成功率が分かるよう、
     // ボタンの説明に判定と同じ定義 (currentBattleFleeChance) の値を出す。
+    const runLabel = btnRun.querySelector('span:last-child');
     if (fleeBlocked) {
       btnRun.title = 'この戦闘からは にげられない';
+      if (runLabel) runLabel.textContent = 'にげる';
     } else {
       const flee = currentBattleFleeChance();
-      btnRun.title = flee
-        ? `にげる（成功率 約${(typeof (window as any).fleeChancePct === 'function')
-          ? (window as any).fleeChancePct(flee.chance) : Math.round(flee.chance * 100)}%）`
-        : 'にげる';
+      const fleePct = flee
+        ? ((typeof (window as any).fleeChancePct === 'function')
+          ? (window as any).fleeChancePct(flee.chance) : Math.round(flee.chance * 100))
+        : null;
+      btnRun.title = flee ? `にげる（成功率 約${fleePct}%）` : 'にげる';
+      // 2026/12/16 修正(第4周): スマホ横持ちではtitleが見えないためボタン内にも出す
+      if (runLabel) runLabel.textContent = flee ? `にげる 約${fleePct}%` : 'にげる';
     }
   }
   if (btnBattleRetireCmd) {
@@ -4071,10 +4076,14 @@ async function resolveRound(): Promise<void> {
       if (!enemiesLeft || !alliesLeft) break;
       // 2026/08/03 修正(バグ): 味方がラウンド中(例:先に行動した敵の攻撃)で戦闘不能になった場合、
       // すでに選んでいたコマンドを実行しないようにする。
-      if (action.fighter && action.fighter.hp <= 0) continue;
+      // 2026/12/16 修正(第4周): 総攻撃は代表者が倒れても生存参加者がいれば実行する
+      const allOutAlive = (action as any).allOutParticipants
+        ? (action as any).allOutParticipants.some((f: Fighter) => f.hp > 0 && !(f as any).rotting)
+        : false;
+      if (action.fighter && action.fighter.hp <= 0 && !allOutAlive) continue;
       // 2026/12/04 追加(eb): コマンド選択後に腐敗させられた場合も、行動は実行しない
       // (未実行のアイテムは下の finally で返却される。戦闘不能のときと同じ扱い)。
-      if (action.fighter && (action.fighter as any).rotting) {
+      if (action.fighter && (action.fighter as any).rotting && !allOutAlive) {
         log(`${escapeHtml(action.fighter.name)} は 腐敗して うごけない！`);
         continue;
       }

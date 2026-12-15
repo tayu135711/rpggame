@@ -31,6 +31,12 @@ const between = (startMarker, endMarker) => {
   return fxSrc.slice(a, b);
 };
 
+// 演出スライスが使う経過秒ヘルパーはスライス範囲外(ファイル冒頭)にあるため実物を読み込む
+const battleFxStepSeconds = vm.runInNewContext(
+  strip('fx-step.ts', between('function battleFxStepSeconds', '/* 総攻撃は')) + '\nbattleFxStepSeconds;',
+  { window: {} },
+);
+
 /* 偽の時計と rAF。モーションは battleNow() と requestAnimationFrame で進む */
 let now = 100000;
 const frames = [];
@@ -43,13 +49,15 @@ const fakeScene = {
 };
 let heroClip = '';
 const baseCtx = {
-  THREE, Math, console,
+  THREE, Math, console, battleFxStepSeconds,
   window: {
     battleScene: fakeScene,
     playBlockyHeroClip: (_m, clip) => { heroClip = clip; },
     disposeModel: () => {},
   },
   battleNow: () => now,
+  // 2026/12/15 追随(loop8): 粒子ステップ化で battleFxStepSeconds を使うようになった。実物と同じ式を渡す。
+  battleFxStepSeconds: (prevMs, nowMs) => (!(prevMs > 0) || !(nowMs > prevMs)) ? 1 / 60 : Math.min(0.05, (nowMs - prevMs) / 1000),
   requestAnimationFrame: raf,
   markBattleTransient: (o) => { o.userData = o.userData || {}; o.userData.battleTransient = true; return o; },
   ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },

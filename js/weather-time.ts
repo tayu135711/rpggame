@@ -230,6 +230,10 @@ function applyNightLightBoost(scene: any, nightFactor: number): void {
   scene.traverse((obj: any) => {
     if (!obj || !obj.isPointLight) return;
     if (obj.intensity <= 0) return; // 消えている明かりは起こさない
+    // 2026/12/15 修正(夜間点検): 松明・回復スポットのように毎フレーム
+    // ちらつきで光量を決める明かりは、そちらが夜間ブーストも掛ける。
+    // ここで上書きすると設計値とブーストが毎フレーム競合するため触らない。
+    if (obj.userData && obj.userData._flickerManaged) return;
     if (typeof obj.userData._weatherBaseIntensity !== 'number' || obj.userData._weatherBaseIntensity <= 0) {
       obj.userData._weatherBaseIntensity = obj.intensity;
     }
@@ -367,6 +371,7 @@ const RAIN_DRIFT_X = -2.5;
 
 let fieldRain: any = null;
 let islandRain: any = null;
+let rainDesiredVisible = false; // 天気としての雨の表示希望(屋内ではフィールドだけ隠す)
 
 function createRainPoints(): any {
   const geo = new THREE.BufferGeometry();
@@ -385,11 +390,14 @@ function createRainPoints(): any {
 
 /** 雨の表示・非表示を切り替える(雨の日だけ表示する)。 */
 function setRainVisible(visible: boolean): void {
+  rainDesiredVisible = visible;
   const fieldScene = (typeof window.scene !== 'undefined') ? window.scene : null;
   const islandSceneObj = (typeof islandScene !== 'undefined') ? islandScene : null;
   if (visible && fieldScene && !fieldRain) { fieldRain = createRainPoints(); fieldScene.add(fieldRain); }
   if (visible && islandSceneObj && !islandRain) { islandRain = createRainPoints(); islandSceneObj.add(islandRain); }
-  if (fieldRain) fieldRain.visible = visible;
+  // 2026/12/15 修正(夜間点検): 村の家の中ではフィールドの雨を止める(島の雨はそのまま)。
+  const indoor = typeof window !== 'undefined' && !!(window as any).vtIndoor;
+  if (fieldRain) fieldRain.visible = visible && !indoor;
   if (islandRain) islandRain.visible = visible;
 }
 window.setRainVisible = setRainVisible;
@@ -571,6 +579,11 @@ function updateWeatherTime(dt: number): void {
     applyIslandAtmosphere();
     // タイトルのキービジュアルには雨を降らせない(明るい昼の島を見せる)
     setRainVisible(!titlePreview && getTodayWeather() === 'rainy');
+  }
+  // 屋内・屋外の切り替えは次の天気再確認(最大1秒)を待たず毎フレーム反映する
+  if (fieldRain) {
+    fieldRain.visible = rainDesiredVisible
+      && !(typeof window !== 'undefined' && (window as any).vtIndoor);
   }
   // 雨の動き(毎フレーム)
   if (fieldRain && fieldRain.visible) updateRainPoints(fieldRain, getRainCamera(false), dt);

@@ -172,11 +172,18 @@ function appearanceTickPreview(now: number): void {
 /** 3Dプレビューを始める。WebGLが使えないなどで失敗したら false(その場合は静止画で代用する) */
 function appearanceStartPreview(canvas: HTMLCanvasElement, appearance: TrainerAppearance, gender: TrainerGender): boolean {
   appearanceStopPreview();
+  // 2026/12/15 修正(モーション点検): 形態切替では旧プレビューが動いたまま
+  // openAppearanceChooser が再入し、呼び出し側は切替前の canvas を捕捉している。
+  // appearanceStopPreview() は forceContextLoss した canvas を DOM 上で新しい
+  // canvas へ差し替えるため、捕捉済みの旧 canvas に renderer を作ると
+  // 画面に出ていない要素へ描画してプレビューが空白になる。停止後に
+  // id で取り直し、いま DOM にある canvas へ作る。
+  const liveCanvas = (canvas.id && document.getElementById(canvas.id) as HTMLCanvasElement | null) || canvas;
   try {
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ canvas: liveCanvas, antialias: true, alpha: true });
     renderer.setClearColor(0x000000, 0);
     // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
-    if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('外見プレビュー', canvas);
+    if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('外見プレビュー', liveCanvas);
     const scene = new THREE.Scene();
     // 振り向いたときに肌が白く飛ばないよう、サムネイル(party.ts のアイコン撮影)より少し弱い光にする
     // (描画は色の変換なしのリニア出力なので、光の合計が1を超えると肌色が白に潰れる)
@@ -187,15 +194,20 @@ function appearanceStartPreview(canvas: HTMLCanvasElement, appearance: TrainerAp
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
     const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const now = performance.now();
-    appearancePreview = { renderer, scene, camera, model: null, canvas, raf: 0, startedAt: now, reduced, baseY: 0, nextBlinkAt: now + 1800, blinkUntil: 0 };
+    appearancePreview = { renderer, scene, camera, model: null, canvas: liveCanvas, raf: 0, startedAt: now, reduced, baseY: 0, nextBlinkAt: now + 1800, blinkUntil: 0 };
     appearanceSetPreviewModel(appearance, gender);
     appearanceResizePreview();
     appearancePreview.raf = requestAnimationFrame(appearanceTickPreview);
     appearanceResizeHandler = () => appearanceResizePreview();
     window.addEventListener('resize', appearanceResizeHandler);
+    // 呼び出し側は捕捉済みの旧 canvas の display を切り替えるため、
+    // 実際に描画する liveCanvas 側の表示もここで確定させる。
+    liveCanvas.style.display = 'block';
     return true;
   } catch (e) {
     appearanceStopPreview();
+    const fallbackCanvas = (canvas.id && document.getElementById(canvas.id) as HTMLCanvasElement | null) || null;
+    if (fallbackCanvas) fallbackCanvas.style.display = 'none';
     return false;
   }
 }

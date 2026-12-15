@@ -69,7 +69,7 @@ check('対戦ため中断で光を消し、ラウンド終了で再同期する'
   && online.includes('chargeGlow.entity = viewTarget'));
 // フィールド・海
 check('敵船再出現は同じフレームで位置を合わせる',
-  sailing.includes('ship.mesh.position.set(spot.x, 0, spot.z);'));
+  sailing.includes('ship.mesh.position.set(respawnX, 0, respawnZ);')); // loop8: 巡回円上の位置で再出現する形へ追随
 check('癒しの泉モーション中は移動しない',
   main.includes('player.userData.fieldHealMotionUntil > performance.now()'));
 check('フィールド素材敵は歩行クリップへ切り替え骨を上書きしない',

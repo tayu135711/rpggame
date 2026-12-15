@@ -1456,6 +1456,10 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   })();
 }
 
+/** アイテム使用モーションの長さ(戦闘内時間)。呼び出し側(battle-commands.ts)が
+ *  終わりまで待つために参照する(2026/12/16 モーション点検)。 */
+const ITEM_USE_MOTION_MS = 1050;
+
 /** アイテム使用モーション。主人公は右手を上げ、仲間は2回ジャンプする。 */
 function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = false): void {
   if (!mesh) return;
@@ -1470,7 +1474,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
   const baseY = mesh.position.y;
   const baseRot = mesh.rotation.z;
   const start = battleNow();
-  const duration = 1050;
+  const duration = ITEM_USE_MOTION_MS;
   (function animateItemUse() {
     if (!mesh || !mesh.position) return;
     const t = Math.min(1, (battleNow() - start) / duration);
@@ -1887,10 +1891,14 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   mesh.scale.setScalar(baseScale * profile.startScale);
   mesh.position.set(startX, startY, startZ);
 
-  const start = performance.now();
+  // 2026/12/16 修正(モーション点検): 登場だけ実時間で、速度設定・着地FX
+  // (battleNow基準)とずれていた。仮想時計へ移し、1.0倍(基準0.75)で
+  // 実時間が伸びないよう duration に0.75を掛けて現在の実時間を保つ。
+  const start = battleNow();
+  const entranceDuration = profile.duration * 0.75;
   let impactTriggered = false;
   (function animateEntrance() {
-    const t = Math.min(1, (performance.now() - start) / profile.duration);
+    const t = Math.min(1, (battleNow() - start) / entranceDuration);
     const eased = profile.motion === 'float' ? 1 - Math.pow(1 - t, 2) : 1 - Math.pow(1 - t, 3);
     const hover = profile.motion === 'float' || profile.motion === 'memory' ? Math.sin(t * Math.PI * 1.5) * (1 - t) * 0.28 : 0;
     const rebound = profile.motion === 'burst' ? Math.sin(t * Math.PI) * 0.14 : 0;
@@ -6293,18 +6301,32 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
   });
   // alphaTest付き(描いた味方の絵等)はフェード途中でポップ消滅するため外す
+  // 2026/12/16 修正(モーション点検): 元の不透明度を控える。控えないと
+  // 半透明パーツ(頬・翼・オーラ等)がフェード開始で一度不透明に戻っていた
+  // (ひんし側の faintMatState と同じ方式で、比例で落とす)。
+  const matState = mats.map((m: any) => ({ m, opacity: typeof m.opacity === 'number' ? m.opacity : 1 }));
   mats.forEach((m) => { m.transparent = true; if (typeof m.alphaTest === 'number') m.alphaTest = 0; });
   // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、縮小+フェードではなく
   // 「ゆっくり傾いて崩れ、地面に沈みながら消える」専用の撃破モーションにする。
   const giantCollapse = !!(mesh.userData && mesh.userData.isGiantBoss);
-  mesh.userData.defeatAnim = { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, onComplete, giantCollapse };
+  mesh.userData.defeatAnim = { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
   // 2026/12/09 追加(迫力): 止まったあと一瞬だけスローにして、弾ける瞬間を見せる
+  // 2026/12/16 修正(モーション点検): 予約が無条件に発火し、ボス撃破などの
+  // 長いスローを上書きしたり、戦闘が終わったあと(次の戦闘含む)へ漏れたり
+  // していた。発火時に「同じ戦闘か」を確認し、より長いスローが動いて
+  // いる間は上書きしない(triggerHitStop と同じ考え方)。
   try {
+    const battleAtDefeat = (window as any).battleState;
     setTimeout(() => {
-      try { if (typeof setBattleSlowMotion === 'function') setBattleSlowMotion(0.35, 220); } catch (e) { /* 演出失敗時も処理は継続 */ }
+      try {
+        if ((window as any).battleState !== battleAtDefeat || !battleAtDefeat) return;
+        if (typeof (window as any).setBattleSlowMotionUnlessLonger === 'function') {
+          (window as any).setBattleSlowMotionUnlessLonger(0.35, 220);
+        }
+      } catch (e) { /* 演出失敗時も処理は継続 */ }
     }, 115);
   } catch (e) { /* 演出失敗時も処理は継続 */ }
   // 2026/12/09 追加(迫力): 倒れた瞬間に、そのキャラの色で弾ける演出を出す
@@ -6944,7 +6966,9 @@ function updateAttackMotions() {
         mesh.position.y = -sink;
         const gs = baseScale * (1 - 0.18 * t);
         mesh.scale.set(gs, gs, gs);
-        (da.mats || []).forEach((m: any) => { m.opacity = 1 - Math.max(0, (t - 0.35) / 0.65); });
+        // 元の不透明度から比例で落とす(半透明パーツを一度不透明に戻さない)
+        (da.matState || (da.mats || []).map((m: any) => ({ m, opacity: 1 })))
+          .forEach((s: any) => { s.m.opacity = s.opacity * (1 - Math.max(0, (t - 0.35) / 0.65)); });
         if (t >= 0.45 && !da.impactDone) {
           da.impactDone = true;
           triggerCameraShake(0.22);
@@ -6974,7 +6998,9 @@ function updateAttackMotions() {
       // 回転は時間で決める(フレームごとに足すとフレームレートで速さが変わる)
       mesh.rotation.y = (mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0)) + t * Math.PI * 3 * defeatSpin * (defeatProfile && typeof defeatProfile.fxSpeed === 'number' ? defeatProfile.fxSpeed : 1);
       if (defeatProfile && defeatProfile.flavor === 'tremble') mesh.rotation.z = Math.sin(t * Math.PI * 10) * 0.08 * (1 - t);
-      (da.mats || []).forEach((m: any) => { m.opacity = 1 - t; });
+      // 元の不透明度から比例で落とす(半透明パーツを一度不透明に戻さない)
+      (da.matState || (da.mats || []).map((m: any) => ({ m, opacity: 1 })))
+        .forEach((s: any) => { s.m.opacity = s.opacity * (1 - t); });
       if (t >= 1) {
         delete mesh.userData.defeatAnim;
         const idx = defeatingModels.indexOf(mesh);
@@ -9447,6 +9473,7 @@ window.triggerSupportSkillMotion = triggerSupportSkillMotion;
 window.getSupportSkillMotionDuration = getSupportSkillMotionDuration;
 window.triggerSupportTargetReaction = triggerSupportTargetReaction;
 window.triggerItemUseMotion = triggerItemUseMotion;
+window.ITEM_USE_MOTION_MS = ITEM_USE_MOTION_MS;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerSakuramochiBuffEffect = triggerSakuramochiBuffEffect;
@@ -9468,10 +9495,12 @@ function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => vo
   const baseY = mesh.position.y;
   const baseScale = mesh.userData.baseScale || 1;
   const baseRotZ = mesh.rotation.z;
-  const duration = 800;
-  const start = performance.now();
+  // 2026/12/16 修正(モーション点検): 実時間→battleNow基準(登場演出と同じ)。
+  // 800msは実時間の長さなので、1.0倍で伸びないよう0.75を掛ける。
+  const duration = 800 * 0.75;
+  const start = battleNow();
   (function animateRoar() {
-    const t = Math.min(1, (performance.now() - start) / duration);
+    const t = Math.min(1, (battleNow() - start) / duration);
     // のけぞり: 少し大きくなって上に跳ね、元に戻る
     const rear = Math.sin(t * Math.PI);
     mesh.scale.setScalar(baseScale * (1 + rear * 0.1));
@@ -9502,10 +9531,12 @@ function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, o
   const baseY = mesh.position.y;
   const baseScale = mesh.userData.baseScale || 1;
   const baseRotX = mesh.rotation.x;
-  const duration = 600;
-  const start = performance.now();
+  // 2026/12/16 修正(モーション点検): 実時間→battleNow基準(登場演出と同じ)。
+  // 600msは実時間の長さなので、1.0倍で伸びないよう0.75を掛ける。
+  const duration = 600 * 0.75;
+  const start = battleNow();
   (function animateBattleStartRoar() {
-    const t = Math.min(1, (performance.now() - start) / duration);
+    const t = Math.min(1, (battleNow() - start) / duration);
     // 前半(40%): のけぞってためる(少し大きくなり、後ろへ傾く)。
     // 後半(60%): 前へ踏み出してほえる(跳ねて、少し前へ傾く)。
     const windup = t < 0.4 ? (t / 0.4) : 1;

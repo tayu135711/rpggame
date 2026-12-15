@@ -79,6 +79,9 @@ interface SpiritLightGate {
   handle: any;
   open: boolean;
   bridgeMesh: any;
+  bridgeX: number;
+  bridgeZ: number;
+  bridgeAlongX: boolean;
 }
 interface SpiritLightWall {
   mesh: any;
@@ -126,6 +129,21 @@ function setSpiritGateOpen(gate: SpiritLightGate, open: boolean): void {
     if (gate.bridgeMesh) gate.bridgeMesh.visible = false;
   }
 }
+
+/** 光の橋の床面高さ(板の天面0.41)。開いている橋の上だけ。共通地面高さ判定用。 */
+function stage5BridgeHeightAt(x: number, z: number): number {
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 5) return 0;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return 0;
+  for (const gate of spiritLightGates) {
+    if (!gate.open) continue;
+    // 板3枚: 並び方向へ±1.8、直角方向へ±1.7(buildSpiritBridgeMesh の寸法)
+    const along = gate.bridgeAlongX ? Math.abs(x - gate.bridgeX) : Math.abs(z - gate.bridgeZ);
+    const across = gate.bridgeAlongX ? Math.abs(z - gate.bridgeZ) : Math.abs(x - gate.bridgeX);
+    if (along <= 1.8 && across <= 1.7) return 0.41;
+  }
+  return 0;
+}
+if (typeof window !== 'undefined') (window as any).stage5BridgeHeightAt = stage5BridgeHeightAt;
 
 /** 光の壁の表示と当たり判定を切り替える (光を持つと現れる) */
 function setSpiritLightWallSolid(wall: SpiritLightWall, solid: boolean): void {
@@ -184,7 +202,7 @@ function buildSpiritBridgeMesh(cx: number, cz: number, alongX: boolean): any {
 function registerSpiritLightGate(handle: any, bridgeX: number, bridgeZ: number, alongX: boolean): void {
   if (!handle) return;
   const bridgeMesh = buildSpiritBridgeMesh(bridgeX, bridgeZ, alongX);
-  spiritLightGates.push({ handle, open: false, bridgeMesh });
+  spiritLightGates.push({ handle, open: false, bridgeMesh, bridgeX, bridgeZ, bridgeAlongX: alongX });
 }
 
 /** 光を持つと現れる壁を置く (門の両脇の飾り壁。本線は塞がない) */

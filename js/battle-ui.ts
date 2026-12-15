@@ -437,6 +437,9 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
 
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
+  // 2026/12/15 修正(夜間バグ探し第2周): アリーナ勝利確定直後(結果表示待ち)に
+  // リタイアすると敗北処理と二重に走った。確定後はリタイアを受け付けない。
+  if (typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const kind = battleRetireKind();
   if (!kind) return;
   const messages: Record<string, string> = {
@@ -2081,6 +2084,9 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
   // 2026/12/11 追加(キャラ強さ調整): アリーナ敵の反撃の構え・かばう・ためも戻す
   (e as any).counterStanceTurns = 0; (e as any).counterMult = 0.7; (e as any).counterUsedThisRound = false;
   (e as any).coverTurns = 0; (e as any).coverMult = 0.7; (e as any).chargingSkill = null;
+  // 2026/12/15 追加(夜間バグ探し第2周・予防): 龍/裏ボス固有状態も戻す。
+  // 敵オブジェクトを使い回す経路で覚醒・クールダウンが次の戦闘へ残らないように。
+  (e as any).dragonState = undefined; (e as any).dragonAwakened = false; (e as any).bossTurnBlocked = false;
 }
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
@@ -2759,7 +2765,7 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
   if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally');
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally', false, targetModel); // 対象の位置に出す
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
   updateAllyHpList();
   await wait(650);
@@ -4219,6 +4225,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0);
     updateAllyHpList();
     if (target.hp <= 0) {
+      target.chargingSkill = null; target.chargeTargetRef = null; // ためは倒れたら消滅
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
     } else {
@@ -4300,7 +4307,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     // 2026/12/14 修正(朝までのバグ見つけ): 回復+バフ複合技(いちごケア等)は
     // heal 分岐でバフが落ちていた。回復対象へバフも付ける。
-    healTargets.forEach((t: BattleEnemy) => {
+    // 2026/12/15 修正(夜間バグ探し第2周): 全体技ではバフ・MP回復・浄化は
+    // 傷ついた味方だけでなく生存者全員へ(味方側 executeSupportSkill と同じ)。
+    // 回復そのものは傷ついた味方だけ、単体技の対象選択は従来どおり。
+    const supportTargets = (skill.target === 'single') ? healTargets : livingAllies;
+    supportTargets.forEach((t: BattleEnemy) => {
       const bt = skill.buffTurns || 2;
       if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, bt, 'higher') : { mult: skill.atkBuffMult, turns: bt }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
       if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, bt) : { mult: skill.defBuffMult, turns: bt }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
@@ -4308,7 +4319,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, bt, 'higher') : { mult: skill.critBuffPct, turns: bt }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
     });
     if (skill.cleanse) {
-      const cleanseTargets = skill.cleanse === 'all' ? livingAllies : healTargets;
+      const cleanseTargets = (skill.cleanse === 'all' || skill.target !== 'single') ? livingAllies : healTargets;
       cleanseTargets.forEach((t: BattleEnemy) => {
         t.atkDebuffTurns = 0; t.atkDebuffMult = 1; t.bound = false; (t as any).boundTurns = 0;
         if ((t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
@@ -4319,7 +4330,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
     }
     if (skill.mpRestore) {
-      healTargets.forEach((t: BattleEnemy) => {
+      supportTargets.forEach((t: BattleEnemy) => {
         // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
         const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
         (t as any).arenaMp = Math.min(arenaMpCap, ((t as any).arenaMp || 0) + (skill.mpRestore || 0));
@@ -4440,7 +4451,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       });
     }
     if (skill.cleanseSelf) {
-      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
+      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
     }
@@ -4594,13 +4605,15 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       }
     }
   }
-  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0 && e.hp > 0) {
+  // 2026/12/15 修正(夜間バグ探し第2周): 反撃で攻撃側が倒れると、かばうで
+  // 集約したダメージまで消えていた。他の集約経路と同じく攻撃側の生死で消さない。
+  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0) {
     applyDamageToFighter(arenaAoeCoverer, arenaCoverPending, false, skillElement);
   }
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
     log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
   }
   // 2026/12/11 追加(キャラ強さ調整): 吸収(攻撃技は与ダメージ割合、デバフ技は最大HP割合)
@@ -4947,7 +4960,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     // 2026/12/03 修正(小バグ・dsの残り): こんらん中の攻撃にも、おこりの攻撃力アップ(既定1.3倍)を入れる。
     if ((e.angerTurns || 0) > 0) confusedDmg = Math.round(confusedDmg * (e.angerAtkMult ?? 1.3));
     log(`${e.type.name} は こんらんして ${victim === e ? '自分' : victim.type.name} を こうげきした！`);
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(confusedDmg, false, false, 'enemy', false, null, false, '', '', victim.hp - confusedDmg <= 0);
+    const victimMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(victim) : (victim as any).mesh;
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(confusedDmg, false, false, 'enemy', false, victimMesh, false, '', '', victim.hp - confusedDmg <= 0);
     victim.hp -= confusedDmg;
     updateHpBar();
     if (victim.hp <= 0) {
@@ -4991,7 +5005,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + Math.max(1, Math.round(hurtAlly.maxHp * 0.3)));
       const healedAmt = hurtAlly.hp - hpBeforeHeal;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy');
+      const hurtMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(hurtAlly) : (hurtAlly as any).mesh;
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy', false, hurtMesh);
       updateHpBar();
       await wait(650);
       return;
@@ -5179,7 +5194,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     // 2026/12/03 修正(第1周QA): 回復ポップアップは、実際に増えた量だけ出す。
     // 前は満タンでも healAmt ぶんの「+回復」が出ていた。
-    if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy');
+    if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy', false, mesh);
     updateHpBar();
     await wait(1120); // 支援モーションの余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
@@ -5495,7 +5510,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
   if (skill && skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
     log(`${e.type.name} は ちからを とりもどした！`);
   }
 

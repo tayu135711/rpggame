@@ -613,6 +613,10 @@ function resolvePvpRound(
       forced: 'confuse',
     });
     if (target.hp === 0) {
+      // 2026/12/15 修正(夜間バグ探し第2周): こんらん味方攻撃で倒れたときも
+      // ためを消す(通常ダメージ・反撃経路とそろえる)
+      target.chargingSkillId = undefined;
+      target.chargeTargetIdx = undefined;
       events.push({ type: 'faint', side, fighterIdx: targetIdx });
     }
   };
@@ -815,10 +819,11 @@ function resolvePvpRound(
       }
       if (skill.cleanseSelf) {
         own.fighters.forEach((fighter, idx) => {
-          if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound) {
+          if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound || (fighter.boundTurns || 0) > 0) {
             fighter.atkDebuffTurns = 0;
             fighter.atkDebuffMult = 1;
             fighter.bound = false;
+            fighter.boundTurns = 0;
             events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name });
           }
         });
@@ -962,6 +967,7 @@ function resolvePvpRound(
           const target = own.fighters[targetIdx]!;
           if (target.hp > 0) return; // 先に生き返っていたら何もしない (通常戦闘と同じ)
           revivedAny = true;
+          target.chargingSkillId = undefined; target.chargeTargetIdx = undefined; // ためは復活で戻らない
           target.hp = Math.max(1, Math.round(target.maxHp * (skill.revivePct || 0)));
           events.push({ type: 'revive', side, fighterIdx: targetIdx, amount: target.hp, moveName: skill.name });
         });

@@ -4110,6 +4110,23 @@ const FORK_THROW_MS = 520;
 const FORK_OUTRO_MS = 620;
 
 /** 魔法のフォーク専用攻撃: ため → 追いかけるカメラで投てき → 命中。戻り値は「命中の少しあと」に解決する。 */
+/**
+ * 2026/12/15 修正(夜間バグ探し第2周): 魔法のフォークの着弾y=0.95・命中カメラ
+ * 固定では、巨大ボスの足元へ刺さり頭頂が切れた。対象boundsから着弾高さ・
+ * 前面・カメラ距離/注視を決める(通常対象は従来値)。
+ */
+function magicForkTargetGeometry(halfWidth: number, halfDepth: number, topY: number): { impactY: number; frontOffset: number; camDist: number; lookY: number } {
+  const impactY = Math.max(0.95, topY * 0.55);
+  const frontOffset = Math.max(0, halfDepth - 0.8);
+  return {
+    impactY,
+    frontOffset,
+    camDist: 3.0 + Math.max(0, topY - 1.8) * 0.9 + frontOffset,
+    lookY: Math.max(1.0, impactY),
+  };
+}
+if (typeof window !== 'undefined') window.magicForkTargetGeometry = magicForkTargetGeometry;
+
 function playMagicForkAttackEffect(
   attacker: BattleObject3DLike | null,
   target: BattleObject3DLike | null,
@@ -4186,7 +4203,12 @@ function playMagicForkAttackEffect(
     const side = ax >= 0 ? -1 : 1; // 画面の中央側から撮る(闘技場の外が映らない)
     const from = { x: ax, y: Math.max(0.85, attacker.position.y + 1.05), z: az + 0.1 };
     const hover = { x: ax, y: from.y + 0.5, z: az + 0.05 };
-    const to = { x: target.position.x, y: 0.95, z: target.position.z };
+    let forkBox: any = null;
+    try { forkBox = new THREE.Box3().setFromObject(target); } catch (err) { forkBox = null; }
+    const forkGeo = (!forkBox || forkBox.isEmpty())
+      ? magicForkTargetGeometry(0, 0, 0)
+      : magicForkTargetGeometry((forkBox.max.x - forkBox.min.x) / 2, (forkBox.max.z - forkBox.min.z) / 2, forkBox.max.y);
+    const to = { x: target.position.x, y: forkGeo.impactY, z: target.position.z + forkGeo.frontOffset };
     const tx = to.x - from.x, tz = to.z - from.z;
     const hLen = Math.hypot(tx, tz) || 1;
     const dirH = { x: tx / hLen, z: tz / hLen };
@@ -4224,8 +4246,8 @@ function playMagicForkAttackEffect(
       const k = t - T_IMPACT;
       const push = easeOutCubic(Math.min(1, k / 240));
       const pull = k > 380 ? easeOutCubic(Math.min(1, (k - 380) / 240)) : 0;
-      const dist = 3.0 - 0.9 * push + 0.7 * pull;
-      return { px: to.x - side * 1.3, py: 1.0 + 0.2 * pull, pz: to.z + dist, lx: to.x, ly: 1.0, lz: to.z };
+      const dist = forkGeo.camDist - 0.9 * push + 0.7 * pull;
+      return { px: to.x - side * 1.3, py: forkGeo.lookY + 0.2 * pull, pz: to.z + dist, lx: to.x, ly: forkGeo.lookY, lz: to.z };
     };
     window.battleCinematic = {
       active: true, start, compute: camPose,
@@ -7475,6 +7497,23 @@ function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toS
     if (t < 1) { requestAnimationFrame(animate); return; }
     mesh.userData.baseScale = toScale;
     mesh.scale.set(toScale, toScale, toScale);
+    // 2026/12/15 修正(夜間バグ探し第2周): 第2形態で大きくなっても巨大ボス用
+    // カメラ引きが戦闘開始時のままだった。拡大完了時に実寸から再計算する。
+    try {
+      if (mesh.userData.isGiantBoss) {
+        const box = new THREE.Box3().setFromObject(mesh);
+        if (!box.isEmpty()) (window as any).battleGiantBossHeight = box.max.y - box.min.y;
+      }
+      const bs: any = window.battleState;
+      if (bs && Array.isArray(bs.enemies) && bs.enemies.length > 0
+        && typeof window.computeSizePullbackFromEnemyBounds === 'function'
+        && typeof window.updateIdleCameraForEnemyCount === 'function') {
+        const pullback = window.computeSizePullbackFromEnemyBounds();
+        const fightersNow: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+        window.updateIdleCameraForEnemyCount(bs.enemies.length, fightersNow.length || 1, pullback);
+        if (typeof window.updateActionCameraForEnemyScale === 'function') window.updateActionCameraForEnemyScale(pullback);
+      }
+    } catch (err) { /* カメラ再計算の失敗で形態変化を止めない */ }
   })();
 }
 

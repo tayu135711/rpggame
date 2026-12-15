@@ -249,7 +249,7 @@ interface CoopBattleState {
   phase2: boolean;
   focusIdx: number;
   focusTurnsLeft: number; // 指名の残りターン(切れたら狙い直す)
-  minions: Array<{ hp: number; maxHp: number; atk: number; dotTurns?: number; dotPct?: number; dotLabel?: string; atkDebuffMult?: number; atkDebuffTurns?: number; defDebuffMult?: number; defDebuffTurns?: number; spdDebuffMult?: number; spdDebuffTurns?: number; boundTurns?: number; confuseTurns?: number }>;
+  minions: Array<{ hp: number; maxHp: number; atk: number; dotTurns?: number; dotPct?: number; dotLabel?: string; atkDebuffMult?: number; atkDebuffTurns?: number; defDebuffMult?: number; defDebuffTurns?: number; spdDebuffMult?: number; spdDebuffTurns?: number; boundTurns?: number; confuseTurns?: number; angerTurns?: number; glareTurns?: number }>;
   // 2026/12/11 追加(キャラ強さ調整): ボスへのデバフ・継続ダメージ・こんらんと、まねるの記録。
   bossAtkDebuffMult?: number;
   bossAtkDebuffTurns?: number;
@@ -261,6 +261,9 @@ interface CoopBattleState {
   bossDotPct?: number;
   bossDotLabel?: string;
   bossConfuseTurns?: number;
+  // 2026/12/15 修正(夜間バグ探し第2周): おこり・にらみも協力で配線する(通常戦闘と同じ)。
+  bossAngerTurns?: number;
+  bossGlareTurns?: number;
   lastAllySkill?: { skill: any; fighterName: string } | null;
   lastEnemySkill?: { skill: any; enemyName: string } | null;
   fighters: CoopFighterState[];
@@ -335,6 +338,8 @@ function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBa
     bossDotTurns: 0,
     bossDotPct: 0,
     bossConfuseTurns: 0,
+    bossAngerTurns: 0,
+    bossGlareTurns: 0,
     lastAllySkill: null,
     turn: 1,
     finished: false,
@@ -353,6 +358,8 @@ function coopTelegraph(state: CoopBattleState): string {
   if (state.minions.length > 0) parts.push(`${def.minionName || 'しもべ'}がいる間、ボスは回復してダメージも通りにくい。${def.minionName || 'しもべ'}を先に倒そう`);
   if (state.focusIdx >= 0 && state.fighters[state.focusIdx]) parts.push(`${state.fighters[state.focusIdx]!.name} を狙っている`);
   if (state.phase2) parts.push('怒りでこうげきりょくが上がっている');
+  if ((state.bossGlareTurns || 0) > 0) parts.push('にらまれて うごけない');
+  if ((state.bossAngerTurns || 0) > 0) parts.push('おこって こうげきりょくが上がっている');
   return parts.join(' ／ ');
 }
 
@@ -587,6 +594,10 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         events.push({ kind: 'info', actor: def.minionName || 'しもべ', actorKind: 'minion', actorRef: `minion${actor.idx}`, targetRef: `minion${actor.idx}`, text: `${def.minionName || 'しもべ'}は うごけない！` });
         continue;
       }
+      if ((m.glareTurns || 0) > 0) {
+        events.push({ kind: 'info', actor: def.minionName || 'しもべ', actorKind: 'minion', actorRef: `minion${actor.idx}`, targetRef: `minion${actor.idx}`, text: `${def.minionName || 'しもべ'}は にらまれて うごけない！` });
+        continue;
+      }
       if ((m.confuseTurns || 0) > 0 && Math.random() < 0.5) {
         events.push({ kind: 'info', actor: def.minionName || 'しもべ', actorKind: 'minion', actorRef: `minion${actor.idx}`, targetRef: `minion${actor.idx}`, text: `${def.minionName || 'しもべ'}は こんらんして うまく攻撃できない！` });
         continue;
@@ -595,7 +606,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       if (!alive.length) continue;
       const taunt = alive.find(({ f }) => (f.tauntTurns || 0) > 0);
       const target = taunt || alive[Math.floor(Math.random() * alive.length)]!;
-      coopDamageToFighter(state, target.i, Math.round(m.atk * (((m.atkDebuffTurns || 0) > 0 && m.atkDebuffMult) ? m.atkDebuffMult : 1) * rand(0.85, 1.15)), events, def.minionName || 'しもべ', `minion${actor.idx}`);
+      coopDamageToFighter(state, target.i, Math.round(m.atk * (((m.atkDebuffTurns || 0) > 0 && m.atkDebuffMult) ? m.atkDebuffMult : 1) * (((m.angerTurns || 0) > 0) ? 1.3 : 1) * rand(0.85, 1.15)), events, def.minionName || 'しもべ', `minion${actor.idx}`);
     }
   }
 
@@ -619,11 +630,15 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   if ((state.bossDefDebuffTurns || 0) > 0) state.bossDefDebuffTurns = (state.bossDefDebuffTurns || 0) - 1;
   if ((state.bossSpdTurns || 0) > 0) state.bossSpdTurns = (state.bossSpdTurns || 0) - 1;
   if ((state.bossConfuseTurns || 0) > 0) state.bossConfuseTurns = (state.bossConfuseTurns || 0) - 1;
+  if ((state.bossAngerTurns || 0) > 0) state.bossAngerTurns = (state.bossAngerTurns || 0) - 1;
+  if ((state.bossGlareTurns || 0) > 0) state.bossGlareTurns = (state.bossGlareTurns || 0) - 1;
   state.minions.forEach((m) => {
     if ((m.atkDebuffTurns || 0) > 0) m.atkDebuffTurns = (m.atkDebuffTurns || 0) - 1;
     if ((m.defDebuffTurns || 0) > 0) m.defDebuffTurns = (m.defDebuffTurns || 0) - 1;
     if ((m.spdDebuffTurns || 0) > 0) m.spdDebuffTurns = (m.spdDebuffTurns || 0) - 1;
     if ((m.confuseTurns || 0) > 0) m.confuseTurns = (m.confuseTurns || 0) - 1;
+    if ((m.angerTurns || 0) > 0) m.angerTurns = (m.angerTurns || 0) - 1;
+    if ((m.glareTurns || 0) > 0) m.glareTurns = (m.glareTurns || 0) - 1;
   });
   state.minions = state.minions.filter((m) => m.hp > 0);
   if (state.bossHp > 0) {
@@ -790,6 +805,33 @@ function coopApplyBossStatuses(state: CoopBattleState, skill: any, events: CoopE
     } else {
       state.bossConfuseTurns = skill.confuseTurns || 2;
       events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は こんらんした！` });
+    }
+  }
+  // 2026/12/15 修正(夜間バグ探し第2周): おこり・にらみがスナップショットに
+  // あるのに付与判定が無かった。通常戦闘と同じく、おこりは攻撃力1.3倍
+  // (ボス耐性なし)、にらみは行動不能(ボスは付与率半分、しもべはそのまま)。
+  if ((skill.angerChance || 0) > 0 && Math.random() < skill.angerChance) {
+    if (targetMinionIdx >= 0) {
+      const m = state.minions[targetMinionIdx];
+      if (m && m.hp > 0) {
+        m.angerTurns = skill.angerTurns || 2;
+        events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は おこった！ こうげきりょくが 上がった！` });
+      }
+    } else {
+      state.bossAngerTurns = skill.angerTurns || 2;
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は おこった！ こうげきりょくが 上がった！` });
+    }
+  }
+  if ((skill.glareChance || 0) > 0 && Math.random() < skill.glareChance * (targetMinionIdx >= 0 ? 1 : bossResist)) {
+    if (targetMinionIdx >= 0) {
+      const m = state.minions[targetMinionIdx];
+      if (m && m.hp > 0) {
+        m.glareTurns = skill.glareTurns || 1;
+        events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は にらまれて うごけなくなりそうだ！` });
+      }
+    } else {
+      state.bossGlareTurns = skill.glareTurns || 1;
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は にらまれて うごけなくなりそうだ！` });
     }
   }
   const applyDot = (label: string, turns: number, pct: number): void => {
@@ -1149,6 +1191,12 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   const def = coopBossDef(state.bossKey);
   const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => coopFighterActive(f));
   if (!alive.length) return;
+  // 2026/12/15 修正(夜間バグ探し第2周): にらみ中は行動できない(通常戦闘と同じ。
+  // ため中の大技もこのターンは出ず、次ターンへ持ち越す)。
+  if ((state.bossGlareTurns || 0) > 0) {
+    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${state.bossName} は にらまれて うごけない！` });
+    return;
+  }
   // 2026/12/11 追加(キャラ強さ調整): こんらん中は半分の確率で攻撃に失敗する
   if ((state.bossConfuseTurns || 0) > 0 && Math.random() < 0.5) {
     events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', text: `${state.bossName} は こんらんして うまく攻撃できない！` });
@@ -1158,7 +1206,9 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   const shieldAtkMult = 1.3 + 0.2 * Math.min(1, Math.max(0, (state.fighters.length - 4) / 4));
   const bossAtkDebuffed = ((state.bossAtkDebuffTurns || 0) > 0 && state.bossAtkDebuffMult)
     ? Math.max(1, Math.round(state.bossAtk * state.bossAtkDebuffMult)) : state.bossAtk;
-  const bossAtkNow = state.shield > 0 ? Math.round(bossAtkDebuffed * shieldAtkMult) : bossAtkDebuffed;
+  const bossAtkShielded = state.shield > 0 ? Math.round(bossAtkDebuffed * shieldAtkMult) : bossAtkDebuffed;
+  // おこり中は攻撃力1.3倍(通常戦闘の angerAtkMult と同じ)
+  const bossAtkNow = ((state.bossAngerTurns || 0) > 0) ? Math.round(bossAtkShielded * 1.3) : bossAtkShielded;
   // ため→大技(発動だけは召喚より優先する)
   if (def.gimmicks.includes('charge') && state.chargeTurns === 0) {
     state.chargeTurns = -1;
@@ -1544,6 +1594,8 @@ function coopSanitizeStartState(rawState: any, members: string[], format: string
   if (typeof state.bossSpdTurns !== 'number') state.bossSpdTurns = 0;
   if (typeof state.bossDotTurns !== 'number') state.bossDotTurns = 0;
   if (typeof state.bossConfuseTurns !== 'number') state.bossConfuseTurns = 0;
+  if (typeof state.bossAngerTurns !== 'number') state.bossAngerTurns = 0;
+  if (typeof state.bossGlareTurns !== 'number') state.bossGlareTurns = 0;
   if (state.lastAllySkill === undefined) state.lastAllySkill = null;
   state.botOwners = botOwners;
   state.botNames = botNames;

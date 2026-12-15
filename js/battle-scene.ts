@@ -1339,6 +1339,23 @@ function resizeBattleCanvas(): void {
   battleBaseFovApplied = nextBaseFov;
   battleCamera.updateProjectionMatrix();
   refreshBattleBgImagePlaneSize();
+  // 2026/12/15 修正(夜間バグ探し第2周): リサイズで画面比が変わっても
+  // 待機・行動カメラの引きが古いaspectのままだった。戦闘中は再計算する。
+  try {
+    if ((window as any).isRoomBattlePresentationActive) {
+      const ownCount = Array.isArray(allyModels) ? allyModels.length : 1;
+      const otherCount = Array.isArray(enemyBattleModels) ? enemyBattleModels.length : 1;
+      if (typeof window.updateRoomBattleCamera === 'function') window.updateRoomBattleCamera(ownCount, otherCount);
+      if (typeof window.updateActionCameraForEnemyScale === 'function') window.updateActionCameraForEnemyScale(0, ownCount);
+    } else if (battleState && Array.isArray(battleState.enemies) && battleState.enemies.length > 0
+      && typeof window.computeSizePullbackFromEnemyBounds === 'function'
+      && typeof window.updateIdleCameraForEnemyCount === 'function') {
+      const sizePullback = window.computeSizePullbackFromEnemyBounds();
+      const fightersNow: any[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+      window.updateIdleCameraForEnemyCount(battleState.enemies.length, fightersNow.length || 1, sizePullback);
+      if (typeof window.updateActionCameraForEnemyScale === 'function') window.updateActionCameraForEnemyScale(sizePullback);
+    }
+  } catch (err) { /* カメラ再計算の失敗でリサイズ自体を止めない */ }
 }
 window.resizeBattleCanvas = resizeBattleCanvas;
 
@@ -2582,6 +2599,7 @@ function placeBattleModels(): void {
       m.userData.baseRotationY = 0;
       m.userData.battleIdleLife = 'enemy'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印
       // 2026/12/02 追加: ボスだけの待機モーション用。名前で個性を決める(battle-effects.ts)。
+      m.userData.enemy = e; // カメラ再解決用(モデル置き直し後に持ち主から引き直す)
       m.userData.isBoss = isBossType;
       m.userData.bossName = e.type?.name || '';
       tagCharacterMotionIdentity(m, e);
@@ -2611,6 +2629,9 @@ function placeBattleModels(): void {
       window.updateActionCameraForEnemyScale(sizePullback);
     }
   }
+  // 2026/12/15 修正(夜間バグ探し第2周): 置き直しで破棄した旧モデルを
+  // カメラが参照し続けないよう、新モデルへ再解決する
+  if (typeof (window as any).rebindBattleCameraModels === 'function') (window as any).rebindBattleCameraModels();
 }
 
 function buildRoomBattleFallbackModel(fighter: PvpFighter): any {
@@ -2745,6 +2766,12 @@ function startRoomBattlePresentation(ownTeam: PvpFighter[], otherTeam: PvpFighte
   window.allyModels = allyModels;
   window.enemyBattleModels = enemyBattleModels;
   window.updateRoomBattleCamera?.(ownTeam.length, otherTeam.length);
+  // 2026/12/15 修正(夜間バグ探し第2周): 前の戦闘の行動カメラ引きが対戦へ
+  // 残っていた。対戦の味方数基準で初期化し、旧モデル参照も付け替える。
+  if (typeof window.updateActionCameraForEnemyScale === 'function') {
+    window.updateActionCameraForEnemyScale(0, ownTeam.length);
+  }
+  if (typeof (window as any).rebindBattleCameraModels === 'function') (window as any).rebindBattleCameraModels();
   window.setBattleCameraMode?.('room');
   resizeBattleCanvas();
 }

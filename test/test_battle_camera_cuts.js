@@ -102,7 +102,7 @@ class MockVector3 {
 const updFn = extractFunction(cameraSrc, 'function updateActionCameraForEnemyScale(');
 check('updateActionCameraForEnemyScale がある', !!updFn);
 const updCode = updFn
-  .replace('function updateActionCameraForEnemyScale(sizePullback: number = 0): void {', 'function updateActionCameraForEnemyScale(sizePullback = 0) {')
+  .replace('function updateActionCameraForEnemyScale(sizePullback: number = 0, allyCountOverride: number | null = null): void {', 'function updateActionCameraForEnemyScale(sizePullback = 0, allyCountOverride = null) {')
   .replace(/new THREE\.Vector3/g, 'new Vector3');
 const updRunner = new Function(
   'window', 'Vector3',

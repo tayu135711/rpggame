@@ -545,6 +545,10 @@ function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): Ski
       ? window.withSkillMpCostForLevel(skill, fighter.level || 1)
       : skill;
   };
+  // 2026/12/15 修正(夜間バグ探し第2周): 協力用Fighterはスナップショットの技
+  // (レベル帯MP反映済み)がホスト判定の正。仲間ボス分岐で基礎MPの合成技を
+  // 作ると表示と判定がずれるため、協力ではスナップショット技を最優先で返す。
+  if ((fighter as any).isCoopFighter && fighter.skillProfile) return fighter.skillProfile;
   if (!opts || !opts.forPvp) {
     if (typeof getEquippedSkillChangeSkill === 'function') {
       const equipSkill = getEquippedSkillChangeSkill(fighter);
@@ -665,9 +669,9 @@ function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: b
       critBaseRate: critBuff + mealCrit,
       critCapRate: undefined,
       statusHitGate: !(inCoop && skill.role === 'attack'),
-      // 2026/12/14 修正(最後の全点検): 協力のボス状態異常判定はこんらん・どく・やけどだけ。
-      // おこり・にらみは付与されないため、確率表示にも出さない(表示と判定を一致させる)
-      excludeAngerGlare: inCoop,
+      // 2026/12/15 修正(夜間バグ探し第2周): 協力でもおこり・にらみが付くように
+      // なったため、確率表示にも出す(表示と判定を一致させる)
+      excludeAngerGlare: false,
     })
     : '';
 }
@@ -767,7 +771,14 @@ function renderSkillPanel(): void {
   const isUltimateSkill = !skillPanelSkillOverride && !!(activeFighter.typeRef && activeFighter.typeRef.bodySlam);
   const procLabel = getSkillPanelProcLabel(activeFighter, skill, isUltimateSkill);
   const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
-  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>${procTag}`;
+  // 2026/12/15 修正(夜間バグ探し第2周): 協力では必殺の追加効果(デバフ・
+  // こんらん・おこり・追撃・吸収・自己バフ等)が付かない。説明文だけ通常戦闘の
+  // ままだったため、追加効果のある必殺には注記を出す。
+  const ultTypeRef: any = activeFighter.typeRef || {};
+  const coopUltNote = ((activeFighter as any).isCoopFighter && isUltimateSkill
+    && (ultTypeRef.ultimateEffect || ultTypeRef.ultimateConfuseChance || ultTypeRef.ultimateAngerChance))
+    ? ' ※協力では追加効果なし' : '';
+  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(coopUltNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>${procTag}`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = skill.mimic && !mimicRec
     ? `ひつようMP: - （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`
     : `ひつようMP: ${mpCost} （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`;
@@ -1047,6 +1058,9 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const fainted = (selectedTarget ? [selectedTarget] : allies.filter(f => f.hp <= 0)).filter(f => f.hp <= 0);
     const revived = skill.reviveAll ? fainted : fainted.slice(0, 1);
     revived.forEach(f => {
+      // 2026/12/15 修正(夜間バグ探し第2周): ため中に倒れたらためは消滅し、
+      // 同ラウンドに復活しても戻らない(死亡経路の漏れへの安全策も兼ねる)
+      f.chargingSkill = null; f.chargeTargetRef = null;
       f.hp = Math.max(1, Math.round(f.maxHp * (skill.revivePct || 0)));
       const mesh = findModelFor(f);
       if (mesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(mesh);
@@ -1806,6 +1820,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     // ここは選んだ時点で倒れている味方だけを取っているので、ふつうは通らないが、念のため。
     const targetsToRevive = (skill.reviveAll ? faintedAll : faintedAll.slice(0, 1)).filter(f => f.hp <= 0);
     targetsToRevive.forEach((fainted: Fighter) => {
+      fainted.chargingSkill = null; fainted.chargeTargetRef = null; // ためは復活で戻らない
       fainted.hp = Math.max(1, Math.round(fainted.maxHp * (skill.revivePct || 0)));
       log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fainted.name)} が ふっかつした！</span>`);
       const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(fainted) : null;
@@ -2342,7 +2357,13 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   }
   const ultAngerChance = (typeRef.ultimateAngerChance as number) || 0;
   if (ultAngerChance > 0 && allySurvivors.length > 0) {
-    const angered = allySurvivors.filter(() => Math.random() < ultAngerChance);
+    // 2026/12/15 修正(夜間バグ探し第2周): 必殺のおこりもこんらんと同じく
+    // デバフ無効対象には付かず、「きかなかった」と表示する
+    const angered = allySurvivors.filter((t: BattleEnemy) => !isDebuffImmuneTarget(t) && Math.random() < ultAngerChance);
+    if (!ultConfuseChance && allySurvivors.some((t: BattleEnemy) => isDebuffImmuneTarget(t))) {
+      allySurvivors.filter((t: BattleEnemy) => isDebuffImmuneTarget(t))
+        .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
+    }
     angered.forEach((t: BattleEnemy) => { t.angerTurns = (typeRef.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3; });
     if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.type.name).join('、')} は おこった！ こうげきりょくが 上がった！</span>`);
   }
@@ -2596,6 +2617,7 @@ async function executeConfusedAllyAttack(f: Fighter): Promise<void> {
   await wait(280);
   if (!battleState) return;
   victim.hp = Math.max(0, victim.hp - dmg);
+  if (victim.hp <= 0) { victim.chargingSkill = null; victim.chargeTargetRef = null; } // ためは倒れたら消滅
   log(`${escapeHtml(f.name)} は こんらんして ${victim === f ? '自分' : escapeHtml(victim.name)} を こうげきした！ ${dmg} のダメージ！`);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(victimModel, { sourceMesh: model });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name, victim.hp <= 0);
@@ -4010,7 +4032,8 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally', false, potionMesh); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
+  // 2026/12/15 修正(夜間バグ探し第2周): 満タン対象への「+0」数字は出さない
+  if (target.hp > hpBeforePotion && typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp - hpBeforePotion, false, true, 'ally', false, potionMesh); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
@@ -4053,6 +4076,7 @@ async function performReviveHealCore(target: Fighter, tier: ReviveTier = REVIVE_
     return;
   }
 
+  target.chargingSkill = null; target.chargeTargetRef = null; // ためは復活で戻らない
   target.hp = Math.max(1, Math.round(target.maxHp * tier.pct));
   log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(target.name)} が ふっかつした！ （HP ${target.hp}）</span>`); // 2026/10/08 追加
 

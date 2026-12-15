@@ -51,6 +51,8 @@ interface PvpSkillMeta {
   desc: string;
   /** 通常戦闘では全体攻撃の技か (対戦では単体扱いが仕様。その旨をパネルに注記するため) */
   aoe: boolean;
+  /** 必殺の追加効果(デバフ・こんらん・おこり等)があるか (対戦では付かないため注記する) */
+  ultimateExtra?: boolean;
 }
 
 /** 演出を見ている間に、相手が先に次のターンの行動を送ってきた場合の取り置き */
@@ -473,7 +475,15 @@ function pvpBuildLocalTeam(): PvpTeam {
         explosion: candidate.explosion ? true : undefined,
         selfDamagePct: num(candidate.selfDamagePct),
       });
-      meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
+      const ultRef: any = fighter.typeRef || {};
+      meta.set(candidate.name, {
+        desc: candidate.desc || '',
+        aoe: Boolean(candidate.aoe),
+        // 2026/12/15 修正(夜間バグ探し第2周): 仲間ボスの必殺(第1のとくぎ)は
+        // 対戦では追加効果が付かないため、パネル注記用に控える
+        ultimateExtra: Boolean(candidate === skill && ultRef.bodySlam
+          && (ultRef.ultimateEffect || ultRef.ultimateConfuseChance || ultRef.ultimateAngerChance)),
+      });
     };
     if (skillUnlocked) {
       addSkill(skill);
@@ -1285,6 +1295,7 @@ function pvpRenderSkillPanel(): void {
   if (pvpSkillPanelDesc) {
     // 全体攻撃の技は対戦では単体が仕様なので、その旨を注記する (攻撃技だけ)
     const aoeNote = skill.role === 'attack' && meta?.aoe ? ' ※対戦では単体' : '';
+    const ultNote = meta?.ultimateExtra ? ' ※対戦では追加効果なし' : '';
     // ターン数のある補助技は通常戦闘のパネルと同じ注記を付ける (足止めは数え方が違うので除く)
     // 2026/12/14 修正(朝までのバグ見つけ): かばう・反撃にも注記を出す(通常戦闘と同じ)
     const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns || skill.coverTurns || skill.counterTurns);
@@ -1312,7 +1323,7 @@ function pvpRenderSkillPanel(): void {
       ? (mimicRec ? ` まねる技：${mimicRec.skill.name}（MP${mimicRec.skill.mpCost}）` : ' まねる技なし')
       : '';
     const nutritionNote = skill.nutritionGain ? ' ※対戦では不可' : '';
-    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
+    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(aoeNote)}${escapeHtml(ultNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
   const pvpMimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
   const pvpEffectiveMpCost = skill.mimic ? (pvpMimicRec ? pvpMimicRec.skill.mpCost : 0) : skill.mpCost;
@@ -1900,7 +1911,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpActionStatus(text, 'result');
       if (pvpView && event.stat === 'bind') {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
-        if (viewTarget) viewTarget.bound = false;
+        if (viewTarget) { viewTarget.bound = false; viewTarget.boundTurns = 0; }
         pvpRefreshHud();
       }
       if (!await pvpWaitForBattleTime(380, epoch)) return false;

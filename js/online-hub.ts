@@ -1563,6 +1563,7 @@ showToast('通信に失敗しました。少し待ってから試してね');
 // 入口の配線(島メニュー等)はD担当が onlineOpenArena を呼ぶ形にする。
 
 let onlineArenaMatchId: string | null = null;
+let onlineArenaResultDecided = false; // 勝敗確定後のリタイアで二重に結果処理しないため
 let onlineArenaOpponentName = '';
 let onlineArenaEl: HTMLElement | null = null;
 let onlineArenaMeCache: any = null;
@@ -2768,6 +2769,7 @@ function onlineBeginArenaBattle(): void {
 if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 if (!onlineArenaOpponent) return;
 onlineArenaMatchId = onlineArenaOpponent.matchId;
+onlineArenaResultDecided = false;
 onlineArenaOpponentName = onlineArenaOpponent.opponentName;
 const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
 if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
@@ -2910,7 +2912,10 @@ actions.append(againBtn, homeBtn, islandBtn);
 body.append(actions);
 }
 
+(window as any).isArenaResultDecided = () => onlineArenaResultDecided;
 (window as any).onArenaBattleVictory = (e: any) => {
+if (onlineArenaResultDecided) return;
+onlineArenaResultDecided = true;
 onlineRestoreArenaPreBattle();
 void (async () => {
 const report = await onlineReportArenaResult('win');
@@ -2928,6 +2933,8 @@ setTimeout(finish, 900);
 };
 
 (window as any).onArenaBattleDefeat = () => {
+if (onlineArenaResultDecided) return;
+onlineArenaResultDecided = true;
 onlineRestoreArenaPreBattle();
 if (typeof (window as any).setActionButtons === 'function') (window as any).setActionButtons(false);
 void (async () => {

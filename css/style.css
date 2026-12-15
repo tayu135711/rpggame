@@ -17475,6 +17475,43 @@ body.field-ui-blocked #hud {
     transition: none !important;
   }
 }
+/* loop38島: reduced-motionでアニメーションだけ止まって transition が
+   残っていた島系統の横展開(ループ37の続き)。話しかけヒント7種の
+   出し入れ(.18秒)はアニメーション停止済みでも遷移が残っていた。
+   会話中の島UI非表示(.2秒)は body.dialogue-active 付き指定が
+   ループ37のID停止に特異度で勝ち、ガイド/発見ヒント等は会話の
+   出入りでだけ遷移が復活していたため、同特異度で止める。
+   会話窓の上下ずれ(.25秒)・パーティ欄/操作UIの明滅(.2〜.25秒)・
+   無限の島進行表示の消え(.25秒)・引き上げ警告と
+   ゲージ追従・シーン切替バーの伸びも即時反映にする
+   (表示条件・演出長・数値は不変。元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #villager-talk-hint, #takeo-talk-hint, #mukimuki-talk-hint,
+  #fishing-talk-hint, #corridor-talk-hint, #decoration-talk-hint,
+  #dexstand-talk-hint, #stage-guide-hint,
+  #infinite-island-indicator,
+  #dialogue-box, #party-panel, #explore-menu-buttons,
+  #mobile-controls, #mobile-action, #hud,
+  .sail-salvage-wave, .salvage-wave-shape, .sail-salvage-fill,
+  .sail-salvage-tension-needle, .scene-transition-bar,
+  body.dialogue-active #island-guide-hint,
+  body.dialogue-active #island-discovery-hint,
+  body.dialogue-active #stage-guide-hint,
+  body.dialogue-active #villager-talk-hint,
+  body.dialogue-active #fishing-talk-hint,
+  body.dialogue-active #takeo-talk-hint,
+  body.dialogue-active #mukimuki-talk-hint,
+  body.dialogue-active #corridor-talk-hint,
+  body.dialogue-active #decoration-talk-hint,
+  body.dialogue-active #dexstand-talk-hint,
+  body.dialogue-active #explore-menu-buttons,
+  body.dialogue-active #mobile-controls,
+  body.dialogue-active #mobile-action,
+  body.dialogue-active #hud,
+  body.boss-dialogue-staging #stage-guide-hint {
+    transition: none;
+  }
+}
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

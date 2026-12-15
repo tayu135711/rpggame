@@ -2602,11 +2602,13 @@ return onlineArenaOpponent.members.some((m: any) => !!onlineArenaNormalize(m).is
 }
 
 function onlineArenaFighterSpeed(f: any): number {
-if (typeof (window as any).getSpeed === 'function') {
-const v = Number((window as any).getSpeed(f));
-if (Number.isFinite(v)) return v;
-}
-return Number(f?.spd) || 10;
+// 2026/12/15 修正(残り点検): getSpeed には乱数(+0〜2)が入るため、表示のたびに
+// 先攻が変わりうる。表示は乱数なしの基準値で決める(実戦の行動順の乱数は従来どおり)。
+const spdMult = ((f?.spdBuffTurns || 0) > 0 && f?.spdBuffMult) ? f.spdBuffMult : 1;
+if (f?.isTrainer) return 14 * spdMult;
+const atk = typeof f?.atk === 'number' ? f.atk : 5;
+const drawnSpdBonus = (f?.isDrawnAlly && typeof f?.spd === 'number') ? Math.max(0, f.spd - 10) : 0;
+return (6 + atk * 0.9 + drawnSpdBonus) * spdMult;
 }
 
 function onlineArenaMemberSpeed(raw: any): number {
@@ -2623,7 +2625,11 @@ return 10;
 
 /** 先攻は両編成で一番すばやい者の速さで決まる(行動順と同じ基準) */
 function onlineArenaFirstMove(members: any[]): { mine: boolean; text: string } {
-const myMax = Math.max(0, ...onlineArenaMyFighters().filter((f: any) => (f.hp || 0) > 0).map((f: any) => onlineArenaFighterSpeed(f)));
+// 相手に主人公がいない旧登録では自分も仲間だけが戦うため、先攻判定も同じ編成で見る
+const myFirstMoveFighters = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
+const myMax = Math.max(0, ...myFirstMoveFighters.filter((f: any) => (f.hp || 0) > 0).map((f: any) => onlineArenaFighterSpeed(f)));
 const oppMax = Math.max(0, ...members.map((m: any) => onlineArenaMemberSpeed(m)));
 const mine = myMax >= oppMax;
 return { mine, text: mine ? '先攻：あなた' : '先攻：相手' };

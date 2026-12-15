@@ -18994,7 +18994,9 @@ body .ally-card.compact {
   #coop-anime-fx.finisher::before,
   #coop-anime-fx .coop-dark-void::before,
   #coop-anime-fx .coop-dark-void::after { animation: none !important; }
-  #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
+  /* loop55: MPバー(.ap-inner)だけ遷移停止の列挙漏れで、HPバーは即時なのに
+     MPだけ0.25秒かけて動いていた(通常・協力・対戦共通) */
+  #cine-fx .cine-bar, .hpbar-inner, .ap-inner, .coop-shield-fill,
   #enemy-hp-float, #boss-rush-indicator, .arena-timer-chip { transition: none; }
   .coop-stamp-bubble { animation: none; }
 }

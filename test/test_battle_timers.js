@@ -83,9 +83,13 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
   check('逃走成功後の戦闘終了が戦闘スコープのタイマー',
     /await wait\(fleeMotionMs \/ 1\.15\)/.test(flee) && !/\bsetTimeout\(/.test(flee)
     && /function wait\(ms: number\): Promise<void> \{\s*return new Promise\(resolve => setBattleTimeout\(resolve,/.test(read('js/battle-ui.ts')));
-  check('ステージクリアバナーを消すタイマーが戦闘スコープ', /battleScopedTimeout\(\(\) => el\.classList\.remove\('show'\), 2700\)/.test(cmd));
-  check('ステージ解放の反映は、戦闘が先に終わっても実行されるよう生タイマーのまま',
-    /setTimeout\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd));
+  // loop36追随: バナー削除は縦持ち保留+世代へ(戦闘スコープ外でも世代で
+  // 次の表示を消さず、開始時の消去も残る)。解放反映は戦闘終了後も実行
+  // される性質を保ったまま、開始遅延だけ縦持ち保留へ寄せた。
+  check('ステージクリアバナーを消すタイマーが縦持ち保留+世代ガード',
+    /bannerHeld\(hideBannerIfCurrent, 2700\)/.test(cmd) && /el\.dataset\.clearBannerSeq === bannerSeq/.test(cmd));
+  check('ステージ解放の反映は、戦闘が先に終わっても実行されるよう保留タイマーのまま',
+    /scheduleUnlockNotice\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd));
   // 2026/12/07 更新(豆知識の表示場所): 捕獲の豆知識は図鑑登録ポップアップ
   // (捕獲の発表画面)で出す形に戻り、リザルト向けの保留キューは廃止された。
   // タイマー方式にも戻っていないことを見る(戦闘が先に終わっても消えない)。
@@ -220,6 +224,8 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
     };
     const t = loadActualFunction('js/battle-ui.ts', 'showFinisherDrawMinigame', {
       document, window: win, setTimeout: fakeSet, clearTimeout: fakeClear, requestAnimationFrame: (fn) => { raf.push(fn); },
+      // loop36追随: loop35で飛行・結果の待ちが portraitHeldTimeout になったため偽物を渡す
+      portraitHeldTimeout: fakeSet,
       FINISHER_DRAW_DURATION_MS: 4500, FINISHER_DRAW_FLIGHT_MS: 550, finisherDrawAbort: null,
       FINISHER_DRAW_PROMPTS: [{ char: 'く', points: [[0.3, 0.3], [0.5, 0.5], [0.7, 0.7]] }],
       FINISHER_DRAW_TIERS: [{ label: 'おしい！', color: '#ccc', bonusMult: 1.0 }, { label: 'まあまあ！', color: '#8cf', bonusMult: 1.15 }, { label: '会心！', color: '#fb2', bonusMult: 1.4 }],
@@ -227,6 +233,9 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
     return { t, timers, listeners, flyImgs, overlay, canvas, resultEl };
   };
   const runNext = (timers) => { const [id, tm] = [...timers.entries()][0]; timers.delete(id); tm.fn(); };
+  // loop36追随: loop35で制限時間が100msごとのtick(横向き時間で数える)になったため、
+  // 1回進めるだけでは切れない。絵が飛ぶまでtickを進める(4500ms/100ms=45回)。
+  const expireDraw = (m) => { for (let i = 0; i < 60 && m.flyImgs.length === 0 && m.timers.size > 0; i++) runNext(m.timers); };
 
   // 描いている最中に中断
   let m = make(); let done = 0;
@@ -239,7 +248,7 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
   // 絵が飛んでいる最中に中断
   m = make(); done = 0;
   m.t.invoke(() => { done++; });
-  runNext(m.timers); // 制限時間切れ → 判定 → 飛んでいく演出を予約
+  expireDraw(m); // 制限時間切れ → 判定 → 飛んでいく演出を予約
   check('制限時間が切れると、飛んでいく絵(img)が出て、飛翔のタイマーが予約される', m.flyImgs.length === 1 && m.timers.size === 1);
   m.t.context.finisherDrawAbort();
   check('飛んでいる最中に中断すると、絵(img)を消し、タイマーも全部止め、onComplete は呼ばれない',
@@ -248,7 +257,7 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
   // 結果表示の最中に中断
   m = make(); done = 0;
   m.t.invoke(() => { done++; });
-  runNext(m.timers); runNext(m.timers); // 判定 → 飛翔が終わって結果表示、閉じるタイマーを予約
+  expireDraw(m); runNext(m.timers); // 判定 → 飛翔が終わって結果表示、閉じるタイマーを予約
   check('結果を表示している最中は、閉じるタイマーだけが残っている', m.resultEl.classes.has('show') && m.timers.size === 1);
   m.t.context.finisherDrawAbort();
   check('結果表示の最中に中断すると、結果もオーバーレイも消え、タイマーが止まり、onComplete は呼ばれない',
@@ -257,7 +266,7 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
   // 通常どおり最後まで遊ぶ
   m = make(); done = 0;
   m.t.invoke(() => { done++; });
-  runNext(m.timers); runNext(m.timers); runNext(m.timers);
+  expireDraw(m); runNext(m.timers); runNext(m.timers);
   check('通常どおり最後まで進むと、onComplete がちょうど1回呼ばれ、オーバーレイが閉じ、中断用の関数が外れる',
     done === 1 && !m.overlay.classes.has('show') && m.timers.size === 0 && m.t.context.finisherDrawAbort === null);
 }

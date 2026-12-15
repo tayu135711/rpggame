@@ -4040,7 +4040,16 @@ function coopStartTimer(): void {
   if (!s) return;
   if (s.timer !== null) window.clearInterval(s.timer);
   s.deadline = Date.now() + 60000;
+  // loop36: 1人で挑戦(solo)は相手がいないのに、縦持ちゲート裏でも
+  // コマンド制限60秒が実時間で消費され、横に戻すと時間切れ解決していた
+  // (アリーナloop28と同じ。相手のいる協力・対戦は従来どおり実時間)。
+  let coopTimerLastTickAt = Date.now();
   const tick = () => {
+    const nowMs = Date.now();
+    const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked();
+    if (s.solo && portraitBlocked) s.deadline += Math.max(0, nowMs - coopTimerLastTickAt);
+    coopTimerLastTickAt = nowMs;
     const el = document.getElementById('coop-info-timer');
     const left = Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000));
     if (el) el.textContent = `残り ${left} 秒`;

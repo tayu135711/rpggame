@@ -19333,3 +19333,52 @@ body .ally-card.compact {
   #skill-cutin.boss.show #skill-cutin-name,
   #skill-cutin.boss.show #skill-cutin-who { animation: none; }
 }
+/* loop49島: 受け取り・誕生の二値出現3か所を既存の作法で寄せる。
+   1. ログインボーナス受け取り時、結果文は.25秒で入るのに当日の
+      カードだけ再描画で即座に薄くなり、済スタンプ(✓)も二値で
+      出ていた。受け取ったカードだけ印を付け、スタンプを.3秒で
+      押す形にする(報酬・日数・表示条件は不変。開き直しでは再生しない)。
+   2. やること帳の報酬受け取り時、トーストはフェードするのに
+      「受取」ボタンが即座に「受取済 ✓」へ替わり、行も二値で
+      薄くなっていた。受け取った段の受取済表示だけ.25秒で入れる
+      (報酬・判定・文言は不変。開き直しでは再生しない)。
+   3. お絵かき誕生リビールはアイコンが250ms後にポップするのに、
+      名前・属性・とくぎ・評価カード・案内はフォームと入れ替わる
+      瞬間に二値で出ていた。文字側も.25秒で入れる(250ms・表示時間・
+      文面は不変。縦持ちは #ally-draw-reveal * のpausedが効く)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.login-bonus-card.just-claimed::after {
+  animation: login-bonus-stamp-in .3s cubic-bezier(.2,1.4,.4,1) both;
+}
+@keyframes login-bonus-stamp-in {
+  from { opacity: 0; transform: rotate(12deg) scale(1.8); }
+  to { opacity: 1; transform: rotate(12deg) scale(1); }
+}
+.todo-tier-row.just-claimed .todo-reward-claimed {
+  animation: field-badge-in .25s ease-out;
+}
+#ally-draw-reveal.show #ally-draw-reveal-caption,
+#ally-draw-reveal.show #ally-draw-reveal-name,
+#ally-draw-reveal.show #ally-draw-reveal-element,
+#ally-draw-reveal.show #ally-draw-reveal-skill,
+#ally-draw-reveal.show #ally-draw-reveal-eval-card,
+#ally-draw-reveal.show #ally-draw-reveal-hint {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-bonus-card.just-claimed::after,
+  .todo-tier-row.just-claimed .todo-reward-claimed,
+  #ally-draw-reveal.show #ally-draw-reveal-caption,
+  #ally-draw-reveal.show #ally-draw-reveal-name,
+  #ally-draw-reveal.show #ally-draw-reveal-element,
+  #ally-draw-reveal.show #ally-draw-reveal-skill,
+  #ally-draw-reveal.show #ally-draw-reveal-eval-card,
+  #ally-draw-reveal.show #ally-draw-reveal-hint { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .login-bonus-card.just-claimed::after,
+  body.portrait-orientation-blocked .todo-tier-row.just-claimed .todo-reward-claimed {
+    animation-play-state: paused !important;
+  }
+}

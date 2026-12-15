@@ -343,7 +343,7 @@ function openCookingModal() {
     modal.classList.remove('is-entering');
     void modal.offsetWidth;
     modal.classList.add('is-entering');
-    window.setTimeout(() => modal.classList.remove('is-entering'), 900);
+    scheduleCookingHeldTimeout(() => modal.classList.remove('is-entering'), 900);
   }, { tipContext: { kind: 'cooking' } });
 }
 function closeCookingModal() { closeModal('cooking-modal'); }
@@ -376,6 +376,13 @@ function setCookingDishVisual(index: number, fishName?: string | null, custom?: 
   potIcon.setAttribute('aria-label', `${visuals[3]}の鍋`);
   animation.dataset.recipe = String(index);
 }
+/** 縦持ち・タブ非表示中は料理演出の待ちを消費しない(演出長・報酬は不変) */
+function scheduleCookingHeldTimeout(fn: () => void, waitMs: number): { cancel: () => void } {
+  const schedule = (window as any).scheduleHeldTimeout;
+  if (typeof schedule === 'function') return schedule(fn, waitMs);
+  const id = window.setTimeout(fn, waitMs);
+  return { cancel: () => window.clearTimeout(id) };
+}
 function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName: string | null, done: () => void, customVisuals?: string[]) {
   const modal = document.getElementById('cooking-modal');
   const animation = document.getElementById('cooking-animation');
@@ -398,15 +405,15 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   result.textContent = '';
   if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   text.textContent = '食材を いれて……'; if (speech) speech.textContent = 'いっくよー！';
-  window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 250);
-  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 600);
-  window.setTimeout(() => {
+  scheduleCookingHeldTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 250);
+  scheduleCookingHeldTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 600);
+  scheduleCookingHeldTimeout(() => {
     text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
     // 2026/12/04 追加: できあがりに料理の画像も出す (対応画像が無い料理はテキストのみ)
     if (resultImg) { const p = getDishImagePath(recipe.name); if (p) { resultImg.src = p; resultImg.alt = recipe.name; resultImg.style.display = ''; } }
     animation.classList.add('complete'); setCookingFlowPhase(3);
   }, 900);
-  window.setTimeout(() => {
+  scheduleCookingHeldTimeout(() => {
     cookingAnimationActive = false;
     done();
   }, 1250);

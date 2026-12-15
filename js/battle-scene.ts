@@ -1485,11 +1485,15 @@ function getStatusOverheadEmoji(entity: any): string | null {
   if ((entity.confuseTurns || 0) > 0) return '🌀';
   if ((entity.glareTurns || 0) > 0) return '👁️';
   if ((entity.angerTurns || 0) > 0) return '💢';
+  // 2026/12/16 修正(モーション点検loop15): 能力変化の優先順位は
+  // バッジ定義(battle-ui.ts getStatusBadgesHtml)の並び
+  // (攻↓→攻↑→防→速)に合わせ、防御ダウンは防御アップの盾ではなく
+  // 下向き(🔻)で出す。
   if ((entity.atkDebuffTurns || 0) > 0) return '🔻';
-  if ((entity.defBuffTurns || 0) > 0 && (entity.defBuffMult ?? 1) > 1) return '🛡️';
-  if ((entity.spdBuffTurns || 0) > 0 && (entity.spdBuffMult ?? 1) < 1) return '💨';
   if ((entity.atkBuffTurns || 0) > 0) return '🔺';
+  if ((entity.defBuffTurns || 0) > 0 && (entity.defBuffMult ?? 1) > 1) return '🔻';
   if ((entity.defBuffTurns || 0) > 0) return '🛡️';
+  if ((entity.spdBuffTurns || 0) > 0 && (entity.spdBuffMult ?? 1) < 1) return '💨';
   if ((entity.spdBuffTurns || 0) > 0) return '⚡';
   if ((entity.critBuffTurns || 0) > 0) return '✨';
   if ((entity.tauntTurns || 0) > 0) return '😡';

@@ -36,6 +36,11 @@ const battleFxStepSeconds = vm.runInNewContext(
   strip('fx-step.ts', between('function battleFxStepSeconds', '/* 総攻撃は')) + '\nbattleFxStepSeconds;',
   { window: {} },
 );
+// 2026/12/16 追随(loop15): ため輪がモデル実寸(battleModelWorldMetrics)で寸法を決めるようになったため実物を渡す
+const battleModelWorldMetrics = vm.runInNewContext(
+  strip('fx-metrics.ts', between('function battleModelWorldMetrics', 'interface BossEntranceProfile')) + '\nbattleModelWorldMetrics;',
+  { window: {} },
+);
 
 /* 偽の時計と rAF。モーションは battleNow() と requestAnimationFrame で進む */
 let now = 100000;
@@ -49,7 +54,7 @@ const fakeScene = {
 };
 let heroClip = '';
 const baseCtx = {
-  THREE, Math, console, battleFxStepSeconds,
+  THREE, Math, console, battleFxStepSeconds, battleModelWorldMetrics,
   window: {
     battleScene: fakeScene,
     playBlockyHeroClip: (_m, clip) => { heroClip = clip; },
@@ -369,7 +374,8 @@ console.log('\n[triggerSakuramochiBuffEffect] 巾着の甘い粒と持続表示'
 --------------------------------------------------------- */
 console.log('\n[spawnBossChargeGlow] ため の光');
 const glowApi = runSlice(
-  between('function spawnBossChargeGlow', '/** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。'),
+  // 2026/12/16 追随(loop15): ため輪の寸法決定 bossChargeGlowLayout も一緒に抽出する
+  between('function bossChargeGlowLayout', '/** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。'),
   ['spawnBossChargeGlow'],
 );
 fakeScene.children.length = 0;

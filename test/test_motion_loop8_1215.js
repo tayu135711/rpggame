@@ -46,7 +46,7 @@ check('図鑑ビューアは表示中のサイズ変化に追従する',
 check('釣りさざ波の位相は累積で周期変更でも跳ばない',
   fishing.includes('fishingRipplePhase = (fishingRipplePhase + Math.max(0, dt) * 1000 / period) % 1;'));
 check('釣り竿の振りかぶりは平滑化角度と同期する',
-  fishing.includes('fishingRodTheta = 1.9;'));
+  fishing.includes('fishingRodTheta = FISHING_ROD_STOWED_THETA;'));
 check('冷蔵庫の仲間は棚上面に接地する',
   dex.includes('const shelfFeetY = shelfRows === 1 ? [0.27] : [0.27, 2.63];'));
 check('境界岩は決定的な回転・倍率で作られる',

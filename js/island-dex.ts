@@ -716,7 +716,7 @@ function buildBoxFridgeFighterModel(fighter: Fighter): any {
   return fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips?.頭 }) || null;
 }
 
-function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
+function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: number): void {
   // リサイズ再構築で選択リングのフェード途中の値が目標へ跳ばないよう控える
   const prevRingOpacity = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.ringOpacity]));
   disposeBoxFridgeScene();
@@ -884,9 +884,10 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       const nextAspect = w / h;
       // 棚の段数が変わる、または縦横比が大きく変わったときは、並べ直すために作り直す
       if ((nextAspect >= 2.3 ? 1 : 2) !== shelfRows || Math.abs(nextAspect - aspect) / aspect > 0.25) {
-        const keepVirtualSec = boxFridgeVirtualSec; // 再構築で歩行位相が開始へ跳ばないよう経過を保つ
-        initBoxFridgeScene(canvas);
-        boxFridgeVirtualSec = keepVirtualSec;
+        // 再構築で歩行位相が開始へ跳ばないよう、初回描画前に保持仮想秒へ復元する
+        // (2026/12/16 修正・ループ15: 以前は init 内の初回 render() が位相0姿勢を
+        // 1フレーム描いてから復元していた)
+        initBoxFridgeScene(canvas, boxFridgeVirtualSec);
         return;
       }
       boxFridgeRenderer.setSize(w, h, false);
@@ -898,7 +899,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       boxFridgeResizeObserver.observe(canvas);
     }
     boxFridgeStartAt = performance.now();
-    boxFridgeVirtualSec = 0;
+    boxFridgeVirtualSec = restoreVirtualSec ?? 0;
     boxFridgeLastNowMs = boxFridgeStartAt;
     const render = () => {
       if (!boxFridgeRenderer || !boxFridgeScene || !boxFridgeCamera) return;
@@ -908,7 +909,10 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         return;
       }
       const fridgeNowMs = performance.now();
-      const fridgeDt = Math.min(0.1, Math.max(0, (fridgeNowMs - boxFridgeLastNowMs) / 1000));
+      // 縦持ち中は仮想時計を止める(歩行位相・選択リングが裏で進まない)
+      const fridgeDt = (window as any).isPortraitOrientationBlocked?.()
+        ? 0
+        : Math.min(0.1, Math.max(0, (fridgeNowMs - boxFridgeLastNowMs) / 1000));
       boxFridgeLastNowMs = fridgeNowMs;
       boxFridgeVirtualSec += fridgeDt;
       const t = boxFridgeVirtualSec;
@@ -2859,6 +2863,9 @@ let _targetCenter = new THREE.Vector3(0, 0, 0);
 
 // ドラッグ/タッチ操作
 let _isDragging = false;
+// 2026/12/16 修正(モーション点検ループ15): ピンチ中は回転を止めるため
+// ポインタIDごとに現在位置を持つ。2本指の間はズームだけを効かせる。
+const _viewerPointers = new Map<number, { x: number; y: number }>();
 let _prevPointerX = 0;
 let _prevPointerY = 0;
 let _pinchStartDist = 0;
@@ -2970,14 +2977,38 @@ function setupViewerControls() {
   _viewerControlsBound = true;
 
   dexViewerCanvasWrapEl.addEventListener('pointerdown', (e: PointerEvent) => {
+    _viewerPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     _isDragging = true;
     _prevPointerX = e.clientX;
     _prevPointerY = e.clientY;
+    if (_viewerPointers.size === 2) {
+      // 2本目が触れた瞬間からピンチ開始。回転は止め、ズーム基準をここで取る
+      const [p0, p1] = Array.from(_viewerPointers.values());
+      _pinchStartDist = Math.hypot(p0!.x - p1!.x, p0!.y - p1!.y);
+      _startRadius = _spherical.radius;
+    }
     dexViewerCanvasWrapEl.setPointerCapture(e.pointerId);
   });
 
   dexViewerCanvasWrapEl.addEventListener('pointermove', (e: PointerEvent) => {
     if (!_isDragging) return;
+    if (_viewerPointers.has(e.pointerId)) {
+      _viewerPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (_viewerPointers.size >= 2) {
+      // ピンチ中は回転を入れず、指間距離の比でズームだけを効かせる
+      // (ズーム範囲・回転速度は不変)。前回位置も更新し、1本に戻った
+      // 瞬間に回転が跳ばないようにする。
+      _prevPointerX = e.clientX;
+      _prevPointerY = e.clientY;
+      if (_pinchStartDist > 0) {
+        const [p0, p1] = Array.from(_viewerPointers.values());
+        const dist = Math.hypot(p0!.x - p1!.x, p0!.y - p1!.y);
+        const scale = _pinchStartDist / Math.max(dist, 1);
+        _spherical.radius = Math.max(_viewerBaseRadius * 0.4, Math.min(_viewerBaseRadius * 2.5, _startRadius * scale));
+      }
+      return;
+    }
     const deltaX = e.clientX - _prevPointerX;
     const deltaY = e.clientY - _prevPointerY;
     _prevPointerX = e.clientX;
@@ -2988,9 +3019,18 @@ function setupViewerControls() {
   });
 
   const endDrag = (e: PointerEvent) => {
-    if (_isDragging) {
+    _viewerPointers.delete(e.pointerId);
+    try { dexViewerCanvasWrapEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (_viewerPointers.size === 1) {
+      // ピンチから1本指へ戻ったら、残った指の現在位置を回転の基準にし直す
+      const [rest] = Array.from(_viewerPointers.values());
+      _prevPointerX = rest!.x;
+      _prevPointerY = rest!.y;
+      _pinchStartDist = 0;
+      _isDragging = true;
+    } else if (_viewerPointers.size === 0) {
       _isDragging = false;
-      try { dexViewerCanvasWrapEl.releasePointerCapture(e.pointerId); } catch (_) {}
+      _pinchStartDist = 0;
     }
   };
   dexViewerCanvasWrapEl.addEventListener('pointerup', endDrag);
@@ -3139,7 +3179,9 @@ function spawnViewerHeartEffect() {
     heart.style.transform = 'translateY(-60px) scale(1.4)';
   });
 
-  setTimeout(() => { heart.remove(); }, 800);
+  // 縦持ち・タブ非表示中は消去待ちを消費しない(演出長800msは不変)
+  if (typeof (window as any).scheduleHeldTimeout === 'function') (window as any).scheduleHeldTimeout(() => { heart.remove(); }, 800);
+  else setTimeout(() => { heart.remove(); }, 800);
 }
 
 function openDex3DViewer(config: Dex3DViewerConfig) {
@@ -3217,7 +3259,10 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   const animate = () => {
     _viewerAnimId = requestAnimationFrame(animate);
     const now = performance.now() * 0.001;
-    const frameDt = Math.min(0.1, Math.max(0, now - lastAnimateNow));
+    // 縦持ち中は仮想時計を止める(アクション・呼吸・自動回転が裏で進まない)
+    const frameDt = (window as any).isPortraitOrientationBlocked?.()
+      ? 0
+      : Math.min(0.1, Math.max(0, now - lastAnimateNow));
     lastAnimateNow = now;
     _viewerVirtualSec += frameDt;
 
@@ -3375,6 +3420,9 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 }
 
 function closeDex3DViewer() {
+  _viewerPointers.clear();
+  _isDragging = false;
+  _pinchStartDist = 0;
   if (_viewerAnimId) {
     cancelAnimationFrame(_viewerAnimId);
     _viewerAnimId = null;

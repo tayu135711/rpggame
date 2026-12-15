@@ -667,7 +667,15 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
     const cakeBasket = ev("vtTargets.find(t => t.label === 'いちごを あつめる')");
     check('ケーキむらにいちごの材料かごが出る', !!cakeBasket);
     cakeBasket.onUse();
-    check('材料を拾うと進行が記録され、かごが消える', ev("openedChestIds.has('harvest-festival:pickup:1')") && ev("stageDecorations.find(o => o.name === 'harvest-festival-basket-1').visible === false"));
+    // かごは二値消失せず持ち上げ+縮小の包絡で消える(取得記録・対象除去は即時)
+    check('材料を拾うと進行が記録され、かごが消失包絡に入る',
+      ev("openedChestIds.has('harvest-festival:pickup:1')")
+      && ev('vtBasketExits.length') === 1
+      && !ev("vtTargets.some(t => t.label === 'いちごを あつめる')"));
+    ev('vtBasketExits[0].t = 1; vtTickBasketExits();');
+    check('包絡が終わるとかごが消える',
+      ev("stageDecorations.find(o => o.name === 'harvest-festival-basket-1').visible === false")
+      && ev('vtBasketExits.length') === 0);
     ev('setupStage5();');
     const spiritBasket = ev("vtTargets.find(t => t.label === '精霊のしずくを あつめる')");
     check('精霊のさとの村に2つ目の材料かごが出る', !!spiritBasket);

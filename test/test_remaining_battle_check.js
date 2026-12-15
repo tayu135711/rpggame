@@ -38,7 +38,7 @@ check('必殺ねむりは一部成功で全員と言わない', bc.includes('sle
 // 数値表示
 check('協力しもべダメージ表示は実量', (coop.match(/amount: dealt/g) || []).length >= 3);
 check('協力満タンで0回復と出さない', coop.includes('みかたの HPは まんたんだった'));
-check('協力cleanse/MPは効いたときだけログ', coop.includes('coopCleansedAny') && coop.includes('coopMpAny'));
+check('協力cleanse/MPは効いたときだけログ', coop.includes('coopCleansedAny') && coop.includes('mpRestoreTargets.length'));
 check('アリーナ先攻表示は乱数なし基準', hub.includes('乱数なしの基準値で決める'));
 check('アリーナ先攻は実戦編成で判定', hub.includes('myFirstMoveFighters'));
 check('全体とくぎ数字は対象位置・名前付き', bc.includes("skill.aoe ? target.type.name : ''"));

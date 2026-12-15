@@ -529,8 +529,27 @@ function spawnSlashArcFX(targetMesh: BattleObject3DLike, element: string = 'ligh
 }
 (window as any).spawnSlashArcFX = spawnSlashArcFX;
 
+/** 2026/12/16 修正(モーション点検loop15): 回復リングの寸法をモデル実寸から
+ * 決める。輪はモデルの子なので、ワールド外径を一定にするには
+ * battleModelWorldMetrics の baseScale で割ってローカル倍率にする。
+ * 標準体格(高さ約0.95)では従来の外径0.38前後にほぼ一致する。 */
+function whiteHealRingLayout(mesh: BattleObject3DLike): { outerWorld: number; localScale: number; localY: number; height: number; frontRadius: number; baseScale: number } {
+  const m = battleModelWorldMetrics(mesh);
+  const outerWorld = Math.min(1.8, Math.max(m.frontRadius + 0.08, m.height * 0.38));
+  return {
+    outerWorld,
+    localScale: outerWorld / 0.38 / m.baseScale,
+    localY: 0.04 / m.baseScale,
+    height: m.height,
+    frontRadius: m.frontRadius,
+    baseScale: m.baseScale,
+  };
+}
+(window as any).whiteHealRingLayout = whiteHealRingLayout;
+
 function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
   if (!targetMesh) return;
+  const healRingLayout = whiteHealRingLayout(targetMesh);
   const ring: BattleObject3DLike = new THREE.Mesh(
     new THREE.RingGeometry(0.28, 0.38, 32),
     new THREE.MeshBasicMaterial({
@@ -542,7 +561,8 @@ function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
     })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.04, 0);
+  ring.position.set(0, healRingLayout.localY, 0);
+  ring.scale.setScalar(healRingLayout.localScale);
   targetMesh.add(ring);
 
   // 戦闘中は仮想時計で進める(実時間だと倍速・ヒットストップで粒子とずれる)。
@@ -565,7 +585,7 @@ function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
       return;
     }
     const eased = 1 - Math.pow(1 - t, 2);
-    ring.scale.setScalar(1 + eased * 1.9);
+    ring.scale.setScalar(healRingLayout.localScale * (1 + eased * 1.9));
     ring.material.opacity = 0.9 * (1 - t);
     requestAnimationFrame(animateWhiteHealRing);
   })();
@@ -974,6 +994,23 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
 
 /** ボスの必殺技の「ため」の光(2026/12/03 第14弾 di): 足元に属性色の光の輪が脈打つ。
  *  1050ms のためが終わったら消える。spawnSkillChargeEffect(集まる粒子)と一緒に使う。 */
+/** 2026/12/16 修正(モーション点検loop15): ボスため輪の寸法をモデル実寸から
+ * 決める。輪はシーン直下(ワールド座標)なので、battleModelWorldMetrics の
+ * 前面半径・高さから外径を決め、従来の外径0.60に対する倍率で出す。
+ * 味方サイズ(高さ約0.95)では従来寸法にほぼ一致する。 */
+function bossChargeGlowLayout(mesh: BattleObject3DLike): { outerWorld: number; groupScale: number; height: number; frontRadius: number; baseScale: number } {
+  const m = battleModelWorldMetrics(mesh);
+  const outerWorld = Math.min(2.6, Math.max(m.frontRadius + 0.25, m.height * 0.42));
+  return {
+    outerWorld,
+    groupScale: outerWorld / 0.60,
+    height: m.height,
+    frontRadius: m.frontRadius,
+    baseScale: m.baseScale,
+  };
+}
+(window as any).bossChargeGlowLayout = bossChargeGlowLayout;
+
 function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
@@ -1007,6 +1044,8 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   group.add(ring2);
   group.position.copy(mesh.position);
   group.position.y = 0.06;
+  const bossGlowLayout = bossChargeGlowLayout(mesh);
+  group.scale.setScalar(bossGlowLayout.groupScale);
   bScene.add(group);
   const start = battleNow();
   const duration = 1050;
@@ -1014,7 +1053,7 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   (function animateChargeGlow() {
     const t = Math.min(1, (battleNow() - start) / duration);
     const pulse = 1 + Math.sin(t * Math.PI * 6) * 0.12 + t * 0.35;
-    group.scale.setScalar(pulse);
+    group.scale.setScalar(bossGlowLayout.groupScale * pulse);
     ring.material.opacity = 0.85 * (1 - t * 0.6);
     ring2.material.opacity = 0.6 * (1 - t * 0.6);
     ring2.scale.setScalar(1 + Math.sin(t * Math.PI * 6 + 1) * 0.1);

@@ -1250,7 +1250,9 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
     const isDown = (e.defBuffMult ?? 1) > 1;
-    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns > 90 ? null : e.defBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: '🛡️' });
+    // 2026/12/16 修正(モーション点検loop15): 防御ダウンは防御アップと
+    // 同じ盾にせず下向きアイコンにする(頭上アイコンとそろえる)。
+    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns > 90 ? null : e.defBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: isDown ? '🔻' : '🛡️' });
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;

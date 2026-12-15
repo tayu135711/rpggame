@@ -382,7 +382,8 @@ check('大船の船体は通常より大きく作られる',
 // 2026/12/10 変更(敵船の表示名): 先頭敵の名前から海賊団風の船名へ。「でかい船・」は維持
 check('大船のラベルは「でかい船」と出る', /でかい船・\$\{name\}/.test(sailing) && sailing.includes('sailEnemyShipLabelText'));
 // ループ14: UI凍結中は敵船遷移を進めないためshipNow基準へ変更(意図した変更)
-check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, shipNow, bx, bz\)/.test(sailing));
+// ループ15: 釣り・海亀歩行中は気配セリフを出さないためholdPositionも渡す
+check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, shipNow, bx, bz, holdPosition\)/.test(sailing));
 check('気配のセリフは主人公のセリフ欄に出る',
   /sailing-hero-line/.test(sailing) && /SAIL_BIG_PRESENCE_LINE/.test(sailing)
   && /大気があれている。でかい船がいる/.test(sailing));

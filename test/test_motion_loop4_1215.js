@@ -78,7 +78,7 @@ check('フィールド素材敵は歩行クリップへ切り替え骨を上書�
 check('外見プレビューは切替で向きを戻し沈まず共通表示を進める',
   appearance.includes('st.startedAt = performance.now(); // 切替時')
   && appearance.includes('(0.5 + 0.5 * Math.sin(t * 2.4)) * 0.024')
-  && appearance.includes('updateCharacterPresentation(st.model, now)'));
+  && appearance.includes('updateCharacterPresentation(st.model, st.virtualMs)'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

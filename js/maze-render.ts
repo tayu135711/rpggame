@@ -642,6 +642,9 @@ const enemies: MazeEnemy[]   = []; // { mesh, type, hp, maxHp, alive, isBoss, wa
     const e = enemies[i]!;
     if ((e as any).chaseEvent || e.isBoss || (keepGuard && (e as any).isGuardBoss)) continue;
     if (e.mesh && typeof window !== 'undefined' && (window as any).scene) (window as any).scene.remove(e.mesh);
+    // 2026/12/16 修正(モーション点検ループ15・横展開): enemies から外す以上、
+    // 一括破棄にも掛からないためここで破棄する(監査用窓口でも資源を残さない)
+    if (e.mesh) disposeStageGeometry(e.mesh);
     enemies.splice(i, 1);
   }
 };

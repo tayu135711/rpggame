@@ -120,8 +120,12 @@ console.log('\n[6. ダメージ数字は一段小さく・頭上から離す]');
     && /\.damage-popup\.big \{\s*font-size: 40px;/.test(css)
     && /\.damage-popup\.weak \{\s*font-size: 38px;/.test(css)
     && /\.damage-popup\.crit \{\s*font-size: 46px;/.test(css));
-  check('頭上からの距離を広げた(味方1.35 / 敵1.55)',
-    /worldPos\.y \+= side === 'ally' \? 1\.35 : 1\.55;/.test(scene));
+  // 2026/12/16 追随(loop12・37621b05): 味方1.35/敵1.55の固定値では大きなボスで数字が
+  // 体の中に出るため、モデル実寸(battleModelWorldMetrics の height)+余白0.38 に変わった。
+  check('頭上位置はモデル実寸+余白0.38(固定1.35/1.55に戻っていない)',
+    /battleModelWorldMetrics\(anchor\)/.test(scene)
+    && /worldPos\.y \+= headHeight \+ 0\.38;/.test(scene)
+    && !/worldPos\.y \+= side === 'ally' \? 1\.35 : 1\.55;/.test(scene));
   check('とどめの保持表示(2.3秒)は不変', /\.damage-popup\.killing-blow \{\s*animation: damage-float-killing 2\.3s/.test(css));
 }
 

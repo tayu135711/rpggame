@@ -38,6 +38,8 @@ const FB_HEAL_LOCK = 0.7;            // 回復中の無防備時間(移動・攻
 const FB_STAGGER_TIME = 3.5;         // 弱点破壊で怯む時間
 const FB_STAGGER_HEAL_RATIO = 0.08;  // 怯みの間に小さく回復
 const FB_WEAKPOINT_REGEN = 14;       // 弱点が再生するまでの秒数
+const FB_WEAKPOINT_REGEN_ANIM = 0.45; // 再生直後に玉が育つ見た目の秒数(判定・HPは不変)
+const FB_WEAKPOINT_BREAK_ANIM = 0.35; // 壊れた直後に玉が消える見た目の秒数(判定・報酬は不変)
 const FB_TELEGRAPH_TIME = 1.15;      // 予告から発動まで(体力半分以下で短くなる)
 const FB_TELEGRAPH_TIME_LATE = 0.92;
 const FB_BOSS_IDLE_MIN = 1.6;        // 攻撃と攻撃の間
@@ -64,6 +66,8 @@ interface FieldBattleWeakpoint {
   maxHp: number;
   broken: boolean;
   regenAt: number;       // 再生時刻(戦闘内秒)
+  brokenAt: number;      // 壊れた時刻(消える包絡線用。未破壊は -9999)
+  regenStartedAt: number; // 再生した時刻(育つ包絡線用。開始直後は0)
   x: number; z: number;  // 現在位置(クジラの動きで毎ステップ更新)
   localX: number; localZ: number; // クジラ中心からの相対(進行方向基準)
 }
@@ -176,12 +180,12 @@ function createFieldBattleState(opts: {
     weakpoints: [
       {
         id: 'blowhole', label: '潮吹き口', weakElement: 'light',
-        hp: wpHp, maxHp: wpHp, broken: false, regenAt: 0,
+        hp: wpHp, maxHp: wpHp, broken: false, regenAt: 0, brokenAt: -9999, regenStartedAt: 0,
         x: 0, z: 0, localX: 0, localZ: 4.6, // 頭側(進行方向の前)
       },
       {
         id: 'tailbase', label: '尾びれの付け根', weakElement: 'nature',
-        hp: wpHp, maxHp: wpHp, broken: false, regenAt: 0,
+        hp: wpHp, maxHp: wpHp, broken: false, regenAt: 0, brokenAt: -9999, regenStartedAt: 0,
         x: 0, z: 0, localX: 0, localZ: -5.4, // 尾側(進行方向の後ろ)
       },
     ],
@@ -310,6 +314,7 @@ function fieldBattleDamageBoss(
     if (weakpoint.hp <= 0) {
       weakpoint.hp = 0;
       weakpoint.broken = true;
+      weakpoint.brokenAt = state.time;
       weakpoint.regenAt = state.time + FB_WEAKPOINT_REGEN;
       // 弱点を壊すと怯む。予告中なら攻撃も止まる(攻めるごほうび)
       b.mode = 'stagger';
@@ -325,6 +330,43 @@ function fieldBattleDamageBoss(
     state.phase = 'win';
     events.push({ type: 'win' });
   }
+}
+
+/**
+ * 弱点の玉の見た目の包絡線(2026/12/16 loop13)。scale は通常倍率への掛け算、
+ * opacity は 0..1。再生直後は 0 から少し行き過ぎて育ち、壊れた直後は
+ * 縮んで消える。HP・再生時刻・当たり判定・報酬は一切変えない。
+ */
+function fieldBattleWeakpointEnvelope(
+  wp: { broken: boolean; brokenAt?: number; regenStartedAt?: number },
+  time: number,
+): { scale: number; opacity: number } {
+  if (wp.broken) {
+    const elapsed = time - (typeof wp.brokenAt === 'number' ? wp.brokenAt : -9999);
+    if (elapsed >= FB_WEAKPOINT_BREAK_ANIM) return { scale: 0, opacity: 0 };
+    const p = Math.max(0, elapsed / FB_WEAKPOINT_BREAK_ANIM);
+    const shrink = 1 - p * p;
+    return { scale: shrink, opacity: 1 - p };
+  }
+  const elapsed = time - (typeof wp.regenStartedAt === 'number' ? wp.regenStartedAt : -9999);
+  if (elapsed >= FB_WEAKPOINT_REGEN_ANIM) return { scale: 1, opacity: 1 };
+  const p = Math.max(0, elapsed / FB_WEAKPOINT_REGEN_ANIM);
+  // easeOutCubic で育ち、終盤に少し行き過ぎてから収まる「育って戻る」形
+  const scale = (1 - Math.pow(1 - p, 3)) + 0.08 * Math.sin(p * Math.PI) * p;
+  return { scale: Math.max(0, scale), opacity: Math.min(1, p * 1.6) };
+}
+
+/**
+ * 潮吹きの見た目の包絡線(2026/12/16 loop13 横展開)。発動の瞬間に最大で
+ * 現れて 0.7秒後に突然消えていたため、伸び上がりと消え際を付ける。
+ * 当たり判定・ダメージ・表示時間(0.7秒)は不変。
+ */
+function fieldBattleSpoutEnvelope(elapsed: number, total: number = 0.7): { scale: number; opacity: number } {
+  if (elapsed < 0 || elapsed >= total) return { scale: 0, opacity: 0 };
+  const grow = Math.min(1, elapsed / 0.15);
+  const fade = Math.min(1, (total - elapsed) / 0.25);
+  const e = Math.min(grow, fade);
+  return { scale: 0.3 + 0.7 * e, opacity: e };
 }
 
 /** 攻撃が当たる弱点を探す(範囲内で一番近い、壊れていないもの) */
@@ -368,6 +410,7 @@ function stepFieldBattle(state: FieldBattleState, input: FieldBattleInput, dt: n
     if (wp.broken && state.time >= wp.regenAt) {
       wp.broken = false;
       wp.hp = wp.maxHp;
+      wp.regenStartedAt = state.time;
       events.push({ type: 'weakpointRegen', label: wp.label, weakpointId: wp.id, x: wp.x, z: wp.z });
     }
   }
@@ -647,7 +690,7 @@ function fbBuildScene(): void {
   for (const wp of (fbState as FieldBattleState).weakpoints) {
     const color = wp.weakElement === 'light' ? 0xffd94d : 0x7ddb6a;
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 12),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.85, roughness: 0.3 }));
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.85, roughness: 0.3, transparent: true }));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.09, 8, 28),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
     const holder = new THREE.Group();
@@ -923,6 +966,7 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
           (fbSpoutMesh as any).userData = (fbSpoutMesh as any).userData || {};
           (fbSpoutMesh as any).userData.spoutWorld = tg && tg.kind === 'spout' ? { x: tg.x, z: tg.z } : null;
           (fbSpoutMesh as any).userData.spoutHideAt = (fbState ? fbState.time : 0) + 0.7;
+          (fbSpoutMesh as any).userData.spoutStartedAt = fbState ? fbState.time : 0;
         }
         break;
       case 'weakpointBreak':
@@ -1042,7 +1086,16 @@ function fbSyncMeshes(now: number): void {
     if (fbSpoutMesh && fbSpoutMesh.visible) {
       const sud = (fbSpoutMesh as any).userData || {};
       if (typeof sud.spoutHideAt === 'number' && fbState.time >= sud.spoutHideAt) fbSpoutMesh.visible = false;
-      else if (sud.spoutWorld) {
+      else {
+        // 2026/12/16 修正(loop13 横展開): 伸び上がり・消え際の包絡線
+        const startedAt = typeof sud.spoutStartedAt === 'number' ? sud.spoutStartedAt : fbState.time;
+        const spoutEnv = fieldBattleSpoutEnvelope(fbState.time - startedAt, 0.7);
+        fbSpoutMesh.scale.set(spoutEnv.scale, Math.max(0.05, spoutEnv.scale), spoutEnv.scale);
+        fbSpoutMesh.traverse((o: any) => {
+          if (o && o.material && typeof o.material.opacity === 'number') o.material.opacity = 0.9 * spoutEnv.opacity;
+        });
+      }
+      if (fbSpoutMesh.visible && sud.spoutWorld) {
         const sdx = sud.spoutWorld.x - fbWhaleMesh.position.x;
         const sdz = sud.spoutWorld.z - fbWhaleMesh.position.z;
         const sh = fbWhaleMesh.rotation.y;
@@ -1057,14 +1110,23 @@ function fbSyncMeshes(now: number): void {
   for (const wp of fbState.weakpoints) {
     const holder = fbWeakpointMeshes[wp.id];
     if (!holder) continue;
-    holder.visible = !wp.broken;
+    // 2026/12/16 修正(loop13): 再生の瞬間に最大サイズで突然現れ、壊れた瞬間に
+    // 消えていた。再生直後は倍率・不透明度を0から育て、壊れた直後は
+    // 縮んで消える包絡線を掛ける(HP・再生時刻・当たり判定・報酬は不変)。
+    // 終了後は戦闘内時計が止まるため、包絡線の途中で凍らせず最終形にする
+    const env = fieldBattleWeakpointEnvelope(wp, fbState.phase === 'fight' ? fbState.time : 1e9);
+    holder.visible = env.opacity > 0 && env.scale > 0;
     const wOff = (fbWhaleMesh && (fbWhaleMesh.userData as any)._fbOffset) || { x: 0, y: 0, z: 0 };
     holder.position.set(wp.x + wOff.x, 2.7 + wOff.y + Math.sin(now * 0.005) * 0.18, wp.z + wOff.z); // 突進・怯みで玉だけ体から離れない
-    const scale = 0.55 + 0.45 * (wp.hp / wp.maxHp);
-    holder.scale.setScalar(scale);
+    const scale = (0.55 + 0.45 * (wp.hp / wp.maxHp)) * env.scale;
+    holder.scale.setScalar(Math.max(0.0001, scale));
+    if (holder.userData.orb && holder.userData.orb.material) {
+      holder.userData.orb.material.opacity = env.opacity;
+    }
     if (holder.userData.ring) {
       holder.userData.ring.rotation.x = now * 0.002;
       holder.userData.ring.rotation.y = now * 0.0016;
+      if (holder.userData.ring.material) holder.userData.ring.material.opacity = 0.85 * env.opacity;
     }
   }
   fbSyncTelegraphMesh();

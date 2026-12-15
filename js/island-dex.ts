@@ -666,6 +666,7 @@ interface BoxFridgeActor {
   walkRadiusZ: number;
   bounceAmp: number;
   selectedRing: any;
+  ringOpacity: number; // 選択リングの現在不透明度(dt補間で二値切替の跳びを防ぐ)
 }
 
 let boxFridgeRenderer: any = null;
@@ -711,6 +712,8 @@ function buildBoxFridgeFighterModel(fighter: Fighter): any {
 }
 
 function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
+  // リサイズ再構築で選択リングのフェード途中の値が目標へ跳ばないよう控える
+  const prevRingOpacity = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.ringOpacity]));
   disposeBoxFridgeScene();
   if (typeof THREE === 'undefined' || !canvas) return;
 
@@ -836,7 +839,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
 
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(targetH * 0.38, targetH * 0.52, 28),
-        new THREE.MeshBasicMaterial({ color: 0xffc933, transparent: true, opacity: fighter === denpaSelectedFighter ? 0.95 : 0, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xffc933, transparent: true, opacity: prevRingOpacity.get(fighter) ?? (fighter === denpaSelectedFighter ? 0.95 : 0), side: THREE.DoubleSide })
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(baseX, feetY + 0.03, baseZ);
@@ -860,6 +863,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
           Math.max(0.015, displaySize.z * 0.18)),
         bounceAmp: Math.max(0.01, displaySize.y * 0.055),
         selectedRing: ring,
+        ringOpacity: prevRingOpacity.get(fighter) ?? (fighter === denpaSelectedFighter ? 0.95 : 0),
       });
     });
 
@@ -942,7 +946,12 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
           if (aud.legR) aud.legR.rotation.x = aud.boxFridgeLimbBase.legR + swing;
         }
         const selected = actor.fighter === denpaSelectedFighter;
-        actor.selectedRing.material.opacity = selected ? 0.95 : 0;
+        // 選択が変わった瞬間に0⇔0.95で跳ばないよう、現在値を目標へdt補間する
+        // (選択判定・表示人数は不変。約0.15秒でほぼ到達)
+        const ringTarget = selected ? 0.95 : 0;
+        actor.ringOpacity += (ringTarget - actor.ringOpacity) * (1 - Math.exp(-18 * Math.max(0, fridgeDt)));
+        if (Math.abs(ringTarget - actor.ringOpacity) < 0.001) actor.ringOpacity = ringTarget;
+        actor.selectedRing.material.opacity = actor.ringOpacity;
         actor.selectedRing.position.x = actor.model.position.x;
         actor.selectedRing.position.z = actor.model.position.z;
       });
@@ -2826,6 +2835,7 @@ let _viewerAnimId: number | null = null;
 let _viewerAutoRotate = true;
 let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
 let _viewerActionStartTime = 0;
+let _viewerEyeCloseT = 0; // 目の開閉量(0=開 1=閉)。二値切替で跳ばないよう現在値を持つ
 let _viewerHeadBaseZ = 0;
 let _viewerBaseRadius = 3.0;
 let _viewerMaxDim = 1.4; // 攻撃・喜びの振幅を表示寸法に比例させる基準
@@ -3026,12 +3036,33 @@ function updateViewerCamera() {
   _viewerCamera.lookAt(_targetCenter.x, _targetCenter.y, _targetCenter.z);
 }
 
+/** ビューアの目を開閉量で連続表示する(島の食事・料理と同じ方式)。
+ * 開いた目は縦に潰れながら閉じ目が育つ。基準倍率は初回に控える。 */
+function applyViewerEyeClose(closeT: number): void {
+  const ud = _viewerModel && _viewerModel.userData;
+  if (!ud || !ud.openEyes || !ud.blinkEyes) return;
+  if (!Array.isArray(ud._viewerEyeBaseScales)) {
+    ud._viewerEyeBaseScales = [];
+    [ud.openEyes, ud.blinkEyes].forEach((group: any) => {
+      (group.children || []).forEach((child: any) => {
+        if (child && child.scale) ud._viewerEyeBaseScales.push({ obj: child, sy: child.scale.y, open: group === ud.openEyes });
+      });
+    });
+  }
+  const c = Math.max(0, Math.min(1, closeT));
+  ud._viewerEyeBaseScales.forEach(({ obj, sy, open }: any) => {
+    obj.scale.y = sy * (c <= 0 ? 1 : open ? Math.max(0.05, 1 - c * 0.95) : 0.1 + c * 0.9);
+  });
+  ud.openEyes.visible = c < 0.98;
+  ud.blinkEyes.visible = c > 0;
+}
+
 function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
   // まばたき・首かしげの途中で切り替えても、閉じ目と頭の傾きが残らないように戻す
   const prevUd = _viewerModel && _viewerModel.userData;
   if (prevUd) {
-    if (prevUd.openEyes && prevUd.blinkEyes) { prevUd.openEyes.visible = true; prevUd.blinkEyes.visible = false; }
-    else if (typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
+    // 開閉グループ持ちは更新側で現在値から連続で戻す(ここで二値リセットしない)
+    if (!(prevUd.openEyes && prevUd.blinkEyes) && typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
     // 桜餅は顔食い込み補正の入口経由で戻す(頭グループを直接書くと補正がずれる)
     if (typeof prevUd.setSakuramochiHeadTilt === 'function') prevUd.setSakuramochiHeadTilt(0, 0);
     else if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
@@ -3124,6 +3155,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   }
 
   // モデル構築
+  _viewerEyeCloseT = 0;
   _viewerModel = config.buildFn({ ally: true });
   // 2026/12/03 追加(dg): 図鑑でも戦闘・フィールドと同じ手足の方針を適用する。
   // 付けないと戦闘と図鑑で見た目が違う(たい焼き忍者に腕・足が無いなど)。
@@ -3200,6 +3232,8 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     // モーション処理
     if (_viewerModelWrapper) {
       const elapsed = now - _viewerActionStartTime;
+      const smooth01 = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+      let desiredEyeClose = 0;
 
       if (_viewerAction === 'idle') {
         // 自然な呼吸バウンス。絶対時刻の位相だと切替瞬間に伸縮が跳ぶため、
@@ -3209,14 +3243,8 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         _viewerModelWrapper.position.set(0, 0, 0);
         _viewerModelWrapper.rotation.set(0, 0, 0);
 
-        // 表情 (あれば戻す)
-        if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
-          const isBlink = Math.sin(elapsed * 2) > 0.94;
-          _viewerModel.userData.openEyes.visible = !isBlink;
-          _viewerModel.userData.blinkEyes.visible = isBlink;
-        } else if (typeof _viewerModel.userData.setBlink === 'function') {
-          _viewerModel.userData.setBlink(Math.sin(elapsed * 2) > 0.94);
-        }
+        // まばたきは開閉量の包絡にする(二値切替だと目が跳ぶ)
+        desiredEyeClose = smooth01((Math.sin(elapsed * 2) - 0.88) / 0.12);
       } else if (_viewerAction === 'attack') {
         // 前方突進 ＆ アタック
         if (elapsed < 0.6) {
@@ -3241,12 +3269,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           _viewerModelWrapper.position.set(0, jumpT * _viewerMaxDim * 0.32, 0); // 表示寸法比例(標準1.4で従来の0.45)
           _viewerModelWrapper.rotation.set(0, (elapsed / 0.9) * Math.PI * 2, 0); // 終了時にちょうど1回転で向き跳ねをなくす
           _viewerModelWrapper.scale.set(1 - jumpT * 0.08, 1 + jumpT * 0.15, 1 - jumpT * 0.08);
-          if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
-            _viewerModel.userData.openEyes.visible = false;
-            _viewerModel.userData.blinkEyes.visible = true;
-          } else if (typeof _viewerModel.userData.setBlink === 'function') {
-            _viewerModel.userData.setBlink(true);
-          }
+          desiredEyeClose = smooth01(elapsed / 0.14) * (1 - smooth01((elapsed - 0.76) / 0.14));
         } else {
           setViewerAction('idle');
           _viewerModelWrapper.position.set(0, 0, 0);
@@ -3261,12 +3284,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         _viewerModelWrapper.rotation.set(0, 0, 0);
         _viewerModelWrapper.scale.set(1, 1, 1);
         if (elapsed < 0.7) {
-          if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
-            _viewerModel.userData.openEyes.visible = false;
-            _viewerModel.userData.blinkEyes.visible = true;
-          } else if (typeof _viewerModel.userData.setBlink === 'function') {
-            _viewerModel.userData.setBlink(true);
-          }
+          desiredEyeClose = smooth01(elapsed / 0.12) * (1 - smooth01((elapsed - 0.58) / 0.12));
           // 周期をアクション長0.7秒に合わせ、終了時に首が跳ね戻らないようにする
           const dexTilt = Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2;
           if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') {
@@ -3284,6 +3302,14 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           _viewerModelWrapper.rotation.set(0, 0, 0);
           _viewerModelWrapper.scale.set(1, 1, 1);
         }
+      }
+      // 目の開閉は現在値から目標へ最大0.12秒で寄せる(割り込み切替でも跳ばない)。
+      // setBlinkしか無いモデルは従来どおり二値で渡す。
+      {
+        const step = Math.max(0, frameDt) / 0.12;
+        _viewerEyeCloseT += Math.max(-step, Math.min(step, desiredEyeClose - _viewerEyeCloseT));
+        if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) applyViewerEyeClose(_viewerEyeCloseT);
+        else if (typeof _viewerModel.userData.setBlink === 'function') _viewerModel.userData.setBlink(desiredEyeClose > 0.5);
       }
       // 割り込み切替の開始姿勢からのずれを0.18秒で吸収する(即時リセットの跳び防止)。
       // 控えた姿勢そのものを足すと、新アクションの姿勢と二重加算になるため、

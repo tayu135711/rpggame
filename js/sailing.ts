@@ -788,6 +788,17 @@ function sailSalvageRender(dt: number = 0): void {
 
 function sailSalvageLoop(ts: number): void {
   if (!sailSalvageOpen || !sailSalvageState) return;
+  // 2026/12/16 修正(モーション点検ループ13): 縦持ち中は独自 rAF の進行を
+  // 保留する(メインループが止まってもサルベージだけ進んでいた)。
+  // 水しぶきの期限も止まっていた分だけ繰り延べる。待ち・数値は不変。
+  if ((window as any).portraitOrientationBlocked) {
+    if (sailSalvageLastTs && sailSalvageSplashUntil > performance.now()) {
+      sailSalvageSplashUntil += Math.max(0, ts - sailSalvageLastTs);
+    }
+    sailSalvageLastTs = ts;
+    sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
+    return;
+  }
   const dt = Math.min(0.05, sailSalvageLastTs ? (ts - sailSalvageLastTs) / 1000 : 0);
   sailSalvageLastTs = ts;
   const event = sailSalvageStep(sailSalvageState, dt, sailSalvageHolding, Math.random);
@@ -797,10 +808,16 @@ function sailSalvageLoop(ts: number): void {
     const st = sailSalvageState;
     const bonus = sailSalvagePerfectBonusRaw(st.def, st.fails);
     sailSalvageSfx('fanfare');
-    setTimeout(() => {
+    // 成功後の閉じ処理も縦持ち中は保留する(450msの待ちはそのまま)
+    const closeAfterSuccess = () => {
+      if ((window as any).portraitOrientationBlocked) {
+        setTimeout(closeAfterSuccess, 300);
+        return;
+      }
       sailSalvageClose(true);
       sailCollectTreasure(st.def.id, bonus);
-    }, 450);
+    };
+    setTimeout(closeAfterSuccess, 450);
     return;
   }
   if (sailSalvageState.status === 'failed') {
@@ -7284,17 +7301,40 @@ function sailStartSeaFishing(): void {
   const tiers = (window as any).FISHING_ROD_TIERS || [];
   const rod = tiers[sailFishingRodTier()] || { waitMin: 1200, waitMax: 3000 };
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
-  seaFishBiteTimer = window.setTimeout(() => {
-    seaFishBiteTimer = null;
-    sailTriggerSeaFishingBite(attempt);
-  }, waitMs);
+  scheduleSeaFishingBite(attempt, waitMs);
+}
+
+/**
+ * アタリまでの待ちを刻む。2026/12/16 修正(モーション点検ループ13):
+ * 縦持ち中は待ち時間を消費しない(残り時間を保持して保留する)。
+ * 待ち時間そのもの(waitMin〜waitMaxの抽選)は従来どおり。
+ */
+function scheduleSeaFishingBite(attempt: number, waitMs: number): void {
+  let remainingMs = waitMs;
+  let lastAt = performance.now();
+  const tick = () => {
+    if (attempt !== seaFishAttempt || seaFishState !== 'waiting') {
+      seaFishBiteTimer = null;
+      return;
+    }
+    const nowAt = performance.now();
+    if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;
+    lastAt = nowAt;
+    if (remainingMs <= 0) {
+      seaFishBiteTimer = null;
+      sailTriggerSeaFishingBite(attempt);
+      return;
+    }
+    seaFishBiteTimer = window.setTimeout(tick, Math.min(remainingMs, 100));
+  };
+  seaFishBiteTimer = window.setTimeout(tick, Math.min(remainingMs, 100));
 }
 
 /** アタリ。安全なタイミング (航行中で、他に何も開いていない) でだけリングを出す */
 function sailTriggerSeaFishingBite(attempt: number): void {
   if (attempt !== seaFishAttempt || seaFishState !== 'waiting') return;
   if (!sailingActive) { sailCancelSeaFishing(); return; }
-  if (sailInputBlocked() || sailTransitioning) {
+  if ((window as any).portraitOrientationBlocked || sailInputBlocked() || sailTransitioning) {
     seaFishBiteTimer = window.setTimeout(() => {
       seaFishBiteTimer = null;
       sailTriggerSeaFishingBite(attempt);
@@ -9468,6 +9508,13 @@ function sailRevealStopRender(): void {
 function sailRevealFrame(ts: number): void {
   sailRevealRaf = null;
   if (!sailRevealRenderer || !sailRevealScene || !sailRevealCamera || !sailRevealGroup) return;
+  // 2026/12/16 修正(モーション点検ループ13・横展開): 縦持ち中は解放演出の
+  // 回転を保留する(独自 rAF だけ進んでいた)。
+  if ((window as any).portraitOrientationBlocked) {
+    sailRevealLastTs = ts;
+    sailRevealRaf = requestAnimationFrame(sailRevealFrame);
+    return;
+  }
   const dt = sailRevealLastTs ? Math.min(0.05, (ts - sailRevealLastTs) / 1000) : 0.016;
   sailRevealLastTs = ts;
   sailRevealAngle += dt * 0.22;
@@ -9565,7 +9612,21 @@ function sailShowStageUnlockReveal(stageNo: number): void {
   const rendered = port ? sailRevealStartRender(port) : false;
   if (canvas) canvas.style.display = rendered ? 'block' : 'none';
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
-  sailRevealTimer = window.setTimeout(() => sailCloseStageUnlockReveal(), SAIL_REVEAL_AUTO_CLOSE_MS);
+  // 自動で閉じるまでの時間も縦持ち中は消費しない(残り時間を保持する)
+  let revealRemainingMs = SAIL_REVEAL_AUTO_CLOSE_MS;
+  let revealLastAt = performance.now();
+  const revealTick = () => {
+    const nowAt = performance.now();
+    if (!(window as any).portraitOrientationBlocked) revealRemainingMs -= nowAt - revealLastAt;
+    revealLastAt = nowAt;
+    if (revealRemainingMs <= 0) {
+      sailRevealTimer = null;
+      sailCloseStageUnlockReveal();
+      return;
+    }
+    sailRevealTimer = window.setTimeout(revealTick, Math.min(revealRemainingMs, 200));
+  };
+  sailRevealTimer = window.setTimeout(revealTick, Math.min(revealRemainingMs, 200));
 }
 
 function sailCloseStageUnlockReveal(): void {
@@ -10154,10 +10215,16 @@ function openSeaChart(): void {
     sailChartAnimAreas = newlyRevealed;
     sailChartAnimT = 0;
     sailDrawSeaChart();
-    const startedAt = performance.now();
+    // 2026/12/16 修正(モーション点検ループ13・横展開): めくる演出の
+    // 経過は縦持ち中は進めない(実時間基準だと裏で終わっていた)。
+    let chartElapsedMs = 0;
+    let chartLastAt = performance.now();
     const step = () => {
       if (!sailChartOpen) return;
-      const t = Math.min(1, (performance.now() - startedAt) / 800);
+      const nowAt = performance.now();
+      if (!(window as any).portraitOrientationBlocked) chartElapsedMs += nowAt - chartLastAt;
+      chartLastAt = nowAt;
+      const t = Math.min(1, chartElapsedMs / 800);
       sailChartAnimT = 1 - (1 - t) * (1 - t);
       sailDrawSeaChart();
       if (t < 1) {

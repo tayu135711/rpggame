@@ -1688,6 +1688,11 @@ function animate() {
   if (portraitOrientationBlocked) {
     // 縦持ち中はゲーム更新を止める。clock の差分はここで消費済みなので、
     // 横に戻した瞬間に大きな dt が入って場面が跳ぶことはない。
+    // 2026/12/16 修正(モーション点検ループ13): 縦持ち中の経過も会話・
+    // メニュー停止と同じ繰り延べへ積む。積まないとフィールド敵の実時間
+    // タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予)だけが
+    // 縦持ち中に消費され、横に戻した瞬間に期限切れになっていた。
+    fieldUiBlockedMs += Math.max(0, dt) * 1000;
     clearStuckInputKeys();
     settleInteractKeyLatch();
     return;
@@ -1708,6 +1713,8 @@ function animate() {
     // タイトル画面表示中は入力を受け付けず、島マップと歩く主人公を背景として映す
     if (typeof (window as any).updateTitleIslandPreview === 'function') (window as any).updateTitleIslandPreview(dt);
     if (typeof window.updateIslandAtmosphere === 'function') window.updateIslandAtmosphere(dt);
+    // 2026/12/16 追加(モーション点検ループ13): ウィルオウィスプ家具を漂わせる
+    if (typeof (window as any).updateIslandWillOWispDecorations === 'function') (window as any).updateIslandWillOWispDecorations(dt);
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     window.islandComposer?.render();
     // 2026/12/05 追加: タイトル画面にはインタラクトの消費側がいないため、ここで
@@ -1791,6 +1798,7 @@ function animate() {
     // 島マップ
     if (typeof window.updateIslandPlayer === 'function') window.updateIslandPlayer(dt);
     if (typeof window.updateIslandAtmosphere === 'function') window.updateIslandAtmosphere(dt);
+    if (typeof (window as any).updateIslandWillOWispDecorations === 'function') (window as any).updateIslandWillOWispDecorations(dt);
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     window.islandComposer?.render();
 
@@ -1818,7 +1826,9 @@ function animate() {
     // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)のconfirmDialogOpenに統合された
     // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
     // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
-    if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
+    // 2026/12/16 追加(モーション点検ループ13): 記憶の扉板の沈下も会話中に進める
+    if (typeof (window as any).updateStage13MemoryDoorPanelAnim === 'function') (window as any).updateStage13MemoryDoorPanelAnim(dt);
     // 2026/12/16 修正(モーション点検ループ11): 市場103の屋台モーダルは
     // 共通オーバーレイ検出に載せてフィールド時間を止める。ただし屋台
     // ラッシュの制限時間はモーダル中も進める設計なので、ラッシュ時計
@@ -1842,7 +1852,7 @@ function animate() {
     // 会話・メニュー・戦闘の間は止まり、復帰時に位相が跳ばない。
     if (typeof (window as any).advanceFieldEnvTime === 'function') (window as any).advanceFieldEnvTime(dt);
     if (typeof regenStamina === 'function') regenStamina();
-    if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
     if (typeof window.updateLateStageEventMechanic === 'function') window.updateLateStageEventMechanic(dt);
     if (typeof (window as any).updateStage4RopeBridge === 'function') (window as any).updateStage4RopeBridge(dt);
     if (typeof window.updateStage9CrestPuzzle === 'function') window.updateStage9CrestPuzzle();
@@ -2113,7 +2123,7 @@ function animate() {
     if (typeof updateStageInteractables === 'function') updateStageInteractables(dt);
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁のヒント・Z破壊・クイズ）
     if (typeof updateHiddenRooms === 'function') updateHiddenRooms(dt);
-    if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
+    if (typeof updateSwitchButtons === 'function') updateSwitchButtons(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 2): 栄養の扉・ひび割れの隠し・
     // 落とし穴の隠し・ゼリーの床の毎フレーム判定
     if (typeof (window as any).updateNutritionDoors === 'function') (window as any).updateNutritionDoors();

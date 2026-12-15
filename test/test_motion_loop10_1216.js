@@ -26,7 +26,7 @@ const markerFiles = ['js/maze-generate.ts', 'js/island-scene.ts', 'js/battle-eff
 check('競合マーカーが残っていない',
   markerFiles.every((f) => !/^(<<<<<<< |>>>>>>> |=======$)/m.test(read(f))));
 check('階段・橋・ステージ15足場の高さは最大値で統合',
-  maze.includes('return Math.max(stairH, bridgeH, platformY, returnGateH, beltH);') // ループ12: 無限の島帰還門とステージ6ベルト上面も統合
+  maze.includes('return Math.max(stairH, bridgeH, platformY, returnGateH, beltH, belt102H, jellyH);') // ループ12: 無限の島帰還門とステージ6ベルト上面、ループ13: 102ベルトとゼリー/氷床上面も統合
   && maze.includes('stage15PlatformHeightAt')
   && maze.includes('bridgeHeightAt(x, z)'));
 check('跳ね・飛行・落下中は階段補正しない除外が残る',
@@ -50,9 +50,10 @@ check('飾り付け影は経過時間250ms管理',
   deco.includes('DECO_SHADOW_SAFETY_INTERVAL_MS = 250'));
 check('登場演出は両端速度0のeaseと距離駆動歩行',
   entrance.includes('travelledDistance') && entrance.includes('walkAmp(t)'));
-check('料理の目開閉は境界で排他表示',
-  stage.includes('const eyesClosed = elapsed >= 180 && elapsed < 840;')
-  && stage.includes('userData.openEyes.visible = !eyesClosed;'));
+// ループ13: 料理の目は二値排他表示から、食事側と同じ連続開閉(180ms/840ms境界)へ変更
+check('料理の目開閉は180ms/840ms境界で連続開閉',
+  stage.includes('const eyeCloseT = smooth((elapsed - 180) / 140) * (1 - smooth((elapsed - 840) / 140));')
+  && stage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes)'));
 
 // 戦闘
 check('仮想時計停止中は粒子ステップ0',

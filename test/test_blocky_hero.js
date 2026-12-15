@@ -84,7 +84,9 @@ assert.strictEqual(hero.userData.blockyCurrent.getClip().name, 'idle', '無い�
 
 // 歩く/止まるで動きが切り替わる(models-trainer.ts の updateWalkAnimation を取り出して試す)
 const trainerText = read('js/models-trainer.ts');
-const walkStart = trainerText.indexOf('function updateWalkAnimation');
+// 2026/12/16 追随(ループ13): 息切れ位相がdt積算化され updateWalkAnimation が
+// updateExhaustionPhase を使うようになったため、補助関数から取り出す。
+const walkStart = trainerText.indexOf('function updateExhaustionPhase');
 const walkEnd = trainerText.indexOf('/** 宝箱操作用');
 assert(walkStart >= 0 && walkEnd > walkStart, 'updateWalkAnimation が見つかる');
 const walkOut = transformSync('walk.ts', trainerText.slice(walkStart, walkEnd));

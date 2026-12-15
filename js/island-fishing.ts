@@ -1621,6 +1621,8 @@ let fishingBitePhase = 0;
 // 2026/12/15 修正(モーション点検): さざ波の位相は累積で持つ。
 // now/period 方式だと周期が変わる瞬間(待機→アタリ等)に位相が跳んでいた。
 let fishingRipplePhase = 0;
+// 波紋の不透明度振幅の現在値。アタリ開始/終了で0.45⇔0.75が跳ばないようdt補間する
+let fishingRippleAmp = 0.45;
 // ウキの状態遷移ブレンド: 遷移した瞬間の表示位置から新しい目標位置へ寄せる
 let fishingBobberStateKey = 'idle';
 let fishingBobberWasShown = false;
@@ -1652,13 +1654,16 @@ function updateFishingIdle(dt: number) {
   const active  = waiting || bite || !!cast || !!reel;
 
   // --- 水面のさざ波: 待機中はゆっくり、アタリ中は速く ---
-  const period = bite ? 500 : (active ? 1800 : 2600);
+  const period = bite ? 500 : (active ? 1800 : 2600); // 周期500/1800/2600msは不変
   fishingRipplePhase = (fishingRipplePhase + Math.max(0, dt) * 1000 / period) % 1;
+  const rippleAmpTarget = bite ? 0.75 : 0.45;
+  fishingRippleAmp += (rippleAmpTarget - fishingRippleAmp) * (1 - Math.exp(-10 * Math.max(0, dt)));
+  if (Math.abs(rippleAmpTarget - fishingRippleAmp) < 0.001) fishingRippleAmp = rippleAmpTarget;
   fishingSpotRipples.forEach((r: any, i: number) => {
     const ph = (fishingRipplePhase + i * 0.5) % 1;
     const sc = 0.6 + ph * 1.3;
     r.scale.set(sc, sc, sc);
-    r.material.opacity = (1 - ph) * (bite ? 0.75 : 0.45);
+    r.material.opacity = (1 - ph) * fishingRippleAmp;
   });
 
   fishingRod.visible = active;

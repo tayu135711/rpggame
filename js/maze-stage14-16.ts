@@ -803,7 +803,17 @@ function stage15PlatformHeightAt(x: number, z: number): number {
   for (const state of stage15RunStates) {
     const r = state.rect;
     if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
-    const top = state.platform ? state.platform.position.y + 0.06 : 0;
+    if (!state.platform) continue;
+    // 2026/12/16 修正(モーション点検ループ13): 湿っている間の傾き
+    // (rotation.z)を接地高さが無視し、上がった側で足が沈み、下がった
+    // 側で浮いていた。中心からの距離ぶんの傾きを上面高さへ足す。
+    // 浮沈速度・速度倍率は不変。縦向き(dir S)は回転で長手が z 方向に
+    // なるため、中心からの z 距離を符号反転して長手座標にする。
+    const tilt = state.platform.rotation.z || 0;
+    const along = state.dir === 'E'
+      ? x - state.platform.position.x
+      : -(z - state.platform.position.z);
+    const top = state.platform.position.y + 0.06 * Math.cos(tilt) + Math.sin(tilt) * along;
     if (top > best) best = top;
   }
   return best;
@@ -2954,7 +2964,7 @@ function updateLateStageEventMechanic(dt: number): void {
   if (lateStageMechanicNo === 102) updateWarehouse102Belts(dt);
   // 2026/12/06 追加(曜日イベント Phase 4): 市場103の屋台ラッシュと、
   // ステーション104のカプセル集めの時計を進める。
-  if (lateStageMechanicNo === 103) updateMarket103Rush(dt);
+  if (lateStageMechanicNo === 103) { updateMarket103Rush(dt); updateMarketStallVendorIdle(); }
   if (lateStageMechanicNo === 104) updateStation104Capsules(dt);
   updateLateStageInteractables(dt);
 }
@@ -2993,6 +3003,9 @@ interface LateStageInteractable {
   done?: boolean;
   mesh?: any;
   baseY?: number;
+  // 回収時の退場演出(0..1)。完了で除去+破棄する
+  exitT?: number;
+  exitBaseScale?: number;
 }
 let lateStageInteractables: LateStageInteractable[] = [];
 let lateStageInteractCooldownUntil = 0;
@@ -3015,7 +3028,25 @@ function updateLateStageInteractables(dt: number): void {
   const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
     ? (window as any).fieldEnvTimeSec() : 0;
   for (const it of lateStageInteractables) {
-    if (it.done || !it.mesh || typeof it.baseY !== 'number') continue;
+    if (!it.mesh || typeof it.baseY !== 'number') continue;
+    // 2026/12/16 修正(モーション点検ループ13・横展開): カプセル回収時の
+    // 二値消失+破棄漏れを、浮き上がって縮む短い退場+破棄に変える。
+    if (typeof it.exitT === 'number') {
+      it.exitT = Math.min(1, it.exitT + Math.max(0, dt || 0) / 0.4);
+      const baseScale = typeof it.exitBaseScale === 'number' ? it.exitBaseScale : 1;
+      const sc = baseScale * (1 - it.exitT * 0.9);
+      if (it.mesh.scale) it.mesh.scale.set(sc, sc, sc);
+      it.mesh.position.y = it.baseY + it.exitT * 0.7;
+      it.mesh.rotation.y += dt * 6;
+      if (it.exitT >= 1) {
+        if (it.mesh.parent) it.mesh.parent.remove(it.mesh);
+        if (typeof disposeStageGeometry === 'function') disposeStageGeometry(it.mesh);
+        stageDecorations = stageDecorations.filter((d: any) => d !== it.mesh);
+        it.mesh = null;
+      }
+      continue;
+    }
+    if (it.done) continue;
     it.mesh.position.y = it.baseY + Math.sin(envSec / 0.7 + it.x) * 0.15;
     it.mesh.rotation.y += dt * 0.7;
     const core = it.mesh.userData && it.mesh.userData.core;
@@ -3075,6 +3106,12 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   vendor.position.set(x, 0, z - 0.55);
   scene.add(vendor);
   stageDecorations.push(vendor);
+  // 2026/12/16 修正(モーション点検ループ13): 店主が完全静止していたため
+  // 参照を保持し、環境時計基準の上下動・呼吸を付ける(手足は付けない。
+  // 操作半径・当たり判定は不変)。
+  marketStallVendor = vendor;
+  marketStallVendorBaseY = vendor.position.y;
+  marketStallVendorBaseScale = vendor.scale ? vendor.scale.x : 1;
   // 2026/12/14 修正(最後の全点検): 屋台と店主を通り抜けられないようにする。
   // カウンター(幅1.5)は左右2つの円で、店主は小さな円で塞ぐ。操作半径1.9は
   // その外から届くため、屋台ラッシュ/買い物の開始は妨げない。
@@ -3274,8 +3311,13 @@ function collectStation104Capsule(cap: Station104Capsule): void {
   cap.taken = true;
   if (cap.interact) {
     cap.interact.done = true;
-    const mesh = cap.interact.mesh;
-    if (mesh && mesh.parent) mesh.parent.remove(mesh);
+    // 即時除去せず退場演出へ回す(updateLateStageInteractables が破棄まで行う)
+    cap.interact.exitT = 0;
+    cap.interact.exitBaseScale = cap.interact.mesh && cap.interact.mesh.scale
+      ? cap.interact.mesh.scale.x : 1;
+    if (typeof cap.interact.baseY !== 'number' && cap.interact.mesh) {
+      cap.interact.baseY = cap.interact.mesh.position.y;
+    }
   }
   run.collected++;
   coins += STATION104_CAPSULE_COINS;
@@ -3563,6 +3605,24 @@ function findWarehouse102BeltRuns(
   }
   return picked;
 }
+
+/** 102ベルトの上面高さ(帯0.08・両脇レール0.13)。共通接地へ統合する */
+const WAREHOUSE102_BELT_TOP_Y = 0.08;
+const WAREHOUSE102_BELT_RAIL_TOP_Y = 0.13;
+function warehouse102BeltHeightAt(x: number, z: number): number {
+  let best = 0;
+  for (const belt of warehouse102Belts) {
+    const relX = x - belt.cx;
+    const relZ = z - belt.cz;
+    const along = relX * belt.dx + relZ * belt.dz;
+    const across = -relX * belt.dz + relZ * belt.dx;
+    if (Math.abs(along) > belt.halfLen) continue;
+    if (Math.abs(across) <= 1.1) best = Math.max(best, WAREHOUSE102_BELT_TOP_Y);
+    else if (Math.abs(Math.abs(across) - 1.16) <= 0.09) best = Math.max(best, WAREHOUSE102_BELT_RAIL_TOP_Y);
+  }
+  return best;
+}
+if (typeof window !== 'undefined') (window as any).warehouse102BeltHeightAt = warehouse102BeltHeightAt;
 
 function buildWarehouse102BeltVisual(belt: Warehouse102Belt): void {
   const group = new THREE.Group();
@@ -4047,6 +4107,10 @@ function updateWarehouse102Belts(dt: number): void {
       positionWarehouse102Cargo(cargo);
       if (cargo.exitT >= 1) {
         if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+        // 2026/12/16 修正(モーション点検ループ13・横展開): 退場した荷物の
+        // 形状・素材を破棄する(除去だけでは漏れていた)。
+        if (cargo.mesh && typeof disposeStageGeometry === 'function') disposeStageGeometry(cargo.mesh);
+        if (cargo.mesh) stageDecorations = stageDecorations.filter((d: any) => d !== cargo.mesh);
         warehouse102CargoList.splice(i, 1);
       }
     } else if (cargo.appearT < 1) {
@@ -4359,6 +4423,27 @@ function freshMarket103Rush(): Market103Rush {
 }
 let market103Rush: Market103Rush = freshMarket103Rush();
 let marketStallInteract: LateStageInteractable | null = null;
+let marketStallVendor: any = null;
+let marketStallVendorBaseY = 0;
+let marketStallVendorBaseScale = 1;
+
+/** 屋台店主(マカロンの精)の待機上下動・呼吸。環境時計基準で位相が跳ばない */
+function updateMarketStallVendorIdle(): void {
+  const vendor = marketStallVendor;
+  if (!vendor) return;
+  const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() : 0;
+  const bob = Math.sin(envSec * 2.2);
+  vendor.position.y = marketStallVendorBaseY + bob * 0.06;
+  if (vendor.scale) {
+    const breathe = 1 + Math.sin(envSec * 2.2 + 0.6) * 0.03;
+    vendor.scale.set(
+      marketStallVendorBaseScale / Math.sqrt(breathe),
+      marketStallVendorBaseScale * breathe,
+      marketStallVendorBaseScale / Math.sqrt(breathe),
+    );
+  }
+}
 
 function clearMarket103Rush(): void {
   if (market103Rush.state === 'running') {
@@ -4369,6 +4454,7 @@ function clearMarket103Rush(): void {
   }
   market103Rush = freshMarket103Rush();
   marketStallInteract = null;
+  marketStallVendor = null;
 }
 
 function market103SetDialogueOpen(open: boolean): void {
@@ -5892,7 +5978,7 @@ interface Ship101Interactable {
 }
 let ship101Interactables: Ship101Interactable[] = [];
 
-interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean }
+interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number }
 let ship101Washups: Ship101Washup[] = [];
 
 /** 実り(野いちご・木の実)を堆肥の保存状態へ足す(event-stage.ts の報酬と同じ経路) */
@@ -5907,6 +5993,15 @@ function addShip101Fruit(berries: number, nuts: number): void {
     (window as any).recordStageRunItem('berries', '野いちご', berries, '🍓');
     (window as any).recordStageRunItem('harvest:nuts', '木の実', nuts, '🌰');
   }
+}
+
+/** 101の小物を除去して形状・素材まで破棄する(2026/12/16 ループ13) */
+function disposeShip101Object(mesh: any): void {
+  if (!mesh) return;
+  if (window.scene) window.scene.remove(mesh);
+  if (mesh.parent) mesh.parent.remove(mesh);
+  stageDecorations = stageDecorations.filter((d: any) => d !== mesh);
+  if (typeof disposeStageGeometry === 'function') disposeStageGeometry(mesh);
 }
 
 function ship101Toast(text: string): void {
@@ -6252,10 +6347,7 @@ function registerShip101Interactables(): void {
         removeRemovableWallSegment(ship101BarricadeHandle);
         ship101BarricadeHandle = null;
       }
-      ship101BarricadeMeshes.forEach((m) => {
-        if (window.scene) window.scene.remove(m);
-        stageDecorations = stageDecorations.filter((d: any) => d !== m);
-      });
+      ship101BarricadeMeshes.forEach((m) => disposeShip101Object(m));
       ship101BarricadeMeshes = [];
       ship101Toast('大砲が 火を吹いた！ 貨物室のバリケードが 吹き飛んだ！');
     },
@@ -6275,7 +6367,12 @@ function registerShip101Interactables(): void {
       ship101Sfx('hitBig');
       if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(900);
       target.ref.alive = false;
-      if (window.scene && target.ref.mesh) window.scene.remove(target.ref.mesh);
+      if (window.scene && target.ref.mesh) {
+        window.scene.remove(target.ref.mesh);
+        // 2026/12/16 修正(モーション点検ループ13・横展開): 大砲で倒した
+        // フィールド敵モデルの形状・素材を破棄する。
+        if (typeof window.disposeModel === 'function') window.disposeModel(target.ref.mesh);
+      }
       ship101Toast(`大砲が ${target.ref.type?.name || '海賊'} を 吹き飛ばした！`);
     },
   });
@@ -6354,9 +6451,8 @@ function openShip101CabinDoor(): void {
     removeRemovableWallSegment(ship101DoorHandle);
     ship101DoorHandle = null;
   }
-  if (ship101DoorMesh && window.scene) {
-    window.scene.remove(ship101DoorMesh);
-    stageDecorations = stageDecorations.filter((d: any) => d !== ship101DoorMesh);
+  if (ship101DoorMesh) {
+    disposeShip101Object(ship101DoorMesh);
     ship101DoorMesh = null;
   }
   ship101Sfx('warp');
@@ -6372,13 +6468,16 @@ function onShip101WaveFinished(): void {
     const x = -13 + Math.random() * 26;
     const z = 20 + Math.random() * 10;
     const mesh = buildShip101Barrel(x, z, 0.9);
-    ship101Washups.push({ mesh, x, z, taken: false });
+    // 2026/12/16 修正(モーション点検ループ13): 樽が二値出現していたため、
+    // 波に運ばれて浮き上がる形で連続化する(報酬・条件は不変)。
+    mesh.position.y = -0.85;
+    ship101Washups.push({ mesh, x, z, taken: false, appearT: 0 });
   }
   if (ship101Washups.length) ship101Toast('波が 樽を運んできた！ 近づくと 中身が手に入る');
 }
 
 /** 101の毎フレーム更新(updateLateStageEventMechanic から呼ばれる) */
-function updateShip101(_dt: number): void {
+function updateShip101(dt: number): void {
   if (!ship101Run.active || currentStageNo !== 101 || currentMapMode !== 'stage') return;
 
   // 敵の撃破を数える(戦闘で倒した・捕獲した・大砲で倒した、すべて alive=false で分かる)。
@@ -6404,13 +6503,19 @@ function updateShip101(_dt: number): void {
     ship101Toast('宝物庫だ！ 宝の山の前に、船長が立っている……');
   }
 
-  // 流れ着いた樽: 近づくと自動で拾う
+  // 流れ着いた樽: 浮き上がり演出を進め、近づくと自動で拾う
   for (const w of ship101Washups) {
     if (w.taken) continue;
+    if (w.appearT < 1) {
+      w.appearT = Math.min(1, w.appearT + Math.max(0, dt || 0) / 0.6);
+      const k = 1 - Math.pow(1 - w.appearT, 3);
+      w.mesh.position.y = -0.85 + k * 0.85;
+      w.mesh.rotation.z = Math.sin(w.appearT * Math.PI) * 0.18;
+      if (w.appearT >= 1) { w.mesh.position.y = 0; w.mesh.rotation.z = 0; }
+    }
     if (Math.hypot(px - w.x, pz - w.z) < 1.5) {
       w.taken = true;
-      if (window.scene) window.scene.remove(w.mesh);
-      stageDecorations = stageDecorations.filter((d: any) => d !== w.mesh);
+      disposeShip101Object(w.mesh);
       ship101Sfx('pickup');
       if (Math.random() < 0.6) {
         const berries = 1 + Math.floor(Math.random() * 2);
@@ -6851,7 +6956,13 @@ function setupLateStageFloor1(no: number) {
             ],
             onReveal: (secret: any) => {
               secret.resolved = true;
-              if (secret.mesh && scene) scene.remove(secret.mesh);
+              if (secret.mesh && scene) {
+                scene.remove(secret.mesh);
+                // 2026/12/16 修正(モーション点検ループ13・横展開): 掘り出した
+                // 山の形状・素材を破棄する。
+                if (typeof disposeStageGeometry === 'function') disposeStageGeometry(secret.mesh);
+                stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
+              }
               spawnChest(cx, cz, false, chestId);
               if (typeof window.showToast === 'function') window.showToast(t.secretMessage);
             },

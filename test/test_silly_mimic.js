@@ -173,7 +173,13 @@ class StubVector3 {
       enhanceCharacterModel: () => {},
       scene: { add: () => {} },
     },
-    THREE: { Group: StubGroup, Vector3: StubVector3 },
+    // 2026/12/16 追随(ループ12): 出現せり上がり beginEnemySpawnRise が土煙を
+    // 作るため、Mesh 等のスタブも用意する。
+    THREE: {
+      Group: StubGroup, Vector3: StubVector3,
+      Mesh: class { constructor() { this.position = { set: () => {} }; } },
+      SphereGeometry: class {}, MeshBasicMaterial: class {},
+    },
     Math, console,
     enemies,
     currentStageNo: 3,
@@ -187,7 +193,10 @@ class StubVector3 {
   // 2026/12/03 追加(dg): spawnSillyMimic は手足の方針を付ける関数(applyFieldLimbPolicy)に
   // 依存しているので、抜き出して実行するときは一緒に抜き出す。
   const applyFn = extractFunction(mazeSrc, 'function applyFieldLimbPolicy');
-  const spawn = runJsIn(ctx, applyFn + '\n' + fn + '\nconst SILLY_MIMIC_HP_RATIO = 0.4;\nconst SILLY_MIMIC_ATK_RATIO = 0.3;\nconst SILLY_MIMIC_COIN_MULT = 3;', 'maze-generate.ts', 'spawnSillyMimic');
+  // 2026/12/16 追随(ループ12): spawnSillyMimic が出現せり上がり
+  // beginEnemySpawnRise を呼ぶようになったため、一緒に抜き出す。
+  const riseFn = extractFunction(mazeSrc, 'function beginEnemySpawnRise');
+  const spawn = runJsIn(ctx, 'const ENEMY_SPAWN_RISE_SEC = 0.55;\nconst ENEMY_SPAWN_RISE_FROM = 0.35;\n' + riseFn + '\n' + applyFn + '\n' + fn + '\nconst SILLY_MIMIC_HP_RATIO = 0.4;\nconst SILLY_MIMIC_ATK_RATIO = 0.3;\nconst SILLY_MIMIC_COIN_MULT = 3;', 'maze-generate.ts', 'spawnSillyMimic');
   spawn(2, -3);
   const e = enemies[0];
   check('出現: 敵が1体だけ出る', enemies.length === 1);
@@ -228,6 +237,13 @@ console.log('--- 逃走タイマー ---');
       currentStageNo: 3,
       getSillyMimicEscapeCoins: () => 50,
       setTimeout: (cb, ms) => { timers.push({ cb, ms }); return timers.length; },
+      // 2026/12/16 追随(ループ13): 逃走タイマーは縦持ち保留付き
+      // schedulePortraitHeldTimeout 経由になった。縦持ちでない前提で
+      // そのまま setTimeout へ委ね、待ち時間(9000ms)を確認する。
+      schedulePortraitHeldTimeout: (cb, ms) => { timers.push({ cb, ms }); return { cancel: () => {} }; },
+      // 2026/12/16 追随(ループ13): 逃走時の消え方がフェード退場
+      // beginEnemyMeshFadeOut 経由になった(見た目のみ、判定は不変)。
+      beginEnemyMeshFadeOut: () => {},
     });
     const fn = extractFunction(mazeSrc, 'function scheduleSillyMimicEscape');
     const schedule = runJsIn(ctx, fn + '\nconst SILLY_MIMIC_ESCAPE_MS = 9000;', 'maze-generate.ts', 'scheduleSillyMimicEscape');

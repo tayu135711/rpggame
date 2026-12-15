@@ -2789,7 +2789,7 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   test('ボックス3D: 冷蔵庫内の仲間は棚ごとの経路を歩き、進行方向へ向きを変える', () => {
     assert(dex.includes('box-fridge-showcase') && dex.includes('box-fridge-canvas'), '冷蔵庫シーンを表示する');
     assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
-    assert(dex.includes('Math.atan2(dx, dz)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
+    assert(dex.includes('Math.atan2(velX, velZ)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });
   test('イベント第1章: 難破船はイベントタブから直接出発し、ボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
     // 2026/12/07 変更: 実りのオアシス削除に伴い、旧ハブ(船長の影→難破船出現)は廃止。

@@ -437,6 +437,11 @@ function vtOpenBoardNutritionQuiz(): void {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = ''; // 回廊の鳥居ドットは掲示板クイズでは出さない
+  // 2026/12/16 追加(要望): ヒントボタンは学びの回廊のクイズ用。掲示板クイズでは出さない
+  const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
+  const hintTextEl = document.getElementById('shrine-quiz-hint');
+  if (hintBtnEl) hintBtnEl.style.display = 'none';
+  if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = '栄養クイズ';
   qEl.innerHTML = `<span class="quiz-question-text">${escapeHtml(VILLAGE_NUTRITION_QUIZ_QUESTIONS[idx]!)}</span>`;
   resultEl.style.display = 'none';

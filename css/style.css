@@ -3252,6 +3252,32 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   gap: 8px;
   margin-bottom: 10px;
 }
+/* 2026/12/16 追加(要望): 学びの回廊クイズのヒントボタンとヒント表示。
+   PCとスマホ横持ちで押しやすい大きさにし、ヒントの文字は折り返してはみ出さない */
+#btn-shrine-quiz-hint {
+  display: block;
+  min-height: 44px;
+  padding: 10px 20px;
+  margin: 0 auto 10px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: normal;
+  word-break: break-word;
+}
+#shrine-quiz-hint {
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px dashed var(--ink);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
 #shrine-quiz-result {
   font-size: 13px;
   font-weight: 700;

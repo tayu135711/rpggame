@@ -2695,6 +2695,24 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       : (group.length > 1
           ? `やせいの ${enemy.type.name} たちが ${group.length}匹 あらわれた！`
           : `やせいの ${enemy.type.name} があらわれた！`);
+    // loop39: 消去はCSSアニメーション(3.2秒 forwards)任せで、reduced-motion
+    // で静止表示にすると居座る。表示時間(3.2秒・縦持ち/非表示保留)は
+    // 変えずにJSでも消す。あわせて、戦闘画面を開いたまま次の戦闘へ入る
+    // 経路ではアニメーションが終わった姿勢(透明)のまま文言だけ替わって
+    // いたため、開始のたびに明示的に再生し直す。世代で古い消去が
+    // 次の戦闘のタイトルを消さないようにする。
+    battleTitleEl.style.visibility = '';
+    battleTitleEl.style.animation = 'none';
+    void battleTitleEl.offsetWidth;
+    battleTitleEl.style.animation = '';
+    const titleSeq = String(Number(battleTitleEl.dataset.battleTitleSeq || 0) + 1);
+    battleTitleEl.dataset.battleTitleSeq = titleSeq;
+    const hideTitleIfCurrent = () => {
+      if (battleTitleEl.dataset.battleTitleSeq === titleSeq) {
+        battleTitleEl.style.visibility = 'hidden';
+      }
+    };
+    portraitHeldTimeout(hideTitleIfCurrent, 3200);
   }
   const enemyNameEl = document.getElementById('enemy-name');
   if (enemyNameEl && enemy.type) {

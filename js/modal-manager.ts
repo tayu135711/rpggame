@@ -517,7 +517,7 @@ function scheduleHeldTimeout(
   extraHold?: () => boolean,
 ): { cancel: () => void } {
   let remainingMs = Math.max(0, waitMs);
-  let lastAt = performance.now();
+  let lastAt = transitionNowMs();
   let timer = 0;
   let cancelled = false;
   const held = (): boolean =>
@@ -526,7 +526,7 @@ function scheduleHeldTimeout(
     !!(extraHold && extraHold());
   const tick = () => {
     if (cancelled) return;
-    const nowAt = performance.now();
+    const nowAt = transitionNowMs();
     if (!held()) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) { fn(); return; }

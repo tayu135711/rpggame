@@ -60,7 +60,9 @@ const pvpOverlayEl = makeOverlay('pvp-room-overlay', 'pvp-overlay', false);
 pvpOverlayEl.hidden = true;
 elements.set('pvp-room-overlay', pvpOverlayEl);
 const scheduled = [];
+let fakeNow = 0;
 const context = {
+  performance: { now: () => fakeNow },
   document: {
     getElementById: id => elements.get(id) ?? null,
     querySelectorAll: () => [...elements.values()].filter(el => el.__overlay),
@@ -105,9 +107,9 @@ assert.equal(entered, true);
 assert.equal(elements.get('scene-transition-screen').dataset.scene, 'cooking');
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), true);
 assert.equal(elements.get('scene-transition-title').textContent, '料理のじゅんび中');
-scheduled[0]();
+fakeNow += 10000; scheduled[0]();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-exiting'), true);
-scheduled[1]();
+fakeNow += 10000; scheduled[1]();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), false);
 
 console.log('Modal manager: open/close state and multiple managed modals passed');

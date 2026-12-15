@@ -1062,7 +1062,8 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
 
   // 広がっていく金色の輪(旧境界のすぐ内側〜外側の幅を持たせ、新境界までスケールで広げる)
   const ringGeo = new THREE.RingGeometry(oldRadius - 0.25, oldRadius + 0.25, 64);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  // 出現瞬間に不透明度0.55でポップしないよう0で作り、更新側で上げる
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0, side: THREE.DoubleSide });
   const ring: any = new THREE.Mesh(ringGeo, ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.05;
@@ -1077,7 +1078,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
     const rad = deg * Math.PI / 180;
     const sparkle: any = new THREE.Mesh(
       new THREE.SphereGeometry(0.06 + Math.random() * 0.04, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0 })
     );
     sparkle.userData.rad = rad;
     // 2026/12/15 修正(モーション点検): 初期Yは更新式の t=0 の値と一致させる
@@ -1093,7 +1094,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   // dt積算(縦持ち中は0・タブ復帰は100msまで)。以前は縦持ち・タブ非表示の
   // 間に1600msが消費され、戻った瞬間に輪・粒・拡張帯が最終形へ跳んでいた。
   let growthElapsedMs = 0;
-  let growthLastAt = performance.now();
+  let growthLastAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   (function animateGrowth() {
     const growthNowAt = performance.now();
     growthElapsedMs += (window as any).isPortraitOrientationBlocked?.()
@@ -1112,7 +1113,10 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
     const eased = 1 - Math.pow(1 - t, 3); // ease-out(勢いよく広がって、ふわっと止まる)
     const s = 1 + (scaleTarget - 1) * eased;
     ring.scale.set(s, s, 1);
-    ring.material.opacity = 0.55 * (1 - t);
+    // 出現側も短い包絡を掛ける(最大0.55/0.9・1600ms・半径は不変)
+    const growthFadeInRaw = Math.min(1, t / 0.15);
+    const growthFadeIn = growthFadeInRaw * growthFadeInRaw * (3 - 2 * growthFadeInRaw);
+    ring.material.opacity = 0.55 * (1 - t) * growthFadeIn;
     const r = oldRadius + (newRadius - oldRadius) * eased;
     // 2026/12/15 修正(モーション点検): 境界岩も輪に合わせて外へ移す。
     // 以前は同期の時点で岩だけ新半径へ跳び、輪が後から追いかけていた。
@@ -1141,7 +1145,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
       sp.position.x = Math.sin(sp.userData.rad) * r;
       sp.position.z = Math.cos(sp.userData.rad) * r;
       sp.position.y = 0.3 + Math.sin(t * Math.PI * 3 + sp.userData.rad) * 0.15;
-      sp.material.opacity = 0.9 * (1 - t);
+      sp.material.opacity = 0.9 * (1 - t) * growthFadeIn;
     });
     if (t >= 1) {
       islandGrowthEffectTargetRadius = null;
@@ -1931,7 +1935,7 @@ let mukimukiHammeringStartedAt = 0;
 // 実時間で数えていたため、縦持ち・メニュー凍結で待機更新が止まる間に
 // 工事時間(3000/3500/4000ms)が消費され、戻った瞬間に腕が待機姿勢へ跳んだ。
 // 初期値を実時刻に合わせ、開始・終了の比較が従来とずれないようにする。
-let mukimukiHammerVirtualMs = performance.now();
+let mukimukiHammerVirtualMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
 function startMukimukiHammering(durationMs: number): void {
   mukimukiHammeringStartedAt = (typeof mukimukiHammerVirtualMs === 'number')
     ? mukimukiHammerVirtualMs : performance.now();

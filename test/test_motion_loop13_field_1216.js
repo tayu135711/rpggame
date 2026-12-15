@@ -205,7 +205,7 @@ check('12 屋台店主は参照保持+環境時計の上下動・呼吸',
 // 横展開: 壁ミミックの目・破棄漏れ・船成長部品
 check('横展開 壁ミミックの目は環境時計、周期・開く長さ不変',
   gen.includes('const eyeNowMs = (typeof fieldEnvTimeSec')
-  && gen.includes('wallMimicEyesOpen(eyeNowMs, m.eyePhase)')
+  && gen.includes('wallMimicEyeScale01(eyeNowMs, m.eyePhase)')
   && gen.includes('const WALL_MIMIC_EYE_PERIOD_MS = 4000;')
   && gen.includes('const WALL_MIMIC_EYE_OPEN_MS = 550;'));
 check('横展開 破棄漏れ(荷物・カプセル・山・かけら・大砲敵・船成長部品)',

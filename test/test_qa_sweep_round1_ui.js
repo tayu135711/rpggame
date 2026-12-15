@@ -217,7 +217,9 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   const title = makeEl();
   const caption = makeEl();
   const scheduled = [];
+  let fakeNow = 0;
   const context = {
+    performance: { now: () => fakeNow },
     document: { getElementById: (id) => ({ 'scene-transition-screen': screen, 'scene-transition-title': title, 'scene-transition-caption': caption }[id] || null) },
     window: {
       setTimeout: (cb) => { scheduled.push(cb); return scheduled.length; },
@@ -246,11 +248,11 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   assert.equal(screen.classList.contains('is-exiting'), false);
   assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(scheduled.length, 1);
-  scheduled[0]();
+  fakeNow += 10000; scheduled[0]();
   assert.equal(screen.classList.contains('is-exiting'), true);
   assert.equal(qa.isTransitionLoadingVisible(), false);
   assert.equal(scheduled.length, 2);
-  scheduled[1]();
+  fakeNow += 10000; scheduled[1]();
   assert.equal(screen.classList.contains('is-active'), false);
   console.log('  [PASS] 遷移ローディング: 表示・非表示・二重表示・未表示時の hide');
   passed++;

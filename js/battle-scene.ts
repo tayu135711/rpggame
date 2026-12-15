@@ -35,8 +35,8 @@
 const BATTLE_ANIMATION_BASE_SCALE = 0.75;
 // 変数名は従来どおり独立させ、実際の通常速度は下の基準倍率を通して設定する。
 let battleAnimTimeScale: number = 1;
-let battleVirtualTime: number = performance.now();
-let battleClockLastReal: number = performance.now();
+let battleVirtualTime: number = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+let battleClockLastReal: number = (typeof performance !== 'undefined' ? performance.now() : Date.now());
 let battleSlowMoUntilReal: number = 0; // 実時間でこのタイムスタンプまでスロー状態を維持する
 
 /** 毎フレーム(バトル中のみ)呼び出して仮想時計を進める。main.jsのanimate()から呼ぶ。 */

@@ -173,7 +173,7 @@ function syncIslandResidents() {
 // performance.now() の絶対位相だったため、メニュー・会話で住民更新が
 // 止まる間に位相だけ進み、再開瞬間に上下動・呼吸・素材クリップが跳んだ。
 // 初期値を実時刻に合わせ、共通表示の位相が従来とずれないようにする。
-let islandLifeVirtualMs = performance.now();
+let islandLifeVirtualMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
 function updateIslandLife(dt: number, excludeModels?: Set<any>) {
   syncIslandResidents();
   islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;

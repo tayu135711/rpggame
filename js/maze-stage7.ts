@@ -874,9 +874,11 @@ function disposeStage7Puff(mesh: any): void {
 
 /** 炭を掘ったときの煙 (灰色の球が上がって消える) */
 function spawnStage7SmokePuffs(x: number, z: number): void {
-  const smokeMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, flatShading: true, transparent: true, opacity: 0.55 });
   for (let i = 0; i < 3; i++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + i * 0.1, 8, 6), smokeMat.clone());
+    // loop44: 複製元の素材を作って捨てていた(破棄漏れ)。粒ごとに
+    // 専用素材を直接作り、終了時の共通破棄で形状ごと片付ける
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + i * 0.1, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x9a9a9a, flatShading: true, transparent: true, opacity: 0.55 }));
     puff.position.set(x + (i - 1) * 0.3, 0.5, z + (i % 2) * 0.2);
     if (window.scene) window.scene.add(puff);
     stageDecorations.push(puff);
@@ -890,7 +892,10 @@ function stage7SteamOpacity01(phase: number): number {
   const t = Math.max(0, Math.min(1, phase));
   const inK = Math.min(1, t / 0.15);
   const easedIn = inK * inK * (3 - 2 * inK);
-  return (1 - t) * easedIn / 0.85;
+  // loop44: 尾が線形で山(0.15)と周期終端の両方で濃さの速度が
+  // 跳んでいた。尾も包絡にし山1・中間(0.575で0.5)・両端0は不変
+  const tail = Math.max(0, Math.min(1, (t - 0.15) / 0.85));
+  return (1 - tail * tail * (3 - 2 * tail)) * easedIn;
 }
 
 function animateStage7Steam(mesh: any, now: number, strengthTarget: number, dt: number = 0.016): void {

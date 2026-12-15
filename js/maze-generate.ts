@@ -2607,7 +2607,9 @@ function fieldSmooth01(p: number): number {
 function enemySpawnDustOpacity01(p: number): number {
   const c = Math.max(0, Math.min(1, p));
   const inK = fieldSmooth01(c / 0.15);
-  return 0.4 * inK * Math.max(0, (1 - c) / 0.85);
+  // loop44: 尾が線形で頂点(0.15)と除去(1)の両方で濃さの速度が
+  // 跳んでいた。尾も包絡にし頂点0.4・中間(0.575で0.2)・終端0は不変
+  return 0.4 * inK * (1 - fieldSmooth01((c - 0.15) / 0.85));
 }
 /** 土煙の大きさ。入りだけ小さくし、包絡明け以降は従来線(0.7+p*1.1) */
 function enemySpawnDustScale01(p: number): number {
@@ -6653,6 +6655,46 @@ interface ChestLootEntry {
   subText?: string;
 }
 
+/**
+ * 宝箱・戦利品・クリア結果モーダルの出し入れ (2026/12/16 追加・
+ * モーション点検ループ44)。入りはCSSアニメーション(0.18〜0.3秒)で
+ * 寄せ済みだったが、閉じる側は暗幕ごと display 切替で二値消失して
+ * いた。屋台・引き上げ(loop43)と同じ0.18秒の不透明度遷移で畳む。
+ * 閉じた確定(コールバック・報酬・次の画面)は従来どおり即時で、
+ * 畳む待ちは縦持ち・タブ非表示では消費しない。開き直しは世代番号で
+ * 旧い畳み待ちを無効化し、畳んだあとは不透明度を素へ戻す
+ * (他所が display だけ切り替えても透明なまま出ない)。
+ */
+function fieldModalReducedMotion(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function showFieldModalFade(modal: HTMLElement): void {
+  modal.dataset.fieldModalFadeGen = String(Number(modal.dataset.fieldModalFadeGen || 0) + 1);
+  modal.style.display = 'flex';
+  modal.style.pointerEvents = 'auto';
+  modal.style.opacity = '1';
+}
+function hideFieldModalFade(modal: HTMLElement | null): void {
+  if (!modal || modal.style.display === 'none') return;
+  const gen = Number(modal.dataset.fieldModalFadeGen || 0) + 1;
+  modal.dataset.fieldModalFadeGen = String(gen);
+  modal.style.opacity = '0';
+  modal.style.pointerEvents = 'none';
+  const fold = () => {
+    if (Number(modal.dataset.fieldModalFadeGen || 0) !== gen) return;
+    modal.style.display = 'none';
+    modal.style.opacity = '';
+    modal.style.pointerEvents = '';
+  };
+  if (fieldModalReducedMotion()) { fold(); return; }
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') schedule(fold, 180);
+  else setTimeout(fold, 180);
+}
+
 function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): void {
   const modal = document.getElementById('chest-loot-modal');
   const container = document.getElementById('chest-loot-items-container');
@@ -6709,7 +6751,7 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
     container.appendChild(card);
   });
 
-  modal.style.display = 'flex';
+  showFieldModalFade(modal);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
     window.SFX.coin();
   }
@@ -6718,7 +6760,7 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
   const handleClose = () => {
     if (closed) return;
     closed = true;
-    modal.style.display = 'none';
+    hideFieldModalFade(modal);
     if (closeBtn) closeBtn.removeEventListener('click', handleClose);
     modal.removeEventListener('click', handleOverlayClick);
     window.removeEventListener('keydown', handleKeyClose);
@@ -8098,7 +8140,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
   const queue = lootQueue.slice();
   const showNext = () => {
     if (!queue.length) {
-      box.style.display = 'none';
+      hideFieldModalFade(box);
       if (btn) btn.onclick = null;
       onDone();
       return;
@@ -8106,7 +8148,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
     const item = queue.shift();
     if (iconEl) { if (item.iconHtml) iconEl.innerHTML = item.iconHtml; else iconEl.textContent = item.icon; }
     if (nameEl) nameEl.textContent = item.label;
-    box.style.display = 'flex';
+    showFieldModalFade(box);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
   };
 
@@ -8140,13 +8182,13 @@ function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?
       : '<div class="stage-clear-loot-row"><span>（この入場で手に入れたものは なかった）</span></div>';
     listEl.scrollTop = 0;
   }
-  modal.style.display = 'flex';
+  showFieldModalFade(modal);
 
   const btn = document.getElementById('btn-stage-clear-close');
   if (btn) {
     btn.textContent = closeLabel || 'しまへ もどる';
     btn.onclick = () => {
-      modal.style.display = 'none';
+      hideFieldModalFade(modal);
       btn.textContent = 'しまへ もどる';
       if (onClose) onClose();
     };
@@ -8192,7 +8234,9 @@ function beginChestSpawnRise(mesh: any): void {
 function chestSparkleOpacity01(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   const inK = fieldSmooth01(c / 0.15);
-  return inK * Math.max(0, (1 - c) / 0.85);
+  // loop44: 土煙と同じく線形の尾を包絡にし、頂点1・中間(0.575で0.5)・
+  // 終端0・500msは不変のまま両端の速度跳びを消す
+  return inK * (1 - fieldSmooth01((c - 0.15) / 0.85));
 }
 /** 開封きらめきの大きさ。入りだけ小さくし、包絡明け以降は従来線(1+t*3.2) */
 function chestSparkleScale01(t: number): number {

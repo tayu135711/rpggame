@@ -77,7 +77,8 @@ const stopBlock = stopAt > 0 ? css.slice(stopAt, stopAt + 1800) : '';
   check('2 消去は縦持ち保留タイマー+世代ガード(2700ms不変)',
     fn.includes('portraitHeldTimeout')
     && fn.includes('stageClearBannerGeneration')
-    && fn.includes('held(hide, 2700)')
+    // loop36統合: 戦闘系統のdataset世代ガードと統合し呼び出し名が変わった
+    && fn.includes('bannerHeld(hideBannerIfCurrent, 2700)')
     && !fn.includes('battleScopedTimeout(() => el.classList.remove'));
 }
 

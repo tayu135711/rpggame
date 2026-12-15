@@ -2406,7 +2406,7 @@ function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): bo
 
   // 2026/08/04 追加: 頭・服は見た目に反映されるため、装備し直したらアイコンを作り直す
   // 2026/10/08 修正: 足(ブーツ)も見た目に反映される(外す側は元から対象だった)ので、装備側も対象にする
-  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
+  if (part === '頭' || part === '服' || part === '足') { fighter._iconUrl = null; fighter._portraitUrl = null; } // 2026/12/15 修正: 大きな編成画像も作り直す
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
   // 2026/10/08 修正: 頭・足も同様に即反映する。以前は「服」だけ作り直していたため、ぼうしやブーツを
   // 付けても島の主人公に出ず(標準の帽子のまま)、外しても残り、次に服を着替えた瞬間に突然切り替わっていた
@@ -2437,7 +2437,7 @@ function unequipItem(fighter: Fighter, part: EquipPartKey): boolean {
   fighter.equips[part] = null;
 
   // すべての部位が見た目に反映されるため、外したらアイコンを作り直す
-  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
+  if (part === '頭' || part === '服' || part === '足') { fighter._iconUrl = null; fighter._portraitUrl = null; } // 2026/12/15 修正: 大きな編成画像も作り直す
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
   // 2026/10/08 修正: 頭・足も即反映する(装備側と同じ理由)
   if (part === '頭' || part === '服' || part === '足') {

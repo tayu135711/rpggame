@@ -363,7 +363,9 @@ function beginBattleCameraCinematic(mesh: any, distance: number = 3.8, heightOff
   const bounds = new THREE.Box3().setFromObject(mesh);
   const targetY = bounds.isEmpty() ? 1.1 : Math.min(3.2, Math.max(0.9, bounds.max.y * 0.58));
   const size = bounds.isEmpty() ? new THREE.Vector3() : bounds.getSize(new THREE.Vector3());
-  const framingDistance = Math.max(distance, size.y * 1.25, Math.max(size.x, size.z) * 1.1);
+  // 2026/12/15 修正(残り点検): 龍(高さ約3.4)では係数1.25だと登場・導入会話で
+  // 頭頂がわずかに切れた。大きい対象が収まる係数にする。
+  const framingDistance = Math.max(distance, size.y * 1.45, Math.max(size.x, size.z) * 1.2);
   battleCameraCinematicPos.set(mesh.position.x, targetY + heightOffset, mesh.position.z + framingDistance);
   battleCameraCinematicLook.set(mesh.position.x, targetY, mesh.position.z);
   battleCameraMode = 'cinematic';
@@ -1027,6 +1029,10 @@ function cineComputePose(now: number): void {
     const fovTarget = s.fromFov + (s.toFov - s.fromFov) * e + fovKick;
     const fov = (b < 1 && typeof s.blendFov === 'number') ? s.blendFov + (fovTarget - s.blendFov) * b : fovTarget;
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    // 2026/12/15 修正(残り点検): cine は絶対値で FOV を上書きするため、
+    // 前フレームのパンチ分はもう含まれていない。updateCameraShake が
+    // もう一度引くと二重に狭くなるので、ここで適用済みを消す。
+    camFovPunchApplied = 0;
   }
   cineTiltNow = s.tilt * b;
 }
@@ -1200,14 +1206,17 @@ function cineCut(kind: string, opts: any = {}): void {
     // 終点は近づく分を織り込み、effDist は終点の実距離で評価する
     // (minLookDist を実距離とみなすと画角が狭めに出て頭と足が切れていた)。
     const impactAspect = cam.aspect > 0 ? cam.aspect : 16 / 9;
-    const fovFor = (d: number): number => {
-      const dd = Math.max(0.4, d);
+    // 2026/12/15 修正(残り点検): 横ずらし(impactSide)と、手前の敵が中心より
+    // カメラに近い分を織り込んでいなかったため、全体技で端の敵が画面外だった。
+    const impactDepth = Math.max(0, box.max.z - cz);
+    const fovFor = (d: number, sideOffset: number): number => {
+      const dd = Math.max(0.4, d - impactDepth * 0.7);
       const vFov = (2 * Math.atan((h * 0.84) / dd)) * 180 / Math.PI;
-      const hFov = (2 * Math.atan(((w / 2 + 0.35) / dd) / impactAspect)) * 180 / Math.PI;
+      const hFov = (2 * Math.atan(((w / 2 + 0.35 + Math.abs(sideOffset)) / dd) / impactAspect)) * 180 / Math.PI;
       return Math.min(92, Math.max(36, vFov, hFov));
     };
-    fromFov = fovFor(fromPos.distanceTo(fromLook));
-    toFov = Math.max(34, fovFor(toPos.distanceTo(fromLook)) - 2);
+    fromFov = fovFor(fromPos.distanceTo(fromLook), profile.impactSide * w);
+    toFov = Math.max(34, fovFor(toPos.distanceTo(fromLook), profile.impactSide * w * 0.45) - 2);
     dur = opts.dur || 700; lines = !opts.basic; impact = true; // basic=通常こうげき: 集中線は出さない
   } else if (kind === 'row' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);

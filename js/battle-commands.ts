@@ -3948,7 +3948,14 @@ function flushPendingRecruits(): void {
       boxList.push(r.fighter);
     }
     const msg = toParty ? `${r.type.name} が なかまになった！` : `${r.type.name} が なかまになった！（パーティがいっぱいなので ボックスへ）`;
-    if (typeof window.showToast === 'function') setTimeout(() => window.showToast(msg), i * 900);
+    // loop35: ずらし表示が実時間で、縦持ちゲート裏で後続トーストが前の
+    // トーストを上書きし、横に戻すと最後の1件しか読めなかった。
+    // 表示の間隔は横向きの時間で数える(900ms間隔自体は不変)。
+    if (typeof window.showToast === 'function') {
+      const toastHeld = (window as any).portraitHeldTimeout;
+      if (typeof toastHeld === 'function' && i > 0) toastHeld(() => window.showToast(msg), i * 900);
+      else setTimeout(() => window.showToast(msg), i * 900);
+    }
   });
   if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
   if (typeof window.saveGame === 'function') window.saveGame(false);

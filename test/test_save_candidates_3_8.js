@@ -472,7 +472,11 @@ async function run() {
     bad.party = [{ name: 'テストもん', level: 1, maxHp: 10, hp: 10, atk: 5, maxMp: 5, mp: 5, exp: 0 }];
     const S_NEW = JSON.stringify(bad);
     ev(`restoreSaveContent(${JSON.stringify(S_NEW)}, 'ファイルから読み込みました！')`);
-    check('適用に失敗した内容が本体に残らない', localSave() === null,
+    // 2026/12/15 追随: 壊れたパーティ要素は読み飛ばして残りを復元できる
+    // ようになった(1要素でセーブ全体が読めなくならない)。本体には
+    // 復元できた内容(コイン555)が入り、壊れた要素は残らない。
+    check('壊れた要素を読み飛ばして残りが復元される', localCoins() === 555
+      && !(JSON.parse(localSave()).party || []).some((m) => m && m.name === 'テストもん'),
       `save=${localSave() && localSave().slice(0, 60)}`);
     const backup = window.localStorage.getItem(`${SAVE_KEY}_backup`);
     check('控え(良いセーブ)は守られる', !!backup && JSON.parse(backup).coins === 738,

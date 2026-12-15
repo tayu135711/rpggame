@@ -116,7 +116,7 @@ console.log('\n--- A. コンプリート判定 ---');
 // =========================================================
 console.log('\n--- B. 静的ピン ---');
 check('save.ts: dexCompletedAt を保存する', /dexCompletedAt:\s+\(typeof dexCompletedAt === 'string'\)/.test(saveSrc));
-check('save.ts: dexCompletedAt を形式チェック付きで読み込む', /\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(data\.dexCompletedAt\)/.test(saveSrc));
+check('save.ts: dexCompletedAt を形式チェック付きで読み込む', saveSrc.includes('isValidSaveDateString(data.dexCompletedAt)') && saveSrc.includes(String.raw`/^(\d{4})-(\d{2})-(\d{2})$/`));
 check('save.ts: はじめからで達成状態をリセットする', /dexCompletedAt = null;/.test(saveSrc));
 check('save.ts: ロード後に図鑑判定を走らせて旧セーブに追いつく', /ロード後に図鑑マイルストーン・コンプリート判定/.test(saveSrc));
 check('island-dex: 弁当につめた分母は捕獲可能種+味方', /const caughtTotal = capturableTotal \+ extraAllyCount;/.test(dexSrc));

@@ -1519,11 +1519,16 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
     // 2026/12/03 追加(小バグS4): 数値チェックのヘルパー。抽出した関数からは
     // 同ファイルのヘルパーが見えないため、ここで渡す。
     numOr: (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb,
+    // 2026/12/16 追随: 壊れたセーブ値の丸め・PNG dataURL検証ヘルパーも渡す
+    clampSaveNumber: (v, fb, min, max) => Math.max(min, Math.min(max, (typeof v === 'number' && Number.isFinite(v)) ? v : fb)),
+    safeDrawnPngDataUrl: (v, maxLength) => (typeof v === 'string' && v.length <= maxLength && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(v)) ? v : undefined,
     buildTrainerModel() { return 'trainer'; },
     buildTakeoNPC() { return 'takeo'; },
     buildSweetPotatoNPC() { return 'sweet-potato'; },
     buildDrawnAllyModel(v) { return { drawn: v }; },
   };
+  // 2026/12/16 追随: お絵かき技の検証ヘルパー(実物)も渡す
+  globals.sanitizeDrawnSkillProfile = loadActualFunction('js/save.ts', 'sanitizeDrawnSkillProfile', { ...globals }).invoke;
   const common = loadActualFunction('js/save.ts', 'serializeFighterCommon', { ...globals });
   const ser = loadActualFunction('js/save.ts', 'serializeMonster', { ...globals, serializeFighterCommon: common.invoke });
   const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals });
@@ -1630,10 +1635,11 @@ test('save.ts: DrawnAllyVisual.imageDataUrl/iconUrlの保存(serializeMonster)�
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
   assert.ok(src.includes('drawnImageDataUrl: visual.imageDataUrl'), 'serializeMonsterでimageDataUrlを保存していること');
   assert.ok(src.includes('drawnIconUrl: visual.iconUrl'), 'serializeMonsterでiconUrlを保存していること');
-  assert.ok(src.includes("(typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined"),
-    'deserializeMonsterでimageDataUrlを復元していること');
-  assert.ok(src.includes("(typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined"),
-    'deserializeMonsterでiconUrlを復元していること');
+  // 2026/12/16 追随: 復元時はPNG dataURL形式と長さ上限を検証してから使う
+  assert.ok(src.includes('imageDataUrl: safeDrawnPngDataUrl(data.drawnImageDataUrl, 2000000)'),
+    'deserializeMonsterでimageDataUrlを検証して復元していること');
+  assert.ok(src.includes('iconUrl: safeDrawnPngDataUrl(data.drawnIconUrl, 200000)'),
+    'deserializeMonsterでiconUrlを検証して復元していること');
   assert.ok(src.includes('preloadDrawnAllyArt(drawnVisual)'),
     'ロード直後に絵のデコードを開始していること(戦闘・アイコン表示の直前に一瞬ブロブ→絵へすり替わるのを防ぐ)');
 });

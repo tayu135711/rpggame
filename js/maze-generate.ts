@@ -7097,7 +7097,9 @@ function attachChestShowcaseLabel(_icon: string, name: string): void {
     ctx.textBaseline = 'middle';
     ctx.fillText(name, 160, 45, 292);
     const tex = new THREE.CanvasTexture(canvas);
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    // ループ34: 付けた直後の1フレームだけ不透明度1で二値出現していた。
+    // 初期は0にし、更新側が包絡(k×ラベル消え)で濃さを決める。
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false }));
     label.position.set(0, 0.52, 0);
     label.scale.set(1.45, 0.4, 1);
     sc.gem.add(label);

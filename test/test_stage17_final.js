@@ -113,10 +113,16 @@ function makeFormCtx() {
   // 実データの baseHp/atk を形態ぶんだけ差し替える
   const realStats = { 68: [380, 38], 52: [480, 40], 53: [540, 42], 54: [600, 44] };
   for (const [idx, [hp, atk]] of Object.entries(realStats)) { types[Number(idx)].baseHp = hp; types[Number(idx)].atk = atk; }
+  // 2026/12/16 追随(モーションloop12): maybeTransformKinKingForm が形態変化した
+  // 個体だけに入場姿勢を付ける triggerBattleEntranceForModels(同じ battle-effects.ts
+  // 内の実物)を呼ぶようになったため、一緒に抜き出す。実物は battleNow を読むので
+  // 仮想時計も渡す(enemyMeshFor が無いこのハーネスでは null が渡り何もしない)。
   const ctx = loadFns(effectsSrc, [
     'function isKinKingRotUser(', 'function canKinKingUseRot(', 'function releaseKinKingRot(',
     'function isKinKingFormBattle(', 'function maybeTransformKinKingForm(',
+    'function triggerBattleEntranceForModels(',
   ], {
+    battleNow: () => 0,
     ENEMY_TYPES: types,
     KIN_KING_FORM_TYPE_IDX: [68, 52, 53, 54],
     KIN_KING_FORM_HP_MULT: { 68: 0.4, 52: 0.5, 53: 0.6, 54: 0.85 },

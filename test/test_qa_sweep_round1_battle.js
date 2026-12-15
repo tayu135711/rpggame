@@ -119,9 +119,11 @@ console.log('\n[4] doubleStrike 追撃の倍率は本撃と揃っている (第1
 console.log('\n[5] 敵の水回復・光復活の表示 (第1周QAで修正)');
 {
   const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
+  // 2026/12/16 追随(loop12・37621b05): ポップアップに対象モデル(mesh)をアンカーとして
+  // 渡す形になったため引数が増えた。実際に増えた量・増えたときだけ、という本体は不変。
   check('水回復のポップアップは、実際に増えた量だけ・増えたときだけ出る',
-    /showDamagePopup\(e\.hp - hpBefore, false, true, 'enemy', false, mesh\)/.test(core)
-    && !/showDamagePopup\(healAmt, false, true, 'enemy'\)/.test(core));
+    /e\.hp > hpBefore && typeof window\.showDamagePopup === 'function'\) window\.showDamagePopup\(e\.hp - hpBefore, false, true, 'enemy', false, mesh\)/.test(core)
+    && !/showDamagePopup\(healAmt,/.test(core));
   check('復活対象がいないときは skill を消して、ふつうのこうげきとして扱う',
     /skill = null;/.test(core) && /let skill = \(followUpMult === null && \!isAngry/.test(core));
 }

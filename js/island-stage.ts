@@ -547,7 +547,7 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
   const stageEl = document.getElementById('stage-clear-celebration-stage');
   if (stageEl) stageEl.textContent = payload.stageName ? `${payload.stageName} クリア！` : 'ステージクリア！';
   if (overlay) {
-    overlay.classList.remove('show');
+    overlay.classList.remove('show', 'exiting');
     void overlay.offsetWidth; // アニメーションを頭から再生し直す
     overlay.classList.add('show');
   }
@@ -662,6 +662,9 @@ function beginStageClearCelebrationExit(): void {
   const state = islandClearCelebration;
   if (!state || state.finished || state.exitingAt) return;
   state.exitingAt = islandFxVirtualMs;
+  // loop45島: タイトル等の文字もモデルの退場ブレンド(240ms)と同じ長さで
+  // フェードアウトする(以前は終了瞬間に二値消失していた)
+  document.getElementById('stage-clear-celebration')?.classList.add('exiting');
   for (const entry of state.entries) {
     const model = entry.model;
     const ud = model.userData;
@@ -690,7 +693,7 @@ function finishStageClearCelebration(): void {
   window.removeEventListener('pointerdown', skipStageClearCelebration);
   window.removeEventListener('keydown', skipStageClearCelebrationKey);
   const overlay = document.getElementById('stage-clear-celebration');
-  if (overlay) overlay.classList.remove('show');
+  if (overlay) overlay.classList.remove('show', 'exiting');
   (state.hiddenResidentScales || []).forEach((r) => {
     r.model.scale.set(r.sx, r.sy, r.sz);
     r.model.visible = true;

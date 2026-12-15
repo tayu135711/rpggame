@@ -54,9 +54,9 @@ check('2 宝石はせり上がりの最初の1/3で膨らむ',
 // (0.15秒・寿命・終端は不変。包絡の数値は loop42 テストで見る)
 check('3 湯気・煙は最初の0.15秒で濃さと大きさを寄せる(寿命不変)',
   s7.includes('const burstIn = stage7PuffIn01(s.t);')
-  && s7.includes('Math.max(0, 0.6 - s.t * 0.55) * burstIn')
+  && s7.includes('stage7SteamBurstOpacity01(s.t)')
   && s7.includes('const smokeIn = stage7PuffIn01(s.t);')
-  && s7.includes('Math.max(0, 0.55 - s.t * 0.45) * smokeIn')
+  && s7.includes('stage7SmokeOpacity01(s.t)')
   && s7.includes('if (s.t > 1.1)') && s7.includes('if (s.t > 1.3)'));
 
 // 4 クジラの潮吹きは噴き上がってしぼむ(表示0.9秒・間隔抽選は不変)

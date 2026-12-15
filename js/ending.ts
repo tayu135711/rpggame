@@ -140,7 +140,10 @@ function showEnding(onClose?: () => void): void {
   const durationSec = Math.max(20, Math.round((contentH + viewH) / 45));
   scroll.style.animationDuration = `${durationSec}s`;
   scroll.addEventListener('animationend', () => {
-    skipBtn.style.display = 'none';
+    // loop45島: スキップの二値消失と閉じるボタンの二値出現をフェードに寄せる
+    // (CSS側.18秒。押せないようpointer-eventsとフォーカスは即時に切る)
+    skipBtn.classList.add('ending-skip-out');
+    skipBtn.tabIndex = -1;
     closeBtn.style.display = 'block';
   });
   // loop39島: reduced-motion では CSS がロールを止めて全文を静止表示する

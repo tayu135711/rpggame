@@ -57,8 +57,8 @@ const eps = 1e-4;
   check('1b 適用箇所と寿命・終端式が不変(1.1/1.3秒)',
     s7.includes('const burstIn = stage7PuffIn01(s.t);')
     && s7.includes('const smokeIn = stage7PuffIn01(s.t);')
-    && s7.includes('Math.max(0, 0.6 - s.t * 0.55) * burstIn')
-    && s7.includes('Math.max(0, 0.55 - s.t * 0.45) * smokeIn')
+    && s7.includes('stage7SteamBurstOpacity01(s.t)')
+    && s7.includes('stage7SmokeOpacity01(s.t)')
     && s7.includes('if (s.t > 1.1)') && s7.includes('if (s.t > 1.3)'));
 }
 
@@ -81,7 +81,7 @@ const eps = 1e-4;
   const gen = read('js/maze-generate.ts');
   check('2b 適用箇所と出現時間・終端式が不変(2400ms)',
     gen.includes('const dustP = bossGateDust01(progress);')
-    && gen.includes('puff.material.opacity = 0.34 * (1 - dustP) + 0.05;')
+    && gen.includes('puff.material.opacity = bossGateDustOpacity01(progress);')
     && gen.includes('const duration = gate.appearDurationMs || 2400;'));
 }
 

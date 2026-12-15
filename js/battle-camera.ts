@@ -1903,8 +1903,12 @@ function triggerBattleFlash(color: string = '#ffffff', peak: number = 0.45): voi
   flashEl.style.transition = 'none';
   flashEl.style.background = color;
   flashEl.style.opacity    = String(peak);
+  // loop42: 減衰だけ実時間0.32秒で、倍速でも光が残っていた
+  // (バナー・暗転と同じ横展開。1倍速では従来どおり0.32秒)。
+  const flashScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
   requestAnimationFrame(() => {
-    flashEl.style.transition = 'opacity 0.32s ease-out';
+    flashEl.style.transition = `opacity ${0.32 / flashScale}s ease-out`;
     flashEl.style.opacity    = '0';
   });
 }

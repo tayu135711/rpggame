@@ -5240,6 +5240,21 @@ function spawnCrackedSecret(x: number, z: number, opts: {
 }
 if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCrackedSecret;
 
+/**
+ * 木の震えの回転量 (2026/12/16 修正・モーション点検ループ55)。
+ * 従来は開始直後の shakeT≒0.6 で sin(24)≒-0.906 となり、回転が
+ * 0 から約-0.054rad へ1フレームで跳んでいた。最初の0.1秒だけ
+ * 振幅へ入り包絡を掛ける(震えの長さ0.6秒・最大振幅0.06・
+ * 開始0.1秒以降の値・開封判定と報酬は不変)。
+ */
+function crackedSecretShakeRotZ(shakeT: number): number {
+  const t = Math.max(0, Math.min(0.6, shakeT));
+  const inK = Math.min(1, (0.6 - t) / 0.1);
+  const env = inK * inK * (3 - 2 * inK);
+  return Math.sin(t * 40) * 0.06 * (t / 0.6) * env;
+}
+if (typeof window !== 'undefined') (window as any).crackedSecretShakeRotZ = crackedSecretShakeRotZ;
+
 /** 開いたあとの姿勢 (石は沈む・棚はずれる・竹は倒れる・貝は沈む) */
 function crackedSecretOpenedPose(secret: CrackedSecret): { x: number; y: number; rotZ: number } {
   const pose = { x: secret.mesh.position.x, y: secret.mesh.position.y, rotZ: secret.mesh.rotation.z };
@@ -5313,7 +5328,7 @@ function updateCrackedSecrets(dt: number = 0.016): void {
     }
     if (secret.shakeT > 0) {
       secret.shakeT = Math.max(0, secret.shakeT - dt);
-      secret.mesh.rotation.z = Math.sin(secret.shakeT * 40) * 0.06 * (secret.shakeT / 0.6);
+      secret.mesh.rotation.z = crackedSecretShakeRotZ(secret.shakeT); // loop55: 開始の跳びを包絡で消す
       if (secret.shakeT === 0) secret.mesh.rotation.z = 0;
     }
     let openK = secret.opened ? 1 : 0;

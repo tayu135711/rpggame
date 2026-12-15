@@ -125,12 +125,19 @@ function stage6BeltStripeOffset(base: number, phase: number, dirSign: number, le
 }
 if (typeof window !== 'undefined') (window as any).stage6BeltStripeOffset = stage6BeltStripeOffset;
 
-/** 金の皿の門の発光の強さ (純粋関数)。皿が門に近いほど強く光る。 */
+/**
+ * 金の皿の門の発光の強さ (純粋関数)。皿が門に近いほど強く光る。
+ * 2026/12/16 修正(モーション点検ループ55): 距離に対して線形
+ * だったため、窓の境界(dist=3.2)と遠端(dist=10)で発光の
+ * 変化速度が 0↔-0.125/単位距離 と跳んでいた。表示だけ包絡化
+ * する(両端値1.2/0.35・中間値0.775・門の開閉判定は不変)。
+ */
 function stage6GoldGateGlow(dist: number): number {
   if (dist <= STAGE6_GOLD_GATE_WINDOW) return 1.2;
   if (dist >= 10) return 0.35;
   const t = (dist - STAGE6_GOLD_GATE_WINDOW) / (10 - STAGE6_GOLD_GATE_WINDOW);
-  return 1.2 - t * (1.2 - 0.35);
+  const eased = t * t * (3 - 2 * t);
+  return 1.2 - eased * (1.2 - 0.35);
 }
 if (typeof window !== 'undefined') (window as any).stage6GoldGateGlow = stage6GoldGateGlow;
 

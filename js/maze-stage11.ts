@@ -344,6 +344,13 @@ function captureStage11GhostMats(mesh: any): Stage11GhostMatState[] {
   return mats;
 }
 
+/** 亡霊フェードの包絡。線形だと現れ際・消え際で濃さと浮き上がりの
+ * 速度が跳ぶため両端を滑らかにする(0.8秒/0.7秒・終端・判定は不変) */
+function stage11GhostFade01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
+
 function applyStage11GhostFade(mats: Stage11GhostMatState[], k: number): void {
   for (const s of mats) {
     s.mat.transparent = true;
@@ -376,15 +383,17 @@ function updateStage11GhostFades(dt: number): void {
       restoreStage11GhostMats(f.mats);
       stage11GhostFadeIn = null;
     } else {
-      applyStage11GhostFade(f.mats, f.t);
+      // loop41: 線形フェードの両端速度跳びを包絡で消す
+      applyStage11GhostFade(f.mats, stage11GhostFade01(f.t));
     }
   }
   if (!stage11GhostFades.length) return;
   stage11GhostFades = stage11GhostFades.filter((f) => {
     f.t += step / f.duration;
     const p = Math.min(1, f.t);
-    applyStage11GhostFade(f.mats, 1 - p);
-    f.mesh.position.y = f.baseY + p * 0.35;
+    const fadeE = stage11GhostFade01(p);
+    applyStage11GhostFade(f.mats, 1 - fadeE);
+    f.mesh.position.y = f.baseY + fadeE * 0.35;
     if (p < 1) return true;
     if (window.scene) window.scene.remove(f.mesh);
     if (typeof stageDecorations !== 'undefined') {

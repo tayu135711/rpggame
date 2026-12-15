@@ -6905,6 +6905,10 @@ function updateGoldenChestShowcase(dt: number): void {
   const RISE_START = 240;
   const RISE_MS = 1000;
   const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  // loop41: 線形フェード(入り220ms/消え180・350ms/ラベル200ms)と
+  // 宝石・粒子・柱の線形寄せは両端で速度が跳んでいた。包絡を掛ける
+  // (演出長・終端の濃さ/大きさ・報酬は不変)
+  const smooth01 = (v: number) => { const c = clamp01(v); return c * c * (3 - 2 * c); };
   const easeOutBack = (t: number) => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
   const elapsed = sc.elapsedMs;
   // 1) 蓋が開く (少し行き過ぎてから収まる)
@@ -6923,16 +6927,16 @@ function updateGoldenChestShowcase(dt: number): void {
   // 宝石が二値出現していた。せり上がりの最初の1/3で 0 から膨らませる
   // (せり上がり時間・最終の大きさ・報酬は不変)。
   sc.gem.scale.setScalar(Math.max(0.01,
-    (0.35 + 0.65 * clamp01(riseT * 1.6)) * clamp01(riseT * 3)));
+    (0.35 + 0.65 * smooth01(riseT * 1.6)) * smooth01(riseT * 3)));
   sc.gem.rotation.y = elapsed * 0.0028;
   sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
   sc.light.position.y = sc.gem.position.y;
-  const fadeIn = clamp01(elapsed / 220);
+  const fadeIn = smooth01(elapsed / 220);
   let fadeOut = 1;
-  if (sc.fadeElapsedMs >= 0) fadeOut = Math.max(0, 1 - sc.fadeElapsedMs / 180);
-  else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
+  if (sc.fadeElapsedMs >= 0) fadeOut = 1 - smooth01(sc.fadeElapsedMs / 180);
+  else if (elapsed > DURATION - 350) fadeOut = 1 - smooth01((elapsed - (DURATION - 350)) / 350);
   const k = fadeIn * fadeOut;
-  const riseK = clamp01(riseT);
+  const riseK = smooth01(riseT);
   sc.pillar.material.opacity = 0.36 * k * (0.35 + 0.65 * riseK);
   const pillarScale = 0.55 + 0.45 * riseK;
   sc.pillar.scale.set(pillarScale, 1, pillarScale);
@@ -6943,7 +6947,7 @@ function updateGoldenChestShowcase(dt: number): void {
   sc.gem.material.opacity = k;
   if (sc.labelSprite) {
     // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
-    const labelFade = sc.labelFadeElapsedMs >= 0 ? Math.max(0, 1 - sc.labelFadeElapsedMs / 200) : 1;
+    const labelFade = sc.labelFadeElapsedMs >= 0 ? 1 - smooth01(sc.labelFadeElapsedMs / 200) : 1;
     sc.labelSprite.material.opacity = k * labelFade;
     sc.labelSprite.visible = labelFade > 0;
   }
@@ -6958,7 +6962,7 @@ function updateGoldenChestShowcase(dt: number): void {
       pos.setXYZ(i, Math.cos(a) * s.radius, sc.gem.position.y + s.yOff + Math.sin(elapsed / 300 + s.phase) * 0.06, Math.sin(a) * s.radius);
     });
     pos.needsUpdate = true;
-    sc.sparkles.material.opacity = 0.95 * k * clamp01(riseT * 2);
+    sc.sparkles.material.opacity = 0.95 * k * smooth01(riseT * 2);
     sc.sparkles.visible = elapsed >= RISE_START;
   }
   if ((sc.fadeElapsedMs >= 0 && fadeOut <= 0) || elapsed >= DURATION) cleanupGoldenChestShowcase(sc);

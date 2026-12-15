@@ -382,7 +382,7 @@ const box: Fighter[] = [];
 // 画像が残るため次回描画で再アップロードされる。同一モデル内の共有は
 // 二重破棄しない。
 function disposePartyModelObject(root: any): void {
-  if (!root) return;
+  if (!root || typeof root.traverse !== 'function') return;
   const geometries = new Set<any>();
   const materials = new Set<any>();
   const textures = new Set<any>();
@@ -395,6 +395,15 @@ function disposePartyModelObject(root: any): void {
       Object.values(m).forEach((value: any) => {
         if (value && value.isTexture) textures.add(value);
       });
+      if (m.uniforms) {
+        Object.values(m.uniforms).forEach((uniform: any) => {
+          const value = uniform && uniform.value;
+          if (value && value.isTexture) textures.add(value);
+          if (Array.isArray(value)) value.forEach((texture: any) => {
+            if (texture && texture.isTexture) textures.add(texture);
+          });
+        });
+      }
     });
   });
   geometries.forEach((geometry: any) => geometry.dispose?.());

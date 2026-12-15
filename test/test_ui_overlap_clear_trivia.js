@@ -24,8 +24,11 @@ function check(name, ok, detail) {
 console.log('\n[clear-overlap] 結果表示中は会話を始めない');
 check('isBattleResultUiOpen がステージクリア結果とCLEAR!!一幕を含む',
   story.includes("'battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration'"));
+// 2026/12/16 追随(loop37): 待ち条件に縦持ち・タブ非表示の保留
+// (dialogueHeldForOrientation)が加わった。ゲート裏で新規会話を始めない
+// ための意図した追加で、結果表示中の300ms再試行はそのまま残っている。
 check('showDialogue は結果表示中に再試行して待つ',
-  /if \(isBattleResultUiOpen\(\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{ dialogueStartPendingCount--; showDialogue\(lines, onComplete\); \}, 300\);/.test(story));
+  /if \(isBattleResultUiOpen\(\) \|\| \(!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation\(\)\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{ dialogueStartPendingCount--; showDialogue\(lines, onComplete\); \}, 300\);/.test(story));
 check('島側にクリア演出の占有判定がある',
   islandStage.includes('function isStageClearPresentationOpen(): boolean') &&
   islandStage.includes("resultModal.style.display === 'flex'") &&

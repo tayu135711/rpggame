@@ -113,7 +113,9 @@ function continuous(fn, from, to, maxStep) {
   }
   check('4 フォグ距離は連続で端は不変(数値)', ok
     && sail.includes('sailNightVisionBlend === null')
-    && sail.includes('const [fogNear, fogFar] = sailSailingFogDistances(sailNightVisionBlend, sailBigPresence);')
+    // 2026/12/16 追随(loop42): 気配の効きにsmoothstep包絡
+    // (sailPresenceVisual01)が掛かり両端の速度跳びが消えた(端の距離は不変)。
+    && sail.includes('const [fogNear, fogFar] = sailSailingFogDistances(sailNightVisionBlend, sailPresenceVisual01(sailBigPresence));')
     && !sail.includes('islandScene.fog.near = (nightVision ? 95 : 70)'));
 }
 

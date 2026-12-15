@@ -1650,10 +1650,16 @@ function triggerCriticalHitEffect(): void {
   // 2026/10/16 追加: 会心の一撃は、通常の着弾(55ms)・強い攻撃(90ms)より長く止めて、重さを出す
   triggerHitStop(150);
 
+  // loop31: 会心スタンプ・キャンバスのパンチだけCSS時間が実時間固定で、
+  // 2倍速では次の行動へ残っていた(技名バナー・ダメージ数字と同じく
+  // 表示時間だけ倍速に合わせる。1倍速では従来どおり)。
+  const critFxScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
   const canvasEl = document.getElementById('battle-canvas');
   if (canvasEl) {
     canvasEl.classList.remove('crit-punch');
     void canvasEl.offsetWidth; // reflow でアニメーションを再スタートさせる
+    canvasEl.style.animationDuration = `${320 / critFxScale}ms`;
     canvasEl.classList.add('crit-punch');
   }
 
@@ -1661,6 +1667,7 @@ function triggerCriticalHitEffect(): void {
   if (stampEl) {
     stampEl.classList.remove('show');
     void stampEl.offsetWidth;
+    stampEl.style.animationDuration = `${550 / critFxScale}ms`;
     stampEl.classList.add('show');
   }
 

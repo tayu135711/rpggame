@@ -424,7 +424,9 @@ console.log('[配線]');
   // 2026/12/16 追随: 話しかけ向きの補間が入り関数が長くなったため、関数全体を切り取る
   const idleStart = genSrc.indexOf('function updateVillagerIdle');
   const idle = genSrc.slice(idleStart, genSrc.indexOf('\nfunction ', idleStart + 10));
-  check('待機更新は傾きだけで位置を動かさない', idle.includes('rotation.z') && !idle.includes('position.x') && !idle.includes('position.z'));
+  // 2026/12/16 追随: 位相差の種として position.x/z を読むようになったため、
+  // 「位置への代入が無いこと」で動かさないことを固定する(読み取りは可)
+  check('待機更新は傾きだけで位置を動かさない', idle.includes('rotation.z') && !/\.position\.[xz]\s*[+\-*/]?=/.test(idle));
   check('勝負は isEventBattle のまま(逃走不可を維持)',
     /function startPairBattle/.test(genSrc) && genSrc.includes('isEventBattle: true'));
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));

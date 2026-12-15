@@ -92,7 +92,9 @@ console.log('\n[buildKinKingEmber] モデルの炎の参照');
 --------------------------------------------------------- */
 console.log('\n[ember 待機] スタイルと炎まわりの更新');
 const idleApi = runSlice(
-  between(fxSrc, 'const BOSS_IDLE_STYLES', 'function updateAttackMotions'),
+  // spawnEmberEruptionFX が使う経過秒ヘルパーはスライス範囲外(ファイル冒頭)にあるため実物を前置する
+  between(fxSrc, 'function battleFxStepSeconds', '/* 総攻撃は')
+  + between(fxSrc, 'const BOSS_IDLE_STYLES', 'function updateAttackMotions'),
   ['BOSS_IDLE_STYLES', 'applyBossIdleMotion', 'updateEmberKingFx', 'spawnEmberEruptionFX', 'emberFlicker', 'emberSurge'],
 );
 check('のこりび菌王の待機は専用スタイル ember', idleApi.BOSS_IDLE_STYLES['のこりび菌王'] === 'ember');

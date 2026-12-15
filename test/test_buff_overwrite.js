@@ -115,7 +115,9 @@ const files = ['battle-commands.ts', 'battle-ui.ts', 'battle-coop.ts', 'coop-bat
 for (const f of files) {
   const src = fs.readFileSync(path.join(root, 'js', f), 'utf8');
   const direct = [...src.matchAll(/\.(atkBuffMult|defBuffMult|spdBuffMult|critBuffPct|atkDebuffMult) *= *([^\n;]+)/g)]
-    .filter((m) => !/^(1|0|m\.mult|mm\.mult|merged\w*\.mult|next|nextD|sf\.|post\.)/.test(m[2].trim()))
+    // sf./post. は戦闘状態の復元、state.boss/minion. は権威stateを表示用敵へ映すだけの表示ミラーで、
+    // どちらもバフ付与ではないため対象外(付与はヘルパー経由のまま)
+    .filter((m) => !/^(1|0|m\.mult|mm\.mult|merged\w*\.mult|next|nextD|sf\.|post\.|state\.boss|minion\.)/.test(m[2].trim()))
     .filter((m) => !m[2].includes('KIN_KING_ROT'));
   check(`${f}: ヘルパーを通らない直接上書きが無い`, direct.length === 0,
     direct.map((m) => m[0].trim()).join(' / '));

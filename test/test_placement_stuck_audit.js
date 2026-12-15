@@ -188,6 +188,9 @@ console.log('\n仲間の追従:');
   // 2026/12/15 追従配置の変更で updateFieldFollowers は設定値とヘルパー群に
   // 依存するようになったため、依存先も一緒に抽出する
   vm.runInContext([
+    // 2026/12/16 追随: ワープ検知で前フレームの主人公位置(followerPrevPlayerX/Z)を
+    // モジュール変数に持つようになったため、抽出実行にも同じ初期値で用意する
+    'let followerPrevPlayerX = NaN; let followerPrevPlayerZ = NaN;',
     extractConst(party, 'FIELD_FOLLOW_MOTION'),
     extractFunction(party, 'measureFollowerRadius'),
     extractFunction(party, 'followerGapFor'),

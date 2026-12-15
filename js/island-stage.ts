@@ -1264,7 +1264,7 @@ function updateIslandPlayer(dt: number) {
     // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
     smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない
-    if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(); // まばたき中に会話が始まっても目を閉じたままにしない
+    if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(); // まばたき中に会話が始まっても目をとじたままにしない
     // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
     followIslandCamera();
     return;

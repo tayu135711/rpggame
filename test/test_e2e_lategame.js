@@ -639,7 +639,11 @@ async function retireToIsland(label = '島へ戻る') {
       return !!m && m.classList.contains('show');
     }, 20000);
     { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
-    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
+    // 2026/12/16 修正(公開CI失敗の横展開): openingCutscenePlaying は初期値も
+    // false で開始前に即成立するため、終了時に同期で開く開始会話まで含めて待つ
+    // (smoke版・迷宮Phase2版と同じ形。従来は後段の drainDialogues の
+    // タイミングで偶然吸収されていた)。
+    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer && typeof dialogueOpen !== 'undefined' && dialogueOpen`, 60000);
     await drainDialogues(30000);
     check('島に着く', true, dumpState());
 

@@ -30,8 +30,11 @@ check('島側にクリア演出の占有判定がある',
   islandStage.includes('function isStageClearPresentationOpen(): boolean') &&
   islandStage.includes("resultModal.style.display === 'flex'") &&
   islandStage.includes("celebration.classList.contains('show')"));
+// 2026/12/16 追随(loop17): 案内監視タイマーの待ち条件に縦持ち判定
+// (isPortraitOrientationBlocked)が加わった。縦持ちゲートの裏で紹介会話を
+// 始めないための意図した追加で、従来の待ち条件もそのまま残っている。
 check('店紹介は会話・クリア結果・ログインボーナスの表示中は待つ',
-  /openingCutscenePlaying \|\| \(typeof dialogueOpen !== 'undefined' && dialogueOpen\) \|\| isIslandMenuOpen\(\) \|\|\n\s+\(typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen\(\)\)/.test(islandStage));
+  /openingCutscenePlaying \|\| \(typeof window !== 'undefined' && \(window as any\)\.isPortraitOrientationBlocked\?\.\(\)\) \|\| \(typeof dialogueOpen !== 'undefined' && dialogueOpen\) \|\| isIslandMenuOpen\(\) \|\|\n\s+\(typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen\(\)\)/.test(islandStage));
 check('イベント解放通知もクリア結果の表示中は待つ',
   /if \(typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen\(\)\) \{ eventUnlockNoticeWatchId = setTimeout\(tick, 500\); return; \}/.test(islandStage));
 

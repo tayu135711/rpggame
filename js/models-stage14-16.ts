@@ -1095,7 +1095,9 @@ function buildDarkMontBlanc(opts: { ally?: boolean } = {}) {
   const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
+  g.userData.shadow = shadowMesh; // 仕上げで接触影を重ねない
 
   // 体 (丸くてちびっこい。桜餅と鏡合わせのシルエット)
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), bodyMat);

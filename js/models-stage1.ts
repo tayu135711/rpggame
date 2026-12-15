@@ -505,7 +505,7 @@ function buildMatchaRollEvolved() {
 }
 
 /** 毒きのこ (自然属性) — 画像のようなずっしり丸い体に赤いキノコが生えているモンスター */
-function buildMushroomBoss() {
+function buildMushroomBoss(opts: any = {}) {
   const g = new THREE.Group();
 
   // ボディ — ずっしりした丸い角张り
@@ -580,8 +580,8 @@ function buildMushroomBoss() {
   g.add(tinyCap2);
 
   // 目 (強面の赤い目)
-  const eyeMat    = new THREE.MeshStandardMaterial({ color: 0x8a1010, flatShading: true });
-  const eyeGlowMat = new THREE.MeshBasicMaterial({ color: 0xff4040 });
+  const eyeMat    = new THREE.MeshStandardMaterial({ color: opts.ally ? 0x2a1a10 : 0x8a1010, flatShading: true });
+  const eyeGlowMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xff4040 });
   [-0.22, 0.22].forEach((ex, idx) => {
     // 外側の目
     const eyeOuter = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
@@ -615,8 +615,8 @@ function buildMushroomBoss() {
 }
 
 /** 毒きのこ 進化 (大樹キノコ王) */
-function buildMushroomBossEvolved() {
-  const g = buildMushroomBoss();
+function buildMushroomBossEvolved(opts: any = {}) {
+  const g = buildMushroomBoss(opts);
   g.scale.set(1.2, 1.2, 1.2);
 
   // 追加の巨大キノコ

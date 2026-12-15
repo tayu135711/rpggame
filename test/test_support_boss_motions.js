@@ -58,6 +58,7 @@ function runSlice(src, apiNames) {
   const ctx = { ...baseCtx, window: { ...baseCtx.window } };
   vm.createContext(ctx);
   vm.runInContext(strip('slice.ts', src) + `\nthis.api = { ${apiNames.join(', ')} };`, ctx);
+  ctx.api.__ctx = ctx;
   return ctx.api;
 }
 
@@ -94,6 +95,11 @@ check('長さの表と getSupportSkillMotionDuration が一致する',
   fxSrc.includes("const durations: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };"));
 check('桜餅は専用のほくほくモーション(supportStyle: hokuhoku)',
   fxSrc.includes("supportStyle: 'hokuhoku'") && fnSrc.includes('isHokuhoku'));
+check('桜餅全体バフは SAKURAMOCHI_BUFF_MOTION に設定値を切り出し、総尺1600ms・粒子16個以内',
+  fxSrc.includes('const SAKURAMOCHI_BUFF_MOTION')
+    && /durationMs: 1600/.test(fxSrc)
+    && /steamCount: 6, grainCount: 10/.test(fxSrc)
+    && fnSrc.includes('腕を使わない'));
 check('復活がいちばん大きく跳ぶ(0.46)。バフ(0.34)も回復(0.26)より大きい',
   /revive: \{[^}]*hop: 0\.46/.test(fnSrc) && /buff: \{[^}]*hop: 0\.34/.test(fnSrc)
     && /heal: \{[^}]*hop: 0\.26/.test(fnSrc));
@@ -108,8 +114,8 @@ check('どの役割も両腕を上げる(armRaise > 0)。挑発は腕をいち�
   /buff: \{[^}]*armRaise: 1\.25/.test(fnSrc) && /taunt: \{[^}]*armSpread: 0\.65/.test(fnSrc)
     && /buff: \{[^}]*armSpread: 0\.35/.test(fnSrc));
 const motionApi = runSlice(
-  between('function triggerSupportSkillMotion', 'function triggerItemUseMotion'),
-  ['triggerSupportSkillMotion', 'triggerSupportTargetReaction'],
+  between('const SAKURAMOCHI_BUFF_MOTION', 'function triggerItemUseMotion'),
+  ['SAKURAMOCHI_BUFF_MOTION', 'triggerSupportSkillMotion', 'triggerSupportTargetReaction'],
 );
 
 /* ---------------------------------------------------------
@@ -169,8 +175,9 @@ check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに
 
 m = makeMesh({ arms: true });
 runMotion('taunt', m, 546);
+// 手続きモデルは armL が -x 側なので、外向きは左-・右+(勝利ポーズと統一)
 check('挑発: 腕をバフより広げる(左右に0.65)',
-  approx(m.userData.armL.rotation.z, 0.65) && approx(m.userData.armR.rotation.z, -0.65),
+  approx(m.userData.armL.rotation.z, -0.65) && approx(m.userData.armR.rotation.z, 0.65),
   `armL.z=${m.userData.armL.rotation.z} armR.z=${m.userData.armR.rotation.z}`);
 
 m = makeMesh({ arms: true, hero: true });
@@ -189,29 +196,63 @@ check('腕ノードの無いモデルでも、回復のあと向きが元に戻�
 --------------------------------------------------------- */
 console.log('\n[ほくほく] 桜餅専用モーション');
 {
-  const sweet = makeMesh({ arms: true });
-  sweet.userData.characterMotionProfile = { name: '桜餅', supportStyle: 'hokuhoku' };
-  sweet.userData.headGroup = { rotation: rot() };
-  let blink = null;
-  sweet.userData.setBlink = (b) => { blink = b; };
-  runMotion('buff', sweet, 400);
-  check('ほくほく: 構えでしゃがみ、横に膨らむ', sweet.position.y < 0.05 && sweet.scale.x > 1.03,
+  const part = (x = 0, y = 0, z = 0, scale = 1) => ({
+    position: { x, y, z, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } },
+    rotation: rot(),
+    scale: { x: scale, y: scale, z: scale, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } },
+    visible: true,
+  });
+  const makeSweet = () => {
+    const sweet = makeMesh({ arms: true });
+    sweet.userData.characterMotionProfile = { name: '桜餅', supportStyle: 'hokuhoku' };
+    sweet.userData.headGroup = { rotation: rot() };
+    sweet.userData.pochette = part(0.478, 0.325, 0.358, 1.3);
+    sweet.userData.flowerGroup = part(-0.3, 0.52, 0.2);
+    sweet.userData.flowerPetals = [{ rotation: rot(), userData: { baseRotationX: -0.34 } }];
+    sweet.userData.sakuraLeafMesh = part();
+    sweet.userData.sakuraLeafOutline = part();
+    sweet.userData.leafVeinGroup = part();
+    sweet.userData.pochetteParts = {
+      folds: [part(0.04, 0.112, 0), part(-0.04, 0.112, 0)],
+      cordRing: part(0, 0.082, 0),
+      cordKnot: part(0, 0.08, 0.04),
+      cordEnds: [part(0.04, 0.04, 0.05)],
+    };
+    sweet.userData.expression = 'normal';
+    sweet.userData.setExpression = (name) => { sweet.userData.expression = name; };
+    return sweet;
+  };
+  const sweet = makeSweet();
+  runMotion('buff', sweet, 200);
+  check('桜餅バフ: 構えで潰れて沈み、横に膨らむ', sweet.position.y < -0.03 && sweet.scale.x > 1.05 && sweet.scale.y < 0.92,
     `y=${sweet.position.y} sx=${sweet.scale.x} sy=${sweet.scale.y}`);
-  const sweet2 = makeMesh({ arms: true });
-  sweet2.userData.characterMotionProfile = { name: '桜餅', supportStyle: 'hokuhoku' };
-  sweet2.userData.headGroup = { rotation: rot() };
-  let blink2 = null;
-  sweet2.userData.setBlink = (b) => { blink2 = b; };
+  const sweet2 = makeSweet();
   runMotion('buff', sweet2, 800);
-  check('ほくほく: 発動で跳び上がり、にっこり閉じ目になる', sweet2.position.y > 0.1 && blink2 === true,
-    `y=${sweet2.position.y} blink=${blink2}`);
-  check('ほくほく: 応援の腕振りで腕が上がる', sweet2.userData.armL.rotation.x < -0.5 || sweet2.userData.armR.rotation.x < -0.5,
-    `armL=${sweet2.userData.armL.rotation.x} armR=${sweet2.userData.armR.rotation.x}`);
+  check('桜餅バフ: 山で跳ね上がり、喜び表情になる',
+    sweet2.position.y > 0.2 && sweet2.userData.expression === 'joy',
+    `y=${sweet2.position.y} expression=${sweet2.userData.expression}`);
+  check('桜餅バフ: 腕は使わず基準角度のまま',
+    sweet2.userData.armL.rotation.x === 0 && sweet2.userData.armR.rotation.x === 0
+      && sweet2.userData.armL.rotation.z === 0 && sweet2.userData.armR.rotation.z === 0);
+  check('桜餅バフ: 巾着が主役として大きくなり、口の寄せ布が開く',
+    sweet2.userData.pochette.scale.x > 1.45
+      && Math.abs(sweet2.userData.pochetteParts.folds[0].position.x) > 0.055,
+    `pouchScale=${sweet2.userData.pochette.scale.x} foldX=${sweet2.userData.pochetteParts.folds[0].position.x}`);
+  check('桜餅バフ: 塩漬けの花が開き、葉スカートが蒸気で広がる',
+    sweet2.userData.flowerGroup.scale.x > 1.1
+      && sweet2.userData.flowerPetals[0].rotation.x > 0
+      && sweet2.userData.sakuraLeafMesh.scale.x > 1.02,
+    `flower=${sweet2.userData.flowerGroup.scale.x} leaf=${sweet2.userData.sakuraLeafMesh.scale.x}`);
   now = 100000 + 1600;
   drainOne();
-  check('ほくほく: 1600msで位置・大きさ・表情が元に戻る',
-    sweet2.position.y === 0 && sweet2.scale.x === 1 && sweet2.scale.y === 1 && blink2 === false,
-    `y=${sweet2.position.y} sx=${sweet2.scale.x} blink=${blink2}`);
+  check('桜餅バフ: 1600msで位置・大きさ・表情・巾着・花・葉が元に戻る',
+    sweet2.position.y === 0 && sweet2.scale.x === 1 && sweet2.scale.y === 1
+      && sweet2.userData.expression === 'normal'
+      && Math.abs(sweet2.userData.pochette.scale.x - 1.3) < 0.0001
+      && sweet2.userData.flowerGroup.scale.x === 1
+      && Math.abs(sweet2.userData.flowerPetals[0].rotation.x + 0.34) < 0.0001
+      && sweet2.userData.sakuraLeafMesh.scale.x === 1,
+    `y=${sweet2.position.y} expression=${sweet2.userData.expression} pouch=${sweet2.userData.pochette.scale.x}`);
 }
 
 /* ---------------------------------------------------------
@@ -244,9 +285,9 @@ check('反応はモデルが無くても落ちない', (() => { try { motionApi.
 --------------------------------------------------------- */
 console.log('\n[spawnSupportSkillEffect] リング演出');
 const effectApi = runSlice(
-  between('function getSupportSkillMotionDuration', 'function triggerSupportSkillMotion')
-    + between('function spawnSupportSkillEffect', '/** 桜餅専用'),
-  ['spawnSupportSkillEffect'],
+  between('const SAKURAMOCHI_BUFF_MOTION', 'function triggerSupportSkillMotion')
+    + between('function spawnSupportSkillEffect', '/* ---------------------------------------------------------\n   演出: 入場ズームイン'),
+  ['spawnSupportSkillEffect', 'triggerSakuramochiBuffEffect', 'syncSakuramochiBuffAura'],
 );
 function runEffect(role) {
   fakeScene.children.length = 0;
@@ -273,6 +314,47 @@ check('リングは広がる(中間で大きさが1より大きい)', g.scale.x 
 now = 100000 + 1650;
 drainOne();
 check('モーションの長さでリングが消えて何も残らない', fakeScene.children.length === 0);
+
+console.log('\n[triggerSakuramochiBuffEffect] 巾着の甘い粒と持続表示');
+{
+  fakeScene.children.length = 0;
+  frames.length = 0;
+  now = 100000;
+  const caster = makeMesh();
+  caster.position = new THREE.Vector3(0, 0, 0);
+  effectApi.__ctx.window.allyModels = [caster];
+  effectApi.triggerSakuramochiBuffEffect(caster);
+  const effectGroup = fakeScene.children[0];
+  const steam = effectGroup ? effectGroup.children.filter((o) => o.userData.isSakuramochiSteam) : [];
+  const grains = effectGroup ? effectGroup.children.filter((o) => o.userData.isSakuramochiGrain) : [];
+  check('桜餅バフ演出: 蒸気6個+甘い粒10個=16個で上限内',
+    effectGroup && effectGroup.children.length === 16 && steam.length === 6 && grains.length === 10,
+    `children=${effectGroup ? effectGroup.children.length : 'none'} steam=${steam.length} grains=${grains.length}`);
+  now = 100000 + 700;
+  drainOne();
+  check('桜餅バフ演出: 粒が巾着側から味方へ弧を描いて進む',
+    grains.some((o) => o.position.y > 0.7), `maxY=${Math.max(...grains.map((o) => o.position.y))}`);
+  now = 100000 + 1050;
+  drainOne();
+  check('桜餅バフ演出: 終わったら何も残らない', fakeScene.children.length === 0);
+
+  const fighter = { hp: 10, sakuramochiBuffTurns: 2, atkBuffTurns: 2, critBuffTurns: 2 };
+  const allyModel = new THREE.Group();
+  allyModel.userData.fighter = fighter;
+  allyModel.userData.baseScale = 1;
+  effectApi.__ctx.window.allyModels = [allyModel];
+  frames.length = 0;
+  now = 100000;
+  effectApi.syncSakuramochiBuffAura(fighter);
+  const aura = allyModel.userData.sakuramochiBuffAura;
+  check('桜餅バフ持続中: 足元に金の輪+桜粒2つの表示が出る',
+    !!aura && aura.children.length === 3 && allyModel.children.includes(aura));
+  fighter.sakuramochiBuffTurns = 0;
+  effectApi.syncSakuramochiBuffAura(fighter);
+  check('桜餅バフ終了: 持続表示が消える',
+    !allyModel.userData.sakuramochiBuffAura && !allyModel.children.includes(aura));
+  frames.length = 0;
+}
 
 /* ---------------------------------------------------------
    5. ボスの「ため」の光
@@ -391,6 +473,66 @@ check('泉の回復で腕が体を突き抜ける向き(±2.45)が残ってい�
   !/2\.45 \* lift/.test(mainSrc));
 check('泉の回復は腕のある側で外向きを決める(固定符号が残っていない)',
   /armOutwardSign\(u\.armL\)/.test(mainSrc) && !/leftBase\.z \+ 0\.28/.test(mainSrc) && !/rightBase\.z - 0\.28/.test(mainSrc));
+
+/* ---------------------------------------------------------
+   9. リリース前点検: 待機・共通表示が支援モーションを上書きしない
+--------------------------------------------------------- */
+console.log('\n[overlay motion] 待機との競合防止');
+check('支援技・受け側反応・アイテム使用が overlayMotionCount を数える',
+  (fxSrc.match(/beginOverlayMotion\(mesh\)/g) || []).length >= 3
+  && (fxSrc.match(/endOverlayMotion\(mesh\)/g) || []).length >= 3);
+check('待機ループは overlay モーション中は上書きしない',
+  /overlayMotionCount > 0[\s\S]{0,120}sakuramochiBuffMotionActive/.test(fxSrc));
+const commonSrc = read('js/models-common.ts');
+check('共通表示処理の busy に勝利・桜餅バフ・overlay が入る',
+  /victoryAnim/.test(commonSrc) && /sakuramochiBuffMotionActive/.test(commonSrc)
+  && /overlayMotionCount/.test(commonSrc));
+check('被弾の hurt を驚へ写さない(悲から驚への割り込み防止)',
+  !/emotion === 'hurt' \? 'surprised'/.test(commonSrc));
+check('総攻撃(normal)の桜餅ポーズは味方0.55に合わせる',
+  /a\.type === 'normal' \? \(a\.isEnemy \? ATTACK_MOTION_STRIKE_RATIOS\.normal_enemy : ATTACK_MOTION_STRIKE_RATIOS\.normal_ally\)/.test(fxSrc));
+check('バフ中は花を開いたままにする印がある',
+  /sakuramochiBuffFlowerOpen/.test(fxSrc));
+check('味方が倒れている間は悲を保持し続ける',
+  /sakuramochiAllyDownSeen[\s\S]{0,400}setExpressionFor\('sad', 60 \* 60 \* 1000\)/.test(fxSrc));
+const shopSrc = read('js/island-shop.ts');
+check('店の花は基準回転へ差分を足す(絶対値で傾きを消さない)',
+  /flowerBase\.z \+ Math\.sin/.test(shopSrc)
+  && !/flowerGroup\.rotation\.z = Math\.sin/.test(shopSrc)
+  && !/flowerGroup\.rotation\.x = 0;/.test(shopSrc));
+
+check('第2形態 colorIntensity:0 では再着色しない(龍・石ゴーレム同色)',
+  /cfg\.colorIntensity !== 0/.test(fxSrc) && !/cfg\.colorIntensity \|\| 0\.5/.test(fxSrc));
+check('ため光の粒は上限26を超えない',
+  /g\.particles\.length <= 24/.test(fxSrc));
+check('ボス待機でも重ね演出を更新する',
+  (fxSrc.match(/updateChargeGlowForMesh\(mesh\)/g) || []).length >= 2);
+const stage45 = read('js/models-stage4-5.ts');
+const stage9 = read('js/models-stage9.ts');
+const stage1 = read('js/models-stage1.ts');
+check('ケガ二マン・カニ衛兵・毒きのこは味方時に赤い目でない',
+  /opts\.ally \? 0x2a1a10 : 0xff3020/.test(stage45)
+  && /opts\.ally \? 0x2a2a2a : 0xff3040/.test(stage9)
+  && /opts\.ally \? 0x2a1a10 : 0xff4040/.test(stage1));
+check('★5オーラは色替えタグの無い仲間にも付く',
+  /色替えタグの無い仲間モンスターにも出す/.test(commonSrc));
+const endingSrc = read('js/ending.ts');
+check('スタッフロールに modified 表記がある',
+  /Quaternius \(CC0\), modified/.test(endingSrc) && /Mint \(CC0\), modified/.test(endingSrc));
+
+// 2026/12/14 夜間点検の回帰
+check('撃破・ひんしでため光と構え盾を消す',
+  fxSrc.includes('mesh.userData.defeatAnim || mesh.userData.fainted')
+  && fxSrc.includes('setChargeGlow(mesh, false)') && fxSrc.includes('setStanceGlow(mesh, null)'));
+check('かばうは着弾まで保持する長さ', fxSrc.includes('duration: 1750'));
+check('桜餅バフは汎用の光粒を重ねない', fxSrc.includes('opts.sparkles === false'));
+check('花びらFXはbolt着弾とdoubleSlap両打撃に出す',
+  fxSrc.includes('BOLT_MOTION.strike') && fxSrc.includes('[0.415, 0.645]'));
+check('バフオーラrAFはモデル破棄で止まる', fxSrc.includes('current.includes(model)'));
+check('桜餅に共通輪郭・目ハイライトを重ねない',
+  commonSrc.includes('model.userData?.isSakuramochi) return;'));
+check('桜餅待機を共通呼吸で上書きしない', commonSrc.includes('sakuraDedicatedIdle'));
+check('店外表情も自動で通常へ戻る', shopSrc.includes('ud.setExpressionFor(name)'));
 
 console.log(`\nPassed: ${passed}, Failed: ${failed}`);
 process.exit(failed ? 1 : 0);

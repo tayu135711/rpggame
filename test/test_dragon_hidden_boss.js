@@ -93,10 +93,10 @@ check('MixerはbattleNowで進む(ヒットストップ同期)',
   dragonModel.includes('window.battleNow()'));
 check('暗いパレット色を明るい色へ置き換える(色がない見え方の修正)',
   dragonModel.includes('DRAGON_PALETTE_RECOLOR')
-  && dragonModel.includes("'30,22,60': [186, 116, 255]"));
+  && dragonModel.includes("'30,22,60': [208, 152, 255]")); // 2026/12/14 夕方背景でも読める明るさへ
 check('自己発光が強く暗い場所・赤い背景でも色分けが読める(明るさ修正)',
-  dragonModel.includes('m.emissiveIntensity = 0.95')
-  && dragonModel.includes('node.material.emissiveIntensity = 0.65'));
+  dragonModel.includes('m.emissiveIntensity = 1.05')
+  && dragonModel.includes('node.material.emissiveIntensity = 0.92'));
 check('同じ色替え絵をemissiveMapに使い一律色の自己発光で潰さない',
   dragonModel.includes('m.emissiveMap = recolored')
   && !dragonModel.includes('m.emissive.setHex(0x9a4420)'));

@@ -410,6 +410,13 @@ api.applyMotionParts(partModel, 0.3, 0.55, 'bolt', prof);
 check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形)', sidePart.node.rotation.x < sidePart.baseX - 0.4, String(sidePart.node.rotation.x));
 api.resetMotionParts(partModel);
 check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
+// 2026/12/14 実機指摘: 桜餅は専用ポーズで動かすため汎用パーツ登録をしない
+// (顔の飾りが top 部品へ付け替えられて技中に顔が消えるのを防ぐ)
+{
+  const sakura = new THREE.Group();
+  sakura.userData = { isSakuramochi: true };
+  check('桜餅は汎用モーションパーツに登録されない', api.registerMotionParts(sakura).length === 0);
+}
 
 // 2026/12/13 修正: 頭が高い位置にあるモデル(キーンとひめ型)でも目が頭と一緒に動く
 {
@@ -725,8 +732,8 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('追従: 壁に沿って滑れるよう軸ごとに試す',
     partySrc2.includes('moveFollowerToward') && partySrc2.includes('followerPositionFree'));
   const trainerSrc2 = read('js/models-trainer.ts');
-  check('歩行: 桜餅の葉スカート・ポシェット・頭飾りが遅れて揺れる部品に登録される',
-    trainerSrc2.includes('followLagParts = [...sakuraLeafSkirt, pochette, signatureHead]'));
+  check('歩行: 桜餅の葉スカート・巾着・塩漬けの花が遅れて揺れる部品に登録される',
+    trainerSrc2.includes('followLagParts = [sakuraLeafMesh, sakuraLeafOutline, leafVeinGroup, pochette, flowerGroup]'));
   check('歩行: タケオの釣り竿が遅れて揺れる部品に入る',
     partySrc2.includes('add(model.userData.fishingRod)'));
   const foodSrc2 = read('js/models-food-monsters.ts');
@@ -759,6 +766,53 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('モーション点検: 味方の待機で武器パーツが基準へ戻る', fxSrc.includes('allyIdleParts') && fxSrc.includes("p.role === 'weapon'"));
   check('主人公点検: 勝利ポーズは両腕そろえて基準姿勢から上げる', fxSrc.includes('victoryArmBase') && fxSrc.includes('isBlockyHero || mesh.userData.heroForm'));
   check('主人公点検: 主人公の待機は両腕そろえて揺らす', fxSrc.includes('heroArmBase'));
+
+  // 桜餅専用モーション (2026/12/13 作り直し。バフ必殺技は対象外)
+  const sakuraMotion = pctx.window.SAKURAMOCHI_MOTION;
+  const sakuraPose = pctx.window.sakuramochiMotionPose;
+  const sakuraProfile = api.getCharacterMotionProfile({ name: '桜餅' });
+  check('桜餅: 浮遊・跳ね・橙の粒をやめ、ぷるん味付けと桜色になった',
+    sakuraProfile.flavor === 'purun' && sakuraProfile.hitStyle === 'squash'
+    && sakuraProfile.fxPattern === 'rise' && sakuraProfile.fxColor === 0xff8fab);
+  check('桜餅: バフ必殺技の supportStyle は触っていない',
+    sakuraProfile.supportStyle === 'hokuhoku');
+  check('桜餅: 攻撃の長さと当たる瞬間は従来どおり(1150ms / 0.625)',
+    api.getAttackMotionDuration('wobble', false) === 1150
+    && Math.abs(api.getAttackMotionStrikeDelay('wobble', false) / 1150 - 0.625) < 0.01
+    && sakuraMotion.attack.strike === 0.625);
+  const pose0 = sakuraPose('attack', 0);
+  const pose1 = sakuraPose('attack', 1);
+  check('桜餅: 攻撃ポーズは両端で基準姿勢へ戻る',
+    Math.abs(pose0.squashY) < 0.02 && Math.abs(pose1.squashY) < 0.02
+    && Math.abs(pose1.armRaise) < 0.02 && pose1.expression === 'normal');
+  const windup = sakuraPose('attack', 0.3);
+  const strike = sakuraPose('attack', 0.625);
+  check('桜餅: 溜めで潰れて腕を引き、当たる瞬間に伸びて両腕を押し出す',
+    windup.squashY < -0.05 && windup.armRaise < 0
+    && strike.squashY > 0.08 && strike.armRaise > 0.8 && strike.expression === 'angry');
+  check('桜餅: 被弾は閉じ線＋悲しみ、防御は怒り、勝利は喜びの表情',
+    sakuraPose('hit', 0.2).expression === 'sad'
+    && sakuraPose('hit', 0.2).closedEyes === true
+    && sakuraPose('hit', 0.9).closedEyes === false
+    && sakuraPose('hit', 0.8).expression === 'sad'
+    && sakuraPose('defend', 0.5).expression === 'angry'
+    && sakuraPose('victory', 0.5).expression === 'joy');
+  check('桜餅: 花びらと蒸気の粒は合計16個以内で顔を避ける軌道',
+    sakuraMotion.fx.petalCount + sakuraMotion.fx.steamCount <= 16
+    && sakuraMotion.fx.petalStartRadius >= 0.55
+    && sakuraMotion.fx.petalBaseY + sakuraMotion.fx.rise < 0.75);
+  check('桜餅: パーツは基準姿勢から計算し、終わりに戻す配線がある',
+    fxSrc.includes('applySakuramochiPartPose(mesh, pose)')
+    && fxSrc.includes('resetSakuramochiParts(mesh)')
+    && fxSrc.includes('spawnSakuramochiPetalFX'));
+  const shopSrc = read('js/island-shop.ts');
+  check('桜餅: 店の反応で喜び・悲しみの表情を使う',
+    shopSrc.includes("sweetPotatoReactionType === 'happy' ? 'joy'")
+    && shopSrc.includes("setSakuramochiShopExpression")
+    && shopSrc.includes("'shy'") && shopSrc.includes("'troubled'"));
+  const commonSrc = read('js/models-common.ts');
+  check('桜餅: 共通の感情処理が表情差分を上書きしない',
+    commonSrc.includes('isSakuramochi') && commonSrc.includes('sakuramochiExpressionActive'));
 }
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

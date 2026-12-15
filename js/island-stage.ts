@@ -1980,6 +1980,34 @@ function playArrivalCutscene() {
     el.style.transition = 'opacity 1s ease';
     el.style.opacity = '0';
   });
+  // 2026/12/16 修正(モーション点検ループ43島): 明転後にインラインの
+  // transition(1秒)と opacity:1 が残り続け、以後ずっと会話中の島UI
+  // 非表示/復帰(CSS側は0.2秒)がインライン指定に負けて1秒かかっていた
+  // (新規開始のたびに発生)。明転が終わったら両方とも外してCSS本来の
+  // 遷移に戻す(1秒の明転・表示条件は不変)。縦持ち中は遷移自体が
+  // ゲート裏で終わるため transitionend で外れ、reduced では遷移が
+  // 止まって transitionend が来ないため保留タイマーの保険で外す。
+  const restoreArrivalUi = () => {
+    uiEls.forEach((el: HTMLElement | null) => {
+      if (!el) return;
+      el.style.opacity = '1';
+      const clearInline = () => {
+        if (el.style.opacity !== '1') return; // 再び隠されていたら触らない
+        el.style.opacity = '';
+        el.style.transition = '';
+      };
+      el.addEventListener('transitionend', function onEnd(ev: TransitionEvent) {
+        if (ev.propertyName !== 'opacity') return;
+        el.removeEventListener('transitionend', onEnd);
+        clearInline();
+      });
+      if (typeof (window as any).scheduleHeldTimeout === 'function') {
+        (window as any).scheduleHeldTimeout(clearInline, 1100);
+      } else {
+        setTimeout(clearInline, 1100);
+      }
+    });
+  };
 
   // トレーナーを波打ちぎわ寄りに、うつぶせ風の姿勢で配置
   islandPlayer.position.set(0, 0.22, 11.2);
@@ -2154,11 +2182,9 @@ function playArrivalCutscene() {
       if (seaOverlayEl) seaOverlayEl.classList.remove('active');
 
       if (typeof showDialogue === 'function' && typeof STORY !== 'undefined' && STORY.opening) {
-        showDialogue(STORY.opening, () => {
-          uiEls.forEach((el: HTMLElement | null) => { if (el) el.style.opacity = '1'; });
-        });
+        showDialogue(STORY.opening, restoreArrivalUi);
       } else {
-        uiEls.forEach((el: HTMLElement | null) => { if (el) el.style.opacity = '1'; });
+        restoreArrivalUi();
       }
     }
   }

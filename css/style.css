@@ -14379,6 +14379,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* loop42島: 記念撮影の入り(.18/.2秒)も縦持ちゲート裏で終わらせない */
   body.portrait-orientation-blocked #feast-photo-overlay,
   body.portrait-orientation-blocked .feast-photo-card,
+  /* loop43島: クイズ答え合わせの入り(.18秒)も縦持ちゲート裏で終わらせない */
+  body.portrait-orientation-blocked #shrine-quiz-result,
+  body.portrait-orientation-blocked #shop-quiz-result,
+  body.portrait-orientation-blocked #btn-shrine-quiz-next,
+  body.portrait-orientation-blocked #btn-shop-quiz-close,
   body.portrait-orientation-blocked #ending-overlay .ending-scroll {
     animation-play-state: paused !important;
   }
@@ -19028,4 +19033,19 @@ body .ally-card.compact {
   .finisher-fly-img, #finisher-draw-timer-fill {
     transition: none !important;
   }
+}
+
+/* loop43島: 豆知識クイズ(店)・まなびの鳥居クイズの答え合わせは、
+   選択肢が消えた瞬間に結果文と次へ/閉じるボタンが二値で出ていた
+   (モーダル自体の入りは既存フェード済み)。他モーダルと同じ
+   フェード.18秒で出し、reduced は静止、縦持ちは paused で
+   横復帰に続きから再生する(表示条件・報酬・文言は不変。
+   結果欄は display:none から出すため表示のたびに再生される) */
+#shrine-quiz-result, #shop-quiz-result,
+#btn-shrine-quiz-next, #btn-shop-quiz-close {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #shrine-quiz-result, #shop-quiz-result,
+  #btn-shrine-quiz-next, #btn-shop-quiz-close { animation: none; }
 }

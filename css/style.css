@@ -14362,10 +14362,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      一回限り演出で、縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
   body.portrait-orientation-blocked .sail-salvage-assist,
   body.portrait-orientation-blocked .salvage-splash.is-on,
-  /* loop36島: 宝箱カードの入り(0.2秒+段差遅延)とステージクリア
-     バナーのポップ(2.6秒)も一回限り演出で、縦持ちゲート裏で
-     終わっていた。横復帰で続きから再生する(表示時間は不変) */
-  body.portrait-orientation-blocked .chest-loot-card,
   /* loop35島: エンディングのスタッフロール(60秒・animationendで閉じる
      ボタン表示)も縦持ちゲート裏で流れ切っていた。横復帰で続きから流す */
   body.portrait-orientation-blocked #ending-overlay .ending-scroll {

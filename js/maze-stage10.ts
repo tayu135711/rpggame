@@ -229,6 +229,13 @@ function buildAltarExGate(exIdx: number): any {
 const altarUnlockEffects: { mesh: any; bornAt: number; delay: number }[] = [];
 let altarPhaseSec = 0; // 鳥居・神様・光輪の位相(dt積算。会話・メニュー復帰時に跳ばない)
 const ALTAR_UNLOCK_EFFECT_SECONDS = 1.1;
+/** 解錠の光輪の濃さ。両端で0になり、出現・消滅で跳ばない(長さ・広がりは不変) */
+function altarUnlockRingOpacity01(p: number): number {
+  const t = Math.max(0, Math.min(1, p));
+  const inK = Math.min(1, t / 0.15);
+  const easedIn = inK * inK * (3 - 2 * inK);
+  return (1 - t) * easedIn;
+}
 function playAltarGateUnlockEffect(exIdx: number) {
   const gate = altarGates[exIdx];
   if (!gate) return;
@@ -277,7 +284,9 @@ function animateAltarGates(dt: number = 0.016) {
     if (p >= 1) { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); altarUnlockEffects.splice(i, 1); continue; }
     if (p < 0) continue;
     e.mesh.scale.setScalar(1 + p * 3.2);
-    e.mesh.material.opacity = (1 - p) * 0.85;
+    // 2026/12/16 修正(モーション点検ループ19): 出た瞬間に濃さ0.85で
+    // 二値出現していた。最初の15%だけ濃さを寄せる(1.1秒・広がりは不変)。
+    e.mesh.material.opacity = altarUnlockRingOpacity01(p) * 0.85;
   }
 }
 

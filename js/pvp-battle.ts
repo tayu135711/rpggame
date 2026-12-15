@@ -260,6 +260,12 @@ interface PvpEvent {
   // 任意項目で、無い旧イベントは moveName+対象で拾う。
   selfDamage?: boolean;
   thorn?: boolean;
+  // 2026/12/16 追加(モーション点検loop20): 攻撃技の cleanseSelf による
+  // 部分浄化(攻撃力低下・足止めだけ)の目印。再生側が通常の cleanse
+  // (全状態解除)と同じ消し方をすると、残るはずのこんらん・どく等の
+  // バッジが再生中だけ消えてラウンド終了の同期で戻っていた。
+  // 任意項目で、無い旧イベントは技の cleanseSelf 有無で拾う。
+  cleanseSelf?: boolean;
   winner?: PvpSide | 'draw';
   /** ラウンド上限 (PVP_MAX_ROUNDS) による残HP割合判定で決着したとき true。結果表示で理由を出すため */
   roundLimit?: boolean;
@@ -844,11 +850,16 @@ function resolvePvpRound(
       }
       if (skill.cleanseSelf) {
         own.fighters.forEach((fighter, idx) => {
-          if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound) {
+          if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound || (fighter.boundTurns || 0) > 0) {
             fighter.atkDebuffTurns = 0;
             fighter.atkDebuffMult = 1;
             fighter.bound = false;
-            events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name });
+            // 2026/12/16 修正(モーション点検loop19): bound だけ消して
+            // boundTurns が残っていたため、浄化したはずの味方が同ラウンドも
+            // 翌ラウンドも足止めで飛ばされ、バッジだけ消えて見えていた。
+            // 通常戦闘の味方側 cleanseSelf と同じく残り回数も消す。
+            fighter.boundTurns = 0;
+            events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true });
           }
         });
       }

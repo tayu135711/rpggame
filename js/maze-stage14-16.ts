@@ -2439,7 +2439,10 @@ function stage16SyncRidePosition(dt: number): void {
       const sideX = Math.cos(angle), sideZ = -Math.sin(angle);
       pos.setXYZ(i,
         dispX + windX * along + sideX * w.ox,
-        w.oy,
+        // 2026/12/16 修正(モーション点検ループ19): 風粒子だけ周期の端で
+        // 沈み込みが無く、巻き戻しで前後へ二値で跳んでいた。他の粒子と
+        // 同じく端で床下へ沈める(流れの速さ・個数・濃さは不変)。
+        w.oy - (1 - particleEdgeFade(t)) * 2.4,
         dispZ + windZ * along + sideZ * w.ox);
     }
     pos.needsUpdate = true;

@@ -60,12 +60,16 @@ const pvpOverlayEl = makeOverlay('pvp-room-overlay', 'pvp-overlay', false);
 pvpOverlayEl.hidden = true;
 elements.set('pvp-room-overlay', pvpOverlayEl);
 const scheduled = [];
+// 2026/12/16 公開CI修正: 遷移の最低表示待ち・片付けは保留タイマー
+// (scheduleHeldTimeout)経由になり、tick を即時呼ぶだけでは満了しない
+// (残り時間は performance.now() の経過で減る)。偽時計を進めてから
+// tick を回す形にし、縦持ち・タブ非表示中は残り時間が減らないことと、
+// 待ち時間そのもの(最低表示2600ms・片付け320ms)が不変なことを固定する。
 let fakeNowMs = 0;
 const context = {
-  // 2026/12/16 追随: 保留タイマー(scheduleHeldTimeout)は performance 基準のため偽時計を使う
   performance: { now: () => fakeNowMs },
-  requestAnimationFrame: (cb) => { cb(); return 1; },
   document: {
+    hidden: false,
     getElementById: id => elements.get(id) ?? null,
     querySelectorAll: () => [...elements.values()].filter(el => el.__overlay),
   },
@@ -77,11 +81,6 @@ const context = {
     closeConfirmDialog() { context.window.confirmDialogOpen = false; },
   },
 };
-// 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
-if (!context.performance) context.performance = performance;
-if (!context.window) context.window = context;
-if (!context.setTimeout) context.setTimeout = setTimeout;
-if (!context.clearTimeout) context.clearTimeout = clearTimeout;
 vm.createContext(context);
 
 const filename = path.join(__dirname, '..', 'js/modal-manager.ts');
@@ -114,12 +113,40 @@ assert.equal(entered, true);
 assert.equal(elements.get('scene-transition-screen').dataset.scene, 'cooking');
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), true);
 assert.equal(elements.get('scene-transition-title').textContent, '料理のじゅんび中');
-fakeNowMs += 10000; // 最低表示の残りを消費させる
-scheduled[0]();
-assert.equal(elements.get('scene-transition-screen').classList.contains('is-exiting'), true);
-fakeNowMs += 10000; // フェードアウト片付けの残りを消費させる
-scheduled[scheduled.length - 1]();
-assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), false);
+// 保留タイマーの tick を1回回す(満了しなければ次の tick が積まれる)
+const runNextScheduled = () => {
+  assert.equal(scheduled.length >= 1, true);
+  scheduled.shift()();
+};
+const transitionScreen = elements.get('scene-transition-screen');
+// 縦持ち保留中は時計が10秒進んでも最低表示の残り時間は減らない
+context.window.portraitOrientationBlocked = true;
+fakeNowMs += 10000;
+runNextScheduled();
+assert.equal(transitionScreen.classList.contains('is-exiting'), false);
+assert.equal(transitionScreen.classList.contains('is-active'), true);
+context.window.portraitOrientationBlocked = false;
+// タブ非表示中も同様に残り時間は減らない
+context.document.hidden = true;
+fakeNowMs += 10000;
+runNextScheduled();
+assert.equal(transitionScreen.classList.contains('is-exiting'), false);
+context.document.hidden = false;
+// 待ち時間そのものは不変: 非保留で2599msではまだ消えず、2600msで消え始める
+fakeNowMs += 2599;
+runNextScheduled();
+assert.equal(transitionScreen.classList.contains('is-exiting'), false);
+fakeNowMs += 1;
+runNextScheduled();
+assert.equal(transitionScreen.classList.contains('is-exiting'), true);
+// 片付け(320ms)も保留タイマー経由: 319msでは残り、320msで外れる
+fakeNowMs += 319;
+runNextScheduled();
+assert.equal(transitionScreen.classList.contains('is-active'), true);
+fakeNowMs += 1;
+runNextScheduled();
+assert.equal(transitionScreen.classList.contains('is-active'), false);
+assert.equal(scheduled.length, 0);
 
 console.log('Modal manager: open/close state and multiple managed modals passed');
 

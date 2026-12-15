@@ -152,6 +152,9 @@ function syncIslandResidents() {
       existing.model = model;
       (existing as any).visualKey = visualKey;
       existing.baseScale = model.scale.x || 1;
+      // 進化・装備変更の姿が等倍でポップしないよう出現包絡を再生する
+      (existing as any).spawnT = 0;
+      model.scale.setScalar(Math.max(0.001, existing.baseScale * 0.001));
       return;
     }
     const model = islandLifeBuildModel(fighter); if (!model) return;
@@ -164,7 +167,11 @@ function syncIslandResidents() {
     }
     const home = { x: -3.4 + (slot % 4) * 2.2, z: 2.6 + Math.floor(slot / 4) * 1.5 };
     model.position.set(home.x, 0, home.z); model.rotation.y = Math.random() * Math.PI * 2; islandScene.add(model);
-    islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10, walkPhase: Math.random() * Math.PI * 2, walkAmp: 0, baseScale: model.scale.x || 1, visualKey } as any);
+    // 新規住民が等倍でポップしないよう、出現包絡(spawnT)で育てる。
+    // メニュー中はupdateIslandLifeが止まるため、閉じた直後から育つ。
+    const residentBaseScale = model.scale.x || 1;
+    model.scale.setScalar(Math.max(0.001, residentBaseScale * 0.001));
+    islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10, walkPhase: Math.random() * Math.PI * 2, walkAmp: 0, baseScale: residentBaseScale, visualKey, spawnT: 0 } as any);
   });
 }
 (window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
@@ -173,7 +180,10 @@ function syncIslandResidents() {
 // performance.now() の絶対位相だったため、メニュー・会話で住民更新が
 // 止まる間に位相だけ進み、再開瞬間に上下動・呼吸・素材クリップが跳んだ。
 // 初期値を実時刻に合わせ、共通表示の位相が従来とずれないようにする。
-let islandLifeVirtualMs = performance.now();
+// performance が無い抽出環境(vmのトップレベル)でも落ちないようガードする。
+// ブラウザでは従来どおり performance.now() が初期値(位相は不変)。
+let islandLifeVirtualMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+  ? performance.now() : Date.now();
 function updateIslandLife(dt: number, excludeModels?: Set<any>) {
   syncIslandResidents();
   islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
@@ -183,9 +193,15 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
     // 演出側が姿勢を決めるため通常更新から外す。ただし歩行の傾きだけは
     // 開始時に基準(0)へ寄せ、演出中も終了時も傾きが跳ばないようにする。
     // 対象外の住民は通常どおり歩行・待機を続ける(歩行姿勢で凍らない)。
+    // 出現包絡(0.35秒で等倍)。既存住民(spawnT未設定)は等倍のまま
+    const spawnRaw = Math.min(1, (((r as any).spawnT ?? 0.35) + Math.max(0, dt)) / 0.35);
+    (r as any).spawnT = spawnRaw * 0.35;
+    const spawnEnv = Math.max(0.001, spawnRaw * spawnRaw * (3 - 2 * spawnRaw));
     if (excludeModels && excludeModels.has(r.model)) {
       r.walkAmp *= Math.exp(-8 * Math.max(0, dt));
       r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+      const ebs = r.baseScale || r.model.scale.x || 1;
+      if (spawnRaw < 1) r.model.scale.setScalar(ebs * spawnEnv);
       return;
     }
     r.wait -= dt;
@@ -218,7 +234,7 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
     r.model.position.y = idleBob + walkBob;
     const squash = Math.sin(r.walkPhase * 2) * 0.035 * r.walkAmp;
     const bs = r.baseScale || r.model.scale.x || 1;
-    r.model.scale.set(bs * (1 - squash), bs * (1 + squash), bs * (1 - squash));
+    r.model.scale.set(bs * (1 - squash) * spawnEnv, bs * (1 + squash) * spawnEnv, bs * (1 - squash) * spawnEnv);
     r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
     // 素材モデル(GLB)の待機・歩行クリップを進める(進めないと骨アニメが固まる)
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(r.model, now);

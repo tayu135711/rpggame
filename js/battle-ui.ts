@@ -4624,7 +4624,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       });
     }
     if (skill.cleanseSelf) {
-      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
+      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
     }
@@ -4784,7 +4784,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
     log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
   }
   // 2026/12/11 追加(キャラ強さ調整): 吸収(攻撃技は与ダメージ割合、デバフ技は最大HP割合)
@@ -5715,7 +5715,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
   if (skill && skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
     log(`${e.type.name} は ちからを とりもどした！`);
   }
 

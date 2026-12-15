@@ -3529,6 +3529,21 @@ function springHealElapsedMs(elapsedMs: number, deltaMs: number, held: boolean, 
 }
 if (typeof window !== 'undefined') (window as any).springHealElapsedMs = springHealElapsedMs;
 
+/**
+ * 泉モーション中の腕の震え (2026/12/16 修正・モーション点検ループ48)。
+ * 従来は窓 t∈(0.2, 0.78) の端で sin の位相が 0 にならず、震えの値
+ * そのものが t=0.2 で 0→+0.0333rad、t=0.78 で -0.0317rad→0 へ
+ * 1フレームで跳んでいた。窓の両端 0.08 ぶんに包絡を掛けて寄せる
+ * (中央部 0.28〜0.70・振幅0.035・周波数・長さ1800ms・回復量は不変)。
+ */
+function springHealShimmer(t: number): number {
+  if (!(t > 0.2 && t < 0.78)) return 0;
+  const edge = Math.min((t - 0.2) / 0.08, (0.78 - t) / 0.08, 1);
+  const env = edge * edge * (3 - 2 * edge);
+  return Math.sin(t * Math.PI * 12) * 0.035 * env;
+}
+if (typeof window !== 'undefined') (window as any).springHealShimmer = springHealShimmer;
+
 function playSpringHealMotion(): void {
   const model = window.player;
   const u = model && model.userData;
@@ -3577,7 +3592,7 @@ function playSpringHealMotion(): void {
     const t = Math.min(1, elapsedMs / duration);
     const smooth = (value: number) => value * value * (3 - 2 * value);
     const lift = t < 0.28 ? smooth(t / 0.28) : t < 0.72 ? 1 : 1 - smooth((t - 0.72) / 0.28);
-    const shimmer = t > 0.2 && t < 0.78 ? Math.sin(t * Math.PI * 12) * 0.035 : 0;
+    const shimmer = springHealShimmer(t);
     // 2026/12/03(第14弾 di): 両腕を前に出す形に直した。以前は z を左右に ±2.45(約140°)回して
     // いたので、腕が胴体を突き抜けて食い込んでいた。
     // 2026/12/06 修正(癒しの泉の手の向き): 固定符号(左+0.28・右-0.28)では手続きモデル

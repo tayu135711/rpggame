@@ -6973,6 +6973,28 @@ function fadeChestShowcaseLabel(): void {
 if (typeof window !== 'undefined') window.fadeChestShowcaseLabel = fadeChestShowcaseLabel;
 
 /**
+ * 金宝箱ショーケースの浮遊 (2026/12/16 修正・モーション点検ループ48)。
+ * せり上がり (easeOutBack・終端速度0) の直後に sin の浮遊が最大速度
+ * (宝石0.273/秒・輪0.167/秒) で始まり、速度が跳んでいた。振幅に
+ * 包絡を掛けて静止から寄せる (周期・最大振幅・演出長2400ms・報酬は
+ * 不変。包絡は宝石330ms・輪300msで等倍になり、山の位置も従来どおり)。
+ */
+function goldenChestFloatBob(floatT: number): number {
+  if (!(floatT > 0)) return 0;
+  const e = Math.min(1, floatT / 330);
+  const env = e * e * (3 - 2 * e);
+  return Math.sin(floatT / 330) * 0.09 * env;
+}
+if (typeof window !== 'undefined') (window as any).goldenChestFloatBob = goldenChestFloatBob;
+function goldenChestRingPulse(floatT: number): number {
+  if (!(floatT > 0)) return 0;
+  const e = Math.min(1, floatT / 300);
+  const env = e * e * (3 - 2 * e);
+  return Math.sin(floatT / 300) * 0.05 * env;
+}
+if (typeof window !== 'undefined') (window as any).goldenChestRingPulse = goldenChestRingPulse;
+
+/**
  * ショーケースをdt積算で進める (2026/12/16 修正・モーション点検ループ12)。
  * main.ts のフィールド分岐だけから呼ぶので、戦闘・メニュー・会話・縦持ち
  * の間は止まり、戻ってから続きが見える。報酬・抽選・開封条件は不変。
@@ -7005,7 +7027,7 @@ function updateGoldenChestShowcase(dt: number): void {
   const riseT = clamp01((elapsed - RISE_START) / RISE_MS);
   const rise = easeOutBack(riseT);
   const floatT = Math.max(0, elapsed - (RISE_START + RISE_MS));
-  const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
+  const bob = goldenChestFloatBob(floatT);
   sc.gem.visible = elapsed >= RISE_START;
   sc.gem.position.y = 0.78 + rise * 1.24 + bob;
   // 2026/12/16 修正(モーション点検ループ17): RISE_START で scale 0.35 の
@@ -7026,7 +7048,7 @@ function updateGoldenChestShowcase(dt: number): void {
   const pillarScale = 0.55 + 0.45 * riseK;
   sc.pillar.scale.set(pillarScale, 1, pillarScale);
   sc.ring.material.opacity = 0.5 * k * (1 - riseK * 0.45);
-  const ringScale = 0.75 + riseK * 0.75 + (floatT > 0 ? Math.sin(floatT / 300) * 0.05 : 0);
+  const ringScale = 0.75 + riseK * 0.75 + goldenChestRingPulse(floatT);
   sc.ring.scale.set(ringScale, ringScale, 1);
   sc.light.intensity = 2.0 * k;
   sc.gem.material.opacity = k;

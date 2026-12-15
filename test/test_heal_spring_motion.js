@@ -71,6 +71,8 @@ const motion = loadActualFunction('js/main.ts', 'playSpringHealMotion', {
   armOutwardSign: loadActualFunction('js/main.ts', 'armOutwardSign').invoke,
   computeSpringHealArmQuaternion: loadActualFunction('js/main.ts', 'computeSpringHealArmQuaternion').invoke,
   springHealElapsedMs: loadActualFunction('js/main.ts', 'springHealElapsedMs').invoke,
+  // ループ48: 腕の震えが純関数 springHealShimmer へ切り出されたため注入する
+  springHealShimmer: loadActualFunction('js/main.ts', 'springHealShimmer').invoke,
 });
 
 motion.invoke();

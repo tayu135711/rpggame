@@ -68,6 +68,7 @@ const sandbox = {
   window: {
     showToast: (t) => toasts.push(t),
     hasUnopenedBossRewardChest: () => unopened,
+    scheduleHeldTimeout: (fn, ms) => { timers.push({ fn, ms, held: true }); return { cancel: () => {} }; },
   },
   bossReturnScheduled: false,
   bossChestReturnAfterResults: false,
@@ -82,7 +83,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(transformSync('b.ts',
-  fnBody(battleUi, 'scheduleBossChestReturn') + '\n' + fnBody(battleUi, 'startBossChestReturnWatch')).code, sandbox);
+  'let bossReturnSeq = 0; let bossReturnHeldTimer = null;\n' + fnBody(battleUi, 'scheduleBossReturnHeld') + '\n' + fnBody(battleUi, 'cancelBossReturnTimer') + '\n' + fnBody(battleUi, 'scheduleBossChestReturn') + '\n' + fnBody(battleUi, 'startBossChestReturnWatch')).code, sandbox);
 vm.runInContext(transformSync('m.ts', fnBody(maze, 'hasUnopenedBossRewardChest')).code, sandbox);
 
 check('未開封のボス宝箱を検出する', sandbox.hasUnopenedBossRewardChest() === true);
@@ -93,11 +94,12 @@ sandbox.chests[0].opened = false;
 sandbox.scheduleBossChestReturn();
 check('予約直後はタイマーを張らない (リザルト待ち)', timers.length === 0 && sandbox.bossChestReturnAfterResults === true);
 sandbox.startBossChestReturnWatch();
-check('見張りは60秒タイマー', timers.length === 1 && timers[0].ms === 60000);
-timers[0].fn();
-check('未開封なら帰還せず案内して見張り継続', returned === 0 && toasts.length === 1 && timers.length === 2);
+const heldTimers = () => timers.filter((t) => t.held);
+check('見張りは60秒タイマー', heldTimers().length === 1 && heldTimers()[0].ms === 60000);
+heldTimers()[0].fn();
+check('未開封なら帰還せず案内して見張り継続', returned === 0 && toasts.length === 1 && heldTimers().length === 2);
 unopened = false;
-timers[1].fn();
+heldTimers()[1].fn();
 check('開封後は島へ戻る', returned === 1);
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

@@ -31,9 +31,8 @@ const main = read('js/main.ts');
 
 // 島
 check('料理の仕上げで開いた目と閉じ目が同時に出ない',
-  stage.includes('const eyesClosed = elapsed >= 180 && elapsed < 840;')
-  && stage.includes('userData.openEyes.visible = !eyesClosed;')
-  && stage.includes('userData.blinkEyes.visible = eyesClosed;')); // ループ10: 境界で寄せて排他表示(同時表示なし)
+  stage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes);')
+  && stage.includes('userData.openEyes.visible = c < 0.98;')); // ループ13: 目の潰れ補間で排他表示(同時表示なし)
 check('食事の食べ物は縮んでから消える', stage.includes('swallowShrink'));
 check('料理演出中はタブ切替・閉じるができない',
   life.includes('let cookingAnimationActive = false;')

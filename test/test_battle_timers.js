@@ -76,8 +76,9 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
 {
   const cmd = read('js/battle-commands.ts');
   check('勝利後のリザルト(showPostBattlePopups)を生 setTimeout で予約していない', !/\bsetTimeout\(\s*\(\)\s*=>\s*showPostBattlePopups/.test(cmd));
-  const flee = cmd.slice(cmd.indexOf('const fledEnemy = e;'), cmd.indexOf('const fledEnemy = e;') + 200);
-  check('逃走成功後の戦闘終了が戦闘スコープのタイマー', /battleScopedTimeout\(/.test(flee) && !/\bsetTimeout\(/.test(flee));
+  const flee = cmd.slice(cmd.indexOf('const fledEnemy = e;'), cmd.indexOf('const fledEnemy = e;') + 500);
+  // 2026/12/16 追随: 逃走終了は仮想時計基準の wait で待つ形になった
+  check('逃走成功後の戦闘終了が仮想時計基準の待ち', /await wait\(fleeMotionMs \/ 1\.15\)/.test(flee) && !/\bsetTimeout\(/.test(flee));
   check('ステージクリアバナーを消すタイマーが戦闘スコープ', /battleScopedTimeout\(\(\) => el\.classList\.remove\('show'\), 2700\)/.test(cmd));
   check('ステージ解放の反映は、戦闘が先に終わっても実行されるよう生タイマーのまま',
     /setTimeout\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd));

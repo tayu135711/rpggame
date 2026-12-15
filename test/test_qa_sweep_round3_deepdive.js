@@ -501,7 +501,7 @@ console.log('--- 5) 島の発見・図鑑の端境 ---');
   check('図鑑ボーナス(HP/攻撃)は新規なかまにも反映される', /dexHpBonus/.test(cfgSrc) && /calcRecruitStats/.test(cfgSrc));
   check('図鑑ボーナスの倍率はセーブ・復元される', /dexSpeedBonusMult/.test(saveSrc) && /dexExpBonusMult/.test(saveSrc) && /dexCoinBonusMult/.test(saveSrc));
   // 冷蔵庫: 破棄→作り直しの経路が揃っている
-  check('冷蔵庫シーンは作り直す前に破棄する', /function initBoxFridgeScene\(canvas: HTMLCanvasElement\): void \{\s*disposeBoxFridgeScene\(\);/.test(dexSrc));
+  check('冷蔵庫シーンは作り直す前に破棄する', /function initBoxFridgeScene\(canvas: HTMLCanvasElement\): void \{[\s\S]{0,200}?disposeBoxFridgeScene\(\);/.test(dexSrc));
   check('冷蔵庫の破棄で forceContextLoss する(コンテキスト解放)', /boxFridgeRenderer\.forceContextLoss\(\)/.test(dexSrc));
   check('冷蔵庫は8体まで表示し、残りは文言で案内する', /box\.slice\(0, 8\)/.test(dexSrc) && /ほか \$\{box\.length - 8\}体/.test(dexSrc));
   check('冷蔵庫の表示は空のボックスでも落ちない(showFighters が空でも描画する)', /const showFighters = box\.slice\(0, 8\);/.test(dexSrc));

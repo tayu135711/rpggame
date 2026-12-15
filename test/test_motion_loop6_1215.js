@@ -38,7 +38,7 @@ const dragon = read('js/models-dragon-glb.ts');
 
 // 島
 check('息切れで主人公が縦長に伸びない(基準スケール維持)',
-  trainer.includes('group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025);')
+  trainer.includes('group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025 * blockyExh.envelope);')
   && trainer.includes('group.scale.y = baseScaleY;')
   && !trainer.includes('group.scale.y = 1 + Math.sin(t * 1.35)'));
 check('歩行停止の手足・頭の戻りがフレームレート依存でない',
@@ -46,7 +46,7 @@ check('歩行停止の手足・頭の戻りがフレームレート依存でな�
   && !trainer.includes('u.legL.rotation.x *= 0.8;'));
 check('料理・食事はまばたき開始でも目が消えない/閉じっぱなしにならない',
   (stage.match(/eyes: \{ open: true, blink: false \}/g) || []).length === 2
-  && stage.includes('userData.blinkEyes.visible = eyesClosed;')); // ループ10: 境界で寄せて排他表示
+  && stage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes);')); // ループ13: 目の潰れ補間で排他表示
 check('出発の乗船歩行は実dtで進む',
   stage.includes('updateWalkAnimation(islandPlayer, boardDt, t < 1)')
   && !stage.includes('updateWalkAnimation(islandPlayer, 0.016'));

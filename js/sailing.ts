@@ -7823,6 +7823,22 @@ function sailRippleOpacity01(frac: number): number {
   return 0.82 * (1 - tail * tail * (3 - 2 * tail)) * eased;
 }
 
+/**
+ * 雲の濃さの端包絡 (2026/12/16 修正・モーション点検ループ55)。
+ * 雲は海域の端(cx±(radius+60))で反対側へ回るが、濃さ0.8・
+ * 大きさ30〜44のまま二値で消えて現れていた(船が東端にいれば
+ * 巻き戻し地点まで最短60で、霧の遠端300〜390の内側で見える)。
+ * 端の手前40だけ濃さを包絡で落とし、回った直後も同じ包絡で
+ * 戻す(流れる速さ・回る位置・中央部の濃さ0.8は不変)。
+ * relX は海域中心からの相対x。
+ */
+function sailCloudEdgeOpacity01(relX: number, radius: number): number {
+  const edge = radius + 60;
+  const k = Math.max(0, Math.min(1, (edge - Math.abs(relX)) / 40));
+  return k * k * (3 - 2 * k);
+}
+if (typeof window !== 'undefined') (window as any).sailCloudEdgeOpacity01 = sailCloudEdgeOpacity01;
+
 function sailUpdateSeaVisuals(dt: number): void {
   const vis = sailSeaVisuals.find(v => v.areaId === sailCurrentAreaId);
   if (!vis) return;
@@ -7878,6 +7894,10 @@ function sailUpdateSeaVisuals(dt: number): void {
   vis.clouds.forEach(cloud => {
     cloud.position.x += (cloud.userData.drift || 0.5) * dt;
     if (cloud.position.x > area.cx + area.radius + 60) cloud.position.x -= (area.radius + 60) * 2;
+    // loop55: 端で回る前後の濃さを包絡にし、二値で消えて現れないようにする
+    if (cloud.material) {
+      cloud.material.opacity = 0.8 * sailCloudEdgeOpacity01(cloud.position.x - area.cx, area.radius);
+    }
     // 大きな強敵船の気配で雲も暗くなる (2026/12/07 追加)
     if (cloud.material && cloud.material.color) {
       const p = sailPresenceVisual01(sailBigPresence); // loop42包絡

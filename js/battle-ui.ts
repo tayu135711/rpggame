@@ -147,6 +147,7 @@ function logHeal(target: string, amount: number): void {
 }
 
 const battleResultDisplayEl = document.getElementById('battle-result-display') as HTMLElement | null;
+let battleResultDisplaySeq = 0; // loop37: 結果テキスト消去タイマーの世代
 const battleResultTextEl = document.getElementById('battle-result-text') as HTMLElement | null;
 
 /** 結果テキストの種類 → 色分け(data-kind)。bossline はボスの第2形態のセリフ用(2026/12/03 追加) */
@@ -170,11 +171,23 @@ function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage
   battleResultDisplayEl.classList.remove('show');
   void battleResultDisplayEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   battleResultDisplayEl.classList.add('show');
+  // loop37: 消去はCSSの forwards(透明化)任せで .show が残っていた。
+  // reduced-motionで静止表示にすると居座るため、表示時間(bossline
+  // 2500ms・他1150ms/倍速、縦持ち保留)でクラスを外す。世代ガード付き。
+  const resultSeq = ++battleResultDisplaySeq;
+  const resultHeld = (window as any).portraitHeldTimeout;
+  const hideResultIfCurrent = () => {
+    if (resultSeq === battleResultDisplaySeq) battleResultDisplayEl.classList.remove('show');
+  };
+  const resultHoldMs = kind === 'bossline' ? 2500 : 1150 / resultScale;
+  if (typeof resultHeld === 'function') resultHeld(hideResultIfCurrent, resultHoldMs);
+  else setTimeout(hideResultIfCurrent, resultHoldMs);
 }
 window.showBattleResultCentered = showBattleResultCentered;
 
 /** 結果テキストをすぐに消す(次の技名バナーが出るとき・戦闘開始時) */
 function hideBattleResultCentered(): void {
+  battleResultDisplaySeq++; // loop37: 保留中の消去が次の表示を消さない
   if (!battleResultDisplayEl) return;
   battleResultDisplayEl.classList.remove('show');
 }
@@ -4707,6 +4720,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       });
       if (arenaCleansedAny) arenaHealEffectAny = true;
       if (arenaCleansedAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
+      // loop37: 解けるものが無いと無言だった(味方支援技・協力・対戦は結果を出す)
+      else log('てきの からだの へんかは なかった！');
     }
     if (skill.mpRestore) {
       let arenaMpRestoredAny = false; // loop29: 全員MP満タンでも「かいふくした」と出ていた
@@ -4727,6 +4742,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         }
       });
       if (arenaMpRestoredAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で MPが かいふくした！</span>`);
+      // loop37: 全員MP満タンだと無言だった(味方支援技・協力・対戦は結果を出す)
+      else if (supportTargets.length > 0) log('てきの MPは まんたんだ！');
     }
     if (arenaHealEffectAny && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     updateHpBar();
@@ -4865,6 +4882,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
         // loop27: 浄化の緑の光が無かった(通常敵cleanseSelfはloop26で追加済み)
         if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+      } else {
+        // loop37: 解けるものが無いと無言だった(味方攻撃技cleanseSelf・対戦は結果を出す)
+        log('てきの からだの へんかは なかった！');
       }
     }
     // 2026/12/11 追加(キャラ強さ調整): かばう・反撃の構え(アリーナ敵)
@@ -5053,6 +5073,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
       // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    } else {
+      // loop37: 解けるものが無いと無言だった(味方攻撃技cleanseSelf・対戦は結果を出す)
+      log('てきの からだの へんかは なかった！');
     }
     updateHpBar();
   }
@@ -6077,6 +6100,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       log(`${e.type.name} は ちからを とりもどした！`);
       // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    } else {
+      // loop37: 解けるものが無いと無言だった(味方攻撃技cleanseSelf・対戦は結果を出す)
+      log('てきの からだの へんかは なかった！');
     }
   }
   // loop26: 足止め・攻撃力ダウン・浄化のバッジをその場で反映する

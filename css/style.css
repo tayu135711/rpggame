@@ -8715,7 +8715,11 @@ body.gold-chest-presenting #mobile-action {
   90% { transform: translate(calc(-2px * var(--rumble-scale, 1)), calc(1px * var(--rumble-scale, 1))); }
 }
 #canvas-container.field-rumble {
-  animation: field-rumble 1.4s ease-in-out;
+  /* loop35: 呼び出し側の指定時間(450/900/1400/2400ms)とCSS固定1.4秒が
+     食い違い、短い指定では揺れの途中でクラスが外れて画面が跳び、
+     長い指定では1秒早く揺れ終わっていた。指定時間をそのまま使う
+     (終端は0へ戻る。振幅・既定1.4秒は不変) */
+  animation: field-rumble var(--rumble-duration, 1.4s) ease-in-out;
 }
 
 #toast {
@@ -14311,6 +14315,24 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      入り(0.3秒)も一回限り演出で、縦持ちゲート裏で終わっていた */
   body.portrait-orientation-blocked #stage-guide-hint,
   body.portrait-orientation-blocked #boss-rush-indicator,
+  /* loop35フィールド: 熱ゲージ・潮バッジ・守り警告・サルベージ補助・
+     祭壇情報の入り(各0.3秒。loop34判断待ち)と、同系統のステージ11
+     ビネット/残り時間・追跡ビネット・食中毒バッジの入りも一回限り
+     演出で、縦持ちゲート裏で終わっていた。金の宝箱発表(1.75秒)は
+     JSタイマーだけ保留されCSS側が裏で透明化し終わっていた。
+     地鳴りの揺れも同じく裏で終わっていた。横復帰で続きから再生する
+     (表示条件・判定・演出長は不変) */
+  body.portrait-orientation-blocked #stage7-heat-gauge,
+  body.portrait-orientation-blocked #stage6-tide-badge,
+  body.portrait-orientation-blocked #stage8-guard-hint,
+  body.portrait-orientation-blocked .sail-salvage-assist,
+  body.portrait-orientation-blocked #altar-info,
+  body.portrait-orientation-blocked #stage11-vignette,
+  body.portrait-orientation-blocked #stage11-timer-badge,
+  body.portrait-orientation-blocked #chase-vignette,
+  body.portrait-orientation-blocked #food-poison-badge,
+  body.portrait-orientation-blocked #golden-chest-fx.show *,
+  body.portrait-orientation-blocked #canvas-container.field-rumble,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
@@ -14319,7 +14341,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx.finisher::before,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
-  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback {
+  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
+  /* loop35島: 引き上げ補助の案内(入り0.3秒)と水しぶきのポップ(0.5秒)も
+     一回限り演出で、縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .sail-salvage-assist,
+  body.portrait-orientation-blocked .salvage-splash.is-on,
+  /* loop35島: エンディングのスタッフロール(60秒・animationendで閉じる
+     ボタン表示)も縦持ちゲート裏で流れ切っていた。横復帰で続きから流す */
+  body.portrait-orientation-blocked #ending-overlay .ending-scroll {
     animation-play-state: paused !important;
   }
   #orientation-hint {
@@ -17348,6 +17377,30 @@ body.field-ui-blocked #hud {
 @media (prefers-reduced-motion: reduce) {
   #stage-guide-hint, #boss-rush-indicator,
   #opening-sea-overlay.active, #evolution-light-aura.active {
+    animation: none;
+  }
+}
+/* loop35島: reduced-motion漏れの横展開。
+   船体/上陸バッジの入り・引き上げ補助の案内と水しぶき・ステージ場面
+   プレビューの明転・クリア祝いのタイトル/帯/スキップ案内点滅・
+   鮮度の警告/腐敗脈動(無限)と編成チェックのポップが動いたままだった。
+   いずれも素の姿勢が不透明・等倍で見える形のため止めるだけでよい。
+   タイトルメニューの浮かび上がりはID2つ+クラスの指定で、既存の
+   #title-menu 停止(特異度負け)に勝っていたため同特異度で止める。
+   起動画面スキップ後の食べ物の上下動(無限)もID+クラス2つの指定で
+   .boot-food 停止に勝っていたため同特異度・後勝ちで止める(演出長は不変) */
+@media (prefers-reduced-motion: reduce) {
+  #sailing-hull-label, #btn-sail-action,
+  .sail-salvage-assist, .salvage-splash.is-on,
+  #stage-detail-scene-preview.has-image,
+  #stage-clear-celebration-title, #stage-clear-celebration-stage,
+  .scc-skip-hint,
+  .denpa-slot.freshness-spoiled, .denpa-slot-freshness.warn,
+  .denpa-slot-freshness.spoiled, .denpa-freshness-pill.warn,
+  .denpa-freshness-pill.spoiled, .denpa-tray-slot.freshness-spoiled,
+  .denpa-slot-check,
+  #title-screen.title-menu-open #title-menu,
+  #boot-loading-screen.boot-splash-skip .boot-food {
     animation: none;
   }
 }

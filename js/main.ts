@@ -3077,6 +3077,7 @@ function triggerScreenFlashGlobal(color = '#ffffff', peak = 0.45) {
  * #canvas-containerにCSSアニメーションクラスを一時的に付け外しする方式。
  */
 const canvasContainerEl = document.getElementById('canvas-container');
+let fieldRumbleTimer: { cancel: () => void } | null = null;
 function triggerFieldRumble(durationMs = 1400) {
   if (!canvasContainerEl) return;
   // 2026/10/16 追加: 設定の「画面のゆれ」が「なし」なら、フィールドの地鳴りも止める(今までは戦闘のゆれだけが対象だった)
@@ -3084,10 +3085,27 @@ function triggerFieldRumble(durationMs = 1400) {
   const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
   // 2026/12/10 修正(設定の効き点検): 「よわい」でも最大の揺れのままだったので、振幅にも倍率を掛ける
   canvasContainerEl.style.setProperty('--rumble-scale', String(shakeScale));
+  // 2026/12/16 修正(モーション点検ループ35): 指定時間はクラス除去だけに
+  // 使われCSSは固定1.4秒だったため、450/900ms指定では揺れ途中で外れて
+  // 画面が跳び、2400ms指定では1秒早く揺れ終わっていた。CSS側の長さにも
+  // 指定時間を渡し終端(0)で終わらせる。再発火時は前回の除去タイマーを
+  // 取り消す(赤ゲート出現2400ms→完了450msで前回分が新しい揺れを
+  // 途中で切っていた)。除去は縦持ち・タブ非表示で保留する共通
+  // タイマーにし、CSSのpausedとそろえる(揺れの長さ・振幅は不変)。
+  const safeDurationMs = Math.max(1, durationMs || 1400);
+  canvasContainerEl.style.setProperty('--rumble-duration', `${safeDurationMs}ms`);
+  if (fieldRumbleTimer) { fieldRumbleTimer.cancel(); fieldRumbleTimer = null; }
   canvasContainerEl.classList.remove('field-rumble');
   void canvasContainerEl.offsetWidth; // reflow: アニメーションを確実に再スタートさせる
   canvasContainerEl.classList.add('field-rumble');
-  setTimeout(() => canvasContainerEl.classList.remove('field-rumble'), durationMs);
+  const removeRumble = () => {
+    canvasContainerEl.classList.remove('field-rumble');
+    fieldRumbleTimer = null;
+  };
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') fieldRumbleTimer = schedule(removeRumble, safeDurationMs);
+  else setTimeout(removeRumble, safeDurationMs);
 }
 (window as any).triggerFieldRumble = triggerFieldRumble;
 
@@ -3399,6 +3417,13 @@ function computeSpringHealArmQuaternion(sideSign: number, usePalmTwist: boolean,
 }
 window.computeSpringHealArmQuaternion = computeSpringHealArmQuaternion;
 
+/** 泉モーションの経過(ms)。保留中は進めず、1フレームの進みは50msまで。 */
+function springHealElapsedMs(elapsedMs: number, deltaMs: number, held: boolean, durationMs: number): number {
+  if (held || !Number.isFinite(deltaMs)) return Math.max(0, Math.min(durationMs, elapsedMs));
+  return Math.max(0, Math.min(durationMs, elapsedMs + Math.max(0, Math.min(50, deltaMs))));
+}
+if (typeof window !== 'undefined') (window as any).springHealElapsedMs = springHealElapsedMs;
+
 function playSpringHealMotion(): void {
   const model = window.player;
   const u = model && model.userData;
@@ -3420,15 +3445,31 @@ function playSpringHealMotion(): void {
   // 手続き人間(heroForm なし・非ブロッキー)だけ手のひらのねじりが要る
   const usePalmTwist = !u.isBlockyHero && !u.heroForm;
   const bodyBaseZ = model.rotation.z;
-  const startedAt = performance.now();
   const duration = 1800;
-  const motionUntil = startedAt + duration;
-  u.fieldHealMotionUntil = motionUntil;
+  // 2026/12/16 修正(モーション点検ループ35): 独自rAF+実時間で進めて
+  // いたため、縦持ちゲート裏では最後まで終わり、タブ非表示明けは
+  // tが一気に1へ跳んで腕が基準姿勢へ戻っていた。経過はフレーム差分の
+  // 積算(1フレーム上限50ms。メインループのdt上限と同じ)にし、
+  // 縦持ち・非表示中は進めない。移動ロックの期限も残り時間ぶん
+  // 繰り延べ、復帰後に腕を上げたまま歩ける状態を作らない
+  // (モーションの長さ1800ms・姿勢・回復量は不変)。
+  let elapsedMs = 0;
+  let lastAtMs = performance.now();
+  const motionToken = {};
+  u.fieldHealMotionToken = motionToken;
+  u.fieldHealMotionUntil = lastAtMs + duration;
   if (u.isBlockyHero) u.blockyMixerPaused = true;
 
   const animate = () => {
-    if (u.fieldHealMotionUntil !== motionUntil) return;
-    const t = Math.min(1, (performance.now() - startedAt) / duration);
+    // モデル作り直しでuserDataが差し替わったら、古い腕へ書き続けない
+    if (u.fieldHealMotionToken !== motionToken || model.userData !== u) return;
+    const nowMs = performance.now();
+    const held = !!(window as any).portraitOrientationBlocked
+      || (typeof document !== 'undefined' && document.hidden);
+    elapsedMs = springHealElapsedMs(elapsedMs, nowMs - lastAtMs, held, duration);
+    lastAtMs = nowMs;
+    u.fieldHealMotionUntil = nowMs + Math.max(0, duration - elapsedMs);
+    const t = Math.min(1, elapsedMs / duration);
     const smooth = (value: number) => value * value * (3 - 2 * value);
     const lift = t < 0.28 ? smooth(t / 0.28) : t < 0.72 ? 1 : 1 - smooth((t - 0.72) / 0.28);
     const shimmer = t > 0.2 && t < 0.78 ? Math.sin(t * Math.PI * 12) * 0.035 : 0;
@@ -3453,6 +3494,7 @@ function playSpringHealMotion(): void {
       u.armR.quaternion.copy(rightBaseQ);
       model.rotation.z = bodyBaseZ;
       u.fieldHealMotionUntil = 0;
+      u.fieldHealMotionToken = null;
       if (u.isBlockyHero) u.blockyMixerPaused = false;
       return;
     }

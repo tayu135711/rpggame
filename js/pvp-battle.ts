@@ -798,7 +798,16 @@ function resolvePvpRound(
     };
     if (allyTargetInvalid()) {
       events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
-      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+      // loop35: 結果文が無いと再生側が術者名で「には きかなかった」と出し、
+      // 倒れた対象ではなく術者に効かなかったように読めた(loop34の横展開漏れ)。
+      // 通常・協力と同じく対象名と理由を出す。蘇生は再生側の定型文で足りる。
+      const invalidAlly = skill.targetMode === 'ally' ? own.fighters[action.targetIdx!] : undefined;
+      const missText = invalidAlly
+        ? (skill.role === 'heal'
+          ? `${invalidAlly.name} は たおれていて かいふくできなかった！`
+          : `${invalidAlly.name} は たおれていて こうかは なかった！`)
+        : undefined;
+      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic, ...(missText ? { missText } : {}) });
       return;
     }
     if (skill.chargeMult && !chargeFire) {

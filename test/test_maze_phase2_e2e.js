@@ -854,6 +854,10 @@ async function openBossRewardAndReturn(stageNo) {
 
     const wg = ev(`({ x: stage2WatergatePos.x, z: stage2WatergatePos.z })`);
     await pressZUntil(wg.x, wg.z + 0.9, `stage2WaterDrained === true`, '水が抜ける');
+    // 2026/12/16 追随: 水位・金箱は判定即時・見た目だけ約1.1秒補間になったため、
+    // 補間が終わって見えるようになるまで待ってから確認する
+    await fieldSettle('水門: 水が抜けて金の宝箱が見える',
+      `(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === true; })()`, 15000);
     check('水門: 水を抜くと池底の金の宝箱が見える',
       ev(`(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === true; })()`));
     check('水門: 水を抜くと池底からもち兵隊が起き上がる',
@@ -861,8 +865,8 @@ async function openBossRewardAndReturn(stageNo) {
       ev(`enemies.map(e => e.type && e.type.name).join(',')`));
 
     await pressZUntil(wg.x, wg.z + 0.9, `stage2WaterDrained === false`, '水が戻る');
-    // 2026/12/16 追随: 宝箱の表示は水位アニメーション(約1.1秒)で徐々に消えるため、消えるまで待つ
-    await fieldSettle('水が戻って金の宝箱が消える',
+    // 2026/12/16 追随: 同上。水が戻る補間の完了(金箱が沈んで見えなくなる)まで待つ
+    await fieldSettle('水門: 水が戻って金の宝箱が見えなくなる',
       `(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === false; })()`, 15000);
     check('水門: 水を戻すと金の宝箱は見えなくなる',
       ev(`(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === false; })()`));

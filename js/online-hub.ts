@@ -997,6 +997,10 @@ try {
 // プレゼント付与の本体保存まで止めない。本体の失敗は従来どおり失敗扱い
 try { localStorage.setItem(`${key}_backup`, raw); } catch (err) { /* 控えは書けなくても本体を優先する */ }
 localStorage.setItem(key, next);
+// 2026/12/15 修正(複数タブ対策の追随): 自分が書いた内容を基準にする。
+// 更新しないと saveGame の複数タブ判定が「別タブの更新」とみなして、
+// 以後の保存をすべて止めてしまう(進行が保存されなくなる)。
+(window as any).__kuutabiLastKnownSaveData = next;
 try { localStorage.setItem(`${key}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
 } catch (err) { return fail; }
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);

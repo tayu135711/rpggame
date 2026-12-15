@@ -2050,7 +2050,18 @@ function loadGame(showMsg: boolean = true): boolean {
   (window as any).__kuutabiSaveStateLoaded = true;
   // 2026/12/14 追加(複数タブ対策): 読み込んだ内容を基準にする(補償の saveGame より先に。
   // 後だと複数タブ判定で自分の読み込んだセーブと食い違って保存が止まるため)
-  (window as any).__kuutabiLastKnownSaveData = raw;
+  // 2026/12/15 修正: 読み込みの途中(島の見た目同期など)で自分の saveGame が
+  // 走って新しい内容を書いていた場合は、その基準を古い raw へ戻さない。
+  // 戻すと複数タブ判定が自分の保存を「別タブの更新」とみなして以後の
+  // 保存をすべて止めてしまう。基準と現在の保存内容が一致するときだけ保つ。
+  {
+    const lk = (window as any).__kuutabiLastKnownSaveData;
+    let current: string | null = null;
+    try { current = localStorage.getItem(SAVE_KEY); } catch (err) { current = null; }
+    if (!(typeof lk === 'string' && lk !== raw && current === lk)) {
+      (window as any).__kuutabiLastKnownSaveData = raw;
+    }
+  }
   (window as any).__kuutabiMultiTabSaveWarned = false;
   (window as any).__kuutabiSuppressSaveUntilNewGameStarts = false;
 

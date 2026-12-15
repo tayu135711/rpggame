@@ -900,7 +900,14 @@ textarea,
     rgba(120,0,20,0) 55%,
     rgba(150,0,25,0.35) 100%
   );
-  animation: chase-vignette-pulse 1.1s ease-in-out infinite;
+  /* 2026/12/16 修正(モーション点検ループ18): 追跡開始の瞬間に赤い縁が
+     二値出現していた。脈動(opacity)と競合しない filter で入りだけ寄せる */
+  animation: chase-vignette-pulse 1.1s ease-in-out infinite,
+    chase-vignette-in 0.45s ease-out;
+}
+@keyframes chase-vignette-in {
+  from { filter: opacity(0); }
+  to { filter: opacity(1); }
 }
 @keyframes chase-vignette-pulse {
   0%, 100% { opacity: 0.45; }

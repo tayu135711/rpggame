@@ -1758,6 +1758,17 @@ function pitfallFallEase01(t01: number): number {
   const t = Math.min(1, Math.max(0, t01));
   return t * t;
 }
+/**
+ * 落とし穴の穴の開き具合 (2026/12/16 追加・モーション点検ループ18)。
+ * 穴が落下開始の瞬間に最終サイズで二値出現していた。落下の最初の
+ * 45%で小さな割れ目から最終サイズまで広げる(落下時間・判定は不変)。
+ * t01 は落下進行 0..1、戻り値は穴メッシュの平面スケール。
+ */
+function pitfallHoleOpen01(t01: number): number {
+  const t = Math.min(1, Math.max(0, t01 / 0.45));
+  const eased = t * t * (3 - 2 * t);
+  return 0.15 + 0.85 * eased;
+}
 /** チョコの川: 流れる速さ・幅
  *  2026/12/09 変更: 川の中では移動ベクトルの上流成分を打ち消すため、流速が
  *  歩き(4.8)・ダッシュ(約7.0)より遅くても上流へは進めない。横方向と
@@ -2481,6 +2492,18 @@ function wallMimicEyesOpen(nowMs: number, eyePhase: number): boolean {
   return t < WALL_MIMIC_EYE_OPEN_MS;
 }
 
+/**
+ * 壁ミミックの目の開き具合 (2026/12/16 追加・モーション点検ループ18)。
+ * 目が最終サイズで二値出現・二値消失していた。開く550msの最初と
+ * 最後の120msで膨らみ・しぼむ形にする(周期・開く長さは不変)。
+ */
+function wallMimicEyeScale01(nowMs: number, eyePhase: number): number {
+  const t = ((nowMs + eyePhase) % WALL_MIMIC_EYE_PERIOD_MS + WALL_MIMIC_EYE_PERIOD_MS) % WALL_MIMIC_EYE_PERIOD_MS;
+  if (t >= WALL_MIMIC_EYE_OPEN_MS) return 0;
+  const k = Math.min(1, Math.min(t, WALL_MIMIC_EYE_OPEN_MS - t) / 120);
+  return k * k * (3 - 2 * k);
+}
+
 /** 壁ミミックの見た目(擬態)を作る。迷宮の壁と同じ作りに、ひび割れと目を足す。
  *  グリッドの壁は呼び出し側で外してある(壁のメッシュは建たない)ので、この見た目が壁の代わりになる。
  *  当たり判定は抜け道の辺を塞ぐ(倒されるまで通れない)。 */
@@ -2755,7 +2778,11 @@ function spawnPitfallTile(x: number, z: number, r: number, c: number): Pitfall |
  *  落とし穴は1階だけに置かれ、1階の下には階が無いので、2かいへ上がることはない。 */
 function triggerPitfall(p: Pitfall): void {
   p.used = true;
-  if (p.hole) p.hole.visible = true;
+  if (p.hole) {
+    p.hole.visible = true;
+    const k = pitfallHoleOpen01(0);
+    p.hole.scale.set(k, 1, k); // 最終サイズで二値出現させない
+  }
   if (typeof SFX !== 'undefined' && typeof SFX.pitfallFall === 'function') SFX.pitfallFall();
   if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
   pitfallFallState = { pitfall: p, t: 0, phase: 'dropping' };
@@ -3515,8 +3542,11 @@ function updateSurpriseElements(dt: number): void {
 
   // 1 壁ミミック(目の点滅・飛び出し・倒されたら抜け道が開く)
   for (const m of wallMimics) {
-    const open = wallMimicEyesOpen(eyeNowMs, m.eyePhase);
-    for (const eye of m.eyes) eye.visible = open && !m.popped;
+    const eyeScale = m.popped ? 0 : wallMimicEyeScale01(eyeNowMs, m.eyePhase);
+    for (const eye of m.eyes) {
+      eye.visible = eyeScale > 0.02;
+      if (eye.scale) eye.scale.setScalar(Math.max(0.01, eyeScale));
+    }
     if (m.popped) {
       // 剥がれ演出: プレイヤーの反対側へ倒れながら沈んで消える
       if (m.group && m.group.visible && (m.peelT ?? 1) < 1) {
@@ -3563,6 +3593,10 @@ function updateSurpriseElements(dt: number): void {
     if (fs.phase === 'dropping') {
       fs.t += dtMs;
       if (player) player.position.y = -pitfallFallEase01(fs.t / PITFALL_FALL_MS) * 2.4;
+      if (fs.pitfall && fs.pitfall.hole) {
+        const k = pitfallHoleOpen01(fs.t / PITFALL_FALL_MS);
+        fs.pitfall.hole.scale.set(k, 1, k);
+      }
       if (fs.t >= PITFALL_FALL_MS) {
         fs.phase = 'transitioning';
         if (typeof (window as any).showTransitionLoading === 'function') {
@@ -5213,6 +5247,10 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
     if (pit.fallT >= 0) {
       pit.fallT += dt / 0.55;
       player.position.y = -2.2 * pitfallFallEase01(pit.fallT);
+      if ((pit as any).hole) {
+        const k = pitfallHoleOpen01(pit.fallT);
+        (pit as any).hole.scale.set(k, k, 1);
+      }
       if (pit.fallT >= 1) {
         pit.fallT = -1;
         (window as any).surprisePitfallFalling = false;
@@ -5232,6 +5270,8 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
       pit.fallT = 0;
       (window as any).surprisePitfallFalling = true; // 落下中は移動ロック+エンカウント抑止
       (pit as any).hole.visible = true;
+      const holeK = pitfallHoleOpen01(0);
+      (pit as any).hole.scale.set(holeK, holeK, 1);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
       if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
     }

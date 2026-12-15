@@ -1473,8 +1473,7 @@ function calcMaxMp(level: number): number {
 // 空から約3ターンで1回打てる水準で、開始時の満タンぶんと合わせて枯渇しない。
 // 表示 (とくぎパネル・選択リスト・説明) と判定 (消費・使用可否・協力/対戦/
 // アリーナのスナップショット) は、すべてこの定義を通した値だけを使う。
-// 技定義側の mpCost は「基礎コスト」として不変で、まねるは記録された技の
-// 消費量 (元の使用者のレベル帯で決まった値) をそのまま払う。
+// 技定義側の mpCost は「基礎コスト」として不変で、まねるは記録された技の基礎コストを、使用者のレベル帯で再計算して払う。
 const SKILL_MP_COST_BAND_STEP = 0.2; // 10レベル帯ごとの上乗せ率
 const SKILL_MP_COST_MAX_MULT  = 3.0; // 倍率の上限 (高レベル帯でも使えなくならないため)
 /** 使用者のレベル帯に応じた消費MP倍率 (Lv1〜10 は 1.0) */
@@ -1498,7 +1497,7 @@ function withSkillMpCostForLevel<T extends { mpCost: number }>(skill: T | null |
   if (!skill) return null;
   const cost = skillMpCostForLevel(skill.mpCost, level);
   if (cost === skill.mpCost) return skill;
-  return { ...skill, mpCost: cost };
+  return { ...skill, mpCost: cost, baseMpCost: (skill as any).baseMpCost ?? skill.mpCost } as T;
 }
 
 /**
@@ -4001,6 +4000,9 @@ function getMonsterHomeStage(enemyTypeIdx: number): number | null {
  * ボス個体(bodySlamフラグ持ち)は捕獲時と同じボーナスを乗せた値になる。
  */
 function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
+  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=飴の大龍/82=ストーンゴーレム)は
+  // ゲート警告・頭上表示と同じ推奨99にそろえる(捕獲Lv・数値は不変の表示上書き)。
+  if (enemyTypeIdx === 81 || enemyTypeIdx === 82) return 99;
   const type = ENEMY_TYPES[enemyTypeIdx];
   if (!type) return null;
   const stage = getMonsterHomeStage(enemyTypeIdx);

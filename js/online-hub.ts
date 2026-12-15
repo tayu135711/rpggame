@@ -2710,7 +2710,8 @@ const myFirstMoveFighters = onlineArenaOpponentHasTrainer()
 const myMax = Math.max(0, ...myFirstMoveFighters.filter((f: any) => (f.hp || 0) > 0).map((f: any) => onlineArenaFighterSpeed(f)));
 const oppMax = Math.max(0, ...members.map((m: any) => onlineArenaMemberSpeed(m)));
 const mine = myMax >= oppMax;
-return { mine, text: mine ? '先攻：あなた' : '先攻：相手' };
+// 2026/12/16 修正(判断待ち対応): 実戦は乱数+0〜2等で初手が変わりうるため断定しない
+  return { mine, text: mine ? 'すばやさ有利：あなた（行動順はゆらぎあり）' : 'すばやさ有利：相手（行動順はゆらぎあり）' };
 }
 
 /** VS画面と登場演出で共通の集計(先攻・両編成のLv合計) */
@@ -2718,7 +2719,7 @@ let onlineArenaVsSummaryCache: { matchId: string; summary: { firstMove: { mine: 
 
 function onlineArenaVsSummary(): { firstMove: { mine: boolean; text: string }; opponentLevelTotal: number; myLevelTotal: number } {
 const opponent = onlineArenaOpponent;
-if (!opponent) return { firstMove: { mine: true, text: '先攻：あなた' }, opponentLevelTotal: 0, myLevelTotal: 0 };
+if (!opponent) return { firstMove: { mine: true, text: 'すばやさ有利：あなた（行動順はゆらぎあり）' }, opponentLevelTotal: 0, myLevelTotal: 0 };
 // 先攻判定はすばやさ計算に乱数が入るため、同じ対戦では一度決めた結果を使い回す
 // (登場演出とVS画面で先攻表示が食い違わないように)
 if (onlineArenaVsSummaryCache && onlineArenaVsSummaryCache.matchId === opponent.matchId) {

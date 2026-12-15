@@ -495,12 +495,12 @@ const ev = (code) => window.eval(code);
   check('登場演出: 相手名と強さと先攻が出る',
     document.getElementById('arena-found').textContent.includes('ライバルの編成')
     && document.getElementById('arena-found').textContent.includes('Lv合計')
-    && document.getElementById('arena-found').textContent.includes('先攻：あなた'));
+    && document.getElementById('arena-found').textContent.includes('すばやさ有利：あなた'));
   document.getElementById('arena-found').click();
   await waitFor('VS画面', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '戦う'));
   check('VS: 両編成の強さ(Lv合計)が出る',
     document.body.textContent.includes('Lv合計 42') && document.body.textContent.includes('Lv合計'));
-  check('VS: 先攻が分かる', document.body.textContent.includes('先攻：あなた'));
+  check('VS: すばやさ有利が分かる', document.body.textContent.includes('すばやさ有利：あなた'));
   check('VS: 相手名があるときは名前の編成と出る', document.body.textContent.includes('ライバルの編成'));
   check('VS: 先攻と後攻のバッジが両側に出る',
     document.querySelector('.arena-vs-mine .arena-vs-firstmove')?.textContent === '先攻'

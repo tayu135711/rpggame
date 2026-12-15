@@ -49,8 +49,8 @@ check('CSS: 縦の短い画面(横持ち)向け調整がある', /@media \(max-h
 // JS: 変化前→変化後の算出と経験値バー
 check('JS: setBeforeAfter で変化前→変化後を出す', dexTs.includes('setBeforeAfter') && dexTs.includes('`${before} → `'));
 check('JS: HPの変化前は maxHp - hpGrow', dexTs.includes('maxHp - r.hpGrow'));
-check('JS: ぼうぎょの変化前は表示式を変化前の値で評価', dexTs.includes('(maxHp - r.hpGrow) * 0.2 + (atk - r.atkGrow) * 0.45'));
-check('JS: すばやさの変化前は startLevel で評価', dexTs.includes('r.startLevel * 1.5'));
+check('JS: ぼうぎょは実判定の被ダメージ表示', dexTs.includes('うけるダメージ100%')) ;
+check('JS: すばやさは実速度定義で評価', dexTs.includes('getBaseSpeed'));
 check('JS: Lvの変化前表示がある', dexTs.includes('denpa-lv-before') && dexTs.includes('r.startLevel < level'));
 check('JS: 経験値バーは calcNextExp に対する割合', dexTs.includes('denpa-exp-bar-fill') && dexTs.includes('curExp / needExp'));
 check('JS: 最大レベルではバー満タン', dexTs.includes('level >= MAX_LEVEL ? 100'));

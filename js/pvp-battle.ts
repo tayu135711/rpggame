@@ -82,6 +82,7 @@ interface PvpSkill {
   dmgMult: number;
   critChance: number;
   mpCost: number;
+  baseMpCost?: number;
   role: PvpSkillRole;
   targetMode: PvpTargetMode;
   /** 回復割合 (最大HP比)。heal 役 */
@@ -143,6 +144,7 @@ interface PvpSkill {
 
 interface PvpFighter {
   name: string;
+  level?: number;
   element: ElementKey;
   hp: number;
   maxHp: number;
@@ -391,70 +393,39 @@ function pvpRoundSeed(parentNonce: number, childNonce: number, round: number): n
   return ((parentNonce ^ childNonce) + round) >>> 0;
 }
 
-function pvpValidateActions(team: PvpTeam, opponent: PvpTeam, actions: PvpAction[], side: PvpSide): void {
-  if (!Array.isArray(actions)) throw new Error(`${side} actions must be an array`);
-  const livingFighters = team.fighters
-    .map((fighter, fighterIdx) => ({ fighter, fighterIdx }))
-    .filter(({ fighter }) => fighter.hp > 0);
-  if (actions.length !== livingFighters.length) throw new Error(`${side} must submit one action per living fighter`);
-
-  const submitted = new Set<number>();
-  actions.forEach((action) => {
-    if (!action || !Number.isInteger(action.fighterIdx) || submitted.has(action.fighterIdx)) {
-      throw new Error(`${side} contains an invalid or duplicate fighter index`);
-    }
+function pvpNormalizeActions(team: PvpTeam, opponent: PvpTeam, actions: PvpAction[]): PvpAction[] {
+  // 2026/12/16 修正(判断待ち対応): cmd重複・不正で対戦を中断せず、協力と同じく
+  // 決定的に丸める。最初の有効コマンドを採用し、後続重複・不正・欠落はぼうぎょ。
+  const byFighter = new Map<number, PvpAction>();
+  const validTarget = (pool: PvpFighter[], targetIdx: unknown, wantAlive: boolean): boolean => (
+    typeof targetIdx === 'number' && Number.isInteger(targetIdx)
+    && !!pool[targetIdx] && (wantAlive ? pool[targetIdx]!.hp > 0 : pool[targetIdx]!.hp <= 0)
+  );
+  for (const action of (Array.isArray(actions) ? actions : [])) {
+    if (!action || !Number.isInteger(action.fighterIdx) || byFighter.has(action.fighterIdx)) continue;
     const fighter = team.fighters[action.fighterIdx];
-    if (!fighter || fighter.hp <= 0) throw new Error(`${side} action belongs to a non-living fighter`);
-    submitted.add(action.fighterIdx);
-
-    if (action.type === 'defend') return;
-    if (action.type !== 'attack' && action.type !== 'skill') throw new Error(`${side} action type is invalid`);
-    // 対象の検証は技の対象モードごとに行う (2026/12/07 補助技対応)。
-    // 検証はラウンド開始時点の状態で行う。解決の途中で対象が倒れたり復活したり
-    // した場合の扱いは resolvePvpRound 側で通常戦闘と同じに寄せる。
-    const targetIdx = action.targetIdx;
-    const validTarget = (pool: PvpFighter[], wantAlive: boolean): boolean => (
-      typeof targetIdx === 'number' && Number.isInteger(targetIdx)
-      && !!pool[targetIdx] && (wantAlive ? pool[targetIdx]!.hp > 0 : pool[targetIdx]!.hp <= 0)
-    );
-    if (action.type === 'attack') {
-      if (!validTarget(opponent.fighters, true)) throw new Error(`${side} action target is invalid`);
-      return;
+    if (!fighter || fighter.hp <= 0) continue;
+    let normalized: PvpAction = { fighterIdx: action.fighterIdx, type: 'defend' };
+    if (action.type === 'defend') normalized = { fighterIdx: action.fighterIdx, type: 'defend' };
+    else if (action.type === 'attack' && validTarget(opponent.fighters, action.targetIdx, true)) {
+      normalized = { fighterIdx: action.fighterIdx, type: 'attack', targetIdx: action.targetIdx };
+    } else if (action.type === 'skill') {
+      const skill = fighter.skills.find((candidate) => candidate.id === action.skillId);
+      const isChargeFire = !!skill?.chargeMult && fighter.chargingSkillId === skill.id;
+      const mimicCost = skill?.mimic ? null : skill?.mpCost;
+      if (skill && (isChargeFire || mimicCost === null || fighter.mp >= (mimicCost || 0))) {
+        const targetOk = skill.targetMode === 'enemy' ? (isChargeFire || validTarget(opponent.fighters, action.targetIdx, true))
+          : skill.targetMode === 'ally' ? validTarget(team.fighters, action.targetIdx, true)
+          : skill.targetMode === 'fainted' ? validTarget(team.fighters, action.targetIdx, false)
+          : ['enemyAll','allyAll','faintedAll','self'].includes(skill.targetMode);
+        if (targetOk) normalized = { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: action.targetIdx, skillId: action.skillId };
+      }
     }
-    const skill = fighter.skills.find((candidate) => candidate.id === action.skillId);
-    if (!skill) throw new Error(`${side} selected an unavailable skill`);
-    // ため攻撃の発動はMPを再消費しないため、MP不足チェックを免除する
-    const isChargeFire = !!skill.chargeMult && fighter.chargingSkillId === skill.id;
-    if (!isChargeFire && fighter.mp < skill.mpCost) throw new Error(`${side} does not have enough MP`);
-    switch (skill.targetMode) {
-      case 'enemy':
-        // 2026/12/15 修正(夜間バグ探し第3周): ため攻撃の発動は、ためた時点の対象が
-        // 前ラウンドに倒れていることが正規プレイでも起きる。実行側は生きている
-        // 相手へ流す決まりなので、発動コマンドだけは倒れた対象でも検証で落とさない
-        // (落とすと両画面とも対戦が中断してしまう)。
-        if (!isChargeFire && !validTarget(opponent.fighters, true)) {
-          throw new Error(`${side} action target is invalid`);
-        }
-        break;
-      case 'ally':
-        if (!validTarget(team.fighters, true)) throw new Error(`${side} action target is invalid`);
-        break;
-      case 'fainted':
-        if (!validTarget(team.fighters, false)) throw new Error(`${side} action target is invalid`);
-        break;
-      case 'enemyAll':
-      case 'allyAll':
-      case 'faintedAll':
-      case 'self':
-        break; // 対象指定なし (targetIdx は見ない)
-      default:
-        throw new Error(`${side} skill target mode is invalid`);
-    }
-  });
-
-  if (livingFighters.some(({ fighterIdx }) => !submitted.has(fighterIdx))) {
-    throw new Error(`${side} omitted a living fighter`);
+    byFighter.set(action.fighterIdx, normalized);
   }
+  return team.fighters.map((fighter, fighterIdx) => ({ fighter, fighterIdx }))
+    .filter(({ fighter }) => fighter.hp > 0)
+    .map(({ fighterIdx }) => byFighter.get(fighterIdx) || { fighterIdx, type: 'defend' as const });
 }
 
 function pvpAffinity(attacker: ElementKey, defender: ElementKey): number {
@@ -472,8 +443,8 @@ function resolvePvpRound(
 
   const parent = pvpCloneTeam(state.parent);
   const child = pvpCloneTeam(state.child);
-  pvpValidateActions(parent, child, parentActions, 'parent');
-  pvpValidateActions(child, parent, childActions, 'child');
+  parentActions = pvpNormalizeActions(parent, child, parentActions);
+  childActions = pvpNormalizeActions(child, parent, childActions);
 
   const actionEntries = [
     ...parentActions.map((action) => ({ side: 'parent' as const, action })),
@@ -766,14 +737,17 @@ function resolvePvpRound(
     // そのまま実行する。MPはまねた技のコスト。もとが無ければMP消費なしで不発。
     if (skill.mimic) {
       const rec = lastSkillBySide[otherSide(side)]; // 敵のターンの技をまねる
-      if (!rec || actor.mp < rec.skill.mpCost) {
+      const mimicMpCost = rec ? ((typeof skillMpCostForLevel === 'function')
+        ? skillMpCostForLevel(rec.skill.baseMpCost ?? rec.skill.mpCost ?? 0, actor.level || 1)
+        : rec.skill.mpCost) : 0;
+      if (!rec || actor.mp < mimicMpCost) {
         events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element });
         // loop34: まねる不発も結果文が無く、再生側が術者名で「には きかなかった」と
         // 出していた。通常・協力の「まねる もとが ない！」/MP不足の理由にそろえる。
         events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, missText: !rec ? `${actor.name} は まねる もとが ない！` : 'MPが たりない！' });
         return;
       }
-      const eff = rec.skill;
+      const eff = { ...rec.skill, mpCost: mimicMpCost };
       let effTargetIdx: number | undefined = action.targetIdx;
       if (eff.targetMode === 'ally') {
         const living = own.fighters.map((x, i) => ({ x, i })).filter(({ x }) => x.hp > 0)
@@ -917,19 +891,34 @@ function resolvePvpRound(
 
     switch (skill.targetMode) {
       case 'enemy': {
+        // 2026/12/16 修正(判断待ち対応): デバフ技もかばう役に集まる(他モードと統一)
+        const debuffCoverIdx = (() => {
+          if (opp.fighters.some((x) => x.hp > 0 && (x.tauntTurns || 0) > 0)) return enemyTargetIdx;
+          const ci = opp.fighters.findIndex((x, i) => i !== enemyTargetIdx && x.hp > 0 && (x.coverTurns || 0) > 0);
+          return ci >= 0 ? ci : enemyTargetIdx;
+        })();
+        if (debuffCoverIdx !== enemyTargetIdx) events.push({ type: 'buff', side: oppSide, fighterIdx: debuffCoverIdx, targetIdx: enemyTargetIdx, stat: 'cover', moveName: 'かばう', effectTurns: opp.fighters[debuffCoverIdx]?.coverTurns || 0, effectMult: opp.fighters[debuffCoverIdx]?.coverMult ?? 0.7 });
         if (random() < (skill.hitRate ?? 1)) {
-          applyDebuffEffects(oppSide, enemyTargetIdx, skill);
+          applyDebuffEffects(oppSide, debuffCoverIdx, skill);
           if (skill.lifestealPct && actor.hp > 0 && actor.hp < actor.maxHp) {
             const before = actor.hp;
             actor.hp = Math.min(actor.maxHp, actor.hp + Math.max(1, Math.round(actor.maxHp * skill.lifestealPct)));
             if (actor.hp > before) events.push({ type: 'heal', side, fighterIdx: action.fighterIdx, amount: actor.hp - before, moveName: skill.name });
           }
-        } else events.push({ type: 'miss', side: oppSide, fighterIdx: enemyTargetIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+        } else events.push({ type: 'miss', side: oppSide, fighterIdx: debuffCoverIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
         break;
       }
       case 'enemyAll': {
         let hitAny = false;
-        opp.fighters.forEach((target, targetIdx) => {
+        // 全体デバフはかばう役だけに集まる(挑発中は集約しない)
+        const allCoverIdx = opp.fighters.some((x) => x.hp > 0 && (x.tauntTurns || 0) > 0) ? -1
+          : opp.fighters.findIndex((x) => x.hp > 0 && (x.coverTurns || 0) > 0);
+        const debuffIdxs = (allCoverIdx >= 0 && opp.fighters.filter((x) => x.hp > 0).length > 1)
+          ? [allCoverIdx] : opp.fighters.map((_, i) => i);
+        if (debuffIdxs.length === 1 && allCoverIdx >= 0 && opp.fighters.filter((x) => x.hp > 0).length > 1) {
+          events.push({ type: 'buff', side: oppSide, fighterIdx: allCoverIdx, stat: 'cover', moveName: 'かばう', effectTurns: opp.fighters[allCoverIdx]?.coverTurns || 0, effectMult: opp.fighters[allCoverIdx]?.coverMult ?? 0.7 });
+        }
+        debuffIdxs.forEach((targetIdx) => { const target = opp.fighters[targetIdx]!;
           if (target.hp <= 0) return;
           if (random() < (skill.hitRate ?? 1)) { hitAny = true; applyDebuffEffects(oppSide, targetIdx, skill); }
           else events.push({ type: 'miss', side: oppSide, fighterIdx: targetIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
@@ -1220,7 +1209,7 @@ function resolvePvpRound(
     if ((fighter.confuseTurns || 0) > 0) fighter.confuseTurns = (fighter.confuseTurns || 0) - 1;
     if ((fighter.angerTurns || 0) > 0) fighter.angerTurns = (fighter.angerTurns || 0) - 1;
     if ((fighter.glareTurns || 0) > 0) fighter.glareTurns = (fighter.glareTurns || 0) - 1;
-    if ((fighter.dotTurns || 0) > 0) {
+    if ((fighter.dotTurns || 0) > 0 && fighter.hp > 0) { // 死亡中は毒の残りを減らさない(足止めと統一)
       fighter.dotTurns = (fighter.dotTurns || 0) - 1;
       if (fighter.dotTurns <= 0) { fighter.dotPctPerTurn = 0; fighter.dotLabel = undefined; }
     }

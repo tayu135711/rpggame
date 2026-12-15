@@ -432,6 +432,7 @@ function pvpBuildLocalTeam(): PvpTeam {
         dmgMult: typeof candidate.dmgMult === 'number' ? candidate.dmgMult : 1,
         critChance: typeof candidate.critChance === 'number' ? candidate.critChance : 0,
         mpCost: candidate.mpCost || 0,
+        baseMpCost: (candidate as any).baseMpCost ?? candidate.mpCost ?? 0,
         role: candidate.role,
         targetMode: pvpSkillTargetMode(candidate),
         healPct: num(candidate.healPct),
@@ -503,6 +504,7 @@ function pvpBuildLocalTeam(): PvpTeam {
 
     return {
       name: fighter.name,
+      level: fighter.level || 1,
       element: fighter.element || 'nature',
       hp: pvpWholeHp(fighter.hp, fighter.maxHp),
       maxHp: Math.max(1, Math.round(fighter.maxHp)),
@@ -666,6 +668,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         dmgMult: Number(rawSkill.dmgMult),
         critChance: Number(rawSkill.critChance),
         mpCost: Number(rawSkill.mpCost),
+        baseMpCost: (() => { const v = optNum(rawSkill.baseMpCost, 0, PVP_CAP_SKILL_MP_COST); return v === undefined ? Number(rawSkill.mpCost) : v; })(),
         role: rawSkill.role as PvpSkillRole,
         targetMode: rawSkill.targetMode as PvpTargetMode,
         healPct: optPosNum(rawSkill.healPct, PVP_CAP_SKILL_PCT),
@@ -743,6 +746,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
     }
     return {
       name: entry.name,
+      level: (() => { const v = Number((entry as any).level); return Number.isInteger(v) && v >= 1 && v <= 300 ? v : 1; })(),
       element: entry.element as ElementKey,
       hp: Number(entry.hp),
       maxHp: Number(entry.maxHp),
@@ -1461,13 +1465,13 @@ function pvpRenderSkillPanel(): void {
     // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎ、発酵のめぐみは使えない表示
     const mimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
     const mimicNote = skill.mimic
-      ? (mimicRec ? ` まねる技：${mimicRec.skill.name}（MP${mimicRec.skill.mpCost}）` : ' まねる技なし')
+      ? (mimicRec ? ` まねる技：${mimicRec.skill.name}（MP${(typeof window.skillMpCostForLevel === 'function') ? window.skillMpCostForLevel((mimicRec.skill as any).baseMpCost ?? mimicRec.skill.mpCost ?? 0, fighter.level || 1) : mimicRec.skill.mpCost}）` : ' まねる技なし')
       : '';
     const nutritionNote = skill.nutritionGain ? ' ※対戦では不可' : '';
     pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(aoeNote)}${escapeHtml(ultNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
   const pvpMimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
-  const pvpEffectiveMpCost = skill.mimic ? (pvpMimicRec ? pvpMimicRec.skill.mpCost : 0) : skill.mpCost;
+  const pvpEffectiveMpCost = skill.mimic ? (pvpMimicRec ? ((typeof window.skillMpCostForLevel === 'function') ? window.skillMpCostForLevel((pvpMimicRec.skill as any).baseMpCost ?? pvpMimicRec.skill.mpCost ?? 0, fighter.level || 1) : pvpMimicRec.skill.mpCost) : 0) : skill.mpCost;
   if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = skill.mimic && !pvpMimicRec
     ? `ひつようMP: - （のこりMP: ${Math.floor(fighter.mp)}）`
     : `ひつようMP: ${pvpEffectiveMpCost} （のこりMP: ${Math.floor(fighter.mp)}）`;
@@ -1503,7 +1507,7 @@ function pvpRenderSkillPanel(): void {
     name.textContent = entry.name;
     // 2026/12/11 追加(確率表示): 選択リストの行にも付与確率を出す (通常戦闘と同じ)
     const entryMimicRec = entry.mimic ? pvpBattleState?.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
-    const entryMpCost = entry.mimic ? (entryMimicRec ? entryMimicRec.skill.mpCost : 0) : entry.mpCost;
+    const entryMpCost = entry.mimic ? (entryMimicRec ? ((typeof window.skillMpCostForLevel === 'function') ? window.skillMpCostForLevel((entryMimicRec.skill as any).baseMpCost ?? entryMimicRec.skill.mpCost ?? 0, fighter.level || 1) : entryMimicRec.skill.mpCost) : 0) : entry.mpCost;
     const entryDesperateLabel = entry.desperate
       ? `【いま ×${(1.2 + (1 - Math.max(0, Math.min(1, fighter.maxHp > 0 ? fighter.hp / fighter.maxHp : 1))) * 1.8).toFixed(2)}】`
       : '';

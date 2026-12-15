@@ -45,7 +45,7 @@ check('アリーナ全体技のバフ・MPは生存者全員', bu.includes('cons
   && bu.includes('supportTargets.forEach((t: BattleEnemy) => {\n        // 2026/12/15'));
 
 // 4. 必殺おこりデバフ無効
-check('必殺おこりはデバフ無効を絞る', bc.includes('const angered = allySurvivors.filter((t: BattleEnemy) => !isDebuffImmuneTarget(t)'));
+check('必殺おこりはデバフ無効の対象外', bc.includes('おこりはデバフ無効の対象外'));
 
 // 5-6. 表示
 check('協力用Fighterはスナップショット技を最優先', bc.includes('if ((fighter as any).isCoopFighter && fighter.skillProfile) return fighter.skillProfile;'));

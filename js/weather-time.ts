@@ -495,6 +495,18 @@ function updateIslandStreetlights(nightFactor: number): void {
 }
 window.updateIslandStreetlights = updateIslandStreetlights;
 
+/**
+ * 夜の出し入れ包絡 (2026/12/16 追加・モーション点検ループ42)。
+ * ホタルと夜の釣り場マーカーの濃さが nightFactor に線形で、
+ * 表示切替(0.05)で濃さ0.09が二値出現し、満ち切る0.5で速度が
+ * 急に0になっていた。両端で速度0の包絡にする
+ * (nightFactor 0.5以上・中間0.25の濃さと表示条件は不変)。
+ */
+function nightFade01(nightFactor: number): number {
+  const k = Math.max(0, Math.min(1, nightFactor / 0.5));
+  return k * k * (3 - 2 * k);
+}
+
 /* ---- ホタル ---- */
 
 const FIREFLY_COUNT = 24;
@@ -549,7 +561,7 @@ function updateFireflies(dt: number, nightFactor: number): void {
     arr[i * 3 + 2] = (base[i * 3 + 2] ?? 0) + Math.cos(fireflyTime * 0.5 + (phase[i] ?? 0)) * 0.5;
   }
   attr.needsUpdate = true;
-  (islandFireflies.material as any).opacity = (0.55 + 0.35 * Math.sin(fireflyTime * 2)) * Math.min(1, nightFactor / 0.5); // 出現・消失をなめらかに
+  (islandFireflies.material as any).opacity = (0.55 + 0.35 * Math.sin(fireflyTime * 2)) * nightFade01(nightFactor); // 出現・消失をなめらかに(loop42包絡)
 }
 
 /* ---- 夜の釣り場 ---- */
@@ -582,7 +594,7 @@ function updateNightFishingSpot(dt: number, nightFactor: number): void {
   nightFishingSpotMarker.visible = nightFactor > 0.05;
   if (!nightFishingSpotMarker.visible) return;
   if (nightFishingSpotMarker.material) {
-    nightFishingSpotMarker.material.opacity = 0.9 * Math.min(1, nightFactor / 0.5); // 出現・消失をなめらかに
+    nightFishingSpotMarker.material.opacity = 0.9 * nightFade01(nightFactor); // 出現・消失をなめらかに(loop42包絡)
   }
   nightSpotTime += dt;
   nightFishingSpotMarker.position.y = 0.7 + Math.sin(nightSpotTime * 1.4) * 0.15;

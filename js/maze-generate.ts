@@ -8440,6 +8440,17 @@ function bossGateAppearPose(progress: number): { y: number; jitterX: number; don
 (window as any).bossGateAppearPose = bossGateAppearPose;
 
 /**
+ * 赤いゲート出現の土煙の進み具合 (2026/12/16 追加・モーション点検ループ42)。
+ * 広がり・高さ・大きさ・濃さが進行度に線形で、出現開始と除去の瞬間に
+ * 速度が跳んでいた(濃さ-0.14/秒・大きさ+0.48/秒が急に0)。
+ * 両端で速度0の包絡にする(出現時間・終端値・除去時刻は不変)。
+ */
+function bossGateDust01(progress: number): number {
+  const p = Math.max(0, Math.min(1, progress));
+  return p * p * (3 - 2 * p);
+}
+
+/**
  * 出現演出中の赤いゲートを進める(main.ts のフィールド分岐から呼ぶ)。
  * 2026/12/16 修正(モーション点検ループ12): Date.now実時間だと会話・
  * メニュー・戦闘で止まっている間にせり上がりの山場を飛ばしていた。
@@ -8458,7 +8469,7 @@ function updateBossGateAppearance(dt: number = 0): void {
   const pose = bossGateAppearPose(progress);
   gate.mesh.position.set(gate.x! + pose.jitterX, pose.y, gate.z!);
   if (gate.appearDust) {
-    const dustP = Math.max(0, Math.min(1, progress));
+    const dustP = bossGateDust01(progress); // loop42: 線形の両端速度跳びを包絡で消す
     gate.appearDust.children.forEach((puff: any, i: number) => {
       const spread = 0.6 + dustP * 1.5;
       // 初期配置と同じくゲート座標を加える(加えないと土煙が原点付近へ跳ぶ)

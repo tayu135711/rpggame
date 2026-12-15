@@ -3668,7 +3668,12 @@ if (typeof window !== 'undefined') (window as any).warehouse102BeltHeightAt = wa
 function warehouse102ChevronEdgeScale(offset: number, halfLen: number): number {
   const edgeDist = (halfLen - 0.7) - Math.abs(offset);
   const k = Math.max(0, Math.min(1, edgeDist / 0.7));
-  return 0.2 + 0.8 * (k * k * (3 - 2 * k));
+  const eased = k * k * (3 - 2 * k);
+  // 2026/12/16 修正(モーション点検ループ45): 従来は端で大きさ0.2が
+  // 残り、巻き戻しの瞬間に小さな矢印が二値で跳んでいた。中間
+  // (edgeDist0.35で0.6)と内側の等倍は従来どおりで、端だけ0へ寄せる
+  // (ベルト速度・矢印間隔・荷物の流れは不変)。
+  return 1.4 * eased - 0.4 * eased * eased;
 }
 if (typeof window !== 'undefined') (window as any).warehouse102ChevronEdgeScale = warehouse102ChevronEdgeScale;
 

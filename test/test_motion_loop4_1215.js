@@ -29,7 +29,7 @@ check('息切れ演出は現在の主人公に付く(島/フィールド/船null
   && main.includes('window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput, player)')
   && sailing.includes('window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput, null)'));
 check('息切れ終了後に頭の傾きを戻し、共通表示が上書きしない',
-  trainer.includes('u.headGroup.rotation.x *= 0.8; // 息切れ終了後')
+  trainer.includes('u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後')
   && common.includes('(model.userData.dashExhaustionUntil || 0) > elapsedMs'));
 check('モデル作り直しで一時演出状態を落とす',
   trainer.includes("'blockyMixerPaused', 'fieldHealMotionUntil', 'chestOpenAnim', 'dashExhaustionUntil'"));
@@ -43,7 +43,7 @@ check('会話・メニューで島NPCの目を開け、移動の滑りを止め�
 check('釣りリール中は移動しない',
   stage.includes("typeof fishingReel !== 'undefined' && !!fishingReel"));
 check('乗船中も歩行アニメーションを進める',
-  stage.includes('updateWalkAnimation(islandPlayer, 0.016, t < 1);'));
+  stage.includes('updateWalkAnimation(islandPlayer, boardDt, t < 1)')); // 実dt(足運びが端末に依らない)
 check('クリア祝いで既存住民と二重表示しない',
   stage.includes('hiddenResidents') && stage.includes('m.visible = false;')
   && stage.includes('(state.hiddenResidents || []).forEach'));

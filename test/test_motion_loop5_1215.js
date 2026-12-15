@@ -32,7 +32,7 @@ const main = read('js/main.ts');
 // 島
 check('料理の仕上げで開いた目と閉じ目が同時に出ない',
   stage.includes('userData.openEyes.visible = finish ? true : false;')
-  && stage.includes('userData.blinkEyes.visible = finish ? false : !animation.eyes.blink;'));
+  && stage.includes('userData.blinkEyes.visible = finish ? false : true;')); // 仕上げ前は閉じ目だけ(まばたき開始でも両目が消えない)
 check('食事の食べ物は縮んでから消える', stage.includes('swallowShrink'));
 check('料理演出中はタブ切替・閉じるができない',
   life.includes('let cookingAnimationActive = false;')

@@ -2121,6 +2121,38 @@ const COOP_BGM_KEYS: Record<string, string> = {
   easy: 'boss1', normal: 'boss3', hard: 'boss5', strongest: 'finalBattle',
 };
 
+/** 権威stateのボス状態を表示用敵へ映す(頭上アイコン・バッジ用。数値判定は権威側のまま) */
+function coopApplyBossStatusToDisplay(enemy: any, state: CoopBattleState): void {
+  enemy.atkDebuffMult = state.bossAtkDebuffMult ?? 1;
+  enemy.atkDebuffTurns = state.bossAtkDebuffTurns ?? 0;
+  // 防御低下は「受けるダメージ倍率>1」として defBuff 側へ映す(通常戦闘の表示定義)
+  enemy.defBuffMult = state.bossDefDebuffMult ?? 1;
+  enemy.defBuffTurns = state.bossDefDebuffTurns ?? 0;
+  enemy.spdBuffMult = state.bossSpdMult ?? 1;
+  enemy.spdBuffTurns = state.bossSpdTurns ?? 0;
+  enemy.dotTurns = state.bossDotTurns ?? 0;
+  enemy.dotLabel = state.bossDotLabel || 'どく';
+  enemy.confuseTurns = state.bossConfuseTurns ?? 0;
+  enemy.bound = false; // ボスの足止めは大技遅延の表現なので通常の bound 表示にしない
+}
+if (typeof window !== 'undefined') (window as any).coopApplyBossStatusToDisplay = coopApplyBossStatusToDisplay;
+
+/** 権威stateのしもべ状態を表示用敵へ映す */
+function coopApplyMinionStatusToDisplay(enemy: any, minion: any): void {
+  enemy.atkDebuffMult = minion.atkDebuffMult ?? 1;
+  enemy.atkDebuffTurns = minion.atkDebuffTurns ?? 0;
+  enemy.defBuffMult = minion.defDebuffMult ?? 1;
+  enemy.defBuffTurns = minion.defDebuffTurns ?? 0;
+  enemy.spdBuffMult = minion.spdDebuffMult ?? 1;
+  enemy.spdBuffTurns = minion.spdDebuffTurns ?? 0;
+  enemy.dotTurns = minion.dotTurns ?? 0;
+  enemy.dotLabel = minion.dotLabel || 'どく';
+  enemy.confuseTurns = minion.confuseTurns ?? 0;
+  enemy.boundTurns = minion.boundTurns ?? 0;
+  enemy.bound = (minion.boundTurns ?? 0) > 0;
+}
+if (typeof window !== 'undefined') (window as any).coopApplyMinionStatusToDisplay = coopApplyMinionStatusToDisplay;
+
 /** COOP_BOSSES の build を使う通常戦闘用のボス敵を作る */
 function coopBuildBossEnemy(state: CoopBattleState): any {
   const def = coopBossDef(state.bossKey);
@@ -2153,6 +2185,7 @@ function coopBuildBossEnemy(state: CoopBattleState): any {
     bound: false,
     mesh: null,
   };
+  coopApplyBossStatusToDisplay(enemy, state);
   enemy.coopParty = [enemy];
   return enemy;
 }
@@ -2172,7 +2205,7 @@ function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxH
     moveName: 'しもべアタック',
     isCoopMinionType: true,
   };
-  return {
+  const enemy: any = {
     type,
     hp: minion.hp,
     maxHp: minion.maxHp,
@@ -2188,6 +2221,8 @@ function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxH
     bound: false,
     mesh: null,
   };
+  coopApplyMinionStatusToDisplay(enemy, minion);
+  return enemy;
 }
 
 function coopBattleStateNow(): any {
@@ -2276,6 +2311,7 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   s.bossEnemy.hp = state.bossHp;
   s.bossEnemy.maxHp = state.bossMaxHp;
   s.bossEnemy.type.atk = state.bossAtk;
+  coopApplyBossStatusToDisplay(s.bossEnemy, state); // 状態異常の持続表示を同期する
   s.minionEnemies = state.minions.map((m, i) => coopBuildMinionEnemy(state, m, i));
   const bs = coopBattleStateNow();
   if (bs) {

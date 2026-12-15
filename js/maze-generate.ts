@@ -1788,7 +1788,11 @@ function pitfallFallEase01(t01: number): number {
 function pitfallHoleOpen01(t01: number): number {
   const t = Math.min(1, Math.max(0, t01 / 0.45));
   const eased = t * t * (3 - 2 * t);
-  return 0.15 + 0.85 * eased;
+  // loop56: 開始の割れ目 scale0.15(穴の幅0.33〜0.36)が二値出現して
+  // いた。落下の最初の10%だけ包絡を掛ける(t01>=0.1・終端1・落下
+  // 時間・判定は従来どおり。驚き/隠し/ステージ3の3系統共通)
+  const inK = Math.min(1, Math.max(0, t01) / 0.1);
+  return (0.15 + 0.85 * eased) * (inK * inK * (3 - 2 * inK));
 }
 /** チョコの川: 流れる速さ・幅
  *  2026/12/09 変更: 川の中では移動ベクトルの上流成分を打ち消すため、流速が
@@ -2632,6 +2636,16 @@ function enemySpawnDustOpacity01(p: number): number {
   // 跳んでいた。尾も包絡にし頂点0.4・中間(0.575で0.2)・終端0は不変
   return 0.4 * inK * (1 - fieldSmooth01((c - 0.15) / 0.85));
 }
+/** 追加出現の敵本体の大きさ。loop56: 沈み込みが無く scale0.35
+ * (身長1.5なら高さ約0.52)で二値出現していたため、最初の1/4だけ
+ * 包絡を掛ける(p>=0.25・終端1・0.55秒・判定は従来どおり) */
+function enemySpawnRiseScale01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const eased = 1 - Math.pow(1 - c, 3);
+  return Math.max(0.001,
+    (ENEMY_SPAWN_RISE_FROM + (1 - ENEMY_SPAWN_RISE_FROM) * eased)
+    * fieldSmooth01(c / 0.25));
+}
 /** 土煙の大きさ。入りだけ小さくし、包絡明け以降は従来線(0.7+p*1.1) */
 function enemySpawnDustScale01(p: number): number {
   const c = Math.max(0, Math.min(1, p));
@@ -2667,7 +2681,7 @@ function beginEnemySpawnRise(enemy: any): void {
     }
   }
   mesh.userData._spawnRise = { t: 0, fullScale, dust };
-  const s = fullScale * ENEMY_SPAWN_RISE_FROM;
+  const s = fullScale * enemySpawnRiseScale01(0); // loop56: 出現直後はほぼ0
   mesh.scale.set(s, s, s);
   mesh.userData.baseScale = s;
 }
@@ -2679,8 +2693,7 @@ function updateEnemySpawnRise(enemy: any, dt: number): void {
   if (!rise) return;
   rise.t += Math.max(0, Math.min(dt || 0, 0.1)) / ENEMY_SPAWN_RISE_SEC;
   const p = Math.min(1, rise.t);
-  const eased = 1 - Math.pow(1 - p, 3);
-  const s = rise.fullScale * (ENEMY_SPAWN_RISE_FROM + (1 - ENEMY_SPAWN_RISE_FROM) * eased);
+  const s = rise.fullScale * enemySpawnRiseScale01(p); // loop56
   mesh.scale.set(s, s, s);
   mesh.userData.baseScale = s;
   for (const d of rise.dust) {
@@ -8303,7 +8316,11 @@ let chestSpawnRiseAnims: any[] = [];
 const CHEST_SPAWN_RISE_MS = 450;
 /** 途中出現の宝箱の大きさ。両端で速度0、終わりは等倍(判定・報酬は即時) */
 function chestSpawnRiseScale01(t: number): number {
-  return 0.35 + 0.65 * fieldSmooth01(t);
+  // loop56: 沈み込み0.35でも本体の天面(高さ0.084)と目印マーカー
+  // (高さ0.28・半径0.056)が scale0.35 で二値出現していたため、
+  // 最初の1/4だけ包絡を掛ける(t>=0.25・終端1・450ms・判定は不変)
+  return Math.max(0.001,
+    (0.35 + 0.65 * fieldSmooth01(t)) * fieldSmooth01(Math.max(0, t) / 0.25));
 }
 /** 途中出現の宝箱の沈み込み。終わりは従来の高さ0 */
 function chestSpawnRiseSinkY(t: number): number {

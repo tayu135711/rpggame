@@ -1256,7 +1256,11 @@ function vtGo(x: number, z: number, rotY: number): void {
       const spots = vtSafeSpots(x, z, rotY, followers.length);
       if (p) { p.position.set(spots[0]!.x, 0, spots[0]!.z); p.rotation.y = rotY; }
       vtSetIndoor(x > 50); // 家の中(x=70〜)に入ったら暗い背景、外へ出たら村の空へ
-      followers.forEach((m, i) => m.position.set(spots[i + 1]!.x, 0, spots[i + 1]!.z));
+      // 暗転中に位置だけでなく向きも主人公とそろえる(前の向きのまま現れていた)
+      followers.forEach((m, i) => {
+        m.position.set(spots[i + 1]!.x, 0, spots[i + 1]!.z);
+        m.rotation.y = rotY;
+      });
     }
     ov.style.opacity = '0';
     vtBusy = false;

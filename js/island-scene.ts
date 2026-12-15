@@ -813,7 +813,9 @@ function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationS
     Object.entries(state.props).forEach(([id, position]) => applyProp(id, position));
   }
   if (Array.isArray(state?.boundaryRockAngles) && state.boundaryRockAngles.length > 0) {
+    // 2026/12/15 修正(セーブ夜間点検): 角度配列が巨大だと岩の生成で固まるため上限で切る
     islandBoundaryRockAngles = state.boundaryRockAngles
+      .slice(0, 128)
       .filter(angle => Number.isFinite(angle))
       .map(angle => ((angle % 360) + 360) % 360);
     buildBoundaryRocks(getCurrentIslandRadius());

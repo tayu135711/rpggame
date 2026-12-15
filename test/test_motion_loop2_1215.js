@@ -23,7 +23,7 @@ const battleCoop = read('js/battle-coop.ts');
 
 check('共通表示が反撃・かばう・着地・まねる・ため開始を消さない',
   ['counterAnim','coverAnim','settleAnim','mimicAnim','chargeStartAnim'].every((k) => common.includes('model.userData.' + k)));
-check('追従の上下動が地面へ沈まない', party.includes('(0.5 + 0.5 * Math.sin(performance.now() / 400 + model.id)) * 0.02'));
+check('追従の上下動が地面へ沈まない', party.includes('(0.5 + 0.5 * Math.sin(followerEnvSec * 2.5 + model.id)) * 0.02')); // ループ12: 実時間位相から環境時計へ(周期400ms/rad・振幅不変)
 check('追従は実変位で歩行と向きを決め、ワープは歩行扱いしない',
   party.includes('const actualMoved = Math.hypot(actualDx, actualDz)')
   && party.includes('if (!warped) moved = Math.max(moved, actualMoved)')
@@ -35,8 +35,8 @@ check('島住民は進化・装備変更で姿を作り直す', island.includes(
 check('支援と受け手反応が同一モデルで重ならない', effects.includes('supportMotionCount') && effects.includes('if ((mesh.userData.supportMotionCount || 0) > 0) return;'));
 check('支援の基準は定位置から取る', effects.includes('const baseY = 0;') && effects.includes('mesh.userData.baseX'));
 check('ボス登場・咆哮・捕獲演出が待機上書きから保護される',
-  (effects.match(/beginOverlayMotion\(/g) || []).length >= 8
-  && effects.includes('overlayBegan = true')
+  // loop12: 入口は startOverlayMotion に一元化(内部で begin/end を数える)
+  (effects.match(/startOverlayMotion\(/g) || []).length >= 8
   && effects.includes('待機上書きで箱へ入る動きが消えていた'));
 check('コマンド選択・勝利結果で顔向きが待機に消されない', effects.includes('const desiredYaw = mesh.userData.faceCameraYaw + (rotY - baseRotY)'));
 check('防御で地面へ沈まない', !effects.includes('position.y = -dip*0.5') && !effects.includes('position.y = -dip * 0.5'));

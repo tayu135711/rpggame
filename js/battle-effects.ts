@@ -79,6 +79,9 @@ function disposeBattleTransientNode(node: BattleObject3DLike): void {
 }
 
 function clearBattleTransientEffects(): void {
+  // 2026/12/16 モーション点検loop12: 戦闘終了・開始の片付けで、支援・登場等の
+  // overlay rAF を止めて終了処理を一度だけ実行する(次の戦闘へ姿勢を持ち越さない)。
+  if (typeof cancelAllOverlayMotions === 'function') cancelAllOverlayMotions();
   const scene = window.battleScene;
   if (scene) {
     scene.children.slice().filter((node: any) => node.userData?.battleTransient)
@@ -1098,13 +1101,74 @@ function endOverlayMotion(mesh: any): void {
   mesh.userData.overlayMotionCount = Math.max(0, (mesh.userData.overlayMotionCount || 0) - 1);
 }
 
+// 2026/12/16 モーション点検loop12: overlay系rAF(支援・受け側反応・アイテム・
+// ボス登場/咆哮・弁当捕獲)の予約管理。従来は各自が requestAnimationFrame を
+// 連鎖させるだけで、戦闘終了・モデル再配置・ひんしでも止まらず、終了時の
+// 「定位置へ戻す」書き込みが倒れた体を起き上がらせたり、古いモデルを
+// 動かし続けたりしていた。ここで一元管理し、キャンセル時は予約を取り消して
+// 終了処理(onCancel)を一度だけ実行する。通常終了は complete() で登録だけ外す。
+interface OverlayMotionHandle {
+  mesh: any;
+  done: boolean;
+  schedule: (fn: () => void) => void;
+  complete: () => void;
+  cancel: () => void;
+}
+const activeOverlayMotions = new Set<OverlayMotionHandle>();
+function startOverlayMotion(mesh: any, onCancel?: () => void): OverlayMotionHandle {
+  beginOverlayMotion(mesh);
+  let rafId: number | null = null;
+  const handle: OverlayMotionHandle = {
+    mesh,
+    done: false,
+    schedule(fn: () => void): void {
+      if (handle.done) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (!handle.done) fn();
+      });
+    },
+    complete(): void {
+      if (handle.done) return;
+      handle.done = true;
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      activeOverlayMotions.delete(handle);
+      endOverlayMotion(mesh);
+    },
+    cancel(): void {
+      if (handle.done) return;
+      handle.done = true;
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      activeOverlayMotions.delete(handle);
+      try { if (onCancel) onCancel(); } finally { endOverlayMotion(mesh); }
+    },
+  };
+  activeOverlayMotions.add(handle);
+  return handle;
+}
+function cancelOverlayMotionsForMesh(mesh: any): void {
+  if (!mesh) return;
+  [...activeOverlayMotions].filter((h) => h.mesh === mesh).forEach((h) => h.cancel());
+}
+function cancelOverlayMotionsForModels(models: any[]): void {
+  if (!Array.isArray(models)) return;
+  const targets = new Set(models.filter(Boolean));
+  [...activeOverlayMotions].filter((h) => targets.has(h.mesh)).forEach((h) => h.cancel());
+}
+function cancelAllOverlayMotions(): void {
+  [...activeOverlayMotions].forEach((h) => h.cancel());
+}
+(window as any).startOverlayMotion = startOverlayMotion;
+(window as any).cancelOverlayMotionsForMesh = cancelOverlayMotionsForMesh;
+(window as any).cancelOverlayMotionsForModels = cancelOverlayMotionsForModels;
+(window as any).cancelAllOverlayMotions = cancelAllOverlayMotions;
+
 function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
   if (mesh && mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
     window.playBlockyHeroClip(mesh, 'emote-yes');
   }
   if (!mesh) return;
-  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   mesh.userData = mesh.userData || {};
   mesh.userData.supportMotionCount = (mesh.userData.supportMotionCount || 0) + 1;
   // 役割ごとのモーションの大きさ(2026/12/03 第14弾 di: 攻撃と同じくらい分かりやすく大きくした)。
@@ -1197,6 +1261,67 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     cordKnot: snapshotPart(ud.pochetteParts && ud.pochetteParts.cordKnot),
     cordEnds: ((ud.pochetteParts && ud.pochetteParts.cordEnds) || []).map(snapshotPart),
   } : null;
+  let supportCleaned = false;
+  const cleanupSupport = (cancelled: boolean): void => {
+    if (supportCleaned) return;
+    supportCleaned = true;
+      // キャンセル時(ひんし・戦闘終了・再配置)は体を定位置へ戻さない。
+      // 倒れた姿勢や新しいモデルの配置を上書きしないため。腕・パーツ・
+      // 表情などの後始末だけは通常終了と同じく必ず行う。
+      if (!cancelled) {
+        mesh.position.x = baseX;
+        mesh.position.z = baseZ;
+        mesh.position.y = baseY;
+        mesh.rotation.y = baseRotY;
+        mesh.rotation.z = baseRot;
+        mesh.rotation.x = baseRotX;
+      }
+      if (useArms && armLBase && armRBase) {
+        ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
+        ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
+      }
+      if (!cancelled && baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
+        mesh.scale.set(baseScale.x, baseScale.y, baseScale.z);
+      }
+      if (headGroup && headBase) {
+        if (ud && typeof ud.setSakuramochiHeadTilt === 'function') {
+          ud.setSakuramochiHeadTilt(headBase.x, headBase.z);
+        } else {
+          headGroup.rotation.x = headBase.x;
+          headGroup.rotation.z = headBase.z;
+        }
+      }
+      if (sakuraParts) {
+        [sakuraParts.pochette, sakuraParts.flower,
+          sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins,
+          sakuraParts.cordRing, sakuraParts.cordKnot,
+          ...sakuraParts.folds, ...sakuraParts.cordEnds].forEach(restorePart);
+        ((ud && ud.flowerPetals) || []).forEach((pivot: any) => {
+          if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
+            pivot.rotation.x = pivot.userData.baseRotationX;
+          }
+        });
+      }
+      // 表情・閉じ目は、途中で切り替えが止まっても必ず戻す
+      // (技のあと顔が消えたままにならないための守り。2026/12/14)
+      if (ud && typeof ud.setExpression === 'function') {
+        try { ud.setExpression(baseExpression); } catch (e) {}
+      }
+      if (ud && typeof ud.setBlink === 'function') {
+        try { ud.setBlink(false); } catch (e) {}
+      }
+      if (ud) ud.sakuramochiBuffMotionActive = false;
+      // 支援の溜め予約を残すとゴーレムのため咆哮が以後ずっと出なくなる
+      if (ud && ud.bossSkillChargeAnim && ud.bossSkillChargeAnim.start === start) delete ud.bossSkillChargeAnim;
+      if (ud) ud.supportMotionCount = Math.max(0, (ud.supportMotionCount || 1) - 1);
+      overlayHandle.complete();
+      // バフが続いている間は待機でも塩漬けの花を開いたままにする
+      if (!cancelled && isHokuhoku && ud && ud.fighter
+        && typeof syncSakuramochiBuffAura === 'function') {
+        try { syncSakuramochiBuffAura(ud.fighter); } catch (e) {}
+      }
+  };
+  const overlayHandle = startOverlayMotion(mesh, () => cleanupSupport(true));
   (function animateSupport() {
     const t = Math.min(1, (battleNow() - start) / profile.duration);
     // 構え(0〜0.42で溜めて盛り上がる)→発動(0.42付近が山)→余韻(ゆっくり戻る)の包絡
@@ -1371,60 +1496,8 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         }
       }
     }
-    if (t >= 1) {
-      mesh.position.x = baseX;
-      mesh.position.z = baseZ;
-      mesh.position.y = baseY;
-      mesh.rotation.y = baseRotY;
-      mesh.rotation.z = baseRot;
-      mesh.rotation.x = baseRotX;
-      if (useArms && armLBase && armRBase) {
-        ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
-        ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
-      }
-      if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
-        mesh.scale.set(baseScale.x, baseScale.y, baseScale.z);
-      }
-      if (headGroup && headBase) {
-        if (ud && typeof ud.setSakuramochiHeadTilt === 'function') {
-          ud.setSakuramochiHeadTilt(headBase.x, headBase.z);
-        } else {
-          headGroup.rotation.x = headBase.x;
-          headGroup.rotation.z = headBase.z;
-        }
-      }
-      if (sakuraParts) {
-        [sakuraParts.pochette, sakuraParts.flower,
-          sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins,
-          sakuraParts.cordRing, sakuraParts.cordKnot,
-          ...sakuraParts.folds, ...sakuraParts.cordEnds].forEach(restorePart);
-        ((ud && ud.flowerPetals) || []).forEach((pivot: any) => {
-          if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
-            pivot.rotation.x = pivot.userData.baseRotationX;
-          }
-        });
-      }
-      // 表情・閉じ目は、途中で切り替えが止まっても必ず戻す
-      // (技のあと顔が消えたままにならないための守り。2026/12/14)
-      if (ud && typeof ud.setExpression === 'function') {
-        try { ud.setExpression(baseExpression); } catch (e) {}
-      }
-      if (ud && typeof ud.setBlink === 'function') {
-        try { ud.setBlink(false); } catch (e) {}
-      }
-      if (ud) ud.sakuramochiBuffMotionActive = false;
-      // 支援の溜め予約を残すとゴーレムのため咆哮が以後ずっと出なくなる
-      if (ud && ud.bossSkillChargeAnim && ud.bossSkillChargeAnim.start === start) delete ud.bossSkillChargeAnim;
-      if (ud) ud.supportMotionCount = Math.max(0, (ud.supportMotionCount || 1) - 1);
-      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
-      // バフが続いている間は待機でも塩漬けの花を開いたままにする
-      if (isHokuhoku && ud && ud.fighter
-        && typeof syncSakuramochiBuffAura === 'function') {
-        try { syncSakuramochiBuffAura(ud.fighter); } catch (e) {}
-      }
-      return;
-    }
-    requestAnimationFrame(animateSupport);
+    if (t >= 1) { cleanupSupport(false); return; }
+    overlayHandle.schedule(animateSupport);
   })();
 }
 
@@ -1436,7 +1509,6 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   if (!mesh) return;
   // 自分対象の支援モーション実行中は、同じ体へ反応を重ねない(基準捕捉のずれ防止)
   if ((mesh.userData.supportMotionCount || 0) > 0) return;
-  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   const start = battleNow();
   const startY = mesh.position.y;
   const baseY = 0;
@@ -1450,6 +1522,24 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   const reactAmp: number = reactProfile && typeof reactProfile.idleAmp === 'number' ? reactProfile.idleAmp : 1;
   const hop = (role === 'revive' ? 0.22 : role === 'heal' ? 0.18 : 0.14) * reactAmp;
   const duration = 900; // 2026/12/13 変更: 効果が届いたことが分かる長さに(600→900ms)
+  // 2026/12/16 モーション点検loop12: 反応中にひんしになると、終了時の
+  // 定位置戻しで起き上がって見えた。キャンセル時は姿勢を戻さない。
+  let reactionCleaned = false;
+  const cleanupReaction = (cancelled: boolean): void => {
+    if (reactionCleaned) return;
+    reactionCleaned = true;
+    if (!cancelled) {
+      mesh.position.y = baseY;
+      mesh.rotation.z = baseRotZ;
+      mesh.rotation.y = baseRotY;
+      if (reactStyle === 'squashPulse' || reactStyle === 'stretchIdle') {
+        const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+        mesh.scale.set(bs, bs, bs);
+      }
+    }
+    overlayHandle.complete();
+  };
+  const overlayHandle = startOverlayMotion(mesh, () => cleanupReaction(true));
   (function animateReaction() {
     const t = Math.min(1, (battleNow() - start) / duration);
     const wave = Math.sin(t * Math.PI);
@@ -1463,18 +1553,8 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
       const sq = 1 + wave * 0.10 * reactAmp;
       mesh.scale.set(bs * sq, bs / sq, bs * sq);
     }
-    if (t >= 1) {
-      mesh.position.y = baseY;
-      mesh.rotation.z = baseRotZ;
-      mesh.rotation.y = baseRotY;
-      if (reactStyle === 'squashPulse' || reactStyle === 'stretchIdle') {
-        const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
-        mesh.scale.set(bs, bs, bs);
-      }
-      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
-      return;
-    }
-    requestAnimationFrame(animateReaction);
+    if (t >= 1) { cleanupReaction(false); return; }
+    overlayHandle.schedule(animateReaction);
   })();
 }
 
@@ -1492,24 +1572,29 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
   }
 
   // 従来モデルや仲間は、アイテムを掲げる代わりに2段ジャンプで使用を明示する。
-  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   const baseY = mesh.position.y;
   const baseRot = mesh.rotation.z;
   const start = battleNow();
   const duration = ITEM_USE_MOTION_MS;
+  let itemCleaned = false;
+  const cleanupItemUse = (cancelled: boolean): void => {
+    if (itemCleaned) return;
+    itemCleaned = true;
+    if (!cancelled && mesh && mesh.position) {
+      mesh.position.y = baseY;
+      mesh.rotation.z = baseRot;
+    }
+    overlayHandle.complete();
+  };
+  const overlayHandle = startOverlayMotion(mesh, () => cleanupItemUse(true));
   (function animateItemUse() {
-    if (!mesh || !mesh.position) return;
+    if (!mesh || !mesh.position) { cleanupItemUse(true); return; }
     const t = Math.min(1, (battleNow() - start) / duration);
     const jump = Math.max(0, Math.sin(t * Math.PI * 4));
     mesh.position.y = baseY + jump * 0.22;
     mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.035;
-    if (t >= 1) {
-      mesh.position.y = baseY;
-      mesh.rotation.z = baseRot;
-      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
-      return;
-    }
-    requestAnimationFrame(animateItemUse);
+    if (t >= 1) { cleanupItemUse(false); return; }
+    overlayHandle.schedule(animateItemUse);
   })();
 }
 
@@ -1824,6 +1909,63 @@ function triggerEnemyEnterAnimation(): void {
   });
 }
 
+/**
+ * 2026/12/16 モーション点検loop12: 召喚・分身・復活・形態変化で途中から
+ * 現れる個体だけに入場姿勢を付ける。再配置(placeBattleModels)は全モデルを
+ * 作り直すため、既存個体まで動かすと全員が跳ねてしまう。ここでは呼び出し側が
+ * 新規個体のモデルだけを渡し、小さい状態から定位置の大きさへ戻す
+ * (enterAnim の処理は updateAttackMotions 側の既存経路。キャラごとの
+ * 回転・跳躍・浮遊の味付けもそのまま効く)。長さ520msは召喚後の
+ * 待ち(500〜780ms)の中に収まる。
+ */
+function triggerBattleEntranceForModels(models: Array<BattleObject3DLike | null | undefined>): void {
+  if (!Array.isArray(models)) return;
+  models.forEach((m) => {
+    if (!m || !m.userData || m.userData.fainted) return;
+    const baseScale = (typeof m.userData.baseScale === 'number' && m.userData.baseScale > 0)
+      ? m.userData.baseScale : 1;
+    m.userData.enterAnim = {
+      start: battleNow(), duration: 520,
+      from: baseScale * 0.15, to: baseScale,
+    };
+    // 次のフレームまで等倍で見えないよう、開始の大きさを即時反映する
+    if (m.scale && typeof m.scale.setScalar === 'function') m.scale.setScalar(baseScale * 0.15);
+    if (m.position) m.position.y = 0;
+  });
+}
+(window as any).triggerBattleEntranceForModels = triggerBattleEntranceForModels;
+
+/**
+ * モデルの実寸(ワールド単位)。頭の高さは modelTopY(ローカル)×baseScale、
+ * 前面半径は測量値(ローカル)×baseScale。構え盾・ため光・ダメージ数字など
+ * 「体の大きさに合わせる」演出の共通基準にする。測量は初回だけ行い、
+ * userData に覚える(毎フレーム Box3 を測らない)。
+ */
+function battleModelWorldMetrics(mesh: BattleObject3DLike): { height: number; frontRadius: number; baseScale: number } {
+  const ud = (mesh && mesh.userData) || {};
+  const baseScale = (typeof ud.baseScale === 'number' && ud.baseScale > 0) ? ud.baseScale : 1;
+  let topY = (typeof ud.modelTopY === 'number' && ud.modelTopY > 0) ? ud.modelTopY : NaN;
+  if (!Number.isFinite(topY) && typeof (window as any).measureModelTopY === 'function') {
+    topY = (window as any).measureModelTopY(mesh);
+    if (Number.isFinite(topY) && topY > 0) ud.modelTopY = topY;
+  }
+  if (!Number.isFinite(topY) || topY <= 0) topY = 1.2;
+  let frontLocal = (typeof ud.modelFrontRadius === 'number' && ud.modelFrontRadius > 0)
+    ? ud.modelFrontRadius
+    : (typeof ud.defendShieldFrontR === 'number' && ud.defendShieldFrontR > 0)
+      ? ud.defendShieldFrontR : NaN;
+  if (!Number.isFinite(frontLocal) && typeof (window as any).measureModelFrontRadius === 'function') {
+    frontLocal = (window as any).measureModelFrontRadius(mesh);
+    if (Number.isFinite(frontLocal) && frontLocal > 0) ud.modelFrontRadius = frontLocal;
+  }
+  const height = Math.max(0.3, topY * baseScale);
+  const frontRadius = (Number.isFinite(frontLocal) && frontLocal > 0)
+    ? frontLocal * baseScale
+    : height * 0.35;
+  return { height, frontRadius: Math.max(0.12, frontRadius), baseScale };
+}
+(window as any).battleModelWorldMetrics = battleModelWorldMetrics;
+
 interface BossEntranceProfile {
   caption: string;
   element: string;
@@ -1877,17 +2019,21 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   const caption = document.getElementById('boss-entrance-caption');
   const allies: BattleObject3DLike[] = window.allyModels || [];
   const allyVisibility = allies.map(ally => ally.visible);
-  let overlayBegan = false;
-  const complete = () => {
-    if (overlayBegan && mesh) { overlayBegan = false; if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh); }
+  let entranceDone = false;
+  let overlayHandle: OverlayMotionHandle | null = null;
+  const complete = (cancelled: boolean = false) => {
+    if (entranceDone) return;
+    entranceDone = true;
+    if (overlayHandle) overlayHandle.complete();
     if (overlay) overlay.classList.remove('active');
     allies.forEach((ally, i) => { ally.visible = allyVisibility[i] ?? true; });
     if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
-    onDone();
+    // キャンセル時(戦闘終了・再配置)は導入の続きを進めない。
+    if (!cancelled) onDone();
   };
   if (!mesh) { complete(); return; }
   // 2026/12/15 夜間点検: rAF演出を待機モーションが毎フレーム上書きして描画されなかった
-  if (typeof beginOverlayMotion === 'function') { beginOverlayMotion(mesh); overlayBegan = true; }
+  overlayHandle = startOverlayMotion(mesh, () => complete(true));
 
   const profile = BOSS_ENTRANCE_PROFILES[stageNo] || {
     caption: `${mesh.userData.fighter?.name || 'ボス'}が現れる`, element: 'light', duration: 1650,
@@ -1951,7 +2097,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
       if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, profile.element, { skill: true, offsetY: 0.45 });
     }
     if (t < 1) {
-      requestAnimationFrame(animateEntrance);
+      overlayHandle!.schedule(animateEntrance);
       return;
     }
     mesh.position.set(baseX, baseY, baseZ);
@@ -3377,6 +3523,27 @@ function chargeGlowEntityFor(mesh: BattleObject3DLike): any {
   return null;
 }
 
+/**
+ * 2026/12/16 モーション点検loop12: ため光の寸法をモデル実寸から決める。
+ * 従来は輪の外径0.82・殻の半径0.72固定で、大きなボスでは体の中に埋まり、
+ * 小さな味方では体より大きく浮いていた。味方の標準高さ約0.95で従来寸法に
+ * ほぼ一致させ、そこから高さ・前面半径に比例させる(上限で画面を覆わない)。
+ */
+function chargeGlowLayout(mesh: BattleObject3DLike): { ringScale: number; shellScale: number; shellY: number; ringOuter: number; height: number; frontRadius: number } {
+  const m = battleModelWorldMetrics(mesh);
+  const ringOuter = Math.min(2.4, Math.max(m.height * 0.88, m.frontRadius + 0.30));
+  const shellRadius = Math.min(1.9, Math.max(m.height * 0.66, m.frontRadius + 0.20));
+  return {
+    ringScale: ringOuter / 0.82,
+    shellScale: shellRadius / 0.72,
+    shellY: m.height * 0.52,
+    ringOuter,
+    height: m.height,
+    frontRadius: m.frontRadius,
+  };
+}
+(window as any).chargeGlowLayout = chargeGlowLayout;
+
 function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string | null): void {
   if (!mesh || !mesh.userData) return;
   const bScene = window.battleScene;
@@ -3410,7 +3577,11 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
     new THREE.SphereGeometry(0.72, 14, 10),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false }),
   );
-  shell.position.y = 0.55;
+  const layout = chargeGlowLayout(mesh);
+  ring.scale.setScalar(layout.ringScale);
+  ring2.scale.setScalar(layout.ringScale);
+  shell.scale.setScalar(layout.shellScale);
+  shell.position.y = layout.shellY;
   group.add(shell);
   if (bScene) bScene.add(group);
   mesh.userData.chargeGlow = {
@@ -3446,28 +3617,32 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   const elapsed = (now - g.start) / 1000;
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6.2);
   g.group.position.copy(mesh.position);
-  g.ring.scale.setScalar(1 + pulse * 0.22);
+  // 実寸は毎フレーム取り直す(第2形態の拡大など baseScale の変化へ追随する)
+  const layout = chargeGlowLayout(mesh);
+  g.ring.scale.setScalar(layout.ringScale * (1 + pulse * 0.22));
   g.ring.material.opacity = 0.62 + pulse * 0.33;
   if (g.ring2) {
     const wave = (elapsed * 0.85) % 1;
-    g.ring2.scale.setScalar(1 + wave * 0.95);
+    g.ring2.scale.setScalar(layout.ringScale * (1 + wave * 0.95));
     g.ring2.material.opacity = 0.42 * (1 - wave);
   }
-  g.shell.scale.setScalar(1 + pulse * 0.12);
+  g.shell.scale.setScalar(layout.shellScale * (1 + pulse * 0.12));
+  g.shell.position.y = layout.shellY;
   g.shell.material.opacity = 0.12 + pulse * 0.12;
   // 光の粒が外から中心へ集まる
   if (now - g.lastSpawn > 90 && g.particles.length <= 24) { // 2個足しても上限26を超えない
     g.lastSpawn = now;
     for (let i = 0; i < 2; i++) {
+      const particleScale = Math.max(0.8, Math.min(1.8, layout.height / 0.95));
       const p = new THREE.Mesh(
-        new THREE.SphereGeometry(0.046, 6, 6),
+        new THREE.SphereGeometry(0.046 * particleScale, 6, 6),
         new THREE.MeshBasicMaterial({ color: g.color, transparent: true, opacity: 0.95, depthWrite: false }),
       );
       const a = Math.random() * Math.PI * 2;
       p.userData.angle = a;
-      p.userData.radius = 1.05 + Math.random() * 0.25;
-      p.userData.y = 0.15 + Math.random() * 0.75;
-      p.userData.speed = 2.6 + Math.random() * 1.6;
+      p.userData.radius = layout.ringOuter + 0.23 + Math.random() * 0.25 * layout.ringScale;
+      p.userData.y = 0.15 + Math.random() * Math.max(0.3, layout.height * 0.8);
+      p.userData.speed = (2.6 + Math.random() * 1.6) * Math.max(0.8, layout.ringScale);
       g.group.add(p);
       g.particles.push(p);
     }
@@ -3478,7 +3653,7 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
     p.userData.angle += 0.05 * glowFrame;
     p.position.set(Math.cos(p.userData.angle) * p.userData.radius, p.userData.y, Math.sin(p.userData.angle) * p.userData.radius);
     p.material.opacity = Math.min(0.95, p.userData.radius);
-    if (p.userData.radius <= 0.12) {
+    if (p.userData.radius <= Math.max(0.12, layout.frontRadius * 0.4)) {
       g.group.remove(p);
       if (window.disposeModel) window.disposeModel(p);
       g.particles.splice(i, 1);
@@ -3872,6 +4047,28 @@ function stanceGlowFacingFor(mesh: BattleObject3DLike, entity: any): number {
   return -1;
 }
 
+/**
+ * 2026/12/16 モーション点検loop12: 構え盾の寸法・距離をモデル実寸から決める。
+ * 従来は高さ1.3・前面0.5固定で、大きなボスでは盾が体の中に埋まり、
+ * 小さな味方では体から離れて浮いていた。盾の高さは体の高さ、幅は高さと
+ * 前面の張り出し、距離は前面半径+余白で決める。
+ */
+function stanceGlowLayout(mesh: BattleObject3DLike, kind: StanceGlowKind): { shieldW: number; shieldH: number; centerY: number; frontZ: number; ringScale: number } {
+  const m = battleModelWorldMetrics(mesh);
+  const shieldH = m.height * (kind === 'cover' ? 1.04 : 0.86);
+  const shieldW = kind === 'cover'
+    ? Math.max(m.height * 0.98, m.frontRadius * 2 + 0.24)
+    : Math.max(m.height * 0.78, m.frontRadius * 1.7 + 0.20);
+  return {
+    shieldW,
+    shieldH,
+    centerY: shieldH * 0.5,
+    frontZ: m.frontRadius + 0.18,
+    ringScale: Math.max(m.height * 0.62, m.frontRadius + 0.24) / 0.56,
+  };
+}
+(window as any).stanceGlowLayout = stanceGlowLayout;
+
 function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, entity?: any, facing?: number): void {
   if (!mesh || !mesh.userData) return;
   const bScene = window.battleScene;
@@ -3895,15 +4092,16 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
     new THREE.SphereGeometry(0.5, 14, 10),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
   );
-  shield.scale.set(kind === 'cover' ? 1.1 : 0.85, kind === 'cover' ? 1.3 : 1.05, 0.18);
-  shield.position.y = 0.62;
+  const layout = stanceGlowLayout(mesh, kind);
+  shield.scale.set(layout.shieldW, layout.shieldH, 0.18 * Math.max(0.8, layout.shieldH / 1.3));
+  shield.position.y = layout.centerY;
   group.add(shield);
   const rim = new THREE.Mesh(
     new THREE.RingGeometry(0.44, 0.52, 28),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
   );
-  rim.scale.set(kind === 'cover' ? 1.1 : 0.85, kind === 'cover' ? 1.3 : 1.05, 1);
-  rim.position.y = 0.62;
+  rim.scale.set(layout.shieldW / 1.04, layout.shieldH / 1.04, 1);
+  rim.position.y = layout.centerY;
   group.add(rim);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.56, 28),
@@ -3911,6 +4109,7 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.03;
+  ring.scale.setScalar(layout.ringScale);
   group.add(ring);
   if (bScene) bScene.add(group);
   mesh.userData.stanceGlow = {
@@ -3948,16 +4147,19 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   const flashT = g.flashStart ? Math.min(1, (now - g.flashStart) / 260) : 1;
   const flash = flashT < 1 ? (1 - flashT) : 0;
   g.group.position.copy(mesh.position);
-  const shieldZ = g.facing * 0.5;
+  const layout = stanceGlowLayout(mesh, g.kind);
+  const shieldZ = g.facing * layout.frontZ;
   g.shield.position.z = shieldZ;
+  g.shield.position.y = layout.centerY;
   g.rim.position.z = shieldZ;
+  g.rim.position.y = layout.centerY;
   const shieldScale = 1 + pulse * 0.05 + flash * 0.18;
-  g.shield.scale.set((g.kind === 'cover' ? 1.1 : 0.85) * shieldScale, (g.kind === 'cover' ? 1.3 : 1.05) * shieldScale, 0.18);
-  g.rim.scale.set((g.kind === 'cover' ? 1.1 : 0.85) * shieldScale, (g.kind === 'cover' ? 1.3 : 1.05) * shieldScale, 1);
+  g.shield.scale.set(layout.shieldW * shieldScale, layout.shieldH * shieldScale, 0.18 * Math.max(0.8, layout.shieldH / 1.3));
+  g.rim.scale.set((layout.shieldW / 1.04) * shieldScale, (layout.shieldH / 1.04) * shieldScale, 1);
   g.shield.material.opacity = 0.24 + pulse * 0.12 + flash * 0.45;
   g.rim.material.opacity = 0.6 + pulse * 0.2 + flash * 0.3;
   g.ring.material.opacity = 0.42 + pulse * 0.2 + flash * 0.25;
-  g.ring.scale.setScalar(1 + pulse * 0.08 + flash * 0.12);
+  g.ring.scale.setScalar(layout.ringScale * (1 + pulse * 0.08 + flash * 0.12));
   // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
   // 2026/12/16 モーション点検loop10: 被弾・防御・着地・まねる・ため開始の
   // 腕姿勢も構え盾が上書きしていたため、その間は盾の追従だけにする。
@@ -5973,7 +6175,6 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
       ? parseInt(String(elementColorHex).replace('#', ''), 16)
       : 0xffe066;
 
-    if (typeof beginOverlayMotion === 'function') beginOverlayMotion(model); // 待機上書きで箱へ入る動きが消えていた
     const start = battleNow();
     let hidden = false;
     let burstDone = false;
@@ -5983,7 +6184,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
     const cleanup = (restore: boolean) => {
       if (done) return;
       done = true;
-      if (typeof endOverlayMotion === 'function') endOverlayMotion(model);
+      overlayHandle.complete();
       if (restore) {
         try {
           model.visible = true;
@@ -5996,6 +6197,10 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
       try { bScene.remove(box); if (typeof disposeModel === 'function') disposeModel(box); } catch (e) { /* noop */ }
       resolve();
     };
+    // 待機上書きで箱へ入る動きが消えていたため overlay として数える。
+    // キャンセル時(戦闘終了・再配置・ひんし)はモデルを戻して箱を片付け、
+    // Promise も必ず解決する(捕獲処理が待ち続けない)。
+    const overlayHandle = startOverlayMotion(model, () => cleanup(true));
     (function animate() {
       if (!window.battleState) { cleanup(true); return; }
       const elapsed = battleNow() - start;
@@ -6079,7 +6284,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
       }
       const total = caught ? SUCCESS_TOTAL : FAIL_TOTAL;
       if (elapsed >= total) { cleanup(false); return; }
-      requestAnimationFrame(animate);
+      overlayHandle.schedule(animate);
     })();
   });
 }
@@ -6389,6 +6594,8 @@ const ONIGIRI_LORD_DEFEAT_MS = 2000;
 
 function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => void): void {
   if (!mesh) { onComplete(); return; }
+  // 支援反応などの overlay が残ると、撃破フェードのあとに定位置へ戻してしまう
+  cancelOverlayMotionsForMesh(mesh);
   const mats: BattleObject3DLike['material'][] = [];
   mesh.traverse((o) => {
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
@@ -6438,6 +6645,10 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
  * に持たせ、ふっかつ時はtriggerReviveVisualで元に戻す。 */
 function triggerFaintEffect(mesh: BattleObject3DLike): void {
   if (!mesh || mesh.userData.fainted) return;
+  // 2026/12/16 モーション点検loop12: 支援反応中にひんしになると、反応の
+  // 終了処理が体を定位置へ戻して起き上がって見えた。先に overlay を止める
+  // (キャンセル側は姿勢を戻さないので、倒れる動きは今の姿勢から始まる)。
+  cancelOverlayMotionsForMesh(mesh);
   mesh.userData.fainted = true;
   const mats: BattleObject3DLike['material'][] = [];
   mesh.traverse((o) => {
@@ -6483,6 +6694,7 @@ window.applyFaintFinalPose = applyFaintFinalPose;
 /** ふっかつ時、faint演出を元に戻す */
 function triggerReviveVisual(mesh: BattleObject3DLike): void {
   if (!mesh) return;
+  cancelOverlayMotionsForMesh(mesh);
   mesh.userData.fainted = false;
   delete mesh.userData.faintAnim;
   // 反撃で倒れた場合など、古い攻撃・被弾・防御状態が残ると復活直後に
@@ -6495,6 +6707,14 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   // (桜餅の顔補正入口は resetSakuramochiParts の既存経路のまま)。
   if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
   if (typeof resetSakuramochiParts === 'function') resetSakuramochiParts(mesh);
+  // 2026/12/16 モーション点検loop12: 倒れる直前の踏み込み・伸縮が残らないよう、
+  // 定位置と基準の大きさへ即時戻す(支援反応のキャンセルで姿勢を戻さない分)。
+  if (typeof mesh.userData.baseX === 'number') mesh.position.x = mesh.userData.baseX;
+  if (typeof mesh.userData.baseZ === 'number') mesh.position.z = mesh.userData.baseZ;
+  if (typeof mesh.userData.baseScale === 'number' && mesh.userData.baseScale > 0
+      && mesh.scale && typeof mesh.scale.setScalar === 'function') {
+    mesh.scale.setScalar(mesh.userData.baseScale);
+  }
   mesh.position.y = 0;
   mesh.rotation.x = 0;
   mesh.rotation.z = 0;
@@ -9372,6 +9592,8 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered(nextType.name);
   // モデルは新しい形態のものへ作り直す(placeBattleModels は全モデルを再構築する。召喚・分身と同じ経路)
   if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  // 形態変化した個体だけに入場姿勢(既存個体は動かさない)
+  triggerBattleEntranceForModels([(typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null]);
 
   // 2026/12/04 追加(BGM監査): 形態変化で種族が変わったら、その種族のボス曲へ切り替える。
   // のこりび菌王(idx54)には専用曲(finalBattle)が BOSS_BGM_BY_TYPE_IDX に登録されているが、
@@ -9611,7 +9833,19 @@ window.playBossEntranceCinematic = playBossEntranceCinematic;
 function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => void): void {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
   if (!mesh) { onDone(); return; }
-  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
+  let roarDone = false;
+  const finishRoar = (cancelled: boolean): void => {
+    if (roarDone) return;
+    roarDone = true;
+    overlayHandle.complete();
+    if (!cancelled) {
+      mesh.scale.setScalar(baseScale);
+      mesh.position.y = baseY;
+      mesh.rotation.z = baseRotZ;
+      onDone();
+    }
+  };
+  const overlayHandle = startOverlayMotion(mesh, () => finishRoar(true));
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
   const baseY = mesh.position.y;
   const baseScale = mesh.userData.baseScale || 1;
@@ -9627,12 +9861,8 @@ function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => vo
     mesh.scale.setScalar(baseScale * (1 + rear * 0.1));
     mesh.position.y = baseY + rear * 0.22;
     mesh.rotation.z = baseRotZ + Math.sin(t * Math.PI * 2) * 0.05 * (1 - t);
-    if (t < 1) { requestAnimationFrame(animateRoar); return; }
-    mesh.scale.setScalar(baseScale);
-    mesh.position.y = baseY;
-    mesh.rotation.z = baseRotZ;
-    if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
-    onDone();
+    if (t < 1) { overlayHandle.schedule(animateRoar); return; }
+    finishRoar(false);
   })();
 }
 window.playBossRoarCinematic = playBossRoarCinematic;
@@ -9647,7 +9877,19 @@ window.playBossRoarCinematic = playBossRoarCinematic;
 function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void): void {
   if (isBoss && typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
   if (!mesh) { onDone(); return; }
-  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
+  let roarDone = false;
+  const finishRoar = (cancelled: boolean): void => {
+    if (roarDone) return;
+    roarDone = true;
+    overlayHandle.complete();
+    if (!cancelled) {
+      mesh.scale.setScalar(baseScale);
+      mesh.position.y = baseY;
+      mesh.rotation.x = baseRotX;
+      onDone();
+    }
+  };
+  const overlayHandle = startOverlayMotion(mesh, () => finishRoar(true));
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.06);
   const baseY = mesh.position.y;
   const baseScale = mesh.userData.baseScale || 1;
@@ -9667,12 +9909,8 @@ function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, o
     mesh.scale.setScalar(baseScale * (1 + rear * 0.06 + hop * 0.08));
     mesh.position.y = baseY + hop * 0.28;
     mesh.rotation.x = baseRotX - rear * 0.12 + hop * 0.06;
-    if (t < 1) { requestAnimationFrame(animateBattleStartRoar); return; }
-    mesh.scale.setScalar(baseScale);
-    mesh.position.y = baseY;
-    mesh.rotation.x = baseRotX;
-    if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
-    onDone();
+    if (t < 1) { overlayHandle.schedule(animateBattleStartRoar); return; }
+    finishRoar(false);
   })();
 }
 window.playBattleStartRoar = playBattleStartRoar;

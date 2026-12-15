@@ -297,7 +297,20 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
       playStoneGolemClip(model, 'attack', ud.golemSkillReleaseMs);
     }
     trigger(ud.atkAnim, 'attack');
-    trigger(ud.hitAnim, 'hit');
+    // 2026/12/16 モーション点検loop12: 攻撃・技の溜め/解放中に被弾クリップ
+    // (Roar)へ置き換えると、攻撃クリップへ戻らず山が消えていた。その間は
+    // 被弾クリップを出さない(体の被弾反応は外側で出る)。
+    const atk = ud.atkAnim;
+    const atkActive = !!(atk && typeof atk.start === 'number'
+      && elapsedMs < atk.start + (typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : 1150));
+    const skillActive = !!(skillAnim && typeof skillAnim.start === 'number'
+      && elapsedMs < skillAnim.start + (typeof skillAnim.duration === 'number' && skillAnim.duration > 0 ? skillAnim.duration : 1400))
+      || typeof ud.golemSkillReleaseAt === 'number';
+    if ((atkActive || skillActive) && ud.hitAnim && typeof ud.hitAnim.start === 'number') {
+      played.hit = ud.hitAnim.start;
+    } else {
+      trigger(ud.hitAnim, 'hit');
+    }
     if (ud.victoryAnim && played.joy !== ud.victoryAnim.start) {
       played.joy = ud.victoryAnim.start;
       playStoneGolemClip(model, 'joy');

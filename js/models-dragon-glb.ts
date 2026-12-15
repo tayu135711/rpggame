@@ -472,12 +472,18 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       playDragonClip(model, 'GroundToFly', false, 2.2);
       queue([['Attack', false, 1.22, 380], ['Idle_loop', false, 2.2, 1450], ['Flying_loop', true, 1, 2050]]);
     } else {
-      // 通常攻撃「うねる大龍の爪」: 構え(AttackPose)→攻撃(Attack)→止まる。
-      // spin 1450ms・着弾0.6=870ms。構え300ms + 山0.51/0.89≒570ms
-      const strikeSec = (durationMs / 1000) * 0.6;
+      // 通常攻撃「うねる大龍の爪」と、まねる等で使う他のモーション種別:
+      // 構え(AttackPose)→攻撃(Attack)→待機。Attackクリップの山(0.51秒)が
+      // そのモーションの着弾時刻に来るよう再生速度を決める。
+      // spin 1450ms・着弾0.6=870ms。構え300ms + 山0.51/0.89≒570ms(従来どおり)。
+      // 跳ぶ・弾などの着弾が遅い技では山も遅らせ、戻りも着弾後まで待つ。
+      const strikeMs = (typeof (window as any).getAttackMotionStrikeDelay === 'function')
+        ? (window as any).getAttackMotionStrikeDelay(atk.type, true)
+        : durationMs * 0.6;
+      const strikeSec = strikeMs / 1000;
       playDragonClip(model, 'AttackPose', false, 1.4);
       const ts = Math.max(0.5, Math.min(1.8, 0.51 / Math.max(0.2, strikeSec - 0.3)));
-      queue([['Attack', false, ts, 300], ['Flying_loop', true, 1, durationMs + 150]]);
+      queue([['Attack', false, ts, 300], ['Flying_loop', true, 1, Math.max(durationMs + 150, strikeMs + 500)]]);
     }
   }
   // キュー再生

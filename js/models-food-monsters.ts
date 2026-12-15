@@ -235,7 +235,17 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
   trigger(ud.defeatAnim, 'death');
   if (!ud.defeatAnim) {
     trigger(ud.atkAnim, 'attack');
-    trigger(ud.hitAnim, 'hit');
+    // 2026/12/16 モーション点検loop12: 攻撃中に被弾クリップへ置き換えると、
+    // 被弾が終わっても攻撃クリップへ戻らず待機になって攻撃の山が消えていた。
+    // 攻撃の残り時間がある間は被弾クリップを出さない(体の被弾反応は外側で出る)。
+    const atk = ud.atkAnim;
+    const atkActive = !!(atk && typeof atk.start === 'number'
+      && elapsedMs < atk.start + (typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : 1150));
+    if (atkActive && ud.hitAnim && typeof ud.hitAnim.start === 'number') {
+      played.hit = ud.hitAnim.start; // 攻撃終了後に遅れて被弾クリップを出さない
+    } else {
+      trigger(ud.hitAnim, 'hit');
+    }
     if (ud.victoryAnim && played.joy !== ud.victoryAnim.start) {
       played.joy = ud.victoryAnim.start;
       playFoodMonsterClip(model, 'joy');

@@ -101,7 +101,7 @@ check('発表中は body.gold-chest-presenting で常時UIを薄くする',
 check('宝箱の上の名前ラベルはバナー表示で消す (fadeChestShowcaseLabel)',
   /function fadeChestShowcaseLabel\(\)/.test(mazeGen) &&
   mazeGen.includes('fadeChestShowcaseLabel();') &&
-  mazeGen.includes('labelFadeStart'));
+  mazeGen.includes('labelFadeElapsedMs'));
 check('会話は発表バナーが終わるまで待つ (story.ts のガードに golden-chest-fx)',
   story.includes("'golden-chest-fx'"));
 check('開始待ちの会話は「控えている」状態として数えられる (isDialogueStartPending)',

@@ -1477,12 +1477,16 @@ function coopNormalizeSnapshot(raw: any, owner: string): CoopFighterState {
       secondaryElement: (typeof drawnRaw.secondaryElement === 'string') ? drawnRaw.secondaryElement.slice(0, 32) : null,
       primaryColor: Math.floor(coopClampNum(drawnRaw.primaryColor, 0, 0xffffff, 0xcccccc)),
       secondaryColor: Math.floor(coopClampNum(drawnRaw.secondaryColor, 0, 0xffffff, 0x888888)),
-      aspect: coopClampNum(drawnRaw.aspect, 0.2, 5, 1),
-      coverage: coopClampNum(drawnRaw.coverage, 0, 1, 0.5),
-      spikeCount: Math.floor(coopClampNum(drawnRaw.spikeCount, 0, 64, 2)),
+      // 2026/12/15 修正(セーブ夜間点検): 生成側の範囲へ丸め、画像は安全なPNG
+      // data URLだけを受け取る(引用符で img 属性を抜ける経路を塞ぐ)
+      aspect: coopClampNum(drawnRaw.aspect, 0.55, 1.8, 1),
+      coverage: coopClampNum(drawnRaw.coverage, 0.15, 1, 0.5),
+      spikeCount: Math.floor(coopClampNum(drawnRaw.spikeCount, 0, 6, 2)),
       // H-4: 検証上限(任意文字列20,000文字)を超える画像は受け取らない
-      imageDataUrl: (typeof drawnRaw.imageDataUrl === 'string' && drawnRaw.imageDataUrl.length <= 20000) ? drawnRaw.imageDataUrl : undefined,
-      iconUrl: (typeof drawnRaw.iconUrl === 'string' && drawnRaw.iconUrl.length <= 20000) ? drawnRaw.iconUrl : undefined,
+      imageDataUrl: (typeof drawnRaw.imageDataUrl === 'string' && drawnRaw.imageDataUrl.length <= 20000
+        && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(drawnRaw.imageDataUrl)) ? drawnRaw.imageDataUrl : undefined,
+      iconUrl: (typeof drawnRaw.iconUrl === 'string' && drawnRaw.iconUrl.length <= 20000
+        && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(drawnRaw.iconUrl)) ? drawnRaw.iconUrl : undefined,
     } : null,
   };
 }
@@ -4809,6 +4813,10 @@ async function coopPlaySummon(ev: CoopEvent): Promise<void> {
   if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#3a2848', 0.35);
   if (typeof w.SFX !== 'undefined' && typeof w.SFX.bossAppear === 'function') w.SFX.bossAppear();
   if (typeof w.placeBattleModels === 'function') w.placeBattleModels();
+  // 召喚されたしもべだけに入場姿勢(既存個体は再配置でも動かさない)
+  if (typeof w.triggerBattleEntranceForModels === 'function') {
+    w.triggerBattleEntranceForModels([(typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(minionEnemy) : null]);
+  }
   coopRefreshBattleHud();
   coopApplyDownVisuals();
   coopRefreshStanceGlows();

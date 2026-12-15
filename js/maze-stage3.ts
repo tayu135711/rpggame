@@ -158,7 +158,8 @@ function updateStage3FakeRoom(): void {
   if (dist > 1.7) return;
   room.triggered = true;
   // 2026/12/14 変更(全ステージ点検): ミニマップにも壁として描けるよう控える
-  room.entryHandle = addRemovableWallSegment(room.entryCx, room.entryCz, room.entryW, room.entryD);
+  // 棚が倒れて入口を塞ぐ壁はせり上がらせる(判定は即時)
+  room.entryHandle = addRemovableWallSegment(room.entryCx, room.entryCz, room.entryW, room.entryD, { riseIn: true });
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
   if (typeof window.showToast === 'function') window.showToast('棚が倒れて 入口がふさがった！ 棚を押してみよう');
 }
@@ -417,7 +418,7 @@ function setupStage3Floor1(): void {
         triggered: false,
         shelfOpened: shelfAlreadyOpened,
       };
-      if (shelfAlreadyOpened && shortcutHandle) removeRemovableWallSegment(shortcutHandle);
+      if (shelfAlreadyOpened && shortcutHandle) removeRemovableWallSegment(shortcutHandle, { instant: true });
       spawnCrackedSecret(fx, fz, {
         id: 'stage3-f1-fake-shelf',
         kind: 'shelf',

@@ -308,6 +308,10 @@ async function clickConfirm(yes) {
   document.getElementById(yes ? 'btn-generic-confirm-yes' : 'btn-generic-confirm-no').click();
   await waitFor('確認ダイアログが閉じる', async () => !(await confirmOpen()));
 }
+async function clickButtonText(text) {
+  await waitFor(`ボタン「${text}」`, async () => [...document.querySelectorAll('button')].some(b => b.textContent === text));
+  [...document.querySelectorAll('button')].find(b => b.textContent === text)?.click();
+}
 async function dismissCodePromptIfAny() {
   // 案内は遅れて出ることがあるため、固定600msではなく最大3秒ポーリングして、出たら閉じる
   const t0 = Date.now();
@@ -364,7 +368,7 @@ function makeProgressedSave() {
   ev(`window.CloudSave.wireSettings();`);
   const initPromise = ev(`window.CloudSave.init()`);
   // セットアップ案内 → クラウドを始める
-  await clickConfirm(true);
+  await clickButtonText('始める');
   await initPromise;
   await waitFor('deviceIdが発行される', async () => !!cloudState().deviceId);
   check('bootstrap+confirmでdeviceIdが保存される', !!cloudState().deviceId);
@@ -422,7 +426,7 @@ function makeProgressedSave() {
   window.localStorage.removeItem('capture_rpg_save_v1');
   ev(`cloudState = cloudLoadState(); cloudStarted = false;`);
   const init2 = ev(`window.CloudSave.init()`);
-  await clickConfirm(false); // コードで復旧
+  await clickButtonText('コードで引き継ぐ'); // コードで復旧
   await waitFor('コード入力欄', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
   const input = document.querySelector('input[placeholder*="XXXX"]');
   input.value = code;
@@ -452,12 +456,12 @@ function makeProgressedSave() {
     ev(`cloudState = cloudLoadState(); cloudStarted = false; cloudRetryAt = 0;`);
     window.fetch.failNextSaveGet();
     const initFail = ev(`window.CloudSave.init()`);
-    await clickConfirm(false); // コードで引き継ぐ
+    await clickButtonText('コードで引き継ぐ');
     await waitFor('コード入力欄(取り込み失敗テスト)', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
     document.querySelector('input[placeholder*="XXXX"]').value = code2;
     [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
-    await waitFor('取り込み失敗の再試行ダイアログ', async () => (await confirmOpen()) && confirmMessage().includes('読み込みに失敗しました'));
-    check('取り込み失敗時は成功扱いにならず再試行ダイアログが出る', confirmMessage().includes('もう一度読み込む'), confirmMessage());
+    await waitFor('取り込み失敗の再試行ダイアログ', async () => cloudState().redeemAdoptPending === true && [...document.querySelectorAll('button')].some(b => b.textContent === 'もう一度読み込む'));
+    check('取り込み失敗時は成功扱いにならず再試行ダイアログが出る', document.body.textContent.includes('もう一度読み込む') && document.body.textContent.includes('この端末の続きで保存する'));
     check('取り込み失敗時はローカルセーブが置き換わらない', !localSave());
     check('取り込み待ち状態が保存される', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
     check('状態表示が取り込み待ちになる', ev(`window.CloudSave.status()`) === 'adopt-pending', ev(`window.CloudSave.status()`));
@@ -478,7 +482,7 @@ function makeProgressedSave() {
     check('サーバーのセーブ(coins=999)が上書きされていない', JSON.parse(serverSaveBody.saveData).coins === 999);
 
     // 「あとで」で閉じて再起動すると、PUTを出さずに取り込み再試行へ進む
-    await clickConfirm(false);
+    await clickButtonText('あとで');
     ev(`cloudState = cloudLoadState(); cloudStarted = false; cloudRetryAt = 0;`);
     const putsBeforeRestart = window.fetch.counts.put;
     const initRestart = ev(`window.CloudSave.init()`);
@@ -907,7 +911,7 @@ function makeProgressedSave() {
     ev(`cloudStarted = false; cloudInvalidDeviceRecoveryTried = false; cloudState.setupDismissedAt = 0; cloudSaveState(cloudState);`);
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(500));
     const init4 = ev(`window.CloudSave.init()`);
-    await clickConfirm(true); // クラウドを始める
+    await clickButtonText('始める'); // クラウドを始める
     await init4.catch(() => {});
     await waitFor('再登録前の同期', async () => cloudState().lastRevision >= 1, 60000).catch(() => {});
     await dismissCodePromptIfAny();
@@ -942,7 +946,7 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(111));
     ev(`cloudState = cloudLoadState(); cloudStarted = false; cloudRetryAt = 0; cloudLastSyncedSaveData = null;`);
     const initOwn = ev(`window.CloudSave.init()`);
-    await clickConfirm(true); // 自動保存を始める
+    await clickButtonText('始める'); // 自動保存を始める
     await initOwn.catch(() => {});
     await waitFor('引き継ぎ先の自前同期(revision 1)', async () => cloudState().lastRevision === 1, 60000);
     await dismissCodePromptIfAny();
@@ -954,7 +958,7 @@ function makeProgressedSave() {
     await waitFor('コード入力欄(revision一致テスト)', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
     document.querySelector('input[placeholder*="XXXX"]').value = code4;
     [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
-    await waitFor('取り込み失敗の再試行ダイアログ(revision一致)', async () => (await confirmOpen()) && confirmMessage().includes('読み込みに失敗しました'));
+    await waitFor('取り込み失敗の再試行ダイアログ(revision一致)', async () => cloudState().redeemAdoptPending === true && [...document.querySelectorAll('button')].some(b => b.textContent === 'もう一度読み込む'));
     check('revision一致でも取り込み待ちになる', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
     check('取り込み失敗後もlastRevisionは古い値(1)のまま', cloudState().lastRevision === 1, JSON.stringify(cloudState()));
 
@@ -975,7 +979,7 @@ function makeProgressedSave() {
       JSON.stringify(matchServerBody).slice(0, 200));
 
     // 再試行で取り込みが完了する
-    await clickConfirm(true); // もう一度読み込む
+    await clickButtonText('もう一度読み込む');
     await waitFor('再試行で取り込み完了(revision一致)', async () => {
       const s = localSave();
       return s && JSON.parse(s).coins === 600;

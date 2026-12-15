@@ -50,6 +50,7 @@ const baseCtx = {
   THREE, Math, console,
   window: { battleScene: fakeScene, disposeModel: () => {} },
   battleNow: () => now,
+  // 2026/12/15 追随: フレーム間隔の秒数(実物と同じ丸め)
   battleFxStepSeconds: (prevMs, nowMs) => (!(prevMs > 0) || !(nowMs > prevMs)) ? 1 / 60 : Math.min(0.05, (nowMs - prevMs) / 1000),
   requestAnimationFrame: raf,
   markBattleTransient: (o) => { o.userData = o.userData || {}; o.userData.battleTransient = true; return o; },

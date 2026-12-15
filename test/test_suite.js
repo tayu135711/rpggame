@@ -1519,11 +1519,16 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
     // 2026/12/03 追加(小バグS4): 数値チェックのヘルパー。抽出した関数からは
     // 同ファイルのヘルパーが見えないため、ここで渡す。
     numOr: (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb,
+    // 2026/12/16 追随: 壊れたセーブ値の丸め・PNG dataURL検証ヘルパーも渡す
+    clampSaveNumber: (v, fb, min, max) => Math.max(min, Math.min(max, (typeof v === 'number' && Number.isFinite(v)) ? v : fb)),
+    safeDrawnPngDataUrl: (v, maxLength) => (typeof v === 'string' && v.length <= maxLength && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(v)) ? v : undefined,
     buildTrainerModel() { return 'trainer'; },
     buildTakeoNPC() { return 'takeo'; },
     buildSweetPotatoNPC() { return 'sweet-potato'; },
     buildDrawnAllyModel(v) { return { drawn: v }; },
   };
+  // 2026/12/16 追随: お絵かき技の検証ヘルパー(実物)も渡す
+  globals.sanitizeDrawnSkillProfile = loadActualFunction('js/save.ts', 'sanitizeDrawnSkillProfile', { ...globals }).invoke;
   const common = loadActualFunction('js/save.ts', 'serializeFighterCommon', { ...globals });
   const ser = loadActualFunction('js/save.ts', 'serializeMonster', { ...globals, serializeFighterCommon: common.invoke });
   const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals });
@@ -1630,10 +1635,11 @@ test('save.ts: DrawnAllyVisual.imageDataUrl/iconUrlの保存(serializeMonster)�
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
   assert.ok(src.includes('drawnImageDataUrl: visual.imageDataUrl'), 'serializeMonsterでimageDataUrlを保存していること');
   assert.ok(src.includes('drawnIconUrl: visual.iconUrl'), 'serializeMonsterでiconUrlを保存していること');
-  assert.ok(src.includes("(typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined"),
-    'deserializeMonsterでimageDataUrlを復元していること');
-  assert.ok(src.includes("(typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined"),
-    'deserializeMonsterでiconUrlを復元していること');
+  // 2026/12/16 追随: 復元時はPNG dataURL形式と長さ上限を検証してから使う
+  assert.ok(src.includes('imageDataUrl: safeDrawnPngDataUrl(data.drawnImageDataUrl, 2000000)'),
+    'deserializeMonsterでimageDataUrlを検証して復元していること');
+  assert.ok(src.includes('iconUrl: safeDrawnPngDataUrl(data.drawnIconUrl, 200000)'),
+    'deserializeMonsterでiconUrlを検証して復元していること');
   assert.ok(src.includes('preloadDrawnAllyArt(drawnVisual)'),
     'ロード直後に絵のデコードを開始していること(戦闘・アイコン表示の直前に一瞬ブロブ→絵へすり替わるのを防ぐ)');
 });
@@ -1788,6 +1794,14 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
   const animate = loadActualFunction('js/battle-effects.ts', 'triggerSupportSkillMotion', {
     battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    // loop12: overlay 入口は startOverlayMotion に一元化。単体抽出用に同じ数え方のスタブを渡す
+    startOverlayMotion: (m, onCancel) => {
+      m.userData = m.userData || {};
+      m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1;
+      let done = false;
+      const finish = (cancelled) => { if (done) return; done = true; if (cancelled && onCancel) onCancel(); m.userData.overlayMotionCount = Math.max(0, m.userData.overlayMotionCount - 1); };
+      return { mesh: m, get done() { return done; }, schedule: (fn) => { frames.push(fn); }, complete: () => finish(false), cancel: () => finish(true) };
+    },
   }).invoke;
   // 2026/12/15 追随: 支援モーションは mesh.userData.supportMotionCount で
   // 実行中を数えるようになった(自分対象の受け手反応と重ねないため)。
@@ -1888,8 +1902,14 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   // 実物と同じ数え方をするスタブを渡し、開始と終了が釣り合うことも見る。
   let overlayBegun = 0, overlayEnded = 0;
   const runtime = loadActualFunction('js/battle-effects.ts', 'playBossEntranceCinematic', {
-    beginOverlayMotion: (m) => { overlayBegun++; m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1; },
-    endOverlayMotion: (m) => { overlayEnded++; m.userData.overlayMotionCount = Math.max(0, (m.userData.overlayMotionCount || 0) - 1); },
+    // loop12: overlay 入口は startOverlayMotion に一元化。開始/終了の釣り合いを見るスタブ
+    startOverlayMotion: (m, onCancel) => {
+      overlayBegun++;
+      m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1;
+      let done = false;
+      const finish = (cancelled) => { if (done) return; done = true; overlayEnded++; if (cancelled && onCancel) onCancel(); m.userData.overlayMotionCount = Math.max(0, m.userData.overlayMotionCount - 1); };
+      return { mesh: m, get done() { return done; }, schedule: (fn) => { frames.push(fn); }, complete: () => finish(false), cancel: () => finish(true) };
+    },
     BOSS_ENTRANCE_PROFILES: {
       9: { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600,
         cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25,

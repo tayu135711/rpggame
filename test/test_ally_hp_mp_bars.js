@@ -36,8 +36,28 @@ function extractFunction(text, signature) {
 
 const fnSrc = extractFunction(uiSrc, 'function updateAllyHpList(');
 check('updateAllyHpList が見つかる', !!fnSrc);
+// バー保持ヘルパー(battleBarEntityKey 等)も一緒に抜き出す
+const helperStart = uiSrc.indexOf('const battleBarEntityKeys');
+const helperEnd = uiSrc.indexOf('function updateHpBar(');
+const helperSrc = (helperStart >= 0 && helperEnd > helperStart) ? uiSrc.slice(helperStart, helperEnd) : '';
+check('バー保持ヘルパーが見つかる', !!helperSrc);
 // 型注釈を除去してから new Function で評価する
-const fnCode = (fnSrc || '')
+const fnCode = (helperSrc + '\n' + (fnSrc || ''))
+  .replace('new WeakMap<object, number>()', 'new WeakMap()')
+  .replace('function battleBarEntityKey(entity: any): number', 'function battleBarEntityKey(entity)')
+  .replace('function battleBarWidthText(value: number, max: number): string', 'function battleBarWidthText(value, max)')
+  .replace('function replaceStatusBadgesHtml(container: HTMLElement, html: string): void', 'function replaceStatusBadgesHtml(container, html)')
+  .replace('(c: Element)', '(c)')
+  .replace(' as HTMLElement | undefined', '')
+  .replace('(groups: any, session: any): boolean', '(groups, session)')
+  .replace('(group: any, gi: number)', '(group, gi)')
+  .replace('({ f }: any)', '({ f })')
+  .replace('let sections: HTMLElement[] = [];', 'let sections = [];')
+  .replace('new Map<number, HTMLElement>()', 'new Map()')
+  .replace(/ as HTMLElement\[\]/g, '')
+  .replace(/ as HTMLElement \| null/g, '')
+  .replace(/ as HTMLImageElement \| null/g, '')
+  .replace(/ as HTMLElement/g, '')
   .replace('function updateAllyHpList(): void {', 'function updateAllyHpList() {')
   .replace(/\(f: Fighter\)/g, '(f)')
   .replace('const legacyF: any = f;', 'const legacyF = f;')
@@ -87,15 +107,18 @@ check('味方5人ぶんのカードが出る', (html.match(/data-name="/g) || []
 check('NaN が HTML に出ない', !html.includes('NaN'), html.slice(0, 400));
 check('HPバー・MPバーの下地が5人ぶんある', (html.match(/hpbar-outer small/g) || []).length === 5
   && (html.match(/ap-bar-outer/g) || []).length === 5);
-check('HP 5/60 は width:8% のフィル', html.includes('width:8%'), 'HP 5/60 の幅が 8% になっていない');
-check('MP 29/30 は width:97% のフィル', html.includes('width:97%'), 'MP 29/30 の幅が 97% になっていない');
+check('HP 5/60 は実数割合 width:8.33% のフィル', html.includes('width:8.33%'), 'HP 5/60 の幅が 8.33% になっていない');
+check('MP 29/30 は実数割合 width:96.67% のフィル', html.includes('width:96.67%'), 'MP 29/30 の幅が 96.67% になっていない');
 check('HP 5(最大値なし)でも NaN% にならない', !html.includes('NaN%'));
-// HP が 0 より大きいカードだけフィルがある(HP 0・最大値なし・NaN の3人は HP フィルなし)
+// フィル要素は全員ぶん常にある(保持して幅だけ変えるため)。最小幅は生存中(alive)だけ
 const hpFills = (html.match(/hpbar-inner/g) || []).length;
-check('HPフィルは HP>0 かつ最大値がある2人だけ(0 のときは下地だけ)', hpFills === 2, `hpbar-inner の数=${hpFills}`);
-// MP フィルは MP>0 の3人だけ(0 のぷに と NaN はなし。こわれたは最大値 10 のフォールバックで 100%)
+check('HPフィル要素は5人ぶん常にある', hpFills === 5, `hpbar-inner の数=${hpFills}`);
+const hpAlive = (html.match(/hpbar-inner alive/g) || []).length;
+check('HP alive(最小幅対象)は HP>0 かつ最大値がある2人だけ', hpAlive === 2, `hpbar-inner alive の数=${hpAlive}`);
 const mpFills = (html.match(/ap-inner/g) || []).length;
-check('MPフィルは MP>0 の3人だけ(0 のときは下地だけ)', mpFills === 3, `ap-inner の数=${mpFills}`);
+check('MPフィル要素は5人ぶん常にある', mpFills === 5, `ap-inner の数=${mpFills}`);
+const mpAlive = (html.match(/ap-inner alive/g) || []).length;
+check('MP alive(最小幅対象)は MP>0 の3人だけ', mpAlive === 3, `ap-inner alive の数=${mpAlive}`);
 check('HP 0 のカードは fainted 扱い', html.includes('fainted'));
 
 // ---------- CSS: 下地が見える色・高さ・最小幅 ----------
@@ -111,18 +134,18 @@ check('HPバーの下地はもう var(--c-gray-950) ではない', !hpOuterCss.i
 check('MPバーの下地はカードと違う明るさの変数色(var(--c-gray-700))', apOuterCss.includes('background:var(--c-gray-700)'), apOuterCss);
 check('HP/MPバーの高さは 10px', hpOuterCss.includes('height:10px') && apOuterCss.includes('height:10px'), hpOuterCss + ' / ' + apOuterCss);
 check('HP/MPバーの枠が薄い 0.06 ではない', !hpOuterCss.includes('0.06') && !apOuterCss.includes('0.06'), hpOuterCss + ' / ' + apOuterCss);
-const hpInnerCss = cssRule('.hp-row .hpbar-inner');
-const apInnerCss = cssRule('.ap-row .ap-inner');
-check('HPフィルに min-width がある(少ないHPでも潰れない)', hpInnerCss.includes('min-width:6px'), hpInnerCss);
-check('MPフィルに min-width がある(少ないMPでも潰れない)', apInnerCss.includes('min-width:6px'), apInnerCss);
+const hpInnerCss = cssRule('.hpbar-inner.alive');
+const apInnerCss = cssRule('.ap-inner.alive');
+check('HPフィル生存中に min-width がある(少ないHPでも潰れない)', hpInnerCss.includes('min-width:6px'), hpInnerCss);
+check('MPフィル生存中に min-width がある(少ないMPでも潰れない)', apInnerCss.includes('min-width:6px'), apInnerCss);
 // --c-gray-700 がカード背景より明るいこと(数値で確認)
 const gray700 = /--c-gray-700:\s*rgb\((\d+),(\d+),(\d+)\)/.exec(cssSrc);
 const gray700Sum = gray700 ? (+gray700[1] + +gray700[2] + +gray700[3]) : 0;
 check('下地の色 --c-gray-700 はカード背景 rgb(18,22,30) より明るい', gray700Sum > 18 + 22 + 30, `--c-gray-700 の合計=${gray700Sum}`);
 
 // ---------- PvP カードも同じ扱い ----------
-check('PvP カードも HP 0 のときフィルを出さない', /if \(ratio > 0\)/.test(roomSrc), 'online-room.ts に ratio > 0 のガードが無い');
-check('PvP カードも MP 0 のときフィルを出さない', /if \(mpRatio > 0\)/.test(roomSrc), 'online-room.ts に mpRatio > 0 のガードが無い');
+check('PvP カードもフィル常設+生存中だけ alive', !/if \(ratio > 0\)/.test(roomSrc) && roomSrc.includes("fighter.hp > 0 ? ' alive'"), 'online-room.ts の alive 付けが無い');
+check('PvP カードも MP 生存中だけ alive', !/if \(mpRatio > 0\)/.test(roomSrc) && roomSrc.includes("fighter.mp > 0 ? ' alive'"), 'online-room.ts の MP alive 付けが無い');
 
 // ---------- 単体敵の大きなHPバー: 総攻撃中も消えない ----------
 check('updateHpBar は総攻撃中も単体敵のHPバーを出す', /commandSelectVisible \|\| allOutInProgress/.test(uiSrc)

@@ -1827,6 +1827,11 @@ function animate() {
     // 話しかけ向きだけは会話中も進める(終了後に急に回らないように)
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
+    // 2026/12/16 追加(モーション点検ループ12): 悪夢ピエロの登場演出は
+    // nightmareStagingActive 自体がこの停止分岐に入るため、ここでも
+    // タイマーを進める(メニュー・会話・戦闘中は関数側で保留する)。
+    // ルーレット等は同じ関数側の保留判定で止まったままになる。
+    if (typeof (window as any).updateClownFieldTimers === 'function') (window as any).updateClownFieldTimers(dt);
     if (typeof window.updateCharacterPresentation === 'function' && typeof player !== 'undefined' && player) {
       window.updateCharacterPresentation(player, performance.now());
     }
@@ -2072,6 +2077,14 @@ function animate() {
     if (typeof updateStage1FieldObjects === 'function') updateStage1FieldObjects(dt);
     if (typeof updatePuddingFloors === 'function') updatePuddingFloors(dt);
     if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger(dt);
+    // 2026/12/16 追加(モーション点検ループ12): ピエロのルーレット/悪夢登場、
+    // 取り外し壁の沈下/せり上がり、金の宝箱ショーケースはメインループの
+    // dt積算で進める(会話・メニュー・戦闘・縦持ちではこの分岐に入らず止まる。
+    // 悪夢登場だけは停止分岐でも進める。そちらで updateClownFieldTimers を呼ぶ)
+    if (typeof (window as any).updateClownFieldTimers === 'function') (window as any).updateClownFieldTimers(dt);
+    if (typeof (window as any).updateRemovableWallAnims === 'function') (window as any).updateRemovableWallAnims(dt);
+    if (typeof (window as any).updateGoldenChestShowcase === 'function') (window as any).updateGoldenChestShowcase(dt);
+    if (typeof (window as any).updateEnemyMeshFades === 'function') (window as any).updateEnemyMeshFades(dt);
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
@@ -2140,7 +2153,8 @@ function animate() {
     // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
     if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
     // 2026/12/13追加: 赤いゲートの出現演出(ゴゴゴとせり上がる)を進める
-    if (typeof (window as any).updateBossGateAppearance === 'function') (window as any).updateBossGateAppearance();
+    // 2026/12/16 修正(モーション点検ループ12): 実時間ではなくdt積算で進める
+    if (typeof (window as any).updateBossGateAppearance === 'function') (window as any).updateBossGateAppearance(dt);
     // 2026/12/13追加(裏ボス): 赤いゲートはボスの間(bossArena)の中に出るため、
     // その場合だけ bossArena でも近接確認を出す
     if (((currentMapMode === 'stage') || (currentMapMode === 'bossArena' && bossGate && (bossGate.kind === 'hidden' || bossGate.kind === 'dragon')))
@@ -2532,9 +2546,15 @@ function animate() {
         fw.x = e.mesh.position.x; fw.z = e.mesh.position.z;
         fw.phase += movedDist * 3.2;
         fw.amp += ((movedDist > 0.001 ? 1 : 0) - fw.amp) * (1 - Math.exp(-8 * dt));
+        // 2026/12/16 修正(モーション点検ループ12): 待機・突進の上下動を
+        // 実時間位相で決めると、会話・メニュー・戦闘の停止から復帰した
+        // 瞬間に位相が跳んだ。フィールド環境時計(dt積算)で見る。
+        // 周期は従来どおり(待機400ms/rad・突進95ms/rad)。
+        const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+          ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
         const chargeBob = e.chargeToPlayer
-          ? Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24 : 0;
-        const idleBob = (0.5 + 0.5 * Math.sin(performance.now() / 400 + e.mesh.id)) * 0.03 * (1 - fw.amp);
+          ? Math.abs(Math.sin(envSec * (1000 / 95) + e.mesh.id)) * 0.24 : 0;
+        const idleBob = (0.5 + 0.5 * Math.sin(envSec * 2.5 + e.mesh.id)) * 0.03 * (1 - fw.amp);
         const walkBob = Math.abs(Math.sin(fw.phase)) * 0.09 * fw.amp;
         // 2026/12/16 修正(モーション点検ループ11): 橋・階段・干し足場の
         // 高さを無視して敵が板へ沈んでいた。主人公と同じ stairsHeightAt を
@@ -2566,6 +2586,9 @@ function animate() {
           if (eud.legR) eud.legR.rotation.x = base.legR + swing;
         }
       }
+      // 2026/12/16 追加(モーション点検ループ12): 追加出現した敵の
+      // せり上がり/土煙を進める(表示更新より前に基準倍率を寄せる)
+      if (typeof (window as any).updateEnemySpawnRise === 'function') (window as any).updateEnemySpawnRise(e, dt);
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)

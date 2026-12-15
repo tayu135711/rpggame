@@ -127,6 +127,7 @@ interface SailGiantState {
   chaseAt: number;
   escapeHold: number;
   cooldownUntil: number;
+  lastNow: number; // 前フレームの実時間(holdPosition中の期限繰り延べ用)
 }
 let sailGiants: SailGiantState[] = [];
 const SAIL_SHADOW_CHASE_SPEED = 12.5; // 通常航行(10.5)より速く、ダッシュ(15.75)より遅い
@@ -5749,7 +5750,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     sailGiants.push({
       def, mesh, x: def.homeX, z: def.homeZ, heading: Math.random() * Math.PI * 2,
       mode: 'wander', modeAt: 0, phase: Math.random() * Math.PI * 2,
-      spoutAt: 0, spoutUntilSailTime: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0,
+      spoutAt: 0, spoutUntilSailTime: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0, lastNow: 0,
     });
   });
 
@@ -7865,7 +7866,17 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
       if (dist < 34) sailGiantToastFirst(st, '甲羅の上に 島がある 巨大海亀だ！ 近づくと 上陸できそう');
     } else {
       // 巨大な影
-      if (st.mode === 'chase') {
+      // 2026/12/16 修正(モーション点検ループ12): 釣り中・海亀歩行中・
+      // メニュー等の holdPosition 中も追跡が進み、捕捉で船が押し出されたり
+      // 逃走・諦め判定が消費されたりしていた。追跡開始だけでなく追跡中も
+      // 止め、実時間の期限(chaseAt/cooldownUntil)は止まっていた分だけ
+      // 繰り延べる(dt=0の停止フレームでも now は進むため実時間差で測る)。
+      const shadowFrameMs = st.lastNow > 0 ? Math.max(0, Math.min(100, now - st.lastNow)) : 0;
+      st.lastNow = now;
+      if (holdPosition) {
+        if (st.chaseAt > 0) st.chaseAt += shadowFrameMs;
+        if (st.cooldownUntil > now) st.cooldownUntil += shadowFrameMs;
+      } else if (st.mode === 'chase') {
         const dx = bx - st.x, dz = bz - st.z;
         const d = Math.hypot(dx, dz) || 1;
         st.x += (dx / d) * SAIL_SHADOW_CHASE_SPEED * dt;

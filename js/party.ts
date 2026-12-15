@@ -1535,7 +1535,8 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
 function updateFieldFollowers(dt: number): void {
   let leaderPos = player.position;
   let leaderModel: any = null;
-  let leaderAngle = player.rotation.y;
+  // 実物の player は3Dモデルで rotation を必ず持つが、未初期化の場面でも落ちないよう守る
+  let leaderAngle = player.rotation?.y ?? 0;
   const placed: Array<{ pos: any; radius: number }> = [
     { pos: player.position, radius: FIELD_FOLLOW_MOTION.playerRadius },
   ];

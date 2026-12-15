@@ -129,9 +129,18 @@ function turnEntranceMeshToward(mesh: any, dx: number, dz: number, dt: number): 
   mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
 }
 
-/** 歩行の弾み・傾きと、既存の腕・脚だけの振り。手足は付け足さない。 */
-function applyEntranceWalkPose(mesh: any, elapsed: number, amp = 1): void {
-  const phase = elapsed * 8;
+/** 両端で速度が落ちる ease(登場・退場共通)。ease-out/in の片側だけだと
+ *  出発・消失の瞬間に最大速度で跳んで見えていた。 */
+function entranceEase(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+/** 歩行の弾み・傾きと、既存の腕・脚だけの振り。手足は付け足さない。
+ *  位相は時間でなく移動距離で進める(速度が変わる区間で足が滑らない)。
+ *  1ユニットあたり約4radは、従来の標準距離・標準時間での歩数とほぼ同じ。 */
+function applyEntranceWalkPose(mesh: any, travelledDistance: number, amp = 1): void {
+  const phase = travelledDistance * 4;
   mesh.position.y = Math.abs(Math.sin(phase)) * 0.08 * amp;
   mesh.rotation.z = Math.sin(phase) * 0.04 * amp;
   const ud = mesh.userData || {};
@@ -167,15 +176,17 @@ function updateDialogueEntrance(dt: number): void {
   const state = dialogueEntranceActive;
   if (!state) return;
 
+  const totalDistance = Math.hypot(state.toX - state.fromX, state.toZ - state.fromZ);
+  // 歩行振幅は出発・到着の両端で落とす
+  const walkAmp = (t: number) => entranceEase(Math.min(state.elapsed / 0.15, (1 - t) * state.duration / 0.2));
   if (state.phase === 'in') {
     state.elapsed += dt;
     const t = Math.min(1, state.elapsed / state.duration);
-    const eased = 1 - Math.pow(1 - t, 3); // ease-out cubic
+    const eased = entranceEase(t);
     state.mesh.position.x = state.fromX + (state.toX - state.fromX) * eased;
     state.mesh.position.z = state.fromZ + (state.toZ - state.fromZ) * eased;
     turnEntranceMeshToward(state.mesh, state.toX - state.fromX, state.toZ - state.fromZ, dt);
-    // 到着瞬間に歩行姿勢が跳ばないよう、最後の0.2秒で振幅を落とす
-    applyEntranceWalkPose(state.mesh, state.elapsed, Math.min(1, Math.max(0, (1 - t) * state.duration / 0.2)));
+    applyEntranceWalkPose(state.mesh, totalDistance * eased, walkAmp(t));
     if (t >= 1) {
       resetEntranceWalkPose(state.mesh);
       state.phase = 'arrived';
@@ -189,13 +200,13 @@ function updateDialogueEntrance(dt: number): void {
   if (state.phase === 'out') {
     state.elapsed += dt;
     const t = Math.min(1, state.elapsed / state.duration);
-    const eased = t * t * t; // ease-in cubic (去っていく感じを出すため加速)
+    const eased = entranceEase(t); // 消える瞬間に最大速度にならないよう両端で落とす
     state.mesh.position.x = state.toX + (state.fromX - state.toX) * eased;
     state.mesh.position.z = state.toZ + (state.fromZ - state.toZ) * eased;
     // 2026/12/15 修正(モーション点検): 以前は登場時の向きのまま後ろ向きに退場していた。
     // 来た道へ向き直してから歩く。
     turnEntranceMeshToward(state.mesh, state.fromX - state.toX, state.fromZ - state.toZ, dt);
-    applyEntranceWalkPose(state.mesh, state.elapsed, Math.min(1, Math.max(0, (1 - t) * state.duration / 0.2)));
+    applyEntranceWalkPose(state.mesh, totalDistance * eased, walkAmp(t));
     if (t >= 1) {
       if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
       const cb = state.onLeaveComplete;

@@ -57,7 +57,7 @@ check('毎フレームの接近判定から呼ばれている', /function update
 check('凍結時は islandRenderer の autoUpdate=false + needsUpdate=true', /islandRenderer\.shadowMap\.autoUpdate = false;\s*\n\s*islandRenderer\.shadowMap\.needsUpdate = true;/.test(decorationSrc));
 check('回転プレビュー中は通常更新に戻す', /if \(decorationPreviewActive\) \{\s*\n\s*if \(decoShadowFrozen\) setDecorationShadowFrozen\(false\);/.test(decorationSrc));
 check('入力があったフレームで描き直す', /decoShadowInputDirty/.test(decorationSrc) && /addEventListener\('pointerdown', markDecorationShadowDirty, true\)/.test(decorationSrc));
-check('保険の定期描き直し (120フレーム) がある', /decoShadowSafetyFrames >= 120/.test(decorationSrc));
+check('保険の定期描き直し (250ms経過時間) がある', /DECO_SHADOW_SAFETY_INTERVAL_MS = 250/.test(decorationSrc)); // ループ10: フレーム数→経過時間
 check('デコモードを抜けたら復帰する', /if \(!active\) setDecorationShadowFrozen\(false\);/.test(decorationSrc));
 check('飾りの作り直しで描き直す', /decoShadowFrozen && typeof islandRenderer !== 'undefined' && islandRenderer\) islandRenderer\.shadowMap\.needsUpdate = true;/.test(decorationSrc));
 

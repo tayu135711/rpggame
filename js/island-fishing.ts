@@ -1460,6 +1460,7 @@ interface FishingReel {
   land: { x: number; z: number; y: number };     // 魚が飛び込む桟橋上の位置
   yaw: number;
   scale: number;
+  landPitch: number;                             // ジャンプ終端のピッチ(rotation.z)。着地ブレンドの開始値
 }
 let fishingCast: { start: number; dur: number; from: { x: number; y: number; z: number } } | null = null;
 let fishingReel: FishingReel | null = null;
@@ -1538,9 +1539,14 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
     FISHING_DOCK_APPROACH_START.x, FISHING_DOCK_APPROACH_START.z, FISHING_DOCK_END.x, FISHING_DOCK_END.z);
   const land = { x: onDock.x, z: onDock.z, y: 0.12 };
   const yaw = Math.atan2(-(land.z - FISHING_CAST_TARGET.z), land.x - FISHING_CAST_TARGET.x);
+  // ジャンプ終端(u=1)の進行方向ピッチ。放物線 y の微分は (land.y-from.y)-5.2、
+  // 水平成分は始点→着地点の距離。着地側はこれを起点にピチピチ姿勢へ寄せる
+  // (控えないと着地瞬間に rotation.z が約1rad跳んでいた)。
+  const landPitch = Math.atan2((land.y - reelFrom.y) - 5.2,
+    Math.hypot(land.x - reelFrom.x, land.z - reelFrom.z));
 
   fishingBobber.visible = false;
-  fishingReel = { kind: 'success', start: performance.now(), from: reelFrom, fish, land, yaw, scale };
+  fishingReel = { kind: 'success', start: performance.now(), from: reelFrom, fish, land, yaw, scale, landPitch };
   const cleanupFish = () => {
     fishingAnimCleanups.delete(cleanupFish);
     if (fishingReel && fishingReel.fish === fish) fishingReel = null;
@@ -1575,7 +1581,7 @@ function beginFishingFailReel(): void {
   playFishSfx('fishFail');
   // 2026/12/15 修正(モーション点検): 戻り始めは遷移直前のウキ位置から
   const reelFrom = currentFishingBobberPos();
-  fishingReel = { kind: 'fail', start: performance.now(), from: reelFrom, fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1 };
+  fishingReel = { kind: 'fail', start: performance.now(), from: reelFrom, fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1, landPitch: 0 };
   spawnFishingSplash(reelFrom.x, reelFrom.z, 0.7);
   const mine = fishingReel;
   setTimeout(() => { if (fishingReel === mine) fishingReel = null; }, FISH_FAIL_MS);
@@ -1782,7 +1788,8 @@ function updateFishingIdle(dt: number) {
       // 着地の瞬間に向きが90°切り替わらないよう、倒れる姿勢へ短時間で寄せる
       const landBlend = Math.min(1, (e - FISH_JUMP_MS) / 140);
       const landEased = landBlend * landBlend * (3 - 2 * landBlend);
-      fish.rotation.z = Math.sin(u * 17) * 0.18 * landEased;
+      // ジャンプ終端ピッチからピチピチ姿勢へ、既存の140msブレンドで寄せる
+      fish.rotation.z = (reel.landPitch || 0) * (1 - landEased) + Math.sin(u * 17) * 0.18 * landEased;
       fish.rotation.x = ((flat ? 0 : Math.PI / 2) + Math.sin(u * 30) * 0.2) * landEased; // 横向きに寝て、びちびち
       lineShown = false; // 着地したら糸は切れる
     }

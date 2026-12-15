@@ -325,8 +325,10 @@ interface IslandClearCelebrationEntry {
   isHero: boolean;
   baseRotationY: number;
   basePosY: number;
+  baseScale: number;
   prevBlockyMixerPaused: any;
   armBase?: { lx: number; lz: number; rx: number; rz: number };
+  exitFrom?: { rotY: number; posY: number; scale: number; armLx: number; armLz: number; armRx: number; armRz: number };
 }
 interface IslandClearCelebrationState {
   startedAt: number;
@@ -334,7 +336,11 @@ interface IslandClearCelebrationState {
   payload: { stageNo: number | null; stageName: string; loot: any[]; hadChest: boolean };
   finished: boolean;
   hiddenResidents?: any[];
+  hiddenResidentScales?: { model: any; sx: number; sy: number; sz: number; exitSx?: number; exitSy?: number; exitSz?: number }[];
+  exitingAt?: number;
 }
+const CLEAR_CELEBRATION_ENTER_MS = 280; // 仲間コピーの拡大入場
+const CLEAR_CELEBRATION_EXIT_MS = 240;  // スキップ/終了で基準姿勢へ戻す時間
 let islandClearCelebration: IslandClearCelebrationState | null = null;
 let clearCelebrationWaitTimer: number | null = null;
 
@@ -408,7 +414,7 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
   }
   const entries: IslandClearCelebrationEntry[] = [{
     model: hero, index: 0, height: measureCelebrationModelHeight(hero), isHero: true,
-    baseRotationY: hero.rotation.y, basePosY: hero.position.y,
+    baseRotationY: hero.rotation.y, basePosY: hero.position.y, baseScale: hero.scale.x || 1,
     prevBlockyMixerPaused: hero.userData ? hero.userData.blockyMixerPaused : undefined,
   }];
   if (hero.userData) hero.userData.blockyMixerPaused = true;
@@ -432,6 +438,9 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     }
     const s = (typeof (window as any).companionScaleFor === 'function') ? (window as any).companionScaleFor(model, 'island') : 0.48;
     model.scale.set(s, s, s);
+    const copyHeight = measureCelebrationModelHeight(model); // 縮める前に測る(跳ね高さの基準)
+    // いきなり等倍で出現させず、小さい状態から拡大入場させる(update側で育てる)
+    model.scale.set(s * 0.05, s * 0.05, s * 0.05);
     // 2026/12/15 夜間点検: enhance済みモデルの表示基準は等倍で控えられているため、
     // 島スケールを基準にも同期しないと共通表示が等倍へ戻してしまう
     model.userData.baseScale = s;
@@ -446,17 +455,20 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     model.rotation.y = Math.PI;
     scene.add(model);
     entries.push({
-      model, index: slot, height: measureCelebrationModelHeight(model), isHero: false,
-      baseRotationY: Math.PI, basePosY: copyY, prevBlockyMixerPaused: undefined,
+      model, index: slot, height: copyHeight, isHero: false,
+      baseRotationY: Math.PI, basePosY: copyY, baseScale: s, prevBlockyMixerPaused: undefined,
     });
     if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(model, 'happy', 2800);
   }
   if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(hero, 'happy', 2800);
-  // 祝い用コピーと既存島住民が二重に見えないよう、祝い中は住民を隠す
+  // 祝い用コピーと既存島住民が二重に見えないよう、祝い中は住民を隠す。
+  // 即消失にせず、基準スケールを控えて update 側で短時間縮めてから隠す。
   const hiddenResidents: any[] = (typeof (window as any).getIslandResidentModels === 'function')
     ? ((window as any).getIslandResidentModels() || []) : [];
-  hiddenResidents.forEach((m: any) => { if (m) m.visible = false; });
-  islandClearCelebration = { startedAt: performance.now(), entries, payload, finished: false, hiddenResidents };
+  const hiddenResidentScales = hiddenResidents.filter(Boolean).map((m: any) => ({
+    model: m, sx: m.scale.x, sy: m.scale.y, sz: m.scale.z,
+  }));
+  islandClearCelebration = { startedAt: performance.now(), entries, payload, finished: false, hiddenResidents, hiddenResidentScales };
   const overlay = document.getElementById('stage-clear-celebration');
   const stageEl = document.getElementById('stage-clear-celebration-stage');
   if (stageEl) stageEl.textContent = payload.stageName ? `${payload.stageName} クリア！` : 'ステージクリア！';
@@ -477,6 +489,51 @@ function updateStageClearCelebration(now: number): void {
   const poseMs = typeof (window as any).VICTORY_POSE_MS === 'number' ? (window as any).VICTORY_POSE_MS : 1500;
   const total = poseMs + stagger * Math.max(0, state.entries.length - 1) + 650;
   const elapsed = now - state.startedAt;
+  const smooth01 = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+  // 退場中: 控えた姿勢から基準姿勢へ短時間で寄せ、コピーは縮み、住民は戻る
+  if (state.exitingAt) {
+    const exitP = Math.min(1, Math.max(0, (now - state.exitingAt) / CLEAR_CELEBRATION_EXIT_MS));
+    const exitE = smooth01(exitP);
+    for (const entry of state.entries) {
+      const model = entry.model;
+      if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(model, now);
+      const from = entry.exitFrom;
+      if (!from) continue;
+      const rotDelta = Math.atan2(Math.sin(entry.baseRotationY - from.rotY), Math.cos(entry.baseRotationY - from.rotY));
+      model.rotation.y = from.rotY + rotDelta * exitE;
+      model.position.y = from.posY + (entry.basePosY - from.posY) * exitE;
+      if (!entry.isHero) {
+        const sc = from.scale + (entry.baseScale * 0.05 - from.scale) * exitE;
+        model.scale.set(sc, sc, sc);
+      }
+      const ud = model.userData;
+      if (entry.armBase && ud && ud.armL && ud.armR) {
+        ud.armL.rotation.x = from.armLx + (entry.armBase.lx - from.armLx) * exitE;
+        ud.armL.rotation.z = from.armLz + (entry.armBase.lz - from.armLz) * exitE;
+        ud.armR.rotation.x = from.armRx + (entry.armBase.rx - from.armRx) * exitE;
+        ud.armR.rotation.z = from.armRz + (entry.armBase.rz - from.armRz) * exitE;
+      }
+    }
+    (state.hiddenResidentScales || []).forEach((r) => {
+      r.model.visible = true;
+      r.model.scale.set(
+        (r.exitSx ?? r.sx) + (r.sx - (r.exitSx ?? r.sx)) * exitE,
+        (r.exitSy ?? r.sy) + (r.sy - (r.exitSy ?? r.sy)) * exitE,
+        (r.exitSz ?? r.sz) + (r.sz - (r.exitSz ?? r.sz)) * exitE);
+    });
+    if (exitP >= 1) finishStageClearCelebration();
+    return;
+  }
+  // 住民は短時間縮めてから隠す(即消失の防止)
+  if (elapsed < 220) {
+    const shrinkE = smooth01(elapsed / 220);
+    (state.hiddenResidentScales || []).forEach((r) => {
+      const f = 1 - 0.95 * shrinkE;
+      r.model.scale.set(r.sx * f, r.sy * f, r.sz * f);
+    });
+  } else {
+    (state.hiddenResidents || []).forEach((m: any) => { if (m) m.visible = false; });
+  }
   for (const entry of state.entries) {
     const model = entry.model;
     if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(model, now);
@@ -494,6 +551,15 @@ function updateStageClearCelebration(now: number): void {
     }
     model.rotation.y = celebRotY;
     model.position.y = entry.basePosY + pose.y * (entry.height / 1.69);
+    // 仲間コピーは順番に拡大入場する(主人公は元からいるため拡大しない)。
+    // 入場中だけ絶対スケールで書き、終わったら共通表示の呼吸へ戻す。
+    if (!entry.isHero) {
+      const enterE = smooth01((elapsed - (entry.index - 1) * stagger) / CLEAR_CELEBRATION_ENTER_MS);
+      if (enterE < 1) {
+        const sc = entry.baseScale * (0.05 + 0.95 * enterE);
+        model.scale.set(sc, sc, sc);
+      }
+    }
     const ud = model.userData;
     if (ud && ud.armL && ud.armR && !ud.foodMixer && !ud.golemMixer && !ud.dragonMixer) { // 素材の腕ボーンは上書きしない
       // 基準姿勢から上げる(大福おばけ姿など基準で腕を開く形態で腕が埋まらない)。
@@ -513,7 +579,32 @@ function updateStageClearCelebration(now: number): void {
       ud.armR.rotation.z = base.rz + outR * pose.spread;
     }
   }
-  if (elapsed >= total) finishStageClearCelebration();
+  // 終了も即復元にせず、総時間の最後を退場ブレンドに使う(全体の長さは変えない)
+  if (elapsed >= total - CLEAR_CELEBRATION_EXIT_MS) beginStageClearCelebrationExit();
+}
+
+/** スキップ/自然終了の共通退場開始。姿勢を控えて短時間で基準へ戻す。 */
+function beginStageClearCelebrationExit(): void {
+  const state = islandClearCelebration;
+  if (!state || state.finished || state.exitingAt) return;
+  state.exitingAt = performance.now();
+  for (const entry of state.entries) {
+    const model = entry.model;
+    const ud = model.userData;
+    entry.exitFrom = {
+      rotY: model.rotation.y, posY: model.position.y, scale: model.scale.x,
+      armLx: ud?.armL ? ud.armL.rotation.x : 0, armLz: ud?.armL ? ud.armL.rotation.z : 0,
+      armRx: ud?.armR ? ud.armR.rotation.x : 0, armRz: ud?.armR ? ud.armR.rotation.z : 0,
+    };
+  }
+  (state.hiddenResidentScales || []).forEach((r) => {
+    r.exitSx = r.model.scale.x; r.exitSy = r.model.scale.y; r.exitSz = r.model.scale.z;
+    r.model.visible = true;
+  });
+  // 更新ループが止まる場面へ移っても結果表示を止めないための保険
+  window.setTimeout(() => {
+    if (islandClearCelebration === state) finishStageClearCelebration();
+  }, CLEAR_CELEBRATION_EXIT_MS + 80);
 }
 
 function finishStageClearCelebration(): void {
@@ -525,6 +616,10 @@ function finishStageClearCelebration(): void {
   window.removeEventListener('keydown', skipStageClearCelebrationKey);
   const overlay = document.getElementById('stage-clear-celebration');
   if (overlay) overlay.classList.remove('show');
+  (state.hiddenResidentScales || []).forEach((r) => {
+    r.model.scale.set(r.sx, r.sy, r.sz);
+    r.model.visible = true;
+  });
   (state.hiddenResidents || []).forEach((m: any) => { if (m) m.visible = true; });
   const scene: any = (window as any).islandScene;
   for (const entry of state.entries) {
@@ -569,12 +664,12 @@ function showStageClearCelebrationResult(payload: IslandClearCelebrationState['p
 
 function skipStageClearCelebration(): void {
   // 開始直後の誤タップ (帰還操作の残りなど) で即終了しないよう少しだけ猶予を置く
-  if (islandClearCelebration && performance.now() - islandClearCelebration.startedAt > 400) finishStageClearCelebration();
+  if (islandClearCelebration && performance.now() - islandClearCelebration.startedAt > 400) beginStageClearCelebrationExit();
 }
 function skipStageClearCelebrationKey(e: KeyboardEvent): void {
   if (!islandClearCelebration) return;
   if (performance.now() - islandClearCelebration.startedAt <= 400) return;
-  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key === 'z' || e.key === 'Z') finishStageClearCelebration();
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key === 'z' || e.key === 'Z') beginStageClearCelebrationExit();
 }
 
 function createIslandMealFood(): any {
@@ -810,7 +905,9 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   const finish = elapsed >= 820;
   const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const motionScale = reducedMotion ? 0.25 : 1;
-  const stir = stirring ? Math.sin((elapsed - 220) / 55) * 0.09 * motionScale : 0;
+  // 混ぜの振幅は境界で包絡を掛ける(開始/終了瞬間に腕・スプーン・鍋が跳ばない)
+  const stirEnvelope = stirring ? smooth((elapsed - 220) / 120) * (1 - smooth((elapsed - 700) / 120)) : 0;
+  const stir = stirring ? Math.sin((elapsed - 220) / 55) * 0.09 * motionScale * stirEnvelope : 0;
   const reach = elapsed < 220 ? smooth(elapsed / 220) : finish ? 1 - smooth((elapsed - 980) / 270) : 1;
   const celebrate = finish ? Math.sin(Math.PI * smooth((elapsed - 820) / 430)) * motionScale : 0;
   // 腕の目標は腕のある側の符号で決める(モデルにより左右が逆で、固定符号だと腕が交差する)。
@@ -832,13 +929,18 @@ function updateIslandPlayerCookingAnimation(now: number): void {
     const faceT = elapsed < 220 ? smooth(elapsed / 220) : elapsed >= 980 ? 1 - smooth((elapsed - 980) / 270) : 1;
     animation.player.rotation.y = fromYaw + dy * faceT;
   }
-  userData.headGroup.rotation.set(animation.headRotation[0] + (0.09 - 0.11 * smooth((elapsed - 760) / 160)), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
+  // 頭の傾きは reach に連動させる。開始瞬間に0.09跳ばず、腕が伸びるにつれて
+  // 鍋へ傾き、仕上げで少し上げ、終わりは reach と一緒に基準へ戻る。
+  const headTilt = reach * (0.09 - 0.11 * smooth((elapsed - 760) / 160));
+  userData.headGroup.rotation.set(animation.headRotation[0] + headTilt, animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
+  // 目は開始瞬間に閉じず、傾きが入る境界(180ms)で閉じ、頭が上がる境界(840ms)で開く。
   // 仕上げは喜び顔(開いた目)だけ。開いた目と閉じ目を同時に出さない
-  if (userData.openEyes) userData.openEyes.visible = finish ? true : false;
-  if (userData.blinkEyes) userData.blinkEyes.visible = finish ? false : true; // 仕上げ前は閉じ目だけ(両方消えない)
+  const eyesClosed = elapsed >= 180 && elapsed < 840;
+  if (userData.openEyes) userData.openEyes.visible = !eyesClosed;
+  if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed;
   animation.spoon.rotation.z = stir;
-  animation.spoon.rotation.x = -0.45 + Math.sin(elapsed / 140) * (stirring ? 0.12 : 0);
-  animation.pot.position.y = 0.02 + (stirring ? Math.abs(Math.sin(elapsed / 105)) * 0.025 : 0);
+  animation.spoon.rotation.x = -0.45 + (stirring ? Math.sin((elapsed - 220) / 140) * 0.12 * stirEnvelope : 0);
+  animation.pot.position.y = 0.02 + (stirring ? Math.abs(Math.sin((elapsed - 220) / 105)) * 0.025 * stirEnvelope : 0);
 }
 window.playIslandPlayerCookingAnimation = playIslandPlayerCookingAnimation;
 
@@ -1321,6 +1423,11 @@ function updateIslandPlayer(dt: number) {
     // 2026/09/24 修正: 釣りの「あわせ」中(fishing-ring-modal表示中)はZキー判定が必要なため、
     // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
+    // アタリ中はリング表示でこのメニュー分岐に入るため、通常側の updateFishingIdle が
+    // 呼ばれずウキ・竿・波紋が凍結していた。アタリの間だけ見た目更新も進める
+    // (判定・制限時間・抽選は updateFishingProximity 側のままで変えない)。
+    if (typeof fishingState !== 'undefined' && fishingState === 'bite'
+      && typeof updateFishingIdle === 'function') updateFishingIdle(dt);
     smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない
     // まばたき中に会話が始まっても目をとじたままにしない。ただし会話中は
     // ムキムキマンの待機が進むため、毎フレーム目を開け直すとまばたきが1フレームで消える

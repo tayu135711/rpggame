@@ -3017,15 +3017,20 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
   if (prevUd) {
     if (prevUd.openEyes && prevUd.blinkEyes) { prevUd.openEyes.visible = true; prevUd.blinkEyes.visible = false; }
     else if (typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
-    if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
+    // 桜餅は顔食い込み補正の入口経由で戻す(頭グループを直接書くと補正がずれる)
+    if (typeof prevUd.setSakuramochiHeadTilt === 'function') prevUd.setSakuramochiHeadTilt(0, 0);
+    else if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
   }
   // 割り込み切替で突進位置・跳ね・回転・伸縮が残らないよう基準へ戻す。
   // 即時リセットだと途中姿勢から跳ぶため、開始姿勢を控えて更新側で短時間ブレンドする
   if (_viewerModelWrapper) {
     (_viewerModelWrapper as any).userData = (_viewerModelWrapper as any).userData || {};
+    // 回転は等価角[-π,π]へ正規化して控える。happy終了直後の ry≈2π をそのまま
+    // 減衰加算すると、向きは合っているのに逆向きへもう1回転して見えていた。
+    const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     (_viewerModelWrapper as any).userData.viewerBlendFrom = {
       px: _viewerModelWrapper.position.x, py: _viewerModelWrapper.position.y, pz: _viewerModelWrapper.position.z,
-      rx: _viewerModelWrapper.rotation.x, ry: _viewerModelWrapper.rotation.y, rz: _viewerModelWrapper.rotation.z,
+      rx: wrapAngle(_viewerModelWrapper.rotation.x), ry: wrapAngle(_viewerModelWrapper.rotation.y), rz: wrapAngle(_viewerModelWrapper.rotation.z),
       sx: _viewerModelWrapper.scale.x, sy: _viewerModelWrapper.scale.y, sz: _viewerModelWrapper.scale.z,
       at: performance.now(),
     };
@@ -3181,38 +3186,43 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       const elapsed = now - _viewerActionStartTime;
 
       if (_viewerAction === 'idle') {
-        // 自然な呼吸バウンス
-        const breath = Math.sin(now * 3.5);
+        // 自然な呼吸バウンス。絶対時刻の位相だと切替瞬間に伸縮が跳ぶため、
+        // アクション開始からの経過で数え、開始時は基準姿勢(伸縮なし)から始める。
+        const breath = Math.sin(elapsed * 3.5);
         _viewerModelWrapper.scale.set(1 + breath * 0.015, 1 + breath * 0.02, 1 + breath * 0.015);
         _viewerModelWrapper.position.set(0, 0, 0);
         _viewerModelWrapper.rotation.set(0, 0, 0);
 
         // 表情 (あれば戻す)
         if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
-          const isBlink = Math.sin(now * 2) > 0.94;
+          const isBlink = Math.sin(elapsed * 2) > 0.94;
           _viewerModel.userData.openEyes.visible = !isBlink;
           _viewerModel.userData.blinkEyes.visible = isBlink;
         } else if (typeof _viewerModel.userData.setBlink === 'function') {
-          _viewerModel.userData.setBlink(Math.sin(now * 2) > 0.94);
+          _viewerModel.userData.setBlink(Math.sin(elapsed * 2) > 0.94);
         }
       } else if (_viewerAction === 'attack') {
         // 前方突進 ＆ アタック
         if (elapsed < 0.6) {
           const progress = elapsed / 0.6;
           const attackT = Math.sin(progress * Math.PI);
-          _viewerModelWrapper.position.z = attackT * 0.6; // モデル正面(+z)へ突進する
-          _viewerModelWrapper.position.y = attackT * 0.2;
-          _viewerModelWrapper.rotation.y = attackT * 0.3;
+          // 書かない軸に前アクションの姿勢が残り、ブレンド差分と二重加算になるため全軸書く
+          _viewerModelWrapper.position.set(0, attackT * 0.2, attackT * 0.6); // モデル正面(+z)へ突進する
+          _viewerModelWrapper.rotation.set(0, attackT * 0.3, 0);
           _viewerModelWrapper.scale.set(1 + attackT * 0.1, 1 - attackT * 0.05, 1 + attackT * 0.1);
         } else {
           setViewerAction('idle');
+          // 自動遷移したこのフレームも新アクションの基準姿勢を書き、ブレンド差分を正しく取る
+          _viewerModelWrapper.position.set(0, 0, 0);
+          _viewerModelWrapper.rotation.set(0, 0, 0);
+          _viewerModelWrapper.scale.set(1, 1, 1);
         }
       } else if (_viewerAction === 'happy') {
         // 2回ぴょんぴょんジャンプ＆回転
         if (elapsed < 0.9) {
           const jumpT = Math.abs(Math.sin(elapsed * Math.PI * 2.2));
-          _viewerModelWrapper.position.y = jumpT * 0.45;
-          _viewerModelWrapper.rotation.y = (elapsed / 0.9) * Math.PI * 2; // 終了時にちょうど1回転で向き跳ねをなくす
+          _viewerModelWrapper.position.set(0, jumpT * 0.45, 0);
+          _viewerModelWrapper.rotation.set(0, (elapsed / 0.9) * Math.PI * 2, 0); // 終了時にちょうど1回転で向き跳ねをなくす
           _viewerModelWrapper.scale.set(1 - jumpT * 0.08, 1 + jumpT * 0.15, 1 - jumpT * 0.08);
           if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
             _viewerModel.userData.openEyes.visible = false;
@@ -3222,9 +3232,17 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           }
         } else {
           setViewerAction('idle');
+          _viewerModelWrapper.position.set(0, 0, 0);
+          _viewerModelWrapper.rotation.set(0, 0, 0);
+          _viewerModelWrapper.scale.set(1, 1, 1);
         }
       } else if (_viewerAction === 'blink') {
-        // まばたき・首かしげ
+        // まばたき・首かしげ。ラッパーは基準姿勢を毎フレーム書き、攻撃/よろこぶ
+        // 途中から切り替えたときの突進位置・回転・伸縮はブレンド差分だけで吸収する
+        // (書かないと前姿勢が残った上にブレンドが重なり二重にずれる)。
+        _viewerModelWrapper.position.set(0, 0, 0);
+        _viewerModelWrapper.rotation.set(0, 0, 0);
+        _viewerModelWrapper.scale.set(1, 1, 1);
         if (elapsed < 0.7) {
           if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
             _viewerModel.userData.openEyes.visible = false;
@@ -3245,23 +3263,41 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') _viewerModel.userData.setSakuramochiHeadTilt(0, 0);
           else if (_viewerModel.userData.headGroup) _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ;
           setViewerAction('idle');
+          _viewerModelWrapper.position.set(0, 0, 0);
+          _viewerModelWrapper.rotation.set(0, 0, 0);
+          _viewerModelWrapper.scale.set(1, 1, 1);
         }
       }
-      // 割り込み切替の開始姿勢からのずれを0.18秒で吸収する(即時リセットの跳び防止)
+      // 割り込み切替の開始姿勢からのずれを0.18秒で吸収する(即時リセットの跳び防止)。
+      // 控えた姿勢そのものを足すと、新アクションの姿勢と二重加算になるため、
+      // 初回フレームに「控えた姿勢 − 新アクションの姿勢」の差分を取り、それだけを減衰させる。
+      // 回転差分も等価角へ正規化し、近い向きへ短く戻す。
       const blendFrom = (_viewerModelWrapper as any).userData?.viewerBlendFrom;
       if (blendFrom) {
         const bp = Math.min(1, Math.max(0, (performance.now() - blendFrom.at) / 180));
         const bk = 1 - bp * bp * (3 - 2 * bp);
         if (bk > 0) {
-          _viewerModelWrapper.position.x += blendFrom.px * bk;
-          _viewerModelWrapper.position.y += blendFrom.py * bk;
-          _viewerModelWrapper.position.z += blendFrom.pz * bk;
-          _viewerModelWrapper.rotation.x += blendFrom.rx * bk;
-          _viewerModelWrapper.rotation.y += blendFrom.ry * bk;
-          _viewerModelWrapper.rotation.z += blendFrom.rz * bk;
-          _viewerModelWrapper.scale.x += (blendFrom.sx - 1) * bk;
-          _viewerModelWrapper.scale.y += (blendFrom.sy - 1) * bk;
-          _viewerModelWrapper.scale.z += (blendFrom.sz - 1) * bk;
+          if (blendFrom.dx === undefined) {
+            const wrapDelta = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+            blendFrom.dx = blendFrom.px - _viewerModelWrapper.position.x;
+            blendFrom.dy = blendFrom.py - _viewerModelWrapper.position.y;
+            blendFrom.dz = blendFrom.pz - _viewerModelWrapper.position.z;
+            blendFrom.drx = wrapDelta(blendFrom.rx - _viewerModelWrapper.rotation.x);
+            blendFrom.dry = wrapDelta(blendFrom.ry - _viewerModelWrapper.rotation.y);
+            blendFrom.drz = wrapDelta(blendFrom.rz - _viewerModelWrapper.rotation.z);
+            blendFrom.dsx = blendFrom.sx - _viewerModelWrapper.scale.x;
+            blendFrom.dsy = blendFrom.sy - _viewerModelWrapper.scale.y;
+            blendFrom.dsz = blendFrom.sz - _viewerModelWrapper.scale.z;
+          }
+          _viewerModelWrapper.position.x += blendFrom.dx * bk;
+          _viewerModelWrapper.position.y += blendFrom.dy * bk;
+          _viewerModelWrapper.position.z += blendFrom.dz * bk;
+          _viewerModelWrapper.rotation.x += blendFrom.drx * bk;
+          _viewerModelWrapper.rotation.y += blendFrom.dry * bk;
+          _viewerModelWrapper.rotation.z += blendFrom.drz * bk;
+          _viewerModelWrapper.scale.x += blendFrom.dsx * bk;
+          _viewerModelWrapper.scale.y += blendFrom.dsy * bk;
+          _viewerModelWrapper.scale.z += blendFrom.dsz * bk;
         } else {
           delete (_viewerModelWrapper as any).userData.viewerBlendFrom;
         }

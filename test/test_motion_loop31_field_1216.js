@@ -17,7 +17,8 @@ const s6 = read('js/maze-stage6.ts');
   check('1a 包絡関数(0.18秒・初回は現在のvisibleから・両端速度0)',
     gen.includes('const ALERT_MARKER_FADE_SEC = 0.18;')
     && gen.includes('marker.userData.alertFade01 = marker.visible ? 1 : 0;')
-    && gen.includes('marker.material.opacity = fade * fade * (3 - 2 * fade);'));
+    // loop54追随: 本体フェード倍率(alertFadeMul01)を掛ける形へ。包絡自体は不変
+    && gen.includes('marker.material.opacity = fade * fade * (3 - 2 * fade) * mul;'));
   check('1b 敵マーカーは包絡経由(dtを渡す・表示希望は従来どおり)',
     main.includes('const markerVisible = labelVisible && !!e.alertMarkerOn;')
     && main.includes('(window as any).updateAlertMarkerFade(marker, markerVisible, dt);')

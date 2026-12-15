@@ -675,6 +675,12 @@ const enemies: MazeEnemy[]   = []; // { mesh, type, hp, maxHp, alive, isBoss, wa
     if ((e as any).isGuardBoss) {
       e.alive = false;
       if (e.mesh && typeof window !== 'undefined' && (window as any).scene) (window as any).scene.remove(e.mesh);
+      // 2026/12/16 修正(モーション点検ループ51): clearFieldMobsDebug
+      // (ループ15)と同じく、enemies からは外れないが場面片付けの
+      // 一括破棄(enemies 経由)より先に姿を消すため、ここで破棄しないと
+      // 形状・素材・テクスチャが場面切替まで残っていた。監査用窓口でも
+      // 資源を残さない(二重破棄は無害。判定・表示は不変)
+      if (e.mesh) disposeStageGeometry(e.mesh);
     }
   }
 };

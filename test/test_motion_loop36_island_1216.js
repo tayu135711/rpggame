@@ -48,7 +48,7 @@ const stopBlock = stopAt > 0 ? css.slice(stopAt, stopAt + 1800) : '';
   check('1 演出長は不変(発表1.75秒・カード0.2秒・バナー入り0.45秒)',
     css.includes('animation: goldenChestFxLife 1.75s ease-out forwards;')
     && css.includes('animation: goldenChestFxPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;')
-    && css.includes('animation: goldenChestFxBannerIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both;')
+    && css.includes('animation: goldenChestFxBannerIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both,') // loop51追随: 退場アニメーション追加でカンマ続き(入り0.45秒/遅延0.1秒は不変)
     && css.includes('animation: lootCardSlideIn 0.2s ease-out backwards;'));
   // 輪ときらめきは素が透明(止めても居座らない)、発表の消去はJS保留タイマー
   const maze = read('js/maze-generate.ts');

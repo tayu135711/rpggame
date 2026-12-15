@@ -6109,7 +6109,7 @@ interface Ship101Interactable {
 }
 let ship101Interactables: Ship101Interactable[] = [];
 
-interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number; exitT?: number; exitBaseScale?: number; exitBaseY?: number }
+interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number; exitT?: number; exitBaseScale?: number; exitBaseY?: number; exitBaseRotZ?: number }
 let ship101Washups: Ship101Washup[] = [];
 
 /** 実り(野いちご・木の実)を堆肥の保存状態へ足す(event-stage.ts の報酬と同じ経路) */
@@ -6656,7 +6656,12 @@ function updateShip101(dt: number): void {
         const sc = baseScale * Math.max(0.001, 1 - exitEase);
         w.mesh.scale.set(sc, sc, sc);
         w.mesh.position.y = (w.exitBaseY || 0) + exitEase * 0.55;
-        w.mesh.rotation.z = exitEase * 0.35;
+        // loop51フィールド: 浮き上がり途中(傾き最大0.18)で拾うと、退場の
+        // 傾きが0から始まって姿勢が跳んでいた。拾った瞬間の傾きから
+        // 終端0.35へ寄せる(浮き上がり完了後に拾えば従来どおり0→0.35。
+        // 退場長0.4秒・終端・報酬は不変)
+        const baseRotZ = typeof w.exitBaseRotZ === 'number' ? w.exitBaseRotZ : 0;
+        w.mesh.rotation.z = baseRotZ + (0.35 - baseRotZ) * exitEase;
         if (w.exitT >= 1) disposeShip101Object(w.mesh);
       }
       continue;
@@ -6673,6 +6678,7 @@ function updateShip101(dt: number): void {
       w.exitT = 0;
       w.exitBaseScale = w.mesh.scale ? w.mesh.scale.x : 0.9;
       w.exitBaseY = w.mesh.position.y;
+      w.exitBaseRotZ = w.mesh.rotation ? w.mesh.rotation.z : 0;
       ship101Sfx('pickup');
       if (Math.random() < 0.6) {
         const berries = 1 + Math.floor(Math.random() * 2);

@@ -14004,6 +14004,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      JS側タイマー(保留タイマー)と違い縦持ちゲート裏でも進んでしまい、
      横復帰時に混ぜ合わせ・落下・バーストだけ終わっていた。ゲート中は
      一時停止し、横復帰で続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #fusion-reveal-modal,
   body.portrait-orientation-blocked #fusion-reveal-modal *,
   body.portrait-orientation-blocked #cooking-animation,
   body.portrait-orientation-blocked #cooking-animation *,

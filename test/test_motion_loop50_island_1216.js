@@ -48,7 +48,8 @@ const block = at > 0 ? css.slice(at) : '';
     && dex.includes('renderDenpaSignatureBox(fighter, true);')
     && block.includes('.denpa-signature-current.just-changed {\n  animation: field-badge-in .25s ease-out;'));
   check('2 詳細を開いただけでは再生せず、装備判定・セーブは不変',
-    dex.includes('renderDenpaSignatureBox(fighter);\n\n  if (elIndicator)')
+    // loop54島追随: 詳細表示の直後にレベルアップ連続表示・プレゼント印の後始末が入った
+    dex.includes('renderDenpaSignatureBox(fighter);\n\n  // loop54島:')
     && dex.includes('window.saveGame(false)'));
 }
 

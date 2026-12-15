@@ -18956,3 +18956,12 @@ body .ally-card.compact {
     transition: none;
   }
 }
+
+/* loop40戦闘: reduced-motion漏れの横展開(loop37/39の続き)。
+   ボスの吹き出しの入り・消え(0.16秒のtransition)と味方カードの
+   EXPバー(0.3秒のtransition)だけ即時反映になっていなかった
+   (勝利EXPバーはloop39で停止済み。表示時間・数値は不変。
+   元の指定より後ろに置き同特異度で後勝ちさせる) */
+@media (prefers-reduced-motion: reduce) {
+  #boss-speech, .expbar-inner { transition: none; }
+}

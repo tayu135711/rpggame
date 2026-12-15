@@ -4721,6 +4721,17 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, bt) : { mult: skill.defBuffMult, turns: bt }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
       if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, bt) : { mult: skill.spdBuffMult, turns: bt }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
       if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, bt, 'higher') : { mult: skill.critBuffPct, turns: bt }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
+      // loop40: 全体回復+バフ(するめんのうまみ等)で回復対象でない味方
+      // (満タン等)はバフが付いても輪・反応が無く、誰に付いたか体で
+      // 分からなかった(味方支援技・協力/対戦再生・アリーナのバフ分岐・
+      // 通常敵の防御バフは対象ごとに輪・反応が出る)。回復対象は直前に
+      // 回復反応が出ているため重ねず、術者本人も宣言の輪と重ねない。
+      const arenaHealBuffApplied = !!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct);
+      const arenaHealBuffMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
+      if (arenaHealBuffApplied && !healTargets.includes(t) && arenaHealBuffMesh && arenaHealBuffMesh !== mesh) {
+        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(arenaHealBuffMesh, skillElement, 'buff');
+        if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(arenaHealBuffMesh, 'buff');
+      }
     });
     // loop32: 回復+バフ複合技(いちごケア等)はバフが付いても無言だった
     // (味方支援技・協力/対戦再生・アリーナのバフ分岐は上がった能力を出す。
@@ -4857,6 +4868,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       (e as any).counterMult = skill.counterMult ?? 0.7;
     }
     log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} は みんなの こうげきを ひきつける かまえを とった！</span>`);
+    // loop40: 挑発+反撃の複合技(パイナップル鎧武者のとげとげのかまえ)は
+    // 反撃の構えが付いても無言だった(味方挑発・協力・対戦再生・アリーナの
+    // バフ分岐は構えを出す。バッジ・盾の光だけでは気づきにくい)。
+    if (skill.counterTurns) {
+      log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} は 反撃の構えを とった！</span>`);
+    }
     // 挑発中は対象をその敵へ寄せる(プレイヤーは対象を変え直せる)
     battleState.targetIdx = Math.max(0, battleState.enemies.indexOf(e));
     updateHpBar();

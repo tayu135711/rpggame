@@ -10063,6 +10063,11 @@ function animateNumberCountUp(
     };
     requestAnimationFrame(step);
   };
-  if (delay > 0) setTimeout(run, delay); else run();
+  // loop28: 開始遅延も縦持ちゲート裏で消費しない(カウント本体はloop26で保留済み)
+  if (delay > 0) {
+    const heldCountup = (window as any).portraitHeldTimeout;
+    if (typeof heldCountup === 'function') heldCountup(run, delay);
+    else setTimeout(run, delay);
+  } else run();
 }
 window.animateNumberCountUp = animateNumberCountUp;

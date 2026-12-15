@@ -3252,13 +3252,17 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)
   if (group && group.userData && group.userData.isBlockyHero) {
     if (typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(group, moving ? 'walk' : 'idle', { loop: true });
+    // 2026/12/15 夜間点検: 島(0.66)・フィールド(0.72)の縮小スケールでも
+    // 息切れ中に y だけ1へ伸びて縦長になっていた。基準スケールを保つ。
+    const baseScaleY = (typeof group.userData.baseScale === 'number' && group.userData.baseScale > 0)
+      ? group.userData.baseScale : (group.scale.x || 1);
     if (group.userData.dashExhaustionUntil > performance.now()) {
       const t = performance.now() * 0.012;
       group.rotation.z = Math.sin(t) * 0.035;
-      group.scale.y = 1 + Math.sin(t * 1.35) * 0.025;
+      group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025);
     } else {
-      group.rotation.z *= 0.85;
-      group.scale.y = 1;
+      group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt)); // 60fpsで従来の0.85倍と一致
+      group.scale.y = baseScaleY;
     }
     return;
   }
@@ -3273,10 +3277,13 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     u.armL.rotation.x = -swing * 0.8;
     u.armR.rotation.x =  swing * 0.8;
   } else {
-    u.legL.rotation.x *= 0.8;
-    u.legR.rotation.x *= 0.8;
-    u.armL.rotation.x *= 0.8;
-    u.armR.rotation.x *= 0.8;
+    // 2026/12/15 夜間点検: 停止時の手足の戻りが毎フレーム定数倍で
+    // フレームレート依存だった。60fpsで従来の0.8倍と一致する指数減衰にする。
+    const decay = Math.exp(-13.4 * Math.max(0, dt));
+    u.legL.rotation.x *= decay;
+    u.legR.rotation.x *= decay;
+    u.armL.rotation.x *= decay;
+    u.armR.rotation.x *= decay;
   }
   if (exhausted) {
     const breath = Math.sin(performance.now() * 0.012) * 0.18;
@@ -3285,7 +3292,7 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     if (u.headGroup) u.headGroup.rotation.x = 0.12 + Math.abs(breath) * 0.18;
     group.rotation.z = Math.sin(performance.now() * 0.009) * 0.025;
   } else if (u.headGroup) {
-    u.headGroup.rotation.x *= 0.8; // 息切れ終了後に頭の下向き傾きを残さない
+    u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後に頭の下向き傾きを残さない(60fpsで従来の0.8倍)
   }
 }
 

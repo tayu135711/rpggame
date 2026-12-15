@@ -1774,7 +1774,11 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     if (typeof model.userData.faceCameraYaw === 'number') {
       let diff = model.userData.faceCameraYaw - model.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      model.rotation.y += diff * 0.16;
+      // 毎フレーム固定割合だと高リフレッシュレートで速く向き終わる。経過時間で寄せる(60fpsで従来の0.16倍)。
+      const prevMs = typeof presentation.faceYawPrevMs === 'number' ? presentation.faceYawPrevMs : 0;
+      presentation.faceYawPrevMs = elapsedMs;
+      const dtSec = prevMs > 0 && elapsedMs > prevMs ? Math.min(0.05, (elapsedMs - prevMs) / 1000) : 1 / 60;
+      model.rotation.y += diff * (1 - Math.exp(-10.5 * dtSec));
     }
   } else if (model.userData.battleIdleLife) {
     // 動作中は上下ゆれを一旦ゼロ扱いにする(動作側が position.y を直接決めるため、差分がずれて残らないように)

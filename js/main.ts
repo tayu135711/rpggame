@@ -723,7 +723,7 @@ interface BossDialogueStagingState {
   fadeMaterials: { mat: any; opacity: number; transparent: boolean }[];
   registryEntry: any;
   fogSaved: { near: number; far: number } | null;
-  followers: { mesh: any; fromX: number; fromZ: number; markX: number; markZ: number; rot: number; fromRot: number }[];
+  followers: { mesh: any; fromX: number; fromZ: number; fromY: number; markX: number; markZ: number; markY: number; rot: number; fromRot: number }[];
   // 会話の間だけ少し明るくする前の、環境光・太陽光の強さ(終わったら戻す)
   lightSaved: { hemi: number; sun: number } | null;
 }
@@ -988,8 +988,9 @@ function startBossDialogueStaging(opts: {
       const markZ = playerTargetZ + axisZ * back - axisX * sideOff;
       if (!bossDialogueStandable(markX, markZ)) return;
       st.followers.push({
-        mesh: m, fromX: m.position.x, fromZ: m.position.z,
+        mesh: m, fromX: m.position.x, fromZ: m.position.z, fromY: m.position.y,
         markX, markZ,
+        markY: (typeof (window as any).stairsHeightAt === 'function') ? (window as any).stairsHeightAt(markX, markZ) : m.position.y,
         rot: Math.atan2(opts.bossX - markX, opts.bossZ - markZ),
         fromRot: m.rotation.y,
       });
@@ -1146,10 +1147,16 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
       if (!f.mesh) continue;
       f.mesh.position.x = f.fromX + (f.markX - f.fromX) * slide;
       f.mesh.position.z = f.fromZ + (f.markZ - f.fromZ) * slide;
+      // 階段上の高さ・歩行の弾みを平地の立ち位置へ持ち越さない
+      f.mesh.position.y = f.fromY + ((f.markY ?? f.fromY) - f.fromY) * slide;
       f.mesh.rotation.y = bossDialogueAngleLerp(f.fromRot, f.rot, slide); // 向きが初フレームで跳ばない
       const fSlideDist = Math.hypot(f.markX - f.fromX, f.markZ - f.fromZ) * slideDelta;
       if (typeof (window as any).updateFollowerWalkMotion === 'function') {
         (window as any).updateFollowerWalkMotion(f.mesh, slideDt, fSlideDist);
+      }
+      // 素材クリップの仲間も滑る間・会話中に凍らせない(主人公・ボスと同じ)
+      if (typeof window.updateCharacterPresentation === 'function') {
+        window.updateCharacterPresentation(f.mesh, now);
       }
     }
   }

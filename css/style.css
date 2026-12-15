@@ -14217,7 +14217,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #title-logo-wrap,
   body.portrait-orientation-blocked #title-menu,
   body.portrait-orientation-blocked #btn-sail-action,
-  body.portrait-orientation-blocked #sailing-hull-label {
+  body.portrait-orientation-blocked #sailing-hull-label,
   /* 2026/12/16 追加(モーション点検ループ30): 戦闘の一回限りCSS演出
      (技名バナー・カットイン・ダメージ数字・結果テキスト・勝利粒子・
      資源コールアウト・トレーナー登場)も縦持ちゲート裏で終わっていた。

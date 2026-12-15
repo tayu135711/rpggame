@@ -47,8 +47,11 @@ console.log('\n[表示される内容]');
   check('流れている間は「スキップ」が見えて、「しまへ もどる」は隠れている',
     ov.querySelector('.ending-skip').style.display !== 'none' && ov.querySelector('.ending-close').style.display === 'none');
   ov.querySelector('.ending-scroll').dispatchEvent(new win.Event('animationend'));
-  check('流れ終わると「しまへ もどる」が出て、スキップは消える',
-    ov.querySelector('.ending-close').style.display === 'block' && ov.querySelector('.ending-skip').style.display === 'none');
+  // loop45島: スキップは二値消失でなくフェードアウト(.18秒)し、押せなくなる
+  check('流れ終わると「しまへ もどる」が出て、スキップはフェードで消える',
+    ov.querySelector('.ending-close').style.display === 'block'
+    && ov.querySelector('.ending-skip').classList.contains('ending-skip-out')
+    && ov.querySelector('.ending-skip').tabIndex === -1);
 }
 
 console.log('\n[閉じる]');

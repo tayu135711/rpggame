@@ -1174,8 +1174,15 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         mesh.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
       }
       if (headGroup && headBase) {
-        headGroup.rotation.z = headBase.z + Math.sin((t - B.flower.lag) * Math.PI * 2) * 0.10 * Math.max(stretch, open);
-        headGroup.rotation.x = headBase.x - crouch * 0.10 + stretch * 0.07;
+        // 溜めで後ろへ傾けても目が体へ食い込まないよう補正つき入口を通す
+        const headRx = headBase.x - crouch * 0.10 + stretch * 0.07;
+        const headRz = headBase.z + Math.sin((t - B.flower.lag) * Math.PI * 2) * 0.10 * Math.max(stretch, open);
+        if (ud && typeof ud.setSakuramochiHeadTilt === 'function') {
+          ud.setSakuramochiHeadTilt(headRx, headRz);
+        } else {
+          headGroup.rotation.x = headRx;
+          headGroup.rotation.z = headRz;
+        }
       }
       if (sakuraParts) {
         const delayed = (lag: number) => Math.max(0, Math.min(1, t - lag));
@@ -1312,8 +1319,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         mesh.scale.set(baseScale.x, baseScale.y, baseScale.z);
       }
       if (headGroup && headBase) {
-        headGroup.rotation.x = headBase.x;
-        headGroup.rotation.z = headBase.z;
+        if (ud && typeof ud.setSakuramochiHeadTilt === 'function') {
+          ud.setSakuramochiHeadTilt(headBase.x, headBase.z);
+        } else {
+          headGroup.rotation.x = headBase.x;
+          headGroup.rotation.z = headBase.z;
+        }
       }
       if (sakuraParts) {
         [sakuraParts.pochette, sakuraParts.flower,
@@ -2500,8 +2511,16 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
     b.node.rotation.z = b.rz + pose.armSpread * armScale * (1 - asym * 0.5);
   });
   set('headGroup', (b: any) => {
-    b.node.rotation.x = b.rx + (pose.headLag || 0);
-    b.node.rotation.z = b.rz + (pose.tilt || 0) * 0.6;
+    // 顔だけのグループを直接回すと、後ろへ傾けたときに目・口・頬・眉が
+    // 体の中へ食い込む。奥行き補正つきの入口を通す
+    const rx = b.rx + (pose.headLag || 0);
+    const rz = b.rz + (pose.tilt || 0) * 0.6;
+    if (typeof mesh.userData.setSakuramochiHeadTilt === 'function') {
+      mesh.userData.setSakuramochiHeadTilt(rx, rz);
+    } else {
+      b.node.rotation.x = rx;
+      b.node.rotation.z = rz;
+    }
   });
   set('flowerGroup', (b: any) => {
     // バフ中は塩漬けの花を開いたままにする(待機ポーズの flowerOpen:0 で閉じない)

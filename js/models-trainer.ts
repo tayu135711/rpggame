@@ -1718,6 +1718,13 @@ const SAKURAMOCHI_QUALITY = {
     rootShadow: { color: 0xc98aa0, opacity: 0.28, radius: 0.09 },
     idleSwing: 0.07,
   },
+  // 顔の傾け (実機指摘「動くと目が体の中に食い込む」):
+  // 顔パーツだけの headGroup は体のすぼまり(pivotY)を軸に回るため、
+  // 後ろへ傾ける(rotation.x が負)と目・口・頬・眉が体の表面より
+  // 後ろへ下がって沈む。傾けるときは目の中心の奥行きが静止時と
+  // 同じになるよう headGroup 自体を前後へ補正する。
+  // eyeY/eyeZ は headGroup 座標での目の中心
+  headTilt: { pivotY: 0.74, eyeY: 0.2, eyeZ: 0.345 },
 };
 
 /**
@@ -2224,8 +2231,19 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   // 4. 頭部グループ (すぼまり y=0.74 を軸に、顔と装飾だけを少し傾けられる形。
   //    体そのものはひと続きなので、傾けても首の切れ目は出ない)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.74, 0);
+  headGroup.position.set(0, Q.headTilt.pivotY, 0);
   g.add(headGroup);
+  // 顔を傾ける唯一の入口。回転だけでなく、目の中心の奥行きが
+  // 静止時とそろうよう前後の位置も一緒に補正する。
+  // 直接 headGroup.rotation を書くと、後ろへ傾けたときに
+  // 目・口・頬・眉が体の中へ食い込んで見えなくなる。
+  const setSakuramochiHeadTilt = (rotationX: number, rotationZ: number) => {
+    headGroup.rotation.x = rotationX;
+    headGroup.rotation.z = rotationZ;
+    const eyeY = Q.headTilt.eyeY;
+    const eyeZ = Q.headTilt.eyeZ;
+    headGroup.position.z = eyeZ - (eyeY * Math.sin(rotationX) + eyeZ * Math.cos(rotationX));
+  };
 
   // ほっぺ (目の下外側。頭に埋まる楕円にして斜めでも輪郭からはみ出さない)
   const cheekMeshes: any[] = [];
@@ -2767,6 +2785,7 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
   };
   // 2026/12/14 修正: 一体型のため顔だけの headGroup を公開すると汎用モーションの
   // 独立回転で目・口が胴体に沈んで消える。専用モーションは sakuramochiParts 経由で使う
+  g.userData.setSakuramochiHeadTilt = setSakuramochiHeadTilt;
   g.userData.flowerGroup = flowerGroup;
   g.userData.flowerPetals = flowerPetals;
   g.userData.flowerCore = flowerCore;

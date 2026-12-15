@@ -736,6 +736,20 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
     trainerSrc2.includes('followLagParts = [sakuraLeafMesh, sakuraLeafOutline, leafVeinGroup, pochette, flowerGroup]'));
   check('歩行: タケオの釣り竿が遅れて揺れる部品に入る',
     partySrc2.includes('add(model.userData.fishingRod)'));
+  // 実機指摘「桜餅が動くと目が体の中に食い込む」:
+  // 顔だけのグループを直接回すと後ろ傾けで目が沈むため、
+  // 戦闘・必殺バフ・店のすべての首傾けが奥行き補正つき入口を通る
+  const shopSrc2 = read('js/island-shop.ts');
+  check('桜餅: 顔の傾けは奥行き補正つき入口を通る(目が体へ食い込まない)',
+    trainerSrc2.includes('setSakuramochiHeadTilt')
+    && trainerSrc2.includes('headGroup.position.z = eyeZ - (eyeY * Math.sin(rotationX) + eyeZ * Math.cos(rotationX))')
+    && fxSrc2.includes('mesh.userData.setSakuramochiHeadTilt(rx, rz)')
+    && fxSrc2.includes('ud.setSakuramochiHeadTilt(headRx, headRz)')
+    && shopSrc2.includes('ud.setSakuramochiHeadTilt(rx, rz)')
+    && !/headGroup\.rotation\.[xz] =/.test(shopSrc2.replace('else { headGroup.rotation.x = rx; headGroup.rotation.z = rz; }', '')));
+  check('桜餅: 店のリアクションは前の首傾きと巾着の揺れを持ち越さない',
+    shopSrc2.includes('setHeadTilt(0, 0);')
+    && shopSrc2.includes('pouchResetBase'));
   const foodSrc2 = read('js/models-food-monsters.ts');
   check('歩行: 素材モデルは歩行クリップがあれば使う',
     foodSrc2.includes('/walk|run/i') && partySrc2.includes("playStoneGolemClip(model, clipState)")

@@ -3162,6 +3162,22 @@ function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } |
   return true;
 }
 
+/**
+ * Lvラベルの濃さ包絡を1フレーム進める(2026/12/16 追加・モーション
+ * 点検ループ38)。「！」マーカーはループ31で濃さ包絡になったのに、
+ * Lvラベルだけ壁の角で視線が切れた瞬間に二値で出入りしていた。
+ * 判定(視線・表示希望)は即時のまま、濃さだけマーカーと同じ
+ * 約0.18秒で寄せる。終端は0/1ちょうどで、残り濃さは残らない。
+ */
+const ENEMY_LABEL_FADE_SEC = 0.18;
+function enemyLabelFadeStep01(cur: number, wantVisible: boolean, dt: number): number {
+  const from = Number.isFinite(cur) ? Math.max(0, Math.min(1, cur)) : 0;
+  const target = wantVisible ? 1 : 0;
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / ENEMY_LABEL_FADE_SEC;
+  return target > from ? Math.min(target, from + step) : Math.max(target, from - step);
+}
+if (typeof window !== 'undefined') (window as any).enemyLabelFadeStep01 = enemyLabelFadeStep01;
+
 function updateEnemyLevelLabels(dt: number = 0.016) {
   if (!mapEnemyLabelsEl) return;
   const w = renderer.domElement.clientWidth  || window.innerWidth;
@@ -3174,30 +3190,45 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
 
   let shown = 0;
   for (const e of enemies) {
-    if (!e.alive || !e.mesh) continue;
-    const losClear = isEnemyVisibleFromPlayer(e, playerCell);
-    const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
-      ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
-      : losClear;
-    // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。
-    // ループ31: 判定は即時のまま、濃さだけ包絡で寄せる(二値ポップ解消)
-    const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
-    if (marker) {
-      const markerVisible = labelVisible && !!e.alertMarkerOn;
-      if (typeof (window as any).updateAlertMarkerFade === 'function') {
-        (window as any).updateAlertMarkerFade(marker, markerVisible, dt);
-      } else if (marker.visible !== markerVisible) {
-        marker.visible = markerVisible;
+    // ループ38: 消える側も最後の位置・文言で薄めるため、倒れた敵も
+    // 濃さが残っている間だけ描く(判定・文言・色分けは従来どおり)
+    if ((!e.alive || !e.mesh) && !(typeof e.__labelFade01 === 'number' && e.__labelFade01 > 0)) continue;
+    let wantLabel = false;
+    if (e.alive && e.mesh) {
+      const losClear = isEnemyVisibleFromPlayer(e, playerCell);
+      const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
+        ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
+        : losClear;
+      // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。
+      // ループ31: 判定は即時のまま、濃さだけ包絡で寄せる(二値ポップ解消)
+      const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
+      if (marker) {
+        const markerVisible = labelVisible && !!e.alertMarkerOn;
+        if (typeof (window as any).updateAlertMarkerFade === 'function') {
+          (window as any).updateAlertMarkerFade(marker, markerVisible, dt);
+        } else if (marker.visible !== markerVisible) {
+          marker.visible = markerVisible;
+        }
+      }
+      if (labelVisible && typeof e.displayLevel === 'number') {
+        // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
+        // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
+        const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
+        const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
+        v.project(camera);
+        if (v.z <= 1) {
+          wantLabel = true;
+          e.__labelLeftPx = Math.round((v.x * 0.5 + 0.5) * w);
+          e.__labelTopPx = Math.round((-v.y * 0.5 + 0.5) * h);
+          e.__labelText = `Lv.${e.displayLevel}`;
+          e.__labelClass = e.displayLevel > playerLv + 0.4 ? 'lv-higher' : e.displayLevel < playerLv - 0.4 ? 'lv-lower' : '';
+        }
       }
     }
-    if (!labelVisible || typeof e.displayLevel !== 'number') continue;
-
-    // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
-    // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
-    const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
-    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
-    v.project(camera);
-    if (v.z > 1) continue;
+    e.__labelFade01 = enemyLabelFadeStep01(
+      typeof e.__labelFade01 === 'number' ? e.__labelFade01 : 0, wantLabel, dt);
+    const fade = e.__labelFade01 as number;
+    if (fade <= 0.01 || typeof e.__labelLeftPx !== 'number') continue;
 
     let label = mapEnemyLabelPool[shown];
     if (!label) {
@@ -3208,10 +3239,10 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
     }
     // 2026/12/05 性能対策: 整数ピクセル・文言・クラスが前フレームと同じなら
     // DOM への書き込みを省く (毎フレーム全ラベル書き換えによる再計算を避ける)。
-    const leftPx = Math.round((v.x * 0.5 + 0.5) * w);
-    const topPx = Math.round((-v.y * 0.5 + 0.5) * h);
-    const lvText = `Lv.${e.displayLevel}`;
-    const lvClass = e.displayLevel > playerLv + 0.4 ? 'lv-higher' : e.displayLevel < playerLv - 0.4 ? 'lv-lower' : '';
+    const leftPx = e.__labelLeftPx as number;
+    const topPx = e.__labelTopPx as number;
+    const lvText = e.__labelText as string;
+    const lvClass = e.__labelClass as string;
     const writeKey = `${leftPx}|${topPx}|${lvText}|${lvClass}`;
     const labelAny = label as any;
     if (labelAny.__perfKey !== writeKey) {
@@ -3224,6 +3255,12 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
       if (lvClass) label.classList.add(lvClass);
     } else if (label.style.display !== 'block') {
       label.style.display = 'block';
+    }
+    // 濃さはマーカーと同じ滑らかさ(smoothstep)。変化が小さい間は書かない
+    const opacity = Math.round(fade * fade * (3 - 2 * fade) * 100) / 100;
+    if (labelAny.__opacityKey !== opacity) {
+      labelAny.__opacityKey = opacity;
+      label.style.opacity = String(opacity);
     }
     shown++;
   }

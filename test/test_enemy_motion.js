@@ -217,6 +217,11 @@ actx.allyModels.pop();
    4. 弾の演出 (spawnBoltProjectileFX)
 --------------------------------------------------------- */
 console.log('\n[spawnBoltProjectileFX] 弾の演出');
+// 弾の演出が使う経過秒ヘルパーはスライス範囲外(ファイル冒頭)にあるため実物を読み込む
+const battleFxStepSeconds = vm.runInNewContext(
+  strip('fx-step.ts', between('function battleFxStepSeconds', '/* 総攻撃は')) + '\nbattleFxStepSeconds;',
+  { window: {} },
+);
 const fxFnStart = fxSrc.indexOf('function spawnBoltProjectileFX');
 const fxFnEnd = fxSrc.indexOf('window.spawnBoltProjectileFX', fxFnStart);
 const fxFnSrc = fxSrc.slice(fxFnStart, fxFnEnd);
@@ -224,7 +229,7 @@ const scene = new THREE.Scene();
 const raf = [];
 let castSfx = [];
 const fctx = {
-  THREE, console, Math, Infinity, window: { battleScene: scene },
+  THREE, console, Math, Infinity, battleFxStepSeconds, window: { battleScene: scene },
   ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
   BOLT_MOTION: tm.BOLT_MOTION,
   battleNow: () => clock.t,

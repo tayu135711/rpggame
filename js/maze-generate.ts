@@ -1283,7 +1283,7 @@ let movingChocoWallFloorCounter = 0;
 let movingChocoWallLastStageNo: number | null = null;
 
 /** サイクル内の時刻 tMs でのフェーズと上がり具合を返す(純粋関数。テスト用)。 */
-function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; shaking: boolean; shakeAmp: number } {
+function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; visualFraction: number; shaking: boolean; shakeAmp: number } {
   const cycle = MOVING_CHOCO_WALL_CYCLE_MS;
   const t = ((tMs % cycle) + cycle) % cycle;
   const downEnd = MOVING_CHOCO_WALL_DOWN_MS; // 2600
@@ -1294,14 +1294,29 @@ function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number;
   // フェーズ・fraction・当たり判定の時刻は従来どおり)
   const shakeRamp = (start: number, end: number): number => Math.max(0, Math.min(1,
     Math.min((t - start) / 200, (end - t) / 200)));
-  if (t < downEnd) return { phase: 'down', fraction: 0, shaking: false, shakeAmp: 0 };
-  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * Math.min(1, (t - downEnd) / 250), shaking: true, shakeAmp: shakeRamp(downEnd, warnEnd) }; // 警告開始で跳ばず徐々に顔を出す
-  if (t < riseEnd) return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * ((t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS), shaking: false, shakeAmp: 0 }; // 警告の顔出しから連続させる
+  // 2026/12/16 修正(モーション点検ループ46): 見た目のせり上がり/沈下が
+  // 線形で、静止から速度が跳び終端で急に止まっていた。判定用 fraction
+  // (当たり判定の出入り時刻)は従来どおり線形のまま、見た目だけ
+  // visualFraction の包絡で寄せる(区間長・両端/中間値は不変)。
+  const smooth01 = (k0: number): number => {
+    const k = Math.max(0, Math.min(1, k0));
+    return k * k * (3 - 2 * k);
+  };
+  if (t < downEnd) return { phase: 'down', fraction: 0, visualFraction: 0, shaking: false, shakeAmp: 0 };
+  if (t < warnEnd) {
+    const peekK = Math.min(1, (t - downEnd) / 250);
+    return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * peekK, visualFraction: MOVING_CHOCO_WALL_WARN_PEEK * smooth01(peekK), shaking: true, shakeAmp: shakeRamp(downEnd, warnEnd) }; // 警告開始で跳ばず徐々に顔を出す
+  }
+  if (t < riseEnd) {
+    const riseK = (t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS;
+    return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * riseK, visualFraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * smooth01(riseK), shaking: false, shakeAmp: 0 }; // 警告の顔出しから連続させる
+  }
   if (t < upEnd) {
     const warnStart = upEnd - MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS;
-    return { phase: 'up', fraction: 1, shaking: t >= warnStart, shakeAmp: t >= warnStart ? shakeRamp(warnStart, upEnd) : 0 };
+    return { phase: 'up', fraction: 1, visualFraction: 1, shaking: t >= warnStart, shakeAmp: t >= warnStart ? shakeRamp(warnStart, upEnd) : 0 };
   }
-  return { phase: 'lowering', fraction: 1 - (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false, shakeAmp: 0 };
+  const lowerK = (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS;
+  return { phase: 'lowering', fraction: 1 - lowerK, visualFraction: 1 - smooth01(lowerK), shaking: false, shakeAmp: 0 };
 }
 
 /** 上がり具合 fraction のときに当たり判定があるか */
@@ -1632,7 +1647,8 @@ function updateMovingChocolateWalls(dt: number): void {
     wall.phase = state.phase;
     wall.fraction = state.fraction;
     // 上がり具合をメッシュに反映(グループを上下させる)。警告中は横に震える
-    const baseY = -wall.wallH * (1 - state.fraction);
+    // ループ46: 見た目は包絡の visualFraction、判定は fraction のまま
+    const baseY = -wall.wallH * (1 - state.visualFraction);
     let jx = 0, jz = 0;
     if (state.shaking) {
       const sh = Math.sin(wall.t * 0.045) * 0.06 * state.shakeAmp;
@@ -4452,8 +4468,12 @@ if (typeof window !== 'undefined') (window as any).getSodaPushVelocity = getSoda
 function trapPressPose(phase01: number): { y: number; shadowOpacity: number; falling: boolean } {
   const t = phase01 * TRAP_PRESS_PERIOD_SEC;
   if (t < 1.2) return { y: 5.2, shadowOpacity: 0.12, falling: false };
+  // 2026/12/16 修正(モーション点検ループ46): 予備動作と戻りが線形で、
+  // 静止から速度が跳び、戻りの終端では15.5/秒から急に止まっていた。
+  // 両区間だけ包絡を掛ける(区間長・両端/中間値・落下・判定は不変)。
   if (t < 1.9) {
-    const k = (t - 1.2) / 0.7;
+    const k0 = (t - 1.2) / 0.7;
+    const k = k0 * k0 * (3 - 2 * k0);
     return { y: 5.2 + k * 0.5, shadowOpacity: 0.12 + k * 0.45, falling: false };
   }
   if (t < 2.02) {
@@ -4461,7 +4481,8 @@ function trapPressPose(phase01: number): { y: number; shadowOpacity: number; fal
     return { y: 5.7 - k * 5.15, shadowOpacity: 0.57, falling: true };
   }
   if (t < 2.5) return { y: 0.55, shadowOpacity: 0.57, falling: false };
-  const k = (t - 2.5) / 0.3;
+  const k0 = (t - 2.5) / 0.3;
+  const k = k0 * k0 * (3 - 2 * k0);
   return { y: 0.55 + k * 4.65, shadowOpacity: 0.57 - k * 0.45, falling: false };
 }
 

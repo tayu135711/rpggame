@@ -2728,7 +2728,14 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     overlay.classList.remove('battle-ui-entering');
     void overlay.offsetWidth;
     overlay.classList.add('battle-ui-entering');
-    setTimeout(() => overlay.classList.remove('battle-ui-entering'), 360);
+    // loop35: 入りアニメは縦持ちで停止する(loop32)のにクラス削除だけ
+    // 実時間で、ゲート裏で外れて横復帰時に続きが見えなかった。
+    // 保留タイマー+世代で、次の戦闘の入りを古い削除が消さないようにする。
+    const enteringSeq = String(Number(overlay.dataset.enteringSeq || 0) + 1);
+    overlay.dataset.enteringSeq = enteringSeq;
+    portraitHeldTimeout(() => {
+      if (overlay.dataset.enteringSeq === enteringSeq) overlay.classList.remove('battle-ui-entering');
+    }, 360);
   }
   if (typeof window.resizeBattleCanvas === 'function') window.resizeBattleCanvas();
   // 2026/07/28 修正(重大バグ): フィールド探索用の「パーティ早見パネル」(#party-panel)が
@@ -7202,6 +7209,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   let drawing = false;
   let lastX = 0, lastY = 0;
   let finished = false;
+  let aborted = false; // loop35: 保留タイマーはclearTimeoutで止め切れないため中断を別に持つ
   let flightTimer: number | null = null;
   let resultTimer: number | null = null;
   let flyImgEl: HTMLImageElement | null = null;
@@ -7236,15 +7244,27 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   // 指を離しているのに線が伸び続ける。キャンセルでも描画を止める(お絵かき小屋側と同じ対策)。
   window.addEventListener('pointercancel', onUp);
 
-  // タイマーバーをCSSアニメーションで縮める(次フレームで transition を有効化)
-  requestAnimationFrame(() => {
-    timerFill.style.transition = `transform ${FINISHER_DRAW_DURATION_MS}ms linear`;
-    timerFill.style.transform = 'scaleX(0)';
-  });
-
-  const timeoutId = setTimeout(finish, FINISHER_DRAW_DURATION_MS);
+  // loop35: 制限時間とタイマーバーが実時間で、縦持ちゲート裏でも描く時間が
+  // 減り、横に戻すと描きかけのまま判定されていた。残り時間は横向きの時間で
+  // 数え、バーも同じ残りで縮める(4500ms自体と判定は不変)。
+  let drawRemainMs = FINISHER_DRAW_DURATION_MS;
+  let timeoutId = 0;
+  const drawTick = () => {
+    if (finished || aborted) return;
+    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked();
+    if (!blocked) {
+      drawRemainMs -= 100;
+      timerFill.style.transition = 'transform 100ms linear';
+      timerFill.style.transform = `scaleX(${Math.max(0, drawRemainMs / FINISHER_DRAW_DURATION_MS)})`;
+      if (drawRemainMs <= 0) { finish(); return; }
+    }
+    timeoutId = window.setTimeout(drawTick, 100);
+  };
+  timeoutId = window.setTimeout(drawTick, 100);
 
   function abortDraw(): void {
+    aborted = true;
     finished = true;
     finisherDrawAbort = null;
     clearTimeout(timeoutId);
@@ -7349,13 +7369,21 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
 
     const dx = targetX - (canvasRect.left + canvasRect.width / 2);
     const dy = targetY - (canvasRect.top + canvasRect.height / 2);
-    requestAnimationFrame(() => {
-      flyImg.style.transition = `transform ${FINISHER_DRAW_FLIGHT_MS}ms cubic-bezier(0.3,0,0.7,1), opacity ${FINISHER_DRAW_FLIGHT_MS}ms ease-in`;
-      flyImg.style.transform = `translate(${dx}px, ${dy}px) scale(0.22)`;
-      flyImg.style.opacity = '0.15';
-    });
-
-    flightTimer = window.setTimeout(() => {
+    // loop35: 飛行transitionと着弾・結果表示も縦持ちゲート裏で終わっていた。
+    // 横向きに戻るまで飛行を始めず、着弾と結果の待ちは保留タイマーで数える。
+    const startFlight = () => {
+      if (aborted) return;
+      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked();
+      if (blocked) { window.setTimeout(startFlight, 100); return; }
+      requestAnimationFrame(() => {
+        if (aborted) return;
+        flyImg.style.transition = `transform ${FINISHER_DRAW_FLIGHT_MS}ms cubic-bezier(0.3,0,0.7,1), opacity ${FINISHER_DRAW_FLIGHT_MS}ms ease-in`;
+        flyImg.style.transform = `translate(${dx}px, ${dy}px) scale(0.22)`;
+        flyImg.style.opacity = '0.15';
+      });
+      flightTimer = portraitHeldTimeout(() => {
+      if (aborted) return;
       flightTimer = null;
       flyImg.remove();
       flyImgEl = null;
@@ -7370,13 +7398,16 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
         else if (typeof window.SFX.hit === 'function') window.SFX.hit();
       }
 
-      resultTimer = window.setTimeout(() => {
+      resultTimer = portraitHeldTimeout(() => {
+        if (aborted) return;
         resultTimer = null;
         finisherDrawAbort = null;
         overlay!.classList.remove('show');
         onComplete();
       }, 900);
-    }, FINISHER_DRAW_FLIGHT_MS);
+      }, FINISHER_DRAW_FLIGHT_MS);
+    };
+    startFlight();
   }
 }
 window.showFinisherDrawMinigame = showFinisherDrawMinigame;

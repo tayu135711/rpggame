@@ -182,6 +182,16 @@ function stage2PondChestScale01(rise: number): number {
   return (0.55 + 0.45 * r) * (k * k * (3 - 2 * k));
 }
 
+/** 池底のもち兵隊のせり上がり大きさ。沈み込み・土煙が無く
+ *  scale0.35で二値出現していたため、最初の1/4だけ包絡を掛ける
+ *  (t>=0.25・終端1・0.6秒・判定は従来どおり) */
+function stage2PondGuardScale01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const e = 1 - Math.pow(1 - c, 3);
+  const k = Math.min(1, c / 0.25);
+  return Math.max(0.001, (0.35 + 0.65 * e) * (k * k * (3 - 2 * k)));
+}
+
 /** 見た目の水位・レバー・金箱・兵隊を現在の補間値へ反映する(判定には触らない) */
 function applyStage2WaterVisual(): void {
   const level = Math.max(0, Math.min(1, stage2WaterLevelAnim));
@@ -211,10 +221,9 @@ function applyStage2WaterVisual(): void {
   }
   if (stage2PondGuard && stage2PondGuard.mesh) {
     const t = Math.max(0, Math.min(1, stage2PondGuardRiseT));
-    const e = 1 - Math.pow(1 - t, 3);
     const base = typeof stage2PondGuard.mesh.userData._stage2GuardBaseScale === 'number'
       ? stage2PondGuard.mesh.userData._stage2GuardBaseScale : 1;
-    const sc = base * (0.35 + 0.65 * e);
+    const sc = base * stage2PondGuardScale01(t); // loop53: 出現の二値跳びを消す
     stage2PondGuard.mesh.scale.set(sc, sc, sc);
     // 共通表示が baseScale から毎フレーム戻すため、せり上がり中はそちらも寄せる
     if (t < 1) stage2PondGuard.mesh.userData.baseScale = sc;

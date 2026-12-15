@@ -3767,12 +3767,23 @@ function buildWarehouse102CargoMesh(spoiled: boolean): any {
   return g;
 }
 
+/** 102荷物・出現敵のせり上がり大きさ。どちらも沈み込みが浅く
+ *  荷物はscale0.55・敵はscale0.35で二値出現していたため、最初の
+ *  1/4だけ包絡を掛ける(t>=0.25・終端1・出現長・判定は不変) */
+function warehouse102AppearScale01(t: number, fromScale: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const e = 1 - Math.pow(1 - c, 3);
+  const k = Math.min(1, c / 0.25);
+  return Math.max(0.001,
+    (fromScale + (1 - fromScale) * e) * (k * k * (3 - 2 * k)));
+}
+
 function positionWarehouse102Cargo(cargo: Warehouse102Cargo): void {
   const belt = cargo.belt;
   const appear = Math.max(0, Math.min(1, cargo.appearT));
   const appearE = 1 - Math.pow(1 - appear, 3);
   let y = 0.43 - (1 - appearE) * 0.5;
-  let sc = 0.55 + 0.45 * appearE;
+  let sc = warehouse102AppearScale01(appear, 0.55); // loop53
   if (cargo.exitT >= 0) {
     const exit = Math.max(0, Math.min(1, cargo.exitT));
     const exitEase = lateStageExitEase01(exit);
@@ -3918,7 +3929,8 @@ function resolveWarehouse102Sort(cargo: Warehouse102Cargo, action: 'stamp' | 'bo
       if (spawned && spawned.mesh) {
         spawned.mesh.userData._warehouse102RiseT = 0;
         spawned.mesh.userData._warehouse102BaseScale = typeof spawned.mesh.userData.baseScale === 'number' ? spawned.mesh.userData.baseScale : (spawned.mesh.scale && typeof spawned.mesh.scale.x === 'number' ? spawned.mesh.scale.x : 1);
-        const sc = spawned.mesh.userData._warehouse102BaseScale * 0.35;
+        const sc = spawned.mesh.userData._warehouse102BaseScale
+          * warehouse102AppearScale01(0, 0.35); // loop53: 出現直後はほぼ0
         spawned.mesh.scale.set(sc, sc, sc);
       }
     }
@@ -4205,9 +4217,8 @@ function updateWarehouse102Belts(dt: number): void {
       if (!ud || typeof ud._warehouse102RiseT !== 'number' || ud._warehouse102RiseT >= 1) continue;
       ud._warehouse102RiseT = Math.min(1, ud._warehouse102RiseT + Math.max(0, dt) / 0.55);
       const t = ud._warehouse102RiseT;
-      const eased = 1 - Math.pow(1 - t, 3);
       const base = typeof ud._warehouse102BaseScale === 'number' ? ud._warehouse102BaseScale : 1;
-      const sc = base * (0.35 + 0.65 * eased);
+      const sc = base * warehouse102AppearScale01(t, 0.35); // loop53
       e.mesh.scale.set(sc, sc, sc);
       e.mesh.userData.baseScale = sc; // 共通表示の毎フレーム復元に消されないように(完了でbaseへ戻る)
     }

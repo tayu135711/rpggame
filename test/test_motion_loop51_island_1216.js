@@ -43,7 +43,7 @@ const block = at > 0 ? css.slice(at) : '';
     && css.includes('.denpa-slot-role-tag {')
     && css.includes('animation: denpa-check-pop 0.2s'));
   check('2 選んだ/入れ替えた仲間のタグだけ.25秒で入れる',
-    dex.includes('function renderDenpaRosterView(justChangedFighter?: Fighter)')
+    dex.includes('function renderDenpaRosterView(justChangedFighter?: Fighter') // loop54島: ページめくり印の引数追加に追随
     && dex.includes("const justCls = item.f === justChangedFighter ? ' just-changed' : '';")
     && dex.includes('denpa-slot-role-tag party${justCls}')
     && dex.includes('denpa-slot-role-tag box${justCls}')

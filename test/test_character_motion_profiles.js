@@ -121,6 +121,10 @@ console.log('\n[updateAttackMotions] キャラごとの味付け・待機・被�
 const animStart = fxSrc.indexOf('function updateAttackMotions() {');
 const animEnd = fxSrc.indexOf('\n}\n', animStart) + 3;
 const animSrc = fxSrc.slice(animStart, animEnd);
+// loop54戦闘追随: updateAttackMotionsが常駐表示の寄せ residentBlend を使うようになったため一緒に抽出する
+const blendStart = fxSrc.indexOf('function residentBlend(');
+const blendEnd = fxSrc.indexOf('\n}\n', blendStart) + 3;
+const blendSrc = fxSrc.slice(blendStart, blendEnd);
 const clock = { t: 100000 };
 const elementFxCalls = [];
 const actx = {
@@ -143,7 +147,7 @@ const actx = {
   SFX: { attack: () => {} },
 };
 vm.createContext(actx);
-vm.runInContext(strip('anim.ts', profileSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
+vm.runInContext(strip('anim.ts', profileSrc + '\n' + blendSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
 
 function makeAllyMesh(profile) {
   const g = new THREE.Group();

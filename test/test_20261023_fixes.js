@@ -257,7 +257,7 @@ test('食べた力のカード(stat-change-overlay)は、島では画面上の�
 console.log('\n--- EXステージ選択・祭壇の案内 ---');
 test('島のEXステージ選択画面は鍵のかかったステージも並べる(以前は解放済みだけで、証をささげる操作に届かなかった)', () => {
   const s = read('js/island-stage.ts');
-  const fn = s.slice(s.indexOf('function renderExStageSelectGrid()'), s.indexOf('function selectExStage('));
+  const fn = s.slice(s.indexOf('function renderExStageSelectGrid('), s.indexOf('function selectExStage(')); // loop54島: 解放印の引数追加に追随
   assert.ok(!/!st\.unlocked\) return;/.test(fn), '解放済みだけ表示に戻っている');
   assert.ok(fn.includes('ex-stage-locked-tile') && fn.includes("'？？？'"), '鍵つきタイルでボス名を伏せている');
 });

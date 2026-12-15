@@ -74,9 +74,10 @@ check('ひんし中は素材クリップが止まる',
   food.includes('if (ud.fainted) { ud.foodLastMs = elapsedMs; return; }')
   && golem.includes('if (ud.fainted) { ud.golemLastMs = elapsedMs; return; }')
   && dragon.includes('if (model.userData.fainted)'));
+// loop54追随: 強調は常駐表示の寄せで基準大きさへ織り込む形になった
 check('行動中の強調拡大・前進が待機・攻撃でも残る',
   camera.includes('m.userData.highlightFactor = 1.18;')
-  && effects.includes('const highlightFactor = mesh.userData.highlighted')
+  && effects.includes("residentBlend(mesh, '_highlightFactorValue',")
   && common.includes('model.scale.multiplyScalar(model.userData.highlightFactor);'));
 // 2026/12/16 追随(loop14/15): かばう発動(isCoverTrigger)は構え盾の専用表示が
 // 主役のため受け側反応を重ねない条件が加わった。ため開始(charge)を除外する

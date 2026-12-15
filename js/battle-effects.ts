@@ -30,6 +30,35 @@ function battleFxStepSeconds(prevMs: number, nowMs: number): number {
 }
 if (typeof window !== 'undefined') (window as any).battleFxStepSeconds = battleFxStepSeconds;
 
+/**
+ * loop54: 常駐表示(強調拡大・対象拡大・コマンド前進・ボス溜め拡大・震え)の
+ * 入り切りを、仮想時計の経過時間で目標へ寄せる。従来はフラグの切り替えで
+ * 大きさ・位置・振幅が1フレームで跳んでいた(強調1.12倍/対象1.06倍/
+ * コマンド前進0.14/溜め1.14〜1.20倍の戻り)。倍速・ヒットストップ・
+ * 縦持ち保留では仮想時計が止まるため寄せも止まり、着弾時刻までには
+ * 従来値へ寄せ切る速さ(rate 10〜18/秒)にしてある。
+ */
+function residentBlend(mesh: any, key: string, target: number, rate: number = 12, initial: number = 0): number {
+  if (!mesh || !mesh.userData) return target;
+  const nowMs = battleNow();
+  const prevKey = `${key}PrevMs`;
+  const prevMs = typeof mesh.userData[prevKey] === 'number' ? mesh.userData[prevKey] : nowMs;
+  mesh.userData[prevKey] = nowMs;
+  const dt = battleFxStepSeconds(prevMs, nowMs);
+  const cur = typeof mesh.userData[key] === 'number' ? mesh.userData[key] : initial;
+  let next = cur + (target - cur) * (1 - Math.exp(-rate * dt));
+  if (Math.abs(target - next) < 0.001) next = target;
+  mesh.userData[key] = next;
+  return next;
+}
+/** 常駐拡大の現在の倍率(支援・勝利等の重ね演出が基準大きさへ掛ける) */
+function residentScaleFactor(mesh: any): number {
+  const v = mesh && mesh.userData ? mesh.userData._residentScaleFactor : null;
+  if (typeof v === 'number' && v > 0) return v;
+  return (mesh && mesh.userData && mesh.userData.highlighted
+    && typeof mesh.userData.highlightFactor === 'number') ? mesh.userData.highlightFactor : 1;
+}
+
 /* 総攻撃は同じ形の粒子を短時間に大量生成するため、形状だけは属性ごとに共有する。
  * Materialは演出ごとに透明度を変えるので共有せず、演出終了時に破棄する。
  * これで1演出あたりのGeometry生成数を「粒子数個」から「属性ごとに1個」へ抑える。 */
@@ -1283,7 +1312,9 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const startPos = { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z };
   const baseY = 0;
   const baseX = typeof mesh.userData.baseX === 'number' ? mesh.userData.baseX : mesh.position.x;
-  const baseZ = typeof mesh.userData.baseZ === 'number' ? mesh.userData.baseZ : mesh.position.z;
+  // loop54: 強調中の前進・拡大を支援モーションの基準へ含める(開始・終了で跳ばない)
+  const baseZ = (typeof mesh.userData.baseZ === 'number' ? mesh.userData.baseZ : mesh.position.z)
+    + (typeof mesh.userData._residentZOffset === 'number' ? mesh.userData._residentZOffset : 0);
   const baseRotY = typeof mesh.userData.baseRotationY === 'number' ? mesh.userData.baseRotationY : mesh.rotation.y;
   const baseRot = 0;
   const baseRotX = 0;
@@ -1296,8 +1327,9 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const useArms = !!(ud && ud.armL && ud.armR && !ud.isBlockyHero);
   const armLBase = useArms ? { x: ud.armL.rotation.x, y: ud.armL.rotation.y, z: ud.armL.rotation.z } : null;
   const armRBase = useArms ? { x: ud.armR.rotation.x, y: ud.armR.rotation.y, z: ud.armR.rotation.z } : null;
+  const residentFactor = (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
   const baseScale = (typeof mesh.userData.baseScale === 'number' && mesh.userData.baseScale > 0)
-    ? { x: mesh.userData.baseScale, y: mesh.userData.baseScale, z: mesh.userData.baseScale }
+    ? { x: mesh.userData.baseScale * residentFactor, y: mesh.userData.baseScale * residentFactor, z: mesh.userData.baseScale * residentFactor }
     : (mesh.scale && typeof mesh.scale.x === 'number')
       ? { x: mesh.scale.x, y: mesh.scale.y, z: mesh.scale.z } : null;
   const headGroup = (ud && ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup)) ? ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup) : null;
@@ -1610,7 +1642,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
       mesh.rotation.z = baseRotZ;
       mesh.rotation.y = baseRotY;
       if (reactStyle === 'squashPulse' || reactStyle === 'stretchIdle') {
-        const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+        const bs = (typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1) * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
         mesh.scale.set(bs, bs, bs);
       }
     }
@@ -1626,7 +1658,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
     if (reactStyle === 'spinSlow') mesh.rotation.y = startRotY + t * Math.PI * 2 * (reactProfile && reactProfile.spinDir === -1 ? -1 : 1);
     else mesh.rotation.y = baseRotY + (startRotY - baseRotY) * decay;
     if (reactStyle === 'squashPulse' || reactStyle === 'stretchIdle') {
-      const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+      const bs = (typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1) * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
       const sq = 1 + wave * 0.10 * reactAmp;
       mesh.scale.set(bs * sq, bs / sq, bs * sq);
     }
@@ -7013,7 +7045,7 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   if (typeof mesh.userData.baseZ === 'number') mesh.position.z = mesh.userData.baseZ;
   if (typeof mesh.userData.baseScale === 'number' && mesh.userData.baseScale > 0
       && mesh.scale && typeof mesh.scale.setScalar === 'function') {
-    mesh.scale.setScalar(mesh.userData.baseScale);
+    mesh.scale.setScalar(mesh.userData.baseScale * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1));
   }
   // loop53: ひんしは500msかけて沈むのに、復活は濃さ0.15→1・傾き0.3/0.22・
   // 沈み-0.16が一瞬で戻る二値だった。高さ・横傾き・向きは直後の受け側反応
@@ -7131,7 +7163,7 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
     if (victoryProfile.flavor === 'spinTwirl' || victoryProfile.flavor === 'corkscrew' || victoryProfile.flavor === 'orbit') {
       mesh.rotation.y += (victoryProfile.spinDir === -1 ? -1 : 1) * hopT * Math.PI * 2;
     } else if (victoryProfile.flavor === 'squash' || victoryProfile.flavor === 'stretch') {
-      const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+      const bs = (typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1) * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
       const sq = 1 + Math.sin(hopT * Math.PI * 2) * 0.12 * hopEnv;
       mesh.scale.set(bs * sq, bs / sq, bs * sq);
     } else if (victoryProfile.flavor === 'glide' || victoryProfile.flavor === 'riseTwist') {
@@ -7181,7 +7213,7 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
       resetSakuramochiParts(mesh);
     } else if (t > 0) {
       const sakuraPose = sakuramochiMotionPose('victory', t / VICTORY_POSE_MS);
-      const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+      const bs = (typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1) * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
       mesh.scale.set(
         bs * (1 + sakuraPose.spreadXZ),
         bs * (1 + sakuraPose.squashY),
@@ -7371,9 +7403,11 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
   }
   // 2026/12/03(第14弾 di): 必殺技の「ため」中は体が細かく震える。chargeTremble は
   // performBossUltimateCore がためている間だけ立てる。待機の動きの上に重ねる。
-  if (mesh.userData.chargeTremble) {
-    mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03;
-    mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02;
+  const trembleBlend = typeof mesh.userData._chargeTrembleBlend === 'number'
+    ? mesh.userData._chargeTrembleBlend : (mesh.userData.chargeTremble ? 1 : 0);
+  if (trembleBlend > 0) {
+    mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03 * trembleBlend;
+    mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02 * trembleBlend;
   }
   // のこりび菌王は、王冠の炎・ひびの光・火の粉も待機モーションの一部として更新する。
   if (kind === 'ember') updateEmberKingFx(mesh, 0);
@@ -7441,11 +7475,15 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
     mesh.userData.emberSparkGroup = group;
   }
   const active = (awakened || chargeBoost > 0.3 || boost > 0.3) ? EMBER_SPARK_MAX : EMBER_SPARK_BASE_ACTIVE;
+  // loop54: 増減する8個が濃さ0.95で二値出現/消失していた。個ごとに寄せる
   const speed = (awakened ? 1.25 : 1) * (1 + chargeBoost * 0.5 + boost * 0.3);
   const now = battleNow() / 1000;
   sparks.forEach((s: any, i: number) => {
     const mat = s.m.material;
-    if (i >= active) { if (mat) mat.opacity = 0; return; }
+    const sparkTarget = i < active ? 1 : 0;
+    const sparkCur = typeof s.fade === 'number' ? s.fade : sparkTarget;
+    s.fade = sparkCur + (sparkTarget - sparkCur) * (1 - Math.exp(-8 * dt));
+    if (Math.abs(sparkTarget - s.fade) < 0.01) s.fade = sparkTarget;
     s.life += dt * speed;
     if (s.life >= s.maxLife) respawnEmberSpark(s, false);
     const p = Math.min(1, s.life / s.maxLife);
@@ -7455,7 +7493,7 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
     const fadeIn = Math.min(1, p / 0.12);
     const fadeOut = p > 0.65 ? Math.max(0, 1 - (p - 0.65) / 0.35) : 1;
     if (mat) {
-      mat.opacity = 0.95 * fadeIn * fadeOut;
+      mat.opacity = 0.95 * fadeIn * fadeOut * s.fade;
       mat.color.setHex(awakened ? 0xffb03a : 0xffa030);
     }
     const sc = (1 - p * 0.5) * (0.75 + 0.35 * Math.sin(s.seed + p * 5));
@@ -7483,7 +7521,12 @@ function updateEmberKingFx(mesh: any, boost: number = 0): void {
     ? Math.min(1, Math.max(0, ((mesh.userData.chargeScale || 1) - 1) / 0.2)) : 0;
   const flick = emberFlicker(now, mesh.id);
   const surge = emberSurge(now, mesh.id);
-  const heat = (awakened ? 1.22 : 1) * (1 + chargeBoost * 0.45 + boost * 0.4);
+  // loop54: 攻撃・被弾・ため終了で boost/chargeBoost が二値に切り替わり、
+  // 炎の大きさ・光が最大32%跳んでいた。熱量そのものを経過時間で寄せる
+  const heatTarget = (awakened ? 1.22 : 1) * (1 + chargeBoost * 0.45 + boost * 0.4);
+  const heatCur = typeof mesh.userData._emberHeat === 'number' ? mesh.userData._emberHeat : heatTarget;
+  const heat = heatCur + (heatTarget - heatCur) * (1 - Math.exp(-10 * dt));
+  mesh.userData._emberHeat = Math.abs(heatTarget - heat) < 0.001 ? heatTarget : heat;
   if (flames) {
     flames.forEach((f: any, i: number) => {
       if (!f || !f.scale) return;
@@ -7594,12 +7637,37 @@ function updateAttackMotions() {
   all.forEach(mesh => {
     if (!mesh) return;
     // 行動中の強調表示(拡大・前進)は待機・攻撃の基準へ織り込む(次フレームで消えていた)
-    const highlightFactor = mesh.userData.highlighted && typeof mesh.userData.highlightFactor === 'number'
-      ? mesh.userData.highlightFactor : 1;
-    const baseScale = (mesh.userData.baseScale || 1) * highlightFactor;
+    // loop54: 強調・対象・コマンド・溜め拡大・震えの入り切りが二値で、
+    // 大きさ/位置/振幅が1フレームで跳んでいた。常駐表示として寄せる。
+    // 対象拡大は待機中だけを目標にし、攻撃・被弾へ移ると着弾までに消える
+    // (着弾姿勢は従来どおり)。強調は行動中も従来値へ寄せ切る。
+    // 強調の倍率・前進量そのものを寄せる(1.12↔1.18倍・-0.22↔0.55の
+    // 切替でも跳ばないよう、入り切りだけでなく値の変化も寄せる)
+    const highlightFactor = residentBlend(mesh, '_highlightFactorValue',
+      (mesh.userData.highlighted && typeof mesh.userData.highlightFactor === 'number')
+        ? mesh.userData.highlightFactor : 1, 12, 1);
+    const highlightZ = residentBlend(mesh, '_highlightZValue',
+      (mesh.userData.highlighted && typeof mesh.userData.highlightZOffset === 'number')
+        ? mesh.userData.highlightZOffset : 0, 12, 0);
+    const idleOnly = !mesh.userData.atkAnim && !mesh.userData.hitAnim && !mesh.userData.defendAnim
+      && !mesh.userData.settleAnim && !mesh.userData.defeatAnim && !mesh.userData.fainted
+      && !mesh.userData.enterAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim
+      && !(mesh.userData.overlayMotionCount > 0) && !mesh.userData.sakuramochiBuffMotionActive;
+    const targetBlend = residentBlend(mesh, '_targetBlend',
+      (mesh.userData.isTargeted && idleOnly) ? 1 : 0, 12);
+    const commandBlend = residentBlend(mesh, '_commandBlend', mesh.userData.isCommandActive ? 1 : 0, 12);
+    const chargeFactor = residentBlend(mesh, '_chargeFactor',
+      (typeof mesh.userData.chargeScale === 'number' && mesh.userData.chargeScale > 0)
+        ? mesh.userData.chargeScale : 1, 18, 1);
+    residentBlend(mesh, '_chargeTrembleBlend', mesh.userData.chargeTremble ? 1 : 0, 10);
+    const residentFactor = highlightFactor * (1 + 0.06 * targetBlend) * chargeFactor;
+    mesh.userData._residentScaleFactor = residentFactor;
+    const residentZOffset = highlightZ - 0.14 * commandBlend;
+    mesh.userData._residentZOffset = residentZOffset;
+    const baseScale = (mesh.userData.baseScale || 1) * residentFactor;
     const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
     const bz = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z)
-      + (mesh.userData.highlighted && typeof mesh.userData.highlightZOffset === 'number' ? mesh.userData.highlightZOffset : 0);
+      + residentZOffset;
 
     // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
     // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。
@@ -7713,7 +7781,7 @@ function updateAttackMotions() {
       const ea = mesh.userData.enterAnim;
       const t  = Math.min(1, (battleNow() - ea.start) / ea.duration);
       const ease = 1 - Math.pow(1 - t, 3);
-      const s = ea.from + (ea.to - ea.from) * ease;
+      const s = (ea.from + (ea.to - ea.from) * ease) * residentFactor;
       mesh.scale.set(s, s, s);
       // 2026/12/09 追加: 入場の仕方もキャラごとに変える(回りながら・跳びながら・浮きながら)
       const enterProfile: any = mesh.userData.characterMotionProfile || null;
@@ -7732,7 +7800,7 @@ function updateAttackMotions() {
         }
       }
       if (t >= 1) {
-        mesh.scale.set(ea.to, ea.to, ea.to);
+        mesh.scale.set(ea.to * residentFactor, ea.to * residentFactor, ea.to * residentFactor);
         mesh.position.y = 0;
         mesh.rotation.y = mesh.userData.baseRotationY ?? 0;
         mesh.rotation.z = 0;
@@ -9355,7 +9423,7 @@ function updateAttackMotions() {
       // 2026/12/16 修正(モーション点検loop14): 敵チップ選択時の拡大強調
       // (1.06倍、battle-ui.ts)が待機更新の scale.set で即上書きされていた。
       // 待機の全分岐で倍率に含める(呼吸・ため等の倍率とは掛け合わせ)。
-      const targetScale = mesh.userData.isTargeted ? 1.06 : 1;
+      // loop54: 対象拡大・溜め拡大は基準大きさ(baseScale)へ寄せて織り込み済み
       const idleProfile: any = mesh.userData.characterMotionProfile
         || (typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null);
       const bossKind = (!isAllyIdle && mesh.userData.isBoss) ? (BOSS_IDLE_STYLES[mesh.userData.bossName] || null) : null;
@@ -9363,7 +9431,7 @@ function updateAttackMotions() {
         // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の溜めのポーズ。userData.chargeScale は
         // performBossUltimateCore が 1050ms の待ちの間だけ 1 → 1.20 にする倍率。
         // chargeTremble が立っている間は applyBossIdleMotion が細かい震えも重ねる。
-        applyBossIdleMotion(mesh, baseScale * (mesh.userData.chargeScale || 1) * targetScale, breathPhase, bossKind);
+        applyBossIdleMotion(mesh, baseScale, breathPhase, bossKind);
         if (idleProfile) {
           const modCycle = breathPhase * 2.2 * idleProfile.idleSpeed + idleProfile.idlePhase + mesh.id * 0.37;
           mesh.rotation.z += Math.sin(modCycle) * 0.035 * idleProfile.idleAmp;
@@ -9404,18 +9472,18 @@ function updateAttackMotions() {
         return;
       }
       if (idleProfile) {
-        const activeBoost = (isAllyIdle && mesh.userData.isCommandActive) ? 1.35 : 1.0;
+        const activeBoost = isAllyIdle ? 1 + 0.35 * commandBlend : 1.0;
         const amp = idleProfile.idleAmp * activeBoost;
         const cycle = breathPhase * 2.6 * idleProfile.idleSpeed + idleProfile.idlePhase + mesh.id * 0.37;
         const s = Math.sin(cycle);
         const c = Math.cos(cycle);
         const baseRotY = mesh.userData.baseRotationY ?? (isAllyIdle ? Math.PI : 0);
-        const chargeScale = (mesh.userData.chargeScale || 1) * targetScale;
+        const chargeScale = 1;
         let px = bx;
-        // コマンド選択中の「少し前へ」は待機が毎フレーム定位置へ戻して死んでいた
-        let pz = bz - (isAllyIdle && mesh.userData.isCommandActive ? 0.14 : 0);
+        // コマンド選択中の「少し前へ」は bz へ寄せて織り込み済み(loop54)
+        let pz = bz;
         let py = 0;
-        let rotX = isAllyIdle ? (mesh.userData.isCommandActive ? 0.06 : 0.02) : s * 0.03;
+        let rotX = isAllyIdle ? 0.02 + 0.04 * commandBlend : s * 0.03;
         let rotY = baseRotY;
         let rotZ = 0;
         let scaleX = 1 + s * 0.02;
@@ -9457,7 +9525,7 @@ function updateAttackMotions() {
             break;
           case 'glideCircle':
             px = bx + Math.sin(cycle * 0.7) * 0.13 * amp;
-            pz = bz - (isAllyIdle && mesh.userData.isCommandActive ? 0.14 : 0) + Math.cos(cycle * 0.7) * 0.09 * amp;
+            pz = bz + Math.cos(cycle * 0.7) * 0.09 * amp;
             py = 0.09 + s * 0.05 * amp;
             rotZ = c * 0.06 * amp;
             break;
@@ -9506,9 +9574,9 @@ function updateAttackMotions() {
         mesh.rotation.y = rotY;
         mesh.rotation.z = rotZ;
         // 2026/12/03(第14弾 di): 必殺技の「ため」中は体が細かく震える。
-        if (mesh.userData.chargeTremble) {
-          mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03;
-          mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02;
+        if (mesh.userData._chargeTrembleBlend > 0) {
+          mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03 * mesh.userData._chargeTrembleBlend;
+          mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02 * mesh.userData._chargeTrembleBlend;
         }
         // 腕の待機もキャラごとに変える(腕があるモデルだけ)
         if (mesh.userData.armL && mesh.userData.armR && idleProfile.armStyle !== 'none') {
@@ -9572,12 +9640,14 @@ function updateAttackMotions() {
           applySakuramochiPartPose(mesh, pose);
         }
       } else if (isAllyIdle) {
-        const activeBoost = mesh.userData.isCommandActive ? 1.35 : 1.0;
+        const activeBoost = 1 + 0.35 * commandBlend;
         const bounce = Math.abs(Math.sin(breathPhase * 2.8 + mesh.id)) * 0.045 * activeBoost;
+        mesh.position.x = bx;
+        mesh.position.z = bz; // loop54: コマンド前進・強調前進の寄せを反映
         mesh.position.y = bounce;
         const breathScale = 1 + Math.sin(breathPhase * 2.8 + mesh.id) * 0.018;
-        mesh.scale.set(baseScale * breathScale * targetScale, baseScale / breathScale * targetScale, baseScale * breathScale * targetScale);
-        mesh.rotation.x = mesh.userData.isCommandActive ? 0.06 : 0.02;
+        mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+        mesh.rotation.x = 0.02 + 0.04 * commandBlend;
         mesh.rotation.z = 0;
         if (mesh.userData.armL && mesh.userData.armR) {
           const sway = Math.sin(breathPhase * 2.8 + mesh.id) * 0.16;
@@ -9624,15 +9694,16 @@ function updateAttackMotions() {
         }
       } else {
         const enemyCycle = breathPhase * 4.2 + mesh.id;
+        mesh.position.x = bx;
+        mesh.position.z = bz;
         mesh.position.y = Math.abs(Math.sin(enemyCycle * 0.7)) * 0.055;
         const breathScale = 1 + Math.sin(enemyCycle) * 0.022;
-        const chargeScale = (mesh.userData.chargeScale || 1) * targetScale;
-        mesh.scale.set(baseScale * breathScale * chargeScale, baseScale / breathScale * chargeScale, baseScale * breathScale * chargeScale);
+        mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
         mesh.rotation.z = Math.sin(enemyCycle * 0.5) * 0.045;
         mesh.rotation.x = Math.sin(enemyCycle) * 0.03;
-        if (mesh.userData.chargeTremble) {
-          mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03;
-          mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02;
+        if (mesh.userData._chargeTrembleBlend > 0) {
+          mesh.rotation.z += Math.sin(breathPhase * 45) * 0.03 * mesh.userData._chargeTrembleBlend;
+          mesh.rotation.x += Math.cos(breathPhase * 39) * 0.02 * mesh.userData._chargeTrembleBlend;
         }
         if (mesh.userData.armL && mesh.userData.armR) {
           const swing = Math.sin(enemyCycle) * 0.42;

@@ -244,6 +244,20 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
     if (elSpd) elSpd.textContent = String(spdOf(fighter));
     refreshDenpaPresentCounts();
+    // loop54島: プレゼント成功で育成行(あと何回・合計)と鮮度の印が
+    // 二値で替わっていた。成功した直後だけ印を付けて入りを再生する
+    // (開くとき・失敗したときは付けない。数値・判定は不変)
+    const growthLineEl = document.getElementById('denpa-present-growth-line');
+    if (growthLineEl) {
+      growthLineEl.classList.remove('just-presented');
+      void growthLineEl.offsetWidth;
+      growthLineEl.classList.add('just-presented');
+    }
+    if (freshPill) {
+      freshPill.classList.remove('just-presented');
+      void freshPill.offsetWidth;
+      freshPill.classList.add('just-presented');
+    }
   };
   const refreshDenpaPresentCounts = () => {
     const counts = (typeof window.getFieldHarvestCounts === 'function')
@@ -325,6 +339,20 @@ function showDenpaStatusModal(fighter: Fighter, options: {
 
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備ボックス (対象種のときだけ出る)
   renderDenpaSignatureBox(fighter);
+
+  // loop54島: レベルアップ連続表示は閉じる→次を開くが同一フレームで
+  // 起きるため、2人目以降は中身が二値で替わっていた。ページ替えのときだけ
+  // 箱に印を付けて入りを再生する(初回・ステータス確認では付けない)。
+  // プレゼント成功の印も開くたび外し、前回の残りで再生しない
+  document.getElementById('denpa-present-growth-line')?.classList.remove('just-presented');
+  freshPill?.classList.remove('just-presented');
+  if (elBox) {
+    elBox.classList.remove('just-paged');
+    if ((options.pageIndex ?? 0) > 0) {
+      void (elBox as HTMLElement).offsetWidth;
+      elBox.classList.add('just-paged');
+    }
+  }
 
   if (elIndicator) {
     if (options.totalCount && options.totalCount > 1) {
@@ -1007,7 +1035,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
   }
 }
 
-function renderDenpaRosterView(justChangedFighter?: Fighter): void { // loop51島: 直後に替わったタグだけ印を付ける
+function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false): void { // loop51島: 直後に替わったタグだけ印を付ける / loop54島: ページめくりだけ格子に印を付ける
   const el = document.getElementById('party-roster');
   if (!el) return;
 
@@ -1311,7 +1339,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter): void { // loop51�
 
           <div class="denpa-grid-wrapper">
             <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
-            <div class="denpa-roster-grid"${denpaRosterTab === 'box' ? ` style="--grid-rows:${boxGridRows}" data-rows="${boxGridRows}"` : ''}>
+            <div class="denpa-roster-grid${justPaged ? ' just-paged' : ''}"${denpaRosterTab === 'box' ? ` style="--grid-rows:${boxGridRows}" data-rows="${boxGridRows}"` : ''}>
               ${gridSlotsHtml}
             </div>
             <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
@@ -1365,8 +1393,14 @@ window.showPartyBoxDiffHelp = function(): void {
 };
 
 window.changeDenpaPage = function(delta: number) {
+  const prevPage = denpaRosterPage;
   denpaRosterPage += delta;
-  renderDenpaRosterView();
+  // loop54島: ページめくりで格子15枠が二値で替わっていた。実際に替わった
+  // ときだけ印を付け、端で丸め戻されて同じページなら印を外す(判定は不変)
+  renderDenpaRosterView(undefined, denpaRosterPage !== prevPage);
+  if (denpaRosterPage === prevPage) {
+    document.querySelector('.denpa-roster-grid.just-paged')?.classList.remove('just-paged');
+  }
 };
 
 window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {

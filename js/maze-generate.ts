@@ -12688,8 +12688,13 @@ function updateAlertMarkerFade(marker: any, wantVisible: boolean, dt: number): v
   marker.userData.alertFade01 = target > cur
     ? Math.min(target, cur + step) : Math.max(target, cur - step);
   const fade = marker.userData.alertFade01;
-  marker.visible = fade > 0.01;
-  if (marker.material) marker.material.opacity = fade * fade * (3 - 2 * fade);
+  // loop54: 本体側の出現フェード(ステージ11亡霊)と濃さを掛け合わせる。
+  // 以前は毎フレームここで濃さ1へ上書きされ、本体が透明でも「！」だけ
+  // 全濃度で二値出現していた。倍率未設定の通常マーカーは従来どおり。
+  const mul = typeof marker.userData.alertFadeMul01 === 'number'
+    ? Math.max(0, Math.min(1, marker.userData.alertFadeMul01)) : 1;
+  marker.visible = fade > 0.01 && mul > 0.01;
+  if (marker.material) marker.material.opacity = fade * fade * (3 - 2 * fade) * mul;
 }
 if (typeof window !== 'undefined') (window as any).updateAlertMarkerFade = updateAlertMarkerFade;
 
@@ -13284,6 +13289,9 @@ function clearStageObjects(): void {
     disposeStageGeometry(window.shrineHonden);
     window.shrineHonden = null;
   }
+  // loop54: 本殿の光アニメ参照を場面切替で捨てる(破棄済みの扉素材・
+  // 光源を次の場面でも書き続けていた。光り方は従来どおり)
+  shrineShineAnim = null;
   if (typeof altarGates !== 'undefined') {
     altarGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
     altarGates = [];
@@ -14056,6 +14064,10 @@ function shrineShine01(elapsedSec: number): number {
 let shrineShineAnim: { startEnvSec: number; doorMat: any; fromIntensity: number; light: any } | null = null;
 function shineShrineHonden(): void {
   if (!window.shrineHonden) return;
+  // loop54: 同じ本殿へ重ねて呼ばれると点光源が積み重なって明るさが
+  // 倍化し、光量も0から育て直して落ち込んでいた。光り済み・進行中は
+  // 何もしない(0.6秒・最終の発光0.8/光量1.5は従来どおり)
+  if (window.shrineHonden.userData.shineLight) return;
   const door = window.shrineHonden.userData.door;
   let doorMat: any = null;
   let fromIntensity = 0;
@@ -14067,6 +14079,7 @@ function shineShrineHonden(): void {
   const light = new THREE.PointLight(0xffaa00, 0, 10);
   light.position.set(0, 2, 3);
   window.shrineHonden.add(light);
+  window.shrineHonden.userData.shineLight = light;
   const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
   shrineShineAnim = { startEnvSec: envSec, doorMat, fromIntensity, light };
   updateShrineShine();

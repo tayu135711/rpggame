@@ -441,6 +441,19 @@ function updateRainFade(dt: number): void {
 window.updateRainFade = updateRainFade;
 window.setRainVisible = setRainVisible;
 
+/**
+ * 雨粒の座標をカメラ中心の範囲へ剰余で包み込む(純粋関数)。
+ * 2026/12/16 修正(モーション点検ループ54): 以前は範囲外なら1回だけ
+ * ±RAIN_AREA していたため、ワープ等でカメラが51(=AREA+half)より
+ * 大きく跳ぶと雨粒が範囲外に残り、落下して再配置されるまで
+ * (最大約1.1秒)カメラ周りの雨が欠けていた。落下速度・範囲・個数は不変。
+ */
+function rainWrapAroundCamera(value: number, center: number, area: number): number {
+  const half = area / 2;
+  return center - half + (((value - (center - half)) % area) + area) % area;
+}
+window.rainWrapAroundCamera = rainWrapAroundCamera;
+
 /** 雨粒を落とす(毎フレーム)。カメラのまわりに留まるよう包み込む。 */
 function updateRainPoints(points: any, camera: any, dt: number): void {
   if (!points || !camera) return;
@@ -449,7 +462,6 @@ function updateRainPoints(points: any, camera: any, dt: number): void {
   const cx = camera.position.x, cz = camera.position.z;
   const fall = RAIN_FALL_SPEED * dt;
   const drift = RAIN_DRIFT_X * dt;
-  const half = RAIN_AREA / 2;
   for (let i = 0; i < RAIN_DROP_COUNT; i++) {
     let y = (arr[i * 3 + 1] ?? 0) - fall;
     let x = (arr[i * 3] ?? 0) + drift;
@@ -460,10 +472,8 @@ function updateRainPoints(points: any, camera: any, dt: number): void {
       x = cx + (Math.random() - 0.5) * RAIN_AREA;
       z = cz + (Math.random() - 0.5) * RAIN_AREA;
     }
-    if (x < cx - half) x += RAIN_AREA;
-    if (x > cx + half) x -= RAIN_AREA;
-    if (z < cz - half) z += RAIN_AREA;
-    if (z > cz + half) z -= RAIN_AREA;
+    x = rainWrapAroundCamera(x, cx, RAIN_AREA);
+    z = rainWrapAroundCamera(z, cz, RAIN_AREA);
     arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
   }
   attr.needsUpdate = true;

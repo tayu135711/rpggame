@@ -120,6 +120,9 @@ check('畑・おまつりの入口がHTMLとメニューに残っていない',
 // ---------- 料理A: 魚種で変わる料理の vm ----------
 const lifeElements = new Map();
 const lifeContext = {
+  // 2026/12/16: island-life.ts が住民の仮想時計の初期値に performance.now() を
+  // 使うようになったため、ブラウザ同様に performance を渡す（モック不足の修正）。
+  performance,
   document: {
     getElementById(id) {
       if (!lifeElements.has(id)) lifeElements.set(id, makeElement());

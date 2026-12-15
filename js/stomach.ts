@@ -459,6 +459,12 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '',
     }
   }
   if (overlay && caption) {
+    // 演出の途中で次の食事が始まると show が付いたままになり、フェードイン・
+    // カード上昇・光輪のCSS一回限り演出が頭から再生されず終端姿勢のまま
+    // 文面だけ切り替わっていた。一度外してリフローを挟み再始動させる
+    // (演出長3200ms・文面の切替時刻は不変)
+    overlay.className = '';
+    void overlay.offsetWidth;
     overlay.className = 'show';
     caption.textContent = '食べ物を手に取る……';
     // 2026/12/03 追加: みんなで食べるときは、こちらの一言にする(食事中の決まり文句は使わない)

@@ -50,7 +50,11 @@ console.log('--- どうぐやの素材購入と料理 ---');
   const toasts = [];
   const fishStock = [{ name: 'アジ' }, { name: 'タイ' }];
   const ctx = {
-    console, setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout() {},
+    console,
+    // 2026/12/16: island-life.ts が住民の仮想時計の初期値に performance.now() を
+    // 使うようになったため、ブラウザ同様に performance を渡す（モック不足の修正）。
+    performance,
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout() {},
     THREE: {
       Group, Mesh, MeshStandardMaterial: class {},
       SphereGeometry: Geometry, ConeGeometry: Geometry, CylinderGeometry: Geometry,

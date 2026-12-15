@@ -337,7 +337,10 @@ function updateParasiteAppearances(now: number): void {
     if (app.scaleAnim) {
       const a = app.scaleAnim;
       const p = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
-      app.scaleK = a.from + (a.to - a.from) * p;
+      // 2026/12/16 修正(モーション点検ループ21): 大きさだけ線形で
+      // 出だし・止まり際の速度が跳んでいた。位置と同じ緩急へ寄せる
+      // (長さ・始点・終点は不変)。
+      app.scaleK = a.from + (a.to - a.from) * parasiteEaseInOut(p);
       if (p >= 1) {
         app.scaleAnim = null;
         if (app.phase === 'form') app.phase = 'drift';
@@ -371,6 +374,20 @@ function hasFieldParasiteAppearance(): boolean {
   return parasiteAppearances.some(app => app.kind === 'field');
 }
 
+/** 縦持ちで止まっていた分だけ登場の時刻を繰り延べる。
+ * 2026/12/16 修正(モーション点検ループ21): 登場は会話と同期するため
+ * 実時間で進めるが、縦持ち中は更新自体が止まる。繰り延べないと横に
+ * 戻した瞬間に位置・大きさ・うごめきの位相が跳んでいた。 */
+function parasiteNotePortraitFrozenMs(ms: number): void {
+  const shift = Math.max(0, ms || 0);
+  if (!shift) return;
+  for (const app of parasiteAppearances) {
+    app.startedAt += shift;
+    if (app.posAnim) app.posAnim.t0 += shift;
+    if (app.scaleAnim) app.scaleAnim.t0 += shift;
+  }
+}
+(window as any).parasiteNotePortraitFrozenMs = parasiteNotePortraitFrozenMs;
 (window as any).updateParasiteAppearances = updateParasiteAppearances;
 (window as any).hasFieldParasiteAppearance = hasFieldParasiteAppearance;
 (window as any).clearBattleParasiteAppearances = clearBattleParasiteAppearances;

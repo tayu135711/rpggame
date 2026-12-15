@@ -2592,6 +2592,27 @@ function spawnWallMimicDisguise(x: number, z: number, axis: 'x' | 'z', edge: { r
  */
 const ENEMY_SPAWN_RISE_SEC = 0.55;
 const ENEMY_SPAWN_RISE_FROM = 0.35;
+/** 0..1 を両端で速度0の滑らかな係数へ(モーション点検ループ21の包絡用) */
+function fieldSmooth01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
+/**
+ * 追加出現の土煙の濃さ。2026/12/16 修正(モーション点検ループ21):
+ * 敵本体は小さい姿からせり上がるのに、土煙だけ濃さ0.4・等倍で
+ * 二値出現していた。最初の15%で入り、頂点0.4と終わり0は従来どおり。
+ */
+function enemySpawnDustOpacity01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const inK = fieldSmooth01(c / 0.15);
+  return 0.4 * inK * Math.max(0, (1 - c) / 0.85);
+}
+/** 土煙の大きさ。入りだけ小さくし、包絡明け以降は従来線(0.7+p*1.1) */
+function enemySpawnDustScale01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const inK = fieldSmooth01(c / 0.15);
+  return (0.7 + c * 1.1) * (0.55 + 0.45 * inK);
+}
 function beginEnemySpawnRise(enemy: any): void {
   const mesh = enemy && enemy.mesh;
   if (!mesh || !mesh.scale || mesh.userData._spawnRise) return;
@@ -2604,12 +2625,14 @@ function beginEnemySpawnRise(enemy: any): void {
     for (let i = 0; i < 6; i++) {
       const puff = new THREE.Mesh(
         new THREE.SphereGeometry(0.22, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xcbb59a, transparent: true, opacity: 0.4, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: 0xcbb59a, transparent: true, opacity: 0, depthWrite: false }),
       );
       const angle = (i / 6) * Math.PI * 2;
       const baseX = mesh.position.x + Math.cos(angle) * 0.45;
       const baseZ = mesh.position.z + Math.sin(angle) * 0.45;
       puff.position.set(baseX, 0.16, baseZ);
+      const ds0 = enemySpawnDustScale01(0);
+      puff.scale.set(ds0, ds0 * 0.55, ds0);
       scene.add(puff);
       dust.push({ mesh: puff, baseX, baseZ, angle });
     }
@@ -2636,9 +2659,9 @@ function updateEnemySpawnRise(enemy: any, dt: number): void {
     d.mesh.position.x = mesh.position.x + Math.cos(d.angle) * spread;
     d.mesh.position.z = mesh.position.z + Math.sin(d.angle) * spread;
     d.mesh.position.y = 0.16 + p * 0.3;
-    const ds = 0.7 + p * 1.1;
+    const ds = enemySpawnDustScale01(p);
     d.mesh.scale.set(ds, ds * 0.55, ds);
-    if (d.mesh.material) d.mesh.material.opacity = 0.4 * (1 - p);
+    if (d.mesh.material) d.mesh.material.opacity = enemySpawnDustOpacity01(p);
   }
   if (p >= 1) {
     mesh.scale.set(rise.fullScale, rise.fullScale, rise.fullScale);
@@ -2674,14 +2697,19 @@ function beginEnemyMeshFadeOut(mesh: any): void {
   if (typeof stageDecorations !== 'undefined' && !stageDecorations.includes(mesh)) stageDecorations.push(mesh);
   enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats });
 }
+/** 消失フェードの残り濃さ。線形だと出だしと消え際で速度が跳ぶため両端を滑らかにする */
+function enemyMeshFadeOpacity01(p: number): number {
+  return 1 - fieldSmooth01(p);
+}
 function updateEnemyMeshFades(dt: number): void {
   if (!enemyMeshFades.length) return;
   const step = Math.max(0, Math.min(dt || 0, 0.1));
   enemyMeshFades = enemyMeshFades.filter((f) => {
     f.t += step / f.duration;
     const p = Math.min(1, f.t);
-    for (const s of f.mats) { s.mat.transparent = true; s.mat.opacity = s.opacity * (1 - p); }
-    f.mesh.position.y = f.baseY + p * 0.3;
+    const remain = enemyMeshFadeOpacity01(p);
+    for (const s of f.mats) { s.mat.transparent = true; s.mat.opacity = s.opacity * remain; }
+    f.mesh.position.y = f.baseY + fieldSmooth01(p) * 0.3;
     if (p < 1) return true;
     if (window.scene) window.scene.remove(f.mesh);
     if (typeof stageDecorations !== 'undefined') {
@@ -2693,6 +2721,10 @@ function updateEnemyMeshFades(dt: number): void {
   });
 }
 if (typeof window !== 'undefined') (window as any).updateEnemyMeshFades = updateEnemyMeshFades;
+// 2026/12/16 追加(モーション点検ループ21): 大砲・かけら・山・漂流瓶など
+// 取得/撃破で二値消失していた物も同じフェードを使えるよう公開する。
+// 判定・報酬・カウントは呼び出し側で従来どおり即時に確定し、見た目だけ遅らせる。
+if (typeof window !== 'undefined') (window as any).beginEnemyMeshFadeOut = beginEnemyMeshFadeOut;
 
 /** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れる)。
  *  2026/12/13 変更: すぐ戦闘には入らず、姿が出たあとプレイヤーは移動でき、
@@ -2843,7 +2875,7 @@ function spawnPitfallTreasure(): void {
       }
     }
     if (nearChest) continue;
-    if (typeof spawnChest === 'function') spawnChest(x, z, false, id);
+    if (typeof spawnChest === 'function') spawnChest(x, z, false, id, false, true);
     return;
   }
   console.warn(`[pitfall] 宝箱を置ける場所が無かった（ステージ${stageNo}）。`);
@@ -2977,7 +3009,12 @@ function triggerSwarmZone(zone: SwarmZone): void {
     const z = player.position.z + Math.sin(ang) * rad;
     if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.65)) continue;
     if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(x, z)) continue;
-    if (typeof spawnEnemy === 'function') spawnEnemy(x, z, pool);
+    if (typeof spawnEnemy === 'function') {
+      const swarmEnemy = spawnEnemy(x, z, pool);
+      // 2026/12/16 修正(モーション点検ループ22): 大群が等倍で二値出現
+      // していた。追加出現と同じせり上がりにする(数・強さ・即戦闘は不変)。
+      if (swarmEnemy) beginEnemySpawnRise(swarmEnemy);
+    }
     placed++;
   }
   // 一番近い敵とすぐ戦闘に入る
@@ -3442,7 +3479,7 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
   const pick = surprisePick(deadEnds, stageNo, floorIdx, 71 + (daySalt % 97));
   if (!pick) return;
   const id = `night-chest-${stageNo}-${floorIdx}-${dayKey}`;
-  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id) : false;
+  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id, false, true) : false; // 夜の宝箱も途中出現はせり上がり(ループ22統合)
   if (spawned && typeof window.showToast === 'function') {
     window.showToast('夜だけの宝箱が あらわれた！');
   }
@@ -6013,7 +6050,7 @@ function removeChestObstacle(chest: MazeChest): void {
   chest.obstacle = undefined;
 }
 
-function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false): boolean {
+function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false, riseIn: boolean = false): boolean {
   // ボス報酬の金箱だけは従来IDがnullで、再訪時に再出現する余地があった。
   // ステージ番号を含む固定IDにして、通常の開封済み箱と同じ保存経路へ乗せる。
   if (isBossReward && !id) id = `stage${currentStageNo || 1}-boss-reward-chest`;
@@ -6026,8 +6063,8 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   // 「金の宝箱が出現した！」と案内して宝箱を開けるのを待ち続け、宝箱が無いのに島へ戻れなくなっていた。
   if (!isBossReward && id && openedChestIds.has(id)) return false;
   // ミミック化はブロンズだけ (銀・金・ボスの金は対象外)
-  if (rarity === 'bronze' && isSillyMimicChestId(id, currentStageNo)) { spawnSillyMimicChest(x, z, id); return true; }
-  if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }
+  if (rarity === 'bronze' && isSillyMimicChestId(id, currentStageNo)) { spawnSillyMimicChest(x, z, id, riseIn); return true; }
+  if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id, riseIn); return true; }
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
   const colors = CHEST_RARITY_COLORS[rarity];
@@ -6050,6 +6087,11 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   mesh.add(marker);
   mesh.rotation.y = (Math.random() - 0.5) * 0.4;
   chests.push({ mesh, opened: false, isGolden: rarity === 'gold' || rarity === 'bossGold', rarity, isFirstClearReward, id, isMimic: false, isBossReward, obstacle: addChestObstacle(x, z) });
+  // 2026/12/16 修正(モーション点検ループ22): 場面の途中で現れる宝箱
+  // (秘密・落とし穴のごほうび・紋章・記憶の扉・山掘り・炭掘り・試練報酬)が
+  // 等倍で二値出現していた。riseIn のときだけ小さい姿からせり上げる
+  // (判定・報酬・開封条件は従来どおり即時。初期配置の箱は従来どおり)。
+  if (riseIn) beginChestSpawnRise(mesh);
   return true;
 }
 
@@ -6062,7 +6104,7 @@ function hasUnopenedBossRewardChest(): boolean {
 }
 window.hasUnopenedBossRewardChest = hasUnopenedBossRewardChest;
 
-function spawnMimicChest(x: number, z: number, id: string | null = null): void {
+function spawnMimicChest(x: number, z: number, id: string | null = null, riseIn: boolean = false): void {
   if (id && openedChestIds.has(id)) return;
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
@@ -6073,6 +6115,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   marker.position.y = 1.8;
   mesh.add(marker);
   chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
+  if (riseIn) beginChestSpawnRise(mesh);
 }
 
 /**
@@ -6080,7 +6123,7 @@ function spawnMimicChest(x: number, z: number, id: string | null = null): void {
  * まったく同じ(マーカーも同じピンク)にしておき、開けるまであほなミミックか
  * 分からないようにする。驚きがネタなので、見た目では区別できないのが仕様。
  */
-function spawnSillyMimicChest(x: number, z: number, id: string | null = null): void {
+function spawnSillyMimicChest(x: number, z: number, id: string | null = null, riseIn: boolean = false): void {
   if (id && openedChestIds.has(id)) return;
 
   const mesh = (typeof window.buildChest === 'function') ? window.buildChest() : new THREE.Group();
@@ -6091,6 +6134,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
   marker.position.y = 1.8;
   mesh.add(marker);
   chests.push({ mesh, opened: false, isGolden: false, rarity: 'bronze', id, isMimic: true, isSillyMimic: true, isBossReward: false, obstacle: addChestObstacle(x, z) });
+  if (riseIn) beginChestSpawnRise(mesh);
 }
 
 /* ---------------------------------------------------------
@@ -7935,6 +7979,39 @@ function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
 --------------------------------------------------------- */
 let openingChestAnims: any[] = [];
 let chestSparkleAnims: any[] = [];
+let chestSpawnRiseAnims: any[] = [];
+const CHEST_SPAWN_RISE_MS = 450;
+/** 途中出現の宝箱の大きさ。両端で速度0、終わりは等倍(判定・報酬は即時) */
+function chestSpawnRiseScale01(t: number): number {
+  return 0.35 + 0.65 * fieldSmooth01(t);
+}
+/** 途中出現の宝箱の沈み込み。終わりは従来の高さ0 */
+function chestSpawnRiseSinkY(t: number): number {
+  return -(1 - fieldSmooth01(t)) * 0.35;
+}
+function beginChestSpawnRise(mesh: any): void {
+  if (!mesh || !mesh.scale || !mesh.position) return;
+  const s0 = chestSpawnRiseScale01(0);
+  mesh.scale.set(s0, s0, s0);
+  mesh.position.y = chestSpawnRiseSinkY(0);
+  chestSpawnRiseAnims.push({ mesh, elapsedMs: 0, duration: CHEST_SPAWN_RISE_MS });
+}
+/**
+ * 開封きらめきの濃さ。2026/12/16 修正(モーション点検ループ21):
+ * 濃さ1・等倍で二値出現していた。最初の15%で入り、頂点1と
+ * 終わり0・長さ500msは従来どおり。
+ */
+function chestSparkleOpacity01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const inK = fieldSmooth01(c / 0.15);
+  return inK * Math.max(0, (1 - c) / 0.85);
+}
+/** 開封きらめきの大きさ。入りだけ小さくし、包絡明け以降は従来線(1+t*3.2) */
+function chestSparkleScale01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const inK = fieldSmooth01(c / 0.15);
+  return (1 + c * 3.2) * (0.35 + 0.65 * inK);
+}
 
 function triggerChestOpenAnimation(chest: any): void {
   const hinge = chest.mesh.userData.lidHinge;
@@ -7945,8 +8022,9 @@ function triggerChestOpenAnimation(chest: any): void {
 
   const sparkle = new THREE.Mesh(
     new THREE.SphereGeometry(0.16, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 })
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
   );
+  sparkle.scale.setScalar(chestSparkleScale01(0));
   sparkle.position.copy(chest.mesh.position);
   sparkle.position.y += 1.3;
   if (window.scene) window.scene.add(sparkle);
@@ -7960,6 +8038,16 @@ function triggerChestOpenAnimation(chest: any): void {
 /** 毎フレーム呼び出して、開封中の宝箱のふた・きらめきアニメを進める */
 function updateChestAnimations(dt: number = 0): void {
   const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+  if (chestSpawnRiseAnims.length) {
+    chestSpawnRiseAnims = chestSpawnRiseAnims.filter(a => {
+      a.elapsedMs += stepMs;
+      const t = Math.min(1, a.elapsedMs / a.duration);
+      const s = chestSpawnRiseScale01(t);
+      if (a.mesh.scale) a.mesh.scale.set(s, s, s);
+      if (a.mesh.position) a.mesh.position.y = chestSpawnRiseSinkY(t);
+      return t < 1;
+    });
+  }
   if (openingChestAnims.length) {
     openingChestAnims = openingChestAnims.filter(a => {
       a.elapsedMs += stepMs;
@@ -7978,8 +8066,8 @@ function updateChestAnimations(dt: number = 0): void {
         if (typeof window.disposeModel === 'function') window.disposeModel(a.sparkle);
         return false;
       }
-      a.sparkle.scale.setScalar(1 + t * 3.2);
-      a.sparkle.material.opacity = 1 - t;
+      a.sparkle.scale.setScalar(chestSparkleScale01(t));
+      a.sparkle.material.opacity = chestSparkleOpacity01(t);
       return true;
     });
   }
@@ -12129,6 +12217,18 @@ function stairsGateAtTop(x: number, z: number): boolean {
 }
 (window as any).stairsGateAtTop = stairsGateAtTop;
 
+/**
+ * 2026/12/16 修正(モーション点検ループ21): 従来の min(1, dt*10) は
+ * 低FPSで係数が1に張り付いて吸着し、収束の速さがフレームレートで
+ * 変わっていた。60fps時の係数(10/60)に一致する指数係数へ替える。
+ * 目標高さ・判定・移動速度は不変。
+ */
+function fieldFrameRateLerpK(dt: number): number {
+  const step = Math.max(0, dt || 0);
+  return 1 - Math.exp(-10.9396 * step);
+}
+if (typeof window !== 'undefined') (window as any).fieldFrameRateLerpK = fieldFrameRateLerpK;
+
 function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
@@ -12139,7 +12239,7 @@ function updateStairsStepUp(dt: number): void {
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
   const targetY = stairsHeightAt(player.position.x, player.position.z);
-  const k = Math.min(1, (dt || 0.016) * 10);
+  const k = fieldFrameRateLerpK(dt || 0.016);
   player.position.y += (targetY - player.position.y) * k;
   if (Math.abs(player.position.y - targetY) < 0.01) player.position.y = targetY;
 }
@@ -12858,10 +12958,13 @@ function revealStageSecret(secret: MazeStageSecret): void {
     stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
   }
   if (secret.kind === 'chest') {
-    spawnChest(secret.x, secret.z, false, secret.id);
+    spawnChest(secret.x, secret.z, false, secret.id, false, true);
     if (typeof window.showToast === 'function') window.showToast(String(secret.message || 'ひみつの たからばこを みつけた！'));
   } else if (secret.kind === 'enemy') {
-    spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
+    const secretEnemy = spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
+    // 2026/12/16 修正(モーション点検ループ22): 隠れた敵が等倍で二値出現
+    // していた。追加出現と同じせり上がりにする(強さ・判定は不変)。
+    if (secretEnemy) beginEnemySpawnRise(secretEnemy);
     if (typeof window.showToast === 'function') window.showToast('どこからか かくれたモンスターが あらわれた！');
   } else if (secret.kind === 'emptyChest') {
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の最初の宝箱は空っぽで、
@@ -12869,7 +12972,8 @@ function revealStageSecret(secret: MazeStageSecret): void {
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
     if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation({ mesh: secret.mesh });
     const spawnTutorialFromChest = (): void => {
-      spawnEnemy(secret.x, secret.z, [0]);
+      const tutorialSpawned = spawnEnemy(secret.x, secret.z, [0]);
+      if (tutorialSpawned) beginEnemySpawnRise(tutorialSpawned);
       const tutorialEnemy = enemies[enemies.length - 1];
       if (tutorialEnemy) {
         tutorialEnemy.isTutorialEnemy = true;
@@ -13484,20 +13588,51 @@ function setupShrineArena(stageNo: number): void {
 }
 window.setupShrineArena = setupShrineArena;
 
+/**
+ * 本殿の扉が光る包絡(2026/12/16 追加・モーション点検ループ23)。
+ * 以前は発光強度0.8・点光源1.5が瞬時に付いていた。最終値・色は
+ * 従来どおりで、環境時計(fieldEnvTimeSec)で約0.6秒かけて育てる
+ * (会話・結果モーダル・縦持ちの間は環境時計が止まるため消費しない)。
+ */
+const SHRINE_SHINE_SEC = 0.6;
+function shrineShine01(elapsedSec: number): number {
+  const c = Math.max(0, Math.min(1, Math.max(0, elapsedSec) / SHRINE_SHINE_SEC));
+  return c * c * (3 - 2 * c);
+}
+let shrineShineAnim: { startEnvSec: number; doorMat: any; fromIntensity: number; light: any } | null = null;
 function shineShrineHonden(): void {
   if (!window.shrineHonden) return;
   const door = window.shrineHonden.userData.door;
+  let doorMat: any = null;
+  let fromIntensity = 0;
   if (door) {
     door.material.emissive.setHex(0xffaa00);
-    door.material.emissiveIntensity = 0.8;
+    doorMat = door.material;
+    fromIntensity = typeof doorMat.emissiveIntensity === 'number' ? doorMat.emissiveIntensity : 0;
   }
-  const light = new THREE.PointLight(0xffaa00, 1.5, 10);
+  const light = new THREE.PointLight(0xffaa00, 0, 10);
   light.position.set(0, 2, 3);
   window.shrineHonden.add(light);
+  const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
+  shrineShineAnim = { startEnvSec: envSec, doorMat, fromIntensity, light };
+  updateShrineShine();
 }
 window.shineShrineHonden = shineShrineHonden;
 
+function updateShrineShine(): void {
+  if (!shrineShineAnim) return;
+  const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
+  const k = shrineShine01(envSec - shrineShineAnim.startEnvSec);
+  if (shrineShineAnim.doorMat) {
+    shrineShineAnim.doorMat.emissiveIntensity =
+      shrineShineAnim.fromIntensity + (0.8 - shrineShineAnim.fromIntensity) * k;
+  }
+  if (shrineShineAnim.light) shrineShineAnim.light.intensity = 1.5 * k;
+  if (k >= 1) shrineShineAnim = null;
+}
+
 function updateShrineGateProximity(): void {
+  updateShrineShine();
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
 

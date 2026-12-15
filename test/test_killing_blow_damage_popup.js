@@ -39,8 +39,9 @@ check('通常の保持時間は1200ms', /const DAMAGE_POPUP_HOLD_MS = 1200;/.tes
 check('とどめの保持時間は2400ms', /const KILLING_BLOW_POPUP_HOLD_MS = 2400;/.test(scene));
 check('showDamagePopup に killingBlow 引数がある', scene.includes('killingBlow: boolean = false'));
 check('とどめのとき killing-blow クラスを付ける', scene.includes("+ (killingBlow ? ' killing-blow' : '')"));
+// loop23: 削除タイマーは倍速設定で割る形になった(1倍速では従来どおり)。
 check('削除タイマーはとどめで保持時間を切り替える',
-  scene.includes('setTimeout(() => el.remove(), killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS);'));
+  scene.includes('setTimeout(() => el.remove(), (killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS) / popupTimeScale);'));
 check('とどめの数字は1つだけにする(再表示で二重に出さない)',
   scene.includes("damagePopupContainer.querySelectorAll('.damage-popup.killing-blow')"));
 check('CSS: killing-blow は2.3秒アニメーション', /\.damage-popup\.killing-blow \{\s*animation: damage-float-killing 2\.3s/.test(css));

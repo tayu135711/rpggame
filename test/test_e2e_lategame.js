@@ -51,7 +51,10 @@ const dom = new JSDOM(htmlContent, {
 const { window } = dom;
 const document = window.document;
 
-window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16); // 2026/12/16 追随: rAFは時刻引数を渡す
+// 実ブラウザの rAF はコールバックへ時刻(performance.now 相当)を渡す。
+// 渡さないと、漂着・出航カットシーンのように rAF の時刻引数で dt を
+// 積算する演出が now=undefined で進まず止まるため、同じ形で渡す。
+window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
 window.matchMedia = (query) => ({
@@ -569,14 +572,7 @@ async function departToStage(stageNo) {
   // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
   // 航行案内 (一度だけ) が先に出ることがある。読み切ってから出発確認を待つ。
   await drainDialogues(20000);
-  // 2026/12/16 追随: 島案内の遅延表示でスポーンへ戻されることがあるため、
-  // 出発確認が出るまで港へ寄せ直す(実プレイで歩き直すのと同じ)。
-  await waitFor('港の出発確認が出る', async () => {
-    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return true;
-    if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { await drainDialogues(8000); return false; }
-    ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
-    return false;
-  }, 30000);
+  await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
   click('#btn-generic-confirm-yes');
   await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
   const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];

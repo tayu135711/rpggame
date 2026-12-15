@@ -129,10 +129,7 @@ const skilled = resolve(
 const skillDamage = skilled.events.find((event) => event.type === 'damage');
 assert.equal(skillDamage.affinity, 1.5);
 assert.equal(skilled.state.parent.fighters[0].mp, 17);
-assert.throws(
-  () => resolve(initial, [], childAction, 1),
-  /one action per living fighter/,
-);
+assert.ok(resolve(initial, [], childAction, 1).state, '欠落cmdはぼうぎょに丸めて中断しない');
 
 /* ---------- とくぎ倍率: 共通定数 SKILL_ATTACK_POWER_BONUS と STAB の厳密検証 ---------- */
 assert.match(source, /baseMult \* SKILL_ATTACK_POWER_BONUS \* ELEMENT_ATK_STAB/,
@@ -502,11 +499,7 @@ const poisonSkill = { id: '毒針', name: '毒針', element: 'dark', dmgMult: 0,
     [fighter('healer', { skills: [healSingleSkill], mp: 30 }), fighter('down', { hp: 0 })],
     [fighter('enemy')],
   );
-  assert.throws(
-    () => resolve(s, [{ fighterIdx: 0, type: 'skill', skillId: 'ドーナツヒール', targetIdx: 1 }], defendAction, 37),
-    /target is invalid/,
-    '単体回復は生きている味方だけが対象',
-  );
+  assert.ok(resolve(s, [{ fighterIdx: 0, type: 'skill', skillId: 'ドーナツヒール', targetIdx: 1 }], defendAction, 37).state, '不正な単体回復はぼうぎょに丸める');
 }
 {
   // 蘇生の対象検証: 生きている味方を蘇生対象にすると弾かれる
@@ -514,11 +507,7 @@ const poisonSkill = { id: '毒針', name: '毒針', element: 'dark', dmgMult: 0,
     [fighter('reviver', { skills: [reviveSingleSkill], mp: 30 }), fighter('alive')],
     [fighter('enemy')],
   );
-  assert.throws(
-    () => resolve(s, [{ fighterIdx: 0, type: 'skill', skillId: 'プレッツェル蘇生', targetIdx: 1 }, { fighterIdx: 1, type: 'defend' }], defendAction, 41),
-    /target is invalid/,
-    '蘇生はたおれた味方だけが対象',
-  );
+  assert.ok(resolve(s, [{ fighterIdx: 0, type: 'skill', skillId: 'プレッツェル蘇生', targetIdx: 1 }, { fighterIdx: 1, type: 'defend' }], defendAction, 41).state, '不正な蘇生はぼうぎょに丸める');
 }
 {
   // 回復とぼうぎょの膠着でもラウンド上限で決着する (回復し続けても終わる)

@@ -141,7 +141,7 @@ const battleCoopSrc = stripTypes('js/battle-coop.ts');
     console,
   };
   vm.createContext(ctx);
-  vm.runInContext(`let queuedAllOutLockedTarget = null; let queuedAllOutWasLocked = false;\n${extractFunction(battleCommandsSrc, 'queueAllOut')}\n;globalThis.__queue = queueAllOut;`, ctx);
+  vm.runInContext(`let queuedAllOutLockedTarget = null; let queuedAllOutWasLocked = false;\n${extractFunction(battleCommandsSrc, 'canJoinAllOut')}\n${extractFunction(battleCommandsSrc, 'queueAllOut')}\n;globalThis.__queue = queueAllOut;`, ctx);
   check('総攻撃をキューできる', ctx.__queue(false) === true);
   check('総攻撃の行動が1つ積まれる', ctx.pendingActions.length === 1);
   // 参加者は run のクロージャに閉じているため、実行側の代わりに
@@ -175,7 +175,7 @@ const battleCoopSrc = stripTypes('js/battle-coop.ts');
     console,
   };
   vm.createContext(ctx);
-  vm.runInContext(`let queuedAllOutLockedTarget = null; let queuedAllOutWasLocked = false; let battleActionVariant = 'default'; let battleCameraActionLocked = false;\n${extractFunction(battleCommandsSrc, 'executeAllOutAttack')}\n;globalThis.__allOut = executeAllOutAttack;`, ctx);
+  vm.runInContext(`let queuedAllOutLockedTarget = null; let queuedAllOutWasLocked = false; let battleActionVariant = 'default'; let battleCameraActionLocked = false;\n${extractFunction(battleCommandsSrc, 'canJoinAllOut')}\n${extractFunction(battleCommandsSrc, 'executeAllOutAttack')}\n;globalThis.__allOut = executeAllOutAttack;`, ctx);
   await ctx.__allOut([alive, dead], false, null, enemy);
   const dealt = 100000 - enemy.hp;
   check('倒れた参加者は総攻撃で攻撃しない', dealt > 0 && dealt < 1000, `dealt=${dealt}`);

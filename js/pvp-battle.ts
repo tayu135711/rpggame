@@ -629,6 +629,11 @@ function resolvePvpRound(
       forced: 'confuse',
     });
     if (target.hp === 0) {
+      // loop17: 他の気絶経路(applyDamage)とそろえ、ためも中断する。
+      // 従来はこんらん攻撃で倒れた場合だけためが残り、同ラウンドに
+      // 復活すると翌ラウンドにため攻撃が発動してしまっていた。
+      target.chargingSkillId = undefined;
+      target.chargeTargetIdx = undefined;
       events.push({ type: 'faint', side, fighterIdx: targetIdx });
     }
   };

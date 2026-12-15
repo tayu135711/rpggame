@@ -84,7 +84,8 @@ function updateStage3RipeFloors(dt: number): void {
   if (!player) return;
   if (stage3RipeFall) {
     stage3RipeFall.t += dt;
-    player.position.y = -Math.min(2.2, stage3RipeFall.t * 5);
+    // 等速で沈み始めていたのを加速カーブへ(落下時間0.55秒・深度2.2は不変)
+    player.position.y = -2.2 * pitfallFallEase01(stage3RipeFall.t / 0.55);
     if (stage3RipeFall.t >= 0.55) {
       stage3RipeFall = null;
       (window as any).surprisePitfallFalling = false;

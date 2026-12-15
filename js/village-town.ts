@@ -1281,7 +1281,10 @@ function vtGo(x: number, z: number, rotY: number): void {
   const gen = window.mazeSceneGeneration;
   const ov = vtOverlayEl();
   ov.style.opacity = '1';
-  setTimeout(() => {
+  // 2026/12/16 修正(モーション点検ループ17): 暗転240msが実時間だったため、
+  // 入口を押した直後に縦持ちにすると暗転・移動・明転が全部ゲート裏で終わり、
+  // 横に戻すと家の中に立っていた。保留タイマーで待ちを消費しない(240ms不変)。
+  const go = () => {
     if (window.mazeSceneGeneration === gen) {
       const p = window.player;
       const followers: any[] = window.fieldPartyModels || [];
@@ -1297,7 +1300,9 @@ function vtGo(x: number, z: number, rotY: number): void {
     ov.style.opacity = '0';
     vtBusy = false;
     vtSuppressUntil = performance.now() + 500;
-  }, 240);
+  };
+  if (typeof (window as any).scheduleHeldTimeout === 'function') (window as any).scheduleHeldTimeout(go, 240);
+  else setTimeout(go, 240);
 }
 
 /* ---------------------------------------------------------

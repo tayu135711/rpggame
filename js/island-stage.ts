@@ -1879,7 +1879,8 @@ function checkStage9EndingEvent() {
   showDialogueOnce('seenStage9Ending', STORY.stage9HomecomingEnding, () => {
     // 2026/08/17 修正(バグ): タイマー発火前にステージへ出発すると迷路内で
     // ダイアログが開いてしまう問題を runIfOnIsland() ガードで防ぐ
-    setTimeout(() => runIfOnIsland(runStage9PostCredits), 2200); // 「少し間を置いて」の余韻
+    // 余韻2200msも保留中は消費しない(縦持ち中に地鳴り・会話が裏で始まっていた)
+    scheduleIslandFxHeldTimeout(() => runIfOnIsland(runStage9PostCredits), 2200);
   });
 }
 
@@ -2599,6 +2600,7 @@ function openIslandOverlay() {
         if (document.body.classList.contains('title-screen-active')) return;
         if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined') return;
         if (openingCutscenePlaying
+          || (window as any).isPortraitOrientationBlocked?.()
           || (typeof dialogueOpen !== 'undefined' && dialogueOpen)
           || isIslandMenuOpen()
           || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
@@ -2866,7 +2868,7 @@ function checkShopRevealEvents() {
       return;
     }
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
-    if (openingCutscenePlaying || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
+    if (openingCutscenePlaying || (window as any).isPortraitOrientationBlocked?.() || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
         (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
         (!!loginBonus && loginBonus.style.display === 'flex')) {
       shopRevealWatchId = setTimeout(tick, 500);
@@ -3084,6 +3086,7 @@ function checkEventStageUnlockNotice(): void {
   const tick = () => {
     eventUnlockNoticeWatchId = null;
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
+    if ((window as any).isPortraitOrientationBlocked?.()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }

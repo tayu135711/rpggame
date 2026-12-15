@@ -1843,7 +1843,19 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpAppendLog(`${fighter.name} は たおれた！`);
       pvpActionStatus(`${fighter.name} は たおれた！`, 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
+      // 2026/12/16 修正(loop17): ため中に倒れると、生成側ではためが
+      // 中断するのに表示側の「ため中」バッジとため光が残っていた
+      // (協力の down で消す修正の横展開漏れ)。復活後も残らないよう
+      // ここで表示側の控えと光を消す。
+      if (pvpView) {
+        const viewFainted = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewFainted) viewFainted.chargingSkillId = undefined;
+      }
+      if (model && typeof (window as any).setChargeGlow === 'function') {
+        (window as any).setChargeGlow(model, false);
+      }
       window.triggerFaintEffect?.(model);
+      pvpRefreshHud();
       if (!await pvpWaitForBattleTime(480, epoch)) return false;
       continue;
     }

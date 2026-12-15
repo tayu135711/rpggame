@@ -443,6 +443,7 @@ function checkTakeoRodGiftCatchUp(): void {
     if (!isTakeoRodGiftCatchUpReady()) return;
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
     if ((typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (window as any).isPortraitOrientationBlocked?.() ||
         (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) ||
         (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||

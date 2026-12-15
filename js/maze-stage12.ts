@@ -643,7 +643,7 @@ function updateStage12Pitfall(dt = 0.016) {
   if (stage12PitfallFall) {
     stage12PitfallFall.t += Math.max(0, dt) / 0.24;
     const fall = stage12PitfallFall;
-    player.position.y = fall.startY - Math.min(1, fall.t) * 0.48;
+    player.position.y = fall.startY - pitfallFallEase01(fall.t) * 0.48;
     if (fall.t >= 1) {
       const ex = fall.entranceX, ez = fall.entranceZ;
       clearStage12PitfallTimer();

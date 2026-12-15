@@ -2970,11 +2970,20 @@ if (typeof (window as any).endBattle === 'function') (window as any).endBattle()
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
 onlineShowArenaResult('win', report);
 };
+// loop33島: 戦後の島復帰・結果表示(900ms)も保留タイマーへ。縦持ち・
+// タブ非表示の裏で消費されると、結果モーダルの入りと戦後ポップアップが
+// 見えないまま開いていた(表示までの待ち時間は不変)
+const scheduleHeldResult = (window as any).scheduleHeldTimeout as
+  ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+const showResult = () => {
 if (typeof (window as any).showPostBattlePopups === 'function') {
-setTimeout(() => (window as any).showPostBattlePopups(finish), 900);
+(window as any).showPostBattlePopups(finish);
 } else {
-setTimeout(finish, 900);
+finish();
 }
+};
+if (typeof scheduleHeldResult === 'function') scheduleHeldResult(showResult, 900);
+else setTimeout(showResult, 900);
 })();
 };
 
@@ -2983,11 +2992,16 @@ onlineRestoreArenaPreBattle();
 if (typeof (window as any).setActionButtons === 'function') (window as any).setActionButtons(false);
 void (async () => {
 const report = await onlineReportArenaResult('lose');
-setTimeout(() => {
+// loop33島: 敗北側(1200ms)も勝利側と同じく保留タイマーへ(待ち時間は不変)
+const scheduleHeldResult = (window as any).scheduleHeldTimeout as
+  ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+const showResult = () => {
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
 onlineShowArenaResult('lose', report);
-}, 1200);
+};
+if (typeof scheduleHeldResult === 'function') scheduleHeldResult(showResult, 1200);
+else setTimeout(showResult, 1200);
 })();
 };
 

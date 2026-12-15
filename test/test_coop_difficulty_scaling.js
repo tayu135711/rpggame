@@ -70,7 +70,7 @@ const fns = [
   // coopBuffStatesSnapshot でイベントへ載せるようになったため、実物を一緒に抽出する。
   'function coopBuffStatesSnapshot(', 'function coopApplySkill(', 'function coopBossAction(',
   'function coopMinionDefMult(', 'function coopApplyBossDebuffs(', 'function coopApplyBossStatuses(', 'function coopResolveSkill(',
-  'function coopBuffStatesSnapshot(', 'function coopSanitizeSkill(', 'function coopSkillSnapshot(', 'function coopAlive(', 'function coopClampNum(',
+  'function coopSanitizeSkill(', 'function coopSkillSnapshot(', 'function coopAlive(', 'function coopClampNum(', 'function coopBuffStatesSnapshot(',
 ].map((s) => extractFunction(coopSrc, s)).join('\n');
 
 function makeSandbox(seed) {

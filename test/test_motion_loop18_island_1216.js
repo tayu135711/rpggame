@@ -40,7 +40,7 @@ const fishing = read('js/island-fishing.ts');
 check('1 回復の輪は出現包絡つき、最大0.85・1500ms不変',
   stage.includes('new THREE.MeshBasicMaterial({ color: 0x62e58a, transparent: true, opacity: 0,')
   && stage.includes('const ringFadeIn = smooth(localT / 0.12);')
-  && stage.includes('fxRing.material.opacity = 0.85 * (1 - ringT) * ringFadeIn;')
+  && stage.includes('fxRing.material.opacity = 0.85 * smooth(1 - ringT) * ringFadeIn;')
   && stage.includes('duration: 1500,')
   && !stage.includes('fxRing.material.opacity = 0.85 * (1 - ringT);'));
 
@@ -56,22 +56,22 @@ check('2 料理スプーンは右手追従、腕なしは従来位置、1250ms�
 check('3 島拡張の輪と粒は出現包絡つき、最大値・1600ms不変',
   scene.includes('const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0,')
   && scene.includes('new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0 })')
-  && scene.includes('ring.material.opacity = 0.55 * (1 - t) * growthFadeIn;')
-  && scene.includes('sp.material.opacity = 0.9 * (1 - t) * growthFadeIn;')
+  && scene.includes('ring.material.opacity = 0.55 * growthFadeOut * growthFadeIn;')
+  && scene.includes('sp.material.opacity = 0.9 * growthFadeOut * growthFadeIn;')
   && scene.includes('const DURATION = 1600;'));
 
 // 4. 釣りの水しぶき: 輪と粒とも出現包絡つき(最大0.8/1・700ms不変)
 check('4 水しぶきの輪と粒は出現包絡つき、最大値・700ms不変',
   fishing.includes('new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })')
   && fishing.includes('new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true, opacity: 0 })')
-  && fishing.includes('ring.material.opacity = 0.8 * (1 - t) * splashFadeIn;')
-  && fishing.includes('d.m.material.opacity = (1 - t * t) * splashFadeIn;')
+  && fishing.includes('ring.material.opacity = 0.8 * splashFadeOut * splashFadeIn;')
+  && fishing.includes('d.m.material.opacity = (1 - t * t) * dropTail * splashFadeIn;')
   && fishing.includes('const DUR = 700;'));
 
 // 5. 虹粒: 出現包絡つき(最大1・900ms不変)
 check('5 虹粒は出現包絡つき、最大1・900ms不変',
   fishing.includes('new THREE.MeshBasicMaterial({ color: RAINBOW[i % RAINBOW.length], transparent: true, opacity: 0 })')
-  && fishing.includes('p.m.material.opacity = (1 - t * t) * rainbowFadeIn;')
+  && fishing.includes('p.m.material.opacity = (1 - t * t) * rainbowTail * rainbowFadeIn;')
   && fishing.includes('const DUR = 900;'));
 
 console.log(`\n${pass} passed, ${fail} failed`);

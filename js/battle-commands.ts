@@ -4173,19 +4173,20 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   const itemTargetModel = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
-  if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
+  // loop28: 満タンで増えていないのに回復の光・+0数字・回復音・にっこり顔が出ていた
+  const potionGained = target.hp - hpBeforePotion;
+  if (potionGained > 0 && potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
   // loop26: アイテム回復の受け側反応が無かった(ゲストおべんとう・回復技は
   // 反応が出る)。自分への使用では使用モーションと重ねない。
   if (potionMesh && actor !== target && target.hp > hpBeforePotion && typeof window.triggerSupportTargetReaction === 'function') {
     window.triggerSupportTargetReaction(potionMesh, 'heal');
   }
-  // 2026/12/15 修正(夜間バグ探し第2周): 満タン対象への「+0」数字は出さない
-  if (target.hp > hpBeforePotion && typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp - hpBeforePotion, false, true, 'ally', false, potionMesh); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
-  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
-  if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
+  if (potionGained > 0 && typeof window.showDamagePopup === 'function') window.showDamagePopup(potionGained, false, true, 'ally', false, potionMesh); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
+  if (potionGained > 0 && typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
+  if (potionGained > 0 && typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
   // 2026/12/02 追加(音): きずぐすりは今まで無音だった。回復音を鳴らす。
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+  if (potionGained > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await waitItemUseMotion(itemMotionStartAt, 500);
   // 2026/12/14 修正(最後の全点検): 顔カットを終了しないと、次の行動が
@@ -4295,7 +4296,8 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
   const itemTargetModel = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
-  if (mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
+  const mpGained = target.mp - mpBeforePotion; // loop28: 満タンでは光・ログ・音を出さない
+  if (mpGained > 0 && mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
   // loop25: HP回復・復活は頭上に数字が出るのに、MP回復だけ数字が無かった
   // (協力・対戦のMP回復再生と同じく「MP +N」で出す。満タンでは出さない)。
   if (target.mp > mpBeforePotion && typeof window.showDamagePopup === 'function') {
@@ -4305,13 +4307,14 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
   if (mpMesh && actor !== target && target.mp > mpBeforePotion && typeof window.triggerSupportTargetReaction === 'function') {
     window.triggerSupportTargetReaction(mpMesh, 'heal');
   }
-  log(`<span style="color:var(--blue);">${escapeHtml(target.name)}の MPが 全回復した！</span>`);
-  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
+  if (mpGained > 0) log(`<span style="color:var(--blue);">${escapeHtml(target.name)}の MPが 全回復した！</span>`);
+  else log(`<b>${escapeHtml(target.name)}</b> の MPは まんたんだった…`);
+  if (mpGained > 0 && typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();
   // 2026/12/02 追加(音): MPのくすりは今まで無音だった。回復音を鳴らす。
   // 2026/12/08 変更(音): MP回復は専用のゲージ回復音 (効果音ラボ) に分ける
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.mpHeal === 'function') window.SFX.mpHeal();
-  else if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+  if (mpGained > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.mpHeal === 'function') window.SFX.mpHeal();
+  else if (mpGained > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await waitItemUseMotion(itemMotionStartAt, 500);
   // 2026/12/14 修正(最後の全点検): 顔カットを終了しないと、次の行動が

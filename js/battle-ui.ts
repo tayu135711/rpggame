@@ -565,8 +565,17 @@ function startArenaCommandTimer(): void {
   if (!isArenaBattle()) return;
   arenaCommandDeadline = Date.now() + ARENA_COMMAND_LIMIT_MS;
   const chip = ensureArenaTimerChip();
+  // loop28: 縦持ちゲート裏ではコマンド制限時間を消費しない(入力できない
+  // 間に時間切れで全員ぼうぎょになっていた。オンラインの協力・対戦は
+  // 相手がいるため対象外、アリーナは1人用なので保留できる)。
+  let arenaTimerLastTickAt = Date.now();
   const tick = () => {
     if (!battleState || !isArenaBattle()) { stopArenaCommandTimer(); return; }
+    const nowMs = Date.now();
+    const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked();
+    if (portraitBlocked) arenaCommandDeadline += Math.max(0, nowMs - arenaTimerLastTickAt);
+    arenaTimerLastTickAt = nowMs;
     const left = Math.max(0, Math.ceil((arenaCommandDeadline - Date.now()) / 1000));
     if (chip) {
       chip.style.display = '';
@@ -4589,6 +4598,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     });
     if (skill.cleanse) {
       const cleanseTargets = (skill.cleanse === 'all' || skill.target !== 'single') ? livingAllies : healTargets;
+      let arenaCleansedAny = false; // loop28: 誰も解けていないのに浄化ログが出ていた
       cleanseTargets.forEach((t: BattleEnemy) => {
         // loop26: 実際に解けた対象だけに浄化の光と反応を出す(味方側cleanseと
         // 同じ。従来はログだけで、誰が治ったか頭上・体で分からなかった)。
@@ -4602,13 +4612,14 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         t.confuseTurns = 0; t.angerTurns = 0; t.glareTurns = 0;
         t.dotTurns = 0; t.dotPctPerTurn = 0; t.dotLabel = undefined;
         if (hadStatus) {
+          arenaCleansedAny = true;
           const cMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
           if (cMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(cMesh, { color: 0xa8f0c8 });
           // 回復対象は直前に回復反応が出ているため、反応だけ重ねない
           if (cMesh && !healTargets.includes(t) && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(cMesh, 'buff');
         }
       });
-      log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
+      if (arenaCleansedAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
     }
     if (skill.mpRestore) {
       supportTargets.forEach((t: BattleEnemy) => {
@@ -4746,11 +4757,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       });
     }
     if (skill.cleanseSelf) {
-      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
+      // loop28: 解けるものが無いときも「とりもどした」+緑の光が出ていた
+      const arenaCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0
+        || (e.confuseTurns || 0) > 0 || (e.angerTurns || 0) > 0 || (e.glareTurns || 0) > 0;
+      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;
-      log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
-      // loop27: 浄化の緑の光が無かった(通常敵cleanseSelfはloop26で追加済み)
-      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+      if (arenaCleanseChanged) {
+        log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
+        // loop27: 浄化の緑の光が無かった(通常敵cleanseSelfはloop26で追加済み)
+        if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+      }
     }
     // 2026/12/11 追加(キャラ強さ調整): かばう・反撃の構え(アリーナ敵)
     if (skill.coverTurns) {
@@ -4919,10 +4935,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
-    log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
-    // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
-    if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    const arenaAtkCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0; // loop28
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+    if (arenaAtkCleanseChanged) {
+      log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
+      // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
+      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    }
     updateHpBar();
   }
   // 2026/12/11 追加(キャラ強さ調整): 吸収(攻撃技は与ダメージ割合、デバフ技は最大HP割合)
@@ -5915,10 +5934,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'debuff');
   }
   if (skill && skill.cleanseSelf) {
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
-    log(`${e.type.name} は ちからを とりもどした！`);
-    // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた
-    if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    const enemyCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0; // loop28
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+    if (enemyCleanseChanged) {
+      log(`${e.type.name} は ちからを とりもどした！`);
+      // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた
+      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    }
   }
   // loop26: 足止め・攻撃力ダウン・浄化のバッジをその場で反映する
   // (従来は次の行動の更新まで、付いた/消えたことがカードに出なかった)。

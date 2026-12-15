@@ -514,8 +514,17 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'translateX(-50%) scale(1)'; });
   // 宣言バナーは短く出す意図(栄養完成演出と違いフィニッシュまで残さない)。
   // 連携攻撃が倍速で先に終わる場合は cleanup の removeCoopBanner が消す。
-  setTimeout(() => { el.style.transition = 'opacity 0.5s ease-in'; el.style.opacity = '0'; }, 1400);
-  setTimeout(() => el.remove(), 2000);
+  // loop28: 表示時間も倍速に合わせ、縦持ちゲート裏では消費しない
+  // (ダメージ数字・カットインと同じ考え方。1倍速では従来どおり)。
+  const bannerScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
+  const bannerHeld = (window as any).portraitHeldTimeout;
+  const bannerTimer = (fn: () => void, ms: number) => {
+    if (typeof bannerHeld === 'function') bannerHeld(fn, ms / bannerScale);
+    else setTimeout(fn, ms / bannerScale);
+  };
+  bannerTimer(() => { el.style.transition = `opacity ${0.5 / bannerScale}s ease-in`; el.style.opacity = '0'; }, 1400);
+  bannerTimer(() => el.remove(), 2000);
 }
 
 /** バランス総攻撃だけに出す短い栄養完成演出。文字と3枠だけで、既存のカットインを重くしない。 */

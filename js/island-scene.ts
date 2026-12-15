@@ -172,7 +172,12 @@ function updateIslandAtmosphere(dt: number): void {
     const progress = (phase / (Math.PI * 2));
     const scale = 0.55 + progress * 1.75;
     ripple.mesh.scale.setScalar(scale);
-    ripple.mesh.material.opacity = 0.2 * Math.sin(progress * Math.PI);
+    // 2026/12/16 修正(モーション点検ループ28): sin包絡は周期の両端で
+    // 明るさの速度が最大のまま反転していた(釣り場の波紋・ループ27と同系統)。
+    // 両端15%に速度0の包絡を掛ける(周期・最大0.2・中点・15%時点は不変)
+    const rippleSmooth = (v: number) => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
+    ripple.mesh.material.opacity = 0.2 * Math.sin(progress * Math.PI)
+      * rippleSmooth(progress / 0.15) * rippleSmooth((1 - progress) / 0.15);
     // 波紋は海岸線の外側をゆっくり漂い、島の周囲に奥行きをつくる。
     const drift = Math.sin(islandAtmosphereTime * 0.11 + ripple.phase) * 0.18;
     ripple.mesh.position.x = Math.cos(ripple.angle) * (ripple.radius + drift);

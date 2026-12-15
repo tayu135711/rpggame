@@ -2226,7 +2226,7 @@ test('逃走・ラウンド実行(未実行行動)・新しい戦闘の開始で
 test('きずぐすりの回復ポップアップは、名目の回復量ではなく実際に増えたHPを出す', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
   const fn = src.slice(src.indexOf('async function performPotionHeal'), src.indexOf('async function performReviveHeal'));
-  assert.ok((fn.includes('Math.max(0, target.hp - hpBeforePotion), false, true') || fn.includes('target.hp > hpBeforePotion') && fn.includes('showDamagePopup(target.hp - hpBeforePotion, false, true')), 'ポップアップが実際の増加量になっていない');
+  assert.ok(fn.includes('showDamagePopup(potionGained, false, true'), 'ポップアップが実際の増加量になっていない');
   assert.ok(!fn.includes('showDamagePopup(healAmount'));
 });
 

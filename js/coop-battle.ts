@@ -1139,11 +1139,11 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       if (!coopHealedAny) events.push({ kind: 'info', actor: f.name, ...actorBase, text: 'みかたの HPは まんたんだった' });
       if (skill.cleanse) {
         const cts = (skill.cleanse === 'all' ? state.fighters.filter((x) => coopFighterActive(x)) : targets).filter((t) => coopFighterActive(t));
-        let coopCleansedAny = false;
-        cts.forEach((t) => { if (t.bound || (t.boundTurns || 0) > 0) coopCleansedAny = true; t.bound = false; t.boundTurns = 0; });
-        if (coopCleansedAny) {
-          // 2026/12/16 修正(loop15): 単体クリーンは対象1人だけに演出を出す
-          const cleanseIndices = cts.map((t) => state.fighters.indexOf(t));
+        // loop28: 実際に解けた味方だけを演出対象にする(全員分の輪・反応が
+        // 足止めでない味方にも出ていた。通常戦闘cleanseは解けた対象だけ)。
+        const cleanseIndices: number[] = [];
+        cts.forEach((t) => { if (t.bound || (t.boundTurns || 0) > 0) cleanseIndices.push(state.fighters.indexOf(t)); t.bound = false; t.boundTurns = 0; });
+        if (cleanseIndices.length) {
           const cleanseSingle = cleanseIndices.length === 1 ? cleanseIndices[0] : undefined;
           events.push({ kind: 'buff', cleanse: true, actor: f.name, ...actorBase, targetIndex: cleanseSingle, targetRef: cleanseSingle !== undefined ? `ally${cleanseSingle}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices), text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
         }
@@ -1240,10 +1240,9 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       }
       if (skill.cleanse) {
         const cts = (skill.cleanse === 'all' ? state.fighters.filter((x) => coopFighterActive(x)) : targets).filter((t) => coopFighterActive(t));
-        let coopCleansedAny2 = false;
-        cts.forEach((t) => { if (t.bound || (t.boundTurns || 0) > 0) coopCleansedAny2 = true; t.bound = false; t.boundTurns = 0; });
-        if (coopCleansedAny2) {
-          const cleanseIndices2 = cts.map((t) => state.fighters.indexOf(t));
+        const cleanseIndices2: number[] = [];
+        cts.forEach((t) => { if (t.bound || (t.boundTurns || 0) > 0) cleanseIndices2.push(state.fighters.indexOf(t)); t.bound = false; t.boundTurns = 0; });
+        if (cleanseIndices2.length) {
           const cleanseSingle2 = cleanseIndices2.length === 1 ? cleanseIndices2[0] : undefined;
           events.push({ kind: 'buff', cleanse: true, actor: f.name, ...actorBase, targetIndex: cleanseSingle2, targetRef: cleanseSingle2 !== undefined ? `ally${cleanseSingle2}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices2), text: 'からだの へんかが もとにもどった！' });
         }
@@ -4683,9 +4682,14 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     return;
   }
   if (ev.kind === 'buff') {
+    // loop28: buffStates がある新ホストのイベントは、実際に付いた/解けた
+    // 対象だけに輪・反応を出す(従来は生存全員で、離脱者や浄化不要な味方
+    // にも出ていた)。無い旧ホストは従来どおりだが離脱者は除く。
     const targets = (ev.targetIndex !== undefined)
       ? [coopFighterAt(ev.targetIndex)].filter(Boolean)
-      : (s.battleFighters || []).filter((f) => f.hp > 0);
+      : (ev.buffStates && ev.buffStates.length)
+        ? ev.buffStates.map((entry) => coopFighterAt(entry.index)).filter(Boolean)
+        : (s.battleFighters || []).filter((f) => f.hp > 0 && !f.coopRetired);
     // loop27: 浄化はバフの金輪ではなく緑の光(通常戦闘・対戦再生と同じ)。
     // cleanse が無い旧ホストのイベントは文言で拾う。
     const coopIsCleanse = !!(ev.cleanse || (typeof ev.text === 'string' && ev.text.includes('からだの へんかが もとにもどった')));
@@ -5347,12 +5351,14 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   if (ev.targetRef === 'boss' && s && s.bossEnemy) {
     coopResetAllyHighlight(); // loop23: ボスの回復に前の味方強調を残さない
     const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    const bossHpBefore = s.bossEnemy.hp;
     s.bossEnemy.hp = Math.min(s.bossEnemy.maxHp, s.bossEnemy.hp + amount);
-    if (mesh && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(mesh);
+    const bossGained = s.bossEnemy.hp - bossHpBefore; // loop28: 数字は実際に増えた量
+    if (bossGained > 0 && mesh && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(mesh);
     // loop26: ボスの回復だけ受け側反応が無かった(味方の回復再生・通常戦闘の
     // 敵自己回復は反応が出る)。
-    if (mesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(mesh, 'heal');
-    if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'enemy', false, mesh);
+    if (bossGained > 0 && mesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(mesh, 'heal');
+    if (bossGained > 0 && typeof w.showDamagePopup === 'function') w.showDamagePopup(bossGained, true, true, 'enemy', false, mesh);
     coopLog(ev.text);
     coopRefreshBattleHud();
     await coopWait(780); // 効果が届く余韻
@@ -5361,10 +5367,12 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   const fighter = coopFighterAt(ev.targetIndex);
   if (!fighter) { coopLog(ev.text); await coopWait(350); return; }
   const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  const hpBeforeHeal = fighter.hp;
   fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
-  if (model && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model);
-  if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'heal');
-  if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'ally', false, model);
+  const gainedHeal = fighter.hp - hpBeforeHeal; // loop28: 満タン近くの名目量を出さない
+  if (gainedHeal > 0 && model && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model);
+  if (gainedHeal > 0 && model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'heal');
+  if (gainedHeal > 0 && typeof w.showDamagePopup === 'function') w.showDamagePopup(gainedHeal, true, true, 'ally', false, model);
   if (typeof w.logHeal === 'function') w.logHeal(fighter.name, amount);
   else coopLog(ev.text);
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();

@@ -48,7 +48,7 @@ const dom = new JSDOM(htmlContent, {
 });
 const { window } = dom;
 const document = window.document;
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16); // 2026/12/16 追随: rAFは時刻引数を渡す
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
 window.matchMedia = (query) => ({

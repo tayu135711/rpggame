@@ -110,7 +110,7 @@ function makeSupportSandbox() {
     logHeal: (name, amount) => logs.push(`HEAL:${name}:${amount}`),
     escapeHtml: (s) => String(s),
     wait: async () => {},
-    updateAllyHpList: () => {},
+    updateAllyHpList: () => {}, updateHpBar: () => {},
     findModelFor: () => null,
     // 2026/12/11 追加(キャラ強さ調整): まねる用の直前とくぎ記録。MP検証には影響しないため空実装にする
     recordAllySkillForMimic: () => {},

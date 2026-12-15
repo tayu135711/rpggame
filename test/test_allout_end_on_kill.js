@@ -52,7 +52,7 @@ const legacyScripts = scriptListMatch[1].replace(/\/\/.*$/gm, '').replace(/\/\*[
 
 const dom = new JSDOM(htmlContent, { url: 'http://localhost:5173/', runScripts: 'dangerously', pretendToBeVisual: true });
 const { window } = dom;
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16); // 2026/12/16 追随: rAFは時刻引数を渡す
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.matchMedia = (query) => ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false });
 const mockAudioParam = { value: 1, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} };

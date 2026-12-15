@@ -58,7 +58,7 @@ check('敵こんらん数字は被害敵位置', bu.includes("'enemy', false, vi
 check('トレーナーおべんとう数字は対象位置', bu.includes("'enemy', false, hurtMesh"));
 check('水属性自己回復数字は自分の位置', bu.includes("'enemy', false, mesh"));
 check('連携フィニッシャー・ボーナス数字は対象位置', !bcoop.includes("'enemy', false, null"));
-check('満タン回復薬で+0を出さない', bc.includes('if (target.hp > hpBeforePotion && typeof window.showDamagePopup'));
+check('満タン回復薬で+0を出さない', bc.includes('if (potionGained > 0 && typeof window.showDamagePopup'));
 
 // 9-12. カメラ
 check('敵モデルに持ち主参照が付く', scene.includes('m.userData.enemy = e;'));

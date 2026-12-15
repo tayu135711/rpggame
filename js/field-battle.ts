@@ -289,7 +289,9 @@ function fieldBattleDamageHero(state: FieldBattleState, ratio: number, events: F
     events.push({ type: 'dodged', label });
     return;
   }
-  const amount = Math.max(1, Math.round(h.maxHp * ratio));
+  const nominal = Math.max(1, Math.round(h.maxHp * ratio));
+  // loop28: 表示量は実際に減った分(残りHP未満の名目量が出ていた)
+  const amount = Math.min(nominal, Math.max(0, h.hp));
   h.hp -= amount;
   h.hurtFlashUntil = state.time + 0.35;
   h.invulnUntil = state.time + 0.8; // 連続被弾で一気に溶けないよう短い無敵
@@ -325,8 +327,10 @@ function fieldBattleDamageBoss(
       b.mode = 'stagger';
       b.staggerUntil = state.time + FB_STAGGER_TIME;
       b.telegraph = null;
-      const heal = Math.round(state.hero.maxHp * FB_STAGGER_HEAL_RATIO);
-      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + heal);
+      const healNominal = Math.round(state.hero.maxHp * FB_STAGGER_HEAL_RATIO);
+      const heroHpBefore = state.hero.hp;
+      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + healNominal);
+      const heal = state.hero.hp - heroHpBefore; // loop28: 実量
       events.push({ type: 'weakpointBreak', label: weakpoint.label, amount: heal, weakpointId: weakpoint.id, x: weakpoint.x, z: weakpoint.z });
     }
   }
@@ -451,8 +455,10 @@ function stepFieldBattle(state: FieldBattleState, input: FieldBattleInput, dt: n
   // --- 主人公: 回復アイテム(使う間は無防備) ---
   if (input.heal && h.healItems > 0 && h.hp < h.maxHp && state.time >= h.healLockUntil) {
     h.healItems--;
-    const amount = Math.round(h.maxHp * FB_HEAL_RATIO);
-    h.hp = Math.min(h.maxHp, h.hp + amount);
+    const healNominal = Math.round(h.maxHp * FB_HEAL_RATIO);
+    const hpBeforeHealItem = h.hp;
+    h.hp = Math.min(h.maxHp, h.hp + healNominal);
+    const amount = h.hp - hpBeforeHealItem; // loop28: 満タン近くでは実量を表示
     h.healLockUntil = state.time + FB_HEAL_LOCK;
     events.push({ type: 'heroHeal', amount, x: h.x, z: h.z });
   }

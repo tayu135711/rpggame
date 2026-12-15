@@ -647,8 +647,10 @@ function stage7PopcornPuffScale01(popAgeSec: number): number {
 }
 
 function stage7PopcornShakeAmp(heatT: number): number {
+  // loop50: 線形ランプで振幅の速度がheatT=0.8と1.0で跳んでいた
+  // (0→0.25/heatT→0)。包絡にし両端・中間(0.9で0.025)・弾ける時刻は不変
   const ramp = Math.max(0, Math.min(1, (heatT - 0.8) / 0.2));
-  return ramp * 0.05;
+  return ramp * ramp * (3 - 2 * ramp) * 0.05;
 }
 
 /** 炭掘りの結果 (純粋関数)。食材50% / 宝箱30% / 煙で敵20% */

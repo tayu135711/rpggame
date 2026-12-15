@@ -6562,7 +6562,9 @@ body.boss-dialogue-staging #stage-guide-hint {
 .salvage-bubbles circle { animation: salvage-bubble-rise 3.4s ease-in infinite; }
 .salvage-bubbles circle:nth-child(2n) { animation-duration: 4.6s; animation-delay: .8s; }
 .salvage-bubbles circle:nth-child(3n) { animation-duration: 2.8s; animation-delay: 1.5s; }
-@keyframes salvage-bubble-rise { 0% { transform: translateY(0); opacity: .9; } 100% { transform: translateY(-52px); opacity: 0; } }
+/* loop50: 泡が周期の境目で濃さ.9のまま二値出現していた。入りだけ
+   包絡にし、上昇量・周期・頂点の濃さは不変 */
+@keyframes salvage-bubble-rise { 0% { transform: translateY(0); opacity: 0; } 18% { opacity: .9; } 100% { transform: translateY(-52px); opacity: 0; } }
 .salvage-wave-shape { opacity: 0; transition: opacity .12s linear; }
 /* ループ20: 水しぶきが表示終了で二値消失していたため短くフェードさせる */
 .salvage-splash { opacity: 0; transition: opacity .18s ease-out; }

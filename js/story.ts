@@ -77,8 +77,19 @@ let dialogueSpeechUtterance: SpeechSynthesisUtterance | null = null;
 let dialogueBlipLastAt = 0;
 let dialogueSpeakerModel: any = null;
 
+// 2026/12/15 夜間点検: トークアニメ終了時に姿勢を戻さず、浮きが累積していた
+function restoreDialogueSpeakerPose(model: any): void {
+  const u = model?.userData?.dialogueTalkAnim;
+  if (!u) return;
+  model.position.y = u.baseY;
+  model.rotation.z = u.baseRotZ;
+  if (model.userData.headGroup && typeof u.baseHeadRotY === 'number') model.userData.headGroup.rotation.y = u.baseHeadRotY;
+  if (model.userData.armR && typeof u.baseArmRRotX === 'number') model.userData.armR.rotation.x = u.baseArmRRotX;
+  delete model.userData.dialogueTalkAnim;
+}
+(window as any).restoreDialogueSpeakerPose = restoreDialogueSpeakerPose;
 function setDialogueSpeakerModel(speaker: string): void {
-  if (dialogueSpeakerModel?.userData) delete dialogueSpeakerModel.userData.dialogueTalkAnim;
+  restoreDialogueSpeakerPose(dialogueSpeakerModel);
   dialogueSpeakerModel = null;
   const resolver = (window as any).getDialogueSpeakerModel;
   if (!isProtagonistSpeaker(speaker) && typeof resolver === 'function') {
@@ -96,6 +107,8 @@ function setDialogueSpeakerModel(speaker: string): void {
     dialogueSpeakerModel.userData.dialogueTalkAnim = {
       baseY: dialogueSpeakerModel.position.y,
       baseRotZ: dialogueSpeakerModel.rotation.z,
+      baseHeadRotY: dialogueSpeakerModel.userData.headGroup?.rotation?.y ?? 0,
+      baseArmRRotX: dialogueSpeakerModel.userData.armR?.rotation?.x ?? 0,
       phase: (dialogueSpeakerModel.id % 37) * 0.12,
     };
   }
@@ -454,7 +467,7 @@ function advanceDialogue(): void {
     dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加
     window.dialogueOpen = false; // 2026/09/01 追加
-    if (dialogueSpeakerModel?.userData) delete dialogueSpeakerModel.userData.dialogueTalkAnim;
+    restoreDialogueSpeakerPose(dialogueSpeakerModel);
     dialogueSpeakerModel = null;
     (window as any).dialogueSpeakerModel = null;
     hideTakeoTutorialCursor();
@@ -625,8 +638,8 @@ function updateDialogueSpeakerAnimation(elapsedMs: number): void {
   const t = elapsedMs * 0.001 + u.phase;
   model.position.y = u.baseY + Math.abs(Math.sin(t * 4.2)) * 0.035;
   model.rotation.z = u.baseRotZ + Math.sin(t * 2.1) * 0.018;
-  if (model.userData.headGroup) model.userData.headGroup.rotation.y = Math.sin(t * 2.4) * 0.04;
-  if (model.userData.armR) model.userData.armR.rotation.x = Math.sin(t * 3.1) * 0.08;
+  if (model.userData.headGroup) model.userData.headGroup.rotation.y = (u.baseHeadRotY || 0) + Math.sin(t * 2.4) * 0.04;
+  if (model.userData.armR) model.userData.armR.rotation.x = (u.baseArmRRotX || 0) + Math.sin(t * 3.1) * 0.08;
 }
 window.updateDialogueSpeakerAnimation = updateDialogueSpeakerAnimation;
 

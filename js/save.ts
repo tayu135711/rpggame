@@ -1470,7 +1470,7 @@ function loadGame(showMsg: boolean = true): boolean {
       if (party.length < MAX_PARTY) {
         applyOfflineDecay(f, true);
         party.push(f);
-        if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef);
+        if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef, f);
       } else if (box.length < SAVE_MAX_BOX_MONSTERS) {
         // 上限変更前のセーブデータも、余剰分はボックスへ保管する。
         applyOfflineDecay(f, false);
@@ -1508,7 +1508,7 @@ function loadGame(showMsg: boolean = true): boolean {
     if (party.length < MAX_PARTY) {
       applyOfflineDecay(f, true);
       party.push(f);
-      if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef);
+      if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef, f);
     } else if (box.length < SAVE_MAX_BOX_MONSTERS) {
       applyOfflineDecay(f, false);
       box.push(f);

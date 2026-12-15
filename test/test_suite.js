@@ -1796,8 +1796,11 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
   const animate = loadActualFunction('js/battle-effects.ts', 'triggerSupportSkillMotion', {
     battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    // 2026/12/15 追随: 待機上書き防止のカウンタ(実物)
+    beginOverlayMotion: loadActualFunction('js/battle-effects.ts', 'beginOverlayMotion').invoke,
+    endOverlayMotion: loadActualFunction('js/battle-effects.ts', 'endOverlayMotion').invoke,
   }).invoke;
-  const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
+  const mesh = { userData: {}, position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
 
   animate(mesh, 'heal');
   now += 1400;
@@ -1896,6 +1899,9 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
     },
     performance: { now: () => now },
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    // 2026/12/15 追随: 待機上書き防止のカウンタ(実物)
+    beginOverlayMotion: loadActualFunction('js/battle-effects.ts', 'beginOverlayMotion').invoke,
+    endOverlayMotion: loadActualFunction('js/battle-effects.ts', 'endOverlayMotion').invoke,
     document: { getElementById: (id) => id === 'boss-entrance-cinematic' ? overlay : caption },
     window: {
       allyModels: allies,

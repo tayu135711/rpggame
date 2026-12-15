@@ -235,6 +235,9 @@ function checkLoginBonusDay7Intro(): void {
     // 表示直前に条件を再確認する(待機中のセーブ切替対策)
     if (loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length
       || (typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro)) return;
+    // 縦持ちゲート裏では出さない(他の島ウォッチャーと違いここだけ漏れており、
+    // 会話/トーストと既読フラグが裏で消費されていた。2026/12/16 ループ20)
+    if ((window as any).isPortraitOrientationBlocked?.()) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; }
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; } // 会話中は待つ
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; } // メニュー中は待つ
     showLoginBonusDay7Intro();

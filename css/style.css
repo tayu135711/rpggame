@@ -14006,7 +14006,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #fusion-reveal-modal *,
   body.portrait-orientation-blocked #cooking-animation,
   body.portrait-orientation-blocked #cooking-animation *,
-  body.portrait-orientation-blocked #cooking-modal.is-entering #cooking-box {
+  body.portrait-orientation-blocked #cooking-modal.is-entering #cooking-box,
+  /* 2026/12/16 追加(モーション点検ループ20): 食事・釣り成果・お絵かき誕生/
+     小屋解放・ステージ場面プレビューのCSS一回限り演出も同じく、JS側の
+     保留タイマーと違い縦持ちゲート裏で進んでいた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #meal-eat-animation,
+  body.portrait-orientation-blocked #meal-eat-animation *,
+  body.portrait-orientation-blocked #fish-catch-modal *,
+  body.portrait-orientation-blocked #ally-draw-reveal *,
+  body.portrait-orientation-blocked #btn-open-ally-draw-hut.reveal,
+  body.portrait-orientation-blocked #stage-detail-scene-preview.has-image {
     animation-play-state: paused !important;
   }
   #orientation-hint {

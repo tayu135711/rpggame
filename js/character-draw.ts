@@ -1476,7 +1476,11 @@ function playAllyDrawHutRevealIfPending(): void {
   void (btn as HTMLElement).offsetWidth; // reflowを挟んでCSSアニメーションを確実に再始動させる
   btn.classList.add('reveal');
   if (typeof showToast === 'function') showToast('おえかき小屋が キラッと光った……！');
-  setTimeout(() => btn.classList.remove('reveal'), 1700);
+  // 縦持ち中はCSS演出が一時停止するので、クラス外しも保留タイマーで待つ
+  // (通常タイマーだとゲート裏で1700msが尽き、横復帰時に演出が途中で消えた)
+  const scheduleRevealHeld = (window as any).scheduleHeldTimeout;
+  if (typeof scheduleRevealHeld === 'function') scheduleRevealHeld(() => btn.classList.remove('reveal'), 1700);
+  else setTimeout(() => btn.classList.remove('reveal'), 1700);
 }
 window.playAllyDrawHutRevealIfPending = playAllyDrawHutRevealIfPending;
 

@@ -633,7 +633,7 @@ window.togglePartyMembership = function(f: Fighter): void {
   }
   denpaSelectedFighter = f;
   partyDetailOpen = denpaRosterTab === 'party' && party.includes(f);
-  renderDenpaRosterView();
+  renderDenpaRosterView(f); // loop51島: 入れ替え直後の役割/選択タグだけ印を付ける
 };
 
 window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void {
@@ -652,7 +652,7 @@ window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void 
 
   denpaSelectedFighter = entry.f;
   if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
-  renderDenpaRosterView();
+  renderDenpaRosterView(entry.f); // loop51島: 選んだ直後の「えらび中」だけ印を付ける
 };
 
 interface BoxFridgeActor {
@@ -1005,7 +1005,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
   }
 }
 
-function renderDenpaRosterView(): void {
+function renderDenpaRosterView(justChangedFighter?: Fighter): void { // loop51島: 直後に替わったタグだけ印を付ける
   const el = document.getElementById('party-roster');
   if (!el) return;
 
@@ -1144,12 +1144,13 @@ function renderDenpaRosterView(): void {
         ? `<div class="denpa-slot-freshness ${freshInfo.cls}" title="${escapeHtml(freshInfo.deadlineText)}">${freshInfo.icon}<span class="denpa-slot-freshness-label">${escapeHtml(freshInfo.label)}</span></div>`
         : '';
       // 「全員」タブだけは、どちらの仲間か分からなくなるのでカードに目印を付ける(パーティ/ボックスのタブでは不要)
+      const justCls = item.f === justChangedFighter ? ' just-changed' : '';
       const roleTagHtml = denpaRosterTab !== 'all' ? ''
         : isParty
-        ? '<span class="denpa-slot-role-tag party">⚔️パーティ</span>'
-        : '<span class="denpa-slot-role-tag box">❄️ボックス</span>';
+        ? `<span class="denpa-slot-role-tag party${justCls}">⚔️パーティ</span>`
+        : `<span class="denpa-slot-role-tag box${justCls}">❄️ボックス</span>`;
       const selectedTagHtml = isSelected
-        ? '<div class="denpa-slot-selected-tag">えらび中</div>'
+        ? `<div class="denpa-slot-selected-tag${justCls}">えらび中</div>`
         : '';
       gridSlotsHtml += `
         <div class="denpa-slot${isSelected ? ' selected' : ''}${freshnessCls} ${isParty ? 'in-party' : 'in-box'}"
@@ -1523,7 +1524,7 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
 /* =========================================================
    コンパクト装備変更マネージャー (スクロール不要)
 ========================================================= */
-window.openEquipManager = function(fighterIdx: number) {
+window.openEquipManager = function(fighterIdx: number, justChanged = false) { // loop51島: 付け替え直後だけ印を付ける
   updatePartyScreenTabs('equip');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
@@ -1651,7 +1652,7 @@ window.openEquipManager = function(fighterIdx: number) {
             <span style="font-size:var(--fs-xs); color:#666;">所持数: ${options.length}個</span>
           </div>
 
-          <div class="denpa-equip-current-line">いまのそうび: ${currentItem ? `${escapeHtml(currentItem.name)}（HP+${currentItem.hpBonus} 攻+${currentItem.atkBonus}${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(currentItem).length > 0 ? ` / ${escapeHtml(getEquipEffectLabels(currentItem).join(' / '))}` : ''}）` : 'なし'}</div>
+          <div class="denpa-equip-current-line${justChanged ? ' just-changed' : ''}">いまのそうび: ${currentItem ? `${escapeHtml(currentItem.name)}（HP+${currentItem.hpBonus} 攻+${currentItem.atkBonus}${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(currentItem).length > 0 ? ` / ${escapeHtml(getEquipEffectLabels(currentItem).join(' / '))}` : ''}）` : 'なし'}</div>
 
           <div class="denpa-equip-item-list">
             ${itemsListHtml}
@@ -1697,7 +1698,7 @@ window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
   if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
   showToast(`${part}のそうびを はずした`);
   equipmentPreviewItemId = null;
-  openEquipManager(fighterIdx);
+  openEquipManager(fighterIdx, true); // loop51島
 };
 
 window.actionEquip = function(fighterIdx: number, itemId: number) {
@@ -1708,18 +1709,20 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
     return;
   }
   const item = playerEquipInventory.find(eq => eq.id === itemId);
-  if (item) {
+  if (item) { // loop51島: 実際に替わったときだけ印を付ける
     equipItem(fighter, item);
     equipmentPreviewItemId = null;
     if (typeof SFX !== 'undefined' && SFX.skillReady) SFX.skillReady();
     showToast(`${item.name} を そうびした！`);
   }
-  openEquipManager(fighterIdx);
+  openEquipManager(fighterIdx, !!item); // loop51島
 };
 
 window.actionDenpaAutoEquip = function(fighterIdx: number): void {
+  let autoChanged = false; // loop51島: 実際に替わったときだけ印を付ける
   if (typeof autoEquipAll === 'function') {
     const count = autoEquipAll();
+    autoChanged = count > 0;
     if (typeof SFX !== 'undefined') {
       if (typeof SFX.skillReady === 'function') SFX.skillReady();
       else if (typeof SFX.select === 'function') SFX.select();
@@ -1727,7 +1730,7 @@ window.actionDenpaAutoEquip = function(fighterIdx: number): void {
     showToast(count > 0 ? `${count}個のそうびを 最適におまかせ装備した！` : '最適なそうびを 装着済みだよ');
   }
   equipmentPreviewItemId = null;
-  openEquipManager(fighterIdx);
+  openEquipManager(fighterIdx, autoChanged); // loop51島
 };
 
 

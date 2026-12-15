@@ -19417,3 +19417,35 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop51島: 選択・入れ替え・付け替えの二値出現3か所を既存の作法で寄せる。
+   1. 出発前のごはん選択は料理側(loop50)と同じタグなのに、再描画で
+      「つぎに食べる/つぎは食べない」が二値で替わっていた。選んだ段に
+      loop50と同じ印を付け、既存の.25秒入りをそのまま使う
+      (選択・在庫・文言は不変。開き直しでは再生しない)。
+   2. ボックス/全員の「えらび中」と役割タグは再描画で二値で替わって
+      いた(右下チェックだけ.2秒ポップがあった)。選んだ/入れ替えた
+      仲間のタグだけ.25秒で入れる(編成判定・文言は不変。タブ切替や
+      開き直しでは再生しない)。
+   3. そうび変更の「いまのそうび」行は決定/はずす/おまかせの再描画で
+      二値で替わっていた。実際に替わった直後の行だけ.25秒で入れる
+      (装備判定・数値・セーブは不変。部位/試着/メンバー切替では
+      再生しない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.denpa-slot-selected-tag.just-changed,
+.denpa-slot-role-tag.just-changed,
+.denpa-equip-current-line.just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .denpa-slot-selected-tag.just-changed,
+  .denpa-slot-role-tag.just-changed,
+  .denpa-equip-current-line.just-changed { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .denpa-slot-selected-tag.just-changed,
+  body.portrait-orientation-blocked .denpa-slot-role-tag.just-changed,
+  body.portrait-orientation-blocked .denpa-equip-current-line.just-changed {
+    animation-play-state: paused !important;
+  }
+}

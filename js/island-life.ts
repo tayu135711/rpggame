@@ -912,7 +912,7 @@ function refreshMealSelectButton(): void {
     ? `🍱 ごはん：${activeIslandMeal.fishName ? activeIslandMeal.fishName + 'の' : ''}${activeIslandMeal.name}`
     : '🍱 ごはん：なし';
 }
-function renderMealSelectModal(): void {
+function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // loop51島: 選んだ段だけ印を付ける(loop50料理側の横展開漏れ)
   const list = document.getElementById('meal-select-list');
   const status = document.getElementById('meal-select-status');
   if (!list || !status) return;
@@ -922,18 +922,18 @@ function renderMealSelectModal(): void {
   list.innerHTML = cookedMeals.map((m, i) => {
     const img = dishImageHtml(m.name, 'cooking-dish-img');
     const selected = !mealSkipNext && m === activeIslandMeal;
-    return `<button class="cooking-bento${selected ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-meal="${i}" aria-pressed="${selected}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${selected ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${escapeMealText(m.nutrient)}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`;
+    return `<button class="cooking-bento${selected ? ' is-next' : ''}${i === justSelectedMeal ? ' just-selected' : ''}${img ? ' has-dish-img' : ''}" data-meal="${i}" aria-pressed="${selected}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${selected ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${escapeMealText(m.nutrient)}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`;
   }).join('')
-  + `<button class="cooking-bento${mealSkipNext ? ' is-next' : ''}" data-meal-skip="1" aria-pressed="${mealSkipNext}"><span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>食べない${mealSkipNext ? '<b class="cooking-next-tag">つぎは食べない</b>' : ''}</span><span class="cooking-recipe-desc">おべんとうを温存して出発する</span></span></button>`;
+  + `<button class="cooking-bento${mealSkipNext ? ' is-next' : ''}${justSelectedMeal === 'skip' ? ' just-selected' : ''}" data-meal-skip="1" aria-pressed="${mealSkipNext}"><span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>食べない${mealSkipNext ? '<b class="cooking-next-tag">つぎは食べない</b>' : ''}</span><span class="cooking-recipe-desc">おべんとうを温存して出発する</span></span></button>`;
   list.querySelectorAll<HTMLButtonElement>('[data-meal]').forEach(b => b.addEventListener('click', () => {
     const meal = cookedMeals[Number(b.dataset.meal)]; if (!meal) return;
     activeIslandMeal = meal; mealSkipNext = false; (window as any).cookingBuff = meal;
-    renderMealSelectModal(); refreshMealSelectButton();
+    renderMealSelectModal(Number(b.dataset.meal)); refreshMealSelectButton();
     if (typeof saveGame === 'function') saveGame(false);
   }));
   list.querySelectorAll<HTMLButtonElement>('[data-meal-skip]').forEach(b => b.addEventListener('click', () => {
     mealSkipNext = true; (window as any).cookingBuff = null;
-    renderMealSelectModal(); refreshMealSelectButton();
+    renderMealSelectModal('skip'); refreshMealSelectButton();
     if (typeof saveGame === 'function') saveGame(false);
   }));
 }

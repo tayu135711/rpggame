@@ -19382,3 +19382,36 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop50島: 選択・付け替え・撮り直しの二値出現3か所を既存の作法で寄せる。
+   1. おべんとう選択は一覧の再描画で「つぎに食べる」タグと枠が
+      二値で替わっていた。選んだ段のタグだけ.25秒で入れる
+      (選択・在庫・文言は不変。開き直しでは再生しない)。
+   2. 専用装備の付け替え/はずしは再描画で「装備中」行が二値で
+      替わっていた。付け替え直後の行だけ.25秒で入れる
+      (装備判定・セーブは不変。詳細を開いただけでは再生しない)。
+   3. 記念撮影の撮り直しは写真のsrc差し替えだけで、初回撮影の
+      .18秒フェード(loop44)が再生されず二値で替わっていた。
+      撮るたびに入りを再生する(保存リンク・文言は不変)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.cooking-bento.just-selected .cooking-next-tag {
+  animation: field-badge-in .25s ease-out;
+}
+.denpa-signature-current.just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+.feast-photo-img.feast-photo-retake {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cooking-bento.just-selected .cooking-next-tag,
+  .denpa-signature-current.just-changed,
+  .feast-photo-img.feast-photo-retake { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .cooking-bento.just-selected .cooking-next-tag,
+  body.portrait-orientation-blocked .denpa-signature-current.just-changed,
+  body.portrait-orientation-blocked .feast-photo-img.feast-photo-retake {
+    animation-play-state: paused !important;
+  }
+}

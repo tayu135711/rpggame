@@ -261,6 +261,10 @@ function showFeastGroupPhoto(next: () => void): void {
     if (url) {
       img.src = url;
       img.style.display = 'block';
+      // loop50島: 撮り直しはsrc差し替えだけで二値だったため、入りを再生する
+      img.classList.remove('feast-photo-retake');
+      void img.offsetWidth;
+      img.classList.add('feast-photo-retake');
       saveLink.href = url;
       saveLink.style.display = '';
       note.style.display = 'none';

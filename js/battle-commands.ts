@@ -1126,6 +1126,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       }
     });
     if (cleansed > 0) log(skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！');
+    // loop29: 解けるものが無いと宣言だけで無言だった(回復満タンの表示と同じく結果を伝える)
+    else log('からだの へんかは なかった！');
   }
   // 2026/12/11 追加(キャラ強さ調整): MP回復 (さけにぎり坊や・杏仁豆腐の精)。
   if (skill.mpRestore) {
@@ -1137,6 +1139,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (f.mp > before) { restored++; showAllyMpPopup(f.mp - before, findModelFor(f)); }
     });
     if (restored > 0) log(mpTargets.length === 1 ? `${escapeHtml(mpTargets[0]!.name)} の MPが かいふくした！` : 'みかた全員の MPが かいふくした！');
+    // loop29: 全員MP満タンだと宣言だけで無言だった
+    else if (mpTargets.length > 0) log(mpTargets.length === 1 ? `${escapeHtml(mpTargets[0]!.name)} の MPは まんたんだ！` : 'みかた全員の MPは まんたんだ！');
   }
   // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみ (栄養+1・1戦闘1回まで)。
   if (skill.nutritionGain) {

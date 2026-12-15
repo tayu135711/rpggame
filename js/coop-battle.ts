@@ -1104,12 +1104,17 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         if (cleanseIndices.length) {
           const cleanseSingle = cleanseIndices.length === 1 ? cleanseIndices[0] : undefined;
           events.push({ kind: 'buff', cleanse: true, actor: f.name, ...actorBase, targetIndex: cleanseSingle, targetRef: cleanseSingle !== undefined ? `ally${cleanseSingle}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices), text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
+        } else {
+          // loop29: 解けるものが無いと宣言だけで無言だった(通常戦闘と同じ結果表示)
+          events.push({ kind: 'info', actor: f.name, ...actorBase, text: 'からだの へんかは なかった！' });
         }
       }
       if (skill.mpRestore) {
         const mpRestoreTargets: Array<{ index: number; mp: number; amount: number }> = [];
         targets.forEach((t) => { if (coopFighterActive(t) && t.mp < t.maxMp) { const mpBefore = t.mp; t.mp = Math.min(t.maxMp, t.mp + (skill.mpRestore || 0)); mpRestoreTargets.push({ index: state.fighters.indexOf(t), mp: t.mp, amount: t.mp - mpBefore }); } });
         if (mpRestoreTargets.length) events.push({ kind: 'info', actor: f.name, ...actorBase, mpRestoreTargets, text: targets.length === 1 ? `${targets[0]!.name} の MPが かいふくした！` : 'みかた全員の MPが かいふくした！' });
+        // loop29: 全員MP満タンだと宣言だけで無言だった
+        else events.push({ kind: 'info', actor: f.name, ...actorBase, text: targets.length === 1 ? `${targets[0]!.name} の MPは まんたんだ！` : 'みかた全員の MPは まんたんだ！' });
       }
       // 2026/12/14 修正(朝までのバグ見つけ): 回復+バフ複合技(いちごケア等)は
       // heal 分岐でバフが落ちていた。回復対象へバフも付ける。
@@ -1203,12 +1208,15 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         if (cleanseIndices2.length) {
           const cleanseSingle2 = cleanseIndices2.length === 1 ? cleanseIndices2[0] : undefined;
           events.push({ kind: 'buff', cleanse: true, actor: f.name, ...actorBase, targetIndex: cleanseSingle2, targetRef: cleanseSingle2 !== undefined ? `ally${cleanseSingle2}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices2), text: 'からだの へんかが もとにもどった！' });
+        } else {
+          events.push({ kind: 'info', actor: f.name, ...actorBase, text: 'からだの へんかは なかった！' });
         }
       }
       if (skill.mpRestore) {
         const mpRestoreTargets: Array<{ index: number; mp: number; amount: number }> = [];
         targets.forEach((t) => { if (coopFighterActive(t) && t.mp < t.maxMp) { const mpBefore = t.mp; t.mp = Math.min(t.maxMp, t.mp + (skill.mpRestore || 0)); mpRestoreTargets.push({ index: state.fighters.indexOf(t), mp: t.mp, amount: t.mp - mpBefore }); } });
         if (mpRestoreTargets.length) events.push({ kind: 'info', actor: f.name, ...actorBase, mpRestoreTargets, text: 'みかたの MPが かいふくした！' });
+        else events.push({ kind: 'info', actor: f.name, ...actorBase, text: 'みかたの MPは まんたんだ！' });
       }
       // 2026/12/14 修正(朝までのバグ見つけ): バフ+回復複合技(ほくほくガード等)は
       // buff 分岐で回復が落ちていた。バフ対象へ回復も付ける。
@@ -5307,7 +5315,8 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
     // 敵自己回復は反応が出る)。
     if (bossGained > 0 && mesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(mesh, 'heal');
     if (bossGained > 0 && typeof w.showDamagePopup === 'function') w.showDamagePopup(bossGained, true, true, 'enemy', false, mesh);
-    coopLog(ev.text);
+    // loop29: 満タン近くの旧イベントでは名目量の文言が出ていた(数字はloop28で実量)
+    coopLog(bossGained > 0 ? ev.text : `${s.bossEnemy.type.name} の HPは まんたんだ！`);
     coopRefreshBattleHud();
     await coopWait(780); // 効果が届く余韻
     return;
@@ -5321,8 +5330,10 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   if (gainedHeal > 0 && model && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model);
   if (gainedHeal > 0 && model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'heal');
   if (gainedHeal > 0 && typeof w.showDamagePopup === 'function') w.showDamagePopup(gainedHeal, true, true, 'ally', false, model);
-  if (typeof w.logHeal === 'function') w.logHeal(fighter.name, amount);
-  else coopLog(ev.text);
+  // loop29: ログも実際に増えた量にする(数字はloop28で実量。旧ホストの名目量対策)
+  if (gainedHeal > 0 && typeof w.logHeal === 'function') w.logHeal(fighter.name, gainedHeal);
+  else if (gainedHeal > 0) coopLog(ev.text);
+  else coopLog(`${fighter.name} の HPは まんたんだ！`);
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
   await coopWait(780); // 効果が届く余韻
 }

@@ -78,7 +78,7 @@ let stage6TideVisualBlend: number = 1;    // 見た目の寄せ具合(1=満潮�
 let stage6TideWarnBlend: number = 0;      // 警告脈動の寄せ具合(0=なし/1=全開。切替時刻は即時)
 /** 漂流瓶(満潮のたびに流れ着くことがある。1入場1回まで) */
 let stage6BottleSpawned: boolean = false;
-let stage6Bottle: { mesh: any; x: number; z: number; hintUntil: number } | null = null;
+let stage6Bottle: { mesh: any; x: number; z: number; hintUntil: number; appearT?: number } | null = null;
 let stage6BottleInteractUntil: number = 0;
 
 /** 潮の状態を経過時間から決める (純粋関数)。入場直後は満潮から始まる */
@@ -1262,7 +1262,7 @@ function setupStage6Floor1(): void {
         soundText: '……水面で 何かが きらりと光った',
         nearText: '貝殻の模様を調べる',
         onOpen: () => {
-          spawnChest(chestX, chestZ, false, 'stage6-f1-shell-secret');
+          spawnChest(chestX, chestZ, false, 'stage6-f1-shell-secret', false, true); // 途中出現はせり上がり(ループ22)
           if (typeof window.showToast === 'function') window.showToast('貝殻の模様のそばに 宝箱があった！');
         },
       });
@@ -1793,6 +1793,19 @@ function stage6TidePushback(toHigh: boolean): void {
   }
 }
 
+/** 漂流瓶の出現の大きさ。両端で速度0、終わりは等倍(判定・報酬は即時) */
+function stage6BottleAppearScale01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const eased = c * c * (3 - 2 * c);
+  return 0.35 + 0.65 * eased;
+}
+/** 漂流瓶の出現の沈み込み。終わりは従来の高さ0 */
+function stage6BottleAppearSinkY(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const eased = c * c * (3 - 2 * c);
+  return -(1 - eased) * 0.3;
+}
+
 /** 満潮のたびに漂流瓶が流れ着くことがある(1入場1回まで) */
 function stage6MaybeSpawnBottle(): void {
   if (stage6BottleSpawned) return;
@@ -1801,10 +1814,14 @@ function stage6MaybeSpawnBottle(): void {
   const bx = cellToWorldX(6) - 1.3;
   const bz = cellToWorldZ(6);
   const mesh = buildStage6Bottle();
-  mesh.position.set(bx, 0, bz);
+  // 2026/12/16 修正(モーション点検ループ22): 満潮の瞬間に等倍で二値出現
+  // していた。水面から浮き上がる包絡にする(拾える判定・報酬は即時)。
+  const s0 = stage6BottleAppearScale01(0);
+  if (mesh.scale) mesh.scale.set(s0, s0, s0);
+  mesh.position.set(bx, stage6BottleAppearSinkY(0), bz);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
-  stage6Bottle = { mesh, x: bx, z: bz, hintUntil: 0 };
+  stage6Bottle = { mesh, x: bx, z: bz, hintUntil: 0, appearT: 0 };
   if (typeof window.showToast === 'function') window.showToast('漂流瓶が流れ着いている……');
 }
 
@@ -1856,6 +1873,13 @@ function stage6TideWarnPulseScale(envMs: number, blend: number): number {
 function updateStage6Tide(dt: number = 0.016): void {
   if (!stage6TideNicheActive) return;
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 6 || currentMapMode !== 'stage' || stage6Floor !== 1) return;
+  // 漂流瓶の浮き上がり(見た目だけ。バッジの有無に依らず進める)
+  if (stage6Bottle && typeof stage6Bottle.appearT === 'number' && stage6Bottle.appearT < 1) {
+    stage6Bottle.appearT = Math.min(1, stage6Bottle.appearT + Math.max(0, dt) / 0.6);
+    const bs = stage6BottleAppearScale01(stage6Bottle.appearT);
+    if (stage6Bottle.mesh.scale) stage6Bottle.mesh.scale.set(bs, bs, bs);
+    if (stage6Bottle.mesh.position) stage6Bottle.mesh.position.y = stage6BottleAppearSinkY(stage6Bottle.appearT);
+  }
   const badge = document.getElementById('stage6-tide-badge');
   if (!badge) return;
 

@@ -565,6 +565,14 @@ interface Stage6Plate {
   foodMesh: any | null;
   enemy: any | null;
   taken: boolean;
+  foodExit01?: number; // 食材の取得包絡の進行(見た目だけ)
+}
+/** 食材の取得包絡の長さと縮み具合(t 0..1 で 1→0、両端で速度0) */
+const STAGE6_PLATE_FOOD_EXIT_SEC = 0.4;
+function stage6PlateFoodExitScale01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const eased = c * c * (3 - 2 * c);
+  return 1 - eased;
 }
 let stage6BeltActive: boolean = false;
 let stage6BeltLoop: Stage6BeltLoop | null = null;
@@ -2064,11 +2072,29 @@ function updateStage6Belt(dt: number = 0.016): void {
         stage6ChestPlateChest.obstacle.z = pos.z;
       }
     }
+    // 2026/12/16 修正(モーション点検ループ20): 食材が取得瞬間に二値消失
+    // していた。取得条件・報酬は即時確定のまま、皿の上で持ち上げながら
+    // 縮めて消す(ベルト停止中は皿と一緒に止まる)。
+    if (plate.kind === 'ingredient' && plate.taken
+      && typeof plate.foodExit01 === 'number' && plate.foodMesh) {
+      plate.foodExit01 = Math.min(1,
+        plate.foodExit01 + Math.max(0, dt) / STAGE6_PLATE_FOOD_EXIT_SEC);
+      const scale = stage6PlateFoodExitScale01(plate.foodExit01);
+      plate.foodMesh.scale.setScalar(Math.max(0.001, scale));
+      plate.foodMesh.position.y = (1 - scale) * 0.5;
+      if (plate.foodExit01 >= 1) {
+        plate.foodExit01 = undefined;
+        plate.foodMesh.visible = false;
+        plate.foodMesh.scale.setScalar(1);
+        plate.foodMesh.position.y = 0;
+      }
+    }
     if (plate.kind === 'ingredient' && !plate.taken) {
       const dist = Math.hypot(player.position.x - pos.x, player.position.z - pos.z);
       if (dist < 1.3) {
         plate.taken = true;
-        if (plate.foodMesh) plate.foodMesh.visible = false;
+        plate.foodExit01 = 0;
+        if (plate.foodMesh) plate.foodMesh.visible = true;
         if (typeof window.grantFieldHarvest === 'function') window.grantFieldHarvest('vegetable', 1);
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
         if (typeof window.showToast === 'function') window.showToast('お皿の やさいを もらった！');

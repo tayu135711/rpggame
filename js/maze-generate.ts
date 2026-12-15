@@ -6697,7 +6697,13 @@ function schedulePortraitHeldTimeout(fn: () => void, waitMs: number, holdWhile?:
   const tick = () => {
     if (cancelled) return;
     const nowAt = performance.now();
+    // 2026/12/16 修正(モーション点検ループ28): 共通の保留タイマー
+    // (scheduleHeldTimeout)はタブ非表示でも保留するのに、こちらは
+    // 縦持ちだけで、タブを切り替えている間に宝箱報酬・ミミック出現・
+    // 金箱バナー消去の待ちが実時間で消費されていた。非表示中も保留する
+    // (待ち時間そのものは不変)。
     const held = !!(window as any).portraitOrientationBlocked
+      || (typeof document !== 'undefined' && document.hidden)
       || (typeof holdWhile === 'function' && holdWhile());
     if (!held) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
@@ -13365,7 +13371,9 @@ function scheduleMazeFishingBite(
   const tick = () => {
     if (attemptId !== mazeFishingAttemptId || mazeFishingState !== 'waiting') return;
     const nowAt = performance.now();
-    if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;
+    // ループ28: タブ非表示中もアタリ待ちを消費しない
+    if (!(window as any).portraitOrientationBlocked
+      && !(typeof document !== 'undefined' && document.hidden)) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) {
       triggerMazeFishingBite(rod, biteGeneration, attemptId);

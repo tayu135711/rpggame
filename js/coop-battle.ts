@@ -4651,10 +4651,13 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const coopIsCleanse = !!(ev.cleanse || (typeof ev.text === 'string' && ev.text.includes('からだの へんかが もとにもどった')));
     for (const t of targets) {
       const model = (typeof w.findModelFor === 'function') ? w.findModelFor(t) : null;
+      // loop30: 術者本人は直前の技宣言で支援モーション+輪が出ているため、
+      // バフイベントで輪・反応を重ねない(通常戦闘の味方バフと同じ。状態反映は行う)。
+      const coopBuffIsActor = typeof ev.actorIndex === 'number' && t.coopIndex === ev.actorIndex;
       // モデルが無くてもバッジ・MPの表示状態は反映する(loop15横展開)
-      if (model && coopIsCleanse && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model, { color: 0xa8f0c8 });
-      else if (model && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
-      if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
+      if (!coopBuffIsActor && model && coopIsCleanse && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model, { color: 0xa8f0c8 });
+      else if (!coopBuffIsActor && model && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
+      if (!coopBuffIsActor && model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
       // 2026/12/16 修正(loop15): buffStates があれば付与時点の残りターンと
       // MPをそのまま反映する。postState(ターン終了後)を使うと残りターンが
       // 1少なく、MPもターン終了回復(+6)等を先取り表示していた。

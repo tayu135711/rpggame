@@ -175,7 +175,7 @@ check('霧: Points 1つで描く',
   stage14Src.slice(stage14Src.indexOf('buildStage14Mist'), stage14Src.indexOf('updateStage14Fridge'))
     .includes('new THREE.Points('));
 check('かき氷: 山を調べると宝箱が出る(隠し箱ではなく見える形)',
-  stage14Src.includes('buildStage14KakigoriMound') && stage14Src.includes('spawnChest(cx, cz, false, chestId)'));
+  stage14Src.includes('buildStage14KakigoriMound') && stage14Src.includes('spawnChest(cx, cz, false, chestId, false, true)'));
 check('かき氷: 宝箱IDは従来形式のまま(総数・報酬は不変)',
   stage14Src.includes('`stage${no}-secret-${chestCell.r}-${chestCell.c}`'));
 check('隠し部屋: 霜の壁へ冷気が吸い込まれる手がかりを足す',

@@ -184,7 +184,8 @@ function queueAllOut(special: boolean): boolean {
         : executeNormalAllOutAttack(fightersToAct);
     },
     isDefend: false,
-  });
+    allOutParticipants: fightersToAct,
+  } as any);
   queuedFighters.push(leadFighter);
   log(special ? 'パーティ 特殊必殺技！' : 'パーティ そうこうげき！');
   // 2026/12/04 追加(段階1・案2): 栄養の誘導実習中に特殊必殺技が押せたら、誘導を終える
@@ -242,6 +243,9 @@ async function executeAllOutAttack(
   lockedPlan: any = null,
   forcedTarget: BattleEnemy | null = null,
 ): Promise<void> {
+  // 2026/12/16 修正(第4周): 代表者含め倒れた・腐敗した参加者だけを除く
+  fighters = fighters.filter(f => f.hp > 0 && !(f as any).rotting);
+  if (!fighters.length) return;
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
   // 2026/12/03 追加(cn): 総攻撃の進行中フラグ。連携攻撃・通常総攻撃のどちらも、
   // 終わるまで敵ターゲットの変更(チップ/キャンバスのクリック)を無効化するための目印。
@@ -1277,6 +1281,16 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 2026/12/02 追加(タスクC): デバフ技の命中判定(hitRate)。単体技は1回の判定で足止めと
   // 攻撃力ダウンがまとめて決まり、全体技は1体ずつ判定する。外れたら何もかからない。
   const debuffHitOnce = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true;
+  // 2026/12/16 修正(第4周): 全体デバフは対象ごとに1回だけ判定し、複数効果と
+  // 状態異常で共有する(定義どおり。効果ごとに再抽選すると同時成立率がずれる)
+  const debuffHitByTarget = new Map<BattleEnemy, boolean>();
+  const debuffHitFor = (target: BattleEnemy): boolean => {
+    if (skill.target !== 'all') return debuffHitOnce;
+    if (!debuffHitByTarget.has(target)) {
+      debuffHitByTarget.set(target, (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true);
+    }
+    return debuffHitByTarget.get(target)!;
+  };
   // 2026/10/08 修正(説明と実際の食い違い): 足止め(bindTarget)の処理は「攻撃」役のとくぎ側にしか無く、
   // 役割が「debuff」の大福おばけ「もちもちバインド」(説明:敵1体を1ターンうごけなくする)は
   // MPを使うだけで何も起きず、たい焼き忍者「あんこ幻惑の術」も攻撃力ダウンだけで足止めが
@@ -1307,9 +1321,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
-      const hit = skill.target === 'all'
-        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
-        : debuffHitOnce;
+      const hit = debuffHitFor(target);
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
@@ -1333,9 +1345,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
-      const hit = skill.target === 'all'
-        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
-        : debuffHitOnce;
+      const hit = debuffHitFor(target);
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
@@ -1355,9 +1365,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
-      const hit = skill.target === 'all'
-        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
-        : debuffHitOnce;
+      const hit = debuffHitFor(target);
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
@@ -1393,9 +1401,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const statusTargets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
     const hitTargets: BattleEnemy[] = [];
     statusTargets.forEach((target: BattleEnemy) => {
-      const hit = skill.target === 'all'
-        ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkill) : true)
-        : debuffHitOnce;
+      const hit = debuffHitFor(target);
       if (hit) hitTargets.push(target);
     });
     applySkillStatusEffects(effSkill, hitTargets, true);

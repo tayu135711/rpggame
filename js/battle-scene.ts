@@ -1818,8 +1818,20 @@ function getEnemyLayout(count: number): { x: number; z: number }[] {
   if (count <= 1) return [{ x: 0, z: -2.9 }];
   if (count === 2) return [{ x: -1.3, z: -3.1 }, { x: 1.3, z: -3.1 }];
   if (count === 3) return [{ x: -1.9, z: -3.0 }, { x: 0, z: -3.8 }, { x: 1.9, z: -3.0 }];
-  // 2026/12/08 追加: トレーナー本人が参戦すると最大4体になる(モンスター3体＋トレーナー)
-  return [{ x: -2.4, z: -3.0 }, { x: -0.8, z: -3.8 }, { x: 0.8, z: -3.8 }, { x: 2.4, z: -3.0 }];
+  if (count === 4) return [{ x: -2.4, z: -3.0 }, { x: -0.8, z: -3.8 }, { x: 0.8, z: -3.8 }, { x: 2.4, z: -3.0 }];
+  // 2026/12/16 修正(夜間バグ探し第4周): 召喚で5〜6体になると5体目以降が
+  // 同じ代替位置に重なっていた。2列に分けて全員分の位置を返す。
+  if (count === 5) return [
+    { x: -2.2, z: -2.8 }, { x: 0, z: -2.8 }, { x: 2.2, z: -2.8 },
+    { x: -1.1, z: -4.0 }, { x: 1.1, z: -4.0 },
+  ];
+  const layout: { x: number; z: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const row = Math.floor(i / 3);
+    const col = i % 3;
+    layout.push({ x: (col - 1) * 2.2 + (row % 2 ? 0.55 : 0), z: -2.8 - row * 1.2 });
+  }
+  return layout;
 }
 
 /**

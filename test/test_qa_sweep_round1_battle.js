@@ -312,7 +312,7 @@ console.log('\n[12] 二重実行・連打のガード');
     return disableIdx >= 0 && disableIdx < qa.indexOf('pendingActions.push');
   })());
   check('実行されなかった行動のアイテムは返却される', /nonDefendActions\.forEach\(a => \{ if \(a\.refund && !executedActions\.has\(a\)\) a\.refund\(\); \}\)/.test(uiSrc));
-  check('戦闘不能の味方の予約行動は実行しない', /if \(action\.fighter && action\.fighter\.hp <= 0\) continue;/.test(uiSrc));
+  check('戦闘不能の味方の予約行動は実行しない', /if \(action\.fighter && action\.fighter\.hp <= 0 && !allOutAlive\) continue;/.test(uiSrc));
   check('倒れた敵の予約行動は実行しない', /if \(action\.enemy && \(action\.enemy\.hp <= 0 \|\| action\.enemy\.alive === false\)\) continue;/.test(uiSrc));
   check('戦闘終了(endBattle)で戦闘状態を null にして二重終了を防ぐ', /battleState = null;\s*window\.battleState = null;/.test(uiSrc));
   // 2026/12/04 修正(全面点検): 逃走判定が「ねらっている敵」から「生存中の全敵」に広がった

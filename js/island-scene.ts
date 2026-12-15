@@ -584,6 +584,18 @@ function isInIslandBoundaryGap(deg: number): boolean {
 }
 let islandBoundaryRocks: any[] = []; // 現在配置中の境界岩(撤去用に参照を保持)
 let islandBoundaryRockAngles: number[] = [];
+let islandBoundaryRockRadius: number | null = null; // 岩がいま置かれている半径(拡張演出の追従用)
+let islandGrowthEffectTargetRadius: number | null = null; // 拡張演出が岩を運んでいる先の半径
+
+// 2026/12/15 修正(モーション点検): 岩の見た目(内部の回転・全体の回転・倍率)は
+// index 基準の決定的な乱数で決める。作り直しても同じ岩は同じ見た目になる。
+function boundaryRockSeededRandom(index: number): () => number {
+  let seed = ((index + 1) * 2654435761) >>> 0;
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
 
 interface IslandMovableDecorationSaveState {
   fountain?: { x: number; z: number };
@@ -592,7 +604,39 @@ interface IslandMovableDecorationSaveState {
 }
 
 function buildBoundaryRocks(radius: number): void {
-  // 前フェーズ分の岩を撤去してから作り直す
+  const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
+  // 配置角度を先に確定する(保存された角度があればそれを使う)
+  const angles: number[] = [];
+  // 2026/12/06 整理: 間隔14°→21°(上記の理由。test_suite.js がこの刻みを読み取って通路の安全を検査する)
+  for (let deg = 0; deg < 360; deg += 21) {
+    if (isInIslandBoundaryGap(deg)) continue;
+    const savedAngle = islandBoundaryRockAngles[angles.length];
+    const angle: number = typeof savedAngle === 'number' && Number.isFinite(savedAngle) ? savedAngle : deg;
+    islandBoundaryRockAngles[angles.length] = angle;
+    angles.push(angle);
+  }
+
+  // 2026/12/15 修正(モーション点検): 岩の数が合っていれば作り直さず、位置だけ
+  // 合わせる。島へ帰るたびの同期(openIslandOverlay)で岩が作り直され、
+  // ランダムな回転・倍率で見た目が変わっていた。半径が変わったときも
+  // 同じ岩を移すだけなので、拡張前後で岩の個性が保たれる。
+  if (islandBoundaryRocks.length === angles.length && angles.length > 0) {
+    // 拡張演出が岩を運んでいる最中に島へ戻って同期されても、岩を先に跳ばせない
+    // (演出の完了時に新半径へ置き直される)
+    if (islandGrowthEffectTargetRadius !== null
+      && Math.abs(radius - islandGrowthEffectTargetRadius) < 1e-9
+      && islandBoundaryRockRadius !== radius) {
+      return;
+    }
+    islandBoundaryRocks.forEach((rock, index) => {
+      const rad = angles[index]! * Math.PI / 180;
+      rock.position.set(Math.sin(rad) * boundaryRadius, 0, Math.cos(rad) * boundaryRadius);
+    });
+    islandBoundaryRockRadius = radius;
+    return;
+  }
+
+  // 数が合わないときだけ作り直す(初回生成など)
   // 2026/09/02 修正: 島の広がり方が「大きな2回のジャンプ」から「毎ステージクリアで
   // 少しずつ」に変わり、この再生成の回数が生涯2回→最大12回まで増えたため、
   // battle-scene.tsのdisposeModel()と同じ要領でジオメトリ/マテリアルもきちんと
@@ -612,26 +656,20 @@ function buildBoundaryRocks(radius: number): void {
   });
   islandBoundaryRocks = [];
 
-  const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
-  let rockIndex = 0;
-  // 2026/12/06 整理: 間隔14°→21°(上記の理由。test_suite.js がこの刻みを読み取って通路の安全を検査する)
-  for (let deg = 0; deg < 360; deg += 21) {
-    if (isInIslandBoundaryGap(deg)) continue;
-    const savedAngle = islandBoundaryRockAngles[rockIndex];
-    const angle: number = typeof savedAngle === 'number' && Number.isFinite(savedAngle) ? savedAngle : deg;
-    islandBoundaryRockAngles[rockIndex] = angle;
+  angles.forEach((angle, rockIndex) => {
     const rad = angle * Math.PI / 180;
     const bx = Math.sin(rad) * boundaryRadius;
     const bz = Math.cos(rad) * boundaryRadius;
-    const boundaryRock = buildRockClusterProp();
+    const seededRandom = boundaryRockSeededRandom(rockIndex);
+    const boundaryRock = buildRockClusterProp(0x8a8a86, seededRandom);
     boundaryRock.position.set(bx, 0, bz);
-    boundaryRock.rotation.y = Math.random() * Math.PI * 2;
-    const rs = 0.32 + Math.random() * 0.14; // 2026/12/06 整理: 0.36〜0.54 → 0.32〜0.46 に少し小さく
+    boundaryRock.rotation.y = seededRandom() * Math.PI * 2;
+    const rs = 0.32 + seededRandom() * 0.14; // 2026/12/06 整理: 0.36〜0.54 → 0.32〜0.46 に少し小さく
     boundaryRock.scale.set(rs, rs, rs);
     islandScene.add(boundaryRock);
     islandBoundaryRocks.push(boundaryRock);
-    rockIndex++;
-  }
+  });
+  islandBoundaryRockRadius = radius;
 }
 buildBoundaryRocks(getCurrentIslandRadius());
 
@@ -703,6 +741,7 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
   const radius = getCurrentIslandRadius() + 0.15;
   const radians = islandBoundaryRockAngles[index] * Math.PI / 180;
   rock.position.set(Math.sin(radians) * radius, 0, Math.cos(radians) * radius);
+  islandBoundaryRockRadius = getCurrentIslandRadius();
   return true;
 }
 
@@ -960,8 +999,11 @@ function buildExpansionFBandIfNeeded(): void {
  * 既存のbattle-effects.tsの「スキル演出の輪」と同じ、自前のrequestAnimationFrameループで
  * 完結する使い切りエフェクト(このシーンの通常の毎フレーム更新には組み込まない)。
  */
+let islandGrowthEffectGeneration = 0;
 function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   if (!(newRadius > oldRadius + 0.01)) return; // 変化がほぼ無いなら演出しない
+  const generation = ++islandGrowthEffectGeneration;
+  islandGrowthEffectTargetRadius = newRadius;
   const disposeFn = (typeof disposeModel === 'function') ? disposeModel : null;
   const disposeObj = (o: any) => {
     if (disposeFn) { disposeFn(o); return; }
@@ -991,7 +1033,9 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
       new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9 })
     );
     sparkle.userData.rad = rad;
-    sparkle.position.set(Math.sin(rad) * oldRadius, 0.3 + Math.random() * 0.3, Math.cos(rad) * oldRadius);
+    // 2026/12/15 修正(モーション点検): 初期Yは更新式の t=0 の値と一致させる
+    // (以前はランダムな初期Yから更新式の値へ跳んでいた)
+    sparkle.position.set(Math.sin(rad) * oldRadius, 0.3 + Math.sin(rad) * 0.15, Math.cos(rad) * oldRadius);
     islandScene.add(sparkle);
     sparkles.push(sparkle);
   }
@@ -1000,12 +1044,28 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   const scaleTarget = newRadius / oldRadius;
   const start = performance.now();
   (function animateGrowth() {
+    if (generation !== islandGrowthEffectGeneration) {
+      // 新しい拡張演出に追い越されたら、この輪と粒だけ片付けて岩は触らない
+      islandScene.remove(ring);
+      disposeObj(ring);
+      sparkles.forEach(sp => { islandScene.remove(sp); disposeObj(sp); });
+      return;
+    }
     const t = Math.min(1, (performance.now() - start) / DURATION);
     const eased = 1 - Math.pow(1 - t, 3); // ease-out(勢いよく広がって、ふわっと止まる)
     const s = 1 + (scaleTarget - 1) * eased;
     ring.scale.set(s, s, 1);
     ring.material.opacity = 0.55 * (1 - t);
     const r = oldRadius + (newRadius - oldRadius) * eased;
+    // 2026/12/15 修正(モーション点検): 境界岩も輪に合わせて外へ移す。
+    // 以前は同期の時点で岩だけ新半径へ跳び、輪が後から追いかけていた。
+    islandBoundaryRocks.forEach((rock, index) => {
+      const angle = islandBoundaryRockAngles[index];
+      if (typeof angle !== 'number' || !Number.isFinite(angle)) return;
+      const rad = angle * Math.PI / 180;
+      rock.position.set(Math.sin(rad) * (r + 0.15), 0, Math.cos(rad) * (r + 0.15));
+    });
+    islandBoundaryRockRadius = r;
     sparkles.forEach(sp => {
       sp.position.x = Math.sin(sp.userData.rad) * r;
       sp.position.z = Math.cos(sp.userData.rad) * r;
@@ -1013,6 +1073,8 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
       sp.material.opacity = 0.9 * (1 - t);
     });
     if (t >= 1) {
+      islandGrowthEffectTargetRadius = null;
+      buildBoundaryRocks(newRadius); // 岩を新半径へ正確に置き直す(作り直しはしない)
       islandScene.remove(ring);
       disposeObj(ring);
       sparkles.forEach(sp => { islandScene.remove(sp); disposeObj(sp); });
@@ -1022,8 +1084,8 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   })();
 }
 
-function syncIslandBoundaryVisuals(radius: number): void {
-  buildBoundaryRocks(radius);
+function syncIslandBoundaryVisuals(radius: number, rockRadius?: number): void {
+  buildBoundaryRocks(typeof rockRadius === 'number' ? rockRadius : radius);
   buildPhaseCLandmarksIfNeeded(radius);
   buildExpansionEBandIfNeeded();
   buildExpansionFBandIfNeeded();
@@ -1075,7 +1137,10 @@ function syncIslandGroundForRadius(radius: number): void {
  */
 function refreshIslandBoundary(oldRadius?: number): void {
   const radius = getCurrentIslandRadius();
-  syncIslandBoundaryVisuals(radius);
+  // 2026/12/15 修正(モーション点検): 広がる場合は岩を旧半径に置いたままにし、
+  // 成長演出の輪に合わせて移す(岩だけ先に跳ばない)。演出が無い場合は即同期。
+  const growing = typeof oldRadius === 'number' && radius > oldRadius + 0.01;
+  syncIslandBoundaryVisuals(radius, growing ? oldRadius : undefined);
   if (typeof oldRadius === 'number') {
     playIslandGrowthEffect(oldRadius, radius);
   }

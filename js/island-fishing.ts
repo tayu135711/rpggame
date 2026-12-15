@@ -1455,6 +1455,7 @@ window.spawnFishingRainbowSparkle = spawnFishingRainbowSparkle;
 interface FishingReel {
   kind: 'success' | 'fail';
   start: number;
+  from: { x: number; y: number; z: number }; // 遷移直前のウキ位置(開始位置の跳び防止)
   fish: any;                                     // 'success' のときの魚モデル
   land: { x: number; z: number; y: number };     // 魚が飛び込む桟橋上の位置
   yaw: number;
@@ -1467,12 +1468,34 @@ const FISH_JUMP_MS = 850;  // 水面から桟橋に飛び込むまで
 const FISH_FLOP_MS = 700;  // 桟橋でピチピチする時間(この途中でカットインに切り替わる)
 const FISH_FAIL_MS = 380;  // 逃げられた時にウキが竿先へ戻る時間
 
+/** 遷移直前のウキ位置。表示されていないときは着水点の静止位置を返す */
+function currentFishingBobberPos(): { x: number; y: number; z: number } {
+  if (fishingBobber.visible) {
+    return { x: fishingBobber.position.x, y: fishingBobber.position.y, z: fishingBobber.position.z };
+  }
+  return { x: FISHING_CAST_TARGET.x, y: FISHING_BOBBER_REST_Y, z: FISHING_CAST_TARGET.z };
+}
+
+// 2026/12/15 修正(モーション点検): 投げ開始で主人公の向きが一瞬で跳んでいたため、
+// 短時間で回す。竿先の初期位置は回り切った向きで計算する(beginFishingCast)。
+let fishingFaceTurn: { from: number; to: number; start: number } | null = null;
+const FISHING_FACE_TURN_MS = 220;
+
 /** プレイヤーを釣り場の海の方へ向ける(ウキを投げる向きに竿が出るように) */
 function faceFishingTarget(): void {
-  islandPlayer.rotation.y = Math.atan2(
+  const target = Math.atan2(
     FISHING_CAST_TARGET.x - islandPlayer.position.x,
     FISHING_CAST_TARGET.z - islandPlayer.position.z
   );
+  let diff = target - islandPlayer.rotation.y;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (Math.abs(diff) < 0.02) {
+    islandPlayer.rotation.y = target;
+    fishingFaceTurn = null;
+    return;
+  }
+  fishingFaceTurn = { from: islandPlayer.rotation.y, to: islandPlayer.rotation.y + diff, start: performance.now() };
 }
 
 /** 竿を振りかぶってウキを海へ投げる */
@@ -1481,8 +1504,15 @@ function beginFishingCast(): void {
   applyFishingRodTierVisual(fishingRodTier); // 2026/12/09: 段階に応じた竿の色・糸にする
   playFishSfx('fishCast');
   fishingRod.rotation.x = 1.9;
+  // 2026/12/15 修正(モーション点検): 平滑化側の角度も振りかぶりに同期する。
+  // 同期しないと次フレームで旧角度へ引き戻され、振りかぶりが消えていた。
+  fishingRodTheta = 1.9;
   fishingRod.visible = true;
+  // 向き回転中でも、ウキの出発点は回り切った向きの竿先に合わせる
+  const facingBeforeTurn = islandPlayer.rotation.y;
+  if (fishingFaceTurn) islandPlayer.rotation.y = fishingFaceTurn.to;
   const tip = getFishingRodTipWorld();
+  islandPlayer.rotation.y = facingBeforeTurn;
   fishingCast = { start: performance.now(), dur: FISH_CAST_MS, from: { x: tip.x, y: tip.y, z: tip.z } };
   fishingBobber.position.set(tip.x, tip.y, tip.z);
   fishingBobber.visible = true;
@@ -1495,7 +1525,10 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
   const scale = fishWorldLength(catchInfo.sizeCm) / 1.06;
   fish.scale.set(scale, scale, scale);
   fish.rotation.order = 'YZX'; // 向き(y)→ピッチ(z)→ひねり(x) の順で効かせる
-  fish.position.set(FISHING_CAST_TARGET.x, FISHING_WATER_Y, FISHING_CAST_TARGET.z);
+  // 2026/12/15 修正(モーション点検): 魚は遷移直前のウキ位置から跳ねる
+  // (アタリで沈んだウキ位置から着水点へ跳ばない)。
+  const reelFrom = currentFishingBobberPos();
+  fish.position.set(reelFrom.x, reelFrom.y, reelFrom.z);
   islandScene.add(fish);
 
   // 着地点: プレイヤーの少し前。ただし必ず桟橋の板の上になるように線分へ寄せる
@@ -1507,7 +1540,7 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
   const yaw = Math.atan2(-(land.z - FISHING_CAST_TARGET.z), land.x - FISHING_CAST_TARGET.x);
 
   fishingBobber.visible = false;
-  fishingReel = { kind: 'success', start: performance.now(), fish, land, yaw, scale };
+  fishingReel = { kind: 'success', start: performance.now(), from: reelFrom, fish, land, yaw, scale };
   const cleanupFish = () => {
     fishingAnimCleanups.delete(cleanupFish);
     if (fishingReel && fishingReel.fish === fish) fishingReel = null;
@@ -1516,8 +1549,8 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
   fishingAnimCleanups.add(cleanupFish);
   // 2026/12/09 追加: 上位の竿ほど水しぶきが大きく、でんせつの竿は虹色の光を添える
   const rodDef = FISHING_ROD_TIERS[fishingRodTier];
-  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, rodDef ? rodDef.splashPower : 1.6);
-  if (fishingRodTier >= 3) spawnFishingRainbowSparkle(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z);
+  spawnFishingSplash(reelFrom.x, reelFrom.z, rodDef ? rodDef.splashPower : 1.6);
+  if (fishingRodTier >= 3) spawnFishingRainbowSparkle(reelFrom.x, reelFrom.z);
   playFishSfx('fishJump');
   setTimeout(() => {
     if (animationGeneration === fishingAnimGeneration && islandOverlayOpen && fishingReel?.fish === fish) {
@@ -1540,8 +1573,10 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
 /** 逃げられた時: ウキがしゅっと竿先へ戻ってくる */
 function beginFishingFailReel(): void {
   playFishSfx('fishFail');
-  fishingReel = { kind: 'fail', start: performance.now(), fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1 };
-  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 0.7);
+  // 2026/12/15 修正(モーション点検): 戻り始めは遷移直前のウキ位置から
+  const reelFrom = currentFishingBobberPos();
+  fishingReel = { kind: 'fail', start: performance.now(), from: reelFrom, fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1 };
+  spawnFishingSplash(reelFrom.x, reelFrom.z, 0.7);
   const mine = fishingReel;
   setTimeout(() => { if (fishingReel === mine) fishingReel = null; }, FISH_FAIL_MS);
 }
@@ -1573,6 +1608,15 @@ function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: n
 
 let fishingIdleTime = 0;
 let fishingRodTheta = 1.0; // 状態遷移で竿角度が跳ばないよう目標へ寄せる
+// 2026/12/15 修正(モーション点検): さざ波の位相は累積で持つ。
+// now/period 方式だと周期が変わる瞬間(待機→アタリ等)に位相が跳んでいた。
+let fishingRipplePhase = 0;
+// ウキの状態遷移ブレンド: 遷移した瞬間の表示位置から新しい目標位置へ寄せる
+let fishingBobberStateKey = 'idle';
+let fishingBobberWasShown = false;
+let fishingBobberBlendFrom: { x: number; y: number; z: number } | null = null;
+let fishingBobberBlendStart = 0;
+const FISHING_BOBBER_BLEND_MS = 200;
 
 // スマホ操作対応 (2026/08/05 追加): 円形ゲージのポップアップ自体をタップしても
 // Zキーと同じ「あわせ」操作になるようにする(押せるボタンが画面上にないと詰む対策)
@@ -1599,8 +1643,9 @@ function updateFishingIdle(dt: number) {
 
   // --- 水面のさざ波: 待機中はゆっくり、アタリ中は速く ---
   const period = bite ? 500 : (active ? 1800 : 2600);
+  fishingRipplePhase = (fishingRipplePhase + Math.max(0, dt) * 1000 / period) % 1;
   fishingSpotRipples.forEach((r: any, i: number) => {
-    const ph = ((now / period) + i * 0.5) % 1;
+    const ph = (fishingRipplePhase + i * 0.5) % 1;
     const sc = 0.6 + ph * 1.3;
     r.scale.set(sc, sc, sc);
     r.material.opacity = (1 - ph) * (bite ? 0.75 : 0.45);
@@ -1610,7 +1655,18 @@ function updateFishingIdle(dt: number) {
   if (!active) {
     fishingBobber.visible = false;
     fishingLine.visible = false;
+    fishingBobberStateKey = 'idle';
+    fishingBobberWasShown = false;
+    fishingBobberBlendFrom = null;
     return;
+  }
+
+  // 投げ開始の向き回転(短時間で海の方へ回す)
+  if (fishingFaceTurn) {
+    const turnU = Math.min(1, (now - fishingFaceTurn.start) / FISHING_FACE_TURN_MS);
+    const turnE = turnU * turnU * (3 - 2 * turnU);
+    islandPlayer.rotation.y = fishingFaceTurn.from + (fishingFaceTurn.to - fishingFaceTurn.from) * turnE;
+    if (turnU >= 1) fishingFaceTurn = null;
   }
 
   // --- 竿の傾き(x軸): 振りかぶり→前へ / 待ち / アタリで引かれる / 釣り上げ ---
@@ -1650,9 +1706,9 @@ function updateFishingIdle(dt: number) {
   } else if (reel && reel.kind === 'fail') {
     const t = Math.min(1, (now - reel.start) / FISH_FAIL_MS);
     const e = t * t;
-    bx = FISHING_CAST_TARGET.x + (tx - FISHING_CAST_TARGET.x) * e;
-    bz = FISHING_CAST_TARGET.z + (tz - FISHING_CAST_TARGET.z) * e;
-    by = FISHING_BOBBER_REST_Y + (ty - FISHING_BOBBER_REST_Y) * e;
+    bx = reel.from.x + (tx - reel.from.x) * e;
+    bz = reel.from.z + (tz - reel.from.z) * e;
+    by = reel.from.y + (ty - reel.from.y) * e;
     sag = 0.03;
     bobberShown = t < 1;
   } else if (reel && reel.kind === 'success') {
@@ -1664,6 +1720,27 @@ function updateFishingIdle(dt: number) {
   } else {
     by = FISHING_BOBBER_REST_Y + Math.sin(fishingIdleTime * 2.0) * 0.012; // ぷかぷか
   }
+  // 状態が切り替わった瞬間は、直前の表示位置から新しい目標へ寄せる
+  // (待機のぷかぷか→アタリの沈み込み等でウキが跳ばないように)
+  const bobberStateKey = cast ? 'cast' : reel ? `reel-${reel.kind}` : bite ? 'bite' : waiting ? 'waiting' : 'idle';
+  if (bobberStateKey !== fishingBobberStateKey) {
+    if (fishingBobberWasShown && bobberShown) {
+      fishingBobberBlendFrom = { x: fishingBobber.position.x, y: fishingBobber.position.y, z: fishingBobber.position.z };
+      fishingBobberBlendStart = now;
+    } else {
+      fishingBobberBlendFrom = null;
+    }
+    fishingBobberStateKey = bobberStateKey;
+  }
+  if (fishingBobberBlendFrom && bobberShown) {
+    const blendU = Math.min(1, (now - fishingBobberBlendStart) / FISHING_BOBBER_BLEND_MS);
+    const blendE = blendU * blendU * (3 - 2 * blendU);
+    bx = fishingBobberBlendFrom.x + (bx - fishingBobberBlendFrom.x) * blendE;
+    by = fishingBobberBlendFrom.y + (by - fishingBobberBlendFrom.y) * blendE;
+    bz = fishingBobberBlendFrom.z + (bz - fishingBobberBlendFrom.z) * blendE;
+    if (blendU >= 1) fishingBobberBlendFrom = null;
+  }
+  fishingBobberWasShown = bobberShown;
   fishingBobber.visible = bobberShown;
   fishingBobber.position.set(bx, by, bz);
 
@@ -1673,12 +1750,12 @@ function updateFishingIdle(dt: number) {
   if (reel && reel.kind === 'success' && reel.fish) {
     const e = now - reel.start;
     const fish = reel.fish;
-    const from = FISHING_CAST_TARGET;
+    const from = reel.from;
     if (e < FISH_JUMP_MS) {
       const poseAt = (u: number) => ({
         x: from.x + (reel.land.x - from.x) * u,
         z: from.z + (reel.land.z - from.z) * u,
-        y: FISHING_WATER_Y + (reel.land.y - FISHING_WATER_Y) * u + 1.3 * 4 * u * (1 - u),
+        y: from.y + (reel.land.y - from.y) * u + 1.3 * 4 * u * (1 - u),
       });
       const t = e / FISH_JUMP_MS;
       const p = poseAt(t), q = poseAt(Math.min(1, t + 0.03));
@@ -1688,6 +1765,14 @@ function updateFishingIdle(dt: number) {
       fish.rotation.z = Math.atan2(vy, Math.hypot(vx, vz)); // 鼻先を進行方向へ
       fish.rotation.x = t * Math.PI * 4;                    // 空中でくるくる回転
       ex = p.x; ey = p.y; ez = p.z;
+      // 糸の先端はウキのアンテナ位置から魚へ寄せる(先端だけ跳ばないように)
+      if (e < FISHING_BOBBER_BLEND_MS) {
+        const lineU = e / FISHING_BOBBER_BLEND_MS;
+        const lineE = lineU * lineU * (3 - 2 * lineU);
+        ex = from.x + (p.x - from.x) * lineE;
+        ey = (from.y + 0.18) + (p.y - (from.y + 0.18)) * lineE;
+        ez = from.z + (p.z - from.z) * lineE;
+      }
       sag = 0.04;
     } else {
       const u = Math.min(1, (e - FISH_JUMP_MS) / FISH_FLOP_MS);
@@ -1769,6 +1854,10 @@ function cancelFishing(): void {
   fishingRod.visible = false;
   fishingCast = null;
   fishingReel = null;
+  fishingFaceTurn = null;
+  fishingBobberBlendFrom = null;
+  fishingBobberWasShown = false;
+  fishingBobberStateKey = 'idle';
   cancelFishingAnims();
 }
 

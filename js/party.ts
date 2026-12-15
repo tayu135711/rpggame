@@ -1353,6 +1353,21 @@ const FIELD_FOLLOW_MOTION = {
 };
 (window as any).FIELD_FOLLOW_MOTION = FIELD_FOLLOW_MOTION;
 
+/**
+ * 追従の寄せ係数 (2026/12/16 修正・モーション点検ループ49)。
+ * 従来の min(1, dt*rate) は収束の速さがフレームレートで変わっていた
+ * (rate10で0.3秒後の残りが30fps 0.026/60fps 0.038/120fps 0.044)。
+ * 60fps時の係数(rate/60)に一致する指数係数へ替える
+ * (fieldFrameRateLerpK と同じ作法。速さ・間隔・判定は不変)。
+ */
+function followerDampK(rate: number, dt: number): number {
+  const step = Math.max(0, dt || 0);
+  if (step <= 0 || !(rate > 0)) return 0;
+  const effRate = -60 * Math.log(1 - Math.min(rate, 59) / 60);
+  return 1 - Math.exp(-effRate * step);
+}
+if (typeof window !== 'undefined') (window as any).followerDampK = followerDampK;
+
 /** 見た目の半径を測って userData.followRadius に入れる(追従間隔の基準)。 */
 function measureFollowerRadius(model: any): number {
   let radius = 0.45;
@@ -1471,7 +1486,7 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
   const speed = dt > 0 ? movedDist / dt : 0;
   const targetStrength = Math.max(0, Math.min(1, speed / (PLAYER_SPEED * 0.55)));
   const prevStrength = typeof ud._followWalkStrength === 'number' ? ud._followWalkStrength : 0;
-  const strength = prevStrength + (targetStrength - prevStrength) * Math.min(1, dt * c.speedSmooth);
+  const strength = prevStrength + (targetStrength - prevStrength) * followerDampK(c.speedSmooth, dt);
   ud._followWalkStrength = strength;
   if (typeof ud.walkPhase !== 'number') ud.walkPhase = 0;
   ud.walkPhase += movedDist * c.walkPhasePerMeter;
@@ -1647,12 +1662,12 @@ function updateFieldFollowers(dt: number): void {
       : leaderAngle;
     let angleDelta = desiredAngle - model.rotation.y;
     angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
-    model.rotation.y += angleDelta * (warped ? 1 : Math.min(1, dt * FIELD_FOLLOW_MOTION.turnRate));
+    model.rotation.y += angleDelta * (warped ? 1 : followerDampK(FIELD_FOLLOW_MOTION.turnRate, dt));
     // 階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)
     const stairY = (typeof (window as any).stairsHeightAt === 'function')
       ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
     const prevStairY = typeof model.userData._stairY === 'number' ? model.userData._stairY : 0;
-    const smoothStairY = prevStairY + (stairY - prevStairY) * Math.min(1, (dt || 0.016) * 10);
+    const smoothStairY = prevStairY + (stairY - prevStairY) * followerDampK(10, dt || 0.016);
     model.userData._stairY = smoothStairY;
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(model, performance.now());
     // 歩行モーション(上下の弾みは位置へ、伸び縮み・手足・部品の揺れは姿勢へ)

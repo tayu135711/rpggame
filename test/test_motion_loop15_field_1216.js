@@ -178,7 +178,8 @@ check('4 祭壇帰還は保留つきタイマー経由(待ち時間180000/800/12
     let prev = 0;
     for (let heatT = 0.8; heatT <= 1.0001; heatT += 0.01) {
       const a = api.amp(heatT);
-      if (a < prev || a - prev > 0.003) ok = false; // 単調で段差なし
+      // loop50追随: 包絡化で最大傾きは線形の1.5倍(0.00375/0.01)になるため閾値を合わせる
+      if (a < prev || a - prev > 0.004) ok = false; // 単調で段差なし
       prev = a;
     }
   }

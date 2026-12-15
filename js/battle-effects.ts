@@ -1381,7 +1381,11 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     mesh.position.z = baseZ + (startPos.z - baseZ) * startDecay + wave * profile.forward * supportAmp * (Math.cos(baseRotY) >= 0 ? 1 : -1);
     // hop のキャラは二段跳び、twirl のキャラは余分に1回転する
     mesh.position.y = baseY + (startPos.y - baseY) * startDecay + (supportStyle === 'hop' ? Math.abs(Math.sin(t * Math.PI * 2)) * profile.hop * supportAmp : wave * profile.hop * supportAmp);
-    mesh.rotation.y = baseRotY + t * profile.spin * supportSpinDir + (supportStyle === 'twirl' ? t * Math.PI * 2 * supportSpinDir : 0);
+    // loop50: 復活の半回転(spin=π)は終わりに後ろ向きのまま残り、
+    // cleanup で正面へ180°跳んでいた。1回転ぶん(heal/twirl)は同姿勢で
+    // 終わるのでそのまま、半回転だけ山(wave)で回して戻す。
+    const spinP = Math.abs(profile.spin % (Math.PI * 2)) < 1e-9 ? t : wave;
+    mesh.rotation.y = baseRotY + spinP * profile.spin * supportSpinDir + (supportStyle === 'twirl' ? t * Math.PI * 2 * supportSpinDir : 0);
     mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.10 * wave * (supportStyle === 'sway' ? 2.2 : 1);
     if (supportStyle === 'bow') mesh.rotation.x = wave * 0.32 * supportAmp;
     // 溜めで少し縮み、発動で伸びる(全キャラ共通の構え→発動の読み取り)
@@ -3377,7 +3381,11 @@ function explosionBodyPulse(t: number, strikeT: number): { sy: number; sxz: numb
   if (t < sr) {
     const p = t / sr;
     const e = p * p;
-    return { sy: 1 - 0.06 * e, sxz: 1 + 0.17 * e, recoil: 0, charge: p };
+    // loop50: 震えの charge が着弾瞬間に1→0へ切れ、震えの位置が
+    // 最大0.012跳んでいた。着弾へ向けて震えだけ消してつなぐ
+    // (膨らみの sy/sxz は従来どおり着弾で連続)。
+    const dt = (t - sr) / 0.055;
+    return { sy: 1 - 0.06 * e, sxz: 1 + 0.17 * e, recoil: 0, charge: p * (1 - Math.exp(-dt * dt)) };
   }
   const q = (t - sr) / (1 - sr);
   // 溜めの膨らみは爆発の瞬間からなだらかに引く(区切りで跳ばない)
@@ -3517,7 +3525,17 @@ function chargeReleasePulse(t: number, strikeT: number): { sy: number; sxz: numb
   const sr = Math.max(0.1, Math.min(0.9, strikeT));
   if (t < sr) {
     const p = t / sr;
-    return { sy: 1 - 0.04 * p * p, sxz: 1 + 0.06 * p * p, swell: p };
+    // loop50: 溜めの膨らみ(sy0.96/sxz1.06)が着弾瞬間に解放の伸び
+    // (sy1.14/sxz0.95)へ1フレームで跳んでいた。解放の山(burst)を
+    // 着弾前から同じ幅で立ち上げ、溜め分はその分だけ引いてつなぐ
+    // (着弾の姿勢・時刻は従来どおり。震えの swell も着弾で0へ)。
+    const dt = (t - sr) / 0.06;
+    const burst = Math.exp(-dt * dt);
+    return {
+      sy: 1 - 0.04 * p * p * (1 - burst) + 0.14 * burst,
+      sxz: 1 + 0.06 * p * p * (1 - burst) - 0.05 * burst,
+      swell: p * (1 - burst),
+    };
   }
   const dt = (t - sr) / 0.06;
   const burst = Math.exp(-dt * dt);
@@ -3787,11 +3805,14 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
   if (!a) return;
   const t = Math.min(1, (battleNow() - a.start) / a.duration);
   if (t >= 1) { delete mesh.userData.chargeStartAnim; return; }
-  const crouch = t < 0.35 ? Math.sin((t / 0.35) * Math.PI * 0.5) : 1 - (t - 0.35) * 0.35;
+  // loop50: crouch が終わり(t=1)で0.77残り、ため光の構えへ移る瞬間に
+  // 大きさ(sx1.054/sy0.907)が等倍へ跳んでいた。後半で0まで戻してつなぐ
+  // (腕の構え -0.6 はため光の -0.55 へほぼ連続。長さは不変)。
+  const crouch = t < 0.35 ? Math.sin((t / 0.35) * Math.PI * 0.5) : Math.max(0, 1 - (t - 0.35) / 0.65);
   const raise = t < 0.35 ? 1 - Math.pow(1 - t / 0.35, 2) : 1;
   mesh.scale.set(mesh.scale.x * (1 + crouch * 0.07), mesh.scale.y * (1 - crouch * 0.12), mesh.scale.z * (1 + crouch * 0.07));
   mesh.position.y -= crouch * 0.04;
-  if (t >= 0.35) mesh.position.x += Math.sin(t * 160) * 0.01 * (t - 0.35);
+  if (t >= 0.35) mesh.position.x += Math.sin(t * 160) * 0.0065 * Math.sin(((t - 0.35) / 0.65) * Math.PI);
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {
     for (const p of parts) {
@@ -8669,7 +8690,11 @@ function updateAttackMotions() {
           : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
         const inten = a.desperateIntensity;
         if (t < dStrikeT) {
-          const rise = Math.min(1, t / Math.max(0.05, dStrikeT));
+          // loop50: 膨らみ(sx最大1.05・sy1.03)と震えが着弾瞬間に
+          // まとめて切れ、大きさが1フレームで跳んでいた。打撃の山と
+          // 同じ幅で着弾へ向けて消してつなぐ(閃光の時刻は不変)。
+          const dDt = (t - dStrikeT) / 0.055;
+          const rise = Math.min(1, t / Math.max(0.05, dStrikeT)) * (1 - Math.exp(-dDt * dDt));
           mesh.position.x += Math.sin(t * 150) * 0.014 * inten * rise;
           const swell = 1 + 0.05 * inten * rise;
           mesh.scale.set(mesh.scale.x * swell, mesh.scale.y * (1 + 0.03 * inten * rise), mesh.scale.z * swell);
@@ -8721,17 +8746,21 @@ function updateAttackMotions() {
           : a.type === 'doubleSlap' ? [0.415, 0.645]
           : [typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55)];
         for (const strikeT of strikeRatios) {
+          // 打撃: 当たる瞬間に前へ伸びて潰れる
+          const dt = (t - strikeT) / 0.055;
+          const punch = Math.exp(-dt * dt);
           // 溜め: 当たる直前に少し引く
+          // loop50: 溜めの引き(位置-0.10・sx1.05・sy0.93)が着弾瞬間に
+          // まとめて切れ、打撃の山と合わせて位置+0.10・大きさが
+          // 1フレームで跳んでいた。打撃の山が立ち上がる分だけ溜めを
+          // 引いてつなぐ(着弾の姿勢・時刻は従来どおり)。
           if (t > strikeT - 0.22 && t < strikeT) {
             const anti = (t - (strikeT - 0.22)) / 0.22;
-            const antiE = anti * anti;
+            const antiE = anti * anti * (1 - punch);
             mesh.position.x -= pdx * 0.10 * antiE * punchAmp;
             mesh.position.z -= pdz * 0.10 * antiE * punchAmp;
             mesh.scale.set(mesh.scale.x * (1 + antiE * 0.05), mesh.scale.y * (1 - antiE * 0.07), mesh.scale.z * (1 + antiE * 0.05));
           }
-          // 打撃: 当たる瞬間に前へ伸びて潰れる
-          const dt = (t - strikeT) / 0.055;
-          const punch = Math.exp(-dt * dt);
           if (punch > 0.01) {
             mesh.position.x += pdx * 0.16 * punch * punchAmp;
             mesh.position.z += pdz * 0.16 * punch * punchAmp;

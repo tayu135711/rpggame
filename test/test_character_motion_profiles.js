@@ -501,11 +501,13 @@ check('槌: 金格子の大きな槌メッシュ', fxSrc.includes("weaponKey ===
 {
   // 爆発系の技: 溜めで膨らみ、爆発直後に大きく膨らんで反動で押され、終わりに戻る
   const sr = 0.6;
-  const charge = api.explosionBodyPulse(sr - 0.01, sr);
+  // loop50追随: 震えのchargeは着弾で跳ばないよう着弾へ向けて消えるため、
+  // 溜めの膨らみは着弾少し前(sr-0.12)で測る(膨らみ自体は従来どおり)。
+  const charge = api.explosionBodyPulse(sr - 0.12, sr);
   const burst = api.explosionBodyPulse(sr + 0.03, sr);
   const recoil = api.explosionBodyPulse(sr + 0.08, sr);
   const end = api.explosionBodyPulse(1, sr);
-  check('爆発: 溜めで横へ膨らむ', charge.sxz > 1.1 && charge.charge > 0.9 && charge.recoil === 0, JSON.stringify(charge));
+  check('爆発: 溜めで横へ膨らむ', charge.sxz > 1.1 && charge.charge > 0.7 && charge.recoil === 0, JSON.stringify(charge));
   check('爆発: 爆発直後に大きく膨らむ', burst.sxz > 1.25 && burst.sy > 1.05, JSON.stringify(burst));
   check('爆発: 爆発後に反動で押される', recoil.recoil > 0.5, JSON.stringify(recoil));
   check('爆発: 終わりは等倍・反動なし', end.sy === 1 && end.sxz === 1 && end.recoil === 0, JSON.stringify(end));
@@ -639,11 +641,13 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
 {
   const sr = 0.56;
   const start = api.chargeReleasePulse(0, sr);
-  const swell = api.chargeReleasePulse(sr - 0.01, sr);
+  // loop50追随: 解放の山が着弾前から立ち上がり膨らみ/震えが着弾で
+  // 跳ばない形になったため、溜めの膨らみは着弾少し前(sr-0.12)で測る。
+  const swell = api.chargeReleasePulse(sr - 0.12, sr);
   const burst = api.chargeReleasePulse(sr + 0.01, sr);
   const end = api.chargeReleasePulse(1, sr);
   check('ため解放: 開始は等倍', Math.abs(start.sy - 1) < 1e-9 && Math.abs(start.sxz - 1) < 1e-9);
-  check('ため解放: 当たる直前に膨らむ', swell.sxz > 1.04 && swell.swell > 0.9);
+  check('ため解放: 当たる直前に膨らむ', swell.sxz > 1.03 && swell.swell > 0.7);
   check('ため解放: 当たる瞬間に伸びる', burst.sy > 1.1);
   check('ため解放: 終わりは等倍に戻る', Math.abs(end.sy - 1) < 0.02 && Math.abs(end.sxz - 1) < 0.02);
   const fxSrc2 = read('js/battle-effects.ts');

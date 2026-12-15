@@ -105,7 +105,8 @@ check('2 温度帯・湿砂の案内はvisualDt=0で出さない(鮮度倍率は
     let prev = phaseAt(0).shakeAmp;
     for (let t = 1; t <= 7100; t++) {
       const amp = phaseAt(t).shakeAmp;
-      if (Math.abs(amp - prev) > 0.006) ok = false;
+      // loop50追随: 包絡化で最大傾きは線形の1.5倍(0.0075/ms)になるため閾値を合わせる
+      if (Math.abs(amp - prev) > 0.008) ok = false;
       prev = amp;
     }
   }

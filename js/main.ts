@@ -720,10 +720,10 @@ interface BossDialogueStagingState {
   playerMark: { x: number; y: number; z: number; rot: number } | null;
   bossRotFrom: number;
   bossRotTo: number;
-  fadedWalls: { mesh: any; original: any; faded: any }[];
+  fadedWalls: { mesh: any; original: any; faded: any; opacity: number }[];
   fadeMaterials: { mat: any; opacity: number; transparent: boolean }[];
   registryEntry: any;
-  fogSaved: { near: number; far: number } | null;
+  fogSaved: { near: number; far: number; targetNear: number; targetFar: number } | null;
   followers: { mesh: any; fromX: number; fromZ: number; fromY: number; markX: number; markZ: number; markY: number; rot: number; fromRot: number }[];
   // 会話の間だけ少し明るくする前の、環境光・太陽光の強さ(終わったら戻す)
   lightSaved: { hemi: number; sun: number } | null;
@@ -739,6 +739,22 @@ function bossDialogueAngleLerp(from: number, to: number, t: number): number {
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   return from + diff * t;
+}
+/**
+ * 遮る壁の濃さと霧の距離を会話カメラの blend へ追従させる
+ * (2026/12/16 修正・モーション点検ループ49)。従来は会話開始の瞬間に
+ * 壁の濃さが元の値から0.16へ、霧が遠い値へ二値で跳び、終了時も
+ * 二値で戻っていた。光量(bossDialogueLightIntensity)と同じく
+ * blend の両端で元の値・会話中の値に一致させる
+ * (入り850ms・退場700ms・構図・終端の濃さ/霧は不変)。
+ */
+function bossDialogueWallOpacity01(originalOpacity: number, blend: number): number {
+  const e = Math.max(0, Math.min(1, blend));
+  return originalOpacity + (0.16 - originalOpacity) * e;
+}
+function bossDialogueFogValue(saved: number, target: number, blend: number): number {
+  const e = Math.max(0, Math.min(1, blend));
+  return saved + (target - saved) * e;
 }
 
 /**
@@ -897,11 +913,13 @@ function fadeBossDialogueWalls(st: BossDialogueStagingState): void {
         const original = mesh.material;
         const fadedMat = original && typeof original.clone === 'function' ? original.clone() : original;
         if (fadedMat && fadedMat !== original) {
+          const opacity = typeof original.opacity === 'number' ? original.opacity : 1;
           fadedMat.transparent = true;
-          fadedMat.opacity = 0.16;
+          // ループ49: 開始瞬間に0.16へ跳ばさず、blendで寄せる(入りは元の濃さ)
+          fadedMat.opacity = bossDialogueWallOpacity01(opacity, 0);
           fadedMat.depthWrite = false;
           mesh.material = fadedMat;
-          st.fadedWalls.push({ mesh, original, faded: fadedMat });
+          st.fadedWalls.push({ mesh, original, faded: fadedMat, opacity });
         }
       } catch (e) { /* 薄くできなくても会話は続ける */ }
     }
@@ -1072,9 +1090,12 @@ function startBossDialogueStaging(opts: {
   // 横構図は通常より遠くから見るため、会話の間だけ霧を遠ざけて
   // 二人が霧に沈まないようにする(終わったら元へ戻す)
   if (window.scene && window.scene.fog) {
-    st.fogSaved = { near: window.scene.fog.near, far: window.scene.fog.far };
-    window.scene.fog.near = Math.max(st.fogSaved.near, shot.distance * 0.9);
-    window.scene.fog.far = Math.max(st.fogSaved.far, shot.distance * 2.4);
+    // ループ49: 開始瞬間に霧を遠ざけず、目標だけ控えてblendで寄せる
+    st.fogSaved = {
+      near: window.scene.fog.near, far: window.scene.fog.far,
+      targetNear: Math.max(window.scene.fog.near, shot.distance * 0.9),
+      targetFar: Math.max(window.scene.fog.far, shot.distance * 2.4),
+    };
   }
   return true;
 }
@@ -1234,6 +1255,14 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
     }
   }
   if (st.owned) applyBossDialogueFade(st, e);
+  // ループ49: 遮る壁の濃さと霧もblendへ追従させる(開始・終了の二値跳び解消)
+  for (const entry of st.fadedWalls) {
+    if (entry.faded) entry.faded.opacity = bossDialogueWallOpacity01(entry.opacity, e);
+  }
+  if (st.fogSaved && window.scene && window.scene.fog) {
+    window.scene.fog.near = bossDialogueFogValue(st.fogSaved.near, st.fogSaved.targetNear, e);
+    window.scene.fog.far = bossDialogueFogValue(st.fogSaved.far, st.fogSaved.targetFar, e);
+  }
   if (st.lightSaved) {
     const light = bossDialogueLightIntensity(st.lightSaved.hemi, st.lightSaved.sun, e);
     if (typeof hemi !== 'undefined' && hemi) hemi.intensity = light.hemi;

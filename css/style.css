@@ -6562,7 +6562,9 @@ body.boss-dialogue-staging #stage-guide-hint {
 .salvage-bubbles circle { animation: salvage-bubble-rise 3.4s ease-in infinite; }
 .salvage-bubbles circle:nth-child(2n) { animation-duration: 4.6s; animation-delay: .8s; }
 .salvage-bubbles circle:nth-child(3n) { animation-duration: 2.8s; animation-delay: 1.5s; }
-@keyframes salvage-bubble-rise { 0% { transform: translateY(0); opacity: .9; } 100% { transform: translateY(-52px); opacity: 0; } }
+/* loop50: 泡が周期の境目で濃さ.9のまま二値出現していた。入りだけ
+   包絡にし、上昇量・周期・頂点の濃さは不変 */
+@keyframes salvage-bubble-rise { 0% { transform: translateY(0); opacity: 0; } 18% { opacity: .9; } 100% { transform: translateY(-52px); opacity: 0; } }
 .salvage-wave-shape { opacity: 0; transition: opacity .12s linear; }
 /* ループ20: 水しぶきが表示終了で二値消失していたため短くフェードさせる */
 .salvage-splash { opacity: 0; transition: opacity .18s ease-out; }
@@ -19332,4 +19334,86 @@ body .ally-card.compact {
   #skill-cutin.boss.show #skill-cutin-art,
   #skill-cutin.boss.show #skill-cutin-name,
   #skill-cutin.boss.show #skill-cutin-who { animation: none; }
+}
+/* loop49島: 受け取り・誕生の二値出現3か所を既存の作法で寄せる。
+   1. ログインボーナス受け取り時、結果文は.25秒で入るのに当日の
+      カードだけ再描画で即座に薄くなり、済スタンプ(✓)も二値で
+      出ていた。受け取ったカードだけ印を付け、スタンプを.3秒で
+      押す形にする(報酬・日数・表示条件は不変。開き直しでは再生しない)。
+   2. やること帳の報酬受け取り時、トーストはフェードするのに
+      「受取」ボタンが即座に「受取済 ✓」へ替わり、行も二値で
+      薄くなっていた。受け取った段の受取済表示だけ.25秒で入れる
+      (報酬・判定・文言は不変。開き直しでは再生しない)。
+   3. お絵かき誕生リビールはアイコンが250ms後にポップするのに、
+      名前・属性・とくぎ・評価カード・案内はフォームと入れ替わる
+      瞬間に二値で出ていた。文字側も.25秒で入れる(250ms・表示時間・
+      文面は不変。縦持ちは #ally-draw-reveal * のpausedが効く)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.login-bonus-card.just-claimed::after {
+  animation: login-bonus-stamp-in .3s cubic-bezier(.2,1.4,.4,1) both;
+}
+@keyframes login-bonus-stamp-in {
+  from { opacity: 0; transform: rotate(12deg) scale(1.8); }
+  to { opacity: 1; transform: rotate(12deg) scale(1); }
+}
+.todo-tier-row.just-claimed .todo-reward-claimed {
+  animation: field-badge-in .25s ease-out;
+}
+#ally-draw-reveal.show #ally-draw-reveal-caption,
+#ally-draw-reveal.show #ally-draw-reveal-name,
+#ally-draw-reveal.show #ally-draw-reveal-element,
+#ally-draw-reveal.show #ally-draw-reveal-skill,
+#ally-draw-reveal.show #ally-draw-reveal-eval-card,
+#ally-draw-reveal.show #ally-draw-reveal-hint {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-bonus-card.just-claimed::after,
+  .todo-tier-row.just-claimed .todo-reward-claimed,
+  #ally-draw-reveal.show #ally-draw-reveal-caption,
+  #ally-draw-reveal.show #ally-draw-reveal-name,
+  #ally-draw-reveal.show #ally-draw-reveal-element,
+  #ally-draw-reveal.show #ally-draw-reveal-skill,
+  #ally-draw-reveal.show #ally-draw-reveal-eval-card,
+  #ally-draw-reveal.show #ally-draw-reveal-hint { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .login-bonus-card.just-claimed::after,
+  body.portrait-orientation-blocked .todo-tier-row.just-claimed .todo-reward-claimed {
+    animation-play-state: paused !important;
+  }
+}
+/* loop50島: 選択・付け替え・撮り直しの二値出現3か所を既存の作法で寄せる。
+   1. おべんとう選択は一覧の再描画で「つぎに食べる」タグと枠が
+      二値で替わっていた。選んだ段のタグだけ.25秒で入れる
+      (選択・在庫・文言は不変。開き直しでは再生しない)。
+   2. 専用装備の付け替え/はずしは再描画で「装備中」行が二値で
+      替わっていた。付け替え直後の行だけ.25秒で入れる
+      (装備判定・セーブは不変。詳細を開いただけでは再生しない)。
+   3. 記念撮影の撮り直しは写真のsrc差し替えだけで、初回撮影の
+      .18秒フェード(loop44)が再生されず二値で替わっていた。
+      撮るたびに入りを再生する(保存リンク・文言は不変)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.cooking-bento.just-selected .cooking-next-tag {
+  animation: field-badge-in .25s ease-out;
+}
+.denpa-signature-current.just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+.feast-photo-img.feast-photo-retake {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cooking-bento.just-selected .cooking-next-tag,
+  .denpa-signature-current.just-changed,
+  .feast-photo-img.feast-photo-retake { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .cooking-bento.just-selected .cooking-next-tag,
+  body.portrait-orientation-blocked .denpa-signature-current.just-changed,
+  body.portrait-orientation-blocked .feast-photo-img.feast-photo-retake {
+    animation-play-state: paused !important;
+  }
 }

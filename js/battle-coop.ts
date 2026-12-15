@@ -281,7 +281,11 @@ function computeCoopAllyPose(c: CoopAllyCtx, t: number): CoopPose {
     // 属性ごとの突撃の動き
     let angleOff = 0, yy = 0.1 * impactSnap, rotXs = 0, rotZs = 0, spin = 0, scaleMul = 1 + 0.08 * impactSnap;
     if (isSmashStyle) {      // 炭水化物: 高く跳んで、体重を乗せてごりごり叩きつける
-      yy += 0.62 * arcQ; rotXs = -Math.PI * 1.35 * turn; scaleMul += 0.22 * dash;
+      yy += 0.62 * arcQ;
+      // loop49: -1.35πで止まると突撃終わりに0へ戻る瞬間、姿勢が2.04rad
+      // (117°)跳んでいた(自然の宙返りは-2πで同姿勢に戻る)。1回転ぶん
+      // 回して同姿勢で終える(突撃の長さ・当たる瞬間・数値は不変)。
+      rotXs = -Math.PI * 2 * turn; scaleMul += 0.22 * dash;
     } else if (isHealStyle) { // 脂質/ビタミン: 大きな弧を描く回復の波を味方から敵へ送る
       angleOff = dir * 1.05 * arcQ; yy += 0.36 * arcQ; rotZs = -dir * 0.7 * arcQ; scaleMul += 0.04 * dash;
     } else if (isFire) {     // 回転斬り: まっすぐ踏み込んで、1回転しながら斬る
@@ -654,7 +658,10 @@ function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: s
     const grow = coopEaseOut(t / (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom));        // 立ち上がる
     const burstT = (t - (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom)) / 700;            // 叩きつけ以降
     if (burstT < 0) {
-      group.scale.set(1 + 0.08 * Math.sin(t * 0.03), Math.max(0.02, grow), 1 + 0.08 * Math.sin(t * 0.03));
+      // loop49: 横の揺れが叩きつけ直前で0.076残り、弾ける側の等倍へ
+      // 1フレームで跳んでいた。立ち上がりの終わりに向けて揺れを消す。
+      const pillarWobble = 0.08 * Math.sin(t * 0.03) * (1 - grow);
+      group.scale.set(1 + pillarWobble, Math.max(0.02, grow), 1 + pillarWobble);
       outerMat.opacity = 0.7 * grow;
       coreMat.opacity = 0.9 * grow;
     } else {

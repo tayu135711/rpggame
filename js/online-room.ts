@@ -1067,8 +1067,8 @@ function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
   if ((fighter.counterStanceTurns || 0) > 0) badges.push({ label: '反撃の構え', kind: 'buff', turns: fighter.counterStanceTurns! });
   if ((fighter.coverTurns || 0) > 0) badges.push({ label: 'かばう中', kind: 'buff', turns: fighter.coverTurns! });
   if (fighter.chargingSkillId) badges.push({ label: 'ため中', kind: 'buff', turns: null });
-  // loop22: ぼうぎょ中も通常戦闘・協力と同じくバッジで出す(ラウンド限定)。
-  if (fighter.defending) badges.push({ label: 'ぼうぎょ中', kind: 'buff', turns: null });
+  // loop41: ぼうぎょ中は冒頭で通常戦闘と同じ位置に出している。
+  // loop22で末尾にも足していたため、同じバッジが2つ並んでいた。
   return badges;
 }
 

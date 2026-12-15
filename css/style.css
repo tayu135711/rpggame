@@ -18976,3 +18976,12 @@ body .ally-card.compact {
 @media (prefers-reduced-motion: reduce) {
   #boss-speech, .expbar-inner { transition: none; }
 }
+
+/* loop41戦闘: reduced-motion漏れの横展開(loop37/39/40の続き)。
+   勝利モーダルの背景フェード(0.18秒)と箱のポップイン(0.2秒)だけ
+   動いたままだった(勝利EXPバーはloop39で停止済み)。素の姿勢が
+   不透明・等倍のため止めるだけで読める姿で静止する。表示時間・
+   数値は不変。元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #battle-victory-modal, #battle-victory-box { animation: none; }
+}

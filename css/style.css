@@ -12867,7 +12867,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .btn.btn-danger { background: var(--red); }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal-overlay, .modal-box { animation: none; }
+  /* ループ31: 図鑑・図鑑台・店クイズ・合成・進化等のモーダル入りは
+     ID指定(#dex-modal等)で、クラス指定の停止に特異度で勝って
+     reduced-motion でもフェード/ポップが動いていた。重要度で止める
+     (素の姿勢は不透明・等倍のため終端姿勢の指定は不要。演出長は不変) */
+  .modal-overlay, .modal-box { animation: none !important; }
   /* ループ30: animation が !important の会話・確認・釣りリングは上の
      .modal-box 指定(特異度でも重要度でも負ける)では止まらなかった */
   #dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,
@@ -12876,6 +12880,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   /* ループ30: 釣り成果のポップはID指定で .modal-box の停止に勝っていた。
      素の姿勢が scale(.85)/opacity:0 のため、止めるだけでは見えなくなる */
   #fish-catch-modal.fish-catch-pop #fish-catch-box {
+    animation: none; opacity: 1; transform: none;
+  }
+  /* ループ31: 伝説竿版はクラス1つ分特異度が高く、上の停止に勝って
+     reduced-motion でもポップが動いていた。同じ終端姿勢で止める */
+  #fish-catch-modal.fish-catch-pop #fish-catch-box.fish-legendary-rod {
     animation: none; opacity: 1; transform: none;
   }
   /* ループ30: 料理の入り・材料落下・吹き出し・バースト・結果ポップも
@@ -12898,6 +12907,44 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   #cooking-animation.mixing #cooking-ingredients,
   #cooking-animation.mixing #cooking-pot,
   #cooking-modal.is-entering #cooking-box { animation: none; }
+  /* ループ31: 島ヒントの上下動+入り・発見/目的地ヒント・ログインボーナス
+     結果と今日カードの脈動・飾り付け編集UIの入りも reduced-motion で
+     動いたままだった。素の姿勢が見える形のため止めるだけでよい */
+  #takeo-talk-hint, #mukimuki-talk-hint, #fishing-talk-hint,
+  #corridor-talk-hint, #villager-talk-hint, #decoration-talk-hint,
+  #dexstand-talk-hint, #island-discovery-hint.show, #island-guide-hint.show,
+  #login-bonus-result, .login-bonus-card.today,
+  .decoration-editor-toolbar, .decoration-picker-panel,
+  .decoration-placement-panel, .decoration-guide { animation: none; }
+  /* ループ31: 食事演出は光輪・噛みだけ止まっており、入りフェード・
+     カード上昇・受け継ぐ力のポップ・全体フェードアウトが動いていた。
+     受け継ぐ力は素が透明のため終端姿勢にし、消え側は終端(透明)にする */
+  #meal-eat-animation.show, #meal-eat-animation.show #meal-eat-card {
+    animation: none;
+  }
+  #meal-eat-nutrient.has-nutrient {
+    animation: none; opacity: 1; transform: none;
+  }
+  #meal-eat-animation.show.finish { animation: none; opacity: 0; }
+  /* ループ31: 合成演出(材料の収束・鍋の泡・ため文の脈動・バースト・
+     結果ポップ)とお絵かき誕生(バースト・アイコン・小屋解放の跳ね)も
+     動いたままだった。星と誕生アイコンは素が透明・縮小のため終端姿勢に */
+  #fusion-reveal-icon-a, #fusion-reveal-icon-b, #fusion-reveal-pot,
+  #fusion-reveal-suspense-text, #fusion-reveal-burst.show,
+  #fusion-reveal-result-box.show, #ally-draw-reveal-burst.show,
+  #btn-open-ally-draw-hut.reveal { animation: none; }
+  #fusion-reveal-result-stars .fusion-star,
+  #ally-draw-reveal-icon.show {
+    animation: none; opacity: 1; transform: none;
+  }
+  /* ループ31: 図鑑新規登録フェード・図鑑ビューアの星・進化の脈動/閃光・
+     数値変化カードの入り・トーストのため脈動も動いたままだった。
+     星は装飾のため透明で静止し、消去待ち(800ms)で二値消失させない */
+  #dex-new-registration, #evolution-monster-icon.pulsing,
+  #evolution-monster-icon.flash-evolve, .stat-change-overlay.show,
+  #toast.suspense { animation: none; }
+  .dex-viewer-heart { animation: none; opacity: 0; }
+  #toast, .stat-change-overlay { transition: none; }
 }
 
 /* ==================================================   拡大操作(2026/11/05 UI整理 フェーズ2)
@@ -14233,7 +14280,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked .battle-particle,
   body.portrait-orientation-blocked .battle-resource-callout,
   body.portrait-orientation-blocked #trainer-battle-intro,
-  body.portrait-orientation-blocked #trainer-battle-intro * {
+  body.portrait-orientation-blocked #trainer-battle-intro *,
+  /* loop31: 会心スタンプ・キャンバスパンチ・戦闘開始タイトル・
+     ボス登場キャプションも一回限り演出なのに縦持ちで終わっていた */
+  body.portrait-orientation-blocked #crit-stamp,
+  body.portrait-orientation-blocked #battle-canvas.crit-punch,
+  body.portrait-orientation-blocked #battle-title,
+  body.portrait-orientation-blocked #boss-entrance-cinematic,
+  body.portrait-orientation-blocked #boss-entrance-cinematic * {
     animation-play-state: paused !important;
   }
   #orientation-hint {

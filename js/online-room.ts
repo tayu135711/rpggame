@@ -1670,6 +1670,11 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
   }
   pvpRefreshHud();
+  // loop31: 直前の支援技宣言の術者を控える。バフ対象が術者本人のとき、
+  // 宣言で出た支援モーション+輪へ対象側の輪・反応を重ねないため
+  // (通常戦闘の味方バフ・協力バフ再生と同じ)。攻撃技のcleanseSelf等、
+  // 宣言を伴わないバフでは控えが無いため従来どおり出す。
+  let pvpLastSkillActor: { side: PvpSide; fighterIdx: number } | null = null;
 
   for (const event of result.events) {
     if (epoch !== pvpPresentationEpoch || pvpFinished) return false;
@@ -1677,6 +1682,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     const team = event.side === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
     const fighter = team.fighters[event.fighterIdx];
     if (!fighter) continue;
+    if (event.type === 'skill') {
+      pvpLastSkillActor = { side: event.side, fighterIdx: event.fighterIdx };
+    } else if (event.type !== 'buff' && event.type !== 'debuff'
+      && event.type !== 'heal' && event.type !== 'revive') {
+      pvpLastSkillActor = null;
+    }
 
     if (event.type === 'defend') {
       pvpAppendLog(`${fighter.name} は ぼうぎょの構え！`);
@@ -2040,16 +2051,19 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       }
       // ため開始は専用モーションが主役。受け側反応(900ms)を重ねるとoverlay分岐で
       // ため開始の姿勢が一度も反映されず消えてしまうため、chargeでは出さない。
-      if (event.stat !== 'charge' && !isCoverTrigger && typeof window.triggerSupportTargetReaction === 'function') {
+      const pvpBuffIsActor = !!pvpLastSkillActor
+        && pvpLastSkillActor.side === event.side
+        && pvpLastSkillActor.fighterIdx === event.fighterIdx;
+      if (!pvpBuffIsActor && event.stat !== 'charge' && !isCoverTrigger && typeof window.triggerSupportTargetReaction === 'function') {
         window.triggerSupportTargetReaction(model, event.type === 'buff' ? 'buff' : 'debuff');
       }
       // loop26: 受け側の輪が無く、宣言側(術者)だけが光っていた(協力の
       // バフ/デバフ再生・通常戦闘は対象ごとに輪が出る)。ため開始は専用
       // 演出、かばう成立は盾閃光、MP回復は数字が主役のため出さない。
       // 浄化は通常戦闘と同じ緑の光にする。
-      if (model && event.stat === 'cleanse' && typeof window.spawnHealEffect === 'function') {
+      if (!pvpBuffIsActor && model && event.stat === 'cleanse' && typeof window.spawnHealEffect === 'function') {
         window.spawnHealEffect(model, { color: 0xa8f0c8 });
-      } else if (model && event.stat !== 'charge' && event.stat !== 'mpRestore' && !isCoverTrigger
+      } else if (!pvpBuffIsActor && model && event.stat !== 'charge' && event.stat !== 'mpRestore' && !isCoverTrigger
         && typeof window.spawnSupportSkillEffect === 'function') {
         window.spawnSupportSkillEffect(model, event.skillElement || fighter.element, event.type === 'buff' ? 'buff' : 'debuff');
       }

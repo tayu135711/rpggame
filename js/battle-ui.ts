@@ -2990,7 +2990,8 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
   }
   const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
   if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
-  if (targetModel && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'heal');
+  // loop31: 自分へのおべんとうでは反応を同じ体へ重ねない(敵トレーナー側と同じ)
+  if (targetModel && actor !== target && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'heal');
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally', false, targetModel);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
   updateAllyHpList();
@@ -4764,8 +4765,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, buffTurns) : { mult: skill.spdBuffMult, turns: buffTurns }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
       if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, buffTurns, 'higher') : { mult: skill.critBuffPct, turns: buffTurns }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
-      if (arenaBuffApplied && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
-      if (arenaBuffApplied && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
+      // loop31: 術者本人は宣言で支援モーション+輪が出ているため、対象側の
+      // 輪・反応を重ねない(味方バフ・協力バフ再生と同じ)。
+      if (arenaBuffApplied && tMesh && tMesh !== mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
+      if (arenaBuffApplied && tMesh && tMesh !== mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
     });
     // 2026/12/14 修正(朝までのバグ見つけ): バフ+回復複合技(ほくほくガード等)は
     // buff 分岐で回復が落ちていた。バフ対象へ回復も付ける。
@@ -5684,8 +5687,10 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       // (味方バフ・アリーナ敵バフは対象ごとに輪と反応が出る。術者本人は
       // 支援モーション中のため反応側のガードで重ならない)。
       const enMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(en) : en.mesh;
-      if (enMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff');
-      if (enMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(enMesh, 'buff');
+      // loop31: 術者本人は宣言で支援モーション+輪が出ているため重ねない
+      // (味方バフ・アリーナ敵バフ・協力バフ再生と同じ)。
+      if (enMesh && enMesh !== mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff');
+      if (enMesh && enMesh !== mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(enMesh, 'buff');
     });
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });

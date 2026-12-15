@@ -1383,6 +1383,12 @@ function neutralizeStage6KitchenMimic(grid: MazeCell[][]): void {
     if (typeof stageDecorations !== 'undefined') {
       stageDecorations = stageDecorations.filter(d => d !== m.group);
     }
+    // ループ31: 装飾リストからも壁ミミック一覧からも外すため場面
+    // 片付けに掛からず、形状・専用素材が残っていた。共有wallMatを
+    // 守る共通破棄で片付ける(迂回防止の判定は従来どおり)
+    if (typeof (window as any).disposeWallMimicGroup === 'function') {
+      (window as any).disposeWallMimicGroup(m.group);
+    }
     wallMimics.splice(i, 1);
   }
 }

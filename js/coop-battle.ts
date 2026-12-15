@@ -4530,6 +4530,10 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
     }
   }
   if (!coopAlive() || coopSession !== s) return;
+  // loop31: 支援技・防御・まねる・ため開始で強調した味方が、再生終了後も
+  // コマンド選択/待機画面へ前に出たまま残っていた(通常戦闘は行動ごとに
+  // 定位置へ戻す)。再生の終わりに必ず戻す。
+  coopResetAllyHighlight();
   s.playing = false;
   // 2026/12/09 追加(戦闘リタイア): 再生中に届いた離脱確定を、解決後stateへ合流させる
   s.retiredOwners.forEach((owner) => {
@@ -4833,7 +4837,10 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
         const model = (typeof w.findModelFor === 'function') ? w.findModelFor(target) : null;
         w.showDamagePopup(entry.amount || 0, false, true, 'ally', false, model, true, '', 'MP');
         // loop27: MP回復の受け側反応が無かった(対戦再生は反応あり)
-        if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
+        // loop31: 術者本人は宣言で支援モーション+輪が出ているため反応を
+        // 重ねない(通常戦闘のMP回復・協力バフ再生と同じ)。
+        const coopMpIsActor = typeof ev.actorIndex === 'number' && entry.index === ev.actorIndex;
+        if (!coopMpIsActor && model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
       }
     }
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();

@@ -357,7 +357,8 @@ let clearCelebrationWaitTimer: { cancel: () => void } | null = null;
  * (updateCharacterPresentation)の呼吸位相が通常時とずれないようにする。
  * 演出長・回復量・報酬は不変。
  */
-let islandFxVirtualMs = performance.now();
+let islandFxVirtualMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+  ? performance.now() : Date.now(); // performance が無い抽出実行環境でも初期化で落ちない
 function advanceIslandFxClock(dt: number): number {
   islandFxVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
   return islandFxVirtualMs;

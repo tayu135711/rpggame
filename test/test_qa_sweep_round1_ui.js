@@ -217,10 +217,13 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   const title = makeEl();
   const caption = makeEl();
   const scheduled = [];
+  let fakeNow = 0;
   const context = {
+    // 2026/12/16 追随(loop17): 最低表示・片付け待ちが保留タイマー(100ms刻みtick)になった。
+    performance: { now: () => fakeNow },
     document: { getElementById: (id) => ({ 'scene-transition-screen': screen, 'scene-transition-title': title, 'scene-transition-caption': caption }[id] || null) },
     window: {
-      setTimeout: (cb) => { scheduled.push(cb); return scheduled.length; },
+      setTimeout: (cb, ms = 0) => { scheduled.push(() => { fakeNow += ms; cb(); }); return scheduled.length; },
       clearTimeout() {},
       matchMedia: () => ({ matches: false }),
     },
@@ -246,11 +249,11 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   assert.equal(screen.classList.contains('is-exiting'), false);
   assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(scheduled.length, 1);
-  scheduled[0]();
+  // 保留タイマーは100ms刻みで残り時間を数えるため、キューを最後まで進める
+  while (scheduled.length && !screen.classList.contains('is-exiting')) scheduled.shift()();
   assert.equal(screen.classList.contains('is-exiting'), true);
+  while (scheduled.length) scheduled.shift()();
   assert.equal(qa.isTransitionLoadingVisible(), false);
-  assert.equal(scheduled.length, 2);
-  scheduled[1]();
   assert.equal(screen.classList.contains('is-active'), false);
   console.log('  [PASS] 遷移ローディング: 表示・非表示・二重表示・未表示時の hide');
   passed++;

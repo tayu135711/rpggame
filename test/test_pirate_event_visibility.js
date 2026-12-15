@@ -113,6 +113,7 @@ check('解放通知は会話・メニュー中は待つ', /checkEventStageUnlock
         saveGame: () => {},
         refreshEventTabLoginBadge: () => {},
         setTimeout: (fn) => { fn(); return 0; },
+        window: {}, // 2026/12/16 追随(loop17): 縦持ち判定 window.isPortraitOrientationBlocked?.() を読むようになった
       };
       vm.createContext(ctx);
       return { ctx, toasts, dialogues };

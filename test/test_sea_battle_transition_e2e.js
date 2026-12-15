@@ -33,9 +33,15 @@ const dom = new JSDOM(htmlContent, {
 });
 const { window } = dom;
 const document = window.document;
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+// 2026/12/16 追随(loop16): 漂着・出航演出がrAFの時刻引数でdt積算するようになったため、実ブラウザどおり時刻を渡す。
+window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
+// 2026/12/16 追随(loop15/17): jsdom既定は document.hidden=true(prerender)で、
+// 縦持ち・タブ非表示で待ちを消費しない保留タイマーが永遠に発火しない。
+// このE2Eは表示中のタブを再現するため、表示中であることを明示する。
+Object.defineProperty(window.document, 'hidden', { configurable: true, get: () => false });
+Object.defineProperty(window.document, 'visibilityState', { configurable: true, get: () => 'visible' });
 window.matchMedia = (query) => ({
   matches: false, media: query, onchange: null,
   addListener: () => {}, removeListener: () => {},

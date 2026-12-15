@@ -39,9 +39,15 @@ const dom = new JSDOM(htmlContent, {
 const { window } = dom;
 const document = window.document;
 
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+// 2026/12/16 追随(loop16): 漂着・出航演出がrAFの時刻引数でdt積算するようになったため、実ブラウザどおり時刻を渡す。
+window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
+// 2026/12/16 追随(loop15/17): jsdom既定は document.hidden=true(prerender)で、
+// 縦持ち・タブ非表示で待ちを消費しない保留タイマーが永遠に発火しない。
+// このE2Eは表示中のタブを再現するため、表示中であることを明示する。
+Object.defineProperty(window.document, 'hidden', { configurable: true, get: () => false });
+Object.defineProperty(window.document, 'visibilityState', { configurable: true, get: () => 'visible' });
 window.matchMedia = (query) => ({
   matches: false, media: query, onchange: null,
   addListener: () => {}, removeListener: () => {},
@@ -811,7 +817,10 @@ async function openBossRewardAndReturn(stageNo) {
       return !!m && m.classList.contains('show');
     }, 20000);
     { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
-    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
+    // 2026/12/16 追随(loop16/17): 漂着はrAF dt積算・ロード最低表示は保留タイマーになり開始が遅れる。
+    // openingCutscenePlaying の初期値 false で「終了」待ちが開始前に成立し、漂着中に港へ
+    // テレポートして位置を上書きされていた。序盤編と同じく終了時の会話開始まで待つ。
+    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer && typeof dialogueOpen !== 'undefined' && dialogueOpen`, 60000);
     await drainDialogues(30000);
     check('島に着く', true, dumpState());
 

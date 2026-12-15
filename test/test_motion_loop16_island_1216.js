@@ -70,7 +70,7 @@ check('2 道しるべフェードは縦持ちdt=0、基準値不変',
 
 // 4. 島住民の待機上下動・共通表示が仮想時計(振幅・速さ不変)
 check('4 住民はdt積算の仮想時計、上下動の式は不変',
-  life.includes('let islandLifeVirtualMs = performance.now();')
+  life.includes('let islandLifeVirtualMs = (typeof performance') // 2026/12/16 追随: performance 無し抽出環境向けガード付き初期化
   && life.includes('islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;')
   && life.includes('const now = islandLifeVirtualMs;')
   && !life.includes('syncIslandResidents(); const now = performance.now();')

@@ -60,13 +60,16 @@ const pvpOverlayEl = makeOverlay('pvp-room-overlay', 'pvp-overlay', false);
 pvpOverlayEl.hidden = true;
 elements.set('pvp-room-overlay', pvpOverlayEl);
 const scheduled = [];
+let fakeNow = 0;
 const context = {
+  // 2026/12/16 追随(loop17): 最低表示・片付け待ちが保留タイマー(100ms刻みtick)になった。
+  performance: { now: () => fakeNow },
   document: {
     getElementById: id => elements.get(id) ?? null,
     querySelectorAll: () => [...elements.values()].filter(el => el.__overlay),
   },
   window: {
-    setTimeout(callback) { scheduled.push(callback); return scheduled.length; },
+    setTimeout(callback, ms = 0) { scheduled.push(() => { fakeNow += ms; callback(); }); return scheduled.length; },
     clearTimeout() {},
     matchMedia() { return { matches: false }; },
     confirmDialogOpen: false,
@@ -105,9 +108,10 @@ assert.equal(entered, true);
 assert.equal(elements.get('scene-transition-screen').dataset.scene, 'cooking');
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), true);
 assert.equal(elements.get('scene-transition-title').textContent, '料理のじゅんび中');
-scheduled[0]();
+// 保留タイマーは100ms刻みで残り時間を数えるため、キューを最後まで進める
+while (scheduled.length && !elements.get('scene-transition-screen').classList.contains('is-exiting')) scheduled.shift()();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-exiting'), true);
-scheduled[1]();
+while (scheduled.length) scheduled.shift()();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), false);
 
 console.log('Modal manager: open/close state and multiple managed modals passed');

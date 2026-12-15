@@ -66,7 +66,7 @@ const elementNamesBlock = extractBlock(coopSrc, 'const COOP_ELEMENT_NAMES', '};'
 const fns = [
   'function coopBossDef(', 'function coopFighterActive(', 'function coopScalingFactors(', 'function coopInitialState(',
   'function coopDamageToBoss(', 'function coopDamageToFighter(', 'function coopResolveMinionTarget(', 'function coopResolveTurn(',
-  'function coopApplySkill(', 'function coopBossAction(',
+  'function coopApplySkill(', 'function coopBossAction(', 'function coopBuffStatesSnapshot(', // 2026/12/16 追随(loop15): 付与時点のバフ状態をイベントへ載せるようになった
   'function coopMinionDefMult(', 'function coopApplyBossDebuffs(', 'function coopApplyBossStatuses(', 'function coopResolveSkill(',
   'function coopSanitizeSkill(', 'function coopSkillSnapshot(', 'function coopAlive(', 'function coopClampNum(',
 ].map((s) => extractFunction(coopSrc, s)).join('\n');

@@ -517,7 +517,10 @@ function scheduleHeldTimeout(
   extraHold?: () => boolean,
 ): { cancel: () => void } {
   let remainingMs = Math.max(0, waitMs);
-  let lastAt = performance.now();
+  // performance が無い抽出実行環境でも落ちないよう、transitionNowMs と同じ取得方法にする。
+  const heldNowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now() : Date.now();
+  let lastAt = heldNowMs();
   let timer = 0;
   let cancelled = false;
   const held = (): boolean =>
@@ -526,7 +529,7 @@ function scheduleHeldTimeout(
     !!(extraHold && extraHold());
   const tick = () => {
     if (cancelled) return;
-    const nowAt = performance.now();
+    const nowAt = heldNowMs();
     if (!held()) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) { fn(); return; }

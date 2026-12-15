@@ -79,7 +79,8 @@ check('行動中の強調拡大・前進が待機・攻撃でも残る',
   && effects.includes('const highlightFactor = mesh.userData.highlighted')
   && common.includes('model.scale.multiplyScalar(model.userData.highlightFactor);'));
 check('対戦のため開始が受け側反応に潰れない',
-  online.includes("if (event.stat !== 'charge' && typeof window.triggerSupportTargetReaction === 'function')"));
+  // 2026/12/16 追随(loop15): かばう成立合図(isCoverTrigger)でも受け側反応を重ねない条件が増えた。
+  online.includes("if (event.stat !== 'charge' && !isCoverTrigger && typeof window.triggerSupportTargetReaction === 'function')"));
 check('宝箱終了時に向きが跳ね戻らない',
   (common.match(/1 - ss\(0\.8, 1, p\)/g) || []).length >= 2);
 

@@ -80,6 +80,18 @@ function clearBattleTransientEffects(): void {
   document.getElementById('crit-stamp')?.classList.remove('show');
   document.getElementById('battle-canvas')?.classList.remove('crit-punch');
   window.battleCinematic = null;
+  // 2026/12/14 夜間点検: バフオーラrAFと表情タイマーを戦闘終了で止める。
+  [...(window.allyModels || []), ...(window.enemyBattleModels || [])].forEach((m: any) => {
+    if (!m || !m.userData) return;
+    if (m.userData.sakuramochiBuffAura) {
+      try { m.remove(m.userData.sakuramochiBuffAura); } catch (e) {}
+      m.userData.sakuramochiBuffAura = null;
+    }
+    if (typeof m.userData.clearSakuramochiExpressionReturn === 'function') {
+      m.userData.clearSakuramochiExpressionReturn();
+    }
+    m.userData.sakuramochiExpressionHoldUntil = 0;
+  });
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
@@ -958,6 +970,55 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
  *  デバフ=後ろに下がって右腕を突き出す / 挑発=腕を広げて踏み込む。終わったら元の姿勢に戻す。
  *  腕はブロックヒーロー(ミキサーが腕を動かす)以外だけ手で上げる。
  *  役割ごとの大きさの表は関数の中に置く(actual_logic_loader が関数だけを抜き出すため)。 */
+
+/** 桜餅の味方全体バフ必殺モーション設定 (2026/12/13)。
+ *  蒸したての桜餅がぷるんと跳ね、巾着から甘い粒をまく。
+ *  腕は使わず、体・葉スカート・塩漬けの花・巾着だけで成立させる。
+ *  既存「ほくほく」はこの形へ置き換え、二重には動かさない。
+ *  効果の発生時点・数値・持続ターンは呼び出し側の従来どおりで、ここは見た目だけ。 */
+const SAKURAMOCHI_BUFF_MOTION = {
+  durationMs: 1600,
+  timeline: {
+    crouchEnd: 0.175,        // 0〜280ms: 潰れて溜める
+    stretchEnd: 0.325,       // 280〜520ms: 伸びて跳ねる
+    peakEnd: 0.475,          // 520〜760ms: 巾着が開き、塩漬けの花が開く山
+    scatterEnd: 0.70,        // 760〜1120ms: 粒が味方へ届き、揺れが収まる
+    // 表情: 溜め(しゃがみ)は通常の閉じ目、二段目の頂点では喜、
+    // 着地の瞬間は閉じ目、揺れが収まったら通常へ戻す
+    expressionStart: 0.34,
+    expressionEnd: 0.62,
+    crouchBlinkEnd: 0.175,
+    landingBlinkFrom: 0.70,
+    landingBlinkTo: 0.84,
+    effectAt: 0.325,
+  },
+  body: {
+    crouchY: 0.07, crouchScaleX: 0.10, crouchScaleY: 0.14,
+    hopHeight: 0.34, stretchScaleX: 0.055, stretchScaleY: 0.085,
+    forward: 0.22, sway: 0.11, wobbleCycles: 3,
+  },
+  pouch: {
+    lag: 0.10, swing: 0.42, lift: 0.055, openScale: 1.16,
+    foldSpread: 0.75, cordLoosen: 1.35, knotLift: 0.035,
+  },
+  // 塩漬けの花は蕾ではないので「咲く」のではなく、縮れた花びらが
+  // ふわりと開いて少し大きくなる動きで山を作る
+  flower: { lag: 0.14, sway: 0.12, openScale: 1.22, openTilt: 0.14, petalSpread: 0.38 },
+  leaf: { steamScale: 0.045, flutter: 0.035, lag: 0.08 },
+  particles: {
+    steamCount: 6, grainCount: 10, // 合計16個で支援演出の上限内
+    steamColor: 0xfff4e0, grainColors: [0xffd36e, 0xff9fca, 0xfff3d6],
+    effectDurationMs: 1050,
+    steamSize: 0.075,
+    grainSize: 0.055, arcHeight: 0.85,
+  },
+  aura: {
+    petalCount: 2, ringRadius: 0.60, petalColor: 0xffb7cd,
+    ringColor: 0xffd36e, opacity: 0.72, spinSpeed: 0.9, bob: 0.035,
+  },
+};
+if (typeof window !== 'undefined') (window as any).SAKURAMOCHI_BUFF_MOTION = SAKURAMOCHI_BUFF_MOTION;
+
 /** 支援技モーションの長さ(ms)。攻撃技(1150〜1900ms)と同程度にし、
  *  構え→発動→効果が届く→余韻が見える長さにする(2026/12/13 ユーザー要望)。
  *  効果そのものの発生時点・数値は呼び出し側の従来どおりで、ここは見た目だけ。 */
@@ -966,12 +1027,27 @@ function getSupportSkillMotionDuration(role: string = 'buff'): number {
   return durations[role] || 1300;
 }
 
+// 2026/12/14 リリース前点検: 支援技・受け側反応・アイテム使用は rAF で体を動かすが、
+// 待機ループ(updateAttackMotions)と共通表示処理が毎フレーム位置・大きさ・傾き・
+// 表情を上書きしていたため、桜餅の必殺バフ等が実画面でほぼ消えていた。
+// 実行中は数えて待機側を止める(数値・長さ・当たる瞬間は不変)。
+function beginOverlayMotion(mesh: any): void {
+  if (!mesh) return;
+  mesh.userData = mesh.userData || {};
+  mesh.userData.overlayMotionCount = (mesh.userData.overlayMotionCount || 0) + 1;
+}
+function endOverlayMotion(mesh: any): void {
+  if (!mesh || !mesh.userData) return;
+  mesh.userData.overlayMotionCount = Math.max(0, (mesh.userData.overlayMotionCount || 0) - 1);
+}
+
 function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
   if (mesh && mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
     window.playBlockyHeroClip(mesh, 'emote-yes');
   }
   if (!mesh) return;
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   // 役割ごとのモーションの大きさ(2026/12/03 第14弾 di: 攻撃と同じくらい分かりやすく大きくした)。
   // forward: 前に出る距離(+は敵側へ。デバフだけ後ろに下がるのでマイナス)。
   // hop: 跳ぶ高さ(デバフはマイナスで身を引くように沈む)。spin: 回る角度(回復は1回転、復活は半回転)。
@@ -995,11 +1071,13 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     try { charProfile = characterMotionProfileForMesh(mesh); } catch (e) { charProfile = null; }
   }
   const supportStyle: string = charProfile && typeof charProfile.supportStyle === 'string' ? charProfile.supportStyle : '';
-  // 2026/12/13 追加(ユーザー要望): 桜餅専用の「ほくほく」モーション。
-  // 焼き芋らしく、しゃがんで溜める→ふっくら膨らんで二段跳び→湯気と甘い粒を
-  // ふわっと広げる→余韻で小さく揺れる。手足は既存の腕だけを動かす。
+  // 2026/12/13 変更(ユーザー要望): 桜餅専用「ほくほく」は、巾着から甘い粒をまく
+  // 全体バフ必殺モーションへ置き換える。二重に動かさず、腕は使わない。
+  // 関数だけ抜き出すテストでは設定値が無い場合があるため、そのときは従来尺だけ使う。
+  const sakuraBuff: any = (typeof SAKURAMOCHI_BUFF_MOTION !== 'undefined')
+    ? SAKURAMOCHI_BUFF_MOTION : { durationMs: 1600 };
   const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅');
-  if (isHokuhoku) profile.duration = Math.max(profile.duration, 1600);
+  if (isHokuhoku) profile.duration = Math.max(profile.duration, sakuraBuff.durationMs || 1600);
   const supportAmp: number = charProfile && typeof charProfile.flavorAmp === 'number' ? charProfile.flavorAmp : 1;
   const supportSpinDir: number = charProfile && charProfile.spinDir === -1 ? -1 : 1;
   const start = battleNow();
@@ -1008,6 +1086,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const baseZ = mesh.position.z;
   const baseRotY = mesh.rotation.y;
   const baseRot = mesh.rotation.z;
+  const baseRotX = mesh.rotation.x || 0;
   const ud = mesh.userData;
   // 2026/12/13 ユーザー指示: ゴーレム/龍の技は素材アニメーションで溜める。
   // 支援技でも前半を溜め(咆哮/構え)にして、効果の瞬間と長さは変えない。
@@ -1019,16 +1098,46 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const armRBase = useArms ? { x: ud.armR.rotation.x, y: ud.armR.rotation.y, z: ud.armR.rotation.z } : null;
   const baseScale = (mesh.scale && typeof mesh.scale.x === 'number')
     ? { x: mesh.scale.x, y: mesh.scale.y, z: mesh.scale.z } : null;
-  const headGroup = (ud && ud.headGroup && ud.headGroup.rotation) ? ud.headGroup : null;
+  const headGroup = (ud && ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup)) ? ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup) : null;
   const headBase = headGroup ? { x: headGroup.rotation.x, z: headGroup.rotation.z } : null;
   let steamFired = false;
   let blinkSet = false;
+  let joySet = false;
+  if (isHokuhoku && ud) ud.sakuramochiBuffMotionActive = true;
+  const baseExpression = (ud && typeof ud.expression === 'string') ? ud.expression : 'normal';
+  // 桜餅のパーツ基準姿勢。巾着・塩漬けの花・葉だけを動かし、終わったら必ず戻す。
+  const snapshotPart = (part: any) => (!part || !part.position || !part.rotation || !part.scale) ? null : {
+    part,
+    position: { x: part.position.x, y: part.position.y, z: part.position.z },
+    rotation: { x: part.rotation.x || 0, y: part.rotation.y || 0, z: part.rotation.z || 0 },
+    scale: { x: part.scale.x, y: part.scale.y, z: part.scale.z },
+    visible: part.visible,
+  };
+  const restorePart = (snap: any) => {
+    if (!snap) return;
+    snap.part.position.set(snap.position.x, snap.position.y, snap.position.z);
+    if (typeof snap.part.rotation.set === 'function') snap.part.rotation.set(snap.rotation.x, snap.rotation.y, snap.rotation.z);
+    else { snap.part.rotation.x = snap.rotation.x; snap.part.rotation.y = snap.rotation.y; snap.part.rotation.z = snap.rotation.z; }
+    snap.part.scale.set(snap.scale.x, snap.scale.y, snap.scale.z);
+    snap.part.visible = snap.visible;
+  };
+  const sakuraParts = isHokuhoku && ud ? {
+    pochette: snapshotPart(ud.pochette),
+    flower: snapshotPart(ud.flowerGroup),
+    leaf: snapshotPart(ud.sakuraLeafMesh),
+    leafOutline: snapshotPart(ud.sakuraLeafOutline),
+    leafVeins: snapshotPart(ud.leafVeinGroup),
+    folds: ((ud.pochetteParts && ud.pochetteParts.folds) || []).map(snapshotPart),
+    cordRing: snapshotPart(ud.pochetteParts && ud.pochetteParts.cordRing),
+    cordKnot: snapshotPart(ud.pochetteParts && ud.pochetteParts.cordKnot),
+    cordEnds: ((ud.pochetteParts && ud.pochetteParts.cordEnds) || []).map(snapshotPart),
+  } : null;
   (function animateSupport() {
     const t = Math.min(1, (battleNow() - start) / profile.duration);
     // 構え(0〜0.42で溜めて盛り上がる)→発動(0.42付近が山)→余韻(ゆっくり戻る)の包絡
     const smooth = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
     const wave = t < 0.42 ? smooth(t / 0.42) : 1 - smooth((t - 0.42) / 0.58);
-    mesh.position.z = baseZ + wave * profile.forward * supportAmp;
+    mesh.position.z = baseZ + wave * profile.forward * supportAmp * (Math.cos(baseRotY) >= 0 ? 1 : -1);
     // hop のキャラは二段跳び、twirl のキャラは余分に1回転する
     mesh.position.y = baseY + (supportStyle === 'hop' ? Math.abs(Math.sin(t * Math.PI * 2)) * profile.hop * supportAmp : wave * profile.hop * supportAmp);
     mesh.rotation.y = baseRotY + t * profile.spin * supportSpinDir + (supportStyle === 'twirl' ? t * Math.PI * 2 * supportSpinDir : 0);
@@ -1040,57 +1149,153 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       const stretch = wave * 0.05 - gather * 0.04;
       mesh.scale.set(baseScale.x * (1 - stretch * 0.7), baseScale.y * (1 + stretch), baseScale.z * (1 - stretch * 0.7));
     }
-    if (isHokuhoku) {
-      // しゃがんで溜める(0〜0.28)→ふっくら膨らんで二段跳び(0.28〜0.72)→余韻の小揺れ
-      const crouch = t < 0.28 ? smooth(t / 0.28) : 1 - smooth((t - 0.28) / 0.3);
-      const puff = Math.sin(Math.max(0, Math.min(1, (t - 0.24) / 0.55)) * Math.PI);
-      mesh.position.y = baseY - crouch * 0.07 + Math.abs(Math.sin(Math.max(0, t - 0.24) * Math.PI * 2.6)) * 0.30 * puff;
-      mesh.position.z = baseZ + wave * 0.30;
-      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.38 * wave;
-      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 6) * 0.13 * wave;
-      mesh.rotation.x = -crouch * 0.10 + puff * 0.08;
+    if (isHokuhoku && sakuraBuff.timeline) {
+      const B = sakuraBuff;
+      const tl = B.timeline;
+      const seg = (a: number, b: number) => smooth((t - a) / Math.max(0.001, b - a));
+      const crouch = seg(0, tl.crouchEnd) * (1 - seg(tl.crouchEnd, tl.stretchEnd));
+      const stretch = seg(tl.crouchEnd, tl.stretchEnd) * (1 - seg(tl.peakEnd, tl.scatterEnd));
+      const hopPhase = Math.max(0, Math.min(1, (t - tl.crouchEnd) / Math.max(0.001, tl.scatterEnd - tl.crouchEnd)));
+      const hop = Math.pow(Math.sin(hopPhase * Math.PI), 1.25);
+      const landing = seg(tl.scatterEnd, 0.82) * (1 - seg(0.82, 1));
+      const rebound = Math.sin(Math.max(0, t - tl.scatterEnd) * Math.PI * 2.2) * 0.035 * (1 - seg(tl.scatterEnd, 1));
+      const wobble = Math.sin(Math.max(0, t - tl.peakEnd) * Math.PI * 2 * B.body.wobbleCycles)
+        * 0.045 * seg(tl.peakEnd, tl.scatterEnd) * (1 - seg(tl.scatterEnd, 1));
+      const open = seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 0.88));
+      const steamPulse = Math.max(crouch * 0.45, seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 1)));
+      mesh.position.y = baseY - crouch * B.body.crouchY + hop * B.body.hopHeight + rebound;
+      mesh.position.z = baseZ + stretch * B.body.forward * (Math.cos(baseRotY) >= 0 ? 1 : -1);
+      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open);
+      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble;
+      mesh.rotation.x = baseRotX - crouch * 0.08 + stretch * 0.06;
       if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
-        const sxz = 1 + crouch * 0.09 + puff * 0.07;
-        const sy = 1 - crouch * 0.13 + puff * 0.06;
+        const sxz = 1 + crouch * B.body.crouchScaleX - stretch * B.body.stretchScaleX + landing * 0.055 + wobble * 0.5;
+        const sy = 1 - crouch * B.body.crouchScaleY + stretch * B.body.stretchScaleY - landing * 0.075 - wobble * 0.35;
         mesh.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
       }
       if (headGroup && headBase) {
-        headGroup.rotation.z = headBase.z + Math.sin(t * Math.PI * 4) * 0.16 * wave;
-        headGroup.rotation.x = headBase.x - crouch * 0.12 + puff * 0.10;
+        // 溜めで後ろへ傾けても目が体へ食い込まないよう補正つき入口を通す
+        const headRx = headBase.x - crouch * 0.10 + stretch * 0.07;
+        const headRz = headBase.z + Math.sin((t - B.flower.lag) * Math.PI * 2) * 0.10 * Math.max(stretch, open);
+        if (ud && typeof ud.setSakuramochiHeadTilt === 'function') {
+          ud.setSakuramochiHeadTilt(headRx, headRz);
+        } else {
+          headGroup.rotation.x = headRx;
+          headGroup.rotation.z = headRz;
+        }
       }
-      // 発動の山で湯気と甘い粒を広げる(1回だけ)
-      if (!steamFired && t >= 0.34) {
+      if (sakuraParts) {
+        const delayed = (lag: number) => Math.max(0, Math.min(1, t - lag));
+        // 巾着が主役: 体より少し遅れて揺れ、山で口が開く
+        if (sakuraParts.pochette) {
+          const snap = sakuraParts.pochette;
+          const swing = Math.sin(delayed(B.pouch.lag) * Math.PI * 2.4) * B.pouch.swing * Math.max(stretch, open);
+          snap.part.position.set(
+            snap.position.x + open * 0.025,
+            snap.position.y - crouch * 0.025 + open * B.pouch.lift,
+            snap.position.z + open * 0.02);
+          snap.part.rotation.set(snap.rotation.x - open * 0.18, snap.rotation.y + swing * 0.35, snap.rotation.z - swing);
+          const ps = 1 + (B.pouch.openScale - 1) * open;
+          snap.part.scale.set(snap.scale.x * ps, snap.scale.y * ps, snap.scale.z * ps);
+        }
+        sakuraParts.folds.forEach((snap: any) => {
+          if (!snap) return;
+          snap.part.position.set(
+            snap.position.x * (1 + B.pouch.foldSpread * open),
+            snap.position.y + open * 0.028,
+            snap.position.z * (1 + B.pouch.foldSpread * open));
+          snap.part.rotation.set(
+            snap.rotation.x + Math.sign(snap.position.z || 1) * open * 0.38,
+            snap.rotation.y,
+            snap.rotation.z - Math.sign(snap.position.x || 1) * open * 0.38);
+        });
+        if (sakuraParts.cordRing) {
+          const snap = sakuraParts.cordRing;
+          const cs = 1 + (B.pouch.cordLoosen - 1) * open;
+          snap.part.scale.set(snap.scale.x * cs, snap.scale.y * cs, snap.scale.z);
+          snap.part.position.y = snap.position.y + open * 0.018;
+        }
+        if (sakuraParts.cordKnot) {
+          const snap = sakuraParts.cordKnot;
+          snap.part.position.y = snap.position.y + open * B.pouch.knotLift;
+          snap.part.rotation.z = snap.rotation.z + Math.sin(delayed(B.pouch.lag) * Math.PI * 3) * 0.25 * open;
+        }
+        sakuraParts.cordEnds.forEach((snap: any, i: number) => {
+          if (!snap) return;
+          snap.part.rotation.z = snap.rotation.z + Math.sin(delayed(B.pouch.lag) * Math.PI * 3 + i) * 0.22 * open;
+        });
+        // 塩漬けの花がふわりと開く。終われば元の縮れた形へ戻る
+        if (sakuraParts.flower) {
+          const snap = sakuraParts.flower;
+          const fs = 1 + (B.flower.openScale - 1) * open;
+          snap.part.scale.set(snap.scale.x * fs, snap.scale.y * fs, snap.scale.z * fs);
+          snap.part.rotation.set(
+            snap.rotation.x - open * 0.12,
+            snap.rotation.y,
+            snap.rotation.z + Math.sin(delayed(B.flower.lag) * Math.PI * 2) * B.flower.sway * Math.max(stretch, open)
+              + open * B.flower.openTilt);
+          ((ud && ud.flowerPetals) || []).forEach((pivot: any) => {
+            if (pivot && pivot.rotation) {
+              pivot.rotation.x = (pivot.userData.baseRotationX ?? pivot.rotation.x)
+                + open * B.flower.petalSpread;
+            }
+          });
+        }
+        // 葉スカートが蒸気に反応してふわりと広がる。葉脈と輪郭も同じだけ動かす
+        [sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins].forEach((snap: any) => {
+          if (!snap) return;
+          const ls = 1 + B.leaf.steamScale * steamPulse;
+          snap.part.scale.set(snap.scale.x * ls, snap.scale.y * (1 + B.leaf.steamScale * 0.55 * steamPulse), snap.scale.z * ls);
+          snap.part.rotation.y = snap.rotation.y + Math.sin(delayed(B.leaf.lag) * Math.PI * 2) * B.leaf.flutter * steamPulse;
+        });
+      }
+      if (!steamFired && t >= tl.effectAt) {
         steamFired = true;
-        if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(mesh);
+        if (typeof triggerSakuramochiBuffEffect === 'function') triggerSakuramochiBuffEffect(mesh);
+        else if (typeof triggerSweetPotatoCheerEffect === 'function') triggerSweetPotatoCheerEffect(mesh);
       }
-      // ほくほくの山ではにっこり閉じ目にする(モデルに表情ヘルパーがある場合だけ)
+      // 表情の切り替え: 溜め(しゃがみ)は通常の閉じ目、二段目の頂点では
+      // 喜(開口とにっこり目)、着地の瞬間は閉じ目、収まったら通常へ戻す
+      const wantJoy = t >= tl.expressionStart && t < tl.expressionEnd;
+      const wantBlink = t < (tl.crouchBlinkEnd ?? tl.crouchEnd)
+        || (t >= (tl.landingBlinkFrom ?? 0.7) && t < (tl.landingBlinkTo ?? 0.84));
+      if (ud && typeof ud.setExpression === 'function') {
+        if (wantJoy !== joySet) {
+          joySet = wantJoy;
+          try { ud.setExpression(wantJoy ? 'joy' : baseExpression); } catch (e) {}
+        }
+      }
       if (ud && typeof ud.setBlink === 'function') {
-        const wantBlink = t >= 0.34 && t < 0.78;
-        if (wantBlink !== blinkSet) { blinkSet = wantBlink; try { ud.setBlink(wantBlink); } catch (e) {} }
+        const blinkNow = wantBlink && !wantJoy;
+        if (blinkNow !== blinkSet) {
+          blinkSet = blinkNow;
+          try { ud.setBlink(blinkNow); } catch (e) {}
+        }
       }
     }
     if (useArms && armLBase && armRBase) {
-      if (role === 'debuff') {
+      if (isHokuhoku) {
+        ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
+        ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
+      } else if (role === 'debuff') {
         // 呪いを投げる: 右腕だけ前に突き出し、左腕は後ろに引く
+        const debuffSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : -1;
+        const debuffSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : 1;
         ud.armR.rotation.x = armRBase.x - 1.2 * wave;
-        ud.armR.rotation.z = armRBase.z - 0.1 * wave;
+        ud.armR.rotation.z = armRBase.z + debuffSignR * 0.1 * wave;
         ud.armL.rotation.x = armLBase.x + 0.3 * wave;
-        ud.armL.rotation.z = armLBase.z + 0.1 * wave;
+        ud.armL.rotation.z = armLBase.z + debuffSignL * 0.1 * wave;
       } else {
         // 2026/12/06 修正(癒しの泉の手の向きと同件): 「腕を横に開く」符号は腕のある側で決まる。
         // 固定符号(左+・右-)では armL が -x 側の手続きモデルで腕が内側へ寄っていた。
-        const spreadSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : 1;
-        const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : -1;
+        const spreadSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : -1;
+        const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : 1;
         const armWave = supportStyle === 'pump' ? Math.abs(Math.sin(t * Math.PI * 3)) : wave;
         const raiseMult = supportStyle === 'raise' ? 1.2 : 1;
         if (isHokuhoku) {
-          // 応援の腕振り: 左右交互に大きく振り上げる
-          const pumpL = 0.55 + 0.45 * Math.sin(t * Math.PI * 6);
-          const pumpR = 0.55 + 0.45 * Math.sin(t * Math.PI * 6 + Math.PI);
-          ud.armL.rotation.x = armLBase.x - 1.55 * wave * pumpL;
-          ud.armL.rotation.z = armLBase.z + spreadSignL * 0.5 * wave;
-          ud.armR.rotation.x = armRBase.x - 1.55 * wave * pumpR;
-          ud.armR.rotation.z = armRBase.z + spreadSignR * 0.5 * wave;
+          // 桜餅の全体バフは腕を使わない。巾着と体・葉・塩漬けの花だけで見せる。
+          ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
+          ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
         } else {
           ud.armL.rotation.x = armLBase.x - profile.armRaise * armWave * raiseMult;
           ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
@@ -1105,7 +1310,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       mesh.position.y = baseY;
       mesh.rotation.y = baseRotY;
       mesh.rotation.z = baseRot;
-      mesh.rotation.x = 0;
+      mesh.rotation.x = baseRotX;
       if (useArms && armLBase && armRBase) {
         ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
         ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
@@ -1114,11 +1319,38 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         mesh.scale.set(baseScale.x, baseScale.y, baseScale.z);
       }
       if (headGroup && headBase) {
-        headGroup.rotation.x = headBase.x;
-        headGroup.rotation.z = headBase.z;
+        if (ud && typeof ud.setSakuramochiHeadTilt === 'function') {
+          ud.setSakuramochiHeadTilt(headBase.x, headBase.z);
+        } else {
+          headGroup.rotation.x = headBase.x;
+          headGroup.rotation.z = headBase.z;
+        }
       }
-      if (blinkSet && ud && typeof ud.setBlink === 'function') {
+      if (sakuraParts) {
+        [sakuraParts.pochette, sakuraParts.flower,
+          sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins,
+          sakuraParts.cordRing, sakuraParts.cordKnot,
+          ...sakuraParts.folds, ...sakuraParts.cordEnds].forEach(restorePart);
+        ((ud && ud.flowerPetals) || []).forEach((pivot: any) => {
+          if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
+            pivot.rotation.x = pivot.userData.baseRotationX;
+          }
+        });
+      }
+      // 表情・閉じ目は、途中で切り替えが止まっても必ず戻す
+      // (技のあと顔が消えたままにならないための守り。2026/12/14)
+      if (ud && typeof ud.setExpression === 'function') {
+        try { ud.setExpression(baseExpression); } catch (e) {}
+      }
+      if (ud && typeof ud.setBlink === 'function') {
         try { ud.setBlink(false); } catch (e) {}
+      }
+      if (ud) ud.sakuramochiBuffMotionActive = false;
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
+      // バフが続いている間は待機でも塩漬けの花を開いたままにする
+      if (isHokuhoku && ud && ud.fighter
+        && typeof syncSakuramochiBuffAura === 'function') {
+        try { syncSakuramochiBuffAura(ud.fighter); } catch (e) {}
       }
       return;
     }
@@ -1132,6 +1364,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
  *  上書きする形(既存の triggerSupportSkillMotion と同じ)で動かす。終わったら元に戻す。 */
 function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = 'buff'): void {
   if (!mesh) return;
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   const start = battleNow();
   const baseY = mesh.position.y;
   const baseRotZ = mesh.rotation.z;
@@ -1161,6 +1394,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
         const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
         mesh.scale.set(bs, bs, bs);
       }
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
       return;
     }
     requestAnimationFrame(animateReaction);
@@ -1177,6 +1411,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
   }
 
   // 従来モデルや仲間は、アイテムを掲げる代わりに2段ジャンプで使用を明示する。
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   const baseY = mesh.position.y;
   const baseRot = mesh.rotation.z;
   const start = battleNow();
@@ -1190,6 +1425,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
     if (t >= 1) {
       mesh.position.y = baseY;
       mesh.rotation.z = baseRot;
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
       return;
     }
     requestAnimationFrame(animateItemUse);
@@ -1199,7 +1435,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
 /** 支援技の役割を視覚的に分けるリング演出。
  *  2026/12/03(第14弾 di): リングを2重にして広がりを大きくし、回復・復活は光の粒も舞うようにした。
  *  役割ごとの色は従来どおり(バフ金・回復水色・復活淡黄・デバフ紫・挑発青)。 */
-function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff'): void {
+function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff', opts?: { sparkles?: boolean }): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df, taunt: 0x3a78d8 };
@@ -1232,7 +1468,8 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   group.add(ring2);
   // 回復・復活・バフは光の粒が上に舞う(バフも効果が届くのが見えるように)
   const sparkles: BattleObject3DLike[] = [];
-  if (role === 'heal' || role === 'revive' || role === 'buff') {
+  // 桜餅バフは専用演出(蒸気6+粒10=16)があるため汎用の光粒を重ねない(総数上限)
+  if ((role === 'heal' || role === 'revive' || role === 'buff') && !(opts && opts.sparkles === false)) {
     const sparkleCount = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.min(16, Math.max(4, Math.round(8 * supportProfile.fxCountMult))) : 8;
     for (let i = 0; i < sparkleCount; i++) {
       const p: BattleObject3DLike = new THREE.Mesh(
@@ -1271,60 +1508,214 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   })();
 }
 
-/** 桜餅専用。焼き芋の湯気と甘い香りの粒をふわっと広げる。
- *  2026/12/13 変更(ユーザー要望): 花びらだけの応援演出から、ほくほくの
- *  湯気(クリーム色の柔らかい玉が膨らみながら上る)+甘い粒(金・桃色)が
- *  周りへ届く形にし、技の発動の山で出す。粒は上限16個以内。 */
-function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
+/** 桜餅専用・味方全体バフ必殺エフェクト。
+ *  葉スカートから蒸気が上がり、巾着の口から甘い粒が味方全員へ弧を描いて届く。
+ *  蒸気6個+粒10個=16個で、支援演出のパーティクル上限内。 */
+function triggerSakuramochiBuffEffect(mesh: BattleObject3DLike): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
+  const B = SAKURAMOCHI_BUFF_MOTION;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.userData.isSakuramochiBuffEffect = true;
+  const casterPos: any = mesh.position.clone ? mesh.position.clone() : new THREE.Vector3(mesh.position.x, mesh.position.y, mesh.position.z);
+  let pouchPos = casterPos.clone().add(new THREE.Vector3(0.42, 0.55, 0.3));
+  const pochette = mesh.userData && mesh.userData.pochette;
+  if (pochette && typeof pochette.getWorldPosition === 'function') {
+    try { pouchPos = pochette.getWorldPosition(new THREE.Vector3()); } catch (e) {}
+  }
+  const allyMeshes: BattleObject3DLike[] = (Array.isArray(window.allyModels) ? window.allyModels : [])
+    .filter((m: any) => m && m.visible !== false && (!m.userData || !m.userData.fighter || m.userData.fighter.hp > 0));
+  const targets = allyMeshes.length ? allyMeshes : [mesh];
   const steams: { puff: BattleObject3DLike; angle: number; phase: number }[] = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < B.particles.steamCount; i++) {
     const puff: BattleObject3DLike = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff4e0, transparent: true, opacity: 0.75 })
+      new THREE.SphereGeometry(0.105, 12, 9),
+      new THREE.MeshBasicMaterial({ color: B.particles.steamColor, transparent: true, opacity: 0.72, depthWrite: false })
     );
-    const angle = i / 7 * Math.PI * 2;
-    puff.position.set(Math.cos(angle) * 0.24, 0.55 + (i % 3) * 0.10, Math.sin(angle) * 0.24);
+    const angle = i / B.particles.steamCount * Math.PI * 2;
+    (puff.position as any).copy(casterPos).add(new THREE.Vector3(Math.cos(angle) * 0.34, 0.34, Math.sin(angle) * 0.3));
+    puff.userData.isSakuramochiSteam = true;
     group.add(puff);
     steams.push({ puff, angle, phase: i * 0.9 });
   }
-  const sweets: { grain: BattleObject3DLike; angle: number }[] = [];
-  for (let i = 0; i < 9; i++) {
+  const grains: { grain: BattleObject3DLike; from: any; to: any; delay: number; angle: number }[] = [];
+  for (let i = 0; i < B.particles.grainCount; i++) {
     const grain: BattleObject3DLike = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 8, 6),
-      new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffd36e : 0xff9fca, transparent: true, opacity: 0.95 })
+      new THREE.SphereGeometry(i % 3 === 0 ? 0.052 : 0.042, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: B.particles.grainColors[i % B.particles.grainColors.length],
+        transparent: true, opacity: 0.96, depthWrite: false,
+      })
     );
-    const angle = i / 9 * Math.PI * 2;
-    grain.position.set(Math.cos(angle) * 0.4, 0.45 + (i % 2) * 0.15, Math.sin(angle) * 0.4);
+    grain.scale.set(0.82, 1.18, 0.82);
+    const target = targets[i % targets.length]!;
+    const angle = i / B.particles.grainCount * Math.PI * 2;
+    const to: any = (target.position.clone ? target.position.clone() : new THREE.Vector3(target.position.x, target.position.y, target.position.z))
+      .add(new THREE.Vector3(Math.cos(angle) * 0.22, 0.82 + (i % 2) * 0.16, Math.sin(angle) * 0.18));
+    grain.position.copy(pouchPos);
+    grain.userData.isSakuramochiGrain = true;
     group.add(grain);
-    sweets.push({ grain, angle });
+    grains.push({ grain, from: pouchPos.clone(), to, delay: (i % 5) * 0.045, angle });
   }
-  group.position.copy(mesh.position);
   bScene.add(group);
   const start = battleNow();
-  (function animateSteam() {
-    const t = Math.min(1, (battleNow() - start) / 1400);
+  (function animateSakuramochiBuff() {
+    const t = Math.min(1, (battleNow() - start) / B.particles.effectDurationMs);
     steams.forEach(({ puff, angle, phase }) => {
-      const rise = t * 0.65;
-      puff.position.x = Math.cos(angle + t * 1.6) * (0.24 + t * 0.22) + Math.sin(t * Math.PI * 3 + phase) * 0.06;
-      puff.position.z = Math.sin(angle + t * 1.6) * (0.24 + t * 0.22);
-      puff.position.y = 0.55 + rise + Math.sin(t * Math.PI * 2 + phase) * 0.05;
-      const grow = 0.7 + t * 1.0;
-      puff.scale.set(grow, grow * 0.82, grow);
-      puff.material.opacity = 0.75 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+      const r = 0.34 + t * 0.34;
+      puff.position.set(
+        casterPos.x + Math.cos(angle + t * 1.5) * r + Math.sin(t * Math.PI * 3 + phase) * 0.045,
+        casterPos.y + 0.30 + t * 0.52 + Math.sin(t * Math.PI * 2 + phase) * 0.04,
+        casterPos.z + Math.sin(angle + t * 1.5) * r * 0.88);
+      const grow = 0.72 + t * 1.05;
+      puff.scale.set(grow, grow * 0.8, grow);
+      puff.material.opacity = 0.72 * Math.sin(Math.min(1, t * 1.12) * Math.PI);
     });
-    sweets.forEach(({ grain, angle }) => {
-      const r = 0.4 + t * 1.1;
-      grain.position.x = Math.cos(angle + t * 2.4) * r;
-      grain.position.z = Math.sin(angle + t * 2.4) * r;
-      grain.position.y = 0.45 + t * 0.85 + Math.sin(t * Math.PI + angle) * 0.12;
-      grain.material.opacity = 0.95 * (1 - t);
+    grains.forEach(({ grain, from, to, delay, angle }) => {
+      const gt = Math.max(0, Math.min(1, (t - delay) / Math.max(0.001, 1 - delay)));
+      const ease = gt * gt * (3 - 2 * gt);
+      (grain.position as any).lerpVectors(from, to, ease);
+      grain.position.y += Math.sin(gt * Math.PI) * B.particles.arcHeight;
+      grain.position.x += Math.sin(gt * Math.PI * 2 + angle) * 0.05 * (1 - gt);
+      grain.rotation.z = angle + gt * Math.PI * 2;
+      grain.material.opacity = 0.96 * (gt <= 0 ? 0 : 1 - Math.max(0, gt - 0.82) / 0.18);
     });
-    if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
-    requestAnimationFrame(animateSteam);
+    if (t >= 1) {
+      try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {}
+      return;
+    }
+    requestAnimationFrame(animateSakuramochiBuff);
   })();
+}
+
+/** 旧名の互換。既存の呼び出しが残っていても新しい巾着演出へ寄せる。 */
+function triggerSweetPotatoCheerEffect(mesh: BattleObject3DLike): void {
+  triggerSakuramochiBuffEffect(mesh);
+}
+
+/** 桜餅バフ持続中の見せ方。
+ *  既存の残りターンバッジ・頭上アイコンはそのままに、各味方の足元へ
+ *  小さな桜粒2つと金の輪を出し、ゆっくり回す。解除・期限切れ・戦闘終了後の
+ *  同期で消える。1体あたり3オブジェクトで、4体でも12個に収まる。 */
+function syncSakuramochiBuffAura(entity: any): void {
+  if (!entity || typeof THREE === 'undefined') return;
+  const models: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
+  const model = models.find((m: any) => m && m.userData && m.userData.fighter === entity);
+  if (!model || !model.userData) return;
+  const active = entity.hp > 0
+    && (entity.sakuramochiBuffTurns || 0) > 0
+    && (entity.atkBuffTurns || 0) > 0
+    && (entity.critBuffTurns || 0) > 0;
+  // バフ中の待機は、桜餅本人の塩漬けの花が開いたままで通常の表情にする。
+  // 必殺モーション中はモーション側が花を動かすので触らない
+  if (model.userData.isSakuramochi) {
+    model.userData.sakuramochiBuffFlowerOpen = active;
+  }
+  if (model.userData.isSakuramochi && model.userData.flowerGroup
+    && !model.userData.sakuramochiBuffMotionActive) {
+    const flower = model.userData.flowerGroup;
+    const B = SAKURAMOCHI_BUFF_MOTION;
+    const fs = active ? B.flower.openScale : 1;
+    flower.scale.set(fs, fs, fs);
+    (model.userData.flowerPetals || []).forEach((pivot: any) => {
+      if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
+        pivot.rotation.x = pivot.userData.baseRotationX
+          + (active ? B.flower.petalSpread : 0);
+      }
+    });
+  }
+  const existing = model.userData.sakuramochiBuffAura || null;
+  if (!active) {
+    if (existing) {
+      try { model.remove(existing); } catch (e) {}
+      const disposeFn = window.disposeModel;
+      if (disposeFn) { try { disposeFn(existing); } catch (e) {} }
+      model.userData.sakuramochiBuffAura = null;
+    }
+    return;
+  }
+  if (existing) return;
+  const B = SAKURAMOCHI_BUFF_MOTION;
+  const aura: BattleObject3DLike = new THREE.Group();
+  aura.userData.isSakuramochiBuffAura = true;
+  const base = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
+    ? model.userData.baseScale : 1;
+  aura.position.y = 0.04 / base;
+  aura.scale.setScalar(1 / base);
+  const ring: BattleObject3DLike = new THREE.Mesh(
+    new THREE.TorusGeometry(B.aura.ringRadius, 0.018, 8, 36),
+    new THREE.MeshBasicMaterial({ color: B.aura.ringColor, transparent: true, opacity: B.aura.opacity, depthWrite: false }));
+  ring.rotation.x = Math.PI / 2;
+  aura.add(ring);
+  const petals: BattleObject3DLike[] = [];
+  for (let i = 0; i < B.aura.petalCount; i++) {
+    const petal: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 12, 9),
+      new THREE.MeshBasicMaterial({ color: B.aura.petalColor, transparent: true, opacity: 0.9, depthWrite: false }));
+    petal.scale.set(0.72, 1.2, 0.32);
+    petal.userData.isSakuramochiAuraPetal = true;
+    aura.add(petal);
+    petals.push(petal);
+  }
+  model.add(aura);
+  model.userData.sakuramochiBuffAura = aura;
+  const start = battleNow();
+  (function animateAura() {
+    // 2026/12/14 夜間点検: 戦闘終了でモデルが破棄されてもrAFが残っていた。
+    if (model.userData.sakuramochiBuffAura !== aura) return;
+    const current: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
+    if (!current.includes(model)) { model.userData.sakuramochiBuffAura = null; return; }
+    const elapsed = Math.max(0, battleNow() - start) / 1000;
+    aura.rotation.y = elapsed * B.aura.spinSpeed;
+    ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2));
+    petals.forEach((petal, i) => {
+      const a = elapsed * B.aura.spinSpeed * 1.35 + i * Math.PI;
+      petal.position.set(
+        Math.cos(a) * B.aura.ringRadius,
+        0.10 + Math.sin(elapsed * Math.PI * 2 + i * Math.PI) * B.aura.bob,
+        Math.sin(a) * B.aura.ringRadius * 0.88);
+      petal.rotation.z = a;
+    });
+    requestAnimationFrame(animateAura);
+  })();
+}
+
+/** 味方が倒れたとき、桜餅は悲の表情になる (性格: 仲間を置いていけない)。
+ *  HP表示の更新(refreshAllStatusOverheadIcons)から呼ばれる同期で、
+ *  倒れた味方がいる間は一度だけ悲を保持し、起き上がったら通常へ戻す。
+ *  保持中は待機ポーズ側で巾着を握る小さな動きが付く。 */
+function syncSakuramochiAllyDownExpression(): void {
+  const models: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
+  const model = models.find((m: any) => m && m.userData && m.userData.isSakuramochi);
+  if (!model || typeof model.userData.setExpressionFor !== 'function') return;
+  const fighters: any[] = (typeof window.getAllFighters === 'function')
+    ? window.getAllFighters() : [];
+  const self = model.userData.fighter;
+  const allyDown = fighters.some((f: any) => f && f !== self && f.hp <= 0);
+  const selfAlive = !self || self.hp > 0;
+  if (allyDown && selfAlive) {
+    // 倒れた味方がいる間ずっと悲を保持する(2600msで通常へ戻らないよう
+    // 長い保持にし、行動で表情が切り替わっても同期のたびに悲へ戻す。
+    // 専用モーション中はそちらの表情を優先し、終わってから戻す)
+    model.userData.sakuramochiAllyDownSeen = true;
+    const busyMotion = model.userData.atkAnim || model.userData.hitAnim
+      || model.userData.defendAnim || model.userData.victoryAnim
+      || model.userData.sakuramochiBuffMotionActive
+      || (model.userData.overlayMotionCount || 0) > 0;
+    if (!busyMotion && model.userData.expression !== 'sad') {
+      model.userData.setExpressionFor('sad', 4000); // 同期で延ばし続ける。1時間タイマーを残さない
+    } else if (!busyMotion) {
+      // 保持期限を延ばし続ける
+      model.userData.sakuramochiExpressionHoldUntil =
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 4000;
+    }
+  } else if (!allyDown && model.userData.sakuramochiAllyDownSeen) {
+    model.userData.sakuramochiAllyDownSeen = false;
+    if (model.userData.expression === 'sad'
+      && typeof model.userData.setExpression === 'function') {
+      model.userData.setExpression('normal');
+    }
+  }
 }
 
 /* ---------------------------------------------------------
@@ -1793,7 +2184,10 @@ const CHARACTER_MOTION_BOLT_SHAPES = ['sphere', 'octa', 'cone', 'tetra', 'torus'
 const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>> = {
   '主人公': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'bounce', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0x2f6fd0 },
   'タケオ': { signatureMotion: 'normal', flavor: 'bowDip', idleStyle: 'sway', armStyle: 'both', hitStyle: 'lean', defendStyle: 'crouch', supportStyle: 'raise', fxShape: 'box', fxPattern: 'wave', fxColor: 0xffd36b },
-  '桜餅': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffb84d },
+  // 2026/12/13 作り直し: 浮遊する glide・跳ねる hop・橙の orbit 粒は
+  // 蒸したての桜餅に合わないため、ぷるんと潰れる専用味付け(purun)と
+  // 桜色の粒へ変更。supportStyle は味方全体バフ側の作業のため不変。
+  '桜餅': { signatureMotion: 'wobble', flavor: 'purun', idleStyle: 'squashPulse', armStyle: 'spread', hitStyle: 'squash', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0xff8fab },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
   // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
@@ -1846,6 +2240,436 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'カニロード': { signatureMotion: 'clamp' },
   '真紅のカニロード': { signatureMotion: 'clamp' },
 };
+
+/* ---------------------------------------------------------
+   桜餅専用モーション (2026/12/13 作り直し)
+   味方全体バフ「みんな応援！」の専用演出は別作業のため、ここでは
+   通常攻撃・攻撃技・待機・被弾・防御・勝利だけを扱う。
+   蒸したての桜餅らしく「ぷるん」と潰れて伸び、葉スカート・塩漬けの花・
+   巾着が少し遅れて追いかける。腕はA案の涙型を基準姿勢
+   から動かし、汎用モーションの固定角度で上書きしない。
+   攻撃の長さ・当たる瞬間・数値は変えない。数値はすべてここに置く。
+--------------------------------------------------------- */
+const SAKURAMOCHI_MOTION = {
+  // 通常攻撃・攻撃技: 溜めで潰れる→当たる瞬間に伸びて押し出す→
+  // 余韻でぷるんと2回揺れて収まる。strike は wobble の 0.625 と一致させる
+  attack: {
+    strike: 0.625, windupEnd: 0.34, settleWobbles: 2.2,
+    crouchSquashY: 0.12, crouchSpreadXZ: 0.07, crouchSink: 0.05,
+    stretchY: 0.17, stretchXZ: 0.07, lean: 0.16, hop: 0.10,
+    armWindup: 0.55, armStrike: 1.45, armSpread: 0.50, armAsymmetry: 0.16,
+    headLag: 0.10, flowerLag: 0.20,
+    pouchSwing: 0.30, skirtFlare: 0.045, flowerOpen: 0.12,
+    expression: 'angry', expressionFrom: 0.30, expressionTo: 0.86,
+  },
+  // 待機: 店の待機と同じ「もちっと弾む」周期に寄せ、塩漬けの花と
+  // 巾着は位相をずらして遅らせる。腕は垂れた基準姿勢のまま小さく揺れる
+  idle: {
+    speed: 2.2, squashY: 0.055, squashXZ: 0.034, hop: 0.035,
+    tilt: 0.045, tiltPeriodSec: 8, tiltFromSec: 5.4, tiltLengthSec: 2,
+    armSwing: 0.09, armForward: 0.05,
+    flowerLagPhase: 0.9, flowerSwing: 0.085,
+    pouchLagPhase: 0.55, pouchSwing: 0.06, skirtFlare: 0.012,
+  },
+  // 被弾: 跳ねて逃げるのではなく、ぷるんと潰れて後ろへ押され、
+  // 腕は顔の前へすぼめ、塩漬けの花が遅れて揺れる
+  hit: {
+    squashY: 0.15, spreadXZ: 0.08, recoil: 0.16, leanBack: 0.14,
+    wobbles: 2.6, armCover: 1.25, armInward: 0.30,
+    flowerLag: 0.24, pouchSwing: 0.34, skirtFlare: 0.05,
+    // 採点91点: 潰れると開き目が点になって読めないため、山では
+    // 閉じ線にして悲の眉・口と合わせ、収まってから悲の開き目に戻す
+    expression: 'sad', closedFrom: 0.08, closedTo: 0.72,
+  },
+  // 防御: 葉スカートを広げて低く構え、腕を体の前でそろえ、
+  // 塩漬けの花は少し閉じる向きに沈む
+  defend: {
+    sink: 0.07, squashY: 0.10, spreadXZ: 0.07, lean: 0.10,
+    armGuard: 1.35, armInward: 0.34, skirtFlare: 0.07,
+    flowerDip: 0.08, pouchTuck: 0.10,
+    expression: 'angry',
+  },
+  // 勝利: 汎用の2回ジャンプに、着地の潰れと花びら・蒸気を重ねる
+  victory: {
+    squashY: 0.13, spreadXZ: 0.08, armRaise: 2.55, armSpread: 0.42,
+    flowerLag: 0.22, pouchSwing: 0.30, skirtFlare: 0.05,
+    expression: 'joy',
+  },
+  // 演出: 花びら(平たい楕円)と蒸気(柔らかい玉)だけ。粒の上限は合計16
+  fx: {
+    petalCount: 9, steamCount: 5, durationMs: 780,
+    petalColors: [0xff8fab, 0xff6f9c, 0xffc2d4], steamColor: 0xfff6ea,
+    petalRadius: 0.08, steamRadius: 0.08, spread: 1.15, rise: 0.34,
+    // 採点91点: 花びらが顔に重ならないよう、外側の低い軌道だけを通す。
+    // 顔(目 y約0.94)より下で広がり、正面側へは寄せない
+    petalStartRadius: 0.58, petalBaseY: 0.26, petalStepY: 0.07,
+    petalFrontOffset: 0.05, steamStartRadius: 0.5, steamBaseY: 0.3, steamRise: 0.4,
+  },
+};
+
+/** 桜餅かどうか。モデル側の印を優先し、プロファイル名でも拾う */
+function isSakuramochiMesh(mesh: any, profile?: any): boolean {
+  if (!mesh) return false;
+  if (mesh.userData && mesh.userData.isSakuramochi) return true;
+  const p = profile || (mesh.userData && mesh.userData.characterMotionProfile);
+  return !!(p && p.name === '桜餅');
+}
+
+/** 0〜1 のなめらかな山。両端で0になるので元の姿勢へぴったり戻る */
+function sakuramochiEnvelope(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return Math.sin(x * Math.PI);
+}
+
+/**
+ * 桜餅のポーズ量を時刻だけで決める純粋関数。
+ * kind: attack / hit / defend / victory。t は 0〜1。
+ * 返り値はすべて「基準姿勢からの差分」で、t=0 と t=1 では0に戻る
+ * (victory の armRaise だけは汎用勝利ポーズの arm 量に掛けて使う)。
+ */
+function sakuramochiMotionPose(kind: string, t: number, strikeOverride?: number): any {
+  const x = Math.max(0, Math.min(1, t));
+  const env = sakuramochiEnvelope(x);
+  const pose: any = {
+    squashY: 0, spreadXZ: 0, sink: 0, hop: 0, lean: 0, tilt: 0,
+    armRaise: 0, armSpread: 0, armPump: 0,
+    headLag: 0, flowerLag: 0, pouchSwing: 0,
+    skirtFlare: 0, flowerOpen: 0, expression: 'normal', closedEyes: false,
+  };
+  if (kind === 'attack') {
+    const A = { ...SAKURAMOCHI_MOTION.attack, strike: (typeof strikeOverride === 'number' && strikeOverride > 0.1 && strikeOverride < 0.95) ? strikeOverride : SAKURAMOCHI_MOTION.attack.strike };
+    // 溜め: 当たる瞬間の少し前まで潰れていく
+    const crouch = x < A.strike
+      ? Math.sin(Math.min(1, x / A.windupEnd) * Math.PI * 0.5)
+        * (1 - Math.max(0, (x - A.windupEnd) / Math.max(0.01, A.strike - A.windupEnd)) * 0.55)
+      : Math.max(0, 0.45 * (1 - (x - A.strike) / 0.16));
+    // 伸び: 当たる瞬間に山が来る
+    const stretch = Math.exp(-Math.pow((x - A.strike) / 0.11, 2));
+    // 余韻: 当たったあと減衰しながらぷるんと揺れる
+    const settle = x > A.strike
+      ? Math.sin((x - A.strike) / Math.max(0.01, 1 - A.strike) * Math.PI * A.settleWobbles)
+        * Math.pow(1 - (x - A.strike) / Math.max(0.01, 1 - A.strike), 1.4)
+      : 0;
+    pose.squashY = -A.crouchSquashY * crouch + A.stretchY * stretch + settle * 0.055;
+    pose.spreadXZ = A.crouchSpreadXZ * crouch - A.stretchXZ * stretch - settle * 0.035;
+    pose.sink = A.crouchSink * crouch;
+    pose.hop = A.hop * stretch;
+    pose.lean = A.lean * stretch - A.lean * 0.45 * crouch;
+    pose.tilt = settle * 0.05;
+    // 腕: 溜めで後ろへ引き、当たる瞬間に両腕を前へ押し出す。
+    // 右腕(巾着側)は少し遅らせて左右対称にしない
+    pose.armRaise = -A.armWindup * crouch + A.armStrike * stretch + settle * 0.18;
+    pose.armSpread = A.armSpread * stretch - A.armSpread * 0.4 * crouch;
+    pose.armPump = settle;
+    pose.headLag = -A.headLag * crouch + A.headLag * stretch;
+    pose.flowerLag = Math.sin(x * Math.PI * 2.2 - 0.9) * A.flowerLag * env;
+    pose.pouchSwing = Math.sin(x * Math.PI * 2.6 - 0.6) * A.pouchSwing * env;
+    pose.skirtFlare = A.skirtFlare * (crouch * 0.7 + stretch);
+    pose.flowerOpen = A.flowerOpen * stretch;
+    pose.expression = (x >= A.expressionFrom && x <= A.expressionTo) ? A.expression : 'normal';
+  } else if (kind === 'hit') {
+    const H = SAKURAMOCHI_MOTION.hit;
+    const wobble = Math.sin(x * Math.PI * H.wobbles) * Math.pow(1 - x, 1.3);
+    pose.squashY = -H.squashY * env + wobble * 0.05;
+    pose.spreadXZ = H.spreadXZ * env - wobble * 0.03;
+    pose.sink = 0.035 * env;
+    pose.lean = -H.leanBack * env;
+    pose.tilt = wobble * 0.07;
+    pose.armRaise = H.armCover * env;
+    pose.armSpread = -H.armInward * env;
+    pose.headLag = -0.12 * env;
+    pose.flowerLag = Math.sin(x * Math.PI * 3 - 1.0) * H.flowerLag * env;
+    pose.pouchSwing = Math.sin(x * Math.PI * 3.4 - 0.7) * H.pouchSwing * env;
+    pose.skirtFlare = H.skirtFlare * env;
+    pose.expression = H.expression;
+    pose.closedEyes = x >= H.closedFrom && x <= H.closedTo;
+  } else if (kind === 'defend') {
+    const D = SAKURAMOCHI_MOTION.defend;
+    pose.squashY = -D.squashY * env;
+    pose.spreadXZ = D.spreadXZ * env;
+    pose.sink = D.sink * env;
+    pose.lean = D.lean * env;
+    pose.armRaise = D.armGuard * env;
+    pose.armSpread = -D.armInward * env;
+    pose.headLag = 0.08 * env;
+    pose.flowerLag = D.flowerDip * env;
+    pose.pouchSwing = -D.pouchTuck * env;
+    pose.skirtFlare = D.skirtFlare * env;
+    pose.expression = env > 0.25 ? D.expression : 'normal';
+  } else if (kind === 'victory') {
+    const V = SAKURAMOCHI_MOTION.victory;
+    const wobble = Math.sin(x * Math.PI * 4) * env;
+    pose.squashY = wobble * V.squashY * 0.6;
+    pose.spreadXZ = -wobble * V.spreadXZ * 0.6;
+    pose.armRaise = V.armRaise;
+    pose.armSpread = V.armSpread;
+    pose.flowerLag = Math.sin(x * Math.PI * 4 - 0.9) * V.flowerLag * env;
+    pose.pouchSwing = Math.sin(x * Math.PI * 4.6 - 0.6) * V.pouchSwing * env;
+    pose.skirtFlare = V.skirtFlare * env;
+    pose.flowerOpen = 0.08 * env;
+    pose.expression = V.expression;
+  }
+  return pose;
+}
+/** 待機ポーズ(連続時間)。店の待機と同じ周期で、パーツは位相をずらす */
+function sakuramochiIdlePose(timeSec: number, amp: number = 1): any {
+  const I = SAKURAMOCHI_MOTION.idle;
+  const phase = timeSec * I.speed;
+  const bounce = Math.sin(phase);
+  const tiltCycle = ((timeSec % I.tiltPeriodSec) + I.tiltPeriodSec) % I.tiltPeriodSec;
+  const tiltDir = Math.floor(timeSec / I.tiltPeriodSec) % 2 === 0 ? 1 : -1;
+  const tiltEnv = (tiltCycle > I.tiltFromSec && tiltCycle < I.tiltFromSec + I.tiltLengthSec)
+    ? Math.sin(((tiltCycle - I.tiltFromSec) / I.tiltLengthSec) * Math.PI) : 0;
+  return {
+    squashY: bounce * I.squashY * amp,
+    spreadXZ: -bounce * I.squashXZ * amp,
+    hop: (0.5 + 0.5 * bounce) * I.hop * amp,
+    sink: 0, lean: 0,
+    tilt: tiltDir * I.tilt * tiltEnv * amp,
+    armRaise: I.armForward * amp + Math.sin(phase - 0.45) * I.armSwing * amp,
+    armSpread: Math.sin(phase - 0.45) * I.armSwing * 0.7 * amp,
+    armPump: 0,
+    headLag: tiltDir * 0.05 * tiltEnv * amp,
+    flowerLag: Math.sin(phase - I.flowerLagPhase) * I.flowerSwing * amp,
+    pouchSwing: Math.sin(phase - I.pouchLagPhase) * I.pouchSwing * amp,
+    skirtFlare: (0.5 + 0.5 * bounce) * I.skirtFlare * amp,
+    flowerOpen: 0, expression: 'normal',
+  };
+}
+window.sakuramochiIdlePose = sakuramochiIdlePose;
+window.SAKURAMOCHI_MOTION = SAKURAMOCHI_MOTION;
+window.sakuramochiMotionPose = sakuramochiMotionPose;
+window.isSakuramochiMesh = isSakuramochiMesh;
+
+/** 桜餅パーツの基準変換を初回だけ控える(積み上がり防止) */
+function sakuramochiPartBases(mesh: any): any {
+  const ud = mesh.userData || (mesh.userData = {});
+  if (ud.sakuramochiPartBases) return ud.sakuramochiPartBases;
+  const parts = ud.sakuramochiParts || {
+    headGroup: ud.headGroup, flowerGroup: ud.flowerGroup,
+    pochette: ud.pochette, skirt: ud.skirtMesh,
+    skirtOutline: null, skirtVeins: ud.leafVeinGroup, armL: ud.armL, armR: ud.armR,
+  };
+  const bases: any = {};
+  Object.keys(parts).forEach((key: string) => {
+    const node = parts[key];
+    if (!node || !node.position || !node.rotation || !node.scale) return;
+    bases[key] = {
+      node,
+      px: node.position.x, py: node.position.y, pz: node.position.z,
+      rx: node.rotation.x, ry: node.rotation.y, rz: node.rotation.z,
+      sx: node.scale.x, sy: node.scale.y, sz: node.scale.z,
+    };
+  });
+  ud.sakuramochiPartBases = bases;
+  return bases;
+}
+
+/** 桜餅パーツを基準姿勢へ戻す */
+function resetSakuramochiParts(mesh: any): void {
+  if (!mesh || !mesh.userData || !mesh.userData.sakuramochiPartBases) return;
+  const bases = mesh.userData.sakuramochiPartBases;
+  Object.keys(bases).forEach((key: string) => {
+    const b = bases[key];
+    b.node.position.set(b.px, b.py, b.pz);
+    b.node.rotation.set(b.rx, b.ry, b.rz);
+    b.node.scale.set(b.sx, b.sy, b.sz);
+  });
+  if (mesh.userData.sakuramochiExpressionActive
+    && typeof mesh.userData.setExpression === 'function') {
+    mesh.userData.setExpression('normal');
+  }
+  mesh.userData.sakuramochiExpressionActive = false;
+  if (mesh.userData.sakuramochiClosedEyesActive
+    && typeof mesh.userData.setBlink === 'function') {
+    mesh.userData.setBlink(false);
+  }
+  mesh.userData.sakuramochiClosedEyesActive = false;
+}
+
+/**
+ * ポーズ量を桜餅のパーツへ反映する。毎回基準姿勢から計算するので
+ * フレームごとに積み上がらない。腕は基準の垂れ角度を保ったまま動かす。
+ * armScale は勝利ポーズのように外側で量を決める場合の倍率。
+ */
+function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): void {
+  if (!mesh || !pose) return;
+  const bases = sakuramochiPartBases(mesh);
+  const set = (key: string, fn: (b: any) => void) => {
+    const b = bases[key];
+    if (!b) return;
+    b.node.position.set(b.px, b.py, b.pz);
+    b.node.rotation.set(b.rx, b.ry, b.rz);
+    b.node.scale.set(b.sx, b.sy, b.sz);
+    fn(b);
+  };
+  // 腕: 前へ出す量(armRaise)と開く量(armSpread)。右腕は少し遅らせる
+  const asym = SAKURAMOCHI_MOTION.attack.armAsymmetry;
+  set('armL', (b: any) => {
+    b.node.rotation.x = b.rx - pose.armRaise * armScale;
+    b.node.rotation.z = b.rz - pose.armSpread * armScale;
+  });
+  set('armR', (b: any) => {
+    b.node.rotation.x = b.rx - pose.armRaise * armScale * (1 - asym)
+      + (pose.armPump || 0) * 0.12;
+    b.node.rotation.z = b.rz + pose.armSpread * armScale * (1 - asym * 0.5);
+  });
+  set('headGroup', (b: any) => {
+    // 顔だけのグループを直接回すと、後ろへ傾けたときに目・口・頬・眉が
+    // 体の中へ食い込む。奥行き補正つきの入口を通す
+    const rx = b.rx + (pose.headLag || 0);
+    const rz = b.rz + (pose.tilt || 0) * 0.6;
+    if (typeof mesh.userData.setSakuramochiHeadTilt === 'function') {
+      mesh.userData.setSakuramochiHeadTilt(rx, rz);
+    } else {
+      b.node.rotation.x = rx;
+      b.node.rotation.z = rz;
+    }
+  });
+  set('flowerGroup', (b: any) => {
+    // バフ中は塩漬けの花を開いたままにする(待機ポーズの flowerOpen:0 で閉じない)
+    const buffOpen = (mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen)
+      ? (SAKURAMOCHI_BUFF_MOTION.flower.openScale - 1) : 0;
+    const open = 1 + Math.max(pose.flowerOpen || 0, buffOpen);
+    b.node.scale.set(b.sx * open, b.sy * open, b.sz * open);
+    b.node.rotation.z = b.rz + (pose.flowerLag || 0);
+    b.node.rotation.x = b.rx + (pose.flowerLag || 0) * 0.35 - (pose.flowerOpen || 0) * 0.6;
+    // 花びらも少し開く。基準の丸まりから外へ倒す
+    ((mesh.userData && mesh.userData.flowerPetals) || []).forEach((pivot: any) => {
+      if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
+        const buffSpread = (mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen)
+          ? SAKURAMOCHI_BUFF_MOTION.flower.petalSpread : 0;
+        pivot.rotation.x = pivot.userData.baseRotationX
+          + Math.max((pose.flowerOpen || 0) * 2.2, buffSpread);
+      }
+    });
+  });
+  set('pochette', (b: any) => {
+    b.node.rotation.z = b.rz + (pose.pouchSwing || 0) * 0.55;
+    b.node.rotation.x = b.rx + (pose.pouchSwing || 0) * 0.3;
+    b.node.position.y = b.py + Math.abs(pose.pouchSwing || 0) * 0.03;
+  });
+  // 葉スカート: 蒸気に反応して裾がふわりと広がる(輪郭も一緒に)
+  const flare = 1 + (pose.skirtFlare || 0);
+  set('skirt', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
+  set('skirtOutline', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
+  // 葉脈もスカートと一緒に広げる。置いていくと広がった表面に埋まって
+  // 「ツルッとした緑の浮き輪」になる (採点91点の最大減点)
+  set('skirtVeins', (b: any) => { b.node.scale.set(b.sx * flare, b.sy, b.sz * flare); });
+  // 表情: 専用モーション中だけ切り替え、終わったら通常へ戻す。
+  // 待機ポーズ(通常)では、場面側が setExpressionFor で保持している
+  // 表情(味方が倒れたときの悲など)を上書きしない
+  // 味方が倒れている間は、行動で表情が切り替わっても待機で悲へ戻す
+  if (pose.expression === 'normal' && mesh.userData.sakuramochiAllyDownSeen
+    && mesh.userData.expression !== 'sad'
+    && typeof mesh.userData.setExpressionFor === 'function') {
+    mesh.userData.setExpressionFor('sad', 60 * 60 * 1000);
+  }
+  const expressionHeld = (mesh.userData.sakuramochiExpressionHoldUntil || 0)
+    > (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  if (pose.expression && typeof mesh.userData.setExpression === 'function') {
+    if (pose.expression === 'normal' && expressionHeld) {
+      mesh.userData.sakuramochiExpressionActive = false;
+    } else {
+      if (mesh.userData.expression !== pose.expression) {
+        mesh.userData.setExpression(pose.expression);
+      }
+      mesh.userData.sakuramochiExpressionActive = pose.expression !== 'normal';
+    }
+  }
+  // 悲しい場面では巾着を握るように右腕を巾着へ寄せる
+  // (待機で悲を保持しているときだけ。被弾のすぼめとは重ねない)
+  if (pose.expression === 'normal' && expressionHeld
+    && mesh.userData.expression === 'sad' && bases.armR) {
+    const b = bases.armR;
+    b.node.rotation.x = b.rx - 0.55;
+    b.node.rotation.z = b.rz - 0.3;
+  }
+  if (typeof pose.closedEyes === 'boolean'
+    && typeof mesh.userData.setBlink === 'function') {
+    // 共通まばたきが閉じ目を残していても、ポーズ側の指定へ毎回そろえる
+    mesh.userData.setBlink(pose.closedEyes);
+    mesh.userData.sakuramochiClosedEyesActive = pose.closedEyes;
+  }
+}
+window.applySakuramochiPartPose = applySakuramochiPartPose;
+window.resetSakuramochiParts = resetSakuramochiParts;
+
+/**
+ * 桜餅の攻撃演出: 花びらと蒸気が当たる瞬間にふわりと広がる。
+ * 粒は合計16個以内。失敗してもダメージ処理には影響しない。
+ */
+function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any, countScale: number = 1): void {
+  const bScene = typeof window !== 'undefined' ? window.battleScene : null;
+  if (!mesh || !bScene || typeof THREE === 'undefined') return;
+  const F = SAKURAMOCHI_MOTION.fx;
+  const origin = (targetMesh && targetMesh.position) ? targetMesh.position : mesh.position;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  const items: any[] = [];
+  const petalN = Math.max(1, Math.round(F.petalCount * countScale));
+  for (let i = 0; i < petalN; i++) {
+    const petal: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(F.petalRadius, 12, 8),
+      new THREE.MeshBasicMaterial({
+        color: F.petalColors[i % F.petalColors.length],
+        transparent: true, opacity: 0.95, depthWrite: false,
+      }));
+    petal.scale.set(1, 0.45, 0.7);
+    const angle = (i / petalN) * Math.PI * 2;
+    petal.position.set(Math.cos(angle) * F.petalStartRadius, F.petalBaseY + (i % 3) * F.petalStepY, Math.sin(angle) * F.petalStartRadius + F.petalFrontOffset);
+    group.add(petal);
+    items.push({ node: petal, angle, kind: 'petal', phase: i * 0.8 });
+  }
+  const steamN = Math.max(1, Math.round(F.steamCount * countScale));
+  for (let i = 0; i < steamN; i++) {
+    const puff: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(F.steamRadius, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: F.steamColor, transparent: true, opacity: 0.35, depthWrite: false,
+      }));
+    const angle = (i / steamN) * Math.PI * 2 + 0.4;
+    puff.position.set(Math.cos(angle) * F.steamStartRadius, F.steamBaseY + (i % 2) * 0.08, Math.sin(angle) * F.steamStartRadius - 0.1);
+    group.add(puff);
+    items.push({ node: puff, angle, kind: 'steam', phase: i * 1.1 });
+  }
+  group.position.copy(origin);
+  bScene.add(group);
+  const start = battleNow();
+  (function animateSakuramochiFX() {
+    const t = Math.min(1, (battleNow() - start) / F.durationMs);
+    items.forEach((it: any) => {
+      if (it.kind === 'petal') {
+        const r = F.petalStartRadius + t * F.spread;
+        it.node.position.x = Math.cos(it.angle + t * 1.8) * r;
+        it.node.position.z = Math.sin(it.angle + t * 1.8) * r * 0.8 + F.petalFrontOffset;
+        it.node.position.y = F.petalBaseY + (Math.round(it.phase / 0.8) % 3) * F.petalStepY
+          + Math.sin(t * Math.PI) * F.rise
+          + Math.sin(t * Math.PI * 3 + it.phase) * 0.04;
+        it.node.rotation.z = t * 4 + it.phase;
+        it.node.rotation.x = Math.sin(t * Math.PI * 2 + it.phase) * 0.8;
+        it.node.material.opacity = 0.95 * (1 - t * t);
+      } else {
+        const r = F.steamStartRadius + t * 0.35;
+        it.node.position.x = Math.cos(it.angle + t * 1.2) * r;
+        it.node.position.z = Math.sin(it.angle + t * 1.2) * r * 0.8 - 0.1;
+        it.node.position.y = F.steamBaseY + t * F.steamRise;
+        const grow = 0.7 + t * 1.1;
+        it.node.scale.set(grow, grow * 0.8, grow);
+        it.node.material.opacity = 0.35 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+      }
+    });
+    if (t >= 1) {
+      try {
+        bScene.remove(group);
+        const disposeFn = window.disposeModel;
+        if (disposeFn) disposeFn(group);
+      } catch (e) { /* 片付け失敗でも戦闘は続ける */ }
+      return;
+    }
+    requestAnimationFrame(animateSakuramochiFX);
+  })();
+}
+window.spawnSakuramochiPetalFX = spawnSakuramochiPetalFX;
 
 function hashCharacterMotionKey(key: string): number {
   let h = 2166136261;
@@ -2031,7 +2855,7 @@ window.resolveCharacterMotionIdentity = resolveCharacterMotionIdentity;
    手足を新しく作ることはしない。既にある部品だけを動かす。
    目や頬などの顔の飾りと、ぼうぎょの盾マークは対象にしない。
 --------------------------------------------------------- */
-type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosY: number; basePosZ: number };
+type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosX: number; basePosY: number; basePosZ: number };
 
 /** 常時武器(右手の剣・槍など)をパーツとして登録する。腕の登録より後に武器が付くことがあるため、後からでも拾えるようにする */
 function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
@@ -2039,7 +2863,7 @@ function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
   const add = (node: any, role: string) => {
     if (!node || !node.isObject3D) return;
     if (parts.some(p => p.node === node)) return;
-    parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y, basePosZ: node.position.z });
+    parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosX: node.position.x, basePosY: node.position.y, basePosZ: node.position.z });
   };
   if (ud.armR) add(ud.armR, 'armR');
   if (ud.armL) add(ud.armL, 'armL');
@@ -2047,6 +2871,14 @@ function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
 }
 
 function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
+  // 2026/12/14 実機指摘「桜餅の顔が技を使うとなくなる」: 桜餅は専用ポーズ
+  // (applySakuramochiPartPose)が体・腕・葉・花・巾着・表情を基準姿勢から
+  // 動かす。汎用パーツ振りを重ねると、顔の飾りが top 部品へ付け替えられて
+  // 頭と別々に振れ、顔が体へ沈んで消えて見えるため、汎用登録をしない。
+  if (mesh && mesh.userData && mesh.userData.isSakuramochi) {
+    mesh.userData.motionParts = [];
+    return [];
+  }
   if (!mesh || typeof THREE === 'undefined' || typeof (mesh as any).traverse !== 'function') return [];
   if (mesh.userData && Array.isArray(mesh.userData.motionParts)) {
     claimWeaponPart(mesh, mesh.userData.motionParts);
@@ -2064,7 +2896,7 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
     const addPart = (node: any, role: string) => {
       if (!node || claimed.has(node)) return;
       claimed.add(node);
-      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y, basePosZ: node.position.z });
+      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosX: node.position.x, basePosY: node.position.y, basePosZ: node.position.z });
     };
     // 既に軸のある部品(主人公モデルなど)はそのまま使う
     const ud = mesh.userData || {};
@@ -2502,7 +3334,7 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   g.shell.scale.setScalar(1 + pulse * 0.12);
   g.shell.material.opacity = 0.12 + pulse * 0.12;
   // 光の粒が外から中心へ集まる
-  if (now - g.lastSpawn > 90 && g.particles.length < 26) {
+  if (now - g.lastSpawn > 90 && g.particles.length <= 24) { // 2個足しても上限26を超えない
     g.lastSpawn = now;
     for (let i = 0; i < 2; i++) {
       const p = new THREE.Mesh(
@@ -2588,8 +3420,130 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
   }
 }
 
-function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3DLike | null): void {
-  if (!mesh || !mesh.userData) return;
+// 2026/12/15 変更(かばう反撃の見せ場): 反撃は460msの短い重ね演出で、
+// 受け止めた重さも反撃の瞬間も読み取りにくかった。反撃専用の演出時間を
+// 1250msに延ばし、構え→受け止め→ため→反撃→余韻の5拍で見せる。
+// かばう中(coverTurns>0)に反撃する場合は heavy として、後ろへ下がる量・
+// 潰れ・踏み込み・粒を増やし、全体攻撃を全部受け止めた重さが伝わる形にする。
+// 数値・威力・確率・発生条件・ダメージ計算・カメラは変えない。
+// ダメージの適用時点も従来どおり(反撃判定の直後)で、演出だけを長くする。
+const COVER_COUNTER_MOTION = {
+  durationMs: 1250,          // 反撃専用の演出時間(旧460ms)
+  strikeT: 0.62,             // 反撃が当たって見える瞬間(775ms)
+  braceEndT: 0.24,           // 受け止め終わり(300ms)
+  chargeEndT: 0.44,          // ため終わり・踏み込み開始(550ms)
+  followEndT: 0.78,          // 振り抜きの保持終わり(975ms)
+  backStep: 0.16,            // 受け止めて後ろへ下がる量
+  heavyBackStep: 0.23,       // かばう中の受け止めはさらに下がる
+  lunge: 0.52,               // 反撃の踏み込み量
+  heavyLunge: 0.63,
+  braceSquash: 0.11,         // 受け止めの潰れ(縦)
+  heavyBraceSquash: 0.16,
+  chargeSquash: 0.07,        // ための沈み込み(縦)
+  strikeStretch: 0.10,       // 反撃の瞬間の伸び(縦)
+  lift: 0.07,                // 踏み込みで少し浮く量
+  leanBrace: 0.10,           // 受け止めでのけぞる傾き(rad)
+  leanStrike: 0.14,          // 反撃で前へ倒れ込む傾き(rad)
+  weaponWindup: -1.05,       // 武器・腕を引く量
+  weaponStrike: 0.85,        // 武器・腕を振り抜く量
+  armRatio: 0.8,             // 腕系パーツは武器の何倍振るか
+  tremble: 0.012,            // ため中の小刻みな震え
+  fxDurationMs: 520,         // 反撃の瞬間の弧・輪・粒の寿命(旧300ms)
+  braceFxDurationMs: 420,    // 受け止めの足元輪の寿命
+  sparkCount: 10,            // 反撃の粒(上限16)
+  heavySparkCount: 16,
+  braceColor: 0x4da3ff,      // かばうの盾と同じ青
+  counterColor: 0xffc94d,    // 反撃の構えと同じ金
+};
+window.COVER_COUNTER_MOTION = COVER_COUNTER_MOTION;
+
+type CoverCounterPose = {
+  phase: 'brace' | 'charge' | 'strike' | 'follow' | 'return';
+  offset: number;   // 相手方向への移動量(負=後ろへ下がる)
+  lift: number;
+  sy: number;       // 縦の倍率(1が基準)
+  sxz: number;      // 横の倍率(1が基準)
+  lean: number;     // 相手方向への傾き(負=のけぞる)
+  swing: number;    // 武器の振り(負=引く、正=振り抜く)
+  tremble: number;  // ため中の震えの強さ(0〜1)
+};
+
+// 反撃の姿勢を時刻t(0〜1)から決める純粋関数。両端(t=0/1)は基準姿勢に戻る。
+function coverCounterPose(t: number, heavy: boolean): CoverCounterPose {
+  const c = COVER_COUNTER_MOTION;
+  const tt = Math.max(0, Math.min(1, t));
+  const back = heavy ? c.heavyBackStep : c.backStep;
+  const lunge = heavy ? c.heavyLunge : c.lunge;
+  const squash = heavy ? c.heavyBraceSquash : c.braceSquash;
+  const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+  const easeIn = (x: number) => x * x * x;
+  const easeInOut = (x: number) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  if (tt < c.braceEndT) {
+    // 受け止め: 後ろへ下がりながら潰れ、武器を引き始める
+    const p = easeOut(tt / c.braceEndT);
+    return {
+      phase: 'brace', offset: -back * p, lift: 0,
+      sy: 1 - squash * p, sxz: 1 + squash * 0.7 * p,
+      lean: -c.leanBrace * p, swing: c.weaponWindup * 0.65 * p, tremble: 0,
+    };
+  }
+  if (tt < c.chargeEndT) {
+    // ため: 下がった位置で沈み込み、武器をいっぱいに引いて震える
+    const p = easeInOut((tt - c.braceEndT) / (c.chargeEndT - c.braceEndT));
+    const sink = squash + c.chargeSquash * p;
+    return {
+      phase: 'charge', offset: -back * (1 - 0.15 * p), lift: 0,
+      sy: 1 - sink, sxz: 1 + sink * 0.7,
+      lean: -c.leanBrace * (1 - 0.4 * p),
+      swing: c.weaponWindup * (0.65 + 0.35 * p), tremble: p,
+    };
+  }
+  if (tt < c.strikeT) {
+    // 反撃: ためた位置から一気に踏み込み、伸びながら振り抜く
+    const p = easeIn((tt - c.chargeEndT) / (c.strikeT - c.chargeEndT));
+    const sink = squash + c.chargeSquash;
+    return {
+      phase: 'strike',
+      offset: -back * 0.85 + (lunge + back * 0.85) * p,
+      lift: c.lift * Math.sin(p * Math.PI),
+      sy: 1 - sink * (1 - p) + c.strikeStretch * p,
+      sxz: 1 + sink * 0.7 * (1 - p) - c.strikeStretch * 0.5 * p,
+      lean: -c.leanBrace * 0.6 * (1 - p) + c.leanStrike * p,
+      swing: c.weaponWindup + (c.weaponStrike - c.weaponWindup) * p,
+      tremble: 1 - p,
+    };
+  }
+  if (tt < c.followEndT) {
+    // 余韻の前半: 振り抜いた姿勢を少し保持してから緩める
+    const p = (tt - c.strikeT) / (c.followEndT - c.strikeT);
+    const hold = 1 - 0.35 * easeInOut(p);
+    return {
+      phase: 'follow', offset: lunge * (1 - 0.18 * p), lift: 0,
+      sy: 1 + c.strikeStretch * hold, sxz: 1 - c.strikeStretch * 0.5 * hold,
+      lean: c.leanStrike * hold, swing: c.weaponStrike * hold, tremble: 0,
+    };
+  }
+  // 余韻の後半: 定位置と基準姿勢へ戻る
+  const p = easeInOut((tt - c.followEndT) / (1 - c.followEndT));
+  const hold = 0.65 * (1 - p);
+  return {
+    phase: 'return', offset: lunge * 0.82 * (1 - p), lift: 0,
+    sy: 1 + c.strikeStretch * hold, sxz: 1 - c.strikeStretch * 0.5 * hold,
+    lean: c.leanStrike * hold, swing: c.weaponStrike * hold, tremble: 0,
+  };
+}
+window.coverCounterPose = coverCounterPose;
+
+// 反撃の演出が終わる時刻(仮想時計)。通常戦闘では行動の区切りで
+// ここまで待ってから次の行動へ進むため、反撃が次の行動に潰されない。
+let counterMotionUntil = 0;
+function counterMotionRemainingMs(): number {
+  return Math.max(0, counterMotionUntil - battleNow());
+}
+window.counterMotionRemainingMs = counterMotionRemainingMs;
+
+function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3DLike | null, opts?: { heavy?: boolean }): number {
+  if (!mesh || !mesh.userData) return 0;
   let dx = 0;
   let dz = (window.enemyBattleModels || []).includes(mesh) ? 1 : -1;
   if (targetMesh && targetMesh.position) {
@@ -2598,42 +3552,132 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
     const len = Math.hypot(vx, vz);
     if (len > 0.05) { dx = vx / len; dz = vz / len; }
   }
-  mesh.userData.counterAnim = { start: battleNow(), duration: 460, dirX: dx, dirZ: dz, fired: false };
+  // かばう中に受け止めて反撃する場合は重い受け止めとして見せる。
+  // 呼び出し側が明示した場合も優先する(協力・対戦の再生など)。
+  const entity = chargeGlowEntityFor(mesh);
+  const heavy = !!(opts && opts.heavy) || !!(entity && (entity.coverTurns || 0) > 0);
+  const duration = COVER_COUNTER_MOTION.durationMs;
+  mesh.userData.counterAnim = {
+    start: battleNow(), duration, dirX: dx, dirZ: dz, fired: false, heavy,
+    // 腕の基準は開始時点の姿勢から取る(桜餅・タケオなど基準が0でない形でも崩れない)
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+  };
+  counterMotionUntil = Math.max(counterMotionUntil, battleNow() + duration);
   flashStanceShield(mesh);
+  spawnCounterBraceFX(mesh, heavy);
+  return duration;
 }
 window.playCounterMotion = playCounterMotion;
 
-function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: number): void {
+// 反撃のダメージ数字は、反撃が当たって見える瞬間(strikeT)に出す。
+// HP・ログの反映時点は従来どおりで、数字の表示だけを合わせる。
+// とどめの数字は消えないよう即時表示する(保持表示の約束を守る)。
+function showCounterDamagePopup(dmg: number, side: 'ally' | 'enemy', mesh: BattleObject3DLike | null, killing: boolean): void {
+  if (typeof window === 'undefined' || typeof window.showDamagePopup !== 'function') return;
+  const show = () => window.showDamagePopup(dmg, false, false, side, false, mesh, false, '', '', killing);
+  if (killing || typeof window.setBattleTimeout !== 'function') { show(); return; }
+  const strikeMs = COVER_COUNTER_MOTION.durationMs * COVER_COUNTER_MOTION.strikeT;
+  // wait() と同じ換算(仮想時計→実時間)で当たる瞬間に合わせる
+  window.setBattleTimeout(show, (strikeMs * (1.15 / 0.75)) / (window.battleTimeScale || 1.0));
+}
+window.showCounterDamagePopup = showCounterDamagePopup;
+
+// 受け止めの合図: 足元から広がる輪。かばう中は盾と同じ青、それ以外は金。
+function spawnCounterBraceFX(mesh: BattleObject3DLike, heavy: boolean): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
-  if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh)) return; // 武器なしボスの反撃は体の動きだけで見せる
+  const c = COVER_COUNTER_MOTION;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  group.position.set(mesh.position.x + dirX * 0.75, mesh.position.y + 0.7, mesh.position.z + dirZ * 0.75);
-  const arc = new THREE.Mesh(
-    new THREE.RingGeometry(0.3, 0.52, 20, 1, -0.4, 2.2),
-    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+  group.position.set(mesh.position.x, mesh.position.y + 0.04, mesh.position.z);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color: heavy ? c.braceColor : c.counterColor, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
   );
-  arc.rotation.y = Math.atan2(dirX, dirZ);
-  group.add(arc);
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.9, depthWrite: false }),
-  );
-  group.add(flash);
+  ring.rotation.x = -Math.PI / 2;
+  group.add(ring);
   bScene.add(group);
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.counterSlash === 'function') window.SFX.counterSlash();
   const start = battleNow();
-  (function animateCounterFx() {
-    const t = (battleNow() - start) / 300;
+  (function animateBraceFx() {
+    const t = (battleNow() - start) / c.braceFxDurationMs;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
       return;
     }
-    arc.scale.setScalar(1 + t * 0.9);
-    arc.material.opacity = 0.9 * (1 - t);
-    arc.rotation.z = -t * 1.6;
+    ring.scale.setScalar(1 + t * (heavy ? 1.5 : 1.1));
+    ring.material.opacity = 0.8 * (1 - t);
+    requestAnimationFrame(animateBraceFx);
+  })();
+}
+window.spawnCounterBraceFX = spawnCounterBraceFX;
+
+function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: number, heavy?: boolean): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const c = COVER_COUNTER_MOTION;
+  // 武器なしボス(龍・石ゴーレム)は斬撃の弧と音を出さず、体の動きと輪・粒で見せる
+  const noWeapon = typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh);
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.set(mesh.position.x + dirX * 0.75, mesh.position.y + 0.7, mesh.position.z + dirZ * 0.75);
+  const arc: BattleObject3DLike | null = noWeapon ? null : new THREE.Mesh(
+    new THREE.RingGeometry(0.3, heavy ? 0.62 : 0.52, 20, 1, -0.4, 2.2),
+    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  if (arc) {
+    arc.rotation.y = Math.atan2(dirX, dirZ);
+    group.add(arc);
+  }
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(heavy ? 0.26 : 0.2, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  group.add(flash);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.4, 0.54, 28),
+    new THREE.MeshBasicMaterial({ color: heavy ? c.braceColor : c.counterColor, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(-dirX * 0.75, -0.66, -dirZ * 0.75);
+  group.add(ring);
+  const sparks: BattleObject3DLike[] = [];
+  const sparkCount = heavy ? c.heavySparkCount : c.sparkCount;
+  for (let i = 0; i < sparkCount; i++) {
+    const sp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: 0.95, depthWrite: false }),
+    );
+    const a = (i / sparkCount) * Math.PI * 2;
+    sp.userData.vx = Math.cos(a) * 1.4 + dirX * 1.2;
+    sp.userData.vz = Math.sin(a) * 1.4 + dirZ * 1.2;
+    sp.userData.vy = 1.0 + (i % 4) * 0.35;
+    group.add(sp);
+    sparks.push(sp);
+  }
+  bScene.add(group);
+  if (!noWeapon && typeof window.SFX !== 'undefined' && typeof window.SFX.counterSlash === 'function') window.SFX.counterSlash();
+  const start = battleNow();
+  (function animateCounterFx() {
+    const t = (battleNow() - start) / c.fxDurationMs;
+    if (t >= 1 || !bScene.children.includes(group)) {
+      try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
+      return;
+    }
+    if (arc) {
+      arc.scale.setScalar(1 + t * 0.9);
+      arc.material.opacity = 0.9 * (1 - t);
+      arc.rotation.z = -t * 1.6;
+    }
     flash.scale.setScalar(1 + t * 1.4);
     flash.material.opacity = 0.9 * (1 - t);
+    ring.scale.setScalar(1 + t * 2.2);
+    ring.material.opacity = 0.75 * (1 - t);
+    for (const sp of sparks) {
+      sp.position.x += sp.userData.vx * 0.016;
+      sp.position.z += sp.userData.vz * 0.016;
+      sp.position.y += sp.userData.vy * 0.016;
+      sp.userData.vy -= 0.045;
+      sp.material.opacity = 0.95 * (1 - t);
+    }
     requestAnimationFrame(animateCounterFx);
   })();
 }
@@ -2643,27 +3687,31 @@ function updateCounterMotionForMesh(mesh: BattleObject3DLike): void {
   if (!a) return;
   const t = Math.min(1, (battleNow() - a.start) / a.duration);
   if (t >= 1) { delete mesh.userData.counterAnim; return; }
-  const brace = t < 0.22 ? t / 0.22 : 0;
-  const lunge = t < 0.22 ? 0 : t < 0.5 ? 1 - Math.pow(1 - (t - 0.22) / 0.28, 3) : 1 - (t - 0.5) / 0.5;
-  const swing = t < 0.22 ? -brace * 0.7 : t < 0.5 ? -0.7 + ((t - 0.22) / 0.28) * 1.45 : 0.75 * (1 - (t - 0.5) / 0.5);
-  mesh.position.x += a.dirX * (lunge * 0.38 - brace * 0.08);
-  mesh.position.z += a.dirZ * (lunge * 0.38 - brace * 0.08);
-  mesh.scale.set(mesh.scale.x * (1 + brace * 0.05), mesh.scale.y * (1 - brace * 0.04 + lunge * 0.03), mesh.scale.z * (1 + brace * 0.05));
+  const pose = coverCounterPose(t, !!a.heavy);
+  const tremble = pose.tremble > 0 ? Math.sin(t * Math.PI * 60) * COVER_COUNTER_MOTION.tremble * pose.tremble : 0;
+  mesh.position.x += a.dirX * pose.offset - a.dirZ * tremble;
+  mesh.position.z += a.dirZ * pose.offset + a.dirX * tremble;
+  mesh.position.y += pose.lift;
+  mesh.scale.set(mesh.scale.x * pose.sxz, mesh.scale.y * pose.sy, mesh.scale.z * pose.sxz);
+  // 相手方向への傾き。味方は-dirZ、敵は+dirZが前になるよう符号を合わせる
+  mesh.rotation.x += pose.lean * (a.dirZ < 0 ? -1 : 1);
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {
     for (const p of parts) {
       if (!p.node) continue;
-      if (p.role === 'weapon') p.node.rotation.x = p.baseX + swing;
-      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + swing * 0.8;
+      if (p.role === 'weapon') p.node.rotation.x = p.baseX + pose.swing;
+      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + pose.swing * COVER_COUNTER_MOTION.armRatio;
+      else if (p.role === 'head') p.node.rotation.x = p.baseX - pose.lean * 0.5;
+      else if (p.role === 'top' || p.role === 'back') p.node.rotation.x = p.baseX - pose.swing * 0.18;
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = swing * 0.8;
-    mesh.userData.armR.rotation.x = swing * 0.8;
+    mesh.userData.armL.rotation.x = (a.armLBaseX || 0) + pose.swing * COVER_COUNTER_MOTION.armRatio;
+    mesh.userData.armR.rotation.x = (a.armRBaseX || 0) + pose.swing * COVER_COUNTER_MOTION.armRatio;
   }
-  if (!a.fired && t >= 0.5) {
+  if (!a.fired && t >= COVER_COUNTER_MOTION.strikeT) {
     a.fired = true;
-    spawnCounterSlashFX(mesh, a.dirX, a.dirZ);
+    spawnCounterSlashFX(mesh, a.dirX, a.dirZ, !!a.heavy);
   }
 }
 
@@ -2940,8 +3988,10 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
     const move = Math.min(0.65, len * 0.6);
     if (len > 0.05) { toX = mesh.position.x + (dx / len) * move; toZ = mesh.position.z + (dz / len) * move; }
   }
+  // 2026/12/14 夜間点検: 固定1150msでは敵通常攻撃の着弾(約1468ms)前に戻り切っていた。
+  // 着弾まで保持し、その後戻る長さにする(攻撃時間・数値は不変)。
   mesh.userData.coverAnim = {
-    start: battleNow(), duration: 1150,
+    start: battleNow(), duration: 1750,
     fromX: mesh.position.x, fromZ: mesh.position.z, toX, toZ,
   };
 }
@@ -2952,11 +4002,13 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
   if (!a) return;
   const t = Math.min(1, (battleNow() - a.start) / a.duration);
   if (t >= 1) { delete mesh.userData.coverAnim; return; }
-  const step = t < 0.23 ? 1 - Math.pow(1 - t / 0.23, 3) : t < 0.78 ? 1 : 1 - (t - 0.78) / 0.22;
+  const step = t < 0.15 ? 1 - Math.pow(1 - t / 0.15, 3) : t < 0.86 ? 1 : 1 - (t - 0.86) / 0.14;
   mesh.position.x += (a.toX - a.fromX) * step;
   mesh.position.z += (a.toZ - a.fromZ) * step;
-  mesh.position.y += Math.sin(Math.min(1, t / 0.23) * Math.PI) * 0.05 * (t < 0.23 ? 1 : 0);
+  mesh.position.y += Math.sin(Math.min(1, t / 0.15) * Math.PI) * 0.05 * (t < 0.15 ? 1 : 0);
   const brace = Math.min(1, step * 1.4);
+  // 反撃中は腕・武器を反撃モーションに任せる(飛び出しの構えで上書きしない)
+  if (mesh.userData.counterAnim) return;
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {
     for (const p of parts) {
@@ -3004,8 +4056,12 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
         // 大物一本釣り: 竿そのものを構え→投げる→引く→釣り上げるで振る。
         // 引く拍子では竿先がしなるよう横へも少し倒す。
         const fp = fishingMotionPose(t);
+        // 2026/12/14 実機指摘「タケオの技が少し変」: 竿が背中の後ろで斜めに
+        // 固定され、手が竿に触れていなかった。技の間だけ竿の握りを体の前へ
+        // 出し、斜めの倒れも弱めて、両手で持つ形に寄せる(終われば戻る)。
+        n.position.set(-0.16, 1.04, 0.44);
         n.rotation.x = p.baseX + fp.rodPitch;
-        n.rotation.z = p.baseZ + fp.rodBend * 0.38 * spinDir + Math.sin(t * Math.PI * 10) * 0.03 * fp.rodBend;
+        n.rotation.z = p.baseZ * 0.35 + fp.rodBend * 0.38 * spinDir + Math.sin(t * Math.PI * 10) * 0.03 * fp.rodBend;
       } else if (weaponKind === 'fishingRod') {
         // タケオの通常攻撃など: 竿は剣のように振らず、控えめに追従させる
         n.rotation.x = p.baseX + swing * 0.55 * amp;
@@ -3063,6 +4119,7 @@ function resetMotionParts(mesh: BattleObject3DLike): void {
   for (const p of parts) {
     if (!p.node) continue;
     p.node.rotation.set(p.baseX, p.baseY, p.baseZ);
+    if (typeof p.basePosX === 'number') p.node.position.x = p.basePosX;
     p.node.position.y = p.basePosY;
     p.node.position.z = p.basePosZ;
   }
@@ -4094,7 +5151,7 @@ function getForkGlowTexture(): any {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  if (ctx) {
+  if (ctx && typeof ctx.createRadialGradient === 'function') {
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, 'rgba(255,255,255,1)');
     g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
@@ -4851,7 +5908,7 @@ function getBattleDustTexture(): any {
   const canvas = document.createElement('canvas');
   canvas.width = 64; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,0.9)');
   grad.addColorStop(0.5, 'rgba(255,255,255,0.4)');
@@ -5277,6 +6334,27 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
     mesh.userData.armL.rotation.z = armBase.lz + spreadSignL * pose.spread;
     mesh.userData.armR.rotation.z = armBase.rz + spreadSignR * pose.spread;
   }
+  // 2026/12/13 作り直し: 桜餅の勝利は、跳ぶたびにぷるんと潰れ、
+  // 塩漬けの花・巾着が遅れて揺れ、喜びの表情で花びらを散らす。
+  // 腕は基準の垂れ角度から上げる(汎用の固定角度で上書きしない)。
+  if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, victoryProfile)) {
+    if (t >= VICTORY_POSE_MS) {
+      resetSakuramochiParts(mesh);
+    } else if (t > 0) {
+      const sakuraPose = sakuramochiMotionPose('victory', t / VICTORY_POSE_MS);
+      const bs = typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1;
+      mesh.scale.set(
+        bs * (1 + sakuraPose.spreadXZ),
+        bs * (1 + sakuraPose.squashY),
+        bs * (1 + sakuraPose.spreadXZ));
+      applySakuramochiPartPose(mesh, sakuraPose, pose.arm);
+      const vv: any = v;
+      if (!vv.sakuramochiFxFired && t >= 530) {
+        vv.sakuramochiFxFired = true;
+        try { spawnSakuramochiPetalFX(mesh, mesh); } catch (e) { /* 演出失敗でも勝利は続ける */ }
+      }
+    }
+  }
 }
 window.computeVictoryPose = computeVictoryPose;
 window.applyVictoryPose = applyVictoryPose;
@@ -5677,6 +6755,20 @@ function updateAttackMotions() {
     const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
     const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
 
+    // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
+    // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。
+    if (mesh.userData.defeatAnim || mesh.userData.fainted) {
+      if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
+      if (mesh.userData.stanceGlow) setStanceGlow(mesh, null);
+      if (mesh.userData.coverAnim) delete mesh.userData.coverAnim;
+      if (mesh.userData.isSakuramochi && !mesh.userData.sakuramochiDownResetDone) {
+        mesh.userData.sakuramochiDownResetDone = true;
+        resetSakuramochiParts(mesh);
+        if (typeof mesh.userData.setExpression === 'function') mesh.userData.setExpression('sad');
+      }
+    } else if (mesh.userData.sakuramochiDownResetDone) {
+      mesh.userData.sakuramochiDownResetDone = false;
+    }
     // 2026/09/03 追加: 撃破の消滅演出(縮小+フェード)。終わったらonCompleteで片付ける。
     if (mesh.userData.defeatAnim) {
       const da = mesh.userData.defeatAnim;
@@ -5888,8 +6980,11 @@ function updateAttackMotions() {
               mesh.userData.armL.rotation.x -= Math.sin(t * Math.PI) * 0.12;
               mesh.userData.armR.rotation.x -= Math.sin(t * Math.PI) * 0.12;
             } else if (el === 'nature') {
-              mesh.userData.armL.rotation.z += Math.sin(t * Math.PI) * 0.06;
-              mesh.userData.armR.rotation.z -= Math.sin(t * Math.PI) * 0.06;
+              // 腕zは毎フレーム加算すると蓄積するため、差分だけ控えて後段で重ねる
+              const natureArmZ = Math.sin(t * Math.PI) * 0.06;
+              a._armFlavorDelta = { ...(a._armFlavorDelta || {}),
+                lz: ((a._armFlavorDelta && a._armFlavorDelta.lz) || 0) + natureArmZ,
+                rz: ((a._armFlavorDelta && a._armFlavorDelta.rz) || 0) - natureArmZ };
             }
           }
 
@@ -5954,7 +7049,10 @@ function updateAttackMotions() {
       // (2026/07/27 修正: 今まで属性つきの技にしか出ていなかったが、
       //  無属性の通常攻撃も「技を出してる感」が薄かったので、控えめな白い衝撃波を追加した)
       try {
-        if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
+        if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, a.characterProfile)) {
+          // 桜餅は汎用の属性粒ではなく、当たる瞬間に花びらと蒸気を出す
+          a.elementFxTriggered = true;
+        } else if (a.meta && a.meta.element && !a.elementFxTriggered && t > 0.32) {
           a.elementFxTriggered = true;
           spawnElementEffect(mesh, a.meta.element, { skill: true, offsetY: 0.25, fxProfile: a.characterProfile || null, sourceMesh: mesh });
         } else if ((!a.meta || !a.meta.element) && !a.elementFxTriggered && t > 0.32) {
@@ -6356,9 +7454,21 @@ function updateAttackMotions() {
         mesh.rotation.x = fp.lean;
         mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI)) + fp.rodBend * 0.10;
         // 両腕で竿を持つ・両足で踏ん張る・頭は針を追う
+        // 腕は中心が回転軸のため、そのまま回すと肩側が逆へ振れて変に見える。
+        // 肩を軸に回るよう腕の中心位置も一緒に動かす(2026/12/14 実機指摘)。
         if (mesh.userData.armL && mesh.userData.armR) {
-          mesh.userData.armL.rotation.x = fp.armPitch;
-          mesh.userData.armR.rotation.x = fp.armPitch * 0.92;
+          const armBase = mesh.userData._fishingArmBase || (mesh.userData._fishingArmBase = {
+            lx: mesh.userData.armL.position.x, rx: mesh.userData.armR.position.x,
+            y: mesh.userData.armL.position.y, z: mesh.userData.armL.position.z,
+          });
+          const shoulderY = armBase.y + 0.29;
+          const placeArm = (arm: any, baseX: number, pitch: number) => {
+            arm.rotation.x = pitch;
+            arm.position.set(baseX, shoulderY - Math.cos(pitch) * 0.29,
+              armBase.z - Math.sin(pitch) * 0.29);
+          };
+          placeArm(mesh.userData.armL, armBase.lx, fp.armPitch);
+          placeArm(mesh.userData.armR, armBase.rx, fp.armPitch * 0.92);
           mesh.userData.armL.rotation.z = 0.28 + fp.rodBend * 0.12;
           mesh.userData.armR.rotation.z = -0.28 - fp.rodBend * 0.12;
         }
@@ -6374,6 +7484,14 @@ function updateAttackMotions() {
           mesh.rotation.x = 0;
           mesh.rotation.y = (mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI));
           if (mesh.userData.headGroup) mesh.userData.headGroup.rotation.x = 0;
+          if (mesh.userData._fishingArmBase && mesh.userData.armL && mesh.userData.armR) {
+            const b = mesh.userData._fishingArmBase;
+            mesh.userData.armL.position.set(b.lx, b.y, b.z);
+            mesh.userData.armR.position.set(b.rx, b.y, b.z);
+            mesh.userData.armL.rotation.set(0, 0, 0.2);
+            mesh.userData.armR.rotation.set(0, 0, -0.2);
+            delete mesh.userData._fishingArmBase;
+          }
           delete mesh.userData.atkAnim;
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }
@@ -6804,27 +7922,31 @@ function updateAttackMotions() {
           a._flavorLastY = mesh.rotation.y;
         }
         // 腕の使い方もキャラごとに変える(腕があるモデルだけ。手足を新しく作ることはしない)
+        // 差分だけ控え、applyMotionParts の後で重ねる(上書きで消えたり、zが蓄積したりしないため)
         if (a.type !== 'fishing' && mesh.userData.armL && mesh.userData.armR && cp.armStyle && cp.armStyle !== 'none') {
           const armWave = Math.sin(t * Math.PI * freq) * 0.35 * amp * env;
+          const d = a._armFlavorDelta || (a._armFlavorDelta = {});
           if (cp.armStyle === 'alternate') {
-            mesh.userData.armL.rotation.x += armWave;
-            mesh.userData.armR.rotation.x -= armWave;
+            d.lx = (d.lx || 0) + armWave;
+            d.rx = (d.rx || 0) - armWave;
           } else if (cp.armStyle === 'right') {
-            mesh.userData.armR.rotation.x += armWave * 1.4;
-            mesh.userData.armL.rotation.x *= 0.55;
+            d.rx = (d.rx || 0) + armWave * 1.4;
+            d.lx = (d.lx || 0) + mesh.userData.armL.rotation.x * -0.45;
           } else if (cp.armStyle === 'left') {
-            mesh.userData.armL.rotation.x += armWave * 1.4;
-            mesh.userData.armR.rotation.x *= 0.55;
+            d.lx = (d.lx || 0) + armWave * 1.4;
+            d.rx = (d.rx || 0) + mesh.userData.armR.rotation.x * -0.45;
           } else if (cp.armStyle === 'spread') {
-            mesh.userData.armL.rotation.z += env * 0.30 * amp;
-            mesh.userData.armR.rotation.z -= env * 0.30 * amp;
+            const signL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(mesh.userData.armL) : -1;
+            const signR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(mesh.userData.armR) : 1;
+            d.lz = (d.lz || 0) + signL * env * 0.30 * amp;
+            d.rz = (d.rz || 0) + signR * env * 0.30 * amp;
           } else if (cp.armStyle === 'pump') {
             const pump = Math.abs(Math.sin(t * Math.PI * 3)) * 0.5 * amp * env;
-            mesh.userData.armL.rotation.x -= pump;
-            mesh.userData.armR.rotation.x -= pump;
+            d.lx = (d.lx || 0) - pump;
+            d.rx = (d.rx || 0) - pump;
           } else {
-            mesh.userData.armL.rotation.x += armWave * 0.6;
-            mesh.userData.armR.rotation.x += armWave * 0.6;
+            d.lx = (d.lx || 0) + armWave * 0.6;
+            d.rx = (d.rx || 0) + armWave * 0.6;
           }
         }
       }
@@ -6920,6 +8042,17 @@ function updateAttackMotions() {
           applyMotionParts(mesh, t, partStrikeT, a.type, cp);
         }
       }
+      // 腕味付けの差分を最後に重ねる。zは前フレーム分を引いてから足し、蓄積させない
+      if (a._armFlavorDelta && mesh.userData.armL && mesh.userData.armR) {
+        const d = a._armFlavorDelta;
+        mesh.userData.armL.rotation.x += d.lx || 0;
+        mesh.userData.armR.rotation.x += d.rx || 0;
+        mesh.userData.armL.rotation.z += (d.lz || 0) - (a._armZAppliedL || 0);
+        mesh.userData.armR.rotation.z += (d.rz || 0) - (a._armZAppliedR || 0);
+        a._armZAppliedL = d.lz || 0;
+        a._armZAppliedR = d.rz || 0;
+        a._armFlavorDelta = null;
+      }
 
       // 2026/12/09 追加(迫力): 当たる瞬間の前後で「溜め→打撃」のメリハリを強める。
       // 当たる直前に少し引いて縮み、当たる瞬間に前へ伸びて潰れる(オーバーシュート)。
@@ -6976,6 +8109,45 @@ function updateAttackMotions() {
           if (mesh.userData.armL && mesh.userData.armR) {
             mesh.userData.armL.rotation.x -= gather * 0.55;
             mesh.userData.armR.rotation.x -= gather * 0.55;
+          }
+        }
+      }
+
+      // 2026/12/13 作り直し: 桜餅の通常攻撃・攻撃技は、汎用 wobble の
+      // 震えと浮遊ではなく「潰れて溜める→伸びて押し出す→ぷるんと収まる」
+      // 専用ポーズを重ねる。長さと当たる瞬間は元のモーションのまま。
+      if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, a.characterProfile) && !a.bossUltimate && !a.lordSmash) {
+        // 総攻撃は全員 normal(味方0.55)としてダメージが入るため、
+        // 桜餅ポーズも normal の比率に合わせる(既定0.625だと86ms遅れる)
+        const sakuraStrikeT = a.type === 'bolt' ? 0.46
+          : a.type === 'doubleSlap' ? 0.645
+          : (typeof a.travelStrike === 'number' ? a.travelStrike
+            : a.type === 'normal' ? (a.isEnemy ? ATTACK_MOTION_STRIKE_RATIOS.normal_enemy : ATTACK_MOTION_STRIKE_RATIOS.normal_ally)
+            : ((ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] ?? SAKURAMOCHI_MOTION.attack.strike));
+        if (t >= 1) {
+          resetSakuramochiParts(mesh);
+        } else if (t > 0) {
+          const pose = sakuramochiMotionPose('attack', t, sakuraStrikeT);
+          mesh.scale.set(
+            mesh.scale.x * (1 + pose.spreadXZ),
+            mesh.scale.y * (1 + pose.squashY),
+            mesh.scale.z * (1 + pose.spreadXZ));
+          mesh.position.y += pose.hop - pose.sink;
+          mesh.rotation.x += pose.lean * (a.isEnemy ? -1 : 1);
+          mesh.rotation.z += pose.tilt;
+          applySakuramochiPartPose(mesh, pose);
+          // 花びらFXはポーズの山ではなく実際の着弾時刻に出す。
+          // boltは発射0.46・着弾0.74、doubleSlapは1発目0.415・2発目0.645に分け、
+          // 粒子総数は通常と同じ14個に収める。
+          const fxTimes = a.type === 'doubleSlap' ? [0.415, 0.645]
+            : a.type === 'bolt' ? [BOLT_MOTION.strike] : [sakuraStrikeT];
+          a.sakuramochiFxCount = a.sakuramochiFxCount || 0;
+          while (a.sakuramochiFxCount < fxTimes.length && t >= fxTimes[a.sakuramochiFxCount]) {
+            a.sakuramochiFxCount++;
+            try {
+              spawnSakuramochiPetalFX(mesh, (a.meta && a.meta.targetMesh) || null,
+                fxTimes.length > 1 ? 0.5 : 1);
+            } catch (e) { /* 演出失敗でも攻撃は止めない */ }
           }
         }
       }
@@ -7089,6 +8261,21 @@ function updateAttackMotions() {
         }
       }
 
+      // 2026/12/13 作り直し: 桜餅の被弾は跳ねず、ぷるんと潰れて
+      // 腕を顔の前へすぼめる。汎用パーツのけぞりのあとに上書きする。
+      if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh)) {
+        if (t >= 1) resetSakuramochiParts(mesh);
+        else {
+          const pose = sakuramochiMotionPose('hit', t);
+          mesh.scale.set(
+            mesh.scale.x * (1 + pose.spreadXZ * 0.6),
+            mesh.scale.y * (1 + pose.squashY * 0.6),
+            mesh.scale.z * (1 + pose.spreadXZ * 0.6));
+          mesh.rotation.z += pose.tilt;
+          applySakuramochiPartPose(mesh, pose);
+        }
+      }
+
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
         mesh.position.set(bx, 0, bz);
@@ -7139,6 +8326,19 @@ function updateAttackMotions() {
           else if (p.role === 'top') p.node.position.y = p.basePosY - defendEnv * 0.02;
         }
       }
+      // 2026/12/13 作り直し: 桜餅の防御は葉スカートを広げて低く構え、
+      // 腕を体の前でそろえる。
+      if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh)) {
+        if (t >= 1) resetSakuramochiParts(mesh);
+        else {
+          const pose = sakuramochiMotionPose('defend', t);
+          mesh.scale.set(
+            mesh.scale.x * (1 + pose.spreadXZ * 0.5),
+            mesh.scale.y * (1 + pose.squashY * 0.5),
+            mesh.scale.z * (1 + pose.spreadXZ * 0.5));
+          applySakuramochiPartPose(mesh, pose);
+        }
+      }
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
         mesh.position.set(bx, 0, bz);
@@ -7148,6 +8348,17 @@ function updateAttackMotions() {
         if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
         delete mesh.userData.defendAnim;
       }
+    } else if (mesh.userData.overlayMotionCount > 0
+      || mesh.userData.sakuramochiBuffMotionActive) {
+      // 支援技等の rAF モーション中は待機で上書きしない。
+      // ただし、かばう盾・ため光等の重ね演出は本体へ追従させる
+      if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
+      if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
+      if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
+      if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
+      if (typeof updateMimicPoseForMesh === 'function') updateMimicPoseForMesh(mesh);
+      if (typeof updateCoverStepForMesh === 'function') updateCoverStepForMesh(mesh);
+      return;
     } else {
       // 待機中のブレス・戦闘構えアニメーション
       // 2026/12/09 変更: 待機の動きもキャラごとに変える(idleStyle)。
@@ -7182,6 +8393,13 @@ function updateAttackMotions() {
             }
           }
         }
+        // ボス待機でも、ため光・構え・反撃等の重ね演出は更新する
+        if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
+        if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
+        if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
+        if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
+        if (typeof updateMimicPoseForMesh === 'function') updateMimicPoseForMesh(mesh);
+        if (typeof updateCoverStepForMesh === 'function') updateCoverStepForMesh(mesh);
         return;
       }
       if (idleProfile) {
@@ -7324,6 +8542,19 @@ function updateAttackMotions() {
             else if (p.role === 'weapon') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.3) * 0.07 * amp; }
             else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.15) * 0.05 * amp; }
           }
+        }
+        // 2026/12/13 作り直し: 桜餅の待機は店と同じ「もちっと弾む」周期。
+        // 汎用 spread の「両腕を前に上げっぱなし」を、垂れた基準姿勢からの
+        // 小さな揺れへ上書きし、塩漬けの花・巾着は遅れて追いかける。
+        if (typeof isSakuramochiMesh === 'function' && isSakuramochiMesh(mesh, idleProfile)) {
+          const pose = sakuramochiIdlePose(breathPhase + idleProfile.idlePhase, amp);
+          mesh.position.y = pose.hop;
+          mesh.scale.set(
+            baseScale * (1 + pose.spreadXZ) * chargeScale,
+            baseScale * (1 + pose.squashY) * chargeScale,
+            baseScale * (1 + pose.spreadXZ) * chargeScale);
+          mesh.rotation.z = pose.tilt;
+          applySakuramochiPartPose(mesh, pose);
         }
       } else if (isAllyIdle) {
         const activeBoost = mesh.userData.isCommandActive ? 1.35 : 1.0;
@@ -7553,8 +8784,10 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     // 2026/12/04 追加: 覚醒したことをモデル側にも残す(見た目だけの印)。
     // のこりび菌王の待機モーションが「覚醒後は炎が強くなる」ために読む。
     mesh.userData.phase2 = true;
-    if (typeof window.applyColorVariantToMesh === 'function') {
-      window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity || 0.5);
+    // colorIntensity:0 は「第1形態と同色」(龍・石ゴーレム)。0 を 0.5 に
+    // 化けさせず、再着色自体をしない(emissive 上書きも避ける)
+    if (typeof window.applyColorVariantToMesh === 'function' && cfg.colorIntensity !== 0) {
+      window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity ?? 0.5);
     }
     // 2026/12/02 追加(第2形態の変身演出): 大きさが一気に変わるのではなく、
     // いったん少し縮んでから跳ねるように大きくなる。詳しくは animateBossPhase2Scale。
@@ -8018,6 +9251,9 @@ window.triggerSupportTargetReaction = triggerSupportTargetReaction;
 window.triggerItemUseMotion = triggerItemUseMotion;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
+window.triggerSakuramochiBuffEffect = triggerSakuramochiBuffEffect;
+window.syncSakuramochiBuffAura = syncSakuramochiBuffAura;
+window.syncSakuramochiAllyDownExpression = syncSakuramochiAllyDownExpression;
 window.triggerEnemyEnterAnimation = triggerEnemyEnterAnimation;
 window.playBossEntranceCinematic = playBossEntranceCinematic;
 

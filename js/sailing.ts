@@ -4958,7 +4958,7 @@ function sailCloudTexture(): any {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  if (ctx) {
+  if (ctx && typeof ctx.createRadialGradient === 'function') {
     const blob = (x: number, y: number, r: number) => {
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, 'rgba(255,255,255,0.95)');
@@ -7536,13 +7536,15 @@ function sailEnsureBoostSpray(): void {
   // 粒は丸いしぶきに見えるよう、円形のスプライトを貼る (四角い粒にしない)
   const cvs = document.createElement('canvas');
   cvs.width = 32; cvs.height = 32;
-  const cctx = cvs.getContext('2d')!;
-  const grad = cctx.createRadialGradient(16, 16, 2, 16, 16, 15);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.6, 'rgba(234,247,255,0.85)');
-  grad.addColorStop(1, 'rgba(234,247,255,0)');
-  cctx.fillStyle = grad;
-  cctx.fillRect(0, 0, 32, 32);
+  const cctx = cvs.getContext('2d');
+  if (cctx && typeof cctx.createRadialGradient === 'function') {
+    const grad = cctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.6, 'rgba(234,247,255,0.85)');
+    grad.addColorStop(1, 'rgba(234,247,255,0)');
+    cctx.fillStyle = grad;
+    cctx.fillRect(0, 0, 32, 32);
+  }
   const tex = new THREE.CanvasTexture(cvs);
   sailBoostSpray = new THREE.Points(geo, new THREE.PointsMaterial({
     color: 0xeaf7ff, size: 0.5, map: tex, transparent: true, opacity: 0, depthWrite: false,

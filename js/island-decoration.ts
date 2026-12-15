@@ -490,13 +490,18 @@ function getDecorationMovableTargets(): Array<{ id: string; label: string; x: nu
 
 // 動かせる飾り・じゆう配置の両方で使う、建物まわりの立ち入り禁止リスト。
 // 半径は建物の見た目に合わせた大きめの値(歩行判定の islandObstacles より広い)。
+// 位置の定数は island-scene.ts 側で定義される。読み込み順が変わっても
+// 初期化前参照で落ちないよう、未定義のときは定義側と同じ座標へ退避する
 const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }> = [
   { x: -6.5, z: -2.6, radius: 1.65 },
   { x: 6.5, z: -2.6, radius: 1.65 },
   { x: 0, z: -6.6, radius: 1.5 },
-  { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
-  { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9 }, // ムキムキマン (2026/12/03 追加)
-  { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
+  { x: (typeof TAKEO_POS !== 'undefined' ? TAKEO_POS : { x: -3.6, z: 7.2 }).x,
+    z: (typeof TAKEO_POS !== 'undefined' ? TAKEO_POS : { x: -3.6, z: 7.2 }).z, radius: 0.9 },
+  { x: (typeof MUKIMUKI_POS !== 'undefined' ? MUKIMUKI_POS : { x: -1.7, z: -8.0 }).x,
+    z: (typeof MUKIMUKI_POS !== 'undefined' ? MUKIMUKI_POS : { x: -1.7, z: -8.0 }).z, radius: 0.9 },
+  { x: (typeof PORT_POS !== 'undefined' ? PORT_POS : { x: -4.8, z: -11.3 }).x,
+    z: (typeof PORT_POS !== 'undefined' ? PORT_POS : { x: -4.8, z: -11.3 }).z, radius: 1.8 },
 ];
 
 /** 港・釣り桟橋の一本道(幅±0.9の歩けるレーン)をふさぐか。じゆう配置と同じ計算 */
@@ -998,8 +1003,8 @@ function buildDecorationSlotMarker(): any {
 }
 
 function isPhaseReached(minPhase: 'B' | 'C' | 'D' | 'E' | 'F', clearedStages: number): boolean {
-  if (minPhase === 'B') return clearedStages >= DECORATION_UNLOCK_MILESTONE_B;
-  if (minPhase === 'C') return clearedStages >= DECORATION_UNLOCK_MILESTONE_C;
+  if (minPhase === 'B') return clearedStages >= (typeof DECORATION_UNLOCK_MILESTONE_B !== 'undefined' ? DECORATION_UNLOCK_MILESTONE_B : 1);
+  if (minPhase === 'C') return clearedStages >= (typeof DECORATION_UNLOCK_MILESTONE_C !== 'undefined' ? DECORATION_UNLOCK_MILESTONE_C : 12);
   // 2026/12/03 追加(島の拡張D): 'D' はステージ進行ではなく拡張Dの購入で解放
   // 2026/12/03 追加(島の拡張E・F): 'E' は拡張E、'F' は拡張Fの購入で解放
   const level = (typeof getIslandExpansionLevel === 'function') ? getIslandExpansionLevel() : 0;
@@ -1047,8 +1052,8 @@ function grantDecorationRewardIfDue(flagName: string, milestone: number): void {
  * (設置済みならプロップ、空きならマーカーを)追加する。何度呼んでも安全(冪等)。
  */
 function syncDecorationSlotsVisibility(): void {
-  grantDecorationRewardIfDue('decorationRewardBGiven', DECORATION_UNLOCK_MILESTONE_B);
-  grantDecorationRewardIfDue('decorationRewardCGiven', DECORATION_UNLOCK_MILESTONE_C);
+  grantDecorationRewardIfDue('decorationRewardBGiven', typeof DECORATION_UNLOCK_MILESTONE_B !== 'undefined' ? DECORATION_UNLOCK_MILESTONE_B : 1);
+  grantDecorationRewardIfDue('decorationRewardCGiven', typeof DECORATION_UNLOCK_MILESTONE_C !== 'undefined' ? DECORATION_UNLOCK_MILESTONE_C : 12);
   const cleared = (typeof getIslandGrowthStageCount === 'function') ? getIslandGrowthStageCount() : -1;
   DECORATION_SLOTS.forEach(slot => {
     if (!isPhaseReached(slot.minPhase, cleared)) return;

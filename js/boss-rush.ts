@@ -469,7 +469,7 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
     saveBossRushRecord();
     showDialogue([
       { name: 'タケオ', voice: 'takeo_174', text: '……やったな。20連戦、制覇だ' },
-      { name: '桜餅', text: 'すごいです！ 歴代のボスみんなに勝つなんて！' },
+      { name: '桜餅', expression: 'joy', text: 'すごいです！ 歴代のボスみんなに勝つなんて！' },
       { name: 'タケオ', voice: 'takeo_175', text: '……ここまで遊んでくれて、ありがとう' },
       { name: '桜餅', text: 'これからも、くうたびをよろしくね！' },
       { name: 'タケオ', voice: 'takeo_176', text: 'ほら、手紙だ。もちものから いつでも読み返せる' },

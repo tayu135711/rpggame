@@ -1224,7 +1224,7 @@ const EQUIP_TIER_PALETTE = {
   2: { main: 0x3f9e52, alt: 0x276b34, trim: 0xeaffd8 }, // 緑
   3: { main: 0x8a3fc0, alt: 0x5c2986, trim: 0xf0dcff }, // 紫
   4: { main: 0xe0662c, alt: 0xa8431a, trim: 0xfff0dc }, // 紅蓮
-  5: { main: 0xe8c23a, alt: 0xb8901e, trim: 0xfffbe0 }, // 黄金(頭・服・足すべて★5)
+  5: { main: 0xe8c23a, alt: 0xb8901e, trim: 0xfffbe0 }, // 黄金(装備中部位の平均が★5)
 };
 
 /**
@@ -1238,9 +1238,29 @@ const EQUIP_TIER_PALETTE = {
 function applyEquipTierTint(model: any, fighter: Fighter) {
   if (shouldHideEquipmentVisuals(model, fighter)) return;
   const tagged = model && model.userData && model.userData.equipTintMaterials;
-  if (!tagged) return;
   const tier = getEquipVisualTier(fighter);
-  if (tier <= 1) return; // 未装備 or レベル1は既定色のままでよい
+  // 黄金オーラは頭・服・足すべて★5のときだけ(平均で★5に見える場合には出さない)
+  const allStar5 = !!fighter && !!fighter.equips
+    && (['頭', '服', '足'] as const).every(part => fighter.equips[part]?.rarity === 5);
+  // ★5オーラは色替えタグの無い仲間モンスターにも出す(タケオ・桜餅は上で除外済み)
+  if (!tagged) {
+    if (allStar5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
+      const box = new THREE.Box3().setFromObject(model);
+      const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
+      const ring = addAuraRing(model, EQUIP_TIER_PALETTE[5].trim, box.min.y + 0.02, radius);
+      if (ring && ring.userData) ring.userData.equipmentAura = true;
+      model.userData.equipTierAuraAdded = true;
+    }
+    return;
+  }
+  if (tier <= 1) {
+    // 同一モデル再利用で格下げ・全外ししたときは元の色へ戻す
+    const orig = model.userData.equipTintOriginalColors;
+    if (orig) (['main', 'alt', 'trim'] as const).forEach((key) => {
+      if (tagged[key] && tagged[key].color && typeof orig[key] === 'number') tagged[key].color.setHex(orig[key]);
+    });
+    return;
+  }
   const palette = EQUIP_TIER_PALETTE[tier as 1 | 2 | 3 | 4 | 5];
   if (!palette) return;
   if (!model.userData.equipTintOriginalColors) {
@@ -1258,7 +1278,7 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
     if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
     if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
   }
-  if (tier >= 5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
+  if (allStar5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
     // モデルごとに体格が違うため、足元の実際の横幅からリング半径を決める。
     const box = new THREE.Box3().setFromObject(model);
     const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
@@ -1378,6 +1398,100 @@ function tuneDiscEyes(model: any, eyes: any[]): void {
   model.updateMatrixWorld(true);
 }
 
+
+/* ==========================================================
+   接地影 (ぼかし楕円)。全キャラ共通部品 (2026/12/13 桜餅の品質改善で追加)
+   ・足元の幅の約1.1〜1.3倍の楕円を、放射グラデーションでぼかす
+   ・setLift(lift, spread) で上下動に連動する: 浮くほど小さく薄くなり、
+     影自体は地面の高さに残る (lift はモデルローカル単位)
+   ・数値は GROUND_SHADOW_DEFAULTS / options で調整する
+========================================================== */
+const GROUND_SHADOW_DEFAULTS = {
+  color: 0x2a1a2e,
+  opacity: 0.42,        // 中程度の濃さ (白背景でも見える)
+  radiusX: 0.72,        // 楕円の横半径 (足元幅の約1.2倍になるよう呼び出し側で指定)
+  radiusZ: 0.5,         // 楕円の奥行き半径
+  y: 0.015,
+  z: 0.02,
+  stretch: 1,           // 光源と反対向きへの伸び (lightDirection 指定時)
+  offset: 0,            // 影の中心を影方向(光源と反対)へずらす量。楕円は対称なので、
+                        // 中心をずらさないと体の陰に隠れた分だけ反対側に出て見える
+  shrinkPerLift: 0.55,  // 浮き1単位あたりの縮小率
+  fadePerLift: 0.75,    // 浮き1単位あたりの薄くなり率
+  minScaleRatio: 0.45,
+  minOpacityRatio: 0.25,
+};
+let groundShadowTextureCache: any = null;
+function getGroundShadowTexture() {
+  if (groundShadowTextureCache) return groundShadowTextureCache;
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx2d = canvas.getContext('2d');
+  // テスト環境や読み込み環境の canvas スタブは createRadialGradient を
+  // 持たないことがある。その場合は影テクスチャなし(単色の円板)で進み、
+  // 読み込み時に落とさない
+  if (!ctx2d || typeof ctx2d.createRadialGradient !== 'function') return null;
+  // 境界が角ばって見えないよう、なめらかな多段グラデーションにする
+  const grad = ctx2d.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.88)');
+  grad.addColorStop(0.58, 'rgba(255,255,255,0.62)');
+  grad.addColorStop(0.76, 'rgba(255,255,255,0.36)');
+  grad.addColorStop(0.9, 'rgba(255,255,255,0.14)');
+  grad.addColorStop(0.97, 'rgba(255,255,255,0.04)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx2d.fillStyle = grad;
+  ctx2d.fillRect(0, 0, size, size);
+  groundShadowTextureCache = new THREE.CanvasTexture(canvas);
+  return groundShadowTextureCache;
+}
+function createGroundShadow(options?: any) {
+  const cfg = { ...GROUND_SHADOW_DEFAULTS, ...(options || {}) };
+  const tex = getGroundShadowTexture();
+  const material = new THREE.MeshBasicMaterial({
+    color: cfg.color, transparent: true, opacity: cfg.opacity, depthWrite: false,
+    // 地面との深度競合でちらつかないよう、わずかに手前へ寄せる
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    ...(tex ? { map: tex } : {}),
+  });
+  // 円板に放射グラデーションを貼る (四角い板だと縁が角ばって見える)
+  const geometry = new THREE.CircleGeometry(1, 64);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'ground-shadow';
+  mesh.rotation.x = -Math.PI / 2;
+  // 影の向きは光源ベクトルから決める: 影は光源と反対側へ伸び、中心もそちらへずれる
+  // (光が左上前方なら影は右後ろ。符号を逆にすると光沢と矛盾する: 第3弾1)
+  let shadowDirX = 0, shadowDirZ = 0;
+  if (Array.isArray(cfg.lightDirection)) {
+    const dirX = -cfg.lightDirection[0];
+    const dirZ = -(cfg.lightDirection[2] || 0);
+    const len = Math.hypot(dirX, dirZ) || 1;
+    shadowDirX = dirX / len;
+    shadowDirZ = dirZ / len;
+    mesh.rotation.z = Math.atan2(-dirZ, dirX);
+  }
+  mesh.position.set((cfg.x || 0) + shadowDirX * (cfg.offset || 0), cfg.y,
+    cfg.z + shadowDirZ * (cfg.offset || 0));
+  mesh.scale.set(cfg.radiusX * (cfg.stretch || 1), cfg.radiusZ, 1);
+  mesh.renderOrder = -2;
+  mesh.userData.isGroundShadow = true;
+  mesh.userData.shadowDirection = [shadowDirX, shadowDirZ];
+  mesh.userData.skipCharacterPolish = true;
+  mesh.userData.groundShadowConfig = cfg;
+  mesh.userData.setLift = (lift: number, spread = 1) => {
+    const t = Math.max(0, Math.min(1.2, lift || 0));
+    const s = Math.max(cfg.minScaleRatio, 1 - t * cfg.shrinkPerLift) * spread;
+    mesh.scale.set(cfg.radiusX * (cfg.stretch || 1) * s, cfg.radiusZ * s, 1);
+    material.opacity = cfg.opacity * Math.max(cfg.minOpacityRatio, 1 - t * cfg.fadePerLift);
+    // 本体が浮いても影は地面に残す
+    mesh.position.y = cfg.y - t;
+  };
+  return mesh;
+}
+if (typeof window !== 'undefined') (window as any).createGroundShadow = createGroundShadow;
+
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
@@ -1395,6 +1509,9 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     // 縁取りを焼き込み済みで、常にカメラの方を向くよう自前で回転を制御しているため、
     // ここで複製した輪郭メッシュ(向きが追従しない)を重ねると二重輪郭・ズレの原因になる。
     if (object.userData?.skipCharacterPolish) return;
+    // 2026/12/14 夜間点検: 桜餅は専用輪郭・ハイライトを持つため共通輪郭を重ねない
+    // (顔パーツに余分な暗い縁が付き、距離補正にも追従しなかった)。
+    if (model.userData?.isSakuramochi) return;
     const type = object.geometry.type || '';
     if (/Circle|Torus|Plane|Ring/i.test(type)) return;
     meshes.push(object);
@@ -1465,15 +1582,13 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   const width = Math.max(0.45, box.max.x - box.min.x);
   const depth = Math.max(0.35, box.max.z - box.min.z);
   if (!model.userData.shadow) {
-    const contactShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.5, 24),
-      new THREE.MeshBasicMaterial({ color: 0x16101a, transparent: true, opacity: 0.19, depthWrite: false })
-    );
+    // 共通のぼかし接地影 (足元幅の約1.15倍。硬い円板より浮いて見えない)
+    const contactShadow = createGroundShadow({
+      color: 0x16101a, opacity: 0.34,
+      radiusX: width * 0.575, radiusZ: Math.max(0.2, depth * 0.42),
+      x: center.x, y: box.min.y + 0.012, z: center.z,
+    });
     contactShadow.name = 'character-contact-shadow';
-    contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.set(center.x, box.min.y + 0.012, center.z);
-    contactShadow.scale.set(width * 1.05, depth * 0.72, 1);
-    contactShadow.renderOrder = -2;
     model.add(contactShadow);
     model.userData.contactShadow = contactShadow;
   }
@@ -1504,6 +1619,8 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   const modelInverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
   model.traverse((object: any) => {
     if (!object?.isMesh || !object.geometry || object.userData?.characterOutline) return;
+    // 桜餅の目には専用ハイライトがあるため、共通の目検出・ハイライト追加をしない
+    if (model.userData?.isSakuramochi) return;
     const type = object.geometry.type || '';
     if (!/Sphere/i.test(type)) return;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
@@ -1579,10 +1696,21 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, elapsedMs);
   // 2026/12/13追加: 裏ボス飴の大龍の骨アニメーション(models-dragon-glb.ts)
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
+  // 戦闘中に読み込みが終わった龍は、戦闘後にフィールド側だけ差し替える
+  if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, elapsedMs);
   // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
   if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, elapsedMs);
+  // 輪郭線の距離補正 (桜餅など updateOutlineForDistance を持つモデルだけ)
+  const distanceUpdater = model?.userData?.updatePresentationForDistance
+    || model?.userData?.updateOutlineForDistance;
+  if (distanceUpdater && typeof window !== 'undefined' && (window as any).battleCamera) {
+    try {
+      distanceUpdater(
+        (window as any).battleCamera.position.distanceTo(model.position));
+    } catch (e) { /* noop */ }
+  }
   const presentation = model?.userData?.characterPresentation;
   if (!presentation) return;
   const t = elapsedMs * 0.001 + presentation.phase;
@@ -1591,21 +1719,31 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
   }
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
-  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim;
+  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0;
+  // 2026/12/14 夜間点検: 戦闘でも接地影を地面に残す(跳ね・勝利・ひんしで影が浮いていた)
+  if (model.userData.isSakuramochi && typeof model.userData.setGroundShadowLift === 'function'
+    && model.userData.battleIdleLife) {
+    const bs = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
+      ? model.userData.baseScale : 1;
+    model.userData.setGroundShadowLift(Math.max(0, model.position.y) / bs);
+  }
   if (!busy) {
     // 2026/11/11 改善: 戦闘中のモデル(userData.battleIdleLife)は、待機の呼吸が0.8%と小さすぎて
     // ほぼ静止画に見えていた。伸び縮み(スカッシュ&ストレッチ)と上下のゆれを大きくして「生きてる」感を出す。
     //  敵は大きめ(軽くはずむ)、味方は控えめ(落ち着いて立つ)。体積が保たれるよう縦に伸びたら横は縮める。
     const lively = model.userData.battleIdleLife;
+    // 2026/12/14 夜間点検: 桜餅の待機は専用ポーズ(潰れ・傾き)が決めるため、
+    // 共通の呼吸で scale / rotation.z / 上下ゆれを上書きしない。
+    const sakuraDedicatedIdle = !!model.userData.isSakuramochi;
     const breathAmp = lively === 'enemy' ? 0.03 : lively ? 0.018 : 0.008;
     const breath = Math.sin(t * (lively === 'enemy' ? 2.3 : 1.8)) * breathAmp;
-    if (lively) {
+    if (lively && !sakuraDedicatedIdle) {
       const bobAmp = lively === 'enemy' ? 0.03 : 0.012;
       const bob = (Math.sin(t * (lively === 'enemy' ? 2.3 : 1.8) - 0.6) * 0.5 + 0.5) * bobAmp;
       model.position.y += bob - (presentation.lastBob || 0);
       presentation.lastBob = bob;
     }
-    model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * (lively ? 0.014 : 0.006);
+    if (!sakuraDedicatedIdle) model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * (lively ? 0.014 : 0.006);
     // 2026/10/30 改善: フィールド・島・戦闘の各モデルで保持している基準倍率(baseScale)を
     // 待機・呼吸演出の基準にも確実に同期する。モデル生成直後(1倍)のまま呼吸アニメが
     // 1倍へ戻してしまう問題を防ぐ。
@@ -1617,7 +1755,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
         presentation.baseScale.set(explicitBaseScale, explicitBaseScale, explicitBaseScale);
       }
     }
-    if (presentation.baseScale) {
+    if (presentation.baseScale && !sakuraDedicatedIdle) {
       model.scale.copy(presentation.baseScale);
       model.scale.y *= (1 + breath);
       model.scale.x *= (1 - breath * (lively ? 0.6 : 0.35));
@@ -1649,16 +1787,41 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   //   hurt  … 目をぎゅっと細める(ダメージを受けた顔)
   //   happy … にっこり目(勝利・回復)。円板の目は半分閉じて笑った目に見せる
   const emotion = presentation.emotionUntil > now ? presentation.emotion : 'normal';
-  const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.35 : emotion === 'happy' ? 0.5 : 1;
-  presentation.faceParts?.forEach((part: any) => {
-    if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
-  });
-  // 主人公・タケオ: 専用の「開いた目/にっこり目」の切り替え(blinking や happy でにっこり目、hurt は開いた目を細める)
-  if (model.userData.openEyes && model.userData.blinkEyes) {
-    const smile = blinking || emotion === 'happy';
-    model.userData.openEyes.visible = !smile;
-    model.userData.blinkEyes.visible = smile;
-    model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.4 : 1;
+  // 2026/12/13 追加: 桜餅は表情差分(通常・喜・怒・悲・驚・照れ・困り笑い)を持つので、
+  // 汎用の目潰し・開閉切り替えで上書きしない。感情は表情へ写し、
+  // 専用モーションが表情を出している間(sakuramochiExpressionActive)と、
+  // 場面側が setExpressionFor で保持している間は触らない。
+  if (model.userData.isSakuramochi && typeof model.userData.setExpression === 'function') {
+    const expressionHeld = (model.userData.sakuramochiExpressionHoldUntil || 0) > now;
+    if (expressionHeld && !busy && !model.userData.sakuramochiClosedEyesActive
+      && typeof model.userData.setBlink === 'function') {
+      model.userData.setBlink(blinking);
+    }
+    // アイテム使用・支援反応・総攻撃・入場中もまばたきだけは進める(閉じ目固定防止)
+    if (busy && !model.userData.sakuramochiExpressionActive
+      && !model.userData.sakuramochiClosedEyesActive
+      && typeof model.userData.setBlink === 'function') {
+      model.userData.setBlink(blinking);
+    }
+    if (!busy && !model.userData.sakuramochiExpressionActive && !expressionHeld) {
+      const mapped = emotion === 'happy' ? 'joy' : 'normal';
+      if (model.userData.expression !== mapped) model.userData.setExpression(mapped);
+      if (typeof model.userData.setBlink === 'function') {
+        model.userData.setBlink(blinking && mapped === 'normal');
+      }
+    }
+  } else {
+    const eyeSquash = blinking ? 0.16 : emotion === 'hurt' ? 0.35 : emotion === 'happy' ? 0.5 : 1;
+    presentation.faceParts?.forEach((part: any) => {
+      if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
+    });
+    // 主人公・タケオ: 専用の「開いた目/にっこり目」の切り替え(blinking や happy でにっこり目、hurt は開いた目を細める)
+    if (model.userData.openEyes && model.userData.blinkEyes) {
+      const smile = blinking || emotion === 'happy';
+      model.userData.openEyes.visible = !smile;
+      model.userData.blinkEyes.visible = smile;
+      model.userData.openEyes.scale.y = emotion === 'hurt' ? 0.4 : 1;
+    }
   }
 
   const chestAnim = model.userData.chestOpenAnim;

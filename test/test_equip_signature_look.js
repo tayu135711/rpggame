@@ -1,7 +1,7 @@
 /*
   タケオと桜餅は装備しても見た目に反映しない (2026/12/13、ユーザー指示)
    ・頭・服・足の全枠に★5を付けても、装備メッシュ・本体色替え・★5オーラは付かない
-   ・タケオの麦わら帽子と釣り竿、桜餅の葉とリボンはもともとの姿として残る
+   ・タケオの麦わら帽子と釣り竿、桜餅の葉と塩漬けの花はもともとの姿として残る
    ・主人公など他のキャラの装備反映は従来どおり付く
    ・数値と効果はこの見た目判定では触らない
 */
@@ -89,9 +89,9 @@ context.attachEquipmentVisuals(takeoByFighter, { name: 'タケオ', isTakeoAlly:
 check('タケオ判定: fighterフラグでも装備メッシュとオーラが付かない',
   allEquipMeshes(takeoByFighter).length === 0 && countTagged(takeoByFighter, 'equipmentAura') === 0);
 
-/* 桜餅: 葉とリボンが残り、★5全枠でも見た目は変わらない */
+/* 桜餅: 葉と塩漬けの花が残り、★5全枠でも見た目は変わらない */
 const sweet = context.buildSweetPotatoNPC();
-check('桜餅: 葉とリボン(特徴パーツ)がある', countTagged(sweet, 'isSignatureHeadwear') >= 6,
+check('桜餅: 葉と塩漬けの花(特徴パーツ)がある', countTagged(sweet, 'isSignatureHeadwear') >= 6,
   'signature=' + countTagged(sweet, 'isSignatureHeadwear'));
 check('桜餅: 装備見た目を付けない目印がある', sweet.userData.equipmentVisualsDisabled === true);
 const sweetColorsBefore = materialHexes(sweet);
@@ -106,7 +106,7 @@ check('桜餅: ★5全枠でも頭・服・足の装備メッシュが付かな�
   'slots=' + allEquipMeshes(sweet).map((o) => o.userData.equipmentSlot).join(','));
 check('桜餅: ★5でも装備オーラが付かない',
   countTagged(sweet, 'equipmentAura') === 0 && !sweet.userData.equipTierAuraAdded);
-check('桜餅: 装備後も葉とリボンが残る', countTagged(sweet, 'isSignatureHeadwear') >= 6);
+check('桜餅: 装備後も葉と塩漬けの花が残る', countTagged(sweet, 'isSignatureHeadwear') >= 6);
 check('桜餅: 本体の色が変わらない',
   JSON.stringify(materialHexes(sweet)) === JSON.stringify(sweetColorsBefore));
 check('桜餅: メッシュ数が変わらない',

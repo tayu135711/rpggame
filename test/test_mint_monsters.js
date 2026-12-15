@@ -101,5 +101,10 @@ check('sw.jsプリキャッシュに models-mint-monsters.js がある', sw.incl
 check('GLB本体はプリキャッシュに入れていない(実行時キャッシュ)',
   !sw.includes('models/mint/egg.glb') && !sw.includes('models/mint/avocado.glb'));
 
+// --- 7. フォールバックの手足(2026/12/14 夜間点検) ---
+const wreck = read('js/models-event-wreck.ts');
+check('手組みフォールバックもダミー手足を登録して自動追加を防ぐ',
+  wreck.includes('g.userData.armL = dummy();') && wreck.includes('g.userData.legR = dummy();'));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -173,6 +173,15 @@ function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }, ri
   return addRemovableWallSegment(cellToWorldX(edge.c), cellToWorldZ(edge.r) + cellConst / 2, cellConst, wallThick, { riseIn });
 }
 
+/** 池底金箱の大きさ。rise=0.02 の表示閾値では本体は床下でも
+ *  マーカー(y=1.8)が scale0.559・高さ0.467で二値出現していたため、
+ *  最初の1/4だけ包絡を掛ける(rise>=0.25・終端1・判定は従来どおり) */
+function stage2PondChestScale01(rise: number): number {
+  const r = Math.max(0, Math.min(1, rise));
+  const k = Math.min(1, r / 0.25);
+  return (0.55 + 0.45 * r) * (k * k * (3 - 2 * k));
+}
+
 /** 見た目の水位・レバー・金箱・兵隊を現在の補間値へ反映する(判定には触らない) */
 function applyStage2WaterVisual(): void {
   const level = Math.max(0, Math.min(1, stage2WaterLevelAnim));
@@ -197,7 +206,7 @@ function applyStage2WaterVisual(): void {
     const rise = 1 - eased; // 水が抜けるほどせり上がる
     mesh.visible = rise > 0.02;
     mesh.position.y = mesh.userData._stage2ChestBaseY - (1 - rise) * 0.55;
-    const sc = 0.55 + 0.45 * rise;
+    const sc = Math.max(0.001, stage2PondChestScale01(rise)); // loop52: マーカーの二値出現を消す
     mesh.scale.set(sc, sc, sc);
   }
   if (stage2PondGuard && stage2PondGuard.mesh) {

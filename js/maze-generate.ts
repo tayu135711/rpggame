@@ -5303,7 +5303,12 @@ function updateCrackedSecrets(dt: number = 0.016): void {
       const e = secret.bodyFade01;
       bodyK = e * e * (3 - 2 * e);
       secret.mesh.visible = e > 0.01;
-      const sc = 0.55 + 0.45 * bodyK;
+      // loop52: e=0.01 の表示閾値で scale0.55 の本体が二値出現して
+      // いた(ループ14のスケールフェードの下限が残っていた)。最初の
+      // 1/4だけ包絡を掛ける(bodyK>=0.25・終端1・開封条件は不変)
+      const bodyInK = Math.min(1, bodyK / 0.25);
+      const sc = Math.max(0.001,
+        (0.55 + 0.45 * bodyK) * (bodyInK * bodyInK * (3 - 2 * bodyInK)));
       secret.mesh.scale.set(sc, sc, sc);
     }
     if (secret.shakeT > 0) {
@@ -13869,8 +13874,12 @@ function setRaftVisual(enabled: boolean): void {
       m.add(raft);
       m.userData.raftMesh = raft;
     } else if (m.userData.raftMesh) {
-      m.remove(m.userData.raftMesh);
+      const raft = m.userData.raftMesh;
+      m.remove(raft);
       m.userData.raftMesh = null;
+      // loop52: 外すだけで形状・専用素材が残っていた(再表示のたびに
+      // 作り直すため蓄積する)。除去と同時に破棄する(表示は不変)
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(raft);
     }
   });
 }
@@ -14271,7 +14280,16 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
 function updateMazeWarpZones(dt: number = 0.016): void {
   if (currentMapMode !== 'stage' || isCurrentVillage) {
     if (mazeWarpZones.length) {
-      mazeWarpZones.forEach(z => { if (z.mesh && window.scene) window.scene.remove(z.mesh); });
+      // loop52: 村・場面切替で外すだけだと形状・素材が場面片付けまで
+      // 残っていた。装飾リストからも外して同時に破棄する(判定は不変)
+      mazeWarpZones.forEach(z => {
+        if (!z.mesh) return;
+        if (window.scene) window.scene.remove(z.mesh);
+        if (typeof stageDecorations !== 'undefined') {
+          stageDecorations = stageDecorations.filter(d => d !== z.mesh);
+        }
+        if (typeof disposeStageGeometry === 'function') disposeStageGeometry(z.mesh);
+      });
       mazeWarpZones = [];
     }
     return;

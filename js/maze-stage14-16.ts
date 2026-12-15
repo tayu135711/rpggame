@@ -6110,6 +6110,17 @@ interface Ship101Interactable {
 let ship101Interactables: Ship101Interactable[] = [];
 
 interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number; exitT?: number; exitBaseScale?: number; exitBaseY?: number; exitBaseRotZ?: number }
+
+/** 流れ着いた樽の浮き上がり傾き。sin(πt) は両端で角速度が最大
+ *  (0.94rad/秒)へ跳んでいたため、両端1/4だけ包絡を掛ける
+ *  (0.6秒・頂点0.18・両端0・拾う判定/報酬は不変) */
+function ship101WashupTiltRad(appearT: number): number {
+  const t = Math.max(0, Math.min(1, appearT));
+  const inK = Math.min(1, t / 0.25);
+  const outK = Math.min(1, (1 - t) / 0.25);
+  const edge = (inK * inK * (3 - 2 * inK)) * (outK * outK * (3 - 2 * outK));
+  return Math.sin(t * Math.PI) * 0.18 * edge;
+}
 let ship101Washups: Ship101Washup[] = [];
 
 /** 実り(野いちご・木の実)を堆肥の保存状態へ足す(event-stage.ts の報酬と同じ経路) */
@@ -6670,7 +6681,7 @@ function updateShip101(dt: number): void {
       w.appearT = Math.min(1, w.appearT + Math.max(0, dt || 0) / 0.6);
       const k = 1 - Math.pow(1 - w.appearT, 3);
       w.mesh.position.y = -0.85 + k * 0.85;
-      w.mesh.rotation.z = Math.sin(w.appearT * Math.PI) * 0.18;
+      w.mesh.rotation.z = ship101WashupTiltRad(w.appearT); // loop52: 両端の角速度跳びを消す
       if (w.appearT >= 1) { w.mesh.position.y = 0; w.mesh.rotation.z = 0; }
     }
     if (Math.hypot(px - w.x, pz - w.z) < 1.5) {

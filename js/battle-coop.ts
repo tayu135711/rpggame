@@ -489,6 +489,8 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   document.body.appendChild(el);
   // 次のフレームで表示状態にして、transition(ぽんと出る)を発火させる
   requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'translateX(-50%) scale(1)'; });
+  // 宣言バナーは短く出す意図(栄養完成演出と違いフィニッシュまで残さない)。
+  // 連携攻撃が倍速で先に終わる場合は cleanup の removeCoopBanner が消す。
   setTimeout(() => { el.style.transition = 'opacity 0.5s ease-in'; el.style.opacity = '0'; }, 1400);
   setTimeout(() => el.remove(), 2000);
 }
@@ -508,12 +510,19 @@ function showBalancedNutritionBurst(): void {
   el.innerHTML = `<strong>栄養バランス完成！</strong><div class="balanced-nutrition-slots">${slotLabels.map((label) => `<span>${label}</span>`).join('')}</div><small>みんなの力が ひとつになる！</small>`;
   stage.appendChild(el);
   requestAnimationFrame(() => el.classList.add('show'));
-  window.setTimeout(() => el.classList.add('shatter'), 1250);
-  window.setTimeout(() => el.remove(), 2300);
+  // 2026/12/16 修正(モーション点検loop14): 実時間1250/2300msで砕けて
+  // 消えていたため、仮想時計6200msのフィニッシュ前に消え、フィニッシュの
+  // shatter が不発だった。削除は連携攻撃の後片付け(cleanup)へ寄せ、
+  // 砕けるのはフィニッシュの shatterBalancedNutritionBurst だけにする。
+  // 倍速でも仮想時計の進行とずれない。
 }
 
 function shatterBalancedNutritionBurst(): void {
   document.getElementById('balanced-nutrition-burst')?.classList.add('shatter');
+}
+
+function removeBalancedNutritionBurst(): void {
+  document.getElementById('balanced-nutrition-burst')?.remove();
 }
 
 /** 総攻撃専用のアニメ演出レイヤー。3D画面の上に集中線と斬撃軌跡を重ねる。 */
@@ -1004,6 +1013,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     window.battleCinematic = null;
     removeCoopBanner();
     removeCoopAnimeFx();
+    removeBalancedNutritionBurst();
     disposePillar();
     battleActionVariant = 'default';
     battleCameraActionLocked = false;

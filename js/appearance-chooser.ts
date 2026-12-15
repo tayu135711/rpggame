@@ -70,6 +70,10 @@ interface AppearancePreviewState {
   renderer: any; scene: any; camera: any; model: any;
   canvas: HTMLCanvasElement; raf: number; startedAt: number; reduced: boolean;
   baseY: number; nextBlinkAt: number; blinkUntil: number;
+  // 2026/12/16 修正(モーション点検ループ14): 振り向き・上下動・共通表示の
+  // 位相は実時間ではなくクランプ済みdt積算の仮想時計で進める。タブ復帰時に
+  // 向きや呼吸位相が跳ばないようにする(周期・振幅は不変)。
+  virtualMs: number; startedVirtualMs: number; lastNowMs: number;
 }
 let appearancePreview: AppearancePreviewState | null = null;
 // 開始rAFの世代トークンとID。モーダルを閉じた直後・形態切替で画面を作り直した
@@ -150,6 +154,7 @@ function appearanceSetPreviewModel(appearance: TrainerAppearance, gender: Traine
   if (st.model) { st.scene.remove(st.model); appearanceDisposeModel(st.model); }
   st.model = appearanceBuildModel(appearance, gender);
   st.startedAt = performance.now(); // 切替時に横向きのままにならない
+  st.startedVirtualMs = st.virtualMs;
   st.baseY = st.model.position.y;
   st.scene.add(st.model);
   appearanceFrameCamera(st);
@@ -158,14 +163,17 @@ function appearanceSetPreviewModel(appearance: TrainerAppearance, gender: Traine
 function appearanceTickPreview(now: number): void {
   const st = appearancePreview;
   if (!st) return;
-  const t = (now - st.startedAt) / 1000;
+  const frameDtMs = Math.min(100, Math.max(0, now - st.lastNowMs));
+  st.lastNowMs = now;
+  st.virtualMs += frameDtMs;
+  const t = (st.virtualMs - st.startedVirtualMs) / 1000;
   if (st.reduced) {
     st.model.rotation.y = 0.3; // 動きを減らす設定: 少しだけ斜めを向いた静止画
   } else {
     st.model.rotation.y = Math.sin(t * 0.9) * 0.75; // 正面を中心に左右へ振り向く
     st.model.position.y = st.baseY + (0.5 + 0.5 * Math.sin(t * 2.4)) * 0.024; // 基準より下へ沈まない
-    if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(st.model, now); // 呼吸・まばたき・素材クリップ
-    else if (st.model.userData && st.model.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(st.model, now);
+    if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(st.model, st.virtualMs); // 呼吸・まばたき・素材クリップ(仮想時計)
+    else if (st.model.userData && st.model.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(st.model, st.virtualMs);
     // まばたきは共通表示(updateCharacterPresentation)に一本化する。自前で閉じても
     // 次フレームに共通表示が開き直し、1フレームだけのまばたきになっていた。
   }
@@ -198,7 +206,7 @@ function appearanceStartPreview(canvas: HTMLCanvasElement, appearance: TrainerAp
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
     const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const now = performance.now();
-    appearancePreview = { renderer, scene, camera, model: null, canvas: liveCanvas, raf: 0, startedAt: now, reduced, baseY: 0, nextBlinkAt: now + 1800, blinkUntil: 0 };
+    appearancePreview = { renderer, scene, camera, model: null, canvas: liveCanvas, raf: 0, startedAt: now, reduced, baseY: 0, nextBlinkAt: now + 1800, blinkUntil: 0, virtualMs: 0, startedVirtualMs: 0, lastNowMs: now };
     appearanceSetPreviewModel(appearance, gender);
     appearanceResizePreview();
     appearancePreview.raf = requestAnimationFrame(appearanceTickPreview);

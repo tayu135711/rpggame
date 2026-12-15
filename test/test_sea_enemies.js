@@ -364,7 +364,8 @@ check('逃走成功で onSeaBattleFlee が呼ばれる', /onSeaBattleFlee/.test(
 check('リタイアで onSeaBattleRetire が呼ばれる', /onSeaBattleRetire/.test(islandDex));
 check('勝利後は敵船が沈み、捕獲勝利では離脱する',
   /mode = 'sinking'/.test(sailing) && /mode = 'leaving'/.test(sailing));
-check('沈んだ敵船は再出現する (respawnAt)', /respawnAt = now \+ SAIL_ENEMY_SHIP_RESPAWN_SEC/.test(sailing));
+// ループ14: 再出現期限もshipNow基準(UI凍結中は進まない、意図した変更)
+check('沈んだ敵船は再出現する (respawnAt)', /respawnAt = shipNow \+ SAIL_ENEMY_SHIP_RESPAWN_SEC/.test(sailing));
 check('敵船の頭上ラベル (名前とLv) がある', /sailRefreshEnemyShipLabel/.test(sailing));
 check('水面は頂点カラーのグラデーション+波で動く',
   /vertexColors: true/.test(sailing) && /sailUpdateSeaVisuals/.test(sailing) && /computeVertexNormals/.test(sailing));
@@ -380,7 +381,8 @@ check('大船の船体は通常より大きく作られる',
   /buildSailEnemyShipMesh\(big = false\)/.test(sailing) && /g\.scale\.setScalar\(1\.68\)/.test(sailing));
 // 2026/12/10 変更(敵船の表示名): 先頭敵の名前から海賊団風の船名へ。「でかい船・」は維持
 check('大船のラベルは「でかい船」と出る', /でかい船・\$\{name\}/.test(sailing) && sailing.includes('sailEnemyShipLabelText'));
-check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, now, bx, bz\)/.test(sailing));
+// ループ14: UI凍結中は敵船遷移を進めないためshipNow基準へ変更(意図した変更)
+check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, shipNow, bx, bz\)/.test(sailing));
 check('気配のセリフは主人公のセリフ欄に出る',
   /sailing-hero-line/.test(sailing) && /SAIL_BIG_PRESENCE_LINE/.test(sailing)
   && /大気があれている。でかい船がいる/.test(sailing));

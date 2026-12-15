@@ -92,8 +92,11 @@ check('cancelFishing が 竿/浮き/糸 を全部隠す',
   && /fishingRod\.visible = false;/.test(islandFishingSrc));
 check('cancelFishing が bite中のリングUIを閉じて disposeFishingRing する',
   /if \(fishingState === 'bite'\) \{[\s\S]*?disposeFishingRing\(\);/.test(islandFishingSrc.split('function cancelFishing(): void {')[1].split('\n}')[0]));
-check('updateFishingIdle が毎フレーム 竿の表示を active と一致させる(終了後に残らない)',
-  /fishingRod\.visible = active;/.test(islandFishingSrc));
+// 2026/12/16 追随(ループ14): 竿は終了瞬間に二値で消さず収納包絡で
+// 下げてから消す意図した変更のため、固定を包絡側の表示制御へ合わせる。
+// 包絡が尽きれば fishingRod.visible = false で終了後に残らない。
+check('updateFishingIdle が竿の表示を収納包絡で制御する(終了後に残らない)',
+  /if \(fishingRodEnv > 0\) \{[\s\S]*?fishingRod\.visible = true;[\s\S]*?\} else \{\s*fishingRod\.visible = false;/.test(islandFishingSrc));
 check('島を閉じる処理(closeIslandOverlay)が cancelFishing を呼ぶ',
   /if \(typeof cancelFishing === 'function'\) cancelFishing\(\);/.test(islandStageSrc));
 

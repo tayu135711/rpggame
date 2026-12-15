@@ -245,6 +245,16 @@ interface PvpEvent {
   dotLabel?: string;
   /** こんらん・おこりで強制された攻撃のとき、その理由 */
   forced?: 'confuse' | 'anger';
+  /**
+   * 2026/12/16 追加(モーション点検loop14): skill / miss イベントの技の役割・属性。
+   * まねた支援技は使用者自身の技に無い名前で届くため、再生側が名前検索だけでは
+   * 役割・属性を既定(buff/使用者属性)に寄せてしまっていた。任意項目のため
+   * 古いクライアントが無視しても壊れない(判定・数値には使わない)。
+   */
+  skillRole?: PvpSkillRole;
+  skillElement?: ElementKey;
+  /** まねて実行した技の宣言か(再生側でまねる合図と宣言文を出す) */
+  viaMimic?: boolean;
   winner?: PvpSide | 'draw';
   /** ラウンド上限 (PVP_MAX_ROUNDS) による残HP割合判定で決着したとき true。結果表示で理由を出すため */
   roundLimit?: boolean;
@@ -702,8 +712,8 @@ function resolvePvpRound(
     const oppSide = otherSide(side);
     // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは対戦では使えない(MP消費なし)。
     if (skill.nutritionGain) {
-      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
-      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });
+      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
       return;
     }
     // 2026/12/11 追加(キャラ強さ調整): まねる。同じ陣営で直前に使われたとくぎを
@@ -711,8 +721,8 @@ function resolvePvpRound(
     if (skill.mimic) {
       const rec = lastSkillBySide[otherSide(side)]; // 敵のターンの技をまねる
       if (!rec || actor.mp < rec.skill.mpCost) {
-        events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
-        events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });
+        events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element });
+        events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element });
         return;
       }
       const eff = rec.skill;
@@ -725,7 +735,13 @@ function resolvePvpRound(
         const fi = own.fighters.findIndex((x) => x.hp <= 0);
         effTargetIdx = fi >= 0 ? fi : action.fighterIdx;
       }
-      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
+      // 2026/12/16 修正(モーション点検loop14): 支援技をまねると、まねる技の宣言と
+      // 記録技の宣言が二重に出て待ちも850ms×2になっていた。支援技は記録技側の
+      // 宣言1本に寄せ(viaMimic で合図を出す)、攻撃技は従来どおりまねる宣言→
+      // ダメージの形を保つ。効果・数値・MPは変えない。
+      if (eff.role === 'attack') {
+        events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element });
+      }
       executeSkill(side, { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: effTargetIdx, skillId: eff.id }, actor, eff, { viaMimic: true });
       return;
     }
@@ -756,15 +772,15 @@ function resolvePvpRound(
       return false;
     };
     if (allyTargetInvalid()) {
-      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
-      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });
+      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
       return;
     }
     if (skill.chargeMult && !chargeFire) {
       actor.mp -= skill.mpCost;
       actor.chargingSkillId = skill.id;
       actor.chargeTargetIdx = action.targetIdx;
-      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: skill.mpCost });
+      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: skill.mpCost, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
       events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'charge', moveName: skill.name });
       return;
     }
@@ -811,7 +827,7 @@ function resolvePvpRound(
       // 攻撃技についたデバフ効果は1回の命中抽選でまとめて決まる (通常戦闘と同じ)
       if (target.hp > 0 && hasDebuffRiders(skill)) {
         if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, recipientIdx, skill);
-        else events.push({ type: 'miss', side: oppSide, fighterIdx: recipientIdx, moveName: skill.name });
+        else events.push({ type: 'miss', side: oppSide, fighterIdx: recipientIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
       }
       if (skill.cleanseSelf) {
         own.fighters.forEach((fighter, idx) => {
@@ -828,6 +844,7 @@ function resolvePvpRound(
 
     events.push({
       type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: skill.mpCost,
+      skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic,
     });
 
     switch (skill.targetMode) {
@@ -839,7 +856,7 @@ function resolvePvpRound(
             actor.hp = Math.min(actor.maxHp, actor.hp + Math.max(1, Math.round(actor.maxHp * skill.lifestealPct)));
             if (actor.hp > before) events.push({ type: 'heal', side, fighterIdx: action.fighterIdx, amount: actor.hp - before, moveName: skill.name });
           }
-        } else events.push({ type: 'miss', side: oppSide, fighterIdx: enemyTargetIdx, moveName: skill.name });
+        } else events.push({ type: 'miss', side: oppSide, fighterIdx: enemyTargetIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
         break;
       }
       case 'enemyAll': {
@@ -847,7 +864,7 @@ function resolvePvpRound(
         opp.fighters.forEach((target, targetIdx) => {
           if (target.hp <= 0) return;
           if (random() < (skill.hitRate ?? 1)) { hitAny = true; applyDebuffEffects(oppSide, targetIdx, skill); }
-          else events.push({ type: 'miss', side: oppSide, fighterIdx: targetIdx, moveName: skill.name });
+          else events.push({ type: 'miss', side: oppSide, fighterIdx: targetIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
         });
         if (hitAny && skill.lifestealPct && actor.hp > 0 && actor.hp < actor.maxHp) {
           const before = actor.hp;
@@ -871,7 +888,7 @@ function resolvePvpRound(
             target.hp = Math.min(target.maxHp, target.hp + Math.max(1, Math.round(target.maxHp * (skill.healPct || 0))));
             events.push({ type: 'heal', side, fighterIdx: targetIdx, amount: target.hp - before, moveName: skill.name });
           });
-          if (!healedAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });
+          if (!healedAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
         }
         const turns = skill.buffTurns || 3;
         targetIdxs.forEach((targetIdx) => {
@@ -965,7 +982,7 @@ function resolvePvpRound(
           target.hp = Math.max(1, Math.round(target.maxHp * (skill.revivePct || 0)));
           events.push({ type: 'revive', side, fighterIdx: targetIdx, amount: target.hp, moveName: skill.name });
         });
-        if (!revivedAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });
+        if (!revivedAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
         // 復活+回復の技: いちばん傷ついた生存味方1人を回復する
         if (skill.healPct) {
           const living = own.fighters.map((x, i) => ({ x, i })).filter(({ x }) => x.hp > 0)

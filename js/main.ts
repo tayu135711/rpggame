@@ -2319,10 +2319,10 @@ function animate() {
         e.wasChasing = isChasing;
         // 追跡開始: マーカーを赤い山に(最終表示は視線判定で決める)
         e.alertMarkerOn = isChasing;
-        if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.material.color.setHex(
-            isChasing ? 0xff2020 : 0xffe45e
-          );
+        // ループ31: 消える側も濃さを寄せるため、薄れる間は赤のままにする
+        // (旧: 終了瞬間に黄色へ替えて即隠していたので黄色は見えていなかった)
+        if (isChasing && e.mesh.userData.chaseMarker) {
+          e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
         }
       }
 
@@ -2677,7 +2677,7 @@ function animate() {
     }
 
     // マップ探索中のモンスターLv表示 (2026/08/15追加・仕様会議④)
-    if (typeof updateEnemyLevelLabels === 'function') updateEnemyLevelLabels();
+    if (typeof updateEnemyLevelLabels === 'function') updateEnemyLevelLabels(dt);
 
     // 宝箱: 確認ダイアログを挟まず、近づいてZ/Enter/Spaceを押すだけで開ける。
     // マウスへ手を伸ばさなくても探索を続けられるよう、通常箱も特別箱も同じ操作に統一する。
@@ -3133,7 +3133,7 @@ function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } |
   return true;
 }
 
-function updateEnemyLevelLabels() {
+function updateEnemyLevelLabels(dt: number = 0.016) {
   if (!mapEnemyLabelsEl) return;
   const w = renderer.domElement.clientWidth  || window.innerWidth;
   const h = renderer.domElement.clientHeight || window.innerHeight;
@@ -3150,11 +3150,16 @@ function updateEnemyLevelLabels() {
     const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
       ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
       : losClear;
-    // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。変化時だけ書く。
+    // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。
+    // ループ31: 判定は即時のまま、濃さだけ包絡で寄せる(二値ポップ解消)
     const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
     if (marker) {
       const markerVisible = labelVisible && !!e.alertMarkerOn;
-      if (marker.visible !== markerVisible) marker.visible = markerVisible;
+      if (typeof (window as any).updateAlertMarkerFade === 'function') {
+        (window as any).updateAlertMarkerFade(marker, markerVisible, dt);
+      } else if (marker.visible !== markerVisible) {
+        marker.visible = markerVisible;
+      }
     }
     if (!labelVisible || typeof e.displayLevel !== 'number') continue;
 
@@ -3218,9 +3223,7 @@ function pushEnemyAway(enemy: any) {
   enemy.wasChasing  = false;
   enemy.wanderTimer = 1.5 + Math.random(); // すぐには新しい徘徊行動を始めない
   enemy.alertMarkerOn = false;
-  if (enemy.mesh.userData.chaseMarker) {
-    enemy.mesh.userData.chaseMarker.visible = false;
-  }
+  // ループ31: 「！」は即時に隠さず、探索再開後の包絡で薄める
 }
 
 /* ---------------------------------------------------------

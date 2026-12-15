@@ -118,6 +118,49 @@ function showDialogueWithEntrance(
   (dialogueEntranceActive as any).previousSpeakerResolver = previousSpeakerResolver;
 }
 
+/** 進行方向へなめらかに振り向く。退場時は来た道へ向き直してから歩く。 */
+function turnEntranceMeshToward(mesh: any, dx: number, dz: number, dt: number): void {
+  if (Math.abs(dx) + Math.abs(dz) < 0.0001) return;
+  const target = Math.atan2(dx, dz);
+  let diff = target - mesh.rotation.y;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
+}
+
+/** 歩行の弾み・傾きと、既存の腕・脚だけの振り。手足は付け足さない。 */
+function applyEntranceWalkPose(mesh: any, elapsed: number): void {
+  const phase = elapsed * 8;
+  mesh.position.y = Math.abs(Math.sin(phase)) * 0.08;
+  mesh.rotation.z = Math.sin(phase) * 0.04;
+  const ud = mesh.userData || {};
+  if (!ud.entranceLimbBase) {
+    ud.entranceLimbBase = {
+      armL: ud.armL ? ud.armL.rotation.x : 0,
+      armR: ud.armR ? ud.armR.rotation.x : 0,
+      legL: ud.legL ? ud.legL.rotation.x : 0,
+      legR: ud.legR ? ud.legR.rotation.x : 0,
+    };
+  }
+  const swing = Math.sin(phase) * 0.45;
+  if (ud.armL) ud.armL.rotation.x = ud.entranceLimbBase.armL + swing;
+  if (ud.armR) ud.armR.rotation.x = ud.entranceLimbBase.armR - swing;
+  if (ud.legL) ud.legL.rotation.x = ud.entranceLimbBase.legL - swing;
+  if (ud.legR) ud.legR.rotation.x = ud.entranceLimbBase.legR + swing;
+}
+
+function resetEntranceWalkPose(mesh: any): void {
+  mesh.position.y = 0;
+  mesh.rotation.z = 0;
+  const ud = mesh.userData || {};
+  const base = ud.entranceLimbBase;
+  if (!base) return;
+  if (ud.armL) ud.armL.rotation.x = base.armL;
+  if (ud.armR) ud.armR.rotation.x = base.armR;
+  if (ud.legL) ud.legL.rotation.x = base.legL;
+  if (ud.legR) ud.legR.rotation.x = base.legR;
+}
+
 /** 毎フレーム呼び出す。歩み寄り/退場のアニメーションを進める(main.jsのanimateループから呼ぶ) */
 function updateDialogueEntrance(dt: number): void {
   const state = dialogueEntranceActive;
@@ -129,9 +172,10 @@ function updateDialogueEntrance(dt: number): void {
     const eased = 1 - Math.pow(1 - t, 3); // ease-out cubic
     state.mesh.position.x = state.fromX + (state.toX - state.fromX) * eased;
     state.mesh.position.z = state.fromZ + (state.toZ - state.fromZ) * eased;
-    state.mesh.position.y = Math.abs(Math.sin(state.elapsed * 8)) * 0.08; // 簡易的な歩行バウンス
+    turnEntranceMeshToward(state.mesh, state.toX - state.fromX, state.toZ - state.fromZ, dt);
+    applyEntranceWalkPose(state.mesh, state.elapsed);
     if (t >= 1) {
-      state.mesh.position.y = 0;
+      resetEntranceWalkPose(state.mesh);
       state.phase = 'arrived';
       const cb = state.onArrive;
       state.onArrive = null;
@@ -146,7 +190,10 @@ function updateDialogueEntrance(dt: number): void {
     const eased = t * t * t; // ease-in cubic (去っていく感じを出すため加速)
     state.mesh.position.x = state.toX + (state.fromX - state.toX) * eased;
     state.mesh.position.z = state.toZ + (state.fromZ - state.toZ) * eased;
-    state.mesh.position.y = Math.abs(Math.sin(state.elapsed * 8)) * 0.08;
+    // 2026/12/15 修正(モーション点検): 以前は登場時の向きのまま後ろ向きに退場していた。
+    // 来た道へ向き直してから歩く。
+    turnEntranceMeshToward(state.mesh, state.fromX - state.toX, state.fromZ - state.toZ, dt);
+    applyEntranceWalkPose(state.mesh, state.elapsed);
     if (t >= 1) {
       if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
       const cb = state.onLeaveComplete;

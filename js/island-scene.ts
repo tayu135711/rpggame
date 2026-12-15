@@ -1457,7 +1457,7 @@ function updateTakeoIdle(dt: number) {
   }
 
   // 2. 呼吸バウンスと体の向き
-  takeoNPC.position.y = Math.sin(takeoIdleTime * 1.5) * 0.025;
+  takeoNPC.position.y = (0.5 + 0.5 * Math.sin(takeoIdleTime * 1.5)) * 0.025; // 地面へ沈まない呼吸の上下動
   takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.4) * 0.05;
 
   // 3. 頭部の頷き・首の動き (headGroup)
@@ -1651,7 +1651,7 @@ function updateMukimukiIdle(dt: number) {
   }
 
   // 2. 呼吸バウンスと体の向き (広場の方を向いたまま)
-  mukimukiNPC.position.y = Math.sin(mukimukiIdleTime * 1.5) * 0.025;
+  mukimukiNPC.position.y = (0.5 + 0.5 * Math.sin(mukimukiIdleTime * 1.5)) * 0.025; // 地面へ沈まない呼吸の上下動
   mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05;
 
   // 3. 頭部の頷き・首の動き

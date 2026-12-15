@@ -2884,6 +2884,9 @@ return { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
 
 function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }): void {
+// 2026/12/15 修正(第3周): 結果表示まで来たら確定フラグの役目は終わり。
+// 残すと次の通常・協力・PvP戦闘でもリタイアできなくなっていた。
+onlineArenaResultDecided = false;
 onlineArenaViewSeq++;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;

@@ -551,13 +551,35 @@ function spawnMazeWaterSurface(x: number, z: number, size: number, underBridge: 
 }
 window.spawnMazeWaterSurface = spawnMazeWaterSurface;
 
+/* ---------------------------------------------------------
+   環境アニメーション用の積算時計 (2026/12/16 モーション点検ループ11)
+   松明・水面・カプセル・湯気・滝・沼泡などの環境の位相を実時間で
+   決めると、会話・メニュー・戦闘でフィールドが止まっている間も
+   位相だけ進み、復帰した瞬間に炎や水面が跳んで見えた。
+   main.ts のフィールド探索分岐でのみ advanceFieldEnvTime(dt) を
+   呼び、各環境アニメーションは fieldEnvTimeSec() を読む。
+--------------------------------------------------------- */
+let fieldEnvTimeSecValue = 0;
+function advanceFieldEnvTime(dt: number): number {
+  fieldEnvTimeSecValue += Math.max(0, Math.min(0.1, dt || 0));
+  return fieldEnvTimeSecValue;
+}
+function fieldEnvTimeSec(): number {
+  return fieldEnvTimeSecValue;
+}
+if (typeof window !== 'undefined') {
+  (window as any).advanceFieldEnvTime = advanceFieldEnvTime;
+  (window as any).fieldEnvTimeSec = fieldEnvTimeSec;
+}
+
 /** 水面の揺れを進める (main.js のアニメーションループから毎フレーム呼ぶ) */
 function updateMazeWaterSurfaces(): void {
   if (!mazeWaterSurfaces.length) return;
   // ステージ切り替えで片付けられた水面は参照を落とす
   mazeWaterSurfaces = mazeWaterSurfaces.filter(m => m && m.parent);
   if (!mazeWaterSurfaces.length) return;
-  const t = performance.now() * 0.001;
+  const t = (typeof fieldEnvTimeSec === 'function')
+    ? fieldEnvTimeSec() : performance.now() * 0.001;
   for (const m of mazeWaterSurfaces) {
     const phase = typeof m.userData.waterPhase === 'number' ? m.userData.waterPhase : 0;
     m.position.y = m.userData.waterBaseY + Math.sin(t * 1.3 + phase) * MAZE_WATER_BOB;
@@ -804,17 +826,25 @@ if (typeof window !== 'undefined') (window as any).nightLightBoostFactor = night
  * 松明1本分の炎のゆらぎ(通常松明・パズル松明・あかりの捧げもので共通)。
  * 光量は基準光量(userData.baseLightIntensity)へ、ちらつきと夜間ブーストを掛ける。
  */
-function applyTorchFlicker(torch: any, t0: number = performance.now() / 1000): void {
+function applyTorchFlicker(torch: any, t0?: number): void {
   if (!torch || !torch.userData) return;
+  if (typeof t0 !== 'number') {
+    t0 = (typeof fieldEnvTimeSec === 'function')
+      ? fieldEnvTimeSec() : performance.now() / 1000;
+  }
   const phase = torch.userData.phase || 0;
   const flick = Math.sin(t0 * 9 + phase) * 0.5 + Math.sin(t0 * 17 + phase) * 0.3;
-  const s = 1 + flick * 0.12;
-  if (torch.userData.flameOuter) torch.userData.flameOuter.scale.set(s, 1 + flick * 0.18, s);
-  if (torch.userData.flameInner) torch.userData.flameInner.scale.set(s, 1 + flick * 0.18, s);
+  // 点火・消灯の見た目フェード(0〜1)。判定は呼び出し側で即時確定し、
+  // 炎の大きさと光量だけを短時間で寄せる。未設定の松明は従来どおり1。
+  const fade = typeof torch.userData.flameFade01 === 'number'
+    ? Math.max(0, Math.min(1, torch.userData.flameFade01)) : 1;
+  const s = (1 + flick * 0.12) * fade;
+  if (torch.userData.flameOuter) torch.userData.flameOuter.scale.set(s, (1 + flick * 0.18) * fade, s);
+  if (torch.userData.flameInner) torch.userData.flameInner.scale.set(s, (1 + flick * 0.18) * fade, s);
   if (torch.userData.light) {
     const base = typeof torch.userData.baseLightIntensity === 'number'
       ? torch.userData.baseLightIntensity : 1.35;
-    torch.userData.light.intensity = base * (1 + flick * 0.35) * nightLightBoostFactor();
+    torch.userData.light.intensity = base * fade * (1 + flick * 0.35) * nightLightBoostFactor();
   }
 }
 if (typeof window !== 'undefined') (window as any).applyTorchFlicker = applyTorchFlicker;
@@ -822,7 +852,8 @@ if (typeof window !== 'undefined') (window as any).applyTorchFlicker = applyTorc
 /** 松明の炎のゆらぎアニメーション(毎フレーム呼び出す) */
 function updateTorches(): void {
   if (torches.length === 0) return;
-  const t0 = performance.now() / 1000;
+  const t0 = (typeof fieldEnvTimeSec === 'function')
+    ? fieldEnvTimeSec() : performance.now() / 1000;
   for (const torch of torches) applyTorchFlicker(torch, t0);
 }
 

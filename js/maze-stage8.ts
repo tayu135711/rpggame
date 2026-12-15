@@ -72,6 +72,22 @@ let stage8FlourHintShown = false;
 let stage8FieldHintUntil = 0;
 let stage8FieldInteractUntil = 0;
 let stage8BreadWallMat: any = null;
+// 開く側の壁の消失フェード(判定は即時外し、見た目だけ縮めて消す)
+let stage8FadingWalls: Array<{ handle: MazeRemovableWallHandle; t: number }> = [];
+function stage8FadeOutWall(handle: MazeRemovableWallHandle | null): void {
+  if (!handle) return;
+  mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
+  stage8FadingWalls.push({ handle, t: 1 });
+}
+function stage8UpdateFadingWalls(dt: number): void {
+  if (!stage8FadingWalls.length) return;
+  for (const fw of stage8FadingWalls) {
+    fw.t = Math.max(0, fw.t - Math.max(0, dt) / 0.45);
+    if (fw.handle.mesh) fw.handle.mesh.scale.y = Math.max(0.05, fw.t);
+    if (fw.t <= 0) removeRemovableWallSegment(fw.handle);
+  }
+  stage8FadingWalls = stage8FadingWalls.filter(fw => fw.t > 0);
+}
 
 /** 辺のキー (buildMazeWallsFromGrid の removableEdgeKeys と同じ形) (純粋関数) */
 function stage8EdgeKey(edge: Stage8Edge): string {
@@ -266,7 +282,9 @@ function stage8ToggleFermentation(): void {
   f.timer = 0;
   f.edges.forEach((fe, i) => {
     if (stage8FermentEdgeOpen(f.pattern, i)) {
-      if (fe.handle) { removeRemovableWallSegment(fe.handle); fe.handle = null; }
+      // 開く側も即削除せず、当たり判定だけ即時外して見た目を縮めて消す
+      // (閉じる側の膨らみと対になる。通れる判定は従来どおり即時)。
+      if (fe.handle) { stage8FadeOutWall(fe.handle); fe.handle = null; }
       fe.pendingClose = false;
     } else if (!fe.handle) {
       fe.pendingClose = true;
@@ -406,6 +424,7 @@ function updateStage8Field(dt: number = 0.016): void {
       }
     }
   }
+  stage8UpdateFadingWalls(dt);
 
   if (busy) return;
   const keys = window.keys || {};
@@ -421,7 +440,7 @@ function updateStage8Field(dt: number = 0.016): void {
       const verdict = stage8EatBreadWall(stage8EatState, wall.id);
       if (verdict === 'eaten') {
         wall.eaten = true;
-        removeRemovableWallSegment(wall.handle);
+        stage8FadeOutWall(wall.handle);
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
         if (typeof window.showToast === 'function') {
           window.showToast(wall.kind === 'kiln'
@@ -492,6 +511,8 @@ window.updateStage8Field = updateStage8Field;
 
 /** ステージ8のフィールド状態を片付ける (フロア入場時に作り直す) */
 function resetStage8FieldState(): void {
+  for (const fw of stage8FadingWalls) removeRemovableWallSegment(fw.handle);
+  stage8FadingWalls = [];
   stage8Ferment = null;
   stage8EdibleWalls = [];
   stage8EatState = stage8CreateEatState();

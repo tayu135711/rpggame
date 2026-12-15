@@ -1782,12 +1782,14 @@ function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
   const [x, z] = vtFreeSpot(0.7);
   const basket = new THREE.Group();
   basket.name = `harvest-festival-basket-${stageNo}`;
-  vtBox(basket, 1.0, 0.48, 0.72, 0, 0.34, 0, 0x9a6038);
-  vtBox(basket, 1.04, 0.08, 0.08, 0, 0.35, 0.38, 0xd8ad68);
-  vtBox(basket, 1.04, 0.08, 0.08, 0, 0.35, -0.38, 0xd8ad68);
+  // 本体下端は中心0.27-高さ半分0.24=0.03で地面(vtPlaneのy=0.03)に接する。
+  // 以前は全体が0.07浮いていたため、本体・取っ手・果物をそろえて0.07下げた
+  vtBox(basket, 1.0, 0.48, 0.72, 0, 0.27, 0, 0x9a6038);
+  vtBox(basket, 1.04, 0.08, 0.08, 0, 0.28, 0.38, 0xd8ad68);
+  vtBox(basket, 1.04, 0.08, 0.08, 0, 0.28, -0.38, 0xd8ad68);
   stop.colors.forEach((color, i) => {
     const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), vtMat(color, color));
-    fruit.position.set((i - 1) * 0.3, 0.72, i === 1 ? 0 : 0.12);
+    fruit.position.set((i - 1) * 0.3, 0.65, i === 1 ? 0 : 0.12);
     basket.add(fruit);
   });
   basket.position.set(x, 0, z);

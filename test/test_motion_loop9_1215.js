@@ -49,7 +49,7 @@ check('料理・食事の向きは補間で正面へ寄り戻る',
 check('料理の頭の傾きは境界で連続する',
   stage.includes('0.09 - 0.11'));
 check('店の桜餅リアクションは入り・抜け180msで待機と混ざる',
-  shop.includes('reactionPoseDone') && shop.includes('elapsedR / 0.18'));
+  shop.includes('reactionPoseDone') && shop.includes('elapsedR / SWEET_POTATO_POSE_BLEND_SECONDS')); // ループ11: 180ms定数化
 check('可動家具ゴーストは実物複製で回転も確定へ反映',
   deco.includes('getIslandMovableDecorationMesh')
   && deco.includes('move(source.movableId, point.x, point.z, rotation)')
@@ -91,7 +91,7 @@ check('クジラの水柱は判定位置に固定され戦闘時計で消える'
   fb.includes('spoutWorld') && fb.includes('spoutHideAt')
   && !fb.includes('setTimeout(() => { if (fbSpoutMesh) fbSpoutMesh.visible = false; }, 700)'));
 check('ステージ5台座ライトは夜間ブースト基準も状態へ合わせる',
-  stage5.includes('_weatherBaseIntensity = spiritPedestal.light.intensity'));
+  stage5.includes('_weatherBaseIntensity = targetIntensity')); // ループ11: フェード目標値を基準にする
 check('干し足場の上面高さが共通接地判定に入る',
   stage14.includes('stage15PlatformHeightAt') && maze.includes('platformY'));
 check('動くチョコ壁は警告・上昇の境界で高さが連続する',

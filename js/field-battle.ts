@@ -999,6 +999,14 @@ function fbSyncMeshes(now: number): void {
         legR: hud.legR ? hud.legR.rotation.x : 0,
       };
     }
+    // 2026/12/16 修正(モーション点検loop11): 人間型主人公の素材idleクリップが
+    // 誰にも進められず初期姿勢で凍結していた。共通表示全体(呼吸・まばたき等で
+    // フィールド戦闘の姿勢を上書きする)は呼ばず、ミキサーだけ進める。
+    // 手動の手足スイング(rotation.x)はこの後で上書きするので歩行の見え方は不変。
+    // 歩行クリップへの切替はしない(手動スイングと二重になるため)。
+    if (hud.blockyMixer && typeof (window as any).updateBlockyHeroMixer === 'function') {
+      (window as any).updateBlockyHeroMixer(fbHeroMesh, now);
+    }
     const swing = Math.sin(fbHeroWalk.phase) * 0.55 * fbHeroWalk.amp;
     if (hud.armL) hud.armL.rotation.x = hud.fbLimbBase.armL + swing;
     if (hud.armR) hud.armR.rotation.x = hud.fbLimbBase.armR - swing;

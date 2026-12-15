@@ -356,13 +356,58 @@ function setupStage12Room1() {
   });
 }
 
+/**
+ * パズル松明の点火・消灯フェード (2026/12/16 モーション点検ループ11)。
+ * lit 判定は即時確定し、炎と光量だけ約0.4秒で寄せる
+ * (applyTorchFlicker が flameFade01 を掛ける)。
+ */
+function stage12SetTorchFadeTarget(torch: { mesh: any; lit: boolean }, lit: boolean): void {
+  const u = torch.mesh.userData;
+  if (typeof u.flameFade01 !== 'number') u.flameFade01 = lit ? 0 : 1;
+  u.flameFadeTarget01 = lit ? 1 : 0;
+  if (lit) {
+    if (u.flameOuter) u.flameOuter.visible = true;
+    if (u.flameInner) u.flameInner.visible = true;
+  }
+}
+let stage12TorchFadeLastEnvSec: number | null = null;
+function stage12TorchFadeDt(): number {
+  const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
+  const dt = stage12TorchFadeLastEnvSec === null
+    ? 0.016 : Math.max(0, Math.min(0.1, envSec - stage12TorchFadeLastEnvSec));
+  stage12TorchFadeLastEnvSec = envSec;
+  return dt;
+}
+function stage12UpdateTorchFades(
+  torches: Array<{ mesh: any; lit: boolean }>, dt: number,
+): void {
+  for (const torch of torches) {
+    const u = torch.mesh.userData;
+    if (typeof u.flameFade01 !== 'number') u.flameFade01 = torch.lit ? 1 : 0;
+    const target = typeof u.flameFadeTarget01 === 'number'
+      ? u.flameFadeTarget01 : (torch.lit ? 1 : 0);
+    const step = Math.max(0, dt) / 0.4;
+    const cur = u.flameFade01;
+    u.flameFade01 = target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
+    if (u.flameFade01 <= 0) {
+      if (u.flameOuter) u.flameOuter.visible = false;
+      if (u.flameInner) u.flameInner.visible = false;
+      if (u.light) u.light.intensity = 0;
+      continue;
+    }
+    u.baseLightIntensity = 1.1;
+    if (typeof (window as any).applyTorchFlicker === 'function') {
+      (window as any).applyTorchFlicker(torch.mesh);
+    }
+  }
+}
+
 /** 松明1本を灯す/やり直しにする処理 */
 function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
   const expectedDir = STAGE12_TORCH_ORDER[stage12NextTorch];
   torch.lit = true;
-  torch.mesh.userData.flameOuter.visible = true;
-  torch.mesh.userData.flameInner.visible = true;
-  torch.mesh.userData.light.intensity = 1.1;
+  stage12SetTorchFadeTarget(torch, true);
   if (typeof SFX !== 'undefined' && SFX.cursor) SFX.cursor();
 
   if (torch.dir === expectedDir) {
@@ -389,9 +434,7 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
     stage12NextTorch = 0;
     stage12Torches.forEach(t => {
       t.lit = false;
-      t.mesh.userData.flameOuter.visible = false;
-      t.mesh.userData.flameInner.visible = false;
-      t.mesh.userData.light.intensity = 0;
+      stage12SetTorchFadeTarget(t, false);
     });
     showToast('とたんに 灯りが かき消え……なにかが 目を覚ました！');
     spawnEnemy(-2, 0, [0, 6]);
@@ -402,13 +445,8 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
 /** 部屋1の松明インタラクション判定(毎フレーム呼び出す) */
 function updateStage12TorchPuzzle() {
   if (stage12ActiveRoom !== 'room1' || !stage12Torches.length) return;
-  // 2026/12/15 修正(夜間点検): 点火中のパズル松明の炎が静止していた。
-  // 通常松明と同じ式でちらつかせる(基準光量は点火時の1.1)。
-  for (const torch of stage12Torches) {
-    if (!torch.lit) continue;
-    torch.mesh.userData.baseLightIntensity = 1.1;
-    if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(torch.mesh);
-  }
+  // 点火中のちらつきと点火・消灯フェード(基準光量は点火時の1.1)
+  stage12UpdateTorchFades(stage12Torches, stage12TorchFadeDt());
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
 
@@ -571,11 +609,15 @@ function getStage12MovementSpeedMult() {
 }
 
 function updateStage12BogAnimations(dt = 0.016) {
+  void dt;
+  // 環境時計基準(会話・メニュー・戦闘復帰時に泡の位相が跳ばない)
+  const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
   stage12BogZones.forEach((bog, index) => {
     const bubbles = bog.mesh?.userData?.bogBubbles || [];
     bubbles.forEach((bubble: any, i: number) => {
-      bubble.position.y = 0.16 + Math.sin(performance.now() * 0.002 + i * 1.7 + index) * 0.025;
-      bubble.material.opacity = 0.45 + (Math.sin(performance.now() * 0.003 + i) + 1) * 0.15;
+      bubble.position.y = 0.16 + Math.sin(envSec * 2 + i * 1.7 + index) * 0.025;
+      bubble.material.opacity = 0.45 + (Math.sin(envSec * 3 + i) + 1) * 0.15;
     });
   });
 }
@@ -877,9 +919,7 @@ function setupStage12Room4() {
 /** 部屋4の松明1本を灯す/やり直しにする処理（部屋1の stage12LightTorch と同じ流れ） */
 function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean }) {
   torch.lit = true;
-  torch.mesh.userData.flameOuter.visible = true;
-  torch.mesh.userData.flameInner.visible = true;
-  torch.mesh.userData.light.intensity = 1.1;
+  stage12SetTorchFadeTarget(torch, true);
   if (typeof SFX !== 'undefined' && SFX.cursor) SFX.cursor();
 
   const checked = stage12CheckTorchOrder(STAGE12_TORCH_ORDER_ROOM4, stage12Room4NextTorch, torch.dir);
@@ -905,9 +945,7 @@ function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean })
     stage12Room4NextTorch = 0;
     stage12Room4Torches.forEach(t => {
       t.lit = false;
-      t.mesh.userData.flameOuter.visible = false;
-      t.mesh.userData.flameInner.visible = false;
-      t.mesh.userData.light.intensity = 0;
+      stage12SetTorchFadeTarget(t, false);
     });
     showToast('とたんに 灯りが かき消え……なにかが 目を覚ました！');
     spawnEnemy(-2, 0, [0, 6]);
@@ -918,12 +956,8 @@ function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean })
 /** 部屋4の松明インタラクション判定(毎フレーム呼び出す。main.ts から呼ばれる) */
 function updateStage12Room4TorchPuzzle() {
   if (stage12ActiveRoom !== 'room4' || !stage12Room4Torches.length) return;
-  // 点火中の炎のちらつき(部屋1と同じ。基準光量1.1)
-  for (const torch of stage12Room4Torches) {
-    if (!torch.lit) continue;
-    torch.mesh.userData.baseLightIntensity = 1.1;
-    if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(torch.mesh);
-  }
+  // 点火中のちらつきと点火・消灯フェード(部屋1と同じ。基準光量1.1)
+  stage12UpdateTorchFades(stage12Room4Torches, stage12TorchFadeDt());
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
 

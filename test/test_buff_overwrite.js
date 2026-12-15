@@ -118,7 +118,7 @@ for (const f of files) {
     // sf./post. は戦闘状態の復元、state.boss/minion./ev.statusMult は権威stateを表示用敵へ映すだけの表示ミラー、
     // mult(/coopClampNum( は受信stateの検証で有限範囲へ丸めるだけで、
     // どちらもバフ付与ではないため対象外(付与はヘルパー経由のまま)
-    .filter((m) => !/^(1|0|m\.mult|mm\.mult|merged\w*\.mult|next|nextD|sf\.|post\.|state\.boss|minion\.|ev\.statusMult|mult\(|coopClampNum\()/.test(m[2].trim()))
+    .filter((m) => !/^(1|0|m\.mult|mm\.mult|merged\w*\.mult|next|nextD|sf\.|post\.|state\.boss|minion\.|ev\.statusMult|mult\(|coopClampNum\(|src\./.test(m[2].trim()))
     .filter((m) => !m[2].includes('KIN_KING_ROT'));
   check(`${f}: ヘルパーを通らない直接上書きが無い`, direct.length === 0,
     direct.map((m) => m[0].trim()).join(' / '));

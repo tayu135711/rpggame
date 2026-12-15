@@ -149,7 +149,7 @@ const pf = (name, over = {}) => ({
 
   const st2 = {
     parent: { name: 'p', fighters: [pf('攻撃側', { spd: 30, atk: 50 })] },
-    child: { name: 'c', fighters: [pf('うに大王', { spd: 1, model: { typeName: 'うに大王' } })] },
+    child: { name: 'c', fighters: [pf('うに大王', { spd: 1, element: 'water', model: { typeName: 'うに大王' } })] },
     round: 1,
   };
   const res2 = pctx.api.resolvePvpRound(st2,

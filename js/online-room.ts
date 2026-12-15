@@ -1696,11 +1696,15 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpSkillOwn = event.actionType === 'skill'
         ? fighter.skills.find((entry) => entry.name === event.moveName) : undefined;
       // 2026/12/11 追加(新とくぎ3案): まねるは記録した技の名前で届くため、
-      // 自分の技に無い名前+まねる所持なら、同じ陣営の技から記録技を引いて合図を出す
+      // 自分の技に無い名前+まねる所持なら記録技を引いて合図を出す。
+      // 2026/12/16 修正(モーション点検loop14): 記録技は敵陣営の技なのに
+      // 自陣営だけを探していて見つからず、技固有モーション・爆発・背水・
+      // ため判定が落ちていた。buff/debuff再生と同じく両陣営から探す。
       const pvpMimic = event.actionType === 'skill' && !pvpSkillOwn
         && fighter.skills.some((entry) => (entry as any).mimic);
       const pvpSkill = pvpSkillOwn || (pvpMimic
-        ? pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
+        ? (pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
+          || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName))
         : undefined);
       const pvpType = (window.ENEMY_TYPES || []).find((entry: any) => entry && entry.name === fighter.name);
       const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
@@ -1738,7 +1742,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           if (attackerModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(attackerModel, false);
         }
         window.triggerAttackMotion(attackerModel, direction, motion, {
-          element: fighter.element,
+          element: (event.actionType === 'skill' && pvpSkill?.element) ? pvpSkill.element : fighter.element,
           targetMesh: targetModel,
           bossUltimate: Boolean(pvpUltimateMotion),
           bossMotion: pvpUltimateMotion || undefined,
@@ -1757,7 +1761,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (!await pvpWaitForBattleTime(strikeDelay, epoch)) return false;
       window.triggerHitReaction(targetModel, {
         big: Number(event.damage) >= 20 || Boolean(event.critical),
-        element: fighter.element,
+        element: (event.actionType === 'skill' && pvpSkill?.element) ? pvpSkill.element : fighter.element,
         damage: event.damage,
         critical: event.critical,
         sourceMesh: attackerModel,
@@ -1806,16 +1810,28 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
 
     if (event.type === 'skill') {
       // 補助技の使用宣言。効果は続く heal/revive/buff/debuff イベントで見せる
-      pvpAppendLog(`${fighter.name} の ${event.moveName}！`);
-      pvpActionStatus(`${fighter.name} の ${event.moveName}！`);
-      const skill = fighter.skills.find((entry) => entry.name === event.moveName);
+      // 2026/12/16 修正(モーション点検loop14): まねた支援技は宣言が記録技の
+      // 1本だけになり、viaMimic でまねる合図と宣言文を出す。役割・属性は
+      // イベントの skillRole/skillElement を優先し、無い旧イベントでは
+      // 両陣営の技から引く(従来は自陣営だけ見て既定に寄っていた)。
+      const skill = fighter.skills.find((entry) => entry.name === event.moveName)
+        || pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
+        || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName);
+      const skillRole = event.skillRole || skill?.role || 'buff';
+      const skillElement = event.skillElement || skill?.element || fighter.element;
+      const declaration = event.viaMimic
+        ? `${fighter.name} は ${event.moveName} を まねた！`
+        : `${fighter.name} の ${event.moveName}！`;
+      pvpAppendLog(declaration);
+      pvpActionStatus(declaration);
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.setBattleCameraMode?.('action');
+      if (event.viaMimic && model && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(model);
       if (typeof window.triggerSupportSkillMotion === 'function') {
-        window.triggerSupportSkillMotion(model, skill?.role || 'buff');
+        window.triggerSupportSkillMotion(model, skillRole);
       }
       if (typeof window.spawnSupportSkillEffect === 'function') {
-        window.spawnSupportSkillEffect(model, skill?.element || fighter.element, skill?.role || 'buff');
+        window.spawnSupportSkillEffect(model, skillElement, skillRole);
       }
       if (pvpView && event.mpCost) {
         const viewActor = pvpView[event.side].fighters[event.fighterIdx];
@@ -1842,6 +1858,11 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         window.triggerSupportTargetReaction(model, 'heal');
       }
       if (amount > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+      // 2026/12/16 修正(モーション点検loop14): 実際に増えたHP量を頭上に出す
+      // (満タン=amount 0 では出さない。通常戦闘・協力とそろえる)
+      if (amount > 0 && typeof window.showDamagePopup === 'function') {
+        window.showDamagePopup(amount, false, true, pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model);
+      }
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
         if (viewTarget) viewTarget.hp = Math.min(viewTarget.maxHp, viewTarget.hp + amount);
@@ -1858,6 +1879,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(model);
       if (typeof window.triggerSupportTargetReaction === 'function') {
         window.triggerSupportTargetReaction(model, 'revive');
+      }
+      // 2026/12/16 修正(モーション点検loop14): 復活後のHPを頭上に出す
+      if ((event.amount || 0) > 0 && typeof window.showDamagePopup === 'function') {
+        window.showDamagePopup(event.amount || 0, false, true, pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model);
       }
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
@@ -1894,6 +1919,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpAppendLog(text);
       pvpActionStatus(text, event.type === 'buff' ? 'support' : 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
+      // 2026/12/16 修正(モーション点検loop14): MP回復量を「MP +N」で頭上に出す
+      if (event.stat === 'mpRestore' && (event.amount || 0) > 0 && typeof window.showDamagePopup === 'function') {
+        window.showDamagePopup(event.amount || 0, false, true, pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model, true, '', 'MP');
+      }
       // ため開始は専用モーションが主役。受け側反応(900ms)を重ねるとoverlay分岐で
       // ため開始の姿勢が一度も反映されず消えてしまうため、chargeでは出さない。
       if (event.stat !== 'charge' && typeof window.triggerSupportTargetReaction === 'function') {
@@ -1965,10 +1994,16 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'miss') {
-      const skill = fighter.skills.find((entry) => entry.name === event.moveName);
-      const text = skill?.role === 'heal'
+      // 2026/12/16 修正(モーション点検loop14): まねた回復・復活技の不発は
+      // 自陣営の名前検索では役割が分からず「きかなかった」になっていた。
+      // イベントの skillRole を優先し、無い旧イベントでは両陣営から引く。
+      const skill = fighter.skills.find((entry) => entry.name === event.moveName)
+        || pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
+        || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName);
+      const missRole = event.skillRole || skill?.role;
+      const text = missRole === 'heal'
         ? '回復できる みかたが いなかった。'
-        : skill?.role === 'revive'
+        : missRole === 'revive'
           ? 'たおれている みかたは いなかった。'
           : `${fighter.name} には きかなかった！`;
       pvpAppendLog(text);

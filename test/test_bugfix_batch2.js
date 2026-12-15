@@ -192,6 +192,10 @@ console.log('--- B5: 蘇生とくぎのHP上書き ---');
         logAction: () => {},
         // 2026/12/11 追加(キャラ強さ調整): まねる用の直前とくぎ記録。蘇生の検証には影響しないため空実装にする
         recordAllySkillForMimic: () => {},
+        // 2026/12/16 追随(モーション点検loop14): 回復・MP数字表示のヘルパー。
+        // 蘇生の検証には影響しないため空実装にする
+        showAllyHealPopup: () => {},
+        showAllyMpPopup: () => {},
         // 2026/12/04 B-1: escapeHtml は runtime-lifecycle.ts の共通関数になったため、ハーネス側でも用意する
         escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
         log: (m) => logs.push(String(m)),

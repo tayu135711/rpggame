@@ -1354,6 +1354,48 @@ const islandGuidePaths = { takeo: new THREE.Group(), port: new THREE.Group() };
 const islandGuideTargets = { takeo: new THREE.Group(), port: new THREE.Group() };
 islandGuideGroup.add(islandGuidePaths.takeo, islandGuidePaths.port, islandGuideTargets.takeo, islandGuideTargets.port);
 
+// 2026/12/16 追加(モーション点検ループ14): 道しるべのフェード包絡。
+// 共有素材2つ(takeo/port)の不透明度へ短いフェードを掛け、目的地切替・
+// 表示切替・飾り付けモード開始/終了で二値出現や瞬間移動に見えないように
+// する。タイル配置・案内条件・基準不透明度0.58は不変。包絡が尽きるまで
+// visible を保ち、尽きたら消す。
+const ISLAND_GUIDE_BASE_OPACITY = 0.58;
+const ISLAND_GUIDE_FADE_SEC = 0.35;
+const islandGuideFade = {
+  takeo: { t: 0, target: 0 },
+  port: { t: 0, target: 0 },
+  group: { t: 1, target: 1 },
+};
+let islandGuideFadeLastMs = 0;
+function updateIslandGuideFade(): void {
+  const nowMs = performance.now();
+  const dt = islandGuideFadeLastMs
+    ? Math.min(0.05, Math.max(0, (nowMs - islandGuideFadeLastMs) / 1000)) : 0;
+  islandGuideFadeLastMs = nowMs;
+  const step = dt / ISLAND_GUIDE_FADE_SEC;
+  for (const key of ['takeo', 'port', 'group'] as const) {
+    const f = islandGuideFade[key];
+    f.t += Math.max(-step, Math.min(step, f.target - f.t));
+  }
+  const smooth01 = (v: number) => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
+  const groupE = smooth01(islandGuideFade.group.t);
+  islandGuideMaterials.takeo.opacity = ISLAND_GUIDE_BASE_OPACITY * smooth01(islandGuideFade.takeo.t) * groupE;
+  islandGuideMaterials.port.opacity = ISLAND_GUIDE_BASE_OPACITY * smooth01(islandGuideFade.port.t) * groupE;
+  islandGuideGroup.visible = islandGuideFade.group.t > 0.001;
+  const takeoShown = islandGuideFade.takeo.t > 0.001;
+  const portShown = islandGuideFade.port.t > 0.001;
+  islandGuidePaths.takeo.visible = takeoShown;
+  islandGuideTargets.takeo.visible = takeoShown;
+  islandGuidePaths.port.visible = portShown;
+  islandGuideTargets.port.visible = portShown;
+}
+(window as any).updateIslandGuideFade = updateIslandGuideFade;
+// 飾り付けモード開始/終了時の案内グループ切替も同じ包絡に寄せる
+(window as any).setIslandGuideDecorationHidden = (hidden: boolean) => {
+  islandGuideFade.group.target = hidden ? 0 : 1;
+  updateIslandGuideFade();
+};
+
 // 道しるべの形状・素材は共有し、タイル自体もグループ内で再利用する。
 // 以前は毎フレーム全タイルを作り直し、プレイヤー位置から目的地までの距離を
 // 均等割りしていたため、歩くたびに全タイルの間隔が再配分されて配置が跳んでいた。
@@ -1565,8 +1607,7 @@ function updateIslandTutorialPractice() {
 function refreshIslandTutorialGuide() {
   const tutorialFinished = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoIslandTutorial;
   const takeoGuideVisible = !tutorialFinished;
-  islandGuidePaths.takeo.visible = takeoGuideVisible;
-  islandGuideTargets.takeo.visible = takeoGuideVisible;
+  islandGuideFade.takeo.target = takeoGuideVisible ? 1 : 0;
 
   const wp = currentIslandTutorialWaypoint();
   // 2026/12/11 追加(最初の15分点検): 目的地案内はチュートリアル中(タケオの説明前・
@@ -1592,9 +1633,9 @@ function refreshIslandTutorialGuide() {
       islandGuideBuiltKey = guideKey;
       addIslandGuidePath(islandGuidePaths.port, { x: islandPlayer.position.x, z: islandPlayer.position.z }, wp.pos, islandGuideMaterials.port);
       addIslandGuideTarget(islandGuideTargets.port, wp.pos, islandGuideMaterials.port);
+      islandGuideFade.port.t = 0; // 張り直した道はフェードインで出す(瞬間移動に見せない)
     }
-    islandGuidePaths.port.visible = true;
-    islandGuideTargets.port.visible = true;
+    islandGuideFade.port.target = 1;
     if (islandGuideHintEl && islandGuideHintEl.textContent !== wp.hint) islandGuideHintEl.textContent = wp.hint;
   } else {
     // ツアー終了後はタケオ→船の固定道しるべへ戻す(ツアー中の張り替えが残らない)
@@ -1602,9 +1643,9 @@ function refreshIslandTutorialGuide() {
       islandGuideBuiltKey = 'static';
       addIslandGuidePath(islandGuidePaths.port, TAKEO_POS, PORT_POS, islandGuideMaterials.port);
       addIslandGuideTarget(islandGuideTargets.port, PORT_POS, islandGuideMaterials.port);
+      islandGuideFade.port.t = 0; // 固定道しるべへ戻すときもフェードイン
     }
-    islandGuidePaths.port.visible = tutorialFinished;
-    islandGuideTargets.port.visible = tutorialFinished;
+    islandGuideFade.port.target = tutorialFinished ? 1 : 0;
     if (islandGuideHintEl) {
       const hintText = tutorialFinished
         ? 'つぎの目的地：左奥の 船（ステージ選択）'
@@ -1612,6 +1653,7 @@ function refreshIslandTutorialGuide() {
       if (islandGuideHintEl.textContent !== hintText) islandGuideHintEl.textContent = hintText;
     }
   }
+  updateIslandGuideFade();
 }
 refreshIslandTutorialGuide();
 
@@ -1630,8 +1672,71 @@ function openIslandNpcEyes(skipMukimuki: boolean = false): void {
 }
 (window as any).openIslandNpcEyes = openIslandNpcEyes;
 
+// 2026/12/16 追加(モーション点検ループ14): ステージ4クリア後の会話で
+// 「港へ向かった」と言ったタケオが、その場に立ったまま会話終了の瞬間に
+// 消えていた。会話終了後に港方向へ短い退場歩行を挟んでから隠す。
+// カメラ・会話・進行フラグの意味は変えない(フラグは従来どおり会話終了で立つ)。
+let takeoPortExitWalk: {
+  t: number; duration: number; fromX: number; fromZ: number;
+  dirX: number; dirZ: number; distance: number;
+  armLx: number; armRx: number; legLx: number; legRx: number;
+} | null = null;
+function startTakeoPortExitWalk(): void {
+  const dx = PORT_POS.x - takeoNPC.position.x;
+  const dz = PORT_POS.z - takeoNPC.position.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ud = takeoNPC.userData || {};
+  takeoPortExitWalk = {
+    t: 0, duration: 2.6,
+    fromX: takeoNPC.position.x, fromZ: takeoNPC.position.z,
+    dirX: dx / len, dirZ: dz / len, distance: 6,
+    armLx: ud.armL ? ud.armL.rotation.x : 0,
+    armRx: ud.armR ? ud.armR.rotation.x : 0,
+    legLx: ud.legL ? ud.legL.rotation.x : 0,
+    legRx: ud.legR ? ud.legR.rotation.x : 0,
+  };
+  takeoNPC.visible = true;
+}
+(window as any).startTakeoPortExitWalk = startTakeoPortExitWalk;
+(window as any).isTakeoPortExitWalking = () => !!takeoPortExitWalk;
+function updateTakeoPortExitWalk(dt: number): boolean {
+  const walk = takeoPortExitWalk;
+  if (!walk) return false;
+  walk.t += Math.min(0.1, Math.max(0, dt));
+  const u = Math.min(1, walk.t / walk.duration);
+  const eased = u * u * (3 - 2 * u); // 出だしと止まり際をなめらかに
+  const dist = walk.distance * eased;
+  takeoNPC.position.x = walk.fromX + walk.dirX * dist;
+  takeoNPC.position.z = walk.fromZ + walk.dirZ * dist;
+  const stride = Math.sin(dist * 4.2);
+  const amp = Math.sin(Math.PI * u); // 歩き始め・終わりで振幅を絞る
+  takeoNPC.position.y = Math.abs(Math.sin(dist * 4.2)) * 0.04 * amp;
+  const targetYaw = Math.atan2(walk.dirX, walk.dirZ);
+  let yawDiff = targetYaw - takeoNPC.rotation.y;
+  yawDiff = Math.atan2(Math.sin(yawDiff), Math.cos(yawDiff));
+  takeoNPC.rotation.y += yawDiff * (1 - Math.exp(-6 * Math.max(0, dt)));
+  const ud = takeoNPC.userData || {};
+  if (ud.armL) ud.armL.rotation.x = walk.armLx + stride * 0.45 * amp;
+  if (ud.armR) ud.armR.rotation.x = walk.armRx - stride * 0.45 * amp;
+  if (ud.legL) ud.legL.rotation.x = walk.legLx - stride * 0.5 * amp;
+  if (ud.legR) ud.legR.rotation.x = walk.legRx + stride * 0.5 * amp;
+  if (u >= 1) {
+    takeoPortExitWalk = null;
+    takeoNPC.visible = false;
+    // 次に姿が戻る経路(セーブ復元等)でも定位置から出るよう戻しておく
+    takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
+    takeoNPC.rotation.y = Math.PI * 0.3;
+    if (ud.armL) ud.armL.rotation.x = walk.armLx;
+    if (ud.armR) ud.armR.rotation.x = walk.armRx;
+    if (ud.legL) ud.legL.rotation.x = walk.legLx;
+    if (ud.legR) ud.legR.rotation.x = walk.legRx;
+  }
+  return true;
+}
+
 /** タケオさんの待機アニメ (落ち着いた呼吸 + まばたき + 頷き + 腕のゆらめき) */
 function updateTakeoIdle(dt: number) {
+  if (updateTakeoPortExitWalk(dt)) return; // 退場歩行中は待機に戻さない
   if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return; // 出かけていて島にいない
   takeoIdleTime += dt;
   const ud = takeoNPC.userData;

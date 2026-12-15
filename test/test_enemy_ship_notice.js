@@ -92,7 +92,8 @@ check('chase→あきらめ距離で return', ctx.sailEnemyShipNextMode('chase',
 check('return→再発見で chase', ctx.sailEnemyShipNextMode('return', 20, 10, true) === 'chase');
 
 /* ===== 配線の静的チェック ===== */
-check('chase 遷移で発見音を鳴らす', sailing.includes('SFX.enemyNotice') && sailing.includes('sailEnemyNoticeShouldPlay(now, sailEnemyNoticeSoundAt)'));
+// ループ14: UI凍結中は遷移を進めないため、発見音の時刻もshipNow基準へ変更(意図した変更)
+check('chase 遷移で発見音を鳴らす', sailing.includes('SFX.enemyNotice') && sailing.includes('sailEnemyNoticeShouldPlay(shipNow, sailEnemyNoticeSoundAt)'));
 check('「！」は chase 中だけ表示', sailing.includes("ship.notice.visible = ship.mode === 'chase'"));
 check('「！」はボスの「！」と同じ系統 (白字+赤ティント+depthTest無効)',
   sailing.includes("ctx.fillText('!', 64, 65)") && sailing.includes('0xff5050') && sailing.includes('0xff2020') && sailing.includes('depthTest: false'));

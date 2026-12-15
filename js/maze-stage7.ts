@@ -816,6 +816,14 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
   });
 }
 
+/** 湯気・煙の終了片付け(シーン除去・装飾リスト除去・破棄をそろえる) */
+function disposeStage7Puff(mesh: any): void {
+  if (window.scene) window.scene.remove(mesh);
+  stageDecorations = stageDecorations.filter((d: any) => d !== mesh);
+  // 湯気は専用マテリアル、煙は clone 済みなので素材ごと破棄してよい
+  if (typeof disposeStageGeometry === 'function') disposeStageGeometry(mesh);
+}
+
 /** 炭を掘ったときの煙 (灰色の球が上がって消える) */
 function spawnStage7SmokePuffs(x: number, z: number): void {
   const smokeMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, flatShading: true, transparent: true, opacity: 0.55 });
@@ -1103,7 +1111,7 @@ function updateStage7Gimmicks(dt: number): void {
       s.mesh.scale.setScalar(1 + s.t * 1.1);
       if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.6 - s.t * 0.55);
       if (s.t > 1.1) {
-        if (window.scene) window.scene.remove(s.mesh);
+        disposeStage7Puff(s.mesh);
         stage7SteamBursts.splice(i, 1);
       }
     }
@@ -1120,7 +1128,7 @@ function updateStage7Gimmicks(dt: number): void {
       s.mesh.scale.setScalar(1 + s.t * 0.8);
       if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.55 - s.t * 0.45);
       if (s.t > 1.3) {
-        if (window.scene) window.scene.remove(s.mesh);
+        disposeStage7Puff(s.mesh);
         stage7SmokePuffs.splice(i, 1);
       }
     }

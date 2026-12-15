@@ -98,6 +98,12 @@ let spiritStatue: { x: number; z: number; mesh: any; orb: any } | null = null;
 let spiritHealLight: any = null;
 let spiritBossBlackout: { bossX: number; bossZ: number; done: boolean; active: boolean; t: number } | null = null;
 let spiritInteractUntil = 0;
+// 2026/12/16 修正(モーション点検ループ14): 暗転の霧・回復泉ライトと石像の
+// 発光が二値で跳んでいた。判定・暗転の長さは即時確定のまま、表示だけ
+// 目標値へ短く寄せる。目標が null の間は触らない(天気の霧上書きと競合しない)。
+let spiritFogFarTarget: number | null = null;
+let spiritHealLightTarget: number | null = null;
+let spiritStatueGlowTarget: number | null = null;
 let spiritLightPhaseSec = 0; // 光の位相(dt積算。会話・メニュー復帰時に跳ばない)
 let spiritHintUntil = 0;
 
@@ -112,6 +118,9 @@ function resetStage5SpiritLight(): void {
   spiritStatue = null;
   spiritHealLight = null;
   spiritBossBlackout = null;
+  spiritFogFarTarget = null;
+  spiritHealLightTarget = null;
+  spiritStatueGlowTarget = null;
   spiritInteractUntil = 0;
   spiritHintUntil = 0;
 }
@@ -331,7 +340,10 @@ function spawnSpiritStatue(x: number, z: number): void {
   obstacles.push({ x, z, r: 0.6 });
   spiritStatue = { x, z, mesh: group, orb };
   const flags = (window as any).storyFlags || {};
-  if (flags.stage5F2SpiritLamp && orb.material) orb.material.emissiveIntensity = 1.0;
+  if (flags.stage5F2SpiritLamp && orb.material) {
+    orb.material.emissiveIntensity = 1.0; // 再訪復元は即時のまま
+    spiritStatueGlowTarget = 1.0;
+  }
 }
 
 /** 光で浮かぶ文字の石碑を置く (隠しの泉の入口) */
@@ -391,7 +403,7 @@ function offerSpiritLightToStatue(): void {
   if (flags.stage5F2SpiritLamp) return;
   flags.stage5F2SpiritLamp = true;
   if (spiritStatue && spiritStatue.orb && spiritStatue.orb.material) {
-    spiritStatue.orb.material.emissiveIntensity = 1.2;
+    spiritStatueGlowTarget = 1.2; // 発光だけ短く寄せる(判定・報酬は即時)
   }
   if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('spiritlamp', 1);
   if (typeof window.showDialogueOnce === 'function') {
@@ -421,11 +433,39 @@ function startSpiritBossBlackout(): void {
   spiritBossBlackout.t = 1.6;
   spiritLightCarried = false;
   applySpiritLightState();
-  const scene = window.scene;
-  if (scene && scene.fog) scene.fog.far = STAGE5_F2_BLACKOUT_FOG_FAR;
-  if (spiritHealLight) spiritHealLight.intensity = 0;
+  spiritFogFarTarget = STAGE5_F2_BLACKOUT_FOG_FAR;
+  spiritHealLightTarget = 0;
   if (typeof window.showToast === 'function') window.showToast('光が……消えた！？ 真っ暗だ……');
 }
+
+/** 暗転・石像の表示だけを目標へ寄せる(会話中も main.ts から呼べる) */
+function updateStage5SpiritLightVisuals(dt: number): void {
+  const step = 1 - Math.exp(-8 * Math.max(0, dt)); // 約0.4秒でほぼ到達
+  const scene = window.scene;
+  if (spiritFogFarTarget !== null && scene && scene.fog) {
+    scene.fog.far += (spiritFogFarTarget - scene.fog.far) * step;
+    if (Math.abs(spiritFogFarTarget - scene.fog.far) < 0.05) {
+      scene.fog.far = spiritFogFarTarget;
+      spiritFogFarTarget = null;
+    }
+  }
+  if (spiritHealLightTarget !== null && spiritHealLight) {
+    spiritHealLight.intensity += (spiritHealLightTarget - spiritHealLight.intensity) * step;
+    if (Math.abs(spiritHealLightTarget - spiritHealLight.intensity) < 0.01) {
+      spiritHealLight.intensity = spiritHealLightTarget;
+      spiritHealLightTarget = null;
+    }
+  }
+  if (spiritStatueGlowTarget !== null && spiritStatue && spiritStatue.orb && spiritStatue.orb.material) {
+    const mat = spiritStatue.orb.material;
+    mat.emissiveIntensity += (spiritStatueGlowTarget - mat.emissiveIntensity) * step;
+    if (Math.abs(spiritStatueGlowTarget - mat.emissiveIntensity) < 0.01) {
+      mat.emissiveIntensity = spiritStatueGlowTarget;
+      spiritStatueGlowTarget = null;
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateStage5SpiritLightVisuals = updateStage5SpiritLightVisuals;
 
 /** 光の毎フレーム更新 (main.ts のフィールド探索分岐から呼ぶ) */
 function updateStage5SpiritLight(dt: number): void {
@@ -433,6 +473,7 @@ function updateStage5SpiritLight(dt: number): void {
     if (spiritLightCarried) spiritLightCarried = false;
     return;
   }
+  updateStage5SpiritLightVisuals(dt);
   if (!spiritPedestal) return;
   const player = window.player;
   if (!player) return;
@@ -505,9 +546,8 @@ function updateStage5SpiritLight(dt: number): void {
       spiritBossBlackout.t -= dt;
       if (spiritBossBlackout.t <= 0) {
         spiritBossBlackout.active = false;
-        const scene = window.scene;
-        if (scene && scene.fog) scene.fog.far = STAGE5_F2_FOG_FAR;
-        if (spiritHealLight) spiritHealLight.intensity = 1.2;
+        spiritFogFarTarget = STAGE5_F2_FOG_FAR;
+        spiritHealLightTarget = 1.2;
         if (typeof window.showDialogueOnce === 'function') {
           window.showDialogueOnce('stage5-f2-blackout', [
             { name: '', text: '……回復の泉の光だけが、静かに戻ってきた。' },

@@ -498,6 +498,14 @@ function updateIslandWillOWispDecorations(dt: number): void {
   for (const rec of freeDecorations) {
     if (rec && rec.itemKey === 'willowisp') collect(decorationFreeMeshes[rec.id]);
   }
+  // 2026/12/16 修正(モーション点検ループ14): 配置中のゴースト内側モデルも
+  // 漂わせる。以前はゴーストだけ静止し、確定した瞬間に漂い位置へ跳んでいた。
+  // ゴーストの不透明度0.58は makeDecorationGhost 側のまま上書きしない
+  // (updateWillOWisps は位置と光の強さだけを書く)。
+  if (typeof decorationPlacementGhost !== 'undefined' && decorationPlacementGhost
+    && typeof decorationPlacementItemKey !== 'undefined' && decorationPlacementItemKey === 'willowisp') {
+    collect(decorationPlacementGhost);
+  }
   if (inners.length) updateWillOWisps(inners, dt, islandWillOWispTimeSec);
 }
 window.updateIslandWillOWispDecorations = updateIslandWillOWispDecorations;
@@ -1148,7 +1156,9 @@ function setDecorationMode(active: boolean): void {
   // 2026/12/05 追加: デコモードを抜けたら影マップの通常更新に戻す (影の更新制御は本ファイル末尾)
   if (!active) setDecorationShadowFrozen(false);
   document.body.classList.toggle('decoration-editing', active);
-  if (typeof islandGuideGroup !== 'undefined' && islandGuideGroup) islandGuideGroup.visible = !active;
+  // 道しるべは二値で消さず、島側のフェード包絡へ寄せる(開始・終了とも)
+  if (typeof (window as any).setIslandGuideDecorationHidden === 'function') (window as any).setIslandGuideDecorationHidden(active);
+  else if (typeof islandGuideGroup !== 'undefined' && islandGuideGroup) islandGuideGroup.visible = !active;
   if (active) bindDecorationEditorPointer();
   if (!active) {
     clearDecorationSelection();

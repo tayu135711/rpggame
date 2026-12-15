@@ -105,7 +105,8 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?
     // 固定で入っており、takeoNPC.visible = false で姿を消した後も円形コリジョンだけが
     // 残り続けて、いない場所にぶつかり続けていた。見た目(visible)と連動させ、
     // タケオが不在の間はこの障害物を無効にする。
-    if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z && !takeoNPC.visible) return false;
+    if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z
+      && (!takeoNPC.visible || (typeof (window as any).isTakeoPortExitWalking === 'function' && (window as any).isTakeoPortExitWalking()))) return false;
     return hits(o.x, o.z, o.r);
   });
   if (hitsStatic) return true;
@@ -811,6 +812,27 @@ function createIslandChefApron(): any {
 }
 
 /**
+ * 料理小物(コック帽・エプロン)と腕目標の形態別位置 (2026/12/16 追加・
+ * モーション点検ループ14)。以前は人間座標固定で、モンスター形態では
+ * 帽子のバンドとエプロンが球体・岩体の内側に埋まり、腕目標も体へ
+ * 引き込まれていた。食事の mouthY と同じく heroForm で表引きし、
+ * 体表面へ寄せる。hatBandY は headGroup 座標でのバンド中心、
+ * apronY/apronZ は主人公座標でのエプロン布中心、armL/armR は腕の
+ * 親座標での目標(符号は呼び出し側で腕のある側へ合わせる)。
+ * 料理時間1250ms・鍋の位置・数値は不変。手足は付け足さない
+ * (スライム形態は腕が無いので arm 目標は使われない)。
+ */
+function islandCookingFormLayout(form: string): {
+  hatBandY: number; apronY: number; apronZ: number;
+  armL: [number, number, number]; armR: [number, number, number]; spoonX: number;
+} {
+  if (form === 'slime') return { hatBandY: 1.00, apronY: 0.50, apronZ: 0.60, armL: [0.29, 0.86, 0.30], armR: [0.37, 0.91, 0.36], spoonX: 0.38 };
+  if (form === 'golem') return { hatBandY: 1.20, apronY: 0.66, apronZ: 0.48, armL: [0.50, 0.90, 0.36], armR: [0.52, 0.95, 0.42], spoonX: 0.50 };
+  if (form === 'ghost') return { hatBandY: 0.98, apronY: 0.60, apronZ: 0.58, armL: [0.50, 0.55, 0.38], armR: [0.52, 0.60, 0.42], spoonX: 0.48 };
+  return { hatBandY: 0.72, apronY: 0.74, apronZ: 0.27, armL: [0.29, 0.86, 0.30], armR: [0.37, 0.91, 0.36], spoonX: 0.38 };
+}
+
+/**
  * 目の開閉を二値切替でなく連続量(closeT 0=開 1=閉)で表す。
  * 開いた目は縦に潰れながら閉じ目が育つ。子パーツ単位で縮めるので
  * 目の中心位置は動かない。基準の縦倍率は演出開始時に控えて復元する。
@@ -908,8 +930,9 @@ function playIslandPlayerCookingAnimation(): boolean {
   // 小物は二値で出さず、更新側の包絡で育てる。帽子・エプロンは子の
   // オフセット分だけ位置を補正し、縮んでも頭・体から沈まないようにする。
   [pot, spoon, chefHat, chefApron].forEach((prop: any) => prop.scale.setScalar(0.001));
-  chefHat.position.y = 0.72;
-  chefApron.position.set(0, 0.74, 0.27);
+  const cookLayout = islandCookingFormLayout(userData.heroForm || 'human');
+  chefHat.position.y = cookLayout.hatBandY - 0.72 * 0.001;
+  chefApron.position.set(0, cookLayout.apronY - 0.74 * 0.001, cookLayout.apronZ - 0.27 * 0.001);
   islandPlayerCookingAnimation = {
     player,
     startedAt: performance.now(),
@@ -963,15 +986,16 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   // 左手は鍋を押さえ、右手はスプーンを持って混ぜる。スプーンは右手の側へ置く。
   const sideL = (animation.leftPosition[0] ?? 0) >= 0 ? 1 : -1;
   const sideR = (animation.rightPosition[0] ?? 0) >= 0 ? 1 : -1;
+  const cookLayout = islandCookingFormLayout(userData.heroForm || 'human');
   if (userData.armL) {
-    userData.armL.position.set(mix(animation.leftPosition[0] ?? 0, sideL * 0.29, reach), mix(animation.leftPosition[1] ?? 0, 0.86, reach), mix(animation.leftPosition[2] ?? 0, 0.3, reach));
+    userData.armL.position.set(mix(animation.leftPosition[0] ?? 0, sideL * cookLayout.armL[0], reach), mix(animation.leftPosition[1] ?? 0, cookLayout.armL[1], reach), mix(animation.leftPosition[2] ?? 0, cookLayout.armL[2], reach));
     userData.armL.rotation.set(mix(animation.leftRotation[0] ?? 0, -0.38, reach), mix(animation.leftRotation[1] ?? 0, 0, reach), mix(animation.leftRotation[2] ?? 0, sideL * 0.78, reach));
   }
   if (userData.armR) {
-    userData.armR.position.set(mix(animation.rightPosition[0] ?? 0, sideR * 0.37, reach), mix(animation.rightPosition[1] ?? 0, 0.91, reach) + celebrate * 0.34, mix(animation.rightPosition[2] ?? 0, 0.36, reach));
+    userData.armR.position.set(mix(animation.rightPosition[0] ?? 0, sideR * cookLayout.armR[0], reach), mix(animation.rightPosition[1] ?? 0, cookLayout.armR[1], reach) + celebrate * 0.34, mix(animation.rightPosition[2] ?? 0, cookLayout.armR[2], reach));
     userData.armR.rotation.set(mix(animation.rightRotation[0] ?? 0, -0.72, reach) - stir * 0.3, mix(animation.rightRotation[1] ?? 0, stir, reach), mix(animation.rightRotation[2] ?? 0, sideR * 0.62, reach) - celebrate * sideR * 1.1);
   }
-  animation.spoon.position.x = sideR * 0.38;
+  animation.spoon.position.x = sideR * cookLayout.spoonX; // 右手目標の横位置に合わせる
   { // 向き: 開始0.22秒で正面へ、終わり0.27秒で元の向きへ戻す
     const fromYaw = animation.playerRotation[1] ?? 0;
     let dy = -fromYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -995,11 +1019,12 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   animation.spoon.scale.setScalar(propScale);
   if (animation.chefHat) {
     animation.chefHat.scale.setScalar(propScale);
-    animation.chefHat.position.y = 0.72 * (1 - propScale);
+    // バンド中心が形態別の体表面位置に留まるよう、縮小ぶんを補正する
+    animation.chefHat.position.y = cookLayout.hatBandY - 0.72 * propScale;
   }
   if (animation.chefApron) {
     animation.chefApron.scale.setScalar(propScale);
-    animation.chefApron.position.set(0, 0.74 * (1 - propScale), 0.27 * (1 - propScale));
+    animation.chefApron.position.set(0, cookLayout.apronY - 0.74 * propScale, cookLayout.apronZ - 0.27 * propScale);
   }
   animation.spoon.rotation.z = stir;
   animation.spoon.rotation.x = -0.45 + (stirring ? Math.sin((elapsed - 220) / 140) * 0.12 * stirEnvelope : 0);
@@ -1199,6 +1224,7 @@ function finishIslandHealAnimation(): void {
     if (!model) continue;
     model.position.y = resident.basePosY;
     model.rotation.y = resident.baseRotationY;
+    model.rotation.z = 0; // 歩行の傾きは演出開始時に基準へ寄せ済み。終了で跳ばせない
     model.scale.set(resident.baseScale, resident.baseScale, resident.baseScale);
     const rud = model.userData;
     if (rud && rud.armL) { rud.armL.rotation.x = resident.armBaseLX; rud.armL.rotation.z = resident.armBaseLZ; }
@@ -1457,13 +1483,14 @@ function updateIslandPlayer(dt: number) {
     smoothIslandMoveZ = 0;
     if (typeof window.updateCharacterPresentation === 'function') {
       window.updateCharacterPresentation(islandPlayer, performance.now());
-      // 回復対象外の住民も呼吸・まばたき・素材クリップだけ進める(歩行姿勢で凍らない)
+    }
+    // 2026/12/16 修正(モーション点検ループ14): 回復対象外の住民は
+    // 通常更新(歩行・待機)を続ける。以前は呼吸・まばたきだけ進めており、
+    // 歩行途中の姿勢・位置で凍って見えた。対象住民は除外集合で外し、
+    // 傾きだけ基準へ寄せる(updateIslandLife 側)。
+    if (typeof window.updateIslandLife === 'function') {
       const healTargets = new Set(((islandHealAnimation as any).residents || []).map((r: any) => r.model));
-      const allResidents: any[] = (typeof (window as any).getIslandResidentModels === 'function')
-        ? ((window as any).getIslandResidentModels() || []) : [];
-      for (const m of allResidents) {
-        if (m && !healTargets.has(m)) window.updateCharacterPresentation(m, performance.now());
-      }
+      window.updateIslandLife(dt, healTargets);
     }
     updateTakeoIdle(dt);
     updateMukimukiIdle(dt);
@@ -1497,6 +1524,7 @@ function updateIslandPlayer(dt: number) {
       window.updateCharacterPresentation(islandPlayer, performance.now());
     }
     if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
+    if (typeof (window as any).updateIslandGuideFade === 'function') (window as any).updateIslandGuideFade();
     return;
   }
   refreshIslandTutorialGuide();
@@ -2789,7 +2817,9 @@ function checkStage4AftermathEvent() {
   if (!stage5 || !stage5.unlocked) return;
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
   showDialogueOnce('seenTakeoCurseAftermath', STORY.takeoCurseAftermath, () => {
-    takeoNPC.visible = false;
+    // 会話終了の瞬間に消さず、港方向への短い退場歩行を挟んでから隠す
+    if (typeof (window as any).startTakeoPortExitWalk === 'function') (window as any).startTakeoPortExitWalk();
+    else takeoNPC.visible = false;
   });
 }
 

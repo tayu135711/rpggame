@@ -65,6 +65,7 @@ function remoteFighter(overrides = {}) {
     spd: 10,
     critChance: 0,
     skills: [],
+    model: { kind: 'generic', color: 0x123456 },
     ...overrides,
   };
 }

@@ -212,7 +212,7 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
   const urchinModel = { kind: 'monster', typeName: 'うに大王', evolved: false };
   const st = {
     parent: { name: 'parent', fighters: [mk('攻撃側')] },
-    child: { name: 'child', fighters: [mk('うに大王', { model: urchinModel })] },
+    child: { name: 'child', fighters: [mk('うに大王', { element: 'water', model: urchinModel })] },
     round: 1,
   };
   const res = resolve(st, [{ fighterIdx: 0, type: 'attack', targetIdx: 0 }], [{ fighterIdx: 0, type: 'defend' }], 42);
@@ -225,7 +225,7 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
   // とげで攻撃者が倒れる
   const st2 = {
     parent: { name: 'parent', fighters: [mk('瀕死の攻撃側', { hp: 3 })] },
-    child: { name: 'child', fighters: [mk('うに大王', { model: urchinModel })] },
+    child: { name: 'child', fighters: [mk('うに大王', { element: 'water', model: urchinModel })] },
     round: 1,
   };
   const res2 = resolve(st2, [{ fighterIdx: 0, type: 'attack', targetIdx: 0 }], [{ fighterIdx: 0, type: 'defend' }], 42);
@@ -235,7 +235,7 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
   // うに大王が倒れる一撃では発動しない
   const st3 = {
     parent: { name: 'parent', fighters: [mk('強敵', { atk: 500 })] },
-    child: { name: 'child', fighters: [mk('うに大王', { model: urchinModel, hp: 50 })] },
+    child: { name: 'child', fighters: [mk('うに大王', { element: 'water', model: urchinModel, hp: 50 })] },
     round: 1,
   };
   const res3 = resolve(st3, [{ fighterIdx: 0, type: 'attack', targetIdx: 0 }], [{ fighterIdx: 0, type: 'defend' }], 42);

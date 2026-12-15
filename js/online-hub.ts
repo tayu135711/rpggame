@@ -1838,11 +1838,15 @@ return card;
 function onlineArenaMyPartyCards(): HTMLElement {
 const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
 const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+// 2026/12/15 修正(夜間バグ探し第3周): 登録内容は主人公+仲間3体を全快で送る形
+// (onlineRegisterArenaParty) なのに、編成タブは仲間だけを現在HP/MPで出していた。
+// 表示を登録内容そのもの (主人公入り・全快) に合わせる。
+const trainerNow = (window as any).TRAINER;
+const fighters = trainerNow ? [trainerNow, ...partyNow.slice(0, 3)] : partyNow.slice(0, 3);
 if (!partyNow.length) {
 wrap.append(onlineArenaEl2('p', 'arena-p', '仲間がまだいません。仲間を増やすと登録できます。'));
-return wrap;
 }
-for (const f of partyNow.slice(0, 3)) {
+for (const f of fighters) {
 const skill = (typeof (window as any).getFighterSkillInfo === 'function')
 ? (window as any).getFighterSkillInfo(f) : null;
 wrap.append(onlineArenaFighterCard({
@@ -1850,7 +1854,7 @@ iconUrl: onlineArenaFighterIcon(f),
 name: String(f.name || 'なかま'),
 level: f.level || 1,
 element: f.element,
-hpText: `HP${Math.round(f.hp ?? f.maxHp ?? 0)}/${Math.round(f.maxHp || f.hp || 0)}・MP${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp || 0)}`,
+hpText: `HP${Math.round(f.maxHp || f.hp || 0)}/${Math.round(f.maxHp || f.hp || 0)}・MP${Math.round(f.maxMp || 0)}/${Math.round(f.maxMp || 0)}`,
 skillName: skill ? String(skill.name || '') : '',
 drawn: !!f.isDrawnAlly,
 }));
@@ -2064,7 +2068,7 @@ void onlineRenderArenaRewards(rewardsHost);
 if (onlineArenaTab === 'party') {
 const partySection = onlineArenaEl2('section', 'arena-section');
 partySection.append(onlineArenaEl2('h3', 'arena-section-title', '登録編成'));
-partySection.append(onlineArenaEl2('p', 'arena-p', 'いまの仲間編成が登録されます。編成を変えたら登録し直してください。'));
+partySection.append(onlineArenaEl2('p', 'arena-p', '主人公と仲間編成が全快で登録されます。編成を変えたら登録し直してください。'));
 partySection.append(onlineArenaMyPartyCards());
 const registerBtn = document.createElement('button');
 registerBtn.type = 'button';
@@ -2630,11 +2634,19 @@ return onlineArenaOpponent.members.some((m: any) => !!onlineArenaNormalize(m).is
 function onlineArenaFighterSpeed(f: any): number {
 // 2026/12/15 修正(残り点検): getSpeed には乱数(+0〜2)が入るため、表示のたびに
 // 先攻が変わりうる。表示は乱数なしの基準値で決める(実戦の行動順の乱数は従来どおり)。
-const spdMult = ((f?.spdBuffTurns || 0) > 0 && f?.spdBuffMult) ? f.spdBuffMult : 1;
-if (f?.isTrainer) return 14 * spdMult;
-const atk = typeof f?.atk === 'number' ? f.atk : 5;
+// 2026/12/15 修正(夜間バグ探し第3周): 基準値の式自体も実戦 getSpeed
+// (battle-scene.ts) に合わせる。主人公は食べた仲間のすばやさ分を含み、
+// 仲間は鮮度のすばやさ倍率を含む。すばやさバフは戦闘開始で消えるため入れない。
+if (f?.isTrainer) {
+return 14 + ((typeof eatenBonus !== 'undefined' && typeof eatenBonus.spd === 'number') ? eatenBonus.spd : 0);
+}
+const atk = typeof f?.atk === 'number'
+? f.atk
+: ((f?.typeRef && typeof f.typeRef.atk === 'number') ? f.typeRef.atk : 5);
 const drawnSpdBonus = (f?.isDrawnAlly && typeof f?.spd === 'number') ? Math.max(0, f.spd - 10) : 0;
-return (6 + atk * 0.9 + drawnSpdBonus) * spdMult;
+const freshnessSpdMult = (typeof getFreshnessEffects === 'function')
+? getFreshnessEffects(f).spdMult : 1;
+return (6 + atk * 0.9 + drawnSpdBonus) * freshnessSpdMult;
 }
 
 function onlineArenaMemberSpeed(raw: any): number {

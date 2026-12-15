@@ -241,6 +241,16 @@ interface PvpEvent {
   actionType?: PvpActionType;
   /** buff / debuff / skip イベントの効果内訳 */
   stat?: PvpEffectStat;
+  /**
+   * 2026/12/15 追加(夜間バグ探し第3周): 効果を付けた直後の残りターンと倍率の実値。
+   * 再生側バッジが技名から技を逆引きして近似表示していたため、合流(強い方・
+   * 長い方を残す)後の実値とずれていた。イベントは通信に載らず両画面で同じ値になる。
+   */
+  effectTurns?: number;
+  effectMult?: number;
+  /** 挑発に付随する防御バフの実値 (stat='taunt' のときだけ) */
+  effectDefTurns?: number;
+  effectDefMult?: number;
   /** poison イベントの継続ダメージ名 (どく/やけど) */
   dotLabel?: string;
   /** こんらん・おこりで強制された攻撃のとき、その理由 */
@@ -418,7 +428,13 @@ function pvpValidateActions(team: PvpTeam, opponent: PvpTeam, actions: PvpAction
     if (!isChargeFire && fighter.mp < skill.mpCost) throw new Error(`${side} does not have enough MP`);
     switch (skill.targetMode) {
       case 'enemy':
-        if (!validTarget(opponent.fighters, true)) throw new Error(`${side} action target is invalid`);
+        // 2026/12/15 修正(夜間バグ探し第3周): ため攻撃の発動は、ためた時点の対象が
+        // 前ラウンドに倒れていることが正規プレイでも起きる。実行側は生きている
+        // 相手へ流す決まりなので、発動コマンドだけは倒れた対象でも検証で落とさない
+        // (落とすと両画面とも対戦が中断してしまう)。
+        if (!isChargeFire && !validTarget(opponent.fighters, true)) {
+          throw new Error(`${side} action target is invalid`);
+        }
         break;
       case 'ally':
         if (!validTarget(team.fighters, true)) throw new Error(`${side} action target is invalid`);
@@ -473,6 +489,9 @@ function resolvePvpRound(
     if (action.type !== 'defend') continue;
     const fighter = teamFor(side).fighters[action.fighterIdx]!;
     if (fighter.bound || (fighter.boundTurns || 0) > 0 || (fighter.glareTurns || 0) > 0) continue;
+    // 2026/12/15 修正(夜間バグ探し第3周): おこり中は指示できず通常攻撃になるため、
+    // ぼうぎょを送られても構えは付かない (軽減だけ残るのを防ぐ)。
+    if ((fighter.angerTurns || 0) > 0) continue;
     if (fighter.chargingSkillId) continue; // ため中はぼうぎょできない
     fighter.defending = true;
   }
@@ -522,7 +541,7 @@ function resolvePvpRound(
     const target = teamFor(targetSide).fighters[recipientIdx]!;
     if (covered) {
       // targetIdx は かばわれた味方の番号(飛び出しの再生用)
-      events.push({ type: 'buff', side: targetSide, fighterIdx: recipientIdx, targetIdx, stat: 'cover', moveName: 'かばう' });
+      events.push({ type: 'buff', side: targetSide, fighterIdx: recipientIdx, targetIdx, stat: 'cover', moveName: 'かばう', effectTurns: target.coverTurns || 0, effectMult: target.coverMult ?? 0.7 });
     }
     const baseDamage = Math.max(1, Math.round(actor.atk + random() * 5));
     const affinity = skill ? pvpAffinity(skill.element, target.element) : 1;
@@ -593,7 +612,11 @@ function resolvePvpRound(
     }
     // 2026/12/10 追加(うに大王のとげの反撃): 攻撃を受けて生き残ったうに大王は、
     // 攻撃者にその最大HPの2%のダメージを返す。乱数を使わないので両クライアントで一致する。
-    if (target.hp > 0 && actor.hp > 0 && target.model?.typeName === 'うに大王') {
+    // 2026/12/15 修正(夜間バグ探し第3周): 表示用モデル名だけの偽装でとげが付かないよう、
+    // 名前(進化形含む)・属性・モデルがそろった本物だけに付ける。
+    if (target.hp > 0 && actor.hp > 0 && target.model?.typeName === 'うに大王'
+      && (target.name === 'うに大王' || target.name === '深海のうに大王')
+      && target.element === 'water') {
       const thorn = Math.max(1, Math.round(actor.maxHp * 0.02));
       actor.hp = Math.max(0, actor.hp - thorn);
       events.push({
@@ -663,27 +686,27 @@ function resolvePvpRound(
     if (target.hp <= 0) return;
     if ((skill.confuseChance || 0) > 0 && random() < (skill.confuseChance as number)) {
       target.confuseTurns = skill.confuseTurns || 2;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'confuse', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'confuse', moveName: skill.name, effectTurns: target.confuseTurns });
     }
     if ((skill.angerChance || 0) > 0 && random() < (skill.angerChance as number)) {
       target.angerTurns = skill.angerTurns || 2;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'anger', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'anger', moveName: skill.name, effectTurns: target.angerTurns });
     }
     if ((skill.glareChance || 0) > 0 && random() < (skill.glareChance as number)) {
       target.glareTurns = skill.glareTurns || 1;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'glare', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'glare', moveName: skill.name, effectTurns: target.glareTurns });
     }
     if ((skill.poisonChance || 0) > 0 && random() < (skill.poisonChance as number)) {
       target.dotTurns = skill.poisonTurns || 3;
       target.dotPctPerTurn = skill.poisonPct || 0.06;
       target.dotLabel = 'どく';
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'poison', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'poison', moveName: skill.name, effectTurns: target.dotTurns, effectMult: target.dotPctPerTurn });
     }
     if ((skill.burnChance || 0) > 0 && random() < (skill.burnChance as number)) {
       target.dotTurns = skill.burnTurns || 3;
       target.dotPctPerTurn = skill.burnPct || 0.06;
       target.dotLabel = 'やけど';
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'burn', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'burn', moveName: skill.name, effectTurns: target.dotTurns, effectMult: target.dotPctPerTurn });
     }
   };
 
@@ -694,24 +717,24 @@ function resolvePvpRound(
       const mergedPvpAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
       target.atkDebuffMult = mergedPvpAtkDown.mult;
       target.atkDebuffTurns = mergedPvpAtkDown.turns;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'atkDown', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'atkDown', moveName: skill.name, effectTurns: target.atkDebuffTurns, effectMult: target.atkDebuffMult });
     }
     if (skill.defDebuffMult) {
       const mergedPvpDefDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.defDebuffMult, target.defDebuffTurns, skill.defDebuffMult, skill.debuffTurns || 2, 'higher') : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
       target.defDebuffMult = mergedPvpDefDown.mult;
       target.defDebuffTurns = mergedPvpDefDown.turns;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'defDown', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'defDown', moveName: skill.name, effectTurns: target.defDebuffTurns, effectMult: target.defDebuffMult });
     }
     if (skill.spdDebuffMult) {
       const mergedPvpSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
       target.spdBuffMult = mergedPvpSpdDown.mult;
       target.spdBuffTurns = mergedPvpSpdDown.turns;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'spdDown', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'spdDown', moveName: skill.name, effectTurns: target.spdBuffTurns, effectMult: target.spdBuffMult });
     }
     if (skill.bindTarget) {
       target.bound = true;
       target.boundTurns = Math.max(target.boundTurns || 0, skill.bindTurns || 1);
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'bind', moveName: skill.name });
+      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'bind', moveName: skill.name, effectTurns: target.boundTurns || 0 });
     }
     rollAilments(targetSide, targetIdx, skill);
   };
@@ -951,25 +974,25 @@ function resolvePvpRound(
             const mergedPvpAtkBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkBuffMult, target.atkBuffTurns, skill.atkBuffMult, turns, 'higher') : { mult: skill.atkBuffMult, turns };
             target.atkBuffMult = mergedPvpAtkBuff.mult;
             target.atkBuffTurns = mergedPvpAtkBuff.turns;
-            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'atk', moveName: skill.name });
+            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'atk', moveName: skill.name, effectTurns: target.atkBuffTurns, effectMult: target.atkBuffMult });
           }
           if (skill.defBuffMult) {
             const mergedPvpDefBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.defBuffMult, target.defBuffTurns, skill.defBuffMult, turns) : { mult: skill.defBuffMult, turns };
             target.defBuffMult = mergedPvpDefBuff.mult;
             target.defBuffTurns = mergedPvpDefBuff.turns;
-            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'def', moveName: skill.name });
+            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'def', moveName: skill.name, effectTurns: target.defBuffTurns, effectMult: target.defBuffMult });
           }
           if (skill.spdBuffMult) {
             const mergedPvpSpdBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdBuffMult, turns) : { mult: skill.spdBuffMult, turns };
             target.spdBuffMult = mergedPvpSpdBuff.mult;
             target.spdBuffTurns = mergedPvpSpdBuff.turns;
-            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'spd', moveName: skill.name });
+            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'spd', moveName: skill.name, effectTurns: target.spdBuffTurns, effectMult: target.spdBuffMult });
           }
           if (skill.critBuffPct) {
             const mergedPvpCritBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.critBuffPct, target.critBuffTurns, skill.critBuffPct, turns, 'higher') : { mult: skill.critBuffPct, turns };
             target.critBuffPct = mergedPvpCritBuff.mult;
             target.critBuffTurns = mergedPvpCritBuff.turns;
-            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'crit', moveName: skill.name });
+            events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'crit', moveName: skill.name, effectTurns: target.critBuffTurns, effectMult: target.critBuffPct });
           }
         });
         // 2026/12/11 追加(キャラ強さ調整): 状態異常解除・MP回復・かばう・反撃の構え
@@ -1014,7 +1037,7 @@ function resolvePvpRound(
             const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(actor.defBuffMult, actor.defBuffTurns, skill.selfDefBuffMult, skill.coverTurns) : { mult: skill.selfDefBuffMult, turns: skill.coverTurns };
             actor.defBuffMult = m.mult; actor.defBuffTurns = m.turns;
           }
-          events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'cover', moveName: skill.name });
+          events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'cover', moveName: skill.name, effectTurns: actor.coverTurns, effectMult: actor.coverMult });
         }
         if (skill.counterTurns) {
           actor.counterStanceTurns = skill.counterTurns;
@@ -1023,7 +1046,7 @@ function resolvePvpRound(
             const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(actor.defBuffMult, actor.defBuffTurns, skill.selfDefBuffMult, skill.counterTurns) : { mult: skill.selfDefBuffMult, turns: skill.counterTurns };
             actor.defBuffMult = m.mult; actor.defBuffTurns = m.turns;
           }
-          events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'counter', moveName: skill.name });
+          events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'counter', moveName: skill.name, effectTurns: actor.counterStanceTurns, effectMult: actor.counterMult });
         }
         break;
       }
@@ -1061,11 +1084,11 @@ function resolvePvpRound(
           actor.defBuffMult = mergedPvpSelfDef.mult;
           actor.defBuffTurns = mergedPvpSelfDef.turns;
         }
-        events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'taunt', moveName: skill.name });
+        events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'taunt', moveName: skill.name, effectTurns: actor.tauntTurns, effectDefTurns: actor.defBuffTurns || 0, effectDefMult: actor.defBuffMult });
         if (skill.counterTurns) {
           actor.counterStanceTurns = skill.counterTurns;
           actor.counterMult = skill.counterMult ?? 0.7;
-          events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'counter', moveName: skill.name });
+          events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'counter', moveName: skill.name, effectTurns: actor.counterStanceTurns, effectMult: actor.counterMult });
         }
         break;
       }
@@ -1084,14 +1107,14 @@ function resolvePvpRound(
       actor.bound = (actor.boundTurns || 0) > 0;
       actor.chargingSkillId = undefined;
       actor.chargeTargetIdx = undefined;
-      events.push({ type: 'skip', side, fighterIdx: action.fighterIdx, stat: 'bind' });
+      events.push({ type: 'skip', side, fighterIdx: action.fighterIdx, stat: 'bind', effectTurns: actor.boundTurns || 0 });
       continue;
     }
     // にらみ: 行動できない (ターンはラウンド終了時に減る)。ため攻撃は中断する。
     if ((actor.glareTurns || 0) > 0) {
       actor.chargingSkillId = undefined;
       actor.chargeTargetIdx = undefined;
-      events.push({ type: 'skip', side, fighterIdx: action.fighterIdx, stat: 'glare' });
+      events.push({ type: 'skip', side, fighterIdx: action.fighterIdx, stat: 'glare', effectTurns: Math.max(0, (actor.glareTurns || 0) - 1) });
       continue;
     }
     // おこり: 指示できず、ランダムな敵へ通常攻撃する (通常戦闘と同じ)。ため攻撃は中断する。
@@ -1109,6 +1132,9 @@ function resolvePvpRound(
     }
     // こんらん: 50%で味方や自分を攻撃する (通常戦闘と同じ)
     if ((actor.confuseTurns || 0) > 0 && random() < 0.5) {
+      // 2026/12/15 修正(夜間バグ探し第3周): こんらんで味方を攻撃したら、
+      // ぼうぎょの構えは解ける (通常戦闘ではこんらん発動時にぼうぎょを選べない)。
+      actor.defending = false;
       actor.chargingSkillId = undefined;
       actor.chargeTargetIdx = undefined;
       const living = teamFor(side).fighters

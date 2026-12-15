@@ -356,6 +356,7 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
   cookingPendingRecipe = null;
   cookingPendingComboFish = null;
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
+  const prevCookingScrollTop = justSelectedBentoIndex !== undefined ? list.scrollTop : 0; // loop56島
   const animation = document.getElementById('cooking-animation');
   const burst = document.getElementById('cooking-burst');
   const result = document.getElementById('cooking-result');
@@ -384,6 +385,8 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
       activeIslandMeal = meal; mealSkipNext = false; (window as any).cookingBuff = meal; renderCookingModal(Number(b.dataset.bento));
     }));
     if (justStepped) markCookingListStepped(list); // loop53島: おべんとうタブへの切替も入れる(早期returnで漏れていた)
+    // loop56島: おべんとう選択の再描画で一覧のスクロールが先頭へ戻っていたため保つ
+    if (justSelectedBentoIndex !== undefined) list.scrollTop = prevCookingScrollTop;
     return;
   }
   status.textContent = `① レシピをえらんでね　材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
@@ -934,6 +937,8 @@ function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // lo
   const list = document.getElementById('meal-select-list');
   const status = document.getElementById('meal-select-status');
   if (!list || !status) return;
+  // loop56島: ごはん選択の再描画で一覧のスクロールが先頭へ戻っていたため保つ(開くときは付けない)
+  const prevMealScrollTop = justSelectedMeal !== undefined ? list.scrollTop : 0;
   status.textContent = cookedMeals.length > 0
     ? `出発すると食べるおべんとうをえらんでね（もっているのは ${getMealStockTotal()}食）`
     : 'おべんとうがないよ。島の「料理・おべんとう」で作れるよ。';
@@ -954,6 +959,7 @@ function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // lo
     renderMealSelectModal('skip'); refreshMealSelectButton();
     if (typeof saveGame === 'function') saveGame(false);
   }));
+  if (justSelectedMeal !== undefined) list.scrollTop = prevMealScrollTop; // loop56島
 }
 function openMealSelectModal(): void {
   renderMealSelectModal();

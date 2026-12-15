@@ -19700,3 +19700,54 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop56島: 切替・選択の二値出現と再描画のスクロール戻りを既存の作法で寄せる。
+   1. 設定のあそびかた/セーブタブはパネルが二値で替わっていた(loop53の
+      店/料理/ステージタブの横展開漏れ)。実際に替わったときだけ.18秒で
+      入れる(開くとき・同じタブの再押しでは付けない)。画質プリセット・
+      個別設定・タブの選択色も二値だったため見た目選択と同じ.14秒遷移にする。
+   2. 見た目選択の形態切替は開いたまま下段を作り直すため二値で替わって
+      いた。替わった直後だけ.18秒で入れる(性別切替の作り直しも同じ)。
+      選んだ✓も二値出現だったため選んだ直後だけ.25秒で入れる。
+   3. クイズのヒント文は押した瞬間に二値で出ていた(loop43の答え合わせの
+      横展開漏れ)。答え合わせと同じ.18秒で入れる(表示条件・文言は不変)。
+   4. やること帳の受け取りは行の薄さと件数が二値で替わっていたため
+      .25秒で入れる。あわせて受け取り・飾り付けピッカー開閉・おべんとう/
+      ごはん選択・試練解放の再描画で一覧スクロールが先頭へ戻っていた
+      件をJS側で位置を保つ形に直した(loop53の対象選択・曲選びと同じ)。
+   いずれも素の姿勢が見える形のため、reducedは静止/即時、縦持ちは
+   pausedで横復帰に続きから再生する */
+[data-settings-panel].just-switched,
+#appearance-options.just-switched,
+#appearance-gender-options.just-switched,
+#shrine-quiz-hint {
+  animation: field-badge-in .18s ease-out;
+}
+.appearance-choice.just-picked .appearance-check,
+.todo-tier-row.just-claimed,
+#todo-summary.just-claimed {
+  animation: field-badge-in .25s ease-out;
+}
+.gfx-preset-btn, .gfx-seg button, .cooking-tab {
+  transition: border-color .14s ease, background .14s ease, color .14s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-settings-panel].just-switched,
+  #appearance-options.just-switched,
+  #appearance-gender-options.just-switched,
+  #shrine-quiz-hint,
+  .appearance-choice.just-picked .appearance-check,
+  .todo-tier-row.just-claimed,
+  #todo-summary.just-claimed { animation: none; }
+  .gfx-preset-btn, .gfx-seg button, .cooking-tab { transition: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked [data-settings-panel].just-switched,
+  body.portrait-orientation-blocked #appearance-options.just-switched,
+  body.portrait-orientation-blocked #appearance-gender-options.just-switched,
+  body.portrait-orientation-blocked #shrine-quiz-hint,
+  body.portrait-orientation-blocked .appearance-choice.just-picked .appearance-check,
+  body.portrait-orientation-blocked .todo-tier-row.just-claimed,
+  body.portrait-orientation-blocked #todo-summary.just-claimed {
+    animation-play-state: paused !important;
+  }
+}

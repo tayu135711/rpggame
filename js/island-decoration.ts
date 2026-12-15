@@ -1545,6 +1545,10 @@ function createDecorationPickerCard(def: DecorationItemDef): HTMLButtonElement {
 
 function renderDecorationPickerList(justExpandedUnowned = false): void { // loop52島: 開いた分だけ印を付ける
   if (!decorationPickerList) return;
+  // loop56島: もっていない家具の開閉で一覧を作り直すためスクロールが先頭へ戻っていた。
+  // 開いている最中の作り直しだけ位置を保つ(開くときはパネル表示前なので先頭のまま)
+  const pickerWasOpen = decorationPickerPanel?.style.display === 'flex';
+  const prevPickerScrollTop = pickerWasOpen ? decorationPickerList.scrollTop : 0;
   decorationPickerList.innerHTML = '';
   const help = document.getElementById('decoration-picker-help');
   if (help) {
@@ -1596,6 +1600,7 @@ function renderDecorationPickerList(justExpandedUnowned = false): void { // loop
       });
     });
   }
+  if (pickerWasOpen) decorationPickerList.scrollTop = prevPickerScrollTop; // loop56島
 }
 
 function openDecorationPicker(slotId?: string): void {

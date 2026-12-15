@@ -422,6 +422,48 @@ interface CoopEvent {
   statusLabel?: string;
   // MP回復の対象と回復後MP(再生側のMPゲージ即時反映用。任意項目)
   mpRestoreTargets?: Array<{ index: number; mp: number; amount?: number }>;
+  // 2026/12/16 追加(モーション点検loop15): 爆発系の自傷ダメージの目印。
+  // targetRef='allyN' だけでも再生側は判定できるが、旧イベント互換の
+  // 受け皿と合わせて明示する。任意項目で判定・数値には使わない。
+  selfDamage?: boolean;
+  // 2026/12/16 追加(モーション点検loop15): 足止めでためが中断した合図。
+  // 再生側は表示用味方の chargingSkill とため光を消す。任意項目。
+  chargeInterrupted?: boolean;
+  // 2026/12/16 追加(モーション点検loop15): 付与時点のバフ・構え残りターンと
+  // MPの控え。再生側がターン終了後(postState)の値を使うと、付与直後から
+  // 残りターンが1少なく、MPもターン終了回復等を先取り表示していた。
+  // 任意項目で、無い旧ホストのイベントでは従来表示に落とす。
+  buffStates?: Array<{
+    index: number; mp: number;
+    atkBuffMult?: number; atkBuffTurns?: number;
+    defBuffMult?: number; defBuffTurns?: number;
+    spdBuffMult?: number; spdBuffTurns?: number;
+    critBuffPct?: number; critBuffTurns?: number;
+    tauntTurns?: number;
+    coverTurns?: number; coverMult?: number;
+    counterStanceTurns?: number; counterMult?: number;
+    bound?: boolean; boundTurns?: number;
+  }>;
+}
+
+/** 付与時点のバフ・構え・MPをイベントへ載せる控え(loop15) */
+function coopBuffStatesSnapshot(state: CoopBattleState, indices: number[]): NonNullable<CoopEvent['buffStates']> {
+  return indices
+    .filter((i) => !!state.fighters[i])
+    .map((i) => {
+      const f = state.fighters[i]!;
+      return {
+        index: i, mp: f.mp,
+        atkBuffMult: f.atkBuffMult ?? 1, atkBuffTurns: f.atkBuffTurns ?? 0,
+        defBuffMult: f.defBuffMult ?? 1, defBuffTurns: f.defBuffTurns ?? 0,
+        spdBuffMult: f.spdBuffMult ?? 1, spdBuffTurns: f.spdBuffTurns ?? 0,
+        critBuffPct: f.critBuffPct ?? 0, critBuffTurns: f.critBuffTurns ?? 0,
+        tauntTurns: f.tauntTurns ?? 0,
+        coverTurns: f.coverTurns ?? 0, coverMult: f.coverMult ?? 0.7,
+        counterStanceTurns: f.counterStanceTurns ?? 0, counterMult: f.counterMult ?? 0.7,
+        bound: !!f.bound, boundTurns: f.boundTurns ?? 0,
+      };
+    });
 }
 
 function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false, skillName?: string, extra?: { counter?: boolean }): void {
@@ -561,7 +603,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         if (charging) {
           f.chargingSkill = null;
           f.chargeTarget = undefined;
-          events.push({ kind: 'info', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, text: `${f.name} の ためは とけてしまった！` });
+          events.push({ kind: 'info', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, chargeInterrupted: true, text: `${f.name} の ためは とけてしまった！` });
         }
         events.push({ kind: 'info', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, text: `${f.name} は うごけない！` });
         continue;
@@ -656,14 +698,15 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       const healBefore = state.bossHp;
       state.bossHp = Math.min(state.bossMaxHp, state.bossHp + healNominal);
       const heal = state.bossHp - healBefore;
-      events.push({ kind: 'heal', actor: state.bossName, amount: heal, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${def.minionName || 'しもべ'}の力で ${state.bossName} が ${heal} 回復した` });
+      // 2026/12/16 修正(loop15): 満タンで「0回復」の数字・ログ・演出を出さない
+      if (heal > 0) events.push({ kind: 'heal', actor: state.bossName, amount: heal, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${def.minionName || 'しもべ'}の力で ${state.bossName} が ${heal} 回復した` });
     }
     if (state.shield > 0 && def.key === 'hard') {
       const healNominal = Math.round(state.bossMaxHp * 0.035);
       const healBefore = state.bossHp;
       state.bossHp = Math.min(state.bossMaxHp, state.bossHp + healNominal);
       const heal = state.bossHp - healBefore;
-      events.push({ kind: 'heal', actor: state.bossName, amount: heal, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${state.bossName} が${def.shieldHealText || '冷気で'} ${heal} 回復した` });
+      if (heal > 0) events.push({ kind: 'heal', actor: state.bossName, amount: heal, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', text: `${state.bossName} が${def.shieldHealText || '冷気で'} ${heal} 回復した` });
     }
     if (def.key === 'hard' && state.shield <= 0 && state.shieldRegenTurns > 0) {
       state.shieldRegenTurns -= 1;
@@ -906,7 +949,8 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   if (mimicFrom && coopSkillValid) {
     events.push({ kind: 'info', actor: f.name, ...actorBase, mimic: true, text: `${f.name} は ${mimicFrom} の ${skill.name} を まねた！` });
   }
-  events.push({ kind: 'skill', actor: f.name, ...actorBase, mpCost: coopSkillValid ? mpCost : 0, text: `${f.name} の ${skill.name}！` });
+  const coopSkillEvent: CoopEvent = { kind: 'skill', actor: f.name, ...actorBase, mpCost: coopSkillValid ? mpCost : 0, text: `${f.name} の ${skill.name}！` };
+  events.push(coopSkillEvent);
   if (!coopSkillValid) {
     events.push({ kind: 'info', actor: f.name, ...actorBase, text: coopInvalidText });
     return;
@@ -968,7 +1012,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         const selfDmg = Math.min(Math.max(1, Math.round(f.maxHp * skill.selfDamagePct)), f.hp - 1);
         if (selfDmg > 0) {
           f.hp = Math.max(1, f.hp - selfDmg);
-          events.push({ kind: 'attack', actor: f.name, target: f.name, amount: selfDmg, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} は ばくはつの はんどうで ${selfDmg} ダメージ` });
+          events.push({ kind: 'attack', actor: f.name, target: f.name, amount: selfDmg, ...actorBase, selfDamage: true, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} は ばくはつの はんどうで ${selfDmg} ダメージ` });
         }
       }
       // 2026/12/14 修正(朝までのバグ見つけ): しもべ対象・全体技でもデバフと
@@ -1017,7 +1061,12 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         const cts = (skill.cleanse === 'all' ? state.fighters.filter((x) => coopFighterActive(x)) : targets).filter((t) => coopFighterActive(t));
         let coopCleansedAny = false;
         cts.forEach((t) => { if (t.bound || (t.boundTurns || 0) > 0) coopCleansedAny = true; t.bound = false; t.boundTurns = 0; });
-        if (coopCleansedAny) events.push({ kind: 'buff', actor: f.name, ...actorBase, text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
+        if (coopCleansedAny) {
+          // 2026/12/16 修正(loop15): 単体クリーンは対象1人だけに演出を出す
+          const cleanseIndices = cts.map((t) => state.fighters.indexOf(t));
+          const cleanseSingle = cleanseIndices.length === 1 ? cleanseIndices[0] : undefined;
+          events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: cleanseSingle, targetRef: cleanseSingle !== undefined ? `ally${cleanseSingle}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices), text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
+        }
       }
       if (skill.mpRestore) {
         const mpRestoreTargets: Array<{ index: number; mp: number; amount: number }> = [];
@@ -1034,7 +1083,12 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, skill.buffTurns || 2) : { mult: skill.spdBuffMult, turns: skill.buffTurns || 2 }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; healBuffApplied = true; }
         if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, skill.buffTurns || 2, 'higher') : { mult: skill.critBuffPct, turns: skill.buffTurns || 2 }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; healBuffApplied = true; }
       });
-      if (healBuffApplied) events.push({ kind: 'buff', actor: f.name, ...actorBase, text: '味方の力が上がった！' });
+      if (healBuffApplied) {
+        // 2026/12/16 修正(loop15): 単体回復+バフは対象1人だけに演出を出す
+        const healBuffIndices = targets.filter((t) => coopFighterActive(t)).map((t) => state.fighters.indexOf(t));
+        const healBuffSingle = healBuffIndices.length === 1 ? healBuffIndices[0] : undefined;
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: healBuffSingle, targetRef: healBuffSingle !== undefined ? `ally${healBuffSingle}` : undefined, buffStates: coopBuffStatesSnapshot(state, healBuffIndices), text: '味方の力が上がった！' });
+      }
       break;
     }
     case 'revive': {
@@ -1097,17 +1151,22 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         const coverText = skill.coverTurns && skill.counterTurns
           ? `${f.name} が みんなを かばう構えを とった！`
           : skill.coverTurns ? `${f.name} が みんなを かばう構えを とった！` : `${f.name} は 反撃の構えを とった！`;
-        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: coverText });
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, buffStates: coopBuffStatesSnapshot(state, [fighterIdx]), text: coverText });
       }
       if (genericApplied) {
         const singleIdx = skill.target === 'single' ? state.fighters.indexOf(targets[0]!) : undefined;
-        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: singleIdx, targetRef: singleIdx !== undefined ? `ally${singleIdx}` : undefined, text: `味方の力が上がった！` });
+        const genericIndices = targets.filter((t) => !t.retired).map((t) => state.fighters.indexOf(t));
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: singleIdx, targetRef: singleIdx !== undefined ? `ally${singleIdx}` : undefined, buffStates: coopBuffStatesSnapshot(state, genericIndices), text: `味方の力が上がった！` });
       }
       if (skill.cleanse) {
         const cts = (skill.cleanse === 'all' ? state.fighters.filter((x) => coopFighterActive(x)) : targets).filter((t) => coopFighterActive(t));
         let coopCleansedAny2 = false;
         cts.forEach((t) => { if (t.bound || (t.boundTurns || 0) > 0) coopCleansedAny2 = true; t.bound = false; t.boundTurns = 0; });
-        if (coopCleansedAny2) events.push({ kind: 'buff', actor: f.name, ...actorBase, text: 'からだの へんかが もとにもどった！' });
+        if (coopCleansedAny2) {
+          const cleanseIndices2 = cts.map((t) => state.fighters.indexOf(t));
+          const cleanseSingle2 = cleanseIndices2.length === 1 ? cleanseIndices2[0] : undefined;
+          events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: cleanseSingle2, targetRef: cleanseSingle2 !== undefined ? `ally${cleanseSingle2}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices2), text: 'からだの へんかが もとにもどった！' });
+        }
       }
       if (skill.mpRestore) {
         const mpRestoreTargets: Array<{ index: number; mp: number; amount: number }> = [];
@@ -1162,12 +1221,16 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       f.tauntTurns = skill.tauntTurns || 3;
       if (skill.selfDefBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns || 3) : { mult: skill.selfDefBuffMult, turns: skill.tauntTurns || 3 }; f.defBuffMult = m.mult; f.defBuffTurns = m.turns; }
       if (skill.counterTurns) { f.counterStanceTurns = skill.counterTurns; f.counterMult = skill.counterMult ?? 0.7; }
-      events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: skill.counterTurns ? `${f.name} がてきの攻撃を引き受け、反撃の構えをとった！` : `${f.name} がてきの攻撃を引き受ける！` });
+      events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, buffStates: coopBuffStatesSnapshot(state, [fighterIdx]), text: skill.counterTurns ? `${f.name} がてきの攻撃を引き受け、反撃の構えをとった！` : `${f.name} がてきの攻撃を引き受ける！` });
       break;
     }
     default:
       coopDamageToBoss(state, Math.round(f.atk * atkMult * rand(0.9, 1.2)), element, events, f.name, fighterIdx, false, true);
   }
+  // 2026/12/16 追加(loop15): 技適用直後の構え(かばう交代で消えた分を含む)を
+  // skill イベントへ控える。再生側は postState(ターン終了後)ではなく
+  // この時点の残りターンで構えバッジ・盾を出す。
+  coopSkillEvent.buffStates = coopBuffStatesSnapshot(state, state.fighters.map((_, i) => i));
 }
 
 function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: number, hi: number) => number): void {
@@ -2296,6 +2359,17 @@ function coopRefreshStanceGlows(): void {
       }
     }
   });
+}
+
+/** 2026/12/16 追加(loop15): ための表示(バッジ+光)を消す。中断・down・発動で使う */
+function coopClearChargeDisplay(fighter: any): void {
+  if (!fighter) return;
+  const w = window as any;
+  fighter.chargingSkill = null;
+  fighter.coopChargeTarget = undefined;
+  const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  if (model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+  if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
 }
 
 /** 権威stateで表示(HP/MP/状態/しもべ)を同期する。再生の最後とターン開始で呼ぶ */
@@ -4357,8 +4431,25 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       w.triggerSupportSkillMotion(model, coopSkillRole);
       if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole);
     }
-    // 構えの取得・交代はこの skill イベントの時点で反映する
+    // 構えの取得・交代はこの skill イベントの時点で反映する。
+    // 2026/12/16 修正(loop15): buffStates があれば付与時点の残りターンで
+    // 出す(postState はターン終了後で1少ない)。無い旧イベントは従来どおり。
     for (const f of (s.battleFighters || [])) {
+      const snap = ev.buffStates ? ev.buffStates.find((entry) => entry.index === f.coopIndex) : undefined;
+      if (snap) {
+        f.coverTurns = snap.coverTurns ?? 0;
+        f.coverMult = snap.coverMult ?? f.coverMult;
+        f.counterStanceTurns = snap.counterStanceTurns ?? 0;
+        f.counterMult = snap.counterMult ?? f.counterMult;
+        if (f !== fighter) {
+          const otherModel = (typeof w.findModelFor === 'function') ? w.findModelFor(f) : null;
+          if (otherModel && typeof w.setStanceGlow === 'function') {
+            const otherKind = (f.coverTurns || 0) > 0 ? 'cover' : (f.counterStanceTurns || 0) > 0 ? 'counter' : null;
+            w.setStanceGlow(otherModel, otherKind, f, -1);
+          }
+        }
+        continue;
+      }
       const post = postState.fighters[f.coopIndex];
       if (!post) continue;
       // 本人以外は、かばう交代で消えた分だけ反映する(期限切れはここでは消さない)
@@ -4432,27 +4523,35 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       : (s.battleFighters || []).filter((f) => f.hp > 0);
     for (const t of targets) {
       const model = (typeof w.findModelFor === 'function') ? w.findModelFor(t) : null;
-      if (!model) continue;
-      if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
-      if (typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
-      const post = postState.fighters[t.coopIndex];
+      // モデルが無くてもバッジ・MPの表示状態は反映する(loop15横展開)
+      if (model && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
+      if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
+      // 2026/12/16 修正(loop15): buffStates があれば付与時点の残りターンと
+      // MPをそのまま反映する。postState(ターン終了後)を使うと残りターンが
+      // 1少なく、MPもターン終了回復(+6)等を先取り表示していた。
+      // 無い旧ホストのイベントでは従来の postState 反映に落とすが、
+      // MPだけはイベント時点の値が分からないため先取りしない。
+      const snap = ev.buffStates ? ev.buffStates.find((entry) => entry.index === t.coopIndex) : undefined;
+      const post = snap || postState.fighters[t.coopIndex];
       if (post) {
         t.atkBuffMult = post.atkBuffMult ?? t.atkBuffMult;
         t.atkBuffTurns = post.atkBuffTurns ?? t.atkBuffTurns;
         t.defBuffMult = post.defBuffMult ?? t.defBuffMult;
         t.defBuffTurns = post.defBuffTurns ?? t.defBuffTurns;
         t.tauntTurns = post.tauntTurns ?? t.tauntTurns;
-        // 2026/12/16 修正(モーション点検loop14): すばやさ・会心・クリーン
-        // (足止め解除)・MPが不足していて、バッジ/頭上アイコン/MPゲージの
-        // 反映がラウンド終了まで遅れていた。MPは回復で増えた分だけ寄せる
-        // (後続の技消費まで先取りすると skill 再生で二重に減るため)。
         t.spdBuffMult = post.spdBuffMult ?? t.spdBuffMult;
         t.spdBuffTurns = post.spdBuffTurns ?? t.spdBuffTurns;
         t.critBuffPct = post.critBuffPct ?? t.critBuffPct;
         t.critBuffTurns = post.critBuffTurns ?? t.critBuffTurns;
         t.bound = !!post.bound;
         t.boundTurns = post.boundTurns ?? t.boundTurns;
-        if (typeof post.mp === 'number' && post.mp > (t.mp || 0)) t.mp = post.mp;
+        if (snap) {
+          t.coverTurns = snap.coverTurns ?? t.coverTurns;
+          t.coverMult = snap.coverMult ?? t.coverMult;
+          t.counterStanceTurns = snap.counterStanceTurns ?? t.counterStanceTurns;
+          t.counterMult = snap.counterMult ?? t.counterMult;
+          if (typeof snap.mp === 'number') t.mp = snap.mp;
+        }
       }
     }
     coopRefreshBattleHud();
@@ -4507,6 +4606,8 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   if (ev.kind === 'down') {
     const fighter = coopFighterAt(ev.targetIndex);
     if (fighter) {
+      // 2026/12/16 修正(loop15): 倒れたらためバッジ・ため光を残さない
+      coopClearChargeDisplay(fighter);
       const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
       if (model && typeof w.triggerFaintEffect === 'function') w.triggerFaintEffect(model);
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
@@ -4553,11 +4654,28 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   if (ev.fighterChargeStart) {
     const fighter = coopFighterAt(ev.actorIndex);
     const model = (fighter && typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+    // 2026/12/16 修正(loop15): 開始直後から「ため中」バッジを出すため
+    // 表示用味方へ chargingSkill 相当を設定し、ため光にも結び付ける
+    // (結び付けが無いと updateChargeGlowForMesh が entity 不明で消し得る)。
+    if (fighter) fighter.chargingSkill = { name: ev.skillName || 'ため攻撃', element: ev.element || fighter.element || null };
     if (model && typeof w.playChargeStartMotion === 'function') w.playChargeStartMotion(model, ev.element || null);
-    if (model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, true, ev.element || null);
+    if (model && typeof w.setChargeGlow === 'function') {
+      w.setChargeGlow(model, true, ev.element || null);
+      if (model.userData.chargeGlow && fighter) model.userData.chargeGlow.entity = fighter;
+    }
+    coopRefreshBattleHud();
     coopLog(ev.text);
     coopUpdateInfoBar();
     await coopWait(700);
+    return;
+  }
+  if (ev.chargeInterrupted || (typeof ev.text === 'string' && ev.text.includes('ためは とけてしまった'))) {
+    // 2026/12/16 修正(loop15): 足止め中断でため光・バッジを残さない。
+    // chargeInterrupted が無い旧ホストのイベントは文言で拾う。
+    coopClearChargeDisplay(coopFighterAt(ev.actorIndex));
+    coopLog(ev.text);
+    coopUpdateInfoBar();
+    await coopWait(420);
     return;
   }
   if (ev.chargeStart) {
@@ -4598,6 +4716,34 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
 async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   const s = coopSession;
   const w = window as any;
+  // 2026/12/16 修正(loop15): 爆発系の自傷(targetRef='allyN')は敵対象として
+  // 解決できず、ログだけ出てHPが後から跳んでいた。味方モデルへ
+  // 被弾・数字・HP反映を出す(selfDamage が無い旧イベントも targetRef で拾う)。
+  if (ev.selfDamage || (ev.targetRef && ev.targetRef.startsWith('ally'))) {
+    const selfIdx = typeof ev.targetIndex === 'number'
+      ? ev.targetIndex
+      : (ev.targetRef ? Number(ev.targetRef.slice('ally'.length)) : ev.actorIndex);
+    const target = coopFighterAt(selfIdx);
+    if (!target) { coopLog(ev.text); await coopWait(350); return; }
+    const selfModel = (typeof w.findModelFor === 'function') ? w.findModelFor(target) : null;
+    if (typeof w.showAllyModel === 'function') w.showAllyModel(target, true);
+    if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+    const selfAmount = ev.amount || 0;
+    target.hp = Math.max(0, target.hp - selfAmount);
+    if (typeof w.triggerHitReaction === 'function') {
+      w.triggerHitReaction(selfModel, { element: ev.element, damage: selfAmount, sourceMesh: selfModel });
+    }
+    if (ev.element && typeof w.spawnElementEffect === 'function') {
+      w.spawnElementEffect(selfModel, ev.element, { sourceMesh: selfModel });
+    }
+    if (typeof w.showDamagePopup === 'function') {
+      w.showDamagePopup(selfAmount, false, false, 'ally', false, selfModel, false, '', '', target.hp <= 0);
+    }
+    coopLog(ev.text);
+    if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+    await coopWait(620);
+    return;
+  }
   const fighter = coopFighterAt(ev.actorIndex);
   const enemy = coopEnemyForRef(ev.targetRef);
   if (!s || !fighter || !enemy) { coopLog(ev.text); await coopWait(350); return; }
@@ -4615,7 +4761,11 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
     const counterMs = w.playCounterMotion(model, targetMesh) || 1250;
     await coopWait(Math.round(counterMs * 0.62));
   } else {
-    if (ev.chargeRelease && model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+    if (ev.chargeRelease) {
+      // 2026/12/16 修正(loop15): 発動したらためバッジも光と一緒に消す
+      coopClearChargeDisplay(fighter);
+      if (model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+    }
     if (typeof w.triggerAttackMotion === 'function') {
       w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, skillCharge: !!ev.skillName, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
     }
@@ -4802,6 +4952,9 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   const s = coopSession;
   const w = window as any;
   const amount = ev.amount || 0;
+  // 2026/12/16 修正(loop15): 旧ホストの「0回復」イベントは数字・ログ・
+  // 演出のどれも出さない(生成側でも heal>0 のときだけ出す)。
+  if (amount <= 0) return;
   if (ev.targetRef === 'boss' && s && s.bossEnemy) {
     const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     s.bossEnemy.hp = Math.min(s.bossEnemy.maxHp, s.bossEnemy.hp + amount);

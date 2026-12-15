@@ -29,6 +29,7 @@ interface DialogueEntranceState {
   duration: number;
   phase: 'in' | 'arrived' | 'out';
   lastArrivedAt?: number;
+  arrivedVirtualMs?: number; // 到着後の共通表示用仮想時計(縦持ち・タブ復帰で跳ばない)
   onArrive?: (() => void) | null;
   onLeaveComplete?: (() => void) | null;
 }
@@ -225,13 +226,15 @@ function updateEntranceArrived(state: DialogueEntranceState, dt: number): void {
   const now = performance.now();
   if (state.lastArrivedAt && now - state.lastArrivedAt < 4) return;
   state.lastArrivedAt = now;
+  // 共通表示の時刻は実時間でなくdt積算の仮想時計。縦持ち中はdt=0で止まる
+  state.arrivedVirtualMs = (state.arrivedVirtualMs ?? 0) + Math.min(0.05, Math.max(0, dt)) * 1000;
   if (typeof player !== 'undefined' && player) {
     turnEntranceMeshToward(state.mesh,
       player.position.x - state.mesh.position.x,
       player.position.z - state.mesh.position.z, dt);
   }
   if (typeof (window as any).updateCharacterPresentation === 'function') {
-    (window as any).updateCharacterPresentation(state.mesh, now);
+    (window as any).updateCharacterPresentation(state.mesh, state.arrivedVirtualMs ?? 0);
   }
 }
 
@@ -245,7 +248,10 @@ function startDialogueEntranceLoop(): void {
     const state = dialogueEntranceActive;
     if (!state) { dialogueEntranceLoopRunning = false; return; }
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0, (now - lastAt) / 1000));
+    // 縦持ち中は到着後の表示も進めない(横に戻した瞬間に位相が跳ばない)
+    const dt = (window as any).isPortraitOrientationBlocked?.()
+      ? 0
+      : Math.min(0.05, Math.max(0, (now - lastAt) / 1000));
     lastAt = now;
     if (state.phase === 'arrived') updateEntranceArrived(state, dt);
     requestAnimationFrame(tick);
@@ -257,6 +263,8 @@ function startDialogueEntranceLoop(): void {
 function updateDialogueEntrance(dt: number): void {
   const state = dialogueEntranceActive;
   if (!state) return;
+  // 縦持ち中は歩み寄り・退場も進めない(main側停止の二重ガード)
+  if ((window as any).isPortraitOrientationBlocked?.()) dt = 0;
 
   const totalDistance = Math.hypot(state.toX - state.fromX, state.toZ - state.fromZ);
   // 歩行振幅は出発・到着の両端で落とす

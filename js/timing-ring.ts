@@ -85,16 +85,25 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
   containerEl.innerHTML = '';
   containerEl.appendChild(svg);
 
-  let startTime: number | null = null;
+  // 2026/12/16 修正(モーション点検ループ15): 針の位相は実時間ではなく
+  // dt積算の仮想経過で進める。縦持ちゲート表示中は dt=0 にして針を止め、
+  // タブ復帰でも位相が跳ばない(針速度・成功範囲は不変)。
+  let virtualElapsedMs = 0;
+  let lastTickAt: number | null = null;
   let rafId: number | null = null;
-  let resultTimer: ReturnType<typeof setTimeout> | null = null;
+  let resultTimer: { cancel: () => void } | null = null;
   let resolved = false;
   let destroyed = false;
   const pointerLen = r - 2;
 
-  function angleAt(now: number): number {
-    const elapsed = now - (startTime ?? now);
-    return (elapsed / durationMs) * 360 % 360;
+  function isPortraitHeld(): boolean {
+    const w = window as any;
+    return w.portraitOrientationBlocked === true ||
+      (typeof w.isPortraitOrientationBlocked === 'function' && w.isPortraitOrientationBlocked()) ||
+      !!document.body?.classList.contains('portrait-orientation-blocked');
+  }
+  function angleAt(): number {
+    return (virtualElapsedMs / durationMs) * 360 % 360;
   }
   function isInZone(angle: number): boolean {
     const norm = ((angle - zoneStartDeg) % 360 + 360) % 360;
@@ -108,8 +117,13 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
     pointer.setAttribute('y2', String(cy + pointerLen * Math.sin(rad)));
   }
   function tick(now: number): void {
-    if (startTime === null) startTime = now;
-    setPointerAngle(angleAt(now));
+    if (lastTickAt === null) lastTickAt = now;
+    const frameDtMs = isPortraitHeld()
+      ? 0
+      : Math.min(100, Math.max(0, now - lastTickAt));
+    lastTickAt = now;
+    virtualElapsedMs += frameDtMs;
+    setPointerAngle(angleAt());
     if (!resolved) rafId = requestAnimationFrame(tick);
   }
   rafId = requestAnimationFrame(tick);
@@ -118,17 +132,25 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
     if (resolved) return;
     resolved = true;
     if (rafId !== null) cancelAnimationFrame(rafId);
-    // 判定結果の色(当たり=緑/はずれ=赤)を少しだけ見せてからonResult()を呼ぶ
+    // 判定結果の色(当たり=緑/はずれ=赤)を少しだけ見せてからonResult()を呼ぶ。
+    // 縦持ち・タブ非表示中はこの待ちも消費しない(結果が裏で進まない)。
     zone.classList.add(success ? 'timing-ring-zone-hit' : 'timing-ring-zone-miss');
-    resultTimer = setTimeout(() => {
+    const onDone = () => {
       resultTimer = null;
       if (!destroyed) onResult(success);
-    }, 380);
+    };
+    const schedule = (window as any).scheduleHeldTimeout;
+    if (typeof schedule === 'function') {
+      resultTimer = schedule(onDone, 380);
+    } else {
+      const id = setTimeout(onDone, 380);
+      resultTimer = { cancel: () => clearTimeout(id) };
+    }
   }
 
   return {
     // ボタンが押された瞬間の針の角度で成否判定する
-    press() { finish(isInZone(angleAt(performance.now()))); },
+    press() { finish(isInZone(angleAt())); },
     // 時間切れは常に失敗
     timeout() { finish(false); },
     // UIを破棄する際、まだ判定前ならアニメーションだけ止める(onResultは呼ばない)
@@ -137,7 +159,7 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
       resolved = true;
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (resultTimer !== null) {
-        clearTimeout(resultTimer);
+        resultTimer.cancel();
         resultTimer = null;
       }
     },

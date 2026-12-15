@@ -1384,10 +1384,15 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
     });
   };
   fishingAnimCleanups.add(cleanup);
-  const start = performance.now();
   const DUR = 700;
+  let elapsedMs = 0;
+  let lastAt = performance.now();
   (function step() {
-    const t = (performance.now() - start) / DUR;
+    const nowAt = performance.now();
+    // 縦持ち・メニュー凍結中は進めない(タブ復帰でも跳ばない)
+    elapsedMs += isFishingPresentationHeld() ? 0 : Math.min(100, Math.max(0, nowAt - lastAt));
+    lastAt = nowAt;
+    const t = elapsedMs / DUR;
     if (t >= 1) {
       cleanup();
       return;
@@ -1434,10 +1439,14 @@ function spawnFishingRainbowSparkle(x: number, z: number): void {
     });
   };
   fishingAnimCleanups.add(cleanup);
-  const start = performance.now();
   const DUR = 900;
+  let elapsedMs = 0;
+  let lastAt = performance.now();
   (function step() {
-    const t = (performance.now() - start) / DUR;
+    const nowAt = performance.now();
+    elapsedMs += isFishingPresentationHeld() ? 0 : Math.min(100, Math.max(0, nowAt - lastAt));
+    lastAt = nowAt;
+    const t = elapsedMs / DUR;
     if (t >= 1) { cleanup(); return; }
     const sec = t * DUR / 1000;
     parts.forEach(p => {
@@ -1463,6 +1472,33 @@ interface FishingReel {
   landPitch: number;                             // ジャンプ終端のピッチ(rotation.z)。着地ブレンドの開始値
 }
 let fishingCast: { start: number; dur: number; from: { x: number; y: number; z: number } } | null = null;
+/**
+ * 釣り演出の仮想時計(2026/12/16 追加・モーション点検ループ15)。
+ * updateFishingIdle(dt) の dt 積算でだけ進む。メニュー中は通常分岐が
+ * 呼ばれず(アタリ中だけ例外で進む)、縦持ち中は main が止まるため、
+ * 投げ・リールがメニュー凍結・縦持ちと食い違わない。初期値は実時刻に
+ * 合わせ、クールダウン等の比較が従来とずれないようにする。
+ * 投げ時間・着水点・待ち・判定は不変。
+ */
+let fishingVirtualMs = performance.now();
+/** 縦持ち・タブ非表示中は待ちを消費しないタイマー。menuHold=true なら
+ *  メニュー表示中(アタリのリング表示中を除く)も繰り延べる。 */
+function scheduleFishingHeldTimeout(fn: () => void, waitMs: number, menuHold = false): { cancel: () => void } {
+  const extraHold = menuHold
+    ? () => typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()
+        && (typeof fishingState === 'undefined' || fishingState !== 'bite')
+    : undefined;
+  const schedule = (window as any).scheduleHeldTimeout;
+  if (typeof schedule === 'function') return schedule(fn, waitMs, extraHold);
+  const id = setTimeout(fn, waitMs);
+  return { cancel: () => clearTimeout(id) };
+}
+/** 水しぶき等の独立rAF演出を止める条件(縦持ち・メニュー凍結) */
+function isFishingPresentationHeld(): boolean {
+  if ((window as any).isPortraitOrientationBlocked?.()) return true;
+  return typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()
+    && (typeof fishingState === 'undefined' || fishingState !== 'bite');
+}
 let fishingReel: FishingReel | null = null;
 const FISH_CAST_MS = 600;
 const FISH_JUMP_MS = 850;  // 水面から桟橋に飛び込むまで
@@ -1496,7 +1532,7 @@ function faceFishingTarget(): void {
     fishingFaceTurn = null;
     return;
   }
-  fishingFaceTurn = { from: islandPlayer.rotation.y, to: islandPlayer.rotation.y + diff, start: performance.now() };
+  fishingFaceTurn = { from: islandPlayer.rotation.y, to: islandPlayer.rotation.y + diff, start: fishingVirtualMs };
 }
 
 /** 竿を振りかぶってウキを海へ投げる */
@@ -1520,8 +1556,13 @@ function beginFishingCast(): void {
   }
   fishingRod.visible = true;
   applyFishingRodEnv();
-  fishingCast = { start: performance.now(), dur: FISH_CAST_MS, from: { x: tip.x, y: tip.y, z: tip.z } };
-  fishingBobber.position.set(tip.x, tip.y, tip.z);
+  fishingCast = { start: fishingVirtualMs, dur: FISH_CAST_MS, from: { x: tip.x, y: tip.y, z: tip.z } };
+  // ウキも竿の出し入れ包絡に追随させる(大きさ・出発位置)。包絡が尽きれば
+  // 従来の軌跡そのものになる(投げ時間・着水点・判定は不変)。
+  const envE = fishingRodEnv * fishingRodEnv * (3 - 2 * fishingRodEnv);
+  const actualTip = getFishingRodTipWorld();
+  fishingBobber.position.set(actualTip.x, actualTip.y, actualTip.z);
+  fishingBobber.scale.setScalar(Math.max(0.001, envE));
   fishingBobber.visible = true;
 }
 
@@ -1552,7 +1593,7 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
     Math.hypot(land.x - reelFrom.x, land.z - reelFrom.z));
 
   fishingBobber.visible = false;
-  fishingReel = { kind: 'success', start: performance.now(), from: reelFrom, fish, land, yaw, scale, landPitch };
+  fishingReel = { kind: 'success', start: fishingVirtualMs, from: reelFrom, fish, land, yaw, scale, landPitch };
   const cleanupFish = () => {
     fishingAnimCleanups.delete(cleanupFish);
     if (fishingReel && fishingReel.fish === fish) fishingReel = null;
@@ -1564,13 +1605,13 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
   spawnFishingSplash(reelFrom.x, reelFrom.z, rodDef ? rodDef.splashPower : 1.6);
   if (fishingRodTier >= 3) spawnFishingRainbowSparkle(reelFrom.x, reelFrom.z);
   playFishSfx('fishJump');
-  setTimeout(() => {
+  scheduleFishingHeldTimeout(() => {
     if (animationGeneration === fishingAnimGeneration && islandOverlayOpen && fishingReel?.fish === fish) {
       playFishSfx('fishFlop');
     }
-  }, FISH_JUMP_MS); // 桟橋に着地した瞬間からピチピチ
+  }, FISH_JUMP_MS, true); // 桟橋に着地した瞬間からピチピチ(メニュー・縦持ち中は繰り延べ)
 
-  setTimeout(() => {
+  scheduleFishingHeldTimeout(() => {
     if (animationGeneration !== fishingAnimGeneration || !islandOverlayOpen || fishingReel?.fish !== fish) {
       // 2026/12/09 修正: 演出が中断されたら、結果表示の代わりに通知だけ出して状態を戻す
       fishCatchPresentationOpen = false;
@@ -1579,7 +1620,7 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
     }
     cleanupFish();
     onDone();
-  }, FISH_JUMP_MS + FISH_FLOP_MS * 0.6);
+  }, FISH_JUMP_MS + FISH_FLOP_MS * 0.6, true); // 結果タイマーも仮想時計とそろえる
 }
 
 /** 逃げられた時: ウキがしゅっと竿先へ戻ってくる */
@@ -1587,10 +1628,10 @@ function beginFishingFailReel(): void {
   playFishSfx('fishFail');
   // 2026/12/15 修正(モーション点検): 戻り始めは遷移直前のウキ位置から
   const reelFrom = currentFishingBobberPos();
-  fishingReel = { kind: 'fail', start: performance.now(), from: reelFrom, fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1, landPitch: 0 };
+  fishingReel = { kind: 'fail', start: fishingVirtualMs, from: reelFrom, fish: null, land: { x: 0, z: 0, y: 0 }, yaw: 0, scale: 1, landPitch: 0 };
   spawnFishingSplash(reelFrom.x, reelFrom.z, 0.7);
   const mine = fishingReel;
-  setTimeout(() => { if (fishingReel === mine) fishingReel = null; }, FISH_FAIL_MS);
+  scheduleFishingHeldTimeout(() => { if (fishingReel === mine) fishingReel = null; }, FISH_FAIL_MS, true);
 }
 
 /**
@@ -1603,9 +1644,19 @@ function beginFishingFailReel(): void {
 function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: number, toZ: number, durationMs = 550) {
   if (!marker) return;
   const baseY = marker.position.y;
-  const start = performance.now();
+  let elapsedMs = 0;
+  let lastAt = performance.now();
   (function step() {
-    const t = Math.min(1, (performance.now() - start) / durationMs);
+    const nowAt = performance.now();
+    // 縦持ち中は進めない(タブ復帰でも跳ばない)。単体抽出テストでも
+    // 落ちないよう window の有無をガードする。
+    const portraitHeld = typeof window !== 'undefined'
+      && ((window as any).portraitOrientationBlocked === true
+        || (typeof (window as any).isPortraitOrientationBlocked === 'function'
+          && (window as any).isPortraitOrientationBlocked()));
+    elapsedMs += portraitHeld ? 0 : Math.min(100, Math.max(0, nowAt - lastAt));
+    lastAt = nowAt;
+    const t = Math.min(1, elapsedMs / durationMs);
     const ease = 1 - (1 - t) * (1 - t); // ease-out
     marker.position.x = fromX + (toX - fromX) * ease;
     marker.position.z = fromZ + (toZ - fromZ) * ease;
@@ -1663,7 +1714,9 @@ const FISHING_BOBBER_BLEND_MS = 200;
  */
 function updateFishingIdle(dt: number) {
   fishingIdleTime += dt;
-  const now = performance.now();
+  // 仮想時計はここでだけ進む(メニュー凍結・縦持ちでは呼ばれない/止まる)
+  fishingVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
+  const now = fishingVirtualMs;
   const waiting = fishingState === 'waiting';
   const bite    = fishingState === 'bite';
   const cast    = fishingCast;
@@ -1786,6 +1839,14 @@ function updateFishingIdle(dt: number) {
     bz = fishingBobberBlendFrom.z + (bz - fishingBobberBlendFrom.z) * blendE;
     if (blendU >= 1) fishingBobberBlendFrom = null;
   }
+  // ウキの大きさと投げ始めの位置を竿包絡へ追随させる。包絡1では従来どおり。
+  const rodEnvE = fishingRodEnv * fishingRodEnv * (3 - 2 * fishingRodEnv);
+  if (cast && rodEnvE < 1) {
+    bx = tx + (bx - tx) * rodEnvE;
+    by = ty + (by - ty) * rodEnvE;
+    bz = tz + (bz - tz) * rodEnvE;
+  }
+  fishingBobber.scale.setScalar(Math.max(0.001, rodEnvE));
   fishingBobberWasShown = bobberShown;
   fishingBobber.visible = bobberShown;
   fishingBobber.position.set(bx, by, bz);
@@ -1838,6 +1899,10 @@ function updateFishingIdle(dt: number) {
   // --- 糸: 竿先 → ウキ(または魚)。まん中をたるませる ---
   // たるみ量は状態ごとの目標へ短時間で寄せる(遷移瞬間に糸の形が跳ばない)
   fishingLineSag += (sag - fishingLineSag) * (1 - Math.exp(-12 * Math.max(0, dt)));
+  // 糸の濃さも包絡へ追随(竿が出るまでは糸も薄い。始点は包絡済みの竿先)
+  if (fishingLine.material) {
+    fishingLine.material.opacity = (fishingRodTier >= 3 ? 1 : 0.9) * Math.max(0.001, rodEnvE);
+  }
   fishingLine.visible = lineShown;
   if (lineShown) {
     const arr = fishingLineGeo.attributes.position.array as Float32Array;
@@ -1913,13 +1978,15 @@ function cancelFishing(): void {
 }
 
 // アタリを待つタイマー(2026/11/27 追加)。中断・投げ直しのときに必ず消せるように、番号を持っておく
-let fishingBiteTimer: number | null = null;
+let fishingBiteTimer: { cancel: () => void } | null = null;
 function clearFishingBiteTimer(): void {
-  if (fishingBiteTimer !== null) { window.clearTimeout(fishingBiteTimer); fishingBiteTimer = null; }
+  if (fishingBiteTimer !== null) { fishingBiteTimer.cancel(); fishingBiteTimer = null; }
 }
 function scheduleFishingBite(rod: any, ms: number): void {
   clearFishingBiteTimer(); // 古い予約が残っていたら先に消す(2重に予約しない)
-  fishingBiteTimer = window.setTimeout(() => { fishingBiteTimer = null; triggerFishingBite(rod); }, ms);
+  // 縦持ち・タブ非表示・メニュー中はアタリ待ちを消費しない
+  // (投げの仮想時計とそろえ、リングがゲート/メニュー裏で開かない)
+  fishingBiteTimer = scheduleFishingHeldTimeout(() => { fishingBiteTimer = null; triggerFishingBite(rod); }, ms, true);
 }
 
 // 'idle' (何もしていない) → 'waiting' (竿を投げて待機中) → 'bite' (食いついた、あわせ中)
@@ -1927,7 +1994,7 @@ let fishingState        = 'idle';
 let fishingCooldownUntil = 0;
 let fishingInteractKeyWasDown = false;
 let fishingRingCtrl: any = null; // 円形タイミングゲージの制御オブジェクト (2026/08/05 追加)
-let fishingRingHitTimer: ReturnType<typeof setTimeout> | null = null; // あわせの制限時間タイマー (2026/11/26 追加: 以前は関数内のローカル変数で、中断しても消えなかった)
+let fishingRingHitTimer: { cancel: () => void } | null = null; // あわせの制限時間タイマー (2026/11/26 追加: 以前は関数内のローカル変数で、中断しても消えなかった)
 
 /**
  * 2026/11/26 追加: タイミングゲージを、制限時間タイマーごと片付ける。
@@ -1935,7 +2002,7 @@ let fishingRingHitTimer: ReturnType<typeof setTimeout> | null = null; // あわ�
  * 勝手に時間切れ(失敗)にしていた。また destroy() されず、針のアニメが回り続けていた。
  */
 function disposeFishingRing(): void {
-  if (fishingRingHitTimer !== null) { clearTimeout(fishingRingHitTimer); fishingRingHitTimer = null; }
+  if (fishingRingHitTimer !== null) { fishingRingHitTimer.cancel(); fishingRingHitTimer = null; }
   if (fishingRingCtrl) {
     try { fishingRingCtrl.destroy(); } catch (err) { /* noop */ }
     fishingRingCtrl = null;
@@ -2121,14 +2188,15 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
     zoneSizeDeg: ringParams.zoneSizeDeg,
     ringColor: '#c98a2b',
     onResult: (success: boolean) => {
-      if (fishingRingHitTimer !== null) { clearTimeout(fishingRingHitTimer); fishingRingHitTimer = null; }
+      if (fishingRingHitTimer !== null) { fishingRingHitTimer.cancel(); fishingRingHitTimer = null; }
       modal.style.display = 'none';
       if (fishingRingCtrl === ring) fishingRingCtrl = null;
       onResult(success);
     },
   });
   fishingRingCtrl = ring;
-  fishingRingHitTimer = setTimeout(() => {
+  // 制限時間は縦持ち・タブ非表示中は消費しない(針の位相とそろえる。長さ不変)
+  fishingRingHitTimer = scheduleFishingHeldTimeout(() => {
     fishingRingHitTimer = null;
     // 自分が作ったゲージがまだ現役のときだけ時間切れにする(別のゲージを巻き込まない)
     if (fishingRingCtrl === ring) ring.timeout();
@@ -2145,7 +2213,7 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
 function landFish(success: boolean, catchInfo?: { name: string; sizeCm: number }) {
   fishingState = 'idle';
   window.fishingState = fishingState;
-  const now = performance.now();
+  const now = fishingVirtualMs; // クールダウンも仮想時計(メニュー・縦持ちで消費しない)
   if (!success) {
     fishingCooldownUntil = now + 900;
     beginFishingFailReel();
@@ -2206,7 +2274,7 @@ window.discardSpoiledFishAndRefresh = discardSpoiledFishAndRefresh;
 function showFishSpoilHintOnce(): void {
   if (typeof storyFlags === 'undefined' || storyFlags.seenFishSpoilHint) return;
   storyFlags.seenFishSpoilHint = true;
-  setTimeout(() => {
+  scheduleFishingHeldTimeout(() => {
     // 釣り直後に出航・戦闘・別画面へ移った場合、古い島専用案内を
     // その画面へ持ち込まない。フラグは保存済みなので、表示を見逃しても再発しない。
     if (!islandOverlayOpen) return;
@@ -2279,7 +2347,7 @@ function updateFishingProximity() {
   if (fishingState === 'idle') {
     if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
     // 2026/12/03 追加: クールダウン中にZを押しても何も起きず、壊れたように見えていたので一言出す
-    if (performance.now() < fishingCooldownUntil) {
+    if (fishingVirtualMs < fishingCooldownUntil) {
       showToast('つりの じゅんびちゅう…… もうすこし まってね');
       return;
     }

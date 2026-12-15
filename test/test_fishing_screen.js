@@ -54,6 +54,7 @@ function extractFn(src, name) {
 }
 function stripTypes(code) {
   return code
+    .replace(/ as any/g, '')
     .replace(/new Set<[^>]+>\(\)/g, 'new Set()')
     .replace(/: \(\) => void/g, '')
     .replace(/: any(?=[,)])/g, '')

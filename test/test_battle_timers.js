@@ -95,7 +95,7 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
     && !/battleScopedTimeout\([^\n]*knowledgeLine/.test(cmd)
     && /getMonsterKnowledgeLine\(type\.name, 'dex'\)/.test(read('js/island-dex.ts')));
   const scene = read('js/battle-scene.ts');
-  check('ボスの吹き出しを消すタイマーが戦闘スコープ', /bossSpeechTimer = scopedTimeout\(hideBossSpeech, holdMs\)/.test(scene));
+  check('ボスの吹き出しを消すタイマーが戦闘スコープ/世代ガード付き縦持ち保留', /scopedTimeout\(hideIfCurrent, holdMs \/ speechScale\)/.test(scene) && /speechSeq === bossSpeechSeq/.test(scene));
   const ui = read('js/battle-ui.ts');
   check('勝利ポーズ後の遷移(onDone)が戦闘スコープ', /setBattleTimeout\(onDone, 200\)/.test(ui));
   check('戦闘の開始時に、前のステージクリアバナーを消す', /actuallyStartBattle[\s\S]{0,6000}getElementById\('stage-clear-banner'\)\?\.classList\.remove\('show'\)/.test(ui));

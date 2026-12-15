@@ -395,7 +395,15 @@ function updateStage11GhostFades(dt: number): void {
 
 function stage11ChaseSetVignette(on: boolean): void {
   const el = document.getElementById('chase-vignette');
-  if (el) el.style.display = on ? 'block' : 'none';
+  if (!el) return;
+  // 2026/12/16 修正(モーション点検ループ30): ピエロ側と同じく、終了時に
+  // 赤い縁が二値で消えていた。filter の遷移で消し、再開時は戻す。
+  if (on) {
+    el.style.display = 'block';
+    el.style.filter = '';
+  } else if (el.style.display !== 'none') {
+    el.style.filter = 'opacity(0)';
+  }
 }
 
 function spawnStage11Chaser(): void {

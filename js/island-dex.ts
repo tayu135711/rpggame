@@ -719,6 +719,9 @@ function buildBoxFridgeFighterModel(fighter: Fighter): any {
 function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: number): void {
   // リサイズ再構築で選択リングのフェード途中の値が目標へ跳ばないよう控える
   const prevRingOpacity = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.ringOpacity]));
+  // 向きも控える。再構築で初期向き(±0.12π)へ戻ると、歩行方向を向いていた
+  // 仲間が一瞬正面寄りへ跳んでから向き直していた(歩行位相・速度は不変)
+  const prevRotationY = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.model.rotation.y]));
   disposeBoxFridgeScene();
   if (typeof THREE === 'undefined' || !canvas) return;
 
@@ -839,7 +842,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       const baseX = (slot - (inRow - 1) / 2) * spacing;
       const baseZ = 0.1 + (slot % 2) * 0.25;
       model.position.set(baseX, baseY, baseZ);
-      model.rotation.y = (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
+      model.rotation.y = prevRotationY.get(fighter) ?? (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
       boxFridgeScene.add(model);
 
       const ring = new THREE.Mesh(

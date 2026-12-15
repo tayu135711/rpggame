@@ -1798,6 +1798,7 @@ function updateFishingIdle(dt: number) {
   // --- ウキの位置 ---
   let bx = FISHING_CAST_TARGET.x, by = FISHING_BOBBER_REST_Y, bz = FISHING_CAST_TARGET.z;
   let bobberShown = true;
+  let bobberScaleFactor = 1; // 失敗リールの終端で等倍のまま二値消失させないための縮小包絡
   let sag = 0.14; // 糸のたるみ
   if (cast) {
     const t = Math.min(1, (now - cast.start) / cast.dur);
@@ -1818,6 +1819,10 @@ function updateFishingIdle(dt: number) {
     by = reel.from.y + (ty - reel.from.y) * e;
     sag = 0.03;
     bobberShown = t < 1;
+    // 竿先へ戻り切る最後の20%(76ms)で縮めてから消す。以前は等倍のウキが
+    // 竿先で突然消え、竿の収納包絡だけが後に残っていた(軌跡・380msは不変)
+    const failShrinkRaw = Math.max(0, Math.min(1, (t - 0.8) / 0.2));
+    bobberScaleFactor = 1 - failShrinkRaw * failShrinkRaw * (3 - 2 * failShrinkRaw);
   } else if (reel && reel.kind === 'success') {
     bobberShown = false; // 魚が主役になる
   } else if (bite) {
@@ -1854,7 +1859,7 @@ function updateFishingIdle(dt: number) {
     by = ty + (by - ty) * rodEnvE;
     bz = tz + (bz - tz) * rodEnvE;
   }
-  fishingBobber.scale.setScalar(Math.max(0.001, rodEnvE));
+  fishingBobber.scale.setScalar(Math.max(0.001, rodEnvE * bobberScaleFactor));
   fishingBobberWasShown = bobberShown;
   fishingBobber.visible = bobberShown;
   fishingBobber.position.set(bx, by, bz);

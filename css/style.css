@@ -19236,3 +19236,52 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop47島: 二値で出入りしていた島系統の残りを既存の長さで寄せる。
+   1. 読み込み中オーバーレイと更新案内は display 切替で二値出現していた。
+      モーダルと同じ.18秒フェード(カードは箱ポップ.2秒)で入る。
+      表示条件・操作遮断は即時のまま(不透明度だけ寄せる)。
+   2. 合成のスクロール案内は最下部到達の瞬間に二値消失し、候補
+      グリッドの高さも案内分(約20px)跳んでいた。場所を確保したまま
+      .18秒の不透明度・visibility遷移で出し入れする。
+   3. 発見ヒントの上下動(bob)は .show の間だけ付いていたため、離れた
+      瞬間に最大3pxの位置が1フレームで戻り、不透明度だけ.18秒で
+      消える中で跳んで見えた。bob を土台にも付け、消える間も
+      同じ位相で動き続ける(周期1.15秒・振幅3px・入り包絡は不変)。
+   いずれも素の姿勢は不透明で、reduced は静止/即時、縦持ちは
+   paused で横復帰に続きから再生する */
+#loading-overlay.show {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+#loading-overlay.show .loading-overlay-card {
+  animation: modal-box-pop-in .2s ease-out;
+}
+#app-update-hint.show {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+.fusion-scroll-hint {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .18s ease, visibility .18s ease;
+}
+.fusion-scroll-hint.fusion-scroll-hint-visible {
+  opacity: 1;
+  visibility: visible;
+}
+#island-discovery-hint {
+  animation: discovery-hint-bob 1.15s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading-overlay.show,
+  #loading-overlay.show .loading-overlay-card,
+  #app-update-hint.show,
+  #island-discovery-hint { animation: none; }
+  .fusion-scroll-hint { transition: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #loading-overlay.show,
+  body.portrait-orientation-blocked #loading-overlay .loading-spinner,
+  body.portrait-orientation-blocked #app-update-hint.show,
+  body.portrait-orientation-blocked #island-discovery-hint {
+    animation-play-state: paused !important;
+  }
+}

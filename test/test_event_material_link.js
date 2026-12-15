@@ -147,6 +147,9 @@ console.log('--- 星くずメロンの組み合わせ料理 ---');
 {
   const ctx = {
     console,
+    // 2026/12/16: island-life.ts が住民の仮想時計の初期値に performance.now() を
+    // 使うようになったため、ブラウザ同様に performance を渡す（モック不足の修正）。
+    performance,
     document: {
       getElementById() {
         return {

@@ -4721,6 +4721,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-radius: 16px;
   box-shadow: 0 5px 0 rgba(20, 35, 42, .45), 0 8px 24px rgba(0, 0, 0, .22);
   pointer-events: auto;
+  /* 2026/12/16 追加(モーション点検ループ28): 編集UIの二値出現を入りだけ
+     寄せる(filterのみで translateX(-50%) の中央配置は不変) */
+  animation: field-badge-in .2s ease-out;
 }
 .decoration-editor-main { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; min-width: 0; }
 .decoration-editor-heading { min-width: 0; flex: 1 1 auto; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px; }
@@ -4762,6 +4765,7 @@ body.decoration-editing #mobile-controls { display: none !important; }
   border-radius: 16px;
   box-shadow: 0 6px 24px rgba(0,0,0,.24);
   text-align: center;
+  animation: field-badge-in .2s ease-out;
 }
 .decoration-guide-title { font-size: 15px; font-weight: 950; }
 .decoration-guide-steps { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; margin: 7px 0 9px; padding: 0; list-style: none; font-size: 13px; font-weight: 800; }
@@ -4783,6 +4787,7 @@ body.decoration-editing #mobile-controls { display: none !important; }
   border: 2px solid var(--c-amber-400);
   border-radius: 18px;
   box-shadow: 0 8px 28px rgba(0,0,0,.26);
+  animation: field-badge-in .2s ease-out;
 }
 .decoration-picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .decoration-picker-title { font-size: 16px; font-weight: 950; color: var(--plum); }
@@ -4816,6 +4821,7 @@ body.decoration-editing #mobile-controls { display: none !important; }
   border-radius: 18px;
   box-shadow: 0 8px 28px rgba(0,0,0,.26);
   text-align: center;
+  animation: field-badge-in .2s ease-out;
 }
 .decoration-placement-head { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 8px; margin-bottom: 4px; }
 #decoration-placement-mode-label { font-size: 13px; font-weight: 950; color: var(--plum); }
@@ -8325,7 +8331,14 @@ body.gold-chest-presenting #mobile-action {
   font-weight: 800;
   color: var(--c-amber-50);
   text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
-  animation: toast-suspense-pulse 0.4s ease-in-out infinite;
+  /* 2026/12/16 修正(モーション点検ループ28): toast-suspense-pulse は
+     left:50% のトースト用に translateX(-50%) を含むため、flex中央配置の
+     この文が文字幅の半分だけ左へずれていた。拡大率・周期は同じ専用版にする */
+  animation: fusion-suspense-pulse 0.4s ease-in-out infinite;
+}
+@keyframes fusion-suspense-pulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.07); }
 }
 
 /* バースト(混ぜ終わりの一瞬フラッシュ)。skill-burst-flashと同じ光条グラフィックを流用 */
@@ -14114,7 +14127,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #island-guide-hint.show,
   body.portrait-orientation-blocked #login-bonus-result,
   body.portrait-orientation-blocked #island-menu-dropdown-panel.open,
-  body.portrait-orientation-blocked .denpa-slot-check {
+  body.portrait-orientation-blocked .denpa-slot-check,
+  /* 2026/12/16 追加(モーション点検ループ28): 飾り付け編集UIの入り(0.2秒)と
+     パーティ詳細バーのスライドイン(0.24秒)・ステータスモーダルの
+     フェード/見出しポップ(0.25/0.5秒)もゲート裏で終わっていた */
+  body.portrait-orientation-blocked .decoration-editor-toolbar,
+  body.portrait-orientation-blocked .decoration-picker-panel,
+  body.portrait-orientation-blocked .decoration-placement-panel,
+  body.portrait-orientation-blocked .decoration-guide,
+  body.portrait-orientation-blocked .denpa-tab-party .denpa-detail-bar,
+  body.portrait-orientation-blocked #denpa-status-modal,
+  body.portrait-orientation-blocked .denpa-levelup-headline {
     animation-play-state: paused !important;
   }
   #orientation-hint {

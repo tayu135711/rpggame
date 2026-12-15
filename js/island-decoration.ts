@@ -522,6 +522,11 @@ let decorationEditorPulseTime = 0;
 const DECORATION_ENV_SECONDS = 0.18;
 let decorationSelectionRingEnv = 0;
 let decorationSelectionRingKey = '';
+// 2026/12/16 追加(モーション点検ループ28): 消える側も同じ包絡で寄せる。
+// 以前は選択解除・配置開始の瞬間に最大不透明度(0.95)から二値消失していた。
+// 目標値へdtで寄せ、尽きたら消す(選択判定・基準不透明度・パルスは不変)
+let decorationSelectionRingEnvTarget = 0;
+let decorationSelectionRingBaseScale = 1;
 let decorationPlacementEnv = 0;
 let decorationPlacementGhostBaseScale = { x: 1, y: 1, z: 1 };
 function decorationEnvSmooth(t: number): number {
@@ -829,9 +834,16 @@ function updateDecorationSelectionRing(): void {
   const info = getDecorationSelectionInfo();
   const placementActive = typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive;
   if (!decorationModeActive || !info || placementActive) {
-    decorationSelectionRing.visible = false;
-    decorationSelectionRingEnv = 0;
-    decorationSelectionRingKey = '';
+    // モード終了時はカメラ切替と同時のため従来どおり即時に消す。
+    // モード内の選択解除・配置開始は包絡で消し、配置フットプリントの
+    // 入りとクロスフェードさせる(キーは残し、同じ対象の再選択で
+    // 現在の濃さから戻れるようにする)
+    if (!decorationModeActive || decorationSelectionRingEnv <= 0) {
+      decorationSelectionRing.visible = false;
+      decorationSelectionRingEnv = 0;
+      decorationSelectionRingKey = '';
+    }
+    decorationSelectionRingEnvTarget = 0;
     return;
   }
   // 選択対象が変わったら包絡を頭から再生し、移動先でフェードインする
@@ -840,9 +852,11 @@ function updateDecorationSelectionRing(): void {
     decorationSelectionRingKey = ringKey;
     decorationSelectionRingEnv = 0;
   }
+  decorationSelectionRingEnvTarget = 1;
   decorationSelectionRing.visible = true;
   decorationSelectionRing.position.set(info.x, 0, info.z);
-  decorationSelectionRing.scale.setScalar(info.radius + 0.28);
+  decorationSelectionRingBaseScale = info.radius + 0.28;
+  decorationSelectionRing.scale.setScalar(decorationSelectionRingBaseScale);
   applyDecorationSelectionRingEnv();
 }
 
@@ -2691,10 +2705,16 @@ function updateDecorationProximity(dt?: number): void {
     (window as any).setIslandTalkHintVisible?.(decorationTalkHintEl, false);
     decorationEditorPulseTime += delta;
     const pulse = 1 + Math.sin(decorationEditorPulseTime * 4) * 0.06;
-    // 出現包絡をdtで進める(縦持ち・メニューで更新が止まる間は進まない)
-    if (decorationSelectionRing?.visible && decorationSelectionRingEnv < 1) {
-      decorationSelectionRingEnv = Math.min(1, decorationSelectionRingEnv + Math.max(0, delta) / DECORATION_ENV_SECONDS);
+    // 出現・消滅包絡をdtで進める(縦持ち・メニューで更新が止まる間は進まない)
+    if (decorationSelectionRing?.visible && decorationSelectionRingEnv !== decorationSelectionRingEnvTarget) {
+      const envStep = Math.max(0, delta) / DECORATION_ENV_SECONDS;
+      decorationSelectionRingEnv += Math.max(-envStep,
+        Math.min(envStep, decorationSelectionRingEnvTarget - decorationSelectionRingEnv));
       applyDecorationSelectionRingEnv();
+      if (decorationSelectionRingEnv <= 0 && decorationSelectionRingEnvTarget === 0) {
+        decorationSelectionRing.visible = false;
+        decorationSelectionRingKey = '';
+      }
     }
     if (decorationPlacementActive && decorationPlacementEnv < 1) {
       decorationPlacementEnv = Math.min(1, decorationPlacementEnv + Math.max(0, delta) / DECORATION_ENV_SECONDS);
@@ -2703,7 +2723,9 @@ function updateDecorationProximity(dt?: number): void {
     Object.values(decorationSlotMarkers).forEach(marker => marker.scale.setScalar(pulse));
     if (decorationSelectionRing?.visible) {
       const info = getDecorationSelectionInfo();
-      if (info) decorationSelectionRing.scale.setScalar((info.radius + 0.28) * pulse);
+      if (info && decorationSelectionRingEnvTarget === 1) decorationSelectionRingBaseScale = info.radius + 0.28;
+      // 消える途中(info無し)も最後の大きさでパルスを続け、縮み跳びを防ぐ
+      decorationSelectionRing.scale.setScalar(decorationSelectionRingBaseScale * pulse);
     }
     if (decorationPlacementFootprint) {
       decorationPlacementFootprint.scale.setScalar(Math.max(0.55, decorationPlacementRadius + 0.28) * pulse);

@@ -2007,6 +2007,18 @@ function sailWakeFade(ageSec: number, speed: number): number {
 }
 
 /**
+ * 気配の見た目包絡 (2026/12/16 追加・モーション点検ループ42)。
+ * 気配の強さは一定速度(dt*0.7)で寄るため、暗転ベール・雲の色・霧の
+ * 距離が開始と満ち切りの瞬間に速度跳びしていた(ベール濃さ0.28/秒→0)。
+ * 見た目だけ両端で速度0の包絡にする(寄る時間・終端値・判定は不変。
+ * 波の高さ・速さは位相の連続性を守るため従来どおり素の強さで見る)。
+ */
+function sailPresenceVisual01(presence: number): number {
+  const p = Math.max(0, Math.min(1, presence));
+  return p * p * (3 - 2 * p);
+}
+
+/**
  * 大きな強敵船の気配で荒れた海の見た目 (2026/12/07 追加)。
  * 気配の強さ 0〜1 に応じて波を高く速くする (色は変えない)。
  */
@@ -7801,7 +7813,7 @@ function sailUpdateSeaVisuals(dt: number): void {
     if (cloud.position.x > area.cx + area.radius + 60) cloud.position.x -= (area.radius + 60) * 2;
     // 大きな強敵船の気配で雲も暗くなる (2026/12/07 追加)
     if (cloud.material && cloud.material.color) {
-      const p = sailBigPresence;
+      const p = sailPresenceVisual01(sailBigPresence); // loop42包絡
       cloud.material.color.setRGB(1 - 0.38 * p, 1 - 0.34 * p, 1 - 0.26 * p);
     }
   });
@@ -8002,7 +8014,7 @@ function sailHideHeroLine(): void {
 
 /** 気配の暗転ベール (画面の縁が暗くなる) の不透明度を気配の強さに合わせる */
 function sailApplyPresenceVeil(): void {
-  const opacity = Math.round(sailBigPresence * 40) / 100; // 0〜0.40
+  const opacity = Math.round(sailPresenceVisual01(sailBigPresence) * 40) / 100; // 0〜0.40(loop42包絡)
   if (Math.abs(opacity - sailVeilOpacityShown) < 0.01) return;
   sailVeilOpacityShown = opacity;
   const veil = document.getElementById('sailing-presence-veil');
@@ -9614,7 +9626,7 @@ function updateSailing(dt: number): void {
       if (Math.abs(target - sailNightVisionBlend) < 0.001) sailNightVisionBlend = target;
     }
     // 大きな強敵船の気配で視界が少し狭まる (2026/12/07 追加)
-    const [fogNear, fogFar] = sailSailingFogDistances(sailNightVisionBlend, sailBigPresence);
+    const [fogNear, fogFar] = sailSailingFogDistances(sailNightVisionBlend, sailPresenceVisual01(sailBigPresence)); // loop42包絡
     islandScene.fog.near = fogNear;
     islandScene.fog.far = fogFar;
   }

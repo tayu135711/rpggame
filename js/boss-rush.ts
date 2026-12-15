@@ -214,8 +214,13 @@ function updateBossRushIndicator(): void {
   if (bossRushRun.active && inBattle) {
     el.textContent = `⚔️ ${bossRushRun.fightIndex + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS} ${bossRushBossName(bossRushRun.fightIndex)}`;
     el.style.display = 'block';
-  } else {
-    el.style.display = 'none';
+    el.style.opacity = '1';
+    el.style.visibility = 'visible';
+  } else if (el.style.display !== 'none') {
+    // loop34島: 消える側も二値にしない(無限の島の進行表示と同作法)。
+    // displayは残し、遷移(0.25秒)後にvisibilityで畳む
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
   }
 }
 

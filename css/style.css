@@ -889,6 +889,9 @@ textarea,
     rgba(0,0,0,0) 30%,
     rgba(0,0,0,0.78) 75%
   );
+  /* ループ34: display切替で暗い縁が二値出現していた。入りだけ寄せる
+     (追跡ビネット・熱ゲージと同じ作法。暗さ・判定は不変) */
+  animation: field-badge-in .45s ease-out;
 }
 /* 追跡イベント中、画面の端が赤く脈打つ(2026/12/08 追加) */
 #chase-vignette {
@@ -998,6 +1001,8 @@ textarea,
   gap: 6px;
   pointer-events: none;
   z-index: 4;
+  /* ループ34: 熱ゲージ・潮バッジと違い入り包絡が無く二値出現していた */
+  animation: field-badge-in .3s ease-out;
 }
 #stage11-timer-badge { transition: color .3s ease; }
 #stage11-timer-badge.low { color: var(--red); }
@@ -1021,7 +1026,9 @@ textarea,
   gap: 6px;
   pointer-events: none;
   z-index: 4;
-  animation: foodPoisonPulse 1.1s ease-in-out infinite;
+  /* ループ34: 発症の瞬間に二値出現していた。脈動(opacity)と競合しない
+     filterの入り包絡を重ねる(表示条件・残り回数は不変) */
+  animation: foodPoisonPulse 1.1s ease-in-out infinite, field-badge-in .3s ease-out;
 }
 #food-poison-badge.severity-spoiled { color: var(--red); }
 @keyframes foodPoisonPulse {
@@ -14300,6 +14307,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* loop33島: 無限の島の進行表示の入り(0.3秒)も一回限り演出で、
      縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
   body.portrait-orientation-blocked #infinite-island-indicator,
+  /* loop34島: 無限の島のガイド文(入り0.3秒)とボスラッシュ進行表示の
+     入り(0.3秒)も一回限り演出で、縦持ちゲート裏で終わっていた */
+  body.portrait-orientation-blocked #stage-guide-hint,
+  body.portrait-orientation-blocked #boss-rush-indicator,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
@@ -15620,6 +15631,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #infinite-island-indicator { animation: field-badge-in .3s ease-out; }
 /* 消える側もフェードする(ループ25)。visibilityは遷移の終わりに切り替わる */
 #infinite-island-indicator { transition: opacity .25s ease, visibility .25s ease; }
+/* loop34島: 同じ見た目のボスラッシュ進行表示だけ入り・消えが二値だった。
+   無限の島と同値(入り0.3秒・消え0.25秒)で寄せる(表示内容は不変) */
+#boss-rush-indicator { animation: field-badge-in .3s ease-out; }
+#boss-rush-indicator { transition: opacity .25s ease, visibility .25s ease; }
 @media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
   #boss-rush-indicator,
   #infinite-island-indicator {
@@ -17321,6 +17336,18 @@ body.field-ui-blocked #hud {
   .arena-reward-claim-btn-big, .loading-spinner,
   .stage-list-item.selected::before, .stage-art-sun, .stage-art-prop,
   #dialogue-next-indicator, #btn-sail-depart.sail-depart-guide {
+    animation: none;
+  }
+}
+/* loop34島: reduced-motion漏れの横展開。無限の島のガイド文の入り・
+   ボスラッシュ進行表示の入り・島到着の海のきらめき(横移動の無限往復)・
+   進化オーラの回転/脈動が動いたままだった。いずれも素の姿勢
+   (ガイド/進行表示は不透明、海はactiveで不透明、オーラはactiveで
+   scale(1.15)・不透明)が見える形のため止めるだけでよい(演出長は不変)。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #stage-guide-hint, #boss-rush-indicator,
+  #opening-sea-overlay.active, #evolution-light-aura.active {
     animation: none;
   }
 }

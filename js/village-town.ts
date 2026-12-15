@@ -510,15 +510,22 @@ let vtShopTheme: VillageTheme = VILLAGE_THEME_DEFAULT;
  */
 const VT_BASKET_EXIT_SEC = 0.35;
 let vtBasketExits: Array<{ basket: any; t: number; baseY: number }> = [];
-let vtBasketExitLastAt = 0;
+let vtBasketExitLastEnvSec: number | null = null;
+/** かご退場の1フレーム分の進み(秒)。環境時計の差分だけを数える。 */
+function vtBasketExitStepDt(lastEnvSec: number | null, envSec: number): number {
+  if (lastEnvSec === null || !Number.isFinite(envSec)) return 0;
+  return Math.max(0, Math.min(0.1, envSec - lastEnvSec));
+}
 function vtTickBasketExits(): void {
-  const now = performance.now();
-  const dt = vtBasketExitLastAt
-    ? ((window as any).isPortraitOrientationBlocked?.()
-      ? 0
-      : Math.min(0.1, Math.max(0, (now - vtBasketExitLastAt) / 1000)))
-    : 0;
-  vtBasketExitLastAt = now;
+  // 2026/12/16 修正(モーション点検ループ34): 実時間の差分で進めていたため、
+  // 取得直後に会話・メニュー・戦闘・縦持ちで止まると、復帰フレームで
+  // 上限0.1秒分(退場0.35秒の約3割)が一気に進んでかごが跳んでいた。
+  // フィールド環境時計(停止中は進まない)基準にする。退場の長さ・
+  // 取得条件・報酬は不変。環境時計が無い抽出環境では実時間に落ちる。
+  const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
+  const dt = vtBasketExitStepDt(vtBasketExitLastEnvSec, envSec);
+  vtBasketExitLastEnvSec = envSec;
   if (vtBasketExits.length === 0) return;
   vtBasketExits = vtBasketExits.filter(exit => {
     exit.t += dt / VT_BASKET_EXIT_SEC;

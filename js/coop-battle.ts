@@ -4111,6 +4111,7 @@ function coopOnRoundStart(): void {
 
 let coopChromeEl: HTMLElement | null = null;
 let coopStampBubbleTimer: number | null = null;
+let coopStampBubbleSeq = 0; // loop34: 縦持ち保留タイマーはclearTimeoutで止め切れないため世代で弾く
 
 function coopEnsureBattleChrome(): HTMLElement | null {
   if (coopChromeEl) return coopChromeEl;
@@ -4214,6 +4215,7 @@ function coopHideBattleChrome(): void {
   if (stageWrap) stageWrap.classList.remove('coop-battle-active');
   const overlayEl = document.getElementById('battle-overlay');
   if (overlayEl) overlayEl.classList.remove('coop-battle-active');
+  coopStampBubbleSeq++; // loop34: 保留中の古い消去が次のスタンプを消さないように
   if (coopStampBubbleTimer !== null) { window.clearTimeout(coopStampBubbleTimer); coopStampBubbleTimer = null; }
   // loop32: 表示中に戦闘が終わるとタイマーだけ消え、吹き出しがblockのまま
   // 残って次の協力戦闘の開始直後に古いスタンプが出続けていた
@@ -4328,7 +4330,12 @@ function coopShowStamp(from: string, stamp: string): void {
   bubble.textContent = `${coopSession.displayNames[from] || from}：${stamp}`;
   bubble.style.display = 'block';
   if (coopStampBubbleTimer !== null) window.clearTimeout(coopStampBubbleTimer);
-  coopStampBubbleTimer = window.setTimeout(() => { bubble.style.display = 'none'; }, 2600);
+  // loop34: 表示2600msが実時間で、縦持ちゲート裏で消えて横に戻すと読めなかった。
+  // 保留タイマーで横向きの時間だけ数える(2600ms自体は不変)。世代で古い消去を弾く。
+  const stampSeq = ++coopStampBubbleSeq;
+  const stampHeld = (window as any).portraitHeldTimeout;
+  const hideStamp = () => { if (stampSeq === coopStampBubbleSeq) bubble.style.display = 'none'; };
+  coopStampBubbleTimer = (typeof stampHeld === 'function' ? stampHeld(hideStamp, 2600) : window.setTimeout(hideStamp, 2600)) as number;
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.menu === 'function') {
     (window as any).SFX.menu();
   }

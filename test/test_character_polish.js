@@ -163,7 +163,10 @@ function buildDiscFace() {
     maxY = Math.max(maxY, g.position.y); minScale = Math.min(minScale, g.scale.y); maxScale = Math.max(maxScale, g.scale.y);
   }
   assert(maxY > 0.015 && maxY <= 0.031, '敵の上下ゆれが見える大きさで、大きすぎない');
-  assert(maxScale - minScale < 0.001, '戦闘待機の伸び縮みは待機側が決め、共通表示は上書きしない');
+  // 2026/12/16 追随: 戦闘待機の伸縮は待機側(updateAttackMotions)が決める形になり、
+  // 共通表示は上書きしない(上書きすると待機の潰れ・傾きが消えるため)。
+  // ここでは共通表示が scale を触らないことを固定する。呼吸の伸縮自体は待機側の担当。
+  assert(maxScale - minScale < 1e-9, '共通表示は戦闘待機の伸縮を上書きしない');
   g.userData.atkAnim = { start: 0 };
   context.updateCharacterPresentation(g, 5000);
   g.position.y = 0; delete g.userData.atkAnim;

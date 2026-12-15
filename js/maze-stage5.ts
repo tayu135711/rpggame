@@ -116,18 +116,45 @@ function resetStage5SpiritLight(): void {
   spiritHintUntil = 0;
 }
 
+/**
+ * 見た目フェードを目標へ寄せる (2026/12/16 モーション点検ループ11)。
+ * 判定(当たり判定・橋の高さ)は呼び出し側で即時確定し、表示だけを
+ * 約0.45秒で寄せる。userData.fade01 / fadeTarget01 を使う。
+ */
+function spiritFadeStep(obj: any, dt: number): number {
+  if (!obj) return 0;
+  obj.userData = obj.userData || {};
+  if (typeof obj.userData.fade01 !== 'number') {
+    obj.userData.fade01 = obj.visible ? 1 : 0;
+  }
+  const target = typeof obj.userData.fadeTarget01 === 'number'
+    ? obj.userData.fadeTarget01 : obj.userData.fade01;
+  const step = Math.max(0, dt) / 0.45;
+  const cur = obj.userData.fade01;
+  obj.userData.fade01 = target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
+  obj.visible = obj.userData.fade01 > 0;
+  return obj.userData.fade01;
+}
+function spiritSetFadeTarget(obj: any, target: number): void {
+  if (!obj) return;
+  obj.userData = obj.userData || {};
+  if (typeof obj.userData.fade01 !== 'number') obj.userData.fade01 = obj.visible ? 1 : 0;
+  obj.userData.fadeTarget01 = target;
+  if (target > 0) obj.visible = true;
+}
+
 /** 光の橋の門を開閉する (開くと橋が見え、当たり判定が消える) */
 function setSpiritGateOpen(gate: SpiritLightGate, open: boolean): void {
   if (gate.open === open) return;
   gate.open = open;
   if (open) {
     mazeWallColliders = mazeWallColliders.filter(c => c !== gate.handle.collider);
-    if (gate.handle.mesh) gate.handle.mesh.visible = false;
-    if (gate.bridgeMesh) gate.bridgeMesh.visible = true;
+    spiritSetFadeTarget(gate.handle.mesh, 0);
+    spiritSetFadeTarget(gate.bridgeMesh, 1);
   } else {
     if (!mazeWallColliders.includes(gate.handle.collider)) mazeWallColliders.push(gate.handle.collider);
-    if (gate.handle.mesh) gate.handle.mesh.visible = true;
-    if (gate.bridgeMesh) gate.bridgeMesh.visible = false;
+    spiritSetFadeTarget(gate.handle.mesh, 1);
+    spiritSetFadeTarget(gate.bridgeMesh, 0);
   }
 }
 
@@ -150,7 +177,7 @@ if (typeof window !== 'undefined') (window as any).stage5BridgeHeightAt = stage5
 function setSpiritLightWallSolid(wall: SpiritLightWall, solid: boolean): void {
   if (wall.solid === solid) return;
   wall.solid = solid;
-  if (wall.mesh) wall.mesh.visible = solid;
+  spiritSetFadeTarget(wall.mesh, solid ? 1 : 0);
   if (solid) {
     if (!mazeWallColliders.includes(wall.collider)) mazeWallColliders.push(wall.collider);
   } else {
@@ -164,14 +191,16 @@ function applySpiritLightState(): void {
   for (const gate of spiritLightGates) setSpiritGateOpen(gate, open);
   for (const wall of spiritLightWalls) setSpiritLightWallSolid(wall, spiritLightCarried);
   if (spiritPedestal) {
-    if (spiritPedestal.orb) spiritPedestal.orb.visible = !spiritLightCarried;
+    spiritSetFadeTarget(spiritPedestal.orb, spiritLightCarried ? 0 : 1);
     if (spiritPedestal.light) {
-      spiritPedestal.light.intensity = spiritLightCarried ? 0.15 : 1.1;
-      // 夜間ブーストの基準も状態へ合わせる(再適用で明るさが戻らない/消えない)
-      spiritPedestal.light.userData._weatherBaseIntensity = spiritPedestal.light.intensity;
+      // 光量は目標へ補間する(updateStage5SpiritLight)。夜間ブーストの
+      // 基準は目標値へ合わせる(再適用で明るさが戻らない/消えない)。
+      const targetIntensity = spiritLightCarried ? 0.15 : 1.1;
+      spiritPedestal.light.userData._spiritTargetIntensity = targetIntensity;
+      spiritPedestal.light.userData._weatherBaseIntensity = targetIntensity;
     }
   }
-  if (spiritCarriedMesh) spiritCarriedMesh.visible = spiritLightCarried;
+  spiritSetFadeTarget(spiritCarriedMesh, spiritLightCarried ? 1 : 0);
 }
 
 /** 光の橋の板 (光っている間だけ見える橋) を作る */
@@ -194,6 +223,8 @@ function buildSpiritBridgeMesh(cx: number, cz: number, alongX: boolean): any {
   group.add(light);
   group.position.set(cx, 0, cz);
   group.visible = false;
+  group.userData.fade01 = 0;
+  group.userData.fadeTarget01 = 0;
   if (window.scene) window.scene.add(group);
   stageDecorations.push(group);
   return group;
@@ -219,6 +250,9 @@ function spawnSpiritLightWall(cx: number, cz: number, width: number, depth: numb
   mesh.position.set(cx, wallH / 2, cz); // 中心原点の箱なので半分沈まないよう持ち上げる
   mesh.castShadow = true;
   mesh.visible = false;
+  mesh.userData.fade01 = 0;
+  mesh.userData.fadeTarget01 = 0;
+  mesh.userData.baseY = wallH / 2;
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
   spiritLightWalls.push({
@@ -405,8 +439,48 @@ function updateStage5SpiritLight(dt: number): void {
   const now = performance.now();
   spiritLightPhaseSec += Math.max(0, dt);
   const phase = spiritLightPhaseSec;
-  if (spiritPedestal.orb) spiritPedestal.orb.position.y = 1.25 + Math.sin(phase * 3) * 0.08;
-  if (spiritCarriedMesh && spiritLightCarried) {
+  if (spiritPedestal.orb) {
+    spiritPedestal.orb.position.y = 1.25 + Math.sin(phase * 3) * 0.08;
+    const orbFade = spiritFadeStep(spiritPedestal.orb, dt);
+    spiritPedestal.orb.scale.setScalar(Math.max(0.01, orbFade));
+  }
+  if (spiritPedestal.light
+    && typeof spiritPedestal.light.userData._spiritTargetIntensity === 'number') {
+    const target = spiritPedestal.light.userData._spiritTargetIntensity;
+    spiritPedestal.light.intensity += (target - spiritPedestal.light.intensity)
+      * (1 - Math.exp(-6 * Math.max(0, dt)));
+  }
+  for (const gate of spiritLightGates) {
+    const bridgeFade = spiritFadeStep(gate.bridgeMesh, dt);
+    if (gate.bridgeMesh) {
+      gate.bridgeMesh.scale.set(1, Math.max(0.05, bridgeFade), 1);
+      gate.bridgeMesh.traverse((child: any) => {
+        if (child && child.material && typeof child.material.opacity === 'number') {
+          child.material.opacity = 0.85 * bridgeFade;
+        }
+        if (child && child.isPointLight) child.intensity = 0.9 * bridgeFade;
+      });
+    }
+    const wallFade = spiritFadeStep(gate.handle.mesh, dt);
+    if (gate.handle.mesh) gate.handle.mesh.scale.y = Math.max(0.05, wallFade);
+  }
+  for (const wall of spiritLightWalls) {
+    const wallFade = spiritFadeStep(wall.mesh, dt);
+    if (wall.mesh) {
+      wall.mesh.scale.y = Math.max(0.05, wallFade);
+      // 中心原点の箱なので、縮む分だけ下げて地面から生える形にする
+      if (typeof wall.mesh.userData.baseY === 'number') {
+        wall.mesh.position.y = wall.mesh.userData.baseY * Math.max(0.05, wallFade);
+      }
+      if (wall.mesh.material) wall.mesh.material.opacity = 0.8 * wallFade;
+    }
+  }
+  if (spiritCarriedMesh) {
+    const carriedFade = spiritFadeStep(spiritCarriedMesh, dt);
+    spiritCarriedMesh.scale.setScalar(Math.max(0.01, carriedFade));
+  }
+  if (spiritCarriedMesh && (spiritLightCarried
+    || (spiritCarriedMesh.userData && spiritCarriedMesh.userData.fade01 > 0))) {
     spiritCarriedMesh.position.set(
       player.position.x + Math.cos(phase * 2) * 0.7,
       1.5 + Math.sin(phase * 4) * 0.12,
@@ -415,7 +489,11 @@ function updateStage5SpiritLight(dt: number): void {
   }
   if (spiritInscription) {
     const d = Math.hypot(player.position.x - spiritInscription.x, player.position.z - spiritInscription.z);
-    if (spiritInscription.lines) spiritInscription.lines.visible = spiritLightCarried && d < 4.5;
+    if (spiritInscription.lines) {
+      spiritSetFadeTarget(spiritInscription.lines, spiritLightCarried && d < 4.5 ? 1 : 0);
+      const linesFade = spiritFadeStep(spiritInscription.lines, dt);
+      spiritInscription.lines.scale.setScalar(Math.max(0.01, linesFade));
+    }
   }
 
   // ボス門の手前の暗転演出

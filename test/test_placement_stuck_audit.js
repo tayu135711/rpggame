@@ -196,6 +196,7 @@ console.log('\n仲間の追従:');
     extractFunction(party, 'placeFollowerBehindLeader'),
     extractFunction(party, 'followerLagParts'),
     extractFunction(party, 'updateFollowerWalkMotion'),
+    'let followerPrevPlayerX = NaN; let followerPrevPlayerZ = NaN;',
     extractFunction(party, 'updateFieldFollowers'),
   ].join('\n') + '\nglobalThis.__api = { updateFieldFollowers };', sandbox);
   const upd = sandbox.__api.updateFieldFollowers;

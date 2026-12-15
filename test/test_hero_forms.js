@@ -293,8 +293,10 @@ check('人間型は従来の Blocky みためラベルに委譲', context.getHer
 console.log('\n[7] スライム型の歩行 (上下動+スカッシュ)');
 {
   const model = context.buildSlimeHeroModel({ colorIndex: 0 });
-  model.position.x += 0.05; context.updateWalkAnimation(model, 0.1, true);
-  model.position.x += 0.05; context.updateWalkAnimation(model, 0.1, true);
+  // 2026/12/16 追随: 歩行は実変位駆動。位置を実際に動かしてから呼ぶ
+  context.updateWalkAnimation(model, 0.1, false);
+  model.position.x += 0.48; context.updateWalkAnimation(model, 0.1, true);
+  model.position.x += 0.48; context.updateWalkAnimation(model, 0.1, true);
   check('移動中は体がスカッシュし、グループが上下する',
     model.userData.slimeBody.scale.y !== 0.85 || model.userData.slimeBodyGroup.position.y !== 0);
   for (let i = 0; i < 30; i++) context.updateWalkAnimation(model, 0.1, false);
@@ -306,7 +308,8 @@ console.log('\n[7] スライム型の歩行 (上下動+スカッシュ)');
 console.log('\n[7b] ゴーレム型の歩行 (重い上下動+腕の振り) / おばけ型の歩行 (浮遊)');
 {
   const model = context.buildGolemHeroModel({ colorIndex: 0 });
-  for (let i = 0; i < 6; i++) { model.position.x += 0.05; context.updateWalkAnimation(model, 0.1, true); }
+  context.updateWalkAnimation(model, 0.1, false); // 基準位置を記録(実変位駆動への追随)
+  for (let i = 0; i < 6; i++) { model.position.x += 0.48; context.updateWalkAnimation(model, 0.1, true); }
   check('移動中は体が沈み、腕が振れる',
     model.userData.golemBodyGroup.position.y !== 0 || model.userData.armL.rotation.x !== 0 || model.userData.armR.rotation.x !== 0);
   check('移動中はわずかに前傾する', model.userData.golemBodyGroup.rotation.x > 0);
@@ -319,8 +322,8 @@ console.log('\n[7b] ゴーレム型の歩行 (重い上下動+腕の振り) / �
   const model = context.buildGhostHeroModel({ colorIndex: 0 });
   context.updateWalkAnimation(model, 0.1, false);
   check('静止していても浮いたまま (体グループが地面に落ちない)', model.userData.ghostBodyGroup.position.y > 0.05);
-  model.position.x += 0.05; context.updateWalkAnimation(model, 0.1, true);
-  model.position.x += 0.05; context.updateWalkAnimation(model, 0.1, true);
+  model.position.x += 0.48; context.updateWalkAnimation(model, 0.1, true);
+  model.position.x += 0.48; context.updateWalkAnimation(model, 0.1, true);
   check('移動中も浮遊を保ち、腕が基準角度のまわりに付いている',
     model.userData.ghostBodyGroup.position.y > 0.05
     && Math.abs(model.userData.armL.rotation.z - 0.5) < 0.2 && Math.abs(model.userData.armR.rotation.z + 0.5) < 0.2);

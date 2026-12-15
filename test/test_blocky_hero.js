@@ -95,13 +95,19 @@ context.playBlockyHeroClip(hero, 'idle', { loop: true });
 context.__walk = new THREE.AnimationClip('walk', 0.4, [track('head')]);
 vm.runInContext('blockyHero.clips.push(__walk);', context);
 const walkHero = context.buildBlockyHeroModel({});
-context.updateWalkAnimation(walkHero, 0.016, false); walkHero.position.x += 0.05; context.updateWalkAnimation(walkHero, 0.016, true);
+// 2026/12/16 追随: 歩行は実変位駆動になった(壁押しで足だけ動くのを防ぐ)。
+// 移動中として扱われるには位置も実際に動かす必要がある。
+context.updateWalkAnimation(walkHero, 0.016, false); // 基準位置を記録
+walkHero.position.x += 0.08;
+context.updateWalkAnimation(walkHero, 0.016, true);
 assert.strictEqual(walkHero.userData.blockyCurrent.getClip().name, 'walk', '移動中は walk の動きになる');
 context.updateWalkAnimation(walkHero, 0.016, false);
 assert.strictEqual(walkHero.userData.blockyCurrent.getClip().name, 'idle', '止まると idle の動きに戻る');
 const legacy = new THREE.Group();
 legacy.userData = { legL: new THREE.Group(), legR: new THREE.Group(), armL: new THREE.Group(), armR: new THREE.Group(), walkPhase: 0 };
-context.updateWalkAnimation(legacy, 0.1, false); legacy.position.x += 0.05; context.updateWalkAnimation(legacy, 0.1, true);
+context.updateWalkAnimation(legacy, 0.1, false); // 基準位置を記録(実変位駆動への追随)
+legacy.position.x += 0.48;
+context.updateWalkAnimation(legacy, 0.1, true);
 assert(legacy.userData.walkPhase > 0 && Math.abs(legacy.userData.legL.rotation.x) > 0, '従来のモデルは今までどおり手足を振って歩く');
 
 // 勝利ポーズ中は動きのデータを止める(腕を手で動かすため)

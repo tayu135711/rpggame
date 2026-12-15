@@ -10,6 +10,10 @@ type SweetPotatoReactionType = 'none' | 'happy' | 'sad' | 'talk'
 let sweetPotatoReactionType: SweetPotatoReactionType = 'none';
 let sweetPotatoReactionTimer = 0;
 let sweetPotatoReactionDuration = 0.5;
+// リアクションの入り・抜け・途中切替・取消しで姿勢が跳ばないよう、
+// 切替時点の表示姿勢を控えてこの時間で新しい姿勢/待機へ寄せる
+const SWEET_POTATO_POSE_BLEND_SECONDS = 0.18;
+let sweetPotatoPoseBlend: { from: any; elapsed: number } | null = null;
 
 // 表情ごとの保持時間(秒)。終わったら通常へ戻る
 const SWEET_POTATO_REACTION_SECONDS: Record<string, number> = {
@@ -290,10 +294,12 @@ function buildShopCrateGroup(kind: 'item' | 'diamond' | 'fusion'): any {
       mesh.position.set(spec.x, 0.25, spec.z);
     } else if (kind === 'diamond') {
       mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshStandardMaterial({ color: spec.color, flatShading: true, emissive: spec.color, emissiveIntensity: 0.25 }));
-      mesh.position.set(spec.x, 0.3, spec.z);
+      // 中心y=半径(0.28)で下端が床(y=0)に接する。0.3だと0.02浮いていた
+      mesh.position.set(spec.x, 0.28, spec.z);
     } else {
       mesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshStandardMaterial({ color: spec.color, flatShading: true }));
-      mesh.position.set(spec.x, 0.3, spec.z);
+      // 中心y=半径(0.24)で下端が床(y=0)に接する。0.3だと0.06浮いていた
+      mesh.position.set(spec.x, 0.24, spec.z);
     }
     group.add(mesh);
   }
@@ -399,8 +405,107 @@ window.resizeSharedShopCanvas = resizeSharedShopCanvas;
 applyShopTheme('item');
 
 
+/** 現在表示されている桜餅の姿勢(位置・スケール・回転・腕・頭・花・巾着)を控える */
+function captureSweetPotatoPose(): any {
+  try {
+    const ud = sweetPotatoNPC.userData;
+    const headGroup = ud.sakuramochiParts ? ud.sakuramochiParts.headGroup : null;
+    const rot = (node: any) => node ? { x: node.rotation.x, z: node.rotation.z } : null;
+    return {
+      y: sweetPotatoNPC.position.y,
+      scaleX: sweetPotatoNPC.scale.x,
+      scaleY: sweetPotatoNPC.scale.y,
+      scaleZ: sweetPotatoNPC.scale.z,
+      rotZ: sweetPotatoNPC.rotation.z,
+      armL: rot(ud.armL), armR: rot(ud.armR),
+      head: rot(headGroup),
+      flower: rot(ud.flowerGroup),
+      pouch: rot(ud.pochette),
+    };
+  } catch (e) {
+    return null; // NPC未生成ならブレンドなしで従来どおり切り替える
+  }
+}
+
+/** 切替・取消し時点の姿勢から新しい姿勢/待機へ寄せるブレンドを開始する */
+function startSweetPotatoPoseBlendFromCurrent(): void {
+  const from = captureSweetPotatoPose();
+  sweetPotatoPoseBlend = from ? { from, elapsed: 0 } : null;
+}
+
+/**
+ * 控えた姿勢から、今フレーム書かれた目標姿勢へ180msで寄せる。
+ * リアクションの入り・抜けで待機姿勢と混ぜる既存ブレンドとは排他に使う
+ * (途中切替時は待機を経由せず、切替前の姿勢から直接新しい姿勢へ移る)。
+ */
+function applySweetPotatoPoseBlend(dt: number, setHeadTilt: (rx: number, rz: number) => void): void {
+  const blendState = sweetPotatoPoseBlend;
+  if (!blendState) return;
+  // フレーム落ちでdtが跳ねても1フレームでブレンドを完了させない
+  // (画面が止まっていた分まで進めると、再開瞬間に姿勢が跳んで見える)
+  blendState.elapsed += Math.min(Math.max(0, dt), 0.05);
+  const raw = Math.min(1, blendState.elapsed / SWEET_POTATO_POSE_BLEND_SECONDS);
+  if (raw >= 1) {
+    sweetPotatoPoseBlend = null; // 目標姿勢そのままが最終姿勢
+    return;
+  }
+  const k = raw * raw * (3 - 2 * raw);
+  const from = blendState.from;
+  const lerp = (a: number, b: number) => a + (b - a) * k;
+  const ud = sweetPotatoNPC.userData;
+  sweetPotatoNPC.position.y = lerp(from.y, sweetPotatoNPC.position.y);
+  sweetPotatoNPC.scale.set(
+    lerp(from.scaleX, sweetPotatoNPC.scale.x),
+    lerp(from.scaleY, sweetPotatoNPC.scale.y),
+    lerp(from.scaleZ, sweetPotatoNPC.scale.z));
+  sweetPotatoNPC.rotation.z = lerp(from.rotZ, sweetPotatoNPC.rotation.z);
+  const lerpRot = (node: any, fromRot: any, targetX?: number) => {
+    if (!node || !fromRot) return;
+    node.rotation.x = lerp(fromRot.x, targetX !== undefined ? targetX : node.rotation.x);
+    node.rotation.z = lerp(fromRot.z, node.rotation.z);
+  };
+  lerpRot(ud.armL, from.armL);
+  lerpRot(ud.armR, from.armR);
+  lerpRot(ud.flowerGroup, from.flower);
+  // 巾着のx回転は待機側で書かれないため、基準回転を目標にする
+  const pouchBase = sweetPotatoPartBase(ud.pochette);
+  lerpRot(ud.pochette, from.pouch, pouchBase ? pouchBase.x : undefined);
+  const headGroup = ud.sakuramochiParts ? ud.sakuramochiParts.headGroup : null;
+  if (headGroup && from.head) {
+    // 奥行き補正つきの入口を通し、目・口・頬・眉が体へ食い込まないようにする
+    setHeadTilt(lerp(from.head.x, headGroup.rotation.x), lerp(from.head.z, headGroup.rotation.z));
+  }
+  if (typeof ud.setGroundShadowLift === 'function') {
+    ud.setGroundShadowLift(
+      Math.max(0, sweetPotatoNPC.position.y - SHOP_NPC_BASE_Y) / 0.85,
+      sweetPotatoNPC.scale.x / 0.85);
+  }
+}
+
+function isSweetPotatoShopVisible(): boolean {
+  return typeof document !== 'undefined'
+    && document.getElementById('shop-screen')?.style.display === 'block';
+}
+
+/** リアクションを止める。店が見えているときは現在姿勢から待機へブレンドする */
+function cancelSweetPotatoReaction(blendToIdle: boolean): void {
+  if (blendToIdle && (sweetPotatoReactionTimer > 0 || sweetPotatoPoseBlend)) {
+    startSweetPotatoPoseBlendFromCurrent();
+  } else if (!blendToIdle) {
+    sweetPotatoPoseBlend = null;
+  }
+  sweetPotatoReactionType = 'none';
+  sweetPotatoReactionTimer = 0;
+}
+
 /** 桜餅のインタラクティブ・リアクションを発動する */
 function triggerSweetPotatoReaction(type: Exclude<SweetPotatoReactionType, 'none'>) {
+  // 途中切替・再発動・取消しブレンド中の再発動では、表示中の姿勢を控えて
+  // 新しいリアクションへ直接寄せる。待機からの通常開始は既存の入り
+  // ブレンド(待機姿勢との混合)に任せ、二重ブレンドにしない
+  if (sweetPotatoReactionTimer > 0 || sweetPotatoPoseBlend) {
+    startSweetPotatoPoseBlendFromCurrent();
+  }
   sweetPotatoReactionType = type;
   sweetPotatoReactionDuration = SWEET_POTATO_REACTION_SECONDS[type] || 0.5;
   sweetPotatoReactionTimer = sweetPotatoReactionDuration;
@@ -431,9 +536,8 @@ function setSakuramochiShopExpression(name: string): string {
   };
   const type = map[name];
   if (!type) {
-    // 無効な名前でも前の表情を残さない
-    sweetPotatoReactionType = 'none';
-    sweetPotatoReactionTimer = 0;
+    // 無効な名前でも前の表情を残さない。姿勢は待機へブレンドして戻す
+    cancelSweetPotatoReaction(isSweetPotatoShopVisible());
     try {
       const ud = sweetPotatoNPC.userData;
       if (typeof ud.setExpression === 'function') ud.setExpression('normal');
@@ -441,8 +545,8 @@ function setSakuramochiShopExpression(name: string): string {
     return 'normal';
   }
   if (name === 'normal') {
-    sweetPotatoReactionType = 'none';
-    sweetPotatoReactionTimer = 0;
+    // 取消しでも姿勢が跳ばないよう、現在姿勢から待機へブレンドする
+    cancelSweetPotatoReaction(isSweetPotatoShopVisible());
     // 店シーン構築前(初期化前)に会話側から呼ばれても落とさない
     try {
       const ud = sweetPotatoNPC.userData;
@@ -451,11 +555,10 @@ function setSakuramochiShopExpression(name: string): string {
     return 'normal';
   }
   // 店画面の外(島・物語の会話)では効果音とリアクションを持ち越さず、表情だけ付ける
-  const shopVisible = typeof document !== 'undefined'
-    && document.getElementById('shop-screen')?.style.display === 'block';
+  const shopVisible = isSweetPotatoShopVisible();
   if (!shopVisible) {
-    sweetPotatoReactionType = 'none';
-    sweetPotatoReactionTimer = 0;
+    // 見えていない間の取消しはブレンドを持ち越さない(次回入店時に古い姿勢から寄せない)
+    cancelSweetPotatoReaction(false);
     try {
       const ud = sweetPotatoNPC.userData;
       // 店外でも一定時間後に通常へ戻す(会話が終わっても表情が残らない)
@@ -513,6 +616,13 @@ function updateSweetPotatoIdle(dt: number) {
       sweetPotatoBlinkRemaining = 0.13;
       sweetPotatoBlinkTimer = 2.5 + Math.random() * 2.5; // 次のまばたきまで2.5〜5.0秒
     }
+  }
+
+  // 大きなフレーム落ちで抜けブレンド(残り180ms)を飛び越えて終了する場合は、
+  // 表示中の姿勢を控えて待機へ寄せる(通常の終了は既存の抜けブレンドで連続する)
+  if (sweetPotatoReactionTimer > SWEET_POTATO_POSE_BLEND_SECONDS
+    && sweetPotatoReactionTimer - dt <= 0) {
+    startSweetPotatoPoseBlendFromCurrent();
   }
 
   // 2. リアクション中の専用モーション
@@ -665,11 +775,14 @@ function updateSweetPotatoIdle(dt: number) {
   }
   if (reactionPoseDone) {
     // リアクションの入り・抜けで待機姿勢へ跳ばないよう、開始/終了180msは
-    // その時点の待機姿勢と混ぜる(待機位相は進み続けるため終了側も連続する)
+    // その時点の待機姿勢と混ぜる(待機位相は進み続けるため終了側も連続する)。
+    // 途中切替ブレンド中はそちらが切替前姿勢から直接寄せるため、待機との
+    // 混合は行わない(二重ブレンドで待機を経由して跳ぶのを防ぐ)
     const elapsedR = sweetPotatoReactionDuration - Math.max(0, sweetPotatoReactionTimer);
-    const blendRaw = Math.min(1, elapsedR / 0.18, Math.max(0, sweetPotatoReactionTimer) / 0.18);
+    const blendRaw = Math.min(1, elapsedR / SWEET_POTATO_POSE_BLEND_SECONDS, Math.max(0, sweetPotatoReactionTimer) / SWEET_POTATO_POSE_BLEND_SECONDS);
     const blend = blendRaw * blendRaw * (3 - 2 * blendRaw);
-    if (blend < 1) {
+    // 終了フレーム(timer<=0)だけは目標を待機姿勢にし、控えた姿勢から寄せる
+    if (blend < 1 && (!sweetPotatoPoseBlend || sweetPotatoReactionTimer <= 0)) {
       const bp = sweetPotatoIdleTime * 2.2;
       const b = Math.sin(bp);
       const idleY = SHOP_NPC_BASE_Y + (0.5 + 0.5 * b) * 0.028;
@@ -708,6 +821,8 @@ function updateSweetPotatoIdle(dt: number) {
           headGroup.rotation.z + (idleHz - headGroup.rotation.z) * (1 - blend));
       }
     }
+    // 途中切替時は切替前姿勢からこのリアクション姿勢へ寄せる
+    applySweetPotatoPoseBlend(dt, setHeadTilt);
     return;
   }
 
@@ -760,6 +875,8 @@ function updateSweetPotatoIdle(dt: number) {
     Math.sin(sweetPotatoIdleTime * 1.8) * 0.018,
     tiltDir * 0.085 * tiltEnv + Math.sin(sweetPotatoIdleTime * 0.9) * 0.012);
 
+  // 取消し・フレーム落ち終了時は、控えた姿勢からこの待機姿勢へ寄せる
+  applySweetPotatoPoseBlend(dt, setHeadTilt);
 }
 
 function resizeShopCanvas() {

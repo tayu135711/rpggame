@@ -107,7 +107,8 @@ check('境界岩が釣り桟橋の通路(約312°±10°)にかからない',
   rocks.every(r => angleDiff(r, 312) >= 10),
   rocks.filter(r => angleDiff(r, 312) < 10).join(', '));
 check('境界岩の大きさは0.32〜0.46(整理前0.36〜0.54)',
-  /const rs = 0\.32 \+ (Math\.random|seededRandom)\(\) \* 0\.14/.test(scene));
+  // 2026/12/16 追随: 帰還のたび見た目が変わらないよう決定的乱数(seededRandom)になった
+  scene.includes('const rs = 0.32 + seededRandom() * 0.14'));
 
 // --- 歩行エリア内の密度 ---
 const lampBlock = scene.match(/\[\[-3\.8, 3\.4\], \[3\.8, -4\.6\]\]/);

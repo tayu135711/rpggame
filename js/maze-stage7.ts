@@ -829,9 +829,17 @@ function spawnStage7SmokePuffs(x: number, z: number): void {
 }
 
 /** 鉄板の湯気を動かす (白い粒が上がって消える繰り返し)。strength 0〜1 で強さが変わる */
-function animateStage7Steam(mesh: any, now: number, strength: number): void {
+function animateStage7Steam(mesh: any, now: number, strengthTarget: number, dt: number = 0.016): void {
   const puffs = mesh?.userData?.steamPuffs;
   if (!Array.isArray(puffs)) return;
+  // 強さは二値で切り替えず目標へ平滑化する(踏んだ瞬間に湯気が跳んでいた)。
+  // now は環境時計(ms)で、会話・メニュー・戦闘復帰時に位相が跳ばない。
+  if (typeof mesh.userData._steamStrength !== 'number') {
+    mesh.userData._steamStrength = strengthTarget;
+  }
+  mesh.userData._steamStrength += (strengthTarget - mesh.userData._steamStrength)
+    * (1 - Math.exp(-5 * Math.max(0, dt)));
+  const strength = mesh.userData._steamStrength;
   for (const p of puffs) {
     // 強さを大きな実時間値へ掛けると強さ変更で位相が跳ぶ。dt積算位相にする
     const dtSec = typeof p._steamLastNow === 'number' ? Math.min(0.1, Math.max(0, (now - p._steamLastNow) / 1000)) : 0;
@@ -964,12 +972,29 @@ function updateStage7Gimmicks(dt: number): void {
       const onThis = dx <= cellConst / 2 && dz <= cellConst / 2 && !airborne;
       if (onThis) { onGrill = true; activeGrill = g; }
       const embers = g.mesh?.userData?.embers;
-      if (embers?.material) {
-        embers.material.emissiveIntensity = onThis
-          ? 1.45 + Math.sin(now * 0.012 + i * 1.7) * 0.3
-          : 1.0 + Math.sin(now * 0.008 + i * 1.7) * 0.25;
+      // 環境時計基準＋強さ平滑化(踏む/離れる瞬間に炭火と湯気が跳ばない)
+      const envMs = (typeof (window as any).fieldEnvTimeSec === 'function')
+        ? (window as any).fieldEnvTimeSec() * 1000 : now;
+      if (g.mesh) {
+        if (typeof g.mesh.userData._grillHeat !== 'number') {
+          g.mesh.userData._grillHeat = onThis ? 1 : 0;
+        }
+        g.mesh.userData._grillHeat += ((onThis ? 1 : 0) - g.mesh.userData._grillHeat)
+          * (1 - Math.exp(-5 * Math.max(0, dt)));
       }
-      animateStage7Steam(g.mesh, now, onThis ? 1 : 0.45);
+      const heat = g.mesh?.userData?._grillHeat ?? (onThis ? 1 : 0);
+      if (embers?.material) {
+        // 周波数を実時間へ掛けると強さ変更で位相が跳ぶためdt積算する
+        if (g.mesh && typeof g.mesh.userData._emberPhase !== 'number') {
+          g.mesh.userData._emberPhase = i * 1.7;
+        }
+        if (g.mesh) g.mesh.userData._emberPhase += Math.max(0, dt) * (8 + 4 * heat);
+        const emberPhase = g.mesh?.userData?._emberPhase ?? i * 1.7;
+        const coolIntensity = 1.0 + Math.sin(emberPhase) * 0.25;
+        const hotIntensity = 1.45 + Math.sin(emberPhase) * 0.3;
+        embers.material.emissiveIntensity = coolIntensity + (hotIntensity - coolIntensity) * heat;
+      }
+      animateStage7Steam(g.mesh, envMs, onThis ? 1 : 0.45, dt);
       if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
         stage7GrillHintShown = true;
         if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと ジューッと焼けて てきが 寄ってくるよ');
@@ -1003,18 +1028,20 @@ function updateStage7Gimmicks(dt: number): void {
         pop.hintShown = true;
         if (typeof window.showToast === 'function') window.showToast('鉄板の上で コーンが 弾けそうだ！ 弾ける瞬間に 乗ってみよう');
       }
+      const envMs = (typeof (window as any).fieldEnvTimeSec === 'function')
+        ? (window as any).fieldEnvTimeSec() * 1000 : now;
       if (phase === 'heat') {
         const ph = ((stage7PopcornClock + pop.offset) % STAGE7_POPCORN_PERIOD + STAGE7_POPCORN_PERIOD) % STAGE7_POPCORN_PERIOD;
         const heatT = Math.min(1, ph / STAGE7_POPCORN_POP_AT);
-        animateStage7Steam(pop.mesh, now, 0.4 + heatT * 0.4);
+        animateStage7Steam(pop.mesh, envMs, 0.4 + heatT * 0.4, dt);
         if (kernel) {
           kernel.visible = true;
           kernel.scale.set(1 + heatT * 0.35, 1.25 + heatT * 0.4, 1 + heatT * 0.35);
-          kernel.position.x = heatT > 0.8 ? Math.sin(now * 0.05) * 0.05 : 0;
+          kernel.position.x = heatT > 0.8 ? Math.sin(envMs * 0.05) * 0.05 : 0;
         }
         if (puff) puff.visible = false;
       } else {
-        animateStage7Steam(pop.mesh, now, 1);
+        animateStage7Steam(pop.mesh, envMs, 1, dt);
         if (kernel) kernel.visible = false;
         if (puff) puff.visible = true;
         // 弾ける瞬間 (弾けている間) に乗っていれば飛ぶ。乗り損ねても次の周期が来る
@@ -1041,8 +1068,10 @@ function updateStage7Gimmicks(dt: number): void {
     for (const pillar of stage7FlamePillars) {
       const state = stage7FlameStateAt(stage7FlameClock, pillar.offset);
       const flame = pillar.mesh?.userData?.flame;
-      const targetY = state === 'erupt' ? 0.95 + Math.sin(now * 0.02 + pillar.offset) * 0.07
-        : state === 'warn' ? 0.3 + Math.sin(now * 0.03) * 0.06
+      const envMs = (typeof (window as any).fieldEnvTimeSec === 'function')
+        ? (window as any).fieldEnvTimeSec() * 1000 : now;
+      const targetY = state === 'erupt' ? 0.95 + Math.sin(envMs * 0.02 + pillar.offset) * 0.07
+        : state === 'warn' ? 0.3 + Math.sin(envMs * 0.03) * 0.06
         : 0.04;
       if (flame) flame.scale.y += (targetY - flame.scale.y) * Math.min(1, dt * 10);
       const dist = Math.hypot(player.position.x - pillar.x, player.position.z - pillar.z);

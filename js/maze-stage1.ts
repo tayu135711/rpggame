@@ -290,6 +290,7 @@ function buildStage1Bridge(): void {
   }
   g.position.set(cellToWorldX(SPONGE_BRIDGE_CELL.c), 0, cellToWorldZ(SPONGE_BRIDGE_CELL.r));
   g.visible = (typeof pressedSwitchIds !== 'undefined') && pressedSwitchIds.has('stage1-f1-bridge-switch');
+  g.userData.fade01 = g.visible ? 1 : 0; // 出現フェード(判定はスイッチで即時確定)
   if (window.scene) window.scene.add(g);
   stageDecorations.push(g);
   stage1BridgeGroup = g;
@@ -347,6 +348,7 @@ function spawnStage1Candle(cell: { r: number; c: number }, index: number): void 
   stageDecorations.push(g);
   const alreadyOut = (typeof pressedSwitchIds !== 'undefined') && pressedSwitchIds.has(switchId);
   flame.visible = !alreadyOut;
+  flame.userData.fade01 = alreadyOut ? 0 : 1;
   stage1CandleFlames.push({ flame, switchId });
 }
 
@@ -391,15 +393,36 @@ function spawnStage1EmptyChest(): void {
  * ステージ1のフィールド更新(毎フレーム)。橋とろうそくの見た目をスイッチ状態に
  * 合わせ、橋とろうそくのヒント会話を一度だけ出す。
  */
-function updateStage1FieldObjects(): void {
+function updateStage1FieldObjects(dt: number = 0.016): void {
   if (currentMapMode !== 'stage' || currentStageNo !== 1) return;
   const pressed = (typeof pressedSwitchIds !== 'undefined') ? pressedSwitchIds : null;
+  // 2026/12/16 修正(モーション点検ループ11): 橋とろうそくの炎が二値で
+  // 出現・消失していた。判定(橋の高さ・スイッチ)は即時確定のまま、
+  // 見た目だけ短いスケールフェードで寄せる。
+  const fadeStep = Math.max(0, dt) / 0.45;
   if (stage1BridgeGroup && pressed) {
-    stage1BridgeGroup.visible = pressed.has('stage1-f1-bridge-switch');
+    const target = pressed.has('stage1-f1-bridge-switch') ? 1 : 0;
+    if (typeof stage1BridgeGroup.userData.fade01 !== 'number') {
+      stage1BridgeGroup.userData.fade01 = target;
+    }
+    const cur = stage1BridgeGroup.userData.fade01;
+    stage1BridgeGroup.userData.fade01 = target > cur
+      ? Math.min(target, cur + fadeStep) : Math.max(target, cur - fadeStep);
+    const f = stage1BridgeGroup.userData.fade01;
+    stage1BridgeGroup.visible = f > 0;
+    stage1BridgeGroup.scale.set(1, Math.max(0.05, f), 1);
   }
   if (pressed) {
     for (const cf of stage1CandleFlames) {
-      if (cf.flame) cf.flame.visible = !pressed.has(cf.switchId);
+      if (!cf.flame) continue;
+      const target = pressed.has(cf.switchId) ? 0 : 1;
+      if (typeof cf.flame.userData.fade01 !== 'number') cf.flame.userData.fade01 = target;
+      const cur = cf.flame.userData.fade01;
+      cf.flame.userData.fade01 = target > cur
+        ? Math.min(target, cur + fadeStep) : Math.max(target, cur - fadeStep);
+      const f = cf.flame.userData.fade01;
+      cf.flame.visible = f > 0;
+      cf.flame.scale.setScalar(Math.max(0.01, f));
     }
   }
   if (stage1Floor !== 1) return;

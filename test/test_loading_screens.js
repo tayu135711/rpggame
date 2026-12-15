@@ -155,8 +155,10 @@ check('isBattlePrewarmedForStage が定義され window 公開されている',
 // ---------- (2) 戦闘開始時の演出 (battle-effects.ts / battle-ui.ts) ----------
 check('playBattleStartRoar が定義され window 公開されている',
   effectsSrc.includes('function playBattleStartRoar(') && effectsSrc.includes('window.playBattleStartRoar = playBattleStartRoar'));
+// 2026/12/16 追随: 実時間600msを保ったまま battleNow(仮想時計)基準になった。
+// 仮想時計は1.0倍で実時間の0.75倍進むため、duration は 600*0.75。
 check('playBattleStartRoar は 600ms の短い演出',
-  /const duration = 600( \* 0\.75)?;/.test(effectsSrc));
+  effectsSrc.includes('const duration = 600 * 0.75;') && effectsSrc.includes('const start = battleNow();'));
 check('playBattleStartRoar はボス導入の叫びとは別物と明記されている',
   effectsSrc.includes('playBossRoarCinematic') && effectsSrc.includes('別物'));
 check('playBattleStartRoar は終わったら scale・位置・傾きを元に戻す',
@@ -589,8 +591,10 @@ if (roarCode && overlayCode) {
     SFX: { bossRoar: () => { roarSfxCount++; } },
     triggerCameraShake: () => { shakeCount++; },
   };
+  // 2026/12/16 追随: battleNow(仮想時計)を使うようになったため、同じ進み方の偽時計を渡す
+  const fakeBattleNow = () => { const v = fakeNow; fakeNow += 150; return v; };
   const factory = new Function('window', 'performance', 'requestAnimationFrame', 'battleNow', code);
-  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, () => fakePerformance.now());
+  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, fakeBattleNow);
 
   const makeMesh = () => {
     const mesh = {

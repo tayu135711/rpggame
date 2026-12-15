@@ -9229,12 +9229,44 @@ function updateVillagerIdle(dt: number): void {
   if (villagerNPCs.length === 0) return;
   villagerIdlePhaseSec += Math.max(0, dt);
   const t0 = villagerIdlePhaseSec;
-  villagerNPCs.forEach(v => {
+  villagerNPCs.forEach((v, villagerIndex) => {
     // 2026/11/19 追加: ブロックキャラの村人は、待機の動き(idle)を進める。ゆらゆらの傾きは従来モデルだけ
     if (v.mesh && v.mesh.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') {
       window.updateBlockyHeroMixer(v.mesh, performance.now());
-    } else if (v.mesh && !v.mesh.userData.dialogueTalkAnim) {
-      v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
+    } else if (v.mesh) {
+      const ud = v.mesh.userData;
+      // 全員が同じ位相で傾かないよう、配置座標と並び順から決定的な位相差を付ける
+      // (乱数だとステージへ入り直すたびに変わるため使わない)
+      if (typeof ud.villagerIdlePhaseOffset !== 'number') {
+        const seed = Math.sin(v.mesh.position.x * 12.9898 + v.mesh.position.z * 78.233 + villagerIndex * 37.719) * 43758.5453;
+        ud.villagerIdlePhaseOffset = (seed - Math.floor(seed)) * Math.PI * 2;
+        // 出現直後も傾きが跳ばないよう、現在の傾きから待機傾きへ寄せる
+        ud.villagerTiltBlendFrom = v.mesh.rotation.z;
+        ud.villagerTiltBlendElapsed = 0;
+      }
+      if (ud.dialogueTalkAnim) {
+        // 会話中はトークアニメ側が傾きを書く。終了を検知できるよう記録だけする
+        ud.villagerWasTalking = true;
+      } else {
+        if (ud.villagerWasTalking) {
+          // 会話終了直後: トークアニメの最終傾き(基準へ戻した値)から
+          // 待機傾きへ直接跳ばさず、現在値を控えて短時間で寄せる
+          // (以前は最大0.06rad=待機振幅0.03の2倍ぶん跳んでいた)
+          ud.villagerWasTalking = false;
+          ud.villagerTiltBlendFrom = v.mesh.rotation.z;
+          ud.villagerTiltBlendElapsed = 0;
+        }
+        const idleTilt = Math.sin(t0 * 1.1 + ud.villagerIdlePhaseOffset) * 0.03;
+        if (typeof ud.villagerTiltBlendElapsed === 'number' && ud.villagerTiltBlendElapsed < 0.22) {
+          // フレーム落ちのdtで1フレーム完了させない
+          ud.villagerTiltBlendElapsed += Math.min(Math.max(0, dt), 0.05);
+          const blendRaw = Math.min(1, ud.villagerTiltBlendElapsed / 0.22);
+          const blend = blendRaw * blendRaw * (3 - 2 * blendRaw);
+          v.mesh.rotation.z = ud.villagerTiltBlendFrom + (idleTilt - ud.villagerTiltBlendFrom) * blend;
+        } else {
+          v.mesh.rotation.z = idleTilt;
+        }
+      }
     }
     // 話しかけられた向きへなめらかに回る(開始瞬間の跳び防止)
     if (v.mesh && typeof v.mesh.userData.faceTargetYaw === 'number') {
@@ -11169,10 +11201,34 @@ function updateMazeTrainers(dt: number = 0.016): void {
   // 待機のゆらゆらと話しかけ向き(会話中も進める。位相はdt積算)
   trainerIdlePhaseSec += Math.max(0, dt);
   const t0 = trainerIdlePhaseSec;
-  mazeTrainers.forEach(t => {
+  mazeTrainers.forEach((t, trainerIndex) => {
     if (!t.mesh) return;
-    if (!t.mesh.userData.dialogueTalkAnim) {
-      t.mesh.rotation.z = Math.sin(t0 * 1.1 + t.floorNo) * 0.03;
+    const tud = t.mesh.userData;
+    // 村人待機と同じ同系統修正: 同フロア全員が同じ位相で傾かず、
+    // 会話終了後に待機傾きへ最大0.06rad跳ばないよう位相差+ブレンド
+    if (typeof tud.trainerIdlePhaseOffset !== 'number') {
+      const seed = Math.sin(t.mesh.position.x * 12.9898 + t.mesh.position.z * 78.233 + trainerIndex * 37.719 + (t.floorNo || 0) * 17.17) * 43758.5453;
+      tud.trainerIdlePhaseOffset = (seed - Math.floor(seed)) * Math.PI * 2;
+      tud.trainerTiltBlendFrom = t.mesh.rotation.z;
+      tud.trainerTiltBlendElapsed = 0;
+    }
+    if (tud.dialogueTalkAnim) {
+      tud.trainerWasTalking = true;
+    } else {
+      if (tud.trainerWasTalking) {
+        tud.trainerWasTalking = false;
+        tud.trainerTiltBlendFrom = t.mesh.rotation.z;
+        tud.trainerTiltBlendElapsed = 0;
+      }
+      const idleTilt = Math.sin(t0 * 1.1 + tud.trainerIdlePhaseOffset) * 0.03;
+      if (typeof tud.trainerTiltBlendElapsed === 'number' && tud.trainerTiltBlendElapsed < 0.22) {
+        tud.trainerTiltBlendElapsed += Math.min(Math.max(0, dt), 0.05);
+        const blendRaw = Math.min(1, tud.trainerTiltBlendElapsed / 0.22);
+        const blend = blendRaw * blendRaw * (3 - 2 * blendRaw);
+        t.mesh.rotation.z = tud.trainerTiltBlendFrom + (idleTilt - tud.trainerTiltBlendFrom) * blend;
+      } else {
+        t.mesh.rotation.z = idleTilt;
+      }
     }
     if (typeof t.mesh.userData.faceTargetYaw === 'number') {
       let diff = t.mesh.userData.faceTargetYaw - t.mesh.rotation.y;

@@ -174,17 +174,20 @@ function hideIslandDiscoveryHint(): void {
    見晴らし台の採集案内(島を見わたして柱を立てる仕組み)は、見晴らし台の
    撤去(2026/12/11)にあわせて撤去した。
 --------------------------------------------------------- */
-const islandBeams: { mesh: any; left: number }[] = [];
+const islandBeams: { mesh: any; left: number; age: number }[] = [];
+/** 光柱の出現フェードイン時間(秒)。出現瞬間に不透明度0.28〜0.52でポップしていた */
+const ISLAND_BEAM_FADE_IN_SECONDS = 0.4;
 
 /** 光の柱を1本つくって島に立てる(約7の高さ。どこからでも見える) */
 function createIslandBeam(x: number, z: number, color: number, seconds: number): void {
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.11, 0.11, 7, 10, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide })
+    // 出現直後の1フレーム目から見えないよう、不透明度は0で作って更新側で上げる
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
   );
   beam.position.set(x, 3.6, z);
   islandDiscoveryGroup.add(beam);
-  islandBeams.push({ mesh: beam, left: seconds });
+  islandBeams.push({ mesh: beam, left: seconds, age: 0 });
 }
 
 /** 新しい店の上に光の柱を立てる (2026/10/23 追加。店の紹介 checkShopRevealEvents から呼ぶ) */
@@ -204,8 +207,13 @@ function updateIslandBeams(dt: number): void {
       islandBeams.splice(i, 1);
       continue;
     }
-    const fade = Math.min(1, b.left / 3); // 最後の3秒でうすくなる
-    b.mesh.material.opacity = (0.4 + Math.sin(islandDiscoveryTime * 4 + i) * 0.12) * fade;
+    b.age += dt;
+    const fadeOut = Math.min(1, b.left / 3); // 最後の3秒でうすくなる
+    // 出現時は0から0.4秒かけて上げる(終了フェードと掛け合わせるため、
+    // 表示時間が短い柱でも両端で0に寄る)
+    const fadeInRaw = Math.min(1, Math.max(0, b.age / ISLAND_BEAM_FADE_IN_SECONDS));
+    const fadeIn = fadeInRaw * fadeInRaw * (3 - 2 * fadeInRaw);
+    b.mesh.material.opacity = (0.4 + Math.sin(islandDiscoveryTime * 4 + i) * 0.12) * fadeOut * fadeIn;
   }
 }
 

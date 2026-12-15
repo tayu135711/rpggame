@@ -123,6 +123,7 @@ interface SailGiantState {
   modeAt: number;
   phase: number;
   spoutAt: number;
+  spoutUntilSailTime: number; // 潮吹き表示の終了(sailTime基準。setTimeoutだと凍結中も消える)
   chaseAt: number;
   escapeHold: number;
   cooldownUntil: number;
@@ -583,6 +584,8 @@ interface SailSalvageEls {
 }
 let sailSalvageWinchDeg = 0;
 let sailSalvageSplashUntil = 0;
+let sailSalvageChestY = 178; // 宝箱の表示Y(失敗時は現在位置から海底へ落とす)
+let sailSalvageFailSfxPlayed = false;
 let sailSalvageEls: SailSalvageEls | null = null;
 
 function sailSalvageSfx(name: string): void {
@@ -728,7 +731,17 @@ function sailSalvageRender(dt: number = 0): void {
   const now = performance.now();
   const shake = st.status === 'playing' ? Math.max(0, tensionRatio - 0.55) * 5 : 0;
   const sway = Math.sin(now / 420) * 2.2 + (shake ? Math.sin(now / 34) * shake : 0);
-  const chestY = st.status === 'failed' ? 178 : 178 - depthRatio * 94;
+  // 2026/12/16 修正(モーション点検ループ11): 失敗した瞬間に宝箱が海底へ
+  // 瞬間移動していた。現在Yを保持し、短時間で海底(178)へ落とす。
+  // 判定・進捗は従来どおり即時確定で、表示だけが追いつく。
+  const chestTargetY = st.status === 'failed' ? 178 : 178 - depthRatio * 94;
+  if (st.status === 'failed') {
+    const fallStep = 150 * Math.max(0, dt); // 約0.6秒で海底へ
+    sailSalvageChestY = Math.min(chestTargetY, sailSalvageChestY + fallStep);
+  } else {
+    sailSalvageChestY = chestTargetY;
+  }
+  const chestY = sailSalvageChestY;
   els.chest.setAttribute('transform', `translate(${240 + sway} ${chestY}) rotate(${Math.sin(now / 520) * 2.4})`);
   els.chest.classList.toggle('is-sunk', st.status === 'failed');
   els.rope.style.display = st.status === 'failed' ? 'none' : '';
@@ -790,8 +803,13 @@ function sailSalvageLoop(ts: number): void {
     return;
   }
   if (sailSalvageState.status === 'failed') {
-    sailSalvageSfx('shipCrash');
-    return; // 再挑戦ボタン待ち(ループは止める)
+    if (!sailSalvageFailSfxPlayed) {
+      sailSalvageFailSfxPlayed = true;
+      sailSalvageSfx('shipCrash');
+    }
+    // 宝箱が海底へ落ちきるまで描画だけ続ける(落ちたら再挑戦ボタン待ち)
+    if (sailSalvageChestY < 178) sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
+    return;
   }
   sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
 }
@@ -800,6 +818,8 @@ function sailSalvageRetry(): void {
   if (!sailSalvageState) return;
   sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
+  sailSalvageChestY = 178;
+  sailSalvageFailSfxPlayed = false;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
   sailSalvageRender();
@@ -823,6 +843,8 @@ function sailStartSalvage(id: string): void {
   if (!def || sailTreasureCollected(id) || !sailTreasureMapOwned(id) || sailSalvageOpen) return;
   sailSalvageEls = sailSalvageBuildDom();
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
+  sailSalvageChestY = 178;
+  sailSalvageFailSfxPlayed = false;
   sailSalvageOpen = true;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -5727,7 +5749,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     sailGiants.push({
       def, mesh, x: def.homeX, z: def.homeZ, heading: Math.random() * Math.PI * 2,
       mode: 'wander', modeAt: 0, phase: Math.random() * Math.PI * 2,
-      spoutAt: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0,
+      spoutAt: 0, spoutUntilSailTime: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0,
     });
   });
 
@@ -6281,6 +6303,7 @@ function startSailing(startStageNo?: number): void {
   // 航跡と船首・船尾の泡を用意する (2026/12/06)
   sailEnsureWake();
   sailWakePoints = [];
+  sailWakeLastAt = 0; // sailTime基準に合わせ、出航直後から航跡を出せるようにする
   if (sailBowFoamL && sailBowFoamL.parent !== boat) boat.add(sailBowFoamL);
   if (sailBowFoamR && sailBowFoamR.parent !== boat) boat.add(sailBowFoamR);
   if (sailSternFoam && sailSternFoam.parent !== boat) boat.add(sailSternFoam);
@@ -7494,19 +7517,23 @@ function sailUpdateWake(now: number): void {
   const boat = sailBoat();
   if (!boat || !sailWakeMesh) return;
   const speed = Math.abs(sailSpeed);
-  if (speed > 1.4 && now - sailWakeLastAt > 80) {
-    sailWakeLastAt = now;
-    sailWakePoints.push({ x: boat.position.x, z: boat.position.z, heading: sailHeading, bornAt: now, speed });
+  // 2026/12/16 修正(モーション点検ループ11): 航跡の年齢を実時間で数えると
+  // 会話・メニュー復帰時に全点が一括で寿命切れになっていた。航行時計
+  // (sailTime、秒)基準にし、凍結中は年齢も止める。
+  void now;
+  if (speed > 1.4 && sailTime - sailWakeLastAt > 0.08) {
+    sailWakeLastAt = sailTime;
+    sailWakePoints.push({ x: boat.position.x, z: boat.position.z, heading: sailHeading, bornAt: sailTime, speed });
     if (sailWakePoints.length > 40) sailWakePoints.shift();
   }
-  sailWakePoints = sailWakePoints.filter(p => now - p.bornAt < 2600);
+  sailWakePoints = sailWakePoints.filter(p => sailTime - p.bornAt < 2.6);
   const posAttr = sailWakeMesh.geometry.attributes.position;
   const colAttr = sailWakeMesh.geometry.attributes.color;
   const n = sailWakePoints.length;
   for (let i = 0; i < 40; i++) {
     const p = sailWakePoints[Math.min(i, Math.max(0, n - 1))];
     if (!p) { posAttr.setXYZ(i * 2, 0, -5, 0); posAttr.setXYZ(i * 2 + 1, 0, -5, 0); continue; }
-    const age = (now - p.bornAt) / 1000;
+    const age = sailTime - p.bornAt;
     const fade = sailBoostWakeFade(age, p.speed, fx);
     const halfW = 0.55 + age * 1.1;
     const px = Math.cos(p.heading), pz = -Math.sin(p.heading);
@@ -7765,9 +7792,7 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
         }
         if (now >= st.spoutAt) {
           st.spoutAt = now + 5000 + Math.random() * 4000;
-          const spout = st.mesh.userData.spout;
-          if (spout) spout.visible = true;
-          setTimeout(() => { if (spout) spout.visible = false; }, 900);
+          st.spoutUntilSailTime = sailTime + 0.9;
         }
       } else {
         st.mode = 'wander';
@@ -7777,6 +7802,8 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
         const hd = Math.hypot(st.x - st.def.homeX, st.z - st.def.homeZ);
         if (hd > 70) st.heading = Math.atan2(st.def.homeX - st.x, st.def.homeZ - st.z);
       }
+      const spout = st.mesh.userData.spout;
+      if (spout) spout.visible = sailTime < st.spoutUntilSailTime;
       st.mesh.position.set(st.x, Math.sin(sailTime * 0.9 + st.phase) * 0.35 - 0.2, st.z);
       st.mesh.rotation.y = st.heading + Math.PI;
       const tail = st.mesh.userData.tail;
@@ -7934,6 +7961,8 @@ let sailTurtleWalkLocal = { lx: 0, lz: 2.6 };
 let sailTurtleWalkHeading = 0;
 let sailTurtleWalkCamYaw = 0;
 let sailTurtleWalkY = 3.35; // 主人公の足元の高さ (地面へ滑らかに寄せる)
+// 上陸直後の係留ブレンド(船が係留位置・向きへ瞬間移動しないよう短時間で寄せる)
+let sailTurtleMooringBlend: { t: number; fromX: number; fromZ: number; fromHeading: number } | null = null;
 
 function sailTurtleStateNow(): SailGiantState | null {
   return sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
@@ -7970,9 +7999,13 @@ function sailLandOnTurtle(): void {
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cure === 'function') (window as any).SFX.cure();
   // 2026/12/10 追加(お宝地図): 甲羅の島への初上陸で t3b の地図
   sailCheckTreasureMapGrants();
-  // 船を桟橋に係留し、主人公を甲羅の上へ出す
+  // 船を桟橋に係留し、主人公を甲羅の上へ出す。船の位置・向きは
+  // sailUpdateTurtleWalkFrame が約0.6秒かけて係留位置へ寄せる
+  // (上陸の瞬間に船だけ瞬間移動して見えていた)。判定用の sailHeading は即時確定。
   const anchor = sailTurtleBoatAnchor(turtle.x, turtle.z, turtle.heading);
-  boat.position.set(anchor.x, 0, anchor.z);
+  sailTurtleMooringBlend = {
+    t: 0, fromX: boat.position.x, fromZ: boat.position.z, fromHeading: sailHeading,
+  };
   sailHeading = anchor.heading;
   sailCamYaw = anchor.heading;
   sailSpeed = 0;
@@ -7995,6 +8028,7 @@ function sailLandOnTurtle(): void {
 function sailTurtleReboard(): void {
   if (!sailTurtleWalkActive) return;
   sailTurtleWalkActive = false;
+  sailTurtleMooringBlend = null;
   const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
   if (hero) hero.visible = false;
   sailSpeed = 0;
@@ -8053,11 +8087,22 @@ function sailUpdateTurtleWalkFrame(dt: number, now: number, blocked: boolean): v
   const anchor = sailTurtleBoatAnchor(turtle.x, turtle.z, turtle.heading);
   // 係留中も波の高さと船体の揺れを付ける(高さと傾きが凍って浮く/沈んで見えていた)
   const mooredSway = sailHullSway(sailTime, 0, 0, boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0);
-  boat.position.set(anchor.x,
-    sailWaveHeight(anchor.x, anchor.z, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7 + mooredSway.y,
-    anchor.z);
+  // 係留ブレンド中は上陸前の位置・向きから滑らかに寄せる(表示のみ)
+  let dispX = anchor.x, dispZ = anchor.z, dispHeading = anchor.heading;
+  if (sailTurtleMooringBlend) {
+    const mb = sailTurtleMooringBlend;
+    mb.t = Math.min(1, mb.t + Math.max(0, dt) / 0.6);
+    const e = mb.t * mb.t * (3 - 2 * mb.t);
+    dispX = mb.fromX + (anchor.x - mb.fromX) * e;
+    dispZ = mb.fromZ + (anchor.z - mb.fromZ) * e;
+    dispHeading = mb.fromHeading + sailAngleDiff(mb.fromHeading, anchor.heading) * e;
+    if (mb.t >= 1) sailTurtleMooringBlend = null;
+  }
+  boat.position.set(dispX,
+    sailWaveHeight(dispX, dispZ, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7 + mooredSway.y,
+    dispZ);
   boat.rotation.order = 'YXZ';
-  boat.rotation.set(mooredSway.pitch, anchor.heading - Math.PI, mooredSway.roll);
+  boat.rotation.set(mooredSway.pitch, dispHeading - Math.PI, mooredSway.roll);
   sailHeading = anchor.heading;
   // 歩行入力 (航行と同じスティック/キー、画面基準)
   let rawX = 0, rawZ = 0;
@@ -8594,6 +8639,14 @@ function updateSailing(dt: number): void {
       if (ship.immunityUntil > 0) ship.immunityUntil += shiftMs;
       if (ship.noticeAt > 0) ship.noticeAt += shiftMs;
     }
+    // 2026/12/16 修正(モーション点検ループ11): 巨大生物の実時間期限も
+    // 繰り延べる。会話・メニュー・海図の裏で潮吹き間隔・追跡の諦め・
+    // クールダウンだけ進み、復帰直後に状態が跳んでいた。
+    for (const giant of sailGiants) {
+      if (giant.spoutAt > 0) giant.spoutAt += shiftMs;
+      if (giant.chaseAt > 0) giant.chaseAt += shiftMs;
+      if (giant.cooldownUntil > 0) giant.cooldownUntil += shiftMs;
+    }
   }
   sailTime += stepDt;
   const fishingLock = seaFishState !== 'idle';
@@ -8870,14 +8923,21 @@ function updateSailing(dt: number): void {
   sailWhirlpoolVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
     v.group.rotation.y -= stepDt * 2.2;
-    // クールダウン中は薄く、ブースト発動中は少し大きく見せる
+    // クールダウン中は薄く、ブースト発動中は少し大きく見せる。
+    // 表示倍率は目標へ滑らかに寄せる(判定・速度倍率は即時切り替えのまま)。
     const cooling = sailTime < (sailWhirlpoolState.cooldownUntil[v.def.id] || 0);
     const boosting = sailWhirlpoolState.insideId === v.def.id && sailTime < sailWhirlpoolState.boostUntil;
-    const opacityScale = cooling ? 0.35 : 1;
+    const vv = v as any;
+    if (typeof vv._dispOpacityScale !== 'number') vv._dispOpacityScale = cooling ? 0.35 : 1;
+    if (typeof vv._dispScale !== 'number') vv._dispScale = boosting ? 1.15 : 1;
+    const blend = 1 - Math.exp(-6 * Math.max(0, stepDt));
+    vv._dispOpacityScale += ((cooling ? 0.35 : 1) - vv._dispOpacityScale) * blend;
+    vv._dispScale += ((boosting ? 1.15 : 1) - vv._dispScale) * blend;
+    const opacityScale = vv._dispOpacityScale;
     v.mats[0].opacity = 0.30 * opacityScale;
     v.mats[1].opacity = 0.75 * opacityScale;
     v.mats[2].opacity = 0.8 * opacityScale;
-    const sc = boosting ? 1.15 : 1;
+    const sc = vv._dispScale;
     v.group.scale.set(sc, 1, sc);
   });
   sailFishSpotVisuals.forEach(v => {

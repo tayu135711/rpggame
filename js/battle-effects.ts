@@ -6455,9 +6455,13 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
 
 // 2026/12/15 夜間点検: モデル再配置・全味方リセットでひんし姿勢が失われ、
 // HP0の味方が直立して待機を再開していた。再配置直後に最終姿勢を即時再適用する。
+// 2026/12/16 修正(モーション点検loop11): 新規ひんし(triggerFaintEffectでの
+// die再生)と、ここでの最終姿勢の再適用を分ける。再適用では die を最初から
+// 再生せず、既にひんし済みなら最終姿勢を維持し、再配置直後の新モデルは
+// クリップ終端へシークして clamp する(applyBlockyHeroDieFinalPose)。
 function applyFaintFinalPose(mesh: BattleObject3DLike): void {
   if (!mesh) return;
-  if (!mesh.userData.fainted) triggerFaintEffect(mesh);
+  if (!mesh.userData.fainted) triggerFaintEffect(mesh); // 材質・fainted等の初期化(die再生は直後の最終姿勢適用で終端へ寄せる)
   delete mesh.userData.faintAnim;
   if (!mesh.userData.isBlockyHero) {
     const faintProfile: any = mesh.userData.characterMotionProfile || null;
@@ -6468,9 +6472,10 @@ function applyFaintFinalPose(mesh: BattleObject3DLike): void {
     if (faintProfile && (faintProfile.flavor === 'spinTwirl' || faintProfile.flavor === 'corkscrew')) {
       mesh.rotation.y = (mesh.userData.baseRotationY ?? Math.PI) + Math.PI * faintSpin;
     }
-  } else if (typeof window.playBlockyHeroClip === 'function') {
-    window.playBlockyHeroClip(mesh, 'die', { hold: true });
+  } else if (typeof (window as any).applyBlockyHeroDieFinalPose === 'function') {
+    (window as any).applyBlockyHeroDieFinalPose(mesh);
   }
+  // 最終姿勢専用入口が無い環境では die を再生し直さない(再適用で倒れ直す方が不具合)
   (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * 0.15; });
 }
 window.applyFaintFinalPose = applyFaintFinalPose;

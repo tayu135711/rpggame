@@ -159,6 +159,44 @@ function applyEntranceWalkPose(mesh: any, travelledDistance: number, amp = 1): v
   if (ud.legR) ud.legR.rotation.x = ud.entranceLimbBase.legR + swing;
 }
 
+/**
+ * 退場完了時に登場モデルを破棄する。モデルは build のたびに新規生成されるため
+ * 形状・素材はこの個体の所有物だが、以下は共有物なので破棄しない:
+ *  - 接地影のテクスチャ(models-common の全体キャッシュ)
+ *  - skipCharacterPolish 部品のテクスチャ(GLB複製は素材だけ複製され、
+ *    map は素材テンプレートと共有。形状は戦闘側 disposeModel と同じく
+ *    破棄しても次回使用時に再アップロードされる)
+ * 輪郭メッシュ等で同一形状・素材を共有する部品は二重破棄しない。
+ */
+function disposeEntranceModel(mesh: any): void {
+  if (!mesh || typeof mesh.traverse !== 'function') return;
+  const ud = mesh.userData || {};
+  if (typeof ud.clearSakuramochiExpressionReturn === 'function') ud.clearSakuramochiExpressionReturn();
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
+  const skeletons = new Set<any>();
+  mesh.traverse((child: any) => {
+    if (!child) return;
+    if (child.geometry) geometries.add(child.geometry);
+    if (child.skeleton) skeletons.add(child.skeleton); // 骨テクスチャは複製ごとの所有物
+    if (!child.material) return;
+    const sharedTexture = !!(child.userData && (child.userData.isGroundShadow || child.userData.skipCharacterPolish));
+    (Array.isArray(child.material) ? child.material : [child.material]).forEach((material: any) => {
+      if (!material) return;
+      materials.add(material);
+      if (sharedTexture) return;
+      Object.values(material).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
+  });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
+  skeletons.forEach((skeleton: any) => skeleton.dispose?.());
+}
+
 function resetEntranceWalkPose(mesh: any): void {
   mesh.position.y = 0;
   mesh.rotation.z = 0;
@@ -209,6 +247,7 @@ function updateDialogueEntrance(dt: number): void {
     applyEntranceWalkPose(state.mesh, totalDistance * eased, walkAmp(t));
     if (t >= 1) {
       if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
+      disposeEntranceModel(state.mesh); // 退場完了で形状・素材を解放する(以前は漏れていた)
       const cb = state.onLeaveComplete;
       const previousResolver = (state as any).previousSpeakerResolver;
       dialogueEntranceActive = null;

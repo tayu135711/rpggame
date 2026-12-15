@@ -25,7 +25,7 @@ function check(name, cond, detail) {
 }
 
 console.log('[静的チェック]');
-const renderStart = life.indexOf('function renderCookingModal()');
+const renderStart = life.indexOf('function renderCookingModal(');
 const renderEnd = life.indexOf('function openCookingModal()');
 const renderBody = life.slice(renderStart, renderEnd);
 check('料理一覧の組み立てで innerHTML += を使っていない',

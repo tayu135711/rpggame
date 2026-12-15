@@ -34,7 +34,7 @@ check('図鑑ビューアの目・頭はuserDataを参照する',
   !dex.includes('_viewerModel.openEyesGroup') && !dex.includes('_viewerModel.headGroup')
   && dex.includes('_viewerModel.userData.openEyes') && dex.includes('_viewerModel.userData.headGroup'));
 check('図鑑ビューアは切替時に閉じ目と傾きを戻す',
-  dex.includes('_viewerHeadBaseZ') && dex.includes('prevUd.headGroup.rotation.z = _viewerHeadBaseZ'));
+  dex.includes('_viewerHeadBaseZ') && dex.includes('_viewerEyeCloseT = 0;') && dex.includes('_viewerHeadTiltZ = 0;')); // loop21: 頭だけ即時リセットをやめ、開くときに閉じ目・傾きの現在値を初期化する形へ
 check('島住民・冷蔵庫・図鑑で素材クリップを進める',
   life.includes('window.updateCharacterPresentation(r.model, now)')
   && (dex.match(/updateCharacterPresentation\(/g) || []).length >= 2);

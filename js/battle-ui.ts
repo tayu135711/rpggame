@@ -295,15 +295,22 @@ window.clearAllBattleTimeouts = clearAllBattleTimeouts;
 // いた。非表示中も残り時間を消費しない(待ち時間そのものは不変)。
 const portraitHeldTimeout = (fn: () => void, ms: number): number => {
   let remainMs = ms;
+  let timerId = 0;
   const tick = () => {
     const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
       && (window as any).isPortraitOrientationBlocked())
       || (typeof document !== 'undefined' && document.hidden);
-    if (blocked) { setTimeout(tick, 100); return; }
-    if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
-    setTimeout(fn, Math.max(0, remainMs));
+    if (blocked) { timerId = window.setTimeout(tick, 100); return; }
+    if (remainMs > 100) { remainMs -= 100; timerId = window.setTimeout(tick, 100); return; }
+    timerId = window.setTimeout(fn, Math.max(0, remainMs));
   };
-  return window.setTimeout(tick, Math.min(100, Math.max(0, ms)));
+  // loop48: 初回tickを min(100,ms) 遅らせると、その分を残りから引かない
+  // ため全件が指定より100ms(100ms以下は2倍)遅く発火していた
+  // (85msの色反転削除が170ms、200msの遷移が300ms)。勝利・進化版と
+  // 同じく初回tickを即時にし、指定msどおりに発火させる(待ち自体は不変)。
+  // 返り値は次に発火するタイマーのIDで、clearTimeoutで止められる。
+  tick();
+  return timerId;
 };
 (window as any).portraitHeldTimeout = portraitHeldTimeout;
 

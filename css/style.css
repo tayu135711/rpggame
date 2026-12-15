@@ -19293,3 +19293,16 @@ body .ally-card.compact {
 @media (prefers-reduced-motion: reduce) {
   #encounter-exclaim.show { animation: none; }
 }
+/* loop48戦闘: ボス必殺カットインの reduced-motion 特異度負け(loop37の
+   横展開漏れ・loop45総攻撃と同じ系統)。帯・顔・技名・ボス名の
+   animation-name は .boss 版(特異度2-2-0)が loop37 の停止側
+   #skill-cutin.show 配下(2-1-0)より強く、JSのinline
+   animation-duration(1.6秒/倍速)でボス版だけ右から滑り込んでいた。
+   同特異度の .boss 指定を後ろに置いて後勝ちさせ、読める姿勢
+   (loop37の transform)で静止させる。表示時間・消去は不変 */
+@media (prefers-reduced-motion: reduce) {
+  #skill-cutin.boss.show #skill-cutin-bar,
+  #skill-cutin.boss.show #skill-cutin-art,
+  #skill-cutin.boss.show #skill-cutin-name,
+  #skill-cutin.boss.show #skill-cutin-who { animation: none; }
+}

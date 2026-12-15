@@ -85,7 +85,7 @@ check('攻撃・被弾・撃破・勝利で素材アニメーションを重ね�
   models.includes("trigger(ud.defeatAnim, 'death');") &&
   models.includes("playFoodMonsterClip(model, 'joy');"));
 check('毎フレーム更新が updateCharacterPresentation から呼ばれる',
-  modelsCommon.includes('updateFoodMonsterMixer(model, elapsedMs)'));
+  modelsCommon.includes('updateFoodMonsterMixer(model, mixerMs)'));
 check('読み込み順: enemy-types の後に models-food-monsters(index.html)',
   indexHtml.indexOf('js/models-enemy-types.ts') < indexHtml.indexOf('js/models-food-monsters.ts'));
 check('読み込み順: enemy-types の後に models-food-monsters(src/main.ts)',

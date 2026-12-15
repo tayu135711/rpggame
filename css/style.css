@@ -14340,6 +14340,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #chest-loot-modal,
   body.portrait-orientation-blocked #chest-loot-box,
   body.portrait-orientation-blocked .chest-loot-card,
+  /* loop37フィールド: エンカウント「！」ポップ(0.5秒)も一回限り演出で、
+     縦持ちゲート裏で終わっていた。JS側の待ち保留とそろえ、横復帰で
+     続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #encounter-exclaim.show,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */

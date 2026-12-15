@@ -278,11 +278,17 @@ window.clearAllBattleTimeouts = clearAllBattleTimeouts;
 // loop27: 縦持ちゲート裏では残り時間を消費しないタイマー(勝利リザルトの
 // victoryHeldTimeout と同じ作法)。表示演出の「見せる時間」がゲート裏で
 // 消えてしまう箇所(トレーナー登場・協力の終了遷移)で使う。
+// loop38: 共通の保留タイマー(scheduleHeldTimeout)や迷宮版(loop28)・
+// ダイヤ確認(loop36)はタブ非表示でも保留するのに、戦闘版だけ縦持ち
+// のみで、技名バナー・結果テキスト・会心スタンプ・カットイン・
+// ダメージ数字・協力スタンプ等の消去/遷移が非表示の裏で消費されて
+// いた。非表示中も残り時間を消費しない(待ち時間そのものは不変)。
 const portraitHeldTimeout = (fn: () => void, ms: number): number => {
   let remainMs = ms;
   const tick = () => {
-    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden);
     if (blocked) { setTimeout(tick, 100); return; }
     if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
     setTimeout(fn, Math.max(0, remainMs));
@@ -585,12 +591,15 @@ function startArenaCommandTimer(): void {
   // loop28: 縦持ちゲート裏ではコマンド制限時間を消費しない(入力できない
   // 間に時間切れで全員ぼうぎょになっていた。オンラインの協力・対戦は
   // 相手がいるため対象外、アリーナは1人用なので保留できる)。
+  // loop38: タブ非表示でも期限だけ実時間で過ぎ、戻った瞬間に時間切れ
+  // 解決していた(1人用なので縦持ちと同じく保留できる。制限時間は不変)。
   let arenaTimerLastTickAt = Date.now();
   const tick = () => {
     if (!battleState || !isArenaBattle()) { stopArenaCommandTimer(); return; }
     const nowMs = Date.now();
-    const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const portraitBlocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden);
     if (portraitBlocked) arenaCommandDeadline += Math.max(0, nowMs - arenaTimerLastTickAt);
     arenaTimerLastTickAt = nowMs;
     const left = Math.max(0, Math.ceil((arenaCommandDeadline - Date.now()) / 1000));
@@ -3468,8 +3477,12 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
   const poll = () => {
     const nowReal = performance.now();
-    if (typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked()) {
+    // loop38: タブ非表示中はrAF自体が止まるため、復帰時の大きな間隔
+    // (戦闘時計のdt上限250msと同じ目安超え)も保留として除く。でないと
+    // 実時間上限だけ消費され、戻った瞬間に勝利ポーズが打ち切られていた。
+    if ((typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || nowReal - poseLastPollAt > 250) {
       poseBlockedMs += Math.max(0, nowReal - poseLastPollAt);
     }
     poseLastPollAt = nowReal;
@@ -3542,8 +3555,9 @@ function showBattleVictoryResults(onDone: () => void): void {
   const victoryHeldTimeout = (fn: () => void, ms: number): void => {
     let remainMs = ms;
     const tick = () => {
-      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-        && (window as any).isPortraitOrientationBlocked();
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden); // loop38: 非表示でも消費しない
       if (blocked) { setTimeout(tick, 100); return; }
       if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
       setTimeout(fn, Math.max(0, remainMs));
@@ -3786,8 +3800,9 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
   const evolutionHeldTimeout = (fn: () => void, ms: number): void => {
     let remainMs = ms;
     const tick = () => {
-      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-        && (window as any).isPortraitOrientationBlocked();
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden); // loop38: 非表示でも消費しない
       if (blocked) { setTimeout(tick, 100); return; }
       if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
       setTimeout(fn, Math.max(0, remainMs));
@@ -7340,8 +7355,9 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   let timeoutId = 0;
   const drawTick = () => {
     if (finished || aborted) return;
-    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden); // loop38: 描けない非表示中は制限時間を消費しない
     if (!blocked) {
       drawRemainMs -= 100;
       timerFill.style.transition = 'transform 100ms linear';
@@ -7462,8 +7478,9 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     // 横向きに戻るまで飛行を始めず、着弾と結果の待ちは保留タイマーで数える。
     const startFlight = () => {
       if (aborted) return;
-      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-        && (window as any).isPortraitOrientationBlocked();
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden); // loop38: 非表示でも消費しない
       if (blocked) { window.setTimeout(startFlight, 100); return; }
       requestAnimationFrame(() => {
         if (aborted) return;

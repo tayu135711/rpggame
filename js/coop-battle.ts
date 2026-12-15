@@ -4095,11 +4095,14 @@ function coopStartTimer(): void {
   // loop36: 1人で挑戦(solo)は相手がいないのに、縦持ちゲート裏でも
   // コマンド制限60秒が実時間で消費され、横に戻すと時間切れ解決していた
   // (アリーナloop28と同じ。相手のいる協力・対戦は従来どおり実時間)。
+  // loop38: soloのタブ非表示でも期限だけ過ぎて戻った瞬間に時間切れ
+  // 解決していた。soloに限り非表示中も保留する(制限60秒自体は不変)。
   let coopTimerLastTickAt = Date.now();
   const tick = () => {
     const nowMs = Date.now();
-    const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
-      && (window as any).isPortraitOrientationBlocked();
+    const portraitBlocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked())
+      || (typeof document !== 'undefined' && document.hidden);
     if (s.solo && portraitBlocked) s.deadline += Math.max(0, nowMs - coopTimerLastTickAt);
     coopTimerLastTickAt = nowMs;
     const el = document.getElementById('coop-info-timer');

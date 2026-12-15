@@ -1774,7 +1774,8 @@ textarea,
   min-width: 68px;
   cursor: pointer;
   opacity: 0.72;
-  transition: opacity 0.15s, transform 0.15s;
+  /* loop54: 対象切替で枠色・影だけ二値だった */
+  transition: opacity 0.15s, transform 0.15s, border-color 0.15s, box-shadow 0.15s;
   border-radius: 6px;
 }
 .enemy-target-chip:hover { opacity: 0.92; }
@@ -1871,7 +1872,7 @@ textarea,
 .hpbar-inner {
   height: 100%;
   background: var(--green);
-  transition: width 0.3s;
+  transition: width 0.3s, background-color 0.25s; /* loop54: 低HP色の切替を寄せる */
 }
 
 .hpbar-inner.low      { background: var(--gold); }
@@ -2187,7 +2188,8 @@ body #battle-actions {
   overflow: hidden;
   backdrop-filter: blur(4px);
   cursor: pointer;
-  transition: transform 0.15s, border-color 0.15s;
+  /* loop54: 行動中・ひんし・離脱・低HPで地色/影/濃さだけ二値だった */
+  transition: transform 0.15s, border-color 0.15s, opacity 0.25s, background-color 0.15s, box-shadow 0.15s, filter 0.25s;
 }
 .ally-card.fainted { opacity: 0.45; }
 /* ボス級モンスターのフレーム */
@@ -2244,7 +2246,7 @@ body #battle-actions {
    枠も rgba(255,255,255,0.06) と薄く、8px の細い下地が画面上で消えていた。
    新: カードと明確に違う明るさの var(--c-gray-700) にし、枠も強く、高さも 10px にする。 */
 .hpbar-outer.small { height:10px; background:var(--c-gray-700); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.35); flex:1; min-width:0; }
-.hpbar-inner { height:100%; background:var(--c-green-400); transition:width 0.25s; }
+.hpbar-inner { height:100%; background:var(--c-green-400); transition:width 0.25s, background-color 0.25s; }
 /* 2026/12/03 追加(cn): HP が少なくてもフィルが 1px に潰れないよう、味方カードの行だけ最小幅を付ける。
    HP 0 のときは JS 側でフィル要素自体を出さないので、0 のときだけ潰れる(下地だけ見える)。 */
 .hpbar-inner.alive { min-width:6px; }
@@ -14382,6 +14384,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::after,
   /* loop39戦闘: 戦闘メニュー/ヘルプパネルの入り(0.16秒)だけ列挙漏れで、
      縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .coop-stamp-bubble,
   body.portrait-orientation-blocked .battle-help-panel,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
@@ -16998,6 +17001,8 @@ body.field-ui-blocked #hud {
 }
 .coop-stamp-btn { font-size: var(--fs-xs); padding: 3px 8px; }
 .coop-stamp-bubble {
+  /* loop54: 表示切替が二値だった。入りだけ寄せる(表示時間2600msは不変) */
+  animation: field-badge-in .18s ease-out;
   position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%);
   max-width: 84vw; padding: 6px 14px; border-radius: 999px;
   background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
@@ -17381,7 +17386,7 @@ body.field-ui-blocked #hud {
 .arena-history-row.lose .arena-history-result { opacity: .7; }
 .arena-history-date { margin-left: auto; opacity: .75; }
 .arena-result-rank { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 4px 0; }
-.arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; }
+.arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; transition: color .25s ease, border-color .25s ease; }
 .arena-timer-chip.warning { border-color: var(--gold); color: var(--gold); }
 .arena-vs-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .arena-vs-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
@@ -18964,7 +18969,8 @@ body .ally-card.compact {
   #coop-anime-fx .coop-dark-void::before,
   #coop-anime-fx .coop-dark-void::after { animation: none !important; }
   #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
-  #enemy-hp-float, #boss-rush-indicator { transition: none; }
+  #enemy-hp-float, #boss-rush-indicator, .arena-timer-chip { transition: none; }
+  .coop-stamp-bubble { animation: none; }
 }
 
 /* loop39戦闘: reduced-motion漏れの横展開(loop37の続き・申し送り分)。

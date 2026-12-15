@@ -441,10 +441,8 @@ function showAllyModel(fighter: any, show: boolean = true, keepOthers: boolean =
   const findModelFn = window.findModelFor;
   const m = typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   if (!m) return;
-  const base = m.userData.baseScale || 0.6;
-  const highlightScale = base * 1.12;
-  m.scale.set(highlightScale, highlightScale, highlightScale);
-  m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) - 0.22;
+  // loop54: 大きさ・前進は常駐表示の寄せ(updateAttackMotions)で入れる。
+  // ここで直接書くと1.12倍・0.22が1フレームで跳んでいた
   m.visible = true;
   m.userData.highlighted = true;
   m.userData.highlightFactor = 1.12;
@@ -462,10 +460,7 @@ function highlightAllyModelsForAllOut(fighters: any[]): void {
   fighters.forEach(f => {
     const m = typeof findModelFn === 'function' ? findModelFn(f) : null;
     if (!m) return;
-    const base = m.userData.baseScale || 0.6;
-    const highlightScale = base * 1.18;
-    m.scale.set(highlightScale, highlightScale, highlightScale);
-    m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
+    // loop54: 大きさ・前進は常駐表示の寄せで入れる(直接書くと跳ぶ)
     m.visible = true;
     m.userData.highlighted = true;
     m.userData.highlightFactor = 1.18;
@@ -478,10 +473,9 @@ function resetAllAllyPoses(): void {
   const allyList: any[] = window.allyModels || [];
   allyList.forEach((m: any) => {
     if (!m) return;
-    const s = m.userData.baseScale || 0.6;
-    m.scale.set(s, s, s);
+    // loop54: 大きさ・奥行きは強調/コマンドの寄せが戻す(直接戻すと跳ぶ)。
+    // 横位置だけはかばう飛び出しの残りを消すため従来どおり即時戻す
     if (m.userData.baseX !== undefined) m.position.x = m.userData.baseX;
-    if (m.userData.baseZ !== undefined) m.position.z = m.userData.baseZ;
     const baseRotationY = m.userData.baseRotationY ?? Math.PI;
     if (m.rotation && typeof m.rotation.set === 'function') {
       m.rotation.set(0, baseRotationY, 0);
@@ -519,7 +513,7 @@ function setAllyCommandTurn(fighter: any): void {
   // 左の味方は右寄り・右の味方は左寄りに向けて、2人が向き合うような配置にする
   m.userData.faceCameraYaw = x <= 0 ? 0.42 : -0.42;
   // 選択中の味方をほんの少しだけ前へ出し、主役感を強める
-  m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) - 0.14;
+  // loop54: 前進0.14は常駐表示の寄せで入れる(直接書くと跳ぶ)
   m.userData.isCommandActive = true;
 }
 window.setAllyCommandTurn = setAllyCommandTurn;

@@ -243,6 +243,7 @@ let islandPlayerEatAnimation: {
   food: any;
   blockyMixerPaused: boolean;
   eyes: { open: boolean; blink: boolean };
+  eyeBaseScales?: { obj: any; sy: number }[];
 } | null = null;
 let islandPlayerCookingAnimation: {
   player: any;
@@ -808,6 +809,46 @@ function createIslandChefApron(): any {
   return apron;
 }
 
+/**
+ * 目の開閉を二値切替でなく連続量(closeT 0=開 1=閉)で表す。
+ * 開いた目は縦に潰れながら閉じ目が育つ。子パーツ単位で縮めるので
+ * 目の中心位置は動かない。基準の縦倍率は演出開始時に控えて復元する。
+ */
+function captureIslandEyeBaseScales(userData: any): { obj: any; sy: number }[] {
+  const list: { obj: any; sy: number }[] = [];
+  [userData.openEyes, userData.blinkEyes].forEach((group: any) => {
+    if (!group || !Array.isArray(group.children)) return;
+    group.children.forEach((child: any) => {
+      if (child && child.scale) list.push({ obj: child, sy: child.scale.y });
+    });
+  });
+  return list;
+}
+function restoreIslandEyeScales(baseScales?: { obj: any; sy: number }[]): void {
+  (baseScales || []).forEach(({ obj, sy }) => { if (obj && obj.scale) obj.scale.y = sy; });
+}
+function applyIslandEyeClose(
+  userData: any,
+  closeT: number,
+  baseScales: { obj: any; sy: number }[] | undefined,
+  fallback: { open: boolean; blink: boolean }
+): void {
+  const c = Math.max(0, Math.min(1, closeT));
+  if (c <= 0) {
+    restoreIslandEyeScales(baseScales);
+    if (userData.openEyes) userData.openEyes.visible = fallback.open;
+    if (userData.blinkEyes) userData.blinkEyes.visible = fallback.blink;
+    return;
+  }
+  const openSet = new Set<any>((userData.openEyes?.children) || []);
+  (baseScales || []).forEach(({ obj, sy }) => {
+    if (!obj || !obj.scale) return;
+    obj.scale.y = sy * (openSet.has(obj) ? Math.max(0.05, 1 - c * 0.95) : 0.1 + c * 0.9);
+  });
+  if (userData.openEyes) userData.openEyes.visible = c < 0.98;
+  if (userData.blinkEyes) userData.blinkEyes.visible = true;
+}
+
 function restoreIslandPlayerCookingAnimation(): void {
   const animation = islandPlayerCookingAnimation;
   if (!animation) return;
@@ -862,6 +903,11 @@ function playIslandPlayerCookingAnimation(): boolean {
   const chefApron = createIslandChefApron();
   if (userData.headGroup) userData.headGroup.add(chefHat);
   player.add(chefApron);
+  // 小物は二値で出さず、更新側の包絡で育てる。帽子・エプロンは子の
+  // オフセット分だけ位置を補正し、縮んでも頭・体から沈まないようにする。
+  [pot, spoon, chefHat, chefApron].forEach((prop: any) => prop.scale.setScalar(0.001));
+  chefHat.position.y = 0.72;
+  chefApron.position.set(0, 0.74, 0.27);
   islandPlayerCookingAnimation = {
     player,
     startedAt: performance.now(),
@@ -938,6 +984,20 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   const eyesClosed = elapsed >= 180 && elapsed < 840;
   if (userData.openEyes) userData.openEyes.visible = !eyesClosed;
   if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed;
+  // 小物(鍋・スプーン・帽子・エプロン)は開始180msで育ち、終わり180msで
+  // 縮んでから消える。全体の長さ(1250ms)は変えない。
+  const propScale = Math.max(0.001,
+    smooth(elapsed / 180) * (1 - smooth((elapsed - 1070) / 180)));
+  animation.pot.scale.setScalar(propScale);
+  animation.spoon.scale.setScalar(propScale);
+  if (animation.chefHat) {
+    animation.chefHat.scale.setScalar(propScale);
+    animation.chefHat.position.y = 0.72 * (1 - propScale);
+  }
+  if (animation.chefApron) {
+    animation.chefApron.scale.setScalar(propScale);
+    animation.chefApron.position.set(0, 0.74 * (1 - propScale), 0.27 * (1 - propScale));
+  }
   animation.spoon.rotation.z = stir;
   animation.spoon.rotation.x = -0.45 + (stirring ? Math.sin((elapsed - 220) / 140) * 0.12 * stirEnvelope : 0);
   animation.pot.position.y = 0.02 + (stirring ? Math.abs(Math.sin((elapsed - 220) / 105)) * 0.025 * stirEnvelope : 0);
@@ -950,6 +1010,7 @@ function playIslandPlayerEatingAnimation(): boolean {
   if (!player || !userData?.headGroup) return false;
   if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
   const food = createIslandMealFood();
+  food.scale.setScalar(0.001); // 二値で出さず更新側の包絡で育てる
   player.add(food);
   islandPlayerEatAnimation = {
     player,
@@ -965,6 +1026,7 @@ function playIslandPlayerEatingAnimation(): boolean {
     blockyMixerPaused: !!userData.blockyMixerPaused,
     // まばたきの瞬間に始めると閉じ目が残るため、開いた目を基準にする
     eyes: { open: true, blink: false },
+    eyeBaseScales: captureIslandEyeBaseScales(userData),
   };
   // 固定ポーズとGLTFの待機アニメーションが同じ腕を同時に動かすと、手が交差する。
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
@@ -982,6 +1044,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     if ((animation as any).playerBaseY !== undefined) player.position.y = (animation as any).playerBaseY;
     userData.headGroup.rotation.set(...animation.headRotation);
     player.rotation.set(...animation.playerRotation);
+    restoreIslandEyeScales(animation.eyeBaseScales);
     if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
     if (userData.blinkEyes) userData.blinkEyes.visible = animation.eyes.blink;
     if (userData.isBlockyHero) userData.blockyMixerPaused = animation.blockyMixerPaused;
@@ -1033,7 +1096,11 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   // 持つ間と運ぶ間は小さく揺れて「手に取っている」感じを出す
   foodY += Math.sin(elapsed / 160) * 0.012 * motionScale;
 
-  const chewing = (elapsed >= 1150 && elapsed < 1650) || (elapsed >= 2050 && elapsed < 2400);
+  // 咀嚼区間は1150-1650msと2050-2400ms。振幅は区間の前後180msで包絡を掛ける。区間境界の位相では
+  // 頭のうなずき・体の弾みが最大付近にあり、そのまま切ると跳んでいた。
+  const chewEnvelope = Math.min(1,
+    smooth((elapsed - 1150) / 180) * (1 - smooth((elapsed - 1470) / 180))
+    + smooth((elapsed - 2050) / 180) * (1 - smooth((elapsed - 2220) / 180)));
   const swallowing = elapsed >= 2400 && elapsed < 2750;
   const satisfied = elapsed >= 2600;
   // かじると段階的に小さくなる(1口目・2口目)
@@ -1041,7 +1108,9 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const bite2 = smooth((elapsed - 1980) / 180);
   // 飲み込み終わりに向けて縮めてから消す(26%の大きさのまま突然消えていた)
   const swallowShrink = elapsed < 2400 ? 1 : Math.max(0.02, 1 - (elapsed - 2400) / 220);
-  const foodScale = Math.max(0.02, (1 - bite1 * 0.34 - bite2 * 0.4) * swallowShrink);
+  // 出現も180msの拡大包絡にする(消える側は飲み込み縮小で既に連続)
+  const foodAppear = smooth(elapsed / 180);
+  const foodScale = Math.max(0.02, (1 - bite1 * 0.34 - bite2 * 0.4) * swallowShrink) * foodAppear;
   animation.food.visible = elapsed < 2620;
   animation.food.position.set(0, foodY, foodZ);
   animation.food.rotation.set(-0.25 * lift, Math.sin(elapsed / 300) * 0.08, 0);
@@ -1071,7 +1140,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   placeArm(userData.armR, animation.rightPosition, animation.rightRotation);
 
   // 頭: 食べ物を見てうなずき、かむ間はもぐもぐ、飲み込むとき少し上を向き、満足で首をかしげる
-  const chewBob = chewing ? Math.abs(Math.sin((elapsed % 500) / 500 * Math.PI * 3)) * 0.07 * motionScale : 0;
+  const chewBob = Math.abs(Math.sin((elapsed % 500) / 500 * Math.PI * 3)) * 0.07 * motionScale * chewEnvelope;
   const nod = lift * 0.14 + (elapsed < 500 ? smooth(elapsed / 500) * 0.1 : 0);
   const swallowTilt = swallowing ? -0.16 * Math.sin(Math.PI * smooth((elapsed - 2400) / 350)) : 0;
   userData.headGroup.rotation.set(
@@ -1081,7 +1150,7 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   );
   // 体: かむ間は小さく弾み、満足で跳ねる(腕のない形態でも食べている感じが出る)
   const baseY = (animation as any).playerBaseY ?? ((animation as any).playerBaseY = player.position.y);
-  const chewBounce = chewing ? Math.abs(Math.sin(elapsed / 95)) * 0.02 * motionScale : 0;
+  const chewBounce = Math.abs(Math.sin(elapsed / 95)) * 0.02 * motionScale * chewEnvelope;
   player.position.y = baseY + chewBounce + celebrate * 0.16;
   if (elapsed >= duration - 1) player.position.y = baseY;
 
@@ -1091,9 +1160,13 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
     const faceT = elapsed < 350 ? smooth(elapsed / 350) : elapsed >= 2950 ? 1 - smooth((elapsed - 2950) / 250) : 1;
     player.rotation.y = fromYaw + dy * faceT;
   }
-  const eyesClosed = chewing || satisfied;
-  if (userData.openEyes) userData.openEyes.visible = eyesClosed ? false : animation.eyes.open;
-  if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed ? true : animation.eyes.blink;
+  // 目は咀嚼・満足の境界で140msかけて閉じ開きする(二値切替の跳び防止)。
+  // 満足の閉じ目は終わり(3200ms)前に開き切り、復元で跳ばない。
+  const eyeCloseT = Math.min(1,
+    smooth((elapsed - 1150) / 140) * (1 - smooth((elapsed - 1510) / 140))
+    + smooth((elapsed - 2050) / 140) * (1 - smooth((elapsed - 2260) / 140))
+    + smooth((elapsed - 2600) / 160) * (1 - smooth((elapsed - 3040) / 160)));
+  applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes);
 }
 window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 
@@ -1270,7 +1343,10 @@ function updateIslandHealAnimation(now: number): void {
   hero.rotation.z = state.baseRotationZ + Math.sin(t * Math.PI * 2) * 0.018 * motionScale;
   if (ud) {
     const lift = seg(0.02, 0.30) * (1 - seg(0.74, 0.98));
-    const shimmer = (t > 0.18 && t < 0.78) ? Math.sin(t * Math.PI * 10) * 0.03 * motionScale : 0;
+    // 腕の震えは区間(0.18-0.78)の前後で包絡を掛ける。境界の位相では
+    // sin が最大付近にあり、そのまま切ると腕が跳んでいた。
+    const shimmer = Math.sin(t * Math.PI * 10) * 0.03 * motionScale
+      * seg(0.18, 0.30) * (1 - seg(0.66, 0.78));
     const applyArm = (arm: any, baseQ: any, side: number, shimmerArm: number) => {
       if (!arm || !baseQ || !arm.quaternion) return;
       if (typeof (window as any).computeSpringHealArmQuaternion === 'function') {
@@ -1287,7 +1363,7 @@ function updateIslandHealAnimation(now: number): void {
     if (ud.legL) ud.legL.rotation.x = state.legBaseLX + crouch * 0.16 - hop * 0.18 * motionScale;
     if (ud.legR) ud.legR.rotation.x = state.legBaseRX - crouch * 0.16 + hop * 0.12 * motionScale;
   }
-  const updateHealFx = (fxGroup: any, fxRing: any, fxParticles: IslandHealParticle[], model: any, localT: number) => {
+  const updateHealFx = (fxGroup: any, fxRing: any, fxParticles: IslandHealParticle[], model: any, localT: number, endT = 1) => {
     if (fxGroup && model) fxGroup.position.set(model.position.x, (residentBaseY(model)) + 0.03, model.position.z);
     if (fxRing) {
       const ringT = Math.min(1, localT / 0.72);
@@ -1295,7 +1371,11 @@ function updateIslandHealAnimation(now: number): void {
       fxRing.material.opacity = 0.85 * (1 - ringT);
     }
     for (const p of fxParticles) {
-      const life = Math.min(1, Math.max(0, (localT * p.speed - p.phase * 0.18) / 0.82));
+      // 寿命は localT=1 でちょうど1になるよう正規化する。以前は遅い粒子が
+      // 不透明なまま演出終了で消えていた(住民側は localT が1未満で終わる分も含め、
+      // 各fxの localT 終端でフェードが完了する)。
+      const life = Math.min(1, Math.max(0,
+        (localT * p.speed - p.phase * 0.18) / Math.max(0.01, endT * p.speed - p.phase * 0.18)));
       const rise = life * life * (3 - 2 * life);
       const sway = Math.sin((localT * 5 + p.phase * 6.28)) * 0.035;
       p.mesh.position.set(
@@ -1334,7 +1414,10 @@ function updateIslandHealAnimation(now: number): void {
       if (rud.armL) { rud.armL.rotation.x = resident.armBaseLX - rLift * 1.35; rud.armL.rotation.z = resident.armBaseLZ + rLift * 0.18; }
       if (rud.armR) { rud.armR.rotation.x = resident.armBaseRX - rLift * 1.35; rud.armR.rotation.z = resident.armBaseRZ - rLift * 0.18; }
     }
-    updateHealFx(resident.group, resident.ring, resident.particles, model, localT);
+    // 住民は開始が遅れる分 localT が1未満で終わるため、終端値を渡して
+    // 粒子のフェードが演出終了までに完了するようにする
+    updateHealFx(resident.group, resident.ring, resident.particles, model, localT,
+      (1 - resident.index * 0.07) / 0.93);
   }
 }
 
@@ -1648,7 +1731,19 @@ function followIslandCamera(snap: boolean = false) {
 // 2026/10/26 追加: タイトル画面の背景プレビュー。本編と別の動画を読み込まず、
 // 既存の島シーンと主人公モデルを短い往復移動に使う。
 let titlePreviewClock = 0;
+let titlePreviewLastAt = 0;
 function updateTitleIslandPreview(dt: number) {
+  const previewNow = performance.now();
+  // タイトルへ再入したとき(前回更新から1秒以上空いたとき)は、時計と
+  // 主人公の位置・向きを軌道の始点へ初期化する。以前は本編で止まった
+  // 場所から軌道上の点へ瞬間移動し、向きも移動量次第で任意になっていた。
+  if (!titlePreviewLastAt || previewNow - titlePreviewLastAt > 1000) {
+    titlePreviewClock = 0;
+    islandPlayer.position.set(0, 0, 5.5); // 軌道 t=0 の点
+    // 軌道の速度ベクトル (dx/dt, dz/dt) = (1.5*0.38, 0.76) の向き
+    islandPlayer.rotation.y = Math.atan2(1.5 * 0.38, 0.76);
+  }
+  titlePreviewLastAt = previewNow;
   if (islandPlayerEatAnimation) {
     updateIslandPlayerEatingAnimation(performance.now());
     followIslandCamera();
@@ -1666,7 +1761,12 @@ function updateTitleIslandPreview(dt: number) {
   // 軌道は x=[-1.5, 1.5], z=[4.5, 6.5] の安全な歩道範囲内のみ。
   const x = Math.sin(t * 0.38) * 1.5;
   const z = 5.5 + Math.sin(t * 0.76) * 1.0;
-  const previous = islandPlayer.position.clone();
+  // 前位置も軌道上から取る(再入直後の向きが本編の停止位置に引っ張られない)
+  const prevT = t - Math.max(dt, 1 / 240);
+  const previous = {
+    x: Math.sin(prevT * 0.38) * 1.5,
+    z: 5.5 + Math.sin(prevT * 0.76) * 1.0,
+  };
   islandPlayer.position.set(x, 0, z);
   islandPlayer.rotation.y = Math.atan2(x - previous.x, z - previous.z);
   updateWalkAnimation(islandPlayer, dt, true);
@@ -1791,6 +1891,8 @@ function playArrivalCutscene() {
   const STORM_SUN_I  = 0.2, CLEAR_SUN_I  = 0.48;
   // 空(islandScene.background)も嵐の暗さに合わせておき、下のframe()内で一緒に晴れさせる
   const STORM_BG = STORM_HEMI_SKY;
+  const WATER_BASE_COL = new THREE.Color(0x3fa8e0);
+  const WATER_WASH_COL = new THREE.Color(0x5aa9e6);
 
   islandHemi.color.copy(STORM_HEMI_SKY);
   islandHemi.groundColor.copy(STORM_HEMI_GND);
@@ -1855,9 +1957,16 @@ function playArrivalCutscene() {
     islandPlayer.rotation.x = (Math.PI / 2.2) * (1 - riseEased);
     islandPlayer.rotation.z = (lerp(0.12, 0.02, seaT) + washLift * 0.12) * (1 - riseEased);
     islandPlayer.rotation.y = Math.PI + drift * 0.55 + Math.sin(elapsed * 0.002) * 0.03 * (1 - washT);
-    water.position.y = -0.08 + Math.sin(elapsed * 0.0022) * 0.04;
-    water.material.opacity = 0.72 + Math.sin(elapsed * 0.0018) * 0.08 + washLift * 0.12;
-    water.material.color.setHex(washT > 0 ? 0x5aa9e6 : 0x3fa8e0);
+    // 水面の色・高さ・不透明度は二値切替にせず washT で補間し、終盤10%で
+    // 基準値(高さ-0.08・不透明度0.92・通常色)へ寄せ切る。終了時のリセットで跳ばない。
+    const washEased = washT * washT * (3 - 2 * washT);
+    const waterEndT = Math.max(0, Math.min(1, (panT - 0.9) / 0.1));
+    const waterEndEased = waterEndT * waterEndT * (3 - 2 * waterEndT);
+    water.position.y = lerp(-0.08 + Math.sin(elapsed * 0.0022) * 0.04, -0.08, waterEndEased);
+    water.material.opacity = lerp(
+      0.72 + Math.sin(elapsed * 0.0018) * 0.08 + washLift * 0.12, 0.92, waterEndEased);
+    water.material.color.copy(WATER_BASE_COL)
+      .lerp(WATER_WASH_COL, washEased * (1 - waterEndEased));
 
     const baseCameraPos = new THREE.Vector3();
     baseCameraPos.lerpVectors(CAM_START, CAM_END, eased);

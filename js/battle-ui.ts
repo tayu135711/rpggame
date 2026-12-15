@@ -1326,6 +1326,29 @@ function refreshAllStatusOverheadIcons(): void {
   }
 }
 
+// HPバー遷移用: カード/チップ要素を保持して幅だけ更新するための共通部品。
+// 毎回 innerHTML で作り直すと CSS transition が効かず、微量HPも整数丸めで消えていた。
+const battleBarEntityKeys = new WeakMap<object, number>();
+let battleBarEntityKeySeq = 0;
+function battleBarEntityKey(entity: any): number {
+  if (!entity || (typeof entity !== 'object' && typeof entity !== 'function')) return 0;
+  let key = battleBarEntityKeys.get(entity);
+  if (!key) { key = ++battleBarEntityKeySeq; battleBarEntityKeys.set(entity, key); }
+  return key;
+}
+function battleBarWidthText(value: number, max: number): string {
+  if (!(max > 0) || !(value > 0)) return '0%';
+  const pct = Math.min(100, (value / max) * 100);
+  return (Math.round(pct * 100) / 100) + '%';
+}
+function replaceStatusBadgesHtml(container: HTMLElement, html: string): void {
+  const existing = Array.from(container.children).find((c: Element) => c.classList && c.classList.contains('status-badges')) as HTMLElement | undefined;
+  if (html) {
+    if (existing) { if (existing.outerHTML !== html) existing.outerHTML = html; }
+    else container.insertAdjacentHTML('beforeend', html);
+  } else if (existing) existing.remove();
+}
+
 function updateHpBar(): void {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
@@ -1347,7 +1370,7 @@ function updateHpBar(): void {
   const bar = document.getElementById('enemy-hpbar');
   if (bar) {
     bar.style.width = (pct * 100) + '%';
-    bar.className   = 'hpbar-inner' + (pct < 0.25 ? ' critical' : pct < 0.5 ? ' low' : '');
+    bar.className   = 'hpbar-inner' + (gaugeEnemy.hp > 0 ? ' alive' : '') + (pct < 0.25 ? ' critical' : pct < 0.5 ? ' low' : '');
   }
   const enemyNameEl = document.getElementById('enemy-name');
   // 2026/12/02(G): ボス戦のときだけ名前を出す(ボスゲージには名前が付くのが普通)。
@@ -1426,9 +1449,42 @@ function updateEnemyTargetRow(): void {
   if (state.enemies.length <= 1) {
     row.style.display = 'none';
     row.innerHTML = '';
+    (row as any)._chipSignature = '';
     return;
   }
   row.style.display = 'flex';
+  // 既存チップを保持して幅だけ更新する(作り直すとHPバーの遷移が効かない)。
+  // 敵の顔ぶれが変わったときだけ作り直す。
+  const chipSignature = state.enemies.map((e: BattleEnemy) => battleBarEntityKey(e)).join(',')
+    + '|' + ((window as any).coopBattleActive ? 'coop' : 'normal');
+  const existingChips = Array.from(row.querySelectorAll('.enemy-target-chip')) as HTMLElement[];
+  if ((row as any)._chipSignature === chipSignature && existingChips.length === state.enemies.length) {
+    state.enemies.forEach((e: BattleEnemy, i: number) => {
+      const chip = existingChips[i] as HTMLElement; // 長さ一致を確認済み
+      const pct = Math.max(0, e.hp / e.maxHp) * 100;
+      const locked = !!(state as any).isLockedOn && i === state.targetIdx;
+      const coopChipCls = (window as any).coopBattleActive ? ' coop-enemy-chip' : '';
+      const bossChipCls = (e as any).isCoopBoss ? ' coop-boss-chip' : (e as any).isCoopMinion ? ' coop-minion-chip' : '';
+      chip.className = `enemy-target-chip${coopChipCls}${bossChipCls}${i === state.targetIdx ? ' active' : ''}`;
+      chip.dataset.idx = String(i);
+      chip.dataset.hpPct = String(Math.round(pct));
+      chip.title = `${e.type.name}：HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}`;
+      chip.setAttribute('aria-label', `${e.type.name} HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}`);
+      const lockEl = chip.querySelector('.enemy-target-lock');
+      if (locked && !lockEl) chip.insertAdjacentHTML('afterbegin', '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>');
+      if (!locked && lockEl) lockEl.remove();
+      const nameEl = chip.querySelector('.enemy-target-name');
+      if (nameEl) nameEl.textContent = e.type.name;
+      const barEl = chip.querySelector('.hpbar-inner') as HTMLElement | null;
+      if (barEl) {
+        barEl.className = 'hpbar-inner' + (e.hp > 0 ? ' alive' : '') + (pct < 25 ? ' critical' : pct < 50 ? ' low' : '');
+        barEl.style.width = battleBarWidthText(e.hp, e.maxHp);
+      }
+      replaceStatusBadgesHtml(chip, getStatusBadgesHtml(e, true));
+    });
+    return;
+  }
+  (row as any)._chipSignature = chipSignature;
   row.innerHTML = state.enemies.map((e: BattleEnemy, i: number) => {
     const pct = Math.max(0, e.hp / e.maxHp) * 100;
     const statusBadges = getStatusBadgesHtml(e, true);
@@ -1442,7 +1498,7 @@ function updateEnemyTargetRow(): void {
       <div class="enemy-target-chip${coopChipCls}${bossChipCls}${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" data-hp-pct="${Math.round(pct)}" title="${escapeHtml(e.type.name)}：HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}">
         ${locked ? '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>' : ''}
         <div class="enemy-target-name">${e.type.name}</div>
-        <div class="hpbar-outer mini"><div class="hpbar-inner${pct < 25 ? ' critical' : pct < 50 ? ' low' : ''}" style="width:${pct}%"></div></div>
+        <div class="hpbar-outer mini"><div class="hpbar-inner${e.hp > 0 ? ' alive' : ''}${pct < 25 ? ' critical' : pct < 50 ? ' low' : ''}" style="width:${battleBarWidthText(e.hp, e.maxHp)}"></div></div>
         ${statusBadges}
       </div>`;
   }).join('');
@@ -1510,7 +1566,6 @@ function updateAllyHpList(): void {
     // Detect MP max from data if available (maxMp/apMax/maxAp), otherwise fallback to 10
     const apMaxRaw = (typeof f.maxMp === 'number') ? f.maxMp : ((typeof legacyF.apMax === 'number') ? legacyF.apMax : ((typeof legacyF.maxAp === 'number') ? legacyF.maxAp : 10));
     const apMax = (typeof apMaxRaw === 'number' && Number.isFinite(apMaxRaw) && apMaxRaw > 0) ? apMaxRaw : 10;
-    const apPct = Math.min(100, Math.round((apMax > 0 ? (apVal / apMax) : 0) * 100));
     const faintedCls = hpVal <= 0 ? ' fainted' : '';
     // 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方はカードに「離脱」と出す
     const coopRetired = !!(f as any).coopRetired;
@@ -1547,17 +1602,119 @@ function updateAllyHpList(): void {
           <div class="ally-card-name">${escapeHtml(f.name)}</div>
           <div class="hp-row">
             <div class="hp-label">HP</div>
-            <div class="hpbar-outer small">${hpPct > 0 ? `<div class="hpbar-inner ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${hpPct}%"></div>` : ''}</div>
+            <div class="hpbar-outer small"><div class="hpbar-inner${hpVal > 0 && maxHpVal > 0 ? ' alive' : ''} ${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : ''}" style="width:${battleBarWidthText(hpVal, maxHpVal)}"></div></div>
             <div class="hp-num">${hpNum}</div>
           </div>
           <div class="ap-row">
             <div class="ap-label">MP</div>
-            <div class="ap-bar-outer">${apPct > 0 ? `<div class="ap-inner" style="width:${apPct}%"></div>` : ''}</div>
+            <div class="ap-bar-outer"><div class="ap-inner${apVal > 0 ? ' alive' : ''}" style="width:${battleBarWidthText(apVal, apMax)}"></div></div>
             <div class="ap-val">${Math.floor(apVal)}</div>
           </div>
         </div>
         ${statusBadges}
       </div>`;
+  };
+  // 既存カードを保持してバー幅だけ更新する(作り直すとHP/MPバーの遷移が効かない)。
+  // 顔ぶれ・グループ構成が変わったとき、またはレベル/ボット/離脱の有無が変わったときだけ作り直す。
+  const cardSignature = fighters.map((f: Fighter) => battleBarEntityKey(f)).join(',')
+    + '|' + (coopGrouped ? 'grouped' : 'plain')
+    + '|' + fighters.map((f: Fighter) => (ownSet.has(f) ? '1' : '0') + ':' + String((f as any).coopOwner || '')).join(',');
+  let retainedCards = false;
+  const tryRetainCards = (groups: any, session: any): boolean => {
+    if ((el as any)._allyCardSignature !== cardSignature) return false;
+    const cards = Array.from(el.querySelectorAll('.ally-card')) as HTMLElement[];
+    if (cards.length !== fighters.length) return false;
+    const cardByIndex = new Map<number, HTMLElement>();
+    cards.forEach((card) => { cardByIndex.set(Number(card.dataset.fighterIndex), card); });
+    if (cardByIndex.size !== fighters.length) return false;
+    let sections: HTMLElement[] = [];
+    if (groups) {
+      sections = Array.from(el.querySelectorAll('.ally-group')) as HTMLElement[];
+      if (sections.length !== groups.length) return false;
+    }
+    // 構造が変わる項目(レベル/ボット/離脱の有無)があれば作り直しに回す
+    for (let idx = 0; idx < fighters.length; idx++) {
+      const f: any = fighters[idx];
+      const card = cardByIndex.get(idx);
+      if (!card) return false;
+      if (!!card.querySelector('.ally-card-level') !== !!f.level) return false;
+      if (!!card.querySelector('.ally-card-bot') !== !!f.coopBot) return false;
+      if (!!card.querySelector('.ally-card-retired') !== !!f.coopRetired) return false;
+      if (!card.querySelector('.hpbar-inner') || !card.querySelector('.ap-inner')) return false;
+    }
+    if (groups) {
+      groups.forEach((group: any, gi: number) => {
+        const section = sections[gi] as HTMLElement; // 長さ一致を確認済み
+        const first: any = group.items[0]?.f;
+        const displayName = (session && session.displayNames && session.displayNames[group.owner]) || '';
+        const label = group.own
+          ? 'あなた'
+          : (first && first.coopBot)
+            ? `${first.coopBotName || displayName || 'ボット'}（ボット）`
+            : (displayName || 'メンバー');
+        let hpSum = 0; let hpMaxSum = 0; let alive = 0; let down = 0; let retired = 0;
+        group.items.forEach(({ f }: any) => {
+          const hp = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? Math.max(0, f.hp) : 0;
+          const maxHp = (typeof f.maxHp === 'number' && Number.isFinite(f.maxHp) && f.maxHp > 0) ? f.maxHp : 0;
+          hpSum += hp; hpMaxSum += maxHp;
+          if (f.coopRetired) retired++;
+          else if (hp > 0) alive++;
+          else down++;
+        });
+        const hpPctSum = hpMaxSum > 0 ? Math.round((hpSum / hpMaxSum) * 100) : 0;
+        const summaryParts = [`HP ${hpPctSum}%`, `${alive}/${group.items.length}体`];
+        if (down > 0) summaryParts.push(`戦闘不能 ${down}`);
+        if (retired > 0) summaryParts.push(`離脱 ${retired}`);
+        section.setAttribute('aria-label', `${label} の味方`);
+        const nameEl = section.querySelector('.ally-group-name');
+        if (nameEl) nameEl.textContent = label;
+        const summaryEl = section.querySelector('.ally-group-summary');
+        if (summaryEl) summaryEl.textContent = summaryParts.join('・');
+      });
+    }
+    fighters.forEach((f: Fighter, idx: number) => {
+      const card = cardByIndex.get(idx) as HTMLElement;
+      const compact = coopGrouped && !ownSet.has(f);
+      const hpVal = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? f.hp : 0;
+      const maxHpVal = (typeof f.maxHp === 'number' && Number.isFinite(f.maxHp) && f.maxHp > 0) ? f.maxHp : 0;
+      const hpPct = maxHpVal > 0 ? Math.round(Math.min(1, Math.max(0, hpVal / maxHpVal)) * 100) : 0;
+      const hpNum = Math.max(0, Math.ceil(hpVal));
+      const legacyF: any = f;
+      const apValRaw = (typeof f.mp === 'number') ? f.mp : ((typeof legacyF.ap === 'number') ? legacyF.ap : ((typeof legacyF.sp === 'number') ? legacyF.sp : 0));
+      const apVal = (typeof apValRaw === 'number' && Number.isFinite(apValRaw)) ? apValRaw : 0;
+      const apMaxRaw = (typeof f.maxMp === 'number') ? f.maxMp : ((typeof legacyF.apMax === 'number') ? legacyF.apMax : ((typeof legacyF.maxAp === 'number') ? legacyF.maxAp : 10));
+      const apMax = (typeof apMaxRaw === 'number' && Number.isFinite(apMaxRaw) && apMaxRaw > 0) ? apMaxRaw : 10;
+      const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
+      card.className = `ally-card${compact ? ' compact' : ''}${hpVal <= 0 ? ' fainted' : ''}${(activeFighter && activeFighter === f) ? ' active' : ''}${bossAllyCls}${legacyF.coopRetired ? ' coop-retired' : ''}${legacyF.coopBot ? ' coop-bot' : ''} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}`;
+      card.dataset.name = f.name;
+      card.setAttribute('aria-label', `${f.name} HP ${hpNum}/${Math.ceil(maxHpVal)} MP ${Math.floor(apVal)}/${Math.ceil(apMax)}`);
+      const nameEl = card.querySelector('.ally-card-name');
+      if (nameEl) nameEl.textContent = f.name;
+      const iconWrap = card.querySelector('.ally-card-icon-wrap') as HTMLElement | null;
+      const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
+      const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
+      if (iconWrap && iconWrap.dataset.freshHtml !== freshDot) {
+        iconWrap.dataset.freshHtml = freshDot;
+        iconWrap.innerHTML = `<img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}`;
+      } else {
+        const iconEl = card.querySelector('.ally-card-icon') as HTMLImageElement | null;
+        if (iconEl) { if (iconEl.getAttribute('src') !== iconUrl) iconEl.src = iconUrl; iconEl.alt = f.name; }
+      }
+      const levelEl = card.querySelector('.ally-card-level');
+      if (levelEl && f.level) levelEl.textContent = `Lv.${f.level}`;
+      const hpBarEl = card.querySelector('.hpbar-inner') as HTMLElement;
+      hpBarEl.className = 'hpbar-inner' + (hpVal > 0 && maxHpVal > 0 ? ' alive' : '') + ' ' + (hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : '');
+      hpBarEl.style.width = battleBarWidthText(hpVal, maxHpVal);
+      const hpNumEl = card.querySelector('.hp-num');
+      if (hpNumEl) hpNumEl.textContent = String(hpNum);
+      const apBarEl = card.querySelector('.ap-inner') as HTMLElement;
+      apBarEl.className = 'ap-inner' + (apVal > 0 ? ' alive' : '');
+      apBarEl.style.width = battleBarWidthText(apVal, apMax);
+      const apValEl = card.querySelector('.ap-val');
+      if (apValEl) apValEl.textContent = String(Math.floor(apVal));
+      replaceStatusBadgesHtml(card, getStatusBadgesHtml(f, false, true));
+    });
+    return true;
   };
   if (coopGrouped) {
     const session = (typeof (window as any).CoopBattle !== 'undefined' && typeof (window as any).CoopBattle._session === 'function')
@@ -1575,6 +1732,9 @@ function updateAllyHpList(): void {
     });
     groups.sort((a, b) => Number(b.own) - Number(a.own));
     el.classList.add('ally-list-grouped');
+    retainedCards = tryRetainCards(groups, session);
+    if (!retainedCards) {
+    (el as any)._allyCardSignature = cardSignature;
     el.innerHTML = groups.map((group) => {
       const first: any = group.items[0]?.f;
       const displayName = (session && session.displayNames && session.displayNames[group.owner]) || '';
@@ -1604,9 +1764,14 @@ function updateAllyHpList(): void {
       const cards = group.items.map(({ f, idx }) => cardHtml(f, idx, !group.own)).join('');
       return `<section class="ally-group ${group.own ? 'ally-group-own' : 'ally-group-compact'}" data-owner="${escapeHtml(group.owner)}" aria-label="${escapeHtml(label)} の味方"><div class="ally-group-head"><span class="ally-group-name">${escapeHtml(label)}</span><span class="ally-group-summary">${summaryParts.join('・')}</span></div><div class="ally-group-cards">${cards}</div></section>`;
     }).join('');
+    }
   } else {
     el.classList.remove('ally-list-grouped');
-    el.innerHTML = fighters.map((f: Fighter, idx: number) => cardHtml(f, idx, false)).join('');
+    retainedCards = tryRetainCards(null, null);
+    if (!retainedCards) {
+      (el as any)._allyCardSignature = cardSignature;
+      el.innerHTML = fighters.map((f: Fighter, idx: number) => cardHtml(f, idx, false)).join('');
+    }
   }
 
   // 2026/12/09 修正(ユーザー実機指摘): 行動中キャラカードのタップは
@@ -1615,7 +1780,7 @@ function updateAllyHpList(): void {
   // 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
   // 2026/12/10 修正(協力16体): グループ化でDOM順が変わるため、並び順ではなく
   // data-fighter-index で元の fighters 配列へ対応付ける。
-  el.querySelectorAll('.ally-card').forEach((cardEl) => {
+  if (!retainedCards) el.querySelectorAll('.ally-card').forEach((cardEl) => {
     cardEl.addEventListener('click', () => {
       const idx = Number((cardEl as HTMLElement).dataset.fighterIndex);
       const f = fighters[idx];
@@ -2766,7 +2931,7 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
   if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally');
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally', false, targetModel);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
   updateAllyHpList();
   await wait(650);
@@ -4366,6 +4531,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
     revived.forEach((en: BattleEnemy) => {
       const revivedMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(en) : en.mesh;
+      // 復活した個体だけに入場姿勢(既存個体は再配置でも動かさない)
+      if (typeof (window as any).triggerBattleEntranceForModels === 'function') (window as any).triggerBattleEntranceForModels([revivedMesh]);
       if (revivedMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(revivedMesh);
       log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(en.type.name)} が ふっかつした！</span>`);
     });
@@ -4726,10 +4893,17 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     const mSkill = mimicRec.skill;
     logAction(e.type.name, `まねる「${mSkill.name}」`, mSkill.aoe ? 'みんな' : 'みかた1人');
     log(`<span style="color:var(--red); font-weight:bold;">飴の大龍が ${escapeHtml(mimicRec.fighterName)} の「${escapeHtml(mSkill.name)}」を まねて返した！</span>`);
+    // 2026/12/16 モーション点検loop12: 従来は技によらず800ms固定で、
+    // 跳ぶ技(着弾約1148ms)では山の前に、斬る技(約750ms)では山の後に
+    // ダメージが入っていた。まねた技のモーション種別の着弾時刻まで待つ
+    // (wait の1.15倍換算を割って、数字・判定を着弾に合わせる)。
+    const mimicMotion = mSkill.motion || 'breath';
+    const mimicStrikeMs = (typeof window.getAttackMotionStrikeDelay === 'function')
+      ? window.getAttackMotionStrikeDelay(mimicMotion, true) : 800;
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, mSkill.motion || 'breath', { element: mSkill.effectElement || 'fire', bossUltimate: false });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, mimicMotion, { element: mSkill.effectElement || 'fire', bossUltimate: false });
     }
-    await wait(800);
+    await wait(mimicStrikeMs / 1.15);
     if (!battleState) return true;
     const mimicTargets: Fighter[] = mSkill.aoe ? alive.filter((t: Fighter) => t.hp > 0)
       : [alive[Math.floor(Math.random() * alive.length)]].filter((t): t is Fighter => !!t);
@@ -4962,14 +5136,41 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     // 2026/12/03 修正(小バグ・dsの残り): こんらん中の攻撃にも、おこりの攻撃力アップ(既定1.3倍)を入れる。
     if ((e.angerTurns || 0) > 0) confusedDmg = Math.round(confusedDmg * (e.angerAtkMult ?? 1.3));
     log(`${e.type.name} は こんらんして ${victim === e ? '自分' : victim.type.name} を こうげきした！`);
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(confusedDmg, false, false, 'enemy', false, null, false, '', '', victim.hp - confusedDmg <= 0);
+    // 2026/12/16 モーション点検loop12: 従来は攻撃・被弾モーションなしで
+    // 数字だけがランダム位置に出ていた。通常攻撃と同じ動きを出し、
+    // 着弾時刻(wait の1.15倍換算を割って合わせる)に被弾と数字を出す。
+    const confusedMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+    const victimMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(victim) : victim.mesh;
+    let confusedMotion = (typeof window.pickEnemyNormalMotion === 'function')
+      ? window.pickEnemyNormalMotion(e.type, Math.random()) : 'normal';
+    if (confusedMotion === 'normal' && typeof window.pickEnemyAttackVariant === 'function') {
+      confusedMotion = window.pickEnemyAttackVariant(e.type, confusedMotion, Math.random());
+    }
+    const confusedDurationMs = (typeof window.getAttackMotionDuration === 'function')
+      ? window.getAttackMotionDuration(confusedMotion, true) : 1650;
+    const confusedStrikeMs = (typeof window.getAttackMotionStrikeDelay === 'function')
+      ? window.getAttackMotionStrikeDelay(confusedMotion, true) : Math.round(confusedDurationMs * 0.72);
+    let confusedDir = { x: 0, z: 1 };
+    if (confusedMesh && victimMesh && victimMesh !== confusedMesh) {
+      const vx = victimMesh.position.x - confusedMesh.position.x;
+      const vz = victimMesh.position.z - confusedMesh.position.z;
+      const len = Math.hypot(vx, vz);
+      if (len > 0.05) confusedDir = { x: vx / len, z: vz / len };
+    }
+    if (typeof window.triggerAttackMotion === 'function') {
+      window.triggerAttackMotion(confusedMesh, confusedDir, confusedMotion, { element: e.type ? e.type.element : null, targetMesh: victimMesh });
+    }
+    await wait(confusedStrikeMs / 1.15);
+    if (!battleState) return;
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(victimMesh, { sourceMesh: confusedMesh });
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(confusedDmg, false, false, 'enemy', false, victimMesh, false, '', '', victim.hp - confusedDmg <= 0);
     victim.hp -= confusedDmg;
     updateHpBar();
     if (victim.hp <= 0) {
       victim.hp = 0;
       handleEnemyDefeated(victim);
     }
-    await wait(500);
+    await wait(Math.max(240, (confusedDurationMs - confusedStrikeMs) / 1.15));
     return;
   }
 
@@ -5006,7 +5207,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + Math.max(1, Math.round(hurtAlly.maxHp * 0.3)));
       const healedAmt = hurtAlly.hp - hpBeforeHeal;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy');
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy', false, (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(hurtAlly) : hurtAlly.mesh);
       updateHpBar();
       await wait(650);
       return;
@@ -5194,7 +5395,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     // 2026/12/03 修正(第1周QA): 回復ポップアップは、実際に増えた量だけ出す。
     // 前は満タンでも healAmt ぶんの「+回復」が出ていた。
-    if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy');
+    if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy', false, mesh);
     updateHpBar();
     await wait(1120); // 支援モーションの余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
@@ -5267,6 +5468,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
       revived.forEach((en: BattleEnemy) => {
         const revivedMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(en) : en.mesh;
+        // 復活した個体だけに入場姿勢(既存個体は再配置でも動かさない)
+        if (typeof (window as any).triggerBattleEntranceForModels === 'function') (window as any).triggerBattleEntranceForModels([revivedMesh]);
         if (revivedMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(revivedMesh);
         log(`<span style="color:var(--gold); font-weight:bold;">${en.type.name} が ふっかつした！</span>`);
       });
@@ -5569,6 +5772,9 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossAppear === 'function') window.SFX.bossAppear();
 
   if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  if (typeof (window as any).triggerBattleEntranceForModels === 'function') {
+    (window as any).triggerBattleEntranceForModels([(typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(summoned as BattleEnemy) : null]);
+  }
   updateHpBar();
   updateAllyHpList();
   await wait(500);
@@ -5621,6 +5827,9 @@ async function performCaptainSummonWave(e: BattleEnemy): Promise<void> {
     if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#3a2848', 0.3);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossAppear === 'function') window.SFX.bossAppear();
     if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+    if (typeof (window as any).triggerBattleEntranceForModels === 'function') {
+      (window as any).triggerBattleEntranceForModels([(typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(summoned as BattleEnemy) : null]);
+    }
     updateHpBar();
     updateAllyHpList();
     await wait(620); // 1体ずつ現れる間
@@ -5681,6 +5890,9 @@ async function performBossClone(e: BattleEnemy): Promise<void> {
     window.triggerBattleFlash(e.type.name === 'のこりび菌王' ? '#ff5a1a' : '#7c4fae', 0.35);
   }
   if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  if (typeof (window as any).triggerBattleEntranceForModels === 'function') {
+    (window as any).triggerBattleEntranceForModels([(typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(clone) : null]);
+  }
   updateHpBar();
   updateAllyHpList();
   await wait(500);

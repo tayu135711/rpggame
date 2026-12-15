@@ -1788,6 +1788,14 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
   const animate = loadActualFunction('js/battle-effects.ts', 'triggerSupportSkillMotion', {
     battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    // loop12: overlay 入口は startOverlayMotion に一元化。単体抽出用に同じ数え方のスタブを渡す
+    startOverlayMotion: (m, onCancel) => {
+      m.userData = m.userData || {};
+      m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1;
+      let done = false;
+      const finish = (cancelled) => { if (done) return; done = true; if (cancelled && onCancel) onCancel(); m.userData.overlayMotionCount = Math.max(0, m.userData.overlayMotionCount - 1); };
+      return { mesh: m, get done() { return done; }, schedule: (fn) => { frames.push(fn); }, complete: () => finish(false), cancel: () => finish(true) };
+    },
   }).invoke;
   // 2026/12/15 追随: 支援モーションは mesh.userData.supportMotionCount で
   // 実行中を数えるようになった(自分対象の受け手反応と重ねないため)。
@@ -1888,8 +1896,14 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   // 実物と同じ数え方をするスタブを渡し、開始と終了が釣り合うことも見る。
   let overlayBegun = 0, overlayEnded = 0;
   const runtime = loadActualFunction('js/battle-effects.ts', 'playBossEntranceCinematic', {
-    beginOverlayMotion: (m) => { overlayBegun++; m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1; },
-    endOverlayMotion: (m) => { overlayEnded++; m.userData.overlayMotionCount = Math.max(0, (m.userData.overlayMotionCount || 0) - 1); },
+    // loop12: overlay 入口は startOverlayMotion に一元化。開始/終了の釣り合いを見るスタブ
+    startOverlayMotion: (m, onCancel) => {
+      overlayBegun++;
+      m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1;
+      let done = false;
+      const finish = (cancelled) => { if (done) return; done = true; overlayEnded++; if (cancelled && onCancel) onCancel(); m.userData.overlayMotionCount = Math.max(0, m.userData.overlayMotionCount - 1); };
+      return { mesh: m, get done() { return done; }, schedule: (fn) => { frames.push(fn); }, complete: () => finish(false), cancel: () => finish(true) };
+    },
     BOSS_ENTRANCE_PROFILES: {
       9: { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600,
         cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25,

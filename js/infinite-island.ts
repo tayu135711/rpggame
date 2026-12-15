@@ -366,6 +366,26 @@ function spawnInfiniteReturnGate(x: number, z: number): void {
   infiniteReturnGates.push({ x, z, mesh });
 }
 
+/**
+ * 帰還の門の階段・踊り場の地面高さ (2026/12/16 追加・モーション点検ループ12)。
+ * 門は階段モデルを180度回して置くため、通常の階段ゲート(stairsHeightAt)
+ * とは前後が逆になる。共通接地へ統合し、段に沈んだまま通り抜ける
+ * 見た目を直す。当たり判定は足さず、近接距離・帰還条件は不変。
+ */
+function infiniteReturnGateHeightAt(x: number, z: number): number {
+  let h = 0;
+  for (const gate of infiniteReturnGates) {
+    const lx = x - gate.x;
+    const lz = z - gate.z;
+    if (Math.abs(lx) >= 1.15 || lz <= -1.05 || lz >= 1.45) continue;
+    const gh = lz >= 1.0 ? 2.5
+      : 0.5 * (Math.min(4, Math.max(0, Math.floor((1.0 + lz) / 0.4 + 1e-9))) + 1);
+    if (gh > h) h = gh;
+  }
+  return h;
+}
+if (typeof window !== 'undefined') (window as any).infiniteReturnGateHeightAt = infiniteReturnGateHeightAt;
+
 /** 階層の敵を階層の強さへ寄せる */
 function scaleInfiniteEnemy(e: any, floor: number): void {
   if (!e || !e.type) return;

@@ -1657,8 +1657,12 @@ function updateFieldFollowers(dt: number): void {
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(model, performance.now());
     // 歩行モーション(上下の弾みは位置へ、伸び縮み・手足・部品の揺れは姿勢へ)
     updateFollowerWalkMotion(model, dt || 0.016, moved);
+    // 2026/12/16 修正(モーション点検ループ12): 待機の上下動は実時間位相
+    // だと停止復帰で跳ぶため、フィールド環境時計(dt積算)で見る(周期不変)。
+    const followerEnvSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+      ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
     model.position.y = smoothStairY + (model.userData._followWalkBob || 0)
-      + (0.5 + 0.5 * Math.sin(performance.now() / 400 + model.id)) * 0.02; // 地面へ沈まない
+      + (0.5 + 0.5 * Math.sin(followerEnvSec * 2.5 + model.id)) * 0.02; // 地面へ沈まない
     placed.push({ pos: model.position, radius: model.userData.followRadius });
     leaderPos = model.position;
     leaderModel = model;

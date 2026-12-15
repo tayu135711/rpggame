@@ -592,6 +592,18 @@ function getStage6BeltDriftAt(px: number, pz: number): { dx: number; dz: number 
 }
 if (typeof window !== 'undefined') (window as any).getStage6BeltDriftAt = getStage6BeltDriftAt;
 
+/**
+ * ベルト上面の地面高さ (2026/12/16 追加・モーション点検ループ12)。
+ * 帯は中心y=0.04・厚さ0.07、筋は厚さ0.09で上面は0.085。主人公と
+ * 追従仲間が帯に沈んでいたため、共通接地(stairsHeightAt)へ足す。
+ * 押し流しの判定・速度は getStage6BeltDriftAt のまま不変。
+ */
+const STAGE6_BELT_TOP_Y = 0.085;
+function stage6BeltHeightAt(px: number, pz: number): number {
+  return getStage6BeltDriftAt(px, pz) ? STAGE6_BELT_TOP_Y : 0;
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltHeightAt = stage6BeltHeightAt;
+
 /** ベルトの見た目(帯と筋)を経路に沿って敷く。
  *  筋は区間ごとに stage6BeltStripes へ控え、毎フレーム押し流しの
  *  向きへ動かして流れの向きが分かるようにする。 */
@@ -1701,7 +1713,7 @@ window.stopStage6TideCycle = stopStage6TideCycle;
 function rebuildStage6TideWall(): void {
   if (stage6TideWallX === null || stage6TideWallZ === null) return;
   if (typeof addRemovableWallSegment === 'function') {
-    stage6TideWallHandle = addRemovableWallSegment(stage6TideWallX, stage6TideWallZ, stage6TideWallW, stage6TideWallD);
+    stage6TideWallHandle = addRemovableWallSegment(stage6TideWallX, stage6TideWallZ, stage6TideWallW, stage6TideWallD, { riseIn: true });
   }
 }
 
@@ -1840,8 +1852,8 @@ function updateStage6Tide(dt: number = 0.016): void {
       const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
       const bx = cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c);
       stage6TideBridgeHandles = [
-        addRemovableWallSegment(bx, (cellToWorldZ(2) + cellToWorldZ(3)) / 2, cellConst, wallThick),
-        addRemovableWallSegment(bx, (cellToWorldZ(3) + cellToWorldZ(4)) / 2, cellConst, wallThick),
+        addRemovableWallSegment(bx, (cellToWorldZ(2) + cellToWorldZ(3)) / 2, cellConst, wallThick, { riseIn: true }),
+        addRemovableWallSegment(bx, (cellToWorldZ(3) + cellToWorldZ(4)) / 2, cellConst, wallThick, { riseIn: true }),
       ];
       if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = false;
       if (stage6TideDoorPanel) stage6TideDoorPanel.visible = false;
@@ -1902,7 +1914,7 @@ function stage6ApplyGoldGate(open: boolean): void {
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
     stage6GoldGateHandle = addRemovableWallSegment(
-      cellToWorldX(SUSHI_GATE_RING_CELL.c), (cellToWorldZ(6) + cellToWorldZ(7)) / 2, cellConst, wallThick
+      cellToWorldX(SUSHI_GATE_RING_CELL.c), (cellToWorldZ(6) + cellToWorldZ(7)) / 2, cellConst, wallThick, { riseIn: true }
     );
     if (stage6GoldGatePanel) stage6GoldGatePanel.visible = true; // 判定は閉じ、板はせり上がる
   }

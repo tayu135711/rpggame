@@ -1878,7 +1878,10 @@ function updateSquidMerchantIdle(dt: number) {
   squidMerchantIdleTime += dt;
   const squidMerchantNPC = diamondShopScene.children.find((child: any) => child.userData && child.userData.isSquidMerchant);
   if (!squidMerchantNPC) return;
-  squidMerchantNPC.position.y = SHOP_NPC_BASE_Y + Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
+  // 上下動は半周期接地して速度が跳ぶ形をやめ、滑らかな包絡にする
+  // (最大の高さ0.06と上下1往復の周期は従来の浮上区間と同じ)
+  squidMerchantNPC.position.y = SHOP_NPC_BASE_Y
+    + (0.5 - 0.5 * Math.cos(squidMerchantIdleTime * 2.4)) * 0.06;
   // 触腕の基準の開き(±0.15)を消さず、その周りで揺らす
   if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = 0.15 + Math.sin(squidMerchantIdleTime * 1.6) * 0.12;
   if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -0.15 - Math.sin(squidMerchantIdleTime * 1.6) * 0.12;

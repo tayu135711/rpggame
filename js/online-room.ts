@@ -891,10 +891,13 @@ function pvpReceiveBackground(stageNo: unknown): void {
 function pvpHpClass(ratio: number): string {
   return ratio < 0.25 ? 'critical' : ratio < 0.5 ? 'low' : '';
 }
+function pvpBarWidthText(value: number, max: number): string {
+  if (!(max > 0) || !(value > 0)) return '0%';
+  return (Math.round(Math.min(100, (value / max) * 100) * 100) / 100) + '%';
+}
 
 function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): HTMLElement {
   const ratio = fighter.maxHp > 0 ? Math.max(0, fighter.hp / fighter.maxHp) : 0;
-  const mpRatio = fighter.maxMp > 0 ? Math.min(1, Math.max(0, fighter.mp / fighter.maxMp)) : 0;
   const hpNum = Math.max(0, Math.ceil(fighter.hp));
   const state = ratio < 0.25 ? 'critical' : ratio < 0.5 ? 'low' : 'safe';
 
@@ -937,14 +940,12 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
   hpLabel.textContent = 'HP';
   const hpOuter = document.createElement('div');
   hpOuter.className = 'hpbar-outer small';
-  // 2026/12/03 修正(cn): HP 0 のときはフィルを出さない(CSS の min-width が 0 でも出てしまうため)。
-  // 0 より大きいときは幅を付け、CSS の min-width で潰れないようにする(通常戦闘の味方カードと同じ)。
-  if (ratio > 0) {
-    const hpInner = document.createElement('div');
-    hpInner.className = `hpbar-inner ${pvpHpClass(ratio)}`.trim();
-    hpInner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
-    hpOuter.appendChild(hpInner);
-  }
+  // フィル要素は常に置き、生存中(alive)だけ最小幅を効かせる。
+  // 要素を保持して幅だけ変えることで遷移が効き、微量HPも空に見えない。
+  const hpInner = document.createElement('div');
+  hpInner.className = `hpbar-inner${fighter.hp > 0 ? ' alive' : ''} ${pvpHpClass(ratio)}`.trim();
+  hpInner.style.width = pvpBarWidthText(fighter.hp, fighter.maxHp);
+  hpOuter.appendChild(hpInner);
   const hpValue = document.createElement('div');
   hpValue.className = 'hp-num';
   hpValue.textContent = String(hpNum);
@@ -957,12 +958,10 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
   apLabel.textContent = 'MP';
   const apOuter = document.createElement('div');
   apOuter.className = 'ap-bar-outer';
-  if (mpRatio > 0) {
-    const apInner = document.createElement('div');
-    apInner.className = 'ap-inner';
-    apInner.style.width = `${Math.round(mpRatio * 100)}%`;
-    apOuter.appendChild(apInner);
-  }
+  const apInner = document.createElement('div');
+  apInner.className = 'ap-inner' + (fighter.mp > 0 ? ' alive' : '');
+  apInner.style.width = pvpBarWidthText(fighter.mp, fighter.maxMp);
+  apOuter.appendChild(apInner);
   const apValue = document.createElement('div');
   apValue.className = 'ap-val';
   apValue.textContent = String(Math.floor(fighter.mp));
@@ -1049,7 +1048,46 @@ function pvpRenderAllyCards(): void {
   const list = document.getElementById('ally-hp-list');
   if (!list || !pvpView) return;
   const activeIdx = pvpActiveFighterIdx();
-  list.replaceChildren(...pvpView[pvpOwnSide()].fighters.map(
+  const fighters = pvpView[pvpOwnSide()].fighters;
+  // 既存カードを保持してバー幅だけ更新する(作り直すと遷移が効かない)
+  const signature = fighters.map((fighter, idx) => `${fighter.name}:${pvpOwnMeta[idx]?.icon || ''}:${pvpOwnMeta[idx]?.level || ''}`).join('|');
+  const existing = Array.from(list.querySelectorAll('.ally-card')) as HTMLElement[];
+  if ((list as any)._pvpCardSignature === signature && existing.length === fighters.length
+    && existing.every((card) => card.dataset.idx !== undefined && card.querySelector('.hpbar-inner') && card.querySelector('.ap-inner'))) {
+    fighters.forEach((fighter, idx) => {
+      const card = existing[idx] as HTMLElement; // 長さ一致を確認済み
+      const ratio = fighter.maxHp > 0 ? Math.max(0, fighter.hp / fighter.maxHp) : 0;
+      const state = ratio < 0.25 ? 'critical' : ratio < 0.5 ? 'low' : 'safe';
+      card.className = `ally-card${fighter.hp <= 0 ? ' fainted' : ''}${idx === activeIdx ? ' active' : ''} hp-state-${state}`;
+      card.dataset.idx = String(idx);
+      card.setAttribute('aria-label', `${fighter.name} HP ${Math.max(0, Math.ceil(fighter.hp))}/${Math.ceil(fighter.maxHp)}`);
+      const hpBar = card.querySelector('.hpbar-inner') as HTMLElement;
+      hpBar.className = `hpbar-inner${fighter.hp > 0 ? ' alive' : ''} ${pvpHpClass(ratio)}`.trim();
+      hpBar.style.width = pvpBarWidthText(fighter.hp, fighter.maxHp);
+      const hpNumEl = card.querySelector('.hp-num');
+      if (hpNumEl) hpNumEl.textContent = String(Math.max(0, Math.ceil(fighter.hp)));
+      const apBar = card.querySelector('.ap-inner') as HTMLElement;
+      apBar.className = 'ap-inner' + (fighter.mp > 0 ? ' alive' : '');
+      apBar.style.width = pvpBarWidthText(fighter.mp, fighter.maxMp);
+      const apValEl = card.querySelector('.ap-val');
+      if (apValEl) apValEl.textContent = String(Math.floor(fighter.mp));
+      const body = card.querySelector('.ally-card-body') as HTMLElement | null;
+      let status = card.querySelector('.ally-card-status') as HTMLElement | null;
+      const badges = pvpStatusBadges(fighter);
+      if (badges.length > 0 && body) {
+        if (!status) { status = document.createElement('div'); status.className = 'ally-card-status'; body.appendChild(status); }
+        status.replaceChildren();
+        pvpRenderStatusBadges(status, badges);
+      } else if (status) status.remove();
+      if (pvpAllyTargetPick) {
+        const eligible = pvpAllyTargetPick.mode === 'ally' ? fighter.hp > 0 : fighter.hp <= 0;
+        card.classList.toggle('pvp-targetable', eligible);
+      }
+    });
+    return;
+  }
+  (list as any)._pvpCardSignature = signature;
+  list.replaceChildren(...fighters.map(
     (fighter, idx) => pvpCreateAllyCard(fighter, idx, idx === activeIdx),
   ));
 }
@@ -1059,7 +1097,46 @@ function pvpRenderEnemyRow(): void {
   if (!row || !pvpView) return;
   const commanding = !pvpIsLocked();
   row.style.display = 'flex';
-  row.replaceChildren(...pvpView[pvpOtherSide()].fighters.map((fighter, idx) => {
+  const fighters = pvpView[pvpOtherSide()].fighters;
+  // 既存チップを保持してバー幅だけ更新する(作り直すと遷移が効かない)
+  const signature = fighters.map((fighter) => fighter.name).join('|');
+  const existing = Array.from(row.querySelectorAll('.enemy-target-chip')) as HTMLElement[];
+  if ((row as any)._pvpChipSignature === signature && existing.length === fighters.length
+    && existing.every((chip) => chip.dataset.hpPct === undefined && chip.querySelector('.hpbar-inner'))) {
+    fighters.forEach((fighter, idx) => {
+      const chip = existing[idx] as HTMLElement; // 長さ一致を確認済み
+      const alive = fighter.hp > 0;
+      const isTarget = commanding && alive && idx === pvpTargetIdx;
+      const ratio = fighter.maxHp > 0 ? Math.max(0, fighter.hp / fighter.maxHp) : 0;
+      chip.className = `enemy-target-chip${isTarget ? ' active' : ''}${alive ? '' : ' fainted'}`;
+      chip.dataset.idx = String(idx);
+      chip.title = `${fighter.name}：${alive ? `HP ${Math.ceil(fighter.hp)}/${Math.ceil(fighter.maxHp)}` : 'たおれた'}`;
+      const badges = pvpStatusBadges(fighter);
+      if (badges.length > 0) chip.title += ` / ${pvpStatusBadgesText(badges)}`;
+      chip.setAttribute('aria-label', `${fighter.name}：${alive ? `HP ${Math.ceil(fighter.hp)}/${Math.ceil(fighter.maxHp)}` : 'たおれた'}` + (isTarget ? ' ロック中' : ''));
+      const lockEl = chip.querySelector('.enemy-target-lock');
+      if (isTarget && !lockEl) {
+        const lock = document.createElement('span');
+        lock.className = 'enemy-target-lock';
+        lock.setAttribute('aria-hidden', 'true');
+        lock.textContent = 'ロック中';
+        chip.insertBefore(lock, chip.firstChild);
+      }
+      if (!isTarget && lockEl) lockEl.remove();
+      const bar = chip.querySelector('.hpbar-inner') as HTMLElement;
+      bar.className = `hpbar-inner${alive ? ' alive' : ''} ${pvpHpClass(ratio)}`.trim();
+      bar.style.width = pvpBarWidthText(fighter.hp, fighter.maxHp);
+      let status = chip.querySelector('.enemy-target-status') as HTMLElement | null;
+      if (badges.length > 0) {
+        if (!status) { status = document.createElement('div'); status.className = 'enemy-target-status'; chip.appendChild(status); }
+        status.replaceChildren();
+        pvpRenderStatusBadges(status, badges, true);
+      } else if (status) status.remove();
+    });
+    return;
+  }
+  (row as any)._pvpChipSignature = signature;
+  row.replaceChildren(...fighters.map((fighter, idx) => {
     const alive = fighter.hp > 0;
     const isTarget = commanding && alive && idx === pvpTargetIdx;
     const chip = document.createElement('div');
@@ -1081,8 +1158,8 @@ function pvpRenderEnemyRow(): void {
     outer.className = 'hpbar-outer mini';
     const inner = document.createElement('div');
     const ratio = fighter.maxHp > 0 ? Math.max(0, fighter.hp / fighter.maxHp) : 0;
-    inner.className = `hpbar-inner ${pvpHpClass(ratio)}`.trim();
-    inner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
+    inner.className = `hpbar-inner${alive ? ' alive' : ''} ${pvpHpClass(ratio)}`.trim();
+    inner.style.width = pvpBarWidthText(fighter.hp, fighter.maxHp);
     outer.appendChild(inner);
     chip.append(name, outer);
     const badges = pvpStatusBadges(fighter);

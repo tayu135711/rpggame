@@ -26,7 +26,7 @@ const markerFiles = ['js/maze-generate.ts', 'js/island-scene.ts', 'js/battle-eff
 check('競合マーカーが残っていない',
   markerFiles.every((f) => !/^(<<<<<<< |>>>>>>> |=======$)/m.test(read(f))));
 check('階段・橋・ステージ15足場の高さは最大値で統合',
-  maze.includes('return Math.max(stairH, bridgeH, platformY);')
+  maze.includes('return Math.max(stairH, bridgeH, platformY, returnGateH, beltH);') // ループ12: 無限の島帰還門とステージ6ベルト上面も統合
   && maze.includes('stage15PlatformHeightAt')
   && maze.includes('bridgeHeightAt(x, z)'));
 check('跳ね・飛行・落下中は階段補正しない除外が残る',

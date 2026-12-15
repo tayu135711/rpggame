@@ -358,7 +358,7 @@ function spawnSpiritInscription(x: number, z: number, gateHandle: any): void {
   const flags = (window as any).storyFlags || {};
   const opened = !!flags.stage5F1SpringOpened;
   spiritInscription = { x, z, lines, gateHandle, opened };
-  if (opened && gateHandle) removeRemovableWallSegment(gateHandle);
+  if (opened && gateHandle) removeRemovableWallSegment(gateHandle, { instant: true });
 }
 
 /** 隠しの泉を開く (文字に光を当てたとき) */

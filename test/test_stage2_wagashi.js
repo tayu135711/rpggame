@@ -43,7 +43,7 @@ check('1階の金の宝箱は池底にある(ID維持)',
   /spawnChest\(cellToWorldX\(pondCenter\.c\), cellToWorldZ\(pondCenter\.r\), true, 'stage2-f1-switch-treasure'\)/.test(stageSrc)
   && /spawnChest\(roomCx, roomCz, false, 'stage2-f1-secret-nutrition'\)/.test(stageSrc));
 check('水位ギミックの配線がある(水門・水位切替・池の周囲の辺)',
-  /function setStage2WaterLevel\(drained: boolean, cols: number, rows: number\): void/.test(stageSrc)
+  /function setStage2WaterLevel\(drained: boolean, cols: number, rows: number, animate: boolean = false\): void/.test(stageSrc)
   && /function wagashiPondPerimeterEdges/.test(stageSrc)
   && /function wagashiBridgeGateEdges/.test(stageSrc)
   && /spawnStage2Watergate\(cellToWorldX\(watergateCell\.c\), cellToWorldZ\(watergateCell\.r\)\)/.test(stageSrc));

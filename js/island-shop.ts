@@ -1714,8 +1714,9 @@ function updateSquidMerchantIdle(dt: number) {
   const squidMerchantNPC = diamondShopScene.children.find((child: any) => child.userData && child.userData.isSquidMerchant);
   if (!squidMerchantNPC) return;
   squidMerchantNPC.position.y = SHOP_NPC_BASE_Y + Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
-  if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
-  if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
+  // 触腕の基準の開き(±0.15)を消さず、その周りで揺らす
+  if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = 0.15 + Math.sin(squidMerchantIdleTime * 1.6) * 0.12;
+  if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -0.15 - Math.sin(squidMerchantIdleTime * 1.6) * 0.12;
 }
 
 function resizeDiamondShopCanvas() {

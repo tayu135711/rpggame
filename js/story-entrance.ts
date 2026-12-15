@@ -94,6 +94,7 @@ function showDialogueWithEntrance(
   if (opts.scale) mesh.scale.setScalar(opts.scale);
   scene.add(mesh);
 
+  (window as any).fieldEventLock = true; // 登場中に主人公が歩き去れないようにする
   dialogueEntranceActive = {
     mesh,
     fromX: from.x, fromZ: from.z, toX: to.x, toZ: to.z,
@@ -104,7 +105,7 @@ function showDialogueWithEntrance(
       if (typeof showDialogue === 'function') {
         showDialogue(lines, () => {
           const state = dialogueEntranceActive;
-          if (!state) { if (onComplete) onComplete(); return; }
+          if (!state) { (window as any).fieldEventLock = false; if (onComplete) onComplete(); return; }
           state.phase = 'out';
           state.elapsed = 0;
           state.onLeaveComplete = onComplete;
@@ -199,6 +200,7 @@ function updateDialogueEntrance(dt: number): void {
       const cb = state.onLeaveComplete;
       const previousResolver = (state as any).previousSpeakerResolver;
       dialogueEntranceActive = null;
+      (window as any).fieldEventLock = false;
       // 2026/12/08 修正(夜間監査): null に戻すと島タケオの会話トークアニメーションが
       // 効かなくなるため、上書き前の resolver を復元する
       (window as any).getDialogueSpeakerModel = (typeof previousResolver === 'function') ? previousResolver : null;

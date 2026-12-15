@@ -4818,6 +4818,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
         (window as any).surprisePitfallFalling = false;
         pit.armed = false;
         player.position.set(pit.landingX, 0, pit.landingZ);
+        if (typeof (window as any).snapFieldFollowersBehindPlayer === 'function') (window as any).snapFieldFollowersBehindPlayer();
         // 着地点ははしごの判定範囲内 (1.2) のため、Z押しっぱなしで即登り直さないようラッチする
         returnLadderKeyLatch = true;
         if (typeof window.showToast === 'function') window.showToast('下に 小さな部屋があった！');
@@ -4853,6 +4854,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
         if (pit) pit.armed = false;
       }
       player.position.set(dest.x, 0, dest.z);
+      if (typeof (window as any).snapFieldFollowersBehindPlayer === 'function') (window as any).snapFieldFollowersBehindPlayer();
       if (typeof window.showToast === 'function') window.showToast('はしごを のぼって戻った');
       return;
     }
@@ -8637,10 +8639,12 @@ function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<strin
   return null;
 }
 
-/** 回復地点のふわふわアニメーション(毎フレーム呼び出す) */
-function updateHealSpots(): void {
+let healSpotPhaseSec = 0;
+/** 回復地点のふわふわアニメーション(毎フレーム呼び出す。位相はdt積算で会話・メニュー復帰時に跳ばない) */
+function updateHealSpots(dt: number = 0.016): void {
   if (healSpots.length === 0) return;
-  const t0 = performance.now() / 1000;
+  healSpotPhaseSec += Math.max(0, dt);
+  const t0 = healSpotPhaseSec;
   for (const spot of healSpots) {
     const g = spot.mesh;
     if (!g || !g.userData) continue;
@@ -8987,9 +8991,11 @@ function maybeSpawnMysteryElder(cols: number, rows: number): void {
   spawnMysteryElder(cellToWorldX(cell.c), cellToWorldZ(cell.r));
 }
 
-function updateMysteryElderTrigger(): void {
+let mysteryElderPhaseSec = 0;
+function updateMysteryElderTrigger(dt: number = 0.016): void {
   if (mysteryElders.length === 0) return;
-  const t0 = performance.now() / 1000;
+  mysteryElderPhaseSec += Math.max(0, dt);
+  const t0 = mysteryElderPhaseSec;
   for (const elder of mysteryElders) {
     if (elder.ring) elder.ring.rotation.z = t0 * 0.7;
     // お手玉のボールが体の周りを回る
@@ -9206,7 +9212,8 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
   villagerNPCs.push({ mesh, dialogueLines, cooldownUntil: 0 });
 }
 
-/** 村人の待機アニメーション(毎フレーム呼び出す) */
+let villagerIdlePhaseSec = 0;
+/** 村人の待機アニメーション(毎フレーム呼び出す。会話中も向き補間だけ進めるためmainの停止分岐からも呼ぶ) */
 function updateVillagerIdle(dt: number): void {
   const pendingKeepers: any[] = (window as any).vtPendingKeepers || [];
   if (pendingKeepers.length) { villagerNPCs.push(...pendingKeepers); (window as any).vtPendingKeepers = []; }
@@ -9216,10 +9223,12 @@ function updateVillagerIdle(dt: number): void {
     let diff = pl.userData.faceTargetYaw - pl.rotation.y;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     pl.rotation.y += diff * (1 - Math.exp(-8 * Math.max(0, dt)));
+    if (typeof (window as any).playerAngle === 'number') (window as any).playerAngle = pl.rotation.y;
     if (Math.abs(diff) < 0.01) delete pl.userData.faceTargetYaw;
   }
   if (villagerNPCs.length === 0) return;
-  const t0 = performance.now() / 1000;
+  villagerIdlePhaseSec += Math.max(0, dt);
+  const t0 = villagerIdlePhaseSec;
   villagerNPCs.forEach(v => {
     // 2026/11/19 追加: ブロックキャラの村人は、待機の動き(idle)を進める。ゆらゆらの傾きは従来モデルだけ
     if (v.mesh && v.mesh.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') {
@@ -9263,8 +9272,7 @@ function updateVillagerProximity(): void {
         v.mesh.userData.faceTargetYaw = Math.atan2(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
         // 主人公も即時でなく、向き変数へ寄せて次の移動開始で跳ばないようにする
         const targetYaw = Math.atan2(v.mesh.position.x - player.position.x, v.mesh.position.z - player.position.z);
-        player.userData.faceTargetYaw = targetYaw;
-        if (typeof (window as any).playerAngle === 'number') (window as any).playerAngle = targetYaw;
+        player.userData.faceTargetYaw = targetYaw; // playerAngleは回転に追随させる(先に跳ばさない)
       }
       const lines = (typeof v.dialogueLines === 'function') ? v.dialogueLines() : v.dialogueLines;
       // 2026/12/03 追加(de): 仲良し2人組は会話のあとに返事の選択肢を出すため、
@@ -11154,20 +11162,33 @@ function spawnStageTrainers(stageNo: number, floorNo: number, grid: MazeCell[][]
 }
 window.spawnStageTrainers = spawnStageTrainers;
 
+let trainerIdlePhaseSec = 0;
 /** トレーナーNPCの毎フレーム更新(視界チェック・「！」・Z話しかけ)。main.ts のループから呼ぶ */
 function updateMazeTrainers(dt: number = 0.016): void {
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
-  // 待機のゆらゆら(会話・戦闘中も動かす)
-  const t0 = performance.now() / 1000;
+  // 待機のゆらゆらと話しかけ向き(会話中も進める。位相はdt積算)
+  trainerIdlePhaseSec += Math.max(0, dt);
+  const t0 = trainerIdlePhaseSec;
   mazeTrainers.forEach(t => {
-    if (t.mesh && !t.mesh.userData.dialogueTalkAnim) {
+    if (!t.mesh) return;
+    if (!t.mesh.userData.dialogueTalkAnim) {
       t.mesh.rotation.z = Math.sin(t0 * 1.1 + t.floorNo) * 0.03;
+    }
+    if (typeof t.mesh.userData.faceTargetYaw === 'number') {
+      let diff = t.mesh.userData.faceTargetYaw - t.mesh.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      t.mesh.rotation.y += diff * (1 - Math.exp(-8 * Math.max(0, dt)));
+      if (Math.abs(diff) < 0.01) delete t.mesh.userData.faceTargetYaw;
     }
   });
   if (mazeTrainers.length === 0) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.battleState !== 'undefined' && window.battleState) return;
+  // メニュー・ステージ選択・釣り確認中は向き補間だけ進め、視界/勝負判定はしない
+  if (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen()) return;
+  if (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) return;
+  if (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) return;
   const player = window.player;
   if (!player) return;
   const keys = window.keys || {};
@@ -11208,8 +11229,8 @@ function updateMazeTrainers(dt: number = 0.016): void {
         : true;
       if (dirLen <= TRAINER_VISION_RANGE && inCone && losClear) {
         t.spotted = true;
-        // プレイヤーの方を向く
-        t.mesh.rotation.y = Math.atan2(dx, dz);
+        // プレイヤーの方へなめらかに振り向く(村人と同じfaceTargetYaw方式)
+        t.mesh.userData.faceTargetYaw = Math.atan2(dx, dz);
         if (t.marker) t.marker.visible = true;
         if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
         t.challengeAt = performance.now() + TRAINER_CHALLENGE_DELAY_MS;
@@ -11237,9 +11258,9 @@ function startTrainerChallenge(t: MazeTrainer): void {
   // プレイヤーの方を向く
   const player = window.player;
   if (player && t.mesh) {
-    t.mesh.rotation.y = Math.atan2(player.position.x - t.mesh.position.x, player.position.z - t.mesh.position.z);
-    // 2026/12/15 追加(同系統点検): 主人公もトレーナーの方を向いて話す
-    player.rotation.y = Math.atan2(t.mesh.position.x - player.position.x, t.mesh.position.z - player.position.z);
+    t.mesh.userData.faceTargetYaw = Math.atan2(player.position.x - t.mesh.position.x, player.position.z - t.mesh.position.z);
+    // 主人公もトレーナーの方へなめらかに向いて話す(瞬間反転させない)
+    player.userData.faceTargetYaw = Math.atan2(t.mesh.position.x - player.position.x, t.mesh.position.z - player.position.z);
   }
   const beaten = isTrainerBeaten(t.stageNo, t.floorNo);
   let lines = beaten ? t.def.rematch : t.def.challenge;
@@ -11357,19 +11378,8 @@ function bridgeHeightAt(x: number, z: number): number {
 /** 階段ゲートの上にいる場所の高さ。階段の外は橋の床面高さ(無ければ0)。仲間の追従でも使う
  * (2026/12/09 追加: 仲間だけ高さ0のままで段に埋まって見えた実機報告への対処)。 */
 function stairsHeightAt(x: number, z: number): number {
-<<<<<<< HEAD
   const platformY = typeof (window as any).stage15PlatformHeightAt === 'function'
     ? (window as any).stage15PlatformHeightAt(x, z) : 0;
-  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return platformY;
-  const lx = x - bossGate.x;
-  const lz = z - bossGate.z;
-  if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
-    if (lz <= -1.0) return Math.max(2.5, platformY);
-    const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
-    return Math.max(0.5 * (stepIdx + 1), platformY);
-  }
-  return platformY;
-=======
   let stairH = 0;
   if (bossGate && bossGate.kind === 'stairs' && bossGate.x !== null && bossGate.z !== null) {
     const lx = x - bossGate.x;
@@ -11382,10 +11392,10 @@ function stairsHeightAt(x: number, z: number): number {
       }
     }
   }
-  // 橋の床面(最大でも約0.41)も地面として扱う。階段の上段判定(2.0以上)には影響しない。
+  // 橋の床面(最大でも約0.41)とステージ15干し足場も地面として扱う。
+  // 階段の上段判定(2.0以上)には影響しない(2026/12/16 競合解消: 両側を統合)。
   const bridgeH = (typeof bridgeHeightAt === 'function') ? bridgeHeightAt(x, z) : 0;
-  return Math.max(stairH, bridgeH);
->>>>>>> origin/main
+  return Math.max(stairH, bridgeH, platformY);
 }
 (window as any).stairsHeightAt = stairsHeightAt;
 
@@ -11408,17 +11418,11 @@ function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
   if (typeof pitfallFallState !== 'undefined' && pitfallFallState) return; // 落下中は落下アニメ優先
-<<<<<<< HEAD
-  if ((window as any).surprisePitfallFalling) return; // ステージ12落とし穴も同様
-=======
   // 2026/12/15 修正(夜間点検): 跳ね・飛行・落下で高さを決めている間は補正しない。
-  // 以前は毎フレーム地面高さへ寄せていたため、プリン床の跳ね・ポップコーン飛行・
-  // 隠し落とし穴・熟れた床の落下の高さが削られていた(驚き落とし穴の除外と同系統)。
   if (typeof puddingBounce !== 'undefined' && puddingBounce) return;
   if (typeof stage7PopcornFlight !== 'undefined' && stage7PopcornFlight) return;
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
->>>>>>> origin/main
   const targetY = stairsHeightAt(player.position.x, player.position.z);
   const k = Math.min(1, (dt || 0.016) * 10);
   player.position.y += (targetY - player.position.y) * k;

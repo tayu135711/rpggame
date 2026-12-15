@@ -2435,19 +2435,21 @@ function rebuildFreeDecorationsFromState(): void {
 
 /* ---------------------------------------------------------
    デコモード中の影マップ更新制御 (2026/12/05 追加)
-   デコモード中はプレイヤーも島の住人も止まっていて、影を落とす物は
-   「飾りの設置・移動・撤去」と「回転プレビューの回転」でしか動かない。
+   デコモード中はプレイヤーは止まっているが、住民・船・発見物などの待機は
+   進むため、影を落とす物は飾りの変更以外でも少しずつ動く。
    それ以外の時間は島の影マップを使い回し、毎フレームの再描画
    (島全体で約140ドローコール) を省く。変化は次の方法で拾う:
      ・回転プレビュー中は通常更新に戻す (影も一緒に回るように)
      ・飾りの作り直し (rebuildIslandDecorationsFromState) で1回描き直す
      ・デコモード中に入力 (タップ/クリック/キー) があったフレームで
        1回描き直す。飾りの変更はすべて入力から始まるため取りこぼさない
-     ・保険として約2秒に1回描き直す (成長アニメなど入力を伴わない変化用)
+     ・保険として250msに1回描き直す (住民の待機・成長アニメなど入力を伴わない変化用。
+       フレーム数管理だと120フレーム=約2秒影だけ遅れて跳んで見えていた)
    デコモードを抜けたら通常更新に戻す。影の形・濃さ・範囲は変えない。
 --------------------------------------------------------- */
 let decoShadowFrozen = false;
-let decoShadowSafetyFrames = 0;
+let decoShadowLastUpdateAt = 0;
+const DECO_SHADOW_SAFETY_INTERVAL_MS = 250;
 let decoShadowInputDirty = false;
 let decoShadowInputListenerBound = false;
 function markDecorationShadowDirty(): void { decoShadowInputDirty = true; }
@@ -2457,7 +2459,7 @@ function setDecorationShadowFrozen(frozen: boolean): void {
   if (frozen) {
     islandRenderer.shadowMap.autoUpdate = false;
     islandRenderer.shadowMap.needsUpdate = true;
-    decoShadowSafetyFrames = 0;
+    decoShadowLastUpdateAt = performance.now();
   } else {
     islandRenderer.shadowMap.autoUpdate = true;
   }
@@ -2478,15 +2480,18 @@ function updateDecorationShadowState(): void {
     return;
   }
   if (!decoShadowFrozen) { setDecorationShadowFrozen(true); return; }
+  const now = performance.now();
   if (decoShadowInputDirty) {
     decoShadowInputDirty = false;
     if (typeof islandRenderer !== 'undefined' && islandRenderer) islandRenderer.shadowMap.needsUpdate = true;
-    decoShadowSafetyFrames = 0;
+    decoShadowLastUpdateAt = now;
     return;
   }
-  if (++decoShadowSafetyFrames >= 120) {
+  // 経過時間で管理する(フレームレートで間隔が変わらない)。住民等が動く間も
+  // 影の遅れは最大250msに収まり、毎フレーム再描画よりは十分軽い。
+  if (now - decoShadowLastUpdateAt >= DECO_SHADOW_SAFETY_INTERVAL_MS) {
     if (typeof islandRenderer !== 'undefined' && islandRenderer) islandRenderer.shadowMap.needsUpdate = true;
-    decoShadowSafetyFrames = 0;
+    decoShadowLastUpdateAt = now;
   }
 }
 

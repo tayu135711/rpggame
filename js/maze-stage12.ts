@@ -601,6 +601,7 @@ function updateStage12Pitfall(dt = 0.016) {
       const ex = fall.entranceX, ez = fall.entranceZ;
       clearStage12PitfallTimer();
       player.position.set(ex, 0, ez);
+      if (typeof (window as any).snapFieldFollowersBehindPlayer === 'function') (window as any).snapFieldFollowersBehindPlayer();
     }
     return;
   }

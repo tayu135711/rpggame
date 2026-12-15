@@ -98,9 +98,11 @@ console.log('\n[fork] 魔法のフォークの演出');
 const cam = read('js/battle-camera.ts');
 check('カメラは、compute(経過ms)を持つ演出を直接追従できる', /typeof coopCinematic\.compute === 'function'/.test(cam));
 check('フォーク: ため→投てき→命中→余韻の4場面で、カメラを動かす', /FORK_CHARGE_MS = 720/.test(eff) && /window\.battleCinematic = \{\s+active: true, start, compute: camPose/.test(eff) && /ため|追いかける/.test(eff));
-check('フォーク: ダメージ表示のため、命中の少しあとで解決し、余韻は続ける', /setTimeout\(settle, 110\)/.test(eff));
+// 2026/12/16 モーション点検loop10: 遅延演出は仮想時計タイマーへ寄せ、
+// ダメージ表示はコメント意図どおり命中の瞬間(即settle)で解決する
+check('フォーク: ダメージ表示は命中の瞬間に解決し、余韻は続ける', /ダメージ表示は命中の瞬間に出す/.test(eff) && /forkDelay\(T_IMPACT \+ 90/.test(eff) && !/setTimeout\(settle/.test(eff));
 check('フォーク: 専用の音(ため・投てき・命中)を鳴らす', ['forkCharge', 'forkThrow', 'forkHit'].every(n => new RegExp(`sfx\\('${n}'\\)`).test(eff)));
-check('フォーク: 戦闘が途中で終わっても片付く(戦闘が無ければ finish)', /if \(!window\.battleState\) \{ finish\(\); return; \}/.test(eff));
+check('フォーク: 戦闘が途中で終わっても片付く(同じ戦闘でなければ finish)', /battleAtFork && \(window as any\)\.battleState !== battleAtFork\)\) \{ finish\(\); return; \}/.test(eff));
 check('フォーク: ひらがな一文字のガイドと、ゆるい形判定がある', /FINISHER_DRAW_PROMPTS/.test(ui) && /guidePoints/.test(ui) && /shapeMatched/.test(ui));
 
 /* ---- ロックオン ---- */

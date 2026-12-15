@@ -34,8 +34,8 @@ const stage12 = read('js/maze-stage12.ts');
 
 // 島・図鑑・村
 check('登場/退場の歩行ポーズは終わりで減衰して跳ねない',
-  entrance.includes('applyEntranceWalkPose(mesh: any, elapsed: number, amp = 1)')
-  && entrance.includes('(1 - t) * state.duration / 0.2'));
+  entrance.includes('applyEntranceWalkPose(mesh: any, travelledDistance: number, amp = 1)')
+  && entrance.includes('walkAmp(t)')); // ループ10: 移動距離駆動+両端減衰
 check('図鑑の箱冷蔵庫はリサイズ再構築で歩行位相を保つ',
   dex.includes('boxFridgeStartAt') && dex.includes('preservedFridgeStartAt') || dex.includes('boxFridgeStartAt ='));
 check('図鑑アクション割り込みは180msブレンドで跳ねない',

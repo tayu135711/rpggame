@@ -10104,7 +10104,9 @@ function animateNumberCountUp(
     const step = (now: number) => {
       const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
         && (window as any).isPortraitOrientationBlocked();
-      if (blocked) startTime += Math.max(0, now - lastNow);
+      // loop38: タブ非表示中はrAFが止まり、復帰時に間隔ぶん一気に
+      // 確定値へ跳んでいた。大きな間隔(250ms超)は保留として除く。
+      if (blocked || now - lastNow > 250) startTime += Math.max(0, now - lastNow);
       lastNow = now;
       const t = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out

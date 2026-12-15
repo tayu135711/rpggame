@@ -438,6 +438,10 @@ interface CoopEvent {
   // 頭上アイコンをラウンド終了まで遅らせない。任意項目で旧ホスト互換
   // (欠けた場合は従来どおり演出とログだけ)。
   status?: 'atkDown' | 'defDown' | 'spdDown' | 'bind' | 'confuse' | 'poison' | 'burn';
+  // loop32: 効果が実際には付かなかったdebuff(ためていないボスへの束縛)の
+  // 目印。再生側は輪・反応・状態反映を出さず結果ログだけ出す。任意項目で
+  // 旧クライアントは無視しても壊れない(判定・数値には使わない)。
+  whiff?: boolean;
   statusTurns?: number;
   statusMult?: number;
   statusLabel?: string;
@@ -874,8 +878,15 @@ function coopApplyBossDebuffs(state: CoopBattleState, skill: any, events: CoopEv
   }
   if (skill.bindTarget) {
     // ボスの次の大技を遅らせる(協力の足止め表現。bindTurns ぶん遅れる)
-    if (state.chargeTurns >= 0) state.chargeTurns += (skill.bindTurns || 1);
-    events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', status: 'bind', statusTurns: skill.bindTurns || 1, text: `${state.bossName} の動きが鈍った` });
+    // loop32: ためていない(chargeTurns<0)ときは何も遅れないのに
+    // 「動きが鈍った」+輪・反応の成功表示が出ていた。空振りとして伝える
+    // (遅らせる条件・ターン数は従来どおり)。
+    if (state.chargeTurns >= 0) {
+      state.chargeTurns += (skill.bindTurns || 1);
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', status: 'bind', statusTurns: skill.bindTurns || 1, text: `${state.bossName} の動きが鈍った` });
+    } else {
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', status: 'bind', whiff: true, text: `${state.bossName} には きかなかった！` });
+    }
   }
 }
 
@@ -4349,6 +4360,10 @@ function coopHideBattleChrome(): void {
   const overlayEl = document.getElementById('battle-overlay');
   if (overlayEl) overlayEl.classList.remove('coop-battle-active');
   if (coopStampBubbleTimer !== null) { window.clearTimeout(coopStampBubbleTimer); coopStampBubbleTimer = null; }
+  // loop32: 表示中に戦闘が終わるとタイマーだけ消え、吹き出しがblockのまま
+  // 残って次の協力戦闘の開始直後に古いスタンプが出続けていた
+  const stampBubble = document.getElementById('coop-stamp-bubble');
+  if (stampBubble) stampBubble.style.display = 'none';
 }
 
 function coopMemberStatusText(owner: string): string {
@@ -4846,13 +4861,14 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     // 常にボス位置に出ていた。targetRef の対象へ演出を出す。
     const debuffTarget = coopEnemyForRef(ev.targetRef) || s.bossEnemy;
     const bossMesh = (debuffTarget && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(debuffTarget) : null;
-    if (bossMesh && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(bossMesh, ev.element || 'dark', 'debuff');
-    if (bossMesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(bossMesh, 'debuff');
+    // loop32: 空振り(whiff)では成功の輪・反応を出さない
+    if (!ev.whiff && bossMesh && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(bossMesh, ev.element || 'dark', 'debuff');
+    if (!ev.whiff && bossMesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(bossMesh, 'debuff');
     // 2026/12/16 修正(モーション点検loop14): 状態種別がイベントにあれば
     // 表示用敵へ即反映し、チップ/バッジ/頭上アイコンをその場で更新する
     // (従来はラウンド終了の coopSyncFromAuthority まで遅れていた)。
     // status が無い旧ホストのイベントでは従来どおり演出とログだけ。
-    if (debuffTarget && ev.status) {
+    if (debuffTarget && ev.status && !ev.whiff) {
       const turns = typeof ev.statusTurns === 'number' ? ev.statusTurns : 0;
       if (ev.status === 'atkDown') { debuffTarget.atkDebuffMult = ev.statusMult ?? debuffTarget.atkDebuffMult; debuffTarget.atkDebuffTurns = turns; }
       else if (ev.status === 'defDown') { debuffTarget.defBuffMult = ev.statusMult ?? debuffTarget.defBuffMult; debuffTarget.defBuffTurns = turns; }

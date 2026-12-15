@@ -3646,6 +3646,13 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
 --------------------------------------------------------- */
 const titleLoadStatusEl = document.getElementById('title-load-status');
 let titleLoadStatusTimer: number | null = null;
+// loop32島: 「準備ができました！」の消去予約。縦持ち・タブ非表示で
+// 1500msを消費したり、閉じて開き直した新しい表示を古い予約が
+// 早く消したりしないよう、保留タイマー＋取消可能にする(1500ms不変)
+let titleLoadStatusHideCancel: (() => void) | null = null;
+function cancelTitleLoadStatusHide(): void {
+  if (titleLoadStatusHideCancel) { titleLoadStatusHideCancel(); titleLoadStatusHideCancel = null; }
+}
 function updateTitleLoadStatus() {
   if (!titleLoadStatusEl) return;
   const w = window as any;
@@ -3654,7 +3661,21 @@ function updateTitleLoadStatus() {
   if (fullyLoaded || (progress && progress.percent >= 100)) {
     titleLoadStatusEl.textContent = '準備ができました！';
     if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
-    window.setTimeout(() => titleLoadStatusEl.classList.add('title-load-done'), 1500);
+    if (!titleLoadStatusHideCancel) {
+      const hide = () => {
+        titleLoadStatusHideCancel = null;
+        titleLoadStatusEl.classList.add('title-load-done');
+      };
+      const scheduleHeld = (window as any).scheduleHeldTimeout as
+        ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+      if (typeof scheduleHeld === 'function') {
+        const handle = scheduleHeld(hide, 1500);
+        titleLoadStatusHideCancel = () => handle.cancel();
+      } else {
+        const id = window.setTimeout(hide, 1500);
+        titleLoadStatusHideCancel = () => window.clearTimeout(id);
+      }
+    }
     return;
   }
   if (progress) {
@@ -3724,6 +3745,7 @@ function closeTitleScreen() {
   try { if ((window as any).OnlineHub) (window as any).OnlineHub.processPendingGrants(); } catch (err) { /* noop */ }
   // 2026/12/06 追加(タイトル作り込み): 読み込みステータスのポーリングを止める
   if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
+  cancelTitleLoadStatusHide(); // loop32島: 開き直し後の表示を古い消去予約で消さない
   if (titleScreenEl) titleScreenEl.style.display = 'none';
   // 2026/08/11 修正: タイトル画面の半透明背景から島メニュー/dpad等が
   // 透けて見えていたバグ対応。ゲーム開始まではbodyにこのクラスを付けて
@@ -3745,6 +3767,7 @@ function reopenTitleScreen(): void {
   // 読み込み表示: closeTitleScreen で止めたポーリングを再開し、
   // 読み込み済みなら「準備ができました！」を出してから消える通常の流れに戻す
   if (titleLoadStatusEl) {
+    cancelTitleLoadStatusHide(); // loop32島: 前回表示の消去予約を持ち越さない
     titleLoadStatusEl.classList.remove('title-load-done');
     updateTitleLoadStatus();
     if (titleLoadStatusTimer === null) {

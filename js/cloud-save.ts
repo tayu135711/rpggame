@@ -123,8 +123,41 @@ function cloudLoadState(): CloudState {
   }
 }
 
+// 2026/12/14 追加(セーブ候補3): 自動保存の記録を書けなかったことを知らせたか
+// (セッションに1回だけ。記録が無いと再起動時に端末登録を失い、別の登録が
+// 作られてしまうため、無言にはしない)。
+let cloudStateSaveWarned = false;
+
 function cloudSaveState(state: CloudState): void {
-  try { localStorage.setItem(CLOUD_STATE_KEY, JSON.stringify(state)); } catch (err) { /* noop */ }
+  const text = JSON.stringify(state);
+  try {
+    localStorage.setItem(CLOUD_STATE_KEY, text);
+    return;
+  } catch (err) { /* 容量不足の可能性。控えを消して空きを作り、もう一度だけ試す */ }
+  // 本体セーブが正常なときだけ控え(_backup)を消す(控えが唯一の写しのときは消さない)
+  try {
+    const main = localStorage.getItem(SAVE_KEY);
+    let mainValid = false;
+    if (main) {
+      try { mainValid = typeof isValidSaveData === 'function' && isValidSaveData(JSON.parse(main)); } catch (err) { mainValid = false; }
+    }
+    const backup = mainValid ? localStorage.getItem(`${SAVE_KEY}_backup`) : null;
+    if (mainValid) localStorage.removeItem(`${SAVE_KEY}_backup`);
+    try {
+      localStorage.setItem(CLOUD_STATE_KEY, text);
+    } catch (err) {
+      // 記録も書けなかったら控えを戻しておく(書ける範囲で)
+      if (backup) {
+        try { localStorage.setItem(`${SAVE_KEY}_backup`, backup); } catch (restoreErr) { /* noop */ }
+      }
+      throw err;
+    }
+    return;
+  } catch (err) { /* それでも書けない場合は下で知らせる */ }
+  if (!cloudStateSaveWarned && typeof showToast === 'function') {
+    cloudStateSaveWarned = true;
+    showToast('セーブの自動保存の記録を 保存できませんでした……（容量がいっぱいかも。設定のバックアップからファイルに書き出しておくと安心だよ）');
+  }
 }
 
 let cloudState: CloudState = cloudLoadState();
@@ -581,7 +614,9 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (err) { /* noop */ }
     }
     localStorage.setItem(SAVE_KEY, saveData);
-    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み全体を失敗扱いに
+    // しない(本体は置き換え済みのため、状態の記録まで進める必要がある)
+    try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
     cloudState.lastRevision = Number(result.body.revision) || 0;
     cloudState.lastSyncAt = Date.now();
     cloudState.dirty = false;
@@ -753,7 +788,8 @@ async function cloudVerifyServerAdopt(): Promise<void> {
         try { localStorage.setItem(`${SAVE_KEY}_backup`, localSave); } catch (err) { /* noop */ }
       }
       localStorage.setItem(SAVE_KEY, serverSave);
-      localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+      // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み直しを止めない
+      try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
       cloudState.lastRevision = serverRevision;
       cloudState.lastSyncAt = Date.now();
       cloudState.dirty = false;
@@ -1689,6 +1725,9 @@ async function cloudRefreshRevisionAfterConfirm(): Promise<void> {
       return;
     }
     if (result.status !== 200) {
+      // 2026/12/14 追加(セーブ候補5): 起動時チェック未完了として、
+      // オンライン復帰時・定期処理でやり直す
+      cloudStartupCheckPending = true;
       cloudSetStatus('offline');
       return;
     }
@@ -1720,8 +1759,19 @@ async function cloudRefreshRevisionAfterConfirm(): Promise<void> {
   }
 }
 
-let cloudBootstrapInFlight = false;
-async function cloudBootstrap(showNotice = false): Promise<boolean> {
+// 2026/12/14 追加(セーブ候補6): 登録(bootstrap)と引き継ぎ(redeem)の二重実行防止。
+// 連打で二重に走ると、先の登録が孤児になり、pending の上書きで取り違える。
+// 実行中は同じ処理の完了を共有し、新しい通信は出さない。
+let cloudBootstrapInFlight: Promise<boolean> | null = null;
+let cloudRedeemInFlight: Promise<boolean> | null = null;
+
+function cloudBootstrap(showNotice = false): Promise<boolean> {
+  if (cloudBootstrapInFlight) return cloudBootstrapInFlight;
+  cloudBootstrapInFlight = cloudBootstrapOnce(showNotice).finally(() => { cloudBootstrapInFlight = null; });
+  return cloudBootstrapInFlight;
+}
+
+async function cloudBootstrapOnce(showNotice = false): Promise<boolean> {
   if (cloudCommStopped) {
     cloudSetStatus('stopped');
     if (showNotice && typeof showToast === 'function') {
@@ -1729,8 +1779,6 @@ async function cloudBootstrap(showNotice = false): Promise<boolean> {
     }
     return false;
   }
-  if (cloudBootstrapInFlight) return false;
-  cloudBootstrapInFlight = true;
   // 2026/12/15 追加(セーブ夜間点検): 始める意思表示を残し、失敗しても次回起動時・
   // オンライン復帰時・定期処理で再試行する(無言で終わらせない)。
   cloudState.bootstrapWanted = true;
@@ -1768,8 +1816,6 @@ async function cloudBootstrap(showNotice = false): Promise<boolean> {
       showToast('通信に 失敗しました。自動保存は あとで自動で再開します');
     }
     return false;
-  } finally {
-    cloudBootstrapInFlight = false;
   }
 }
 
@@ -1831,7 +1877,13 @@ function cloudNormalizeTransferCode(code: string): string {
   return `${compact.slice(0, 4)}-${compact.slice(4, 8)}-${compact.slice(8, 12)}-${compact.slice(12, 16)}`;
 }
 
-async function cloudRedeem(code: string): Promise<boolean> {
+function cloudRedeem(code: string): Promise<boolean> {
+  if (cloudRedeemInFlight) return cloudRedeemInFlight;
+  cloudRedeemInFlight = cloudRedeemOnce(code).finally(() => { cloudRedeemInFlight = null; });
+  return cloudRedeemInFlight;
+}
+
+async function cloudRedeemOnce(code: string): Promise<boolean> {
   // 2026/12/14 追加(リリース前点検): 全角英数字・全角ハイフンを半角へ直し、
   // 形式が明らかに違う入力は通信せずに案内する(試行回数を消費しない)。
   const normalizedInput = cloudNormalizeTransferCode(code);
@@ -1984,14 +2036,32 @@ function cloudMaybePromptCodeAfterProgress(saveData: string): void {
 }
 
 /** 起動時の初期化。タイトル表示後に呼ぶ。 */
-async function cloudInit(): Promise<void> {
-  if (cloudStarted) return;
+// 2026/12/14 追加(セーブ候補5): 起動時にオフラインで起動時チェックが
+// 走らなかった場合、そのセッションでは復帰後も同期PUTだけが走り、
+// 保存された続きが進んでいると競合ダイアログになっていた。チェック未完了を
+// 覚えておき、オンライン復帰時と定期処理で起動時チェックからやり直す。
+let cloudStartupCheckPending = false;
+let cloudInitInFlight: Promise<void> | null = null;
+
+function cloudInit(): Promise<void> {
+  if (cloudInitInFlight) return cloudInitInFlight;
+  if (cloudStarted && !cloudStartupCheckPending) return Promise.resolve();
+  cloudInitInFlight = cloudInitOnce().finally(() => { cloudInitInFlight = null; });
+  return cloudInitInFlight;
+}
+
+async function cloudInitOnce(): Promise<void> {
+  const firstStart = !cloudStarted;
   cloudStarted = true;
+  cloudStartupCheckPending = false;
+  if (firstStart) {
   cloudInstallErrorReporting();
   cloudEnsureTitleStatus();
   cloudRenderSettings();
   window.addEventListener('online', () => {
     cloudRetryAt = 0;
+    // 起動時チェックが未完了なら、同期PUTより先にそちらをやり直す
+    if (cloudStartupCheckPending) { void cloudInit(); return; }
     cloudResumePending();
     if (cloudState.bootstrapWanted && !cloudState.deviceId && !cloudState.pending && !cloudState.transferred) {
       void cloudBootstrap();
@@ -2003,6 +2073,7 @@ async function cloudInit(): Promise<void> {
     else void cloudSyncNow();
   });
   window.setInterval(() => {
+    if (cloudStartupCheckPending) { void cloudInit(); return; }
     cloudResumePending();
     if (cloudState.bootstrapWanted && !cloudState.deviceId && !cloudState.pending && !cloudState.transferred) {
       void cloudBootstrap();
@@ -2014,6 +2085,7 @@ async function cloudInit(): Promise<void> {
   }, 30000);
   // プレゼンス（管理画面のオンライン人数用）。60秒ごとの小さな合図だけ送る。
   window.setInterval(() => { void cloudHeartbeat(); }, 60000);
+  }
 
   try {
     const version = await cloudApi('GET', '/api/v1/version');
@@ -2046,6 +2118,8 @@ async function cloudInit(): Promise<void> {
       }
     }
   } catch (err) {
+    // 起動時チェックは未完了。オンライン復帰時・定期処理でやり直す
+    cloudStartupCheckPending = true;
     cloudSetStatus('offline');
     return;
   }
@@ -2139,6 +2213,9 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
       return;
     }
     if (result.status !== 200) {
+      // 2026/12/14 追加(セーブ候補5): 起動時チェック未完了として、
+      // オンライン復帰時・定期処理でやり直す
+      cloudStartupCheckPending = true;
       cloudSetStatus('offline');
       return;
     }
@@ -2221,6 +2298,8 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
       cloudSetStatus('synced');
     }
   } catch (err) {
+    // 2026/12/14 追加(セーブ候補5): 起動時チェック未完了としてやり直す
+    cloudStartupCheckPending = true;
     cloudSetStatus('offline');
   }
 }
@@ -2578,6 +2657,12 @@ function cloudWireSettingsButtons(): void {
     // 2026/12/15 修正(セーブ夜間点検): 通信停止中に押しても無反応だったため理由を出す
     if (cloudCommStopped) {
       showToast('自動保存は止まっています。ページを再読み込みして、最新版で試してください');
+      return;
+    }
+    // 2026/12/14 修正(セーブ候補8): 引き継ぎ済み端末では同期が止まっており、
+    // 押しても無言だった。理由と、この端末では保存されないことを伝える
+    if (cloudState.transferred) {
+      showToast('この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では自動保存されません');
       return;
     }
     if (!cloudState.deviceId) { void cloudBootstrap(true); return; }

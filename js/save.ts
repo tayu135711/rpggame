@@ -1,5 +1,4 @@
-/* =========================================================
-   save.js — セーブ / ロード (localStorage)
+/* ==================================================   save.js — セーブ / ロード (localStorage)
    依存: config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types)(ENEMY_TYPES), maze-*.js(STAGES DOMは island.js で構築済み),
         party.js(TRAINER/party/box/fieldPartyModels), island.js(coins/diamonds/playerEquipInventory)
    読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js → save.js → battle-*.js → main.js
@@ -1012,6 +1011,53 @@ window.tryRestoreSaveBackup = tryRestoreSaveBackup;
 // オートセーブは頻繁に走るため、毎回トーストを出すと連打になる。成功したらリセットする。
 let saveQuotaWarned = false;
 
+/**
+ * 2026/12/14 追加(セーブ最終点検・複数タブ対策): 2つのセーブ文字列が
+ * 「保存時刻と時間経過だけの差」かどうか。別タブが同じ内容を保存し直した
+ * だけ(離脱時オートセーブ等)でこのタブの保存まで止めないための判定で、
+ * cloud-save.ts の cloudSavesSubstantivelyEqual と同じ考え方。
+ * そろえるもの: savedAt/updatedAt/lastStaminaTick/stamina(時間で回復する)、
+ * 魚の傷み(fishStock.ageMs)、仲間の鮮度(freshnessElapsedMs)。
+ * 読めないもの同士は「同じ」とはみなさない(安全側で上書きを止める)。
+ */
+function saveDataSubstantivelyEqual(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const canonical = (raw: string): string | null => {
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      const d: Record<string, any> = { ...parsed };
+      delete d.savedAt;
+      delete d.updatedAt;
+      delete d.lastStaminaTick;
+      delete d.stamina;
+      if (Array.isArray(d.fishStock)) {
+        d.fishStock = d.fishStock.map((f: any) => (f && typeof f === 'object' ? { ...f, ageMs: 0 } : f));
+      }
+      for (const key of ['party', 'box', 'pendingRecruits']) {
+        if (Array.isArray(d[key])) {
+          d[key] = d[key].map((f: any) => (f && typeof f === 'object' ? { ...f, freshnessElapsedMs: 0 } : f));
+        }
+      }
+      const stable = (v: any): any => {
+        if (Array.isArray(v)) return v.map(stable);
+        if (v && typeof v === 'object') {
+          const out: Record<string, any> = {};
+          for (const k of Object.keys(v).sort()) out[k] = stable(v[k]);
+          return out;
+        }
+        return v;
+      };
+      return JSON.stringify(stable(d));
+    } catch (err) {
+      return null;
+    }
+  };
+  const ca = canonical(a);
+  const cb = canonical(b);
+  return ca !== null && cb !== null && ca === cb;
+}
+
 function saveGame(showMsg: boolean = true): boolean {
   // 2026/12/14 追加(リリース前点検): ガードで止まる場合、手動セーブ(showMsg)では
   // 無言にせず理由を出す。オートセーブ(showMsg=false)は従来どおり静かに止まる。
@@ -1024,6 +1070,9 @@ function saveGame(showMsg: boolean = true): boolean {
   // サーバーのセーブに置き換わっており、ここで書くと古い状態が復活して
   // サーバーへ同期され、上書き事故になる(cloud-save.ts がフラグを立てる)。
   if ((window as any).__kuutabiSuppressSaveForAdoptReload) return blocked('セーブを取り込み中だよ。少し待ってから試してね');
+  // 2026/12/14 追加(セーブ最終点検): 「はじめから」の見た目選択が終わるまでは
+  // 保存しない(deleteSave が立てる)。選択中に閉じたらセーブ無しのままになる。
+  if ((window as any).__kuutabiSuppressSaveUntilNewGameStarts) return blocked('見た目を決めてから保存するよ');
   // 2026/12/03 追加(バグ修正の弾・S1): 読み込みに失敗したセーブは、セーブで上書きしない。
   // (壊れた内容をバックアップにまで広げてしまうため。解除は読み込み成功・削除のとき)
   if (saveLoadFailed) return blocked('セーブを読み込めていないため、いまは保存できないよ。ページを再読み込みしてね');
@@ -1036,6 +1085,36 @@ function saveGame(showMsg: boolean = true): boolean {
     try { existingSave = !!localStorage.getItem(SAVE_KEY); } catch (err) { existingSave = false; }
     if (existingSave) return blocked('まだセーブを読み込んでいないよ。「つづきから」で始めてね');
   }
+  // 2026/12/14 追加(セーブ最終点検・複数タブ対策): このタブが最後に読み込んだ/
+  // 書いたセーブ(__kuutabiLastKnownSaveData。起動時・loadGame成功・saveGame成功・
+  // deleteSave で更新する)と、いま localStorage にあるセーブが実質的に違う場合は、
+  // 別タブ(または取り込み・プレゼント付与)がセーブを更新/削除した後なので、
+  // このタブの古いメモリで上書きしない。古いタブを閉じるだけで新しい進行が
+  // 消える事故と、「はじめから」で消したセーブの復活をここで止める。
+  // 保存時刻・時間経過だけの差(別タブが同じ内容を保存し直しただけ)は止めず、
+  // 基準をいまの内容へ寄せて通常どおり保存する。
+  // 基準が未設定(undefined)のときは判定材料が無いため従来どおり保存する
+  // (関数抜き出し評価のテスト等。実機ではファイル末尾で必ず初期化される)。
+  const lastKnownSaveData = (window as any).__kuutabiLastKnownSaveData;
+  if (lastKnownSaveData !== undefined) {
+    let currentSaveData: string | null = null;
+    let currentReadable = true;
+    try { currentSaveData = localStorage.getItem(SAVE_KEY); } catch (err) { currentReadable = false; }
+    if (currentReadable && currentSaveData !== lastKnownSaveData) {
+      const onlyTimeDiff = typeof saveDataSubstantivelyEqual === 'function'
+        && saveDataSubstantivelyEqual(currentSaveData, lastKnownSaveData);
+      if (!onlyTimeDiff) {
+        const reason = '別のタブでセーブが更新されたため、このタブでは保存を止めたよ。ページを再読み込みしてね';
+        // オートセーブでも1回だけ知らせる(無言で止まると進行が消えたように見えるため)
+        if (!showMsg && !(window as any).__kuutabiMultiTabSaveWarned && typeof showToast === 'function') {
+          (window as any).__kuutabiMultiTabSaveWarned = true;
+          showToast(reason);
+        }
+        return blocked(reason);
+      }
+      (window as any).__kuutabiLastKnownSaveData = currentSaveData;
+    }
+  }
   // 2026/12/03 追加(第1周B): ムキムキマン挑戦中はセーブしない。挑戦中はパーティを
   // いったん空にしているため、離脱時オートセーブ(beforeunload)が走ると空のパーティが
   // 保存され、退避していた仲間が消えてしまう。挑戦が終われば endMukimukiChallengeParty()
@@ -1044,13 +1123,37 @@ function saveGame(showMsg: boolean = true): boolean {
   try {
     const nextData = JSON.stringify(buildSaveData());
     const previous = localStorage.getItem(SAVE_KEY);
-    if (previous) localStorage.setItem(`${SAVE_KEY}_backup`, previous);
-    localStorage.setItem(SAVE_KEY, nextData);
-    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    // 2026/12/14 修正(セーブ候補3): 控え(_backup)と保存時刻は本体より優先しない。
+    // 容量不足で控えの書き込みが失敗しても本体保存まで止めず、本体自体が
+    // 容量不足のときは控えを消して空きを作り、本体だけ再試行する
+    // (前の本体は書き込み失敗でも残るため、控えを消しても進行は失われない)。
+    if (previous) {
+      try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (err) { /* 控えは書けなくても本体を優先する */ }
+    }
+    try {
+      localStorage.setItem(SAVE_KEY, nextData);
+    } catch (err) {
+      const isQuotaErr = !!err && ((err as any).name === 'QuotaExceededError' || (err as any).code === 22);
+      if (!isQuotaErr) throw err;
+      try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (removeErr) { /* noop */ }
+      try {
+        localStorage.setItem(SAVE_KEY, nextData);
+      } catch (retryErr) {
+        // 再試行も失敗したら控えを戻しておく(書ける範囲で)
+        if (previous) {
+          try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (restoreErr) { /* noop */ }
+        }
+        throw retryErr;
+      }
+    }
+    try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* 保存時刻は書けなくても本体保存は成功 */ }
     // 2026/12/10 追加: このセッションで書いたセーブはメモリと一致するため、
     // 以後の書き込みを許可する(未読み込みガードは「読み込んでいない既存
     // セーブの上書き」だけを止める)
     (window as any).__kuutabiSaveStateLoaded = true;
+    // 2026/12/14 追加(複数タブ対策): 自分が書いた内容を基準にし、続けて保存できるようにする
+    (window as any).__kuutabiLastKnownSaveData = nextData;
+    (window as any).__kuutabiMultiTabSaveWarned = false;
     saveQuotaWarned = false;
     updateSaveMeta();
     // 2026/12/08 追加(フェーズ3): クラウドセーブへ同期を依頼する(失敗してもローカル保存は成功扱い)
@@ -2072,6 +2175,22 @@ function loadGame(showMsg: boolean = true): boolean {
   saveLoadFailedFutureVersion = false;
   // 2026/12/10 追加: メモリがセーブの内容になったので、以後のセーブ書き込みを許可する
   (window as any).__kuutabiSaveStateLoaded = true;
+  // 2026/12/14 追加(複数タブ対策): 読み込んだ内容を基準にする(補償の saveGame より先に。
+  // 後だと複数タブ判定で自分の読み込んだセーブと食い違って保存が止まるため)
+  // 2026/12/15 修正: 読み込みの途中(島の見た目同期など)で自分の saveGame が
+  // 走って新しい内容を書いていた場合は、その基準を古い raw へ戻さない。
+  // 戻すと複数タブ判定が自分の保存を「別タブの更新」とみなして以後の
+  // 保存をすべて止めてしまう。基準と現在の保存内容が一致するときだけ保つ。
+  {
+    const lk = (window as any).__kuutabiLastKnownSaveData;
+    let current: string | null = null;
+    try { current = localStorage.getItem(SAVE_KEY); } catch (err) { current = null; }
+    if (!(typeof lk === 'string' && lk !== raw && current === lk)) {
+      (window as any).__kuutabiLastKnownSaveData = raw;
+    }
+  }
+  (window as any).__kuutabiMultiTabSaveWarned = false;
+  (window as any).__kuutabiSuppressSaveUntilNewGameStarts = false;
 
   // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬(claimed済みの
   // スタンプ・マイルストーンの薬)を一度だけまとめて付与する。フラグを立ててすぐ保存し、
@@ -2123,15 +2242,133 @@ function deleteSave(): void {
   preservedUnknownMonsters = [];
   // 2026/12/10 追加: 新しい冒険のメモリ状態が正になるため、以後のセーブ書き込みを許可する
   (window as any).__kuutabiSaveStateLoaded = true;
+  // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わるまでは保存しない。
+  // 以前は選択中にタブを閉じると離脱時オートセーブが走り、前回の進行が
+  // 新しい冒険のセーブとして復活していた。選択完了時(main.ts の
+  // startNewGameConfirmed のコールバック)で解除する。解除前に閉じれば
+  // セーブが無い状態のまま次回「はじめから」になる(従来の仕様どおり)。
+  (window as any).__kuutabiSuppressSaveUntilNewGameStarts = true;
   festivalFruitsConverted = false;
   festivalFruitConversionCoins = 0;
   lookoutRemovalRefundCoins = 0;
+  potionCompensationGranted = true;
+  // 2026/12/14 修正(セーブ最終点検): 同じページで「タイトルに戻る」→「はじめから」
+  // した場合に、前回の進行がメモリに残って新しい冒険へ持ち越されていた。
+  // 以前はコイン・ダイヤ・図鑑達成・船だけを戻していたため、パーティ/ボックス/
+  // 主人公レベル/ステージ解放/宝箱/装備などがそのまま最初のオートセーブで
+  // 保存・同期されていた。buildSaveData が書き出す進行をすべて初期値へ戻す。
+  // 配列・Set・オブジェクトは実体を差し替えず中身を空にする(window 側の参照と
+  // ずらさないため)。ただし次は意図的に残す: claimedPresentIds /
+  // claimedArenaRewardMilestones / ログインボーナス / 日替わりクイズ回数。
+  // これらは進行ではなく取得記録で、消すと「はじめから」の繰り返しで
+  // プレゼントやダイヤを再取得できてしまうため。
   // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。
-  // 定義側(island-scene.ts の var 初期値)も0だが、同じページで続きを読み込んだ後に
-  // はじめからを選ぶ経路でも前回の所持が残らないよう、ここで明示的に0へ戻す。
-  // 既存セーブの所持量には影響しない(ロード時はセーブの値で上書きされる)。
   coins = 0;
   diamonds = 0;
+  if (typeof stageProofs !== 'undefined') stageProofs = 0;
+  // 主人公(loadGame でトレーナーが無いセーブの初期値とそろえる)
+  if (typeof TRAINER !== 'undefined') {
+    Object.assign(TRAINER, {
+      name: 'あなた', appearance: 'short', gender: 'boy', skin: 'd', form: 'human', formColor: 0, color: 0x2f6fd0,
+      hp: 50, maxHp: 50, atk: 9, isTrainer: true, element: 'light',
+      skillProfile: { role: 'attack', name: 'ゆうきの一撃', dmgMult: 1.3, mpCost: 8, effectElement: 'light', motion: 'slash', desc: 'てき1体に 光のこうげき' },
+      level: 1, exp: 0, rarity: 1,
+      equips: { 頭: null, 服: null, 足: null },
+      mp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+      maxMp: (typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30,
+      _iconUrl: null, _portraitUrl: null,
+    });
+    if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
+  }
+  // 仲間・装備
+  if (typeof party !== 'undefined') party.length = 0;
+  if (typeof box !== 'undefined') box.length = 0;
+  if (typeof fieldPartyModels !== 'undefined') {
+    fieldPartyModels.forEach((m: any) => {
+      if (typeof scene !== 'undefined') scene.remove(m);
+    });
+    fieldPartyModels.length = 0;
+  }
+  if (typeof playerEquipInventory !== 'undefined') playerEquipInventory.length = 0;
+  if (typeof signatureEquipInventory !== 'undefined') signatureEquipInventory.length = 0;
+  if (typeof signatureEquipObtained !== 'undefined') signatureEquipObtained.clear();
+  // ステージ・宝箱・スイッチ等の進行
+  if (typeof STAGES !== 'undefined') STAGES.forEach((s: any) => { s.unlocked = (s.no === 1); });
+  if (typeof exStageState !== 'undefined') {
+    exStageState.forEach((s: any) => { s.unlocked = false; s.cleared = false; });
+  }
+  if (typeof openedChestIds !== 'undefined') openedChestIds.clear();
+  if (typeof pressedSwitchIds !== 'undefined') pressedSwitchIds.clear();
+  if (typeof brokenCrackedWalls !== 'undefined') brokenCrackedWalls.clear();
+  if (typeof stage12SolvedRooms !== 'undefined') stage12SolvedRooms.clear();
+  if (typeof storyItems !== 'undefined') storyItems.clear();
+  if (typeof clearedCorridors !== 'undefined') clearedCorridors.clear();
+  if (typeof storyFlags !== 'undefined') {
+    // 実体は保ったまま空にし、移行済み印だけ残す(main.ts 側でも同じ値を入れ直す)
+    Object.keys(storyFlags).forEach((k) => { delete storyFlags[k]; });
+    storyFlags.bossBalance20261211 = true;
+    window.storyFlags = storyFlags;
+  }
+  // スタミナ・食中毒・魚・栄養・釣り
+  if (typeof stamina !== 'undefined') stamina = (typeof MAX_STAMINA !== 'undefined') ? MAX_STAMINA : stamina;
+  if (typeof lastStaminaTick !== 'undefined') lastStaminaTick = Date.now();
+  if (typeof updateStaminaUI === 'function') updateStaminaUI();
+  if (typeof pendingFoodPoisons !== 'undefined') pendingFoodPoisons.length = 0;
+  if (typeof fishCount !== 'undefined') fishCount = 0;
+  if (typeof fishFoodCount !== 'undefined') fishFoodCount = 0;
+  window.fishCount = 0;
+  window.fishFoodCount = 0;
+  if (typeof fishInventory !== 'undefined') {
+    Object.keys(fishInventory).forEach((k) => { delete fishInventory[k]; });
+  }
+  if (typeof fishStock !== 'undefined') fishStock.length = 0;
+  if (typeof syncFishCounts === 'function') syncFishCounts();
+  if (typeof updateFishUI === 'function') updateFishUI();
+  if (typeof nutrientBuffer !== 'undefined') nutrientBuffer.length = 0;
+  if (typeof updateAllOutNutrientUI === 'function') updateAllOutNutrientUI();
+  if (typeof restoreEatenBonus === 'function') restoreEatenBonus({});
+  else if (typeof eatenBonus !== 'undefined') {
+    eatenBonus.atk = 0; eatenBonus.hp = 0; eatenBonus.spd = 0; eatenBonus.mp = 0;
+  }
+  if (typeof takeoAffinity !== 'undefined') takeoAffinity = 0;
+  if (typeof takeoRecruited !== 'undefined') takeoRecruited = false;
+  if (typeof fishingRodTier !== 'undefined') fishingRodTier = 0;
+  if (typeof baitCount !== 'undefined') baitCount = 0;
+  window.fishingRodTier = 0;
+  window.baitCount = 0;
+  // 図鑑・捕獲記録
+  if (typeof discoveredMonsters !== 'undefined') discoveredMonsters.clear();
+  if (typeof caughtMonsters !== 'undefined') caughtMonsters.clear();
+  if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters.clear();
+  if (typeof discoveredWeaknesses !== 'undefined') discoveredWeaknesses.clear();
+  if (typeof eatenMonsters !== 'undefined') eatenMonsters.clear();
+  if (typeof caughtCounts !== 'undefined') {
+    Object.keys(caughtCounts).forEach((k) => { delete caughtCounts[k]; });
+  }
+  if (typeof loreMaxLevels !== 'undefined') {
+    Object.keys(loreMaxLevels).forEach((k) => { delete loreMaxLevels[k]; });
+  }
+  if (typeof loreBossDefeatCounts !== 'undefined') {
+    Object.keys(loreBossDefeatCounts).forEach((k) => { delete loreBossDefeatCounts[k]; });
+  }
+  // 消費アイテム・店の既読(loadGame の初期値とそろえる)
+  if (typeof consumables !== 'undefined') {
+    Object.assign(consumables, { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0, premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 });
+    window.consumables = consumables;
+  }
+  if (typeof seenShopAssortmentTier !== 'undefined') seenShopAssortmentTier = 0;
+  // 家具・島
+  if (typeof decorationInventory !== 'undefined') {
+    Object.keys(decorationInventory).forEach((k) => { decorationInventory[k] = 0; });
+  }
+  if (typeof placedDecorations !== 'undefined') {
+    Object.keys(placedDecorations).forEach((k) => { delete placedDecorations[k]; });
+  }
+  if (typeof freeDecorations !== 'undefined') freeDecorations.length = 0;
+  if (typeof placedDecorationRotations !== 'undefined') {
+    Object.keys(placedDecorationRotations).forEach((k) => { delete placedDecorationRotations[k]; });
+  }
+  if (typeof islandExpansionLevel !== 'undefined') islandExpansionLevel = 0;
   // 2026/12/08 追加(全図鑑達成報酬): 同じページではじめからを選んでも図鑑の達成状態を持ち越さない
   if (typeof dexClaimedMilestones !== 'undefined') dexClaimedMilestones = new Set();
   if (typeof dexHpBonus !== 'undefined') dexHpBonus = 0;
@@ -2142,13 +2379,29 @@ function deleteSave(): void {
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
   // 2026/12/09 追加(家具の効果): 新規開始で家具ボーナスの反映済み合計も持ち越さない
   if (typeof (window as any).resetDecorationBonusApplied === 'function') (window as any).resetDecorationBonusApplied();
+  if (typeof window.rebuildIslandDecorationsFromState === 'function') window.rebuildIslandDecorationsFromState();
+  if (typeof window.syncIslandBoundaryVisuals === 'function' && typeof getCurrentIslandRadius === 'function') {
+    window.syncIslandBoundaryVisuals(getCurrentIslandRadius());
+  }
+  if (typeof window.refreshBoatGrowth === 'function') window.refreshBoatGrowth();
   // 2026/12/14 追加(リリース前点検): 保留中の捕獲個体も新しい冒険へ持ち越さない
   if (typeof (window as any).discardPendingRecruits === 'function') (window as any).discardPendingRecruits(true);
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  if (typeof renderPartyRoster === 'function') renderPartyRoster();
+  if (typeof renderBoxRoster === 'function') renderBoxRoster();
+  // サブ状態も初期へ戻す(loadGame で項目が無いセーブと同じ初期化)
+  if (typeof window.restoreCookingSaveState === 'function') window.restoreCookingSaveState({});
+  if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState({});
+  if (typeof window.restoreFieldSaveState === 'function') window.restoreFieldSaveState({});
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {
     (window as any).restoreSailingSaveState({});
   }
+  if (typeof (window as any).restoreBossRushSaveState === 'function') (window as any).restoreBossRushSaveState({});
+  if (typeof (window as any).restoreInfiniteSaveState === 'function') (window as any).restoreInfiniteSaveState({});
+  if (typeof (window as any).restoreFieldBattleSaveState === 'function') (window as any).restoreFieldBattleSaveState({});
+  if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState({});
   // 2026/12/14 追加(夜間点検): 島の可動家具の位置も新しい冒険へ持ち越さない
   if (typeof window.restoreIslandMovableDecorationSaveState === 'function') {
     window.restoreIslandMovableDecorationSaveState({});
@@ -2158,6 +2411,11 @@ function deleteSave(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_savedAt`); } catch (err) { /* noop */ }
+  // 2026/12/14 追加(複数タブ対策): このタブが意図的に消したので基準は「セーブ無し」。
+  // 別タブがこの後に保存したら、このタブの保存は複数タブ判定で止まる。
+  (window as any).__kuutabiLastKnownSaveData = null;
+  (window as any).__kuutabiMultiTabSaveWarned = false;
+  if (typeof updateSaveMeta === 'function') updateSaveMeta();
   // 2026/12/08 追加: クラウド側に旧セーブの控えが残ると、起動時の自動取り込みで
   // 新しい冒険に旧記録が復活しかねないため、削除をクラウドセーブへ伝える
   try {
@@ -2214,6 +2472,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
+    const priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`);
     // 2026/12/14 修正(リリース前点検): 現在の本体が壊れている場合は
     // バックアップ欄へ退避しない(良い控えを壊れた本体で上書きし、
     // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
@@ -2221,9 +2480,14 @@ function restoreSaveContent(content: string, successMessage: string): void {
     if (current) {
       try { currentValid = isValidSaveData(JSON.parse(current)); } catch (err) { currentValid = false; }
     }
-    if (current && currentValid) localStorage.setItem(`${SAVE_KEY}_backup`, current);
+    // 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
+    // 読み込み自体まで止めない。本体の書き込み失敗は従来どおり失敗として扱う
+    // (置き換え前の本体が残るため、ここでは控えを消してまで通さない)。
+    if (current && currentValid) {
+      try { localStorage.setItem(`${SAVE_KEY}_backup`, current); } catch (err) { /* 控えは書けなくても読み込みを優先する */ }
+    }
     localStorage.setItem(SAVE_KEY, content);
-    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
     if (loadGame(true)) {
       // 2026/12/14 追加(ファイル保存・読み込みの最終点検): 読み込んだ内容を
       // そのまま同期へ渡すと、旧版ファイル(v4等)では移行前の内容が送られ、
@@ -2231,11 +2495,22 @@ function restoreSaveContent(content: string, successMessage: string): void {
       // ください」と誤案内になっていた。移行済みの状態で保存し直してから、
       // 保存後の内容を同期へ渡す。控え(_backup)は置き換え前のセーブに戻し、
       // 読み込み直後の安全網として残す。
-      saveGame(false);
+      const resaved = saveGame(false);
       if (current && currentValid) {
         try { localStorage.setItem(`${SAVE_KEY}_backup`, current); } catch (err) { /* noop */ }
+      } else if (priorBackup) {
+        // 2026/12/15 修正: 本体が壊れていた場合、保存し直しで良い控えまで
+        // 読み込んだ内容に置き換わっていた。置き換え前の控えを残す。
+        try { localStorage.setItem(`${SAVE_KEY}_backup`, priorBackup); } catch (err) { /* noop */ }
       }
-      const replaced = localStorage.getItem(SAVE_KEY) || content;
+      // 2026/12/14 修正(セーブ候補7): 保存し直しに失敗した場合、保存済みの
+      // 内容は移行前の旧版のままで、それを同期へ渡すと版数ダウンとして弾かれ
+      // 「ゲームを更新してください」と誤案内になる。失敗時はメモリ上の
+      // 移行済み内容を組み立て直して渡す(次回の保存で本体にも書かれる)。
+      let replaced = localStorage.getItem(SAVE_KEY) || content;
+      if (!resaved) {
+        try { replaced = JSON.stringify(buildSaveData()); } catch (err) { /* 組み立てられなければ保存済み内容のまま */ }
+      }
       // 2026/12/10 追加(セーブ上書き経路の横展開点検): 意図的な置き換えで
       // メモリも置き換え済みになったため、取り込みガードの前提(古い状態の
       // 保持)が消える。クラウド側へ伝えてガードを解き、通常の同期(競合時は
@@ -2267,7 +2542,10 @@ function restoreSaveContent(content: string, successMessage: string): void {
           localStorage.setItem(SAVE_KEY, current);
           loadGame(true);
         } catch (err) { /* noop */ }
-      } else if (!current) {
+      } else {
+        // 2026/12/14 修正(セーブ候補7): 置き換え前の本体が壊れていた場合も、
+        // 適用に失敗した内容を本体に残さない。壊れた本体は戻さず空にし、
+        // 控え(_backup)からの案内に回せる状態にする(控え自体は触らない)。
         try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
       }
       showToast('セーブを 戻せませんでした……（読み込みで止まったよ。ページを再読み込みしてから試してね）');
@@ -2455,3 +2733,41 @@ inputImportSave?.addEventListener('change', () => {
 window.addEventListener('beforeunload', () => {
   saveGame(false);
 });
+
+/* ---------------------------------------------------------
+   複数タブ対策の基準初期化と通知 (2026/12/14 追加)
+   起動時点のセーブを「このタブが知っているセーブ」の基準にする。
+   以後、別タブがセーブを更新/削除したら saveGame の判定で上書きを止める。
+   storage イベントは「遊んでいる最中のタブ」へ早めに知らせるためだけに使い、
+   止める判定自体は saveGame 側(イベントを取りこぼしても効く)。
+   タイトルで未読み込みのタブには知らせない(「つづきから」で新しい方を読むため)。
+--------------------------------------------------------- */
+if ((window as any).__kuutabiLastKnownSaveData === undefined) {
+  try { (window as any).__kuutabiLastKnownSaveData = localStorage.getItem(SAVE_KEY); }
+  catch (err) { (window as any).__kuutabiLastKnownSaveData = null; }
+}
+window.addEventListener('storage', (event: StorageEvent) => {
+  if (!event || event.key !== SAVE_KEY) return;
+  if ((window as any).__kuutabiSaveStateLoaded !== true) return;
+  if ((window as any).__kuutabiSuppressSaveUntilNewGameStarts) return;
+  const lastKnown = (window as any).__kuutabiLastKnownSaveData;
+  if (lastKnown === undefined || event.newValue === lastKnown) return;
+  if (typeof saveDataSubstantivelyEqual === 'function'
+    && saveDataSubstantivelyEqual(event.newValue, lastKnown)) return;
+  if (!(window as any).__kuutabiMultiTabSaveWarned && typeof showToast === 'function') {
+    (window as any).__kuutabiMultiTabSaveWarned = true;
+    showToast('別のタブでセーブが更新されたため、このタブでは保存を止めたよ。ページを再読み込みしてね');
+  }
+});
+// 2026/12/14 追加(セーブ候補4): スマホではタブ破棄時に beforeunload が
+// 来ないことがあるため、pagehide と「画面が隠れたとき」でも同じ保存を走らせる。
+// 保存の可否判定は saveGame 側の既存ガード(未読み込み・取り込み中など)に
+// 一本化してあるので、ここでは呼ぶだけにする(複数タブ対策も saveGame 側で効く)。
+window.addEventListener('pagehide', () => {
+  saveGame(false);
+});
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveGame(false);
+  });
+}

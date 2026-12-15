@@ -207,8 +207,10 @@ console.log('\n== (b) 栄養の実習と弱点ヒット ==');
 
   // 栄養はセーブされ、消す処理が無いこと(村→島→出発→初戦まで残る根拠)
   check('胃袋(栄養)はセーブ対象になっている', /nutrientBuffer: \(typeof nutrientBuffer !== 'undefined'\)/.test(saveSrc));
-  check('胃袋を空にする処理は存在しない', !/nutrientBuffer = \[\]|nutrientBuffer\.length = 0/.test(
-    [stomach, saveSrc, battleUi, read('js/island-stage.ts')].join('\n')));
+  // 「はじめから」(deleteSave)での初期化だけは例外として除く
+  const saveSrcWithoutDelete = saveSrc.replace(/function deleteSave\(\)[\s\S]*?\n\}/, '');
+  check('胃袋を空にする処理は存在しない(はじめからの初期化を除く)', !/nutrientBuffer = \[\]|nutrientBuffer\.length = 0/.test(
+    [stomach, saveSrcWithoutDelete, battleUi, read('js/island-stage.ts')].join('\n')));
 }
 {
   // 配線の静的確認: 誘導実習は基本実習のステップを増やさず、特殊必殺技へ誘導する

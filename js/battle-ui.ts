@@ -1245,7 +1245,9 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
     badges.push({ label: 'こうげきりょく↓', description: 'こうげきりょくダウン', turns: e.atkDebuffTurns, kind: 'debuff', dir: 'down', icon: '🔻' });
   }
   if ((e.atkBuffTurns || 0) > 0) {
-    badges.push({ label: 'こうげきりょく↑', description: 'こうげきりょくアップ', turns: e.atkBuffTurns, kind: 'buff', dir: 'up', icon: '🔺' });
+    // loop22: 菌王の腐敗で奪った攻撃力アップ(999ターン)等の永続級は、
+    // 防御側(99ターン)と同じく残りターンを出さない(「あと999」になっていた)。
+    badges.push({ label: 'こうげきりょく↑', description: 'こうげきりょくアップ', turns: e.atkBuffTurns > 90 ? null : e.atkBuffTurns, kind: 'buff', dir: 'up', icon: '🔺' });
   }
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ

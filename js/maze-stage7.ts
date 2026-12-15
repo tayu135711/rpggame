@@ -819,7 +819,7 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
       } else if (outcome === 'chest') {
         const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
         flags[`stage7-f1-coal-${index}-chest`] = true;
-        spawnChest(x, z, false, `stage7-f1-coal-chest-${index}`);
+        spawnChest(x, z, false, `stage7-f1-coal-chest-${index}`, false, true); // 途中出現はせり上がり(ループ22)
         if (typeof window.showToast === 'function') window.showToast('炭の下から 宝箱が 出てきた！');
       } else {
         spawnStage7SmokePuffs(x, z);
@@ -832,7 +832,12 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
           const ez = z + Math.sin(ang) * 2.8;
           if (typeof collidesWithWalls === 'function' && collidesWithWalls(ex, ez, 0.65)) continue;
           if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(ex, ez)) continue;
-          spawnEnemy(ex, ez, [24, 25, 26, 27, 28]);
+          const coalEnemy = spawnEnemy(ex, ez, [24, 25, 26, 27, 28]);
+          // 2026/12/16 修正(モーション点検ループ22): 煙の中の敵が等倍で
+          // 二値出現していた。追加出現と同じせり上がりにする(判定は不変)。
+          if (coalEnemy && typeof (window as any).beginEnemySpawnRise === 'function') {
+            (window as any).beginEnemySpawnRise(coalEnemy);
+          }
           break;
         }
       }
@@ -1125,7 +1130,15 @@ function updateStage7Gimmicks(dt: number): void {
       const targetY = state === 'erupt' ? 0.95 + Math.sin(envMs * 0.02 + pillar.offset) * 0.07
         : state === 'warn' ? 0.3 + Math.sin(envMs * 0.03) * 0.06
         : 0.04;
-      if (flame) flame.scale.y += (targetY - flame.scale.y) * Math.min(1, dt * 10);
+      // 2026/12/16 修正(モーション点検ループ21): min(1, dt*10) は低FPSで
+      // 吸着し収束がフレームレート依存だった。60fps時の係数に一致する
+      // 指数係数(fieldFrameRateLerpK)へ。周期・目標高さ・押し出しは不変。
+      if (flame) {
+        const flameK = typeof (window as any).fieldFrameRateLerpK === 'function'
+          ? (window as any).fieldFrameRateLerpK(dt)
+          : 1 - Math.exp(-10.9396 * Math.max(0, dt || 0));
+        flame.scale.y += (targetY - flame.scale.y) * flameK;
+      }
       const dist = Math.hypot(player.position.x - pillar.x, player.position.z - pillar.z);
       if (!pillar.hintShown && dist < 5) {
         pillar.hintShown = true;

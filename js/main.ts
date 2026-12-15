@@ -1699,6 +1699,11 @@ function animate() {
     if (typeof (window as any).sailNotePortraitFrozenMs === 'function') {
       (window as any).sailNotePortraitFrozenMs(Math.max(0, dt) * 1000);
     }
+    // 2026/12/16 修正(モーション点検ループ21): 寄生虫の登場(実時間・会話同期)も
+    // 縦持ち分を繰り延べ、横に戻した瞬間に跳ばないようにする。
+    if (typeof (window as any).parasiteNotePortraitFrozenMs === 'function') {
+      (window as any).parasiteNotePortraitFrozenMs(Math.max(0, dt) * 1000);
+    }
     clearStuckInputKeys();
     settleInteractKeyLatch();
     return;

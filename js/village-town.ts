@@ -1318,9 +1318,12 @@ function vtHintEl(): HTMLElement {
   if (!el) {
     el = document.createElement('div');
     el.id = 'village-town-hint';
+    // 2026/12/16 修正(モーション点検ループ23): 近づく/離れるたびに
+    // display切替で二値出現・消失していた。不透明度の遷移で出し入れし、
+    // 隠れている間はタップも受けない(判定・文言は従来どおり)。
     el.style.cssText = 'position:fixed;left:50%;bottom:24%;transform:translateX(-50%);padding:10px 20px;border-radius:999px;'
       + 'background:rgba(30,20,40,.9);color:#fff;font-size:15px;font-weight:700;border:2px solid #ffd447;z-index:40;'
-      + 'display:none;cursor:pointer;touch-action:manipulation;user-select:none;';
+      + 'display:block;opacity:0;pointer-events:none;transition:opacity .18s ease;cursor:pointer;touch-action:manipulation;user-select:none;';
     const use = (e: Event) => { e.preventDefault(); vtUseNearest(); };
     el.addEventListener('click', use);
     el.addEventListener('touchstart', use, { passive: false });
@@ -1330,7 +1333,7 @@ function vtHintEl(): HTMLElement {
 }
 function vtHideHint(): void {
   const el = document.getElementById('village-town-hint');
-  if (el) el.style.display = 'none';
+  if (el) { el.style.opacity = '0'; el.style.pointerEvents = 'none'; }
 }
 function vtNearest(): VillageTarget | null {
   const p = window.player;
@@ -1377,7 +1380,8 @@ function updateVillageTown(): void {
   if (!t) { vtHideHint(); return; }
   const el = vtHintEl();
   el.textContent = `${vtKeyLabel()}：${t.label}`;
-  el.style.display = 'block';
+  el.style.opacity = '1';
+  el.style.pointerEvents = 'auto';
   if (pressed && now >= vtSuppressUntil) t.onUse();
 }
 

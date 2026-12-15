@@ -163,8 +163,9 @@ check('3 再構築は保持仮想秒を初回描画前に復元する',
   const pull = (tip, traj, env) => tip + (traj - tip) * smooth(env);
   check('4 ウキ位置は env0=竿先・env0.5=中間・env1=従来軌跡',
     near(pull(2, 6, 0), 2) && near(pull(2, 6, 0.5), 4) && near(pull(2, 6, 1), 6));
+  // loop22で失敗リールのウキ縮小包絡(bobberScaleFactor)が大きさに掛かるようになったため追随
   check('4 ウキ大きさ・出発位置・糸濃さが包絡追随、投げ600ms不変',
-    fishing.includes('fishingBobber.scale.setScalar(Math.max(0.001, rodEnvE));')
+    fishing.includes('fishingBobber.scale.setScalar(Math.max(0.001, rodEnvE * bobberScaleFactor));')
     && fishing.includes('bx = tx + (bx - tx) * rodEnvE;')
     && fishing.includes('fishingLine.material.opacity = (fishingRodTier >= 3 ? 1 : 0.9) * Math.max(0.001, rodEnvE);')
     && fishing.includes('const FISH_CAST_MS = 600;')

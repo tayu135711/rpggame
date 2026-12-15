@@ -3001,8 +3001,16 @@ function showDamagePopup(
   } else {
     el.textContent = heal ? '+' + dmg : String(dmg);
   }
+  // loop23: 数字の表示時間も倍速設定に合わせる(カットインと同じ考え方)。
+  // 従来はCSSアニメーション(1.1秒/とどめ2.3秒)と削除(1.2秒/2.4秒)が
+  // 実時間固定で、2倍速では次の行動の数字と重なって残っていた。
+  // 会心の震え(0.25秒×2)も同じ倍率で縮める。1倍速では従来どおり。
+  const popupTimeScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
+  const popupAnimMs = (killingBlow ? 2300 : 1100) / popupTimeScale;
+  el.style.animationDuration = crit ? `${popupAnimMs}ms, ${250 / popupTimeScale}ms` : `${popupAnimMs}ms`;
   damagePopupContainer.appendChild(el);
-  setTimeout(() => el.remove(), killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS);
+  setTimeout(() => el.remove(), (killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS) / popupTimeScale);
 
   // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。

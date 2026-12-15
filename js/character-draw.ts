@@ -1893,7 +1893,7 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     const id = setTimeout(fn, waitMs);
     return { cancel: () => clearTimeout(id) };
   };
-  scheduleDrawHeldTimeout(() => {
+  const iconTimer = scheduleDrawHeldTimeout(() => {
     iconEl.classList.add('show');
     if (typeof SFX !== 'undefined' && SFX.captureSuccess) SFX.captureSuccess();
   }, 250);
@@ -1904,16 +1904,21 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     .reduce((sum, el) => sum + (el && el.textContent ? el.textContent.length : 0), 0);
   const revealDurationMs = Math.max(3600, Math.min(7000, 3600 + revealTextLength * 18));
   let revealFinished = false;
+  let finishTimer: { cancel: () => void } | null = null;
   const finishReveal = () => {
     if (revealFinished) return;
     revealFinished = true;
+    // 早期タップで閉じた後にアイコン表示タイマーが残り、閉じた画面の裏で
+    // 捕獲成功音だけが鳴っていた。終了時に両タイマーを取り消す(250ms・表示時間は不変)
+    iconTimer.cancel();
+    if (finishTimer) finishTimer.cancel();
     revealEl.removeEventListener('click', finishReveal);
     revealEl.classList.remove('show');
     if (formEl) formEl.style.display = ''; // 次にこのイベントを開いた時のために戻す
     onDone();
   };
   revealEl.addEventListener('click', finishReveal);
-  scheduleDrawHeldTimeout(finishReveal, revealDurationMs);
+  finishTimer = scheduleDrawHeldTimeout(finishReveal, revealDurationMs);
 }
 
 // AI説明の属性(英語)をゲームの属性へ対応づける。合わないものは null(ルール判定を使う)

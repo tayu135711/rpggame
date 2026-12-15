@@ -634,6 +634,35 @@ const CINE_RELEASE_FOV_MS = 480;
 const CINE_RETURN_SLOW_MS = 800;
 let cineFovBack: { from: number; to: number; t0: number; dur: number } | null = null;
 let cineReturnUntil = 0;
+// FOVパンチで加算済みの量。カット/余韻が画角を絶対値で上書きしたときに
+// 二重に引かないよう、ここで持って上書き側から消せるようにする。
+let camFovPunchApplied = 0;
+
+/**
+ * 2026/12/15 修正(夜間バグ探し第3周): リサイズで基準FOVが変わっても
+ * (アスペクトが1を跨いで縦画面補正が入る/外れる)、カット中は
+ * cine.baseFov が開始時の古い基準のまま残り、カット終了時に古い画角へ
+ * 戻っていた(battle-scene.ts のコメントどおりになっていなかった)。
+ * リサイズ側から新しい基準を伝え、戻り先を差し替える。
+ * 余韻(cineFovBack)中も戻り先を差し替える。パンチ適用中なら、
+ * パンチ分を保ったまま土台だけ新しい基準へ移す。
+ */
+function cineNoteBaseFov(nextBaseFov: number, prevBaseFov: number): void {
+  if (!(nextBaseFov > 0)) return;
+  if (cine.active) cine.baseFov = nextBaseFov;
+  if (cineFovBack) {
+    cineFovBack.to = nextBaseFov;
+    return;
+  }
+  if (!cine.active && camFovPunchApplied !== 0) {
+    const cam = window.battleCamera;
+    if (cam && Math.abs(cam.fov - (prevBaseFov + camFovPunchApplied)) < 0.01) {
+      cam.fov = nextBaseFov + camFovPunchApplied;
+      cam.updateProjectionMatrix();
+    }
+  }
+}
+window.cineNoteBaseFov = cineNoteBaseFov;
 const cineRay = new THREE.Ray();
 const cineHit = new THREE.Vector3();
 const cineDir = new THREE.Vector3();
@@ -848,6 +877,19 @@ function cineEnforceMinLookDistance(pos: any, look: any, minDist: number): void 
   pos.z = look.z + dz * k;
 }
 
+/**
+ * 箱の中心がカメラの前方にあるか。
+ * 2026/12/15 修正(夜間バグ探し第3周): 全体攻撃の着弾で横ずらしを縮めると
+ * カメラが術者のすぐ前(拡張した回避箱の中)に入り、背後の術者に押し出されて
+ * 端が再び切れていた。背後のモデルは画を塞がないので、押し出し対象にしない。
+ */
+function cineBoxBlocksView(pos: any, look: any, box: any): boolean {
+  const cx = (box.min.x + box.max.x) / 2 - pos.x;
+  const cy = (box.min.y + box.max.y) / 2 - pos.y;
+  const cz = (box.min.z + box.max.z) / 2 - pos.z;
+  return cx * (look.x - pos.x) + cy * (look.y - pos.y) + cz * (look.z - pos.z) > 0;
+}
+
 /** カメラ→注目点の線が、何個のモデルを横切るか(カメラがモデルの中にあるときは重く数える) */
 function cineCountBlockers(pos: any, look: any, boxes: any[]): number {
   cineDir.subVectors(look, pos);
@@ -918,6 +960,8 @@ function cineUpdateRelease(now: number, dtMs: number = 1000 / 60): void {
     const k = p * p * (3 - 2 * p);
     cam.fov = cineFovBack.from + (cineFovBack.to - cineFovBack.from) * k;
     cam.updateProjectionMatrix();
+    // 絶対値で上書きしたので、前フレームのパンチ分はもう含まれていない
+    camFovPunchApplied = 0;
     if (p >= 1) cineFovBack = null;
   }
   if (Math.abs(cineTiltNow) > 0.0005) {
@@ -940,6 +984,134 @@ function cineBounds(objects: any[]): any {
   objects.forEach((o: any) => { if (o) box.expandByObject(o); });
   hiddenShields.forEach((shield: any) => { shield.visible = true; });
   return box;
+}
+
+/**
+ * 2026/12/15 追加(夜間バグ探し第3周): カットの収まりを、映したいモデルの
+ * 箱の頂点を実際に透視投影して確かめる仕組み。
+ * 以前は種類ごとの近似式(幅/高さ/距離)だけで画角を決めていたため、
+ *  ・全体攻撃の着弾: 距離が味方列手前で潰れ、横ずらしで視線が斜めになる分と
+ *    手前端までの距離を過大評価し、敵4体の端が切れた(協力の前列では
+ *    反対側の端がカメラ平面の後ろに入った)
+ *  ・横カット: 横方向の広がりと対象の大きさ(巨大ボス)を見ておらず切れた
+ *  ・列カット: 縦の収まりを計算しておらず、協力の後列や遮蔽回避後の
+ *    足元が画面外だった
+ * 初期構図はそのままに、収まらないときだけ
+ * 「画角を広げる → 着弾は横ずらしを縮める → カメラを引く」の順で直す。
+ * 通常対象で収まっている画は一切変えない。
+ */
+function cineFitPoints(models: any[]): { x: number; y: number; z: number }[] {
+  const points: { x: number; y: number; z: number }[] = [];
+  (models || []).filter(Boolean).forEach((m: any) => {
+    const b = cineBounds([m]);
+    if (b.isEmpty()) return;
+    const xs = [b.min.x - 0.05, b.max.x + 0.05];
+    const ys = [b.min.y - 0.02, b.max.y + 0.04];
+    const zs = [b.min.z - 0.05, b.max.z + 0.05];
+    xs.forEach((x) => ys.forEach((y) => zs.forEach((z) => points.push({ x, y, z }))));
+  });
+  return points;
+}
+
+/** 全頂点が |NDC| <= limit に収まる最小の縦FOV(度)。カメラ平面の後ろがあれば Infinity */
+function cineRequiredFov(pos: any, look: any, tilt: number, points: any[], aspect: number, limit: number): number {
+  const a = aspect > 0 ? aspect : 16 / 9;
+  let fx = look.x - pos.x, fy = look.y - pos.y, fz = look.z - pos.z;
+  const fl = Math.hypot(fx, fy, fz);
+  if (!(fl > 0.01) || !points.length) return 0;
+  fx /= fl; fy /= fl; fz /= fl;
+  // right = normalize(cross(forward, up))、up は傾きぶん回したもの
+  const ux0 = Math.sin(tilt), uy0 = Math.cos(tilt);
+  let rx = fy * 0 - fz * uy0, ry = fz * ux0 - fx * 0, rz = fx * uy0 - fy * ux0;
+  const rl = Math.hypot(rx, ry, rz);
+  if (!(rl > 0.0001)) return Infinity;
+  rx /= rl; ry /= rl; rz /= rl;
+  // trueUp = cross(right, forward)
+  const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+  let needTan = 0;
+  for (const p of points) {
+    const vx = p.x - pos.x, vy = p.y - pos.y, vz = p.z - pos.z;
+    const zf = vx * fx + vy * fy + vz * fz;
+    if (zf <= 0.2) return Infinity;
+    const dotR = Math.abs(vx * rx + vy * ry + vz * rz);
+    const dotU = Math.abs(vx * ux + vy * uy + vz * uz);
+    needTan = Math.max(needTan, dotR / (zf * a * limit), dotU / (zf * limit));
+  }
+  return (2 * Math.atan(needTan)) * 180 / Math.PI;
+}
+
+interface CineFraming {
+  fromPos: any; toPos: any; fromLook: any; toLook: any;
+  fromFov: number; toFov: number;
+}
+
+/**
+ * 始点・終点の両方で頂点が収まるよう、画角・横ずらし・距離を調整する。
+ * 戻り値 relaxed は、着弾で「味方の列より前」の制約を外して引いたかどうか。
+ */
+function cineEnsureFraming(
+  kind: string,
+  framing: CineFraming,
+  tilt: number,
+  points: any[],
+  aspect: number,
+  limit: number,
+  maxFov: number,
+  canCenterX: boolean,
+  canRelaxImpact: boolean,
+  impactHomeZ: number = Infinity
+): { framing: CineFraming; relaxed: boolean } {
+  let relaxed = false;
+  let adjusted = false; // 横ずらし縮小・引きを行ったか(画角を必要値へ寄せる判断に使う)
+  if (!points.length) return { framing, relaxed };
+  const required = () => Math.max(
+    cineRequiredFov(framing.fromPos, framing.fromLook, tilt, points, aspect, limit),
+    cineRequiredFov(framing.toPos, framing.toLook, tilt, points, aspect, limit)
+  );
+  let req = required();
+  if (req > maxFov && canCenterX) {
+    // 横ずらしが大きいと反対側の端が遠くへ逃げる。画角の上限で収まらない
+    // ときだけ、ずらしを1/4に縮めて正面寄りにする(斜めの画は少し残す)
+    framing.fromPos.x = framing.fromLook.x + (framing.fromPos.x - framing.fromLook.x) * 0.25;
+    framing.toPos.x = framing.toLook.x + (framing.toPos.x - framing.toLook.x) * 0.25;
+    adjusted = true;
+    req = required();
+  }
+  if (req > maxFov) {
+    // 引く。着弾で味方列手前に潰れている場合は、巨大対象と同じく制約を
+    // 外して列の後ろ上から見る(そのままでは端がカメラ平面の後ろに入る)。
+    // 始点・終点は別々に引く(着弾の寄りが強い終点だけ引けば済む場合に、
+    // 始点まで後ろへ下げて画を変えないため)。
+    if (kind === 'impact' && canRelaxImpact) relaxed = true;
+    adjusted = true;
+    const pullUntilFits = (pos: any, look: any) => {
+      for (let i = 0; i < 80; i++) {
+        if (cineRequiredFov(pos, look, tilt, points, aspect, limit) <= maxFov) break;
+        pos.x = look.x + (pos.x - look.x) * 1.05;
+        pos.y = look.y + (pos.y - look.y) * 1.05;
+        pos.z = look.z + (pos.z - look.z) * 1.05;
+        if (kind === 'row') pos.z = Math.max(-3.85, pos.z); // 中景の帯へは入らない
+        if (kind === 'side') pos.z = Math.max(-3.9, pos.z);
+        pos.y = Math.max(0.35, pos.y);
+        // 味方の列より後ろへ出たときだけ、頭越しに見える高さへ上げる
+        if (kind === 'impact' && relaxed && pos.z > impactHomeZ) pos.y = Math.max(pos.y, look.y + 0.85);
+      }
+    };
+    pullUntilFits(framing.fromPos, framing.fromLook);
+    pullUntilFits(framing.toPos, framing.toLook);
+  }
+  const reqFrom = cineRequiredFov(framing.fromPos, framing.fromLook, tilt, points, aspect, limit);
+  const reqTo = cineRequiredFov(framing.toPos, framing.toLook, tilt, points, aspect, limit);
+  if (adjusted) {
+    // 位置を直した場合は、元の(切れていた)画角に引きずられず必要値に寄せる
+    framing.fromFov = Math.min(maxFov, Math.max(34, reqFrom));
+    framing.toFov = Math.min(maxFov, Math.max(34, reqTo));
+  } else {
+    // 画角は、元の値と「収まるのに必要な値」の大きい方(元の画は狭めない)
+    framing.fromFov = Math.min(maxFov, Math.max(framing.fromFov, reqFrom));
+    framing.toFov = Math.min(maxFov, Math.max(framing.toFov, reqTo));
+  }
+  return { framing, relaxed };
 }
 
 function calculateCinematicSideCameraDistance(
@@ -1065,7 +1237,7 @@ function cineComputePose(now: number): void {
     const boxes: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(blendMargin));
     (s.avoidModels || []).forEach((m: any) => {
       const mb = cineAvoidBoxFor(m, modelMargin);
-      if (mb) boxes.push(mb);
+      if (mb && cineBoxBlocksView(cinePos, cineLook, mb)) boxes.push(mb);
     });
     if (boxes.length) cinePushCameraOutOfBoxes(cinePos, boxes);
   }
@@ -1084,7 +1256,7 @@ function cineComputePose(now: number): void {
     const boxes2: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(0.02));
     (s.avoidModels || []).forEach((m: any) => {
       const mb = cineAvoidBoxFor(m, 0.30);
-      if (mb) boxes2.push(mb);
+      if (mb && cineBoxBlocksView(cinePos, cineLook, mb)) boxes2.push(mb);
     });
     if (boxes2.length) cinePushCameraOutOfBoxes(cinePos, boxes2);
     if (cinePos.y < 0.25) cinePos.y = 0.25;
@@ -1145,6 +1317,11 @@ function cineCut(kind: string, opts: any = {}): void {
   let fromFov = cam.fov, toFov = cam.fov, dur = opts.dur || 600, lines = false, impact = false;
   let minLookDist = 0;
   let impactMaxZ: number | undefined;
+  // 収まり確認の対象(2026/12/15 第3周)。顔アップは寄りが演出そのものなので対象外
+  let fitModels: any[] = [];
+  let fitLimit = 0.96;
+  let fitMaxFov = 72; // 横カット: これ以上は画角でなく距離で稼ぐ(歪みを抑える)
+  let impactHomeZ = Infinity;
 
   if (kind === 'face' && opts.caster) {
     if (facing === -1) cineFaceForward(opts.caster);
@@ -1236,6 +1413,7 @@ function cineCut(kind: string, opts: any = {}): void {
     const sideHFov = (2 * Math.atan(((reach / 2 + 0.8) / sideDistEff) / sideAspect)) * 180 / Math.PI;
     fromFov = Math.min(84, Math.max(48, sideVFov, sideHFov));
     toFov = Math.max(40, fromFov - 6);
+    fitModels = [opts.caster, opts.target].filter(Boolean);
     dur = opts.dur || 520; lines = true;
   } else if (kind === 'impact' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
@@ -1262,6 +1440,7 @@ function cineCut(kind: string, opts: any = {}): void {
     let limitZ: number | undefined;
     if (opts.caster && !hugeTarget) {
       const homeZ = (opts.caster.userData && typeof opts.caster.userData.baseZ === 'number') ? opts.caster.userData.baseZ : opts.caster.position.z;
+      impactHomeZ = homeZ;
       limitZ = homeZ - 0.55;
       dist = Math.max(0.9, Math.min(dist, limitZ - box.max.z));
     }
@@ -1302,6 +1481,9 @@ function cineCut(kind: string, opts: any = {}): void {
     };
     fromFov = fovFor(fromPos.distanceTo(fromLook), profile.impactSide * w);
     toFov = Math.max(34, fovFor(toPos.distanceTo(fromLook), profile.impactSide * w * 0.45) - 2);
+    fitModels = [...(opts.targets || [])];
+    fitLimit = 0.92; // 着弾直後の画角キック(絞り)でも端が切れない余裕
+    fitMaxFov = 92;
     dur = opts.dur || 700; lines = !opts.basic; impact = true; // basic=通常こうげき: 集中線は出さない
   } else if (kind === 'row' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);
@@ -1334,6 +1516,8 @@ function cineCut(kind: string, opts: any = {}): void {
     const effZDist = Math.max(1.2, Math.min(zDist, cz - fromZ));
     const fitFov = Math.min(76, Math.max(36, (2 * Math.atan(((w / 2 + 0.35) / effZDist) * 1.12 / aspect)) * 180 / Math.PI));
     fromFov = fitFov + 4; toFov = fitFov;
+    fitModels = [...(opts.targets || [])];
+    fitMaxFov = 76; // 列カット: 従来の画角上限に合わせ、それ以上は引く
     dur = opts.dur || 900; lines = !opts.soft && !opts.basic; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
   } else {
     return;
@@ -1368,6 +1552,30 @@ function cineCut(kind: string, opts: any = {}): void {
     if (fromPos.z > impactMaxZ) fromPos.z = impactMaxZ;
     if (toPos.z > impactMaxZ) toPos.z = impactMaxZ;
   }
+  // 2026/12/15 修正(夜間バグ探し第3周): 遮蔽回避で置き直したあとの位置で、
+  // 映したい全員の箱が画面に収まるか投影で確かめ、切れる場合だけ直す
+  // (列カットは遮蔽回避後に足元が切れていたため、回避のあとに見る)。
+  const shotTilt = kind === 'face' ? profile.tilt : (kind === 'side' ? -profile.tilt * 1.4 : 0);
+  if (fitModels.length) {
+    const fitted = cineEnsureFraming(
+      kind,
+      { fromPos, toPos, fromLook, toLook, fromFov, toFov },
+      shotTilt,
+      cineFitPoints(fitModels),
+      cam.aspect > 0 ? cam.aspect : 16 / 9,
+      fitLimit,
+      fitMaxFov,
+      kind === 'impact',
+      impactMaxZ !== undefined,
+      impactHomeZ
+    );
+    fromPos = fitted.framing.fromPos; toPos = fitted.framing.toPos;
+    fromFov = fitted.framing.fromFov; toFov = fitted.framing.toFov;
+    if (fitted.relaxed) impactMaxZ = undefined;
+    // 収まる位置まで引いた/寄せたあとに、最小距離の押し戻しで構図を
+    // 動かさないよう、始点・終点の実距離で頭打ちにする
+    minLookDist = Math.min(minLookDist, fromPos.distanceTo(fromLook), toPos.distanceTo(toLook));
+  }
 
   if (!cine.active) cine.baseFov = cineFovBack ? cineFovBack.to : cam.fov;
   cineFovBack = null;
@@ -1382,7 +1590,7 @@ function cineCut(kind: string, opts: any = {}): void {
     toLook,
     fromFov,
     toFov,
-    tilt: kind === 'face' ? profile.tilt : (kind === 'side' ? -profile.tilt * 1.4 : 0),
+    tilt: shotTilt,
     kind,
     power: Number(opts.power ?? 1),
     blendMs: CINE_BLEND_MS[kind] ?? 0,
@@ -1464,6 +1672,7 @@ function cineEnd(immediate: boolean = false): void {
     const needFov = cine.baseFov > 0 && Math.abs(cam.fov - cine.baseFov) > 0.01;
     if (immediate) {
       if (needFov) { cam.fov = cine.baseFov; cam.updateProjectionMatrix(); }
+      camFovPunchApplied = 0;
       cineFovBack = null;
       cineTiltNow = 0;
       cineReturnUntil = 0;
@@ -1489,7 +1698,6 @@ let camShakeMag   = 0;
 const CAM_SHAKE_DURATION = 220;
 let camFovPunchUntil = 0;
 let camFovPunchMag   = 0;
-let camFovPunchApplied = 0;
 const CAM_FOV_PUNCH_DURATION = 190;
 
 /** 着弾の瞬間に画角(FOV)を一瞬だけ広げて元に戻す「FOVパンチ」演出 */

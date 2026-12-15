@@ -470,11 +470,13 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
 
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
-  // 2026/12/15 修正(夜間バグ探し第2周): アリーナ勝利確定直後(結果表示待ち)に
-  // リタイアすると敗北処理と二重に走った。確定後はリタイアを受け付けない。
-  if (typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const kind = battleRetireKind();
   if (!kind) return;
+  // 2026/12/15 修正(夜間バグ探し第2周): アリーナ勝利確定直後(結果表示待ち)に
+  // リタイアすると敗北処理と二重に走った。確定後はリタイアを受け付けない。
+  // 2026/12/15 修正(第3周): 確定フラグはアリーナ終了後も残るため、ガードは
+  // アリーナ戦だけに効かせる(通常・協力・PvPのリタイアまで塞いでいた)。
+  if (kind === 'arena' && typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const messages: Record<string, string> = {
     pvp: 'リタイアする？\nあなたの負けとして 決着します',
     coop: 'リタイアする？\nあなただけ 戦闘から離脱します。\n報酬は もらえません',
@@ -499,6 +501,9 @@ window.resetBattleRetireState = () => { battleRetireInProgress = false; };
 
 function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal'): void {
   if (battleRetireInProgress) return;
+  // 2026/12/15 修正(第3周): 確認ダイアログ表示中にアリーナの勝敗が確定したら、
+  // 「リタイアする」を押しても敗北処理を二重に走らせない。
+  if (kind === 'arena' && typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   battleRetireInProgress = true;
   try {
     if (kind === 'pvp') {
@@ -4705,7 +4710,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           || (t.defBuffMult ?? 1) > 1 || (t.spdBuffMult ?? 1) < 1
           || (t.confuseTurns || 0) > 0 || (t.angerTurns || 0) > 0
           || (t.glareTurns || 0) > 0 || (t.dotTurns || 0) > 0;
-        t.atkDebuffTurns = 0; t.atkDebuffMult = 1; t.bound = false; (t as any).boundTurns = 0;
+        // 2026/12/15 修正(第3周): ねばり(boundSticky)も消す
+        t.atkDebuffTurns = 0; t.atkDebuffMult = 1; t.bound = false; (t as any).boundTurns = 0; (t as any).boundSticky = false;
         if ((t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
         if ((t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
         t.confuseTurns = 0; t.angerTurns = 0; t.glareTurns = 0;

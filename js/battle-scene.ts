@@ -1360,13 +1360,19 @@ function resizeBattleCanvas(): void {
   // 2026/12/05 追加(実機報告): 縦画面ではFOV42固定だと水平視野が約21°しかなく、
   // 端の敵(x=±1.9)が画面端で半分ほど切れていた。縦画面だけFOVを広げる。
   // ただし現在の画角が「直近の基準FOV」と一致するときだけ差し替える。
-  // カット割り等の演出が画角を変えている最中にリサイズが来ても、演出の画角は壊さない
-  // (演出終了時は開始時の画角=新しい基準へ戻る。battle-camera.ts の cine.baseFov 参照)。
+  // カット割り等の演出が画角を変えている最中にリサイズが来ても、演出の画角は壊さない。
+  // 2026/12/15 修正(夜間バグ探し第3周): 演出終了時に「新しい基準へ戻る」と
+  // 書いてあったが、戻り先(cine.baseFov)はカット開始時の古い基準のままで、
+  // カット中にアスペクトが1を跨ぐと古い画角へ戻っていた。新しい基準を
+  // カメラ側へ伝えて戻り先を差し替える(余韻中・パンチ中も同様)。
   const nextBaseFov = (typeof window.getPortraitFov === 'function')
     ? window.getPortraitFov(BATTLE_CAMERA_BASE_FOV, battleCamera.aspect)
     : BATTLE_CAMERA_BASE_FOV;
   if (Math.abs(battleCamera.fov - battleBaseFovApplied) < 0.01) {
     battleCamera.fov = nextBaseFov;
+  }
+  if (typeof (window as any).cineNoteBaseFov === 'function') {
+    (window as any).cineNoteBaseFov(nextBaseFov, battleBaseFovApplied);
   }
   battleBaseFovApplied = nextBaseFov;
   battleCamera.updateProjectionMatrix();

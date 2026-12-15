@@ -24,7 +24,7 @@ const hiddenCond = "!(typeof document !== 'undefined' && document.hidden)";
     && sail.includes(hiddenCond + ') remainingMs -= nowAt - lastAt;'));
   check('1c 解放演出の自動クローズ・海図めくりが非表示で跳ばない',
     sail.includes(hiddenCond + ') revealRemainingMs -= nowAt - revealLastAt;')
-    && sail.includes(hiddenCond + ') chartElapsedMs += nowAt - chartLastAt;'));
+    && sail.includes('sailChartRevealElapsedMs(chartElapsedMs, nowAt - chartLastAt,'));
   // 数値プローブ: 非表示60秒を挟んでも残り3000msは200ms分だけ減る
   const sim = (heldFn) => {
     let rem = 3000, last = 0;

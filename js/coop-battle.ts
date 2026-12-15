@@ -613,6 +613,9 @@ function coopResolveMinionTarget(state: CoopBattleState, targetMinion: number): 
 }
 
 function coopResolveTurn(state: CoopBattleState, commands: Record<number, { action: string; target?: string }>): CoopEvent[] {
+  // 2026/12/15 修正(第3周): 終了済みターンは再解決しない(終了後にメンバーが
+  // 離脱すると解決がもう一度走り、勝敗・報酬表示を上書きする場合があった)。
+  if (state.finished) return [];
   const def = coopBossDef(state.bossKey);
   const events: CoopEvent[] = [];
   const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
@@ -2329,6 +2332,8 @@ function coopApplyBossStatusToDisplay(enemy: any, state: CoopBattleState): void 
   enemy.dotTurns = state.bossDotTurns ?? 0;
   enemy.dotLabel = state.bossDotLabel || 'どく';
   enemy.confuseTurns = state.bossConfuseTurns ?? 0;
+  enemy.angerTurns = state.bossAngerTurns ?? 0;
+  enemy.glareTurns = state.bossGlareTurns ?? 0;
   enemy.bound = false; // ボスの足止めは大技遅延の表現なので通常の bound 表示にしない
 }
 if (typeof window !== 'undefined') (window as any).coopApplyBossStatusToDisplay = coopApplyBossStatusToDisplay;
@@ -2344,6 +2349,8 @@ function coopApplyMinionStatusToDisplay(enemy: any, minion: any): void {
   enemy.dotTurns = minion.dotTurns ?? 0;
   enemy.dotLabel = minion.dotLabel || 'どく';
   enemy.confuseTurns = minion.confuseTurns ?? 0;
+  enemy.angerTurns = minion.angerTurns ?? 0;
+  enemy.glareTurns = minion.glareTurns ?? 0;
   enemy.boundTurns = minion.boundTurns ?? 0;
   enemy.bound = (minion.boundTurns ?? 0) > 0;
 }
@@ -2386,8 +2393,35 @@ function coopBuildBossEnemy(state: CoopBattleState): any {
   return enemy;
 }
 
+/**
+ * 2026/12/15 修正(第3周): ボス・しもべの状態(おこり/にらみ/こんらん/
+ * 継続ダメージ/攻防速デバフ/足止め)を表示用敵へ同期する。
+ * 以前はHPだけ同期され、状態バッジ・頭上アイコンに出なかった。
+ * defDebuffMult は「受けるダメージ倍率」なので表示側 defBuffMult へ、
+ * spdDebuffMult は spdBuffMult へ写す(バッジ側が向きを判定する)。
+ */
+function coopSyncEnemyStatus(enemy: any, src: any): void {
+  if (!enemy || !src) return;
+  enemy.atkDebuffMult = src.atkDebuffMult ?? 1;
+  enemy.atkDebuffTurns = src.atkDebuffTurns ?? 0;
+  enemy.defBuffMult = src.defDebuffMult ?? 1;
+  enemy.defBuffTurns = src.defDebuffTurns ?? 0;
+  enemy.spdBuffMult = src.spdDebuffMult ?? 1;
+  enemy.spdBuffTurns = src.spdDebuffTurns ?? 0;
+  enemy.confuseTurns = src.confuseTurns ?? 0;
+  enemy.angerTurns = src.angerTurns ?? 0;
+  enemy.angerAtkMult = 1.3;
+  enemy.glareTurns = src.glareTurns ?? 0;
+  enemy.dotTurns = src.dotTurns ?? 0;
+  enemy.dotPctPerTurn = src.dotPct ?? 0;
+  enemy.dotLabel = src.dotLabel;
+  enemy.boundTurns = src.boundTurns ?? 0;
+  enemy.bound = (src.boundTurns ?? 0) > 0;
+}
+
 /** しもべの通常戦闘用敵を作る(ボスの縮小モデル) */
 function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxHp: number; atk: number }, index: number): any {
+  // 状態は戻り値へ coopSyncEnemyStatus で写す(下の return 直前)
   const def = coopBossDef(state.bossKey);
   const type: any = {
     name: def.minionName || 'しもべ',
@@ -2585,6 +2619,7 @@ function coopEnterBattleScreen(): void {
   s.needsRoundStart = false;
   s.pendingTurnStart = null;
   s.rewardsGranted = false;
+  s.finishHandled = false;
   s.exiting = false;
   if (coopEl) coopEl.hidden = true;
   const islandEl = document.getElementById('island-overlay');
@@ -2651,6 +2686,8 @@ interface CoopSession {
   needsRoundStart: boolean;
   pendingTurnStart: CoopBattleState | null;
   rewardsGranted: boolean;
+  // 2026/12/15 追加(第3周): 終了処理を一度だけ走らせる印(旧セッションには無い)
+  finishHandled?: boolean;
   exiting: boolean;
   submittedOwnersAll: Set<string>;
   // H-4: 受理済みの turn_result のターン(重複・古い結果の再生を防ぐ)
@@ -3045,6 +3082,9 @@ function coopClearMyReady(): void {
 }
 
 function coopRenderLobby(): void {
+  // 2026/12/15 修正(第3周): 戦闘中(結果表示含む)はロビーを重ねない。
+  // ロビーへ戻る経路は started を戻してから呼ぶため、ここで止めても支障はない。
+  if (coopSession && coopSession.started) return;
   // H-7: 切断済みの部屋は通常ロビーではなく切断表示を出す
   if (coopSession && coopSession.disconnected && !coopSession.started) {
     coopRenderDisconnected(coopSession.disconnectCode);
@@ -3801,7 +3841,10 @@ function coopOnMessage(raw: string): void {
       coopTrimBotsToSlots();
       coopBroadcastSettings();
     }
-    coopRenderLobby();
+    // 2026/12/15 修正(第3周): 戦闘中に新しいメンバーが入ると戦闘画面へ
+    // ロビーが重なっていた。戦闘中は情報バーだけ更新する。
+    if (s.started) coopUpdateInfoBar();
+    else coopRenderLobby();
     return;
   }
   if (msg.type === 'member_left') {
@@ -3823,7 +3866,7 @@ function coopOnMessage(raw: string): void {
         s.needsRoundStart = true;
         coopHostBeginTurn();
       }
-    } else if (s.started && coopIsHost()) {
+    } else if (s.started && coopIsHost() && s.state && !s.state.finished) {
       // 抜けた人のキャラはぼうぎょ扱いで続行する(リタイア済みの人は離脱のまま)
       s.submittedOwners.add(msg.member);
       s.submittedOwnersAll.add(msg.member);
@@ -3898,11 +3941,18 @@ function coopOnRelay(from: string, data: any): void {
     }
     case 'turn_start': {
       if (!s.started || !s.state) return;
+      // 2026/12/15 修正(第3周): 終了済み戦闘へ古いturn_startが届いても
+      // 未終了状態へ戻さない(勝利表示が敗北へ上書きされる競合の防止)。
+      if (s.state.finished) return;
       const nextState = data.state as CoopBattleState;
       if (!nextState || typeof nextState !== 'object' || !Array.isArray(nextState.fighters)) return;
       // ターン整合: 現在と同じか、次のターンだけ受け付ける(古い・飛びすぎた状態は捨てる)
       if (typeof nextState.turn !== 'number' || (nextState.turn !== s.state.turn && nextState.turn !== s.state.turn + 1)) return;
       if (nextState.fighters.length !== s.state.fighters.length) return;
+      // 2026/12/15 修正(第3周): ホスト交代で同じターンが再配布されると、
+      // 提出済みゲストのコマンドは消えるのに選択UIが開かず60秒止まっていた。
+      // 提出済みだった場合は再選択を開く(未提出の人は選択中のまま)。
+      const reselect = s.submittedOwnersAll.has(s.myId) || Object.keys(s.myCommands).length > 0;
       s.myCommands = {};
       s.submittedOwnersAll = new Set();
       if (s.playing) {
@@ -3913,7 +3963,7 @@ function coopOnRelay(from: string, data: any): void {
       s.state = nextState;
       coopSyncFromAuthority(nextState);
       coopStartTimer();
-      if (s.needsRoundStart) {
+      if (s.needsRoundStart || reselect) {
         s.needsRoundStart = false;
         if (typeof (window as any).startRound === 'function') (window as any).startRound();
       }
@@ -3921,7 +3971,7 @@ function coopOnRelay(from: string, data: any): void {
       break;
     }
     case 'commands':
-      if (coopIsHost() && s.state && data.turn === s.state.turn) {
+      if (coopIsHost() && s.state && !s.state.finished && data.turn === s.state.turn) {
         if (s.members.length && !s.members.includes(from)) return;
         for (const action of Array.isArray(data.actions) ? data.actions : []) {
           if (!action || typeof action !== 'object') continue;
@@ -3975,7 +4025,9 @@ function coopOnRelay(from: string, data: any): void {
       const owner = String(data.owner || '');
       if (!owner) return;
       coopApplyRetiredOwner(owner, true);
-      if (data.finished) {
+      // 2026/12/15 修正(第3周): 既に勝敗が確定している場合は上書きしない。
+      // ホスト交代の狭い競合で勝利表示が敗北へ変わる場合があった。
+      if (data.finished && !s.state.finished) {
         s.state.finished = true;
         s.state.victory = false;
         if (!s.playing) coopFinishBattle();
@@ -4058,7 +4110,7 @@ function coopHostBeginTurn(): void {
 
 function coopHostMaybeResolve(): void {
   const s = coopSession;
-  if (!s || !s.state || !coopIsHost() || s.playing) return;
+  if (!s || !s.state || s.state.finished || !coopIsHost() || s.playing) return;
   const aliveOwners = new Set(s.state.fighters.filter((f) => coopFighterActive(f)).map((f) => f.owner));
   const allSubmitted = Array.from(aliveOwners).every((owner) => owner === s.myId
     ? coopMyCommandsComplete()
@@ -4074,7 +4126,7 @@ function coopMyCommandsComplete(): boolean {
 
 function coopHostResolve(): void {
   const s = coopSession;
-  if (!s || !s.state || s.playing) return;
+  if (!s || !s.state || s.state.finished || s.playing) return;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
   const preState = coopCloneState(s.state);
   // 2026/12/10 追加(ボット参戦): ボットの行動は解決時に決める
@@ -4108,7 +4160,7 @@ function coopStartTimer(): void {
     if (left <= 0) {
       if (s.timer !== null) window.clearInterval(s.timer);
       s.timer = null;
-      if (coopIsHost()) coopHostResolve();
+      if (coopIsHost() && s.state && !s.state.finished) coopHostResolve();
     }
   };
   tick();
@@ -4331,7 +4383,8 @@ function coopUpdateInfoBar(): void {
   if (focusDisplay && focusDisplay.hp > 0 && !focusDisplay.retired && !focusDisplay.coopRetired) {
     chips.push(`<span class="coop-info-chip">${escapeHtml(focusDisplay.name)} を狙っている</span>`);
   }
-  if (state.minions.length > 0) chips.push(`<span class="coop-info-chip">${def.minionName || 'しもべ'} ${state.minions.length}体</span>`);
+  const aliveMinionCount = state.minions.filter((m) => m.hp > 0).length;
+  if (aliveMinionCount > 0) chips.push(`<span class="coop-info-chip">${def.minionName || 'しもべ'} ${aliveMinionCount}体</span>`);
   // 2026/12/10 修正(協力16体の画面崩れ): メンバー状態は「要約＋短いチップ」にする。
   // 従来は全員分を1つの折り返し行に流し込んでいたため、4人＋ボットで枠が重なって読めなかった。
   // 誰が選択中か・誰が離脱したかはチップで分かる形を保つ(全文は title に残す)。
@@ -4573,9 +4626,14 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
   postState.retiredOwners = Array.from(s.retiredOwners);
   // 再生中に全員が離脱・全滅していたら、報酬なしの敗北として閉じる
   // (2026/12/10 ボット参戦: ボットだけが残った場合も同じく敗北として閉じる)
-  if (!postState.finished && !postState.fighters.some((f) => coopFighterActive(f) && !f.isBot)) {
+  // 2026/12/15 修正(第3周): ボスを倒している場合は勝利を優先し、
+  // 全員離脱・全滅の敗北化で上書きしない。
+  if (!postState.finished && postState.bossHp > 0 && !postState.fighters.some((f) => coopFighterActive(f) && !f.isBot)) {
     postState.finished = true;
     postState.victory = false;
+  } else if (!postState.finished && postState.bossHp <= 0) {
+    postState.finished = true;
+    postState.victory = true;
   }
   s.state = postState;
   coopSyncFromAuthority(postState);
@@ -5087,6 +5145,24 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
     return;
   }
   const fighter = coopFighterAt(ev.actorIndex);
+  // 2026/12/15 修正(第3周): 爆発の自傷は対象が味方(allyN)で来るため、
+  // 敵対象として拾えずHPが再生終了まで変わらなかった。ここで反映する
+  // (自傷では倒れない=HP1で残る、権威側と同じ)。
+  if (fighter && ev.targetRef && ev.targetRef.startsWith('ally')) {
+    const selfAmount = ev.amount || 0;
+    fighter.hp = Math.max(1, fighter.hp - selfAmount);
+    const selfModel = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+    if (selfModel && typeof w.triggerHitReaction === 'function') {
+      w.triggerHitReaction(selfModel, { element: ev.element, damage: selfAmount });
+    }
+    if (typeof w.showDamagePopup === 'function') {
+      w.showDamagePopup(selfAmount, false, false, 'ally', false, selfModel);
+    }
+    coopLog(ev.text);
+    if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+    await coopWait(620);
+    return;
+  }
   const enemy = coopEnemyForRef(ev.targetRef);
   if (!s || !fighter || !enemy) { coopLog(ev.text); await coopWait(350); return; }
   const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
@@ -5617,6 +5693,10 @@ const coopHeldTimeout = (fn: () => void, ms: number): void => {
 function coopFinishBattle(): void {
   const s = coopSession;
   if (!s || !s.state || s.aborted) return;
+  // 2026/12/15 修正(第3周): 狭い競合で終了処理が二重に走り、勝利表示が
+  // 敗北表示へ上書きされるのを防ぐ。
+  if (s.finishHandled) return;
+  s.finishHandled = true;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
   const w = window as any;
   if (typeof w.setActionButtons === 'function') w.setActionButtons(false);

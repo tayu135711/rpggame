@@ -716,8 +716,8 @@ interface BossDialogueStagingState {
   blend: number;
   phaseStartedAt: number;
   closedSince: number; // 会話も確認も閉じている状態が始まった時刻(安全弁)
-  playerFrom: { x: number; z: number; rot: number };
-  playerMark: { x: number; z: number; rot: number } | null;
+  playerFrom: { x: number; y: number; z: number; rot: number };
+  playerMark: { x: number; y: number; z: number; rot: number } | null;
   bossRotFrom: number;
   bossRotTo: number;
   fadedWalls: { mesh: any; original: any; faded: any }[];
@@ -949,10 +949,15 @@ function startBossDialogueStaging(opts: {
     blend: 0,
     phaseStartedAt: performance.now(),
     closedSince: 0,
-    playerFrom: { x: player.position.x, z: player.position.z, rot: player.rotation.y },
+    playerFrom: { x: player.position.x, y: player.position.y, z: player.position.z, rot: player.rotation.y },
     // 立ち位置の指定が無くても、その場でボスの方を向く(衛兵会話など)
+    // 2026/12/16 修正(モーション点検ループ11): 主人公だけYが補間されず、
+    // 橋・階段の上から平地の立ち位置へ滑ると浮く/沈んでいた。仲間と
+    // 同じく立ち位置の地面高さ(stairsHeightAt)へ補間する。
     playerMark: {
       x: playerTargetX, z: playerTargetZ,
+      y: (typeof (window as any).stairsHeightAt === 'function')
+        ? (window as any).stairsHeightAt(playerTargetX, playerTargetZ) : player.position.y,
       rot: Math.atan2(opts.bossX - playerTargetX, opts.bossZ - playerTargetZ),
     },
     bossRotFrom: opts.mesh.rotation.y || 0,
@@ -985,9 +990,25 @@ function startBossDialogueStaging(opts: {
       if (!m || m.visible === false) return;
       const back = 1.15 * (i + 1);
       const sideOff = (i - (fieldPartyModels.length - 1) / 2) * 0.85;
-      const markX = playerTargetX + axisX * back + axisZ * sideOff;
-      const markZ = playerTargetZ + axisZ * back - axisX * sideOff;
-      if (!bossDialogueStandable(markX, markZ)) return;
+      let markX = playerTargetX + axisX * back + axisZ * sideOff;
+      let markZ = playerTargetZ + axisZ * back - axisX * sideOff;
+      if (!bossDialogueStandable(markX, markZ)) {
+        // 2026/12/16 修正(モーション点検ループ11): 立ち位置が壁で対象外に
+        // なった仲間は会話後に追従ワープで跳んでいた。近い代替位置
+        // (手前・横ずらし)を探して会話中から一緒に寄せる。どこも立て
+        // ない場合だけ従来どおり対象外にする。
+        let foundAlt = false;
+        const altBacks = [back, back * 0.7, 0.9, 0.6];
+        const altSides = [sideOff, 0, sideOff + 0.85, sideOff - 0.85, sideOff + 1.7, sideOff - 1.7];
+        outer: for (const ab of altBacks) {
+          for (const as of altSides) {
+            const tx = playerTargetX + axisX * ab + axisZ * as;
+            const tz = playerTargetZ + axisZ * ab - axisX * as;
+            if (bossDialogueStandable(tx, tz)) { markX = tx; markZ = tz; foundAlt = true; break outer; }
+          }
+        }
+        if (!foundAlt) return;
+      }
       st.followers.push({
         mesh: m, fromX: m.position.x, fromZ: m.position.z, fromY: m.position.y,
         markX, markZ,
@@ -1135,6 +1156,7 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
   if (st.playerMark && typeof player !== 'undefined' && player) {
     const slide = st.phase === 'out' ? 1 : e;
     player.position.x = st.playerFrom.x + (st.playerMark.x - st.playerFrom.x) * slide;
+    player.position.y = st.playerFrom.y + (st.playerMark.y - st.playerFrom.y) * slide;
     player.position.z = st.playerFrom.z + (st.playerMark.z - st.playerFrom.z) * slide;
     player.rotation.y = bossDialogueAngleLerp(st.playerFrom.rot, st.playerMark.rot, slide);
     // 立ち位置へ滑る間は歩行ポーズを付ける(脚・腕が止まったまま滑っていた)
@@ -1797,6 +1819,11 @@ function animate() {
     // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
     // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
     if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    // 2026/12/16 修正(モーション点検ループ11): 市場103の屋台モーダルは
+    // 共通オーバーレイ検出に載せてフィールド時間を止める。ただし屋台
+    // ラッシュの制限時間はモーダル中も進める設計なので、ラッシュ時計
+    // だけを分離してここで進める(敵・移動・他のギミックは止めたまま)。
+    if (typeof (window as any).updateMarket103RushClock === 'function') (window as any).updateMarket103RushClock(dt);
     // 話しかけ向きだけは会話中も進める(終了後に急に回らないように)
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
@@ -1806,6 +1833,9 @@ function animate() {
 
   } else if (!battleState) {
     // フィールド探索
+    // 環境アニメーション(松明・水面・湯気等)の積算時計はここでのみ進める。
+    // 会話・メニュー・戦闘の間は止まり、復帰時に位相が跳ばない。
+    if (typeof (window as any).advanceFieldEnvTime === 'function') (window as any).advanceFieldEnvTime(dt);
     if (typeof regenStamina === 'function') regenStamina();
     if (typeof updateChestAnimations === 'function') updateChestAnimations();
     if (typeof window.updateLateStageEventMechanic === 'function') window.updateLateStageEventMechanic(dt);
@@ -2039,7 +2069,7 @@ function animate() {
     // 2026/12/03 追加(dj): 驚き要素5つの更新(会話・メニュー表示中はこの分岐に入らないので自然に止まる)
     if (typeof updateSurpriseElements === 'function') updateSurpriseElements(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の橋・ろうそく・ヒント会話の更新
-    if (typeof updateStage1FieldObjects === 'function') updateStage1FieldObjects();
+    if (typeof updateStage1FieldObjects === 'function') updateStage1FieldObjects(dt);
     if (typeof updatePuddingFloors === 'function') updatePuddingFloors(dt);
     if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger(dt);
     // 学びの回廊の入口(2026/08/04 追加)
@@ -2506,7 +2536,16 @@ function animate() {
           ? Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24 : 0;
         const idleBob = (0.5 + 0.5 * Math.sin(performance.now() / 400 + e.mesh.id)) * 0.03 * (1 - fw.amp);
         const walkBob = Math.abs(Math.sin(fw.phase)) * 0.09 * fw.amp;
-        e.mesh.position.y = ((e as any).onStage6Plate ? 0.185 : 0) + Math.max(chargeBob, idleBob + walkBob); // 皿上面へ接地
+        // 2026/12/16 修正(モーション点検ループ11): 橋・階段・干し足場の
+        // 高さを無視して敵が板へ沈んでいた。主人公と同じ stairsHeightAt を
+        // 使い、ステージ6の皿(0.185)とは高い方を取る。高さの切り替わりで
+        // 跳ばないよう平滑化する(速度・当たり判定・エンカウントは不変)。
+        const stairGroundY = (typeof (window as any).stairsHeightAt === 'function')
+          ? (window as any).stairsHeightAt(e.mesh.position.x, e.mesh.position.z) : 0;
+        const groundTargetY = Math.max(stairGroundY, (e as any).onStage6Plate ? 0.185 : 0);
+        if (typeof fw.groundY !== 'number') fw.groundY = groundTargetY;
+        fw.groundY += (groundTargetY - fw.groundY) * (1 - Math.exp(-10 * Math.max(0, dt)));
+        e.mesh.position.y = fw.groundY + Math.max(chargeBob, idleBob + walkBob);
         const swing = Math.sin(fw.phase) * 0.5 * fw.amp;
         const base = eud.fieldWalkLimbBase;
         const hasAssetClip = !!(eud.foodMixer || eud.golemMixer || eud.dragonMixer);

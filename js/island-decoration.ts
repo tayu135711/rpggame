@@ -1165,9 +1165,12 @@ window.setDecorationMode = setDecorationMode;
  * 既存のマーカー/プロップをいったん全部撤去してから、新しい状態で作り直す。
  */
 function rebuildIslandDecorationsFromState(): void {
+  // マーカーは空グループ(buildDecorationSlotMarker)なので破棄対象外。
+  // 設置済みプロップは作り直すため形状・素材・テクスチャまで破棄する
   Object.keys(decorationSlotMarkers).forEach(id => islandScene.remove(decorationSlotMarkers[id]));
   Object.keys(decorationPlacedMeshes).forEach(id => {
     islandScene.remove(decorationPlacedMeshes[id]);
+    disposeDecorationMesh(decorationPlacedMeshes[id]);
     if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') unregisterDecorationWalkCollision(`deco:${id}`);
   });
   decorationSlotMarkers = {};
@@ -1620,22 +1623,49 @@ function makeDecorationGhost(sourceMesh: any): any {
 
 function disposeDecorationGhost(ghost: any, disposeGeometry = false): void {
   if (!ghost) return;
+  // ゴーストの素材は複製(makeDecorationGhost)なので常に破棄してよいが、
+  // 形状とテクスチャ(map)は実物と共有している。disposeGeometry=true の
+  // ときだけ、元が一時生成物で実物が残らないため形状・テクスチャも破棄する
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
   ghost.traverse((child: any) => {
-    if (disposeGeometry) child.geometry?.dispose?.();
+    if (disposeGeometry && child.geometry) geometries.add(child.geometry);
     if (!child.material) return;
-    const materials = Array.isArray(child.material) ? child.material : [child.material];
-    materials.forEach((material: any) => material.dispose?.());
+    (Array.isArray(child.material) ? child.material : [child.material]).forEach((material: any) => {
+      if (!material) return;
+      materials.add(material);
+      if (disposeGeometry && material.map) textures.add(material.map);
+    });
   });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
 }
 
 function disposeDecorationMesh(mesh: any): void {
   if (!mesh) return;
+  // 設置済みプロップは build() ごとに形状・素材・テクスチャ(看板・人魂の
+  // canvasテクスチャ等)を新規生成しており共有キャッシュは無いため、
+  // まとめて破棄してよい。同一プロップ内で共有される形状・素材
+  // (mergeStaticPropMeshes 等)は二重破棄しないよう集めてから破棄する
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
   mesh.traverse((child: any) => {
-    child.geometry?.dispose?.();
+    if (child.geometry) geometries.add(child.geometry);
     if (!child.material) return;
-    const materials = Array.isArray(child.material) ? child.material : [child.material];
-    materials.forEach((material: any) => material.dispose?.());
+    (Array.isArray(child.material) ? child.material : [child.material]).forEach((material: any) => {
+      if (!material) return;
+      materials.add(material);
+      Object.values(material).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
   });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
 }
 
 function buildMovableDecorationGhost(targetId: string): any {
@@ -2287,6 +2317,7 @@ function removeDecoration(slotId: string): void {
 
   if (decorationPlacedMeshes[slotId]) {
     islandScene.remove(decorationPlacedMeshes[slotId]);
+    disposeDecorationMesh(decorationPlacedMeshes[slotId]); // 撤去したプロップの形状・素材を解放する
     delete decorationPlacedMeshes[slotId];
   }
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
@@ -2369,6 +2400,7 @@ function removeFreeDecoration(id: string): void {
 
   if (decorationFreeMeshes[id]) {
     islandScene.remove(decorationFreeMeshes[id]);
+    disposeDecorationMesh(decorationFreeMeshes[id]); // 撤去したプロップの形状・素材を解放する
     delete decorationFreeMeshes[id];
   }
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
@@ -2411,6 +2443,7 @@ function openDecorationFreeRemoveConfirm(id: string): void {
 function rebuildFreeDecorationsFromState(): void {
   Object.keys(decorationFreeMeshes).forEach(id => {
     islandScene.remove(decorationFreeMeshes[id]);
+    disposeDecorationMesh(decorationFreeMeshes[id]); // 作り直すため旧プロップを解放する
     if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') unregisterDecorationWalkCollision(`deco-free:${id}`);
   });
   decorationFreeMeshes = {};

@@ -814,10 +814,8 @@ function stage15PlatformHeightAt(x: number, z: number): number {
 function toggleStage15Awning(state: Stage15RunState): void {
   state.dried = !state.dried;
   state.rect.dried = state.dried;
-  if (state.wetMesh) {
-    state.wetMesh.material.color.setHex(state.dried ? 0xe8d0a0 : 0x7a6248);
-    state.wetMesh.material.opacity = state.dried ? 0.35 : 0.85;
-  }
+  // 湿った砂の色・不透明度はここで瞬時に切り替えず、updateStage15DryYard が
+  // 足場の浮沈と同じブレンドで寄せる(速度倍率の判定は即時切り替えのまま)。
   if (typeof window.showToast === 'function') {
     window.showToast(stage15SwitchToastText(state.dried));
   }
@@ -855,6 +853,12 @@ function updateStage15DryYard(dt: number): void {
     if (state.beam) {
       const targetOpacity = state.dried ? 0.16 : 0;
       state.beam.material.opacity += (targetOpacity - state.beam.material.opacity) * blend;
+    }
+    if (state.wetMesh) {
+      const targetColor = new THREE.Color(state.dried ? 0xe8d0a0 : 0x7a6248);
+      state.wetMesh.material.color.lerp(targetColor, blend);
+      const targetWetOpacity = state.dried ? 0.35 : 0.85;
+      state.wetMesh.material.opacity += (targetWetOpacity - state.wetMesh.material.opacity) * blend;
     }
   }
   if (!stage15WetHintShown) {
@@ -3006,11 +3010,13 @@ function updateLateStageInteractables(dt: number): void {
   // 2026/12/13 追加(ステージ15刷新): 日よけスイッチは迷路内だけ。
   // ボスの間などへ移ったあとに同じ座標で反応しないようにする。
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
-  // 浮遊アニメーション(カプセル)。会話中でも見た目だけは動かし続ける
-  const nowMs = performance.now();
+  // 浮遊アニメーション(カプセル)。環境時計基準にして、会話・メニュー・
+  // 戦闘から復帰した瞬間に位相が跳ばないようにする(実時間だと跳んでいた)。
+  const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() : 0;
   for (const it of lateStageInteractables) {
     if (it.done || !it.mesh || typeof it.baseY !== 'number') continue;
-    it.mesh.position.y = it.baseY + Math.sin(nowMs / 700 + it.x) * 0.15;
+    it.mesh.position.y = it.baseY + Math.sin(envSec / 0.7 + it.x) * 0.15;
     it.mesh.rotation.y += dt * 0.7;
     const core = it.mesh.userData && it.mesh.userData.core;
     if (core) core.rotation.y -= dt * 2.4;
@@ -4564,6 +4570,17 @@ function market103RushPaused(): boolean {
   return false;
 }
 
+/**
+ * 屋台ラッシュの時計だけを進める入口 (2026/12/16 モーション点検ループ11)。
+ * 屋台モーダル表示中はフィールド時間を止めるが、ラッシュの制限時間は
+ * モーダル中も進める設計のため、main.ts の操作停止分岐からこれだけ呼ぶ。
+ * 戦闘・確認ダイアログ・モーダルを閉じている間は market103RushPaused が止める。
+ */
+function updateMarket103RushClock(dt: number): void {
+  if (lateStageMechanicNo === 103) updateMarket103Rush(dt);
+}
+(window as any).updateMarket103RushClock = updateMarket103RushClock;
+
 function updateMarket103Rush(dt: number): void {
   const rush = market103Rush;
   if (rush.state !== 'running' || market103RushPaused()) return;
@@ -5304,10 +5321,11 @@ function spawnStage17SealingTorch(x: number, z: number): void {
 function lightStage17SealingTorch(entry: { group: any; z: number; lit: boolean }): void {
   entry.lit = true;
   const u = entry.group.userData;
-  if (u.ember) u.ember.visible = false;
-  if (u.flameOuter) { u.flameOuter.visible = true; u.flameOuter.scale.setScalar(1.3); }
-  if (u.flameInner) { u.flameInner.visible = true; u.flameInner.scale.setScalar(1.3); }
-  if (u.light) u.light.intensity = 1.35;
+  // 点火判定は即時確定。見た目だけ短いフェードで育てる(炎・光・残り火)。
+  u.flameFade01 = 0;
+  if (u.flameOuter) { u.flameOuter.visible = true; u.flameOuter.scale.setScalar(0.01); }
+  if (u.flameInner) { u.flameInner.visible = true; u.flameInner.scale.setScalar(0.01); }
+  if (u.light) u.light.intensity = 0;
   if (typeof window.showToast === 'function') {
     if (stage17TorchToastStage === 0) {
       stage17TorchToastStage = 1;
@@ -5334,21 +5352,31 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
   if (currentStageNo !== 17 || currentMapMode !== 'stage') return;
   const p = (window as any).player;
   if (!p || !p.position) return;
-  const t0 = performance.now() / 1000;
+  // 環境時計基準(会話・メニュー・戦闘復帰時に炎の位相が跳ばない)
+  const t0 = (typeof (window as any).fieldEnvTimeSec === 'function')
+    ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
   for (const entry of stage17SealingTorches) {
     if (entry.lit) {
       // 灯った松明は炎をゆらがせる(spawnTorch の一覧には入れていないので、ここで面倒を見る)
       const u = entry.group.userData;
       const flick = Math.sin(t0 * 9 + (u.phase || 0)) * 0.5 + Math.sin(t0 * 17 + (u.phase || 0)) * 0.3;
+      // 点火フェード(約0.45秒)。既に灯っていた松明は1から始める。
+      if (typeof u.flameFade01 !== 'number') u.flameFade01 = 1;
+      u.flameFade01 = Math.min(1, u.flameFade01 + Math.max(0, dt) / 0.45);
+      const fade = u.flameFade01;
+      if (u.ember) {
+        u.ember.visible = fade < 1;
+        if (fade < 1) u.ember.scale.setScalar(Math.max(0.01, 1 - fade));
+      }
       // 夜間ブーストはちらつきへ掛ける(weather-time 側の上書きと競合しない)
       const nightBoost = (typeof (window as any).nightLightBoostFactor === 'function')
         ? (window as any).nightLightBoostFactor() : 1;
-      if (u.light) u.light.intensity = (1.25 + flick * 0.25) * nightBoost;
+      if (u.light) u.light.intensity = (1.25 + flick * 0.25) * nightBoost * fade;
       // 点火時に大きくした炎(1.3倍)をゆらぎの基準にする。
       // 基準が1だと、大きくした炎が次のフレームで元の大きさに戻ってしまう
       // (2026/12/14 ステージ17見直しで発見)。
-      if (u.flameOuter) { const s = 1.3 * (1 + flick * 0.12); u.flameOuter.scale.set(s, 1.3 * (1 + flick * 0.18), s); }
-      if (u.flameInner) { const s = 1.3 * (1 + flick * 0.12); u.flameInner.scale.set(s, 1.3 * (1 + flick * 0.18), s); }
+      if (u.flameOuter) { const s = 1.3 * fade * (1 + flick * 0.12); u.flameOuter.scale.set(s, 1.3 * fade * (1 + flick * 0.18), s); }
+      if (u.flameInner) { const s = 1.3 * fade * (1 + flick * 0.12); u.flameInner.scale.set(s, 1.3 * fade * (1 + flick * 0.18), s); }
       continue;
     }
     // 未点火の松明に当たったら、そこで止まる(順番を飛ばさない)

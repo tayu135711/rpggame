@@ -1294,29 +1294,51 @@ const islandGuidePaths = { takeo: new THREE.Group(), port: new THREE.Group() };
 const islandGuideTargets = { takeo: new THREE.Group(), port: new THREE.Group() };
 islandGuideGroup.add(islandGuidePaths.takeo, islandGuidePaths.port, islandGuideTargets.takeo, islandGuideTargets.port);
 
-// 道しるべは実習ツアー中に毎フレーム張り直すため、形状は共有して生成・破棄を繰り返さない
+// 道しるべの形状・素材は共有し、タイル自体もグループ内で再利用する。
+// 以前は毎フレーム全タイルを作り直し、プレイヤー位置から目的地までの距離を
+// 均等割りしていたため、歩くたびに全タイルの間隔が再配分されて配置が跳んでいた。
+// 今は目的地が変わったときだけ、開始位置から一定間隔(1.6)で張り直す。
 const islandGuideTileGeometry = new THREE.CylinderGeometry(0.24, 0.28, 0.035, 8);
 const islandGuideRingGeometry = new THREE.RingGeometry(0.72, 0.82, 24);
 const islandGuideBeaconGeometry = new THREE.ConeGeometry(0.18, 0.42, 6);
+const ISLAND_GUIDE_TILE_SPACING = 1.6;
 function addIslandGuidePath(group: any, from: any, to: any, material: any) {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
-  const count = Math.max(2, Math.floor(distance / 1.6));
-  for (let i = 1; i <= count; i++) {
-    const t = i / count;
-    const tile = new THREE.Mesh(islandGuideTileGeometry, material);
-    tile.position.set(from.x + (to.x - from.x) * t, 0.055, from.z + (to.z - from.z) * t);
-    group.add(tile);
+  // 一定間隔で置く(距離で再配分しない)。目的地に近すぎる場合はタイル無しで
+  // リングとビーコンだけが案内する
+  const count = Math.floor(distance / ISLAND_GUIDE_TILE_SPACING);
+  while (group.children.length < count) {
+    group.add(new THREE.Mesh(islandGuideTileGeometry, material));
+  }
+  while (group.children.length > count) {
+    // 形状・素材は共有物なので破棄せず、グループから外すだけ
+    group.remove(group.children[group.children.length - 1]);
+  }
+  if (distance <= 0) return;
+  const dirX = (to.x - from.x) / distance;
+  const dirZ = (to.z - from.z) / distance;
+  for (let i = 0; i < count; i++) {
+    const tile = group.children[i];
+    tile.material = material;
+    const d = ISLAND_GUIDE_TILE_SPACING * (i + 1);
+    tile.position.set(from.x + dirX * d, 0.055, from.z + dirZ * d);
   }
 }
 
 function addIslandGuideTarget(group: any, pos: any, material: any) {
-  const ring = new THREE.Mesh(islandGuideRingGeometry, material);
+  // リングとビーコンも作り直さず再利用する(目的地変更時のみ位置を移す)
+  while (group.children.length < 2) {
+    group.add(new THREE.Mesh(
+      group.children.length === 0 ? islandGuideRingGeometry : islandGuideBeaconGeometry, material));
+  }
+  const ring = group.children[0];
+  const beacon = group.children[1];
+  ring.material = material;
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(pos.x, 0.07, pos.z);
-  group.add(ring);
-  const beacon = new THREE.Mesh(islandGuideBeaconGeometry, material);
+  beacon.material = material;
+  beacon.rotation.set(0, 0, 0);
   beacon.position.set(pos.x, 0.38, pos.z);
-  group.add(beacon);
 }
 
 addIslandGuidePath(islandGuidePaths.takeo, { x: 0, z: 3.6 }, TAKEO_POS, islandGuideMaterials.takeo);
@@ -1335,6 +1357,10 @@ const islandGuideHintEl = document.getElementById('island-guide-hint')!;
 let islandTutorialWaypoints: any[] | null = null;   // ツアー中のみ配列。それ以外は null
 let islandTutorialStepIndex = -1;
 let islandTutorialAwaitingDialogue = false; // 到着時ダイアログ表示中の多重発火防止
+// 道しるべを最後に張った目的地のキー。refreshIslandTutorialGuide は毎フレーム
+// 呼ばれるが、キーが変わったとき(目的地変更・ツアー開始・ツアー終了)だけ張り直す
+let islandGuideBuiltKey = 'static';
+let islandTutorialTourGeneration = 0;
 
 function buildIslandTutorialWaypoints() {
   // 2026/08/17 修正: 合成屋(ステージ7解放)・どうぐや(ステージ2解放)は序盤では
@@ -1363,6 +1389,8 @@ function startIslandTutorialTour() {
   if (typeof storyFlags === 'undefined' || !storyFlags.seenTakeoIslandTutorial) return;
   islandTutorialWaypoints = buildIslandTutorialWaypoints();
   islandTutorialStepIndex = 0;
+  // 同じ目的地でツアーをやり直しても開始位置から張り直せるよう世代を進める
+  islandTutorialTourGeneration += 1;
   showToast('実習スタート！ 道しるべをたどって 施設を回ってみよう');
   refreshIslandTutorialGuide();
 }
@@ -1497,20 +1525,31 @@ function refreshIslandTutorialGuide() {
   const guideHintVisible = !!wp || !tutorialFinished || !drawnFirstAlly || !departedOnce;
   if (islandGuideHintEl) islandGuideHintEl.classList.toggle('show', guideHintVisible);
   if (wp) {
-    islandGuidePaths.port.clear();
-    islandGuideTargets.port.clear();
-    addIslandGuidePath(islandGuidePaths.port, { x: islandPlayer.position.x, z: islandPlayer.position.z }, wp.pos, islandGuideMaterials.port);
-    addIslandGuideTarget(islandGuideTargets.port, wp.pos, islandGuideMaterials.port);
+    // 目的地が変わったときだけ、その時点のプレイヤー位置から張り直す。
+    // 歩行中はタイルを動かさないので配置が跳ばない
+    const guideKey = `wp:${islandTutorialTourGeneration}:${islandTutorialStepIndex}:${wp.pos.x},${wp.pos.z}`;
+    if (islandGuideBuiltKey !== guideKey) {
+      islandGuideBuiltKey = guideKey;
+      addIslandGuidePath(islandGuidePaths.port, { x: islandPlayer.position.x, z: islandPlayer.position.z }, wp.pos, islandGuideMaterials.port);
+      addIslandGuideTarget(islandGuideTargets.port, wp.pos, islandGuideMaterials.port);
+    }
     islandGuidePaths.port.visible = true;
     islandGuideTargets.port.visible = true;
-    if (islandGuideHintEl) islandGuideHintEl.textContent = wp.hint;
+    if (islandGuideHintEl && islandGuideHintEl.textContent !== wp.hint) islandGuideHintEl.textContent = wp.hint;
   } else {
+    // ツアー終了後はタケオ→船の固定道しるべへ戻す(ツアー中の張り替えが残らない)
+    if (islandGuideBuiltKey !== 'static') {
+      islandGuideBuiltKey = 'static';
+      addIslandGuidePath(islandGuidePaths.port, TAKEO_POS, PORT_POS, islandGuideMaterials.port);
+      addIslandGuideTarget(islandGuideTargets.port, PORT_POS, islandGuideMaterials.port);
+    }
     islandGuidePaths.port.visible = tutorialFinished;
     islandGuideTargets.port.visible = tutorialFinished;
     if (islandGuideHintEl) {
-      islandGuideHintEl.textContent = tutorialFinished
+      const hintText = tutorialFinished
         ? 'つぎの目的地：左奥の 船（ステージ選択）'
         : 'まずは 黄色い道しるべをたどって タケオへ';
+      if (islandGuideHintEl.textContent !== hintText) islandGuideHintEl.textContent = hintText;
     }
   }
 }

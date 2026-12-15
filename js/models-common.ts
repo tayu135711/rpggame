@@ -1622,6 +1622,14 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     if (!object?.isMesh || !object.geometry || object.userData?.characterOutline) return;
     // 桜餅の目には専用ハイライトがあるため、共通の目検出・ハイライト追加をしない
     if (model.userData?.isSakuramochi) return;
+    // 2026/12/16 修正(モーション点検loop11): Mint素材の目は専用setBlinkで
+    // 黒目+白ハイライトごと潰す。共通検出(faceParts)にも入れると黒目だけが
+    // 二重に潰れて白ハイライトだけ残るため、skipCharacterPolish付きと
+    // mintEye配下は共通の目検出から外す(余分なハイライト追加もしない)。
+    if (object.userData?.skipCharacterPolish) return;
+    for (let ancestor = object.parent; ancestor; ancestor = ancestor.parent) {
+      if (ancestor.userData?.mintEye) return;
+    }
     const type = object.geometry.type || '';
     if (!/Sphere/i.test(type)) return;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
@@ -1828,6 +1836,12 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.faceParts?.forEach((part: any) => {
       if (part.mesh) part.mesh.scale.y = part.baseY * eyeSquash;
     });
+    // 2026/12/16 修正(モーション点検loop11): Mint素材は共通検出から外した
+    // 代わりに専用setBlinkへ同じ潰れ率を渡し、黒目と白ハイライトを一緒に潰す。
+    // (桜餅は上の専用分岐で処理済みなのでここへ来ない)
+    if (model.userData.isMintMonster && typeof model.userData.setBlink === 'function') {
+      model.userData.setBlink(eyeSquash);
+    }
     // 主人公・タケオ: 専用の「開いた目/にっこり目」の切り替え(blinking や happy でにっこり目、hurt は開いた目を細める)
     if (model.userData.openEyes && model.userData.blinkEyes) {
       const smile = blinking || emotion === 'happy';
@@ -1884,7 +1898,14 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
       }
       model.rotation.y = chestAnim.baseY + angleDelta * eased * (1 - ss(0.8, 1, p)); // 終了瞬間に向きが跳ね戻らない
     }
-    if (chestAnim.rewardMesh) chestAnim.rewardMesh.rotation.y += 0.09;
+    if (chestAnim.rewardMesh) {
+      // 2026/12/16 修正(モーション点検loop11): フレーム固定加算(+0.09/frame)は
+      // リフレッシュレートで回転速度が変わっていた。開始角を控え、開始からの
+      // 経過時間で絶対角を決める(0.09*60=5.4rad/秒で従来の60fps相当を維持)。
+      if (typeof chestAnim.rewardBaseY !== 'number') chestAnim.rewardBaseY = chestAnim.rewardMesh.rotation.y;
+      chestAnim.rewardMesh.rotation.y = chestAnim.rewardBaseY
+        + Math.max(0, (elapsedMs - chestAnim.start) / 1000) * 5.4;
+    }
     if (p >= 1) {
       if (arm) { arm.rotation.x = chestAnim.baseArmX; arm.rotation.z = chestAnim.baseArmZ; }
       if (chestAnim.joy) {

@@ -408,7 +408,11 @@ function isAnyModalOpen(): boolean {
    対象: .modal-overlay 全般、PvPルーム (.pvp-overlay、hidden 属性で開閉)、
    図鑑の新規登録ポップ (#dex-new-registration、.modal-overlay ではない)。
 --------------------------------------------------------- */
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration';
+// 2026/12/16 修正(モーション点検ループ11): 市場103の屋台モーダルは
+// コード生成で .modal-overlay クラスが無く、共通検出から漏れて表示中も
+// フィールド時間が進んでいた。IDで走査対象へ載せる(見た目のCSSは
+// インライン指定のまま変えないためクラスは付けない)。
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
@@ -509,6 +513,13 @@ function closeAllVisibleOverlays(): number {
     if (!isOverlayElementVisible(e)) continue;
     if (e.id && managedModalIds.has(e.id)) {
       closeModal(e.id);
+      closed++;
+      continue;
+    }
+    // 屋台モーダルは display を直接消すと marketStallOpen / dialogueOpen が
+    // 残るため、自身の閉じ経路(ラッシュ中は中断)を通す。
+    if (e.id === 'market-stall-modal' && typeof (window as any).closeMarketStallModal === 'function') {
+      (window as any).closeMarketStallModal();
       closed++;
       continue;
     }

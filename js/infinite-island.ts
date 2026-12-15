@@ -293,6 +293,7 @@ interface InfiniteRunState {
 let infiniteRun: InfiniteRunState = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
 let infiniteReturnGates: Array<{ x: number; z: number; mesh: any }> = [];
 let infiniteInteractKeyWasDown = false;
+let infiniteInteractLastCallMs = 0;
 let infiniteGateGuideNear = false;
 let infiniteGateConfirmCooldownUntil = 0;
 
@@ -776,15 +777,19 @@ function onInfiniteRunInterrupted(): void {
 function infiniteIslandUpdate(): void {
   updateInfiniteIndicator();
   if (!infiniteRun.active || currentMapMode !== 'stage' || currentStageNo !== INFINITE_STAGE_NO) return;
+  // 会話・確認・戦闘中もキー状態だけは同期する(閉じた瞬間の長押しで再発火させない)
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const nowMs = performance.now();
+  const justPressed = fieldInteractJustPressed(
+    keyDown, infiniteInteractKeyWasDown, infiniteInteractLastCallMs, nowMs);
+  infiniteInteractKeyWasDown = keyDown;
+  infiniteInteractLastCallMs = nowMs;
   if (!infiniteReturnGates.length) return;
   if (typeof battleState !== 'undefined' && battleState) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   const player = window.player;
   if (!player) return;
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !infiniteInteractKeyWasDown;
-  infiniteInteractKeyWasDown = keyDown;
   let near = false;
   for (const gate of infiniteReturnGates) {
     if (Math.hypot(player.position.x - gate.x, player.position.z - gate.z) < 2.4) { near = true; break; }

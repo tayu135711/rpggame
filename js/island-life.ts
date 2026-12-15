@@ -168,8 +168,16 @@ function syncIslandResidents() {
   });
 }
 (window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
+// 住民の待機上下動・共通表示の仮想時計(2026/12/16 追加・モーション点検
+// ループ16)。updateIslandLife(dt) のdt積算でだけ進む。以前は
+// performance.now() の絶対位相だったため、メニュー・会話で住民更新が
+// 止まる間に位相だけ進み、再開瞬間に上下動・呼吸・素材クリップが跳んだ。
+// 初期値を実時刻に合わせ、共通表示の位相が従来とずれないようにする。
+let islandLifeVirtualMs = performance.now();
 function updateIslandLife(dt: number, excludeModels?: Set<any>) {
-  syncIslandResidents(); const now = performance.now();
+  syncIslandResidents();
+  islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
+  const now = islandLifeVirtualMs;
   islandResidents.forEach(r => {
     // 2026/12/16 修正(モーション点検ループ14): 回復演出の対象住民は
     // 演出側が姿勢を決めるため通常更新から外す。ただし歩行の傾きだけは

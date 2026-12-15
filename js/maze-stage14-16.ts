@@ -462,9 +462,13 @@ function updateStage14Fridge(dt: number, visualDt: number = dt): void {
   (window as any).__stage14FreshnessMult = stage14ZoneFreshnessMult(zone);
   if (zone !== stage14CurrentZone) {
     const first = stage14CurrentZone === null;
-    stage14CurrentZone = zone;
-    if (!first && typeof window.showToast === 'function') {
-      window.showToast(stage14ZoneToastText(zone));
+    // 場面分岐外で呼ばれるため、会話・メニュー・戦闘中(visualDt=0)は
+    // 鮮度倍率だけ更新し、温度帯の案内は探索へ戻ってから出す
+    if (first || visualDt > 0) {
+      stage14CurrentZone = zone;
+      if (!first && typeof window.showToast === 'function') {
+        window.showToast(stage14ZoneToastText(zone));
+      }
     }
   }
 }
@@ -871,7 +875,8 @@ function updateStage15DryYard(dt: number, visualDt: number = dt): void {
       state.wetMesh.material.opacity += (targetWetOpacity - state.wetMesh.material.opacity) * blend;
     }
   }
-  if (!stage15WetHintShown) {
+  // 場面分岐外で呼ばれるため、会話・メニュー・戦闘中(visualDt=0)は案内を出さない
+  if (!stage15WetHintShown && visualDt > 0) {
     const playerRef = (window as any).player;
     if (playerRef && stage15MoveSpeedMultAt(
       stage15RunStates.map(s => s.rect), playerRef.position.x, playerRef.position.z) < 1) {
@@ -1506,6 +1511,7 @@ let stage16Ride: {
   turnDirX: number; // 入ってきた向き(単位ベクトル)
   turnDirZ: number;
 } | null = null;
+let stage16TrolleyLastUpdateMs = 0;
 let stage16SignArrows: Array<{ mesh: any; mat: any; toNode: string; junctionId: string }> = [];
 let stage16WindPoints: any = null;
 let stage16WindParticles: Array<{ ox: number; oy: number; oz: number; phase: number }> = [];
@@ -2479,6 +2485,16 @@ function updateStage16Trolley(dt: number): void {
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') {
     if (stage16Ride) { stage16Ride = null; (window as any).stage16TrolleyRiding = false; }
     return;
+  }
+  // 会話・メニュー・戦闘で止まっていた間のキー操作を、復帰フレームで
+  // 発車・降車・進路選択の押下として拾わない(長押しの加減速は従来どおり)
+  {
+    const nowMs = performance.now();
+    if (stage16Ride && stage16TrolleyLastUpdateMs > 0
+      && nowMs - stage16TrolleyLastUpdateMs > FIELD_INTERACT_RESUME_GAP_MS) {
+      stage16Ride.prevKeys = { ...(((window as any).keys || {}) as Record<string, boolean>) };
+    }
+    stage16TrolleyLastUpdateMs = nowMs;
   }
   const steps = Math.max(1, Math.min(6, Math.ceil(dt / (1 / 60))));
   const subDt = dt / steps;
@@ -6007,7 +6023,7 @@ interface Ship101Interactable {
 }
 let ship101Interactables: Ship101Interactable[] = [];
 
-interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number }
+interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number; exitT?: number; exitBaseScale?: number; exitBaseY?: number }
 let ship101Washups: Ship101Washup[] = [];
 
 /** 実り(野いちご・木の実)を堆肥の保存状態へ足す(event-stage.ts の報酬と同じ経路) */
@@ -6496,6 +6512,8 @@ function openShip101CabinDoor(): void {
 /** 大波が引いたあと: 甲板に実りや小コイン入りの樽が流れ着く(同時に最大4つ) */
 function onShip101WaveFinished(): void {
   if (!ship101Run.active || currentMapMode !== 'stage') return;
+  // 退場演出の途中で次の波が来ても、取り除く樽は破棄まで済ませる
+  for (const w of ship101Washups) if (w.taken) disposeShip101Object(w.mesh);
   ship101Washups = ship101Washups.filter((w) => !w.taken);
   for (let i = 0; i < 2 && ship101Washups.length < 4; i++) {
     const x = -13 + Math.random() * 26;
@@ -6538,7 +6556,19 @@ function updateShip101(dt: number): void {
 
   // 流れ着いた樽: 浮き上がり演出を進め、近づくと自動で拾う
   for (const w of ship101Washups) {
-    if (w.taken) continue;
+    if (w.taken) {
+      // 報酬は即時のまま、樽だけ浮き上がって縮んで消す(二値消失の解消)
+      if (typeof w.exitT === 'number' && w.exitT < 1) {
+        w.exitT = Math.min(1, w.exitT + Math.max(0, dt || 0) / 0.4);
+        const baseScale = typeof w.exitBaseScale === 'number' ? w.exitBaseScale : 0.9;
+        const sc = baseScale * Math.max(0.01, 1 - w.exitT * 0.9);
+        w.mesh.scale.set(sc, sc, sc);
+        w.mesh.position.y = (w.exitBaseY || 0) + w.exitT * 0.55;
+        w.mesh.rotation.z = w.exitT * 0.35;
+        if (w.exitT >= 1) disposeShip101Object(w.mesh);
+      }
+      continue;
+    }
     if (w.appearT < 1) {
       w.appearT = Math.min(1, w.appearT + Math.max(0, dt || 0) / 0.6);
       const k = 1 - Math.pow(1 - w.appearT, 3);
@@ -6548,7 +6578,9 @@ function updateShip101(dt: number): void {
     }
     if (Math.hypot(px - w.x, pz - w.z) < 1.5) {
       w.taken = true;
-      disposeShip101Object(w.mesh);
+      w.exitT = 0;
+      w.exitBaseScale = w.mesh.scale ? w.mesh.scale.x : 0.9;
+      w.exitBaseY = w.mesh.position.y;
       ship101Sfx('pickup');
       if (Math.random() < 0.6) {
         const berries = 1 + Math.floor(Math.random() * 2);

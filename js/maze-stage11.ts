@@ -20,7 +20,7 @@ let   stage11TimeLeftMs     = STAGE11_TIME_LIMIT_MS; // 残り制限時間(ms)
 let   stage11TimeWarned     = false; // 警告トーストの多重発火防止
 let   stage11EntranceX      = 0;
 let   stage11EntranceZ      = 0;
-let   stage11LightOfferings: { mesh: any; x: number; z: number; collected: boolean }[] = []; // [{ mesh, x, z, collected }]
+let   stage11LightOfferings: { mesh: any; x: number; z: number; collected: boolean; fadeT?: number }[] = []; // [{ mesh, x, z, collected }]
 
 /** 深淵の底をイメージした、光の乏しい暗紫〜黒の雰囲気に切り替える
  *  (見える距離自体は#stage11-vignetteの中央スポットライトが担うため、
@@ -241,13 +241,25 @@ function spawnStage11LightOffering(x: number, z: number) {
 function updateStage11LightOfferings(dt: number) {
   if (currentStageNo !== 11 || stage11LightOfferings.length === 0) return;
   for (const offer of stage11LightOfferings) {
-    if (offer.collected) continue;
+    if (offer.collected) {
+      // 回収の判定・時間回復は即時のまま、炎と姿だけ短く浮き上がって消す
+      if (typeof offer.fadeT === 'number' && offer.fadeT < 1) {
+        offer.fadeT = Math.min(1, offer.fadeT + Math.max(0, dt || 0) / 0.35);
+        const fade = 1 - offer.fadeT;
+        offer.mesh.userData.flameFade01 = fade;
+        if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(offer.mesh);
+        offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * fade));
+        offer.mesh.position.y = offer.fadeT * 0.3;
+        if (offer.fadeT >= 1) scene.remove(offer.mesh);
+      }
+      continue;
+    }
     // 2026/12/15 修正(夜間点検): 未回収の間、炎を通常松明と同じ式でちらつかせる
     if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(offer.mesh);
     const dist = Math.hypot(player.position.x - offer.x, player.position.z - offer.z);
     if (dist < 1.4) {
       offer.collected = true;
-      scene.remove(offer.mesh);
+      offer.fadeT = 0;
       stage11TimeLeftMs = Math.min(STAGE11_TIME_LIMIT_MS, stage11TimeLeftMs + STAGE11_LIGHT_TIME_BONUS_MS);
       stage11TimeWarned = false; // 十分回復したので、また閾値を下回ったら再警告できるようにする
       updateStage11TimerBadge();

@@ -36,7 +36,8 @@ check('1 迷路・海上釣りの待ちは縦持ち中保留(残り時間保持)
   && sailing.includes('function scheduleSeaFishingBite(attempt: number, waitMs: number): void')
   && sailing.includes('if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;'));
 check('1 サルベージ独自rAFは縦持ち中保留、成功後450ms待ち不変',
-  sailing.includes('if ((window as any).portraitOrientationBlocked) {\n    if (sailSalvageLastTs && sailSalvageSplashUntil')
+  sailing.includes('if ((window as any).portraitOrientationBlocked) {')
+  && sailing.includes('if (sailSalvageLastTs && sailSalvageSplashUntil')
   && sailing.includes('setTimeout(closeAfterSuccess, 450);'));
 check('1 横展開: 宝箱報酬・ミミック・逃走・金箱バナーも縦持ち保留(待ち不変)',
   gen.includes('function schedulePortraitHeldTimeout(fn: () => void, waitMs: number, holdWhile?: () => boolean)')

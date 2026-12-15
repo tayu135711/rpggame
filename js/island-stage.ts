@@ -817,8 +817,9 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   }
   animation.spoon.position.x = sideR * 0.38;
   userData.headGroup.rotation.set(animation.headRotation[0] + (finish ? -0.02 : 0.09), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
-  if (userData.openEyes) userData.openEyes.visible = finish ? animation.eyes.open : false;
-  if (userData.blinkEyes) userData.blinkEyes.visible = finish || !animation.eyes.blink;
+  // 仕上げは喜び顔(開いた目)だけ。開いた目と閉じ目を同時に出さない
+  if (userData.openEyes) userData.openEyes.visible = finish ? true : false;
+  if (userData.blinkEyes) userData.blinkEyes.visible = finish ? false : !animation.eyes.blink;
   animation.spoon.rotation.z = stir;
   animation.spoon.rotation.x = -0.45 + Math.sin(elapsed / 140) * (stirring ? 0.12 : 0);
   animation.pot.position.y = 0.02 + (stirring ? Math.abs(Math.sin(elapsed / 105)) * 0.025 : 0);
@@ -921,7 +922,9 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   // かじると段階的に小さくなる(1口目・2口目)
   const bite1 = smooth((elapsed - 1080) / 180);
   const bite2 = smooth((elapsed - 1980) / 180);
-  const foodScale = Math.max(0.02, 1 - bite1 * 0.34 - bite2 * 0.4);
+  // 飲み込み終わりに向けて縮めてから消す(26%の大きさのまま突然消えていた)
+  const swallowShrink = elapsed < 2400 ? 1 : Math.max(0.02, 1 - (elapsed - 2400) / 220);
+  const foodScale = Math.max(0.02, (1 - bite1 * 0.34 - bite2 * 0.4) * swallowShrink);
   animation.food.visible = elapsed < 2620;
   animation.food.position.set(0, foodY, foodZ);
   animation.food.rotation.set(-0.25 * lift, Math.sin(elapsed / 300) * 0.08, 0);
@@ -1252,7 +1255,6 @@ function updateIslandPlayer(dt: number) {
     if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
     return;
   }
-  if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
   refreshIslandTutorialGuide();
   // 2026/08/11 追加: メニューが開いている間はプレイヤー移動・港や釣り場などの
   // 近接確認ダイアログの判定を止める(メニューの裏で移動してしまい、確認ダイアログが
@@ -1270,6 +1272,8 @@ function updateIslandPlayer(dt: number) {
     return;
   }
 
+  // 島住民もメニュー・会話中は止める(タケオ・船・発見物と同じ「島の時間が止まる」扱い)
+  if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
   let dx = 0, dz = 0;
   const fishingMovementLocked = fishingState === 'waiting' || fishingState === 'bite'
     || (typeof fishingReel !== 'undefined' && !!fishingReel) || (typeof fishingCast !== 'undefined' && !!fishingCast); // リール中も歩いて糸を伸ばさない
@@ -1429,13 +1433,19 @@ function updateIslandPlayer(dt: number) {
  * 島に戻った直後に会話イベントが始まると、会話中ずっと海しか映らなかった。
  * snap=true なら補間せずに即座に合わせる(島を開いた瞬間用)。
  */
+let islandCameraLastAt = 0;
 function followIslandCamera(snap: boolean = false) {
+  // 補間係数はフレームレート依存だったためdt換算する(60Hzでの見え方は同じ)
+  const camNow = performance.now();
+  const camDt = islandCameraLastAt ? Math.min(0.1, Math.max(0, (camNow - islandCameraLastAt) / 1000)) : 1 / 60;
+  islandCameraLastAt = camNow;
+  const camLerp = (k: number) => 1 - Math.pow(1 - k, camDt * 60);
   if (islandPlayerEatAnimation) {
     // 2026/12/09 修正(実機指摘): 寄りが強すぎて、主人公の向こうに立つキャラが
     // 画面いっぱいに映っていた。少し引いて、主人公と周りが見える距離にする。
     const closeUp = new THREE.Vector3(0, 1.9, 4.6);
     const cameraTarget = islandPlayer.position.clone().add(closeUp);
-    islandCamera.position.lerp(cameraTarget, 0.14);
+    islandCamera.position.lerp(cameraTarget, camLerp(0.14));
     islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.92, 0)));
     islandCamera.fov = 42;
     islandCamera.updateProjectionMatrix();
@@ -1443,7 +1453,7 @@ function followIslandCamera(snap: boolean = false) {
   }
   if (islandPlayerCookingAnimation) {
     const closeUp = new THREE.Vector3(0, 1.85, 4.7);
-    islandCamera.position.lerp(islandPlayer.position.clone().add(closeUp), 0.12);
+    islandCamera.position.lerp(islandPlayer.position.clone().add(closeUp), camLerp(0.12));
     islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.77, 0.45)));
     islandCamera.fov = 42;
     islandCamera.updateProjectionMatrix();
@@ -1462,7 +1472,7 @@ function followIslandCamera(snap: boolean = false) {
   // 島の小道具や主人公が画面いっぱいに迫りすぎないよう、適度に引いた見下ろし視点にする。
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.2, 7.2).multiplyScalar(camDistanceScale));
   if (snap) islandCamera.position.copy(targetPos);
-  else islandCamera.position.lerp(targetPos, 0.1);
+  else islandCamera.position.lerp(targetPos, camLerp(0.1));
   islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.28, 0)));
 }
 // 2026/10/26 追加: タイトル画面の背景プレビュー。本編と別の動画を読み込まず、

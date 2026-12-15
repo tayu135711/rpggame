@@ -162,11 +162,8 @@ function appearanceTickPreview(now: number): void {
     st.model.position.y = st.baseY + (0.5 + 0.5 * Math.sin(t * 2.4)) * 0.024; // 基準より下へ沈まない
     if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(st.model, now); // 呼吸・まばたき・素材クリップ
     else if (st.model.userData && st.model.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(st.model, now);
-    const blinker = st.model.userData && st.model.userData.setBlink;
-    if (typeof blinker === 'function') {
-      if (now >= st.nextBlinkAt) { blinker(true); st.blinkUntil = now + 130; st.nextBlinkAt = now + 2400 + Math.random() * 2200; }
-      else if (st.blinkUntil && now >= st.blinkUntil) { blinker(false); st.blinkUntil = 0; }
-    }
+    // まばたきは共通表示(updateCharacterPresentation)に一本化する。自前で閉じても
+    // 次フレームに共通表示が開き直し、1フレームだけのまばたきになっていた。
   }
   st.renderer.render(st.scene, st.camera);
   st.raf = requestAnimationFrame(appearanceTickPreview);

@@ -268,6 +268,7 @@ function playStoneGolemClip(model: any, kind: string, durationMs?: number): void
 function updateStoneGolemMixer(model: any, elapsedMs: number): void {
   const ud = model && model.userData;
   if (!ud || !ud.golemMixer) return;
+  if (ud.fainted) { ud.golemLastMs = elapsedMs; return; } // ひんし中は待機クリップを止める
   const played = ud.golemPlayedFor || (ud.golemPlayedFor = {});
   const trigger = (anim: any, kind: string) => {
     if (!anim || typeof anim.start !== 'number') return;

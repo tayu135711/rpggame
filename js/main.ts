@@ -723,7 +723,7 @@ interface BossDialogueStagingState {
   fadeMaterials: { mat: any; opacity: number; transparent: boolean }[];
   registryEntry: any;
   fogSaved: { near: number; far: number } | null;
-  followers: { mesh: any; fromX: number; fromZ: number; markX: number; markZ: number; rot: number }[];
+  followers: { mesh: any; fromX: number; fromZ: number; markX: number; markZ: number; rot: number; fromRot: number }[];
   // 会話の間だけ少し明るくする前の、環境光・太陽光の強さ(終わったら戻す)
   lightSaved: { hemi: number; sun: number } | null;
 }
@@ -991,6 +991,7 @@ function startBossDialogueStaging(opts: {
         mesh: m, fromX: m.position.x, fromZ: m.position.z,
         markX, markZ,
         rot: Math.atan2(opts.bossX - markX, opts.bossZ - markZ),
+        fromRot: m.rotation.y,
       });
     });
   }
@@ -1134,11 +1135,22 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
     player.position.x = st.playerFrom.x + (st.playerMark.x - st.playerFrom.x) * slide;
     player.position.z = st.playerFrom.z + (st.playerMark.z - st.playerFrom.z) * slide;
     player.rotation.y = bossDialogueAngleLerp(st.playerFrom.rot, st.playerMark.rot, slide);
+    // 立ち位置へ滑る間は歩行ポーズを付ける(脚・腕が止まったまま滑っていた)
+    const slideDt = Math.min(0.1, Math.max(0.001, (now - ((st as any).lastSlideAt || now)) / 1000));
+    (st as any).lastSlideAt = now;
+    const slideDelta = Math.abs(slide - ((st as any).prevSlide ?? slide));
+    (st as any).prevSlide = slide;
+    const playerSlideDist = Math.hypot(st.playerMark.x - st.playerFrom.x, st.playerMark.z - st.playerFrom.z) * slideDelta;
+    if (typeof updateWalkAnimation === 'function') updateWalkAnimation(player, slideDt, playerSlideDist > 0.0005);
     for (const f of st.followers) {
       if (!f.mesh) continue;
       f.mesh.position.x = f.fromX + (f.markX - f.fromX) * slide;
       f.mesh.position.z = f.fromZ + (f.markZ - f.fromZ) * slide;
-      f.mesh.rotation.y = f.rot;
+      f.mesh.rotation.y = bossDialogueAngleLerp(f.fromRot, f.rot, slide); // 向きが初フレームで跳ばない
+      const fSlideDist = Math.hypot(f.markX - f.fromX, f.markZ - f.fromZ) * slideDelta;
+      if (typeof (window as any).updateFollowerWalkMotion === 'function') {
+        (window as any).updateFollowerWalkMotion(f.mesh, slideDt, fSlideDist);
+      }
     }
   }
   if (st.mesh) {

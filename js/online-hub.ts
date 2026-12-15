@@ -136,9 +136,9 @@ function onlineExpiryRemainingText(expiresAt: any): string {
 if (!expiresAt) return '';
 const t = new Date(String(expiresAt)).getTime();
 if (Number.isNaN(t)) return '';
+if (t <= Date.now()) return '（期限切れ）';
 const days = Math.ceil((t - Date.now()) / 86400000);
-if (days < 0) return '（期限切れ）';
-if (days === 0) return '（今日まで）';
+if (days <= 1) return '（今日まで）';
 if (days <= 7) return `（あと${days}日）`;
 return '';
 }
@@ -207,7 +207,9 @@ body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知�
 const list = onlineFeatureEl2('div', 'announce-list');
 list.append(onlineStateCard('読み込み中……', { loading: true }));
 body.append(list);
-const result = await onlineApi('GET', '/api/v1/announcements');
+let result: { status: number; body: any };
+try { result = await onlineApi('GET', '/api/v1/announcements'); }
+catch { result = { status: 0, body: null }; }
 const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
 list.textContent = '';
 if (result.status !== 200 || !items) {
@@ -396,7 +398,9 @@ const list = onlineFeatureEl2('div', 'present-list');
 list.append(onlineStateCard('読み込み中……', { loading: true }));
 body.append(list);
 onlineProcessPendingPresentGrants();
-const result = await onlineApi('GET', '/api/v1/presents');
+let result: { status: number; body: any };
+try { result = await onlineApi('GET', '/api/v1/presents'); }
+catch { result = { status: 0, body: null }; }
 const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
 list.textContent = '';
 if (result.status !== 200 || !items) {
@@ -555,7 +559,7 @@ return;
 }
 btn.disabled = true;
 try {
-const result = await onlineApi('POST', '/api/v1/feedback', { category, message: text, clientVersion: '1.0.0' });
+const result = await onlineApi('POST', '/api/v1/feedback', { category, message: text, clientVersion: '1.3.0' });
 if (result.status === 202) {
 showToast('送信しました。ありがとうございます！');
 onlineSetFeedbackResult(resultEl, '送信しました。ありがとうございます！', true);
@@ -1994,7 +1998,9 @@ if (!body) return;
 const seq = ++onlineArenaViewSeq;
 body.textContent = '';
 body.append(onlineStateCard('読み込み中……', { loading: true }));
-const meResult = await onlineApi('GET', '/api/v1/arena/me');
+let meResult: { status: number; body: any };
+try { meResult = await onlineApi('GET', '/api/v1/arena/me'); }
+catch { meResult = { status: 0, body: null }; }
 if (seq !== onlineArenaViewSeq) return;
 body.textContent = '';
 if (meResult.status !== 200) {
@@ -2254,7 +2260,12 @@ if (granted && typeof (window as any).showToast === 'function') {
 }
 }
 
+const onlineArenaClaiming = new Set<number>();
 async function onlineClaimArenaReward(milestoneWins: number): Promise<void> {
+// 連打・二重ボタンで、付与されないまま受け取り済み記録だけ残る競合を防ぐ
+if (onlineArenaClaiming.has(milestoneWins)) return;
+onlineArenaClaiming.add(milestoneWins);
+try {
 const result = await onlineApi('POST', '/api/v1/arena/rewards/claim', { milestoneWins });
 if (result.status !== 200 || !result.body) {
 if (typeof (window as any).showToast === 'function') (window as any).showToast('ごほうびを受け取れませんでした。少し待ってから試してね。');
@@ -2275,6 +2286,11 @@ if (typeof (window as any).showToast === 'function') {
 (window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。渡せるようになったらお渡しします。');
 }
 void onlineRenderArenaHome();
+} catch {
+if (typeof (window as any).showToast === 'function') (window as any).showToast('通信に失敗しました。少し待ってから試してね。');
+} finally {
+onlineArenaClaiming.delete(milestoneWins);
+}
 }
 
 async function onlineRenderArenaRewards(host: HTMLElement): Promise<void> {
@@ -2575,8 +2591,10 @@ opponentName: String(result.body.opponentName || '').trim(),
 members: members.slice(0, 4),
 };
 onlineShowArenaFoundIntro();
-} catch (err) {
+ } catch (err) {
 stopSearchTimer();
+// キャンセル済みなら、遅れて来た失敗で表示を上書きしない
+if (seq !== onlineArenaViewSeq) return;
 showToast('通信に失敗しました。少し待ってから試してね');
 void onlineRenderArenaHome();
 }

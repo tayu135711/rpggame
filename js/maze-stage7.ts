@@ -833,7 +833,12 @@ function animateStage7Steam(mesh: any, now: number, strength: number): void {
   const puffs = mesh?.userData?.steamPuffs;
   if (!Array.isArray(puffs)) return;
   for (const p of puffs) {
-    const phase = (now * 0.00045 * (0.8 + strength * 0.5) + p.phase) % 1;
+    // 強さを大きな実時間値へ掛けると強さ変更で位相が跳ぶ。dt積算位相にする
+    const dtSec = typeof p._steamLastNow === 'number' ? Math.min(0.1, Math.max(0, (now - p._steamLastNow) / 1000)) : 0;
+    p._steamLastNow = now;
+    if (typeof p._steamPhase !== 'number') p._steamPhase = p.phase;
+    p._steamPhase = (p._steamPhase + dtSec * 0.45 * (0.8 + strength * 0.5)) % 1;
+    const phase = p._steamPhase;
     p.mesh.position.y = 0.35 + phase * (1.1 + strength * 0.5);
     p.mesh.position.x = p.x + Math.sin(now * 0.002 + p.phase * 9) * 0.08;
     p.mesh.scale.setScalar((0.85 + phase * 1.1) * (0.85 + strength * 0.4));

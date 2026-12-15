@@ -51,7 +51,7 @@ console.log('\n[deco-placement-pointer] プレビュー可否と確定可否の�
 check('確定はプレビュー可否(decorationPlacementValid)で門を閉じる',
   deco.includes('if (!decorationPlacementActive || !decorationPlacementValid) return;'));
 check('可動装飾の確定は moveIslandDecoration を呼ぶ',
-  deco.includes('move(source.movableId, point.x, point.z)'));
+  deco.includes('move(source.movableId, point.x, point.z, rotation)'));
 check('置けない理由の文言がある(赤表示+理由)',
   deco.includes('getMovablePlacementIssue') && deco.includes('ほかの飾りと重なってしまうよ'));
 

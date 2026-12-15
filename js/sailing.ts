@@ -8859,8 +8859,13 @@ function updateSailing(dt: number): void {
   sailFishSpotVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
     const period = (seaFishState === 'waiting' && seaFishSpot === v.def) ? 900 : 1900;
+    // 周期切替で位相が跳ばないようdt積算する
+    const rippleDt = typeof (v as any)._rippleLastNow === 'number' ? Math.min(100, Math.max(0, now - (v as any)._rippleLastNow)) : 0;
+    (v as any)._rippleLastNow = now;
+    if (typeof (v as any)._ripplePhase !== 'number') (v as any)._ripplePhase = v.phase;
+    (v as any)._ripplePhase = ((v as any)._ripplePhase + rippleDt / period) % 1;
     v.ripples.forEach((rip, i) => {
-      const ph = ((now / period) + i * 0.5 + v.phase) % 1;
+      const ph = ((v as any)._ripplePhase + i * 0.5) % 1;
       const sc = 0.7 + ph * 1.6;
       rip.scale.set(sc, sc, sc);
       rip.material.opacity = (1 - ph) * 0.55;

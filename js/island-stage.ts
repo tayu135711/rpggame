@@ -786,8 +786,7 @@ function playIslandPlayerCookingAnimation(): boolean {
   };
   (islandPlayerCookingAnimation as any).blockyMixerPaused = !!userData.blockyMixerPaused;
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
-  player.rotation.y = 0; // 正面(+z)を島カメラへ向けて料理する姿を見せる
-  return true;
+  return true; // 向きは更新側で正面へなめらかに回す(開始瞬間に跳ばせない)
 }
 
 function updateIslandPlayerCookingAnimation(now: number): void {
@@ -827,7 +826,13 @@ function updateIslandPlayerCookingAnimation(now: number): void {
     userData.armR.rotation.set(mix(animation.rightRotation[0] ?? 0, -0.72, reach) - stir * 0.3, stir, mix(animation.rightRotation[2] ?? 0, sideR * 0.62, reach) - celebrate * sideR * 1.1);
   }
   animation.spoon.position.x = sideR * 0.38;
-  userData.headGroup.rotation.set(animation.headRotation[0] + (finish ? -0.02 : 0.09), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
+  { // 向き: 開始0.22秒で正面へ、終わり0.27秒で元の向きへ戻す
+    const fromYaw = animation.playerRotation[1] ?? 0;
+    let dy = -fromYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const faceT = elapsed < 220 ? smooth(elapsed / 220) : elapsed >= 980 ? 1 - smooth((elapsed - 980) / 270) : 1;
+    animation.player.rotation.y = fromYaw + dy * faceT;
+  }
+  userData.headGroup.rotation.set(animation.headRotation[0] + (0.09 - 0.11 * smooth((elapsed - 760) / 160)), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
   // 仕上げは喜び顔(開いた目)だけ。開いた目と閉じ目を同時に出さない
   if (userData.openEyes) userData.openEyes.visible = finish ? true : false;
   if (userData.blinkEyes) userData.blinkEyes.visible = finish ? false : true; // 仕上げ前は閉じ目だけ(両方消えない)
@@ -861,9 +866,7 @@ function playIslandPlayerEatingAnimation(): boolean {
   };
   // 固定ポーズとGLTFの待機アニメーションが同じ腕を同時に動かすと、手が交差する。
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
-  // 主人公モデルの正面はローカル+z。島カメラは+z側にあるため rotation.y=0 でカメラを向く。
-  player.rotation.y = 0;
-  return true;
+  return true; // 向きは更新側で正面へなめらかに回す
 }
 
 function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): void {
@@ -980,6 +983,12 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   player.position.y = baseY + chewBounce + celebrate * 0.16;
   if (elapsed >= duration - 1) player.position.y = baseY;
 
+  { // 向き: 開始0.35秒で正面へ、終わり0.25秒で元の向きへ戻す
+    const fromYaw = animation.playerRotation[1] ?? 0;
+    let dy = -fromYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const faceT = elapsed < 350 ? smooth(elapsed / 350) : elapsed >= 2950 ? 1 - smooth((elapsed - 2950) / 250) : 1;
+    player.rotation.y = fromYaw + dy * faceT;
+  }
   const eyesClosed = chewing || satisfied;
   if (userData.openEyes) userData.openEyes.visible = eyesClosed ? false : animation.eyes.open;
   if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed ? true : animation.eyes.blink;
@@ -1294,11 +1303,9 @@ function updateIslandPlayer(dt: number) {
     updateMukimukiIdle(dt);
     updatePortIdle(dt);
     if (typeof window.updateIslandDiscoveries === 'function') window.updateIslandDiscoveries(dt);
-    if (typeof window.updateCharacterPresentation === 'function'
-      && typeof (window as any).getIslandResidentModels === 'function') {
-      for (const m of ((window as any).getIslandResidentModels() || [])) {
-        if (m) window.updateCharacterPresentation(m, performance.now());
-      }
+    // 住民は歩行途中の姿勢で凍らせず、待機・歩行だけ進める
+    if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
+    if (typeof window.updateCharacterPresentation === 'function') {
       window.updateCharacterPresentation(islandPlayer, performance.now());
     }
     if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);

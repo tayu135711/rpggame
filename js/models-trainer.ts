@@ -3235,6 +3235,17 @@ function updateGhostHeroWalk(group: any, dt: number, moving: boolean) {
 
 function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   if (group?.userData?.fieldHealMotionUntil > performance.now()) return;
+  // 実変位で歩行を決める。壁押しで止まっているのに足だけ動く、速度が変わる
+  // 場所で足運びが合わない、を防ぐ。ワープ級の跳びは上限で切る
+  if (group && group.position) {
+    const gu = group.userData || (group.userData = {});
+    const lastX = typeof gu._walkLastX === 'number' ? gu._walkLastX : group.position.x;
+    const lastZ = typeof gu._walkLastZ === 'number' ? gu._walkLastZ : group.position.z;
+    gu._walkDisp = Math.min(0.5, Math.hypot(group.position.x - lastX, group.position.z - lastZ));
+    gu._walkLastX = group.position.x;
+    gu._walkLastZ = group.position.z;
+    if (moving && gu._walkDisp < 0.0008) moving = false;
+  }
   // 2026/12/05 追加: スライム型は手足が無いので、専用の上下動+スカッシュで歩く
   if (group && group.userData && group.userData.heroForm === 'slime') {
     updateSlimeHeroWalk(group, dt, moving);
@@ -3270,7 +3281,7 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   const u = group.userData;
   const exhausted = u.dashExhaustionUntil > performance.now();
   if (moving) {
-    u.walkPhase += dt * 9;
+    u.walkPhase += (typeof u._walkDisp === 'number' && u._walkDisp > 0 ? u._walkDisp * 1.875 : dt * 9); // 通常速度4.8で従来のdt*9と一致
     const swing = Math.sin(u.walkPhase) * 0.55;
     u.legL.rotation.x =  swing;
     u.legR.rotation.x = -swing;

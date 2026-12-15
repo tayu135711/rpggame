@@ -1391,6 +1391,8 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         try { ud.setBlink(false); } catch (e) {}
       }
       if (ud) ud.sakuramochiBuffMotionActive = false;
+      // 支援の溜め予約を残すとゴーレムのため咆哮が以後ずっと出なくなる
+      if (ud && ud.bossSkillChargeAnim && ud.bossSkillChargeAnim.start === start) delete ud.bossSkillChargeAnim;
       if (ud) ud.supportMotionCount = Math.max(0, (ud.supportMotionCount || 1) - 1);
       if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
       // バフが続いている間は待機でも塩漬けの花を開いたままにする
@@ -6385,6 +6387,11 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   if (!mesh) return;
   mesh.userData.fainted = false;
   delete mesh.userData.faintAnim;
+  // 反撃で倒れた場合など、古い攻撃・被弾・防御状態が残ると復活直後に
+  // 期限切れの終了処理が走り着地の弾みと競合する。まとめて消す
+  for (const k of ['atkAnim','hitAnim','defendAnim','counterAnim','coverAnim','mimicAnim','chargeStartAnim','landAnim','bossSkillChargeAnim']) {
+    delete mesh.userData[k];
+  }
   mesh.position.y = 0;
   mesh.rotation.x = 0;
   mesh.rotation.z = 0;
@@ -6929,6 +6936,8 @@ function updateAttackMotions() {
     // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
     // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。
     if (mesh.userData.defeatAnim || mesh.userData.fainted) {
+      // 連携中に倒れたら突撃位置・高さで固まらず、定位置のひんし姿勢へ移す
+      if (mesh.userData.coopAnim && typeof finishCoopAllyMesh === 'function') finishCoopAllyMesh(mesh);
       if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
       if (mesh.userData.stanceGlow) setStanceGlow(mesh, null);
       if (mesh.userData.coverAnim) delete mesh.userData.coverAnim;
@@ -8671,7 +8680,12 @@ function updateAttackMotions() {
           const desiredYaw = mesh.userData.faceCameraYaw + (rotY - baseRotY);
           let yawDiff = desiredYaw - mesh.rotation.y;
           yawDiff = Math.atan2(Math.sin(yawDiff), Math.cos(yawDiff));
-          rotY = mesh.rotation.y + yawDiff * 0.16;
+          // 毎フレーム固定割合だとフレームレートで速さが変わる。経過時間で寄せる(60fpsで従来の0.16倍)
+          const yawNowMs = battleNow();
+          const yawPrevMs = typeof mesh.userData._faceYawPrevMs === 'number' ? mesh.userData._faceYawPrevMs : 0;
+          mesh.userData._faceYawPrevMs = yawNowMs;
+          const yawDt = yawPrevMs > 0 && yawNowMs > yawPrevMs ? Math.min(0.05, (yawNowMs - yawPrevMs) / 1000) : 1 / 60;
+          rotY = mesh.rotation.y + yawDiff * (1 - Math.exp(-10.5 * yawDt));
         }
         mesh.position.x = px;
         mesh.position.z = pz;

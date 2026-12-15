@@ -87,6 +87,9 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 const code = transformSync('s.ts',
+  // 2026/12/16 変更(モーション点検ループ23): 消去タイマーが保留方式の
+  // scheduleNoticeHide 経由になったため、抽出にも含める。
+  fnBody(party, 'scheduleNoticeHide') + '\n' +
   fnBody(party, 'repositionToast') + '\n' + fnBody(party, 'showToast') + '\n' + fnBody(party, 'showStatChangeOverlay')).code;
 vm.runInContext(code, sandbox);
 

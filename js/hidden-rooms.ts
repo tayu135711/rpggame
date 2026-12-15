@@ -142,6 +142,47 @@ interface HiddenRoomDebris {
 }
 let hiddenRoomDebris: HiddenRoomDebris[] = [];
 
+/**
+ * 壁まわりの沈下消失(2026/12/16 追加・モーション点検ループ23)。
+ * ひび割れ表示は壁が沈むのにその場で二値消失し、102のKenney壁の
+ * 見た目も壊した瞬間に二値で消えていた。判定・記録は即時確定のまま、
+ * 見た目だけ壁の沈下(0.45秒・2.65)と同じ形で沈めてから消す。
+ * hideOnly=true はKenney壁用(共有素材のため破棄せず隠して高さを戻す)。
+ */
+const HIDDEN_ROOM_WALL_SINK_SEC = 0.45;
+function hiddenRoomWallSinkY(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return -2.65 * c * c * (3 - 2 * c);
+}
+interface HiddenRoomSinkExit { mesh: any; baseY: number; t: number; hideOnly: boolean }
+let hiddenRoomSinkExits: HiddenRoomSinkExit[] = [];
+function beginHiddenRoomSinkExit(mesh: any, hideOnly: boolean): void {
+  if (!mesh || !mesh.position) return;
+  if (hiddenRoomSinkExits.some((e) => e.mesh === mesh)) return;
+  hiddenRoomSinkExits.push({ mesh, baseY: mesh.position.y, t: 0, hideOnly });
+}
+function updateHiddenRoomSinkExits(dt: number): void {
+  if (!hiddenRoomSinkExits.length) return;
+  const step = Math.max(0, Math.min(dt || 0, 0.1));
+  hiddenRoomSinkExits = hiddenRoomSinkExits.filter((e) => {
+    e.t += step / HIDDEN_ROOM_WALL_SINK_SEC;
+    const p = Math.min(1, e.t);
+    e.mesh.position.y = e.baseY + hiddenRoomWallSinkY(p);
+    if (p < 1) return true;
+    if (e.hideOnly) {
+      e.mesh.visible = false;
+      e.mesh.position.y = e.baseY;
+    } else {
+      if (typeof window !== 'undefined' && window.scene) window.scene.remove(e.mesh);
+      if (typeof stageDecorations !== 'undefined') {
+        stageDecorations = stageDecorations.filter((obj: any) => obj !== e.mesh);
+      }
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(e.mesh);
+    }
+    return false;
+  });
+}
+
 /** 部屋の種類を返す。表に無いステージは決定的なフォールバック（5種を回す） */
 function getHiddenRoomKind(stageNo: number): HiddenRoomKind {
   const kind = HIDDEN_ROOM_KIND_BY_STAGE[stageNo];
@@ -724,17 +765,23 @@ function markHiddenRoomBroken(room: HiddenRoom, opts: { silent?: boolean } = {})
   room.broken = true;
   // クイズの部屋は、壊した直後に入ったときにすぐクイズが開くようにする
   room.quizArmed = true;
+  // ひび割れ表示は壁と一緒に沈める(followers)。壁が既に外れている
+  // スイッチ経路などでは単独で沈めて消す。どちらも判定は即時確定。
+  const crackGroup = room.crackGroup;
+  room.crackGroup = null;
+  const wallMeshes = (typeof mazeWallMeshes !== 'undefined' && Array.isArray(mazeWallMeshes))
+    ? mazeWallMeshes : [];
+  const crackFollowsWall = !!(crackGroup && room.wallHandle
+    && wallMeshes.includes(room.wallHandle.mesh));
   if (room.wallHandle && typeof removeRemovableWallSegment === 'function') {
-    removeRemovableWallSegment(room.wallHandle);
+    removeRemovableWallSegment(room.wallHandle,
+      crackFollowsWall ? { followers: [crackGroup] } : {});
     room.wallHandle = null;
   }
-  if (room.crackGroup) {
-    if (typeof window !== 'undefined' && window.scene) window.scene.remove(room.crackGroup);
-    room.crackGroup = null;
-  }
+  if (crackGroup && !crackFollowsWall) beginHiddenRoomSinkExit(crackGroup, false);
   markHiddenRoomFlag(room.id);
   if (typeof saveGame === 'function') saveGame(false);
-  if (room.stageNo === 102) hideHiddenRoomKenneyWall(room);
+  if (room.stageNo === 102) hideHiddenRoomKenneyWall(room, true);
   if (!opts.silent && typeof window !== 'undefined' && typeof window.showToast === 'function') {
     window.showToast('ひび割れた壁を壊した！ かくし部屋だ！');
   }
@@ -759,7 +806,7 @@ function breakHiddenRoomWall(room: HiddenRoom): void {
  * 1秒ごとに探し直して、見つけたら隠す（kenneyHidden で1回だけ）。
  * 位置で見分ける（壁の位置にある子だけが壁の見た目。床タイルはマスの中心なので当たらない）。
  */
-function hideHiddenRoomKenneyWall(room: HiddenRoom): void {
+function hideHiddenRoomKenneyWall(room: HiddenRoom, animate: boolean = false): void {
   if (room.kenneyHidden) return;
   const scene = (typeof window !== 'undefined') ? window.scene : null;
   if (!scene || typeof scene.getObjectByName !== 'function') return;
@@ -769,7 +816,10 @@ function hideHiddenRoomKenneyWall(room: HiddenRoom): void {
   for (const child of group.children) {
     if (!child || !child.position) continue;
     if (Math.abs(child.position.x - room.wallX) < 0.6 && Math.abs(child.position.z - room.wallZ) < 0.6) {
-      child.visible = false;
+      // 壊した瞬間だけ沈めて消す。再訪・非同期読み込み後の後始末は
+      // 従来どおり即時に隠す(入室のたびに壁が崩れて見えないように)。
+      if (animate) beginHiddenRoomSinkExit(child, true);
+      else child.visible = false;
       found = true;
     }
   }
@@ -815,6 +865,7 @@ function hiddenRoomHintText(room: HiddenRoom): string {
  */
 function updateHiddenRooms(dt: number = 0.016): void {
   updateHiddenRoomDebris(dt);
+  updateHiddenRoomSinkExits(dt);
   const mode = (typeof currentMapMode !== 'undefined') ? currentMapMode : 'stage';
   if (mode !== 'stage' && mode !== 'altar') return;
   if (!hiddenRooms.length) return;

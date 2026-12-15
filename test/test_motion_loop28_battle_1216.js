@@ -67,7 +67,8 @@ function segment(src, a, b) {
 // 3 対戦
 {
   check('対戦cleanseSelf: 倒れた味方へ演出イベントを出さない',
-    pvpSrc.includes("if (fighter.hp > 0) events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse'"));
+    // loop33追随: 空振り結果表示のため生存者判定に成功印が付いた(演出対象は従来どおり生存者のみ)
+    pvpSrc.includes("if (fighter.hp > 0) { pvpCleanseSelfAny = true; events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse'"));
   check('対戦全体回復: 満タン対象ごとの0回復を出さず全員満タンで1回だけ',
     pvpSrc.includes('const firstLiving = targetIdxs.find')
     && pvpSrc.includes("amount: 0, moveName: skill.name"));

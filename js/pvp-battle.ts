@@ -734,7 +734,9 @@ function resolvePvpRound(
     // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは対戦では使えない(MP消費なし)。
     if (skill.nutritionGain) {
       events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
-      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+      // loop34: 結果文が無いと再生側が術者名で「には きかなかった」と出し、
+      // 誰に効かなかったのか分からなかった(協力の「協力では つかえない！」と同じ形)。
+      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic, missText: '対戦では つかえない！' });
       return;
     }
     // 2026/12/11 追加(キャラ強さ調整): まねる。同じ陣営で直前に使われたとくぎを
@@ -743,7 +745,9 @@ function resolvePvpRound(
       const rec = lastSkillBySide[otherSide(side)]; // 敵のターンの技をまねる
       if (!rec || actor.mp < rec.skill.mpCost) {
         events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0, skillRole: skill.role, skillElement: skill.element });
-        events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element });
+        // loop34: まねる不発も結果文が無く、再生側が術者名で「には きかなかった」と
+        // 出していた。通常・協力の「まねる もとが ない！」/MP不足の理由にそろえる。
+        events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, missText: !rec ? `${actor.name} は まねる もとが ない！` : 'MPが たりない！' });
         return;
       }
       const eff = rec.skill;
@@ -853,6 +857,7 @@ function resolvePvpRound(
         else events.push({ type: 'miss', side: oppSide, fighterIdx: recipientIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
       }
       if (skill.cleanseSelf) {
+        let pvpCleanseSelfAny = false; // loop33: 誰も解けていないと宣言だけで無言だった(通常戦闘loop30と同じ結果表示)
         own.fighters.forEach((fighter, idx) => {
           if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound || (fighter.boundTurns || 0) > 0) {
             fighter.atkDebuffTurns = 0;
@@ -865,9 +870,10 @@ function resolvePvpRound(
             fighter.boundTurns = 0;
             // loop28: 倒れた味方は状態だけ解き、緑の光・反応のイベントは
             // 出さない(通常戦闘cleanseSelfは生存者だけに演出する)。
-            if (fighter.hp > 0) events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true });
+            if (fighter.hp > 0) { pvpCleanseSelfAny = true; events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true }); }
           }
         });
+        if (!pvpCleanseSelfAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic, missText: 'からだの へんかは なかった！' });
       }
       return;
     }

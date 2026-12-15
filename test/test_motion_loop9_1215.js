@@ -95,7 +95,9 @@ check('ステージ5台座ライトは夜間ブースト基準も状態へ合わ
 check('干し足場の上面高さが共通接地判定に入る',
   stage14.includes('stage15PlatformHeightAt') && maze.includes('platformY'));
 check('動くチョコ壁は警告・上昇の境界で高さが連続する',
-  maze.includes('MOVING_CHOCO_WALL_WARN_PEEK * Math.min(1, (t - downEnd) / 250)')
+  // ループ46追随: 警告の顔出しは peekK へ切り出した(判定値は同じ線形)。
+  // 見た目は visualFraction の包絡で、境界の連続性は維持される。
+  maze.includes('const peekK = Math.min(1, (t - downEnd) / 250);')
   && maze.includes('MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK)'));
 check('トロッコ風粒子はdt積算位相で速度変更で跳ばない',
   stage14.includes('_windPhase'));

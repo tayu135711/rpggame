@@ -127,8 +127,10 @@ check('4 サルベージの揺れはdt積算で、縦持ち中は長押しを解
 // 5 捧げもの・流れ着いた樽の回収退場(報酬・判定は即時のまま)
 check('5 捧げものは炎を落として浮き上がって消える(時間回復は即時)',
   s11.includes('offer.fadeT = 0;')
-  && s11.includes('offer.mesh.userData.flameFade01 = fade;')
-  && s11.includes('offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * fade));')
+  // ループ46追随: ループ40で包絡 exitE 形へ変わっていた(消え方・
+  // 時間回復は不変)。文字列だけ現行へ合わせる。
+  && s11.includes('offer.mesh.userData.flameFade01 = 1 - offer.fadeT;')
+  && s11.includes('offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * (1 - exitE)));')
   // ループ29追随: 包絡終わりで装飾リスト除去+破棄まで行う形へ変わった
   // (消え方・時間回復は不変)
   && s11.includes('if (offer.fadeT >= 1) {')

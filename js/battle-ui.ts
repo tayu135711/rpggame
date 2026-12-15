@@ -1527,9 +1527,8 @@ function updateHpBar(): void {
       if (battleState && battleState.enemies[i]) return;
       // その敵がいなくなったらリセット
       if (m.userData) {
+        // loop54: 大きさは対象拡大の寄せが戻す(直接戻すと跳ぶ)
         m.userData.isTargeted = false;
-        const base = m.userData.baseScale || 1;
-        m.scale.set(base, base, base);
       }
     });
   }
@@ -1542,6 +1541,17 @@ function updateEnemyTargetRow(): void {
   const row = document.getElementById('enemy-target-row');
   if (!row || !battleState) return;
   const state = battleState;
+  // loop54: 3D側の対象拡大はチップを押したときだけ付いていて、キャンバスを
+  // 押してロックしたときは付かなかった(同じロックなのに見え方が違う)。
+  // ロック状態から毎回同期する(未ロックの初期対象は従来どおり拡大しない)
+  if (Array.isArray(window.enemyBattleModels)) {
+    window.enemyBattleModels.forEach((m: any, i: number) => {
+      if (m && m.userData) {
+        m.userData.isTargeted = state.enemies.length > 1
+          && !!(state as any).isLockedOn && i === state.targetIdx;
+      }
+    });
+  }
   if (state.enemies.length <= 1) {
     row.style.display = 'none';
     row.innerHTML = '';
@@ -1616,16 +1626,9 @@ function updateEnemyTargetRow(): void {
         if (Array.isArray(window.enemyBattleModels)) {
           window.enemyBattleModels.forEach((m: any, mi: number) => {
             if (!m) return;
-            if (mi === idx) {
-              m.userData.isTargeted = true;
-              // 小さなスケール強調
-              const scaleVal = (m.userData.baseScale || 1) * 1.06;
-              m.scale.set(scaleVal, scaleVal, scaleVal);
-            } else {
-              m.userData.isTargeted = false;
-              const scaleVal = m.userData.baseScale || 1;
-              m.scale.set(scaleVal, scaleVal, scaleVal);
-            }
+            // loop54: 小さなスケール強調(1.06倍)は常駐表示の寄せで入れる。
+            // ここで直接書くと呼吸の伸縮まで消えて1フレームで跳んでいた
+            m.userData.isTargeted = mi === idx;
           });
         }
       }

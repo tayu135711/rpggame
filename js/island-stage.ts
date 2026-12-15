@@ -3408,7 +3408,12 @@ function isStageCleared(stageNo: number): boolean {
 }
 (window as any).isStageCleared = isStageCleared;
 
-function renderStageSelectGrid() {
+function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/イベントタブ切替だけ印を付ける
+  if (justSwitched) {
+    stageSelectGridEl.classList.remove('just-switched');
+    void stageSelectGridEl.offsetWidth;
+    stageSelectGridEl.classList.add('just-switched');
+  }
   stageSelectGridEl.innerHTML = '';
   renderStageSelectObjective();
   if (stageSelectTab === 'event') {
@@ -4696,13 +4701,14 @@ const tabStageExEl   = document.getElementById('tab-stage-ex');
 const tabStageEventEl = document.getElementById('tab-stage-event');
 if (tabStageMainEl) {
   tabStageMainEl.addEventListener('click', () => {
+    const changed = stageSelectTab !== 'main'; // loop53島
     stageSelectTab = 'main';
     selectedEventStage = false;
     tabStageMainEl.classList.add('active');
     tabStageExEl?.classList.remove('active');
     tabStageEventEl?.classList.remove('active');
     document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
-    renderStageSelectGrid();
+    renderStageSelectGrid(changed);
     // 「船で出航する」の出航港表示をタブに合わせる (2026/12/10)
     if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   });
@@ -4725,6 +4731,7 @@ if (tabStageExEl) {
 if (tabStageEventEl) {
   tabStageEventEl.addEventListener('click', () => {
     if (!window.FEATURE_FLAGS?.eventStages) return; // 2026/11/19: イベントを隠している間は何もしない
+    const changed = stageSelectTab !== 'event'; // loop53島
     stageSelectTab = 'event';
     selectedStage = null;
     selectedEventStage = true;
@@ -4742,7 +4749,7 @@ if (tabStageEventEl) {
       if (typeof saveGame === 'function') saveGame(false);
     }
     refreshEventTabLoginBadge();
-    renderStageSelectGrid();
+    renderStageSelectGrid(changed);
     // 「船で出航する」の出航港表示をタブに合わせる (イベントタブは停泊港から。2026/12/10)
     if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   });
@@ -4771,7 +4778,7 @@ const btnExStageSelectExit  = document.getElementById('btn-ex-stage-select-exit'
 const btnOpenExStageSelect  = document.getElementById('btn-open-ex-stage-select')!;
 let selectedExIdx: number | null = null;
 
-function renderExStageSelectGrid() {
+function renderExStageSelectGrid(justUnlockedIdx?: number) { // loop54島: 解放した直後のタイルだけ印を付ける
   if (!exStageSelectGridEl || typeof EX_STAGES === 'undefined') return;
   exStageSelectGridEl.innerHTML = '';
   EX_STAGES.forEach((ex, i) => {
@@ -4786,7 +4793,7 @@ function renderExStageSelectGrid() {
     const c2 = st.unlocked ? '#' + theme[1]!.toString(16).padStart(6, '0') : '#2a2a34';
     const statusIcon = !st.unlocked ? '錠' : (st.cleared ? '済' : '未');
     const tile = document.createElement('div');
-    tile.className = st.unlocked ? 'stage-tile' : 'stage-tile ex-stage-locked-tile';
+    tile.className = (st.unlocked ? 'stage-tile' : 'stage-tile ex-stage-locked-tile') + (i === justUnlockedIdx ? ' just-unlocked' : '');
     tile.style.position = 'relative';
     tile.innerHTML = `
       <span class="ex-stage-tile-status">${statusIcon}</span>
@@ -4869,18 +4876,23 @@ if (btnExStageAction) {
     } else {
       if (typeof unlockExStage === 'function') unlockExStage(selectedExIdx);
       // 解放した直後、その場で表示を更新して続けて挑めるようにする
-      renderExStageSelectGrid();
+      // loop54島: 解放したタイル・証の数・進捗が二値で替わっていたため、
+      // 解放した直後だけ印を付ける(開くとき・復元時は付けない)
+      renderExStageSelectGrid(selectedExIdx);
       const tiles = document.querySelectorAll('#ex-stage-select-grid .stage-tile');
       selectExStage(selectedExIdx, tiles[selectedExIdx]);
-      updateExStageSelectProofUI();
-      updateExStageSelectProgressUI();
+      updateExStageSelectProofUI(true);
+      updateExStageSelectProgressUI(true);
     }
   });
 }
 
-function updateExStageSelectProofUI(): void {
+function updateExStageSelectProofUI(justChanged = false): void {
   const el = document.getElementById('ex-stage-select-proof-count')!;
-  if (el) el.textContent = String((typeof stageProofs !== 'undefined') ? stageProofs : 0);
+  if (!el) return;
+  el.textContent = String((typeof stageProofs !== 'undefined') ? stageProofs : 0);
+  el.classList.remove('just-unlocked');
+  if (justChanged) { void el.offsetWidth; el.classList.add('just-unlocked'); }
 }
 
 /**
@@ -4888,7 +4900,7 @@ function updateExStageSelectProofUI(): void {
  * これまでは鳥居1本ずつ現地で確認しないと全体の状況が分からなかったが、
  * この画面を開けば一目で分かるようにする。
  */
-function updateExStageSelectProgressUI() {
+function updateExStageSelectProgressUI(justChanged = false) {
   const el = document.getElementById('ex-stage-select-progress')!;
   if (!el || typeof exStageState === 'undefined' || typeof EX_STAGES === 'undefined') return;
   const unlockedCount = exStageState.filter(s => s.unlocked).length;
@@ -4906,6 +4918,8 @@ function updateExStageSelectProgressUI() {
       : 'ステージ11が まもなく解放されます';
   }
   el.textContent = `解放： ${unlockedCount}/${EX_STAGES.length} クリア： ${clearedCount}/${EX_STAGES.length} ${stage11Text}`;
+  el.classList.remove('just-unlocked');
+  if (justChanged) { void el.offsetWidth; el.classList.add('just-unlocked'); }
 }
 
 function openExStageSelectScreen() {

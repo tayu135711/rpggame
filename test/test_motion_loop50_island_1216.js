@@ -26,7 +26,7 @@ const block = at > 0 ? css.slice(at) : '';
     && css.includes('.modal-overlay {')
     && css.includes('animation: dexRegistrationFadeIn 0.18s ease;'));
   check('1 選んだ段だけ印を付けタグを.25秒で入れる',
-    life.includes('function renderCookingModal(justSelectedBentoIndex?: number)')
+    life.includes('function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false)')
     && life.includes("${i === justSelectedBentoIndex ? ' just-selected' : ''}")
     && life.includes('renderCookingModal(Number(b.dataset.bento));')
     && block.includes('.cooking-bento.just-selected .cooking-next-tag {\n  animation: field-badge-in .25s ease-out;'));
@@ -48,7 +48,8 @@ const block = at > 0 ? css.slice(at) : '';
     && dex.includes('renderDenpaSignatureBox(fighter, true);')
     && block.includes('.denpa-signature-current.just-changed {\n  animation: field-badge-in .25s ease-out;'));
   check('2 詳細を開いただけでは再生せず、装備判定・セーブは不変',
-    dex.includes('renderDenpaSignatureBox(fighter);\n\n  if (elIndicator)')
+    // loop54島追随: 詳細表示の直後にレベルアップ連続表示・プレゼント印の後始末が入った
+    dex.includes('renderDenpaSignatureBox(fighter);\n\n  // loop54島:')
     && dex.includes('window.saveGame(false)'));
 }
 

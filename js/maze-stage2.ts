@@ -173,6 +173,25 @@ function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }, ri
   return addRemovableWallSegment(cellToWorldX(edge.c), cellToWorldZ(edge.r) + cellConst / 2, cellConst, wallThick, { riseIn });
 }
 
+/** 池底金箱の大きさ。rise=0.02 の表示閾値では本体は床下でも
+ *  マーカー(y=1.8)が scale0.559・高さ0.467で二値出現していたため、
+ *  最初の1/4だけ包絡を掛ける(rise>=0.25・終端1・判定は従来どおり) */
+function stage2PondChestScale01(rise: number): number {
+  const r = Math.max(0, Math.min(1, rise));
+  const k = Math.min(1, r / 0.25);
+  return (0.55 + 0.45 * r) * (k * k * (3 - 2 * k));
+}
+
+/** 池底のもち兵隊のせり上がり大きさ。沈み込み・土煙が無く
+ *  scale0.35で二値出現していたため、最初の1/4だけ包絡を掛ける
+ *  (t>=0.25・終端1・0.6秒・判定は従来どおり) */
+function stage2PondGuardScale01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const e = 1 - Math.pow(1 - c, 3);
+  const k = Math.min(1, c / 0.25);
+  return Math.max(0.001, (0.35 + 0.65 * e) * (k * k * (3 - 2 * k)));
+}
+
 /** 見た目の水位・レバー・金箱・兵隊を現在の補間値へ反映する(判定には触らない) */
 function applyStage2WaterVisual(): void {
   const level = Math.max(0, Math.min(1, stage2WaterLevelAnim));
@@ -197,15 +216,14 @@ function applyStage2WaterVisual(): void {
     const rise = 1 - eased; // 水が抜けるほどせり上がる
     mesh.visible = rise > 0.02;
     mesh.position.y = mesh.userData._stage2ChestBaseY - (1 - rise) * 0.55;
-    const sc = 0.55 + 0.45 * rise;
+    const sc = Math.max(0.001, stage2PondChestScale01(rise)); // loop52: マーカーの二値出現を消す
     mesh.scale.set(sc, sc, sc);
   }
   if (stage2PondGuard && stage2PondGuard.mesh) {
     const t = Math.max(0, Math.min(1, stage2PondGuardRiseT));
-    const e = 1 - Math.pow(1 - t, 3);
     const base = typeof stage2PondGuard.mesh.userData._stage2GuardBaseScale === 'number'
       ? stage2PondGuard.mesh.userData._stage2GuardBaseScale : 1;
-    const sc = base * (0.35 + 0.65 * e);
+    const sc = base * stage2PondGuardScale01(t); // loop53: 出現の二値跳びを消す
     stage2PondGuard.mesh.scale.set(sc, sc, sc);
     // 共通表示が baseScale から毎フレーム戻すため、せり上がり中はそちらも寄せる
     if (t < 1) stage2PondGuard.mesh.userData.baseScale = sc;

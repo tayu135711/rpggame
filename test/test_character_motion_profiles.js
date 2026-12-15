@@ -121,6 +121,10 @@ console.log('\n[updateAttackMotions] キャラごとの味付け・待機・被�
 const animStart = fxSrc.indexOf('function updateAttackMotions() {');
 const animEnd = fxSrc.indexOf('\n}\n', animStart) + 3;
 const animSrc = fxSrc.slice(animStart, animEnd);
+// loop54戦闘追随: updateAttackMotionsが常駐表示の寄せ residentBlend を使うようになったため一緒に抽出する
+const blendStart = fxSrc.indexOf('function residentBlend(');
+const blendEnd = fxSrc.indexOf('\n}\n', blendStart) + 3;
+const blendSrc = fxSrc.slice(blendStart, blendEnd);
 const clock = { t: 100000 };
 const elementFxCalls = [];
 const actx = {
@@ -143,7 +147,7 @@ const actx = {
   SFX: { attack: () => {} },
 };
 vm.createContext(actx);
-vm.runInContext(strip('anim.ts', profileSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
+vm.runInContext(strip('anim.ts', profileSrc + '\n' + blendSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
 
 function makeAllyMesh(profile) {
   const g = new THREE.Group();
@@ -543,7 +547,7 @@ api.applyMotionParts(partModel, 0.57, 0.55, 'normal', prof);
 check('上のパーツは腕より少し遅れて動く', Math.abs(topPart.node.rotation.z - topPart.baseZ) < Math.abs(sideAtStrike - sidePart.baseX));
 check('被弾でパーツものけぞる配線がある', fxSrc.includes('hitParts') && fxSrc.includes('hitEnv * 0.45 * hitAmp'));
 check('ぼうぎょでパーツも構える配線がある', fxSrc.includes('defendParts') && fxSrc.includes('defendEnv * 0.5'));
-check('ボスのパーツも待機で揺れ、溜めで構える配線がある', fxSrc.includes('bossParts') && fxSrc.includes('charging ? -0.55'));
+check('ボスのパーツも待機で揺れ、溜めで構える配線がある', fxSrc.includes('bossParts') && fxSrc.includes('- 0.55 * chargeBlend'));
 // 積み上がり防止(全キャラ数値点検で発見): 毎フレーム足す形に戻っていないこと
 check('攻撃中は大きさ・高さ・傾きを毎フレーム基準へ戻す', fxSrc.includes('mesh.scale.set(baseScale, baseScale, baseScale);\n      mesh.position.y = 0;\n      mesh.rotation.x = 0;\n      mesh.rotation.z = 0;'));
 check('被弾の高さは基準から決める(足さない)', fxSrc.includes('mesh.position.y = knockEased * (1 - knockEased) * 4 * 0.05 * flinch;') && !fxSrc.includes('mesh.position.y += knockEased'));

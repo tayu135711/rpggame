@@ -5303,7 +5303,12 @@ function updateCrackedSecrets(dt: number = 0.016): void {
       const e = secret.bodyFade01;
       bodyK = e * e * (3 - 2 * e);
       secret.mesh.visible = e > 0.01;
-      const sc = 0.55 + 0.45 * bodyK;
+      // loop52: e=0.01 の表示閾値で scale0.55 の本体が二値出現して
+      // いた(ループ14のスケールフェードの下限が残っていた)。最初の
+      // 1/4だけ包絡を掛ける(bodyK>=0.25・終端1・開封条件は不変)
+      const bodyInK = Math.min(1, bodyK / 0.25);
+      const sc = Math.max(0.001,
+        (0.55 + 0.45 * bodyK) * (bodyInK * bodyInK * (3 - 2 * bodyInK)));
       secret.mesh.scale.set(sc, sc, sc);
     }
     if (secret.shakeT > 0) {
@@ -8337,6 +8342,19 @@ function triggerChestOpenAnimation(chest: any): void {
   chestSparkleAnims.push({ sparkle, elapsedMs: 0, duration: 500 });
 }
 
+/** 場面切替で開封アニメを片付ける。きらめきは装飾リストに無く、
+ *  500ms以内に場面が変わると次の場面に浮いたまま残っていたため、
+ *  除去と破棄まで行う(蓋・せり上がりは宝箱側の片付けに任せ参照だけ捨てる) */
+function clearChestAnimations(): void {
+  for (const a of chestSparkleAnims) {
+    if (window.scene && a.sparkle) window.scene.remove(a.sparkle);
+    if (a.sparkle && typeof disposeStageGeometry === 'function') disposeStageGeometry(a.sparkle);
+  }
+  chestSparkleAnims = [];
+  openingChestAnims = [];
+  chestSpawnRiseAnims = [];
+}
+
 /** 毎フレーム呼び出して、開封中の宝箱のふた・きらめきアニメを進める */
 function updateChestAnimations(dt: number = 0): void {
   const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
@@ -10731,6 +10749,11 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
+  // 2026/12/16 追加(要望): ヒントボタンは豆知識クイズ用。返事の選択肢では出さない
+  const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
+  const hintTextEl = document.getElementById('shrine-quiz-hint');
+  if (hintBtnEl) hintBtnEl.style.display = 'none';
+  if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = 'へんじを えらんでね';
   qEl.textContent = (def && def.prompt) || '';
   if (resultEl) resultEl.style.display = 'none';
@@ -12665,8 +12688,13 @@ function updateAlertMarkerFade(marker: any, wantVisible: boolean, dt: number): v
   marker.userData.alertFade01 = target > cur
     ? Math.min(target, cur + step) : Math.max(target, cur - step);
   const fade = marker.userData.alertFade01;
-  marker.visible = fade > 0.01;
-  if (marker.material) marker.material.opacity = fade * fade * (3 - 2 * fade);
+  // loop54: 本体側の出現フェード(ステージ11亡霊)と濃さを掛け合わせる。
+  // 以前は毎フレームここで濃さ1へ上書きされ、本体が透明でも「！」だけ
+  // 全濃度で二値出現していた。倍率未設定の通常マーカーは従来どおり。
+  const mul = typeof marker.userData.alertFadeMul01 === 'number'
+    ? Math.max(0, Math.min(1, marker.userData.alertFadeMul01)) : 1;
+  marker.visible = fade > 0.01 && mul > 0.01;
+  if (marker.material) marker.material.opacity = fade * fade * (3 - 2 * fade) * mul;
 }
 if (typeof window !== 'undefined') (window as any).updateAlertMarkerFade = updateAlertMarkerFade;
 
@@ -13182,6 +13210,7 @@ function clearStageObjects(): void {
   mazeWallMeshes   = [];
   removableWallAnims = []; // 沈み/せり上がり途中の壁も場面ごと片付ける
   dismissGoldenChestShowcase(true); // 宝箱ショーケースの光・粒子も場面ごと片付ける(dt駆動化で残り得るため)
+  clearChestAnimations(); // loop53: 開封きらめきが次の場面に残らないように
   enemyMeshFades = [];
   mazeWallColliders = [];
   enemies.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
@@ -13260,6 +13289,9 @@ function clearStageObjects(): void {
     disposeStageGeometry(window.shrineHonden);
     window.shrineHonden = null;
   }
+  // loop54: 本殿の光アニメ参照を場面切替で捨てる(破棄済みの扉素材・
+  // 光源を次の場面でも書き続けていた。光り方は従来どおり)
+  shrineShineAnim = null;
   if (typeof altarGates !== 'undefined') {
     altarGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
     altarGates = [];
@@ -13870,8 +13902,12 @@ function setRaftVisual(enabled: boolean): void {
       m.add(raft);
       m.userData.raftMesh = raft;
     } else if (m.userData.raftMesh) {
-      m.remove(m.userData.raftMesh);
+      const raft = m.userData.raftMesh;
+      m.remove(raft);
       m.userData.raftMesh = null;
+      // loop52: 外すだけで形状・専用素材が残っていた(再表示のたびに
+      // 作り直すため蓄積する)。除去と同時に破棄する(表示は不変)
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(raft);
     }
   });
 }
@@ -14028,6 +14064,10 @@ function shrineShine01(elapsedSec: number): number {
 let shrineShineAnim: { startEnvSec: number; doorMat: any; fromIntensity: number; light: any } | null = null;
 function shineShrineHonden(): void {
   if (!window.shrineHonden) return;
+  // loop54: 同じ本殿へ重ねて呼ばれると点光源が積み重なって明るさが
+  // 倍化し、光量も0から育て直して落ち込んでいた。光り済み・進行中は
+  // 何もしない(0.6秒・最終の発光0.8/光量1.5は従来どおり)
+  if (window.shrineHonden.userData.shineLight) return;
   const door = window.shrineHonden.userData.door;
   let doorMat: any = null;
   let fromIntensity = 0;
@@ -14039,6 +14079,7 @@ function shineShrineHonden(): void {
   const light = new THREE.PointLight(0xffaa00, 0, 10);
   light.position.set(0, 2, 3);
   window.shrineHonden.add(light);
+  window.shrineHonden.userData.shineLight = light;
   const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
   shrineShineAnim = { startEnvSec: envSec, doorMat, fromIntensity, light };
   updateShrineShine();
@@ -14272,7 +14313,16 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
 function updateMazeWarpZones(dt: number = 0.016): void {
   if (currentMapMode !== 'stage' || isCurrentVillage) {
     if (mazeWarpZones.length) {
-      mazeWarpZones.forEach(z => { if (z.mesh && window.scene) window.scene.remove(z.mesh); });
+      // loop52: 村・場面切替で外すだけだと形状・素材が場面片付けまで
+      // 残っていた。装飾リストからも外して同時に破棄する(判定は不変)
+      mazeWarpZones.forEach(z => {
+        if (!z.mesh) return;
+        if (window.scene) window.scene.remove(z.mesh);
+        if (typeof stageDecorations !== 'undefined') {
+          stageDecorations = stageDecorations.filter(d => d !== z.mesh);
+        }
+        if (typeof disposeStageGeometry === 'function') disposeStageGeometry(z.mesh);
+      });
       mazeWarpZones = [];
     }
     return;

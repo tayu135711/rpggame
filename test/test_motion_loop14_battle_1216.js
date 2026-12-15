@@ -227,9 +227,11 @@ check('対戦再生: 回復・復活・MPの数字を頭上に出す(満タン�
 }
 
 // ---------- 9(選択強調): 待機更新が1.06倍を含む ----------
+// loop54追随: 対象拡大は二値の targetScale ではなく常駐表示の寄せで
+// 基準大きさへ織り込む形になった(待機中1.06倍という約束は不変)
 check('敵チップ選択強調: 待機の全分岐がisTargetedの1.06倍を含む',
-  fxSrc.includes('const targetScale = mesh.userData.isTargeted ? 1.06 : 1;')
-  && (fxSrc.match(/targetScale/g) || []).length >= 7);
+  fxSrc.includes('(mesh.userData.isTargeted && idleOnly) ? 1 : 0, 12)')
+  && fxSrc.includes('highlightFactor * (1 + 0.06 * targetBlend) * chargeFactor'));
 
 console.log(`モーション点検loop14 戦闘系統: ${failed ? failed + ' failed' : 'all passed'}`);
 process.exitCode = failed ? 1 : 0;

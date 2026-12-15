@@ -3767,12 +3767,23 @@ function buildWarehouse102CargoMesh(spoiled: boolean): any {
   return g;
 }
 
+/** 102荷物・出現敵のせり上がり大きさ。どちらも沈み込みが浅く
+ *  荷物はscale0.55・敵はscale0.35で二値出現していたため、最初の
+ *  1/4だけ包絡を掛ける(t>=0.25・終端1・出現長・判定は不変) */
+function warehouse102AppearScale01(t: number, fromScale: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const e = 1 - Math.pow(1 - c, 3);
+  const k = Math.min(1, c / 0.25);
+  return Math.max(0.001,
+    (fromScale + (1 - fromScale) * e) * (k * k * (3 - 2 * k)));
+}
+
 function positionWarehouse102Cargo(cargo: Warehouse102Cargo): void {
   const belt = cargo.belt;
   const appear = Math.max(0, Math.min(1, cargo.appearT));
   const appearE = 1 - Math.pow(1 - appear, 3);
   let y = 0.43 - (1 - appearE) * 0.5;
-  let sc = 0.55 + 0.45 * appearE;
+  let sc = warehouse102AppearScale01(appear, 0.55); // loop53
   if (cargo.exitT >= 0) {
     const exit = Math.max(0, Math.min(1, cargo.exitT));
     const exitEase = lateStageExitEase01(exit);
@@ -3847,6 +3858,11 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   (window as any).dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
+  // 2026/12/16 追加(要望): ヒントボタンは豆知識クイズ用。荷物の仕分けでは出さない
+  const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
+  const hintTextEl = document.getElementById('shrine-quiz-hint');
+  if (hintBtnEl) hintBtnEl.style.display = 'none';
+  if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = '荷物を 仕分ける';
   qEl.textContent = cargo.kind === 'spoiled'
     ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする…… どう仕分ける？'
@@ -3918,7 +3934,8 @@ function resolveWarehouse102Sort(cargo: Warehouse102Cargo, action: 'stamp' | 'bo
       if (spawned && spawned.mesh) {
         spawned.mesh.userData._warehouse102RiseT = 0;
         spawned.mesh.userData._warehouse102BaseScale = typeof spawned.mesh.userData.baseScale === 'number' ? spawned.mesh.userData.baseScale : (spawned.mesh.scale && typeof spawned.mesh.scale.x === 'number' ? spawned.mesh.scale.x : 1);
-        const sc = spawned.mesh.userData._warehouse102BaseScale * 0.35;
+        const sc = spawned.mesh.userData._warehouse102BaseScale
+          * warehouse102AppearScale01(0, 0.35); // loop53: 出現直後はほぼ0
         spawned.mesh.scale.set(sc, sc, sc);
       }
     }
@@ -4205,9 +4222,8 @@ function updateWarehouse102Belts(dt: number): void {
       if (!ud || typeof ud._warehouse102RiseT !== 'number' || ud._warehouse102RiseT >= 1) continue;
       ud._warehouse102RiseT = Math.min(1, ud._warehouse102RiseT + Math.max(0, dt) / 0.55);
       const t = ud._warehouse102RiseT;
-      const eased = 1 - Math.pow(1 - t, 3);
       const base = typeof ud._warehouse102BaseScale === 'number' ? ud._warehouse102BaseScale : 1;
-      const sc = base * (0.35 + 0.65 * eased);
+      const sc = base * warehouse102AppearScale01(t, 0.35); // loop53
       e.mesh.scale.set(sc, sc, sc);
       e.mesh.userData.baseScale = sc; // 共通表示の毎フレーム復元に消されないように(完了でbaseへ戻る)
     }
@@ -6109,7 +6125,18 @@ interface Ship101Interactable {
 }
 let ship101Interactables: Ship101Interactable[] = [];
 
-interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number; exitT?: number; exitBaseScale?: number; exitBaseY?: number }
+interface Ship101Washup { mesh: any; x: number; z: number; taken: boolean; appearT: number; exitT?: number; exitBaseScale?: number; exitBaseY?: number; exitBaseRotZ?: number }
+
+/** 流れ着いた樽の浮き上がり傾き。sin(πt) は両端で角速度が最大
+ *  (0.94rad/秒)へ跳んでいたため、両端1/4だけ包絡を掛ける
+ *  (0.6秒・頂点0.18・両端0・拾う判定/報酬は不変) */
+function ship101WashupTiltRad(appearT: number): number {
+  const t = Math.max(0, Math.min(1, appearT));
+  const inK = Math.min(1, t / 0.25);
+  const outK = Math.min(1, (1 - t) / 0.25);
+  const edge = (inK * inK * (3 - 2 * inK)) * (outK * outK * (3 - 2 * outK));
+  return Math.sin(t * Math.PI) * 0.18 * edge;
+}
 let ship101Washups: Ship101Washup[] = [];
 
 /** 実り(野いちご・木の実)を堆肥の保存状態へ足す(event-stage.ts の報酬と同じ経路) */
@@ -6656,7 +6683,12 @@ function updateShip101(dt: number): void {
         const sc = baseScale * Math.max(0.001, 1 - exitEase);
         w.mesh.scale.set(sc, sc, sc);
         w.mesh.position.y = (w.exitBaseY || 0) + exitEase * 0.55;
-        w.mesh.rotation.z = exitEase * 0.35;
+        // loop51フィールド: 浮き上がり途中(傾き最大0.18)で拾うと、退場の
+        // 傾きが0から始まって姿勢が跳んでいた。拾った瞬間の傾きから
+        // 終端0.35へ寄せる(浮き上がり完了後に拾えば従来どおり0→0.35。
+        // 退場長0.4秒・終端・報酬は不変)
+        const baseRotZ = typeof w.exitBaseRotZ === 'number' ? w.exitBaseRotZ : 0;
+        w.mesh.rotation.z = baseRotZ + (0.35 - baseRotZ) * exitEase;
         if (w.exitT >= 1) disposeShip101Object(w.mesh);
       }
       continue;
@@ -6665,7 +6697,7 @@ function updateShip101(dt: number): void {
       w.appearT = Math.min(1, w.appearT + Math.max(0, dt || 0) / 0.6);
       const k = 1 - Math.pow(1 - w.appearT, 3);
       w.mesh.position.y = -0.85 + k * 0.85;
-      w.mesh.rotation.z = Math.sin(w.appearT * Math.PI) * 0.18;
+      w.mesh.rotation.z = ship101WashupTiltRad(w.appearT); // loop52: 両端の角速度跳びを消す
       if (w.appearT >= 1) { w.mesh.position.y = 0; w.mesh.rotation.z = 0; }
     }
     if (Math.hypot(px - w.x, pz - w.z) < 1.5) {
@@ -6673,6 +6705,7 @@ function updateShip101(dt: number): void {
       w.exitT = 0;
       w.exitBaseScale = w.mesh.scale ? w.mesh.scale.x : 0.9;
       w.exitBaseY = w.mesh.position.y;
+      w.exitBaseRotZ = w.mesh.rotation ? w.mesh.rotation.z : 0;
       ship101Sfx('pickup');
       if (Math.random() < 0.6) {
         const berries = 1 + Math.floor(Math.random() * 2);

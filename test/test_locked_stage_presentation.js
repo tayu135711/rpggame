@@ -121,7 +121,7 @@ check('未解放カードは選択中もロックらしく見える',
   css.includes('.stage-list-item.locked.selected') && css.includes('.stage-list-item.event-stage-item.locked.selected'));
 
 console.log('--- メイン一覧・港・ファストトラベル ---');
-const gridStart = stage.indexOf('function renderStageSelectGrid()');
+const gridStart = stage.indexOf('function renderStageSelectGrid(');
 const gridEnd = stage.indexOf('function selectStage(', gridStart);
 const grid = stage.slice(gridStart, gridEnd);
 check('メイン一覧は未解放ステージを出さない',

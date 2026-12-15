@@ -138,10 +138,10 @@ let fusionSelectedA: any = null;
 let fusionSelectedB: any = null;
 
 /** 選択スロット(A/B)1枠分のHTMLを作る */
-function renderFusionSlotHtml(fighter: Fighter | null, label: string) {
+function renderFusionSlotHtml(fighter: Fighter | null, label: string, justChanged = false) { // loop52島: 替わった枠だけ印を付ける
   if (!fighter) {
     return `
-      <div class="fusion-slot fusion-slot-empty">
+      <div class="fusion-slot fusion-slot-empty${justChanged ? ' just-changed' : ''}">
         <div class="fusion-slot-label">${label}</div>
         <div class="fusion-slot-empty-text">タップして選択</div>
       </div>`;
@@ -149,7 +149,7 @@ function renderFusionSlotHtml(fighter: Fighter | null, label: string) {
   const iconUrl = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fighter) : '';
   const stars = '★'.repeat(fighter.rarity || 1);
   return `
-    <div class="fusion-slot fusion-slot-filled">
+    <div class="fusion-slot fusion-slot-filled${justChanged ? ' just-changed' : ''}">
       <div class="fusion-slot-label">${label}</div>
       <img class="fusion-slot-icon" src="${iconUrl}" alt="${fighter.name}">
       <div class="fusion-slot-name">${fighter.name}</div>
@@ -157,7 +157,7 @@ function renderFusionSlotHtml(fighter: Fighter | null, label: string) {
     </div>`;
 }
 
-function renderFusionShopList() {
+function renderFusionShopList(justChangedSlot?: 'A' | 'B', justChangedFighter?: any) { // loop52島: 選んだ/外した/差し替えた枠だけ入りを付ける
   if (!fusionShopUiReady) return;
   // 仲間をタップして選ぶたびに一覧を作り直すため、パネルと候補グリッドの
   // スクロール位置が先頭に戻ってしまっていた。描き直す前に控えて戻す。
@@ -177,7 +177,7 @@ function renderFusionShopList() {
         const stars = '★'.repeat(f.rarity || 1);
         const isSelected = (f === fusionSelectedA || f === fusionSelectedB);
         return `
-          <div class="fusion-cell${isSelected ? ' fusion-cell-selected' : ''}" data-idx="${i}">
+          <div class="fusion-cell${isSelected ? ' fusion-cell-selected' : ''}${f === justChangedFighter ? ' just-changed' : ''}" data-idx="${i}">
             <img class="fusion-cell-icon" src="${iconUrl}" alt="${f.name}">
             <div class="fusion-cell-name">${f.name}</div>
             <div class="fusion-cell-sub">Lv.${f.level || 1} ${stars}</div>
@@ -202,9 +202,9 @@ function renderFusionShopList() {
   fusionShopListEl.innerHTML = `
     <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
     <div class="fusion-slots-row">
-      ${renderFusionSlotHtml(fusionSelectedA, 'A')}
+      ${renderFusionSlotHtml(fusionSelectedA, 'A', justChangedSlot === 'A')}
       <div class="fusion-slots-plus">＋</div>
-      ${renderFusionSlotHtml(fusionSelectedB, 'B')}
+      ${renderFusionSlotHtml(fusionSelectedB, 'B', justChangedSlot === 'B')}
     </div>
     <div class="shop-item-row fusion-exec-row">
       <div>
@@ -223,20 +223,21 @@ function renderFusionShopList() {
       const idx = Number((cell as HTMLElement).dataset.idx);
       const fighter = fusionCandidates[idx];
       if (!fighter) return;
+      let justChangedSlot: 'A' | 'B' = 'A';
       if (fighter === fusionSelectedA) {
         fusionSelectedA = null;
       } else if (fighter === fusionSelectedB) {
-        fusionSelectedB = null;
+        fusionSelectedB = null; justChangedSlot = 'B';
       } else if (!fusionSelectedA) {
         fusionSelectedA = fighter;
       } else if (!fusionSelectedB) {
-        fusionSelectedB = fighter;
+        fusionSelectedB = fighter; justChangedSlot = 'B';
       } else {
         // 既に2体選択済みなら、Aを新しい選択で差し替える
         fusionSelectedA = fighter;
       }
       if (typeof SFX !== 'undefined' && SFX.cursor) SFX.cursor();
-      renderFusionShopList();
+      renderFusionShopList(justChangedSlot, fighter);
     });
   });
 

@@ -57,6 +57,7 @@ const quizFnCode = (quizFnSrc || '')
   .replace(/\]!/g, ']')
   .replace(/\.quizDistractors!/g, '.quizDistractors')
   .replace(/\.quizAnswer!/g, '.quizAnswer')
+  .replace(/\.quizHint!/g, '.quizHint')
   .replace(/\.quizQuestion!/g, '.quizQuestion');
 
 const getRandomQuizQuestion = new Function(
@@ -106,6 +107,10 @@ pool.forEach((entry) => {
     entry.quizDistractors.length === 3 && entry.quizDistractors.every((d) => !monsterNames.has(d) && d !== entry.quizAnswer),
     `D=${entry.quizDistractors.join('/')}`);
   check(`${entry.id} の問題文に正解がそのまま含まれていない`, !entry.quizQuestion.includes(entry.quizAnswer), `Q=${entry.quizQuestion}`);
+  // 2026/12/16 追加(要望): ヒントボタン用に全問へヒントを用意し、答えそのものは漏らさない
+  check(`${entry.id} のヒントがある`, !!entry.quizHint && entry.quizHint.length > 0, `H=${entry.quizHint}`);
+  check(`${entry.id} のヒントに正解がそのまま含まれていない`,
+    !!entry.quizHint && !entry.quizHint.includes(entry.quizAnswer), `H=${entry.quizHint} A=${entry.quizAnswer}`);
 });
 deadEight.forEach((id) => {
   const entry = KNOWLEDGE_BANK.find((e) => e.id === id);
@@ -118,6 +123,17 @@ for (let i = 0; i < 30; i++) {
   if (!q || q.options.length !== 4 || !q.options.includes(q.correctAnswer) || new Set(q.options).size !== 4) { quizOk = false; break; }
 }
 check('出題が4択で正解を含み重複がない', quizOk);
+// 2026/12/16 追加(要望): 出題結果にヒントが付いてくること(ヒントボタン用)
+let hintOk = true;
+for (let i = 0; i < 30; i++) {
+  const q = getRandomQuizQuestion();
+  if (!q || !q.hint || q.hint.includes(q.correctAnswer)) { hintOk = false; break; }
+}
+check('出題にヒントが付き、答えそのものが漏れていない', hintOk);
+check('回廊のクイズにヒントボタンの配線がある',
+  corridorSrc.includes("document.getElementById('btn-shrine-quiz-hint')") &&
+  corridorSrc.includes('hintEl.textContent = `ヒント：${quiz.hint}`;'));
+check('掲示板クイズではヒントボタンを出さない', villageSrc.includes("document.getElementById('btn-shrine-quiz-hint')"));
 // 出題結果の選択肢・正解にゲームのキャラ名が混ざらないこと(全問を引くまで回す)
 const seenAnswers = new Set();
 let noMonsterOption = true;

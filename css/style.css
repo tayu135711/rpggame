@@ -1774,7 +1774,8 @@ textarea,
   min-width: 68px;
   cursor: pointer;
   opacity: 0.72;
-  transition: opacity 0.15s, transform 0.15s;
+  /* loop54: 対象切替で枠色・影だけ二値だった */
+  transition: opacity 0.15s, transform 0.15s, border-color 0.15s, box-shadow 0.15s;
   border-radius: 6px;
 }
 .enemy-target-chip:hover { opacity: 0.92; }
@@ -1871,7 +1872,7 @@ textarea,
 .hpbar-inner {
   height: 100%;
   background: var(--green);
-  transition: width 0.3s;
+  transition: width 0.3s, background-color 0.25s; /* loop54: 低HP色の切替を寄せる */
 }
 
 .hpbar-inner.low      { background: var(--gold); }
@@ -2187,7 +2188,8 @@ body #battle-actions {
   overflow: hidden;
   backdrop-filter: blur(4px);
   cursor: pointer;
-  transition: transform 0.15s, border-color 0.15s;
+  /* loop54: 行動中・ひんし・離脱・低HPで地色/影/濃さだけ二値だった */
+  transition: transform 0.15s, border-color 0.15s, opacity 0.25s, background-color 0.15s, box-shadow 0.15s, filter 0.25s;
 }
 .ally-card.fainted { opacity: 0.45; }
 /* ボス級モンスターのフレーム */
@@ -2244,7 +2246,7 @@ body #battle-actions {
    枠も rgba(255,255,255,0.06) と薄く、8px の細い下地が画面上で消えていた。
    新: カードと明確に違う明るさの var(--c-gray-700) にし、枠も強く、高さも 10px にする。 */
 .hpbar-outer.small { height:10px; background:var(--c-gray-700); border-radius:6px; overflow:hidden; border:1px solid rgba(255,255,255,0.35); flex:1; min-width:0; }
-.hpbar-inner { height:100%; background:var(--c-green-400); transition:width 0.25s; }
+.hpbar-inner { height:100%; background:var(--c-green-400); transition:width 0.25s, background-color 0.25s; }
 /* 2026/12/03 追加(cn): HP が少なくてもフィルが 1px に潰れないよう、味方カードの行だけ最小幅を付ける。
    HP 0 のときは JS 側でフィル要素自体を出さないので、0 のときだけ潰れる(下地だけ見える)。 */
 .hpbar-inner.alive { min-width:6px; }
@@ -3249,6 +3251,32 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-bottom: 10px;
+}
+/* 2026/12/16 追加(要望): 学びの回廊クイズのヒントボタンとヒント表示。
+   PCとスマホ横持ちで押しやすい大きさにし、ヒントの文字は折り返してはみ出さない */
+#btn-shrine-quiz-hint {
+  display: block;
+  min-height: 44px;
+  padding: 10px 20px;
+  margin: 0 auto 10px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: normal;
+  word-break: break-word;
+}
+#shrine-quiz-hint {
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px dashed var(--ink);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 #shrine-quiz-result {
   font-size: 13px;
@@ -7159,11 +7187,22 @@ body.gold-chest-presenting #mobile-action {
   border: 3px solid var(--c-amber-300);
   border-radius: 16px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
-  animation: goldenChestFxBannerIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both;
+  /* loop51フィールド: バナーは .golden-chest-fx-inner の外にあるため、
+     内側の発表(goldenChestFxLife)が76%から薄れてもバナーだけ濃さ1の
+     まま残り、1.75秒の display 切替で二値消失していた。入り
+     (goldenChestFxBannerIn 0.45秒・遅延0.1秒)と競合しない filter で、
+     内側と同じ76%→100%の区間だけ薄らせる(発表長1.75秒・終端は不変)。
+     reduced-motion停止・縦持ちpausedは既存指定が両アニメーションに効く */
+  animation: goldenChestFxBannerIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both,
+    goldenChestFxBannerOut 1.75s ease-out forwards;
 }
 @keyframes goldenChestFxBannerIn {
   0% { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.7); }
   100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@keyframes goldenChestFxBannerOut {
+  0%, 76% { filter: opacity(1); }
+  100% { filter: opacity(0); }
 }
 @media (max-width: 480px) {
   #golden-chest-fx-banner { white-space: normal; text-align: center; }
@@ -14371,6 +14410,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #coop-anime-fx .coop-dark-void::after,
   /* loop39戦闘: 戦闘メニュー/ヘルプパネルの入り(0.16秒)だけ列挙漏れで、
      縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .coop-stamp-bubble,
   body.portrait-orientation-blocked .battle-help-panel,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
   body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
@@ -16987,6 +17027,8 @@ body.field-ui-blocked #hud {
 }
 .coop-stamp-btn { font-size: var(--fs-xs); padding: 3px 8px; }
 .coop-stamp-bubble {
+  /* loop54: 表示切替が二値だった。入りだけ寄せる(表示時間2600msは不変) */
+  animation: field-badge-in .18s ease-out;
   position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%);
   max-width: 84vw; padding: 6px 14px; border-radius: 999px;
   background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
@@ -17370,7 +17412,7 @@ body.field-ui-blocked #hud {
 .arena-history-row.lose .arena-history-result { opacity: .7; }
 .arena-history-date { margin-left: auto; opacity: .75; }
 .arena-result-rank { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 4px 0; }
-.arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; }
+.arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; transition: color .25s ease, border-color .25s ease; }
 .arena-timer-chip.warning { border-color: var(--gold); color: var(--gold); }
 .arena-vs-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .arena-vs-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
@@ -18945,12 +18987,16 @@ body .ally-card.compact {
   .battle-help-panel { animation: none; }
   /* 衝撃波はJSがinline animationで出すため重要度で止める */
   #battle-shockwave { animation: none !important; }
+  /* loop52: #coop-anime-fx * は特異度(1,0,0)で元の
+     #coop-anime-fx.active .coop-speed-lines 等(1,2,0)に負け、
+     総攻撃の集中線・斬撃・輪・属性演出が止まっていなかった */
   #coop-anime-fx *, #coop-anime-fx.balanced::after,
   #coop-anime-fx.finisher::before,
   #coop-anime-fx .coop-dark-void::before,
-  #coop-anime-fx .coop-dark-void::after { animation: none; }
+  #coop-anime-fx .coop-dark-void::after { animation: none !important; }
   #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
-  #enemy-hp-float, #boss-rush-indicator { transition: none; }
+  #enemy-hp-float, #boss-rush-indicator, .arena-timer-chip { transition: none; }
+  .coop-stamp-bubble { animation: none; }
 }
 
 /* loop39戦闘: reduced-motion漏れの横展開(loop37の続き・申し送り分)。
@@ -19414,6 +19460,175 @@ body .ally-card.compact {
   body.portrait-orientation-blocked .cooking-bento.just-selected .cooking-next-tag,
   body.portrait-orientation-blocked .denpa-signature-current.just-changed,
   body.portrait-orientation-blocked .feast-photo-img.feast-photo-retake {
+    animation-play-state: paused !important;
+  }
+}
+/* loop51島: 選択・入れ替え・付け替えの二値出現3か所を既存の作法で寄せる。
+   1. 出発前のごはん選択は料理側(loop50)と同じタグなのに、再描画で
+      「つぎに食べる/つぎは食べない」が二値で替わっていた。選んだ段に
+      loop50と同じ印を付け、既存の.25秒入りをそのまま使う
+      (選択・在庫・文言は不変。開き直しでは再生しない)。
+   2. ボックス/全員の「えらび中」と役割タグは再描画で二値で替わって
+      いた(右下チェックだけ.2秒ポップがあった)。選んだ/入れ替えた
+      仲間のタグだけ.25秒で入れる(編成判定・文言は不変。タブ切替や
+      開き直しでは再生しない)。
+   3. そうび変更の「いまのそうび」行は決定/はずす/おまかせの再描画で
+      二値で替わっていた。実際に替わった直後の行だけ.25秒で入れる
+      (装備判定・数値・セーブは不変。部位/試着/メンバー切替では
+      再生しない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.denpa-slot-selected-tag.just-changed,
+.denpa-slot-role-tag.just-changed,
+.denpa-equip-current-line.just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .denpa-slot-selected-tag.just-changed,
+  .denpa-slot-role-tag.just-changed,
+  .denpa-equip-current-line.just-changed { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .denpa-slot-selected-tag.just-changed,
+  body.portrait-orientation-blocked .denpa-slot-role-tag.just-changed,
+  body.portrait-orientation-blocked .denpa-equip-current-line.just-changed {
+    animation-play-state: paused !important;
+  }
+}
+/* loop52島: 選択・購入・段替えの二値出現3か所を既存の作法で寄せる。
+   1. 食材合成のA/B枠は選ぶ/外す/差し替えるたび再描画で二値で替わって
+      いた。替わった枠だけ.25秒で入れる(選択判定・料金・文言は不変。
+      開き直し・合成後では再生しない)。
+   2. どうぐや/ダイヤショップは買うたび一覧を作り直し、買った行の
+      のこり数が二値で替わっていた。買った行だけ.25秒で入れる
+      (価格・在庫・セーブは不変。タブ/カテゴリ/個数切替・入店では
+      再生しない。売却で行が消える側は従来どおり)。
+   3. 料理の段替え(レシピ→魚→個数、組み合わせの魚→素材、もどる)は
+      一覧と案内文が二値で替わっていた。.18秒で入れる(材料・在庫・
+      文言は不変。開く・タブ切替・失敗で戻るときは再生しない)。
+   4. 同系統の横展開: 合成で選んだ候補セル、飾り付けピッカーの
+      「もっていない家具」を開いた分の見出し/カード、図鑑の進化前/後
+      タブ切替の中身も二値だったため同じ入りを付ける(閉じる側・
+      一覧から開くとき・開き直しでは再生しない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.fusion-slot.just-changed,
+.fusion-cell.just-changed,
+.shop-item-row.just-bought,
+.decoration-picker-section.just-expanded,
+.decoration-picker-card.just-expanded {
+  animation: field-badge-in .25s ease-out;
+}
+#cooking-list.just-stepped,
+#cooking-status.just-stepped,
+#dex-detail-content.just-switched {
+  animation: field-badge-in .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fusion-slot.just-changed,
+  .fusion-cell.just-changed,
+  .shop-item-row.just-bought,
+  .decoration-picker-section.just-expanded,
+  .decoration-picker-card.just-expanded,
+  #cooking-list.just-stepped,
+  #cooking-status.just-stepped,
+  #dex-detail-content.just-switched { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .fusion-slot.just-changed,
+  body.portrait-orientation-blocked .fusion-cell.just-changed,
+  body.portrait-orientation-blocked .shop-item-row.just-bought,
+  body.portrait-orientation-blocked .decoration-picker-section.just-expanded,
+  body.portrait-orientation-blocked .decoration-picker-card.just-expanded,
+  body.portrait-orientation-blocked #cooking-list.just-stepped,
+  body.portrait-orientation-blocked #cooking-status.just-stepped,
+  body.portrait-orientation-blocked #dex-detail-content.just-switched {
+    animation-play-state: paused !important;
+  }
+}
+/* loop53島: タブ・絞り込み・段替えの二値出現を既存の作法で寄せる。
+   1. 図鑑の表示フィルター切替は一覧が二値で替わっていた。.18秒で入れる
+      (開く・詳細から戻るときは付けない。絞り込み判定は不変)。
+   2. どうぐやの購入/売却タブ・カテゴリ・個数、ダイヤの買う/クイズタブ、
+      料理のつくる/おべんとうタブ、ステージ選択のメイン/イベントタブは
+      一覧全体が二値で替わっていた。実際に替わったときだけ.18秒で入れる
+      (同じタブの再押し・入店・購入・売却・開くときは付けない)。
+   3. もちものの対象選択への段替えと、もどる/使用後の戻りは一覧が二値で
+      替わり、戻るとスクロールも先頭へ戻っていた。.18秒で入れ、進む前の
+      スクロール位置へ戻す(開く・他画面からの更新では付けない)。
+   4. 図鑑台の曲選びは一覧を作り直すため再生中の印が二値で替わり、下の方の
+      曲を選ぶとスクロールが先頭へ戻っていた。選んだ/止めた行だけ.25秒で
+      入れ、スクロール位置を保つ(開くときは付けない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+#dex-grid.just-filtered,
+#item-shop-list.just-switched,
+#diamond-shop-list.just-switched,
+#inventory-list.just-stepped,
+#stage-select-grid.just-switched {
+  animation: field-badge-in .18s ease-out;
+}
+.dexstand-track-btn.just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #dex-grid.just-filtered,
+  #item-shop-list.just-switched,
+  #diamond-shop-list.just-switched,
+  #inventory-list.just-stepped,
+  #stage-select-grid.just-switched,
+  .dexstand-track-btn.just-changed { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #dex-grid.just-filtered,
+  body.portrait-orientation-blocked #item-shop-list.just-switched,
+  body.portrait-orientation-blocked #diamond-shop-list.just-switched,
+  body.portrait-orientation-blocked #inventory-list.just-stepped,
+  body.portrait-orientation-blocked #stage-select-grid.just-switched,
+  body.portrait-orientation-blocked .dexstand-track-btn.just-changed {
+    animation-play-state: paused !important;
+  }
+}
+/* loop54島: ページ替え・解放・プレゼント成功の二値出現を既存の作法で寄せる。
+   1. ボックスのページめくりは格子15枠が二値で替わっていた。.18秒で入れる
+      (開く・タブ切替・端で同じページのときは付けない。編成判定は不変)。
+   2. レベルアップ連続表示は閉じる→次を開くが同一フレームのため、2人目
+      以降は中身が二値で替わっていた。ページ替えのときだけ箱を.18秒で
+      入れる(初回・ステータス確認では付けない)。
+   3. 試練の解放はタイル(錠→誓・？？？→名前)・証の数・進捗が二値で
+      替わっていた。解放した直後だけ.25秒で入れる(開く・復元時は付けない)。
+   4. プレゼント成功は育成行(あと何回・合計)と鮮度の印が二値で替わって
+      いた。成功した直後だけ.25秒で入れる(開く・失敗時は付けない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.denpa-roster-grid.just-paged,
+.denpa-status-box.just-paged {
+  animation: field-badge-in .18s ease-out;
+}
+.stage-tile.just-unlocked,
+#ex-stage-select-proof-count.just-unlocked,
+#ex-stage-select-progress.just-unlocked,
+#denpa-present-growth-line.just-presented,
+.denpa-freshness-box-pill.just-presented {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .denpa-roster-grid.just-paged,
+  .denpa-status-box.just-paged,
+  .stage-tile.just-unlocked,
+  #ex-stage-select-proof-count.just-unlocked,
+  #ex-stage-select-progress.just-unlocked,
+  #denpa-present-growth-line.just-presented,
+  .denpa-freshness-box-pill.just-presented { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .denpa-roster-grid.just-paged,
+  body.portrait-orientation-blocked .denpa-status-box.just-paged,
+  body.portrait-orientation-blocked .stage-tile.just-unlocked,
+  body.portrait-orientation-blocked #ex-stage-select-proof-count.just-unlocked,
+  body.portrait-orientation-blocked #ex-stage-select-progress.just-unlocked,
+  body.portrait-orientation-blocked #denpa-present-growth-line.just-presented,
+  body.portrait-orientation-blocked .denpa-freshness-box-pill.just-presented {
     animation-play-state: paused !important;
   }
 }

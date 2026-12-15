@@ -257,7 +257,7 @@ test('食べた力のカード(stat-change-overlay)は、島では画面上の�
 console.log('\n--- EXステージ選択・祭壇の案内 ---');
 test('島のEXステージ選択画面は鍵のかかったステージも並べる(以前は解放済みだけで、証をささげる操作に届かなかった)', () => {
   const s = read('js/island-stage.ts');
-  const fn = s.slice(s.indexOf('function renderExStageSelectGrid()'), s.indexOf('function selectExStage('));
+  const fn = s.slice(s.indexOf('function renderExStageSelectGrid('), s.indexOf('function selectExStage(')); // loop54島: 解放印の引数追加に追随
   assert.ok(!/!st\.unlocked\) return;/.test(fn), '解放済みだけ表示に戻っている');
   assert.ok(fn.includes('ex-stage-locked-tile') && fn.includes("'？？？'"), '鍵つきタイルでボス名を伏せている');
 });
@@ -457,7 +457,7 @@ test('会話・メニューが開いている間は待つ(会話は同時に2つ
 console.log('\n--- ダイヤショップ・食材合成屋のUIを、どうぐやにそろえる ---');
 const shopSrc = read('js/island-shop.ts'), fusionSrc = read('js/island-fusion.ts'), cssAll = read('css/style.css');
 test('ダイヤショップ: どうぐやと同じ「タブ → 所持金 → 見出し(shop-section-title) → 行」。入るたびに「買う」タブから始まる', () => {
-  const fn = shopSrc.slice(shopSrc.indexOf('function renderDiamondShopList()'), shopSrc.indexOf('function buyCatchInsurance()'));
+  const fn = shopSrc.slice(shopSrc.indexOf('function renderDiamondShopList('), shopSrc.indexOf('function buyCatchInsurance()'));
   assert.ok(fn.includes('class="shop-tab-bar"') && fn.includes('btn-diamond-shop-tab-buy') && fn.includes('btn-diamond-shop-tab-quiz'));
   // 2026/12/09 変更(実機指摘): 所持ダイヤは小さい帯から、タブの上の大きな表示へ
   assert.ok(fn.includes('diamond-wallet-bar') && fn.includes('shop-item-row shop-section-title'));

@@ -44,7 +44,8 @@ const smooth = (t) => t * t * (3 - 2 * t);
   check('1 亡霊フェード包絡(両端0/1・中間0.5・両端速度ほぼ0・範囲外固定)', ok);
   const s11 = read('js/maze-stage11.ts');
   check('1b 亡霊フェードの適用箇所と長さ(入り0.8秒/消え0.7秒・浮き0.35)不変',
-    s11.includes('applyStage11GhostFade(f.mats, stage11GhostFade01(f.t))')
+    // loop54フィールド追随: 本体フェード係数をkに受けて「！」マーカー濃さへも掛ける形になった
+    s11.includes('applyStage11GhostFade(f.mats, k)') && s11.includes('marker.userData.alertFadeMul01 = k')
     && s11.includes('applyStage11GhostFade(f.mats, 1 - fadeE)')
     && s11.includes('f.mesh.position.y = f.baseY + fadeE * 0.35')
     && s11.includes('duration: 0.8') && s11.includes('duration: 0.7'));

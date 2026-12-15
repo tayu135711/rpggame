@@ -11,7 +11,7 @@ check('敵5体は2列5位置', scene.includes('if (count === 5)'));
 check('敵6体以上も全員分の位置', scene.includes('for (let i = 0; i < count; i++)'));
 check('全体デバフは対象ごと1回判定を共有', bc.includes('debuffHitByTarget') && (bc.match(/debuffHitFor\(target\)/g) || []).length >= 4);
 check('総攻撃は代表者が倒れても生存参加者で実行', ui.includes('allOutAlive') && bc.includes('allOutParticipants: fightersToAct'));
-check('総攻撃実行時に倒れた・腐敗した参加者だけ除く', bc.includes('fighters = fighters.filter(f => f.hp > 0'));
+check('総攻撃実行時に行動不能参加者を除く', bc.includes('fighters = fighters.filter(f => canJoinAllOut(f))'));
 check('逃走成功率をボタン内にも出す', ui.includes('にげる 約${fleePct}%'));
 if (failed) { console.error(`結果: ${failed} 件失敗`); process.exit(1); }
 console.log('全て合格');

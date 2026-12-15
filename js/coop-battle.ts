@@ -204,6 +204,7 @@ interface CoopFighterState {
   counterStanceTurns?: number;
   counterMult?: number;
   counterUsedThisTurn?: boolean;
+  thornUsedThisTurn?: boolean;
   coverTurns?: number;
   coverMult?: number;
   chargingSkill?: any;
@@ -328,7 +329,7 @@ function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBa
     focusIdx: -1,
     focusTurnsLeft: 0,
     minions: [],
-    fighters: fighters.map((f) => ({ ...f, hp: f.maxHp, mp: f.maxMp, guarding: false, counterStanceTurns: 0, counterUsedThisTurn: false, coverTurns: 0, chargingSkill: null, chargeTarget: undefined, boundTurns: 0, spdBuffTurns: 0, critBuffTurns: 0 })),
+    fighters: fighters.map((f) => ({ ...f, hp: f.maxHp, mp: f.maxMp, guarding: false, counterStanceTurns: 0, counterUsedThisTurn: false, thornUsedThisTurn: false, coverTurns: 0, chargingSkill: null, chargeTarget: undefined, boundTurns: 0, spdBuffTurns: 0, critBuffTurns: 0 })),
     bossAtkDebuffMult: 1,
     bossAtkDebuffTurns: 0,
     bossDefDebuffMult: 1,
@@ -578,7 +579,7 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   }
   // 2026/12/10 追加(うに大王のとげの反撃): 味方のうに大王が攻撃を受けて生き残ったら、
   // 攻撃したボス/しもべにその相手の最大HPの2%のダメージ。割合ダメージなのでシールドは貫通する。
-  if (r.hp > 0 && r.typeName === 'うに大王') {
+  if (r.hp > 0 && r.typeName === 'うに大王' && !r.thornUsedThisTurn) { r.thornUsedThisTurn = true; // とげは1ターン1回(かばう集約で人数分発動しない)
     if (actorKind === 'minion') {
       const mi = Number(sourceRef.slice('minion'.length));
       const m = state.minions[mi];
@@ -819,6 +820,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     if (f.counterStanceTurns && f.counterStanceTurns > 0) f.counterStanceTurns -= 1;
     if (f.coverTurns && f.coverTurns > 0) f.coverTurns -= 1;
     f.counterUsedThisTurn = false;
+    f.thornUsedThisTurn = false;
     if (f.hp <= 0) { f.chargingSkill = null; f.chargeTarget = undefined; }
   });
   // 長期戦対策: 30ターンを超えるとボスが荒ぶって攻撃力が上がり続ける(無限の立て直しを防ぐ)
@@ -990,7 +992,9 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       events.push({ kind: 'info', actor: f.name, actorIndex: fighterIdx, actorKind: 'fighter', actorRef: `fighter${fighterIdx}`, text: `${f.name} は まねる もとが ない！` });
       return;
     }
-    skill = rec.skill;
+    skill = { ...rec.skill, mpCost: (typeof skillMpCostForLevel === 'function')
+      ? skillMpCostForLevel(rec.skill.baseMpCost ?? rec.skill.mpCost ?? 0, f.level || 1)
+      : (rec.skill.mpCost || 0) };
     mimicFrom = rec.enemyName;
     if (skill.role === 'heal' && skill.target === 'single') {
       const t = state.fighters[Number((effectiveTarget || 'ally0').slice(4))];
@@ -1428,7 +1432,7 @@ function coopSkillSnapshot(skill: any): any {
   if (!skill) return null;
   return {
     name: skill.name, role: skill.role, dmgMult: skill.dmgMult, healPct: skill.healPct,
-    mpCost: skill.mpCost || 0, aoe: !!skill.aoe, target: skill.target, targetKind: skill.targetKind,
+    mpCost: skill.mpCost || 0, baseMpCost: skill.baseMpCost ?? skill.mpCost ?? 0, aoe: !!skill.aoe, target: skill.target, targetKind: skill.targetKind,
     effectElement: skill.effectElement,
     atkBuffMult: skill.atkBuffMult, defBuffMult: skill.defBuffMult, selfDefBuffMult: skill.selfDefBuffMult,
     buffTurns: skill.buffTurns, revivePct: skill.revivePct, reviveAll: !!skill.reviveAll,
@@ -1546,6 +1550,7 @@ function coopSanitizeSkill(skill: any): any {
   clampOpt('selfDefBuffMult', 0, 3);
   clampOpt('atkDebuffMult', 0, 2);
   clampOpt('mpCost', 0, 999);
+  clampOpt('baseMpCost', 0, 999);
   clampOpt('buffTurns', 0, 10);
   clampOpt('debuffTurns', 0, 10);
   clampOpt('tauntTurns', 0, 10);
@@ -1802,6 +1807,7 @@ function coopSanitizeAuthorityState(rawState: any, current?: CoopBattleState | n
     out.retired = !!src.retired;
     out.bound = !!src.bound;
     out.counterUsedThisTurn = !!src.counterUsedThisTurn;
+    out.thornUsedThisTurn = !!src.thornUsedThisTurn;
     for (const k of ['atkBuffTurns', 'defBuffTurns', 'tauntTurns', 'spdBuffTurns', 'critBuffTurns', 'counterStanceTurns', 'coverTurns', 'boundTurns']) {
       out[k] = turns(src[k]);
     }
@@ -2160,7 +2166,7 @@ function coopBotDecideCommand(
   // 2026/12/11 追加(キャラ強さ調整): ため中はためた技を返す(ホストが発動に置き換える)。
   // まねるは記録があるときだけ、発酵のめぐみは協力で使えないので候補にしない。
   if (f.chargingSkill) return { action: 'skill', target: f.chargeTarget || 'boss' };
-  const canSkill = !!skill && !skill.nutritionGain && (skill.mimic ? (!!state.lastEnemySkill && f.mp >= (state.lastEnemySkill.skill.mpCost || 0)) : f.mp >= (skill.mpCost || 0)); // 2026/12/14 修正: まねるは敵の技をまねる仕様に統一済みのため、ボット判定も lastEnemySkill を見る
+  const canSkill = !!skill && !skill.nutritionGain && (skill.mimic ? (!!state.lastEnemySkill && f.mp >= ((typeof skillMpCostForLevel === 'function') ? skillMpCostForLevel(state.lastEnemySkill.skill.baseMpCost ?? state.lastEnemySkill.skill.mpCost ?? 0, f.level || 1) : (state.lastEnemySkill.skill.mpCost || 0))) : f.mp >= (skill.mpCost || 0)); // 2026/12/14 修正: まねるは敵の技をまねる仕様に統一済みのため、ボット判定も lastEnemySkill を見る
   const role = skill ? String(skill.role || 'attack') : '';
   const skillElement = skill ? (skill.effectElement || f.element) : f.element;
   const aliveAllies = state.fighters.map((x, i) => ({ x, i })).filter(({ x }) => coopFighterActive(x));

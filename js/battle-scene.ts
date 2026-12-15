@@ -1793,20 +1793,27 @@ function updateDefendFrontShield(entity: any, model: any): void {
 /**
  * 素早さを返す(専用のステータス値は持たず、こうげき力から簡易的に算出する。
  */
-function getSpeed(entity: any): number {
+// 2026/12/16 修正(判断待ち対応): ステータス表示と行動順判定で同じ基礎値を
+// 使うため、乱数・バフなしの基礎すばやさを切り出した。表示はこの値を出し、
+// 実判定はここへ乱数+0〜2とバフ倍率を掛ける(鮮度倍率は基礎値に含める)。
+function getBaseSpeed(entity: any): number {
   if (!entity) return 10;
-  const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
+  if (entity.isTrainer) return 14 + ((typeof eatenBonus !== 'undefined') ? eatenBonus.spd : 0);
   const freshnessSpdMult = (typeof window.getFreshnessEffects === 'function') ? window.getFreshnessEffects(entity).spdMult : 1;
-  // 2026/10/15 変更: 食べた仲間(果物)で増えたすばやさ(eatenBonus.spd)を足す
-  if (entity.isTrainer) return (14 + ((typeof eatenBonus !== 'undefined') ? eatenBonus.spd : 0) + Math.random() * 2) * spdMult;
   const atk = typeof entity.atk === 'number'
     ? entity.atk
     : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);
-  // 2026/12/09 追加: お絵かき味方のAI評価「すばやさ寄せ」(spd=14)を、標準10への
-  // 上乗せとして効かせる。通常の味方は spd を持たないため従来どおり攻撃力から算出する。
   const drawnSpdBonus = (entity.isDrawnAlly && typeof entity.spd === 'number')
     ? Math.max(0, entity.spd - 10) : 0;
-  return (6 + atk * 0.9 + drawnSpdBonus + Math.random() * 2) * spdMult * freshnessSpdMult;
+  return (6 + atk * 0.9 + drawnSpdBonus) * freshnessSpdMult;
+}
+function getSpeed(entity: any): number {
+  if (!entity) return 10;
+  const spdMult = (entity.spdBuffTurns > 0 && entity.spdBuffMult) ? entity.spdBuffMult : 1;
+  // 主人公は鮮度倍率なし・仲間/敵は基礎値に鮮度込みのため、乱数分だけ鮮度を掛け直す
+  const freshnessSpdMult = (!entity.isTrainer && typeof window.getFreshnessEffects === 'function')
+    ? window.getFreshnessEffects(entity).spdMult : 1;
+  return (getBaseSpeed(entity) + Math.random() * 2 * freshnessSpdMult) * spdMult;
 }
 
 /** 敵の人数に応じた配置 */
@@ -3277,6 +3284,7 @@ window.resolveCommandTarget = resolveCommandTarget;
 window.enemyMeshFor = enemyMeshFor;
 window.updateStatusOverheadIcon = updateStatusOverheadIcon;
 window.getSpeed = getSpeed;
+window.getBaseSpeed = getBaseSpeed;
 window.getEnemyLayout = getEnemyLayout;
 window.buildEncounterGroup = buildEncounterGroup;
 window.clearBattleModels = clearBattleModels;

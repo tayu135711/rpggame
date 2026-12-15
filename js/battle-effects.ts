@@ -540,10 +540,14 @@ function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
   ring.position.set(0, 0.04, 0);
   targetMesh.add(ring);
 
-  const start = performance.now();
-  const duration = 850;
+  // 戦闘中は仮想時計で進める(実時間だと倍速・ヒットストップで粒子とずれる)。
+  // 通常速度での見た目が従来の850msと合うよう、戦闘中は640仮想msにする。
+  const inBattle = !!(window as any).battleState;
+  const ringNow = () => inBattle ? battleNow() : performance.now();
+  const start = ringNow();
+  const duration = inBattle ? 640 : 850;
   (function animateWhiteHealRing() {
-    const t = (performance.now() - start) / duration;
+    const t = (ringNow() - start) / duration;
     if (t >= 1) {
       try {
         targetMesh.remove(ring);
@@ -925,20 +929,24 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
 
   const start    = battleNow();
   const duration = 560;
+  let prevChargeAt = start;
   (function animateCharge() {
-    const t = (battleNow() - start) / duration;
+    const chargeNow = battleNow();
+    const chargeStepSec = battleFxStepSeconds(prevChargeAt, chargeNow); prevChargeAt = chargeNow;
+    const chargeFrame = chargeStepSec * 60;
+    const t = (chargeNow - start) / duration;
     const disposeFn = window.disposeModel;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       return;
     }
     group.children.forEach((p) => {
-      p.userData.angle  += p.userData.speed * 0.016;
+      p.userData.angle  += p.userData.speed * chargeStepSec;
       // converge のキャラは中心へ集まり、orbit/spiral のキャラは半径を保って回る
-      p.userData.radius *= (chargePattern === 'orbit' || chargePattern === 'spiral') ? 0.995 : 0.965;
+      p.userData.radius *= Math.pow((chargePattern === 'orbit' || chargePattern === 'spiral') ? 0.995 : 0.965, chargeFrame);
       p.position.x = Math.cos(p.userData.angle) * p.userData.radius;
       p.position.z = Math.sin(p.userData.angle) * p.userData.radius;
-      p.position.y += p.userData.riseY;
+      p.position.y += p.userData.riseY * chargeFrame;
       p.material.opacity = 0.9 * (1 - t);
     });
     requestAnimationFrame(animateCharge);
@@ -1536,17 +1544,21 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   bScene.add(group);
   const start = battleNow();
   const effectDuration = getSupportSkillMotionDuration(role);
+  let prevSupportAt = start;
   (function animateSupportEffect() {
-    const t = Math.min(1, (battleNow() - start) / effectDuration);
-    const t2 = Math.min(1, Math.max(0, (battleNow() - start - 300) / Math.max(1, effectDuration - 300)));
-    ring.rotation.z += (role === 'debuff' ? -0.08 : 0.08) * supportSpin * supportSpeed;
-    ring2.rotation.z += (role === 'debuff' ? 0.06 : -0.06) * supportSpin * supportSpeed;
+    const supportNow = battleNow();
+    const supportStepSec = battleFxStepSeconds(prevSupportAt, supportNow); prevSupportAt = supportNow;
+    const supportFrame = supportStepSec * 60;
+    const t = Math.min(1, (supportNow - start) / effectDuration);
+    const t2 = Math.min(1, Math.max(0, (supportNow - start - 300) / Math.max(1, effectDuration - 300)));
+    ring.rotation.z += (role === 'debuff' ? -0.08 : 0.08) * supportSpin * supportSpeed * supportFrame;
+    ring2.rotation.z += (role === 'debuff' ? 0.06 : -0.06) * supportSpin * supportSpeed * supportFrame;
     group.scale.setScalar(0.7 + t * 1.7);
     ring.material.opacity = 0.8 * (1 - t);
     ring2.scale.setScalar(0.6 + t2 * 1.4);
     ring2.material.opacity = 0.7 * (1 - t2);
     sparkles.forEach((p) => {
-      p.position.y += p.userData.rise * 0.016;
+      p.position.y += p.userData.rise * supportStepSec;
       p.material.opacity = 0.95 * (1 - t);
     });
     if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
@@ -3290,8 +3302,12 @@ function spawnChargeReleaseFX(mesh: BattleObject3DLike, element?: string | null)
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeRelease === 'function') window.SFX.chargeRelease();
   const start = battleNow();
   const duration = 480;
+  let prevReleaseAt = start;
   (function animateRelease() {
-    const t = (battleNow() - start) / duration;
+    const releaseNow = battleNow();
+    const releaseStepSec = battleFxStepSeconds(prevReleaseAt, releaseNow); prevReleaseAt = releaseNow;
+    const releaseFrame = releaseStepSec * 60;
+    const t = (releaseNow - start) / duration;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
       return;
@@ -3301,10 +3317,10 @@ function spawnChargeReleaseFX(mesh: BattleObject3DLike, element?: string | null)
     flash.scale.setScalar(1 + t * 1.8);
     flash.material.opacity = 0.9 * (1 - t * t);
     for (const sp of sparks) {
-      sp.position.x += sp.userData.vx * 0.016;
-      sp.position.z += sp.userData.vz * 0.016;
-      sp.position.y += sp.userData.vy * 0.016;
-      sp.userData.vy -= 0.05;
+      sp.position.x += sp.userData.vx * releaseStepSec;
+      sp.position.z += sp.userData.vz * releaseStepSec;
+      sp.position.y += sp.userData.vy * releaseStepSec;
+      sp.userData.vy -= 0.05 * releaseFrame;
       sp.material.opacity = 0.95 * (1 - t);
     }
     requestAnimationFrame(animateRelease);
@@ -3389,6 +3405,8 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   // ためが解けていたら(中断・発動・戦闘終了)表示も消す
   if (g.entity && !g.entity.chargingSkill && !g.entity.chargingSkillId) { setChargeGlow(mesh, false); return; }
   const now = battleNow();
+  const glowStepSec = battleFxStepSeconds(g.lastUpdateAt || now, now); g.lastUpdateAt = now;
+  const glowFrame = glowStepSec * 60;
   const elapsed = (now - g.start) / 1000;
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6.2);
   g.group.position.copy(mesh.position);
@@ -3420,8 +3438,8 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   }
   for (let i = g.particles.length - 1; i >= 0; i--) {
     const p = g.particles[i];
-    p.userData.radius -= 0.016 * p.userData.speed;
-    p.userData.angle += 0.05;
+    p.userData.radius -= glowStepSec * p.userData.speed;
+    p.userData.angle += 0.05 * glowFrame;
     p.position.set(Math.cos(p.userData.angle) * p.userData.radius, p.userData.y, Math.sin(p.userData.angle) * p.userData.radius);
     p.material.opacity = Math.min(0.95, p.userData.radius);
     if (p.userData.radius <= 0.12) {
@@ -3725,8 +3743,12 @@ function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: numbe
   bScene.add(group);
   if (!noWeapon && typeof window.SFX !== 'undefined' && typeof window.SFX.counterSlash === 'function') window.SFX.counterSlash();
   const start = battleNow();
+  let prevCounterFxAt = start;
   (function animateCounterFx() {
-    const t = (battleNow() - start) / c.fxDurationMs;
+    const counterNow = battleNow();
+    const counterStepSec = battleFxStepSeconds(prevCounterFxAt, counterNow); prevCounterFxAt = counterNow;
+    const counterFrame = counterStepSec * 60;
+    const t = (counterNow - start) / c.fxDurationMs;
     if (t >= 1 || !bScene.children.includes(group)) {
       try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
       return;
@@ -3741,10 +3763,10 @@ function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: numbe
     ring.scale.setScalar(1 + t * 2.2);
     ring.material.opacity = 0.75 * (1 - t);
     for (const sp of sparks) {
-      sp.position.x += sp.userData.vx * 0.016;
-      sp.position.z += sp.userData.vz * 0.016;
-      sp.position.y += sp.userData.vy * 0.016;
-      sp.userData.vy -= 0.045;
+      sp.position.x += sp.userData.vx * counterStepSec;
+      sp.position.z += sp.userData.vz * counterStepSec;
+      sp.position.y += sp.userData.vy * counterStepSec;
+      sp.userData.vy -= 0.045 * counterFrame;
       sp.material.opacity = 0.95 * (1 - t);
     }
     requestAnimationFrame(animateCounterFx);
@@ -3923,9 +3945,12 @@ function spawnDesperateAuraParticle(mesh: BattleObject3DLike, intensity: number)
   markBattleTransient(p);
   bScene.add(p);
   const start = battleNow();
+  let prevDesperateAt = start;
   (function animateDesperateParticle() {
-    const t = Math.min(1, (battleNow() - start) / 420);
-    p.position.y += 0.012 + intensity * 0.01;
+    const desperateNow = battleNow();
+    const desperateFrame = battleFxStepSeconds(prevDesperateAt, desperateNow) * 60; prevDesperateAt = desperateNow;
+    const t = Math.min(1, (desperateNow - start) / 420);
+    p.position.y += (0.012 + intensity * 0.01) * desperateFrame;
     p.material.opacity = 0.9 * (1 - t);
     p.scale.setScalar(1 + t * 0.8);
     if (t >= 1) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
@@ -3967,17 +3992,21 @@ function spawnDesperateBurstFX(mesh: BattleObject3DLike, intensity: number): voi
   }
   bScene.add(group);
   const start = battleNow();
+  let prevBurstAt = start;
   (function animateDesperateBurst() {
-    const t = Math.min(1, (battleNow() - start) / 380);
+    const burstNow = battleNow();
+    const burstStepSec = battleFxStepSeconds(prevBurstAt, burstNow); prevBurstAt = burstNow;
+    const burstFrame = burstStepSec * 60;
+    const t = Math.min(1, (burstNow - start) / 380);
     flash.scale.setScalar(1 + t * (1.2 + intensity));
     flash.material.opacity = (0.55 + intensity * 0.3) * (1 - t);
     ring.scale.setScalar(1 + t * (1.6 + intensity * 1.4));
     ring.material.opacity = 0.8 * (1 - t);
     for (const s of sparks) {
-      s.position.x += s.userData.vx * 0.016;
-      s.position.z += s.userData.vz * 0.016;
-      s.position.y += s.userData.vy * 0.016;
-      s.userData.vy -= 0.03;
+      s.position.x += s.userData.vx * burstStepSec;
+      s.position.z += s.userData.vz * burstStepSec;
+      s.position.y += s.userData.vy * burstStepSec;
+      s.userData.vy -= 0.03 * burstFrame;
       s.material.opacity = 0.95 * (1 - t);
     }
     if (t >= 1) { try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {} return; }
@@ -4004,9 +4033,12 @@ function playMimicPose(mesh: BattleObject3DLike): void {
     markBattleTransient(p);
     bScene.add(p);
     const start = battleNow();
+    let prevMimicAt = start;
     (function animateMimicSparkle() {
-      const t = Math.min(1, (battleNow() - start) / 440);
-      p.position.y += 0.014;
+      const mimicNow = battleNow();
+      const mimicFrame = battleFxStepSeconds(prevMimicAt, mimicNow) * 60; prevMimicAt = mimicNow;
+      const t = Math.min(1, (mimicNow - start) / 440);
+      p.position.y += 0.014 * mimicFrame;
       p.material.opacity = 0.95 * (1 - t);
       if (t >= 1) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
       requestAnimationFrame(animateMimicSparkle);
@@ -4535,6 +4567,7 @@ function spawnBoltProjectileFX(mesh: BattleObject3DLike, targetMesh: BattleObjec
   let launched = false;
   let lastTrailAt = 0;
   const start = battleNow();
+  let prevBoltAt = start;
 
   const cleanup = () => {
     try { bScene.remove(orb); bScene.remove(trailGroup); } catch (e) { /* noop */ }
@@ -4543,7 +4576,9 @@ function spawnBoltProjectileFX(mesh: BattleObject3DLike, targetMesh: BattleObjec
   };
 
   (function tick() {
-    const el = battleNow() - start;
+    const boltNow = battleNow();
+    const boltFrame = battleFxStepSeconds(prevBoltAt, boltNow) * 60; prevBoltAt = boltNow;
+    const el = boltNow - start;
     // 戦闘が終わって、一時演出として片付けられていたら止める
     if (!bScene.children.includes(orb) || el >= hitAt + 40) { cleanup(); return; }
 
@@ -4566,8 +4601,8 @@ function spawnBoltProjectileFX(mesh: BattleObject3DLike, targetMesh: BattleObjec
       orb.position.z = launchPos.z + (goal.z - launchPos.z) * e;
       orb.position.y = launchPos.y + (goal.y - launchPos.y) * e + Math.sin(p * Math.PI) * boltArcHeight;
       orb.scale.setScalar(1 - 0.15 * p);
-      orb.rotation.y += 0.3 * boltSpin;
-      orb.rotation.x += 0.12 * boltSpin;
+      orb.rotation.y += 0.3 * boltSpin * boltFrame;
+      orb.rotation.x += 0.12 * boltSpin * boltFrame;
       if (el - lastTrailAt > 34) {
         lastTrailAt = el;
         const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -6356,6 +6391,14 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   mesh.rotation.z = 0;
   mesh.rotation.y = mesh.userData.baseRotationY ?? Math.PI;
   if (mesh.userData.isBlockyHero && typeof window.resetBlockyHeroPose === 'function') window.resetBlockyHeroPose(mesh); // 寝た姿勢から立ち姿へ
+  // 素材キャラはひんし中にクリップが凍結するため、攻撃途中の続きが復活時に再生されないよう待機へ戻す。
+  // 期限切れの予約(ゴーレムの攻撃解放・龍のキュー)も破棄する。
+  if (mesh.userData.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') (window as any).playFoodMonsterClip(mesh, 'idle');
+  if (mesh.userData.golemMixer && typeof (window as any).playStoneGolemClip === 'function') (window as any).playStoneGolemClip(mesh, 'idle');
+  if (mesh.userData.dragonMixer && typeof (window as any).playDragonClip === 'function') (window as any).playDragonClip(mesh, 'Flying_loop', true);
+  mesh.userData.golemSkillReleaseAt = null;
+  mesh.userData.dragonQueue = null;
+  mesh.userData.dragonCharging = false;
   (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity; s.m.transparent = s.transparent; s.m.alphaTest = s.alphaTest; });
   delete mesh.userData.faintMats;
   delete mesh.userData.faintMatState;
@@ -8843,8 +8886,8 @@ function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toS
       const eased = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
       s = fromScale * 0.88 + (toScale - fromScale * 0.88) * eased;
     }
+    // mesh.scale へ直接書くと被弾の潰れを上書きしてちらつくため、基準だけ進める
     mesh.userData.baseScale = s;
-    mesh.scale.set(s, s, s);
     if (t >= 0.7 && !peakDone) {
       peakDone = true;
       // 頂点の瞬間: フラッシュ + 揺れ + 属性のバースト + 叫び
@@ -8856,13 +8899,13 @@ function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toS
     }
     if (t < 1) { requestAnimationFrame(animate); return; }
     mesh.userData.baseScale = toScale;
-    mesh.scale.set(toScale, toScale, toScale);
+    // mesh.scale へ直接書かない(被弾の潰れ上書き防止)。実寸は倍率換算で測る。
     // 2026/12/15 修正(夜間バグ探し第2周): 第2形態で大きくなっても巨大ボス用
     // カメラ引きが戦闘開始時のままだった。拡大完了時に実寸から再計算する。
     try {
       if (mesh.userData.isGiantBoss) {
         const box = new THREE.Box3().setFromObject(mesh);
-        if (!box.isEmpty()) (window as any).battleGiantBossHeight = box.max.y - box.min.y;
+        if (!box.isEmpty()) (window as any).battleGiantBossHeight = (box.max.y - box.min.y) * (toScale / (mesh.scale.x || toScale));
       }
       const bs: any = window.battleState;
       if (bs && Array.isArray(bs.enemies) && bs.enemies.length > 0
@@ -9291,7 +9334,7 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
 const ONIGIRI_RAIN_GIANT_SCALE = 2.1;
 
 let onigiriRainDarkEl: HTMLElement | null = null;
-let onigiriRainDarkTimer: ReturnType<typeof setTimeout> | null = null;
+let onigiriRainDarkTimer: number | null = null; // requestAnimationFrame id(戦闘時計で解除する)
 /** おにぎり雨の暗転: 戦闘画面の上に薄暗い幕をかけ、雨が止む頃に戻す。
  * 幕は #battle-stage-wrap 内の #battle-flash の直後に入れるので、
  * ダメージ数字やバナーは幕より上に表示される。対象ごとに呼ばれるので、
@@ -9320,8 +9363,19 @@ function spawnOnigiriRainDarkness(): void {
       else host.appendChild(onigiriRainDarkEl);
     }
     requestAnimationFrame(() => { if (onigiriRainDarkEl) onigiriRainDarkEl.style.opacity = '0.55'; });
-    if (onigiriRainDarkTimer) clearTimeout(onigiriRainDarkTimer);
-    onigiriRainDarkTimer = setTimeout(() => { if (onigiriRainDarkEl) onigiriRainDarkEl.style.opacity = '0'; }, 2300);
+    // 雨は仮想時計で進むため、暗転解除も戦闘時計に合わせる(実時間だと倍速で暗転だけ残る)。
+    // 通常速度で従来の2300msと合う1750仮想ms後に解除する。
+    if (onigiriRainDarkTimer) cancelAnimationFrame(onigiriRainDarkTimer);
+    const darkDeadline = battleNow() + 1750;
+    const darkTick = () => {
+      if (!(window as any).battleState || battleNow() >= darkDeadline) {
+        onigiriRainDarkTimer = null;
+        if (onigiriRainDarkEl) onigiriRainDarkEl.style.opacity = '0';
+        return;
+      }
+      onigiriRainDarkTimer = requestAnimationFrame(darkTick);
+    };
+    onigiriRainDarkTimer = requestAnimationFrame(darkTick);
   } catch (e) { /* 暗転が失敗しても、ダメージ処理は止めない */ }
 }
 

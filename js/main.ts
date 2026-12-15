@@ -1816,6 +1816,12 @@ function animate() {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
+    // 落とし穴の落下中も移動を止める(歩行のまま穴から離れて沈んでいた)。
+    // 驚き落とし穴・隠し落とし穴・ステージ3熟れた床・ステージ12落とし穴が共通フラグを立てる。
+    if ((window as any).surprisePitfallFalling) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
     if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
         const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
@@ -2023,7 +2029,7 @@ function animate() {
     if (typeof updateStage8Field === 'function') updateStage8Field(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
     if (typeof updateStage7Gimmicks === 'function') updateStage7Gimmicks(dt);
-    if (typeof updateStage6Tide === 'function') updateStage6Tide();
+    if (typeof updateStage6Tide === 'function') updateStage6Tide(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6のベルト・金の皿の門・滝・漂流瓶
     if (typeof updateStage6Belt === 'function') updateStage6Belt(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定
@@ -3677,6 +3683,9 @@ function startNewGameConfirmed(): void {
   if (typeof storyFlags !== 'undefined') storyFlags = { bossBalance20261211: true };
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
   openAppearanceChooser(() => {
+    // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わったので保存の抑制を解く
+    // (選択中に閉じたらセーブ無しのまま。deleteSave が抑制を立てている)
+    (window as any).__kuutabiSuppressSaveUntilNewGameStarts = false;
     closeTitleScreen();
   // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
   // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。

@@ -4808,6 +4808,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
       player.position.y = -2.2 * Math.min(1, pit.fallT);
       if (pit.fallT >= 1) {
         pit.fallT = -1;
+        (window as any).surprisePitfallFalling = false;
         pit.armed = false;
         player.position.set(pit.landingX, 0, pit.landingZ);
         // 着地点ははしごの判定範囲内 (1.2) のため、Z押しっぱなしで即登り直さないようラッチする
@@ -4821,6 +4822,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
     pit.armed = step.armed;
     if (step.shouldFall && !window.battleState) {
       pit.fallT = 0;
+      (window as any).surprisePitfallFalling = true; // 落下中は移動ロック+エンカウント抑止
       (pit as any).hole.visible = true;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
       if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
@@ -7649,8 +7651,9 @@ function updateBossGateAppearance(nowMs: number = Date.now()): void {
     const dustP = Math.max(0, Math.min(1, progress));
     gate.appearDust.children.forEach((puff: any, i: number) => {
       const spread = 0.6 + dustP * 1.5;
-      puff.position.x = puff.userData.baseX * spread;
-      puff.position.z = puff.userData.baseZ * (0.5 + dustP);
+      // 初期配置と同じくゲート座標を加える(加えないと土煙が原点付近へ跳ぶ)
+      puff.position.x = gate.x! + puff.userData.baseX * spread;
+      puff.position.z = gate.z! + puff.userData.baseZ * (0.5 + dustP);
       puff.position.y = 0.18 + dustP * 0.55 + (i % 3) * 0.08;
       const s = (0.55 + dustP * 1.15) * puff.userData.baseScale;
       puff.scale.set(s, s * 0.55, s);

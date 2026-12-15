@@ -2373,7 +2373,9 @@ function dismissTrainerBattleIntro(): void {
   if (!el || !el.classList.contains('show') || el.classList.contains('leaving')) return;
   const gen = trainerIntroGeneration;
   el.classList.add('leaving');
-  trainerIntroTimers.push(setTimeout(() => {
+  // loop36: 消え際200msだけ実時間で、縦持ちに回すとフェードがゲート裏で
+  // 終わり横復帰時には登場演出が消えていた(表示時間loop27の横展開漏れ)。
+  trainerIntroTimers.push(portraitHeldTimeout(() => {
     if (gen !== trainerIntroGeneration) return;
     el.classList.remove('show', 'leaving');
   }, 200));
@@ -3204,12 +3206,25 @@ function confirmDiamondPrompt(title: string, desc: string): Promise<boolean> {
     btnDiamondConfirmNo.focus();
     // セーフティネット: 何らかの理由でクリックが処理されなくても、20秒後には
     // 自動的に「使わない」を選んだことにして、ゲームが永久に止まらないようにする
-    diamondConfirmWatchdog = setTimeout(() => {
+    // loop36: その20秒が実時間で、縦持ちゲート・タブ非表示の裏でも消費され、
+    // 入力できない間に「使わない」が自動選択されていた(アリーナ制限時間
+    // loop28・とどめ描画loop35と同じ)。見えている横向きの時間で数える。
+    let diamondWatchdogRemainMs = 20000;
+    const diamondWatchdogTick = () => {
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden);
+      if (!blocked) diamondWatchdogRemainMs -= 100;
+      if (diamondWatchdogRemainMs > 0) {
+        diamondConfirmWatchdog = setTimeout(diamondWatchdogTick, 100);
+        return;
+      }
       diamondConfirmWatchdog = null;
       if (diamondConfirmPanelEl) diamondConfirmPanelEl.style.display = 'none';
       const r = diamondConfirmResolve; diamondConfirmResolve = null;
       if (r) r(false);
-    }, 20000);
+    };
+    diamondConfirmWatchdog = setTimeout(diamondWatchdogTick, 100);
   });
 }
 if (btnDiamondConfirmYes) {
@@ -3456,7 +3471,10 @@ function showPostBattlePopups(onDone: () => void): void {
     const returnToIsland = bossReturnAfterResults; // endBattle が false に戻すので、先に控える
     const chestWatch = bossChestReturnAfterResults;
     onDone(); // 戦闘画面を閉じてフィールド/島に戻す
-    if (returnToIsland) setTimeout(returnToIslandAfterBoss, 350); // リザルトを閉じたあとに島へ戻る(2026/10/20)
+    // loop36: リザルト後の帰還350msが実時間で、縦持ちゲート裏で島へ戻り
+    // 帰還トースト・クリア祝いが消費されていた(協力終了loop27・アリーナ
+    // 戦後loop33と同じ)。横向きの時間で数える(350ms自体は不変)。
+    if (returnToIsland) portraitHeldTimeout(returnToIslandAfterBoss, 350);
     if (chestWatch) startBossChestReturnWatch(); // 宝箱が残っている間は自動帰還せず見張る
     if (typeof window.showDexRegistrationQueueThen === 'function') {
       window.showDexRegistrationQueueThen(() => {});
@@ -3832,6 +3850,40 @@ function resumeExplorationBgm(): void {
 }
 
 let bossReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
+// loop36: 通常ボスの自動帰還・宝箱見張りだけ実時間で、縦持ちゲート裏でも
+// 帰還・案内トーストが消費されていた(祭壇帰還loop15は保留済みの非対称)。
+// 実際の待ちは保留タイマーが持ち、bossReturnTimeoutId は島側
+// (island-stage.ts)の clearTimeout 互換ハンドルとして残す。島側で消され
+// たら null になるため、発火側は null と世代を見て古い帰還を弾く。
+let bossReturnHeldTimer: { cancel: () => void } | null = null;
+let bossReturnSeq = 0;
+function cancelBossReturnTimer(): void {
+  bossReturnSeq++;
+  if (bossReturnHeldTimer) { bossReturnHeldTimer.cancel(); bossReturnHeldTimer = null; }
+  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
+  bossReturnTimeoutId = null;
+}
+function scheduleBossReturnHeld(fn: () => void, delayMs: number): void {
+  cancelBossReturnTimer();
+  const seq = bossReturnSeq;
+  // 互換ハンドル(実処理は保留タイマー側。祭壇帰還と同じ作法)
+  bossReturnTimeoutId = setTimeout(() => { /* 互換用ハンドル */ }, delayMs);
+  const runIfCurrent = () => {
+    if (seq !== bossReturnSeq || !bossReturnTimeoutId) return;
+    bossReturnHeldTimer = null;
+    clearTimeout(bossReturnTimeoutId);
+    bossReturnTimeoutId = null;
+    fn();
+  };
+  const held = (window as any).scheduleHeldTimeout as
+    ((f: () => void, ms: number) => { cancel: () => void }) | undefined;
+  if (typeof held === 'function') {
+    bossReturnHeldTimer = held(runIfCurrent, delayMs);
+  } else {
+    bossReturnHeldTimer = { cancel: () => {} };
+    portraitHeldTimeout(runIfCurrent, delayMs);
+  }
+}
 
 /**
  * ボス撃破後、しばらくしてから島へ戻る。
@@ -3879,8 +3931,7 @@ function returnToIslandAfterBoss(): void {
 function scheduleBossChestReturn(): void {
   bossReturnScheduled = true;
   bossChestReturnAfterResults = true;
-  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
-  bossReturnTimeoutId = null;
+  cancelBossReturnTimer();
 }
 window.scheduleBossChestReturn = scheduleBossChestReturn;
 
@@ -3890,8 +3941,7 @@ window.scheduleBossChestReturn = scheduleBossChestReturn;
  * 宝箱を開けた場合は openChest 側が帰還タイマーを張り替えるので、ここは止まる。
  */
 function startBossChestReturnWatch(): void {
-  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
-  bossReturnTimeoutId = setTimeout(() => {
+  scheduleBossReturnHeld(() => {
     const unopened = typeof (window as any).hasUnopenedBossRewardChest === 'function'
       ? (window as any).hasUnopenedBossRewardChest() : false;
     if (unopened) {
@@ -3907,15 +3957,14 @@ function startBossChestReturnWatch(): void {
 
 function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean = false): void {
   bossReturnScheduled = true;
-  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
   // 2026/10/21 修正: 帰還方法を待ち時間の長短で推測しない。
   // 通常ボスの結果画面後帰還だけ、呼び出し側が明示的に指定する。
   if (deferUntilResults) {
+    cancelBossReturnTimer();
     bossReturnAfterResults = true;
-    bossReturnTimeoutId = null;
     return;
   }
-  bossReturnTimeoutId = setTimeout(returnToIslandAfterBoss, delayMs);
+  scheduleBossReturnHeld(returnToIslandAfterBoss, delayMs);
 }
 
 /* ---------------------------------------------------------

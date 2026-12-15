@@ -1821,8 +1821,11 @@ function checkIslandMenuUnlockTutorials(): void {
       checkIslandMenuUnlockTutorials();
       return;
     }
+    // 島を出たら待ちを止める(次に島を開いたとき openIslandOverlay から再判定される)。
+    // 以前は島外でも700msごとに再予約し続け、ステージ・タイトル中も回り続けていた
+    if (!islandOverlayOpen) return;
     // 縦持ちゲート裏では出さない(会話・トーストと既読フラグが裏で消費されていた)
-    if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+    if (window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (window as any).isPortraitOrientationBlocked?.() ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
@@ -1869,8 +1872,11 @@ function checkDexCompleteCelebration(): void {
     dexCompleteCelebrationTimer = null;
     // 表示直前に保留フラグを再確認する(待機中のセーブ切替対策)
     if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
+    // 島を出たら待ちを止める(次に島を開いたとき openIslandOverlay から再判定される)。
+    // 以前は島外でも700msごとに再予約し続け、ステージ・タイトル中も回り続けていた
+    if (!islandOverlayOpen) return;
     // 縦持ちゲート裏ではお祝いを出さない(既読フラグが裏で消費されていた)
-    if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+    if (window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (window as any).isPortraitOrientationBlocked?.() ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);

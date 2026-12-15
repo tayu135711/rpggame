@@ -13588,20 +13588,51 @@ function setupShrineArena(stageNo: number): void {
 }
 window.setupShrineArena = setupShrineArena;
 
+/**
+ * 本殿の扉が光る包絡(2026/12/16 追加・モーション点検ループ23)。
+ * 以前は発光強度0.8・点光源1.5が瞬時に付いていた。最終値・色は
+ * 従来どおりで、環境時計(fieldEnvTimeSec)で約0.6秒かけて育てる
+ * (会話・結果モーダル・縦持ちの間は環境時計が止まるため消費しない)。
+ */
+const SHRINE_SHINE_SEC = 0.6;
+function shrineShine01(elapsedSec: number): number {
+  const c = Math.max(0, Math.min(1, Math.max(0, elapsedSec) / SHRINE_SHINE_SEC));
+  return c * c * (3 - 2 * c);
+}
+let shrineShineAnim: { startEnvSec: number; doorMat: any; fromIntensity: number; light: any } | null = null;
 function shineShrineHonden(): void {
   if (!window.shrineHonden) return;
   const door = window.shrineHonden.userData.door;
+  let doorMat: any = null;
+  let fromIntensity = 0;
   if (door) {
     door.material.emissive.setHex(0xffaa00);
-    door.material.emissiveIntensity = 0.8;
+    doorMat = door.material;
+    fromIntensity = typeof doorMat.emissiveIntensity === 'number' ? doorMat.emissiveIntensity : 0;
   }
-  const light = new THREE.PointLight(0xffaa00, 1.5, 10);
+  const light = new THREE.PointLight(0xffaa00, 0, 10);
   light.position.set(0, 2, 3);
   window.shrineHonden.add(light);
+  const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
+  shrineShineAnim = { startEnvSec: envSec, doorMat, fromIntensity, light };
+  updateShrineShine();
 }
 window.shineShrineHonden = shineShrineHonden;
 
+function updateShrineShine(): void {
+  if (!shrineShineAnim) return;
+  const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
+  const k = shrineShine01(envSec - shrineShineAnim.startEnvSec);
+  if (shrineShineAnim.doorMat) {
+    shrineShineAnim.doorMat.emissiveIntensity =
+      shrineShineAnim.fromIntensity + (0.8 - shrineShineAnim.fromIntensity) * k;
+  }
+  if (shrineShineAnim.light) shrineShineAnim.light.intensity = 1.5 * k;
+  if (k >= 1) shrineShineAnim = null;
+}
+
 function updateShrineGateProximity(): void {
+  updateShrineShine();
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
 

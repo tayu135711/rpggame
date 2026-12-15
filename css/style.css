@@ -913,6 +913,13 @@ textarea,
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
 }
+/* フィールド警告バッジの入り(2026/12/16 モーション点検ループ23)。
+   熱ゲージ・守り警告がdisplay切替で二値出現していたため、入りだけ
+   filterで寄せる(段階切替の背景色は各バッジのtransitionで寄せる) */
+@keyframes field-badge-in {
+  from { filter: opacity(0); }
+  to { filter: opacity(1); }
+}
 /* 悪夢ピエロの登場演出 (2026/12/10 追加): 赤い幕が閉じてタイトルが出る */
 #nightmare-curtain {
   position: fixed;
@@ -990,6 +997,7 @@ textarea,
   pointer-events: none;
   z-index: 4;
 }
+#stage11-timer-badge { transition: color .3s ease; }
 #stage11-timer-badge.low { color: var(--red); }
 
 /* きょうのごはん回数表示 (2026/08/14 追加) */
@@ -1040,6 +1048,8 @@ textarea,
   gap: 6px;
   pointer-events: none;
   z-index: 4;
+  transition: background-color .3s ease;
+  animation: field-badge-in .3s ease-out;
 }
 
 /* ステージ6 干潮/満潮バッジ (2026/09/03 追加)。同じ理由でtop:150pxの独立枠にする */
@@ -2776,7 +2786,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border: 1.5px solid var(--ink);
   border-radius: 20px;
   padding: 6px 18px;
-  animation: takeoHintBob 1.1s ease-in-out infinite;
+  animation: takeoHintBob 1.1s ease-in-out infinite, field-badge-in .3s ease-out;
+  transition: background-color .3s ease;
   z-index: 12;
   width: max-content;
   max-width: 90vw;
@@ -2896,6 +2907,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   padding: 10px 18px;
   border-radius: 999px;
   background: var(--sail-action);
+  /* 近づいた瞬間の二値出現を入りだけ寄せる(ループ23) */
+  animation: field-badge-in .25s ease-out;
 }
 #sailing-hint {
   position: absolute;
@@ -14004,6 +14017,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      JS側タイマー(保留タイマー)と違い縦持ちゲート裏でも進んでしまい、
      横復帰時に混ぜ合わせ・落下・バーストだけ終わっていた。ゲート中は
      一時停止し、横復帰で続きから再生する(演出長・見た目は不変) */
+  body.portrait-orientation-blocked #fusion-reveal-modal,
   body.portrait-orientation-blocked #fusion-reveal-modal *,
   body.portrait-orientation-blocked #cooking-animation,
   body.portrait-orientation-blocked #cooking-animation *,

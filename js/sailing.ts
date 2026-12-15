@@ -6062,6 +6062,11 @@ function buildSailGiantMesh(def: SailGiantDef): any {
     chest.add(chestBand);
     chest.position.set(-1.9, 3.35, -1.1);
     chest.rotation.y = 0.5;
+    // 受け取り済みで海域に入ったときは最初から出さない(取得包絡を再生しない)
+    const turtleFlags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+      : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+    chest.visible = !turtleFlags.giantTurtleLanded;
+    chest.userData.turtleChestBaseY = 3.35;
     g.add(chest);
     g.userData.turtleChest = chest;
     const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), sailMat(0x8aa86a));
@@ -7999,6 +8004,22 @@ function sailApplyGiantDisplayHeading(st: SailGiantState, dt: number): void {
   st.mesh.rotation.y = st.displayHeading + Math.PI;
 }
 
+/**
+ * 甲羅の島の初回宝箱の取得包絡(2026/12/16 追加・モーション点検ループ23)。
+ * 初上陸の瞬間に chest.visible=false で二値消失していた。報酬・フラグは
+ * 即時確定のまま、宝箱だけ持ち上げながら縮めて消す。p=0で等倍・高さ0、
+ * p=1で倍率0・持ち上げ最大。両端の速度は0。
+ */
+const SAIL_TURTLE_CHEST_EXIT_SEC = 0.45;
+function sailTurtleChestExitScale01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return 1 - c * c * (3 - 2 * c);
+}
+function sailTurtleChestExitLiftY(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c) * 0.7;
+}
+
 function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
   if (!boat) return;
@@ -8117,7 +8138,30 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
       if (chest) {
         const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
           : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
-        chest.visible = !flags.giantTurtleLanded;
+        // 初上陸で受け取った瞬間だけ取得包絡を始める(再訪時は構築時に非表示)
+        if (flags.giantTurtleLanded && chest.visible
+          && typeof chest.userData.turtleChestExit01 !== 'number') {
+          chest.userData.turtleChestExit01 = 0;
+        }
+        if (typeof chest.userData.turtleChestExit01 === 'number') {
+          // メニュー・会話等の停止中(holdPosition)は包絡を消費しない
+          chest.userData.turtleChestExit01 = Math.min(1,
+            chest.userData.turtleChestExit01
+            + (holdPosition ? 0 : Math.min(0.1, Math.max(0, dt))) / SAIL_TURTLE_CHEST_EXIT_SEC);
+          const exitP = chest.userData.turtleChestExit01;
+          const exitScale = sailTurtleChestExitScale01(exitP);
+          chest.scale.setScalar(Math.max(0.001, exitScale));
+          chest.position.y = (chest.userData.turtleChestBaseY ?? 3.35)
+            + sailTurtleChestExitLiftY(exitP);
+          if (exitP >= 1) {
+            chest.visible = false;
+            chest.scale.setScalar(1);
+            chest.position.y = chest.userData.turtleChestBaseY ?? 3.35;
+            delete chest.userData.turtleChestExit01;
+          }
+        } else {
+          chest.visible = !flags.giantTurtleLanded;
+        }
       }
       // 同上: 甲羅の島を歩いている最中など holdPosition 中は開かない
       if (dist < 34 && !holdPosition) sailGiantToastFirst(st, '甲羅の上に 島がある 巨大海亀だ！ 近づくと 上陸できそう');

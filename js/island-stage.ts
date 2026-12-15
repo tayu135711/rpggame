@@ -2041,7 +2041,13 @@ function playArrivalCutscene() {
     const seaT = Math.min(1, panT * 0.9);
     const washT = Math.max(0, Math.min(1, (panT - 0.72) / 0.28));
     const washLift = (1 - Math.cos(Math.PI * washT)) * 0.22;
-    const cameraSway = Math.sin(elapsed * 0.0045) * 0.14 * (1 - washT) + Math.sin(elapsed * 0.0014) * 0.04 * washT;
+    // 終盤10%で揺れを0へ寄せる。寄せないと終了フレームの
+    // islandCamera.position.copy(CAM_END) で横へ約0.038跳んでいた
+    // (水面の終盤寄せと同じ区間・包絡。揺れの最大値と経路は不変)
+    const swayEndRaw = Math.max(0, Math.min(1, (panT - 0.9) / 0.1));
+    const swayEndEased = swayEndRaw * swayEndRaw * (3 - 2 * swayEndRaw);
+    const cameraSway = (Math.sin(elapsed * 0.0045) * 0.14 * (1 - washT) + Math.sin(elapsed * 0.0014) * 0.04 * washT)
+      * (1 - swayEndEased);
 
     islandPlayer.position.x = lerp(0, drift, seaT) + Math.sin(elapsed * 0.006) * 0.02 * (1 - washT);
     islandPlayer.position.z = lerp(11.2, 6.4, seaT) - washLift * 0.9;
@@ -2066,7 +2072,7 @@ function playArrivalCutscene() {
     const baseCameraPos = new THREE.Vector3();
     baseCameraPos.lerpVectors(CAM_START, CAM_END, eased);
     baseCameraPos.x += cameraSway;
-    baseCameraPos.y += Math.sin(elapsed * 0.0017) * 0.008;
+    baseCameraPos.y += Math.sin(elapsed * 0.0017) * 0.008 * (1 - swayEndEased);
     islandCamera.position.copy(baseCameraPos);
 
     if (panT < 1) {

@@ -767,7 +767,12 @@ console.log('-- ステージ102のKenney壁 --');
   ctx.window.keys = { z: true };
   update(0.016);
   ctx.window.keys = {};
-  check('102: 壁を壊すとKenneyの見た目が隠れる', kenneyWall.visible === false);
+  // 2026/12/16 変更(モーション点検ループ23): 壊した瞬間に二値で消えず、
+  // 壁の沈下に合わせて沈んでから隠れるようになった。沈下中は見えていて
+  // 高さが下がり、0.45秒ぶん進めると隠れて高さが戻ることを確認する。
+  check('102: 壊した直後はKenneyの見た目が沈み始める', kenneyWall.visible === true);
+  for (let i = 0; i < 40; i++) update(0.016);
+  check('102: 壁を壊すとKenneyの見た目が隠れる', kenneyWall.visible === false && kenneyWall.position.y === 0);
   check('102: 離れたKenneyの見た目は隠れない', kenneyFar.visible === true);
 }
 

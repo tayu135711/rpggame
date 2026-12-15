@@ -351,7 +351,10 @@ function coopTelegraph(state: CoopBattleState): string {
   if (def.gimmicks.includes('weakness')) parts.push(`弱点：${COOP_ELEMENT_NAMES[state.weakness] || state.weakness}（あと${state.weaknessTurnsLeft}ターン）`);
   if (state.shield > 0) parts.push(`${def.shieldName || 'シールド'} ${state.shield}（弱点属性 ${COOP_ELEMENT_NAMES[state.weakness] || state.weakness} で割ろう）`);
   if (state.minions.length > 0) parts.push(`${def.minionName || 'しもべ'}がいる間、ボスは回復してダメージも通りにくい。${def.minionName || 'しもべ'}を先に倒そう`);
-  if (state.focusIdx >= 0 && state.fighters[state.focusIdx]) parts.push(`${state.fighters[state.focusIdx]!.name} を狙っている`);
+  if (state.focusIdx >= 0 && state.fighters[state.focusIdx]
+    && state.fighters[state.focusIdx]!.hp > 0 && !state.fighters[state.focusIdx]!.retired) {
+    parts.push(`${state.fighters[state.focusIdx]!.name} を狙っている`);
+  }
   if (state.phase2) parts.push('怒りでこうげきりょくが上がっている');
   return parts.join(' ／ ');
 }
@@ -4231,8 +4234,13 @@ function coopUpdateInfoBar(): void {
   if (state.chargeTurns === 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.bigAttackName || '大技'}が来る！</span>`);
   else if (state.chargeTurns > 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.chargeStartText || '力をためている……'}</span>`);
   if (state.phase2) chips.push('<span class="coop-info-chip coop-phase2-chip">怒り状態</span>');
-  if (state.focusIdx >= 0 && state.fighters[state.focusIdx]) {
-    chips.push(`<span class="coop-info-chip">${escapeHtml(state.fighters[state.focusIdx]!.name)} を狙っている</span>`);
+  // loop23: 指名先が倒れた・離脱したら「狙っている」チップを残さない
+  // (生成側の狙い直しはターン終了のため、再生中は表示側のHP/離脱で判定する)。
+  const focusDisplay = state.focusIdx >= 0
+    ? ((s.battleFighters && s.battleFighters[state.focusIdx]) || state.fighters[state.focusIdx])
+    : null;
+  if (focusDisplay && focusDisplay.hp > 0 && !focusDisplay.retired && !focusDisplay.coopRetired) {
+    chips.push(`<span class="coop-info-chip">${escapeHtml(focusDisplay.name)} を狙っている</span>`);
   }
   if (state.minions.length > 0) chips.push(`<span class="coop-info-chip">${def.minionName || 'しもべ'} ${state.minions.length}体</span>`);
   // 2026/12/10 修正(協力16体の画面崩れ): メンバー状態は「要約＋短いチップ」にする。
@@ -4350,6 +4358,17 @@ function coopMotionTiming(motionType: string, isEnemy: boolean): { durationMs: n
 
 function coopLog(text: string): void {
   if (typeof (window as any).log === 'function') (window as any).log(text);
+}
+
+/**
+ * loop23: 前のイベントの味方強調(前に出て大きくなる表示)を消す。
+ * 通常戦闘は行動ごとに定位置へ戻すのに、協力再生は敵側・ターン終了の
+ * イベント(召喚・継続ダメージ・弱点変更等)でも前の味方が強調されたまま
+ * 残っていた。味方が主役のイベント(skill/heal/buff等)では呼ばない。
+ */
+function coopResetAllyHighlight(): void {
+  const w = window as any;
+  if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
 }
 
 function coopAlive(): boolean {
@@ -4689,6 +4708,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   }
   if (ev.kind === 'boss') {
     if (ev.bigAttack) {
+      coopResetAllyHighlight(); // loop23: 前の味方強調を大技バナーへ残さない
       // 2026/12/16 修正(loop17): 大技を撃った時点でため表示を消す
       // (従来はターン終了の同期まで「大技が来る！」チップが残っていた)。
       if (s.displayState) s.displayState.chargeTurns = -1;
@@ -4713,6 +4733,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       if (model && typeof w.setStanceGlow === 'function') w.setStanceGlow(model, null, fighter, -1);
       if (model && typeof w.triggerFaintEffect === 'function') w.triggerFaintEffect(model);
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+      coopUpdateInfoBar(); // loop23: 指名先が倒れたらチップをその場で消す
     }
     coopLog(ev.text);
     await coopWait(780); // 効果が届く余韻
@@ -4746,6 +4767,8 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   }
   if (ev.mimic) {
     const fighter = coopFighterAt(ev.actorIndex);
+    // loop23: まねる合図の主役を強調する(前のイベントの強調が別人へ残っていた)
+    if (fighter && typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
     const model = (fighter && typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
     if (model && typeof w.playMimicPose === 'function') w.playMimicPose(model);
     coopLog(ev.text);
@@ -4784,6 +4807,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     // loop18: しもべの足止めは行動時に boundTurns を消費するのに、再生側は
     // ログだけでバッジの残りターンがターン終了の同期まで減らなかった
     // (対戦の足止め消費表示の横展開)。こんらん文言とは区別する。
+    coopResetAllyHighlight(); // loop23: しもべの行動不能に前の味方強調を残さない
     const boundMinion = coopEnemyForRef(ev.targetRef || ev.actorRef);
     if (boundMinion) {
       if ((boundMinion.boundTurns || 0) > 0) boundMinion.boundTurns -= 1;
@@ -4795,6 +4819,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     return;
   }
   if (ev.chargeStart) {
+    coopResetAllyHighlight(); // loop23: ボスのため開始に前の味方強調を残さない
     const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     if (bossMesh && typeof w.spawnBossChargeGlow === 'function') w.spawnBossChargeGlow(bossMesh, ev.element || 'fire');
     if (s.displayState) s.displayState.chargeTurns = 1;
@@ -4804,6 +4829,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     return;
   }
   if (ev.phase2) {
+    coopResetAllyHighlight(); // loop23: ターン終了の変化に前の味方強調を残さない
     const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#6a4a8a', 0.5);
     if (bossMesh && typeof w.spawnSkillChargeEffect === 'function') w.spawnSkillChargeEffect(bossMesh, ev.element || coopBossDef(s.state!.bossKey).element);
@@ -4825,6 +4851,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     // シールドゲージが0/旧最大のままターン終了まで残っていた。
     // 生成側は再生時に shieldMax=shield へ作り直すため、表示もそろえ、
     // ボス位置に再生の光を出す(数値・再生時刻は変えない)。
+    coopResetAllyHighlight(); // loop23: ターン終了の変化に前の味方強調を残さない
     if (s.displayState && ev.shieldAfter !== undefined) {
       s.displayState.shield = ev.shieldAfter;
       s.displayState.shieldMax = ev.shieldAfter;
@@ -4865,6 +4892,9 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       w.spawnSkillChargeEffect(enrageMesh, ev.element || coopBossDef((s.displayState || s.state)!.bossKey).element);
     }
   }
+  // loop23: こんらん行動不能・弱点/指名変更・荒ぶり・不発等の結果表示では
+  // 前のイベントの味方強調を残さない(通常戦闘の行動後リセットと同じ)。
+  coopResetAllyHighlight();
   coopLog(ev.text);
   coopUpdateInfoBar();
   await coopWait(420);
@@ -5154,6 +5184,7 @@ async function coopPlayDotDamage(ev: CoopEvent): Promise<void> {
   const s = coopSession;
   const w = window as any;
   if (!s) { coopLog(ev.text); await coopWait(420); return; }
+  coopResetAllyHighlight(); // loop23: ターン終了の継続ダメージに前の味方強調を残さない
   let enemy = coopEnemyForRef(ev.targetRef);
   if (!enemy && ev.targetRef && ev.targetRef.startsWith('minion')) {
     // 先に倒れたしもべの分だけ表示側の番号が詰まっている場合の受け皿
@@ -5238,6 +5269,7 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   // 演出のどれも出さない(生成側でも heal>0 のときだけ出す)。
   if (amount <= 0) return;
   if (ev.targetRef === 'boss' && s && s.bossEnemy) {
+    coopResetAllyHighlight(); // loop23: ボスの回復に前の味方強調を残さない
     const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     s.bossEnemy.hp = Math.min(s.bossEnemy.maxHp, s.bossEnemy.hp + amount);
     if (mesh && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(mesh);
@@ -5264,6 +5296,7 @@ async function coopPlaySummon(ev: CoopEvent, extraEvs: CoopEvent[] = []): Promis
   const s = coopSession;
   const w = window as any;
   if (!s || !s.bossEnemy || !ev.minion) { coopLog(ev.text); await coopWait(350); return; }
+  coopResetAllyHighlight(); // loop23: ボスの召喚に前の味方強調を残さない
   // loop17: 同じボス行動で呼ばれた複数体は、モーション1回のあとに
   // まとめて出現させる(1体ごとの繰り返し再生をしない)。
   const summonEvs = [ev, ...extraEvs.filter((e) => e.minion)];

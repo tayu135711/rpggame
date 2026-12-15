@@ -284,8 +284,19 @@ let commandTurnRing: any = null;
 function updateCommandTurnRing(activeAllyMesh: BattleObject3DLike | null): void {
   const bScene = window.battleScene;
   if (!bScene || typeof THREE === 'undefined') return;
+  // loop53: 出現・消去が不透明度0.78/0.85の二値切替だった。経過時間で寄せる
+  // (対象の切替位置は指示が遅れないよう従来どおり即時)。
+  const ringNow = battleNow();
   if (!activeAllyMesh || !window.battleState) {
-    if (commandTurnRing) commandTurnRing.visible = false;
+    if (commandTurnRing && commandTurnRing.visible) {
+      const dt = battleFxStepSeconds(commandTurnRing.userData.fadePrevMs || ringNow, ringNow);
+      commandTurnRing.userData.fadePrevMs = ringNow;
+      const fade = Math.max(0, (typeof commandTurnRing.userData.fade === 'number' ? commandTurnRing.userData.fade : 1) - dt / 0.16);
+      commandTurnRing.userData.fade = fade;
+      if (commandTurnRing.userData.ringMat) commandTurnRing.userData.ringMat.opacity = 0.78 * fade;
+      if (commandTurnRing.userData.innerMat) commandTurnRing.userData.innerMat.opacity = 0.85 * fade;
+      if (fade <= 0) commandTurnRing.visible = false;
+    }
     return;
   }
   if (!commandTurnRing || !commandTurnRing.parent) {
@@ -302,12 +313,22 @@ function updateCommandTurnRing(activeAllyMesh: BattleObject3DLike | null): void 
     grp.add(ring);
     grp.add(inner);
     grp.userData.ringMat = ringMat;
+    grp.userData.innerMat = innerMat;
     grp.userData.inner = inner;
+    grp.userData.fade = 0;
     bScene.add(grp);
     commandTurnRing = grp;
   }
   const t = battleNow() * 0.0024;
   commandTurnRing.visible = true;
+  {
+    const dt = battleFxStepSeconds(commandTurnRing.userData.fadePrevMs || ringNow, ringNow);
+    commandTurnRing.userData.fadePrevMs = ringNow;
+    const fade = Math.min(1, (typeof commandTurnRing.userData.fade === 'number' ? commandTurnRing.userData.fade : 0) + dt / 0.16);
+    commandTurnRing.userData.fade = fade;
+    if (commandTurnRing.userData.ringMat) commandTurnRing.userData.ringMat.opacity = 0.78 * fade;
+    if (commandTurnRing.userData.innerMat) commandTurnRing.userData.innerMat.opacity = 0.85 * fade;
+  }
   commandTurnRing.position.set(activeAllyMesh.position.x, 0.03, activeAllyMesh.position.z);
   const pulse = 1 + Math.sin(t * 2.0) * 0.06;
   commandTurnRing.scale.set(pulse, 1, pulse);
@@ -1063,8 +1084,11 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
     const t = Math.min(1, (battleNow() - start) / duration);
     const pulse = 1 + Math.sin(t * Math.PI * 6) * 0.12 + t * 0.35;
     group.scale.setScalar(bossGlowLayout.groupScale * pulse);
-    ring.material.opacity = 0.85 * (1 - t * 0.6);
-    ring2.material.opacity = 0.6 * (1 - t * 0.6);
+    // loop53: 出現0.85・終了0.34/0.24のまま消える二値だった。入りと
+    // 終わり際だけ包絡で寄せる(中盤の予告の濃さは従来どおり)。
+    const glowEnv = Math.min(1, t / 0.06) * (t < 0.88 ? 1 : Math.pow(1 - (t - 0.88) / 0.12, 2));
+    ring.material.opacity = 0.85 * (1 - t * 0.6) * glowEnv;
+    ring2.material.opacity = 0.6 * (1 - t * 0.6) * glowEnv;
     ring2.scale.setScalar(1 + Math.sin(t * Math.PI * 6 + 1) * 0.1);
     if (t >= 1 || (battleAtGlow && (window as any).battleState !== battleAtGlow)) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
     requestAnimationFrame(animateChargeGlow);
@@ -1842,28 +1866,45 @@ function syncSakuramochiBuffAura(entity: any): void {
   }
   if (model.userData.isSakuramochi && model.userData.flowerGroup
     && !model.userData.sakuramochiBuffMotionActive) {
+    // loop53: 花の大きさ1↔1.22・花びら+0.38がバフ開始/終了で二値切替だった。
+    // 目標へ経過時間で寄せる(必殺モーション中は従来どおり触らない)。
     const flower = model.userData.flowerGroup;
     const B = SAKURAMOCHI_BUFF_MOTION;
-    const fs = active ? B.flower.openScale : 1;
-    flower.scale.set(fs, fs, fs);
-    (model.userData.flowerPetals || []).forEach((pivot: any) => {
-      if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
-        pivot.rotation.x = pivot.userData.baseRotationX
-          + (active ? B.flower.petalSpread : 0);
-      }
-    });
+    const target = active ? 1 : 0;
+    if (typeof model.userData.sakuramochiFlowerBlend !== 'number') {
+      model.userData.sakuramochiFlowerBlend = target;
+    }
+    const token = (model.userData.sakuramochiFlowerToken || 0) + 1;
+    model.userData.sakuramochiFlowerToken = token;
+    let prevFlowerMs = battleNow();
+    const stepFlower = () => {
+      if (model.userData.sakuramochiFlowerToken !== token) return;
+      if (model.userData.sakuramochiBuffMotionActive) return;
+      const nowMs = battleNow();
+      const dt = battleFxStepSeconds(prevFlowerMs, nowMs); prevFlowerMs = nowMs;
+      const cur = model.userData.sakuramochiFlowerBlend;
+      const next = cur + (target - cur) * (1 - Math.exp(-8 * dt));
+      model.userData.sakuramochiFlowerBlend = Math.abs(target - next) < 0.001 ? target : next;
+      const blend = model.userData.sakuramochiFlowerBlend;
+      const fs = 1 + (B.flower.openScale - 1) * blend;
+      flower.scale.set(fs, fs, fs);
+      (model.userData.flowerPetals || []).forEach((pivot: any) => {
+        if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
+          pivot.rotation.x = pivot.userData.baseRotationX + B.flower.petalSpread * blend;
+        }
+      });
+      if (model.userData.sakuramochiFlowerBlend !== target) requestAnimationFrame(stepFlower);
+    };
+    stepFlower();
   }
   const existing = model.userData.sakuramochiBuffAura || null;
   if (!active) {
-    if (existing) {
-      try { model.remove(existing); } catch (e) {}
-      const disposeFn = window.disposeModel;
-      if (disposeFn) { try { disposeFn(existing); } catch (e) {} }
-      model.userData.sakuramochiBuffAura = null;
-    }
+    // loop53: オーラ(輪0.56・花びら0.9)が終了で二値消滅していた。
+    // 既存の回転ループ側で薄れてから片付ける。
+    if (existing && !existing.userData.fadeOutStart) existing.userData.fadeOutStart = battleNow();
     return;
   }
-  if (existing) return;
+  if (existing) { delete existing.userData.fadeOutStart; return; }
   const B = SAKURAMOCHI_BUFF_MOTION;
   const aura: BattleObject3DLike = new THREE.Group();
   aura.userData.isSakuramochiBuffAura = true;
@@ -1895,6 +1936,20 @@ function syncSakuramochiBuffAura(entity: any): void {
     const current: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
     if (!current.includes(model)) { model.userData.sakuramochiBuffAura = null; return; }
     const elapsed = Math.max(0, battleNow() - start) / 1000;
+    // loop53: 出現・消去の包絡(中盤の濃さは従来どおり)
+    let auraEnv = Math.min(1, elapsed / 0.2);
+    auraEnv = auraEnv * auraEnv * (3 - 2 * auraEnv);
+    if (aura.userData.fadeOutStart) {
+      const fadeT = Math.min(1, (battleNow() - aura.userData.fadeOutStart) / 220);
+      auraEnv *= Math.pow(1 - fadeT, 2);
+      if (fadeT >= 1) {
+        try { model.remove(aura); } catch (e) {}
+        const disposeFn = window.disposeModel;
+        if (disposeFn) { try { disposeFn(aura); } catch (e) {} }
+        if (model.userData.sakuramochiBuffAura === aura) model.userData.sakuramochiBuffAura = null;
+        return;
+      }
+    }
     // 2026/12/16 修正(loop13 横展開): オーラも作った時点の 1/baseScale 固定
     // だったため、現在の baseScale に合わせて当て直す。
     const curBase = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
@@ -1902,7 +1957,7 @@ function syncSakuramochiBuffAura(entity: any): void {
     aura.position.y = 0.04 / curBase;
     aura.scale.setScalar(1 / curBase);
     aura.rotation.y = elapsed * B.aura.spinSpeed;
-    ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2));
+    ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2)) * auraEnv;
     petals.forEach((petal, i) => {
       const a = elapsed * B.aura.spinSpeed * 1.35 + i * Math.PI;
       petal.position.set(
@@ -1910,6 +1965,7 @@ function syncSakuramochiBuffAura(entity: any): void {
         0.10 + Math.sin(elapsed * Math.PI * 2 + i * Math.PI) * B.aura.bob,
         Math.sin(a) * B.aura.ringRadius * 0.88);
       petal.rotation.z = a;
+      petal.material.opacity = 0.9 * auraEnv;
     });
     requestAnimationFrame(animateAura);
   })();
@@ -3713,19 +3769,23 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   const glowFrame = glowStepSec * 60;
   const elapsed = (now - g.start) / 1000;
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6.2);
+  // loop53: ため光の出現が輪0.785・殻0.18の二値だった。入りだけ寄せる
+  // (発動時の消去は解放演出に重なるため従来どおり)。
+  const glowFadeIn = Math.min(1, elapsed / 0.18);
+  const glowEnv = glowFadeIn * glowFadeIn * (3 - 2 * glowFadeIn);
   g.group.position.copy(mesh.position);
   // 実寸は毎フレーム取り直す(第2形態の拡大など baseScale の変化へ追随する)
   const layout = chargeGlowLayout(mesh);
   g.ring.scale.setScalar(layout.ringScale * (1 + pulse * 0.22));
-  g.ring.material.opacity = 0.62 + pulse * 0.33;
+  g.ring.material.opacity = (0.62 + pulse * 0.33) * glowEnv;
   if (g.ring2) {
     const wave = (elapsed * 0.85) % 1;
     g.ring2.scale.setScalar(layout.ringScale * (1 + wave * 0.95));
-    g.ring2.material.opacity = 0.42 * (1 - wave);
+    g.ring2.material.opacity = 0.42 * (1 - wave) * glowEnv;
   }
   g.shell.scale.setScalar(layout.shellScale * (1 + pulse * 0.12));
   g.shell.position.y = layout.shellY;
-  g.shell.material.opacity = 0.12 + pulse * 0.12;
+  g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv;
   // 光の粒が外から中心へ集まる
   if (now - g.lastSpawn > 90 && g.particles.length <= 24) { // 2個足しても上限26を超えない
     g.lastSpawn = now;
@@ -3740,6 +3800,7 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
       p.userData.radius = layout.ringOuter + 0.23 + Math.random() * 0.25 * layout.ringScale;
       p.userData.y = 0.15 + Math.random() * Math.max(0.3, layout.height * 0.8);
       p.userData.speed = (2.6 + Math.random() * 1.6) * Math.max(0.8, layout.ringScale);
+      p.userData.bornAt = now;
       g.group.add(p);
       g.particles.push(p);
     }
@@ -3749,7 +3810,7 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
     p.userData.radius -= glowStepSec * p.userData.speed;
     p.userData.angle += 0.05 * glowFrame;
     p.position.set(Math.cos(p.userData.angle) * p.userData.radius, p.userData.y, Math.sin(p.userData.angle) * p.userData.radius);
-    p.material.opacity = Math.min(0.95, p.userData.radius);
+    p.material.opacity = Math.min(0.95, p.userData.radius) * Math.min(1, Math.max(0, (now - (p.userData.bornAt || now)) / 120)); // loop53: 粒の出現0.95二値を寄せる
     if (p.userData.radius <= Math.max(0.12, layout.frontRadius * 0.4)) {
       g.group.remove(p);
       if (window.disposeModel) window.disposeModel(p);
@@ -4216,6 +4277,7 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
   }
   // loop52: 種別切替(かばう→反撃)で構え姿勢の寄せ具合を引き継ぐ
   const prevPoseBlend = existing && typeof existing.poseBlend === 'number' ? existing.poseBlend : 0;
+  const prevStanceStart = existing && typeof existing.start === 'number' ? existing.start : null;
   const prevWeaponPose = existing && typeof existing.weaponPoseCur === 'number' ? existing.weaponPoseCur : undefined;
   if (existing) setStanceGlow(mesh, null);
   const color = kind === 'cover' ? 0x4da3ff : 0xffc94d;
@@ -4248,7 +4310,7 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
     group, shield, rim, ring, kind,
     entity: entity || chargeGlowEntityFor(mesh),
     facing: typeof facing === 'number' ? facing : stanceGlowFacingFor(mesh, entity),
-    start: battleNow(), flashStart: 0,
+    start: prevStanceStart !== null ? prevStanceStart : battleNow(), flashStart: 0,
     poseBlend: prevPoseBlend, weaponPoseCur: prevWeaponPose,
   };
 }
@@ -4267,7 +4329,42 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   if (!bScene || !bScene.children.includes(mesh)) { if (existing) setStanceGlow(mesh, null); return; }
   const entity = chargeGlowEntityFor(mesh) || (existing ? existing.entity : null);
   const desired = stanceGlowDesiredKind(entity);
-  if (!desired) { if (existing) setStanceGlow(mesh, null); return; }
+  // loop53: 構え終了で盾(縁0.6〜0.8)が二値で消えていた。希望が無くなったら
+  // 180msだけ薄れて消える(ひんし・撃破側の即時消去は従来どおり)。
+  if (!desired) {
+    if (!existing) return;
+    if (!existing.fadeOutStart) existing.fadeOutStart = battleNow();
+    const fadeT = Math.min(1, (battleNow() - existing.fadeOutStart) / 180);
+    const fadeEnv = Math.pow(1 - fadeT, 2);
+    existing.group.position.copy(mesh.position);
+    if (existing.shield) existing.shield.material.opacity = 0.30 * fadeEnv;
+    if (existing.rim) existing.rim.material.opacity = 0.70 * fadeEnv;
+    if (existing.ring) existing.ring.material.opacity = 0.52 * fadeEnv;
+    // 構え姿勢も盾と一緒に下ろす(腕だけ一瞬で基準へ戻らないように)
+    if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.coverAnim
+      && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.chargeGlow) {
+      const poseBlend = (typeof existing.poseBlend === 'number' ? existing.poseBlend : 1) * fadeEnv;
+      const weaponPose = (typeof existing.weaponPoseCur === 'number' ? existing.weaponPoseCur : -0.45) * poseBlend;
+      const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+      if (parts) {
+        for (const part of parts) {
+          if (!part.node) continue;
+          if (part.role === 'weapon') part.node.rotation.x = part.baseX + weaponPose;
+          else if (part.role === 'armR' || part.role === 'armL' || part.role === 'sideR' || part.role === 'sideL' || part.role === 'front') part.node.rotation.x = part.baseX - 0.4 * poseBlend;
+        }
+      }
+      if (mesh.userData.armL && mesh.userData.armR) {
+        const sakuraBases = mesh.userData.sakuramochiPartBases;
+        const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
+        const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
+        mesh.userData.armL.rotation.x = armBaseL - 0.4 * poseBlend;
+        mesh.userData.armR.rotation.x = armBaseR - 0.4 * poseBlend;
+      }
+    }
+    if (fadeT >= 1) setStanceGlow(mesh, null);
+    return;
+  }
+  if (existing && existing.fadeOutStart) delete existing.fadeOutStart;
   if (!existing || existing.kind !== desired) {
     setStanceGlow(mesh, desired, entity, existing ? existing.facing : stanceGlowFacingFor(mesh, entity));
   }
@@ -4289,9 +4386,12 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   const shieldScale = 1 + pulse * 0.05 + flash * 0.18;
   g.shield.scale.set(layout.shieldW * shieldScale, layout.shieldH * shieldScale, 0.18 * Math.max(0.8, layout.shieldH / 1.3));
   g.rim.scale.set((layout.shieldW / 1.04) * shieldScale, (layout.shieldH / 1.04) * shieldScale, 1);
-  g.shield.material.opacity = 0.24 + pulse * 0.12 + flash * 0.45;
-  g.rim.material.opacity = 0.6 + pulse * 0.2 + flash * 0.3;
-  g.ring.material.opacity = 0.42 + pulse * 0.2 + flash * 0.25;
+  // loop53: 出現が縁0.7等の二値だった。入りだけ寄せる(閃光は従来どおり即時)。
+  const stanceFadeIn = Math.min(1, elapsed / 0.18);
+  const stanceEnv = stanceFadeIn * stanceFadeIn * (3 - 2 * stanceFadeIn);
+  g.shield.material.opacity = (0.24 + pulse * 0.12) * stanceEnv + flash * 0.45;
+  g.rim.material.opacity = (0.6 + pulse * 0.2) * stanceEnv + flash * 0.3;
+  g.ring.material.opacity = (0.42 + pulse * 0.2) * stanceEnv + flash * 0.25;
   g.ring.scale.setScalar(layout.ringScale * (1 + pulse * 0.08 + flash * 0.12));
   // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
   // 2026/12/16 モーション点検loop10: 被弾・防御・着地・まねる・ため開始の
@@ -4876,7 +4976,8 @@ function spawnFishingCastFX(mesh: BattleObject3DLike, targetMesh: BattleObject3D
       // 構え: 針は竿先から垂れて揺れる
       hookPos = tip.clone();
       hookPos.y -= 0.42 - pose.stance * 0.12;
-      hookPos.x += Math.sin(el * 0.012) * 0.06;
+      // loop53: 揺れが投げる拍子の開始で最大0.06二値で消えていた
+      hookPos.x += Math.sin(el * 0.012) * 0.06 * Math.max(0, Math.min(1, (FISHING_MOTION.castStart - t) / 0.04));
     } else if (pose.phase === 'cast') {
       // 投げる: 竿先から相手へ山なりに飛び、当たる瞬間に届く
       const p = pose.cast;
@@ -4898,6 +4999,10 @@ function spawnFishingCastFX(mesh: BattleObject3DLike, targetMesh: BattleObject3D
       hookPos = goal.clone().lerp(tip.clone(), p * p);
       hookPos.y += Math.sin(p * Math.PI) * 0.9;
       fish.visible = p > 0.05 && p < 0.92;
+      // loop53: 魚が不透明度0.95で二値出現/消滅していた。拍子の端で寄せる
+      const fishEnv = Math.max(0, Math.min(1, (p - 0.05) / 0.13)) * Math.max(0, Math.min(1, (0.92 - p) / 0.14));
+      fishBody.material.opacity = 0.95 * fishEnv;
+      fishTail.material.opacity = 0.95 * fishEnv;
       fish.position.copy(goal);
       fish.position.y = 0.55 + Math.sin(Math.min(1, p * 1.15) * Math.PI) * 1.15;
       fish.position.z += forwardZ * -0.35 * p;
@@ -4911,9 +5016,12 @@ function spawnFishingCastFX(mesh: BattleObject3DLike, targetMesh: BattleObject3D
     const delta = hookPos.clone().sub(tip);
     const len = Math.max(0.01, delta.length());
     line.position.copy(mid);
-    line.scale.set(pose.phase === 'pull' ? 1.8 : 1, len, pose.phase === 'pull' ? 1.8 : 1);
+    // loop53: 糸の太さ1↔1.8・濃さ0.55↔0.95が拍子境界で二値切替だった
+    const ramp = (a: number, b: number) => { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
+    const lineThick = 1 + 0.8 * ramp(0.48, 0.54) * (1 - ramp(0.76, 0.82));
+    line.scale.set(lineThick, len, lineThick);
     line.quaternion.setFromUnitVectors(up, delta.normalize());
-    lineMat.opacity = pose.phase === 'stance' ? 0.55 : 0.95;
+    lineMat.opacity = 0.55 + 0.4 * ramp(0.26, 0.32);
     if (splashed) {
       const st = (el - FISHING_MOTION.duration * FISHING_MOTION.strike) / 1000;
       splash.forEach(sp => {
@@ -5546,7 +5654,8 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         group.rotation.z = sideSign * (-1.25 + tp * 0.35);
         group.rotation.y = -sideSign * 0.22;
         group.rotation.x = -0.12;
-        group.position.set(anchor.x - sideSign * (0.28 - tp * 0.18), anchor.y + (1 - tp) * 0.05, anchor.z + forwardZ * 0.35 * (1 - tp));
+        // loop53: 着弾で高さが0→+0.05跳んでいた。山で寄せて終わりは従来どおり0
+        group.position.set(anchor.x - sideSign * (0.28 - tp * 0.18), anchor.y + tp * (1 - tp) * 0.2, anchor.z + forwardZ * 0.35 * (1 - tp));
         const fade = 1 - tp * 0.4;
         group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
@@ -5600,6 +5709,13 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         const fade = 1 - tp * 0.4;
         group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
+    }
+    // loop53: 終わりで大きさ0.6倍のまま二値消滅していた。最後の1割で収める
+    // (着弾・振りの大きさは従来どおり)。
+    if (t > 0.9) {
+      const shrinkQ = (t - 0.9) / 0.1;
+      const shrinkF = Math.pow(1 - shrinkQ, 2);
+      group.scale.set(group.scale.x * shrinkF, group.scale.y * shrinkF, group.scale.z * shrinkF);
     }
     if (smashArc) {
       const arcP = t < 0.28 ? 0 : t < strikeAt ? (t - 0.28) / Math.max(0.01, strikeAt - 0.28) : 1;
@@ -5912,9 +6028,13 @@ function playMagicForkAttackEffect(
         outer.position.set(f.x, f.y, f.z);
         outer.rotation.set(-Math.PI / 2 + elev, heading, 0);
         spinner.rotation.y += 0.9 * forkStep;
-        outer.scale.setScalar(strong ? 1.35 : 1.2);
-        haloMat.opacity = 0.5;
-        halo.scale.setScalar(1.3);
+        // loop53: ため終わり(大きさ1.1/1.25・光輪1.6・濃さ0.55)から
+        // 飛行(1.2/1.35・1.3・0.5)へ二値で跳んでいた。飛び始めで寄せる。
+        const forkBlend = Math.min(1, u * 4);
+        const forkEase = forkBlend * forkBlend * (3 - 2 * forkBlend);
+        outer.scale.setScalar((strong ? 1.25 : 1.1) + ((strong ? 1.35 : 1.2) - (strong ? 1.25 : 1.1)) * forkEase);
+        haloMat.opacity = 0.55 - 0.05 * forkEase;
+        halo.scale.setScalar(1.6 - 0.3 * forkEase);
         ringMat.opacity = Math.max(0, ringMat.opacity - 0.1 * forkStep);
         const tr = trail[trailHead]; trailHead = (trailHead + 1) % TRAIL_N;
         tr.sp.position.set(f.x, f.y, f.z); tr.sp.visible = true; tr.life = 1;
@@ -6821,10 +6941,24 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
   });
   // 元の不透明度も控える(頬・翼・オーラ等の半透明パーツが復活後に不透明化していた)
-  mesh.userData.faintMatState = mats.map((m: any) => ({ m, transparent: !!m.transparent, alphaTest: m.alphaTest || 0, opacity: typeof m.opacity === 'number' ? m.opacity : 1 }));
+  // loop53: 復活の薄れ戻し途中で再び倒れたら、途中の濃さを「元の濃さ」と
+  // 控えてしまい次の復活でも半透明のままになる。復活側の控えを優先する。
+  const reviveFadeState: any[] = Array.isArray(mesh.userData.reviveFadeMatState) ? mesh.userData.reviveFadeMatState : [];
+  mesh.userData.faintMatState = mats.map((m: any) => {
+    const orig = reviveFadeState.find((st: any) => st.m === m);
+    return orig
+      ? { m, transparent: orig.transparent, alphaTest: orig.alphaTest, opacity: orig.opacity }
+      : { m, transparent: !!m.transparent, alphaTest: m.alphaTest || 0, opacity: typeof m.opacity === 'number' ? m.opacity : 1 };
+  });
+  delete mesh.userData.reviveFadeMatState;
   mats.forEach((m) => { m.transparent = true; if (typeof m.alphaTest === 'number') m.alphaTest = 0; });
   mesh.userData.faintMats = mats;
-  mesh.userData.faintAnim = { start: battleNow(), duration: 500, startY: mesh.position.y }; // 跳躍中でも瞬間落下しない
+  // loop53: 復活の戻し途中で再び倒れたら今の濃さから薄める(一度濃く戻さない)
+  const faintFirstState = (mesh.userData.faintMatState || [])[0];
+  const faintStartFactor = faintFirstState && faintFirstState.opacity > 0
+    ? Math.max(0.15, Math.min(1, (typeof faintFirstState.m.opacity === 'number' ? faintFirstState.m.opacity : faintFirstState.opacity) / faintFirstState.opacity))
+    : 1;
+  mesh.userData.faintAnim = { start: battleNow(), duration: 500, startY: mesh.position.y, startFactor: faintStartFactor }; // 跳躍中でも瞬間落下しない
   // 3Dモデルの主人公は、素材の「倒れる動き」(後ろへ倒れて寝る)を流して、最後の姿勢のまま止める
   if (mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(mesh, 'die', { hold: true });
   if (typeof SFX !== 'undefined' && typeof SFX.allyFaint === 'function') SFX.allyFaint();
@@ -6881,10 +7015,15 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
       && mesh.scale && typeof mesh.scale.setScalar === 'function') {
     mesh.scale.setScalar(mesh.userData.baseScale);
   }
-  mesh.position.y = 0;
-  mesh.rotation.x = 0;
-  mesh.rotation.z = 0;
-  mesh.rotation.y = mesh.userData.baseRotationY ?? Math.PI;
+  // loop53: ひんしは500msかけて沈むのに、復活は濃さ0.15→1・傾き0.3/0.22・
+  // 沈み-0.16が一瞬で戻る二値だった。高さ・横傾き・向きは直後の受け側反応
+  // (triggerSupportTargetReaction)が開始値から寄せる作りなので残し、
+  // 前傾と濃さはここで450msかけて戻す。
+  const reviveStartRotX = mesh.rotation.x || 0;
+  const reviveStartY = mesh.position.y || 0;
+  const reviveStartRotZ = mesh.rotation.z || 0;
+  const reviveStartRotY = mesh.rotation.y || 0;
+  const reviveBaseRotY = mesh.userData.baseRotationY ?? Math.PI;
   if (mesh.userData.isBlockyHero && typeof window.resetBlockyHeroPose === 'function') window.resetBlockyHeroPose(mesh); // 寝た姿勢から立ち姿へ
   // 素材キャラはひんし中にクリップが凍結するため、攻撃途中の続きが復活時に再生されないよう待機へ戻す。
   // 期限切れの予約(ゴーレムの攻撃解放・龍のキュー)も破棄する。
@@ -6894,9 +7033,48 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   mesh.userData.golemSkillReleaseAt = null;
   mesh.userData.dragonQueue = null;
   mesh.userData.dragonCharging = false;
-  (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity; s.m.transparent = s.transparent; s.m.alphaTest = s.alphaTest; });
+  const reviveMatState: any[] = Array.isArray(mesh.userData.faintMatState) ? mesh.userData.faintMatState : [];
   delete mesh.userData.faintMats;
   delete mesh.userData.faintMatState;
+  if (reviveMatState.length || reviveStartRotX || reviveStartY || reviveStartRotZ) {
+    mesh.userData.reviveFadeMatState = reviveMatState;
+    // ひんし遷移の途中で復活した場合も今の濃さから戻す(0.15へ落とさない)
+    const firstState = reviveMatState[0];
+    const reviveStartFactor = firstState && firstState.opacity > 0
+      ? Math.max(0, Math.min(1, (typeof firstState.m.opacity === 'number' ? firstState.m.opacity : firstState.opacity) / firstState.opacity))
+      : 1;
+    const reviveStart = battleNow();
+    const battleAtRevive = (window as any).battleState;
+    let reviveFadeCancelled = false;
+    const reviveHandle = startOverlayMotion(mesh, () => { reviveFadeCancelled = true; });
+    const stepReviveFade = () => {
+      if (reviveFadeCancelled) return;
+      if (mesh.userData.fainted || (battleAtRevive && (window as any).battleState !== battleAtRevive)) { reviveHandle.complete(); return; }
+      const t = Math.min(1, (battleNow() - reviveStart) / 450);
+      const ease = 1 - Math.pow(1 - t, 2);
+      reviveMatState.forEach((st: any) => { st.m.opacity = st.opacity * (reviveStartFactor + (1 - reviveStartFactor) * ease); });
+      // 被弾・攻撃が始まったら姿勢はそちらへ譲る(濃さだけ続ける)
+      if (!mesh.userData.hitAnim && !mesh.userData.atkAnim && !mesh.userData.defendAnim) {
+        mesh.rotation.x = reviveStartRotX * (1 - ease);
+        // 受け側反応が重なっている間は高さ・横傾き・向きを反応側へ譲る。
+        // 反応が無い経路ではここで寄せ切り、ひんし姿勢のまま残さない。
+        if (!((mesh.userData.overlayMotionCount || 0) > 1)) {
+          mesh.position.y = reviveStartY * (1 - ease);
+          mesh.rotation.z = reviveStartRotZ * (1 - ease);
+          mesh.rotation.y = reviveStartRotY + (reviveBaseRotY - reviveStartRotY) * ease;
+        }
+      }
+      if (t < 1) { reviveHandle.schedule(stepReviveFade); return; }
+      reviveMatState.forEach((st: any) => { st.m.opacity = st.opacity; st.m.transparent = st.transparent; st.m.alphaTest = st.alphaTest; });
+      if (mesh.userData.reviveFadeMatState === reviveMatState) delete mesh.userData.reviveFadeMatState;
+      reviveHandle.complete();
+    };
+    stepReviveFade();
+  } else {
+    mesh.position.y = 0;
+    mesh.rotation.z = 0;
+    mesh.rotation.y = reviveBaseRotY;
+  }
   if (typeof spawnReviveEffect === 'function') spawnReviveEffect(mesh);
 }
 
@@ -7523,7 +7701,8 @@ function updateAttackMotions() {
             mesh.rotation.y = (mesh.userData.baseRotationY ?? Math.PI) + ease * Math.PI * faintSpin;
           }
         }
-        (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * (1 - 0.85 * ease); });
+        const faintFrom = typeof fa.startFactor === 'number' ? fa.startFactor : 1;
+        (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * (faintFrom - (faintFrom - 0.15) * ease); });
         if (t >= 1) delete mesh.userData.faintAnim;
       }
       return;

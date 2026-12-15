@@ -62,7 +62,7 @@ function isLoginBonusClaimedForToday(): boolean {
   return loginBonusLastDate !== '' && getLoginBonusDate() <= loginBonusLastDate;
 }
 
-function renderLoginBonusCards(): void {
+function renderLoginBonusCards(justClaimedDay?: number): void {
   const cards = document.getElementById('login-bonus-cards');
   if (!cards) return;
   const nextDay = Math.min(LOGIN_BONUS_REWARDS.length, loginBonusClaimedDays + 1);
@@ -71,7 +71,7 @@ function renderLoginBonusCards(): void {
     const claimed = day <= loginBonusClaimedDays;
     const today = day === nextDay;
     const finale = day === LOGIN_BONUS_REWARDS.length;
-    return `<div class="login-bonus-card${today ? ' today' : ''}${claimed ? ' claimed' : ''}${finale ? ' finale' : ''}">
+    return `<div class="login-bonus-card${today ? ' today' : ''}${claimed ? ' claimed' : ''}${finale ? ' finale' : ''}${day === justClaimedDay ? ' just-claimed' : ''}">
       <div class="login-bonus-day">${claimed ? 'すみ' : `DAY ${day}`}</div>
       <div class="login-bonus-icon">${reward.icon}</div>
       <div class="login-bonus-label">${reward.label}</div>
@@ -157,7 +157,8 @@ function claimLoginBonus(): void {
   }
   const claimButton = document.getElementById('btn-login-bonus-claim') as HTMLButtonElement | null;
   if (claimButton) { claimButton.disabled = true; claimButton.textContent = 'うけとった！'; }
-  renderLoginBonusCards();
+  // loop49島: 受け取ったカードだけ印を付け、済スタンプの入りを寄せる
+  renderLoginBonusCards(claimedDay);
   if (typeof saveGame === 'function') saveGame(false);
 
   // 7日目: 受け取りの表示を少し見せてからモーダルを閉じる。

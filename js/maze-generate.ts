@@ -9901,7 +9901,8 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
         ball.position.set(Math.cos(a) * 0.55, 1.05 + Math.sin(t0 * 3 + i * 2.1) * 0.16, Math.sin(a) * 0.55);
       });
     }
-    if (elder.mesh) elder.mesh.position.y = Math.abs(Math.sin(t0 * 2.2)) * 0.06;
+    // ループ32: 退場フェード中は上下動でフェードの浮き上がりを上書きしない
+    if (elder.mesh && !elder.fading) elder.mesh.position.y = Math.abs(Math.sin(t0 * 2.2)) * 0.06;
   }
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
@@ -9929,8 +9930,20 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
             elder.completed = true;
             if (typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
             runClownRoulette(elder);
-            scheduleClownFieldTimer('cleanup', 1600, () => {
-              if (window.scene && elder.mesh) window.scene.remove(elder.mesh);
+            scheduleClownFieldTimer('cleanup', 1600, (sceneChanged) => {
+              // 2026/12/16 修正(モーション点検ループ32): ルーレットは
+              // 合計約2.2秒かかるのに、ピエロだけ1.6秒で二値消失して
+              // 結果表示の途中から姿が無かった。共通フェード(0.6秒)で
+              // 結果の頃に薄れて消す(抽選・報酬・待ち時間は不変)。
+              // 場面が変わっていたら場面片付けで破棄済みなので触らない。
+              if (sceneChanged || !elder.mesh) return;
+              elder.fading = true;
+              if (typeof beginEnemyMeshFadeOut === 'function') {
+                beginEnemyMeshFadeOut(elder.mesh);
+              } else if (window.scene) {
+                window.scene.remove(elder.mesh);
+                if (typeof disposeStageGeometry === 'function') disposeStageGeometry(elder.mesh);
+              }
             });
           },
           onNo: () => {
@@ -13533,8 +13546,19 @@ function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: numb
   gate.resolved = true;
   gate.wallHandles.forEach((h: MazeRemovableWallHandle) => removeRemovableWallSegment(h));
   if (gate.marker) {
-    if (window.scene) window.scene.remove(gate.marker);
-    stageDecorations = stageDecorations.filter(d => d !== gate.marker);
+    // 2026/12/16 修正(モーション点検ループ32): 釣れた瞬間にウキの目印が
+    // 二値で消えていた(壁は沈下包絡済み)。共通フェードで浮き上がって
+    // 薄れて消し、破棄はフェード側が行う。ゲート解決・報酬は即時のまま。
+    // 場面片付け側の二重破棄を避けるため参照はここで外す
+    // (フェードが装飾リストへ登録するので場面切替時も片付く)。
+    if (typeof beginEnemyMeshFadeOut === 'function') {
+      beginEnemyMeshFadeOut(gate.marker);
+    } else {
+      if (window.scene) window.scene.remove(gate.marker);
+      stageDecorations = stageDecorations.filter(d => d !== gate.marker);
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(gate.marker);
+    }
+    gate.marker = null;
   }
   // 2026/12/03 修正: 釣った魚を在庫に入れる。以前は window.fishCount++ だけで、
   // fishStock に入らずカットインも出ず、セーブもローカル fishCount のため

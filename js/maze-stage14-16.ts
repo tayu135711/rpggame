@@ -3036,6 +3036,16 @@ interface LateStageInteractable {
   exitT?: number;
   exitBaseScale?: number;
 }
+/**
+ * イベント調べ物の退場包絡 (2026/12/16 追加・モーション点検ループ32)。
+ * 104カプセル・101樽は大きさ10%、102荷物は仕分け15%・出荷65%のまま
+ * 除去され、終端で二値に消えていた。両端で速度0の滑らかな進みで
+ * 大きさをほぼ0まで寄せる(退場の長さ・終端位置・報酬は不変)。
+ */
+function lateStageExitEase01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
 let lateStageInteractables: LateStageInteractable[] = [];
 let lateStageInteractCooldownUntil = 0;
 let lateStageInteractHintUntil = 0;
@@ -3063,9 +3073,10 @@ function updateLateStageInteractables(dt: number): void {
     if (typeof it.exitT === 'number') {
       it.exitT = Math.min(1, it.exitT + Math.max(0, dt || 0) / 0.4);
       const baseScale = typeof it.exitBaseScale === 'number' ? it.exitBaseScale : 1;
-      const sc = baseScale * (1 - it.exitT * 0.9);
+      const exitEase = lateStageExitEase01(it.exitT);
+      const sc = baseScale * Math.max(0.001, 1 - exitEase);
       if (it.mesh.scale) it.mesh.scale.set(sc, sc, sc);
-      it.mesh.position.y = it.baseY + it.exitT * 0.7;
+      it.mesh.position.y = it.baseY + exitEase * 0.7;
       it.mesh.rotation.y += dt * 6;
       if (it.exitT >= 1) {
         if (it.mesh.parent) it.mesh.parent.remove(it.mesh);
@@ -3739,13 +3750,13 @@ function positionWarehouse102Cargo(cargo: Warehouse102Cargo): void {
   let sc = 0.55 + 0.45 * appearE;
   if (cargo.exitT >= 0) {
     const exit = Math.max(0, Math.min(1, cargo.exitT));
+    const exitEase = lateStageExitEase01(exit);
     if (cargo.exitKind === 'sort') {
-      y += exit * 0.55; // 仕分け箱へ持ち上げられる感じ
-      sc *= 1 - exit * 0.85;
+      y += exitEase * 0.55; // 仕分け箱へ持ち上げられる感じ
     } else {
-      y -= exit * exit * 0.35; // 出荷口へ流れて沈む
-      sc *= 1 - exit * 0.35;
+      y -= exitEase * 0.35; // 出荷口へ流れて沈む
     }
+    sc *= Math.max(0.001, 1 - exitEase);
   }
   cargo.mesh.position.set(belt.ux + belt.dx * cargo.dist, y, belt.uz + belt.dz * cargo.dist);
   if (cargo.mesh.scale) cargo.mesh.scale.set(sc, sc, sc);
@@ -6569,10 +6580,11 @@ function updateShip101(dt: number): void {
       if (typeof w.exitT === 'number' && w.exitT < 1) {
         w.exitT = Math.min(1, w.exitT + Math.max(0, dt || 0) / 0.4);
         const baseScale = typeof w.exitBaseScale === 'number' ? w.exitBaseScale : 0.9;
-        const sc = baseScale * Math.max(0.01, 1 - w.exitT * 0.9);
+        const exitEase = lateStageExitEase01(w.exitT);
+        const sc = baseScale * Math.max(0.001, 1 - exitEase);
         w.mesh.scale.set(sc, sc, sc);
-        w.mesh.position.y = (w.exitBaseY || 0) + w.exitT * 0.55;
-        w.mesh.rotation.z = w.exitT * 0.35;
+        w.mesh.position.y = (w.exitBaseY || 0) + exitEase * 0.55;
+        w.mesh.rotation.z = exitEase * 0.35;
         if (w.exitT >= 1) disposeShip101Object(w.mesh);
       }
       continue;

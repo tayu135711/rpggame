@@ -251,6 +251,14 @@ function removeWallSegmentAt(x: number, z: number): boolean {
   if (mesh) {
     if (typeof window !== 'undefined' && window.scene) window.scene.remove(mesh);
     if (typeof mazeWallMeshes !== 'undefined') mazeWallMeshes = mazeWallMeshes.filter((m: any) => m !== mesh);
+    // 2026/12/16 修正(モーション点検ループ29): 外した壁のジオメトリが
+    // 破棄されず残っていた。取り外し可能壁の片付けと同じくジオメトリ
+    // だけ破棄し、共有の壁マテリアルには触らない。
+    if (typeof mesh.traverse === 'function') {
+      mesh.traverse((obj: any) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+      });
+    }
   }
   colliders.splice(idx, 1);
   return true;

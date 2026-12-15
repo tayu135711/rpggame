@@ -2028,7 +2028,7 @@ let sailShipDashingNow = false; // Bダッシュ中か (加速演出の判定用
 /** ブースト中の水しぶき (再利用する小さな粒のプール。スマホでも重くならない量) */
 let sailBoostSpray: any = null;
 let sailBoostSprayData: Array<{ vx: number; vy: number; vz: number; life: number }> = [];
-let sailBoostSprayLastAt = 0;
+let sailBoostSprayLastAt = -1; // sailTime(秒)基準。実時間だと凍結中も粒を出し直していた
 /** 魚影スポットの見た目 */
 let sailFishSpotVisuals: Array<{ def: SailFishSpotDef; ripples: any[]; shadow: any; phase: number }> = [];
 /** 漂流物の状態 (セーブには残さない、その航行かぎり) */
@@ -6322,6 +6322,7 @@ function startSailing(startStageNo?: number): void {
   sailEnsureWake();
   sailWakePoints = [];
   sailWakeLastAt = 0; // sailTime基準に合わせ、出航直後から航跡を出せるようにする
+  sailBoostSprayLastAt = -1; // sailTimeは出航で0へ戻るため水しぶきの発生時刻も戻す
   if (sailBowFoamL && sailBowFoamL.parent !== boat) boat.add(sailBowFoamL);
   if (sailBowFoamR && sailBowFoamR.parent !== boat) boat.add(sailBowFoamR);
   if (sailSternFoam && sailSternFoam.parent !== boat) boat.add(sailSternFoam);
@@ -7625,7 +7626,7 @@ function sailEnsureBoostSpray(): void {
 }
 
 /** ブースト中の水しぶきを進める (船首の両脇から後ろへ飛ばす) */
-function sailUpdateBoostSpray(dt: number, now: number): void {
+function sailUpdateBoostSpray(dt: number): void {
   sailEnsureBoostSpray();
   if (!sailBoostSpray) return;
   const fx = sailBoostFx;
@@ -7636,9 +7637,12 @@ function sailUpdateBoostSpray(dt: number, now: number): void {
   const posAttr = sailBoostSpray.geometry.attributes.position;
   const fxv = Math.sin(sailHeading), fzv = Math.cos(sailHeading);
   const sxv = Math.cos(sailHeading), szv = -Math.sin(sailHeading);
-  // 少しずつ新しい粒を船首から出す (全粒を毎フレーム出し直さない)
-  if (now - sailBoostSprayLastAt > 70) {
-    sailBoostSprayLastAt = now;
+  // 少しずつ新しい粒を船首から出す (全粒を毎フレーム出し直さない)。
+  // 2026/12/16 修正(モーション点検ループ14): 発生ゲートが実時間基準で、
+  // 会話・メニュー・海図の凍結中(dt=0)も粒だけ出し直して船首に溜まっていた。
+  // 航行時計 sailTime 基準にし、凍結中は発生も止める(間隔70msは不変)。
+  if (dt > 0 && sailTime - sailBoostSprayLastAt > 0.07) {
+    sailBoostSprayLastAt = sailTime;
     let spawned = 0;
     for (let i = 0; i < sailBoostSprayData.length && spawned < 3; i++) {
       const d = sailBoostSprayData[i]!;
@@ -8233,6 +8237,12 @@ function sailUpdateTreasures(): void {
 function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
   if (!boat) return;
+  // 2026/12/16 修正(モーション点検ループ14): 会話・確認・メニュー・海図の
+  // UI凍結中も、沈没・離脱終了・再出現・「！」拡大だけ実時間で進んでいた
+  // (期限の繰り延べは凍結明けに効くため、凍結中は判定が先に進んでいた)。
+  // 凍結分を差し引いた時刻で判定し、凍結中は遷移を進めない。遷移・戦闘中は
+  // sailUiFrozenMs が積まれないので、従来どおり実時間の期限で進む。
+  const shipNow = now - sailUiFrozenMs;
   const bx = boat.position.x, bz = boat.position.z;
   for (const ship of sailEnemyShips) {
     if (ship.def.areaId !== sailCurrentAreaId) continue;
@@ -8240,7 +8250,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       // 追跡してよい状態か (猶予中・戦闘中・遷移中・釣り中は追わない)。
       // 接触で戦闘に入る条件もこれと同等 (2026/12/07 追跡追加)
       const canChase = !holdPosition && !seaBattlePending && !seaBattleActive
-        && !sailTransitioning && seaFishState === 'idle' && now >= ship.immunityUntil;
+        && !sailTransitioning && seaFishState === 'idle' && shipNow >= ship.immunityUntil;
       // 巡回点 (追跡・帰還中は patrolT を止めるので、帰還先は離れた地点のまま)
       const [px, pz] = sailEnemyShipPatrolPos(ship.def, ship.patrolT);
       let dist = Math.hypot(bx - ship.x, bz - ship.z);
@@ -8253,14 +8263,14 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
           }
           // 2026/12/10 追加(気づき表示): chase に入った瞬間に「！」と発見音
           if (next === 'chase') {
-            ship.noticeAt = now;
-            if (sailEnemyNoticeShouldPlay(now, sailEnemyNoticeSoundAt)) {
-              sailEnemyNoticeSoundAt = now;
+            ship.noticeAt = shipNow;
+            if (sailEnemyNoticeShouldPlay(shipNow, sailEnemyNoticeSoundAt)) {
+              sailEnemyNoticeSoundAt = shipNow;
               if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.enemyNotice === 'function') (window as any).SFX.enemyNotice();
             }
           }
           ship.mode = next as SailEnemyShipMode;
-          ship.modeAt = now;
+          ship.modeAt = shipNow;
         }
       }
       if (ship.mode === 'patrol') {
@@ -8311,7 +8321,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         return;
       }
     } else if (ship.mode === 'sinking') {
-      const t = Math.min(1, (now - ship.modeAt) / 2600);
+      const t = Math.min(1, (shipNow - ship.modeAt) / 2600);
       ship.mesh.position.y = -t * 2.4;
       ship.mesh.rotation.z = t * 0.55;
       ship.mesh.rotation.x = t * 0.22;
@@ -8321,10 +8331,10 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       if (t >= 1) {
         ship.mode = 'gone';
         ship.mesh.visible = false;
-        ship.respawnAt = now + SAIL_ENEMY_SHIP_RESPAWN_SEC * 1000;
+        ship.respawnAt = shipNow + SAIL_ENEMY_SHIP_RESPAWN_SEC * 1000;
       }
     } else if (ship.mode === 'leaving') {
-      const elapsed = (now - ship.modeAt) / 1000;
+      const elapsed = (shipNow - ship.modeAt) / 1000;
       const sp = Math.min(7, 1.5 + elapsed * 1.4);
       // 2026/12/15 修正(夜間点検): 捕獲勝利後の離脱で向きが瞬時に反転していた。
       // 追跡と同じ旋回速度制限で離脱方向へ寄せ、船首の向きへ進む。
@@ -8348,10 +8358,10 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       if (elapsed > 6) {
         ship.mode = 'gone';
         ship.mesh.visible = false;
-        ship.respawnAt = now + SAIL_ENEMY_SHIP_RESPAWN_SEC * 1000;
+        ship.respawnAt = shipNow + SAIL_ENEMY_SHIP_RESPAWN_SEC * 1000;
       }
     } else if (ship.mode === 'gone') {
-      if (now >= ship.respawnAt) {
+      if (shipNow >= ship.respawnAt) {
         const area = sailAreaById(ship.def.areaId);
         const others = sailEnemyShips
           .filter(s => s !== ship && s.def.areaId === ship.def.areaId
@@ -8375,7 +8385,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         ship.mesh.rotation.set(0, ship.heading - Math.PI, 0);
         ship.mesh.visible = true;
         ship.mode = 'patrol';
-        ship.immunityUntil = now + 3000;
+        ship.immunityUntil = shipNow + 3000;
       }
     }
     // 2026/12/10 追加(気づき表示): chase 中だけ「！」を出す
@@ -8386,13 +8396,13 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
     if (ship.notice) {
       ship.notice.visible = ship.mode === 'chase';
       if (ship.notice.visible) {
-        const s = sailEnemyNoticeScale((now - ship.noticeAt) / 1000) * (ship.def.big ? 2.2 : 1.7);
+        const s = sailEnemyNoticeScale((shipNow - ship.noticeAt) / 1000) * (ship.def.big ? 2.2 : 1.7);
         ship.notice.scale.set(s, s, 1);
       }
     }
   }
   // 大きな強敵船の気配 (2026/12/07 追加)
-  sailUpdateBigShipPresence(dt, now, bx, bz);
+  sailUpdateBigShipPresence(dt, shipNow, bx, bz);
 }
 
 /** 海上戦闘の戦闘文脈を戻す (ステージ番号・背景フラグ) */
@@ -8682,6 +8692,7 @@ function updateSailing(dt: number): void {
     sailUiFrozenMs = 0;
     if (sailGateCooldownUntil > 0) sailGateCooldownUntil += shiftMs;
     if (sailGateToastAt > 0) sailGateToastAt += shiftMs;
+    if (sailBigLineUntil > 0) sailBigLineUntil += shiftMs; // 警告セリフの表示残りも凍結分だけ繰り延べる
     if (seaFishAnim) seaFishAnim.startAt += shiftMs;
     for (const drift of sailDriftStates) if (drift.respawnAt > 0) drift.respawnAt += shiftMs;
     for (const ship of sailEnemyShips) {
@@ -9052,7 +9063,7 @@ function updateSailing(dt: number): void {
     // 2026/12/08 追加: 船体が傷むほど少し傾く
     sway.roll + boostRoll + (1 - sailHullHp / SAIL_HULL_MAX) * 0.055
   );
-  sailUpdateBoostSpray(stepDt, now);
+  sailUpdateBoostSpray(stepDt);
   sailApplyBoostSpeedLines();
   sailApplyOarPose(boat, sailOarPhase, sailOarAmp);
 

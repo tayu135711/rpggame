@@ -176,7 +176,8 @@ check('2階にボス前の静かな間(回復)がある', stage5Src.includes("le
     JSON.stringify({ hemi: night.hemi, sun: night.sun }));
   check('暗転中も主人公の形がかすかに読める(霧率6割未満)', stage5FogFactorAt(CAM, night.fogNear, blackoutFar) < 0.6,
     String(stage5FogFactorAt(CAM, night.fogNear, blackoutFar)));
-  check('暗転のあと霧は2階の通常値へ戻る', stage5Src.includes('scene.fog.far = STAGE5_F2_FOG_FAR;') && stage5Src.includes('scene.fog.far = STAGE5_F2_BLACKOUT_FOG_FAR;'));
+  // ループ14: 霧は二値で跳ばず目標値へ寄せる形へ変更(意図した変更)
+  check('暗転のあと霧は2階の通常値へ戻る', stage5Src.includes('spiritFogFarTarget = STAGE5_F2_FOG_FAR;') && stage5Src.includes('spiritFogFarTarget = STAGE5_F2_BLACKOUT_FOG_FAR;'));
   check('光の届く範囲が広がっている(台座・持ち運び・橋・泉)',
     stage5Src.includes('PointLight(0x8de8ff, 1.25, 10)') && stage5Src.includes('PointLight(0x8de8ff, 1.3, 11)')
     && stage5Src.includes('PointLight(0x8de8ff, 0.9, 8)') && stage5Src.includes('PointLight(0xaef0c8, 1.0, 9)'));

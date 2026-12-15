@@ -74,6 +74,7 @@ let stage6TidePathGroup: any = null;      // 干潮(開いているとき)の砂
 let stage6TideBridgePanels: any[] = [];   // 干潮(橋が使えないとき)の橋の両端の水のパネル
 let stage6TidePulseMeshes: any[] = [];    // 切り替わり5秒前に脈動させる部品
 let stage6TideBadgeSecond: number = -1;   // バッジの残り秒数の表示済み値
+let stage6TideVisualBlend: number = 1;    // 見た目の寄せ具合(1=満潮の姿/0=干潮の姿。判定は即時)
 /** 漂流瓶(満潮のたびに流れ着くことがある。1入場1回まで) */
 let stage6BottleSpawned: boolean = false;
 let stage6Bottle: { mesh: any; x: number; z: number; hintUntil: number } | null = null;
@@ -1670,6 +1671,28 @@ window.setupStage6Floor2 = setupStage6Floor2;
    取り外し可能な壁の着脱・押し戻し・漂流瓶・警告バッジだけを行う。
    本線(入口→階段)はどちらの潮でも通れる。
 --------------------------------------------------------- */
+/** 潮の見た目をブレンドで置く(橋・扉パネルは沈下、道・橋パネルは浮上) */
+function applyStage6TideVisuals(): void {
+  const e = stage6TideVisualBlend;
+  const k = e * e * (3 - 2 * e);
+  if (stage6TideBridgeMesh) {
+    stage6TideBridgeMesh.visible = k > 0.02;
+    stage6TideBridgeMesh.position.y = -(1 - k) * 0.6;
+  }
+  if (stage6TideDoorPanel) {
+    stage6TideDoorPanel.visible = k > 0.02;
+    stage6TideDoorPanel.position.y = -(1 - k) * 1.9;
+  }
+  if (stage6TidePathGroup) {
+    stage6TidePathGroup.visible = k < 0.98;
+    stage6TidePathGroup.position.y = -k * 0.4;
+  }
+  for (const panel of stage6TideBridgePanels) {
+    panel.visible = k < 0.98;
+    panel.position.y = -k * 1.9;
+  }
+}
+
 function startStage6TideCycle(): void {
   stage6TideElapsedMs = 0;
   stage6TideHighApplied = true;
@@ -1678,10 +1701,9 @@ function startStage6TideCycle(): void {
   stage6Bottle = null;
   stage6TideBadgeState = -1;
   stage6TideBadgeSecond = -1;
-  // 入場直後は満潮: 水のパネル表示・道筋非表示・橋表示・橋パネル非表示
-  if (stage6TideDoorPanel) stage6TideDoorPanel.visible = true;
-  if (stage6TidePathGroup) stage6TidePathGroup.visible = false;
-  for (const p of stage6TideBridgePanels) p.visible = false;
+  // 入場直後は満潮: 水のパネル表示・道筋非表示・橋表示・橋パネル非表示(即時)
+  stage6TideVisualBlend = 1;
+  applyStage6TideVisuals();
 }
 window.startStage6TideCycle = startStage6TideCycle;
 
@@ -1835,10 +1857,6 @@ function updateStage6Tide(dt: number = 0.016): void {
       rebuildStage6TideWall();
       for (const h of stage6TideBridgeHandles) removeRemovableWallSegment(h);
       stage6TideBridgeHandles = [];
-      if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = true;
-      if (stage6TideDoorPanel) stage6TideDoorPanel.visible = true;
-      if (stage6TidePathGroup) stage6TidePathGroup.visible = false;
-      for (const p of stage6TideBridgePanels) p.visible = false;
       if (typeof window.showToast === 'function') window.showToast('潮が満ちてきた……橋が使えるようになった！');
       stage6MaybeSpawnBottle();
     } else {
@@ -1855,12 +1873,20 @@ function updateStage6Tide(dt: number = 0.016): void {
         addRemovableWallSegment(bx, (cellToWorldZ(2) + cellToWorldZ(3)) / 2, cellConst, wallThick, { riseIn: true }),
         addRemovableWallSegment(bx, (cellToWorldZ(3) + cellToWorldZ(4)) / 2, cellConst, wallThick, { riseIn: true }),
       ];
-      if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = false;
-      if (stage6TideDoorPanel) stage6TideDoorPanel.visible = false;
-      if (stage6TidePathGroup) stage6TidePathGroup.visible = true;
-      for (const p of stage6TideBridgePanels) p.visible = true;
       if (typeof window.showToast === 'function') window.showToast('潮が引いた……！ 隠れた道が現れた！');
     }
+  }
+
+  // 2026/12/16 修正(モーション点検ループ14): 橋・道・扉パネルが潮の切替で
+  // 二値入れ替えになっていた。壁の判定・押し戻し・切替時刻は即時のまま、
+  // 見た目だけ約0.6秒で沈下/浮上させる。
+  {
+    const target = stage6TideHighApplied ? 1 : 0;
+    const step = Math.max(0, dt) / 0.6;
+    stage6TideVisualBlend = target > stage6TideVisualBlend
+      ? Math.min(target, stage6TideVisualBlend + step)
+      : Math.max(target, stage6TideVisualBlend - step);
+    applyStage6TideVisuals();
   }
 
   // 切り替わり5秒前は、水のパネルと目印を脈動させて場所でも知らせる

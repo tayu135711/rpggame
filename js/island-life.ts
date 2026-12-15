@@ -168,9 +168,18 @@ function syncIslandResidents() {
   });
 }
 (window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
-function updateIslandLife(dt: number) {
+function updateIslandLife(dt: number, excludeModels?: Set<any>) {
   syncIslandResidents(); const now = performance.now();
   islandResidents.forEach(r => {
+    // 2026/12/16 修正(モーション点検ループ14): 回復演出の対象住民は
+    // 演出側が姿勢を決めるため通常更新から外す。ただし歩行の傾きだけは
+    // 開始時に基準(0)へ寄せ、演出中も終了時も傾きが跳ばないようにする。
+    // 対象外の住民は通常どおり歩行・待機を続ける(歩行姿勢で凍らない)。
+    if (excludeModels && excludeModels.has(r.model)) {
+      r.walkAmp *= Math.exp(-8 * Math.max(0, dt));
+      r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+      return;
+    }
     r.wait -= dt;
     const dx = r.target.x - r.model.position.x;
     const dz = r.target.z - r.model.position.z;

@@ -265,10 +265,11 @@ function buildHiddenRoomFloorPatch(roomX: number, roomZ: number): void {
 /** 壁を壊したときのかけらを飛ばす（崩れる演出。重力で落ちて600msほどで消える） */
 function spawnHiddenRoomDebris(wallX: number, wallZ: number, axis: 'x' | 'z'): void {
   if (typeof window === 'undefined' || !window.scene) return;
-  const mat = new THREE.MeshStandardMaterial({ color: HIDDEN_ROOM_DEBRIS_COLOR, flatShading: true, roughness: 1 });
   for (let i = 0; i < HIDDEN_ROOM_DEBRIS_COUNT; i++) {
     const s = 0.12 + Math.random() * 0.16;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), mat);
+    // 素材はかけらごとに作る(終了時に個別破棄しても他のかけらに響かない)
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(s, s, s),
+      new THREE.MeshStandardMaterial({ color: HIDDEN_ROOM_DEBRIS_COLOR, flatShading: true, roughness: 1 }));
     const along = (Math.random() - 0.5) * 3.2;
     const out = (Math.random() - 0.5) * 1.2;
     mesh.position.set(
@@ -316,7 +317,13 @@ function updateHiddenRoomDebris(dt: number): void {
       d.mesh.position.y = 0.06 * sc;
     }
     if (d.grounded && d.lifeMs <= 0) {
+      // 2026/12/16 修正(モーション点検ループ14): シーン除去だけで装飾リストと
+      // 形状・素材が残っていた。3点をそろえて片付ける。
       if (typeof window !== 'undefined' && window.scene) window.scene.remove(d.mesh);
+      if (typeof stageDecorations !== 'undefined') {
+        stageDecorations = stageDecorations.filter((obj: any) => obj !== d.mesh);
+      }
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(d.mesh);
       hiddenRoomDebris.splice(i, 1);
     }
   }

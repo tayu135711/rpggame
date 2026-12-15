@@ -38,15 +38,19 @@ const dragon = read('js/models-dragon-glb.ts');
 
 // 島
 check('息切れで主人公が縦長に伸びない(基準スケール維持)',
-  trainer.includes('group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025);')
+  // 2026/12/16 追随(loop13): 息切れの包絡(envelope)が掛かり、開始・終了で跳ばなくなった。基準スケール維持は不変。
+  trainer.includes('group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025 * blockyExh.envelope);')
   && trainer.includes('group.scale.y = baseScaleY;')
   && !trainer.includes('group.scale.y = 1 + Math.sin(t * 1.35)'));
 check('歩行停止の手足・頭の戻りがフレームレート依存でない',
   trainer.includes('const decay = Math.exp(-13.4 * Math.max(0, dt));')
   && !trainer.includes('u.legL.rotation.x *= 0.8;'));
+// 2026/12/16 追随(loop12/13): 目は二値切替から連続開閉へ。開始時の目状態を控え、
+// 終了時に復元するので、まばたき開始でも消えず閉じっぱなしにもならない。
 check('料理・食事はまばたき開始でも目が消えない/閉じっぱなしにならない',
   (stage.match(/eyes: \{ open: true, blink: false \}/g) || []).length === 2
-  && stage.includes('userData.blinkEyes.visible = eyesClosed;')); // ループ10: 境界で寄せて排他表示
+  && stage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes)')
+  && stage.includes('restoreIslandEyeScales(animation.eyeBaseScales)'));
 check('出発の乗船歩行は実dtで進む',
   stage.includes('updateWalkAnimation(islandPlayer, boardDt, t < 1)')
   && !stage.includes('updateWalkAnimation(islandPlayer, 0.016'));
@@ -56,7 +60,7 @@ check('食事・料理中も背景の住民・NPCが止まらない',
   (stage.match(/window\.updateIslandLife\(dt\)/g) || []).length >= 3);
 check('回復で跳ねる住民は近い順で、対象外も呼吸が進む',
   stage.includes('回復で跳ねる住民は配列順ではなく主人公に近い順')
-  && stage.includes('回復対象外の住民も呼吸・まばたき・素材クリップだけ進める'));
+  && stage.includes('回復対象外の住民は'));
 
 // 天気・時間帯: 明るさが1時間ごとに跳ばない
 const getNightFactor = loadFn('js/weather-time.ts', 'getNightFactor');

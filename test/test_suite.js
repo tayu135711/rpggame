@@ -2532,7 +2532,9 @@ test('食べる演出: 主人公の3D食事シーンと受け継いだ栄養名�
   assert.ok(!stomach.includes('いただきます') && !islandLife.includes('いただきます'), '食事中に「いただきます」の文言は出さない');
   assert.ok(stomach.includes('party-modal') && stomach.includes('inventory-modal') && stomach.includes('fighterEatReturnDisplays'), '3D所作を見せる間だけ操作画面を退け、終了後に戻す');
   assert.ok(islandStage.includes('window.playIslandPlayerEatingAnimation') && islandStage.includes('食べるモーション刷新') && islandStage.includes('placeArm(userData.armL') && islandStage.includes('bite1') && islandStage.includes('mouthY'), '主人公が両手で食べ物を支えて口へ運び、かんでから元の姿勢へ戻す');
-  assert.ok(islandStage.includes('eyesClosed') && islandStage.includes('duration = 3200'), '感謝の間に目を閉じる演技があり、時間で確実に姿勢を戻す');
+  // 2026/12/16 追随(loop12): 目は二値切替(eyesClosed)から連続開閉(applyIslandEyeClose)へ。
+  // 満足の閉じ目(2600ms〜)も終わり前に開き切り、全体3200msは不変。
+  assert.ok(islandStage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes)') && islandStage.includes('smooth((elapsed - 2600) / 160)') && islandStage.includes('const duration = 3200;'), '感謝の間に目を閉じる演技があり、時間で確実に姿勢を戻す');
   assert.ok(islandStage.includes('function createIslandMealFood()') && islandStage.includes('new THREE.SphereGeometry(0.16') && islandStage.includes('isMealFood = true') && islandStage.includes('cameraFov: islandCamera.fov'), '3Dの食べ物を口元へ運び、食事シーン用カメラを復元する');
   assert.ok(islandLife.includes('window.playFighterEatAnimation(meal.name, meal.description)'), 'おべんとうも同じ食事モーションを使う');
   assert.ok(css.includes('#meal-eat-animation {') && css.includes('align-items: flex-end') && css.includes('.meal-eat-stage-ring') && css.includes('.hands-together'), '主人公の食事を見せるシネマティックなステージと案内を表示する');

@@ -24,6 +24,7 @@ interface Stage9Crest {
   plate: any;
   emblem: any;
   activated: boolean;
+  glowBlend: number; // 表示の寄せ具合(0=未点灯/1=点灯。判定は activated で即時)
 }
 
 let stage9Crests: Stage9Crest[] = [];
@@ -95,12 +96,30 @@ function buildStage9Crests(): void {
     mesh.position.set(position.x, 0, position.z);
     if (scene) scene.add(mesh);
     stageDecorations.push(mesh);
-    stage9Crests.push({ mesh, plate, emblem, activated: false });
+    stage9Crests.push({ mesh, plate, emblem, activated: false, glowBlend: 0 });
   });
 }
 
-function updateStage9CrestPuzzle(): void {
-  if (currentStageNo !== 9 || currentMapMode !== 'stage' || !stage9Crests.length || stage9CrestChestSpawned) return;
+function updateStage9CrestPuzzle(dt: number = 0.016): void {
+  if (currentStageNo !== 9 || currentMapMode !== 'stage' || !stage9Crests.length) return;
+  // 2026/12/16 修正(モーション点検ループ14): 紋章の色・発光が二値で跳んで
+  // いた。順番判定・宝箱出現は即時のまま、表示だけ約0.3秒で寄せる。
+  // 完成後・会話中も表示の寄せだけは進める(判定は下で止める)。
+  {
+    const step = Math.max(0, dt) / 0.3;
+    const offColor = new THREE.Color(0x4b4653);
+    const onColor = new THREE.Color(0x497b64);
+    for (const crest of stage9Crests) {
+      const target = crest.activated ? 1 : 0;
+      crest.glowBlend = target > crest.glowBlend
+        ? Math.min(target, crest.glowBlend + step)
+        : Math.max(target, crest.glowBlend - step);
+      const k = crest.glowBlend * crest.glowBlend * (3 - 2 * crest.glowBlend);
+      crest.plate.material.color.copy(offColor).lerp(onColor, k);
+      crest.emblem.material.emissiveIntensity = 0.08 + 0.72 * k;
+    }
+  }
+  if (stage9CrestChestSpawned) return;
   if (dialogueOpen || battleState) return;
 
   const now = performance.now();
@@ -117,18 +136,14 @@ function updateStage9CrestPuzzle(): void {
       if (!result.correct) {
         stage9CrestProgress = 0;
         stage9Crests.forEach((item) => {
-          item.activated = false;
-          item.plate.material.color.setHex(0x4b4653);
-          item.emblem.material.emissiveIntensity = 0.08;
+          item.activated = false; // 表示は上の寄せで戻る
         });
         showToast('紋章の順番が違う。王冠からやり直そう');
         return;
       }
 
       stage9CrestProgress = result.progress;
-      crest.activated = true;
-      crest.plate.material.color.setHex(0x497b64);
-      crest.emblem.material.emissiveIntensity = 0.8;
+      crest.activated = true; // 表示は上の寄せで光る
       if (result.complete) {
         stage9CrestChestSpawned = true;
         spawnChest(-5.4, 7.2, false, 'stage9-crest-cache');

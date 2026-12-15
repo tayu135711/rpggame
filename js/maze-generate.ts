@@ -4212,6 +4212,14 @@ function trapPressPose(phase01: number): { y: number; shadowOpacity: number; fal
   return { y: 0.55 + k * 4.65, shadowOpacity: 0.57 - k * 0.45, falling: false };
 }
 
+/** 炭酸泡の開始・終了包絡(0..1)。吹き出し区間1.6〜2.8秒の内側で寄せる (純粋関数) */
+function sodaBubbleEnvelope(phase: number): number {
+  if (phase < 1.6 || phase >= 2.8) return 0;
+  const k = Math.min(1, Math.min((phase - 1.6) / 0.25, (2.8 - phase) / 0.25));
+  return k * k * (3 - 2 * k);
+}
+if (typeof window !== 'undefined') (window as any).sodaBubbleEnvelope = sodaBubbleEnvelope;
+
 /** わなの毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ。 */
 function updateMazeTraps(dt: number): void {
   if (mazeTraps.length === 0) return;
@@ -4276,10 +4284,21 @@ function updateMazeTraps(dt: number): void {
       const phase = ((nowSec + t.phaseOffset * TRAP_SODA_PERIOD_SEC) % TRAP_SODA_PERIOD_SEC);
       const blowing = phase >= 1.6 && phase < 2.8;
       if (t.bubbles) {
-        t.bubbles.visible = blowing;
-        if (blowing) {
+        // 2026/12/16 修正(モーション点検ループ14): 泡が二値出現・消失していた。
+        // 押し戻しの区間・速度は不変のまま、泡の大きさと濃さだけ包絡で寄せる。
+        // 泡マテリアルはこのわな専用(buildTrapMeshで生成)なので濃さを触ってよい。
+        const env = sodaBubbleEnvelope(phase);
+        t.bubbles.visible = blowing && env > 0.01;
+        if (t.bubbles.visible) {
           const bob = Math.sin(nowSec * 9 + t.phaseOffset * 20) * 0.08;
-          t.bubbles.position.y = bob;
+          t.bubbles.position.y = bob * env;
+          const sc = 0.3 + 0.7 * env;
+          t.bubbles.scale.set(sc, sc, sc);
+          t.bubbles.traverse((child: any) => {
+            if (child && child.material && typeof child.material.opacity === 'number') {
+              child.material.opacity = 0.85 * env;
+            }
+          });
         }
       }
     }
@@ -4750,6 +4769,7 @@ interface CrackedSecret {
   shakeT: number;
   // 開封姿勢への補間(0..1、1で完了。再訪復元は即時で1から始める)
   openAnimT: number;
+  bodyFade01: number; // 条件付き本体の表示寄せ(0..1。開封条件は即時)
   openFrom: { x: number; y: number; rotZ: number } | null;
   openTo: { x: number; y: number; rotZ: number } | null;
   onOpen: (() => void) | null;
@@ -4763,7 +4783,8 @@ let crackedSecretInteractionUntil = 0;
 /** ひび割れの見た目 (暗い細い箱を数本)。近づいたときだけ見える (確かめる段階) */
 function buildCrackOverlay(): any {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0x1a0d04 });
+  // 距離で濃さを寄せるため透明にする(このオーバーレイ専用マテリアル)
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1a0d04, transparent: true, opacity: 0 });
   const lines: Array<[number, number, number, number]> = [
     [0, 0.7, 0.06, 0.7], [0.18, 0.45, 0.05, 0.4], [-0.15, 0.5, 0.05, 0.5], [0.05, 0.25, 0.04, 0.3],
   ];
@@ -4774,8 +4795,16 @@ function buildCrackOverlay(): any {
     g.add(m);
   }
   g.visible = false;
+  g.userData.crackMat = mat;
   return g;
 }
+
+/** ひびの距離フェード(4.5で0、3.2以下で1) (純粋関数) */
+function crackedSecretCrackFade(dist: number): number {
+  const k = Math.max(0, Math.min(1, (4.5 - dist) / 1.3));
+  return k * k * (3 - 2 * k);
+}
+if (typeof window !== 'undefined') (window as any).crackedSecretCrackFade = crackedSecretCrackFade;
 
 function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
   const g = new THREE.Group();
@@ -4897,12 +4926,14 @@ function spawnCrackedSecret(x: number, z: number, opts: {
   const secret: CrackedSecret = {
     id: opts.id, kind: opts.kind, x, z, mesh, crackMesh,
     opened: !!flags[opts.id], soundUntil: 0, hintUntil: 0, shakeT: 0,
-    openAnimT: 1, openFrom: null, openTo: null,
+    openAnimT: 1, bodyFade01: (!opts.visibleWhen || opts.visibleWhen()) ? 1 : 0,
+    openFrom: null, openTo: null,
     onOpen: opts.onOpen || null, visibleWhen: opts.visibleWhen || null,
     soundText: opts.soundText || '……どこかで カサッと音がした',
     nearText: opts.nearText || 'ひびが入っている。調べられそうだ',
   };
   if (secret.opened) applyCrackedSecretOpenedVisual(secret);
+  secret.mesh.visible = secret.bodyFade01 > 0.01;
   crackedSecrets.push(secret);
   return secret;
 }
@@ -4958,7 +4989,21 @@ function updateCrackedSecrets(dt: number = 0.016): void {
   if (!player) return;
   for (const secret of crackedSecrets) {
     const visible = !secret.visibleWhen || secret.visibleWhen();
-    secret.mesh.visible = visible;
+    // 2026/12/16 修正(モーション点検ループ14): 条件付き本体(貝殻模様など)が
+    // 条件の切替で二値ポップしていた。開封条件・報酬は即時のまま、本体だけ
+    // 約0.35秒のスケールフェードで出し入れする。
+    {
+      const target = visible ? 1 : 0;
+      const step = Math.max(0, dt || 0) / 0.35;
+      secret.bodyFade01 = target > secret.bodyFade01
+        ? Math.min(target, secret.bodyFade01 + step)
+        : Math.max(target, secret.bodyFade01 - step);
+      const e = secret.bodyFade01;
+      const k = e * e * (3 - 2 * e);
+      secret.mesh.visible = e > 0.01;
+      const sc = 0.55 + 0.45 * k;
+      secret.mesh.scale.set(sc, sc, sc);
+    }
     if (!visible) { secret.crackMesh.visible = false; continue; }
     if (secret.shakeT > 0) {
       secret.shakeT = Math.max(0, secret.shakeT - dt);
@@ -4983,8 +5028,16 @@ function updateCrackedSecrets(dt: number = 0.016): void {
       secret.soundUntil = performance.now() + 7000;
       if (typeof window.showToast === 'function') window.showToast(secret.soundText);
     }
-    // 段階2: 近づくとひびが見える (確かめる)
-    secret.crackMesh.visible = dist < 4.5;
+    // 段階2: 近づくとひびが見える (確かめる)。距離で濃さ・大きさを寄せ、
+    // 4.5の境界で二値ポップしないようにする(手がかりの段階判定は不変)。
+    {
+      const fade = crackedSecretCrackFade(dist);
+      secret.crackMesh.visible = fade > 0.01;
+      const crackMat = secret.crackMesh.userData && secret.crackMesh.userData.crackMat;
+      if (crackMat) crackMat.opacity = fade;
+      const csc = 0.85 + 0.15 * fade;
+      secret.crackMesh.scale.set(csc, csc, csc);
+    }
     if (dist >= 2.2) continue;
     // 段階3: Zで開く
     if ((keys['z'] || keys['enter']) && performance.now() > crackedSecretInteractionUntil) {
@@ -9055,11 +9108,26 @@ function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<strin
 }
 
 let healSpotPhaseSec = 0;
+let healSpotUsedBlend = 0; // 使用済み表示への寄せ具合(0=未使用/1=使用済み)
+let healSpotUsedPrev = false;
 /** 回復地点のふわふわアニメーション(毎フレーム呼び出す。位相はdt積算で会話・メニュー復帰時に跳ばない) */
 function updateHealSpots(dt: number = 0.016): void {
   if (healSpots.length === 0) return;
   healSpotPhaseSec += Math.max(0, dt);
   const t0 = healSpotPhaseSec;
+  // 2026/12/16 修正(モーション点検ループ14): 使用後に光と光の粒が二値で
+  // 消えていた。使用可否の判定は即時のまま、表示だけ約0.5秒で寄せる。
+  // 次の挑戦で復活したとき(使用済み→未使用)は入場時の姿として即時戻す。
+  if (!healSpringUsedThisRun && healSpotUsedPrev) healSpotUsedBlend = 0;
+  healSpotUsedPrev = healSpringUsedThisRun;
+  {
+    const target = healSpringUsedThisRun ? 1 : 0;
+    const step = Math.max(0, dt) / 0.5;
+    healSpotUsedBlend = target > healSpotUsedBlend
+      ? Math.min(target, healSpotUsedBlend + step)
+      : Math.max(target, healSpotUsedBlend - step);
+  }
+  const usedK = healSpotUsedBlend * healSpotUsedBlend * (3 - 2 * healSpotUsedBlend);
   for (const spot of healSpots) {
     const g = spot.mesh;
     if (!g || !g.userData) continue;
@@ -9072,9 +9140,13 @@ function updateHealSpots(dt: number = 0.016): void {
       g.userData.light.userData._flickerManaged = true;
       const nightBoost = (typeof (window as any).nightLightBoostFactor === 'function')
         ? (window as any).nightLightBoostFactor() : 1;
-      g.userData.light.intensity = (healSpringUsedThisRun ? 0.12 : 0.85 + Math.sin(t0 * 2 + phase) * 0.25) * nightBoost;
+      const liveIntensity = 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
+      g.userData.light.intensity = (liveIntensity + (0.12 - liveIntensity) * usedK) * nightBoost;
     }
-    (g.userData.motes || []).forEach((mote: any, i: number) => { mote.visible = !healSpringUsedThisRun;
+    (g.userData.motes || []).forEach((mote: any, i: number) => {
+      const moteScale = 1 - usedK;
+      mote.visible = moteScale > 0.02;
+      if (mote.scale) mote.scale.setScalar(Math.max(0.01, moteScale));
       const a = t0 * 0.6 + phase + (i / 5) * Math.PI * 2;
       mote.position.x = Math.cos(a) * 0.55;
       mote.position.z = Math.sin(a) * 0.55;

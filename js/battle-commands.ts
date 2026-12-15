@@ -40,6 +40,28 @@ function coopIntentFor(action: string, targetRef: string): { action: string; tar
   return undefined;
 }
 
+/**
+ * 2026/12/16 追加(モーション点検loop14): 味方の回復・復活で実際に増えた
+ * HP量を対象モデル頭上へ出す。支援技・攻撃技の回復ライダー・吸収回復で
+ * 数字が出ていなかった(敵側・アイテム・協力では出ていた)。
+ * 満タン等で増えていないとき(amount<=0)は出さない。複数対象では
+ * 名前ラベル付きで誰の回復か分かるようにする(全体攻撃の数字と同じ形)。
+ */
+function showAllyHealPopup(amount: number, mesh: any, label: string = ''): void {
+  if (!(amount > 0)) return;
+  if (typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(amount, false, true, 'ally', false, mesh, !!label, '', label);
+  }
+}
+
+/** MP回復も実際に増えた量を「MP +N」で頭上に出す(HP回復と見分けられる形) */
+function showAllyMpPopup(amount: number, mesh: any): void {
+  if (!(amount > 0)) return;
+  if (typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(amount, false, true, 'ally', false, mesh, true, '', 'MP');
+  }
+}
+
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {
     if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
@@ -1036,6 +1058,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         f.hp = Math.min(f.maxHp, f.hp + amount);
         healed++;
         const mesh = findModelFor(f);
+        showAllyHealPopup(f.hp - hpBefore, mesh, healTargets.length > 1 ? f.name : '');
         if (mesh && typeof window.spawnHealEffect === 'function') {
           window.spawnHealEffect(mesh, { color: 0x5be0ff });
           // 2026/12/03(第14弾 di): 回復を受ける側も跳ねる
@@ -1065,6 +1088,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.chargingSkill = null; f.chargeTargetRef = null;
       f.hp = Math.max(1, Math.round(f.maxHp * (skill.revivePct || 0)));
       const mesh = findModelFor(f);
+      showAllyHealPopup(f.hp, mesh, revived.length > 1 ? f.name : '');
       if (mesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(mesh);
       // 2026/12/03(第14弾 di): 復活する側も跳ねる
       if (mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'revive');
@@ -1081,6 +1105,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         const before = healOne.hp;
         healOne.hp = Math.min(healOne.maxHp, healOne.hp + amount);
         const mesh = findModelFor(healOne);
+        showAllyHealPopup(healOne.hp - before, mesh);
         if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0x5be0ff });
         logHeal(healOne.name, healOne.hp - before);
       }
@@ -1116,7 +1141,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     mpTargets.forEach(f => {
       const before = f.mp || 0;
       f.mp = Math.min(f.maxMp || 0, before + (skill.mpRestore || 0));
-      if (f.mp > before) restored++;
+      if (f.mp > before) { restored++; showAllyMpPopup(f.mp - before, findModelFor(f)); }
     });
     if (restored > 0) log(mpTargets.length === 1 ? `${escapeHtml(mpTargets[0]!.name)} の MPが かいふくした！` : 'みかた全員の MPが かいふくした！');
   }
@@ -1330,6 +1355,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + drain);
     if (fighter.hp > before) {
       const mesh = findModelFor(fighter);
+      showAllyHealPopup(fighter.hp - before, mesh);
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xc89bff });
       logHeal(fighter.name, fighter.hp - before);
     }
@@ -1790,21 +1816,23 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
 
   if (skill.healPct) {
     let healedAny = false;
-    const healedFighters: Fighter[] = [];
+    const healedFighters: Array<{ f: Fighter; amount: number }> = [];
     // 2026/12/06 追加(宝箱見直し Phase 3): ベリーのティアラの回復アップは攻撃技の回復分にも効く
     const sigHealMult = (typeof getSignatureHealMult === 'function') ? getSignatureHealMult(fighter) : 1;
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
         if (f.hp > 0 && f.hp < f.maxHp) {
+          const hpBeforeRider = f.hp;
           f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * (skill.healPct || 0) * sigHealMult));
           healedAny = true;
-          healedFighters.push(f);
+          healedFighters.push({ f, amount: f.hp - hpBeforeRider });
         }
       });
     }
     if (healedAny) {
-      healedFighters.forEach((f: Fighter) => {
+      healedFighters.forEach(({ f, amount }: { f: Fighter; amount: number }) => {
         const mesh = (typeof findModelFor === 'function') ? findModelFor(f) : null;
+        showAllyHealPopup(amount, mesh, healedFighters.length > 1 ? f.name : '');
         if (mesh && typeof window.spawnHealEffect === 'function') {
           window.spawnHealEffect(mesh, { color: 0x5be0ff });
           // 2026/12/03(第14弾 di): 回復を受ける側も跳ねる
@@ -1828,6 +1856,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       fainted.hp = Math.max(1, Math.round(fainted.maxHp * (skill.revivePct || 0)));
       log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fainted.name)} が ふっかつした！</span>`);
       const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(fainted) : null;
+      showAllyHealPopup(fainted.hp, reviveMesh, targetsToRevive.length > 1 ? fainted.name : '');
       if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
       // 2026/12/03(第14弾 di): 復活する側も跳ねる
       if (reviveMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(reviveMesh, 'revive');
@@ -1893,6 +1922,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + drain);
     if (fighter.hp > before) {
       const mesh = findModelFor(fighter);
+      showAllyHealPopup(fighter.hp - before, mesh);
       if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xc89bff });
       logHeal(fighter.name, fighter.hp - before);
       updateAllyHpList();
@@ -2288,6 +2318,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, actualHeal, { skill: moveName });
     updateAllyHpList();
+    showAllyHealPopup(actualHeal, (typeof findModelFor === 'function') ? findModelFor(fighter) : null);
     if (actualHeal > 0) log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)} は 力を吸いとり ${actualHeal} かいふくした！</span>`);
     else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)} は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {

@@ -426,7 +426,7 @@ function buildStage14Mist(
 }
 
 /** 冷気の霧を流し、温度帯の変化を鮮度と案内に反映する(main.ts から毎フレーム) */
-function updateStage14Fridge(dt: number): void {
+function updateStage14Fridge(dt: number, visualDt: number = dt): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 14) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
   // 2026/12/14 修正(ステージ14見直し): 村も currentMapMode='stage' のため、
@@ -438,7 +438,7 @@ function updateStage14Fridge(dt: number): void {
     return;
   }
   if (stage14MistPoints && stage14MistParticles.length) {
-    stage14MistTime += dt;
+    stage14MistTime += Math.max(0, visualDt); // 霧は見た目だけ。鮮度判定は dt 側で分岐外のまま
     const pos = stage14MistPoints.geometry.attributes.position;
     for (let i = 0; i < stage14MistParticles.length; i++) {
       const p = stage14MistParticles[i]!;
@@ -832,11 +832,11 @@ function toggleStage15Awning(state: Stage15RunState): void {
 }
 
 /** 砂粒子を流し、干し足場の浮沈と日よけの開閉を進める(main.ts から毎フレーム) */
-function updateStage15DryYard(dt: number): void {
+function updateStage15DryYard(dt: number, visualDt: number = dt): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 15) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
   if (stage15SandPoints && stage15SandParticles.length) {
-    stage15SandTime += dt;
+    stage15SandTime += Math.max(0, visualDt); // 砂は見た目だけ凍結対象
     const pos = stage15SandPoints.geometry.attributes.position;
     for (let i = 0; i < stage15SandParticles.length; i++) {
       const p = stage15SandParticles[i]!;
@@ -848,7 +848,7 @@ function updateStage15DryYard(dt: number): void {
     }
     pos.needsUpdate = true;
   }
-  const blend = 1 - Math.exp(-2.2 * Math.max(0, dt));
+  const blend = 1 - Math.exp(-2.2 * Math.max(0, visualDt)); // 足場・布・光柱・湿砂の寄せも見た目だけ凍結
   for (const state of stage15RunStates) {
     if (state.platform) {
       const targetY = state.dried ? 0.16 : -0.24;
@@ -2451,13 +2451,20 @@ function stage16JunctionOptions(junctionId?: string): Array<{ edge: Stage16Edge;
   });
 }
 
-function stage16UpdateSignGlow(): void {
+function stage16UpdateSignGlow(dt: number = 0): void {
   const chosen = stage16Ride ? stage16Ride.choice : null;
   const destId = stage16Ride
     ? (stage16Ride.dir === 1 ? stage16Ride.edge.b : stage16Ride.edge.a) : null;
+  // 2026/12/16 修正(モーション点検ループ14): 進路選択の発光が二値で跳んで
+  // いた。選択の判定は即時のまま、発光だけ約0.3秒で寄せる。
+  const step = 1 - Math.exp(-10 * Math.max(0, dt));
   for (const arrow of stage16SignArrows) {
-    arrow.mat.emissiveIntensity = chosen && arrow.junctionId === destId && arrow.toNode === chosen
+    const target = chosen && arrow.junctionId === destId && arrow.toNode === chosen
       ? 0.95 : 0.12;
+    arrow.mat.emissiveIntensity += (target - arrow.mat.emissiveIntensity) * step;
+    if (Math.abs(target - arrow.mat.emissiveIntensity) < 0.01) {
+      arrow.mat.emissiveIntensity = target;
+    }
   }
 }
 
@@ -2495,6 +2502,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
   }
   if (!stage16Ride) {
     if (stage16WindPoints) stage16WindPoints.material.opacity = 0;
+    stage16UpdateSignGlow(dt);
     return;
   }
   const ride = stage16Ride;
@@ -2506,6 +2514,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
     else if (pressed(['w', 'arrowup'])) stage16DepartTrolley(true);
     else if (pressed(['s', 'arrowdown'])) stage16DepartTrolley(false);
     ride.prevKeys = { ...keys };
+    stage16UpdateSignGlow(dt);
     if (stage16Ride) stage16SyncRidePosition(dt);
     return;
   }
@@ -2648,6 +2657,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
     }
   }
   ride.prevKeys = { ...keys };
+  stage16UpdateSignGlow(dt);
   stage16SyncRidePosition(dt);
 }
 if (typeof window !== 'undefined') (window as any).updateStage16Trolley = updateStage16Trolley;
@@ -3624,6 +3634,14 @@ function warehouse102BeltHeightAt(x: number, z: number): number {
 }
 if (typeof window !== 'undefined') (window as any).warehouse102BeltHeightAt = warehouse102BeltHeightAt;
 
+/** 102ベルト矢印の端での大きさ(端で0.2、0.7内側で1) (純粋関数) */
+function warehouse102ChevronEdgeScale(offset: number, halfLen: number): number {
+  const edgeDist = (halfLen - 0.7) - Math.abs(offset);
+  const k = Math.max(0, Math.min(1, edgeDist / 0.7));
+  return 0.2 + 0.8 * (k * k * (3 - 2 * k));
+}
+if (typeof window !== 'undefined') (window as any).warehouse102ChevronEdgeScale = warehouse102ChevronEdgeScale;
+
 function buildWarehouse102BeltVisual(belt: Warehouse102Belt): void {
   const group = new THREE.Group();
   const length = belt.halfLen * 2;
@@ -3645,12 +3663,21 @@ function buildWarehouse102BeltVisual(belt: Warehouse102Belt): void {
   stopper.position.set(0, 0.25, belt.travel / 2 + 0.35);
   group.add(stopper);
   // 流れを示す矢印(ベルトと一緒に流れる)
+  // 2026/12/16 修正(モーション点検ループ14): 矢印間隔2.4が周回範囲を
+  // 割り切らず、端で巻き戻るたび間隔が崩れてポップしていた。本数を
+  // 範囲から決めて間隔を割り切り、端では大きさを落として出し入れする。
+  // ベルト速度・荷物の流れは不変。矢印マテリアルは共有なので濃さは触らない。
   const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffb13b, transparent: true, opacity: 0.9 });
-  const step = 2.4;
-  for (let offset = -belt.halfLen + 0.7; offset <= belt.halfLen - 0.7; offset += step) {
+  const chevronRange = belt.halfLen * 2 - 1.4;
+  const chevronCount = Math.max(1, Math.round(chevronRange / 2.4));
+  const chevronStep = chevronRange / chevronCount;
+  for (let i = 0; i < chevronCount; i++) {
+    const offset = -belt.halfLen + 0.7 + i * chevronStep;
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 3), arrowMat);
     arrow.rotation.x = Math.PI / 2;
     arrow.position.set(0, 0.1, offset);
+    const edgeScale = warehouse102ChevronEdgeScale(offset, belt.halfLen);
+    arrow.scale.set(edgeScale, edgeScale, edgeScale);
     group.add(arrow);
     belt.chevrons.push({ mesh: arrow, offset });
   }
@@ -4140,6 +4167,8 @@ function updateWarehouse102Belts(dt: number): void {
       ch.offset += WAREHOUSE102_BELT_SPEED * dt;
       if (ch.offset > belt.halfLen - 0.7) ch.offset -= range;
       ch.mesh.position.z = ch.offset;
+      const edgeScale = warehouse102ChevronEdgeScale(ch.offset, belt.halfLen);
+      ch.mesh.scale.set(edgeScale, edgeScale, edgeScale);
     }
   }
   // 荷物はベルトの速さで流れ、下流端で止まって後続が後ろに詰まる
@@ -6344,10 +6373,14 @@ function registerShip101Interactables(): void {
       ship101Sfx('hitBig');
       if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(900);
       if (ship101BarricadeHandle) {
-        removeRemovableWallSegment(ship101BarricadeHandle);
+        // 2026/12/16 修正(モーション点検ループ14): 樽が壁の沈下に追従せず
+        // 二値で消えていた。followersで一緒に沈め、破棄は沈み切ってから。
+        // 当たり判定は従来どおり即時に外れる。
+        removeRemovableWallSegment(ship101BarricadeHandle, { followers: ship101BarricadeMeshes });
         ship101BarricadeHandle = null;
+      } else {
+        ship101BarricadeMeshes.forEach((m) => disposeShip101Object(m));
       }
-      ship101BarricadeMeshes.forEach((m) => disposeShip101Object(m));
       ship101BarricadeMeshes = [];
       ship101Toast('大砲が 火を吹いた！ 貨物室のバリケードが 吹き飛んだ！');
     },
@@ -6448,13 +6481,13 @@ function countShip101DeckDefeats(): number {
 function openShip101CabinDoor(): void {
   ship101DoorOpen = true;
   if (ship101DoorHandle) {
-    removeRemovableWallSegment(ship101DoorHandle);
+    // 2026/12/16 修正(モーション点検ループ14): 船室扉も壁沈下へ追従させる
+    removeRemovableWallSegment(ship101DoorHandle, { followers: ship101DoorMesh ? [ship101DoorMesh] : [] });
     ship101DoorHandle = null;
-  }
-  if (ship101DoorMesh) {
+  } else if (ship101DoorMesh) {
     disposeShip101Object(ship101DoorMesh);
-    ship101DoorMesh = null;
   }
+  ship101DoorMesh = null;
   ship101Sfx('warp');
   setLateStageGuide('難破船：船室が開いた！ 奥の宝物庫で 船長が待っている');
   ship101Toast('船室の扉が開いた！ 奥へ進もう');

@@ -8949,6 +8949,10 @@ function updateAttackMotions() {
       // その上にキャラごとの小さな揺れだけ重ねる。
       const breathPhase = battleNow() / 1000;
       const isAllyIdle = allyModels.includes(mesh);
+      // 2026/12/16 修正(モーション点検loop14): 敵チップ選択時の拡大強調
+      // (1.06倍、battle-ui.ts)が待機更新の scale.set で即上書きされていた。
+      // 待機の全分岐で倍率に含める(呼吸・ため等の倍率とは掛け合わせ)。
+      const targetScale = mesh.userData.isTargeted ? 1.06 : 1;
       const idleProfile: any = mesh.userData.characterMotionProfile
         || (typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null);
       const bossKind = (!isAllyIdle && mesh.userData.isBoss) ? (BOSS_IDLE_STYLES[mesh.userData.bossName] || null) : null;
@@ -8956,7 +8960,7 @@ function updateAttackMotions() {
         // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の溜めのポーズ。userData.chargeScale は
         // performBossUltimateCore が 1050ms の待ちの間だけ 1 → 1.20 にする倍率。
         // chargeTremble が立っている間は applyBossIdleMotion が細かい震えも重ねる。
-        applyBossIdleMotion(mesh, baseScale * (mesh.userData.chargeScale || 1), breathPhase, bossKind);
+        applyBossIdleMotion(mesh, baseScale * (mesh.userData.chargeScale || 1) * targetScale, breathPhase, bossKind);
         if (idleProfile) {
           const modCycle = breathPhase * 2.2 * idleProfile.idleSpeed + idleProfile.idlePhase + mesh.id * 0.37;
           mesh.rotation.z += Math.sin(modCycle) * 0.035 * idleProfile.idleAmp;
@@ -8994,7 +8998,7 @@ function updateAttackMotions() {
         const s = Math.sin(cycle);
         const c = Math.cos(cycle);
         const baseRotY = mesh.userData.baseRotationY ?? (isAllyIdle ? Math.PI : 0);
-        const chargeScale = mesh.userData.chargeScale || 1;
+        const chargeScale = (mesh.userData.chargeScale || 1) * targetScale;
         let px = bx;
         // コマンド選択中の「少し前へ」は待機が毎フレーム定位置へ戻して死んでいた
         let pz = bz - (isAllyIdle && mesh.userData.isCommandActive ? 0.14 : 0);
@@ -9160,7 +9164,7 @@ function updateAttackMotions() {
         const bounce = Math.abs(Math.sin(breathPhase * 2.8 + mesh.id)) * 0.045 * activeBoost;
         mesh.position.y = bounce;
         const breathScale = 1 + Math.sin(breathPhase * 2.8 + mesh.id) * 0.018;
-        mesh.scale.set(baseScale * breathScale, baseScale / breathScale, baseScale * breathScale);
+        mesh.scale.set(baseScale * breathScale * targetScale, baseScale / breathScale * targetScale, baseScale * breathScale * targetScale);
         mesh.rotation.x = mesh.userData.isCommandActive ? 0.06 : 0.02;
         mesh.rotation.z = 0;
         if (mesh.userData.armL && mesh.userData.armR) {
@@ -9210,7 +9214,7 @@ function updateAttackMotions() {
         const enemyCycle = breathPhase * 4.2 + mesh.id;
         mesh.position.y = Math.abs(Math.sin(enemyCycle * 0.7)) * 0.055;
         const breathScale = 1 + Math.sin(enemyCycle) * 0.022;
-        const chargeScale = mesh.userData.chargeScale || 1;
+        const chargeScale = (mesh.userData.chargeScale || 1) * targetScale;
         mesh.scale.set(baseScale * breathScale * chargeScale, baseScale / breathScale * chargeScale, baseScale * breathScale * chargeScale);
         mesh.rotation.z = Math.sin(enemyCycle * 0.5) * 0.045;
         mesh.rotation.x = Math.sin(enemyCycle) * 0.03;

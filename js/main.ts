@@ -1772,10 +1772,21 @@ function animate() {
   if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
   // 2026/12/13 追加(ステージ14刷新): 冷蔵庫の温度帯は会話中も鮮度に効くため、
   // 場面分岐の外で毎フレーム判定する(関数側でステージ14・迷路内だけに絞る)。
-  if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt);
+  // 2026/12/16 修正(モーション点検ループ14): 霧・砂・足場などの見た目まで
+  // 場面分岐外で進み、会話・メニュー・戦闘中も環境演出だけ動いていた。
+  // 鮮度倍率の判定は分岐外に残し、見た目用の dt はフィールド探索中だけ渡す。
+  const fieldVisualActive = !roomBattleActive && !islandVisible && !shopVisible
+    && !diamondShopVisible && !fusionShopVisible && !battleState
+    && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) && !dialogueOpen
+    && !(typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)
+    && !(typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+    && !(typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive)
+    && !isFieldMenuOpen();
+  const fieldVisualDt = fieldVisualActive ? dt : 0;
+  if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt, fieldVisualDt);
   // 2026/12/13 追加(ステージ15刷新): 干し足場の浮沈と砂粒子も場面分岐の外で進める
-  // (関数側でステージ15・迷路内だけに絞る)。
-  if (typeof (window as any).updateStage15DryYard === 'function') (window as any).updateStage15DryYard(dt);
+  // (関数側でステージ15・迷路内だけに絞る。見た目は上の fieldVisualDt で凍結する)。
+  if (typeof (window as any).updateStage15DryYard === 'function') (window as any).updateStage15DryYard(dt, fieldVisualDt);
   // 2026/12/03 追加: フィールド探索中は、戦闘の先読み(そのステージで出る敵と今の味方の
   // モデル事前生成+シェーダーの事前コンパイル)を済ませておく。エンカウントの瞬間に
   // 重い処理が来ないようにするため。先読み側でステージごとに1回だけ実行される。
@@ -1827,6 +1838,9 @@ function animate() {
     // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
     // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
     if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
+    // 2026/12/16 追加(モーション点検ループ14): ステージ5暗転の復帰・石像発光は
+    // 会話が開いた直後に始まるため、表示の寄せだけ会話中も進める(判定は止めたまま)。
+    if (typeof (window as any).updateStage5SpiritLightVisuals === 'function') (window as any).updateStage5SpiritLightVisuals(dt);
     // 2026/12/16 追加(モーション点検ループ13): 記憶の扉板の沈下も会話中に進める
     if (typeof (window as any).updateStage13MemoryDoorPanelAnim === 'function') (window as any).updateStage13MemoryDoorPanelAnim(dt);
     // 2026/12/16 修正(モーション点検ループ11): 市場103の屋台モーダルは
@@ -1855,7 +1869,7 @@ function animate() {
     if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
     if (typeof window.updateLateStageEventMechanic === 'function') window.updateLateStageEventMechanic(dt);
     if (typeof (window as any).updateStage4RopeBridge === 'function') (window as any).updateStage4RopeBridge(dt);
-    if (typeof window.updateStage9CrestPuzzle === 'function') window.updateStage9CrestPuzzle();
+    if (typeof window.updateStage9CrestPuzzle === 'function') window.updateStage9CrestPuzzle(dt);
     // 食中毒システム (2026/08/01 追加): このelse-if節自体が「戦闘中でない」場合にしか
     // 実行されないので、戦闘中は自然にtickが呼ばれず、発動が持ち越される
     if (typeof tickFoodPoisonEffect === 'function') tickFoodPoisonEffect(dt * 1000);

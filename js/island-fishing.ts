@@ -1504,16 +1504,22 @@ function beginFishingCast(): void {
   faceFishingTarget();
   applyFishingRodTierVisual(fishingRodTier); // 2026/12/09: 段階に応じた竿の色・糸にする
   playFishSfx('fishCast');
+  // ウキの出発点は従来どおり振りかぶり角度(1.9)の竿先で計算する
+  // (投げの軌跡・待ち時間・判定は不変)。見た目の竿は下げた角度から
+  // 包絡で育ちながら振りかぶりへ寄る(2026/12/16 修正・ループ14:
+  // 以前は振りかぶり姿勢で二値出現していた)。
   fishingRod.rotation.x = 1.9;
-  // 2026/12/15 修正(モーション点検): 平滑化側の角度も振りかぶりに同期する。
-  // 同期しないと次フレームで旧角度へ引き戻され、振りかぶりが消えていた。
-  fishingRodTheta = 1.9;
-  fishingRod.visible = true;
-  // 向き回転中でも、ウキの出発点は回り切った向きの竿先に合わせる
+  fishingRod.scale.setScalar(1);
   const facingBeforeTurn = islandPlayer.rotation.y;
   if (fishingFaceTurn) islandPlayer.rotation.y = fishingFaceTurn.to;
   const tip = getFishingRodTipWorld();
   islandPlayer.rotation.y = facingBeforeTurn;
+  if (fishingRodEnv <= 0.001) {
+    fishingRodTheta = FISHING_ROD_STOWED_THETA;
+    fishingRod.rotation.x = FISHING_ROD_STOWED_THETA;
+  }
+  fishingRod.visible = true;
+  applyFishingRodEnv();
   fishingCast = { start: performance.now(), dur: FISH_CAST_MS, from: { x: tip.x, y: tip.y, z: tip.z } };
   fishingBobber.position.set(tip.x, tip.y, tip.z);
   fishingBobber.visible = true;
@@ -1614,6 +1620,17 @@ function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: n
 
 let fishingIdleTime = 0;
 let fishingRodTheta = 1.0; // 状態遷移で竿角度が跳ばないよう目標へ寄せる
+// 2026/12/16 追加(モーション点検ループ14): 竿の出し入れ包絡。
+// env 0=収納済み 1=出し切り。開始は下げた角度から育ち、終了後は
+// 下げながら縮んでから消える(二値出現・消失の解消)。待ち時間・
+// あたり判定・クールダウンは不変。
+const FISHING_ROD_STOWED_THETA = 0.35;
+const FISHING_ROD_ENV_SEC = 0.22;
+let fishingRodEnv = 0;
+function applyFishingRodEnv(): void {
+  const e = fishingRodEnv * fishingRodEnv * (3 - 2 * fishingRodEnv);
+  fishingRod.scale.setScalar(Math.max(0.001, e));
+}
 let fishingLineSag = 0.14; // 糸のたるみも状態遷移で即時切替せず目標へ寄せる
 // アタリの揺れ位相は累積で持つ。performance.now() の絶対位相だと、
 // アタリが止まって再開した瞬間に竿・ウキの位相が跳んでいた。
@@ -1666,15 +1683,28 @@ function updateFishingIdle(dt: number) {
     r.material.opacity = (1 - ph) * fishingRippleAmp;
   });
 
-  fishingRod.visible = active;
+  // 竿の出し入れ包絡を進める(タブ復帰で跳ばないようdtをクランプ)
+  const rodEnvStep = Math.min(0.1, Math.max(0, dt)) / FISHING_ROD_ENV_SEC;
+  fishingRodEnv += Math.max(-rodEnvStep, Math.min(rodEnvStep, (active ? 1 : 0) - fishingRodEnv));
   if (!active) {
     fishingBobber.visible = false;
     fishingLine.visible = false;
     fishingBobberStateKey = 'idle';
     fishingBobberWasShown = false;
     fishingBobberBlendFrom = null;
+    if (fishingRodEnv > 0) {
+      // 収納中: 下げた角度へ寄せながら縮み、包絡が尽きてから消える
+      fishingRod.visible = true;
+      fishingRodTheta += (FISHING_ROD_STOWED_THETA - fishingRodTheta) * (1 - Math.exp(-14 * Math.max(0, dt)));
+      fishingRod.rotation.x = fishingRodTheta;
+      applyFishingRodEnv();
+    } else {
+      fishingRod.visible = false;
+    }
     return;
   }
+  fishingRod.visible = true;
+  applyFishingRodEnv();
 
   // 投げ開始の向き回転(短時間で海の方へ回す)
   if (fishingFaceTurn) {
@@ -1870,7 +1900,9 @@ function cancelFishing(): void {
   clearFishingBiteTimer();
   fishingBobber.visible = false;
   fishingLine.visible = false;
-  fishingRod.visible = false;
+  // 竿は二値で消さず、updateFishingIdle の収納包絡で下げてから消す
+  // (桟橋を離れて中断したときも同じ。島を閉じた場合は次回表示時に
+  // 短い収納が続くだけで、状態・判定には影響しない)
   fishingCast = null;
   fishingReel = null;
   fishingFaceTurn = null;

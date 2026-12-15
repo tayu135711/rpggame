@@ -130,7 +130,7 @@ const finalCrest = calculateCrestProgress(2, 2);
 assert(finalCrest.correct && finalCrest.progress === 3 && finalCrest.complete,
   '三つの紋章を順に調べると隠し報酬が開く');
 assert(stage9.includes('buildStage9Crests()') && stage9.includes('updateStage9CrestPuzzle')
-  && main.includes('updateStage9CrestPuzzle()'),
+  && main.includes('updateStage9CrestPuzzle(dt)'), // ループ14: 紋章発光をdtで寄せるため引数追加(意図した変更)
   'S字通路に任意の紋章パズルを配置し、探索中に更新する');
 
 assert(stage12.includes('function setupStage12Room1()')

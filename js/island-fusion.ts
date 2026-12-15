@@ -32,7 +32,9 @@ function updateFusionMerchantIdle(dt: number) {
   if (!npc) return;
   // 踏み台の上に立つ基準の高さを足す(桜餅・イカ商人と同じ。足さないと下半身が沈む)
   npc.position.y = SHOP_NPC_BASE_Y + Math.max(0, Math.sin(fusionMerchantIdleTime * 1.2)) * 0.06;
-  if (npc.userData.potLid) npc.userData.potLid.position.y = 1.28 + Math.sin(fusionMerchantIdleTime * 2.2) * 0.02;
+  const lidBob = Math.sin(fusionMerchantIdleTime * 2.2) * 0.02;
+  if (npc.userData.potLid) npc.userData.potLid.position.y = 1.28 + lidBob;
+  if (Array.isArray(npc.userData.potPompoms)) npc.userData.potPompoms.forEach((pom: any) => { pom.position.y = 1.48 + lidBob; });
   if (npc.userData.armR) npc.userData.armR.rotation.x = Math.sin(fusionMerchantIdleTime * 1.8) * 0.12 - 0.1;
 }
 

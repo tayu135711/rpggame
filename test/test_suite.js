@@ -1800,7 +1800,10 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
     beginOverlayMotion: loadActualFunction('js/battle-effects.ts', 'beginOverlayMotion').invoke,
     endOverlayMotion: loadActualFunction('js/battle-effects.ts', 'endOverlayMotion').invoke,
   }).invoke;
-  const mesh = { userData: {}, position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
+  // 2026/12/15 追随: 支援モーションは mesh.userData.supportMotionCount で
+  // 実行中を数えるようになった(自分対象の受け手反応と重ねないため)。
+  // 実物のモデルは userData を必ず持つので、モックにも足す。
+  const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 }, userData: {} };
 
   animate(mesh, 'heal');
   now += 1400;

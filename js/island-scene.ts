@@ -1473,7 +1473,7 @@ function updateTakeoIdle(dt: number) {
 
   // 3. 頭部の頷き・首の動き (headGroup)
   if (ud.headGroup) {
-    ud.headGroup.rotation.x = Math.sin(takeoIdleTime * 1.5) * 0.03 + (Math.sin(takeoIdleTime * 0.5) > 0.8 ? 0.08 : 0);
+    ud.headGroup.rotation.x = Math.sin(takeoIdleTime * 1.5) * 0.03 + (Math.max(0, Math.sin(takeoIdleTime * 0.5) - 0.8) / 0.2) * 0.08;
     ud.headGroup.rotation.y = Math.sin(takeoIdleTime * 0.6) * 0.06;
   }
 
@@ -1667,7 +1667,7 @@ function updateMukimukiIdle(dt: number) {
 
   // 3. 頭部の頷き・首の動き
   if (ud.headGroup) {
-    ud.headGroup.rotation.x = Math.sin(mukimukiIdleTime * 1.5) * 0.03 + (Math.sin(mukimukiIdleTime * 0.5) > 0.8 ? 0.08 : 0);
+    ud.headGroup.rotation.x = Math.sin(mukimukiIdleTime * 1.5) * 0.03 + (Math.max(0, Math.sin(mukimukiIdleTime * 0.5) - 0.8) / 0.2) * 0.08;
     ud.headGroup.rotation.y = Math.sin(mukimukiIdleTime * 0.6) * 0.06;
   }
 

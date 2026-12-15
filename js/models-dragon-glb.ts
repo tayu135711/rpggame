@@ -370,6 +370,11 @@ function buildDragonKingModel(_opts?: any): any {
 function updateDragonMixer(model: any, _elapsedMs: number): void {
   const mixer = model?.userData?.dragonMixer;
   if (!mixer) return;
+  if (model.userData.fainted) { // ひんし中は飛行待機クリップを止める
+    model.userData.dragonLastBattleNow = null;
+    model.userData.dragonLastRealNow = null;
+    return;
+  }
   const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState
     && typeof window.battleNow === 'function';
   let dtSec = 0;

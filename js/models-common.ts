@@ -1693,16 +1693,20 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
 
 /** 表情・呼吸・足元アクセントを更新し、静止画のような硬さを和らげる。 */
 function updateCharacterPresentation(model: any, elapsedMs: number) {
+  // 戦闘中は素材クリップも仮想時計(battleNow)で進める。実時間だと通常速度で
+  // クリップが先に終わり、倍速では遅れて体のモーションとずれる(龍は同期済みだった)。
+  const mixerMs = (typeof window !== 'undefined' && (window as any).battleState
+    && typeof (window as any).battleNow === 'function') ? (window as any).battleNow() : elapsedMs;
   // 2026/11/12 追加: 主人公の3Dモデル(models-blocky-hero.ts)の動き(AnimationMixer)を進める
-  if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, elapsedMs);
+  if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, mixerMs);
   // 2026/12/13追加: 裏ボス飴の大龍の骨アニメーション(models-dragon-glb.ts)
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
   // 戦闘中に読み込みが終わった龍は、戦闘後にフィールド側だけ差し替える
   if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
-  if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, elapsedMs);
+  if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, mixerMs);
   // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
-  if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, elapsedMs);
+  if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, mixerMs);
   // 輪郭線の距離補正 (桜餅など updateOutlineForDistance を持つモデルだけ)
   const distanceUpdater = model?.userData?.updatePresentationForDistance
     || model?.userData?.updateOutlineForDistance;
@@ -1720,7 +1724,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
   }
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
-  const busy = (model.userData.dashExhaustionUntil || 0) > elapsedMs || model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.counterAnim || model.userData.coverAnim || model.userData.settleAnim || model.userData.mimicAnim || model.userData.chargeStartAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0; // 2026/12/15 夜間点検: 反撃・かばう・着地・まねる・ための伸縮/傾きを共通表示が消していた
+  const busy = model.userData.fainted || model.userData.faintAnim || model.userData.chargeTremble || (model.userData.dashExhaustionUntil || 0) > elapsedMs || model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.counterAnim || model.userData.coverAnim || model.userData.settleAnim || model.userData.mimicAnim || model.userData.chargeStartAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0; // 2026/12/15 夜間点検: 反撃・かばう・着地・まねる・ための伸縮/傾きを共通表示が消していた
   // 2026/12/14 夜間点検: 戦闘でも接地影を地面に残す(跳ね・勝利・ひんしで影が浮いていた)
   if (model.userData.isSakuramochi && typeof model.userData.setGroundShadowLift === 'function'
     && model.userData.battleIdleLife) {
@@ -1758,6 +1762,9 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     }
     if (presentation.baseScale && !sakuraDedicatedIdle) {
       model.scale.copy(presentation.baseScale);
+      if (model.userData.highlighted && typeof model.userData.highlightFactor === 'number') {
+        model.scale.multiplyScalar(model.userData.highlightFactor); // 行動中の強調拡大を消さない
+      }
       model.scale.y *= (1 + breath);
       model.scale.x *= (1 - breath * (lively ? 0.6 : 0.35));
       if (lively) model.scale.z *= (1 - breath * 0.6);
@@ -1841,7 +1848,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
       // 2026/12/06 追加: 金の宝箱の喜びモーション。すばやくカメラを向き、
       // ためてから1回大きくジャンプする。頂点で両腕を上げ、着地で収まる
       // (playChestOpenAnimation が joy を立てたときだけ)。
-      model.rotation.y = chestAnim.baseY + angleDelta * ss(0, 0.34, p);
+      model.rotation.y = chestAnim.baseY + angleDelta * ss(0, 0.34, p) * (1 - ss(0.8, 1, p)); // 終了瞬間に180°跳ね戻らない
       const crouch = ss(0.3, 0.42, p) * (1 - ss(0.42, 0.52, p));
       const jumpU = Math.min(1, Math.max(0, (p - 0.42) / 0.34));
       const jumpAir = (p > 0.42 && p < 0.76) ? 4 * jumpU * (1 - jumpU) : 0;
@@ -1870,7 +1877,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
         arm.rotation.x = chestAnim.baseArmX - Math.sin(Math.min(1, p * 1.35) * Math.PI) * 0.72;
         arm.rotation.z = chestAnim.baseArmZ + Math.sin(p * Math.PI) * -0.08;
       }
-      model.rotation.y = chestAnim.baseY + angleDelta * eased;
+      model.rotation.y = chestAnim.baseY + angleDelta * eased * (1 - ss(0.8, 1, p)); // 終了瞬間に向きが跳ね戻らない
     }
     if (chestAnim.rewardMesh) chestAnim.rewardMesh.rotation.y += 0.09;
     if (p >= 1) {

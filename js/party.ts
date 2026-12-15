@@ -1606,6 +1606,8 @@ function updateFieldFollowers(dt: number): void {
     const actualDz = model.position.z - startZ;
     const actualMoved = Math.hypot(actualDx, actualDz);
     if (!warped) moved = Math.max(moved, actualMoved);
+    // トロッコで運ばれた移動を歩行として数えない(台車の上で脚を振り続けていた)
+    if ((window as any).stage16TrolleyRiding) moved = 0;
     // 向き: 歩いているときは進行方向、止まっているときはリーダーの向きへ寄せる。
     // 以前は止まると最後の接近方向のまま残り、龍などが横向きで止まって見えた
     const desiredAngle = warped ? leaderAngle

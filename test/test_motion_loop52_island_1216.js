@@ -58,11 +58,13 @@ const block = at > 0 ? css.slice(at) : '';
   check('2 どうぐや9経路・ダイヤ6経路すべて買った行だけ印を付ける',
     itemBuys.every((s) => shop.includes(s)) && diamondBuys.every((s) => shop.includes(s))
     && shop.includes("btn?.closest('.shop-item-row')?.classList.add('just-bought');"));
-  check('2 タブ/カテゴリ/個数切替・入店・売却では再生しない',
-    shop.includes("itemShopTab = 'buy';  renderItemShopList();")
-    && shop.includes('shopBuyQty = Number((btn as HTMLElement).dataset.qty) || 1; renderItemShopList();')
-    && shop.includes("diamondShopTab = 'buy';  renderDiamondShopList();")
-    && (shop.match(/renderItemShopList\(\);/g) || []).length >= 5);
+  // loop53島でタブ/カテゴリ/個数切替自体には一覧の入り(.18秒)を付けたため、
+  // ここでは「買った行の印(just-bought)を切替・入店・売却で再生しない」形に追随
+  check('2 タブ/カテゴリ/個数切替・入店・売却では買った行を再生しない',
+    shop.includes("itemShopTab = 'buy';  renderItemShopList(undefined, changed);")
+    && shop.includes('shopBuyQty = next; renderItemShopList(undefined, changed);')
+    && shop.includes("diamondShopTab = 'buy';  renderDiamondShopList(undefined, changed);")
+    && (shop.match(/renderItemShopList\(\);/g) || []).length >= 2);
 }
 
 // 3. 料理の段替え
@@ -74,7 +76,7 @@ const block = at > 0 ? css.slice(at) : '';
     (life.match(/^  markCookingListStepped\(list\);/gm) || []).length === 4
     && (life.match(/renderCookingModal\(undefined, true\);/g) || []).length === 2
     && life.includes('if (justStepped) markCookingListStepped(list);'));
-  check('3 開く・タブ切替・失敗で戻るときは再生しない',
+  check('3 開く・失敗で戻るときは再生しない(タブ切替はloop53島で対象に追加)',
     life.includes('renderCookingModal();\n    setCookingButtonsDisabled(false);\n    openModal')
     && (life.match(/renderCookingModal\(\);/g) || []).length >= 6);
 }

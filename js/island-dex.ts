@@ -2057,7 +2057,7 @@ function closeDexModal() {
   dexModalEl.style.display = 'none';
 }
 
-function renderDexGrid() {
+function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替だけ印を付ける
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const takeoProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
@@ -2132,7 +2132,7 @@ function renderDexGrid() {
     </select>`;
     (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
       dexFilter = (event.target as HTMLSelectElement).value;
-      renderDexGrid();
+      renderDexGrid(true);
     });
   }
 
@@ -2200,6 +2200,13 @@ function renderDexGrid() {
         ? 'つめていない子はいないよ。みんな弁当につめた！'
         : 'この条件の子はいないよ。表示を「すべて」に戻してみてね。';
     dexGridEl.innerHTML = `<div class="dex-empty-note">${emptyText}</div>`;
+  }
+  // loop53島: 絞り込みで一覧が二値で替わっていた。切替時だけ.18秒で入れる
+  // (開く・詳細から戻るときは箱の入りがあるため付けない。絞り込み判定は不変)
+  if (justFiltered) {
+    dexGridEl.classList.remove('just-filtered');
+    void dexGridEl.offsetWidth;
+    dexGridEl.classList.add('just-filtered');
   }
 }
 
@@ -2592,9 +2599,11 @@ function fieldItemUseBtn(kind: string): string {
     : kind === 'mpPotion' ? 'みんなMPまんたんだよ' : 'みんなHPまんたんだよ';
   return ` <button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; margin-left:5px; background:var(--green);" ${usable ? '' : 'disabled'} title="${reason}" onclick="openFieldItemTarget('${kind}')">${usable ? 'つかう' : 'つかえない'}</button>`;
 }
+let inventoryListScrollBeforeTarget = 0; // loop53島: 対象選択から戻るときのスクロール位置
 function openFieldItemTarget(kind: string): void {
   const list = document.getElementById('inventory-list');
   if (!list) return;
+  inventoryListScrollBeforeTarget = list.scrollTop;
   const targets = fieldItemTargets(kind);
   if (targets.length === 0) return;
   const isRevive = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
@@ -2611,7 +2620,11 @@ function openFieldItemTarget(kind: string): void {
         <div class="inventory-row-value"><button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; background:var(--green);" onclick="applyFieldItem('${kind}', ${idx})">えらぶ</button></div>
       </div>`;
     }).join('')}
-    <button class="btn" onclick="updateInventoryUI()">もどる</button>`;
+    <button class="btn" onclick="updateInventoryUI(true)">もどる</button>`;
+  // loop53島: 一覧→対象選択の段替えが二値だった。.18秒で入れる(判定は不変)
+  list.classList.remove('just-stepped');
+  void list.offsetWidth;
+  list.classList.add('just-stepped');
 }
 function applyFieldItem(kind: string, fighterIdx: number): void {
   const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
@@ -2643,13 +2656,13 @@ function applyFieldItem(kind: string, fighterIdx: number): void {
   if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
   if (typeof updatePartyPanel === 'function') updatePartyPanel();
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  updateInventoryUI();
+  updateInventoryUI(true); // loop53島: 使用後に対象選択から一覧へ戻る段替え
 }
 (window as any).openFieldItemTarget = openFieldItemTarget;
 (window as any).applyFieldItem = applyFieldItem;
 (window as any).fieldItemTargets = fieldItemTargets;
 
-function updateInventoryUI() {
+function updateInventoryUI(justStepped = false) { // loop53島: 対象選択からの戻りだけ印を付ける
   const list = document.getElementById('inventory-list')!;
   if (!list) return;
   // 2026/08/11 修正: どうぐやで買える消費アイテム(きずぐすり/ふっかつのくすり/もういっかい)が
@@ -2830,6 +2843,14 @@ function updateInventoryUI() {
   }
 
   list.innerHTML = html;
+  if (justStepped) {
+    // loop53島: 戻った一覧を.18秒で入れ、対象選択へ進む前のスクロール位置へ戻す
+    // (開く・他画面からの更新では付けず位置も変えない)
+    list.scrollTop = inventoryListScrollBeforeTarget;
+    list.classList.remove('just-stepped');
+    void list.offsetWidth;
+    list.classList.add('just-stepped');
+  }
 }
 window.updateInventoryUI = updateInventoryUI;
 

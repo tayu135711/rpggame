@@ -19514,3 +19514,46 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop53島: タブ・絞り込み・段替えの二値出現を既存の作法で寄せる。
+   1. 図鑑の表示フィルター切替は一覧が二値で替わっていた。.18秒で入れる
+      (開く・詳細から戻るときは付けない。絞り込み判定は不変)。
+   2. どうぐやの購入/売却タブ・カテゴリ・個数、ダイヤの買う/クイズタブ、
+      料理のつくる/おべんとうタブ、ステージ選択のメイン/イベントタブは
+      一覧全体が二値で替わっていた。実際に替わったときだけ.18秒で入れる
+      (同じタブの再押し・入店・購入・売却・開くときは付けない)。
+   3. もちものの対象選択への段替えと、もどる/使用後の戻りは一覧が二値で
+      替わり、戻るとスクロールも先頭へ戻っていた。.18秒で入れ、進む前の
+      スクロール位置へ戻す(開く・他画面からの更新では付けない)。
+   4. 図鑑台の曲選びは一覧を作り直すため再生中の印が二値で替わり、下の方の
+      曲を選ぶとスクロールが先頭へ戻っていた。選んだ/止めた行だけ.25秒で
+      入れ、スクロール位置を保つ(開くときは付けない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+#dex-grid.just-filtered,
+#item-shop-list.just-switched,
+#diamond-shop-list.just-switched,
+#inventory-list.just-stepped,
+#stage-select-grid.just-switched {
+  animation: field-badge-in .18s ease-out;
+}
+.dexstand-track-btn.just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #dex-grid.just-filtered,
+  #item-shop-list.just-switched,
+  #diamond-shop-list.just-switched,
+  #inventory-list.just-stepped,
+  #stage-select-grid.just-switched,
+  .dexstand-track-btn.just-changed { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #dex-grid.just-filtered,
+  body.portrait-orientation-blocked #item-shop-list.just-switched,
+  body.portrait-orientation-blocked #diamond-shop-list.just-switched,
+  body.portrait-orientation-blocked #inventory-list.just-stepped,
+  body.portrait-orientation-blocked #stage-select-grid.just-switched,
+  body.portrait-orientation-blocked .dexstand-track-btn.just-changed {
+    animation-play-state: paused !important;
+  }
+}

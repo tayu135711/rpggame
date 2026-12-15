@@ -2893,19 +2893,23 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
   return Array.from(byPath.values()).map(t => ({ label: t.labels.join('・'), path: t.path, loop: t.loop }));
 }
 
-function renderDexStandTracks(): void {
+function renderDexStandTracks(justChangedPath?: string | null): void { // loop53島: 選んだ/止めた曲だけ印を付ける
   const listEl = document.getElementById('dexstand-track-list');
   if (!listEl) return;
+  // loop53島: 曲を選ぶたび一覧を作り直すため、下の方の曲を選ぶと
+  // スクロールが先頭へ戻っていた。描き直す前に控えて戻す(店一覧と同じ作法)
+  const prevScrollTop = listEl.scrollTop;
   listEl.innerHTML = buildDexStandTrackList().map((track, idx) =>
-    `<button class="dexstand-track-btn${dexstandPlayingPath === track.path ? ' is-playing' : ''}" type="button" data-dexstand-track="${idx}">${dexstandPlayingPath === track.path ? '♪ ' : ''}${track.label}</button>`
+    `<button class="dexstand-track-btn${dexstandPlayingPath === track.path ? ' is-playing' : ''}${justChangedPath === track.path ? ' just-changed' : ''}" type="button" data-dexstand-track="${idx}">${dexstandPlayingPath === track.path ? '♪ ' : ''}${track.label}</button>`
   ).join('');
+  listEl.scrollTop = prevScrollTop;
   listEl.querySelectorAll<HTMLElement>('[data-dexstand-track]').forEach(btn => {
     btn.addEventListener('click', () => {
       const track = buildDexStandTrackList()[Number(btn.dataset.dexstandTrack)];
       if (!track) return;
       dexstandPlayingPath = track.path;
       if (typeof playBgm === 'function') playBgm(track.path, track.loop);
-      renderDexStandTracks();
+      renderDexStandTracks(track.path);
     });
   });
 }
@@ -2939,9 +2943,10 @@ function closeDexStandModal(): void {
 }
 document.getElementById('btn-dexstand-close')?.addEventListener('click', closeDexStandModal);
 document.getElementById('btn-dexstand-stop')?.addEventListener('click', () => {
+  const stoppedPath = dexstandPlayingPath; // loop53島: 止めた曲の行だけ入りを付ける
   dexstandPlayingPath = null;
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.island);
-  renderDexStandTracks();
+  renderDexStandTracks(stoppedPath);
 });
 
 /* ---------------------------------------------------------

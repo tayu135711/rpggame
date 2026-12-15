@@ -964,7 +964,7 @@ function shopBulkFail(price: number, current: number): void {
   triggerSweetPotatoReaction('sad');
 }
 
-function renderItemShopList(justBoughtBtnId?: string) { // loop52島: 買った行だけ印を付ける
+function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) { // loop52島: 買った行だけ印を付ける / loop53島: タブ・カテゴリ・個数切替
   // 買うたびに一覧を作り直すと、パネルのスクロール位置が先頭に戻って
   // 「下のほうの商品を続けて買えない」状態になっていた。描き直す前に控えて戻す。
   const shopPanel = document.getElementById('shop-list-panel');
@@ -978,13 +978,14 @@ function renderItemShopList(justBoughtBtnId?: string) { // loop52島: 買った�
       ${[['all','すべて'],['recovery','回復'],['material','素材'],['fishing','釣り'],['decoration','デコ']].map(([key,label]) => `<button class="shop-category-btn ${itemShopCategory === key ? 'active' : ''}" data-category="${key}">${label}</button>`).join('')}
     </div>` : ''}`;
   itemShopListEl.innerHTML = tabsHtml + (itemShopTab === 'sell' ? renderItemShopSellRows() : renderItemShopBuyRows());
+  if (justSwitched) markShopListSwitched(itemShopListEl); // loop53島
 
   const tabBuyBtn  = document.getElementById('btn-item-shop-tab-buy')!;
   const tabSellBtn = document.getElementById('btn-item-shop-tab-sell')!;
-  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { itemShopTab = 'buy';  renderItemShopList(); });
-  if (tabSellBtn) tabSellBtn.addEventListener('click', () => { itemShopTab = 'sell'; renderItemShopList(); });
+  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { const changed = itemShopTab !== 'buy'; itemShopTab = 'buy';  renderItemShopList(undefined, changed); });
+  if (tabSellBtn) tabSellBtn.addEventListener('click', () => { const changed = itemShopTab !== 'sell'; itemShopTab = 'sell'; renderItemShopList(undefined, changed); });
   itemShopListEl.querySelectorAll('.shop-category-btn').forEach(btn => {
-    btn.addEventListener('click', () => { itemShopCategory = (btn as HTMLElement).dataset.category || 'all'; renderItemShopList(); });
+    btn.addEventListener('click', () => { const next = (btn as HTMLElement).dataset.category || 'all'; const changed = itemShopCategory !== next; itemShopCategory = next; renderItemShopList(undefined, changed); });
   });
 
   if (itemShopTab === 'sell') {
@@ -996,7 +997,7 @@ function renderItemShopList(justBoughtBtnId?: string) { // loop52島: 買った�
   }
 
   itemShopListEl.querySelectorAll('.shop-qty-btn').forEach(btn => {
-    btn.addEventListener('click', () => { shopBuyQty = Number((btn as HTMLElement).dataset.qty) || 1; renderItemShopList(); });
+    btn.addEventListener('click', () => { const next = Number((btn as HTMLElement).dataset.qty) || 1; const changed = shopBuyQty !== next; shopBuyQty = next; renderItemShopList(undefined, changed); });
   });
   const buyBtn = document.getElementById('btn-buy-potion')!;
   if (buyBtn) buyBtn.addEventListener('click', buyPotion);
@@ -1035,6 +1036,14 @@ function markJustBoughtShopRow(btnId?: string): void {
   if (!btnId) return;
   const btn = document.getElementById(btnId);
   btn?.closest('.shop-item-row')?.classList.add('just-bought');
+}
+
+// loop53島: タブ・カテゴリ・個数の切替で一覧全体が二値で替わっていた。
+// 切替時だけ.18秒で入れる(入店・購入・売却・クイズ回答の更新では付けない)
+function markShopListSwitched(el: HTMLElement): void {
+  el.classList.remove('just-switched');
+  void el.offsetWidth;
+  el.classList.add('just-switched');
 }
 
 // 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目(5・9・13・16)で品揃えが増える。
@@ -1979,7 +1988,7 @@ function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => 
   }
 }
 
-function renderDiamondShopList(justBoughtBtnId?: string) { // loop52島: 買った行だけ印を付ける
+function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false) { // loop52島: 買った行だけ印を付ける / loop53島: タブ切替
   if (!diamondShopUiReady) return;
   // どうぐやと同じく、買い直すたびにスクロールが先頭へ戻らないよう位置を保つ
   const diamondPanel = document.getElementById('diamond-shop-list-panel');
@@ -2073,11 +2082,12 @@ function renderDiamondShopList(justBoughtBtnId?: string) { // loop52島: 買っ�
       <span class="diamond-wallet-unit">こ</span>
     </div>`;
   diamondShopListEl.innerHTML = walletHtml + tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
+  if (justSwitched) markShopListSwitched(diamondShopListEl); // loop53島
 
   const tabBuyBtn  = document.getElementById('btn-diamond-shop-tab-buy')!;
   const tabQuizBtn = document.getElementById('btn-diamond-shop-tab-quiz')!;
-  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { diamondShopTab = 'buy';  renderDiamondShopList(); });
-  if (tabQuizBtn) tabQuizBtn.addEventListener('click', () => { diamondShopTab = 'quiz'; renderDiamondShopList(); });
+  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { const changed = diamondShopTab !== 'buy'; diamondShopTab = 'buy';  renderDiamondShopList(undefined, changed); });
+  if (tabQuizBtn) tabQuizBtn.addEventListener('click', () => { const changed = diamondShopTab !== 'quiz'; diamondShopTab = 'quiz'; renderDiamondShopList(undefined, changed); });
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
   if (insuranceBtn) insuranceBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「もういっかい！」を ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで 買いますか？`, '買う', buyCatchInsurance));

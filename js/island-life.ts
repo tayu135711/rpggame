@@ -336,12 +336,13 @@ function setCookingFlowPhase(phase: number) {
 }
 function setCookingTab(tab: 'make' | 'bento') {
   if (cookingAnimationActive) return;
+  const changed = cookingTab !== tab; // loop53島: タブ切替の二値出現を寄せる
   cookingTab = tab;
-  renderCookingModal();
+  renderCookingModal(undefined, changed);
   setCookingButtonsDisabled(false);
 }
 // loop52島: 料理の段(レシピ→魚→個数/素材)が替わったときだけ一覧を.18秒で入れる。
-// 開く・タブ切替・失敗で戻るときは付けない(一覧要素は使い回すため再始動を挟む)
+// 開く・失敗で戻るときは付けない(一覧要素は使い回すため再始動を挟む。タブ切替はloop53島で対象に追加)
 function markCookingListStepped(list: HTMLElement): void {
   const status = document.getElementById('cooking-status');
   [list, status].forEach(el => {
@@ -382,6 +383,7 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
       const meal = cookedMeals[Number(b.dataset.bento)]; if (!meal) return;
       activeIslandMeal = meal; mealSkipNext = false; (window as any).cookingBuff = meal; renderCookingModal(Number(b.dataset.bento));
     }));
+    if (justStepped) markCookingListStepped(list); // loop53島: おべんとうタブへの切替も入れる(早期returnで漏れていた)
     return;
   }
   status.textContent = `① レシピをえらんでね　材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;

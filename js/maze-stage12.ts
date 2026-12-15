@@ -435,6 +435,7 @@ let stage12Room2EntranceX = 0;
 let stage12Room2EntranceZ = 0;
 let stage12PitfallActive  = false; // 落下演出中は再トリガーしない
 let stage12PitfallTimer: ReturnType<typeof setInterval> | null = null;
+let stage12PitfallFall: { t: number; startY: number; entranceX: number; entranceZ: number } | null = null;
 
 function clearStage12PitfallTimer(): void {
   if (stage12PitfallTimer !== null) {
@@ -442,6 +443,7 @@ function clearStage12PitfallTimer(): void {
     stage12PitfallTimer = null;
   }
   stage12PitfallActive = false;
+  stage12PitfallFall = null;
   (window as any).surprisePitfallFalling = false;
 }
 
@@ -584,21 +586,24 @@ function stage12TriggerPitfallFall(entranceX: number, entranceZ: number): void {
   (window as any).surprisePitfallFalling = true; // 落下中は移動ロック+エンカウント抑止
   showToast('ズズズ……足元が 崩れた！');
   if (typeof SFX !== 'undefined' && SFX.hit) SFX.hit();
-  const fallStartY = player.position.y;
-  let t = 0;
-  stage12PitfallTimer = setInterval(() => {
-    t += 1;
-    player.position.y = fallStartY - t * 0.08;
-    if (t >= 6) {
-      clearStage12PitfallTimer();
-      player.position.y = 0;
-      player.position.set(entranceX, 0, entranceZ);
-    }
-  }, 40);
+  // 実時間タイマーだと会話・戦闘で止まっている間も落下が進み、階段高さと
+  // 取り合っていた。フィールドdtで進める(240msで0.48沈む従来の長さ)
+  stage12PitfallFall = { t: 0, startY: player.position.y, entranceX, entranceZ };
 }
 
 /** 部屋2の罠マス判定(毎フレーム呼び出す)。踏むと入口まで押し戻される */
-function updateStage12Pitfall() {
+function updateStage12Pitfall(dt = 0.016) {
+  if (stage12PitfallFall) {
+    stage12PitfallFall.t += Math.max(0, dt) / 0.24;
+    const fall = stage12PitfallFall;
+    player.position.y = fall.startY - Math.min(1, fall.t) * 0.48;
+    if (fall.t >= 1) {
+      const ex = fall.entranceX, ez = fall.entranceZ;
+      clearStage12PitfallTimer();
+      player.position.set(ex, 0, ez);
+    }
+    return;
+  }
   if (stage12ActiveRoom !== 'room2' || stage12PitfallActive) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
@@ -609,7 +614,8 @@ function updateStage12Pitfall() {
 }
 
 /** 部屋5の罠マス判定(毎フレーム呼び出す)。部屋2と同じ仕組み（罠の配置と入口が違うだけ） */
-function updateStage12Room5Pitfall() {
+function updateStage12Room5Pitfall(dt = 0.016) {
+  if (stage12PitfallFall) { updateStage12Pitfall(dt); return; }
   if (stage12ActiveRoom !== 'room5' || stage12PitfallActive) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;

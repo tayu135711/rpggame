@@ -303,7 +303,14 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
       playStoneGolemClip(model, 'joy');
     }
     // ため予告: 溜めの光が出ている間は咆哮モーションで見せる
-    const charging = !ud.atkAnim && !ud.bossSkillChargeAnim && (!!ud.chargeGlow || (typeof ud.bossChargeGlowAt === 'number' && Date.now() - ud.bossChargeGlowAt < 6000));
+    // 必殺ためは実時間の窓でなく状態そのもので判定する(コマンド選択が長引くと
+    // 6秒で予告だけ消え、技のあとにも咆哮が残っていた)。技の溜め光は短い窓だけ。
+    const bs: any = (typeof window !== 'undefined') ? (window as any).battleState : null;
+    const ultCharged = !!(bs && Array.isArray(bs.enemies) && bs.enemies.some((e: any) => e && e.ultimateCharged
+      && (e.mesh === model || (typeof (window as any).enemyMeshFor === 'function' && (window as any).enemyMeshFor(e) === model))));
+    if (ud.hitAnim) played.charge = 'off'; // 被弾後は咆哮へ戻れるようにする
+    const charging = !ud.atkAnim && !ud.bossSkillChargeAnim && !ud.hitAnim
+      && (!!ud.chargeGlow || ultCharged || (typeof ud.bossChargeGlowAt === 'number' && Date.now() - ud.bossChargeGlowAt < 1200));
     if (charging && played.charge !== 'on') {
       played.charge = 'on';
       playStoneGolemClip(model, 'charge');

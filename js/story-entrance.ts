@@ -130,10 +130,10 @@ function turnEntranceMeshToward(mesh: any, dx: number, dz: number, dt: number): 
 }
 
 /** 歩行の弾み・傾きと、既存の腕・脚だけの振り。手足は付け足さない。 */
-function applyEntranceWalkPose(mesh: any, elapsed: number): void {
+function applyEntranceWalkPose(mesh: any, elapsed: number, amp = 1): void {
   const phase = elapsed * 8;
-  mesh.position.y = Math.abs(Math.sin(phase)) * 0.08;
-  mesh.rotation.z = Math.sin(phase) * 0.04;
+  mesh.position.y = Math.abs(Math.sin(phase)) * 0.08 * amp;
+  mesh.rotation.z = Math.sin(phase) * 0.04 * amp;
   const ud = mesh.userData || {};
   if (!ud.entranceLimbBase) {
     ud.entranceLimbBase = {
@@ -143,7 +143,7 @@ function applyEntranceWalkPose(mesh: any, elapsed: number): void {
       legR: ud.legR ? ud.legR.rotation.x : 0,
     };
   }
-  const swing = Math.sin(phase) * 0.45;
+  const swing = Math.sin(phase) * 0.45 * amp;
   if (ud.armL) ud.armL.rotation.x = ud.entranceLimbBase.armL + swing;
   if (ud.armR) ud.armR.rotation.x = ud.entranceLimbBase.armR - swing;
   if (ud.legL) ud.legL.rotation.x = ud.entranceLimbBase.legL - swing;
@@ -174,7 +174,8 @@ function updateDialogueEntrance(dt: number): void {
     state.mesh.position.x = state.fromX + (state.toX - state.fromX) * eased;
     state.mesh.position.z = state.fromZ + (state.toZ - state.fromZ) * eased;
     turnEntranceMeshToward(state.mesh, state.toX - state.fromX, state.toZ - state.fromZ, dt);
-    applyEntranceWalkPose(state.mesh, state.elapsed);
+    // 到着瞬間に歩行姿勢が跳ばないよう、最後の0.2秒で振幅を落とす
+    applyEntranceWalkPose(state.mesh, state.elapsed, Math.min(1, Math.max(0, (1 - t) * state.duration / 0.2)));
     if (t >= 1) {
       resetEntranceWalkPose(state.mesh);
       state.phase = 'arrived';
@@ -194,7 +195,7 @@ function updateDialogueEntrance(dt: number): void {
     // 2026/12/15 修正(モーション点検): 以前は登場時の向きのまま後ろ向きに退場していた。
     // 来た道へ向き直してから歩く。
     turnEntranceMeshToward(state.mesh, state.fromX - state.toX, state.fromZ - state.toZ, dt);
-    applyEntranceWalkPose(state.mesh, state.elapsed);
+    applyEntranceWalkPose(state.mesh, state.elapsed, Math.min(1, Math.max(0, (1 - t) * state.duration / 0.2)));
     if (t >= 1) {
       if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
       const cb = state.onLeaveComplete;

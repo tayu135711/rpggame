@@ -1006,6 +1006,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 味方の動き
   meshes.forEach((m, i) => {
     if (!m) return;
+    // 参加できない(ひんし・腐敗・ふらふら)味方は飛ばさない。通常総攻撃とそろえる
+    if (plan.rows[i] && plan.rows[i].blocked) return;
     const baseScale = m.userData.baseScale || 0.6;
     const baseX = (m.userData.baseX !== undefined) ? m.userData.baseX : m.position.x;
     const baseZ = (m.userData.baseZ !== undefined) ? m.userData.baseZ : m.position.z;

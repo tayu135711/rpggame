@@ -516,6 +516,7 @@ function updateSweetPotatoIdle(dt: number) {
   }
 
   // 2. リアクション中の専用モーション
+  let reactionPoseDone = false;
   if (sweetPotatoReactionTimer > 0) {
     // 待機の弾み・傾きはリアクションへ持ち込まない
     sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
@@ -564,7 +565,7 @@ function updateSweetPotatoIdle(dt: number) {
         ud.pochette.rotation.z = pouchBase.z + Math.sin(phase * Math.PI * 4 - 0.6) * 0.18;
       }
       setHeadTilt(0, Math.sin(phase * Math.PI * 4) * 0.1);
-      return;
+      reactionPoseDone = true;
     } else if (sweetPotatoReactionType === 'sad') {
       // しょんぼりうつむく (首を下げて少し傾げる)
       const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
@@ -585,7 +586,7 @@ function updateSweetPotatoIdle(dt: number) {
         ud.armR.rotation.x = -0.55 * droop;
         ud.armR.rotation.z = (ud.armR.userData.baseRotationZ ?? 0) - 0.3 * droop;
       }
-      return;
+      reactionPoseDone = true;
     } else if (sweetPotatoReactionType === 'talk') {
       // ぴょこっと小さくお辞儀
       const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
@@ -601,7 +602,7 @@ function updateSweetPotatoIdle(dt: number) {
       }
       if (ud.armR) ud.armR.rotation.x = -0.25 * wave;
       if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.z = flowerBase.z + Math.sin(phase * Math.PI * 2 - 0.9) * 0.08;
-      return;
+      reactionPoseDone = true;
     } else if (sweetPotatoReactionType === 'shy') {
       // 照れ: 少しうつむいて首を傾げ、両腕を体へ寄せる
       const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
@@ -616,7 +617,7 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) - side * 0.22 * env;
       });
       if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.z = flowerBase.z + Math.sin(phase * Math.PI * 2 - 0.9) * 0.06 * env;
-      return;
+      reactionPoseDone = true;
     } else if (sweetPotatoReactionType === 'troubled') {
       // 困り笑い: 首を傾げ、片腕を小さく振ってごまかす
       const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
@@ -630,7 +631,7 @@ function updateSweetPotatoIdle(dt: number) {
           + Math.sin(phase * Math.PI * 6) * 0.22 * env;
       }
       if (ud.armR) ud.armR.rotation.x = -0.3 * env;
-      return;
+      reactionPoseDone = true;
     } else if (sweetPotatoReactionType === 'surprised') {
       // 驚き: 小さく跳ねて両腕が上がる
       const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
@@ -645,7 +646,7 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) + side * 0.3 * env;
       });
       if (ud.flowerGroup && flowerBase) ud.flowerGroup.rotation.x = flowerBase.x - 0.12 * env;
-      return;
+      reactionPoseDone = true;
     } else if (sweetPotatoReactionType === 'angry') {
       // 怒り: 声は荒らげず、姿勢を正して両腕をきっぱり下ろす
       const phase = (sweetPotatoReactionDuration - sweetPotatoReactionTimer) / sweetPotatoReactionDuration;
@@ -659,8 +660,55 @@ function updateSweetPotatoIdle(dt: number) {
         arm.rotation.x = 0.12 * env;
         arm.rotation.z = (arm.userData.baseRotationZ ?? 0) + side * 0.14 * env;
       });
-      return;
+      reactionPoseDone = true;
     }
+  }
+  if (reactionPoseDone) {
+    // リアクションの入り・抜けで待機姿勢へ跳ばないよう、開始/終了180msは
+    // その時点の待機姿勢と混ぜる(待機位相は進み続けるため終了側も連続する)
+    const elapsedR = sweetPotatoReactionDuration - Math.max(0, sweetPotatoReactionTimer);
+    const blendRaw = Math.min(1, elapsedR / 0.18, Math.max(0, sweetPotatoReactionTimer) / 0.18);
+    const blend = blendRaw * blendRaw * (3 - 2 * blendRaw);
+    if (blend < 1) {
+      const bp = sweetPotatoIdleTime * 2.2;
+      const b = Math.sin(bp);
+      const idleY = SHOP_NPC_BASE_Y + (0.5 + 0.5 * b) * 0.028;
+      sweetPotatoNPC.position.y += (idleY - sweetPotatoNPC.position.y) * (1 - blend);
+      const sqY = 1 + b * 0.024, sqXZ = 1 - b * 0.013;
+      sweetPotatoNPC.scale.set(
+        sweetPotatoNPC.scale.x + (0.85 * sqXZ - sweetPotatoNPC.scale.x) * (1 - blend),
+        sweetPotatoNPC.scale.y + (0.85 * sqY - sweetPotatoNPC.scale.y) * (1 - blend),
+        sweetPotatoNPC.scale.z + (0.85 * sqXZ - sweetPotatoNPC.scale.z) * (1 - blend));
+      const tiltCycle = sweetPotatoIdleTime % 8;
+      const tiltDir = Math.floor(sweetPotatoIdleTime / 8) % 2 === 0 ? 1 : -1;
+      const tiltEnv = (tiltCycle > 5.4 && tiltCycle < 7.4)
+        ? Math.sin(((tiltCycle - 5.4) / 2) * Math.PI) : 0;
+      sweetPotatoNPC.rotation.z += (tiltDir * 0.028 * tiltEnv - sweetPotatoNPC.rotation.z) * (1 - blend);
+      [ud.armL, ud.armR].forEach((arm: any) => {
+        if (!arm) return;
+        const side = arm.userData.armSide ?? (arm === ud.armL ? -1 : 1);
+        const idleAx = Math.sin(bp - 0.45) * 0.06;
+        const idleAz = (arm.userData.baseRotationZ ?? 0) + side * Math.sin(bp - 0.45) * 0.07;
+        arm.rotation.x += (idleAx - arm.rotation.x) * (1 - blend);
+        arm.rotation.z += (idleAz - arm.rotation.z) * (1 - blend);
+      });
+      if (ud.flowerGroup && flowerBase) {
+        ud.flowerGroup.rotation.z += (flowerBase.z + Math.sin(bp - 0.9) * 0.075 - ud.flowerGroup.rotation.z) * (1 - blend);
+        ud.flowerGroup.rotation.x += (flowerBase.x + Math.sin(bp - 0.7) * 0.03 - ud.flowerGroup.rotation.x) * (1 - blend);
+      }
+      const pb = sweetPotatoPartBase(ud.pochette);
+      if (ud.pochette && pb) {
+        ud.pochette.rotation.z += (pb.z + Math.sin(bp - 0.55) * 0.04 - ud.pochette.rotation.z) * (1 - blend);
+      }
+      if (headGroup) {
+        const idleHx = Math.sin(sweetPotatoIdleTime * 1.8) * 0.018;
+        const idleHz = tiltDir * 0.085 * tiltEnv + Math.sin(sweetPotatoIdleTime * 0.9) * 0.012;
+        setHeadTilt(
+          headGroup.rotation.x + (idleHx - headGroup.rotation.x) * (1 - blend),
+          headGroup.rotation.z + (idleHz - headGroup.rotation.z) * (1 - blend));
+      }
+    }
+    return;
   }
 
   // 3. 通常待機モーション

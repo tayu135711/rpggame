@@ -2023,7 +2023,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
             viewTarget.dotTurns = 0; viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined;
           }
           if (event.stat === 'atkDown') { viewTarget.atkDebuffMult = skill.atkDebuffMult; viewTarget.atkDebuffTurns = skill.debuffTurns || 2; }
-          if (event.stat === 'bind') viewTarget.bound = true;
+          // loop18: 生成側は boundTurns を積むのに表示側は bound だけ立て、
+          // bindTurns:2(もちもちバインド等)でもバッジに残りターンが出なかった。
+          if (event.stat === 'bind') {
+            viewTarget.bound = true;
+            viewTarget.boundTurns = Math.max(viewTarget.boundTurns || 0, skill.bindTurns || 1);
+          }
           if (event.stat === 'confuse') viewTarget.confuseTurns = skill.confuseTurns || 2;
           if (event.stat === 'anger') viewTarget.angerTurns = skill.angerTurns || 2;
           if (event.stat === 'glare') viewTarget.glareTurns = skill.glareTurns || 1;
@@ -2086,7 +2091,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpActionStatus(text, 'result');
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
-        if (viewTarget && event.stat === 'bind') viewTarget.bound = false;
+        // loop18: 生成側は boundTurns を1減らして残れば足止め継続なのに、
+        // 表示側は無条件に消し、残りがある間もバッジが消えていた。
+        if (viewTarget && event.stat === 'bind') {
+          if ((viewTarget.boundTurns || 0) > 0) viewTarget.boundTurns = (viewTarget.boundTurns || 0) - 1;
+          viewTarget.bound = (viewTarget.boundTurns || 0) > 0;
+        }
         // 束縛・にらみでためが中断されたら、ため光と構えも消す
         if (viewTarget && viewTarget.chargingSkillId) {
           viewTarget.chargingSkillId = undefined;

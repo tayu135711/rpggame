@@ -4106,6 +4106,10 @@ type StanceGlowKind = 'cover' | 'counter';
 
 function stanceGlowDesiredKind(entity: any): StanceGlowKind | null {
   if (!entity) return null;
+  // loop20: 気絶中は構えの盾を出さない(頭上アイコン・ぼうぎょ盾は
+  // hp で消えるのに、かばう/反撃の盾だけ倒れた体に残っていた)。
+  // 構えの残りターン自体は消さないので、復活すれば盾も戻る。
+  if (typeof entity.hp === 'number' && entity.hp <= 0) return null;
   if ((entity.coverTurns || 0) > 0) return 'cover';
   if ((entity.counterStanceTurns || 0) > 0) return 'counter';
   return null;

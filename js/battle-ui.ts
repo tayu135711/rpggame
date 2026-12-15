@@ -163,6 +163,10 @@ function showBattleResultCentered(text: string, kind: BattleResultKind = 'damage
   if (!battleResultDisplayEl || !battleResultTextEl) return;
   battleResultTextEl.textContent = text;
   battleResultDisplayEl.dataset.kind = kind;
+  // loop30: 結果テキストだけ倍速に追随せず、次の行動へ残っていた
+  // (数字・バナー・カットインは追随済み)。bosslineは読む時間のため従来どおり。
+  const resultScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1;
+  battleResultDisplayEl.style.animationDuration = kind === 'bossline' ? '' : `${1.15 / resultScale}s`;
   battleResultDisplayEl.classList.remove('show');
   void battleResultDisplayEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   battleResultDisplayEl.classList.add('show');
@@ -1283,28 +1287,39 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;
-    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', description: isDown ? '行動する速さがダウン' : '行動する速さがアップ', turns: e.spdBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: isDown ? '💨' : '⚡' });
+    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', description: isDown ? '行動する速さがダウン' : '行動する速さがアップ', turns: e.spdBuffTurns > 90 ? null : e.spdBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: isDown ? '💨' : '⚡' });
   }
   if ((e.critBuffTurns || 0) > 0) {
-    badges.push({ label: '会心↑', description: '会心が出やすくなる', turns: e.critBuffTurns, kind: 'buff', dir: 'up', icon: '✨' });
+    badges.push({ label: '会心↑', description: '会心が出やすくなる', turns: e.critBuffTurns > 90 ? null : e.critBuffTurns, kind: 'buff', dir: 'up', icon: '✨' });
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
   if ((e.tauntTurns || 0) > 0) {
-    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns, kind: 'buff', icon: '😡' });
+    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns > 90 ? null : e.tauntTurns, kind: 'buff', icon: '😡' });
   }
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃のバッジ。
   if ((e.counterStanceTurns || 0) > 0) {
-    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, kind: 'buff', icon: '↩️' });
+    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns > 90 ? null : e.counterStanceTurns, kind: 'buff', icon: '↩️' });
   }
   // 2026/12/13 追加: ストーンゴーレム第2形態の反撃もバッジで知らせる
   if (e.type && e.type.name === 'ストーンゴーレム' && e.isPhase2 && (e.counterStanceTurns || 0) <= 0) {
     badges.push({ label: '反撃', description: 'こうげきを受けると 反撃する', turns: null, kind: 'buff', icon: '↩️' });
   }
   if ((e.coverTurns || 0) > 0) {
-    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける（全体こうげきも全部集まる）', turns: e.coverTurns, kind: 'buff', icon: '🛡️' });
+    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける（全体こうげきも全部集まる）', turns: e.coverTurns > 90 ? null : e.coverTurns, kind: 'buff', icon: '🛡️' });
   }
   if (e.chargingSkill) {
     badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, kind: 'buff', icon: '💥' });
+  }
+  // loop30: ボス必殺のため中・腐敗中・龍の覚醒は恒常/予告状態なのにバッジが無かった
+  // (味方の「ため中」だけ出ていた)。残りターンは持たないため丸数字なし。
+  if (e.ultimateCharged) {
+    badges.push({ label: '大技のため中', description: '次のターンに 大技を はなつ', turns: null, kind: 'debuff', icon: '⚠️' });
+  }
+  if (e.rotting) {
+    badges.push({ label: '腐敗中', description: '腐敗して うごけない', turns: null, kind: 'debuff', icon: '🍂' });
+  }
+  if (e.dragonAwakened) {
+    badges.push({ label: '逆鱗', description: 'こうげきりょくが 上がっている', turns: null, kind: 'buff', icon: '🐉' });
   }
   // 2026/12/03 追加(da): こんらん・おこり・にらみのバッジ。にらみは敵専用でターン数は持たない。
   if ((e.confuseTurns || 0) > 0) {
@@ -4456,7 +4471,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   } else {
     battleActionVariant = 'default';
   }
-  if (typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
+  // loop29: 回復・復活・バフでも赤い攻撃予兆リングが出ていた
+  if (arenaAttacking && typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
   await wait(240);
   if (!battleState) return;
 
@@ -4570,11 +4586,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     const healTargets = (skill.target === 'single')
       ? hurtAllies.slice(0, 1)
       : livingAllies.filter((en: BattleEnemy) => en.hp < en.maxHp);
+    let arenaHealEffectAny = false; // loop30: 何も起きていないのに回復音が鳴っていた
     for (const t of healTargets) {
       const hpBefore = t.hp;
       t.hp = Math.min(t.maxHp, t.hp + Math.max(1, Math.round(t.maxHp * (skill.healPct || 0.3))));
       const gained = t.hp - hpBefore;
       if (gained > 0) {
+        arenaHealEffectAny = true;
         const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
         if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(tMesh, { color: 0x5be0ff });
         if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'heal');
@@ -4610,7 +4628,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         if ((t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
         if ((t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
         t.confuseTurns = 0; t.angerTurns = 0; t.glareTurns = 0;
-        t.dotTurns = 0; t.dotPctPerTurn = 0; t.dotLabel = undefined;
+        t.dotTurns = 0; t.dotPctPerTurn = 0; t.dotLabel = undefined; t.dotColorVar = undefined; // loop30: 色だけ残っていた
         if (hadStatus) {
           arenaCleansedAny = true;
           const cMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
@@ -4619,9 +4637,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           if (cMesh && !healTargets.includes(t) && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(cMesh, 'buff');
         }
       });
+      if (arenaCleansedAny) arenaHealEffectAny = true;
       if (arenaCleansedAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
     }
     if (skill.mpRestore) {
+      let arenaMpRestoredAny = false; // loop29: 全員MP満タンでも「かいふくした」と出ていた
       supportTargets.forEach((t: BattleEnemy) => {
         // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
         const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
@@ -4629,14 +4649,18 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         (t as any).arenaMp = Math.min(arenaMpCap, arenaMpBefore + (skill.mpRestore || 0));
         // loop26: MP回復だけ頭上の数字が無かった(味方側mpRestore・協力・
         // 対戦のMP再生と同じく「MP +N」。満タンでは出さない)。
-        if ((t as any).arenaMp > arenaMpBefore && typeof window.showDamagePopup === 'function') {
+        if ((t as any).arenaMp > arenaMpBefore) arenaMpRestoredAny = true;
+        if ((t as any).arenaMp > arenaMpBefore) {
+          arenaHealEffectAny = true;
           const mpMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
-          window.showDamagePopup((t as any).arenaMp - arenaMpBefore, false, true, 'enemy', false, mpMesh, true, '', 'MP');
+          if (typeof window.showDamagePopup === 'function') window.showDamagePopup((t as any).arenaMp - arenaMpBefore, false, true, 'enemy', false, mpMesh, true, '', 'MP');
+          // loop30: MP回復だけ受け側反応が無かった(味方支援技・協力・対戦は反応あり)
+          if (mpMesh && mpMesh !== mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mpMesh, 'buff');
         }
       });
-      log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で MPが かいふくした！</span>`);
+      if (arenaMpRestoredAny) log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で MPが かいふくした！</span>`);
     }
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+    if (arenaHealEffectAny && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     updateHpBar();
     await wait(1120); // 支援モーションの余韻まで見せる
     return;
@@ -4733,13 +4757,15 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     const buffTurns = skill.buffTurns || 3;
     buffTargets.forEach((t: BattleEnemy) => {
+      // loop29: かばう/反撃/浄化だけのバフ技でも対象全員に輪・反応が出ていた
+      const arenaBuffApplied = !!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct);
       if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, buffTurns, 'higher') : { mult: skill.atkBuffMult, turns: buffTurns }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
       if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, buffTurns) : { mult: skill.defBuffMult, turns: buffTurns }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
       if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, buffTurns) : { mult: skill.spdBuffMult, turns: buffTurns }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
       if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, buffTurns, 'higher') : { mult: skill.critBuffPct, turns: buffTurns }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
-      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
-      if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
+      if (arenaBuffApplied && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
+      if (arenaBuffApplied && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
     });
     // 2026/12/14 修正(朝までのバグ見つけ): バフ+回復複合技(ほくほくガード等)は
     // buff 分岐で回復が落ちていた。バフ対象へ回復も付ける。
@@ -4752,6 +4778,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           logHeal(t.type.name, t.hp - hpBefore);
           const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
           if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(tMesh, { color: 0x5be0ff });
+          // loop30: 能力バフの無い回復複合技では回復の受け側反応が無かった
+          if (!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct)
+              && tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'heal');
           if (typeof window.showDamagePopup === 'function') window.showDamagePopup(t.hp - hpBefore, false, true, 'enemy', false, tMesh, buffTargets.length > 1, '', buffTargets.length > 1 ? t.type.name : '');
         }
       });
@@ -4788,7 +4817,20 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       }
       log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} は 反撃の構えを とった！</span>`);
     }
-    log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」！</span>`);
+    // loop30: 能力バフが付いても汎用文だけで何が上がったか分からず、
+    // かばう/反撃だけのときは具体ログと汎用文が重なっていた。
+    const arenaBuffStatAny = !!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct);
+    if (arenaBuffStatAny) {
+      const arenaBuffParts: string[] = [];
+      if (skill.atkBuffMult) arenaBuffParts.push('こうげきりょく');
+      if (skill.defBuffMult) arenaBuffParts.push('ぼうぎょりょく');
+      if (skill.spdBuffMult) arenaBuffParts.push('すばやさ');
+      if (skill.critBuffPct) arenaBuffParts.push('会心率');
+      log(`<span style="color:var(--blue);">てきの ${arenaBuffParts.join('と')}が 上がった！</span>`);
+    }
+    if (!arenaBuffStatAny && !skill.coverTurns && !skill.counterTurns && !skill.healPct) {
+      log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」！</span>`);
+    }
     updateHpBar();
     await wait(1120); // 支援モーションの余韻まで見せる
     return;
@@ -5089,6 +5131,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
         // loop27: かばう側だけ被弾反応・盾閃光・倒れる演出が無かった
         // (ブレスのかばう側・まね返しの本対象にはある)。
         if (cm && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(cm);
+        if (cm && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(cm, mSkill.effectElement || 'fire', { sourceMesh: mesh });
         if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
         if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, cm, true, '', ct.name, ct.hp <= 0);
         if (ct.hp <= 0) {
@@ -5100,6 +5143,8 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       }
       t.hp = Math.max(0, t.hp - dmg);
       const tm = findModelFor(t);
+      // loop30: まね返しだけ対象への属性エフェクトが無かった
+      if (tm && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tm, mSkill.effectElement || 'fire', { sourceMesh: mesh });
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, tm, true, '', t.name, t.hp <= 0);
       if (t.hp <= 0) {
@@ -5142,7 +5187,8 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       t.defBuffMult = merged.mult;
       t.defBuffTurns = merged.turns;
       const tm = findModelFor(t);
-      if (tm && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tm, 'fire', { skill: true, sourceMesh: mesh });
+      // loop30: 束縛咆哮はデバフ輪なのに防御ダウン咆哮だけ属性エフェクトで種類がずれていた
+      if (tm && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tm, 'fire', 'debuff');
       // loop26: デバフを受けた側の反応が無く、味方バッジも次の更新まで
       // 出なかった(アリーナ敵デバフ・対戦デバフ再生は反応とバッジが即出る)。
       if (tm && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tm, 'debuff');
@@ -5176,6 +5222,8 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       if (tm && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tm, 'fire', 'debuff');
       if (tm && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tm, 'debuff');
     });
+    // loop30: 全員束縛済みで対象が空でも咆哮だけで無言だった
+    if (victims.length === 0) log('みかたは もう うごけない！');
     updateHpBar();
     updateAllyHpList();
     await wait(500);
@@ -5227,6 +5275,8 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     if (breathCoverer && breathCoverExtra > 0 && breathCoverer.hp > 0) {
       breathCoverer.hp = Math.max(0, breathCoverer.hp - breathCoverExtra);
       const cm = findModelFor(breathCoverer);
+      // loop30: 集約かばう側だけ盾閃光が無かった(まね返し・ボス必殺は閃光あり)
+      if (cm && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(cm);
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(breathCoverExtra, true, false, 'ally', false, cm, true, '', breathCoverer.name, breathCoverer.hp <= 0);
       if (breathCoverer.hp <= 0) {
@@ -5489,10 +5539,6 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
   const targetModel = findModelFor(target);
-  // 2026/12/11 追加(新とくぎ3案): かばうの飛び出し(攻撃の予兆に重ねる)
-  if (coverApplied && coveredFrom && targetModel && typeof (window as any).playCoverStepMotion === 'function') {
-    (window as any).playCoverStepMotion(targetModel, findModelFor(coveredFrom));
-  }
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   // 2026/12/03 修正(cn): 技の抽選をカメラの決定より前に移した。
   // 従来はカメラを決めたあとに抽選していたため、通常攻撃かどうかが分からないまま
@@ -5519,7 +5565,22 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const useBodySlam = followUpMult === null && !isAngry && !isDragonBossEnemy(e) && e.type.bodySlam && Math.random() < 0.45;
   // 2026/12/08 追加(ボス複数回攻撃): 追撃の合図
   if (followUpMult !== null) log(`${e.type.name} の 追撃！`);
-  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  // loop29: 回復・防御バフ・復活の支援とくぎでも、抽選した味方が前に出て
+  // かばう飛び出しまで出て「狙われている」ように見えていた(アリーナ敵は
+  // loop25で攻撃だけに絞った横展開漏れ)。復活は対象がいなければ通常攻撃に
+  // なるため、対象がいる場合だけ支援として扱う。抽選の順序・確率は不変。
+  const enemyRevivePool: BattleEnemy[] = Array.isArray((battleState as any)?.faintedEnemies)
+    ? (battleState as any).faintedEnemies : [];
+  const enemySupportSkill = !!(skill && (skill.healPct || skill.defBuffMult
+    || (skill.revivePct && enemyRevivePool.some((en: BattleEnemy) => en.hp <= 0
+      && (typeof (window as any).isLightReviveEligible !== 'function' || (window as any).isLightReviveEligible(en))))));
+  if (!enemySupportSkill) {
+    // 2026/12/11 追加(新とくぎ3案): かばうの飛び出し(攻撃の予兆に重ねる)
+    if (coverApplied && coveredFrom && targetModel && typeof (window as any).playCoverStepMotion === 'function') {
+      (window as any).playCoverStepMotion(targetModel, findModelFor(coveredFrom));
+    }
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  }
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   // 2026/12/03 修正(cn): 敵の通常攻撃では skillFocus のクローズアップをしない。
@@ -5535,7 +5596,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   } else {
     battleActionVariant = 'default';
   }
-  if (typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
+  // loop29: 支援とくぎでは赤い攻撃予兆リングを出さない(アリーナ敵と同じ)
+  if (!enemySupportSkill && typeof (window as any).spawnEnemyWarningRingFX === 'function') (window as any).spawnEnemyWarningRingFX(mesh);
   // 2026/12/13 追加(ボスの技モーションの溜め): ボス級の攻撃とくぎ・のしかかりは、
   // 必殺技と同じ溜めの見せ方(光が集まる+大きくなる+震える+溜め音)を攻撃の前に
   // 入れる。従来は危険予兆240msだけで即攻撃に入っていた。回復・補助・復活の
@@ -5598,6 +5660,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     // 2026/12/03 修正(第1周QA): 回復ポップアップは、実際に増えた量だけ出す。
     // 前は満タンでも healAmt ぶんの「+回復」が出ていた。
     if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy', false, mesh);
+    // loop29: 敵の自己回復だけログが無く、満タンでは何が起きたか分からなかった
+    if (e.hp > hpBefore) logHeal(e.type.name, e.hp - hpBefore);
+    else log(`${escapeHtml(e.type.name)} の HPは まんたんだ！`);
     updateHpBar();
     await wait(1120); // 支援モーションの余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。

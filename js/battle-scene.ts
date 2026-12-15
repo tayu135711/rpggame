@@ -1481,6 +1481,12 @@ function getStatusOverheadEmoji(entity: any): string | null {
   if (entity.bound) return '💤';
   // 2026/12/04 修正(全面点検): 気絶も行動を封じる状態なので頭上に出す(バッジ側とあわせて追加)
   if ((entity.stunTurns || 0) > 0) return '💫';
+  // loop30: ボス大技のため・腐敗・龍の覚醒・味方のため中はバッジだけ/無表示で
+  // 頭上に出なかった(予告として一番見たい状態)。
+  if (entity.ultimateCharged) return '⚠️';
+  if (entity.rotting) return '🍂';
+  if (entity.dragonAwakened) return '🐉';
+  if (entity.chargingSkill) return '💥';
   // 2026/12/03 追加(da): こんらん・おこり・にらみの頭上アイコン(行動に直結するので優先的に出す)。
   if ((entity.confuseTurns || 0) > 0) return '🌀';
   if ((entity.glareTurns || 0) > 0) return '👁️';
@@ -3049,9 +3055,14 @@ function spawnVictoryParticles(): void {
     p.style.background = colors[Math.floor(Math.random() * colors.length)] ?? colors[0]!;
     p.style.left = (20 + Math.random() * 60) + '%';
     p.style.top  = (30 + Math.random() * 30) + '%';
-    p.style.animationDelay = (Math.random() * 0.4) + 's';
+    // loop30: 勝利粒子だけ倍速・縦持ちに追随せず、削除タイマーだけ先に消えていた
+    const particleScale = battleFxTimeScale();
+    p.style.animationDuration = `${0.9 / particleScale}s`;
+    p.style.animationDelay = (Math.random() * 0.4 / particleScale) + 's';
     container.appendChild(p);
-    setTimeout(() => p.remove(), 1400);
+    const particleHeld = (window as any).portraitHeldTimeout;
+    if (typeof particleHeld === 'function') particleHeld(() => p.remove(), 1400 / particleScale);
+    else setTimeout(() => p.remove(), 1400 / particleScale);
   }
 }
 
@@ -3249,6 +3260,7 @@ window.showSkillBanner = showSkillBanner;
    ふきだしは画面固定(モデルには追従しない)。
 --------------------------------------------------------- */
 let bossSpeechTimer: ReturnType<typeof setTimeout> | null = null;
+let bossSpeechSeq = 0; // loop30: 縦持ち保留タイマーは戦闘スコープ外のため世代で古い消去を弾く
 
 function pickBossSpeechLine(bossName: string, kind: 'attack' | 'skill' | 'ultimate'): string | null {
   const table = (typeof BOSS_SPEECH_LINES !== 'undefined') ? BOSS_SPEECH_LINES : null;
@@ -3260,6 +3272,7 @@ function pickBossSpeechLine(bossName: string, kind: 'attack' | 'skill' | 'ultima
 }
 
 function hideBossSpeech(): void {
+  bossSpeechSeq++;
   if (bossSpeechTimer) { clearTimeout(bossSpeechTimer); bossSpeechTimer = null; }
   document.getElementById('boss-speech')?.classList.remove('show');
 }
@@ -3296,7 +3309,15 @@ function showBossSpeech(e: BattleEnemy, kind: 'attack' | 'skill' | 'ultimate', c
   // 2026/11/26 修正: 戦闘スコープのタイマーにする。endBattle() の clearAllBattleTimeouts() と
   // hideBossSpeech() の両方で確実に止まり、次の戦闘へ「消える演出」が持ち越されない。
   const scopedTimeout = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
-  bossSpeechTimer = scopedTimeout(hideBossSpeech, holdMs) as unknown as ReturnType<typeof setTimeout>;
+  // loop30: 吹き出しだけ倍速・縦持ちに追随せず、次の行動へ残る/ゲート裏で消えていた
+  // (連携バナー loop28 と同じ考え方。1倍速では従来どおり)。
+  const speechScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1;
+  const speechHeld = (window as any).portraitHeldTimeout;
+  const speechSeq = ++bossSpeechSeq;
+  const hideIfCurrent = () => { if (speechSeq === bossSpeechSeq) hideBossSpeech(); };
+  bossSpeechTimer = (typeof speechHeld === 'function'
+    ? speechHeld(hideIfCurrent, holdMs / speechScale)
+    : scopedTimeout(hideIfCurrent, holdMs / speechScale)) as unknown as ReturnType<typeof setTimeout>;
 }
 window.showBossSpeech = showBossSpeech;
 window.hideBossSpeech = hideBossSpeech;

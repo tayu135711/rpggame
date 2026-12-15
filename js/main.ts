@@ -1679,12 +1679,37 @@ setupOrientationHint();
    メインアニメーションループ
 --------------------------------------------------------- */
 const clock = new THREE.Clock();
+let lastAnimateAtMs = 0; // 前フレームの実時刻(タブ非表示の空白検出用)
 
 function animate() {
   requestAnimationFrame(animate);
   // 2026/10/16 追加: 設定の「最大FPS」で飛ばすフレームかどうか、FPS表示の更新(graphics-settings.ts)
   if (typeof window.graphicsFrameGate === 'function' && window.graphicsFrameGate()) return;
   const dt = Math.min(clock.getDelta(), 0.05);
+  // 2026/12/16 修正(モーション点検ループ29): タブ非表示中は rAF が止まり、
+  // 復帰フレームの dt は上限0.05秒に切られるため、実時間期限(壁ミミックの
+  // 溜め・突進の保険・戦闘直後の猶予・航行の敵船等の期限・寄生虫登場)
+  // だけが非表示中に消費されていた(縦持ち・会話・メニュー分は繰り延べ済み
+  // だったが非表示分が抜けていた)。フレーム間隔が250msを超えたら、
+  // dt で進めた分を除く空白を同じ繰り延べへ積む(期限の長さは不変。
+  // タイトル・戦闘中はフィールド期限が無いので積まない)。
+  {
+    const nowAtMs = performance.now();
+    const gapMs = lastAnimateAtMs > 0 ? nowAtMs - lastAnimateAtMs : 0;
+    lastAnimateAtMs = nowAtMs;
+    if (gapMs > 250 && !titleScreenOpen && !battleState) {
+      const frozenMs = gapMs - Math.max(0, dt) * 1000;
+      if (frozenMs > 0) {
+        fieldUiBlockedMs += frozenMs;
+        if (typeof (window as any).sailNotePortraitFrozenMs === 'function') {
+          (window as any).sailNotePortraitFrozenMs(frozenMs);
+        }
+        if (typeof (window as any).parasiteNotePortraitFrozenMs === 'function') {
+          (window as any).parasiteNotePortraitFrozenMs(frozenMs);
+        }
+      }
+    }
+  }
   if (portraitOrientationBlocked) {
     // 縦持ち中はゲーム更新を止める。clock の差分はここで消費済みなので、
     // 横に戻した瞬間に大きな dt が入って場面が跳ぶことはない。

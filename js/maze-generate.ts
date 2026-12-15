@@ -2636,6 +2636,10 @@ function beginEnemySpawnRise(enemy: any): void {
       const ds0 = enemySpawnDustScale01(0);
       puff.scale.set(ds0, ds0 * 0.55, ds0);
       scene.add(puff);
+      // 2026/12/16 修正(モーション点検ループ30): 土煙はどこにも登録されて
+      // おらず、せり上がり途中(0.55秒)で場面が変わると次の場面に土煙だけ
+      // 残って破棄もされなかった。装飾リストへ登録し、通常終了時は外す。
+      if (typeof stageDecorations !== 'undefined') stageDecorations.push(puff);
       dust.push({ mesh: puff, baseX, baseZ, angle });
     }
   }
@@ -2671,6 +2675,10 @@ function updateEnemySpawnRise(enemy: any, dt: number): void {
     const scene = (typeof window !== 'undefined') ? window.scene : null;
     for (const d of rise.dust) {
       if (scene) scene.remove(d.mesh);
+      if (typeof stageDecorations !== 'undefined') {
+        const di = stageDecorations.indexOf(d.mesh);
+        if (di >= 0) stageDecorations.splice(di, 1);
+      }
       if (d.mesh.geometry) d.mesh.geometry.dispose();
       if (d.mesh.material) d.mesh.material.dispose();
     }
@@ -2680,11 +2688,13 @@ function updateEnemySpawnRise(enemy: any, dt: number): void {
 if (typeof window !== 'undefined') (window as any).updateEnemySpawnRise = updateEnemySpawnRise;
 
 /** 敵メッシュの消失フェード(あほなミミックの逃走など。二値消失の解消) */
-interface EnemyMeshFade { mesh: any; t: number; duration: number; baseY: number; mats: Array<{ mat: any; opacity: number; transparent: boolean }> }
+interface EnemyMeshFade { mesh: any; t: number; duration: number; baseY: number; mats: Array<{ mat: any; opacity: number; transparent: boolean }>; lights: Array<{ light: any; intensity: number }> }
 let enemyMeshFades: EnemyMeshFade[] = [];
 function beginEnemyMeshFadeOut(mesh: any): void {
   if (!mesh) return;
+  if (enemyMeshFades.some((f) => f.mesh === mesh)) return; // 二重開始で濃さを二重に薄めない
   const mats: EnemyMeshFade['mats'] = [];
+  const lights: EnemyMeshFade['lights'] = [];
   const seen = new Set<any>();
   if (typeof mesh.traverse === 'function') {
     mesh.traverse((obj: any) => {
@@ -2696,8 +2706,17 @@ function beginEnemyMeshFadeOut(mesh: any): void {
       }
     });
   }
+  // 2026/12/16 修正(モーション点検ループ30): 光を持つ物(隠しマーカー等)は
+  // 姿だけ薄れて光が最後に二値で消えていた。光量も同じ残り率で落とす。
+  if (typeof mesh.traverse === 'function') {
+    mesh.traverse((obj: any) => {
+      if (obj && obj.isLight && typeof obj.intensity === 'number') {
+        lights.push({ light: obj, intensity: obj.intensity });
+      }
+    });
+  }
   if (typeof stageDecorations !== 'undefined' && !stageDecorations.includes(mesh)) stageDecorations.push(mesh);
-  enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats });
+  enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats, lights });
 }
 /** 消失フェードの残り濃さ。線形だと出だしと消え際で速度が跳ぶため両端を滑らかにする */
 function enemyMeshFadeOpacity01(p: number): number {
@@ -2711,6 +2730,7 @@ function updateEnemyMeshFades(dt: number): void {
     const p = Math.min(1, f.t);
     const remain = enemyMeshFadeOpacity01(p);
     for (const s of f.mats) { s.mat.transparent = true; s.mat.opacity = s.opacity * remain; }
+    for (const l of f.lights) l.light.intensity = l.intensity * remain;
     f.mesh.position.y = f.baseY + fieldSmooth01(p) * 0.3;
     if (p < 1) return true;
     if (window.scene) window.scene.remove(f.mesh);
@@ -7008,7 +7028,16 @@ function attachChestShowcaseLabel(_icon: string, name: string): void {
   const sc = goldenChestShowcase;
   if (!sc || !name || typeof THREE === 'undefined') return;
   try {
-    if (sc.labelSprite && sc.labelSprite.parent) sc.labelSprite.parent.remove(sc.labelSprite);
+    if (sc.labelSprite) {
+      // 2026/12/16 修正(モーション点検ループ30): 差し替え前のラベルは
+      // 外すだけでテクスチャ・素材が破棄されずに残っていた。
+      if (sc.labelSprite.parent) sc.labelSprite.parent.remove(sc.labelSprite);
+      if (sc.labelSprite.material) {
+        if (sc.labelSprite.material.map) sc.labelSprite.material.map.dispose();
+        sc.labelSprite.material.dispose();
+      }
+      sc.labelSprite = null;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = 320; canvas.height = 88;
     const ctx = canvas.getContext('2d');
@@ -9655,7 +9684,16 @@ const NIGHTMARE_CHASE_TIME_LIMIT = 75;
 
 function nightmareChaseSetVignette(on: boolean): void {
   const el = document.getElementById('chase-vignette');
-  if (el) el.style.display = on ? 'block' : 'none';
+  if (!el) return;
+  // 2026/12/16 修正(モーション点検ループ30): 入りは包絡済み(ループ18)だが
+  // 終了時は赤い縁が二値で消えていた。脈動(opacity)と競合しない filter の
+  // 遷移で消し、再開時は filter を戻して滑らかに入れる。
+  if (on) {
+    el.style.display = 'block';
+    el.style.filter = '';
+  } else if (el.style.display !== 'none') {
+    el.style.filter = 'opacity(0)';
+  }
 }
 
 function startNightmareClownStaging(elder: any): void {
@@ -9752,6 +9790,9 @@ function spawnNightmareClownChaser(x: number, z: number): void {
     labelHeight,
   };
   enemies.push(nightmareChaseEnemy);
+  // 2026/12/16 修正(モーション点検ループ30): 会話明けに等倍で二値出現して
+  // いた(亡霊・ミミックはせり上がり済み)。追跡速度・判定は不変。
+  beginEnemySpawnRise(nightmareChaseEnemy);
   nightmareChaseActive = true;
   nightmareChaseElapsed = 0;
   nightmareChaseSetVignette(true);
@@ -9766,13 +9807,17 @@ function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void 
   if (nightmareChaseEnemy) {
     if (clearedBy !== 'defeat') {
       nightmareChaseEnemy.alive = false;
-      if (window.scene && nightmareChaseEnemy.mesh) window.scene.remove(nightmareChaseEnemy.mesh);
-      // 2026/12/16 修正(モーション点検ループ15): enemies から外すため
-      // clearStageObjects の一括破棄にも掛からず、逃走・時間切れのたびに
-      // モデルのジオメトリ・マテリアル・テクスチャがGPUに残っていた。
-      // defeat は従来どおり戦闘側・一括破棄に任せる。
-      if (nightmareChaseEnemy.mesh && typeof disposeStageGeometry === 'function') {
-        disposeStageGeometry(nightmareChaseEnemy.mesh);
+      // 2026/12/16 修正(モーション点検ループ30): 逃げ切り・時間切れで姿が
+      // 二値で消えていた(亡霊はフェード済み)。共通フェードで薄れて消し、
+      // 破棄はフェード側が行う。フェードが無い抽出環境では従来どおり
+      // 即時に外して破棄する(ループ15の破棄漏れ対策を維持)。
+      if (nightmareChaseEnemy.mesh && typeof beginEnemyMeshFadeOut === 'function') {
+        beginEnemyMeshFadeOut(nightmareChaseEnemy.mesh);
+      } else {
+        if (window.scene && nightmareChaseEnemy.mesh) window.scene.remove(nightmareChaseEnemy.mesh);
+        if (nightmareChaseEnemy.mesh && typeof disposeStageGeometry === 'function') {
+          disposeStageGeometry(nightmareChaseEnemy.mesh);
+        }
       }
       const idx = enemies.indexOf(nightmareChaseEnemy);
       if (idx >= 0) enemies.splice(idx, 1);
@@ -13077,8 +13122,11 @@ function revealStageSecret(secret: MazeStageSecret): void {
   secret.resolved = true;
   // 空っぽ宝箱は開いた宝箱の見た目を残すので、メッシュを取り除かない
   if (secret.mesh && secret.kind !== 'emptyChest') {
-    if (window.scene) window.scene.remove(secret.mesh);
-    stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
+    // 2026/12/16 修正(モーション点検ループ30): 隠しマーカーが二値で消え、
+    // 装飾リストからも外れるため破棄されずに残っていた(かけら・山は
+    // ループ21でフェード済み)。共通フェードで消し、破棄はフェード側。
+    // 中身の出現・報酬・判定は従来どおり即時。
+    beginEnemyMeshFadeOut(secret.mesh);
   }
   if (secret.kind === 'chest') {
     spawnChest(secret.x, secret.z, false, secret.id, false, true);

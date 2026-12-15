@@ -111,7 +111,7 @@ function continuous(fn, from, to, maxStep) {
       && continuous(op, 0, 1, 0.01);
   }
   check('4 消失フェードの残り濃さは連続(数値)', ok
-    && gen.includes('enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats });')
+    && gen.includes('enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats, lights });') // loop30: 光も同じ残り率で落とす
     && gen.includes('f.mesh.position.y = f.baseY + fieldSmooth01(p) * 0.3;')
     && gen.includes('(window as any).beginEnemyMeshFadeOut = beginEnemyMeshFadeOut;'));
 }

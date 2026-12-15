@@ -1937,7 +1937,13 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'heal') {
-      const amount = event.amount || 0;
+      // loop29: 表示側HPから実際に増える量でログ・数字・音を出す
+      // (旧イベントの名目量が満タン近くで実量を超えていた。協力loop28と同じ)
+      const viewHpBeforeHeal = pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.hp : undefined;
+      const viewMaxHpHeal = pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.maxHp : undefined;
+      const amount = (viewHpBeforeHeal !== undefined && viewMaxHpHeal !== undefined)
+        ? Math.max(0, Math.min(event.amount || 0, viewMaxHpHeal - viewHpBeforeHeal))
+        : (event.amount || 0);
       pvpAppendLog(amount > 0
         ? `${fighter.name} の HPが ${amount} かいふくした！`
         : `${fighter.name} の HPは まんたんだ！`);
@@ -2204,7 +2210,8 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         || pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
         || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName);
       const missRole = event.skillRole || skill?.role;
-      const text = missRole === 'heal'
+      // loop29: 浄化・MP回復の空振りは生成側の結果文をそのまま出す
+      const text = event.missText ? event.missText : missRole === 'heal'
         ? '回復できる みかたが いなかった。'
         : missRole === 'revive'
           ? 'たおれている みかたは いなかった。'

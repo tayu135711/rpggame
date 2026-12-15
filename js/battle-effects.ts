@@ -885,10 +885,19 @@ function showBattleResourceCallout(title: string, detail: string, theme: 'heal' 
   // 2026/11/26 修正: 生 setTimeout から setBattleTimeout に変更。
   // 戦闘終了時に clearAllBattleTimeouts() で確実に消えるようにする。
   // これにより、戦闘が素早く切り替わっても前の戦闘のポップアップが次の画面で消えることがなくなる。
-  const withTimer = showBattleResourceCallout as typeof showBattleResourceCallout & { timer?: ReturnType<typeof setTimeout> };
+  const withTimer = showBattleResourceCallout as typeof showBattleResourceCallout & { timer?: ReturnType<typeof setTimeout>; seq?: number };
   clearTimeout(withTimer.timer);
   const setBT = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
-  withTimer.timer = setBT(() => el?.classList.remove('show'), 1500) as ReturnType<typeof setTimeout>;
+  // loop30: 資源コールアウトだけ倍速・縦持ちに追随せず次の行動へ残っていた
+  const calloutScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1;
+  el.style.animationDuration = `${0.32 / calloutScale}s`;
+  const calloutHeld = (window as any).portraitHeldTimeout;
+  // 縦持ち保留タイマーは戦闘スコープ外のため、世代が古い消去で新しい表示を消さない
+  const calloutSeq = (withTimer.seq = (withTimer.seq || 0) + 1);
+  const hideCalloutIfCurrent = () => { if (withTimer.seq === calloutSeq) el?.classList.remove('show'); };
+  withTimer.timer = (typeof calloutHeld === 'function'
+    ? calloutHeld(hideCalloutIfCurrent, 1500 / calloutScale)
+    : setBT(hideCalloutIfCurrent, 1500 / calloutScale)) as ReturnType<typeof setTimeout>;
 }
 
 /**

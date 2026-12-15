@@ -904,6 +904,8 @@ textarea,
      二値出現していた。脈動(opacity)と競合しない filter で入りだけ寄せる */
   animation: chase-vignette-pulse 1.1s ease-in-out infinite,
     chase-vignette-in 0.45s ease-out;
+  /* ループ30: 終了時は filter の遷移で赤い縁を消す(脈動は opacity 側) */
+  transition: filter .35s ease;
 }
 @keyframes chase-vignette-in {
   from { filter: opacity(0); }
@@ -1658,6 +1660,9 @@ textarea,
 .stat-change-overlay, .battle-resource-callout { position: fixed; left: 50%; top: 18%; z-index: var(--z-toast); min-width: min(310px, 86vw); padding: 11px 14px; border: 2px solid var(--ink); border-radius: 12px; background: rgba(255,252,231,.97); box-shadow: 4px 4px 0 var(--ink), 0 0 24px rgba(255,214,72,.45); text-align: center; opacity: 0; pointer-events: none; transform: translate(-50%, -16px) scale(.9); transition: opacity .3s ease, transform .3s ease; }
 .stat-change-overlay.show, .battle-resource-callout.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); animation: stat-card-enter .32s cubic-bezier(.2,1.4,.4,1) forwards; cursor: pointer; }
 .stat-change-overlay.hide { opacity: 0; transform: translate(-50%, -8px) scale(.95); pointer-events: none; }
+/* 2026/12/16 修正(モーション点検ループ29): show の入場アニメ fill forwards が
+   hide の不透明度・変形を上書きし、消える側の遷移が効かず二値消失していた */
+.stat-change-overlay.show.hide { animation: none; }
 .stat-change-overlay.level { border-color: var(--red); background: linear-gradient(180deg,var(--c-amber-50b),var(--c-amber-100b)); }
 .stat-change-overlay.eat { border-color: var(--c-green-700); background: linear-gradient(180deg,var(--c-green-50),var(--c-green-50)); }
 .stat-change-title { font-size: 15px; font-weight: 900; color: var(--plum); margin-bottom: 7px; }
@@ -4665,7 +4670,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 
 #island-menu-dropdown-panel {
-  display: none;
+  /* 2026/12/16 修正(モーション点検ループ29): 入りはポップ済みだが閉じる側が
+     display 切替で二値消失していた。表示は保ち、不透明度・visibility・変形で消す */
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-7px) scale(.985);
+  transition: opacity .18s ease, visibility .18s ease, transform .18s ease;
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -4684,6 +4696,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 #island-menu-dropdown-panel.open {
   display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 #island-menu-dropdown-panel .btn {
@@ -5023,7 +5038,9 @@ body.dialogue-active #fishing-talk-hint,          /* 2026/11/09 追加: 釣り�
 body.dialogue-active #takeo-talk-hint,            /* 2026/11/09 追加: タケオヒントも同様 */
 body.dialogue-active #mukimuki-talk-hint,         /* 2026/12/03 追加: ムキムキマンのヒントも同様 */
 body.dialogue-active #island-discovery-hint,      /* 2026/11/09 追加: 発見ヒントも同様 */
-body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊ヒントも同様 */
+body.dialogue-active #corridor-talk-hint,        /* 2026/11/09 追加: 回廊ヒントも同様 */
+body.dialogue-active #decoration-talk-hint,      /* ループ30: 列挙漏れ。会話中も残っていた */
+body.dialogue-active #dexstand-talk-hint {       /* ループ30: 列挙漏れ。会話中も残っていた */
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.2s ease;
@@ -5381,7 +5398,7 @@ body.boss-dialogue-staging #stage-guide-hint {
 #cooking-pot-icon::after { position: absolute; left: 18px; top: 9px; width: 11px; height: 5px; border-radius: 50%; background: rgba(255,228,154,.75); content: ''; box-shadow: 9px -2px 0 -1px rgba(255,228,154,.68); }
 #cooking-pot::after { position: absolute; top: -10px; left: 0; width: 100%; color: var(--c-brown-700); content: attr(data-dish); font-size: var(--fs-xs); font-weight: 900; text-align: center; }
 .cooking-pot-glow { position: absolute; inset: 12px 3px 0; border-radius: 50%; background: var(--c-amber-200); filter: blur(12px); opacity: .35; z-index: -1; }
-#cooking-animation.mixing #cooking-pot { animation: cooking-pot-shake .32s ease-in-out infinite alternate; }
+#cooking-animation.mixing #cooking-pot { animation: cooking-pot-shake .64s ease-in-out infinite; }
 #cooking-animation.mixing .cooking-steam i { animation-play-state: running; }
 .cooking-steam { position: absolute; left: 50%; top: 82px; display: flex; gap: 5px; transform: translateX(-50%); pointer-events: none; }
 .cooking-steam i { display: block; width: 7px; height: 16px; border: 2px solid rgba(255,255,255,.82); border-top-color: transparent; border-bottom-color: transparent; border-radius: 50%; opacity: 0; animation: steam-rise 1.5s ease-out infinite paused; }
@@ -5397,7 +5414,10 @@ body.boss-dialogue-staging #stage-guide-hint {
 .cooking-recipe.has-dish-img { flex-direction: row; align-items: center; gap: 10px; }
 .cooking-bento.has-dish-img { display: flex; flex-direction: row; align-items: center; gap: 10px; }
 .cooking-recipe-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; text-align: left; }
-#cooking-result-img { position: relative; z-index: 3; width: 118px; height: 118px; margin: 8px auto 0; object-fit: cover; border: 3px solid var(--white); border-radius: 16px; box-shadow: 0 6px 16px rgba(90,50,20,.28); }
+/* ループ30: cooking-result-pop は to だけのキーフレームで、開始姿勢は
+   要素の素の姿勢になる。結果テキストと同じ開始姿勢を素に置かないと、
+   画像だけ不透明・等倍で二値出現していた(0.45秒・終端は不変) */
+#cooking-result-img { position: relative; z-index: 3; width: 118px; height: 118px; margin: 8px auto 0; object-fit: cover; border: 3px solid var(--white); border-radius: 16px; box-shadow: 0 6px 16px rgba(90,50,20,.28); opacity: 0; transform: translateY(7px) scale(.9); }
 #cooking-animation.complete #cooking-result-img { animation: cooking-result-pop .45s cubic-bezier(.2,.9,.3,1.3) both; }
 #cooking-burst { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%,-50%) scale(.1); opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c-amber-200b) 0deg 5deg, transparent 5deg 16deg); pointer-events: none; }
 #cooking-burst.show { animation: cooking-burst .55s ease-out forwards; }
@@ -5406,12 +5426,16 @@ body.boss-dialogue-staging #stage-guide-hint {
    .show は中央固定モードでのみ付くため、keyframes 側にも translate を含める。 */
 @keyframes cooking-scene-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes scene-box-reveal { from { opacity: .72; transform: translateY(18px) scale(.94); filter: blur(2px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
-@keyframes cooking-camera-orbit { from { transform: translate3d(-4px,2px,0) scale(1.015) rotateY(1.4deg); } to { transform: translate3d(5px,-3px,18px) scale(1.075) rotateY(-1.8deg); } }
-@keyframes cooking-camera-finish { 0% { transform: scale(1.08) translateY(-2px); } 65% { transform: scale(.97) translateY(2px); } 100% { transform: scale(1) translateY(0); } }
+/* 2026/12/16 修正(モーション点検ループ29): mixing 付与の瞬間にカメラ・材料・鍋が
+   非中立キーフレームへ二値で跳んでいた。周期・振幅の端は保ち、中立姿勢から始める */
+@keyframes cooking-camera-orbit { from { transform: translate3d(0,0,0) scale(1) rotateY(0deg); } to { transform: translate3d(5px,-3px,18px) scale(1.075) rotateY(-1.8deg); } }
+/* complete は mixing 開始650ms後(250→900ms)。orbit のその時点の姿勢から始め、
+   差し替えで跳ばせない(65%/100%・0.55秒は不変) */
+@keyframes cooking-camera-finish { 0% { transform: translate3d(3.06px,-1.83px,11px) scale(1.046) rotateY(-1.1deg); } 65% { transform: scale(.97) translateY(2px); } 100% { transform: scale(1) translateY(0); } }
 @keyframes transition-food-walk { 0%,100% { transform: translate(0,0) rotate(-3deg); } 50% { transform: translate(6px,-6px) rotate(3deg); } }
 @keyframes transition-sun-pulse { from { transform: scale(.92); opacity: .8; } to { transform: scale(1.08); opacity: 1; } }
-@keyframes cooking-ingredients-mix { 0%,100% { transform: translateX(-18px) rotate(-8deg); } 50% { transform: translateX(18px) rotate(8deg); } }
-@keyframes cooking-pot-shake { from { transform: rotate(-4deg) translateY(0); } to { transform: rotate(4deg) translateY(-3px); } }
+@keyframes cooking-ingredients-mix { 0%,100% { transform: translateX(0) rotate(0deg); } 25% { transform: translateX(-18px) rotate(-8deg); } 75% { transform: translateX(18px) rotate(8deg); } }
+@keyframes cooking-pot-shake { 0%,100% { transform: rotate(0deg) translateY(0); } 25% { transform: rotate(-4deg) translateY(0); } 75% { transform: rotate(4deg) translateY(-3px); } }
 @keyframes cooking-burst { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.1); } 35% { opacity: .9; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(1.8); } }
 @keyframes cooking-result-pop { to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes speech-pop { from { opacity: 0; transform: scale(.7) translateY(4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
@@ -5472,7 +5496,10 @@ body.boss-dialogue-staging #stage-guide-hint {
 #meal-eat-animation.show .meal-eat-stage-ring-back { animation: meal-stage-ring 3.2s .05s ease-out both; }
 #meal-eat-animation.show .meal-eat-stage-ring-front { animation: meal-stage-ring 3.2s .22s ease-out both; }
 #meal-eat-animation.hands-together #meal-eat-card { box-shadow: 0 5px 18px rgba(44,34,25,.28), 0 0 0 4px rgba(242,218,162,.22); }
-#meal-eat-animation.bite .meal-eat-stage-glow { animation: meal-stage-bite .55s ease-in-out infinite alternate; }
+/* 2026/12/16 修正(モーション点検ループ29): bite で光のアニメを差し替えると
+   付与時に不透明度・大きさが跳び、外すと光が最初から再生されていた。光自体は
+   そのままに、舞台全体の明るさを bite 区間(1000→1900ms)ちょうど1周期で swell させる */
+#meal-eat-animation.bite #meal-eat-stage { animation: meal-stage-bite .9s ease-in-out both; }
 /* 2026/12/05 修正(実機指摘): 以前は finish でカードだけが先にフェードして消え、
    暗い背景とリングだけが残る「残骸」のような表示になっていた。カードは表示中
    ずっと不透明に保ち、最後はオーバーレイ全体をまとめてフェードアウトする。 */
@@ -5481,7 +5508,7 @@ body.boss-dialogue-staging #stage-guide-hint {
 @keyframes meal-card-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes meal-stage-glow { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.68); } 30% { opacity: .9; } 100% { opacity: .48; transform: translate(-50%, -50%) scale(1); } }
 @keyframes meal-stage-ring { 0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.78) rotate(-12deg); } 24%, 72% { opacity: .85; } 52% { transform: translate(-50%, -50%) scale(1.05) rotate(7deg); } }
-@keyframes meal-stage-bite { from { opacity: .46; transform: translate(-50%, -50%) scale(.95); } to { opacity: .86; transform: translate(-50%, -50%) scale(1.04); } }
+@keyframes meal-stage-bite { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.22); } }
 @keyframes meal-nutrient-in { 0% { opacity: 0; transform: translateY(5px) scale(.8); } 55% { opacity: 1; transform: translateY(-2px) scale(1.08); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes meal-overlay-out { to { opacity: 0; } }
 @media (max-width: 520px) {
@@ -5492,8 +5519,8 @@ body.boss-dialogue-staging #stage-guide-hint {
 @media (prefers-reduced-motion: reduce) {
   #meal-eat-animation.show .meal-eat-stage-glow,
   #meal-eat-animation.show .meal-eat-stage-ring-back,
-  #meal-eat-animation.show .meal-eat-stage-ring-front,
-  #meal-eat-animation.bite .meal-eat-stage-glow { animation: none; opacity: .45; transform: translate(-50%, -50%); }
+  #meal-eat-animation.show .meal-eat-stage-ring-front { animation: none; opacity: .45; transform: translate(-50%, -50%); }
+  #meal-eat-animation.bite #meal-eat-stage { animation: none; }
 }
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid var(--c-blue-400); border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }
@@ -7716,6 +7743,11 @@ body.gold-chest-presenting #mobile-action {
 #fish-catch-modal.fish-catch-pop #fish-catch-box {
   animation: fish-catch-pop-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
 }
+/* 2026/12/16 修正(モーション点検ループ29): でんせつの竿の光(filter)は
+   ポップイン(transform/opacity)の animation 指定に上書きされ一度も動いていなかった */
+#fish-catch-modal.fish-catch-pop #fish-catch-box.fish-legendary-rod {
+  animation: fish-catch-pop-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) forwards, fish-legendary-glow 1.1s ease-in-out infinite alternate;
+}
 @keyframes fish-catch-pop-in {
   0%   { transform: scale(0.8); opacity: 0; }
   60%  { transform: scale(1.05); opacity: 1; }
@@ -7782,6 +7814,7 @@ body.gold-chest-presenting #mobile-action {
 }
 @media (prefers-reduced-motion: reduce) {
   #fish-catch-box.fish-legendary-rod { animation: none; }
+  #fish-catch-modal.fish-catch-pop #fish-catch-box.fish-legendary-rod { animation: fish-catch-pop-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
 }
 #fish-catch-name {
   font-size: 20px;
@@ -12835,6 +12868,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay, .modal-box { animation: none; }
+  /* ループ30: animation が !important の会話・確認・釣りリングは上の
+     .modal-box 指定(特異度でも重要度でも負ける)では止まらなかった */
+  #dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,
+  #generic-confirm-panel, #eat-confirm-panel, #diamond-confirm-panel,
+  #fishing-start-confirm-panel { animation: none !important; }
+  /* ループ30: 釣り成果のポップはID指定で .modal-box の停止に勝っていた。
+     素の姿勢が scale(.85)/opacity:0 のため、止めるだけでは見えなくなる */
+  #fish-catch-modal.fish-catch-pop #fish-catch-box {
+    animation: none; opacity: 1; transform: none;
+  }
+  /* ループ30: 料理の入り・材料落下・吹き出し・バースト・結果ポップも
+     reduced-motion で動いたままだった。終端の姿勢で静止させる */
+  #cooking-animation.show, #cooking-speech, #cooking-burst.show,
+  #cooking-animation.show #cooking-ingredient-a,
+  #cooking-animation.show #cooking-ingredient-b,
+  #cooking-animation.show #cooking-ingredient-c { animation: none; }
+  #cooking-animation.complete #cooking-result,
+  #cooking-animation.complete #cooking-result-img {
+    animation: none; opacity: 1; transform: none;
+  }
   #scene-transition-screen.is-active { animation: none; }
   .scene-walker, .scene-transition-sun { animation: none; }
   .scene-transition-bar { animation: none; }
@@ -14068,6 +14121,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 @media (prefers-reduced-motion: reduce) {
   #island-menu-dropdown-panel.open { animation: none; }
+  #island-menu-dropdown-panel { transition-duration: .01ms; }
   :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms; }
 }
 
@@ -14139,7 +14193,47 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked .decoration-guide,
   body.portrait-orientation-blocked .denpa-tab-party .denpa-detail-bar,
   body.portrait-orientation-blocked #denpa-status-modal,
-  body.portrait-orientation-blocked .denpa-levelup-headline {
+  body.portrait-orientation-blocked .denpa-levelup-headline,
+  /* 2026/12/16 追加(モーション点検ループ29): 村人ヒント(ループ27の列挙漏れ)と
+     汎用モーダルの入り(見た目選択・図鑑・パーティ・店クイズ・会話等)、
+     数値変化カードの入りも縦持ちゲート裏で終わっていた */
+  body.portrait-orientation-blocked #villager-talk-hint,
+  body.portrait-orientation-blocked .modal-overlay,
+  body.portrait-orientation-blocked .modal-box,
+  body.portrait-orientation-blocked .stat-change-overlay.show,
+  /* 会話・確認パネルは animation が !important のためID指定でないと paused が負ける */
+  body.portrait-orientation-blocked #dialogue-box,
+  body.portrait-orientation-blocked #generic-confirm-panel,
+  body.portrait-orientation-blocked #eat-confirm-panel,
+  body.portrait-orientation-blocked #diamond-confirm-panel,
+  body.portrait-orientation-blocked #fishing-start-confirm-panel,
+  /* 2026/12/16 追加(モーション点検ループ30): 釣りリングは animation が
+     !important のID指定で、.modal-box の paused(特異度負け)が効かず
+     ゲート裏でポップが終わっていた。ロード画面の中身の浮かび上がり
+     (0.5秒+遅延0.36秒)・タイトルの浮かび上がり・上陸/船体バッジの
+     入りも同じくゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #fishing-ring-box,
+  body.portrait-orientation-blocked #scene-transition-screen.is-active .scene-transition-content > *,
+  body.portrait-orientation-blocked #title-logo-wrap,
+  body.portrait-orientation-blocked #title-menu,
+  body.portrait-orientation-blocked #btn-sail-action,
+  body.portrait-orientation-blocked #sailing-hull-label,
+  /* 2026/12/16 追加(モーション点検ループ30): 戦闘の一回限りCSS演出
+     (技名バナー・カットイン・ダメージ数字・結果テキスト・勝利粒子・
+     資源コールアウト・トレーナー登場)も縦持ちゲート裏で終わっていた。
+     横復帰で続きから再生する(表示時間・見た目は不変) */
+  body.portrait-orientation-blocked #skill-banner,
+  body.portrait-orientation-blocked #skill-banner *,
+  body.portrait-orientation-blocked #skill-burst,
+  body.portrait-orientation-blocked #battle-shockwave,
+  body.portrait-orientation-blocked #skill-cutin,
+  body.portrait-orientation-blocked #skill-cutin *,
+  body.portrait-orientation-blocked .damage-popup,
+  body.portrait-orientation-blocked #battle-result-display,
+  body.portrait-orientation-blocked .battle-particle,
+  body.portrait-orientation-blocked .battle-resource-callout,
+  body.portrait-orientation-blocked #trainer-battle-intro,
+  body.portrait-orientation-blocked #trainer-battle-intro * {
     animation-play-state: paused !important;
   }
   #orientation-hint {
@@ -17656,8 +17750,7 @@ body.field-ui-blocked #hud {
   white-space: nowrap;
 }
 
-/* ==================================================
-   2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
+/* ===========================================   2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
    - 探索メニューの「島にもどる」は他のボタンと離す
    - 戦闘コマンドの「もどる」行は行動コマンドと離す(リタイアは同日にコマンド欄の外、
      下部バー左上へ移したため、この間隔指定の対象から外れた)
@@ -17667,8 +17760,7 @@ body.field-ui-blocked #hud {
 #battle-actions .btn.cmd.back-btn { margin-top: 8px; }
 .denpa-detail-actions .denpa-btn-act.eat { margin-left: 10px; }
 
-/* ==================================================
-   2026/12/10 協力16体の戦闘画面の崩れ修正
+/* ===========================================   2026/12/10 協力16体の戦闘画面の崩れ修正
    - 味方カードはプレイヤーごとに束ね、自分の4体を大きく・他は小さく
    - スタンプ欄は開閉式(リタイアボタンと重ならない)
    - 上部は「敵情報の行」と「メンバー要約の行」に分け、ボスゲージは常時表示
@@ -17935,8 +18027,7 @@ body .ally-card.compact {
   .enemy-target-chip.coop-enemy-chip { min-width: 100px; padding: 2px 6px; }
 }
 
-/* ==================================================
-   2026/12/12 協力ボス・みんなと対戦 デザイン格上げ
+/* ===========================================   2026/12/12 協力ボス・みんなと対戦 デザイン格上げ
    店・料理・図鑑など通常画面の水準にそろえる:
    - 見出し帯(題名+副題+副ボタン)・セクションカード・主/副ボタンを統一
    - 角丸は外側14px/内側10px、影は 3px 3px 0、色は既存トークンのみ
@@ -18284,8 +18375,7 @@ body .ally-card.compact {
   .arena-quick-find { width: 100%; min-width: 0; }
 }
 
-/* ==================================================
-   2026/12/12 協力ボス・みんなと対戦 作り直し(一画面一機能)
+/* ===========================================   2026/12/12 協力ボス・みんなと対戦 作り直し(一画面一機能)
    ユーザー指示: ボスが魅力的に見えない/一画面に機能が集結して困る。
    - 協力入口: ①ボス選択(大きな肖像カードだけ) ②遊び方 の画面遷移
    - 協力ロビー: ボス/メンバー/参加キャラ/ボット参戦 のタブ切り替え

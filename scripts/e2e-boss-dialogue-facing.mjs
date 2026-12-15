@@ -215,6 +215,13 @@ async function measure(page) {
       } : null,
       gate: (typeof bossGate !== 'undefined' && bossGate) ? { x: bossGate.x, z: bossGate.z, kind: bossGate.kind, screen: project(bossGate.mesh, 1.5) } : null,
       stagingActive: !!(staging && staging.active),
+      backdrop: staging && staging.backdrop ? {
+        children: staging.backdrop.children.length,
+        palette: staging.backdrop.userData.palette || null,
+        plan: staging.backdrop.userData.plan || null,
+        particles: staging.backdropParticles ? staging.backdropParticles.phases.length : 0,
+        vignette: (() => { const v = document.getElementById('boss-dialogue-vignette'); return v ? getComputedStyle(v).opacity : null; })(),
+      } : null,
     };
   });
 }
@@ -254,6 +261,12 @@ const cases = [
     setup: () => { delete storyFlags.seenBossIntro_stage11; setupStage11(); } },
   { id: 'stage9-guard-pc', viewport: { width: 1280, height: 720 }, speaker: 'カニ衛兵隊長・壱', guard: true,
     setup: () => { delete storyFlags['stage9-guard1-intro']; setupStage9Arena(1); } },
+  { id: 'stage11-onigiri-pc', viewport: { width: 1280, height: 720 }, speaker: 'おにぎりロード',
+    setup: () => { delete storyFlags.seenBossIntro_stage11; setupStage11(); } },
+  { id: 'stage2-yokan-phone', viewport: { width: 740, height: 360 }, speaker: '羊羹将軍',
+    setup: () => { delete storyFlags.seenBossIntro_stage2; storyFlags.defeatedStage2MochiGuard = true; setupStage2Floor2(); } },
+  { id: 'stage1-cakeking-phone', viewport: { width: 740, height: 360 }, speaker: 'バースデーケーキ王',
+    setup: () => { delete storyFlags.seenBossIntro_stage1; setupStage1Floor2(); } },
 ];
 
 // 起動は1回だけ(ケースごとに再起動すると撮影が何倍も遅くなる)。

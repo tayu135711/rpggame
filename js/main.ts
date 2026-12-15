@@ -3677,6 +3677,9 @@ function startNewGameConfirmed(): void {
   if (typeof storyFlags !== 'undefined') storyFlags = { bossBalance20261211: true };
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
   openAppearanceChooser(() => {
+    // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わったので保存の抑制を解く
+    // (選択中に閉じたらセーブ無しのまま。deleteSave が抑制を立てている)
+    (window as any).__kuutabiSuppressSaveUntilNewGameStarts = false;
     closeTitleScreen();
   // 2026/08/02 修正: 以前は島のフルUIが先に表示されてから会話が後からかぶる順序になっており、
   // 「なぜもう島にいるのか」の文脈がないまま拠点画面を見せてしまっていた。

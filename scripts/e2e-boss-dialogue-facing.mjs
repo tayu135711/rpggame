@@ -215,13 +215,11 @@ async function measure(page) {
       } : null,
       gate: (typeof bossGate !== 'undefined' && bossGate) ? { x: bossGate.x, z: bossGate.z, kind: bossGate.kind, screen: project(bossGate.mesh, 1.5) } : null,
       stagingActive: !!(staging && staging.active),
-      backdrop: staging && staging.backdrop ? {
-        children: staging.backdrop.children.length,
-        palette: staging.backdrop.userData.palette || null,
-        plan: staging.backdrop.userData.plan || null,
-        particles: staging.backdropParticles ? staging.backdropParticles.phases.length : 0,
-        vignette: (() => { const v = document.getElementById('boss-dialogue-vignette'); return v ? getComputedStyle(v).opacity : null; })(),
-      } : null,
+      backdrop: null, // 舞台セットは廃止(2026/12/15)。背景は既存の門・壁・地面そのもの
+      light: (typeof hemi !== 'undefined' && hemi && typeof sun !== 'undefined' && sun)
+        ? { hemi: hemi.intensity, sun: sun.intensity, saved: staging ? staging.lightSaved : null } : null,
+      fadedWalls: staging ? staging.fadedWalls.length : 0,
+      vignette: !!document.getElementById('boss-dialogue-vignette'),
     };
   });
 }

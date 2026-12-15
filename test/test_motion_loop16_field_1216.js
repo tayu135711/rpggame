@@ -120,7 +120,9 @@ check('4 サルベージの揺れはdt積算で、縦持ち中は長押しを解
   && sailing.includes('Math.sin(sailSalvageSwayMs / 520)')
   && !sailing.includes('Math.sin(now / 420)')
   && (sailing.match(/sailSalvageSwayMs = 0;/g) || []).length >= 2 // 開始・再挑戦
-  && sailing.includes("sailSalvageEls.hold.classList.remove('is-holding');\n    }\n    if (sailSalvageLastTs"));
+  // ループ24追随: 水しぶき期限の繰り延べが不要になり、縦持ち分岐の
+  // 次行が sailSalvageLastTs 代入へ変わった(長押し解除自体は不変)
+  && sailing.includes("sailSalvageEls.hold.classList.remove('is-holding');\n    }\n    sailSalvageLastTs = ts;"));
 
 // 5 捧げもの・流れ着いた樽の回収退場(報酬・判定は即時のまま)
 check('5 捧げものは炎を落として浮き上がって消える(時間回復は即時)',

@@ -2874,6 +2874,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-radius: 999px;
   padding: 3px 10px;
   white-space: nowrap;
+  /* 傷んだ瞬間の二値出現を入りだけ寄せる(ループ24。船体数値は不変) */
+  animation: field-badge-in .3s ease-out;
 }
 #btn-sail-return {
   position: absolute;
@@ -3111,7 +3113,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border: 1.5px solid var(--ink);
   border-radius: 20px;
   padding: 6px 18px;
-  animation: takeoHintBob 1.1s ease-in-out infinite;
+  /* 近づいた瞬間の二値出現を入りだけ寄せる(ループ24。判定・文言は不変) */
+  animation: takeoHintBob 1.1s ease-in-out infinite, field-badge-in .25s ease-out;
   z-index: 12;
   /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
      折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
@@ -3154,7 +3157,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border: 1.5px solid var(--ink);
   border-radius: 20px;
   padding: 6px 18px;
-  animation: takeoHintBob 1.1s ease-in-out infinite;
+  /* ループ24: ループ23の入り包絡は図鑑台ヒント側に入っており、守り警告
+     本体は二値出現・段階色の二値切替のままだった。入りと背景色だけ寄せる
+     (距離判定・文言は即時のまま) */
+  animation: takeoHintBob 1.1s ease-in-out infinite, field-badge-in .3s ease-out;
+  transition: background-color .3s ease;
   z-index: 12;
   width: max-content;
   max-width: 90vw;
@@ -5114,6 +5121,8 @@ body.boss-dialogue-staging #stage-guide-hint {
   font-weight: 800;
   white-space: nowrap;
   pointer-events: none;
+  /* 入場時の二値出現を入りだけ寄せる(ループ24。文言の差し替えでは再生しない) */
+  animation: field-badge-in .3s ease-out;
 }
 
 #battle-tutorial-hint {
@@ -5731,6 +5740,16 @@ body.boss-dialogue-staging #stage-guide-hint {
   color: var(--plum);
   font-size: var(--fs-xs);
   margin-bottom: 4px;
+}
+
+/* 図鑑ビューア「よろこぶ」の星 (2026/12/16 ループ24: transitionから移行。
+   軌跡・長さは従来同一で、縦持ちゲート中はpausedで続きから再生する) */
+.dex-viewer-heart {
+  animation: dex-viewer-heart-rise 0.8s ease-out forwards;
+}
+@keyframes dex-viewer-heart-rise {
+  from { opacity: 1; transform: translateY(0) scale(0.6); }
+  to   { opacity: 0; transform: translateY(-60px) scale(1.4); }
 }
 
 /* 3Dモデル鑑賞モード (Dex 3D Viewer) */
@@ -12480,6 +12499,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   pointer-events: none;
   z-index: var(--z-hud);
   display: none;
+  /* 祭壇入場・会話明けの二値出現を入りだけ寄せる(ループ24) */
+  animation: field-badge-in .3s ease-out;
 }
 #altar-info .altar-info-name { font-size: 18px; font-weight: 800; }
 #altar-info .altar-info-status { font-size: 13px; color: var(--c-brown-800); }
@@ -14030,7 +14051,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #fish-catch-modal *,
   body.portrait-orientation-blocked #ally-draw-reveal *,
   body.portrait-orientation-blocked #btn-open-ally-draw-hut.reveal,
-  body.portrait-orientation-blocked #stage-detail-scene-preview.has-image {
+  body.portrait-orientation-blocked #stage-detail-scene-preview.has-image,
+  /* 2026/12/16 追加(モーション点検ループ24): 図鑑新規登録のフェードイン(0.35秒)と
+     図鑑ビューアの星の上昇(0.8秒)もゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #dex-new-registration,
+  body.portrait-orientation-blocked #dex-viewer-effect-layer * {
     animation-play-state: paused !important;
   }
   #orientation-hint {
@@ -15338,6 +15363,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   white-space: nowrap;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
+/* 無限の島の入場時の二値出現を入りだけ寄せる(ループ24。階層表示は即時) */
+#infinite-island-indicator { animation: field-badge-in .3s ease-out; }
 @media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
   #boss-rush-indicator,
   #infinite-island-indicator {

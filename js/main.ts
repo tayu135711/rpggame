@@ -2959,6 +2959,17 @@ function updateEnemyHomeProgress(e: any, homeDistNow: number, dt: number): boole
 function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAbort?: () => void }) {
   if (encounterLocked) return;
   encounterLocked = true;
+  // 2026/12/16 修正(モーション点検ループ37): 演出の待ち(260/460/160ms)が
+  // 実時間だったため、接触直後に縦持ち・タブ非表示にすると「！」・暗転・
+  // 戦闘開始が全部ゲート裏で終わり、戻ったときには戦闘が始まっていた。
+  // 共通の保留タイマーで残り時間を保持する(待ち時間・順序は不変)。
+  // 抽出環境(vm)で保留タイマーが無い場合は従来の setTimeout に落ちる。
+  const scheduleEncounter = (fn: () => void, waitMs: number): void => {
+    const schedule = (window as any).scheduleHeldTimeout as
+      ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+    if (typeof schedule === 'function') schedule(fn, waitMs);
+    else setTimeout(fn, waitMs);
+  };
   const callHook = (fn?: () => void) => {
     if (!fn) return;
     try { fn(); } catch (err) { console.error('エンカウント演出フック失敗：', err); }
@@ -2994,7 +3005,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
   }
 
   // ② 少し間を置いてから、ゆっくり黒フェードアウト(「ジャジャーン」)
-  setTimeout(() => {
+  scheduleEncounter(() => {
     // 2026/12/04 追加(判断バッチ): 場面が切り替わっていたら演出ごと中止する
     if (encounterSceneChanged()) { encounterLocked = false; callHook(hooks?.onAbort); return; }
     if (encounterFlashEl) {
@@ -3003,7 +3014,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
     }
 
     // ③ 画面が黒い間にバトルへ切り替え
-    setTimeout(() => {
+    scheduleEncounter(() => {
       // 2026/12/04 追加(判断バッチ): 世代ガード。場面が変わっていたら戦闘を開始せず、
       // 黒フェードを戻してロックだけ解除する(ゲート確認等と戦闘開始が重なるのを防ぐ)。
       if (encounterSceneChanged()) {
@@ -3029,7 +3040,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
         callHook(hooks?.onAbort);
       } finally {
         // ④ 黒い状態を少し保ってから、バトル画面へフェードイン
-        setTimeout(() => {
+        scheduleEncounter(() => {
           if (encounterFlashEl) {
             encounterFlashEl.style.transition = 'opacity 0.5s ease-out';
             encounterFlashEl.style.opacity = '0';
@@ -3343,7 +3354,17 @@ function showGateConfirm() {
           hideStairsLoading();
         }
       };
-      setTimeout(() => {
+      // 2026/12/16 修正(モーション点検ループ37): ゲート遷移の待ち(300ms)が
+      // 実時間だったため、はいを押した直後に縦持ち・タブ非表示にすると
+      // ボスの間・2階への遷移がゲート裏で終わっていた。共通の保留
+      // タイマーで残り時間を保持する(待ち時間・遷移内容は不変)。
+      const scheduleGate = (fn: () => void, waitMs: number): void => {
+        const schedule = (window as any).scheduleHeldTimeout as
+          ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+        if (typeof schedule === 'function') schedule(fn, waitMs);
+        else setTimeout(fn, waitMs);
+      };
+      scheduleGate(() => {
         if (battleState) {
           // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
           gate.triggered = false;

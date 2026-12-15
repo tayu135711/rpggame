@@ -1168,6 +1168,13 @@ function buildDrawnAllyPuffyMesh(art: DrawnAllyArt): any {
   geo.setIndex(new THREE.BufferAttribute(pd.idx, 1));
   geo.computeVertexNormals();
   geo.computeBoundingBox();
+  // 2026/12/15 夜間点検: ステッカー余白まで寸法に入り、帽子・ブーツ・影・
+  // オーラが絵本体からずれていた。箱は絵本体の矩形(下端0)にする。
+  if (geo.boundingBox) {
+    geo.boundingBox.min.set(-art.w * sc / 2, 0, geo.boundingBox.min.z);
+    geo.boundingBox.max.set(art.w * sc / 2, art.h * sc, geo.boundingBox.max.z);
+  }
+  geo.computeBoundingSphere();
 
   const map = new THREE.CanvasTexture(art.tex);
   map.encoding = THREE.sRGBEncoding;  // 描いた色をそのまま出すため。指定しないと白っぽく(まぶしく)見える
@@ -1184,15 +1191,22 @@ function buildDrawnAllyPuffyMesh(art: DrawnAllyArt): any {
   mesh.name = 'drawn-ally-puffy';
 
   const q = new THREE.Quaternion(), pq = new THREE.Quaternion(), yawQ = new THREE.Quaternion();
+  const parentYawQ = new THREE.Quaternion(), worldQ = new THREE.Quaternion();
   const wp = new THREE.Vector3(), ws = new THREE.Vector3(), cp = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const fwd = new THREE.Vector3();
   mesh.onBeforeRender = (_renderer: any, _scene: any, camera: any) => {
     const parent = mesh.parent;
     if (!parent) return;
     parent.matrixWorld.decompose(wp, pq, ws);
     cp.setFromMatrixPosition(camera.matrixWorld);
     yawQ.setFromAxisAngle(up, Math.atan2(cp.x - wp.x, cp.z - wp.z));
-    // 親(モデル全体)の向きを打ち消して、世界座標でカメラの方を向くようにする
-    q.copy(pq).invert().multiply(yawQ);
+    // 2026/12/15 夜間点検: 親の回転を全部打ち消すと、歩行の傾き・被弾の
+    // のけぞり・支援の回転で絵だけ直立し、装備・手足と分離して見えた。
+    // 親の yaw だけをカメラ向きへ置換し、pitch/roll は残す。
+    fwd.set(0, 0, 1).applyQuaternion(pq);
+    parentYawQ.setFromAxisAngle(up, Math.atan2(fwd.x, fwd.z));
+    worldQ.copy(yawQ).multiply(parentYawQ.invert()).multiply(pq);
+    q.copy(pq).invert().multiply(worldQ);
     mesh.quaternion.copy(q);
     mesh.updateMatrix();
     mesh.matrixWorld.multiplyMatrices(parent.matrixWorld, mesh.matrix);
@@ -1240,17 +1254,31 @@ function disposeDrawnAllyObject(o: any): void {
  */
 function buildDrawnAllyModel(visual: DrawnAllyVisual): any {
   const g = new THREE.Group();
+  // 2026/12/15 夜間点検: 名前だけで手足・武器を後付けされ、戦闘・図鑑だけ
+  // 見た目が変わっていた。描いた味方は既存パーツだけ使う印を付ける。
+  g.userData.isDrawnAllyModel = true;
   const url = visual.imageDataUrl;
   if (!isSafeDrawnAllyDataUrl(url)) {
-    g.add(buildDrawnAllyBlobModel(visual));
+    const blob = buildDrawnAllyBlobModel(visual);
+    g.add(blob);
+    g.userData.armL = blob.userData.armL; g.userData.armR = blob.userData.armR;
+    g.userData.legL = blob.userData.legL; g.userData.legR = blob.userData.legR;
     return g;
   }
   const art = getDrawnAllyArt(url);
   if (art) { attachDrawnAllyArt(g, art); return g; }
   const fallback = buildDrawnAllyBlobModel(visual);
   g.add(fallback);
+  g.userData.armL = fallback.userData.armL; g.userData.armR = fallback.userData.armR;
+  g.userData.legL = fallback.userData.legL; g.userData.legR = fallback.userData.legR;
   requestDrawnAllyArt(url, (ready) => {
-    if (fallback.parent === g) { g.remove(fallback); disposeDrawnAllyObject(fallback); }
+    // 差し替え済み・破棄済みのGroupへ後から付けない(テクスチャ漏れ防止)
+    if (fallback.parent !== g || g.userData.drawnArtAttached) return;
+    g.remove(fallback); disposeDrawnAllyObject(fallback);
+    // ブロブ基準で付いた手足登録・顔パーツ参照は絵では使えないので外す
+    delete g.userData.armL; delete g.userData.armR;
+    delete g.userData.legL; delete g.userData.legR;
+    delete g.userData.faceParts; delete g.userData.motionParts;
     attachDrawnAllyArt(g, ready);
   });
   return g;
@@ -1356,16 +1384,25 @@ function buildDrawnAllyBlobModel(visual: DrawnAllyVisual): any {
 
   // 手足(小さな丸い突起。形は属性を問わず共通にして、シルエットの違いが体だけに出るようにしている)
   const limbMat = new THREE.MeshStandardMaterial({ color: visual.primaryColor, flatShading: true });
+  // 既存の手足球は肩・股のピボットに包んで登録する(歩行・待機で振れるように。
+  // 登録が無いと戦闘で別セットが後付けされ二重になっていた)
+  const limbPivots: any[] = [];
   [[-0.4, 0.16], [0.4, 0.16]].forEach(([x, y]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x! * aspect * sizeMult, (y! + 0.14) * sizeMult, 0);
     const arm = new THREE.Mesh(new THREE.SphereGeometry(0.14 * sizeMult, 8, 8), limbMat);
-    arm.position.set(x! * aspect * sizeMult, y! * sizeMult, 0);
-    g.add(arm);
+    arm.position.set(0, -0.14 * sizeMult, 0);
+    pivot.add(arm); g.add(pivot); limbPivots.push(pivot);
   });
   [[-0.2, 0.05], [0.2, 0.05]].forEach(([x, y]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x! * aspect * sizeMult, (y! + 0.15) * sizeMult, 0);
     const leg = new THREE.Mesh(new THREE.SphereGeometry(0.15 * sizeMult, 8, 8), limbMat);
-    leg.position.set(x! * aspect * sizeMult, y! * sizeMult, 0);
-    g.add(leg);
+    leg.position.set(0, -0.15 * sizeMult, 0);
+    pivot.add(leg); g.add(pivot); limbPivots.push(pivot);
   });
+  g.userData.armL = limbPivots[0]; g.userData.armR = limbPivots[1];
+  g.userData.legL = limbPivots[2]; g.userData.legR = limbPivots[3];
 
   // トゲ/突起(描いたストローク数に応じて0〜6個、アクセントカラー。均等配置で決定的)
   const spikeMat = new THREE.MeshStandardMaterial({ color: visual.secondaryColor, flatShading: true });

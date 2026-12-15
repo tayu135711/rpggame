@@ -420,6 +420,15 @@ interface CoopEvent {
   dot?: boolean;
   phase2?: boolean;
   weakness?: string; // 弱点が変わったときの新しい弱点属性
+  // 2026/12/16 追加(モーション点検loop19): 長期戦の荒ぶり開始(info)の目印。
+  // 再生側はログだけでなくボス位置に光を出す(phase2 と同じ扱い)。
+  // 任意項目で、無い旧ホストのイベントは「荒ぶっている」文言で拾う。
+  enrage?: boolean;
+  // 2026/12/16 追加(モーション点検loop19): 指名(focus)の対象が変わった
+  // ときの新しい対象番号。従来はイベントが無く、情報バーの「狙っている」
+  // チップがターン終了の同期で無言で切り替わっていた。任意項目で、
+  // 古いクライアントはログだけ出して従来どおり同期で切り替わる。
+  focusIdx?: number;
   // 2026/12/16 追加(モーション点検loop14): 記録技の役割。まねる使用者の
   // skillProfile.role(attack)で支援モーション判定していたため、まねた
   // 回復・バフ技が攻撃扱いになっていた。任意項目で旧ホスト互換。
@@ -772,8 +781,14 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         state.focusTurnsLeft = (state.focusTurnsLeft || 0) - 1;
         const cur = state.fighters[state.focusIdx];
         if (state.focusTurnsLeft <= 0 || !cur || !coopFighterActive(cur)) {
+          const prevFocusIdx = state.focusIdx;
           state.focusIdx = alive.reduce((min, c) => (c.f.hp < min.f.hp ? c : min), alive[0]!).i;
           state.focusTurnsLeft = 3;
+          // loop19: 指名先が変わったらイベントで知らせる(同じ人を狙い直した
+          // ときは表示が変わらないので出さない)。判定・数値は従来どおり。
+          if (state.focusIdx !== prevFocusIdx) {
+            events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', focusIdx: state.focusIdx, text: `${state.bossName} は ${state.fighters[state.focusIdx]!.name} を 狙っている！` });
+          }
         }
       }
     }
@@ -796,7 +811,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   // 荒ぶり開始ターン: 少人数ほど戦いが長引くため遅らせる(4体42・8体38・16体34)
   const enrageTurn = 34 + Math.max(0, 12 - state.fighters.length);
   if (state.turn === enrageTurn && state.bossHp > 0) {
-    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', text: `${state.bossName} が荒ぶっている！ こうげきりょくが上がり続ける！` });
+    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', enrage: true, element: def.element, text: `${state.bossName} が荒ぶっている！ こうげきりょくが上がり続ける！` });
   }
   if (state.turn >= enrageTurn && state.bossHp > 0) state.bossAtk = Math.round(state.bossAtk * 1.05);
   state.turn += 1;
@@ -4856,6 +4871,29 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   if (ev.weakness && s.displayState) {
     s.displayState.weakness = ev.weakness;
     s.displayState.weaknessTurnsLeft = 3;
+    // loop19: 弱点が変わっても情報バーのチップが無言で切り替わるだけ
+    // だった。新しい弱点属性の光をボス位置に出して変化に気づけるようにする
+    // (待ち・数値は従来どおり)。
+    const weaknessMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (weaknessMesh && typeof w.spawnSkillChargeEffect === 'function') {
+      w.spawnSkillChargeEffect(weaknessMesh, ev.weakness);
+    }
+  }
+  if (typeof ev.focusIdx === 'number' && s.displayState) {
+    // loop19: 指名先の切り替わりをその場で情報バーへ反映する
+    // (従来はターン終了の同期まで前の人を「狙っている」と出していた)。
+    s.displayState.focusIdx = ev.focusIdx;
+    s.displayState.focusTurnsLeft = 3;
+  }
+  if (ev.enrage || (typeof ev.text === 'string' && ev.text.includes('が荒ぶっている'))) {
+    // loop19: 荒ぶり開始はログだけで、phase2(怒り)と違いボス側に何も
+    // 起きていなかった。フラッシュと光で開始を見せる(待ち・数値は不変)。
+    // enrage が無い旧ホストのイベントは文言で拾う。
+    if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#e8541c', 0.4);
+    const enrageMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (enrageMesh && typeof w.spawnSkillChargeEffect === 'function') {
+      w.spawnSkillChargeEffect(enrageMesh, ev.element || coopBossDef((s.displayState || s.state)!.bossKey).element);
+    }
   }
   coopLog(ev.text);
   coopUpdateInfoBar();

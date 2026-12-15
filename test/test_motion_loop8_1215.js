@@ -34,9 +34,10 @@ check('見た目選択プレビューは停止後にDOMのcanvasを取り直す'
   && appearance.includes('new THREE.WebGLRenderer({ canvas: liveCanvas'));
 check('料理パネルの入場アニメーションは中央寄せtranslateを上書きしない',
   css.includes('@keyframes cooking-scene-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.96); }'));
+// ループ19追随: 7日目タイマーは保留タイマーのハンドル(cancel)になった
 check('ログインボーナス7日目タイマーは手動クローズで止まる',
   login.includes('let loginBonusFinaleTimer')
-  && login.includes('clearTimeout(loginBonusFinaleTimer)'));
+  && login.includes('loginBonusFinaleTimer.cancel()'));
 check('桜餅の出迎えはメニュー・ステージ選択中は待つ',
   stage.includes('isIslandMenuOpen()') && stage.includes('welcomed_stage'));
 check('出航パンは開始時の船Yを基準に揺れる',

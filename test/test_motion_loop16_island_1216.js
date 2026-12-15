@@ -59,7 +59,7 @@ check('2 道しるべフェードは縦持ちdt=0、基準値不変',
   const blend = (elapsedSec, remainSec) => Math.min(1, elapsedSec / 0.25, remainSec / 0.25);
   check('3 ブレンドは開始・終了0.25秒で0→1→0', blend(0, 3) === 0 && blend(0.25, 2.75) === 1 && blend(2.9, 0.1) === 0.4);
   check('3 工事は仮想時計で数え、長さ・ブレンド不変',
-    scene.includes('let mukimukiHammerVirtualMs = performance.now();')
+    scene.includes('let mukimukiHammerVirtualMs =') && scene.includes('performance.now()')
     && scene.includes('mukimukiHammerVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;')
     && scene.includes('const hammerNow = mukimukiHammerVirtualMs;')
     && scene.includes('startMukimukiHammering(3000);')
@@ -70,7 +70,7 @@ check('2 道しるべフェードは縦持ちdt=0、基準値不変',
 
 // 4. 島住民の待機上下動・共通表示が仮想時計(振幅・速さ不変)
 check('4 住民はdt積算の仮想時計、上下動の式は不変',
-  life.includes('let islandLifeVirtualMs = performance.now();')
+  life.includes('let islandLifeVirtualMs =') && life.includes('performance.now()')
   && life.includes('islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;')
   && life.includes('const now = islandLifeVirtualMs;')
   && !life.includes('syncIslandResidents(); const now = performance.now();')

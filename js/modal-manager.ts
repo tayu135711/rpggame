@@ -110,7 +110,7 @@ function transitionNowMs(): number {
 // は本ファイル後半の定義を使う(関数宣言のため巻き上げで参照できる)。
 function transitionHeldNow(): boolean {
   return (typeof isPortraitOrientationBlocked === 'function' && isPortraitOrientationBlocked())
-    || (typeof document !== 'undefined' && document.hidden);
+    || (typeof document !== 'undefined' && document.visibilityState === 'hidden');
 }
 function scheduleTransitionHeldTimeout(fn: () => void, waitMs: number): number | { cancel: () => void } {
   const schedule = (window as any).scheduleHeldTimeout;
@@ -517,16 +517,16 @@ function scheduleHeldTimeout(
   extraHold?: () => boolean,
 ): { cancel: () => void } {
   let remainingMs = Math.max(0, waitMs);
-  let lastAt = transitionNowMs();
+  let lastAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   let timer = 0;
   let cancelled = false;
   const held = (): boolean =>
     isPortraitOrientationBlocked() ||
-    (typeof document !== 'undefined' && document.hidden) ||
+    (typeof document !== 'undefined' && document.visibilityState === 'hidden') ||
     !!(extraHold && extraHold());
   const tick = () => {
     if (cancelled) return;
-    const nowAt = transitionNowMs();
+    const nowAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     if (!held()) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) { fn(); return; }

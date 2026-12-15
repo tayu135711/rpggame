@@ -1125,7 +1125,15 @@ function updateStage7Gimmicks(dt: number): void {
       const targetY = state === 'erupt' ? 0.95 + Math.sin(envMs * 0.02 + pillar.offset) * 0.07
         : state === 'warn' ? 0.3 + Math.sin(envMs * 0.03) * 0.06
         : 0.04;
-      if (flame) flame.scale.y += (targetY - flame.scale.y) * Math.min(1, dt * 10);
+      // 2026/12/16 修正(モーション点検ループ21): min(1, dt*10) は低FPSで
+      // 吸着し収束がフレームレート依存だった。60fps時の係数に一致する
+      // 指数係数(fieldFrameRateLerpK)へ。周期・目標高さ・押し出しは不変。
+      if (flame) {
+        const flameK = typeof (window as any).fieldFrameRateLerpK === 'function'
+          ? (window as any).fieldFrameRateLerpK(dt)
+          : 1 - Math.exp(-10.9396 * Math.max(0, dt || 0));
+        flame.scale.y += (targetY - flame.scale.y) * flameK;
+      }
       const dist = Math.hypot(player.position.x - pillar.x, player.position.z - pillar.z);
       if (!pillar.hintShown && dist < 5) {
         pillar.hintShown = true;

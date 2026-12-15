@@ -6419,11 +6419,16 @@ function registerShip101Interactables(): void {
       ship101Sfx('hitBig');
       if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(900);
       target.ref.alive = false;
-      if (window.scene && target.ref.mesh) {
-        window.scene.remove(target.ref.mesh);
-        // 2026/12/16 修正(モーション点検ループ13・横展開): 大砲で倒した
-        // フィールド敵モデルの形状・素材を破棄する。
-        if (typeof window.disposeModel === 'function') window.disposeModel(target.ref.mesh);
+      if (target.ref.mesh) {
+        // 2026/12/16 修正(モーション点検ループ21): 撃破判定・扉カウントは
+        // 従来どおり即時だが、姿だけ二値で消えていた。共通フェードで
+        // 消し、破棄はフェード側(場面切替時は片付け側)が行う。
+        if (typeof (window as any).beginEnemyMeshFadeOut === 'function') {
+          (window as any).beginEnemyMeshFadeOut(target.ref.mesh);
+        } else if (window.scene) {
+          window.scene.remove(target.ref.mesh);
+          if (typeof window.disposeModel === 'function') window.disposeModel(target.ref.mesh);
+        }
       }
       ship101Toast(`大砲が ${target.ref.type?.name || '海賊'} を 吹き飛ばした！`);
     },
@@ -7024,12 +7029,17 @@ function setupLateStageFloor1(no: number) {
             ],
             onReveal: (secret: any) => {
               secret.resolved = true;
-              if (secret.mesh && scene) {
-                scene.remove(secret.mesh);
-                // 2026/12/16 修正(モーション点検ループ13・横展開): 掘り出した
-                // 山の形状・素材を破棄する。
-                if (typeof disposeStageGeometry === 'function') disposeStageGeometry(secret.mesh);
-                stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
+              if (secret.mesh) {
+                // 2026/12/16 修正(モーション点検ループ21): 山が二値で消えて
+                // 宝箱へ切り替わっていた。掘り出す見た目として共通フェードで
+                // 消し、宝箱の出現・報酬は従来どおり即時。破棄はフェード側。
+                if (typeof (window as any).beginEnemyMeshFadeOut === 'function') {
+                  (window as any).beginEnemyMeshFadeOut(secret.mesh);
+                } else if (scene) {
+                  scene.remove(secret.mesh);
+                  if (typeof disposeStageGeometry === 'function') disposeStageGeometry(secret.mesh);
+                  stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
+                }
               }
               spawnChest(cx, cz, false, chestId);
               if (typeof window.showToast === 'function') window.showToast(t.secretMessage);

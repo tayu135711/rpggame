@@ -1813,8 +1813,15 @@ function stage6OpenBottle(): void {
   if (!stage6Bottle) return;
   const bottle = stage6Bottle;
   stage6Bottle = null;
-  if (window.scene) window.scene.remove(bottle.mesh);
-  stageDecorations = stageDecorations.filter(d => d !== bottle.mesh);
+  // 2026/12/16 修正(モーション点検ループ21): 瓶が二値で消え、形状・素材も
+  // 破棄されていなかった。報酬・会話は従来どおり即時で、姿だけ共通
+  // フェードで消し、破棄はフェード側(場面切替時は片付け側)が行う。
+  if (typeof (window as any).beginEnemyMeshFadeOut === 'function') {
+    (window as any).beginEnemyMeshFadeOut(bottle.mesh);
+  } else {
+    if (window.scene) window.scene.remove(bottle.mesh);
+    stageDecorations = stageDecorations.filter(d => d !== bottle.mesh);
+  }
   if (Math.random() < 0.5) {
     const coins = 90 + Math.floor(Math.random() * 61);
     if (typeof window.coins === 'number') window.coins += coins;

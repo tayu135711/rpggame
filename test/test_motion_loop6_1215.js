@@ -60,7 +60,7 @@ check('食事・料理中も背景の住民・NPCが止まらない',
   (stage.match(/window\.updateIslandLife\(dt\)/g) || []).length >= 3);
 check('回復で跳ねる住民は近い順で、対象外も呼吸が進む',
   stage.includes('回復で跳ねる住民は配列順ではなく主人公に近い順')
-  && stage.includes('回復対象外の住民も呼吸・まばたき・素材クリップだけ進める'));
+  && stage.includes('回復対象外の住民は') && stage.includes('window.updateIslandLife(dt, healTargets);'));
 
 // 天気・時間帯: 明るさが1時間ごとに跳ばない
 const getNightFactor = loadFn('js/weather-time.ts', 'getNightFactor');

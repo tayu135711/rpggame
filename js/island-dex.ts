@@ -664,6 +664,7 @@ interface BoxFridgeActor {
   phase: number;
   walkRadiusX: number;
   walkRadiusZ: number;
+  bounceAmp: number;
   selectedRing: any;
 }
 
@@ -840,11 +841,24 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(baseX, feetY + 0.03, baseZ);
       boxFridgeScene.add(ring);
+      // 移動半径と跳ね量は表示寸法に比例させる。横半径は、隣が最大幅
+      // (spacing*0.85)でも互いに寄ったときに重ならない上限も守る。
+      const displaySize = new THREE.Vector3();
+      scaledBounds.getSize(displaySize);
+      const halfW = Math.max(0.01, displaySize.x / 2);
+      // 両隣とも同じ上限式なら、互いに寄っても中心間隔 spacing を超えない
+      const noOverlapRadiusX = Math.max(0, spacing * 0.5 - halfW);
       boxFridgeActors.push({
         fighter, model, baseX, baseY, baseZ,
         phase: index * 1.47,
-        walkRadiusX: Math.min(0.24 + (index % 3) * 0.045, spacing * 0.12),
-        walkRadiusZ: 0.10 + (index % 2) * 0.035,
+        walkRadiusX: Math.min(
+          0.24 + (index % 3) * 0.045,
+          Math.max(0.02, displaySize.x * 0.35),
+          noOverlapRadiusX),
+        walkRadiusZ: Math.min(
+          0.10 + (index % 2) * 0.035,
+          Math.max(0.015, displaySize.z * 0.18)),
+        bounceAmp: Math.max(0.01, displaySize.y * 0.055),
         selectedRing: ring,
       });
     });
@@ -893,7 +907,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         const nextZ = actor.baseZ + Math.cos(walkPhase * 0.72) * actor.walkRadiusZ;
         actor.model.position.x = nextX;
         actor.model.position.z = nextZ;
-        actor.model.position.y = actor.baseY + Math.abs(Math.sin(walkPhase * 6.2)) * 0.075;
+        actor.model.position.y = actor.baseY + Math.abs(Math.sin(walkPhase * 6.2)) * actor.bounceAmp;
         // 2026/12/15 修正(モーション点検): 向きは1フレームの移動量から決めると
         // 楕円の端で震えるため、経路の速度ベクトルから決めてなめらかに寄せる。
         const velX = Math.cos(walkPhase) * actor.walkRadiusX * 0.82;
@@ -2814,6 +2828,7 @@ let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
 let _viewerActionStartTime = 0;
 let _viewerHeadBaseZ = 0;
 let _viewerBaseRadius = 3.0;
+let _viewerMaxDim = 1.4; // 攻撃・喜びの振幅を表示寸法に比例させる基準
 
 // 球座標 (カメラ制御)
 let _spherical = { radius: 3.0, theta: 0, phi: Math.PI * 0.44 };
@@ -3124,6 +3139,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   const size = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
   const maxDim = Math.max(size.x, size.y, size.z, 0.6);
+  _viewerMaxDim = Math.max(size.x, size.y, size.z, 0.3);
 
   // 接地補正: 最下部が y = 0 になるようオフセット
   _viewerModel.position.set(-center.x, -box.min.y, -center.z);
@@ -3207,7 +3223,8 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           const progress = elapsed / 0.6;
           const attackT = Math.sin(progress * Math.PI);
           // 書かない軸に前アクションの姿勢が残り、ブレンド差分と二重加算になるため全軸書く
-          _viewerModelWrapper.position.set(0, attackT * 0.2, attackT * 0.6); // モデル正面(+z)へ突進する
+          // 振幅は表示寸法比例(標準寸法1.4では従来の0.2/0.6とほぼ同じ)。突進方向は変えない
+          _viewerModelWrapper.position.set(0, attackT * _viewerMaxDim * 0.14, attackT * _viewerMaxDim * 0.43); // モデル正面(+z)へ突進する
           _viewerModelWrapper.rotation.set(0, attackT * 0.3, 0);
           _viewerModelWrapper.scale.set(1 + attackT * 0.1, 1 - attackT * 0.05, 1 + attackT * 0.1);
         } else {
@@ -3221,7 +3238,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         // 2回ぴょんぴょんジャンプ＆回転
         if (elapsed < 0.9) {
           const jumpT = Math.abs(Math.sin(elapsed * Math.PI * 2.2));
-          _viewerModelWrapper.position.set(0, jumpT * 0.45, 0);
+          _viewerModelWrapper.position.set(0, jumpT * _viewerMaxDim * 0.32, 0); // 表示寸法比例(標準1.4で従来の0.45)
           _viewerModelWrapper.rotation.set(0, (elapsed / 0.9) * Math.PI * 2, 0); // 終了時にちょうど1回転で向き跳ねをなくす
           _viewerModelWrapper.scale.set(1 - jumpT * 0.08, 1 + jumpT * 0.15, 1 - jumpT * 0.08);
           if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {

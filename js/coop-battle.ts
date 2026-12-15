@@ -4757,6 +4757,10 @@ async function coopPlaySummon(ev: CoopEvent): Promise<void> {
   if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#3a2848', 0.35);
   if (typeof w.SFX !== 'undefined' && typeof w.SFX.bossAppear === 'function') w.SFX.bossAppear();
   if (typeof w.placeBattleModels === 'function') w.placeBattleModels();
+  // 召喚されたしもべだけに入場姿勢(既存個体は再配置でも動かさない)
+  if (typeof w.triggerBattleEntranceForModels === 'function') {
+    w.triggerBattleEntranceForModels([(typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(minionEnemy) : null]);
+  }
   coopRefreshBattleHud();
   coopApplyDownVisuals();
   coopRefreshStanceGlows();

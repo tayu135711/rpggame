@@ -2215,7 +2215,7 @@ body #battle-actions {
 .hpbar-inner { height:100%; background:var(--c-green-400); transition:width 0.25s; }
 /* 2026/12/03 追加(cn): HP が少なくてもフィルが 1px に潰れないよう、味方カードの行だけ最小幅を付ける。
    HP 0 のときは JS 側でフィル要素自体を出さないので、0 のときだけ潰れる(下地だけ見える)。 */
-.hp-row .hpbar-inner { min-width:6px; }
+.hpbar-inner.alive { min-width:6px; }
 .hpbar-inner.low { background: var(--gold); }
 .hpbar-inner.critical { background: var(--red); }
 .ap-row { display:flex; gap:6px; align-items:center; }
@@ -2233,7 +2233,7 @@ body #battle-actions {
 .ap-inner { height:100%; background:var(--blue); transition:width 0.25s; }
 /* 2026/12/03 追加(cn): MP が少なくてもフィルが 1px に潰れないよう、味方カードの行だけ最小幅を付ける。
    MP 0 のときは JS 側でフィル要素自体を出さないので、0 のときだけ潰れる(下地だけ見える)。 */
-.ap-row .ap-inner { min-width:6px; }
+.ap-inner.alive { min-width:6px; }
 .ap-val { font-weight:900; font-size:12px; min-width:22px; text-align:right; }
 
 /* 2026/09/10 追加: 状態異常/バフの残りターン数バッジ(味方カード・敵HPバー・複数戦ターゲット行で共通利用) */

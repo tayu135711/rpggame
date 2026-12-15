@@ -77,7 +77,7 @@ check('キャスト時刻のセットが animateFishingCastArc の呼び出し�
     return setIdx !== -1 && arcIdx !== -1 && setIdx < arcIdx;
   })());
 check('updateMazeFishingGate の上下動(bob)がキャスト中は書かれない条件になっている',
-  /if \(mazeFishingGate\.marker && performance\.now\(\) >= mazeFishingCastUntil\) \{\s*\n\s*mazeFishingGate\.marker\.position\.y = 1\.4/.test(mazeSrc));
+  /if \(mazeFishingGate\.marker && performance\.now\(\) >= mazeFishingCastUntil\) \{[\s\S]{0,200}mazeFishingGate\.marker\.position\.y = 1\.4/.test(mazeSrc)); // ループ11: 上下動の位相が環境時計化し間に1行入った
 check('clearStageObjects で mazeFishingCastUntil が 0 に戻る',
   /mazeFishingState = 'idle';\s*\n\s*mazeFishingCastUntil = 0;/.test(mazeSrc));
 

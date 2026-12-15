@@ -31,7 +31,10 @@ function updateFusionMerchantIdle(dt: number) {
   const npc = fusionShopScene.children.find((child: any) => child.userData && child.userData.isFusionMerchant);
   if (!npc) return;
   // 踏み台の上に立つ基準の高さを足す(桜餅・イカ商人と同じ。足さないと下半身が沈む)
-  npc.position.y = SHOP_NPC_BASE_Y + Math.max(0, Math.sin(fusionMerchantIdleTime * 1.2)) * 0.06;
+  // 上下動は半周期接地して速度が跳ぶ形をやめ、滑らかな包絡にする
+  // (最大の高さ0.06と上下1往復の周期は従来の浮上区間と同じ)
+  npc.position.y = SHOP_NPC_BASE_Y
+    + (0.5 - 0.5 * Math.cos(fusionMerchantIdleTime * 2.4)) * 0.06;
   const lidBob = Math.sin(fusionMerchantIdleTime * 2.2) * 0.02;
   if (npc.userData.potLid) npc.userData.potLid.position.y = 1.28 + lidBob;
   if (Array.isArray(npc.userData.potPompoms)) npc.userData.potPompoms.forEach((pom: any) => { pom.position.y = 1.48 + lidBob; });

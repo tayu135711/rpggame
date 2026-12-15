@@ -1629,6 +1629,10 @@ function measureModelFrontRadius(model: any): number {
   if (icon) { try { model.add(icon); } catch (e) { /* noop */ } }
   return radius;
 }
+// 2026/12/16 モーション点検loop12: 構え盾・ため光の実寸計算(battle-effects)から使う
+(window as any).measureModelTopY = measureModelTopY;
+(window as any).measureModelFrontRadius = measureModelFrontRadius;
+
 
 /** 盾マークを作る。寸法はワールド単位で組み、呼び出し側でモデルのスケールに合わせて縮める */
 function createDefendFrontShield(): any {
@@ -1932,6 +1936,11 @@ function clearBattleModels(): void {
   (window as any).battleGiantBossHeight = 0;
   // 2026/12/14 夜間点検: 戦闘中の再生成(第2形態など)で旧モデルのため光・構え盾が
   // シーンに凍結して残っていた。モデルを消す前に重ね演出も消す。
+  // 2026/12/16 モーション点検loop12: 再配置で捨てる旧モデルの overlay rAF を
+  // 止める(支援・登場などが古いモデルを動かし続け、終了処理で姿勢を戻すため)。
+  if (typeof (window as any).cancelOverlayMotionsForModels === 'function') {
+    (window as any).cancelOverlayMotionsForModels([...allyModels, ...enemyBattleModels, ...defeatingModels]);
+  }
   [...allyModels, ...enemyBattleModels, ...defeatingModels].forEach(m => {
     if (!m || !m.userData) return;
     if (m.userData.chargeGlow && typeof window.setChargeGlow === 'function') window.setChargeGlow(m, false);
@@ -2878,12 +2887,24 @@ function showDamagePopup(
   el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '')
     + (crit ? ' crit' : '') + (areaTarget ? ' area-target' : '') + (extraClass ? ' ' + extraClass : '')
     + (killingBlow ? ' killing-blow' : '');
-  let x = side === 'enemy' ? 35 + Math.random() * 30 : 60 + Math.random() * 30;
-  let y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
+  // アンカーが無い場合もランダムに散らさず、陣営ごとの決まった位置に出す。
+  // (対象モデルがある経路は呼び出し側でアンカーを渡す)
+  let x = side === 'enemy' ? 50 : 75;
+  let y = side === 'enemy' ? 30 : 55;
   if (anchor && battleCanvas) {
     const worldPos = anchor.position.clone();
-    // 2026/12/13 変更(実機指摘): 数字がモデルの顔に重ならないよう、頭上からの距離を少し広げた
-    worldPos.y += side === 'ally' ? 1.35 : 1.55;
+    // 2026/12/16 モーション点検loop12: 頭上位置をモデル実寸から決める。
+    // 従来は味方1.35・敵1.55固定で、大きなボスでは数字が顔や体の中に
+    // 出て、小さなキャラでは頭から離れて浮いていた。固定値は頭頂からの
+    // 余白(0.38)だけにする。
+    const metrics = (typeof (window as any).battleModelWorldMetrics === 'function')
+      ? (window as any).battleModelWorldMetrics(anchor)
+      : null;
+    const headHeight = metrics && typeof metrics.height === 'number'
+      ? metrics.height
+      : Math.max(0.3, ((anchor.userData && typeof anchor.userData.modelTopY === 'number') ? anchor.userData.modelTopY : 1.2)
+        * ((anchor.userData && typeof anchor.userData.baseScale === 'number' && anchor.userData.baseScale > 0) ? anchor.userData.baseScale : 1));
+    worldPos.y += headHeight + 0.38;
     const projected = projectToCanvasPos(worldPos);
     const width = battleCanvas.clientWidth || battleCanvas.width || 1;
     const height = battleCanvas.clientHeight || battleCanvas.height || 1;

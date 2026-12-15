@@ -285,7 +285,88 @@ function armStage11Chase(): void {
   stage11ChaseEnemy = null;
   stage11ChaseElapsed = 0;
   stage11ChaseCaughtOnce = false;
+  // 前回のフェード残りは場面クリアで片付け済みのはずなので参照だけ捨てる
+  stage11GhostFadeIn = null;
+  stage11GhostFades = [];
   stage11ChaseSetVignette(false);
+}
+
+/**
+ * 亡霊の出現/消失フェード (2026/12/16 追加・モーション点検ループ12)。
+ * 二値で湧いて二値で消えていたのを、薄く現れて薄れて消える形にする。
+ * 速度・捕獲判定・報酬は不変。進行は updateStage11Chase のdt積算。
+ */
+interface Stage11GhostMatState { mat: any; opacity: number; transparent: boolean }
+interface Stage11GhostFade { mesh: any; t: number; duration: number; baseY: number; mats: Stage11GhostMatState[] }
+let stage11GhostFadeIn: Stage11GhostFade | null = null;
+let stage11GhostFades: Stage11GhostFade[] = [];
+
+function captureStage11GhostMats(mesh: any): Stage11GhostMatState[] {
+  const mats: Stage11GhostMatState[] = [];
+  const seen = new Set<any>();
+  if (mesh && typeof mesh.traverse === 'function') {
+    mesh.traverse((obj: any) => {
+      const list = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+      for (const mat of list) {
+        if (seen.has(mat)) continue;
+        seen.add(mat);
+        mats.push({ mat, opacity: typeof mat.opacity === 'number' ? mat.opacity : 1, transparent: !!mat.transparent });
+      }
+    });
+  }
+  return mats;
+}
+
+function applyStage11GhostFade(mats: Stage11GhostMatState[], k: number): void {
+  for (const s of mats) {
+    s.mat.transparent = true;
+    s.mat.opacity = s.opacity * k;
+  }
+}
+
+function restoreStage11GhostMats(mats: Stage11GhostMatState[]): void {
+  for (const s of mats) {
+    s.mat.opacity = s.opacity;
+    s.mat.transparent = s.transparent;
+  }
+}
+
+function beginStage11GhostFadeOut(mesh: any): void {
+  if (!mesh) return;
+  if (stage11GhostFadeIn && stage11GhostFadeIn.mesh === mesh) stage11GhostFadeIn = null;
+  const mats = captureStage11GhostMats(mesh);
+  // 場面が変わっても片付くよう装飾リストへ入れておく
+  if (typeof stageDecorations !== 'undefined' && !stageDecorations.includes(mesh)) stageDecorations.push(mesh);
+  stage11GhostFades.push({ mesh, t: 0, duration: 0.7, baseY: mesh.position.y, mats });
+}
+
+function updateStage11GhostFades(dt: number): void {
+  const step = Math.max(0, Math.min(dt || 0, 0.1));
+  if (stage11GhostFadeIn) {
+    const f = stage11GhostFadeIn;
+    f.t += step / f.duration;
+    if (f.t >= 1) {
+      restoreStage11GhostMats(f.mats);
+      stage11GhostFadeIn = null;
+    } else {
+      applyStage11GhostFade(f.mats, f.t);
+    }
+  }
+  if (!stage11GhostFades.length) return;
+  stage11GhostFades = stage11GhostFades.filter((f) => {
+    f.t += step / f.duration;
+    const p = Math.min(1, f.t);
+    applyStage11GhostFade(f.mats, 1 - p);
+    f.mesh.position.y = f.baseY + p * 0.35;
+    if (p < 1) return true;
+    if (window.scene) window.scene.remove(f.mesh);
+    if (typeof stageDecorations !== 'undefined') {
+      const di = stageDecorations.indexOf(f.mesh);
+      if (di >= 0) stageDecorations.splice(di, 1);
+    }
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(f.mesh);
+    return false;
+  });
 }
 
 function stage11ChaseSetVignette(on: boolean): void {
@@ -359,6 +440,11 @@ function spawnStage11Chaser(): void {
     labelHeight: chaseLabelHeight,
   };
   enemies.push(stage11ChaseEnemy);
+  // 薄く現れてせり上がる(二値出現の解消。追跡速度・捕獲判定は不変)
+  const ghostMats = captureStage11GhostMats(mesh);
+  applyStage11GhostFade(ghostMats, 0);
+  stage11GhostFadeIn = { mesh, t: 0, duration: 0.8, baseY: mesh.position.y, mats: ghostMats };
+  if (typeof (window as any).beginEnemySpawnRise === 'function') (window as any).beginEnemySpawnRise(stage11ChaseEnemy);
   stage11ChaseActive = true;
   stage11ChaseSetVignette(true);
   if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
@@ -372,7 +458,7 @@ function finishStage11Chase(): void {
   stage11ChaseSetVignette(false);
   if (stage11ChaseEnemy) {
     stage11ChaseEnemy.alive = false;
-    if (window.scene && stage11ChaseEnemy.mesh) window.scene.remove(stage11ChaseEnemy.mesh);
+    beginStage11GhostFadeOut(stage11ChaseEnemy.mesh);
     const idx = enemies.indexOf(stage11ChaseEnemy);
     if (idx >= 0) enemies.splice(idx, 1);
     stage11ChaseEnemy = null;
@@ -395,7 +481,7 @@ function finishStage11Chase(): void {
 function onStage11GhostCaught(): void {
   if (!stage11ChaseActive || !stage11ChaseEnemy) return;
   stage11ChaseEnemy.alive = false;
-  if (window.scene && stage11ChaseEnemy.mesh) window.scene.remove(stage11ChaseEnemy.mesh);
+  beginStage11GhostFadeOut(stage11ChaseEnemy.mesh);
   const idx = enemies.indexOf(stage11ChaseEnemy);
   if (idx >= 0) enemies.splice(idx, 1);
   stage11ChaseEnemy = null;
@@ -403,6 +489,8 @@ function onStage11GhostCaught(): void {
   stage11ChaseCaughtOnce = true;
   stage11ChaseElapsed = 0;
   stage11ChaseSetVignette(false);
+  // 振り出しへ跳ぶ瞬間を短い暗転でつなぐ(戻し先・条件は不変)
+  if (typeof (window as any).triggerSceneFadeReveal === 'function') (window as any).triggerSceneFadeReveal(420);
   player.position.set(stage11EntranceX, 0, stage11EntranceZ);
   player.rotation.y = 0;
   // 2026/12/14 修正(全ステージ点検): 入場時と同じく壁の内側に横並びで戻す
@@ -417,6 +505,7 @@ window.onStage11GhostCaught = onStage11GhostCaught;
 /** 追跡イベントの進行(毎フレーム)。出現条件とゴール到達を判定する(捕獲は main.ts のエンカウント判定から onStage11GhostCaught)。 */
 function updateStage11Chase(dt: number): void {
   if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
+  updateStage11GhostFades(dt);
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
   if (!stage11ChaseActive) {

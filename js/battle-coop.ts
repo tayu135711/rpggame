@@ -1130,7 +1130,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       target.hp -= plan.finisher;
       appliedFinisher = plan.finisher;
       if (target.hp <= 0) { coopKillingBlowDmg = plan.finisher; coopKillingBlowCrit = false; }
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false, null, false, '', '', target.hp <= 0);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false, tMesh, false, '', '', target.hp <= 0);
       updateHpBar();
     }
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: meshes[0] || null });
@@ -1185,7 +1185,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     }
     if (bonusDmg > 0) {
       if (target.hp <= 0) { coopKillingBlowDmg = bonusDmg; coopKillingBlowCrit = false; }
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(bonusDmg, true, false, 'enemy', false, null, false, '', '', target.hp <= 0);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(bonusDmg, true, false, 'enemy', false, tMesh, false, '', '', target.hp <= 0);
       updateHpBar();
     }
     // 弱点ヒットの瞬間に「弱点！」の演出表示を出す(ダメージ数字と同じ見せ方。文章は出さない)

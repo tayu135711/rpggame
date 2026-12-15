@@ -487,8 +487,10 @@ check('泉の回復は腕のある側で外向きを決める(固定符号が残
 --------------------------------------------------------- */
 console.log('\n[overlay motion] 待機との競合防止');
 check('支援技・受け側反応・アイテム使用が overlayMotionCount を数える',
-  (fxSrc.match(/beginOverlayMotion\(mesh\)/g) || []).length >= 3
-  && (fxSrc.match(/endOverlayMotion\(mesh\)/g) || []).length >= 3);
+  // loop12: 数える入口は startOverlayMotion に一元化(内部で begin/end を呼ぶ)
+  (fxSrc.match(/startOverlayMotion\(mesh/g) || []).length >= 3
+  && fxSrc.includes('beginOverlayMotion(mesh);')
+  && fxSrc.includes('endOverlayMotion(mesh);'));
 check('待機ループは overlay モーション中は上書きしない',
   /overlayMotionCount > 0[\s\S]{0,120}sakuramochiBuffMotionActive/.test(fxSrc));
 const commonSrc = read('js/models-common.ts');

@@ -1614,6 +1614,10 @@ function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: n
 
 let fishingIdleTime = 0;
 let fishingRodTheta = 1.0; // 状態遷移で竿角度が跳ばないよう目標へ寄せる
+let fishingLineSag = 0.14; // 糸のたるみも状態遷移で即時切替せず目標へ寄せる
+// アタリの揺れ位相は累積で持つ。performance.now() の絶対位相だと、
+// アタリが止まって再開した瞬間に竿・ウキの位相が跳んでいた。
+let fishingBitePhase = 0;
 // 2026/12/15 修正(モーション点検): さざ波の位相は累積で持つ。
 // now/period 方式だと周期が変わる瞬間(待機→アタリ等)に位相が跳んでいた。
 let fishingRipplePhase = 0;
@@ -1684,7 +1688,8 @@ function updateFishingIdle(dt: number) {
     const u = Math.min(1, (now - reel.start) / 700);
     theta = 1.0 + 0.6 * (1 - u); // ぐいっと竿を立てて、ゆっくり戻す
   } else if (bite) {
-    theta = 0.75 + Math.sin(now * 0.03) * 0.08;
+    fishingBitePhase += Math.max(0, dt) * 30; // 旧 sin(now*0.03) と同じ速さ
+    theta = 0.75 + Math.sin(fishingBitePhase) * 0.08;
   } else if (waiting) {
     theta = 0.9 + Math.sin(fishingIdleTime * 1.5) * 0.02;
   }
@@ -1720,8 +1725,8 @@ function updateFishingIdle(dt: number) {
   } else if (reel && reel.kind === 'success') {
     bobberShown = false; // 魚が主役になる
   } else if (bite) {
-    by = FISHING_BOBBER_REST_Y - (0.5 + 0.5 * Math.sin(now * 0.03)) * 0.07; // ちょんちょん沈む
-    bx += Math.sin(now * 0.05) * 0.02;
+    by = FISHING_BOBBER_REST_Y - (0.5 + 0.5 * Math.sin(fishingBitePhase)) * 0.07; // ちょんちょん沈む
+    bx += Math.sin(fishingBitePhase * (5 / 3)) * 0.02; // 旧 sin(now*0.05) と同じ速さ比
     sag = 0.02;
   } else {
     by = FISHING_BOBBER_REST_Y + Math.sin(fishingIdleTime * 2.0) * 0.012; // ぷかぷか
@@ -1796,13 +1801,15 @@ function updateFishingIdle(dt: number) {
   }
 
   // --- 糸: 竿先 → ウキ(または魚)。まん中をたるませる ---
+  // たるみ量は状態ごとの目標へ短時間で寄せる(遷移瞬間に糸の形が跳ばない)
+  fishingLineSag += (sag - fishingLineSag) * (1 - Math.exp(-12 * Math.max(0, dt)));
   fishingLine.visible = lineShown;
   if (lineShown) {
     const arr = fishingLineGeo.attributes.position.array as Float32Array;
     for (let i = 0; i <= FISHING_LINE_SEG; i++) {
       const k = i / FISHING_LINE_SEG;
       arr[i * 3]     = tx + (ex - tx) * k;
-      arr[i * 3 + 1] = ty + (ey - ty) * k - Math.sin(Math.PI * k) * sag;
+      arr[i * 3 + 1] = ty + (ey - ty) * k - Math.sin(Math.PI * k) * fishingLineSag;
       arr[i * 3 + 2] = tz + (ez - tz) * k;
     }
     fishingLineGeo.attributes.position.needsUpdate = true;

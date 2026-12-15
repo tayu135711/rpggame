@@ -2596,15 +2596,30 @@ async function executeConfusedAllyAttack(f: Fighter): Promise<void> {
   const model = findModelFor(f);
   const victimModel = findModelFor(victim);
   if (typeof window.showAllyModel === 'function') window.showAllyModel(f, true);
-  if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: f.element || null, targetMesh: victimModel });
-  await wait(280);
+  // 2026/12/16 モーション点検loop12: 従来は 'normal' 固定で280ms後に
+  // ダメージが入っていたため、着弾の山より前に数字・被弾が出ていた。
+  // 通常攻撃と同じ得意な動きを使い、その着弾時刻まで待つ。wait() は
+  // 行動の間として1.15倍に伸びるため、着弾時刻に合わせるには割って渡す
+  // (反撃数字の専用換算と同じ考え方。全体の待ち換算は変えない)。
+  const motionType = (typeof (window as any).resolveCharacterNormalMotion === 'function')
+    ? (window as any).resolveCharacterNormalMotion(f) : 'normal';
+  const motionTiming = getAllyAttackMotionTiming(motionType);
+  let dir = { x: 0, z: -1 };
+  if (model && victimModel && victimModel !== model) {
+    const vx = victimModel.position.x - model.position.x;
+    const vz = victimModel.position.z - model.position.z;
+    const len = Math.hypot(vx, vz);
+    if (len > 0.05) dir = { x: vx / len, z: vz / len };
+  }
+  if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, dir, motionType, { element: f.element || null, targetMesh: victimModel });
+  await wait(motionTiming.strikeDelayMs / 1.15);
   if (!battleState) return;
   victim.hp = Math.max(0, victim.hp - dmg);
   log(`${escapeHtml(f.name)} は こんらんして ${victim === f ? '自分' : escapeHtml(victim.name)} を こうげきした！ ${dmg} のダメージ！`);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(victimModel, { sourceMesh: model });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name, victim.hp <= 0);
   updateAllyHpList();
-  await wait(400);
+  await wait(Math.max(240, (motionTiming.durationMs - motionTiming.strikeDelayMs) / 1.15));
 }
 window.executeConfusedAllyAttack = executeConfusedAllyAttack;
 

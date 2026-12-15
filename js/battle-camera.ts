@@ -482,7 +482,10 @@ function resetAllAllyPoses(): void {
       m.rotation.y = baseRotationY;
       m.rotation.z = 0;
     }
-    m.visible = true;
+    m.visible = !(m.userData.fighter && m.userData.fighter.coopRetired);
+    if (m.userData.fainted && typeof (window as any).applyFaintFinalPose === 'function') {
+      (window as any).applyFaintFinalPose(m);
+    }
     m.userData.highlighted = false;
     m.userData.isCommandActive = false;
     m.userData.faceCameraYaw = undefined; // 行動が始まる/次の人の番になったら、敵の方向へ戻す

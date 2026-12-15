@@ -1056,6 +1056,7 @@ function createGolemFootBandMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string =
 function shouldHideEquipmentVisuals(model: any, fighter: Fighter) {
   if (model && model.userData && model.userData.equipmentVisualsDisabled) return true;
   if (!fighter) return false;
+  if (fighter.isDrawnAlly) return false; // 同名の描いた味方は装備が見える
   if (fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return true;
   const typeName = fighter.typeRef && fighter.typeRef.name;
   return fighter.name === 'タケオ' || fighter.name === '桜餅'
@@ -1719,7 +1720,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
   }
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
-  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0;
+  const busy = model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.counterAnim || model.userData.coverAnim || model.userData.settleAnim || model.userData.mimicAnim || model.userData.chargeStartAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0; // 2026/12/15 夜間点検: 反撃・かばう・着地・まねる・ための伸縮/傾きを共通表示が消していた
   // 2026/12/14 夜間点検: 戦闘でも接地影を地面に残す(跳ね・勝利・ひんしで影が浮いていた)
   if (model.userData.isSakuramochi && typeof model.userData.setGroundShadowLift === 'function'
     && model.userData.battleIdleLife) {

@@ -861,7 +861,9 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       const nextAspect = w / h;
       // 棚の段数が変わる、または縦横比が大きく変わったときは、並べ直すために作り直す
       if ((nextAspect >= 2.3 ? 1 : 2) !== shelfRows || Math.abs(nextAspect - aspect) / aspect > 0.25) {
+        const keepStartAt = boxFridgeStartAt; // 再構築で歩行位相が開始へ跳ばないよう経過を保つ
         initBoxFridgeScene(canvas);
+        if (keepStartAt) boxFridgeStartAt = keepStartAt;
         return;
       }
       boxFridgeRenderer.setSize(w, h, false);
@@ -3017,11 +3019,16 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
     else if (typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
     if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
   }
-  // 割り込み切替で突進位置・跳ね・回転・伸縮が残らないよう基準へ戻す
+  // 割り込み切替で突進位置・跳ね・回転・伸縮が残らないよう基準へ戻す。
+  // 即時リセットだと途中姿勢から跳ぶため、開始姿勢を控えて更新側で短時間ブレンドする
   if (_viewerModelWrapper) {
-    _viewerModelWrapper.position.set(0, 0, 0);
-    _viewerModelWrapper.rotation.set(0, 0, 0);
-    _viewerModelWrapper.scale.set(1, 1, 1);
+    (_viewerModelWrapper as any).userData = (_viewerModelWrapper as any).userData || {};
+    (_viewerModelWrapper as any).userData.viewerBlendFrom = {
+      px: _viewerModelWrapper.position.x, py: _viewerModelWrapper.position.y, pz: _viewerModelWrapper.position.z,
+      rx: _viewerModelWrapper.rotation.x, ry: _viewerModelWrapper.rotation.y, rz: _viewerModelWrapper.rotation.z,
+      sx: _viewerModelWrapper.scale.x, sy: _viewerModelWrapper.scale.y, sz: _viewerModelWrapper.scale.z,
+      at: performance.now(),
+    };
   }
   _viewerAction = action;
   _viewerActionStartTime = performance.now() * 0.001;
@@ -3238,6 +3245,25 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') _viewerModel.userData.setSakuramochiHeadTilt(0, 0);
           else if (_viewerModel.userData.headGroup) _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ;
           setViewerAction('idle');
+        }
+      }
+      // 割り込み切替の開始姿勢からのずれを0.18秒で吸収する(即時リセットの跳び防止)
+      const blendFrom = (_viewerModelWrapper as any).userData?.viewerBlendFrom;
+      if (blendFrom) {
+        const bp = Math.min(1, Math.max(0, (performance.now() - blendFrom.at) / 180));
+        const bk = 1 - bp * bp * (3 - 2 * bp);
+        if (bk > 0) {
+          _viewerModelWrapper.position.x += blendFrom.px * bk;
+          _viewerModelWrapper.position.y += blendFrom.py * bk;
+          _viewerModelWrapper.position.z += blendFrom.pz * bk;
+          _viewerModelWrapper.rotation.x += blendFrom.rx * bk;
+          _viewerModelWrapper.rotation.y += blendFrom.ry * bk;
+          _viewerModelWrapper.rotation.z += blendFrom.rz * bk;
+          _viewerModelWrapper.scale.x += (blendFrom.sx - 1) * bk;
+          _viewerModelWrapper.scale.y += (blendFrom.sy - 1) * bk;
+          _viewerModelWrapper.scale.z += (blendFrom.sz - 1) * bk;
+        } else {
+          delete (_viewerModelWrapper as any).userData.viewerBlendFrom;
         }
       }
     }

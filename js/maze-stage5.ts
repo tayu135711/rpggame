@@ -164,7 +164,11 @@ function applySpiritLightState(): void {
   for (const wall of spiritLightWalls) setSpiritLightWallSolid(wall, spiritLightCarried);
   if (spiritPedestal) {
     if (spiritPedestal.orb) spiritPedestal.orb.visible = !spiritLightCarried;
-    if (spiritPedestal.light) spiritPedestal.light.intensity = spiritLightCarried ? 0.15 : 1.1;
+    if (spiritPedestal.light) {
+      spiritPedestal.light.intensity = spiritLightCarried ? 0.15 : 1.1;
+      // 夜間ブーストの基準も状態へ合わせる(再適用で明るさが戻らない/消えない)
+      spiritPedestal.light.userData._weatherBaseIntensity = spiritPedestal.light.intensity;
+    }
   }
   if (spiritCarriedMesh) spiritCarriedMesh.visible = spiritLightCarried;
 }

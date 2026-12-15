@@ -708,10 +708,24 @@ function getIslandMovableDecorationTargets(): Array<{ id: string; label: string;
   ];
 }
 
-function moveIslandDecoration(id: string, x: number, z: number): boolean {
+function getIslandMovableDecorationMesh(id: string): any {
+  if (id === 'fountain') return islandFountain;
+  const propMatch = id.match(/^(lamp|bench|tree)-(\d+)$/);
+  if (propMatch) {
+    const props = propMatch[1] === 'lamp' ? islandLamps : propMatch[1] === 'bench' ? islandBenches : islandTrees;
+    return props[Number(propMatch[2])] || null;
+  }
+  const rockMatch = id.match(/^boundary-rock-(\d+)$/);
+  if (rockMatch) return islandBoundaryRocks[Number(rockMatch[1])] || null;
+  return null;
+}
+window.getIslandMovableDecorationMesh = getIslandMovableDecorationMesh;
+
+function moveIslandDecoration(id: string, x: number, z: number, rotationY?: number): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if (id === 'fountain') {
     islandFountain.position.set(x, 0, z);
+    if (typeof rotationY === 'number' && Number.isFinite(rotationY)) islandFountain.rotation.y = rotationY;
     if (typeof window.registerIslandDynamicObstacle === 'function') {
       window.registerIslandDynamicObstacle('island-fountain', x, z, 1.55);
     }
@@ -725,6 +739,7 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
     const prop = props[index];
     if (!prop) return false;
     prop.position.set(x, 0, z);
+    if (typeof rotationY === 'number' && Number.isFinite(rotationY)) prop.rotation.y = rotationY;
     const radius = type === 'lamp' ? 0.32 : type === 'bench' ? 0.60 : 0.52;
     if (typeof window.registerIslandDynamicObstacle === 'function') {
       window.registerIslandDynamicObstacle(`island-decoration:${id}`, x, z, radius);
@@ -741,7 +756,11 @@ function moveIslandDecoration(id: string, x: number, z: number): boolean {
   const radius = getCurrentIslandRadius() + 0.15;
   const radians = islandBoundaryRockAngles[index] * Math.PI / 180;
   rock.position.set(Math.sin(radians) * radius, 0, Math.cos(radians) * radius);
+<<<<<<< HEAD
+  if (typeof rotationY === 'number' && Number.isFinite(rotationY)) rock.rotation.y = rotationY;
+=======
   islandBoundaryRockRadius = getCurrentIslandRadius();
+>>>>>>> origin/main
   return true;
 }
 

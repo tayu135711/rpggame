@@ -251,6 +251,9 @@ console.log('\n[ラッシュの中断]');
 ev(`closeMarketStallModal();`);
 check('途中で閉じると中断になる(報酬なし)', ev(`market103Rush.state === 'idle'`),
 ev(`String(market103Rush.state)`));
+// 2026/12/16 追随(loop43): 屋台モーダルは0.18秒フェード後に畳むため、
+// display:noneの確認と再操作は畳み終わりを待ってから行う。
+await waitUntil('屋台モーダルが畳まれる', () => document.getElementById('market-stall-modal')?.style.display === 'none');
 check('モーダルが閉じて入力が戻る',
 document.getElementById('market-stall-modal')?.style.display === 'none' && ev(`window.dialogueOpen`) === false);
 check('中断しても大窯の扉は開かない', ev(`market103GateBlocked()`) === true);
@@ -268,6 +271,8 @@ ev(`window.__dialogues = [];`);
 ev(`market103Rush.timeLeft = 0.5; updateMarket103Rush(1.0);`);
 check('ラッシュが終わった', ev(`market103Rush.state === 'done'`), ev(`String(market103Rush.state)`));
 check('参加ボーナス300+ランクAボーナス150のコイン', ev(`coins`) === coins0 + 450, `${coins0} -> ${ev(`coins`)}`);
+// 2026/12/16 追随(loop43): 終了時も0.18秒フェード後に畳むため待って確認する。
+await waitUntil('屋台モーダルが畳まれる', () => document.getElementById('market-stall-modal')?.style.display === 'none');
 check('モーダルが閉じて入力が戻る',
 document.getElementById('market-stall-modal')?.style.display === 'none' && ev(`window.dialogueOpen`) === false);
 check('結果の会話にランクが出る', dialogueTexts().some(t => t.includes('ランク')),

@@ -364,6 +364,9 @@ console.log('\n[triggerSakuramochiBuffEffect] 巾着の甘い粒と持続表示'
     !!aura && aura.children.length === 3 && allyModel.children.includes(aura));
   fighter.sakuramochiBuffTurns = 0;
   effectApi.syncSakuramochiBuffAura(fighter);
+  // loop53: 終了は220ms薄れてから消える(二値消滅の包絡化)
+  now = 100000 + 220;
+  drainOne();
   check('桜餅バフ終了: 持続表示が消える',
     !allyModel.userData.sakuramochiBuffAura && !allyModel.children.includes(aura));
   frames.length = 0;

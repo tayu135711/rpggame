@@ -103,7 +103,8 @@ const toggleIdx = islandDexSrc.indexOf('window.togglePartyMembership = function'
 check('togglePartyMembership がある', toggleIdx !== -1);
 if (toggleIdx !== -1) {
   const toggleBody = islandDexSrc.slice(toggleIdx, toggleIdx + 2600);
-  check('入れ替えの後に一覧を描き直す', toggleBody.includes('renderDenpaRosterView()'));
+  // loop51島追随: 入れ替え直後のタグ入り演出のため対象を渡す形になった(描き直しは不変)
+  check('入れ替えの後に一覧を描き直す', toggleBody.includes('renderDenpaRosterView(f)'));
 }
 check('食べた後に一覧を描き直す(stomach.ts)',
   stomachSrc.includes('renderPartyRoster({ locked: explorationPartyLocked })')

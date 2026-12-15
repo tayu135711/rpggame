@@ -35,7 +35,7 @@ const reduced = reducedAt >= 0 ? cssSrc.slice(reducedAt) : '';
     reduced.includes('#coop-anime-fx *, #coop-anime-fx.balanced::after,')
     && reduced.includes('#coop-anime-fx.finisher::before,')
     && reduced.includes('#coop-anime-fx .coop-dark-void::before,')
-    && reduced.includes('#coop-anime-fx .coop-dark-void::after { animation: none; }'));
+    && reduced.includes('#coop-anime-fx .coop-dark-void::after { animation: none !important; }')); // loop52: 特異度負け解消で!important化
   check('回帰 loop36: 総攻撃疑似要素の縦持ちpausedが残っている',
     cssSrc.includes('body.portrait-orientation-blocked #coop-anime-fx.balanced::after,'));
   check('回帰 loop33/35: 対戦cleanseSelf空振り・対象無効の理由文が残っている',

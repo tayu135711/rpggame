@@ -3408,7 +3408,12 @@ function isStageCleared(stageNo: number): boolean {
 }
 (window as any).isStageCleared = isStageCleared;
 
-function renderStageSelectGrid() {
+function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/イベントタブ切替だけ印を付ける
+  if (justSwitched) {
+    stageSelectGridEl.classList.remove('just-switched');
+    void stageSelectGridEl.offsetWidth;
+    stageSelectGridEl.classList.add('just-switched');
+  }
   stageSelectGridEl.innerHTML = '';
   renderStageSelectObjective();
   if (stageSelectTab === 'event') {
@@ -4696,13 +4701,14 @@ const tabStageExEl   = document.getElementById('tab-stage-ex');
 const tabStageEventEl = document.getElementById('tab-stage-event');
 if (tabStageMainEl) {
   tabStageMainEl.addEventListener('click', () => {
+    const changed = stageSelectTab !== 'main'; // loop53島
     stageSelectTab = 'main';
     selectedEventStage = false;
     tabStageMainEl.classList.add('active');
     tabStageExEl?.classList.remove('active');
     tabStageEventEl?.classList.remove('active');
     document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
-    renderStageSelectGrid();
+    renderStageSelectGrid(changed);
     // 「船で出航する」の出航港表示をタブに合わせる (2026/12/10)
     if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   });
@@ -4725,6 +4731,7 @@ if (tabStageExEl) {
 if (tabStageEventEl) {
   tabStageEventEl.addEventListener('click', () => {
     if (!window.FEATURE_FLAGS?.eventStages) return; // 2026/11/19: イベントを隠している間は何もしない
+    const changed = stageSelectTab !== 'event'; // loop53島
     stageSelectTab = 'event';
     selectedStage = null;
     selectedEventStage = true;
@@ -4742,7 +4749,7 @@ if (tabStageEventEl) {
       if (typeof saveGame === 'function') saveGame(false);
     }
     refreshEventTabLoginBadge();
-    renderStageSelectGrid();
+    renderStageSelectGrid(changed);
     // 「船で出航する」の出航港表示をタブに合わせる (イベントタブは停泊港から。2026/12/10)
     if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   });

@@ -384,16 +384,31 @@ function onBossRushVictory(e: any): void {
       // 2026/12/11 追加(獲得台帳): 制覇時は20連戦中の獲得をステージクリアと同じ一覧で出す
       if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger === 'function' && typeof (window as any).showStageClearResultModal === 'function') {
         const loot = (window as any).finishStageRunLedger();
-        setTimeout(() => (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる'), 700);
+        // 2026/12/16 修正(モーション点検ループ37島): 700msの待ちが実時間で、
+        // 制覇直後に縦持ち・タブ非表示にすると獲得一覧がゲート裏で開いていた
+        // (無限の島の同型はループ26で保留化済みの横展開漏れ)。共通の保留
+        // タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
+        const showLoot = () => (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる');
+        const scheduleLoot = (window as any).scheduleHeldTimeout as
+          ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+        if (typeof scheduleLoot === 'function') scheduleLoot(showLoot, 700);
+        else setTimeout(showLoot, 700);
       }
       return;
     }
     // 次の戦いへ。少し間を置いてから出現させる(結果表示と重ならないように)
-    setTimeout(() => {
+    // 2026/12/16 修正(モーション点検ループ37島): この700msも実時間で、
+    // 縦持ち・タブ非表示の裏で次の戦いが始まり案内トーストが消費されて
+    // いた。共通の保留タイマーで待つ(待ち時間・出現内容は不変)。
+    const spawnNext = () => {
       if (!bossRushRun.active) return;
       if (typeof showToast === 'function') showToast(`⚔️ ${wins + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS}`);
       spawnBossRushFight(wins);
-    }, 700);
+    };
+    const scheduleNext = (window as any).scheduleHeldTimeout as
+      ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+    if (typeof scheduleNext === 'function') scheduleNext(spawnNext, 700);
+    else setTimeout(spawnNext, 700);
   });
 }
 

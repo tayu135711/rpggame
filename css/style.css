@@ -17449,6 +17449,28 @@ body.field-ui-blocked #hud {
     transition: none;
   }
 }
+/* loop37島: reduced-motionでアニメーションだけ止まって transition が
+   残っていた島系統の横展開。シーン切替の明転は .is-exiting 側の指定が
+   既存の #scene-transition-screen 停止に特異度で勝っていた。料理の
+   材料列・進化アイコン・ステージ場面プレビュー・航行の主人公セリフ・
+   島ガイド/発見ヒント・EX詳細バー・起動バーの伸び・引き上げの
+   水しぶき/宝箱・釣りリングの案内も即時反映にする。漂着・出航・航行の
+   暗転/明転(#opening-fade、CSS既定1.4秒)と漂着時の島UIの明転(1秒)は
+   JSがインラインで transition を書くため、重要度で止めないと効かない
+   (待ち時間・表示条件・演出長は不変。元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #scene-transition-screen.is-exiting, #cooking-ingredients,
+  #evolution-monster-icon, #stage-detail-scene-preview,
+  #sailing-hero-line, #island-guide-hint, #island-discovery-hint,
+  #ex-stage-detail-bar, #boot-loading-bar, .salvage-splash,
+  #sail-salvage-chest, #fishing-ring-action, .timing-ring-zone {
+    transition: none;
+  }
+  #opening-fade, #island-title, #island-hint, #island-currency,
+  #island-menu-buttons {
+    transition: none !important;
+  }
+}
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -1067,7 +1067,9 @@ function updateStage8GuardHint(): void {
   if (!inStage8Floor2) {
     if (stage8GuardHintTier !== 0 || hintEl.style.display !== 'none') {
       stage8GuardHintTier = 0;
-      hintEl.style.display = 'none';
+      // 消える側も二値にしない(ループ27。入り/段階色はループ24で包絡済み)
+      hintEl.style.opacity = '0';
+      hintEl.style.visibility = 'hidden';
     }
     return;
   }
@@ -1082,11 +1084,14 @@ function updateStage8GuardHint(): void {
   if (tier !== stage8GuardHintTier) {
     stage8GuardHintTier = tier;
     if (tier === 0) {
-      hintEl.style.display = 'none';
+      hintEl.style.opacity = '0';
+      hintEl.style.visibility = 'hidden';
     } else {
       hintEl.textContent = tier === 1 ? 'すぅ……すぅ……（そっと ちかづこう）' : 'いびきが 大きい……！ おきちゃうかも……';
       hintEl.style.background = tier === 1 ? 'rgba(150, 90, 20, 0.88)' : 'rgba(170, 40, 30, 0.9)';
       hintEl.style.display = 'block';
+      hintEl.style.opacity = '1';
+      hintEl.style.visibility = 'visible';
     }
   }
 }
@@ -1098,6 +1103,9 @@ function resetStage8GuardHint(): void {
   stage8GuardGateZ = null;
   stage8GuardHintTier = 0;
   const hintEl = document.getElementById('stage8-guard-hint');
-  if (hintEl) hintEl.style.display = 'none';
+  if (hintEl && hintEl.style.display !== 'none') {
+    hintEl.style.opacity = '0';
+    hintEl.style.visibility = 'hidden';
+  }
 }
 window.resetStage8GuardHint = resetStage8GuardHint;

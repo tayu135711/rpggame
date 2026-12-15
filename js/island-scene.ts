@@ -1120,7 +1120,11 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
     // 出現側も短い包絡を掛ける(最大0.55/0.9・1600ms・半径は不変)
     const growthFadeInRaw = Math.min(1, t / 0.15);
     const growthFadeIn = growthFadeInRaw * growthFadeInRaw * (3 - 2 * growthFadeInRaw);
-    ring.material.opacity = 0.55 * (1 - t) * growthFadeIn;
+    // 消える側も両端速度0の包絡(ループ27。線形だと消え切りで速度が跳んだ。
+    // 1600ms・最大0.55・中点0.275は不変)
+    const growthFadeOutRaw = Math.max(0, Math.min(1, 1 - t));
+    const growthFadeOut = growthFadeOutRaw * growthFadeOutRaw * (3 - 2 * growthFadeOutRaw);
+    ring.material.opacity = 0.55 * growthFadeOut * growthFadeIn;
     const r = oldRadius + (newRadius - oldRadius) * eased;
     // 2026/12/15 修正(モーション点検): 境界岩も輪に合わせて外へ移す。
     // 以前は同期の時点で岩だけ新半径へ跳び、輪が後から追いかけていた。
@@ -1149,7 +1153,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
       sp.position.x = Math.sin(sp.userData.rad) * r;
       sp.position.z = Math.cos(sp.userData.rad) * r;
       sp.position.y = 0.3 + Math.sin(t * Math.PI * 3 + sp.userData.rad) * 0.15;
-      sp.material.opacity = 0.9 * (1 - t) * growthFadeIn;
+      sp.material.opacity = 0.9 * growthFadeOut * growthFadeIn;
     });
     if (t >= 1) {
       islandGrowthEffectTargetRadius = null;
@@ -1792,6 +1796,26 @@ function updateTakeoIdle(dt: number) {
   }
 }
 
+/**
+ * 島の話しかけヒントの出し入れ(2026/12/16 追加・モーション点検ループ27)。
+ * 入りは field-badge-in で寄せ済みだったが、離れた瞬間は display 切替で
+ * 二値消失していた(村人ヒントのループ26と同じ系統)。display は残し、
+ * 不透明度と visibility の遷移(.18秒)で出し入れする(判定・文言は不変)。
+ * 初回表示だけ display 切替で入り包絡が再生され、以後は遷移が担う。
+ */
+function setIslandTalkHintVisible(el: HTMLElement | null, visible: boolean): void {
+  if (!el) return;
+  if (visible) {
+    el.style.display = 'block';
+    el.style.opacity = '1';
+    el.style.visibility = 'visible';
+  } else if (el.style.display !== 'none') {
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
+  }
+}
+(window as any).setIslandTalkHintVisible = setIslandTalkHintVisible;
+
 let takeoCooldownUntil = 0;
 let takeoInteractKeyWasDown = false;
 const takeoTalkHintEl = document.getElementById('takeo-talk-hint')!;
@@ -1808,7 +1832,7 @@ if (takeoTalkHintEl && typeof interactKeyLabel === 'function') takeoTalkHintEl.t
  */
 function updateTakeoProximity() {
   if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) {
-    if (takeoTalkHintEl) takeoTalkHintEl.style.display = 'none';
+    setIslandTalkHintVisible(takeoTalkHintEl, false);
     return; // 出かけていて島にいない
   }
   const dist = Math.hypot(
@@ -1825,12 +1849,12 @@ function updateTakeoProximity() {
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
-    if (takeoTalkHintEl) takeoTalkHintEl.style.display = 'none';
+    setIslandTalkHintVisible(takeoTalkHintEl, false);
     takeoInteractKeyWasDown = keyDown; // 会話中の入力は「押しっぱなし」として無視する
     return;
   }
 
-  if (takeoTalkHintEl) takeoTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
+  setIslandTalkHintVisible(takeoTalkHintEl, near && !shouldHideIslandTalkHints());
 
   const justPressed = keyDown && !takeoInteractKeyWasDown;
   takeoInteractKeyWasDown = keyDown;
@@ -2027,12 +2051,12 @@ function updateMukimukiProximity() {
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
 
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
-    if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = 'none';
+    setIslandTalkHintVisible(mukimukiTalkHintEl, false);
     mukimukiInteractKeyWasDown = keyDown;
     return;
   }
 
-  if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
+  setIslandTalkHintVisible(mukimukiTalkHintEl, near && !shouldHideIslandTalkHints());
 
   const justPressed = keyDown && !mukimukiInteractKeyWasDown;
   mukimukiInteractKeyWasDown = keyDown;

@@ -400,6 +400,10 @@ interface CoopEvent {
   // ゲージが0のまま残り、ターン終了の同期で跳ねていた)。任意項目で、
   // 無い旧ホストのイベントは「再生した」文言で拾う。
   shieldRegen?: boolean;
+  // loop27: 浄化(buff kindで送る)の目印。再生側はバフの金輪ではなく
+  // 通常戦闘・対戦と同じ緑の光にする。任意項目で、無い旧ホストの
+  // イベントは文言で拾う。
+  cleanse?: boolean;
   targetDown?: boolean; // この一撃で対象(しもべ)が倒れた
   motion?: string;
   explosion?: boolean; // 2026/12/11 追加: 爆発系の技の再生用
@@ -1141,7 +1145,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
           // 2026/12/16 修正(loop15): 単体クリーンは対象1人だけに演出を出す
           const cleanseIndices = cts.map((t) => state.fighters.indexOf(t));
           const cleanseSingle = cleanseIndices.length === 1 ? cleanseIndices[0] : undefined;
-          events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: cleanseSingle, targetRef: cleanseSingle !== undefined ? `ally${cleanseSingle}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices), text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
+          events.push({ kind: 'buff', cleanse: true, actor: f.name, ...actorBase, targetIndex: cleanseSingle, targetRef: cleanseSingle !== undefined ? `ally${cleanseSingle}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices), text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
         }
       }
       if (skill.mpRestore) {
@@ -1241,7 +1245,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         if (coopCleansedAny2) {
           const cleanseIndices2 = cts.map((t) => state.fighters.indexOf(t));
           const cleanseSingle2 = cleanseIndices2.length === 1 ? cleanseIndices2[0] : undefined;
-          events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: cleanseSingle2, targetRef: cleanseSingle2 !== undefined ? `ally${cleanseSingle2}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices2), text: 'からだの へんかが もとにもどった！' });
+          events.push({ kind: 'buff', cleanse: true, actor: f.name, ...actorBase, targetIndex: cleanseSingle2, targetRef: cleanseSingle2 !== undefined ? `ally${cleanseSingle2}` : undefined, buffStates: coopBuffStatesSnapshot(state, cleanseIndices2), text: 'からだの へんかが もとにもどった！' });
         }
       }
       if (skill.mpRestore) {
@@ -4682,10 +4686,14 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const targets = (ev.targetIndex !== undefined)
       ? [coopFighterAt(ev.targetIndex)].filter(Boolean)
       : (s.battleFighters || []).filter((f) => f.hp > 0);
+    // loop27: 浄化はバフの金輪ではなく緑の光(通常戦闘・対戦再生と同じ)。
+    // cleanse が無い旧ホストのイベントは文言で拾う。
+    const coopIsCleanse = !!(ev.cleanse || (typeof ev.text === 'string' && ev.text.includes('からだの へんかが もとにもどった')));
     for (const t of targets) {
       const model = (typeof w.findModelFor === 'function') ? w.findModelFor(t) : null;
       // モデルが無くてもバッジ・MPの表示状態は反映する(loop15横展開)
-      if (model && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
+      if (model && coopIsCleanse && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model, { color: 0xa8f0c8 });
+      else if (model && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
       if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
       // 2026/12/16 修正(loop15): buffStates があれば付与時点の残りターンと
       // MPをそのまま反映する。postState(ターン終了後)を使うと残りターンが
@@ -4809,6 +4817,8 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       if (target && (entry.amount || 0) > 0 && typeof w.showDamagePopup === 'function') {
         const model = (typeof w.findModelFor === 'function') ? w.findModelFor(target) : null;
         w.showDamagePopup(entry.amount || 0, false, true, 'ally', false, model, true, '', 'MP');
+        // loop27: MP回復の受け側反応が無かった(対戦再生は反応あり)
+        if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
       }
     }
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
@@ -5535,6 +5545,14 @@ function coopRetireBattle(): void {
 }
 (window as any).coopRetireBattle = coopRetireBattle;
 
+// loop27: 縦持ちゲート裏では残り時間を消費しない遷移タイマー
+// (battle-ui.ts の portraitHeldTimeout。無ければ従来の setTimeout)。
+const coopHeldTimeout = (fn: () => void, ms: number): void => {
+  const held = (window as any).portraitHeldTimeout;
+  if (typeof held === 'function') held(fn, ms);
+  else window.setTimeout(fn, ms);
+};
+
 function coopFinishBattle(): void {
   const s = coopSession;
   if (!s || !s.state || s.aborted) return;
@@ -5554,7 +5572,7 @@ function coopFinishBattle(): void {
       });
     }
     coopLog(`${s.state.bossName} をたおした！`);
-    window.setTimeout(() => {
+    coopHeldTimeout(() => {
       if (!coopAlive()) return;
       if (typeof w.showVictoryTeamPoseSequence === 'function') {
         w.showVictoryTeamPoseSequence(() => coopShowResultPanel());
@@ -5568,7 +5586,7 @@ function coopFinishBattle(): void {
   const allRetired = s.state.fighters.length > 0
     && s.state.fighters.every((f) => f.retired || s.retiredOwners.has(f.owner));
   coopLog(allRetired ? '全員が リタイアした…' : 'みんな たおれてしまった…');
-  window.setTimeout(() => {
+  coopHeldTimeout(() => {
     if (!coopAlive()) return;
     coopShowResultPanel();
   }, 1100);

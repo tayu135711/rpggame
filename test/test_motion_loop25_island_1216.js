@@ -50,8 +50,10 @@ const dex = read('js/island-dex.ts');
   check('2 釣りヒントに入り包絡', seg('#fishing-talk-hint {').includes(bobBadge));
   check('2 回廊ヒントに入り包絡', seg('#corridor-talk-hint {').includes(bobBadge));
   check('2 飾り付けヒントに入り包絡', seg('#decoration-talk-hint {').includes(bobBadge));
+  // ループ27で消える側を display から不透明度・visibility 遷移へ変えたため
+  // 期待値を追随(入り包絡 bob+field-badge-in 自体は不変)
   check('2 発見ヒントに入り包絡', css.includes(
-    '#island-discovery-hint.show { display: block; animation: discovery-hint-bob 1.15s ease-in-out infinite, field-badge-in .25s ease-out; }'));
+    '#island-discovery-hint.show { opacity: 1; visibility: visible; animation: discovery-hint-bob 1.15s ease-in-out infinite, field-badge-in .25s ease-out; }'));
   check('2 目的地案内に入り包絡', seg('#island-guide-hint.show').includes(
     'animation: field-badge-in .25s ease-out;'));
   // 包絡は不透明度0→1の0.25秒で、上下動(bob)の周期・振幅は従来同一

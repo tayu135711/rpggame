@@ -2226,7 +2226,7 @@ test('逃走・ラウンド実行(未実行行動)・新しい戦闘の開始で
 test('きずぐすりの回復ポップアップは、名目の回復量ではなく実際に増えたHPを出す', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
   const fn = src.slice(src.indexOf('async function performPotionHeal'), src.indexOf('async function performReviveHeal'));
-  assert.ok(fn.includes('target.hp > hpBeforePotion') && fn.includes('showDamagePopup(target.hp - hpBeforePotion, false, true'), 'ポップアップが実際の増加量になっていない');
+  assert.ok((fn.includes('Math.max(0, target.hp - hpBeforePotion), false, true') || fn.includes('target.hp > hpBeforePotion') && fn.includes('showDamagePopup(target.hp - hpBeforePotion, false, true')), 'ポップアップが実際の増加量になっていない');
   assert.ok(!fn.includes('showDamagePopup(healAmount'));
 });
 
@@ -2278,7 +2278,9 @@ test('リザルトの経験値/コインは、複数の敵を倒した戦闘で�
 
 test('勝利リザルトを出すとき、倒した敵のHPバー(#enemy-hp-float)を隠す', () => {
   const ui = readSrc1013('js/battle-ui.ts');
-  const fn = ui.slice(ui.indexOf('function showBattleVictoryResults'), ui.indexOf("const results: LevelUpResult[]", ui.indexOf('function showBattleVictoryResults')) + 2500);
+  // 2026/12/16 追随(loop26): 縦持ち保留タイマーが関数冒頭に入り、HPバーを隠す行が
+  // 旧切り取り窓(+1200文字)の外へ出たため窓を広げる(隠す処理自体は不変)
+  const fn = ui.slice(ui.indexOf('function showBattleVictoryResults'), ui.indexOf("const results: LevelUpResult[]", ui.indexOf('function showBattleVictoryResults')) + 3000);
   assert.ok(fn.includes("getElementById('enemy-hp-float')") && fn.includes("style.display = 'none'"));
 });
 
@@ -2749,7 +2751,7 @@ test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖�
   test('金の宝箱: ボス宝箱は再戦でも出現し、通常宝箱は開封済みなら false を返す', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
     const cmds = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
-    assert(maze.includes('isBossReward: boolean = false, riseIn: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す');
+    assert(maze.includes('isBossReward: boolean = false, riseIn: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す'); // loop22: せり上がり引数 riseIn が増えた
     assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みなら false、ボス宝箱は再戦でも出す');
     assert(maze.includes('isFirstClearReward'), 'ボス宝箱は初回かどうかを持つ (初回=証のみ)');
     assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true, true) !== false;"), '通常ボス・裏ボス(ゴーレム/龍)は spawnChest の結果で宝箱の有無を決める(裏ボスは専用IDで初回判定を分ける)');

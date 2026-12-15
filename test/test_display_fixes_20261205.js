@@ -50,8 +50,10 @@ console.log('[display-fixes] レベルアップ表示の遷移時クリア');
 assert(/function hideStatChangeOverlay\(\): void/.test(party)
   && /window\.hideStatChangeOverlay = hideStatChangeOverlay;/.test(party),
   'party.ts が hideStatChangeOverlay を公開している');
-assert(/clearTimeout\(withTimer\.timer\);[\s\S]*?function hideStatChangeOverlay/.test(party)
-  || /function hideStatChangeOverlay\(\): void \{[\s\S]*?(clearTimeout|withTimer\.timer\(\))/.test(party),
+// 2026/12/16 追随: 自動消去は保留タイマー(scheduleNoticeHide)化され、timer は
+// clearTimeout 対象のIDではなくキャンセル関数になった。hide 側でそれを呼ぶ形を固定する
+assert(/function hideStatChangeOverlay\(\): void \{[\s\S]*?if \(withTimer\.timer\) withTimer\.timer\(\);/.test(party)
+  && /withTimer\.timer = scheduleNoticeHide\(hideOverlay, 3500\);/.test(party),
   'hideStatChangeOverlay は自動消去タイマーも止める');
 
 console.log('display fixes 2026/12/05: all passed');

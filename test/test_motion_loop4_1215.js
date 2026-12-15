@@ -56,8 +56,8 @@ check('図鑑こうげきは正面へ突進し、happyはちょうど1回転',
   dex.includes('_viewerModelWrapper.position.set(0, attackT * _viewerMaxDim * 0.14, attackT * _viewerMaxDim * 0.43);') // ループ12: 振幅を表示寸法比例へ(標準1.4で従来値とほぼ一致)
   && /rotation\.set\(0, \(elapsed \/ 0\.9\) \* Math\.PI \* 2/.test(dex)); // ループ10: 全軸書き+等価角ブレンド
 check('図鑑首かしげは素材頭ボーンを上書きせず桜餅専用入口を使う',
-  dex.includes('setSakuramochiHeadTilt(0, _viewerHeadTiltZ)')
-  && dex.includes('!hud.foodMixer'));
+  dex.includes('setSakuramochiHeadTilt(0, _viewerHeadTiltZ)') // loop21: 速度制限付き現在値を渡す形へ
+  && dex.includes('!hud.foodMixer && !hud.golemMixer && !hud.dragonMixer'));
 // 戦闘
 check('グループ防御後に非防御味方を表示へ戻す',
   commands.includes('強調表示で隠した非防御味方を戻す'));

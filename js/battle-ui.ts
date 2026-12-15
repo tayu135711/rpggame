@@ -258,6 +258,22 @@ function clearAllBattleTimeouts(): void {
 window.setBattleTimeout = setBattleTimeout;
 window.clearAllBattleTimeouts = clearAllBattleTimeouts;
 
+// loop27: 縦持ちゲート裏では残り時間を消費しないタイマー(勝利リザルトの
+// victoryHeldTimeout と同じ作法)。表示演出の「見せる時間」がゲート裏で
+// 消えてしまう箇所(トレーナー登場・協力の終了遷移)で使う。
+const portraitHeldTimeout = (fn: () => void, ms: number): number => {
+  let remainMs = ms;
+  const tick = () => {
+    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked();
+    if (blocked) { setTimeout(tick, 100); return; }
+    if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
+    setTimeout(fn, Math.max(0, remainMs));
+  };
+  return window.setTimeout(tick, Math.min(100, Math.max(0, ms)));
+};
+(window as any).portraitHeldTimeout = portraitHeldTimeout;
+
 function wait(ms: number): Promise<void> { 
   return new Promise(resolve => setBattleTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
 }
@@ -2369,11 +2385,13 @@ function showTrainerBattleIntro(enemy: any): void {
     const alt = ((enemy && enemy.trainerKey) || '').length % 2 === 1;
     window.SFX.voice(girl ? (alt ? 'vGreetGirl2' : 'vGreetGirl') : (alt ? 'vGreetBoy2' : 'vGreetBoy'));
   }
-  trainerIntroTimers.push(setTimeout(() => {
+  // loop27: 縦持ちゲート裏で表示時間が消費され、横に戻したときには
+  // 登場演出が終わっていた。見せる時間は横向きの時間で数える。
+  trainerIntroTimers.push(portraitHeldTimeout(() => {
     if (gen === trainerIntroGeneration) dismissTrainerBattleIntro();
   }, TRAINER_INTRO_SHOW_MS));
   // 保険: 何があってもこの時間で必ず消す(画面遷移と重なっても固まらない)
-  trainerIntroTimers.push(setTimeout(() => {
+  trainerIntroTimers.push(portraitHeldTimeout(() => {
     if (gen === trainerIntroGeneration) hideTrainerBattleIntro();
   }, TRAINER_INTRO_FORCE_HIDE_MS));
 }
@@ -3357,6 +3375,10 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   });
 
   const realStart = performance.now();
+  // loop27: 実時間上限(4.5秒)から縦持ちゲート裏の時間を除く。ゲート裏で
+  // 上限だけ消費され、横に戻した瞬間にポーズが打ち切られていた。
+  let poseBlockedMs = 0;
+  let poseLastPollAt = realStart;
   let finished = false;
   const finish = () => {
     if (finished) return;
@@ -3385,7 +3407,13 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   };
   // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
   const poll = () => {
-    if (battleNow() - start >= total || performance.now() - realStart > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
+    const nowReal = performance.now();
+    if (typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked()) {
+      poseBlockedMs += Math.max(0, nowReal - poseLastPollAt);
+    }
+    poseLastPollAt = nowReal;
+    if (battleNow() - start >= total || nowReal - realStart - poseBlockedMs > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
     else requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);
@@ -4192,8 +4220,11 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
  * 味方の applySkillStatusEffects と同じ作法で、効果ごとに個別抽選する。
  * にらみは味方側に専用処理が無いため、同じ「1ターン動けない」束縛に寄せる。
  */
-function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: boolean): void {
-  if (!skill || !target || target.hp <= 0 || !hitRoll) return;
+function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: boolean): boolean {
+  if (!skill || !target || target.hp <= 0 || !hitRoll) return false;
+  // loop27: 実際に付いたかどうかを返す(無効装備で弾かれた分は数えない)。
+  // 呼び出し側がデバフの輪・反応を出すかどうかの判定に使う。
+  let applied = false;
   // 2026/12/09 追加(星5は最強格): 状態異常無効の星5装備は こんらん・にらみ・どくを
   // はね返す (おこりは攻撃力が上がる側なので対象外)
   const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
@@ -4204,11 +4235,13 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
   if ((skill.confuseChance || 0) > 0 && Math.random() < skill.confuseChance) {
     if (statusGuarded) noteGuard();
     else {
+      applied = true;
       target.confuseTurns = skill.confuseTurns || 2;
       log(`<span style="color:var(--purple);">${escapeHtml(target.name)} は こんらんした！</span>`);
     }
   }
   if ((skill.angerChance || 0) > 0 && Math.random() < skill.angerChance) {
+    applied = true;
     target.angerTurns = skill.angerTurns || 2;
     target.angerAtkMult = 1.3;
     log(`<span style="color:var(--red);">${escapeHtml(target.name)} は おこった！ こうげきりょくが 上がった！</span>`);
@@ -4216,12 +4249,14 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
   if ((skill.glareChance || 0) > 0 && Math.random() < skill.glareChance) {
     if (statusGuarded) noteGuard();
     else {
+      applied = true;
       target.bound = true;
       log(`<span style="color:var(--dark);">${escapeHtml(target.name)} は にらまれて うごけなくなった！</span>`);
     }
   }
   if ((skill.poisonChance || 0) > 0 && Math.random() < skill.poisonChance) {
-    if (statusGuarded) { noteGuard(); return; }
+    if (statusGuarded) { noteGuard(); return applied; }
+    applied = true;
     target.dotTurns = skill.poisonTurns || 3;
     target.dotPctPerTurn = skill.poisonPct || 0.06;
     target.dotLabel = 'どく';
@@ -4229,13 +4264,15 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
     log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は 「どく」状態になった！</span>`);
   }
   if ((skill.burnChance || 0) > 0 && Math.random() < skill.burnChance) {
-    if (statusGuarded) { noteGuard(); return; }
+    if (statusGuarded) { noteGuard(); return applied; }
+    applied = true;
     target.dotTurns = skill.burnTurns || 3;
     target.dotPctPerTurn = skill.burnPct || 0.06;
     target.dotLabel = 'やけど';
     target.dotColorVar = '--red';
     log(`<span style="color:var(--red);">${escapeHtml(target.name)} は 「やけど」状態になった！</span>`);
   }
+  return applied;
 }
 
 /**
@@ -4712,6 +4749,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
+      // loop27: 浄化の緑の光が無かった(通常敵cleanseSelfはloop26で追加済み)
+      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
     }
     // 2026/12/11 追加(キャラ強さ調整): かばう・反撃の構え(アリーナ敵)
     if (skill.coverTurns) {
@@ -4816,11 +4855,15 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         // 2026/12/09 追加(星5は最強格): 状態異常無効の星5装備は足止め・攻撃力ダウンもはね返す
         const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
         let guardLogged = false;
+        // loop27: 実際に付いた分だけ数える。デバフの無い攻撃技や、無効装備で
+        // 全部弾かれた場合にもデバフの輪・反応が出て被弾反応を上書きしていた。
+        let arenaDebuffApplied = false;
         arenaDebuffHitAny = true;
         if (skill.bindTarget) {
           if (statusGuarded) {
             if (typeof window.equipStatusGuardLog === 'function') { window.equipStatusGuardLog(target); guardLogged = true; }
           } else {
+            arenaDebuffApplied = true;
             target.bound = true;
             target.boundTurns = Math.max(target.boundTurns || 0, skill.bindTurns || 1);
             log(`${escapeHtml(target.name)} は からみつかれて うごけなくなった！`);
@@ -4830,6 +4873,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           if (statusGuarded) {
             if (!guardLogged && typeof window.equipStatusGuardLog === 'function') { window.equipStatusGuardLog(target); guardLogged = true; }
           } else {
+            arenaDebuffApplied = true;
             const mergedArenaDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.defBuffMult, target.defBuffTurns, skill.defDebuffMult, skill.debuffTurns || 2) : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
             target.defBuffMult = mergedArenaDefDown.mult;
             target.defBuffTurns = mergedArenaDefDown.turns;
@@ -4840,6 +4884,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           if (statusGuarded) {
             if (!guardLogged && typeof window.equipStatusGuardLog === 'function') { window.equipStatusGuardLog(target); guardLogged = true; }
           } else {
+            arenaDebuffApplied = true;
             const mergedArenaSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
             target.spdBuffMult = mergedArenaSpdDown.mult;
             target.spdBuffTurns = mergedArenaSpdDown.turns;
@@ -4850,16 +4895,19 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           if (statusGuarded) {
             if (!guardLogged && typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
           } else {
+            arenaDebuffApplied = true;
             const mergedArenaAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
             target.atkDebuffMult = mergedArenaAtkDown.mult;
             target.atkDebuffTurns = mergedArenaAtkDown.turns;
             log(`${escapeHtml(target.name)} の こうげきりょくが さがった！`);
           }
         }
-        applyArenaSkillStatusToFighter(skill, target, hitRoll);
-        const targetModel = findModelFor(target);
-        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(targetModel, skillElement, 'debuff');
-        if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'debuff');
+        const arenaStatusApplied = applyArenaSkillStatusToFighter(skill, target, hitRoll);
+        if (arenaDebuffApplied || arenaStatusApplied) {
+          const targetModel = findModelFor(target);
+          if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(targetModel, skillElement, 'debuff');
+          if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'debuff');
+        }
       }
     }
   }
@@ -4873,6 +4921,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   if (e.hp > 0 && skill.cleanseSelf) {
     e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
     log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
+    // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
+    if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+    updateHpBar();
   }
   // 2026/12/11 追加(キャラ強さ調整): 吸収(攻撃技は与ダメージ割合、デバフ技は最大HP割合)
   if (e.hp > 0 && skill.lifestealPct && e.hp < e.maxHp) {
@@ -5016,8 +5067,15 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
         const ct = mimicCoverer;
         ct.hp = Math.max(0, ct.hp - dmg);
         const cm = findModelFor(ct);
+        // loop27: かばう側だけ被弾反応・盾閃光・倒れる演出が無かった
+        // (ブレスのかばう側・まね返しの本対象にはある)。
+        if (cm && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(cm);
+        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
         if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, cm, true, '', ct.name, ct.hp <= 0);
-        if (ct.hp <= 0) log(`${escapeHtml(ct.name)} は たおれた！`);
+        if (ct.hp <= 0) {
+          log(`${escapeHtml(ct.name)} は たおれた！`);
+          if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(cm);
+        }
         await wait(220);
         continue;
       }
@@ -5035,10 +5093,16 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(mimicCoverer.name)} が みんなを かばった！</span>`);
       mimicCoverer.hp = Math.max(0, mimicCoverer.hp - mimicCoverExtra);
       const cm = findModelFor(mimicCoverer);
+      if (cm && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(cm);
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(mimicCoverExtra, true, false, 'ally', false, cm, true, '', mimicCoverer.name, mimicCoverer.hp <= 0);
-      if (mimicCoverer.hp <= 0) log(`${escapeHtml(mimicCoverer.name)} は たおれた！`);
+      if (mimicCoverer.hp <= 0) {
+        log(`${escapeHtml(mimicCoverer.name)} は たおれた！`);
+        if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(cm);
+      }
     }
     updateHpBar();
+    updateAllyHpList(); // loop27: 味方のHPバーが次の更新まで古いままだった
     await wait(420);
     maybeChargeBossUltimate(e);
     return true;
@@ -5152,6 +5216,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       }
     }
     updateHpBar();
+    updateAllyHpList(); // loop27: ブレスも味方のHPバー更新が漏れていた
     await wait(420);
     maybeChargeBossUltimate(e);
     return true;
@@ -5815,10 +5880,14 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const enemyDebuffHit = (skill && (skill.bindTarget || skill.atkDebuffMult))
     ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true)
     : true;
+  // loop27: 足止め・攻撃力ダウンが付いても対象に輪・反応が無かった
+  // (味方デバフ技・アリーナ敵は輪と反応が出る)。付いたら1回だけ出す。
+  let enemyDebuffApplied = false;
   if (skill && skill.bindTarget && target.hp > 0) {
     if (enemyDebuffHit && statusGuarded) {
       if (typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
     } else if (enemyDebuffHit) {
+      enemyDebuffApplied = true;
       target.bound = true;
       // 2026/12/12 修正(戦闘点検): 足止めの残り回数も付ける (アリーナ敵の付与とそろえる)。
       // 以前は回数が付かず、bindTurns:2 の技でも味方は1ターンで解けていた。
@@ -5832,6 +5901,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (enemyDebuffHit && statusGuarded) {
       if (!skill.bindTarget && typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
     } else if (enemyDebuffHit) {
+      enemyDebuffApplied = true;
       const mergedEnemyAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 0 };
       target.atkDebuffMult = mergedEnemyAtkDown.mult;
       target.atkDebuffTurns = mergedEnemyAtkDown.turns;
@@ -5839,6 +5909,10 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     } else if (!skill.bindTarget) {
       log(`${escapeHtml(target.name)} には きかなかった！`);
     }
+  }
+  if (enemyDebuffApplied && targetModel) {
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(targetModel, enemyElement, 'debuff');
+    if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'debuff');
   }
   if (skill && skill.cleanseSelf) {
     e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
@@ -6071,6 +6145,11 @@ async function performKinKingRot(e: BattleEnemy): Promise<void> {
   }
   log(`<span style="color:var(--red); font-weight:bold;">${escapeHtml(target.name)} は 腐敗してしまった！ 仮死状態になった…</span>`);
   log(`<span style="color:var(--dark);">${e.type.name} は ${escapeHtml(target.name)} の力を 奪った！</span>`);
+  // loop27: 腐敗した側の輪・反応と、力を奪った側のバフの輪が無かった
+  // (持続表示の要否は判断待ちのまま、付いた瞬間だけ見せる)。
+  if (targetModel && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(targetModel, 'dark', 'debuff');
+  if (targetModel && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'debuff');
+  if (mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, 'dark', 'buff');
   updateHpBar();
   updateAllyHpList();
   await wait(600);
@@ -6441,6 +6520,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       const mergedEnemyUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (e.type.debuffAtkMult as number) || 0.7, (e.type.debuffTurns as number) || 2, 'lower') : { mult: (e.type.debuffAtkMult as number) || 0.7, turns: (e.type.debuffTurns as number) || 2 };
       t.atkDebuffMult  = mergedEnemyUltAtkDown.mult;
       t.atkDebuffTurns = mergedEnemyUltAtkDown.turns;
+      // loop27: 追加効果が当たった対象に輪が無く、誰に付いたか見えなかった
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの こうげきりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'defDown') {
@@ -6451,6 +6532,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       const mergedEnemyUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (e.type.debuffDefMult as number) || 1.4, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffDefMult as number) || 1.4, turns: (e.type.debuffTurns as number) || 2 };
       t.defBuffMult  = mergedEnemyUltDefDown.mult;
       t.defBuffTurns = mergedEnemyUltDefDown.turns;
+      // loop27: 追加効果が当たった対象に輪が無く、誰に付いたか見えなかった
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの ぼうぎょりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'spdDown') {
@@ -6461,6 +6544,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       const mergedEnemyUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (e.type.debuffSpdMult as number) || 0.6, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffSpdMult as number) || 0.6, turns: (e.type.debuffTurns as number) || 2 };
       t.spdBuffMult  = mergedEnemyUltSpdDown.mult;
       t.spdBuffTurns = mergedEnemyUltSpdDown.turns;
+      // loop27: 追加効果が当たった対象に輪が無く、誰に付いたか見えなかった
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの すばやさが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'poison' || e.type.ultimateEffect === 'burn') {
@@ -6476,6 +6561,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       t.dotPctPerTurn  = (e.type.dotPctPerTurn as number) || 0.06;
       t.dotLabel       = label;
       t.dotColorVar    = isBurn ? '--red' : '--defend';
+      // loop27: 追加効果が当たった対象に輪が無く、誰に付いたか見えなかった
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">パーティが 「${label}」状態になった！</span>`);
   } else if (e.type.ultimateEffect === 'doubleStrike') {
@@ -6563,6 +6650,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.4;
       if (bindHit) {
         boundTarget.bound = true;
+        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(boundTarget), bossElement2, 'debuff');
         log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)} は 根っこに からみつかれて 動けない！</span>`);
       } else {
         log(`${escapeHtml(boundTarget.name)} には きかなかった！`);
@@ -6572,7 +6660,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/09/08 追加: 全員に眠気(各自確率で1ターン行動不能)
     const sleepChance = (e.type.sleepChance as number) || 0.28;
     const sleepers = survivors.filter(() => Math.random() < sleepChance);
-    sleepers.forEach(t => { t.bound = true; });
+    sleepers.forEach(t => {
+      t.bound = true;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
+    });
     if (sleepers.length > 0) {
       log(`<span style="color:var(--dark);">${sleepers.map(t => t.name).join('、')} は ねむけに おそわれた！</span>`);
     }
@@ -6585,6 +6676,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/12/08 修正(夜間監査): HP上限で削られた分を除き、実際に回復した分を表示する
     const actualHeal = e.hp - hpBeforeHeal;
     updateHpBar();
+    // loop27: 吸収回復の数字・光が無かった(味方必殺の吸収は数字が出る)
+    if (actualHeal > 0 && mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xc89bff });
+    if (actualHeal > 0 && typeof window.showDamagePopup === 'function') window.showDamagePopup(actualHeal, false, true, 'enemy', false, mesh);
     if (actualHeal > 0) log(`<span style="color:var(--defend);">${e.type.name} は 力を吸いとり ${actualHeal} かいふくした！</span>`);
     else log(`<span style="color:var(--defend);">${e.type.name} は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (e.type.ultimateEffect === 'trueDamage') {
@@ -6594,6 +6688,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const mergedEnemyGuardUp = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(e.defBuffMult, e.defBuffTurns, (e.type.selfDefBuffMult as number) || 0.6, (e.type.selfBuffTurns as number) || 3) : { mult: (e.type.selfDefBuffMult as number) || 0.6, turns: (e.type.selfBuffTurns as number) || 3 };
     e.defBuffMult  = mergedEnemyGuardUp.mult;
     e.defBuffTurns = mergedEnemyGuardUp.turns;
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, bossElement2, 'buff');
     updateHpBar(); // 2026/10/08 追加: 敵バッジ(DEF↑)を即反映
     log(`<span style="color:var(--blue);">${e.type.name} は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'selfBuff') {
@@ -6601,6 +6696,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const mergedEnemySelfBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(e.atkBuffMult, e.atkBuffTurns, (e.type.selfAtkBuffMult as number) || 1.35, (e.type.selfBuffTurns as number) || 2, 'higher') : { mult: (e.type.selfAtkBuffMult as number) || 1.35, turns: (e.type.selfBuffTurns as number) || 2 };
     e.atkBuffMult  = mergedEnemySelfBuff.mult;
     e.atkBuffTurns = mergedEnemySelfBuff.turns;
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, bossElement2, 'buff');
     updateHpBar(); // 2026/10/08 追加: 敵バッジ(ATK↑)を即反映
     log(`<span style="color:var(--red);">${e.type.name} は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'dispel') {
@@ -6609,7 +6705,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     let dispelled = false;
     survivors.forEach(t => {
       if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
-      if ((t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0) dispelled = true;
+      const hadUltBuff = (t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0;
+      if (hadUltBuff) dispelled = true;
+      // loop27: 実際に打ち消された対象だけに輪を出す
+      if (hadUltBuff && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
@@ -6635,13 +6734,19 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       }
       return Math.random() < confuseChance;
     });
-    confused.forEach(t => { t.confuseTurns = (e.type.ultimateConfuseTurns as number) || 2; });
+    confused.forEach(t => {
+      t.confuseTurns = (e.type.ultimateConfuseTurns as number) || 2;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
+    });
     if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.name).join('、')} は こんらんした！</span>`);
   }
   const angerChance = (e.type.ultimateAngerChance as number) || 0;
   if (angerChance > 0 && survivors.length > 0) {
     const angered = survivors.filter(() => Math.random() < angerChance);
-    angered.forEach(t => { t.angerTurns = (e.type.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3; });
+    angered.forEach(t => {
+      t.angerTurns = (e.type.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(findModelFor(t), bossElement2, 'debuff');
+    });
     if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.name).join('、')} は おこった！ こうげきりょくが 上がった！</span>`);
   }
 

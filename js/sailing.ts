@@ -6297,6 +6297,19 @@ function sailFadeEl(): any {
 let sailFadeSeq = 0;
 
 /** 画面を黒くする (出発カットシーンと同じ opening-fade の作法) */
+/** 2026/12/16 修正(モーション点検ループ27): 帰港・ゲート・直接移動・
+ * ボスラッシュ/無限入場・上陸の暗転待ち(380/560ms)が実時間だったため、
+ * 押した直後に縦持ち/タブ非表示にすると遷移と到着案内が全部ゲート裏で
+ * 終わり、戻ったときには別の場所に立っていた。村の出入り(ループ17)と
+ * 同じ共通保留タイマーで待ちを消費しない(待ち時間・遷移内容は不変)。
+ * 抽出環境(vm)で保留タイマーが無い場合は従来の setTimeout に落ちる。 */
+function sailScheduleTransition(fn: () => void, waitMs: number): void {
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') schedule(fn, waitMs);
+  else setTimeout(fn, waitMs);
+}
+
 function sailFadeToBlack(ms: number): void {
   const fadeEl = sailFadeEl();
   if (!fadeEl) return;
@@ -6614,7 +6627,7 @@ function sailReturnToPort(): void {
   if (typeof saveGame === 'function') saveGame(false);
   sailTransitioning = true;
   sailFadeToBlack(350);
-  setTimeout(() => {
+  sailScheduleTransition(() => {
     try {
       endSailingMode(true);
     } finally {
@@ -6661,7 +6674,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
   sailCancelSeaFishing();
   sailTransitioning = true;
   sailFadeToBlack(350);
-  setTimeout(() => {
+  sailScheduleTransition(() => {
     let loadingShown = false;
     try {
       sailCurrentAreaId = gate.toAreaId;
@@ -6787,7 +6800,7 @@ function sailDoFastTravel(stageNo: number): void {
   sailCancelSeaFishing();
   sailTransitioning = true;
   sailFadeToBlack(350);
-  setTimeout(() => {
+  sailScheduleTransition(() => {
     try {
       if (sailChartOpen) closeSeaChart();
       if (!sailingActive) {
@@ -6857,7 +6870,7 @@ function sailEnterBossRushGate(): void {
   if (typeof saveGame === 'function') saveGame(false);
   sailTransitioning = true;
   sailFadeToBlack(500);
-  setTimeout(() => {
+  sailScheduleTransition(() => {
     try {
       if (typeof (window as any).commitStageEntryDeparture === 'function') {
         (window as any).commitStageEntryDeparture({ kind: 'event', stageNo: null });
@@ -6887,7 +6900,7 @@ function sailEnterInfiniteIsland(startFloor: number): void {
   if (typeof saveGame === 'function') saveGame(false);
   sailTransitioning = true;
   sailFadeToBlack(500);
-  setTimeout(() => {
+  sailScheduleTransition(() => {
     try {
       if (typeof (window as any).commitStageEntryDeparture === 'function') {
         (window as any).commitStageEntryDeparture({ kind: 'event', stageNo: null });
@@ -6942,7 +6955,7 @@ function sailLandAtPort(port: SailPortDef): void {
   }
   sailTransitioning = true;
   sailFadeToBlack(500);
-  setTimeout(() => {
+  sailScheduleTransition(() => {
     try {
       if (typeof (window as any).commitStageEntryDeparture === 'function') {
         (window as any).commitStageEntryDeparture({ kind: 'main', stageNo: port.stageNo });

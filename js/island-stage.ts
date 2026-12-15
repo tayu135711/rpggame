@@ -333,6 +333,7 @@ interface IslandClearCelebrationState {
   entries: IslandClearCelebrationEntry[];
   payload: { stageNo: number | null; stageName: string; loot: any[]; hadChest: boolean };
   finished: boolean;
+  hiddenResidents?: any[];
 }
 let islandClearCelebration: IslandClearCelebrationState | null = null;
 let clearCelebrationWaitTimer: number | null = null;
@@ -451,7 +452,11 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(model, 'happy', 2800);
   }
   if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(hero, 'happy', 2800);
-  islandClearCelebration = { startedAt: performance.now(), entries, payload, finished: false };
+  // 祝い用コピーと既存島住民が二重に見えないよう、祝い中は住民を隠す
+  const hiddenResidents: any[] = (typeof (window as any).getIslandResidentModels === 'function')
+    ? ((window as any).getIslandResidentModels() || []) : [];
+  hiddenResidents.forEach((m: any) => { if (m) m.visible = false; });
+  islandClearCelebration = { startedAt: performance.now(), entries, payload, finished: false, hiddenResidents };
   const overlay = document.getElementById('stage-clear-celebration');
   const stageEl = document.getElementById('stage-clear-celebration-stage');
   if (stageEl) stageEl.textContent = payload.stageName ? `${payload.stageName} クリア！` : 'ステージクリア！';
@@ -480,7 +485,7 @@ function updateStageClearCelebration(now: number): void {
     model.rotation.y = pose.rotY;
     model.position.y = entry.basePosY + pose.y * (entry.height / 1.69);
     const ud = model.userData;
-    if (ud && ud.armL && ud.armR) {
+    if (ud && ud.armL && ud.armR && !ud.foodMixer && !ud.golemMixer && !ud.dragonMixer) { // 素材の腕ボーンは上書きしない
       // 基準姿勢から上げる(大福おばけ姿など基準で腕を開く形態で腕が埋まらない)。
       // 開く向きは腕のある側で決める(モデルにより左右の符号が逆)。
       if (!entry.armBase) {
@@ -510,6 +515,7 @@ function finishStageClearCelebration(): void {
   window.removeEventListener('keydown', skipStageClearCelebrationKey);
   const overlay = document.getElementById('stage-clear-celebration');
   if (overlay) overlay.classList.remove('show');
+  (state.hiddenResidents || []).forEach((m: any) => { if (m) m.visible = true; });
   const scene: any = (window as any).islandScene;
   for (const entry of state.entries) {
     const model = entry.model;
@@ -1020,7 +1026,7 @@ function playIslandHealAnimation(): boolean {
   const density = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
   const makeHealFx = (model: any, particleCount: number, ringScale: number) => {
     const fxGroup = new THREE.Group();
-    fxGroup.position.set(model.position.x, 0.03, model.position.z);
+    fxGroup.position.set(model.position.x, (model.position.y || 0) + 0.03, model.position.z); // 桟橋上でも板へ沈まない
     scene.add(fxGroup);
     const fxRing = new THREE.Mesh(
       new THREE.RingGeometry(0.34 * ringScale, 0.46 * ringScale, 40),
@@ -1042,6 +1048,7 @@ function playIslandHealAnimation(): boolean {
     }
     return { group: fxGroup, ring: fxRing, particles: fxParticles };
   };
+  hero.userData._healBaseY = hero.position.y || 0;
   const heroFx = makeHealFx(hero, Math.max(10, Math.min(24, Math.round(20 * density))), 1);
   const group = heroFx.group;
   const ring = heroFx.ring;
@@ -1052,6 +1059,7 @@ function playIslandHealAnimation(): boolean {
     : [];
   const residents: IslandHealResidentState[] = residentModels.slice(0, 3).map((model: any, index: number) => {
     const rud = model.userData || {};
+    model.userData._healBaseY = model.position.y || 0;
     const fx = makeHealFx(model, Math.max(6, Math.min(12, Math.round(10 * density))), 0.78);
     if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(model, 'happy', 1600);
     return {
@@ -1099,6 +1107,7 @@ function playIslandHealAnimation(): boolean {
 }
 (window as any).playIslandHealAnimation = playIslandHealAnimation;
 
+function residentBaseY(model: any): number { return typeof model?.userData?._healBaseY === 'number' ? model.userData._healBaseY : 0; }
 function updateIslandHealAnimation(now: number): void {
   const state = islandHealAnimation;
   if (!state) return;
@@ -1148,7 +1157,7 @@ function updateIslandHealAnimation(now: number): void {
     if (ud.legR) ud.legR.rotation.x = state.legBaseRX - crouch * 0.16 + hop * 0.12 * motionScale;
   }
   const updateHealFx = (fxGroup: any, fxRing: any, fxParticles: IslandHealParticle[], model: any, localT: number) => {
-    if (fxGroup && model) fxGroup.position.set(model.position.x, 0.03, model.position.z);
+    if (fxGroup && model) fxGroup.position.set(model.position.x, (residentBaseY(model)) + 0.03, model.position.z);
     if (fxRing) {
       const ringT = Math.min(1, localT / 0.72);
       fxRing.scale.setScalar(1 + ringT * 1.65);
@@ -1173,6 +1182,7 @@ function updateIslandHealAnimation(now: number): void {
   for (const resident of state.residents || []) {
     const model = resident.model;
     if (!model) continue;
+    if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(model, now); // 素材クリップを凍らせない(姿勢上書きの前に進める)
     const localT = Math.min(1, Math.max(0, (t - resident.index * 0.07) / 0.93));
     const localSeg = (from: number, to: number) => smooth((localT - from) / (to - from));
     const rCrouch = localSeg(0, 0.16) * (1 - localSeg(0.16, 0.30));
@@ -1188,7 +1198,7 @@ function updateIslandHealAnimation(now: number): void {
       resident.baseScale * (1 + rCrouch * 0.04 - rStretch * 0.03 * motionScale)
     );
     const rud = model.userData;
-    if (rud) {
+    if (rud && !rud.foodMixer && !rud.golemMixer && !rud.dragonMixer) { // 素材の腕ボーンは上書きしない
       const rLift = localSeg(0.02, 0.30) * (1 - localSeg(0.74, 0.98));
       if (rud.armL) { rud.armL.rotation.x = resident.armBaseLX - rLift * 1.35; rud.armL.rotation.z = resident.armBaseLZ + rLift * 0.18; }
       if (rud.armR) { rud.armR.rotation.x = resident.armBaseRX - rLift * 1.35; rud.armR.rotation.z = resident.armBaseRZ - rLift * 0.18; }
@@ -1253,13 +1263,16 @@ function updateIslandPlayer(dt: number) {
     // 2026/09/24 修正: 釣りの「あわせ」中(fishing-ring-modal表示中)はZキー判定が必要なため、
     // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
+    smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない
+    if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(); // まばたき中に会話が始まっても目を閉じたままにしない
     // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
     followIslandCamera();
     return;
   }
 
   let dx = 0, dz = 0;
-  const fishingMovementLocked = fishingState === 'waiting' || fishingState === 'bite';
+  const fishingMovementLocked = fishingState === 'waiting' || fishingState === 'bite'
+    || (typeof fishingReel !== 'undefined' && !!fishingReel) || (typeof fishingCast !== 'undefined' && !!fishingCast); // リール中も歩いて糸を伸ばさない
   if (!fishingMovementLocked) {
     if (keys['w'] || keys['arrowup'])    dz -= 1;
     if (keys['s'] || keys['arrowdown'])  dz += 1;
@@ -1284,7 +1297,7 @@ function updateIslandPlayer(dt: number) {
     // 2026/10/07 追加: Bダッシュ
     const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B'] || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld()));
     const isDashing = typeof window.updateDashStamina === 'function'
-      ? window.updateDashStamina(dt, wantsDash, true)
+      ? window.updateDashStamina(dt, wantsDash, true, islandPlayer)
       : wantsDash;
     const dashMult = isDashing ? 1.45 : 1.0;
     // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
@@ -1674,6 +1687,9 @@ function playArrivalCutscene() {
       // トレーナーを起こして通常の待機ポーズに戻す
       islandPlayer.rotation.x = 0;
       islandPlayer.rotation.z = 0;
+      water.position.y = -0.08; // 漂着演出で変えた水面を基準へ戻す
+      water.material.opacity = 0.92;
+      water.material.color.setHex(0x3fa8e0);
       placeIslandPlayerAtSpawn();
       // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
       const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
@@ -1947,6 +1963,8 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       + Math.abs(Math.sin(t * Math.PI * 4)) * 0.05 * (1 - t);
     // 乗り込み中は進行方向へ回転、乗り込み完了間際に沖の出港方向へ身体を向ける
     islandPlayer.rotation.y = lerp(playerBoardStartRotY + boardRotDiff * eased, sailDirectionAngle, t * t);
+    updateWalkAnimation(islandPlayer, 0.016, t < 1); // 凍った姿勢のまま滑らせない
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, now);
 
     if (t < 1) {
       requestAnimationFrame(boardFrame);

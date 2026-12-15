@@ -145,6 +145,7 @@ function appearanceSetPreviewModel(appearance: TrainerAppearance, gender: Traine
   if (!st) return;
   if (st.model) { st.scene.remove(st.model); appearanceDisposeModel(st.model); }
   st.model = appearanceBuildModel(appearance, gender);
+  st.startedAt = performance.now(); // 切替時に横向きのままにならない
   st.baseY = st.model.position.y;
   st.scene.add(st.model);
   appearanceFrameCamera(st);
@@ -158,8 +159,9 @@ function appearanceTickPreview(now: number): void {
     st.model.rotation.y = 0.3; // 動きを減らす設定: 少しだけ斜めを向いた静止画
   } else {
     st.model.rotation.y = Math.sin(t * 0.9) * 0.75; // 正面を中心に左右へ振り向く
-    st.model.position.y = st.baseY + Math.sin(t * 2.4) * 0.012;
-    if (st.model.userData && st.model.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(st.model, now); // 3Dモデルの待機の動き
+    st.model.position.y = st.baseY + (0.5 + 0.5 * Math.sin(t * 2.4)) * 0.024; // 基準より下へ沈まない
+    if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(st.model, now); // 呼吸・まばたき・素材クリップ
+    else if (st.model.userData && st.model.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(st.model, now);
     const blinker = st.model.userData && st.model.userData.setBlink;
     if (typeof blinker === 'function') {
       if (now >= st.nextBlinkAt) { blinker(true); st.blinkUntil = now + 130; st.nextBlinkAt = now + 2400 + Math.random() * 2200; }

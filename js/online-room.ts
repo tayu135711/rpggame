@@ -1872,7 +1872,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
             viewTarget.chargingSkillId = skill.id;
             const chargeModel = pvpModelForSide(event.side, event.fighterIdx);
             if (chargeModel && typeof (window as any).playChargeStartMotion === 'function') (window as any).playChargeStartMotion(chargeModel, skill.element || null);
-            if (chargeModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(chargeModel, true, skill.element || null);
+            if (chargeModel && typeof (window as any).setChargeGlow === 'function') {
+              (window as any).setChargeGlow(chargeModel, true, skill.element || null);
+              if (chargeModel.userData.chargeGlow) chargeModel.userData.chargeGlow.entity = viewTarget;
+            }
           }
           if (event.stat === 'mpRestore') { viewTarget.mp = Math.min(viewTarget.maxMp, viewTarget.mp + (event.amount || 0)); }
         }
@@ -1901,9 +1904,15 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         : `${fighter.name} は からみつかれて うごけない！`;
       pvpAppendLog(text);
       pvpActionStatus(text, 'result');
-      if (pvpView && event.stat === 'bind') {
+      if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
-        if (viewTarget) viewTarget.bound = false;
+        if (viewTarget && event.stat === 'bind') viewTarget.bound = false;
+        // 束縛・にらみでためが中断されたら、ため光と構えも消す
+        if (viewTarget && viewTarget.chargingSkillId) {
+          viewTarget.chargingSkillId = undefined;
+          const skipModel = pvpModelForSide(event.side, event.fighterIdx);
+          if (skipModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(skipModel, false);
+        }
         pvpRefreshHud();
       }
       if (!await pvpWaitForBattleTime(380, epoch)) return false;
@@ -1933,13 +1942,22 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
 // 2026/12/11 追加(ため・反撃モーション): ラウンド終了で表示状態が作り直されるため、
 // 構え中の盾表示を新しい表示状態へ結び直す。
 function pvpRefreshStanceGlows(): void {
-  if (!pvpView || typeof (window as any).setStanceGlow !== 'function') return;
+  if (!pvpView) return;
   (['parent', 'child'] as PvpSide[]).forEach((side) => {
     pvpView![side].fighters.forEach((fighter, idx) => {
       const model = pvpModelForSide(side, idx);
       if (!model) return;
       const kind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
       (window as any).setStanceGlow(model, kind, fighter, pvpIsLocalSide(side) ? -1 : 1);
+      // ため光も権威状態へ再同期する(おこり・こんらんで中断された場合の残りを消す)
+      if (typeof (window as any).setChargeGlow === 'function') {
+        if ((fighter as any).chargingSkillId) {
+          (window as any).setChargeGlow(model, true, fighter.element || null);
+          if (model.userData.chargeGlow) model.userData.chargeGlow.entity = fighter;
+        } else {
+          (window as any).setChargeGlow(model, false);
+        }
+      }
     });
   });
 }

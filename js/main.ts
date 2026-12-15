@@ -1792,6 +1792,11 @@ function animate() {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
+    // 癒しの泉の回復モーション中も移動を止める(腕を上げたまま脚が止まって滑っていた)
+    if (player && player.userData && player.userData.fieldHealMotionUntil > performance.now()) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
     if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
         const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
@@ -1842,7 +1847,7 @@ function animate() {
       const onHoneyTrap = typeof (window as any).isOnHoneyTrap === 'function'
         && (window as any).isOnHoneyTrap(player.position.x, player.position.z);
       const isDashing = typeof window.updateDashStamina === 'function'
-        ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput)
+        ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput, player)
         : wantsDash && movingInput && !onHoneyTrap;
       const dashMult = isDashing ? 1.45 : 1.0;
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
@@ -2450,10 +2455,23 @@ function animate() {
         e.mesh.position.y = Math.max(chargeBob, idleBob + walkBob);
         const swing = Math.sin(fw.phase) * 0.5 * fw.amp;
         const base = eud.fieldWalkLimbBase;
-        if (eud.armL) eud.armL.rotation.x = base.armL + swing;
-        if (eud.armR) eud.armR.rotation.x = base.armR - swing;
-        if (eud.legL) eud.legL.rotation.x = base.legL - swing;
-        if (eud.legR) eud.legR.rotation.x = base.legR + swing;
+        const hasAssetClip = !!(eud.foodMixer || eud.golemMixer || eud.dragonMixer);
+        if (hasAssetClip) {
+          // 素材敵は移動中も待機クリップのまま滑っていた。歩行/待機クリップを切り替え、
+          // 骨である腕・脚を手続き振りで上書きしない
+          const clipState = fw.amp > 0.15 ? 'walk' : 'idle';
+          if (eud._fieldClipState !== clipState) {
+            eud._fieldClipState = clipState;
+            if (eud.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') (window as any).playFoodMonsterClip(e.mesh, clipState);
+            else if (eud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') (window as any).playStoneGolemClip(e.mesh, clipState);
+            else if (eud.dragonMixer && typeof (window as any).playDragonClip === 'function') (window as any).playDragonClip(e.mesh, clipState === 'walk' ? 'Walk_menacing_loop' : 'Flying_loop', true, 1);
+          }
+        } else {
+          if (eud.armL) eud.armL.rotation.x = base.armL + swing;
+          if (eud.armR) eud.armR.rotation.x = base.armR - swing;
+          if (eud.legL) eud.legL.rotation.x = base.legL - swing;
+          if (eud.legR) eud.legR.rotation.x = base.legR + swing;
+        }
       }
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 

@@ -77,6 +77,7 @@ let pvpRemoteActions: PvpAction[] | null = null;
 let pvpPendingRemote: PvpPendingCommand | null = null;
 let pvpParent = false;
 let pvpFinished = false;
+let pvpLeftGraceTimer: number | null = null;
 let pvpResolving = false;
 let pvpPresentationEpoch = 0;
 let pvpStageAnchor: Comment | null = null;
@@ -2090,17 +2091,27 @@ function pvpHandleMessage(data: string): void {
     }
     pvpSetStatus(code === 1008 ? 'その部屋は満員です。'
       : code === 1007 ? '部屋コードが正しくありません。'
+      : code === 1013 ? 'メンテナンス中です。しばらく待ってから試してください。'
       : '部屋に入れませんでした。');
     return;
   }
   if (data === 'start') {
+    // ゾンビ入替の left の直後に来た start なら、退出扱いを取り消して対戦を始める
+    if (pvpLeftGraceTimer !== null) { window.clearTimeout(pvpLeftGraceTimer); pvpLeftGraceTimer = null; }
     pvpSendHello();
     pvpArmTimeout('相手の情報を待っています……', () => pvpAbort('相手の応答がありません。対戦を中止しました。'));
     return;
   }
   if (data === 'left') {
-    if (pvpBattleState) pvpFinish('相手が退出しました。あなたの勝ちです！', 'win');
-    else pvpAbort('相手が退出しました。部屋に入り直してください。');
+    if (pvpBattleState) { pvpFinish('相手が退出しました。あなたの勝ちです！', 'win'); return; }
+    // 相手のゾンビ接続が入れ替わった場合は left の直後に start が来る。
+    // 即終了せず短時間だけ待つ（来なければ従来どおり退出表示）
+    pvpSetStatus('相手が退出しました。新しい相手を待っています……');
+    if (pvpLeftGraceTimer !== null) window.clearTimeout(pvpLeftGraceTimer);
+    pvpLeftGraceTimer = window.setTimeout(() => {
+      pvpLeftGraceTimer = null;
+      if (!pvpBattleState) pvpAbort('相手が退出しました。部屋に入り直してください。');
+    }, 1500);
     return;
   }
   if (data === 'rejected') {
@@ -2251,6 +2262,7 @@ function pvpConnect(rawCode: string): void {
     }
     if (event.code === 1007) pvpSetStatus('部屋コードが正しくありません。');
     else if (event.code === 1008) pvpSetStatus('その部屋は満員です。');
+    else if (event.code === 1013) pvpSetStatus('メンテナンス中です。しばらく待ってから試してください。');
     else pvpSetStatus('通信が切れました。部屋に入り直してください。');
   });
 }

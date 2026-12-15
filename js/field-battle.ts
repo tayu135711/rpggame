@@ -679,7 +679,7 @@ function fbTelegraphGeometry(t: FieldBattleTelegraph): any {
 }
 
 function fbSyncTelegraphMesh(): void {
-  const t = fbState && fbState.boss.telegraph;
+  const t = fbState && fbState.phase === 'fight' ? fbState.boss.telegraph : null; // 結果画面の裏に赤い予告を残さない
   if (!t) {
     if (fbTelegraphMesh) fbTelegraphMesh.visible = false;
     return;
@@ -907,6 +907,17 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
         break;
       case 'bossAttackFire':
         if (ev.label === '潮の柱' && fbSpoutMesh) {
+          // 当たる場所(予告円の中心)に柱を出す。クジラの潮吹き口固定だと判定と見た目がずれる
+          const tg = fbState && fbState.boss.telegraph;
+          if (tg && tg.kind === 'spout' && fbWhaleMesh) {
+            const sdx = tg.x - fbWhaleMesh.position.x;
+            const sdz = tg.z - fbWhaleMesh.position.z;
+            const sh = fbWhaleMesh.rotation.y;
+            fbSpoutMesh.position.set(
+              sdx * Math.cos(sh) - sdz * Math.sin(sh),
+              0.2 - fbWhaleMesh.position.y,
+              sdx * Math.sin(sh) + sdz * Math.cos(sh));
+          }
           fbSpoutMesh.visible = true;
           setTimeout(() => { if (fbSpoutMesh) fbSpoutMesh.visible = false; }, 700);
         }
@@ -990,7 +1001,7 @@ function fbSyncMeshes(now: number): void {
     if (hud.armR) hud.armR.rotation.x = hud.fbLimbBase.armR - swing;
     if (hud.legL) hud.legL.rotation.x = hud.fbLimbBase.legL - swing;
     if (hud.legR) hud.legR.rotation.x = hud.fbLimbBase.legR + swing;
-    const hurt = fbState.time < h.hurtFlashUntil;
+    const hurt = fbState.phase === 'fight' && fbState.time < h.hurtFlashUntil; // 終了後は時計が止まり点滅し続けていた
     fbHeroMesh.visible = !hurt || Math.floor(now / 90) % 2 === 0;
   }
   if (fbWhaleMesh) {
@@ -1012,6 +1023,9 @@ function fbSyncMeshes(now: number): void {
       Math.sin(now * 0.0016) * 0.35 + staggerDip,
       b.z + inwardZ * lunge,
     );
+    (fbWhaleMesh.userData as any)._fbOffset = {
+      x: inwardX * lunge, y: Math.sin(now * 0.0016) * 0.35 + staggerDip, z: inwardZ * lunge,
+    };
     fbWhaleMesh.rotation.y = b.heading;
     fbWhaleMesh.rotation.z = 0.16 * staggerAmt + Math.sin(now * 0.0012) * 0.04 * (1 - staggerAmt);
     if (fbWhaleTail) fbWhaleTail.rotation.y = Math.sin(now * 0.004) * 0.4;
@@ -1020,7 +1034,8 @@ function fbSyncMeshes(now: number): void {
     const holder = fbWeakpointMeshes[wp.id];
     if (!holder) continue;
     holder.visible = !wp.broken;
-    holder.position.set(wp.x, 2.7 + Math.sin(now * 0.005) * 0.18, wp.z);
+    const wOff = (fbWhaleMesh && (fbWhaleMesh.userData as any)._fbOffset) || { x: 0, y: 0, z: 0 };
+    holder.position.set(wp.x + wOff.x, 2.7 + wOff.y + Math.sin(now * 0.005) * 0.18, wp.z + wOff.z); // 突進・怯みで玉だけ体から離れない
     const scale = 0.55 + 0.45 * (wp.hp / wp.maxHp);
     holder.scale.setScalar(scale);
     if (holder.userData.ring) {

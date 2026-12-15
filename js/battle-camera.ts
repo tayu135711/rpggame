@@ -442,6 +442,8 @@ function showAllyModel(fighter: any, show: boolean = true): void {
   m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) - 0.22;
   m.visible = true;
   m.userData.highlighted = true;
+  m.userData.highlightFactor = 1.12;
+  m.userData.highlightZOffset = -0.22;
 }
 
 /**
@@ -461,6 +463,8 @@ function highlightAllyModelsForAllOut(fighters: any[]): void {
     m.position.z = (m.userData.baseZ ?? (window.ALLY_BATTLE_Z ?? 0.2)) + 0.55;
     m.visible = true;
     m.userData.highlighted = true;
+    m.userData.highlightFactor = 1.18;
+    m.userData.highlightZOffset = 0.55;
   });
 }
 
@@ -487,6 +491,8 @@ function resetAllAllyPoses(): void {
       (window as any).applyFaintFinalPose(m);
     }
     m.userData.highlighted = false;
+    m.userData.highlightFactor = 1;
+    m.userData.highlightZOffset = 0;
     m.userData.isCommandActive = false;
     m.userData.faceCameraYaw = undefined; // 行動が始まる/次の人の番になったら、敵の方向へ戻す
   });

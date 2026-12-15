@@ -107,6 +107,7 @@ function onFishCaughtForRecipes(fishName: string, sizeCm?: number): void {
 (window as any).dishImageHtml = dishImageHtml;
 (window as any).onFishCaughtForRecipes = onFishCaughtForRecipes;
 let cookingTab: 'make' | 'bento' = 'make';
+let cookingAnimationActive = false; // 料理演出中はタブ切替・閉じるを止める(タイマーが後から発火していた)
 function getMealNutrientText(meal: IslandMeal): string {
   if (!meal.nutrient) return '';
   const nName = (typeof NUTRIENT_NAMES !== 'undefined' && NUTRIENT_NAMES[meal.nutrient]) || meal.nutrient;
@@ -247,6 +248,7 @@ function setCookingFlowPhase(phase: number) {
   flow.dataset.phase = String(phase);
 }
 function setCookingTab(tab: 'make' | 'bento') {
+  if (cookingAnimationActive) return;
   cookingTab = tab;
   renderCookingModal();
   setCookingButtonsDisabled(false);
@@ -334,6 +336,7 @@ function setCookingButtonsDisabled(disabled: boolean) {
   document.querySelectorAll<HTMLButtonElement>('.cooking-recipe').forEach(b => { b.disabled = disabled || noMaterial; });
   const close = document.getElementById('btn-cooking-close') as HTMLButtonElement | null;
   if (close) close.disabled = disabled;
+  document.querySelectorAll<HTMLButtonElement>('#cooking-tabs .cooking-tab').forEach(t => { t.disabled = disabled; });
 }
 function setCookingDishVisual(index: number, fishName?: string | null, custom?: string[]) {
   const a = document.getElementById('cooking-ingredient-a');
@@ -366,6 +369,7 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   const burst = document.getElementById('cooking-burst');
   const speech = document.getElementById('cooking-speech');
   if (!animation || !list || !text || !result || !burst) { done(); return; }
+  cookingAnimationActive = true;
   setCookingButtonsDisabled(true);
   setCookingFlowPhase(2);
   setCookingDishVisual(recipeIndex, fishName, customVisuals);
@@ -387,6 +391,7 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
     animation.classList.add('complete'); setCookingFlowPhase(3);
   }, 900);
   window.setTimeout(() => {
+    cookingAnimationActive = false;
     done();
   }, 1250);
 }

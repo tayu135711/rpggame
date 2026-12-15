@@ -878,6 +878,8 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         return;
       }
       const t = (performance.now() - boxFridgeStartAt) / 1000;
+      const fridgeDt = Math.min(0.1, Math.max(0, t - ((boxFridgeActors as any)._lastT ?? t)));
+      (boxFridgeActors as any)._lastT = t;
       boxFridgeActors.forEach(actor => {
         // 棚の同じ段の中で小さな楕円ルートを歩く。行き先に合わせて向きを変え、
         // 足どりのリズムに合わせて上下・左右へ揺らす。
@@ -896,7 +898,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
           let diff = targetRotY - actor.model.rotation.y;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          actor.model.rotation.y += diff * 0.12;
+          actor.model.rotation.y += diff * (1 - Math.pow(1 - 0.12, fridgeDt * 60)); // dt換算(60Hzでは従来どおり)
         }
         actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
         // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
@@ -3012,6 +3014,12 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
     else if (typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
     if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
   }
+  // 割り込み切替で突進位置・跳ね・回転・伸縮が残らないよう基準へ戻す
+  if (_viewerModelWrapper) {
+    _viewerModelWrapper.position.set(0, 0, 0);
+    _viewerModelWrapper.rotation.set(0, 0, 0);
+    _viewerModelWrapper.scale.set(1, 1, 1);
+  }
   _viewerAction = action;
   _viewerActionStartTime = performance.now() * 0.001;
 
@@ -3128,13 +3136,16 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 
   // アニメーションループ開始
   if (_viewerAnimId) cancelAnimationFrame(_viewerAnimId);
+  let lastAnimateNow = performance.now() * 0.001;
   const animate = () => {
     _viewerAnimId = requestAnimationFrame(animate);
     const now = performance.now() * 0.001;
+    const frameDt = Math.min(0.1, Math.max(0, now - lastAnimateNow));
+    lastAnimateNow = now;
 
-    // 自動回転
+    // 自動回転(フレームレートで速さが変わらないようdt換算。60Hzでは従来どおり)
     if (_viewerAutoRotate && !_isDragging) {
-      _spherical.theta += 0.006;
+      _spherical.theta += 0.006 * frameDt * 60;
     }
 
     // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)

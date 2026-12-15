@@ -3081,6 +3081,7 @@ function buildFusionMerchantNPC() {
   lid.rotation.z = 0.28; // 傾いた帽子
   g.add(lid);
   const pompomColors = [0xff5fa8, 0xfff23a, 0x2ad2c9, 0xa66fff];
+  const pompoms: any[] = [];
   pompomColors.forEach((hex, i) => {
     const angle = (i / pompomColors.length) * Math.PI * 2;
     const pom = new THREE.Mesh(
@@ -3089,6 +3090,7 @@ function buildFusionMerchantNPC() {
     );
     pom.position.set(0.03 + Math.cos(angle) * 0.09, 1.48, Math.sin(angle) * 0.09);
     g.add(pom);
+    pompoms.push(pom);
   });
 
   // ほっぺの赤み
@@ -3125,6 +3127,7 @@ function buildFusionMerchantNPC() {
   g.userData.armL      = armL;
   g.userData.armR      = armR;
   g.userData.potLid    = lid;
+  g.userData.potPompoms = pompoms; // ふたと一緒に上下させる(隙間が周期的に変わっていた)
   g.userData.isFusionMerchant = true;
   g.userData.walkPhase = 0;
 

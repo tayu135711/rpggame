@@ -88,11 +88,17 @@ function cloudStopForUpdateRequired(): void {
   cloudShowUpdateGuidance('ゲームを更新してください。ページを再読み込みすると最新版になります。');
 }
 
+// 2026/12/16 修正(フロント監査候補4): クラウド/引き継ぎ文字列やlocalStorage本体に
+// BOMが付いているとJSON.parseで弾かれ、読み込み・同期が止まる余地があった。
+function stripCloudBom(content: unknown): string {
+  return typeof content === 'string' ? content.replace(/^\uFEFF/, '') : '';
+}
+
 /** サーバーのセーブ文字列が未来版かどうか(壊れたJSONは未来版とみなさない)。 */
 function cloudIsFutureSaveData(saveData: string | null): boolean {
   if (typeof saveData !== 'string') return false;
   try {
-    return typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(JSON.parse(saveData));
+    return typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(JSON.parse(stripCloudBom(saveData)));
   } catch (err) {
     return false;
   }
@@ -117,7 +123,7 @@ function cloudLoadState(): CloudState {
   try {
     const raw = localStorage.getItem(CLOUD_STATE_KEY);
     if (!raw) return fallback;
-    return { ...fallback, ...JSON.parse(raw) };
+    return { ...fallback, ...JSON.parse(stripCloudBom(raw)) };
   } catch (err) {
     return fallback;
   }
@@ -139,7 +145,7 @@ function cloudSaveState(state: CloudState): void {
     const main = localStorage.getItem(SAVE_KEY);
     let mainValid = false;
     if (main) {
-      try { mainValid = typeof isValidSaveData === 'function' && isValidSaveData(JSON.parse(main)); } catch (err) { mainValid = false; }
+      try { mainValid = typeof isValidSaveData === 'function' && isValidSaveData(JSON.parse(stripCloudBom(main))); } catch (err) { mainValid = false; }
     }
     const backup = mainValid ? localStorage.getItem(`${SAVE_KEY}_backup`) : null;
     if (mainValid) localStorage.removeItem(`${SAVE_KEY}_backup`);
@@ -288,7 +294,7 @@ function cloudSaveSchemaVersion(saveData: string | null): number {
   const fallback = (typeof SAVE_VERSION === 'number') ? SAVE_VERSION : 5;
   if (!saveData) return fallback;
   try {
-    const parsed = JSON.parse(saveData);
+    const parsed = JSON.parse(stripCloudBom(saveData));
     return typeof parsed.version === 'number' ? parsed.version : fallback;
   } catch (err) {
     return fallback;
@@ -593,7 +599,7 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       cloudShowFutureSaveNotice();
       return 'failed';
     }
-    if (typeof saveData !== 'string' || !isValidSaveData(JSON.parse(saveData))) return 'failed';
+    if (typeof saveData !== 'string' || !isValidSaveData(JSON.parse(stripCloudBom(saveData)))) return 'failed';
     const previous = cloudLocalSaveData();
     // 2026/12/09 追加: サーバー側がこの端末より明らかに進んでいない場合は、
     // 確認なしに置き換えない。発行端末のセーブが同期されておらず、サーバーに
@@ -662,7 +668,7 @@ function cloudMarkRedeemAdoptPending(showRetryDialog = true): void {
 function cloudSaveFingerprint(saveData: string | null): string {
   if (!saveData) return '';
   try {
-    const d = JSON.parse(saveData);
+    const d = JSON.parse(stripCloudBom(saveData));
     if (!d || typeof d !== 'object') return '';
     delete d.savedAt;
     delete d.updatedAt;
@@ -916,7 +922,7 @@ interface CloudSaveSummary {
 function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): CloudSaveSummary | null {
   if (!saveData) return null;
   try {
-    const d = JSON.parse(saveData);
+    const d = JSON.parse(stripCloudBom(saveData));
     if (!d || typeof d !== 'object') return null;
     const stages = Array.isArray(d.stages) ? d.stages : [];
     const maxStage = stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0);
@@ -1036,7 +1042,7 @@ function cloudStableStringify(value: unknown): string {
 function cloudCanonicalSave(saveData: string | null): string | null {
   if (!saveData) return null;
   try {
-    const parsed = JSON.parse(saveData);
+    const parsed = JSON.parse(stripCloudBom(saveData));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const d: Record<string, unknown> = { ...parsed };
     for (const k of CLOUD_SAVE_METADATA_KEYS) delete d[k];
@@ -2026,7 +2032,7 @@ function cloudMaybePromptCodeAfterFirstSave(): void {
 function cloudMaybePromptCodeAfterProgress(saveData: string): void {
   if (cloudState.codePromptedProgress) return;
   try {
-    const parsed = JSON.parse(saveData);
+    const parsed = JSON.parse(stripCloudBom(saveData));
     const proofs = typeof parsed.stageProofs === 'number' ? parsed.stageProofs : 0;
     if (proofs < 1) return;
     cloudState.codePromptedProgress = true;

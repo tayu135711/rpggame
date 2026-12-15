@@ -1024,7 +1024,7 @@ function saveDataSubstantivelyEqual(a: string | null, b: string | null): boolean
   if (!a || !b) return false;
   const canonical = (raw: string): string | null => {
     try {
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(stripSaveBom(raw));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
       const d: Record<string, any> = { ...parsed };
       delete d.savedAt;
@@ -1339,7 +1339,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (!raw) return false;
 
   let data;
-  try { data = JSON.parse(raw); }
+  try { data = JSON.parse(stripSaveBom(raw)); }
   catch (err) {
     console.error('セーブデータの読み込みに失敗しました', err);
     // 2026/12/03 追加(バグ修正の弾・S2): セーブはあるのにJSONが壊れている。次のセーブで
@@ -1688,7 +1688,7 @@ function loadGame(showMsg: boolean = true): boolean {
       try {
         const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
         if (legacyRaw) {
-          const legacy = JSON.parse(legacyRaw);
+          const legacy = JSON.parse(stripSaveBom(legacyRaw));
           if (Array.isArray(legacy)) {
             for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
           }
@@ -2492,7 +2492,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
     let currentValid = false;
     if (current) {
-      try { currentValid = isValidSaveData(JSON.parse(current)); } catch (err) { currentValid = false; }
+      try { currentValid = isValidSaveData(JSON.parse(stripSaveBom(current))); } catch (err) { currentValid = false; }
     }
     // 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
     // 読み込み自体まで止めない。本体の書き込み失敗は従来どおり失敗として扱う

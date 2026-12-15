@@ -204,9 +204,21 @@ void onlineRenderAnnouncements(body);
 // 2026/12/16 修正(点検): 一覧は画像なしで取得し、画像は hasImage のものだけ
 // 個別取得する(バックエンドPR #89)。旧応答(imageDataUrl同梱)でも表示できる。
 function onlineAnnouncementImageUrl(value: unknown): string {
-const url = typeof value === 'string' ? value : '';
-return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(url) ? url : '';
+// 2026/12/16 修正(フロント監査候補3): 改行・空白入りのdata URLも吸収する。
+// 形式検証自体は維持し、gifも安全な画像形式として受け付ける。
+const url = typeof value === 'string' ? value.replace(/\s+/g, '') : '';
+return /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(url) ? url : '';
 }
+
+// itemsにnull等が混ざっても一覧全体・未読判定が落ちないようにする。
+function onlineAnnouncementItems(result: { status: number; body: any }): any[] | null {
+const raw = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
+if (!raw) return null;
+return raw.filter((item: any) => item && typeof item === 'object' && !Array.isArray(item)).slice(0, 50);
+}
+
+// 再描画のたびに画像を再取得しないための小さなキャッシュ(上限つき)。
+const onlineAnnouncementImageCache = new Map<string, string>();
 
 function onlineAnnouncementImg(imageUrl: string): HTMLImageElement {
 const img = document.createElement('img');
@@ -217,10 +229,18 @@ return img;
 }
 
 async function onlineLoadAnnouncementImage(id: string, card: HTMLElement, bodyEl: HTMLElement): Promise<void> {
+const cached = onlineAnnouncementImageCache.get(id);
+if (cached) {
+if (card.isConnected) card.insertBefore(onlineAnnouncementImg(cached), bodyEl);
+return;
+}
 try {
 const result = await onlineApi('GET', `/api/v1/announcements/${encodeURIComponent(id)}/image`);
 const imageUrl = result.status === 200 && result.body ? onlineAnnouncementImageUrl(result.body.imageDataUrl) : '';
-if (!imageUrl || !card.isConnected) return;
+if (!imageUrl) return;
+if (onlineAnnouncementImageCache.size >= 20) onlineAnnouncementImageCache.clear();
+onlineAnnouncementImageCache.set(id, imageUrl);
+if (!card.isConnected) return;
 card.insertBefore(onlineAnnouncementImg(imageUrl), bodyEl);
 } catch { /* 画像だけ取れなくても本文は出す */ }
 }
@@ -234,7 +254,7 @@ body.append(list);
 let result: { status: number; body: any };
 try { result = await onlineApi('GET', '/api/v1/announcements?includeImages=false'); }
 catch { result = { status: 0, body: null }; }
-const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
+const items = onlineAnnouncementItems(result);
 list.textContent = '';
 if (result.status !== 200 || !items) {
 list.append(onlineStateCard('お知らせを取得できませんでした。', { onRetry: () => { void onlineRenderAnnouncements(body); } }));
@@ -3067,7 +3087,7 @@ const cs = onlineCloud();
 if (!cs) return false;
 try {
 const result = await onlineApi('GET', '/api/v1/announcements?includeImages=false');
-const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
+const items = onlineAnnouncementItems(result);
 if (result.status !== 200 || !items) return false;
 const read = onlineLoadJsonSet(ONLINE_READ_KEY);
 return items.some((item: any) => !read.has(String(item.id)));

@@ -461,6 +461,9 @@ function stepFieldBattle(state: FieldBattleState, input: FieldBattleInput, dt: n
     const amount = h.hp - hpBeforeHealItem; // loop28: 満タン近くでは実量を表示
     h.healLockUntil = state.time + FB_HEAL_LOCK;
     events.push({ type: 'heroHeal', amount, x: h.x, z: h.z });
+  } else if (input.heal && state.time >= h.healLockUntil) {
+    // loop33: 満タン・回復アイテム切れで押しても無反応だった(理由を伝える。消費・数値は不変)
+    events.push({ type: 'heroHealInvalid', label: h.healItems <= 0 ? '回復アイテムは もうない！' : 'HPは まんたんだ！', x: h.x, z: h.z });
   }
   const healLocked = state.time < h.healLockUntil;
 
@@ -520,6 +523,9 @@ function stepFieldBattle(state: FieldBattleState, input: FieldBattleInput, dt: n
     }
     events.push({ type: 'skillFx', x: h.x, z: h.z });
     if (state.phase !== 'fight') return events;
+  } else if (!healLocked && input.skill && state.time >= h.attackReadyAt && h.mp < FB_SKILL_MP_COST) {
+    // loop33: MP不足でとくぎを押しても無反応だった
+    events.push({ type: 'skillInvalid', label: 'MPが たりない！', x: h.x, z: h.z });
   }
   if (!healLocked && input.ult && h.ult >= FB_ULT_MAX) {
     // 必殺: 壊れていない弱点全部と体に大ダメージ
@@ -534,6 +540,9 @@ function stepFieldBattle(state: FieldBattleState, input: FieldBattleInput, dt: n
     }
     h.ult = 0; // 必殺自身のダメージでゲージが戻らないよう、最後に空にする
     events.push({ type: 'ultFx', x: h.x, z: h.z });
+  } else if (!healLocked && input.ult && h.ult < FB_ULT_MAX) {
+    // loop33: ゲージ未満で必殺を押しても無反応だった
+    events.push({ type: 'ultInvalid', label: 'ひっさつゲージが たまっていない！', x: h.x, z: h.z });
   }
 
   return events;
@@ -1054,6 +1063,12 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
         break;
       case 'heroHeal':
         fbShowMessage(`回復アイテムで ${ev.amount}回復した`, 1600);
+        break;
+      // loop33: 無効入力の理由表示(満タン/アイテム切れ/MP不足/ゲージ未満)
+      case 'heroHealInvalid':
+      case 'skillInvalid':
+      case 'ultInvalid':
+        fbShowMessage(ev.label || '', 1200);
         break;
       case 'ultFx':
         fbShowMessage('ひっさつ！', 1400);

@@ -853,6 +853,7 @@ function resolvePvpRound(
         else events.push({ type: 'miss', side: oppSide, fighterIdx: recipientIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
       }
       if (skill.cleanseSelf) {
+        let pvpCleanseSelfAny = false; // loop33: 誰も解けていないと宣言だけで無言だった(通常戦闘loop30と同じ結果表示)
         own.fighters.forEach((fighter, idx) => {
           if ((fighter.atkDebuffTurns || 0) > 0 || fighter.bound || (fighter.boundTurns || 0) > 0) {
             fighter.atkDebuffTurns = 0;
@@ -865,9 +866,10 @@ function resolvePvpRound(
             fighter.boundTurns = 0;
             // loop28: 倒れた味方は状態だけ解き、緑の光・反応のイベントは
             // 出さない(通常戦闘cleanseSelfは生存者だけに演出する)。
-            if (fighter.hp > 0) events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true });
+            if (fighter.hp > 0) { pvpCleanseSelfAny = true; events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true }); }
           }
         });
+        if (!pvpCleanseSelfAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic, missText: 'からだの へんかは なかった！' });
       }
       return;
     }

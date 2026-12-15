@@ -66,6 +66,8 @@ let pvpTimeout: number | null = null;
 let pvpDeadline = 0;
 let pvpTimerHandle: number | null = null;
 let pvpLocalNonce = 0;
+/** helloを送済みか。startの重複でnonceを作り直すと両画面のシードがずれるため、再送を止める */
+let pvpHelloSent = false;
 let pvpRemoteNonce: number | null = null;
 let pvpLocalName = '';
 let pvpRemoteName = '';
@@ -250,6 +252,7 @@ function pvpReset(): void {
   pvpClearTimeout();
   pvpStopTimerHud();
   pvpRemoteNonce = null;
+  pvpHelloSent = false;
   pvpRemoteName = '';
   pvpLocalTeam = null;
   pvpRemoteTeam = null;
@@ -579,15 +582,18 @@ function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelD
 }
 
 function pvpReadRemoteTeam(value: unknown): PvpTeam {
-  if (!pvpIsRecord(value) || typeof value.name !== 'string' || value.name.length > 40
+  if (!pvpIsRecord(value) || typeof value.name !== 'string' || value.name.length < 1 || value.name.length > 40
       || !Array.isArray(value.fighters) || value.fighters.length < 1 || value.fighters.length > PVP_MAX_FIGHTERS) {
     throw new Error('相手のパーティ情報が正しくありません。');
   }
 
   const fighters = value.fighters.map((entry): PvpFighter => {
-    if (!pvpIsRecord(entry) || typeof entry.name !== 'string' || entry.name.length > 40
-        || !Number.isFinite(entry.hp) || !Number.isFinite(entry.maxHp) || !Number.isFinite(entry.atk)
-        || !Number.isFinite(entry.mp) || !Number.isFinite(entry.maxMp) || !Number.isFinite(entry.spd)
+    // 2026/12/15 修正(夜間バグ探し第3周): 正規の送信値はHP/MP/すばやさが整数で、
+    // 名前と属性は必ず入る。小数・空名・属性なしは検証漏れとして弾く
+    // (攻撃力だけは鮮度倍率で小数になるため有限値のまま通す)。
+    if (!pvpIsRecord(entry) || typeof entry.name !== 'string' || entry.name.length < 1 || entry.name.length > 40
+        || !Number.isInteger(entry.hp) || !Number.isInteger(entry.maxHp) || !Number.isFinite(entry.atk)
+        || !Number.isInteger(entry.mp) || !Number.isInteger(entry.maxMp) || !Number.isInteger(entry.spd)
         || !Number.isFinite(entry.critChance) || !Array.isArray(entry.skills)
         || entry.skills.length > PVP_CAP_SKILL_COUNT
         || Number(entry.maxHp) <= 0 || Number(entry.maxHp) > PVP_CAP_MAX_HP
@@ -597,7 +603,8 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         || Number(entry.atk) < 0 || Number(entry.atk) > PVP_CAP_ATK
         || Number(entry.spd) < 0 || Number(entry.spd) > PVP_CAP_SPD
         || Number(entry.critChance) < 0 || Number(entry.critChance) > 1
-        || (typeof entry.element === 'string' && !['fire', 'water', 'nature', 'dark', 'light'].includes(entry.element))) {
+        || typeof entry.element !== 'string'
+        || !['fire', 'water', 'nature', 'dark', 'light'].includes(entry.element)) {
       throw new Error('相手のキャラクター情報が正しくありません。');
     }
     const skills = entry.skills.map((rawSkill): PvpSkill => {
@@ -610,17 +617,28 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         return Number(value);
       };
       const optTurns = (value: unknown): number | undefined => {
-        const turns = optNum(value, 0, PVP_CAP_SKILL_TURNS);
-        return turns === undefined ? undefined : Math.floor(turns);
+        // ターン数は正規では1以上の整数。0は解決側で既定値(2〜3)に化けるため弾く。
+        if (value === undefined) return undefined;
+        if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > PVP_CAP_SKILL_TURNS) {
+          throw new Error('相手の技情報が正しくありません。');
+        }
+        return Number(value);
+      };
+      const optPosNum = (value: unknown, max: number): number | undefined => {
+        // 割合・倍率の0は既定値に化けたり別効果になったりするため、入っているなら正の値だけ通す
+        const num = optNum(value, 0, max);
+        if (num !== undefined && num <= 0) throw new Error('相手の技情報が正しくありません。');
+        return num;
       };
       const optFlag = (value: unknown): boolean | undefined => {
         if (value === undefined) return undefined;
         if (typeof value !== 'boolean') throw new Error('相手の技情報が正しくありません。');
         return value ? true : undefined;
       };
-      if (!pvpIsRecord(rawSkill) || typeof rawSkill.id !== 'string' || typeof rawSkill.name !== 'string'
+      if (!pvpIsRecord(rawSkill) || typeof rawSkill.id !== 'string' || rawSkill.id.length < 1 || rawSkill.id.length > 40
+          || typeof rawSkill.name !== 'string' || rawSkill.name.length < 1 || rawSkill.name.length > 40
           || typeof rawSkill.element !== 'string' || !Number.isFinite(rawSkill.dmgMult)
-          || !Number.isFinite(rawSkill.critChance) || !Number.isFinite(rawSkill.mpCost)
+          || !Number.isFinite(rawSkill.critChance) || !Number.isInteger(rawSkill.mpCost)
           || !['fire', 'water', 'nature', 'dark', 'light'].includes(rawSkill.element)
           || Number(rawSkill.dmgMult) < 0 || Number(rawSkill.dmgMult) > PVP_CAP_SKILL_DMG_MULT
           || Number(rawSkill.critChance) < 0
@@ -650,19 +668,19 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         mpCost: Number(rawSkill.mpCost),
         role: rawSkill.role as PvpSkillRole,
         targetMode: rawSkill.targetMode as PvpTargetMode,
-        healPct: optNum(rawSkill.healPct, 0, PVP_CAP_SKILL_PCT),
-        revivePct: optNum(rawSkill.revivePct, 0, PVP_CAP_SKILL_PCT),
-        atkBuffMult: optNum(rawSkill.atkBuffMult, 0.1, PVP_CAP_SKILL_BUFF_MULT),
-        defBuffMult: optNum(rawSkill.defBuffMult, 0.1, 2),
-        spdBuffMult: optNum(rawSkill.spdBuffMult, 0.1, PVP_CAP_SKILL_BUFF_MULT),
-        critBuffPct: optNum(rawSkill.critBuffPct, 0, 1),
+        healPct: optPosNum(rawSkill.healPct, PVP_CAP_SKILL_PCT),
+        revivePct: optPosNum(rawSkill.revivePct, PVP_CAP_SKILL_PCT),
+        atkBuffMult: optNum(rawSkill.atkBuffMult, 1, PVP_CAP_SKILL_BUFF_MULT),
+        defBuffMult: optNum(rawSkill.defBuffMult, 0.1, 1),
+        spdBuffMult: optNum(rawSkill.spdBuffMult, 1, PVP_CAP_SKILL_BUFF_MULT),
+        critBuffPct: optPosNum(rawSkill.critBuffPct, 1),
         buffTurns: optTurns(rawSkill.buffTurns),
         atkDebuffMult: optNum(rawSkill.atkDebuffMult, 0.1, 1),
         debuffTurns: optTurns(rawSkill.debuffTurns),
         hitRate: optNum(rawSkill.hitRate, 0, 1),
         bindTarget: optFlag(rawSkill.bindTarget),
         tauntTurns: optTurns(rawSkill.tauntTurns),
-        selfDefBuffMult: optNum(rawSkill.selfDefBuffMult, 0.1, 2),
+        selfDefBuffMult: optNum(rawSkill.selfDefBuffMult, 0.1, 1),
         confuseChance: optNum(rawSkill.confuseChance, 0, 1),
         confuseTurns: optTurns(rawSkill.confuseTurns),
         angerChance: optNum(rawSkill.angerChance, 0, 1),
@@ -671,35 +689,61 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         glareTurns: optTurns(rawSkill.glareTurns),
         poisonChance: optNum(rawSkill.poisonChance, 0, 1),
         poisonTurns: optTurns(rawSkill.poisonTurns),
-        poisonPct: optNum(rawSkill.poisonPct, 0, PVP_CAP_SKILL_POISON_PCT),
+        poisonPct: optPosNum(rawSkill.poisonPct, PVP_CAP_SKILL_POISON_PCT),
         cleanseSelf: optFlag(rawSkill.cleanseSelf),
         bindTurns: optTurns(rawSkill.bindTurns),
-        defDebuffMult: optNum(rawSkill.defDebuffMult, 0.1, 5),
-        spdDebuffMult: optNum(rawSkill.spdDebuffMult, 0.1, 5),
+        defDebuffMult: optNum(rawSkill.defDebuffMult, 1, 5),
+        spdDebuffMult: optNum(rawSkill.spdDebuffMult, 0.1, 1),
         burnChance: optNum(rawSkill.burnChance, 0, 1),
         burnTurns: optTurns(rawSkill.burnTurns),
-        burnPct: optNum(rawSkill.burnPct, 0, PVP_CAP_SKILL_POISON_PCT),
-        lifestealPct: optNum(rawSkill.lifestealPct, 0, 1),
-        cleanse: (rawSkill.cleanse === 'target' || rawSkill.cleanse === 'all') ? rawSkill.cleanse : undefined,
-        mpRestore: optNum(rawSkill.mpRestore, 0, PVP_CAP_SKILL_MP_COST),
+        burnPct: optPosNum(rawSkill.burnPct, PVP_CAP_SKILL_POISON_PCT),
+        lifestealPct: optPosNum(rawSkill.lifestealPct, 1),
+        cleanse: (() => {
+          if (rawSkill.cleanse === undefined) return undefined;
+          if (rawSkill.cleanse !== 'target' && rawSkill.cleanse !== 'all') {
+            throw new Error('相手の技情報が正しくありません。');
+          }
+          return rawSkill.cleanse;
+        })(),
+        mpRestore: (() => {
+          if (rawSkill.mpRestore === undefined) return undefined;
+          if (!Number.isInteger(rawSkill.mpRestore) || Number(rawSkill.mpRestore) < 1
+              || Number(rawSkill.mpRestore) > PVP_CAP_SKILL_MP_COST) {
+            throw new Error('相手の技情報が正しくありません。');
+          }
+          return Number(rawSkill.mpRestore);
+        })(),
         counterTurns: optTurns(rawSkill.counterTurns),
         counterMult: optNum(rawSkill.counterMult, 0, 5),
         coverTurns: optTurns(rawSkill.coverTurns),
-        coverMult: optNum(rawSkill.coverMult, 0, 1),
-        chargeMult: optNum(rawSkill.chargeMult, 0, PVP_CAP_SKILL_DMG_MULT),
+        coverMult: optNum(rawSkill.coverMult, 0.1, 1),
+        chargeMult: optPosNum(rawSkill.chargeMult, PVP_CAP_SKILL_DMG_MULT),
         mimic: optFlag(rawSkill.mimic),
         desperate: optFlag(rawSkill.desperate),
-        nutritionGain: optNum(rawSkill.nutritionGain, 0, 3),
+        nutritionGain: optPosNum(rawSkill.nutritionGain, 3),
         motion: (typeof rawSkill.motion === 'string'
           && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard', 'fishing'].includes(rawSkill.motion))
           ? rawSkill.motion : undefined,
         explosion: optFlag(rawSkill.explosion),
-        selfDamagePct: optNum(rawSkill.selfDamagePct, 0, 0.5),
+        selfDamagePct: optPosNum(rawSkill.selfDamagePct, 0.5),
       };
     });
+    if (new Set(skills.map((entrySkill) => entrySkill.id)).size !== skills.length) {
+      throw new Error('相手の技情報が正しくありません。');
+    }
+    // モデル情報は正規の送信では必ず入る。無い場合に名前から推測すると、
+    // 名前だけ「うに大王」にしてとげの反撃を付けられてしまうため弾く。
+    if (entry.model === undefined) {
+      throw new Error('相手のキャラクター表示情報が正しくありません。');
+    }
+    const model = pvpReadModelDescriptor(entry.model, entry.name);
+    if (model.kind === 'monster' && model.typeName === 'うに大王'
+        && !((entry.name === 'うに大王' || entry.name === '深海のうに大王') && entry.element === 'water')) {
+      throw new Error('相手のキャラクター表示情報が正しくありません。');
+    }
     return {
       name: entry.name,
-      element: typeof entry.element === 'string' ? entry.element as ElementKey : 'nature',
+      element: entry.element as ElementKey,
       hp: Number(entry.hp),
       maxHp: Number(entry.maxHp),
       mp: Number(entry.mp),
@@ -708,7 +752,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
       spd: Number(entry.spd),
       critChance: Number(entry.critChance),
       skills,
-      model: pvpReadModelDescriptor(entry.model, entry.name),
+      model,
     };
   });
   if (!fighters.some((fighter) => fighter.hp > 0)) {
@@ -743,6 +787,7 @@ function pvpSend(message: object): void {
 }
 
 function pvpSendHello(): void {
+  pvpHelloSent = true;
   pvpLocalNonce = pvpRandomNonce();
   pvpSend({ t: 'hello', v: PVP_VERSION, nonce: pvpLocalNonce, name: pvpLocalName });
 }
@@ -890,7 +935,8 @@ function pvpPickBackground(stageNo: number): void {
 function pvpReceiveBackground(stageNo: unknown): void {
   if (!pvpBattleState || pvpFinished) return;
   const stage = pvpBackgroundStages().find((entry) => entry.no === stageNo);
-  if (!stage) throw new Error('相手が選んだ背景が正しくありません。');
+  // 背景は見た目だけなので、不正な指定で対戦を中断せず無視する
+  if (!stage) return;
   if (stage.no === pvpBgStage) return;
   pvpApplyBackground(stage.no);
   pvpAppendLog(`${pvpRemoteName} が背景を「${stage.name}」に変えました。`);
@@ -1000,13 +1046,18 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
 type PvpStatusBadge = { label: string; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; turns: number | null };
 function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
   const badges: PvpStatusBadge[] = [];
+  if (fighter.defending) badges.push({ label: 'ぼうぎょ中', kind: 'buff', turns: null });
   if ((fighter.atkBuffTurns || 0) > 0) badges.push({ label: '攻', kind: 'buff', dir: 'up', turns: fighter.atkBuffTurns! });
-  if ((fighter.defBuffTurns || 0) > 0) badges.push({ label: '守', kind: 'buff', dir: 'up', turns: fighter.defBuffTurns! });
+  if ((fighter.defBuffTurns || 0) > 0) {
+    // defBuffMult は被ダメージ倍率。1超は守りが弱くなる側 (通常戦闘バッジと同じ向き判定)
+    const defDown = (fighter.defBuffMult ?? 1) > 1;
+    badges.push({ label: '守', kind: defDown ? 'debuff' : 'buff', dir: defDown ? 'down' : 'up', turns: fighter.defBuffTurns! });
+  }
   if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) >= 1) badges.push({ label: '速', kind: 'buff', dir: 'up', turns: fighter.spdBuffTurns! });
   if ((fighter.critBuffTurns || 0) > 0) badges.push({ label: '会心', kind: 'buff', dir: 'up', turns: fighter.critBuffTurns! });
   if ((fighter.atkDebuffTurns || 0) > 0) badges.push({ label: '攻', kind: 'debuff', dir: 'down', turns: fighter.atkDebuffTurns! });
   if ((fighter.tauntTurns || 0) > 0) badges.push({ label: '挑発中', kind: 'buff', turns: fighter.tauntTurns! });
-  if (fighter.bound) badges.push({ label: '足止め', kind: 'debuff', turns: (fighter.boundTurns || 0) > 1 ? fighter.boundTurns! : null });
+  if (fighter.bound || (fighter.boundTurns || 0) > 0) badges.push({ label: '足止め', kind: 'debuff', turns: (fighter.boundTurns || 0) > 1 ? fighter.boundTurns! : null });
   if ((fighter.confuseTurns || 0) > 0) badges.push({ label: 'こんらん', kind: 'debuff', turns: fighter.confuseTurns! });
   if ((fighter.angerTurns || 0) > 0) badges.push({ label: 'おこり', kind: 'debuff', turns: fighter.angerTurns! });
   if ((fighter.glareTurns || 0) > 0) badges.push({ label: 'にらみ', kind: 'debuff', turns: fighter.glareTurns! });
@@ -1223,6 +1274,12 @@ function pvpBeginCommands(): void {
   pvpAllyTargetPick = null;
   pvpEnsureTarget();
   pvpAutoPickForced();
+  // 2026/12/15 修正(夜間バグ探し第3周): 全員が強制行動で自動確定したときも
+  // 送信まで進める (以前は誰も送信せず、両者とも全員強制だと無期限に止まった)。
+  if (pvpCmdOrder.length > 0 && pvpCmdPicked.length >= pvpCmdOrder.length) {
+    pvpSubmitCommands();
+    return;
+  }
   pvpUpdateCommandUI();
 }
 
@@ -1236,7 +1293,7 @@ function pvpAutoPickForced(): void {
   while (pvpCmdPicked.length < pvpCmdOrder.length) {
     const idx = pvpCmdOrder[pvpCmdPicked.length]!;
     const fighter = pvpBattleState[pvpOwnSide()].fighters[idx]!;
-    if (fighter.bound || (fighter.glareTurns || 0) > 0) {
+    if (fighter.bound || (fighter.boundTurns || 0) > 0 || (fighter.glareTurns || 0) > 0) {
       pvpCmdPicked.push({ fighterIdx: idx, type: 'defend' });
       continue;
     }
@@ -1248,7 +1305,11 @@ function pvpAutoPickForced(): void {
     }
     // ため中はためた技の発動で自動確定する(対象はためた時点の控え)
     if (fighter.chargingSkillId) {
-      const target = fighter.chargeTargetIdx ?? pvpEnsureTarget();
+      // ためた時点の対象が倒れていたら、生きている相手へ切り替えて送る
+      const chargeTarget = fighter.chargeTargetIdx;
+      const target = (chargeTarget !== undefined
+        && (pvpBattleState[pvpOtherSide()].fighters[chargeTarget]?.hp ?? 0) > 0)
+        ? chargeTarget : pvpEnsureTarget();
       if (target === null || target === undefined) break;
       pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: fighter.chargingSkillId });
       continue;
@@ -1530,11 +1591,17 @@ function pvpUndoAction(): void {
   while (pvpCmdPicked.length > 0 && !removedManual) {
     const last = pvpCmdPicked[pvpCmdPicked.length - 1]!;
     const lastFighter = pvpBattleState?.[pvpOwnSide()].fighters[last.fighterIdx];
-    const forced = !!lastFighter && (lastFighter.bound || (lastFighter.glareTurns || 0) > 0 || (lastFighter.angerTurns || 0) > 0);
+    const forced = !!lastFighter && (lastFighter.bound || (lastFighter.boundTurns || 0) > 0
+      || (lastFighter.glareTurns || 0) > 0 || (lastFighter.angerTurns || 0) > 0
+      || !!lastFighter.chargingSkillId);
     pvpCmdPicked.pop();
     if (!forced) removedManual = true;
   }
   pvpAutoPickForced();
+  if (pvpCmdOrder.length > 0 && pvpCmdPicked.length >= pvpCmdOrder.length) {
+    pvpSubmitCommands();
+    return;
+  }
   pvpUpdateCommandUI();
 }
 
@@ -1549,7 +1616,10 @@ function pvpSubmitCommands(): void {
   } catch (error) {
     pvpLocalActions = null;
     pvpSetStatus(error instanceof Error ? error.message : '行動を送信できませんでした。');
-    pvpBeginCommands();
+    // 全員自動確定のときは選び直しが無いため、再開すると送信失敗を繰り返す。
+    // そのまま止めて切断側の処理に任せる (手動分があるときだけ選び直す)。
+    if (pvpCmdPicked.length < pvpCmdOrder.length) pvpBeginCommands();
+    else pvpUpdateCommandUI();
   }
 }
 
@@ -1690,6 +1760,11 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'defend') {
+      if (pvpView) {
+        const viewDefender = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewDefender) viewDefender.defending = true;
+        pvpRefreshHud();
+      }
       pvpAppendLog(`${fighter.name} は ぼうぎょの構え！`);
       pvpActionStatus(`${fighter.name} は ぼうぎょの構え！`);
       const model = pvpModelForSide(event.side, event.fighterIdx);
@@ -2087,6 +2162,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters
             .flatMap((entry) => entry.skills)
             .find((entry) => entry.name === event.moveName);
+        if (viewTarget && event.stat === 'cover' && event.moveName === 'かばう') {
+          viewTarget.coverTurns = event.effectTurns ?? viewTarget.coverTurns;
+          viewTarget.coverMult = event.effectMult ?? viewTarget.coverMult;
+        }
         if (viewTarget && skill) {
           // 2026/12/16 修正(モーション点検loop19): 生成側は再付与時に
           // 「強い方・長い方を残す」合流(mergeBuffMultState等)なのに、
@@ -2369,7 +2448,7 @@ function pvpAfterRound(result: PvpRoundResult): void {
 
   pvpBeginCommands();
   pvpSetStatus(`${pvpRemoteName} と対戦中`);
-  if (pvpRemoteActions) {
+  if (pvpRemoteActions && !pvpLocalActions && !pvpResolving) {
     pvpArmTimeout('相手の選択を受け取りました。行動を決めてください……', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
   }
 }
@@ -2484,6 +2563,7 @@ function pvpHandleMessage(data: string): void {
     return;
   }
   if (data === 'start') {
+    if (pvpHelloSent) return; // start重複でnonceを作り直さない
     // ゾンビ入替の left の直後に来た start なら、退出扱いを取り消して対戦を始める
     if (pvpLeftGraceTimer !== null) { window.clearTimeout(pvpLeftGraceTimer); pvpLeftGraceTimer = null; }
     pvpSendHello();
@@ -2528,6 +2608,13 @@ function pvpHandleMessage(data: string): void {
   }
 
   if (message.t === 'hello') {
+    if (pvpBattleState || pvpFinished) return;
+    if (pvpRemoteNonce !== null && message.nonce === pvpRemoteNonce) return;
+    // 対戦開始後のhello再送は無視する (nonceを変えるとシードがずれる)。
+    // 同一nonceの再送も、partyの送り直しとタイムアウト延長を避けるため無視する。
+    // nonce衝突時の作り直し (別nonce・開始前) は従来どおり受け付ける。
+    if (pvpBattleState || pvpFinished) return;
+    if (pvpRemoteNonce !== null && message.nonce === pvpRemoteNonce) return;
     if (message.v !== PVP_VERSION) {
       pvpAbort('相手の対戦バージョンが違います。');
       return;
@@ -2548,6 +2635,7 @@ function pvpHandleMessage(data: string): void {
     return;
   }
   if (message.t === 'party') {
+    if (pvpBattleState || pvpFinished) return; // 開始後の再送は無視する
     if (pvpRemoteNonce === null || pvpLocalTeam === null) {
       throw new Error('相手のパーティ情報を受け取る順番が正しくありません。');
     }
@@ -2559,6 +2647,20 @@ function pvpHandleMessage(data: string): void {
     if (!pvpBattleState || !Array.isArray(message.actions) || !Number.isInteger(message.round)) {
       throw new Error('相手のターン情報が正しくありません。');
     }
+    // 同一内容の再送は無視する (内容が違う重複・未来ラウンドは従来どおり中断)。
+    // 過ぎたラウンドの再送も状態に影響しないため無視する。
+    const sameActions = (known: PvpAction[] | null | undefined): boolean => {
+      if (!known || known.length !== (message.actions as unknown[]).length) return false;
+      const norm = (list: unknown[]): string => JSON.stringify(list.map((entry) => {
+        const a = (entry && typeof entry === 'object') ? entry as Record<string, unknown> : {};
+        return [a.fighterIdx ?? null, a.type ?? null, a.targetIdx ?? null, a.skillId ?? null];
+      }));
+      return norm(known) === norm(message.actions as unknown[]);
+    };
+    if (Number(message.round) < pvpBattleState.round) return;
+    if (Number(message.round) === pvpBattleState.round && sameActions(pvpRemoteActions)) return;
+    if (pvpPendingRemote && Number(message.round) === pvpPendingRemote.round
+        && sameActions(pvpPendingRemote.actions)) return;
     // こちらがまだ演出を見ている間に、相手が先に次のターンを選んで送ってくることがある。取り置いて、演出のあとで受け付ける
     if (pvpResolving && message.round === pvpBattleState.round + 1 && !pvpPendingRemote) {
       pvpPendingRemote = { round: Number(message.round), actions: message.actions as PvpAction[] };

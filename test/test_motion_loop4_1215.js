@@ -32,7 +32,7 @@ check('息切れ終了後に頭の傾きを戻し、共通表示が上書きし�
   trainer.includes('u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後')
   && common.includes('(model.userData.dashExhaustionUntil || 0) > elapsedMs'));
 check('モデル作り直しで一時演出状態を落とす',
-  trainer.includes("'blockyMixerPaused', 'fieldHealMotionUntil', 'chestOpenAnim', 'dashExhaustionUntil'"));
+  trainer.includes("'blockyMixerPaused', 'fieldHealMotionUntil', 'fieldHealMotionToken', 'chestOpenAnim', 'dashExhaustionUntil'"));
 // 島の残り
 check('発見物の時間が進む', discovery.includes('islandDiscoveryTime += dt;'));
 check('漂着後に水面を基準へ戻す',

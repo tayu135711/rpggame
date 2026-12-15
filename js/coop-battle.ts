@@ -2563,6 +2563,8 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   if (bs) {
     // 2026/12/11 追加(キャラ強さ調整): まねるのパネル表示用にホストの記録を映す
     bs.lastAllySkill = state.lastAllySkill || null;
+    // 2026/12/16 修正(第5周): まねる表示もホスト記録へ同期する
+    bs.lastEnemySkill = (state as any).lastEnemySkill || null;
     bs.enemies = [s.bossEnemy, ...s.minionEnemies];
     if (bs.targetIdx >= bs.enemies.length) bs.targetIdx = 0;
     if (typeof (window as any).placeBattleModels === 'function') (window as any).placeBattleModels();

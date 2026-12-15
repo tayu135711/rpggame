@@ -91,7 +91,8 @@ check('中景の既定の組み合わせがある', Array.isArray(defaultKinds) 
 
 // ---------- 3. 中景の配置(敵の列の後ろ、遠景の前) ----------
 // 敵の列は z=-2.2〜-2.9、遠景は dist 9〜13(z≈-10.5〜-14.5)。中景はその間(z=-4.2〜-6.2)。
-check('中景の z が -4.9〜-6.9(敵の後列より奥)', sceneSrc.includes('const z = -4.9 - random() * 2.0;'));
+check('中景の z が -4.9〜-6.9(敵の後列より奥)', sceneSrc.includes('let z = -4.9 - random() * 2.0;'));
+check('龍(16)の中景は中央を空けて奥へ逃がす', sceneSrc.includes('stageNo === 16') && sceneSrc.includes('z = -6.4 - random() * 1.2;'));
 check('中景の x が -3.1〜3.1 に広がる', sceneSrc.includes('-3.1 + (6.2 * i) / (count - 1)'));
 check('中景は遠景とは別の乱数の種を使う', sceneSrc.includes('createBattleBackgroundRandom(stageNo + 1000)'));
 check('中景は影を落とさない', (() => {
@@ -281,6 +282,9 @@ if (skyThemeFn && skyThemes && skyDefault) {
   const getTheme = runFunction(skyThemeFn, ['STAGE_SKY_THEMES', 'STAGE_SKY_THEME_DEFAULT'], [skyThemes, skyDefault]);
   check('ステージ7の地面の色が取れる', getTheme(7).groundInner === '#7a2a12');
   check('表に無いステージは既定のテーマになる', getTheme(99).groundInner === '#e8ecef');
+  check('イベント105にも専用テーマがある(既定の灰色に落ちない)', getTheme(105).groundInner === '#bfe0d2');
+  check('イベント101〜105の中景と光輪色がある',
+    [101,102,103,104,105].every(n => sceneSrc.includes(n + ': [')) && sceneSrc.includes('105: 0xbdeeff'));
   const colorsFn = extractRunnableFunction(sceneSrc, 'function arenaMidgroundColors(', 'stageNo');
   check('arenaMidgroundColors を動かせる', !!colorsFn);
   if (colorsFn) {

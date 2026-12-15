@@ -173,17 +173,31 @@ console.log('\n仲間の追従:');
     position: { x, y: 0, z }, rotation: { y: 0 }, userData: {}, id: Math.random(),
   });
   const sandboxProps = {
-    player: { position: { x: 0, z: 0 } },
+    // 実物の player は3Dモデルで rotation を持つ。追従はリーダーの向きを読むためモックにも付ける
+    player: { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } },
     fieldPartyModels: [],
     FOLLOW_GAP: 1.3,
     FOLLOW_SPEED: 5.52,
+    PLAYER_SPEED: 4.8,
     currentStageNo: 1,
     currentMapMode: 'stage',
     window: { stairsHeightAt: () => 0 },
   };
   const sandbox = { console, performance, ...sandboxProps };
   vm.createContext(sandbox);
-  vm.runInContext(extractFunction(party, 'updateFieldFollowers') + '\nglobalThis.__api = { updateFieldFollowers };', sandbox);
+  // 2026/12/15 追従配置の変更で updateFieldFollowers は設定値とヘルパー群に
+  // 依存するようになったため、依存先も一緒に抽出する
+  vm.runInContext([
+    extractConst(party, 'FIELD_FOLLOW_MOTION'),
+    extractFunction(party, 'measureFollowerRadius'),
+    extractFunction(party, 'followerGapFor'),
+    extractFunction(party, 'followerPositionFree'),
+    extractFunction(party, 'moveFollowerToward'),
+    extractFunction(party, 'placeFollowerBehindLeader'),
+    extractFunction(party, 'followerLagParts'),
+    extractFunction(party, 'updateFollowerWalkMotion'),
+    extractFunction(party, 'updateFieldFollowers'),
+  ].join('\n') + '\nglobalThis.__api = { updateFieldFollowers };', sandbox);
   const upd = sandbox.__api.updateFieldFollowers;
 
   const far = mkModel(30, 0);

@@ -410,6 +410,13 @@ api.applyMotionParts(partModel, 0.3, 0.55, 'bolt', prof);
 check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形)', sidePart.node.rotation.x < sidePart.baseX - 0.4, String(sidePart.node.rotation.x));
 api.resetMotionParts(partModel);
 check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
+// 2026/12/14 実機指摘: 桜餅は専用ポーズで動かすため汎用パーツ登録をしない
+// (顔の飾りが top 部品へ付け替えられて技中に顔が消えるのを防ぐ)
+{
+  const sakura = new THREE.Group();
+  sakura.userData = { isSakuramochi: true };
+  check('桜餅は汎用モーションパーツに登録されない', api.registerMotionParts(sakura).length === 0);
+}
 
 // 2026/12/13 修正: 頭が高い位置にあるモデル(キーンとひめ型)でも目が頭と一緒に動く
 {
@@ -643,6 +650,110 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('ため中: ためが解けたら表示も消える', fxSrc2.includes('!g.entity.chargingSkill && !g.entity.chargingSkillId'));
   check('ため開始: 構えのモーションと音がある', fxSrc2.includes('window.playChargeStartMotion = playChargeStartMotion') && fxSrc2.includes('SFX.chargeGather'));
   check('反撃: 受け止めて返す動きがある', fxSrc2.includes('window.playCounterMotion = playCounterMotion') && fxSrc2.includes('spawnCounterSlashFX'));
+  // かばう反撃の見せ場: 専用時間1250ms、5拍の姿勢、かばう中は重い受け止め
+  const counterSrc = fxSrc2.slice(fxSrc2.indexOf('const COVER_COUNTER_MOTION = {'), fxSrc2.indexOf('window.coverCounterPose = coverCounterPose;'));
+  const cctx = { window: {}, Math, console };
+  vm.createContext(cctx);
+  vm.runInContext(strip('counter.ts', counterSrc) + '\nthis.api = { COVER_COUNTER_MOTION, coverCounterPose };', cctx);
+  const cm = cctx.api.COVER_COUNTER_MOTION;
+  const pose = cctx.api.coverCounterPose;
+  check('反撃: 専用演出時間が1250msに延びている(旧460ms)', cm.durationMs === 1250 && cm.strikeT === 0.62);
+  const p0 = pose(0, true), pBrace = pose(cm.braceEndT, true), pCharge = pose(cm.chargeEndT, true);
+  const pStrike = pose(cm.strikeT, true), pFollow = pose(cm.followEndT, true), pEnd = pose(1, true);
+  check('反撃: 開始と終了は基準姿勢に戻る',
+    Math.abs(p0.offset) < 1e-9 && Math.abs(p0.sy - 1) < 1e-9 && Math.abs(p0.swing) < 1e-9
+    && Math.abs(pEnd.offset) < 1e-9 && Math.abs(pEnd.sy - 1) < 1e-9 && Math.abs(pEnd.swing) < 1e-9);
+  check('反撃: 受け止めで後ろへ下がって潰れる', pBrace.phase === 'charge' && pBrace.offset < -0.2 && pBrace.sy < 0.85 && pBrace.lean < 0);
+  check('反撃: ためで武器をいっぱいに引いて震える', pCharge.swing <= -1.0 && pCharge.tremble === 1 && pCharge.offset < 0);
+  check('反撃: 当たる瞬間に踏み込んで伸び、振り抜く', pStrike.offset > 0.6 && pStrike.sy > 1.05 && pStrike.swing > 0.8 && pStrike.lean > 0);
+  check('反撃: 余韻で振り抜きを保持してから戻る', pFollow.swing > 0.4 && pFollow.offset > 0.4 && Math.abs(pEnd.swing) < 1e-9);
+  const pBraceLight = pose(cm.braceEndT, false), pStrikeLight = pose(cm.strikeT, false);
+  check('反撃: かばう中(heavy)は受け止めも踏み込みも大きい',
+    Math.abs(pBrace.offset) > Math.abs(pBraceLight.offset) && pStrike.offset > pStrikeLight.offset && pBrace.sy < pBraceLight.sy);
+  check('反撃: かばう中を自動で重い受け止めとして判定する',
+    fxSrc2.includes('(entity.coverTurns || 0) > 0') && fxSrc2.includes('spawnCounterBraceFX(mesh, heavy)'));
+  check('反撃: かばう飛び出しが反撃の腕を上書きしない', fxSrc2.includes('if (mesh.userData.counterAnim) return;'));
+  const uiSrc2 = read('js/battle-ui.ts');
+  check('反撃: 行動の区切りで反撃の残り時間まで待つ(次の行動に潰されない)',
+    uiSrc2.includes('counterMotionRemainingMs') && fxSrc2.includes('window.counterMotionRemainingMs = counterMotionRemainingMs'));
+  check('反撃: 数字は当たる瞬間に出し、とどめは即時表示',
+    fxSrc2.includes('window.showCounterDamagePopup = showCounterDamagePopup') && fxSrc2.includes('if (killing ||'));
+  const coopSrc2 = read('js/coop-battle.ts');
+  const roomSrc2 = read('js/online-room.ts');
+  check('反撃: 協力・対戦の再生も当たる瞬間と余韻まで待つ',
+    coopSrc2.includes('counterMs * 0.62') && roomSrc2.includes('counterMs * 0.62'));
+  // 味方の歩行と追従配置: 大きさで間隔が変わり、手足なしでも弾んで歩く
+  const partySrc2 = read('js/party.ts');
+  const followSrc = partySrc2.slice(partySrc2.indexOf('const FIELD_FOLLOW_MOTION = {'),
+    partySrc2.indexOf('(window as any).updateFollowerWalkMotion = updateFollowerWalkMotion;'));
+  const fctx = { window: {}, Math, console, PLAYER_SPEED: 4.8, performance: { now: () => 0 } };
+  vm.createContext(fctx);
+  vm.runInContext(strip('follow.ts', followSrc)
+    + '\nthis.api = { FIELD_FOLLOW_MOTION, followerGapFor, updateFollowerWalkMotion };', fctx);
+  const gapSmall = fctx.api.followerGapFor(null, { userData: { followRadius: 0.32 } });
+  const gapGolem = fctx.api.followerGapFor(null, { userData: { followRadius: 0.75 } });
+  const gapDragon = fctx.api.followerGapFor({ userData: { followRadius: 0.75 } }, { userData: { followRadius: 1.15 } });
+  check('追従: 小さいキャラは近く、大きいキャラは離れて並ぶ',
+    gapSmall >= 1.05 && gapGolem > gapSmall && gapDragon > gapGolem,
+    `small=${gapSmall} golem=${gapGolem} dragon=${gapDragon}`);
+  const fakeModel = () => ({
+    position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    userData: { baseScale: 1, walkPhase: 0 },
+  });
+  const walker = fakeModel();
+  let maxBob = 0, maxSway = 0;
+  for (let i = 0; i < 60; i++) {
+    fctx.api.updateFollowerWalkMotion(walker, 1 / 60, 4.8 / 60);
+    maxBob = Math.max(maxBob, walker.userData._followWalkBob || 0);
+    maxSway = Math.max(maxSway, Math.abs(walker.rotation.z));
+  }
+  check('歩行: 手足のないキャラも上下に弾んで傾く', maxBob > 0.03 && maxSway > 0.03,
+    `bob=${maxBob} sway=${maxSway}`);
+  for (let i = 0; i < 120; i++) fctx.api.updateFollowerWalkMotion(walker, 1 / 60, 0);
+  check('歩行: 止まると弾みと傾きが収まる',
+    (walker.userData._followWalkBob || 0) < 0.005 && Math.abs(walker.rotation.z) < 0.01
+    && Math.abs(walker.scale.y - 1) < 0.01);
+  const legged = fakeModel();
+  legged.userData.legL = { rotation: { x: 0 } };
+  legged.userData.legR = { rotation: { x: 0 } };
+  legged.userData.armL = { rotation: { x: 0.2 } };
+  legged.userData.armR = { rotation: { x: 0.2 } };
+  let legSwing = 0;
+  for (let i = 0; i < 60; i++) {
+    fctx.api.updateFollowerWalkMotion(legged, 1 / 60, 4.8 / 60);
+    legSwing = Math.max(legSwing, Math.abs(legged.userData.legL.rotation.x - legged.userData.legR.rotation.x));
+  }
+  check('歩行: 手足があるキャラは腕・脚を交互に振る', legSwing > 0.5, `swing=${legSwing}`);
+  check('追従: 大きく離れたらリーダーの後ろへ置き、重ねない',
+    partySrc2.includes('placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap)'));
+  check('追従: 止まっているときはリーダーの向きへ寄せる(横向きで止まらない)',
+    partySrc2.includes(': leaderAngle;'));
+  check('追従: 壁に沿って滑れるよう軸ごとに試す',
+    partySrc2.includes('moveFollowerToward') && partySrc2.includes('followerPositionFree'));
+  const trainerSrc2 = read('js/models-trainer.ts');
+  check('歩行: 桜餅の葉スカート・巾着・塩漬けの花が遅れて揺れる部品に登録される',
+    trainerSrc2.includes('followLagParts = [sakuraLeafMesh, sakuraLeafOutline, leafVeinGroup, pochette, flowerGroup]'));
+  check('歩行: タケオの釣り竿が遅れて揺れる部品に入る',
+    partySrc2.includes('add(model.userData.fishingRod)'));
+  // 実機指摘「桜餅が動くと目が体の中に食い込む」:
+  // 顔だけのグループを直接回すと後ろ傾けで目が沈むため、
+  // 戦闘・必殺バフ・店のすべての首傾けが奥行き補正つき入口を通る
+  const shopSrc2 = read('js/island-shop.ts');
+  check('桜餅: 顔の傾けは奥行き補正つき入口を通る(目が体へ食い込まない)',
+    trainerSrc2.includes('setSakuramochiHeadTilt')
+    && trainerSrc2.includes('headGroup.position.z = eyeZ - (eyeY * Math.sin(rotationX) + eyeZ * Math.cos(rotationX))')
+    && fxSrc2.includes('mesh.userData.setSakuramochiHeadTilt(rx, rz)')
+    && fxSrc2.includes('ud.setSakuramochiHeadTilt(headRx, headRz)')
+    && shopSrc2.includes('ud.setSakuramochiHeadTilt(rx, rz)')
+    && !/headGroup\.rotation\.[xz] =/.test(shopSrc2.replace('else { headGroup.rotation.x = rx; headGroup.rotation.z = rz; }', '')));
+  check('桜餅: 店のリアクションは前の首傾きと巾着の揺れを持ち越さない',
+    shopSrc2.includes('setHeadTilt(0, 0);')
+    && shopSrc2.includes('pouchResetBase'));
+  const foodSrc2 = read('js/models-food-monsters.ts');
+  check('歩行: 素材モデルは歩行クリップがあれば使う',
+    foodSrc2.includes('/walk|run/i') && partySrc2.includes("playStoneGolemClip(model, clipState)")
+    && partySrc2.includes("'Walk_menacing_loop'"));
   const audioSrc = read('js/audio.ts');
   check('ため・反撃の音がある', audioSrc.includes('chargeGather()') && audioSrc.includes('chargePulse(') && audioSrc.includes('chargeRelease()') && audioSrc.includes('counterSlash()'));
   const cmdSrc = read('js/battle-commands.ts');
@@ -669,6 +780,53 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('モーション点検: 味方の待機で武器パーツが基準へ戻る', fxSrc.includes('allyIdleParts') && fxSrc.includes("p.role === 'weapon'"));
   check('主人公点検: 勝利ポーズは両腕そろえて基準姿勢から上げる', fxSrc.includes('victoryArmBase') && fxSrc.includes('isBlockyHero || mesh.userData.heroForm'));
   check('主人公点検: 主人公の待機は両腕そろえて揺らす', fxSrc.includes('heroArmBase'));
+
+  // 桜餅専用モーション (2026/12/13 作り直し。バフ必殺技は対象外)
+  const sakuraMotion = pctx.window.SAKURAMOCHI_MOTION;
+  const sakuraPose = pctx.window.sakuramochiMotionPose;
+  const sakuraProfile = api.getCharacterMotionProfile({ name: '桜餅' });
+  check('桜餅: 浮遊・跳ね・橙の粒をやめ、ぷるん味付けと桜色になった',
+    sakuraProfile.flavor === 'purun' && sakuraProfile.hitStyle === 'squash'
+    && sakuraProfile.fxPattern === 'rise' && sakuraProfile.fxColor === 0xff8fab);
+  check('桜餅: バフ必殺技の supportStyle は触っていない',
+    sakuraProfile.supportStyle === 'hokuhoku');
+  check('桜餅: 攻撃の長さと当たる瞬間は従来どおり(1150ms / 0.625)',
+    api.getAttackMotionDuration('wobble', false) === 1150
+    && Math.abs(api.getAttackMotionStrikeDelay('wobble', false) / 1150 - 0.625) < 0.01
+    && sakuraMotion.attack.strike === 0.625);
+  const pose0 = sakuraPose('attack', 0);
+  const pose1 = sakuraPose('attack', 1);
+  check('桜餅: 攻撃ポーズは両端で基準姿勢へ戻る',
+    Math.abs(pose0.squashY) < 0.02 && Math.abs(pose1.squashY) < 0.02
+    && Math.abs(pose1.armRaise) < 0.02 && pose1.expression === 'normal');
+  const windup = sakuraPose('attack', 0.3);
+  const strike = sakuraPose('attack', 0.625);
+  check('桜餅: 溜めで潰れて腕を引き、当たる瞬間に伸びて両腕を押し出す',
+    windup.squashY < -0.05 && windup.armRaise < 0
+    && strike.squashY > 0.08 && strike.armRaise > 0.8 && strike.expression === 'angry');
+  check('桜餅: 被弾は閉じ線＋悲しみ、防御は怒り、勝利は喜びの表情',
+    sakuraPose('hit', 0.2).expression === 'sad'
+    && sakuraPose('hit', 0.2).closedEyes === true
+    && sakuraPose('hit', 0.9).closedEyes === false
+    && sakuraPose('hit', 0.8).expression === 'sad'
+    && sakuraPose('defend', 0.5).expression === 'angry'
+    && sakuraPose('victory', 0.5).expression === 'joy');
+  check('桜餅: 花びらと蒸気の粒は合計16個以内で顔を避ける軌道',
+    sakuraMotion.fx.petalCount + sakuraMotion.fx.steamCount <= 16
+    && sakuraMotion.fx.petalStartRadius >= 0.55
+    && sakuraMotion.fx.petalBaseY + sakuraMotion.fx.rise < 0.75);
+  check('桜餅: パーツは基準姿勢から計算し、終わりに戻す配線がある',
+    fxSrc.includes('applySakuramochiPartPose(mesh, pose)')
+    && fxSrc.includes('resetSakuramochiParts(mesh)')
+    && fxSrc.includes('spawnSakuramochiPetalFX'));
+  const shopSrc = read('js/island-shop.ts');
+  check('桜餅: 店の反応で喜び・悲しみの表情を使う',
+    shopSrc.includes("sweetPotatoReactionType === 'happy' ? 'joy'")
+    && shopSrc.includes("setSakuramochiShopExpression")
+    && shopSrc.includes("'shy'") && shopSrc.includes("'troubled'"));
+  const commonSrc = read('js/models-common.ts');
+  check('桜餅: 共通の感情処理が表情差分を上書きしない',
+    commonSrc.includes('isSakuramochi') && commonSrc.includes('sakuramochiExpressionActive'));
 }
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

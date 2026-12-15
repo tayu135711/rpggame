@@ -87,10 +87,17 @@ assert(calculateDrift(9, -9.5, 3300).dx < -0.7, '東の橋は西向きの横風�
 assert(Math.abs(calculateDrift(9, -9.5, 3300).dx) < 1.0, '横風は落下させる強さではない');
 assert(stage4.includes('buildStage4OceanRoute()') && /if \(!isStage4IslandPosition\(x, z\)\) continue/.test(stage4),
   '橋と島を描画し、敵や宝箱は岸へ配置する');
+// 2026/12/15 追従配置の変更で、仲間の安全判定は followerPositionFree に集約され、
+// 判定へ渡す変数名が nextX/nextZ から x/z に変わった。判定自体（ステージ4かつ
+// stage モードで安全地面の外を弾く）は残っているため、古い文字列ではなく、
+// 移動候補とリーダーの後ろへの配置の両方がその判定を通ることを確認する。
+const partySrc = fs.readFileSync(path.join(root, 'js/party.ts'), 'utf8');
 assert(main.includes('updateStage4RopeBridge(dt)') && main.includes('getStage4RopeBridgeDrift')
   && main.includes('isFieldPositionAllowed(enx, enz)')
-&& fs.readFileSync(path.join(root, 'js/party.ts'), 'utf8').includes('isStage4Safe(nextX, nextZ)')
-&& fs.readFileSync(path.join(root, 'js/party.ts'), 'utf8').includes("currentMapMode === 'stage'"),
+&& partySrc.includes('!isStage4Safe(x, z)')
+&& partySrc.includes("currentMapMode === 'stage'")
+&& partySrc.includes('followerPositionFree(model, nx, nz, fromX, fromZ)')
+&& partySrc.includes('followerPositionFree(model, cx, cz, leaderPos.x, leaderPos.z)'),
   'プレイヤー・敵・仲間が島と綱橋以外へ踏み出さない');
 
 const walls = [];

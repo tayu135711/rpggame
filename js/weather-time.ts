@@ -166,8 +166,10 @@ function computeAtmosphereTarget(base: AtmosphereBase, weather: GameWeather, hou
   let hemiSky = base.hemiSky, hemiGround = base.hemiGround, sunColor = base.sunColor;
   let fog = base.fog, fogNear = base.fogNear, fogFar = base.fogFar, bg = base.bg;
   // 夜: 暗くする(ただし下限あり)。空と霧は紺色に寄せる。
-  hemi *= 1 - 0.4 * night;
-  sun *= 1 - 0.45 * night;
+  // 2026/12/14 実機指摘「背景が夕方で暗くて見えない」: 夕方〜夜の
+  // 暗くし方を弱め、キャラと地形が読める明るさを残す(夕方の色味は維持)。
+  hemi *= 1 - 0.32 * night;
+  sun *= 1 - 0.36 * night;
   hemiSky = lerpColorHex(hemiSky, 0x2a3550, night * 0.7);
   hemiGround = lerpColorHex(hemiGround, 0x1a1626, night * 0.7);
   sunColor = lerpColorHex(sunColor, 0x8fa8d8, night * 0.7);
@@ -188,8 +190,8 @@ function computeAtmosphereTarget(base: AtmosphereBase, weather: GameWeather, hou
     hemi *= 0.9; sun *= 0.75;
   }
   // 明るさの下限(暗くしすぎない)。
-  hemi = Math.max(hemi, 0.4);
-  sun = Math.max(sun, 0.2);
+  hemi = Math.max(hemi, 0.52);
+  sun = Math.max(sun, 0.3);
   return { hemi, sun, hemiSky, hemiGround, sunColor, fog, fogNear, fogFar, bg, nightFactor: night };
 }
 window.computeAtmosphereTarget = computeAtmosphereTarget;

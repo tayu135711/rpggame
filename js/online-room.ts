@@ -1651,8 +1651,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const isCounter = event.moveName === '反撃';
       const pvpChargeRelease = !!(pvpSkill as any)?.chargeMult
         && !!pvpView && pvpView[event.side].fighters[event.fighterIdx]?.chargingSkillId === (pvpSkill as any).id;
-      const strikeDelay = isCounter ? 230 : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
-      const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
+      // 反撃は専用モーション(1250ms)の当たる瞬間62%まで待って数字を出す
+      const counterMs = ((window as any).COVER_COUNTER_MOTION && (window as any).COVER_COUNTER_MOTION.durationMs) || 1250;
+      const strikeDelay = isCounter ? Math.round(counterMs * 0.62) : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
+      const duration = isCounter ? counterMs : window.getAttackMotionDuration(motion, isEnemyAttacker);
       window.setBattleCameraMode?.('action');
       // 2026/12/12 修正(かばう合図の統一): 飛び出しは仕様側の damage イベントの
       // coveredFromIdx(本来の対象)で拾う。targetIdx はかばう側。
@@ -1721,7 +1723,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       }
       pvpActionStatus(`${target.name} に ${event.damage} ダメージ！${critical}${weakness}`, 'result');
 
-      if (!await pvpWaitForBattleTime(Math.min(240, Math.max(0, duration - strikeDelay)), epoch)) return false;
+      if (!await pvpWaitForBattleTime(isCounter ? Math.max(0, duration - strikeDelay) : Math.min(240, Math.max(0, duration - strikeDelay)), epoch)) return false;
       window.setBattleCameraMode?.('room');
       continue;
     }

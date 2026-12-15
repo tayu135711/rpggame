@@ -1227,16 +1227,40 @@ function syncDecorationSlotsVisibility(): void {
 syncDecorationSlotsVisibility();
 window.syncDecorationSlotsVisibility = syncDecorationSlotsVisibility;
 
+let decorationGuideHideTimer: { cancel: () => void } | null = null;
+
 function maybeShowDecorationGuide(): void {
   const guide = document.getElementById('decoration-guide');
   if (!guide) return;
+  if (decorationGuideHideTimer) { decorationGuideHideTimer.cancel(); decorationGuideHideTimer = null; }
+  guide.classList.remove('decoration-guide-out');
   const seen = typeof storyFlags !== 'undefined' && !!(storyFlags as any).seenDecorationRefreshGuide;
   guide.style.display = seen ? 'none' : 'block';
 }
 
 function dismissDecorationGuide(): void {
   const guide = document.getElementById('decoration-guide');
-  if (guide) guide.style.display = 'none';
+  // loop46島: 入りは.2秒フェードなのに「わかった」で二値消失していた。
+  // 入りと同じ.2秒で消してから畳む(既読・保存は従来どおり即時。
+  // reduced は即時、縦持ちは保留タイマーとpausedで横復帰に続きから)
+  if (guide && guide.style.display !== 'none' && !guide.classList.contains('decoration-guide-out')) {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      guide.style.display = 'none';
+    } else {
+      guide.classList.add('decoration-guide-out');
+      const hide = () => {
+        decorationGuideHideTimer = null;
+        guide.style.display = 'none';
+        guide.classList.remove('decoration-guide-out');
+      };
+      const schedule = (window as any).scheduleHeldTimeout as
+        ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+      if (typeof schedule === 'function') decorationGuideHideTimer = schedule(hide, 200);
+      else { const id = window.setTimeout(hide, 200); decorationGuideHideTimer = { cancel: () => window.clearTimeout(id) }; }
+    }
+  }
   if (typeof storyFlags !== 'undefined' && !(storyFlags as any).seenDecorationRefreshGuide) {
     (storyFlags as any).seenDecorationRefreshGuide = true;
     if (typeof saveGame === 'function') saveGame(false);

@@ -3909,7 +3909,14 @@ function closeTitleScreen() {
  */
 function reopenTitleScreen(): void {
   titleScreenOpen = true;
-  if (titleScreenEl) titleScreenEl.style.display = '';
+  if (titleScreenEl) {
+    titleScreenEl.style.display = '';
+    // loop46島: 島から戻る瞬間にタイトルが二値で出ていたため、
+    // モーダルと同じ.18秒フェードで入る(初回起動・表示条件は不変)
+    titleScreenEl.classList.remove('title-reopen-fade');
+    void titleScreenEl.offsetWidth;
+    titleScreenEl.classList.add('title-reopen-fade');
+  }
   document.body.classList.add('title-screen-active');
   // 読み込み表示: closeTitleScreen で止めたポーリングを再開し、
   // 読み込み済みなら「準備ができました！」を出してから消える通常の流れに戻す

@@ -8342,6 +8342,19 @@ function triggerChestOpenAnimation(chest: any): void {
   chestSparkleAnims.push({ sparkle, elapsedMs: 0, duration: 500 });
 }
 
+/** 場面切替で開封アニメを片付ける。きらめきは装飾リストに無く、
+ *  500ms以内に場面が変わると次の場面に浮いたまま残っていたため、
+ *  除去と破棄まで行う(蓋・せり上がりは宝箱側の片付けに任せ参照だけ捨てる) */
+function clearChestAnimations(): void {
+  for (const a of chestSparkleAnims) {
+    if (window.scene && a.sparkle) window.scene.remove(a.sparkle);
+    if (a.sparkle && typeof disposeStageGeometry === 'function') disposeStageGeometry(a.sparkle);
+  }
+  chestSparkleAnims = [];
+  openingChestAnims = [];
+  chestSpawnRiseAnims = [];
+}
+
 /** 毎フレーム呼び出して、開封中の宝箱のふた・きらめきアニメを進める */
 function updateChestAnimations(dt: number = 0): void {
   const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
@@ -13187,6 +13200,7 @@ function clearStageObjects(): void {
   mazeWallMeshes   = [];
   removableWallAnims = []; // 沈み/せり上がり途中の壁も場面ごと片付ける
   dismissGoldenChestShowcase(true); // 宝箱ショーケースの光・粒子も場面ごと片付ける(dt駆動化で残り得るため)
+  clearChestAnimations(); // loop53: 開封きらめきが次の場面に残らないように
   enemyMeshFades = [];
   mazeWallColliders = [];
   enemies.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });

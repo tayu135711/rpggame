@@ -1117,6 +1117,9 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
 function clearHiddenRooms(): void {
   hiddenRooms = [];
   hiddenRoomDebris = [];
+  // loop53: 沈下退場の参照も場面ごと捨てる(メッシュ自体は装飾リスト側で
+  // 破棄される。残すと次の場面で破棄済みメッシュを動かし続けていた)
+  hiddenRoomSinkExits = [];
   hiddenRoomInteractUntil = 0;
   hiddenRoomKenneyCheckUntil = 0;
 }

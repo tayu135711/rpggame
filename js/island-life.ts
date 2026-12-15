@@ -155,7 +155,14 @@ function syncIslandResidents() {
       return;
     }
     const model = islandLifeBuildModel(fighter); if (!model) return;
-    const home = { x: -3.4 + (index % 4) * 2.2, z: 2.6 + Math.floor(index / 4) * 1.5 };
+    // 既存住民と同じ帰属位置を割り当てない(入替後に徘徊範囲が重なる)
+    const usedHomes = new Set(islandResidents.map(r => `${r.home.x.toFixed(2)},${r.home.z.toFixed(2)}`));
+    let slot = index;
+    for (let s = 0; s < 12; s++) {
+      const cand = { x: -3.4 + (s % 4) * 2.2, z: 2.6 + Math.floor(s / 4) * 1.5 };
+      if (!usedHomes.has(`${cand.x.toFixed(2)},${cand.z.toFixed(2)}`)) { slot = s; break; }
+    }
+    const home = { x: -3.4 + (slot % 4) * 2.2, z: 2.6 + Math.floor(slot / 4) * 1.5 };
     model.position.set(home.x, 0, home.z); model.rotation.y = Math.random() * Math.PI * 2; islandScene.add(model);
     islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10, walkPhase: Math.random() * Math.PI * 2, walkAmp: 0, baseScale: model.scale.x || 1, visualKey } as any);
   });

@@ -40,9 +40,9 @@ check('料理演出中はタブ切替・閉じるができない',
   && life.includes("'#cooking-tabs .cooking-tab'"));
 check('外見プレビューのまばたきは共通表示に一本化',
   !appearance.includes('blinker(true)') && appearance.includes('まばたきは共通表示'));
-check('図鑑アクション割り込みで姿勢が残らない',
-  dex.includes('_viewerModelWrapper.position.set(0, 0, 0);')
-  && dex.includes('_viewerModelWrapper.scale.set(1, 1, 1);'));
+check('図鑑アクション割り込みで姿勢が残らない(ループ9で180msブレンド化)',
+  dex.includes('viewerBlendFrom')
+  && dex.includes('_viewerModelWrapper.position.set(0, 0, 0);'));
 check('図鑑自動回転・冷蔵庫向き・島カメラはdt換算',
   dex.includes('_spherical.theta += 0.006 * frameDt * 60;')
   && dex.includes('1 - Math.pow(1 - 0.12, fridgeDt * 60)')

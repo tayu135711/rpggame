@@ -699,7 +699,7 @@ function addStage6Plate(kind: Stage6Plate['kind'], startS: number): Stage6Plate 
   if (kind === 'enemy') {
     const enemy = spawnEnemy(pos.x, pos.z, [18, 19, 20, 21, 22]);
     if (enemy) {
-      enemy.visionRange = 0; // 皿の上では追いかけず、すれ違いで戦闘になる
+      enemy.visionRange = 0; (enemy as any).onStage6Plate = true; // 皿の上では追いかけず、すれ違いで戦闘になる
       enemy.homeX = pos.x;
       enemy.homeZ = pos.z;
       if (enemy.wanderTarget && typeof enemy.wanderTarget.set === 'function') enemy.wanderTarget.set(pos.x, 0, pos.z);

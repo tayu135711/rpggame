@@ -1639,6 +1639,15 @@ function disposeDecorationMesh(mesh: any): void {
 }
 
 function buildMovableDecorationGhost(targetId: string): any {
+  // 実物そのものを複製してゴーストにする。簡易形状・等倍だと噴水の形や
+  // ヤシ・岩の個体スケールとずれ、置いた瞬間に見た目が跳んでいた
+  const actual = typeof (window as any).getIslandMovableDecorationMesh === 'function'
+    ? (window as any).getIslandMovableDecorationMesh(targetId) : null;
+  if (actual) {
+    const ghost = makeDecorationGhost(actual);
+    ghost.position.set(0, 0, 0);
+    return ghost;
+  }
   if (targetId === 'fountain') {
     const group = new THREE.Group();
     const basin = new THREE.Mesh(
@@ -1653,14 +1662,18 @@ function buildMovableDecorationGhost(targetId: string): any {
     );
     pillar.position.y = 0.75;
     group.add(pillar);
-    return makeDecorationGhost(group);
+    const ghost = makeDecorationGhost(group);
+    ghost.userData.ownsGeometry = true;
+    return ghost;
   }
   const key = targetId.startsWith('lamp-') ? 'lamppost'
     : targetId.startsWith('bench-') ? 'bench'
     : targetId.startsWith('tree-') ? 'palmtree'
     : 'rock';
   const def = DECORATION_ITEM_DEFS.find(item => item.key === key);
-  return makeDecorationGhost(def ? def.build() : new THREE.Group());
+  const ghost = makeDecorationGhost(def ? def.build() : new THREE.Group());
+  ghost.userData.ownsGeometry = true;
+  return ghost;
 }
 
 function evaluateDecorationPlacement(rawX: number, rawZ: number): { x: number; z: number; slotId: string | null; valid: boolean; reason: string } {
@@ -1890,7 +1903,9 @@ function startDecorationPlacement(mode: DecorationPlacementMode, source: Decorat
     label = target.label;
     radius = target.radius;
     initialPoint = { x: target.x, z: target.z };
-    rotation = 0;
+    const actualMesh = typeof (window as any).getIslandMovableDecorationMesh === 'function'
+      ? (window as any).getIslandMovableDecorationMesh(source.movableId) : null;
+    rotation = actualMesh ? actualMesh.rotation.y : 0; // 回転操作の結果を確定へ反映する
   }
 
   closeDecorationPicker();
@@ -1924,7 +1939,7 @@ function startDecorationPlacement(mode: DecorationPlacementMode, source: Decorat
 function teardownDecorationPlacement(preserveFinalMesh = false): void {
   if (decorationPlacementGhost) {
     islandScene.remove(decorationPlacementGhost);
-    disposeDecorationGhost(decorationPlacementGhost, decorationPlacementSource.kind === 'movable');
+    disposeDecorationGhost(decorationPlacementGhost, !!decorationPlacementGhost.userData?.ownsGeometry); // 実物複製はジオメトリ共有のため破棄しない
     decorationPlacementGhost = null;
   }
   if (!preserveFinalMesh && decorationPlacementSource.kind === 'inventory' && decorationPlacementFinalMesh) {
@@ -2119,7 +2134,7 @@ function confirmDecorationPlacement(): void {
     }
   } else if (source.kind === 'movable') {
     const move = window.moveIslandDecoration;
-    success = typeof move === 'function' && !!move(source.movableId, point.x, point.z);
+    success = typeof move === 'function' && !!move(source.movableId, point.x, point.z, rotation);
     if (success) {
       setDecorationMovableSelection(source.movableId);
       if (typeof showToast === 'function') showToast(`${decorationPlacementLabel || '飾り'}を 移動したよ`);

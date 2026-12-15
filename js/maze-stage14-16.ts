@@ -791,6 +791,19 @@ function buildStage15SandWind(
   stageDecorations.push(stage15SandPoints);
 }
 
+/** 干し足場の上面高さ。足場の外・沈んでいる間は0(主人公・仲間がすのこへ沈まない) */
+function stage15PlatformHeightAt(x: number, z: number): number {
+  let best = 0;
+  for (const state of stage15RunStates) {
+    const r = state.rect;
+    if (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ) continue;
+    const top = state.platform ? state.platform.position.y + 0.06 : 0;
+    if (top > best) best = top;
+  }
+  return best;
+}
+(window as any).stage15PlatformHeightAt = stage15PlatformHeightAt;
+
 /** 日よけの開け閉め。干し上がりと日陰戻しを切り替える */
 function toggleStage15Awning(state: Stage15RunState): void {
   state.dried = !state.dried;
@@ -2393,7 +2406,9 @@ function stage16SyncRidePosition(dt: number): void {
     const windX = Math.sin(angle), windZ = Math.cos(angle);
     for (let i = 0; i < stage16WindParticles.length; i++) {
       const w = stage16WindParticles[i]!;
-      const t = (stage16ParticleTime * (0.4 + flow * 1.6) + w.phase) % 1;
+      if (typeof (w as any)._windPhase !== 'number') (w as any)._windPhase = w.phase;
+      (w as any)._windPhase = ((w as any)._windPhase + Math.max(0, dt) * (0.4 + flow * 1.6)) % 1; // 速度変更で跳ばない
+      const t = (w as any)._windPhase;
       const along = 3 - t * 7;
       const sideX = Math.cos(angle), sideZ = -Math.sin(angle);
       pos.setXYZ(i,

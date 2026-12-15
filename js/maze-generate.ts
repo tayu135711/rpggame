@@ -1198,8 +1198,8 @@ function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number;
   const riseEnd = warnEnd + MOVING_CHOCO_WALL_MOVE_MS; // 4100
   const upEnd = riseEnd + MOVING_CHOCO_WALL_UP_MS; // 6500
   if (t < downEnd) return { phase: 'down', fraction: 0, shaking: false };
-  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK, shaking: true };
-  if (t < riseEnd) return { phase: 'rising', fraction: (t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false };
+  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * Math.min(1, (t - downEnd) / 250), shaking: true }; // 警告開始で跳ばず徐々に顔を出す
+  if (t < riseEnd) return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * ((t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS), shaking: false }; // 警告の顔出しから連続させる
   if (t < upEnd) return { phase: 'up', fraction: 1, shaking: t >= upEnd - MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS };
   return { phase: 'lowering', fraction: 1 - (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false };
 }
@@ -9193,6 +9193,16 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
 
 /** 村人の待機アニメーション(毎フレーム呼び出す) */
 function updateVillagerIdle(dt: number): void {
+  const pendingKeepers: any[] = (window as any).vtPendingKeepers || [];
+  if (pendingKeepers.length) { villagerNPCs.push(...pendingKeepers); (window as any).vtPendingKeepers = []; }
+  // 話しかけた主人公の向きもなめらかに回す
+  const pl = (window as any).player;
+  if (pl && typeof pl.userData?.faceTargetYaw === 'number') {
+    let diff = pl.userData.faceTargetYaw - pl.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    pl.rotation.y += diff * (1 - Math.exp(-8 * Math.max(0, dt)));
+    if (Math.abs(diff) < 0.01) delete pl.userData.faceTargetYaw;
+  }
   if (villagerNPCs.length === 0) return;
   const t0 = performance.now() / 1000;
   villagerNPCs.forEach(v => {
@@ -9201,6 +9211,13 @@ function updateVillagerIdle(dt: number): void {
       window.updateBlockyHeroMixer(v.mesh, performance.now());
     } else if (v.mesh && !v.mesh.userData.dialogueTalkAnim) {
       v.mesh.rotation.z = Math.sin(t0 * 1.1) * 0.03;
+    }
+    // 話しかけられた向きへなめらかに回る(開始瞬間の跳び防止)
+    if (v.mesh && typeof v.mesh.userData.faceTargetYaw === 'number') {
+      let diff = v.mesh.userData.faceTargetYaw - v.mesh.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      v.mesh.rotation.y += diff * (1 - Math.exp(-8 * Math.max(0, dt)));
+      if (Math.abs(diff) < 0.01) delete v.mesh.userData.faceTargetYaw;
     }
   });
 }
@@ -9219,7 +9236,7 @@ function updateVillagerProximity(): void {
   if (!player) return;
 
   for (const v of villagerNPCs) {
-    if (!v.mesh) continue;
+    if (!v.mesh || (v as any).idleOnly) continue;
     const dist = Math.hypot(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
     const near = dist < VILLAGER_TRIGGER_DIST;
     if (near && typeof updateVillagerHint === 'function') updateVillagerHint(true);
@@ -9228,8 +9245,11 @@ function updateVillagerProximity(): void {
       // 2026/12/15 追加(同系統点検): 話す相手と向かい合う向きにする
       // (村人が背を向けたまま話す形を避ける。会話内容は不変)
       if (v.mesh) {
-        v.mesh.rotation.y = Math.atan2(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
-        player.rotation.y = Math.atan2(v.mesh.position.x - player.position.x, v.mesh.position.z - player.position.z);
+        v.mesh.userData.faceTargetYaw = Math.atan2(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
+        // 主人公も即時でなく、向き変数へ寄せて次の移動開始で跳ばないようにする
+        const targetYaw = Math.atan2(v.mesh.position.x - player.position.x, v.mesh.position.z - player.position.z);
+        player.userData.faceTargetYaw = targetYaw;
+        if (typeof (window as any).playerAngle === 'number') (window as any).playerAngle = targetYaw;
       }
       const lines = (typeof v.dialogueLines === 'function') ? v.dialogueLines() : v.dialogueLines;
       // 2026/12/03 追加(de): 仲良し2人組は会話のあとに返事の選択肢を出すため、
@@ -11305,15 +11325,17 @@ window.startTrainerBattle = startTrainerBattle;
 /** 階段ゲートの上にいる場所の高さ。階段の外は0。仲間の追従でも使う
  * (2026/12/09 追加: 仲間だけ高さ0のままで段に埋まって見えた実機報告への対処)。 */
 function stairsHeightAt(x: number, z: number): number {
-  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return 0;
+  const platformY = typeof (window as any).stage15PlatformHeightAt === 'function'
+    ? (window as any).stage15PlatformHeightAt(x, z) : 0;
+  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return platformY;
   const lx = x - bossGate.x;
   const lz = z - bossGate.z;
   if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
-    if (lz <= -1.0) return 2.5;
+    if (lz <= -1.0) return Math.max(2.5, platformY);
     const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
-    return 0.5 * (stepIdx + 1);
+    return Math.max(0.5 * (stepIdx + 1), platformY);
   }
-  return 0;
+  return platformY;
 }
 (window as any).stairsHeightAt = stairsHeightAt;
 
@@ -11336,6 +11358,7 @@ function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
   if (typeof pitfallFallState !== 'undefined' && pitfallFallState) return; // 落下中は落下アニメ優先
+  if ((window as any).surprisePitfallFalling) return; // ステージ12落とし穴も同様
   const targetY = stairsHeightAt(player.position.x, player.position.z);
   const k = Math.min(1, (dt || 0.016) * 10);
   player.position.y += (targetY - player.position.y) * k;

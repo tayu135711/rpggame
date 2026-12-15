@@ -183,12 +183,12 @@ check('t=0はdown(開いている・上がり0・震えない)',
   (() => { const s = api.movingChocoWallPhaseAt(0); return s.phase === 'down' && s.fraction === 0 && !s.shaking; })());
 check('t=2599はまだdown', api.movingChocoWallPhaseAt(2599).phase === 'down');
 check('t=2600はwarn(警告・少し顔を出す・震える)',
-  (() => { const s = api.movingChocoWallPhaseAt(2600); return s.phase === 'warn' && s.fraction === api.MOVING_CHOCO_WALL_WARN_PEEK && s.shaking; })());
+  (() => { const s = api.movingChocoWallPhaseAt(2600); return s.phase === 'warn' && s.fraction === 0 && s.shaking; })()); // ループ9: 警告開始で跳ばず徐々に顔を出す
 check('t=3499はまだwarn', api.movingChocoWallPhaseAt(3499).phase === 'warn');
-check('t=3500はrising(上がり始め・上がり0)',
-  (() => { const s = api.movingChocoWallPhaseAt(3500); return s.phase === 'rising' && s.fraction === 0; })());
+check('t=3500はrising(警告の顔出しから連続)',
+  (() => { const s = api.movingChocoWallPhaseAt(3500); return s.phase === 'rising' && Math.abs(s.fraction - api.MOVING_CHOCO_WALL_WARN_PEEK) < 0.001; })());
 check('t=3800はrisingの途中(上がり0.5)',
-  (() => { const s = api.movingChocoWallPhaseAt(3800); return s.phase === 'rising' && Math.abs(s.fraction - 0.5) < 0.001; })());
+  (() => { const s = api.movingChocoWallPhaseAt(3800); return s.phase === 'rising' && Math.abs(s.fraction - (api.MOVING_CHOCO_WALL_WARN_PEEK + (1 - api.MOVING_CHOCO_WALL_WARN_PEEK) * 0.5)) < 0.001; })());
 check('t=4100はup(閉じている・上がり1)',
   (() => { const s = api.movingChocoWallPhaseAt(4100); return s.phase === 'up' && s.fraction === 1 && !s.shaking; })());
 check('t=6000はupの末尾で震える(下がる合図)',

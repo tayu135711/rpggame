@@ -168,13 +168,13 @@ check('部屋5の出口の近くに宝箱がある', stage12Src.includes("spawnC
 // ---------- 毎フレーム処理の配線 ----------
 console.log('--- 毎フレーム処理の配線 ---');
 check('部屋4の松明パズル関数が定義されている', stage12Src.includes('function updateStage12Room4TorchPuzzle()'));
-check('部屋5の落とし穴関数が定義されている', stage12Src.includes('function updateStage12Room5Pitfall()'));
+check('部屋5の落とし穴関数が定義されている', stage12Src.includes('function updateStage12Room5Pitfall(dt = 0.016)'));
 check('main.ts が部屋4の松明パズルを毎フレーム呼んでいる',
   /if \(typeof updateStage12Room4TorchPuzzle === 'function'\) updateStage12Room4TorchPuzzle\(\);/.test(mainSrc));
 check('main.ts が部屋5の落とし穴を毎フレーム呼んでいる',
-  /if \(typeof updateStage12Room5Pitfall === 'function'\) updateStage12Room5Pitfall\(\);/.test(mainSrc));
+  /if \(typeof updateStage12Room5Pitfall === 'function'\) updateStage12Room5Pitfall\(dt\);/.test(mainSrc));
 check('部屋4の更新は room4 のときだけ動く', /function updateStage12Room4TorchPuzzle\(\) \{[\s\S]{0,200}stage12ActiveRoom !== 'room4'/.test(stage12Src));
-check('部屋5の更新は room5 のときだけ動く', /function updateStage12Room5Pitfall\(\) \{[\s\S]{0,200}stage12ActiveRoom !== 'room5'/.test(stage12Src));
+check('部屋5の更新は room5 のときだけ動く', /function updateStage12Room5Pitfall\(dt = 0\.016\) \{[\s\S]{0,200}stage12ActiveRoom !== 'room5'/.test(stage12Src));
 check('部屋4の間違いは部屋1と同じ罰則(全消灯＋ばけもの2体)',
   stage12Src.includes('stage12LightTorchRoom4') && /function stage12LightTorchRoom4[\s\S]{0,2500}spawnEnemy\(-2, 0, \[0, 6\]\)/.test(stage12Src)
   && /function stage12LightTorchRoom4[\s\S]{0,2500}spawnEnemy\(2, 0, \[0, 6\]\)/.test(stage12Src));

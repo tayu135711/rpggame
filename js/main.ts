@@ -2065,10 +2065,10 @@ function animate() {
     if (typeof (window as any).updateNightmareClownChase === 'function') (window as any).updateNightmareClownChase(dt);
     // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
     if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
-    if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();
+    if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall(dt);
     // 2026/12/02 追加: 部屋4(松明6本)・部屋5(崩れる床・幅広)の毎フレーム処理
     if (typeof updateStage12Room4TorchPuzzle === 'function') updateStage12Room4TorchPuzzle();
-    if (typeof updateStage12Room5Pitfall === 'function') updateStage12Room5Pitfall();
+    if (typeof updateStage12Room5Pitfall === 'function') updateStage12Room5Pitfall(dt);
     if (typeof updateStage12BogAnimations === 'function') updateStage12BogAnimations(dt);
     // 2026/08/16 追加: 装飾の人魂(will-o-wisp)を漂わせる
     if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {
@@ -2157,7 +2157,7 @@ function animate() {
       const weatherVisionMult = (typeof window.getWeatherVisionMult === 'function') ? window.getWeatherVisionMult() : 1;
       // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5で精霊の光を持つと敵の感知範囲が少し広がる
       const spiritVisionMult = (typeof (window as any).getStage5SpiritVisionMult === 'function') ? (window as any).getStage5SpiritVisionMult() : 1;
-      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
+      const canSeePlayer = !e.isGuardBoss && !(e as any).onStage6Plate && dirLen <= (e.visionRange ?? 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。
@@ -2359,7 +2359,7 @@ function animate() {
             e.mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
           }
         }
-      } else if (!e.isGuardBoss) {
+      } else if (!e.isGuardBoss && !(e as any).onStage6Plate) { // 皿敵はベルトが位置・向きを決める
         // === 彺徨モード: 配置位置(ホーム)のまわりを徘徊し、離れすぎたら戻る ===
         // 2026/12/09 変更(敵の離れすぎ対策): 現在位置中心のランダムウォークをやめ、
         // pickEnemyWanderTarget でホーム中心の徘徊先を選ぶ。追跡・逃走で離れた敵は
@@ -2477,7 +2477,7 @@ function animate() {
           ? Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24 : 0;
         const idleBob = (0.5 + 0.5 * Math.sin(performance.now() / 400 + e.mesh.id)) * 0.03 * (1 - fw.amp);
         const walkBob = Math.abs(Math.sin(fw.phase)) * 0.09 * fw.amp;
-        e.mesh.position.y = Math.max(chargeBob, idleBob + walkBob);
+        e.mesh.position.y = ((e as any).onStage6Plate ? 0.185 : 0) + Math.max(chargeBob, idleBob + walkBob); // 皿上面へ接地
         const swing = Math.sin(fw.phase) * 0.5 * fw.amp;
         const base = eud.fieldWalkLimbBase;
         const hasAssetClip = !!(eud.foodMixer || eud.golemMixer || eud.dragonMixer);

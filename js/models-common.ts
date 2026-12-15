@@ -1748,7 +1748,8 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
       model.position.y += bob - (presentation.lastBob || 0);
       presentation.lastBob = bob;
     }
-    if (!sakuraDedicatedIdle) model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * (lively ? 0.014 : 0.006);
+    // 戦闘待機の傾き・伸縮は待機側が決める。共通表示で上書きすると消える
+    if (!sakuraDedicatedIdle && !lively) model.rotation.z = presentation.baseRotationZ + Math.sin(t * 1.15) * 0.006;
     // 2026/10/30 改善: フィールド・島・戦闘の各モデルで保持している基準倍率(baseScale)を
     // 待機・呼吸演出の基準にも確実に同期する。モデル生成直後(1倍)のまま呼吸アニメが
     // 1倍へ戻してしまう問題を防ぐ。
@@ -1760,7 +1761,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
         presentation.baseScale.set(explicitBaseScale, explicitBaseScale, explicitBaseScale);
       }
     }
-    if (presentation.baseScale && !sakuraDedicatedIdle) {
+    if (presentation.baseScale && !sakuraDedicatedIdle && !lively) {
       model.scale.copy(presentation.baseScale);
       if (model.userData.highlighted && typeof model.userData.highlightFactor === 'number') {
         model.scale.multiplyScalar(model.userData.highlightFactor); // 行動中の強調拡大を消さない
@@ -1771,7 +1772,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     }
     // 2026/11/11 追加: 「いま行動を選んでいる味方」は、カメラの方へ体を向けて顔を見せる(battle-camera.ts の setAllyCommandTurn)。
     // 行動が始まると resetAllAllyPoses が向きを元(敵の方向)に戻すので、ここは待機中の向き変更だけを担当する。
-    if (typeof model.userData.faceCameraYaw === 'number') {
+    if (typeof model.userData.faceCameraYaw === 'number' && !lively) { // 戦闘中は待機側が顔向きを決める(二重・フレームレート依存防止)
       let diff = model.userData.faceCameraYaw - model.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       // 毎フレーム固定割合だと高リフレッシュレートで速く向き終わる。経過時間で寄せる(60fpsで従来の0.16倍)。

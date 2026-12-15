@@ -1021,6 +1021,10 @@ function vtKeeper(x: number, z: number): void {
   const m = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC({ name: `てんしゅ${vtStageNo}` }) : new THREE.Group();
   m.position.set(x, 0, z);
   vtAdd(m);
+  // 店主だけ完全静止にならないよう、村人の待機更新へ登録する(会話は店側が担当)
+  const pending: any[] = (window as any).vtPendingKeepers || [];
+  pending.push({ mesh: m, dialogueLines: null, cooldownUntil: 0, idleOnly: true });
+  (window as any).vtPendingKeepers = pending;
 }
 
 function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, outZ: number): { inX: number; inZ: number } {

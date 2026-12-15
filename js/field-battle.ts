@@ -919,7 +919,10 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
               sdx * Math.sin(sh) + sdz * Math.cos(sh));
           }
           fbSpoutMesh.visible = true;
-          setTimeout(() => { if (fbSpoutMesh) fbSpoutMesh.visible = false; }, 700);
+          // クジラの移動・回転・上下動で柱が判定位置からずれないよう、発動位置を控えて毎フレーム合わせ直す
+          (fbSpoutMesh as any).userData = (fbSpoutMesh as any).userData || {};
+          (fbSpoutMesh as any).userData.spoutWorld = tg && tg.kind === 'spout' ? { x: tg.x, z: tg.z } : null;
+          (fbSpoutMesh as any).userData.spoutHideAt = (fbState ? fbState.time : 0) + 0.7;
         }
         break;
       case 'weakpointBreak':
@@ -1028,6 +1031,19 @@ function fbSyncMeshes(now: number): void {
     };
     fbWhaleMesh.rotation.y = b.heading;
     fbWhaleMesh.rotation.z = 0.16 * staggerAmt + Math.sin(now * 0.0012) * 0.04 * (1 - staggerAmt);
+    if (fbSpoutMesh && fbSpoutMesh.visible) {
+      const sud = (fbSpoutMesh as any).userData || {};
+      if (typeof sud.spoutHideAt === 'number' && fbState.time >= sud.spoutHideAt) fbSpoutMesh.visible = false;
+      else if (sud.spoutWorld) {
+        const sdx = sud.spoutWorld.x - fbWhaleMesh.position.x;
+        const sdz = sud.spoutWorld.z - fbWhaleMesh.position.z;
+        const sh = fbWhaleMesh.rotation.y;
+        fbSpoutMesh.position.set(
+          sdx * Math.cos(sh) - sdz * Math.sin(sh),
+          0.2 - fbWhaleMesh.position.y,
+          sdx * Math.sin(sh) + sdz * Math.cos(sh));
+      }
+    }
     if (fbWhaleTail) fbWhaleTail.rotation.y = Math.sin(now * 0.004) * 0.4;
   }
   for (const wp of fbState.weakpoints) {

@@ -92,7 +92,7 @@ const count = (src, needle) => src.split(needle).length - 1;
     cmdSrc.includes('updateAllyHpList();\n  updateHpBar(); // loop27'));
   const atkSeg = segment(cmdSrc, 'const debuffHit = (typeof window.rollDebuffHit', '着弾のアップを少し見せて');
   check('味方攻撃技の足止め: 輪と反応を出す',
-    atkSeg.includes("spawnSupportSkillEffect(bindMeshAtk, skill.effectElement || fighter.element, 'debuff')")
+    atkSeg.includes("spawnSupportSkillEffect(bindMeshAtk, skill.effectElement || fighter.element || 'nature', 'debuff')") // loop27統合時追随: 実装側の属性フォールバック'nature'を含む形に合わせる
     && atkSeg.includes("triggerSupportTargetReaction(bindMeshAtk, 'debuff')"));
   check('味方攻撃技: デバフ付与後に敵バッジを更新する',
     atkSeg.includes('updateHpBar(); // loop27'));
@@ -168,7 +168,7 @@ async function portraitProbe() {
     let blocked = true;
     let firedAt = 0;
     const startedAt = Date.now();
-    const ctx = { console, setTimeout, window: { isPortraitOrientationBlocked: () => blocked } };
+    const ctx = { console, setTimeout, window: { isPortraitOrientationBlocked: () => blocked, setTimeout, clearTimeout } }; // loop27統合時追随: 実装がwindow.setTimeout経由のため抽出環境にも渡す
     vm.createContext(ctx);
     vm.runInContext(`${stripTypeScriptTypes(seg)}\nthis.held = portraitHeldTimeout;`, ctx);
     ctx.held(() => { firedAt = Date.now() - startedAt; }, 200);

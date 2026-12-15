@@ -258,7 +258,7 @@ check('「拾っても大丈夫」: おべんとうタブはレシピの解放�
 check('「拾っても大丈夫」: 限定メニューなど、レシピ外の料理は addCookedMeal でそのまま入る',
 !/function addCookedMeal[\s\S]{0,600}?isRecipeUnlocked/.test(islandLifeSrc));
 check('「拾っても大丈夫」: 旧セーブは作ったことがあるレシピ＋スタートレシピをおぼえている扱いにする(移行処理)',
-islandLifeSrc.includes('unlockedRecipes = [\'ぽかぽかおべんとう\']') && /restoreCookingSaveState[\s\S]{0,1200}?cookedMeals\.forEach/.test(islandLifeSrc));
+islandLifeSrc.includes('unlockedRecipes = [\'ぽかぽかおべんとう\']') && /restoreCookingSaveState[\s\S]{0,2600}?cookedMeals\.forEach\(\(m: IslandMeal\) => \{\s*if \(MEAL_RECIPES\.some/.test(islandLifeSrc));
 check('おぼえたレシピはセーブに残る(unlockedRecipes)', islandLifeSrc.includes('unlockedRecipes') && saveSrc.includes('unlockedRecipes?: string[]'));
 check('コック帽を作る関数がある(createIslandChefHat)', islandStageSrc.includes('function createIslandChefHat'));
 check('エプロンを作る関数がある(createIslandChefApron)', islandStageSrc.includes('function createIslandChefApron'));

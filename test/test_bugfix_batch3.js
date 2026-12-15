@@ -369,6 +369,7 @@ console.log('--- 同じ名前のおべんとう ---');
         activeIslandMeal: null,
         unlockedRecipes: [],
         MEAL_RECIPES: [],
+        MEAL_STOCK_CAP: 99, // 2026/12/15 追随: 復元時の所持上限チェックで参照する
         renderActiveMealStatus: () => {},
       };
       vm.createContext(ctx);

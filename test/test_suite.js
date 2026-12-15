@@ -1526,7 +1526,15 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
   };
   const common = loadActualFunction('js/save.ts', 'serializeFighterCommon', { ...globals });
   const ser = loadActualFunction('js/save.ts', 'serializeMonster', { ...globals, serializeFighterCommon: common.invoke });
-  const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals });
+  // 2026/12/15 追随: 復元時の検証ヘルパー(実物)を渡す
+  const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals,
+    clampSaveNumber: loadActualFunction('js/save.ts', 'clampSaveNumber', { numOr: globals.numOr }).invoke,
+    safeDrawnPngDataUrl: loadActualFunction('js/save.ts', 'safeDrawnPngDataUrl').invoke,
+    sanitizeDrawnSkillProfile: loadActualFunction('js/save.ts', 'sanitizeDrawnSkillProfile', {
+      numOr: globals.numOr,
+      clampSaveNumber: loadActualFunction('js/save.ts', 'clampSaveNumber', { numOr: globals.numOr }).invoke,
+    }).invoke,
+  });
   const visual = { primaryElement: 'water', secondaryElement: 'fire', primaryColor: 0x1460b0, secondaryColor: 0xc8361a, aspect: 1.3, coverage: 0.6, spikeCount: 3 };
   for (const name of ['ぷにあくあ', 'タケオ', '桜餅']) {
     const f = {
@@ -1630,10 +1638,10 @@ test('save.ts: DrawnAllyVisual.imageDataUrl/iconUrlの保存(serializeMonster)�
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
   assert.ok(src.includes('drawnImageDataUrl: visual.imageDataUrl'), 'serializeMonsterでimageDataUrlを保存していること');
   assert.ok(src.includes('drawnIconUrl: visual.iconUrl'), 'serializeMonsterでiconUrlを保存していること');
-  assert.ok(src.includes("(typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined"),
-    'deserializeMonsterでimageDataUrlを復元していること');
-  assert.ok(src.includes("(typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined"),
-    'deserializeMonsterでiconUrlを復元していること');
+  assert.ok(src.includes('imageDataUrl: safeDrawnPngDataUrl(data.drawnImageDataUrl, 2000000)'),
+    'deserializeMonsterでimageDataUrlを安全なPNG data URLだけ復元していること');
+  assert.ok(src.includes('iconUrl: safeDrawnPngDataUrl(data.drawnIconUrl, 200000)'),
+    'deserializeMonsterでiconUrlを安全なPNG data URLだけ復元していること');
   assert.ok(src.includes('preloadDrawnAllyArt(drawnVisual)'),
     'ロード直後に絵のデコードを開始していること(戦闘・アイコン表示の直前に一瞬ブロブ→絵へすり替わるのを防ぐ)');
 });
@@ -2789,7 +2797,7 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   test('ボックス3D: 冷蔵庫内の仲間は棚ごとの経路を歩き、進行方向へ向きを変える', () => {
     assert(dex.includes('box-fridge-showcase') && dex.includes('box-fridge-canvas'), '冷蔵庫シーンを表示する');
     assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
-    assert(dex.includes('Math.atan2(dx, dz)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
+    assert(dex.includes('Math.atan2(velX, velZ)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });
   test('イベント第1章: 難破船はイベントタブから直接出発し、ボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
     // 2026/12/07 変更: 実りのオアシス削除に伴い、旧ハブ(船長の影→難破船出現)は廃止。

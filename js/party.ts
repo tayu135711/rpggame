@@ -1538,6 +1538,32 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
 }
 (window as any).updateFollowerWalkMotion = updateFollowerWalkMotion;
 
+/** ワープ直後に追従仲間を主人公の後ろへ横並び(鎖状)に寄せる。落とし穴・はしご・滝裏などから呼ぶ。 */
+function snapFieldFollowersBehindPlayer(): void {
+  const leader = (typeof player !== 'undefined' && player) ? player : (window as any).player;
+  if (!leader || !leader.position) return;
+  let leaderPos = leader.position;
+  let leaderModel: any = null;
+  let leaderAngle = leader.rotation?.y ?? 0;
+  for (const model of fieldPartyModels) {
+    if (typeof model.userData.followRadius !== 'number') measureFollowerRadius(model);
+    placeFollowerBehindLeader(model, leaderPos, leaderAngle, followerGapFor(leaderModel, model));
+    model.rotation.y = leaderAngle;
+    model.userData._stairY = (typeof (window as any).stairsHeightAt === 'function')
+      ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
+    model.position.y = model.userData._stairY;
+    leaderPos = model.position;
+    leaderModel = model;
+    leaderAngle = model.rotation.y;
+  }
+  followerPrevPlayerX = leader.position.x;
+  followerPrevPlayerZ = leader.position.z;
+}
+(window as any).snapFieldFollowersBehindPlayer = snapFieldFollowersBehindPlayer;
+
+let followerPrevPlayerX = NaN;
+let followerPrevPlayerZ = NaN;
+
 function updateFieldFollowers(dt: number): void {
   let leaderPos = player.position;
   let leaderModel: any = null;
@@ -1546,6 +1572,12 @@ function updateFieldFollowers(dt: number): void {
   const placed: Array<{ pos: any; radius: number }> = [
     { pos: player.position, radius: FIELD_FOLLOW_MOTION.playerRadius },
   ];
+  // 主人公だけがワープで跳んだら(落とし穴・はしご・滝裏・押し戻し等)、
+  // 距離が14未満でも壁越しに置いていかれないよう全員を即寄せる。
+  const playerTeleported = !Number.isNaN(followerPrevPlayerX)
+    && Math.hypot(player.position.x - followerPrevPlayerX, player.position.z - followerPrevPlayerZ) > 2;
+  followerPrevPlayerX = player.position.x;
+  followerPrevPlayerZ = player.position.z;
   for (const model of fieldPartyModels) {
     if (typeof model.userData.followRadius !== 'number') measureFollowerRadius(model);
     const gap = followerGapFor(leaderModel, model);
@@ -1558,7 +1590,7 @@ function updateFieldFollowers(dt: number): void {
     let warped = false;
     // 落とし穴・はしご・ワープなどで大きく離れたら、リーダーの後ろへ寄せる。
     // 以前はリーダーとまったく同じ位置に置いていたため、主人公に重なって見えた
-    if (dist > 14) {
+    if (playerTeleported || dist > 14) {
       warped = true;
       placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       model.userData._stairY = (typeof (window as any).stairsHeightAt === 'function')

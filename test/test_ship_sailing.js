@@ -779,7 +779,7 @@ check('Phase 2: 海域ごとにグループを分けて表示を絞る', sailing
 check('巨大生物: 海域ごとに1種いて戦闘にならない寄り道になっている',
   sailing.includes("id: 'whale'") && sailing.includes("id: 'jelly'") &&
   sailing.includes("id: 'turtle'") && sailing.includes("id: 'shadow'") &&
-  sailing.includes('sailUpdateGiants(dt, now, blocked || fishingLock)') &&
+  sailing.includes('sailUpdateGiants(stepDt, now, blocked || fishingLock)') && sailing.includes('const stepDt = blocked ? 0 : dt;') &&
   sailing.includes('甲羅の島に 上陸しますか') && sailing.includes('影を まいた'));
 check('巨大生物: クラゲは傘のふち・触手・波紋・発光の脈動で見分けられる',
   sailing.includes('bellMats') && sailing.includes('TorusGeometry') && sailing.includes('RingGeometry')

@@ -27,7 +27,7 @@ check('息切れ演出は現在の主人公に付く(島/フィールド/船null
   config.includes('window.triggerDashExhaustion(target)')
   && stage.includes('window.updateDashStamina(dt, wantsDash, true, islandPlayer)')
   && main.includes('window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput, player)')
-  && sailing.includes('window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput, null)'));
+  && sailing.includes('window.updateDashStamina(stepDt, wantsShipDash && hasInput, hasInput, null)')); // ループ10: 航行凍結でstepDt
 check('息切れ終了後に頭の傾きを戻し、共通表示が上書きしない',
   trainer.includes('u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後')
   && common.includes('(model.userData.dashExhaustionUntil || 0) > elapsedMs'));
@@ -53,8 +53,8 @@ check('祝い・回復で素材の腕ボーンを上書きしない',
 check('回復エフェクトは足元の高さに付く', stage.includes('_healBaseY'));
 // 図鑑
 check('図鑑こうげきは正面へ突進し、happyはちょうど1回転',
-  dex.includes('_viewerModelWrapper.position.z = attackT * 0.6;')
-  && dex.includes('_viewerModelWrapper.rotation.y = (elapsed / 0.9) * Math.PI * 2;'));
+  dex.includes('_viewerModelWrapper.position.set(0, attackT * 0.2, attackT * 0.6);')
+  && /rotation\.set\(0, \(elapsed \/ 0\.9\) \* Math\.PI \* 2/.test(dex)); // ループ10: 全軸書き+等価角ブレンド
 check('図鑑首かしげは素材頭ボーンを上書きせず桜餅専用入口を使う',
   dex.includes('setSakuramochiHeadTilt(0, dexTilt)')
   && dex.includes('!_viewerModel.userData.foodMixer'));

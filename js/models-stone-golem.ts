@@ -309,8 +309,13 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
     const ultCharged = !!(bs && Array.isArray(bs.enemies) && bs.enemies.some((e: any) => e && e.ultimateCharged
       && (e.mesh === model || (typeof (window as any).enemyMeshFor === 'function' && (window as any).enemyMeshFor(e) === model))));
     if (ud.hitAnim) played.charge = 'off'; // 被弾後は咆哮へ戻れるようにする
+    // 2026/12/16 モーション点検loop10: bossChargeGlowAt は仮想時計(battleNow)基準。
+    // ため待ちは必殺1050・技650のwait換算で実時間が伸びるため、実時間1200ms窓では
+    // 咆哮が攻撃前に切れていた。光の寿命1050仮想msに合わせた仮想窓で判定する
+    // (elapsedMsは戦闘中battleNowそのもの。戦闘外では光の予告を出さない)。
+    const glowAgeMs = (bs && typeof ud.bossChargeGlowAt === 'number') ? elapsedMs - ud.bossChargeGlowAt : -1;
     const charging = !ud.atkAnim && !ud.bossSkillChargeAnim && !ud.hitAnim
-      && (!!ud.chargeGlow || ultCharged || (typeof ud.bossChargeGlowAt === 'number' && Date.now() - ud.bossChargeGlowAt < 1200));
+      && (!!ud.chargeGlow || ultCharged || (glowAgeMs >= 0 && glowAgeMs < 1200));
     if (charging && played.charge !== 'on') {
       played.charge = 'on';
       playStoneGolemClip(model, 'charge');

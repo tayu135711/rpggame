@@ -127,7 +127,7 @@ check('ステージ9衛兵・タケオの会話でも相手が見える構図に
   stage9.includes('startBossDialogueStaging') && stage9.includes("name: 'タケオ'"));
 check('村人・トレーナーと向かい合って話す',
   maze.includes('話す相手と向かい合う向きにする')
-    && maze.includes('主人公もトレーナーの方を向いて話す'));
+    && maze.includes('t.mesh.userData.faceTargetYaw = Math.atan2(player.position.x - t.mesh.position.x')); // ループ10: 即反転→補間
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

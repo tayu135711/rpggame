@@ -284,7 +284,7 @@ check('視界チェックは壁越しを見ない(isLineOfSightClear)',
 check('「！」マーカーは敵の追跡マーカーと同じ作り(buildEnemyAlertMarker)',
   genSrc.includes('buildEnemyAlertMarker(false)'));
 check('見つかったらプレイヤーの方を向く',
-  genSrc.includes('t.mesh.rotation.y = Math.atan2(dx, dz);'));
+  genSrc.includes('t.mesh.userData.faceTargetYaw = Math.atan2(dx, dz);'));
 check('会話中・戦闘中・確認ダイアログ中は視界チェックをしない',
   genSrc.includes("if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;")
   && genSrc.includes('if (typeof window.battleState !== \'undefined\' && window.battleState) return;'));

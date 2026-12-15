@@ -140,6 +140,9 @@ function spawnWagashiPondWater(cols: number, rows: number, shift: number = 0): v
   }
   // 2026/12/09 追加(迷宮再設計 Phase 2): 水位の切り替えで表示を消せるよう控える
   stage2PondWaterMeshes = (typeof stageDecorations !== 'undefined') ? stageDecorations.slice(before) : [];
+  stage2WaterLevelAnim = 1;
+  stage2PondGuard = null;
+  stage2PondGuardRiseT = 1;
 }
 
 /* ---------------------------------------------------------
@@ -158,6 +161,9 @@ let stage2WatergatePos: { x: number; z: number } | null = null;
 let stage2WatergateLever: any = null;
 let stage2WatergateHintUntil = 0;
 let stage2WatergateInteractionUntil = 0;
+let stage2WaterLevelAnim = 1; // 見た目の水位(1=満ちている/0=抜けた)。判定は stage2WaterDrained で即時
+let stage2PondGuard: any = null;
+let stage2PondGuardRiseT = 1;
 
 /** 辺の位置に取り外し壁を置く (池の周囲・橋の出入口用) */
 function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }): MazeRemovableWallHandle {
@@ -167,9 +173,49 @@ function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }): M
   return addRemovableWallSegment(cellToWorldX(edge.c), cellToWorldZ(edge.r) + cellConst / 2, cellConst, wallThick);
 }
 
+/** 見た目の水位・レバー・金箱・兵隊を現在の補間値へ反映する(判定には触らない) */
+function applyStage2WaterVisual(): void {
+  const level = Math.max(0, Math.min(1, stage2WaterLevelAnim));
+  const eased = level * level * (3 - 2 * level);
+  for (const m of stage2PondWaterMeshes) {
+    if (!m) continue;
+    if (typeof m.userData._stage2WaterBaseY !== 'number') {
+      m.userData._stage2WaterBaseY = typeof m.userData.waterBaseY === 'number' ? m.userData.waterBaseY : m.position.y;
+    }
+    const baseY = m.userData._stage2WaterBaseY;
+    m.visible = eased > 0.02;
+    // updateMazeWaterSurfaces が waterBaseY / waterBaseOpacity から上書きするのでそちらも寄せる
+    m.userData.waterBaseY = baseY - (1 - eased) * 0.16;
+    m.userData.waterBaseOpacity = 0.72 * eased;
+    m.position.y = m.userData.waterBaseY;
+    if (m.material) m.material.opacity = m.userData.waterBaseOpacity;
+  }
+  if (stage2WatergateLever) stage2WatergateLever.rotation.z = 0.7 - 1.4 * eased;
+  if (stage2PondGoldChest && stage2PondGoldChest.mesh) {
+    const mesh = stage2PondGoldChest.mesh;
+    if (typeof mesh.userData._stage2ChestBaseY !== 'number') mesh.userData._stage2ChestBaseY = mesh.position.y;
+    const rise = 1 - eased; // 水が抜けるほどせり上がる
+    mesh.visible = rise > 0.02;
+    mesh.position.y = mesh.userData._stage2ChestBaseY - (1 - rise) * 0.55;
+    const sc = 0.55 + 0.45 * rise;
+    mesh.scale.set(sc, sc, sc);
+  }
+  if (stage2PondGuard && stage2PondGuard.mesh) {
+    const t = Math.max(0, Math.min(1, stage2PondGuardRiseT));
+    const e = 1 - Math.pow(1 - t, 3);
+    const base = typeof stage2PondGuard.mesh.userData._stage2GuardBaseScale === 'number'
+      ? stage2PondGuard.mesh.userData._stage2GuardBaseScale : 1;
+    const sc = base * (0.35 + 0.65 * e);
+    stage2PondGuard.mesh.scale.set(sc, sc, sc);
+    // 共通表示が baseScale から毎フレーム戻すため、せり上がり中はそちらも寄せる
+    if (t < 1) stage2PondGuard.mesh.userData.baseScale = sc;
+    else if (stage2PondGuard.mesh.userData.baseScale !== base) stage2PondGuard.mesh.userData.baseScale = base;
+  }
+}
+
 /**
  * 水位を切り替える。drained=true で池底が歩けるようになり橋は使えなくなる。
- * false で水が戻り、橋が使えるようになる。
+ * false で水が戻り、橋が使えるようになる。判定(壁)は即時、見た目だけ補間する。
  */
 function setStage2WaterLevel(drained: boolean, cols: number, rows: number): void {
   stage2WaterDrained = drained;
@@ -182,9 +228,9 @@ function setStage2WaterLevel(drained: boolean, cols: number, rows: number): void
   } else {
     for (const edge of wagashiPondPerimeterEdges(cols, rows)) stage2PondPerimeterHandles.push(addStage2EdgeSegment(edge));
   }
-  for (const m of stage2PondWaterMeshes) if (m) m.visible = !drained;
-  if (stage2PondGoldChest && stage2PondGoldChest.mesh) stage2PondGoldChest.mesh.visible = drained;
-  if (stage2WatergateLever) stage2WatergateLever.rotation.z = drained ? 0.7 : -0.7;
+  // 初期配置(レバー未生成)は即時、操作時は updateStage2Watergate が補間する
+  if (!stage2WatergateLever) stage2WaterLevelAnim = drained ? 0 : 1;
+  applyStage2WaterVisual();
   if (drained && !stage2PondGuardSpawned) {
     stage2PondGuardSpawned = true;
     const pond = wagashiPondRect(cols, rows);
@@ -192,6 +238,12 @@ function setStage2WaterLevel(drained: boolean, cols: number, rows: number): void
       standGuard: true,
       displayName: 'もち兵隊',
     });
+    stage2PondGuard = guard || null;
+    stage2PondGuardRiseT = 0;
+    if (guard && guard.mesh) {
+      guard.mesh.userData._stage2GuardBaseScale = typeof guard.mesh.userData.baseScale === 'number' ? guard.mesh.userData.baseScale : (guard.mesh.scale && typeof guard.mesh.scale.x === 'number' ? guard.mesh.scale.x : 1);
+      applyStage2WaterVisual();
+    }
     if (guard && typeof window.showToast === 'function') {
       window.showToast('池底から もち兵隊が起き上がった！');
     }
@@ -232,11 +284,20 @@ function spawnStage2Watergate(x: number, z: number): void {
 }
 
 /** 水門スイッチの判定 (毎フレーム呼び出す。main.ts から呼ばれる) */
-function updateStage2Watergate(): void {
+function updateStage2Watergate(dt: number = 0.016): void {
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 2 || currentMapMode !== 'stage') return;
   // 村では水門を操作できない(座標が村の位置と重なっても発火しない)
   if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof stage2Floor === 'undefined' || stage2Floor !== 1) return;
+  // 水位・レバー・兵隊のせり上がりは距離や会話に関係なく進める(判定は切替時に確定済み)
+  {
+    const target = stage2WaterDrained ? 0 : 1;
+    const step = Math.max(0, dt) / 1.1;
+    if (stage2WaterLevelAnim < target) stage2WaterLevelAnim = Math.min(target, stage2WaterLevelAnim + step);
+    else if (stage2WaterLevelAnim > target) stage2WaterLevelAnim = Math.max(target, stage2WaterLevelAnim - step);
+    if (stage2PondGuardRiseT < 1) stage2PondGuardRiseT = Math.min(1, stage2PondGuardRiseT + Math.max(0, dt) / 0.6);
+    applyStage2WaterVisual();
+  }
   if (!stage2WatergatePos) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;

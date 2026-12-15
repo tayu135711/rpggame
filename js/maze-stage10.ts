@@ -227,12 +227,13 @@ function buildAltarExGate(exIdx: number): any {
 
 /** 鍵をあけた瞬間の演出(広がる光の輪が3つ)。毎フレーム animateAltarGates が進めて、終わったら片付ける */
 const altarUnlockEffects: { mesh: any; bornAt: number; delay: number }[] = [];
+let altarPhaseSec = 0; // 鳥居・神様・光輪の位相(dt積算。会話・メニュー復帰時に跳ばない)
 const ALTAR_UNLOCK_EFFECT_SECONDS = 1.1;
 function playAltarGateUnlockEffect(exIdx: number) {
   const gate = altarGates[exIdx];
   if (!gate) return;
   const theme = (typeof EX_STAGE_COLOR_THEMES !== 'undefined' && EX_STAGE_COLOR_THEMES[exIdx]) ? EX_STAGE_COLOR_THEMES[exIdx] : [0x9b1fd6, 0xff2d6b];
-  const now = performance.now() * 0.001;
+  const now = altarPhaseSec;
   for (let k = 0; k < 3; k++) {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.9, 1.05, 40),
@@ -260,8 +261,9 @@ function clearAltarUnlockEffects() {
 }
 
 /** 鳥居の中のボスをゆらゆら動かし、クリア済みの星を回し、光の柱をゆっくり明滅させる(毎フレーム) */
-function animateAltarGates() {
-  const t = performance.now() * 0.001;
+function animateAltarGates(dt: number = 0.016) {
+  altarPhaseSec += Math.max(0, dt);
+  const t = altarPhaseSec;
   altarGates.forEach((gate, i) => {
     const ud = gate.mesh?.userData;
     if (!ud) return;
@@ -351,7 +353,7 @@ function buildAltarGodOrb(): any {
 /** 神様をゆっくり浮かせ、明滅させる。プレイヤーが近づくと少し明るくなる(毎フレーム) */
 function animateAltarGod() {
   if (!altarGod || !altarGod.mesh) return;
-  const t = performance.now() * 0.001;
+  const t = altarPhaseSec;
   const m = altarGod.mesh;
   m.position.y = altarGod.baseY + Math.sin(t * 1.25) * 0.13;
   m.rotation.y = t * 0.35;
@@ -597,9 +599,9 @@ function updateAltarInfoPanel(nearIdx: number | null) {
   el.style.display = 'block';
 }
 
-function updateAltarGateProximity() {
+function updateAltarGateProximity(dt: number = 0.016) {
   if (currentMapMode !== 'altar' || !altarGates.length) { hideAltarInfoPanel(); return; }
-  animateAltarGates();
+  animateAltarGates(dt);
   animateAltarGod();
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { hideAltarInfoPanel(); return; }
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { hideAltarInfoPanel(); return; }

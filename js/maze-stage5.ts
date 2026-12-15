@@ -98,6 +98,7 @@ let spiritStatue: { x: number; z: number; mesh: any; orb: any } | null = null;
 let spiritHealLight: any = null;
 let spiritBossBlackout: { bossX: number; bossZ: number; done: boolean; active: boolean; t: number } | null = null;
 let spiritInteractUntil = 0;
+let spiritLightPhaseSec = 0; // 光の位相(dt積算。会話・メニュー復帰時に跳ばない)
 let spiritHintUntil = 0;
 
 /** 光の状態を片付ける (階の開始とステージ離脱で呼ぶ。光は台座へ戻る) */
@@ -402,13 +403,14 @@ function updateStage5SpiritLight(dt: number): void {
   const player = window.player;
   if (!player) return;
   const now = performance.now();
-
-  if (spiritPedestal.orb) spiritPedestal.orb.position.y = 1.25 + Math.sin(now * 0.003) * 0.08;
+  spiritLightPhaseSec += Math.max(0, dt);
+  const phase = spiritLightPhaseSec;
+  if (spiritPedestal.orb) spiritPedestal.orb.position.y = 1.25 + Math.sin(phase * 3) * 0.08;
   if (spiritCarriedMesh && spiritLightCarried) {
     spiritCarriedMesh.position.set(
-      player.position.x + Math.cos(now * 0.002) * 0.7,
-      1.5 + Math.sin(now * 0.004) * 0.12,
-      player.position.z + Math.sin(now * 0.002) * 0.7,
+      player.position.x + Math.cos(phase * 2) * 0.7,
+      1.5 + Math.sin(phase * 4) * 0.12,
+      player.position.z + Math.sin(phase * 2) * 0.7,
     );
   }
   if (spiritInscription) {

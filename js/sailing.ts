@@ -712,7 +712,7 @@ function sailSalvageBuildDom(): SailSalvageEls {
   };
 }
 
-function sailSalvageRender(): void {
+function sailSalvageRender(dt: number = 0): void {
   if (!sailSalvageState || !sailSalvageEls) return;
   const st = sailSalvageState;
   const els = sailSalvageEls;
@@ -739,7 +739,7 @@ function sailSalvageRender(): void {
   const ropeColor = tensionRatio >= 0.9 ? '#f05b57' : tensionRatio >= 0.65 ? '#f59e0b' : '#e8d9b0';
   els.rope.setAttribute('stroke', ropeColor);
   els.rope.setAttribute('stroke-width', String(3.5 + tensionRatio * 1.6));
-  if (sailSalvageHolding && st.status === 'playing') sailSalvageWinchDeg = (sailSalvageWinchDeg + 9) % 360;
+  if (sailSalvageHolding && st.status === 'playing') sailSalvageWinchDeg = (sailSalvageWinchDeg + Math.max(0, dt) * 540) % 360; // 9度/フレーム(60fps)を秒速へ
   els.winch.setAttribute('transform', `rotate(${sailSalvageWinchDeg} 240 52)`);
   // 波の予告: 大波が右から迫る(残り時間で位置が決まる)
   const warning = st.waveWarning && st.status === 'playing';
@@ -778,7 +778,7 @@ function sailSalvageLoop(ts: number): void {
   sailSalvageLastTs = ts;
   const event = sailSalvageStep(sailSalvageState, dt, sailSalvageHolding, Math.random);
   if (event === 'wave') { sailSalvageSfx('shipCrash'); sailSalvageSplashUntil = performance.now() + 650; }
-  sailSalvageRender();
+  sailSalvageRender(dt);
   if (sailSalvageState.status === 'success') {
     const st = sailSalvageState;
     const bonus = sailSalvagePerfectBonusRaw(st.def, st.fails);
@@ -1909,6 +1909,7 @@ let sailPinchActive = false;
 let sailPinchStartDist = 0;
 let sailPinchStartTarget = 1;
 let sailTime = 0;           // 揺れアニメーション用
+let sailUiFrozenMs = 0;     // 会話・確認・メニュー・海図で止めた実時間(敵船の期限を繰り延べる)
 let sailOarPhase = 0;       // オールの漕ぎ周期の位相 (rad)
 let sailOarAmp = 0;         // オールの漕ぎの強さ (0〜1)。速度に応じて滑らかに変わる
 let sailTransitioning = false; // 上陸・帰港・海域遷移の暗転中は操作を受けない
@@ -8571,14 +8572,35 @@ function sailDockApproachCap(bx: number, bz: number, desired: number): number {
 function updateSailing(dt: number): void {
   const boat = sailBoat();
   if (!boat) return;
-  sailTime += dt;
   const now = performance.now();
-  const blocked = sailInputBlocked() || sailTransitioning || seaBattlePending || seaBattleActive;
+  const uiFrozen = sailInputBlocked() || sailChartOpen;
+  const blocked = uiFrozen || sailTransitioning || seaBattlePending || seaBattleActive;
+  // 会話・確認・メニュー・海図の裏では船を惰性で進めない。速度・旋回・渦潮の
+  // 残り時間は保持し、再開した瞬間にそのまま戻す(時間凍結)。遷移・戦闘中も
+  // 船の位置と岩・渦潮の副作用は止めるが、実時間の期限は遷移・戦闘の分だけ進める。
+  const stepDt = blocked ? 0 : dt;
+  if (uiFrozen) {
+    sailUiFrozenMs += Math.max(0, dt) * 1000;
+  } else if (sailUiFrozenMs > 0) {
+    const shiftMs = sailUiFrozenMs;
+    sailUiFrozenMs = 0;
+    if (sailGateCooldownUntil > 0) sailGateCooldownUntil += shiftMs;
+    if (sailGateToastAt > 0) sailGateToastAt += shiftMs;
+    if (seaFishAnim) seaFishAnim.startAt += shiftMs;
+    for (const drift of sailDriftStates) if (drift.respawnAt > 0) drift.respawnAt += shiftMs;
+    for (const ship of sailEnemyShips) {
+      if (ship.modeAt > 0) ship.modeAt += shiftMs;
+      if (ship.respawnAt > 0) ship.respawnAt += shiftMs;
+      if (ship.immunityUntil > 0) ship.immunityUntil += shiftMs;
+      if (ship.noticeAt > 0) ship.noticeAt += shiftMs;
+    }
+  }
+  sailTime += stepDt;
   const fishingLock = seaFishState !== 'idle';
   // 甲羅の島を歩いている間は操船の代わりに歩行を進める (2026/12/10 追加)
   if (sailTurtleWalkActive) {
     sailHasInputNow = false;
-    sailUpdateTurtleWalkFrame(dt, now, blocked);
+    sailUpdateTurtleWalkFrame(stepDt, now, blocked);
     return;
   }
 
@@ -8599,7 +8621,7 @@ function updateSailing(dt: number): void {
   // モーダル等で入力が遮断されたらピンチ状態も畳む (指を離した扱いにして残さない)。
   if (blocked || sailChartOpen) sailPinchActive = false;
   let rawX = 0, rawZ = 0, analogInput = false;
-  if (!blocked && !fishingLock && !sailPinchActive) {
+  if (!blocked && !sailChartOpen && !fishingLock && !sailPinchActive) {
     const joy = typeof (window as any).getJoystickVector === 'function'
       ? (window as any).getJoystickVector() : null;
     if (joy && joy.active) {
@@ -8615,7 +8637,7 @@ function updateSailing(dt: number): void {
   }
   // アナログ入力は平滑化して指のブレを取る。キーボードと入力遮断時は即時に反映する。
   if (analogInput) {
-    const k = 1 - Math.exp(-Math.max(0, dt) / SAIL_INPUT_SMOOTH_TAU);
+    const k = 1 - Math.exp(-Math.max(0, stepDt) / SAIL_INPUT_SMOOTH_TAU);
     sailInputVecX += (rawX - sailInputVecX) * k;
     sailInputVecZ += (rawZ - sailInputVecZ) * k;
   } else {
@@ -8634,11 +8656,13 @@ function updateSailing(dt: number): void {
   const wantsShipDash = !!(typeof keys !== 'undefined' && (keys['shift'] || keys['b'] || (keys as any)['B']))
     || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld());
   const shipDashing = typeof window.updateDashStamina === 'function'
-    ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput, null)
+    ? window.updateDashStamina(stepDt, wantsShipDash && hasInput, hasInput, null)
     : wantsShipDash && hasInput;
   sailShipDashingNow = shipDashing;
   // 2026/12/10 追加: 渦潮ブースト (渦に入ると3秒だけ最高速1.6倍。ダッシュと重なる)
-  const whirlStep = sailWhirlpoolStep(sailWhirlpoolState, boat.position.x, boat.position.z, sailCurrentAreaId, sailTime, SAIL_WHIRLPOOLS);
+  const whirlStep = blocked
+    ? { state: sailWhirlpoolState, triggered: null as string | null }
+    : sailWhirlpoolStep(sailWhirlpoolState, boat.position.x, boat.position.z, sailCurrentAreaId, sailTime, SAIL_WHIRLPOOLS);
   sailWhirlpoolState = whirlStep.state;
   if (whirlStep.triggered) {
     const wdef = SAIL_WHIRLPOOLS.find(w => w.id === whirlStep.triggered);
@@ -8656,7 +8680,7 @@ function updateSailing(dt: number): void {
     const desired = sailDesiredHeading(sailInputVecX, sailInputVecZ, sailCamYaw);
     // 旋回: 角速度モデルで滑らかに。低速では機敏に、高速では穏やかに回る
     const speedFrac = maxSpeedNow > 0 ? sailSpeed / maxSpeedNow : 0;
-    [sailHeading, sailTurnVel] = sailTurnStep(sailHeading, desired, sailTurnVel, speedFrac, dt);
+    [sailHeading, sailTurnVel] = sailTurnStep(sailHeading, desired, sailTurnVel, speedFrac, stepDt);
     // 速度: 倒し量のカーブ × 向きの合い具合 (大きく曲がるときは自然に減速する)
     alignFactor = sailAlignmentFactor(sailAngleDiff(sailHeading, desired));
     targetSpeed = maxSpeedNow * sailStickSpeedFraction(inputMag) * alignFactor;
@@ -8665,8 +8689,8 @@ function updateSailing(dt: number): void {
     if (cap < targetSpeed) { targetSpeed = cap; dockBraking = true; }
   } else {
     // 入力を離したら旋回は素早く収める (わずかな惰性だけ残して止まりを滑らかに)
-    sailHeading += sailTurnVel * dt;
-    sailTurnVel *= Math.exp(-Math.max(0, dt) / 0.06);
+    sailHeading += sailTurnVel * stepDt;
+    sailTurnVel *= Math.exp(-Math.max(0, stepDt) / 0.06);
     if (Math.abs(sailTurnVel) < 0.01) sailTurnVel = 0;
   }
   // 加速は船らしく緩やかに、減速はそれより速く、入力なしは慣性で滑らせる。
@@ -8676,19 +8700,19 @@ function updateSailing(dt: number): void {
       ? (dockBraking ? SAIL_SPEED_TAU_DOCK_BRAKE
         : SAIL_SPEED_TAU_DECEL * (0.35 + 0.65 * alignFactor))
       : SAIL_SPEED_TAU_ACCEL);
-  sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, speedTau, dt);
+  sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, speedTau, stepDt);
 
   // オールの漕ぎ: 速度に応じて周期と強さが変わり、水を引く相で小さく前へ滑る
   const speedFracNow = maxSpeedNow > 0 ? sailSpeed / maxSpeedNow : 0;
   const oarAmpTarget = Math.max(0, Math.min(1, sailSpeed / 2.5));
-  sailOarAmp += (oarAmpTarget - sailOarAmp) * (1 - Math.exp(-Math.max(0, dt) / 0.6));
-  sailOarPhase += dt * Math.PI * 2 * sailOarFrequency(speedFracNow) * sailOarAmp;
+  sailOarAmp += (oarAmpTarget - sailOarAmp) * (1 - Math.exp(-Math.max(0, stepDt) / 0.6));
+  sailOarPhase += stepDt * Math.PI * 2 * sailOarFrequency(speedFracNow) * sailOarAmp;
   const surge = 1 + 0.05 * sailOarAmp * Math.sin(sailOarPhase);
 
   const area = sailAreaById(sailCurrentAreaId);
-  if (Math.abs(sailSpeed) > 0.01 || !fishingLock) {
-    let nx = boat.position.x + Math.sin(sailHeading) * sailSpeed * surge * dt;
-    let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * surge * dt;
+  if (!blocked && (Math.abs(sailSpeed) > 0.01 || !fishingLock)) {
+    let nx = boat.position.x + Math.sin(sailHeading) * sailSpeed * surge * stepDt;
+    let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * surge * stepDt;
     // 障害物 (今の海域の島・岩礁・閉じたゲート・拠点の島) の外へ押し出してから、海域に収める
     const obstacles: Array<{ x: number; z: number; r: number }> = [];
     if (sailCurrentAreaId === 1) obstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
@@ -8785,7 +8809,7 @@ function updateSailing(dt: number): void {
     const unlocked = typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked();
     sailBossRushGateVisual.group.visible = unlocked && sailCurrentAreaId === 4;
     if (sailBossRushGateVisual.group.visible) {
-      sailBossRushGateVisual.ring.rotation.z += dt * 0.8;
+      sailBossRushGateVisual.ring.rotation.z += stepDt * 0.8;
       sailBossRushGateVisual.pillarMat.opacity = 0.24 + Math.sin(sailTime * 2.0) * 0.07;
       sailBossRushGateVisual.orb.position.y = 6.4 + Math.sin(sailTime * 1.4) * 0.5;
     }
@@ -8799,7 +8823,7 @@ function updateSailing(dt: number): void {
     const unlocked = typeof (window as any).isInfiniteIslandUnlocked === 'function' && (window as any).isInfiniteIslandUnlocked();
     sailInfiniteIslandVisual.group.visible = unlocked && sailCurrentAreaId === 4;
     if (sailInfiniteIslandVisual.group.visible) {
-      sailInfiniteIslandVisual.fogRing.rotation.y += dt * 0.35;
+      sailInfiniteIslandVisual.fogRing.rotation.y += stepDt * 0.35;
       sailInfiniteIslandVisual.pillarMat.opacity = 0.15 + Math.sin(sailTime * 1.6) * 0.05;
     }
   }
@@ -8815,14 +8839,14 @@ function updateSailing(dt: number): void {
   }
 
   // --- 海の見た目と敵船 (2026/12/06) ---
-  sailUpdateSeaVisuals(dt);
-  sailUpdateWake(now);
-  sailUpdateEnemyShips(dt, now, blocked || fishingLock);
-  sailUpdateGiants(dt, now, blocked || fishingLock);
+  sailUpdateSeaVisuals(stepDt);
+  if (!blocked) sailUpdateWake(now);
+  sailUpdateEnemyShips(stepDt, now, blocked || fishingLock);
+  sailUpdateGiants(stepDt, now, blocked || fishingLock);
   sailUpdateTreasures();
 
   // --- 漂流物 (触れたら拾う) ---
-  sailUpdateDrifts(now);
+  if (!blocked) sailUpdateDrifts(now);
   if (!blocked && !traveled) {
     for (const state of sailDriftStates) {
       if (state.taken || state.def.areaId !== sailCurrentAreaId) continue;
@@ -8837,7 +8861,7 @@ function updateSailing(dt: number): void {
   sailGateVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
     if (sailIsAreaOpen(sailAreaById(v.def.toAreaId))) {
-      v.swirl.rotation.y -= dt * 1.6;
+      v.swirl.rotation.y -= stepDt * 1.6;
       // 光の柱はゆっくり明滅し、光の玉は上下に浮かぶ (遠くからでも目印になる)
       if (v.pillarMat) v.pillarMat.opacity = 0.24 + Math.sin(sailTime * 2.0 + v.phase) * 0.07;
       if (v.orb) v.orb.position.y = 6.2 + Math.sin(sailTime * 1.4 + v.phase) * 0.5;
@@ -8845,7 +8869,7 @@ function updateSailing(dt: number): void {
   });
   sailWhirlpoolVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
-    v.group.rotation.y -= dt * 2.2;
+    v.group.rotation.y -= stepDt * 2.2;
     // クールダウン中は薄く、ブースト発動中は少し大きく見せる
     const cooling = sailTime < (sailWhirlpoolState.cooldownUntil[v.def.id] || 0);
     const boosting = sailWhirlpoolState.insideId === v.def.id && sailTime < sailWhirlpoolState.boostUntil;
@@ -8860,7 +8884,7 @@ function updateSailing(dt: number): void {
     if (v.def.areaId !== sailCurrentAreaId) return;
     const period = (seaFishState === 'waiting' && seaFishSpot === v.def) ? 900 : 1900;
     // 周期切替で位相が跳ばないようdt積算する
-    const rippleDt = typeof (v as any)._rippleLastNow === 'number' ? Math.min(100, Math.max(0, now - (v as any)._rippleLastNow)) : 0;
+    const rippleDt = blocked ? 0 : (typeof (v as any)._rippleLastNow === 'number' ? Math.min(100, Math.max(0, now - (v as any)._rippleLastNow)) : 0);
     (v as any)._rippleLastNow = now;
     if (typeof (v as any)._ripplePhase !== 'number') (v as any)._ripplePhase = v.phase;
     (v as any)._ripplePhase = ((v as any)._ripplePhase + rippleDt / period) % 1;
@@ -8877,7 +8901,7 @@ function updateSailing(dt: number): void {
   if (seaFishBobber && seaFishBobber.visible) {
     seaFishBobber.position.y = Math.sin(sailTime * 2.1) * 0.05;
   }
-  if (seaFishAnim) {
+  if (seaFishAnim && !blocked) {
     const t = (now - seaFishAnim.startAt) / SEA_FISH_JUMP_MS;
     if (t >= 1) {
       const caught = seaFishAnim.caught;
@@ -8899,7 +8923,7 @@ function updateSailing(dt: number): void {
   // 2026/12/10 追加: 渦潮ブーストの演出の強さを滑らかに出し入れする
   // (FOV・スピードライン・航跡・水しぶき・振動が共通で使う。数値は不変)
   sailBoostFx = sailBoostFxStep(sailBoostFx,
-    sailBoostFxTarget(sailShipDashingNow, sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime) > 1), dt);
+    sailBoostFxTarget(sailShipDashingNow, sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime) > 1), stepDt);
   const bobPhase = boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0;
   const sway = sailHullSway(sailTime, speedFracNow, sailTurnVel, bobPhase);
   // ブースト中は船首を少し上げ、小さく振動させる (設定「ゆれ」の倍率に連動)
@@ -8917,7 +8941,7 @@ function updateSailing(dt: number): void {
     // 2026/12/08 追加: 船体が傷むほど少し傾く
     sway.roll + boostRoll + (1 - sailHullHp / SAIL_HULL_MAX) * 0.055
   );
-  sailUpdateBoostSpray(dt, now);
+  sailUpdateBoostSpray(stepDt, now);
   sailApplyBoostSpeedLines();
   sailApplyOarPose(boat, sailOarPhase, sailOarAmp);
 
@@ -8927,13 +8951,13 @@ function updateSailing(dt: number): void {
   // --- カメラ (船のすぐ後ろ・低い位置から船越しに前方を見る追尾カメラ。
   // スライムもりもり3の航行画面をお手本に、船が画面下部に大きく映る構図。
   // 向きは旋回速度への先読みつきで追い、旋回中も船が中央付近に収まる) ---
-  sailCamYaw = sailCamYawStep(sailCamYaw, sailHeading, sailTurnVel, dt);
+  sailCamYaw = sailCamYawStep(sailCamYaw, sailHeading, sailTurnVel, stepDt);
   // ズームは目標へ滑らかに追う (スクロール/ピンチで急に跳ばないように)
-  sailCamZoom += (sailCamZoomTarget - sailCamZoom) * (1 - Math.exp(-SAIL_CAM_ZOOM_FOLLOW_RATE * Math.max(0, dt)));
+  sailCamZoom += (sailCamZoomTarget - sailCamZoom) * (1 - Math.exp(-SAIL_CAM_ZOOM_FOLLOW_RATE * Math.max(0, stepDt)));
   sailCamZoom = sailClampSailZoom(sailCamZoom);
   const camFrame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect, sailCamZoom);
   const camTarget = new THREE.Vector3(camFrame.x, camFrame.y, camFrame.z);
-  islandCamera.position.lerp(camTarget, 1 - Math.exp(-SAIL_CAM_POS_FOLLOW_RATE * dt));
+  islandCamera.position.lerp(camTarget, 1 - Math.exp(-SAIL_CAM_POS_FOLLOW_RATE * stepDt));
   islandCamera.lookAt(camFrame.lookX, camFrame.lookY, camFrame.lookZ);
   // 2026/12/09 追加: 船ダッシュ中も陸と同じBゲージを船の右上に出す。
   // スタミナ自体は updateDashStamina で陸と共有済みだが、位置合わせ
@@ -8977,7 +9001,7 @@ function updateSailing(dt: number): void {
     sailActualSpeedEma = Math.abs(sailSpeed);
   } else {
     sailActualSpeedEma = sailActualSpeedStep(
-      sailActualSpeedEma, boat.position.x - sailPrevBoatX, boat.position.z - sailPrevBoatZ, dt);
+      sailActualSpeedEma, boat.position.x - sailPrevBoatX, boat.position.z - sailPrevBoatZ, stepDt);
     sailPrevBoatX = boat.position.x;
     sailPrevBoatZ = boat.position.z;
   }

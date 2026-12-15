@@ -29,6 +29,7 @@ const STAGE13_MEMORY_DOOR_CHEST_ID = 'hidden-13-memory-door-chest';
 interface Stage13ScentParticle {
   ax: number; az: number; bx: number; bz: number;
   phase: number; speed: number; y: number;
+  r?: number; g?: number; b?: number;
 }
 let stage13ScentParticles: Stage13ScentParticle[] = [];
 let stage13ScentPoints: any = null;
@@ -145,6 +146,7 @@ function buildStage13Scent(segments: Array<{ ax: number; az: number; bx: number;
         bx: seg.bx + jitter(), bz: seg.bz + jitter(),
         phase: Math.random(), speed: 0.10 + Math.random() * 0.08,
         y: 0.65 + Math.random() * 0.8,
+        r: col.r, g: col.g, b: col.b,
       });
       positions.push(seg.ax, 1, seg.az);
       colors.push(col.r, col.g, col.b);
@@ -171,15 +173,21 @@ function updateStage13Scent(dt: number): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 13) return;
   stage13ScentTime += dt;
   const pos = stage13ScentPoints.geometry.attributes.position;
+  const colAttr = stage13ScentPoints.geometry.attributes.color;
   for (let i = 0; i < stage13ScentParticles.length; i++) {
     const p = stage13ScentParticles[i]!;
     const t = (stage13ScentTime * p.speed + p.phase) % 1;
+    // 周期の端で色を落として巻き戻しのポップを消す(加算合成なので黒=透明)
+    const edge = Math.min(1, Math.min(t, 1 - t) / 0.14);
+    const fade = edge * edge * (3 - 2 * edge);
     pos.setXYZ(i,
       p.ax + (p.bx - p.ax) * t,
-      p.y + Math.sin((stage13ScentTime * 1.6 + p.phase * 6.28)) * 0.14 + t * 0.35,
+      p.y + Math.sin((stage13ScentTime * 1.6 + p.phase * 6.28)) * 0.14 + t * 0.35 - (1 - fade) * 0.25,
       p.az + (p.bz - p.az) * t);
+    if (colAttr) colAttr.setXYZ(i, (p.r || 0) * fade, (p.g || 0) * fade, (p.b || 0) * fade);
   }
   pos.needsUpdate = true;
+  if (colAttr) colAttr.needsUpdate = true;
 }
 if (typeof window !== 'undefined') (window as any).updateStage13Scent = updateStage13Scent;
 // 実ブラウザ確認用(表示・数値には影響しない)

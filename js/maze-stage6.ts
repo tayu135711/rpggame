@@ -579,6 +579,7 @@ let stage6GoldGateS: number = 0;
 let stage6GoldGateHandle: any = null;
 let stage6GoldGatePanel: any = null;
 let stage6GoldGateOpen: boolean = false;
+let stage6GoldGatePanelT: number = 1; // 門板の見た目(1=閉じて見える/0=沈んで開く)。判定は即時
 let stage6GoldGateLastInWindowAt: number = -100000;
 let stage6ChestPlateChest: any = null;
 let stage6Waterfall: { x: number; z: number; frontX: number; frontZ: number; landingX: number; landingZ: number; mesh: any; hintUntil: number; soundUntil: number } | null = null;
@@ -740,6 +741,7 @@ function stopStage6Belt(): void {
   stage6GoldGateHandle = null;
   stage6GoldGatePanel = null;
   stage6GoldGateOpen = false;
+  stage6GoldGatePanelT = 1;
   stage6ChestPlateChest = null;
   stage6Waterfall = null;
   stage6Bottle = null;
@@ -1441,6 +1443,7 @@ function setupStage6Floor2(): void {
     const gateZ = (cellToWorldZ(6) + cellToWorldZ(7)) / 2;
     stage6GoldGateHandle = addRemovableWallSegment(gateX, gateZ, cellConst, wallThick);
     stage6GoldGateOpen = false;
+    stage6GoldGatePanelT = 1;
     stage6GoldGateLastInWindowAt = -100000;
     {
       const panel = new THREE.Mesh(
@@ -1883,7 +1886,7 @@ function stage6ApplyGoldGate(open: boolean): void {
       removeRemovableWallSegment(stage6GoldGateHandle);
       stage6GoldGateHandle = null;
     }
-    if (stage6GoldGatePanel) stage6GoldGatePanel.visible = false;
+    if (stage6GoldGatePanel) stage6GoldGatePanel.visible = true; // 判定は開き、板は沈んで消える
     const player = window.player;
     if (player) {
       const gateX = cellToWorldX(SUSHI_GATE_RING_CELL.c);
@@ -1899,8 +1902,22 @@ function stage6ApplyGoldGate(open: boolean): void {
     stage6GoldGateHandle = addRemovableWallSegment(
       cellToWorldX(SUSHI_GATE_RING_CELL.c), (cellToWorldZ(6) + cellToWorldZ(7)) / 2, cellConst, wallThick
     );
-    if (stage6GoldGatePanel) stage6GoldGatePanel.visible = true;
+    if (stage6GoldGatePanel) stage6GoldGatePanel.visible = true; // 判定は閉じ、板はせり上がる
   }
+}
+
+/** 金の皿門の板だけを沈下/せり上がりさせる(素材は門専用なので共有の心配なし) */
+function updateStage6GoldGatePanel(dt: number): void {
+  const panel = stage6GoldGatePanel;
+  if (!panel) return;
+  const target = stage6GoldGateOpen ? 0 : 1;
+  const step = Math.max(0, dt) / 0.45;
+  if (stage6GoldGatePanelT < target) stage6GoldGatePanelT = Math.min(target, stage6GoldGatePanelT + step);
+  else if (stage6GoldGatePanelT > target) stage6GoldGatePanelT = Math.max(target, stage6GoldGatePanelT - step);
+  const t = stage6GoldGatePanelT;
+  const eased = t * t * (3 - 2 * t);
+  panel.visible = eased > 0.02;
+  panel.position.y = -0.85 + eased * 1.8; // 閉:0.95 / 開:-0.85(床下)
 }
 
 /** プレイヤーが厨房の中にいるか(門が閉まっても中に閉じ込めないため) */
@@ -1918,6 +1935,7 @@ function stage6PlayerInKitchen(): boolean {
 function updateStage6Belt(dt: number = 0.016): void {
   if (!stage6BeltActive || !stage6BeltLoop) return;
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 6 || currentMapMode !== 'stage') return;
+  updateStage6GoldGatePanel(dt); // 門板の沈下は会話中も見た目だけ進める
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (window.battleState) return;
@@ -2069,6 +2087,7 @@ function updateStage6Belt(dt: number = 0.016): void {
       if ((keys['z'] || keys['enter']) && !ladderLatched && performance.now() > stage6BeltInteractUntil) {
         stage6BeltInteractUntil = performance.now() + 900;
         player.position.set(wf.landingX, 0, wf.landingZ);
+        if (typeof (window as any).snapFieldFollowersBehindPlayer === 'function') (window as any).snapFieldFollowersBehindPlayer();
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
         if (typeof window.showToast === 'function') window.showToast('滝の裏に 小さな部屋があった！');
       } else if (performance.now() > wf.hintUntil) {

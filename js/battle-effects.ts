@@ -23,7 +23,10 @@ const ELEMENT_EFFECT_COLORS: Record<string, number> = {
  *  毎フレーム固定加算だと30/120Hzで移動距離・回転量が変わるため、
  *  前フレームとの差分で進める。60fpsでは従来の0.016秒とほぼ同じ。 */
 function battleFxStepSeconds(prevMs: number, nowMs: number): number {
-  if (!(prevMs > 0) || !(nowMs > prevMs)) return 1 / 60;
+  if (!(prevMs > 0)) return 1 / 60; // 初回だけ従来どおり1フレーム分
+  // 2026/12/16 モーション点検loop10: 仮想時計が止まっている間(ヒットストップの
+  // 完全停止・戦闘終了後)に1/60を返すと粒子だけが進んでいた。止まっていたら0。
+  if (!(nowMs > prevMs)) return 0;
   return Math.min(0.05, (nowMs - prevMs) / 1000);
 }
 if (typeof window !== 'undefined') (window as any).battleFxStepSeconds = battleFxStepSeconds;
@@ -542,13 +545,16 @@ function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
 
   // 戦闘中は仮想時計で進める(実時間だと倍速・ヒットストップで粒子とずれる)。
   // 通常速度での見た目が従来の850msと合うよう、戦闘中は640仮想msにする。
-  const inBattle = !!(window as any).battleState;
+  const battleAtRing = (window as any).battleState;
+  const inBattle = !!battleAtRing;
   const ringNow = () => inBattle ? battleNow() : performance.now();
   const start = ringNow();
   const duration = inBattle ? 640 : 850;
   (function animateWhiteHealRing() {
     const t = (ringNow() - start) / duration;
-    if (t >= 1) {
+    // 戦闘が終わる/次の戦闘へ移ると仮想時計が止まり・跳ぶため、輪を残して
+    // rAFだけ回り続けないよう、同じ戦闘でなくなったら片付けて止める。
+    if (t >= 1 || (battleAtRing && (window as any).battleState !== battleAtRing)) {
       try {
         targetMesh.remove(ring);
         ring.geometry?.dispose?.();
@@ -565,6 +571,9 @@ function spawnWhiteHealRing(targetMesh: BattleObject3DLike): void {
 
 function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opts: EffectSpawnOpts = {}): void {
   if (!targetMesh || !element) return;
+  // 戦闘終了・次の戦闘では仮想時計が止まる/跳ぶため、rAFを残さない世代印
+  const battleAtFx = (window as any).battleState;
+  const fxBattleEnded = () => !!battleAtFx && (window as any).battleState !== battleAtFx;
   // 2026/10/20 追加: 技の属性ごとの音(連携攻撃・フォーク中は専用の音を鳴らすので重ねない)
   if (opts.skill && typeof SFX !== 'undefined' && typeof SFX.elementCast === 'function' && !(window.battleCinematic && window.battleCinematic.active)) SFX.elementCast(element);
   const elementColor = ELEMENT_EFFECT_COLORS[element] || 0xffffff;
@@ -651,7 +660,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
       const ringStart = battleNow();
       (function animateRing() {
         const rt = (battleNow() - ringStart) / 420;
-        if (rt >= 1) { try { bScene.remove(ring); if (disposeFn) disposeFn(ring); } catch (e) {} ; return; }
+        if (rt >= 1 || fxBattleEnded()) { try { bScene.remove(ring); if (disposeFn) disposeFn(ring); } catch (e) {} ; return; }
         ring.scale.set(1 + rt * 1.6, 1 + rt * 1.6, 1);
         ring.material.opacity = 0.45 * (1 - rt);
         requestAnimationFrame(animateRing);
@@ -667,7 +676,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
       const rStart = battleNow();
       (function animateRipple() {
         const rt = (battleNow() - rStart) / 520;
-        if (rt >= 1) { try { bScene.remove(ripple); if (disposeFn) disposeFn(ripple); } catch (e) {} ; return; }
+        if (rt >= 1 || fxBattleEnded()) { try { bScene.remove(ripple); if (disposeFn) disposeFn(ripple); } catch (e) {} ; return; }
         ripple.scale.set(1 + rt * 2.4, 1 + rt * 2.4, 1);
         ripple.material.opacity = 0.42 * (1 - rt);
         requestAnimationFrame(animateRipple);
@@ -690,7 +699,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         const vNow = battleNow();
         const vStep = battleFxStepSeconds(vPrev, vNow) * 60; vPrev = vNow;
         const vt = (vNow - vStart) / 620;
-        if (vt >= 1) { try { bScene.remove(vineGroup); if (disposeFn) disposeFn(vineGroup); } catch (e) {} ; return; }
+        if (vt >= 1 || fxBattleEnded()) { try { bScene.remove(vineGroup); if (disposeFn) disposeFn(vineGroup); } catch (e) {} ; return; }
         vineGroup.children[0]!.rotation.z += 0.22 * fxSpin * fxSpeed * vStep;
         vineGroup.children[1]!.rotation.z -= 0.22 * fxSpin * fxSpeed * vStep;
         vineGroup.scale.setScalar(1 + vt * 0.5);
@@ -721,7 +730,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         const dNow = battleNow();
         const dStep = battleFxStepSeconds(dPrev, dNow) * 60; dPrev = dNow;
         const dt = (dNow - dStart) / 560;
-        if (dt >= 1) { try { bScene.remove(voidOrb); if (disposeFn) disposeFn(voidOrb); } catch (e) {} ; return; }
+        if (dt >= 1 || fxBattleEnded()) { try { bScene.remove(voidOrb); if (disposeFn) disposeFn(voidOrb); } catch (e) {} ; return; }
         const s = 1.4 - dt * 1.1;
         voidOrb.scale.setScalar(Math.max(0.05, s));
         voidOrb.rotation.y += 0.25 * fxSpin * fxSpeed * dStep;
@@ -750,7 +759,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
         const lNow = battleNow();
         const lStep = battleFxStepSeconds(lPrev, lNow) * 60; lPrev = lNow;
         const lt = (lNow - lStart) / 460;
-        if (lt >= 1) { try { bScene.remove(rayGroup); if (disposeFn) disposeFn(rayGroup); } catch (e) {} ; return; }
+        if (lt >= 1 || fxBattleEnded()) { try { bScene.remove(rayGroup); if (disposeFn) disposeFn(rayGroup); } catch (e) {} ; return; }
         rayGroup.rotation.z += 0.05 * fxSpin * fxSpeed * lStep;
         rayGroup.scale.setScalar(1 + lt * 0.8);
         rayGroup.children.forEach((r) => { r.material.opacity = 0.55 * (1 - lt); });
@@ -767,7 +776,7 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
     const stepSec = battleFxStepSeconds(prevFxAt, fxNow); prevFxAt = fxNow;
     const frameScale = stepSec * 60;
     const t = (fxNow - start) / duration;
-    if (t >= 1) { disposeElementParticleGroup(group, particleMat); return; }
+    if (t >= 1 || fxBattleEnded()) { disposeElementParticleGroup(group, particleMat); return; }
     particleMat.opacity = 0.95 * (1 - t);
     group.children.forEach((p) => {
       if (p.userData.orbit) {
@@ -801,7 +810,9 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
   const color = (typeof opts.color === 'number') ? opts.color : 0x5be07a;
   spawnWhiteHealRing(mesh);
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  const count = 16;
+  // 2026/12/16 モーション点検loop10: 固定16個が粒子密度設定(軽量0.5)を無視していた
+  const healDensity = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const count = Math.min(16, Math.max(1, Math.round(16 * healDensity)));
   for (let i = 0; i < count; i++) {
     const p: BattleObject3DLike = new THREE.Mesh(
       new THREE.SphereGeometry(0.035 + Math.random() * 0.02, 6, 6),
@@ -820,13 +831,14 @@ function spawnHealEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {}): 
 
   const start    = battleNow();
   const duration = 750;
+  const battleAtHeal = (window as any).battleState;
   let prevHealAt = start;
   (function animateHeal() {
     const healNow = battleNow();
     const stepSec = battleFxStepSeconds(prevHealAt, healNow); prevHealAt = healNow;
     const t = (healNow - start) / duration;
     const disposeFn = window.disposeModel;
-    if (t >= 1) {
+    if (t >= 1 || (battleAtHeal && (window as any).battleState !== battleAtHeal)) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       return;
     }
@@ -877,12 +889,13 @@ function spawnReviveEffect(mesh: BattleObject3DLike, opts: EffectSpawnOpts = {})
 
   const start    = battleNow();
   const duration = 800;
+  const battleAtBeam = (window as any).battleState;
   let prevBeamAt = start;
   (function animateBeam() {
     const beamNow = battleNow();
     const beamStep = battleFxStepSeconds(prevBeamAt, beamNow) * 60; prevBeamAt = beamNow;
     const t = (beamNow - start) / duration;
-    if (t >= 1) { try { bScene.remove(beam); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(beam); } catch (e) {} ; return; }
+    if (t >= 1 || (battleAtBeam && (window as any).battleState !== battleAtBeam)) { try { bScene.remove(beam); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(beam); } catch (e) {} ; return; }
     beam.rotation.y += 0.1 * beamStep;
     beam.material.opacity = 0.5 * (1 - t);
     beam.scale.x = beam.scale.z = 1 + t * 0.4;
@@ -906,7 +919,10 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
   const chargeSpin = chargeProfile && typeof chargeProfile.fxSpin === 'number' ? chargeProfile.fxSpin : 1;
   const chargeSpeed = chargeProfile && typeof chargeProfile.fxSpeed === 'number' ? chargeProfile.fxSpeed : 1;
   const chargePattern: string = chargeProfile && typeof chargeProfile.fxPattern === 'string' ? chargeProfile.fxPattern : 'converge';
-  const count = chargeProfile && typeof chargeProfile.fxCountMult === 'number' ? Math.min(24, Math.max(8, Math.round(16 * chargeProfile.fxCountMult))) : 16;
+  const chargeBaseCount = chargeProfile && typeof chargeProfile.fxCountMult === 'number' ? Math.min(24, Math.max(8, Math.round(16 * chargeProfile.fxCountMult))) : 16;
+  // 2026/12/16 モーション点検loop10: ため粒子の固定数にも密度設定を掛ける(上限24は維持)
+  const chargeDensity = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const count = Math.min(24, Math.max(1, Math.round(chargeBaseCount * chargeDensity)));
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
 
   for (let i = 0; i < count; i++) {
@@ -929,6 +945,7 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
 
   const start    = battleNow();
   const duration = 560;
+  const battleAtCharge = (window as any).battleState;
   let prevChargeAt = start;
   (function animateCharge() {
     const chargeNow = battleNow();
@@ -936,7 +953,7 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
     const chargeFrame = chargeStepSec * 60;
     const t = (chargeNow - start) / duration;
     const disposeFn = window.disposeModel;
-    if (t >= 1 || !bScene.children.includes(group)) {
+    if (t >= 1 || !bScene.children.includes(group) || (battleAtCharge && (window as any).battleState !== battleAtCharge)) {
       try { bScene.remove(group); if (disposeFn) disposeFn(group); } catch (e) {}
       return;
     }
@@ -959,7 +976,10 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   // GLBボス(ストーンゴーレム等)がため予告モーションを出すための目印
-  if (mesh.userData) mesh.userData.bossChargeGlowAt = Date.now();
+  // 2026/12/16 モーション点検loop10: 実時間記録だと、ため待ち(wait換算で実時間は
+  // 仮想より長く、ヒットストップでも伸びる)の途中でゴーレムの咆哮窓1200msが
+  // 切れていた。光そのもの(1050仮想ms)と同じ仮想時計で記録する。
+  if (mesh.userData) mesh.userData.bossChargeGlowAt = battleNow();
   const elementColor = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
   // 2026/12/09 追加: 溜めの輪の色もボスごとに少し変える
   const glowProfile = (mesh.userData && mesh.userData.characterMotionProfile)
@@ -988,6 +1008,7 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   bScene.add(group);
   const start = battleNow();
   const duration = 1050;
+  const battleAtGlow = (window as any).battleState;
   (function animateChargeGlow() {
     const t = Math.min(1, (battleNow() - start) / duration);
     const pulse = 1 + Math.sin(t * Math.PI * 6) * 0.12 + t * 0.35;
@@ -995,7 +1016,7 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
     ring.material.opacity = 0.85 * (1 - t * 0.6);
     ring2.material.opacity = 0.6 * (1 - t * 0.6);
     ring2.scale.setScalar(1 + Math.sin(t * Math.PI * 6 + 1) * 0.1);
-    if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
+    if (t >= 1 || (battleAtGlow && (window as any).battleState !== battleAtGlow)) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
     requestAnimationFrame(animateChargeGlow);
   })();
 }
@@ -1529,14 +1550,17 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   const sparkles: BattleObject3DLike[] = [];
   // 桜餅バフは専用演出(蒸気6+粒10=16)があるため汎用の光粒を重ねない(総数上限)
   if ((role === 'heal' || role === 'revive' || role === 'buff') && !(opts && opts.sparkles === false)) {
-    const sparkleCount = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.min(16, Math.max(4, Math.round(8 * supportProfile.fxCountMult))) : 8;
+    const sparkleBase = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.min(16, Math.max(4, Math.round(8 * supportProfile.fxCountMult))) : 8;
+    // 2026/12/16 モーション点検loop10: 支援粒子の固定数にも密度設定を掛ける(上限16は維持)
+    const supportDensity = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+    const sparkleCount = Math.min(16, Math.max(1, Math.round(sparkleBase * supportDensity)));
     for (let i = 0; i < sparkleCount; i++) {
       const p: BattleObject3DLike = new THREE.Mesh(
         supportProfile ? getCharacterParticleGeometry(supportProfile.fxShape, element) : new THREE.SphereGeometry(0.03, 6, 6),
         new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
       );
       p.scale.setScalar(0.45);
-      const angle = (i / 8) * Math.PI * 2;
+      const angle = (i / sparkleCount) * Math.PI * 2;
       const radius = 0.25 + (i % 3) * 0.12;
       p.position.set(Math.cos(angle) * radius, 0.1 + (i % 2) * 0.15, Math.sin(angle) * radius);
       p.userData.rise = 0.6 + (i % 3) * 0.25;
@@ -1549,6 +1573,7 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   bScene.add(group);
   const start = battleNow();
   const effectDuration = getSupportSkillMotionDuration(role);
+  const battleAtSupport = (window as any).battleState;
   let prevSupportAt = start;
   (function animateSupportEffect() {
     const supportNow = battleNow();
@@ -1566,7 +1591,7 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
       p.position.y += p.userData.rise * supportStepSec;
       p.material.opacity = 0.95 * (1 - t);
     });
-    if (t >= 1) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
+    if (t >= 1 || (battleAtSupport && (window as any).battleState !== battleAtSupport)) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} ; return; }
     requestAnimationFrame(animateSupportEffect);
   })();
 }
@@ -1622,6 +1647,7 @@ function triggerSakuramochiBuffEffect(mesh: BattleObject3DLike): void {
   }
   bScene.add(group);
   const start = battleNow();
+  const battleAtBuffFx = (window as any).battleState;
   (function animateSakuramochiBuff() {
     const t = Math.min(1, (battleNow() - start) / B.particles.effectDurationMs);
     steams.forEach(({ puff, angle, phase }) => {
@@ -1643,7 +1669,7 @@ function triggerSakuramochiBuffEffect(mesh: BattleObject3DLike): void {
       grain.rotation.z = angle + gt * Math.PI * 2;
       grain.material.opacity = 0.96 * (gt <= 0 ? 0 : 1 - Math.max(0, gt - 0.82) / 0.18);
     });
-    if (t >= 1) {
+    if (t >= 1 || (battleAtBuffFx && (window as any).battleState !== battleAtBuffFx)) {
       try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {}
       return;
     }
@@ -3465,7 +3491,12 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   }
   // 構え: 武器を掲げて小刻みに震え、体は脈打つ
   // (rAF演出・連携・勝利中は追従だけにし、加算式の震え・伸縮を積み上げない)
-  if (!mesh.userData.atkAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)) {
+  // 2026/12/16 モーション点検loop10: 被弾・防御・着地・反撃・かばう・まねる・
+  // ため開始の腕姿勢をため光が上書きしていたため、その間は追従だけにする。
+  if (!mesh.userData.atkAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)
+    && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.settleAnim
+    && !mesh.userData.counterAnim && !mesh.userData.coverAnim && !mesh.userData.mimicAnim
+    && !mesh.userData.chargeStartAnim) {
     const tremble = Math.sin(elapsed * 42) * 0.012;
     mesh.scale.set(mesh.scale.x * (1 + pulse * 0.02), mesh.scale.y * (1 - pulse * 0.015), mesh.scale.z * (1 + pulse * 0.02));
     mesh.position.x += tremble;
@@ -3478,8 +3509,12 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
       }
     }
     if (mesh.userData.armL && mesh.userData.armR) {
-      mesh.userData.armL.rotation.x = -0.55 + Math.sin(elapsed * 30) * 0.02;
-      mesh.userData.armR.rotation.x = -0.55 - Math.sin(elapsed * 30) * 0.02;
+      // 桜餅の腕は基準の垂れ角度(b.rx)を保ったまま構える(絶対値で上書きしない)
+      const sakuraBases = mesh.userData.sakuramochiPartBases;
+      const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
+      const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
+      mesh.userData.armL.rotation.x = armBaseL - 0.55 + Math.sin(elapsed * 30) * 0.02;
+      mesh.userData.armR.rotation.x = armBaseR - 0.55 - Math.sin(elapsed * 30) * 0.02;
     }
   }
 }
@@ -3674,8 +3709,10 @@ function showCounterDamagePopup(dmg: number, side: 'ally' | 'enemy', mesh: Battl
   const show = () => window.showDamagePopup(dmg, false, false, side, false, mesh, false, '', '', killing);
   if (killing || typeof window.setBattleTimeout !== 'function') { show(); return; }
   const strikeMs = COVER_COUNTER_MOTION.durationMs * COVER_COUNTER_MOTION.strikeT;
-  // wait() と同じ換算(仮想時計→実時間)で当たる瞬間に合わせる
-  window.setBattleTimeout(show, (strikeMs * (1.15 / 0.75)) / (window.battleTimeScale || 1.0));
+  // 2026/12/16 モーション点検loop10: 数字は反撃モーション(仮想時計)の
+  // 当たる瞬間に出す。wait()換算の1.15(行動の間)を掛けると約15%遅れていた。
+  // 仮想→実時間は基準倍率0.75×倍速設定だけで換算する(HP・ログ・進行待ちは不変)。
+  window.setBattleTimeout(show, strikeMs / (0.75 * (window.battleTimeScale || 1.0)));
 }
 window.showCounterDamagePopup = showCounterDamagePopup;
 
@@ -3921,7 +3958,11 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   g.ring.material.opacity = 0.42 + pulse * 0.2 + flash * 0.25;
   g.ring.scale.setScalar(1 + pulse * 0.08 + flash * 0.12);
   // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
-  if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.chargeGlow && !mesh.userData.coverAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)) { // 支援・かばう・連携・勝利の腕を上書きしない
+  // 2026/12/16 モーション点検loop10: 被弾・防御・着地・まねる・ため開始の
+  // 腕姿勢も構え盾が上書きしていたため、その間は盾の追従だけにする。
+  if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.chargeGlow && !mesh.userData.coverAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)
+    && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.settleAnim
+    && !mesh.userData.mimicAnim && !mesh.userData.chargeStartAnim) { // 支援・かばう・連携・勝利の腕を上書きしない
     const weaponPose = g.kind === 'counter' ? -0.7 : -0.45;
     const parts: MotionPart[] | undefined = mesh.userData.motionParts;
     if (parts) {
@@ -3932,8 +3973,12 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
       }
     }
     if (mesh.userData.armL && mesh.userData.armR) {
-      mesh.userData.armL.rotation.x = -0.4;
-      mesh.userData.armR.rotation.x = -0.4;
+      // 桜餅の腕は基準の垂れ角度(b.rx)を保ったまま構える(絶対値で上書きしない)
+      const sakuraBases = mesh.userData.sakuramochiPartBases;
+      const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
+      const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
+      mesh.userData.armL.rotation.x = armBaseL - 0.4;
+      mesh.userData.armR.rotation.x = armBaseR - 0.4;
     }
   }
 }
@@ -3954,6 +3999,7 @@ function spawnDesperateAuraParticle(mesh: BattleObject3DLike, intensity: number)
   markBattleTransient(p);
   bScene.add(p);
   const start = battleNow();
+  const battleAtDesperate = (window as any).battleState;
   let prevDesperateAt = start;
   (function animateDesperateParticle() {
     const desperateNow = battleNow();
@@ -3962,7 +4008,7 @@ function spawnDesperateAuraParticle(mesh: BattleObject3DLike, intensity: number)
     p.position.y += (0.012 + intensity * 0.01) * desperateFrame;
     p.material.opacity = 0.9 * (1 - t);
     p.scale.setScalar(1 + t * 0.8);
-    if (t >= 1) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
+    if (t >= 1 || (battleAtDesperate && (window as any).battleState !== battleAtDesperate)) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
     requestAnimationFrame(animateDesperateParticle);
   })();
 }
@@ -4001,6 +4047,7 @@ function spawnDesperateBurstFX(mesh: BattleObject3DLike, intensity: number): voi
   }
   bScene.add(group);
   const start = battleNow();
+  const battleAtBurst = (window as any).battleState;
   let prevBurstAt = start;
   (function animateDesperateBurst() {
     const burstNow = battleNow();
@@ -4018,7 +4065,7 @@ function spawnDesperateBurstFX(mesh: BattleObject3DLike, intensity: number): voi
       s.userData.vy -= 0.03 * burstFrame;
       s.material.opacity = 0.95 * (1 - t);
     }
-    if (t >= 1) { try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {} return; }
+    if (t >= 1 || (battleAtBurst && (window as any).battleState !== battleAtBurst)) { try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {} return; }
     requestAnimationFrame(animateDesperateBurst);
   })();
 }
@@ -4042,6 +4089,7 @@ function playMimicPose(mesh: BattleObject3DLike): void {
     markBattleTransient(p);
     bScene.add(p);
     const start = battleNow();
+    const battleAtMimic = (window as any).battleState;
     let prevMimicAt = start;
     (function animateMimicSparkle() {
       const mimicNow = battleNow();
@@ -4049,7 +4097,7 @@ function playMimicPose(mesh: BattleObject3DLike): void {
       const t = Math.min(1, (mimicNow - start) / 440);
       p.position.y += 0.014 * mimicFrame;
       p.material.opacity = 0.95 * (1 - t);
-      if (t >= 1) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
+      if (t >= 1 || (battleAtMimic && (window as any).battleState !== battleAtMimic)) { try { bScene.remove(p); if (window.disposeModel) window.disposeModel(p); } catch (e) {} return; }
       requestAnimationFrame(animateMimicSparkle);
     })();
   }
@@ -5433,12 +5481,21 @@ function playMagicForkAttackEffect(
     let impacted = false;
     let bannerRemoved = false;
     let prevForkAt = start;
+    // 2026/12/16 モーション点検loop10: 命中後の遅延演出は実時間setTimeoutだと
+    // ヒットストップ・倍速で本体の仮想時計とずれ、戦闘終了後にも発火していた。
+    // 仮想時計の相対時刻で予約し、フレーム内で同じ戦闘のときだけ発火する。
+    const battleAtFork = (window as any).battleState;
+    const forkTimers: { at: number; fn: () => void }[] = [];
+    const forkDelay = (atMs: number, fn: () => void) => { forkTimers.push({ at: atMs, fn }); };
     (function frame() {
       if (finished) return;
-      if (!window.battleState) { finish(); return; } // 戦闘が途中で終わったら片付けて終了
+      if (!window.battleState || (battleAtFork && (window as any).battleState !== battleAtFork)) { finish(); return; } // 戦闘が途中で終わったら片付けて終了
       const forkNow = battleNow();
       const forkStep = battleFxStepSeconds(prevForkAt, forkNow) * 60; prevForkAt = forkNow;
       const t = forkNow - start;
+      for (let i = forkTimers.length - 1; i >= 0; i--) {
+        if (t >= forkTimers[i]!.at) { const due = forkTimers.splice(i, 1)[0]!; due.fn(); }
+      }
 
       if (t < T_THROW) {
         // ①: 頭上に現れ、回りながら大きくなって光る。足元に輪が広がる
@@ -5488,14 +5545,14 @@ function playMagicForkAttackEffect(
           if (typeof triggerHitStop === 'function') triggerHitStop(strong ? 150 : 110);
           if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(strong ? 0.5 : 0.36);
           flash('#ffffff', 0.5);
-          setTimeout(() => flash(colorHex, strong ? 0.6 : 0.42), 90);
+          forkDelay(T_IMPACT + 90, () => flash(colorHex, strong ? 0.6 : 0.42));
           if (typeof pulseCoopAnimeFx === 'function') pulseCoopAnimeFx(colorHex, true);
           if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
           sfx('forkHit');
           if (typeof window.spawnElementEffect === 'function') {
             window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.35 });
-            setTimeout(() => window.spawnElementEffect && window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.6 }), 100);
-            setTimeout(() => window.spawnElementEffect && window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.15 }), 200);
+            forkDelay(T_IMPACT + 100, () => window.spawnElementEffect && window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.6 }));
+            forkDelay(T_IMPACT + 200, () => window.spawnElementEffect && window.spawnElementEffect(target, profile.element, { skill: true, offsetY: 0.15 }));
           }
           outer.visible = false;
           trail.forEach((it) => { it.sp.visible = false; });
@@ -5503,7 +5560,9 @@ function playMagicForkAttackEffect(
           ring.position.set(to.x, 0.06, to.z);
           ring.scale.setScalar(0.4);
           ringMat.opacity = 0.95;
-          setTimeout(settle, 110); // ダメージ表示は命中の瞬間に出す。余韻のカメラはこのまま続ける
+          // ダメージ表示は命中の瞬間に出す(仮想時計で遅らせるとヒットストップ分だけ
+          // 数字が命中より遅れて見える)。余韻のカメラはこのまま続ける。
+          settle();
         }
         const k = t - T_IMPACT;
         ring.scale.setScalar(0.4 + (strong ? 4.2 : 3.2) * easeOutCubic(Math.min(1, k / 420)));
@@ -6008,6 +6067,17 @@ window.playBentoCaptureCinematic = playBentoCaptureCinematic;
 // 大技は強め、など)。updateAttackMotions側のsettleAnim分岐が実際の見た目を担当する。
 function triggerSettleBounce(mesh: BattleObject3DLike, strength: number = 1): void {
   if (!mesh) return;
+  // 2026/12/16 モーション点検loop10: 攻撃中に受けた被弾は、攻撃→着地バウンドの
+  // 優先順位に埋もれて期限切れになっていた。被弾が残っている間は着地バウンドを
+  // 生成せず、攻撃中に来た被弾は開始時刻を今へ繰り延べて攻撃後に見せる。
+  const pendingHit = mesh.userData.hitAnim;
+  if (pendingHit) {
+    // ここは攻撃・連携の終了時だけ呼ばれる。残っている被弾は攻撃中に表示
+    // できなかったものなので、開始時刻を今へ繰り延べて攻撃後に見せ、
+    // 着地バウンドは生成しない(被弾の方が情報として大事)。
+    pendingHit.start = battleNow();
+    return;
+  }
   mesh.userData.settleAnim = { start: battleNow(), duration: 320, strength };
 }
 window.triggerSettleBounce = triggerSettleBounce;
@@ -6389,9 +6459,14 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   delete mesh.userData.faintAnim;
   // 反撃で倒れた場合など、古い攻撃・被弾・防御状態が残ると復活直後に
   // 期限切れの終了処理が走り着地の弾みと競合する。まとめて消す
-  for (const k of ['atkAnim','hitAnim','defendAnim','counterAnim','coverAnim','mimicAnim','chargeStartAnim','landAnim','bossSkillChargeAnim']) {
+  for (const k of ['atkAnim','hitAnim','defendAnim','counterAnim','coverAnim','mimicAnim','chargeStartAnim','landAnim','bossSkillChargeAnim','settleAnim','victoryAnim','coopAnim','enterAnim']) {
     delete mesh.userData[k];
   }
+  // 2026/12/16 モーション点検loop10: 倒れる直前の攻撃で振り切った武器・前部
+  // パーツの姿勢が復活後も残っていた。パーツと桜餅パーツを基準姿勢へ戻す
+  // (桜餅の顔補正入口は resetSakuramochiParts の既存経路のまま)。
+  if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
+  if (typeof resetSakuramochiParts === 'function') resetSakuramochiParts(mesh);
   mesh.position.y = 0;
   mesh.rotation.x = 0;
   mesh.rotation.z = 0;

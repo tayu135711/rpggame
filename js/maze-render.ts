@@ -573,6 +573,27 @@ if (typeof window !== 'undefined') {
   (window as any).fieldEnvTimeSec = fieldEnvTimeSec;
 }
 
+/**
+ * 調べるキーの押下エッジ (2026/12/16 追加・モーション点検ループ16)。
+ * 近接判定は会話・メニュー・戦闘の間 main.ts の分岐で呼ばれないため、
+ * 会話送りで押したまま閉じた Z/Enter/Space が、復帰した最初の
+ * フレームで「新たに押した」ことになり、村人・鳥居・帰還の門などが
+ * 即座に再発火していた。前回呼び出しから大きく空いた復帰フレームでは
+ * エッジを立てず、離して押し直したときだけ反応させる。
+ * 通常フレーム(最大FPS30でも約33ms)では従来どおり即反応する。
+ */
+const FIELD_INTERACT_RESUME_GAP_MS = 250;
+function fieldInteractJustPressed(
+  keyDown: boolean, wasDown: boolean, lastCallMs: number, nowMs: number,
+): boolean {
+  if (!keyDown || wasDown) return false;
+  if (lastCallMs > 0 && nowMs - lastCallMs > FIELD_INTERACT_RESUME_GAP_MS) return false;
+  return true;
+}
+if (typeof window !== 'undefined') {
+  (window as any).fieldInteractJustPressed = fieldInteractJustPressed;
+}
+
 /** 水面の揺れを進める (main.js のアニメーションループから毎フレーム呼ぶ) */
 function updateMazeWaterSurfaces(): void {
   if (!mazeWaterSurfaces.length) return;

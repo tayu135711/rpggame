@@ -412,6 +412,7 @@ function showAltarGodTrialLine() {
 /** 祭壇ハブ (ステージ10の入り口。島から選ぶと必ずここから始まる) */
 let altarGates: { x: number; z: number; exIdx: number; facing: number; mesh?: any; pillarObstaclesAdded?: boolean }[] = [];
 let altarInteractKeyWasDown = false;
+let altarInteractLastCallMs = 0;
 // 旧来の数値ハンドル(island-stage.ts の clearTimeout 互換のため残す)。
 // 実際の帰還タイマーは下の altarReturnTimer(縦持ち・メニュー保留つき)が持つ。
 let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -628,12 +629,15 @@ function updateAltarGateProximity(dt: number = 0.016) {
   if (currentMapMode !== 'altar' || !altarGates.length) { hideAltarInfoPanel(); return; }
   animateAltarGates(dt);
   animateAltarGod(dt);
+  // 会話・確認中もキー状態だけは同期する(閉じた瞬間の長押しで再発火させない)
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const nowMs = performance.now();
+  const justPressed = fieldInteractJustPressed(
+    keyDown, altarInteractKeyWasDown, altarInteractLastCallMs, nowMs);
+  altarInteractKeyWasDown = keyDown;
+  altarInteractLastCallMs = nowMs;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { hideAltarInfoPanel(); return; }
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { hideAltarInfoPanel(); return; }
-
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !altarInteractKeyWasDown;
-  altarInteractKeyWasDown = keyDown;
 
   // 2026/10/23 変更: 鳥居を半円に並べ直して隣との間隔が約3.3になったので、「最初に見つかった鳥居」ではなく
   // 「いちばん近い鳥居(2.0以内)」を選ぶ(判定の円が隣と重なっても、目の前の鳥居が選ばれる)

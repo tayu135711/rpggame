@@ -1818,7 +1818,9 @@ function checkIslandMenuUnlockTutorials(): void {
       checkIslandMenuUnlockTutorials();
       return;
     }
+    // 縦持ちゲート裏では出さない(会話・トーストと既読フラグが裏で消費されていた)
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (window as any).isPortraitOrientationBlocked?.() ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
       return;
@@ -1864,7 +1866,9 @@ function checkDexCompleteCelebration(): void {
     dexCompleteCelebrationTimer = null;
     // 表示直前に保留フラグを再確認する(待機中のセーブ切替対策)
     if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
+    // 縦持ちゲート裏ではお祝いを出さない(既読フラグが裏で消費されていた)
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (window as any).isPortraitOrientationBlocked?.() ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);
       return;
@@ -3548,6 +3552,8 @@ function stopBoxGuideTimer(): void {
 
 /** 島で操作できる状態か(会話・確認・チュートリアルツアー中は、他の案内を邪魔しない) */
 function boxGuideFieldIsFree(): boolean {
+  // 縦持ちゲート裏では案内を進めない(冷蔵庫の一言トーストが裏で消費されていた)
+  if ((window as any).isPortraitOrientationBlocked?.()) return false;
   if (typeof islandOverlayOpen === 'undefined' || !islandOverlayOpen) return false;
   if (window.dialogueOpen || window.confirmDialogOpen) return false;
   const lock = document.getElementById('takeo-tutorial-lock');

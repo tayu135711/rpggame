@@ -1089,8 +1089,16 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
 
   const DURATION = 1600;
   const scaleTarget = newRadius / oldRadius;
-  const start = performance.now();
+  // 2026/12/16 修正(モーション点検ループ16): 経過は実時間でなくrAFの
+  // dt積算(縦持ち中は0・タブ復帰は100msまで)。以前は縦持ち・タブ非表示の
+  // 間に1600msが消費され、戻った瞬間に輪・粒・拡張帯が最終形へ跳んでいた。
+  let growthElapsedMs = 0;
+  let growthLastAt = performance.now();
   (function animateGrowth() {
+    const growthNowAt = performance.now();
+    growthElapsedMs += (window as any).isPortraitOrientationBlocked?.()
+      ? 0 : Math.min(100, Math.max(0, growthNowAt - growthLastAt));
+    growthLastAt = growthNowAt;
     if (generation !== islandGrowthEffectGeneration) {
       // 新しい拡張演出に追い越されたら、この輪と粒だけ片付けて岩は触らない。
       // 帯の小道具は縮んだまま残らないよう最終形へ戻す
@@ -1100,7 +1108,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
       sparkles.forEach(sp => { islandScene.remove(sp); disposeObj(sp); });
       return;
     }
-    const t = Math.min(1, (performance.now() - start) / DURATION);
+    const t = Math.min(1, growthElapsedMs / DURATION);
     const eased = 1 - Math.pow(1 - t, 3); // ease-out(勢いよく広がって、ふわっと止まる)
     const s = 1 + (scaleTarget - 1) * eased;
     ring.scale.set(s, s, 1);
@@ -1369,7 +1377,8 @@ const islandGuideFade = {
 let islandGuideFadeLastMs = 0;
 function updateIslandGuideFade(): void {
   const nowMs = performance.now();
-  const dt = islandGuideFadeLastMs
+  // 縦持ち中はフェードを進めない(ゲート裏で消え切り、横復帰で二値消失に見えた)
+  const dt = islandGuideFadeLastMs && !(window as any).isPortraitOrientationBlocked?.()
     ? Math.min(0.05, Math.max(0, (nowMs - islandGuideFadeLastMs) / 1000)) : 0;
   islandGuideFadeLastMs = nowMs;
   const step = dt / ISLAND_GUIDE_FADE_SEC;
@@ -1917,14 +1926,22 @@ let mukimukiBlinkRemaining = 0;
 // 2026/12/03 追加(島の拡張D): 工事中のハンマー振り(右手のレンチを振り下ろす)。
 let mukimukiHammeringUntil = 0;
 let mukimukiHammeringStartedAt = 0;
+// 工事モーションの仮想時計(2026/12/16 追加・モーション点検ループ16)。
+// updateMukimukiIdle(dt) のdt積算でだけ進む。以前は performance.now() の
+// 実時間で数えていたため、縦持ち・メニュー凍結で待機更新が止まる間に
+// 工事時間(3000/3500/4000ms)が消費され、戻った瞬間に腕が待機姿勢へ跳んだ。
+// 初期値を実時刻に合わせ、開始・終了の比較が従来とずれないようにする。
+let mukimukiHammerVirtualMs = performance.now();
 function startMukimukiHammering(durationMs: number): void {
-  mukimukiHammeringStartedAt = performance.now();
+  mukimukiHammeringStartedAt = (typeof mukimukiHammerVirtualMs === 'number')
+    ? mukimukiHammerVirtualMs : performance.now();
   mukimukiHammeringUntil = mukimukiHammeringStartedAt + Math.max(0, durationMs);
 }
 
 /** ムキムキマンの待機アニメ (タケオと同じ形: 呼吸 + まばたき + 頷き + 腕のゆらめき) */
 function updateMukimukiIdle(dt: number) {
   mukimukiIdleTime += dt;
+  mukimukiHammerVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
   const ud = mukimukiNPC.userData;
 
   // 1. まばたきタイマー制御
@@ -1944,7 +1961,7 @@ function updateMukimukiIdle(dt: number) {
 
   // 2026/12/03 追加(島の拡張D): 工事中は右手のレンチを振り下ろすように大きく振る。
   // 通常の待機アニメはその間お休みする。
-  const hammerNow = performance.now();
+  const hammerNow = mukimukiHammerVirtualMs; // 実時間でなくdt積算の仮想時計
   if (hammerNow < mukimukiHammeringUntil) {
     // 開始・終了の瞬間に腕が跳ばないよう、待機姿勢と0.25秒でブレンドする。
     // 位相も工事開始から数え、頭の頷きは工事中も止めない。

@@ -1685,6 +1685,46 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const targetTeam = targetSide === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
       const target = targetTeam.fighters[event.targetIdx!];
       if (!target) continue;
+      // 2026/12/16 修正(loop16): 爆発系の自傷ととげの反撃が、通常攻撃
+      // モーションで(自傷は自分へ)殴りに行って見えていた。通常戦闘・
+      // 協力と同じく攻撃モーションは出さず、被弾・数字・HP反映だけ見せる。
+      // 目印が無い旧イベントは moveName+対象で拾う。
+      const isSelfDamage = !!event.selfDamage
+        || (event.moveName === 'ばくはつの反動' && targetSide === event.side && event.targetIdx === event.fighterIdx);
+      const isThorn = !!event.thorn || event.moveName === 'とげの反撃';
+      if (isSelfDamage || isThorn) {
+        const recoilText = isSelfDamage
+          ? `${fighter.name} は ばくはつの はんどうで ${event.damage} ダメージ`
+          : `${fighter.name}の とげが 刺さった！ ${target.name}に ${event.damage} ダメージ`;
+        pvpAppendLog(recoilText);
+        pvpActionStatus(recoilText, 'result');
+        const recoilAttackerModel = pvpModelForSide(event.side, event.fighterIdx);
+        const recoilTargetModel = pvpModelForSide(targetSide, event.targetIdx!);
+        window.setBattleCameraMode?.('action');
+        const recoilHpBefore = pvpView ? pvpView[targetSide].fighters[event.targetIdx!]?.hp : undefined;
+        const recoilKilling = recoilHpBefore !== undefined && recoilHpBefore - (event.damage || 0) <= 0;
+        window.triggerHitReaction?.(recoilTargetModel, {
+          element: isSelfDamage ? (event.skillElement || fighter.element) : fighter.element,
+          damage: event.damage,
+          sourceMesh: recoilAttackerModel,
+        });
+        if (isSelfDamage && typeof (window as any).spawnElementEffect === 'function') {
+          (window as any).spawnElementEffect(recoilTargetModel, event.skillElement || fighter.element, { sourceMesh: recoilTargetModel });
+        }
+        window.showDamagePopup?.(
+          event.damage || 0, false, false,
+          pvpIsLocalSide(targetSide) ? 'ally' : 'enemy',
+          false, recoilTargetModel, false, '', '', recoilKilling,
+        );
+        if (pvpView) {
+          const viewTarget = pvpView[targetSide].fighters[event.targetIdx!];
+          if (viewTarget) viewTarget.hp = Math.max(0, viewTarget.hp - (event.damage || 0));
+          pvpRefreshHud();
+        }
+        if (!await pvpWaitForBattleTime(620, epoch)) return false;
+        window.setBattleCameraMode?.('room');
+        continue;
+      }
       const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ……' : '';
       const critical = event.critical ? ' 会心！' : '';
       if (event.forced === 'confuse') {
@@ -1814,7 +1854,19 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpAppendLog(`${fighter.name} は たおれた！`);
       pvpActionStatus(`${fighter.name} は たおれた！`, 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
+      // 2026/12/16 修正(loop17): ため中に倒れると、生成側ではためが
+      // 中断するのに表示側の「ため中」バッジとため光が残っていた
+      // (協力の down で消す修正の横展開漏れ)。復活後も残らないよう
+      // ここで表示側の控えと光を消す。
+      if (pvpView) {
+        const viewFainted = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewFainted) viewFainted.chargingSkillId = undefined;
+      }
+      if (model && typeof (window as any).setChargeGlow === 'function') {
+        (window as any).setChargeGlow(model, false);
+      }
       window.triggerFaintEffect?.(model);
+      pvpRefreshHud();
       if (!await pvpWaitForBattleTime(480, epoch)) return false;
       continue;
     }
@@ -2059,19 +2111,37 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'poison') {
-      pvpAppendLog(`${fighter.name} は 「${event.dotLabel || 'どく'}」で ${event.damage} のダメージを うけた！`);
-      pvpActionStatus(`${fighter.name} は 「${event.dotLabel || 'どく'}」で ダメージ！`, 'result');
+      // 2026/12/16 修正(loop16): HP1で止まる継続ダメージが名目量のまま
+      // ログ・数字に出ていた(旧イベント含む)。表示側HPから実量を出し、
+      // 減らなければ通常戦闘と同じ「たえている」で数字・被弾を出さない。
+      // 減ったときは協力の継続ダメージと同じく被弾・属性演出も出す。
       const model = pvpModelForSide(event.side, event.fighterIdx);
-      window.showDamagePopup(
-        event.damage || 0, false, false,
-        pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model,
-      );
+      const viewHpBefore = pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.hp : undefined;
+      const actualDamage = viewHpBefore !== undefined
+        ? Math.min(event.damage || 0, Math.max(0, viewHpBefore - 1))
+        : (event.damage || 0);
+      if (actualDamage > 0) {
+        pvpAppendLog(`${fighter.name} は 「${event.dotLabel || 'どく'}」で ${actualDamage} のダメージを うけた！`);
+        pvpActionStatus(`${fighter.name} は 「${event.dotLabel || 'どく'}」で ダメージ！`, 'result');
+        const dotElement = event.dotLabel === 'やけど' ? 'fire' : 'dark';
+        window.triggerHitReaction?.(model, { element: dotElement as any, damage: actualDamage });
+        if (typeof (window as any).spawnElementEffect === 'function') {
+          (window as any).spawnElementEffect(model, dotElement, {});
+        }
+        window.showDamagePopup?.(
+          actualDamage, false, false,
+          pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model,
+        );
+      } else {
+        pvpAppendLog(`${fighter.name} は 「${event.dotLabel || 'どく'}」に たえている！`);
+        pvpActionStatus(`${fighter.name} は 「${event.dotLabel || 'どく'}」に たえている！`, 'result');
+      }
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
-        if (viewTarget) viewTarget.hp = Math.max(1, viewTarget.hp - (event.damage || 0));
+        if (viewTarget) viewTarget.hp = Math.max(1, viewTarget.hp - actualDamage);
         pvpRefreshHud();
       }
-      if (!await pvpWaitForBattleTime(340, epoch)) return false;
+      if (!await pvpWaitForBattleTime(actualDamage > 0 ? 520 : 340, epoch)) return false;
       continue;
     }
   }

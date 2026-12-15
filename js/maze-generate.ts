@@ -1283,18 +1283,25 @@ let movingChocoWallFloorCounter = 0;
 let movingChocoWallLastStageNo: number | null = null;
 
 /** サイクル内の時刻 tMs でのフェーズと上がり具合を返す(純粋関数。テスト用)。 */
-function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; shaking: boolean } {
+function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; shaking: boolean; shakeAmp: number } {
   const cycle = MOVING_CHOCO_WALL_CYCLE_MS;
   const t = ((tMs % cycle) + cycle) % cycle;
   const downEnd = MOVING_CHOCO_WALL_DOWN_MS; // 2600
   const warnEnd = downEnd + MOVING_CHOCO_WALL_WARN_MS; // 3500
   const riseEnd = warnEnd + MOVING_CHOCO_WALL_MOVE_MS; // 4100
   const upEnd = riseEnd + MOVING_CHOCO_WALL_UP_MS; // 6500
-  if (t < downEnd) return { phase: 'down', fraction: 0, shaking: false };
-  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * Math.min(1, (t - downEnd) / 250), shaking: true }; // 警告開始で跳ばず徐々に顔を出す
-  if (t < riseEnd) return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * ((t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS), shaking: false }; // 警告の顔出しから連続させる
-  if (t < upEnd) return { phase: 'up', fraction: 1, shaking: t >= upEnd - MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS };
-  return { phase: 'lowering', fraction: 1 - (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false };
+  // 震えの振幅は警告の出入り200msで寄せる(二値だと横ずれが最大0.06跳ぶ。
+  // フェーズ・fraction・当たり判定の時刻は従来どおり)
+  const shakeRamp = (start: number, end: number): number => Math.max(0, Math.min(1,
+    Math.min((t - start) / 200, (end - t) / 200)));
+  if (t < downEnd) return { phase: 'down', fraction: 0, shaking: false, shakeAmp: 0 };
+  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * Math.min(1, (t - downEnd) / 250), shaking: true, shakeAmp: shakeRamp(downEnd, warnEnd) }; // 警告開始で跳ばず徐々に顔を出す
+  if (t < riseEnd) return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * ((t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS), shaking: false, shakeAmp: 0 }; // 警告の顔出しから連続させる
+  if (t < upEnd) {
+    const warnStart = upEnd - MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS;
+    return { phase: 'up', fraction: 1, shaking: t >= warnStart, shakeAmp: t >= warnStart ? shakeRamp(warnStart, upEnd) : 0 };
+  }
+  return { phase: 'lowering', fraction: 1 - (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false, shakeAmp: 0 };
 }
 
 /** 上がり具合 fraction のときに当たり判定があるか */
@@ -1628,7 +1635,7 @@ function updateMovingChocolateWalls(dt: number): void {
     const baseY = -wall.wallH * (1 - state.fraction);
     let jx = 0, jz = 0;
     if (state.shaking) {
-      const sh = Math.sin(wall.t * 0.045) * 0.06;
+      const sh = Math.sin(wall.t * 0.045) * 0.06 * state.shakeAmp;
       if (wall.axis === 'x') jz = sh; else jx = sh;
     }
     wall.group.position.set(wall.x + jx, baseY, wall.z + jz);
@@ -1741,6 +1748,16 @@ const WALL_MIMIC_EYE_OPEN_MS = 550;
 /** 落とし穴: 踏むと落ちる距離(タイルの中心から)・落下アニメの時間 */
 const PITFALL_TRIGGER_DIST = 1.2;
 const PITFALL_FALL_MS = 600;
+/**
+ * 落下の進み具合 (2026/12/16 修正・モーション点検ループ17)。
+ * 等速だと踏んだ瞬間に最大速度で沈み始めて粗かった。落下時間と
+ * 最終深度は不変のまま、初速0から加速する二乗カーブにする
+ * (驚き落とし穴・隠し落とし穴・ステージ3熟れ床・ステージ12罠で共通)。
+ */
+function pitfallFallEase01(t01: number): number {
+  const t = Math.min(1, Math.max(0, t01));
+  return t * t;
+}
 /** チョコの川: 流れる速さ・幅
  *  2026/12/09 変更: 川の中では移動ベクトルの上流成分を打ち消すため、流速が
  *  歩き(4.8)・ダッシュ(約7.0)より遅くても上流へは進めない。横方向と
@@ -3545,7 +3562,7 @@ function updateSurpriseElements(dt: number): void {
     const fs = pitfallFallState;
     if (fs.phase === 'dropping') {
       fs.t += dtMs;
-      if (player) player.position.y = -Math.min(1, fs.t / PITFALL_FALL_MS) * 2.4;
+      if (player) player.position.y = -pitfallFallEase01(fs.t / PITFALL_FALL_MS) * 2.4;
       if (fs.t >= PITFALL_FALL_MS) {
         fs.phase = 'transitioning';
         if (typeof (window as any).showTransitionLoading === 'function') {
@@ -5195,7 +5212,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
   for (const pit of hiddenPitfalls) {
     if (pit.fallT >= 0) {
       pit.fallT += dt / 0.55;
-      player.position.y = -2.2 * Math.min(1, pit.fallT);
+      player.position.y = -2.2 * pitfallFallEase01(pit.fallT);
       if (pit.fallT >= 1) {
         pit.fallT = -1;
         (window as any).surprisePitfallFalling = false;
@@ -6645,7 +6662,11 @@ function updateGoldenChestShowcase(dt: number): void {
   const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
   sc.gem.visible = elapsed >= RISE_START;
   sc.gem.position.y = 0.78 + rise * 1.24 + bob;
-  sc.gem.scale.setScalar(0.35 + 0.65 * clamp01(riseT * 1.6));
+  // 2026/12/16 修正(モーション点検ループ17): RISE_START で scale 0.35 の
+  // 宝石が二値出現していた。せり上がりの最初の1/3で 0 から膨らませる
+  // (せり上がり時間・最終の大きさ・報酬は不変)。
+  sc.gem.scale.setScalar(Math.max(0.01,
+    (0.35 + 0.65 * clamp01(riseT * 1.6)) * clamp01(riseT * 3)));
   sc.gem.rotation.y = elapsed * 0.0028;
   sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
   sc.light.position.y = sc.gem.position.y;
@@ -9754,6 +9775,7 @@ function updateCorridorEntranceProximity(): void {
 --------------------------------------------------------- */
 const VILLAGER_TRIGGER_DIST = 1.9;
 let villagerInteractKeyWasDown: boolean = false;
+let villagerInteractLastCallMs = 0;
 
 /**
  * 迷路内に村人NPCを1体配置する。
@@ -9854,11 +9876,14 @@ function updateVillagerIdle(dt: number): void {
 
 /** 村人への近接判定+入力処理(毎フレーム呼び出す) */
 function updateVillagerProximity(): void {
-  if (villagerNPCs.length === 0) return;
   const keys = window.keys || {};
   const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !villagerInteractKeyWasDown;
+  const nowMs = performance.now();
+  const justPressed = fieldInteractJustPressed(
+    keyDown, villagerInteractKeyWasDown, villagerInteractLastCallMs, nowMs);
   villagerInteractKeyWasDown = keyDown;
+  villagerInteractLastCallMs = nowMs;
+  if (villagerNPCs.length === 0) return;
 
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
 
@@ -11811,6 +11836,12 @@ function updateMazeTrainers(dt: number = 0.016): void {
       if (Math.abs(diff) < 0.01) delete t.mesh.userData.faceTargetYaw;
     }
   });
+  // 停止分岐でも呼ばれるため、会話・メニュー中もキー状態だけは同期する
+  // (会話送りの長押しが閉じた瞬間に勝負開始へ化けないように)
+  const keys = window.keys || {};
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !mazeTrainerInteractKeyWasDown;
+  mazeTrainerInteractKeyWasDown = keyDown;
   if (mazeTrainers.length === 0) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
@@ -11821,10 +11852,6 @@ function updateMazeTrainers(dt: number = 0.016): void {
   if (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) return;
   const player = window.player;
   if (!player) return;
-  const keys = window.keys || {};
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !mazeTrainerInteractKeyWasDown;
-  mazeTrainerInteractKeyWasDown = keyDown;
 
   for (const t of mazeTrainers) {
     if (!t.mesh) continue;
@@ -12941,7 +12968,13 @@ function isMazeFishingGateActive(): boolean {
 (window as any).isMazeFishingGateActive = isMazeFishingGateActive;
 
 function updateMazeFishingGate(): void {
-  if (!mazeFishingGate || mazeFishingGate.resolved) return;
+  // ゲートが無い間もキー状態だけは同期する(出現直後の長押しで開始させない)
+  const earlyKeys = window.keys || {};
+  const earlyKeyDown = !!(earlyKeys['z'] || earlyKeys['enter'] || earlyKeys[' ']);
+  if (!mazeFishingGate || mazeFishingGate.resolved) {
+    mazeFishingInteractKeyWasDown = earlyKeyDown;
+    return;
+  }
   // 2026/12/03 修正: キャスト中(放物線アニメーションの550ms)はマーカーのYを書かない。
   // animateFishingCastArc は rAF 経由で描画の後に走るため、以前はこの上下動が毎フレーム
   // 描画直前に勝ち、放物線の高さ(+0.9)が一度も画面に出ず、マーカーがプレイヤーの位置へ
@@ -12950,6 +12983,12 @@ function updateMazeFishingGate(): void {
     const markerEnvSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
     mazeFishingGate.marker.position.y = 1.4 + Math.sin(markerEnvSec * 1.4) * 0.08;
   }
+  // 分岐外で毎フレーム呼ばれるため、会話・確認中もキー状態だけは同期する
+  // (確認を閉じた長押しがそのまま釣り開始へ化けないように)
+  const keys = window.keys || {};
+  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  const justPressed = keyDown && !mazeFishingInteractKeyWasDown;
+  mazeFishingInteractKeyWasDown = keyDown;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   // 2026/09/01 修正: 宝箱確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
   // 2026/09/03 修正: ゲート確認(ボスの間)も同じく汎用ConfirmDialogへ移行したため、
@@ -12959,7 +12998,6 @@ function updateMazeFishingGate(): void {
   if (window.battleState) return;
 
   const player = window.player;
-  const keys = window.keys || {};
   if (!player) return;
 
   const dist = Math.hypot(player.position.x - mazeFishingGate.x, player.position.z - mazeFishingGate.z);
@@ -12971,9 +13009,6 @@ function updateMazeFishingGate(): void {
     if (typeof window.showToast === 'function') window.showToast('ゲートから 離れたので 釣りを やめた……');
     return;
   }
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-  const justPressed = keyDown && !mazeFishingInteractKeyWasDown;
-  mazeFishingInteractKeyWasDown = keyDown;
 
   if (near && mazeFishingState === 'idle' && performance.now() > mazeFishingHintUntil) {
     mazeFishingHintUntil = performance.now() + 2200;

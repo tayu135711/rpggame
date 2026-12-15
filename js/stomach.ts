@@ -1817,7 +1817,11 @@ let pendingFoodPoisons: PendingFoodPoison[] = [];
 // 現在フィールドで進行中の食中毒(1件だけ。探索ステージをまたいで残らない)
 let activeFoodPoison: ActiveFoodPoison | null = null;
 let foodPoisonTickAccumMs: number = 0;
-let foodPoisonShakeUntil: number  = 0;
+// 2026/12/16 修正(モーション点検ループ17): 揺れ500msを実時間の期限で
+// 持っていたため、縦持ち・タブ非表示の間に消費され横に戻すと揺れが
+// 消えていた。保留タイマーで消す形にし、見える時間500msは不変。
+let foodPoisonShakeActive = false;
+let foodPoisonShakeTimer: { cancel: () => void } | null = null;
 
 /** 食べた瞬間に呼ぶ(仲間を食べる時)。仲間の鮮度から食中毒の抽選をする */
 function rollFoodPoisonSecretly(fighter: Fighter): void {
@@ -1924,6 +1928,8 @@ window.updateFoodPoisonBadge = updateFoodPoisonBadge;
 /** ステージを出て島に戻った時に呼ぶ。効果はそのステージ限定なので打ち切る */
 function clearActiveFoodPoison(): void {
   activeFoodPoison = null;
+  foodPoisonShakeActive = false;
+  if (foodPoisonShakeTimer) { foodPoisonShakeTimer.cancel(); foodPoisonShakeTimer = null; }
   foodPoisonTickAccumMs = 0;
   window.foodPoisonRewardMult = 1;
   updateFoodPoisonBadge();
@@ -1950,7 +1956,12 @@ function tickFoodPoisonEffect(dtMs: number): void {
   showToast(`おなかが いたい……食中毒で HPが ${dmg} へった`);
 
   if (activeFoodPoison.screenShake) {
-    foodPoisonShakeUntil = performance.now() + 500;
+    foodPoisonShakeActive = true;
+    if (foodPoisonShakeTimer) foodPoisonShakeTimer.cancel();
+    foodPoisonShakeTimer = scheduleStomachHeldTimeout(() => {
+      foodPoisonShakeActive = false;
+      foodPoisonShakeTimer = null;
+    }, 500);
   }
 
   activeFoodPoison.ticksLeft--;
@@ -1964,7 +1975,7 @@ window.tickFoodPoisonEffect = tickFoodPoisonEffect;
 
 /** main.jsのフィールド操作(dx/dz)に、食中毒中の「操作が乱れる」演出を軽くかける */
 function applyFoodPoisonMovementJitter(dx: number, dz: number): { dx: number; dz: number } {
-  if (performance.now() >= foodPoisonShakeUntil) return { dx, dz };
+  if (!foodPoisonShakeActive) return { dx, dz };
   const jitter = 0.6;
   return {
     dx: dx + (Math.random() - 0.5) * jitter,
@@ -1975,7 +1986,7 @@ window.applyFoodPoisonMovementJitter = applyFoodPoisonMovementJitter;
 
 /** カメラ/画面ゆれ量(main.jsのカメラ更新箇所から参照する用) */
 function getFoodPoisonShakeOffset(): { x: number; y: number } {
-  if (performance.now() >= foodPoisonShakeUntil) return { x: 0, y: 0 };
+  if (!foodPoisonShakeActive) return { x: 0, y: 0 };
   const t = 0.35;
   return { x: (Math.random() - 0.5) * t, y: (Math.random() - 0.5) * t };
 }

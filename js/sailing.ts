@@ -124,6 +124,7 @@ interface SailGiantState {
   phase: number;
   spoutAt: number;
   spoutUntilSailTime: number; // 潮吹き表示の終了(sailTime基準。setTimeoutだと凍結中も消える)
+  spoutStartSailTime: number; // 潮吹き表示の開始(sailTime基準。出入り包絡用)
   chaseAt: number;
   escapeHold: number;
   cooldownUntil: number;
@@ -586,6 +587,7 @@ interface SailSalvageEls {
 let sailSalvageWinchDeg = 0;
 let sailSalvageSplashUntil = 0;
 let sailSalvageChestY = 178; // 宝箱の表示Y(失敗時は現在位置から海底へ落とす)
+let sailSalvageSwayMs = 0; // 宝箱の揺れ位相(dt積算。縦持ちで止まっている間に跳ばない)
 let sailSalvageFailSfxPlayed = false;
 let sailSalvageEls: SailSalvageEls | null = null;
 
@@ -730,8 +732,10 @@ function sailSalvageRender(dt: number = 0): void {
   els.tensionNeedle.style.left = `${Math.round(tensionRatio * 100)}%`;
   // 宝箱は海底(178)から海面(84)へ。張りが強いほど小刻みに震える
   const now = performance.now();
+  sailSalvageSwayMs += Math.max(0, dt) * 1000;
   const shake = st.status === 'playing' ? Math.max(0, tensionRatio - 0.55) * 5 : 0;
-  const sway = Math.sin(now / 420) * 2.2 + (shake ? Math.sin(now / 34) * shake : 0);
+  const sway = Math.sin(sailSalvageSwayMs / 420) * 2.2
+    + (shake ? Math.sin(sailSalvageSwayMs / 34) * shake : 0);
   // 2026/12/16 修正(モーション点検ループ11): 失敗した瞬間に宝箱が海底へ
   // 瞬間移動していた。現在Yを保持し、短時間で海底(178)へ落とす。
   // 判定・進捗は従来どおり即時確定で、表示だけが追いつく。
@@ -743,7 +747,7 @@ function sailSalvageRender(dt: number = 0): void {
     sailSalvageChestY = chestTargetY;
   }
   const chestY = sailSalvageChestY;
-  els.chest.setAttribute('transform', `translate(${240 + sway} ${chestY}) rotate(${Math.sin(now / 520) * 2.4})`);
+  els.chest.setAttribute('transform', `translate(${240 + sway} ${chestY}) rotate(${Math.sin(sailSalvageSwayMs / 520) * 2.4})`);
   els.chest.classList.toggle('is-sunk', st.status === 'failed');
   els.rope.style.display = st.status === 'failed' ? 'none' : '';
   els.ropeBroken.style.display = st.status === 'failed' ? '' : 'none';
@@ -792,6 +796,12 @@ function sailSalvageLoop(ts: number): void {
   // 保留する(メインループが止まってもサルベージだけ進んでいた)。
   // 水しぶきの期限も止まっていた分だけ繰り延べる。待ち・数値は不変。
   if ((window as any).portraitOrientationBlocked) {
+    // 縦持ち中は keyup が届かないため、巻き長押しはここで解除する
+    // (離したのに横復帰後も巻き続けるのを防ぐ)
+    if (sailSalvageHolding) {
+      sailSalvageHolding = false;
+      if (sailSalvageEls) sailSalvageEls.hold.classList.remove('is-holding');
+    }
     if (sailSalvageLastTs && sailSalvageSplashUntil > performance.now()) {
       sailSalvageSplashUntil += Math.max(0, ts - sailSalvageLastTs);
     }
@@ -837,6 +847,7 @@ function sailSalvageRetry(): void {
   sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageChestY = 178;
+  sailSalvageSwayMs = 0;
   sailSalvageFailSfxPlayed = false;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -862,6 +873,7 @@ function sailStartSalvage(id: string): void {
   sailSalvageEls = sailSalvageBuildDom();
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageChestY = 178;
+  sailSalvageSwayMs = 0;
   sailSalvageFailSfxPlayed = false;
   sailSalvageOpen = true;
   sailSalvageHolding = false;
@@ -2090,6 +2102,9 @@ let sailVeilOpacityShown = -1; // 暗転ベールの不透明度の前回値 (DO
 /** ステージ11の島と霧のパッチ (発見連動の表示切り替え用) */
 let sailHiddenIslandGroup: any = null;
 let sailHiddenFogGroup: any = null;
+// 発見の見せ方(0=霧だけ、1=島だけ)。null は未初期化で次回即時反映
+let sailHiddenIslandBlend: number | null = null;
+let sailHiddenIslandBlendTarget = 0;
 /** 開始時に控える、船の港ローカル変換 (帰港時にそのまま戻す) */
 let sailBoatHome: { pos: any; rot: any; scale: any } | null = null;
 /** 開始時に控える、島シーンのフォグとカメラの遠方クリップ (復元用) */
@@ -5767,7 +5782,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     sailGiants.push({
       def, mesh, x: def.homeX, z: def.homeZ, heading: Math.random() * Math.PI * 2,
       mode: 'wander', modeAt: 0, phase: Math.random() * Math.PI * 2,
-      spoutAt: 0, spoutUntilSailTime: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0, lastNow: 0,
+      spoutAt: 0, spoutUntilSailTime: 0, spoutStartSailTime: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0, lastNow: 0,
     });
   });
 
@@ -6023,7 +6038,7 @@ function buildSailSea(): void {
   SAIL_AREAS.forEach(area => {
     sailAreaGroups.set(area.id, buildSailAreaGroup(area));
   });
-  sailRefreshHiddenIsland();
+  sailRefreshHiddenIsland(true);
 }
 
 /** 現在の海域のグループだけを見せる */
@@ -6033,11 +6048,53 @@ function sailApplyAreaVisibility(): void {
   });
 }
 
-/** ステージ11の島影と霧の表示を、発見状態に合わせて切り替える */
-function sailRefreshHiddenIsland(): void {
-  const visible = sailIsStage11Visible();
-  if (sailHiddenIslandGroup) sailHiddenIslandGroup.visible = visible;
-  if (sailHiddenFogGroup) sailHiddenFogGroup.visible = !visible;
+/** 発見ブレンドを目標へ進める (1.4秒で霧が晴れる。発見判定は即時のまま) */
+function sailHiddenIslandRevealStep(blend: number, target: number, dt: number): number {
+  const step = Math.max(0, dt) / 1.4;
+  return target > blend ? Math.min(target, blend + step) : Math.max(target, blend - step);
+}
+
+/** ブレンドを見た目へ反映する (霧は薄れて広がり、島は少し浮き上がる) */
+function sailApplyHiddenIslandBlend(): void {
+  const blend = sailHiddenIslandBlend ?? sailHiddenIslandBlendTarget;
+  const eased = blend * blend * (3 - 2 * blend);
+  if (sailHiddenIslandGroup) {
+    sailHiddenIslandGroup.visible = blend > 0;
+    sailHiddenIslandGroup.position.y = -0.35 * (1 - eased);
+  }
+  if (sailHiddenFogGroup) {
+    sailHiddenFogGroup.visible = blend < 1;
+    const fogScale = 1 + 0.35 * eased;
+    sailHiddenFogGroup.scale.set(fogScale, 1, fogScale);
+    sailHiddenFogGroup.traverse((o: any) => {
+      if (o && o.material && typeof o.material.opacity === 'number') {
+        o.material.opacity = 0.5 * (1 - eased);
+      }
+    });
+  }
+}
+
+/**
+ * ステージ11の島影と霧の表示を、発見状態に合わせて切り替える。
+ * 2026/12/16 修正(モーション点検ループ17): 近づいて発見した瞬間に
+ * 霧が二値で消え島が二値で現れていた。発見・上陸判定は即時のまま、
+ * 見た目だけ1.4秒で晴らす(構築・出航時の反映は instant で即時)。
+ */
+function sailRefreshHiddenIsland(instant: boolean = false): void {
+  sailHiddenIslandBlendTarget = sailIsStage11Visible() ? 1 : 0;
+  if (instant || sailHiddenIslandBlend === null) {
+    sailHiddenIslandBlend = sailHiddenIslandBlendTarget;
+  }
+  sailApplyHiddenIslandBlend();
+}
+
+/** 発見ブレンドを進める (updateSailing から stepDt で呼ぶ。停止中は進まない) */
+function sailUpdateHiddenIslandReveal(stepDt: number): void {
+  if (sailHiddenIslandBlend === null
+    || sailHiddenIslandBlend === sailHiddenIslandBlendTarget) return;
+  sailHiddenIslandBlend = sailHiddenIslandRevealStep(
+    sailHiddenIslandBlend, sailHiddenIslandBlendTarget, stepDt);
+  sailApplyHiddenIslandBlend();
 }
 
 /** ゲートの見た目を開閉状態に合わせる (開いている=水色で回る、閉じている=灰色で静止) */
@@ -6242,7 +6299,7 @@ function startSailing(startStageNo?: number): void {
   // 2026/12/10 追加(お宝地図): 条件を満たし済みの地図を出航時に付与する
   sailCheckTreasureMapGrants();
   sailRefreshGateVisuals();
-  sailRefreshHiddenIsland();
+  sailRefreshHiddenIsland(true); // 出航時は発見状態を即時反映(晴れる演出は発見時だけ)
   sailApplyAreaVisibility();
 
   // 船を港 (islandPort の子) から島シーン直下へ移し、ワールド変換を保ったまま
@@ -7816,6 +7873,19 @@ function sailGiantToastFirst(state: SailGiantState, text: string): void {
   ]);
 }
 
+/**
+ * クジラの潮吹きの出入り包絡 (2026/12/16 追加・モーション点検ループ17)。
+ * 0.9秒の表示が二値で出て二値で消えていた。開始0.18秒で噴き上がり、
+ * 終わり0.3秒でしぼむ形にする(表示時間・間隔の抽選は不変)。
+ */
+function sailSpoutEnvelope01(ageSec: number, durationSec: number = 0.9): number {
+  if (ageSec <= 0 || ageSec >= durationSec) return 0;
+  const rise = Math.min(1, ageSec / 0.18);
+  const fall = Math.min(1, (durationSec - ageSec) / 0.3);
+  const k = Math.min(rise, fall);
+  return k * k * (3 - 2 * k);
+}
+
 function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
   if (!boat) return;
@@ -7843,6 +7913,7 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
         }
         if (now >= st.spoutAt) {
           st.spoutAt = now + 5000 + Math.random() * 4000;
+          st.spoutStartSailTime = sailTime;
           st.spoutUntilSailTime = sailTime + 0.9;
         }
       } else {
@@ -7854,7 +7925,19 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
         if (hd > 70) st.heading = Math.atan2(st.def.homeX - st.x, st.def.homeZ - st.z);
       }
       const spout = st.mesh.userData.spout;
-      if (spout) spout.visible = sailTime < st.spoutUntilSailTime;
+      if (spout) {
+        const spoutK = sailTime < st.spoutUntilSailTime
+          ? sailSpoutEnvelope01(sailTime - st.spoutStartSailTime) : 0;
+        spout.visible = spoutK > 0.01;
+        if (spout.visible) {
+          spout.scale.set(0.6 + 0.4 * spoutK, Math.max(0.05, spoutK), 0.6 + 0.4 * spoutK);
+          spout.traverse((drop: any) => {
+            if (drop && drop.material && typeof drop.material.opacity === 'number') {
+              drop.material.opacity = 0.85 * spoutK;
+            }
+          });
+        }
+      }
       st.mesh.position.set(st.x, Math.sin(sailTime * 0.9 + st.phase) * 0.35 - 0.2, st.z);
       st.mesh.rotation.y = st.heading + Math.PI;
       const tail = st.mesh.userData.tail;
@@ -7869,13 +7952,20 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
       const glowBase = slot === 'evening' ? 1.35 : 0.32;
       const glowAmp = slot === 'evening' ? 0.75 : 0.22;
       const bellMats = st.mesh.userData.bellMats || [];
+      // 2026/12/16 修正(モーション点検ループ17): 時間帯が変わった瞬間に
+      // 灯りだけ二値で跳んでいた(発光は寄せ済み)。同じ寄せでそろえ、
+      // 係数もフレームレート依存の dt*3 から指数寄せへ(60fpsでほぼ同値)。
+      const glowBlend = 1 - Math.exp(-3 * Math.max(0, dt));
       bellMats.forEach((m: any) => {
-        m.emissiveIntensity += ((glowBase + pulse * glowAmp) - m.emissiveIntensity) * Math.min(1, dt * 3);
+        m.emissiveIntensity += ((glowBase + pulse * glowAmp) - m.emissiveIntensity) * glowBlend;
       });
       const coreMat = st.mesh.userData.coreMat;
       if (coreMat) coreMat.opacity = 0.75 + pulse * 0.25;
       const glowLight = st.mesh.userData.glowLight;
-      if (glowLight) glowLight.intensity = slot === 'evening' ? 0.9 + pulse * 1.1 : 0;
+      if (glowLight) {
+        const glowTarget = slot === 'evening' ? 0.9 + pulse * 1.1 : 0;
+        glowLight.intensity += (glowTarget - glowLight.intensity) * glowBlend;
+      }
       const jellies = st.mesh.userData.jellies || [];
       jellies.forEach((j: any) => {
         // 傘をすぼめる→浮く、の泳ぎの脈動
@@ -8988,6 +9078,8 @@ function updateSailing(dt: number): void {
       if (typeof showToast === 'function') showToast('霧のむこうに、島影が……！');
     }
   }
+
+  sailUpdateHiddenIslandReveal(stepDt); // 発見の霧晴れ(停止中はstepDt=0で止まる)
 
   // --- 海の見た目と敵船 (2026/12/06) ---
   sailUpdateSeaVisuals(stepDt);

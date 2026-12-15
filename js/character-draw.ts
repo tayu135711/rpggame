@@ -1881,7 +1881,15 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
   void burstEl.offsetWidth; // 強制リフローでCSSアニメを確実に頭から再生させる
   burstEl.classList.add('show');
 
-  setTimeout(() => {
+  // 縦持ち・タブ非表示中は待ちを消費しない(250ms・表示時間は不変)。
+  // 以前は通常のsetTimeoutで、ゲート裏で誕生リビールが終わっていた。
+  const scheduleDrawHeldTimeout = (fn: () => void, waitMs: number) => {
+    const schedule = (window as any).scheduleHeldTimeout;
+    if (typeof schedule === 'function') return schedule(fn, waitMs);
+    const id = setTimeout(fn, waitMs);
+    return { cancel: () => clearTimeout(id) };
+  };
+  scheduleDrawHeldTimeout(() => {
     iconEl.classList.add('show');
     if (typeof SFX !== 'undefined' && SFX.captureSuccess) SFX.captureSuccess();
   }, 250);
@@ -1901,7 +1909,7 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     onDone();
   };
   revealEl.addEventListener('click', finishReveal);
-  setTimeout(finishReveal, revealDurationMs);
+  scheduleDrawHeldTimeout(finishReveal, revealDurationMs);
 }
 
 // AI説明の属性(英語)をゲームの属性へ対応づける。合わないものは null(ルール判定を使う)

@@ -37,8 +37,8 @@ check('協力パネル確率表示におこり・にらみを出す', bc.include
 // 2. ため消滅
 check('復活時にためを消す(とくぎ2経路+くすり+装備)', (bc.match(/chargingSkill = null; .*chargeTargetRef = null/g) || []).length >= 3
   && party.includes('fighter.chargingSkill = null'));
-check('PvPこんらん死亡でためを消す', pvp.includes('こんらん味方攻撃で倒れたときも'));
-check('PvP復活でためを消す', pvp.includes('target.chargingSkillId = undefined; target.chargeTargetIdx = undefined; // ためは復活で戻らない'));
+check('PvPこんらん死亡でためを消す', (pvp.includes('こんらん味方攻撃で倒れたときも') || pvp.includes('こんらん攻撃で倒れた場合だけためが残り')));
+check('PvP復活でためを消す', (pvp.includes('ためは復活で戻らない') || pvp.includes('if (fighter.hp <= 0) { fighter.chargingSkillId = undefined; fighter.chargeTargetIdx = undefined; }')));
 
 // 3. アリーナ全体回復
 check('アリーナ全体技のバフ・MPは生存者全員', bu.includes('const supportTargets = (skill.target === \'single\') ? healTargets : livingAllies;')

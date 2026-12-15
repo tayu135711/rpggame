@@ -2,7 +2,7 @@
 // additional modal types are migrated to this manager.
 const managedModalIds = new Set<string>();
 let sceneTransitionTimer: number | null = null;
-let sceneTransitionCleanupTimer: number | null = null;
+let sceneTransitionCleanupTimer: number | { cancel: () => void } | null = null;
 
 type SceneTransition = 'cooking' | 'battle' | 'stairs' | 'fall' | 'start' | 'stage';
 
@@ -86,7 +86,7 @@ let transitionLoadingVisible = false;
 let transitionLoadingScene: SceneTransition | null = null;
 let transitionLoadingShownAt = 0;
 let transitionHideRequested = false;
-let transitionHideTimer: number | null = null;
+let transitionHideTimer: number | { cancel: () => void } | null = null;
 let transitionOnHiddenCallbacks: Array<() => void> = [];
 let transitionProgressValue = 0;
 // 2026/12/10 追加(ロードバーの滑らかさ): 表示側の補間状態。
@@ -101,6 +101,26 @@ let transitionRemainingAtHide = 0;
 function transitionNowMs(): number {
   return (typeof performance !== 'undefined' && typeof performance.now === 'function')
     ? performance.now() : Date.now();
+}
+
+// 2026/12/16 修正(モーション点検ループ17): ロード画面の最低表示・進捗は
+// 実時間で数えていたため、縦持ちゲートやタブ非表示の間に豆知識の読み時間
+// (2600ms)が消費され、横に戻した瞬間に消えていた。保留中は開始時刻を
+// ずらして経過を止める(最低表示・進捗の式は不変)。isPortraitOrientationBlocked
+// は本ファイル後半の定義を使う(関数宣言のため巻き上げで参照できる)。
+function transitionHeldNow(): boolean {
+  return (typeof isPortraitOrientationBlocked === 'function' && isPortraitOrientationBlocked())
+    || (typeof document !== 'undefined' && document.hidden);
+}
+function scheduleTransitionHeldTimeout(fn: () => void, waitMs: number): number | { cancel: () => void } {
+  const schedule = (window as any).scheduleHeldTimeout;
+  if (typeof schedule === 'function') return schedule(fn, waitMs);
+  return window.setTimeout(fn, waitMs);
+}
+function cancelTransitionTimer(timer: number | { cancel: () => void } | null): void {
+  if (timer === null) return;
+  if (typeof timer === 'object') timer.cancel();
+  else clearTimeout(timer);
 }
 
 function transitionMinMs(): number {
@@ -186,8 +206,8 @@ function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingO
   const screen = document.getElementById('scene-transition-screen');
   if (!screen) return;
   if (sceneTransitionTimer !== null) clearTimeout(sceneTransitionTimer);
-  if (sceneTransitionCleanupTimer !== null) clearTimeout(sceneTransitionCleanupTimer);
-  if (transitionHideTimer !== null) { clearTimeout(transitionHideTimer); transitionHideTimer = null; }
+  if (sceneTransitionCleanupTimer !== null) { cancelTransitionTimer(sceneTransitionCleanupTimer); sceneTransitionCleanupTimer = null; }
+  if (transitionHideTimer !== null) { cancelTransitionTimer(transitionHideTimer); transitionHideTimer = null; }
   transitionHideRequested = false;
   transitionOnHiddenCallbacks = [];
   transitionLoadingScene = scene;
@@ -262,6 +282,14 @@ function updateTransitionProgress(): void {
   const progressEl = document.getElementById('scene-transition-progress');
   const barEl = document.getElementById('scene-transition-bar');
   const now = transitionNowMs();
+  // 保留中(縦持ち・タブ非表示)は開始時刻をずらして経過を止める。
+  // 進捗目標も平滑化も進まないので、横に戻した瞬間にバーが跳ばない。
+  const heldMs = transitionHeldNow() && transitionProgressLastAt
+    ? Math.max(0, now - transitionProgressLastAt) : 0;
+  if (heldMs > 0) {
+    transitionLoadingShownAt += heldMs;
+    if (transitionHideStartedAt) transitionHideStartedAt += heldMs;
+  }
   const target = transitionProgressTarget(now);
   if (transitionProgressFirstUpdate) {
     // 最初の1回だけ目標へ合わせる(start は実進捗から始めるため。
@@ -269,7 +297,7 @@ function updateTransitionProgress(): void {
     transitionProgressValue = target;
     transitionProgressFirstUpdate = false;
   } else {
-    const dt = Math.min(100, Math.max(1, now - transitionProgressLastAt));
+    const dt = heldMs > 0 ? 0 : Math.min(100, Math.max(1, now - transitionProgressLastAt));
     if (target > transitionProgressValue) {
       const tau = transitionHideRequested ? 120 : 200;
       transitionProgressValue += (target - transitionProgressValue) * (1 - Math.exp(-dt / tau));
@@ -312,10 +340,12 @@ function finishHideTransitionLoading(): void {
     screen.classList.remove('is-entering');
     screen.classList.add('is-exiting');
     screen.setAttribute('aria-hidden', 'true');
-    sceneTransitionCleanupTimer = window.setTimeout(() => {
+    // フェードアウトの片付けも保留中は消費しない(320msは不変)
+    const cleanupTimer = scheduleTransitionHeldTimeout(() => {
       screen.classList.remove('is-active', 'is-exiting');
       sceneTransitionCleanupTimer = null;
     }, 320);
+    sceneTransitionCleanupTimer = cleanupTimer;
   }
   const callbacks = transitionOnHiddenCallbacks;
   transitionOnHiddenCallbacks = [];
@@ -339,7 +369,8 @@ function hideTransitionLoading(onHidden?: () => void): void {
     finishHideTransitionLoading();
     return;
   }
-  transitionHideTimer = window.setTimeout(() => {
+  // 最低表示の残り待ちも保留中は消費しない(残り時間の計算は不変)
+  transitionHideTimer = scheduleTransitionHeldTimeout(() => {
     transitionHideTimer = null;
     finishHideTransitionLoading();
   }, remaining);

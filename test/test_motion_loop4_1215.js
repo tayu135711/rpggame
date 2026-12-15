@@ -76,7 +76,7 @@ check('フィールド素材敵は歩行クリップへ切り替え骨を上書�
   main.includes('_fieldClipState') && main.includes('playFoodMonsterClip(e.mesh, clipState)'));
 // 外見プレビュー
 check('外見プレビューは切替で向きを戻し沈まず共通表示を進める',
-  appearance.includes('st.startedAt = performance.now(); // 切替時')
+  appearance.includes('st.startedAt = performance.now(); // 切替時に横向きのままにならない')
   && appearance.includes('(0.5 + 0.5 * Math.sin(t * 2.4)) * 0.024')
   && appearance.includes('updateCharacterPresentation(st.model, st.virtualMs)'));
 

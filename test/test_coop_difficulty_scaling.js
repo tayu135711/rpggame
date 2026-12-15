@@ -68,7 +68,7 @@ const fns = [
   'function coopDamageToBoss(', 'function coopDamageToFighter(', 'function coopResolveMinionTarget(', 'function coopResolveTurn(',
   'function coopApplySkill(', 'function coopBossAction(',
   'function coopMinionDefMult(', 'function coopApplyBossDebuffs(', 'function coopApplyBossStatuses(', 'function coopResolveSkill(',
-  'function coopSanitizeSkill(', 'function coopSkillSnapshot(', 'function coopAlive(', 'function coopClampNum(',
+  'function coopBuffStatesSnapshot(', 'function coopSanitizeSkill(', 'function coopSkillSnapshot(', 'function coopAlive(', 'function coopClampNum(',
 ].map((s) => extractFunction(coopSrc, s)).join('\n');
 
 function makeSandbox(seed) {

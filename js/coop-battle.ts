@@ -385,6 +385,11 @@ interface CoopEvent {
   weak?: boolean; // 弱点属性ヒット
   shieldHit?: boolean; // シールドに当たった(本体HPは減っていない)
   shieldAfter?: number; // 適用後のシールド残量
+  // 2026/12/16 追加(モーション点検loop17): シールド再生(info)の目印。
+  // 再生側は表示用シールド残量/最大をこの時点で更新する(従来はログだけで
+  // ゲージが0のまま残り、ターン終了の同期で跳ねていた)。任意項目で、
+  // 無い旧ホストのイベントは「再生した」文言で拾う。
+  shieldRegen?: boolean;
   targetDown?: boolean; // この一撃で対象(しもべ)が倒れた
   motion?: string;
   explosion?: boolean; // 2026/12/11 追加: 爆発系の技の再生用
@@ -726,7 +731,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         state.shield = Math.round(state.bossMaxHp * Math.min(0.18, 0.12 + state.shieldRegenCount * 0.03));
         state.shieldMax = state.shield;
         state.shieldRegenTurns = -1;
-        events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', shieldAfter: state.shield, text: `${state.bossName} の${def.shieldName || 'シールド'}が再生した！` });
+        events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', shieldAfter: state.shield, shieldRegen: true, element: def.element, text: `${state.bossName} の${def.shieldName || 'シールド'}が再生した！` });
       }
     }
     if (def.gimmicks.includes('weakness')) {
@@ -4368,6 +4373,24 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
           continue;
         }
       }
+      // 2026/12/16 修正(loop17): 召喚は1回のボス行動で複数体呼ぶことが
+      // ある(9体以上の編成で2体)。従来は1体ごとに召喚モーションと
+      // バナーを繰り返していたため、連続する召喚イベントはモーション
+      // 1回でまとめて出現させる(全体技の同時着弾と同じ考え方)。
+      if (ev.summon && ev.minion) {
+        const summonEvs: CoopEvent[] = [ev];
+        let m = evIdx + 1;
+        for (; m < events.length; m++) {
+          const next = events[m]!;
+          if (next.summon && next.minion) summonEvs.push(next);
+          else break;
+        }
+        if (summonEvs.length > 1) {
+          await coopPlaySummon(summonEvs[0]!, summonEvs.slice(1));
+          evIdx = m - 1;
+          continue;
+        }
+      }
       if (ev.kind === 'boss' && ev.bigAttack) {
         const hits: CoopEvent[] = [];
         const deferred: CoopEvent[] = [];
@@ -4611,6 +4634,12 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
         // ボスの足止めは大技遅延の表現なので通常の bound 表示にしない
         // (coopApplyBossStatusToDisplay と同じ分け方)。しもべだけ表示する。
         if (ev.targetRef !== 'boss') { debuffTarget.boundTurns = turns; debuffTarget.bound = turns > 0; }
+        // 2026/12/16 修正(loop17): 大技が遅れたぶん、情報バーのため表示も
+        // その場で遅らせる(従来はターン終了の同期まで「大技が来る！」の
+        // ままだった。生成側は chargeTurns>=0 のときだけ遅らせる)。
+        else if (s.displayState && s.displayState.chargeTurns >= 0) {
+          s.displayState.chargeTurns += turns;
+        }
       }
       else if (ev.status === 'confuse') { debuffTarget.confuseTurns = turns; }
       else if (ev.status === 'poison' || ev.status === 'burn') {
@@ -4625,6 +4654,10 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   }
   if (ev.kind === 'boss') {
     if (ev.bigAttack) {
+      // 2026/12/16 修正(loop17): 大技を撃った時点でため表示を消す
+      // (従来はターン終了の同期まで「大技が来る！」チップが残っていた)。
+      if (s.displayState) s.displayState.chargeTurns = -1;
+      coopUpdateInfoBar();
       if (typeof w.showSkillBanner === 'function') w.showSkillBanner(ev.skillName || '大技', ev.element || 'fire');
       if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#e8541c', 0.4);
       if (typeof w.triggerCameraShake === 'function') w.triggerCameraShake(0.16);
@@ -4730,6 +4763,24 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
         s.displayState.shield = ev.shieldAfter;
         s.displayState.shieldMax = ev.shieldAfter;
       }
+    }
+    coopLog(ev.text);
+    coopUpdateInfoBar();
+    await coopWait(720);
+    return;
+  }
+  if (ev.shieldRegen || (ev.shieldAfter !== undefined && typeof ev.text === 'string' && ev.text.includes('が再生した'))) {
+    // 2026/12/16 修正(loop17): シールド再生はログだけで、情報バーの
+    // シールドゲージが0/旧最大のままターン終了まで残っていた。
+    // 生成側は再生時に shieldMax=shield へ作り直すため、表示もそろえ、
+    // ボス位置に再生の光を出す(数値・再生時刻は変えない)。
+    if (s.displayState && ev.shieldAfter !== undefined) {
+      s.displayState.shield = ev.shieldAfter;
+      s.displayState.shieldMax = ev.shieldAfter;
+    }
+    const regenMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (regenMesh && typeof w.spawnSkillChargeEffect === 'function') {
+      w.spawnSkillChargeEffect(regenMesh, ev.element || coopBossDef((s.displayState || s.state)!.bossKey).element);
     }
     coopLog(ev.text);
     coopUpdateInfoBar();
@@ -4953,6 +5004,9 @@ async function coopPlayBossBigAttack(bannerEv: CoopEvent, hits: CoopEvent[]): Pr
   const s = coopSession;
   const w = window as any;
   if (!s || !s.bossEnemy) { coopLog(bannerEv.text); await coopWait(620); return; }
+  // loop17: 大技を撃った時点でため表示を消す(単体再生側と同じ)
+  if (s.displayState) s.displayState.chargeTurns = -1;
+  coopUpdateInfoBar();
   if (typeof w.showSkillBanner === 'function') w.showSkillBanner(bannerEv.skillName || '大技', bannerEv.element || 'fire');
   if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#e8541c', 0.4);
   if (typeof w.triggerCameraShake === 'function') w.triggerCameraShake(0.16);
@@ -5118,10 +5172,13 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   await coopWait(780); // 効果が届く余韻
 }
 
-async function coopPlaySummon(ev: CoopEvent): Promise<void> {
+async function coopPlaySummon(ev: CoopEvent, extraEvs: CoopEvent[] = []): Promise<void> {
   const s = coopSession;
   const w = window as any;
   if (!s || !s.bossEnemy || !ev.minion) { coopLog(ev.text); await coopWait(350); return; }
+  // loop17: 同じボス行動で呼ばれた複数体は、モーション1回のあとに
+  // まとめて出現させる(1体ごとの繰り返し再生をしない)。
+  const summonEvs = [ev, ...extraEvs.filter((e) => e.minion)];
   const bossMesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (typeof w.logAction === 'function') w.logAction(s.bossEnemy.type.name, 'しもべを よぶ');
@@ -5134,17 +5191,21 @@ async function coopPlaySummon(ev: CoopEvent): Promise<void> {
   if (!coopAlive()) return;
   const bs = coopBattleStateNow();
   const stateForBuild = s.displayState || s.state!;
-  const minionEnemy = coopBuildMinionEnemy(stateForBuild, ev.minion, s.minionEnemies.length);
-  s.minionEnemies.push(minionEnemy);
-  if (s.displayState) s.displayState.minions.push({ ...ev.minion });
-  if (bs) bs.enemies.push(minionEnemy);
-  coopLog(ev.text);
+  const newMinions: any[] = [];
+  for (const summonEv of summonEvs) {
+    const minionEnemy = coopBuildMinionEnemy(stateForBuild, summonEv.minion!, s.minionEnemies.length);
+    s.minionEnemies.push(minionEnemy);
+    if (s.displayState) s.displayState.minions.push({ ...summonEv.minion! });
+    if (bs) bs.enemies.push(minionEnemy);
+    newMinions.push(minionEnemy);
+    coopLog(summonEv.text);
+  }
   if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#3a2848', 0.35);
   if (typeof w.SFX !== 'undefined' && typeof w.SFX.bossAppear === 'function') w.SFX.bossAppear();
   if (typeof w.placeBattleModels === 'function') w.placeBattleModels();
   // 召喚されたしもべだけに入場姿勢(既存個体は再配置でも動かさない)
   if (typeof w.triggerBattleEntranceForModels === 'function') {
-    w.triggerBattleEntranceForModels([(typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(minionEnemy) : null]);
+    w.triggerBattleEntranceForModels(newMinions.map((m) => (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(m) : null));
   }
   coopRefreshBattleHud();
   coopApplyDownVisuals();

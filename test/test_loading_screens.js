@@ -79,6 +79,10 @@ function stripTsAnnotations(code) {
     .replace(/: any\[\]/g, '')
     .replace(/\(name: string\)/g, '(name)')
     .replace(/\(idx: any\)/g, '(idx)')
+    // 2026/12/16 ループ17: 保留タイマーのハンドル型(number | {cancel} | null)を除去
+    .replace(/: number \| \{ cancel: \(\) => void \} \| null/g, '')
+    .replace(/\(fn: \(\) => void, waitMs: number\): number \| \{ cancel: \(\) => void \}/g, '(fn, waitMs)')
+    .replace(/\(timer: number \| \{ cancel: \(\) => void \} \| null\)/g, '(timer)')
     .replace(/\): void/g, ')')
     .replace(/: number;/g, ';')
     .replace(/: number =/g, ' =');
@@ -135,8 +139,9 @@ check('先読み済みならローディングを出さない(shouldShowBattleLo
 check('beginBattleWithLoading は表示→rAF×2→重い処理→非表示の流れ',
   uiSrc.includes("window.showTransitionLoading('battle',") && uiSrc.includes('window.afterTwoFrames(finish)')
   && uiSrc.includes('window.hideTransitionLoading'));
+// 2026/12/16 ループ17: 最低表示の残り待ちは保留タイマー経由になったため文字列を追随
 check('速く終わっても最低表示までは見せてチラつきにしない(hide 側で遅延)',
-  modalSrc.includes('transitionHideTimer = window.setTimeout'));
+  modalSrc.includes('transitionHideTimer = scheduleTransitionHeldTimeout'));
 check('ボス戦の導入セットアップ全体がローディングのコールバックの中に入っている',
   uiSrc.includes('beginBattleWithLoading(() => {') && uiSrc.includes('actuallyStartBattle(enemy, true);'));
 check('通常戦もローディングのコールバックの中で actuallyStartBattle を呼ぶ',

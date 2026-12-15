@@ -1748,6 +1748,16 @@ const WALL_MIMIC_EYE_OPEN_MS = 550;
 /** 落とし穴: 踏むと落ちる距離(タイルの中心から)・落下アニメの時間 */
 const PITFALL_TRIGGER_DIST = 1.2;
 const PITFALL_FALL_MS = 600;
+/**
+ * 落下の進み具合 (2026/12/16 修正・モーション点検ループ17)。
+ * 等速だと踏んだ瞬間に最大速度で沈み始めて粗かった。落下時間と
+ * 最終深度は不変のまま、初速0から加速する二乗カーブにする
+ * (驚き落とし穴・隠し落とし穴・ステージ3熟れ床・ステージ12罠で共通)。
+ */
+function pitfallFallEase01(t01: number): number {
+  const t = Math.min(1, Math.max(0, t01));
+  return t * t;
+}
 /** チョコの川: 流れる速さ・幅
  *  2026/12/09 変更: 川の中では移動ベクトルの上流成分を打ち消すため、流速が
  *  歩き(4.8)・ダッシュ(約7.0)より遅くても上流へは進めない。横方向と
@@ -3552,7 +3562,7 @@ function updateSurpriseElements(dt: number): void {
     const fs = pitfallFallState;
     if (fs.phase === 'dropping') {
       fs.t += dtMs;
-      if (player) player.position.y = -Math.min(1, fs.t / PITFALL_FALL_MS) * 2.4;
+      if (player) player.position.y = -pitfallFallEase01(fs.t / PITFALL_FALL_MS) * 2.4;
       if (fs.t >= PITFALL_FALL_MS) {
         fs.phase = 'transitioning';
         if (typeof (window as any).showTransitionLoading === 'function') {
@@ -5202,7 +5212,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
   for (const pit of hiddenPitfalls) {
     if (pit.fallT >= 0) {
       pit.fallT += dt / 0.55;
-      player.position.y = -2.2 * Math.min(1, pit.fallT);
+      player.position.y = -2.2 * pitfallFallEase01(pit.fallT);
       if (pit.fallT >= 1) {
         pit.fallT = -1;
         (window as any).surprisePitfallFalling = false;
@@ -6652,7 +6662,11 @@ function updateGoldenChestShowcase(dt: number): void {
   const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
   sc.gem.visible = elapsed >= RISE_START;
   sc.gem.position.y = 0.78 + rise * 1.24 + bob;
-  sc.gem.scale.setScalar(0.35 + 0.65 * clamp01(riseT * 1.6));
+  // 2026/12/16 修正(モーション点検ループ17): RISE_START で scale 0.35 の
+  // 宝石が二値出現していた。せり上がりの最初の1/3で 0 から膨らませる
+  // (せり上がり時間・最終の大きさ・報酬は不変)。
+  sc.gem.scale.setScalar(Math.max(0.01,
+    (0.35 + 0.65 * clamp01(riseT * 1.6)) * clamp01(riseT * 3)));
   sc.gem.rotation.y = elapsed * 0.0028;
   sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
   sc.light.position.y = sc.gem.position.y;

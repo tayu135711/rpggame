@@ -1119,8 +1119,12 @@ function updateStage7Gimmicks(dt: number): void {
       if (s.t < 0) { s.mesh.visible = false; continue; }
       s.mesh.visible = true;
       s.mesh.position.y += dt * 1.6;
-      s.mesh.scale.setScalar(1 + s.t * 1.1);
-      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.6 - s.t * 0.55);
+      // 2026/12/16 修正(モーション点検ループ17): 出た瞬間に不透明度0.6・
+      // 等倍で二値出現していた。最初の0.15秒だけ濃さと大きさを寄せる
+      // (上昇速度・寿命1.1秒は不変)。
+      const burstIn = Math.min(1, s.t / 0.15);
+      s.mesh.scale.setScalar((1 + s.t * 1.1) * (0.55 + 0.45 * burstIn));
+      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.6 - s.t * 0.55) * burstIn;
       if (s.t > 1.1) {
         disposeStage7Puff(s.mesh);
         stage7SteamBursts.splice(i, 1);
@@ -1136,8 +1140,10 @@ function updateStage7Gimmicks(dt: number): void {
       if (s.t < 0) { s.mesh.visible = false; continue; }
       s.mesh.visible = true;
       s.mesh.position.y += dt * 1.1;
-      s.mesh.scale.setScalar(1 + s.t * 0.8);
-      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.55 - s.t * 0.45);
+      // 同上(炭の煙): 出た瞬間の二値出現を最初の0.15秒で寄せる
+      const smokeIn = Math.min(1, s.t / 0.15);
+      s.mesh.scale.setScalar((1 + s.t * 0.8) * (0.55 + 0.45 * smokeIn));
+      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.55 - s.t * 0.45) * smokeIn;
       if (s.t > 1.3) {
         disposeStage7Puff(s.mesh);
         stage7SmokePuffs.splice(i, 1);

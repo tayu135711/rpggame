@@ -351,7 +351,7 @@ function buildAltarGodOrb(): any {
 }
 
 /** 神様をゆっくり浮かせ、明滅させる。プレイヤーが近づくと少し明るくなる(毎フレーム) */
-function animateAltarGod() {
+function animateAltarGod(dt: number = 0.016) {
   if (!altarGod || !altarGod.mesh) return;
   const t = altarPhaseSec;
   const m = altarGod.mesh;
@@ -359,7 +359,14 @@ function animateAltarGod() {
   m.rotation.y = t * 0.35;
   const near = Math.hypot(player.position.x - ALTAR_GOD_POS.x, player.position.z - ALTAR_GOD_POS.z) < 3.4;
   const ud = m.userData;
-  if (ud.core && ud.core.material) ud.core.material.emissiveIntensity = (near ? 1.35 : 1.05) + Math.sin(t * 2.2) * 0.25;
+  // 2026/12/16 修正(モーション点検ループ14): 近づいた瞬間に発光が二値で
+  // 跳んでいた。近接判定は即時のまま、明るさだけ約0.3秒で寄せる。
+  if (typeof ud._godNearBlend !== 'number') ud._godNearBlend = near ? 1 : 0;
+  ud._godNearBlend += ((near ? 1 : 0) - ud._godNearBlend)
+    * (1 - Math.exp(-10 * Math.max(0, dt)));
+  if (ud.core && ud.core.material) {
+    ud.core.material.emissiveIntensity = (1.05 + 0.3 * ud._godNearBlend) + Math.sin(t * 2.2) * 0.25;
+  }
   if (ud.halo && ud.halo.scale) { const s = 1 + Math.sin(t * 2.2) * 0.05; ud.halo.scale.set(s, s, s); }
 }
 
@@ -602,7 +609,7 @@ function updateAltarInfoPanel(nearIdx: number | null) {
 function updateAltarGateProximity(dt: number = 0.016) {
   if (currentMapMode !== 'altar' || !altarGates.length) { hideAltarInfoPanel(); return; }
   animateAltarGates(dt);
-  animateAltarGod();
+  animateAltarGod(dt);
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { hideAltarInfoPanel(); return; }
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { hideAltarInfoPanel(); return; }
 

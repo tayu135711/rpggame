@@ -674,6 +674,11 @@ let boxFridgeScene: any = null;
 let boxFridgeCamera: any = null;
 let boxFridgeFrame = 0;
 let boxFridgeStartAt = 0;
+// 2026/12/16 修正(モーション点検ループ14): 冷蔵庫の歩行位相は実時間ではなく
+// クランプ済みdt積算の仮想時計で進める。タブ復帰時に位相が跳ばないようにする
+// (周期・振幅・移動半径は不変)。
+let boxFridgeVirtualSec = 0;
+let boxFridgeLastNowMs = 0;
 let boxFridgeActors: BoxFridgeActor[] = [];
 let boxFridgeResizeObserver: ResizeObserver | null = null;
 
@@ -879,9 +884,9 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       const nextAspect = w / h;
       // 棚の段数が変わる、または縦横比が大きく変わったときは、並べ直すために作り直す
       if ((nextAspect >= 2.3 ? 1 : 2) !== shelfRows || Math.abs(nextAspect - aspect) / aspect > 0.25) {
-        const keepStartAt = boxFridgeStartAt; // 再構築で歩行位相が開始へ跳ばないよう経過を保つ
+        const keepVirtualSec = boxFridgeVirtualSec; // 再構築で歩行位相が開始へ跳ばないよう経過を保つ
         initBoxFridgeScene(canvas);
-        if (keepStartAt) boxFridgeStartAt = keepStartAt;
+        boxFridgeVirtualSec = keepVirtualSec;
         return;
       }
       boxFridgeRenderer.setSize(w, h, false);
@@ -893,6 +898,8 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
       boxFridgeResizeObserver.observe(canvas);
     }
     boxFridgeStartAt = performance.now();
+    boxFridgeVirtualSec = 0;
+    boxFridgeLastNowMs = boxFridgeStartAt;
     const render = () => {
       if (!boxFridgeRenderer || !boxFridgeScene || !boxFridgeCamera) return;
       const partyModalEl = document.getElementById('party-modal');
@@ -900,9 +907,11 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         disposeBoxFridgeScene();
         return;
       }
-      const t = (performance.now() - boxFridgeStartAt) / 1000;
-      const fridgeDt = Math.min(0.1, Math.max(0, t - ((boxFridgeActors as any)._lastT ?? t)));
-      (boxFridgeActors as any)._lastT = t;
+      const fridgeNowMs = performance.now();
+      const fridgeDt = Math.min(0.1, Math.max(0, (fridgeNowMs - boxFridgeLastNowMs) / 1000));
+      boxFridgeLastNowMs = fridgeNowMs;
+      boxFridgeVirtualSec += fridgeDt;
+      const t = boxFridgeVirtualSec;
       boxFridgeActors.forEach(actor => {
         // 棚の同じ段の中で小さな楕円ルートを歩く。行き先に合わせて向きを変え、
         // 足どりのリズムに合わせて上下・左右へ揺らす。
@@ -925,7 +934,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         }
         actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
         // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
-        if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(actor.model, performance.now());
+        if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(actor.model, boxFridgeVirtualSec * 1000);
         // 既存の腕・脚だけを足どりに合わせて振る。手足は付け足さない。
         // 素材クリップの骨はミキサーが決めるため上書きしない。
         const aud = actor.model.userData || {};
@@ -2836,6 +2845,10 @@ let _viewerAutoRotate = true;
 let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
 let _viewerActionStartTime = 0;
 let _viewerEyeCloseT = 0; // 目の開閉量(0=開 1=閉)。二値切替で跳ばないよう現在値を持つ
+// 2026/12/16 修正(モーション点検ループ14): ビューアのアクション経過は実時間
+// ではなくクランプ済みdt積算の仮想時計で数える。タブ復帰時にアクションが
+// 終端へ跳んだり呼吸位相が飛んだりしないようにする(長さ・周期・振幅は不変)。
+let _viewerVirtualSec = 0;
 let _viewerHeadBaseZ = 0;
 let _viewerBaseRadius = 3.0;
 let _viewerMaxDim = 1.4; // 攻撃・喜びの振幅を表示寸法に比例させる基準
@@ -3061,8 +3074,9 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
   // まばたき・首かしげの途中で切り替えても、閉じ目と頭の傾きが残らないように戻す
   const prevUd = _viewerModel && _viewerModel.userData;
   if (prevUd) {
-    // 開閉グループ持ちは更新側で現在値から連続で戻す(ここで二値リセットしない)
-    if (!(prevUd.openEyes && prevUd.blinkEyes) && typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
+    // 開閉グループ持ち・数値対応(Mint素材)は更新側で現在値から連続で戻す
+    // (ここで二値リセットすると閉じ途中の目が瞬時に開いて跳ぶ)
+    if (!(prevUd.openEyes && prevUd.blinkEyes) && !prevUd.isMintMonster && typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
     // 桜餅は顔食い込み補正の入口経由で戻す(頭グループを直接書くと補正がずれる)
     if (typeof prevUd.setSakuramochiHeadTilt === 'function') prevUd.setSakuramochiHeadTilt(0, 0);
     else if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
@@ -3078,11 +3092,11 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
       px: _viewerModelWrapper.position.x, py: _viewerModelWrapper.position.y, pz: _viewerModelWrapper.position.z,
       rx: wrapAngle(_viewerModelWrapper.rotation.x), ry: wrapAngle(_viewerModelWrapper.rotation.y), rz: wrapAngle(_viewerModelWrapper.rotation.z),
       sx: _viewerModelWrapper.scale.x, sy: _viewerModelWrapper.scale.y, sz: _viewerModelWrapper.scale.z,
-      at: performance.now(),
+      at: _viewerVirtualSec * 1000,
     };
   }
   _viewerAction = action;
-  _viewerActionStartTime = performance.now() * 0.001;
+  _viewerActionStartTime = _viewerVirtualSec;
 
   Object.entries(dexViewerActionBtns).forEach(([k, btn]) => {
     if (btn) btn.classList.toggle('active', k === action);
@@ -3205,6 +3219,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     const now = performance.now() * 0.001;
     const frameDt = Math.min(0.1, Math.max(0, now - lastAnimateNow));
     lastAnimateNow = now;
+    _viewerVirtualSec += frameDt;
 
     // 2026/12/15 修正(モーション点検): 表示中に画面サイズが変わると canvas の
     // CSSだけが伸びてモデルが引き伸ばされていた。表示中だけ容器の大きさの
@@ -3227,11 +3242,11 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 
     // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
     if (_viewerModel && typeof (window as any).updateCharacterPresentation === 'function') {
-      (window as any).updateCharacterPresentation(_viewerModel, performance.now());
+      (window as any).updateCharacterPresentation(_viewerModel, _viewerVirtualSec * 1000);
     }
     // モーション処理
     if (_viewerModelWrapper) {
-      const elapsed = now - _viewerActionStartTime;
+      const elapsed = _viewerVirtualSec - _viewerActionStartTime;
       const smooth01 = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
       let desiredEyeClose = 0;
 
@@ -3304,11 +3319,17 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         }
       }
       // 目の開閉は現在値から目標へ最大0.12秒で寄せる(割り込み切替でも跳ばない)。
-      // setBlinkしか無いモデルは従来どおり二値で渡す。
+      // 2026/12/16 修正(モーション点検ループ14): Mint素材はsetBlinkが数値
+      // (潰れ率)で連続表示できるため、開閉量をそのまま潰れ率へ写して渡す。
+      // 以前は真偽値で渡しており、連続包絡を用意しても目が二値に跳んでいた。
+      // 数値対応でないsetBlinkだけのモデルは従来どおり二値で渡す。
       {
         const step = Math.max(0, frameDt) / 0.12;
         _viewerEyeCloseT += Math.max(-step, Math.min(step, desiredEyeClose - _viewerEyeCloseT));
         if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) applyViewerEyeClose(_viewerEyeCloseT);
+        else if (_viewerModel.userData.isMintMonster && typeof _viewerModel.userData.setBlink === 'function') {
+          _viewerModel.userData.setBlink(1 - _viewerEyeCloseT * (1 - 0.12));
+        }
         else if (typeof _viewerModel.userData.setBlink === 'function') _viewerModel.userData.setBlink(desiredEyeClose > 0.5);
       }
       // 割り込み切替の開始姿勢からのずれを0.18秒で吸収する(即時リセットの跳び防止)。
@@ -3317,7 +3338,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       // 回転差分も等価角へ正規化し、近い向きへ短く戻す。
       const blendFrom = (_viewerModelWrapper as any).userData?.viewerBlendFrom;
       if (blendFrom) {
-        const bp = Math.min(1, Math.max(0, (performance.now() - blendFrom.at) / 180));
+        const bp = Math.min(1, Math.max(0, (_viewerVirtualSec * 1000 - blendFrom.at) / 180));
         const bk = 1 - bp * bp * (3 - 2 * bp);
         if (bk > 0) {
           if (blendFrom.dx === undefined) {

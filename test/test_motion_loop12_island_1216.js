@@ -158,8 +158,12 @@ check('12 料理小物は開始・終了で縮み切り長さ1250ms不変',
 check('12 食事の食べ物も出現包絡で長さ3200ms不変',
   stage.includes('const foodAppear = smooth(elapsed / 180)')
   && stage.includes('const duration = 3200;'));
+// 2026/12/16 追随(ループ14): 位置補正は形態別レイアウト表の基準位置から
+// 子オフセット×propScale を引く形へ変わった(人間では従来式と等価)。
+// 意図した変更のため固定文字列を新式へ合わせる。
 check('12 帽子・エプロンの位置補正がある',
-  stage.includes('0.72 * (1 - propScale)') && stage.includes('0.74 * (1 - propScale)'));
+  stage.includes('cookLayout.hatBandY - 0.72 * propScale')
+  && stage.includes('cookLayout.apronY - 0.74 * propScale'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

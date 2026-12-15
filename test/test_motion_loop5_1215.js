@@ -30,9 +30,13 @@ const party = read('js/party.ts');
 const main = read('js/main.ts');
 
 // 島
-check('料理の仕上げで開いた目と閉じ目が同時に出ない',
-  stage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes);')
-  && stage.includes('userData.openEyes.visible = c < 0.98;')); // ループ13: 目の潰れ補間で排他表示(同時表示なし)
+// 2026/12/16 追随(loop13): 料理の目は二値切替から連続開閉へ。180msから140msで閉じ、
+// 840msから140msで開く。閉じ切り(c>=0.98)では開いた目を隠すので同時表示にはならない。
+check('料理の仕上げで目が跳ばず連続に閉じ開きし、閉じ切りでは開いた目が出ない',
+  stage.includes('const eyeCloseT = smooth((elapsed - 180) / 140) * (1 - smooth((elapsed - 840) / 140));')
+  && stage.includes('applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes)')
+  && stage.includes('userData.openEyes.visible = c < 0.98;')
+  && !stage.includes('const eyesClosed = elapsed >= 180'));
 check('食事の食べ物は縮んでから消える', stage.includes('swallowShrink'));
 check('料理演出中はタブ切替・閉じるができない',
   life.includes('let cookingAnimationActive = false;')

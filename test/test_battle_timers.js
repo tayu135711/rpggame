@@ -76,9 +76,13 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
 {
   const cmd = read('js/battle-commands.ts');
   check('勝利後のリザルト(showPostBattlePopups)を生 setTimeout で予約していない', !/\bsetTimeout\(\s*\(\)\s*=>\s*showPostBattlePopups/.test(cmd));
+  // 2026/12/16 追随(loop13): 逃走終了は生タイマー/battleScopedTimeout の直接予約から、
+  // 仮想時計基準の wait(FLEE_MOTION_MS/1.15) へ。wait は setBattleTimeout 経由なので
+  // 戦闘スコープのまま(戦闘終了で消え、倍速・スローにも追随する)。
   const flee = cmd.slice(cmd.indexOf('const fledEnemy = e;'), cmd.indexOf('const fledEnemy = e;') + 500);
-  // 2026/12/16 追随: 逃走終了は仮想時計基準の wait で待つ形になった
-  check('逃走成功後の戦闘終了が仮想時計基準の待ち', /await wait\(fleeMotionMs \/ 1\.15\)/.test(flee) && !/\bsetTimeout\(/.test(flee));
+  check('逃走成功後の戦闘終了が戦闘スコープのタイマー',
+    /await wait\(fleeMotionMs \/ 1\.15\)/.test(flee) && !/\bsetTimeout\(/.test(flee)
+    && /function wait\(ms: number\): Promise<void> \{\s*return new Promise\(resolve => setBattleTimeout\(resolve,/.test(read('js/battle-ui.ts')));
   check('ステージクリアバナーを消すタイマーが戦闘スコープ', /battleScopedTimeout\(\(\) => el\.classList\.remove\('show'\), 2700\)/.test(cmd));
   check('ステージ解放の反映は、戦闘が先に終わっても実行されるよう生タイマーのまま',
     /setTimeout\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd));

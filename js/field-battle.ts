@@ -133,6 +133,11 @@ interface FieldBattleEvent {
   amount?: number;
   x?: number; z?: number;
   weakpointId?: string;
+  // 2026/12/16 追加(モーション点検loop14): ボス攻撃発動の種類と向き。
+  // 発動時点で telegraph は消えているため、描画側はイベントの控えで
+  // 潮柱の位置・突進の向き・尾びれの振りを合わせる(判定には使わない)。
+  kind?: string;
+  dirX?: number; dirZ?: number;
 }
 
 /** クジラの体力・弱点体力は主人公の攻撃力に合わせて決める(序盤でも終盤でも同じ手数感) */
@@ -430,7 +435,7 @@ function stepFieldBattle(state: FieldBattleState, input: FieldBattleInput, dt: n
       const late = b.hp <= b.maxHp / 2;
       b.nextAttackAt = state.time + (FB_BOSS_IDLE_MIN + state.rng() * (FB_BOSS_IDLE_MAX - FB_BOSS_IDLE_MIN)) * (late ? 0.75 : 1);
       if (t.kind === 'charge') b.lungeUntil = state.time + 0.7;
-      events.push({ type: 'bossAttackFire', label: t.label, x: t.x, z: t.z });
+      events.push({ type: 'bossAttackFire', label: t.label, x: t.x, z: t.z, kind: t.kind, dirX: t.dirX, dirZ: t.dirZ });
       if (fieldBattleTelegraphHits(t, h.x, h.z)) {
         fieldBattleDamageHero(state, t.damageRatio, events, t.label);
         if (state.phase !== 'fight') return events;
@@ -584,7 +589,16 @@ let fbResultShown = false;
 let fbRewardGranted = false;
 const fbHeld = { mx: 0, mz: 0 };
 const fbPressed = { dash: false, attack: false, skill: false, ult: false, heal: false, leave: false };
+// 2026/12/16 修正(モーション点検loop14): 結果画面中のキー/タッチ入力が
+// ラッチに残り、次回開始直後に攻撃・離脱等が暴発していた。開始時と
+// 終了時に全て落とす(タッチボタンも同じ fbPressed を立てるため一括で消える)。
+function fbClearPressed(): void {
+  fbPressed.dash = fbPressed.attack = fbPressed.skill = false;
+  fbPressed.ult = fbPressed.heal = fbPressed.leave = false;
+}
 let fbStickPointerId: number | null = null;
+let fbLungeDir: { x: number; z: number } | null = null; // 突進発動イベントの向き(描画用)
+let fbTailSwingUntil = -1; // 尾びれ発動の振り終わり時刻(戦闘内秒、描画用)
 let fbDisposing = false; // 自分で破棄したときの contextlost 通知を出さない
 // ボタン系キーは押した瞬間をラッチする(フレーム間隔が空いても取りこぼさない)
 function fbKeyDown(e: KeyboardEvent): void {
@@ -710,6 +724,8 @@ function fbBuildScene(): void {
   fbHeroWalk = { x: 0, z: 0, phase: 0, amp: 0, lastNow: 0, init: false };
   fbTelegraphMesh = null;
   fbTelegraphKind = '';
+  fbLungeDir = null;
+  fbTailSwingUntil = -1;
 }
 
 function fbTelegraphGeometry(t: FieldBattleTelegraph): any {
@@ -949,12 +965,23 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
         fbShowMessage(`でかクジラの「${ev.label}」が来る！ 赤い範囲から逃げて！`, 1600);
         break;
       case 'bossAttackFire':
+        // 2026/12/16 修正(モーション点検loop14): 突進は中心向き固定で
+        // 予告方向とずれ得たため、イベントの向きで突っ込む。尾びれは
+        // 発動の振りが無かったため、発動直後だけ大きく振る。
+        if (ev.kind === 'charge' && typeof ev.dirX === 'number' && typeof ev.dirZ === 'number') {
+          fbLungeDir = { x: ev.dirX, z: ev.dirZ };
+        }
+        if (ev.kind === 'tail') fbTailSwingUntil = (fbState ? fbState.time : 0) + 0.7;
         if (ev.label === '潮の柱' && fbSpoutMesh) {
           // 当たる場所(予告円の中心)に柱を出す。クジラの潮吹き口固定だと判定と見た目がずれる
-          const tg = fbState && fbState.boss.telegraph;
-          if (tg && tg.kind === 'spout' && fbWhaleMesh) {
-            const sdx = tg.x - fbWhaleMesh.position.x;
-            const sdz = tg.z - fbWhaleMesh.position.z;
+          // 2026/12/16 修正(モーション点検loop14): 発動時点で telegraph は
+          // null 化済みのため、読み直すと常に null で潮吹き口固定に戻っていた。
+          // イベントに控えた発動座標(ev.x/ev.z)を使い、spoutWorld にも控える。
+          const spoutWorld = (typeof ev.x === 'number' && typeof ev.z === 'number')
+            ? { x: ev.x, z: ev.z } : null;
+          if (spoutWorld && fbWhaleMesh) {
+            const sdx = spoutWorld.x - fbWhaleMesh.position.x;
+            const sdz = spoutWorld.z - fbWhaleMesh.position.z;
             const sh = fbWhaleMesh.rotation.y;
             fbSpoutMesh.position.set(
               sdx * Math.cos(sh) - sdz * Math.sin(sh),
@@ -964,7 +991,7 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
           fbSpoutMesh.visible = true;
           // クジラの移動・回転・上下動で柱が判定位置からずれないよう、発動位置を控えて毎フレーム合わせ直す
           (fbSpoutMesh as any).userData = (fbSpoutMesh as any).userData || {};
-          (fbSpoutMesh as any).userData.spoutWorld = tg && tg.kind === 'spout' ? { x: tg.x, z: tg.z } : null;
+          (fbSpoutMesh as any).userData.spoutWorld = spoutWorld;
           (fbSpoutMesh as any).userData.spoutHideAt = (fbState ? fbState.time : 0) + 0.7;
           (fbSpoutMesh as any).userData.spoutStartedAt = fbState ? fbState.time : 0;
         }
@@ -1072,7 +1099,8 @@ function fbSyncMeshes(now: number): void {
     const staggerAmt = staggerNow + (staggerTarget - staggerNow) * (wdt > 0 ? 1 - Math.exp(-6 * wdt) : 1);
     wud._fbStaggerAmt = staggerAmt;
     const staggerDip = -0.7 * staggerAmt;
-    const inwardX = -Math.cos(b.angle), inwardZ = -Math.sin(b.angle);
+    const inwardX = fbLungeDir ? fbLungeDir.x : -Math.cos(b.angle);
+    const inwardZ = fbLungeDir ? fbLungeDir.z : -Math.sin(b.angle);
     fbWhaleMesh.position.set(
       b.x + inwardX * lunge,
       Math.sin(now * 0.0016) * 0.35 + staggerDip,
@@ -1105,7 +1133,12 @@ function fbSyncMeshes(now: number): void {
           sdx * Math.sin(sh) + sdz * Math.cos(sh));
       }
     }
-    if (fbWhaleTail) fbWhaleTail.rotation.y = Math.sin(now * 0.004) * 0.4;
+    if (fbWhaleTail) {
+      const tailSwingRemain = fbTailSwingUntil - fbState.time;
+      const tailSwing = tailSwingRemain > 0
+        ? Math.sin(Math.max(0, Math.min(1, 1 - tailSwingRemain / 0.7)) * Math.PI) * 0.7 : 0;
+      fbWhaleTail.rotation.y = Math.sin(now * 0.004) * 0.4 + tailSwing;
+    }
   }
   for (const wp of fbState.weakpoints) {
     const holder = fbWeakpointMeshes[wp.id];
@@ -1197,6 +1230,7 @@ function startFieldBattleWhale(): boolean {
   fbRewardGranted = false;
   fbDisposing = false;
   fbHeld.mx = 0; fbHeld.mz = 0;
+  fbClearPressed();
   fbBuildOverlay();
   fbBuildScene();
   window.addEventListener('keydown', fbKeyDown);
@@ -1247,6 +1281,7 @@ function endFieldBattle(): void {
   }
   fbHud = {};
   fbHeld.mx = 0; fbHeld.mz = 0;
+  fbClearPressed();
   fbStickPointerId = null;
 }
 

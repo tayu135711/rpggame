@@ -854,7 +854,7 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
     // 1体目の宝箱を開けると2体目以降の宝箱が出なくなっていた。それでも「開けると祭壇にもどれるよ」と案内して
     // 宝箱を待つ(保険タイマー3分)ので、祭壇へ戻れなかった。EXボスごとに別IDにし、出なかったときは宝箱なしの帰還にする。
     // 2026/12/06 変更(宝箱レア度): 試練の金の宝箱は再挑戦でも出現する (装備1品)。
-    chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true) !== false;
+    chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true, true) !== false; // 途中出現はせり上がり(ループ22)
     if (chestSpawned) {
       showToast(captured
         ? `${ex.name}を 弁当につめた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`

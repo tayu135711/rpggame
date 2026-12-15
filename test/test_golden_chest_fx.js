@@ -83,10 +83,12 @@ check('コイン量はレア度で段階化(金: 80〜140 / 銀: 40〜80 / ブ�
   && mazeGen.includes('10 + Math.floor(Math.random() * 21)'));
 check('抽選は「カテゴリ1つだけ」方式のまま(2026/12/06 宝箱レア度)',
   mazeGen.includes('rollChestLootCategory(chestRarity)') && !mazeGen.includes('CHEST_EQUIP_DROP_CHANCE'));
+// ループ22追随: 途中出現のせり上がり用に末尾へ riseIn(既定false)を足した。
+// 既存の引数・既定値と金の宝箱の出現条件は不変。
 check('spawnChest の引数は不変',
-  mazeGen.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false)'));
+  mazeGen.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false, riseIn: boolean = false)'));
 check('金の宝箱の出現(spawnChest の呼び出し側)は触っていない',
-  mazeGen.includes("spawnChest(secret.x, secret.z, false, secret.id);"));
+  mazeGen.includes("spawnChest(secret.x, secret.z, false, secret.id, false, true);"));
 
 // ---------- (5) HTML / CSS ----------
 check('index.html に #golden-chest-fx がある', html.includes('id="golden-chest-fx"'));

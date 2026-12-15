@@ -353,7 +353,7 @@ function hiddenRoomMobPool(stageNo: number): number[] {
 function spawnHiddenRoomContents(room: HiddenRoom): void {
   const x = room.roomX, z = room.roomZ;
   if (room.kind === 'chest') {
-    if (typeof spawnChest === 'function') spawnChest(x, z, true, `${room.id}-chest`, false);
+    if (typeof spawnChest === 'function') spawnChest(x, z, true, `${room.id}-chest`, false, true); // 壁を壊した瞬間の出現はせり上がり(ループ22統合)
   } else if (room.kind === 'rare') {
     if (hasHiddenRoomFlag(room.id, ':cleared')) return;
     if (typeof spawnEnemy === 'function') {

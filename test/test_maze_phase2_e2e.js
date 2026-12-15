@@ -39,7 +39,9 @@ const dom = new JSDOM(htmlContent, {
 const { window } = dom;
 const document = window.document;
 
-// 2026/12/16 追随(loop16): 漂着・出航演出がrAFの時刻引数でdt積算するようになったため、実ブラウザどおり時刻を渡す。
+// 実ブラウザの rAF はコールバックへ時刻(performance.now 相当)を渡す。
+// 渡さないと、漂着・出航カットシーンのように rAF の時刻引数で dt を
+// 積算する演出が now=undefined で進まず止まるため、同じ形で渡す。
 window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;

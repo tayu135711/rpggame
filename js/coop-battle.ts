@@ -2359,7 +2359,11 @@ function coopEnemyForRef(ref: string | undefined): any {
   if (ref === 'boss') return s.bossEnemy;
   if (ref.startsWith('minion')) {
     const idx = Number(ref.slice('minion'.length));
-    return s.minionEnemies[idx] || null;
+    // loop22: 撃破したしもべを表示配列から除くと後ろが詰まるため、
+    // 配列位置ではなく生成側番号(coopMinionIndex)で引く。位置で引くと
+    // 後続の攻撃・デバフ・継続ダメージ・しもべ行動が別の個体(や、居なければ
+    // ボス)へ再生されていた。
+    return s.minionEnemies.find((m: any) => m && m.coopMinionIndex === idx) || null;
   }
   return null;
 }
@@ -2563,6 +2567,9 @@ interface CoopSession {
   bossEnemy: any | null;
   minionEnemies: any[];
   displayState: CoopBattleState | null;
+  // loop22: 再生中の召喚しもべへ付ける生成側番号(ターン開始時の体数から連番)。
+  // 撃破で表示配列が詰まっても、イベントの minionN と個体の対応を保つため。
+  replayNextMinionIndex?: number;
   playing: boolean;
   needsRoundStart: boolean;
   pendingTurnStart: CoopBattleState | null;
@@ -4355,6 +4362,9 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
   if (!s) return;
   s.playing = true;
   s.displayState = coopCloneState(preState);
+  // loop22: 生成側のしもべ番号はターン中ずっと安定する(撃破分も配列に残り、
+  // 召喚は末尾へ連番で付く)。再生側も同じ番号で個体を引けるよう控える。
+  s.replayNextMinionIndex = preState.minions.length;
   coopUpdateInfoBar();
   for (let evIdx = 0; evIdx < events.length; evIdx++) {
     const ev = events[evIdx]!;
@@ -4580,6 +4590,15 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       fighter.hp = Math.max(1, ev.amount || fighter.hp);
       // triggerReviveVisual が内部で粒子を出すため、直接呼び出しは二重になる
       if (model && typeof w.triggerReviveVisual === 'function') w.triggerReviveVisual(model);
+      // loop21: 倒れたときに消したかばう/反撃の盾は、構えの残りターンが
+      // あれば復活の時点で戻す(loop20で「復活で戻る」としたが、再生側に
+      // 付け直しが無くターン終了の同期まで盾が出なかった。通常戦闘は
+      // 毎フレームの希望判定で戻る。かばう優先は他所とそろえる)。
+      if (model && typeof w.setStanceGlow === 'function') {
+        const reviveKind = (fighter.coverTurns || 0) > 0 ? 'cover'
+          : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+        if (reviveKind) w.setStanceGlow(model, reviveKind, fighter, -1);
+      }
       if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'revive');
       if (typeof w.showDamagePopup === 'function') w.showDamagePopup(fighter.hp, true, true, 'ally', false, model);
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
@@ -5146,6 +5165,10 @@ async function coopPlayDotDamage(ev: CoopEvent): Promise<void> {
   // 数字・ログに出さない(生成側も実量に修正済み)。
   const amount = Math.min(ev.amount || 0, Math.max(0, enemy.hp));
   enemy.hp = Math.max(0, enemy.hp - amount);
+  // loop21: 生成側は継続ダメージの直後に残りターンを1減らすのに、再生側は
+  // バッジ・頭上アイコンの残りターンをターン終了の同期まで減らさなかった
+  // (通常戦闘はダメージ直後に減らす。しもべ足止め消費表示の横展開)。
+  if ((enemy.dotTurns || 0) > 0) enemy.dotTurns -= 1;
   if (typeof w.triggerHitReaction === 'function') {
     w.triggerHitReaction(mesh, { element: ev.element, damage: amount });
   }
@@ -5258,7 +5281,12 @@ async function coopPlaySummon(ev: CoopEvent, extraEvs: CoopEvent[] = []): Promis
   const stateForBuild = s.displayState || s.state!;
   const newMinions: any[] = [];
   for (const summonEv of summonEvs) {
-    const minionEnemy = coopBuildMinionEnemy(stateForBuild, summonEv.minion!, s.minionEnemies.length);
+    // loop22: 召喚の番号は生成側の連番で付ける(表示配列の長さだと、
+    // 先に倒れたしもべの分だけ番号が重なって後続イベントが別人へ当たる)。
+    const summonIndex = typeof s.replayNextMinionIndex === 'number'
+      ? s.replayNextMinionIndex++
+      : s.minionEnemies.reduce((max: number, m: any) => Math.max(max, (m.coopMinionIndex ?? -1) + 1), 0);
+    const minionEnemy = coopBuildMinionEnemy(stateForBuild, summonEv.minion!, summonIndex);
     s.minionEnemies.push(minionEnemy);
     if (s.displayState) s.displayState.minions.push({ ...summonEv.minion! });
     if (bs) bs.enemies.push(minionEnemy);
@@ -5294,7 +5322,9 @@ async function coopRemoveMinionVisual(enemy: any): Promise<void> {
   const minionIdx = s.minionEnemies.indexOf(enemy);
   if (minionIdx !== -1) {
     s.minionEnemies.splice(minionIdx, 1);
-    s.minionEnemies.forEach((m, i) => { m.coopMinionIndex = i; });
+    // loop22: 残りの coopMinionIndex は振り直さない(生成側番号のまま保ち、
+    // 後続イベントの minionN が同じ個体を指すようにする)。次ターンの
+    // 対象選択用の番号は再生終了後の coopSyncFromAuthority で付け直される。
     if (s.displayState) s.displayState.minions.splice(minionIdx, 1);
   }
   const trackedIdx = tracked ? bs.enemies.indexOf(tracked) : -1;

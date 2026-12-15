@@ -3185,7 +3185,7 @@ function runBossVictorySequence(captured: boolean): void {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
       // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)。
-      chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true) !== false;
+      chestSpawned = window.spawnChest(0, -8, true, isGolemVictory ? 'stage12-golem-boss-reward-chest' : isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true, true) !== false; // 途中出現はせり上がり(ループ22統合)
       if (typeof window.showToast === 'function' && chestSpawned) {
         window.showToast(captured
           ? 'ボスを弁当につめた！ 金の宝箱が出現した！ 取ってから しまにもどろう'

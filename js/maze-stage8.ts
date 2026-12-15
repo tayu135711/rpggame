@@ -746,7 +746,7 @@ function setupStage8Floor1(): void {
           soundText: '……小麦粉の足跡が 棚のほうへ続いている',
           nearText: '隠しの棚を調べる',
           onOpen: () => {
-            spawnChest(sx, sz, false, 'stage8-f1-secret-flour');
+            spawnChest(sx, sz, false, 'stage8-f1-secret-flour', false, true); // 途中出現はせり上がり(ループ22)
             if (typeof window.showToast === 'function') window.showToast('棚の奥から 宝箱が出てきた！');
           },
         });

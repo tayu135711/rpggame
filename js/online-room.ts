@@ -1006,6 +1006,8 @@ function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
   if ((fighter.counterStanceTurns || 0) > 0) badges.push({ label: '反撃の構え', kind: 'buff', turns: fighter.counterStanceTurns! });
   if ((fighter.coverTurns || 0) > 0) badges.push({ label: 'かばう中', kind: 'buff', turns: fighter.coverTurns! });
   if (fighter.chargingSkillId) badges.push({ label: 'ため中', kind: 'buff', turns: null });
+  // loop22: ぼうぎょ中も通常戦闘・協力と同じくバッジで出す(ラウンド限定)。
+  if (fighter.defending) badges.push({ label: 'ぼうぎょ中', kind: 'buff', turns: null });
   return badges;
 }
 
@@ -1647,6 +1649,15 @@ function pvpWaitForBattleTime(duration: number, epoch: number): Promise<boolean>
 async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<boolean> {
   if (!pvpBattleState) return false;
   pvpView = pvpCloneState(pvpBattleState);
+  // loop22: 生成側はぼうぎょの構えを行動順の前に全員へ付けるため、
+  // defendイベントより先に受ける攻撃でも軽減が効いている。表示側も
+  // 再生開始時点でぼうぎょ中にして、バッジの出る時刻をそろえる。
+  for (const event of result.events) {
+    if (event.type === 'defend') {
+      const viewDefender = pvpView[event.side].fighters[event.fighterIdx];
+      if (viewDefender) viewDefender.defending = true;
+    }
+  }
   pvpRefreshHud();
 
   for (const event of result.events) {
@@ -1957,6 +1968,17 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
         if (viewTarget) viewTarget.hp = event.amount || viewTarget.hp;
+        // loop21: 気絶で消したかばう/反撃の盾は、構えの残りターンがあれば
+        // 復活の時点で戻す(loop20で「復活で戻る」としたが付け直しが無く、
+        // ラウンド終了の pvpRefreshStanceGlows まで盾が出なかった。
+        // 協力の復活再生と同じ横展開。かばう優先もそろえる)。
+        if (viewTarget && model && typeof (window as any).setStanceGlow === 'function') {
+          const reviveKind = (viewTarget.coverTurns || 0) > 0 ? 'cover'
+            : (viewTarget.counterStanceTurns || 0) > 0 ? 'counter' : null;
+          if (reviveKind) {
+            (window as any).setStanceGlow(model, reviveKind, viewTarget, pvpIsLocalSide(event.side) ? -1 : 1);
+          }
+        }
         pvpRefreshHud();
       }
       if (!await pvpWaitForBattleTime(650, epoch)) return false;
@@ -2227,6 +2249,14 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
         if (viewTarget) viewTarget.hp = Math.max(1, viewTarget.hp - actualDamage);
+        // loop21: 生成側はラウンド終了に継続ダメージの残りターンを1減らす
+        // のに、再生側はバッジの残りターンを同期まで減らさなかった
+        // (最後の1ターンでも毒・やけどバッジが残って見えた。通常戦闘・
+        // 協力の継続ダメージ再生と同じく、この時点で消費する)。
+        if (viewTarget && (viewTarget.dotTurns || 0) > 0) {
+          viewTarget.dotTurns = (viewTarget.dotTurns || 0) - 1;
+          if (viewTarget.dotTurns <= 0) { viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined; }
+        }
         pvpRefreshHud();
       }
       if (!await pvpWaitForBattleTime(actualDamage > 0 ? 520 : 340, epoch)) return false;

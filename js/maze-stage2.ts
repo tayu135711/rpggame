@@ -520,7 +520,7 @@ function setupStage2Floor1(): void {
       soundText: '……池底で コツンと音がした',
       nearText: 'ひび割れた石を調べる',
       onOpen: () => {
-        spawnChest(cellToWorldX(pondStoneCell.c), cellToWorldZ(pondStoneCell.r), false, 'stage2-f1-secret-pond');
+        spawnChest(cellToWorldX(pondStoneCell.c), cellToWorldZ(pondStoneCell.r), false, 'stage2-f1-secret-pond', false, true); // 途中出現はせり上がり(ループ22)
         if (typeof window.showToast === 'function') window.showToast('石の下から 宝箱が出てきた！');
       },
     });

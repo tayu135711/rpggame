@@ -116,6 +116,9 @@ const lifeElements = new Map();
 const fieldStock = { vegetable: 3, herb: 2, nuts: 2, berries: 1, melon: 0 };
 const lifeFishStock = [{ name: 'タイ' }, { name: 'タイ' }, { name: 'ブリ' }, { name: 'アジ' }];
 const lifeContext = {
+  // 2026/12/16: island-life.ts が住民の仮想時計の初期値に performance.now() を
+  // 使うようになったため、ブラウザ同様に performance を渡す（モック不足の修正）。
+  performance,
   document: {
     getElementById(id) {
       if (!lifeElements.has(id)) lifeElements.set(id, makeElement());

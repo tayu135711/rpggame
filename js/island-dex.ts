@@ -719,6 +719,9 @@ function buildBoxFridgeFighterModel(fighter: Fighter): any {
 function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: number): void {
   // リサイズ再構築で選択リングのフェード途中の値が目標へ跳ばないよう控える
   const prevRingOpacity = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.ringOpacity]));
+  // 向きも控える。再構築で初期向き(±0.12π)へ戻ると、歩行方向を向いていた
+  // 仲間が一瞬正面寄りへ跳んでから向き直していた(歩行位相・速度は不変)
+  const prevRotationY = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.model.rotation.y]));
   disposeBoxFridgeScene();
   if (typeof THREE === 'undefined' || !canvas) return;
 
@@ -839,7 +842,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       const baseX = (slot - (inRow - 1) / 2) * spacing;
       const baseZ = 0.1 + (slot % 2) * 0.25;
       model.position.set(baseX, baseY, baseZ);
-      model.rotation.y = (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
+      model.rotation.y = prevRotationY.get(fighter) ?? (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
       boxFridgeScene.add(model);
 
       const ring = new THREE.Mesh(
@@ -2483,6 +2486,12 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
 
   const el = document.getElementById('dex-new-registration')! as
     HTMLElement & { _pendingOnClose?: (() => void) | null };
+  // 連続表示(キュー2件目)は閉じる→次を開くが同一タスクで起きるため、
+  // display切替だけではフェードインが再始動せず2件目が二値で出ていた。
+  // 釣り成果カットインと同じくリフローを挟んで頭から再生する(0.35秒は不変)
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
   el.style.display = 'flex';
   el._pendingOnClose = (typeof onClose === 'function') ? onClose : null;
 }
@@ -2853,6 +2862,7 @@ let _viewerAutoRotate = true;
 let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
 let _viewerActionStartTime = 0;
 let _viewerEyeCloseT = 0; // 目の開閉量(0=開 1=閉)。二値切替で跳ばないよう現在値を持つ
+let _viewerHeadTiltZ = 0; // 首かしげの現在値。割り込み切替・終了で即時リセットすると頭だけ跳ぶため現在値を持つ(ループ21)
 // 2026/12/16 修正(モーション点検ループ14): ビューアのアクション経過は実時間
 // ではなくクランプ済みdt積算の仮想時計で数える。タブ復帰時にアクションが
 // 終端へ跳んだり呼吸位相が飛んだりしないようにする(長さ・周期・振幅は不変)。
@@ -3121,9 +3131,8 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
     // 開閉グループ持ち・数値対応(Mint素材)は更新側で現在値から連続で戻す
     // (ここで二値リセットすると閉じ途中の目が瞬時に開いて跳ぶ)
     if (!(prevUd.openEyes && prevUd.blinkEyes) && !prevUd.isMintMonster && typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
-    // 桜餅は顔食い込み補正の入口経由で戻す(頭グループを直接書くと補正がずれる)
-    if (typeof prevUd.setSakuramochiHeadTilt === 'function') prevUd.setSakuramochiHeadTilt(0, 0);
-    else if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
+    // 首かしげも即時リセットしない: 現在値(_viewerHeadTiltZ)から更新側で
+    // 速度制限つきで基準へ戻す(以前は最大0.2radの傾きが1フレームで消えていた)
   }
   // 割り込み切替で突進位置・跳ね・回転・伸縮が残らないよう基準へ戻す。
   // 即時リセットだと途中姿勢から跳ぶため、開始姿勢を控えて更新側で短時間ブレンドする
@@ -3216,6 +3225,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 
   // モデル構築
   _viewerEyeCloseT = 0;
+  _viewerHeadTiltZ = 0;
   _viewerModel = config.buildFn({ ally: true });
   // 2026/12/03 追加(dg): 図鑑でも戦闘・フィールドと同じ手足の方針を適用する。
   // 付けないと戦闘と図鑑で見た目が違う(たい焼き忍者に腕・足が無いなど)。
@@ -3298,6 +3308,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       const elapsed = _viewerVirtualSec - _viewerActionStartTime;
       const smooth01 = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
       let desiredEyeClose = 0;
+      let desiredHeadTiltZ = 0;
 
       if (_viewerAction === 'idle') {
         // 自然な呼吸バウンス。絶対時刻の位相だと切替瞬間に伸縮が跳ぶため、
@@ -3350,17 +3361,9 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         if (elapsed < 0.7) {
           desiredEyeClose = smooth01(elapsed / 0.12) * (1 - smooth01((elapsed - 0.58) / 0.12));
           // 周期をアクション長0.7秒に合わせ、終了時に首が跳ね戻らないようにする
-          const dexTilt = Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2;
-          if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') {
-            _viewerModel.userData.setSakuramochiHeadTilt(0, dexTilt);
-          } else if (_viewerModel.userData.headGroup
-            && !_viewerModel.userData.foodMixer && !_viewerModel.userData.golemMixer && !_viewerModel.userData.dragonMixer) {
-            // 素材モデルの頭ボーンはクリップ姿勢を上書きしない
-            _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ + dexTilt;
-          }
+          desiredHeadTiltZ = Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2;
         } else {
-          if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') _viewerModel.userData.setSakuramochiHeadTilt(0, 0);
-          else if (_viewerModel.userData.headGroup) _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ;
+          // 終了・フレーム飛びでも傾きは下の速度制限で基準へ戻す(即時リセットしない)
           setViewerAction('idle');
           _viewerModelWrapper.position.set(0, 0, 0);
           _viewerModelWrapper.rotation.set(0, 0, 0);
@@ -3380,6 +3383,21 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           _viewerModel.userData.setBlink(1 - _viewerEyeCloseT * (1 - 0.12));
         }
         else if (typeof _viewerModel.userData.setBlink === 'function') _viewerModel.userData.setBlink(desiredEyeClose > 0.5);
+      }
+      // 首かしげは現在値から目標へ速度制限(3rad/s)で寄せる。まばたき中の
+      // 最大傾き速度(約1.8rad/s)より速いため通常の首かしげは従来どおりで、
+      // 割り込み切替・終了のフレーム飛びだけが連続になる
+      {
+        const tiltStep = Math.max(0, frameDt) * 3;
+        _viewerHeadTiltZ += Math.max(-tiltStep, Math.min(tiltStep, desiredHeadTiltZ - _viewerHeadTiltZ));
+        if (Math.abs(desiredHeadTiltZ - _viewerHeadTiltZ) < 0.0005) _viewerHeadTiltZ = desiredHeadTiltZ;
+        const hud = _viewerModel.userData;
+        // 桜餅は顔食い込み補正の入口経由で書く(頭グループを直接書くと補正がずれる)
+        if (typeof hud.setSakuramochiHeadTilt === 'function') hud.setSakuramochiHeadTilt(0, _viewerHeadTiltZ);
+        else if (hud.headGroup && !hud.foodMixer && !hud.golemMixer && !hud.dragonMixer) {
+          // 素材モデルの頭ボーンはクリップ姿勢を上書きしない
+          hud.headGroup.rotation.z = _viewerHeadBaseZ + _viewerHeadTiltZ;
+        }
       }
       // 割り込み切替の開始姿勢からのずれを0.18秒で吸収する(即時リセットの跳び防止)。
       // 控えた姿勢そのものを足すと、新アクションの姿勢と二重加算になるため、

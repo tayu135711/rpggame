@@ -1735,7 +1735,13 @@ function stopStage6TideCycle(): void {
     (window as any).setChocoRiverBeltDirs(null);
   }
   const badge = document.getElementById('stage6-tide-badge');
-  if (badge) badge.style.display = 'none';
+  // 2026/12/16 修正(モーション点検ループ27): 潮バッジだけ入り・消えとも
+  // display 二値だった(色の切替は判断待ちのまま触らない)。消える側は
+  // 不透明度と visibility の遷移で畳む(切替時刻・判定は不変)。
+  if (badge && badge.style.display !== 'none') {
+    badge.style.opacity = '0';
+    badge.style.visibility = 'hidden';
+  }
   stage6TideBadgeState = -1;
   stopStage6Belt();
 }
@@ -1967,6 +1973,8 @@ function updateStage6Tide(dt: number = 0.016): void {
     badge.textContent = stage6TideBadgeText(stage6TideHighApplied, st.msToSwitch);
     badge.style.color = st.warn ? '#ff9d5c' : (stage6TideHighApplied ? 'var(--ink)' : '#3ac0e0');
     badge.style.display = 'flex';
+    badge.style.opacity = '1';
+    badge.style.visibility = 'visible';
   }
 }
 window.updateStage6Tide = updateStage6Tide;

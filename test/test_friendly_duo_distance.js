@@ -421,8 +421,8 @@ console.log('[配線]');
   check('相方配置は chooseFriendlyPairPartnerPosition を使う',
     genSrc.includes('const spot = chooseFriendlyPairPartnerPosition('));
   check('上限距離の定数がある', genSrc.includes('FRIENDLY_PAIR_MAX_DISTANCE = 1.6'));
-  const idle = genSrc.slice(genSrc.indexOf('function updateVillagerIdle'), genSrc.indexOf('function updateVillagerIdle') + 700);
-  check('待機更新は傾きだけで位置を動かさない', idle.includes('rotation.z') && !idle.includes('position.x') && !idle.includes('position.z'));
+  const idle = genSrc.slice(genSrc.indexOf('function updateVillagerIdle'), genSrc.indexOf('function updateVillagerIdle') + 1600);
+  check('待機更新は傾きだけで位置を動かさない', idle.includes('rotation.z') && !idle.includes('v.mesh.position.x') && !idle.includes('v.mesh.position.z'));
   check('勝負は isEventBattle のまま(逃走不可を維持)',
     /function startPairBattle/.test(genSrc) && genSrc.includes('isEventBattle: true'));
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));

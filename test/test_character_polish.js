@@ -163,7 +163,7 @@ function buildDiscFace() {
     maxY = Math.max(maxY, g.position.y); minScale = Math.min(minScale, g.scale.y); maxScale = Math.max(maxScale, g.scale.y);
   }
   assert(maxY > 0.015 && maxY <= 0.031, '敵の上下ゆれが見える大きさで、大きすぎない');
-  assert(maxScale - minScale > 0.04, '敵の呼吸の伸び縮みが見える大きさ');
+  assert(maxScale - minScale < 0.001, '戦闘待機の伸び縮みは待機側が決め、共通表示は上書きしない');
   g.userData.atkAnim = { start: 0 };
   context.updateCharacterPresentation(g, 5000);
   g.position.y = 0; delete g.userData.atkAnim;

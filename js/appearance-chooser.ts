@@ -116,10 +116,28 @@ function appearanceBuildModel(appearance: TrainerAppearance, gender: TrainerGend
 
 function appearanceDisposeModel(model: any): void {
   if (!model) return;
+  // 2026/12/16 修正(モーション点検ループ40): material.dispose() は
+  // テクスチャを解放しない。桜餅の粒感(bumpMap)は作るたび新規生成
+  // されるため、見た目を切り替えるたびプレビュー用コンテキストに
+  // GPUテクスチャが残っていた。形状・素材・テクスチャを集めてから
+  // 破棄する(共有テクスチャは画像が残り次回描画で再アップロードされる)
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
   model.traverse((o: any) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
+    if (o.geometry) geometries.add(o.geometry);
+    if (!o.material) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+      if (!m) return;
+      materials.add(m);
+      Object.values(m).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
   });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
 }
 
 function appearanceFrameCamera(st: AppearancePreviewState): void {

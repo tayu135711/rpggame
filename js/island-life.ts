@@ -129,7 +129,33 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
   const s = typeof companionScaleFor === 'function' ? companionScaleFor(model, 'island') : (typeof ISLAND_RESIDENT_SCALE !== 'undefined' ? ISLAND_RESIDENT_SCALE : 0.48);
   model.scale.set(s, s, s); return model;
 }
-function islandLifeDisposeModel(model: any) { model?.traverse((obj: any) => { if (obj.geometry) obj.geometry.dispose(); if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose?.()); }); }
+// 2026/12/16 修正(モーション点検ループ40): material.dispose() は
+// テクスチャを解放しない。お絵かき仲間の絵(map/emissiveMap)や桜餅の
+// 道明寺の粒感(bumpMap)はモデルを作るたび新規生成されるため、装備・
+// 進化で住民を作り直すたび常駐の島レンダラーにGPUテクスチャが残って
+// いた。形状・素材・テクスチャを集めてから破棄する(同一モデル内の
+// 共有は二重破棄しない。接地影など他モデルと共有するテクスチャは
+// 破棄しても画像が残るため次回描画で再アップロードされる)
+function islandLifeDisposeModel(model: any) {
+  if (!model) return;
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
+  model.traverse((obj: any) => {
+    if (obj.geometry) geometries.add(obj.geometry);
+    if (!obj.material) return;
+    (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => {
+      if (!m) return;
+      materials.add(m);
+      Object.values(m).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
+  });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
+}
 function islandResidentVisualKey(fighter: Fighter): string {
   const eq = fighter.equips || ({} as any);
   const itemKey = (it: any) => it ? `${it.name || ''}:${it.rarity || it.star || ''}` : '';

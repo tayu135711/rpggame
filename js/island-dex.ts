@@ -682,17 +682,39 @@ let boxFridgeLastNowMs = 0;
 let boxFridgeActors: BoxFridgeActor[] = [];
 let boxFridgeResizeObserver: ResizeObserver | null = null;
 
+// 2026/12/16 修正(モーション点検ループ40): material.dispose() は
+// テクスチャを解放しない。お絵かき仲間の絵(map/emissiveMap)や桜餅の
+// 粒感(bumpMap)はモデルを作るたび新規生成されるため、冷蔵庫の
+// リサイズ再構築・図鑑ビューアの開き直しでGPUテクスチャが残って
+// いた。形状・素材・テクスチャを集めてから破棄する(同一モデル内の
+// 共有は二重破棄しない。共有テクスチャは画像が残り再アップロードされる)
+function disposeDexModelObject(root: any): void {
+  if (!root) return;
+  const geometries = new Set<any>();
+  const materials = new Set<any>();
+  const textures = new Set<any>();
+  root.traverse((object: any) => {
+    if (object.geometry) geometries.add(object.geometry);
+    if (!object.material) return;
+    (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => {
+      if (!material) return;
+      materials.add(material);
+      Object.values(material).forEach((value: any) => {
+        if (value && value.isTexture) textures.add(value);
+      });
+    });
+  });
+  geometries.forEach((geometry: any) => geometry.dispose?.());
+  textures.forEach((texture: any) => texture.dispose?.());
+  materials.forEach((material: any) => material.dispose?.());
+}
+
 function disposeBoxFridgeScene(): void {
   if (boxFridgeFrame) cancelAnimationFrame(boxFridgeFrame);
   boxFridgeFrame = 0;
   boxFridgeResizeObserver?.disconnect();
   boxFridgeResizeObserver = null;
-  if (boxFridgeScene) {
-    boxFridgeScene.traverse((object: any) => {
-      if (object.geometry) object.geometry.dispose?.();
-      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material?.dispose?.());
-    });
-  }
+  if (boxFridgeScene) disposeDexModelObject(boxFridgeScene);
   if (boxFridgeRenderer) {
     boxFridgeRenderer.renderLists?.dispose?.();
     boxFridgeRenderer.dispose?.();
@@ -3216,12 +3238,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   // 以前のモデルをクリーンアップ
   if (_viewerModelWrapper && _viewerScene) {
     _viewerScene.remove(_viewerModelWrapper);
-    _viewerModelWrapper.traverse((o: any) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-      }
-    });
+    disposeDexModelObject(_viewerModelWrapper);
     _viewerModelWrapper = null;
     _viewerModel = null;
   }
@@ -3458,12 +3475,7 @@ function closeDex3DViewer() {
   // DOM から外すだけで、新しい canvas で作り直される(同じ canvas の使い回しはしない)。
   if (_viewerModelWrapper && _viewerScene) {
     _viewerScene.remove(_viewerModelWrapper);
-    _viewerModelWrapper.traverse((o: any) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
-      }
-    });
+    disposeDexModelObject(_viewerModelWrapper);
     _viewerModelWrapper = null;
     _viewerModel = null;
   }

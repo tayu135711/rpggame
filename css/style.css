@@ -17537,6 +17537,17 @@ body.field-ui-blocked #hud {
     transition: none;
   }
 }
+/* loop40島: 合成の結果ボックスは素の姿勢が透明・縮小(scale(.3))で、
+   .show 側は不透明度も倍率も書かず fusion-result-pop の forwards
+   だけで終端姿勢にしていた。ループ31の reduced 停止はアニメーション
+   だけ止めたため、結果・星・閉じるボタンが透明なまま残っていた
+   (星とお絵かき誕生アイコンは終端姿勢済みだった横展開漏れ)。
+   終端姿勢で静止させる(通常時の0.5秒・表示条件は不変) */
+@media (prefers-reduced-motion: reduce) {
+  #fusion-reveal-result-box.show {
+    animation: none; opacity: 1; transform: none;
+  }
+}
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

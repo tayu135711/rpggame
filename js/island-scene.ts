@@ -1215,23 +1215,27 @@ const islandGuidePaths = { takeo: new THREE.Group(), port: new THREE.Group() };
 const islandGuideTargets = { takeo: new THREE.Group(), port: new THREE.Group() };
 islandGuideGroup.add(islandGuidePaths.takeo, islandGuidePaths.port, islandGuideTargets.takeo, islandGuideTargets.port);
 
+// 道しるべは実習ツアー中に毎フレーム張り直すため、形状は共有して生成・破棄を繰り返さない
+const islandGuideTileGeometry = new THREE.CylinderGeometry(0.24, 0.28, 0.035, 8);
+const islandGuideRingGeometry = new THREE.RingGeometry(0.72, 0.82, 24);
+const islandGuideBeaconGeometry = new THREE.ConeGeometry(0.18, 0.42, 6);
 function addIslandGuidePath(group: any, from: any, to: any, material: any) {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const count = Math.max(2, Math.floor(distance / 1.6));
   for (let i = 1; i <= count; i++) {
     const t = i / count;
-    const tile = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.035, 8), material);
+    const tile = new THREE.Mesh(islandGuideTileGeometry, material);
     tile.position.set(from.x + (to.x - from.x) * t, 0.055, from.z + (to.z - from.z) * t);
     group.add(tile);
   }
 }
 
 function addIslandGuideTarget(group: any, pos: any, material: any) {
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.82, 24), material);
+  const ring = new THREE.Mesh(islandGuideRingGeometry, material);
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(pos.x, 0.07, pos.z);
   group.add(ring);
-  const beacon = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), material);
+  const beacon = new THREE.Mesh(islandGuideBeaconGeometry, material);
   beacon.position.set(pos.x, 0.38, pos.z);
   group.add(beacon);
 }
@@ -1438,10 +1442,12 @@ let takeoBlinkTimer = 3.5;
 let takeoBlinkRemaining = 0;
 
 /** 会話・メニューで待機更新が止まる前に、島NPCの目を開ける */
-function openIslandNpcEyes(): void {
+function openIslandNpcEyes(skipMukimuki: boolean = false): void {
   takeoBlinkRemaining = 0;
-  mukimukiBlinkRemaining = 0;
   if (typeof takeoNPC !== 'undefined' && typeof takeoNPC.userData?.setBlink === 'function') takeoNPC.userData.setBlink(false);
+  // 会話中はムキムキマンの待機(まばたき含む)が進むため、開け直すと1フレームで消える
+  if (skipMukimuki) return;
+  mukimukiBlinkRemaining = 0;
   if (typeof mukimukiNPC !== 'undefined' && typeof mukimukiNPC.userData?.setBlink === 'function') mukimukiNPC.userData.setBlink(false);
 }
 (window as any).openIslandNpcEyes = openIslandNpcEyes;
@@ -1627,8 +1633,10 @@ let mukimukiBlinkTimer = 3.5;
 let mukimukiBlinkRemaining = 0;
 // 2026/12/03 追加(島の拡張D): 工事中のハンマー振り(右手のレンチを振り下ろす)。
 let mukimukiHammeringUntil = 0;
+let mukimukiHammeringStartedAt = 0;
 function startMukimukiHammering(durationMs: number): void {
-  mukimukiHammeringUntil = performance.now() + Math.max(0, durationMs);
+  mukimukiHammeringStartedAt = performance.now();
+  mukimukiHammeringUntil = mukimukiHammeringStartedAt + Math.max(0, durationMs);
 }
 
 /** ムキムキマンの待機アニメ (タケオと同じ形: 呼吸 + まばたき + 頷き + 腕のゆらめき) */
@@ -1653,11 +1661,24 @@ function updateMukimukiIdle(dt: number) {
 
   // 2026/12/03 追加(島の拡張D): 工事中は右手のレンチを振り下ろすように大きく振る。
   // 通常の待機アニメはその間お休みする。
-  if (performance.now() < mukimukiHammeringUntil) {
-    if (ud.armR) ud.armR.rotation.x = -1.4 + Math.sin(mukimukiIdleTime * 16) * 0.8;
-    if (ud.armL) ud.armL.rotation.x = 0.3;
-    mukimukiNPC.position.y = Math.abs(Math.sin(mukimukiIdleTime * 16)) * 0.05;
-    mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y;
+  const hammerNow = performance.now();
+  if (hammerNow < mukimukiHammeringUntil) {
+    // 開始・終了の瞬間に腕が跳ばないよう、待機姿勢と0.25秒でブレンドする。
+    // 位相も工事開始から数え、頭の頷きは工事中も止めない。
+    const hammerElapsed = Math.max(0, (hammerNow - mukimukiHammeringStartedAt) / 1000);
+    const hammerRemain = Math.max(0, (mukimukiHammeringUntil - hammerNow) / 1000);
+    const hammerBlend = Math.min(1, hammerElapsed / 0.25, hammerRemain / 0.25);
+    const idleArmR = Math.sin(mukimukiIdleTime * 1.5) * 0.12;
+    const idleArmL = Math.cos(mukimukiIdleTime * 1.2) * 0.06;
+    if (ud.armR) ud.armR.rotation.x = idleArmR + ((-1.4 + Math.sin(hammerElapsed * 16) * 0.8) - idleArmR) * hammerBlend;
+    if (ud.armL) ud.armL.rotation.x = idleArmL + (0.3 - idleArmL) * hammerBlend;
+    const idleY = (0.5 + 0.5 * Math.sin(mukimukiIdleTime * 1.5)) * 0.025;
+    mukimukiNPC.position.y = idleY + (Math.abs(Math.sin(hammerElapsed * 16)) * 0.05 - idleY) * hammerBlend;
+    mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05 * (1 - hammerBlend);
+    if (ud.headGroup) {
+      ud.headGroup.rotation.x = Math.sin(mukimukiIdleTime * 1.5) * 0.03 + (Math.max(0, Math.sin(mukimukiIdleTime * 0.5) - 0.8) / 0.2) * 0.08;
+      ud.headGroup.rotation.y = Math.sin(mukimukiIdleTime * 0.6) * 0.06;
+    }
     return;
   }
 

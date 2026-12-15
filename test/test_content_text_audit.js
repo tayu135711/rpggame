@@ -17,16 +17,55 @@ const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const allJs = Object.values(sources).join('\n');
 
 // コメントを除いた行だけを見る(プレイヤー向け文字列の検査)
+// 行末コメントは、文字列リテラル(' " `、テンプレートの ${} 内のコードを含む)と
+// 正規表現リテラルの内側でない // 以降だけを落とす。引用符より後ろにある
+// 行末コメント(例: foo('x'); // 閉じた…)を残すと、コメント中の語を
+// プレイヤー向け文字列と誤検出するため。
+function stripLineComment(line) {
+  // スタック: { quote } は文字列内、{ brace } はコード内
+  // (brace はテンプレート埋め込み ${} の深さ。0 になったらテンプレートへ戻る)
+  const stack = [{ brace: -1 }];
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    const top = stack[stack.length - 1];
+    if (top.quote) {
+      if (ch === '\\') { i++; continue; }
+      if (top.quote === '`' && ch === '$' && line[i + 1] === '{') {
+        stack.push({ brace: 1 });
+        i++;
+        continue;
+      }
+      if (ch === top.quote) stack.pop();
+      continue;
+    }
+    if (ch === '/' && line[i + 1] === '/') return line.slice(0, i);
+    if (ch === "'" || ch === '"' || ch === '`') { stack.push({ quote: ch }); continue; }
+    if (ch === '{' && top.brace >= 0) top.brace++;
+    else if (ch === '}' && top.brace >= 0 && --top.brace === 0) stack.pop();
+    else if (ch === '/') {
+      // 正規表現リテラル(/['"]/ 等)の中の引用符で文字列状態に入らないよう読み飛ばす。
+      // 直前の非空白文字が値の終わりなら割り算とみなす
+      const prev = line.slice(0, i).trimEnd().slice(-1);
+      if (prev === '' || '(=:[,!&|?;{+-*%<>^~'.includes(prev) || /(?:return|typeof|case)$/.test(line.slice(0, i).trimEnd())) {
+        let inClass = false;
+        for (i++; i < line.length; i++) {
+          if (line[i] === '\\') i++;
+          else if (line[i] === '[') inClass = true;
+          else if (line[i] === ']') inClass = false;
+          else if (line[i] === '/' && !inClass) break;
+        }
+      }
+    }
+  }
+  return line;
+}
 function codeLines(src) {
   const noBlock = src.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = [];
   for (const line of noBlock.split('\n')) {
     const t = line.trim();
     if (t.startsWith('//') || t.startsWith('*')) continue;
-    // 行末コメントを粗く除く(文字列中の // を避けるため、引用符より前の // だけ切る)
-    const q = line.search(/['"`]/);
-    const c = line.indexOf('//');
-    out.push(c >= 0 && (q < 0 || c < q) ? line.slice(0, c) : line);
+    out.push(stripLineComment(line));
   }
   return out;
 }

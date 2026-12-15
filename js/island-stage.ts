@@ -438,16 +438,16 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     slot++;
     const side = slot % 2 === 1 ? -1 : 1;
     const rank = Math.ceil(slot / 2);
-    model.position.set(
-      hero.position.x + side * (0.95 + (rank - 1) * 0.85),
-      0,
-      hero.position.z + 0.3 - (rank - 1) * 0.5
-    );
+    const copyX = hero.position.x + side * (0.95 + (rank - 1) * 0.85);
+    const copyZ = hero.position.z + 0.3 - (rank - 1) * 0.5;
+    // 桟橋・斜面でも沈まない/浮かないよう、その場所の地面高さに合わせる
+    const copyY = getIslandGroundHeightAt(copyX, copyZ);
+    model.position.set(copyX, copyY, copyZ);
     model.rotation.y = Math.PI;
     scene.add(model);
     entries.push({
       model, index: slot, height: measureCelebrationModelHeight(model), isHero: false,
-      baseRotationY: Math.PI, basePosY: 0, prevBlockyMixerPaused: undefined,
+      baseRotationY: Math.PI, basePosY: copyY, prevBlockyMixerPaused: undefined,
     });
     if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(model, 'happy', 2800);
   }
@@ -482,7 +482,17 @@ function updateStageClearCelebration(now: number): void {
     if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(model, now);
     const t = Math.max(0, elapsed - entry.index * stagger);
     const pose = (window as any).computeVictoryPose(t, entry.index);
-    model.rotation.y = pose.rotY;
+    // ポーズの絶対角をそのまま代入すると、遅延開始で向きが変わっていた主人公が
+    // 開始・終了の瞬間に跳ねる。開始向きからの相対回転として重ね、ポーズ後は
+    // 同じ回転方向のまま開始向き(等価角)へ戻す。
+    const celebDir = (entry.index % 2 === 0) ? 1 : -1;
+    let celebRotY = entry.baseRotationY + (pose.rotY - Math.PI);
+    if (t > poseMs) {
+      const backP = Math.min(1, (t - poseMs) / 450);
+      const backEased = backP * backP * (3 - 2 * backP);
+      celebRotY = entry.baseRotationY + celebDir * Math.PI + celebDir * Math.PI * backEased;
+    }
+    model.rotation.y = celebRotY;
     model.position.y = entry.basePosY + pose.y * (entry.height / 1.69);
     const ud = model.userData;
     if (ud && ud.armL && ud.armR && !ud.foodMixer && !ud.golemMixer && !ud.dragonMixer) { // 素材の腕ボーンは上書きしない
@@ -1268,6 +1278,7 @@ function updateIslandPlayer(dt: number) {
   if (islandClearCelebration) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
+    if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes();
     updateStageClearCelebration(performance.now());
     followIslandCamera();
     return;
@@ -1277,6 +1288,19 @@ function updateIslandPlayer(dt: number) {
   if (decorationModeActive) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
+    // 編集の裏で島全体が凍り、まばたき途中のNPCが目を閉じたままにならないよう、
+    // 移動は止めたまま待機・まばたき・船・発見物だけ進める(影の凍結は現行維持)
+    updateTakeoIdle(dt);
+    updateMukimukiIdle(dt);
+    updatePortIdle(dt);
+    if (typeof window.updateIslandDiscoveries === 'function') window.updateIslandDiscoveries(dt);
+    if (typeof window.updateCharacterPresentation === 'function'
+      && typeof (window as any).getIslandResidentModels === 'function') {
+      for (const m of ((window as any).getIslandResidentModels() || [])) {
+        if (m) window.updateCharacterPresentation(m, performance.now());
+      }
+      window.updateCharacterPresentation(islandPlayer, performance.now());
+    }
     if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
     return;
   }
@@ -1291,9 +1315,12 @@ function updateIslandPlayer(dt: number) {
     // 移動をブロックしている間も釣りの更新判定だけは呼ぶ
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
     smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない
-    if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(); // まばたき中に会話が始まっても目をとじたままにしない
+    // まばたき中に会話が始まっても目をとじたままにしない。ただし会話中は
+    // ムキムキマンの待機が進むため、毎フレーム目を開け直すとまばたきが1フレームで消える
+    const inDialogue = typeof dialogueOpen !== 'undefined' && dialogueOpen;
+    if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(inDialogue);
     // 会話相手のムキムキマン本人は凍らせない(島拡張の工事モーションが会話中に終わっていた)
-    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) updateMukimukiIdle(dt);
+    if (inDialogue) updateMukimukiIdle(dt);
     // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
     followIslandCamera();
     return;
@@ -1407,6 +1434,8 @@ function updateIslandPlayer(dt: number) {
     while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
     while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
     islandPlayer.rotation.y += angleDelta * (1 - Math.exp(-18 * dt));
+    // 同じ方向へ回り続けると角度が累積し、乗船補間で何回転も回るため等価角へ巻き戻す
+    islandPlayer.rotation.y = Math.atan2(Math.sin(islandPlayer.rotation.y), Math.cos(islandPlayer.rotation.y));
     // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。実際に位置が動いた
     // フレームだけ、一定間隔(280ms)ごとに軽い足音を鳴らす(毎フレーム鳴らすと
     // うるさくなるため間引く)。
@@ -1705,8 +1734,12 @@ function playArrivalCutscene() {
 
     islandPlayer.position.x = lerp(0, drift, seaT) + Math.sin(elapsed * 0.006) * 0.02 * (1 - washT);
     islandPlayer.position.z = lerp(11.2, 6.4, seaT) - washLift * 0.9;
-    islandPlayer.position.y = 0.22 + Math.sin(elapsed * 0.0044) * 0.08 + washLift * 0.08;
-    islandPlayer.rotation.z = lerp(0.12, 0.02, seaT) + washLift * 0.12;
+    // 終盤で倒れた姿勢から起き上がる(終了瞬間に立ち姿勢へ跳ばない)
+    const riseT = Math.min(1, Math.max(0, (panT - 0.78) / 0.22));
+    const riseEased = riseT * riseT * (3 - 2 * riseT);
+    islandPlayer.position.y = (0.22 + Math.sin(elapsed * 0.0044) * 0.08 + washLift * 0.08) * (1 - riseEased);
+    islandPlayer.rotation.x = (Math.PI / 2.2) * (1 - riseEased);
+    islandPlayer.rotation.z = (lerp(0.12, 0.02, seaT) + washLift * 0.12) * (1 - riseEased);
     islandPlayer.rotation.y = Math.PI + drift * 0.55 + Math.sin(elapsed * 0.002) * 0.03 * (1 - washT);
     water.position.y = -0.08 + Math.sin(elapsed * 0.0022) * 0.04;
     water.material.opacity = 0.72 + Math.sin(elapsed * 0.0018) * 0.08 + washLift * 0.12;
@@ -1727,7 +1760,12 @@ function playArrivalCutscene() {
       water.position.y = -0.08; // 漂着演出で変えた水面を基準へ戻す
       water.material.opacity = 0.92;
       water.material.color.setHex(0x3fa8e0);
-      placeIslandPlayerAtSpawn();
+      // 起き上がったその場から始める(出現地点へ瞬間移動しない)。
+      // 障害物と重なっている場合だけ出現地点へ寄せる。
+      islandPlayer.position.y = getIslandGroundHeightAt(islandPlayer.position.x, islandPlayer.position.z);
+      if (collidesWithIslandObstacles(islandPlayer.position.x, islandPlayer.position.z)) {
+        placeIslandPlayerAtSpawn();
+      }
       // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
       const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
       islandPlayer.scale.set(endIntroScale, endIntroScale, endIntroScale);
@@ -1960,7 +1998,12 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
     boatWorldPos.y + deckHeight,
     boatWorldPos.z - outZ * BOARD_STAND_OFFSET
   );
-  const sailDirectionAngle = Math.atan2(outX, outZ);
+  const sailDirectionAngleRaw = Math.atan2(outX, outZ);
+  // 開始角に近い等価角へ寄せないと、累積した開始角との差で何回転も回る
+  let sailRotDiff = sailDirectionAngleRaw - playerBoardStartRotY;
+  while (sailRotDiff < -Math.PI) sailRotDiff += Math.PI * 2;
+  while (sailRotDiff > Math.PI) sailRotDiff -= Math.PI * 2;
+  const sailDirectionAngle = playerBoardStartRotY + sailRotDiff;
   const boardAngle = Math.atan2(
     boardTarget.x - playerBoardStart.x, boardTarget.z - playerBoardStart.z
   );

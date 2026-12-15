@@ -32,9 +32,10 @@ check('1 宝箱開封はdt積算(蓋550ms・きらめき500ms不変、独自rAF�
   && (main.match(/updateChestAnimations\(dt\)/g) || []).length === 2);
 check('1 迷路・海上釣りの待ちは縦持ち中保留(残り時間保持)',
   gen.includes('function scheduleMazeFishingBite(')
-  && gen.includes('if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;')
+  // ループ30追随: ループ28でタブ非表示中も保留するようになった
+  && gen.includes("&& !(typeof document !== 'undefined' && document.hidden)) remainingMs -= nowAt - lastAt;")
   && sailing.includes('function scheduleSeaFishingBite(attempt: number, waitMs: number): void')
-  && sailing.includes('if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;'));
+  && sailing.includes("&& !(typeof document !== 'undefined' && document.hidden)) remainingMs -= nowAt - lastAt;"));
 check('1 サルベージ独自rAFは縦持ち中保留、成功後450ms待ち不変',
   sailing.includes('if ((window as any).portraitOrientationBlocked) {')
   // ループ24追随: 水しぶき期限は実時間繰り延べから揺れ時計基準へ移った

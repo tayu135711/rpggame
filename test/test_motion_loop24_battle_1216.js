@@ -40,8 +40,11 @@ function segment(src, startMarker, endMarker) {
   const start = sceneSrc.indexOf('const shockwaveEl');
   const end = sceneSrc.indexOf('/* ---------------------------------------------------------\n   演出: とくぎ専用カットイン', start);
   const src = sceneSrc.slice(start, end);
+  // 2026/12/16 追随(loop37): バナー消去の世代ガードで dataset と
+  // フォールバックの setTimeout を使うようになったため、モック要素に
+  // dataset を、抽出環境に setTimeout を持たせる(倍速の確認は不変)。
   const makeEl = () => ({
-    style: { setProperty() {} }, textContent: '', offsetWidth: 0,
+    style: { setProperty() {} }, textContent: '', offsetWidth: 0, dataset: {},
     classList: { add() {}, remove() {} },
   });
   const els = {
@@ -52,7 +55,7 @@ function segment(src, startMarker, endMarker) {
     'battle-result-display': null,
   };
   const ctx = {
-    console,
+    console, setTimeout,
     document: { getElementById: (id) => els[id] ?? null },
     window: { battleTimeScale: 2, ELEMENT_EFFECT_COLORS: {} },
   };

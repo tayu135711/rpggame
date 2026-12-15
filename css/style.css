@@ -14287,7 +14287,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #battle-canvas.crit-punch,
   body.portrait-orientation-blocked #battle-title,
   body.portrait-orientation-blocked #boss-entrance-cinematic,
-  body.portrait-orientation-blocked #boss-entrance-cinematic * {
+  body.portrait-orientation-blocked #boss-entrance-cinematic *,
+  /* loop32島: アリーナ相手発見の入り(0.35〜0.45秒)と起動画面の
+     ロゴ文字・副題・スキップ案内(遅延込み最大1.8秒)も一回限り演出で、
+     縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked .arena-found,
+  body.portrait-orientation-blocked .arena-found *,
+  body.portrait-orientation-blocked #boot-loading-screen * {
     animation-play-state: paused !important;
   }
   #orientation-hint {

@@ -412,7 +412,25 @@ function showAltarGodTrialLine() {
 /** 祭壇ハブ (ステージ10の入り口。島から選ぶと必ずここから始まる) */
 let altarGates: { x: number; z: number; exIdx: number; facing: number; mesh?: any; pillarObstaclesAdded?: boolean }[] = [];
 let altarInteractKeyWasDown = false;
+// 旧来の数値ハンドル(island-stage.ts の clearTimeout 互換のため残す)。
+// 実際の帰還タイマーは下の altarReturnTimer(縦持ち・メニュー保留つき)が持つ。
 let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
+let altarReturnTimer: { cancel: () => void } | null = null;
+
+/** 祭壇自動帰還タイマーを止める(保留つきタイマーと旧ハンドルの両方) */
+function cancelAltarReturnTimer(): void {
+  if (altarReturnTimer) { altarReturnTimer.cancel(); altarReturnTimer = null; }
+  if (altarReturnTimeoutId) { clearTimeout(altarReturnTimeoutId); altarReturnTimeoutId = null; }
+}
+
+/** 祭壇自動帰還の待ちを消費しない状態か(会話・確認・フィールドメニュー中) */
+function altarReturnHeld(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((window as any).dialogueOpen) return true;
+  if ((window as any).confirmDialogOpen) return true;
+  if (typeof (window as any).isFieldMenuOpen === 'function' && (window as any).isFieldMenuOpen()) return true;
+  return false;
+}
 
 function setupStage10() {
   clearAltarUnlockEffects(); // 祭壇を作り直す前に、残っている光の輪を片付ける
@@ -426,7 +444,7 @@ function setupStage10() {
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
   currentStageNo = 10;
   currentMapMode = 'altar';
-  if (altarReturnTimeoutId) { clearTimeout(altarReturnTimeoutId); altarReturnTimeoutId = null; }
+  cancelAltarReturnTimer();
 
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shrine);
   if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
@@ -702,6 +720,8 @@ function unlockExStage(exIdx: number) {
 function enterExArena(exIdx: number) {
   const ex = EX_STAGES[exIdx];
   if (!ex) return;
+  // 前のEX戦の自動帰還が残っていたら止める(新しいアリーナから祭壇へ戻されない)
+  cancelAltarReturnTimer();
   clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない
   currentStageNo = 10;
   currentMapMode = 'bossArena';
@@ -776,8 +796,18 @@ function spawnExBoss(x: number, z: number, exIdx: number) {
 
 /** EXボス撃破後、しばらくしてから祭壇ハブへ戻る(scheduleBossReturnの祭壇版) */
 function scheduleAltarReturn(delayMs = 15000) {
-  if (altarReturnTimeoutId) clearTimeout(altarReturnTimeoutId);
-  altarReturnTimeoutId = setTimeout(() => {
+  cancelAltarReturnTimer();
+  // 2026/12/16 修正(モーション点検ループ15): 縦持ち・メニュー・会話中も
+  // 実時間で発火していた。schedulePortraitHeldTimeout へ寄せ、その間は
+  // 待ち時間を消費しない(帰還条件・待ち時間は従来どおり)。
+  // 旧ハンドルは island-stage.ts の clearTimeout 互換のため数値で残すが、
+  // そちらで消されても発火側の場面ガードで島などからは戻らない。
+  altarReturnTimeoutId = setTimeout(() => { /* 互換用ハンドル(実処理は下) */ }, delayMs);
+  altarReturnTimer = schedulePortraitHeldTimeout(() => {
+    altarReturnTimer = null;
+    if (altarReturnTimeoutId) { clearTimeout(altarReturnTimeoutId); altarReturnTimeoutId = null; }
+    // リタイア等でEXアリーナを離れていたら戻らない(古いタイマーの残り対策)
+    if (currentMapMode !== 'bossArena' || currentStageNo !== 10) return;
     // 2026/12/09 追加(実機指摘): 未開封のボス宝箱が残っている間は自動で戻らず、
     // 案内を出して見張りを続ける (通常ボスの startBossChestReturnWatch と同じ扱い)。
     const unopened = typeof (window as any).hasUnopenedBossRewardChest === 'function'
@@ -789,7 +819,7 @@ function scheduleAltarReturn(delayMs = 15000) {
     }
     setupStage10();
     showToast('祭壇に戻ってきた！');
-  }, delayMs);
+  }, delayMs, altarReturnHeld);
 }
 
 /**

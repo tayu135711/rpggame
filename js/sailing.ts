@@ -1949,7 +1949,7 @@ let sailPinchActive = false;
 let sailPinchStartDist = 0;
 let sailPinchStartTarget = 1;
 let sailTime = 0;           // 揺れアニメーション用
-let sailUiFrozenMs = 0;     // 会話・確認・メニュー・海図で止めた実時間(敵船の期限を繰り延べる)
+let sailUiFrozenMs = 0;     // 会話・確認・メニュー・海図・縦持ちで止めた実時間(敵船等の期限を繰り延べる)
 let sailOarPhase = 0;       // オールの漕ぎ周期の位相 (rad)
 let sailOarAmp = 0;         // オールの漕ぎの強さ (0〜1)。速度に応じて滑らかに変わる
 let sailTransitioning = false; // 上陸・帰港・海域遷移の暗転中は操作を受けない
@@ -6278,6 +6278,8 @@ function startSailing(startStageNo?: number): void {
   sailInputVecZ = 0;
   sailCamYaw = sailHeading;
   sailTime = 0;
+  // 前の航行で積んだ凍結分を持ち越さない(出航直後の猶予等へ誤って上乗せしない)
+  sailUiFrozenMs = 0;
   sailWhirlpoolState = sailWhirlpoolInitialState();
   sailBoostFx = 0;
   sailPromptTarget = null;
@@ -6354,6 +6356,8 @@ function startSailing(startStageNo?: number): void {
 function endSailingMode(restoreHeroToPort: boolean): void {
   if (!sailingActive) return;
   sailingActive = false;
+  // 航行を終えたら凍結分は捨てる(次の出航の期限へ持ち越さない)
+  sailUiFrozenMs = 0;
   // 2026/12/09 修正: 帰港・全滅/リタイアで島へ戻る経路は openIslandOverlay を
   // 通らないため、島のBGMへ切り替わらず船の曲が鳴り続けていた。
   // 島へ戻る終わり方 (restoreHeroToPort) のときだけ島の曲へ戻す
@@ -7729,7 +7733,7 @@ function sailResetBigShipPresence(): void {
  * 近づくと気配の強さが上がって海が荒れ、主人公がセリフで気づく。
  * セリフは1回の接近で1回だけ。離れると雰囲気は戻る。
  */
-function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: number): void {
+function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: number, holdPosition: boolean = false): void {
   let nearest = Infinity;
   for (const s of sailEnemyShips) {
     // 追跡・帰還中でも気配は伝わる (沈没・離脱・再出現待ちでは伝わらない)
@@ -7745,8 +7749,10 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
     ? Math.min(target, sailBigPresence + step)
     : Math.max(target, sailBigPresence - step);
   // セリフ: 気配の範囲に入ったら1回だけ。会話・確認・海図と重なる間は待つ
+  // 2026/12/16 修正(モーション点検ループ15・横展開): 釣り・海亀歩行等の
+  // holdPosition 中も出さない(気配の強さ自体は従来どおり進める)
   if (sailBigPresent && !sailBigLineShown && sailingActive && !seaBattleActive && !seaBattlePending
-    && !sailTransitioning && !sailChartOpen && !sailInputBlocked()) {
+    && !sailTransitioning && !sailChartOpen && !sailInputBlocked() && !holdPosition) {
     sailBigLineShown = true;
     sailBigLineUntil = now + 3800;
     // 2026/12/10 変更(敵船の表示名): 船の名前とそろえる
@@ -7883,7 +7889,10 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
           ripple.scale.set(rs, rs, 1);
         }
       });
-      if (dist < 30) {
+      // 2026/12/16 修正(モーション点検ループ15): 釣り・遷移・海亀歩行等の
+      // holdPosition 中は初回会話を開かない(クジラ・巨大影と同じガード)。
+      // 距離・報酬は不変で、解除後に範囲内ならその時点で開く。
+      if (dist < 30 && !holdPosition) {
         sailGiantToastFirst(st, slot === 'evening'
           ? 'クラゲの群れが 光っている……！'
           : 'クラゲの群れが 漂っている。夕方になると 光るらしい');
@@ -7907,7 +7916,8 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
           : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
         chest.visible = !flags.giantTurtleLanded;
       }
-      if (dist < 34) sailGiantToastFirst(st, '甲羅の上に 島がある 巨大海亀だ！ 近づくと 上陸できそう');
+      // 同上: 甲羅の島を歩いている最中など holdPosition 中は開かない
+      if (dist < 34 && !holdPosition) sailGiantToastFirst(st, '甲羅の上に 島がある 巨大海亀だ！ 近づくと 上陸できそう');
     } else {
       // 巨大な影
       // 2026/12/16 修正(モーション点検ループ12): 釣り中・海亀歩行中・
@@ -8311,7 +8321,9 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         Math.sin(sailTime * 0.8 + ship.def.phase) * 0.035
       );
       dist = Math.hypot(bx - ship.x, bz - ship.z);
-      if (!sailSeenEnemyShipToast && dist < 30) {
+      // 2026/12/16 修正(モーション点検ループ15): 初回警告も holdPosition 中は
+      // 出さず、既読フラグも立てない(解除後に範囲内ならその時点で出す)
+      if (!sailSeenEnemyShipToast && dist < 30 && !holdPosition) {
         sailSeenEnemyShipToast = true;
         if (typeof showToast === 'function') showToast(`⚠ ${sailEnemyShipDisplayName(ship.def)}だ！ 近づくと 戦闘になるよ`);
       }
@@ -8402,7 +8414,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
     }
   }
   // 大きな強敵船の気配 (2026/12/07 追加)
-  sailUpdateBigShipPresence(dt, shipNow, bx, bz);
+  sailUpdateBigShipPresence(dt, shipNow, bx, bz, holdPosition);
 }
 
 /** 海上戦闘の戦闘文脈を戻す (ステージ番号・背景フラグ) */
@@ -8675,6 +8687,19 @@ function sailDockApproachCap(bx: number, bz: number, desired: number): number {
   return cap;
 }
 
+/**
+ * 縦持ちで止まっていた時間を凍結分へ積む (2026/12/16 追加・
+ * モーション点検ループ15)。縦持ち中は main.ts が更新を止めるため
+ * updateSailing が呼ばれず、敵船・巨大生物・漂流物等の実時間期限だけが
+ * 消費されていた。会話・メニュー停止と同じ sailUiFrozenMs へ積み、
+ * 横に戻った最初の更新で期限を一括繰り延べする。
+ * 遷移・戦闘中は従来どおり実時間で期限を進めるため積まない。
+ */
+function sailNotePortraitFrozenMs(ms: number): void {
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
+  sailUiFrozenMs += Math.max(0, ms);
+}
+
 function updateSailing(dt: number): void {
   const boat = sailBoat();
   if (!boat) return;
@@ -8694,6 +8719,10 @@ function updateSailing(dt: number): void {
     if (sailGateToastAt > 0) sailGateToastAt += shiftMs;
     if (sailBigLineUntil > 0) sailBigLineUntil += shiftMs; // 警告セリフの表示残りも凍結分だけ繰り延べる
     if (seaFishAnim) seaFishAnim.startAt += shiftMs;
+    // 2026/12/16 修正(モーション点検ループ15・横展開): 釣りの再開待ちと
+    // 発見音の間引き時刻も同じ凍結分だけ繰り延べる(縦持ち明けに即解けない)
+    if (seaFishCooldownUntil > 0) seaFishCooldownUntil += shiftMs;
+    if (Number.isFinite(sailEnemyNoticeSoundAt)) sailEnemyNoticeSoundAt += shiftMs;
     for (const drift of sailDriftStates) if (drift.respawnAt > 0) drift.respawnAt += shiftMs;
     for (const ship of sailEnemyShips) {
       if (ship.modeAt > 0) ship.modeAt += shiftMs;
@@ -8708,6 +8737,9 @@ function updateSailing(dt: number): void {
       if (giant.spoutAt > 0) giant.spoutAt += shiftMs;
       if (giant.chaseAt > 0) giant.chaseAt += shiftMs;
       if (giant.cooldownUntil > 0) giant.cooldownUntil += shiftMs;
+      // 縦持ち中は更新自体が止まるため前フレーム時刻も同じ分だけずらす
+      // (ずらさないと復帰直後の holdPosition で影の期限へ二重に加算される)
+      if (giant.lastNow > 0) giant.lastNow += shiftMs;
     }
   }
   sailTime += stepDt;
@@ -8892,7 +8924,9 @@ function updateSailing(dt: number): void {
       break;
     }
   }
-  if (!blocked && !traveled) {
+  // 2026/12/16 修正(モーション点検ループ15・横展開): 釣り中は閉じたゲートの
+  // 案内トーストを繰り返し出さない(間引き時刻も消費しない)
+  if (!blocked && !fishingLock && !traveled) {
     const near = sailNearestGates(boat.position.x, boat.position.z, sailCurrentAreaId, SAIL_GATES,
       areaId => sailIsAreaOpen(sailAreaById(areaId)));
     if (near.closed && near.closed.dist < SAIL_GATE_NOTICE_RADIUS && now - sailGateToastAt > 4000) {
@@ -8944,7 +8978,9 @@ function updateSailing(dt: number): void {
   }
 
   // --- ステージ11の発見 (近づくと霧のむこうに島影が現れる) ---
-  if (!blocked && sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
+  // 2026/12/16 修正(モーション点検ループ15・横展開): 釣り中は発見トーストを
+  // 出さず、発見フラグも立てない(釣りが終わって範囲内ならその時点で出す)
+  if (!blocked && !fishingLock && sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
     const p11 = sailPortByStage(11);
     if (p11 && Math.hypot(boat.position.x - p11.x, boat.position.z - p11.z) < 34) {
       sailStage11Revealed = true;
@@ -10328,6 +10364,7 @@ function getSailLayout(): any {
 
 (window as any).isSailingActive = isSailingActive;
 (window as any).updateSailing = updateSailing;
+(window as any).sailNotePortraitFrozenMs = sailNotePortraitFrozenMs;
 (window as any).startSailing = startSailing;
 (window as any).endSailingMode = endSailingMode;
 (window as any).sailReturnToPort = sailReturnToPort;

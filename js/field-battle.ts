@@ -1088,7 +1088,8 @@ function fbSyncMeshes(now: number): void {
   }
   if (fbWhaleMesh) {
     // 突進・怯みは二値で跳ねていたため、山型の包絡と補間で出し入れする(判定・数値は不変)
-    const lungeRemain = b.lungeUntil - fbState.time;
+    // 結果フェーズでは時計が止まるため、突進・尾びれの途中姿勢で凍らせない(loop15横展開)
+    const lungeRemain = fbState.phase === 'fight' ? b.lungeUntil - fbState.time : 0;
     const lungeP = lungeRemain > 0 ? Math.max(0, Math.min(1, 1 - lungeRemain / 0.7)) : 0;
     const lunge = lungeRemain > 0 ? Math.sin(lungeP * Math.PI) * 2.2 : 0;
     const wud = fbWhaleMesh.userData || (fbWhaleMesh.userData = {});
@@ -1111,7 +1112,11 @@ function fbSyncMeshes(now: number): void {
     };
     fbWhaleMesh.rotation.y = b.heading;
     fbWhaleMesh.rotation.z = 0.16 * staggerAmt + Math.sin(now * 0.0012) * 0.04 * (1 - staggerAmt);
-    if (fbSpoutMesh && fbSpoutMesh.visible) {
+    if (fbSpoutMesh && fbSpoutMesh.visible && fbState.phase !== 'fight') {
+      // 2026/12/16 修正(モーション点検loop15): 結果フェーズでは戦闘内時計が
+      // 止まるため、潮柱が消える時刻に届かず凍結して残っていた。
+      fbSpoutMesh.visible = false;
+    } else if (fbSpoutMesh && fbSpoutMesh.visible) {
       const sud = (fbSpoutMesh as any).userData || {};
       if (typeof sud.spoutHideAt === 'number' && fbState.time >= sud.spoutHideAt) fbSpoutMesh.visible = false;
       else {
@@ -1134,7 +1139,7 @@ function fbSyncMeshes(now: number): void {
       }
     }
     if (fbWhaleTail) {
-      const tailSwingRemain = fbTailSwingUntil - fbState.time;
+      const tailSwingRemain = fbState.phase === 'fight' ? fbTailSwingUntil - fbState.time : 0;
       const tailSwing = tailSwingRemain > 0
         ? Math.sin(Math.max(0, Math.min(1, 1 - tailSwingRemain / 0.7)) * Math.PI) * 0.7 : 0;
       fbWhaleTail.rotation.y = Math.sin(now * 0.004) * 0.4 + tailSwing;

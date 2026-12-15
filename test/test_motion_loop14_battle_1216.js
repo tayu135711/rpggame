@@ -143,11 +143,14 @@ check('対戦再生: 回復・復活・MPの数字を頭上に出す(満タン�
   check('協力まねる: イベントに記録技roleが載り再生側が使う',
     coopSrc.includes('skillRole: skill.role')
     && coopSrc.includes('ev.skillRole || (fighter.skillProfile'));
+  // 2026/12/16 追随(loop15): MPは postState の先取りではなく
+  // buffStates のイベント時点値だけを反映する形に変わった
   check('協力バッジ: buff再生がすばやさ・会心・クリーン・MPもコピーする',
     coopSrc.includes('t.spdBuffMult = post.spdBuffMult')
     && coopSrc.includes('t.critBuffPct = post.critBuffPct')
     && coopSrc.includes('t.boundTurns = post.boundTurns')
-    && coopSrc.includes('post.mp > (t.mp || 0)'));
+    && coopSrc.includes('if (typeof snap.mp === \'number\') t.mp = snap.mp;')
+    && !coopSrc.includes('post.mp > (t.mp || 0)'));
   check('協力バッジ: debuffイベントに状態種別が載り表示用敵へ即反映+チップ更新',
     coopSrc.includes("status: 'atkDown'") && coopSrc.includes("status: 'confuse'")
     && coopSrc.includes("status: label === 'やけど' ? 'burn' : 'poison'")

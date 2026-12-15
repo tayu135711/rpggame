@@ -17,7 +17,8 @@
 interface DecorationItemDef {
   key: string;
   label: string;
-  build: () => any;
+  /** seedKey(スロットID/配置ID)から色などを決定的に選ぶ。省略時は種類名で決まる */
+  build: (seedKey?: string) => any;
   /** ピッカー・お店で見せる絵文字アイコン */
   icon: string;
   /** どうぐやでの値段(コイン)。0=どうぐやでは売らない(宝箱・ダイヤショップなどの限定品) */
@@ -36,14 +37,56 @@ interface DecorationItemDef {
    */
   effect?: { hp?: number; atk?: number; mp?: number };
 }
+/**
+ * 配置ID/スロットIDから色を決定的に選ぶ(2026/12/16 修正・モーション
+ * 点検ループ15)。以前は build のたびに Math.random() で花だん・
+ * パラソル・あじさいの色を抽選していたため、Undo や再構築・再読込で
+ * 同じ配置の色が変わっていた。セーブ形式は変えず、IDのハッシュで決める。
+ */
+function decorationColorFor(seedKey: string, colors: number[]): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return colors[Math.abs(hash) % colors.length]!;
+}
+/** 色違い家具のメッシュを、配置の同一性(seedKey)つきで作る */
+function buildDecorationMesh(def: DecorationItemDef, seedKey: string): any {
+  const mesh = def.build(seedKey);
+  if (mesh) {
+    mesh.userData = mesh.userData || {};
+    mesh.userData.decorationSeedKey = seedKey;
+  }
+  return mesh;
+}
+/**
+ * 既存メッシュの seed が配置先と違う場合だけ作り直す(ゴーストで作った
+ * 色と、確定した配置IDから決まる色を一致させ、再構築で色が跳ばない)。
+ */
+function ensureDecorationMeshSeed(mesh: any, def: DecorationItemDef, seedKey: string): any {
+  if (!mesh) return buildDecorationMesh(def, seedKey);
+  if (mesh.userData?.decorationSeedKey === seedKey) return mesh;
+  const rebuilt = buildDecorationMesh(def, seedKey);
+  rebuilt.position.copy(mesh.position);
+  rebuilt.rotation.copy(mesh.rotation);
+  rebuilt.scale.copy(mesh.scale);
+  rebuilt.visible = mesh.visible;
+  if (mesh.parent) {
+    mesh.parent.add(rebuilt);
+    mesh.parent.remove(mesh);
+  }
+  disposeDecorationMesh(mesh);
+  return rebuilt;
+}
 const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'bench',     label: 'ベンチ',       build: () => buildBench(),     icon: '🪑', price: 30, theme: '自然', source: 'shop', starter: true , effect: { hp: 5 }},
-  { key: 'flowerbed', label: '花だん',       build: () => buildFlowerBed([0xe85a5a, 0xf2a6c6, 0xffd166][Math.floor(Math.random() * 3)]), icon: '🌷', price: 30, theme: '自然', source: 'shop', starter: true , effect: { mp: 2 }},
+  { key: 'flowerbed', label: '花だん',       build: (seedKey) => buildFlowerBed(decorationColorFor(`flowerbed:${seedKey ?? 'flowerbed'}`, [0xe85a5a, 0xf2a6c6, 0xffd166])), icon: '🌷', price: 30, theme: '自然', source: 'shop', starter: true , effect: { mp: 2 }},
   { key: 'lantern',   label: 'とうろう',     build: () => buildStoneLantern(), icon: '🏮', price: 30, theme: '和風', source: 'shop', starter: true , effect: { mp: 2 }},
   // 2026/09/01 追加: デコ部屋+既存プロップ流用で3種追加、かざれる種類を7種に拡大
   { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage(), icon: '🏠', price: 30, theme: 'お菓子', source: 'shop', starter: true , effect: { hp: 6 }},
   { key: 'lamppost',  label: 'がいとう',     build: () => buildLamppost(),  icon: '💡', price: 30, theme: '和風', source: 'shop', starter: true , effect: { mp: 1 }},
-  { key: 'parasol',   label: 'パラソル席',   build: () => buildParasolTable([0xe85a5a, 0x4a9ac9, 0xffd166][Math.floor(Math.random() * 3)]), icon: '⛱️', price: 30, theme: '海', source: 'shop', starter: true , effect: { hp: 5 }},
+  { key: 'parasol',   label: 'パラソル席',   build: (seedKey) => buildParasolTable(decorationColorFor(`parasol:${seedKey ?? 'parasol'}`, [0xe85a5a, 0x4a9ac9, 0xffd166])), icon: '⛱️', price: 30, theme: '海', source: 'shop', starter: true , effect: { hp: 5 }},
   { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack(), icon: '📦', price: 30, theme: '海', source: 'shop', starter: true , effect: { atk: 1 }},
   // 2026/12/03 追加(cz・デコレ刷新): 既存モデル流用で10種追加、かざれる種類を17種に拡大。
   // どうぐやで買える6種(50〜100コイン)、宝箱だけのレア家具3種、ダイヤショップ限定1種。
@@ -85,7 +128,7 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'pinetree',   label: 'まつの木',         build: () => buildPineTreeProp(),   icon: '🌲', price: 80,  theme: '自然', source: 'shop', starter: false, unlockStage: 9 , effect: { hp: 4 }},
   { key: 'starfish',   label: 'ひとでのかざり',   build: () => buildStarfishProp(),   icon: '⭐', price: 70,  theme: '海',   source: 'shop', starter: false, unlockStage: 9 , effect: { mp: 2 }},
   { key: 'tidepool',   label: 'しおだまり',       build: () => buildTidePoolProp(),   icon: '🪸', price: 100, theme: '海',   source: 'shop', starter: false, unlockStage: 13 , effect: { hp: 4 }},
-  { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
+  { key: 'hydrangea',  label: 'あじさいの花だん', build: (seedKey) => buildFlowerBed(decorationColorFor(`hydrangea:${seedKey ?? 'hydrangea'}`, [0x8a7fd6, 0x6a9ad6, 0xc9a6e8])), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
   { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
   { key: 'bamboolantern', label: '竹の行灯',   build: () => buildBambooLanternProp(), icon: '🏮', price: 0,  theme: '和風', source: 'hidden', starter: false, effect: { mp: 2 }},
   { key: 'fruitshelf',    label: 'フルーツの棚', build: () => buildFruitShelfProp(),    icon: '🍎', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 4 }},
@@ -1097,7 +1140,7 @@ function syncDecorationSlotsVisibility(): void {
     const placedKey = placedDecorations[slot.id];
     const itemDef = placedKey ? DECORATION_ITEM_DEFS.find(d => d.key === placedKey) : null;
     if (itemDef) {
-      const mesh = itemDef.build();
+      const mesh = buildDecorationMesh(itemDef, `slot:${slot.id}`);
       mesh.position.set(slot.x, 0, slot.z);
       // 2026/12/03 変更: 設置時に決めた向きが保存されていればそれを使う。
       // 無い(旧セーブ)場合は従来どおり島の中心を向く。
@@ -1738,7 +1781,7 @@ function buildMovableDecorationGhost(targetId: string): any {
     : targetId.startsWith('tree-') ? 'palmtree'
     : 'rock';
   const def = DECORATION_ITEM_DEFS.find(item => item.key === key);
-  const ghost = makeDecorationGhost(def ? def.build() : new THREE.Group());
+  const ghost = makeDecorationGhost(def ? buildDecorationMesh(def, `movable:${targetId}`) : new THREE.Group());
   ghost.userData.ownsGeometry = true;
   return ghost;
 }
@@ -1915,7 +1958,13 @@ function startDecorationPlacement(mode: DecorationPlacementMode, source: Decorat
     resolvedItemKey = itemKey;
     label = def.label;
     radius = getDecorationObstacleRadius(itemKey);
-    finalMesh = def.build();
+    // ゴーストの色を確定先の同一性で決める(スロット提案があればそのID、
+    // なければ次に採番される自由配置ID)。確定先が変わった場合は
+    // placeDecoration/placeFreeDecoration 側で seed を合わせ直す。
+    const predictedSeed = decorationPlacementSuggestedTarget?.kind === 'slot'
+      ? `slot:${(decorationPlacementSuggestedTarget as { slotId: string }).slotId}`
+      : `free:free-${freeDecorationSeq + 1}`;
+    finalMesh = buildDecorationMesh(def, predictedSeed);
     if (decorationPlacementSuggestedTarget?.kind === 'slot') {
       const slot = DECORATION_SLOTS.find(item => item.id === (decorationPlacementSuggestedTarget as { slotId: string }).slotId);
       if (slot) {
@@ -2098,10 +2147,11 @@ function convertSlotDecorationToFree(slotId: string, x: number, z: number, rotat
 
   const id = nextFreeDecorationId();
   freeDecorations.push({ id, itemKey, x, z, rotation });
-  mesh.position.set(x, 0, z);
-  mesh.rotation.y = rotation;
-  mesh.visible = true;
-  decorationFreeMeshes[id] = mesh;
+  const seededMesh = ensureDecorationMeshSeed(mesh, itemDef, `free:${id}`);
+  seededMesh.position.set(x, 0, z);
+  seededMesh.rotation.y = rotation;
+  seededMesh.visible = true;
+  decorationFreeMeshes[id] = seededMesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
     registerDecorationWalkCollision(`deco-free:${id}`, itemKey, x, z, rotation);
   }
@@ -2134,10 +2184,11 @@ function convertFreeDecorationToSlot(freeId: string, slotId: string, rotation: n
   }
   placedDecorations[slotId] = rec.itemKey;
   placedDecorationRotations[slotId] = rotation;
-  mesh.position.set(slot.x, 0, slot.z);
-  mesh.rotation.y = rotation;
-  mesh.visible = true;
-  decorationPlacedMeshes[slotId] = mesh;
+  const seededMesh = ensureDecorationMeshSeed(mesh, itemDef, `slot:${slotId}`);
+  seededMesh.position.set(slot.x, 0, slot.z);
+  seededMesh.rotation.y = rotation;
+  seededMesh.visible = true;
+  decorationPlacedMeshes[slotId] = seededMesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
     registerDecorationWalkCollision(`deco:${slotId}`, rec.itemKey, slot.x, slot.z, rotation);
   }
@@ -2267,7 +2318,9 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     islandScene.remove(decorationSlotMarkers[slotId]);
     delete decorationSlotMarkers[slotId];
   }
-  const mesh = prebuiltMesh || itemDef.build();
+  const mesh = prebuiltMesh
+    ? ensureDecorationMeshSeed(prebuiltMesh, itemDef, `slot:${slotId}`)
+    : buildDecorationMesh(itemDef, `slot:${slotId}`);
   mesh.position.set(slot.x, 0, slot.z);
   mesh.visible = true; // プレビュー中に隠していた場合に備えて明示的に戻す
   mesh.rotation.y = (typeof rotationOverride === 'number') ? rotationOverride : Math.atan2(-slot.x, -slot.z);
@@ -2308,8 +2361,12 @@ function moveDecorationToSlot(sourceSlotId: string, destinationSlotId: string): 
     if (typeof showToast === 'function') showToast('まだ 解放されていないスポットだよ');
     return;
   }
-  const mesh = decorationPlacedMeshes[sourceSlotId];
-  if (!mesh) return;
+  const sourceMesh = decorationPlacedMeshes[sourceSlotId];
+  if (!sourceMesh) return;
+  const destDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
+  const mesh = destDef
+    ? ensureDecorationMeshSeed(sourceMesh, destDef, `slot:${destinationSlotId}`)
+    : sourceMesh;
   if (decorationSlotMarkers[destinationSlotId]) {
     islandScene.remove(decorationSlotMarkers[destinationSlotId]);
     delete decorationSlotMarkers[destinationSlotId];
@@ -2391,7 +2448,9 @@ function placeFreeDecoration(itemKey: string, x: number, z: number, rotation: nu
   const id = nextFreeDecorationId();
   freeDecorations.push({ id, itemKey, x, z, rotation });
 
-  const mesh = prebuiltMesh || itemDef.build();
+  const mesh = prebuiltMesh
+    ? ensureDecorationMeshSeed(prebuiltMesh, itemDef, `free:${id}`)
+    : buildDecorationMesh(itemDef, `free:${id}`);
   mesh.position.set(x, 0, z);
   mesh.visible = true;
   mesh.rotation.y = rotation;
@@ -2490,7 +2549,7 @@ function rebuildFreeDecorationsFromState(): void {
     if (seqMatch) freeDecorationSeq = Math.max(freeDecorationSeq, Number(seqMatch[1]));
     const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === rec.itemKey);
     if (!itemDef || !Number.isFinite(rec.x) || !Number.isFinite(rec.z)) return;
-    const mesh = itemDef.build();
+    const mesh = buildDecorationMesh(itemDef, `free:${rec.id}`);
     mesh.position.set(rec.x, 0, rec.z);
     mesh.rotation.y = (typeof rec.rotation === 'number' && Number.isFinite(rec.rotation))
       ? rec.rotation

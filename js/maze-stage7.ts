@@ -619,6 +619,17 @@ function stage7PopcornPhaseAt(t: number, offset: number): 'heat' | 'pop' {
   return ph >= STAGE7_POPCORN_POP_AT ? 'pop' : 'heat';
 }
 
+/**
+ * 弾ける直前の震え振幅 (純粋関数)。heatT 0.8 までは0、そこから
+ * heatT 1.0 で最大0.05まで連続に増やす(2026/12/16 修正・
+ * モーション点検ループ15: 0.8の二値切替で粒が最大約0.05跳んでいた)。
+ * 弾ける時刻・飛行判定は変えない。
+ */
+function stage7PopcornShakeAmp(heatT: number): number {
+  const ramp = Math.max(0, Math.min(1, (heatT - 0.8) / 0.2));
+  return ramp * 0.05;
+}
+
 /** 炭掘りの結果 (純粋関数)。食材50% / 宝箱30% / 煙で敵20% */
 function stage7CoalOutcome(roll: number): 'ingredient' | 'chest' | 'enemy' {
   if (roll < 0.5) return 'ingredient';
@@ -1045,7 +1056,7 @@ function updateStage7Gimmicks(dt: number): void {
         if (kernel) {
           kernel.visible = true;
           kernel.scale.set(1 + heatT * 0.35, 1.25 + heatT * 0.4, 1 + heatT * 0.35);
-          kernel.position.x = heatT > 0.8 ? Math.sin(envMs * 0.05) * 0.05 : 0;
+          kernel.position.x = Math.sin(envMs * 0.05) * stage7PopcornShakeAmp(heatT);
         }
         if (puff) puff.visible = false;
       } else {

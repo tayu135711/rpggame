@@ -472,6 +472,40 @@ function isPortraitOrientationBlocked(): boolean {
     !!document.body?.classList.contains('portrait-orientation-blocked');
 }
 
+/**
+ * 縦持ちゲート表示中・タブ非表示中は待ち時間を消費しない setTimeout 代替
+ * (2026/12/16 追加・モーション点検ループ15)。maze-generate.ts の
+ * schedulePortraitHeldTimeout と同じ残り時間保持方式を、島系統の演出
+ * タイマー(釣りの制限時間・料理・合成・食事など)でも使えるよう共通化した。
+ * 待ち時間そのものは従来どおりで、保留中は残り時間が減らない。
+ * extraHold を渡すと、その条件が真の間も繰り延べる(メニュー凍結など)。
+ */
+function scheduleHeldTimeout(
+  fn: () => void,
+  waitMs: number,
+  extraHold?: () => boolean,
+): { cancel: () => void } {
+  let remainingMs = Math.max(0, waitMs);
+  let lastAt = performance.now();
+  let timer = 0;
+  let cancelled = false;
+  const held = (): boolean =>
+    isPortraitOrientationBlocked() ||
+    (typeof document !== 'undefined' && document.hidden) ||
+    !!(extraHold && extraHold());
+  const tick = () => {
+    if (cancelled) return;
+    const nowAt = performance.now();
+    if (!held()) remainingMs -= nowAt - lastAt;
+    lastAt = nowAt;
+    if (remainingMs <= 0) { fn(); return; }
+    timer = window.setTimeout(tick, Math.min(remainingMs, 100));
+  };
+  timer = window.setTimeout(tick, Math.min(remainingMs, 100));
+  return { cancel: () => { cancelled = true; window.clearTimeout(timer); } };
+}
+(window as any).scheduleHeldTimeout = scheduleHeldTimeout;
+
 function isAnyOverlayVisible(): boolean {
   // 2026/12/07 追加(ロード画面の見直し): ローディング表示中も「見えている
   // オーバーレイ」として扱い、isFieldMenuOpen 経由でフィールドの時間を止める。

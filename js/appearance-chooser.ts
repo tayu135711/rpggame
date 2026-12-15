@@ -163,7 +163,10 @@ function appearanceSetPreviewModel(appearance: TrainerAppearance, gender: Traine
 function appearanceTickPreview(now: number): void {
   const st = appearancePreview;
   if (!st) return;
-  const frameDtMs = Math.min(100, Math.max(0, now - st.lastNowMs));
+  // 縦持ち中は仮想時計を止める(振り向き・呼吸・まばたきが裏で進まない)
+  const frameDtMs = (window as any).isPortraitOrientationBlocked?.()
+    ? 0
+    : Math.min(100, Math.max(0, now - st.lastNowMs));
   st.lastNowMs = now;
   st.virtualMs += frameDtMs;
   const t = (st.virtualMs - st.startedVirtualMs) / 1000;

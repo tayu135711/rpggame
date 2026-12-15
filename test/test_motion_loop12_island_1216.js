@@ -25,7 +25,7 @@ check('1 登場は後半で主人公方向へ向きを寄せる',
   entrance.includes('entranceEase((t - 0.6) / 0.4)') && entrance.includes('playerYaw'));
 check('1 到着後は主人公を向き共通表示を進める',
   entrance.includes('function updateEntranceArrived')
-  && entrance.includes('updateCharacterPresentation(state.mesh, now)')
+  && entrance.includes('updateCharacterPresentation(state.mesh, state.arrivedVirtualMs ?? 0)')
   && entrance.includes("state.phase === 'arrived'"));
 check('1 会話中も専用ループで到着後表示を進める',
   entrance.includes('startDialogueEntranceLoop()') && entrance.includes('dialogueEntranceLoopRunning'));

@@ -4964,6 +4964,36 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   transition: opacity 0.2s ease;
 }
 
+/* 2026/12/15 追加(ボスのフィールド会話): 主人公とボスが向かい合う構図の間は、
+   ミニマップや胃袋バッジがボスを隠さないよう隠す(main.ts が body に付ける) */
+body.boss-dialogue-staging #minimap-wrap,
+body.boss-dialogue-staging #stamina-badge,
+body.boss-dialogue-staging #dash-stamina-badge,
+body.boss-dialogue-staging #stage-guide-hint {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.25s ease;
+}
+
+/* 2026/12/15 追加(ボス会話の背景): 会話の間だけ画面端を落として
+   主人公とボスを際立たせる暗転。下部にはステージのテーマ色
+   (--boss-dialogue-tint、main.ts が設定)をうっすらにじませる。
+   会話ボックス(--z-confirm)より背面、HUDより前面に置く。 */
+#boss-dialogue-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-hud) + 2);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 44%, rgba(10, 6, 18, 0.36) 80%, rgba(6, 3, 12, 0.60) 100%),
+    linear-gradient(to top, var(--boss-dialogue-tint, transparent), transparent 40%);
+}
+body.boss-dialogue-staging #boss-dialogue-vignette {
+  opacity: 1;
+}
+
 /* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。
    会話ウィンドウ(--z-confirm)より背面に置き、タップで会話を進められるようにする。 */
 #takeo-tutorial-lock {

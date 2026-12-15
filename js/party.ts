@@ -729,7 +729,9 @@ _iconScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.15));
 const _iconSun = new THREE.DirectionalLight(0xffffff, 0.75);
 _iconSun.position.set(2, 4, 3);
 _iconScene.add(_iconSun);
-const _iconCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
+// 2026/12/15 修正: 遠面20では大きなモデル(正規化前の龍など)の撮影距離が
+// 遠面を超えて写らなかった。フレーミング距離に合わせて遠面を60へ。
+const _iconCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
 
 /**
  * 2026/12/09 追加(レベルアップカード統一): アイコン撮影の共通フレーミング。
@@ -868,12 +870,21 @@ _portraitScene.add(_portraitSun);
 const _portraitRim = new THREE.DirectionalLight(0x88c8ff, 0.5);
 _portraitRim.position.set(-3, 2, -2);
 _portraitScene.add(_portraitRim);
-const _portraitCamera = new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 30);
+const _portraitCamera = new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 60); // 遠面はアイコン撮影と同じく60(2026/12/15)
 
 /**
  * パーティ画面の大型ポートレートカード用の画像(dataURL)を返す。
  * アイコンより大きく、ヒロイックアングルで撮影する。
  */
+/**
+ * 2026/12/15 追加: 飴の大龍のGLB読み込み前に手組みモデルで撮影した画像は
+ * キャッシュに残さない。残すと、読み込み後もレベルアップ/図鑑/編成で
+ * 手組みの姿のまま固定されてしまう。読み込みが終われば次回撮影で龍になる。
+ */
+function isDragonFallbackCapture(model: any): boolean {
+  return !!(model && model.userData && model.userData.isDragonKing && model.userData.dragonFallback);
+}
+
 function getPartyPortraitUrl(fighter: Fighter): string {
   if (fighter._portraitUrl) return fighter._portraitUrl;
 
@@ -965,7 +976,8 @@ function getPartyPortraitUrl(fighter: Fighter): string {
       _captureRenderer.render(_portraitScene, _portraitCamera);
     }
   }
-  fighter._portraitUrl = _captureCanvas.toDataURL('image/png');
+  const portraitUrl = _captureCanvas.toDataURL('image/png');
+  if (!isDragonFallbackCapture(model)) fighter._portraitUrl = portraitUrl;
 
   _portraitScene.remove(model);
   model.traverse((o: any) => {
@@ -975,7 +987,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
     }
   });
 
-  return fighter._portraitUrl;
+  return portraitUrl;
 }
 window.getPartyPortraitUrl = getPartyPortraitUrl;
 
@@ -1134,7 +1146,8 @@ function getFighterIconUrl(fighter: Fighter): string {
   _iconScene.add(model);
 
   // モデル全体のバウンディングボックスに合わせてカメラを自動フレーミング
-  fighter._iconUrl = renderFramedCapture(model, 128);
+  const iconUrl = renderFramedCapture(model, 128);
+  if (!isDragonFallbackCapture(model)) fighter._iconUrl = iconUrl;
 
   // 使い終わったモデルは破棄してメモリリークを防ぐ
   _iconScene.remove(model);
@@ -1145,7 +1158,7 @@ function getFighterIconUrl(fighter: Fighter): string {
     }
   });
 
-  return fighter._iconUrl;
+  return iconUrl;
 }
 
 /**
@@ -1167,7 +1180,8 @@ function getStatusPreviewUrl(fighter: Fighter): string {
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _iconScene.add(model);
 
-  fighter._statusPreviewUrl = renderFramedCapture(model, 384);
+  const statusPreviewUrl = renderFramedCapture(model, 384);
+  if (!isDragonFallbackCapture(model)) fighter._statusPreviewUrl = statusPreviewUrl;
 
   _iconScene.remove(model);
   model.traverse((o: any) => {
@@ -1177,7 +1191,7 @@ function getStatusPreviewUrl(fighter: Fighter): string {
     }
   });
 
-  return fighter._statusPreviewUrl;
+  return statusPreviewUrl;
 }
 window.getStatusPreviewUrl = getStatusPreviewUrl;
 
@@ -1200,7 +1214,8 @@ function getMonsterTypeIconUrl(
   if (!model) return '';
   _iconScene.add(model);
 
-  type[cacheKey] = renderFramedCapture(model, 128);
+  const dexIconUrl = renderFramedCapture(model, 128);
+  if (!isDragonFallbackCapture(model)) type[cacheKey] = dexIconUrl;
 
   _iconScene.remove(model);
   model.traverse((o: any) => {
@@ -1210,7 +1225,7 @@ function getMonsterTypeIconUrl(
     }
   });
 
-  return type[cacheKey] as string;
+  return dexIconUrl;
 }
 
 /* ---------------------------------------------------------

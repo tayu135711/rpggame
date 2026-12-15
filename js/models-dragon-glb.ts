@@ -40,8 +40,20 @@ const DRAGON_TYPE_NAME = '飴の大龍';
 // 戦闘画面での目標身長と横幅上限(おにぎりロードの巨大化と同じ考え方)。
 // 通常ボスの決まり(高さ2.35・幅2.15)だと長い胴体が潰れて小さく見えるため、
 // 裏ボス専用に大きくする。カメラは battleGiantBossHeight 経由で少し引く。
-const DRAGON_BATTLE_HEIGHT = 5.0;
-const DRAGON_BATTLE_SPAN = 6.8;
+// 2026/12/15 修正(実機感想): 高さ5.0・幅6.8では横カットで翼がコマンド側まで
+// 広がって敵とコマンドを隠していたため、高さ3.4・幅4.6へ縮めた。
+// ストーンゴーレム(高さ2.6)よりは大きく、おにぎりロード(高さ4.3)より小さい。
+// 数値・攻撃時間・当たる瞬間は不変。
+const DRAGON_BATTLE_HEIGHT = 3.4;
+const DRAGON_BATTLE_SPAN = 4.6;
+// 2026/12/15 追加: モデル生成時の正規化高さ(ストーンゴーレムの
+// STONE_GOLEM_HEIGHT=2.3 と同じ考え方)。素材の素の寸法は高さ約10.4・
+// 奥行き約11.5と大きく、正規化しないとレベルアップ/図鑑/編成の撮影
+// (party.ts の frameIconCamera、カメラ遠面20)で撮影距離が遠面を超えて
+// 龍が写らなかった。味方時・対戦時の倍率クランプでも巨大化していた。
+// 生成時に高さ2.3へそろえ、中心を原点に合わせることで、戦闘側は
+// DRAGON_BATTLE_HEIGHT への倍率だけで大きさを決められる。
+const DRAGON_MODEL_HEIGHT = 2.3;
 
 interface DragonGlbAsset {
   scene: any;
@@ -226,8 +238,27 @@ function attachDragonGlb(model: any): boolean {
   // 手組みフォールバックを外す
   while (model.children.length) model.remove(model.children[0]);
   const inner = cloneDragonScene(dragonGlbAsset.scene);
-  // 龍は空中でうねる見せ方にするため、少し浮かせる
-  inner.position.y = 0.35;
+  // 2026/12/15 修正: 素材の素の寸法(高さ約10.4)のままでは、レベルアップ/
+  // 図鑑/編成の撮影でカメラ遠面を超えて写らず、味方時も巨大化していた。
+  // ストーンゴーレムと同じく生成時に高さ DRAGON_MODEL_HEIGHT へ正規化し、
+  // 中心を原点へ合わせる。龍は空中でうねる見せ方にするため少し浮かせ、
+  // その基準位置を dragonBaseY に覚えて待機の上下ゆれで使う。
+  inner.position.set(0, 0, 0);
+  const rawBox = new THREE.Box3().setFromObject(inner);
+  const rawSize = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  let dragonBaseY = 0.35;
+  if (Number.isFinite(rawSize.y) && rawSize.y > 0.1) {
+    const s = DRAGON_MODEL_HEIGHT / rawSize.y;
+    inner.scale.multiplyScalar(s);
+    const centerX = (rawBox.min.x + rawBox.max.x) / 2;
+    const centerZ = (rawBox.min.z + rawBox.max.z) / 2;
+    dragonBaseY = -rawBox.min.y * s + 0.35;
+    inner.position.set(-centerX * s, dragonBaseY, -centerZ * s);
+  } else {
+    inner.position.y = dragonBaseY;
+  }
+  model.userData.dragonBaseY = dragonBaseY;
   model.add(inner);
   const mixer = new THREE.AnimationMixer(inner);
   const actions: Record<string, any> = {};
@@ -374,7 +405,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   }
   if (ud.dragonDefeated && ud.dragonInner) {
     const t = Math.min(1, ((nowMs - (ud.defeatAnim?.start || nowMs)) / 1600));
-    ud.dragonInner.position.y = 0.35 - 0.55 * t;
+    ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) - 0.55 * t;
     ud.dragonInner.rotation.z = 0.35 * t;
   }
   // 被弾: 骨の時間を一瞬落とす+のけぞり(外側の被弾処理と重ねる)
@@ -451,9 +482,9 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   if (ud.dragonInner && !ud.dragonDefeated) {
     const breath = Math.sin(nowMs / 620) * 0.07;
     if (ud.dragonCharging) {
-      ud.dragonInner.position.y = 0.85 + breath + Math.sin(nowMs / 45) * 0.02;
+      ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) + 0.5 + breath + Math.sin(nowMs / 45) * 0.02;
     } else if (model.userData.dragonCurrentClip === 'Flying_loop') {
-      ud.dragonInner.position.y = 0.35 + breath;
+      ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) + breath;
     }
   }
   // 咆哮・溜めの頭と首: 咆哮は頭を上げ、溜めは頭を引いて炎をためる
@@ -480,3 +511,4 @@ window.playDragonClip = playDragonClip;
 window.DRAGON_TYPE_NAME = DRAGON_TYPE_NAME;
 window.DRAGON_BATTLE_HEIGHT = DRAGON_BATTLE_HEIGHT;
 window.DRAGON_BATTLE_SPAN = DRAGON_BATTLE_SPAN;
+window.DRAGON_MODEL_HEIGHT = DRAGON_MODEL_HEIGHT;

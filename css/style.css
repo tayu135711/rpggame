@@ -14055,7 +14055,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* 2026/12/16 追加(モーション点検ループ24): 図鑑新規登録のフェードイン(0.35秒)と
      図鑑ビューアの星の上昇(0.8秒)もゲート裏で終わっていた。横復帰で続きから再生する */
   body.portrait-orientation-blocked #dex-new-registration,
-  body.portrait-orientation-blocked #dex-viewer-effect-layer * {
+  body.portrait-orientation-blocked #dex-viewer-effect-layer *,
+  /* 2026/12/16 追加(モーション点検ループ25): 進化モーダルの発光・変身
+     フラッシュもゲート裏で終わっていた。JS側の保留タイマーとそろえ、
+     横復帰で続きから再生する */
+  body.portrait-orientation-blocked #evolution-modal * {
     animation-play-state: paused !important;
   }
   #orientation-hint {

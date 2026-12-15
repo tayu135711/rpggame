@@ -4167,6 +4167,7 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
     if (alive.length === 0) return;
     target = alive.reduce((a, b) => (a.mp / a.maxMp <= b.mp / b.maxMp ? a : b));
   }
+  const mpBeforePotion = target.mp || 0;
   target.mp = target.maxMp || 0;
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
@@ -4182,6 +4183,11 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
+  // loop25: HP回復・復活は頭上に数字が出るのに、MP回復だけ数字が無かった
+  // (協力・対戦のMP回復再生と同じく「MP +N」で出す。満タンでは出さない)。
+  if (target.mp > mpBeforePotion && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(target.mp - mpBeforePotion, false, true, 'ally', false, mpMesh, true, '', 'MP');
+  }
   log(`<span style="color:var(--blue);">${escapeHtml(target.name)}の MPが 全回復した！</span>`);
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();

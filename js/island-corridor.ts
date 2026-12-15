@@ -7,7 +7,7 @@
 --------------------------------------------------------- */
 function updateCorridorHint(visible: boolean) {
   const el = document.getElementById('corridor-talk-hint')!;
-  if (el) el.style.display = visible ? 'block' : 'none';
+  if (el) (window as any).setIslandTalkHintVisible?.(el, visible);
 }
 window.updateCorridorHint = updateCorridorHint;
 

@@ -522,7 +522,13 @@ let stage7HeatGaugeSkip = 0;
 function hideStage7HeatGauge(): void {
   stage7HeatGaugeTier = -1;
   const gaugeEl = document.getElementById('stage7-heat-gauge');
-  if (gaugeEl) gaugeEl.style.display = 'none';
+  // 2026/12/16 修正(モーション点検ループ27): 入りは field-badge-in で
+  // 寄せ済みだったが、戦闘・島帰還で消える側は二値消失だった。
+  // display は残し不透明度と visibility の遷移で消す(判定は不変)。
+  if (gaugeEl && gaugeEl.style.display !== 'none') {
+    gaugeEl.style.opacity = '0';
+    gaugeEl.style.visibility = 'hidden';
+  }
 }
 window.hideStage7HeatGauge = hideStage7HeatGauge;
 function updateStage7HeatGauge(): void {
@@ -540,7 +546,7 @@ function updateStage7HeatGauge(): void {
     && (typeof currentMapMode === 'undefined' || currentMapMode === 'stage')
     && !islandVisible && !inBattle);
   if (!inStage7) {
-    if (stage7HeatGaugeTier !== -1 || gaugeEl.style.display !== 'none') hideStage7HeatGauge();
+    if (stage7HeatGaugeTier !== -1 || gaugeEl.style.visibility === 'visible') hideStage7HeatGauge();
     return;
   }
 
@@ -571,6 +577,8 @@ function updateStage7HeatGauge(): void {
       gaugeEl.style.background = 'var(--red)';
     }
     gaugeEl.style.display = 'block';
+    gaugeEl.style.opacity = '1';
+    gaugeEl.style.visibility = 'visible';
   }
 }
 window.updateStage7HeatGauge = updateStage7HeatGauge;

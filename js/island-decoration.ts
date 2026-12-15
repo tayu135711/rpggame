@@ -1276,7 +1276,7 @@ function setDecorationMode(active: boolean): void {
     if (toolbar) toolbar.style.display = 'none';
     if (decorationSelectionRing) decorationSelectionRing.visible = false;
   }
-  if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
+  if (!decorationModeActive) (window as any).setIslandTalkHintVisible?.(decorationTalkHintEl, false);
   const btn = document.getElementById('btn-decoration-mode');
   if (btn) {
     // ボタンは「ラベル+説明」の2段構造なので、ON/OFF表示はラベルだけを差し替える
@@ -2688,7 +2688,7 @@ function updateDecorationProximity(dt?: number): void {
   if (decorationModeActive) {
     const delta = typeof dt === 'number' ? dt : 0.016;
     updateDecorationEditorCamera(delta);
-    if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+    (window as any).setIslandTalkHintVisible?.(decorationTalkHintEl, false);
     decorationEditorPulseTime += delta;
     const pulse = 1 + Math.sin(decorationEditorPulseTime * 4) * 0.06;
     // 出現包絡をdtで進める(縦持ち・メニューで更新が止まる間は進まない)
@@ -2729,7 +2729,7 @@ function updateDecorationProximity(dt?: number): void {
   // デコレモードでないときは、近づいて操作する旧フローは使わない(デコレモード側に一本化)。
   // 旧フローはこの return の下に残っていて永遠に実行されない死にコードだったため、
   // 2026/12/04 判断バッチで削除した。設置・撤去はデコレモードの操作で行う。
-  if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
+  (window as any).setIslandTalkHintVisible?.(decorationTalkHintEl, false);
   decorationInteractKeyWasDown = false;
   return;
 }
@@ -2764,20 +2764,20 @@ function updateDexStandProximity(): void {
   const justPressed = keyDown && !dexstandInteractKeyWasDown;
   dexstandInteractKeyWasDown = keyDown;
   if (dexstandModalOpen || decorationModeActive) {
-    if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = 'none';
+    (window as any).setIslandTalkHintVisible?.(dexstandTalkHintEl, false);
     return;
   }
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
-    if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = 'none';
+    (window as any).setIslandTalkHintVisible?.(dexstandTalkHintEl, false);
     return;
   }
   const positions = getPlacedDexStandPositions();
   if (!positions.length || typeof islandPlayer === 'undefined' || !islandPlayer) {
-    if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = 'none';
+    (window as any).setIslandTalkHintVisible?.(dexstandTalkHintEl, false);
     return;
   }
   const near = positions.some(p => Math.hypot(islandPlayer.position.x - p.x, islandPlayer.position.z - p.z) <= 1.9);
-  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
+  (window as any).setIslandTalkHintVisible?.(dexstandTalkHintEl, near && !shouldHideIslandTalkHints());
   if (!near || !justPressed) return;
   if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
   // 2026/12/10 変更(ユーザーの実機指摘): 図鑑台初調べの返事3択は外し、一言のあとすぐ開く

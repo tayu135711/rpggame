@@ -19115,4 +19115,18 @@ body .ally-card.compact {
    元の指定より後ろに置く */
 @media (prefers-reduced-motion: reduce) {
   #encounter-flash { transition: none !important; }
+
+}
+/* loop44フィールド: 宝箱・戦利品・クリア結果モーダルの閉じフェード
+   (0.18秒)。入りは既存CSSアニメーションのままで、閉じる側だけ
+   JSが不透明度を遷移させてから畳む。reduced-motionでは遷移を止め
+   即時に畳む(JS側も同じ判定で畳む)。表示条件・判定・報酬は不変。
+   元の指定より後ろに置く */
+#chest-loot-modal, #loot-reveal-modal, #stage-clear-modal {
+  transition: opacity .18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  #chest-loot-modal, #loot-reveal-modal, #stage-clear-modal {
+    transition: none !important;
+  }
 }

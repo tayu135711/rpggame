@@ -7817,7 +7817,10 @@ function sailRippleOpacity01(frac: number): number {
   const t = ((frac % 1) + 1) % 1;
   const edge = Math.min(1, Math.min(t, 1 - t) / 0.18);
   const eased = edge * edge * (3 - 2 * edge);
-  return (1 - t) * eased;
+  // loop44: 尾が線形で山(0.18)の直後に濃さの速度が跳んでいた。
+  // 尾も包絡にし山0.82・中間(0.59で0.41)・周期両端0は不変
+  const tail = Math.max(0, Math.min(1, (t - 0.18) / 0.82));
+  return 0.82 * (1 - tail * tail * (3 - 2 * tail)) * eased;
 }
 
 function sailUpdateSeaVisuals(dt: number): void {
@@ -8022,7 +8025,9 @@ function sailApplyBoostSpeedLines(): void {
   const el = document.getElementById('sailing-speed-lines');
   if (!el) return;
   const fx = sailingActive ? sailBoostFx : 0;
-  const opacity = fx <= 0.02 ? 0 : fx * (0.72 + 0.28 * Math.sin(sailTime * 9));
+  // loop44: fx=0.02で濃さ0.0088〜0.02のまま二値消失していた。
+  // 閾値を外し濃さ式のまま0まで薄れる形にする(最大濃さは不変)
+  const opacity = fx * (0.72 + 0.28 * Math.sin(sailTime * 9));
   el.style.opacity = String(Math.round(opacity * 100) / 100);
   el.style.transform = `scale(1.18) rotate(${Math.sin(sailTime * 2.2) * 1.6}deg)`;
 }

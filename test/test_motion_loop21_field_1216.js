@@ -67,7 +67,9 @@ function continuous(fn, from, to, maxStep) {
   if (ok) {
     const op = fns.chestSparkleOpacity01, sc = fns.chestSparkleScale01;
     ok = op(0) === 0 && Math.abs(op(0.15) - 1) < 1e-12 && op(1) === 0
-      && Math.abs(op(0.5) - 0.5 / 0.85) < 1e-12
+      // loop44追随: 線形だった尾を包絡にしたため中間の濃さが変わる
+      // (頂点1・中間0.575で0.5・終端0・500msは不変)
+      && Math.abs(op(0.575) - 0.5) < 1e-12
       && Math.abs(sc(0) - 0.35) < 1e-12
       && Math.abs(sc(0.15) - (1 + 0.15 * 3.2)) < 1e-12 // 包絡明けは従来線
       && Math.abs(sc(1) - 4.2) < 1e-12

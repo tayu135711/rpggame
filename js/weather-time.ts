@@ -52,6 +52,31 @@ function getGameJstHour(date?: Date): number {
 }
 window.getGameJstHour = getGameJstHour;
 
+/** Asia/Tokyo の「今」を分・秒まで含む小数時で返す(雰囲気の補間専用)。
+ *  時間帯判定(朝/昼/夜)は整数時のまま変えず、明るさだけが1時間ごとに跳ばないようにする。 */
+let jstTimeFormatter: Intl.DateTimeFormat | null = null;
+function getGameJstHourFloat(date?: Date): number {
+  try {
+    if (!jstTimeFormatter) {
+      jstTimeFormatter = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+      });
+    }
+    const parts = jstTimeFormatter.formatToParts(date || new Date());
+    const get = (type: string) => {
+      const part = parts.find(p => p.type === type);
+      return part ? parseInt(part.value, 10) : NaN;
+    };
+    const h = get('hour'), m = get('minute'), sec = get('second');
+    if (Number.isFinite(h) && Number.isFinite(m)) {
+      return (h === 24 ? 0 : h) + m / 60 + (Number.isFinite(sec) ? sec / 3600 : 0);
+    }
+  } catch (_e) { /* フォールバックへ */ }
+  const d = date || new Date();
+  return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+}
+window.getGameJstHourFloat = getGameJstHourFloat;
+
 /** Asia/Tokyo の日付キー 'YYYY-MM-DD'。天気のハッシュと夜宝箱のIDに使う。 */
 function getGameDayKey(date?: Date): string {
   const fmt = getJstDayFormatter();
@@ -119,7 +144,7 @@ window.getFishingRareWeightMult = getFishingRareWeightMult;
  * 旧: 4時→0・8時→1(朝になるほど暗くなる)／16時→1・19時→0(夕方になるほど明るくなる)。
  * 8時・16時・19時の境目で明るさが跳んでいた。正: 4時→1・8時→0／16時→0・19時→1。 */
 function getNightFactor(hour?: number): number {
-  const h = (typeof hour === 'number') ? hour : getGameJstHour();
+  const h = (typeof hour === 'number') ? hour : getGameJstHourFloat();
   if (h >= 19 || h < 4) return 1;
   if (h >= 8 && h < 16) return 0;
   if (h >= 4 && h < 8) return 1 - (h - 4) / 4;
@@ -129,7 +154,7 @@ window.getNightFactor = getNightFactor;
 
 /** 朝の暖かさ(0-1)。5-9時だけ。朝日で少し暖色に寄せる。 */
 function getMorningFactor(hour?: number): number {
-  const h = (typeof hour === 'number') ? hour : getGameJstHour();
+  const h = (typeof hour === 'number') ? hour : getGameJstHourFloat();
   if (h >= 5 && h < 7) return (h - 5) / 2;
   if (h >= 7 && h < 9) return 1 - (h - 7) / 2;
   return 0;
@@ -261,9 +286,9 @@ function applyFieldAtmosphere(): void {
     fieldAtmosphereBase = captureFieldAtmosphereBase();
     fieldAtmosphereBaseGeneration = generation;
   }
-  const hour = getGameJstHour();
+  const hour = getGameJstHourFloat();
   const weather = getTodayWeather();
-  const key = `${hour}:${weather}:${generation}`;
+  const key = `${Math.floor(hour * 60)}:${weather}:${generation}`; // 分単位で少しずつ寄せる
   if (key === lastFieldAtmosphereKey) return;
   lastFieldAtmosphereKey = key;
   const target = computeAtmosphereTarget(fieldAtmosphereBase, weather, hour);
@@ -313,9 +338,9 @@ function applyIslandAtmosphere(): void {
     };
   }
   const titlePreview = isTitlePreviewActive();
-  const hour = titlePreview ? 12 : getGameJstHour();
+  const hour = titlePreview ? 12 : getGameJstHourFloat();
   const weather = titlePreview ? 'sunny' : getTodayWeather();
-  const key = `${titlePreview ? 'title:' : ''}${hour}:${weather}`;
+  const key = `${titlePreview ? 'title:' : ''}${Math.floor(hour * 60)}:${weather}`; // 分単位で少しずつ寄せる
   if (key === lastIslandAtmosphereKey) return;
   lastIslandAtmosphereKey = key;
   const target = computeAtmosphereTarget(islandAtmosphereBase, weather, hour);
@@ -418,7 +443,7 @@ window.mountIslandStreetlights = mountIslandStreetlights;
 function updateIslandStreetlights(nightFactor: number): void {
   islandStreetlightGlows.forEach((mat: any) => {
     if (!mat || !mat.color) return;
-    mat.color.setHex(nightFactor > 0.5 ? 0xffe9a0 : 0x8a7a5a);
+    mat.color.setHex(lerpColorHex(0x8a7a5a, 0xffe9a0, Math.max(0, Math.min(1, nightFactor)))); // 二値で跳ばない
   });
 }
 window.updateIslandStreetlights = updateIslandStreetlights;
@@ -464,7 +489,7 @@ window.mountIslandFireflies = mountIslandFireflies;
 let fireflyTime = 0;
 function updateFireflies(dt: number, nightFactor: number): void {
   if (!islandFireflies || !islandFirefliesBase || !islandFirefliesPhase) return;
-  islandFireflies.visible = nightFactor > 0.5;
+  islandFireflies.visible = nightFactor > 0.05;
   if (!islandFireflies.visible) return;
   fireflyTime += dt;
   const attr = islandFireflies.geometry.getAttribute('position');
@@ -477,7 +502,7 @@ function updateFireflies(dt: number, nightFactor: number): void {
     arr[i * 3 + 2] = (base[i * 3 + 2] ?? 0) + Math.cos(fireflyTime * 0.5 + (phase[i] ?? 0)) * 0.5;
   }
   attr.needsUpdate = true;
-  (islandFireflies.material as any).opacity = 0.55 + 0.35 * Math.sin(fireflyTime * 2);
+  (islandFireflies.material as any).opacity = (0.55 + 0.35 * Math.sin(fireflyTime * 2)) * Math.min(1, nightFactor / 0.5); // 出現・消失をなめらかに
 }
 
 /* ---- 夜の釣り場 ---- */
@@ -507,8 +532,11 @@ window.mountNightFishingSpot = mountNightFishingSpot;
 let nightSpotTime = 0;
 function updateNightFishingSpot(dt: number, nightFactor: number): void {
   if (!nightFishingSpotMarker) return;
-  nightFishingSpotMarker.visible = nightFactor > 0.5;
+  nightFishingSpotMarker.visible = nightFactor > 0.05;
   if (!nightFishingSpotMarker.visible) return;
+  if (nightFishingSpotMarker.material) {
+    nightFishingSpotMarker.material.opacity = 0.9 * Math.min(1, nightFactor / 0.5); // 出現・消失をなめらかに
+  }
   nightSpotTime += dt;
   nightFishingSpotMarker.position.y = 0.7 + Math.sin(nightSpotTime * 1.4) * 0.15;
   const s = 1 + Math.sin(nightSpotTime * 2.2) * 0.15;
@@ -535,7 +563,7 @@ function getRainCamera(isIsland: boolean): any {
 function updateWeatherTime(dt: number): void {
   const now = (typeof performance !== 'undefined') ? performance.now() : 0;
   const titlePreview = isTitlePreviewActive();
-  const key = `${getGameJstHour()}:${getTodayWeather()}:${titlePreview ? 'title' : 'game'}`;
+  const key = `${Math.floor(getGameJstHourFloat() * 60)}:${getTodayWeather()}:${titlePreview ? 'title' : 'game'}`; // 分単位で雰囲気を寄せる
   if (key !== lastWeatherTimeKey || now - lastWeatherTimeCheckMs >= 1000) {
     lastWeatherTimeCheckMs = now;
     lastWeatherTimeKey = key;

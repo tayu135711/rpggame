@@ -771,7 +771,8 @@ function playIslandPlayerCookingAnimation(): boolean {
     spoon,
     chefHat,
     chefApron,
-    eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
+    // まばたきの瞬間に始めると仕上げ前に両目が消えるため、開いた目を基準にする
+    eyes: { open: true, blink: false },
   };
   (islandPlayerCookingAnimation as any).blockyMixerPaused = !!userData.blockyMixerPaused;
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
@@ -819,7 +820,7 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   userData.headGroup.rotation.set(animation.headRotation[0] + (finish ? -0.02 : 0.09), animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
   // 仕上げは喜び顔(開いた目)だけ。開いた目と閉じ目を同時に出さない
   if (userData.openEyes) userData.openEyes.visible = finish ? true : false;
-  if (userData.blinkEyes) userData.blinkEyes.visible = finish ? false : !animation.eyes.blink;
+  if (userData.blinkEyes) userData.blinkEyes.visible = finish ? false : true; // 仕上げ前は閉じ目だけ(両方消えない)
   animation.spoon.rotation.z = stir;
   animation.spoon.rotation.x = -0.45 + Math.sin(elapsed / 140) * (stirring ? 0.12 : 0);
   animation.pot.position.y = 0.02 + (stirring ? Math.abs(Math.sin(elapsed / 105)) * 0.025 : 0);
@@ -845,7 +846,8 @@ function playIslandPlayerEatingAnimation(): boolean {
     cameraFov: islandCamera.fov,
     food,
     blockyMixerPaused: !!userData.blockyMixerPaused,
-    eyes: { open: !!userData.openEyes?.visible, blink: !!userData.blinkEyes?.visible },
+    // まばたきの瞬間に始めると閉じ目が残るため、開いた目を基準にする
+    eyes: { open: true, blink: false },
   };
   // 固定ポーズとGLTFの待機アニメーションが同じ腕を同時に動かすと、手が交差する。
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
@@ -1060,7 +1062,12 @@ function playIslandHealAnimation(): boolean {
   const residentModels: any[] = (typeof (window as any).getIslandResidentModels === 'function')
     ? ((window as any).getIslandResidentModels() || [])
     : [];
-  const residents: IslandHealResidentState[] = residentModels.slice(0, 3).map((model: any, index: number) => {
+  // 回復で跳ねる住民は配列順ではなく主人公に近い順(近くの住民が凍って見えないように)
+  const residents: IslandHealResidentState[] = residentModels
+    .slice()
+    .sort((a: any, b: any) => Math.hypot(a.position.x - hero.position.x, a.position.z - hero.position.z)
+      - Math.hypot(b.position.x - hero.position.x, b.position.z - hero.position.z))
+    .slice(0, 3).map((model: any, index: number) => {
     const rud = model.userData || {};
     model.userData._healBaseY = model.position.y || 0;
     const fx = makeHealFx(model, Math.max(6, Math.min(12, Math.round(10 * density))), 0.78);
@@ -1224,17 +1231,35 @@ function updateIslandPlayer(dt: number) {
   if (islandPlayerEatAnimation) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
+    // 食事・料理の演出中も背景の住民・NPCは止めない(歩行途中の姿勢で凍っていた)
+    if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
+    updateTakeoIdle(dt);
+    updateMukimukiIdle(dt);
     if (!isIslandMenuOpen()) followIslandCamera();
     return;
   }
   if (islandPlayerCookingAnimation) {
+    if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
+    updateTakeoIdle(dt);
+    updateMukimukiIdle(dt);
     followIslandCamera();
     return;
   }
   if (islandHealAnimation) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
-    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
+    if (typeof window.updateCharacterPresentation === 'function') {
+      window.updateCharacterPresentation(islandPlayer, performance.now());
+      // 回復対象外の住民も呼吸・まばたき・素材クリップだけ進める(歩行姿勢で凍らない)
+      const healTargets = new Set(((islandHealAnimation as any).residents || []).map((r: any) => r.model));
+      const allResidents: any[] = (typeof (window as any).getIslandResidentModels === 'function')
+        ? ((window as any).getIslandResidentModels() || []) : [];
+      for (const m of allResidents) {
+        if (m && !healTargets.has(m)) window.updateCharacterPresentation(m, performance.now());
+      }
+    }
+    updateTakeoIdle(dt);
+    updateMukimukiIdle(dt);
     updateIslandHealAnimation(performance.now());
     followIslandCamera();
     return;
@@ -1267,6 +1292,8 @@ function updateIslandPlayer(dt: number) {
     if (typeof updateFishingProximity === 'function') updateFishingProximity();
     smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない
     if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(); // まばたき中に会話が始まっても目を閉じたままにしない
+    // 会話相手のムキムキマン本人は凍らせない(島拡張の工事モーションが会話中に終わっていた)
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) updateMukimukiIdle(dt);
     // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
     followIslandCamera();
     return;
@@ -1954,8 +1981,11 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   const FADE_MS = 600;  // 暗転にかける時間(行き/戻りそれぞれ)
   const lookNow = new THREE.Vector3();
 
+  let boardPrevAt = 0;
   function boardFrame(now: number) {
     if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
+    const boardDt = boardPrevAt > 0 ? Math.min(0.05, Math.max(0.001, (now - boardPrevAt) / 1000)) : 0.016;
+    boardPrevAt = now;
     const elapsed = now - tBoard0;
     const t = Math.min(1, elapsed / BOARD_MS);
     const eased = 1 - Math.pow(1 - t, 2); // ease-out
@@ -1973,7 +2003,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       + Math.abs(Math.sin(t * Math.PI * 4)) * 0.05 * (1 - t);
     // 乗り込み中は進行方向へ回転、乗り込み完了間際に沖の出港方向へ身体を向ける
     islandPlayer.rotation.y = lerp(playerBoardStartRotY + boardRotDiff * eased, sailDirectionAngle, t * t);
-    updateWalkAnimation(islandPlayer, 0.016, t < 1); // 凍った姿勢のまま滑らせない
+    updateWalkAnimation(islandPlayer, boardDt, t < 1); // 凍った姿勢のまま滑らせない(実dtで足運びが端末に依らない)
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, now);
 
     if (t < 1) {

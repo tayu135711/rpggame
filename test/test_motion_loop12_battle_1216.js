@@ -106,7 +106,8 @@ check('戦闘片付けと再配置で overlay キャンセル',
 check('復活時に baseX/baseZ/baseScale へ戻す',
   fxSrc.includes('mesh.position.x = mesh.userData.baseX')
   && fxSrc.includes('mesh.position.z = mesh.userData.baseZ')
-  && fxSrc.includes('mesh.scale.setScalar(mesh.userData.baseScale)'));
+  // loop54: 復活時の大きさは常駐寄せ(residentScaleFactor)を掛けて戻す形へ追随
+  && fxSrc.includes('mesh.scale.setScalar(mesh.userData.baseScale * (typeof residentScaleFactor'));
 
 const rafQueue = new Map();
 let rafSeq = 0;

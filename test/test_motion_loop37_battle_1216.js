@@ -82,7 +82,7 @@ const reduced = reducedAt >= 0 ? cssSrc.slice(reducedAt) : '';
     && reduced.includes('#boss-entrance-cinematic.active #boss-entrance-caption {'));
   check('reduced停止: 衝撃波はinline animationに重要度で勝ち、HPバー等transitionも止まる',
     reduced.includes('#battle-shockwave { animation: none !important; }')
-    && reduced.includes('#cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,')
+    && reduced.includes('#cine-fx .cine-bar, .hpbar-inner, .ap-inner, .coop-shield-fill,') // loop55: MPバーもreduced停止へ列挙
     && reduced.includes('#trainer-battle-intro.show #trainer-battle-intro-band,')
     && reduced.includes('.battle-resource-callout.show { animation: none; }'));
   check('回帰 loop36: ステージクリアバナーreduced・1人協力タイマー保留が残っている',

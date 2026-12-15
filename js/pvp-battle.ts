@@ -859,7 +859,9 @@ function resolvePvpRound(
             // 翌ラウンドも足止めで飛ばされ、バッジだけ消えて見えていた。
             // 通常戦闘の味方側 cleanseSelf と同じく残り回数も消す。
             fighter.boundTurns = 0;
-            events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true });
+            // loop28: 倒れた味方は状態だけ解き、緑の光・反応のイベントは
+            // 出さない(通常戦闘cleanseSelfは生存者だけに演出する)。
+            if (fighter.hp > 0) events.push({ type: 'buff', side, fighterIdx: idx, stat: 'cleanse', moveName: skill.name, cleanseSelf: true });
           }
         });
       }
@@ -907,12 +909,21 @@ function resolvePvpRound(
           targetIdxs.forEach((targetIdx) => {
             const target = own.fighters[targetIdx]!;
             if (target.hp <= 0) return; // 回復は生きている味方だけ (通常戦闘と同じ)
-            healedAny = true;
             const before = target.hp;
             target.hp = Math.min(target.maxHp, target.hp + Math.max(1, Math.round(target.maxHp * (skill.healPct || 0))));
-            events.push({ type: 'heal', side, fighterIdx: targetIdx, amount: target.hp - before, moveName: skill.name });
+            // loop28: 満タンの対象ごとに「0回復」イベント(ログ+待ち)を
+            // 出していた。実際に増えた対象だけ出し、全員満タンなら
+            // 先頭1人分の0回復で1回だけ伝える(協力・通常戦闘と同じ)。
+            if (target.hp > before) {
+              healedAny = true;
+              events.push({ type: 'heal', side, fighterIdx: targetIdx, amount: target.hp - before, moveName: skill.name });
+            }
           });
-          if (!healedAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+          if (!healedAny) {
+            const firstLiving = targetIdxs.find((idx) => own.fighters[idx]!.hp > 0);
+            if (firstLiving !== undefined) events.push({ type: 'heal', side, fighterIdx: firstLiving, amount: 0, moveName: skill.name });
+            else events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
+          }
         }
         const turns = skill.buffTurns || 3;
         targetIdxs.forEach((targetIdx) => {

@@ -3858,6 +3858,11 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   (window as any).dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
+  // 2026/12/16 追加(要望): ヒントボタンは豆知識クイズ用。荷物の仕分けでは出さない
+  const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
+  const hintTextEl = document.getElementById('shrine-quiz-hint');
+  if (hintBtnEl) hintBtnEl.style.display = 'none';
+  if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = '荷物を 仕分ける';
   qEl.textContent = cargo.kind === 'spoiled'
     ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする…… どう仕分ける？'

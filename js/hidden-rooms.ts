@@ -1084,6 +1084,19 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   qEl.innerHTML = qHtml;
   if (resultEl) resultEl.style.display = 'none';
   if (nextBtn) nextBtn.style.display = 'none';
+  // 2026/12/16 追加(要望): 学びの回廊と同じ豆知識クイズなので、ヒントボタンも出す
+  const hintBtn = (typeof document !== 'undefined') ? document.getElementById('btn-shrine-quiz-hint') : null;
+  const hintEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-hint') : null;
+  if (hintBtn && hintEl) {
+    hintEl.style.display = 'none';
+    hintEl.textContent = '';
+    hintBtn.style.display = q.hint ? 'block' : 'none';
+    hintBtn.onclick = () => {
+      hintEl.textContent = `ヒント：${q.hint}`;
+      hintEl.style.display = 'block';
+      hintBtn.style.display = 'none';
+    };
+  }
   optsEl.style.display = 'grid';
   optsEl.innerHTML = (q.options || []).map((opt: any, i: number) =>
     `<button class="btn quiz-option-btn" data-idx="${i}">${escape(opt)}</button>`).join('');
@@ -1097,6 +1110,11 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
         if (correct) (SFX as any).quizCorrect(); else (SFX as any).quizWrong();
       }
       optsEl.style.display = 'none';
+      // 2026/12/16 追加(要望): 答えたらヒントボタンとヒント表示を隠す
+      const hintBtnEl = (typeof document !== 'undefined') ? document.getElementById('btn-shrine-quiz-hint') : null;
+      const hintTextEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-hint') : null;
+      if (hintBtnEl) hintBtnEl.style.display = 'none';
+      if (hintTextEl) hintTextEl.style.display = 'none';
       const contentHtml = (typeof quizContentHtml === 'function') ? quizContentHtml(q.correctContent) : escape(q.correctContent || '');
       if (resultEl) {
         resultEl.style.display = 'block';

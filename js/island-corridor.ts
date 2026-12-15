@@ -139,6 +139,20 @@ function openShrineQuiz(questionIdx: number) {
   resultEl.style.display  = 'none';
   nextBtn.style.display   = 'none';
   nextBtn.textContent     = 'つぎへ'; // 掲示板クイズで「とじる」に書き換わっている場合があるため戻す
+  // 2026/12/16 追加(要望): ヒントボタン。押すと答えを直接言わない短いヒントを表示する。
+  // 報酬・判定・出題条件は変えない(ヒントを見ても正解の扱いは同じ)。
+  const hintBtn = document.getElementById('btn-shrine-quiz-hint');
+  const hintEl = document.getElementById('shrine-quiz-hint');
+  if (hintBtn && hintEl) {
+    hintEl.style.display = 'none';
+    hintEl.textContent = '';
+    hintBtn.style.display = quiz.hint ? 'block' : 'none';
+    hintBtn.onclick = () => {
+      hintEl.textContent = `ヒント：${quiz.hint}`;
+      hintEl.style.display = 'block';
+      hintBtn.style.display = 'none';
+    };
+  }
   optsEl.style.display    = 'grid';
   optsEl.innerHTML = quiz.options.map((opt: any, i: number) =>
     `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
@@ -155,6 +169,11 @@ function openShrineQuiz(questionIdx: number) {
     btn.addEventListener('click', () => {
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
+      // 2026/12/16 追加(要望): 答えたらヒントボタンとヒント表示を隠す
+      const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
+      const hintTextEl = document.getElementById('shrine-quiz-hint');
+      if (hintBtnEl) hintBtnEl.style.display = 'none';
+      if (hintTextEl) hintTextEl.style.display = 'none';
       resultEl.style.display = 'block';
       nextBtn.style.display = 'inline-block';
 

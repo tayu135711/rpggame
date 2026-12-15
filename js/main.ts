@@ -1749,6 +1749,12 @@ function animate() {
     // 通常は actuallyStartBattle 側で確認を閉じるので、ここは保険。
     // ゲート/宝箱/回復スポット/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
     // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)のconfirmDialogOpenに統合された
+    // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
+    // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
+    if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    if (typeof window.updateCharacterPresentation === 'function' && typeof player !== 'undefined' && player) {
+      window.updateCharacterPresentation(player, performance.now());
+    }
 
   } else if (!battleState) {
     // フィールド探索
@@ -1778,6 +1784,11 @@ function animate() {
     // (位置は updateStage16Trolley が線路に沿って進める。操作はブレーキ・
     // 分岐の進路選択・停車中の降車と発車だけ)
     if ((window as any).stage16TrolleyRiding) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
+    // 宝箱演出中は移動を止める(演出が向きを決めるため、向いたまま横へ滑っていた)
+    if (player && player.userData && player.userData.chestOpenAnim) {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
@@ -1812,6 +1823,14 @@ function animate() {
       : { x: 0, z: 0 };
     const driftX = eventDrift.dx + stage4Drift.dx + sodaPush.x;
     const driftZ = eventDrift.dz + stage4Drift.dz + sodaPush.z;
+    // 会話・入場などで外から向きを変えられたら、移動とミニマップの向き変数へ取り込む
+    // (取り込まないと移動開始時に古い向きへ跳ねてから回り直し、ミニマップもずれていた)
+    if (player && typeof player.rotation?.y === 'number'
+      && Math.abs(Math.atan2(Math.sin(player.rotation.y - playerAngle), Math.cos(player.rotation.y - playerAngle))) > 0.001
+      && !(player.userData && player.userData.chestOpenAnim)) {
+      playerAngle = player.rotation.y;
+      window.playerAngle = playerAngle;
+    }
     const hasMovement = movingInput || Math.hypot(driftX, driftZ) > 0.01;
     if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;

@@ -55,10 +55,12 @@ function extractFn(src, name) {
   let ok = !!fn;
   if (ok) {
     const open01 = new Function(strip(fn) + '; return pitfallHoleOpen01;')();
-    ok = open01(0) === 0.15
+    // loop56追随: 開始の割れ目0.15の二値出現へ最初の10%だけ包絡を
+    // 掛けたため開始は0(t01>=0.1・終端1は従来どおり)
+    ok = open01(0) === 0
       && open01(0.45) === 1
       && open01(1) === 1
-      && open01(-1) === 0.15
+      && open01(-1) === 0
       && open01(0.225) > 0.15 && open01(0.225) < 1;
     let prev = open01(0);
     for (let t = 0.001; t <= 1; t += 0.001) {

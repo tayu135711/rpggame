@@ -8050,8 +8050,13 @@ function sailUpdateTurtleWalkFrame(dt: number, now: number, blocked: boolean): v
   sailUpdateTreasures();
   // 船は桟橋に係留 (海亀が止まっているので位置は変わらない)
   const anchor = sailTurtleBoatAnchor(turtle.x, turtle.z, turtle.heading);
-  boat.position.set(anchor.x, boat.position.y, anchor.z);
-  boat.rotation.set(0, anchor.heading - Math.PI, 0);
+  // 係留中も波の高さと船体の揺れを付ける(高さと傾きが凍って浮く/沈んで見えていた)
+  const mooredSway = sailHullSway(sailTime, 0, 0, boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0);
+  boat.position.set(anchor.x,
+    sailWaveHeight(anchor.x, anchor.z, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7 + mooredSway.y,
+    anchor.z);
+  boat.rotation.order = 'YXZ';
+  boat.rotation.set(mooredSway.pitch, anchor.heading - Math.PI, mooredSway.roll);
   sailHeading = anchor.heading;
   // 歩行入力 (航行と同じスティック/キー、画面基準)
   let rawX = 0, rawZ = 0;
@@ -8226,6 +8231,17 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       const sp = Math.min(7, 1.5 + elapsed * 1.4);
       ship.x += Math.sin(ship.leaveHeading) * sp * dt;
       ship.z += Math.cos(ship.leaveHeading) * sp * dt;
+      // 去る船も陸地・岩礁・閉じたゲートをすり抜けない(chase/returnと同じ押し出し)
+      const leaveObstacles: Array<{ x: number; z: number; r: number }> = [];
+      if (ship.def.areaId === 1) leaveObstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
+      SAIL_PORTS.filter(p => p.areaId === ship.def.areaId)
+        .forEach(p => leaveObstacles.push({ x: p.x, z: p.z, r: p.landRadius }));
+      SAIL_ROCKS.filter(r => r.areaId === ship.def.areaId)
+        .forEach(r => leaveObstacles.push({ x: r.x, z: r.z, r: r.r }));
+      SAIL_GATES.filter(gt => gt.areaId === ship.def.areaId && !sailIsAreaOpen(sailAreaById(gt.toAreaId)))
+        .forEach(gt => leaveObstacles.push({ x: gt.x, z: gt.z, r: 5.0 }));
+      [ship.x, ship.z] = sailPushOutOfCircles(ship.x, ship.z, leaveObstacles, SAIL_ENEMY_SHIP_HULL_RADIUS);
+      [ship.x, ship.z] = sailClampToArea(ship.x, ship.z, sailAreaById(ship.def.areaId));
       ship.heading = ship.leaveHeading;
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
       ship.mesh.rotation.order = 'YXZ';

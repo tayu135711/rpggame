@@ -6819,9 +6819,13 @@ function updateAttackMotions() {
   const all = [...allyModels, ...enemyBattleModels.filter(Boolean), ...defeatingModels.filter(Boolean)];
   all.forEach(mesh => {
     if (!mesh) return;
-    const baseScale = mesh.userData.baseScale || 1;
+    // 行動中の強調表示(拡大・前進)は待機・攻撃の基準へ織り込む(次フレームで消えていた)
+    const highlightFactor = mesh.userData.highlighted && typeof mesh.userData.highlightFactor === 'number'
+      ? mesh.userData.highlightFactor : 1;
+    const baseScale = (mesh.userData.baseScale || 1) * highlightFactor;
     const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
-    const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
+    const bz = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z)
+      + (mesh.userData.highlighted && typeof mesh.userData.highlightZOffset === 'number' ? mesh.userData.highlightZOffset : 0);
 
     // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
     // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。

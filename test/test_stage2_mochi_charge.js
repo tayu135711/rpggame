@@ -107,7 +107,12 @@ check('入力ロック中は移動入力を0にする',
   main.includes('if ((window as any).fieldEventLock) {') && main.includes('desiredDx = 0; desiredDz = 0;'));
 check('突進AIがプレイヤーへ駆け寄る', main.includes('if (e.chargeToPlayer) {') && main.includes('const CHARGE_SPEED = 6.8;'));
 check('突進が届かない場合の保険がある', main.includes('performance.now() - e.chargeStartedAt > 4500'));
-check('突進中は跳ねる動きになる', main.includes('Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24'));
+// 2026/12/16 追随: 跳ねの位相は実時間(performance.now()/95)から
+// フィールド環境時計 envSec*(1000/95) へ変わった(停止復帰時の位相跳び防止。
+// 周期95ms/rad・振幅0.24は不変)。突進中だけ chargeBob になる形も見る。
+check('突進中は跳ねる動きになる',
+  main.includes('const chargeBob = e.chargeToPlayer')
+  && main.includes('Math.abs(Math.sin(envSec * (1000 / 95) + e.mesh.id)) * 0.24'));
 check('ゲート判定にもち兵隊の封鎖が入っている',
   main.includes("(window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;"));
 

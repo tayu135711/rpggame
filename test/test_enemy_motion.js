@@ -121,6 +121,10 @@ console.log('\n[updateAttackMotions] bolt の体の動き');
 const animStart = fxSrc.indexOf('function updateAttackMotions() {');
 const animEnd = fxSrc.indexOf('\n}\n', animStart) + 3;
 const animSrc = fxSrc.slice(animStart, animEnd);
+// loop54追随: updateAttackMotionsが常駐表示の寄せ residentBlend を使うようになったため一緒に抽出する
+const blendStart = fxSrc.indexOf('function residentBlend(');
+const blendEnd = fxSrc.indexOf('\n}\n', blendStart) + 3;
+const blendSrc = fxSrc.slice(blendStart, blendEnd);
 const clock = { t: 100000 };
 let shakes = 0, settles = 0;
 const actx = {
@@ -140,7 +144,7 @@ const actx = {
 };
 const attackSfx = [];
 vm.createContext(actx);
-vm.runInContext(strip('anim.ts', animSrc) + '\nthis.update = updateAttackMotions;', actx);
+vm.runInContext(strip('anim.ts', blendSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
 
 function makeEnemyMesh() {
   const g = new THREE.Group();

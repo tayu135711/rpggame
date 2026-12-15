@@ -2940,6 +2940,17 @@ function spawnPitfallTreasure(): void {
  *  絞りチョコの渦・泡・カカオのかけら)。装飾の配置はすべて添字からの
  *  決定的な計算で、乱数は使わない(配置のシードをずらさないため)。
  *  流される範囲(矩形)は川面の広がりそのままで、歩行判定には関与しない。 */
+/**
+ * チョコ川の筋の端での大きさ比 (2026/12/16 追加・モーション点検ループ47)。
+ * 筋は川の端で反対側へ巻き戻るが、等倍のまま瞬間移動していた
+ * (102ベルト矢印・粒子と同系統の漏れ)。端から0.45以内で流れ方向の
+ * 大きさだけを両端速度0で落とす(流れの速さ・筋の数・流される判定は不変。
+ * 素材は共有なので濃さは触らない)。
+ */
+function chocoRiverStripeEdgeScale01(along: number, len: number): number {
+  const edge = Math.max(0, Math.min(1, (len / 2 - Math.abs(along)) / 0.45));
+  return edge * edge * (3 - 2 * edge);
+}
 function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1, cellCount: number = 2, cells: Array<{ r: number; c: number }> = []): ChocoRiver | null {
   const scene = (typeof window !== 'undefined') ? window.scene : null;
   if (!scene) return null;
@@ -2987,6 +2998,10 @@ function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -
     const base = -len / 2 + (i + 0.5) * (len / stripeCount);
     stripeBase.push(base);
     place(stripe, base, 0.095, 0);
+    // loop47: 初回更新前から端の筋を落としておく(更新側と同じ包絡)
+    const edgeScale0 = Math.max(0.001, chocoRiverStripeEdgeScale01(base, len));
+    if (alongX) stripe.scale.set(edgeScale0, 1, 1);
+    else stripe.scale.set(1, 1, edgeScale0);
     group.add(stripe);
     stripes.push(stripe);
   }
@@ -3846,6 +3861,13 @@ function updateSurpriseElements(dt: number): void {
       const along = ((((base + river.flowT * flowSign) % len) + len) % len) - len / 2;
       if (river.axis === 'x') stripe.position.set(along, 0.095, 0);
       else stripe.position.set(0, 0.095, along);
+      // loop47: 巻き戻しの端で等倍のまま瞬間移動しないよう、流れ方向の
+      // 大きさだけ端で落とす(川幅方向・高さは等倍のまま)
+      const edgeScale = Math.max(0.001, chocoRiverStripeEdgeScale01(along, len));
+      if (stripe.scale) {
+        if (river.axis === 'x') stripe.scale.set(edgeScale, 1, 1);
+        else stripe.scale.set(1, 1, edgeScale);
+      }
     });
     // 泡は流れに合わせて小さく上下する
     for (const b of river.bubbles ?? []) {

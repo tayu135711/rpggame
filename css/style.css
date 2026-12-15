@@ -2615,7 +2615,9 @@ body.title-screen-active #mobile-action {
 
 /* 初回の主人公外見選択 */
 #appearance-modal, #audio-settings-modal { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 1); display: none; align-items: center; justify-content: center; padding: 18px; background: var(--scrim-strong); backdrop-filter: blur(7px) saturate(1.15); }
-#appearance-modal.show, #audio-settings-modal.show { display: flex; animation: modal-fade-in .18s ease-out; }
+/* loop42島: modal-fade-in はキーフレーム未定義で、見た目選択・音声設定が
+   二値で出ていた。既存モーダルと同じ dexRegistrationFadeIn(.18秒)へ寄せる */
+#appearance-modal.show, #audio-settings-modal.show { display: flex; animation: dexRegistrationFadeIn .18s ease-out; }
 #appearance-box, #audio-settings-box { box-sizing: border-box; width: min(650px, calc(100vw - 24px)); max-height: min(680px, calc(100vh - 24px)); overflow: auto; padding: 24px; border: 2px solid rgba(255,228,139,.58); border-radius: 18px; background: linear-gradient(145deg, var(--c-violet-950), var(--c-gray-950)); color: var(--c-amber-50); box-shadow: 8px 9px 0 rgba(2,10,18,.5), inset 0 1px 0 rgba(255,255,255,.1); }
 .appearance-heading { text-align: center; }.appearance-kicker { display: block; color: var(--c-amber-200); font-size: var(--fs-xs); font-weight: 950; letter-spacing: .22em; }
 .appearance-heading h2 { margin: 3px 0 5px; color: var(--c-amber-50); font-size: clamp(21px, 5vw, 30px); letter-spacing: .08em; }.appearance-heading p { margin: 0; color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; }
@@ -14184,7 +14186,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (prefers-reduced-motion: reduce) {
   #island-menu-dropdown-panel.open { animation: none; }
   #island-menu-dropdown-panel { transition-duration: .01ms; }
-  :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms; }
+  /* loop42島: :where() は特異度0のため、.title-btn/.stage-tab-btn/
+     .denpa-slot 等クラス側の transition(.12〜.18秒)に負けて reduced でも
+     動いていた。意図どおり即時にするため重要度を付ける */
+  :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms !important; }
 }
 
 /* 2026/12/06 決定: 縦持ちは廃止し、横画面だけを設計・検証対象にする。
@@ -14371,6 +14376,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked .salvage-splash.is-on,
   /* loop35島: エンディングのスタッフロール(60秒・animationendで閉じる
      ボタン表示)も縦持ちゲート裏で流れ切っていた。横復帰で続きから流す */
+  /* loop42島: 記念撮影の入り(.18/.2秒)も縦持ちゲート裏で終わらせない */
+  body.portrait-orientation-blocked #feast-photo-overlay,
+  body.portrait-orientation-blocked .feast-photo-card,
   body.portrait-orientation-blocked #ending-overlay .ending-scroll {
     animation-play-state: paused !important;
   }
@@ -15421,8 +15429,13 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   background: var(--scrim-strong);
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
+  /* loop42島: 記念撮影だけ入りが無く二値で出ていた。他モーダルと同じ
+     フェード(.18秒)にする(表示条件・閉じ方は不変) */
+  animation: dexRegistrationFadeIn 0.18s ease;
 }
 .feast-photo-card {
+  /* loop42島: 箱側も他モーダルと同じポップ(.2秒) */
+  animation: modal-box-pop-in 0.2s ease-out;
   background: var(--paper); color: var(--ink);
   border: 3px solid var(--ink); border-radius: 18px;
   box-shadow: 6px 6px 0 var(--ink);
@@ -17546,6 +17559,23 @@ body.field-ui-blocked #hud {
 @media (prefers-reduced-motion: reduce) {
   #fusion-reveal-result-box.show {
     animation: none; opacity: 1; transform: none;
+  }
+}
+/* loop42島: 記念撮影の入りと、ボタンでない島系セル(div/span)の
+   ホバー・選択 transition(.1〜.15秒)が reduced でも残っていた。
+   上のボタン用 .01ms 規則は button 要素と列挙クラスにしか届かない。
+   素の姿勢が見える形のため止めるだけでよい(演出長・表示条件は不変) */
+@media (prefers-reduced-motion: reduce) {
+  #feast-photo-overlay, .feast-photo-card { animation: none; }
+  .stage-list-item, .dex-cell, .fusion-cell,
+  .dex-viewer-action-btn, .dex-3d-btn,
+  .denpa-slot-add, .denpa-tray-slot, .denpa-tray-slot-remove,
+  .denpa-btn-next, .denpa-page-arrow, .denpa-btn-act, .denpa-btn-heal,
+  .party-screen-tab, .denpa-equip-member-tab, .denpa-equip-part-btn,
+  .denpa-equip-item-card, .denpa-equip-btn-confirm,
+  #party-box:not(.equipment-mode) .denpa-roster-tab,
+  #title-screen .title-btn::before {
+    transition: none;
   }
 }
 

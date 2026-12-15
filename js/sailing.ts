@@ -7339,6 +7339,18 @@ let seaFishBiteTimer: number | null = null;
 let seaFishPendingCatch: { name: string; sizeCm: number } | null = null;
 let seaFishCooldownUntil = 0;
 let seaFishBobber: any = null;
+let seaFishBobberScale01 = 0; // ウキの出し入れ包絡(0..1)。判定・待ち時間は不変
+let seaFishBobberScaleTarget01 = 0;
+/** ウキの大きさの寄せ(2026/12/16 追加・モーション点検ループ25)。
+ * 投げた瞬間と決着の瞬間に等倍で二値出現・消失していた。0.25秒で寄せる。 */
+function seaFishBobberScaleStep(current: number, target: number, dt: number): number {
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / 0.25;
+  return target > current ? Math.min(target, current + step) : Math.max(target, current - step);
+}
+function seaFishBobberVisualScale01(k: number): number {
+  const c = Math.max(0, Math.min(1, k));
+  return 0.2 + 0.8 * (c * c * (3 - 2 * c));
+}
 let seaFishTarget = { x: 0, z: 0 };
 let seaFishAnim: { fish: any; startAt: number; fromX: number; fromZ: number; caught: { name: string; sizeCm: number } } | null = null;
 let seaFishKeyWasDown = false;
@@ -7428,6 +7440,9 @@ function sailStartSeaFishing(): void {
   };
   const bobber = sailEnsureBobber();
   bobber.position.set(seaFishTarget.x, 0, seaFishTarget.z);
+  seaFishBobberScale01 = 0;
+  seaFishBobberScaleTarget01 = 1;
+  bobber.scale.setScalar(seaFishBobberVisualScale01(0));
   bobber.visible = true;
   if (typeof (window as any).spawnFishingSplash === 'function') {
     (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 1);
@@ -7498,7 +7513,7 @@ function sailLandSeaFish(success: boolean): void {
   seaFishState = 'idle';
   if (sailingActive) sailSetMobileActionHidden(true); // 釣りが終わったら航行中の表示に戻す
   seaFishCooldownUntil = performance.now() + 900;
-  if (seaFishBobber) seaFishBobber.visible = false;
+  seaFishBobberScaleTarget01 = 0; // 決着では縮めて消す(クールダウンは従来どおり)
   if (!success) {
     if (typeof (window as any).spawnFishingSplash === 'function') {
       (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 0.7);
@@ -7561,6 +7576,9 @@ function sailCancelSeaFishing(): void {
   if (sailingActive) sailSetMobileActionHidden(true); // 航行が続く場合は隠したままにする
   seaFishPendingCatch = null;
   seaFishSpot = null;
+  // 中断は帰港・遷移を伴うため即時に隠す(島側へウキを残さない)
+  seaFishBobberScale01 = 0;
+  seaFishBobberScaleTarget01 = 0;
   if (seaFishBobber) seaFishBobber.visible = false;
   if (seaFishAnim) {
     sailDisposeObject(seaFishAnim.fish);
@@ -9352,6 +9370,12 @@ function updateSailing(dt: number): void {
   });
   if (seaFishBobber && seaFishBobber.visible) {
     seaFishBobber.position.y = Math.sin(sailTime * 2.1) * 0.05;
+    seaFishBobberScale01 = seaFishBobberScaleStep(
+      seaFishBobberScale01, seaFishBobberScaleTarget01, stepDt);
+    seaFishBobber.scale.setScalar(seaFishBobberVisualScale01(seaFishBobberScale01));
+    if (seaFishBobberScaleTarget01 <= 0 && seaFishBobberScale01 <= 0) {
+      seaFishBobber.visible = false;
+    }
   }
   if (seaFishAnim && !blocked) {
     const t = (now - seaFishAnim.startAt) / SEA_FISH_JUMP_MS;

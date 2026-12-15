@@ -5838,7 +5838,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
       ? parseInt(String(elementColorHex).replace('#', ''), 16)
       : 0xffe066;
 
-    beginOverlayMotion(model); // 待機上書きで箱へ入る動きが消えていた
+    if (typeof beginOverlayMotion === 'function') beginOverlayMotion(model); // 待機上書きで箱へ入る動きが消えていた
     const start = battleNow();
     let hidden = false;
     let burstDone = false;
@@ -5848,7 +5848,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
     const cleanup = (restore: boolean) => {
       if (done) return;
       done = true;
-      endOverlayMotion(model);
+      if (typeof endOverlayMotion === 'function') endOverlayMotion(model);
       if (restore) {
         try {
           model.visible = true;
@@ -9390,7 +9390,7 @@ window.playBossEntranceCinematic = playBossEntranceCinematic;
 function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => void): void {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
   if (!mesh) { onDone(); return; }
-  beginOverlayMotion(mesh);
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
   const baseY = mesh.position.y;
   const baseScale = mesh.userData.baseScale || 1;
@@ -9408,7 +9408,7 @@ function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => vo
     mesh.scale.setScalar(baseScale);
     mesh.position.y = baseY;
     mesh.rotation.z = baseRotZ;
-    endOverlayMotion(mesh);
+    if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
     onDone();
   })();
 }
@@ -9424,7 +9424,7 @@ window.playBossRoarCinematic = playBossRoarCinematic;
 function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void): void {
   if (isBoss && typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
   if (!mesh) { onDone(); return; }
-  beginOverlayMotion(mesh);
+  if (typeof beginOverlayMotion === 'function') beginOverlayMotion(mesh);
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.06);
   const baseY = mesh.position.y;
   const baseScale = mesh.userData.baseScale || 1;
@@ -9446,7 +9446,7 @@ function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, o
     mesh.scale.setScalar(baseScale);
     mesh.position.y = baseY;
     mesh.rotation.x = baseRotX;
-    endOverlayMotion(mesh);
+    if (typeof endOverlayMotion === 'function') endOverlayMotion(mesh);
     onDone();
   })();
 }

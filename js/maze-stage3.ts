@@ -86,6 +86,10 @@ function updateStage3RipeFloors(dt: number): void {
     stage3RipeFall.t += dt;
     // 等速で沈み始めていたのを加速カーブへ(落下時間0.55秒・深度2.2は不変)
     player.position.y = -2.2 * pitfallFallEase01(stage3RipeFall.t / 0.55);
+    if (stage3RipeFall.floor.hole) {
+      const k = pitfallHoleOpen01(stage3RipeFall.t / 0.55);
+      stage3RipeFall.floor.hole.scale.set(k, 1, k);
+    }
     if (stage3RipeFall.t >= 0.55) {
       stage3RipeFall = null;
       (window as any).surprisePitfallFalling = false;
@@ -107,7 +111,11 @@ function updateStage3RipeFloors(dt: number): void {
     if (f.used) continue;
     if (Math.hypot(player.position.x - f.x, player.position.z - f.z) < 1.3) {
       f.used = true;
-      if (f.hole) f.hole.visible = true;
+      if (f.hole) {
+        f.hole.visible = true;
+        const k = pitfallHoleOpen01(0);
+        f.hole.scale.set(k, 1, k); // 最終サイズで二値出現させない
+      }
       if (typeof SFX !== 'undefined' && typeof SFX.pitfallFall === 'function') SFX.pitfallFall();
       if (typeof window.showToast === 'function') window.showToast('熟れた床が 崩れた！');
       stage3RipeFall = { floor: f, t: 0 };

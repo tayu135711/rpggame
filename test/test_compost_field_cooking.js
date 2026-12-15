@@ -71,6 +71,11 @@ const compostContext = {
   showToast() {},
   saveGame: () => true,
 };
+// 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+if (!compostContext.performance) compostContext.performance = performance;
+if (!compostContext.window) compostContext.window = compostContext;
+if (!compostContext.setTimeout) compostContext.setTimeout = setTimeout;
+if (!compostContext.clearTimeout) compostContext.clearTimeout = clearTimeout;
 vm.createContext(compostContext);
 vm.runInContext(transformSync('island-compost.ts', compostSource).code, compostContext);
 const compost = (expr) => vm.runInContext(expr, compostContext);
@@ -138,6 +143,11 @@ const lifeContext = {
   getNutrientOfFish: (name) => ({ 'アジ': 'protein', 'イワシ': 'protein', 'サバ': 'protein', 'タイ': 'mineral', 'ヒラメ': 'mineral', 'ブリ': 'fat', 'マグロ': 'fat' }[name] || 'protein'),
   NUTRIENT_NAMES: { protein: 'たんぱく質', vitamin: 'ビタミン', carb: '炭水化物', fat: '脂質', mineral: 'ミネラル' },
 };
+// 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+if (!lifeContext.performance) lifeContext.performance = performance;
+if (!lifeContext.window) lifeContext.window = lifeContext;
+if (!lifeContext.setTimeout) lifeContext.setTimeout = setTimeout;
+if (!lifeContext.clearTimeout) lifeContext.clearTimeout = clearTimeout;
 vm.createContext(lifeContext);
 vm.runInContext(transformSync('island-life.ts', lifeSource).code, lifeContext);
 const life = (expr) => vm.runInContext(expr, lifeContext);

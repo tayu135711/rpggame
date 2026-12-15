@@ -72,6 +72,11 @@ check('海賊は海の敵船に移設されている', sailingSrcVis.includes('S
   check('セーブ・復元の関数が抜き出せる', !!restoreSrc && !!getSrc);
   if (restoreSrc && getSrc) {
     const ctx = { console, window: {} };
+    // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+    if (!ctx.performance) ctx.performance = performance;
+    if (!ctx.window) ctx.window = ctx;
+    if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+    if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
     vm.createContext(ctx);
     const code = 'let eventGardenProgress = {};\n' + restoreSrc + '\n' + getSrc;
     const fns = runJsIn(ctx, code, '{ restoreEventGardenSaveState, getEventGardenSaveState }');
@@ -114,6 +119,11 @@ check('解放通知は会話・メニュー中は待つ', /checkEventStageUnlock
         refreshEventTabLoginBadge: () => {},
         setTimeout: (fn) => { fn(); return 0; },
       };
+      // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+      if (!ctx.performance) ctx.performance = performance;
+      if (!ctx.window) ctx.window = ctx;
+      if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+      if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
       vm.createContext(ctx);
       return { ctx, toasts, dialogues };
     };
@@ -161,6 +171,11 @@ check('解放通知は会話・メニュー中は待つ', /checkEventStageUnlock
         loginBonusClaimedDays: claimed,
         storyFlags: flags,
       };
+      // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+      if (!ctx.performance) ctx.performance = performance;
+      if (!ctx.window) ctx.window = ctx;
+      if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+      if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
       vm.createContext(ctx);
       // 抜き出した関数は TS なので runJsIn で変換して動かす
       runJsIn(ctx, badgeSrc + '\nrefreshEventTabLoginBadge();\n', '1');

@@ -170,6 +170,11 @@ function makeEl() {
     document: { getElementById: (id) => ({ 'generic-confirm-panel': panel, 'generic-confirm-message': message, 'btn-generic-confirm-yes': yesBtn, 'btn-generic-confirm-no': noBtn }[id] || null) },
     window: { addEventListener: (type, fn) => { if (type === 'keydown') keyListeners.push(fn); } },
   };
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!context.performance) context.performance = performance;
+  if (!context.window) context.window = context;
+  if (!context.setTimeout) context.setTimeout = setTimeout;
+  if (!context.clearTimeout) context.clearTimeout = clearTimeout;
   vm.createContext(context);
   const code = transformSync(path.join(root, 'js/confirm-dialog.ts'), confirmDialogSrc);
   assert.equal(code.errors.length, 0);
@@ -217,7 +222,11 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   const title = makeEl();
   const caption = makeEl();
   const scheduled = [];
+  let fakeNowMs = 0;
   const context = {
+    // 2026/12/16 追随: 保留タイマーは performance 基準のため偽時計を使う
+    performance: { now: () => fakeNowMs },
+    requestAnimationFrame: (cb) => { cb(); return 1; },
     document: { getElementById: (id) => ({ 'scene-transition-screen': screen, 'scene-transition-title': title, 'scene-transition-caption': caption }[id] || null) },
     window: {
       setTimeout: (cb) => { scheduled.push(cb); return scheduled.length; },
@@ -225,6 +234,11 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
       matchMedia: () => ({ matches: false }),
     },
   };
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!context.performance) context.performance = performance;
+  if (!context.window) context.window = context;
+  if (!context.setTimeout) context.setTimeout = setTimeout;
+  if (!context.clearTimeout) context.clearTimeout = clearTimeout;
   vm.createContext(context);
   const code = transformSync(path.join(root, 'js/modal-manager.ts'), modalManagerSrc);
   assert.equal(code.errors.length, 0);
@@ -246,10 +260,12 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   assert.equal(screen.classList.contains('is-exiting'), false);
   assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(scheduled.length, 1);
+  fakeNowMs += 10000; // 最低表示の残りを消費させる
   scheduled[0]();
   assert.equal(screen.classList.contains('is-exiting'), true);
   assert.equal(qa.isTransitionLoadingVisible(), false);
   assert.equal(scheduled.length, 2);
+  fakeNowMs += 10000; // フェードアウト片付けの残りを消費させる
   scheduled[1]();
   assert.equal(screen.classList.contains('is-active'), false);
   console.log('  [PASS] 遷移ローディング: 表示・非表示・二重表示・未表示時の hide');

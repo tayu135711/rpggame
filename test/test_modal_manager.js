@@ -60,7 +60,11 @@ const pvpOverlayEl = makeOverlay('pvp-room-overlay', 'pvp-overlay', false);
 pvpOverlayEl.hidden = true;
 elements.set('pvp-room-overlay', pvpOverlayEl);
 const scheduled = [];
+let fakeNowMs = 0;
 const context = {
+  // 2026/12/16 追随: 保留タイマー(scheduleHeldTimeout)は performance 基準のため偽時計を使う
+  performance: { now: () => fakeNowMs },
+  requestAnimationFrame: (cb) => { cb(); return 1; },
   document: {
     getElementById: id => elements.get(id) ?? null,
     querySelectorAll: () => [...elements.values()].filter(el => el.__overlay),
@@ -73,6 +77,11 @@ const context = {
     closeConfirmDialog() { context.window.confirmDialogOpen = false; },
   },
 };
+// 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+if (!context.performance) context.performance = performance;
+if (!context.window) context.window = context;
+if (!context.setTimeout) context.setTimeout = setTimeout;
+if (!context.clearTimeout) context.clearTimeout = clearTimeout;
 vm.createContext(context);
 
 const filename = path.join(__dirname, '..', 'js/modal-manager.ts');
@@ -105,9 +114,11 @@ assert.equal(entered, true);
 assert.equal(elements.get('scene-transition-screen').dataset.scene, 'cooking');
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), true);
 assert.equal(elements.get('scene-transition-title').textContent, '料理のじゅんび中');
+fakeNowMs += 10000; // 最低表示の残りを消費させる
 scheduled[0]();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-exiting'), true);
-scheduled[1]();
+fakeNowMs += 10000; // フェードアウト片付けの残りを消費させる
+scheduled[scheduled.length - 1]();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), false);
 
 console.log('Modal manager: open/close state and multiple managed modals passed');

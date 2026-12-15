@@ -80,6 +80,11 @@ console.log('\n[1b. レシピ「きなこだんご」]');
     getNutrientOfFish: () => 'protein',
     NUTRIENT_NAMES: { protein: 'たんぱく質', vitamin: 'ビタミン', carb: '炭水化物', fat: '脂質', mineral: 'ミネラル' },
   };
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!lifeContext.performance) lifeContext.performance = performance;
+  if (!lifeContext.window) lifeContext.window = lifeContext;
+  if (!lifeContext.setTimeout) lifeContext.setTimeout = setTimeout;
+  if (!lifeContext.clearTimeout) lifeContext.clearTimeout = clearTimeout;
   vm.createContext(lifeContext);
   vm.runInContext(transformSync('island-life.ts', lifeSrc).code, lifeContext);
   const life = (expr) => vm.runInContext(expr, lifeContext);

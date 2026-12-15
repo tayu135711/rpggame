@@ -53,6 +53,11 @@ console.log('--- 素材ストックと星くずメロン ---');
     saveGame: () => true,
   };
   ctx.window = ctx;
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   vm.runInContext(strip('island-compost.ts', read('js/island-compost.ts')), ctx, { filename: 'island-compost.ts' });
   const ev = (s) => vm.runInContext(s, ctx);
@@ -98,6 +103,11 @@ console.log('--- イベントクリア報酬(まつりの実りなし・数値�
   ctx.window.updateCurrencyUI = () => {};
   ctx.window.saveGame = () => {};
   ctx.window.showToast = () => {};
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   const prelude = `
     let eventGardenProgress = {
@@ -171,6 +181,11 @@ console.log('--- 星くずメロンの組み合わせ料理 ---');
     NUTRIENT_NAMES: { protein: 'たんぱく質', vitamin: 'ビタミン', carb: '炭水化物', fat: '脂質', mineral: 'ミネラル' },
   };
   ctx.window = ctx.window;
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   vm.runInContext(strip('island-life.ts', read('js/island-life.ts')), ctx, { filename: 'island-life.ts' });
   const ev = (s) => vm.runInContext(s, ctx);

@@ -88,6 +88,11 @@ console.log('--- どうぐやの素材購入と料理 ---');
     NUTRIENT_NAMES: { protein: 'たんぱく質', vitamin: 'ビタミン', carb: '炭水化物', fat: '脂質', mineral: 'ミネラル' },
   };
   ctx.window = ctx;
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   const ev = (s) => vm.runInContext(s, ctx);
   vm.runInContext(strip('island-compost.ts', read('js/island-compost.ts')), ctx, { filename: 'island-compost.ts' });
@@ -150,6 +155,11 @@ console.log('--- 旧セーブのまつりの実りの換金 ---');
   const saveSrc = read('js/save.ts');
   const ctx = { console };
   ctx.window = ctx;
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   const code = 'let festivalFruitConversionCoins = 0;\n' + sliceFn(saveSrc, 'migrateSaveData');
   vm.runInContext(strip('save.ts', code), ctx, { filename: 'save-slice.ts' });
@@ -194,6 +204,11 @@ console.log('--- イベント報酬にまつりの実りが含まれない ---')
   ctx.window.updateCurrencyUI = () => {};
   ctx.window.saveGame = () => {};
   ctx.window.showToast = () => {};
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   const prelude = `
     let eventGardenProgress = {
@@ -248,6 +263,11 @@ console.log('--- 旧セーブ読み込みで在庫と丘の段階が保たれる
     saveGame: () => true,
   };
   ctx.window = ctx;
+  // 2026/12/16 追随: 本体が performance/window を参照するため不足分を補う
+  if (!ctx.performance) ctx.performance = performance;
+  if (!ctx.window) ctx.window = ctx;
+  if (!ctx.setTimeout) ctx.setTimeout = setTimeout;
+  if (!ctx.clearTimeout) ctx.clearTimeout = clearTimeout;
   vm.createContext(ctx);
   const ev = (s) => vm.runInContext(s, ctx);
   vm.runInContext(strip('island-compost.ts', read('js/island-compost.ts')), ctx, { filename: 'island-compost.ts' });

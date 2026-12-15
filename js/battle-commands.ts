@@ -1269,6 +1269,10 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (typeof rollSignatureBindSticky === 'function' && rollSignatureBindSticky(fighter)) {
         (enemy as any).boundSticky = true;
       }
+      // loop27: 足止めだけ輪・反応が無かった(能力ダウンは反応あり)
+      const bindMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
+      if (bindMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(bindMesh, effectElement, 'debuff');
+      if (bindMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(bindMesh, 'debuff');
       log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
     } else {
       log(`<b>${enemy.type.name}</b> には きかなかった！`);
@@ -1293,6 +1297,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       target.atkDebuffTurns = mergedAtkDown.turns;
       // 2026/12/03(第14弾 di): デバフを受けた敵も身をすくめる
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
+      // loop27: 反応だけで対象の輪が無かった(アリーナ・対戦・協力は輪あり)
+      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff');
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の こうげきりょくが さがった！' : 'てきの こうげきりょくが さがった！') : `${enemy.type.name} の こうげきりょくが さがった！`);
@@ -1314,6 +1320,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       target.defBuffMult = mergedDefDown.mult;
       target.defBuffTurns = mergedDefDown.turns;
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
+      // loop27: 反応だけで対象の輪が無かった(アリーナ・対戦・協力は輪あり)
+      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff');
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の ぼうぎょりょくが さがった！' : 'てきの ぼうぎょりょくが さがった！') : `${enemy.type.name} の ぼうぎょりょくが さがった！`);
@@ -1334,6 +1342,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       target.spdBuffMult = mergedSpdDown.mult;
       target.spdBuffTurns = mergedSpdDown.turns;
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
+      // loop27: 反応だけで対象の輪が無かった(アリーナ・対戦・協力は輪あり)
+      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff');
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の すばやさが さがった！' : 'てきの すばやさが さがった！') : `${enemy.type.name} の すばやさが さがった！`);
@@ -1367,6 +1377,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     applySkillStatusEffects(effSkill, hitTargets, true);
   }
   updateAllyHpList();
+  updateHpBar(); // loop27: デバフ・状態異常の敵バッジが次の更新まで出なかった
   // モーションの余韻まで見せてから次へ進む(効果は付け終わっている)
   await wait(Math.max(240, supportMotionStartAt + supportMotionMs - Date.now()));
   battleActionVariant = 'default';
@@ -1405,20 +1416,27 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
     // 2026/12/03 追加(dw): ボス耐性。ボスは こんらん・にらむの付与確率が半分、
     // どくの継続ダメージ(dotPctPerTurn)も半分。おこりはそのまま。
     const bossResist = t.isBoss ? 0.5 : 1;
+    // loop27: 付いた状態異常がログだけで、対象に何も起きていなかった。
+    // 1つでも付いたら最後に輪と反応を1回だけ出す(重ねない)。
+    let statusApplied = false;
     if (!debuffImmune && (skill.confuseChance || 0) > 0 && Math.random() < (skill.confuseChance as number) * bossResist) {
+      statusApplied = true;
       t.confuseTurns = skill.confuseTurns || 2;
       log(`<span style="color:var(--purple);">${t.type.name} は こんらんした！</span>`);
     }
     if ((skill.angerChance || 0) > 0 && Math.random() < (skill.angerChance as number)) {
+      statusApplied = true;
       t.angerTurns = skill.angerTurns || 2;
       t.angerAtkMult = 1.3;
       log(`<span style="color:var(--red);">${t.type.name} は おこった！ こうげきりょくが 上がった！</span>`);
     }
     if (!debuffImmune && (skill.glareChance || 0) > 0 && Math.random() < (skill.glareChance as number) * bossResist) {
+      statusApplied = true;
       t.glareTurns = skill.glareTurns || 1;
       log(`<span style="color:var(--dark);">${t.type.name} は にらまれて うごけなくなりそうだ！</span>`);
     }
     if (!debuffImmune && (skill.poisonChance || 0) > 0 && Math.random() < (skill.poisonChance as number)) {
+      statusApplied = true;
       t.dotTurns = skill.poisonTurns || 3;
       t.dotPctPerTurn = (skill.poisonPct || 0.06) * bossResist;
       t.dotLabel = 'どく';
@@ -1428,11 +1446,17 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
     // 2026/12/11 追加(キャラ強さ調整): やけど (どくと同じ継続ダメージの枠)。
     // どくと同時には重ならず、あとから付いた方に置き換わる (枠共有の現行仕様)。
     if (!debuffImmune && (skill.burnChance || 0) > 0 && Math.random() < (skill.burnChance as number)) {
+      statusApplied = true;
       t.dotTurns = skill.burnTurns || 3;
       t.dotPctPerTurn = (skill.burnPct || 0.06) * bossResist;
       t.dotLabel = 'やけど';
       t.dotColorVar = '--red';
       log(`<span style="color:var(--red);">${t.type.name} は 「やけど」状態になった！</span>`);
+    }
+    if (statusApplied) {
+      const statusMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh;
+      if (statusMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff');
+      if (statusMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(statusMesh, 'debuff');
     }
   });
 }
@@ -1963,6 +1987,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       if (typeof rollSignatureBindSticky === 'function' && rollSignatureBindSticky(fighter)) {
         (e as any).boundSticky = true;
       }
+      // loop27: 足止めだけ輪・反応が無かった(攻撃力ダウンは反応あり)
+      const bindMeshAtk = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : (e as any).mesh;
+      if (bindMeshAtk && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(bindMeshAtk, skill.effectElement || fighter.element || 'nature', 'debuff');
+      if (bindMeshAtk && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(bindMeshAtk, 'debuff');
       log(`${e.type.name} は からみつかれて うごけなくなった！`);
     } else {
       log(`${e.type.name} には きかなかった！`);
@@ -1979,6 +2007,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       e.atkDebuffTurns = mergedAtkDown.turns;
       // 2026/12/03(第14弾 di): デバフを受けた敵も身をすくめる
       const eMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : (e as any).mesh;
+      // loop27: 反応だけで対象の輪が無かった
+      if (eMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(eMesh, skill.effectElement || fighter.element || 'nature', 'debuff');
       if (eMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(eMesh, 'debuff');
       log(`${e.type.name} の こうげきりょくが さがった！`);
     } else if (!skill.bindTarget) {
@@ -1998,10 +2028,23 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
-      window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; f.boundTurns = 0; });
+      window.getAllFighters().forEach((f: Fighter) => {
+        // loop27: 実際に解けた味方だけに緑の光と反応を出す(範囲は従来どおり。
+        // 浄化技のcleanseはloop26で反応まで揃えたが、こちらは無動作だった)。
+        const changedCleanseSelf = (f.atkDebuffTurns || 0) > 0 || !!f.bound || (f.boundTurns || 0) > 0;
+        f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; f.boundTurns = 0;
+        if (changedCleanseSelf && f.hp > 0) {
+          const cleanseMesh = findModelFor(f);
+          if (cleanseMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(cleanseMesh, { color: 0xa8f0c8 });
+          if (cleanseMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(cleanseMesh, 'buff');
+        }
+      });
     }
     log('みかた全員の からだの へんかが もとにもどった！');
   }
+  // loop27: 足止め・攻撃力ダウン・状態異常・浄化のバッジをその場で反映する
+  updateHpBar(); // loop27
+  updateAllyHpList();
 
   // 着弾のアップを少し見せてから通常のカメラへ戻る(カット割りが無いときは従来どおり)
   const impactHoldMs = (typeof window.cineIsActive === 'function' && window.cineIsActive()) ? 520 : 180;
@@ -2208,6 +2251,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'atkDown', t.atkDebuffMult, mergedUltAtkDown.mult, mergedUltAtkDown.turns);
       t.atkDebuffMult  = mergedUltAtkDown.mult;
       t.atkDebuffTurns = mergedUltAtkDown.turns;
+      // loop27: 追加効果が当たった対象に輪が無かった(敵必殺と対で追加)
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの こうげきりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'defDown') {
@@ -2222,6 +2267,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'defDown', t.defBuffMult, mergedUltDefDown.mult, mergedUltDefDown.turns);
       t.defBuffMult  = mergedUltDefDown.mult;
       t.defBuffTurns = mergedUltDefDown.turns;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの ぼうぎょりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'spdDown') {
@@ -2236,6 +2282,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'spd', t.spdBuffMult, mergedUltSpdDown.mult, mergedUltSpdDown.turns);
       t.spdBuffMult  = mergedUltSpdDown.mult;
       t.spdBuffTurns = mergedUltSpdDown.turns;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの すばやさが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'poison' || typeRef.ultimateEffect === 'burn') {
@@ -2250,6 +2297,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       t.dotPctPerTurn = allyNum('allyDotPctPerTurn', (typeRef.dotPctPerTurn as number) || 0.06);
       t.dotLabel      = label;
       t.dotColorVar   = isBurn ? '--red' : '--defend';
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
     });
     if (ultHitCount > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">てきが 「${label}」状態になった！</span>`);
   } else if (typeRef.ultimateEffect === 'doubleStrike' && allySurvivors.length > 0) {
@@ -2285,6 +2333,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       log(`${boundTarget.type.name} には デバフが きかなかった！`);
     } else if (bindHit) {
       boundTarget.bound = true;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(boundTarget) : (boundTarget as any).mesh, ultElement, 'debuff');
       log(`<span style="color:var(--dark);">${boundTarget.type.name} は 根っこに からみつかれて 動けない！</span>`);
     } else {
       log(`${boundTarget.type.name} には きかなかった！`);
@@ -2296,7 +2345,10 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       allySurvivors.filter((t: BattleEnemy) => isDebuffImmuneTarget(t))
         .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
     }
-    sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
+    sleepers.forEach((t: BattleEnemy) => {
+      t.bound = true;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
+    });
     // 2026/12/15 修正(残り点検): 一部だけ眠っても「全員」と出ていた
     if (sleepers.length > 0 && sleepers.length >= allySurvivors.length) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
     else sleepers.forEach((t: BattleEnemy) => log(`<span style="color:var(--dark);">${escapeHtml(t.type.name)} は ねむってしまった！</span>`));
@@ -2310,6 +2362,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, actualHeal, { skill: moveName });
     updateAllyHpList();
+    // loop27: 吸収回復の紫の光が無かった(支援技・アリーナの吸収は光が出る)
+    if (actualHeal > 0 && model && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(model, { color: 0xc89bff });
     showAllyHealPopup(actualHeal, (typeof findModelFor === 'function') ? findModelFor(fighter) : null);
     if (actualHeal > 0) log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)} は 力を吸いとり ${actualHeal} かいふくした！</span>`);
     else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)} は 力を吸いとったが、HPは まんたんだ！</span>`);
@@ -2319,6 +2373,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, mergedGuardUp.mult, mergedGuardUp.turns);
     fighter.defBuffMult  = mergedGuardUp.mult;
     fighter.defBuffTurns = mergedGuardUp.turns;
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, ultElement, 'buff');
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)} は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'selfBuff') {
     // 2026/12/02 追加(技ログ): 自己攻撃バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
@@ -2326,6 +2381,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'atk', fighter.atkBuffMult, mergedSelfBuff.mult, mergedSelfBuff.turns);
     fighter.atkBuffMult  = mergedSelfBuff.mult;
     fighter.atkBuffTurns = mergedSelfBuff.turns;
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, ultElement, 'buff');
     log(`<span style="color:var(--red);">${escapeHtml(fighter.name)} は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'dispel') {
     // 2026/09/11 修正: 敵側(battle-ui.ts)はatk/def/spd/critの4種すべてを打ち消すのに対し、
@@ -2335,6 +2391,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     allySurvivors.forEach((t: BattleEnemy) => {
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
       dispelHitCount++;
+      const hadUltBuffAlly = (t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0;
+      if (hadUltBuffAlly && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
@@ -2352,6 +2410,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
         const mergedUltSpd = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, ultSpdDownMult, allyNum('allyUltimateSpdDownTurns', 2)) : { mult: ultSpdDownMult, turns: allyNum('allyUltimateSpdDownTurns', 2) };
         t.spdBuffMult = mergedUltSpd.mult;
         t.spdBuffTurns = mergedUltSpd.turns;
+        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
       });
       if (spdHitCount > 0) log(`<span style="color:var(--dark);">てきの すばやさが さがった！</span>`);
     }
@@ -2365,6 +2424,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
         const mergedPartyDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, partyDefMult, allyNum('allyUltimatePartyDefTurns', 2)) : { mult: partyDefMult, turns: allyNum('allyUltimatePartyDefTurns', 2) };
         f.defBuffMult = mergedPartyDef.mult;
         f.defBuffTurns = mergedPartyDef.turns;
+        const partyDefMesh = findModelFor(f);
+        if (partyDefMesh && partyDefMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(partyDefMesh, ultElement, 'buff');
+        if (partyDefMesh && partyDefMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(partyDefMesh, 'buff');
       });
       log(`<span style="color:var(--blue);">みかた全員の 守りが 上がった！</span>`);
     }
@@ -2379,13 +2441,19 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       allySurvivors.filter((t: BattleEnemy) => isDebuffImmuneTarget(t))
         .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
     }
-    confused.forEach((t: BattleEnemy) => { t.confuseTurns = (typeRef.ultimateConfuseTurns as number) || 2; });
+    confused.forEach((t: BattleEnemy) => {
+      t.confuseTurns = (typeRef.ultimateConfuseTurns as number) || 2;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
+    });
     if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.type.name).join('、')} は こんらんした！</span>`);
   }
   const ultAngerChance = (typeRef.ultimateAngerChance as number) || 0;
   if (ultAngerChance > 0 && allySurvivors.length > 0) {
     const angered = allySurvivors.filter(() => Math.random() < ultAngerChance);
-    angered.forEach((t: BattleEnemy) => { t.angerTurns = (typeRef.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3; });
+    angered.forEach((t: BattleEnemy) => {
+      t.angerTurns = (typeRef.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3;
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
+    });
     if (angered.length > 0) log(`<span style="color:var(--red);">${angered.map(t => t.type.name).join('、')} は おこった！ こうげきりょくが 上がった！</span>`);
   }
 
@@ -2393,6 +2461,10 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   // 同じく平均ダメージを中央に大きく出す(合計のログは今まで通り残す)。
   // 2026/12/03 修正(第1周QA): 追撃(doubleStrike)まで含めたあとに出す(敵ボス側と同じ順番)。
   // 前は追撃の前に出していて、追撃ぶん少なく表示されていた。
+  // loop27: 追加効果(デバフ・自己バフ・全体守り)のバッジが次の更新まで
+  // 出なかった(敵必殺は末尾で味方リストを更新していた)。
+  updateHpBar(); // loop27
+  updateAllyHpList(); // loop27
   if (typeof window.showAreaDamageSummary === 'function') {
     window.showAreaDamageSummary(totalDmg, targets.length);
   }

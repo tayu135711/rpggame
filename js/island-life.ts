@@ -206,7 +206,7 @@ function renderCookingModal() {
     status.textContent = cookedMeals.length > 0 ? `もっているおべんとう ${getMealStockTotal()}食（上限${MEAL_STOCK_CAP}食） 出発すると「食べる」ぶんに ✓` : 'まだ おべんとうが ないよ';
     list.innerHTML = cookedMeals.length === 0
       ? '<div class="cooking-empty">「つくる」で 魚をつかって おべんとうを作ろう。<br>食べると 栄養が胃袋に入って、戦闘の総攻撃で使えるよ。</div>'
-      : cookedMeals.map((m, i) => { const img = dishImageHtml(m.name, 'cooking-dish-img'); return `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`; }).join('');
+      : cookedMeals.map((m, i) => { const img = dishImageHtml(m.name, 'cooking-dish-img'); return `<button class="cooking-bento${m === activeIslandMeal ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-bento="${i}" aria-pressed="${m === activeIslandMeal}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${m === activeIslandMeal ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${escapeMealText(m.nutrient)}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`; }).join('');
     list.querySelectorAll<HTMLButtonElement>('.cooking-bento').forEach(b => b.addEventListener('click', () => {
       const meal = cookedMeals[Number(b.dataset.bento)]; if (!meal) return;
       activeIslandMeal = meal; mealSkipNext = false; (window as any).cookingBuff = meal; renderCookingModal();
@@ -227,7 +227,7 @@ function renderCookingModal() {
       return `<button class="cooking-recipe cooking-recipe-locked" data-recipe-locked="${i}"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>？？？のおべんとう</span><span class="cooking-recipe-desc">${escapeMealText(hint)}</span></button>`;
     }
     const img = dishImageHtml(r.name, 'cooking-dish-img');
-    return `<button class="cooking-recipe${img ? ' has-dish-img' : ''}" data-recipe="${i}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${r.nutrient}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</span></button>`;
+    return `<button class="cooking-recipe${img ? ' has-dish-img' : ''}" data-recipe="${i}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${escapeMealText(r.nutrient)}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</span></button>`;
   }).join('')
   // 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋素材1つで作る
   + `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋素材1つで、栄養と効果が決まるよ</span></button>`;
@@ -684,7 +684,31 @@ function addCookedMeal(meal: IslandMeal): void {
   if (typeof saveGame === 'function') saveGame(false);
 }
 function restoreCookingSaveState(state: any) {
-  cookedMeals = Array.isArray(state?.cookedMeals) ? state.cookedMeals.filter((m: any) => m && typeof m.name === 'string' && typeof m.uses === 'number') : [];
+  // 2026/12/15 修正(セーブ夜間点検): 栄養IDは既知のものだけを許可し、個数・効果値を
+  // 範囲内へ丸める。未検証の nutrient がクラス名へ入りHTML注入になる経路と、
+  // 所持上限(合計99食)を素通りする経路を塞ぐ。
+  const knownNutrients = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
+  const clampMeal = (v: any, fallback: number, min: number, max: number) =>
+    Math.max(min, Math.min(max, (typeof v === 'number' && Number.isFinite(v)) ? v : fallback));
+  let mealStockLeft = MEAL_STOCK_CAP;
+  cookedMeals = (Array.isArray(state?.cookedMeals) ? state.cookedMeals.slice(0, 200) : [])
+    .filter((m: any) => m && typeof m.name === 'string' && m.name && typeof m.uses === 'number' && Number.isFinite(m.uses) && m.uses > 0)
+    .map((m: any): IslandMeal => {
+      const uses = Math.min(mealStockLeft, Math.floor(m.uses));
+      mealStockLeft -= uses;
+      return {
+        name: m.name.slice(0, 60),
+        description: (typeof m.description === 'string') ? m.description.slice(0, 200) : '',
+        atkMult: clampMeal(m.atkMult, 1, 0.5, 2),
+        poisonResist: clampMeal(m.poisonResist, 0, 0, 0.9),
+        critBonus: clampMeal(m.critBonus, 0, 0, 0.5),
+        uses,
+        ...(knownNutrients.includes(m.nutrient) ? { nutrient: m.nutrient as Nutrient } : {}),
+        ...(typeof m.fishName === 'string' && m.fishName ? { fishName: m.fishName.slice(0, 60) } : {}),
+        ...(typeof m.comboIngredient === 'string' && m.comboIngredient ? { comboIngredient: m.comboIngredient.slice(0, 60) } : {}),
+      };
+    })
+    .filter((m: IslandMeal) => m.uses > 0);
   // 栄養を持たない旧セーブのおべんとうは、同じ名前のレシピから栄養を補う
   cookedMeals.forEach((m: IslandMeal) => { if (!m.nutrient) { const r = MEAL_RECIPES.find(x => x.name === m.name); if (r) m.nutrient = r.nutrient; } });
   // 2026/12/03 追加(料理B・レシピ集め): おぼえたレシピを復元する。
@@ -725,7 +749,7 @@ function renderMealSelectModal(): void {
   list.innerHTML = cookedMeals.map((m, i) => {
     const img = dishImageHtml(m.name, 'cooking-dish-img');
     const selected = !mealSkipNext && m === activeIslandMeal;
-    return `<button class="cooking-bento${selected ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-meal="${i}" aria-pressed="${selected}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${selected ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${m.nutrient}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`;
+    return `<button class="cooking-bento${selected ? ' is-next' : ''}${img ? ' has-dish-img' : ''}" data-meal="${i}" aria-pressed="${selected}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${escapeMealText(m.fishName ? `${m.fishName}の${m.name}` : m.name)}${selected ? '<b class="cooking-next-tag">つぎに食べる</b>' : ''}</span><span class="cooking-recipe-desc">${escapeMealText(m.description)} のこり ${m.uses}食</span>${m.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${escapeMealText(m.nutrient)}">${escapeMealText(getMealNutrientText(m))}</span>` : ''}</span></button>`;
   }).join('')
   + `<button class="cooking-bento${mealSkipNext ? ' is-next' : ''}" data-meal-skip="1" aria-pressed="${mealSkipNext}"><span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>食べない${mealSkipNext ? '<b class="cooking-next-tag">つぎは食べない</b>' : ''}</span><span class="cooking-recipe-desc">おべんとうを温存して出発する</span></span></button>`;
   list.querySelectorAll<HTMLButtonElement>('[data-meal]').forEach(b => b.addEventListener('click', () => {

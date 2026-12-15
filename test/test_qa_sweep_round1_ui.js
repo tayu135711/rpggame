@@ -217,7 +217,13 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   const title = makeEl();
   const caption = makeEl();
   const scheduled = [];
+  // 2026/12/16: modal-manager.ts の scheduleHeldTimeout（縦持ち・タブ非表示中は
+  // 待ち時間を消費しないタイマー）が performance.now() で残り時間を数えるように
+  // なったため、ブラウザ同様に performance を渡す。手動で進める時計にして、
+  // タイマーの発火タイミングをテスト側で決められるようにする（モック不足の修正）。
+  let fakeNowMs = 0;
   const context = {
+    performance: { now: () => fakeNowMs },
     document: { getElementById: (id) => ({ 'scene-transition-screen': screen, 'scene-transition-title': title, 'scene-transition-caption': caption }[id] || null) },
     window: {
       setTimeout: (cb) => { scheduled.push(cb); return scheduled.length; },
@@ -246,10 +252,14 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   assert.equal(screen.classList.contains('is-exiting'), false);
   assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(scheduled.length, 1);
+  // 最低表示2600msを時計で進めてから保留タイマーを発火させる
+  fakeNowMs += 2600;
   scheduled[0]();
   assert.equal(screen.classList.contains('is-exiting'), true);
   assert.equal(qa.isTransitionLoadingVisible(), false);
   assert.equal(scheduled.length, 2);
+  // フェードアウト片付け320msも同様に進める
+  fakeNowMs += 320;
   scheduled[1]();
   assert.equal(screen.classList.contains('is-active'), false);
   console.log('  [PASS] 遷移ローディング: 表示・非表示・二重表示・未表示時の hide');

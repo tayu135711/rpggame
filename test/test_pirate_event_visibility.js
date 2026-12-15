@@ -101,6 +101,10 @@ check('解放通知は会話・メニュー中は待つ', /checkEventStageUnlock
       const dialogues = [];
       const ctx = {
         console,
+        // 2026/12/16: checkEventStageUnlockNotice が縦持ちゲート中は待つようになり
+        // window.isPortraitOrientationBlocked を参照するため、ブラウザ同様に window を
+        // 渡す。横向き（ブロックされていない）状態として false を返す（モック不足の修正）。
+        window: { isPortraitOrientationBlocked: () => false },
         storyFlags: flags,
         party: partyMembers,
         stageSelectOpen: false,

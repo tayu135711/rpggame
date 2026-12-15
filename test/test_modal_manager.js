@@ -60,7 +60,13 @@ const pvpOverlayEl = makeOverlay('pvp-room-overlay', 'pvp-overlay', false);
 pvpOverlayEl.hidden = true;
 elements.set('pvp-room-overlay', pvpOverlayEl);
 const scheduled = [];
+// 2026/12/16: modal-manager.ts の scheduleHeldTimeout（縦持ち・タブ非表示中は
+// 待ち時間を消費しないタイマー）が performance.now() で残り時間を数えるように
+// なったため、ブラウザ同様に performance を渡す。手動で進める時計にして、
+// タイマーの発火タイミングをテスト側で決められるようにする（モック不足の修正）。
+let fakeNowMs = 0;
 const context = {
+  performance: { now: () => fakeNowMs },
   document: {
     getElementById: id => elements.get(id) ?? null,
     querySelectorAll: () => [...elements.values()].filter(el => el.__overlay),
@@ -105,8 +111,12 @@ assert.equal(entered, true);
 assert.equal(elements.get('scene-transition-screen').dataset.scene, 'cooking');
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), true);
 assert.equal(elements.get('scene-transition-title').textContent, '料理のじゅんび中');
+// 最低表示2600msを時計で進めてから保留タイマーを発火させる
+fakeNowMs += 2600;
 scheduled[0]();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-exiting'), true);
+// フェードアウト片付け320msも同様に進める
+fakeNowMs += 320;
 scheduled[1]();
 assert.equal(elements.get('scene-transition-screen').classList.contains('is-active'), false);
 

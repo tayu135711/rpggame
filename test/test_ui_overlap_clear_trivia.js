@@ -30,8 +30,11 @@ check('島側にクリア演出の占有判定がある',
   islandStage.includes('function isStageClearPresentationOpen(): boolean') &&
   islandStage.includes("resultModal.style.display === 'flex'") &&
   islandStage.includes("celebration.classList.contains('show')"));
-check('店紹介は会話・クリア結果・ログインボーナスの表示中は待つ',
-  /openingCutscenePlaying \|\| \(typeof dialogueOpen !== 'undefined' && dialogueOpen\) \|\| isIslandMenuOpen\(\) \|\|\n\s+\(typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen\(\)\)/.test(islandStage));
+// 2026/12/16: 店紹介の待ち条件に縦持ちゲート（isPortraitOrientationBlocked）が
+// 意図して追加されたため、正規表現を新しい条件の並びに合わせた。あわせて、
+// チェック名にあるログインボーナス表示中の待ちも実際に照合するようにした。
+check('店紹介は縦持ちゲート・会話・クリア結果・ログインボーナスの表示中は待つ',
+  /openingCutscenePlaying \|\| \(window as any\)\.isPortraitOrientationBlocked\?\.\(\) \|\| \(typeof dialogueOpen !== 'undefined' && dialogueOpen\) \|\| isIslandMenuOpen\(\) \|\|\n\s+\(typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen\(\)\) \|\|\n\s+\(!!loginBonus && loginBonus\.style\.display === 'flex'\)/.test(islandStage));
 check('イベント解放通知もクリア結果の表示中は待つ',
   /if \(typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen\(\)\) \{ eventUnlockNoticeWatchId = setTimeout\(tick, 500\); return; \}/.test(islandStage));
 

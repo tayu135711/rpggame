@@ -249,6 +249,13 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
     ev("for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }");
     // 各ステージの導入会話(setupStageN後に数百ms遅れて開く)は、開いている間は村の対象が反応しない仕様になったので、テストでは出さない
     ev("window.showDialogueOnce = function () {}; showDialogueOnce = function () {};");
+    // 天気・時間帯の雰囲気適用は村の出入りと無関係に空色を上書きする(夜・雨の補正)。
+    // 家の中では適用が止まり、外へ出た直後の分境界で初めて適用されると、
+    // vtSetIndoor(false) が戻した村の空色が確認前に補正色へ変わって競合する
+    // (2026/12/16 CIで「外へ出ると村の空に戻る」だけ失敗。実測でも適用後は
+    // 村の空 e8a8c6 が夜色 54455c へ変わる)。ここで固定したいのは村側の
+    // 空色の出し入れなので、雰囲気適用は止める(天気自体は test_weather_time.js)。
+    ev("window.updateWeatherTime = function () {};");
     ev("setupStage1();");
     ev('dialogueOpen = false; window.dialogueOpen = false;');
     check('ステージ1の村で刷新モジュールが有効になる', ev('vtActive') === true);

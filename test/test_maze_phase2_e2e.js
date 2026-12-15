@@ -817,9 +817,13 @@ async function openBossRewardAndReturn(stageNo) {
       return !!m && m.classList.contains('show');
     }, 20000);
     { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
-    // 2026/12/16 追随(loop16/17): 漂着はrAF dt積算・ロード最低表示は保留タイマーになり開始が遅れる。
-    // openingCutscenePlaying の初期値 false で「終了」待ちが開始前に成立し、漂着中に港へ
-    // テレポートして位置を上書きされていた。序盤編と同じく終了時の会話開始まで待つ。
+    // 2026/12/16 修正(公開CI失敗): openingCutscenePlaying は初期値も false で
+    // islandPlayer も開始前から居るため、従来の待ちはカットシーン開始前に
+    // 即成立していた(実測: 開始クリック後9msで通過)。その後の drainDialogues は
+    // 演出中(会話なし)が1秒続いて抜け、港へ置いた位置も演出に上書きされ、
+    // 出発確認待ちの最中に開始会話(キュー13行)が開いて誰も送らずタイムアウトした。
+    // smoke版と同じく、カットシーン終了時に同期で開く開始会話が始まったことまで
+    // 含めて待ってから読み切る。
     await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer && typeof dialogueOpen !== 'undefined' && dialogueOpen`, 60000);
     await drainDialogues(30000);
     check('島に着く', true, dumpState());

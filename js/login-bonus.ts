@@ -43,7 +43,7 @@ let loginBonusCyclesCompleted = 0;
 let loginBonusOpen = false;
 // 2026/12/15 修正(モーション点検): 7日目受け取り後の遅延クローズのタイマー。
 // 手動で閉じたあとに発火して紹介会話や再クローズが割り込まないよう保持する。
-let loginBonusFinaleTimer: ReturnType<typeof setTimeout> | null = null;
+let loginBonusFinaleTimer: { cancel: () => void } | null = null;
 // 2026/12/03 追加(小バグ): 「あとで」で閉じた日(JSTの日付)。同じ日の再表示を抑える。
 // 受け取った日(loginBonusLastDate)とは別に持つ。セーブにも残す(save.ts)。
 let loginBonusDismissedDate = '';
@@ -90,7 +90,7 @@ function renderLoginBonusCards(): void {
 function closeLoginBonus(): void {
   // 2026/12/15 修正(モーション点検): 手動クローズで7日目の遅延タイマーを止める。
   // 止めないと、閉じて別の画面を開いたあとにタイマーが割り込んでいた。
-  if (loginBonusFinaleTimer !== null) { clearTimeout(loginBonusFinaleTimer); loginBonusFinaleTimer = null; }
+  if (loginBonusFinaleTimer !== null) { loginBonusFinaleTimer.cancel(); loginBonusFinaleTimer = null; }
   // 2026/12/06 追加(タケオのボイス): 閉じたら再生中のボイスも止める
   if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
   const modal = document.getElementById('login-bonus-modal');
@@ -164,8 +164,12 @@ function claimLoginBonus(): void {
   // 1周期目の達成時だけ、タケオがイベントステージを紹介する
   // (2026/12/03 追加の紹介フロー。2周期目以降は閉じるだけ)。
   if (isFinale) {
-    if (loginBonusFinaleTimer !== null) clearTimeout(loginBonusFinaleTimer);
-    loginBonusFinaleTimer = setTimeout(() => {
+    if (loginBonusFinaleTimer !== null) loginBonusFinaleTimer.cancel();
+    // 縦持ち・タブ非表示中は1200msを消費しない(ゲート裏でモーダルが閉じ、
+    // 紹介会話まで始まって既読が消費されていた。待ち時間は不変)
+    const scheduleFinale = (window as any).scheduleHeldTimeout as
+      ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+    const finaleFn = () => {
       loginBonusFinaleTimer = null;
       // 発火時にも状態を再確認する(手動クローズ済み・開き直し直後などに割り込まない)
       if (!loginBonusOpen) return;
@@ -177,7 +181,10 @@ function claimLoginBonus(): void {
       // 同じ紹介を出す (seen フラグは showDialogueOnce が実際に流れたときだけ立つ)。
       if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
       showLoginBonusDay7Intro();
-    }, 1200);
+    };
+    loginBonusFinaleTimer = typeof scheduleFinale === 'function'
+      ? scheduleFinale(finaleFn, 1200)
+      : (() => { const id = setTimeout(finaleFn, 1200); return { cancel: () => clearTimeout(id) }; })();
   }
 }
 
@@ -228,6 +235,9 @@ function checkLoginBonusDay7Intro(): void {
     // 表示直前に条件を再確認する(待機中のセーブ切替対策)
     if (loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length
       || (typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro)) return;
+    // 縦持ちゲート裏では出さない(他の島ウォッチャーと違いここだけ漏れており、
+    // 会話/トーストと既読フラグが裏で消費されていた。2026/12/16 ループ20)
+    if ((window as any).isPortraitOrientationBlocked?.()) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; }
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; } // 会話中は待つ
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; } // メニュー中は待つ
     showLoginBonusDay7Intro();

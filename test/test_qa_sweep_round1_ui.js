@@ -217,13 +217,17 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   const title = makeEl();
   const caption = makeEl();
   const scheduled = [];
-  let fakeNow = 0;
+  // 2026/12/16 公開CI修正: 最低表示待ち・片付けは保留タイマー
+  // (scheduleHeldTimeout)経由で、tick を即時呼ぶだけでは満了しない
+  // (残り時間は performance.now() の経過で減る)。偽時計を進めてから
+  // tick を回し、タブ非表示中は残り時間が減らないことと、待ち時間
+  // そのもの(最低表示2600ms・片付け320ms)が不変なことを固定する。
+  let fakeNowMs = 0;
   const context = {
-    // 2026/12/16 追随(loop17): 最低表示・片付け待ちが保留タイマー(100ms刻みtick)になった。
-    performance: { now: () => fakeNow },
-    document: { getElementById: (id) => ({ 'scene-transition-screen': screen, 'scene-transition-title': title, 'scene-transition-caption': caption }[id] || null) },
+    performance: { now: () => fakeNowMs },
+    document: { hidden: false, getElementById: (id) => ({ 'scene-transition-screen': screen, 'scene-transition-title': title, 'scene-transition-caption': caption }[id] || null) },
     window: {
-      setTimeout: (cb, ms = 0) => { scheduled.push(() => { fakeNow += ms; cb(); }); return scheduled.length; },
+      setTimeout: (cb) => { scheduled.push(cb); return scheduled.length; },
       clearTimeout() {},
       matchMedia: () => ({ matches: false }),
     },
@@ -249,12 +253,35 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   assert.equal(screen.classList.contains('is-exiting'), false);
   assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(scheduled.length, 1);
-  // 保留タイマーは100ms刻みで残り時間を数えるため、キューを最後まで進める
-  while (scheduled.length && !screen.classList.contains('is-exiting')) scheduled.shift()();
+  // 保留タイマーの tick を1回回す(満了しなければ次の tick が積まれる)
+  const runNextScheduled = () => {
+    assert.equal(scheduled.length >= 1, true);
+    scheduled.shift()();
+  };
+  // タブ非表示中は時計が10秒進んでも最低表示の残り時間は減らない
+  context.document.hidden = true;
+  fakeNowMs += 10000;
+  runNextScheduled();
+  assert.equal(screen.classList.contains('is-exiting'), false);
+  assert.equal(qa.isTransitionLoadingVisible(), true);
+  context.document.hidden = false;
+  // 待ち時間そのものは不変: 非保留で2599msではまだ消えず、2600msで消え始める
+  fakeNowMs += 2599;
+  runNextScheduled();
+  assert.equal(screen.classList.contains('is-exiting'), false);
+  fakeNowMs += 1;
+  runNextScheduled();
   assert.equal(screen.classList.contains('is-exiting'), true);
-  while (scheduled.length) scheduled.shift()();
   assert.equal(qa.isTransitionLoadingVisible(), false);
+  assert.equal(scheduled.length, 1);
+  // 片付け(320ms)も保留タイマー経由: 319msでは残り、320msで外れる
+  fakeNowMs += 319;
+  runNextScheduled();
+  assert.equal(screen.classList.contains('is-active'), true);
+  fakeNowMs += 1;
+  runNextScheduled();
   assert.equal(screen.classList.contains('is-active'), false);
+  assert.equal(scheduled.length, 0);
   console.log('  [PASS] 遷移ローディング: 表示・非表示・二重表示・未表示時の hide');
   passed++;
 }

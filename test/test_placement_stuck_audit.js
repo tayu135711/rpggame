@@ -192,6 +192,9 @@ console.log('\n仲間の追従:');
     // モジュール変数に持つようになったため、抽出実行にも同じ初期値で用意する
     'let followerPrevPlayerX = NaN; let followerPrevPlayerZ = NaN;',
     extractConst(party, 'FIELD_FOLLOW_MOTION'),
+    // 2026/12/16 追随: ループ49で追従の寄せが followerDampK(指数係数)を
+    // 使うようになったため、依存先として一緒に抽出する(速さ・間隔・判定は不変)
+    extractFunction(party, 'followerDampK'),
     extractFunction(party, 'measureFollowerRadius'),
     extractFunction(party, 'followerGapFor'),
     extractFunction(party, 'followerPositionFree'),

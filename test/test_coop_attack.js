@@ -430,7 +430,8 @@ ev(`
   window.checkFreshnessImpairment = () => null;
   window.getFreshnessAtkMult = () => 1;
   window.computeSizePullbackFromEnemyBounds = () => 0;
-  window.battleScene = { add() {}, remove() {} };
+  // 本物のTHREE.Sceneと同じくchildrenを持つ(ため光・構え盾の追従判定が参照する)
+  window.battleScene = { children: [], add() {}, remove() {} };
 `);
 // 栄養なしなら、いつもの総攻撃(連携攻撃にならない)
 ev('nutrientBuffer.length = 0; __logs.length = 0;');
@@ -450,6 +451,15 @@ ev(`
   var __origWait = wait;
   wait = (ms) => { 
     if (!__mid && (__clock.t - ${t0}) > 3000 && window.battleCinematic) {
+      // loop54追随: 強調の前進を直接書かなくなったため、以前は残っていた
+      // 強調オフセットではなく、毎フレーム処理で連携姿勢を1回反映して測る
+      var __prevAllyModels = allyModels;
+      var __prevEnemyBattleModels = enemyBattleModels;
+      allyModels = __meshes;
+      enemyBattleModels = [__enemyMesh];
+      updateAttackMotions();
+      allyModels = __prevAllyModels;
+      enemyBattleModels = __prevEnemyBattleModels;
       __mid = {
         cinematic: !!window.battleCinematic.active,
         anims: __meshes.map(m => !!m.userData.coopAnim),

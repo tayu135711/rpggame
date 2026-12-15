@@ -163,7 +163,7 @@ const fb2 = loadVillagers(undefined).api;
 check('ブロックのモデルの関数そのものが無くても、従来の村人モデルになる', !!fb2.buildVillagerNPC({ name: '村の老人' }));
 
 const mazeSrc = read('js/maze-generate.ts');
-check('迷路の村人は、ブロックのモデルなら待機の動きを進め、従来モデルだけゆらゆら傾ける', /updateVillagerIdle[\s\S]{0,400}v\.mesh\.userData\.blockyMixer[\s\S]{0,200}updateBlockyHeroMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,200}else if \(v\.mesh && !v\.mesh\.userData\.dialogueTalkAnim\)/.test(mazeSrc));
+check('迷路の村人は、ブロックのモデルなら待機の動きを進め、従来モデルだけゆらゆら傾ける', /updateVillagerIdle[\s\S]{0,1200}v\.mesh\.userData\.blockyMixer[\s\S]{0,200}updateBlockyHeroMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,200}else if \(v\.mesh && !v\.mesh\.userData\.dialogueTalkAnim\)/.test(mazeSrc));
 check('NPCに使う見た目の絵は、先に読み込まれる(会話の顔アイコンが違う服で撮られない)', /VILLAGER_BLOCKY_SKIN_IDS/.test(read('js/models-blocky-hero.ts')) && /VILLAGER_BLOCKY_SKIN_IDS = /.test(read('js/models-villagers.ts')));
 
 // 2026/12/12 実機指摘: 試練タブ→「もどる」で真っ黒になった。タブ側で

@@ -421,7 +421,9 @@ console.log('[配線]');
   check('相方配置は chooseFriendlyPairPartnerPosition を使う',
     genSrc.includes('const spot = chooseFriendlyPairPartnerPosition('));
   check('上限距離の定数がある', genSrc.includes('FRIENDLY_PAIR_MAX_DISTANCE = 1.6'));
-  const idle = genSrc.slice(genSrc.indexOf('function updateVillagerIdle'), genSrc.indexOf('function updateVillagerIdle') + 700);
+  // 2026/12/16 追随: 話しかけ向きの補間が入り関数が長くなったため、関数全体を切り取る
+  const idleStart = genSrc.indexOf('function updateVillagerIdle');
+  const idle = genSrc.slice(idleStart, genSrc.indexOf('\nfunction ', idleStart + 10));
   check('待機更新は傾きだけで位置を動かさない', idle.includes('rotation.z') && !idle.includes('position.x') && !idle.includes('position.z'));
   check('勝負は isEventBattle のまま(逃走不可を維持)',
     /function startPairBattle/.test(genSrc) && genSrc.includes('isEventBattle: true'));

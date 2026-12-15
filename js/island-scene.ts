@@ -756,11 +756,8 @@ function moveIslandDecoration(id: string, x: number, z: number, rotationY?: numb
   const radius = getCurrentIslandRadius() + 0.15;
   const radians = islandBoundaryRockAngles[index] * Math.PI / 180;
   rock.position.set(Math.sin(radians) * radius, 0, Math.cos(radians) * radius);
-<<<<<<< HEAD
   if (typeof rotationY === 'number' && Number.isFinite(rotationY)) rock.rotation.y = rotationY;
-=======
   islandBoundaryRockRadius = getCurrentIslandRadius();
->>>>>>> origin/main
   return true;
 }
 

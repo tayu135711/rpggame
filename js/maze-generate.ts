@@ -11357,19 +11357,8 @@ function bridgeHeightAt(x: number, z: number): number {
 /** 階段ゲートの上にいる場所の高さ。階段の外は橋の床面高さ(無ければ0)。仲間の追従でも使う
  * (2026/12/09 追加: 仲間だけ高さ0のままで段に埋まって見えた実機報告への対処)。 */
 function stairsHeightAt(x: number, z: number): number {
-<<<<<<< HEAD
   const platformY = typeof (window as any).stage15PlatformHeightAt === 'function'
     ? (window as any).stage15PlatformHeightAt(x, z) : 0;
-  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return platformY;
-  const lx = x - bossGate.x;
-  const lz = z - bossGate.z;
-  if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
-    if (lz <= -1.0) return Math.max(2.5, platformY);
-    const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
-    return Math.max(0.5 * (stepIdx + 1), platformY);
-  }
-  return platformY;
-=======
   let stairH = 0;
   if (bossGate && bossGate.kind === 'stairs' && bossGate.x !== null && bossGate.z !== null) {
     const lx = x - bossGate.x;
@@ -11384,8 +11373,7 @@ function stairsHeightAt(x: number, z: number): number {
   }
   // 橋の床面(最大でも約0.41)も地面として扱う。階段の上段判定(2.0以上)には影響しない。
   const bridgeH = (typeof bridgeHeightAt === 'function') ? bridgeHeightAt(x, z) : 0;
-  return Math.max(stairH, bridgeH);
->>>>>>> origin/main
+  return Math.max(stairH, bridgeH, platformY);
 }
 (window as any).stairsHeightAt = stairsHeightAt;
 
@@ -11408,9 +11396,6 @@ function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
   if (typeof pitfallFallState !== 'undefined' && pitfallFallState) return; // 落下中は落下アニメ優先
-<<<<<<< HEAD
-  if ((window as any).surprisePitfallFalling) return; // ステージ12落とし穴も同様
-=======
   // 2026/12/15 修正(夜間点検): 跳ね・飛行・落下で高さを決めている間は補正しない。
   // 以前は毎フレーム地面高さへ寄せていたため、プリン床の跳ね・ポップコーン飛行・
   // 隠し落とし穴・熟れた床の落下の高さが削られていた(驚き落とし穴の除外と同系統)。
@@ -11418,7 +11403,6 @@ function updateStairsStepUp(dt: number): void {
   if (typeof stage7PopcornFlight !== 'undefined' && stage7PopcornFlight) return;
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
->>>>>>> origin/main
   const targetY = stairsHeightAt(player.position.x, player.position.z);
   const k = Math.min(1, (dt || 0.016) * 10);
   player.position.y += (targetY - player.position.y) * k;

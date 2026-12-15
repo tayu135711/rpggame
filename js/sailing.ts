@@ -8192,6 +8192,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         }
       }
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
+      ship.mesh.rotation.order = 'YXZ'; // ヨー→ピッチ→ロールの順でないと方位で船首の上下が横揺れに化ける
       ship.mesh.rotation.set(
         Math.sin(sailTime * 0.95 + ship.def.phase) * 0.02,
         ship.heading - Math.PI,
@@ -8227,6 +8228,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       ship.z += Math.cos(ship.leaveHeading) * sp * dt;
       ship.heading = ship.leaveHeading;
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
+      ship.mesh.rotation.order = 'YXZ';
       ship.mesh.rotation.set(0, ship.heading - Math.PI, Math.sin(sailTime * 0.8 + ship.def.phase) * 0.03);
       if (elapsed > 6) {
         ship.mode = 'gone';
@@ -8877,6 +8879,7 @@ function updateSailing(dt: number): void {
   // 上下は水面の波 (海の改善) と緩やかな船体の揺れを重ねる
   boat.position.y = sailWaveHeight(boat.position.x, boat.position.z, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7
     + sway.y;
+  boat.rotation.order = 'YXZ'; // ヨー→ピッチ→ロールの順でないと方位で船首の上下が横揺れに化ける
   boat.rotation.set(
     sway.pitch + boostPitch,
     sailHeading - Math.PI,

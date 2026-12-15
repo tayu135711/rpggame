@@ -431,6 +431,9 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     }
     const s = (typeof (window as any).companionScaleFor === 'function') ? (window as any).companionScaleFor(model, 'island') : 0.48;
     model.scale.set(s, s, s);
+    // 2026/12/15 夜間点検: enhance済みモデルの表示基準は等倍で控えられているため、
+    // 島スケールを基準にも同期しないと共通表示が等倍へ戻してしまう
+    model.userData.baseScale = s;
     slot++;
     const side = slot % 2 === 1 ? -1 : 1;
     const rank = Math.ceil(slot / 2);
@@ -785,13 +788,15 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   };
   const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
   const userData = animation.player.userData;
-  const stirring = elapsed >= 650 && elapsed < 2350;
-  const finish = elapsed >= 2350;
+  // 2026/12/15 夜間点検: 演出は1250msに短縮済みなのに内部境界が旧3800ms前提で、
+  // 混ぜ始めの途中で打ち切られ喜びポーズが一度も出なかった。長さは変えず境界を圧縮する。
+  const stirring = elapsed >= 220 && elapsed < 820;
+  const finish = elapsed >= 820;
   const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const motionScale = reducedMotion ? 0.25 : 1;
-  const stir = stirring ? Math.sin((elapsed - 450) / 95) * 0.09 * motionScale : 0;
-  const reach = elapsed < 500 ? smooth(elapsed / 500) : finish ? 1 - smooth((elapsed - 3200) / 600) : 1;
-  const celebrate = finish ? Math.sin(Math.PI * smooth((elapsed - 2350) / 850)) * motionScale : 0;
+  const stir = stirring ? Math.sin((elapsed - 220) / 55) * 0.09 * motionScale : 0;
+  const reach = elapsed < 220 ? smooth(elapsed / 220) : finish ? 1 - smooth((elapsed - 980) / 270) : 1;
+  const celebrate = finish ? Math.sin(Math.PI * smooth((elapsed - 820) / 430)) * motionScale : 0;
   // 腕の目標は腕のある側の符号で決める(モデルにより左右が逆で、固定符号だと腕が交差する)。
   // 左手は鍋を押さえ、右手はスプーンを持って混ぜる。スプーンは右手の側へ置く。
   const sideL = (animation.leftPosition[0] ?? 0) >= 0 ? 1 : -1;

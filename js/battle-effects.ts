@@ -3342,8 +3342,19 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
 window.setChargeGlow = setChargeGlow;
 
 function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
-  const g = mesh.userData ? mesh.userData.chargeGlow : null;
-  if (!g) return;
+  let g = mesh.userData ? mesh.userData.chargeGlow : null;
+  if (!g) {
+    // 2026/12/15 夜間点検: モデル再配置でため光が消され、ため中なのに戻らなかった。
+    // 構え盾と同じく、状態から付け直す。
+    const entity = chargeGlowEntityFor(mesh);
+    const skill = entity && (entity.chargingSkill || entity.chargingSkillId);
+    const bScene0 = window.battleScene;
+    if (skill && bScene0 && bScene0.children.includes(mesh) && !(mesh.userData && mesh.userData.fainted)) {
+      setChargeGlow(mesh, true, (entity.chargingSkill && entity.chargingSkill.element) || null);
+      g = mesh.userData.chargeGlow;
+    }
+    if (!g) return;
+  }
   const bScene = window.battleScene;
   if (!bScene || !bScene.children.includes(mesh)) { setChargeGlow(mesh, false); return; }
   // ためが解けていたら(中断・発動・戦闘終了)表示も消す
@@ -4160,7 +4171,7 @@ window.motionPartSwing = motionPartSwing;
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number; skillCharge?: boolean } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
-  if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+  if (mesh.userData && mesh.userData.isBlockyHero && !mesh.userData.fainted && typeof window.playBlockyHeroClip === 'function') {
     window.playBlockyHeroClip(mesh, (type === 'jump' || type === 'spin') ? 'attack-kick-right' : 'attack-melee-right');
   }
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
@@ -6249,7 +6260,8 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
   mesh.traverse((o) => {
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
   });
-  mesh.userData.faintMatState = mats.map((m: any) => ({ m, transparent: !!m.transparent, alphaTest: m.alphaTest || 0 }));
+  // 元の不透明度も控える(頬・翼・オーラ等の半透明パーツが復活後に不透明化していた)
+  mesh.userData.faintMatState = mats.map((m: any) => ({ m, transparent: !!m.transparent, alphaTest: m.alphaTest || 0, opacity: typeof m.opacity === 'number' ? m.opacity : 1 }));
   mats.forEach((m) => { m.transparent = true; if (typeof m.alphaTest === 'number') m.alphaTest = 0; });
   mesh.userData.faintMats = mats;
   mesh.userData.faintAnim = { start: battleNow(), duration: 500, startY: mesh.position.y }; // 跳躍中でも瞬間落下しない
@@ -6276,7 +6288,7 @@ function applyFaintFinalPose(mesh: BattleObject3DLike): void {
   } else if (typeof window.playBlockyHeroClip === 'function') {
     window.playBlockyHeroClip(mesh, 'die', { hold: true });
   }
-  (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 0.15; });
+  (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * 0.15; });
 }
 window.applyFaintFinalPose = applyFaintFinalPose;
 
@@ -6290,8 +6302,7 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   mesh.rotation.z = 0;
   mesh.rotation.y = mesh.userData.baseRotationY ?? Math.PI;
   if (mesh.userData.isBlockyHero && typeof window.resetBlockyHeroPose === 'function') window.resetBlockyHeroPose(mesh); // 寝た姿勢から立ち姿へ
-  (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1; });
-  (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.transparent = s.transparent; s.m.alphaTest = s.alphaTest; });
+  (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity; s.m.transparent = s.transparent; s.m.alphaTest = s.alphaTest; });
   delete mesh.userData.faintMats;
   delete mesh.userData.faintMatState;
   if (typeof spawnReviveEffect === 'function') spawnReviveEffect(mesh);
@@ -6906,7 +6917,7 @@ function updateAttackMotions() {
             mesh.rotation.y = (mesh.userData.baseRotationY ?? Math.PI) + ease * Math.PI * faintSpin;
           }
         }
-        (mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1 - 0.85 * ease; });
+        (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * (1 - 0.85 * ease); });
         if (t >= 1) delete mesh.userData.faintAnim;
       }
       return;
@@ -8474,7 +8485,8 @@ function updateAttackMotions() {
         const baseRotY = mesh.userData.baseRotationY ?? (isAllyIdle ? Math.PI : 0);
         const chargeScale = mesh.userData.chargeScale || 1;
         let px = bx;
-        let pz = bz;
+        // コマンド選択中の「少し前へ」は待機が毎フレーム定位置へ戻して死んでいた
+        let pz = bz - (isAllyIdle && mesh.userData.isCommandActive ? 0.14 : 0);
         let py = 0;
         let rotX = isAllyIdle ? (mesh.userData.isCommandActive ? 0.06 : 0.02) : s * 0.03;
         let rotY = baseRotY;
@@ -8518,7 +8530,7 @@ function updateAttackMotions() {
             break;
           case 'glideCircle':
             px = bx + Math.sin(cycle * 0.7) * 0.13 * amp;
-            pz = bz + Math.cos(cycle * 0.7) * 0.09 * amp;
+            pz = bz - (isAllyIdle && mesh.userData.isCommandActive ? 0.14 : 0) + Math.cos(cycle * 0.7) * 0.09 * amp;
             py = 0.09 + s * 0.05 * amp;
             rotZ = c * 0.06 * amp;
             break;

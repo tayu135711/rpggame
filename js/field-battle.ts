@@ -737,6 +737,20 @@ function fbTelegraphGeometry(t: FieldBattleTelegraph): any {
   return new THREE.PlaneGeometry(t.width, t.length);
 }
 
+/**
+ * 予告範囲の入り包絡(2026/12/16 追加・モーション点検ループ23)。
+ * 以前は予告開始の瞬間に不透明度0.22で二値出現していた。発動時刻・
+ * 範囲・判定は不変のまま、最初の0.18秒だけ濃さを0から育てる。
+ * 終わりは従来どおり発動と同時に消え、攻撃演出へ引き継ぐ。
+ */
+const FB_TELEGRAPH_FADE_IN_SEC = 0.18;
+function fieldBattleTelegraphOpacity01(progress: number, elapsedSec: number): number {
+  const p = Math.max(0, Math.min(1, progress));
+  const inK = Math.max(0, Math.min(1, Math.max(0, elapsedSec) / FB_TELEGRAPH_FADE_IN_SEC));
+  const eased = inK * inK * (3 - 2 * inK);
+  return (0.22 + p * 0.3) * eased;
+}
+
 function fbSyncTelegraphMesh(): void {
   const t = fbState && fbState.phase === 'fight' ? fbState.boss.telegraph : null; // 結果画面の裏に赤い予告を残さない
   if (!t) {
@@ -744,7 +758,7 @@ function fbSyncTelegraphMesh(): void {
     return;
   }
   if (!fbTelegraphMesh || fbTelegraphKind !== t.kind) {
-    if (fbTelegraphMesh) { fbScene.remove(fbTelegraphMesh); fbTelegraphMesh.geometry.dispose(); }
+    if (fbTelegraphMesh) { fbScene.remove(fbTelegraphMesh); fbTelegraphMesh.geometry.dispose(); fbTelegraphMesh.material.dispose(); }
     fbTelegraphMesh = new THREE.Mesh(fbTelegraphGeometry(t),
       new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
     fbTelegraphMesh.rotation.x = -Math.PI / 2;
@@ -753,7 +767,8 @@ function fbSyncTelegraphMesh(): void {
   }
   const progress = Math.min(1, Math.max(0,
     (fbState!.time - t.startedAt) / Math.max(0.01, t.fireAt - t.startedAt)));
-  fbTelegraphMesh.material.opacity = 0.22 + progress * 0.3;
+  fbTelegraphMesh.material.opacity = fieldBattleTelegraphOpacity01(
+    progress, fbState!.time - t.startedAt);
   fbTelegraphMesh.visible = true;
   if (t.kind === 'spout') {
     fbTelegraphMesh.position.set(t.x, 0.06, t.z);

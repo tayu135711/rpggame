@@ -83,6 +83,8 @@ console.log('--- B7: 蘇生アイテムの返金 ---');
       const consumables = { revive: 2 };
       const ctx = {
         console, window: { getAllFighters: () => fighters },
+        battleNow: () => 0,
+        waitItemUseMotion: () => Promise.resolve(),
         consumables,
         // 2026/12/04 B-1: escapeHtml は runtime-lifecycle.ts の共通関数になったため、ハーネス側でも用意する
         escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),

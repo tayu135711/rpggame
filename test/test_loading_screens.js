@@ -156,7 +156,7 @@ check('isBattlePrewarmedForStage が定義され window 公開されている',
 check('playBattleStartRoar が定義され window 公開されている',
   effectsSrc.includes('function playBattleStartRoar(') && effectsSrc.includes('window.playBattleStartRoar = playBattleStartRoar'));
 check('playBattleStartRoar は 600ms の短い演出',
-  effectsSrc.includes('const duration = 600;'));
+  /const duration = 600( \* 0\.75)?;/.test(effectsSrc));
 check('playBattleStartRoar はボス導入の叫びとは別物と明記されている',
   effectsSrc.includes('playBossRoarCinematic') && effectsSrc.includes('別物'));
 check('playBattleStartRoar は終わったら scale・位置・傾きを元に戻す',
@@ -589,8 +589,8 @@ if (roarCode && overlayCode) {
     SFX: { bossRoar: () => { roarSfxCount++; } },
     triggerCameraShake: () => { shakeCount++; },
   };
-  const factory = new Function('window', 'performance', 'requestAnimationFrame', code);
-  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf);
+  const factory = new Function('window', 'performance', 'requestAnimationFrame', 'battleNow', code);
+  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, () => fakePerformance.now());
 
   const makeMesh = () => {
     const mesh = {

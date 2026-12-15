@@ -10731,6 +10731,11 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
+  // 2026/12/16 追加(要望): ヒントボタンは豆知識クイズ用。返事の選択肢では出さない
+  const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
+  const hintTextEl = document.getElementById('shrine-quiz-hint');
+  if (hintBtnEl) hintBtnEl.style.display = 'none';
+  if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = 'へんじを えらんでね';
   qEl.textContent = (def && def.prompt) || '';
   if (resultEl) resultEl.style.display = 'none';

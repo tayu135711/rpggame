@@ -22,6 +22,9 @@ interface KnowledgeEntry {
   quizAnswer?: string;
   // 2026/12/09 追加: 正解と同じ仲間の、現実にある食べ物などから選んだ間違い選択肢3つ。
   quizDistractors?: string[];
+  // 2026/12/16 追加(要望): 学びの回廊のクイズのヒント。答えを直接言わない短いヒントで、
+  // ヒントボタンを押したときだけ表示する。クイズ全問に用意する。
+  quizHint?: string;
 }
 
 interface KnowledgeFilter {
@@ -38,6 +41,8 @@ interface QuizQuestion {
   /** 答え合わせのあとに見せる豆知識の本文(2026/10/14 追加。それまでは見出しだけで、学びの中身が伝わっていなかった) */
   correctContent: string;
   options: string[];
+  /** ヒントボタンを押したときに見せる、答えを直接言わない短いヒント(2026/12/16 追加) */
+  hint: string;
 }
 
 const KNOWLEDGE_BANK: KnowledgeEntry[] = [
@@ -52,6 +57,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '表面が白っぽくなっても、カビではないお菓子があるよ。温度の変化で油や糖が浮き出ただけのお菓子はどれでしょう？',
     quizAnswer: 'チョコレート',
     quizDistractors: ['ビスケット', 'キャラメル', 'マシュマロ'],
+    quizHint: 'カカオから作るお菓子だよ。口の中でとろけるよ。',
   },
   {
     id: 'cake-cream-weakness',
@@ -73,6 +79,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '実の表面につく白い粉が、新鮮なしるしになる果物があるよ。その白い粉は自分で出す天然の粉だよ。どの果物でしょう？',
     quizAnswer: 'ぶどう',
     quizDistractors: ['すいか', '柿', 'みかん'],
+    quizHint: '小さな実が房になって集まっている果物だよ。',
   },
   {
     id: 'strawberry-no-ripening',
@@ -94,6 +101,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '収穫したあとに甘くなる「追熟」をしない果物があるよ。色づいた日にこまめに収穫する必要がある果物はどれでしょう？',
     quizAnswer: 'いちご',
     quizDistractors: ['メロン', 'バナナ', '桃'],
+    quizHint: '赤くて、表面につぶつぶがある果物だよ。',
   },
   {
     id: 'melon-ripening',
@@ -106,6 +114,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '皮が天然のバリアになって、見た目より長持ちする果物があるよ。収穫したあとも「追熟」で甘くなる果物はどれでしょう？',
     quizAnswer: 'メロン',
     quizDistractors: ['いちご', 'パイナップル', 'ぶどう'],
+    quizHint: '網目の皮が特徴の高級な果物だよ。',
   },
   {
     id: 'pineapple-ripening',
@@ -118,6 +127,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: 'とった時の甘さが一番の果物があるよ。収穫したあとは甘くならない果物はどれでしょう？',
     quizAnswer: 'パイナップル',
     quizDistractors: ['メロン', 'バナナ', '桃'],
+    quizHint: '南国の果物で、葉っぱの冠がついているよ。',
   },
   {
     id: 'dango-starch-aging',
@@ -130,6 +140,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '焼き目をつけて食べる和菓子があるよ。固くなるのは腐敗ではなく、餅のデンプンが古くなるためだよ。当日中に食べるのが基本の和菓子はどれでしょう？',
     quizAnswer: 'みたらし団子',
     quizDistractors: ['たい焼き', '大福', '羊羹'],
+    quizHint: '串に刺さっていて、甘辛いタレがかかっているよ。',
   },
   {
     id: 'dango-starch-aging-2',
@@ -142,6 +153,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '中の餅の水分があんこに移る和菓子があるよ。時間がたつほど餅が乾いて固くなる和菓子はどれでしょう？',
     quizAnswer: '大福',
     quizDistractors: ['みたらし団子', '羊羹', 'カステラ'],
+    quizHint: '餅の中にあんこが入っている和菓子だよ。',
   },
   {
     id: 'donut-oxidation',
@@ -163,6 +175,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '登山の非常食に使われる和菓子があるよ。地味だけど長持ちする和菓子はどれでしょう？',
     quizAnswer: '羊羹',
     quizDistractors: ['大福', 'みたらし団子', 'カステラ'],
+    quizHint: '四角くて、切り分けて食べる和菓子だよ。',
   },
   {
     id: 'matcha-pairing',
@@ -184,6 +197,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '常温に置くとヒスタミンが増える魚のなかまがあるよ。加熱しても毒は壊れないので、焼けば安全とは限らないのはどれでしょう？',
     quizAnswer: '青魚',
     quizDistractors: ['白身魚', '川魚', '貝類'],
+    quizHint: 'アジやサバのような、背の青い魚のなかまだよ。',
   },
   {
     id: 'vibrio-seafood',
@@ -196,6 +210,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '海水にすむ食中毒の菌がいるよ。夏の生の魚介で原因になりやすく、真水や冷たさに弱い菌はどれでしょう？',
     quizAnswer: '腸炎ビブリオ',
     quizDistractors: ['黄色ブドウ球菌', '大腸菌', 'サルモネラ菌'],
+    quizHint: '海の水にいて、生の魚や貝についている菌だよ。',
   },
   {
     id: 'fridge-slowdown',
@@ -208,6 +223,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '0〜10℃ほどで冷やす家電があるよ。菌を殺さず、増える速さを遅くしているのはどの家電でしょう？',
     quizAnswer: '冷蔵庫',
     quizDistractors: ['冷凍庫', 'ワインセラー', '冷水機'],
+    quizHint: '台所にある、食べ物を冷やす大きな箱だよ。',
   },
   {
     id: 'freezer-burn',
@@ -220,6 +236,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: 'マイナス18度以下で菌の動きがほぼ止まる場所があるよ。でも乾燥や酸化による「焼け」は防げない場所はどこでしょう？',
     quizAnswer: '冷凍庫',
     quizDistractors: ['野菜室', 'ドアポケット', '冷蔵室'],
+    quizHint: 'アイスを入れておく、一番冷たい場所だよ。',
   },
   {
     id: 'door-pocket',
@@ -232,6 +249,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '開けるたび外の空気が入る場所があるよ。温度が安定せず、卵を入れるのに向いていない場所はどこでしょう？',
     quizAnswer: 'ドアポケット',
     quizDistractors: ['野菜室', '冷凍庫', 'チルド室'],
+    quizHint: '扉の内側にある、調味料を入れる棚だよ。',
   },
   {
     id: 'vegetable-drawer',
@@ -244,6 +262,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '乾くのが苦手な野菜のための収納があるよ。他の場所より湿気を多めにしている冷蔵庫の収納はどこでしょう？',
     quizAnswer: '野菜室',
     quizDistractors: ['ドアポケット', '冷凍庫', 'チルド室'],
+    quizHint: '引き出し式で、葉野菜を入れる場所だよ。',
   },
   {
     id: 'banana-tomato-potato',
@@ -256,6 +275,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '原産地の気候に合わせて、冷やしすぎると傷む食材があるよ。冷やしすぎが苦手な食材の組み合わせはどれでしょう？',
     quizAnswer: 'バナナ・トマト・じゃがいも',
     quizDistractors: ['りんご・なし・ぶどう', 'にんじん・だいこん・キャベツ', 'とうもろこし・えだまめ・グリーンピース'],
+    quizHint: '南国出身の果物と、赤い野菜と、土の中のいもだよ。',
   },
   {
     id: 'expiration-safety',
@@ -268,6 +288,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '期限表示には、意味の違うものがあるよ。「安全に食べられる期限」を表す表示はどれでしょう？',
     quizAnswer: '消費期限',
     quizDistractors: ['賞味期限', '製造年月日', '保存方法'],
+    quizHint: 'おべんとうなど、傷みやすい食品についている表示だよ。',
   },
   {
     id: 'expiration-unsealed',
@@ -280,6 +301,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '食品の期限表示には、前提の保存状態があるよ。どんな状態で保存していることが前提でしょう？',
     quizAnswer: '未開封で正しく保存している',
     quizDistractors: ['冷蔵庫に入れている', '開封して冷蔵している', '常温で置いている'],
+    quizHint: '袋や容器を開けていない状態のことだよ。',
   },
   {
     id: 'best-before-margin',
@@ -292,6 +314,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: 'メーカーの検査結果より短めに決められる表示があるよ。「おいしく食べられる期限」を表す表示はどれでしょう？',
     quizAnswer: '賞味期限',
     quizDistractors: ['消費期限', '製造年月日', '保存方法'],
+    quizHint: 'お菓子など、長持ちする食品についている表示だよ。',
   },
   {
     id: 'salt-pickling',
@@ -331,6 +354,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '微生物が食べ物を分解するしくみは、腐敗と同じだよ。人に都合のよい結果のときに呼ばれる現象はどれでしょう？',
     quizAnswer: '発酵',
     quizDistractors: ['腐敗', '乾燥', '冷凍'],
+    quizHint: '味噌やヨーグルトを作る働きだよ。',
   },
   {
     id: 'food-loss-scale',
@@ -352,6 +376,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '製造日から賞味期限までを3つに分ける決まりがあるよ。最初の区切りを過ぎたら店に入れない商慣習はどれでしょう？',
     quizAnswer: '3分の1ルール',
     quizDistractors: ['先入れ先出し', '食品ロス', 'まとめ買い'],
+    quizHint: 'お店に入れる時期を決める商慣習だよ。',
   },
   {
     id: 'honey-never-rots',
@@ -364,6 +389,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '古代エジプトのお墓から見つかった食品の話があるよ。水分が少なく菌が増えにくい食品はどれでしょう？',
     quizAnswer: 'はちみつ',
     quizDistractors: ['ジャム', 'メープルシロップ', '黒糖'],
+    quizHint: 'ミツバチが集める、甘い液体だよ。',
   },
   {
     id: 'salt-sugar-never-rots',
@@ -376,6 +402,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '水分がほとんどないため、菌が増えられない調味料があるよ。賞味期限がほぼない調味料の組み合わせはどれでしょう？',
     quizAnswer: '塩・砂糖',
     quizDistractors: ['しょうゆ・みそ', '酢・ソース', '小麦粉・片栗粉'],
+    quizHint: 'しょっぱい調味料と、甘い調味料の組み合わせだよ。',
   },
   {
     id: 'rice-deteriorates',
@@ -388,6 +415,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: 'ある加工を終えた瞬間から酸化が始まる主食があるよ。その後2週間〜1か月がおいしさのピークなのはどれでしょう？',
     quizAnswer: 'お米',
     quizDistractors: ['パン', 'うどん', 'そば'],
+    quizHint: '炊いてごはんにする主食だよ。',
   },
   {
     id: 'egg-expiration',
@@ -400,6 +428,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '賞味期限が「生で安全に食べられる期限」の食材があるよ。生で食べる文化が日本でよく見られる、その食材はどれでしょう？',
     quizAnswer: '卵',
     quizDistractors: ['牛乳', '鶏肉', '納豆'],
+    quizHint: 'ニワトリが産む、殻に包まれた食材だよ。',
   },
   {
     id: 'nutrition-iron-deficiency-anemia',
@@ -412,6 +441,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '血の赤い色のもとをつくる材料のひとつだよ。不足が続くと貧血になることがある栄養素はどれでしょう？',
     quizAnswer: '鉄',
     quizDistractors: ['カルシウム', 'ビタミンC', '食物繊維'],
+    quizHint: 'レバーやほうれん草に多い栄養素だよ。',
   },
   {
     id: 'nutrition-vitamin-c-scurvy',
@@ -424,6 +454,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: '長く不足すると壊血病になることがあるビタミンがあるよ。歯ぐきが腫れたり傷が治りにくくなったりするのは、どのビタミンでしょう？',
     quizAnswer: 'ビタミンC',
     quizDistractors: ['ビタミンA', 'ビタミンD', 'ビタミンB12'],
+    quizHint: 'レモンやみかんに多いビタミンだよ。',
   },
   {
     id: 'nutrition-vitamin-d-rickets',
@@ -436,6 +467,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     quizQuestion: 'カルシウムの吸収を助けて骨を丈夫にする栄養素があるよ。不足すると子どもの骨が曲がるくる病になるのはどれでしょう？',
     quizAnswer: 'ビタミンD',
     quizDistractors: ['ビタミンC', '鉄', 'たんぱく質'],
+    quizHint: '日光を浴びると体で作られるビタミンだよ。',
   },
   // ── 以下、追加54エントリ ──────────────────────────────────────────
   // お菓子・和菓子・その他
@@ -1244,9 +1276,11 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
   // 問題文(quizQuestion)と現実の答え(quizAnswer)がそろった項目だけを出題プールにし、
   // target(ゲームのキャラ名のことがある)は選択肢にも正解にも使わない。
   // 間違い選択肢は、正解と同じ仲間の現実の食べ物などから選んだ quizDistractors を使う。
+  // 2026/12/16 追加(要望): ヒント(quizHint)がある項目だけを出題プールにする。
+  // ヒントの無い問題が出ないようにするための保証で、出題条件そのものは変えない。
   const pool = KNOWLEDGE_BANK.filter(e =>
     e.format === 'クイズ' && e.quizQuestion && e.quizQuestion.endsWith('？') &&
-    e.quizAnswer && e.quizDistractors && e.quizDistractors.length >= 3);
+    e.quizAnswer && e.quizDistractors && e.quizDistractors.length >= 3 && e.quizHint);
   const filteredPool = excludeTitles && excludeTitles.size > 0
     ? pool.filter(e => !excludeTitles.has(e.title))
     : pool;
@@ -1268,6 +1302,7 @@ function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQu
     correctTitle: correct.title,
     correctContent: correct.content,
     options,
+    hint: correct.quizHint!,
   };
 }
 

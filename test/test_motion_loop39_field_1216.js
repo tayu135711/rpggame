@@ -49,9 +49,10 @@ const css = read('css/style.css');
     css.includes('animation: foodPoisonPulse 1.1s ease-in-out infinite, field-badge-in .3s ease-out;')
     && css.includes('animation: chase-vignette-pulse 1.1s ease-in-out infinite,')
     && css.includes('@keyframes field-badge-in'));
-  // エンカウント「！」は判断待ち(reducedで不可視)のため触らない
-  check('1e エンカウント「！」は判断待ちのまま未変更',
-    !tail.includes('#encounter-exclaim'));
+  // loop47戦闘で判断待ちを解消し、reducedでは「！」を静止(不可視のまま暗転へ)させた。
+  // 待ち時間・遷移は不変のため、旧「未変更」固定を新仕様へ追随する
+  check('1e エンカウント「！」はloop47でreduced静止済み',
+    css.includes('#encounter-exclaim.show { animation: none; }'));
 }
 
 // 2 実時間基準のフィールド演出が縦持ち/タブ非表示で跳んでいた。

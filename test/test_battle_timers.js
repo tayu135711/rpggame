@@ -101,7 +101,10 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
   const scene = read('js/battle-scene.ts');
   check('ボスの吹き出しを消すタイマーが戦闘スコープ/世代ガード付き縦持ち保留', /scopedTimeout\(hideIfCurrent, holdMs \/ speechScale\)/.test(scene) && /speechSeq === bossSpeechSeq/.test(scene));
   const ui = read('js/battle-ui.ts');
-  check('勝利ポーズ後の遷移(onDone)が戦闘スコープ', /setBattleTimeout\(onDone, 200\)/.test(ui));
+  // loop47: 縦持ち保留+予約時と同じ戦闘だけ発火するガードへ変更
+  // (戦闘スコープの約束=中断時にリザルトへ進まない、は維持)
+  check('勝利ポーズ後の遷移(onDone)が縦持ち保留+戦闘スコープガード',
+    /portraitHeldTimeout\(\(\) => \{[\s\S]{0,200}battleState !== poseState[\s\S]{0,80}onDone\(\);[\s\S]{0,40}\}, 200\);/.test(ui));
   check('戦闘の開始時に、前のステージクリアバナーを消す', /actuallyStartBattle[\s\S]{0,6000}getElementById\('stage-clear-banner'\)\?\.classList\.remove\('show'\)/.test(ui));
 }
 

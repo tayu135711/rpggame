@@ -1283,7 +1283,7 @@ let movingChocoWallFloorCounter = 0;
 let movingChocoWallLastStageNo: number | null = null;
 
 /** サイクル内の時刻 tMs でのフェーズと上がり具合を返す(純粋関数。テスト用)。 */
-function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; shaking: boolean; shakeAmp: number } {
+function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number; visualFraction: number; shaking: boolean; shakeAmp: number } {
   const cycle = MOVING_CHOCO_WALL_CYCLE_MS;
   const t = ((tMs % cycle) + cycle) % cycle;
   const downEnd = MOVING_CHOCO_WALL_DOWN_MS; // 2600
@@ -1294,14 +1294,29 @@ function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number;
   // フェーズ・fraction・当たり判定の時刻は従来どおり)
   const shakeRamp = (start: number, end: number): number => Math.max(0, Math.min(1,
     Math.min((t - start) / 200, (end - t) / 200)));
-  if (t < downEnd) return { phase: 'down', fraction: 0, shaking: false, shakeAmp: 0 };
-  if (t < warnEnd) return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * Math.min(1, (t - downEnd) / 250), shaking: true, shakeAmp: shakeRamp(downEnd, warnEnd) }; // 警告開始で跳ばず徐々に顔を出す
-  if (t < riseEnd) return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * ((t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS), shaking: false, shakeAmp: 0 }; // 警告の顔出しから連続させる
+  // 2026/12/16 修正(モーション点検ループ46): 見た目のせり上がり/沈下が
+  // 線形で、静止から速度が跳び終端で急に止まっていた。判定用 fraction
+  // (当たり判定の出入り時刻)は従来どおり線形のまま、見た目だけ
+  // visualFraction の包絡で寄せる(区間長・両端/中間値は不変)。
+  const smooth01 = (k0: number): number => {
+    const k = Math.max(0, Math.min(1, k0));
+    return k * k * (3 - 2 * k);
+  };
+  if (t < downEnd) return { phase: 'down', fraction: 0, visualFraction: 0, shaking: false, shakeAmp: 0 };
+  if (t < warnEnd) {
+    const peekK = Math.min(1, (t - downEnd) / 250);
+    return { phase: 'warn', fraction: MOVING_CHOCO_WALL_WARN_PEEK * peekK, visualFraction: MOVING_CHOCO_WALL_WARN_PEEK * smooth01(peekK), shaking: true, shakeAmp: shakeRamp(downEnd, warnEnd) }; // 警告開始で跳ばず徐々に顔を出す
+  }
+  if (t < riseEnd) {
+    const riseK = (t - warnEnd) / MOVING_CHOCO_WALL_MOVE_MS;
+    return { phase: 'rising', fraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * riseK, visualFraction: MOVING_CHOCO_WALL_WARN_PEEK + (1 - MOVING_CHOCO_WALL_WARN_PEEK) * smooth01(riseK), shaking: false, shakeAmp: 0 }; // 警告の顔出しから連続させる
+  }
   if (t < upEnd) {
     const warnStart = upEnd - MOVING_CHOCO_WALL_WARN_BEFORE_LOWER_MS;
-    return { phase: 'up', fraction: 1, shaking: t >= warnStart, shakeAmp: t >= warnStart ? shakeRamp(warnStart, upEnd) : 0 };
+    return { phase: 'up', fraction: 1, visualFraction: 1, shaking: t >= warnStart, shakeAmp: t >= warnStart ? shakeRamp(warnStart, upEnd) : 0 };
   }
-  return { phase: 'lowering', fraction: 1 - (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS, shaking: false, shakeAmp: 0 };
+  const lowerK = (t - upEnd) / MOVING_CHOCO_WALL_MOVE_MS;
+  return { phase: 'lowering', fraction: 1 - lowerK, visualFraction: 1 - smooth01(lowerK), shaking: false, shakeAmp: 0 };
 }
 
 /** 上がり具合 fraction のときに当たり判定があるか */
@@ -1632,7 +1647,8 @@ function updateMovingChocolateWalls(dt: number): void {
     wall.phase = state.phase;
     wall.fraction = state.fraction;
     // 上がり具合をメッシュに反映(グループを上下させる)。警告中は横に震える
-    const baseY = -wall.wallH * (1 - state.fraction);
+    // ループ46: 見た目は包絡の visualFraction、判定は fraction のまま
+    const baseY = -wall.wallH * (1 - state.visualFraction);
     let jx = 0, jz = 0;
     if (state.shaking) {
       const sh = Math.sin(wall.t * 0.045) * 0.06 * state.shakeAmp;
@@ -2924,6 +2940,17 @@ function spawnPitfallTreasure(): void {
  *  絞りチョコの渦・泡・カカオのかけら)。装飾の配置はすべて添字からの
  *  決定的な計算で、乱数は使わない(配置のシードをずらさないため)。
  *  流される範囲(矩形)は川面の広がりそのままで、歩行判定には関与しない。 */
+/**
+ * チョコ川の筋の端での大きさ比 (2026/12/16 追加・モーション点検ループ47)。
+ * 筋は川の端で反対側へ巻き戻るが、等倍のまま瞬間移動していた
+ * (102ベルト矢印・粒子と同系統の漏れ)。端から0.45以内で流れ方向の
+ * 大きさだけを両端速度0で落とす(流れの速さ・筋の数・流される判定は不変。
+ * 素材は共有なので濃さは触らない)。
+ */
+function chocoRiverStripeEdgeScale01(along: number, len: number): number {
+  const edge = Math.max(0, Math.min(1, (len / 2 - Math.abs(along)) / 0.45));
+  return edge * edge * (3 - 2 * edge);
+}
 function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1, cellCount: number = 2, cells: Array<{ r: number; c: number }> = []): ChocoRiver | null {
   const scene = (typeof window !== 'undefined') ? window.scene : null;
   if (!scene) return null;
@@ -2971,6 +2998,10 @@ function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -
     const base = -len / 2 + (i + 0.5) * (len / stripeCount);
     stripeBase.push(base);
     place(stripe, base, 0.095, 0);
+    // loop47: 初回更新前から端の筋を落としておく(更新側と同じ包絡)
+    const edgeScale0 = Math.max(0.001, chocoRiverStripeEdgeScale01(base, len));
+    if (alongX) stripe.scale.set(edgeScale0, 1, 1);
+    else stripe.scale.set(1, 1, edgeScale0);
     group.add(stripe);
     stripes.push(stripe);
   }
@@ -3830,6 +3861,13 @@ function updateSurpriseElements(dt: number): void {
       const along = ((((base + river.flowT * flowSign) % len) + len) % len) - len / 2;
       if (river.axis === 'x') stripe.position.set(along, 0.095, 0);
       else stripe.position.set(0, 0.095, along);
+      // loop47: 巻き戻しの端で等倍のまま瞬間移動しないよう、流れ方向の
+      // 大きさだけ端で落とす(川幅方向・高さは等倍のまま)
+      const edgeScale = Math.max(0.001, chocoRiverStripeEdgeScale01(along, len));
+      if (stripe.scale) {
+        if (river.axis === 'x') stripe.scale.set(edgeScale, 1, 1);
+        else stripe.scale.set(1, 1, edgeScale);
+      }
     });
     // 泡は流れに合わせて小さく上下する
     for (const b of river.bubbles ?? []) {
@@ -4452,8 +4490,12 @@ if (typeof window !== 'undefined') (window as any).getSodaPushVelocity = getSoda
 function trapPressPose(phase01: number): { y: number; shadowOpacity: number; falling: boolean } {
   const t = phase01 * TRAP_PRESS_PERIOD_SEC;
   if (t < 1.2) return { y: 5.2, shadowOpacity: 0.12, falling: false };
+  // 2026/12/16 修正(モーション点検ループ46): 予備動作と戻りが線形で、
+  // 静止から速度が跳び、戻りの終端では15.5/秒から急に止まっていた。
+  // 両区間だけ包絡を掛ける(区間長・両端/中間値・落下・判定は不変)。
   if (t < 1.9) {
-    const k = (t - 1.2) / 0.7;
+    const k0 = (t - 1.2) / 0.7;
+    const k = k0 * k0 * (3 - 2 * k0);
     return { y: 5.2 + k * 0.5, shadowOpacity: 0.12 + k * 0.45, falling: false };
   }
   if (t < 2.02) {
@@ -4461,7 +4503,8 @@ function trapPressPose(phase01: number): { y: number; shadowOpacity: number; fal
     return { y: 5.7 - k * 5.15, shadowOpacity: 0.57, falling: true };
   }
   if (t < 2.5) return { y: 0.55, shadowOpacity: 0.57, falling: false };
-  const k = (t - 2.5) / 0.3;
+  const k0 = (t - 2.5) / 0.3;
+  const k = k0 * k0 * (3 - 2 * k0);
   return { y: 0.55 + k * 4.65, shadowOpacity: 0.57 - k * 0.45, falling: false };
 }
 
@@ -6930,6 +6973,28 @@ function fadeChestShowcaseLabel(): void {
 if (typeof window !== 'undefined') window.fadeChestShowcaseLabel = fadeChestShowcaseLabel;
 
 /**
+ * 金宝箱ショーケースの浮遊 (2026/12/16 修正・モーション点検ループ48)。
+ * せり上がり (easeOutBack・終端速度0) の直後に sin の浮遊が最大速度
+ * (宝石0.273/秒・輪0.167/秒) で始まり、速度が跳んでいた。振幅に
+ * 包絡を掛けて静止から寄せる (周期・最大振幅・演出長2400ms・報酬は
+ * 不変。包絡は宝石330ms・輪300msで等倍になり、山の位置も従来どおり)。
+ */
+function goldenChestFloatBob(floatT: number): number {
+  if (!(floatT > 0)) return 0;
+  const e = Math.min(1, floatT / 330);
+  const env = e * e * (3 - 2 * e);
+  return Math.sin(floatT / 330) * 0.09 * env;
+}
+if (typeof window !== 'undefined') (window as any).goldenChestFloatBob = goldenChestFloatBob;
+function goldenChestRingPulse(floatT: number): number {
+  if (!(floatT > 0)) return 0;
+  const e = Math.min(1, floatT / 300);
+  const env = e * e * (3 - 2 * e);
+  return Math.sin(floatT / 300) * 0.05 * env;
+}
+if (typeof window !== 'undefined') (window as any).goldenChestRingPulse = goldenChestRingPulse;
+
+/**
  * ショーケースをdt積算で進める (2026/12/16 修正・モーション点検ループ12)。
  * main.ts のフィールド分岐だけから呼ぶので、戦闘・メニュー・会話・縦持ち
  * の間は止まり、戻ってから続きが見える。報酬・抽選・開封条件は不変。
@@ -6962,7 +7027,7 @@ function updateGoldenChestShowcase(dt: number): void {
   const riseT = clamp01((elapsed - RISE_START) / RISE_MS);
   const rise = easeOutBack(riseT);
   const floatT = Math.max(0, elapsed - (RISE_START + RISE_MS));
-  const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
+  const bob = goldenChestFloatBob(floatT);
   sc.gem.visible = elapsed >= RISE_START;
   sc.gem.position.y = 0.78 + rise * 1.24 + bob;
   // 2026/12/16 修正(モーション点検ループ17): RISE_START で scale 0.35 の
@@ -6983,7 +7048,7 @@ function updateGoldenChestShowcase(dt: number): void {
   const pillarScale = 0.55 + 0.45 * riseK;
   sc.pillar.scale.set(pillarScale, 1, pillarScale);
   sc.ring.material.opacity = 0.5 * k * (1 - riseK * 0.45);
-  const ringScale = 0.75 + riseK * 0.75 + (floatT > 0 ? Math.sin(floatT / 300) * 0.05 : 0);
+  const ringScale = 0.75 + riseK * 0.75 + goldenChestRingPulse(floatT);
   sc.ring.scale.set(ringScale, ringScale, 1);
   sc.light.intensity = 2.0 * k;
   sc.gem.material.opacity = k;

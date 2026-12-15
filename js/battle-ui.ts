@@ -295,15 +295,22 @@ window.clearAllBattleTimeouts = clearAllBattleTimeouts;
 // いた。非表示中も残り時間を消費しない(待ち時間そのものは不変)。
 const portraitHeldTimeout = (fn: () => void, ms: number): number => {
   let remainMs = ms;
+  let timerId = 0;
   const tick = () => {
     const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
       && (window as any).isPortraitOrientationBlocked())
       || (typeof document !== 'undefined' && document.hidden);
-    if (blocked) { setTimeout(tick, 100); return; }
-    if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
-    setTimeout(fn, Math.max(0, remainMs));
+    if (blocked) { timerId = window.setTimeout(tick, 100); return; }
+    if (remainMs > 100) { remainMs -= 100; timerId = window.setTimeout(tick, 100); return; }
+    timerId = window.setTimeout(fn, Math.max(0, remainMs));
   };
-  return window.setTimeout(tick, Math.min(100, Math.max(0, ms)));
+  // loop48: 初回tickを min(100,ms) 遅らせると、その分を残りから引かない
+  // ため全件が指定より100ms(100ms以下は2倍)遅く発火していた
+  // (85msの色反転削除が170ms、200msの遷移が300ms)。勝利・進化版と
+  // 同じく初回tickを即時にし、指定msどおりに発火させる(待ち自体は不変)。
+  // 返り値は次に発火するタイマーのIDで、clearTimeoutで止められる。
+  tick();
+  return timerId;
 };
 (window as any).portraitHeldTimeout = portraitHeldTimeout;
 
@@ -3468,11 +3475,13 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   const start = battleNow();
   models.forEach((m: any, i: number) => {
     m.userData.victoryAnim = { start, delay: i * stagger, i };
-    // 最初のジャンプに合わせて、小さなきらめきを出す
-    setBattleTimeout(() => {
-      if (m.userData.victoryAnim && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, 'light', { offsetY: 0.25 });
-    }, 280 + i * stagger);
   });
+  // loop46: きらめきだけ実時間タイマー(280+i*stagger)で、ポーズ本体の
+  // 仮想時計(battleNow、基準0.75×倍速)とずれていた。1倍速では跳び開始
+  // (仮想280ms)より70ms早く、2倍速では140ms遅く出て、縦持ち・タブ
+  // 非表示の裏でも消費されていた。下の poll で仮想時刻が跳び開始へ
+  // 達したときに1回だけ出す(表示時間・ポーズ長は不変)。
+  const victorySparkled = new Set<number>();
 
   const realStart = performance.now();
   // loop27: 実時間上限(4.5秒)から縦持ちゲート裏の時間を除く。ゲート裏で
@@ -3503,7 +3512,15 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
     });
     if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
     models.forEach((m: any) => { m.position.y = 0; });
-    setBattleTimeout(onDone, 200); // 勝利ポーズが終わる前に戦闘が中断されたら、リザルトへ進まない
+    // loop47: ポーズ終了→リザルトの200msも実時間で、縦持ち・タブ
+    // 非表示の裏でリザルトが開いていた(勝利会話・戦闘後遷移と同じ
+    // 横展開)。保留タイマーで数え、予約時と同じ戦闘の間だけ進める
+    // (中断されたらリザルトへ進まない従来の約束は保つ。200msは不変)。
+    const poseState = (typeof battleState !== 'undefined') ? battleState : null;
+    portraitHeldTimeout(() => {
+      if (poseState && (typeof battleState === 'undefined' || battleState !== poseState)) return;
+      onDone();
+    }, 200);
   };
   // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
   const poll = () => {
@@ -3517,7 +3534,15 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
       poseBlockedMs += Math.max(0, nowReal - poseLastPollAt);
     }
     poseLastPollAt = nowReal;
-    if (battleNow() - start >= total || nowReal - realStart - poseBlockedMs > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
+    const poseElapsed = battleNow() - start;
+    models.forEach((m: any, i: number) => {
+      if (victorySparkled.has(i) || poseElapsed < 280 + i * stagger) return;
+      victorySparkled.add(i);
+      if (!finished && m.userData.victoryAnim && typeof window.spawnElementEffect === 'function') {
+        window.spawnElementEffect(m, 'light', { offsetY: 0.25 });
+      }
+    });
+    if (poseElapsed >= total || nowReal - realStart - poseBlockedMs > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
     else requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);

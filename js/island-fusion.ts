@@ -216,7 +216,7 @@ function renderFusionShopList() {
     <div id="fusion-shop-result" class="fusion-result-note"></div>
     <div class="shop-item-row shop-section-title">なかまを タップして えらぶ（候補 ${fusionCandidates.length}体）</div>
     <div class="fusion-grid">${gridHtml}</div>
-    <div class="fusion-scroll-hint" style="display:none;">▼ 下へスクロールで 全部の候補が見れるよ</div>`;
+    <div class="fusion-scroll-hint">▼ 下へスクロールで 全部の候補が見れるよ</div>`;
 
   fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
     cell.addEventListener('click', () => {
@@ -253,7 +253,9 @@ function renderFusionShopList() {
     const updateHint = () => {
       const scrollable = gridEl.scrollHeight > gridEl.clientHeight + 2;
       const atBottom = gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 4;
-      scrollHint.style.display = scrollable && !atBottom ? 'block' : 'none';
+      // loop47島: display切替だと案内が二値で出入りし、候補グリッドの高さも
+      // その分跳んでいた。場所は確保したまま不透明度・visibilityで出し入れする
+      scrollHint.classList.toggle('fusion-scroll-hint-visible', scrollable && !atBottom);
       gridEl.classList.toggle('fusion-grid-scrollable', scrollable && !atBottom);
     };
     gridEl.addEventListener('scroll', updateHint);
@@ -481,8 +483,8 @@ function showFusionRevealAnimation(
   [iconA, iconB, burst, resultBox].forEach(el => { if (el) el.classList.remove('show'); });
   if (resultBox) resultBox.style.display = 'none';
   if (burst) burst.style.opacity = '0';
-  if (mixStage) mixStage.style.display = 'flex';
-  if (suspenseText) suspenseText.style.display = 'block';
+  if (mixStage) { mixStage.classList.remove('fusion-mix-out'); mixStage.style.display = 'flex'; }
+  if (suspenseText) { suspenseText.classList.remove('fusion-mix-out'); suspenseText.style.display = 'block'; }
 
   if (iconA) iconA.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fighterA) : '';
   if (iconB) iconB.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fighterB) : '';
@@ -507,8 +509,10 @@ function showFusionRevealAnimation(
 
   // ① まぜまぜアニメーションが終わったタイミングでバーストフラッシュ
   revealWithTimers._burstTimer = scheduleFusionHeldTimeout(() => {
-    if (mixStage) mixStage.style.display = 'none';
-    if (suspenseText) suspenseText.style.display = 'none';
+    // loop46島: 鍋の脈動・文の拡大が続く最中に二値消失していたため、
+    // バーストと重ねて.3秒で消し、結果発表(1400ms)で畳む(時刻は不変)
+    if (mixStage) mixStage.classList.add('fusion-mix-out');
+    if (suspenseText) suspenseText.classList.add('fusion-mix-out');
     if (burst) {
       burst.style.opacity = '';
       burst.classList.add('show');
@@ -517,6 +521,8 @@ function showFusionRevealAnimation(
 
   // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
   revealWithTimers._revealTimer = scheduleFusionHeldTimeout(() => {
+    if (mixStage) { mixStage.style.display = 'none'; mixStage.classList.remove('fusion-mix-out'); }
+    if (suspenseText) { suspenseText.style.display = 'none'; suspenseText.classList.remove('fusion-mix-out'); }
     if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
     const glow = FUSION_RARITY_GLOW[rarity] || FUSION_RARITY_GLOW[1];
     if (resultBox) resultBox.style.setProperty('--fusion-glow-color', glow);

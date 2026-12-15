@@ -3967,7 +3967,21 @@ function showCounterDamagePopup(dmg: number, side: 'ally' | 'enemy', mesh: Battl
   // 2026/12/16 モーション点検loop10: 数字は反撃モーション(仮想時計)の
   // 当たる瞬間に出す。wait()換算の1.15(行動の間)を掛けると約15%遅れていた。
   // 仮想→実時間は基準倍率0.75×倍速設定だけで換算する(HP・ログ・進行待ちは不変)。
-  window.setBattleTimeout(show, strikeMs / (0.75 * (window.battleTimeScale || 1.0)));
+  // loop47: 換算した実時間タイマーのままでは、縦持ち・タブ非表示で
+  // モーション(仮想時計)が止まっている間に数字だけ先に出ていた
+  // (勝利ポーズのきらめきloop46と同じ横展開漏れ)。保留タイマーで
+  // 横向き・表示中の時間で数え、予約時と同じ戦闘の間だけ出す。
+  const counterState = (typeof battleState !== 'undefined') ? battleState : null;
+  const showIfSameBattle = () => {
+    if (counterState && (typeof battleState === 'undefined' || battleState !== counterState)) return;
+    show();
+  };
+  const counterHeld = (window as any).portraitHeldTimeout;
+  if (typeof counterHeld === 'function') {
+    counterHeld(showIfSameBattle, strikeMs / (0.75 * (window.battleTimeScale || 1.0)));
+  } else {
+    window.setBattleTimeout(showIfSameBattle, strikeMs / (0.75 * (window.battleTimeScale || 1.0)));
+  }
 }
 window.showCounterDamagePopup = showCounterDamagePopup;
 

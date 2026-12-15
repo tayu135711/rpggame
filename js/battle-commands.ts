@@ -2925,8 +2925,22 @@ window.executeMagicForkAttack = executeMagicForkAttack;
  *  ・自分で作った要素を片付ける remove() (消えると要素が残る)
  */
 function battleScopedTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+  // loop47: 勝利会話(500/1200ms)・戦闘後ポップアップ(900ms)への遷移が
+  // 実時間で、縦持ち・タブ非表示の裏で会話とカットシーンのフラッシュ/
+  // 揺れが消費されていた(EXボス側loop27・ボス帰還loop36・協力終了
+  // loop27は保留済みの非対称)。横向き・表示中の時間で数える。
+  // 保留タイマーは戦闘スコープ外のため、予約時の battleState と
+  // 同じ戦闘の間だけ発火させ、endBattle で消える従来の約束を保つ
+  // (待ち時間・遷移先・報酬は不変)。
+  const scopedState = (typeof battleState !== 'undefined') ? battleState : null;
+  const runIfSameBattle = () => {
+    if (scopedState && (typeof battleState === 'undefined' || battleState !== scopedState)) return;
+    fn();
+  };
+  const held = (window as any).portraitHeldTimeout;
+  if (typeof held === 'function') return held(runIfSameBattle, ms) as ReturnType<typeof setTimeout>;
   const scoped = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
-  return scoped(fn, ms) as unknown as ReturnType<typeof setTimeout>;
+  return scoped(runIfSameBattle, ms) as unknown as ReturnType<typeof setTimeout>;
 }
 
 let stageClearBannerGeneration = 0;

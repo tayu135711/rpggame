@@ -449,6 +449,11 @@ function finishCoopAllyMesh(mesh: BattleObject3DLike): void {
   mesh.rotation.x = 0;
   mesh.rotation.z = 0;
   delete mesh.userData.coopAnim;
+  // 連携中に倒れた味方は直立へ戻さず、ひんし姿勢で定位置に残す
+  if (mesh.userData.fainted) {
+    if (typeof (window as any).applyFaintFinalPose === 'function') (window as any).applyFaintFinalPose(mesh);
+    return;
+  }
   if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.2);
 }
 
@@ -900,9 +905,12 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 2026/12/14 修正(リリース前点検): 連携攻撃もアリーナ敵のかばうを素通り
   // していた。開始時に1回だけ対象を寄せ、かばった分は coverMult で軽減する。
   let coopCovered = false;
+  let coopCoverer: BattleEnemy | null = null;
+  let coopCoveredFrom: BattleEnemy | null = null;
   if (target && typeof window.resolveEnemyCoverTarget === 'function') {
-    const cov = window.resolveEnemyCoverTarget(target);
-    if (cov.target) { target = cov.target; coopCovered = cov.covered; }
+    // 飛び出し・閃光は最初の着弾まで遅らせる(開始時に出すと着弾前に終わる)
+    const cov = window.resolveEnemyCoverTarget(target, { deferVisual: true });
+    if (cov.target) { target = cov.target; coopCovered = cov.covered; coopCoverer = cov.coverer || null; coopCoveredFrom = cov.coveredFrom || null; }
   }
   let tMesh = target ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh) : null;
   const meshes: (BattleObject3DLike | null)[] = fighters.map((f) => findModelFor(f) || null);
@@ -1058,6 +1066,15 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
     coopElementSfx('chargeUp', element);
   } });
+
+  if (coopCovered && coopCoverer) {
+    events.push({ at: coopStrikeImpactAt(0, fighters.length), run: () => {
+      const coverMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(coopCoverer) : coopCoverer!.mesh;
+      const coveredMesh = coopCoveredFrom ? ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(coopCoveredFrom) : coopCoveredFrom.mesh) : null;
+      if (coverMesh && typeof window.flashStanceShield === 'function') window.flashStanceShield(coverMesh);
+      if (coverMesh && typeof window.playCoverStepMotion === 'function') window.playCoverStepMotion(coverMesh, coveredMesh);
+    } });
+  }
 
   // 乱舞: 1人ずつの突撃。踏み込みの風切り音 → 当たる瞬間にダメージを入れる
   plan.rows.forEach((row, i) => {

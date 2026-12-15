@@ -174,12 +174,12 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
     ['とくぎ(executeSkillAttackCore)', sliceBetween(commandsSrc, 'async function executeSkillAttackCore', 'async function executeBossUltimateSkill')],
     ['味方必殺技(executeBossUltimateSkill)', sliceBetween(commandsSrc, 'async function executeBossUltimateSkill', 'async function executeSingleAttack')],
     ['混乱した味方(executeConfusedAllyAttack)', sliceBetween(commandsSrc, 'async function executeConfusedAllyAttack', 'async function executeMagicForkAttack')],
-    ['総攻撃(executeAllOutAttack)', sliceBetween(commandsSrc, 'async function executeAllOutAttack', 'async function executeNormalAllOutAttack')],
     ['魔法のフォーク(executeMagicForkAttack)', sliceBetween(commandsSrc, 'async function executeMagicForkAttack', 'function battleScopedTimeout')],
     ['敵の通常こうげき(performEnemyActionCore)', sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly')],
     ['敵の必殺技(performBossUltimateCore)', sliceBetween(uiSrc, 'async function performBossUltimateCore', 'function finishRoundBookkeeping')],
   ];
   angerPaths.forEach(([label, src]) => check(`${label}に怒り×1.3がある`, /angerAtkMult \?\? 1\.3/.test(src)));
+  check('総攻撃におこり中は参加しない', commandsSrc.includes('canJoinAllOut'));
   // 蘇生スキルの対象再チェック (B5)
   const support = sliceBetween(commandsSrc, 'async function executeSupportSkill', 'function applySkillStatusEffects');
   check('蘇生とくぎは実行時に hp<=0 かどうかをもう一度チェックする', /\.filter\(f => f\.hp <= 0\)/.test(support));

@@ -97,7 +97,7 @@ check('魔法のフォークは選択時に控えて渡す',
   /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter, lockedTarget\)/.test(cmdSrc));
 check('保険の再挑戦は同じ相手へ投げ直す', cmdSrc.includes('await executeCapture(true, e);'));
 check('単体デバフの対象も控えで決める',
-  cmdSrc.includes('const debuffEnemy = (typeof resolveCommandTarget') && cmdSrc.includes('const enemy = debuffEnemy;'));
+  cmdSrc.includes('const debuffEnemy = (typeof resolveCommandTarget') && cmdSrc.includes('enemyCover'));
 
 // ---------- 総攻撃のロック復元 ----------
 const allOut = extractFunction(cmdSrc, 'async function executeAllOutAttack(') || '';

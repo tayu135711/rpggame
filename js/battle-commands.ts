@@ -113,6 +113,14 @@ let queuedAllOutLockedTarget: BattleEnemy | null = null;
 // 1体倒れた時点で残りの味方が攻撃しないまま総攻撃が終わっていた。
 let queuedAllOutWasLocked = false;
 
+// 2026/12/16 修正(判断待ち対応): 総攻撃に参加できるのは通常に行動できる者だけ。
+// ため・足止め・腐敗・こんらん・おこり・戦闘不能は不参加(入口・表示・実行で共通)。
+function canJoinAllOut(f: Fighter | null | undefined): boolean {
+  return !!(f && f.hp > 0 && !f.chargingSkill && !f.bound && !(f as any).rotting
+    && !((f.confuseTurns || 0) > 0) && !((f.angerTurns || 0) > 0));
+}
+(window as any).canJoinAllOut = canJoinAllOut;
+
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
   // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
@@ -148,7 +156,14 @@ function queueAllOut(special: boolean): boolean {
   const chargingFighters = turnQueue.filter(f => !!f.chargingSkill);
   const boundFighters = turnQueue.filter(f => !f.chargingSkill && !!f.bound);
   const rottingFighters = turnQueue.filter(f => !f.chargingSkill && !f.bound && !!(f as any).rotting);
-  const fightersToAct = [activeFighter, ...turnQueue.filter(f => !f.chargingSkill && !f.bound && !(f as any).rotting)];
+  const confusedFighters = turnQueue.filter(f => !f.chargingSkill && !f.bound && !(f as any).rotting && (f.confuseTurns || 0) > 0);
+  const angryFighters = turnQueue.filter(f => !f.chargingSkill && !f.bound && !(f as any).rotting && !((f.confuseTurns || 0) > 0) && (f.angerTurns || 0) > 0);
+  const fightersToAct = [activeFighter, ...turnQueue].filter(f => canJoinAllOut(f));
+  // 参加可能が2人未満なら総攻撃自体が成立しない(足止め消費より前に判定)
+  if (fightersToAct.length < 2) {
+    if (typeof window.showToast === 'function') window.showToast('総攻撃に 参加できる仲間が たりないよ');
+    return false;
+  }
   chargingFighters.forEach(f => log(`${escapeHtml(f.name)} は ためているので 総攻撃には 参加しない！`));
   boundFighters.forEach(f => {
     const boundRemain = Math.max(0, ((f.boundTurns || 1) - 1));
@@ -159,6 +174,8 @@ function queueAllOut(special: boolean): boolean {
       : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
   });
   rottingFighters.forEach(f => log(`${escapeHtml(f.name)} は 腐敗して うごけない！`));
+  confusedFighters.forEach(f => log(`${escapeHtml(f.name)} は こんらんして 総攻撃には 参加しない！`));
+  angryFighters.forEach(f => log(`${escapeHtml(f.name)} は おこっていて 総攻撃には 参加しない！`));
   const leadFighter = fightersToAct[0];
   if (!leadFighter) return false;
   // 総攻撃をキューへ積んだ瞬間の選択対象を保存する。
@@ -244,7 +261,7 @@ async function executeAllOutAttack(
   forcedTarget: BattleEnemy | null = null,
 ): Promise<void> {
   // 2026/12/16 修正(第4周): 代表者含め倒れた・腐敗した参加者だけを除く
-  fighters = fighters.filter(f => f.hp > 0 && !(f as any).rotting);
+  fighters = fighters.filter(f => canJoinAllOut(f)); // 実行時も同じ判定(こんらん・おこり等は参加しない)
   if (!fighters.length) return;
   if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
   // 2026/12/03 追加(cn): 総攻撃の進行中フラグ。連携攻撃・通常総攻撃のどちらも、
@@ -431,8 +448,6 @@ async function executeAllOutAttack(
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
-    // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。
-    if ((f.angerTurns || 0) > 0) dmg = Math.round(dmg * (f.angerAtkMult ?? 1.3));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
     if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(f));
     const allOutCrit = Math.random() < fighterCritChance(f);
@@ -764,7 +779,7 @@ function renderSkillPanel(): void {
   if (!skill) return;
   // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎの名前とMPを出す。
   const mimicRec = skill.mimic ? ((battleState as any)?.lastEnemySkill as { skill: SkillDef; enemyName: string } | undefined) : undefined;
-  const mpCost = skill.mimic ? (mimicRec ? (mimicRec.skill.mpCost || 0) : 0) : (skill.mpCost || 0);
+  const mpCost = skill.mimic ? (mimicRec ? ((typeof window.skillMpCostForLevel === 'function') ? window.skillMpCostForLevel((mimicRec.skill as any).baseMpCost ?? mimicRec.skill.mpCost ?? 0, activeFighter.level || 1) : (mimicRec.skill.mpCost || 0)) : 0) : (skill.mpCost || 0);
   // まねるは一番遅く行動するので、選択時点で記録が無くても選べる
   // (敵がこのターンにとくぎを使えばそれをまねる。MP不足は実行時に不発)。
   const notEnoughMp = skill.mimic ? false : (activeFighter.mp || 0) < mpCost;
@@ -1273,7 +1288,19 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   // 2026/12/07 仕様変更: 単体デバフの対象もコマンド選択時の控えで決める(味方対象の補助は対象外)
   // 2026/12/10: 対象の有効判定で使った解決結果をそのまま使う
-  const enemy = debuffEnemy;
+  // 2026/12/16 修正(判断待ち対応): デバフ技もかばうに集まる形へ統一。
+  // 単体はかばう役へ差し替え、全体はかばう役だけに付く(アリーナ敵側・
+  // ボス必殺と同じ扱い。挑発中がいればかばうは発動しない)。
+  const enemyCover = (debuffEnemy && typeof window.resolveEnemyCoverTarget === 'function')
+    ? window.resolveEnemyCoverTarget(debuffEnemy) : null;
+  const enemy = (skill.target !== 'all' && enemyCover?.covered) ? enemyCover.target : debuffEnemy;
+  const debuffAllTargets = (): BattleEnemy[] => {
+    const livingEnemies = (battleState?.enemies || []).filter((e: BattleEnemy) => e.hp > 0);
+    if (skill.target !== 'all') return enemy ? [enemy] : [];
+    const coverer = livingEnemies.find((e: BattleEnemy) => ((e as any).coverTurns || 0) > 0);
+    const taunted = livingEnemies.some((e: BattleEnemy) => ((e as any).tauntTurns || 0) > 0);
+    return (coverer && !taunted && livingEnemies.length > 1) ? [coverer] : livingEnemies;
+  };
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せ (あんこの手裏剣=こんらん率、
   // もちもちお守り=デバフ命中率) を反映した技のコピー。以後のデバフ判定はこのコピーで回す
   // (元の skill 定義や表示は変えない)。
@@ -1318,7 +1345,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   let debuffAnyHit = false;
   if (enemy && skill.atkDebuffMult) {
-    const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
+    const targets = debuffAllTargets();
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
       const hit = debuffHitFor(target);
@@ -1342,7 +1369,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 2026/12/11 追加(キャラ強さ調整): ぼうぎょダウン (defDebuffMult>1 は受けるダメージ増)。
   // ぼうぎょの枠 (defBuffMult) を共有し、重ねがけは共有枠の規則 (逆方向は後勝ち) に従う。
   if (enemy && skill.defDebuffMult) {
-    const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
+    const targets = debuffAllTargets();
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
       const hit = debuffHitFor(target);
@@ -1362,7 +1389,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   // 2026/12/11 追加(キャラ強さ調整): すばやさダウン (spdDebuffMult<1)。すばやさの枠を共有する。
   if (enemy && skill.spdDebuffMult) {
-    const targets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
+    const targets = debuffAllTargets();
     let hitCount = 0;
     targets.forEach((target: BattleEnemy) => {
       const hit = debuffHitFor(target);
@@ -1398,7 +1425,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 2026/12/03 追加(da): 新しい状態異常(こんらん・おこり・にらみ・どく)。
   // 攻撃力ダウンと同じ対象・同じ命中判定の考え方で付ける。
   if (enemy && (skill.confuseChance || skill.angerChance || skill.glareChance || skill.poisonChance || skill.burnChance)) {
-    const statusTargets = skill.target === 'all' ? battleState.enemies.filter((e: BattleEnemy) => e.hp > 0) : [enemy];
+    const statusTargets = debuffAllTargets();
     const hitTargets: BattleEnemy[] = [];
     statusTargets.forEach((target: BattleEnemy) => {
       const hit = debuffHitFor(target);
@@ -1546,7 +1573,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       await wait(500);
       return;
     }
-    const recorded = rec.skill;
+    // 2026/12/16 修正(判断待ち対応): まねるMPは使用者のレベル帯で再計算
+    const recordedBase = { ...rec.skill };
+    const recorded = { ...recordedBase, mpCost: (typeof window.skillMpCostForLevel === 'function')
+      ? window.skillMpCostForLevel((recordedBase as any).baseMpCost ?? recordedBase.mpCost ?? 0, fighter.level || 1)
+      : (recordedBase.mpCost || 0) };
     if ((fighter.mp || 0) < (recorded.mpCost || 0)) {
       log(`<span style="color:var(--red);">MPが たりない！ （のこり${Math.floor(fighter.mp || 0)}/ひつよう${recorded.mpCost || 0}）</span>`);
       return;
@@ -2444,9 +2475,10 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       const hadUltBuffAlly = (t.atkBuffTurns || 0) > 0 || ((t.defBuffTurns || 0) > 0 && (t.defBuffMult ?? 1) < 1) || ((t.spdBuffTurns || 0) > 0 && (t.spdBuffMult ?? 1) > 1) || (t.critBuffTurns || 0) > 0;
       if (hadUltBuffAlly) dispelHitCount++;
       if (hadUltBuffAlly && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
+      // 2026/12/16 修正(判断待ち対応): 打ち消しは強化方向だけ消す(デバフは残す)
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
-      t.defBuffTurns = 0; t.defBuffMult = 1;
-      t.spdBuffTurns = 0; t.spdBuffMult = 1;
+      if ((t.defBuffMult ?? 1) < 1) { t.defBuffTurns = 0; t.defBuffMult = 1; }
+      if ((t.spdBuffMult ?? 1) > 1) { t.spdBuffTurns = 0; t.spdBuffMult = 1; }
       t.critBuffTurns = 0; t.critBuffPct = 0; t.sakuramochiBuffTurns = 0;
     });
     if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
@@ -2501,13 +2533,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   }
   const ultAngerChance = (typeRef.ultimateAngerChance as number) || 0;
   if (ultAngerChance > 0 && allySurvivors.length > 0) {
-    // 2026/12/15 修正(夜間バグ探し第2周): 必殺のおこりもこんらんと同じく
-    // デバフ無効対象には付かず、「きかなかった」と表示する
-    const angered = allySurvivors.filter((t: BattleEnemy) => !isDebuffImmuneTarget(t) && Math.random() < ultAngerChance);
-    if (!ultConfuseChance && allySurvivors.some((t: BattleEnemy) => isDebuffImmuneTarget(t))) {
-      allySurvivors.filter((t: BattleEnemy) => isDebuffImmuneTarget(t))
-        .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
-    }
+    // 2026/12/16 修正(判断待ち対応): おこりはデバフ無効の対象外(攻撃力が
+    // 上がる側)。通常技のおこりと同じく終盤ボスにも付く形へそろえる。
+    const angered = allySurvivors.filter((t: BattleEnemy) => Math.random() < ultAngerChance);
     angered.forEach((t: BattleEnemy) => {
       t.angerTurns = (typeRef.ultimateAngerTurns as number) || 2; t.angerAtkMult = 1.3;
       if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
@@ -4088,8 +4116,8 @@ const REVIVE_TIERS: ReviveTier[] = [
 ];
 
 function renderItemPanel(): void {
-  const canUsePotion   = consumables.potion > 0 && !!battleState;
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  const canUsePotion   = consumables.potion > 0 && !!battleState && fighters.some(f => f.hp > 0 && f.hp < f.maxHp);
   const hasFainted     = !!battleState && fighters.some(f => f.hp <= 0);
   const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
   // 上位の復活薬は所持数>0の行だけ出すため、基本薬の個数では縛らない(回復薬の上位行と同じ考え方)
@@ -4110,7 +4138,7 @@ function renderItemPanel(): void {
     itemPanelList.innerHTML = `
       ${itemRow('btn-use-potion', '🧪', 'きずぐすり', `HP +${POTION_HEAL}`, consumables.potion, !canUsePotion)}
       ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t =>
-        itemRow(`btn-use-${t.key}`, '🧪', t.name, t.full ? 'HP全回復' : `HP +${t.heal}`, potionCount(t.key), !battleState)
+        itemRow(`btn-use-${t.key}`, '🧪', t.name, fighters.some(f => f.hp > 0 && f.hp < f.maxHp) ? (t.full ? 'HP全回復' : `HP +${t.heal}`) : 'みんなHPまんたんだよ', potionCount(t.key), !battleState || !fighters.some(f => f.hp > 0 && f.hp < f.maxHp))
       ).join('')}
       ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', hasFainted ? `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活` : 'たおれている仲間がいないよ', consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
@@ -4153,15 +4181,16 @@ function openItemTargetSelect(kind: string): void {
   if (itemPanelList) {
     itemPanelList.innerHTML = candidates.map((f, i) => {
       const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
-      const statLine = kind === 'mpPotion'
+      const isFull = kind === 'mpPotion' ? (f.mp || 0) >= (f.maxMp || 0) : (!isRevive && f.hp >= f.maxHp);
+      const statLine = (kind === 'mpPotion'
         ? `MP ${Math.floor(f.mp || 0)}/${f.maxMp || 0}`
-        : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)`;
+        : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)`) + (isFull ? '（まんたん）' : '');
       const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
       return `
         <div class="item-row item-target-row">
           <img class="item-target-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
           <span class="item-target-name">${escapeHtml(f.name)}<br><span class="item-target-hp">${statLine}</span></span>
-          <button class="btn" data-idx="${i}">えらぶ</button>
+          <button class="btn" data-idx="${i}" ${isFull ? 'disabled' : ''}>えらぶ</button>
         </div>`;
     }).join('') + `<button class="btn" id="btn-item-target-back">もどる</button>`;
 
@@ -4237,7 +4266,7 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   target.hp = Math.min(target.maxHp, target.hp + healAmount);
   // 2026/10/08 追加: 回復アイテムにはテキストが一切出ていなかった
   if (target.hp > hpBeforePotion) logHeal(target.name, target.hp - hpBeforePotion);
-  else log(`<b>${escapeHtml(target.name)}</b> の HPは まんたんだった…`);
+  else { consumables[tier.key]++; log(`<b>${escapeHtml(target.name)}</b> の HPは まんたんだった… アイテムは もどってきた！`); }
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
@@ -4386,7 +4415,7 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
     window.triggerSupportTargetReaction(mpMesh, 'heal');
   }
   if (mpGained > 0) log(`<span style="color:var(--blue);">${escapeHtml(target.name)}の MPが 全回復した！</span>`);
-  else log(`<b>${escapeHtml(target.name)}</b> の MPは まんたんだった…`);
+  else { consumables.mpPotion++; log(`<b>${escapeHtml(target.name)}</b> の MPは まんたんだった… アイテムは もどってきた！`); }
   if (mpGained > 0 && typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();
   // 2026/12/02 追加(音): MPのくすりは今まで無音だった。回復音を鳴らす。
@@ -4536,6 +4565,13 @@ if (btnRun) {
       endBattle();
     } else {
       log('にげられなかった！ このラウンドは なにもできない…');
+      // 2026/12/16 修正(判断待ち対応): 逃走失敗でラウンドを消費したので、
+      // 未処理の足止めは1回分消費し、ためは中断する(無条件持ち越しにしない)
+      if (typeof window.getAllFighters === 'function') window.getAllFighters().forEach((f: Fighter) => {
+        if (f.hp <= 0) return;
+        if (f.bound) { const remain = Math.max(0, (f.boundTurns || 1) - 1); f.boundTurns = remain; f.bound = remain > 0; }
+        if (f.chargingSkill) { f.chargingSkill = null; f.chargeTargetRef = null; log(`${escapeHtml(f.name)} の ためは とけてしまった！`); }
+      });
       await wait(1000);
       if (!battleState) return;
       await resolveRound();

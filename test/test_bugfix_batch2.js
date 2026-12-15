@@ -139,11 +139,11 @@ console.log('--- B4: 怒りの攻撃×1.3 ---');
   const forkSrc = extractFunction(battleCmdSrc, 'function executeMagicForkAttack(');
   const coopFnSrc = extractFunction(coopSrc, 'function coopPlanDamage(');
   const bossUltSrc = extractFunction(battleUiSrc, 'async function performBossUltimateCore(');
-  check('全体攻撃に怒り×1.3が入っている', !!allOutSrc && /\(f\.angerTurns \|\| 0\) > 0\) dmg = Math\.round\(dmg \* \(f\.angerAtkMult \?\? 1\.3\)\)/.test(allOutSrc));
+  check('総攻撃におこり中は参加しない', !!allOutSrc && allOutSrc.includes('canJoinAllOut'));
   check('仲間の必殺技に怒り×1.3が入っている(本体＋追撃の2か所)',
     !!ultSrc && (ultSrc.match(/\(fighter\.angerTurns \|\| 0\) > 0\)/g) || []).length >= 2);
   check('魔法のフォークに怒り×1.3が入っている', !!forkSrc && /\(fighter\.angerTurns \|\| 0\) > 0\) dmg = Math\.round\(dmg \* \(fighter\.angerAtkMult \?\? 1\.3\)\)/.test(forkSrc));
-  check('連携攻撃に怒り×1.3が入っている', !!coopFnSrc && /\(f\.angerTurns \|\| 0\) > 0\) dmg = Math\.round\(dmg \* \(f\.angerAtkMult \?\? 1\.3\)\)/.test(coopFnSrc));
+  check('連携攻撃におこり中は参加しない', !!coopFnSrc && coopFnSrc.includes('canJoinAllOut'));
   check('ボスの必殺技に怒り×1.3が入っている(本体＋追撃の2か所)',
     !!bossUltSrc && (bossUltSrc.match(/\(e\.angerTurns \|\| 0\) > 0\)/g) || []).length >= 2);
   // 連携攻撃の動き: 怒りが無いときとあるときのダメージ比が1.3倍になる
@@ -156,7 +156,7 @@ console.log('--- B4: 怒りの攻撃×1.3 ---');
     const coopBase = coopBaseMatch ? parseFloat(coopBaseMatch[1]) : 0.5;
     const ctx = {
       console,
-      window: { COOP_ALL_OUT_BASE_MULT: coopBase },
+      window: { COOP_ALL_OUT_BASE_MULT: coopBase, canJoinAllOut: (f) => !!f && (f.hp === undefined || f.hp > 0) && !f.chargingSkill && !f.bound && !f.rotting && !((f.confuseTurns||0)>0) && !((f.angerTurns||0)>0) },
       Math: fixedMath,
       COOP_ELEMENT_STAB: 1.0,
       COOP_FINISH_BONUS_RATE: 0.5,
@@ -168,9 +168,9 @@ console.log('--- B4: 怒りの攻撃×1.3 ---');
     const calm = fn([{ atk: 100, name: 'テスト', element: 'fire' }], target, 'fire', 1.0);
     const angry = fn([{ atk: 100, name: 'テスト', element: 'fire', angerTurns: 2, angerAtkMult: 1.3 }], target, 'fire', 1.0);
     const expectedCalm = Math.round(Math.round((100 + 2.5) * coopBase) * 1.0 * 1.0 * 1.0);
-    const expectedAngry = Math.round(Math.round((100 + 2.5) * coopBase) * 1.3);
+    const expectedAngry = 0;
     check(`連携攻撃: 怒り無しは攻撃100→${expectedCalm}ダメージ`, calm.rows[0].dmg === expectedCalm, `dmg=${calm.rows[0].dmg}`);
-    check(`連携攻撃: 怒り有りは攻撃100→${expectedAngry}ダメージ(×1.3)`, angry.rows[0].dmg === expectedAngry, `dmg=${angry.rows[0].dmg}`);
+    check('連携攻撃: おこり中は参加せずダメージ0', angry.rows[0].dmg === 0 && angry.rows[0].blocked, `dmg=${angry.rows[0].dmg}`);
   }
 }
 

@@ -181,7 +181,7 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
 
   const events2 = [];
   coopDamage(state, 0, 10, events2, 'しもべ', 'minion0');
-  check('協力: しもべの攻撃にはしもべへ2% (300→6)', state.minions[0].hp === 294, `hp=${state.minions[0].hp}`);
+  check('協力: とげは1ターン1回(同ターンのしもべ攻撃では再発動しない)', state.minions[0].hp === 300, `hp=${state.minions[0].hp}`);
 
   // 倒れる一撃では発動しない
   const state2 = {

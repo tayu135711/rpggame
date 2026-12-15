@@ -107,7 +107,8 @@ function makeWorld() {
   // 2026/12/14 追随: 仲間は横並びで壁の内側(z=-1.1)に戻る(北壁の中・外に出ない)
   check('捕獲: 仲間も振り出しへ戻る', sandbox.fieldPartyModels.every((mm) => Math.abs(mm.position.x) <= 0.71 && Math.abs(mm.position.z + 1.1) < 0.01));
   check('捕獲: 亡霊が消える', state().active === false && state().enemyAlive === false && !sandbox.enemies.includes(ghost));
-  check('捕獲: 演出が消える', vignetteEl.style.display === 'none');
+  // ループ30追随: ビネットは二値で消さず filter 遷移で薄れて消える
+  check('捕獲: 演出が消える', vignetteEl.style.filter === 'opacity(0)');
   check('捕獲: 捕まったことが分かる表示', toasts.some((t) => t.includes('ふりだしへ もどされた')));
   check('捕獲: 完了扱いにならない', state().cleared === false && state().armed === true);
   check('進行: 宝箱の記録が巻き戻らない', sandbox.openedChestIds.has('stage11-test-chest'));

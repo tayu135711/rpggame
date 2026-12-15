@@ -372,6 +372,21 @@ const RAIN_DRIFT_X = -2.5;
 let fieldRain: any = null;
 let islandRain: any = null;
 let rainDesiredVisible = false; // 天気としての雨の表示希望(屋内ではフィールドだけ隠す)
+// 2026/12/16 修正(モーション点検ループ30): 雨の開始・終了が濃さ0.55の
+// 二値出現・消失だった。濃さだけ短く寄せる(天気・移動速度等の判定は
+// 従来どおり即時。屋内に入ったときは家の中で降って見えないよう即時)。
+const RAIN_FADE_SEC = 0.8;
+const RAIN_OPACITY = 0.55;
+let fieldRainFade01 = 0;
+let islandRainFade01 = 0;
+function rainFadeOpacity01(fade01: number): number {
+  const c = Math.max(0, Math.min(1, fade01));
+  return RAIN_OPACITY * (c * c * (3 - 2 * c));
+}
+function rainFadeStep01(cur: number, target: number, dt: number): number {
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / RAIN_FADE_SEC;
+  return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
+}
 
 function createRainPoints(): any {
   const geo = new THREE.BufferGeometry();
@@ -382,7 +397,7 @@ function createRainPoints(): any {
     positions[i * 3 + 2] = (Math.random() - 0.5) * RAIN_AREA;
   }
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const mat = new THREE.PointsMaterial({ color: 0xaaccee, size: 0.14, transparent: true, opacity: 0.55, depthWrite: false });
+  const mat = new THREE.PointsMaterial({ color: 0xaaccee, size: 0.14, transparent: true, opacity: 0, depthWrite: false });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
   return points;
@@ -397,9 +412,33 @@ function setRainVisible(visible: boolean): void {
   if (visible && islandSceneObj && !islandRain) { islandRain = createRainPoints(); islandSceneObj.add(islandRain); }
   // 2026/12/15 修正(夜間点検): 村の家の中ではフィールドの雨を止める(島の雨はそのまま)。
   const indoor = typeof window !== 'undefined' && !!(window as any).vtIndoor;
-  if (fieldRain) fieldRain.visible = visible && !indoor;
-  if (islandRain) islandRain.visible = visible;
+  if (indoor) fieldRainFade01 = 0;
+  // 消える側は濃さが残っている間だけ表示を残し、updateRainFade で畳む。
+  if (fieldRain) {
+    fieldRain.visible = (visible && !indoor) || fieldRainFade01 > 0;
+    if (fieldRain.material) fieldRain.material.opacity = rainFadeOpacity01(fieldRainFade01);
+  }
+  if (islandRain) {
+    islandRain.visible = visible || islandRainFade01 > 0;
+    if (islandRain.material) islandRain.material.opacity = rainFadeOpacity01(islandRainFade01);
+  }
 }
+/** 雨の濃さを毎フレーム寄せる(updateWeatherTime から。縦持ち中は呼ばれない) */
+function updateRainFade(dt: number): void {
+  const indoor = typeof window !== 'undefined' && !!(window as any).vtIndoor;
+  if (indoor) fieldRainFade01 = 0;
+  else fieldRainFade01 = rainFadeStep01(fieldRainFade01, rainDesiredVisible ? 1 : 0, dt);
+  islandRainFade01 = rainFadeStep01(islandRainFade01, rainDesiredVisible ? 1 : 0, dt);
+  if (fieldRain) {
+    fieldRain.visible = fieldRainFade01 > 0.001;
+    if (fieldRain.material) fieldRain.material.opacity = rainFadeOpacity01(fieldRainFade01);
+  }
+  if (islandRain) {
+    islandRain.visible = islandRainFade01 > 0.001;
+    if (islandRain.material) islandRain.material.opacity = rainFadeOpacity01(islandRainFade01);
+  }
+}
+window.updateRainFade = updateRainFade;
 window.setRainVisible = setRainVisible;
 
 /** 雨粒を落とす(毎フレーム)。カメラのまわりに留まるよう包み込む。 */
@@ -581,10 +620,8 @@ function updateWeatherTime(dt: number): void {
     setRainVisible(!titlePreview && getTodayWeather() === 'rainy');
   }
   // 屋内・屋外の切り替えは次の天気再確認(最大1秒)を待たず毎フレーム反映する
-  if (fieldRain) {
-    fieldRain.visible = rainDesiredVisible
-      && !(typeof window !== 'undefined' && (window as any).vtIndoor);
-  }
+  // (屋内は即時消し、天気の切り替わりは濃さの包絡で出し入れする)
+  updateRainFade(dt);
   // 雨の動き(毎フレーム)
   if (fieldRain && fieldRain.visible) updateRainPoints(fieldRain, getRainCamera(false), dt);
   if (islandRain && islandRain.visible) updateRainPoints(islandRain, getRainCamera(true), dt);

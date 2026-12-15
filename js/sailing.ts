@@ -2134,7 +2134,7 @@ let sailBoostSprayLastAt = -1; // sailTime(秒)基準。実時間だと凍結中
 /** 魚影スポットの見た目 */
 let sailFishSpotVisuals: Array<{ def: SailFishSpotDef; ripples: any[]; shadow: any; phase: number }> = [];
 /** 漂流物の状態 (セーブには残さない、その航行かぎり) */
-interface SailDriftState { def: SailDriftSpotDef; mesh: any; taken: boolean; respawnAt: number; x: number; z: number; exit01?: number }
+interface SailDriftState { def: SailDriftSpotDef; mesh: any; taken: boolean; respawnAt: number; x: number; z: number; exit01?: number; enter01?: number }
 let sailDriftStates: SailDriftState[] = [];
 /** 海の見た目 (水面・波紋・岸の泡・雲) のアニメーション用参照 */
 interface SailSeaVisualState {
@@ -7639,8 +7639,10 @@ function sailCancelSeaFishing(): void {
 function sailPickupDrift(state: SailDriftState): void {
   state.taken = true;
   state.respawnAt = performance.now() + SAIL_DRIFT_RESPAWN_SEC * 1000;
-  // 二値で消さず取得包絡で縮める(再出現時刻・報酬は従来どおり即時確定)
-  state.exit01 = 0;
+  // 二値で消さず取得包絡で縮める(再出現時刻・報酬は従来どおり即時確定)。
+  // 入り包絡の途中なら大きさが跳ばない位置から退場する(お宝目印と同じ)。
+  state.exit01 = typeof state.enter01 === 'number' ? 1 - state.enter01 : 0;
+  state.enter01 = undefined;
   if (state.mesh) state.mesh.visible = true;
   const reward = sailRollDriftReward(Math.random(), Math.random());
   if (reward.kind === 'bait') {
@@ -7685,7 +7687,11 @@ function sailUpdateDrifts(now: number, dt: number = 0): void {
         state.x = spot.x;
         state.z = spot.z;
         state.taken = false;
-        state.mesh.scale.setScalar(1);
+        // 2026/12/16 修正(モーション点検ループ30): 再出現が等倍で二値出現
+        // していた(取得側は包絡済み・お宝目印は入りも包絡済み)。水面下から
+        // 浮かび上がる入り包絡にする(再出現時刻・位置・報酬は不変)。
+        state.enter01 = 0;
+        state.mesh.scale.setScalar(0.001);
         state.mesh.visible = true;
       } else {
         return;
@@ -7693,6 +7699,17 @@ function sailUpdateDrifts(now: number, dt: number = 0): void {
     }
     state.mesh.position.set(state.x, Math.sin(sailTime * 1.2 + state.x) * 0.08, state.z);
     state.mesh.rotation.y = sailTime * 0.15 + state.z;
+    if (typeof state.enter01 === 'number') {
+      state.enter01 = Math.min(1,
+        state.enter01 + Math.min(0.1, Math.max(0, dt)) / SAIL_TREASURE_ENTER_SEC);
+      const enterScale = sailTreasureEnterScale01(state.enter01);
+      state.mesh.scale.setScalar(Math.max(0.001, enterScale));
+      state.mesh.position.y -= (1 - enterScale) * 0.6;
+      if (state.enter01 >= 1) {
+        state.enter01 = undefined;
+        state.mesh.scale.setScalar(1);
+      }
+    }
   });
 }
 

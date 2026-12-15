@@ -904,6 +904,8 @@ textarea,
      二値出現していた。脈動(opacity)と競合しない filter で入りだけ寄せる */
   animation: chase-vignette-pulse 1.1s ease-in-out infinite,
     chase-vignette-in 0.45s ease-out;
+  /* ループ30: 終了時は filter の遷移で赤い縁を消す(脈動は opacity 側) */
+  transition: filter .35s ease;
 }
 @keyframes chase-vignette-in {
   from { filter: opacity(0); }

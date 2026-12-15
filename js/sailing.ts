@@ -903,16 +903,19 @@ function sailSalvageLoop(ts: number): void {
     const st = sailSalvageState;
     const bonus = sailSalvagePerfectBonusRaw(st.def, st.fails);
     sailSalvageSfx('fanfare');
-    // 成功後の閉じ処理も縦持ち中は保留する(450msの待ちはそのまま)
+    // 成功後の閉じ処理も縦持ち中は保留する(450msの待ちはそのまま)。
+    // 2026/12/16 修正(モーション点検ループ28): 縦持ちだけ再確認して
+    // いたため、タブ非表示中は450msが実時間で過ぎ、閉じ処理と宝の
+    // 受け取り・案内が裏で終わっていた。共通の保留タイマーで
+    // 縦持ち・タブ非表示とも残り時間を保持する。
     const closeAfterSuccess = () => {
-      if ((window as any).portraitOrientationBlocked) {
-        setTimeout(closeAfterSuccess, 300);
-        return;
-      }
       sailSalvageClose(true);
       sailCollectTreasure(st.def.id, bonus);
     };
-    setTimeout(closeAfterSuccess, 450);
+    const scheduleClose = (window as any).scheduleHeldTimeout as
+      ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+    if (typeof scheduleClose === 'function') scheduleClose(closeAfterSuccess, 450);
+    else setTimeout(closeAfterSuccess, 450);
     return;
   }
   if (sailSalvageState.status === 'failed') {
@@ -7511,7 +7514,9 @@ function scheduleSeaFishingBite(attempt: number, waitMs: number): void {
       return;
     }
     const nowAt = performance.now();
-    if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;
+    // ループ28: タブ非表示中もアタリ待ちを消費しない(迷路釣りと同じ)
+    if (!(window as any).portraitOrientationBlocked
+      && !(typeof document !== 'undefined' && document.hidden)) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) {
       seaFishBiteTimer = null;
@@ -8896,13 +8901,24 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す。
   // 低FPS環境では戦闘開始まで時間がかかるため、戦闘状態か戦闘画面が見えたら
   // 見張りを止め、30秒たっても始まらなければ戻す。
-  const watchdogStart = performance.now();
+  // 2026/12/16 修正(モーション点検ループ28): 30秒の見張りが実時間だった
+  // ため、エンカウント演出の直後に縦持ち/タブ非表示で30秒以上置くと、
+  // 演出が凍結しているのに「戦闘が始まらなかった」として航行へ戻されて
+  // いた。見えている時間だけを数える(30秒・確認間隔は不変)。
+  let watchdogVisibleMs = 0;
+  let watchdogLastAt = performance.now();
   const watchdog = (): void => {
     if (!seaBattleActive) return;
     const battleOverlay = document.getElementById('battle-overlay');
     const battleVisible = !!battleOverlay && battleOverlay.style.display !== 'none' && battleOverlay.getClientRects().length > 0;
     if ((typeof window !== 'undefined' && (window as any).battleState) || battleVisible) return;
-    if (performance.now() - watchdogStart < 30000) {
+    const nowAt = performance.now();
+    if (!(window as any).portraitOrientationBlocked
+      && !(typeof document !== 'undefined' && document.hidden)) {
+      watchdogVisibleMs += nowAt - watchdogLastAt;
+    }
+    watchdogLastAt = nowAt;
+    if (watchdogVisibleMs < 30000) {
       window.setTimeout(watchdog, 2000);
       return;
     }
@@ -10058,7 +10074,9 @@ function sailShowStageUnlockReveal(stageNo: number): void {
   let revealLastAt = performance.now();
   const revealTick = () => {
     const nowAt = performance.now();
-    if (!(window as any).portraitOrientationBlocked) revealRemainingMs -= nowAt - revealLastAt;
+    // ループ28: タブ非表示中も自動で閉じるまでの時間を消費しない
+    if (!(window as any).portraitOrientationBlocked
+      && !(typeof document !== 'undefined' && document.hidden)) revealRemainingMs -= nowAt - revealLastAt;
     revealLastAt = nowAt;
     if (revealRemainingMs <= 0) {
       sailRevealTimer = null;
@@ -10663,7 +10681,9 @@ function openSeaChart(): void {
     const step = () => {
       if (!sailChartOpen) return;
       const nowAt = performance.now();
-      if (!(window as any).portraitOrientationBlocked) chartElapsedMs += nowAt - chartLastAt;
+      // ループ28: タブ非表示を挟むと経過が跳んでめくる演出が終わっていた
+      if (!(window as any).portraitOrientationBlocked
+        && !(typeof document !== 'undefined' && document.hidden)) chartElapsedMs += nowAt - chartLastAt;
       chartLastAt = nowAt;
       const t = Math.min(1, chartElapsedMs / 800);
       sailChartAnimT = 1 - (1 - t) * (1 - t);

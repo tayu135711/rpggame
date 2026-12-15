@@ -1461,7 +1461,10 @@ function vtShopEl(): HTMLElement {
     // 2026/12/11 修正(実機動画: 購入確認が店の後ろに隠れる): 重なり順は共通の表に合わせる。
     // 以前は z-index:300 で、確認ダイアログ(--z-confirm:70)より手前に店が来て、
     // 確認が開いても見えず「いま 確認中だよ」だけが出ていた。店はモーダル層(+5)に置く。
-    el.style.cssText = 'position:fixed;inset:0;background:rgba(10,6,16,.72);display:none;align-items:center;justify-content:center;z-index:calc(var(--z-modal) + 5);';
+    // 2026/12/16 修正(モーション点検ループ28): display切替で暗幕と
+    // 店が二値出現・消失していた。不透明度の遷移で出し入れする
+    // (開閉判定・品揃え・価格は従来どおり即時)。
+    el.style.cssText = 'position:fixed;inset:0;background:rgba(10,6,16,.72);display:none;align-items:center;justify-content:center;z-index:calc(var(--z-modal) + 5);opacity:0;transition:opacity .18s ease;';
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       if (target === el) vtCloseShop();
@@ -1519,7 +1522,16 @@ function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
     vtTutorialRefresh();
   }
   vtRenderShop(welcome);
-  vtShopEl().style.display = 'flex';
+  const shopEl = vtShopEl();
+  const wasHidden = shopEl.style.display === 'none';
+  shopEl.style.display = 'flex';
+  if (wasHidden) {
+    shopEl.style.opacity = '0';
+    // 1フレーム置いてから可視化し、遷移を始める(閉じ直されていたら出さない)
+    requestAnimationFrame(() => { if (vtShopOpen) shopEl.style.opacity = '1'; });
+  } else {
+    shopEl.style.opacity = '1';
+  }
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
 function vtCloseShop(): void {
@@ -1528,7 +1540,16 @@ function vtCloseShop(): void {
   if (typeof (window as any).closeConfirmDialog === 'function') (window as any).closeConfirmDialog('village-buy-confirm');
   vtShopOpen = false;
   const el = document.getElementById('village-shop-modal');
-  if (el) el.style.display = 'none';
+  if (el && el.style.display !== 'none') {
+    // 消える側もフェードし、遷移後に畳む(開き直されたら畳まない)。
+    // 畳む待ちも縦持ち・タブ非表示では消費しない。
+    el.style.opacity = '0';
+    const fold = () => { if (!vtShopOpen) el.style.display = 'none'; };
+    const schedule = (window as any).scheduleHeldTimeout as
+      ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+    if (typeof schedule === 'function') schedule(fold, 180);
+    else setTimeout(fold, 180);
+  }
   vtSuppressUntil = performance.now() + 400;
 }
 function vtBuy(key: string): void {
@@ -1981,7 +2002,7 @@ function resetVillageTown(): void {
   vtShopOpen = false;
   vtHideHint();
   const shop = document.getElementById('village-shop-modal');
-  if (shop) shop.style.display = 'none';
+  if (shop) { shop.style.display = 'none'; shop.style.opacity = '0'; }
   const fade = document.getElementById('village-fade');
   if (fade) fade.style.opacity = '0';
 }

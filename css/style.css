@@ -3185,7 +3185,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
      本体は二値出現・段階色の二値切替のままだった。入りと背景色だけ寄せる
      (距離判定・文言は即時のまま) */
   animation: takeoHintBob 1.1s ease-in-out infinite, field-badge-in .3s ease-out;
-  transition: background-color .3s ease;
+  /* ループ28: ループ27でJS側は不透明度+visibilityで畳む形にしたのに、
+     遷移が背景色だけのままで消える側が二値消失のままだった */
+  transition: background-color .3s ease, opacity .18s ease, visibility .18s ease;
   z-index: 12;
   width: max-content;
   max-width: 90vw;

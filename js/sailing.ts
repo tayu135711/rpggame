@@ -246,7 +246,7 @@ const SAIL_TREASURES: SailTreasureDef[] = [
   { id: 't4a', areaId: 4, x: 2838, z: 180, coins: 4000, berries: 6, nuts: 4 },
   { id: 't4b', areaId: 4, x: 3163, z: -105, coins: 4000, berries: 4, nuts: 6 },
 ];
-interface SailTreasureState { def: SailTreasureDef; mesh: any; exit01?: number; }
+interface SailTreasureState { def: SailTreasureDef; mesh: any; exit01?: number; enter01?: number; }
 let sailTreasures: SailTreasureState[] = [];
 
 function sailTreasureCollected(id: string): boolean {
@@ -291,7 +291,18 @@ function sailGrantTreasureMap(id: string, opts?: { silent?: boolean }): boolean 
   const st = sailTreasures.find(t => t.def.id === id);
   if (st && st.mesh) {
     st.exit01 = undefined;
-    st.mesh.scale.setScalar(1);
+    // 2026/12/16 修正(モーション点検ループ26): 航行中に地図が付与されると
+    // (クジラ遭遇・甲羅上陸・影をまく等)現地の光が等倍で二値出現していた。
+    // 今いる海域のお宝だけ入り包絡で浮かび上がらせ、他海域・非航行時は
+    // 従来どおり即時表示にする(付与判定・案内は不変)。
+    const def = SAIL_TREASURES.find(t => t.id === id);
+    if (sailingActive && def && def.areaId === sailCurrentAreaId && !st.mesh.visible) {
+      st.enter01 = 0;
+      st.mesh.scale.setScalar(0.001);
+    } else {
+      st.enter01 = undefined;
+      st.mesh.scale.setScalar(1);
+    }
     st.mesh.visible = true;
   }
   if (!opts || !opts.silent) {
@@ -442,6 +453,17 @@ function sailPickupExitScale01(t: number): number {
   return 1 - eased;
 }
 
+/**
+ * 海のお宝の目印の入り包絡(2026/12/16 追加・モーション点検ループ26)。
+ * 取得包絡の逆向きで、両端の速度は0。入り途中で回収されたら
+ * exit01 = 1 - enter01 から始めると大きさが跳ばない
+ * (enterScale(e) = exitScale(1-e) が恒等式になるため)。
+ */
+const SAIL_TREASURE_ENTER_SEC = 0.45;
+function sailTreasureEnterScale01(t: number): number {
+  return 1 - sailPickupExitScale01(t);
+}
+
 /** 海のお宝を引き上げる。bonusRawCoins は引き上げミニゲームの完璧ボーナス(未換算) */
 function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
@@ -459,8 +481,13 @@ function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   if (def.nuts > 0 && typeof window.addCompostNuts === 'function') window.addCompostNuts(def.nuts);
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   const st = sailTreasures.find(t => t.def.id === id);
-  // 目印は二値で消さず取得包絡で縮める(回収判定・報酬は上で確定済み)
-  if (st && st.mesh) { st.exit01 = 0; st.mesh.visible = true; }
+  // 目印は二値で消さず取得包絡で縮める(回収判定・報酬は上で確定済み)。
+  // 入り包絡の途中なら大きさが跳ばない位置から退場を始める(ループ26)。
+  if (st && st.mesh) {
+    st.exit01 = typeof st.enter01 === 'number' ? 1 - st.enter01 : 0;
+    st.enter01 = undefined;
+    st.mesh.visible = true;
+  }
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
   const extras = [
     def.berries > 0 ? `野いちご${def.berries}こ` : '',
@@ -819,7 +846,9 @@ function sailSalvageRender(dt: number = 0): void {
   els.winch.setAttribute('transform', `rotate(${sailSalvageWinchDeg} 240 52)`);
   // 波の予告: 大波が右から迫る(残り時間で位置が決まる)
   const warning = st.waveWarning && st.status === 'playing';
+  // 警告バッジも不透明度で出し入れする(ループ26。visibilityは遷移後に畳む)
   els.wave.style.visibility = warning ? 'visible' : 'hidden';
+  els.wave.style.opacity = warning ? '1' : '0';
   if (warning) {
     const t = Math.max(0, Math.min(1, 1 - st.waveTimer / SAIL_SALVAGE_WAVE_WARNING_SEC));
     els.waveShape.setAttribute('transform', `translate(${430 - t * 150} 0)`);
@@ -8531,6 +8560,17 @@ function sailUpdateTreasures(dt: number = 0): void {
     if (st.def.areaId !== sailCurrentAreaId || !st.mesh.visible) continue;
     st.mesh.position.y = Math.sin(sailTime * 1.8 + st.def.x) * 0.25;
     st.mesh.rotation.y = sailTime * 0.8;
+    // 入り包絡(ループ26): 水面下から浮かび上がる。取得包絡と同じ dt で進める
+    if (typeof st.enter01 === 'number') {
+      st.enter01 = Math.min(1, st.enter01 + Math.min(0.1, Math.max(0, dt)) / SAIL_TREASURE_ENTER_SEC);
+      const enterScale = sailTreasureEnterScale01(st.enter01);
+      st.mesh.scale.setScalar(Math.max(0.001, enterScale));
+      st.mesh.position.y -= (1 - enterScale) * 0.6;
+      if (st.enter01 >= 1) {
+        st.enter01 = undefined;
+        st.mesh.scale.setScalar(1);
+      }
+    }
     // 取得包絡: 会話中も dt で進める(縦持ち中は呼び出し自体が止まる)
     if (typeof st.exit01 === 'number') {
       st.exit01 = Math.min(1, st.exit01 + Math.min(0.1, Math.max(0, dt)) / SAIL_PICKUP_EXIT_SEC);

@@ -3120,6 +3120,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   padding: 6px 18px;
   /* 近づいた瞬間の二値出現を入りだけ寄せる(ループ24。判定・文言は不変) */
   animation: takeoHintBob 1.1s ease-in-out infinite, field-badge-in .25s ease-out;
+  /* 消える側もフェードする(ループ26)。visibilityは遷移の終わりに切り替わる */
+  transition: opacity .18s ease, visibility .18s ease;
+  pointer-events: none;
   z-index: 12;
   /* 2026/08/11 修正: #stage-select-titleと同じ「center transform + width未指定」の
      折り返しバグ対策(スマホ幅で半分の横幅扱いになり2行に折り返される)を一括適用 */
@@ -6470,7 +6473,8 @@ body.boss-dialogue-staging #stage-guide-hint {
 .sail-salvage-panel.is-success { box-shadow: 0 0 0 4px var(--c-green-400), 0 0 26px var(--c-amber-400); }
 .sail-salvage-title { font-size: 19px; font-weight: 900; margin-bottom: 4px; }
 .sail-salvage-hint { font-size: var(--fs-sm); margin-bottom: 6px; }
-.sail-salvage-assist { font-size: var(--fs-sm); font-weight: 700; color: var(--c-green-700, var(--ink)); margin-bottom: 4px; }
+/* 補助の案内は失敗が重なった瞬間に二値出現していたため入りだけ寄せる(ループ26) */
+.sail-salvage-assist { font-size: var(--fs-sm); font-weight: 700; color: var(--c-green-700, var(--ink)); margin-bottom: 4px; animation: field-badge-in .3s ease-out; }
 /* 海の断面シーン (2026/12/12 見た目改善) */
 .sail-salvage-scene {
   position: relative;
@@ -6492,6 +6496,8 @@ body.boss-dialogue-staging #stage-guide-hint {
 .salvage-splash { opacity: 0; transition: opacity .18s ease-out; }
 .salvage-splash.is-on { opacity: 1; animation: salvage-splash-pop .5s ease-out; }
 @keyframes salvage-splash-pop { 0% { transform: translateY(6px) scale(.7); transform-origin: 240px 58px; } 100% { transform: translateY(-4px) scale(1.15); transform-origin: 240px 58px; } }
+/* 沈没時の薄さも二値で跳ばないよう遷移させる(ループ26。落下の動きはJS側) */
+#sail-salvage-chest { transition: opacity .3s ease; }
 #sail-salvage-chest.is-sunk { opacity: .75; }
 .sail-salvage-wave {
   position: absolute;
@@ -6507,6 +6513,9 @@ body.boss-dialogue-staging #stage-guide-hint {
   font-weight: 900;
   white-space: nowrap;
   animation: salvage-wave-pulse .28s ease-in-out infinite alternate;
+  /* 警告バッジの出し入れも二値にしない(ループ26。予告の時刻・判定は不変) */
+  opacity: 0;
+  transition: opacity .18s ease, visibility .18s ease;
 }
 @keyframes salvage-wave-pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.09); } }
 .sail-salvage-label { font-size: var(--fs-sm); font-weight: 700; margin-top: 8px; }

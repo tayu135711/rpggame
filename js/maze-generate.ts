@@ -3479,7 +3479,7 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
   const pick = surprisePick(deadEnds, stageNo, floorIdx, 71 + (daySalt % 97));
   if (!pick) return;
   const id = `night-chest-${stageNo}-${floorIdx}-${dayKey}`;
-  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id) : false;
+  const spawned = (typeof spawnChest === 'function') ? spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id, false, true) : false; // 夜の宝箱も途中出現はせり上がり(ループ22統合)
   if (spawned && typeof window.showToast === 'function') {
     window.showToast('夜だけの宝箱が あらわれた！');
   }

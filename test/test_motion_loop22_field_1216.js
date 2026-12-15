@@ -110,5 +110,15 @@ function continuous(fn, from, to, maxStep) {
     && s6.includes('stage6OpenBottle();'));
 }
 
+// 5 統合時の横展開: ボス報酬箱・夜の宝箱・隠し部屋の金箱も途中出現はせり上がり
+{
+  const bc = read('js/battle-commands.ts');
+  const hr = read('js/hidden-rooms.ts');
+  check('5 ボス報酬箱・夜の宝箱・隠し部屋金箱にriseInが渡る',
+    bc.includes("isDragonVictory ? 'stage16-dragon-boss-reward-chest' : null, true, true)")
+    && gen.includes('spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id, false, true)')
+    && hr.includes('spawnChest(x, z, true, `${room.id}-chest`, false, true)'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

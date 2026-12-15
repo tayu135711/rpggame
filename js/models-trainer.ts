@@ -3140,6 +3140,17 @@ function buildFusionMerchantNPC() {
  * @param {number} dt - デルタ秒
  * @param {boolean} moving - 移動中かどうか
  */
+/** 息切れの位相と包絡。実時間位相だと息切れ開始瞬間に傾き・呼吸が跳ぶため、
+ * dt積算位相を持ち、開始/終了の0.18秒で包絡を掛ける(振幅・速さは不変)。 */
+function updateExhaustionPhase(u: any, dt: number, exhausted: boolean): { phase: number; envelope: number } {
+  if (!exhausted) { u._exhaustionWas = false; return { phase: u.exhaustionPhase || 0, envelope: 0 }; }
+  if (!u._exhaustionWas) { u.exhaustionPhase = 0; u._exhaustionWas = true; }
+  u.exhaustionPhase = (u.exhaustionPhase || 0) + Math.max(0, dt);
+  const remaining = Math.max(0, (u.dashExhaustionUntil - performance.now()) / 1000);
+  const raw = Math.max(0, Math.min(1, u.exhaustionPhase / 0.18, remaining / 0.18));
+  return { phase: u.exhaustionPhase, envelope: raw * raw * (3 - 2 * raw) };
+}
+
 /**
  * スライム型の歩行 (2026/12/05 追加): 手足が無いので、体全体の上下動+
  * スカッシュ(ぷにぷに)で歩きを表す。上下動は顔も含めた bodyGroup ごと、
@@ -3153,10 +3164,11 @@ function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
   if (!body || !bodyGroup) return;
   const BASE_SCALE_Y = 0.85;
   const exhausted = u.dashExhaustionUntil > performance.now();
+  const exh = updateExhaustionPhase(u, dt, exhausted);
   if (moving) {
     u.walkPhase = (u.walkPhase || 0) + dt * 10;
     const bounce = Math.abs(Math.sin(u.walkPhase));
-    const squashAmt = exhausted ? 0.17 : 0.12;
+    const squashAmt = 0.12 + 0.05 * exh.envelope; // 息切れで0.17へ(二値切替にしない)
     body.scale.y = BASE_SCALE_Y * (1 - bounce * squashAmt);
     body.scale.x = 1 + bounce * squashAmt * 0.7;
     body.scale.z = 1 + bounce * squashAmt * 0.7;
@@ -3169,7 +3181,9 @@ function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
     bodyGroup.position.y += (0 - bodyGroup.position.y) * k;
   }
   if (exhausted) {
-    group.rotation.z = Math.sin(performance.now() * 0.009) * 0.025;
+    group.rotation.z = Math.sin(exh.phase * 9) * 0.025 * exh.envelope;
+  } else {
+    group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt)); // 息切れ終了後に傾きを残さない
   }
 }
 
@@ -3183,6 +3197,7 @@ function updateGolemHeroWalk(group: any, dt: number, moving: boolean) {
   const bodyGroup = u.golemBodyGroup;
   if (!bodyGroup) return;
   const exhausted = u.dashExhaustionUntil > performance.now();
+  const exh = updateExhaustionPhase(u, dt, exhausted);
   const k = Math.min(1, dt * 8);
   if (moving) {
     u.walkPhase = (u.walkPhase || 0) + dt * 6.2; // スライム(10)より遅く、重く
@@ -3198,9 +3213,11 @@ function updateGolemHeroWalk(group: any, dt: number, moving: boolean) {
     if (u.armR) u.armR.rotation.x += (0 - u.armR.rotation.x) * k;
   }
   if (exhausted) {
-    group.rotation.z = Math.sin(performance.now() * 0.009) * 0.02;
-    if (u.armL) u.armL.rotation.x = 0.28;
-    if (u.armR) u.armR.rotation.x = 0.28;
+    group.rotation.z = Math.sin(exh.phase * 9) * 0.02 * exh.envelope;
+    if (u.armL) u.armL.rotation.x = u.armL.rotation.x * (1 - exh.envelope) + 0.28 * exh.envelope;
+    if (u.armR) u.armR.rotation.x = u.armR.rotation.x * (1 - exh.envelope) + 0.28 * exh.envelope;
+  } else {
+    group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt));
   }
 }
 
@@ -3215,7 +3232,10 @@ function updateGhostHeroWalk(group: any, dt: number, moving: boolean) {
   const bodyGroup = u.ghostBodyGroup;
   if (!bodyGroup) return;
   const base = typeof u.ghostFloatBase === 'number' ? u.ghostFloatBase : 0.14;
-  const t = performance.now() * 0.0016;
+  // 浮遊位相はdt積算で持つ。実時間位相だと更新が止まって再開した瞬間や
+  // モデル作り直しの直後に浮き沈み・腕の揺れが跳んでいた(振幅・速さは不変)。
+  u.ghostFloatPhase = (u.ghostFloatPhase || 0) + Math.max(0, dt) * 1.6;
+  const t = u.ghostFloatPhase;
   const floatY = Math.sin(t * 1.7) * 0.04;
   if (moving) {
     u.walkPhase = (u.walkPhase || 0) + dt * 7;
@@ -3228,8 +3248,12 @@ function updateGhostHeroWalk(group: any, dt: number, moving: boolean) {
   const sway = Math.sin(t * 2.2) * 0.13;
   if (u.armL) u.armL.rotation.z = 0.5 + sway;
   if (u.armR) u.armR.rotation.z = -0.5 + sway;
-  if (u.dashExhaustionUntil > performance.now()) {
-    bodyGroup.position.y = base - 0.05 + Math.sin(t * 1.7) * 0.02; // 疲れると少し沈む
+  const exhausted = u.dashExhaustionUntil > performance.now();
+  const exh = updateExhaustionPhase(u, dt, exhausted);
+  if (exhausted) {
+    // 疲れると少し沈む。開始/終了で跳ばないよう通常の浮遊位置から包絡で寄せる
+    const exhaustedY = base - 0.05 + Math.sin(t * 1.7) * 0.02;
+    bodyGroup.position.y = bodyGroup.position.y * (1 - exh.envelope) + exhaustedY * exh.envelope;
   }
 }
 
@@ -3267,10 +3291,12 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     // 息切れ中に y だけ1へ伸びて縦長になっていた。基準スケールを保つ。
     const baseScaleY = (typeof group.userData.baseScale === 'number' && group.userData.baseScale > 0)
       ? group.userData.baseScale : (group.scale.x || 1);
-    if (group.userData.dashExhaustionUntil > performance.now()) {
-      const t = performance.now() * 0.012;
-      group.rotation.z = Math.sin(t) * 0.035;
-      group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025);
+    const blockyExhausted = group.userData.dashExhaustionUntil > performance.now();
+    const blockyExh = updateExhaustionPhase(group.userData, dt, blockyExhausted);
+    if (blockyExhausted) {
+      const t = blockyExh.phase * 12; // 旧 performance.now()*0.012 と同じ速さ
+      group.rotation.z = Math.sin(t) * 0.035 * blockyExh.envelope;
+      group.scale.y = baseScaleY * (1 + Math.sin(t * 1.35) * 0.025 * blockyExh.envelope);
     } else {
       group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt)); // 60fpsで従来の0.85倍と一致
       group.scale.y = baseScaleY;
@@ -3296,14 +3322,16 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     u.armL.rotation.x *= decay;
     u.armR.rotation.x *= decay;
   }
+  const exh = updateExhaustionPhase(u, dt, exhausted);
   if (exhausted) {
-    const breath = Math.sin(performance.now() * 0.012) * 0.18;
-    u.armL.rotation.x = -0.15 + breath;
-    u.armR.rotation.x = -0.15 - breath;
-    if (u.headGroup) u.headGroup.rotation.x = 0.12 + Math.abs(breath) * 0.18;
-    group.rotation.z = Math.sin(performance.now() * 0.009) * 0.025;
-  } else if (u.headGroup) {
-    u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後に頭の下向き傾きを残さない(60fpsで従来の0.8倍)
+    const breath = Math.sin(exh.phase * 12) * 0.18; // 旧 performance.now()*0.012 と同じ速さ
+    u.armL.rotation.x = u.armL.rotation.x * (1 - exh.envelope) + (-0.15 + breath) * exh.envelope;
+    u.armR.rotation.x = u.armR.rotation.x * (1 - exh.envelope) + (-0.15 - breath) * exh.envelope;
+    if (u.headGroup) u.headGroup.rotation.x = u.headGroup.rotation.x * (1 - exh.envelope) + (0.12 + Math.abs(breath) * 0.18) * exh.envelope;
+    group.rotation.z = Math.sin(exh.phase * 9) * 0.025 * exh.envelope;
+  } else {
+    if (u.headGroup) u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後に頭の下向き傾きを残さない(60fpsで従来の0.8倍)
+    group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt));
   }
 }
 

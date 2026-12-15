@@ -4274,23 +4274,31 @@ if (btnRun) {
           if (f.hp <= 0) return; // ひんしの味方は逃走モーションで立ち上がらせない
           const model = typeof window.findModelFor === 'function' ? window.findModelFor(f) : null;
           if (model && typeof window.triggerAttackMotion === 'function') {
-            window.triggerAttackMotion(model, { x: 0, z: 1 }, 'normal', {}); // 手前方向へ走る
+            // 2026/12/16 修正(loop13): 通常攻撃モーション流用だと敵を向いたまま
+            // 手前へ跳んで元の位置へ戻っていた。逃走専用('flee': 手前へ振り向いて
+            // 走り去り戻らない)にする。逃走成功率等の数値は不変。
+            window.triggerAttackMotion(model, { x: 0, z: 1 }, 'flee', {}); // 手前方向へ走り去る
           }
         });
       }
 
-      const fledEnemy = e;
-      battleScopedTimeout(() => {
-        if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
-        battleActionVariant = 'default';
-        battleCameraActionLocked = false;
-        // 2026/12/02 追加(技ログ): 逃げたことを控えてから戦闘を終える。OFFなら何もしない。
-        if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
-        // 2026/12/06 追加: 海上戦闘から逃げたら、敵船に再エンカウントの猶予を付ける
-        if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleFlee === 'function') (window as any).onSeaBattleFlee();
-        endBattle();
-      }, 1200);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.fleeSuccess === 'function') window.SFX.fleeSuccess();
+      const fledEnemy = e;
+      // 2026/12/16 修正(loop13): 終了は実時間固定1200msではなく仮想時計基準。
+      // 逃走モーション長(FLEE_MOTION_MS)を wait の換算(/1.15)で待つと、
+      // 倍速・スローでもモーションの終わりに合わせて戦闘が終わる。
+      const fleeMotionMs = (typeof (window as any).FLEE_MOTION_MS === 'number')
+        ? (window as any).FLEE_MOTION_MS : 1100;
+      await wait(fleeMotionMs / 1.15);
+      if (!battleState) return;
+      if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
+      battleActionVariant = 'default';
+      battleCameraActionLocked = false;
+      // 2026/12/02 追加(技ログ): 逃げたことを控えてから戦闘を終える。OFFなら何もしない。
+      if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
+      // 2026/12/06 追加: 海上戦闘から逃げたら、敵船に再エンカウントの猶予を付ける
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleFlee === 'function') (window as any).onSeaBattleFlee();
+      endBattle();
     } else {
       log('にげられなかった！ このラウンドは なにもできない…');
       await wait(1000);

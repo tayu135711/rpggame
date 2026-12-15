@@ -3491,10 +3491,14 @@ function updateSurpriseElements(dt: number): void {
   if (!player) return;
   const now = performance.now();
   const dtMs = Math.max(0, Math.min(dt, 0.1)) * 1000;
+  // 2026/12/16 修正(モーション点検ループ13・横展開): 壁ミミックの目の
+  // 点滅位相は実時間ではなく環境時計で見る(会話・メニュー・縦持ちで
+  // 止まっている間に位相だけ進まない。周期4000ms・開く550msは不変)。
+  const eyeNowMs = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() * 1000 : now;
 
   // 1 壁ミミック(目の点滅・飛び出し・倒されたら抜け道が開く)
   for (const m of wallMimics) {
-    const open = wallMimicEyesOpen(now, m.eyePhase);
+    const open = wallMimicEyesOpen(eyeNowMs, m.eyePhase);
     for (const eye of m.eyes) eye.visible = open && !m.popped;
     if (m.popped) {
       // 剥がれ演出: プレイヤーの反対側へ倒れながら沈んで消える
@@ -3949,7 +3953,7 @@ interface MazeTrap {
   z: number;
   group: any;
   phaseOffset: number;   // 周期物の位相(決定的)
-  cooldownUntil: number; // とげの再発動まで(performance.now() 基準)
+  cooldownUntilSec: number; // とげの再発動まで(trapClockSec 基準)
   pressHitDone: boolean; // 今周期の落下で判定済みか
   pestle: any;           // 杵プレス: 杵メッシュ
   shadow: any;           // 杵プレス: 予告の影
@@ -3961,8 +3965,11 @@ let mazeTraps: MazeTrap[] = [];
 // 復帰直後に杵が落ちたり炭酸が吹き出したりする位相ジャンプが起きない
 // (ステージ6のベルト・潮と同じ方式)。初期値は配置時刻で、初回の位相分布は従来どおり。
 let trapClockSec = 0;
-let trapStunUntil = 0;      // とげ・杵で動けない間(performance.now() 基準)
-let trapInvulnUntil = 0;    // わなダメージの無敵期間
+// 2026/12/16 修正(モーション点検ループ13): 硬直・無敵・クールダウンの
+// 期限も位相と同じ trapClockSec(dt積算)基準にする。実時間基準だと
+// 会話・メニュー・戦闘・縦持ちで止まっている間に期限だけ消費されていた。
+let trapStunUntilSec = 0;   // とげ・杵で動けない間(trapClockSec 基準)
+let trapInvulnUntilSec = 0; // わなダメージの無敵期間(trapClockSec 基準)
 let trapHintShown = false;  // このフロアでわなの説明を出したか
 /** わなに近づいたときの案内を出す距離 (判定半径より手前で分かるように) */
 const TRAP_NEAR_HINT_RADIUS = 5;
@@ -4074,9 +4081,9 @@ function clearMazeTraps(): void {
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== t.group);
   }
   mazeTraps = [];
-  trapClockSec = performance.now() / 1000;
-  trapStunUntil = 0;
-  trapInvulnUntil = 0;
+  trapClockSec = 0; // ループ13: 実時間ではなくdt積算の起点へ戻す(期限も下で同時リセット)
+  trapStunUntilSec = 0;
+  trapInvulnUntilSec = 0;
   trapHintShown = false;
   trapNearHintShownKinds = new Set<string>();
 }
@@ -4108,7 +4115,7 @@ function spawnTrapsWithLedger(ledger: PlacementLedger, grid: MazeCell[][], cols:
       kind: spec.kind, r: spec.r, c: spec.c, x, z,
       group: built.group,
       phaseOffset: ((spec.r * 7 + spec.c * 13) % 10) / 10,
-      cooldownUntil: 0, pressHitDone: false,
+      cooldownUntilSec: 0, pressHitDone: false,
       pestle: built.pestle, shadow: built.shadow, bubbles: built.bubbles,
     });
   }
@@ -4117,9 +4124,8 @@ if (typeof window !== 'undefined') (window as any).spawnTrapsWithLedger = spawnT
 
 /** わなのダメージをパーティ全体へ与える(HP1未満にはならない) */
 function applyTrapDamage(kind: MazeTrapKind): boolean {
-  const now = performance.now();
-  if (now < trapInvulnUntil) return false;
-  trapInvulnUntil = now + TRAP_DAMAGE_INVULN_SEC * 1000;
+  if (trapClockSec < trapInvulnUntilSec) return false;
+  trapInvulnUntilSec = trapClockSec + TRAP_DAMAGE_INVULN_SEC;
   if (typeof party !== 'undefined' && Array.isArray(party)) {
     for (const f of party) {
       if (f && typeof f.hp === 'number' && f.hp > 0 && typeof f.maxHp === 'number') {
@@ -4166,7 +4172,7 @@ if (typeof window !== 'undefined') (window as any).getTrapMoveSpeedMult = getTra
 
 /** とげ・杵で動けない間か */
 function isPlayerTrapStunned(): boolean {
-  return performance.now() < trapStunUntil;
+  return trapClockSec < trapStunUntilSec;
 }
 if (typeof window !== 'undefined') (window as any).isPlayerTrapStunned = isPlayerTrapStunned;
 
@@ -4220,7 +4226,6 @@ function updateMazeTraps(dt: number): void {
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   trapClockSec += Math.max(0, dt || 0);
-  const now = performance.now();
   const nowSec = trapClockSec;
   const px = player.position.x;
   const pz = player.position.z;
@@ -4233,10 +4238,10 @@ function updateMazeTraps(dt: number): void {
       if (typeof window.showToast === 'function') window.showToast(trapNearHintText(t.kind));
     }
     if (t.kind === 'thorn') {
-      if (dist < TRAP_THORN_RADIUS && now >= t.cooldownUntil && now >= trapInvulnUntil) {
-        t.cooldownUntil = now + TRAP_THORN_COOLDOWN_SEC * 1000;
+      if (dist < TRAP_THORN_RADIUS && nowSec >= t.cooldownUntilSec && nowSec >= trapInvulnUntilSec) {
+        t.cooldownUntilSec = nowSec + TRAP_THORN_COOLDOWN_SEC;
         if (applyTrapDamage('thorn')) {
-          trapStunUntil = now + TRAP_THORN_STUN_SEC * 1000;
+          trapStunUntilSec = nowSec + TRAP_THORN_STUN_SEC;
         }
       }
     } else if (t.kind === 'press') {
@@ -4248,7 +4253,7 @@ function updateMazeTraps(dt: number): void {
         if (!t.pressHitDone) {
           t.pressHitDone = true;
           if (dist < TRAP_PRESS_RADIUS && applyTrapDamage('press')) {
-            trapStunUntil = now + 0.3 * 1000;
+            trapStunUntilSec = nowSec + 0.3;
             // 押し戻し(壁にめり込まない範囲で中心から外へ)
             const dx = px - t.x;
             const dz = pz - t.z;
@@ -4322,8 +4327,44 @@ function buildSwitchButton(): any {
   return g;
 }
 
+// 2026/12/16 修正(モーション点検ループ13): 押下・リセットの見た目
+// (パッド高さ・色・発光・光)が二値で跳んでいた。判定は即時確定のまま、
+// 見た目だけ短い dt 補間で寄せる。復元(再訪)は従来どおり即時。
+const SWITCH_BUTTON_VISUAL_SEC = 0.18;
+function startSwitchButtonVisualAnim(
+  btn: MazeSwitchButton, toY: number, toColorHex: number, toEmissiveHex: number, toLight: number,
+): void {
+  const ud = btn.mesh.userData;
+  ud.switchVisualAnim = {
+    t: 0,
+    fromY: ud.pad.position.y, toY,
+    fromColor: ud.padMat.color.clone(), toColor: new THREE.Color(toColorHex),
+    fromEmissive: ud.padMat.emissive.clone(), toEmissive: new THREE.Color(toEmissiveHex),
+    fromLight: ud.light.intensity, toLight,
+  };
+}
+function updateSwitchButtonVisualAnims(dt: number): void {
+  for (const btn of switchButtons) {
+    const ud = btn.mesh && btn.mesh.userData;
+    const anim = ud && ud.switchVisualAnim;
+    if (!anim) continue;
+    anim.t = Math.min(1, anim.t + Math.max(0, dt || 0) / SWITCH_BUTTON_VISUAL_SEC);
+    const k = anim.t * anim.t * (3 - 2 * anim.t);
+    ud.pad.position.y = anim.fromY + (anim.toY - anim.fromY) * k;
+    ud.padMat.color.copy(anim.fromColor).lerp(anim.toColor, k);
+    ud.padMat.emissive.copy(anim.fromEmissive).lerp(anim.toEmissive, k);
+    ud.light.intensity = anim.fromLight + (anim.toLight - anim.fromLight) * k;
+    if (anim.t >= 1) ud.switchVisualAnim = null;
+  }
+}
+
 /** ボタンの見た目を「押された状態」にする(演出込みのpressSwitchButtonと、演出無しの復元処理の共通部分) */
-function applySwitchButtonPressedVisual(btn: MazeSwitchButton): void {
+function applySwitchButtonPressedVisual(btn: MazeSwitchButton, animate: boolean = false): void {
+  if (animate) {
+    startSwitchButtonVisualAnim(btn, 0.20, 0x7ad06a, 0x1a4a10, 1.1);
+    return;
+  }
+  btn.mesh.userData.switchVisualAnim = null;
   btn.mesh.userData.pad.position.y = 0.20;
   btn.mesh.userData.padMat.color.setHex(0x7ad06a);
   btn.mesh.userData.padMat.emissive.setHex(0x1a4a10);
@@ -4402,9 +4443,14 @@ function bakeColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'co
 if (typeof window !== 'undefined') (window as any).bakeColorOrderVerdict = bakeColorOrderVerdict;
 
 /** ボタンの見た目を「押されていない状態」に戻す (順番パズルのリセット用) */
-function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
-  btn.mesh.userData.pad.position.y = 0.29;
+function resetSwitchButtonVisual(btn: MazeSwitchButton, animate: boolean = false): void {
   const base = (typeof btn.mesh.userData.baseColorHex === 'number') ? btn.mesh.userData.baseColorHex : 0xd8a850;
+  if (animate) {
+    startSwitchButtonVisualAnim(btn, 0.29, base, base, 0);
+    return;
+  }
+  btn.mesh.userData.switchVisualAnim = null;
+  btn.mesh.userData.pad.position.y = 0.29;
   btn.mesh.userData.padMat.color.setHex(base);
   btn.mesh.userData.padMat.emissive.setHex(base);
   btn.mesh.userData.light.intensity = 0;
@@ -4437,7 +4483,7 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
         if (b.groupId !== btn.groupId || !b.pressed) continue;
         b.pressed = false;
         if (b.id) pressedSwitchIds.delete(b.id);
-        resetSwitchButtonVisual(b);
+        resetSwitchButtonVisual(b, true);
       }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
       if (typeof window.showToast === 'function') window.showToast('順番がちがうみたい……色が消えた。歌の順を思い出そう');
@@ -4458,7 +4504,7 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
         if (b.groupId !== btn.groupId || !b.pressed) continue;
         b.pressed = false;
         if (b.id) pressedSwitchIds.delete(b.id);
-        resetSwitchButtonVisual(b);
+        resetSwitchButtonVisual(b, true);
       }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
       if (typeof window.showToast === 'function') window.showToast('焼き色の順番がちがうみたい……窯がとじた。1かいの棚を思い出そう');
@@ -4466,7 +4512,7 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     }
   }
   btn.pressed = true;
-  applySwitchButtonPressedVisual(btn);
+  applySwitchButtonPressedVisual(btn, true);
   if (btn.id) pressedSwitchIds.add(btn.id);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
 
@@ -4515,8 +4561,10 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
 }
 
 /** ボタン演出とZキー押下判定(毎フレーム呼び出す) */
-function updateSwitchButtons(): void {
+function updateSwitchButtons(dt: number = 0): void {
   if (currentMapMode !== 'stage' || !switchButtons.length) return;
+  // 見た目の補間は会話・確認・戦闘の判定停止より前に進める(判定は止めたまま)
+  updateSwitchButtonVisualAnims(dt);
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   // 2026/09/01 修正: 宝箱確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
   // 2026/09/03 修正: ゲート確認(ボスの間)も同じく汎用ConfirmDialogへ移行したため、
@@ -4700,6 +4748,10 @@ interface CrackedSecret {
   soundUntil: number;
   hintUntil: number;
   shakeT: number;
+  // 開封姿勢への補間(0..1、1で完了。再訪復元は即時で1から始める)
+  openAnimT: number;
+  openFrom: { x: number; y: number; rotZ: number } | null;
+  openTo: { x: number; y: number; rotZ: number } | null;
   onOpen: (() => void) | null;
   visibleWhen: (() => boolean) | null;
   soundText: string;
@@ -4845,6 +4897,7 @@ function spawnCrackedSecret(x: number, z: number, opts: {
   const secret: CrackedSecret = {
     id: opts.id, kind: opts.kind, x, z, mesh, crackMesh,
     opened: !!flags[opts.id], soundUntil: 0, hintUntil: 0, shakeT: 0,
+    openAnimT: 1, openFrom: null, openTo: null,
     onOpen: opts.onOpen || null, visibleWhen: opts.visibleWhen || null,
     soundText: opts.soundText || '……どこかで カサッと音がした',
     nearText: opts.nearText || 'ひびが入っている。調べられそうだ',
@@ -4855,20 +4908,41 @@ function spawnCrackedSecret(x: number, z: number, opts: {
 }
 if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCrackedSecret;
 
-/** 開いたあとの見た目 (石は沈む・棚はずれる・木は実が落ちる・竹は倒れる) */
+/** 開いたあとの姿勢 (石は沈む・棚はずれる・竹は倒れる・貝は沈む) */
+function crackedSecretOpenedPose(secret: CrackedSecret): { x: number; y: number; rotZ: number } {
+  const pose = { x: secret.mesh.position.x, y: secret.mesh.position.y, rotZ: secret.mesh.rotation.z };
+  if (secret.kind === 'stone' || secret.kind === 'coal') pose.y = -0.35;
+  else if (secret.kind === 'shelf') pose.x = secret.x + 1.1;
+  else if (secret.kind === 'bamboo') pose.rotZ = 0.5;
+  else if (secret.kind === 'shell') pose.y = -0.08;
+  return pose;
+}
+
+/** 開いたあとの見た目を即時適用する(再訪復元用。開封の瞬間は補間する) */
 function applyCrackedSecretOpenedVisual(secret: CrackedSecret): void {
   secret.crackMesh.visible = false;
-  if (secret.kind === 'stone' || secret.kind === 'coal') secret.mesh.position.y = -0.35;
-  else if (secret.kind === 'shelf') secret.mesh.position.x += 1.1;
-  else if (secret.kind === 'bamboo') secret.mesh.rotation.z = 0.5;
-  else if (secret.kind === 'shell') secret.mesh.position.y = -0.08;
+  const pose = crackedSecretOpenedPose(secret);
+  secret.mesh.position.x = pose.x;
+  secret.mesh.position.y = pose.y;
+  secret.mesh.rotation.z = pose.rotZ;
+  secret.openAnimT = 1;
+  secret.openFrom = null;
+  secret.openTo = null;
 }
 
 function openCrackedSecret(secret: CrackedSecret): void {
   secret.opened = true;
   const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
   flags[secret.id] = true;
-  applyCrackedSecretOpenedVisual(secret);
+  // 2026/12/16 修正(モーション点検ループ13): 開封姿勢が二値で跳んでいた
+  // ため、開封の瞬間だけ短い dt 補間で寄せる(判定・報酬は即時確定のまま。
+  // 再訪復元は applyCrackedSecretOpenedVisual で即時のまま)。
+  secret.crackMesh.visible = false;
+  secret.openFrom = {
+    x: secret.mesh.position.x, y: secret.mesh.position.y, rotZ: secret.mesh.rotation.z,
+  };
+  secret.openTo = crackedSecretOpenedPose(secret);
+  secret.openAnimT = 0;
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
   if (secret.onOpen) secret.onOpen();
 }
@@ -4890,6 +4964,17 @@ function updateCrackedSecrets(dt: number = 0.016): void {
       secret.shakeT = Math.max(0, secret.shakeT - dt);
       secret.mesh.rotation.z = Math.sin(secret.shakeT * 40) * 0.06 * (secret.shakeT / 0.6);
       if (secret.shakeT === 0) secret.mesh.rotation.z = 0;
+    }
+    if (secret.openAnimT < 1 && secret.openFrom && secret.openTo) {
+      secret.openAnimT = Math.min(1, secret.openAnimT + Math.max(0, dt || 0) / 0.35);
+      const k0 = secret.openAnimT;
+      const k = k0 * k0 * (3 - 2 * k0);
+      secret.mesh.position.x = secret.openFrom.x + (secret.openTo.x - secret.openFrom.x) * k;
+      secret.mesh.position.y = secret.openFrom.y + (secret.openTo.y - secret.openFrom.y) * k;
+      if (secret.shakeT <= 0) {
+        secret.mesh.rotation.z = secret.openFrom.rotZ + (secret.openTo.rotZ - secret.openFrom.rotZ) * k;
+      }
+      if (secret.openAnimT >= 1) { secret.openFrom = null; secret.openTo = null; }
     }
     if (secret.opened) continue;
     const dist = Math.hypot(player.position.x - secret.x, player.position.z - secret.z);
@@ -5165,6 +5250,25 @@ function jellyRectAt(rects: JellyRect[], x: number, z: number): JellyRect | null
   return null;
 }
 if (typeof window !== 'undefined') (window as any).jellyRectAt = jellyRectAt;
+
+/**
+ * ゼリー/濡れ/氷床の上面高さ(2026/12/16 追加・モーション点検ループ13)。
+ * 床板は厚さ0.08で上面が0.08、氷床の白い縁取りは厚さ0.1で上面が0.1。
+ * 共通接地(stairsHeightAt)へ統合し、足が0.08〜0.1沈むのを直す。
+ * 滑り判定・移動速度・当たり判定は従来どおり(jellyRectAt のまま)。
+ */
+const JELLY_FLOOR_TOP_Y = 0.08;
+const ICE_FLOOR_EDGE_TOP_Y = 0.1;
+function jellyFloorHeightAt(x: number, z: number): number {
+  const rect = jellyRectAt(jellyRects, x, z);
+  if (!rect) return 0;
+  if (rect.kind === 'ice') {
+    const edgeDist = Math.min(x - rect.minX, rect.maxX - x, z - rect.minZ, rect.maxZ - z);
+    if (edgeDist < 0.16) return ICE_FLOOR_EDGE_TOP_Y;
+  }
+  return JELLY_FLOOR_TOP_Y;
+}
+if (typeof window !== 'undefined') (window as any).jellyFloorHeightAt = jellyFloorHeightAt;
 
 /** 座標からゼリーの床の縁までの距離 (床の上なら0) (純粋関数) */
 function jellyRectDistance(rect: JellyRect, x: number, z: number): number {
@@ -6315,7 +6419,30 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
   window.addEventListener('keydown', handleKeyClose);
 }
 
-let goldenChestFxTimer: number = 0;
+let goldenChestFxTimer: { cancel: () => void } | null = null;
+
+/**
+ * 縦持ち中は待ち時間を消費しない setTimeout 代替(2026/12/16 追加・
+ * モーション点検ループ13・横展開)。宝箱の報酬付与・ミミック出現・
+ * あほなミミックの逃走・金箱バナーの消去が、縦持ちの裏で実時間だけで
+ * 進んでいた。待ち時間そのものは従来どおりで、残り時間を保持する。
+ */
+function schedulePortraitHeldTimeout(fn: () => void, waitMs: number): { cancel: () => void } {
+  let remainingMs = waitMs;
+  let lastAt = performance.now();
+  let timer = 0;
+  let cancelled = false;
+  const tick = () => {
+    if (cancelled) return;
+    const nowAt = performance.now();
+    if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;
+    lastAt = nowAt;
+    if (remainingMs <= 0) { fn(); return; }
+    timer = window.setTimeout(tick, Math.min(remainingMs, 100));
+  };
+  timer = window.setTimeout(tick, Math.min(remainingMs, 100));
+  return { cancel: () => { cancelled = true; window.clearTimeout(timer); } };
+}
 /**
  * 2026/12/03 追加: 金の宝箱だけの特別演出。中身のアイコンを画面中央に大きくポップさせる。
  * iconHtml があればそれ(SVGアイコン)を優先し、無ければ icon(絵文字)を大きく出す。
@@ -6345,7 +6472,7 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   if (document.body) document.body.classList.add('gold-chest-presenting');
   // 宝箱の上の名前ラベルは、バナーが名前を発表するので同時に読ませず消す
   if (typeof fadeChestShowcaseLabel === 'function') fadeChestShowcaseLabel();
-  if (goldenChestFxTimer) window.clearTimeout(goldenChestFxTimer);
+  if (goldenChestFxTimer) { goldenChestFxTimer.cancel(); goldenChestFxTimer = null; }
   if (goldenChestFxDismiss) window.removeEventListener('pointerdown', goldenChestFxDismiss);
   const endPresentation = () => {
     fx.classList.remove('show');
@@ -6354,14 +6481,14 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めない
   const dismiss = () => {
     endPresentation();
-    if (goldenChestFxTimer) { window.clearTimeout(goldenChestFxTimer); goldenChestFxTimer = 0; }
+    if (goldenChestFxTimer) { goldenChestFxTimer.cancel(); goldenChestFxTimer = null; }
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
     dismissGoldenChestShowcase();
   };
   goldenChestFxDismiss = dismiss;
   window.addEventListener('pointerdown', dismiss);
-  goldenChestFxTimer = window.setTimeout(() => {
+  goldenChestFxTimer = schedulePortraitHeldTimeout(() => {
     endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
@@ -6900,7 +7027,7 @@ function openChest(chest: MazeChest): void {
       if (typeof window.showToast === 'function') window.showToast('あ、バレた！ あほなミミックだ！ 逃げる前に 弁当につめよう！', { duration: 4000 });
       if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
       if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
-      setTimeout(() => {
+      schedulePortraitHeldTimeout(() => {
         if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
         if (window.scene) window.scene.remove(chest.mesh);
         if (typeof window.spawnSillyMimic === 'function') window.spawnSillyMimic(chest.mesh.position.x, chest.mesh.position.z);
@@ -6911,7 +7038,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.showToast === 'function') window.showToast('ギギギ……その宝箱、動いた！？ ミミックだ！');
     if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
     if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
-    setTimeout(() => {
+    schedulePortraitHeldTimeout(() => {
       if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
       if (window.scene) window.scene.remove(chest.mesh);
       if (typeof window.spawnMimic === 'function') window.spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
@@ -6926,7 +7053,7 @@ function openChest(chest: MazeChest): void {
   // 2026/12/08 修正(夜間監査): 開封記録とセーブを中身の付与より先に行っていたため、
   // 演出待ち(550/720ms)の間にタブを閉じると「開封済み・中身なし」になっていた。
   // 開封記録は付与と同一のコールバック内で行い、中断時は未開封のまま残す。
-  setTimeout(() => {
+  schedulePortraitHeldTimeout(() => {
     const sameScene = mazeSceneGeneration === chestGeneration;
     // 金の宝箱・ボス報酬箱は、お宝が浮かぶ間も開いた宝箱を見せるため
     // ショーケースの片付け (cleanupGoldenChestShowcase) で宝箱を消す
@@ -7587,7 +7714,7 @@ function spawnSillyMimic(x: number, z: number): void {
 function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40): void {
   const delay = (typeof waitMs === 'number') ? waitMs
     : ((typeof SILLY_MIMIC_ESCAPE_MS === 'number') ? SILLY_MIMIC_ESCAPE_MS : 9000);
-  setTimeout(() => {
+  schedulePortraitHeldTimeout(() => {
     if (typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== generation) return;
     if (currentMapMode !== 'stage') return;
     if (!e || !e.alive) return;
@@ -7689,12 +7816,13 @@ function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
    宝箱を開けるモーション (2026/07/26 追加)
 --------------------------------------------------------- */
 let openingChestAnims: any[] = [];
+let chestSparkleAnims: any[] = [];
 
 function triggerChestOpenAnimation(chest: any): void {
   const hinge = chest.mesh.userData.lidHinge;
   // 金の宝箱・ボス報酬箱の蓋はショーケース側で開ける (二重に回さない)
   if (hinge && !chest.mesh.userData.goldenShowcaseOwnsLid) {
-    openingChestAnims.push({ hinge, start: performance.now(), duration: 550 });
+    openingChestAnims.push({ hinge, elapsedMs: 0, duration: 550 });
   }
 
   const sparkle = new THREE.Mesh(
@@ -7704,30 +7832,39 @@ function triggerChestOpenAnimation(chest: any): void {
   sparkle.position.copy(chest.mesh.position);
   sparkle.position.y += 1.3;
   if (window.scene) window.scene.add(sparkle);
-  const sparkleStart = performance.now();
-  (function animateSparkle() {
-    const t = (performance.now() - sparkleStart) / 500;
-    if (t >= 1) {
-      if (window.scene) window.scene.remove(sparkle);
-      if (typeof window.disposeModel === 'function') window.disposeModel(sparkle);
-      return;
-    }
-    sparkle.scale.setScalar(1 + t * 3.2);
-    sparkle.material.opacity = 1 - t;
-    requestAnimationFrame(animateSparkle);
-  })();
+  // 2026/12/16 修正(モーション点検ループ13): 蓋もきらめきも実時間・独自
+  // rAFではなくメインループの dt 積算で進める。縦持ち中はメインループが
+  // 止まるため、開封演出だけが裏で終わってしまうことがなくなる。
+  // 長さ(蓋550ms・きらめき500ms)は従来どおり。
+  chestSparkleAnims.push({ sparkle, elapsedMs: 0, duration: 500 });
 }
 
-/** 毎フレーム呼び出して、開封中の宝箱のふたアニメを進める */
-function updateChestAnimations(): void {
-  if (openingChestAnims.length === 0) return;
-  const now = performance.now();
-  openingChestAnims = openingChestAnims.filter(a => {
-    const t = Math.min(1, (now - a.start) / a.duration);
-    const eased = 1 - Math.pow(1 - t, 3);
-    a.hinge.rotation.x = -eased * 2.05;
-    return t < 1;
-  });
+/** 毎フレーム呼び出して、開封中の宝箱のふた・きらめきアニメを進める */
+function updateChestAnimations(dt: number = 0): void {
+  const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+  if (openingChestAnims.length) {
+    openingChestAnims = openingChestAnims.filter(a => {
+      a.elapsedMs += stepMs;
+      const t = Math.min(1, a.elapsedMs / a.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      a.hinge.rotation.x = -eased * 2.05;
+      return t < 1;
+    });
+  }
+  if (chestSparkleAnims.length) {
+    chestSparkleAnims = chestSparkleAnims.filter(a => {
+      a.elapsedMs += stepMs;
+      const t = a.elapsedMs / a.duration;
+      if (t >= 1) {
+        if (window.scene) window.scene.remove(a.sparkle);
+        if (typeof window.disposeModel === 'function') window.disposeModel(a.sparkle);
+        return false;
+      }
+      a.sparkle.scale.setScalar(1 + t * 3.2);
+      a.sparkle.material.opacity = 1 - t;
+      return true;
+    });
+  }
 }
 
 /**
@@ -8698,6 +8835,7 @@ interface PuddingFloor {
   mesh: any;
   armed: boolean;
   squashT: number;
+  squashBlend: number; // 潰れへの寄せ具合(0..1。入り・抜けの二値跳び防止)
   phase: number;
   hintShown: boolean;
 }
@@ -8709,7 +8847,7 @@ function spawnPuddingFloor(x: number, z: number, r: number, c: number): void {
   const mesh = (typeof window.buildPuddingFloor === 'function') ? window.buildPuddingFloor() : new THREE.Group();
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
-  puddingFloors.push({ x, z, r, c, mesh, armed: true, squashT: 0, phase: Math.random() * Math.PI * 2, hintShown: false });
+  puddingFloors.push({ x, z, r, c, mesh, armed: true, squashT: 0, squashBlend: 0, phase: Math.random() * Math.PI * 2, hintShown: false });
 }
 
 /** その座標に主人公が立てるか(壁・丸障害物・立入禁止のいずれにも重ならない) */
@@ -8808,14 +8946,25 @@ if (typeof window !== 'undefined') {
 function updatePuddingFloors(dt: number): void {
   if (puddingFloors.length === 0 && !puddingBounce) { puddingPrevPlayerPos = null; return; }
   const player = window.player;
-  const now = performance.now();
+  // 2026/12/16 修正(モーション点検ループ13): 待機拡縮の位相は実時間では
+  // なく環境時計で見る(旧: now*0.004 = 秒換算で envSec*4、周期・振幅は
+  // 従来どおり)。潰れの入り・抜けも二値で跳んでいたため、潰れ姿勢への
+  // 寄せ具合(squashBlend)を短く補間する。跳ねの dur・peak は不変。
+  const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
   for (const pf of puddingFloors) {
     if (pf.mesh) {
-      let sy = 1 + Math.sin(now * 0.004 + pf.phase) * 0.05;
+      const idleSy = 1 + Math.sin(envSec * 4 + pf.phase) * 0.05;
+      let squashSy = idleSy;
       if (pf.squashT > 0) {
         pf.squashT = Math.max(0, pf.squashT - dt);
-        sy = 0.55 + (1 - pf.squashT / 0.35) * 0.5;
+        squashSy = 0.55 + (1 - pf.squashT / 0.35) * 0.5;
       }
+      const blendTarget = pf.squashT > 0 ? 1 : 0;
+      const blendStep = Math.max(0, dt || 0) / 0.08;
+      pf.squashBlend = blendTarget > pf.squashBlend
+        ? Math.min(blendTarget, pf.squashBlend + blendStep)
+        : Math.max(blendTarget, pf.squashBlend - blendStep);
+      const sy = idleSy + (squashSy - idleSy) * pf.squashBlend;
       pf.mesh.scale.set(2 - sy > 1.15 ? 1.15 : 2 - sy, sy, 2 - sy > 1.15 ? 1.15 : 2 - sy);
     }
   }
@@ -11804,7 +11953,12 @@ function stairsHeightAt(x: number, z: number): number {
     ? (window as any).infiniteReturnGateHeightAt(x, z) : 0;
   const beltH = typeof (window as any).stage6BeltHeightAt === 'function'
     ? (window as any).stage6BeltHeightAt(x, z) : 0;
-  return Math.max(stairH, bridgeH, platformY, returnGateH, beltH);
+  // 2026/12/16 追加(モーション点検ループ13): 102ベルト上面とゼリー/氷床
+  // 上面も共通接地へ統合する(足が0.08〜0.1沈んでいた。判定・速度は不変)。
+  const belt102H = typeof (window as any).warehouse102BeltHeightAt === 'function'
+    ? (window as any).warehouse102BeltHeightAt(x, z) : 0;
+  const jellyH = (typeof jellyFloorHeightAt === 'function') ? jellyFloorHeightAt(x, z) : 0;
+  return Math.max(stairH, bridgeH, platformY, returnGateH, beltH, belt102H, jellyH);
 }
 (window as any).stairsHeightAt = stairsHeightAt;
 
@@ -12816,7 +12970,31 @@ function startMazeFishing(): void {
   }
   const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
   const biteGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
-  setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), waitMs);
+  scheduleMazeFishingBite(rod, biteGeneration, attemptId, waitMs);
+}
+
+/**
+ * アタリまでの待ちを刻む。2026/12/16 修正(モーション点検ループ13):
+ * 縦持ち中は待ち時間を消費しない(残り時間を保持して保留する)。
+ * 待ち時間そのもの(waitMin〜waitMaxの抽選)は従来どおり。
+ */
+function scheduleMazeFishingBite(
+  rod: MazeFishingRod, biteGeneration: number | null, attemptId: number, waitMs: number,
+): void {
+  let remainingMs = waitMs;
+  let lastAt = performance.now();
+  const tick = () => {
+    if (attemptId !== mazeFishingAttemptId || mazeFishingState !== 'waiting') return;
+    const nowAt = performance.now();
+    if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;
+    lastAt = nowAt;
+    if (remainingMs <= 0) {
+      triggerMazeFishingBite(rod, biteGeneration, attemptId);
+      return;
+    }
+    setTimeout(tick, Math.min(remainingMs, 100));
+  };
+  setTimeout(tick, Math.min(remainingMs, 100));
 }
 
 function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | null, attemptId?: number): void {
@@ -12842,6 +13020,11 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
     return;
   }
   if (typeof window.isFieldMenuOpen === 'function' && window.isFieldMenuOpen()) {
+    setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), 300);
+    return;
+  }
+  // 縦持ち中もアタリを出さない(待ちの刻み側でも保留するが、保険として)
+  if ((window as any).portraitOrientationBlocked) {
     setTimeout(() => triggerMazeFishingBite(rod, biteGeneration, attemptId), 300);
     return;
   }

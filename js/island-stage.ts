@@ -260,6 +260,7 @@ let islandPlayerCookingAnimation: {
   chefHat: any;   // 2026/12/03 追加: コック帽(料理中だけ頭にかぶる)
   chefApron: any; // 2026/12/03 追加: エプロン(料理中だけ体につける)
   eyes: { open: boolean; blink: boolean };
+  eyeBaseScales?: { obj: any; sy: number }[];
 } | null = null;
 
 // 2026/12/09 追加(実機指摘): 島帰還で回復したとき、主人公が回復したことが
@@ -858,6 +859,7 @@ function restoreIslandPlayerCookingAnimation(): void {
   if (userData.isBlockyHero) userData.blockyMixerPaused = (animation as any).blockyMixerPaused;
   userData.headGroup.rotation.set(...animation.headRotation);
   animation.player.rotation.set(...animation.playerRotation);
+  restoreIslandEyeScales(animation.eyeBaseScales);
   if (userData.openEyes) userData.openEyes.visible = animation.eyes.open;
   if (userData.blinkEyes) userData.blinkEyes.visible = animation.eyes.blink;
   [animation.pot, animation.spoon].forEach((prop: any) => {
@@ -924,6 +926,7 @@ function playIslandPlayerCookingAnimation(): boolean {
     chefApron,
     // まばたきの瞬間に始めると仕上げ前に両目が消えるため、開いた目を基準にする
     eyes: { open: true, blink: false },
+    eyeBaseScales: captureIslandEyeBaseScales(userData),
   };
   (islandPlayerCookingAnimation as any).blockyMixerPaused = !!userData.blockyMixerPaused;
   if (userData.isBlockyHero) userData.blockyMixerPaused = true;
@@ -962,11 +965,11 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   const sideR = (animation.rightPosition[0] ?? 0) >= 0 ? 1 : -1;
   if (userData.armL) {
     userData.armL.position.set(mix(animation.leftPosition[0] ?? 0, sideL * 0.29, reach), mix(animation.leftPosition[1] ?? 0, 0.86, reach), mix(animation.leftPosition[2] ?? 0, 0.3, reach));
-    userData.armL.rotation.set(mix(animation.leftRotation[0] ?? 0, -0.38, reach), 0, mix(animation.leftRotation[2] ?? 0, sideL * 0.78, reach));
+    userData.armL.rotation.set(mix(animation.leftRotation[0] ?? 0, -0.38, reach), mix(animation.leftRotation[1] ?? 0, 0, reach), mix(animation.leftRotation[2] ?? 0, sideL * 0.78, reach));
   }
   if (userData.armR) {
     userData.armR.position.set(mix(animation.rightPosition[0] ?? 0, sideR * 0.37, reach), mix(animation.rightPosition[1] ?? 0, 0.91, reach) + celebrate * 0.34, mix(animation.rightPosition[2] ?? 0, 0.36, reach));
-    userData.armR.rotation.set(mix(animation.rightRotation[0] ?? 0, -0.72, reach) - stir * 0.3, stir, mix(animation.rightRotation[2] ?? 0, sideR * 0.62, reach) - celebrate * sideR * 1.1);
+    userData.armR.rotation.set(mix(animation.rightRotation[0] ?? 0, -0.72, reach) - stir * 0.3, mix(animation.rightRotation[1] ?? 0, stir, reach), mix(animation.rightRotation[2] ?? 0, sideR * 0.62, reach) - celebrate * sideR * 1.1);
   }
   animation.spoon.position.x = sideR * 0.38;
   { // 向き: 開始0.22秒で正面へ、終わり0.27秒で元の向きへ戻す
@@ -979,11 +982,11 @@ function updateIslandPlayerCookingAnimation(now: number): void {
   // 鍋へ傾き、仕上げで少し上げ、終わりは reach と一緒に基準へ戻る。
   const headTilt = reach * (0.09 - 0.11 * smooth((elapsed - 760) / 160));
   userData.headGroup.rotation.set(animation.headRotation[0] + headTilt, animation.headRotation[1], animation.headRotation[2] + celebrate * 0.1);
-  // 目は開始瞬間に閉じず、傾きが入る境界(180ms)で閉じ、頭が上がる境界(840ms)で開く。
-  // 仕上げは喜び顔(開いた目)だけ。開いた目と閉じ目を同時に出さない
-  const eyesClosed = elapsed >= 180 && elapsed < 840;
-  if (userData.openEyes) userData.openEyes.visible = !eyesClosed;
-  if (userData.blinkEyes) userData.blinkEyes.visible = eyesClosed;
+  // 目は食事側と同じ連続開閉にする。傾きが入る境界(180ms)から140msかけて閉じ、
+  // 頭が上がる境界(840ms)から140msかけて開き切る(全体1250msは不変)。
+  // 二値切替だと180ms/840msの瞬間に目が跳んでいた。
+  const eyeCloseT = smooth((elapsed - 180) / 140) * (1 - smooth((elapsed - 840) / 140));
+  applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes);
   // 小物(鍋・スプーン・帽子・エプロン)は開始180msで育ち、終わり180msで
   // 縮んでから消える。全体の長さ(1250ms)は変えない。
   const propScale = Math.max(0.001,

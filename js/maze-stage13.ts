@@ -35,7 +35,33 @@ let stage13ScentParticles: Stage13ScentParticle[] = [];
 let stage13ScentPoints: any = null;
 let stage13ScentTime = 0;
 let stage13MemoryDoorPanel: any = null;
+// 2026/12/16 追加(モーション点検ループ13): 記憶の扉板の開封演出。
+// 二値消失+破棄漏れだったため、短く沈めてから dispose する。
+let stage13MemoryDoorPanelAnim: { panel: any; t: number; baseY: number } | null = null;
+function disposeStage13Object(obj: any): void {
+  if (!obj || typeof obj.traverse !== 'function') return;
+  obj.traverse((o: any) => {
+    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    mats.forEach((m: any) => { if (m && m.dispose) m.dispose(); });
+  });
+}
+function updateStage13MemoryDoorPanelAnim(dt: number): void {
+  const anim = stage13MemoryDoorPanelAnim;
+  if (!anim) return;
+  anim.t = Math.min(1, anim.t + Math.max(0, dt || 0) / 0.5);
+  const k = anim.t * anim.t * (3 - 2 * anim.t);
+  // 扉板(高さ2.25)が地面へ沈んで金箱が見える形。開く条件・中身は不変。
+  anim.panel.position.y = anim.baseY - k * 2.3;
+  if (anim.t >= 1) {
+    if (anim.panel.parent) anim.panel.parent.remove(anim.panel);
+    disposeStage13Object(anim.panel);
+    stage13MemoryDoorPanelAnim = null;
+  }
+}
 let stage13MemoryDoorCell: { r: number; c: number } | null = null;
+
+if (typeof window !== 'undefined') (window as any).updateStage13MemoryDoorPanelAnim = updateStage13MemoryDoorPanelAnim;
 
 /** 集めた記憶のかけらの数 (純粋関数寄り。storyFlags を読むだけ) */
 function stage13FragmentCount(): number {
@@ -169,8 +195,9 @@ function buildStage13Scent(segments: Array<{ ax: number; az: number; bx: number;
 
 /** 香りの粒子を流す(main.ts から毎フレーム呼ぶ) */
 function updateStage13Scent(dt: number): void {
-  if (!stage13ScentPoints || !stage13ScentParticles.length) return;
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 13) return;
+  updateStage13MemoryDoorPanelAnim(dt);
+  if (!stage13ScentPoints || !stage13ScentParticles.length) return;
   stage13ScentTime += dt;
   const pos = stage13ScentPoints.geometry.attributes.position;
   const colAttr = stage13ScentPoints.geometry.attributes.color;
@@ -288,9 +315,11 @@ function openStage13MemoryDoor(withDialogue: boolean): void {
     // 2026/12/14 修正(ステージ13見直し): 扉板は扉グループの子なので、
     // scene.remove では外れず、開いたあとも扉板が金箱を覆っていた
     // (実ブラウザ撮影で確認)。親から外す。
-    if (stage13MemoryDoorPanel.parent) {
-      stage13MemoryDoorPanel.parent.remove(stage13MemoryDoorPanel);
-    }
+    // 2026/12/16 修正(モーション点検ループ13): 即時消失ではなく短く
+    // 沈める演出の後に親から外して dispose する(破棄漏れも解消)。
+    stage13MemoryDoorPanelAnim = {
+      panel: stage13MemoryDoorPanel, t: 0, baseY: stage13MemoryDoorPanel.position.y,
+    };
     stage13MemoryDoorPanel = null;
   }
   if (stage13MemoryDoorCell) {
@@ -382,6 +411,7 @@ function setupStage13Floor1() {
     stage13ScentParticles = [];
     stage13ScentPoints = null;
     stage13MemoryDoorPanel = null;
+    stage13MemoryDoorPanelAnim = null;
     stage13MemoryDoorCell = null;
     const stageMazeSize = applyStageMazeSize(13);
     setupMazeFloor();
@@ -492,7 +522,13 @@ function setupStage13Floor1() {
           storyFlags[flag] = true;
           if (typeof saveGame === 'function') saveGame(false);
           secret.resolved = true;
-          if (secret.mesh && scene) scene.remove(secret.mesh);
+          if (secret.mesh && scene) {
+            scene.remove(secret.mesh);
+            // 2026/12/16 修正(モーション点検ループ13・横展開): かけら
+            // マーカーの形状・素材を破棄する(除去だけでは漏れていた)。
+            disposeStage13Object(secret.mesh);
+            stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
+          }
           const count = stage13FragmentCount();
           if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
             window.showToast(`記憶のかけらを みつけた！（${count}/3）`);

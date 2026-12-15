@@ -234,6 +234,10 @@ function spawnStage11LightOffering(x: number, z: number) {
   mesh.userData.baseLightIntensity = 1.4; // ちらつきの基準光量(通常松明と同じ式)
   mesh.position.set(x, 0, z);
   scene.add(mesh);
+  // 2026/12/16 修正(モーション点検ループ29): 装飾リストへ未登録で、
+  // ステージ12/17の松明と違い場面片付けの対象から漏れていた
+  // (clearStageObjects の捧げもの専用片付けとは二重になるが破棄は冪等)。
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(mesh);
   stage11LightOfferings.push({ mesh, x, z, collected: false });
 }
 
@@ -250,7 +254,15 @@ function updateStage11LightOfferings(dt: number) {
         if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(offer.mesh);
         offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * fade));
         offer.mesh.position.y = offer.fadeT * 0.3;
-        if (offer.fadeT >= 1) scene.remove(offer.mesh);
+        if (offer.fadeT >= 1) {
+          // 回収包絡の終わりで装飾リストから外して破棄する(場面片付けまで
+          // 形状・素材を残さない。判定・時間回復は従来どおり即時)
+          scene.remove(offer.mesh);
+          if (typeof stageDecorations !== 'undefined') {
+            stageDecorations = stageDecorations.filter((d: any) => d !== offer.mesh);
+          }
+          if (typeof disposeStageGeometry === 'function') disposeStageGeometry(offer.mesh);
+        }
       }
       continue;
     }

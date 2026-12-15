@@ -367,7 +367,10 @@ function openCookingModal() {
     modal.classList.remove('is-entering');
     void modal.offsetWidth;
     modal.classList.add('is-entering');
-    scheduleCookingHeldTimeout(() => modal.classList.remove('is-entering'), 900);
+    // 2026/12/16 修正(モーション点検ループ29): 入り終わりに is-entering を外すと、
+    // 箱の animation が汎用モーダルの modal-box-pop-in へ戻って頭から再生され、
+    // 開いて0.9秒後に箱が一度消えてポップし直していた。クラスは付けたままにし、
+    // 次回オープン時の外す→リフロー→付けるで再生する(入り0.72秒は不変)
   }, { tipContext: { kind: 'cooking' } });
 }
 function closeCookingModal() { closeModal('cooking-modal'); }

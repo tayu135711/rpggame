@@ -1031,7 +1031,10 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
         }
         break;
       case 'weakpointBreak':
-        fbShowMessage(`${ev.label}を 壊した！ でかクジラが怯んでいる！ HPも少し回復`, 2600);
+        // loop29: 満タンで回復量0のときも「HPも少し回復」と出ていた
+        fbShowMessage((ev.amount || 0) > 0
+          ? `${ev.label}を 壊した！ でかクジラが怯んでいる！ HPも少し回復`
+          : `${ev.label}を 壊した！ でかクジラが怯んでいる！`, 2600);
         break;
       case 'weakpointRegen':
         fbShowMessage(`${ev.label}が 戻ってきた`, 1600);

@@ -1136,7 +1136,13 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     mpTargets.forEach(f => {
       const before = f.mp || 0;
       f.mp = Math.min(f.maxMp || 0, before + (skill.mpRestore || 0));
-      if (f.mp > before) { restored++; showAllyMpPopup(f.mp - before, findModelFor(f)); }
+      if (f.mp > before) {
+        restored++;
+        const mpMesh = findModelFor(f);
+        showAllyMpPopup(f.mp - before, mpMesh);
+        // loop30: MP回復だけ受け側反応が無かった(協力・対戦再生・MPくすりは反応あり)
+        if (mpMesh && mpMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mpMesh, 'buff');
+      }
     });
     if (restored > 0) log(mpTargets.length === 1 ? `${escapeHtml(mpTargets[0]!.name)} の MPが かいふくした！` : 'みかた全員の MPが かいふくした！');
     // loop29: 全員MP満タンだと宣言だけで無言だった
@@ -2031,6 +2037,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     (aoeEnemyCoverer ? [aoeEnemyCoverer] : targets).filter((t: BattleEnemy) => t.hp > 0).forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
   }
   if (skill.cleanseSelf) {
+    let cleanseSelfChangedAny = false; // loop30: 誰も解けていないのに「もとにもどった」と出ていた
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
         // loop27: 実際に解けた味方だけに緑の光と反応を出す(範囲は従来どおり。
@@ -2038,13 +2045,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         const changedCleanseSelf = (f.atkDebuffTurns || 0) > 0 || !!f.bound || (f.boundTurns || 0) > 0;
         f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; f.boundTurns = 0;
         if (changedCleanseSelf && f.hp > 0) {
+          cleanseSelfChangedAny = true;
           const cleanseMesh = findModelFor(f);
           if (cleanseMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(cleanseMesh, { color: 0xa8f0c8 });
           if (cleanseMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(cleanseMesh, 'buff');
         }
       });
     }
-    log('みかた全員の からだの へんかが もとにもどった！');
+    log(cleanseSelfChangedAny ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかは なかった！');
   }
   // loop27: 足止め・攻撃力ダウン・状態異常・浄化のバッジをその場で反映する
   updateHpBar(); // loop27
@@ -2394,8 +2402,10 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     let dispelHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
       if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
-      dispelHitCount++;
-      const hadUltBuffAlly = (t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0;
+      // loop30: 命中しただけで、打ち消せる強化が誰にも無くても「打ち消された」と出ていた。
+      // 防御/速度はデバフ方向(被ダメ増・遅い)を強化と数えない(状態の消去自体は従来どおり)。
+      const hadUltBuffAlly = (t.atkBuffTurns || 0) > 0 || ((t.defBuffTurns || 0) > 0 && (t.defBuffMult ?? 1) < 1) || ((t.spdBuffTurns || 0) > 0 && (t.spdBuffMult ?? 1) > 1) || (t.critBuffTurns || 0) > 0;
+      if (hadUltBuffAlly) dispelHitCount++;
       if (hadUltBuffAlly && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh, ultElement, 'debuff');
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
@@ -2403,6 +2413,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       t.critBuffTurns = 0; t.critBuffPct = 0; t.sakuramochiBuffTurns = 0;
     });
     if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
+    else log('打ち消せる 強化効果は なかった！');
     // 2026/12/11 追加(キャラ強さ調整): ギョロリ大王は打ち消しに加えてすばやさも下げる
     const ultSpdDownMult = allyNum('allyUltimateSpdDownMult', 0);
     if (ultSpdDownMult > 0) {

@@ -14216,6 +14216,22 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #title-menu,
   body.portrait-orientation-blocked #btn-sail-action,
   body.portrait-orientation-blocked #sailing-hull-label {
+  /* 2026/12/16 追加(モーション点検ループ30): 戦闘の一回限りCSS演出
+     (技名バナー・カットイン・ダメージ数字・結果テキスト・勝利粒子・
+     資源コールアウト・トレーナー登場)も縦持ちゲート裏で終わっていた。
+     横復帰で続きから再生する(表示時間・見た目は不変) */
+  body.portrait-orientation-blocked #skill-banner,
+  body.portrait-orientation-blocked #skill-banner *,
+  body.portrait-orientation-blocked #skill-burst,
+  body.portrait-orientation-blocked #battle-shockwave,
+  body.portrait-orientation-blocked #skill-cutin,
+  body.portrait-orientation-blocked #skill-cutin *,
+  body.portrait-orientation-blocked .damage-popup,
+  body.portrait-orientation-blocked #battle-result-display,
+  body.portrait-orientation-blocked .battle-particle,
+  body.portrait-orientation-blocked .battle-resource-callout,
+  body.portrait-orientation-blocked #trainer-battle-intro,
+  body.portrait-orientation-blocked #trainer-battle-intro * {
     animation-play-state: paused !important;
   }
   #orientation-hint {
@@ -17732,8 +17748,7 @@ body.field-ui-blocked #hud {
   white-space: nowrap;
 }
 
-/* ==================================================
-   2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
+/* ===========================================   2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
    - 探索メニューの「島にもどる」は他のボタンと離す
    - 戦闘コマンドの「もどる」行は行動コマンドと離す(リタイアは同日にコマンド欄の外、
      下部バー左上へ移したため、この間隔指定の対象から外れた)
@@ -17743,8 +17758,7 @@ body.field-ui-blocked #hud {
 #battle-actions .btn.cmd.back-btn { margin-top: 8px; }
 .denpa-detail-actions .denpa-btn-act.eat { margin-left: 10px; }
 
-/* ==================================================
-   2026/12/10 協力16体の戦闘画面の崩れ修正
+/* ===========================================   2026/12/10 協力16体の戦闘画面の崩れ修正
    - 味方カードはプレイヤーごとに束ね、自分の4体を大きく・他は小さく
    - スタンプ欄は開閉式(リタイアボタンと重ならない)
    - 上部は「敵情報の行」と「メンバー要約の行」に分け、ボスゲージは常時表示
@@ -18011,8 +18025,7 @@ body .ally-card.compact {
   .enemy-target-chip.coop-enemy-chip { min-width: 100px; padding: 2px 6px; }
 }
 
-/* ==================================================
-   2026/12/12 協力ボス・みんなと対戦 デザイン格上げ
+/* ===========================================   2026/12/12 協力ボス・みんなと対戦 デザイン格上げ
    店・料理・図鑑など通常画面の水準にそろえる:
    - 見出し帯(題名+副題+副ボタン)・セクションカード・主/副ボタンを統一
    - 角丸は外側14px/内側10px、影は 3px 3px 0、色は既存トークンのみ
@@ -18360,8 +18373,7 @@ body .ally-card.compact {
   .arena-quick-find { width: 100%; min-width: 0; }
 }
 
-/* ==================================================
-   2026/12/12 協力ボス・みんなと対戦 作り直し(一画面一機能)
+/* ===========================================   2026/12/12 協力ボス・みんなと対戦 作り直し(一画面一機能)
    ユーザー指示: ボスが魅力的に見えない/一画面に機能が集結して困る。
    - 協力入口: ①ボス選択(大きな肖像カードだけ) ②遊び方 の画面遷移
    - 協力ロビー: ボス/メンバー/参加キャラ/ボット参戦 のタブ切り替え

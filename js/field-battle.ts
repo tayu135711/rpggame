@@ -614,6 +614,13 @@ function fbClearPressed(): void {
 }
 let fbStickPointerId: number | null = null;
 let fbLungeDir: { x: number; z: number } | null = null; // 突進発動イベントの向き(描画用)
+let fbHeroActionUntil = -1; // loop30: 主人公の攻撃/技/ダッシュの跳ね終わり(戦闘内秒)
+let fbWhaleHurtUntil = -1; // loop30: クジラ被弾の膨らみ終わり(戦闘内秒)
+/** loop30: アクション包絡(0→1→0の山)。判定・数値には使わない見た目専用。 */
+function fieldBattleActionEnvelope(remainSec: number, totalSec: number): number {
+  if (!(totalSec > 0) || remainSec <= 0 || remainSec >= totalSec) return 0;
+  return Math.sin((1 - remainSec / totalSec) * Math.PI);
+}
 let fbTailSwingUntil = -1; // 尾びれ発動の振り終わり時刻(戦闘内秒、描画用)
 let fbDisposing = false; // 自分で破棄したときの contextlost 通知を出さない
 // ボタン系キーは押した瞬間をラッチする(フレーム間隔が空いても取りこぼさない)
@@ -1050,6 +1057,26 @@ function fbHandleEvents(events: FieldBattleEvent[]): void {
         break;
       case 'ultFx':
         fbShowMessage('ひっさつ！', 1400);
+        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.45;
+        break;
+      // loop30: attackMiss/skillFx/dash/staggerEnd/bossHurt はイベントが
+      // 発生しても表示側で捨てられ、空振り・技・回避・怯み終わり・被弾が無反応だった。
+      case 'attackMiss':
+        fbShowMessage('とどかなかった！ 弱点に近づいて攻撃！', 900);
+        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.3;
+        break;
+      case 'skillFx':
+        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.4;
+        break;
+      case 'dash':
+        fbHeroActionUntil = (fbState ? fbState.time : 0) + 0.3;
+        break;
+      case 'bossHurt':
+        fbWhaleHurtUntil = (fbState ? fbState.time : 0) + 0.3;
+        fbHeroActionUntil = Math.max(fbHeroActionUntil, (fbState ? fbState.time : 0) + 0.3);
+        break;
+      case 'staggerEnd':
+        fbShowMessage('でかクジラが 立ち直った！', 1200);
         break;
       default:
         break;
@@ -1091,7 +1118,10 @@ function fbSyncMeshes(now: number): void {
     fbHeroWalk.amp += ((moving ? 1 : 0) - fbHeroWalk.amp) * (dtSec > 0 ? 1 - Math.exp(-9 * dtSec) : 1);
     const idleBob = (0.5 + 0.5 * Math.sin(now * 0.004)) * 0.02 * (1 - fbHeroWalk.amp);
     const walkBob = Math.abs(Math.sin(fbHeroWalk.phase)) * 0.09 * fbHeroWalk.amp;
-    fbHeroMesh.position.set(h.x, idleBob + walkBob, h.z);
+    // loop30: 攻撃・技・必殺・ダッシュの跳ね(手足の無い形態でも破綻しない全体の動き)
+    const heroActionEnv = fbState.phase === 'fight'
+      ? fieldBattleActionEnvelope(fbHeroActionUntil - fbState.time, 0.45) : 0;
+    fbHeroMesh.position.set(h.x, idleBob + walkBob + heroActionEnv * 0.16, h.z);
     fbHeroMesh.rotation.z = Math.sin(fbHeroWalk.phase) * 0.05 * fbHeroWalk.amp;
     const targetRotY = Math.atan2(h.faceX, h.faceZ);
     let diff = targetRotY - fbHeroMesh.rotation.y;
@@ -1116,8 +1146,8 @@ function fbSyncMeshes(now: number): void {
       (window as any).updateBlockyHeroMixer(fbHeroMesh, now);
     }
     const swing = Math.sin(fbHeroWalk.phase) * 0.55 * fbHeroWalk.amp;
-    if (hud.armL) hud.armL.rotation.x = hud.fbLimbBase.armL + swing;
-    if (hud.armR) hud.armR.rotation.x = hud.fbLimbBase.armR - swing;
+    if (hud.armL) hud.armL.rotation.x = hud.fbLimbBase.armL + swing - heroActionEnv * 0.7;
+    if (hud.armR) hud.armR.rotation.x = hud.fbLimbBase.armR - swing - heroActionEnv * 0.7;
     if (hud.legL) hud.legL.rotation.x = hud.fbLimbBase.legL - swing;
     if (hud.legR) hud.legR.rotation.x = hud.fbLimbBase.legR + swing;
     const hurt = fbState.phase === 'fight' && fbState.time < h.hurtFlashUntil; // 終了後は時計が止まり点滅し続けていた
@@ -1147,6 +1177,10 @@ function fbSyncMeshes(now: number): void {
     (fbWhaleMesh.userData as any)._fbOffset = {
       x: inwardX * lunge, y: Math.sin(now * 0.0016) * 0.35 + staggerDip, z: inwardZ * lunge,
     };
+    // loop30: 被弾で短く膨らむ(弱点の大きさとHPバーだけが変わっていた)
+    const whaleHurtEnv = fbState.phase === 'fight'
+      ? fieldBattleActionEnvelope(fbWhaleHurtUntil - fbState.time, 0.3) : 0;
+    fbWhaleMesh.scale.setScalar(1 + whaleHurtEnv * 0.045);
     fbWhaleMesh.rotation.y = b.heading;
     fbWhaleMesh.rotation.z = 0.16 * staggerAmt + Math.sin(now * 0.0012) * 0.04 * (1 - staggerAmt);
     if (fbSpoutMesh && fbSpoutMesh.visible && fbState.phase !== 'fight') {

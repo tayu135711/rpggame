@@ -341,7 +341,7 @@ const DASH_STAMINA_RECOVER_PER_SEC = 24;
 const DASH_STAMINA_RESUME = 25;
 let dashStamina = DASH_STAMINA_MAX;
 let dashExhausted = false; // 息切れ中(DASH_STAMINA_RESUME まで回復するまでダッシュ不可)
-function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): boolean {
+function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean, target?: any): boolean {
   if (dashExhausted && dashStamina >= DASH_STAMINA_RESUME) dashExhausted = false;
   const canDash = wantsDash && isMoving && !dashExhausted && dashStamina > 0.5;
   if (canDash) {
@@ -349,7 +349,7 @@ function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): b
     if (dashStamina <= 0.5) {
       // 息切れ: ロックがかかった瞬間に1回だけ息切れ演出を出す(「完全に0」を待つと、0.5以下で止まって出ないことがある)
       dashExhausted = true;
-      if (typeof window.triggerDashExhaustion === 'function') window.triggerDashExhaustion();
+      if (target !== null && typeof window.triggerDashExhaustion === 'function') window.triggerDashExhaustion(target); // 島では島主人公、船ではnull(主人公に付けない)
     }
   } else {
     dashStamina = Math.min(DASH_STAMINA_MAX, dashStamina + DASH_STAMINA_RECOVER_PER_SEC * Math.max(0, dt));

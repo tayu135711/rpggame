@@ -329,7 +329,7 @@ function openStage13MemoryDoor(withDialogue: boolean): void {
     if (!alreadySpawned) {
       spawnChest(
         cellToWorldX(stage13MemoryDoorCell.c), cellToWorldZ(stage13MemoryDoorCell.r),
-        true, STAGE13_MEMORY_DOOR_CHEST_ID, false);
+        true, STAGE13_MEMORY_DOOR_CHEST_ID, false, true); // 途中出現はせり上がり(ループ22)
     }
   }
   if (withDialogue && typeof showDialogueOnce === 'function'

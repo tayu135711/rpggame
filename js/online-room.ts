@@ -1006,6 +1006,8 @@ function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
   if ((fighter.counterStanceTurns || 0) > 0) badges.push({ label: '反撃の構え', kind: 'buff', turns: fighter.counterStanceTurns! });
   if ((fighter.coverTurns || 0) > 0) badges.push({ label: 'かばう中', kind: 'buff', turns: fighter.coverTurns! });
   if (fighter.chargingSkillId) badges.push({ label: 'ため中', kind: 'buff', turns: null });
+  // loop22: ぼうぎょ中も通常戦闘・協力と同じくバッジで出す(ラウンド限定)。
+  if (fighter.defending) badges.push({ label: 'ぼうぎょ中', kind: 'buff', turns: null });
   return badges;
 }
 
@@ -1647,6 +1649,15 @@ function pvpWaitForBattleTime(duration: number, epoch: number): Promise<boolean>
 async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<boolean> {
   if (!pvpBattleState) return false;
   pvpView = pvpCloneState(pvpBattleState);
+  // loop22: 生成側はぼうぎょの構えを行動順の前に全員へ付けるため、
+  // defendイベントより先に受ける攻撃でも軽減が効いている。表示側も
+  // 再生開始時点でぼうぎょ中にして、バッジの出る時刻をそろえる。
+  for (const event of result.events) {
+    if (event.type === 'defend') {
+      const viewDefender = pvpView[event.side].fighters[event.fighterIdx];
+      if (viewDefender) viewDefender.defending = true;
+    }
+  }
   pvpRefreshHud();
 
   for (const event of result.events) {

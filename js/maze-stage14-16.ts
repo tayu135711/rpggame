@@ -7041,7 +7041,7 @@ function setupLateStageFloor1(no: number) {
                   stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
                 }
               }
-              spawnChest(cx, cz, false, chestId);
+              spawnChest(cx, cz, false, chestId, false, true); // 途中出現はせり上がり(ループ22)
               if (typeof window.showToast === 'function') window.showToast(t.secretMessage);
             },
           } as any);

@@ -304,7 +304,7 @@ function setupStage3Floor1(): void {
           soundText: '……棚の向こうで カサカサと音がする',
           nearText: '棚を調べる',
           onOpen: () => {
-            spawnChest(cellToWorldX(spot.c), cellToWorldZ(spot.r), false, 'stage3-f1-fall-shelf-chest');
+            spawnChest(cellToWorldX(spot.c), cellToWorldZ(spot.r), false, 'stage3-f1-fall-shelf-chest', false, true); // 途中出現はせり上がり(ループ22)
             if (typeof window.showToast === 'function') window.showToast('落ちた先の棚に たからばこが あった！');
           },
         });
@@ -523,7 +523,7 @@ function setupStage3Floor1(): void {
           soundText: '……木の上で ゴソゴソと音がする',
           nearText: 'メロンの木をゆらす',
           onOpen: () => {
-            spawnChest(cellToWorldX(c), cellToWorldZ(r), false, 'stage3-f1-secret-melon');
+            spawnChest(cellToWorldX(c), cellToWorldZ(r), false, 'stage3-f1-secret-melon', false, true); // 途中出現はせり上がり(ループ22)
             if (typeof window.showToast === 'function') window.showToast('宝箱が落ちてきた！');
           },
         });

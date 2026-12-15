@@ -2592,6 +2592,27 @@ function spawnWallMimicDisguise(x: number, z: number, axis: 'x' | 'z', edge: { r
  */
 const ENEMY_SPAWN_RISE_SEC = 0.55;
 const ENEMY_SPAWN_RISE_FROM = 0.35;
+/** 0..1 を両端で速度0の滑らかな係数へ(モーション点検ループ21の包絡用) */
+function fieldSmooth01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
+/**
+ * 追加出現の土煙の濃さ。2026/12/16 修正(モーション点検ループ21):
+ * 敵本体は小さい姿からせり上がるのに、土煙だけ濃さ0.4・等倍で
+ * 二値出現していた。最初の15%で入り、頂点0.4と終わり0は従来どおり。
+ */
+function enemySpawnDustOpacity01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const inK = fieldSmooth01(c / 0.15);
+  return 0.4 * inK * Math.max(0, (1 - c) / 0.85);
+}
+/** 土煙の大きさ。入りだけ小さくし、包絡明け以降は従来線(0.7+p*1.1) */
+function enemySpawnDustScale01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const inK = fieldSmooth01(c / 0.15);
+  return (0.7 + c * 1.1) * (0.55 + 0.45 * inK);
+}
 function beginEnemySpawnRise(enemy: any): void {
   const mesh = enemy && enemy.mesh;
   if (!mesh || !mesh.scale || mesh.userData._spawnRise) return;
@@ -2604,12 +2625,14 @@ function beginEnemySpawnRise(enemy: any): void {
     for (let i = 0; i < 6; i++) {
       const puff = new THREE.Mesh(
         new THREE.SphereGeometry(0.22, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xcbb59a, transparent: true, opacity: 0.4, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: 0xcbb59a, transparent: true, opacity: 0, depthWrite: false }),
       );
       const angle = (i / 6) * Math.PI * 2;
       const baseX = mesh.position.x + Math.cos(angle) * 0.45;
       const baseZ = mesh.position.z + Math.sin(angle) * 0.45;
       puff.position.set(baseX, 0.16, baseZ);
+      const ds0 = enemySpawnDustScale01(0);
+      puff.scale.set(ds0, ds0 * 0.55, ds0);
       scene.add(puff);
       dust.push({ mesh: puff, baseX, baseZ, angle });
     }
@@ -2636,9 +2659,9 @@ function updateEnemySpawnRise(enemy: any, dt: number): void {
     d.mesh.position.x = mesh.position.x + Math.cos(d.angle) * spread;
     d.mesh.position.z = mesh.position.z + Math.sin(d.angle) * spread;
     d.mesh.position.y = 0.16 + p * 0.3;
-    const ds = 0.7 + p * 1.1;
+    const ds = enemySpawnDustScale01(p);
     d.mesh.scale.set(ds, ds * 0.55, ds);
-    if (d.mesh.material) d.mesh.material.opacity = 0.4 * (1 - p);
+    if (d.mesh.material) d.mesh.material.opacity = enemySpawnDustOpacity01(p);
   }
   if (p >= 1) {
     mesh.scale.set(rise.fullScale, rise.fullScale, rise.fullScale);
@@ -2674,14 +2697,19 @@ function beginEnemyMeshFadeOut(mesh: any): void {
   if (typeof stageDecorations !== 'undefined' && !stageDecorations.includes(mesh)) stageDecorations.push(mesh);
   enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats });
 }
+/** 消失フェードの残り濃さ。線形だと出だしと消え際で速度が跳ぶため両端を滑らかにする */
+function enemyMeshFadeOpacity01(p: number): number {
+  return 1 - fieldSmooth01(p);
+}
 function updateEnemyMeshFades(dt: number): void {
   if (!enemyMeshFades.length) return;
   const step = Math.max(0, Math.min(dt || 0, 0.1));
   enemyMeshFades = enemyMeshFades.filter((f) => {
     f.t += step / f.duration;
     const p = Math.min(1, f.t);
-    for (const s of f.mats) { s.mat.transparent = true; s.mat.opacity = s.opacity * (1 - p); }
-    f.mesh.position.y = f.baseY + p * 0.3;
+    const remain = enemyMeshFadeOpacity01(p);
+    for (const s of f.mats) { s.mat.transparent = true; s.mat.opacity = s.opacity * remain; }
+    f.mesh.position.y = f.baseY + fieldSmooth01(p) * 0.3;
     if (p < 1) return true;
     if (window.scene) window.scene.remove(f.mesh);
     if (typeof stageDecorations !== 'undefined') {
@@ -2693,6 +2721,10 @@ function updateEnemyMeshFades(dt: number): void {
   });
 }
 if (typeof window !== 'undefined') (window as any).updateEnemyMeshFades = updateEnemyMeshFades;
+// 2026/12/16 追加(モーション点検ループ21): 大砲・かけら・山・漂流瓶など
+// 取得/撃破で二値消失していた物も同じフェードを使えるよう公開する。
+// 判定・報酬・カウントは呼び出し側で従来どおり即時に確定し、見た目だけ遅らせる。
+if (typeof window !== 'undefined') (window as any).beginEnemyMeshFadeOut = beginEnemyMeshFadeOut;
 
 /** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れる)。
  *  2026/12/13 変更: すぐ戦闘には入らず、姿が出たあとプレイヤーは移動でき、
@@ -7935,6 +7967,22 @@ function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
 --------------------------------------------------------- */
 let openingChestAnims: any[] = [];
 let chestSparkleAnims: any[] = [];
+/**
+ * 開封きらめきの濃さ。2026/12/16 修正(モーション点検ループ21):
+ * 濃さ1・等倍で二値出現していた。最初の15%で入り、頂点1と
+ * 終わり0・長さ500msは従来どおり。
+ */
+function chestSparkleOpacity01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const inK = fieldSmooth01(c / 0.15);
+  return inK * Math.max(0, (1 - c) / 0.85);
+}
+/** 開封きらめきの大きさ。入りだけ小さくし、包絡明け以降は従来線(1+t*3.2) */
+function chestSparkleScale01(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  const inK = fieldSmooth01(c / 0.15);
+  return (1 + c * 3.2) * (0.35 + 0.65 * inK);
+}
 
 function triggerChestOpenAnimation(chest: any): void {
   const hinge = chest.mesh.userData.lidHinge;
@@ -7945,8 +7993,9 @@ function triggerChestOpenAnimation(chest: any): void {
 
   const sparkle = new THREE.Mesh(
     new THREE.SphereGeometry(0.16, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 })
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
   );
+  sparkle.scale.setScalar(chestSparkleScale01(0));
   sparkle.position.copy(chest.mesh.position);
   sparkle.position.y += 1.3;
   if (window.scene) window.scene.add(sparkle);
@@ -7978,8 +8027,8 @@ function updateChestAnimations(dt: number = 0): void {
         if (typeof window.disposeModel === 'function') window.disposeModel(a.sparkle);
         return false;
       }
-      a.sparkle.scale.setScalar(1 + t * 3.2);
-      a.sparkle.material.opacity = 1 - t;
+      a.sparkle.scale.setScalar(chestSparkleScale01(t));
+      a.sparkle.material.opacity = chestSparkleOpacity01(t);
       return true;
     });
   }
@@ -12129,6 +12178,18 @@ function stairsGateAtTop(x: number, z: number): boolean {
 }
 (window as any).stairsGateAtTop = stairsGateAtTop;
 
+/**
+ * 2026/12/16 修正(モーション点検ループ21): 従来の min(1, dt*10) は
+ * 低FPSで係数が1に張り付いて吸着し、収束の速さがフレームレートで
+ * 変わっていた。60fps時の係数(10/60)に一致する指数係数へ替える。
+ * 目標高さ・判定・移動速度は不変。
+ */
+function fieldFrameRateLerpK(dt: number): number {
+  const step = Math.max(0, dt || 0);
+  return 1 - Math.exp(-10.9396 * step);
+}
+if (typeof window !== 'undefined') (window as any).fieldFrameRateLerpK = fieldFrameRateLerpK;
+
 function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
@@ -12139,7 +12200,7 @@ function updateStairsStepUp(dt: number): void {
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
   const targetY = stairsHeightAt(player.position.x, player.position.z);
-  const k = Math.min(1, (dt || 0.016) * 10);
+  const k = fieldFrameRateLerpK(dt || 0.016);
   player.position.y += (targetY - player.position.y) * k;
   if (Math.abs(player.position.y - targetY) < 0.01) player.position.y = targetY;
 }

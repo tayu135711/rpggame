@@ -18985,3 +18985,17 @@ body .ally-card.compact {
 @media (prefers-reduced-motion: reduce) {
   #battle-victory-modal, #battle-victory-box { animation: none; }
 }
+
+/* loop42戦闘: reduced-motion漏れの横展開(loop37/39/40/41の続き)。
+   JSがinline transitionで出す戦闘演出(総攻撃バナーの入り・消え、
+   おにぎり雨の暗転、とどめ描画の飛行と制限時間バー)はCSS側の
+   停止指定が無く、reduced-motionでも遷移が動いていた。inline指定に
+   勝つため重要度で止める(フラッシュloop39・フィールドバーloop39と
+   同じ作法)。終端姿勢はJS側の値そのままで、表示時間・消去タイマー・
+   判定は不変。元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #coop-banner, #onigiri-rain-darkness,
+  .finisher-fly-img, #finisher-draw-timer-fill {
+    transition: none !important;
+  }
+}

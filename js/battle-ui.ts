@@ -7504,6 +7504,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
     }
 
     const flyImg = document.createElement('img');
+    flyImg.className = 'finisher-fly-img'; // loop42: reduced-motionで飛行遷移を止める目印
     flyImg.src = snapshotUrl;
     Object.assign(flyImg.style, {
       position: 'fixed',

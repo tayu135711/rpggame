@@ -497,8 +497,12 @@ function showCoopBanner(title: string, sub: string, color: string): void {
     ? '50%'
     : (typeof innerHeight === 'number' && innerHeight <= 520)
       ? 'calc((100vw - 246px) / 2)' : 'calc((100vw - 302px) / 2)';
+  // loop42: 入りの遷移だけ倍速に追随せず、2倍速でも0.18/0.28秒のまま
+  // ポップしていた(消え側と表示時間はloop28で追随済み。1倍速は従来どおり)。
+  const bannerScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
   el.style.cssText = `position:fixed; left:${coopBannerLeft}; bottom:calc(17vh + 54px); max-width:min(700px, calc(100vw - 318px)); text-align:center; z-index:60; pointer-events:none;`
-    + 'opacity:0; transform:translateX(-50%) scale(1.3); transition:opacity 0.18s ease-out, transform 0.28s cubic-bezier(.2,1.4,.4,1);'
+    + `opacity:0; transform:translateX(-50%) scale(1.3); transition:opacity ${0.18 / bannerScale}s ease-out, transform ${0.28 / bannerScale}s cubic-bezier(.2,1.4,.4,1);`
     + 'font-weight:900; letter-spacing:0.06em; color:#fff;'
     + `text-shadow: 0 0 8px ${color}, 0 0 16px ${color}, 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;`;
   const t = document.createElement('div');
@@ -516,8 +520,6 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   // 連携攻撃が倍速で先に終わる場合は cleanup の removeCoopBanner が消す。
   // loop28: 表示時間も倍速に合わせ、縦持ちゲート裏では消費しない
   // (ダメージ数字・カットインと同じ考え方。1倍速では従来どおり)。
-  const bannerScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
-    ? window.battleTimeScale : 1;
   const bannerHeld = (window as any).portraitHeldTimeout;
   const bannerTimer = (fn: () => void, ms: number) => {
     if (typeof bannerHeld === 'function') bannerHeld(fn, ms / bannerScale);

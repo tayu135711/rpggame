@@ -19557,3 +19557,46 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop54島: ページ替え・解放・プレゼント成功の二値出現を既存の作法で寄せる。
+   1. ボックスのページめくりは格子15枠が二値で替わっていた。.18秒で入れる
+      (開く・タブ切替・端で同じページのときは付けない。編成判定は不変)。
+   2. レベルアップ連続表示は閉じる→次を開くが同一フレームのため、2人目
+      以降は中身が二値で替わっていた。ページ替えのときだけ箱を.18秒で
+      入れる(初回・ステータス確認では付けない)。
+   3. 試練の解放はタイル(錠→誓・？？？→名前)・証の数・進捗が二値で
+      替わっていた。解放した直後だけ.25秒で入れる(開く・復元時は付けない)。
+   4. プレゼント成功は育成行(あと何回・合計)と鮮度の印が二値で替わって
+      いた。成功した直後だけ.25秒で入れる(開く・失敗時は付けない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.denpa-roster-grid.just-paged,
+.denpa-status-box.just-paged {
+  animation: field-badge-in .18s ease-out;
+}
+.stage-tile.just-unlocked,
+#ex-stage-select-proof-count.just-unlocked,
+#ex-stage-select-progress.just-unlocked,
+#denpa-present-growth-line.just-presented,
+.denpa-freshness-box-pill.just-presented {
+  animation: field-badge-in .25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .denpa-roster-grid.just-paged,
+  .denpa-status-box.just-paged,
+  .stage-tile.just-unlocked,
+  #ex-stage-select-proof-count.just-unlocked,
+  #ex-stage-select-progress.just-unlocked,
+  #denpa-present-growth-line.just-presented,
+  .denpa-freshness-box-pill.just-presented { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .denpa-roster-grid.just-paged,
+  body.portrait-orientation-blocked .denpa-status-box.just-paged,
+  body.portrait-orientation-blocked .stage-tile.just-unlocked,
+  body.portrait-orientation-blocked #ex-stage-select-proof-count.just-unlocked,
+  body.portrait-orientation-blocked #ex-stage-select-progress.just-unlocked,
+  body.portrait-orientation-blocked #denpa-present-growth-line.just-presented,
+  body.portrait-orientation-blocked .denpa-freshness-box-pill.just-presented {
+    animation-play-state: paused !important;
+  }
+}

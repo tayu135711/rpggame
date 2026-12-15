@@ -861,6 +861,7 @@ async function openBossRewardAndReturn(stageNo) {
       ev(`enemies.map(e => e.type && e.type.name).join(',')`));
 
     await pressZUntil(wg.x, wg.z + 0.9, `stage2WaterDrained === false`, '水が戻る');
+    await fieldSettle('水が戻って金の宝箱が沈む', `(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === false; })()`, 30000);
     check('水門: 水を戻すと金の宝箱は見えなくなる',
       ev(`(() => { const c = chests.find(c => c.id === 'stage2-f1-switch-treasure'); return !!c && c.mesh.visible === false; })()`));
 

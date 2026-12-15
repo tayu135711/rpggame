@@ -522,12 +522,17 @@ function setupStage13Floor1() {
           storyFlags[flag] = true;
           if (typeof saveGame === 'function') saveGame(false);
           secret.resolved = true;
-          if (secret.mesh && scene) {
-            scene.remove(secret.mesh);
-            // 2026/12/16 修正(モーション点検ループ13・横展開): かけら
-            // マーカーの形状・素材を破棄する(除去だけでは漏れていた)。
-            disposeStage13Object(secret.mesh);
-            stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
+          if (secret.mesh) {
+            // 2026/12/16 修正(モーション点検ループ21): かけらマーカーが
+            // 二値で消えていた。フラグ・カウント・扉は従来どおり即時で、
+            // 姿だけ共通フェードで消す。破棄はフェード側が行う。
+            if (typeof (window as any).beginEnemyMeshFadeOut === 'function') {
+              (window as any).beginEnemyMeshFadeOut(secret.mesh);
+            } else if (scene) {
+              scene.remove(secret.mesh);
+              disposeStage13Object(secret.mesh);
+              stageDecorations = stageDecorations.filter((d: any) => d !== secret.mesh);
+            }
           }
           const count = stage13FragmentCount();
           if (typeof window !== 'undefined' && typeof window.showToast === 'function') {

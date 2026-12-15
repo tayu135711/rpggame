@@ -4580,6 +4580,15 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       fighter.hp = Math.max(1, ev.amount || fighter.hp);
       // triggerReviveVisual が内部で粒子を出すため、直接呼び出しは二重になる
       if (model && typeof w.triggerReviveVisual === 'function') w.triggerReviveVisual(model);
+      // loop21: 倒れたときに消したかばう/反撃の盾は、構えの残りターンが
+      // あれば復活の時点で戻す(loop20で「復活で戻る」としたが、再生側に
+      // 付け直しが無くターン終了の同期まで盾が出なかった。通常戦闘は
+      // 毎フレームの希望判定で戻る。かばう優先は他所とそろえる)。
+      if (model && typeof w.setStanceGlow === 'function') {
+        const reviveKind = (fighter.coverTurns || 0) > 0 ? 'cover'
+          : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+        if (reviveKind) w.setStanceGlow(model, reviveKind, fighter, -1);
+      }
       if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'revive');
       if (typeof w.showDamagePopup === 'function') w.showDamagePopup(fighter.hp, true, true, 'ally', false, model);
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
@@ -5146,6 +5155,10 @@ async function coopPlayDotDamage(ev: CoopEvent): Promise<void> {
   // 数字・ログに出さない(生成側も実量に修正済み)。
   const amount = Math.min(ev.amount || 0, Math.max(0, enemy.hp));
   enemy.hp = Math.max(0, enemy.hp - amount);
+  // loop21: 生成側は継続ダメージの直後に残りターンを1減らすのに、再生側は
+  // バッジ・頭上アイコンの残りターンをターン終了の同期まで減らさなかった
+  // (通常戦闘はダメージ直後に減らす。しもべ足止め消費表示の横展開)。
+  if ((enemy.dotTurns || 0) > 0) enemy.dotTurns -= 1;
   if (typeof w.triggerHitReaction === 'function') {
     w.triggerHitReaction(mesh, { element: ev.element, damage: amount });
   }

@@ -5178,6 +5178,10 @@ body.boss-dialogue-staging #stage-guide-hint {
   pointer-events: none;
   /* 入場時の二値出現を入りだけ寄せる(ループ24。文言の差し替えでは再生しない) */
   animation: field-badge-in .3s ease-out;
+  /* ループ33: 会話・ボス会話で隠す側だけ遷移があり、戻る側は
+     遷移が外れて二値で再出現していた。他バッジと同じく本体にも
+     遷移を持たせ、出し入れ両方を寄せる(文言・判定は不変) */
+  transition: opacity .18s ease;
 }
 
 #battle-tutorial-hint {
@@ -14293,6 +14297,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
   body.portrait-orientation-blocked .arena-found,
   body.portrait-orientation-blocked .arena-found *,
+  /* loop33島: 無限の島の進行表示の入り(0.3秒)も一回限り演出で、
+     縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #infinite-island-indicator,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
@@ -17298,6 +17305,24 @@ body.field-ui-blocked #hud {
 @keyframes arena-found-pop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .arena-found, .arena-found-opponent, .arena-found-mine, .arena-found-mark { animation: none; }
+}
+/* loop33島: reduced-motion漏れの横展開。ステータス/レベルアップカードの
+   中身(上昇値の脈動・後光の回転/脈動・キャラの浮遊・見出しポップ)は
+   モーダル外枠だけ止まって中が動いていた。ロード画面の歩くアイコン
+   (JS差し込み版は .scene-walker の停止対象外)・出発スキップ案内・
+   無限の島の入り・協力開始/アリーナ報酬受け取りの脈動・汎用スピナー・
+   ステージ選択の指/太陽/小物・会話の次へ印・出航案内の脈動も同じく
+   動いたままだった。いずれも素の姿勢が見える形のため止めるだけでよい
+   (演出長・見た目は不変)。元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  .denpa-gain, .denpa-aura-flare, .denpa-aura-rays, .denpa-char-art,
+  .denpa-levelup-headline, .scene-walker-icon, #departure-skip-hint,
+  #infinite-island-indicator, .coop-start-btn.ready,
+  .arena-reward-claim-btn-big, .loading-spinner,
+  .stage-list-item.selected::before, .stage-art-sun, .stage-art-prop,
+  #dialogue-next-indicator, #btn-sail-depart.sail-depart-guide {
+    animation: none;
+  }
 }
 
 /* 編成カード */

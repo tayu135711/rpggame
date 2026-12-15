@@ -52,7 +52,9 @@ check('2 ゴーストは0.92倍→等倍の拡大包絡(非均一スケール保
   && deco.includes('decorationPlacementGhostBaseScale.y * k')
   && deco.includes('decorationPlacementGhostBaseScale.z * k'));
 check('2 包絡はdtで進む(縦持ち・メニューで進まない)',
+  // 2026/12/16 追随(loop28): 選択リングは消える側も目標値へdtで寄せる形に。0.18秒は不変
   deco.includes('const envStep = Math.max(0, delta) / DECORATION_ENV_SECONDS;')
+  && deco.includes('decorationSelectionRingEnvTarget - decorationSelectionRingEnv')
   && deco.includes('decorationPlacementEnv + Math.max(0, delta) / DECORATION_ENV_SECONDS'));
 
 // 3. 島住民: 新規・姿切替で出現包絡、既存住民は等倍のまま

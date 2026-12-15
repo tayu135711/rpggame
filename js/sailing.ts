@@ -8644,6 +8644,28 @@ function sailUpdateTreasures(dt: number = 0): void {
   areaId: s.def.areaId, mode: s.mode, notice: !!(s.notice && s.notice.visible),
 }));
 
+/**
+ * 敵船の沈没の沈み込み量(2026/12/16 修正・モーション点検ループ33)。
+ * 従来は2.4だけ沈んだ時点で visible=false になり、帆・マスト
+ * (通常3.55・大型は1.68倍で約6.0)が水面上に残ったまま二値消失
+ * していた。前半は従来の沈み方そのままに、後半で水面下まで
+ * 沈み切る(沈没の長さ2.6秒・傾き・再出現時刻は不変)。
+ */
+function sailEnemyShipSinkY(t: number, big: boolean): number {
+  const c = Math.max(0, Math.min(1, t));
+  const late = Math.max(0, Math.min(1, (c - 0.5) / 0.5));
+  return -2.4 * c - (late * late * (3 - 2 * late)) * (big ? 3.8 : 1.4);
+}
+/**
+ * 捕獲後に去る敵船の大きさ比(ループ33)。従来は6秒経過の瞬間に
+ * 等倍のまま二値消失していた。最後の1.2秒だけ遠ざかるように
+ * ほぼ0まで寄せる(速度・6秒の退場時刻・再出現時刻は不変)。
+ */
+function sailEnemyShipLeaveScale01(elapsedSec: number): number {
+  const late = Math.max(0, Math.min(1, (elapsedSec - 4.8) / 1.2));
+  return Math.max(0.001, 1 - (late * late * (3 - 2 * late)));
+}
+
 function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
   if (!boat) return;
@@ -8734,7 +8756,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       }
     } else if (ship.mode === 'sinking') {
       const t = Math.min(1, (shipNow - ship.modeAt) / 2600);
-      ship.mesh.position.y = -t * 2.4;
+      ship.mesh.position.y = sailEnemyShipSinkY(t, !!ship.def.big); // ループ33: 終端は水面下
       ship.mesh.rotation.z = t * 0.55;
       ship.mesh.rotation.x = t * 0.22;
       if (Math.random() < dt * 2 && typeof (window as any).spawnFishingSplash === 'function') {
@@ -8767,6 +8789,8 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
       ship.mesh.rotation.order = 'YXZ';
       ship.mesh.rotation.set(0, ship.heading - Math.PI, Math.sin(sailTime * 0.8 + ship.def.phase) * 0.03);
+      // ループ33: 退場の瞬間に等倍で消えないよう最後だけ寄せる
+      ship.mesh.scale.setScalar((ship.def.big ? 1.68 : 1) * sailEnemyShipLeaveScale01(elapsed));
       if (elapsed > 6) {
         ship.mode = 'gone';
         ship.mesh.visible = false;
@@ -8795,6 +8819,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         sailRefreshEnemyShipLabel(ship);
         ship.mesh.rotation.order = 'YXZ';
         ship.mesh.rotation.set(0, ship.heading - Math.PI, 0);
+        ship.mesh.scale.setScalar(ship.def.big ? 1.68 : 1); // ループ33: 退場包絡の縮小を持ち越さない
         ship.mesh.visible = true;
         ship.mode = 'patrol';
         ship.immunityUntil = shipNow + 3000;

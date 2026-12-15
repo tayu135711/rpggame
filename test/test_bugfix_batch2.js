@@ -188,7 +188,8 @@ console.log('--- B5: 蘇生とくぎのHP上書き ---');
         battleState: { enemies: [] },
         wait: () => Promise.resolve(),
         findModelFor: () => null,
-        updateAllyHpList: () => {}, updateHpBar: () => {},
+        updateAllyHpList: () => {},
+        updateHpBar: () => {}, // 2026/12/16 追随(loop27): バッジ即時更新で executeSupportSkill が呼ぶ
         logAction: () => {},
         // 2026/12/11 追加(キャラ強さ調整): まねる用の直前とくぎ記録。蘇生の検証には影響しないため空実装にする
         recordAllySkillForMimic: () => {},

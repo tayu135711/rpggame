@@ -80,6 +80,7 @@ for (let i = 0; i < 30; i++) amp += (0.75 - amp) * (1 - Math.exp(-10 * (1 / 60))
 check('6 振幅は0.5秒でほぼ0.75へ寄り、開始瞬間は0.45のまま', amp > 0.74 && amp < 0.75, String(amp));
 check('6 振幅目標値をdt補間し、周期は不変',
   fishing.includes('fishingRippleAmp += (rippleAmpTarget - fishingRippleAmp) * (1 - Math.exp(-10 * Math.max(0, dt)))')
+  // 2026/12/16 追随(loop27): 波紋の入り・消え包絡(rippleFadeIn/Out)が掛かる形に。周期・振幅は不変
   && fishing.includes('r.material.opacity = rippleFadeIn * rippleFadeOut * fishingRippleAmp')
   && fishing.includes('const period = bite ? 500 : (active ? 1800 : 2600);'));
 

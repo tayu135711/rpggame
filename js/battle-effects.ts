@@ -6706,7 +6706,11 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   // いる間は上書きしない(triggerHitStop と同じ考え方)。
   try {
     const battleAtDefeat = (window as any).battleState;
-    setTimeout(() => {
+    // loop33: 縦持ちゲート裏で予約とスローが消費され、横復帰時に
+    // 撃破の見せ場だけ終わっていた(保留タイマーで続きから出す)
+    const defeatHeld = (window as any).portraitHeldTimeout;
+    const defeatSchedule = typeof defeatHeld === 'function' ? defeatHeld : setTimeout;
+    defeatSchedule(() => {
       try {
         if ((window as any).battleState !== battleAtDefeat || !battleAtDefeat) return;
         if (typeof (window as any).setBattleSlowMotionUnlessLonger === 'function') {
@@ -9935,7 +9939,10 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike, opts?: { giant?: boo
     if ((!allLanded || squashPlaying) && elapsed < animCap) {
       requestAnimationFrame(animateOnigiriRain);
     } else {
-      setTimeout(() => { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ } }, 260);
+      // loop33: 着地後の余韻260msも縦持ちゲート裏で消費しない
+      const rainHeld = (window as any).portraitHeldTimeout;
+      const rainSchedule = typeof rainHeld === 'function' ? rainHeld : setTimeout;
+      rainSchedule(() => { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ } }, 260);
     }
   })();
 }

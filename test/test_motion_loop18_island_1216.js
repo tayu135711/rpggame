@@ -40,6 +40,7 @@ const fishing = read('js/island-fishing.ts');
 check('1 回復の輪は出現包絡つき、最大0.85・1500ms不変',
   stage.includes('new THREE.MeshBasicMaterial({ color: 0x62e58a, transparent: true, opacity: 0,')
   && stage.includes('const ringFadeIn = smooth(localT / 0.12);')
+  // 2026/12/16 追随(loop27): 消え側も両端速度0の smooth 包絡に。最大値・区間は不変
   && stage.includes('fxRing.material.opacity = 0.85 * smooth(1 - ringT) * ringFadeIn;')
   && stage.includes('duration: 1500,')
   && !stage.includes('fxRing.material.opacity = 0.85 * (1 - ringT);'));

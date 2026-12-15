@@ -18875,3 +18875,30 @@ body .ally-card.compact {
   #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
   #enemy-hp-float, #boss-rush-indicator { transition: none; }
 }
+
+/* loop39フィールド: フィールド系バッジ・警告・ビネットの
+   reduced-motion漏れ(loop38申し送り)。熱ゲージ・潮/残り時間/
+   食中毒バッジ・守り警告・祭壇情報・ステージ11/追跡ビネットは
+   入り包絡(field-badge-in)と脈動(foodPoisonPulse/chase-vignette-
+   pulse/takeoHintBob)が reduced-motion でも動いていた。素の姿勢が
+   終端(不透明度1・translateX(-50%))のため止めるだけで読める姿で
+   静止する。追跡ビネットだけ素が脈動の最大(不透明度1)になるため
+   脈動の平均(.45〜1の中間.72)で静止させる。宝箱/戦利品/クリア
+   モーダルの入り・地鳴りの揺れも同じく止め、バッジ群の色/濃さの
+   transition とダッシュゲージの遷移は即時反映にする
+   (表示条件・判定・数値・演出長は不変。元の指定より後ろに置く) */
+@media (prefers-reduced-motion: reduce) {
+  #stage11-vignette, #stage11-timer-badge, #food-poison-badge,
+  #stage7-heat-gauge, #stage6-tide-badge, #stage8-guard-hint,
+  #altar-info, #chest-loot-modal, #chest-loot-box,
+  #loot-reveal-modal, #stage-clear-modal,
+  #canvas-container.field-rumble {
+    animation: none;
+  }
+  #chase-vignette { animation: none; opacity: .72; }
+  #chase-vignette, #stage11-timer-badge, #stage7-heat-gauge,
+  #stage6-tide-badge, #stage8-guard-hint, #altar-info,
+  #dash-stamina-badge, #dash-stamina-ring span {
+    transition: none;
+  }
+}

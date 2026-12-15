@@ -742,6 +742,49 @@ function bossDialogueAngleLerp(from: number, to: number, t: number): number {
 }
 
 /**
+ * 縦持ちゲート・タブ非表示で止まっていた分だけ、実時間(performance.now)
+ * 基準で進むフィールド演出の開始/期限を繰り延べる
+ * (2026/12/16 追加・モーション点検ループ39)。
+ * ボス会話カメラの入り(850ms)/退場(700ms)は phaseStartedAt からの
+ * 経過で blend を決めるため、途中で縦持ち/非表示を挟むと横復帰の
+ * 瞬間に blend が 0.14→1(退場は 0.80→0)へ跳んでカメラと主人公が
+ * 瞬間移動していた。宝箱の喜びモーション(start 基準・1850ms)と
+ * ダッシュ息切れ(dashExhaustionUntil 基準・1400ms)も同じく裏で
+ * 終わり切り、復帰時に山場を飛ばして姿勢が二値で戻っていた。
+ * 止まっていた分だけ時刻をずらし、続きから再生する
+ * (演出長・構図・数値は不変。会話・メニュー中は従来どおり進める)。
+ */
+function noteFieldMotionFrozenMs(frozenMs: number): void {
+  if (!(frozenMs > 0)) return;
+  const st = bossDialogueStaging;
+  if (st) {
+    st.phaseStartedAt += frozenMs;
+    if (st.closedSince) st.closedSince += frozenMs;
+    if ((st as any).lastSlideAt) (st as any).lastSlideAt += frozenMs;
+  }
+  const models = [
+    (typeof player !== 'undefined' ? player : null),
+    (typeof window !== 'undefined' ? (window as any).islandPlayer : null),
+  ];
+  for (const model of new Set(models)) {
+    const u = model && model.userData;
+    if (!u) continue;
+    if (u.chestOpenAnim && typeof u.chestOpenAnim.start === 'number') {
+      u.chestOpenAnim.start += frozenMs;
+    }
+    if (typeof u.dashExhaustionUntil === 'number' && u.dashExhaustionUntil > 0) {
+      u.dashExhaustionUntil += frozenMs;
+    }
+  }
+  // 迷宮釣りのキャスト期限(放物線側は保留済み)も同じ分だけ繰り延べる
+  if (typeof window !== 'undefined'
+    && typeof (window as any).noteMazeFishingFrozenMs === 'function') {
+    (window as any).noteMazeFishingFrozenMs(frozenMs);
+  }
+}
+if (typeof window !== 'undefined') (window as any).noteFieldMotionFrozenMs = noteFieldMotionFrozenMs;
+
+/**
  * カメラ候補の横方向について、遮る壁(前景)と背景になる壁・装飾の
  * 量を数える。背景は二人の向こう側(カメラと反対)を、ボス寄り・
  * 中央・主人公寄りの3列で数える。背景に壁がある側から撮ると、
@@ -1701,6 +1744,8 @@ function animate() {
       const frozenMs = gapMs - Math.max(0, dt) * 1000;
       if (frozenMs > 0) {
         fieldUiBlockedMs += frozenMs;
+        // loop39: ボス会話カメラ・宝箱喜び・息切れの実時間基準も同じ空白分だけ繰り延べる
+        noteFieldMotionFrozenMs(frozenMs);
         if (typeof (window as any).sailNotePortraitFrozenMs === 'function') {
           (window as any).sailNotePortraitFrozenMs(frozenMs);
         }
@@ -1718,6 +1763,8 @@ function animate() {
     // タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予)だけが
     // 縦持ち中に消費され、横に戻した瞬間に期限切れになっていた。
     fieldUiBlockedMs += Math.max(0, dt) * 1000;
+    // loop39: ボス会話カメラ・宝箱喜び・息切れの実時間基準も縦持ち分だけ繰り延べる
+    noteFieldMotionFrozenMs(Math.max(0, dt) * 1000);
     // 2026/12/16 修正(モーション点検ループ15): 航行中も同じく縦持ち分を
     // 凍結分へ積む(敵船・巨大生物・漂流物の期限が裏で消費されない)。
     // 遷移・戦闘中は航行側で積まず、従来どおり実時間で進める。

@@ -3468,11 +3468,13 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   const start = battleNow();
   models.forEach((m: any, i: number) => {
     m.userData.victoryAnim = { start, delay: i * stagger, i };
-    // 最初のジャンプに合わせて、小さなきらめきを出す
-    setBattleTimeout(() => {
-      if (m.userData.victoryAnim && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, 'light', { offsetY: 0.25 });
-    }, 280 + i * stagger);
   });
+  // loop46: きらめきだけ実時間タイマー(280+i*stagger)で、ポーズ本体の
+  // 仮想時計(battleNow、基準0.75×倍速)とずれていた。1倍速では跳び開始
+  // (仮想280ms)より70ms早く、2倍速では140ms遅く出て、縦持ち・タブ
+  // 非表示の裏でも消費されていた。下の poll で仮想時刻が跳び開始へ
+  // 達したときに1回だけ出す(表示時間・ポーズ長は不変)。
+  const victorySparkled = new Set<number>();
 
   const realStart = performance.now();
   // loop27: 実時間上限(4.5秒)から縦持ちゲート裏の時間を除く。ゲート裏で
@@ -3517,7 +3519,15 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
       poseBlockedMs += Math.max(0, nowReal - poseLastPollAt);
     }
     poseLastPollAt = nowReal;
-    if (battleNow() - start >= total || nowReal - realStart - poseBlockedMs > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
+    const poseElapsed = battleNow() - start;
+    models.forEach((m: any, i: number) => {
+      if (victorySparkled.has(i) || poseElapsed < 280 + i * stagger) return;
+      victorySparkled.add(i);
+      if (!finished && m.userData.victoryAnim && typeof window.spawnElementEffect === 'function') {
+        window.spawnElementEffect(m, 'light', { offsetY: 0.25 });
+      }
+    });
+    if (poseElapsed >= total || nowReal - realStart - poseBlockedMs > (typeof window.VICTORY_REAL_CAP_MS === 'number' ? window.VICTORY_REAL_CAP_MS : 4500)) finish();
     else requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);

@@ -5334,7 +5334,10 @@ body.boss-dialogue-staging #stage-guide-hint {
 #cooking-animation.complete #cooking-result-img { animation: cooking-result-pop .45s cubic-bezier(.2,.9,.3,1.3) both; }
 #cooking-burst { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%,-50%) scale(.1); opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c-amber-200b) 0deg 5deg, transparent 5deg 16deg); pointer-events: none; }
 #cooking-burst.show { animation: cooking-burst .55s ease-out forwards; }
-@keyframes cooking-scene-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+/* 2026/12/15 修正(モーション点検): 中央固定(is-cooking-scene)の translate(-50%,-50%) を
+   keyframes の scale が上書きし、fill both で右下へずれたままになっていた。
+   .show は中央固定モードでのみ付くため、keyframes 側にも translate を含める。 */
+@keyframes cooking-scene-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes scene-box-reveal { from { opacity: .72; transform: translateY(18px) scale(.94); filter: blur(2px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
 @keyframes cooking-camera-orbit { from { transform: translate3d(-4px,2px,0) scale(1.015) rotateY(1.4deg); } to { transform: translate3d(5px,-3px,18px) scale(1.075) rotateY(-1.8deg); } }
 @keyframes cooking-camera-finish { 0% { transform: scale(1.08) translateY(-2px); } 65% { transform: scale(.97) translateY(2px); } 100% { transform: scale(1) translateY(0); } }

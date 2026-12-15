@@ -3976,6 +3976,18 @@ function confirmItemTarget(kind: string, target: Fighter): void {
   }
 }
 
+/**
+ * 2026/12/16 修正(モーション点検): アイテム使用モーション(1050ms)より
+ * 待ち(500/600ms)が短く、次の行動と重なっていた。支援技と同じく
+ * モーションの残時間まで待つ(従来の待ちは下限として残す)。
+ * 効果の発生時点・数値は従来どおりで、ここは余韻の待ちだけ。
+ */
+async function waitItemUseMotion(itemMotionStartAt: number, minWaitMs: number): Promise<void> {
+  const motionMs = (typeof (window as any).ITEM_USE_MOTION_MS === 'number')
+    ? (window as any).ITEM_USE_MOTION_MS : 1050;
+  await wait(Math.max(minWaitMs, itemMotionStartAt + motionMs - battleNow()));
+}
+
 /** きずぐすりの効果を実行する (対象は openItemTargetSelect で選ばれた味方) */
 async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIERS[0]!, actor: Fighter | null = null): Promise<void> {
   try {
@@ -4004,6 +4016,7 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
+  const itemMotionStartAt = battleNow();
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   // 2026/12/02 追加: アイテム使用時も、とくぎと同じく対象にカメラを向ける(誰に効いたか追えるように)
@@ -4021,7 +4034,7 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   // 2026/12/02 追加(音): きずぐすりは今まで無音だった。回復音を鳴らす。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
-  await wait(500);
+  await waitItemUseMotion(itemMotionStartAt, 500);
   // 2026/12/14 修正(最後の全点検): 顔カットを終了しないと、次の行動が
   // 通常攻撃・コマンド選択のとき最大約8.5秒顔アップのまま進んでいた
   if (typeof window.cineEnd === 'function') window.cineEnd();
@@ -4062,6 +4075,7 @@ async function performReviveHealCore(target: Fighter, tier: ReviveTier = REVIVE_
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
+  const itemMotionStartAt = battleNow();
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   // 2026/12/02 追加: アイテム使用時も、とくぎと同じく対象にカメラを向ける(誰に効いたか追えるように)
@@ -4080,7 +4094,7 @@ async function performReviveHealCore(target: Fighter, tier: ReviveTier = REVIVE_
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
   // 2026/12/08 追加(音): ふっかつのくすりはステータス治療の音を重ねる (効果音ラボ)
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.cure === 'function') window.SFX.cure();
-  await wait(600);
+  await waitItemUseMotion(itemMotionStartAt, 600);
   if (typeof window.cineEnd === 'function') window.cineEnd();
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
@@ -4111,6 +4125,7 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
+  const itemMotionStartAt = battleNow();
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   // 2026/12/02 追加: アイテム使用時も、とくぎと同じく対象にカメラを向ける(誰に効いたか追えるように)
@@ -4129,7 +4144,7 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.mpHeal === 'function') window.SFX.mpHeal();
   else if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
-  await wait(500);
+  await waitItemUseMotion(itemMotionStartAt, 500);
   // 2026/12/14 修正(最後の全点検): 顔カットを終了しないと、次の行動が
   // 通常攻撃・コマンド選択のとき最大約8.5秒顔アップのまま進んでいた
   if (typeof window.cineEnd === 'function') window.cineEnd();

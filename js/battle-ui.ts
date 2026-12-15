@@ -6407,6 +6407,12 @@ function finishRoundBookkeeping(): void {
         // HP1で止まって減らなかったときは「0のダメージ」と出さず、耐えている文にする
         if (actualDotDmg > 0) log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)} は 「${f.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
         else log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)} は 「${f.dotLabel || 'どく'}」に たえている！</span>`);
+        // 2026/12/16 修正(モーション点検): 味方側だけ数字が出ていなかった。
+        // 敵側の継続ダメージと対称に、実際に減った分の数字を出す(数値は不変)。
+        if (actualDotDmg > 0 && typeof window.showDamagePopup === 'function') {
+          const dotMesh = (typeof window.findModelFor === 'function') ? window.findModelFor(f) : null;
+          window.showDamagePopup(actualDotDmg, false, false, 'ally', false, dotMesh);
+        }
         f.dotTurns = (f.dotTurns || 0) - 1;
         if (f.dotTurns <= 0) { f.dotPctPerTurn = 0; f.dotLabel = undefined; }
       }

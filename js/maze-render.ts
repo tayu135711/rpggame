@@ -760,12 +760,21 @@ function buildTorch(flameHex?: number, withLight = true): any {
   // 2026/09/08 修正: 「マップが暗すぎる」との指摘で、松明の明るさ・届く距離を拡張
   // (intensity 1.1→1.35, distance 6.5→8.5, decay 2→1.7でなめらかな減衰に)
   // 2026/12/13: 点光源は描画の重さの主因。飾りの松明は炎の見た目だけにできる
-  const light = withLight ? new THREE.PointLight(cold ? flameHex : 0xffaa55, cold ? 0.8 : 1.35, 8.5, 1.7) : null;
-  if (light) { light.position.y = 1.3; g.add(light); }
+  const baseLightIntensity = cold ? 0.8 : 1.35;
+  const light = withLight ? new THREE.PointLight(cold ? flameHex : 0xffaa55, baseLightIntensity, 8.5, 1.7) : null;
+  if (light) {
+    light.position.y = 1.3;
+    // ちらつき更新側が夜間ブースト込みで光量を決める印(weather-time は上書きしない)
+    light.userData._flickerManaged = true;
+    g.add(light);
+  }
 
   g.userData.flameOuter = flameOuter;
   g.userData.flameInner = flameInner;
   g.userData.light      = light;
+  // 2026/12/15 修正(夜間点検): 設計値(通常1.35/冷たい炎0.8)を基準として保持する。
+  // 以前はちらつきが 1.0 基準で上書きし、設計値も夜間ブーストも効いていなかった。
+  g.userData.baseLightIntensity = baseLightIntensity;
   g.userData.phase      = Math.random() * Math.PI * 2;
 
   return g;
@@ -783,18 +792,38 @@ function spawnTorch(x: number, z: number, flameHex?: number, withLight = true): 
   torches.push(t);
 }
 
+/** 夜間ブースト倍率(weather-time.ts の applyNightLightBoost と同じ 1+0.35×夜の深さ) */
+function nightLightBoostFactor(): number {
+  const night = (typeof window !== 'undefined' && typeof (window as any).getNightFactor === 'function')
+    ? (window as any).getNightFactor() : 0;
+  return 1 + 0.35 * Math.max(0, Math.min(1, night || 0));
+}
+if (typeof window !== 'undefined') (window as any).nightLightBoostFactor = nightLightBoostFactor;
+
+/**
+ * 松明1本分の炎のゆらぎ(通常松明・パズル松明・あかりの捧げもので共通)。
+ * 光量は基準光量(userData.baseLightIntensity)へ、ちらつきと夜間ブーストを掛ける。
+ */
+function applyTorchFlicker(torch: any, t0: number = performance.now() / 1000): void {
+  if (!torch || !torch.userData) return;
+  const phase = torch.userData.phase || 0;
+  const flick = Math.sin(t0 * 9 + phase) * 0.5 + Math.sin(t0 * 17 + phase) * 0.3;
+  const s = 1 + flick * 0.12;
+  if (torch.userData.flameOuter) torch.userData.flameOuter.scale.set(s, 1 + flick * 0.18, s);
+  if (torch.userData.flameInner) torch.userData.flameInner.scale.set(s, 1 + flick * 0.18, s);
+  if (torch.userData.light) {
+    const base = typeof torch.userData.baseLightIntensity === 'number'
+      ? torch.userData.baseLightIntensity : 1.35;
+    torch.userData.light.intensity = base * (1 + flick * 0.35) * nightLightBoostFactor();
+  }
+}
+if (typeof window !== 'undefined') (window as any).applyTorchFlicker = applyTorchFlicker;
+
 /** 松明の炎のゆらぎアニメーション(毎フレーム呼び出す) */
 function updateTorches(): void {
   if (torches.length === 0) return;
   const t0 = performance.now() / 1000;
-  for (const torch of torches) {
-    const phase = torch.userData.phase;
-    const flick = Math.sin(t0 * 9 + phase) * 0.5 + Math.sin(t0 * 17 + phase) * 0.3;
-    const s = 1 + flick * 0.12;
-    torch.userData.flameOuter.scale.set(s, 1 + flick * 0.18, s);
-    torch.userData.flameInner.scale.set(s, 1 + flick * 0.18, s);
-    if (torch.userData.light) torch.userData.light.intensity = 1.0 + flick * 0.35;
-  }
+  for (const torch of torches) applyTorchFlicker(torch, t0);
 }
 
 /* ---------------------------------------------------------

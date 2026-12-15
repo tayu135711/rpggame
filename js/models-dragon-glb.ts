@@ -421,11 +421,14 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     ud.dragonInner.rotation.z = 0.35 * t;
   }
   // 被弾: 骨の時間を一瞬落とす+のけぞり(外側の被弾処理と重ねる)
+  // 2026/12/16 修正(モーション点検): 期限だけ実時間で、ヒットストップ・
+  // スロー・倍速とずれていた。他の龍モーションと同じ nowMs
+  // (戦闘中は battleNow、戦闘外は実時間)基準にする。長さ180msは不変。
   if (ud.hitAnim && ud.dragonHitSeen !== ud.hitAnim) {
     ud.dragonHitSeen = ud.hitAnim;
-    ud.dragonHitSlowUntil = performance.now() + 180;
+    ud.dragonHitSlowUntil = nowMs + 180;
   }
-  if (ud.dragonHitSlowUntil && performance.now() < ud.dragonHitSlowUntil) dtSec *= 0.15;
+  if (ud.dragonHitSlowUntil && nowMs < ud.dragonHitSlowUntil) dtSec *= 0.15;
   // 咆哮(飴の沈黙/飴の亀裂/逆鱗): AttackPose保持+頭と首+音波代わりの光
   if (ud.dragonRoar && ud.dragonRoarSeen !== ud.dragonRoar) {
     ud.dragonRoarSeen = ud.dragonRoar;

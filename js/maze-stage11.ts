@@ -231,6 +231,7 @@ function spawnStage11LightOffering(x: number, z: number) {
     mesh.userData.light.color.setHex(0xffc8f0);
     mesh.userData.light.intensity = 1.4;
   }
+  mesh.userData.baseLightIntensity = 1.4; // ちらつきの基準光量(通常松明と同じ式)
   mesh.position.set(x, 0, z);
   scene.add(mesh);
   stage11LightOfferings.push({ mesh, x, z, collected: false });
@@ -241,6 +242,8 @@ function updateStage11LightOfferings(dt: number) {
   if (currentStageNo !== 11 || stage11LightOfferings.length === 0) return;
   for (const offer of stage11LightOfferings) {
     if (offer.collected) continue;
+    // 2026/12/15 修正(夜間点検): 未回収の間、炎を通常松明と同じ式でちらつかせる
+    if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(offer.mesh);
     const dist = Math.hypot(player.position.x - offer.x, player.position.z - offer.z);
     if (dist < 1.4) {
       offer.collected = true;

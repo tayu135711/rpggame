@@ -620,7 +620,10 @@ function fbEl(tag: string, style: string, text?: string): HTMLElement {
 
 function fbShowMessage(text: string, ms: number = 2200): void {
   if (fbHud.message) fbHud.message.textContent = text;
-  fbMessageUntil = performance.now() + ms;
+  // loop23: 期限は実時間ではなく戦闘内時計(fbState.time)で持つ。
+  // タブ非表示中は戦闘の進行が止まる(dt上限)のに、実時間期限だけ
+  // 消費されて予告・被弾の文言が戻ったときには消えていた。
+  fbMessageUntil = (fbState ? fbState.time : 0) + ms / 1000;
 }
 
 function fbBuildWhaleMesh(): any {
@@ -1028,7 +1031,7 @@ function fbSyncHud(): void {
   if (fbHud.hpBar) fbHud.hpBar.style.width = `${Math.max(0, h.hp / h.maxHp * 100)}%`;
   if (fbHud.mpBar) fbHud.mpBar.style.width = `${Math.max(0, h.mp / h.maxMp * 100)}%`;
   if (fbHud.ultBar) fbHud.ultBar.style.width = `${Math.min(100, h.ult)}%`;
-  if (fbHud.message && performance.now() > fbMessageUntil && fbState.phase === 'fight') {
+  if (fbHud.message && fbState.time > fbMessageUntil && fbState.phase === 'fight') {
     const wpText = fbState.weakpoints
       .map(wp => `${wp.label}(${FB_ELEMENT_LABELS[wp.weakElement] || wp.weakElement})${wp.broken ? '破壊中' : ''}`)
       .join('・');

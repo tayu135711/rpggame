@@ -531,12 +531,25 @@ function buildBlockyHeroModel(opts?: any): any | null {
  * 動きを切り替える。name は clip の名前('idle' 'walk' 'attack-melee-right' 'emote-yes' など)。
  * loop=false(既定)なら1回流して、終わったら idle に戻る。
  * hold=true なら1回流して、最後の姿勢のまま止める(倒れる動き 'die' 用。idle には戻らない)。
+ * durationMs を渡すと、その長さに合うよう再生速度を調整する
+ * (Food_Monsters / 石ゴーレムと同じ方式。2026/12/16 モーション点検loop13:
+ *  主人公のクリップは 0.42〜0.67秒と短く、戦闘モーション(1050〜1750ms)より
+ *  先に終わって着弾前に待機へ戻っていたため、終端をモーション長へ合わせる。
+ *  主人公クリップは素材クリップより短いので下限は 0.2 まで許す
+ *  (最長1750msでも 0.417/1.75≒0.24 で終端が合う)。攻撃の長さ・当たる瞬間は不変。
  */
-function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; hold?: boolean } = {}): void {
+function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; hold?: boolean; durationMs?: number } = {}): void {
   const ud = model && model.userData;
   if (!ud || !ud.blockyMixer || !ud.blockyActions) return;
   const next = ud.blockyActions[name];
   if (!next) return;
+  // 2026/12/16 修正(loop13): 前のクリップの finished リスナーを外す。
+  // 外さないと、差し替え後に古いクリップの終了通知で待機へ戻されたり、
+  // リスナーが積み上がったりしていた。
+  if (ud.blockyFinishedListener) {
+    ud.blockyMixer.removeEventListener('finished', ud.blockyFinishedListener);
+    ud.blockyFinishedListener = null;
+  }
   const prev = ud.blockyCurrent;
   if (prev === next && opts.loop) return;
   // 2026/12/16 修正(モーション点検loop11): hold(倒れる動き)は、既に同じ
@@ -545,6 +558,10 @@ function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; ho
   if (prev === next && opts.hold) return;
   next.reset();
   next.enabled = true;
+  const clipDur = next.getClip ? next.getClip().duration : 0;
+  next.timeScale = (opts.durationMs && opts.durationMs > 0 && clipDur > 0)
+    ? Math.max(0.2, Math.min(2.5, clipDur / (opts.durationMs / 1000)))
+    : 1;
   if (opts.loop) {
     next.setLoop(THREE.LoopRepeat, Infinity);
   } else {
@@ -560,12 +577,14 @@ function playBlockyHeroClip(model: any, name: string, opts: { loop?: boolean; ho
     const onFinished = (e: any) => {
       if (e.action !== next) return;
       mixer.removeEventListener('finished', onFinished);
+      if (ud.blockyFinishedListener === onFinished) ud.blockyFinishedListener = null;
       if (idle && ud.blockyCurrent === next) {
-        idle.reset(); idle.enabled = true; idle.setLoop(THREE.LoopRepeat, Infinity);
+        idle.reset(); idle.enabled = true; idle.timeScale = 1; idle.setLoop(THREE.LoopRepeat, Infinity);
         idle.crossFadeFrom(next, 0.12, false); idle.play();
         ud.blockyCurrent = idle;
       }
     };
+    ud.blockyFinishedListener = onFinished;
     mixer.addEventListener('finished', onFinished);
   }
 }
@@ -583,12 +602,19 @@ function applyBlockyHeroDieFinalPose(model: any): void {
   const die = ud.blockyActions['die'];
   if (!die) return;
   if (ud.blockyCurrent === die) return;
+  // 2026/12/16 修正(loop13): 前のクリップの finished リスナーを残さない
+  // (終端姿勢の適用後に古い終了通知で待機へ戻されないように)。
+  if (ud.blockyFinishedListener) {
+    ud.blockyMixer.removeEventListener('finished', ud.blockyFinishedListener);
+    ud.blockyFinishedListener = null;
+  }
   Object.keys(ud.blockyActions).forEach((k) => {
     const action = ud.blockyActions[k];
     if (action !== die && typeof action.stop === 'function') action.stop();
   });
   die.reset();
   die.enabled = true;
+  die.timeScale = 1;
   die.setLoop(THREE.LoopOnce, 1);
   die.clampWhenFinished = true;
   const clip = typeof die.getClip === 'function' ? die.getClip() : null;

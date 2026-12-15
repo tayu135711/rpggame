@@ -112,7 +112,11 @@ function addIslandDiscoveryVisual(def: IslandDiscoveryDef): void {
   root.userData.body = body;
   root.userData.def = def;
   root.userData.lift = lift;
-  root.visible = isIslandDiscoveryAvailable(def);
+  // 出現/消滅は拡大縮小で連続化する(時間帯・依頼・半径の切替でポップしない)。
+  // 初期値は現在の可否に合わせ、ロード直後に育ち直さない。
+  root.userData.fadeT = isIslandDiscoveryAvailable(def) ? 1 : 0;
+  root.visible = root.userData.fadeT > 0;
+  root.scale.setScalar(Math.max(0.001, root.userData.fadeT));
   islandDiscoveryGroup.add(root);
   islandDiscoveryVisuals.set(def.id, root);
 }
@@ -134,8 +138,7 @@ function addDiscoveryFish(name: string): void {
 function completeIslandDiscovery(def: IslandDiscoveryDef): void {
   islandDiscoveryCollected.add(def.id);
   if (typeof storyFlags !== 'undefined') storyFlags[islandDiscoveryFlag(def)] = true;
-  const visual = islandDiscoveryVisuals.get(def.id);
-  if (visual) visual.visible = false;
+  // 見た目は更新側のfadeTで縮んで消える(拾った瞬間に二値で消さない)
   addDiscoveryFish(def.rewardFish);
   if (def.questOnly && typeof storyFlags !== 'undefined') {
     storyFlags.islandForageQuestComplete = true;
@@ -174,7 +177,10 @@ function hideIslandDiscoveryHint(): void {
    見晴らし台の採集案内(島を見わたして柱を立てる仕組み)は、見晴らし台の
    撤去(2026/12/11)にあわせて撤去した。
 --------------------------------------------------------- */
-const islandBeams: { mesh: any; left: number; age: number }[] = [];
+const islandBeams: { mesh: any; left: number; age: number; phase: number }[] = [];
+// 明滅位相は生成時に固定する。配列インデックス依存だと、別の柱が消えた瞬間に
+// 残りの柱の位相がずれて明るさが跳んでいた。
+let islandBeamPhaseSeed = 0;
 /** 光柱の出現フェードイン時間(秒)。出現瞬間に不透明度0.28〜0.52でポップしていた */
 const ISLAND_BEAM_FADE_IN_SECONDS = 0.4;
 
@@ -187,7 +193,7 @@ function createIslandBeam(x: number, z: number, color: number, seconds: number):
   );
   beam.position.set(x, 3.6, z);
   islandDiscoveryGroup.add(beam);
-  islandBeams.push({ mesh: beam, left: seconds, age: 0 });
+  islandBeams.push({ mesh: beam, left: seconds, age: 0, phase: (islandBeamPhaseSeed++ % 8) * (Math.PI / 4) });
 }
 
 /** 新しい店の上に光の柱を立てる (2026/10/23 追加。店の紹介 checkShopRevealEvents から呼ぶ) */
@@ -213,7 +219,7 @@ function updateIslandBeams(dt: number): void {
     // 表示時間が短い柱でも両端で0に寄る)
     const fadeInRaw = Math.min(1, Math.max(0, b.age / ISLAND_BEAM_FADE_IN_SECONDS));
     const fadeIn = fadeInRaw * fadeInRaw * (3 - 2 * fadeInRaw);
-    b.mesh.material.opacity = (0.4 + Math.sin(islandDiscoveryTime * 4 + i) * 0.12) * fadeOut * fadeIn;
+    b.mesh.material.opacity = (0.4 + Math.sin(islandDiscoveryTime * 4 + b.phase) * 0.12) * fadeOut * fadeIn;
   }
 }
 
@@ -228,14 +234,20 @@ function updateIslandDiscoveries(dt: number): void {
     const visual = islandDiscoveryVisuals.get(def.id);
     if (!visual) continue;
     const available = isIslandDiscoveryAvailable(def);
-    visual.visible = available;
-    if (available) {
+    const fadeTarget = available ? 1 : 0;
+    const fadeStep = Math.max(0, dt) / 0.35;
+    visual.userData.fadeT = Math.max(0, Math.min(1,
+      (visual.userData.fadeT ?? fadeTarget) + Math.max(-fadeStep, Math.min(fadeStep, fadeTarget - (visual.userData.fadeT ?? fadeTarget)))));
+    const fadeT = visual.userData.fadeT;
+    visual.visible = fadeT > 0.001;
+    visual.scale.setScalar(Math.max(0.001, fadeT * fadeT * (3 - 2 * fadeT)));
+    if (available || fadeT > 0.001) {
       visual.position.y = 0.08 + visual.userData.lift + Math.sin(islandDiscoveryTime * 2.8 + def.pos.x) * 0.04;
       visual.rotation.y += dt * 0.9;
       visual.userData.body.rotation.y -= dt * 1.2;
       visual.userData.glow.scale.setScalar(1 + Math.sin(islandDiscoveryTime * 3 + def.pos.z) * 0.15);
       const dist = Math.hypot(islandPlayer.position.x - def.pos.x, islandPlayer.position.z - def.pos.z);
-      if (dist <= 1.35) nearDiscovery = def;
+      if (available && dist <= 1.35) nearDiscovery = def;
     }
   }
 

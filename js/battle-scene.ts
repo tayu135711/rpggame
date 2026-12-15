@@ -1561,6 +1561,53 @@ function computeStatusOverheadIconLayout(baseScale: number, topY: number): { sca
   };
 }
 
+/** モデルの現在の baseScale / modelTopY から頭上アイコンの寸法・位置を当て直す */
+function applyStatusOverheadIconLayout(model: any, sprite: any): void {
+  if (!model || !sprite || !sprite.position || !sprite.scale) return;
+  const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
+  let topY = (model.userData && typeof model.userData.modelTopY === 'number') ? model.userData.modelTopY : NaN;
+  if (!Number.isFinite(topY)) {
+    topY = measureModelTopY(model);
+    if (model.userData) model.userData.modelTopY = topY;
+  }
+  const layout = computeStatusOverheadIconLayout(base, topY);
+  sprite.position.set(0, layout.y, 0);
+  sprite.scale.set(layout.scale, layout.scale, 1);
+}
+
+/** 防御盾のローカル寸法・位置(ワールドでは幅0.62・高さ0.84・前面から0.26離す) */
+function computeDefendFrontShieldLayout(baseScale: number, frontR: number): { scale: number; y: number; z: number } {
+  const base = (typeof baseScale === 'number' && baseScale > 0) ? baseScale : 1;
+  return { scale: 1 / base, y: 0.02 / base, z: frontR + 0.26 / base };
+}
+
+/** モデルの現在の baseScale / 前面半径から防御盾の寸法・位置を当て直す */
+function applyDefendFrontShieldLayout(model: any, shield: any): void {
+  if (!model || !shield || !shield.position || !shield.scale) return;
+  const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
+  let frontR = (model.userData && typeof model.userData.defendShieldFrontR === 'number') ? model.userData.defendShieldFrontR : NaN;
+  if (!Number.isFinite(frontR)) {
+    frontR = measureModelFrontRadius(model);
+    if (model.userData) model.userData.defendShieldFrontR = frontR;
+  }
+  const layout = computeDefendFrontShieldLayout(base, frontR);
+  shield.scale.set(layout.scale, layout.scale, layout.scale);
+  shield.position.set(0, layout.y, layout.z);
+}
+
+/**
+ * 2026/12/16 追加(loop13): baseScale が変わったとき(ボスの第2形態の拡大など)に
+ * 頭上アイコンと防御盾のローカル寸法・位置を当て直す。従来は作った時点の
+ * 寸法のままだったため、拡大後もアイコン・盾だけ古い大きさ・位置だった。
+ * 持続・数値は不変。
+ */
+function relayoutStatusOverheadForModel(model: any): void {
+  if (!model || !model.userData) return;
+  if (model.userData.statusOverheadIcon) applyStatusOverheadIconLayout(model, model.userData.statusOverheadIcon);
+  if (model.userData.defendFrontShield) applyDefendFrontShieldLayout(model, model.userData.defendFrontShield);
+}
+(window as any).relayoutStatusOverheadForModel = relayoutStatusOverheadForModel;
+
 /**
  * 対象の状態を読み取り、頭上のアイコンを作る・変える・消す。
  * 状態が無くなったとき・たおれたときは消す。同じ状態のままなら何もしない。
@@ -1588,23 +1635,20 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
     removeExisting();
     return;
   }
-  if (existing && model.userData && model.userData.statusOverheadEmoji === emoji) return;
+  if (existing && model.userData && model.userData.statusOverheadEmoji === emoji) {
+    // 2026/12/16 修正(loop13): 同じ状態でも寸法・位置は当て直す
+    // (第2形態の拡大後も古い寸法のままだった)。
+    applyStatusOverheadIconLayout(model, existing);
+    return;
+  }
   removeExisting();
   const tex = getStatusOverheadTexture(emoji);
   if (!tex) return;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
-  let topY = (model.userData && typeof model.userData.modelTopY === 'number') ? model.userData.modelTopY : NaN;
-  if (!Number.isFinite(topY)) {
-    topY = measureModelTopY(model);
-    if (model.userData) model.userData.modelTopY = topY;
-  }
   // スプライトはモデルの子なので、位置・大きさはローカル単位。
   // ワールド上ではどのモデルでも同じ小ささ・頭のすぐ上になるよう、スケールで割って決める。
-  const layout = computeStatusOverheadIconLayout(base, topY);
-  sprite.position.set(0, layout.y, 0);
-  sprite.scale.set(layout.scale, layout.scale, 1);
+  applyStatusOverheadIconLayout(model, sprite);
   sprite.userData.statusOverheadIcon = true;
   model.add(sprite);
   if (model.userData) {
@@ -1714,20 +1758,18 @@ function updateDefendFrontShield(entity: any, model: any): void {
     }
     return;
   }
-  if (existing) return;
+  if (existing) {
+    // 2026/12/16 修正(loop13): ぼうぎょ継続中でも寸法・位置は当て直す
+    // (第2形態の拡大後も古い寸法のままだった)。
+    applyDefendFrontShieldLayout(model, existing);
+    return;
+  }
   if (typeof THREE === 'undefined' || typeof THREE.Group !== 'function'
     || typeof THREE.Shape !== 'function' || typeof THREE.ExtrudeGeometry !== 'function') return;
-  const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
-  let frontR = (model.userData && typeof model.userData.defendShieldFrontR === 'number') ? model.userData.defendShieldFrontR : NaN;
-  if (!Number.isFinite(frontR)) {
-    frontR = measureModelFrontRadius(model);
-    if (model.userData) model.userData.defendShieldFrontR = frontR;
-  }
   const shield = createDefendFrontShield();
   if (!shield) return;
   // モデルの子なので位置・大きさはローカル単位。体の前面から少し離して地面に立てる。
-  shield.scale.set(1 / base, 1 / base, 1 / base);
-  shield.position.set(0, 0.02 / base, frontR + 0.26 / base);
+  applyDefendFrontShieldLayout(model, shield);
   model.add(shield);
   if (model.userData) model.userData.defendFrontShield = shield;
 }

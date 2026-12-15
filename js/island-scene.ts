@@ -965,6 +965,30 @@ function buildExpansionBandProp(prop: ExpansionBandProp, keyPrefix: string, inde
   return mesh;
 }
 
+// 拡張演出中に新しく作られた帯(湿った砂・小道具)の出現を演出へ合わせるための控え。
+// 同期の時点で最終形で出すと、輪・岩が広がる前に帯だけ瞬時に現れていた。
+interface IslandGrowthBandReveal { obj: any; baseScale: { x: number; y: number; z: number }; wetSand: boolean; }
+let islandGrowthBandCollect = false;
+let islandGrowthBandReveal: IslandGrowthBandReveal[] = [];
+let islandGrowthEffectCurrentRadius: number | null = null;
+function registerIslandGrowthBandReveal(obj: any, wetSand = false): void {
+  if (!islandGrowthBandCollect || !obj) return;
+  const baseScale = { x: obj.scale.x, y: obj.scale.y, z: obj.scale.z };
+  islandGrowthBandReveal.push({ obj, baseScale, wetSand });
+  if (wetSand) {
+    obj.material.transparent = true;
+    obj.material.opacity = 0;
+  } else {
+    obj.scale.set(baseScale.x * 0.001, baseScale.y * 0.001, baseScale.z * 0.001);
+  }
+}
+function finishIslandGrowthBandReveal(reveal: IslandGrowthBandReveal[]): void {
+  reveal.forEach(({ obj, baseScale, wetSand }) => {
+    obj.scale.set(baseScale.x, baseScale.y, baseScale.z);
+    if (wetSand) { obj.material.opacity = 1; obj.material.transparent = false; }
+  });
+}
+
 /**
  * 2026/12/03 追加(島の拡張E): 南の浜辺を作る。拡張Eの購入時と、購入済みセーブの
  * ロード時に一度だけ呼ばれる(冪等)。湿った砂のリング(14.5〜15.6)で新しい帯が
@@ -982,7 +1006,8 @@ function buildExpansionEBandIfNeeded(): void {
   wetSand.position.y = 0.005;
   wetSand.receiveShadow = true;
   islandScene.add(wetSand);
-  EXPANSION_E_BAND_PROPS.forEach((prop, i) => buildExpansionBandProp(prop, 'expansion-e', i));
+  registerIslandGrowthBandReveal(wetSand, true);
+  EXPANSION_E_BAND_PROPS.forEach((prop, i) => registerIslandGrowthBandReveal(buildExpansionBandProp(prop, 'expansion-e', i)));
 }
 
 /**
@@ -1002,7 +1027,8 @@ function buildExpansionFBandIfNeeded(): void {
   wetSand.position.y = 0.006;
   wetSand.receiveShadow = true;
   islandScene.add(wetSand);
-  EXPANSION_F_BAND_PROPS.forEach((prop, i) => buildExpansionBandProp(prop, 'expansion-f', i));
+  registerIslandGrowthBandReveal(wetSand, true);
+  EXPANSION_F_BAND_PROPS.forEach((prop, i) => registerIslandGrowthBandReveal(buildExpansionBandProp(prop, 'expansion-f', i)));
 }
 
 /**
@@ -1022,6 +1048,9 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   if (!(newRadius > oldRadius + 0.01)) return; // 変化がほぼ無いなら演出しない
   const generation = ++islandGrowthEffectGeneration;
   islandGrowthEffectTargetRadius = newRadius;
+  islandGrowthEffectCurrentRadius = oldRadius;
+  const bandReveal = islandGrowthBandReveal;
+  islandGrowthBandReveal = [];
   const disposeFn = (typeof disposeModel === 'function') ? disposeModel : null;
   const disposeObj = (o: any) => {
     if (disposeFn) { disposeFn(o); return; }
@@ -1063,7 +1092,9 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   const start = performance.now();
   (function animateGrowth() {
     if (generation !== islandGrowthEffectGeneration) {
-      // 新しい拡張演出に追い越されたら、この輪と粒だけ片付けて岩は触らない
+      // 新しい拡張演出に追い越されたら、この輪と粒だけ片付けて岩は触らない。
+      // 帯の小道具は縮んだまま残らないよう最終形へ戻す
+      finishIslandGrowthBandReveal(bandReveal);
       islandScene.remove(ring);
       disposeObj(ring);
       sparkles.forEach(sp => { islandScene.remove(sp); disposeObj(sp); });
@@ -1084,6 +1115,20 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
       rock.position.set(Math.sin(rad) * (r + 0.15), 0, Math.cos(rad) * (r + 0.15));
     });
     islandBoundaryRockRadius = r;
+    // 砂浜scale・波紋半径も輪と同じeased半径へ合わせる(同期時点で最終形へ跳ばない)。
+    // 半径・購入条件・当たり判定は不変で、見た目の半径だけを補間する。
+    islandGrowthEffectCurrentRadius = r;
+    syncOceanRipplesForRadius(r);
+    syncIslandGroundForRadius(r);
+    // 拡張帯は輪が近づいてから育て、湿った砂はフェードインする
+    const bandRaw = Math.max(0, Math.min(1, (t - 0.35) / 0.65));
+    const bandGrow = Math.max(0.001, bandRaw * bandRaw * (3 - 2 * bandRaw));
+    const wetRaw = Math.max(0, Math.min(1, (t - 0.2) / 0.8));
+    const wetOpacity = wetRaw * wetRaw * (3 - 2 * wetRaw);
+    bandReveal.forEach(({ obj, baseScale, wetSand }) => {
+      if (wetSand) obj.material.opacity = wetOpacity;
+      else obj.scale.set(baseScale.x * bandGrow, baseScale.y * bandGrow, baseScale.z * bandGrow);
+    });
     sparkles.forEach(sp => {
       sp.position.x = Math.sin(sp.userData.rad) * r;
       sp.position.z = Math.cos(sp.userData.rad) * r;
@@ -1092,6 +1137,10 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
     });
     if (t >= 1) {
       islandGrowthEffectTargetRadius = null;
+      islandGrowthEffectCurrentRadius = null;
+      syncOceanRipplesForRadius(newRadius);
+      syncIslandGroundForRadius(newRadius);
+      finishIslandGrowthBandReveal(bandReveal);
       buildBoundaryRocks(newRadius); // 岩を新半径へ正確に置き直す(作り直しはしない)
       islandScene.remove(ring);
       disposeObj(ring);
@@ -1102,9 +1151,15 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   })();
 }
 
-function syncIslandBoundaryVisuals(radius: number, rockRadius?: number): void {
-  buildBoundaryRocks(typeof rockRadius === 'number' ? rockRadius : radius);
-  buildPhaseCLandmarksIfNeeded(radius);
+function syncIslandBoundaryVisuals(radiusInput: number, rockRadius?: number): void {
+  // 拡張演出の最中に島へ戻って同期されても、砂浜・波紋を最終半径へ跳ばせない
+  // (岩と同じく演出中の現在半径を使う。演出完了時に最終半径へ置き直される)
+  const radius = (islandGrowthEffectTargetRadius !== null
+    && islandGrowthEffectCurrentRadius !== null
+    && Math.abs(radiusInput - islandGrowthEffectTargetRadius) < 1e-9)
+    ? islandGrowthEffectCurrentRadius : radiusInput;
+  buildBoundaryRocks(typeof rockRadius === 'number' ? rockRadius : radiusInput);
+  buildPhaseCLandmarksIfNeeded(radiusInput);
   buildExpansionEBandIfNeeded();
   buildExpansionFBandIfNeeded();
   syncOceanRipplesForRadius(radius);
@@ -1158,7 +1213,10 @@ function refreshIslandBoundary(oldRadius?: number): void {
   // 2026/12/15 修正(モーション点検): 広がる場合は岩を旧半径に置いたままにし、
   // 成長演出の輪に合わせて移す(岩だけ先に跳ばない)。演出が無い場合は即同期。
   const growing = typeof oldRadius === 'number' && radius > oldRadius + 0.01;
+  // 広がる場合は、この同期で新しく作られる拡張帯を控えて演出側で出現させる
+  islandGrowthBandCollect = growing;
   syncIslandBoundaryVisuals(radius, growing ? oldRadius : undefined);
+  islandGrowthBandCollect = false;
   if (typeof oldRadius === 'number') {
     playIslandGrowthEffect(oldRadius, radius);
   }

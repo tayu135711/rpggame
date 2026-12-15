@@ -4129,6 +4129,10 @@ function coopUpdateInfoBar(): void {
   const bar = document.getElementById('coop-info-bar');
   const s = coopSession;
   if (!bar || !s) return;
+  // 2026/12/16 修正(loop13): 情報バーは innerHTML で作り直すため、シールド
+  // ゲージの要素も毎回新規になり width の transition が効いていなかった。
+  // 既存のゲージ要素を控えて作り直し後に差し戻し、幅だけ更新する。
+  const prevShieldGauge = bar.querySelector('.coop-shield-gauge');
   const state = s.displayState || s.state;
   if (!state) { bar.textContent = ''; return; }
   const def = coopBossDef(state.bossKey);
@@ -4139,8 +4143,10 @@ function coopUpdateInfoBar(): void {
   } else {
     chips.push(`<span class="coop-info-chip element-${def.element}">属性：${COOP_ELEMENT_NAMES[def.element] || def.element}</span>`);
   }
+  let shieldPct: number | null = null;
   if (state.shieldMax > 0) {
     const pct = Math.max(0, Math.min(100, Math.round((state.shield / state.shieldMax) * 100)));
+    shieldPct = pct;
     // 2026/12/10 修正(協力16体): シールドは残量/最大を明示し、一目で読める形にする(数値自体は不変)
     chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${state.shield}/${state.shieldMax}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
   }
@@ -4189,6 +4195,19 @@ function coopUpdateInfoBar(): void {
     return `<span class="coop-member-status${botCls}${cls}" title="${escapeHtml(e.name)}${e.suffix}：${e.status}"><span class="coop-member-name">${escapeHtml(e.name)}${e.suffix}</span><span class="coop-member-state">${shortStatus(e.status)}</span></span>`;
   }).join('');
   bar.innerHTML = `<span class="coop-info-enemy">${chips.join('')}</span><span class="coop-info-members">${summary}${memberChips}<span id="coop-info-timer" class="coop-info-timer"></span></span>`;
+  // 2026/12/16 修正(loop13): 控えた旧ゲージ要素を新しい置き場へ差し戻し、
+  // 幅だけ更新して transition を効かせる。残量表示は不変。
+  if (prevShieldGauge && shieldPct !== null) {
+    const newGauge = bar.querySelector('.coop-shield-gauge');
+    if (newGauge && newGauge !== prevShieldGauge) {
+      newGauge.replaceWith(prevShieldGauge);
+      const fill = prevShieldGauge.querySelector('.coop-shield-fill') as HTMLElement | null;
+      if (fill) {
+        fill.style.setProperty('--shield-pct', `${shieldPct}%`);
+        fill.style.width = `${shieldPct}%`;
+      }
+    }
+  }
 }
 
 function coopShowStamp(from: string, stamp: string): void {

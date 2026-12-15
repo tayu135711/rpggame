@@ -212,8 +212,10 @@ check('かけら配置: 実配置が stage13PickFragmentCell を使う',
   stage13Src.includes('stage13PickFragmentCell(ledger, bandMin, bandMax)'));
 check('枝の香り: 集めたかけらへは引かない(未収集だけ fragmentCells に入れる)',
   /storyFlags\[flag\]\) return;\s*\n\s*fragmentCells\.push\(spot\);/.test(stage13Src));
+// ループ13: 扉板は二値消失ではなく沈下演出の完了後に親から外して破棄する形へ変更。
 check('記憶の扉: 開くときに扉板を親グループから外す(scene.removeでは外れない)',
-  stage13Src.includes('stage13MemoryDoorPanel.parent.remove(stage13MemoryDoorPanel)')
+  stage13Src.includes('anim.panel.parent.remove(anim.panel)')
+  && stage13Src.includes('disposeStage13Object(anim.panel);')
   && !stage13Src.includes('scene.remove(stage13MemoryDoorPanel);'));
 check('記憶の扉: 金箱を二重に出さない',
   stage13Src.includes('alreadySpawned'));

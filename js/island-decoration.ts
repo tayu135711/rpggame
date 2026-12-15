@@ -475,6 +475,33 @@ let decorationEditorPulseTime = 0;
 let decorationSessionChanged = false;
 let decorationLastSaveOk = true;
 
+// 2026/12/16 追加(モーション点検ループ13): ウィルオウィスプ家具の漂い。
+// 家具モデルは浮かせたラッパーの内側に人魂モデルを持つが、更新が配線
+// されておらず完全静止していた。設置済み(固定スポット)・じゆう配置の
+// 両方から内側モデルを集め、島更新(main.ts の島分岐・タイトル背景)から
+// dt 積算位相で漂わせる。基準位置は内側モデルのローカル原点で絶対配置
+// する(updateWillOWisps 側)。家具効果・当たり判定・配置条件は不変。
+let islandWillOWispTimeSec = 0;
+function updateIslandWillOWispDecorations(dt: number): void {
+  islandWillOWispTimeSec += Math.max(0, Math.min(0.1, dt || 0));
+  if (typeof updateWillOWisps !== 'function') return;
+  const inners: any[] = [];
+  const collect = (mesh: any) => {
+    if (!mesh || !Array.isArray(mesh.children)) return;
+    for (const child of mesh.children) {
+      if (child && child.userData && typeof child.userData.wispPhase === 'number') inners.push(child);
+    }
+  };
+  Object.keys(decorationPlacedMeshes).forEach((slotId) => {
+    if (placedDecorations[slotId] === 'willowisp') collect(decorationPlacedMeshes[slotId]);
+  });
+  for (const rec of freeDecorations) {
+    if (rec && rec.itemKey === 'willowisp') collect(decorationFreeMeshes[rec.id]);
+  }
+  if (inners.length) updateWillOWisps(inners, dt, islandWillOWispTimeSec);
+}
+window.updateIslandWillOWispDecorations = updateIslandWillOWispDecorations;
+
 function setDecorationEditorSelection(slotId: string | null): void {
   decorationSelectedSlotId = slotId;
   decorationSelectedMovableId = null;

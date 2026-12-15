@@ -72,6 +72,10 @@ interface AppearancePreviewState {
   baseY: number; nextBlinkAt: number; blinkUntil: number;
 }
 let appearancePreview: AppearancePreviewState | null = null;
+// 開始rAFの世代トークンとID。モーダルを閉じた直後・形態切替で画面を作り直した
+// 直後に古い開始予約が発火すると、閉じた画面のプレビューが裏で動き続けていた。
+let appearancePreviewStartGeneration = 0;
+let appearancePreviewStartRaf = 0;
 let appearancePendingDone: (() => void) | null = null;
 let appearanceResizeHandler: (() => void) | null = null;
 /** 3Dモデルの主人公の選択画面(openBlockySkinChooser)のあいだだけ、選んでいる見た目(a〜r)が入る。null なら従来の選択画面 */
@@ -212,7 +216,23 @@ function appearanceStartPreview(canvas: HTMLCanvasElement, appearance: TrainerAp
   }
 }
 
+/** 表示してから(大きさが決まってから)プレビューを始める予約。
+ * 世代トークンで古い予約を無効化し、発火時にもモーダル表示中か確認する。 */
+function appearanceSchedulePreviewStart(modal: HTMLElement, startPreview: () => void): void {
+  const generation = ++appearancePreviewStartGeneration;
+  if (appearancePreviewStartRaf) cancelAnimationFrame(appearancePreviewStartRaf);
+  appearancePreviewStartRaf = requestAnimationFrame(() => {
+    if (generation !== appearancePreviewStartGeneration) return; // 閉じた/作り直した後の古い予約
+    appearancePreviewStartRaf = 0;
+    if (!modal.classList.contains('show')) return;
+    startPreview();
+  });
+}
+
 function appearanceStopPreview(): void {
+  // 開始予約が残っていれば取り消す(閉じた後にプレビューが始まらないように)
+  appearancePreviewStartGeneration++;
+  if (appearancePreviewStartRaf) { cancelAnimationFrame(appearancePreviewStartRaf); appearancePreviewStartRaf = 0; }
   if (appearanceResizeHandler) { window.removeEventListener('resize', appearanceResizeHandler); appearanceResizeHandler = null; }
   const st = appearancePreview;
   appearancePreview = null;
@@ -468,12 +488,13 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
 
   // 表示してから(大きさが決まってから)プレビューを始める
   const startPreview = () => {
+    if (!modal.classList.contains('show')) return; // 閉じた後の開始予約では始めない
     const ok = !!canvas && appearanceStartPreview(canvas, appearance, gender);
     if (canvas) canvas.style.display = ok ? 'block' : 'none';
     if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = appearanceThumbUrl(appearance, gender); }
     if (nameEl) nameEl.textContent = appearancePreviewName(gender, appearance);
   };
-  requestAnimationFrame(startPreview);
+  appearanceSchedulePreviewStart(modal, startPreview);
   applyToGame();
 
   startBtn.onclick = () => {
@@ -578,12 +599,13 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   modal.setAttribute('aria-hidden', 'false');
 
   const startPreview = () => {
+    if (!modal.classList.contains('show')) return; // 閉じた後の開始予約では始めない
     const ok = !!canvas && appearanceStartPreview(canvas, 'short', 'boy');
     if (canvas) canvas.style.display = ok ? 'block' : 'none';
     if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = `images/models/blocky/Previews/character-${skin}.png`; }
     if (nameEl) nameEl.textContent = `選択中：${labelOf(skin)}`;
   };
-  requestAnimationFrame(startPreview);
+  appearanceSchedulePreviewStart(modal, startPreview);
   applyToGame();
 
   startBtn.onclick = () => {
@@ -641,6 +663,7 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
   modal.setAttribute('aria-hidden', 'false');
 
   const startPreview = () => {
+    if (!modal.classList.contains('show')) return; // 閉じた後の開始予約では始めない
     const ok = !!canvas && appearanceStartPreview(canvas, 'short', 'boy');
     if (canvas) canvas.style.display = ok ? 'block' : 'none';
     if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = monsterFormThumbUrl(form); }
@@ -648,7 +671,7 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
     if (nameEl) nameEl.textContent = text;
     if (currentEl) currentEl.textContent = text;
   };
-  requestAnimationFrame(startPreview);
+  appearanceSchedulePreviewStart(modal, startPreview);
   applyToGame();
 
   startBtn.onclick = () => {

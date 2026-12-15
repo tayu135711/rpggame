@@ -4,8 +4,7 @@ declare function pulseCoopAnimeFx(color: string, finisher?: boolean): void;
 declare function removeCoopBanner(): void;
 declare function removeCoopAnimeFx(): void;
 
-/* =========================================================
-   battle-effects.js — バトル: 属性エフェクト・入場演出・攻撃モーション
+/* ==================================================   battle-effects.js — バトル: 属性エフェクト・入場演出・攻撃モーション
    (旧 battle.js を分割 / 2026/08/03 リファクタ)
    内容: 属性ごとの攻撃エフェクト, 入場ズームイン演出, 各キャラの攻撃モーション定義
    依存: battle-scene.js, battle-camera.js
@@ -1164,10 +1163,6 @@ function cancelAllOverlayMotions(): void {
 (window as any).cancelAllOverlayMotions = cancelAllOverlayMotions;
 
 function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
-  // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
-  if (mesh && mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
-    window.playBlockyHeroClip(mesh, 'emote-yes');
-  }
   if (!mesh) return;
   mesh.userData = mesh.userData || {};
   mesh.userData.supportMotionCount = (mesh.userData.supportMotionCount || 0) + 1;
@@ -1201,6 +1196,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     ? SAKURAMOCHI_BUFF_MOTION : { durationMs: 1600 };
   const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅');
   if (isHokuhoku) profile.duration = Math.max(profile.duration, sakuraBuff.durationMs || 1600);
+  // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
+  // 2026/12/16 修正(loop13): クリップ(0.67秒)が支援モーション(1300〜1650ms)より
+  // 先に終わって待機へ戻っていたため、確定したモーション長を渡す。
+  if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+    window.playBlockyHeroClip(mesh, 'emote-yes', { durationMs: profile.duration });
+  }
   const supportAmp: number = charProfile && typeof charProfile.flavorAmp === 'number' ? charProfile.flavorAmp : 1;
   const supportSpinDir: number = charProfile && charProfile.spinDir === -1 ? -1 : 1;
   const start = battleNow();
@@ -1567,7 +1568,8 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
   if (!mesh) return;
   if (isTrainer && mesh.userData?.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
     // Kenneyモデルの右手を前に上げる「使う」動き。
-    window.playBlockyHeroClip(mesh, 'interact-right');
+    // 2026/12/16 修正(loop13): クリップ(0.67秒)をアイテムモーション長へ合わせる。
+    window.playBlockyHeroClip(mesh, 'interact-right', { durationMs: ITEM_USE_MOTION_MS });
     return;
   }
 
@@ -1841,6 +1843,12 @@ function syncSakuramochiBuffAura(entity: any): void {
     const current: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
     if (!current.includes(model)) { model.userData.sakuramochiBuffAura = null; return; }
     const elapsed = Math.max(0, battleNow() - start) / 1000;
+    // 2026/12/16 修正(loop13 横展開): オーラも作った時点の 1/baseScale 固定
+    // だったため、現在の baseScale に合わせて当て直す。
+    const curBase = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
+      ? model.userData.baseScale : 1;
+    aura.position.y = 0.04 / curBase;
+    aura.scale.setScalar(1 / curBase);
     aura.rotation.y = elapsed * B.aura.spinSpeed;
     ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2));
     petals.forEach((petal, i) => {
@@ -2119,8 +2127,31 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
 const BOLT_MOTION = { duration: 1700, launch: 0.46, strike: 0.74 };
 const WEAPON_MOTION_DURATIONS: Record<string, number> = { slash: 1500, thrust: 1300, clamp: 1400, smash: 1600, slap: 1450, claw: 1500, headbutt: 1450, doubleSlap: 1750, fishing: 1500 };
 const ENEMY_NORMAL_MOTION_DURATION = 1650;
+// 2026/12/16 追加(loop13): 逃走専用モーションの長さ(仮想時計ms)。
+// 呼び出し側(battle-commands.ts)は wait(FLEE_MOTION_MS / 1.15) で
+// 仮想時計の終わりに合わせて戦闘を終える(実時間固定1200msだった)。
+const FLEE_MOTION_MS = 1100;
+
+/**
+ * 逃走モーションの包絡線(2026/12/16 loop13)。t は 0..1。
+ * 従来は通常攻撃モーションを手前方向へ流していたため、敵を向いたまま
+ * 跳んで元の位置へ戻っていた。ここでは最初に手前(カメラ側)へ振り向き、
+ * 加速しながら走り去って戻らない。dist は dir 方向への移動量。
+ */
+function fleeMotionPose(t: number): { turn: number; dist: number; bob: number; lean: number; step: number } {
+  const x = Math.max(0, Math.min(1, t));
+  const smooth = (p: number) => { const c = Math.max(0, Math.min(1, p)); return c * c * (3 - 2 * c); };
+  const turn = smooth(x / 0.18);
+  const runP = Math.max(0, Math.min(1, (x - 0.08) / 0.92));
+  const dist = 2.8 * Math.pow(runP, 1.55);
+  const stepPhase = runP * Math.PI * 5;
+  const bob = Math.abs(Math.sin(stepPhase)) * 0.12 * Math.min(1, runP * 4);
+  const lean = 0.14 * smooth(runP / 0.25);
+  return { turn, dist, bob, lean, step: Math.sin(stepPhase) };
+}
 
 function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): number {
+  if (type === 'flee') return FLEE_MOTION_MS;
   if (type === 'bodyslam') return 1800;
   if (type === 'spin')     return 1450;
   if (type === 'jump')     return 1350;
@@ -4491,15 +4522,20 @@ window.motionPartSwing = motionPartSwing;
 
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number; skillCharge?: boolean } = {}): void {
   if (!mesh) return;
+  const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
+  const isEnemyAttacker = enemyModels.includes(mesh);
+  const duration = getAttackMotionDuration(type, isEnemyAttacker);
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
+  // 2026/12/16 修正(loop13): クリップ(0.42/0.58秒)がモーションより先に終わり
+  // 着弾前に待機へ戻っていたため、モーション長を渡して終端を合わせる。
+  // 逃走('flee')は攻撃クリップではなく歩行クリップを繰り返す。
   if (mesh.userData && mesh.userData.isBlockyHero && !mesh.userData.fainted && typeof window.playBlockyHeroClip === 'function') {
-    window.playBlockyHeroClip(mesh, (type === 'jump' || type === 'spin') ? 'attack-kick-right' : 'attack-melee-right');
+    if (type === 'flee') window.playBlockyHeroClip(mesh, 'walk', { loop: true });
+    else window.playBlockyHeroClip(mesh, (type === 'jump' || type === 'spin') ? 'attack-kick-right' : 'attack-melee-right', { durationMs: duration });
   }
   const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
   const bz = mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z;
 
-  const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
-  const isEnemyAttacker = enemyModels.includes(mesh);
   let atkDir = isEnemyAttacker ? { x: dir.x * 1.45, z: dir.z * 1.45 } : dir;
   // 2026/11/19 追加: 敵の近接系の動き(ふつう/回る/跳ぶ/ゆれる/転がる)は、狙った相手の方向へ少し斜めに踏み込む。
   // 以前は、誰を狙っていてもまっすぐ前(+z)へ突っ込むだけで、「誰を攻撃しているか」が分かりにくかった。
@@ -4512,8 +4548,6 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
       atkDir = { x: atkDir.z * ratio, z: atkDir.z };
     }
   }
-
-  const duration = getAttackMotionDuration(type, isEnemyAttacker);
 
   // 2026/12/09 追加: キャラごとのモーション・演出プロファイル。updateAttackMotions が
   // 本体の動きにキャラごとの味付けを重ねるために、ここで atkAnim に持たせる。
@@ -7425,6 +7459,44 @@ function updateAttackMotions() {
       // 向きも基準へ戻す(味付けのひねりが終わりに少し残るのを防ぐ。各モーションは絶対値で決め直す)
       mesh.rotation.y = mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI);
 
+      // 2026/12/16 追加(loop13): 逃走専用。手前へ振り向いて走り去り、戻らない。
+      // 攻撃の腕振り・属性FX・味付け・パーツ振りは重ねない。終わっても
+      // atkAnim を残して最終位置を保持する(消すと待機が定位置へ跳ね戻す。
+      // 戦闘終了の片付けで atkAnim ごと消える)。
+      if (a.type === 'flee') {
+        const pose = fleeMotionPose(t);
+        const fleeBaseY = mesh.userData.baseRotationY ?? Math.PI;
+        mesh.rotation.y = fleeBaseY + Math.PI * pose.turn;
+        mesh.position.x = a.baseX + a.dir.x * pose.dist;
+        mesh.position.z = a.baseZ + a.dir.z * pose.dist;
+        mesh.position.y = pose.bob;
+        mesh.rotation.x = pose.lean;
+        // 主人公は歩行クリップが手足を動かすので手動スイングは重ねない
+        if (!mesh.userData.isBlockyHero) {
+          if (mesh.userData.armL && mesh.userData.armR) {
+            mesh.userData.armL.rotation.x = pose.step * 0.7;
+            mesh.userData.armR.rotation.x = -pose.step * 0.7;
+          }
+          if (mesh.userData.legL && mesh.userData.legR) {
+            mesh.userData.legL.rotation.x = -pose.step * 0.8;
+            mesh.userData.legR.rotation.x = pose.step * 0.8;
+          }
+        }
+        if (t >= 1 && !a.fleeDone) {
+          a.fleeDone = true;
+          if (mesh.userData.armL) mesh.userData.armL.rotation.x = 0;
+          if (mesh.userData.armR) mesh.userData.armR.rotation.x = 0;
+          if (mesh.userData.legL) mesh.userData.legL.rotation.x = 0;
+          if (mesh.userData.legR) mesh.userData.legR.rotation.x = 0;
+          if (mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+            window.playBlockyHeroClip(mesh, 'idle', { loop: true });
+          }
+        }
+        if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
+        if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
+        return;
+      }
+
       if (!a.attackSfxPlayed && t >= getAttackMotionSoundRatio(a.type, a.isEnemy)) {
         a.attackSfxPlayed = true;
         if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function'
@@ -9228,6 +9300,11 @@ function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toS
     }
     // mesh.scale へ直接書くと被弾の潰れを上書きしてちらつくため、基準だけ進める
     mesh.userData.baseScale = s;
+    // 2026/12/16 修正(loop13): 頭上アイコン・防御盾はモデルの子でローカル寸法が
+    // 固定だったため、拡大中もワールド寸法が保たれるよう当て直す。
+    if (typeof (window as any).relayoutStatusOverheadForModel === 'function') {
+      (window as any).relayoutStatusOverheadForModel(mesh);
+    }
     if (t >= 0.7 && !peakDone) {
       peakDone = true;
       // 頂点の瞬間: フラッシュ + 揺れ + 属性のバースト + 叫び
@@ -9257,6 +9334,9 @@ function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toS
         if (typeof window.updateActionCameraForEnemyScale === 'function') window.updateActionCameraForEnemyScale(pullback);
       }
     } catch (err) { /* カメラ再計算の失敗で形態変化を止めない */ }
+    if (typeof (window as any).relayoutStatusOverheadForModel === 'function') {
+      (window as any).relayoutStatusOverheadForModel(mesh);
+    }
   })();
 }
 
@@ -9817,6 +9897,7 @@ window.getSupportSkillMotionDuration = getSupportSkillMotionDuration;
 window.triggerSupportTargetReaction = triggerSupportTargetReaction;
 window.triggerItemUseMotion = triggerItemUseMotion;
 window.ITEM_USE_MOTION_MS = ITEM_USE_MOTION_MS;
+window.FLEE_MOTION_MS = FLEE_MOTION_MS;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerSakuramochiBuffEffect = triggerSakuramochiBuffEffect;

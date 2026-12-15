@@ -954,18 +954,37 @@ function buildWillOWispProp(colorHex = 0x9fe8c8) {
   const light = new THREE.PointLight(colorHex, 0.7, 3.2);
   g.add(light);
   g.userData.wispBaseY = 0;
+  // 基準位置は初回更新時に捕捉する(配置側が position を決めてから)。
+  // undefined の間は未捕捉。島家具の内側モデルは基準(0,0,0)で捕捉される。
+  g.userData.wispBaseX = undefined;
+  g.userData.wispBaseZ = undefined;
   g.userData.wispPhase = Math.random() * Math.PI * 2;
   g.userData.wispSpeed = 0.6 + Math.random() * 0.4;
   return g;
 }
 
-/** 毎フレーム呼び出し、buildWillOWispProp()で作った人魂を上下にふわふわ漂わせる */
-function updateWillOWisps(wisps: any[], dt: number) {
-  const t = performance.now() * 0.001;
+/** 毎フレーム呼び出し、buildWillOWispProp()で作った人魂を上下にふわふわ漂わせる。
+ * 2026/12/16 修正(モーション点検ループ13): 位相は実時間ではなく環境時計
+ * (fieldEnvTimeSec)で見る。会話・メニュー・戦闘・縦持ちで止まっている間に
+ * 位相だけ進んで復帰時に跳ぶのを防ぐ。横移動も「毎フレーム加算」(FPSで
+ * 振幅が変わる)から基準位置からの絶対配置へ変えた。振幅は旧実装の
+ * 60fps換算(0.002/frame = 0.12/秒、角速度 sp*0.5 の積分振幅 0.24/sp)。
+ * timeSec を渡すとその時計で進める(島家具は島側の dt 積算時計を渡す。
+ * 環境時計はフィールド探索中しか進まないため)。周期・振幅は従来どおり。 */
+function updateWillOWisps(wisps: any[], dt: number, timeSec?: number) {
+  const t = (typeof timeSec === 'number') ? timeSec
+    : (typeof (window as any).fieldEnvTimeSec === 'function')
+      ? (window as any).fieldEnvTimeSec() : performance.now() * 0.001;
+  void dt;
   wisps.forEach((w: any) => {
     const ph = w.userData.wispPhase, sp = w.userData.wispSpeed;
+    if (typeof w.userData.wispBaseX !== 'number') {
+      w.userData.wispBaseX = w.position.x;
+      w.userData.wispBaseZ = w.position.z;
+    }
     w.position.y = w.userData.wispBaseY + 0.9 + Math.sin(t * sp + ph) * 0.25;
-    w.position.x += Math.sin(t * sp * 0.5 + ph) * 0.002;
+    w.position.x = w.userData.wispBaseX + Math.sin(t * sp * 0.5 + ph) * (0.24 / sp);
+    w.position.z = w.userData.wispBaseZ;
     if (w.children[1]) w.children[1].intensity = 0.5 + Math.sin(t * sp * 2 + ph) * 0.25;
   });
 }
@@ -1414,6 +1433,14 @@ function applyBoatGrowthTier(boat: any, level: number): void {
   // 前回の成長部品を外す(段階を付け直したときに二重に付かないように)
   if (boat.userData.growthGroup) {
     boat.remove(boat.userData.growthGroup);
+    // 2026/12/16 修正(モーション点検ループ13・横展開): 外した成長部品の
+    // 形状・素材を破棄する(付け直しのたびに漏れていた)。部品専用の
+    // 素材だけを持つグループなので、まとめて破棄してよい。
+    boat.userData.growthGroup.traverse((o: any) => {
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      mats.forEach((m: any) => { if (m && m.dispose) m.dispose(); });
+    });
     boat.userData.growthGroup = null;
   }
 

@@ -19632,3 +19632,69 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop55島: 切替の二値出現を既存の作法で寄せる。
+   1. ステージ選択の詳細(名前・推奨Lv・出現てき・説明・情報)はタイルを
+      替えるたび本文だけ二値で替わっていた(風景はloop26で入り済み)。
+      実際に替わったときだけ.18秒で入れる(開いた直後の初期選択・同じ
+      タイルの再選択では付けない。解放・出発判定・文言は不変)。
+   2. 試練詳細(アイコン・名前・説明)もタイル切替と解放直後の再選択で
+      二値だった。替わったときだけ.18秒で入れる(バーの入り・タイル/証/
+      進捗の解放入りloop54は不変。開いた直後の初回選択では付けない)。
+   3. なかま一覧/パーティ/ボックスとパーティ/そうびのタブ切替は画面
+      全体が二値で替わっていた。実際に替わったときだけ.18秒で入れる
+      (同じタブの再押し・開くとき・入れ替え/ページめくりでは付けない)。
+   4. そうびのメンバー・部位・試着の切替も画面全体が二値だった。
+      実際に替わったときだけ.18秒で入れる(付け替え直後の現在行loop51・
+      装備判定・数値は不変)。
+   5. 同系統の横展開: 編成のカード/枠選択と入れ替えで詳細バー(名前・
+      数値・操作ボタン)が二値で出る/替わっていたため、選んだ直後だけ
+      .18秒で入れる(閉じる側・開くときは付けない)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+.denpa-detail-bar.just-changed,
+#stage-detail-name.just-switched,
+#stage-detail-lv-badge.just-switched,
+#stage-preview-enemies.just-switched,
+#stage-detail-desc.just-switched,
+#stage-detail-monsterlv.just-switched,
+#stage-detail-discovery.just-switched,
+#stage-detail-caution.just-switched,
+#ex-stage-detail-icon.just-switched,
+#ex-stage-detail-name.just-switched,
+#ex-stage-detail-desc.just-switched,
+.denpa-roster-view.just-switched,
+.denpa-equip-view.just-switched {
+  animation: field-badge-in .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .denpa-detail-bar.just-changed,
+  #stage-detail-name.just-switched,
+  #stage-detail-lv-badge.just-switched,
+  #stage-preview-enemies.just-switched,
+  #stage-detail-desc.just-switched,
+  #stage-detail-monsterlv.just-switched,
+  #stage-detail-discovery.just-switched,
+  #stage-detail-caution.just-switched,
+  #ex-stage-detail-icon.just-switched,
+  #ex-stage-detail-name.just-switched,
+  #ex-stage-detail-desc.just-switched,
+  .denpa-roster-view.just-switched,
+  .denpa-equip-view.just-switched { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .denpa-detail-bar.just-changed,
+  body.portrait-orientation-blocked #stage-detail-name.just-switched,
+  body.portrait-orientation-blocked #stage-detail-lv-badge.just-switched,
+  body.portrait-orientation-blocked #stage-preview-enemies.just-switched,
+  body.portrait-orientation-blocked #stage-detail-desc.just-switched,
+  body.portrait-orientation-blocked #stage-detail-monsterlv.just-switched,
+  body.portrait-orientation-blocked #stage-detail-discovery.just-switched,
+  body.portrait-orientation-blocked #stage-detail-caution.just-switched,
+  body.portrait-orientation-blocked #ex-stage-detail-icon.just-switched,
+  body.portrait-orientation-blocked #ex-stage-detail-name.just-switched,
+  body.portrait-orientation-blocked #ex-stage-detail-desc.just-switched,
+  body.portrait-orientation-blocked .denpa-roster-view.just-switched,
+  body.portrait-orientation-blocked .denpa-equip-view.just-switched {
+    animation-play-state: paused !important;
+  }
+}

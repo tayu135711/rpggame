@@ -38,7 +38,7 @@ check('ボックス表示でタブが隠れる', (dexSrc.match(/updatePartyScree
 check('案内文がそうびタブに触れる', dexSrc.includes('そうびは上の「そうび」タブから付け替えできます'));
 check('装備画面に現在の装備と効果の行がある', dexSrc.includes('denpa-equip-current-line') && dexSrc.includes('いまのそうび:'));
 // 既存の入口(カード選択→そうび変更)が残る
-check('カード選択からの「そうび変更」入口が残る', dexSrc.includes('>そうび変更') && dexSrc.includes('openEquipManager(${partyIdx})'));
+check('カード選択からの「そうび変更」入口が残る', dexSrc.includes('>そうび変更') && dexSrc.includes('openEquipManager(${partyIdx}, false, true)')); // loop55島: 画面切替印の引数追加に追随
 
 // ---------- 切り替えロジックを実際に動かす ----------
 function extractFunction(text, signature) {

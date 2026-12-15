@@ -625,6 +625,19 @@ function stage7PopcornPhaseAt(t: number, offset: number): 'heat' | 'pop' {
  * モーション点検ループ15: 0.8の二値切替で粒が最大約0.05跳んでいた)。
  * 弾ける時刻・飛行判定は変えない。
  */
+/**
+ * 弾けたふくらみの大きさ (2026/12/16 追加・モーション点検ループ18)。
+ * 粒とふくらみが周期の境目で最終サイズのまま二値入れ替えになって
+ * いた。弾ける0.8秒の最初と最後の0.15秒で膨らみ・しぼむ形にする
+ * (周期・弾ける時刻・飛行判定は不変)。popAgeSec は弾けてからの秒数。
+ */
+function stage7PopcornPuffScale01(popAgeSec: number): number {
+  const popDur = STAGE7_POPCORN_PERIOD - STAGE7_POPCORN_POP_AT;
+  const k = Math.max(0, Math.min(1, Math.min(popAgeSec, popDur - popAgeSec) / 0.15));
+  const eased = k * k * (3 - 2 * k);
+  return 0.4 + 0.6 * eased;
+}
+
 function stage7PopcornShakeAmp(heatT: number): number {
   const ramp = Math.max(0, Math.min(1, (heatT - 0.8) / 0.2));
   return ramp * 0.05;
@@ -848,6 +861,14 @@ function spawnStage7SmokePuffs(x: number, z: number): void {
 }
 
 /** 鉄板の湯気を動かす (白い粒が上がって消える繰り返し)。strength 0〜1 で強さが変わる */
+/** 湯気1粒の濃さの包絡。周期の両端で0(巻き戻しの二値出現を消す。上昇・周期は不変) */
+function stage7SteamOpacity01(phase: number): number {
+  const t = Math.max(0, Math.min(1, phase));
+  const inK = Math.min(1, t / 0.15);
+  const easedIn = inK * inK * (3 - 2 * inK);
+  return (1 - t) * easedIn / 0.85;
+}
+
 function animateStage7Steam(mesh: any, now: number, strengthTarget: number, dt: number = 0.016): void {
   const puffs = mesh?.userData?.steamPuffs;
   if (!Array.isArray(puffs)) return;
@@ -869,7 +890,9 @@ function animateStage7Steam(mesh: any, now: number, strengthTarget: number, dt: 
     p.mesh.position.y = 0.35 + phase * (1.1 + strength * 0.5);
     p.mesh.position.x = p.x + Math.sin(now * 0.002 + p.phase * 9) * 0.08;
     p.mesh.scale.setScalar((0.85 + phase * 1.1) * (0.85 + strength * 0.4));
-    if (p.mesh.material) p.mesh.material.opacity = (1 - phase) * (0.42 + strength * 0.35);
+    // 2026/12/16 修正(モーション点検ループ19): 周期の巻き戻しで濃さが
+    // 0から最大へ跳んでいた。両端で0になる包絡にする(山は従来どおり)。
+    if (p.mesh.material) p.mesh.material.opacity = stage7SteamOpacity01(phase) * (0.42 + strength * 0.35);
     p.mesh.visible = true;
   }
 }
@@ -1055,14 +1078,24 @@ function updateStage7Gimmicks(dt: number): void {
         animateStage7Steam(pop.mesh, envMs, 0.4 + heatT * 0.4, dt);
         if (kernel) {
           kernel.visible = true;
-          kernel.scale.set(1 + heatT * 0.35, 1.25 + heatT * 0.4, 1 + heatT * 0.35);
+          // 周期の頭で粒が最終サイズで二値出現しないよう、最初だけ小さい
+          const kernelInK = Math.min(1, ph / 0.25);
+          const kernelIn = 0.4 + 0.6 * (kernelInK * kernelInK * (3 - 2 * kernelInK));
+          kernel.scale.set(
+            (1 + heatT * 0.35) * kernelIn,
+            (1.25 + heatT * 0.4) * kernelIn,
+            (1 + heatT * 0.35) * kernelIn);
           kernel.position.x = Math.sin(envMs * 0.05) * stage7PopcornShakeAmp(heatT);
         }
         if (puff) puff.visible = false;
       } else {
         animateStage7Steam(pop.mesh, envMs, 1, dt);
         if (kernel) kernel.visible = false;
-        if (puff) puff.visible = true;
+        if (puff) {
+          const popPh = ((stage7PopcornClock + pop.offset) % STAGE7_POPCORN_PERIOD + STAGE7_POPCORN_PERIOD) % STAGE7_POPCORN_PERIOD;
+          puff.visible = true;
+          puff.scale.setScalar(stage7PopcornPuffScale01(popPh - STAGE7_POPCORN_POP_AT));
+        }
         // 弾ける瞬間 (弾けている間) に乗っていれば飛ぶ。乗り損ねても次の周期が来る
         if (dist < 1.3 && stage7PopcornCooldown <= 0) {
           startStage7PopcornFlight(pop);

@@ -1729,6 +1729,19 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
 
       const attackerModel = pvpModelForSide(event.side, event.fighterIdx);
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
+      // loop20: おこり・こんらんで強制攻撃になると生成側はためを中断するのに、
+      // 再生側は「ため中」バッジとため光をラウンド終了まで残していた
+      // (足止め・にらみの skip 再生では消していた横展開漏れ)。
+      if (event.forced && pvpView) {
+        const forcedActor = pvpView[event.side].fighters[event.fighterIdx];
+        if (forcedActor && forcedActor.chargingSkillId) {
+          forcedActor.chargingSkillId = undefined;
+          if (attackerModel && typeof (window as any).setChargeGlow === 'function') {
+            (window as any).setChargeGlow(attackerModel, false);
+          }
+          pvpRefreshHud();
+        }
+      }
       const isEnemyAttacker = !pvpIsLocalSide(event.side);
       // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
       // 2026/12/09 修正(夜間監査): 攻撃とくぎも一律 bolt にせず、技のモーションを使う。
@@ -1853,6 +1866,11 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       }
       if (model && typeof (window as any).setChargeGlow === 'function') {
         (window as any).setChargeGlow(model, false);
+      }
+      // loop20: 倒れたらかばう/反撃の盾もその場で消す(残りターンは残し復活で戻す)
+      if (model && typeof (window as any).setStanceGlow === 'function') {
+        const faintedView = pvpView ? pvpView[event.side].fighters[event.fighterIdx] : fighter;
+        (window as any).setStanceGlow(model, null, faintedView, pvpIsLocalSide(event.side) ? -1 : 1);
       }
       window.triggerFaintEffect?.(model);
       pvpRefreshHud();
@@ -2007,39 +2025,115 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
             .flatMap((entry) => entry.skills)
             .find((entry) => entry.name === event.moveName);
         if (viewTarget && skill) {
-          if (event.stat === 'atk') { viewTarget.atkBuffMult = skill.atkBuffMult; viewTarget.atkBuffTurns = skill.buffTurns || 3; }
-          if (event.stat === 'def') { viewTarget.defBuffMult = skill.defBuffMult; viewTarget.defBuffTurns = skill.buffTurns || 3; }
-          if (event.stat === 'spd') { viewTarget.spdBuffMult = skill.spdBuffMult; viewTarget.spdBuffTurns = skill.buffTurns || 3; }
-          if (event.stat === 'crit') { viewTarget.critBuffPct = skill.critBuffPct; viewTarget.critBuffTurns = skill.buffTurns || 3; }
+          // 2026/12/16 修正(モーション点検loop19): 生成側は再付与時に
+          // 「強い方・長い方を残す」合流(mergeBuffMultState等)なのに、
+          // 再生側は新しい技の値で上書きしていた。弱い/短いバフを重ねると
+          // バッジの残りターンが一度縮んで、ラウンド終了の同期で戻っていた。
+          // 再生側も同じ合流で表示する(合流関数が無い環境は従来の上書き)。
+          const mergeBuff = (window as any).mergeBuffMultState;
+          const mergeShared = (window as any).mergeSharedBuffMultState;
+          if (event.stat === 'atk') {
+            const m = typeof mergeBuff === 'function' ? mergeBuff(viewTarget.atkBuffMult, viewTarget.atkBuffTurns, skill.atkBuffMult, skill.buffTurns || 3, 'higher') : { mult: skill.atkBuffMult, turns: skill.buffTurns || 3 };
+            viewTarget.atkBuffMult = m.mult; viewTarget.atkBuffTurns = m.turns;
+          }
+          if (event.stat === 'def') {
+            const m = typeof mergeShared === 'function' ? mergeShared(viewTarget.defBuffMult, viewTarget.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 };
+            viewTarget.defBuffMult = m.mult; viewTarget.defBuffTurns = m.turns;
+          }
+          if (event.stat === 'spd') {
+            const m = typeof mergeShared === 'function' ? mergeShared(viewTarget.spdBuffMult, viewTarget.spdBuffTurns, skill.spdBuffMult, skill.buffTurns || 3) : { mult: skill.spdBuffMult, turns: skill.buffTurns || 3 };
+            viewTarget.spdBuffMult = m.mult; viewTarget.spdBuffTurns = m.turns;
+          }
+          if (event.stat === 'crit') {
+            const m = typeof mergeBuff === 'function' ? mergeBuff(viewTarget.critBuffPct, viewTarget.critBuffTurns, skill.critBuffPct, skill.buffTurns || 3, 'higher') : { mult: skill.critBuffPct, turns: skill.buffTurns || 3 };
+            viewTarget.critBuffPct = m.mult; viewTarget.critBuffTurns = m.turns;
+          }
           if (event.stat === 'taunt') {
             viewTarget.tauntTurns = skill.tauntTurns || 0;
-            if (skill.selfDefBuffMult) { viewTarget.defBuffMult = skill.selfDefBuffMult; viewTarget.defBuffTurns = Math.max(viewTarget.defBuffTurns || 0, skill.tauntTurns || 0); }
+            if (skill.selfDefBuffMult) {
+              const m = typeof mergeShared === 'function' ? mergeShared(viewTarget.defBuffMult, viewTarget.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns || 0) : { mult: skill.selfDefBuffMult, turns: Math.max(viewTarget.defBuffTurns || 0, skill.tauntTurns || 0) };
+              viewTarget.defBuffMult = m.mult; viewTarget.defBuffTurns = m.turns;
+            }
           }
           if (event.stat === 'cleanse') {
             viewTarget.atkDebuffTurns = 0; viewTarget.atkDebuffMult = 1; viewTarget.bound = false; viewTarget.boundTurns = 0;
-            viewTarget.defDebuffTurns = 0; viewTarget.defDebuffMult = 1;
-            if ((viewTarget.spdBuffMult ?? 1) < 1) { viewTarget.spdBuffMult = 1; viewTarget.spdBuffTurns = 0; }
-            viewTarget.confuseTurns = 0; viewTarget.angerTurns = 0; viewTarget.glareTurns = 0;
-            viewTarget.dotTurns = 0; viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined;
+            // loop20: cleanseSelf は攻撃力低下・足止めだけを解く部分浄化。
+            // 全状態を消すと、生成側に残るこんらん・どく等のバッジが
+            // 再生中だけ消えて同期で戻っていた。目印が無い旧イベントは
+            // 技の cleanseSelf 有無で拾う。
+            const partialCleanse = !!event.cleanseSelf || !!(skill as any).cleanseSelf;
+            if (!partialCleanse) {
+              viewTarget.defDebuffTurns = 0; viewTarget.defDebuffMult = 1;
+              if ((viewTarget.spdBuffMult ?? 1) < 1) { viewTarget.spdBuffMult = 1; viewTarget.spdBuffTurns = 0; }
+              viewTarget.confuseTurns = 0; viewTarget.angerTurns = 0; viewTarget.glareTurns = 0;
+              viewTarget.dotTurns = 0; viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined;
+            }
           }
-          if (event.stat === 'atkDown') { viewTarget.atkDebuffMult = skill.atkDebuffMult; viewTarget.atkDebuffTurns = skill.debuffTurns || 2; }
-          if (event.stat === 'bind') viewTarget.bound = true;
+          if (event.stat === 'atkDown') {
+            const m = typeof mergeBuff === 'function' ? mergeBuff(viewTarget.atkDebuffMult, viewTarget.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
+            viewTarget.atkDebuffMult = m.mult; viewTarget.atkDebuffTurns = m.turns;
+          }
+          // loop18: 生成側は boundTurns を積むのに表示側は bound だけ立て、
+          // bindTurns:2(もちもちバインド等)でもバッジに残りターンが出なかった。
+          if (event.stat === 'bind') {
+            viewTarget.bound = true;
+            viewTarget.boundTurns = Math.max(viewTarget.boundTurns || 0, skill.bindTurns || 1);
+          }
           if (event.stat === 'confuse') viewTarget.confuseTurns = skill.confuseTurns || 2;
           if (event.stat === 'anger') viewTarget.angerTurns = skill.angerTurns || 2;
           if (event.stat === 'glare') viewTarget.glareTurns = skill.glareTurns || 1;
           if (event.stat === 'poison') { viewTarget.dotTurns = skill.poisonTurns || 3; viewTarget.dotPctPerTurn = skill.poisonPct || 0.06; viewTarget.dotLabel = 'どく'; }
-          if (event.stat === 'defDown') { viewTarget.defDebuffMult = skill.defDebuffMult; viewTarget.defDebuffTurns = skill.debuffTurns || 2; }
-          if (event.stat === 'spdDown') { viewTarget.spdBuffMult = skill.spdDebuffMult; viewTarget.spdBuffTurns = skill.debuffTurns || 2; }
+          if (event.stat === 'defDown') {
+            const m = typeof mergeBuff === 'function' ? mergeBuff(viewTarget.defDebuffMult, viewTarget.defDebuffTurns, skill.defDebuffMult, skill.debuffTurns || 2, 'higher') : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
+            viewTarget.defDebuffMult = m.mult; viewTarget.defDebuffTurns = m.turns;
+          }
+          if (event.stat === 'spdDown') {
+            const m = typeof mergeShared === 'function' ? mergeShared(viewTarget.spdBuffMult, viewTarget.spdBuffTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
+            viewTarget.spdBuffMult = m.mult; viewTarget.spdBuffTurns = m.turns;
+          }
           if (event.stat === 'burn') { viewTarget.dotTurns = skill.burnTurns || 3; viewTarget.dotPctPerTurn = skill.burnPct || 0.06; viewTarget.dotLabel = 'やけど'; }
-          if (event.stat === 'counter') { viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7; }
-          if (event.stat === 'cover' && !isCoverTrigger) { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
+          if (event.stat === 'counter') {
+            viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7;
+            // loop19: かばう無しの反撃構えに付く自己防御バフ(selfDefBuffMult)が
+            // 再生側で落ち、守▲バッジがラウンド終了まで出なかった
+            // (生成側は coverTurns が無いときだけ付ける。taunt側と同じ扱い)。
+            if (skill.selfDefBuffMult && !skill.coverTurns) {
+              const m = typeof mergeShared === 'function' ? mergeShared(viewTarget.defBuffMult, viewTarget.defBuffTurns, skill.selfDefBuffMult, skill.counterTurns || 3) : { mult: skill.selfDefBuffMult, turns: Math.max(viewTarget.defBuffTurns || 0, skill.counterTurns || 3) };
+              viewTarget.defBuffMult = m.mult; viewTarget.defBuffTurns = m.turns;
+            }
+          }
+          if (event.stat === 'cover' && !isCoverTrigger) {
+            // loop19: かばう交代で前の人の「かばう中」バッジと盾の光が
+            // ラウンド終了まで残っていた(生成側は他の全員の coverTurns を
+            // 消す。協力の skill イベント再生と同じ横展開)。
+            pvpView[event.side].fighters.forEach((other, otherIdx) => {
+              if (otherIdx === event.fighterIdx || (other.coverTurns || 0) <= 0) return;
+              other.coverTurns = 0;
+              const otherModel = pvpModelForSide(event.side, otherIdx);
+              if (otherModel && typeof (window as any).setStanceGlow === 'function') {
+                const otherKind = (other.counterStanceTurns || 0) > 0 ? 'counter' : null;
+                (window as any).setStanceGlow(otherModel, otherKind, other, pvpIsLocalSide(event.side) ? -1 : 1);
+              }
+            });
+            viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7;
+            // loop19: かばう構えに付く自己防御バフの守▲バッジもその場で出す。
+            if (skill.selfDefBuffMult) {
+              const m = typeof mergeShared === 'function' ? mergeShared(viewTarget.defBuffMult, viewTarget.defBuffTurns, skill.selfDefBuffMult, skill.coverTurns || 2) : { mult: skill.selfDefBuffMult, turns: Math.max(viewTarget.defBuffTurns || 0, skill.coverTurns || 2) };
+              viewTarget.defBuffMult = m.mult; viewTarget.defBuffTurns = m.turns;
+            }
+          }
           // 2026/12/11 追加(ため・反撃モーション): 構え取得時の盾の光。
           // かばう成立の閃光は技名検索の外(上)で実行済み。
           {
             const stanceModel = pvpModelForSide(event.side, event.fighterIdx);
             const stanceFacing = pvpIsLocalSide(event.side) ? -1 : 1;
             if (stanceModel && !isCoverTrigger && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
-              (window as any).setStanceGlow(stanceModel, event.stat === 'cover' ? 'cover' : 'counter', viewTarget, stanceFacing);
+              // loop19: かばう+反撃の複合技は cover→counter の順にイベントが
+              // 来るため、盾の光が反撃色に上書きされ、ラウンド終了の
+              // pvpRefreshStanceGlows(かばう優先)で色が戻っていた。
+              // 再生中もかばう優先でそろえる。
+              const stanceKind = (viewTarget.coverTurns || 0) > 0 ? 'cover' : 'counter';
+              (window as any).setStanceGlow(stanceModel, stanceKind, viewTarget, stanceFacing);
             }
           }
           if (event.stat === 'charge') {
@@ -2086,7 +2180,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpActionStatus(text, 'result');
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
-        if (viewTarget && event.stat === 'bind') viewTarget.bound = false;
+        // loop18: 生成側は boundTurns を1減らして残れば足止め継続なのに、
+        // 表示側は無条件に消し、残りがある間もバッジが消えていた。
+        if (viewTarget && event.stat === 'bind') {
+          if ((viewTarget.boundTurns || 0) > 0) viewTarget.boundTurns = (viewTarget.boundTurns || 0) - 1;
+          viewTarget.bound = (viewTarget.boundTurns || 0) > 0;
+        }
         // 束縛・にらみでためが中断されたら、ため光と構えも消す
         if (viewTarget && viewTarget.chargingSkillId) {
           viewTarget.chargingSkillId = undefined;
@@ -2145,7 +2244,8 @@ function pvpRefreshStanceGlows(): void {
     pvpView![side].fighters.forEach((fighter, idx) => {
       const model = pvpModelForSide(side, idx);
       if (!model) return;
-      const kind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      // loop20: 気絶中は盾を付け直さない(復活で戻る。残りターンは不変)
+      const kind = fighter.hp <= 0 ? null : (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
       (window as any).setStanceGlow(model, kind, fighter, pvpIsLocalSide(side) ? -1 : 1);
       // ため光も権威状態へ再同期する(おこり・こんらんで中断された場合の残りを消す)
       if (typeof (window as any).setChargeGlow === 'function') {

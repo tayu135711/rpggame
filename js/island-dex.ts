@@ -3632,10 +3632,12 @@ function boxGuideTick(): void {
 
   // 預けた/呼び戻したの判定(状態を見て決める)
   if (box.length > 0) boxGuideSentOnce = true;
-  if (boxGuideSentOnce && box.length === 0) { boxGuideFinish(); return; }
 
-  // 他の案内(会話・確認・島ツアー)の最中は触らない。終わったら描き直せるよう記憶は消す
+  // 他の案内(会話・確認・島ツアー)の最中は触らない。終わったら描き直せるよう記憶は消す。
+  // 完了判定もこの後で行う: 以前は縦持ちゲート/会話の裏で完了トーストと
+  // 既読フラグが消費されていた(2026/12/16 ループ20)
   if (!boxGuideFieldIsFree()) { boxGuideShownKey = ''; return; }
+  if (boxGuideSentOnce && box.length === 0) { boxGuideFinish(); return; }
 
   // 預けた直後、ボックス画面を開いたとき一度だけ、冷蔵庫の一言を出す
   if (boxGuideSentOnce && !boxGuideToastShown

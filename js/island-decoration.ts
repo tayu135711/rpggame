@@ -515,6 +515,43 @@ let decorationEditorCameraActive = false;
 let decorationEditorPointerBound = false;
 let decorationSelectionRing: any = null;
 let decorationEditorPulseTime = 0;
+// 2026/12/16 追加(モーション点検ループ19): 選択リング・配置フットプリントの
+// 出現包絡。以前は選択切替・配置開始の瞬間に最大不透明度でポップし、
+// リングは前の選択位置から瞬間移動して見えた。包絡は表示だけに掛け、
+// 選択判定・配置判定・基準不透明度・パルスは不変。
+const DECORATION_ENV_SECONDS = 0.18;
+let decorationSelectionRingEnv = 0;
+let decorationSelectionRingKey = '';
+let decorationPlacementEnv = 0;
+let decorationPlacementGhostBaseScale = { x: 1, y: 1, z: 1 };
+function decorationEnvSmooth(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+function applyDecorationSelectionRingEnv(): void {
+  if (!decorationSelectionRing) return;
+  const e = decorationEnvSmooth(decorationSelectionRingEnv);
+  decorationSelectionRing.children.forEach((child: any) => {
+    if (child.material) child.material.opacity = (child.userData.baseOpacity ?? 1) * e;
+  });
+}
+function applyDecorationPlacementEnv(): void {
+  const e = decorationEnvSmooth(decorationPlacementEnv);
+  if (decorationPlacementFootprint) {
+    decorationPlacementFootprint.children.forEach((child: any) => {
+      if (child.material) child.material.opacity = (child.userData.baseOpacity ?? 1) * e;
+    });
+  }
+  // ゴーストは不透明度を下げると移動元の実物が消えたように見えるため、
+  // 0.92倍から等倍へ育つ拡大包絡だけを掛ける(基準スケールは不変)
+  if (decorationPlacementGhost) {
+    const k = 0.92 + 0.08 * e;
+    decorationPlacementGhost.scale.set(
+      decorationPlacementGhostBaseScale.x * k,
+      decorationPlacementGhostBaseScale.y * k,
+      decorationPlacementGhostBaseScale.z * k);
+  }
+}
 let decorationSessionChanged = false;
 let decorationLastSaveOk = true;
 
@@ -766,17 +803,19 @@ function buildDecorationSelectionRing(): any {
   const group = new THREE.Group();
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.86, 1, 48),
-    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.055;
+  ring.userData.baseOpacity = 0.95;
   group.add(ring);
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(0.86, 48),
-    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 0.045;
+  disc.userData.baseOpacity = 0.16;
   group.add(disc);
   group.visible = false;
   return group;
@@ -791,11 +830,20 @@ function updateDecorationSelectionRing(): void {
   const placementActive = typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive;
   if (!decorationModeActive || !info || placementActive) {
     decorationSelectionRing.visible = false;
+    decorationSelectionRingEnv = 0;
+    decorationSelectionRingKey = '';
     return;
+  }
+  // 選択対象が変わったら包絡を頭から再生し、移動先でフェードインする
+  const ringKey = `${info.kind}:${(info as any).slotId || (info as any).freeId || (info as any).movableId || ''}:${info.x},${info.z}`;
+  if (ringKey !== decorationSelectionRingKey) {
+    decorationSelectionRingKey = ringKey;
+    decorationSelectionRingEnv = 0;
   }
   decorationSelectionRing.visible = true;
   decorationSelectionRing.position.set(info.x, 0, info.z);
   decorationSelectionRing.scale.setScalar(info.radius + 0.28);
+  applyDecorationSelectionRingEnv();
 }
 
 function getDecorationPlacementStep(): number {
@@ -1644,8 +1692,9 @@ function buildDecorationFootprint(radius: number): any {
   const group = new THREE.Group();
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(1, 48),
-    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
   );
+  disc.userData.baseOpacity = 0.3;
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 0.06;
   disc.renderOrder = 5;
@@ -1653,8 +1702,9 @@ function buildDecorationFootprint(radius: number): any {
   group.add(disc);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.7, 1, 48),
-    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
   );
+  ring.userData.baseOpacity = 0.95;
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.07;
   ring.renderOrder = 6;
@@ -1662,8 +1712,9 @@ function buildDecorationFootprint(radius: number): any {
   group.add(ring);
   const dot = new THREE.Mesh(
     new THREE.CircleGeometry(0.16, 24),
-    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
   );
+  dot.userData.baseOpacity = 0.95;
   dot.rotation.x = -Math.PI / 2;
   dot.position.y = 0.07;
   dot.renderOrder = 6;
@@ -2040,6 +2091,13 @@ function startDecorationPlacement(mode: DecorationPlacementMode, source: Decorat
     ? buildMovableDecorationGhost(source.movableId)
     : makeDecorationGhost(finalMesh);
   decorationPlacementFootprint = buildDecorationFootprint(radius);
+  decorationPlacementEnv = 0;
+  decorationPlacementGhostBaseScale = {
+    x: decorationPlacementGhost.scale.x || 1,
+    y: decorationPlacementGhost.scale.y || 1,
+    z: decorationPlacementGhost.scale.z || 1,
+  };
+  applyDecorationPlacementEnv();
   if (originalMesh) originalMesh.visible = false;
   islandScene.add(decorationPlacementGhost);
   islandScene.add(decorationPlacementFootprint);
@@ -2633,6 +2691,15 @@ function updateDecorationProximity(dt?: number): void {
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
     decorationEditorPulseTime += delta;
     const pulse = 1 + Math.sin(decorationEditorPulseTime * 4) * 0.06;
+    // 出現包絡をdtで進める(縦持ち・メニューで更新が止まる間は進まない)
+    if (decorationSelectionRing?.visible && decorationSelectionRingEnv < 1) {
+      decorationSelectionRingEnv = Math.min(1, decorationSelectionRingEnv + Math.max(0, delta) / DECORATION_ENV_SECONDS);
+      applyDecorationSelectionRingEnv();
+    }
+    if (decorationPlacementActive && decorationPlacementEnv < 1) {
+      decorationPlacementEnv = Math.min(1, decorationPlacementEnv + Math.max(0, delta) / DECORATION_ENV_SECONDS);
+      applyDecorationPlacementEnv();
+    }
     Object.values(decorationSlotMarkers).forEach(marker => marker.scale.setScalar(pulse));
     if (decorationSelectionRing?.visible) {
       const info = getDecorationSelectionInfo();

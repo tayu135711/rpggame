@@ -111,6 +111,7 @@ function makeSupportSandbox() {
     escapeHtml: (s) => String(s),
     wait: async () => {},
     updateAllyHpList: () => {},
+    updateHpBar: () => {}, // 2026/12/16 追随(loop27): バッジ即時更新で executeSupportSkill が呼ぶ
     findModelFor: () => null,
     // 2026/12/11 追加(キャラ強さ調整): まねる用の直前とくぎ記録。MP検証には影響しないため空実装にする
     recordAllySkillForMimic: () => {},

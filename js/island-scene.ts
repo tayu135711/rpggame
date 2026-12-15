@@ -292,7 +292,11 @@ function prepareIslandOccluderFade(root: any): IslandOccluderFadeState {
 
 /** フェード量をマテリアルへ反映する。通常状態(level 0)では元の透明設定へ完全に戻す */
 function applyIslandOccluderFade(state: IslandOccluderFadeState): void {
-  const factor = 1 - state.level * (1 - ISLAND_OCCLUSION_FADE_OPACITY);
+  // 2026/12/16 修正(モーション点検ループ26): 線形だとフェード開始・終了の
+  // 瞬間に不透明度の速度が跳んでいた。両端で速度0になる包絡に寄せる
+  // (所要0.2秒・通常1・遮蔽中0.35・中点0.675は不変)
+  const easedLevel = state.level * state.level * (3 - 2 * state.level);
+  const factor = 1 - easedLevel * (1 - ISLAND_OCCLUSION_FADE_OPACITY);
   state.mats.forEach(({ mat, baseOpacity, baseTransparent }) => {
     mat.opacity = baseOpacity * factor;
     mat.transparent = state.level > 0 ? true : baseTransparent;

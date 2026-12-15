@@ -3033,11 +3033,19 @@ function spawnVictoryParticles(): void {
 --------------------------------------------------------- */
 const shockwaveEl = document.getElementById('battle-shockwave');
 
+// loop24: CSSアニメーションの長さは実時間固定のため、倍速では次の行動へ
+// 技名バナー・光条・衝撃波が残っていた(loop23のダメージ数字・カットインと
+// 同じ考え方で、表示時間だけ倍速に合わせる。1倍速では従来どおり)。
+function battleFxTimeScale(): number {
+  return (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+    ? window.battleTimeScale : 1;
+}
+
 function triggerShockwave(): void {
   if (!shockwaveEl) return;
   shockwaveEl.style.animation = 'none';
   void shockwaveEl.offsetWidth;
-  shockwaveEl.style.animation = 'shockwave-burst 0.55s ease-out forwards';
+  shockwaveEl.style.animation = `shockwave-burst ${550 / battleFxTimeScale()}ms ease-out forwards`;
 }
 
 /* ---------------------------------------------------------
@@ -3055,6 +3063,7 @@ function triggerSkillBurst(element: string): void {
   skillBurstEl.style.setProperty('--skill-color', color);
   skillBurstEl.classList.remove('show');
   void skillBurstEl.offsetWidth; // reflow
+  skillBurstEl.style.animationDuration = `${600 / battleFxTimeScale()}ms`; // loop24: 倍速追随
   skillBurstEl.classList.add('show');
 }
 
@@ -3073,6 +3082,7 @@ function showSkillBanner(name: string, element: string): void {
   skillBannerTextEl.textContent = name;
   skillBannerEl.classList.remove('show');
   void skillBannerEl.offsetWidth; // reflow でアニメーションを再スタートさせる
+  skillBannerEl.style.animationDuration = `${850 / battleFxTimeScale()}ms`; // loop24: 倍速追随
   skillBannerEl.classList.add('show');
   if (typeof window.SFX !== 'undefined') window.SFX.skillReady();
 }

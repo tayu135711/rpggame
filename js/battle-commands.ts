@@ -1093,6 +1093,10 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         const mesh = findModelFor(healOne);
         showAllyHealPopup(healOne.hp - before, mesh);
         if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0x5be0ff });
+        // loop26: 復活+回復の追加回復だけ受け側反応が無かった(通常回復・
+        // アリーナの復活+回復は反応が出る。復活した本人への追加回復では
+        // 直前の復活反応と重なるため、反応側のoverlay置き換えに任せる)。
+        if (mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'heal');
         logHeal(healOne.name, healOne.hp - before);
       }
     }
@@ -1116,6 +1120,9 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
         cleansed++;
         const mesh = findModelFor(f);
         if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
+        // loop26: 浄化を受けた側の反応が無かった(対戦のcleanse再生は反応が
+        // 出る。術者本人は支援モーション中のガードで重ならない)。
+        if (mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'buff');
       }
     });
     if (cleansed > 0) log(skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！');
@@ -4073,6 +4080,11 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
+  // loop26: アイテム回復の受け側反応が無かった(ゲストおべんとう・回復技は
+  // 反応が出る)。自分への使用では使用モーションと重ねない。
+  if (potionMesh && actor !== target && target.hp > hpBeforePotion && typeof window.triggerSupportTargetReaction === 'function') {
+    window.triggerSupportTargetReaction(potionMesh, 'heal');
+  }
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally', false, potionMesh); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
@@ -4132,6 +4144,11 @@ async function performReviveHealCore(target: Fighter, tier: ReviveTier = REVIVE_
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
+  // loop26: ふっかつのくすりだけ復活の受け側反応が無かった(復活技・協力/
+  // 対戦の復活再生は反応が出る。対象は倒れていたため使用者とは別個体)。
+  if (reviveMesh && typeof window.triggerSupportTargetReaction === 'function') {
+    window.triggerSupportTargetReaction(reviveMesh, 'revive');
+  }
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally', false, reviveMesh);
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('ふっかつ！', `${target.name}　HP ${target.hp}/${target.maxHp}`, 'revive');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
@@ -4167,6 +4184,7 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
     if (alive.length === 0) return;
     target = alive.reduce((a, b) => (a.mp / a.maxMp <= b.mp / b.maxMp ? a : b));
   }
+  const mpBeforePotion = target.mp || 0;
   target.mp = target.maxMp || 0;
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
@@ -4182,6 +4200,15 @@ async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = 
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const mpMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (mpMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mpMesh, { color: 0x5a8cff });
+  // loop25: HP回復・復活は頭上に数字が出るのに、MP回復だけ数字が無かった
+  // (協力・対戦のMP回復再生と同じく「MP +N」で出す。満タンでは出さない)。
+  if (target.mp > mpBeforePotion && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(target.mp - mpBeforePotion, false, true, 'ally', false, mpMesh, true, '', 'MP');
+  }
+  // loop26: MP回復の受け側反応も無かった(自分への使用では重ねない)。
+  if (mpMesh && actor !== target && target.mp > mpBeforePotion && typeof window.triggerSupportTargetReaction === 'function') {
+    window.triggerSupportTargetReaction(mpMesh, 'heal');
+  }
   log(`<span style="color:var(--blue);">${escapeHtml(target.name)}の MPが 全回復した！</span>`);
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();

@@ -2026,6 +2026,16 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (event.stat !== 'charge' && !isCoverTrigger && typeof window.triggerSupportTargetReaction === 'function') {
         window.triggerSupportTargetReaction(model, event.type === 'buff' ? 'buff' : 'debuff');
       }
+      // loop26: 受け側の輪が無く、宣言側(術者)だけが光っていた(協力の
+      // バフ/デバフ再生・通常戦闘は対象ごとに輪が出る)。ため開始は専用
+      // 演出、かばう成立は盾閃光、MP回復は数字が主役のため出さない。
+      // 浄化は通常戦闘と同じ緑の光にする。
+      if (model && event.stat === 'cleanse' && typeof window.spawnHealEffect === 'function') {
+        window.spawnHealEffect(model, { color: 0xa8f0c8 });
+      } else if (model && event.stat !== 'charge' && event.stat !== 'mpRestore' && !isCoverTrigger
+        && typeof window.spawnSupportSkillEffect === 'function') {
+        window.spawnSupportSkillEffect(model, event.skillElement || fighter.element, event.type === 'buff' ? 'buff' : 'debuff');
+      }
       // 表示側の状態も合わせておく (バッジ表示用。ラウンド終了時に正しい状態へ置き換わる)
       if (isCoverTrigger && model && typeof (window as any).flashStanceShield === 'function') {
         // 構え盾がモデル再生成等で消えていたら付け直してから閃光させる

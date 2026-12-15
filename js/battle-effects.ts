@@ -10041,8 +10041,16 @@ function animateNumberCountUp(
   const prefix   = opts.prefix ?? '';
   const suffix   = opts.suffix ?? '';
   const run = () => {
-    const startTime = performance.now();
+    // loop26: 縦持ちゲート裏ではカウントを進めない(勝利リザルトの数字が
+    // ゲート裏で確定してしまっていた)。止まっていた時間だけ開始時刻を
+    // ずらすため、横復帰後は続きから数え、総時間は従来どおり。
+    let startTime = performance.now();
+    let lastNow = startTime;
     const step = (now: number) => {
+      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked();
+      if (blocked) startTime += Math.max(0, now - lastNow);
+      lastNow = now;
       const t = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out
       const value = Math.round(target * eased);

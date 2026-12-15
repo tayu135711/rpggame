@@ -4778,6 +4778,9 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   }
   if (ev.fighterChargeStart) {
     const fighter = coopFighterAt(ev.actorIndex);
+    // loop26: ため開始の主役が強調されず、前のイベントの強調が別人へ
+    // 残っていた(まねる合図でloop23に直したのと同じ横展開漏れ)。
+    if (fighter && typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
     const model = (fighter && typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
     // 2026/12/16 修正(loop15): 開始直後から「ため中」バッジを出すため
     // 表示用味方へ chargingSkill 相当を設定し、ため光にも結び付ける
@@ -4798,6 +4801,9 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     // 2026/12/16 修正(loop15): 足止め中断でため光・バッジを残さない。
     // chargeInterrupted が無い旧ホストのイベントは文言で拾う。
     coopClearChargeDisplay(coopFighterAt(ev.actorIndex));
+    // loop26: 中断の結果表示へ前のイベントの味方強調を残さない
+    // (末尾の汎用infoリセットへ届く前にreturnしていた)。
+    coopResetAllyHighlight();
     coopLog(ev.text);
     coopUpdateInfoBar();
     await coopWait(420);
@@ -4929,6 +4935,9 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
     coopLog(ev.text);
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     await coopWait(620);
+    // loop24: 自傷で強調した味方を定位置へ戻す(とげ・通常攻撃の再生と同じ。
+    // 従来は次のイベントまで前に出たまま残っていた)。
+    coopResetAllyHighlight();
     return;
   }
   // 2026/12/16 修正(loop16): とげの反撃は通常戦闘では刺さるだけなのに、
@@ -5173,6 +5182,9 @@ async function coopPlayBossBigAttack(bannerEv: CoopEvent, hits: CoopEvent[]): Pr
   });
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
   await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  // loop24: 大技で全員を強調したまま次のイベント(戦闘不能等)へ残さない
+  // (味方の攻撃再生が終わりに定位置へ戻すのと同じ)。
+  coopResetAllyHighlight();
 }
 
 /**
@@ -5259,6 +5271,8 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   else coopLog(ev.text);
   if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
   await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  // loop24: 受けた味方の強調を次のイベントへ残さない(大技・自傷と同じ)。
+  coopResetAllyHighlight();
 }
 
 async function coopPlayHeal(ev: CoopEvent): Promise<void> {
@@ -5273,6 +5287,9 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
     const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     s.bossEnemy.hp = Math.min(s.bossEnemy.maxHp, s.bossEnemy.hp + amount);
     if (mesh && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(mesh);
+    // loop26: ボスの回復だけ受け側反応が無かった(味方の回復再生・通常戦闘の
+    // 敵自己回復は反応が出る)。
+    if (mesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(mesh, 'heal');
     if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'enemy', false, mesh);
     coopLog(ev.text);
     coopRefreshBattleHud();

@@ -1885,6 +1885,7 @@ interface FoodRainDrop {
   y: number;
   z: number;
   nutrient: 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral';
+  age: number; // 出現からの秒数(入り包絡用。落下・取得判定は y のまま)
 }
 interface FoodRainState {
   active: boolean;
@@ -1912,6 +1913,7 @@ interface CandyHouse {
   done: boolean;
   promptOpen: boolean;
   promptAnswered: boolean;
+  biteAnim?: { wall: any; t: number; fromScale: number; toScale: number } | null;
 }
 
 let wallMimics: WallMimic[] = [];
@@ -3112,6 +3114,48 @@ function buildFoodRainDropMesh(color: number): any {
   return group;
 }
 
+/** 食べ物の雨の入り包絡(2026/12/16 追加・モーション点検ループ25)。
+ * 高さ6に等倍で二値出現していた。最初の0.25秒だけ小さく出す
+ * (落下速度・取得判定・個数は不変)。 */
+function foodRainDropInScale01(ageSec: number): number {
+  const k = Math.max(0, Math.min(1, Math.max(0, ageSec) / 0.25));
+  return 0.35 + 0.65 * (k * k * (3 - 2 * k));
+}
+/** 食べ物の雨の取得・着地の退場包絡。取得/着地の瞬間に二値消失していた。 */
+const FOOD_RAIN_DROP_EXIT_SEC = 0.3;
+function foodRainDropExitEase01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
+interface FoodRainDropExit { mesh: any; t: number; kind: 'collect' | 'land'; x: number; y: number; z: number }
+let foodRainDropExits: FoodRainDropExit[] = [];
+function disposeFoodRainDropMesh(mesh: any): void {
+  if (window.scene && mesh) window.scene.remove(mesh);
+  if (mesh && typeof disposeStageGeometry === 'function') disposeStageGeometry(mesh);
+  if (mesh && typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== mesh);
+}
+function updateFoodRainDropExits(dt: number): void {
+  if (!foodRainDropExits.length) return;
+  const step = Math.max(0, Math.min(dt || 0, 0.1));
+  foodRainDropExits = foodRainDropExits.filter((exit) => {
+    exit.t += step / FOOD_RAIN_DROP_EXIT_SEC;
+    const p = foodRainDropExitEase01(exit.t);
+    if (exit.mesh) {
+      if (exit.kind === 'collect') {
+        const sc = Math.max(0.001, 1 - p);
+        exit.mesh.scale.set(sc, sc, sc);
+        exit.mesh.position.set(exit.x, exit.y + p * 0.5, exit.z);
+      } else {
+        // 着地は潰れて沈む(取得判定は着地時点で確定済み)
+        exit.mesh.scale.set(1 - p * 0.4, Math.max(0.05, 1 - p * 0.9), 1 - p * 0.4);
+        exit.mesh.position.set(exit.x, exit.y - p * 0.25, exit.z);
+      }
+    }
+    if (exit.t >= 1) { disposeFoodRainDropMesh(exit.mesh); return false; }
+    return true;
+  });
+}
+
 /** 食べ物の雨を1個落とす。落とし先は到達できるセルだけ(foodRain.cells)。 */
 function spawnFoodRainDrop(player: any): void {
   if (!foodRain || !player) return;
@@ -3124,20 +3168,24 @@ function spawnFoodRainDrop(player: any): void {
   const z = cellToWorldZ(cell.r) + (Math.random() - 0.5) * 2.4;
   const mesh = buildFoodRainDropMesh(FOOD_RAIN_COLORS[nutrientIdx]!);
   mesh.position.set(x, FOOD_RAIN_START_Y, z);
+  mesh.scale.setScalar(foodRainDropInScale01(0));
   if (window.scene) window.scene.add(mesh);
   if (typeof stageDecorations !== 'undefined') stageDecorations.push(mesh);
-  foodRain.drops.push({ mesh, x, y: FOOD_RAIN_START_Y, z, nutrient });
+  foodRain.drops.push({ mesh, x, y: FOOD_RAIN_START_Y, z, nutrient, age: 0 });
   foodRain.spawned++;
 }
 
-function removeFoodRainDrop(index: number): void {
+function removeFoodRainDrop(index: number, exitKind?: 'collect' | 'land'): void {
   if (!foodRain) return;
   const drop = foodRain.drops[index];
   if (!drop) return;
-  if (window.scene && drop.mesh) window.scene.remove(drop.mesh);
-  if (drop.mesh && typeof disposeStageGeometry === 'function') disposeStageGeometry(drop.mesh);
-  if (drop.mesh && typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== drop.mesh);
   foodRain.drops.splice(index, 1);
+  // 取得・着地は判定確定のまま、見た目だけ退場包絡へ渡す(ループ25)
+  if (exitKind && drop.mesh) {
+    foodRainDropExits.push({ mesh: drop.mesh, t: 0, kind: exitKind, x: drop.x, y: drop.y, z: drop.z });
+    return;
+  }
+  disposeFoodRainDropMesh(drop.mesh);
 }
 
 /** 栄養を胃袋に入れてトーストで知らせる(食べ物の雨・お菓子の家共通) */
@@ -3220,6 +3268,47 @@ function startCandyWitchBattle(house: CandyHouse): void {
   else begin();
 }
 
+/** お菓子の家を食べたあとの大きさ(1口ごとに0.88倍。従来の即時縮小と同じ終端) */
+function candyHouseGroupScale01(bites: number): number {
+  return Math.pow(0.88, Math.max(0, bites));
+}
+const CANDY_HOUSE_BITE_SEC = 0.35;
+function candyHouseBiteEase01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  return c * c * (3 - 2 * c);
+}
+/**
+ * 壁を食べる見た目の包絡(2026/12/16 追加・モーション点検ループ25)。
+ * 以前は壁が二値消失し、家全体も1フレームで0.88倍に跳んでいた。
+ * 栄養・回数・魔女戦の判定は即時確定のまま、壁は縮んで沈み、
+ * 家は同じ終端倍率へ0.35秒で寄せる。
+ */
+function updateCandyHouseBiteAnims(dt: number): void {
+  const step = Math.max(0, Math.min(dt || 0, 0.1));
+  for (const h of candyHouses) {
+    const anim = h.biteAnim;
+    if (!anim) continue;
+    anim.t += step / CANDY_HOUSE_BITE_SEC;
+    const p = candyHouseBiteEase01(anim.t);
+    if (anim.wall) {
+      const sc = Math.max(0.001, 1 - p);
+      anim.wall.scale.set(sc, sc, sc);
+      anim.wall.position.y = 0.65 * (1 - p) + 0.1 * p;
+    }
+    if (h.group && h.group.scale) {
+      h.group.scale.setScalar(anim.fromScale + (anim.toScale - anim.fromScale) * p);
+    }
+    if (anim.t >= 1) {
+      if (anim.wall) {
+        anim.wall.visible = false;
+        anim.wall.scale.set(1, 1, 1);
+        anim.wall.position.y = 0.65;
+      }
+      h.biteAnim = null;
+    }
+  }
+}
+
 /** お菓子の家の壁を1回食べる。3回目で魔女戦になる。
  *  2026/12/11 変更(ユーザー決定): 食べられない理由は栄養が満ちている状態にそろえる。
  *  栄養総攻撃で消費すれば島へ戻らなくてもまた食べられる。入り直しでも回復する。 */
@@ -3236,8 +3325,17 @@ function eatCandyHouseWall(house: CandyHouse): void {
   const nutrient = SURPRISE_NUTRIENTS[Math.floor(Math.random() * SURPRISE_NUTRIENTS.length)]!;
   grantSurpriseNutrient(nutrient, 'お菓子の壁を食べた！');
   const wall = house.walls[house.bites - 1];
-  if (wall) wall.visible = false;
-  if (house.group && house.group.scale && typeof house.group.scale.multiplyScalar === 'function') house.group.scale.multiplyScalar(0.88);
+  if (house.bites < CANDY_HOUSE_MAX_BITES) {
+    // 壁の消失と家の縮小は包絡で見せる(3回目は魔女戦への遷移で家ごと外れる)
+    house.biteAnim = {
+      wall: wall || null, t: 0,
+      fromScale: (house.group && house.group.scale && typeof house.group.scale.x === 'number')
+        ? house.group.scale.x : candyHouseGroupScale01(house.bites - 1),
+      toScale: candyHouseGroupScale01(house.bites),
+    };
+  } else if (wall) {
+    wall.visible = false;
+  }
   house.promptAnswered = true;
   if (house.bites >= CANDY_HOUSE_MAX_BITES) {
     house.done = true;
@@ -3548,6 +3646,8 @@ function clearSurpriseElements(): void {
     }
   }
   foodRain = null;
+  for (const exit of foodRainDropExits) disposeFoodRainDropMesh(exit.mesh);
+  foodRainDropExits = [];
   for (const h of candyHouses) {
     if (scene && h.group) scene.remove(h.group);
     if (typeof disposeStageGeometry === 'function' && h.group) disposeStageGeometry(h.group);
@@ -3720,6 +3820,7 @@ function updateSurpriseElements(dt: number): void {
   }
 
   // 6 食べ物の雨(30秒間、到達できるセルにだけ落とす。キャッチで栄養)
+  updateFoodRainDropExits(dt);
   if (foodRain && foodRain.active) {
     if (!foodRain.started) {
       foodRain.started = true;
@@ -3736,15 +3837,19 @@ function updateSurpriseElements(dt: number): void {
     for (let i = foodRain.drops.length - 1; i >= 0; i--) {
       const drop = foodRain.drops[i]!;
       drop.y -= FOOD_RAIN_FALL_SPEED * dt;
-      if (drop.mesh) drop.mesh.position.set(drop.x, drop.y, drop.z);
+      drop.age += dt;
+      if (drop.mesh) {
+        drop.mesh.position.set(drop.x, drop.y, drop.z);
+        drop.mesh.scale.setScalar(foodRainDropInScale01(drop.age));
+      }
       if (foodRainCanCollect(drop.x, drop.y, drop.z, player.position.x, player.position.z)) {
         const nutrient = drop.nutrient;
-        removeFoodRainDrop(i);
+        removeFoodRainDrop(i, 'collect');
         foodRain.collected++;
         grantSurpriseNutrient(nutrient, '食べ物をキャッチ！');
         continue;
       }
-      if (drop.y <= 0.15) removeFoodRainDrop(i);
+      if (drop.y <= 0.15) removeFoodRainDrop(i, 'land');
     }
     if (foodRain.elapsed >= FOOD_RAIN_DURATION && !foodRain.endToastShown) {
       foodRain.endToastShown = true;
@@ -3754,6 +3859,7 @@ function updateSurpriseElements(dt: number): void {
   }
 
   // 7 お菓子の家(近づいたら確認。3回食べると魔女戦)
+  updateCandyHouseBiteAnims(dt);
   for (const h of candyHouses) {
     if (h.promptOpen && !(window as any).confirmDialogOpen) h.promptOpen = false;
     if (h.done || h.promptOpen) continue;
@@ -10059,7 +10165,18 @@ function updateVillagerHint(visible: boolean): void {
     const label = `${interactKeyLabel()} で 話す`;
     if (el.textContent !== label) el.textContent = label;
   }
-  el.style.display = visible ? 'block' : 'none';
+  // 2026/12/16 修正(モーション点検ループ26): 入りは field-badge-in で
+  // 寄せ済みだったが、離れた瞬間は display 切替で二値消失していた。
+  // 無限の島表示(ループ25)と同じく display は残し、不透明度と
+  // visibility の遷移で出し入れする(判定・文言は不変)。
+  if (visible) {
+    el.style.display = 'block';
+    el.style.opacity = '1';
+    el.style.visibility = 'visible';
+  } else if (el.style.display !== 'none') {
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
+  }
 }
 window.updateVillagerHint = updateVillagerHint;
 

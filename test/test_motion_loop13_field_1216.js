@@ -37,7 +37,9 @@ check('1 迷路・海上釣りの待ちは縦持ち中保留(残り時間保持)
   && sailing.includes('if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;'));
 check('1 サルベージ独自rAFは縦持ち中保留、成功後450ms待ち不変',
   sailing.includes('if ((window as any).portraitOrientationBlocked) {')
-  && sailing.includes('if (sailSalvageLastTs && sailSalvageSplashUntil')
+  // ループ24追随: 水しぶき期限は実時間繰り延べから揺れ時計基準へ移った
+  // (縦持ち・タブ非表示で止まる時計なので繰り延べ自体が不要。650ms不変)
+  && sailing.includes('sailSalvageSplashUntil = sailSalvageSwayMs + 650;')
   && sailing.includes('setTimeout(closeAfterSuccess, 450);'));
 check('1 横展開: 宝箱報酬・ミミック・逃走・金箱バナーも縦持ち保留(待ち不変)',
   gen.includes('function schedulePortraitHeldTimeout(fn: () => void, waitMs: number, holdWhile?: () => boolean)')

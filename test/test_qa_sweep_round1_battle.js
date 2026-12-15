@@ -120,7 +120,7 @@ console.log('\n[5] 敵の水回復・光復活の表示 (第1周QAで修正)');
 {
   const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
   check('水回復のポップアップは、実際に増えた量だけ・増えたときだけ出る',
-    /showDamagePopup\(e\.hp - hpBefore, false, true, 'enemy'\)/.test(core)
+    /showDamagePopup\(e\.hp - hpBefore, false, true, 'enemy', false, mesh\)/.test(core)
     && !/showDamagePopup\(healAmt, false, true, 'enemy'\)/.test(core));
   check('復活対象がいないときは skill を消して、ふつうのこうげきとして扱う',
     /skill = null;/.test(core) && /let skill = \(followUpMult === null && \!isAngry/.test(core));

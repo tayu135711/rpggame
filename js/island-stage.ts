@@ -357,7 +357,10 @@ let clearCelebrationWaitTimer: { cancel: () => void } | null = null;
  * (updateCharacterPresentation)の呼吸位相が通常時とずれないようにする。
  * 演出長・回復量・報酬は不変。
  */
-let islandFxVirtualMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+// performance が無い抽出環境(vmのトップレベル)でも落ちないようガードする。
+// ブラウザでは従来どおり performance.now() が初期値(位相は不変)。
+let islandFxVirtualMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+  ? performance.now() : Date.now();
 function advanceIslandFxClock(dt: number): number {
   islandFxVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
   return islandFxVirtualMs;
@@ -1709,7 +1712,7 @@ function updateIslandPlayer(dt: number) {
     // フレームだけ、一定間隔(280ms)ごとに軽い足音を鳴らす(毎フレーム鳴らすと
     // うるさくなるため間引く)。
     if (movedX || movedZ) {
-      const nowMs = performance.now();
+      const nowMs = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       if (nowMs - lastIslandFootstepAt > 280) {
         lastIslandFootstepAt = nowMs;
         if (typeof SFX !== 'undefined' && typeof SFX.footstep === 'function') SFX.footstep();
@@ -1761,7 +1764,7 @@ function updateIslandPlayer(dt: number) {
 let islandCameraLastAt = 0;
 function followIslandCamera(snap: boolean = false) {
   // 補間係数はフレームレート依存だったためdt換算する(60Hzでの見え方は同じ)
-  const camNow = performance.now();
+  const camNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const camDt = islandCameraLastAt ? Math.min(0.1, Math.max(0, (camNow - islandCameraLastAt) / 1000)) : 1 / 60;
   islandCameraLastAt = camNow;
   const camLerp = (k: number) => 1 - Math.pow(1 - k, camDt * 60);
@@ -1805,7 +1808,7 @@ function followIslandCamera(snap: boolean = false) {
 let titlePreviewClock = 0;
 let titlePreviewLastAt = 0;
 function updateTitleIslandPreview(dt: number) {
-  const previewNow = performance.now();
+  const previewNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const fxNowMs = advanceIslandFxClock(dt);
   if (typeof (window as any).updateIslandGuideFade === 'function') (window as any).updateIslandGuideFade();
   // タイトルへ再入したとき(前回更新から1秒以上空いたとき)は、時計と
@@ -1994,10 +1997,17 @@ function playArrivalCutscene() {
   // カメラの経路・演出長は不変。
   let arrivalElapsedMs = 0;
   let arrivalLastAt = 0;
+  // rAF が時刻引数を渡さない環境(jsdom等のスタブ setTimeout(fn,16))では
+  // now が undefined になり経過が0のまま演出が終わらない。数値でない時刻を
+  // 一度でも受けたら、その演出中は Date.now() の時計に固定する
+  // (rAF時刻と混ぜない)。実ブラウザは必ず時刻を渡すため挙動・長さは不変。
+  let arrivalUseFallbackClock = false;
   const lookNow = new THREE.Vector3();
 
   function frame(now: number) {
     if (!openingCutscenePlaying) return; // 万一途中でスキップされた場合の保険
+    if (typeof now !== 'number' || !Number.isFinite(now)) arrivalUseFallbackClock = true;
+    if (arrivalUseFallbackClock) now = Date.now();
     if (arrivalLastAt) {
       arrivalElapsedMs += (window as any).isPortraitOrientationBlocked?.()
         ? 0 : Math.min(100, Math.max(0, now - arrivalLastAt));
@@ -2358,12 +2368,20 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   let boardElapsedMs = 0;
   let panElapsedMs = 0;
   let panPrevAt = 0;
+  // 漂着と同じく、rAF が時刻引数を渡さない環境では Date.now() の時計に
+  // 固定する(乗船・パンで時計を混ぜない)。実ブラウザでは不変。
+  let departureUseFallbackClock = false;
+  const departureNow = (now: number): number => {
+    if (typeof now !== 'number' || !Number.isFinite(now)) departureUseFallbackClock = true;
+    return departureUseFallbackClock ? Date.now() : now;
+  };
   const departureFrameDtMs = (now: number, prevAt: number): number => prevAt > 0
-    ? ((window as any).isPortraitOrientationBlocked?.()
+    ? ((typeof window !== 'undefined' && (window as any).isPortraitOrientationBlocked?.())
       ? 0 : Math.min(100, Math.max(0, now - prevAt)))
     : 0;
   function boardFrame(now: number) {
     if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
+    now = departureNow(now);
     const boardFrameDtMs = departureFrameDtMs(now, boardPrevAt);
     boardElapsedMs += boardFrameDtMs;
     const boardDt = boardPrevAt > 0 ? Math.min(0.05, Math.max(0, boardFrameDtMs / 1000)) : 0.016;
@@ -2404,17 +2422,18 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
         islandPlayer.position.y = playerPanBaseY;
       }
       CAM_START.copy(islandCamera.position);
-      t0 = performance.now();
+      t0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       panElapsedMs = 0;
       panPrevAt = 0;
       requestAnimationFrame(frame);
     }
   }
-  const tBoard0 = performance.now();
+  const tBoard0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   let t0 = 0; // frame() 側のパン演出の開始時刻。乗船完了時にセットする
 
   function frame(now: number) {
     if (!openingCutscenePlaying || skipRequested) return; // スキップ時は締め処理(finishDeparture)側に任せる
+    now = departureNow(now);
     panElapsedMs += departureFrameDtMs(now, panPrevAt);
     panPrevAt = now;
     const elapsed = panElapsedMs;
@@ -2613,7 +2632,7 @@ function openIslandOverlay() {
         if (document.body.classList.contains('title-screen-active')) return;
         if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined') return;
         if (openingCutscenePlaying
-          || (window as any).isPortraitOrientationBlocked?.()
+          || (typeof window !== 'undefined' && (window as any).isPortraitOrientationBlocked?.())
           || (typeof dialogueOpen !== 'undefined' && dialogueOpen)
           || isIslandMenuOpen()
           || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
@@ -2881,7 +2900,7 @@ function checkShopRevealEvents() {
       return;
     }
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
-    if (openingCutscenePlaying || (window as any).isPortraitOrientationBlocked?.() || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
+    if (openingCutscenePlaying || (typeof window !== 'undefined' && (window as any).isPortraitOrientationBlocked?.()) || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
         (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
         (!!loginBonus && loginBonus.style.display === 'flex')) {
       shopRevealWatchId = setTimeout(tick, 500);
@@ -3069,14 +3088,14 @@ function getEventStageUnlockHint(stageNo: number): string {
  * 「開いている」扱いにして従来表示へ倒す(安全側)。
  */
 function isEventOpenToday(stageNo: number): boolean {
-  return typeof (window as any).isEventStageOpenOnWeekday === 'function'
+  return typeof window !== 'undefined' && typeof (window as any).isEventStageOpenOnWeekday === 'function'
     ? !!(window as any).isEventStageOpenOnWeekday(stageNo)
     : true;
 }
 
 /** きょう閉まっているイベントが、つぎに開く曜日の名前(「木曜日」の形) */
 function getEventNextOpenLabel(stageNo: number): string {
-  return typeof (window as any).getEventStageNextOpenWeekdayName === 'function'
+  return typeof window !== 'undefined' && typeof (window as any).getEventStageNextOpenWeekdayName === 'function'
     ? (window as any).getEventStageNextOpenWeekdayName(stageNo)
     : '日曜日';
 }
@@ -4462,7 +4481,7 @@ function reconcileFeatureFlagUnlocks(): void {
   // 開いていないセーブ(解放判定の瞬間を逃した・古いセーブ等)でも、ここで開く。
   // 勝利時の判定(runExBossVictorySequence)は初回クリア時にしか走らないため、
   // 記録と解放状態の食い違いをステージ選択・祭壇入場のたびに直す。
-  if (window.FEATURE_FLAGS?.exStages && typeof STAGES !== 'undefined'
+  if (typeof window !== 'undefined' && window.FEATURE_FLAGS?.exStages && typeof STAGES !== 'undefined'
     && typeof exStageState !== 'undefined' && Array.isArray(exStageState)) {
     const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
     const st11 = STAGES.find(s => s.no === 11);
@@ -4470,7 +4489,7 @@ function reconcileFeatureFlagUnlocks(): void {
       st11.unlocked = true;
     }
   }
-  if (window.FEATURE_FLAGS?.exStages) return;
+  if (typeof window !== 'undefined' && window.FEATURE_FLAGS?.exStages) return;
   if (typeof STAGES === 'undefined') return;
   const st10 = STAGES.find(s => s.no === 10);
   const st11 = STAGES.find(s => s.no === 11);

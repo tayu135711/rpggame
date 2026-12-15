@@ -2430,7 +2430,8 @@ function coopRefreshStanceGlows(): void {
       return;
     }
     if (typeof w.setStanceGlow === 'function') {
-      const kind = (f.coverTurns || 0) > 0 ? 'cover' : (f.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      // loop20: 気絶中は盾を付け直さない(復活で戻る。残りターンは不変)
+      const kind = f.hp <= 0 ? null : (f.coverTurns || 0) > 0 ? 'cover' : (f.counterStanceTurns || 0) > 0 ? 'counter' : null;
       w.setStanceGlow(model, kind, f, -1);
     }
     if (typeof w.setChargeGlow === 'function') {
@@ -4741,6 +4742,8 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
       // 2026/12/16 修正(loop15): 倒れたらためバッジ・ため光を残さない
       coopClearChargeDisplay(fighter);
       const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+      // loop20: 倒れたらかばう/反撃の盾もその場で消す(残りターンは残し復活で戻す)
+      if (model && typeof w.setStanceGlow === 'function') w.setStanceGlow(model, null, fighter, -1);
       if (model && typeof w.triggerFaintEffect === 'function') w.triggerFaintEffect(model);
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     }

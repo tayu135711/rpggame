@@ -1740,6 +1740,19 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
 
       const attackerModel = pvpModelForSide(event.side, event.fighterIdx);
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
+      // loop20: おこり・こんらんで強制攻撃になると生成側はためを中断するのに、
+      // 再生側は「ため中」バッジとため光をラウンド終了まで残していた
+      // (足止め・にらみの skip 再生では消していた横展開漏れ)。
+      if (event.forced && pvpView) {
+        const forcedActor = pvpView[event.side].fighters[event.fighterIdx];
+        if (forcedActor && forcedActor.chargingSkillId) {
+          forcedActor.chargingSkillId = undefined;
+          if (attackerModel && typeof (window as any).setChargeGlow === 'function') {
+            (window as any).setChargeGlow(attackerModel, false);
+          }
+          pvpRefreshHud();
+        }
+      }
       const isEnemyAttacker = !pvpIsLocalSide(event.side);
       // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
       // 2026/12/09 修正(夜間監査): 攻撃とくぎも一律 bolt にせず、技のモーションを使う。
@@ -1864,6 +1877,11 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       }
       if (model && typeof (window as any).setChargeGlow === 'function') {
         (window as any).setChargeGlow(model, false);
+      }
+      // loop20: 倒れたらかばう/反撃の盾もその場で消す(残りターンは残し復活で戻す)
+      if (model && typeof (window as any).setStanceGlow === 'function') {
+        const faintedView = pvpView ? pvpView[event.side].fighters[event.fighterIdx] : fighter;
+        (window as any).setStanceGlow(model, null, faintedView, pvpIsLocalSide(event.side) ? -1 : 1);
       }
       window.triggerFaintEffect?.(model);
       pvpRefreshHud();
@@ -2050,10 +2068,17 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           }
           if (event.stat === 'cleanse') {
             viewTarget.atkDebuffTurns = 0; viewTarget.atkDebuffMult = 1; viewTarget.bound = false; viewTarget.boundTurns = 0;
-            viewTarget.defDebuffTurns = 0; viewTarget.defDebuffMult = 1;
-            if ((viewTarget.spdBuffMult ?? 1) < 1) { viewTarget.spdBuffMult = 1; viewTarget.spdBuffTurns = 0; }
-            viewTarget.confuseTurns = 0; viewTarget.angerTurns = 0; viewTarget.glareTurns = 0;
-            viewTarget.dotTurns = 0; viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined;
+            // loop20: cleanseSelf は攻撃力低下・足止めだけを解く部分浄化。
+            // 全状態を消すと、生成側に残るこんらん・どく等のバッジが
+            // 再生中だけ消えて同期で戻っていた。目印が無い旧イベントは
+            // 技の cleanseSelf 有無で拾う。
+            const partialCleanse = !!event.cleanseSelf || !!(skill as any).cleanseSelf;
+            if (!partialCleanse) {
+              viewTarget.defDebuffTurns = 0; viewTarget.defDebuffMult = 1;
+              if ((viewTarget.spdBuffMult ?? 1) < 1) { viewTarget.spdBuffMult = 1; viewTarget.spdBuffTurns = 0; }
+              viewTarget.confuseTurns = 0; viewTarget.angerTurns = 0; viewTarget.glareTurns = 0;
+              viewTarget.dotTurns = 0; viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined;
+            }
           }
           if (event.stat === 'atkDown') {
             const m = typeof mergeBuff === 'function' ? mergeBuff(viewTarget.atkDebuffMult, viewTarget.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
@@ -2230,7 +2255,8 @@ function pvpRefreshStanceGlows(): void {
     pvpView![side].fighters.forEach((fighter, idx) => {
       const model = pvpModelForSide(side, idx);
       if (!model) return;
-      const kind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      // loop20: 気絶中は盾を付け直さない(復活で戻る。残りターンは不変)
+      const kind = fighter.hp <= 0 ? null : (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
       (window as any).setStanceGlow(model, kind, fighter, pvpIsLocalSide(side) ? -1 : 1);
       // ため光も権威状態へ再同期する(おこり・こんらんで中断された場合の残りを消す)
       if (typeof (window as any).setChargeGlow === 'function') {

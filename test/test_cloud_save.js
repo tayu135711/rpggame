@@ -1050,8 +1050,13 @@ function makeProgressedSave() {
     await dismissCodePromptIfAny();
 
     // バックアップ復元で壊れた本体が良い控えを上書きしない
+    // (2026/12/14: makeSave のパーティは typeName が無く適用に失敗するため、
+    //  読み込める形に直して使う。適用失敗時に失敗内容を本体へ残さない修正で、
+    //  以前は失敗した内容が残ることで偶然通っていた)
     window.localStorage.setItem('capture_rpg_save_v1', '{broken');
-    window.localStorage.setItem('capture_rpg_save_v1_backup', makeSave(777));
+    const backupSave777 = JSON.parse(makeSave(777));
+    backupSave777.party = [];
+    window.localStorage.setItem('capture_rpg_save_v1_backup', JSON.stringify(backupSave777));
     ev(`restoreSaveContent(localStorage.getItem('capture_rpg_save_v1_backup'), 'バックアップから戻しました！')`);
     check('復元で本体がバックアップ内容になる', JSON.parse(localSave()).coins === 777);
     check('復元後もバックアップ控えが残る',

@@ -92,6 +92,9 @@ console.log('--- B7: 蘇生アイテムの返金 ---');
         battleNow: () => 0,
         waitItemUseMotion: () => Promise.resolve(),
         wait: () => Promise.resolve(),
+        // 2026/12/16 追随: 蘇生演出が battleNow 基準になったため、仮想時計も渡す
+        battleNow: () => 0,
+        waitItemUseMotion: () => Promise.resolve(),
         updateAllyHpList: () => {},
       };
       vm.createContext(ctx);
@@ -372,6 +375,7 @@ console.log('--- 同じ名前のおべんとう ---');
         activeIslandMeal: null,
         unlockedRecipes: [],
         MEAL_RECIPES: [],
+        MEAL_STOCK_CAP: 99, // 2026/12/15 追随: 復元時の所持上限チェックで参照する
         renderActiveMealStatus: () => {},
       };
       vm.createContext(ctx);
@@ -669,6 +673,9 @@ console.log('--- 混乱中の攻撃と怒り ---');
         log: (m) => logs.push(String(m)),
         findModelFor: () => null,
         wait: () => Promise.resolve(),
+        // 2026/12/16 追随: 蘇生演出が battleNow 基準になったため、仮想時計も渡す
+        battleNow: () => 0,
+        waitItemUseMotion: () => Promise.resolve(),
         updateAllyHpList: () => {},
       };
       vm.createContext(ctx);

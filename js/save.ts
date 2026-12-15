@@ -372,6 +372,85 @@ function numOr(value: unknown, fallback: number): number {
   return (typeof value === 'number' && Number.isFinite(value)) ? value : fallback;
 }
 
+// 2026/12/15 追加(セーブ夜間点検): 読み込みで固まる・全体が読めなくなる経路を塞ぐ上限。
+// 通常のプレイで届く数より十分大きく取り、超過分は切り捨てる(上限の置き方自体は
+// 判断待ちとして残すが、巨大な旧形式在庫などで画面が固まる経路はここで止める)。
+const SAVE_MAX_BOX_MONSTERS = 5000;
+const SAVE_MAX_EQUIP_ITEMS = 5000;
+const SAVE_MAX_FISH_STOCK = 20000;
+const SAVE_MAX_FREE_DECORATIONS = 2000;
+const SAVE_MAX_DECORATION_ROTATIONS = 2000;
+
+/** 実在する YYYY-MM-DD だけを受け入れる(不正形式で日替わりが長期間止まるのを防ぐ)。 */
+function isValidSaveDateString(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+function saveDateOrEmpty(value: unknown): string {
+  return isValidSaveDateString(value) ? value : '';
+}
+
+/**
+ * お絵かき仲間の画像は、生成側が作るPNG data URLだけを保持する。
+ * 引用符を含む文字列が img の src 属性を抜けてHTML注入になる経路と、
+ * 巨大な文字列でセーブ・描画が重くなる経路を塞ぐ。合わないものは捨てて
+ * ブロブ表示へフォールバックする(仲間自体は消さない)。
+ */
+function safeDrawnPngDataUrl(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string' || value.length > maxLength) return undefined;
+  return /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : undefined;
+}
+function clampSaveNumber(value: unknown, fallback: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, numOr(value, fallback)));
+}
+
+/** お絵かき仲間の技を生成側の範囲へ丸める(壊れた値で戦闘計算がNaN・巨大化しないように)。 */
+function sanitizeDrawnSkillProfile(value: unknown, fallbackName: string, fallbackElement: ElementKey): SkillDef {
+  const fallback: SkillDef = {
+    role: 'attack', name: fallbackName || 'らくがきアタック', dmgMult: 1.25, mpCost: 8,
+    effectElement: fallbackElement, motion: 'smash', desc: '自分で描いた、じぶんだけの必殺技',
+  };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return fallback;
+  const src = value as Record<string, unknown>;
+  const roles = ['attack', 'heal', 'buff', 'debuff', 'revive', 'taunt'];
+  const motions = ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard', 'fishing'];
+  const elements = ['fire', 'water', 'nature', 'dark', 'light'];
+  const out: Record<string, unknown> = { ...fallback };
+  if (typeof src.role === 'string' && roles.includes(src.role)) out.role = src.role;
+  if (typeof src.name === 'string' && src.name.trim()) out.name = src.name.slice(0, 40);
+  if (typeof src.desc === 'string') out.desc = src.desc.slice(0, 200);
+  if (typeof src.motion === 'string' && motions.includes(src.motion)) out.motion = src.motion;
+  if (typeof src.effectElement === 'string' && elements.includes(src.effectElement)) out.effectElement = src.effectElement;
+  // 倍率・割合・確率・ターン数などの数値は、有限なものだけを現実的な範囲へ丸める
+  const numericRanges: Record<string, [number, number]> = {
+    mpCost: [0, 99], dmgMult: [0, 5], hits: [1, 10], healPct: [0, 1], atkDebuffMult: [0, 3],
+    debuffTurns: [0, 10], hitRate: [0, 1], revivePct: [0, 1], atkBuffMult: [0, 3],
+    defBuffMult: [0, 3], spdBuffMult: [0, 3], critBuffPct: [0, 1], critChance: [0, 1],
+    confuseChance: [0, 1], confuseTurns: [0, 10], angerChance: [0, 1], angerTurns: [0, 10],
+    glareChance: [0, 1], glareTurns: [0, 10], poisonChance: [0, 1], poisonTurns: [0, 10],
+    poisonPct: [0, 1], buffTurns: [0, 10], selfDamagePct: [0, 1], tauntTurns: [0, 10],
+    selfDefBuffMult: [0, 3], bindTurns: [0, 10], defDebuffMult: [0, 3], spdDebuffMult: [0, 3],
+    burnChance: [0, 1], burnTurns: [0, 10], burnPct: [0, 1], lifestealPct: [0, 1],
+    mpRestore: [0, 999], counterTurns: [0, 10], counterMult: [0, 5], coverTurns: [0, 10],
+    coverMult: [0, 3], chargeMult: [0, 5],
+  };
+  for (const [key, range] of Object.entries(numericRanges)) {
+    if (src[key] !== undefined) out[key] = clampSaveNumber(src[key], Number(fallback[key as keyof SkillDef]) || 0, range[0], range[1]);
+  }
+  for (const key of ['aoe', 'bindTarget', 'cleanseSelf', 'reviveAll', 'explosion']) {
+    if (typeof src[key] === 'boolean') out[key] = src[key];
+  }
+  if (src.target === 'single' || src.target === 'all') out.target = src.target;
+  if (src.targetKind === 'alive' || src.targetKind === 'fainted') out.targetKind = src.targetKind;
+  if (src.cleanse === 'target' || src.cleanse === 'all') out.cleanse = src.cleanse;
+  return out as unknown as SkillDef;
+}
+
 /**
  * セーブされた仲間データから、実際に使えるfighterオブジェクトを復元する
  * @param data - serializeMonster() で作られたデータ
@@ -384,6 +463,9 @@ function deserializeMonster(
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の id → アイテム を引くヘルパー (任意)
   findSignatureEquip?: (id: number | null | undefined) => SignatureEquipItem | null
 ): Fighter | null {
+  // 2026/12/15 修正(セーブ夜間点検): typeName が文字列でない要素({}・数値など)が
+  // 1つあるだけで例外になり、セーブ全体が読めなくなっていた。壊れた要素だけ読み飛ばす。
+  if (!data || typeof data !== 'object' || typeof (data as any).typeName !== 'string' || !(data as any).typeName) return null;
   // 2026/08/02 追加、2026/08/03 復元: タケオ(恒久仲間化した場合)はENEMY_TYPESに登録されていない
   // 特別枠なので、通常の種族検索とは別に専用のtypeを組み立てる。これが無いと、タケオを仲間にした
   // 状態でセーブ→リロードすると型が見つからず消えてしまう。
@@ -441,16 +523,21 @@ function deserializeMonster(
   const resolvedTypeName = resolveSavedTypeName(data.typeName);
   // 2026/09/25 追加: お絵かきの「はじめての仲間」。名前はプレイヤーごとに違うので
   // typeNameでは判別できず、専用フラグ(isDrawnAlly)で見分ける。
+  // 2026/12/15 修正(セーブ夜間点検): 見た目パラメータを生成側の範囲
+  // (character-draw.ts: aspect 0.55〜1.8 / coverage 0.15〜1 / spikeCount 0〜6)へ丸め、
+  // 画像は安全なPNG data URLだけを保持する。巨大値でモデル生成が長時間回る・
+  // 引用符で img 属性を抜ける経路を塞ぐ。
+  const drawnElements: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
   const drawnVisual: DrawnAllyVisual | null = isDrawnAlly ? {
-    primaryElement: data.drawnPrimaryElement || 'fire',
-    secondaryElement: data.drawnSecondaryElement ?? null,
-    primaryColor: (typeof data.drawnPrimaryColor === 'number') ? data.drawnPrimaryColor : 0xcccccc,
-    secondaryColor: (typeof data.drawnSecondaryColor === 'number') ? data.drawnSecondaryColor : 0x888888,
-    aspect: (typeof data.drawnAspect === 'number') ? data.drawnAspect : 1,
-    coverage: (typeof data.drawnCoverage === 'number') ? data.drawnCoverage : 0.5,
-    spikeCount: (typeof data.drawnSpikeCount === 'number') ? data.drawnSpikeCount : 2,
-    imageDataUrl: (typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined,
-    iconUrl: (typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined,
+    primaryElement: drawnElements.includes(data.drawnPrimaryElement as ElementKey) ? data.drawnPrimaryElement as ElementKey : 'fire',
+    secondaryElement: drawnElements.includes(data.drawnSecondaryElement as ElementKey) ? data.drawnSecondaryElement as ElementKey : null,
+    primaryColor: Math.floor(clampSaveNumber(data.drawnPrimaryColor, 0xcccccc, 0, 0xffffff)),
+    secondaryColor: Math.floor(clampSaveNumber(data.drawnSecondaryColor, 0x888888, 0, 0xffffff)),
+    aspect: clampSaveNumber(data.drawnAspect, 1, 0.55, 1.8),
+    coverage: clampSaveNumber(data.drawnCoverage, 0.5, 0.15, 1),
+    spikeCount: Math.floor(clampSaveNumber(data.drawnSpikeCount, 2, 0, 6)),
+    imageDataUrl: safeDrawnPngDataUrl(data.drawnImageDataUrl, 2000000),
+    iconUrl: safeDrawnPngDataUrl(data.drawnIconUrl, 200000),
   } : null;
   // 2026/09/28 追加: ロード直後(=実際にモデルが必要になるより前)に絵のデコードを始めておく。
   // これが無いと、ロード後いちばん最初にこの仲間のモデルが必要になった瞬間だけ、
@@ -474,11 +561,11 @@ function deserializeMonster(
     : (isDrawnAlly && drawnVisual)
       ? { name: data.typeName, evolvedName: data.typeName, color: drawnVisual.primaryColor, element: drawnVisual.primaryElement,
           drawnVisual,
-          skillProfile: data.drawnSkillProfile || {
-            role: 'attack', name: data.drawnSkillName || 'らくがきアタック', dmgMult: 1.25, mpCost: 8,
-            effectElement: drawnVisual.primaryElement, motion: 'smash',
-            desc: '自分で描いた、じぶんだけの必殺技',
-          },
+          skillProfile: sanitizeDrawnSkillProfile(
+            data.drawnSkillProfile,
+            (typeof data.drawnSkillName === 'string' && data.drawnSkillName) ? data.drawnSkillName.slice(0, 40) : 'らくがきアタック',
+            drawnVisual.primaryElement,
+          ),
           build: (typeof buildDrawnAllyModel === 'function')
             ? () => buildDrawnAllyModel(drawnVisual)
             : buildTrainerModel } satisfies FighterTypeRef
@@ -835,7 +922,10 @@ function isFutureSaveLoadFailed(): boolean {
 window.isFutureSaveLoadFailed = isFutureSaveLoadFailed;
 
 function showFutureSaveMessage(): void {
-  if (typeof showToast === 'function') showToast(FUTURE_SAVE_MESSAGE);
+  // 2026/12/15 追加(セーブ夜間点検): 具体的な更新方法を添える
+  if (typeof showToast === 'function') {
+    showToast(`${FUTURE_SAVE_MESSAGE}（ページを再読み込みすると最新版になります。再読み込みしても変わらない場合は、ブラウザのキャッシュを消してから開き直してください）`);
+  }
 }
 window.showFutureSaveMessage = showFutureSaveMessage;
 
@@ -1329,11 +1419,32 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- 装備インベントリを先に復元 (パーティ/トレーナーの装備リンクに必要) ---
   playerEquipInventory.length = 0;
-  (data.equipInventory || []).forEach((it: Omit<EquipItemLike, 'equippedTo'>) => {
+  const seenEquipIds = new Set<number>();
+  (Array.isArray(data.equipInventory) ? data.equipInventory.slice(0, SAVE_MAX_EQUIP_ITEMS) : []).forEach((it: Omit<EquipItemLike, 'equippedTo'>) => {
     // 2026/12/03 修正(第1周B): 壊れた装備要素(null・id無し)が入ると、名前無しの空装備が
     // インベントリに残って装備画面を壊す。id が数値のものだけ復元する。
-    if (!it || typeof it !== 'object' || typeof (it as any).id !== 'number') return;
+    // 2026/12/15 修正(セーブ夜間点検): 部位が引けない装備は読み飛ばし、レア度は
+    // 1〜5の整数、ボーナスは有限数へ丸める。範囲外レア度で全体が読めなくなったり、
+    // ボーナスNaNで能力値がNaN化したりする経路を塞ぐ。id重複も読み飛ばす。
+    if (!it || typeof it !== 'object' || typeof (it as any).id !== 'number' || !Number.isFinite((it as any).id)) return;
+    if (!(['頭', '服', '足'] as string[]).includes((it as any).part)) return;
+    const equipId = Math.floor((it as any).id);
+    if (seenEquipIds.has(equipId)) return;
+    seenEquipIds.add(equipId);
     const loaded = Object.assign({}, it, { equippedTo: null });
+    loaded.id = equipId;
+    loaded.rarity = Math.max(1, Math.min(5, Math.floor(numOr((it as any).rarity, 1))));
+    loaded.hpBonus = Math.floor(clampSaveNumber((it as any).hpBonus, 0, 0, 999));
+    loaded.atkBonus = Math.floor(clampSaveNumber((it as any).atkBonus, 0, 0, 999));
+    if (typeof loaded.name !== 'string' || !loaded.name) {
+      loaded.name = (typeof getEquipPartDisplayName === 'function')
+        ? getEquipPartDisplayName(loaded.part as EquipPartKey, loaded.rarity as Rarity) : 'そうび';
+    } else {
+      loaded.name = loaded.name.slice(0, 80);
+    }
+    if (typeof (loaded as any).specialEffect !== 'string') delete (loaded as any).specialEffect;
+    if (typeof (loaded as any).skillChangeKey !== 'string') delete (loaded as any).skillChangeKey;
+    if (typeof (loaded as any).effectEquipKey !== 'string') delete (loaded as any).effectEquipKey;
     // 2026/10/22 修正: 装備名がセーブ/ロードを繰り返すたびに
     // 「〜バックルショートバックルショート...」と増殖していた重大バグを修正。
     // すでに破損した既存セーブデータも正規名称へ安全に自動修復する。
@@ -1452,7 +1563,8 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // 知らない種族の控えは読み込みのたびに作り直す(前のセーブの控えを残さない)
   preservedUnknownMonsters = [];
-  (data.party || []).forEach((d: SerializedMonster) => {
+  // 2026/12/15 修正(セーブ夜間点検): 巨大な配列で読み込みが固まらないよう上限で切り捨てる
+  (Array.isArray(data.party) ? data.party.slice(0, SAVE_MAX_BOX_MONSTERS) : []).forEach((d: SerializedMonster) => {
     // 2026/12/03 修正(第1周B): 壊れた要素(null・文字列など)が1つあるだけで
     // deserializeMonster が投げてロード全体が失敗していた。壊れた要素は読み飛ばす。
     if (!d || typeof d !== 'object') return;
@@ -1462,7 +1574,7 @@ function loadGame(showMsg: boolean = true): boolean {
         applyOfflineDecay(f, true);
         party.push(f);
         if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef, f);
-      } else {
+      } else if (box.length < SAVE_MAX_BOX_MONSTERS) {
         // 上限変更前のセーブデータも、余剰分はボックスへ保管する。
         applyOfflineDecay(f, false);
         box.push(f);
@@ -1472,13 +1584,15 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   });
 
-  (data.box || []).forEach((d: SerializedMonster) => {
+  (Array.isArray(data.box) ? data.box.slice(0, SAVE_MAX_BOX_MONSTERS) : []).forEach((d: SerializedMonster) => {
     // 2026/12/03 修正(第1周B): パーティと同じく、壊れた要素は読み飛ばす。
     if (!d || typeof d !== 'object') return;
     const f = deserializeMonster(d, findEquip, findSignatureEquip);
     if (f) {
-      applyOfflineDecay(f, false);
-      box.push(f);
+      if (box.length < SAVE_MAX_BOX_MONSTERS) {
+        applyOfflineDecay(f, false);
+        box.push(f);
+      }
     } else {
       preserveUnknownMonster(d);
     }
@@ -1490,7 +1604,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof (window as any).discardPendingRecruits === 'function') {
     (window as any).discardPendingRecruits(true);
   }
-  (Array.isArray(data.pendingRecruits) ? data.pendingRecruits : []).forEach((d: SerializedMonster) => {
+  (Array.isArray(data.pendingRecruits) ? data.pendingRecruits.slice(0, SAVE_MAX_BOX_MONSTERS) : []).forEach((d: SerializedMonster) => {
     if (!d || typeof d !== 'object') return;
     const f = deserializeMonster(d, findEquip, findSignatureEquip);
     if (!f) { preserveUnknownMonster(d); return; }
@@ -1498,7 +1612,7 @@ function loadGame(showMsg: boolean = true): boolean {
       applyOfflineDecay(f, true);
       party.push(f);
       if (typeof addFieldFollower === 'function' && f.typeRef) addFieldFollower(f.typeRef, f);
-    } else {
+    } else if (box.length < SAVE_MAX_BOX_MONSTERS) {
       applyOfflineDecay(f, false);
       box.push(f);
     }
@@ -1523,6 +1637,12 @@ function loadGame(showMsg: boolean = true): boolean {
     const st = STAGES.find(s => s.no === sd.no);
     if (st) st.unlocked = !!sd.unlocked;
   });
+  // 2026/12/15 修正(セーブ夜間点検): 全ステージ未解放のセーブでは出発先が無くなるため、
+  // ステージ1は常に解放済みへ寄せる。
+  if (typeof STAGES !== 'undefined' && Array.isArray(STAGES)) {
+    const firstStage = STAGES.find(s => s.no === 1);
+    if (firstStage) firstStage.unlocked = true;
+  }
 
   // --- 開封済み宝箱 (2026/07/25 追加) ---
   // 2026/12/03 修正(第1周B): 配列でない・文字列以外の要素が入ると Set にゴミが残る。
@@ -1714,11 +1834,11 @@ function loadGame(showMsg: boolean = true): boolean {
     ? Math.max(0, Math.floor(data.fishFoodCount))
     : Math.max(0, fishCount); // 旧セーブは魚在庫=fishCountとして移行
   // 2026/12/02 追加(ログインボーナス): 旧セーブには無いので無ければ未受け取り扱い。
-  if (typeof loginBonusLastDate !== 'undefined') loginBonusLastDate = (typeof data.loginBonusLastDate === 'string') ? data.loginBonusLastDate : '';
+  if (typeof loginBonusLastDate !== 'undefined') loginBonusLastDate = saveDateOrEmpty(data.loginBonusLastDate); // 2026/12/15: 実在する日付だけ受け入れる
   // 2026/12/03 修正(第1周B): 受け取り日数は 0〜7日(報酬は7日分)に収める。999 のままだと
   // 次の日の計算がおかしくなることは無いが、セーブの中身が壊れたまま残るのを防ぐ。
   if (typeof loginBonusClaimedDays !== 'undefined') loginBonusClaimedDays = Math.max(0, Math.min((typeof LOGIN_BONUS_REWARDS !== 'undefined' && Array.isArray(LOGIN_BONUS_REWARDS)) ? LOGIN_BONUS_REWARDS.length : 7, Math.floor(numOr(data.loginBonusClaimedDays, 0))));
-  if (typeof loginBonusDismissedDate !== 'undefined') loginBonusDismissedDate = (typeof data.loginBonusDismissedDate === 'string') ? data.loginBonusDismissedDate : '';
+  if (typeof loginBonusDismissedDate !== 'undefined') loginBonusDismissedDate = saveDateOrEmpty(data.loginBonusDismissedDate);
   // 2026/12/04 追加(周期制): 完了した周期の数。旧セーブには無いので無ければ0。
   // 移行: 周期制より前のセーブで7日分受け取り済み(claimedDays=7・周期記録なし)は
   // 「1周期完了」として数える。新方式では7日目の受け取り時に必ず+1してから
@@ -1757,7 +1877,7 @@ function loadGame(showMsg: boolean = true): boolean {
     const restored: FishItem[] = [];
     if (Array.isArray(data.fishStock)) {
       const coldMult = (typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0;
-      (data.fishStock as { name: string; ageMs: number; cold: boolean; pinnedFresh?: boolean }[]).forEach(d => {
+      (data.fishStock as { name: string; ageMs: number; cold: boolean; pinnedFresh?: boolean }[]).slice(0, SAVE_MAX_FISH_STOCK).forEach(d => {
         if (!d || typeof d.name !== 'string') return;
         const cold = !!d.cold;
         const pinnedFresh = !!d.pinnedFresh;
@@ -1769,8 +1889,14 @@ function loadGame(showMsg: boolean = true): boolean {
       const legacyCounts: Record<string, number> = (data.fishInventory && typeof data.fishInventory === 'object')
         ? data.fishInventory
         : (fishFoodCount > 0 ? { 'アジ': fishFoodCount } : {});
+      // 2026/12/15 修正(セーブ夜間点検): 旧形式の魚在庫が巨大だと、数だけ魚を作る
+      // ループで読み込みが固まっていた。合計に上限を設けて超過分は切り捨てる。
       for (const name of Object.keys(legacyCounts)) {
-        const n = Math.max(0, Math.floor(Number(legacyCounts[name]) || 0));
+        if (restored.length >= SAVE_MAX_FISH_STOCK) break;
+        const n = Math.min(
+          SAVE_MAX_FISH_STOCK - restored.length,
+          Math.max(0, Math.floor(numOr(legacyCounts[name], 0))),
+        );
         for (let k = 0; k < n; k++) restored.push({ name, ageMs: 0, cold: false });
       }
     }
@@ -1794,7 +1920,7 @@ function loadGame(showMsg: boolean = true): boolean {
   window.baitCount      = (typeof baitCount !== 'undefined') ? baitCount : 0;
   // --- どうぐやの豆知識クイズ (2026/08/05 追加) ---
   if (typeof dailyQuizCount !== 'undefined') dailyQuizCount = Math.max(0, Math.floor(numOr(data.dailyQuizCount, 0)));
-  if (typeof dailyQuizDayKey !== 'undefined') dailyQuizDayKey = (typeof data.dailyQuizDayKey === 'string') ? data.dailyQuizDayKey : '';
+  if (typeof dailyQuizDayKey !== 'undefined') dailyQuizDayKey = saveDateOrEmpty(data.dailyQuizDayKey);
 
   // 2026/08/04 追加: モンスター図鑑(17シート参照)
   // 2026/12/03 修正(第1周B): Set<string> には文字列だけを入れる。数値やオブジェクトが
@@ -1899,7 +2025,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = (typeof data.dexExpBonusMult === 'number' && Number.isFinite(data.dexExpBonusMult) && data.dexExpBonusMult > 0) ? data.dexExpBonusMult : 1;
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = (typeof data.dexCoinBonusMult === 'number' && Number.isFinite(data.dexCoinBonusMult) && data.dexCoinBonusMult > 0) ? data.dexCoinBonusMult : 1;
   // 2026/12/08 追加(全図鑑達成報酬): 達成日は YYYY-MM-DD 形式の文字列だけ受け入れる
-  if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = (typeof data.dexCompletedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.dexCompletedAt)) ? data.dexCompletedAt : null;
+  if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = isValidSaveDateString(data.dexCompletedAt) ? data.dexCompletedAt : null;
   // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計を先に戻す。
   // このあとの飾りの作り直し(rebuildIslandDecorationsFromState)で配置状態と合わせ直すため、
   // ここで戻しておかないと、セーブ済みステータスへ二重に足してしまう。旧セーブは0。
@@ -1994,7 +2120,7 @@ function loadGame(showMsg: boolean = true): boolean {
   // 壊れた記録(数値でない座標など)は読み込みの時点で取り除く。
   if (typeof freeDecorations !== 'undefined') {
     freeDecorations = Array.isArray(data.freeDecorations)
-      ? data.freeDecorations
+      ? data.freeDecorations.slice(0, SAVE_MAX_FREE_DECORATIONS)
           .filter((rec: any) => rec && typeof rec.id === 'string' && typeof rec.itemKey === 'string' && rec.itemKey !== 'lookout'
             && Number.isFinite(rec.x) && Number.isFinite(rec.z))
           .map((rec: any) => ({
@@ -2008,6 +2134,7 @@ function loadGame(showMsg: boolean = true): boolean {
     if (data.placedDecorationRotations && typeof data.placedDecorationRotations === 'object' && !Array.isArray(data.placedDecorationRotations)) {
       const clean: Record<string, number> = {};
       for (const [k, v] of Object.entries(data.placedDecorationRotations as Record<string, unknown>)) {
+        if (Object.keys(clean).length >= SAVE_MAX_DECORATION_ROTATIONS) break;
         if (typeof v === 'number' && Number.isFinite(v)) clean[k] = v;
       }
       placedDecorationRotations = clean;
@@ -2303,11 +2430,13 @@ function deleteSave(): void {
 const btnSaveGame = document.getElementById('btn-save-game');
 updateSaveMeta();
 if (btnSaveGame) {
+  // 2026/12/15 修正(セーブ夜間点検): 連打すると完了表示を元のラベルとして覚えてしまい、
+  // 表示が戻らなくなっていた。元のラベルは最初に1回だけ覚え、タイマーも張り直す。
+  const button = btnSaveGame as HTMLButtonElement;
+  const labelEl = button.querySelector<HTMLElement>('.menu-btn-label');
+  const originalLabel = (labelEl ? labelEl.textContent : button.textContent) || 'セーブ';
+  let saveCompleteTimer: number | null = null;
   btnSaveGame.addEventListener('click', () => {
-    const button = btnSaveGame as HTMLButtonElement;
-    // ボタンは「ラベル+説明」の2段構造なので、完了表示はラベルだけを差し替える
-    const labelEl = button.querySelector<HTMLElement>('.menu-btn-label');
-    const original = (labelEl ? labelEl.textContent : button.textContent) || 'セーブ';
     const setLabel = (text: string) => {
       if (labelEl) labelEl.textContent = text; else button.textContent = text;
     };
@@ -2315,8 +2444,10 @@ if (btnSaveGame) {
     if (saved) {
       setLabel('セーブ完了 ✓');
       button.classList.add('save-complete');
-      window.setTimeout(() => {
-        setLabel(original);
+      if (saveCompleteTimer !== null) window.clearTimeout(saveCompleteTimer);
+      saveCompleteTimer = window.setTimeout(() => {
+        saveCompleteTimer = null;
+        setLabel(originalLabel);
         button.classList.remove('save-complete');
       }, 1400);
     }
@@ -2341,6 +2472,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
+    const priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`);
     // 2026/12/14 修正(リリース前点検): 現在の本体が壊れている場合は
     // バックアップ欄へ退避しない(良い控えを壊れた本体で上書きし、
     // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
@@ -2366,6 +2498,10 @@ function restoreSaveContent(content: string, successMessage: string): void {
       const resaved = saveGame(false);
       if (current && currentValid) {
         try { localStorage.setItem(`${SAVE_KEY}_backup`, current); } catch (err) { /* noop */ }
+      } else if (priorBackup) {
+        // 2026/12/15 修正: 本体が壊れていた場合、保存し直しで良い控えまで
+        // 読み込んだ内容に置き換わっていた。置き換え前の控えを残す。
+        try { localStorage.setItem(`${SAVE_KEY}_backup`, priorBackup); } catch (err) { /* noop */ }
       }
       // 2026/12/14 修正(セーブ候補7): 保存し直しに失敗した場合、保存済みの
       // 内容は移行前の旧版のままで、それを同期へ渡すと版数ダウンとして弾かれ
@@ -2521,7 +2657,20 @@ function importSaveFromFile(file: File): void {
       // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
       const importLevel = data.trainer && typeof data.trainer.level === 'number' ? data.trainer.level : null;
       const importCoins = typeof data.coins === 'number' ? data.coins : null;
+      // 2026/12/15 追加(セーブ夜間点検): 保存日時・到達ステージ・証の数も出す
+      const importSavedAt = (typeof data.savedAt === 'number' && Number.isFinite(data.savedAt) && data.savedAt > 0)
+        ? new Date(data.savedAt) : null;
+      const importSavedAtText = importSavedAt
+        ? `保存日時 ${importSavedAt.getFullYear()}/${importSavedAt.getMonth() + 1}/${importSavedAt.getDate()} ${String(importSavedAt.getHours()).padStart(2, '0')}:${String(importSavedAt.getMinutes()).padStart(2, '0')}`
+        : null;
+      const importMaxStage = Array.isArray(data.stages)
+        ? data.stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0)
+        : 0;
+      const importProofs = typeof data.stageProofs === 'number' ? data.stageProofs : null;
       const importSummary = [
+        importSavedAtText,
+        importMaxStage > 0 ? `ステージ${importMaxStage}まで` : 'はじめの島',
+        importProofs !== null ? `証 ${importProofs}個` : null,
         importLevel !== null ? `主人公Lv ${importLevel}` : null,
         importCoins !== null ? `コイン ${importCoins}` : null,
         `パーティ ${data.party.length}体`,

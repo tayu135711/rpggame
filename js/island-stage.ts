@@ -1512,7 +1512,7 @@ function updateIslandPlayer(dt: number) {
     if (typeof fishingState !== 'undefined' && fishingState === 'bite'
       && typeof updateFishingIdle === 'function') updateFishingIdle(dt);
     smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない
-    // まばたき中に会話が始まっても目を閉じたままにしない。ただし会話中は
+    // まばたき中に会話が始まっても目をとじたままにしない。ただし会話中は
     // ムキムキマンの待機が進むため、毎フレーム目を開け直すとまばたきが1フレームで消える
     const inDialogue = typeof dialogueOpen !== 'undefined' && dialogueOpen;
     if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(inDialogue);

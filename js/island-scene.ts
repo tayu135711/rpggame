@@ -1435,6 +1435,15 @@ let takeoIdleTime = 0;
 let takeoBlinkTimer = 3.5;
 let takeoBlinkRemaining = 0;
 
+/** 会話・メニューで待機更新が止まる前に、島NPCの目を開ける */
+function openIslandNpcEyes(): void {
+  takeoBlinkRemaining = 0;
+  mukimukiBlinkRemaining = 0;
+  if (typeof takeoNPC !== 'undefined' && typeof takeoNPC.userData?.setBlink === 'function') takeoNPC.userData.setBlink(false);
+  if (typeof mukimukiNPC !== 'undefined' && typeof mukimukiNPC.userData?.setBlink === 'function') mukimukiNPC.userData.setBlink(false);
+}
+(window as any).openIslandNpcEyes = openIslandNpcEyes;
+
 /** タケオさんの待機アニメ (落ち着いた呼吸 + まばたき + 頷き + 腕のゆらめき) */
 function updateTakeoIdle(dt: number) {
   if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return; // 出かけていて島にいない

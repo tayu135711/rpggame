@@ -121,22 +121,42 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
   const ref: any = fighter.typeRef; if (!ref) return null;
   const build = fighter.evolved && ref.evolvedBuild ? ref.evolvedBuild : ref.build;
   if (typeof build !== 'function') return null;
-  const model = build({ ally: true });
+  const model = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
+  if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   // 2026/11/04 調整: config.ts の ISLAND_RESIDENT_SCALE を使う
   // 2026/11/04 変更: 一律倍率をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。測れないときだけ ISLAND_RESIDENT_SCALE を使う
   const s = typeof companionScaleFor === 'function' ? companionScaleFor(model, 'island') : (typeof ISLAND_RESIDENT_SCALE !== 'undefined' ? ISLAND_RESIDENT_SCALE : 0.48);
   model.scale.set(s, s, s); return model;
 }
 function islandLifeDisposeModel(model: any) { model?.traverse((obj: any) => { if (obj.geometry) obj.geometry.dispose(); if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose?.()); }); }
+function islandResidentVisualKey(fighter: Fighter): string {
+  const eq = fighter.equips || ({} as any);
+  const itemKey = (it: any) => it ? `${it.name || ''}:${it.rarity || it.star || ''}` : '';
+  return `${fighter.evolved ? 'evo' : 'base'}|${itemKey(eq['頭'])}|${itemKey(eq['服'])}|${itemKey(eq['足'])}`;
+}
 function syncIslandResidents() {
   const current = (typeof party !== 'undefined' ? party : []).slice(0, 12);
   for (let i = islandResidents.length - 1; i >= 0; i--) { const resident = islandResidents[i]!; if (!current.includes(resident.fighter)) { islandScene.remove(resident.model); islandLifeDisposeModel(resident.model); islandResidents.splice(i, 1); } }
   current.forEach((fighter: Fighter, index: number) => {
-    if (islandResidents.some(r => r.fighter === fighter)) return;
+    const visualKey = islandResidentVisualKey(fighter);
+    const existing = islandResidents.find(r => r.fighter === fighter);
+    if (existing) {
+      // 2026/12/15 夜間点検: 進化・装備変更後も島住民が古い姿のまま歩いていた
+      if ((existing as any).visualKey === visualKey) return;
+      const model = islandLifeBuildModel(fighter); if (!model) return;
+      model.position.copy(existing.model.position);
+      model.rotation.y = existing.model.rotation.y;
+      islandScene.remove(existing.model); islandLifeDisposeModel(existing.model);
+      islandScene.add(model);
+      existing.model = model;
+      (existing as any).visualKey = visualKey;
+      existing.baseScale = model.scale.x || 1;
+      return;
+    }
     const model = islandLifeBuildModel(fighter); if (!model) return;
     const home = { x: -3.4 + (index % 4) * 2.2, z: 2.6 + Math.floor(index / 4) * 1.5 };
     model.position.set(home.x, 0, home.z); model.rotation.y = Math.random() * Math.PI * 2; islandScene.add(model);
-    islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10, walkPhase: Math.random() * Math.PI * 2, walkAmp: 0, baseScale: model.scale.x || 1 });
+    islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10, walkPhase: Math.random() * Math.PI * 2, walkAmp: 0, baseScale: model.scale.x || 1, visualKey } as any);
   });
 }
 (window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
@@ -175,8 +195,12 @@ function updateIslandLife(dt: number) {
     const bs = r.baseScale || r.model.scale.x || 1;
     r.model.scale.set(bs * (1 - squash), bs * (1 + squash), bs * (1 - squash));
     r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+    // 素材モデル(GLB)の待機・歩行クリップを進める(進めないと骨アニメが固まる)
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(r.model, now);
     // 手足があるモデルだけ、既存の腕・脚を交互に振る。手足は付け足さない。
+    // 素材クリップの骨はミキサーが決めるため上書きしない。
     const ud = r.model.userData || {};
+    const hasAssetMixer = !!(ud.foodMixer || ud.golemMixer || ud.dragonMixer || ud.blockyMixer);
     if (!ud.islandLifeLimbBase) {
       ud.islandLifeLimbBase = {
         armL: ud.armL ? ud.armL.rotation.x : 0,
@@ -186,10 +210,12 @@ function updateIslandLife(dt: number) {
       };
     }
     const swing = Math.sin(r.walkPhase) * 0.5 * r.walkAmp;
-    if (ud.armL) ud.armL.rotation.x = ud.islandLifeLimbBase.armL + swing;
-    if (ud.armR) ud.armR.rotation.x = ud.islandLifeLimbBase.armR - swing;
-    if (ud.legL) ud.legL.rotation.x = ud.islandLifeLimbBase.legL - swing;
-    if (ud.legR) ud.legR.rotation.x = ud.islandLifeLimbBase.legR + swing;
+    if (!hasAssetMixer) {
+      if (ud.armL) ud.armL.rotation.x = ud.islandLifeLimbBase.armL + swing;
+      if (ud.armR) ud.armR.rotation.x = ud.islandLifeLimbBase.armR - swing;
+      if (ud.legL) ud.legL.rotation.x = ud.islandLifeLimbBase.legL - swing;
+      if (ud.legR) ud.legR.rotation.x = ud.islandLifeLimbBase.legR + swing;
+    }
   });
 }
 function getCookingMaterialCount() { return typeof fishFoodCount === 'number' ? fishFoodCount : 0; }

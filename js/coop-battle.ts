@@ -2206,6 +2206,34 @@ function coopEnemyForRef(ref: string | undefined): any {
   return null;
 }
 
+/** モデル再生成後に構え盾・ため光を新しいモデルへ結び直す */
+function coopRefreshStanceGlows(): void {
+  const s = coopSession;
+  const w = window as any;
+  if (!s || !s.battleFighters) return;
+  s.battleFighters.forEach((f) => {
+    const model = (typeof w.findModelFor === 'function') ? w.findModelFor(f) : null;
+    if (!model) return;
+    if ((f as any).coopRetired) { // リタイア者は本体が消えているため光だけ浮かせない
+      if (typeof w.setStanceGlow === 'function') w.setStanceGlow(model, null, f, -1);
+      if (typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+      return;
+    }
+    if (typeof w.setStanceGlow === 'function') {
+      const kind = (f.coverTurns || 0) > 0 ? 'cover' : (f.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      w.setStanceGlow(model, kind, f, -1);
+    }
+    if (typeof w.setChargeGlow === 'function') {
+      if (f.chargingSkill) {
+        w.setChargeGlow(model, true, (f.chargingSkill && f.chargingSkill.element) || f.element || null);
+        if (model.userData.chargeGlow) model.userData.chargeGlow.entity = f;
+      } else {
+        w.setChargeGlow(model, false);
+      }
+    }
+  });
+}
+
 /** 権威stateで表示(HP/MP/状態/しもべ)を同期する。再生の最後とターン開始で呼ぶ */
 function coopSyncFromAuthority(state: CoopBattleState): void {
   const s = coopSession;
@@ -2256,6 +2284,7 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   coopRefreshBattleHud();
   coopApplyDownVisuals();
   coopApplyRetiredVisuals();
+  coopRefreshStanceGlows();
 }
 
 /** 2026/12/09 追加(戦闘リタイア): 離脱した味方のモデルを隠す(placeBattleModels の直後に呼ぶ) */
@@ -4187,14 +4216,10 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   const s = coopSession;
   if (!s) return;
   const w = window as any;
-  // 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構えの残りターンを
-  // ホストの確定状態へ合わせ、構え中の盾表示が正しく消えるようにする。
-  for (const f of (s.battleFighters || [])) {
-    const post = postState.fighters[f.coopIndex];
-    if (!post) continue;
-    f.coverTurns = post.coverTurns ?? 0;
-    f.counterStanceTurns = post.counterStanceTurns ?? 0;
-  }
+  // 2026/12/15 夜間点検: 構えの残りターンを毎イベント冒頭で確定後状態へ
+  // 同期すると、構えを取る前に盾が出て、切れるラウンドは行動前に消えていた。
+  // 構え取得は skill イベントで本人分だけ反映し、期限切れは再生終了後の
+  // coopSyncFromAuthority で反映する。
   if (ev.kind === 'skill') {
     const fighter = coopFighterAt(ev.actorIndex);
     if (!fighter) { coopLog(ev.text); await coopWait(350); return; }
@@ -4208,6 +4233,23 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     if (model && coopSkillRole !== 'attack' && typeof w.triggerSupportSkillMotion === 'function') {
       w.triggerSupportSkillMotion(model, coopSkillRole);
       if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole);
+    }
+    // 構えの取得・交代はこの skill イベントの時点で反映する
+    for (const f of (s.battleFighters || [])) {
+      const post = postState.fighters[f.coopIndex];
+      if (!post) continue;
+      // 本人以外は、かばう交代で消えた分だけ反映する(期限切れはここでは消さない)
+      if (f === fighter) {
+        f.coverTurns = post.coverTurns ?? 0;
+        f.counterStanceTurns = post.counterStanceTurns ?? 0;
+      } else if ((post.coverTurns ?? 0) === 0 && (fighter.coverTurns || 0) > 0) {
+        f.coverTurns = 0;
+        const otherModel = (typeof w.findModelFor === 'function') ? w.findModelFor(f) : null;
+        if (otherModel && typeof w.setStanceGlow === 'function') {
+          const otherKind = (f.counterStanceTurns || 0) > 0 ? 'counter' : null;
+          w.setStanceGlow(otherModel, otherKind, f, -1);
+        }
+      }
     }
     // 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構えに入ったら盾の光を出す
     if (model && typeof w.setStanceGlow === 'function') {
@@ -4251,8 +4293,9 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     if (fighter) {
       const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
       fighter.hp = Math.max(1, ev.amount || fighter.hp);
-      if (model && typeof w.spawnReviveEffect === 'function') w.spawnReviveEffect(model);
+      // triggerReviveVisual が内部で粒子を出すため、直接呼び出しは二重になる
       if (model && typeof w.triggerReviveVisual === 'function') w.triggerReviveVisual(model);
+      if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'revive');
       if (typeof w.showDamagePopup === 'function') w.showDamagePopup(fighter.hp, true, true, 'ally', false, model);
       if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     }
@@ -4494,6 +4537,7 @@ async function coopPlayHeal(ev: CoopEvent): Promise<void> {
   const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
   fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
   if (model && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model);
+  if (model && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'heal');
   if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'ally', false, model);
   if (typeof w.logHeal === 'function') w.logHeal(fighter.name, amount);
   else coopLog(ev.text);
@@ -4527,6 +4571,7 @@ async function coopPlaySummon(ev: CoopEvent): Promise<void> {
   if (typeof w.placeBattleModels === 'function') w.placeBattleModels();
   coopRefreshBattleHud();
   coopApplyDownVisuals();
+  coopRefreshStanceGlows();
   await coopWait(780); // 効果が届く余韻
 }
 

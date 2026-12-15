@@ -568,9 +568,16 @@ if (loadingBlock) {
 // ---------- 実行時チェック: 戦闘開始のほえ演出 (battle-effects.ts を抜き出して動かす) ----------
 const roarCode = extractFunctionTo(effectsSrc,
   'function playBattleStartRoar(', 'window.playBattleStartRoar = playBattleStartRoar;');
+// 2026/12/15 追随: ほえ演出は待機上書き防止に begin/endOverlayMotion を
+// 呼ぶようになった。単体抽出では未定義になるため、実物の補助関数も
+// 一緒に抜き出して前に付ける(スタブではなく実コードで数える)。
+const overlayCode = extractFunctionTo(effectsSrc,
+  'function beginOverlayMotion(', 'function triggerSupportSkillMotion(');
 check('playBattleStartRoar を抜き出せた', !!roarCode);
-if (roarCode) {
-  const code = stripTsAnnotations(roarCode)
+check('begin/endOverlayMotion を抜き出せた', !!overlayCode);
+if (roarCode && overlayCode) {
+  const code = stripTsAnnotations(overlayCode).replace(/\(mesh: any\)/g, '(mesh)') // stripTsAnnotations が ): void を先に外す + '\n'
+    + stripTsAnnotations(roarCode)
     .replace('function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void)', 'function playBattleStartRoar(mesh, isBoss, onDone)')
     + '\nreturn playBattleStartRoar;';
   let fakeNow = 0;
@@ -601,6 +608,8 @@ if (roarCode) {
   check('playBattleStartRoar は終わったら onDone を呼ぶ', doneCount === 1);
   check('playBattleStartRoar は終わったら scale・位置・傾きを元に戻す',
     mesh.scale._v === 1 && mesh.position.y === 0.5 && mesh.rotation.x === 0.1);
+  check('playBattleStartRoar は終わったらオーバーレイ数を戻す',
+    mesh.userData.overlayMotionCount === 0);
   check('playBattleStartRoar はボスのときほえ声の SFX を鳴らす', roarSfxCount === 1);
   check('playBattleStartRoar はカメラを揺らす', shakeCount === 1);
   roarSfxCount = 0;

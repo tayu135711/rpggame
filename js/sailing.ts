@@ -8192,6 +8192,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         }
       }
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
+      ship.mesh.rotation.order = 'YXZ'; // ヨー→ピッチ→ロールの順でないと方位で船首の上下が横揺れに化ける
       ship.mesh.rotation.set(
         Math.sin(sailTime * 0.95 + ship.def.phase) * 0.02,
         ship.heading - Math.PI,
@@ -8227,6 +8228,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       ship.z += Math.cos(ship.leaveHeading) * sp * dt;
       ship.heading = ship.leaveHeading;
       ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
+      ship.mesh.rotation.order = 'YXZ';
       ship.mesh.rotation.set(0, ship.heading - Math.PI, Math.sin(sailTime * 0.8 + ship.def.phase) * 0.03);
       if (elapsed > 6) {
         ship.mode = 'gone';
@@ -8243,10 +8245,14 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         const spot = sailPickEnemyShipRespawn(area, Math.random, bx, bz, others, { x: ship.def.x, z: ship.def.z });
         ship.def.x = spot.x;
         ship.def.z = spot.z;
+        ship.x = spot.x; // 再出現の1フレームだけ旧位置・沈んだ姿で見せない
+        ship.z = spot.z;
+        ship.mesh.position.set(spot.x, 0, spot.z);
         ship.patrolT = 0;
         ship.chaseSpeedNow = 0;
         ship.partyIdx = sailPickSeaParty(ship.def.areaId, Math.random, !!ship.def.big);
         sailRefreshEnemyShipLabel(ship);
+        ship.mesh.rotation.order = 'YXZ';
         ship.mesh.rotation.set(0, 0, 0);
         ship.mesh.visible = true;
         ship.mode = 'patrol';
@@ -8606,7 +8612,7 @@ function updateSailing(dt: number): void {
   const wantsShipDash = !!(typeof keys !== 'undefined' && (keys['shift'] || keys['b'] || (keys as any)['B']))
     || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld());
   const shipDashing = typeof window.updateDashStamina === 'function'
-    ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput)
+    ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput, null)
     : wantsShipDash && hasInput;
   sailShipDashingNow = shipDashing;
   // 2026/12/10 追加: 渦潮ブースト (渦に入ると3秒だけ最高速1.6倍。ダッシュと重なる)
@@ -8877,6 +8883,7 @@ function updateSailing(dt: number): void {
   // 上下は水面の波 (海の改善) と緩やかな船体の揺れを重ねる
   boat.position.y = sailWaveHeight(boat.position.x, boat.position.z, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7
     + sway.y;
+  boat.rotation.order = 'YXZ'; // ヨー→ピッチ→ロールの順でないと方位で船首の上下が横揺れに化ける
   boat.rotation.set(
     sway.pitch + boostPitch,
     sailHeading - Math.PI,

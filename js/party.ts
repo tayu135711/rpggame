@@ -631,7 +631,7 @@ function gainExp(fighter: Fighter, amount: number): void {
       fighter.maxHp += hpBoost;
       fighter.atk   += atkBoost;
       fighter.hp     = fighter.maxHp;
-      fighter._iconUrl = null; fighter._statusPreviewUrl = null; // 進化後の見た目でアイコンを作り直す
+      fighter._iconUrl = null; fighter._statusPreviewUrl = null; fighter._portraitUrl = null; // 進化後の見た目でアイコン・ポートレートを作り直す
 
       // 進化後専用技(EVOLVED_SKILL_PROFILES)の習得 (2026/08/17 追加)
       let learnedSkill = null;
@@ -1270,8 +1270,9 @@ function updatePartyPanel(): void {
  * @param {object} type - ENEMY_TYPES の要素 (または { build, color } を持つオブジェクト)
  */
 function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
-  if (!type.build) return;
-  const m         = type.build({ ally: true, hatless: !!fighter?.equips?.['頭'] });
+  const build = (fighter?.evolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
+  if (!build) return;
+  const m         = build({ ally: true, hatless: !!fighter?.equips?.['頭'] }); // 進化後は進化後の姿
   const angle      = player.rotation.y;
   // 2026/11/04 変更: 一律0.65倍をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。装備の見た目を付ける前に測る
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(m, 'field') : 0.65;
@@ -1520,10 +1521,13 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
     if (typeof ud[key] !== 'number') ud[key] = node.rotation.x;
     node.rotation.x = ud[key] + amount;
   };
-  limb(ud.legL, '_followLegLBaseX', swing);
-  limb(ud.legR, '_followLegRBaseX', -swing);
-  limb(ud.armL, '_followArmLBaseX', -swing * 0.8);
-  limb(ud.armR, '_followArmRBaseX', swing * 0.8);
+  // 素材クリップの骨はミキサーが決める。ここで上書きすると素材の腕・足の動きが消える
+  if (!hasAssetClip) {
+    limb(ud.legL, '_followLegLBaseX', swing);
+    limb(ud.legR, '_followLegRBaseX', -swing);
+    limb(ud.armL, '_followArmLBaseX', -swing * 0.8);
+    limb(ud.armR, '_followArmRBaseX', swing * 0.8);
+  }
 
   // 葉スカート・巾着・塩漬けの花・釣り竿は少し遅れて揺れる
   const lagSwing = Math.sin(phase - c.lagPhase) * c.lagSway * strength;
@@ -1549,9 +1553,13 @@ function updateFieldFollowers(dt: number): void {
     const dz = leaderPos.z - model.position.z;
     const dist = Math.hypot(dx, dz);
     let moved = 0;
+    const startX = model.position.x;
+    const startZ = model.position.z;
+    let warped = false;
     // 落とし穴・はしご・ワープなどで大きく離れたら、リーダーの後ろへ寄せる。
     // 以前はリーダーとまったく同じ位置に置いていたため、主人公に重なって見えた
     if (dist > 14) {
+      warped = true;
       placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       model.userData._stairY = (typeof (window as any).stairsHeightAt === 'function')
         ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
@@ -1562,6 +1570,7 @@ function updateFieldFollowers(dt: number): void {
       moved = moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt);
       if (moved <= 0.0005 && dist > 6) {
         // 壁で進めないまま大きく離れたら、リーダーの後ろへ寄せる(置き去り防止)
+        warped = true;
         placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       }
     }
@@ -1587,17 +1596,24 @@ function updateFieldFollowers(dt: number): void {
         }
       }
       if (Math.hypot(model.position.x - other.pos.x, model.position.z - other.pos.z) < minDist * 0.72) {
+        warped = true;
         placeFollowerBehindLeader(model, leaderPos, leaderAngle, gap);
       }
     }
+    // 2026/12/15 夜間点検: 重なり押し出しも実移動として数え、向きは実変位方向へ。
+    // ワープ配置だけは歩行扱いせず、向きを即合わせる。
+    const actualDx = model.position.x - startX;
+    const actualDz = model.position.z - startZ;
+    const actualMoved = Math.hypot(actualDx, actualDz);
+    if (!warped) moved = Math.max(moved, actualMoved);
     // 向き: 歩いているときは進行方向、止まっているときはリーダーの向きへ寄せる。
     // 以前は止まると最後の接近方向のまま残り、龍などが横向きで止まって見えた
-    const desiredAngle = moved > 0.0005
-      ? Math.atan2(dx, dz)
+    const desiredAngle = warped ? leaderAngle
+      : (moved > 0.0005 && actualMoved > 0.0005) ? Math.atan2(actualDx, actualDz)
       : leaderAngle;
     let angleDelta = desiredAngle - model.rotation.y;
     angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
-    model.rotation.y += angleDelta * Math.min(1, dt * FIELD_FOLLOW_MOTION.turnRate);
+    model.rotation.y += angleDelta * (warped ? 1 : Math.min(1, dt * FIELD_FOLLOW_MOTION.turnRate));
     // 階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)
     const stairY = (typeof (window as any).stairsHeightAt === 'function')
       ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
@@ -1608,7 +1624,7 @@ function updateFieldFollowers(dt: number): void {
     // 歩行モーション(上下の弾みは位置へ、伸び縮み・手足・部品の揺れは姿勢へ)
     updateFollowerWalkMotion(model, dt || 0.016, moved);
     model.position.y = smoothStairY + (model.userData._followWalkBob || 0)
-      + Math.sin(performance.now() / 400 + model.id) * 0.02;
+      + (0.5 + 0.5 * Math.sin(performance.now() / 400 + model.id)) * 0.02; // 地面へ沈まない
     placed.push({ pos: model.position, radius: model.userData.followRadius });
     leaderPos = model.position;
     leaderModel = model;
@@ -2269,7 +2285,7 @@ window.maybeEnemyCounterStanceAttack = maybeEnemyCounterStanceAttack;
  * 挑発中の敵がいないときだけ、味方の単体直接攻撃の対象をかばう側の敵へ寄せる。
  * 通常の敵はかばう状態を持たないため、通常戦闘では何も起きない。
  */
-function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined): { target: BattleEnemy | null; covered: boolean } {
+function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined, opts?: { deferVisual?: boolean }): { target: BattleEnemy | null; covered: boolean; coverer?: BattleEnemy; coveredFrom?: BattleEnemy } {
   if (!e || e.hp <= 0) return { target: e ?? null, covered: false };
   const bs = (typeof window !== 'undefined') ? (window as any).battleState : null;
   const enemies: BattleEnemy[] = (bs && Array.isArray(bs.enemies)) ? bs.enemies : [];
@@ -2279,11 +2295,13 @@ function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined): { target: B
   if (!coverer) return { target: e, covered: false };
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
   log(`<span style="color:var(--blue); font-weight:bold;">${esc(coverer.type.name)} が ${esc(e.type.name)} を かばった！</span>`);
-  const coverMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(coverer) : coverer.mesh;
-  if (coverMesh && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverMesh);
-  const coveredMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(e) : e.mesh;
-  if (coverMesh && typeof (window as any).playCoverStepMotion === 'function') (window as any).playCoverStepMotion(coverMesh, coveredMesh);
-  return { target: coverer, covered: true };
+  if (!opts?.deferVisual) {
+    const coverMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(coverer) : coverer.mesh;
+    if (coverMesh && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverMesh);
+    const coveredMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(e) : e.mesh;
+    if (coverMesh && typeof (window as any).playCoverStepMotion === 'function') (window as any).playCoverStepMotion(coverMesh, coveredMesh);
+  }
+  return { target: coverer, covered: true, coverer, coveredFrom: e };
 }
 window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;
 

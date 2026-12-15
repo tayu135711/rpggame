@@ -1789,7 +1789,10 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
     battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
   }).invoke;
-  const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
+  // 2026/12/15 追随: 支援モーションは mesh.userData.supportMotionCount で
+  // 実行中を数えるようになった(自分対象の受け手反応と重ねないため)。
+  // 実物のモデルは userData を必ず持つので、モックにも足す。
+  const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 }, userData: {} };
 
   animate(mesh, 'heal');
   now += 1400;
@@ -1880,7 +1883,13 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   const allies = [{ visible: true }, { visible: false }];
   const overlay = { classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) } };
   const caption = { textContent: '' };
+  // 2026/12/15 追随: 登場カットは待機上書き防止に begin/endOverlayMotion を
+  // 呼ぶようになった。単体抽出では同ファイルの補助関数が無いため、
+  // 実物と同じ数え方をするスタブを渡し、開始と終了が釣り合うことも見る。
+  let overlayBegun = 0, overlayEnded = 0;
   const runtime = loadActualFunction('js/battle-effects.ts', 'playBossEntranceCinematic', {
+    beginOverlayMotion: (m) => { overlayBegun++; m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1; },
+    endOverlayMotion: (m) => { overlayEnded++; m.userData.overlayMotionCount = Math.max(0, (m.userData.overlayMotionCount || 0) - 1); },
     BOSS_ENTRANCE_PROFILES: {
       9: { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600,
         cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25,
@@ -1918,6 +1927,9 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   assert.deepStrictEqual(allies.map(ally => ally.visible), [true, false], '登場後に味方の元の表示状態へ戻す');
   assert.deepStrictEqual([mesh.position.x, mesh.position.y, mesh.position.z, mesh.scale.x, mesh.rotation.y], [1, 0, -2, 2, 0.25]);
   assert.strictEqual(classes.has('active'), false);
+  assert.strictEqual(overlayBegun, 1, '登場カット開始で待機上書きを止める');
+  assert.strictEqual(overlayEnded, 1, '登場カット終了で待機上書き防止を解く');
+  assert.strictEqual(mesh.userData.overlayMotionCount, 0, 'オーバーレイ数が残らない');
 });
 
 test('島チュートリアルは釣り場・船の到着会話が終わるまで出発を許可しない', () => {
@@ -2789,7 +2801,7 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   test('ボックス3D: 冷蔵庫内の仲間は棚ごとの経路を歩き、進行方向へ向きを変える', () => {
     assert(dex.includes('box-fridge-showcase') && dex.includes('box-fridge-canvas'), '冷蔵庫シーンを表示する');
     assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
-    assert(dex.includes('Math.atan2(dx, dz)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
+    assert(dex.includes('Math.atan2(velX, velZ)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });
   test('イベント第1章: 難破船はイベントタブから直接出発し、ボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
     // 2026/12/07 変更: 実りのオアシス削除に伴い、旧ハブ(船長の影→難破船出現)は廃止。

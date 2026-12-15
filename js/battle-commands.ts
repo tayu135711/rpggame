@@ -522,6 +522,8 @@ async function executeGroupDefend(fighters: Fighter[]): Promise<void> {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.defend === 'function') window.SFX.defend();
   log(fighters.length > 1 ? 'みんなで ぼうぎょの かまえ！' : `${escapeHtml(fighters[0]!.name)} は ぼうぎょの かまえ！`);
   await wait(320);
+  // 強調表示で隠した非防御味方を戻す(戻さないと敵の全体攻撃・召喚等の間も消えたまま)
+  if (typeof (window as any).resetAllAllyPoses === 'function') (window as any).resetAllAllyPoses();
 }
 window.executeGroupDefend = executeGroupDefend;
 
@@ -4239,6 +4241,7 @@ if (btnRun) {
       battleCameraActionLocked = true;
       if (typeof window.getAllFighters === 'function') {
         window.getAllFighters().forEach((f: Fighter) => {
+          if (f.hp <= 0) return; // ひんしの味方は逃走モーションで立ち上がらせない
           const model = typeof window.findModelFor === 'function' ? window.findModelFor(f) : null;
           if (model && typeof window.triggerAttackMotion === 'function') {
             window.triggerAttackMotion(model, { x: 0, z: 1 }, 'normal', {}); // 手前方向へ走る

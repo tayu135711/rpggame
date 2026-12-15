@@ -1078,7 +1078,8 @@ function endBossDialogueStaging(immediate: boolean = false): void {
   if (Array.isArray(registry) && st.registryEntry) {
     (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => entry !== st.registryEntry);
   }
-  if (st.mesh && st.mesh.userData) delete st.mesh.userData.dialogueTalkAnim;
+  if (st.mesh && typeof (window as any).restoreDialogueSpeakerPose === 'function') (window as any).restoreDialogueSpeakerPose(st.mesh);
+  else if (st.mesh && st.mesh.userData) delete st.mesh.userData.dialogueTalkAnim;
   if (st.owned && st.mesh) {
     if (window.scene) window.scene.remove(st.mesh);
     if (typeof disposeStageGeometry === 'function') disposeStageGeometry(st.mesh);
@@ -1748,6 +1749,12 @@ function animate() {
     // 通常は actuallyStartBattle 側で確認を閉じるので、ここは保険。
     // ゲート/宝箱/回復スポット/会話/ステージ選択/探索中メニュー(パーティ・ずかん等)の表示中は操作を止める(演出・カメラはそのまま)
     // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)のconfirmDialogOpenに統合された
+    // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
+    // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
+    if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    if (typeof window.updateCharacterPresentation === 'function' && typeof player !== 'undefined' && player) {
+      window.updateCharacterPresentation(player, performance.now());
+    }
 
   } else if (!battleState) {
     // フィールド探索
@@ -1777,6 +1784,16 @@ function animate() {
     // (位置は updateStage16Trolley が線路に沿って進める。操作はブレーキ・
     // 分岐の進路選択・停車中の降車と発車だけ)
     if ((window as any).stage16TrolleyRiding) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
+    // 宝箱演出中は移動を止める(演出が向きを決めるため、向いたまま横へ滑っていた)
+    if (player && player.userData && player.userData.chestOpenAnim) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
+    // 癒しの泉の回復モーション中も移動を止める(腕を上げたまま脚が止まって滑っていた)
+    if (player && player.userData && player.userData.fieldHealMotionUntil > performance.now()) {
       desiredDx = 0; desiredDz = 0;
       smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
     }
@@ -1811,6 +1828,14 @@ function animate() {
       : { x: 0, z: 0 };
     const driftX = eventDrift.dx + stage4Drift.dx + sodaPush.x;
     const driftZ = eventDrift.dz + stage4Drift.dz + sodaPush.z;
+    // 会話・入場などで外から向きを変えられたら、移動とミニマップの向き変数へ取り込む
+    // (取り込まないと移動開始時に古い向きへ跳ねてから回り直し、ミニマップもずれていた)
+    if (player && typeof player.rotation?.y === 'number'
+      && Math.abs(Math.atan2(Math.sin(player.rotation.y - playerAngle), Math.cos(player.rotation.y - playerAngle))) > 0.001
+      && !(player.userData && player.userData.chestOpenAnim)) {
+      playerAngle = player.rotation.y;
+      window.playerAngle = playerAngle;
+    }
     const hasMovement = movingInput || Math.hypot(driftX, driftZ) > 0.01;
     if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
@@ -1822,7 +1847,7 @@ function animate() {
       const onHoneyTrap = typeof (window as any).isOnHoneyTrap === 'function'
         && (window as any).isOnHoneyTrap(player.position.x, player.position.z);
       const isDashing = typeof window.updateDashStamina === 'function'
-        ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput)
+        ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput, player)
         : wantsDash && movingInput && !onHoneyTrap;
       const dashMult = isDashing ? 1.45 : 1.0;
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
@@ -2430,10 +2455,23 @@ function animate() {
         e.mesh.position.y = Math.max(chargeBob, idleBob + walkBob);
         const swing = Math.sin(fw.phase) * 0.5 * fw.amp;
         const base = eud.fieldWalkLimbBase;
-        if (eud.armL) eud.armL.rotation.x = base.armL + swing;
-        if (eud.armR) eud.armR.rotation.x = base.armR - swing;
-        if (eud.legL) eud.legL.rotation.x = base.legL - swing;
-        if (eud.legR) eud.legR.rotation.x = base.legR + swing;
+        const hasAssetClip = !!(eud.foodMixer || eud.golemMixer || eud.dragonMixer);
+        if (hasAssetClip) {
+          // 素材敵は移動中も待機クリップのまま滑っていた。歩行/待機クリップを切り替え、
+          // 骨である腕・脚を手続き振りで上書きしない
+          const clipState = fw.amp > 0.15 ? 'walk' : 'idle';
+          if (eud._fieldClipState !== clipState) {
+            eud._fieldClipState = clipState;
+            if (eud.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') (window as any).playFoodMonsterClip(e.mesh, clipState);
+            else if (eud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') (window as any).playStoneGolemClip(e.mesh, clipState);
+            else if (eud.dragonMixer && typeof (window as any).playDragonClip === 'function') (window as any).playDragonClip(e.mesh, clipState === 'walk' ? 'Walk_menacing_loop' : 'Flying_loop', true, 1);
+          }
+        } else {
+          if (eud.armL) eud.armL.rotation.x = base.armL + swing;
+          if (eud.armR) eud.armR.rotation.x = base.armR - swing;
+          if (eud.legL) eud.legL.rotation.x = base.legL - swing;
+          if (eud.legR) eud.legR.rotation.x = base.legR + swing;
+        }
       }
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 

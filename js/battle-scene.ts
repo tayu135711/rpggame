@@ -2124,8 +2124,8 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
     const needsLegL = !m.userData.legL;
     const needsLegR = !m.userData.legR;
     // 2026/12/02 追加: 分別ルールで手足なしのキャラは何も付けない。
-    const policy = (m.userData.heroForm === 'slime' || m.userData.heroForm === 'golem' || m.userData.heroForm === 'ghost')
-      ? 'none' : limbPolicyFor(opts.name || '');
+    const policy = (m.userData.isDrawnAllyModel || m.userData.heroForm === 'slime' || m.userData.heroForm === 'golem' || m.userData.heroForm === 'ghost')
+      ? 'none' : limbPolicyFor(opts.name || ''); // 描いた味方は名前で手足・武器を足さない
     m.userData.limbPolicy = policy;
     if (policy === 'none') return;
     // 2026/12/02 修正: 以前は腕が2本ともあるとここで return して足が付かなかった。
@@ -2529,6 +2529,9 @@ function placeBattleModels(): void {
     const allyWeaponKind = weaponKindForUltimateMotion(f.typeRef?.ultimateMotion)
       || weaponKindForName(String(f.name || ''));
     ensureModelArmNodes(m, { name: f.name, weaponKind: allyWeaponKind });
+    if (typeof f.hp === 'number' && f.hp <= 0 && typeof (window as any).applyFaintFinalPose === 'function') {
+      (window as any).applyFaintFinalPose(m);
+    }
     battleScene.add(m);
     allyModels.push(m);
   });

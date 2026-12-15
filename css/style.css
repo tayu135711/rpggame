@@ -14287,7 +14287,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #battle-canvas.crit-punch,
   body.portrait-orientation-blocked #battle-title,
   body.portrait-orientation-blocked #boss-entrance-cinematic,
-  body.portrait-orientation-blocked #boss-entrance-cinematic * {
+  body.portrait-orientation-blocked #boss-entrance-cinematic *,
+  /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
+     CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
+  body.portrait-orientation-blocked #coop-anime-fx,
+  body.portrait-orientation-blocked #coop-anime-fx *,
+  body.portrait-orientation-blocked #coop-anime-fx.finisher::before,
+  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-bottom,
+  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #enemy-hp-float,
+  body.portrait-orientation-blocked #battle-overlay.battle-ui-entering #battle-nutrition-feedback {
     animation-play-state: paused !important;
   }
   #orientation-hint {

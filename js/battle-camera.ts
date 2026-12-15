@@ -1359,7 +1359,14 @@ function cineCut(kind: string, opts: any = {}): void {
       const canvasEl = document.getElementById('battle-canvas');
       if (canvasEl) {
         canvasEl.classList.add('cine-impact');
-        setTimeout(() => canvasEl.classList.remove('cine-impact'), 85);
+        // loop32: 同じ着弾のcrit-punch(loop31で倍速追随)に対し、色反転だけ
+        // 実時間85ms固定で2倍速では相対的に倍長く残っていた
+        const cineImpactScale = (typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0)
+          ? window.battleTimeScale : 1;
+        setTimeout(() => canvasEl.classList.remove('cine-impact'), 85 / cineImpactScale);
+        // loop32: カットイン着弾のcrit-punchも会心側のinline duration任せで、
+        // 速度変更後は古い長さのままだった。ここでも倍速に合わせる
+        canvasEl.style.animationDuration = `${320 / cineImpactScale}ms`;
         canvasEl.classList.remove('crit-punch'); void canvasEl.offsetWidth; canvasEl.classList.add('crit-punch');
       }
     }

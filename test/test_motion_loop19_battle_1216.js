@@ -86,7 +86,7 @@ const guardAll = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [
 
 // ---------- 3(協力): 弱点変更で新しい弱点属性の光を出す ----------
 {
-  const seg = segment(coopSrc, 'if (ev.weakness && s.displayState)', "if (typeof ev.focusIdx === 'number'");
+  const seg = segment(coopSrc, 'if (ev.weakness && COOP_ELEMENTS.includes(ev.weakness) && s.displayState)', "if (typeof ev.focusIdx === 'number'");
   check('協力弱点変更再生: 表示更新に加えて弱点属性の光をボス位置に出す',
     seg.includes('s.displayState.weakness = ev.weakness')
     && seg.includes('spawnSkillChargeEffect(weaknessMesh, ev.weakness)'));

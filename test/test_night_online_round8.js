@@ -16,7 +16,7 @@ check('協力メンテナンス1013案内がある', coop.includes('1013') && co
 check('協力ロビー復帰で準備解除を送る',
   coop.includes("coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });\n    coopSession.readyFighters = {};"));
 check('お知らせ取得失敗で読み込み固まりにならない',
-  hub.includes("try { result = await onlineApi('GET', '/api/v1/announcements'); }"));
+  hub.includes("try { result = await onlineApi('GET', '/api/v1/announcements?includeImages=false'); }"));
 check('プレゼント取得失敗で読み込み固まりにならない',
   hub.includes("try { result = await onlineApi('GET', '/api/v1/presents'); }"));
 check('アリーナホーム取得失敗で読み込み固まりにならない',

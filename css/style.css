@@ -14063,9 +14063,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #dex-new-registration,
   body.portrait-orientation-blocked #dex-viewer-effect-layer *,
   /* 2026/12/16 追加(モーション点検ループ25): ステージクリア祝いの
-     タイトルポップ(0.6秒)・ステージ名帯(0.4秒+遅延0.25秒)も、JS側の
-     演出仮想時計と違い縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
-  body.portrait-orientation-blocked #stage-clear-celebration.show * {
+     タイトルポップ(0.6秒)・ステージ名帯(0.4秒+遅延0.25秒)と進化モーダルの
+     発光・変身フラッシュも縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #stage-clear-celebration.show *,
+  body.portrait-orientation-blocked #evolution-modal * {
     animation-play-state: paused !important;
   }
   #orientation-hint {

@@ -2933,8 +2933,16 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
   log(`<b>${escapeHtml(actor.name)}</b>は おべんとうを あげた！`);
   logHeal(target.name, healed);
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  // loop25: 渡す側が無動作で、回復した対象だけが光っていた(アイテム回復は
+  // 使用モーション+受け側反応がある)。渡す動きと受け側反応をそろえる。
+  const actorModel = (typeof window.findModelFor === 'function') ? window.findModelFor(actor) : null;
+  if (actorModel && actor !== target && typeof window.triggerItemUseMotion === 'function') {
+    window.triggerItemUseMotion(actorModel, !!(actor as any).isTrainer);
+  }
   const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
   if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
+  if (targetModel && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'heal');
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally', false, targetModel);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
   updateAllyHpList();
@@ -3661,8 +3669,23 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
 
+  // loop25: 縦持ちゲート裏で変身・閉じるボタン表示が進んでしまい、横に
+  // 戻したときには進化の見せ場が終わっていた(合成・料理の保留と同じ扱い)。
+  // ゲート中は残り時間を消費せず、横復帰で続きから進める(表示時間は不変)。
+  const evolutionHeldTimeout = (fn: () => void, ms: number): void => {
+    let remainMs = ms;
+    const tick = () => {
+      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked();
+      if (blocked) { setTimeout(tick, 100); return; }
+      if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
+      setTimeout(fn, Math.max(0, remainMs));
+    };
+    tick();
+  };
+
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
-  setTimeout(() => {
+  evolutionHeldTimeout(() => {
     if (typeof window.triggerScreenFlashGlobal === 'function') window.triggerScreenFlashGlobal('#ffffff', 0.95);
     if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.18);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.evolve === 'function') window.SFX.evolve();
@@ -3702,7 +3725,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
     }
 
     // 閉じるボタンを表示
-    setTimeout(() => {
+    evolutionHeldTimeout(() => {
       if (closeBtn) closeBtn.style.display = 'inline-block';
     }, 400);
   }, 1800);
@@ -4341,7 +4364,17 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   }
 
   // 演出の入り: 技のときだけ寄って、通常攻撃は広い画のまま(通常敵と同じ作法)
-  if (typeof window.showAllyModel === 'function') window.showAllyModel(primaryTarget, true);
+  // loop25: 回復・復活・バフ・挑発は味方が対象ではないのに、抽選した
+  // primaryTarget が前に出て「狙われている」ように見えていた(かばう表示は
+  // loop15で攻撃だけに絞ったが強調が残っていた)。攻撃する行動だけ強調し、
+  // 全体技は協力の大技再生と同じく対象全員を強調する。
+  if (typeof window.showAllyModel === 'function' && arenaAttacking) {
+    if (arenaIsAoe) {
+      alive.forEach((f: Fighter, i: number) => window.showAllyModel!(f, true, i > 0));
+    } else {
+      window.showAllyModel(primaryTarget, true);
+    }
+  }
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   if (useSkill) {
@@ -4538,6 +4571,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       // 復活した個体だけに入場姿勢(既存個体は再配置でも動かさない)
       if (typeof (window as any).triggerBattleEntranceForModels === 'function') (window as any).triggerBattleEntranceForModels([revivedMesh]);
       if (revivedMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(revivedMesh);
+      // loop25: 復活後のHP数字と受け側反応が無く、協力・対戦の復活再生や
+      // アリーナの回復と比べて「何HPで戻ったか」が頭上に出なかった。
+      if (revivedMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(revivedMesh, 'revive');
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(en.hp, false, true, 'enemy', false, revivedMesh, revived.length > 1, '', revived.length > 1 ? en.type.name : '');
       log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(en.type.name)} が ふっかつした！</span>`);
     });
     // 復活+回復の技: いちばん傷ついた生存味方1人を回復する
@@ -4551,6 +4588,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           logHeal(healOne.type.name, healOne.hp - hpBefore);
           const healMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(healOne) : healOne.mesh;
           if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(healMesh, { color: 0x5be0ff });
+          if (healMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(healMesh, 'heal');
           if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healOne.hp - hpBefore, false, true, 'enemy', false, healMesh, false, '', healOne.type.name);
         }
       }

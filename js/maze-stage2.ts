@@ -166,11 +166,11 @@ let stage2PondGuard: any = null;
 let stage2PondGuardRiseT = 1;
 
 /** 辺の位置に取り外し壁を置く (池の周囲・橋の出入口用) */
-function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }): MazeRemovableWallHandle {
+function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }, riseIn: boolean = false): MazeRemovableWallHandle {
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
   const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
-  if (edge.dir === 'E') return addRemovableWallSegment(cellToWorldX(edge.c) + cellConst / 2, cellToWorldZ(edge.r), wallThick, cellConst);
-  return addRemovableWallSegment(cellToWorldX(edge.c), cellToWorldZ(edge.r) + cellConst / 2, cellConst, wallThick);
+  if (edge.dir === 'E') return addRemovableWallSegment(cellToWorldX(edge.c) + cellConst / 2, cellToWorldZ(edge.r), wallThick, cellConst, { riseIn });
+  return addRemovableWallSegment(cellToWorldX(edge.c), cellToWorldZ(edge.r) + cellConst / 2, cellConst, wallThick, { riseIn });
 }
 
 /** 見た目の水位・レバー・金箱・兵隊を現在の補間値へ反映する(判定には触らない) */
@@ -217,19 +217,21 @@ function applyStage2WaterVisual(): void {
  * 水位を切り替える。drained=true で池底が歩けるようになり橋は使えなくなる。
  * false で水が戻り、橋が使えるようになる。判定(壁)は即時、見た目だけ補間する。
  */
-function setStage2WaterLevel(drained: boolean, cols: number, rows: number): void {
+function setStage2WaterLevel(drained: boolean, cols: number, rows: number, animate: boolean = false): void {
   stage2WaterDrained = drained;
-  for (const h of stage2PondPerimeterHandles) removeRemovableWallSegment(h);
+  // 2026/12/16 変更(モーション点検ループ12): 操作時は開く壁を沈め、
+  // 塞ぐ壁をせり上げる(判定は即時)。初期配置は演出なしで即時に置く。
+  for (const h of stage2PondPerimeterHandles) removeRemovableWallSegment(h, { instant: !animate });
   stage2PondPerimeterHandles = [];
-  for (const h of stage2BridgeGateHandles) removeRemovableWallSegment(h);
+  for (const h of stage2BridgeGateHandles) removeRemovableWallSegment(h, { instant: !animate });
   stage2BridgeGateHandles = [];
   if (drained) {
-    for (const edge of wagashiBridgeGateEdges(cols, rows)) stage2BridgeGateHandles.push(addStage2EdgeSegment(edge));
+    for (const edge of wagashiBridgeGateEdges(cols, rows)) stage2BridgeGateHandles.push(addStage2EdgeSegment(edge, animate));
   } else {
-    for (const edge of wagashiPondPerimeterEdges(cols, rows)) stage2PondPerimeterHandles.push(addStage2EdgeSegment(edge));
+    for (const edge of wagashiPondPerimeterEdges(cols, rows)) stage2PondPerimeterHandles.push(addStage2EdgeSegment(edge, animate));
   }
-  // 初期配置(レバー未生成)は即時、操作時は updateStage2Watergate が補間する
-  if (!stage2WatergateLever) stage2WaterLevelAnim = drained ? 0 : 1;
+  // 初期配置は即時、操作時は updateStage2Watergate が補間する
+  if (!animate) stage2WaterLevelAnim = drained ? 0 : 1;
   applyStage2WaterVisual();
   if (drained && !stage2PondGuardSpawned) {
     stage2PondGuardSpawned = true;
@@ -311,7 +313,7 @@ function updateStage2Watergate(dt: number = 0.016): void {
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   if ((keys['z'] || keys['enter']) && performance.now() > stage2WatergateInteractionUntil) {
     stage2WatergateInteractionUntil = performance.now() + 900;
-    setStage2WaterLevel(!stage2WaterDrained, cols, rows);
+    setStage2WaterLevel(!stage2WaterDrained, cols, rows, true);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
     if (typeof window.showToast === 'function') {
       window.showToast(stage2WaterDrained ? '水門を開いた！ 池の水が抜けていく……' : '水門を閉めた！ 池に水が戻ってきた');

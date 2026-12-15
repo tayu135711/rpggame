@@ -971,6 +971,7 @@ interface MazeWallCollider {
 interface MazeRemovableWallHandle {
   mesh: any;
   collider: MazeWallCollider;
+  height?: number; // 沈下/せり上がりの移動量(壁の高さ)
 }
 
 function createMazeWallSegmentMesh(width: number, wallH: number, depth: number, worldOffset = 0): any {
@@ -1028,15 +1029,93 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number, he
 
 /**
  * 取り外し可能な壁セグメント (2026/08/04 追加: ステージ4・6・7の「釣りゲート」用)。
+ * 2026/12/16 変更(モーション点検ループ12): 開閉が二値で壁が瞬時に
+ * 出現/消失していた。当たり判定は従来どおり即時に切り替え、見た目だけ
+ * 短く沈める/せり上げる。沈み切ったらジオメトリを破棄する
+ * (壁マテリアル wallMat は共有なので破棄しない)。
+ * 初期配置は従来どおり即時表示で、途中で塞ぐ場合だけ riseIn を渡す。
  */
-function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number): MazeRemovableWallHandle {
+interface RemovableWallAnim {
+  mesh: any;
+  followers: Array<{ mesh: any; baseY: number }>; // 一緒に沈むパネル等
+  fromY: number;
+  toY: number;
+  t: number;
+  duration: number;
+  removeAtEnd: boolean;
+}
+let removableWallAnims: RemovableWallAnim[] = [];
+const REMOVABLE_WALL_ANIM_SEC = 0.45;
+
+function startRemovableWallAnim(mesh: any, toY: number, removeAtEnd: boolean,
+  followers: Array<{ mesh: any; baseY: number }> = []): void {
+  const fromY = mesh.position.y;
+  const travel = Math.abs(toY - fromY);
+  if (travel < 0.01) {
+    if (removeAtEnd) finishRemovableWallRemoval(mesh, followers);
+    return;
+  }
+  removableWallAnims = removableWallAnims.filter(a => a.mesh !== mesh);
+  removableWallAnims.push({
+    mesh, followers, fromY, toY, t: 0,
+    duration: Math.max(0.12, REMOVABLE_WALL_ANIM_SEC * Math.min(1, travel / 2.65)),
+    removeAtEnd,
+  });
+}
+
+function finishRemovableWallRemoval(mesh: any, followers: Array<{ mesh: any; baseY: number }>): void {
+  if (window.scene) window.scene.remove(mesh);
+  mazeWallMeshes = mazeWallMeshes.filter(m => m !== mesh);
+  // ジオメトリだけ破棄する。wallMat は全壁で共有しているため触らない。
+  if (mesh && typeof mesh.traverse === 'function') {
+    mesh.traverse((obj: any) => {
+      if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+    });
+  }
+  for (const f of followers) {
+    if (window.scene) window.scene.remove(f.mesh);
+    if (typeof stageDecorations !== 'undefined') {
+      stageDecorations = stageDecorations.filter(d => d !== f.mesh);
+    }
+    // パネル等は専用マテリアルなのでジオメトリ・マテリアルとも破棄する
+    if (f.mesh && typeof f.mesh.traverse === 'function') {
+      f.mesh.traverse((obj: any) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        mats.forEach((m: any) => { if (m && typeof m.dispose === 'function') m.dispose(); });
+      });
+    }
+  }
+}
+
+/** 取り外し壁の沈下/せり上がりを進める(main.ts のフィールド分岐から呼ぶ) */
+function updateRemovableWallAnims(dt: number): void {
+  if (!removableWallAnims.length) return;
+  const step = Math.max(0, Math.min(dt || 0, 0.1));
+  removableWallAnims = removableWallAnims.filter(anim => {
+    anim.t += step / anim.duration;
+    const p = Math.min(1, anim.t);
+    const eased = p * p * (3 - 2 * p);
+    const y = anim.fromY + (anim.toY - anim.fromY) * eased;
+    anim.mesh.position.y = y;
+    for (const f of anim.followers) f.mesh.position.y = f.baseY + (y - anim.fromY);
+    if (p < 1) return true;
+    if (anim.removeAtEnd) finishRemovableWallRemoval(anim.mesh, anim.followers);
+    else anim.mesh.position.y = anim.toY;
+    return false;
+  });
+}
+if (typeof window !== 'undefined') (window as any).updateRemovableWallAnims = updateRemovableWallAnims;
+
+function addRemovableWallSegment(cx: number, cz: number, width: number, depth: number,
+  opts: { riseIn?: boolean } = {}): MazeRemovableWallHandle {
   if (mazeThemeNeedsColorRefresh) {
     applyMazeVisualTheme(typeof currentStageNo === 'number' ? currentStageNo : 1);
     mazeThemeNeedsColorRefresh = false;
   }
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
   const mesh = createMazeWallSegmentMesh(width, wallH, depth, mazeWallPatternOffset(cx, cz, width, depth));
-  mesh.position.set(cx, 0, cz);
+  mesh.position.set(cx, opts.riseIn ? -(wallH + 0.15) : 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
   if (window.scene) window.scene.add(mesh);
@@ -1046,14 +1125,28 @@ function addRemovableWallSegment(cx: number, cz: number, width: number, depth: n
     minZ: cz - depth / 2, maxZ: cz + depth / 2,
   };
   mazeWallColliders.push(collider);
-  return { mesh, collider };
+  if (opts.riseIn) startRemovableWallAnim(mesh, 0, false);
+  return { mesh, collider, height: wallH };
 }
 
-function removeRemovableWallSegment(handle: MazeRemovableWallHandle): void {
+function removeRemovableWallSegment(handle: MazeRemovableWallHandle,
+  opts: { instant?: boolean; followers?: any[] } = {}): void {
   if (!handle) return;
-  if (window.scene) window.scene.remove(handle.mesh);
-  mazeWallMeshes    = mazeWallMeshes.filter(m => m !== handle.mesh);
+  // 当たり判定は即時に外す(見た目の沈下中も通れる)
   mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
+  const followers = (opts.followers || []).filter(Boolean)
+    .map((mesh: any) => ({ mesh, baseY: mesh.position.y }));
+  if (opts.instant) {
+    removableWallAnims = removableWallAnims.filter(a => a.mesh !== handle.mesh);
+    finishRemovableWallRemoval(handle.mesh, followers);
+    return;
+  }
+  // 既に沈下中・片付け済みなら二重に始めない
+  if (removableWallAnims.some(a => a.mesh === handle.mesh && a.removeAtEnd)) return;
+  if (!mazeWallMeshes.includes(handle.mesh)) return;
+  const wallH = typeof handle.height === 'number' ? handle.height
+    : (typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5);
+  startRemovableWallAnim(handle.mesh, -(wallH + 0.15), true, followers);
 }
 
 /**
@@ -1704,6 +1797,8 @@ interface WallMimic {
   defeated: boolean;
   eyePhase: number;
   introToastShown: boolean;
+  peelT?: number;   // 剥がれ演出の進行(0..1)。終わるまで壁の見た目を残す
+  peelSide?: number; // プレイヤーがいる側(-1/1)
 }
 interface Pitfall {
   group: any;
@@ -2449,6 +2544,116 @@ function spawnWallMimicDisguise(x: number, z: number, axis: 'x' | 'z', edge: { r
   return rec;
 }
 
+/**
+ * 敵の追加出現のせり上がり (2026/12/16 追加・モーション点検ループ12)。
+ * 通常スケールのまま二値で湧いていた追加敵(壁ミミック・ステージ12の
+ * 松明ミス・亡霊)を、小さい姿から土煙とともに元の大きさへ戻す。
+ * 位置・敵数・数値・判定は不変。進行は main.ts の敵ループがdtで進める。
+ */
+const ENEMY_SPAWN_RISE_SEC = 0.55;
+const ENEMY_SPAWN_RISE_FROM = 0.35;
+function beginEnemySpawnRise(enemy: any): void {
+  const mesh = enemy && enemy.mesh;
+  if (!mesh || !mesh.scale || mesh.userData._spawnRise) return;
+  const fullScale = typeof mesh.userData.baseScale === 'number'
+    ? mesh.userData.baseScale
+    : (typeof mesh.scale.x === 'number' && mesh.scale.x > 0 ? mesh.scale.x : 1);
+  const dust: any[] = [];
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (scene && typeof THREE !== 'undefined') {
+    for (let i = 0; i < 6; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xcbb59a, transparent: true, opacity: 0.4, depthWrite: false }),
+      );
+      const angle = (i / 6) * Math.PI * 2;
+      const baseX = mesh.position.x + Math.cos(angle) * 0.45;
+      const baseZ = mesh.position.z + Math.sin(angle) * 0.45;
+      puff.position.set(baseX, 0.16, baseZ);
+      scene.add(puff);
+      dust.push({ mesh: puff, baseX, baseZ, angle });
+    }
+  }
+  mesh.userData._spawnRise = { t: 0, fullScale, dust };
+  const s = fullScale * ENEMY_SPAWN_RISE_FROM;
+  mesh.scale.set(s, s, s);
+  mesh.userData.baseScale = s;
+}
+if (typeof window !== 'undefined') (window as any).beginEnemySpawnRise = beginEnemySpawnRise;
+
+function updateEnemySpawnRise(enemy: any, dt: number): void {
+  const mesh = enemy && enemy.mesh;
+  const rise = mesh && mesh.userData._spawnRise;
+  if (!rise) return;
+  rise.t += Math.max(0, Math.min(dt || 0, 0.1)) / ENEMY_SPAWN_RISE_SEC;
+  const p = Math.min(1, rise.t);
+  const eased = 1 - Math.pow(1 - p, 3);
+  const s = rise.fullScale * (ENEMY_SPAWN_RISE_FROM + (1 - ENEMY_SPAWN_RISE_FROM) * eased);
+  mesh.scale.set(s, s, s);
+  mesh.userData.baseScale = s;
+  for (const d of rise.dust) {
+    const spread = 0.45 + p * 0.55;
+    d.mesh.position.x = mesh.position.x + Math.cos(d.angle) * spread;
+    d.mesh.position.z = mesh.position.z + Math.sin(d.angle) * spread;
+    d.mesh.position.y = 0.16 + p * 0.3;
+    const ds = 0.7 + p * 1.1;
+    d.mesh.scale.set(ds, ds * 0.55, ds);
+    if (d.mesh.material) d.mesh.material.opacity = 0.4 * (1 - p);
+  }
+  if (p >= 1) {
+    mesh.scale.set(rise.fullScale, rise.fullScale, rise.fullScale);
+    mesh.userData.baseScale = rise.fullScale;
+    const scene = (typeof window !== 'undefined') ? window.scene : null;
+    for (const d of rise.dust) {
+      if (scene) scene.remove(d.mesh);
+      if (d.mesh.geometry) d.mesh.geometry.dispose();
+      if (d.mesh.material) d.mesh.material.dispose();
+    }
+    delete mesh.userData._spawnRise;
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateEnemySpawnRise = updateEnemySpawnRise;
+
+/** 敵メッシュの消失フェード(あほなミミックの逃走など。二値消失の解消) */
+interface EnemyMeshFade { mesh: any; t: number; duration: number; baseY: number; mats: Array<{ mat: any; opacity: number; transparent: boolean }> }
+let enemyMeshFades: EnemyMeshFade[] = [];
+function beginEnemyMeshFadeOut(mesh: any): void {
+  if (!mesh) return;
+  const mats: EnemyMeshFade['mats'] = [];
+  const seen = new Set<any>();
+  if (typeof mesh.traverse === 'function') {
+    mesh.traverse((obj: any) => {
+      const list = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+      for (const mat of list) {
+        if (seen.has(mat)) continue;
+        seen.add(mat);
+        mats.push({ mat, opacity: typeof mat.opacity === 'number' ? mat.opacity : 1, transparent: !!mat.transparent });
+      }
+    });
+  }
+  if (typeof stageDecorations !== 'undefined' && !stageDecorations.includes(mesh)) stageDecorations.push(mesh);
+  enemyMeshFades.push({ mesh, t: 0, duration: 0.6, baseY: mesh.position.y, mats });
+}
+function updateEnemyMeshFades(dt: number): void {
+  if (!enemyMeshFades.length) return;
+  const step = Math.max(0, Math.min(dt || 0, 0.1));
+  enemyMeshFades = enemyMeshFades.filter((f) => {
+    f.t += step / f.duration;
+    const p = Math.min(1, f.t);
+    for (const s of f.mats) { s.mat.transparent = true; s.mat.opacity = s.opacity * (1 - p); }
+    f.mesh.position.y = f.baseY + p * 0.3;
+    if (p < 1) return true;
+    if (window.scene) window.scene.remove(f.mesh);
+    if (typeof stageDecorations !== 'undefined') {
+      const di = stageDecorations.indexOf(f.mesh);
+      if (di >= 0) stageDecorations.splice(di, 1);
+    }
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(f.mesh);
+    return false;
+  });
+}
+if (typeof window !== 'undefined') (window as any).updateEnemyMeshFades = updateEnemyMeshFades;
+
 /** 壁ミミックが飛び出す(壁が剥がれて板チョコが現れる)。
  *  2026/12/13 変更: すぐ戦闘には入らず、姿が出たあとプレイヤーは移動でき、
  *  板チョコが逃げ切れない速さで追ってくる。捕まったら戦闘(逃走不可・
@@ -2458,8 +2663,14 @@ function spawnWallMimicDisguise(x: number, z: number, axis: 'x' | 'z', edge: { r
  *  引っかかって止まらないようにする(抜け道は倒すまで塞いだまま)。 */
 function popWallMimic(m: WallMimic): void {
   m.popped = true;
-  // 壁の見た目は剥がす(メッシュを隠す。片付けは clearSurpriseElements が行う)
-  if (m.group) m.group.visible = false;
+  // 壁の見た目は一瞬で消さず、プレイヤーの反対側へ倒れながら沈む
+  // 「剥がれる」中間姿勢を見せる(updateSurpriseElements が進める。
+  // 当たり判定は倒すまで従来どおり塞いだまま)
+  m.peelT = 0;
+  const peelPlayer = (typeof window !== 'undefined') ? window.player : null;
+  m.peelSide = m.axis === 'x'
+    ? (peelPlayer && peelPlayer.position.x < m.x ? -1 : 1)
+    : (peelPlayer && peelPlayer.position.z < m.z ? -1 : 1);
   if (typeof SFX !== 'undefined' && typeof SFX.surprisePop === 'function') SFX.surprisePop();
   if (typeof window.showToast === 'function') window.showToast('かべが はがれた！ かべに化けた 板チョコが 追ってくる！');
   const player = (typeof window !== 'undefined') ? window.player : null;
@@ -2478,6 +2689,7 @@ function popWallMimic(m: WallMimic): void {
   const e = (typeof enemies !== 'undefined' && enemies.length > before) ? enemies[enemies.length - 1] : null;
   if (e) {
     m.enemy = e;
+    beginEnemySpawnRise(e);
     e.chaseEvent = true;
     e.chaseEventSpeed = WALL_MIMIC_CHASE_SPEED;
     e.chaseStartAt = performance.now() + WALL_MIMIC_REVEAL_PAUSE_MS;
@@ -3202,7 +3414,20 @@ function clearSurpriseElements(): void {
       mazeWallColliders = mazeWallColliders.filter(c => c !== m.collider);
     }
     if (scene && m.group) scene.remove(m.group);
-    if (typeof disposeStageGeometry === 'function' && m.group) disposeStageGeometry(m.group);
+    // 擬態の本体は全壁共有の wallMat を使うため、disposeStageGeometry
+    // (マテリアルごと破棄)では共有マテリアルまで壊れる。ジオメトリと
+    // 専用マテリアル(ひび・目)だけ破棄する
+    if (m.group && typeof m.group.traverse === 'function') {
+      m.group.traverse((obj: any) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        mats.forEach((mat: any) => {
+          if (typeof wallMat !== 'undefined' && mat === wallMat) return;
+          if (mat.map && typeof mat.map.dispose === 'function') mat.map.dispose();
+          if (typeof mat.dispose === 'function') mat.dispose();
+        });
+      });
+    }
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== m.group);
   }
   wallMimics = [];
@@ -3272,6 +3497,26 @@ function updateSurpriseElements(dt: number): void {
     const open = wallMimicEyesOpen(now, m.eyePhase);
     for (const eye of m.eyes) eye.visible = open && !m.popped;
     if (m.popped) {
+      // 剥がれ演出: プレイヤーの反対側へ倒れながら沈んで消える
+      if (m.group && m.group.visible && (m.peelT ?? 1) < 1) {
+        m.peelT = Math.min(1, (m.peelT ?? 0) + Math.max(0, Math.min(dt, 0.1)) / ENEMY_SPAWN_RISE_SEC);
+        const p = m.peelT;
+        const eased = p * p * (3 - 2 * p);
+        const side = m.peelSide ?? 1;
+        if (m.axis === 'x') {
+          m.group.rotation.z = side * eased * 0.55;
+          m.group.position.x = m.x - side * eased * 0.25;
+        } else {
+          m.group.rotation.x = -side * eased * 0.55;
+          m.group.position.z = m.z - side * eased * 0.25;
+        }
+        m.group.position.y = -eased * 0.35;
+        if (p >= 1) {
+          m.group.visible = false;
+          m.group.rotation.set(0, 0, 0);
+          m.group.position.set(m.x, 0, m.z);
+        }
+      }
       // 倒されたら当たり判定を外す(抜け道が開く)。逃げられたら塞いだまま。
       if (!m.defeated && m.enemy && !m.enemy.alive) {
         m.defeated = true;
@@ -4092,7 +4337,7 @@ function tryOpenSwitchGatesSilently(groupId: string | number): void {
     if (gate.opened || gate.groupId !== groupId) continue;
     if (pressedCount >= gate.requiredCount) {
       gate.opened = true;
-      removeRemovableWallSegment(gate.handle);
+      removeRemovableWallSegment(gate.handle, { instant: true });
     }
   }
 }
@@ -4392,8 +4637,8 @@ function spawnNutritionDoor(cx: number, cz: number, width: number, depth: number
   nutritionDoors.push(door);
   if (flags[id]) {
     door.opened = true;
-    removeRemovableWallSegment(handle);
-    if (window.scene) window.scene.remove(panel);
+    // 開いた状態での再訪は演出なしで即時に消す(パネルも一緒に片付ける)
+    removeRemovableWallSegment(handle, { instant: true, followers: [panel] });
   }
   return door;
 }
@@ -4421,8 +4666,8 @@ function updateNutritionDoors(): void {
         door.opened = true;
         const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
         flags[door.id] = true;
-        removeRemovableWallSegment(door.handle);
-        if (window.scene) window.scene.remove(door.panel);
+        // パネルも壁と一緒に沈める(パネルだけ瞬時に消えていた)
+        removeRemovableWallSegment(door.handle, { followers: [door.panel] });
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
         if (typeof window.showToast === 'function') window.showToast(`${nutrientName}の扉が開いた！`);
         if (door.onOpen) door.onOpen();
@@ -6135,8 +6380,10 @@ interface GoldenChestShowcaseState {
   ring: any; sparkles: any;
   sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }>;
   lidHinge: any; chestMesh: any; chestGeneration: number;
-  start: number; fadeStart: number;
-  labelSprite: any; labelFadeStart: number;
+  // dt積算の経過(ms)。-1は未開始。独自RAF+実時間だと戦闘・メニュー・
+  // 縦持ちの間も演出が終わってしまうため、メインループで進める。
+  elapsedMs: number; fadeElapsedMs: number;
+  labelSprite: any; labelFadeElapsedMs: number;
 }
 let goldenChestShowcase: GoldenChestShowcaseState | null = null;
 
@@ -6166,7 +6413,7 @@ function dismissGoldenChestShowcase(immediate: boolean = false): void {
   const sc = goldenChestShowcase;
   if (!sc) return;
   if (immediate) { cleanupGoldenChestShowcase(sc); return; }
-  if (!sc.fadeStart) sc.fadeStart = performance.now();
+  if (sc.fadeElapsedMs < 0) sc.fadeElapsedMs = 0;
 }
 if (typeof window !== 'undefined') window.dismissGoldenChestShowcase = dismissGoldenChestShowcase;
 
@@ -6177,10 +6424,84 @@ if (typeof window !== 'undefined') window.dismissGoldenChestShowcase = dismissGo
  */
 function fadeChestShowcaseLabel(): void {
   const sc = goldenChestShowcase;
-  if (!sc || !sc.labelSprite || sc.labelFadeStart) return;
-  sc.labelFadeStart = performance.now();
+  if (!sc || !sc.labelSprite || sc.labelFadeElapsedMs >= 0) return;
+  sc.labelFadeElapsedMs = 0;
 }
 if (typeof window !== 'undefined') window.fadeChestShowcaseLabel = fadeChestShowcaseLabel;
+
+/**
+ * ショーケースをdt積算で進める (2026/12/16 修正・モーション点検ループ12)。
+ * main.ts のフィールド分岐だけから呼ぶので、戦闘・メニュー・会話・縦持ち
+ * の間は止まり、戻ってから続きが見える。報酬・抽選・開封条件は不変。
+ */
+function updateGoldenChestShowcase(dt: number): void {
+  const sc = goldenChestShowcase;
+  if (!sc) return;
+  if (typeof mazeSceneGeneration === 'number' && sc.chestGeneration !== mazeSceneGeneration) { cleanupGoldenChestShowcase(sc); return; }
+  const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+  sc.elapsedMs += stepMs;
+  if (sc.fadeElapsedMs >= 0) sc.fadeElapsedMs += stepMs;
+  if (sc.labelFadeElapsedMs >= 0) sc.labelFadeElapsedMs += stepMs;
+  const DURATION = 2400;
+  const LID_MS = 520;
+  const RISE_START = 240;
+  const RISE_MS = 1000;
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const easeOutBack = (t: number) => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
+  const elapsed = sc.elapsedMs;
+  // 1) 蓋が開く (少し行き過ぎてから収まる)
+  if (sc.lidHinge) {
+    const lidT = clamp01(elapsed / LID_MS);
+    sc.lidHinge.rotation.x = -2.02 * easeOutBack(lidT);
+  }
+  // 2) お宝が宝箱の中からせり上がり、宝箱の上に浮かぶ
+  const riseT = clamp01((elapsed - RISE_START) / RISE_MS);
+  const rise = easeOutBack(riseT);
+  const floatT = Math.max(0, elapsed - (RISE_START + RISE_MS));
+  const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
+  sc.gem.visible = elapsed >= RISE_START;
+  sc.gem.position.y = 0.78 + rise * 1.24 + bob;
+  sc.gem.scale.setScalar(0.35 + 0.65 * clamp01(riseT * 1.6));
+  sc.gem.rotation.y = elapsed * 0.0028;
+  sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
+  sc.light.position.y = sc.gem.position.y;
+  const fadeIn = clamp01(elapsed / 220);
+  let fadeOut = 1;
+  if (sc.fadeElapsedMs >= 0) fadeOut = Math.max(0, 1 - sc.fadeElapsedMs / 180);
+  else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
+  const k = fadeIn * fadeOut;
+  const riseK = clamp01(riseT);
+  sc.pillar.material.opacity = 0.36 * k * (0.35 + 0.65 * riseK);
+  const pillarScale = 0.55 + 0.45 * riseK;
+  sc.pillar.scale.set(pillarScale, 1, pillarScale);
+  sc.ring.material.opacity = 0.5 * k * (1 - riseK * 0.45);
+  const ringScale = 0.75 + riseK * 0.75 + (floatT > 0 ? Math.sin(floatT / 300) * 0.05 : 0);
+  sc.ring.scale.set(ringScale, ringScale, 1);
+  sc.light.intensity = 2.0 * k;
+  sc.gem.material.opacity = k;
+  if (sc.labelSprite) {
+    // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
+    const labelFade = sc.labelFadeElapsedMs >= 0 ? Math.max(0, 1 - sc.labelFadeElapsedMs / 200) : 1;
+    sc.labelSprite.material.opacity = k * labelFade;
+    sc.labelSprite.visible = labelFade > 0;
+  }
+  sc.gem.traverse((obj: any) => {
+    if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
+  });
+  // 3) キラキラ粒子がお宝の周りを漂う
+  if (sc.sparkles && sc.sparkleData) {
+    const pos = sc.sparkles.geometry.attributes.position;
+    sc.sparkleData.forEach((s, i) => {
+      const a = s.angle + (elapsed / 1000) * s.speed;
+      pos.setXYZ(i, Math.cos(a) * s.radius, sc.gem.position.y + s.yOff + Math.sin(elapsed / 300 + s.phase) * 0.06, Math.sin(a) * s.radius);
+    });
+    pos.needsUpdate = true;
+    sc.sparkles.material.opacity = 0.95 * k * clamp01(riseT * 2);
+    sc.sparkles.visible = elapsed >= RISE_START;
+  }
+  if ((sc.fadeElapsedMs >= 0 && fadeOut <= 0) || elapsed >= DURATION) cleanupGoldenChestShowcase(sc);
+}
+if (typeof window !== 'undefined') (window as any).updateGoldenChestShowcase = updateGoldenChestShowcase;
 
 function playGoldenChestShowcase(chest: any): void {
   if (typeof THREE === 'undefined') return;
@@ -6271,74 +6592,10 @@ function playGoldenChestShowcase(chest: any): void {
     group, gem, light, pillar, ring, sparkles, sparkleData, lidHinge,
     chestMesh: chest.mesh,
     chestGeneration: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
-    start: performance.now(), fadeStart: 0, labelSprite: null, labelFadeStart: 0,
+    elapsedMs: 0, fadeElapsedMs: -1, labelSprite: null, labelFadeElapsedMs: -1,
   };
   goldenChestShowcase = sc;
-  const DURATION = 2400;
-  const LID_MS = 520;
-  const RISE_START = 240;
-  const RISE_MS = 1000;
-  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-  const easeOutBack = (t: number) => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
-  const animateShowcase = () => {
-    if (goldenChestShowcase !== sc) return; // 差し替え・片付け済み
-    if (typeof mazeSceneGeneration === 'number' && sc.chestGeneration !== mazeSceneGeneration) { cleanupGoldenChestShowcase(sc); return; }
-    const now = performance.now();
-    const elapsed = now - sc.start;
-    // 1) 蓋が開く (少し行き過ぎてから収まる)
-    if (sc.lidHinge) {
-      const lidT = clamp01(elapsed / LID_MS);
-      sc.lidHinge.rotation.x = -2.02 * easeOutBack(lidT);
-    }
-    // 2) お宝が宝箱の中からせり上がり、宝箱の上に浮かぶ
-    const riseT = clamp01((elapsed - RISE_START) / RISE_MS);
-    const rise = easeOutBack(riseT);
-    const floatT = Math.max(0, elapsed - (RISE_START + RISE_MS));
-    const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
-    sc.gem.visible = elapsed >= RISE_START;
-    sc.gem.position.y = 0.78 + rise * 1.24 + bob;
-    sc.gem.scale.setScalar(0.35 + 0.65 * clamp01(riseT * 1.6));
-    sc.gem.rotation.y = elapsed * 0.0028;
-    sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
-    sc.light.position.y = sc.gem.position.y;
-    const fadeIn = clamp01(elapsed / 220);
-    let fadeOut = 1;
-    if (sc.fadeStart) fadeOut = Math.max(0, 1 - (now - sc.fadeStart) / 180);
-    else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
-    const k = fadeIn * fadeOut;
-    const riseK = clamp01(riseT);
-    sc.pillar.material.opacity = 0.36 * k * (0.35 + 0.65 * riseK);
-    const pillarScale = 0.55 + 0.45 * riseK;
-    sc.pillar.scale.set(pillarScale, 1, pillarScale);
-    sc.ring.material.opacity = 0.5 * k * (1 - riseK * 0.45);
-    const ringScale = 0.75 + riseK * 0.75 + (floatT > 0 ? Math.sin(floatT / 300) * 0.05 : 0);
-    sc.ring.scale.set(ringScale, ringScale, 1);
-    sc.light.intensity = 2.0 * k;
-    sc.gem.material.opacity = k;
-    if (sc.labelSprite) {
-      // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
-      const labelFade = sc.labelFadeStart ? Math.max(0, 1 - (now - sc.labelFadeStart) / 200) : 1;
-      sc.labelSprite.material.opacity = k * labelFade;
-      sc.labelSprite.visible = labelFade > 0;
-    }
-    sc.gem.traverse((obj: any) => {
-      if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
-    });
-    // 3) キラキラ粒子がお宝の周りを漂う
-    if (sc.sparkles && sc.sparkleData) {
-      const pos = sc.sparkles.geometry.attributes.position;
-      sc.sparkleData.forEach((s, i) => {
-        const a = s.angle + (elapsed / 1000) * s.speed;
-        pos.setXYZ(i, Math.cos(a) * s.radius, sc.gem.position.y + s.yOff + Math.sin(elapsed / 300 + s.phase) * 0.06, Math.sin(a) * s.radius);
-      });
-      pos.needsUpdate = true;
-      sc.sparkles.material.opacity = 0.95 * k * clamp01(riseT * 2);
-      sc.sparkles.visible = elapsed >= RISE_START;
-    }
-    if ((sc.fadeStart && fadeOut <= 0) || elapsed >= DURATION) { cleanupGoldenChestShowcase(sc); return; }
-    requestAnimationFrame(animateShowcase);
-  };
-  requestAnimationFrame(animateShowcase);
+  updateGoldenChestShowcase(0); // 初期姿勢を置く(進行はメインループのdt積算)
 }
 if (typeof window !== 'undefined') window.playGoldenChestShowcase = playGoldenChestShowcase;
 
@@ -7213,7 +7470,7 @@ function spawnMimic(x: number, z: number): void {
   marker.visible = true;
   mesh.add(marker);
   placeFieldBossMarker(marker, mimicNormalized.topY, mimicNormalized.scale, 2.0);
-  enemies.push({
+  const mimicEnemy: any = {
     mesh, type: mimicType, hp: mimicType.baseHp, maxHp: mimicType.baseHp, alive: true,
     isGuardBoss: true, isMimic: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
@@ -7222,7 +7479,9 @@ function spawnMimic(x: number, z: number): void {
     mimicRevealed: true, alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(currentStageNo, false),
     labelHeight: mimicNormalized.height + 0.5
-  });
+  };
+  enemies.push(mimicEnemy);
+  beginEnemySpawnRise(mimicEnemy);
 }
 
 /**
@@ -7315,6 +7574,7 @@ function spawnSillyMimic(x: number, z: number): void {
     displayLevel: rollDisplayLevelForStage(currentStageNo, false)
   };
   enemies.push(sillyEnemy);
+  beginEnemySpawnRise(sillyEnemy);
   scheduleSillyMimicEscape(sillyEnemy, mazeSceneGeneration);
 }
 
@@ -7336,7 +7596,7 @@ function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, a
       return;
     }
     e.alive = false;
-    if (e.mesh && window.scene) window.scene.remove(e.mesh);
+    beginEnemyMeshFadeOut(e.mesh);
     const coins = (typeof getSillyMimicEscapeCoins === 'function')
       ? getSillyMimicEscapeCoins(currentStageNo)
       : 30 + 5 * (currentStageNo || 1);
@@ -7648,12 +7908,22 @@ function bossGateAppearPose(progress: number): { y: number; jitterX: number; don
 }
 (window as any).bossGateAppearPose = bossGateAppearPose;
 
-/** 出現演出中の赤いゲートを進める(main.ts の毎フレーム処理から呼ぶ) */
-function updateBossGateAppearance(nowMs: number = Date.now()): void {
+/**
+ * 出現演出中の赤いゲートを進める(main.ts のフィールド分岐から呼ぶ)。
+ * 2026/12/16 修正(モーション点検ループ12): Date.now実時間だと会話・
+ * メニュー・戦闘で止まっている間にせり上がりの山場を飛ばしていた。
+ * dt積算にし、中間の地鳴りも積算1100msで鳴らす(出現条件・位置・判定不変)。
+ */
+function updateBossGateAppearance(dt: number = 0): void {
   if (!bossGate || !bossGate.appearing || !bossGate.mesh) return;
   const gate = bossGate;
   const duration = gate.appearDurationMs || 2400;
-  const progress = (nowMs - (gate.appearStartedAt || nowMs)) / duration;
+  gate.appearElapsedMs = (gate.appearElapsedMs || 0) + Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+  if (!gate.appearMidSoundPlayed && gate.appearElapsedMs >= 1100) {
+    gate.appearMidSoundPlayed = true;
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') window.SFX.collapse();
+  }
+  const progress = gate.appearElapsedMs / duration;
   const pose = bossGateAppearPose(progress);
   gate.mesh.position.set(gate.x! + pose.jitterX, pose.y, gate.z!);
   if (gate.appearDust) {
@@ -7722,12 +7992,7 @@ function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
     // 地鳴りの音と画面の小さな揺れ(設定の「画面のゆれ」は triggerFieldRumble 側で尊重)
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') window.SFX.collapse();
     if (typeof (window as any).triggerFieldRumble === 'function') (window as any).triggerFieldRumble(2400);
-    const gateRef = () => bossGate;
-    setTimeout(() => {
-      const g = gateRef();
-      if (g && g.appearing && g.mesh === mesh
-          && typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') window.SFX.collapse();
-    }, 1100);
+    // 中間の地鳴りは updateBossGateAppearance がdt積算1100msで鳴らす
   }
   bossGate = {
     mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false,
@@ -7736,8 +8001,9 @@ function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
     desc:  opts.desc  || 'この先に入ると、たおすまで もどれません',
     warning: opts.warning,
     appearing,
-    appearStartedAt: appearing ? Date.now() : undefined,
+    appearElapsedMs: appearing ? 0 : undefined,
     appearDurationMs: appearing ? 2400 : undefined,
+    appearMidSoundPlayed: false,
     appearDust,
     entryBlocked: opts.entryBlocked,
     entryBlockedMessage: opts.entryBlockedMessage,
@@ -8734,6 +9000,73 @@ function rollClownRoulette(): 'jackpot' | 'prize' | 'miss' {
   return 'miss';
 }
 
+/**
+ * ピエロ系の遅延処理キュー (2026/12/16 追加・モーション点検ループ12)。
+ * setTimeout実時間だとメニュー・会話・戦闘・縦持ちの間もルーレットや
+ * 悪夢登場が進み、場面が変わった後にも戦闘が始まっていた。フィールド
+ * dt積算にし、止まっている間は保留する。抽選率・報酬・待ち時間は不変。
+ * kind: roulette=結果適用(場面変化後も報酬は渡すが戦闘/登場はしない)
+ *       encounter=ハズレ戦闘(場面変化で取消) staging=悪夢登場(同取消+幕解除)
+ *       cleanup=ピエロの片付け(場面変化後も実行)
+ */
+type ClownFieldTimerKind = 'roulette' | 'encounter' | 'staging' | 'cleanup';
+interface ClownFieldTimer {
+  kind: ClownFieldTimerKind;
+  remainMs: number;
+  generation: number;
+  fn: (sceneChanged: boolean) => void;
+}
+let clownFieldTimers: ClownFieldTimer[] = [];
+
+function scheduleClownFieldTimer(kind: ClownFieldTimerKind, delayMs: number, fn: (sceneChanged: boolean) => void): void {
+  clownFieldTimers.push({
+    kind,
+    remainMs: delayMs,
+    generation: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
+    fn,
+  });
+}
+
+function clownFieldTimerBlocked(kind: ClownFieldTimerKind): boolean {
+  if (typeof window !== 'undefined') {
+    if ((window as any).battleState) return true;
+    if ((window as any).dialogueOpen) return true;
+    if ((window as any).confirmDialogOpen) return true;
+    if ((window as any).portraitOrientationBlocked) return true;
+    if (typeof (window as any).isFieldMenuOpen === 'function' && (window as any).isFieldMenuOpen()) return true;
+    // 悪夢登場そのものは停止分岐に入るので、stagingだけは自分の旗で止めない
+    if (kind !== 'staging' && (window as any).nightmareStagingActive) return true;
+  }
+  return false;
+}
+
+function updateClownFieldTimers(dt: number): void {
+  if (!clownFieldTimers.length) return;
+  const stepMs = Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+  const due: ClownFieldTimer[] = [];
+  clownFieldTimers = clownFieldTimers.filter((t) => {
+    if (clownFieldTimerBlocked(t.kind)) return true;
+    t.remainMs -= stepMs;
+    if (t.remainMs > 0) return true;
+    due.push(t);
+    return false;
+  });
+  for (const t of due) {
+    const sceneChanged = typeof mazeSceneGeneration === 'number' && t.generation >= 0
+      && t.generation !== mazeSceneGeneration;
+    if (sceneChanged && t.kind === 'encounter') continue;
+    if (sceneChanged && t.kind === 'staging') {
+      // 幕と停止旗を残すとフィールドが止まったままになるので必ず解除する
+      (window as any).nightmareStagingActive = false;
+      const curtain = document.getElementById('nightmare-curtain');
+      if (curtain) curtain.classList.remove('open');
+      continue;
+    }
+    t.fn(sceneChanged);
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateClownFieldTimers = updateClownFieldTimers;
+
 /** ルーレット演出(結果の文字が回って止まる)を見せてから結果を適用する */
 function runClownRoulette(elder: any): void {
   const result = rollClownRoulette();
@@ -8747,15 +9080,19 @@ function runClownRoulette(elder: any): void {
     if (typeof window.showToast === 'function') window.showToast(`ピエロのルーレット…… ${labels[key]}`);
     step++;
     if (step < totalSteps) {
-      setTimeout(tick, 70 + step * 22); // だんだんゆっくり止まる
+      scheduleClownFieldTimer('roulette', 70 + step * 22, (sceneChanged) => {
+        // 場面が変わっていたら回転表示は出さず、結果だけ適用する
+        if (sceneChanged) applyClownRouletteResult(elder, result, true);
+        else tick();
+      }); // だんだんゆっくり止まる
     } else {
-      applyClownRouletteResult(elder, result);
+      scheduleClownFieldTimer('roulette', 0, (sceneChanged) => applyClownRouletteResult(elder, result, sceneChanged));
     }
   };
   tick();
 }
 
-function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'miss'): void {
+function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'miss', sceneChanged: boolean = false): void {
   if (result === 'jackpot') {
     const curCoins = typeof window.coins === 'number' ? window.coins : 0;
     const reward = Math.max(40, Math.min(500, curCoins));
@@ -8780,6 +9117,11 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     // 2026/12/10 追加(ユーザー決定): ハズレのうちまれに「悪夢のポップコーンピエロ」が出る。
     // 赤い幕の登場演出→仲間の警告→フィールドで追ってくる。捕まると戦闘(逃走可能で、
     // 逃げれば追跡が再開する)。ボスの間のゲートまで逃げ切れば終わる
+    if (sceneChanged) {
+      // 別の場面へ移っていたら戦闘も悪夢登場も始めない(報酬系は上で適用済み)
+      if (typeof window.showToast === 'function') window.showToast('ピエロ「あちゃー！ ハズレだよ！」');
+      return;
+    }
     const nightmareChance = (typeof NIGHTMARE_CLOWN_CHANCE === 'number') ? NIGHTMARE_CLOWN_CHANCE : 0.25;
     if (Math.random() < nightmareChance) {
       startNightmareClownStaging(elder);
@@ -8807,9 +9149,9 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
         rewardCoinMult: 2.2,
         rewardExpMult: 1.5,
       };
-      setTimeout(() => {
+      scheduleClownFieldTimer('encounter', 450, () => {
         (window as any).triggerEncounter(specialEnemy);
-      }, 450);
+      });
     }
   }
 }
@@ -8838,9 +9180,9 @@ function startNightmareClownStaging(elder: any): void {
   const spawnAt = elder && elder.mesh
     ? { x: elder.mesh.position.x, z: elder.mesh.position.z }
     : { x: player.position.x + 3, z: player.position.z };
-  setTimeout(() => {
+  scheduleClownFieldTimer('staging', 2100, () => {
     if (curtain) curtain.classList.remove('open');
-    setTimeout(() => {
+    scheduleClownFieldTimer('staging', 600, () => {
       (window as any).nightmareStagingActive = false;
       const allyName = (() => {
         const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
@@ -8855,8 +9197,8 @@ function startNightmareClownStaging(elder: any): void {
       const begin = () => spawnNightmareClownChaser(spawnAt.x, spawnAt.z);
       if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
       else begin();
-    }, 600);
-  }, 2100);
+    });
+  });
 }
 
 function spawnNightmareClownChaser(x: number, z: number): void {
@@ -9033,9 +9375,9 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
             elder.completed = true;
             if (typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
             runClownRoulette(elder);
-            setTimeout(() => {
+            scheduleClownFieldTimer('cleanup', 1600, () => {
               if (window.scene && elder.mesh) window.scene.remove(elder.mesh);
-            }, 1600);
+            });
           },
           onNo: () => {
             elder.promptOpen = false;
@@ -11087,7 +11429,7 @@ interface MazeTrainer {
   spotted: boolean;       // 視界に入って自動勝負が起きた(再戦は話しかけのみ)
   inBattle: boolean;      // 勝負の会話〜戦闘中
   battleStarted: boolean; // actuallyStartBattle が呼ばれた(ローディング待ちの間の誤リセット防止)
-  challengeAt: number;    // 自動勝負の予約時刻(0=なし)
+  challengeRemainMs: number; // 自動勝負までの残り時間ms(dt積算。0=なし)
   cooldownUntil: number;  // Z話しかけの連打防止
 }
 let mazeTrainers: MazeTrainer[] = [];
@@ -11139,7 +11481,7 @@ function spawnTrainerAt(stageNo: number, floorNo: number, x: number, z: number):
     // 2026/12/03 修正(バグ修正の弾・M2): 一度勝ったトレーナーは、再訪しても視界で自動挑戦しない。
     // 旧: spotted は常に false で初期化され、再入場でリセットされていたため、勝ったあとでも
     // 視界に入るとまた自動で挑戦してきた(話しかけての再戦はできる。賞品は初回のみ)。
-    spotted: isTrainerBeaten(stageNo, floorNo), inBattle: false, battleStarted: false, challengeAt: 0, cooldownUntil: 0,
+    spotted: isTrainerBeaten(stageNo, floorNo), inBattle: false, battleStarted: false, challengeRemainMs: 0, cooldownUntil: 0,
   });
   stageDecorations.push(mesh); // クリアアップ時に回収(仲良し2人組と同じ)
 }
@@ -11266,10 +11608,15 @@ function updateMazeTrainers(dt: number = 0.016): void {
     const dx = player.position.x - t.mesh.position.x;
     const dz = player.position.z - t.mesh.position.z;
     const dist = Math.hypot(dx, dz);
-    // 予約した自動勝負の時間になったら、会話から勝負へ
-    if (t.challengeAt > 0 && performance.now() >= t.challengeAt) {
-      t.challengeAt = 0;
-      startTrainerChallenge(t);
+    // 予約した自動勝負の残り時間をdt積算で減らす。メニュー・会話・戦闘中は
+    // 上のreturnでここへ来ないため、停止中に予約が消費されない
+    // (2026/12/16 修正・モーション点検ループ12。視界・勝負条件は不変)
+    if (t.challengeRemainMs > 0) {
+      t.challengeRemainMs -= Math.max(0, Math.min(dt || 0, 0.1)) * 1000;
+      if (t.challengeRemainMs <= 0) {
+        t.challengeRemainMs = 0;
+        startTrainerChallenge(t);
+      }
       continue;
     }
     // 視界に入ったら「！」を出して振り向く(初回だけ。2回目以降は話しかけのみ)
@@ -11289,7 +11636,7 @@ function updateMazeTrainers(dt: number = 0.016): void {
         t.mesh.userData.faceTargetYaw = Math.atan2(dx, dz);
         if (t.marker) t.marker.visible = true;
         if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
-        t.challengeAt = performance.now() + TRAINER_CHALLENGE_DELAY_MS;
+        t.challengeRemainMs = TRAINER_CHALLENGE_DELAY_MS;
         continue;
       }
     }
@@ -11309,7 +11656,7 @@ window.updateMazeTrainers = updateMazeTrainers;
 function startTrainerChallenge(t: MazeTrainer): void {
   if (!t || t.inBattle) return;
   t.inBattle = true;
-  t.challengeAt = 0;
+  t.challengeRemainMs = 0;
   if (t.marker) t.marker.visible = false;
   // プレイヤーの方を向く
   const player = window.player;
@@ -11431,27 +11778,33 @@ function bridgeHeightAt(x: number, z: number): number {
 }
 (window as any).bridgeHeightAt = bridgeHeightAt;
 
+/** 通常の階段ゲート(bossGate)だけの段の高さ。上段判定はこちらだけを見る */
+function bossStairsHeightAt(x: number, z: number): number {
+  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return 0;
+  const lx = x - bossGate.x;
+  const lz = z - bossGate.z;
+  if (Math.abs(lx) >= 1.15 || lz >= 1.05 || lz <= -1.45) return 0;
+  if (lz <= -1.0) return 2.5;
+  const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
+  return 0.5 * (stepIdx + 1);
+}
+
 /** 階段ゲートの上にいる場所の高さ。階段の外は橋の床面高さ(無ければ0)。仲間の追従でも使う
  * (2026/12/09 追加: 仲間だけ高さ0のままで段に埋まって見えた実機報告への対処)。 */
 function stairsHeightAt(x: number, z: number): number {
   const platformY = typeof (window as any).stage15PlatformHeightAt === 'function'
     ? (window as any).stage15PlatformHeightAt(x, z) : 0;
-  let stairH = 0;
-  if (bossGate && bossGate.kind === 'stairs' && bossGate.x !== null && bossGate.z !== null) {
-    const lx = x - bossGate.x;
-    const lz = z - bossGate.z;
-    if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
-      if (lz <= -1.0) stairH = 2.5;
-      else {
-        const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
-        stairH = 0.5 * (stepIdx + 1);
-      }
-    }
-  }
+  const stairH = bossStairsHeightAt(x, z);
   // 橋の床面(最大でも約0.41)とステージ15干し足場も地面として扱う。
   // 階段の上段判定(2.0以上)には影響しない(2026/12/16 競合解消: 両側を統合)。
   const bridgeH = (typeof bridgeHeightAt === 'function') ? bridgeHeightAt(x, z) : 0;
-  return Math.max(stairH, bridgeH, platformY);
+  // 2026/12/16 追加(モーション点検ループ12): 無限の島の帰還門(回転した
+  // 階段)とステージ6ベルト上面も共通接地へ統合する(判定・速度は不変)。
+  const returnGateH = typeof (window as any).infiniteReturnGateHeightAt === 'function'
+    ? (window as any).infiniteReturnGateHeightAt(x, z) : 0;
+  const beltH = typeof (window as any).stage6BeltHeightAt === 'function'
+    ? (window as any).stage6BeltHeightAt(x, z) : 0;
+  return Math.max(stairH, bridgeH, platformY, returnGateH, beltH);
 }
 (window as any).stairsHeightAt = stairsHeightAt;
 
@@ -11466,7 +11819,9 @@ function stairsHeightAt(x: number, z: number): number {
  */
 const STAIRS_GATE_TOP_HEIGHT = 2.0;
 function stairsGateAtTop(x: number, z: number): boolean {
-  return stairsHeightAt(x, z) >= STAIRS_GATE_TOP_HEIGHT;
+  // 共通接地には帰還門・ベルト等も含まれるため、上段判定は通常の
+  // 階段ゲートの段だけを見る(帰還門の上で下り階段の確認が出ないように)
+  return bossStairsHeightAt(x, z) >= STAIRS_GATE_TOP_HEIGHT;
 }
 (window as any).stairsGateAtTop = stairsGateAtTop;
 
@@ -12023,6 +12378,9 @@ function clearStageObjects(): void {
 
   mazeWallMeshes.forEach(m => { if (scene) scene.remove(m); disposeStageGeometry(m); });
   mazeWallMeshes   = [];
+  removableWallAnims = []; // 沈み/せり上がり途中の壁も場面ごと片付ける
+  dismissGoldenChestShowcase(true); // 宝箱ショーケースの光・粒子も場面ごと片付ける(dt駆動化で残り得るため)
+  enemyMeshFades = [];
   mazeWallColliders = [];
   enemies.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
   enemies.length = 0;
@@ -12352,7 +12710,8 @@ function updateMazeFishingGate(): void {
   // 描画直前に勝ち、放物線の高さ(+0.9)が一度も画面に出ず、マーカーがプレイヤーの位置へ
   // 瞬間移動してから水平に滑って見えていた(釣り中の「画面が変」の一因)。
   if (mazeFishingGate.marker && performance.now() >= mazeFishingCastUntil) {
-    mazeFishingGate.marker.position.y = 1.4 + Math.sin(performance.now() * 0.0014) * 0.08;
+    const markerEnvSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
+    mazeFishingGate.marker.position.y = 1.4 + Math.sin(markerEnvSec * 1.4) * 0.08;
   }
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   // 2026/09/01 修正: 宝箱確認は汎用ConfirmDialogに移行したので window.confirmDialogOpen を見る。
@@ -12596,7 +12955,8 @@ function setSeaAtmosphere(): void {
 /** ステージ4用: 地面をゆらゆら揺れる海面風に見せるための小さな変形を与える */
 function updateSeaStageFloor(): void {
   if (currentStageNo !== 4 || !mazeFloorMesh) return;
-  const t = performance.now() * 0.001;
+  // 環境時計(dt積算)。実時間だと停止復帰で位相が跳ぶ(振幅・周期は不変)
+  const t = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() * 0.001;
   mazeFloorMesh.position.y = 0.01 + Math.sin(t * 1.7) * 0.008;
   mazeFloorMesh.rotation.z = Math.sin(t * 0.8) * 0.012;
   if (mazeFloorMesh.material && mazeFloorMesh.material.map) {
@@ -13018,7 +13378,8 @@ function updateMazeWarpZones(dt: number = 0.016): void {
   trySpawnMazeWarpPortal();
   if (!mazeWarpZones.length) return;
 
-  const t0 = performance.now() / 1000;
+  // 環境時計(dt積算)。実時間だと停止復帰で脈動の位相が跳ぶ(判定は不変)
+  const t0 = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
   mazeWarpZones.forEach(z => {
     if (!z.mesh) return;
     z.mesh.rotation.y += dt * 1.4;

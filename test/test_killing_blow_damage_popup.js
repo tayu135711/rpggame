@@ -130,9 +130,9 @@ check('弱点ボーナスのとどめを控える', coop.includes('if (target.hp
 check('乱舞の数字にとどめ判定を渡す',
   coop.includes("window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit, tMesh, false, plan.affinity > 1.0 ? 'weak' : '', '', target.hp <= 0)"));
 check('フィニッシュの数字にとどめ判定を渡す',
-  coop.includes("window.showDamagePopup(plan.finisher, true, false, 'enemy', false, null, false, '', '', target.hp <= 0)"));
+  coop.includes("window.showDamagePopup(plan.finisher, true, false, 'enemy', false, tMesh, false, '', '', target.hp <= 0)"));
 check('弱点ボーナスの数字にとどめ判定を渡す',
-  coop.includes("window.showDamagePopup(bonusDmg, true, false, 'enemy', false, null, false, '', '', target.hp <= 0)"));
+  coop.includes("window.showDamagePopup(bonusDmg, true, false, 'enemy', false, tMesh, false, '', '', target.hp <= 0)"));
 {
   const fnStart = coop.indexOf('async function executeCoopAttack');
   const body = coop.slice(fnStart);
@@ -161,7 +161,7 @@ const sites = [
   ['こんらん味方の攻撃', commands, "window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name, victim.hp <= 0)"],
   ['魔法のフォーク', commands, "window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit, targetMesh, false, '', '', e.hp <= 0)"],
   ['敵の攻撃(共通処理)', ui, "window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0)"],
-  ['敵のこんらん攻撃', ui, "window.showDamagePopup(confusedDmg, false, false, 'enemy', false, null, false, '', '', victim.hp - confusedDmg <= 0)"],
+  ['敵のこんらん攻撃', ui, "window.showDamagePopup(confusedDmg, false, false, 'enemy', false, victimMesh, false, '', '', victim.hp - confusedDmg <= 0)"],
   ['敵の通常攻撃・とくぎ', ui, "window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel, false, '', '', target.hp <= 0)"],
   ['ボス必殺技', ui, "window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name, target.hp <= 0)"],
   ['ボス必殺技の追撃', ui, "window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name, target.hp <= 0)"],

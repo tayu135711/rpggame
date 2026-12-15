@@ -578,9 +578,22 @@ const overlayCode = extractFunctionTo(effectsSrc,
 check('playBattleStartRoar を抜き出せた', !!roarCode);
 check('begin/endOverlayMotion を抜き出せた', !!overlayCode);
 if (roarCode && overlayCode) {
-  const code = stripTsAnnotations(overlayCode).replace(/\(mesh: any\)/g, '(mesh)') // stripTsAnnotations が ): void を先に外す + '\n'
+  const code = stripTsAnnotations(overlayCode)
+    // loop12: overlay 予約管理(interface/ジェネリクス)も一緒に抜き出されるため型だけ外す
+    .replace(/interface OverlayMotionHandle \{[\s\S]*?\n\}/, '')
+    .replace('new Set<OverlayMotionHandle>()', 'new Set()')
+    .replace('function startOverlayMotion(mesh: any, onCancel?: () => void): OverlayMotionHandle', 'function startOverlayMotion(mesh, onCancel)')
+    .replace('let rafId: number | null = null;', 'let rafId = null;')
+    .replace('const handle: OverlayMotionHandle = {', 'const handle = {')
+    .replace('schedule(fn: () => void) {', 'schedule(fn) {')
+    .replace(/complete\(\): void \{/g, 'complete() {')
+    .replace(/cancel\(\): void \{/g, 'cancel() {')
+    .replace('(models: any[])', '(models)')
+    .replace(/\(window as any\)\./g, 'window.')
+    .replace(/\(mesh: any\)/g, '(mesh)') // stripTsAnnotations が ): void を先に外す + '\n'
     + stripTsAnnotations(roarCode)
     .replace('function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void)', 'function playBattleStartRoar(mesh, isBoss, onDone)')
+    .replace('(cancelled: boolean)', '(cancelled)')
     + '\nreturn playBattleStartRoar;';
   let fakeNow = 0;
   const fakePerformance = { now: () => { const v = fakeNow; fakeNow += 150; return v; } };
@@ -591,13 +604,10 @@ if (roarCode && overlayCode) {
     SFX: { bossRoar: () => { roarSfxCount++; } },
     triggerCameraShake: () => { shakeCount++; },
   };
-  // 2026/12/15 追随: 待機上書き防止のカウンタ
-  const beginOverlayMotion = (m) => { m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1; };
-  const endOverlayMotion = (m) => { m.userData.overlayMotionCount = Math.max(0, (m.userData.overlayMotionCount || 0) - 1); };
-  // 2026/12/16 追随: ほえ演出が battleNow 基準になったため、仮想時計も渡す
+  // 2026/12/16 追随: battleNow(仮想時計)を使うようになったため、同じ進み方の偽時計を渡す
   const fakeBattleNow = () => { const v = fakeNow; fakeNow += 150; return v; };
-  const factory = new Function('window', 'performance', 'requestAnimationFrame', 'beginOverlayMotion', 'endOverlayMotion', 'battleNow', code);
-  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, beginOverlayMotion, endOverlayMotion, fakeBattleNow);
+  const factory = new Function('window', 'performance', 'requestAnimationFrame', 'battleNow', 'cancelAnimationFrame', code);
+  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, fakeBattleNow, () => {});
 
   const makeMesh = () => {
     const mesh = {

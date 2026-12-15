@@ -28,7 +28,7 @@ check('料理モーションの境界が1250ms内に収まる',
 // クリア祝い: 島スケールを共通表示の基準へ同期
 check('クリア祝いの仲間スケールを基準へ同期する', stage.includes('model.userData.baseScale = s;'));
 // 合成屋: 踏み台の基準高さ
-check('合成屋シャッフルさんが踏み台へ沈まない', fusion.includes('npc.position.y = SHOP_NPC_BASE_Y +'));
+check('合成屋シャッフルさんが踏み台へ沈まない', fusion.includes('npc.position.y = SHOP_NPC_BASE_Y') && fusion.includes('(0.5 - 0.5 * Math.cos(fusionMerchantIdleTime * 2.4)) * 0.06')); // ループ12: 半周期接地を滑らかな包絡へ(最大高さ・周期不変)
 // 図鑑ビューア: userData参照・中断時の戻し・ミキサー更新
 check('図鑑ビューアの目・頭はuserDataを参照する',
   !dex.includes('_viewerModel.openEyesGroup') && !dex.includes('_viewerModel.headGroup')

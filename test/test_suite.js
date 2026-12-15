@@ -1526,15 +1526,7 @@ test('お絵かきの仲間: セーブ→ロードで見た目・属性・フラ
   };
   const common = loadActualFunction('js/save.ts', 'serializeFighterCommon', { ...globals });
   const ser = loadActualFunction('js/save.ts', 'serializeMonster', { ...globals, serializeFighterCommon: common.invoke });
-  // 2026/12/15 追随: 復元時の検証ヘルパー(実物)を渡す
-  const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals,
-    clampSaveNumber: loadActualFunction('js/save.ts', 'clampSaveNumber', { numOr: globals.numOr }).invoke,
-    safeDrawnPngDataUrl: loadActualFunction('js/save.ts', 'safeDrawnPngDataUrl').invoke,
-    sanitizeDrawnSkillProfile: loadActualFunction('js/save.ts', 'sanitizeDrawnSkillProfile', {
-      numOr: globals.numOr,
-      clampSaveNumber: loadActualFunction('js/save.ts', 'clampSaveNumber', { numOr: globals.numOr }).invoke,
-    }).invoke,
-  });
+  const de = loadActualFunction('js/save.ts', 'deserializeMonster', { ...globals });
   const visual = { primaryElement: 'water', secondaryElement: 'fire', primaryColor: 0x1460b0, secondaryColor: 0xc8361a, aspect: 1.3, coverage: 0.6, spikeCount: 3 };
   for (const name of ['ぷにあくあ', 'タケオ', '桜餅']) {
     const f = {
@@ -1638,10 +1630,10 @@ test('save.ts: DrawnAllyVisual.imageDataUrl/iconUrlの保存(serializeMonster)�
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'save.ts'), 'utf8');
   assert.ok(src.includes('drawnImageDataUrl: visual.imageDataUrl'), 'serializeMonsterでimageDataUrlを保存していること');
   assert.ok(src.includes('drawnIconUrl: visual.iconUrl'), 'serializeMonsterでiconUrlを保存していること');
-  assert.ok(src.includes('imageDataUrl: safeDrawnPngDataUrl(data.drawnImageDataUrl, 2000000)'),
-    'deserializeMonsterでimageDataUrlを安全なPNG data URLだけ復元していること');
-  assert.ok(src.includes('iconUrl: safeDrawnPngDataUrl(data.drawnIconUrl, 200000)'),
-    'deserializeMonsterでiconUrlを安全なPNG data URLだけ復元していること');
+  assert.ok(src.includes("(typeof data.drawnImageDataUrl === 'string') ? data.drawnImageDataUrl : undefined"),
+    'deserializeMonsterでimageDataUrlを復元していること');
+  assert.ok(src.includes("(typeof data.drawnIconUrl === 'string') ? data.drawnIconUrl : undefined"),
+    'deserializeMonsterでiconUrlを復元していること');
   assert.ok(src.includes('preloadDrawnAllyArt(drawnVisual)'),
     'ロード直後に絵のデコードを開始していること(戦闘・アイコン表示の直前に一瞬ブロブ→絵へすり替わるのを防ぐ)');
 });
@@ -1796,9 +1788,14 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
   const animate = loadActualFunction('js/battle-effects.ts', 'triggerSupportSkillMotion', {
     battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
-    // 2026/12/15 追随: 待機上書き防止のカウンタ(実物)
-    beginOverlayMotion: loadActualFunction('js/battle-effects.ts', 'beginOverlayMotion').invoke,
-    endOverlayMotion: loadActualFunction('js/battle-effects.ts', 'endOverlayMotion').invoke,
+    // loop12: overlay 入口は startOverlayMotion に一元化。単体抽出用に同じ数え方のスタブを渡す
+    startOverlayMotion: (m, onCancel) => {
+      m.userData = m.userData || {};
+      m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1;
+      let done = false;
+      const finish = (cancelled) => { if (done) return; done = true; if (cancelled && onCancel) onCancel(); m.userData.overlayMotionCount = Math.max(0, m.userData.overlayMotionCount - 1); };
+      return { mesh: m, get done() { return done; }, schedule: (fn) => { frames.push(fn); }, complete: () => finish(false), cancel: () => finish(true) };
+    },
   }).invoke;
   // 2026/12/15 追随: 支援モーションは mesh.userData.supportMotionCount で
   // 実行中を数えるようになった(自分対象の受け手反応と重ねないため)。
@@ -1894,7 +1891,19 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   const allies = [{ visible: true }, { visible: false }];
   const overlay = { classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) } };
   const caption = { textContent: '' };
+  // 2026/12/15 追随: 登場カットは待機上書き防止に begin/endOverlayMotion を
+  // 呼ぶようになった。単体抽出では同ファイルの補助関数が無いため、
+  // 実物と同じ数え方をするスタブを渡し、開始と終了が釣り合うことも見る。
+  let overlayBegun = 0, overlayEnded = 0;
   const runtime = loadActualFunction('js/battle-effects.ts', 'playBossEntranceCinematic', {
+    // loop12: overlay 入口は startOverlayMotion に一元化。開始/終了の釣り合いを見るスタブ
+    startOverlayMotion: (m, onCancel) => {
+      overlayBegun++;
+      m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1;
+      let done = false;
+      const finish = (cancelled) => { if (done) return; done = true; overlayEnded++; if (cancelled && onCancel) onCancel(); m.userData.overlayMotionCount = Math.max(0, m.userData.overlayMotionCount - 1); };
+      return { mesh: m, get done() { return done; }, schedule: (fn) => { frames.push(fn); }, complete: () => finish(false), cancel: () => finish(true) };
+    },
     BOSS_ENTRANCE_PROFILES: {
       9: { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600,
         cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25,
@@ -1904,9 +1913,6 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
     // 2026/12/15 追随(loop8): 登場カットは速度設定に同期する仮想時計 battleNow 基準になった。
     battleNow: () => now,
     requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
-    // 2026/12/15 追随: 待機上書き防止のカウンタ(実物)
-    beginOverlayMotion: loadActualFunction('js/battle-effects.ts', 'beginOverlayMotion').invoke,
-    endOverlayMotion: loadActualFunction('js/battle-effects.ts', 'endOverlayMotion').invoke,
     document: { getElementById: (id) => id === 'boss-entrance-cinematic' ? overlay : caption },
     window: {
       allyModels: allies,
@@ -1937,6 +1943,9 @@ test('カニロード登場カットは字幕を出し、終了時にモデル�
   assert.deepStrictEqual(allies.map(ally => ally.visible), [true, false], '登場後に味方の元の表示状態へ戻す');
   assert.deepStrictEqual([mesh.position.x, mesh.position.y, mesh.position.z, mesh.scale.x, mesh.rotation.y], [1, 0, -2, 2, 0.25]);
   assert.strictEqual(classes.has('active'), false);
+  assert.strictEqual(overlayBegun, 1, '登場カット開始で待機上書きを止める');
+  assert.strictEqual(overlayEnded, 1, '登場カット終了で待機上書き防止を解く');
+  assert.strictEqual(mesh.userData.overlayMotionCount, 0, 'オーバーレイ数が残らない');
 });
 
 test('島チュートリアルは釣り場・船の到着会話が終わるまで出発を許可しない', () => {

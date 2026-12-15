@@ -437,8 +437,13 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
       stage12SetTorchFadeTarget(t, false);
     });
     showToast('とたんに 灯りが かき消え……なにかが 目を覚ました！');
-    spawnEnemy(-2, 0, [0, 6]);
-    spawnEnemy(2, 0, [0, 6]);
+    // 目覚めた敵は土煙とともにせり上がる(位置・数・数値は不変)
+    const awakenedA = spawnEnemy(-2, 0, [0, 6]);
+    const awakenedB = spawnEnemy(2, 0, [0, 6]);
+    if (typeof (window as any).beginEnemySpawnRise === 'function') {
+      (window as any).beginEnemySpawnRise(awakenedA);
+      (window as any).beginEnemySpawnRise(awakenedB);
+    }
   }
 }
 
@@ -948,8 +953,13 @@ function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean })
       stage12SetTorchFadeTarget(t, false);
     });
     showToast('とたんに 灯りが かき消え……なにかが 目を覚ました！');
-    spawnEnemy(-2, 0, [0, 6]);
-    spawnEnemy(2, 0, [0, 6]);
+    // 目覚めた敵は土煙とともにせり上がる(位置・数・数値は不変)
+    const awakenedA = spawnEnemy(-2, 0, [0, 6]);
+    const awakenedB = spawnEnemy(2, 0, [0, 6]);
+    if (typeof (window as any).beginEnemySpawnRise === 'function') {
+      (window as any).beginEnemySpawnRise(awakenedA);
+      (window as any).beginEnemySpawnRise(awakenedB);
+    }
   }
 }
 

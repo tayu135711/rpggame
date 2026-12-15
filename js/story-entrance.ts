@@ -28,6 +28,7 @@ interface DialogueEntranceState {
   elapsed: number;
   duration: number;
   phase: 'in' | 'arrived' | 'out';
+  lastArrivedAt?: number;
   onArrive?: (() => void) | null;
   onLeaveComplete?: (() => void) | null;
 }
@@ -91,7 +92,11 @@ function showDialogueWithEntrance(
 
   mesh.position.set(from.x, 0, from.z);
   mesh.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-  if (opts.scale) mesh.scale.setScalar(opts.scale);
+  if (opts.scale) {
+    mesh.scale.setScalar(opts.scale);
+    // 到着後の共通表示が呼吸の基準倍率へ戻してしまわないよう同期する
+    if (mesh.userData) mesh.userData.baseScale = opts.scale;
+  }
   scene.add(mesh);
 
   (window as any).fieldEventLock = true; // 登場中に主人公が歩き去れないようにする
@@ -117,6 +122,7 @@ function showDialogueWithEntrance(
   const previousSpeakerResolver = (window as any).getDialogueSpeakerModel;
   (window as any).getDialogueSpeakerModel = (name: string) => name === speaker ? mesh : null;
   (dialogueEntranceActive as any).previousSpeakerResolver = previousSpeakerResolver;
+  startDialogueEntranceLoop(); // 会話中も到着後の表示(向き・呼吸・まばたき)を進める
 }
 
 /** 進行方向へなめらかに振り向く。退場時は来た道へ向き直してから歩く。 */
@@ -126,7 +132,7 @@ function turnEntranceMeshToward(mesh: any, dx: number, dz: number, dt: number): 
   let diff = target - mesh.rotation.y;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  mesh.rotation.y += diff * (1 - Math.exp(-10 * dt));
+  mesh.rotation.y += diff * (1 - Math.exp(-10 * Math.max(0, dt)));
 }
 
 /** 両端で速度が落ちる ease(登場・退場共通)。ease-out/in の片側だけだと
@@ -209,6 +215,44 @@ function resetEntranceWalkPose(mesh: any): void {
   if (ud.legR) ud.legR.rotation.x = base.legR;
 }
 
+/**
+ * 到着後(会話中)の表示を進める。主人公の方を向き続け、呼吸・まばたき等の
+ * 共通表示(updateCharacterPresentation)も止めない。
+ * 会話中は main のフィールド分岐が止まり updateDialogueEntrance が呼ばれないため、
+ * 下の専用ループからも呼ぶ。二重に進めないよう直近の更新時刻で間引く。
+ */
+function updateEntranceArrived(state: DialogueEntranceState, dt: number): void {
+  const now = performance.now();
+  if (state.lastArrivedAt && now - state.lastArrivedAt < 4) return;
+  state.lastArrivedAt = now;
+  if (typeof player !== 'undefined' && player) {
+    turnEntranceMeshToward(state.mesh,
+      player.position.x - state.mesh.position.x,
+      player.position.z - state.mesh.position.z, dt);
+  }
+  if (typeof (window as any).updateCharacterPresentation === 'function') {
+    (window as any).updateCharacterPresentation(state.mesh, now);
+  }
+}
+
+let dialogueEntranceLoopRunning = false;
+/** 会話中だけ到着後の表示を進める専用ループ。歩み寄り/退場は main 側が進める。 */
+function startDialogueEntranceLoop(): void {
+  if (dialogueEntranceLoopRunning || typeof requestAnimationFrame !== 'function') return;
+  dialogueEntranceLoopRunning = true;
+  let lastAt = performance.now();
+  const tick = () => {
+    const state = dialogueEntranceActive;
+    if (!state) { dialogueEntranceLoopRunning = false; return; }
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - lastAt) / 1000));
+    lastAt = now;
+    if (state.phase === 'arrived') updateEntranceArrived(state, dt);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 /** 毎フレーム呼び出す。歩み寄り/退場のアニメーションを進める(main.jsのanimateループから呼ぶ) */
 function updateDialogueEntrance(dt: number): void {
   const state = dialogueEntranceActive;
@@ -223,7 +267,20 @@ function updateDialogueEntrance(dt: number): void {
     const eased = entranceEase(t);
     state.mesh.position.x = state.fromX + (state.toX - state.fromX) * eased;
     state.mesh.position.z = state.fromZ + (state.toZ - state.fromZ) * eased;
-    turnEntranceMeshToward(state.mesh, state.toX - state.fromX, state.toZ - state.fromZ, dt);
+    // 到着直前から主人公の方へ向きを寄せる(到着しても進行方向を向いたまま
+    // 会話が始まっていた)。前半は進行方向、後半40%で主人公方向へ滑らかに移す。
+    const travelYaw = Math.atan2(state.toX - state.fromX, state.toZ - state.fromZ);
+    let targetYaw = travelYaw;
+    if (typeof player !== 'undefined' && player) {
+      const playerYaw = Math.atan2(
+        player.position.x - state.mesh.position.x,
+        player.position.z - state.mesh.position.z);
+      let yawDiff = playerYaw - travelYaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      targetYaw = travelYaw + yawDiff * entranceEase((t - 0.6) / 0.4);
+    }
+    turnEntranceMeshToward(state.mesh, Math.sin(targetYaw), Math.cos(targetYaw), dt);
     applyEntranceWalkPose(state.mesh, totalDistance * eased, walkAmp(t));
     if (t >= 1) {
       resetEntranceWalkPose(state.mesh);
@@ -232,6 +289,11 @@ function updateDialogueEntrance(dt: number): void {
       state.onArrive = null;
       if (cb) cb();
     }
+    return;
+  }
+
+  if (state.phase === 'arrived') {
+    updateEntranceArrived(state, dt);
     return;
   }
 

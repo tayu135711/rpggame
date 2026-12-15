@@ -2821,7 +2821,11 @@ function openIslandOverlay() {
   // 2026/12/14 追加(最終全点検): ステージ8のボス接近警告も島帰還で消す
   if (typeof (window as any).resetStage8GuardHint === 'function') (window as any).resetStage8GuardHint();
   const stage6TideBadgeEl = document.getElementById('stage6-tide-badge');
-  if (stage6TideBadgeEl) stage6TideBadgeEl.style.display = 'none';
+  // 潮バッジの消え側フェード(ループ27)とそろえ、島帰還でも二値で切らない
+  if (stage6TideBadgeEl && stage6TideBadgeEl.style.display !== 'none') {
+    stage6TideBadgeEl.style.opacity = '0';
+    stage6TideBadgeEl.style.visibility = 'hidden';
+  }
   const chaseVignetteEl = document.getElementById('chase-vignette');
   if (chaseVignetteEl) chaseVignetteEl.style.display = 'none';
   if (partyPanelEl) partyPanelEl.style.display = 'none';

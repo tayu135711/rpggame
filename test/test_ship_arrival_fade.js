@@ -142,6 +142,10 @@ function makeEnv(opts = {}) {
 
   const bundle = [
     extractConst(sailing, 'let sailFadeSeq', ';'),
+    // 2026/12/16 追随(モーション点検ループ27): 遷移待ちが保留タイマー経由に
+    // なったため抽出対象へ追加。vm環境では scheduleHeldTimeout が無いので
+    // 従来の setTimeout へ落ち、待ち時間・順序の検証はそのまま成り立つ
+    extractFunction(sailing, 'sailScheduleTransition'),
     extractFunction(sailing, 'sailFadeEl'),
     extractFunction(sailing, 'sailFadeToBlack'),
     extractFunction(sailing, 'sailFadeFromBlack'),

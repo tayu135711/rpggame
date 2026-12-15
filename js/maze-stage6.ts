@@ -75,6 +75,7 @@ let stage6TideBridgePanels: any[] = [];   // 干潮(橋が使えないとき)の
 let stage6TidePulseMeshes: any[] = [];    // 切り替わり5秒前に脈動させる部品
 let stage6TideBadgeSecond: number = -1;   // バッジの残り秒数の表示済み値
 let stage6TideVisualBlend: number = 1;    // 見た目の寄せ具合(1=満潮の姿/0=干潮の姿。判定は即時)
+let stage6TideWarnBlend: number = 0;      // 警告脈動の寄せ具合(0=なし/1=全開。切替時刻は即時)
 /** 漂流瓶(満潮のたびに流れ着くことがある。1入場1回まで) */
 let stage6BottleSpawned: boolean = false;
 let stage6Bottle: { mesh: any; x: number; z: number; hintUntil: number } | null = null;
@@ -1703,6 +1704,7 @@ function startStage6TideCycle(): void {
   stage6TideBadgeSecond = -1;
   // 入場直後は満潮: 水のパネル表示・道筋非表示・橋表示・橋パネル非表示(即時)
   stage6TideVisualBlend = 1;
+  stage6TideWarnBlend = 0;
   applyStage6TideVisuals();
 }
 window.startStage6TideCycle = startStage6TideCycle;
@@ -1828,6 +1830,13 @@ function stage6OpenBottle(): void {
   }
 }
 
+/** 警告脈動の倍率。blend 0..1 で振幅だけを寄せる(周期・振幅の上限は従来どおり) */
+function stage6TideWarnPulseScale(envMs: number, blend: number): number {
+  const b = Math.max(0, Math.min(1, blend));
+  const eased = b * b * (3 - 2 * b);
+  return 1 + Math.sin(envMs * 0.012) * 0.07 * eased;
+}
+
 /** ステージ6の潮の満ち引きを進める(毎フレーム呼び出す) */
 function updateStage6Tide(dt: number = 0.016): void {
   if (!stage6TideNicheActive) return;
@@ -1892,7 +1901,17 @@ function updateStage6Tide(dt: number = 0.016): void {
   // 切り替わり5秒前は、水のパネルと目印を脈動させて場所でも知らせる
   const envMs = (typeof (window as any).fieldEnvTimeSec === 'function')
     ? (window as any).fieldEnvTimeSec() * 1000 : now;
-  const pulseScale = st.warn ? 1 + Math.sin(envMs * 0.012) * 0.07 : 1;
+  // 2026/12/16 修正(モーション点検ループ19): 警告の開始・終了で脈動の
+  // 倍率が二値で跳んでいた(位相次第で最大7%)。警告判定・切替時刻・
+  // バッジは即時のまま、振幅だけ約0.35秒で寄せる。
+  {
+    const warnTarget = st.warn ? 1 : 0;
+    const warnStep = Math.max(0, dt) / 0.35;
+    stage6TideWarnBlend = warnTarget > stage6TideWarnBlend
+      ? Math.min(warnTarget, stage6TideWarnBlend + warnStep)
+      : Math.max(warnTarget, stage6TideWarnBlend - warnStep);
+  }
+  const pulseScale = stage6TideWarnPulseScale(envMs, stage6TideWarnBlend);
   for (const m of stage6TidePulseMeshes) {
     if (!m) continue;
     const targets = (m.userData && Array.isArray(m.userData.pulseMeshes)) ? m.userData.pulseMeshes : [m];

@@ -156,7 +156,7 @@ check('isBattlePrewarmedForStage が定義され window 公開されている',
 check('playBattleStartRoar が定義され window 公開されている',
   effectsSrc.includes('function playBattleStartRoar(') && effectsSrc.includes('window.playBattleStartRoar = playBattleStartRoar'));
 check('playBattleStartRoar は 600ms の短い演出',
-  effectsSrc.includes('const duration = 600;'));
+  effectsSrc.includes('const duration = 600 * 0.75;'));
 check('playBattleStartRoar はボス導入の叫びとは別物と明記されている',
   effectsSrc.includes('playBossRoarCinematic') && effectsSrc.includes('別物'));
 check('playBattleStartRoar は終わったら scale・位置・傾きを元に戻す',
@@ -592,8 +592,10 @@ if (roarCode && overlayCode) {
   // 2026/12/15 追随: 待機上書き防止のカウンタ
   const beginOverlayMotion = (m) => { m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1; };
   const endOverlayMotion = (m) => { m.userData.overlayMotionCount = Math.max(0, (m.userData.overlayMotionCount || 0) - 1); };
-  const factory = new Function('window', 'performance', 'requestAnimationFrame', 'beginOverlayMotion', 'endOverlayMotion', code);
-  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, beginOverlayMotion, endOverlayMotion);
+  // 2026/12/16 追随: ほえ演出が battleNow 基準になったため、仮想時計も渡す
+  const fakeBattleNow = () => { const v = fakeNow; fakeNow += 150; return v; };
+  const factory = new Function('window', 'performance', 'requestAnimationFrame', 'beginOverlayMotion', 'endOverlayMotion', 'battleNow', code);
+  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, beginOverlayMotion, endOverlayMotion, fakeBattleNow);
 
   const makeMesh = () => {
     const mesh = {

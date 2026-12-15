@@ -89,6 +89,9 @@ console.log('--- B7: 蘇生アイテムの返金 ---');
         log: (m) => logs.push(String(m)),
         findModelFor: () => null,
         wait: () => Promise.resolve(),
+        // 2026/12/16 追随: 蘇生演出が battleNow 基準になったため、仮想時計も渡す
+        battleNow: () => 0,
+        waitItemUseMotion: () => Promise.resolve(),
         updateAllyHpList: () => {},
       };
       vm.createContext(ctx);
@@ -667,6 +670,9 @@ console.log('--- 混乱中の攻撃と怒り ---');
         log: (m) => logs.push(String(m)),
         findModelFor: () => null,
         wait: () => Promise.resolve(),
+        // 2026/12/16 追随: 蘇生演出が battleNow 基準になったため、仮想時計も渡す
+        battleNow: () => 0,
+        waitItemUseMotion: () => Promise.resolve(),
         updateAllyHpList: () => {},
       };
       vm.createContext(ctx);

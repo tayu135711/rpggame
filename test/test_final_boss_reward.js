@@ -62,10 +62,16 @@ const FORM_MULT = { 68: 0.4, 52: 0.5, 53: 0.6, 54: 0.85 };
 function makeCtx(reviveHpPct) {
   const cfg54 = { atkMult: 1.35, colorHex: 0x1a0a08, emissiveHex: 0xff5a1a, colorIntensity: 0.5, scaleMult: 1.22, bannerText: 'x', logText: 'x' };
   if (typeof reviveHpPct === 'number') cfg54.reviveHpPct = reviveHpPct;
+  // 2026/12/16 追随(モーションloop12): maybeTransformKinKingForm が形態変化した
+  // 個体だけに入場姿勢を付ける triggerBattleEntranceForModels(同じ battle-effects.ts
+  // 内の実物)を呼ぶようになったため、一緒に抜き出す。実物は battleNow を読むので
+  // 仮想時計も渡す(enemyMeshFor が無いこのハーネスでは null が渡り何もしない)。
   const ctx = loadFns(effectsSrc, [
     'function isKinKingRotUser(', 'function canKinKingUseRot(', 'function releaseKinKingRot(',
     'function isKinKingFormBattle(', 'function maybeTransformKinKingForm(', 'function maybeTriggerBossPhase2(',
+    'function triggerBattleEntranceForModels(',
   ], {
+    battleNow: () => 0,
     ENEMY_TYPES: types,
     KIN_KING_FORM_TYPE_IDX: [68, 52, 53, 54],
     KIN_KING_FORM_HP_MULT: FORM_MULT,

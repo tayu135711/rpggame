@@ -47,13 +47,17 @@ function extractFunction(text, signature) {
 }
 
 // stairsHeightAt / stairsGateAtTop を実コードから取り出して使う
+// 2026/12/16 追随: 両関数は通常の階段ゲートの段だけを見る
+// bossStairsHeightAt へ分離された(帰還門・ベルト等の共通接地と上段判定を
+// 分けるため)ので、依存関数も一緒に取り出す。
+const bossHeightFn = extractFunction(mazeGenSrc, 'function bossStairsHeightAt');
 const heightFn = extractFunction(mazeGenSrc, 'function stairsHeightAt');
 const topFn = extractFunction(mazeGenSrc, 'function stairsGateAtTop');
 const topConst = mazeGenSrc.match(/const STAIRS_GATE_TOP_HEIGHT = ([\d.]+);/);
-check('上段判定の実コードが取り出せる', !!heightFn && !!topFn && !!topConst);
+check('上段判定の実コードが取り出せる', !!bossHeightFn && !!heightFn && !!topFn && !!topConst);
 const ctx = vm.createContext({ console, window: {} });
 const topCode = 'let bossGate = null;\nconst STAIRS_GATE_TOP_HEIGHT = ' + (topConst ? topConst[1] : '2.0') + ';\n'
-  + heightFn + '\n' + topFn + '\n'
+  + bossHeightFn + '\n' + heightFn + '\n' + topFn + '\n'
   + 'return function(gx, gz, x, z) { bossGate = { kind: "stairs", x: gx, z: gz }; return stairsGateAtTop(x, z); };';
 const stairsGateAtTop = vm.runInContext(
   '(function(){\n' + transformSync(path.join(root, 'js/maze-generate.ts'), topCode).code + '\n})()',

@@ -133,7 +133,13 @@ console.log('-- 飛び出しの実行 --');
   ctx.self = ctx;
   ctx.globalThis = ctx;
   const toasts = [];
+  const spawnRiseCalls = [];
   let encounterCalls = 0;
+  // 2026/12/16 追随(モーションloop12): popWallMimic が追加出現のせり上がり
+  // beginEnemySpawnRise(同じ maze-generate.ts 内の実物)を呼ぶようになった。
+  // 実物は THREE の土煙メッシュ生成まで行うため、このハーネスでは呼び出しだけ
+  // 記録するモックにする(追跡・速度・溜めの検証は従来どおり)。
+  ctx.beginEnemySpawnRise = (e) => { spawnRiseCalls.push(e); };
   ctx.showToast = (t) => toasts.push(t);
   ctx.SFX = { surprisePop() {} };
   ctx.triggerEncounter = () => { encounterCalls++; };
@@ -167,12 +173,18 @@ console.log('-- 飛び出しの実行 --');
       !!e && Math.abs(e.mesh.position.x - (10 + expectDx)) < 1e-9
       && Math.abs(e.mesh.position.z - (20 + expectDz)) < 1e-9,
       e ? `pos=(${e.mesh.position.x},${e.mesh.position.z})` : 'no enemy');
-    check(`実行(${label}): 追跡と速度・溜めが付き、壁は剥がれる`,
+    // 2026/12/16 追随(モーションloop12): 壁は一瞬で消えず、反対側へ倒れながら
+    // 沈む剥がれ演出(peelT=0 から updateSurpriseElements が進めて最後に消す)に
+    // なった。飛び出した直後はまだ見えているのが正しい。
+    check(`実行(${label}): 追跡と速度・溜めが付き、壁は剥がれ始める`,
       !!e && e.chaseEvent === true && e.chaseEventSpeed === chaseSpeed
       && e.chaseStartAt >= t0 + revealPauseMs && e.chaseStartAt < t0 + revealPauseMs + 1000
-      && m.popped === true && m.group.visible === false && m.enemy === e);
+      && m.popped === true && m.peelT === 0 && m.group.visible === true && m.enemy === e);
   }
   check('実行: 飛び出しで戦闘は始まらない', encounterCalls === 0);
+  check('実行: せり上がり演出(beginEnemySpawnRise)が飛び出した敵ごとに付く',
+    spawnRiseCalls.length === 4 && spawnRiseCalls.every((e) => e && e.isChocoBar === true),
+    `calls=${spawnRiseCalls.length}`);
   check('実行: トーストで追跡を知らせる',
     toasts.length > 0 && toasts.every((t) => t.includes('板チョコが 追ってくる')));
 }

@@ -72,7 +72,10 @@ class StubMesh {
   constructor(geo, mat) {
     this.geometry = geo; this.material = mat;
     this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
-    this.rotation = { x: 0, y: 0, z: 0 };
+    // 2026/12/16 追随(モーションloop12): 壁ミミックの剥がれ演出が終わると
+    // updateSurpriseElements が group.rotation.set(0,0,0) で姿勢を戻すように
+    // なった。実物の THREE.Euler には set があるので、モックにも同じ形で付ける。
+    this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
     this.scale = { x: 1, y: 1, z: 1 };
     this.castShadow = false; this.receiveShadow = false;
     this.visible = true;
@@ -82,7 +85,8 @@ class StubGroup {
   constructor() {
     this.children = [];
     this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
-    this.rotation = { x: 0, y: 0, z: 0 };
+    // rotation.set は StubMesh 側のコメントと同じ理由(loop12 の剥がれ演出リセット)
+    this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } };
     this.visible = true;
   }
   add(c) { this.children.push(c); return this; }

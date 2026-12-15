@@ -655,7 +655,13 @@ console.log('--- A-8: 迷路の釣りゲート ---');
 console.log('--- 混乱中の攻撃と怒り ---');
 {
   const confusedFn = extractFunction(battleCmdSrc, 'function executeConfusedAllyAttack(');
-  check('executeConfusedAllyAttack が抜き出せる', !!confusedFn);
+  // 2026/12/16 追随(モーションloop12): executeConfusedAllyAttack が通常攻撃と
+  // 同じ着弾時刻を引く getAllyAttackMotionTiming(同じ battle-commands.ts 内の
+  // 実物)を呼ぶようになったため、一緒に抜き出す。window 側のモーション長さ
+  // 取得が無いこのハーネスでは実物の既定値(1150ms/着弾55%)で動き、wait は
+  // 即時解決のモックなのでダメージの検証は従来どおり。
+  const timingFn = extractFunction(battleCmdSrc, 'function getAllyAttackMotionTiming(');
+  check('executeConfusedAllyAttack が抜き出せる', !!confusedFn && !!timingFn);
   if (confusedFn) {
     check('こんらん中の味方の攻撃に怒り×1.3が入る',
       confusedFn.includes('if ((f.angerTurns || 0) > 0) dmg = Math.round(dmg * (f.angerAtkMult ?? 1.3))'));
@@ -684,7 +690,7 @@ console.log('--- 混乱中の攻撃と怒り ---');
       const realRandom = Math.random;
       ctx.Math.random = () => 0;
       try {
-        const fn = runJsIn(ctx, 'js/battle-commands.ts', confusedFn, 'executeConfusedAllyAttack');
+        const fn = runJsIn(ctx, 'js/battle-commands.ts', timingFn + '\n' + confusedFn, 'executeConfusedAllyAttack');
         await fn(attacker);
       } finally {
         Math.random = realRandom;

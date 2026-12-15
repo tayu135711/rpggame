@@ -451,10 +451,15 @@ console.log('\n[loot-drops] 装備画面・図鑑の配線');
 
 console.log('\n[loot-drops] PvP に持ち込まない');
 {
-  check('pvp-battle.ts に専用装備・ドロップの参照が無い', !/signature/i.test(pvp) && !pvp.includes('専用装備'));
-  check('online-room.ts に専用装備・ドロップの参照が無い', !/signature/i.test(onlineRoom) && !onlineRoom.includes('専用装備'));
+  // 2026/12/16 追随(loop12・37621b05): online-room.ts に PvP カード/チップの
+  // DOM 再利用判定用 signature 変数(_pvpCardSignature 等)が入った。これは専用装備とは
+  // 無関係なので、素の /signature/i ではなく専用装備系の識別子だけを見る形に絞る
+  // (SignatureEquip / SignatureSkill / grantSignatureEquip / maybeDropSignatureEquip 等)。
+  const sigEquipRef = /signature_?(equip|skill|heal|taunt|effect)|equipSignature|unequipSignature|grantSignature|maybeDropSignature|detachSignature|getEquippedSignature|hasSignatureEffect|isSignatureHeadwear|normalizeSignature|markSignature|findSignatureEquip|createSignatureEquip|rollSignature/i;
+  check('pvp-battle.ts に専用装備・ドロップの参照が無い', !sigEquipRef.test(pvp) && !pvp.includes('専用装備'));
+  check('online-room.ts に専用装備・ドロップの参照が無い', !sigEquipRef.test(onlineRoom) && !onlineRoom.includes('専用装備'));
   const skillInfoSrc = extractFunctionSource(battleCommands, 'getFighterSkillInfo');
-  check('対戦の技生成 (getFighterSkillInfo) は専用装備に触らない', !/signature/i.test(skillInfoSrc));
+  check('対戦の技生成 (getFighterSkillInfo) は専用装備に触らない', !sigEquipRef.test(skillInfoSrc));
   check('専用装備の効果は通常戦闘の経路だけに付いている',
     battleCommands.includes('getSignatureSkillDamageMult') && battleUi.includes('getSignatureTauntDamageMult'));
 }

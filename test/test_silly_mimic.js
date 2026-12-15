@@ -165,6 +165,7 @@ class StubVector3 {
 {
   const markerCalls = [];
   const escapeCalls = [];
+  const spawnRiseCalls = [];
   const enemies = [];
   const ctx = vm.createContext({
     window: {
@@ -182,6 +183,11 @@ class StubVector3 {
     rollDisplayLevelForStage: () => 5,
     buildEnemyAlertMarker: (...args) => { markerCalls.push(args); return { visible: false }; },
     scheduleSillyMimicEscape: (...args) => { escapeCalls.push(args); },
+    // 2026/12/16 追随(モーションloop12): spawnSillyMimic が追加出現のせり上がり
+    // beginEnemySpawnRise(同じ maze-generate.ts 内の実物)を呼ぶようになった。
+    // 実物は THREE の土煙メッシュ生成まで行うため、このハーネスでは呼び出しだけ
+    // 記録するモックにする(出現の数値・逃走タイマーの検証は従来どおり)。
+    beginEnemySpawnRise: (...args) => { spawnRiseCalls.push(args); },
   });
   const fn = extractFunction(mazeSrc, 'function spawnSillyMimic(');
   // 2026/12/03 追加(dg): spawnSillyMimic は手足の方針を付ける関数(applyFieldLimbPolicy)に
@@ -205,6 +211,7 @@ class StubVector3 {
   check('出現: 頭上に「？」マーカー(水色 0x7dd7ff)', markerCalls.length === 1
     && markerCalls[0][0] === true && markerCalls[0][1] === '?' && markerCalls[0][2] === 0x7dd7ff);
   check('出現: 逃走タイマーが仕掛けられる', escapeCalls.length === 1 && escapeCalls[0][0] === e && escapeCalls[0][1] === 1);
+  check('出現: せり上がり演出(beginEnemySpawnRise)がその敵に付く', spawnRiseCalls.length === 1 && spawnRiseCalls[0][0] === e);
 }
 
 // ---------- 逃走タイマー ----------
@@ -213,6 +220,7 @@ console.log('--- 逃走タイマー ---');
   function runEscapeScenario(setup) {
     const timers = [];
     const toasts = [];
+    const fadeOutCalls = [];
     const win = {
       coins: 100,
       showToast: (m) => { toasts.push(m); },
@@ -227,6 +235,10 @@ console.log('--- 逃走タイマー ---');
       currentMapMode: 'stage',
       currentStageNo: 3,
       getSillyMimicEscapeCoins: () => 50,
+      // 2026/12/16 追随(モーションloop12): 逃走時の消失が即時 scene.remove から
+      // beginEnemyMeshFadeOut(同じ maze-generate.ts 内の実物)によるフェードに
+      // なった。実物は素材の透明度を触るため、呼び出しだけ記録するモックにする。
+      beginEnemyMeshFadeOut: (mesh) => { fadeOutCalls.push(mesh); },
       setTimeout: (cb, ms) => { timers.push({ cb, ms }); return timers.length; },
     });
     const fn = extractFunction(mazeSrc, 'function scheduleSillyMimicEscape');
@@ -235,12 +247,13 @@ console.log('--- 逃走タイマー ---');
     schedule(enemy, 1);
     setup(ctx, win, enemy, timers);
     timers[0].cb();
-    return { ctx, win, enemy, timers, toasts };
+    return { ctx, win, enemy, timers, toasts, fadeOutCalls };
   }
   {
-    const { win, enemy, timers, toasts } = runEscapeScenario(() => {});
+    const { win, enemy, timers, toasts, fadeOutCalls } = runEscapeScenario(() => {});
     check('逃走: 9秒で逃げる(最初のタイマーは9000ms)', timers[0].ms === 9000);
     check('逃走: 敵が消える(alive=false)', enemy.alive === false);
+    check('逃走: メッシュはフェードで消える(beginEnemyMeshFadeOut)', fadeOutCalls.length === 1 && fadeOutCalls[0] === enemy.mesh);
     check('逃走: コインが入る(+50)', win.coins === 150);
     check('逃走: トーストでコイン額が出る', toasts.length === 1 && toasts[0].includes('逃げていった') && toasts[0].includes('コイン +50'));
   }

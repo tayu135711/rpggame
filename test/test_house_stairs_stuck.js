@@ -111,6 +111,10 @@ const bundle = [
   'function checkCollision(x, z, radius) { return false; }',
   extractFunction(mazeGen, 'wallPenetrationDepth'),
   extractFunction(mazeGen, 'collidesWithWalls'),
+  // 2026/12/16 追随: stairsHeightAt / stairsGateAtTop は通常の階段ゲートの
+  // 段だけを見る bossStairsHeightAt へ分離された(帰還門・ベルト等の共通接地と
+  // 上段判定を分けるため)。抽出側も依存関数を一緒に取り出す。
+  extractFunction(mazeGen, 'bossStairsHeightAt'),
   extractFunction(mazeGen, 'stairsHeightAt'),
   extractConst(mazeGen, 'STAIRS_GATE_TOP_HEIGHT'),
   extractFunction(mazeGen, 'stairsGateAtTop'),

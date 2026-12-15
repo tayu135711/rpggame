@@ -2887,7 +2887,7 @@ function configureLateStageEventMechanic(
 }
 
 function updateLateStageEventMechanic(dt: number): void {
-  updateStage17SealingTorches();
+  updateStage17SealingTorches(dt);
   if (currentMapMode !== 'stage' || currentStageNo !== lateStageMechanicNo || !lateStageMechanicNo) return;
   lateStageMechanicElapsedMs += Math.max(0, dt) * 1000;
   const playerRef = (window as any).player;
@@ -3979,6 +3979,10 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
 }
 
 function updateWarehouse102Belts(dt: number): void {
+  // 会話・戦闘・仕分けの2択を開いている間は、荷物の流れも時計も止める。
+  // 2026/12/15 修正(夜間点検): 矢印だけ先に進んで荷物とずれていたため、
+  // 矢印の更新も一時停止判定の後へ移す。
+  if (warehouse102RushPaused()) return;
   for (const belt of warehouse102Belts) {
     const range = belt.halfLen * 2 - 1.4;
     for (const ch of belt.chevrons) {
@@ -3987,8 +3991,6 @@ function updateWarehouse102Belts(dt: number): void {
       ch.mesh.position.z = ch.offset;
     }
   }
-  // 会話・戦闘・仕分けの2択を開いている間は、荷物の流れも時計も止める
-  if (warehouse102RushPaused()) return;
   // 荷物はベルトの速さで流れ、下流端で止まって後続が後ろに詰まる
   const byBelt = new Map<Warehouse102Belt, Warehouse102Cargo[]>();
   for (const cargo of warehouse102CargoList) {
@@ -5246,7 +5248,7 @@ function lightStage17SealingTorch(entry: { group: any; z: number; lit: boolean }
  * 封印の松明の更新(毎フレーム、main.ts の updateLateStageEventMechanic 経由)。
  * 入口側から順番にしか灯らない(手前の松明が未点火なら、その先は近づいても灯らない)。
  */
-function updateStage17SealingTorches(): void {
+function updateStage17SealingTorches(dt: number = 1 / 60): void {
   if (!stage17SealingTorches.length) return;
   if (currentStageNo !== 17 || currentMapMode !== 'stage') return;
   const p = (window as any).player;
@@ -5257,7 +5259,10 @@ function updateStage17SealingTorches(): void {
       // 灯った松明は炎をゆらがせる(spawnTorch の一覧には入れていないので、ここで面倒を見る)
       const u = entry.group.userData;
       const flick = Math.sin(t0 * 9 + (u.phase || 0)) * 0.5 + Math.sin(t0 * 17 + (u.phase || 0)) * 0.3;
-      if (u.light) u.light.intensity = 1.25 + flick * 0.25;
+      // 夜間ブーストはちらつきへ掛ける(weather-time 側の上書きと競合しない)
+      const nightBoost = (typeof (window as any).nightLightBoostFactor === 'function')
+        ? (window as any).nightLightBoostFactor() : 1;
+      if (u.light) u.light.intensity = (1.25 + flick * 0.25) * nightBoost;
       // 点火時に大きくした炎(1.3倍)をゆらぎの基準にする。
       // 基準が1だと、大きくした炎が次のフレームで元の大きさに戻ってしまう
       // (2026/12/14 ステージ17見直しで発見)。
@@ -5274,7 +5279,11 @@ function updateStage17SealingTorches(): void {
   // 発酵の全域演出: 点火数に応じて場の色をなめらかに移し、胞子を漂わせる
   const litCount = stage17SealingTorches.filter((t) => t.lit).length;
   const target = stage17FermentationProgress(litCount, stage17SealingTorches.length);
-  const shown = stage17Ferment.shown + (target - stage17Ferment.shown) * 0.04;
+  // 2026/12/15 修正(夜間点検): フレームレート依存をやめる。
+  // 60fps(dt=1/60)で従来の係数0.04と一致する rate を使う。
+  const fermentRate = -Math.log(1 - 0.04) * 60;
+  const shown = stage17Ferment.shown
+    + (target - stage17Ferment.shown) * (1 - Math.exp(-fermentRate * Math.max(0, dt)));
   if (Math.abs(shown - stage17Ferment.shown) > 0.0005 || Math.abs(target - shown) > 0.001) {
     applyStage17Fermentation(Math.abs(target - shown) <= 0.001 ? target : shown);
   }
@@ -6189,7 +6198,15 @@ function openShip101CaptainChest(mesh: any): void {
   if (ship101Run.chestOpened) return;
   ship101Run.chestOpened = true;
   ship101Sfx('goldChest');
-  if (mesh) mesh.rotation.y += 0.6;
+  // 2026/12/15 修正(夜間点検): 全体を瞬時に回すのではなく、通常の宝箱と同じ
+  // 蓋アニメ(lidHinge)で開け、開けた状態を保持する。
+  if (mesh) {
+    if (typeof triggerChestOpenAnimation === 'function') {
+      triggerChestOpenAnimation({ mesh });
+    } else if (mesh.userData && mesh.userData.lidHinge) {
+      mesh.userData.lidHinge.rotation.x = -2.05;
+    }
+  }
   const firstRun = !(typeof eventGardenProgress !== 'undefined' && eventGardenProgress && (eventGardenProgress as any).wreckClears > 0);
   if (firstRun) {
     if (typeof consumables !== 'undefined' && consumables) (consumables as any).potionMax = ((consumables as any).potionMax || 0) + 1;

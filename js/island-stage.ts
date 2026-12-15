@@ -1872,7 +1872,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
     window.removeEventListener('keydown', onSkipKeyDown);
     if (skipHintEl) skipHintEl.style.display = 'none';
     // 船を元の位置へ戻す(暗転中で見えないタイミングで戻すので違和感が出ない)
-    if (boat) { boat.position.x = boatOriginalX; boat.position.z = boatOriginalZ; boat.position.y = 0; }
+    if (boat) { boat.position.x = boatOriginalX; boat.position.z = boatOriginalZ; boat.position.y = boatOriginalY ?? 0; boat.rotation.z = 0; }
     // プレイヤーも乗船前の位置へ戻しておく(島に戻る際は別途スポーン地点へ再配置されるが、
     // 万一そこを通らない経路があっても桟橋の外に置き去りにならないようにする保険)
     islandPlayer.position.copy(playerBoardStart);
@@ -1980,6 +1980,13 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
 
   const boatOriginalX = boat ? boat.position.x : null;
   const boatOriginalZ = boat ? boat.position.z : null;
+  const boatOriginalY = boat ? boat.position.y : null;
+  // 2026/12/15 修正(モーション点検): パン開始時点の船Y・傾きを基準にする。
+  // 以前は boat.position.y = bobOffset と基準なしで代入していたため、
+  // 待機揺れの途中位置から 0 付近へ跳んでいた。主人公側も同じ基準で動かす。
+  let boatPanBaseY = boat ? boat.position.y : 0;
+  let boatPanBaseRotZ = boat ? boat.rotation.z : 0;
+  let playerPanBaseY = 0; // boardTarget 確定後に代入する
   const boatTargetWorld = new THREE.Vector3(); // 出航中の船の目標位置(ワールド座標)の作業用
 
   // --- 乗船モーション(桟橋 → 船の甲板) ---------------------------------
@@ -1998,6 +2005,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
     boatWorldPos.y + deckHeight,
     boatWorldPos.z - outZ * BOARD_STAND_OFFSET
   );
+  playerPanBaseY = boardTarget.y;
   const sailDirectionAngleRaw = Math.atan2(outX, outZ);
   // 開始角に近い等価角へ寄せないと、累積した開始角との差で何回転も回る
   let sailRotDiff = sailDirectionAngleRaw - playerBoardStartRotY;
@@ -2055,6 +2063,15 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       // 乗船が終わったところで、沖へのパン・出航演出を開始
       islandPlayer.position.copy(boardTarget);
       islandPlayer.rotation.y = sailDirectionAngle;
+      // パン開始時の船Y・傾きを基準に取る(主人公は甲板位置との差を保ったまま同じ揺れを受ける)
+      if (boat) {
+        boatPanBaseY = boat.position.y;
+        boatPanBaseRotZ = boat.rotation.z;
+        const boatNowWorld = new THREE.Vector3();
+        boat.getWorldPosition(boatNowWorld);
+        playerPanBaseY = boardTarget.y + (boatNowWorld.y - boatWorldPos.y);
+        islandPlayer.position.y = playerPanBaseY;
+      }
       CAM_START.copy(islandCamera.position);
       t0 = performance.now();
       requestAnimationFrame(frame);
@@ -2093,12 +2110,14 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       }
       boat.position.x = boatTargetWorld.x;
       boat.position.z = boatTargetWorld.z;
-      boat.position.y = bobOffset;
+      boat.position.y = boatPanBaseY + bobOffset;
+      // 待機揺れで付いていた傾きは、パンに合わせて滑らかに水平へ戻す
+      boat.rotation.z = boatPanBaseRotZ * (1 - eased);
     }
     // プレイヤーは乗船時に立った甲板の位置関係を保ったまま、船と同じだけ沖へ動かす
     islandPlayer.position.x = boardTarget.x + outX * eased * SAIL_DIST;
     islandPlayer.position.z = boardTarget.z + outZ * eased * SAIL_DIST;
-    islandPlayer.position.y = boardTarget.y + bobOffset;
+    islandPlayer.position.y = playerPanBaseY + bobOffset;
     islandPlayer.rotation.y = sailDirectionAngle;
 
     if (panT < 1) {
@@ -2206,6 +2225,8 @@ updateStaminaUI();
 window.regenStamina        = regenStamina;
 window.consumeStamina      = consumeStamina;
 
+let sakuraWelcomeWatchId: ReturnType<typeof setTimeout> | null = null;
+
 function openIslandOverlay() {
   // 2026/12/10 追加(設定の効き点検): 島へ戻るたびに通貨・胃袋の表示を実数へ合わせ直す。
   // 付与側で表示更新を漏らした経路があっても、島の表示が古いまま残らないようにする。
@@ -2239,38 +2260,53 @@ function openIslandOverlay() {
 
   // 2026/12/09 追加(会話選択肢の拡大): 新しいステージをクリアして島へ戻ったときは、
   // 桜餅の出迎えを出す(ステージごとに1回。タイトル表示中は出さない)
-  setTimeout(() => {
-    try {
-      // 2026/12/10 修正: 900msの間に島を出ていたら出迎えを出さない
-      // (探索中に会話が始まるのを防ぐ。既読フラグも立てないので次回帰還で出る)
-      if (!islandOverlayOpen) return;
-      if (document.body.classList.contains('title-screen-active')) return;
-      if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined') return;
-      if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-      const highest = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
-      if (highest < 1 || storyFlags[`welcomed_stage${highest}`]) return;
-      storyFlags[`welcomed_stage${highest}`] = true;
-      if (typeof saveGame === 'function') saveGame(false);
-      // 2026/12/10 変更(実機指摘): 返事の選択肢は流れを止めるだけなので外し、セリフだけにした
-      // 2026/12/13 追加(ユーザー要望): クリアした島の振り返りと、次の島への案内を短く添える
-      const stages: any[] = (typeof window !== 'undefined' && Array.isArray((window as any).STAGES)) ? (window as any).STAGES : [];
-      const clearedName = (stages.find((st: any) => st && st.no === highest) || {}).name || '';
-      const nextName = (stages.find((st: any) => st && st.no === highest + 1) || {}).name || '';
-      const reflections = [
-        clearedName ? `${clearedName}、大変だったでしょう。よく帰ってきてくれたわ。` : '大変だったでしょう。よく帰ってきてくれたわ。',
-        clearedName ? `${clearedName}の冒険、おつかれさま。みんなの顔が、少し頼もしくなった気がするわ。` : '冒険、おつかれさま。',
-        clearedName ? `${clearedName}で見たもの、忘れないでね。きっと次で役に立つわ。` : '見たもの、忘れないでね。',
-      ];
-      showDialogue([
-        { name: '桜餅', expression: 'joy', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
-        { name: '桜餅', text: reflections[highest % reflections.length] },
-        // タケオが島にもパーティにもいない間は、タケオのセリフを出さない(不整合防止)
-        ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))
-          ? [{ name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' }]
-          : (nextName ? [{ name: '桜餅', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
-      ]);
-    } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
-  }, 900);
+  // 2026/12/15 修正(モーション点検): 900ms固定で発火していたため、帰還直後に
+  // メニューやステージ選択を開くとその上へ割り込んでいた。店紹介・解放通知と
+  // 同じく、島が静かになるまで待つ形にし、既読フラグは会話が始まった時点で立てる。
+  if (sakuraWelcomeWatchId === null) {
+    const tickSakuraWelcome = () => {
+      sakuraWelcomeWatchId = null;
+      try {
+        // 2026/12/10 修正: 待っている間に島を出ていたら出迎えを出さない
+        // (探索中に会話が始まるのを防ぐ。既読フラグも立てないので次回帰還で出る)
+        if (!islandOverlayOpen) return;
+        if (document.body.classList.contains('title-screen-active')) return;
+        if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined') return;
+        if (openingCutscenePlaying
+          || (typeof dialogueOpen !== 'undefined' && dialogueOpen)
+          || isIslandMenuOpen()
+          || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+          || (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen())) {
+          sakuraWelcomeWatchId = setTimeout(tickSakuraWelcome, 500);
+          return;
+        }
+        const highest = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
+        if (highest < 1 || storyFlags[`welcomed_stage${highest}`]) return;
+        // 2026/12/10 変更(実機指摘): 返事の選択肢は流れを止めるだけなので外し、セリフだけにした
+        // 2026/12/13 追加(ユーザー要望): クリアした島の振り返りと、次の島への案内を短く添える
+        const stages: any[] = (typeof window !== 'undefined' && Array.isArray((window as any).STAGES)) ? (window as any).STAGES : [];
+        const clearedName = (stages.find((st: any) => st && st.no === highest) || {}).name || '';
+        const nextName = (stages.find((st: any) => st && st.no === highest + 1) || {}).name || '';
+        const reflections = [
+          clearedName ? `${clearedName}、大変だったでしょう。よく帰ってきてくれたわ。` : '大変だったでしょう。よく帰ってきてくれたわ。',
+          clearedName ? `${clearedName}の冒険、おつかれさま。みんなの顔が、少し頼もしくなった気がするわ。` : '冒険、おつかれさま。',
+          clearedName ? `${clearedName}で見たもの、忘れないでね。きっと次で役に立つわ。` : '見たもの、忘れないでね。',
+        ];
+        showDialogue([
+          { name: '桜餅', expression: 'joy', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
+          { name: '桜餅', text: reflections[highest % reflections.length] },
+          // タケオが島にもパーティにもいない間は、タケオのセリフを出さない(不整合防止)
+          ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))
+            ? [{ name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' }]
+            : (nextName ? [{ name: '桜餅', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
+        ]);
+        // 会話が実際に始まってから既読にする(待機中に条件が変わっても取りこぼさない)
+        storyFlags[`welcomed_stage${highest}`] = true;
+        if (typeof saveGame === 'function') saveGame(false);
+      } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
+    };
+    sakuraWelcomeWatchId = setTimeout(tickSakuraWelcome, 900);
+  }
 
   // 2026/11/21 追加(バグ対策): ステージ16を初めてクリアしたあとの「エンディング」の予約が残っていれば、島を開く前に流す。
   // エンディングは本来「ボス撃破後に島へ戻る処理(returnToIslandAfterBoss)」から流れるが、宝箱を待たずに

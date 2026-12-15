@@ -801,7 +801,10 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
     // 仲間の並べ方: 1段なら1列に最大8体、2段なら下の棚→上の棚へ4体ずつ。
     const showFighters = box.slice(0, 8);
     const perShelf = shelfRows === 1 ? 8 : 4;
-    const shelfFeetY = shelfRows === 1 ? [0.35] : [0.35, 2.7];
+    // 2026/12/15 修正(モーション点検): 足元は実際の棚上面に合わせる。
+    // 下段は床板(中心0.18・厚さ0.18)の上面0.27、上段は棚板(中心2.55・厚さ0.16)の上面2.63。
+    // 以前は0.35/2.7で、仲間と選択リングが棚面より浮いていた。
+    const shelfFeetY = shelfRows === 1 ? [0.27] : [0.27, 2.63];
     const rowCount = Math.min(showFighters.length, perShelf);
     const spacing = Math.min(2.5, (viewW - 1.8) / Math.max(1, Math.min(perShelf, Math.max(rowCount, 4))));
     const targetH = Math.min(1.4, spacing * 0.6);
@@ -3126,11 +3129,11 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   dexViewerModalEl.style.display = 'flex';
   
   // レンダラーのリサイズ
-  const width = dexViewerContainerEl.clientWidth || 360;
-  const height = dexViewerContainerEl.clientHeight || 280;
-  _viewerCamera.aspect = width / height;
+  let viewerWidth = dexViewerContainerEl.clientWidth || 360;
+  let viewerHeight = dexViewerContainerEl.clientHeight || 280;
+  _viewerCamera.aspect = viewerWidth / viewerHeight;
   _viewerCamera.updateProjectionMatrix();
-  _viewerRenderer.setSize(width, height);
+  _viewerRenderer.setSize(viewerWidth, viewerHeight);
 
   setViewerAction('idle');
 
@@ -3142,6 +3145,20 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     const now = performance.now() * 0.001;
     const frameDt = Math.min(0.1, Math.max(0, now - lastAnimateNow));
     lastAnimateNow = now;
+
+    // 2026/12/15 修正(モーション点検): 表示中に画面サイズが変わると canvas の
+    // CSSだけが伸びてモデルが引き伸ばされていた。表示中だけ容器の大きさの
+    // 変化を検出して renderer サイズと aspect を合わせ直す。
+    const nextViewerWidth = dexViewerContainerEl.clientWidth || viewerWidth;
+    const nextViewerHeight = dexViewerContainerEl.clientHeight || viewerHeight;
+    if (nextViewerWidth !== viewerWidth || nextViewerHeight !== viewerHeight) {
+      viewerWidth = nextViewerWidth;
+      viewerHeight = nextViewerHeight;
+      _viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      _viewerRenderer.setSize(viewerWidth, viewerHeight);
+      _viewerCamera.aspect = viewerWidth / viewerHeight;
+      _viewerCamera.updateProjectionMatrix();
+    }
 
     // 自動回転(フレームレートで速さが変わらないようdt換算。60Hzでは従来どおり)
     if (_viewerAutoRotate && !_isDragging) {

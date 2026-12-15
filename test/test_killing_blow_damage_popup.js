@@ -182,8 +182,10 @@ check('協力: シールド命中ではとどめ扱いしない', coopBattle.inc
 /* ---------- 5. 数値・処理の不変 ---------- */
 console.log('\n[5. 数値・処理の不変]');
 check('通常総攻撃: 対象死亡で終了(不変)', /focusTarget\.hp <= 0[\s\S]{0,200}?break;/.test(commands));
+// 2026/12/16 更新(モーション点検): 味方側の継続ダメージにも数字を出すように
+// なったため、同じ呼び出しが味方側(前)にもある。敵側の数字は最後の出現で見る。
 check('敵の継続ダメージ: 第2形態→撃破の順(不変)',
-  ui.indexOf('maybeTriggerBossPhase2(e)') < ui.indexOf('window.showDamagePopup(actualDotDmg') + 2000
+  ui.indexOf('maybeTriggerBossPhase2(e)') < ui.lastIndexOf('window.showDamagePopup(actualDotDmg') + 2000
   && ui.includes('if (e.hp <= 0) handleEnemyDefeated(e);'));
 check('味方の継続ダメージはHP1で止まる(不変・とどめなし)', ui.includes('f.hp = Math.max(1, f.hp - dotDmg);'));
 

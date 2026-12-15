@@ -368,7 +368,7 @@ check('弱点では大きくのけぞってふらつく(よろけ)',
 check('弱点の通常攻撃でもカメラは今の構図のまま',
   !commandsSrc.includes("affinity > 1.0 && typeof window.cineCut === 'function'"));
 check('撃破は止まったあと一瞬スローになる',
-  fxSrc.includes('setBattleSlowMotion(0.35, 220)'));
+  fxSrc.includes('setBattleSlowMotionUnlessLonger(0.35, 220)')); // loop8: 長いスローを上書きしない形へ追随
 const htmlSrc = read('index.html');
 check('黒帯は付けない(カメラは今の構図のまま)',
   !htmlSrc.includes('battle-letterbox') && !cssSrc.includes('#battle-letterbox'));

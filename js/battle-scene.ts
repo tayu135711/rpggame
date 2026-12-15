@@ -90,6 +90,20 @@ function triggerHitStop(realDurationMs: number): void {
   battleSlowMoUntilReal = now + ms;
 }
 
+/**
+ * 2026/12/16 追加(モーション点検): triggerHitStop と同じ考え方で、
+ * より長いスローモーションが動いている間は上書きしない版。
+ * 撃破時の短いスロー予約(115ms後に0.35倍・220ms)が、ボス撃破などの
+ * 長いスローを途中で終わらせていた。予約が発火する時点で呼ぶこと。
+ */
+function setBattleSlowMotionUnlessLonger(scale: number, realDurationMs: number): boolean {
+  const now = performance.now();
+  if (battleSlowMoUntilReal > now + realDurationMs) return false;
+  battleAnimTimeScale = scale;
+  battleSlowMoUntilReal = now + realDurationMs;
+  return true;
+}
+
 /** 即座に通常速度へ戻す(演出の中断・バトル終了時の保険用)。 */
 function resetBattleTimeScale(): void {
   battleAnimTimeScale = BATTLE_ANIMATION_BASE_SCALE;
@@ -99,6 +113,7 @@ function resetBattleTimeScale(): void {
 window.updateBattleClock = updateBattleClock;
 window.battleNow = battleNow;
 window.setBattleSlowMotion = setBattleSlowMotion;
+window.setBattleSlowMotionUnlessLonger = setBattleSlowMotionUnlessLonger;
 window.resetBattleTimeScale = resetBattleTimeScale;
 
 /* ---------------------------------------------------------

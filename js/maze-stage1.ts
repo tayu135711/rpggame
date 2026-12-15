@@ -295,6 +295,18 @@ function buildStage1Bridge(): void {
   stage1BridgeGroup = g;
 }
 
+/** 橋の床面高さ(板の天面0.185)。橋が出ている間だけ。共通地面高さ判定用。 */
+function stage1BridgeHeightAt(x: number, z: number): number {
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 1) return 0;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return 0;
+  if (stage1Floor !== 1 || !stage1BridgeGroup || !stage1BridgeGroup.visible) return 0;
+  const dx = Math.abs(x - stage1BridgeGroup.position.x);
+  const dz = Math.abs(z - stage1BridgeGroup.position.z);
+  // 板5枚: x方向±1.96、z方向±1.15(buildStage1Bridge の寸法)
+  return (dx <= 1.96 && dz <= 1.15) ? 0.185 : 0;
+}
+if (typeof window !== 'undefined') (window as any).stage1BridgeHeightAt = stage1BridgeHeightAt;
+
 /** いちごの重しの見た目(スイッチの隣に置く) */
 function buildStage1StrawberryWeight(): void {
   const g = new THREE.Group();

@@ -33,6 +33,7 @@ let skillFocusCasterModel: any = null;
 let skillFocusCasterEntity: any = null; // モデル置き直し後に新モデルへ再解決するための持ち主
 let skillCameraFocusStyle = 'close';
 let lastCameraInterpolationAt: number | null = null;
+let lastCameraRealAt: number | null = null; // カット終了後の傾き戻し用(実時間のフレーム間隔)
 const BATTLE_CAM_SKILLFOCUS_POS  = new THREE.Vector3();
 const BATTLE_CAM_SKILLFOCUS_LOOK = new THREE.Vector3();
 const BATTLE_CAM_SKILL_BEAT_POS  = new THREE.Vector3();
@@ -412,6 +413,7 @@ function resetBattleCameraState(): void {
   skillCameraBeatUntil = 0;
   skillCameraBeatPower = 0;
   lastCameraInterpolationAt = null;
+  lastCameraRealAt = null;
   camShakeUntil = 0;
   camShakeMag = 0;
   camFovPunchUntil = 0;
@@ -901,8 +903,11 @@ function cineAvoidOcclusion(fromPos: any, toPos: any, look: any, exclude: any[],
   return best ? { from: (best as any).from, to: (best as any).to, moved: true } : { from: fromPos, to: toPos, moved: false };
 }
 
-/** カット終了後の「余韻」: 画角と傾きを、一気にではなくゆっくり元へ戻す(毎フレーム呼ぶ) */
-function cineUpdateRelease(now: number): void {
+/** カット終了後の「余韻」: 画角と傾きを、一気にではなくゆっくり元へ戻す(毎フレーム呼ぶ)
+ *  2026/12/16 修正(モーション点検): 傾きの戻しが「1フレームごとに0.86倍」で
+ *  フレームレート依存だった(高fpsほど速く戻る)。実時間のフレーム間隔で
+ *  換算し、60fpsでは従来どおり1フレーム0.86倍の見え方を保つ。構図は不変。 */
+function cineUpdateRelease(now: number, dtMs: number = 1000 / 60): void {
   const cam = window.battleCamera;
   if (!cam || cine.active) return;
   if (cineFovBack) {
@@ -913,7 +918,7 @@ function cineUpdateRelease(now: number): void {
     if (p >= 1) cineFovBack = null;
   }
   if (Math.abs(cineTiltNow) > 0.0005) {
-    cineTiltNow *= 0.86;
+    cineTiltNow *= Math.pow(0.86, Math.max(0, dtMs) / (1000 / 60));
     cam.up.set(Math.sin(cineTiltNow), Math.cos(cineTiltNow), 0);
   } else if (cineTiltNow !== 0) {
     cineTiltNow = 0;
@@ -1584,6 +1589,12 @@ function updateCameraShake(): void {
     ? 1000 / 60
     : Math.max(0, Math.min(100, now - lastCameraInterpolationAt));
   lastCameraInterpolationAt = now;
+  // 傾き戻しは従来どおり実時間基準(速度設定で戻りが変わらないよう仮想時計とは分ける)
+  const realNow = performance.now();
+  const frameRealDeltaMs = lastCameraRealAt === null
+    ? 1000 / 60
+    : Math.max(0, Math.min(100, realNow - lastCameraRealAt));
+  lastCameraRealAt = realNow;
   if (now < skillCameraBeatUntil) {
     const p = (skillCameraBeatUntil - now) / 260;
     const kick = Math.sin((1 - p) * Math.PI) * skillCameraBeatPower;
@@ -1634,7 +1645,7 @@ function updateCameraShake(): void {
       if (rp > 0 && rp < 1) cam.position.y += Math.sin(rp * Math.PI) * 1.5;
     }
     if (cine.active) cam.up.set(Math.sin(cineTiltNow), Math.cos(cineTiltNow), 0);
-    else cineUpdateRelease(now);
+    else cineUpdateRelease(now, frameRealDeltaMs);
     // FOVパンチ（ベース画角からの一時オフセットとして安全に加算・減衰する）
     if (camFovPunchApplied !== 0) {
       cam.fov -= camFovPunchApplied;

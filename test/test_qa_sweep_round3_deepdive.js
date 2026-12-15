@@ -503,7 +503,9 @@ console.log('--- 5) 島の発見・図鑑の端境 ---');
   // 冷蔵庫: 破棄→作り直しの経路が揃っている
   // 2026/12/16 追随(loop13): リサイズ再構築で選択リングのフェード値が跳ばないよう、
   // 破棄前に prevRingOpacity へ控える1行が入った。破棄自体は作り直しの前に残っている。
-  check('冷蔵庫シーンは作り直す前に破棄する', /function initBoxFridgeScene\(canvas: HTMLCanvasElement\): void \{[\s\S]{0,300}?disposeBoxFridgeScene\(\);/.test(dexSrc)
+  // 2026/12/16 追随(loop15): リサイズ再構築で仮想時計を戻す restoreVirtualSec 引数が
+  // 増えた。破棄→作り直しの順序自体は不変なので、引数の新形にだけ合わせる。
+  check('冷蔵庫シーンは作り直す前に破棄する', /function initBoxFridgeScene\(canvas: HTMLCanvasElement(?:, restoreVirtualSec\?: number)?\): void \{[\s\S]{0,300}?disposeBoxFridgeScene\(\);/.test(dexSrc)
     && dexSrc.indexOf('prevRingOpacity') < dexSrc.indexOf('disposeBoxFridgeScene();', dexSrc.indexOf('function initBoxFridgeScene')));
   check('冷蔵庫の破棄で forceContextLoss する(コンテキスト解放)', /boxFridgeRenderer\.forceContextLoss\(\)/.test(dexSrc));
   check('冷蔵庫は8体まで表示し、残りは文言で案内する', /box\.slice\(0, 8\)/.test(dexSrc) && /ほか \$\{box\.length - 8\}体/.test(dexSrc));

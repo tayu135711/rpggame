@@ -499,8 +499,9 @@ function getOverlayScanElements(): Element[] {
 }
 
 function isPortraitOrientationBlocked(): boolean {
-  return (window as any).portraitOrientationBlocked === true ||
-    !!document.body?.classList.contains('portrait-orientation-blocked');
+  // window/document が無い抽出環境(vm)でも落ちない。ブラウザでは従来どおり。
+  return (typeof window !== 'undefined' && (window as any).portraitOrientationBlocked === true) ||
+    (typeof document !== 'undefined' && !!document.body?.classList.contains('portrait-orientation-blocked'));
 }
 
 /**
@@ -517,7 +518,12 @@ function scheduleHeldTimeout(
   extraHold?: () => boolean,
 ): { cancel: () => void } {
   let remainingMs = Math.max(0, waitMs);
-  let lastAt = performance.now();
+  // performance が無い抽出環境(vm)では Date.now() で代用する
+  // (transitionNowMs と同じガード。ブラウザでは performance.now() のまま、
+  // 待ち時間・保留の数え方は不変。時計はこのタイマー内で一貫させる)。
+  const nowMs = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now() : Date.now();
+  let lastAt = nowMs();
   let timer = 0;
   let cancelled = false;
   const held = (): boolean =>
@@ -526,7 +532,7 @@ function scheduleHeldTimeout(
     !!(extraHold && extraHold());
   const tick = () => {
     if (cancelled) return;
-    const nowAt = performance.now();
+    const nowAt = nowMs();
     if (!held()) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) { fn(); return; }

@@ -670,7 +670,14 @@ function infiniteGrantClearRewards(): boolean {
 function showInfiniteClearLoot(): void {
   if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger !== 'function' || typeof (window as any).showStageClearResultModal !== 'function') return;
   const loot = (window as any).finishStageRunLedger();
-  setTimeout(() => (window as any).showStageClearResultModal(loot, '無限の島', undefined, 'とじる'), 700);
+  // 2026/12/16 修正(モーション点検ループ26): 700msの待ちが実時間だったため、
+  // 制覇直後に縦持ち・タブ非表示にすると獲得一覧がゲート裏で開いていた。
+  // 共通の保留タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
+  const show = () => (window as any).showStageClearResultModal(loot, '無限の島', undefined, 'とじる');
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') schedule(show, 700);
+  else setTimeout(show, 700);
 }
 
 /** 挑戦を終える (制覇・全滅・中断・帰還の共通の締め) */

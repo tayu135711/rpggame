@@ -3766,19 +3766,30 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   // (rAF演出・連携・勝利中は追従だけにし、加算式の震え・伸縮を積み上げない)
   // 2026/12/16 モーション点検loop10: 被弾・防御・着地・反撃・かばう・まねる・
   // ため開始の腕姿勢をため光が上書きしていたため、その間は追従だけにする。
-  if (!mesh.userData.atkAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)
+  const chargePoseOpen = !mesh.userData.atkAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)
     && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.settleAnim
     && !mesh.userData.counterAnim && !mesh.userData.coverAnim && !mesh.userData.mimicAnim
-    && !mesh.userData.chargeStartAnim) {
-    const tremble = Math.sin(elapsed * 42) * 0.012;
-    mesh.scale.set(mesh.scale.x * (1 + pulse * 0.02), mesh.scale.y * (1 - pulse * 0.015), mesh.scale.z * (1 + pulse * 0.02));
+    && !mesh.userData.chargeStartAnim;
+  // loop52: ため構え(武器-0.85・腕-0.55)が出現の瞬間に二値で入っていた。
+  // 経過時間で寄せる。ため開始中は先に寄せ切っておき、構えの引き継ぎ
+  // (武器-0.95・腕-0.6→-0.85・-0.55)は従来どおりほぼ連続にする。
+  {
+    const poseDt = battleFxStepSeconds(g.posePrevMs || now, now); g.posePrevMs = now;
+    const poseTarget = (chargePoseOpen || mesh.userData.chargeStartAnim) ? 1 : 0;
+    const poseCur = typeof g.poseBlend === 'number' ? g.poseBlend : 0;
+    g.poseBlend = poseCur + (poseTarget - poseCur) * (1 - Math.exp(-10 * poseDt));
+  }
+  if (chargePoseOpen) {
+    const poseBlend = g.poseBlend;
+    const tremble = Math.sin(elapsed * 42) * 0.012 * poseBlend;
+    mesh.scale.set(mesh.scale.x * (1 + pulse * 0.02 * poseBlend), mesh.scale.y * (1 - pulse * 0.015 * poseBlend), mesh.scale.z * (1 + pulse * 0.02 * poseBlend));
     mesh.position.x += tremble;
     const parts: MotionPart[] | undefined = mesh.userData.motionParts;
     if (parts) {
       for (const p of parts) {
         if (!p.node) continue;
-        if (p.role === 'weapon') p.node.rotation.x = p.baseX - 0.85 + Math.sin(elapsed * 30) * 0.03;
-        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.55 + Math.sin(elapsed * 30) * 0.02;
+        if (p.role === 'weapon') p.node.rotation.x = p.baseX + (-0.85 + Math.sin(elapsed * 30) * 0.03) * poseBlend;
+        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + (-0.55 + Math.sin(elapsed * 30) * 0.02) * poseBlend;
       }
     }
     if (mesh.userData.armL && mesh.userData.armR) {
@@ -3786,8 +3797,8 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
       const sakuraBases = mesh.userData.sakuramochiPartBases;
       const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
       const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
-      mesh.userData.armL.rotation.x = armBaseL - 0.55 + Math.sin(elapsed * 30) * 0.02;
-      mesh.userData.armR.rotation.x = armBaseR - 0.55 - Math.sin(elapsed * 30) * 0.02;
+      mesh.userData.armL.rotation.x = armBaseL + (-0.55 + Math.sin(elapsed * 30) * 0.02) * poseBlend;
+      mesh.userData.armR.rotation.x = armBaseR + (-0.55 - Math.sin(elapsed * 30) * 0.02) * poseBlend;
     }
   }
 }
@@ -4203,6 +4214,9 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
     if (typeof facing === 'number') existing.facing = facing;
     return;
   }
+  // loop52: 種別切替(かばう→反撃)で構え姿勢の寄せ具合を引き継ぐ
+  const prevPoseBlend = existing && typeof existing.poseBlend === 'number' ? existing.poseBlend : 0;
+  const prevWeaponPose = existing && typeof existing.weaponPoseCur === 'number' ? existing.weaponPoseCur : undefined;
   if (existing) setStanceGlow(mesh, null);
   const color = kind === 'cover' ? 0x4da3ff : 0xffc94d;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
@@ -4235,6 +4249,7 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
     entity: entity || chargeGlowEntityFor(mesh),
     facing: typeof facing === 'number' ? facing : stanceGlowFacingFor(mesh, entity),
     start: battleNow(), flashStart: 0,
+    poseBlend: prevPoseBlend, weaponPoseCur: prevWeaponPose,
   };
 }
 window.setStanceGlow = setStanceGlow;
@@ -4281,16 +4296,30 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
   // 2026/12/16 モーション点検loop10: 被弾・防御・着地・まねる・ため開始の
   // 腕姿勢も構え盾が上書きしていたため、その間は盾の追従だけにする。
-  if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.chargeGlow && !mesh.userData.coverAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)
+  const stancePoseOpen = !mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.chargeGlow && !mesh.userData.coverAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim && !(mesh.userData.overlayMotionCount > 0)
     && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.settleAnim
-    && !mesh.userData.mimicAnim && !mesh.userData.chargeStartAnim) { // 支援・かばう・連携・勝利の腕を上書きしない
-    const weaponPose = g.kind === 'counter' ? -0.7 : -0.45;
+    && !mesh.userData.mimicAnim && !mesh.userData.chargeStartAnim; // 支援・かばう・連携・勝利の腕を上書きしない
+  // loop52: 構え姿勢(武器-0.45/-0.7・腕-0.4)が出現・種別切替の瞬間に
+  // 二値で入っていた。経過時間で寄せる。かばう飛び出し中は先に寄せ切り、
+  // 構えの引き継ぎ(腕-0.4→-0.4)は従来どおり連続にする。
+  {
+    const poseDt = battleFxStepSeconds(g.posePrevMs || now, now); g.posePrevMs = now;
+    const poseK = 1 - Math.exp(-10 * poseDt);
+    const poseTarget = (stancePoseOpen || mesh.userData.coverAnim) ? 1 : 0;
+    const poseCur = typeof g.poseBlend === 'number' ? g.poseBlend : 0;
+    g.poseBlend = poseCur + (poseTarget - poseCur) * poseK;
+    const weaponTarget = g.kind === 'counter' ? -0.7 : -0.45;
+    const weaponCur = typeof g.weaponPoseCur === 'number' ? g.weaponPoseCur : weaponTarget;
+    g.weaponPoseCur = weaponCur + (weaponTarget - weaponCur) * poseK;
+  }
+  if (stancePoseOpen) {
+    const weaponPose = g.weaponPoseCur * g.poseBlend;
     const parts: MotionPart[] | undefined = mesh.userData.motionParts;
     if (parts) {
       for (const p of parts) {
         if (!p.node) continue;
         if (p.role === 'weapon') p.node.rotation.x = p.baseX + weaponPose;
-        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.4;
+        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.4 * g.poseBlend;
       }
     }
     if (mesh.userData.armL && mesh.userData.armR) {
@@ -4298,8 +4327,8 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
       const sakuraBases = mesh.userData.sakuramochiPartBases;
       const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
       const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
-      mesh.userData.armL.rotation.x = armBaseL - 0.4;
-      mesh.userData.armR.rotation.x = armBaseR - 0.4;
+      mesh.userData.armL.rotation.x = armBaseL - 0.4 * g.poseBlend;
+      mesh.userData.armR.rotation.x = armBaseR - 0.4 * g.poseBlend;
     }
   }
 }
@@ -4519,7 +4548,13 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
   const sr = Math.max(0.1, Math.min(0.9, strikeT));
   const sharp = !!(profile && profile.swingSharp);
   // sharp: 構えの保持を少し早く完成させ、溜めたまま振りに入る
-  const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - (sharp ? 0.20 : 0.16))) : 0;
+  // loop52: windupHold は着弾(sr)で1→0へ切れ、boltの腕が1.1・武器が0.95、
+  // 杖が0.7rad1フレームで跳んでいた。振り始め(sr-0.16)から着弾までに
+  // 二乗で消してつなぐ(着弾の姿勢は従来どおり hold=0、構え保持も不変)。
+  const windupReleaseStart = Math.max(0.05, sr - 0.16);
+  const windupHold = t >= sr ? 0
+    : t <= windupReleaseStart ? Math.min(1, t / Math.max(0.05, sr - (sharp ? 0.20 : 0.16)))
+    : Math.pow(1 - (t - windupReleaseStart) / Math.max(0.01, sr - windupReleaseStart), 2);
   // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
   const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt' || motionType === 'fishing';
   // 自然な動きにするため、パーツごとに少し遅れて追いかける(腕が先、帽子やしっぽは後)
@@ -4538,7 +4573,13 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
         // 2026/12/14 実機指摘「タケオの技が少し変」: 竿が背中の後ろで斜めに
         // 固定され、手が竿に触れていなかった。技の間だけ竿の握りを体の前へ
         // 出し、斜めの倒れも弱めて、両手で持つ形に寄せる(終われば戻る)。
-        n.position.set(-0.16, 1.04, 0.44);
+        // loop52: 竿の握り位置が開始・終了で基準位置と二値で切り替わっていた。
+        // 構えで寄せ、釣り上げで戻す(当たる瞬間は従来の握り位置のまま)。
+        const grip = fp.stance * (1 - fp.lift);
+        n.position.set(
+          p.basePosX + (-0.16 - p.basePosX) * grip,
+          p.basePosY + (1.04 - p.basePosY) * grip,
+          p.basePosZ + (0.44 - p.basePosZ) * grip);
         n.rotation.x = p.baseX + fp.rodPitch;
         n.rotation.z = p.baseZ * 0.35 + fp.rodBend * 0.38 * spinDir + Math.sin(t * Math.PI * 10) * 0.03 * fp.rodBend;
       } else if (weaponKind === 'fishingRod') {
@@ -6935,7 +6976,8 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
     // 主人公は両腕そろえて上げる(片腕だけの形はガッツポーズとして変に見えた実機指摘)
     const isHero = !!(mesh.userData.isBlockyHero || mesh.userData.heroForm);
     if (!isHero && victoryProfile && victoryProfile.armStyle === 'alternate') {
-      const alt = Math.sin(Math.max(0, t - 280) / 1000 * Math.PI * 2) * 0.5;
+      // loop52: alt が腕の下ろしに追随せず、終了時に約0.49残って跳んでいた
+      const alt = Math.sin(Math.max(0, t - 280) / 1000 * Math.PI * 2) * 0.5 * pose.arm;
       mesh.userData.armL.rotation.x = armBase.lx - 2.9 * pose.arm + alt;
       mesh.userData.armR.rotation.x = armBase.rx - 2.9 * pose.arm - alt;
     } else if (!isHero && victoryProfile && victoryProfile.armStyle === 'right') {
@@ -7617,7 +7659,9 @@ function updateAttackMotions() {
             mesh.userData.armL.rotation.x = -swing * 0.5;
           } else if (a.type === 'bodyslam') {
             // のしかかりは両腕を突き出すように
-            const phase = Math.min(1, t / 0.35);
+            // loop52: 腕の突き出し(x-0.6・z±0.25)が終わりまで残り、基準へ跳んでいた。
+            // 着弾(0.65)までは従来どおり保持し、戻り(0.70〜1)で消す。
+            const phase = t < 0.35 ? t / 0.35 : t < 0.70 ? 1 : Math.max(0, 1 - (t - 0.70) / 0.30);
             mesh.userData.armL.rotation.x = -0.6 * phase;
             mesh.userData.armR.rotation.x = -0.6 * phase;
             // 少し外側にも広げる
@@ -8181,8 +8225,11 @@ function updateAttackMotions() {
           };
           placeArm(mesh.userData.armL, armBase.lx, fp.armPitch);
           placeArm(mesh.userData.armR, armBase.rx, fp.armPitch * 0.92);
-          mesh.userData.armL.rotation.z = 0.28 + fp.rodBend * 0.12;
-          mesh.userData.armR.rotation.z = -0.28 - fp.rodBend * 0.12;
+          // loop52: 腕zが開始で±0.28へ跳び、終了の基準±0.2へ跳び戻っていた。
+          // 構えで開き、釣り上げで基準へ戻す(当たる瞬間は±0.28のまま)。
+          const gripZ = 0.2 + 0.08 * fp.stance * (1 - fp.lift);
+          mesh.userData.armL.rotation.z = gripZ + fp.rodBend * 0.12;
+          mesh.userData.armR.rotation.z = -gripZ - fp.rodBend * 0.12;
         }
         if (mesh.userData.legL && mesh.userData.legR) {
           // loop51: 踏ん張りが引く開始で0.5→0、釣り上げ開始で0→0.5へ跳んでいたため両端をつなぐ
@@ -8334,16 +8381,24 @@ function updateAttackMotions() {
           } else {
             mesh.scale.set(baseScale * (1 - 0.04 * pb), baseScale * (1 + 0.035 * pb), baseScale * (1 - 0.04 * pb));
             if (mesh.userData.armL && mesh.userData.armR) {
+              // loop52: 溜め中は汎用腕振り(境界t=0.30で右0.318/左0.159、
+              // 火は×1.25/×1.15、水は-0.097)が効き、専用腕の開始0へ跳んでいた。
+              // 境界の汎用値から当たる瞬間までに消える包絡でつなぐ
+              // (当たる瞬間の専用腕の姿勢は従来どおり)。
+              const el52 = a.meta && a.meta.element;
+              const genR = 0.31812706396382734 * (el52 === 'fire' ? 1.25 : 1) - (el52 === 'water' ? 0.0970820393249937 : 0);
+              const genL = 0.15906353198191367 * (el52 === 'fire' ? 1.15 : 1) - (el52 === 'water' ? 0.0970820393249937 : 0);
+              const pbArm = phaseBlend(windupEnd, (a.type === 'doubleSlap' ? 0.415 : a.type === 'claw' ? 0.64 : 0.68) - windupEnd);
               if (a.type === 'claw') {
               const claw = first ? impact : -impact;
-              mesh.userData.armL.rotation.x = -0.75 * eased + claw * 1.25;
-              mesh.userData.armR.rotation.x = -0.75 * eased - claw * 1.25;
+              mesh.userData.armL.rotation.x = -0.75 * eased + claw * 1.25 + genL * pbArm;
+              mesh.userData.armR.rotation.x = -0.75 * eased - claw * 1.25 + genR * pbArm;
               mesh.userData.armL.rotation.z = 0.58 * eased;
               mesh.userData.armR.rotation.z = -0.58 * eased;
             } else {
               const hand = first ? impact : -impact;
-              mesh.userData.armR.rotation.x = -0.45 * eased + hand * 1.55;
-              mesh.userData.armL.rotation.x = -0.20 * eased - hand * 0.35;
+              mesh.userData.armR.rotation.x = -0.45 * eased + hand * 1.55 + genR * pbArm;
+              mesh.userData.armL.rotation.x = -0.20 * eased - hand * 0.35 + genL * pbArm;
               mesh.userData.armR.rotation.z = -0.38 * eased + hand * 0.34;
               mesh.userData.armL.rotation.z = 0.18 * eased;
             }
@@ -8369,6 +8424,23 @@ function updateAttackMotions() {
           // 打撃の終わりのひねり(claw 0.16 / それ以外 -0.12)から戻す。前フレームの値に頼ると基準リセットで跳ぶ
           // loop51: 頭突きは打撃中ひねっていないため、戻りで-0.12へ跳ばせない
           mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'headbutt' ? 0 : a.type === 'claw' ? 0.16 : -0.12) * (1 - easedBack);
+          // loop52: 戻りで専用腕が汎用腕振りへ跳び戻り(爪-0.75→-0.914等)、
+          // 腕z(爪±0.58・平手-0.38/0.18)は終わりまで残って跳んでいた。
+          // 打撃終わりの専用腕の値から基準へなだらかに戻す。
+          if (a.type !== 'headbutt' && mesh.userData.armL && mesh.userData.armR) {
+            const armBack = 1 - easedBack;
+            if (a.type === 'claw') {
+              mesh.userData.armL.rotation.x = -0.75 * armBack;
+              mesh.userData.armR.rotation.x = -0.75 * armBack;
+              mesh.userData.armL.rotation.z = 0.58 * armBack;
+              mesh.userData.armR.rotation.z = -0.58 * armBack;
+            } else {
+              mesh.userData.armR.rotation.x = -0.45 * armBack;
+              mesh.userData.armL.rotation.x = -0.20 * armBack;
+              mesh.userData.armR.rotation.z = -0.38 * armBack;
+              mesh.userData.armL.rotation.z = 0.18 * armBack;
+            }
+          }
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -8415,6 +8487,9 @@ function updateAttackMotions() {
             if (mesh.userData.armL && tp > 0.7) {
               const swingTp = (tp - 0.7) / 0.3;
               mesh.userData.armR.rotation.x = -swingTp * 0.85;
+              // loop52: 敵だけ腕zが未設定で、繰り出し開始に0.35へ跳んでいた
+              // (味方は溜めで0.35まで開く)。歩み寄り終盤で同じだけ開く。
+              mesh.userData.armR.rotation.z = swingTp * 0.35;
               mesh.userData.armL.rotation.x = -swingTp * 0.45;
             }
           } else {
@@ -9117,14 +9192,23 @@ function updateAttackMotions() {
           // ボスのパーツも待機で小さく揺れ、必殺技の溜めでは構える
           const bossParts: MotionPart[] | undefined = mesh.userData.motionParts;
           if (bossParts && bossParts.length) {
-            const charging = !!mesh.userData.chargeTremble;
+            // loop52: 必殺技の溜め構え(武器-0.8・腕-0.55)が chargeTremble の
+            // 入り切りで二値に切り替わっていた。経過時間で待機の揺れと混ぜる
+            // (溜め1050msの間に寄せ切り、発動直前の姿勢は従来どおり)。
+            const chargeNowMs = battleNow();
+            const chargeDt = battleFxStepSeconds(mesh.userData._chargePartPrevMs || chargeNowMs, chargeNowMs);
+            mesh.userData._chargePartPrevMs = chargeNowMs;
+            const chargeTarget = mesh.userData.chargeTremble ? 1 : 0;
+            const chargeCur = typeof mesh.userData._chargePartBlend === 'number' ? mesh.userData._chargePartBlend : 0;
+            const chargeBlend = chargeCur + (chargeTarget - chargeCur) * (1 - Math.exp(-10 * chargeDt));
+            mesh.userData._chargePartBlend = chargeBlend;
             for (const p of bossParts) {
               if (!p.node) continue;
               if (p.role === 'top') p.node.rotation.z = p.baseZ + Math.sin(modCycle - 0.5) * 0.08 * idleProfile.idleAmp;
               else if (p.role === 'back') p.node.rotation.x = p.baseX + Math.sin(modCycle * 1.7 - 0.6) * 0.10 * idleProfile.idleAmp;
-              else if (p.role === 'weapon') p.node.rotation.x = charging ? p.baseX - 0.8 : p.baseX + Math.sin(modCycle - 0.3) * 0.07 * idleProfile.idleAmp;
+              else if (p.role === 'weapon') p.node.rotation.x = p.baseX + Math.sin(modCycle - 0.3) * 0.07 * idleProfile.idleAmp * (1 - chargeBlend) - 0.8 * chargeBlend;
               else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') {
-                p.node.rotation.x = p.baseX + (charging ? -0.55 : Math.sin(modCycle - 0.25) * 0.10 * idleProfile.idleAmp);
+                p.node.rotation.x = p.baseX + Math.sin(modCycle - 0.25) * 0.10 * idleProfile.idleAmp * (1 - chargeBlend) - 0.55 * chargeBlend;
               }
             }
           }

@@ -18956,10 +18956,13 @@ body .ally-card.compact {
   .battle-help-panel { animation: none; }
   /* 衝撃波はJSがinline animationで出すため重要度で止める */
   #battle-shockwave { animation: none !important; }
+  /* loop52: #coop-anime-fx * は特異度(1,0,0)で元の
+     #coop-anime-fx.active .coop-speed-lines 等(1,2,0)に負け、
+     総攻撃の集中線・斬撃・輪・属性演出が止まっていなかった */
   #coop-anime-fx *, #coop-anime-fx.balanced::after,
   #coop-anime-fx.finisher::before,
   #coop-anime-fx .coop-dark-void::before,
-  #coop-anime-fx .coop-dark-void::after { animation: none; }
+  #coop-anime-fx .coop-dark-void::after { animation: none !important; }
   #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
   #enemy-hp-float, #boss-rush-indicator { transition: none; }
 }

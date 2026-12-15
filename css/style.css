@@ -19106,6 +19106,7 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 
+}
 /* loop44戦闘: reduced-motion漏れの横展開(loop37/39/40/41/42/43の続き)。
    戦闘突入の暗転(#encounter-flash)はJSがinline transitionで出すため
    CSS側の停止指定が無く、reduced-motionでも0.3〜0.5秒のフェードが
@@ -19114,5 +19115,4 @@ body .ally-card.compact {
    元の指定より後ろに置く */
 @media (prefers-reduced-motion: reduce) {
   #encounter-flash { transition: none !important; }
-}
 }

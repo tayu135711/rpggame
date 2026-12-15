@@ -210,6 +210,7 @@ function updateIslandBeams(dt: number): void {
 }
 
 function updateIslandDiscoveries(dt: number): void {
+  islandDiscoveryTime += dt; // 上下動・光の脈動・光柱の明滅を進める(加算漏れで固定位相だった)
   if (typeof islandPlayer === 'undefined') return;
   updateIslandBeams(dt);
   const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));

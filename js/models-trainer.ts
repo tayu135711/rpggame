@@ -693,7 +693,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     'blinkEyes', 'openEyes', 'headGroup', 'head', 'armL', 'armR', 'legL', 'legR', 'mouth', 'setBlink', 'shadow', 'walkPhase',
     'blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin',
     'heroForm', 'heroFormColorIndex', 'slimeBody', 'slimeBodyGroup',
-    'golemBody', 'golemBodyGroup', 'ghostBody', 'ghostBodyGroup', 'ghostFloatBase',
+    'golemBody', 'golemBodyGroup', 'ghostBody', 'ghostBodyGroup', 'ghostFloatBase', 'blockyMixerPaused', 'fieldHealMotionUntil', 'chestOpenAnim', 'dashExhaustionUntil',
   ];
   staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
   targetGroup.userData = mergedUserData;
@@ -3281,6 +3281,8 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
     u.armR.rotation.x = -0.15 - breath;
     if (u.headGroup) u.headGroup.rotation.x = 0.12 + Math.abs(breath) * 0.18;
     group.rotation.z = Math.sin(performance.now() * 0.009) * 0.025;
+  } else if (u.headGroup) {
+    u.headGroup.rotation.x *= 0.8; // 息切れ終了後に頭の下向き傾きを残さない
   }
 }
 

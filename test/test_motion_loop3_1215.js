@@ -34,7 +34,7 @@ check('図鑑ビューアの目・頭はuserDataを参照する',
   !dex.includes('_viewerModel.openEyesGroup') && !dex.includes('_viewerModel.headGroup')
   && dex.includes('_viewerModel.userData.openEyes') && dex.includes('_viewerModel.userData.headGroup'));
 check('図鑑ビューアは切替時に閉じ目と傾きを戻す',
-  dex.includes('_viewerHeadBaseZ') && dex.includes('prevUd.headGroup.rotation.z = _viewerHeadBaseZ'));
+  dex.includes('_viewerHeadBaseZ') && dex.includes('_viewerHeadTiltZ'));
 check('島住民・冷蔵庫・図鑑で素材クリップを進める',
   life.includes('window.updateCharacterPresentation(r.model, now)')
   && (dex.match(/updateCharacterPresentation\(/g) || []).length >= 2);

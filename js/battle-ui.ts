@@ -2939,8 +2939,16 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
   log(`<b>${escapeHtml(actor.name)}</b>は おべんとうを あげた！`);
   logHeal(target.name, healed);
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  // loop25: 渡す側が無動作で、回復した対象だけが光っていた(アイテム回復は
+  // 使用モーション+受け側反応がある)。渡す動きと受け側反応をそろえる。
+  const actorModel = (typeof window.findModelFor === 'function') ? window.findModelFor(actor) : null;
+  if (actorModel && actor !== target && typeof window.triggerItemUseMotion === 'function') {
+    window.triggerItemUseMotion(actorModel, !!(actor as any).isTrainer);
+  }
   const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
   if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
+  if (targetModel && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(targetModel, 'heal');
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally', false, targetModel);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
   updateAllyHpList();
@@ -3437,6 +3445,20 @@ function showBattleVictoryResults(onDone: () => void): void {
   const modal = document.getElementById('battle-victory-modal');
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   if (!modal || !fighters.length) { onDone(); return; }
+  // loop26: 縦持ちゲート裏で経験値バーの遷移開始と習得音が進んでしまい、
+  // 横に戻したときには見せ場が終わっていた(進化モーダルの保留と同じ扱い)。
+  // ゲート中は残り時間を消費せず、横復帰で続きから進める(表示時間は不変)。
+  const victoryHeldTimeout = (fn: () => void, ms: number): void => {
+    let remainMs = ms;
+    const tick = () => {
+      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked();
+      if (blocked) { setTimeout(tick, 100); return; }
+      if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
+      setTimeout(fn, Math.max(0, remainMs));
+    };
+    tick();
+  };
   // 2026/11/11 追加: 勝利したら味方が全員カメラの方へ向き直って、にっこり顔になる
   (window.allyModels || []).forEach((model: any) => {
     if (!model || !model.userData) return;
@@ -3451,7 +3473,7 @@ function showBattleVictoryResults(onDone: () => void): void {
   if (results.length && typeof window.HAPTICS !== 'undefined') window.HAPTICS.levelUp();
   // 2026/08/03追加、2026/08/04再復元: とくぎ解放があれば、レベルアップ音の少し後に専用の効果音を重ねる
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.skillReady === 'function' && results.some((r: LevelUpResult) => r.skillUnlocked)) {
-    setTimeout(() => window.SFX.skillReady(), 260);
+    victoryHeldTimeout(() => window.SFX.skillReady(), 260);
   }
 
   const gainedExp   = typeof window.lastBattleRewardExp   === 'number' ? window.lastBattleRewardExp   : 0;
@@ -3592,7 +3614,7 @@ function showBattleVictoryResults(onDone: () => void): void {
 
     // レベルアップしたメンバーの経験値バーだけ、0%から実際の値へアニメーションさせる
     requestAnimationFrame(() => {
-      setTimeout(() => {
+      victoryHeldTimeout(() => {
         listEl.querySelectorAll('.battle-victory-expbar-inner').forEach((el: Element) => {
           const bar = el as HTMLElement;
           bar.style.width = `${bar.dataset.targetPct || '0'}%`;
@@ -3667,8 +3689,23 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
 
+  // loop25: 縦持ちゲート裏で変身・閉じるボタン表示が進んでしまい、横に
+  // 戻したときには進化の見せ場が終わっていた(合成・料理の保留と同じ扱い)。
+  // ゲート中は残り時間を消費せず、横復帰で続きから進める(表示時間は不変)。
+  const evolutionHeldTimeout = (fn: () => void, ms: number): void => {
+    let remainMs = ms;
+    const tick = () => {
+      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked();
+      if (blocked) { setTimeout(tick, 100); return; }
+      if (remainMs > 100) { remainMs -= 100; setTimeout(tick, 100); return; }
+      setTimeout(fn, Math.max(0, remainMs));
+    };
+    tick();
+  };
+
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
-  setTimeout(() => {
+  evolutionHeldTimeout(() => {
     if (typeof window.triggerScreenFlashGlobal === 'function') window.triggerScreenFlashGlobal('#ffffff', 0.95);
     if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.18);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.evolve === 'function') window.SFX.evolve();
@@ -3708,7 +3745,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
     }
 
     // 閉じるボタンを表示
-    setTimeout(() => {
+    evolutionHeldTimeout(() => {
       if (closeBtn) closeBtn.style.display = 'inline-block';
     }, 400);
   }, 1800);
@@ -4347,7 +4384,17 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   }
 
   // 演出の入り: 技のときだけ寄って、通常攻撃は広い画のまま(通常敵と同じ作法)
-  if (typeof window.showAllyModel === 'function') window.showAllyModel(primaryTarget, true);
+  // loop25: 回復・復活・バフ・挑発は味方が対象ではないのに、抽選した
+  // primaryTarget が前に出て「狙われている」ように見えていた(かばう表示は
+  // loop15で攻撃だけに絞ったが強調が残っていた)。攻撃する行動だけ強調し、
+  // 全体技は協力の大技再生と同じく対象全員を強調する。
+  if (typeof window.showAllyModel === 'function' && arenaAttacking) {
+    if (arenaIsAoe) {
+      alive.forEach((f: Fighter, i: number) => window.showAllyModel!(f, true, i > 0));
+    } else {
+      window.showAllyModel(primaryTarget, true);
+    }
+  }
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
   if (useSkill) {
@@ -4506,11 +4553,23 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (skill.cleanse) {
       const cleanseTargets = (skill.cleanse === 'all' || skill.target !== 'single') ? livingAllies : healTargets;
       cleanseTargets.forEach((t: BattleEnemy) => {
+        // loop26: 実際に解けた対象だけに浄化の光と反応を出す(味方側cleanseと
+        // 同じ。従来はログだけで、誰が治ったか頭上・体で分からなかった)。
+        const hadStatus = (t.atkDebuffTurns || 0) > 0 || t.bound
+          || (t.defBuffMult ?? 1) > 1 || (t.spdBuffMult ?? 1) < 1
+          || (t.confuseTurns || 0) > 0 || (t.angerTurns || 0) > 0
+          || (t.glareTurns || 0) > 0 || (t.dotTurns || 0) > 0;
         t.atkDebuffTurns = 0; t.atkDebuffMult = 1; t.bound = false; (t as any).boundTurns = 0;
         if ((t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
         if ((t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
         t.confuseTurns = 0; t.angerTurns = 0; t.glareTurns = 0;
         t.dotTurns = 0; t.dotPctPerTurn = 0; t.dotLabel = undefined;
+        if (hadStatus) {
+          const cMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
+          if (cMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(cMesh, { color: 0xa8f0c8 });
+          // 回復対象は直前に回復反応が出ているため、反応だけ重ねない
+          if (cMesh && !healTargets.includes(t) && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(cMesh, 'buff');
+        }
       });
       log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で からだの へんかが もとにもどった！</span>`);
     }
@@ -4518,7 +4577,14 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       supportTargets.forEach((t: BattleEnemy) => {
         // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
         const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
-        (t as any).arenaMp = Math.min(arenaMpCap, ((t as any).arenaMp || 0) + (skill.mpRestore || 0));
+        const arenaMpBefore = (t as any).arenaMp || 0;
+        (t as any).arenaMp = Math.min(arenaMpCap, arenaMpBefore + (skill.mpRestore || 0));
+        // loop26: MP回復だけ頭上の数字が無かった(味方側mpRestore・協力・
+        // 対戦のMP再生と同じく「MP +N」。満タンでは出さない)。
+        if ((t as any).arenaMp > arenaMpBefore && typeof window.showDamagePopup === 'function') {
+          const mpMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
+          window.showDamagePopup((t as any).arenaMp - arenaMpBefore, false, true, 'enemy', false, mpMesh, true, '', 'MP');
+        }
       });
       log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で MPが かいふくした！</span>`);
     }
@@ -4550,6 +4616,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       // 復活した個体だけに入場姿勢(既存個体は再配置でも動かさない)
       if (typeof (window as any).triggerBattleEntranceForModels === 'function') (window as any).triggerBattleEntranceForModels([revivedMesh]);
       if (revivedMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(revivedMesh);
+      // loop25: 復活後のHP数字と受け側反応が無く、協力・対戦の復活再生や
+      // アリーナの回復と比べて「何HPで戻ったか」が頭上に出なかった。
+      if (revivedMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(revivedMesh, 'revive');
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(en.hp, false, true, 'enemy', false, revivedMesh, revived.length > 1, '', revived.length > 1 ? en.type.name : '');
       log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(en.type.name)} が ふっかつした！</span>`);
     });
     // 復活+回復の技: いちばん傷ついた生存味方1人を回復する
@@ -4563,6 +4633,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           logHeal(healOne.type.name, healOne.hp - hpBefore);
           const healMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(healOne) : healOne.mesh;
           if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(healMesh, { color: 0x5be0ff });
+          if (healMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(healMesh, 'heal');
           if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healOne.hp - hpBefore, false, true, 'enemy', false, healMesh, false, '', healOne.type.name);
         }
       }
@@ -4809,7 +4880,14 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (drainBase > 0) {
       const hpBefore = e.hp;
       e.hp = Math.min(e.maxHp, e.hp + Math.max(1, Math.round(drainBase * skill.lifestealPct)));
-      if (e.hp > hpBefore) logHeal(e.type.name, e.hp - hpBefore);
+      if (e.hp > hpBefore) {
+        logHeal(e.type.name, e.hp - hpBefore);
+        // loop26: 吸収回復がログだけで、頭上の数字・回復の光・敵HPバー更新が
+        // 無かった(味方側lifestealは数字と光が出る)。数値・対象は不変。
+        if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xc89bff });
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy', false, mesh);
+        updateHpBar();
+      }
     }
   }
   // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者(アリーナの敵)も反動を受ける。
@@ -4982,9 +5060,13 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       t.defBuffTurns = merged.turns;
       const tm = findModelFor(t);
       if (tm && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tm, 'fire', { skill: true, sourceMesh: mesh });
+      // loop26: デバフを受けた側の反応が無く、味方バッジも次の更新まで
+      // 出なかった(アリーナ敵デバフ・対戦デバフ再生は反応とバッジが即出る)。
+      if (tm && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tm, 'debuff');
     });
     log(`<span style="color:var(--dark);">パーティの ぼうぎょりょくが さがった！</span>`);
     updateHpBar();
+    updateAllyHpList();
     await wait(500);
     maybeChargeBossUltimate(e);
     return true;
@@ -5005,8 +5087,14 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       (t as any).bound = true;
       (t as any).boundTurns = Math.max((t as any).boundTurns || 0, 1);
       log(`<span style="color:var(--dark);">${escapeHtml(t.name)} は 飴の沈黙で うごけなくなった！</span>`);
+      // loop26: 封じられた側に何も起きず、足止めバッジも次の更新まで
+      // 出なかった。デバフの輪と反応をその場で出す(数値・対象は不変)。
+      const tm = findModelFor(t);
+      if (tm && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tm, 'fire', 'debuff');
+      if (tm && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tm, 'debuff');
     });
     updateHpBar();
+    updateAllyHpList();
     await wait(500);
     maybeChargeBossUltimate(e);
     return true;
@@ -5224,8 +5312,19 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       const hpBeforeHeal = hurtAlly.hp;
       hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + Math.max(1, Math.round(hurtAlly.maxHp * 0.3)));
       const healedAmt = hurtAlly.hp - hpBeforeHeal;
+      // loop26: 敵トレーナーのおべんとうは数字と音だけで、渡す動き・回復の
+      // 光・受け側反応が無かった(loop25で直した味方ゲスト側の鏡像漏れ)。
+      // 自分への回復では使用モーションと反応を同じ体へ重ねない。
+      const trainerMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+      if (trainerMesh && typeof window.triggerItemUseMotion === 'function') {
+        window.triggerItemUseMotion(trainerMesh, !!(e as any).isTrainerFighter);
+      }
+      const hurtMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(hurtAlly) : hurtAlly.mesh;
+      if (hurtMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(hurtMesh);
+      if (hurtMesh && hurtAlly !== e && typeof window.triggerSupportTargetReaction === 'function') {
+        window.triggerSupportTargetReaction(hurtMesh, 'heal');
+      }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
-      const hurtMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(hurtAlly) : (hurtAlly as any).mesh;
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy', false, hurtMesh);
       updateHpBar();
       await wait(650);
@@ -5432,6 +5531,12 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       const mergedNatureDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(en.defBuffMult, en.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 };
       en.defBuffMult = mergedNatureDef.mult;
       en.defBuffTurns = mergedNatureDef.turns;
+      // loop26: バフを受けた仲間側に輪も反応も無く、術者だけが光っていた
+      // (味方バフ・アリーナ敵バフは対象ごとに輪と反応が出る。術者本人は
+      // 支援モーション中のため反応側のガードで重ならない)。
+      const enMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(en) : en.mesh;
+      if (enMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff');
+      if (enMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(enMesh, 'buff');
     });
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
@@ -5490,6 +5595,10 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
         // 復活した個体だけに入場姿勢(既存個体は再配置でも動かさない)
         if (typeof (window as any).triggerBattleEntranceForModels === 'function') (window as any).triggerBattleEntranceForModels([revivedMesh]);
         if (revivedMesh && typeof window.spawnReviveEffect === 'function') window.spawnReviveEffect(revivedMesh);
+        // loop26: 通常敵の光復活だけ復活後HPの数字と受け側反応が無かった
+        // (loop25で直したアリーナ復活・協力/対戦の復活再生と同じ見せ方)。
+        if (revivedMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(revivedMesh, 'revive');
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(en.hp, false, true, 'enemy', false, revivedMesh, revived.length > 1, '', revived.length > 1 ? en.type.name : '');
         log(`<span style="color:var(--gold); font-weight:bold;">${en.type.name} が ふっかつした！</span>`);
       });
       updateHpBar();
@@ -5734,7 +5843,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (skill && skill.cleanseSelf) {
     e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false;
     log(`${e.type.name} は ちからを とりもどした！`);
+    // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた
+    if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xa8f0c8 });
   }
+  // loop26: 足止め・攻撃力ダウン・浄化のバッジをその場で反映する
+  // (従来は次の行動の更新まで、付いた/消えたことがカードに出なかった)。
+  updateAllyHpList();
+  updateHpBar();
 
   await wait(Math.max(0, totalMotionMs - strikeDelayMs) + 320);
   // 2026/12/03 追加(dw): 通常攻撃・属性とくぎ・のしかかりで終わったターンの終わりにため抽選をする。

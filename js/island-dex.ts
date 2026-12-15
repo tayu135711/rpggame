@@ -3188,15 +3188,12 @@ function spawnViewerHeartEffect() {
   heart.style.color = 'var(--gold, #d4a017)';
   heart.style.textShadow = '1px 1px 0 var(--ink)';
   heart.style.pointerEvents = 'none';
-  heart.style.transition = 'transform 0.8s ease-out, opacity 0.8s ease-out';
-  heart.style.opacity = '1';
-  heart.style.transform = 'translateY(0) scale(0.6)';
+  // 2026/12/16 変更(モーション点検ループ24): transition は縦持ちゲートで
+  // 一時停止できず、消去待ち(保留タイマー)だけが止まって星の上昇・消光が
+  // ゲート裏で終わっていた。CSSアニメーションへ寄せ、paused対象にする
+  // (軌跡・0.8秒・ease-out は従来のtransitionと同一)
+  heart.className = 'dex-viewer-heart';
   layer.appendChild(heart);
-
-  requestAnimationFrame(() => {
-    heart.style.opacity = '0';
-    heart.style.transform = 'translateY(-60px) scale(1.4)';
-  });
 
   // 縦持ち・タブ非表示中は消去待ちを消費しない(演出長800msは不変)
   if (typeof (window as any).scheduleHeldTimeout === 'function') (window as any).scheduleHeldTimeout(() => { heart.remove(); }, 800);
@@ -3481,6 +3478,11 @@ function closeDex3DViewer() {
   }
   _viewerScene = null;
   _viewerCamera = null;
+  // 2026/12/16 修正(モーション点検ループ25): よろこぶの星(800ms)が残ったまま
+  // 閉じて別の仲間を開くと、前の星が新しいモデルの上で上昇し続けていた。
+  // 閉じる時点で星レイヤーを空にする(星の軌跡・800ms・消去待ちは不変)
+  const heartLayer = document.getElementById('dex-viewer-effect-layer');
+  if (heartLayer) heartLayer.innerHTML = '';
   dexViewerModalEl.style.display = 'none';
 }
 

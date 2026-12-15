@@ -585,6 +585,16 @@ let fbTelegraphMesh: any = null;
 let fbTelegraphKind = '';
 let fbHud: Record<string, HTMLElement | null> = {};
 let fbMessageUntil = 0;
+// 見た目専用の仮想時計(ms)。2026/12/16 修正(モーション点検ループ24):
+// クジラの上下動・尾びれ・弱点の浮遊・被弾点滅・主人公の待機揺れが
+// performance.now() の実時間位相だったため、縦持ち・タブ非表示で
+// 戦闘の進行(dt上限0.05)が止まっている間も位相だけ進み、復帰した
+// 瞬間に姿勢が跳んでいた。updateFieldBattle の dt 積算でだけ進める
+// (結果フェーズでも従来どおり揺れ続け、判定・数値は不変)。
+let fbVisualNowMs = 0;
+function fieldBattleVisualNowMs(prevMs: number, dt: number): number {
+  return prevMs + Math.min(0.05, Math.max(0, dt || 0)) * 1000;
+}
 let fbResultShown = false;
 let fbRewardGranted = false;
 const fbHeld = { mx: 0, mz: 0 };
@@ -1225,7 +1235,8 @@ function updateFieldBattle(dt: number): void {
 
   const events = stepFieldBattle(fbState, input, Math.min(dt, 0.05));
   fbHandleEvents(events);
-  fbSyncMeshes(performance.now());
+  fbVisualNowMs = fieldBattleVisualNowMs(fbVisualNowMs, dt);
+  fbSyncMeshes(fbVisualNowMs);
   fbSyncHud();
   fbResize();
   fbRenderer.render(fbScene, fbCamera);
@@ -1250,6 +1261,7 @@ function startFieldBattleWhale(): boolean {
     form: trainer.form || 'human',
   });
   fbResultShown = false;
+  fbVisualNowMs = 0;
   fbRewardGranted = false;
   fbDisposing = false;
   fbHeld.mx = 0; fbHeld.mz = 0;
@@ -1258,7 +1270,7 @@ function startFieldBattleWhale(): boolean {
   fbBuildScene();
   window.addEventListener('keydown', fbKeyDown);
   fbResize();
-  fbSyncMeshes(performance.now());
+  fbSyncMeshes(fbVisualNowMs);
   fbSyncHud();
   fbRenderer.render(fbScene, fbCamera); // 開始直後の1フレーム(黒画面防止)
   (window as any).fieldBattleActive = true;

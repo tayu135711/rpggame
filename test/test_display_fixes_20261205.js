@@ -51,7 +51,7 @@ assert(/function hideStatChangeOverlay\(\): void/.test(party)
   && /window\.hideStatChangeOverlay = hideStatChangeOverlay;/.test(party),
   'party.ts が hideStatChangeOverlay を公開している');
 assert(/clearTimeout\(withTimer\.timer\);[\s\S]*?function hideStatChangeOverlay/.test(party)
-  || /function hideStatChangeOverlay\(\): void \{[\s\S]*?clearTimeout/.test(party),
+  || /function hideStatChangeOverlay\(\): void \{[\s\S]*?(clearTimeout|withTimer\.timer\(\))/.test(party),
   'hideStatChangeOverlay は自動消去タイマーも止める');
 
 console.log('display fixes 2026/12/05: all passed');

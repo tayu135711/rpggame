@@ -365,6 +365,10 @@ function canShowDailyNotice(): boolean {
   // 2026/12/10 追加(実機指摘の横展開): 航行中にお知らせカードが割り込むと
   // 操船入力が遮断されるため、島へ戻るまで表示を待つ (キューは保持される)
   if (typeof (window as any).isSailingActive === 'function' && (window as any).isSailingActive()) return false;
+  // 2026/12/16 追加(モーション点検ループ24): 縦持ちゲート裏でカード/ログインボーナスが
+  // 開くと、表示音と1日1回の既読記録だけが裏で消費されていた。横復帰までキューで待つ
+  // (pumpDailyNoticeQueue が500msごとに再判定する。表示条件・記録の意味は不変)
+  if ((window as any).isPortraitOrientationBlocked?.()) return false;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false;
   if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) return false;
   if (loginBonusOpen) return false;

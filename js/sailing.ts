@@ -246,7 +246,7 @@ const SAIL_TREASURES: SailTreasureDef[] = [
   { id: 't4a', areaId: 4, x: 2838, z: 180, coins: 4000, berries: 6, nuts: 4 },
   { id: 't4b', areaId: 4, x: 3163, z: -105, coins: 4000, berries: 4, nuts: 6 },
 ];
-interface SailTreasureState { def: SailTreasureDef; mesh: any; exit01?: number; }
+interface SailTreasureState { def: SailTreasureDef; mesh: any; exit01?: number; enter01?: number; }
 let sailTreasures: SailTreasureState[] = [];
 
 function sailTreasureCollected(id: string): boolean {
@@ -291,7 +291,18 @@ function sailGrantTreasureMap(id: string, opts?: { silent?: boolean }): boolean 
   const st = sailTreasures.find(t => t.def.id === id);
   if (st && st.mesh) {
     st.exit01 = undefined;
-    st.mesh.scale.setScalar(1);
+    // 2026/12/16 修正(モーション点検ループ26): 航行中に地図が付与されると
+    // (クジラ遭遇・甲羅上陸・影をまく等)現地の光が等倍で二値出現していた。
+    // 今いる海域のお宝だけ入り包絡で浮かび上がらせ、他海域・非航行時は
+    // 従来どおり即時表示にする(付与判定・案内は不変)。
+    const def = SAIL_TREASURES.find(t => t.id === id);
+    if (sailingActive && def && def.areaId === sailCurrentAreaId && !st.mesh.visible) {
+      st.enter01 = 0;
+      st.mesh.scale.setScalar(0.001);
+    } else {
+      st.enter01 = undefined;
+      st.mesh.scale.setScalar(1);
+    }
     st.mesh.visible = true;
   }
   if (!opts || !opts.silent) {
@@ -442,6 +453,17 @@ function sailPickupExitScale01(t: number): number {
   return 1 - eased;
 }
 
+/**
+ * 海のお宝の目印の入り包絡(2026/12/16 追加・モーション点検ループ26)。
+ * 取得包絡の逆向きで、両端の速度は0。入り途中で回収されたら
+ * exit01 = 1 - enter01 から始めると大きさが跳ばない
+ * (enterScale(e) = exitScale(1-e) が恒等式になるため)。
+ */
+const SAIL_TREASURE_ENTER_SEC = 0.45;
+function sailTreasureEnterScale01(t: number): number {
+  return 1 - sailPickupExitScale01(t);
+}
+
 /** 海のお宝を引き上げる。bonusRawCoins は引き上げミニゲームの完璧ボーナス(未換算) */
 function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
@@ -459,8 +481,13 @@ function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   if (def.nuts > 0 && typeof window.addCompostNuts === 'function') window.addCompostNuts(def.nuts);
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   const st = sailTreasures.find(t => t.def.id === id);
-  // 目印は二値で消さず取得包絡で縮める(回収判定・報酬は上で確定済み)
-  if (st && st.mesh) { st.exit01 = 0; st.mesh.visible = true; }
+  // 目印は二値で消さず取得包絡で縮める(回収判定・報酬は上で確定済み)。
+  // 入り包絡の途中なら大きさが跳ばない位置から退場を始める(ループ26)。
+  if (st && st.mesh) {
+    st.exit01 = typeof st.enter01 === 'number' ? 1 - st.enter01 : 0;
+    st.enter01 = undefined;
+    st.mesh.visible = true;
+  }
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
   const extras = [
     def.berries > 0 ? `野いちご${def.berries}こ` : '',
@@ -604,6 +631,10 @@ interface SailSalvageEls {
   retry: HTMLElement;
 }
 let sailSalvageWinchDeg = 0;
+// 水しぶき表示の終了(sailSalvageSwayMs基準)。2026/12/16 修正
+// (モーション点検ループ24): 実時間期限だとタブ非表示の間に650msが
+// 消費され、戻った瞬間に水しぶきだけ消えていた。揺れ時計(dt積算)は
+// 縦持ち・タブ非表示で止まるため、表示時間650msのまま凍結に追随する。
 let sailSalvageSplashUntil = 0;
 let sailSalvageChestY = 178; // 宝箱の表示Y(失敗時は現在位置から海底へ落とす)
 let sailSalvageSwayMs = 0; // 宝箱の揺れ位相(dt積算。縦持ちで止まっている間に跳ばない)
@@ -787,7 +818,6 @@ function sailSalvageRender(dt: number = 0): void {
   els.tensionFill.classList.toggle('is-danger', st.tension >= limit * 0.9);
   els.tensionNeedle.style.left = `${Math.round(tensionRatio * 100)}%`;
   // 宝箱は海底(178)から海面(84)へ。張りが強いほど小刻みに震える
-  const now = performance.now();
   sailSalvageSwayMs += Math.max(0, dt) * 1000;
   const shake = st.status === 'playing' ? Math.max(0, tensionRatio - 0.55) * 5 : 0;
   const sway = Math.sin(sailSalvageSwayMs / 420) * 2.2
@@ -816,7 +846,9 @@ function sailSalvageRender(dt: number = 0): void {
   els.winch.setAttribute('transform', `rotate(${sailSalvageWinchDeg} 240 52)`);
   // 波の予告: 大波が右から迫る(残り時間で位置が決まる)
   const warning = st.waveWarning && st.status === 'playing';
+  // 警告バッジも不透明度で出し入れする(ループ26。visibilityは遷移後に畳む)
   els.wave.style.visibility = warning ? 'visible' : 'hidden';
+  els.wave.style.opacity = warning ? '1' : '0';
   if (warning) {
     const t = Math.max(0, Math.min(1, 1 - st.waveTimer / SAIL_SALVAGE_WAVE_WARNING_SEC));
     els.waveShape.setAttribute('transform', `translate(${430 - t * 150} 0)`);
@@ -824,7 +856,7 @@ function sailSalvageRender(dt: number = 0): void {
   } else {
     els.waveShape.style.opacity = '0';
   }
-  els.splash.classList.toggle('is-on', now < sailSalvageSplashUntil || st.status === 'success');
+  els.splash.classList.toggle('is-on', sailSalvageSwayMs < sailSalvageSplashUntil || st.status === 'success');
   els.panel.classList.toggle('is-danger', st.status === 'playing' && st.tension >= limit * 0.9);
   els.panel.classList.toggle('is-failed', st.status === 'failed');
   els.panel.classList.toggle('is-success', st.status === 'success');
@@ -849,16 +881,14 @@ function sailSalvageLoop(ts: number): void {
   if (!sailSalvageOpen || !sailSalvageState) return;
   // 2026/12/16 修正(モーション点検ループ13): 縦持ち中は独自 rAF の進行を
   // 保留する(メインループが止まってもサルベージだけ進んでいた)。
-  // 水しぶきの期限も止まっていた分だけ繰り延べる。待ち・数値は不変。
+  // 水しぶきの期限は揺れ時計基準(ループ24)なので繰り延べは不要。
+  // 待ち・数値は不変。
   if ((window as any).portraitOrientationBlocked) {
     // 縦持ち中は keyup が届かないため、巻き長押しはここで解除する
     // (離したのに横復帰後も巻き続けるのを防ぐ)
     if (sailSalvageHolding) {
       sailSalvageHolding = false;
       if (sailSalvageEls) sailSalvageEls.hold.classList.remove('is-holding');
-    }
-    if (sailSalvageLastTs && sailSalvageSplashUntil > performance.now()) {
-      sailSalvageSplashUntil += Math.max(0, ts - sailSalvageLastTs);
     }
     sailSalvageLastTs = ts;
     sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
@@ -867,7 +897,7 @@ function sailSalvageLoop(ts: number): void {
   const dt = Math.min(0.05, sailSalvageLastTs ? (ts - sailSalvageLastTs) / 1000 : 0);
   sailSalvageLastTs = ts;
   const event = sailSalvageStep(sailSalvageState, dt, sailSalvageHolding, Math.random);
-  if (event === 'wave') { sailSalvageSfx('shipCrash'); sailSalvageSplashUntil = performance.now() + 650; }
+  if (event === 'wave') { sailSalvageSfx('shipCrash'); sailSalvageSplashUntil = sailSalvageSwayMs + 650; }
   sailSalvageRender(dt);
   if (sailSalvageState.status === 'success') {
     const st = sailSalvageState;
@@ -903,6 +933,7 @@ function sailSalvageRetry(): void {
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageChestY = 178;
   sailSalvageSwayMs = 0;
+  sailSalvageSplashUntil = 0; // 揺れ時計を戻すので期限も戻す(前回の水しぶきを持ち越さない)
   sailSalvageFailSfxPlayed = false;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -929,6 +960,7 @@ function sailStartSalvage(id: string): void {
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageChestY = 178;
   sailSalvageSwayMs = 0;
+  sailSalvageSplashUntil = 0; // 揺れ時計を戻すので期限も戻す(前回の水しぶきを持ち越さない)
   sailSalvageFailSfxPlayed = false;
   sailSalvageOpen = true;
   sailSalvageHolding = false;
@@ -7336,6 +7368,18 @@ let seaFishBiteTimer: number | null = null;
 let seaFishPendingCatch: { name: string; sizeCm: number } | null = null;
 let seaFishCooldownUntil = 0;
 let seaFishBobber: any = null;
+let seaFishBobberScale01 = 0; // ウキの出し入れ包絡(0..1)。判定・待ち時間は不変
+let seaFishBobberScaleTarget01 = 0;
+/** ウキの大きさの寄せ(2026/12/16 追加・モーション点検ループ25)。
+ * 投げた瞬間と決着の瞬間に等倍で二値出現・消失していた。0.25秒で寄せる。 */
+function seaFishBobberScaleStep(current: number, target: number, dt: number): number {
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / 0.25;
+  return target > current ? Math.min(target, current + step) : Math.max(target, current - step);
+}
+function seaFishBobberVisualScale01(k: number): number {
+  const c = Math.max(0, Math.min(1, k));
+  return 0.2 + 0.8 * (c * c * (3 - 2 * c));
+}
 let seaFishTarget = { x: 0, z: 0 };
 let seaFishAnim: { fish: any; startAt: number; fromX: number; fromZ: number; caught: { name: string; sizeCm: number } } | null = null;
 let seaFishKeyWasDown = false;
@@ -7425,6 +7469,9 @@ function sailStartSeaFishing(): void {
   };
   const bobber = sailEnsureBobber();
   bobber.position.set(seaFishTarget.x, 0, seaFishTarget.z);
+  seaFishBobberScale01 = 0;
+  seaFishBobberScaleTarget01 = 1;
+  bobber.scale.setScalar(seaFishBobberVisualScale01(0));
   bobber.visible = true;
   if (typeof (window as any).spawnFishingSplash === 'function') {
     (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 1);
@@ -7495,7 +7542,7 @@ function sailLandSeaFish(success: boolean): void {
   seaFishState = 'idle';
   if (sailingActive) sailSetMobileActionHidden(true); // 釣りが終わったら航行中の表示に戻す
   seaFishCooldownUntil = performance.now() + 900;
-  if (seaFishBobber) seaFishBobber.visible = false;
+  seaFishBobberScaleTarget01 = 0; // 決着では縮めて消す(クールダウンは従来どおり)
   if (!success) {
     if (typeof (window as any).spawnFishingSplash === 'function') {
       (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 0.7);
@@ -7558,6 +7605,9 @@ function sailCancelSeaFishing(): void {
   if (sailingActive) sailSetMobileActionHidden(true); // 航行が続く場合は隠したままにする
   seaFishPendingCatch = null;
   seaFishSpot = null;
+  // 中断は帰港・遷移を伴うため即時に隠す(島側へウキを残さない)
+  seaFishBobberScale01 = 0;
+  seaFishBobberScaleTarget01 = 0;
   if (seaFishBobber) seaFishBobber.visible = false;
   if (seaFishAnim) {
     sailDisposeObject(seaFishAnim.fish);
@@ -7847,6 +7897,7 @@ function sailApplyBoostSpeedLines(): void {
    敵船の更新と海上戦闘 (2026/12/06 追加)
 --------------------------------------------------------- */
 
+let sailHeroLineHideTimer: { cancel: () => void } | null = null;
 /** 主人公のセリフ欄 (航行中専用) を出す。会話ボックスとは別物で、操作は止めない */
 function sailShowHeroLine(text: string, speaker = 'あなた'): void {
   const el = document.getElementById('sailing-hero-line');
@@ -7855,15 +7906,43 @@ function sailShowHeroLine(text: string, speaker = 'あなた'): void {
   const nameEl = el.querySelector('.sail-hero-name');
   if (nameEl) nameEl.textContent = speaker;
   textEl.textContent = text;
+  if (sailHeroLineHideTimer) { sailHeroLineHideTimer.cancel(); sailHeroLineHideTimer = null; }
+  // 2026/12/16 修正(モーション点検ループ24): display:flexと可視クラスを
+  // 同フレームで付けていたため opacity の遷移が始まらず二値出現し、
+  // 消す側も display:none 同時でフェードが一度も見えていなかった。
+  // 出すときは1フレーム置いてから可視化し、消すときは遷移後に畳む
+  // (表示時間・文言は不変。pointer-events:none なので操作は妨げない)。
+  const wasHidden = el.style.display === 'none' || !el.classList.contains('sailing-hero-line-visible');
   el.style.display = 'flex';
-  el.classList.add('sailing-hero-line-visible');
+  if (wasHidden) {
+    el.classList.remove('sailing-hero-line-visible');
+    requestAnimationFrame(() => {
+      // rAF前に隠された場合(タブ非表示を挟む等)は可視化しない
+      if (el.style.display !== 'none' && !sailHeroLineHideTimer) {
+        el.classList.add('sailing-hero-line-visible');
+      }
+    });
+  }
 }
 
 function sailHideHeroLine(): void {
   const el = document.getElementById('sailing-hero-line');
   if (!el) return;
   el.classList.remove('sailing-hero-line-visible');
-  el.style.display = 'none';
+  if (el.style.display === 'none') return;
+  if (sailHeroLineHideTimer) sailHeroLineHideTimer.cancel();
+  const fold = () => {
+    sailHeroLineHideTimer = null;
+    if (!el.classList.contains('sailing-hero-line-visible')) el.style.display = 'none';
+  };
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  if (typeof schedule === 'function') {
+    sailHeroLineHideTimer = schedule(fold, 360);
+  } else {
+    const id = window.setTimeout(fold, 360);
+    sailHeroLineHideTimer = { cancel: () => window.clearTimeout(id) };
+  }
 }
 
 /** 気配の暗転ベール (画面の縁が暗くなる) の不透明度を気配の強さに合わせる */
@@ -8481,6 +8560,17 @@ function sailUpdateTreasures(dt: number = 0): void {
     if (st.def.areaId !== sailCurrentAreaId || !st.mesh.visible) continue;
     st.mesh.position.y = Math.sin(sailTime * 1.8 + st.def.x) * 0.25;
     st.mesh.rotation.y = sailTime * 0.8;
+    // 入り包絡(ループ26): 水面下から浮かび上がる。取得包絡と同じ dt で進める
+    if (typeof st.enter01 === 'number') {
+      st.enter01 = Math.min(1, st.enter01 + Math.min(0.1, Math.max(0, dt)) / SAIL_TREASURE_ENTER_SEC);
+      const enterScale = sailTreasureEnterScale01(st.enter01);
+      st.mesh.scale.setScalar(Math.max(0.001, enterScale));
+      st.mesh.position.y -= (1 - enterScale) * 0.6;
+      if (st.enter01 >= 1) {
+        st.enter01 = undefined;
+        st.mesh.scale.setScalar(1);
+      }
+    }
     // 取得包絡: 会話中も dt で進める(縦持ち中は呼び出し自体が止まる)
     if (typeof st.exit01 === 'number') {
       st.exit01 = Math.min(1, st.exit01 + Math.min(0.1, Math.max(0, dt)) / SAIL_PICKUP_EXIT_SEC);
@@ -9320,6 +9410,12 @@ function updateSailing(dt: number): void {
   });
   if (seaFishBobber && seaFishBobber.visible) {
     seaFishBobber.position.y = Math.sin(sailTime * 2.1) * 0.05;
+    seaFishBobberScale01 = seaFishBobberScaleStep(
+      seaFishBobberScale01, seaFishBobberScaleTarget01, stepDt);
+    seaFishBobber.scale.setScalar(seaFishBobberVisualScale01(seaFishBobberScale01));
+    if (seaFishBobberScaleTarget01 <= 0 && seaFishBobberScale01 <= 0) {
+      seaFishBobber.visible = false;
+    }
   }
   if (seaFishAnim && !blocked) {
     const t = (now - seaFishAnim.startAt) / SEA_FISH_JUMP_MS;
@@ -9587,7 +9683,7 @@ const SAIL_HINT_MAX_SHOWS = 3;
 // 2026/12/09: ズーム操作の案内を足したため、表示回数の記録を新しくして
 // 慣れた人にも一度は新しい案内が届くようにする
 const SAIL_HINT_COUNT_KEY = 'kuutabi-sail-hint-shown-v2';
-let sailHintTimer: number | null = null;
+let sailHintTimer: { cancel: () => void } | null = null;
 
 function sailSetHintVisible(visible: boolean): void {
   const hint = document.getElementById('sailing-hint');
@@ -9595,7 +9691,7 @@ function sailSetHintVisible(visible: boolean): void {
 }
 
 function sailHideHint(): void {
-  if (sailHintTimer !== null) { window.clearTimeout(sailHintTimer); sailHintTimer = null; }
+  if (sailHintTimer !== null) { sailHintTimer.cancel(); sailHintTimer = null; }
   sailSetHintVisible(false);
 }
 
@@ -9614,10 +9710,22 @@ function sailShowHintBriefly(): void {
     : 'WASDで操船 ・ スクロールで視野を変えられる ・ 島に近づくと上陸 ・ 魚影で止まると釣り';
   sailSetHintVisible(true);
   try { localStorage.setItem(SAIL_HINT_COUNT_KEY, String(shown + 1)); } catch (e) { /* 保存できなくても表示は続ける */ }
-  sailHintTimer = window.setTimeout(() => {
+  // 2026/12/16 修正(モーション点検ループ24): 実時間タイマーだと
+  // 縦持ち・タブ非表示の間に6秒が消費され、戻ったときには案内が
+  // 消えていた(表示回数だけ消費)。共通の保留タイマーで残り時間を
+  // 保持する(表示時間6秒・回数は不変)。
+  const schedule = (window as any).scheduleHeldTimeout as
+    ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+  const hide = () => {
     sailHintTimer = null;
     sailSetHintVisible(false);
-  }, SAIL_HINT_SHOW_MS);
+  };
+  if (typeof schedule === 'function') {
+    sailHintTimer = schedule(hide, SAIL_HINT_SHOW_MS);
+  } else {
+    const id = window.setTimeout(hide, SAIL_HINT_SHOW_MS);
+    sailHintTimer = { cancel: () => window.clearTimeout(id) };
+  }
 }
 
 /** 航行中に意味のない「はなす」ボタンの出し分け (海上釣りのあわせ中だけ出す) */
@@ -10673,7 +10781,7 @@ function getSailLayout(): any {
 /** E2E・デバッグ用: 大きな強敵船の気配の状態 */
 (window as any).getSailBigPresence = () => ({
   presence: sailBigPresence, present: sailBigPresent, lineShown: sailBigLineShown,
-  lineVisible: (() => { const el = document.getElementById('sailing-hero-line'); return !!el && el.style.display !== 'none'; })(),
+  lineVisible: (() => { const el = document.getElementById('sailing-hero-line'); return !!el && el.classList.contains('sailing-hero-line-visible'); })(),
   veilOpacity: sailVeilOpacityShown,
 });
 /** E2E・デバッグ用: 海上戦闘中かどうか */

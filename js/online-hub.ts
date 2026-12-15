@@ -1915,6 +1915,9 @@ header.append(arenaTitles);
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
 closeBtn.className = 'btn arena-close-btn';
+// loop32島: 場面遷移の汎用掃除(closeAllVisibleOverlays)でも
+// onlineCloseArena 経由で閉じ、世代を進めて裏の演出を止める
+closeBtn.dataset.close = 'arena';
 closeBtn.textContent = 'とじる';
 closeBtn.addEventListener('click', () => onlineCloseArena());
 header.append(closeBtn);
@@ -1929,6 +1932,10 @@ return overlay;
 }
 
 function onlineCloseArena(): void {
+// loop32島: 閉じても世代が進まず、検索完了後の相手発見演出と
+// ファンファーレが閉じた画面の裏で再生されていた。閉じたら古い
+// 非同期描画・保留中の登場演出を無効にする(開き直しはホーム描画)
+onlineArenaViewSeq++;
 if (onlineArenaEl) onlineArenaEl.hidden = true;
 }
 
@@ -2681,6 +2688,21 @@ return summary;
 function onlineShowArenaFoundIntro(): void {
 const body = document.getElementById('arena-body');
 if (!body || !onlineArenaOpponent) return;
+// loop32島: 縦持ちゲート・タブ非表示の裏で検索が終わると、登場演出と
+// ファンファーレだけが消費されていた。見える状態になるまで登場自体を
+// 保留する(待ち時間は増やさず、保留中は世代が変わったら中止する)
+const scheduleHeldIntro = (window as any).scheduleHeldTimeout as
+  ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+const introHeld = !!((window as any).isPortraitOrientationBlocked?.()
+  || (typeof document !== 'undefined' && document.hidden));
+if (introHeld && typeof scheduleHeldIntro === 'function') {
+  const seqAtDefer = onlineArenaViewSeq;
+  scheduleHeldIntro(() => {
+    if (seqAtDefer !== onlineArenaViewSeq) return;
+    onlineShowArenaFoundIntro();
+  }, 1);
+  return;
+}
 const seq = ++onlineArenaViewSeq;
 const summary = onlineArenaVsSummary();
 onlineArenaFirstMoveText = summary.firstMove.text;
@@ -2709,7 +2731,12 @@ if (seq !== onlineArenaViewSeq) return;
 onlineRenderArenaVs();
 };
 panel.addEventListener('click', advance);
-window.setTimeout(advance, 1600);
+// loop32島: 自動進行も保留タイマーへ(縦持ち・タブ非表示で1600msを
+// 消費してVS画面へ進んでいた。表示時間・タップ飛ばしは不変)
+const scheduleHeldAdvance = (window as any).scheduleHeldTimeout as
+  ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
+if (typeof scheduleHeldAdvance === 'function') scheduleHeldAdvance(advance, 1600);
+else window.setTimeout(advance, 1600);
 }
 
 /** 両列で同じ高さの見出しを作る(先攻/後攻バッジと戦績の有無でカード開始位置がずれないように) */

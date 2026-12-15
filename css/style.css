@@ -14300,6 +14300,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* loop33島: 無限の島の進行表示の入り(0.3秒)も一回限り演出で、
      縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
   body.portrait-orientation-blocked #infinite-island-indicator,
+  /* loop34島: 無限の島のガイド文(入り0.3秒)とボスラッシュ進行表示の
+     入り(0.3秒)も一回限り演出で、縦持ちゲート裏で終わっていた */
+  body.portrait-orientation-blocked #stage-guide-hint,
+  body.portrait-orientation-blocked #boss-rush-indicator,
   body.portrait-orientation-blocked #boot-loading-screen *,
   /* loop32: 総攻撃の斬撃・決め輪・属性演出と戦闘HUDの入りも一回限り
      CSS演出なのに縦持ちゲート裏で終わっていた(loop30/31の横展開漏れ) */
@@ -15620,6 +15624,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #infinite-island-indicator { animation: field-badge-in .3s ease-out; }
 /* 消える側もフェードする(ループ25)。visibilityは遷移の終わりに切り替わる */
 #infinite-island-indicator { transition: opacity .25s ease, visibility .25s ease; }
+/* loop34島: 同じ見た目のボスラッシュ進行表示だけ入り・消えが二値だった。
+   無限の島と同値(入り0.3秒・消え0.25秒)で寄せる(表示内容は不変) */
+#boss-rush-indicator { animation: field-badge-in .3s ease-out; }
+#boss-rush-indicator { transition: opacity .25s ease, visibility .25s ease; }
 @media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
   #boss-rush-indicator,
   #infinite-island-indicator {
@@ -17321,6 +17329,18 @@ body.field-ui-blocked #hud {
   .arena-reward-claim-btn-big, .loading-spinner,
   .stage-list-item.selected::before, .stage-art-sun, .stage-art-prop,
   #dialogue-next-indicator, #btn-sail-depart.sail-depart-guide {
+    animation: none;
+  }
+}
+/* loop34島: reduced-motion漏れの横展開。無限の島のガイド文の入り・
+   ボスラッシュ進行表示の入り・島到着の海のきらめき(横移動の無限往復)・
+   進化オーラの回転/脈動が動いたままだった。いずれも素の姿勢
+   (ガイド/進行表示は不透明、海はactiveで不透明、オーラはactiveで
+   scale(1.15)・不透明)が見える形のため止めるだけでよい(演出長は不変)。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #stage-guide-hint, #boss-rush-indicator,
+  #opening-sea-overlay.active, #evolution-light-aura.active {
     animation: none;
   }
 }

@@ -2732,10 +2732,15 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: none !important;
 }
 #island-guide-hint {
-  display: none;
+  /* 消える側も二値にしない(ループ27)。displayは残し不透明度と
+     visibilityの遷移で出し入れする(判定・文言は不変) */
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .18s ease, visibility .18s ease;
 }
 #island-guide-hint.show {
-  display: block;
+  opacity: 1;
+  visibility: visible;
   /* 近づいた/案内が切り替わった瞬間の二値出現を入りだけ寄せる(ループ25。判定・文言は不変) */
   animation: field-badge-in .25s ease-out;
 }
@@ -3053,8 +3058,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   pointer-events: none;
 }
 
-#island-discovery-hint { position: absolute; left: 50%; bottom: 132px; z-index: 14; display: none; transform: translateX(-50%); padding: 7px 15px; border: 2px solid var(--c-amber-200c); border-radius: 999px; background: rgba(19, 38, 50, .9); color: var(--c-amber-50b); box-shadow: 2px 3px 0 rgba(22, 30, 38, .5), 0 0 16px rgba(255, 212, 90, .28); font-size: 12px; font-weight: 900; pointer-events: none; white-space: nowrap; }
-#island-discovery-hint.show { display: block; animation: discovery-hint-bob 1.15s ease-in-out infinite, field-badge-in .25s ease-out; }
+#island-discovery-hint { position: absolute; left: 50%; bottom: 132px; z-index: 14; opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility .18s ease; transform: translateX(-50%); padding: 7px 15px; border: 2px solid var(--c-amber-200c); border-radius: 999px; background: rgba(19, 38, 50, .9); color: var(--c-amber-50b); box-shadow: 2px 3px 0 rgba(22, 30, 38, .5), 0 0 16px rgba(255, 212, 90, .28); font-size: 12px; font-weight: 900; pointer-events: none; white-space: nowrap; }
+#island-discovery-hint.show { opacity: 1; visibility: visible; animation: discovery-hint-bob 1.15s ease-in-out infinite, field-badge-in .25s ease-out; }
 @keyframes discovery-hint-bob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -3px); } }
 /* 2026/08/02 追加、2026/08/03 復元: 釣り場のヒント(タケオヒントと同じ見た目、色だけ海っぽく) */
 #fishing-talk-hint {
@@ -3129,6 +3134,13 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   width: max-content;
   max-width: 90vw;
   white-space: nowrap;
+}
+
+/* 島の話しかけヒントの消える側の遷移(ループ27。村人ヒントのループ26と
+   同じく display は残し、不透明度と visibility で出し入れする) */
+#takeo-talk-hint, #mukimuki-talk-hint, #fishing-talk-hint,
+#corridor-talk-hint, #decoration-talk-hint, #dexstand-talk-hint {
+  transition: opacity .18s ease, visibility .18s ease;
 }
 
 /* 2026/09/01 追加: デコレーションスポットのヒント(タケオヒントと同じ見た目、色はデコらしい桃色に) */
@@ -4977,6 +4989,12 @@ html.is-touch-device #mobile-action   { display: block; }
   transform-origin: top center;
   box-shadow: 0 6px 18px rgba(42, 31, 51, 0.25);
   animation: boss-talk-open 0.35s ease-out !important;
+}
+/* 会話終了時の戻りもフェードにする(ループ27)。遷移が dialogue-active 側に
+   しか無く、消える側は0.2秒かかるのに戻る側は二値で跳んでいた */
+#island-menu-buttons, #island-currency, #explore-menu-buttons,
+#mobile-controls, #mobile-action, #hud {
+  transition: opacity 0.2s ease;
 }
 /* 2026/10/22 追加: 会話中はストーリーに集中できるよう、島の看板・目的地・メニュー・セーブボタン・通貨等を自動非表示にする */
 body.dialogue-active #island-title,
@@ -7483,6 +7501,8 @@ body.gold-chest-presenting #mobile-action {
 .login-bonus-detail { font-size: var(--fs-xs); color: var(--ink); opacity: 0.75; }
 #login-bonus-result {
   display: none;
+  /* 受け取り結果の二値出現を入りだけ寄せる(ループ27。文言・報酬は不変) */
+  animation: field-badge-in .25s ease-out;
   text-align: center;
   font-size: 14px;
   font-weight: 800;
@@ -14075,7 +14095,21 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      タイトルポップ(0.6秒)・ステージ名帯(0.4秒+遅延0.25秒)と進化モーダルの
      発光・変身フラッシュも縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
   body.portrait-orientation-blocked #stage-clear-celebration.show *,
-  body.portrait-orientation-blocked #evolution-modal * {
+  body.portrait-orientation-blocked #evolution-modal *,
+  /* 2026/12/16 追加(モーション点検ループ27): 島ヒントの入り包絡・
+     ログインボーナス結果・島メニュー開閉・パーティのチェック出現も
+     一回限り演出で、縦持ちゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #takeo-talk-hint,
+  body.portrait-orientation-blocked #mukimuki-talk-hint,
+  body.portrait-orientation-blocked #fishing-talk-hint,
+  body.portrait-orientation-blocked #corridor-talk-hint,
+  body.portrait-orientation-blocked #decoration-talk-hint,
+  body.portrait-orientation-blocked #dexstand-talk-hint,
+  body.portrait-orientation-blocked #island-discovery-hint.show,
+  body.portrait-orientation-blocked #island-guide-hint.show,
+  body.portrait-orientation-blocked #login-bonus-result,
+  body.portrait-orientation-blocked #island-menu-dropdown-panel.open,
+  body.portrait-orientation-blocked .denpa-slot-check {
     animation-play-state: paused !important;
   }
   #orientation-hint {

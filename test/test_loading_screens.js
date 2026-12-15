@@ -582,8 +582,11 @@ if (roarCode) {
     SFX: { bossRoar: () => { roarSfxCount++; } },
     triggerCameraShake: () => { shakeCount++; },
   };
-  const factory = new Function('window', 'performance', 'requestAnimationFrame', code);
-  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf);
+  // 2026/12/15 追随: 待機上書き防止のカウンタ
+  const beginOverlayMotion = (m) => { m.userData.overlayMotionCount = (m.userData.overlayMotionCount || 0) + 1; };
+  const endOverlayMotion = (m) => { m.userData.overlayMotionCount = Math.max(0, (m.userData.overlayMotionCount || 0) - 1); };
+  const factory = new Function('window', 'performance', 'requestAnimationFrame', 'beginOverlayMotion', 'endOverlayMotion', code);
+  const playBattleStartRoar = factory(fakeWindow, fakePerformance, fakeRaf, beginOverlayMotion, endOverlayMotion);
 
   const makeMesh = () => {
     const mesh = {

@@ -4239,6 +4239,7 @@ if (btnRun) {
       battleCameraActionLocked = true;
       if (typeof window.getAllFighters === 'function') {
         window.getAllFighters().forEach((f: Fighter) => {
+          if (f.hp <= 0) return; // ひんしの味方は逃走モーションで立ち上がらせない
           const model = typeof window.findModelFor === 'function' ? window.findModelFor(f) : null;
           if (model && typeof window.triggerAttackMotion === 'function') {
             window.triggerAttackMotion(model, { x: 0, z: 1 }, 'normal', {}); // 手前方向へ走る

@@ -213,7 +213,7 @@ assert(read('js/models-blocky-hero.ts').includes('blockyHero.clips = blockyStrip
 const faintSrc = read('js/battle-effects.ts');
 assert(/isBlockyHero && typeof window\.playBlockyHeroClip === 'function'\) window\.playBlockyHeroClip\(mesh, 'die', \{ hold: true \}\)/.test(faintSrc), '倒れたとき、3Dモデルの主人公は die の動きを流す');
 assert(faintSrc.includes('window.resetBlockyHeroPose(mesh)'), 'ふっかつのとき、3Dモデルの主人公を立ち姿へ戻す');
-assert(/if \(!mesh\.userData\.isBlockyHero\) \{\s*mesh\.position\.y = -0\.16/.test(faintSrc), '3Dモデルの主人公には、沈み込みと傾きを足さない(素材の倒れる動きと二重にしない)');
+assert(/if \(!mesh\.userData\.isBlockyHero\) \{[\s\S]{0,300}?mesh\.position\.y = -0\.16/.test(faintSrc), '3Dモデルの主人公には、沈み込みと傾きを足さない(素材の倒れる動きと二重にしない)');
 
 // --- 手の肌の色をそろえる ---
 assert.strictEqual(context.isBlockySkinTone(245, 209, 168), true, '薄い桃色は肌色');

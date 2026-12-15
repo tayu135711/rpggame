@@ -899,8 +899,12 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
           actor.model.rotation.y += diff * 0.12;
         }
         actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
+        // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
+        if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(actor.model, performance.now());
         // 既存の腕・脚だけを足どりに合わせて振る。手足は付け足さない。
+        // 素材クリップの骨はミキサーが決めるため上書きしない。
         const aud = actor.model.userData || {};
+        const hasAssetMixer = !!(aud.foodMixer || aud.golemMixer || aud.dragonMixer || aud.blockyMixer);
         if (!aud.boxFridgeLimbBase) {
           aud.boxFridgeLimbBase = {
             armL: aud.armL ? aud.armL.rotation.x : 0,
@@ -910,10 +914,12 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
           };
         }
         const swing = Math.sin(walkPhase * 6.2) * 0.4;
-        if (aud.armL) aud.armL.rotation.x = aud.boxFridgeLimbBase.armL + swing;
-        if (aud.armR) aud.armR.rotation.x = aud.boxFridgeLimbBase.armR - swing;
-        if (aud.legL) aud.legL.rotation.x = aud.boxFridgeLimbBase.legL - swing;
-        if (aud.legR) aud.legR.rotation.x = aud.boxFridgeLimbBase.legR + swing;
+        if (!hasAssetMixer) {
+          if (aud.armL) aud.armL.rotation.x = aud.boxFridgeLimbBase.armL + swing;
+          if (aud.armR) aud.armR.rotation.x = aud.boxFridgeLimbBase.armR - swing;
+          if (aud.legL) aud.legL.rotation.x = aud.boxFridgeLimbBase.legL - swing;
+          if (aud.legR) aud.legR.rotation.x = aud.boxFridgeLimbBase.legR + swing;
+        }
         const selected = actor.fighter === denpaSelectedFighter;
         actor.selectedRing.material.opacity = selected ? 0.95 : 0;
         actor.selectedRing.position.x = actor.model.position.x;
@@ -2799,6 +2805,7 @@ let _viewerAnimId: number | null = null;
 let _viewerAutoRotate = true;
 let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
 let _viewerActionStartTime = 0;
+let _viewerHeadBaseZ = 0;
 let _viewerBaseRadius = 3.0;
 
 // 球座標 (カメラ制御)
@@ -2998,6 +3005,13 @@ function updateViewerCamera() {
 }
 
 function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
+  // まばたき・首かしげの途中で切り替えても、閉じ目と頭の傾きが残らないように戻す
+  const prevUd = _viewerModel && _viewerModel.userData;
+  if (prevUd) {
+    if (prevUd.openEyes && prevUd.blinkEyes) { prevUd.openEyes.visible = true; prevUd.blinkEyes.visible = false; }
+    else if (typeof prevUd.setBlink === 'function') prevUd.setBlink(false);
+    if (prevUd.headGroup) prevUd.headGroup.rotation.z = _viewerHeadBaseZ;
+  }
   _viewerAction = action;
   _viewerActionStartTime = performance.now() * 0.001;
 
@@ -3098,6 +3112,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   _spherical.phi = Math.PI * 0.44;
 
   _viewerScene.add(_viewerModelWrapper);
+  _viewerHeadBaseZ = (_viewerModel.userData && _viewerModel.userData.headGroup) ? _viewerModel.userData.headGroup.rotation.z : 0;
 
   // 表示
   dexViewerModalEl.style.display = 'flex';
@@ -3122,6 +3137,10 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       _spherical.theta += 0.006;
     }
 
+    // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
+    if (_viewerModel && typeof (window as any).updateCharacterPresentation === 'function') {
+      (window as any).updateCharacterPresentation(_viewerModel, performance.now());
+    }
     // モーション処理
     if (_viewerModelWrapper) {
       const elapsed = now - _viewerActionStartTime;
@@ -3134,10 +3153,12 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         _viewerModelWrapper.rotation.set(0, 0, 0);
 
         // 表情 (あれば戻す)
-        if (_viewerModel.openEyesGroup && _viewerModel.blinkEyesGroup) {
+        if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
           const isBlink = Math.sin(now * 2) > 0.94;
-          _viewerModel.openEyesGroup.visible = !isBlink;
-          _viewerModel.blinkEyesGroup.visible = isBlink;
+          _viewerModel.userData.openEyes.visible = !isBlink;
+          _viewerModel.userData.blinkEyes.visible = isBlink;
+        } else if (typeof _viewerModel.userData.setBlink === 'function') {
+          _viewerModel.userData.setBlink(Math.sin(now * 2) > 0.94);
         }
       } else if (_viewerAction === 'attack') {
         // 前方突進 ＆ アタック
@@ -3158,9 +3179,11 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           _viewerModelWrapper.position.y = jumpT * 0.45;
           _viewerModelWrapper.rotation.y = elapsed * Math.PI * 2.2;
           _viewerModelWrapper.scale.set(1 - jumpT * 0.08, 1 + jumpT * 0.15, 1 - jumpT * 0.08);
-          if (_viewerModel.openEyesGroup && _viewerModel.blinkEyesGroup) {
-            _viewerModel.openEyesGroup.visible = false;
-            _viewerModel.blinkEyesGroup.visible = true;
+          if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
+            _viewerModel.userData.openEyes.visible = false;
+            _viewerModel.userData.blinkEyes.visible = true;
+          } else if (typeof _viewerModel.userData.setBlink === 'function') {
+            _viewerModel.userData.setBlink(true);
           }
         } else {
           setViewerAction('idle');
@@ -3168,15 +3191,17 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       } else if (_viewerAction === 'blink') {
         // まばたき・首かしげ
         if (elapsed < 0.7) {
-          if (_viewerModel.openEyesGroup && _viewerModel.blinkEyesGroup) {
-            _viewerModel.openEyesGroup.visible = false;
-            _viewerModel.blinkEyesGroup.visible = true;
+          if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
+            _viewerModel.userData.openEyes.visible = false;
+            _viewerModel.userData.blinkEyes.visible = true;
+          } else if (typeof _viewerModel.userData.setBlink === 'function') {
+            _viewerModel.userData.setBlink(true);
           }
-          if (_viewerModel.headGroup) {
-            _viewerModel.headGroup.rotation.z = Math.sin(elapsed * Math.PI * 2) * 0.2;
+          if (_viewerModel.userData.headGroup) {
+            _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ + Math.sin(elapsed * Math.PI * 2) * 0.2;
           }
         } else {
-          if (_viewerModel.headGroup) _viewerModel.headGroup.rotation.z = 0;
+          if (_viewerModel.userData.headGroup) _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ;
           setViewerAction('idle');
         }
       }

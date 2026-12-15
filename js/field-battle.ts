@@ -994,8 +994,18 @@ function fbSyncMeshes(now: number): void {
     fbHeroMesh.visible = !hurt || Math.floor(now / 90) % 2 === 0;
   }
   if (fbWhaleMesh) {
-    const staggerDip = b.mode === 'stagger' ? -0.7 : 0;
-    const lunge = fbState.time < b.lungeUntil ? 2.2 : 0;
+    // 突進・怯みは二値で跳ねていたため、山型の包絡と補間で出し入れする(判定・数値は不変)
+    const lungeRemain = b.lungeUntil - fbState.time;
+    const lungeP = lungeRemain > 0 ? Math.max(0, Math.min(1, 1 - lungeRemain / 0.7)) : 0;
+    const lunge = lungeRemain > 0 ? Math.sin(lungeP * Math.PI) * 2.2 : 0;
+    const wud = fbWhaleMesh.userData || (fbWhaleMesh.userData = {});
+    const wdt = typeof wud._fbWhaleLastNow === 'number' ? Math.min(0.1, Math.max(0, (now - wud._fbWhaleLastNow) / 1000)) : 0;
+    wud._fbWhaleLastNow = now;
+    const staggerTarget = b.mode === 'stagger' ? 1 : 0;
+    const staggerNow = typeof wud._fbStaggerAmt === 'number' ? wud._fbStaggerAmt : staggerTarget;
+    const staggerAmt = staggerNow + (staggerTarget - staggerNow) * (wdt > 0 ? 1 - Math.exp(-6 * wdt) : 1);
+    wud._fbStaggerAmt = staggerAmt;
+    const staggerDip = -0.7 * staggerAmt;
     const inwardX = -Math.cos(b.angle), inwardZ = -Math.sin(b.angle);
     fbWhaleMesh.position.set(
       b.x + inwardX * lunge,
@@ -1003,7 +1013,7 @@ function fbSyncMeshes(now: number): void {
       b.z + inwardZ * lunge,
     );
     fbWhaleMesh.rotation.y = b.heading;
-    fbWhaleMesh.rotation.z = b.mode === 'stagger' ? 0.16 : Math.sin(now * 0.0012) * 0.04;
+    fbWhaleMesh.rotation.z = 0.16 * staggerAmt + Math.sin(now * 0.0012) * 0.04 * (1 - staggerAmt);
     if (fbWhaleTail) fbWhaleTail.rotation.y = Math.sin(now * 0.004) * 0.4;
   }
   for (const wp of fbState.weakpoints) {

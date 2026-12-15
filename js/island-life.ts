@@ -195,8 +195,12 @@ function updateIslandLife(dt: number) {
     const bs = r.baseScale || r.model.scale.x || 1;
     r.model.scale.set(bs * (1 - squash), bs * (1 + squash), bs * (1 - squash));
     r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+    // 素材モデル(GLB)の待機・歩行クリップを進める(進めないと骨アニメが固まる)
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(r.model, now);
     // 手足があるモデルだけ、既存の腕・脚を交互に振る。手足は付け足さない。
+    // 素材クリップの骨はミキサーが決めるため上書きしない。
     const ud = r.model.userData || {};
+    const hasAssetMixer = !!(ud.foodMixer || ud.golemMixer || ud.dragonMixer || ud.blockyMixer);
     if (!ud.islandLifeLimbBase) {
       ud.islandLifeLimbBase = {
         armL: ud.armL ? ud.armL.rotation.x : 0,
@@ -206,10 +210,12 @@ function updateIslandLife(dt: number) {
       };
     }
     const swing = Math.sin(r.walkPhase) * 0.5 * r.walkAmp;
-    if (ud.armL) ud.armL.rotation.x = ud.islandLifeLimbBase.armL + swing;
-    if (ud.armR) ud.armR.rotation.x = ud.islandLifeLimbBase.armR - swing;
-    if (ud.legL) ud.legL.rotation.x = ud.islandLifeLimbBase.legL - swing;
-    if (ud.legR) ud.legR.rotation.x = ud.islandLifeLimbBase.legR + swing;
+    if (!hasAssetMixer) {
+      if (ud.armL) ud.armL.rotation.x = ud.islandLifeLimbBase.armL + swing;
+      if (ud.armR) ud.armR.rotation.x = ud.islandLifeLimbBase.armR - swing;
+      if (ud.legL) ud.legL.rotation.x = ud.islandLifeLimbBase.legL - swing;
+      if (ud.legR) ud.legR.rotation.x = ud.islandLifeLimbBase.legR + swing;
+    }
   });
 }
 function getCookingMaterialCount() { return typeof fishFoodCount === 'number' ? fishFoodCount : 0; }

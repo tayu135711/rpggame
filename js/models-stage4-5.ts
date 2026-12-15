@@ -95,7 +95,7 @@ function buildCrabManEvolved() {
 }
 
 /** ケガ二マン (水属性・ステージ4ボス。「毛ガニ」をもじった、より大きく毛深いカニ) */
-function buildKeganiMan() {
+function buildKeganiMan(opts: any = {}) {
   const g = new THREE.Group();
   const shellMat = new THREE.MeshStandardMaterial({ color: 0x8a4a2a, flatShading: true, roughness: 0.7 });
   const shell = new THREE.Mesh(new THREE.SphereGeometry(0.78, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), shellMat);
@@ -165,7 +165,7 @@ function buildKeganiMan() {
     stalk.position.set(ex, 1.42, 0.46);
     stalk.rotation.x = -0.35;
     g.add(stalk);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xff3020 }));
     eye.position.set(ex, 1.56, 0.6);
     g.add(eye);
   });
@@ -173,8 +173,8 @@ function buildKeganiMan() {
   return g;
 }
 
-function buildKeganiManEvolved() {
-  const g = buildKeganiMan();
+function buildKeganiManEvolved(opts: any = {}) {
+  const g = buildKeganiMan(opts);
   addAuraRing(g, 0x2f8ac0, 0.02, 1.1);
   const crown = new THREE.Mesh(
     new THREE.TorusGeometry(0.35, 0.05, 6, 14, Math.PI),

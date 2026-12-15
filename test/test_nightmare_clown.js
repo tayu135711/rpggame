@@ -76,5 +76,8 @@ check('戦闘ではボスより大きく出る(高さ2.6)', battleScene.includes
 check('専用モデルがある', models.includes('function buildNightmareClown()') && models.includes('window.buildNightmareClown = buildNightmareClown;'));
 check('技は悪夢ジャグリング(全体0.9倍)', maze.includes("name: '悪夢ジャグリング', dmgMult: 0.9, aoe: true"));
 
+check('内蔵の長い腕を登録し自動追加の手足と重ならない',
+  models.includes('g.userData.armL = arm') && models.includes('g.userData.legL = dummyLeg();'));
+
 console.log(`\ntest_nightmare_clown: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed > 0 ? 1 : 0);

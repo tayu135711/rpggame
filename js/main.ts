@@ -613,18 +613,22 @@ function computeBossDialogueShot(opts: {
   // スマホ横持ちは会話ボックスの占有率が高いので、さらに引く。
   // 2026/12/15 背景の見直し: 以前より少し寄せて、空と手前の地面の空白を
   // 減らし、門・壁・模様のある地面が背景に入る大きさにする。
-  const heightFill = aspect > 1.9 ? 0.44 : 0.57;
+  // 同日もう一段寄せた(通常PCの距離 約7.6→約6.8)。寄せた分、注視点と
+  // カメラを少し下げて二人を持ち上げ、足元が会話ボックスに沈まない
+  // ようにする(巨大ボス・スマホ横持ちでも下半身が隠れすぎない)。
+  const heightFill = aspect > 1.9 ? 0.475 : 0.64;
   const distByHeight = opts.bossHeight / (2 * tanHalfFov * heightFill);
   // 注視点をボス寄りにずらす分と、主人公側へ寄せたカメラで主人公が
-  // 近く大きく映る分を見込んで、間隔の0.58倍で横幅を確保する
-  const distByWidth = (separation * 0.58 + opts.bossSpan / 2 + 0.9) / (tanHalfFov * aspect * 0.92);
-  const distance = Math.max(5.0, Math.min(16.5, Math.max(distByHeight, distByWidth)));
-  const lookY = Math.max(1.05, Math.min(1.8, opts.bossHeight * 0.38));
+  // 近く大きく映る分を見込んで、間隔の0.55倍で横幅を確保する
+  // (横幅が決める巨大ボス・離れた衛兵ももう一段寄せる)
+  const distByWidth = (separation * 0.55 + opts.bossSpan / 2 + 0.75) / (tanHalfFov * aspect * 0.95);
+  const distance = Math.max(4.6, Math.min(16.5, Math.max(distByHeight, distByWidth)));
+  const lookY = Math.max(0.84, Math.min(1.42, opts.bossHeight * 0.29));
   // 離れた二人(ステージ9衛兵など)は、主人公側への寄せとボス寄りの注視で
   // 主人公が画面端へ押し出されていた。間隔が大きいほど寄せを弱め、
   // アリーナの松明や旗といった背景ごと両者を画面内に収める。
   const wide = Math.max(0, Math.min(1, (separation - 4) / 6));
-  const camAxisOffset = Math.min(distance * (0.30 - wide * 0.16), 2.4 - wide * 1.1);
+  const camAxisOffset = Math.min(distance * (0.24 - wide * 0.14), 1.9 - wide * 1.0);
   // 注視点をボス寄りにすると二人が画面左へ寄り、右側に門と模様の
   // ある地面が入り、左の素っ気ない場外が画面から外れる
   const lookShift = Math.min(separation * 0.20, 0.85) * (1 - wide * 0.75);
@@ -632,10 +636,10 @@ function computeBossDialogueShot(opts: {
     axisX, axisZ,
     bossX: opts.bossX, bossZ: opts.bossZ,
     playerX: opts.playerX, playerZ: opts.playerZ,
-    // 主人公側へ少し寄せた斜め横。目線の高さ+0.75で、見下ろしには
+    // 主人公側へ少し寄せた斜め横。目線の高さ+0.56で、見下ろしには
     // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
     camX: midX + sideX * distance + axisX * camAxisOffset,
-    camY: lookY + 0.75,
+    camY: lookY + 0.56,
     camZ: midZ + sideZ * distance + axisZ * camAxisOffset,
     // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
     lookX: midX - axisX * lookShift,
@@ -649,14 +653,39 @@ if (typeof window !== 'undefined') (window as any).computeBossDialogueShot = com
 /**
  * 会話の間だけ既存の光を上げる倍率(純粋関数・テスト対象)。
  * 舞台セットは置かず、暗いステージでも二人と背景の門・壁・地面が
- * 沈まないよう、環境光を中心に少しだけ明るくする。点光源は増やさない。
- * blend 0 で等倍、1 で最大。退場の blend 減少で自然に元へ戻る。
+ * 沈まないよう、環境光を中心に明るくする。点光源は増やさない。
+ * 2026/12/15 もう一段上げた(環境光×1.30→×1.55、太陽光×1.18→×1.35)。
+ * 明るいステージ(環境光の最大0.9)でも×1.55で約1.40にとどめ、白飛び
+ * させない。blend 0 で等倍、1 で最大。退場の blend 減少で自然に元へ戻る。
  */
 function bossDialogueLightBoost(blend: number): { hemi: number; sun: number } {
   const e = Math.max(0, Math.min(1, blend || 0));
-  return { hemi: 1 + 0.30 * e, sun: 1 + 0.18 * e };
+  return { hemi: 1 + 0.55 * e, sun: 1 + 0.35 * e };
 }
 if (typeof window !== 'undefined') (window as any).bossDialogueLightBoost = bossDialogueLightBoost;
+
+/**
+ * 会話中の光の強さそのもの(純粋関数・テスト対象)。夜間や暗いステージは
+ * 元の光が低く、倍率だけでは二人と背景が沈んだままになるため、会話の
+ * 間だけ下限(環境光0.92・太陽光0.42)まで持ち上げる。明るいステージは
+ * 上限(環境光1.40・太陽光0.75)で止めて白飛びさせず、元の光より
+ * 暗くはしない。blend 0 で元の強さ、退場で自然に元へ戻る。
+ */
+function bossDialogueLightIntensity(
+  savedHemi: number, savedSun: number, blend: number,
+): { hemi: number; sun: number } {
+  const e = Math.max(0, Math.min(1, blend || 0));
+  const boost = bossDialogueLightBoost(1);
+  const hemiTarget = Math.max(savedHemi,
+    Math.min(Math.max(savedHemi * boost.hemi, 0.92), 1.40));
+  const sunTarget = Math.max(savedSun,
+    Math.min(Math.max(savedSun * boost.sun, 0.42), 0.75));
+  return {
+    hemi: savedHemi + (hemiTarget - savedHemi) * e,
+    sun: savedSun + (sunTarget - savedSun) * e,
+  };
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueLightIntensity = bossDialogueLightIntensity;
 
 /**
  * カメラを置く横方向の良さ(純粋関数・テスト対象)。
@@ -1120,9 +1149,9 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
   }
   if (st.owned) applyBossDialogueFade(st, e);
   if (st.lightSaved) {
-    const boost = bossDialogueLightBoost(e);
-    if (typeof hemi !== 'undefined' && hemi) hemi.intensity = st.lightSaved.hemi * boost.hemi;
-    if (typeof sun !== 'undefined' && sun) sun.intensity = st.lightSaved.sun * boost.sun;
+    const light = bossDialogueLightIntensity(st.lightSaved.hemi, st.lightSaved.sun, e);
+    if (typeof hemi !== 'undefined' && hemi) hemi.intensity = light.hemi;
+    if (typeof sun !== 'undefined' && sun) sun.intensity = light.sun;
   }
   camera.position.set(
     normalPos.x + (st.shot.camX - normalPos.x) * e,

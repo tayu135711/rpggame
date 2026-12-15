@@ -1299,6 +1299,13 @@ function buildMintFallback(bodyColor: number, accentColor: number, opts: { ally?
   smile.position.set(0, 0.58, 0.43);
   smile.rotation.z = Math.PI;
   g.add(smile);
+  // 2026/12/14 夜間点検: GLB版(models-mint-monsters.ts)はダミー手足を登録して
+  // 自動追加を防いでいたが、フォールバックには無く、丸い体に手足が後付けされていた。
+  const dummy = () => { const o = new THREE.Group(); g.add(o); return o; };
+  g.userData.armL = dummy();
+  g.userData.armR = dummy();
+  g.userData.legL = dummy();
+  g.userData.legR = dummy();
   return g;
 }
 /** ゆでたまごぼうや: 白身の体に黄身のおなか */

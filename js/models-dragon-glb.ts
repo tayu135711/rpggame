@@ -64,9 +64,9 @@ interface DragonGlbAsset {
 // 鮮やかな紫へ、緑系は腹・翼膜の差し色として青緑と飴色へ寄せる。
 // 赤い背景の戦闘画面でも紫と飴色は背景に溶けない。
 const DRAGON_PALETTE_RECOLOR: Record<string, [number, number, number]> = {
-  '30,22,60': [186, 116, 255],   // 胴体・翼の主色(暗い紫 → 明るい紫。赤い背景でも沈まない)
-  '70,120,81': [72, 232, 204],   // 腹・脚まわり(暗い緑 → 明るい青緑)
-  '113,193,131': [255, 204, 92], // 翼膜・棘まわり(明るい緑 → 明るい飴色)
+  '30,22,60': [208, 152, 255],   // 胴体・翼の主色(暗い紫 → 明るい紫。赤い背景でも沈まない)
+  '70,120,81': [112, 246, 222],   // 腹・脚まわり(暗い緑 → 明るい青緑)
+  '113,193,131': [255, 222, 132], // 翼膜・棘まわり(明るい緑 → 明るい飴色)
   '120,74,61': [212, 132, 78],   // 足先(茶 → 明るい茶)
   '237,147,122': [255, 238, 176],// 頭部の差し色(鮭色 → 薄い金)
 };
@@ -158,7 +158,7 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
  * フィールドモデルも戦闘が終わるまで待つ。
  */
 function flushDragonPendingModels(): void {
-  if (!dragonGlbAsset) return;
+  if (!dragonGlbAsset || dragonPendingModels.size === 0) return;
   const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState;
   if (inBattle) return;
   dragonPendingModels.forEach((model) => {
@@ -166,6 +166,7 @@ function flushDragonPendingModels(): void {
   });
   dragonPendingModels.clear();
 }
+if (typeof window !== 'undefined') (window as any).flushDragonPendingModels = flushDragonPendingModels;
 
 /**
  * SkeletonUtils.clone 相当: 骨(SkinnedMeshのskeleton)を複製側の骨へ
@@ -213,8 +214,8 @@ function cloneDragonScene(source: any): any {
           // 2026/12/13 明るさ修正: ゴーレムはよいが龍が暗いという指摘。
           // 自己発光を強めて、暗い場所・赤い戦闘背景でも部位の色分けが
           // はっきり読めるようにする(白飛びしない範囲)。
-          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.95; }
-          else { m.emissive.setHex(0xb07ae0); m.emissiveIntensity = 0.8; }
+          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.05; } // 夕方の暗い背景でも沈まない明るさ
+          else { m.emissive.setHex(0xc79af2); m.emissiveIntensity = 0.95; }
         }
         if (typeof m.roughness === 'number') m.roughness = 0.55;
         m.flatShading = true;
@@ -322,6 +323,12 @@ function buildDragonKingModel(_opts?: any): any {
   group.userData.noHeldWeapon = true;
   group.userData.bossSkillChargeKind = 'dragon';
   group.userData.dragonFallback = true;
+  // 素材自体の手足と二重にならないよう、自動手足追加を止めるダミーを登録する
+  const dummyLimb = () => { const o = new THREE.Object3D(); group.add(o); return o; };
+  group.userData.armL = dummyLimb();
+  group.userData.armR = dummyLimb();
+  group.userData.legL = dummyLimb();
+  group.userData.legR = dummyLimb();
   if (dragonGlbAsset) {
     attachDragonGlb(group);
     return group;
@@ -340,7 +347,7 @@ function buildDragonKingModel(_opts?: any): any {
         node.material.color.multiply(new THREE.Color(1.02, 0.66, 1.28));
         if (node.material.emissive && node.material.emissive.copy) {
           node.material.emissive.copy(node.material.color);
-          node.material.emissiveIntensity = 0.65;
+          node.material.emissiveIntensity = 0.92; // 手組み側も夕方背景で読める明るさにそろえる
         }
       }
     });
@@ -487,6 +494,8 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) + breath;
     }
   }
+  // Mixerを先に進め、その後に頭・首ポーズを重ねる(クリップの回転で上書きされないため)
+  if (dtSec > 0) mixer.update(dtSec);
   // 咆哮・溜めの頭と首: 咆哮は頭を上げ、溜めは頭を引いて炎をためる
   const head = ud.dragonHeadBone; const neck = ud.dragonNeckBone;
   if (head && neck) {
@@ -501,7 +510,6 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       head.rotation.x *= 0.85; neck.rotation.x *= 0.85;
     }
   }
-  if (dtSec > 0) mixer.update(dtSec);
 }
 
 window.buildDragonKingModel = buildDragonKingModel;

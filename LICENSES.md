@@ -78,7 +78,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 入手元URL：https://vinish.dev/free-3d-models/
 - 確認日：2026-12-13（GLB埋め込みの copyright / extras で確認：
   `"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0`）
-- 改変：大きさの調整など。モデル自体の形・色は変えていない
+- 改変：大きさ・色などの改変あり（明るさ・発光の調整を含む）
 - クレジット表記："Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
 
 ### Kenney 3Dモデル5キット

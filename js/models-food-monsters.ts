@@ -174,18 +174,23 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
   if (!ud || !ud.foodMixer || !ud.foodActions) return;
   const def = FOOD_MONSTER_DEFS[ud.foodMonsterKey];
   if (!def) return;
-  const clipName = (def as any)[kind] as string;
+  // 2026/12/15 追加(味方の歩行): 歩行クリップがある素材はそれを使う。
+  // 無い素材は待機クリップのまま、体の弾みで歩行を表す(呼び出し側)
+  let clipName = (def as any)[kind] as string;
+  if (kind === 'walk' && !clipName) {
+    clipName = Object.keys(ud.foodActions).find((name) => /walk|run/i.test(name)) || def.idle;
+  }
   const next = ud.foodActions[clipName];
   if (!next) return;
   const prev = ud.foodCurrent;
-  if (kind === 'idle' && prev === next) return;
+  if ((kind === 'idle' || kind === 'walk') && prev === next) return;
   next.reset();
   next.enabled = true;
   const clipDur = next.getClip ? next.getClip().duration : 0;
   next.timeScale = (durationMs && durationMs > 0 && clipDur > 0)
     ? Math.max(0.35, Math.min(2.5, clipDur / (durationMs / 1000)))
     : 1;
-  if (kind === 'idle') {
+  if (kind === 'idle' || kind === 'walk') {
     next.setLoop(THREE.LoopRepeat, Infinity);
   } else {
     next.setLoop(THREE.LoopOnce, 1);
@@ -194,7 +199,7 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
   if (prev && prev !== next) next.crossFadeFrom(prev, 0.08, false);
   next.play();
   ud.foodCurrent = next;
-  if (kind !== 'idle' && kind !== 'death') {
+  if (kind !== 'idle' && kind !== 'death' && kind !== 'walk') {
     const idle = ud.foodActions[def.idle];
     const mixer = ud.foodMixer;
     const onFinished = (e: any) => {

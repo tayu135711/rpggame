@@ -693,7 +693,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
     'blinkEyes', 'openEyes', 'headGroup', 'head', 'armL', 'armR', 'legL', 'legR', 'mouth', 'setBlink', 'shadow', 'walkPhase',
     'blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin',
     'heroForm', 'heroFormColorIndex', 'slimeBody', 'slimeBodyGroup',
-    'golemBody', 'golemBodyGroup', 'ghostBody', 'ghostBodyGroup', 'ghostFloatBase', 'blockyMixerPaused', 'fieldHealMotionUntil', 'chestOpenAnim', 'dashExhaustionUntil',
+    'golemBody', 'golemBodyGroup', 'ghostBody', 'ghostBodyGroup', 'ghostFloatBase', 'blockyMixerPaused', 'fieldHealMotionUntil', 'fieldHealMotionToken', 'chestOpenAnim', 'dashExhaustionUntil',
   ];
   staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
   targetGroup.userData = mergedUserData;

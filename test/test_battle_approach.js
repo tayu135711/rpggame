@@ -199,7 +199,7 @@ const camHelperCode = ['battleAllyRowExtent', 'battleHorizontalTan', 'battleRequ
   .map((n) => extractFn(cameraSrc, 'function ' + n + '(').replace(/: number/g, '')).join('\n');
 // 行動カメラ
 const actCode = extractFn(cameraSrc, 'function updateActionCameraForEnemyScale(')
-  .replace('function updateActionCameraForEnemyScale(sizePullback: number = 0): void {', 'function updateActionCameraForEnemyScale(sizePullback = 0) {')
+  .replace('function updateActionCameraForEnemyScale(sizePullback: number = 0, allyCountOverride: number | null = null): void {', 'function updateActionCameraForEnemyScale(sizePullback = 0, allyCountOverride = null) {')
   .replace(/new THREE\.Vector3/g, 'new Vector3');
 const actRunner = new Function('window', 'Vector3',
   ['BATTLE_CAM_ACTION_POS', 'BATTLE_CAM_ACTION_LOOK', 'BATTLE_CAM_ACTION_POS_WIDE', 'BATTLE_CAM_ACTION_LOOK_WIDE',

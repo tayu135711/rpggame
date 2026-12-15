@@ -470,7 +470,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   arenaResult409 = true;
   const meCallsBefore = calls.filter(c => c.includes('/arena/me')).length;
   const coinsBefore409 = window.coins;
-  window.eval('onlineArenaMatchId = "m-2";');
+  window.eval('onlineArenaMatchId = "m-2"; onlineArenaResultDecided = false;'); // 次の対戦開始(onlineBeginArenaBattle)で確定フラグが戻る分を再現
   window.onArenaBattleVictory({});
   await waitFor('409で戦績を取り直す', async () => calls.filter(c => c.includes('/arena/me')).length > meCallsBefore);
   check('409では報酬を二重付与しない', window.coins === coinsBefore409, String(window.coins));

@@ -2507,6 +2507,7 @@ function applyEquipReviveOnce(): number {
     const eff = getFighterEquipEffects(fighter).find(e => e.effectId === 'reviveOnce');
     if (!eff) return;
     (fighter as any)._equipReviveUsed = true;
+    fighter.chargingSkill = null; fighter.chargeTargetRef = null; // ためは復活で戻らない
     fighter.hp = Math.max(1, Math.round(fighter.maxHp * (eff.revivePct || 0.3)));
     revived++;
     equipEffectLog(fighter, eff.item.name, `${(typeof escapeHtml === 'function') ? escapeHtml(fighter.name) : fighter.name} は ふっかつした！`);

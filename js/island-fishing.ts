@@ -1388,7 +1388,7 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
   fishingAnimCleanups.add(cleanup);
   const DUR = 700;
   let elapsedMs = 0;
-  let lastAt = performance.now();
+  let lastAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   (function step() {
     const nowAt = performance.now();
     // 縦持ち・メニュー凍結中は進めない(タブ復帰でも跳ばない)
@@ -1453,7 +1453,7 @@ function spawnFishingRainbowSparkle(x: number, z: number): void {
   fishingAnimCleanups.add(cleanup);
   const DUR = 900;
   let elapsedMs = 0;
-  let lastAt = performance.now();
+  let lastAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   (function step() {
     const nowAt = performance.now();
     elapsedMs += isFishingPresentationHeld() ? 0 : Math.min(100, Math.max(0, nowAt - lastAt));
@@ -1498,7 +1498,7 @@ let fishingCast: { start: number; dur: number; from: { x: number; y: number; z: 
  * 合わせ、クールダウン等の比較が従来とずれないようにする。
  * 投げ時間・着水点・待ち・判定は不変。
  */
-let fishingVirtualMs = performance.now();
+let fishingVirtualMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** 縦持ち・タブ非表示中は待ちを消費しないタイマー。menuHold=true なら
  *  メニュー表示中(アタリのリング表示中を除く)も繰り延べる。 */
 function scheduleFishingHeldTimeout(fn: () => void, waitMs: number, menuHold = false): { cancel: () => void } {
@@ -1663,7 +1663,7 @@ function animateFishingCastArc(marker: any, fromX: number, fromZ: number, toX: n
   if (!marker) return;
   const baseY = marker.position.y;
   let elapsedMs = 0;
-  let lastAt = performance.now();
+  let lastAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   (function step() {
     const nowAt = performance.now();
     // 縦持ち中は進めない(タブ復帰でも跳ばない)。単体抽出テストでも

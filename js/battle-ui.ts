@@ -457,6 +457,9 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
 
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
+  // 2026/12/15 修正(夜間バグ探し第2周): アリーナ勝利確定直後(結果表示待ち)に
+  // リタイアすると敗北処理と二重に走った。確定後はリタイアを受け付けない。
+  if (typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const kind = battleRetireKind();
   if (!kind) return;
   const messages: Record<string, string> = {
@@ -2297,6 +2300,9 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
   // 2026/12/11 追加(キャラ強さ調整): アリーナ敵の反撃の構え・かばう・ためも戻す
   (e as any).counterStanceTurns = 0; (e as any).counterMult = 0.7; (e as any).counterUsedThisRound = false;
   (e as any).coverTurns = 0; (e as any).coverMult = 0.7; (e as any).chargingSkill = null;
+  // 2026/12/15 追加(夜間バグ探し第2周・予防): 龍/裏ボス固有状態も戻す。
+  // 敵オブジェクトを使い回す経路で覚醒・クールダウンが次の戦闘へ残らないように。
+  (e as any).dragonState = undefined; (e as any).dragonAwakened = false; (e as any).bossTurnBlocked = false;
 }
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
@@ -2728,7 +2734,14 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     overlay.classList.remove('battle-ui-entering');
     void overlay.offsetWidth;
     overlay.classList.add('battle-ui-entering');
-    setTimeout(() => overlay.classList.remove('battle-ui-entering'), 360);
+    // loop35: 入りアニメは縦持ちで停止する(loop32)のにクラス削除だけ
+    // 実時間で、ゲート裏で外れて横復帰時に続きが見えなかった。
+    // 保留タイマー+世代で、次の戦闘の入りを古い削除が消さないようにする。
+    const enteringSeq = String(Number(overlay.dataset.enteringSeq || 0) + 1);
+    overlay.dataset.enteringSeq = enteringSeq;
+    portraitHeldTimeout(() => {
+      if (overlay.dataset.enteringSeq === enteringSeq) overlay.classList.remove('battle-ui-entering');
+    }, 360);
   }
   if (typeof window.resizeBattleCanvas === 'function') window.resizeBattleCanvas();
   // 2026/07/28 修正(重大バグ): フィールド探索用の「パーティ早見パネル」(#party-panel)が
@@ -4513,6 +4526,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0);
     updateAllyHpList();
     if (target.hp <= 0) {
+      target.chargingSkill = null; target.chargeTargetRef = null; // ためは倒れたら消滅
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
     } else {
@@ -4596,7 +4610,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     // 2026/12/14 修正(朝までのバグ見つけ): 回復+バフ複合技(いちごケア等)は
     // heal 分岐でバフが落ちていた。回復対象へバフも付ける。
-    healTargets.forEach((t: BattleEnemy) => {
+    // 2026/12/15 修正(夜間バグ探し第2周): 全体技ではバフ・MP回復・浄化は
+    // 傷ついた味方だけでなく生存者全員へ(味方側 executeSupportSkill と同じ)。
+    // 回復そのものは傷ついた味方だけ、単体技の対象選択は従来どおり。
+    const supportTargets = (skill.target === 'single') ? healTargets : livingAllies;
+    supportTargets.forEach((t: BattleEnemy) => {
+        // 2026/12/15 全体技は生存者全員
       const bt = skill.buffTurns || 2;
       if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, bt, 'higher') : { mult: skill.atkBuffMult, turns: bt }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
       if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, bt) : { mult: skill.defBuffMult, turns: bt }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
@@ -4615,7 +4634,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`<span style="color:var(--blue);">てきの ${arenaHealBuffParts.join('と')}が 上がった！</span>`);
     }
     if (skill.cleanse) {
-      const cleanseTargets = skill.cleanse === 'all' ? livingAllies : healTargets;
+      const cleanseTargets = (skill.cleanse === 'all' || skill.target !== 'single') ? livingAllies : healTargets;
       let arenaCleansedAny = false; // loop28: 誰も解けていないのに浄化ログが出ていた
       cleanseTargets.forEach((t: BattleEnemy) => {
         // loop26: 実際に解けた対象だけに浄化の光と反応を出す(味方側cleanseと
@@ -4642,7 +4661,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     if (skill.mpRestore) {
       let arenaMpRestoredAny = false; // loop29: 全員MP満タンでも「かいふくした」と出ていた
-      healTargets.forEach((t: BattleEnemy) => {
+      supportTargets.forEach((t: BattleEnemy) => {
         // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
         const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
         const arenaMpBefore = (t as any).arenaMp || 0;
@@ -4791,7 +4810,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       // loop28: 解けるものが無いときも「とりもどした」+緑の光が出ていた
       const arenaCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0
         || (e.confuseTurns || 0) > 0 || (e.angerTurns || 0) > 0 || (e.glareTurns || 0) > 0;
-      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;
       if (arenaCleanseChanged) {
         log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
@@ -4971,14 +4990,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       }
     }
   }
-  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0 && e.hp > 0) {
+  // 2026/12/15 修正(夜間バグ探し第2周): 反撃で攻撃側が倒れると、かばうで
+  // 集約したダメージまで消えていた。他の集約経路と同じく攻撃側の生死で消さない。
+  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0) {
     applyDamageToFighter(arenaAoeCoverer, arenaCoverPending, false, skillElement);
   }
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
     const arenaAtkCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0; // loop28
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
     if (arenaAtkCleanseChanged) {
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
       // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
@@ -6002,7 +6023,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   }
   if (skill && skill.cleanseSelf) {
     const enemyCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0; // loop28
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
     if (enemyCleanseChanged) {
       log(`${e.type.name} は ちからを とりもどした！`);
       // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた
@@ -7202,6 +7223,7 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   let drawing = false;
   let lastX = 0, lastY = 0;
   let finished = false;
+  let aborted = false; // loop35: 保留タイマーはclearTimeoutで止め切れないため中断を別に持つ
   let flightTimer: number | null = null;
   let resultTimer: number | null = null;
   let flyImgEl: HTMLImageElement | null = null;
@@ -7236,15 +7258,27 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
   // 指を離しているのに線が伸び続ける。キャンセルでも描画を止める(お絵かき小屋側と同じ対策)。
   window.addEventListener('pointercancel', onUp);
 
-  // タイマーバーをCSSアニメーションで縮める(次フレームで transition を有効化)
-  requestAnimationFrame(() => {
-    timerFill.style.transition = `transform ${FINISHER_DRAW_DURATION_MS}ms linear`;
-    timerFill.style.transform = 'scaleX(0)';
-  });
-
-  const timeoutId = setTimeout(finish, FINISHER_DRAW_DURATION_MS);
+  // loop35: 制限時間とタイマーバーが実時間で、縦持ちゲート裏でも描く時間が
+  // 減り、横に戻すと描きかけのまま判定されていた。残り時間は横向きの時間で
+  // 数え、バーも同じ残りで縮める(4500ms自体と判定は不変)。
+  let drawRemainMs = FINISHER_DRAW_DURATION_MS;
+  let timeoutId = 0;
+  const drawTick = () => {
+    if (finished || aborted) return;
+    const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+      && (window as any).isPortraitOrientationBlocked();
+    if (!blocked) {
+      drawRemainMs -= 100;
+      timerFill.style.transition = 'transform 100ms linear';
+      timerFill.style.transform = `scaleX(${Math.max(0, drawRemainMs / FINISHER_DRAW_DURATION_MS)})`;
+      if (drawRemainMs <= 0) { finish(); return; }
+    }
+    timeoutId = window.setTimeout(drawTick, 100);
+  };
+  timeoutId = window.setTimeout(drawTick, 100);
 
   function abortDraw(): void {
+    aborted = true;
     finished = true;
     finisherDrawAbort = null;
     clearTimeout(timeoutId);
@@ -7349,13 +7383,21 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
 
     const dx = targetX - (canvasRect.left + canvasRect.width / 2);
     const dy = targetY - (canvasRect.top + canvasRect.height / 2);
-    requestAnimationFrame(() => {
-      flyImg.style.transition = `transform ${FINISHER_DRAW_FLIGHT_MS}ms cubic-bezier(0.3,0,0.7,1), opacity ${FINISHER_DRAW_FLIGHT_MS}ms ease-in`;
-      flyImg.style.transform = `translate(${dx}px, ${dy}px) scale(0.22)`;
-      flyImg.style.opacity = '0.15';
-    });
-
-    flightTimer = window.setTimeout(() => {
+    // loop35: 飛行transitionと着弾・結果表示も縦持ちゲート裏で終わっていた。
+    // 横向きに戻るまで飛行を始めず、着弾と結果の待ちは保留タイマーで数える。
+    const startFlight = () => {
+      if (aborted) return;
+      const blocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked();
+      if (blocked) { window.setTimeout(startFlight, 100); return; }
+      requestAnimationFrame(() => {
+        if (aborted) return;
+        flyImg.style.transition = `transform ${FINISHER_DRAW_FLIGHT_MS}ms cubic-bezier(0.3,0,0.7,1), opacity ${FINISHER_DRAW_FLIGHT_MS}ms ease-in`;
+        flyImg.style.transform = `translate(${dx}px, ${dy}px) scale(0.22)`;
+        flyImg.style.opacity = '0.15';
+      });
+      flightTimer = portraitHeldTimeout(() => {
+      if (aborted) return;
       flightTimer = null;
       flyImg.remove();
       flyImgEl = null;
@@ -7370,13 +7412,16 @@ function showFinisherDrawMinigame(onComplete: () => void, targetMesh?: any): voi
         else if (typeof window.SFX.hit === 'function') window.SFX.hit();
       }
 
-      resultTimer = window.setTimeout(() => {
+      resultTimer = portraitHeldTimeout(() => {
+        if (aborted) return;
         resultTimer = null;
         finisherDrawAbort = null;
         overlay!.classList.remove('show');
         onComplete();
       }, 900);
-    }, FINISHER_DRAW_FLIGHT_MS);
+      }, FINISHER_DRAW_FLIGHT_MS);
+    };
+    startFlight();
   }
 }
 window.showFinisherDrawMinigame = showFinisherDrawMinigame;

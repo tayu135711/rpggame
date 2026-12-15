@@ -27,12 +27,12 @@ check('巨大対象は1体ごとの箱で判定', battleCamera.includes('cineBou
   && !battleCamera.includes('const hugeTarget = h >= 3 || w >= 4;'));
 // 3. 協力16体の列カットは遮蔽回避で置き直したら画角を広げる
 check('列カット置き直し時の画角補正', battleCamera.includes("kind === 'row' && avoided.moved"));
-// 4. 協力ではおこり・にらみの確率を表示しない(付与判定が無いため)
-check('協力パネルは excludeAngerGlare を渡す', battleCommands.includes('excludeAngerGlare: inCoop'));
+// 4. 協力でもおこり・にらみが付く(2026/12/15 夜間バグ探し第2周で配線)ため確率も表示する
+check('協力パネルはおこり・にらみ確率を表示する', battleCommands.includes('excludeAngerGlare: false'));
 check('確率表示は excludeAngerGlare でおこり・にらみを外す',
   config.includes("opts.excludeAngerGlare && (def.kind === 'anger' || def.kind === 'glare')"));
-check('協力のボス状態異常判定はこんらん・どく・やけど',
-  coopBattle.includes('coopApplyBossStatuses') && !coopBattle.includes('bossAngerTurns'));
+check('協力のボス状態異常判定はこんらん・どく・やけど・おこり・にらみ',
+  coopBattle.includes('coopApplyBossStatuses') && coopBattle.includes('bossAngerTurns') && coopBattle.includes('bossGlareTurns'));
 // 5. 板チョコ・ミミックは増援抽選に入らず単体(倍率の二重掛け防止)
 check('板チョコ・ミミックは単体で出す',
   battleScene.includes('(seedEnemy as any).isChocoBar || (seedEnemy as any).isMimic) return [seedEnemy];'));

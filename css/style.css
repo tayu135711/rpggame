@@ -5733,6 +5733,16 @@ body.boss-dialogue-staging #stage-guide-hint {
   margin-bottom: 4px;
 }
 
+/* 図鑑ビューア「よろこぶ」の星 (2026/12/16 ループ24: transitionから移行。
+   軌跡・長さは従来同一で、縦持ちゲート中はpausedで続きから再生する) */
+.dex-viewer-heart {
+  animation: dex-viewer-heart-rise 0.8s ease-out forwards;
+}
+@keyframes dex-viewer-heart-rise {
+  from { opacity: 1; transform: translateY(0) scale(0.6); }
+  to   { opacity: 0; transform: translateY(-60px) scale(1.4); }
+}
+
 /* 3Dモデル鑑賞モード (Dex 3D Viewer) */
 #dex-viewer-modal {
   position: fixed;
@@ -14030,7 +14040,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #fish-catch-modal *,
   body.portrait-orientation-blocked #ally-draw-reveal *,
   body.portrait-orientation-blocked #btn-open-ally-draw-hut.reveal,
-  body.portrait-orientation-blocked #stage-detail-scene-preview.has-image {
+  body.portrait-orientation-blocked #stage-detail-scene-preview.has-image,
+  /* 2026/12/16 追加(モーション点検ループ24): 図鑑新規登録のフェードイン(0.35秒)と
+     図鑑ビューアの星の上昇(0.8秒)もゲート裏で終わっていた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #dex-new-registration,
+  body.portrait-orientation-blocked #dex-viewer-effect-layer * {
     animation-play-state: paused !important;
   }
   #orientation-hint {

@@ -120,8 +120,9 @@ check('松明: 次の対は先回りして灯らない(縦8先・入口の5手�
   torchInRange(3.8, 8) === false && torchInRange(3.8, 5) === false);
 check('松明: 柱に当たり判定が付く(通り抜け防止。候補登録では隙間判定で弾かれた)',
   src.includes('obstacles.push({ x, z, r: 0.25 });'));
+// 2026/12/16 追随: 点火フェード(fade 0→1)が掛かる形になった。フェード完了後は従来どおり1.3倍基準
 check('松明: 点火で大きくした炎(1.3倍)がゆらぎで戻らない',
-  /const s = 1\.3 \* (fade \* )?\(1 \+ flick \* 0\.12\); u\.flameOuter\.scale\.set\(s, 1\.3 \* (fade \* )?\(1 \+ flick \* 0\.18\), s\);/.test(src));
+  src.includes('const s = 1.3 * fade * (1 + flick * 0.12); u.flameOuter.scale.set(s, 1.3 * fade * (1 + flick * 0.18), s);'));
 check('胞子はPoints 1つ・点光源なし',
   src.includes('new THREE.Points(geo, mat)') && !/buildStage17SporePoints[\s\S]*?PointLight[\s\S]*?spawnStage17StatueSecret/.test(src));
 check('東の壁は隠し入口で3分割される', src.includes('東の壁は隠し部屋の入口(石像の台座の陰)で3つに分ける'));

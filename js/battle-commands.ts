@@ -2879,6 +2879,7 @@ function battleScopedTimeout(fn: () => void, ms: number): ReturnType<typeof setT
   return scoped(fn, ms) as unknown as ReturnType<typeof setTimeout>;
 }
 
+let stageClearBannerGeneration = 0;
 /** 2026/10/07 追加: ステージクリアバナーのポップ表示 + ファンファーレ */
 function showStageClearBanner(): void {
   const el = document.getElementById('stage-clear-banner');
@@ -2886,10 +2887,20 @@ function showStageClearBanner(): void {
     el.classList.remove('show');
     void el.offsetWidth; // リフロー強制
     el.classList.add('show');
-    // 2026/11/26 修正: 戦闘スコープのタイマーに変更。
-    // (バナーは CSS アニメーション自体が最後に透明になるので、途中でタイマーが消えても画面には残らない。
-    //  次の戦闘の開始時にも actuallyStartBattle() が念のため .show を外す)
-    battleScopedTimeout(() => el.classList.remove('show'), 2700);
+    // 2026/12/16 修正(モーション点検ループ36島): 消去が戦闘スコープの
+    // 生タイマーで、CSS側を縦持ちpausedにしてもゲート裏で .show が
+    // 外れ、横復帰時にポップの続きが見えなかった。reduced-motionでは
+    // 終端姿勢で静止表示するため、戦闘終了で消去が消えると居座る。
+    // 縦持ち保留タイマー+世代ガードにし、表示時間2700msは不変。
+    // 次の戦闘の開始時にも actuallyStartBattle() が念のため .show を外す
+    const generation = ++stageClearBannerGeneration;
+    const hide = () => {
+      if (generation === stageClearBannerGeneration) el.classList.remove('show');
+    };
+    const held = (window as any).portraitHeldTimeout as
+      ((fn: () => void, ms: number) => number) | undefined;
+    if (typeof held === 'function') held(hide, 2700);
+    else battleScopedTimeout(hide, 2700);
   }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.stageClearFanfare === 'function') {
     window.SFX.stageClearFanfare();

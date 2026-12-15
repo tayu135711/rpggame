@@ -234,7 +234,15 @@ function altarUnlockRingOpacity01(p: number): number {
   const t = Math.max(0, Math.min(1, p));
   const inK = Math.min(1, t / 0.15);
   const easedIn = inK * inK * (3 - 2 * inK);
-  return (1 - t) * easedIn;
+  // loop47: 尾が線形(1-t)で、除去の瞬間に濃さの速度が-0.85/1.1秒から
+  // 急に0になっていた。尾も包絡にし中間(0.5で0.5)・両端0は不変
+  return (1 - t * t * (3 - 2 * t)) * easedIn;
+}
+/** 解錠の光輪の広がり。loop47: 線形だと出だしと除去で広がる速度
+ * (3.2/1.1秒)が跳んでいた。包絡にし両端(1→4.2)・中間(2.6)は不変 */
+function altarUnlockRingScale01(p: number): number {
+  const t = Math.max(0, Math.min(1, p));
+  return 1 + (t * t * (3 - 2 * t)) * 3.2;
 }
 function playAltarGateUnlockEffect(exIdx: number) {
   const gate = altarGates[exIdx];
@@ -283,7 +291,7 @@ function animateAltarGates(dt: number = 0.016) {
     const p = (t - e.bornAt - e.delay) / ALTAR_UNLOCK_EFFECT_SECONDS;
     if (p >= 1) { scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.dispose(); altarUnlockEffects.splice(i, 1); continue; }
     if (p < 0) continue;
-    e.mesh.scale.setScalar(1 + p * 3.2);
+    e.mesh.scale.setScalar(altarUnlockRingScale01(p)); // loop47: 広がりの両端速度跳びを包絡へ
     // 2026/12/16 修正(モーション点検ループ19): 出た瞬間に濃さ0.85で
     // 二値出現していた。最初の15%だけ濃さを寄せる(1.1秒・広がりは不変)。
     e.mesh.material.opacity = altarUnlockRingOpacity01(p) * 0.85;

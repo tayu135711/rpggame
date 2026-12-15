@@ -19196,3 +19196,140 @@ body .ally-card.compact {
   body.boss-dialogue-staging #stamina-badge,
   body.boss-dialogue-staging #dash-stamina-badge { transition: none; }
 }
+/* loop46島: 二値で出入りしていた3か所を既存の長さで寄せる。
+   1. 合成のまぜ段階: 鍋の脈動(0.5秒無限)・文の拡大(0.4秒無限)が続く
+      最中にバースト時刻(1050ms)で二値消失していた。バースト(0.55秒)と
+      重ねて.3秒で消し、結果発表(1400ms)で畳む(時刻・報酬は不変)。
+      文側はID指定の脈動に勝つためID+クラスで指定する。
+   2. 飾り付け案内: 入りは.2秒フェードなのに「わかった」で二値消失
+      していた。入りと同じ.2秒で消してから畳む(既読・保存は即時)。
+   3. タイトル再表示: 島から戻る瞬間に全画面が二値で出ていた。
+      モーダルと同じ.18秒フェードで入る(初回起動は対象外)。
+   いずれも素の姿勢は不透明で、reduced は静止/即時、縦持ちは
+   paused で横復帰に続きから再生する(合成は親の列挙、案内は
+   .decoration-guide の列挙がそのまま効く) */
+#fusion-reveal-mix-stage.fusion-mix-out {
+  animation: meal-overlay-out .3s ease-out forwards;
+  pointer-events: none;
+}
+/* 文は拡大脈動を止めると大きさが跳ぶため、脈動を保ったまま不透明度だけ落とす */
+#fusion-reveal-suspense-text.fusion-mix-out {
+  animation: fusion-suspense-pulse 0.4s ease-in-out infinite,
+    meal-overlay-out .3s ease-out forwards;
+  pointer-events: none;
+}
+.decoration-guide.decoration-guide-out {
+  animation: meal-overlay-out .2s ease-out forwards;
+  pointer-events: none;
+}
+#title-screen.title-reopen-fade {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #fusion-reveal-mix-stage.fusion-mix-out,
+  #fusion-reveal-suspense-text.fusion-mix-out,
+  .decoration-guide.decoration-guide-out { animation: none; opacity: 0; }
+  #title-screen.title-reopen-fade { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #title-screen.title-reopen-fade {
+    animation-play-state: paused !important;
+  }
+}
+/* loop47島: 二値で出入りしていた島系統の残りを既存の長さで寄せる。
+   1. 読み込み中オーバーレイと更新案内は display 切替で二値出現していた。
+      モーダルと同じ.18秒フェード(カードは箱ポップ.2秒)で入る。
+      表示条件・操作遮断は即時のまま(不透明度だけ寄せる)。
+   2. 合成のスクロール案内は最下部到達の瞬間に二値消失し、候補
+      グリッドの高さも案内分(約20px)跳んでいた。場所を確保したまま
+      .18秒の不透明度・visibility遷移で出し入れする。
+   3. 発見ヒントの上下動(bob)は .show の間だけ付いていたため、離れた
+      瞬間に最大3pxの位置が1フレームで戻り、不透明度だけ.18秒で
+      消える中で跳んで見えた。bob を土台にも付け、消える間も
+      同じ位相で動き続ける(周期1.15秒・振幅3px・入り包絡は不変)。
+   いずれも素の姿勢は不透明で、reduced は静止/即時、縦持ちは
+   paused で横復帰に続きから再生する */
+#loading-overlay.show {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+#loading-overlay.show .loading-overlay-card {
+  animation: modal-box-pop-in .2s ease-out;
+}
+#app-update-hint.show {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+.fusion-scroll-hint {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .18s ease, visibility .18s ease;
+}
+.fusion-scroll-hint.fusion-scroll-hint-visible {
+  opacity: 1;
+  visibility: visible;
+}
+#island-discovery-hint {
+  animation: discovery-hint-bob 1.15s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading-overlay.show,
+  #loading-overlay.show .loading-overlay-card,
+  #app-update-hint.show,
+  #island-discovery-hint { animation: none; }
+  .fusion-scroll-hint { transition: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #loading-overlay.show,
+  body.portrait-orientation-blocked #loading-overlay .loading-spinner,
+  body.portrait-orientation-blocked #app-update-hint.show,
+  body.portrait-orientation-blocked #island-discovery-hint {
+    animation-play-state: paused !important;
+  }
+}
+/* loop47戦闘: エンカウント「！」ポップ(0.5秒の拡大・跳ね)だけ
+   reduced-motion の停止指定が無かった(暗転 #encounter-flash は
+   loop44で停止済み、縦持ちpausedはloop37で被覆済み)。素の姿勢は
+   透明のため、止めると「！」は出ずに暗転へ進む(待ち時間・遷移は
+   不変)。元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #encounter-exclaim.show { animation: none; }
+}
+/* loop48島: 表示残留と縦持ち列挙漏れの3か所を既存の作法で寄せる。
+   1. 読み込み中カードの箱ポップ(.2秒)だけ縦持ちpausedの列挙から漏れ、
+      覆い(.18秒)とスピナーは止まるのにカードだけゲート裏で
+      scale(.93)→1・不透明度0→1を終えていた。横復帰に続きから再生する。
+   2. タイトル読み込み表示は「準備ができました！」のあと不透明度0で
+      残り、中央下部の透明な帯が下のボタンへのタップを遮っていた。
+      状態表示は操作対象でないため常時pointer-eventsを切る
+      (文言・表示時間・フェード.6秒は不変)。
+   3. 試練詳細バーは未選択時も不透明度0・pointer-events:noneのまま
+      DOMに残り、中の「いどむ」ボタンへTabフォーカスが入って
+      見えないまま読み上げ・Enter無反応になっていた。他の案内と同じく
+      visibilityも遷移させ、消えている間はフォーカス対象から外す
+      (入り.18秒・表示条件・文言は不変。reducedは即時反映を維持) */
+#title-load-status { pointer-events: none; }
+#ex-stage-detail-bar {
+  visibility: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+#ex-stage-detail-bar.show { visibility: visible; }
+@media (prefers-reduced-motion: reduce) {
+  #ex-stage-detail-bar { transition: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #loading-overlay.show .loading-overlay-card {
+    animation-play-state: paused !important;
+  }
+}
+/* loop48戦闘: ボス必殺カットインの reduced-motion 特異度負け(loop37の
+   横展開漏れ・loop45総攻撃と同じ系統)。帯・顔・技名・ボス名の
+   animation-name は .boss 版(特異度2-2-0)が loop37 の停止側
+   #skill-cutin.show 配下(2-1-0)より強く、JSのinline
+   animation-duration(1.6秒/倍速)でボス版だけ右から滑り込んでいた。
+   同特異度の .boss 指定を後ろに置いて後勝ちさせ、読める姿勢
+   (loop37の transform)で静止させる。表示時間・消去は不変 */
+@media (prefers-reduced-motion: reduce) {
+  #skill-cutin.boss.show #skill-cutin-bar,
+  #skill-cutin.boss.show #skill-cutin-art,
+  #skill-cutin.boss.show #skill-cutin-name,
+  #skill-cutin.boss.show #skill-cutin-who { animation: none; }
+}

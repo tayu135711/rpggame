@@ -57,7 +57,7 @@ function loadFn(src, name) {
   let ok = !!op;
   if (ok) {
     ok = op(0) === 0 && op(1) === 0 && op(-1) === 0 && op(2) === 0
-      && Math.abs(op(0.15) - 0.85) < 1e-12 // 入り終わりは従来の減衰線上
+      && Math.abs(op(0.15) - 0.93925) < 1e-12 // loop47: 尾包絡化で入り終わりは少し明るい
       && Math.abs(op(0.5) - 0.5) < 1e-12
       && op(0.075) > 0 && op(0.075) < op(0.15);
     let prev = op(0);
@@ -69,7 +69,7 @@ function loadFn(src, name) {
   }
   check('2 解錠光輪の濃さは連続(数値、1.1秒不変)', ok
     && s10.includes('const ALTAR_UNLOCK_EFFECT_SECONDS = 1.1;')
-    && s10.includes('e.mesh.scale.setScalar(1 + p * 3.2);')
+    && s10.includes('e.mesh.scale.setScalar(altarUnlockRingScale01(p));') // loop47: 広がりも包絡
     && s10.includes('e.mesh.material.opacity = altarUnlockRingOpacity01(p) * 0.85;'));
 }
 

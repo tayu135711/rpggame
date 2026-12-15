@@ -13069,7 +13069,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     visionAngle: Math.cos(Math.PI * 0.42),
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, true),
+    // 2026/12/16 修正(判断待ち対応): 裏ボス龍の頭上Lvはゲート警告・図鑑と同じ99固定
+    displayLevel: isFieldDragonBoss ? 99 : rollDisplayLevelForStage(currentStageNo, true),
     // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(main.ts が読む)
     labelHeight: fieldBossNormalized.height + 0.5,
   });

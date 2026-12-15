@@ -86,8 +86,11 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const maxHp = fighter.maxHp;
   const maxMp = fighter.maxMp || 0;
   const atk = fighter.atk;
-  const def = Math.round(maxHp * 0.2 + atk * 0.45);
-  const spd = Math.round(20 + level * 1.5 + Math.round((atk || 10) * 0.25));
+  // 2026/12/16 修正(判断待ち対応): ぼうぎょ力というステータスは実判定に無いため
+  // 数値を出さず軽減の実態を示し、すばやさは行動順判定と同じ基礎値(getBaseSpeed)を出す。
+  const spdOf = (f: any) => Math.round((typeof window.getBaseSpeed === 'function')
+    ? window.getBaseSpeed(f) : (f.isTrainer ? 14 : 6 + (f.atk || 10) * 0.9));
+  const spd = spdOf(fighter);
 
   // DOM要素
   const elLv = document.getElementById('denpa-val-lv');
@@ -174,12 +177,11 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   if (elAtk) elAtk.textContent = String(atk);
   setBeforeAfter('denpa-before-atk', elGainAtk, r ? atk - r.atkGrow : atk, atk);
 
-  if (elDef) elDef.textContent = String(def);
-  const defBefore = r ? Math.round((maxHp - r.hpGrow) * 0.2 + (atk - r.atkGrow) * 0.45) : def;
-  setBeforeAfter('denpa-before-def', elGainDef, defBefore, def);
+  if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
+  setBeforeAfter('denpa-before-def', elGainDef, 0, 0);
 
   if (elSpd) elSpd.textContent = String(spd);
-  const spdBefore = r ? Math.round(20 + r.startLevel * 1.5 + Math.round((atk - r.atkGrow) * 0.25)) : spd;
+  const spdBefore = r ? spdOf({ ...fighter, atk: atk - r.atkGrow }) : spd;
   setBeforeAfter('denpa-before-spd', elGainSpd, spdBefore, spd);
 
   if (elCharArt) {
@@ -239,8 +241,8 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     if (elHp) elHp.textContent = String(fighter.maxHp);
     if (elMp) elMp.textContent = String(fighter.maxMp || 0);
     if (elAtk) elAtk.textContent = String(fighter.atk);
-    if (elDef) elDef.textContent = String(Math.round(fighter.maxHp * 0.2 + fighter.atk * 0.45));
-    if (elSpd) elSpd.textContent = String(Math.round(20 + (fighter.level || 1) * 1.5 + Math.round((fighter.atk || 10) * 0.25)));
+    if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
+    if (elSpd) elSpd.textContent = String(spdOf(fighter));
     refreshDenpaPresentCounts();
   };
   const refreshDenpaPresentCounts = () => {

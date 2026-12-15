@@ -2063,6 +2063,20 @@ function equipStatusGuardLog(fighter: Fighter): void {
 }
 window.equipStatusGuardLog = equipStatusGuardLog;
 
+/** 2026/12/16 追加(判断待ち対応): 状態異常無効装備の判定を1か所に寄せる。
+ *  true なら付与側は付与を止め、はね返しログを出す。おこり(攻撃力上昇)と
+ *  強化打ち消しは、終盤ボスのデバフ無効と同じ線引きで対象外。 */
+function isEquipStatusGuarded(fighter: Fighter | null | undefined): boolean {
+  return !!getEquipStatusGuardItem(fighter);
+}
+window.isEquipStatusGuarded = isEquipStatusGuarded;
+function noteEquipStatusGuard(fighter: Fighter): boolean {
+  if (!isEquipStatusGuarded(fighter)) return false;
+  equipStatusGuardLog(fighter);
+  return true;
+}
+window.noteEquipStatusGuard = noteEquipStatusGuard;
+
 /** 装備効果のログ表示名 (装備名 + 効果)。log が無い環境 (検証) では何もしない */
 function equipEffectLog(fighter: Fighter, itemName: string, text: string): void {
   if (typeof log !== 'function') return;

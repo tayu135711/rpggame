@@ -715,6 +715,10 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     if ((f as any).rotting) {
       return { fighter: f, dmg: 0, crit: false, blocked: true, note: '腐敗して うごけない' };
     }
+    // 2026/12/16 修正(判断待ち対応): こんらん・おこり・ため・足止めも連携攻撃に参加しない
+    if (typeof (window as any).canJoinAllOut === 'function' && !(window as any).canJoinAllOut(f)) {
+      return { fighter: f, dmg: 0, crit: false, blocked: true, note: 'うごけなくて 参加できない' };
+    }
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
     if (impairment && (impairment.failed || impairment.missed)) {
       return { fighter: f, dmg: 0, crit: false, blocked: true, note: impairment.reasonText || 'ふらふらで うまく うごけない' };
@@ -728,8 +732,6 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
-    // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。
-    if ((f.angerTurns || 0) > 0) dmg = Math.round(dmg * (f.angerAtkMult ?? 1.3));
     if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(f));
     if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(f));
     dmg = Math.round(dmg * affinity * stab * cappedComboMult);

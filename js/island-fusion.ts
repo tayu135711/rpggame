@@ -6,7 +6,15 @@
    遊べる通常入口という役割分担。どうぐや/ダイヤショップと同じ構造を踏襲している。
 --------------------------------------------------------- */
 const FUSION_SHOP_POS = { x: -6.5, z: -2.6 }; // 既存の「ガチャの建物」と同じ座標をそのまま流用
-let fusionShopCooldownUntil  = 0;
+let fusionShopCooldownActive = false; // 退店直後の再入店確認クールダウン(1500ms)
+let fusionShopCooldownTimer: { cancel: () => void } | null = null;
+/** 縦持ち・タブ非表示中は合成演出の待ちを消費しない(演出長・報酬は不変) */
+function scheduleFusionHeldTimeout(fn: () => void, waitMs: number): { cancel: () => void } {
+  const schedule = (window as any).scheduleHeldTimeout;
+  if (typeof schedule === 'function') return schedule(fn, waitMs);
+  const id = setTimeout(fn, waitMs);
+  return { cancel: () => clearTimeout(id) };
+}
 let fusionShopPromptAnswered = false;
 const fusionShopListEl  = document.getElementById('fusion-shop-list')!;
 const fusionShopScreenEl    = document.getElementById('fusion-shop-screen')!;
@@ -75,7 +83,7 @@ function updateFusionShopProximity() {
   if (fusionShopScreenEl.style.display === 'block') return;
   // 2026/09/16 修正: どうぐや/ダイヤショップと同様、未解放時は判定自体をスキップする。
   if (!isFusionShopUnlocked()) return;
-  if (performance.now() < fusionShopCooldownUntil) return;
+  if (fusionShopCooldownActive) return;
   const dist = Math.hypot(
     islandPlayer.position.x - FUSION_SHOP_POS.x,
     islandPlayer.position.z - FUSION_SHOP_POS.z
@@ -473,14 +481,14 @@ function showFusionRevealAnimation(
   if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
 
   const revealWithTimers = showFusionRevealAnimation as typeof showFusionRevealAnimation & {
-    _burstTimer?: ReturnType<typeof setTimeout>;
-    _revealTimer?: ReturnType<typeof setTimeout>;
+    _burstTimer?: { cancel: () => void };
+    _revealTimer?: { cancel: () => void };
   };
-  clearTimeout(revealWithTimers._burstTimer);
-  clearTimeout(revealWithTimers._revealTimer);
+  revealWithTimers._burstTimer?.cancel();
+  revealWithTimers._revealTimer?.cancel();
 
   // ① まぜまぜアニメーションが終わったタイミングでバーストフラッシュ
-  revealWithTimers._burstTimer = setTimeout(() => {
+  revealWithTimers._burstTimer = scheduleFusionHeldTimeout(() => {
     if (mixStage) mixStage.style.display = 'none';
     if (suspenseText) suspenseText.style.display = 'none';
     if (burst) {
@@ -490,7 +498,7 @@ function showFusionRevealAnimation(
   }, 1050);
 
   // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
-  revealWithTimers._revealTimer = setTimeout(() => {
+  revealWithTimers._revealTimer = scheduleFusionHeldTimeout(() => {
     if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
     const glow = FUSION_RARITY_GLOW[rarity] || FUSION_RARITY_GLOW[1];
     if (resultBox) resultBox.style.setProperty('--fusion-glow-color', glow);
@@ -551,7 +559,7 @@ function finalizeFusionResult(
 
   // 種族として初めての合成なら、図鑑の「新規登録」演出を出す(捕獲時の演出と揃える)
   if (isFirstFusionCatch && typeof showDexNewRegistration === 'function') {
-    setTimeout(() => showDexNewRegistration(type), 300);
+    scheduleFusionHeldTimeout(() => showDexNewRegistration(type), 300);
   } else if (typeof (window as any).consumeLoreUnlocks === 'function') {
     // 2026/12/07 追加(豆知識の表示場所): すでに登録済みの種族でも、合成のレベルで
     // 設定断片が新しく開いたら、その場で知らせる
@@ -559,7 +567,7 @@ function finalizeFusionResult(
     const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(type.name) : null;
     opened.forEach((u, i) => {
       const text = lore && lore[u.tier] ? lore[u.tier] : '';
-      if (text) setTimeout(() => showToast(`📖 ${type.name} の設定が開いた：${text}`, { duration: 7000 }), 600 + i * 400);
+      if (text) scheduleFusionHeldTimeout(() => showToast(`📖 ${type.name} の設定が開いた：${text}`, { duration: 7000 }), 600 + i * 400);
     });
   }
 
@@ -600,7 +608,12 @@ function closeFusionShop() {
   if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {
     document.getElementById('island-overlay')!.style.display = 'block';
   }
-  fusionShopCooldownUntil = performance.now() + 1500;
+  fusionShopCooldownActive = true;
+  if (fusionShopCooldownTimer) fusionShopCooldownTimer.cancel();
+  fusionShopCooldownTimer = scheduleFusionHeldTimeout(() => {
+    fusionShopCooldownActive = false;
+    fusionShopCooldownTimer = null;
+  }, 1500);
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.removeProperty('display');

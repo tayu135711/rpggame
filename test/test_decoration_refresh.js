@@ -130,7 +130,8 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
     constructor() { this.children = []; this.position = { set() {}, x: 0, y: 0, z: 0 }; this.rotation = {}; }
     add(child) { this.children.push(child); }
   }
-  const ctx = vm.createContext({ ...builders, THREE: { Group: FakeGroup }, Math });
+  // 色違い家具は配置IDから決定的に色を選ぶ(decorationColorFor)ため、スタブも渡す
+  const ctx = vm.createContext({ ...builders, THREE: { Group: FakeGroup }, Math, decorationColorFor: (seed, colors) => colors[0] });
   let builtOk = true;
   let builtDetail = '';
   defs.forEach(d => {

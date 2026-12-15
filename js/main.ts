@@ -1693,6 +1693,12 @@ function animate() {
     // タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予)だけが
     // 縦持ち中に消費され、横に戻した瞬間に期限切れになっていた。
     fieldUiBlockedMs += Math.max(0, dt) * 1000;
+    // 2026/12/16 修正(モーション点検ループ15): 航行中も同じく縦持ち分を
+    // 凍結分へ積む(敵船・巨大生物・漂流物の期限が裏で消費されない)。
+    // 遷移・戦闘中は航行側で積まず、従来どおり実時間で進める。
+    if (typeof (window as any).sailNotePortraitFrozenMs === 'function') {
+      (window as any).sailNotePortraitFrozenMs(Math.max(0, dt) * 1000);
+    }
     clearStuckInputKeys();
     settleInteractKeyLatch();
     return;

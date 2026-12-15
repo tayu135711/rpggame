@@ -1894,6 +1894,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'buff' || event.type === 'debuff') {
+      // 2026/12/16 修正(モーション点検loop15): かばう成立の合図
+      // (stat='cover', moveName='かばう')は構え取得ではない。文言を分け、
+      // 技名検索で見つからないことを理由に盾閃光が落ちないようにする。
+      const isCoverTrigger = event.stat === 'cover' && event.moveName === 'かばう';
       const buffText: Record<string, string> = {
         atk: `${fighter.name} の こうげきりょくが 上がった！`,
         def: `${fighter.name} が かたくなった！`,
@@ -1915,7 +1919,9 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         charge: `${fighter.name} は 力を ためている！`,
         mpRestore: `${fighter.name} の MPが かいふくした！`,
       };
-      const text = buffText[event.stat || ''] || `${fighter.name} に 効果があった！`;
+      const text = isCoverTrigger
+        ? `${fighter.name} が みかたを かばった！`
+        : buffText[event.stat || ''] || `${fighter.name} に 効果があった！`;
       pvpAppendLog(text);
       pvpActionStatus(text, event.type === 'buff' ? 'support' : 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
@@ -1925,10 +1931,21 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       }
       // ため開始は専用モーションが主役。受け側反応(900ms)を重ねるとoverlay分岐で
       // ため開始の姿勢が一度も反映されず消えてしまうため、chargeでは出さない。
-      if (event.stat !== 'charge' && typeof window.triggerSupportTargetReaction === 'function') {
+      if (event.stat !== 'charge' && !isCoverTrigger && typeof window.triggerSupportTargetReaction === 'function') {
         window.triggerSupportTargetReaction(model, event.type === 'buff' ? 'buff' : 'debuff');
       }
       // 表示側の状態も合わせておく (バッジ表示用。ラウンド終了時に正しい状態へ置き換わる)
+      if (isCoverTrigger && model && typeof (window as any).flashStanceShield === 'function') {
+        // 構え盾がモデル再生成等で消えていたら付け直してから閃光させる
+        const coverView = pvpView ? pvpView[event.side].fighters[event.fighterIdx] : null;
+        if (coverView && (coverView.coverTurns || 0) > 0
+          && !(model.userData && model.userData.stanceGlow)
+          && typeof (window as any).setStanceGlow === 'function') {
+          (window as any).setStanceGlow(model, 'cover', coverView, pvpIsLocalSide(event.side) ? -1 : 1);
+        }
+        (window as any).flashStanceShield(model);
+        // 飛び出しは damage イベントの coveredFromIdx で拾う(2026/12/12 統一)
+      }
       if (pvpView) {
         const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
         const skill = pvpBattleState[event.side].fighters
@@ -1963,16 +1980,13 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           if (event.stat === 'spdDown') { viewTarget.spdBuffMult = skill.spdDebuffMult; viewTarget.spdBuffTurns = skill.debuffTurns || 2; }
           if (event.stat === 'burn') { viewTarget.dotTurns = skill.burnTurns || 3; viewTarget.dotPctPerTurn = skill.burnPct || 0.06; viewTarget.dotLabel = 'やけど'; }
           if (event.stat === 'counter') { viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7; }
-          if (event.stat === 'cover') { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
-          // 2026/12/11 追加(ため・反撃モーション): 構え中の盾の光。かばって受けた
-          // 合図(moveName='かばう')では盾を閃光させる。
+          if (event.stat === 'cover' && !isCoverTrigger) { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
+          // 2026/12/11 追加(ため・反撃モーション): 構え取得時の盾の光。
+          // かばう成立の閃光は技名検索の外(上)で実行済み。
           {
             const stanceModel = pvpModelForSide(event.side, event.fighterIdx);
             const stanceFacing = pvpIsLocalSide(event.side) ? -1 : 1;
-            if (stanceModel && event.stat === 'cover' && event.moveName === 'かばう' && typeof (window as any).flashStanceShield === 'function') {
-              (window as any).flashStanceShield(stanceModel);
-              // 飛び出しは damage イベントの coveredFromIdx で拾う(2026/12/12 統一)
-            } else if (stanceModel && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
+            if (stanceModel && !isCoverTrigger && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
               (window as any).setStanceGlow(stanceModel, event.stat === 'cover' ? 'cover' : 'counter', viewTarget, stanceFacing);
             }
           }

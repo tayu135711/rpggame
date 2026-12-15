@@ -345,7 +345,30 @@ interface IslandClearCelebrationState {
 const CLEAR_CELEBRATION_ENTER_MS = 280; // 仲間コピーの拡大入場
 const CLEAR_CELEBRATION_EXIT_MS = 240;  // スキップ/終了で基準姿勢へ戻す時間
 let islandClearCelebration: IslandClearCelebrationState | null = null;
-let clearCelebrationWaitTimer: number | null = null;
+let clearCelebrationWaitTimer: { cancel: () => void } | null = null;
+
+/**
+ * 島演出(食事・料理・回復・クリア祝い)の仮想時計
+ * (2026/12/16 追加・モーション点検ループ15)。
+ * 以前は performance.now() の実時間で経過を数えていたため、縦持ち中や
+ * タブ非表示の間に演出が裏で進み、横に戻した瞬間に終端へ跳んでいた。
+ * 島描画の dt を積算して進めるので、縦持ち(main停止)・タブ復帰(dt
+ * クランプ)では跳ばない。初期値を実時刻に合わせ、共通表示
+ * (updateCharacterPresentation)の呼吸位相が通常時とずれないようにする。
+ * 演出長・回復量・報酬は不変。
+ */
+let islandFxVirtualMs = performance.now();
+function advanceIslandFxClock(dt: number): number {
+  islandFxVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
+  return islandFxVirtualMs;
+}
+/** 縦持ち・タブ非表示中は待ちを消費しないタイマー(保険タイマーも同時計) */
+function scheduleIslandFxHeldTimeout(fn: () => void, waitMs: number): { cancel: () => void } {
+  const schedule = (window as any).scheduleHeldTimeout;
+  if (typeof schedule === 'function') return schedule(fn, waitMs);
+  const id = window.setTimeout(fn, waitMs);
+  return { cancel: () => window.clearTimeout(id) };
+}
 
 /** CLEAR!! 一幕かステージクリア結果が画面を占有しているか。帰還直後の案内会話はこれが終わるまで待つ。 */
 function isStageClearPresentationOpen(): boolean {
@@ -373,7 +396,7 @@ function measureCelebrationModelHeight(model: any): number {
 function playStageClearCelebrationIfPending(): void {
   if (!(window as any).pendingStageClearCelebration) return;
   if (clearCelebrationWaitTimer != null) return; // 既に開始待ち
-  const waitStartedAt = performance.now();
+  const waitStartedAt = islandFxVirtualMs; // 猶予45秒も仮想時計で数える
   const tryStart = () => {
     clearCelebrationWaitTimer = null;
     const payload = (window as any).pendingStageClearCelebration;
@@ -392,8 +415,8 @@ function playStageClearCelebrationIfPending(): void {
       !!islandClearCelebration || !!islandPlayerEatAnimation || !!islandPlayerCookingAnimation || !!islandHealAnimation;
     if (blocked) {
       // ログインボーナスや装備ガイドを読み終わるまで待てるよう、猶予は長めに取る
-      if (performance.now() - waitStartedAt < 45000) {
-        clearCelebrationWaitTimer = window.setTimeout(tryStart, 300);
+      if (islandFxVirtualMs - waitStartedAt < 45000) {
+        clearCelebrationWaitTimer = scheduleIslandFxHeldTimeout(tryStart, 300);
       } else {
         (window as any).pendingStageClearCelebration = null;
         if (typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
@@ -404,7 +427,7 @@ function playStageClearCelebrationIfPending(): void {
     (window as any).pendingStageClearCelebration = null;
     playStageClearCelebration(payload);
   };
-  clearCelebrationWaitTimer = window.setTimeout(tryStart, 700);
+  clearCelebrationWaitTimer = scheduleIslandFxHeldTimeout(tryStart, 700);
 }
 (window as any).playStageClearCelebrationIfPending = playStageClearCelebrationIfPending;
 
@@ -471,7 +494,7 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
   const hiddenResidentScales = hiddenResidents.filter(Boolean).map((m: any) => ({
     model: m, sx: m.scale.x, sy: m.scale.y, sz: m.scale.z,
   }));
-  islandClearCelebration = { startedAt: performance.now(), entries, payload, finished: false, hiddenResidents, hiddenResidentScales };
+  islandClearCelebration = { startedAt: islandFxVirtualMs, entries, payload, finished: false, hiddenResidents, hiddenResidentScales };
   const overlay = document.getElementById('stage-clear-celebration');
   const stageEl = document.getElementById('stage-clear-celebration-stage');
   if (stageEl) stageEl.textContent = payload.stageName ? `${payload.stageName} クリア！` : 'ステージクリア！';
@@ -590,7 +613,7 @@ function updateStageClearCelebration(now: number): void {
 function beginStageClearCelebrationExit(): void {
   const state = islandClearCelebration;
   if (!state || state.finished || state.exitingAt) return;
-  state.exitingAt = performance.now();
+  state.exitingAt = islandFxVirtualMs;
   for (const entry of state.entries) {
     const model = entry.model;
     const ud = model.userData;
@@ -604,8 +627,9 @@ function beginStageClearCelebrationExit(): void {
     r.exitSx = r.model.scale.x; r.exitSy = r.model.scale.y; r.exitSz = r.model.scale.z;
     r.model.visible = true;
   });
-  // 更新ループが止まる場面へ移っても結果表示を止めないための保険
-  window.setTimeout(() => {
+  // 更新ループが止まる場面へ移っても結果表示を止めないための保険。
+  // 縦持ち・タブ非表示中は消費しない(演出時計とそろえる)
+  scheduleIslandFxHeldTimeout(() => {
     if (islandClearCelebration === state) finishStageClearCelebration();
   }, CLEAR_CELEBRATION_EXIT_MS + 80);
 }
@@ -667,11 +691,11 @@ function showStageClearCelebrationResult(payload: IslandClearCelebrationState['p
 
 function skipStageClearCelebration(): void {
   // 開始直後の誤タップ (帰還操作の残りなど) で即終了しないよう少しだけ猶予を置く
-  if (islandClearCelebration && performance.now() - islandClearCelebration.startedAt > 400) beginStageClearCelebrationExit();
+  if (islandClearCelebration && islandFxVirtualMs - islandClearCelebration.startedAt > 400) beginStageClearCelebrationExit();
 }
 function skipStageClearCelebrationKey(e: KeyboardEvent): void {
   if (!islandClearCelebration) return;
-  if (performance.now() - islandClearCelebration.startedAt <= 400) return;
+  if (islandFxVirtualMs - islandClearCelebration.startedAt <= 400) return;
   if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key === 'z' || e.key === 'Z') beginStageClearCelebrationExit();
 }
 
@@ -915,7 +939,7 @@ function playIslandPlayerCookingAnimation(): boolean {
   const player = window.islandPlayer;
   const userData = player?.userData;
   if (!player || !userData?.headGroup) return false;
-  if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
+  if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(islandFxVirtualMs, true);
   restoreIslandPlayerCookingAnimation();
   const pot = createIslandCookingPot();
   const spoon = createIslandCookingSpoon();
@@ -935,7 +959,7 @@ function playIslandPlayerCookingAnimation(): boolean {
   chefApron.position.set(0, cookLayout.apronY - 0.74 * 0.001, cookLayout.apronZ - 0.27 * 0.001);
   islandPlayerCookingAnimation = {
     player,
-    startedAt: performance.now(),
+    startedAt: islandFxVirtualMs,
     leftPosition: userData.armL ? [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z] : [0, 0, 0],
     leftRotation: userData.armL ? [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z] : [0, 0, 0],
     rightPosition: userData.armR ? [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z] : [0, 0, 0],
@@ -1036,13 +1060,13 @@ function playIslandPlayerEatingAnimation(): boolean {
   const player = window.islandPlayer;
   const userData = player?.userData;
   if (!player || !userData?.headGroup) return false;
-  if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(performance.now(), true);
+  if (islandPlayerEatAnimation) updateIslandPlayerEatingAnimation(islandFxVirtualMs, true);
   const food = createIslandMealFood();
   food.scale.setScalar(0.001); // 二値で出さず更新側の包絡で育てる
   player.add(food);
   islandPlayerEatAnimation = {
     player,
-    startedAt: performance.now(),
+    startedAt: islandFxVirtualMs,
     leftPosition: userData.armL ? [userData.armL.position.x, userData.armL.position.y, userData.armL.position.z] : [0, 0, 0],
     leftRotation: userData.armL ? [userData.armL.rotation.x, userData.armL.rotation.y, userData.armL.rotation.z] : [0, 0, 0],
     rightPosition: userData.armR ? [userData.armR.position.x, userData.armR.position.y, userData.armR.position.z] : [0, 0, 0],
@@ -1312,7 +1336,7 @@ function playIslandHealAnimation(): boolean {
   });
 
   islandHealAnimation = {
-    startedAt: performance.now(),
+    startedAt: islandFxVirtualMs,
     duration: 1500,
     hero,
     baseScale,
@@ -1335,7 +1359,7 @@ function playIslandHealAnimation(): boolean {
   };
   if (ud.isBlockyHero) ud.blockyMixerPaused = true;
   if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(hero, 'happy', 1600);
-  updateIslandHealAnimation(performance.now());
+  updateIslandHealAnimation(islandFxVirtualMs);
   return true;
 }
 (window as any).playIslandHealAnimation = playIslandHealAnimation;
@@ -1451,9 +1475,14 @@ function updateIslandHealAnimation(now: number): void {
 }
 
 function updateIslandPlayer(dt: number) {
-  updateIslandPlayerEatingAnimation(performance.now());
-  updateIslandPlayerCookingAnimation(performance.now());
-  updateIslandHealAnimation(performance.now());
+  // 島描画の全分岐(食事・料理・回復・祝い・メニュー・飾り付け等)で
+  // 演出仮想時計と道しるべフェードを進める。以前は道しるべが飾り付け
+  // 分岐でしか更新されず、他分岐で半透明のまま凍結していた(ループ15)。
+  const fxNowMs = advanceIslandFxClock(dt);
+  if (typeof (window as any).updateIslandGuideFade === 'function') (window as any).updateIslandGuideFade();
+  updateIslandPlayerEatingAnimation(fxNowMs);
+  updateIslandPlayerCookingAnimation(fxNowMs);
+  updateIslandHealAnimation(fxNowMs);
   if (openingCutscenePlaying) return;
   // 2026/12/06 追加(船移動): 航行中は拠点の移動・近接判定・NPC更新を止め、
   // 船の更新 (sailing.ts) に委ねる。島の描画ループ自体はそのまま使う。
@@ -1482,7 +1511,7 @@ function updateIslandPlayer(dt: number) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
     if (typeof window.updateCharacterPresentation === 'function') {
-      window.updateCharacterPresentation(islandPlayer, performance.now());
+      window.updateCharacterPresentation(islandPlayer, fxNowMs);
     }
     // 2026/12/16 修正(モーション点検ループ14): 回復対象外の住民は
     // 通常更新(歩行・待機)を続ける。以前は呼吸・まばたきだけ進めており、
@@ -1494,7 +1523,7 @@ function updateIslandPlayer(dt: number) {
     }
     updateTakeoIdle(dt);
     updateMukimukiIdle(dt);
-    updateIslandHealAnimation(performance.now());
+    updateIslandHealAnimation(fxNowMs);
     followIslandCamera();
     return;
   }
@@ -1503,7 +1532,7 @@ function updateIslandPlayer(dt: number) {
     smoothIslandMoveX = 0;
     smoothIslandMoveZ = 0;
     if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes();
-    updateStageClearCelebration(performance.now());
+    updateStageClearCelebration(fxNowMs);
     followIslandCamera();
     return;
   }
@@ -1521,10 +1550,9 @@ function updateIslandPlayer(dt: number) {
     // 住民は歩行途中の姿勢で凍らせず、待機・歩行だけ進める
     if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
     if (typeof window.updateCharacterPresentation === 'function') {
-      window.updateCharacterPresentation(islandPlayer, performance.now());
+      window.updateCharacterPresentation(islandPlayer, fxNowMs);
     }
     if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
-    if (typeof (window as any).updateIslandGuideFade === 'function') (window as any).updateIslandGuideFade();
     return;
   }
   refreshIslandTutorialGuide();
@@ -1681,7 +1709,7 @@ function updateIslandPlayer(dt: number) {
   islandPlayer.position.y += (islandGroundY - islandPlayer.position.y) * (1 - Math.exp(-20 * dt));
   if (Math.abs(islandGroundY - islandPlayer.position.y) < 0.002) islandPlayer.position.y = islandGroundY;
   updateWalkAnimation(islandPlayer, dt, Math.hypot(dx, dz) > 0.05);
-  if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
+  if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, fxNowMs);
   if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(islandPlayer, islandCamera);
   updateItemShopProximity();
   updateDiamondShopProximity();
@@ -1765,6 +1793,8 @@ let titlePreviewClock = 0;
 let titlePreviewLastAt = 0;
 function updateTitleIslandPreview(dt: number) {
   const previewNow = performance.now();
+  const fxNowMs = advanceIslandFxClock(dt);
+  if (typeof (window as any).updateIslandGuideFade === 'function') (window as any).updateIslandGuideFade();
   // タイトルへ再入したとき(前回更新から1秒以上空いたとき)は、時計と
   // 主人公の位置・向きを軌道の始点へ初期化する。以前は本編で止まった
   // 場所から軌道上の点へ瞬間移動し、向きも移動量次第で任意になっていた。
@@ -1776,12 +1806,12 @@ function updateTitleIslandPreview(dt: number) {
   }
   titlePreviewLastAt = previewNow;
   if (islandPlayerEatAnimation) {
-    updateIslandPlayerEatingAnimation(performance.now());
+    updateIslandPlayerEatingAnimation(fxNowMs);
     followIslandCamera();
     return;
   }
   if (islandPlayerCookingAnimation) {
-    updateIslandPlayerCookingAnimation(performance.now());
+    updateIslandPlayerCookingAnimation(fxNowMs);
     followIslandCamera();
     return;
   }
@@ -1801,7 +1831,7 @@ function updateTitleIslandPreview(dt: number) {
   islandPlayer.position.set(x, 0, z);
   islandPlayer.rotation.y = Math.atan2(x - previous.x, z - previous.z);
   updateWalkAnimation(islandPlayer, dt, true);
-  if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
+  if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, fxNowMs);
   // 2026/12/06 変更(タイトル作り込み): 主人公に寄る画から、島の全景を見せる
   // キービジュアルの引き画へ。カメラは島の南側・高めに置き、ゆっくり左右へ
   // パンしながら微妙に寄っては引く。島の広さ(拡張段階)に合わせて距離を決める

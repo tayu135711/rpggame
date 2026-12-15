@@ -502,6 +502,38 @@ let vtLastUpdateAt = 0;
 let vtShopOpen = false;
 let vtShopKind: 'item' | 'arms' = 'item';
 let vtShopTheme: VillageTheme = VILLAGE_THEME_DEFAULT;
+/**
+ * 収穫祭かごの取得包絡(2026/12/16 追加・モーション点検ループ15)。
+ * 以前は取得瞬間に basket.visible=false で二値消失していた。短時間
+ * 持ち上げながら縮めてから消す(取得条件・報酬・セーブは不変)。
+ * 素材は vtMat の共有キャッシュのため不透明度は触らない。
+ */
+const VT_BASKET_EXIT_SEC = 0.35;
+let vtBasketExits: Array<{ basket: any; t: number; baseY: number }> = [];
+let vtBasketExitLastAt = 0;
+function vtTickBasketExits(): void {
+  const now = performance.now();
+  const dt = vtBasketExitLastAt
+    ? ((window as any).isPortraitOrientationBlocked?.()
+      ? 0
+      : Math.min(0.1, Math.max(0, (now - vtBasketExitLastAt) / 1000)))
+    : 0;
+  vtBasketExitLastAt = now;
+  if (vtBasketExits.length === 0) return;
+  vtBasketExits = vtBasketExits.filter(exit => {
+    exit.t += dt / VT_BASKET_EXIT_SEC;
+    const c = Math.max(0, Math.min(1, exit.t));
+    const e = c * c * (3 - 2 * c);
+    const scale = Math.max(0.001, 1 - e);
+    exit.basket.scale.set(scale, scale, scale);
+    exit.basket.position.y = exit.baseY + e * 0.6;
+    if (c >= 1) {
+      exit.basket.visible = false;
+      return false;
+    }
+    return true;
+  });
+}
 
 /* ---------------------------------------------------------
    小さな部品(箱・床・壁)
@@ -1314,6 +1346,7 @@ function vtUseNearest(): void {
 
 /** 毎フレーム呼ぶ(main.tsの探索ループから)。近くの対象を探してヒントを出し、Z/Enter/Spaceで使う */
 function updateVillageTown(): void {
+  vtTickBasketExits();
   if (!vtActive || currentMapMode !== 'stage') { vtHideHint(); return; }
   vtTutorialTick();
   vtFishPracticeTick();
@@ -1659,6 +1692,7 @@ function buildVillageTown(stageNo: number, half: number): void {
   vtActive = true;
   vtStageNo = stageNo;
   vtTargets = [];
+  vtBasketExits = [];
   vtBusy = false;
   vtTutSig = '';
   // 2026/12/04 追加(段階1・案1): 魚の実習の初期状態。村に入った時点で宝箱が
@@ -1800,13 +1834,16 @@ function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
   vtAdd(basket);
   const obstacle = { x, z, r: 0.55 };
   obstacles.push(obstacle);
-  vtTargets.push({
+  const basketTarget: VillageTarget = {
     x, z, r: 1.8, label: `${stop.item}を あつめる`,
     onUse: () => {
       const key = vtFestivalPickupKey(stageNo);
       if (openedChestIds.has(key)) return;
       openedChestIds.add(key);
-      basket.visible = false;
+      // 二値消失にせず、持ち上げ+縮小の包絡で消す。案内対象も外す
+      vtBasketExits.push({ basket, t: 0, baseY: basket.position.y });
+      const targetIndex = vtTargets.indexOf(basketTarget);
+      if (targetIndex >= 0) vtTargets.splice(targetIndex, 1);
       const obstacleIndex = obstacles.indexOf(obstacle);
       if (obstacleIndex >= 0) obstacles.splice(obstacleIndex, 1);
       const saved = typeof saveGame === 'function' ? saveGame(false) : false;
@@ -1814,7 +1851,8 @@ function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
       const count = vtFestivalCollectedCount();
       if (typeof showToast === 'function') showToast(`${stop.item}を おまつりに届けた！ （${count}/${Object.keys(HARVEST_FESTIVAL_STOPS).length}）`);
     },
-  });
+  };
+  vtTargets.push(basketTarget);
 }
 
 function vtStartHarvestFestival(th: VillageTheme): void {
@@ -1914,6 +1952,7 @@ function resetVillageTown(): void {
   vtTutSig = '';
   vtActive = false;
   vtTargets = [];
+  vtBasketExits = [];
   vtBusy = false;
   vtShopOpen = false;
   vtHideHint();

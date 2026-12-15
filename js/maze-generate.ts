@@ -6479,8 +6479,10 @@ let goldenChestFxTimer: { cancel: () => void } | null = null;
  * モーション点検ループ13・横展開)。宝箱の報酬付与・ミミック出現・
  * あほなミミックの逃走・金箱バナーの消去が、縦持ちの裏で実時間だけで
  * 進んでいた。待ち時間そのものは従来どおりで、残り時間を保持する。
+ * 2026/12/16 追加(モーション点検ループ15): holdWhile を渡すと、縦持ちに
+ * 加えてその条件(メニュー・会話中など)の間も待ち時間を消費しない。
  */
-function schedulePortraitHeldTimeout(fn: () => void, waitMs: number): { cancel: () => void } {
+function schedulePortraitHeldTimeout(fn: () => void, waitMs: number, holdWhile?: () => boolean): { cancel: () => void } {
   let remainingMs = waitMs;
   let lastAt = performance.now();
   let timer = 0;
@@ -6488,7 +6490,9 @@ function schedulePortraitHeldTimeout(fn: () => void, waitMs: number): { cancel: 
   const tick = () => {
     if (cancelled) return;
     const nowAt = performance.now();
-    if (!(window as any).portraitOrientationBlocked) remainingMs -= nowAt - lastAt;
+    const held = !!(window as any).portraitOrientationBlocked
+      || (typeof holdWhile === 'function' && holdWhile());
+    if (!held) remainingMs -= nowAt - lastAt;
     lastAt = nowAt;
     if (remainingMs <= 0) { fn(); return; }
     timer = window.setTimeout(tick, Math.min(remainingMs, 100));
@@ -9502,6 +9506,13 @@ function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void 
     if (clearedBy !== 'defeat') {
       nightmareChaseEnemy.alive = false;
       if (window.scene && nightmareChaseEnemy.mesh) window.scene.remove(nightmareChaseEnemy.mesh);
+      // 2026/12/16 修正(モーション点検ループ15): enemies から外すため
+      // clearStageObjects の一括破棄にも掛からず、逃走・時間切れのたびに
+      // モデルのジオメトリ・マテリアル・テクスチャがGPUに残っていた。
+      // defeat は従来どおり戦闘側・一括破棄に任せる。
+      if (nightmareChaseEnemy.mesh && typeof disposeStageGeometry === 'function') {
+        disposeStageGeometry(nightmareChaseEnemy.mesh);
+      }
       const idx = enemies.indexOf(nightmareChaseEnemy);
       if (idx >= 0) enemies.splice(idx, 1);
     }

@@ -21,7 +21,9 @@ const islandDeco = read('js/island-decoration.ts');
 
 // 1 縦持ち: 経過を繰り延べへ積み、独自rAF・setTimeoutは保留。待ち時間不変
 check('1 縦持ち経過をfieldUiBlockedMsへ積む',
-  main.includes('fieldUiBlockedMs += Math.max(0, dt) * 1000;\n    clearStuckInputKeys();'));
+  main.includes('fieldUiBlockedMs += Math.max(0, dt) * 1000;')
+  && main.includes('(window as any).sailNotePortraitFrozenMs(Math.max(0, dt) * 1000);')
+  && main.includes('clearStuckInputKeys();'));
 check('1 宝箱開封はdt積算(蓋550ms・きらめき500ms不変、独自rAFなし)',
   gen.includes('openingChestAnims.push({ hinge, elapsedMs: 0, duration: 550 })')
   && gen.includes('chestSparkleAnims.push({ sparkle, elapsedMs: 0, duration: 500 })')
@@ -37,7 +39,7 @@ check('1 サルベージ独自rAFは縦持ち中保留、成功後450ms待ち不
   sailing.includes('if ((window as any).portraitOrientationBlocked) {\n    if (sailSalvageLastTs && sailSalvageSplashUntil')
   && sailing.includes('setTimeout(closeAfterSuccess, 450);'));
 check('1 横展開: 宝箱報酬・ミミック・逃走・金箱バナーも縦持ち保留(待ち不変)',
-  gen.includes('function schedulePortraitHeldTimeout(fn: () => void, waitMs: number)')
+  gen.includes('function schedulePortraitHeldTimeout(fn: () => void, waitMs: number, holdWhile?: () => boolean)')
   && gen.includes('}, 420);')
   && gen.includes('}, (chest.isGolden || chest.isBossReward) ? 720 : 550);')
   && gen.includes('}, 1750);')

@@ -3500,7 +3500,7 @@ function coopRenderDisconnected(code: number): void {
   const panel = coopDiv('coop-disconnected');
   const title = document.createElement('p');
   title.className = 'coop-disconnected-title';
-  title.textContent = code === 1007 ? '部屋コードが正しくありません' : code === 1008 ? 'その部屋は満員です' : '接続が切れました';
+  title.textContent = code === 1007 ? '部屋コードが正しくありません' : code === 1008 ? 'その部屋は満員です' : code === 1013 ? 'メンテナンス中です' : '接続が切れました';
   panel.append(title);
   const text = document.createElement('p');
   text.className = 'coop-lobby-p';
@@ -3508,7 +3508,9 @@ function coopRenderDisconnected(code: number): void {
     ? 'コードを確かめて、もう一度入力してください。'
     : code === 1008
       ? '少し待ってから、もう一度参加してください。'
-      : '通信が切れました。もう一度部屋を作るか、参加し直してください。';
+      : code === 1013
+        ? 'しばらく待ってから、もう一度試してください。'
+        : '通信が切れました。もう一度部屋を作るか、参加し直してください。';
   panel.append(text);
   const btnRow = coopDiv('coop-result-buttons');
   btnRow.append(coopBtn('ロビーへ戻る', () => {
@@ -3555,7 +3557,10 @@ function coopOnMessage(raw: string): void {
     // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
     const text = msg.code === 1008 ? 'その部屋は満員です。'
       : msg.code === 1007 ? '部屋コードが正しくありません。'
+      : msg.code === 1013 ? 'メンテナンス中です。しばらく待ってから試してください。'
       : '部屋に入れませんでした。';
+    // メンテナンス中はロビーを閉じず、コードを残したまま再試行できるようにする
+    if (msg.code === 1013) { coopRenderDisconnected(1013); showToast(text); return; }
     coopClose();
     showToast(text);
     return;
@@ -4814,7 +4819,11 @@ function coopShowResultPanel(): void {
     coopSession.state = null;
     const prevDifficulty = coopSession.difficulty;
     const prevFormat = coopSession.format;
+    // 自分の準備解除を他メンバーへ知らせる。知らせないと相手側に前回の
+    // 準備OKが残り、選び直していない相手を含めて再戦が始まってしまう
+    coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });
     coopSession.readyFighters = {};
+    if (coopSession.readyAvailable) coopSession.readyAvailable = {};
     coopLobbySelectedFighter = null;
     if (coopSession.solo) coopStartSolo(prevDifficulty, prevFormat);
     else coopRenderLobby();

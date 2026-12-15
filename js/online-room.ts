@@ -1817,7 +1817,9 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       pvpAppendLog(text);
       pvpActionStatus(text, event.type === 'buff' ? 'support' : 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
-      if (typeof window.triggerSupportTargetReaction === 'function') {
+      // ため開始は専用モーションが主役。受け側反応(900ms)を重ねるとoverlay分岐で
+      // ため開始の姿勢が一度も反映されず消えてしまうため、chargeでは出さない。
+      if (event.stat !== 'charge' && typeof window.triggerSupportTargetReaction === 'function') {
         window.triggerSupportTargetReaction(model, event.type === 'buff' ? 'buff' : 'debuff');
       }
       // 表示側の状態も合わせておく (バッジ表示用。ラウンド終了時に正しい状態へ置き換わる)

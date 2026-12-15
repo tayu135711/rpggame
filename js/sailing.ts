@@ -8245,10 +8245,14 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         const spot = sailPickEnemyShipRespawn(area, Math.random, bx, bz, others, { x: ship.def.x, z: ship.def.z });
         ship.def.x = spot.x;
         ship.def.z = spot.z;
+        ship.x = spot.x; // 再出現の1フレームだけ旧位置・沈んだ姿で見せない
+        ship.z = spot.z;
+        ship.mesh.position.set(spot.x, 0, spot.z);
         ship.patrolT = 0;
         ship.chaseSpeedNow = 0;
         ship.partyIdx = sailPickSeaParty(ship.def.areaId, Math.random, !!ship.def.big);
         sailRefreshEnemyShipLabel(ship);
+        ship.mesh.rotation.order = 'YXZ';
         ship.mesh.rotation.set(0, 0, 0);
         ship.mesh.visible = true;
         ship.mode = 'patrol';
@@ -8608,7 +8612,7 @@ function updateSailing(dt: number): void {
   const wantsShipDash = !!(typeof keys !== 'undefined' && (keys['shift'] || keys['b'] || (keys as any)['B']))
     || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld());
   const shipDashing = typeof window.updateDashStamina === 'function'
-    ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput)
+    ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput, null)
     : wantsShipDash && hasInput;
   sailShipDashingNow = shipDashing;
   // 2026/12/10 追加: 渦潮ブースト (渦に入ると3秒だけ最高速1.6倍。ダッシュと重なる)

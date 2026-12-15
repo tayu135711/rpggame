@@ -2266,6 +2266,11 @@ function coopRefreshStanceGlows(): void {
   s.battleFighters.forEach((f) => {
     const model = (typeof w.findModelFor === 'function') ? w.findModelFor(f) : null;
     if (!model) return;
+    if ((f as any).coopRetired) { // リタイア者は本体が消えているため光だけ浮かせない
+      if (typeof w.setStanceGlow === 'function') w.setStanceGlow(model, null, f, -1);
+      if (typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+      return;
+    }
     if (typeof w.setStanceGlow === 'function') {
       const kind = (f.coverTurns || 0) > 0 ? 'cover' : (f.counterStanceTurns || 0) > 0 ? 'counter' : null;
       w.setStanceGlow(model, kind, f, -1);

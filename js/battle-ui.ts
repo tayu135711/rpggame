@@ -4603,6 +4603,17 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, bt) : { mult: skill.spdBuffMult, turns: bt }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
       if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, bt, 'higher') : { mult: skill.critBuffPct, turns: bt }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
     });
+    // loop32: 回復+バフ複合技(いちごケア等)はバフが付いても無言だった
+    // (味方支援技・協力/対戦再生・アリーナのバフ分岐は上がった能力を出す。
+    // 対象がいないときは付いていないため出さない。数値・ターンは不変)
+    if (healTargets.length > 0 && (skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct)) {
+      const arenaHealBuffParts: string[] = [];
+      if (skill.atkBuffMult) arenaHealBuffParts.push('こうげきりょく');
+      if (skill.defBuffMult) arenaHealBuffParts.push('ぼうぎょりょく');
+      if (skill.spdBuffMult) arenaHealBuffParts.push('すばやさ');
+      if (skill.critBuffPct) arenaHealBuffParts.push('会心率');
+      log(`<span style="color:var(--blue);">てきの ${arenaHealBuffParts.join('と')}が 上がった！</span>`);
+    }
     if (skill.cleanse) {
       const cleanseTargets = skill.cleanse === 'all' ? livingAllies : healTargets;
       let arenaCleansedAny = false; // loop28: 誰も解けていないのに浄化ログが出ていた

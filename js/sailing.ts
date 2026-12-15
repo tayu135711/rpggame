@@ -5296,6 +5296,22 @@ function sailEnemyNoticeScale(ageSec: number): number {
   return 1 + 0.45 * Math.sin(t * Math.PI);
 }
 
+/**
+ * 「！」の濃さ包絡 (2026/12/16 追加・モーション点検ループ32)。
+ * フィールドの「！」はループ31で包絡済みだったが、敵船側は等倍・
+ * 濃さ1で二値出現し、追跡をやめた瞬間も二値で消えていた。
+ * 判定・発見音・ポップ拡大は従来どおりで、濃さだけ0.18秒で寄せる。
+ */
+const SAIL_ENEMY_NOTICE_FADE_SEC = 0.18;
+function sailEnemyNoticeOpacity01(fade01: number): number {
+  const c = Math.max(0, Math.min(1, fade01));
+  return c * c * (3 - 2 * c);
+}
+function sailEnemyNoticeFadeStep01(cur: number, wantVisible: boolean, dt: number): number {
+  const step = Math.max(0, Math.min(dt || 0, 0.1)) / SAIL_ENEMY_NOTICE_FADE_SEC;
+  return wantVisible ? Math.min(1, cur + step) : Math.max(0, cur - step);
+}
+
 let sailEnemyNoticeSoundAt = -Infinity;
 
 /**
@@ -8790,7 +8806,16 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       ship.mesh.add(ship.notice);
     }
     if (ship.notice) {
-      ship.notice.visible = ship.mode === 'chase';
+      // ループ32: 出入りとも濃さ包絡。dt は停止中0(stepDt)なので
+      // 会話・メニュー・縦持ちの間に包絡だけ消費しない。
+      const curFade = typeof ship.notice.userData.noticeFade01 === 'number'
+        ? ship.notice.userData.noticeFade01 : (ship.notice.visible ? 1 : 0);
+      const nextFade = sailEnemyNoticeFadeStep01(curFade, ship.mode === 'chase', dt);
+      ship.notice.userData.noticeFade01 = nextFade;
+      ship.notice.visible = nextFade > 0;
+      if (ship.notice.material) {
+        ship.notice.material.opacity = sailEnemyNoticeOpacity01(nextFade);
+      }
       if (ship.notice.visible) {
         const s = sailEnemyNoticeScale((shipNow - ship.noticeAt) / 1000) * (ship.def.big ? 2.2 : 1.7);
         ship.notice.scale.set(s, s, 1);

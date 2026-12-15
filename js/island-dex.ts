@@ -884,13 +884,36 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement): void {
         const walkPhase = t * 0.82 + actor.phase;
         const nextX = actor.baseX + Math.sin(walkPhase) * actor.walkRadiusX;
         const nextZ = actor.baseZ + Math.cos(walkPhase * 0.72) * actor.walkRadiusZ;
-        const dx = nextX - actor.model.position.x;
-        const dz = nextZ - actor.model.position.z;
         actor.model.position.x = nextX;
         actor.model.position.z = nextZ;
         actor.model.position.y = actor.baseY + Math.abs(Math.sin(walkPhase * 6.2)) * 0.075;
-        if (Math.abs(dx) + Math.abs(dz) > 0.0005) actor.model.rotation.y = Math.atan2(dx, dz);
+        // 2026/12/15 修正(モーション点検): 向きは1フレームの移動量から決めると
+        // 楕円の端で震えるため、経路の速度ベクトルから決めてなめらかに寄せる。
+        const velX = Math.cos(walkPhase) * actor.walkRadiusX * 0.82;
+        const velZ = -Math.sin(walkPhase * 0.72) * actor.walkRadiusZ * 0.72 * 0.82;
+        if (Math.abs(velX) + Math.abs(velZ) > 0.01) {
+          const targetRotY = Math.atan2(velX, velZ);
+          let diff = targetRotY - actor.model.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          actor.model.rotation.y += diff * 0.12;
+        }
         actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
+        // 既存の腕・脚だけを足どりに合わせて振る。手足は付け足さない。
+        const aud = actor.model.userData || {};
+        if (!aud.boxFridgeLimbBase) {
+          aud.boxFridgeLimbBase = {
+            armL: aud.armL ? aud.armL.rotation.x : 0,
+            armR: aud.armR ? aud.armR.rotation.x : 0,
+            legL: aud.legL ? aud.legL.rotation.x : 0,
+            legR: aud.legR ? aud.legR.rotation.x : 0,
+          };
+        }
+        const swing = Math.sin(walkPhase * 6.2) * 0.4;
+        if (aud.armL) aud.armL.rotation.x = aud.boxFridgeLimbBase.armL + swing;
+        if (aud.armR) aud.armR.rotation.x = aud.boxFridgeLimbBase.armR - swing;
+        if (aud.legL) aud.legL.rotation.x = aud.boxFridgeLimbBase.legL - swing;
+        if (aud.legR) aud.legR.rotation.x = aud.boxFridgeLimbBase.legR + swing;
         const selected = actor.fighter === denpaSelectedFighter;
         actor.selectedRing.material.opacity = selected ? 0.95 : 0;
         actor.selectedRing.position.x = actor.model.position.x;

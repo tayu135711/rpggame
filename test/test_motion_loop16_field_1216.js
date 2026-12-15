@@ -129,7 +129,9 @@ check('5 捧げものは炎を落として浮き上がって消える(時間回�
   s11.includes('offer.fadeT = 0;')
   && s11.includes('offer.mesh.userData.flameFade01 = fade;')
   && s11.includes('offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * fade));')
-  && s11.includes('if (offer.fadeT >= 1) scene.remove(offer.mesh);')
+  // ループ29追随: 包絡終わりで装飾リスト除去+破棄まで行う形へ変わった
+  // (消え方・時間回復は不変)
+  && s11.includes('if (offer.fadeT >= 1) {')
   && !s11.includes('offer.collected = true;\n      scene.remove(offer.mesh);')
   && s11.includes('stage11TimeLeftMs = Math.min(STAGE11_TIME_LIMIT_MS, stage11TimeLeftMs + STAGE11_LIGHT_TIME_BONUS_MS);'));
 check('5 流れ着いた樽は浮き上がって縮んで消え、破棄まで済ませる',

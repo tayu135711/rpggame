@@ -19072,3 +19072,37 @@ body .ally-card.compact {
     transition: none !important;
   }
 }
+/* loop44島: 店3画面(どうぐや・ダイヤ・食材合成屋)とステージ選択・
+   試練選択の全画面は display 切替で
+   全画面が二値で出ていた。モーダルと同じフェード.18秒で入る
+   (display:none から出すため入店のたびに再生される。閉じ側・
+   表示条件・クールダウンは不変)。
+   エンディングの黒幕も生成と同時に二値で出ていたため同じフェードにし、
+   記念撮影の写真・保存リンク・失敗文も撮影の瞬間に二値で出ていたため
+   そろえる。いずれも素の姿勢は不透明で、reduced は静止、縦持ちは
+   paused で横復帰に続きから再生する */
+#shop-screen, #diamond-shop-screen, #fusion-shop-screen,
+#stage-select-screen, #ex-stage-select-screen,
+#ending-overlay, .feast-photo-img, .feast-photo-note, .feast-photo-save {
+  animation: dexRegistrationFadeIn .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #shop-screen, #diamond-shop-screen, #fusion-shop-screen,
+  #stage-select-screen, #ex-stage-select-screen,
+  #ending-overlay, .feast-photo-img, .feast-photo-note, .feast-photo-save {
+    animation: none;
+  }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #shop-screen,
+  body.portrait-orientation-blocked #diamond-shop-screen,
+  body.portrait-orientation-blocked #fusion-shop-screen,
+  body.portrait-orientation-blocked #stage-select-screen,
+  body.portrait-orientation-blocked #ex-stage-select-screen,
+  body.portrait-orientation-blocked #ending-overlay,
+  body.portrait-orientation-blocked .feast-photo-img,
+  body.portrait-orientation-blocked .feast-photo-note,
+  body.portrait-orientation-blocked .feast-photo-save {
+    animation-play-state: paused !important;
+  }
+}

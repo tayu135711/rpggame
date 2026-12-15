@@ -1813,7 +1813,11 @@ let islandCameraLastAt = 0;
 function followIslandCamera(snap: boolean = false) {
   // 補間係数はフレームレート依存だったためdt換算する(60Hzでの見え方は同じ)
   const camNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
-  const camDt = islandCameraLastAt ? Math.min(0.1, Math.max(0, (camNow - islandCameraLastAt) / 1000)) : 1 / 60;
+  // 2026/12/16 修正(モーション点検ループ44): 上限がメインループの
+  // dt上限(0.05秒)より大きかったため、縦持ち・タブ非表示からの復帰
+  // フレームだけカメラが世界の2倍の時間分(通常追従で残距離の約47%)
+  // 一気に寄って跳んでいた。世界のdt上限にそろえる(通常時の追従は不変)
+  const camDt = islandCameraLastAt ? Math.min(0.05, Math.max(0, (camNow - islandCameraLastAt) / 1000)) : 1 / 60;
   islandCameraLastAt = camNow;
   const camLerp = (k: number) => 1 - Math.pow(1 - k, camDt * 60);
   if (islandPlayerEatAnimation) {

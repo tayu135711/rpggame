@@ -3,6 +3,11 @@ interface IslandLifeResident { fighter: Fighter; model: any; home: { x: number; 
 interface IslandMeal { name: string; description: string; atkMult: number; poisonResist: number; critBonus: number; uses: number; nutrient?: Nutrient; fishName?: string; comboIngredient?: string; }
 
 const islandResidents: IslandLifeResident[] = [];
+// 2026/12/16 追加(モーション点検ループ44): パーティから外れた住民は
+// 出現包絡(0.35秒で育つ)の逆向きで縮んでから破棄する。以前は同期の
+// 瞬間に等倍のまま二値で消えていた(入りだけ包絡があり非対称だった)。
+// 判定・帰属位置・歩行速度は不変で、見た目の縮小だけを足す。
+const islandLeavingResidents: { fighter: Fighter; model: any; sx: number; sy: number; sz: number; t: number }[] = [];
 let cookedMeals: IslandMeal[] = [];
 let activeIslandMeal: IslandMeal | null = null;
 // 2026/12/13 追加: 出発前のごはんで「食べない」を選んだ状態。セーブに残す
@@ -163,7 +168,9 @@ function islandResidentVisualKey(fighter: Fighter): string {
 }
 function syncIslandResidents() {
   const current = (typeof party !== 'undefined' ? party : []).slice(0, 12);
-  for (let i = islandResidents.length - 1; i >= 0; i--) { const resident = islandResidents[i]!; if (!current.includes(resident.fighter)) { islandScene.remove(resident.model); islandLifeDisposeModel(resident.model); islandResidents.splice(i, 1); } }
+  for (let i = islandResidents.length - 1; i >= 0; i--) { const resident = islandResidents[i]!; if (!current.includes(resident.fighter)) { islandLeavingResidents.push({ fighter: resident.fighter, model: resident.model, sx: resident.model.scale.x, sy: resident.model.scale.y, sz: resident.model.scale.z, t: 0 }); islandResidents.splice(i, 1); } }
+  // 縮小中に同じ仲間が戻ってきたら、古い姿はその場で片付けて二重にしない
+  for (let i = islandLeavingResidents.length - 1; i >= 0; i--) { const leaving = islandLeavingResidents[i]!; if (current.includes(leaving.fighter)) { islandScene.remove(leaving.model); islandLifeDisposeModel(leaving.model); islandLeavingResidents.splice(i, 1); } }
   current.forEach((fighter: Fighter, index: number) => {
     const visualKey = islandResidentVisualKey(fighter);
     const existing = islandResidents.find(r => r.fighter === fighter);
@@ -212,6 +219,20 @@ let islandLifeVirtualMs = (typeof performance !== 'undefined' && typeof performa
   ? performance.now() : Date.now();
 function updateIslandLife(dt: number, excludeModels?: Set<any>) {
   syncIslandResidents();
+  // 外れた住民の縮小(出現と同じ0.35秒・両端速度0の包絡)。終わったら
+  // シーンから外して形状・素材・テクスチャを破棄する(破棄漏れなし)
+  for (let i = islandLeavingResidents.length - 1; i >= 0; i--) {
+    const leaving = islandLeavingResidents[i]!;
+    leaving.t += Math.min(0.1, Math.max(0, dt));
+    const u = Math.min(1, leaving.t / 0.35);
+    const env = Math.max(0.001, 1 - u * u * (3 - 2 * u));
+    leaving.model.scale.set(leaving.sx * env, leaving.sy * env, leaving.sz * env);
+    if (u >= 1) {
+      islandScene.remove(leaving.model);
+      islandLifeDisposeModel(leaving.model);
+      islandLeavingResidents.splice(i, 1);
+    }
+  }
   islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
   const now = islandLifeVirtualMs;
   islandResidents.forEach(r => {

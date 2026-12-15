@@ -10100,6 +10100,15 @@ function animateNumberCountUp(
   const delay    = opts.delay ?? 0;
   const prefix   = opts.prefix ?? '';
   const suffix   = opts.suffix ?? '';
+  // loop44: 勝利モーダル・EXPバーのCSSはreducedで止まるのに、コイン/経験値の
+  // カウントアップだけJSのrAFで700ms動き続けていた。確定値をその場で出し、
+  // 開始遅延も含めて動かさない(表示時間・数値は不変)。
+  const countupReduced = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (countupReduced) {
+    el.textContent = `${prefix}${target}${suffix}`;
+    return;
+  }
   const run = () => {
     // loop26: 縦持ちゲート裏ではカウントを進めない(勝利リザルトの数字が
     // ゲート裏で確定してしまっていた)。止まっていた時間だけ開始時刻を

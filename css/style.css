@@ -19105,4 +19105,14 @@ body .ally-card.compact {
   body.portrait-orientation-blocked .feast-photo-save {
     animation-play-state: paused !important;
   }
+
+/* loop44戦闘: reduced-motion漏れの横展開(loop37/39/40/41/42/43の続き)。
+   戦闘突入の暗転(#encounter-flash)はJSがinline transitionで出すため
+   CSS側の停止指定が無く、reduced-motionでも0.3〜0.5秒のフェードが
+   動いていた(場面切替暗転loop43と同じ作法で重要度で止める。
+   終端はJS側の不透明度そのままで、表示時間・判定は不変)。
+   元の指定より後ろに置く */
+@media (prefers-reduced-motion: reduce) {
+  #encounter-flash { transition: none !important; }
+}
 }

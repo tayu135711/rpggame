@@ -6450,7 +6450,8 @@ body.boss-dialogue-staging #stage-guide-hint {
 .salvage-bubbles circle:nth-child(3n) { animation-duration: 2.8s; animation-delay: 1.5s; }
 @keyframes salvage-bubble-rise { 0% { transform: translateY(0); opacity: .9; } 100% { transform: translateY(-52px); opacity: 0; } }
 .salvage-wave-shape { opacity: 0; transition: opacity .12s linear; }
-.salvage-splash { opacity: 0; }
+/* ループ20: 水しぶきが表示終了で二値消失していたため短くフェードさせる */
+.salvage-splash { opacity: 0; transition: opacity .18s ease-out; }
 .salvage-splash.is-on { opacity: 1; animation: salvage-splash-pop .5s ease-out; }
 @keyframes salvage-splash-pop { 0% { transform: translateY(6px) scale(.7); transform-origin: 240px 58px; } 100% { transform: translateY(-4px) scale(1.15); transform-origin: 240px 58px; } }
 #sail-salvage-chest.is-sunk { opacity: .75; }
@@ -14006,7 +14007,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #fusion-reveal-modal *,
   body.portrait-orientation-blocked #cooking-animation,
   body.portrait-orientation-blocked #cooking-animation *,
-  body.portrait-orientation-blocked #cooking-modal.is-entering #cooking-box {
+  body.portrait-orientation-blocked #cooking-modal.is-entering #cooking-box,
+  /* 2026/12/16 追加(モーション点検ループ20): 食事・釣り成果・お絵かき誕生/
+     小屋解放・ステージ場面プレビューのCSS一回限り演出も同じく、JS側の
+     保留タイマーと違い縦持ちゲート裏で進んでいた。横復帰で続きから再生する */
+  body.portrait-orientation-blocked #meal-eat-animation,
+  body.portrait-orientation-blocked #meal-eat-animation *,
+  body.portrait-orientation-blocked #fish-catch-modal *,
+  body.portrait-orientation-blocked #ally-draw-reveal *,
+  body.portrait-orientation-blocked #btn-open-ally-draw-hut.reveal,
+  body.portrait-orientation-blocked #stage-detail-scene-preview.has-image {
     animation-play-state: paused !important;
   }
   #orientation-hint {

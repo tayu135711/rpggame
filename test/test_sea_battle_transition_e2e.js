@@ -264,10 +264,10 @@ function sampleNow() {
       return !!m && m.classList.contains('show');
     }, 20000);
     { const ni=document.getElementById('appearance-name-input'); if(ni && !ni.value) ni.value='テスト'; } click('#btn-appearance-start');
-    // openingCutscenePlaying は初期値も false のため、開始が遅れると「終了」待ちが
-    // 開始前に成立してしまう(smoke版で修正済みの競合)。カットシーン終了時に同期で
-    // 開くオープニング会話が始まったことまで含めて待つ。先に進むと港への移動が
-    // カットシーンの位置上書きで消え、出発確認が出ないまま止まる。
+    // 2026/12/16 修正(公開CI失敗の横展開): openingCutscenePlaying は初期値も
+    // false で開始前に即成立するため、終了時に同期で開く開始会話まで含めて待つ
+    // (smoke版・迷宮Phase2版と同じ形。従来は後段の drainDialogues の
+    // タイミングで偶然吸収されていた)。
     await waitFor('島に着く', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer && typeof dialogueOpen !== 'undefined' && dialogueOpen`, 60000);
     await drainDialogues(30000);
     check('新規開始から島に到着する', true);

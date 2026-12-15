@@ -13336,6 +13336,15 @@ let mazeFishingCooldownUntil: number = 0;
 // キャストの放物線アニメーションが終わる時刻。これより前は updateMazeFishingGate が
 // マーカーのY(上下動)を書かない(放物線側と競合させないため。詳細は下のbob処理の注記)
 let mazeFishingCastUntil: number = 0;
+// loop39: 放物線側(animateFishingCastArc)は縦持ち・非表示中進まないのに
+// この期限だけ実時間で切れ、横復帰後にマーカーの上下動が放物線のYを
+// 上書きして山なりが消えていた。止まっていた分だけ期限も繰り延べる
+// (main.ts の noteFieldMotionFrozenMs から呼ばれる。550ms自体は不変)。
+if (typeof window !== 'undefined') {
+  (window as any).noteMazeFishingFrozenMs = (frozenMs: number) => {
+    if (frozenMs > 0 && mazeFishingCastUntil > 0) mazeFishingCastUntil += frozenMs;
+  };
+}
 let mazeFishingInteractKeyWasDown: boolean = false;
 let mazeFishingHintUntil: number = 0;
 // 2026/12/03 追加: 釣りの挑戦ごとの通し番号。古い挑戦のタイマー(戦闘・会話待ちのリトライ含む)が

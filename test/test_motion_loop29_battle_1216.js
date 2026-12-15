@@ -55,9 +55,10 @@ function segment(src, a, b) {
 
 // 2 アリーナ
 {
+  // loop31追随: 術者本人除外(tMesh !== mesh)が条件に挟まったため文字列を更新
   check('アリーナバフ: 輪・反応は能力バフが付いた対象だけ',
     uiSrc.includes('const arenaBuffApplied = !!(skill.atkBuffMult')
-    && count(uiSrc, 'arenaBuffApplied && typeof window.') >= 2);
+    && count(uiSrc, 'arenaBuffApplied && tMesh && tMesh !== mesh && typeof window.') >= 2);
   check('アリーナMP回復ログ: 実際に増えたときだけ',
     uiSrc.includes('let arenaMpRestoredAny = false')
     && uiSrc.includes('if (arenaMpRestoredAny) log('));

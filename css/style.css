@@ -14233,7 +14233,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked .battle-particle,
   body.portrait-orientation-blocked .battle-resource-callout,
   body.portrait-orientation-blocked #trainer-battle-intro,
-  body.portrait-orientation-blocked #trainer-battle-intro * {
+  body.portrait-orientation-blocked #trainer-battle-intro *,
+  /* loop31: 会心スタンプ・キャンバスパンチ・戦闘開始タイトル・
+     ボス登場キャプションも一回限り演出なのに縦持ちで終わっていた */
+  body.portrait-orientation-blocked #crit-stamp,
+  body.portrait-orientation-blocked #battle-canvas.crit-punch,
+  body.portrait-orientation-blocked #battle-title,
+  body.portrait-orientation-blocked #boss-entrance-cinematic,
+  body.portrait-orientation-blocked #boss-entrance-cinematic * {
     animation-play-state: paused !important;
   }
   #orientation-hint {

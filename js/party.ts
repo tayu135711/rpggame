@@ -1521,10 +1521,13 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
     if (typeof ud[key] !== 'number') ud[key] = node.rotation.x;
     node.rotation.x = ud[key] + amount;
   };
-  limb(ud.legL, '_followLegLBaseX', swing);
-  limb(ud.legR, '_followLegRBaseX', -swing);
-  limb(ud.armL, '_followArmLBaseX', -swing * 0.8);
-  limb(ud.armR, '_followArmRBaseX', swing * 0.8);
+  // 素材クリップの骨はミキサーが決める。ここで上書きすると素材の腕・足の動きが消える
+  if (!hasAssetClip) {
+    limb(ud.legL, '_followLegLBaseX', swing);
+    limb(ud.legR, '_followLegRBaseX', -swing);
+    limb(ud.armL, '_followArmLBaseX', -swing * 0.8);
+    limb(ud.armR, '_followArmRBaseX', swing * 0.8);
+  }
 
   // 葉スカート・巾着・塩漬けの花・釣り竿は少し遅れて揺れる
   const lagSwing = Math.sin(phase - c.lagPhase) * c.lagSway * strength;

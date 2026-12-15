@@ -216,7 +216,7 @@ function renderFusionShopList() {
     <div id="fusion-shop-result" class="fusion-result-note"></div>
     <div class="shop-item-row shop-section-title">なかまを タップして えらぶ（候補 ${fusionCandidates.length}体）</div>
     <div class="fusion-grid">${gridHtml}</div>
-    <div class="fusion-scroll-hint" style="display:none;">▼ 下へスクロールで 全部の候補が見れるよ</div>`;
+    <div class="fusion-scroll-hint">▼ 下へスクロールで 全部の候補が見れるよ</div>`;
 
   fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
     cell.addEventListener('click', () => {
@@ -253,7 +253,9 @@ function renderFusionShopList() {
     const updateHint = () => {
       const scrollable = gridEl.scrollHeight > gridEl.clientHeight + 2;
       const atBottom = gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 4;
-      scrollHint.style.display = scrollable && !atBottom ? 'block' : 'none';
+      // loop47島: display切替だと案内が二値で出入りし、候補グリッドの高さも
+      // その分跳んでいた。場所は確保したまま不透明度・visibilityで出し入れする
+      scrollHint.classList.toggle('fusion-scroll-hint-visible', scrollable && !atBottom);
       gridEl.classList.toggle('fusion-grid-scrollable', scrollable && !atBottom);
     };
     gridEl.addEventListener('scroll', updateHint);

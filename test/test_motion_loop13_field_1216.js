@@ -112,9 +112,12 @@ check('5 ひび割れ開封はdt補間(0.35秒)、再訪復元は即時',
   && gen.includes('if (secret.opened) applyCrackedSecretOpenedVisual(secret);'));
 
 // 6 発酵壁: ほぼ0から膨らみ、開く側は即時除去で二重演出なし
+// 2026/12/16 追随(loop40): 膨らみにsmoothstep包絡(swellE)が掛かり両端の
+// 速度跳びが消えた(0.02開始・0.8秒・終端1・判定は不変)。
 check('6 発酵壁は0.02から膨らみ、フェード完了はinstant除去',
   s8.includes('if (fe.handle.mesh) fe.handle.mesh.scale.y = 0.02;')
-  && s8.includes('fe.handle.mesh.scale.y = 0.02 + 0.98 * fe.swellT;')
+  && s8.includes('const swellE = fe.swellT * fe.swellT * (3 - 2 * fe.swellT);')
+  && s8.includes('fe.handle.mesh.scale.y = 0.02 + 0.98 * swellE;')
   && s8.includes('if (fw.t <= 0) removeRemovableWallSegment(fw.handle, { instant: true });')
   && s8.includes('const STAGE8_FERMENT_PERIOD_SEC = 20;'));
 

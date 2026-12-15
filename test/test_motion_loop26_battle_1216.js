@@ -217,13 +217,16 @@ async function victoryProbe() {
     vm.runInContext(`${stripTypeScriptTypes(countSeg)}\nthis.countUp = animateNumberCountUp;`, ctx);
     ctx.countUp(el, 100, { prefix: '+', duration: 700 });
     const pump = (advanceMs) => { now += advanceMs; const fn = queue.shift(); if (fn) fn(now); };
-    pump(0); pump(350); pump(350); // 縦持ちのまま700ms経過
+    // 2026/12/16 追随(loop38): 250ms超のフレーム間隔はタブ非表示の保留
+    // として除くようになったため、実rAFに近い175ms刻みで進める
+    // (縦持ち中は進まず、横復帰後合計700msで確定する約束は不変)。
+    pump(0); pump(175); pump(175); pump(175); pump(175); // 縦持ちのまま700ms経過
     check('カウントアップ: 縦持ち中は数字が進まない', el.textContent === '+0', `text=${el.textContent}`);
     blocked = false;
-    pump(350); // 横復帰後350ms = 半分(ease-outで約88)
+    pump(175); pump(175); // 横復帰後350ms = 半分(ease-outで約88)
     const mid = parseInt(el.textContent.slice(1), 10);
     check('カウントアップ: 横復帰後は続きから数える', mid > 50 && mid < 100, `text=${el.textContent}`);
-    pump(350);
+    pump(175); pump(175);
     check('カウントアップ: 合計700msで確定値になる', el.textContent === '+100', `text=${el.textContent}`);
   }
 }

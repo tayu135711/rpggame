@@ -3045,9 +3045,12 @@ function showDamagePopup(
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
   // 2026/12/09 修正(音の重なり): 会心演出と会心音はこの経路だけが鳴らす。全体攻撃で
   // 複数体が同時に会心しても、250ms以内の重なりは1回にまとめる(数字の赤表示は各体に出る)。
+  // loop44: スタンプ(550ms)・数字の震え(250ms)は倍速で縮むのに間引きだけ
+  // 実時間250ms固定で、2倍速では次の行動の会心演出まで消えていた。
+  // 間引きも同じ倍率で縮める(1倍速では従来どおり250ms)。
   if (crit && typeof window.triggerCriticalHitEffect === 'function') {
     const now = Date.now();
-    if (now - lastCritEffectAt >= 250) {
+    if (now - lastCritEffectAt >= 250 / popupTimeScale) {
       lastCritEffectAt = now;
       window.triggerCriticalHitEffect();
     }

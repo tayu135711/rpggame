@@ -19293,3 +19293,30 @@ body .ally-card.compact {
 @media (prefers-reduced-motion: reduce) {
   #encounter-exclaim.show { animation: none; }
 }
+/* loop48島: 表示残留と縦持ち列挙漏れの3か所を既存の作法で寄せる。
+   1. 読み込み中カードの箱ポップ(.2秒)だけ縦持ちpausedの列挙から漏れ、
+      覆い(.18秒)とスピナーは止まるのにカードだけゲート裏で
+      scale(.93)→1・不透明度0→1を終えていた。横復帰に続きから再生する。
+   2. タイトル読み込み表示は「準備ができました！」のあと不透明度0で
+      残り、中央下部の透明な帯が下のボタンへのタップを遮っていた。
+      状態表示は操作対象でないため常時pointer-eventsを切る
+      (文言・表示時間・フェード.6秒は不変)。
+   3. 試練詳細バーは未選択時も不透明度0・pointer-events:noneのまま
+      DOMに残り、中の「いどむ」ボタンへTabフォーカスが入って
+      見えないまま読み上げ・Enter無反応になっていた。他の案内と同じく
+      visibilityも遷移させ、消えている間はフォーカス対象から外す
+      (入り.18秒・表示条件・文言は不変。reducedは即時反映を維持) */
+#title-load-status { pointer-events: none; }
+#ex-stage-detail-bar {
+  visibility: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+#ex-stage-detail-bar.show { visibility: visible; }
+@media (prefers-reduced-motion: reduce) {
+  #ex-stage-detail-bar { transition: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #loading-overlay.show .loading-overlay-card {
+    animation-play-state: paused !important;
+  }
+}

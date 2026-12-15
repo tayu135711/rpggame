@@ -3850,16 +3850,24 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const type2 = enemyTypes[pair[1]];
   if (!type1 || !type2) return null;
 
+  // 2026/12/16 修正(モーション点検ループ41): 撮影途中で例外が出ると
+  // 成功経路の破棄に到達せず、使い捨てレンダラーのWebGLコンテキストが
+  // GC待ちで積み上がっていた(ステージ詳細を開くたび再試行される)。
+  // 例外経路でも解放できるよう、レンダラーとcanvasをtryの外で持つ。
+  let dioramaRenderer: any = null;
+  let dioramaCanvas: HTMLCanvasElement | null = null;
   try {
     // 2026/11/17: 高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
     // 2026/12/09: プレビュー枠が高くなったため、縦も増やしてキャラが大きく見える比率にした
     const width = 1080;
     const height = 460;
     const canvas = document.createElement('canvas');
+    dioramaCanvas = canvas;
     canvas.width = width;
     canvas.height = height;
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    dioramaRenderer = renderer;
     renderer.setSize(width, height);
     // 2026/12/08 改善: 影とトーンマッピングで島の立体感を出す
     renderer.shadowMap.enabled = true;
@@ -4194,6 +4202,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     return dataUrl;
   } catch (e) {
     console.warn('Diorama render failed:', e);
+    // 成功経路と同じくコンテキストを明示的に返し、台帳からも外す
+    if (dioramaRenderer) {
+      try { dioramaRenderer.dispose(); } catch (disposeErr) { /* noop */ }
+      try { if (typeof dioramaRenderer.forceContextLoss === 'function') dioramaRenderer.forceContextLoss(); } catch (disposeErr) { /* noop */ }
+    }
+    if (dioramaCanvas && typeof (window as any).gameRuntime?.unregisterWebglContext === 'function') {
+      (window as any).gameRuntime.unregisterWebglContext(dioramaCanvas);
+    }
     return null;
   }
 }

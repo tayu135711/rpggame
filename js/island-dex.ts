@@ -3165,7 +3165,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         if (elapsed < 0.6) {
           const progress = elapsed / 0.6;
           const attackT = Math.sin(progress * Math.PI);
-          _viewerModelWrapper.position.z = -attackT * 0.6;
+          _viewerModelWrapper.position.z = attackT * 0.6; // モデル正面(+z)へ突進する
           _viewerModelWrapper.position.y = attackT * 0.2;
           _viewerModelWrapper.rotation.y = attackT * 0.3;
           _viewerModelWrapper.scale.set(1 + attackT * 0.1, 1 - attackT * 0.05, 1 + attackT * 0.1);
@@ -3177,7 +3177,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         if (elapsed < 0.9) {
           const jumpT = Math.abs(Math.sin(elapsed * Math.PI * 2.2));
           _viewerModelWrapper.position.y = jumpT * 0.45;
-          _viewerModelWrapper.rotation.y = elapsed * Math.PI * 2.2;
+          _viewerModelWrapper.rotation.y = (elapsed / 0.9) * Math.PI * 2; // 終了時にちょうど1回転で向き跳ねをなくす
           _viewerModelWrapper.scale.set(1 - jumpT * 0.08, 1 + jumpT * 0.15, 1 - jumpT * 0.08);
           if (_viewerModel.userData.openEyes && _viewerModel.userData.blinkEyes) {
             _viewerModel.userData.openEyes.visible = false;
@@ -3197,11 +3197,17 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           } else if (typeof _viewerModel.userData.setBlink === 'function') {
             _viewerModel.userData.setBlink(true);
           }
-          if (_viewerModel.userData.headGroup) {
-            _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ + Math.sin(elapsed * Math.PI * 2) * 0.2;
+          const dexTilt = Math.sin(elapsed * Math.PI * 2) * 0.2;
+          if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') {
+            _viewerModel.userData.setSakuramochiHeadTilt(0, dexTilt);
+          } else if (_viewerModel.userData.headGroup
+            && !_viewerModel.userData.foodMixer && !_viewerModel.userData.golemMixer && !_viewerModel.userData.dragonMixer) {
+            // 素材モデルの頭ボーンはクリップ姿勢を上書きしない
+            _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ + dexTilt;
           }
         } else {
-          if (_viewerModel.userData.headGroup) _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ;
+          if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') _viewerModel.userData.setSakuramochiHeadTilt(0, 0);
+          else if (_viewerModel.userData.headGroup) _viewerModel.userData.headGroup.rotation.z = _viewerHeadBaseZ;
           setViewerAction('idle');
         }
       }

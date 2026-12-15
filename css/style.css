@@ -19284,4 +19284,11 @@ body .ally-card.compact {
   body.portrait-orientation-blocked #island-discovery-hint {
     animation-play-state: paused !important;
   }
+/* loop47戦闘: エンカウント「！」ポップ(0.5秒の拡大・跳ね)だけ
+   reduced-motion の停止指定が無かった(暗転 #encounter-flash は
+   loop44で停止済み、縦持ちpausedはloop37で被覆済み)。素の姿勢は
+   透明のため、止めると「！」は出ずに暗転へ進む(待ち時間・遷移は
+   不変)。元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #encounter-exclaim.show { animation: none; }
 }

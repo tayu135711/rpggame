@@ -3505,7 +3505,15 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
     });
     if (typeof window.resetAllAllyPoses === 'function') window.resetAllAllyPoses();
     models.forEach((m: any) => { m.position.y = 0; });
-    setBattleTimeout(onDone, 200); // 勝利ポーズが終わる前に戦闘が中断されたら、リザルトへ進まない
+    // loop47: ポーズ終了→リザルトの200msも実時間で、縦持ち・タブ
+    // 非表示の裏でリザルトが開いていた(勝利会話・戦闘後遷移と同じ
+    // 横展開)。保留タイマーで数え、予約時と同じ戦闘の間だけ進める
+    // (中断されたらリザルトへ進まない従来の約束は保つ。200msは不変)。
+    const poseState = (typeof battleState !== 'undefined') ? battleState : null;
+    portraitHeldTimeout(() => {
+      if (poseState && (typeof battleState === 'undefined' || battleState !== poseState)) return;
+      onDone();
+    }, 200);
   };
   // 演出の時計(battleNow)が遅くなっていても(スローモーションの名残)、実時間で最大4.5秒を超えて待たない
   const poll = () => {

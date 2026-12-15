@@ -1578,6 +1578,45 @@ function computeStatusOverheadIconLayout(baseScale: number, topY: number): { sca
 }
 
 /** モデルの現在の baseScale / modelTopY から頭上アイコンの寸法・位置を当て直す */
+/**
+ * loop54: 頭上アイコン・防御盾は常駐表示なのに出現/消去/切替が二値だった。
+ * 濃さと大きさを仮想時計で寄せる(倍速・縦持ち保留では止まる)。
+ * 消去側は userData から外してから薄れさせ、終わってから破棄する。
+ */
+function animateResidentDisplay(node: any, target: number, apply: (v: number) => void, onGone?: () => void): void {
+  if (!node) return;
+  node.userData = node.userData || {};
+  const st = node.userData._residentDisplay || (node.userData._residentDisplay = { value: 0, target: 0, running: false });
+  st.target = target;
+  st.apply = apply;
+  st.onGone = onGone;
+  if (st.running) { apply(st.value); return; }
+  st.running = true;
+  const battleAt = (window as any).battleState;
+  const nowFn = () => battleAt ? battleNow() : performance.now();
+  let prevMs = nowFn();
+  const step = () => {
+    if (battleAt && (window as any).battleState !== battleAt) {
+      st.running = false;
+      if (st.target <= 0 && typeof st.onGone === 'function') st.onGone();
+      return;
+    }
+    const nowMs = nowFn();
+    const stepFn = (window as any).battleFxStepSeconds;
+    const dt = typeof stepFn === 'function' ? stepFn(prevMs, nowMs)
+      : Math.min(0.05, Math.max(0, (nowMs - prevMs) / 1000));
+    prevMs = nowMs;
+    st.value += (st.target - st.value) * (1 - Math.exp(-14 * dt));
+    if (Math.abs(st.target - st.value) < 0.01) st.value = st.target;
+    if (typeof st.apply === 'function') st.apply(st.value);
+    if (st.value !== st.target) { requestAnimationFrame(step); return; }
+    st.running = false;
+    if (st.target <= 0 && typeof st.onGone === 'function') st.onGone();
+  };
+  apply(st.value);
+  requestAnimationFrame(step);
+}
+
 function applyStatusOverheadIconLayout(model: any, sprite: any): void {
   if (!model || !sprite || !sprite.position || !sprite.scale) return;
   const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
@@ -1588,7 +1627,11 @@ function applyStatusOverheadIconLayout(model: any, sprite: any): void {
   }
   const layout = computeStatusOverheadIconLayout(base, topY);
   sprite.position.set(0, layout.y, 0);
-  sprite.scale.set(layout.scale, layout.scale, 1);
+  sprite.userData = sprite.userData || {};
+  sprite.userData._layoutScale = layout.scale;
+  const env = sprite.userData._residentDisplay ? sprite.userData._residentDisplay.value : 1;
+  const sc = layout.scale * (0.7 + 0.3 * env);
+  sprite.scale.set(sc, sc, 1);
 }
 
 /** 防御盾のローカル寸法・位置(ワールドでは幅0.62・高さ0.84・前面から0.26離す) */
@@ -1607,7 +1650,11 @@ function applyDefendFrontShieldLayout(model: any, shield: any): void {
     if (model.userData) model.userData.defendShieldFrontR = frontR;
   }
   const layout = computeDefendFrontShieldLayout(base, frontR);
-  shield.scale.set(layout.scale, layout.scale, layout.scale);
+  shield.userData = shield.userData || {};
+  shield.userData._layoutScale = layout.scale;
+  const env = shield.userData._residentDisplay ? shield.userData._residentDisplay.value : 1;
+  const sc = layout.scale * (0.85 + 0.15 * env);
+  shield.scale.set(sc, sc, sc);
   shield.position.set(0, layout.y, layout.z);
 }
 
@@ -1638,14 +1685,23 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   const emoji = getStatusOverheadEmoji(entity);
   const alive = (entity.hp ?? 1) > 0;
   const existing = (model.userData && model.userData.statusOverheadIcon) || null;
+  const applyIconEnv = (sprite: any) => (v: number) => {
+    if (sprite.material) sprite.material.opacity = v;
+    const ls = typeof sprite.userData._layoutScale === 'number' ? sprite.userData._layoutScale : 1;
+    const sc = ls * (0.7 + 0.3 * v);
+    if (sprite.scale && typeof sprite.scale.set === 'function') sprite.scale.set(sc, sc, 1);
+  };
   const removeExisting = () => {
     if (!existing) return;
-    try { model.remove(existing); } catch (e) { /* noop */ }
-    // マテリアルだけ破棄する(テクスチャは絵文字ごとに使い回す共有物なので破棄しない)
-    if (existing.material && typeof existing.material.dispose === 'function') {
-      try { existing.material.dispose(); } catch (e) { /* noop */ }
-    }
     if (model.userData) { model.userData.statusOverheadIcon = null; model.userData.statusOverheadEmoji = ''; }
+    // loop54: 即時消去ではなく薄れて消える。終わってから外して破棄する
+    // (マテリアルだけ。テクスチャは絵文字ごとに使い回す共有物)
+    animateResidentDisplay(existing, 0, applyIconEnv(existing), () => {
+      try { model.remove(existing); } catch (e) { /* noop */ }
+      if (existing.material && typeof existing.material.dispose === 'function') {
+        try { existing.material.dispose(); } catch (e) { /* noop */ }
+      }
+    });
   };
   if (!emoji || !alive) {
     removeExisting();
@@ -1667,6 +1723,7 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   applyStatusOverheadIconLayout(model, sprite);
   sprite.userData.statusOverheadIcon = true;
   model.add(sprite);
+  animateResidentDisplay(sprite, 1, applyIconEnv(sprite));
   if (model.userData) {
     model.userData.statusOverheadIcon = sprite;
     model.userData.statusOverheadEmoji = emoji;
@@ -1725,7 +1782,7 @@ function createDefendFrontShield(): any {
   const outerGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false });
   outerGeo.translate(0, 0, -0.035);
   const outer = new THREE.Mesh(outerGeo, new THREE.MeshStandardMaterial({
-    color: 0x2b6fd6, emissive: 0x0a2a5e, roughness: 0.5, metalness: 0.1, flatShading: true,
+    color: 0x2b6fd6, emissive: 0x0a2a5e, roughness: 0.5, metalness: 0.1, flatShading: true, transparent: true,
   }));
   group.add(outer);
   // 内側の明るい板: 輪郭を少し小さくして前面に重ね、盾の面に見せる
@@ -1733,14 +1790,14 @@ function createDefendFrontShield(): any {
   innerGeo.scale(0.76, 0.82, 1);
   innerGeo.translate(0, 0.075, 0.045);
   const inner = new THREE.Mesh(innerGeo, new THREE.MeshStandardMaterial({
-    color: 0x8fd0ff, emissive: 0x1a4a7d, roughness: 0.4, metalness: 0.05, flatShading: true,
+    color: 0x8fd0ff, emissive: 0x1a4a7d, roughness: 0.4, metalness: 0.05, flatShading: true, transparent: true,
   }));
   group.add(inner);
   // 中央の丸い飾り
   const bossGeo = new THREE.SphereGeometry(0.075, 10, 8);
   bossGeo.scale(1, 1, 0.55);
   const boss = new THREE.Mesh(bossGeo, new THREE.MeshStandardMaterial({
-    color: 0xe2f3ff, emissive: 0x27567f, roughness: 0.35, metalness: 0.05, flatShading: true,
+    color: 0xe2f3ff, emissive: 0x27567f, roughness: 0.35, metalness: 0.05, flatShading: true, transparent: true,
   }));
   boss.position.set(0, 0.47, 0.08);
   group.add(boss);
@@ -1766,11 +1823,24 @@ function updateDefendFrontShield(entity: any, model: any): void {
   if (!entity || !model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
   const existing = (model.userData && model.userData.defendFrontShield) || null;
   const show = !!entity.defending && (entity.hp ?? 1) > 0;
+  const applyShieldEnv = (shield: any) => (v: number) => {
+    if (typeof shield.traverse === 'function') {
+      shield.traverse((o: any) => {
+        if (o && o.isMesh && o.material) o.material.opacity = v;
+      });
+    }
+    const ls = typeof shield.userData._layoutScale === 'number' ? shield.userData._layoutScale : 1;
+    const sc = ls * (0.85 + 0.15 * v);
+    if (shield.scale && typeof shield.scale.set === 'function') shield.scale.set(sc, sc, sc);
+  };
   if (!show) {
     if (existing) {
-      try { model.remove(existing); } catch (e) { /* noop */ }
-      disposeDefendFrontShield(existing);
       if (model.userData) model.userData.defendFrontShield = null;
+      // loop54: 即時消去ではなく薄れて消える。終わってから外して破棄する
+      animateResidentDisplay(existing, 0, applyShieldEnv(existing), () => {
+        try { model.remove(existing); } catch (e) { /* noop */ }
+        disposeDefendFrontShield(existing);
+      });
     }
     return;
   }
@@ -1788,6 +1858,7 @@ function updateDefendFrontShield(entity: any, model: any): void {
   applyDefendFrontShieldLayout(model, shield);
   model.add(shield);
   if (model.userData) model.userData.defendFrontShield = shield;
+  animateResidentDisplay(shield, 1, applyShieldEnv(shield));
 }
 
 /**

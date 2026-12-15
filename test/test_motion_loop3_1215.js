@@ -41,10 +41,11 @@ check('島住民・冷蔵庫・図鑑で素材クリップを進める',
 check('素材クリップの骨を腕振りで上書きしない',
   life.includes('if (!hasAssetMixer)') && dex.includes('if (!hasAssetMixer)') && party.includes('if (!hasAssetClip)'));
 // ひんし: 元の不透明度を控えて戻す
+// loop54追随: 復活の濃さは loop53 で開始濃さから寄せる形になった
 check('ひんし→復活で元の半透明を戻す',
   effects.includes('opacity: typeof m.opacity')
-  && effects.includes('s.m.opacity = s.opacity * (1 - 0.85 * ease)')
-  && effects.includes('s.m.opacity = s.opacity;')
+  && effects.includes('st.m.opacity = st.opacity * (reviveStartFactor + (1 - reviveStartFactor) * ease)')
+  && effects.includes('st.m.opacity = st.opacity;')
   && !effects.includes('(mesh.userData.faintMats || []).forEach((m: any) => { m.opacity = 1; })'));
 // 逃走: ひんしを立ち上がらせない
 check('逃走モーションはひんしの味方に出さない',
@@ -55,8 +56,10 @@ check('ため光はモデル再配置後も付け直す',
   effects.includes('const skill = entity && (entity.chargingSkill || entity.chargingSkillId);')
   && effects.includes('setChargeGlow(mesh, true,'));
 // コマンド選択中の前進
+// loop54追随: 前進0.14は常駐表示の寄せで bz へ織り込む形になった
 check('コマンド選択中の前進を待機が消さない',
-  (effects.match(/isCommandActive \? 0\.14 : 0/g) || []).length >= 2);
+  effects.includes('- 0.14 * commandBlend')
+  && effects.includes("residentBlend(mesh, '_commandBlend', mesh.userData.isCommandActive ? 1 : 0, 12)"));
 // 船: 回転順序(数値でも確認)
 check('船・敵船の回転順序はYXZ', (sailing.match(/rotation\.order = 'YXZ'/g) || []).length >= 3);
 try {

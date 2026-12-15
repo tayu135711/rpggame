@@ -2600,6 +2600,17 @@ function placeBattleModels(): void {
   }
   // 2026/12/03 追加: 巨大ボスの高さをカメラ側へ渡す(いなければ0)。
   (window as any).battleGiantBossHeight = giantBossWorldHeight;
+  // 2026/12/15 修正(残り点検): 召喚・分身・復活で敵が増えても待機・行動カメラの
+  // 引きが戦闘開始時のままだった。モデルを置き直すたびに構図を再計算する。
+  if (battleState && Array.isArray(battleState.enemies) && battleState.enemies.length > 0
+    && typeof window.computeSizePullbackFromEnemyBounds === 'function'
+    && typeof window.updateIdleCameraForEnemyCount === 'function') {
+    const sizePullback = window.computeSizePullbackFromEnemyBounds();
+    window.updateIdleCameraForEnemyCount(battleState.enemies.length, fighters.length || 1, sizePullback);
+    if (typeof window.updateActionCameraForEnemyScale === 'function') {
+      window.updateActionCameraForEnemyScale(sizePullback);
+    }
+  }
 }
 
 function buildRoomBattleFallbackModel(fighter: PvpFighter): any {

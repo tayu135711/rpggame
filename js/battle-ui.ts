@@ -4137,7 +4137,14 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // かばう側が代わりに受ける (挑発が優先、全体技は対象外)。
   let arenaCoveredFrom: Fighter | null = null;
   let primaryTarget = pickFighter();
-  if (taunting.length === 0) {
+  // 2026/12/15 修正(残り点検): かばうの差し替え・表示は攻撃する行動だけ。
+  // 回復・復活・バフ等でも「かばった」表示と飛び出しが出ていた。
+  // 全体技は後段の集約表示に任せ、単体かばう表示と二重に出さない。
+  const arenaAttacking = !useSkill || !effectiveSkill
+    || effectiveSkill.role === 'attack' || effectiveSkill.role === 'debuff';
+  const arenaIsAoe = !!(useSkill && effectiveSkill
+    && (effectiveSkill.aoe || (effectiveSkill.role === 'debuff' && effectiveSkill.target === 'all')));
+  if (taunting.length === 0 && arenaAttacking && !arenaIsAoe) {
     const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== primaryTarget);
     if (coverer) {
       arenaCoveredFrom = primaryTarget;
@@ -4313,7 +4320,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     if (skill.mpRestore) {
       healTargets.forEach((t: BattleEnemy) => {
-        (t as any).arenaMp = Math.min(999, ((t as any).arenaMp || 0) + (skill.mpRestore || 0));
+        // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
+        const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
+        (t as any).arenaMp = Math.min(arenaMpCap, ((t as any).arenaMp || 0) + (skill.mpRestore || 0));
       });
       log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」で MPが かいふくした！</span>`);
     }
@@ -4462,7 +4471,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   }
 
   // attack / debuff(ダメージ付きデバフもここで処理する)
-  const targets = skill.aoe ? alive.slice() : [primaryTarget];
+  // 2026/12/15 修正(残り点検): 全体デバフは target:'all' 定義で aoe が無い。
+  // アリーナ敵だけ1体にしか効いていなかった(プレイヤー側は全体)。
+  const arenaSkillIsAoe = !!(skill.aoe || (skill.role === 'debuff' && skill.target === 'all'));
+  const targets = arenaSkillIsAoe ? alive.slice() : [primaryTarget];
   const motionUsed = (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
   await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire, skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (e.hp / Math.max(1, e.maxHp)))) : 0);
   if (!battleState) return;
@@ -4478,7 +4490,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // 集めて受ける仕様なのに、アリーナ敵の全体技だけ対象外になっていた。
   // ボス必殺と同じく、他者の分は coverMult で集めて最後にかばう側へ当て、
   // 状態異常等の追加効果もかばう役だけに付く。
-  const arenaAoeCoverer: Fighter | null = skill.aoe
+  const arenaAoeCoverer: Fighter | null = arenaSkillIsAoe
     ? (alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f.hp > 0) || null) : null;
   let arenaCoverPending = 0;
   if (arenaAoeCoverer && targets.length > 1) {
@@ -4508,7 +4520,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         if (crit) dmg = Math.round(dmg * 1.7);
         dmg = Math.round(dmg * affinity * ((arenaBaseMult * powerBonus) / hits));
         const coveredByAoe = !!(arenaAoeCoverer && target !== arenaAoeCoverer && arenaAoeCoverer.hp > 0);
-        const mitigated = mitigateDamage(target, dmg, !!arenaCoveredFrom && !skill.aoe && target === primaryTarget);
+        const mitigated = mitigateDamage(target, dmg, !!arenaCoveredFrom && !arenaSkillIsAoe && target === primaryTarget);
         if (coveredByAoe) {
           const coveredDmg = Math.max(1, Math.round(mitigated.dmg * (arenaAoeCoverer!.coverMult ?? 0.7)));
           arenaCoverPending += coveredDmg;

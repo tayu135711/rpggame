@@ -373,6 +373,8 @@ async function executeAllOutAttack(
     // 2026/08/16修正(仕様会議⑪続き): 食あたり判定はモーションを見せる前に行う
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;
     if (impairment && (impairment.failed || impairment.missed)) {
+      // 2026/12/15 修正(残り点検): 総攻撃だけ食あたりの理由が出なかった
+      log(`<span style="color:var(--dark);">${escapeHtml(f.name)} は ${impairment.reasonText}</span>`);
       await wait(120);
       continue;
     }
@@ -419,7 +421,7 @@ async function executeAllOutAttack(
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(f.name, target.type.name, dmg, { crit: allOutCrit, skill: '総攻撃' });
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit, sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit, null, false, '', '', target.hp <= 0);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit, tMesh, false, '', '', target.hp <= 0);
     updateHpBar();
     // 2026/12/10 追加(うに大王のとげの反撃): 総攻撃の1撃ごとにも発動する
     if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(target, f);
@@ -1003,7 +1005,10 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     const supportMeshes = (skill.revivePct ? allies.filter(f => f.hp <= 0 || f === fighter) : selectedAllies).map(f => findModelFor(f)).filter(Boolean);
     window.cineCut('row', { ...supportCineInfo, targets: supportMeshes.length ? supportMeshes : [model], soft: true, dur: supportMotionMs });
   }
-  if (skill.healPct) {
+  // 2026/12/15 修正(残り点検): 復活+回復(シュークリームレスキュー)の healPct は
+  // 復活後の追加回復で、ここで先に走ると対象が倒れているため
+  // 「回復できる みかたが いなかった。」と誤って出ていた。復活分岐に任せる。
+  if (skill.healPct && !skill.revivePct) {
     // 2026/12/03 修正(小バグB6): 回復とくぎは生きている味方にだけ使う。
     // 以前は単体回復の対象が戦闘不能でも hp 0 < maxHp のため回復してしまい、
     // 蘇生とくぎでもないのに蘇生していた。対象がいなければ何もしない。
@@ -1723,7 +1728,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true, sourceMesh: model });
       // 2026/12/06 変更(宝箱見直し Phase 4): 多段ヒット技はヒットごとの会心で表示する
       const hitCrit = crits ? !!crits[hIdx] : skillCrit;
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit, null, false, '', '', target.hp <= 0);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit, tMesh, !!skill.aoe, '', skill.aoe ? target.type.name : '', target.hp <= 0);
     });
     // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
     const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
@@ -2227,7 +2232,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, target.type.name, followDmg, { skill: moveName + '（追撃）' });
       const tMesh2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh2, { sourceMesh: model });
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false, null, false, '', '', target.hp <= 0);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false, tMesh2, false, '', '', target.hp <= 0);
       await wait(60);
     }
     updateHpBar();
@@ -2251,7 +2256,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
         .forEach((t: BattleEnemy) => log(`${t.type.name} には デバフが きかなかった！`));
     }
     sleepers.forEach((t: BattleEnemy) => { t.bound = true; });
-    if (sleepers.length > 0) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
+    // 2026/12/15 修正(残り点検): 一部だけ眠っても「全員」と出ていた
+    if (sleepers.length > 0 && sleepers.length >= allySurvivors.length) log(`<span style="color:var(--dark);">てき 全員に ねむけが おそいかかった！</span>`);
+    else sleepers.forEach((t: BattleEnemy) => log(`<span style="color:var(--dark);">${escapeHtml(t.type.name)} は ねむってしまった！</span>`));
   } else if (typeRef.ultimateEffect === 'lifesteal') {
     const stealPct = (typeRef.lifestealPct as number) || 0.5;
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
@@ -2537,7 +2544,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     e.hp -= followDmg;
     logDamage(e.type.name, followDmg, followCrit);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', followCrit, null, false, '', '', e.hp <= 0);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', followCrit, targetMesh, false, '', '', e.hp <= 0);
     updateHpBar();
     // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
@@ -2674,7 +2681,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   // 2026/12/02 追加(技ログ): 魔法のフォークは logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, e.type.name, dmg, { crit: isBigHit, skill: '魔法のフォーク' });
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: isBigHit, sourceMesh: model });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit, null, false, '', '', e.hp <= 0);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit, targetMesh, false, '', '', e.hp <= 0);
   updateHpBar();
   log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
   // 2026/12/10 追加(うに大王のとげの反撃)
@@ -4003,7 +4010,7 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const potionMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (potionMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(potionMesh);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally'); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(Math.max(0, target.hp - hpBeforePotion), false, true, 'ally', false, potionMesh); // 2026/10/13 修正: 名目の回復量でなく実際に増えた量を出す
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('HP 回復！', `${target.name}　${hpBeforePotion} → ${target.hp}`, 'heal');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();
@@ -4061,7 +4068,7 @@ async function performReviveHealCore(target: Fighter, tier: ReviveTier = REVIVE_
   if (typeof window.cineCut === 'function') window.cineCut('face', { name: target.name, motion: 'normal', element: 'nature', caster: itemTargetModel, dur: 520 });
   const reviveMesh = (typeof findModelFor === 'function') ? findModelFor(target) : null;
   if (reviveMesh && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(reviveMesh);
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally');
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(target.hp, false, true, 'ally', false, reviveMesh);
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('ふっかつ！', `${target.name}　HP ${target.hp}/${target.maxHp}`, 'revive');
   if (typeof window.findModelFor === 'function' && typeof window.setCharacterEmotion === 'function') { const happyModel = window.findModelFor(target); if (happyModel) window.setCharacterEmotion(happyModel, 'happy', 1400); } // 2026/11/11: 回復・復活でにっこり顔
   updateAllyHpList();

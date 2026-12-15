@@ -214,7 +214,11 @@ function updateIslandBeams(dt: number): void {
       continue;
     }
     b.age += dt;
-    const fadeOut = Math.min(1, b.left / 3); // 最後の3秒でうすくなる
+    // 最後の3秒でうすくなる。2026/12/16 修正(モーション点検ループ26):
+    // 線形だと消え始め・消え切りの瞬間に明るさの速度が跳んでいたため、
+    // 出現側と同じく両端で速度0の包絡に寄せる(3秒・中点0.5は不変)
+    const fadeOutRaw = Math.min(1, Math.max(0, b.left / 3));
+    const fadeOut = fadeOutRaw * fadeOutRaw * (3 - 2 * fadeOutRaw);
     // 出現時は0から0.4秒かけて上げる(終了フェードと掛け合わせるため、
     // 表示時間が短い柱でも両端で0に寄る)
     const fadeInRaw = Math.min(1, Math.max(0, b.age / ISLAND_BEAM_FADE_IN_SECONDS));

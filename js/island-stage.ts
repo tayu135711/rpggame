@@ -373,6 +373,51 @@ function scheduleIslandFxHeldTimeout(fn: () => void, waitMs: number): { cancel: 
   return { cancel: () => window.clearTimeout(id) };
 }
 
+/**
+ * 漂着・出航の暗転/明転(#opening-fade の transition)を開始する
+ * (2026/12/16 追加・モーション点検ループ26)。transition は縦持ちゲートで
+ * 一時停止できず、パン・暗転待ち(保留タイマー/仮想時計)だけが止まって
+ * 黒フェードだけゲート裏で終わっていた(横復帰時に漂着の明転や出航の
+ * 暗転が済んだ状態から始まる)。開始そのものを横復帰・タブ復帰まで
+ * 繰り延べる。フェード長・順序は不変。新しいフェードが予約されたら
+ * 古い予約は世代で捨てる。
+ */
+let openingFadeGeneration = 0;
+function startOpeningFade(fadeEl: HTMLElement, hidden: boolean): void {
+  const generation = ++openingFadeGeneration;
+  const apply = () => {
+    if (generation !== openingFadeGeneration) return;
+    if ((window as any).isPortraitOrientationBlocked?.()
+      || (typeof document !== 'undefined' && document.hidden)) {
+      window.setTimeout(apply, 100);
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (generation !== openingFadeGeneration) return;
+      fadeEl.classList.toggle('hidden', hidden);
+    });
+  };
+  apply();
+}
+
+/**
+ * ステージ選択プレビューの入り包絡(stageSceneReveal 500ms)を、別の
+ * ステージへ切り替えたときだけ頭から再生する
+ * (2026/12/16 追加・モーション点検ループ26)。has-image が付いたまま
+ * 背景だけ差し替わるとアニメーションは再始動せず、画像が二値で
+ * 切り替わっていた。同じステージの再選択では再生し直さない。
+ */
+function restartStagePreviewReveal(el: HTMLElement, key: string, hasImage: boolean): void {
+  const changed = el.dataset.previewKey !== key;
+  el.dataset.previewKey = key;
+  if (!hasImage) { el.classList.remove('has-image'); return; }
+  if (changed && el.classList.contains('has-image')) {
+    el.classList.remove('has-image');
+    void el.offsetWidth; // リフローを挟んで入り包絡を頭から再生する
+  }
+  el.classList.add('has-image');
+}
+
 /** CLEAR!! 一幕かステージクリア結果が画面を占有しているか。帰還直後の案内会話はこれが終わるまで待つ。 */
 function isStageClearPresentationOpen(): boolean {
   if (typeof document === 'undefined') return !!islandClearCelebration;
@@ -2128,7 +2173,7 @@ function playArrivalCutscene() {
     void fadeEl.offsetHeight; // 強制リフロー: 上の「transition無し」を確実に一度反映させる
     fadeEl.style.transition = ''; // 以後はCSS本来のtransitionに戻す
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => { fadeEl.classList.add('hidden'); }); // ここで1.4sかけて滑らかにフェードアウト
+      startOpeningFade(fadeEl, true); // ここで1.4sかけて滑らかにフェードアウト(縦持ち中は開始を保留)
     });
   }
   // 黒画面の待ち300msも縦持ち・タブ非表示中は消費しない(長さは不変)
@@ -2223,7 +2268,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
         fadeEl.classList.remove('hidden');
         void fadeEl.offsetHeight;
         fadeEl.style.transition = `opacity ${FADE_MS}ms ease`;
-        requestAnimationFrame(() => fadeEl.classList.add('hidden')); // 暗転を解いて島を見せる
+        startOpeningFade(fadeEl, true); // 暗転を解いて島を見せる(縦持ち中は開始を保留)
       }
       openIslandOverlay();
       showToast('ステージへ行けなかった……島に戻ったよ');
@@ -2254,7 +2299,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       fadeEl.classList.remove('hidden');
       void fadeEl.offsetHeight;
       fadeEl.style.transition = `opacity ${FADE_MS}ms ease`;
-      requestAnimationFrame(() => fadeEl.classList.add('hidden')); // フェードアウトして新しいステージを見せる
+      startOpeningFade(fadeEl, true); // フェードアウトして新しいステージを見せる(縦持ち中は開始を保留)
     }
   }
 
@@ -2269,7 +2314,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       fadeEl.classList.add('hidden'); // 透明な状態から確実に開始する
       void fadeEl.offsetHeight; // 強制リフロー
       fadeEl.style.transition = 'opacity 250ms ease';
-      requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
+      startOpeningFade(fadeEl, false); // 黒くフェードイン(縦持ち中は開始を保留)
     }
     // 縦持ち・タブ非表示中は暗転待ちを消費しない(280msは不変)
     if (typeof (window as any).scheduleHeldTimeout === 'function') {
@@ -2494,7 +2539,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       fadeEl.classList.add('hidden'); // 透明な状態から確実に開始する
       void fadeEl.offsetHeight; // 強制リフロー
       fadeEl.style.transition = `opacity ${FADE_MS}ms ease`;
-      requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
+      startOpeningFade(fadeEl, false); // 黒くフェードイン(縦持ち中は開始を保留)
     }
 
     // 縦持ち・タブ非表示中は暗転待ちを消費しない(FADE_MS+60は不変)
@@ -3233,7 +3278,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     scenePreview.style.background = diorama
       ? `url('${diorama}') center 40%/cover no-repeat`
       : 'linear-gradient(135deg, #33485c, #121820)';
-    scenePreview.classList.toggle('has-image', !!diorama);
+    restartStagePreviewReveal(scenePreview, `event:${stageNo}`, !!diorama);
     scenePreview.innerHTML = unlocked
       ? `<span>てき編成プレビュー / ${names[stageNo]}</span>`
       : '<span>🔒 ？？？</span>';
@@ -4160,7 +4205,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     scenePreviewEl.style.background = activeBg
       ? `linear-gradient(90deg, rgba(18,12,20,.26), rgba(18,12,20,.02)), url('${activeBg}') center 40%/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
-    scenePreviewEl.classList.toggle('has-image', !!activeBg);
+    restartStagePreviewReveal(scenePreviewEl, `stage:${st.no}`, !!activeBg);
     const span = scenePreviewEl.querySelector('span');
     if (span) span.textContent = !st.unlocked ? '🔒 ？？？' : sailDiscoveryBlocked ? '？？？' : '島の探索風景';
   }

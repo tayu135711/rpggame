@@ -3208,7 +3208,8 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           } else if (typeof _viewerModel.userData.setBlink === 'function') {
             _viewerModel.userData.setBlink(true);
           }
-          const dexTilt = Math.sin(elapsed * Math.PI * 2) * 0.2;
+          // 周期をアクション長0.7秒に合わせ、終了時に首が跳ね戻らないようにする
+          const dexTilt = Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2;
           if (typeof _viewerModel.userData.setSakuramochiHeadTilt === 'function') {
             _viewerModel.userData.setSakuramochiHeadTilt(0, dexTilt);
           } else if (_viewerModel.userData.headGroup

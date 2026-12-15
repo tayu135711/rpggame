@@ -435,6 +435,7 @@ function clearStage12PitfallTimer(): void {
     stage12PitfallTimer = null;
   }
   stage12PitfallActive = false;
+  (window as any).surprisePitfallFalling = false;
 }
 
 function setupStage12Room2() {
@@ -573,6 +574,7 @@ function updateStage12BogAnimations(dt = 0.016) {
 /** 落とし穴の落下演出＋入口への押し戻し（部屋2・部屋5共通）。 */
 function stage12TriggerPitfallFall(entranceX: number, entranceZ: number): void {
   stage12PitfallActive = true;
+  (window as any).surprisePitfallFalling = true; // 落下中は移動ロック+エンカウント抑止
   showToast('ズズズ……足元が 崩れた！');
   if (typeof SFX !== 'undefined' && SFX.hit) SFX.hit();
   const fallStartY = player.position.y;

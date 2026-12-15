@@ -52,7 +52,7 @@ function stage6TideDoorEdgeKey(dirKey: string): string | null {
   return null;
 }
 if (typeof window !== 'undefined') (window as any).stage6TideDoorEdgeKey = stage6TideDoorEdgeKey;
-let stage6TideStartAt: number        = 0;
+let stage6TideElapsedMs: number      = 0; // 潮時計は dt 積算(会話・戦闘・メニュー中は進めない)
 let stage6TideHighApplied: boolean   = true; // true=満潮(橋が使える) false=干潮(小部屋が開く)
 let stage6TideWarnedHalf: number     = -1;
 let stage6TideWallHandle: any        = null;
@@ -1656,7 +1656,7 @@ window.setupStage6Floor2 = setupStage6Floor2;
    本線(入口→階段)はどちらの潮でも通れる。
 --------------------------------------------------------- */
 function startStage6TideCycle(): void {
-  stage6TideStartAt = Date.now();
+  stage6TideElapsedMs = 0;
   stage6TideHighApplied = true;
   stage6TideWarnedHalf = -1;
   stage6BottleSpawned = false;
@@ -1792,14 +1792,16 @@ function stage6OpenBottle(): void {
 }
 
 /** ステージ6の潮の満ち引きを進める(毎フレーム呼び出す) */
-function updateStage6Tide(): void {
+function updateStage6Tide(dt: number = 0.016): void {
   if (!stage6TideNicheActive) return;
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 6 || currentMapMode !== 'stage' || stage6Floor !== 1) return;
   const badge = document.getElementById('stage6-tide-badge');
   if (!badge) return;
 
   const now = Date.now();
-  const st = stage6TideStateAt(now - stage6TideStartAt);
+  // 実時間だと会話・戦闘中に切替時刻を過ぎ、復帰直後に警告なしで潮が跳ぶ(ベルト反転と同じ)
+  stage6TideElapsedMs += Math.max(0, dt) * 1000;
+  const st = stage6TideStateAt(stage6TideElapsedMs);
 
   if (st.warn && stage6TideWarnedHalf !== st.halfIndex) {
     stage6TideWarnedHalf = st.halfIndex;
@@ -2002,9 +2004,10 @@ function updateStage6Belt(dt: number = 0.016): void {
   if (stage6Floor === 2) {
     const gold = stage6Plates.find(p => p.kind === 'gold');
     if (gold) {
-      if (stage6GoldPlateInWindow(gold.s, stage6GoldGateS, loop.total)) stage6GoldGateLastInWindowAt = now;
+      // 猶予もベルト時計(dt積算)で測る。実時間だと会話中に猶予が切れて復帰直後に門が閉じる
+      if (stage6GoldPlateInWindow(gold.s, stage6GoldGateS, loop.total)) stage6GoldGateLastInWindowAt = elapsed;
       const open = stage6GoldPlateInWindow(gold.s, stage6GoldGateS, loop.total)
-        || now - stage6GoldGateLastInWindowAt <= STAGE6_GOLD_GATE_GRACE_MS
+        || elapsed - stage6GoldGateLastInWindowAt <= STAGE6_GOLD_GATE_GRACE_MS
         || stage6PlayerInKitchen();
       stage6ApplyGoldGate(open);
       // 金の皿が近づいたら門の板の発光を強めて「もうすぐ開く」ことを示す

@@ -38,7 +38,7 @@ check('発見物の時間が進む', discovery.includes('islandDiscoveryTime += 
 check('漂着後に水面を基準へ戻す',
   stage.includes('water.material.opacity = 0.92;') && stage.includes('water.material.color.setHex(0x3fa8e0);'));
 check('会話・メニューで島NPCの目を開け、移動の滑りを止める',
-  scene.includes('function openIslandNpcEyes()') && stage.includes('openIslandNpcEyes(); // まばたき中')
+  scene.includes('function openIslandNpcEyes(skipMukimuki') && stage.includes('openIslandNpcEyes(inDialogue);')
   && stage.includes('smoothIslandMoveX = 0; smoothIslandMoveZ = 0; // 閉じた直後に滑らない'));
 check('釣りリール中は移動しない',
   stage.includes("typeof fishingReel !== 'undefined' && !!fishingReel"));

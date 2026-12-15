@@ -3166,8 +3166,20 @@ function spawnNightChestForStage(grid: MazeCell[][], startR: number, startC: num
   const farR = far ? far.r : rows - 1;
   const farC = far ? far.c : cols - 1;
   // 2026/12/11 修正(配置重なり): 実ゴール/固定宝箱セルの近くには夜の宝箱も置かない
-  const deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
+  let deadEnds = findSurpriseDeadEnds(grid, cols, rows, startR, startC, farR, farC)
     .filter(d => !(Array.isArray(hotspots) ? hotspots : []).some(h => Math.max(Math.abs(d.r - h.r), Math.abs(d.c - h.c)) < 2));
+  // 2026/12/14 修正(最後の全点検): ステージ16は移動がトロッコだけのため、
+  // ホームから歩いて届かない行き止まりに置くと、出現の案内だけ出て
+  // 開けられない宝箱になる(実測: (5,6)は徒歩範囲の外だった)。
+  // ホームから徒歩範囲の中だけで届くセルに絞り、無ければ置かない。
+  if (stageNo === 16 && typeof window !== 'undefined'
+    && typeof (window as any).stage16WalkReachableKeysForGrid === 'function' && far) {
+    const bossHotspot = (Array.isArray(hotspots) && hotspots.length) ? hotspots[0]! : { r: farR, c: farC };
+    const reachable = (window as any).stage16WalkReachableKeysForGrid(
+      grid, cols, rows, bossHotspot,
+      typeof window.CELL === 'number' ? window.CELL : 5) as Set<string>;
+    deadEnds = deadEnds.filter(d => reachable.has(`${d.r},${d.c}`));
+  }
   const dayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : '';
   let daySalt = 0;
   for (let i = 0; i < dayKey.length; i++) daySalt = (daySalt * 31 + dayKey.charCodeAt(i)) >>> 0;
@@ -9208,6 +9220,12 @@ function updateVillagerProximity(): void {
     if (near && typeof updateVillagerHint === 'function') updateVillagerHint(true);
     if (near && justPressed && performance.now() >= v.cooldownUntil) {
       v.cooldownUntil = performance.now() + 800;
+      // 2026/12/15 追加(同系統点検): 話す相手と向かい合う向きにする
+      // (村人が背を向けたまま話す形を避ける。会話内容は不変)
+      if (v.mesh) {
+        v.mesh.rotation.y = Math.atan2(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
+        player.rotation.y = Math.atan2(v.mesh.position.x - player.position.x, v.mesh.position.z - player.position.z);
+      }
       const lines = (typeof v.dialogueLines === 'function') ? v.dialogueLines() : v.dialogueLines;
       // 2026/12/03 追加(de): 仲良し2人組は会話のあとに返事の選択肢を出すため、
       // onDialogueComplete があれば showDialogue に渡す(村人には無いので従来通り)。
@@ -11180,6 +11198,8 @@ function startTrainerChallenge(t: MazeTrainer): void {
   const player = window.player;
   if (player && t.mesh) {
     t.mesh.rotation.y = Math.atan2(player.position.x - t.mesh.position.x, player.position.z - t.mesh.position.z);
+    // 2026/12/15 追加(同系統点検): 主人公もトレーナーの方を向いて話す
+    player.rotation.y = Math.atan2(t.mesh.position.x - player.position.x, t.mesh.position.z - player.position.z);
   }
   const beaten = isTrainerBeaten(t.stageNo, t.floorNo);
   let lines = beaten ? t.def.rematch : t.def.challenge;
@@ -11656,6 +11676,65 @@ function spawnTakeoEnemy(x: number, z: number): void {
   });
 }
 
+/**
+ * 2026/12/15 追加(ボスのフィールド会話): ステージ番号から、そのステージの
+ * ボスの敵タイプ番号を引く。ステージ11のおにぎりロードだけは
+ * STAGE_BOSS_TYPE_IDX に載っていない専用管理(idx40)なので名前で引く。
+ * 見つからなければ null(会話演出は出さず、従来どおり会話だけ流す)。
+ */
+function bossDialogueTypeIdxForStage(stageNo: number): number | null {
+  const map = (typeof window !== 'undefined' && window.STAGE_BOSS_TYPE_IDX) ? window.STAGE_BOSS_TYPE_IDX : null;
+  if (map && typeof map[stageNo] === 'number') return map[stageNo];
+  if (stageNo === 11 && typeof window !== 'undefined' && Array.isArray(window.ENEMY_TYPES)) {
+    const idx = window.ENEMY_TYPES.findIndex((t: any) => t && t.name === 'おにぎりロード');
+    return idx >= 0 ? idx : null;
+  }
+  return null;
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueTypeIdxForStage = bossDialogueTypeIdxForStage;
+
+/**
+ * 2026/12/15 追加(ボスのフィールド会話): 門の前で主人公と向かい合って話す
+ * ための、戦闘にはならないボス本体の演出モデルを作る。
+ * 見た目は spawnBoss() のフィールド配置と同じ作法(輪郭・手足方針・
+ * 目標身長への正規化)にそろえ、大きさも戦闘突入時と落差が出ないようにする。
+ * 敵リスト(enemies)には入れないので、接触・追跡・エンカウントは起きない。
+ * 素材は呼び出し側(main.ts の会話演出)が片付ける。
+ */
+function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: string; height: number; span: number } | null {
+  const idx = bossDialogueTypeIdxForStage(stageNo);
+  if (idx === null) return null;
+  const enemyTypes = (typeof window !== 'undefined' && window.ENEMY_TYPES) || [];
+  const baseType = enemyTypes[idx];
+  if (!baseType || typeof baseType.build !== 'function') return null;
+  let mesh: any = null;
+  try {
+    mesh = baseType.build();
+    const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
+    if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
+    applyFieldLimbPolicy(mesh, baseType.name);
+    // 大きさは spawnBoss() と同じ決まり(おにぎりロード・飴の大龍は巨大なまま)
+    const isFieldGiantBoss = baseType.name === 'おにぎりロード';
+    const isFieldDragonBoss = baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
+    const targetHeight = isFieldDragonBoss ? 4.6
+      : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number' ? window.ONIGIRI_LORD_GIANT_HEIGHT : 4.3)
+      : (typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number' ? window.FIELD_BOSS_TARGET_HEIGHT : 3.6);
+    const maxSpan = isFieldDragonBoss ? 6.2
+      : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number' ? window.ONIGIRI_LORD_GIANT_SPAN : 7.6)
+      : (typeof window.FIELD_BOSS_MAX_SPAN === 'number' ? window.FIELD_BOSS_MAX_SPAN : 3.9);
+    const normalized = normalizeFieldBossMesh(mesh, targetHeight, maxSpan);
+    const bounds = new THREE.Box3().setFromObject(mesh);
+    const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+    mesh.userData.bossDialoguePreview = true;
+    return { mesh, name: baseType.name, height: normalized.height, span: Number.isFinite(span) ? span : maxSpan };
+  } catch (e) {
+    // モデル生成に失敗しても会話自体は止めない(演出なしで従来どおり流す)
+    if (mesh && typeof disposeStageGeometry === 'function') disposeStageGeometry(mesh);
+    return null;
+  }
+}
+if (typeof window !== 'undefined') (window as any).buildBossDialoguePreviewMesh = buildBossDialoguePreviewMesh;
+
 function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpMult: number; atkMult: number }): void {
   const enemyTypes = window.ENEMY_TYPES || [];
   const baseType = enemyTypes[enemyTypeIdx];
@@ -11721,6 +11800,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
   // 2026/12/13追加: 裏ボス飴の大龍はフィールドでも戦闘と同じ巨大さで立たせる
+  // 2026/12/15 修正(実機感想): 戦闘側の縮小(高さ5.0→3.4)に合わせ、
+  // フィールドも高さ4.6→4.0・幅6.2→5.2へ。通常ボス(3.6)よりは大きい。
   const isFieldDragonBoss = !!baseType && baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
@@ -11728,8 +11809,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   const fieldGiantMaxSpan = typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number'
     ? window.ONIGIRI_LORD_GIANT_SPAN
     : 7.6;
-  const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.6 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
-  const effectiveFieldMaxSpan = isFieldDragonBoss ? 6.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
+  const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.0 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
+  const effectiveFieldMaxSpan = isFieldDragonBoss ? 5.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
   const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
@@ -11759,6 +11840,11 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
    ステージオブジェクトの一括削除
 --------------------------------------------------------- */
 function clearStageObjects(): void {
+  // 2026/12/15 追加(ボスのフィールド会話): 場面が変わったら、門前で話していた
+  // ボスの演出モデルと会話カメラを必ず片付ける(ボスの間へ入った直後など)。
+  if (typeof window !== 'undefined' && typeof (window as any).endBossDialogueStaging === 'function') {
+    (window as any).endBossDialogueStaging(true);
+  }
   // 2026/12/09 追加(Phase 0): 前フロアの配置台帳を持ち越さない
   currentPlacementLedger = null;
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }

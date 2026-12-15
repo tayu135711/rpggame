@@ -157,8 +157,8 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     villageWall: 0x5a6470, villageFloor: 0x2e3238,
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
     glow: 0xffc86a, rock: 0x9a6f42,
-    introGuide: '忘れられた倉庫：たな卸しラッシュのあと、奥の事務室へ',
-    floorGuide: '倉庫：入口のベルでたな卸しラッシュ！ 緑テープの荷物は仕分け箱へ',
+    introGuide: '忘れられた倉庫：入口のベルで3分の仕分け開始。終わったら奥の事務室へ',
+    floorGuide: '倉庫：入口のベルを鳴らそう。3分間、荷物に近づいて調べ、新鮮はOKスタンプ・緑テープは仕分け箱へ',
     bossGuide: '倉庫の事務室：たな卸し大佐に立ちむかおう',
     gateLabel: '事務室へ すすみますか？',
     gateDesc: '期限を見ずに しまいこんだ 倉庫の主が いる場所だ',
@@ -1259,6 +1259,158 @@ function stage16WalkAllowed(
   if (inside(x, z)) return true;
   if (typeof fromX === 'number' && typeof fromZ === 'number' && !inside(fromX, fromZ)) return true;
   return false;
+}
+
+/**
+ * 徒歩範囲の中だけで、壁を越えずに歩いて届くセル (純粋関数)。
+ * 2026/12/14 修正(最後の全点検): 徒歩範囲の円が重なっていても、壁で
+ * 隔てられていれば歩いては届かない。回復の泉・隠し入口・夜の宝箱が
+ * 「範囲内なのに到達できない」場所に置かれていたため、配置の候補は
+ * この到達可能性で絞る。セル中心が範囲内にあるセル同士を、壁の無い
+ * 辺でつないでBFSする(開始セルは範囲外でも起点として含める)。
+ */
+function stage16WalkReachableCells(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number,
+  starts: Stage16RouteCell[], zones: Stage16WalkZone[], cellConst: number = 5,
+): Set<string> {
+  const centerX = (c: number) => (c - (cols - 1) / 2) * cellConst;
+  const centerZ = (r: number) => (r - (rows - 1) / 2) * cellConst;
+  const inside = (r: number, c: number) => zones.some(
+    zn => Math.hypot(centerX(c) - zn.x, centerZ(r) - zn.z) <= zn.r);
+  const seen = new Set<string>();
+  const queue: Stage16RouteCell[] = [];
+  for (const st of starts) {
+    const key = `${st.r},${st.c}`;
+    if (!seen.has(key)) { seen.add(key); queue.push(st); }
+  }
+  while (queue.length) {
+    const cur = queue.shift()!;
+    const cell = grid[cur.r] && grid[cur.r]![cur.c];
+    if (!cell || !cell.walls) continue;
+    const next: Array<{ r: number; c: number; open: boolean }> = [
+      { r: cur.r - 1, c: cur.c, open: !cell.walls.N },
+      { r: cur.r + 1, c: cur.c, open: !cell.walls.S },
+      { r: cur.r, c: cur.c + 1, open: !cell.walls.E },
+      { r: cur.r, c: cur.c - 1, open: !cell.walls.W },
+    ];
+    for (const nb of next) {
+      if (!nb.open || nb.r < 0 || nb.r >= rows || nb.c < 0 || nb.c >= cols) continue;
+      const key = `${nb.r},${nb.c}`;
+      if (seen.has(key) || !inside(nb.r, nb.c)) continue;
+      seen.add(key);
+      queue.push({ r: nb.r, c: nb.c });
+    }
+  }
+  return seen;
+}
+
+/**
+ * ステージ16で、ホームから歩いて届くセル全部 (純粋関数)。
+ * 夜の宝箱の配置(maze-generate.ts)が、到達できない宝箱を置かない
+ * ようにするために window 経由で参照する。経路は決定的なので、
+ * 配置側で作り直しても実際の線路と一致する。
+ */
+function stage16WalkReachableKeysForGrid(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number, bossCell: Stage16RouteCell, cellConst: number = 5,
+  includeRouteCells: boolean = false,
+): Set<string> {
+  const route = stage16BuildTrolleyRoute(grid, cols, rows, bossCell, [`${bossCell.r},${bossCell.c}`]);
+  const stations: Stage16RouteCell[] = [
+    route.mainPath[0]!,
+    ...route.stopIndices.map(i => route.mainPath[i]!),
+    route.mainPath[route.gateIndex]!,
+    ...route.branches.map(b => b.path[b.path.length - 1]!),
+  ];
+  const centerX = (c: number) => (c - (cols - 1) / 2) * cellConst;
+  const centerZ = (r: number) => (r - (rows - 1) / 2) * cellConst;
+  const zones: Stage16WalkZone[] = stations.map(st => ({ x: centerX(st.c), z: centerZ(st.r), r: 8 }));
+  zones.push({ x: centerX(bossCell.c), z: centerZ(bossCell.r), r: 7 });
+  const reachable = stage16WalkReachableCells(grid, cols, rows, stations, zones, cellConst);
+  // 線路・ホームのセル自体は配置先にしない(枝の停留所で飴の糸の山や
+  // トロッコと重なってしまうため)。隠し入口だけは線路沿いの外周セルも
+  // 入口になりうるため、includeRouteCells で含められるようにする。
+  if (!includeRouteCells) {
+    for (const p of route.mainPath) reachable.delete(`${p.r},${p.c}`);
+    for (const b of route.branches) for (const p of b.path) reachable.delete(`${p.r},${p.c}`);
+  }
+  return reachable;
+}
+if (typeof window !== 'undefined') {
+  (window as any).stage16WalkReachableKeysForGrid = stage16WalkReachableKeysForGrid;
+}
+
+/**
+ * 回復の泉の置き場 (純粋関数)。
+ * 2026/12/14 修正(最後の全点検): 従来はボスの門から幾何学的に近い
+ * 空きセルを選んでいたため、ステージ15では門から24セル先、ステージ16
+ * では徒歩範囲の外側に隔てられて歩いて届かない場所に置かれていた。
+ * 15は門からの経路距離が一番近いセル、16は門前ホームから徒歩範囲の
+ * 中だけで届くセルの中から門に近いセルを選ぶ。候補が無ければ null
+ * (呼び出し側が従来の選び方へ戻す)。数値・報酬・IDは変えない。
+ */
+function lateStageHealCell(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } }>>,
+  cols: number, rows: number, bossCell: Stage16RouteCell,
+  blockedKeys: Set<string>, gateCell: Stage16RouteCell | null, cellConst: number = 5,
+): Stage16RouteCell | null {
+  const free = (r: number, c: number) => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+    if (r === bossCell.r && c === bossCell.c) return false;
+    if (blockedKeys.has(`${r},${c}`)) return false;
+    const cell = grid[r] && grid[r]![c];
+    return !!cell && !!cell.walls
+      && (!cell.walls.N || !cell.walls.S || !cell.walls.E || !cell.walls.W);
+  };
+  // ボスの門からの経路距離
+  const dist: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const queue: Stage16RouteCell[] = [bossCell];
+  dist[bossCell.r]![bossCell.c] = 0;
+  while (queue.length) {
+    const cur = queue.shift()!;
+    const cell = grid[cur.r] && grid[cur.r]![cur.c];
+    if (!cell || !cell.walls) continue;
+    const next: Array<{ r: number; c: number; open: boolean }> = [
+      { r: cur.r - 1, c: cur.c, open: !cell.walls.N },
+      { r: cur.r + 1, c: cur.c, open: !cell.walls.S },
+      { r: cur.r, c: cur.c + 1, open: !cell.walls.E },
+      { r: cur.r, c: cur.c - 1, open: !cell.walls.W },
+    ];
+    for (const nb of next) {
+      if (!nb.open || nb.r < 0 || nb.r >= rows || nb.c < 0 || nb.c >= cols) continue;
+      if (dist[nb.r]![nb.c] !== -1) continue;
+      dist[nb.r]![nb.c] = dist[cur.r]![cur.c]! + 1;
+      queue.push({ r: nb.r, c: nb.c });
+    }
+  }
+  let candidates: Stage16RouteCell[] = [];
+  if (gateCell) {
+    const centerX = (c: number) => (c - (cols - 1) / 2) * cellConst;
+    const centerZ = (r: number) => (r - (rows - 1) / 2) * cellConst;
+    const reachable = stage16WalkReachableCells(grid, cols, rows, [gateCell], [
+      { x: centerX(gateCell.c), z: centerZ(gateCell.r), r: 8 },
+      { x: centerX(bossCell.c), z: centerZ(bossCell.r), r: 7 },
+    ], cellConst);
+    candidates = [...reachable]
+      .map(key => { const [r, c] = key.split(',').map(Number); return { r: r!, c: c! }; })
+      .filter(p => free(p.r, p.c)
+        && !(p.r === gateCell.r && p.c === gateCell.c)
+        && Math.max(Math.abs(p.r - bossCell.r), Math.abs(p.c - bossCell.c)) <= 3);
+  } else {
+    for (let r = bossCell.r - 2; r <= bossCell.r + 2; r++) {
+      for (let c = bossCell.c - 2; c <= bossCell.c + 2; c++) {
+        if (free(r, c)) candidates.push({ r, c });
+      }
+    }
+  }
+  candidates = candidates.filter(p => dist[p.r]![p.c]! > 0);
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (dist[a.r]![a.c]! - dist[b.r]![b.c]!)
+    || (Math.max(Math.abs(a.r - bossCell.r), Math.abs(a.c - bossCell.c))
+      - Math.max(Math.abs(b.r - bossCell.r), Math.abs(b.c - bossCell.c)))
+    || (a.r - b.r) || (a.c - b.c));
+  return candidates[0]!;
 }
 
 interface Stage16Node {
@@ -2507,6 +2659,7 @@ if (typeof window !== 'undefined') {
       ? chests.map((ch: any) => ch && ch.id) : [],
   });
   (window as any).stage16BoardTrolley = stage16BoardTrolley;
+  (window as any).stage16WalkReachableCells = stage16WalkReachableCells;
 }
 
 /* ---------------------------------------------------------
@@ -2895,6 +3048,12 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   vendor.position.set(x, 0, z - 0.55);
   scene.add(vendor);
   stageDecorations.push(vendor);
+  // 2026/12/14 修正(最後の全点検): 屋台と店主を通り抜けられないようにする。
+  // カウンター(幅1.5)は左右2つの円で、店主は小さな円で塞ぐ。操作半径1.9は
+  // その外から届くため、屋台ラッシュ/買い物の開始は妨げない。
+  obstacles.push({ x: x - 0.45, z, r: 0.45 });
+  obstacles.push({ x: x + 0.45, z, r: 0.45 });
+  obstacles.push({ x, z: z - 0.55, r: 0.35 });
   // 2026/12/06 変更(曜日イベント Phase 4): 屋台はまず「屋台ラッシュ」の入口になり、
   // ラッシュが終わったあとは従来どおり買い物の屋台として開く。
   const stallInteract: LateStageInteractable = {
@@ -3266,12 +3425,15 @@ interface Warehouse102Rush {
   spawnTimer: number;
   nextBelt: number;
   lastGuideSecond: number;
+  announcedMinute: boolean;    // のこり1分の案内を出したか(フロア内だけ)
+  announcedHalfMinute: boolean; // のこり30秒の案内を出したか(フロア内だけ)
 }
 function freshWarehouse102Rush(): Warehouse102Rush {
   return {
     state: 'idle', timeLeft: 0, score: 0, combo: 0,
     correct: 0, judged: 0, spoiledPassed: 0,
     spawnTimer: 0, nextBelt: 0, lastGuideSecond: -1,
+    announcedMinute: false, announcedHalfMinute: false,
   };
 }
 let warehouse102Belts: Warehouse102Belt[] = [];
@@ -3282,6 +3444,7 @@ let warehouse102BellInteract: LateStageInteractable | null = null;
 
 function clearWarehouse102Belts(): void {
   warehouse102Belts = [];
+  (window as any).warehouse102BeltCellKeys = new Set<string>();
   warehouse102CargoList = [];
   warehouse102Rush = freshWarehouse102Rush();
   warehouse102SortChoiceOpen = false;
@@ -3305,15 +3468,20 @@ interface Warehouse102BeltRun { horizontal: boolean; cells: { r: number; c: numb
  * 2セル以上の区間を集め、長い順(同点なら入口から遠い順)に最大2本を選ぶ。
  * 2本目は1本目とセルが重ならないものにする。
  */
-function findWarehouse102BeltRuns(grid: any[][], cols: number, rows: number): Warehouse102BeltRun[] {
-  const segments: Warehouse102BeltRun[] = [];
+function findWarehouse102BeltRuns(
+  grid: any[][],
+  cols: number,
+  rows: number,
+  reserved: Set<string> = new Set(),
+): Warehouse102BeltRun[] {
+  const rawSegments: Warehouse102BeltRun[] = [];
   for (let r = 0; r < rows; r++) {
     let start = 0;
     for (let c = 0; c < cols; c++) {
       const open = c < cols - 1 && !!(grid[r]?.[c]?.walls) && grid[r][c].walls.E === false;
       if (!open) {
         if (c - start + 1 >= 2) {
-          segments.push({ horizontal: true, cells: Array.from({ length: c - start + 1 }, (_, i) => ({ r, c: start + i })) });
+          rawSegments.push({ horizontal: true, cells: Array.from({ length: c - start + 1 }, (_, i) => ({ r, c: start + i })) });
         }
         start = c + 1;
       }
@@ -3325,11 +3493,27 @@ function findWarehouse102BeltRuns(grid: any[][], cols: number, rows: number): Wa
       const open = r < rows - 1 && !!(grid[r]?.[c]?.walls) && grid[r][c].walls.S === false;
       if (!open) {
         if (r - start + 1 >= 2) {
-          segments.push({ horizontal: false, cells: Array.from({ length: r - start + 1 }, (_, i) => ({ r: start + i, c })) });
+          rawSegments.push({ horizontal: false, cells: Array.from({ length: r - start + 1 }, (_, i) => ({ r: start + i, c })) });
         }
         start = r + 1;
       }
     }
+  }
+  // 2026/12/14 修正(最後の全点検): 敵・仲良し・トレーナー・入口・ボス門の
+  // 予約セルを通るベルトは、そのセルで区切る。ベルトの見た目とドリフト帯が
+  // 敵の足元に重なる状態を避け、残った2セル以上の区間だけを候補にする。
+  const segments: Warehouse102BeltRun[] = [];
+  for (const run of rawSegments) {
+    let cells: { r: number; c: number }[] = [];
+    const flush = () => {
+      if (cells.length >= 2) segments.push({ horizontal: run.horizontal, cells });
+      cells = [];
+    };
+    for (const cell of run.cells) {
+      if (reserved.has(`${cell.r},${cell.c}`)) flush();
+      else cells.push(cell);
+    }
+    flush();
   }
   // 2026/12/06 変更(曜日イベント Phase 2・棚卸しラッシュ): ラッシュの会場は入口寄りに
   // 寄せる。長さが最優先なのは従来どおりだが、同程度なら入口に近いレーンを選ぶ
@@ -3448,7 +3632,7 @@ function refreshWarehouse102RushGuide(force: boolean): void {
     rush.lastGuideSecond = sec;
     const mm = Math.floor(sec / 60);
     const ss = String(sec % 60).padStart(2, '0');
-    setLateStageGuide(`たな卸しラッシュ！ のこり ${mm}:${ss} ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
+    setLateStageGuide(`たな卸しラッシュ！ のこり ${mm}:${ss} ／ 荷物に近づいて調べよう ／ スコア ${rush.score}（${rush.combo}れんぞく中）`);
   } else if (rush.state === 'done') {
     setLateStageGuide('倉庫：棚卸し完了！ 奥の事務室で たな卸し大佐が待っている');
   }
@@ -3477,8 +3661,8 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   if (gateNoEl) gateNoEl.innerHTML = '';
   titleEl.textContent = '荷物を 仕分ける';
   qEl.textContent = cargo.kind === 'spoiled'
-    ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする……'
-    : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。';
+    ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする…… どう仕分ける？'
+    : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。どう仕分ける？';
   if (resultEl) resultEl.style.display = 'none';
   if (nextBtn) nextBtn.style.display = 'none';
   optsEl.style.display = 'grid';
@@ -3583,7 +3767,7 @@ function buildWarehouse102BellMesh(): any {
   return g;
 }
 
-/** 開始ベルを鳴らしたとき: ルールを2行だけ伝えてラッシュ開始 */
+/** 開始ベルを鳴らしたとき: やること・時間・失敗・終了後を短く伝えてラッシュ開始 */
 function startWarehouse102Rush(): void {
   if (warehouse102Rush.state !== 'idle') return;
   const begin = () => {
@@ -3595,12 +3779,17 @@ function startWarehouse102Rush(): void {
     if (warehouse102BellInteract) warehouse102BellInteract.done = true;
     spawnWarehouse102RushCargo();
     refreshWarehouse102RushGuide(true);
+    if (typeof window.showToast === 'function') {
+      window.showToast('荷物に近づいて調べよう！ 新鮮はOKスタンプ、緑テープは仕分け箱へ');
+    }
     warehouse102Sfx('goldChest');
   };
   if (typeof window.showDialogue === 'function') {
     window.showDialogue([
-      { name: 'たな卸しベル', text: 'チーン！ たな卸しラッシュ、スタート！' },
-      { name: 'たな卸しベル', text: '流れてくる荷物を仕分けよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。間違えるとてきが出るよ！' },
+      { name: 'たな卸しベル', text: 'チーン！ たな卸しラッシュ、スタート！ 制限時間は3分だよ。' },
+      { name: 'たな卸しベル', text: '流れてくる荷物に近づいて調べよう。新鮮なら OKスタンプ、緑テープの期限切れは 仕分け箱へ。' },
+      { name: 'たな卸しベル', text: '間違えるとてきが出る。荷物がたまりすぎると そのまま出荷されて、期限切れだと減点だよ。' },
+      { name: 'たな卸しベル', text: '時間切れで終了。スコアでランクとボーナスが決まって、事務室の扉が開くよ！' },
     ], begin);
   } else {
     begin();
@@ -3641,6 +3830,15 @@ function updateWarehouse102Rush(dt: number): void {
   const rush = warehouse102Rush;
   if (rush.state !== 'running' || warehouse102RushPaused()) return;
   rush.timeLeft -= dt;
+  // 途中の案内: のこり1分と30秒で一度ずつ、次にやることを知らせる
+  if (!rush.announcedMinute && rush.timeLeft <= 60 && rush.timeLeft > 0) {
+    rush.announcedMinute = true;
+    if (typeof window.showToast === 'function') window.showToast('のこり1分！ 荷物を仕分け続けよう');
+  }
+  if (!rush.announcedHalfMinute && rush.timeLeft <= 30 && rush.timeLeft > 0) {
+    rush.announcedHalfMinute = true;
+    if (typeof window.showToast === 'function') window.showToast('のこり30秒！ たまった荷物から仕分けよう');
+  }
   rush.spawnTimer -= dt;
   if (rush.spawnTimer <= 0) {
     rush.spawnTimer = WAREHOUSE102_RUSH_SPAWN_INTERVAL;
@@ -3715,11 +3913,11 @@ function warehouse102GateBlocked(): boolean {
     window.showDialogue(warehouse102Rush.state === 'running'
       ? [
         '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
-        { name: 'あなた', text: 'ラッシュの途中だ。ベルトの荷物を 仕分けきろう！' },
+        { name: 'あなた', text: 'ラッシュの途中だ。のこり時間までに、ベルトの荷物に近づいて仕分けよう！' },
       ]
       : [
         '事務室の扉には「棚卸し中は 立ち入り禁止」の札が かかっている。',
-        { name: 'あなた', text: '先に たな卸しラッシュを 終わらせよう。入口のベルを鳴らすと 始まるよ。' },
+        { name: 'あなた', text: '先に たな卸しラッシュを終わらせよう。入口のベルを鳴らすと、3分の仕分けが始まるよ。' },
       ]);
   }
   return true;
@@ -3728,7 +3926,7 @@ function warehouse102GateBlocked(): boolean {
 
 function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reserved: Set<string>): void {
   clearWarehouse102Belts();
-  const runs = findWarehouse102BeltRuns(grid, cols, rows);
+  const runs = findWarehouse102BeltRuns(grid, cols, rows, reserved);
   if (!runs.length) {
     // 帯にできる通路が無い地形では、ラッシュは行わず事務室へ直行できるようにする(予備)
     warehouse102Rush.state = 'done';
@@ -3736,6 +3934,7 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
     return;
   }
   const startWX = cellToWorldX(0), startWZ = cellToWorldZ(0);
+  const beltCellKeys = new Set<string>();
   runs.forEach((run) => {
     const first = run.cells[0]!;
     const last = run.cells[run.cells.length - 1]!;
@@ -3757,9 +3956,14 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
     };
     warehouse102Belts.push(belt);
     lateStageDriftZones.push({ x: belt.cx, z: belt.cz, dx: belt.dx, dz: belt.dz, halfLen: belt.halfLen, halfWid: 1.7 });
-    run.cells.forEach((cell) => reserved.add(`${cell.r},${cell.c}`));
+    run.cells.forEach((cell) => {
+      reserved.add(`${cell.r},${cell.c}`);
+      beltCellKeys.add(`${cell.r},${cell.c}`);
+    });
     buildWarehouse102BeltVisual(belt);
   });
+  // 隠し部屋はこの後に置かれるため、入口セルがベルトと重ならないよう共有する。
+  (window as any).warehouse102BeltCellKeys = beltCellKeys;
   // 開始ベルを入口のそばに置く(ラッシュはここから始める)
   const bell = buildWarehouse102BellMesh();
   bell.position.set(startWX + 1.7, 0, startWZ + 1.9);
@@ -6270,7 +6474,23 @@ function setupLateStageFloor1(no: number) {
           if (Math.max(Math.abs(r - bossCell.r), Math.abs(c - bossCell.c)) < 2) continue;
           const nearStation = stage16StationCells.some(
             st => Math.max(Math.abs(st.r - r), Math.abs(st.c - c)) <= 2);
-          if (nearStation) stage16HiddenPreferredKeys.push(`${r},${c}`);
+          if (!nearStation) continue;
+          // 2026/12/14 修正(最後の全点検): ホームからチェビシェフ距離2以内
+          // でも、壁で隔てられていれば徒歩範囲の中だけでは届かない
+          // (実測: 入口セル(4,10)は最寄りホームから経路48セル先で、
+          // 隠し部屋へ歩いて行けなかった)。ホームの徒歩範囲と隠し壁の
+          // 範囲(r7)の中だけで到達できるセルだけを優先候補にする。
+          const cellConst16 = typeof window.CELL === 'number' ? window.CELL : 5;
+          const wallZones: Stage16WalkZone[] = stage16StationCells.map(st => ({
+            x: cellToWorldX(st.c), z: cellToWorldZ(st.r), r: 8,
+          }));
+          if (r === 0) wallZones.push({ x: cellToWorldX(c), z: cellToWorldZ(r) - cellConst16 / 2, r: 7 });
+          if (r === rows - 1) wallZones.push({ x: cellToWorldX(c), z: cellToWorldZ(r) + cellConst16 / 2, r: 7 });
+          if (c === 0) wallZones.push({ x: cellToWorldX(c) - cellConst16 / 2, z: cellToWorldZ(r), r: 7 });
+          if (c === cols - 1) wallZones.push({ x: cellToWorldX(c) + cellConst16 / 2, z: cellToWorldZ(r), r: 7 });
+          const reachable = stage16WalkReachableCells(
+            grid, cols, rows, stage16StationCells, wallZones, cellConst16);
+          if (reachable.has(`${r},${c}`)) stage16HiddenPreferredKeys.push(`${r},${c}`);
         }
       }
       (window as any).stage16HiddenPreferredKeys = stage16HiddenPreferredKeys;
@@ -6309,6 +6529,23 @@ function setupLateStageFloor1(no: number) {
     const used = new Set([`0,0`, `${bossCell.r},${bossCell.c}`]);
     // 2026/12/13 追加(ステージ16刷新): 線路のセルには仲良し・トレーナー・回復も置かない
     if (no === 16) for (const p of stage16RouteCells) used.add(`${p.r},${p.c}`);
+    // 2026/12/14 修正(最後の全点検): 15・16の回復の泉の置き場は、敵や
+    // NPCに候補セルを先に取られないよう、配置の最初に確保する。
+    // 幾何学的な近さではなく経路・徒歩範囲で実際に届く場所を選ぶ。
+    let healCellReserved: Stage16RouteCell | null = null;
+    if (no === 15 || no === 16) {
+      const healBlocked = new Set<string>(used);
+      if (ledgerLate) {
+        for (const cl of ledgerLate.claimsList()) healBlocked.add(`${cl.r},${cl.c}`);
+      }
+      healCellReserved = lateStageHealCell(grid, cols, rows, bossCell, healBlocked,
+        no === 16 && stage16Route ? stage16Route.mainPath[stage16Route.gateIndex]! : null,
+        typeof window.CELL === 'number' ? window.CELL : 5);
+      if (healCellReserved) {
+        used.add(`${healCellReserved.r},${healCellReserved.c}`);
+        if (ledgerLate) ledgerLate.claim(healCellReserved.r, healCellReserved.c, 'heal');
+      }
+    }
     // 2026/12/14 追加(移動はトロッコだけ): ステージ16では敵・仲良し・
     // トレーナーをホーム周辺(徒歩範囲内)に置き、トロッコで回って
     // 会える形にする。総数・敵プール・報酬は従来どおり。
@@ -6418,7 +6655,10 @@ function setupLateStageFloor1(no: number) {
       nextAction: () => setupLateStageBossArena(no),
     });
 
-    const healCell = findNearbyFreeCell(bossCell.r, bossCell.c, used);
+    // 2026/12/14 修正(最後の全点検): 15・16の回復の泉は配置の最初に
+    // 確保したセル(healCellReserved)へ置く。候補が無かった場合だけ
+    // 従来の選び方へ戻す。
+    const healCell = healCellReserved ?? findNearbyFreeCell(bossCell.r, bossCell.c, used);
     if (healCell) {
       used.add(`${healCell.r},${healCell.c}`);
       if (ledgerLate) ledgerLate.claim(healCell.r, healCell.c, 'heal');

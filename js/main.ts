@@ -566,6 +566,578 @@ function clampMazeCameraTarget(
 }
 if (typeof window !== 'undefined') (window as any).clampMazeCameraTarget = clampMazeCameraTarget;
 
+/* ---------------------------------------------------------
+   ボスのフィールド会話の演出 (2026/12/15 追加)
+   門の前で会話が始まっても、ボス本体は門の向こう(ボスの間)にしか
+   おらず、主人公と門と会話ボックスだけが見えていた。会話の間だけ
+   ボス本体を門の前に立たせ、主人公と向かい合う姿を、見下ろしでは
+   ない目線の高さの横構図で映す。会話内容・選択肢・戦闘数値・
+   解放条件は変えない。確認ダイアログの間も構図を保ち、「いいえ」
+   ならカメラを戻しながらボスは消え、「はい」ならボスの間へ進む
+   (場面切替の clearStageObjects が片付ける)。
+--------------------------------------------------------- */
+interface BossDialogueShot {
+  axisX: number; axisZ: number;       // ボス→主人公の向き(単位ベクトル)
+  bossX: number; bossZ: number;
+  playerX: number; playerZ: number;
+  camX: number; camY: number; camZ: number;
+  lookX: number; lookY: number; lookZ: number;
+  distance: number;
+}
+
+/**
+ * 向かい合う二人を横から映す構図を計算する(純粋関数・テスト対象)。
+ * axis はボスから主人公への向き。カメラはその軸の横(sideSign 側)に置き、
+ * 主人公側へ少し寄せて斜め前から見る(両者の顔の向きが読める)。
+ * 距離は「ボスの全身が会話ボックスの上に入る」高さ条件と
+ * 「二人の間隔が画面幅に入る」横条件の大きい方で決める。
+ */
+function computeBossDialogueShot(opts: {
+  bossX: number; bossZ: number; playerX: number; playerZ: number;
+  bossHeight: number; bossSpan: number; aspect: number; sideSign: number;
+}): BossDialogueShot {
+  let axisX = opts.playerX - opts.bossX;
+  let axisZ = opts.playerZ - opts.bossZ;
+  const axisLen = Math.hypot(axisX, axisZ) || 1;
+  axisX /= axisLen; axisZ /= axisLen;
+  const separation = axisLen;
+  // 横方向(軸を90度回した向き)。南から近づく通常の門では東側が +1 で、
+  // 主人公が画面左・ボスが画面右になる。
+  const sideX = axisZ * (opts.sideSign >= 0 ? 1 : -1);
+  const sideZ = -axisX * (opts.sideSign >= 0 ? 1 : -1);
+  const midX = (opts.bossX + opts.playerX) / 2;
+  const midZ = (opts.bossZ + opts.playerZ) / 2;
+  const tanHalfFov = Math.tan((FIELD_CAMERA_BASE_FOV * Math.PI / 180) / 2);
+  const aspect = Math.max(1.2, opts.aspect || 1.78);
+  // 会話ボックスが画面下を占める分、ボスの全身は画面高さの約6割に収める。
+  // スマホ横持ちは会話ボックスの占有率が高いので、さらに引く。
+  // 2026/12/15 背景の見直し: 以前より少し寄せて、空と手前の地面の空白を
+  // 減らし、門・壁・模様のある地面が背景に入る大きさにする。
+  const heightFill = aspect > 1.9 ? 0.44 : 0.57;
+  const distByHeight = opts.bossHeight / (2 * tanHalfFov * heightFill);
+  // 注視点をボス寄りにずらす分と、主人公側へ寄せたカメラで主人公が
+  // 近く大きく映る分を見込んで、間隔の0.58倍で横幅を確保する
+  const distByWidth = (separation * 0.58 + opts.bossSpan / 2 + 0.9) / (tanHalfFov * aspect * 0.92);
+  const distance = Math.max(5.0, Math.min(16.5, Math.max(distByHeight, distByWidth)));
+  const lookY = Math.max(1.05, Math.min(1.8, opts.bossHeight * 0.38));
+  // 離れた二人(ステージ9衛兵など)は、主人公側への寄せとボス寄りの注視で
+  // 主人公が画面端へ押し出されていた。間隔が大きいほど寄せを弱め、
+  // アリーナの松明や旗といった背景ごと両者を画面内に収める。
+  const wide = Math.max(0, Math.min(1, (separation - 4) / 6));
+  const camAxisOffset = Math.min(distance * (0.30 - wide * 0.16), 2.4 - wide * 1.1);
+  // 注視点をボス寄りにすると二人が画面左へ寄り、右側に門と模様の
+  // ある地面が入り、左の素っ気ない場外が画面から外れる
+  const lookShift = Math.min(separation * 0.20, 0.85) * (1 - wide * 0.75);
+  return {
+    axisX, axisZ,
+    bossX: opts.bossX, bossZ: opts.bossZ,
+    playerX: opts.playerX, playerZ: opts.playerZ,
+    // 主人公側へ少し寄せた斜め横。目線の高さ+0.75で、見下ろしには
+    // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
+    camX: midX + sideX * distance + axisX * camAxisOffset,
+    camY: lookY + 0.75,
+    camZ: midZ + sideZ * distance + axisZ * camAxisOffset,
+    // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
+    lookX: midX - axisX * lookShift,
+    lookY,
+    lookZ: midZ - axisZ * lookShift,
+    distance,
+  };
+}
+if (typeof window !== 'undefined') (window as any).computeBossDialogueShot = computeBossDialogueShot;
+
+/**
+ * 会話の間だけ既存の光を上げる倍率(純粋関数・テスト対象)。
+ * 舞台セットは置かず、暗いステージでも二人と背景の門・壁・地面が
+ * 沈まないよう、環境光を中心に少しだけ明るくする。点光源は増やさない。
+ * blend 0 で等倍、1 で最大。退場の blend 減少で自然に元へ戻る。
+ */
+function bossDialogueLightBoost(blend: number): { hemi: number; sun: number } {
+  const e = Math.max(0, Math.min(1, blend || 0));
+  return { hemi: 1 + 0.30 * e, sun: 1 + 0.18 * e };
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueLightBoost = bossDialogueLightBoost;
+
+/**
+ * カメラを置く横方向の良さ(純粋関数・テスト対象)。
+ * 背景そのものを見せるため、カメラの反対側に壁や装飾があって
+ * 背景が門・壁・奥行きになる側を優先し、カメラと二人の間を
+ * 遮る壁が多い側は避ける。同点に近い場合は主人公が画面左・
+ * ボスが画面右になる側(+1)を選ぶ。
+ */
+function bossDialogueSideScore(opts: {
+  foregroundWalls: number; backgroundWalls: number; heroLeft: boolean;
+}): number {
+  return opts.backgroundWalls * 1.0
+    - opts.foregroundWalls * 1.6
+    + (opts.heroLeft ? 2.0 : 0);
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueSideScore = bossDialogueSideScore;
+
+interface BossDialogueStagingState {
+  active: boolean;
+  phase: 'in' | 'hold' | 'out';
+  mesh: any;
+  name: string;
+  owned: boolean; // true=演出用に作ったモデル(片付けで破棄) / false=既存の敵モデル(衛兵)
+  height: number;
+  span: number;
+  shot: BossDialogueShot;
+  blend: number;
+  phaseStartedAt: number;
+  closedSince: number; // 会話も確認も閉じている状態が始まった時刻(安全弁)
+  playerFrom: { x: number; z: number; rot: number };
+  playerMark: { x: number; z: number; rot: number } | null;
+  bossRotFrom: number;
+  bossRotTo: number;
+  fadedWalls: { mesh: any; original: any; faded: any }[];
+  fadeMaterials: { mat: any; opacity: number; transparent: boolean }[];
+  registryEntry: any;
+  fogSaved: { near: number; far: number } | null;
+  followers: { mesh: any; fromX: number; fromZ: number; markX: number; markZ: number; rot: number }[];
+  // 会話の間だけ少し明るくする前の、環境光・太陽光の強さ(終わったら戻す)
+  lightSaved: { hemi: number; sun: number } | null;
+}
+let bossDialogueStaging: BossDialogueStagingState | null = null;
+
+function bossDialogueEase(t: number): number {
+  const p = Math.max(0, Math.min(1, t));
+  return p * p * (3 - 2 * p);
+}
+function bossDialogueAngleLerp(from: number, to: number, t: number): number {
+  let diff = to - from;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return from + diff * t;
+}
+
+/**
+ * カメラ候補の横方向について、遮る壁(前景)と背景になる壁・装飾の
+ * 量を数える。背景は二人の向こう側(カメラと反対)を、ボス寄り・
+ * 中央・主人公寄りの3列で数える。背景に壁がある側から撮ると、
+ * 空や場外の素っ気ない地面ではなく、ステージの壁と奥行きが映る。
+ */
+function bossDialogueSideWallCounts(
+  bossX: number, bossZ: number, playerX: number, playerZ: number,
+  axisX: number, axisZ: number, sideX: number, sideZ: number,
+): { foregroundWalls: number; backgroundWalls: number } {
+  if (typeof collidesWithWalls !== 'function') return { foregroundWalls: 0, backgroundWalls: 0 };
+  const midX = (bossX + playerX) / 2;
+  const midZ = (bossZ + playerZ) / 2;
+  let foregroundWalls = 0;
+  for (let d = 1.5; d <= 8; d += 0.75) {
+    if (collidesWithWalls(midX + sideX * d, midZ + sideZ * d, 0.3)) foregroundWalls++;
+  }
+  let backgroundWalls = 0;
+  const separation = Math.hypot(playerX - bossX, playerZ - bossZ);
+  const columns = [-separation / 2, 0, separation / 2];
+  for (const along of columns) {
+    for (let d = 1.5; d <= 7.5; d += 0.75) {
+      const x = midX + axisX * along - sideX * d;
+      const z = midZ + axisZ * along - sideZ * d;
+      if (collidesWithWalls(x, z, 0.3)) backgroundWalls++;
+    }
+  }
+  return { foregroundWalls, backgroundWalls };
+}
+
+/** 主人公の立ち位置として使えるか(壁・障害物・立入禁止に重ならない) */
+function bossDialogueStandable(x: number, z: number): boolean {
+  if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.4)) return false;
+  if (typeof checkCollision === 'function' && checkCollision(x, z, 0.5)) return false;
+  if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(x, z)) return false;
+  return true;
+}
+
+/**
+ * カメラと二人の間にある壁だけを薄くする。横構図では通路の壁が
+ * 必ず視線に入るため。素材は共有(wallMat)なので、対象メッシュだけ
+ * 複製素材へ差し替えて、終わったら元へ戻す。
+ */
+function fadeBossDialogueWalls(st: BossDialogueStagingState): void {
+  const wallMeshes = (typeof mazeWallMeshes !== 'undefined' && Array.isArray(mazeWallMeshes)) ? mazeWallMeshes : [];
+  const decorations = (typeof stageDecorations !== 'undefined' && Array.isArray(stageDecorations)) ? stageDecorations : [];
+  // ボスの門は背景の主役なので薄くしない(門の前で話していることが分かる)
+  const gateMesh = (typeof bossGate !== 'undefined' && bossGate) ? bossGate.mesh : null;
+  const walls = [...wallMeshes, ...decorations].filter((w: any) => w && w !== gateMesh);
+  if (!walls.length) return;
+  const camPos = new THREE.Vector3(st.shot.camX, st.shot.camY, st.shot.camZ);
+  // 薄くするのは二人の体を実際に隠す壁だけにする(2026/12/15 背景の
+  // 見直し)。以前は体の左右へ広く視線を通していたため、背景側の壁まで
+  // 薄くなって素っ気ない幽霊のような壁が残っていた。視線はボスの
+  // 中心寄りと主人公の体に絞り、まわりの壁・装飾はそのまま背景に残す。
+  const sideX = st.shot.axisZ;
+  const sideZ = -st.shot.axisX;
+  const targets: any[] = [];
+  for (const off of [-0.28, 0, 0.28]) {
+    for (const h of [0.25, 0.75]) {
+      targets.push(new THREE.Vector3(
+        st.shot.bossX + sideX * st.span * off, st.height * h,
+        st.shot.bossZ + sideZ * st.span * off));
+    }
+  }
+  for (const off of [-0.35, 0, 0.35]) {
+    targets.push(new THREE.Vector3(
+      st.shot.playerX + sideX * off, 0.9, st.shot.playerZ + sideZ * off));
+  }
+  const faded = new Set<any>();
+  for (const target of targets) {
+    const dir = target.clone().sub(camPos);
+    const dist = dir.length();
+    if (dist < 0.01) continue;
+    dir.normalize();
+    const ray = new THREE.Raycaster(camPos, dir, 0.1, dist - 0.4);
+    if (typeof camera !== 'undefined' && camera) (ray as any).camera = camera;
+    try {
+      for (const hit of ray.intersectObjects(walls.filter((w: any) => w && w.parent), true)) {
+        let obj = hit.object;
+        while (obj && walls.indexOf(obj) < 0) obj = obj.parent;
+        if (obj && !faded.has(obj)) faded.add(obj);
+      }
+    } catch (e) { /* 外接箱判定で補う */ }
+    // 2026/12/15 追加: カスタム形状の壁はレイキャストで当たらない場合が
+    // あった(ステージ11で壁が二人を隠した)。壁の外接箱と視線の交差でも
+    // 判定し、視線を遮る壁を確実に薄くする。
+    const line = new THREE.Ray(camPos, dir);
+    for (const wall of walls) {
+      if (!wall || !wall.parent || faded.has(wall)) continue;
+      try {
+        const box = new THREE.Box3().setFromObject(wall);
+        if (box.isEmpty()) continue;
+        // 大きな装飾グループの外接箱は視線と交差しやすく、背景まで
+        // まとめて薄くなってしまう。外接箱判定は壁らしい大きさの
+        // ものだけに使い、大きいものはレイキャストの結果だけに任せる
+        const size = box.getSize(new THREE.Vector3());
+        if (Math.max(size.x, size.y, size.z) > 9) continue;
+        box.expandByScalar(0.05);
+        const hitPoint = line.intersectBox(box, new THREE.Vector3());
+        if (hitPoint && hitPoint.distanceTo(camPos) < dist - 0.4) faded.add(wall);
+      } catch (e) { /* 判定できなくても会話は続ける */ }
+    }
+  }
+  faded.forEach((obj: any) => {
+    const meshes: any[] = [];
+    if (obj && typeof obj.traverse === 'function') obj.traverse((child: any) => { if (child && child.material) meshes.push(child); });
+    else if (obj && obj.material) meshes.push(obj);
+    for (const mesh of meshes) {
+      try {
+        const original = mesh.material;
+        const fadedMat = original && typeof original.clone === 'function' ? original.clone() : original;
+        if (fadedMat && fadedMat !== original) {
+          fadedMat.transparent = true;
+          fadedMat.opacity = 0.16;
+          fadedMat.depthWrite = false;
+          mesh.material = fadedMat;
+          st.fadedWalls.push({ mesh, original, faded: fadedMat });
+        }
+      } catch (e) { /* 薄くできなくても会話は続ける */ }
+    }
+  });
+}
+
+function restoreBossDialogueWalls(st: BossDialogueStagingState): void {
+  for (const entry of st.fadedWalls) {
+    try {
+      if (entry.mesh && entry.mesh.material === entry.faded) entry.mesh.material = entry.original;
+      if (entry.faded && typeof entry.faded.dispose === 'function') entry.faded.dispose();
+    } catch (e) { /* noop */ }
+  }
+  st.fadedWalls = [];
+}
+
+/** 演出モデルの素材を複製して、出現・退場のフェードに使える形にする */
+function prepareBossDialogueFade(st: BossDialogueStagingState): void {
+  if (!st.owned || !st.mesh || typeof st.mesh.traverse !== 'function') return;
+  st.mesh.traverse((child: any) => {
+    if (!child || !child.material) return;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    const cloned = mats.map((mat: any) => {
+      if (!mat || typeof mat.clone !== 'function') return mat;
+      const copy = mat.clone();
+      st.fadeMaterials.push({
+        mat: copy,
+        opacity: typeof copy.opacity === 'number' ? copy.opacity : 1,
+        transparent: !!copy.transparent,
+      });
+      copy.transparent = true;
+      copy.opacity = 0;
+      return copy;
+    });
+    child.material = Array.isArray(child.material) ? cloned : cloned[0];
+  });
+}
+function applyBossDialogueFade(st: BossDialogueStagingState, alpha: number): void {
+  for (const entry of st.fadeMaterials) {
+    entry.mat.opacity = entry.opacity * alpha;
+    entry.mat.transparent = alpha < 1 ? true : entry.transparent;
+  }
+}
+
+/**
+ * 会話演出を始める共通入口。mesh はボス(または衛兵)本体。
+ * playerMark があれば主人公はそこへ滑らかに下がってボスと向かい合う。
+ */
+function startBossDialogueStaging(opts: {
+  mesh: any; name: string; height: number; span: number; owned: boolean;
+  bossX: number; bossZ: number;
+  playerMark?: { x: number; z: number } | null;
+  speakerNames?: string[];
+}): boolean {
+  if (!opts.mesh || typeof player === 'undefined' || !player) return false;
+  if (bossDialogueStaging) endBossDialogueStaging(true);
+  const playerTargetX = opts.playerMark ? opts.playerMark.x : player.position.x;
+  const playerTargetZ = opts.playerMark ? opts.playerMark.z : player.position.z;
+  // カメラを置く横方向は、遮る壁が少なく、反対側の背景にステージの
+  // 壁や装飾が入る側を選ぶ(背景そのものを見せる。同点に近い場合は
+  // 主人公が画面左・ボスが画面右になる側)
+  let axisX = playerTargetX - opts.bossX;
+  let axisZ = playerTargetZ - opts.bossZ;
+  const axisLen = Math.hypot(axisX, axisZ) || 1;
+  axisX /= axisLen; axisZ /= axisLen;
+  const countsPlus = bossDialogueSideWallCounts(
+    opts.bossX, opts.bossZ, playerTargetX, playerTargetZ, axisX, axisZ, axisZ, -axisX);
+  const countsMinus = bossDialogueSideWallCounts(
+    opts.bossX, opts.bossZ, playerTargetX, playerTargetZ, axisX, axisZ, -axisZ, axisX);
+  const scorePlus = bossDialogueSideScore({ ...countsPlus, heroLeft: true });
+  const scoreMinus = bossDialogueSideScore({ ...countsMinus, heroLeft: false });
+  const sideSign = scoreMinus > scorePlus ? -1 : 1;
+  const shot = computeBossDialogueShot({
+    bossX: opts.bossX, bossZ: opts.bossZ,
+    playerX: playerTargetX, playerZ: playerTargetZ,
+    bossHeight: opts.height, bossSpan: opts.span,
+    aspect: camera.aspect, sideSign,
+  });
+  const st: BossDialogueStagingState = {
+    active: true,
+    phase: 'in',
+    mesh: opts.mesh,
+    name: opts.name,
+    owned: opts.owned,
+    height: opts.height,
+    span: opts.span,
+    shot,
+    blend: 0,
+    phaseStartedAt: performance.now(),
+    closedSince: 0,
+    playerFrom: { x: player.position.x, z: player.position.z, rot: player.rotation.y },
+    // 立ち位置の指定が無くても、その場でボスの方を向く(衛兵会話など)
+    playerMark: {
+      x: playerTargetX, z: playerTargetZ,
+      rot: Math.atan2(opts.bossX - playerTargetX, opts.bossZ - playerTargetZ),
+    },
+    bossRotFrom: opts.mesh.rotation.y || 0,
+    bossRotTo: Math.atan2(playerTargetX - opts.bossX, playerTargetZ - opts.bossZ),
+    fadedWalls: [],
+    fadeMaterials: [],
+    registryEntry: null,
+    fogSaved: null,
+    followers: [],
+    lightSaved: null,
+  };
+  bossDialogueStaging = st;
+  (window as any).__bossDialogueStaging = st;
+  if (typeof document !== 'undefined' && document.body) document.body.classList.add('boss-dialogue-staging');
+  opts.mesh.position.x = opts.bossX;
+  opts.mesh.position.z = opts.bossZ;
+  if (st.owned) {
+    opts.mesh.position.y = 0;
+    if (window.scene && opts.mesh.parent !== window.scene) window.scene.add(opts.mesh);
+    prepareBossDialogueFade(st);
+  }
+  // 話している行でボス本体が小さく跳ねるよう、話者として登録する
+  const names = Array.from(new Set([opts.name, ...(opts.speakerNames || [])].filter(Boolean)));
+  const registry = ((window as any).dialogueSpeakerRegistry ||= []);
+  st.registryEntry = { mesh: opts.mesh, names };
+  registry.push(st.registryEntry);
+  // 追従する仲間も主人公の後ろへ一緒に下がり、ボスの前に取り残されないようにする
+  if (opts.playerMark && typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels)) {
+    fieldPartyModels.forEach((m: any, i: number) => {
+      if (!m || m.visible === false) return;
+      const back = 1.15 * (i + 1);
+      const sideOff = (i - (fieldPartyModels.length - 1) / 2) * 0.85;
+      const markX = playerTargetX + axisX * back + axisZ * sideOff;
+      const markZ = playerTargetZ + axisZ * back - axisX * sideOff;
+      if (!bossDialogueStandable(markX, markZ)) return;
+      st.followers.push({
+        mesh: m, fromX: m.position.x, fromZ: m.position.z,
+        markX, markZ,
+        rot: Math.atan2(opts.bossX - markX, opts.bossZ - markZ),
+      });
+    });
+  }
+  fadeBossDialogueWalls(st);
+  // 背景そのものを見せるため、舞台セットは置かない(2026/12/15 ユーザー
+  // 「ボス会話の背景エフェクトは逆にいらない」)。代わりに、暗いステージでも
+  // 二人と背景の壁・門・地面が沈まないよう、会話の間だけ既存の環境光と
+  // 太陽光を少し上げ、終わったら元へ戻す(点光源は増やさない)。
+  if (typeof hemi !== 'undefined' && hemi && typeof sun !== 'undefined' && sun) {
+    st.lightSaved = { hemi: hemi.intensity, sun: sun.intensity };
+  }
+  // 横構図は通常より遠くから見るため、会話の間だけ霧を遠ざけて
+  // 二人が霧に沈まないようにする(終わったら元へ戻す)
+  if (window.scene && window.scene.fog) {
+    st.fogSaved = { near: window.scene.fog.near, far: window.scene.fog.far };
+    window.scene.fog.near = Math.max(st.fogSaved.near, shot.distance * 0.9);
+    window.scene.fog.far = Math.max(st.fogSaved.far, shot.distance * 2.4);
+  }
+  return true;
+}
+if (typeof window !== 'undefined') (window as any).startBossDialogueStaging = startBossDialogueStaging;
+
+/**
+ * 門の前でボスと会話する演出を始める。ボスは門の手前に立ち、
+ * 主人公は少し下がって向かい合う。モデルが作れない場合は false
+ * (従来どおり会話だけ流れる)。
+ */
+function startBossGateDialogueStaging(gate: any, stageNo: number, speakerNames?: string[]): boolean {
+  if (!gate || gate.x === null || gate.z === null) return false;
+  const build = (window as any).buildBossDialoguePreviewMesh;
+  if (typeof build !== 'function') return false;
+  const preview = build(stageNo);
+  if (!preview || !preview.mesh) return false;
+  // 近づいた向き(主人公がいる側)を軸にし、東西南北へ寄せて構図を安定させる
+  let dx = player.position.x - gate.x;
+  let dz = player.position.z - gate.z;
+  if (Math.abs(dx) >= Math.abs(dz)) { dx = Math.sign(dx) || 0; dz = 0; }
+  else { dx = 0; dz = Math.sign(dz) || 1; }
+  const bossX = gate.x + dx * 1.65;
+  const bossZ = gate.z + dz * 1.65;
+  const gap = Math.max(2.4, Math.min(3.2, 2.2 + preview.span * 0.22));
+  let markX = bossX + dx * gap;
+  let markZ = bossZ + dz * gap;
+  if (!bossDialogueStandable(markX, markZ)) {
+    // 下がる場所が壁なら、立てる範囲で一番遠い位置まで下がる
+    let found = false;
+    for (let d = gap; d >= 1.9; d -= 0.25) {
+      const tx = bossX + dx * d, tz = bossZ + dz * d;
+      if (bossDialogueStandable(tx, tz)) { markX = tx; markZ = tz; found = true; break; }
+    }
+    if (!found) { markX = player.position.x; markZ = player.position.z; }
+  }
+  return startBossDialogueStaging({
+    mesh: preview.mesh, name: preview.name,
+    height: preview.height, span: preview.span, owned: true,
+    bossX, bossZ,
+    playerMark: { x: markX, z: markZ },
+    speakerNames,
+  });
+}
+if (typeof window !== 'undefined') (window as any).startBossGateDialogueStaging = startBossGateDialogueStaging;
+
+/** 会話演出を終わらせる。immediate ならその場で片付ける(場面切替・戦闘開始) */
+function endBossDialogueStaging(immediate: boolean = false): void {
+  const st = bossDialogueStaging;
+  if (!st) return;
+  if (!immediate && st.phase !== 'out') {
+    st.phase = 'out';
+    st.phaseStartedAt = performance.now();
+    return;
+  }
+  if (!immediate) return; // 退場中は updateCamera が片付ける
+  restoreBossDialogueWalls(st);
+  if (st.lightSaved) {
+    if (typeof hemi !== 'undefined' && hemi) hemi.intensity = st.lightSaved.hemi;
+    if (typeof sun !== 'undefined' && sun) sun.intensity = st.lightSaved.sun;
+    st.lightSaved = null;
+  }
+  if (st.fogSaved && window.scene && window.scene.fog) {
+    window.scene.fog.near = st.fogSaved.near;
+    window.scene.fog.far = st.fogSaved.far;
+    st.fogSaved = null;
+  }
+  const registry = (window as any).dialogueSpeakerRegistry;
+  if (Array.isArray(registry) && st.registryEntry) {
+    (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => entry !== st.registryEntry);
+  }
+  if (st.mesh && st.mesh.userData) delete st.mesh.userData.dialogueTalkAnim;
+  if (st.owned && st.mesh) {
+    if (window.scene) window.scene.remove(st.mesh);
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(st.mesh);
+  }
+  st.active = false;
+  if (typeof document !== 'undefined' && document.body) document.body.classList.remove('boss-dialogue-staging');
+  bossDialogueStaging = null;
+  (window as any).__bossDialogueStaging = null;
+}
+if (typeof window !== 'undefined') (window as any).endBossDialogueStaging = endBossDialogueStaging;
+
+/**
+ * 会話カメラの毎フレーム更新。updateCamera の通常計算のあとに呼び、
+ * 通常の見下ろし位置と会話構図を blend で混ぜる。
+ */
+function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
+  const st = bossDialogueStaging;
+  if (!st) return false;
+  const now = performance.now();
+  // 戦闘が始まったら会話カメラは残さない
+  if (typeof battleState !== 'undefined' && battleState) {
+    endBossDialogueStaging(true);
+    return false;
+  }
+  const dialogueIsOpen = typeof dialogueOpen !== 'undefined' && dialogueOpen;
+  const confirmIsOpen = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+  if (st.phase === 'in') {
+    const t = (now - st.phaseStartedAt) / 850;
+    st.blend = bossDialogueEase(t);
+    if (t >= 1) { st.phase = 'hold'; st.blend = 1; }
+  } else if (st.phase === 'hold') {
+    st.blend = 1;
+    // 会話も確認も閉じたままなら、置き去りにせずカメラを戻す(安全弁)
+    if (!dialogueIsOpen && !confirmIsOpen) {
+      if (!st.closedSince) st.closedSince = now;
+      else if (now - st.closedSince > 1200) endBossDialogueStaging(false);
+    } else {
+      st.closedSince = 0;
+    }
+  } else {
+    const t = (now - st.phaseStartedAt) / 700;
+    st.blend = 1 - bossDialogueEase(t);
+    if (t >= 1) {
+      endBossDialogueStaging(true);
+      return false;
+    }
+  }
+  const e = st.blend;
+  // 主人公は立ち位置へ滑らかに下がり、ボスの方を向く
+  if (st.playerMark && typeof player !== 'undefined' && player) {
+    const slide = st.phase === 'out' ? 1 : e;
+    player.position.x = st.playerFrom.x + (st.playerMark.x - st.playerFrom.x) * slide;
+    player.position.z = st.playerFrom.z + (st.playerMark.z - st.playerFrom.z) * slide;
+    player.rotation.y = bossDialogueAngleLerp(st.playerFrom.rot, st.playerMark.rot, slide);
+    for (const f of st.followers) {
+      if (!f.mesh) continue;
+      f.mesh.position.x = f.fromX + (f.markX - f.fromX) * slide;
+      f.mesh.position.z = f.fromZ + (f.markZ - f.fromZ) * slide;
+      f.mesh.rotation.y = f.rot;
+    }
+  }
+  if (st.mesh) {
+    st.mesh.rotation.y = bossDialogueAngleLerp(st.bossRotFrom, st.bossRotTo, st.phase === 'out' ? 1 : e);
+    // 待機の呼吸アニメーション(フィールドの敵と同じ)
+    if (typeof window.updateCharacterPresentation === 'function') {
+      window.updateCharacterPresentation(st.mesh, now);
+    }
+  }
+  if (st.owned) applyBossDialogueFade(st, e);
+  if (st.lightSaved) {
+    const boost = bossDialogueLightBoost(e);
+    if (typeof hemi !== 'undefined' && hemi) hemi.intensity = st.lightSaved.hemi * boost.hemi;
+    if (typeof sun !== 'undefined' && sun) sun.intensity = st.lightSaved.sun * boost.sun;
+  }
+  camera.position.set(
+    normalPos.x + (st.shot.camX - normalPos.x) * e,
+    normalPos.y + (st.shot.camY - normalPos.y) * e,
+    normalPos.z + (st.shot.camZ - normalPos.z) * e,
+  );
+  _camLook.set(
+    normalLook.x + (st.shot.lookX - normalLook.x) * e,
+    normalLook.y + (st.shot.lookY - normalLook.y) * e,
+    normalLook.z + (st.shot.lookZ - normalLook.z) * e,
+  );
+  camera.lookAt(_camLook);
+  return true;
+}
+
 function updateCamera() {
   // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
   // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
@@ -672,6 +1244,9 @@ function updateCamera() {
   }
   _camLook.copy(player.position);
   _camLook.y += 0.6;
+  // 2026/12/15 追加(ボスのフィールド会話): 会話中は見下ろしから、
+  // 主人公とボスが向かい合う目線の高さの構図へ寄せる
+  if (applyBossDialogueCamera(camera.position, _camLook)) return;
   camera.lookAt(_camLook);
 }
 
@@ -1087,6 +1662,10 @@ function animate() {
   // 2026/12/11 修正: ステージ7の熱ゲージは場面分岐の外で毎フレーム判定する。
   // フィールド分岐の中だけで呼んでいたため、島へ戻ったあとも表示が残っていた。
   if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
+  // 2026/12/14 修正(最終全点検): ステージ8のボス接近警告も場面分岐の外で
+  // 毎フレーム判定する。フィールド分岐の中だけでは、ボス戦や島帰還の
+  // あとも警告が残っていた (関数側でステージ8・2階だけに絞る)。
+  if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
   // 2026/12/13 追加(ステージ14刷新): 冷蔵庫の温度帯は会話中も鮮度に効くため、
   // 場面分岐の外で毎フレーム判定する(関数側でステージ14・迷路内だけに絞る)。
   if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt);
@@ -1367,7 +1946,6 @@ function animate() {
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(視界チェック・「！」・Z話しかけ)
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
-    if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の発酵・食べられる壁・窯の判定
     if (typeof updateStage8Field === 'function') updateStage8Field(dt);
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
@@ -2398,6 +2976,15 @@ function showGateConfirm() {
       lines = lines.filter((l: any) => l && l.name !== 'タケオ');
     }
     if (lines && lines.length) {
+      // 2026/12/15 追加(ボスのフィールド会話): 会話の間、ボス本体を門の前に
+      // 立たせて主人公と向かい合わせる。裏ボスの赤いゲート(hidden/dragon)は
+      // 相手が通常ボスではないため演出は出さない(会話自体は従来どおり)。
+      if (!gate.kind || gate.kind === 'boss') {
+        const speakerNames = lines
+          .filter((l: any) => l && typeof l.name === 'string' && l.name)
+          .map((l: any) => l.name);
+        startBossGateDialogueStaging(gate, currentStageNo, speakerNames);
+      }
       (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
         gate.promptAnswered = false;
         showGateConfirm();
@@ -2485,9 +3072,16 @@ function showGateConfirm() {
     onNo: () => {
       gate.promptAnswered = true; // 離れるまでは再度たずねない
       gate.promptOpen = false;
+      // 2026/12/15 追加(ボスのフィールド会話): 進まないなら、カメラを
+      // 通常の見下ろしへ戻しながら門前のボスを消す
+      endBossDialogueStaging(false);
     },
   });
   if (opened) gate.promptOpen = true;
+  else if (bossDialogueStaging && !(typeof dialogueOpen !== 'undefined' && dialogueOpen)) {
+    // 確認が開けなかった場合は会話演出を置き去りにしない
+    endBossDialogueStaging(false);
+  }
 }
 
 /* ---------------------------------------------------------

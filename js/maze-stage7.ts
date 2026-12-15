@@ -773,6 +773,14 @@ function spawnStage7FlamePillar(x: number, z: number, r: number, c: number, offs
 
 /** 炭掘り (隠し・浅) を置く。掘ると食材か宝箱、たまに煙で敵が1体だけ現れる */
 function spawnStage7CoalDig(x: number, z: number, index: number): void {
+  // 2026/12/14 修正(最終全点検): 炭を掘って宝箱が出たのに開けずに離れると、
+  // 炭の開封記録だけが残り宝箱が二度と出なかった。宝箱が出たことを
+  // 記録しておき、再入場時は未開封の宝箱を出し直す
+  // (開封済みは spawnChest 側で抑制される)。
+  const coalFlags = (window as any).storyFlags || {};
+  if (coalFlags[`stage7-f1-coal-${index}-chest`]) {
+    spawnChest(x, z, false, `stage7-f1-coal-chest-${index}`);
+  }
   spawnCrackedSecret(x, z, {
     id: `stage7-f1-coal-${index}`,
     kind: 'coal',
@@ -785,6 +793,8 @@ function spawnStage7CoalDig(x: number, z: number, index: number): void {
         if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪');
         if (typeof window.showToast === 'function') window.showToast('炭の下から きずぐすりが 出てきた！');
       } else if (outcome === 'chest') {
+        const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+        flags[`stage7-f1-coal-${index}-chest`] = true;
         spawnChest(x, z, false, `stage7-f1-coal-chest-${index}`);
         if (typeof window.showToast === 'function') window.showToast('炭の下から 宝箱が 出てきた！');
       } else {

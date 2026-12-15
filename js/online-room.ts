@@ -1286,20 +1286,25 @@ function pvpRenderSkillPanel(): void {
     // 全体攻撃の技は対戦では単体が仕様なので、その旨を注記する (攻撃技だけ)
     const aoeNote = skill.role === 'attack' && meta?.aoe ? ' ※対戦では単体' : '';
     // ターン数のある補助技は通常戦闘のパネルと同じ注記を付ける (足止めは数え方が違うので除く)
-    const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
+    // 2026/12/14 修正(朝までのバグ見つけ): かばう・反撃にも注記を出す(通常戦闘と同じ)
+    const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns || skill.coverTurns || skill.counterTurns);
     const turnNote = countsCastTurn ? ' ※使用ターン含む' : '';
     // 2026/12/09 修正(実機動画の指摘対応): 通常戦闘と同じく「【対象：〇〇】」の途中で折り返さない
     // 2026/12/11 追加(確率表示): 対戦でも通常戦闘と同じ付与確率の表示を出す。
     // 対戦の必殺には追加効果が無いため、技定義側の確率だけが対象になる。
     // 全体デバフ (enemyAll) は対象ごとに判定する (pvp-battle.ts と同じ)。
-    const procLabel = (typeof window.formatSkillProcLabel === 'function')
+    // 2026/12/14 修正(朝までのバグ見つけ): 背水の一撃の現在倍率を対戦でも出す
+    const desperateLabel = skill.desperate
+      ? `【いま ×${(1.2 + (1 - Math.max(0, Math.min(1, fighter.maxHp > 0 ? fighter.hp / fighter.maxHp : 1))) * 1.8).toFixed(2)}】`
+      : '';
+    const procLabel = desperateLabel || ((typeof window.formatSkillProcLabel === 'function')
       ? window.formatSkillProcLabel(skill as unknown as SkillDef, {
         mainPerTarget: skill.targetMode === 'enemyAll',
         statusPerTarget: skill.targetMode === 'enemyAll',
         critBaseRate: pvpCritBaseRate,
         critCapRate: undefined,
       })
-      : '';
+      : '');
     const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
     // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎ、発酵のめぐみは使えない表示
     const mimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
@@ -1322,7 +1327,9 @@ function pvpRenderSkillPanel(): void {
       && !ownFighters.some((entry) => entry.hp <= 0);
     const noEnemyTarget = skill.targetMode === 'enemy' && pvpEnsureTarget() === null;
     const mimicBlocked = false; // 一番遅く行動するので記録が無くても選べる(実行時不発)
-    pvpSkillUseButton.disabled = !!skill.nutritionGain || mimicBlocked || fighter.mp < pvpEffectiveMpCost || noReviveTarget || noEnemyTarget;
+    // 2026/12/14 修正(朝までのバグ見つけ): まねるは一番遅く行動して記録が変わりうるため、
+    // 選択時点の記録技MP不足では無効化しない(通常戦闘と同じ。実行時に不発)。
+    pvpSkillUseButton.disabled = !!skill.nutritionGain || mimicBlocked || (!skill.mimic && fighter.mp < pvpEffectiveMpCost) || noReviveTarget || noEnemyTarget;
   }
   if (!pvpSkillPanelList) return;
   if (fighter.skills.length < 2) {
@@ -1335,7 +1342,7 @@ function pvpRenderSkillPanel(): void {
   pvpSkillPanelList.replaceChildren(...fighter.skills.map((entry, i) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `btn skill-choice-btn${i === pvpSkillPanelChoice ? ' selected' : ''}${fighter.mp < entry.mpCost ? ' mp-short' : ''}`;
+    button.className = `btn skill-choice-btn${i === pvpSkillPanelChoice ? ' selected' : ''}${!entry.mimic && fighter.mp < entry.mpCost ? ' mp-short' : ''}`;
     const tag = document.createElement('span');
     tag.className = 'skill-choice-tag';
     tag.textContent = i === 0 ? 'ひっさつ' : '属性とくぎ';
@@ -1343,17 +1350,22 @@ function pvpRenderSkillPanel(): void {
     name.className = 'skill-choice-name';
     name.textContent = entry.name;
     // 2026/12/11 追加(確率表示): 選択リストの行にも付与確率を出す (通常戦闘と同じ)
-    const entryProcLabel = (typeof window.formatSkillProcLabel === 'function')
+    const entryMimicRec = entry.mimic ? pvpBattleState?.lastSkillBySide?.[pvpOwnSide() === 'parent' ? 'child' : 'parent'] : undefined;
+    const entryMpCost = entry.mimic ? (entryMimicRec ? entryMimicRec.skill.mpCost : 0) : entry.mpCost;
+    const entryDesperateLabel = entry.desperate
+      ? `【いま ×${(1.2 + (1 - Math.max(0, Math.min(1, fighter.maxHp > 0 ? fighter.hp / fighter.maxHp : 1))) * 1.8).toFixed(2)}】`
+      : '';
+    const entryProcLabel = entryDesperateLabel || ((typeof window.formatSkillProcLabel === 'function')
       ? window.formatSkillProcLabel(entry as unknown as SkillDef, {
         mainPerTarget: entry.targetMode === 'enemyAll',
         statusPerTarget: entry.targetMode === 'enemyAll',
         critBaseRate: pvpCritBaseRate,
         critCapRate: undefined,
       })
-      : '';
+      : '');
     const mp = document.createElement('span');
     mp.className = 'skill-choice-mp';
-    mp.textContent = `MP ${entry.mpCost}`;
+    mp.textContent = entry.mimic && !entryMimicRec ? 'MP -' : `MP ${entryMpCost}`;
     if (entryProcLabel) {
       const proc = document.createElement('span');
       proc.className = 'skill-choice-proc';
@@ -1376,7 +1388,7 @@ function pvpUseSelectedSkill(): void {
   const idx = pvpSkillPanelFighter;
   const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
   const skill = fighter?.skills[pvpSkillPanelChoice] || fighter?.skills[0];
-  if (!fighter || !skill || fighter.mp < skill.mpCost) return;
+  if (!fighter || !skill || (!skill.mimic && fighter.mp < skill.mpCost)) return;
   // 味方1体・たおれた味方1体が対象の技は、カードをタップして対象を選ぶ
   if (skill.targetMode === 'ally' || skill.targetMode === 'fainted') {
     pvpAllyTargetPick = { skillId: skill.id, mode: skill.targetMode };

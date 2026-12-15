@@ -808,7 +808,11 @@ function applyNutrientComboEffects(
   // 2026/12/10 仕様変更: 対象が倒れている場合は敵側の効果(デバフ・弱点ボーナス)を
   // 付けない。味方へのバフ・回復・弱体解除はコンボの報酬としてそのまま適用する。
   const targetAlive = target.hp > 0;
-  if (targetAlive && comboPlan.atkDebuff) {
+  // 2026/12/14 修正(朝までのバグ見つけ): 栄養連携のデバフだけステージ12以降の
+  // デバフ無効ボスに効いていた。敵デバフ・弱点追加効果は無効判定を通す
+  // (味方バフ・回復・弱点ボーナスダメージ自体は従来どおり)。
+  const comboDebuffImmune = typeof (window as any).isDebuffImmuneTarget === 'function' && (window as any).isDebuffImmuneTarget(target);
+  if (targetAlive && comboPlan.atkDebuff && !comboDebuffImmune) {
     // 既存より強い方(=値が小さい方)だけ残す。既存のとくぎには影響しない。
     const cur = target.atkDebuffMult ?? 1;
     const next = Math.min(cur, comboPlan.atkDebuff);
@@ -818,7 +822,7 @@ function applyNutrientComboEffects(
     target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, turns);
     msgs.push(`てきのこうげきりょくダウン（${turns}T）`);
   }
-  if (targetAlive && comboPlan.defDebuff) {
+  if (targetAlive && comboPlan.defDebuff && !comboDebuffImmune) {
     // 敵の defBuffMult は 1.15 などで「大きいほど被ダメが増える」(味方と逆)
     // 大きい方を残す(強いデバフを維持する)
     const cur = target.defBuffMult ?? 1;
@@ -857,8 +861,10 @@ function applyNutrientComboEffects(
       const weakNameJa = NUTRIENT_NAMES[weak as Nutrient] || weak;
       let weakExtra = '';
 
-      // ザコ: 足止め / ボス: 攻撃力ダウン20%
-      if (target.isBoss) {
+      // ザコ: 足止め / ボス: 攻撃力ダウン20%(デバフ無効ボスには付けない)
+      if (comboDebuffImmune) {
+        // 追加効果なし(ボーナスダメージのみ)
+      } else if (target.isBoss) {
         const curD = target.atkDebuffMult ?? 1;
         const nextD = Math.min(curD, 0.80);
         // 2026/12/02 追加(技ログ): 実際に強くなったときだけ数える。OFFなら何もしない。

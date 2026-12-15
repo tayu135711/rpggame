@@ -1,5 +1,4 @@
-/* =========================================================
-   save.js — セーブ / ロード (localStorage)
+/* ==================================================   save.js — セーブ / ロード (localStorage)
    依存: config.js, models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types)(ENEMY_TYPES), maze-*.js(STAGES DOMは island.js で構築済み),
         party.js(TRAINER/party/box/fieldPartyModels), island.js(coins/diamonds/playerEquipInventory)
    読み込み順: config.js → models-*.js(旧models.js。2026/08/11分割: common→trainer→scenery→stage1→stage2-3→stage4-5→stage6〜9→enemy-types) → maze-*.js → party.js → island.js → save.js → battle-*.js → main.js
@@ -612,6 +611,21 @@ const SAVE_KNOWN_FIELDS = new Set<string>([
 ]);
 let preservedUnknownSaveFields: Record<string, unknown> = {};
 
+// 2026/12/14 追加(夜間点検): このクライアントが知らない種族の仲間の持ち越し。
+// 種族が足された新しいセーブを古いクライアントで開くと、deserializeMonster が
+// null を返して静かに落ち、次のセーブで永久に消えていた(未知項目の持ち越しと
+// 同じ問題)。読み込めなかった個体は元の記録のまま控え、ボックスへ書き戻す。
+// 更新したクライアントで開き直せば通常の仲間として戻る。
+let preservedUnknownMonsters: Record<string, unknown>[] = [];
+function preserveUnknownMonster(data: unknown): void {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  const typeName = (data as Record<string, unknown>).typeName;
+  if (typeof typeName !== 'string' || !typeName) return;
+  try {
+    preservedUnknownMonsters.push(JSON.parse(JSON.stringify(data)));
+  } catch (err) { /* JSON化できない記録は持ち越さない */ }
+}
+
 /** 読み込んだセーブから未知項目だけを控える(loadGame 成功時に呼ぶ)。 */
 function captureUnknownSaveFields(data: any): void {
   preservedUnknownSaveFields = {};
@@ -636,7 +650,10 @@ function buildSaveData(): SaveData {
     coins, diamonds, stageProofs,
     trainer: serializeFighterCommon(TRAINER),
     party:   party.map(serializeMonster),
-    box:     box.map(serializeMonster),
+    // 知らない種族の仲間は元の記録のままボックスへ書き戻す(消さない)
+    box:     [...box.map(serializeMonster),
+      ...(typeof preservedUnknownMonsters !== 'undefined'
+        ? preservedUnknownMonsters.map(m => JSON.parse(JSON.stringify(m))) : [])],
     // 2026/12/14 追加(リリース前点検): 保留中の捕獲個体も控える(読み込みで迎える)
     pendingRecruits: (typeof window.getPendingRecruitFighters === 'function'
       ? window.getPendingRecruitFighters() : []).map(serializeMonster),
@@ -1433,6 +1450,8 @@ function loadGame(showMsg: boolean = true): boolean {
     f.lastFreshnessTick = loadNow;
   };
 
+  // 知らない種族の控えは読み込みのたびに作り直す(前のセーブの控えを残さない)
+  preservedUnknownMonsters = [];
   (data.party || []).forEach((d: SerializedMonster) => {
     // 2026/12/03 修正(第1周B): 壊れた要素(null・文字列など)が1つあるだけで
     // deserializeMonster が投げてロード全体が失敗していた。壊れた要素は読み飛ばす。
@@ -1448,6 +1467,8 @@ function loadGame(showMsg: boolean = true): boolean {
         applyOfflineDecay(f, false);
         box.push(f);
       }
+    } else {
+      preserveUnknownMonster(d);
     }
   });
 
@@ -1458,6 +1479,8 @@ function loadGame(showMsg: boolean = true): boolean {
     if (f) {
       applyOfflineDecay(f, false);
       box.push(f);
+    } else {
+      preserveUnknownMonster(d);
     }
   });
 
@@ -1470,7 +1493,7 @@ function loadGame(showMsg: boolean = true): boolean {
   (Array.isArray(data.pendingRecruits) ? data.pendingRecruits : []).forEach((d: SerializedMonster) => {
     if (!d || typeof d !== 'object') return;
     const f = deserializeMonster(d, findEquip, findSignatureEquip);
-    if (!f) return;
+    if (!f) { preserveUnknownMonster(d); return; }
     if (party.length < MAX_PARTY) {
       applyOfflineDecay(f, true);
       party.push(f);
@@ -2078,6 +2101,7 @@ function deleteSave(): void {
   saveLoadFailedFutureVersion = false;
   // 2026/12/10 追加: 前のセーブの未知項目を新しい冒険へ持ち越さない
   preservedUnknownSaveFields = {};
+  preservedUnknownMonsters = [];
   // 2026/12/10 追加: 新しい冒険のメモリ状態が正になるため、以後のセーブ書き込みを許可する
   (window as any).__kuutabiSaveStateLoaded = true;
   // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わるまでは保存しない。
@@ -2240,6 +2264,7 @@ function deleteSave(): void {
   if (typeof (window as any).restoreInfiniteSaveState === 'function') (window as any).restoreInfiniteSaveState({});
   if (typeof (window as any).restoreFieldBattleSaveState === 'function') (window as any).restoreFieldBattleSaveState({});
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState({});
+  // 2026/12/14 追加(夜間点検): 島の可動家具の位置も新しい冒険へ持ち越さない
   if (typeof window.restoreIslandMovableDecorationSaveState === 'function') {
     window.restoreIslandMovableDecorationSaveState({});
   }

@@ -2262,6 +2262,8 @@ function openIslandOverlay() {
   // 2026/12/11 追加: ステージ7の熱ゲージ・ステージ6の潮バッジ・追跡の暗転も
   // 島帰還の片付けで消す (毎フレーム判定と二重に守り、場面遷移で残さない)
   if (typeof (window as any).hideStage7HeatGauge === 'function') (window as any).hideStage7HeatGauge();
+  // 2026/12/14 追加(最終全点検): ステージ8のボス接近警告も島帰還で消す
+  if (typeof (window as any).resetStage8GuardHint === 'function') (window as any).resetStage8GuardHint();
   const stage6TideBadgeEl = document.getElementById('stage6-tide-badge');
   if (stage6TideBadgeEl) stage6TideBadgeEl.style.display = 'none';
   const chaseVignetteEl = document.getElementById('chase-vignette');
@@ -2661,9 +2663,9 @@ function renderEventStageCard(): void {
   // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。
   const directEvents = [
     { no: 101, name: 'カビた難破船', desc: 'カビ海賊の難破船を探索して、船長を倒そう', enemies: 'カビパン海賊・カビみかん砲手' },
-    { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
-    { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
-    { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
+    { no: 102, name: '忘れられた倉庫', desc: '3分間、流れる荷物を仕分けてから大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
+    { no: 103, name: 'おかし工房の市場', desc: '屋台ラッシュで客の注文に応えてから元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
+    { no: 104, name: '星くず宇宙ステーション', desc: '星くずカプセルを集めて管制室を開け、番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
     { no: 105, name: '魚のうらみ', desc: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう', enemies: 'さけにぎり坊や・まぐろ一太刀' },
   ];
   directEvents.forEach((event) => {
@@ -2701,9 +2703,9 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 3行程度まで広げて雰囲気が伝わる文にした(紹介文は discoveryTexts 側にも残す)。
   const descriptions: Record<number, string> = {
     101: 'カビ海賊の難破船を探索して、船長を倒そう。腐った食材を武器にする海賊団が、船長室への道をふさいでいる。甲板から船内へ、順に進んでいこう。',
-    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう。古倉庫に眠っていた食材たちが次々に立ちはだかってくる。期限を見ながら、奥の在庫まで一掃しよう。',
-    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわいてきが潜んでいる。',
-    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう。冷凍食材が漂う回廊では、アイスの精たちが中央管制室を守っている。重力の渦に乗って、奥へ進もう。',
+    102: '入口のベルを鳴らすと、3分間のたな卸しラッシュが始まる。流れてくる荷物に近づいて調べ、新鮮ならOKスタンプ、緑テープの期限切れは仕分け箱へ。終わったら奥の事務室で大佐を倒そう。',
+    103: '市場の屋台で屋台ラッシュを始め、3分間、客の注文（栄養）に合う品を渡そう。終わったら大窯の扉が開くので、奥で元帥を倒そう。買い物と値引き交渉も楽しめる。',
+    104: '入口のコンソールで計測を始め、制限時間内に星くずカプセルを集めよう。渦に乗るとカプセルを開けられる。集め終わったら中央管制室が開くので、奥で冷凍庫の番人を倒そう。',
     105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
   const unlocked = isEventStageUnlocked(stageNo);

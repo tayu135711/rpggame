@@ -50,6 +50,7 @@ const baseCtx = {
     disposeModel: () => {},
   },
   battleNow: () => now,
+  battleFxStepSeconds: (prevMs, nowMs) => (!(prevMs > 0) || !(nowMs > prevMs)) ? 1 / 60 : Math.min(0.05, (nowMs - prevMs) / 1000),
   requestAnimationFrame: raf,
   markBattleTransient: (o) => { o.userData = o.userData || {}; o.userData.battleTransient = true; return o; },
   ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },

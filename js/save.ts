@@ -2454,7 +2454,21 @@ if (btnSaveGame) {
   });
 }
 
+// 2026/12/16 修正(点検候補7): BOM付きJSONは JSON.parse で弾かれていた
+// (引き継ぎコード側は正規化済みで不統一)。読み込み・復元の両方で落とす。
+function stripSaveBom(content: unknown): string {
+  return typeof content === 'string' ? content.replace(/^\uFEFF/, '') : '';
+}
+
+// 保存日時の異常値(桁違い・未来すぎ)で確認文や表示に NaN が出ないようにする。
+// 2020年〜現在+1日の範囲だけをまともな保存日時として扱う。
+function isSaneSaveTimestamp(ts: unknown): boolean {
+  return typeof ts === 'number' && Number.isFinite(ts)
+    && ts >= Date.UTC(2020, 0, 1) && ts <= Date.now() + 24 * 60 * 60 * 1000;
+}
+
 function restoreSaveContent(content: string, successMessage: string): void {
+  content = stripSaveBom(content);
   try {
     // 2026/12/04 修正(全面点検): 書き込む前に内容を検証する。以前は無検証で
     // 「現在の本体をバックアップ欄へ退避→渡された内容を本体へ」の順だったため、
@@ -2564,7 +2578,7 @@ function updateSaveMeta(): void {
   const el = document.getElementById('save-meta');
   if (!el) return;
   const savedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
-  if (!savedAt) { el.textContent = ''; return; }
+  if (!isSaneSaveTimestamp(savedAt)) { el.textContent = ''; return; }
   const d = new Date(savedAt);
   const now = new Date();
   const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
@@ -2600,7 +2614,8 @@ function exportSaveToFile(): void {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    // 即時revokeだと一部ブラウザでダウンロードが取り消されるため少し遅らせる
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
     showToast(savedLatest
       ? 'セーブファイルを書き出しました！'
       : '最新の状態を保存できなかったため、保存済みの内容を書き出しました');
@@ -2631,8 +2646,8 @@ function importSaveFromFile(file: File): void {
   reader.onabort = reader.onerror;
   reader.onload = (e) => {
     try {
-      const content = e.target?.result;
-      if (typeof content !== 'string') {
+      const content = stripSaveBom(e.target?.result);
+      if (!content) {
         showToast('ファイルの読み込みに しっぱいしました');
         return;
       }
@@ -2658,7 +2673,7 @@ function importSaveFromFile(file: File): void {
       const importLevel = data.trainer && typeof data.trainer.level === 'number' ? data.trainer.level : null;
       const importCoins = typeof data.coins === 'number' ? data.coins : null;
       // 2026/12/15 追加(セーブ夜間点検): 保存日時・到達ステージ・証の数も出す
-      const importSavedAt = (typeof data.savedAt === 'number' && Number.isFinite(data.savedAt) && data.savedAt > 0)
+      const importSavedAt = isSaneSaveTimestamp(data.savedAt)
         ? new Date(data.savedAt) : null;
       const importSavedAtText = importSavedAt
         ? `保存日時 ${importSavedAt.getFullYear()}/${importSavedAt.getMonth() + 1}/${importSavedAt.getDate()} ${String(importSavedAt.getHours()).padStart(2, '0')}:${String(importSavedAt.getMinutes()).padStart(2, '0')}`

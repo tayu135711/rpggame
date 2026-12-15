@@ -1180,14 +1180,14 @@ function cloudConfirmAdoptBehindSave(serverSummary: CloudSaveSummary, localSumma
 }
 
 function cloudFormatSaveTime(ts: number): string {
-  if (!ts) return '不明';
+  if (!ts || !Number.isFinite(ts) || ts < Date.UTC(2020, 0, 1) || ts > Date.now() + 24 * 60 * 60 * 1000) return '不明';
   const d = new Date(ts);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 /** 競合カード用。秒差で見分けられるよう秒まで出す(2026/12/11 実機報告対策)。 */
 function cloudFormatSaveTimeWithSeconds(ts: number): string {
-  if (!ts) return '不明';
+  if (!ts || !Number.isFinite(ts) || ts < Date.UTC(2020, 0, 1) || ts > Date.now() + 24 * 60 * 60 * 1000) return '不明';
   const d = new Date(ts);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
 }

@@ -57,7 +57,7 @@ const guardAll = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [
   check('協力シールド再生: shieldRegen 目印と再生後残量が載る',
     !!regen && regen.shieldAfter === st.shield && st.shield > 0 && st.shieldMax === st.shield,
     JSON.stringify(regen));
-  const seg = segment(coopSrc, 'if (ev.shieldRegen', 'if (ev.weakness && s.displayState)');
+  const seg = segment(coopSrc, 'if (ev.shieldRegen', 'if (ev.weakness && COOP_ELEMENTS.includes(ev.weakness) && s.displayState)');
   check('協力シールド再生再生: 表示残量/最大を更新し光と情報バーを出す(旧文言も拾う)',
     seg.length > 0
     && seg.includes('s.displayState.shield = ev.shieldAfter')

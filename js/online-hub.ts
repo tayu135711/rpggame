@@ -201,6 +201,30 @@ const body = onlineShowFeature('announcements');
 void onlineRenderAnnouncements(body);
 }
 
+// 2026/12/16 修正(点検): 一覧は画像なしで取得し、画像は hasImage のものだけ
+// 個別取得する(バックエンドPR #89)。旧応答(imageDataUrl同梱)でも表示できる。
+function onlineAnnouncementImageUrl(value: unknown): string {
+const url = typeof value === 'string' ? value : '';
+return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(url) ? url : '';
+}
+
+function onlineAnnouncementImg(imageUrl: string): HTMLImageElement {
+const img = document.createElement('img');
+img.className = 'announce-image';
+img.src = imageUrl;
+img.alt = '';
+return img;
+}
+
+async function onlineLoadAnnouncementImage(id: string, card: HTMLElement, bodyEl: HTMLElement): Promise<void> {
+try {
+const result = await onlineApi('GET', `/api/v1/announcements/${encodeURIComponent(id)}/image`);
+const imageUrl = result.status === 200 && result.body ? onlineAnnouncementImageUrl(result.body.imageDataUrl) : '';
+if (!imageUrl || !card.isConnected) return;
+card.insertBefore(onlineAnnouncementImg(imageUrl), bodyEl);
+} catch { /* 画像だけ取れなくても本文は出す */ }
+}
+
 async function onlineRenderAnnouncements(body: HTMLElement): Promise<void> {
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知らせです。'));
@@ -208,7 +232,7 @@ const list = onlineFeatureEl2('div', 'announce-list');
 list.append(onlineStateCard('読み込み中……', { loading: true }));
 body.append(list);
 let result: { status: number; body: any };
-try { result = await onlineApi('GET', '/api/v1/announcements'); }
+try { result = await onlineApi('GET', '/api/v1/announcements?includeImages=false'); }
 catch { result = { status: 0, body: null }; }
 const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
 list.textContent = '';
@@ -233,15 +257,11 @@ if (unread) head.append(onlineFeatureEl2('span', 'announce-unread-chip', '未読
 const dateText = onlineFormatDate(item.publishedAt);
 if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
 card.append(head);
-const imageUrl = typeof item.imageDataUrl === 'string' ? item.imageDataUrl : '';
-if (/^data:image\/(png|jpeg|webp);base64,/.test(imageUrl)) {
-const img = document.createElement('img');
-img.className = 'announce-image';
-img.src = imageUrl;
-img.alt = '';
-card.append(img);
-}
-card.append(onlineFeatureEl2('p', 'announce-body', String(item.body || '')));
+const imageUrl = onlineAnnouncementImageUrl(item.imageDataUrl);
+if (imageUrl) card.append(onlineAnnouncementImg(imageUrl));
+const bodyEl = onlineFeatureEl2('p', 'announce-body', String(item.body || ''));
+card.append(bodyEl);
+if (!imageUrl && item.hasImage) void onlineLoadAnnouncementImage(id, card, bodyEl);
 list.append(card);
 read.add(id);
 }
@@ -3046,7 +3066,7 @@ async function onlineHasUnreadAnnouncements(): Promise<boolean> {
 const cs = onlineCloud();
 if (!cs) return false;
 try {
-const result = await onlineApi('GET', '/api/v1/announcements');
+const result = await onlineApi('GET', '/api/v1/announcements?includeImages=false');
 const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
 if (result.status !== 200 || !items) return false;
 const read = onlineLoadJsonSet(ONLINE_READ_KEY);

@@ -1103,7 +1103,7 @@ function playIslandGrowthEffect(oldRadius: number, newRadius: number): void {
   // dt積算(縦持ち中は0・タブ復帰は100msまで)。以前は縦持ち・タブ非表示の
   // 間に1600msが消費され、戻った瞬間に輪・粒・拡張帯が最終形へ跳んでいた。
   let growthElapsedMs = 0;
-  let growthLastAt = performance.now();
+  let growthLastAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   (function animateGrowth() {
     const growthNowAt = performance.now();
     growthElapsedMs += (window as any).isPortraitOrientationBlocked?.()
@@ -1968,7 +1968,7 @@ let mukimukiHammeringStartedAt = 0;
 // 実時間で数えていたため、縦持ち・メニュー凍結で待機更新が止まる間に
 // 工事時間(3000/3500/4000ms)が消費され、戻った瞬間に腕が待機姿勢へ跳んだ。
 // 初期値を実時刻に合わせ、開始・終了の比較が従来とずれないようにする。
-let mukimukiHammerVirtualMs = performance.now();
+let mukimukiHammerVirtualMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
 function startMukimukiHammering(durationMs: number): void {
   mukimukiHammeringStartedAt = (typeof mukimukiHammerVirtualMs === 'number')
     ? mukimukiHammerVirtualMs : performance.now();

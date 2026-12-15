@@ -457,6 +457,9 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
 
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
+  // 2026/12/15 修正(夜間バグ探し第2周): アリーナ勝利確定直後(結果表示待ち)に
+  // リタイアすると敗北処理と二重に走った。確定後はリタイアを受け付けない。
+  if (typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const kind = battleRetireKind();
   if (!kind) return;
   const messages: Record<string, string> = {
@@ -2297,6 +2300,9 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
   // 2026/12/11 追加(キャラ強さ調整): アリーナ敵の反撃の構え・かばう・ためも戻す
   (e as any).counterStanceTurns = 0; (e as any).counterMult = 0.7; (e as any).counterUsedThisRound = false;
   (e as any).coverTurns = 0; (e as any).coverMult = 0.7; (e as any).chargingSkill = null;
+  // 2026/12/15 追加(夜間バグ探し第2周・予防): 龍/裏ボス固有状態も戻す。
+  // 敵オブジェクトを使い回す経路で覚醒・クールダウンが次の戦闘へ残らないように。
+  (e as any).dragonState = undefined; (e as any).dragonAwakened = false; (e as any).bossTurnBlocked = false;
 }
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
@@ -4520,6 +4526,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0);
     updateAllyHpList();
     if (target.hp <= 0) {
+      target.chargingSkill = null; target.chargeTargetRef = null; // ためは倒れたら消滅
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
     } else {
@@ -4603,7 +4610,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     // 2026/12/14 修正(朝までのバグ見つけ): 回復+バフ複合技(いちごケア等)は
     // heal 分岐でバフが落ちていた。回復対象へバフも付ける。
-    healTargets.forEach((t: BattleEnemy) => {
+    // 2026/12/15 修正(夜間バグ探し第2周): 全体技ではバフ・MP回復・浄化は
+    // 傷ついた味方だけでなく生存者全員へ(味方側 executeSupportSkill と同じ)。
+    // 回復そのものは傷ついた味方だけ、単体技の対象選択は従来どおり。
+    const supportTargets = (skill.target === 'single') ? healTargets : livingAllies;
+    supportTargets.forEach((t: BattleEnemy) => {
+        // 2026/12/15 全体技は生存者全員
       const bt = skill.buffTurns || 2;
       if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, bt, 'higher') : { mult: skill.atkBuffMult, turns: bt }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
       if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, bt) : { mult: skill.defBuffMult, turns: bt }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
@@ -4622,7 +4634,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`<span style="color:var(--blue);">てきの ${arenaHealBuffParts.join('と')}が 上がった！</span>`);
     }
     if (skill.cleanse) {
-      const cleanseTargets = skill.cleanse === 'all' ? livingAllies : healTargets;
+      const cleanseTargets = (skill.cleanse === 'all' || skill.target !== 'single') ? livingAllies : healTargets;
       let arenaCleansedAny = false; // loop28: 誰も解けていないのに浄化ログが出ていた
       cleanseTargets.forEach((t: BattleEnemy) => {
         // loop26: 実際に解けた対象だけに浄化の光と反応を出す(味方側cleanseと
@@ -4649,7 +4661,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     if (skill.mpRestore) {
       let arenaMpRestoredAny = false; // loop29: 全員MP満タンでも「かいふくした」と出ていた
-      healTargets.forEach((t: BattleEnemy) => {
+      supportTargets.forEach((t: BattleEnemy) => {
         // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
         const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
         const arenaMpBefore = (t as any).arenaMp || 0;
@@ -4798,7 +4810,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       // loop28: 解けるものが無いときも「とりもどした」+緑の光が出ていた
       const arenaCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0
         || (e.confuseTurns || 0) > 0 || (e.angerTurns || 0) > 0 || (e.glareTurns || 0) > 0;
-      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+      e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
       e.confuseTurns = 0; e.angerTurns = 0; e.glareTurns = 0;
       if (arenaCleanseChanged) {
         log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
@@ -4978,14 +4990,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       }
     }
   }
-  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0 && e.hp > 0) {
+  // 2026/12/15 修正(夜間バグ探し第2周): 反撃で攻撃側が倒れると、かばうで
+  // 集約したダメージまで消えていた。他の集約経路と同じく攻撃側の生死で消さない。
+  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0) {
     applyDamageToFighter(arenaAoeCoverer, arenaCoverPending, false, skillElement);
   }
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
     const arenaAtkCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0; // loop28
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
     if (arenaAtkCleanseChanged) {
       log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
       // loop27: 浄化の緑の光と敵バッジ即時更新が無かった(通常敵はloop26で済み)
@@ -6009,7 +6023,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   }
   if (skill && skill.cleanseSelf) {
     const enemyCleanseChanged = (e.atkDebuffTurns || 0) > 0 || !!e.bound || ((e as any).boundTurns || 0) > 0; // loop28
-    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
+    e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false; (e as any).boundTurns = 0; (e as any).boundSticky = false; // loop19: 残り回数も消す(再束縛で古い回数が復活しないように)
     if (enemyCleanseChanged) {
       log(`${e.type.name} は ちからを とりもどした！`);
       // loop26: 浄化の光が無く、敵バッジも次の更新まで残っていた

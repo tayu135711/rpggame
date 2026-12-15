@@ -100,7 +100,7 @@ const scene = read('js/island-scene.ts');
   }
   check('0 保留条件は縦持ち+タブ非表示+extraHold',
     modal.includes('isPortraitOrientationBlocked() ||')
-    && modal.includes('document.hidden')
+    && modal.includes("document.visibilityState === 'hidden'")
     && modal.includes('(window as any).scheduleHeldTimeout = scheduleHeldTimeout;'));
 }
 

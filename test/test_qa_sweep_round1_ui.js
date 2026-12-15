@@ -259,12 +259,12 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
     scheduled.shift()();
   };
   // タブ非表示中は時計が10秒進んでも最低表示の残り時間は減らない
-  context.document.hidden = true;
+  context.document.visibilityState = 'hidden';
   fakeNowMs += 10000;
   runNextScheduled();
   assert.equal(screen.classList.contains('is-exiting'), false);
   assert.equal(qa.isTransitionLoadingVisible(), true);
-  context.document.hidden = false;
+  context.document.visibilityState = 'visible';
   // 待ち時間そのものは不変: 非保留で2599msではまだ消えず、2600msで消え始める
   fakeNowMs += 2599;
   runNextScheduled();

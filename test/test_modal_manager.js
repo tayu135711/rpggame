@@ -127,11 +127,11 @@ assert.equal(transitionScreen.classList.contains('is-exiting'), false);
 assert.equal(transitionScreen.classList.contains('is-active'), true);
 context.window.portraitOrientationBlocked = false;
 // タブ非表示中も同様に残り時間は減らない
-context.document.hidden = true;
+context.document.visibilityState = 'hidden';
 fakeNowMs += 10000;
 runNextScheduled();
 assert.equal(transitionScreen.classList.contains('is-exiting'), false);
-context.document.hidden = false;
+context.document.visibilityState = 'visible';
 // 待ち時間そのものは不変: 非保留で2599msではまだ消えず、2600msで消え始める
 fakeNowMs += 2599;
 runNextScheduled();

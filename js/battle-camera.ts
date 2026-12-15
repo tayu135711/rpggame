@@ -30,6 +30,7 @@ const BATTLE_CAM_ROOM_LOOK = new THREE.Vector3(0, 0.2, 0);
 let battleActionVariant: string = 'default'; // 'default' | 'wide' | 'close' | 'medium' | 'skillFocus' | 'backWide'
 let battleCameraActionLocked: boolean = false;
 let skillFocusCasterModel: any = null;
+let skillFocusCasterEntity: any = null; // モデル置き直し後に新モデルへ再解決するための持ち主
 let skillCameraFocusStyle = 'close';
 let lastCameraInterpolationAt: number | null = null;
 let lastCameraRealAt: number | null = null; // カット終了後の傾き戻し用(実時間のフレーム間隔)
@@ -81,6 +82,7 @@ function focusCameraOnSkill(fighter: any): void {
   }
   if (!model) return;
   skillFocusCasterModel = model;
+  skillFocusCasterEntity = fighter;
   skillCameraFocusStyle = 'close';
   battleActionVariant   = 'skillFocus';
   updateSkillFocusCameraTarget();
@@ -124,13 +126,14 @@ function computeSizePullbackFromEnemyBounds(): number {
   return maxPullback;
 }
 
-function updateActionCameraForEnemyScale(sizePullback: number = 0): void {
+function updateActionCameraForEnemyScale(sizePullback: number = 0, allyCountOverride: number | null = null): void {
   const basePos = window.battleCameraBase || new THREE.Vector3(0, 2.5, 4.6);
   const baseLook = window.battleCameraLookAt || new THREE.Vector3(0, 1.0, -1.2);
   // 2026/12/07 追加: 味方の列が広い・画面比が狭いときは、行動カメラも列が収まる分だけ引く。
   // 味方が少ない通常の画では 0 になり、従来どおり。
   const getFightersFn = window.getAllFighters;
-  const allyCount = (typeof getFightersFn === 'function') ? getFightersFn().length : 1;
+  const allyCount = (allyCountOverride !== null) ? allyCountOverride
+    : ((typeof getFightersFn === 'function') ? getFightersFn().length : 1);
   const camAspect = (window.battleCamera && typeof window.battleCamera.aspect === 'number') ? window.battleCamera.aspect : 1.78;
   const allyZ = (typeof window.ALLY_BATTLE_Z === 'number') ? window.ALLY_BATTLE_Z : -0.1;
   const rowZ = allyZ + battleRequiredAllyPlaneDistance(battleAllyRowExtent(allyCount), 0, camAspect);
@@ -214,6 +217,7 @@ const battleCameraCinematicLook = new THREE.Vector3();
 const BATTLE_CAM_COMMAND_POS  = new THREE.Vector3(1.1, 1.55, 1.75);
 const BATTLE_CAM_COMMAND_LOOK = new THREE.Vector3(0, 1.05, -2.1);
 let commandCameraCasterModel: any = null;
+let commandCameraCasterEntity: any = null;
 
 function updateCommandShoulderCameraTarget(): void {
   const m = commandCameraCasterModel;
@@ -403,7 +407,9 @@ function resetBattleCameraState(): void {
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
   skillFocusCasterModel = null;
+  skillFocusCasterEntity = null;
   commandCameraCasterModel = null;
+  commandCameraCasterEntity = null;
   skillCameraBeatUntil = 0;
   skillCameraBeatPower = 0;
   lastCameraInterpolationAt = null;
@@ -507,6 +513,7 @@ function setAllyCommandTurn(fighter: any): void {
   const findModelFn = window.findModelFor;
   const m = fighter && typeof findModelFn === 'function' ? findModelFn(fighter) : null;
   commandCameraCasterModel = m || null;
+  commandCameraCasterEntity = fighter || null;
   if (!m || !m.userData) return;
   const x = m.userData.baseX ?? m.position.x;
   // 左の味方は右寄り・右の味方は左寄りに向けて、2人が向き合うような配置にする
@@ -721,6 +728,57 @@ function cineCollectAvoidBoxes(excludeModels: any[]): any[] {
   cineCollectMidgroundBoxes().forEach((b: any) => boxes.push(b));
   return boxes;
 }
+
+/** entity(味方/敵/対戦fighter)から現在のモデルを引き直す */
+function resolveCurrentBattleModel(entity: any): any {
+  if (!entity) return null;
+  const findModelFn = window.findModelFor;
+  let model = typeof findModelFn === 'function' ? findModelFn(entity) : null;
+  if (!model && typeof (window as any).enemyMeshFor === 'function') model = (window as any).enemyMeshFor(entity);
+  if (!model) {
+    const pools: any[] = [...(window.allyModels || []), ...(window.enemyBattleModels || [])];
+    model = pools.find((m: any) => m && m.userData && (m.userData.fighter === entity || m.userData.enemy === entity)) || null;
+  }
+  return model;
+}
+
+/**
+ * 2026/12/15 修正(夜間バグ探し第2周): 召喚・分身・復活でモデルを置き直すと、
+ * カメラが破棄済みの旧モデルを参照し続けていた。持ち主entityから新モデルへ
+ * 再解決する。進行中カットも追従・回避対象を付け替え、解決できなければ安全に終了する。
+ */
+function rebindBattleCameraModels(): void {
+  if (skillFocusCasterEntity) {
+    skillFocusCasterModel = resolveCurrentBattleModel(skillFocusCasterEntity);
+    if (skillFocusCasterModel) updateSkillFocusCameraTarget();
+    else if (battleActionVariant === 'skillFocus') battleActionVariant = 'default';
+  }
+  if (commandCameraCasterEntity) {
+    commandCameraCasterModel = resolveCurrentBattleModel(commandCameraCasterEntity);
+    updateCommandShoulderCameraTarget();
+  }
+  const shot = cine.shot;
+  if (cine.active && shot) {
+    const rebind = (m: any): any => {
+      if (!m) return null;
+      const pools: any[] = [...(window.allyModels || []), ...(window.enemyBattleModels || [])];
+      if (pools.includes(m)) return m;
+      const entity = m.userData && (m.userData.fighter || m.userData.enemy);
+      return entity ? resolveCurrentBattleModel(entity) : null;
+    };
+    if (shot.followModel) {
+      const next = rebind(shot.followModel);
+      if (!next) { cineEnd(); return; }
+      shot.followModel = next;
+      shot.followBase = next.position && typeof next.position.clone === 'function' ? next.position.clone() : null;
+    }
+    if (Array.isArray(shot.avoidModels)) {
+      shot.avoidModels = shot.avoidModels.map(rebind).filter(Boolean);
+      shot.avoidBoxes = cineCollectAvoidBoxes(shot.avoidModels);
+    }
+  }
+}
+window.rebindBattleCameraModels = rebindBattleCameraModels;
 
 /** 1モデルの箱(margin だけ広げたもの)。動く対象は毎フレーム測り直すために使う */
 function cineAvoidBoxFor(model: any, margin: number): any | null {
@@ -1154,9 +1212,19 @@ function cineCut(kind: string, opts: any = {}): void {
     // 2026/12/14 修正(実機指摘対応): 回り込みでカメラが中景(岩など)の帯へ
     // 入らないよう、奥行きに下限を設ける。回る向きと寄る流れは変えない。
     const at = (a: number, y: number) => new THREE.Vector3(mx + Math.cos(a) * off * profile.sideDir, y, Math.max(-3.9, mz + Math.sin(a) * off));
-    fromPos = at(a0, 1.4); toPos = at(a1, 1.55);
+    // 2026/12/15 修正(夜間バグ探し第2周): 巨大ボスへの横カットで注視点が
+    // 低いまま(0.75)だと頭頂が切れた。対象の頭頂に合わせて注視・カメラを上げる
+    // (通常対象では従来値のまま)。
+    const sideTargetTop = (() => {
+      const tb = opts.target ? cineBounds([opts.target]) : null;
+      const targetTop = tb && !tb.isEmpty() ? tb.max.y : 0;
+      const casterTop = casterBounds.isEmpty() ? 0 : casterBounds.max.y;
+      return Math.max(targetTop, casterTop);
+    })();
+    const sideLookY = Math.max(0.75, Math.min(2.3, sideTargetTop * 0.45));
+    fromPos = at(a0, 1.4 + (sideLookY - 0.75)); toPos = at(a1, 1.55 + (sideLookY - 0.75));
     minLookDist = cineMinLookDistance('side', casterSize.y, casterSize.x, off);
-    fromLook = new THREE.Vector3(mx, 0.75, mz); toLook = new THREE.Vector3(mx, 0.8, mz - reach * 0.1);
+    fromLook = new THREE.Vector3(mx, sideLookY, mz); toLook = new THREE.Vector3(mx, sideLookY + 0.05, mz - reach * 0.1);
     // 2026/12/14 修正(朝までのバグ見つけ): 横カットの画角が固定で、大きな対象や
     // 端同士の組み合わせで溢れていた。対象の寸法と画面比から画角を決める。
     const sideTargetBounds = opts.target ? cineBounds([opts.target]) : null;

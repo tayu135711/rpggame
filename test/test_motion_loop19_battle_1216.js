@@ -136,7 +136,7 @@ const pf = (name, over = {}) => ({
 
 {
   // 同系統横展開: 通常戦闘の敵側 cleanseSelf 3か所も残り回数を消す
-  const sites = battleUiSrc.match(/e\.bound = false; \(e as any\)\.boundTurns = 0; \/\/ loop19/g) || [];
+  const sites = battleUiSrc.match(/e\.bound = false; \(e as any\)\.boundTurns = 0;/g) || [];
   check('通常戦闘cleanseSelf: 敵側3か所とも boundTurns まで消す(再束縛で復活しない)',
     sites.length === 3, `sites=${sites.length}`);
 }

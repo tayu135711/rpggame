@@ -59,7 +59,7 @@ check('2 道しるべフェードは縦持ちdt=0、基準値不変',
   const blend = (elapsedSec, remainSec) => Math.min(1, elapsedSec / 0.25, remainSec / 0.25);
   check('3 ブレンドは開始・終了0.25秒で0→1→0', blend(0, 3) === 0 && blend(0.25, 2.75) === 1 && blend(2.9, 0.1) === 0.4);
   check('3 工事は仮想時計で数え、長さ・ブレンド不変',
-    scene.includes('let mukimukiHammerVirtualMs = performance.now();')
+    scene.includes('let mukimukiHammerVirtualMs =') && scene.includes('performance.now()')
     && scene.includes('mukimukiHammerVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;')
     && scene.includes('const hammerNow = mukimukiHammerVirtualMs;')
     && scene.includes('startMukimukiHammering(3000);')

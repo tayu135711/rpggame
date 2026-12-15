@@ -58,7 +58,7 @@ const HIDDEN_ROOM_CRACK_COLOR = 0x2a1408;
 const HIDDEN_ROOM_DEBRIS_COLOR = 0x8a6d4b;
 /** 崩れるかけらの数と寿命 */
 const HIDDEN_ROOM_DEBRIS_COUNT = 8;
-const HIDDEN_ROOM_DEBRIS_LIFE_MS = 650;
+const HIDDEN_ROOM_DEBRIS_LIFE_MS = 1500; // 落ちて接地してから縮んで消えるまで
 /** クイズの報酬（正解時。コインはステージ進行で増える） */
 const HIDDEN_ROOM_QUIZ_COIN_BASE = 100;
 const HIDDEN_ROOM_QUIZ_COIN_PER_STAGE = 10;
@@ -138,6 +138,7 @@ interface HiddenRoomDebris {
   vy: number;
   vz: number;
   lifeMs: number;
+  grounded: boolean;
 }
 let hiddenRoomDebris: HiddenRoomDebris[] = [];
 
@@ -218,7 +219,7 @@ function removeWallSegmentAt(x: number, z: number): boolean {
  *  width は壁の長さ（既定は1マス=4）。短い壁では割れ目の間隔を壁の中に収まるよう縮める。 */
 function buildHiddenRoomCracks(axis: 'x' | 'z', width: number = 4): any {
   const group = new THREE.Group();
-  const crackMat = new THREE.MeshStandardMaterial({ color: HIDDEN_ROOM_CRACK_COLOR, flatShading: true, roughness: 1 });
+  const crackMat = new THREE.MeshStandardMaterial({ color: HIDDEN_ROOM_CRACK_COLOR, flatShading: true, roughness: 1, transparent: true, opacity: 0 });
   const wallThick = (typeof window !== 'undefined' && typeof (window as any).WALL_THICKNESS === 'number')
     ? (window as any).WALL_THICKNESS : 0.5;
   const offScale = Math.min(1, Math.max(0.2, width / 4));
@@ -242,6 +243,8 @@ function buildHiddenRoomCracks(axis: 'x' | 'z', width: number = 4): any {
       group.add(crack);
     }
   }
+  group.userData.crackMat = crackMat;
+  group.visible = false;
   return group;
 }
 
@@ -282,6 +285,7 @@ function spawnHiddenRoomDebris(wallX: number, wallZ: number, axis: 'x' | 'z'): v
       vy: 1.2 + Math.random() * 2.0,
       vz: (Math.random() - 0.5) * 2.4,
       lifeMs: HIDDEN_ROOM_DEBRIS_LIFE_MS,
+      grounded: false,
     });
   }
 }
@@ -292,14 +296,26 @@ function updateHiddenRoomDebris(dt: number): void {
   const stepMs = dt * 1000;
   for (let i = hiddenRoomDebris.length - 1; i >= 0; i--) {
     const d = hiddenRoomDebris[i]!;
-    d.lifeMs -= stepMs;
-    d.vy -= 9.8 * dt;
-    d.mesh.position.x += d.vx * dt;
-    d.mesh.position.y = Math.max(0.06, d.mesh.position.y + d.vy * dt);
-    d.mesh.position.z += d.vz * dt;
-    d.mesh.rotation.x += dt * 3;
-    d.mesh.rotation.z += dt * 2;
-    if (d.lifeMs <= 0) {
+    if (!d.grounded) {
+      d.vy -= 9.8 * dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      d.mesh.rotation.x += dt * 3;
+      d.mesh.rotation.z += dt * 2;
+      if (d.mesh.position.y <= 0.06 && d.vy < 0) {
+        // 接地してから縮んで消す(空中で消えない)
+        d.mesh.position.y = 0.06;
+        d.grounded = true;
+        d.lifeMs = Math.min(d.lifeMs, 420);
+      }
+    } else {
+      d.lifeMs -= stepMs;
+      const sc = Math.max(0.01, Math.min(1, d.lifeMs / 420));
+      d.mesh.scale.set(sc, sc, sc);
+      d.mesh.position.y = 0.06 * sc;
+    }
+    if (d.grounded && d.lifeMs <= 0) {
       if (typeof window !== 'undefined' && window.scene) window.scene.remove(d.mesh);
       hiddenRoomDebris.splice(i, 1);
     }
@@ -869,7 +885,14 @@ function updateHiddenRooms(dt: number = 0.016): void {
     // 2026/12/09 追加(迷宮再設計 Phase 2): 手がかりを3段階にする。
     // 遠くでは壁の向こうの音だけが聞こえ、近づくとひびが見え、Zで壊す。
     const dist = Math.hypot(player.position.x - room.wallX, player.position.z - room.wallZ);
-    if (room.crackGroup) room.crackGroup.visible = dist < 5;
+    if (room.crackGroup) {
+      // 近づくにつれてひびが濃くなる(5の位置で二値表示しない)
+      const fade = Math.max(0, Math.min(1, (5 - dist) / 1.6));
+      const eased = fade * fade * (3 - 2 * fade);
+      room.crackGroup.visible = eased > 0.02;
+      const mat = room.crackGroup.userData && room.crackGroup.userData.crackMat;
+      if (mat) mat.opacity = eased;
+    }
     // 2026/12/13 修正: soundHintUntil 未初期化だと now > undefined が常に false で
     // 音の手がかりが一度も出なかった（3段階の1段階目が死んでいた）
     if (dist < 8 && dist > HIDDEN_ROOM_BREAK_RANGE && now > ((room as any).soundHintUntil || 0)) {

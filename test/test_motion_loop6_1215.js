@@ -46,7 +46,7 @@ check('歩行停止の手足・頭の戻りがフレームレート依存でな�
   && !trainer.includes('u.legL.rotation.x *= 0.8;'));
 check('料理・食事はまばたき開始でも目が消えない/閉じっぱなしにならない',
   (stage.match(/eyes: \{ open: true, blink: false \}/g) || []).length === 2
-  && stage.includes('userData.blinkEyes.visible = finish ? false : true;'));
+  && stage.includes('userData.blinkEyes.visible = eyesClosed;')); // ループ10: 境界で寄せて排他表示
 check('出発の乗船歩行は実dtで進む',
   stage.includes('updateWalkAnimation(islandPlayer, boardDt, t < 1)')
   && !stage.includes('updateWalkAnimation(islandPlayer, 0.016'));

@@ -165,6 +165,7 @@ let playerAngle = 0;
 let smoothFieldMoveX = 0;
 let smoothFieldMoveZ = 0;
 let lastFieldFootstepAt = 0; // 2026/09/16 追加: 足音の間引き用タイマー(島側と対の実装)
+let fieldUiBlockedMs = 0; // 会話・メニュー等でフィールドが止まっていた実時間(敵タイマーの繰り延べ用)
 
 /* ---------------------------------------------------------
    キー入力
@@ -1708,6 +1709,31 @@ function animate() {
   const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
   // 2026/08/13 追加: 食材合成屋画面もここに登録しないと開いても真っ暗になる
   const fusionShopVisible = document.getElementById('fusion-shop-screen')?.style.display === 'block';
+  // フィールド敵の実時間タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予)が
+  // 会話・確認・メニュー中に消費されないよう、止まっていた分だけ期限を繰り延べる。
+  {
+    const fieldUiBlocked = !roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible
+      && !battleState && ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen
+        || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)
+        || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+        || (typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive)
+        || isFieldMenuOpen());
+    if (fieldUiBlocked) {
+      fieldUiBlockedMs += Math.max(0, dt) * 1000;
+    } else if (roomBattleActive || islandVisible || shopVisible || diamondShopVisible || fusionShopVisible || battleState) {
+      fieldUiBlockedMs = 0; // 場面が変わったら古い繰り延べは捨てる(新しい猶予へ足さない)
+    } else if (fieldUiBlockedMs > 0) {
+      const shiftMs = fieldUiBlockedMs;
+      fieldUiBlockedMs = 0;
+      if (typeof encounterGraceUntil === 'number' && encounterGraceUntil > 0) encounterGraceUntil += shiftMs;
+      if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+        for (const e of enemies) {
+          if (typeof e.chargeStartedAt === 'number' && e.chargeStartedAt > 0) e.chargeStartedAt += shiftMs;
+          if (typeof e.chaseStartAt === 'number' && e.chaseStartAt > 0) e.chaseStartAt += shiftMs;
+        }
+      }
+    }
+  }
   // 2026/12/11 修正: ステージ7の熱ゲージは場面分岐の外で毎フレーム判定する。
   // フィールド分岐の中だけで呼んでいたため、島へ戻ったあとも表示が残っていた。
   if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
@@ -1771,6 +1797,9 @@ function animate() {
     // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
     // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
     if (typeof updateChestAnimations === 'function') updateChestAnimations();
+    // 話しかけ向きだけは会話中も進める(終了後に急に回らないように)
+    if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
+    if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     if (typeof window.updateCharacterPresentation === 'function' && typeof player !== 'undefined' && player) {
       window.updateCharacterPresentation(player, performance.now());
     }
@@ -2003,7 +2032,7 @@ function animate() {
     updateSeaStageFloor();
     // 2026/12/03 追加: ステージ2の池・ステージ6の川の水面の揺れ
     if (typeof updateMazeWaterSurfaces === 'function') updateMazeWaterSurfaces();
-    updateHealSpots();
+    updateHealSpots(dt);
     updateHealSpotTrigger();
     // 2026/12/03 追加(dh): 動くチョコ壁の更新(会話・メニュー表示中はこの分岐に入らないので自然に止まる)
     if (typeof updateMovingChocolateWalls === 'function') updateMovingChocolateWalls(dt);
@@ -2012,12 +2041,12 @@ function animate() {
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の橋・ろうそく・ヒント会話の更新
     if (typeof updateStage1FieldObjects === 'function') updateStage1FieldObjects();
     if (typeof updatePuddingFloors === 'function') updatePuddingFloors(dt);
-    if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger();
+    if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger(dt);
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
     if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
-    if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
+    if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity(dt);
     // 2026/12/10 追加(無限の島): 帰還の門の近接判定と進行表示
     if (typeof (window as any).infiniteIslandUpdate === 'function') (window as any).infiniteIslandUpdate();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
@@ -2050,7 +2079,7 @@ function animate() {
     if (typeof (window as any).updateJellyFloors === 'function') (window as any).updateJellyFloors(dt);
     // 2026/12/09 追加: わな4種の毎フレーム判定
     if (typeof (window as any).updateMazeTraps === 'function') (window as any).updateMazeTraps(dt);
-    if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
+    if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate(dt);
     if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
     if (typeof (window as any).updateStage3RipeFloors === 'function') (window as any).updateStage3RipeFloors(dt);
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)

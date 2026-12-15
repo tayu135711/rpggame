@@ -78,8 +78,32 @@ let dialogueBlipLastAt = 0;
 let dialogueSpeakerModel: any = null;
 
 // 2026/12/15 夜間点検: トークアニメ終了時に姿勢を戻さず、浮きが累積していた
+// 終了・話者交代で基準姿勢へ即座に戻すと跳ぶため、現在のずれを控えて
+// 短時間(160ms)で振幅を落としながら戻す。更新は updateDialogueSpeakerAnimation が
+// 会話終了後もフェード中モデルだけ進める。
+const dialogueTalkFadeOuts: any[] = [];
+const DIALOGUE_TALK_FADE_MS = 160;
+function dialogueTalkOffsets(model: any, u: any): { dy: number; drz: number; dHead: number; dArm: number } {
+  return {
+    dy: model.position.y - u.baseY,
+    drz: model.rotation.z - u.baseRotZ,
+    dHead: model.userData.headGroup ? model.userData.headGroup.rotation.y - (u.baseHeadRotY || 0) : 0,
+    dArm: model.userData.armR ? model.userData.armR.rotation.x - (u.baseArmRRotX || 0) : 0,
+  };
+}
 function restoreDialogueSpeakerPose(model: any): void {
   const u = model?.userData?.dialogueTalkAnim;
+  if (!u || u.fadeOutStartedAt) return; // 既にフェード中なら開始時刻を延ばさない
+  const off = dialogueTalkOffsets(model, u);
+  u.fadeOutStartedAt = performance.now();
+  u.fadeDy = off.dy; u.fadeDrz = off.drz; u.fadeDHead = off.dHead; u.fadeDArm = off.dArm;
+  if (!dialogueTalkFadeOuts.includes(model)) dialogueTalkFadeOuts.push(model);
+}
+/** フェード完了時の最終復元(基準姿勢へ確定させて状態を消す) */
+function finishDialogueTalkFadeOut(model: any): void {
+  const u = model?.userData?.dialogueTalkAnim;
+  const idx = dialogueTalkFadeOuts.indexOf(model);
+  if (idx >= 0) dialogueTalkFadeOuts.splice(idx, 1);
   if (!u) return;
   model.position.y = u.baseY;
   model.rotation.z = u.baseRotZ;
@@ -104,12 +128,23 @@ function setDialogueSpeakerModel(speaker: string): void {
   }
   (window as any).dialogueSpeakerModel = dialogueSpeakerModel;
   if (dialogueSpeakerModel?.userData) {
+    // 同じモデルが続けて話す/フェード中に戻ってきた場合は、ずれ込みの現在姿勢を
+    // 基準として控え直さない(浮きが累積する)。既存の基準と現在のずれを引き継ぎ、
+    // 開始振幅フェードでずれからトーク姿勢へ寄せる。
+    const prevAnim = dialogueSpeakerModel.userData.dialogueTalkAnim;
+    const from = prevAnim ? dialogueTalkOffsets(dialogueSpeakerModel, prevAnim)
+      : { dy: 0, drz: 0, dHead: 0, dArm: 0 };
+    const fadeIdx = dialogueTalkFadeOuts.indexOf(dialogueSpeakerModel);
+    if (fadeIdx >= 0) dialogueTalkFadeOuts.splice(fadeIdx, 1);
     dialogueSpeakerModel.userData.dialogueTalkAnim = {
-      baseY: dialogueSpeakerModel.position.y,
-      baseRotZ: dialogueSpeakerModel.rotation.z,
-      baseHeadRotY: dialogueSpeakerModel.userData.headGroup?.rotation?.y ?? 0,
-      baseArmRRotX: dialogueSpeakerModel.userData.armR?.rotation?.x ?? 0,
+      baseY: prevAnim ? prevAnim.baseY : dialogueSpeakerModel.position.y,
+      baseRotZ: prevAnim ? prevAnim.baseRotZ : dialogueSpeakerModel.rotation.z,
+      baseHeadRotY: prevAnim ? prevAnim.baseHeadRotY : (dialogueSpeakerModel.userData.headGroup?.rotation?.y ?? 0),
+      baseArmRRotX: prevAnim ? prevAnim.baseArmRRotX : (dialogueSpeakerModel.userData.armR?.rotation?.x ?? 0),
       phase: (dialogueSpeakerModel.id % 37) * 0.12,
+      // 位相は絶対時刻でなく話者設定時刻から数える(開始・交代で跳ばない)
+      startedAt: performance.now(),
+      fromDy: from.dy, fromDrz: from.drz, fromDHead: from.dHead, fromDArm: from.dArm,
     };
   }
 }
@@ -632,14 +667,32 @@ function openDialogueChoice(line: any): void {
 
 /** 会話中の話者を軽く跳ねさせ、頭や右手を小さく動かす。 */
 function updateDialogueSpeakerAnimation(elapsedMs: number): void {
+  // 終了・交代した話者の振幅フェードは会話が閉じたあとも進める
+  for (const fadeModel of dialogueTalkFadeOuts.slice()) {
+    const fu = fadeModel?.userData?.dialogueTalkAnim;
+    if (!fu || !fu.fadeOutStartedAt) { finishDialogueTalkFadeOut(fadeModel); continue; }
+    const fp = Math.min(1, Math.max(0, (elapsedMs - fu.fadeOutStartedAt) / DIALOGUE_TALK_FADE_MS));
+    if (fp >= 1) { finishDialogueTalkFadeOut(fadeModel); continue; }
+    const fk = 1 - fp * fp * (3 - 2 * fp);
+    fadeModel.position.y = fu.baseY + (fu.fadeDy || 0) * fk;
+    fadeModel.rotation.z = fu.baseRotZ + (fu.fadeDrz || 0) * fk;
+    if (fadeModel.userData.headGroup) fadeModel.userData.headGroup.rotation.y = (fu.baseHeadRotY || 0) + (fu.fadeDHead || 0) * fk;
+    if (fadeModel.userData.armR) fadeModel.userData.armR.rotation.x = (fu.baseArmRRotX || 0) + (fu.fadeDArm || 0) * fk;
+  }
   const model = dialogueSpeakerModel || (window as any).dialogueSpeakerModel;
   if (!dialogueOpen || !model?.userData?.dialogueTalkAnim) return;
   const u = model.userData.dialogueTalkAnim;
-  const t = elapsedMs * 0.001 + u.phase;
-  model.position.y = u.baseY + Math.abs(Math.sin(t * 4.2)) * 0.035;
-  model.rotation.z = u.baseRotZ + Math.sin(t * 2.1) * 0.018;
-  if (model.userData.headGroup) model.userData.headGroup.rotation.y = (u.baseHeadRotY || 0) + Math.sin(t * 2.4) * 0.04;
-  if (model.userData.armR) model.userData.armR.rotation.x = (u.baseArmRRotX || 0) + Math.sin(t * 3.1) * 0.08;
+  if (u.fadeOutStartedAt) return; // フェード側が書く
+  // 位相は話者設定時刻から数え、開始180msは振幅を上げながら入る。
+  // 設定直前のずれ(from*)は振幅の残りで減衰させるため、開始姿勢から跳ばない。
+  const ageMs = Math.max(0, elapsedMs - (typeof u.startedAt === 'number' ? u.startedAt : elapsedMs));
+  const inP = Math.min(1, ageMs / 180);
+  const amp = inP * inP * (3 - 2 * inP);
+  const t = ageMs * 0.001 + u.phase;
+  model.position.y = u.baseY + Math.abs(Math.sin(t * 4.2)) * 0.035 * amp + (u.fromDy || 0) * (1 - amp);
+  model.rotation.z = u.baseRotZ + Math.sin(t * 2.1) * 0.018 * amp + (u.fromDrz || 0) * (1 - amp);
+  if (model.userData.headGroup) model.userData.headGroup.rotation.y = (u.baseHeadRotY || 0) + Math.sin(t * 2.4) * 0.04 * amp + (u.fromDHead || 0) * (1 - amp);
+  if (model.userData.armR) model.userData.armR.rotation.x = (u.baseArmRRotX || 0) + Math.sin(t * 3.1) * 0.08 * amp + (u.fromDArm || 0) * (1 - amp);
 }
 window.updateDialogueSpeakerAnimation = updateDialogueSpeakerAnimation;
 

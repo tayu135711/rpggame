@@ -382,6 +382,12 @@ function buildStage14KakigoriMound(x: number, z: number): any {
   return group;
 }
 
+/** 粒子周期の端の濃さ(0..1)。端で床下へ沈めて巻き戻しのポップを消す(共有マテリアル対策) */
+function particleEdgeFade(t: number): number {
+  const edge = Math.min(1, Math.min(t, 1 - t) / 0.14);
+  return edge * edge * (3 - 2 * edge);
+}
+
 /** 冷気の霧の粒子(温度帯の冷たさと、霜の壁への吸い込みを見せる) */
 function buildStage14Mist(
   segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>,
@@ -439,7 +445,7 @@ function updateStage14Fridge(dt: number): void {
       const t = (stage14MistTime * p.speed + p.phase) % 1;
       pos.setXYZ(i,
         p.ax + (p.bx - p.ax) * t,
-        p.y + Math.sin(stage14MistTime * 1.2 + p.phase * 6.28) * 0.1,
+        p.y + Math.sin(stage14MistTime * 1.2 + p.phase * 6.28) * 0.1 - (1 - particleEdgeFade(t)) * 1.1,
         p.az + (p.bz - p.az) * t);
     }
     pos.needsUpdate = true;
@@ -829,7 +835,7 @@ function updateStage15DryYard(dt: number): void {
       const t = (stage15SandTime * p.speed + p.phase) % 1;
       pos.setXYZ(i,
         p.ax + (p.bx - p.ax) * t,
-        p.y + Math.sin(stage15SandTime * 1.6 + p.phase * 6.28) * 0.08,
+        p.y + Math.sin(stage15SandTime * 1.6 + p.phase * 6.28) * 0.08 - (1 - particleEdgeFade(t)) * 0.9,
         p.az + (p.bz - p.az) * t);
     }
     pos.needsUpdate = true;
@@ -2468,7 +2474,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
       const t = (stage16ParticleTime * p.speed + p.phase) % 1;
       pos.setXYZ(i,
         p.ax + (p.bx - p.ax) * t,
-        p.y + Math.sin(stage16ParticleTime * 1.8 + p.phase * 6.28) * 0.08,
+        p.y + Math.sin(stage16ParticleTime * 1.8 + p.phase * 6.28) * 0.08 - (1 - particleEdgeFade(t)) * 1.4,
         p.az + (p.bz - p.az) * t);
     }
     pos.needsUpdate = true;
@@ -3427,6 +3433,9 @@ interface Warehouse102Cargo {
   kind: Warehouse102CargoKind;
   opened: boolean;
   interact: LateStageInteractable | null;
+  appearT: number;                  // 出現のせり上がり(0..1、見た目だけ)
+  exitT: number;                    // 仕分け/出荷の退場(0..1、-1=退場していない)
+  exitKind: 'sort' | 'ship' | null;
 }
 type Warehouse102RushState = 'idle' | 'running' | 'done';
 interface Warehouse102Rush {
@@ -3612,7 +3621,22 @@ function buildWarehouse102CargoMesh(spoiled: boolean): any {
 
 function positionWarehouse102Cargo(cargo: Warehouse102Cargo): void {
   const belt = cargo.belt;
-  cargo.mesh.position.set(belt.ux + belt.dx * cargo.dist, 0.43, belt.uz + belt.dz * cargo.dist);
+  const appear = Math.max(0, Math.min(1, cargo.appearT));
+  const appearE = 1 - Math.pow(1 - appear, 3);
+  let y = 0.43 - (1 - appearE) * 0.5;
+  let sc = 0.55 + 0.45 * appearE;
+  if (cargo.exitT >= 0) {
+    const exit = Math.max(0, Math.min(1, cargo.exitT));
+    if (cargo.exitKind === 'sort') {
+      y += exit * 0.55; // 仕分け箱へ持ち上げられる感じ
+      sc *= 1 - exit * 0.85;
+    } else {
+      y -= exit * exit * 0.35; // 出荷口へ流れて沈む
+      sc *= 1 - exit * 0.35;
+    }
+  }
+  cargo.mesh.position.set(belt.ux + belt.dx * cargo.dist, y, belt.uz + belt.dz * cargo.dist);
+  if (cargo.mesh.scale) cargo.mesh.scale.set(sc, sc, sc);
   if (cargo.interact) {
     cargo.interact.x = cargo.mesh.position.x;
     cargo.interact.z = cargo.mesh.position.z;
@@ -3624,6 +3648,7 @@ function spawnWarehouse102Cargo(belt: Warehouse102Belt, kind: Warehouse102CargoK
   const cargo: Warehouse102Cargo = {
     mesh, belt, kind, opened: false, interact: null,
     dist: Math.min(dist, Math.max(0.4, belt.travel - 1.2)),
+    appearT: 0, exitT: -1, exitKind: null,
   };
   scene.add(mesh);
   stageDecorations.push(mesh);
@@ -3709,7 +3734,8 @@ function resolveWarehouse102Sort(cargo: Warehouse102Cargo, action: 'stamp' | 'bo
   const pos = cargo.mesh && cargo.mesh.position
     ? { x: cargo.mesh.position.x, z: cargo.mesh.position.z }
     : { x: 0, z: 0 };
-  if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+  cargo.exitT = 0;
+  cargo.exitKind = 'sort';
   const rush = warehouse102Rush;
   const isCorrect = (cargo.kind === 'spoiled') === (action === 'box');
   rush.judged++;
@@ -3738,7 +3764,15 @@ function resolveWarehouse102Sort(cargo: Warehouse102Cargo, action: 'stamp' | 'bo
     }
     const pool = lateStageEnemyIndices(lateStageTheme(102).mobNames);
     if (pool.length && typeof spawnEnemy === 'function') {
+      const before = (typeof enemies !== 'undefined') ? enemies.length : 0;
       spawnEnemy(pos.x, pos.z, pool);
+      const spawned = (typeof enemies !== 'undefined' && enemies.length > before) ? enemies[enemies.length - 1] : null;
+      if (spawned && spawned.mesh) {
+        spawned.mesh.userData._warehouse102RiseT = 0;
+        spawned.mesh.userData._warehouse102BaseScale = typeof spawned.mesh.userData.baseScale === 'number' ? spawned.mesh.userData.baseScale : (spawned.mesh.scale && typeof spawned.mesh.scale.x === 'number' ? spawned.mesh.scale.x : 1);
+        const sc = spawned.mesh.userData._warehouse102BaseScale * 0.35;
+        spawned.mesh.scale.set(sc, sc, sc);
+      }
     }
   }
   refreshWarehouse102RushGuide(true);
@@ -3749,7 +3783,8 @@ function shipOutWarehouse102Cargo(cargo: Warehouse102Cargo): void {
   if (cargo.opened) return;
   cargo.opened = true;
   if (cargo.interact) cargo.interact.done = true;
-  if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+  cargo.exitT = 0;
+  cargo.exitKind = 'ship';
   const rush = warehouse102Rush;
   rush.combo = 0;
   if (cargo.kind === 'spoiled') {
@@ -3881,7 +3916,8 @@ function finishWarehouse102Rush(): void {
     if (cargo.opened) continue;
     cargo.opened = true;
     if (cargo.interact) cargo.interact.done = true;
-    if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+    cargo.exitT = 0;
+    cargo.exitKind = 'ship';
   }
   const accuracy = rush.judged > 0 ? Math.round((rush.correct / rush.judged) * 100) : 100;
   const rank = computeWarehouse102Rank(rush.score);
@@ -3994,6 +4030,36 @@ function setupWarehouse102Belts(grid: any[][], cols: number, rows: number, reser
 }
 
 function updateWarehouse102Belts(dt: number): void {
+  // 出現・退場・敵のせり上がりは見た目だけなので、会話中も進めて二値消失を避ける。
+  // 荷物の流れ・スコア・時計は下の一時停止判定どおり止める。
+  for (let i = warehouse102CargoList.length - 1; i >= 0; i--) {
+    const cargo = warehouse102CargoList[i]!;
+    if (cargo.appearT < 1) cargo.appearT = Math.min(1, cargo.appearT + Math.max(0, dt) / 0.45);
+    if (cargo.exitT >= 0) {
+      cargo.exitT = Math.min(1, cargo.exitT + Math.max(0, dt) / (cargo.exitKind === 'ship' ? 0.7 : 0.45));
+      if (cargo.exitKind === 'ship') cargo.dist += WAREHOUSE102_BELT_SPEED * 1.8 * Math.max(0, dt);
+      positionWarehouse102Cargo(cargo);
+      if (cargo.exitT >= 1) {
+        if (cargo.mesh && cargo.mesh.parent) cargo.mesh.parent.remove(cargo.mesh);
+        warehouse102CargoList.splice(i, 1);
+      }
+    } else if (cargo.appearT < 1) {
+      positionWarehouse102Cargo(cargo);
+    }
+  }
+  if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+    for (const e of enemies) {
+      const ud = e && e.mesh && e.mesh.userData;
+      if (!ud || typeof ud._warehouse102RiseT !== 'number' || ud._warehouse102RiseT >= 1) continue;
+      ud._warehouse102RiseT = Math.min(1, ud._warehouse102RiseT + Math.max(0, dt) / 0.55);
+      const t = ud._warehouse102RiseT;
+      const eased = 1 - Math.pow(1 - t, 3);
+      const base = typeof ud._warehouse102BaseScale === 'number' ? ud._warehouse102BaseScale : 1;
+      const sc = base * (0.35 + 0.65 * eased);
+      e.mesh.scale.set(sc, sc, sc);
+      e.mesh.userData.baseScale = sc; // 共通表示の毎フレーム復元に消されないように(完了でbaseへ戻る)
+    }
+  }
   // 会話・戦闘・仕分けの2択を開いている間は、荷物の流れも時計も止める。
   // 2026/12/15 修正(夜間点検): 矢印だけ先に進んで荷物とずれていたため、
   // 矢印の更新も一時停止判定の後へ移す。

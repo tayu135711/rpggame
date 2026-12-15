@@ -45,7 +45,7 @@ test('setupStage10 が神様を作り直し(stageDecorations管理)、参照を 
   assert.ok(setup.includes('stageDecorations.push(godOrb)'), '片付け対象に入っている');
 });
 test('毎フレーム浮遊・明滅アニメーションが祭壇の更新から呼ばれる', () => {
-  assert.ok(/function updateAltarGateProximity\(\) \{[\s\S]{0,220}animateAltarGod\(\);/.test(s10));
+  assert.ok(/function updateAltarGateProximity\(dt: number = 0\.016\) \{[\s\S]{0,220}animateAltarGod\(\);/.test(s10));
   const fn = s10.slice(s10.indexOf('function animateAltarGod('), s10.indexOf('function showAltarGodDialogue('));
   assert.ok(fn.includes('altarGod.baseY') && fn.includes('emissiveIntensity'));
 });

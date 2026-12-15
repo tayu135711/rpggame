@@ -88,6 +88,9 @@ console.log('--- B7: 蘇生アイテムの返金 ---');
         escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
         log: (m) => logs.push(String(m)),
         findModelFor: () => null,
+        // 2026/12/16 追随: アイテムモーションの待ちが battleNow(仮想時計)基準になった
+        battleNow: () => 0,
+        waitItemUseMotion: () => Promise.resolve(),
         wait: () => Promise.resolve(),
         // 2026/12/16 追随: 蘇生演出が battleNow 基準になったため、仮想時計も渡す
         battleNow: () => 0,

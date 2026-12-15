@@ -67,13 +67,19 @@ check('演出長は不変(ヒント.18秒・会話非表示.2秒・会話窓.25�
 check('根拠: 会話中指定はtransitionを持ち特異度が高い形',
   css.includes('body.dialogue-active #dexstand-talk-hint {')
   && css.includes('opacity: 0 !important;\n  pointer-events: none !important;\n  transition: opacity 0.2s ease;'));
-// transitionend依存が無いこと(即時化で待ちが壊れない根拠)
+// transitionend依存で即時化の待ちが壊れないこと
+// (loop43島で漂着明転の後始末にtransitionendが入ったが、reducedで
+//  遷移が止まっても1100msの保留タイマー保険で必ず外れる形)
 {
   const jsDir = path.join(root, 'js');
-  const hasTransitionEnd = fs.readdirSync(jsDir)
+  const withTransitionEnd = fs.readdirSync(jsDir)
     .filter((f) => f.endsWith('.ts'))
-    .some((f) => read('js/' + f).includes('transitionend'));
-  check('根拠: transitionend待ちは無い', !hasTransitionEnd);
+    .filter((f) => read('js/' + f).includes("addEventListener('transitionend'"));
+  const island = read('js/island-stage.ts');
+  check('根拠: transitionend待ちは保険タイマー付きのみ',
+    withTransitionEnd.length === 1 && withTransitionEnd[0] === 'island-stage.ts'
+    && island.includes('scheduleHeldTimeout(clearInline, 1100)')
+    && island.includes('setTimeout(clearInline, 1100)'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

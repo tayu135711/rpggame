@@ -48,13 +48,19 @@ check('演出長は不変(HPゲージ.2秒・アイコン/影.15秒)',
   (css.match(/transition: width 0\.2s ease;/g) || []).length >= 2
   && css.includes('#party-panel-toggle-icon {\n  display: inline-block;\n  transition: transform 0.15s ease;')
   && css.includes('transition: box-shadow .15s ease;'));
-// transitionend依存が無いこと(即時化で待ちが壊れない根拠)
+// transitionend依存で即時化の待ちが壊れないこと
+// (loop43島で漂着明転の後始末にtransitionendが入ったが、reducedで
+//  遷移が止まっても1100msの保留タイマー保険で必ず外れる形)
 {
   const jsDir = path.join(root, 'js');
-  const hasTransitionEnd = fs.readdirSync(jsDir)
+  const withTransitionEnd = fs.readdirSync(jsDir)
     .filter((f) => f.endsWith('.ts'))
-    .some((f) => read('js/' + f).includes('transitionend'));
-  check('根拠: transitionend待ちは無い', !hasTransitionEnd);
+    .filter((f) => read('js/' + f).includes("addEventListener('transitionend'"));
+  const island = read('js/island-stage.ts');
+  check('根拠: transitionend待ちは保険タイマー付きのみ',
+    withTransitionEnd.length === 1 && withTransitionEnd[0] === 'island-stage.ts'
+    && island.includes('scheduleHeldTimeout(clearInline, 1100)')
+    && island.includes('setTimeout(clearInline, 1100)'));
 }
 
 // 1b. ending.ts の実挙動: reduced では最初から閉じるボタン、通常時は従来どおり

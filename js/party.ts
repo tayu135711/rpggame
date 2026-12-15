@@ -1734,6 +1734,24 @@ function repositionToast(): void {
 }
 window.repositionToast = repositionToast;
 
+/**
+ * 案内表示の消去タイマー(2026/12/16 追加・モーション点検ループ23)。
+ * トーストとステータスカードは実時間setTimeoutだったため、縦持ち
+ * ゲート・タブ非表示の裏で表示時間が消費され、横に戻すと案内が
+ * 消えていた。共通の保留タイマー(scheduleHeldTimeout)で残り時間を
+ * 保持する。表示時間そのものは従来どおり。戻り値はキャンセル関数。
+ */
+function scheduleNoticeHide(fn: () => void, waitMs: number): () => void {
+  const held = (typeof window !== 'undefined')
+    ? (window as any).scheduleHeldTimeout : null;
+  if (typeof held === 'function') {
+    const handle = held(fn, waitMs);
+    return () => { if (handle && typeof handle.cancel === 'function') handle.cancel(); };
+  }
+  const id = setTimeout(fn, waitMs);
+  return () => clearTimeout(id);
+}
+
 function showToast(msg: string, opts: ToastOptions = {}): void {
   const t = document.getElementById('toast')!;
   t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
@@ -1744,9 +1762,9 @@ function showToast(msg: string, opts: ToastOptions = {}): void {
   repositionToast();
   t.style.opacity = '1';
   t.classList.toggle('suspense', !!opts.suspense);
-  const toastWithTimer = showToast as typeof showToast & { _timer?: ReturnType<typeof setTimeout> };
-  clearTimeout(toastWithTimer._timer);
-  toastWithTimer._timer = setTimeout(() => {
+  const toastWithTimer = showToast as typeof showToast & { _timer?: () => void };
+  if (toastWithTimer._timer) toastWithTimer._timer();
+  toastWithTimer._timer = scheduleNoticeHide(() => {
     t.style.opacity = '0';
     t.classList.remove('suspense');
   }, opts.duration || 2200);
@@ -1790,16 +1808,16 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
   const hideOverlay = () => {
     if (!el) return;
     el.classList.add('hide');
-    setTimeout(() => {
+    scheduleNoticeHide(() => {
       el?.classList.remove('show', 'hide');
     }, 320);
   };
   el.onclick = () => {
     hideOverlay();
   };
-  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: ReturnType<typeof setTimeout> };
-  clearTimeout(withTimer.timer);
-  withTimer.timer = setTimeout(hideOverlay, 3500);
+  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: () => void };
+  if (withTimer.timer) withTimer.timer();
+  withTimer.timer = scheduleNoticeHide(hideOverlay, 3500);
 }
 window.showStatChangeOverlay = showStatChangeOverlay;
 
@@ -1811,8 +1829,8 @@ window.showStatChangeOverlay = showStatChangeOverlay;
  * (消し方はクラスを外すだけで副作用はない。タイマーも止める)。
  */
 function hideStatChangeOverlay(): void {
-  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: ReturnType<typeof setTimeout> };
-  clearTimeout(withTimer.timer);
+  const withTimer = showStatChangeOverlay as typeof showStatChangeOverlay & { timer?: () => void };
+  if (withTimer.timer) withTimer.timer();
   const el = document.getElementById('stat-change-overlay');
   if (el) el.classList.remove('show', 'hide');
 }

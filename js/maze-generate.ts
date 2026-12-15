@@ -10165,7 +10165,18 @@ function updateVillagerHint(visible: boolean): void {
     const label = `${interactKeyLabel()} で 話す`;
     if (el.textContent !== label) el.textContent = label;
   }
-  el.style.display = visible ? 'block' : 'none';
+  // 2026/12/16 修正(モーション点検ループ26): 入りは field-badge-in で
+  // 寄せ済みだったが、離れた瞬間は display 切替で二値消失していた。
+  // 無限の島表示(ループ25)と同じく display は残し、不透明度と
+  // visibility の遷移で出し入れする(判定・文言は不変)。
+  if (visible) {
+    el.style.display = 'block';
+    el.style.opacity = '1';
+    el.style.visibility = 'visible';
+  } else if (el.style.display !== 'none') {
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
+  }
 }
 window.updateVillagerHint = updateVillagerHint;
 

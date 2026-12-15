@@ -128,6 +128,7 @@ const actx = {
   ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
   allyModels: [], enemyBattleModels: [], defeatingModels: [],
   battleNow: () => clock.t,
+  battleFxStepSeconds: (prev, now) => (!(prev > 0) || !(now > prev)) ? 1 / 60 : Math.min(0.05, (now - prev) / 1000),
   BOLT_MOTION: { duration: 1700, launch: 0.46, strike: 0.74 },
   getAttackMotionSoundRatio: () => 0.4,
   triggerCameraShake: () => {},
@@ -221,6 +222,7 @@ check('被弾が終わると元の位置・向き・大きさに戻る',
 --------------------------------------------------------- */
 console.log('\n[spawnElementEffect] キャラごとの粒');
 const fxHelpers = [
+  between('function battleFxStepSeconds', '/* 総攻撃は同じ形の粒子'),
   between('function getElementParticleGeometry', 'function disposeElementParticleGroup'),
   between('function disposeElementParticleGroup', '/** 戦闘途中終了'),
   between('function markBattleTransient', '/** 3D斬撃・打撃アーク軌跡 */'),

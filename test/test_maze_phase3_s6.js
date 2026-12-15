@@ -623,8 +623,10 @@ console.log('--- 配線の静的チェック ---');
     && stage6TideBadgeText(false, 4500) === '干潮 （道が開いている） あと5秒',
     stage6TideBadgeText(true, 32000) + ' / ' + stage6TideBadgeText(false, 4500));
   check('ベルトの筋: 押し流しの向きへ動き、区間内で循環する',
+    // phase は向き込みで積算する(反転の瞬間に筋が鏡像位置へ跳ばないため)
     stage6BeltStripeOffset(0, 1, 1, 4) > stage6BeltStripeOffset(0, 0, 1, 4)
-    && stage6BeltStripeOffset(0, 1, -1, 4) < stage6BeltStripeOffset(0, 0, -1, 4)
+    && stage6BeltStripeOffset(0, -1, -1, 4) < stage6BeltStripeOffset(0, 0, -1, 4)
+    && Math.abs(stage6BeltStripeOffset(0, 1.5, 1, 4) - stage6BeltStripeOffset(0, 1.5, -1, 4)) < 1e-9
     && Math.abs(stage6BeltStripeOffset(1, 4, 1, 4) - stage6BeltStripeOffset(1, 0, 1, 4)) < 1e-9);
   check('金の門の発光: 皿が近いほど強く、遠いと通常の強さ',
     stage6GoldGateGlow(0) > stage6GoldGateGlow(6)

@@ -324,8 +324,12 @@ function updateInfiniteIndicator(): void {
     const cp = infiniteRecord.checkpoint > 0 ? ` チェックポイント ${infiniteRecord.checkpoint}F` : '';
     el.textContent = `🌊 無限の島 ${infiniteRun.floor}F / ${INFINITE_TOTAL_FLOORS}${cp}`;
     el.style.display = 'block';
-  } else {
-    el.style.display = 'none';
+    el.style.opacity = '1';
+    el.style.visibility = 'visible';
+  } else if (el.style.display !== 'none') {
+    // 消える側も二値にしない(ループ25)。displayは残し、遷移後にvisibilityで畳む
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
   }
 }
 

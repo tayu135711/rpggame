@@ -3478,6 +3478,11 @@ function closeDex3DViewer() {
   }
   _viewerScene = null;
   _viewerCamera = null;
+  // 2026/12/16 修正(モーション点検ループ25): よろこぶの星(800ms)が残ったまま
+  // 閉じて別の仲間を開くと、前の星が新しいモデルの上で上昇し続けていた。
+  // 閉じる時点で星レイヤーを空にする(星の軌跡・800ms・消去待ちは不変)
+  const heartLayer = document.getElementById('dex-viewer-effect-layer');
+  if (heartLayer) heartLayer.innerHTML = '';
   dexViewerModalEl.style.display = 'none';
 }
 

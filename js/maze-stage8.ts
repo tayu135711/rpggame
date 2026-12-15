@@ -83,7 +83,9 @@ function stage8UpdateFadingWalls(dt: number): void {
   if (!stage8FadingWalls.length) return;
   for (const fw of stage8FadingWalls) {
     fw.t = Math.max(0, fw.t - Math.max(0, dt) / 0.45);
-    if (fw.handle.mesh) fw.handle.mesh.scale.y = Math.max(0.02, fw.t);
+    // loop40: 線形だと縮み始め・終わりで速度が跳ぶため包絡を掛ける
+    // (0.45秒・終端・判定切替時刻は不変)
+    if (fw.handle.mesh) fw.handle.mesh.scale.y = Math.max(0.02, fw.t * fw.t * (3 - 2 * fw.t));
     // 2026/12/16 修正(モーション点検ループ13): 縮小フェードの完了時に
     // removeRemovableWallSegment の沈下演出がもう一度始まる二重演出に
     // なっていた。フェード完了時は即時除去する(判定切替時刻は不変)。
@@ -426,7 +428,9 @@ function updateStage8Field(dt: number = 0.016): void {
       }
       if (fe.handle && fe.swellT < 1) {
         fe.swellT = Math.min(1, fe.swellT + dt / 0.8);
-        if (fe.handle.mesh) fe.handle.mesh.scale.y = 0.02 + 0.98 * fe.swellT;
+        // loop40: 膨らみも線形の両端速度跳びを包絡で消す(0.8秒・終端は不変)
+        const swellE = fe.swellT * fe.swellT * (3 - 2 * fe.swellT);
+        if (fe.handle.mesh) fe.handle.mesh.scale.y = 0.02 + 0.98 * swellE;
       }
     }
   }

@@ -1850,6 +1850,8 @@ function stage6OpenBottle(): void {
   } else {
     if (window.scene) window.scene.remove(bottle.mesh);
     stageDecorations = stageDecorations.filter(d => d !== bottle.mesh);
+    // loop40: 他の同系統フォールバックとそろえ、形状・素材も破棄する
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(bottle.mesh);
   }
   if (Math.random() < 0.5) {
     const coins = 90 + Math.floor(Math.random() * 61);

@@ -861,8 +861,12 @@ function applyTorchFlicker(torch: any, t0?: number): void {
   const flick = Math.sin(t0 * 9 + phase) * 0.5 + Math.sin(t0 * 17 + phase) * 0.3;
   // 点火・消灯の見た目フェード(0〜1)。判定は呼び出し側で即時確定し、
   // 炎の大きさと光量だけを短時間で寄せる。未設定の松明は従来どおり1。
-  const fade = typeof torch.userData.flameFade01 === 'number'
+  const fadeRaw = typeof torch.userData.flameFade01 === 'number'
     ? Math.max(0, Math.min(1, torch.userData.flameFade01)) : 1;
+  // loop40: 点火・消灯フェードは線形進行のため、そのまま掛けると炎と
+  // 光量の両端で速度が跳んでいた。包絡を掛ける(長さ・終端は不変。
+  // flameFade01 未設定の通常松明は1のままで従来どおり)
+  const fade = fadeRaw * fadeRaw * (3 - 2 * fadeRaw);
   const s = (1 + flick * 0.12) * fade;
   if (torch.userData.flameOuter) torch.userData.flameOuter.scale.set(s, (1 + flick * 0.18) * fade, s);
   if (torch.userData.flameInner) torch.userData.flameInner.scale.set(s, (1 + flick * 0.18) * fade, s);

@@ -249,11 +249,14 @@ function updateStage11LightOfferings(dt: number) {
       // 回収の判定・時間回復は即時のまま、炎と姿だけ短く浮き上がって消す
       if (typeof offer.fadeT === 'number' && offer.fadeT < 1) {
         offer.fadeT = Math.min(1, offer.fadeT + Math.max(0, dt || 0) / 0.35);
-        const fade = 1 - offer.fadeT;
-        offer.mesh.userData.flameFade01 = fade;
+        // loop40: 線形だと縮み・浮き上がりの両端で速度が跳ぶため包絡を
+        // 掛ける(0.35秒・終端・回収判定/時間回復は不変)。炎側は
+        // applyTorchFlicker が同じ包絡を掛けるので線形のまま渡す
+        const exitE = offer.fadeT * offer.fadeT * (3 - 2 * offer.fadeT);
+        offer.mesh.userData.flameFade01 = 1 - offer.fadeT;
         if (typeof (window as any).applyTorchFlicker === 'function') (window as any).applyTorchFlicker(offer.mesh);
-        offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * fade));
-        offer.mesh.position.y = offer.fadeT * 0.3;
+        offer.mesh.scale.setScalar(Math.max(0.01, 0.55 * (1 - exitE)));
+        offer.mesh.position.y = exitE * 0.3;
         if (offer.fadeT >= 1) {
           // 回収包絡の終わりで装飾リストから外して破棄する(場面片付けまで
           // 形状・素材を残さない。判定・時間回復は従来どおり即時)

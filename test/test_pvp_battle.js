@@ -315,7 +315,9 @@ const poisonSkill = { id: '毒針', name: '毒針', element: 'dark', dmgMult: 0,
     defendAction, 42);
   assert.equal(r.state.parent.fighters[1].hp, 72, '全体回復で味方のHPが32回復する');
   assert.equal(r.state.parent.fighters[0].mp, 21, '回復技でMPが減る');
-  assert.equal(r.events.filter((e) => e.type === 'heal').length, 2, '回復イベントが味方ごとに起きる');
+  // loop29追随: loop28で満タン対象ごとの0回復イベントを出さなくなったため、
+  // 満タンの術者分は無く、実際に回復した味方の1件だけになる
+  assert.equal(r.events.filter((e) => e.type === 'heal').length, 1, '回復イベントが実際に回復した味方ごとに起きる');
   assert.ok(r.events.some((e) => e.type === 'skill' && e.mpCost === 9), '技使用イベントに消費MPが付く');
 }
 {

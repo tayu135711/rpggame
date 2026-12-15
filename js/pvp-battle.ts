@@ -266,6 +266,10 @@ interface PvpEvent {
   // バッジが再生中だけ消えてラウンド終了の同期で戻っていた。
   // 任意項目で、無い旧イベントは技の cleanseSelf 有無で拾う。
   cleanseSelf?: boolean;
+  // loop29: 浄化・MP回復が空振りしたときの結果文。miss の既定文
+  // (「には きかなかった」)では対象が術者になってしまうため任意項目で渡す。
+  // 無い旧イベントは従来の役割別文言に落とす。
+  missText?: string;
   winner?: PvpSide | 'draw';
   /** ラウンド上限 (PVP_MAX_ROUNDS) による残HP割合判定で決着したとき true。結果表示で理由を出すため */
   roundLimit?: boolean;
@@ -955,6 +959,7 @@ function resolvePvpRound(
         });
         // 2026/12/11 追加(キャラ強さ調整): 状態異常解除・MP回復・かばう・反撃の構え
         if (skill.cleanse) {
+          let pvpCleansedAny = false; // loop29: 空振りが宣言だけで無言だった
           const cleanseIdxs = skill.cleanse === 'all'
             ? own.fighters.map((_, idx) => idx).filter((idx) => own.fighters[idx]!.hp > 0)
             : targetIdxs;
@@ -971,17 +976,20 @@ function resolvePvpRound(
             if ((target.spdBuffMult ?? 1) < 1) { target.spdBuffMult = 1; target.spdBuffTurns = 0; }
             target.confuseTurns = 0; target.angerTurns = 0; target.glareTurns = 0;
             target.dotTurns = 0; target.dotPctPerTurn = 0; target.dotLabel = undefined;
-            if (had) events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'cleanse', moveName: skill.name });
+            if (had) { pvpCleansedAny = true; events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'cleanse', moveName: skill.name }); }
           });
+          if (!pvpCleansedAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic, missText: 'からだの へんかは なかった！' });
         }
         if (skill.mpRestore) {
+          let pvpMpRestoredAny = false; // loop29: 全員MP満タンが宣言だけで無言だった
           targetIdxs.forEach((targetIdx) => {
             const target = own.fighters[targetIdx]!;
             if (target.hp <= 0) return;
             const before = target.mp;
             target.mp = Math.min(target.maxMp, target.mp + (skill.mpRestore || 0));
-            if (target.mp > before) events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'mpRestore', amount: target.mp - before, moveName: skill.name });
+            if (target.mp > before) { pvpMpRestoredAny = true; events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'mpRestore', amount: target.mp - before, moveName: skill.name }); }
           });
+          if (!pvpMpRestoredAny) events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic, missText: 'みかたの MPは まんたんだ！' });
         }
         if (skill.coverTurns) {
           own.fighters.forEach((x, i) => { if (i !== action.fighterIdx) x.coverTurns = 0; });

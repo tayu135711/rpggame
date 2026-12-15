@@ -637,6 +637,90 @@ function computeBossDialogueShot(opts: {
 }
 if (typeof window !== 'undefined') (window as any).computeBossDialogueShot = computeBossDialogueShot;
 
+/* ---------------------------------------------------------
+   ボス会話の背景の工夫 (2026/12/15 追加・ユーザー要望「もう少し背景とか工夫して」)
+   横構図にしただけでは、壁を薄くした分だけ背景が素っ気なく、
+   暗いステージでは二人とも背景に沈んで舞台感がなかった。
+   会話の間だけ、ステージのテーマ色(STAGE_THEME_COLORS)を使った
+   舞台セットを二人のまわりに置く:
+   - ボスの背後の光輪(後光の輪+放射+うっすら色づいた円盤)で威圧感を出す
+   - ボスを挟む旗の柱2本(旗+紋+先端の光る玉)で「ボスの間」の入口らしくする
+   - 足元の紋様の絨毯(輪+放射)と二人を結ぶ細い光の道で地面の空白を埋める
+   - ゆっくり漂う光の粒と、画面端を落とす暗転(CSS)で二人を際立たせる
+   点光源は増やさず、発光素材(MeshBasicMaterial)と粒子だけで作る。
+   敵リストには入れないので接触・エンカウントは起きず、会話が
+   終われば全部片付ける。会話内容・数値・セーブ形式は変えない。
+--------------------------------------------------------- */
+interface BossDialogueBackdropPalette {
+  primary: number;   // 旗・円盤の色(テーマ色を少し明るくしたもの)
+  secondary: number; // 絨毯の地の色(テーマの濃い方)
+  glow: number;      // 光輪・紋・粒の色(明るく寄せた発光色)
+  deep: number;      // 柱の色(濃く落とした色)
+}
+
+/** テーマ色2色('#rrggbb')から背景セットの配色を作る(純粋関数・テスト対象)。
+    ステージ11のような暗いテーマでも光輪が沈まないよう、明るさの下限を保つ。 */
+function bossDialogueBackdropPalette(colors: string[] | null | undefined): BossDialogueBackdropPalette {
+  const parse = (s: any, fallback: number): number => {
+    if (typeof s !== 'string') return fallback;
+    const m = /^#?([0-9a-fA-F]{6})$/.exec(s.trim());
+    return m && m[1] ? parseInt(m[1], 16) : fallback;
+  };
+  const mix = (a: number, b: number, t: number): number => {
+    const ch = (shift: number) => Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t);
+    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+  };
+  const lum = (c: number): number =>
+    (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)) / 255;
+  const lightenTo = (c: number, minLum: number): number => {
+    let out = c;
+    for (let i = 0; i < 8 && lum(out) < minLum; i++) out = mix(out, 0xffffff, 0.22);
+    return out;
+  };
+  const rawPrimary = parse(colors && colors[0], 0xffc46b);
+  const rawSecondary = parse(colors && colors[1], 0x8a5a2e);
+  return {
+    primary: lightenTo(rawPrimary, 0.42),
+    secondary: mix(rawSecondary, rawPrimary, 0.25),
+    glow: lightenTo(mix(rawPrimary, 0xffe9b0, 0.45), 0.68),
+    deep: mix(rawSecondary, 0x1a1024, 0.45),
+  };
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueBackdropPalette = bossDialogueBackdropPalette;
+
+interface BossDialogueBackdropPlan {
+  haloRadius: number;
+  haloY: number;
+  pillarOffset: number; // ボス中心から旗の柱までの、主人公方向への距離
+  pillarHeight: number;
+  carpetRadius: number;
+  particleCount: number;
+}
+
+/** 背景セットの大きさを決める(純粋関数・テスト対象)。
+    巨大ボスでも光輪が画面からはみ出しすぎず、旗の柱が主人公に
+    重ならない範囲に収める。スマホ横持ちは少し控えめにする。 */
+function bossDialogueBackdropPlan(opts: {
+  bossHeight: number; bossSpan: number; separation: number; aspect: number;
+}): BossDialogueBackdropPlan {
+  const h = Math.max(1.2, opts.bossHeight || 3.6);
+  const span = Math.max(0.8, opts.bossSpan || 3);
+  const phone = (opts.aspect || 1.78) > 1.9;
+  const haloRadius = Math.max(1.25, Math.min(phone ? 2.45 : 2.75, h * 0.60));
+  // 主人公側の柱が二人の間へ入りすぎないよう、間隔の60%で止める
+  // (衛兵会話のように離れている場合はボスの幅で決まる)
+  const pillarOffset = Math.min(span * 0.5 + 0.45, Math.max(1.05, opts.separation * 0.60));
+  return {
+    haloRadius,
+    haloY: h * 0.52,
+    pillarOffset,
+    pillarHeight: Math.max(2.0, Math.min(5.2, h * 1.14)),
+    carpetRadius: Math.max(1.5, Math.min(3.4, span * 0.72 + 0.85)),
+    particleCount: phone ? 42 : 64,
+  };
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueBackdropPlan = bossDialogueBackdropPlan;
+
 interface BossDialogueStagingState {
   active: boolean;
   phase: 'in' | 'hold' | 'out';
@@ -658,6 +742,11 @@ interface BossDialogueStagingState {
   registryEntry: any;
   fogSaved: { near: number; far: number } | null;
   followers: { mesh: any; fromX: number; fromZ: number; markX: number; markZ: number; rot: number }[];
+  // 背景セット(光輪・旗の柱・絨毯・光の粒)。会話が終われば破棄する
+  backdrop: any;
+  backdropMaterials: { mat: any; opacity: number }[];
+  backdropHalo: any;
+  backdropParticles: { points: any; base: Float32Array; phases: Float32Array } | null;
 }
 let bossDialogueStaging: BossDialogueStagingState | null = null;
 
@@ -805,6 +894,318 @@ function applyBossDialogueFade(st: BossDialogueStagingState, alpha: number): voi
   }
 }
 
+/** 背景セットの素材を作り、フェード用に元の不透明度を覚える */
+function bossDialogueBackdropMat(st: BossDialogueStagingState, color: number, opacity: number, additive: boolean = false): any {
+  const mat = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0, depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  st.backdropMaterials.push({ mat, opacity });
+  return mat;
+}
+
+/**
+ * 会話の舞台セット(光輪・旗の柱・紋様の絨毯・光の粒)を置く。
+ * カメラのある側を side とし、光輪と柱はボスの少し奥(-side)に置いて
+ * カメラから見てボスの背後に回る形にする。壁にめり込んでも
+ * 深度判定で自然に隠れるだけなので、全ステージで同じ仕組みが使える。
+ */
+function buildBossDialogueBackdrop(st: BossDialogueStagingState, stageNo: number | null): void {
+  if (typeof THREE === 'undefined' || !window.scene) return;
+  try {
+    const shot = st.shot;
+    const themeColors = (typeof window !== 'undefined' && (window as any).STAGE_THEME_COLORS)
+      ? (window as any).STAGE_THEME_COLORS : null;
+    const palette = bossDialogueBackdropPalette(
+      stageNo !== null && themeColors ? themeColors[stageNo] : null);
+    const separation = Math.hypot(shot.playerX - shot.bossX, shot.playerZ - shot.bossZ);
+    const plan = bossDialogueBackdropPlan({
+      bossHeight: st.height, bossSpan: st.span, separation, aspect: camera.aspect,
+    });
+    // カメラのある横方向(単位ベクトル)
+    const midX = (shot.bossX + shot.playerX) / 2;
+    const midZ = (shot.bossZ + shot.playerZ) / 2;
+    let sideX = shot.camX - midX;
+    let sideZ = shot.camZ - midZ;
+    const sideLen = Math.hypot(sideX, sideZ) || 1;
+    sideX /= sideLen; sideZ /= sideLen;
+    const axisX = shot.axisX, axisZ = shot.axisZ; // ボス→主人公
+
+    const group = new THREE.Group();
+    group.name = 'boss-dialogue-backdrop';
+    group.userData.bossDialogueBackdrop = true;
+    group.userData.palette = palette;
+    group.userData.plan = plan;
+
+    // --- 足元の紋様の絨毯(ボスの下) ---
+    const carpet = new THREE.Group();
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(plan.carpetRadius, 40),
+      bossDialogueBackdropMat(st, palette.secondary, 0.30));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(shot.bossX, 0.03, shot.bossZ);
+    disc.renderOrder = 1;
+    carpet.add(disc);
+    for (const [inner, outer, opacity] of [
+      [plan.carpetRadius * 0.93, plan.carpetRadius, 0.9],
+      [plan.carpetRadius * 0.66, plan.carpetRadius * 0.71, 0.65],
+    ] as [number, number, number][]) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(inner, outer, 48),
+        bossDialogueBackdropMat(st, palette.glow, opacity));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(shot.bossX, 0.045, shot.bossZ);
+      ring.renderOrder = 2;
+      carpet.add(ring);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(
+        new THREE.PlaneGeometry(plan.carpetRadius * 0.82, 0.07),
+        bossDialogueBackdropMat(st, palette.primary, 0.55));
+      spoke.rotation.set(-Math.PI / 2, 0, -a);
+      spoke.position.set(
+        shot.bossX + Math.cos(a) * plan.carpetRadius * 0.45, 0.04,
+        shot.bossZ + Math.sin(a) * plan.carpetRadius * 0.45);
+      spoke.renderOrder = 2;
+      carpet.add(spoke);
+    }
+    // 主人公の足元の小さな輪(対峙の相手として同じ舞台に立たせる)
+    const playerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.74, 36),
+      bossDialogueBackdropMat(st, palette.glow, 0.6));
+    playerRing.rotation.x = -Math.PI / 2;
+    playerRing.position.set(shot.playerX, 0.045, shot.playerZ);
+    playerRing.renderOrder = 2;
+    carpet.add(playerRing);
+    // 二人を結ぶ細い光の道
+    if (separation > 1.2 && separation < 9) {
+      const runner = new THREE.Mesh(
+        new THREE.PlaneGeometry(separation, 1.05),
+        bossDialogueBackdropMat(st, palette.primary, 0.14));
+      runner.rotation.set(-Math.PI / 2, 0, -Math.atan2(axisZ, axisX));
+      runner.position.set(midX, 0.025, midZ);
+      runner.renderOrder = 1;
+      carpet.add(runner);
+    }
+    group.add(carpet);
+
+    // --- ボスの背後の光輪(後光) ---
+    const halo = new THREE.Group();
+    halo.position.set(
+      shot.bossX - sideX * 0.55, plan.haloY, shot.bossZ - sideZ * 0.55);
+    halo.lookAt(shot.camX, plan.haloY, shot.camZ);
+    const haloDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(plan.haloRadius, 48),
+      bossDialogueBackdropMat(st, palette.primary, 0.16, true));
+    haloDisc.renderOrder = 1;
+    halo.add(haloDisc);
+    const haloSpin = new THREE.Group();
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(plan.haloRadius, 0.055, 10, 64),
+      bossDialogueBackdropMat(st, palette.glow, 0.95));
+    outerRing.renderOrder = 2;
+    haloSpin.add(outerRing);
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(plan.haloRadius * 0.82, 0.025, 8, 56),
+      bossDialogueBackdropMat(st, palette.primary, 0.75));
+    innerRing.renderOrder = 2;
+    haloSpin.add(innerRing);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const ray = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.09, plan.haloRadius * 0.20),
+        bossDialogueBackdropMat(st, palette.glow, 0.8));
+      ray.position.set(
+        Math.cos(a) * plan.haloRadius * 1.13,
+        Math.sin(a) * plan.haloRadius * 1.13, 0);
+      ray.rotation.z = a - Math.PI / 2;
+      ray.renderOrder = 2;
+      haloSpin.add(ray);
+    }
+    halo.add(haloSpin);
+    group.add(halo);
+    st.backdropHalo = haloSpin;
+
+    // --- ボスを挟む旗の柱 ---
+    const faceYaw = Math.atan2(sideX, sideZ); // 旗の面をカメラ側へ向ける
+    for (const sign of [-1, 1]) {
+      const px = shot.bossX + axisX * sign * plan.pillarOffset - sideX * 1.25;
+      const pz = shot.bossZ + axisZ * sign * plan.pillarOffset - sideZ * 1.25;
+      const pillar = new THREE.Group();
+      const poleMat = new THREE.MeshStandardMaterial({
+        color: palette.deep, roughness: 0.8, transparent: true, opacity: 0,
+      });
+      st.backdropMaterials.push({ mat: poleMat, opacity: 0.96 });
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.07, plan.pillarHeight, 10), poleMat);
+      pole.position.set(px, plan.pillarHeight / 2, pz);
+      pillar.add(pole);
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.28, 0.14, 14), poleMat);
+      base.position.set(px, 0.08, pz);
+      pillar.add(base);
+      const bannerH = plan.pillarHeight * 0.54;
+      const banner = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, bannerH),
+        bossDialogueBackdropMat(st, palette.primary, 0.94));
+      banner.position.set(px, plan.pillarHeight - bannerH / 2 - 0.18, pz);
+      banner.rotation.y = faceYaw;
+      banner.renderOrder = 2;
+      pillar.add(banner);
+      const trim = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.09),
+        bossDialogueBackdropMat(st, palette.glow, 0.95));
+      trim.position.set(
+        px + sideX * 0.015, plan.pillarHeight - bannerH - 0.13, pz + sideZ * 0.015);
+      trim.rotation.y = faceYaw;
+      trim.renderOrder = 3;
+      pillar.add(trim);
+      const emblem = new THREE.Mesh(
+        new THREE.CircleGeometry(0.13, 24),
+        bossDialogueBackdropMat(st, palette.glow, 0.95));
+      emblem.position.set(
+        px + sideX * 0.02, plan.pillarHeight - bannerH * 0.42, pz + sideZ * 0.02);
+      emblem.rotation.y = faceYaw;
+      emblem.renderOrder = 3;
+      pillar.add(emblem);
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 18, 14),
+        bossDialogueBackdropMat(st, palette.glow, 0.98));
+      orb.position.set(px, plan.pillarHeight + 0.16, pz);
+      orb.renderOrder = 3;
+      pillar.add(orb);
+      const orbGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 18, 14),
+        bossDialogueBackdropMat(st, palette.glow, 0.16, true));
+      orbGlow.position.copy(orb.position);
+      orbGlow.renderOrder = 3;
+      pillar.add(orbGlow);
+      group.add(pillar);
+    }
+
+    // --- ゆっくり漂う光の粒 ---
+    const count = plan.particleCount;
+    const positions = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    const centerX = shot.bossX * 0.62 + shot.playerX * 0.38;
+    const centerZ = shot.bossZ * 0.62 + shot.playerZ * 0.38;
+    const spreadAxis = Math.min(4.2, separation / 2 + 1.1);
+    for (let i = 0; i < count; i++) {
+      // 決定的な疑似乱数(毎回同じ散らばり方で、テストと撮影が安定する)
+      const r1 = Math.abs(Math.sin(i * 127.1 + 311.7)) % 1;
+      const r2 = Math.abs(Math.sin(i * 269.5 + 183.3)) % 1;
+      const r3 = Math.abs(Math.sin(i * 113.5 + 271.9)) % 1;
+      const along = (r1 * 2 - 1) * spreadAxis;
+      const sideOff = (r2 * 2 - 1) * 1.7;
+      positions[i * 3] = centerX + axisX * along + sideX * sideOff;
+      positions[i * 3 + 1] = 0.25 + r3 * (st.height + 0.9);
+      positions[i * 3 + 2] = centerZ + axisZ * along + sideZ * sideOff;
+      phases[i] = r1 * Math.PI * 2 + r2 * 3;
+    }
+    const particleGeo = new THREE.BufferGeometry();
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    // 粒は四角くならないよう、丸いぼかしの絵を貼る
+    let particleMap: any = null;
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const ctx2d = cv.getContext('2d');
+      if (ctx2d) {
+        const grad = ctx2d.createRadialGradient(32, 32, 2, 32, 32, 30);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx2d.fillStyle = grad;
+        ctx2d.fillRect(0, 0, 64, 64);
+        particleMap = new THREE.CanvasTexture(cv);
+      }
+    } catch (e) { particleMap = null; }
+    const particleMat = new THREE.PointsMaterial({
+      color: palette.glow, size: 0.13, transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+      map: particleMap || undefined, alphaTest: 0.01,
+    });
+    if (particleMap) st.backdropMaterials.push({ mat: { opacity: 1, dispose: () => particleMap.dispose() }, opacity: 1 });
+    st.backdropMaterials.push({ mat: particleMat, opacity: 0.85 });
+    const points = new THREE.Points(particleGeo, particleMat);
+    points.renderOrder = 4;
+    points.frustumCulled = false;
+    group.add(points);
+    st.backdropParticles = { points, base: positions.slice(), phases };
+
+    window.scene.add(group);
+    st.backdrop = group;
+
+    // 画面端の暗転にテーマ色を渡す(CSS 側が body のクラスで出し入れする)
+    if (typeof document !== 'undefined' && document.body) {
+      const c = palette.primary;
+      document.body.style.setProperty('--boss-dialogue-tint',
+        `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},0.20)`);
+      if (!document.getElementById('boss-dialogue-vignette')) {
+        const el = document.createElement('div');
+        el.id = 'boss-dialogue-vignette';
+        el.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(el);
+      }
+    }
+  } catch (e) {
+    // 背景が作れなくても会話自体は止めない(従来の見え方で流す)
+    st.backdrop = null;
+    st.backdropHalo = null;
+    st.backdropParticles = null;
+  }
+}
+
+/** 背景セットのフェードと、光輪の回転・光の粒の漂いを進める */
+function updateBossDialogueBackdrop(st: BossDialogueStagingState, alpha: number, now: number): void {
+  for (const entry of st.backdropMaterials) {
+    entry.mat.opacity = entry.opacity * alpha;
+  }
+  if (st.backdropHalo) {
+    st.backdropHalo.rotation.z = now * 0.00004;
+    const pulse = 1 + Math.sin(now * 0.0016) * 0.015;
+    st.backdropHalo.scale.set(pulse, pulse, 1);
+  }
+  const p = st.backdropParticles;
+  if (p && p.points && p.points.geometry) {
+    const attr = p.points.geometry.getAttribute('position');
+    if (attr) {
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < p.phases.length; i++) {
+        arr[i * 3 + 1] = (p.base[i * 3 + 1] || 0) + Math.sin(now * 0.0007 + (p.phases[i] || 0)) * 0.16;
+        arr[i * 3] = (p.base[i * 3] || 0) + Math.sin(now * 0.00045 + (p.phases[i] || 0) * 1.7) * 0.10;
+      }
+      attr.needsUpdate = true;
+    }
+  }
+}
+
+/** 背景セットを片付ける(素材・形状も破棄する) */
+function disposeBossDialogueBackdrop(st: BossDialogueStagingState): void {
+  if (st.backdrop) {
+    if (window.scene) window.scene.remove(st.backdrop);
+    if (typeof st.backdrop.traverse === 'function') {
+      st.backdrop.traverse((child: any) => {
+        try {
+          if (child.geometry && typeof child.geometry.dispose === 'function') child.geometry.dispose();
+          const mats = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
+          for (const m of mats) if (m && typeof m.dispose === 'function') m.dispose();
+        } catch (e) { /* noop */ }
+      });
+    }
+  }
+  // 粒の絵(CanvasTexture)のような、メッシュに付いていない素材も片付ける
+  for (const entry of st.backdropMaterials) {
+    try { if (entry.mat && typeof entry.mat.dispose === 'function') entry.mat.dispose(); } catch (e) { /* noop */ }
+  }
+  st.backdrop = null;
+  st.backdropMaterials = [];
+  st.backdropHalo = null;
+  st.backdropParticles = null;
+}
+
 /**
  * 会話演出を始める共通入口。mesh はボス(または衛兵)本体。
  * playerMark があれば主人公はそこへ滑らかに下がってボスと向かい合う。
@@ -814,6 +1215,7 @@ function startBossDialogueStaging(opts: {
   bossX: number; bossZ: number;
   playerMark?: { x: number; z: number } | null;
   speakerNames?: string[];
+  stageNo?: number | null; // 背景セットのテーマ色に使う(省略時は現在のステージ)
 }): boolean {
   if (!opts.mesh || typeof player === 'undefined' || !player) return false;
   if (bossDialogueStaging) endBossDialogueStaging(true);
@@ -860,6 +1262,10 @@ function startBossDialogueStaging(opts: {
     registryEntry: null,
     fogSaved: null,
     followers: [],
+    backdrop: null,
+    backdropMaterials: [],
+    backdropHalo: null,
+    backdropParticles: null,
   };
   bossDialogueStaging = st;
   (window as any).__bossDialogueStaging = st;
@@ -893,6 +1299,11 @@ function startBossDialogueStaging(opts: {
     });
   }
   fadeBossDialogueWalls(st);
+  // 背景の舞台セット(光輪・旗の柱・絨毯・光の粒)を置く。
+  // 壁フェードの後なので、セット自体が薄くされることはない
+  buildBossDialogueBackdrop(st,
+    typeof opts.stageNo === 'number' ? opts.stageNo
+      : (typeof currentStageNo === 'number' ? currentStageNo : null));
   // 横構図は通常より遠くから見るため、会話の間だけ霧を遠ざけて
   // 二人が霧に沈まないようにする(終わったら元へ戻す)
   if (window.scene && window.scene.fog) {
@@ -940,6 +1351,7 @@ function startBossGateDialogueStaging(gate: any, stageNo: number, speakerNames?:
     bossX, bossZ,
     playerMark: { x: markX, z: markZ },
     speakerNames,
+    stageNo,
   });
 }
 if (typeof window !== 'undefined') (window as any).startBossGateDialogueStaging = startBossGateDialogueStaging;
@@ -955,6 +1367,7 @@ function endBossDialogueStaging(immediate: boolean = false): void {
   }
   if (!immediate) return; // 退場中は updateCamera が片付ける
   restoreBossDialogueWalls(st);
+  disposeBossDialogueBackdrop(st);
   if (st.fogSaved && window.scene && window.scene.fog) {
     window.scene.fog.near = st.fogSaved.near;
     window.scene.fog.far = st.fogSaved.far;
@@ -1034,6 +1447,7 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
     }
   }
   if (st.owned) applyBossDialogueFade(st, e);
+  updateBossDialogueBackdrop(st, e, now);
   camera.position.set(
     normalPos.x + (st.shot.camX - normalPos.x) * e,
     normalPos.y + (st.shot.camY - normalPos.y) * e,

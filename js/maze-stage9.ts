@@ -320,6 +320,7 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
           bossX: guardEnemy.mesh.position.x,
           bossZ: guardEnemy.mesh.position.z,
           speakerNames: [guardIntroLines[n as 1 | 2 | 3][0].name],
+          stageNo: 9, // 背景セットのテーマ色(カニロードの城)
         });
       }
       showDialogueOnce(guardFlag, guardIntroLines[n as 1 | 2 | 3].map((l) => ({ ...l })));
@@ -342,6 +343,7 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
             bossX: takeoEnemy.mesh.position.x,
             bossZ: takeoEnemy.mesh.position.z,
             speakerNames: ['タケオ'],
+            stageNo: 9, // 背景セットのテーマ色(カニロードの城)
           });
         }
         showDialogueOnce('stage9-takeo-warn', [

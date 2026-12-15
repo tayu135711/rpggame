@@ -5508,9 +5508,12 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
       // 点火フェード(約0.45秒)。既に灯っていた松明は1から始める。
       if (typeof u.flameFade01 !== 'number') u.flameFade01 = 1;
       u.flameFade01 = Math.min(1, u.flameFade01 + Math.max(0, dt) / 0.45);
-      const fade = u.flameFade01;
+      // loop40: 線形だと炎・光量・残り火の両端で速度が跳ぶため包絡を
+      // 掛ける(0.45秒・終端・点火判定は不変)
+      const fadeRaw = u.flameFade01;
+      const fade = fadeRaw * fadeRaw * (3 - 2 * fadeRaw);
       if (u.ember) {
-        u.ember.visible = fade < 1;
+        u.ember.visible = fadeRaw < 1;
         if (fade < 1) u.ember.scale.setScalar(Math.max(0.01, 1 - fade));
       }
       // 夜間ブーストはちらつきへ掛ける(weather-time 側の上書きと競合しない)

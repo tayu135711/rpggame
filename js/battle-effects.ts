@@ -4347,6 +4347,55 @@ function playMagicForkAttackEffect(
  * 光は戦闘中の一時的な演出(markBattleTransient)として作るので、戦闘が途中で
  * 終わっても残らない。終わったら必ず removeBreathMuzzleGlow で片付ける。
  */
+/**
+ * ブレスの発射口(口元)のワールド座標。
+ * 2026/12/15 修正(実機感想「龍のビームは口から出る形に」): 従来は全キャラ
+ * 共通で「体の中心・高さ1.05」固定だったため、大きな飴の大龍ではビームが
+ * 胴体の下から出ていた。龍だけ頭の骨(dragonHeadBone)の現在位置を口元とし、
+ * 向いている方向へ少し前に出す。GLB未読み込みの手組み龍はモデルの箱の
+ * 上部・正面側を口元とみなす。他のキャラは従来どおり。
+ * 数値・攻撃時間・当たる瞬間は変えない(発射位置だけ)。
+ */
+function breathMuzzlePosition(mesh: BattleObject3DLike, dir: { x?: number; z?: number } = { x: 0, z: 1 }, useBase: boolean = false): { x: number; y: number; z: number } {
+  const len = Math.hypot(dir.x || 0, dir.z || 0) || 1;
+  const ux = (dir.x || 0) / len;
+  const uz = (dir.z || 0) / len;
+  const ud = (mesh && mesh.userData) || {};
+  if (ud.isDragonKing) {
+    const head = ud.dragonHeadBone;
+    if (head && typeof head.getWorldPosition === 'function' && typeof THREE !== 'undefined') {
+      try {
+        if (typeof (mesh as any).updateMatrixWorld === 'function') (mesh as any).updateMatrixWorld(true);
+        const p = new THREE.Vector3();
+        head.getWorldPosition(p);
+        const s = (mesh.scale && mesh.scale.x) || 1;
+        // 頭の骨は頭と首の付け根。口先は向いている方向へ少し前。
+        return { x: p.x + ux * 0.38 * s, y: p.y - 0.02 * s, z: p.z + uz * 0.38 * s };
+      } catch (e) { /* 下の箱推定へ落とす */ }
+    }
+    if (typeof THREE !== 'undefined') {
+      try {
+        if (typeof (mesh as any).updateMatrixWorld === 'function') (mesh as any).updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(mesh);
+        if (!box.isEmpty()) {
+          const h = box.max.y - box.min.y;
+          const depth = box.max.z - box.min.z;
+          return {
+            x: (box.min.x + box.max.x) / 2 + ux * 0.3,
+            y: box.min.y + h * 0.72,
+            z: (uz >= 0 ? box.max.z - depth * 0.12 : box.min.z + depth * 0.12) + uz * 0.2,
+          };
+        }
+      } catch (e) { /* 従来位置へ落とす */ }
+    }
+  }
+  const baseX = useBase && ud.baseX !== undefined ? ud.baseX : mesh.position.x;
+  const baseZ = useBase && ud.baseZ !== undefined ? ud.baseZ : mesh.position.z;
+  // 従来値: 薙ぎ払い版(useBase)は絶対高さ1.05、口元光は mesh.position.y+1.05
+  return { x: baseX + ux * 0.5, y: useBase ? 1.05 : mesh.position.y + 1.05, z: baseZ + uz * 0.7 };
+}
+window.breathMuzzlePosition = breathMuzzlePosition;
+
 function updateBreathMuzzleGlow(a: any, mesh: BattleObject3DLike, progress: number, element?: string | null): void {
   if (!mesh || typeof THREE === 'undefined') return;
   if (progress <= 0) { removeBreathMuzzleGlow(a); return; }
@@ -4368,10 +4417,8 @@ function updateBreathMuzzleGlow(a: any, mesh: BattleObject3DLike, progress: numb
   // 発射口は spawnBreathSweepFX と同じ位置(正面に少し出す)。
   // 体が立ち上がるのに合わせて、光も口元を追いかける。
   const dir = a.dir || { x: 0, z: 1 };
-  const len = Math.hypot(dir.x || 0, dir.z || 0) || 1;
-  const ux = (dir.x || 0) / len;
-  const uz = (dir.z || 0) / len;
-  g.position.set(mesh.position.x + ux * 0.5, mesh.position.y + 1.05, mesh.position.z + uz * 0.7);
+  const muzzle = breathMuzzlePosition(mesh, dir, false);
+  g.position.set(muzzle.x, muzzle.y, muzzle.z);
   const s = 0.15 + Math.min(1, progress) * 0.85;
   g.scale.set(s, s, s);
   if (g.userData.coreMat) g.userData.coreMat.opacity = 0.5 + Math.min(1, progress) * 0.45;
@@ -4388,10 +4435,11 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
   if (!mesh || !targetModels || targetModels.length === 0) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
 
-  // 発射口(口元あたり。dir の向きに少し出す)
-  const muzzleX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.5;
-  const muzzleZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.7;
-  const muzzleY = 1.05;
+  // 発射口(口元。龍は頭の骨の位置、他は従来どおり体の中心・高さ1.05)
+  const muzzle = breathMuzzlePosition(mesh, dir, true);
+  const muzzleX = muzzle.x;
+  const muzzleZ = muzzle.z;
+  const muzzleY = muzzle.y;
 
   // 薙ぎ払う先端の通り道: 列を左から右へ並べる(パーティも敵も並び順がそのまま左から右)
   // 敵の列は少し高めの位置をなぞる。

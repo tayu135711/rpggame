@@ -363,7 +363,11 @@ check('旧ビーム版 spawnBreathBeamFX は削除済み', !fxSrc.includes('func
 const breathStart = fxSrc.indexOf('function spawnBreathSweepFX');
 // 関数自体の閉じ括弧(行頭の「}」)で切り出す。
 const breathEnd = fxSrc.indexOf('\n}\n', breathStart) + 3;
-const breathSrc = fxSrc.slice(breathStart, breathEnd);
+// 2026/12/15: 発射口は breathMuzzlePosition(龍は頭の骨、他は従来位置)に
+// 共通化されたため、切り出しにその関数も含める。
+const muzzleStart = fxSrc.indexOf('function breathMuzzlePosition');
+const muzzleEnd = fxSrc.indexOf('\n}\n', muzzleStart) + 3;
+const breathSrc = fxSrc.slice(muzzleStart, muzzleEnd) + fxSrc.slice(breathStart, breathEnd);
 check('spawnBreathSweepFX を抜き出せた', breathStart >= 0 && breathSrc.includes('spawnBreathSweepFX'));
 const breathScene = new THREE.Scene();
 const breathRaf = [];
@@ -408,6 +412,26 @@ check('breath の先端が列を左から右へ薙ぎ払う', breathXStart < -1 
   `start=${breathXStart} end=${breathXEnd}`);
 stepBreath(760); // 薙ぎ払い560ms + 残り200ms で消える
 check('breath の演出は終了で片付く', !breathScene.children.includes(breathGroup));
+// 2026/12/15: 龍のビームは頭の骨(口元)から出る。他のキャラは従来位置。
+vm.runInContext('this.muzzle = breathMuzzlePosition;', breathCtx);
+const dragonMesh = new THREE.Group();
+dragonMesh.position.set(0, 0, -2.9);
+dragonMesh.scale.set(1.48, 1.48, 1.48);
+dragonMesh.userData.isDragonKing = true;
+dragonMesh.userData.baseX = 0; dragonMesh.userData.baseZ = -2.9;
+const headBone = new THREE.Object3D();
+headBone.position.set(0, 1.9, 0.9);
+dragonMesh.add(headBone);
+dragonMesh.userData.dragonHeadBone = headBone;
+dragonMesh.updateMatrixWorld(true);
+const dragonMuzzle = breathCtx.muzzle(dragonMesh, { x: 0, z: 1 }, true);
+check('龍の発射口は頭の骨の位置+正面(胴体の下・高さ1.05固定ではない)',
+  dragonMuzzle.y > 2.5 && dragonMuzzle.z > -1.2,
+  JSON.stringify(dragonMuzzle));
+const normalMuzzle = breathCtx.muzzle(breathBoss, { x: 0, z: 1 }, true);
+check('通常ボスの発射口は従来どおり(中心・高さ1.05)',
+  normalMuzzle.x === 0 && normalMuzzle.y === 1.05 && Math.abs(normalMuzzle.z - (-0.3)) < 0.001,
+  JSON.stringify(normalMuzzle));
 
 /* ---------------------------------------------------------
    4b. 近接攻撃の向き直し (triggerAttackMotion)

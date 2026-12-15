@@ -22,7 +22,7 @@ function calcTotalExp(level: number, currentExp: number): number {
  * 対象種 (SIGNATURE_EQUIP_DEFS) の個体のときだけ出し、付け替え・取り外しができる。
  * 付け替えのたびに再描画し、その場でセーブする (party.ts の equipSignatureItem 等を使う)。
  */
-function renderDenpaSignatureBox(fighter: Fighter): void {
+function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { // loop50島: 付け替え直後だけ印を付ける
   const box = document.getElementById('denpa-signature-box');
   if (!box) return;
   const def = (typeof getSignatureEquipDefOf === 'function') ? getSignatureEquipDefOf(fighter) : null;
@@ -33,13 +33,13 @@ function renderDenpaSignatureBox(fighter: Fighter): void {
   box.style.display = 'block';
   box.innerHTML = `
     <div class="denpa-signature-title">専用装備（${escapeHtml(def.speciesName)}専用）</div>
-    <div class="denpa-signature-current">${equipped ? `${def.icon} ${escapeHtml(def.name)} を装備中` : '（装備していない）'}</div>
+    <div class="denpa-signature-current${justChanged ? ' just-changed' : ''}">${equipped ? `${def.icon} ${escapeHtml(def.name)} を装備中` : '（装備していない）'}</div>
     <div class="denpa-signature-effect">${escapeHtml(def.effectDesc)}</div>
     <div class="denpa-signature-buttons"></div>`;
   const btnWrap = box.querySelector('.denpa-signature-buttons');
   if (!btnWrap) return;
   const afterChange = () => {
-    renderDenpaSignatureBox(fighter);
+    renderDenpaSignatureBox(fighter, true);
     if (typeof window.saveGame === 'function') window.saveGame(false);
     if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
   };

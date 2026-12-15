@@ -1292,8 +1292,13 @@ function movingChocoWallPhaseAt(tMs: number): { phase: string; fraction: number;
   const upEnd = riseEnd + MOVING_CHOCO_WALL_UP_MS; // 6500
   // 震えの振幅は警告の出入り200msで寄せる(二値だと横ずれが最大0.06跳ぶ。
   // フェーズ・fraction・当たり判定の時刻は従来どおり)
-  const shakeRamp = (start: number, end: number): number => Math.max(0, Math.min(1,
-    Math.min((t - start) / 200, (end - t) / 200)));
+  // loop50: 線形ランプで振幅の速度が寄せの両端で跳んでいた
+  // (0→0.005/ms→0)。包絡にし寄せ区間・中間(100msで0.5)・頂点1は不変
+  const shakeRamp = (start: number, end: number): number => {
+    const k = Math.max(0, Math.min(1,
+      Math.min((t - start) / 200, (end - t) / 200)));
+    return k * k * (3 - 2 * k);
+  };
   // 2026/12/16 修正(モーション点検ループ46): 見た目のせり上がり/沈下が
   // 線形で、静止から速度が跳び終端で急に止まっていた。判定用 fraction
   // (当たり判定の出入り時刻)は従来どおり線形のまま、見た目だけ

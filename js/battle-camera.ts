@@ -1754,6 +1754,17 @@ function triggerCriticalHitEffect(): void {
     void stampEl.offsetWidth;
     stampEl.style.animationDuration = `${550 / critFxScale}ms`;
     stampEl.classList.add('show');
+    // loop37: 消去はCSSの forwards(透明化)任せで .show が残っていた。
+    // reduced-motionで静止表示にすると居座るため、表示時間(550ms/倍速・
+    // 縦持ち保留)でクラスを外す。世代で次のスタンプを消さない。
+    const stampSeq = String(Number(stampEl.dataset.critStampSeq || 0) + 1);
+    stampEl.dataset.critStampSeq = stampSeq;
+    const stampHeld = (window as any).portraitHeldTimeout;
+    const hideStampIfCurrent = () => {
+      if (stampEl.dataset.critStampSeq === stampSeq) stampEl.classList.remove('show');
+    };
+    if (typeof stampHeld === 'function') stampHeld(hideStampIfCurrent, 550 / critFxScale);
+    else setTimeout(hideStampIfCurrent, 550 / critFxScale);
   }
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.critHit === 'function') window.SFX.critHit();

@@ -3127,6 +3127,17 @@ function showSkillBanner(name: string, element: string): void {
   void skillBannerEl.offsetWidth; // reflow でアニメーションを再スタートさせる
   skillBannerEl.style.animationDuration = `${850 / battleFxTimeScale()}ms`; // loop24: 倍速追随
   skillBannerEl.classList.add('show');
+  // loop37: 消去はCSSの forwards(透明化)任せで .show が残っていた。
+  // reduced-motionで静止表示にすると居座るため、表示時間(850ms/倍速・
+  // 縦持ち保留)でクラスを外す。世代で次のバナーを古い消去が消さない。
+  const bannerSeq = String(Number(skillBannerEl.dataset.skillBannerSeq || 0) + 1);
+  skillBannerEl.dataset.skillBannerSeq = bannerSeq;
+  const bannerHeld = (window as any).portraitHeldTimeout;
+  const hideBannerIfCurrent = () => {
+    if (skillBannerEl.dataset.skillBannerSeq === bannerSeq) skillBannerEl.classList.remove('show');
+  };
+  if (typeof bannerHeld === 'function') bannerHeld(hideBannerIfCurrent, 850 / battleFxTimeScale());
+  else setTimeout(hideBannerIfCurrent, 850 / battleFxTimeScale());
   if (typeof window.SFX !== 'undefined') window.SFX.skillReady();
 }
 

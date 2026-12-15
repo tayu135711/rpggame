@@ -18777,3 +18777,60 @@ body .ally-card.compact {
 #settings-tabs { margin: 8px 0 4px; }
 #meal-select-modal { display: none; }
 #meal-select-modal.show { display: flex; }
+
+/* loop37戦闘: reduced-motion漏れの横展開(通常・協力・対戦・アリーナ・
+   フィールド戦闘で共通のCSS演出)。技名バナー・結果テキスト・会心
+   スタンプはJS消去タイマー(loop37で追加)が同じ表示時間で外すため、
+   読める姿勢で静止させても居座らない。カットイン・ダメージ数字・
+   資源コールアウト・トレーナー登場・ボス登場・とどめ結果もJS側の
+   消去/削除が従来どおり行う。斬撃・輪・属性演出・光条・衝撃波・
+   キャンバスパンチは素が透明のため止めるだけで静止する。
+   HPバー等の transition も即時反映にする(数値・表示時間は不変)。
+   元の指定より後ろに置き同特異度で後勝ちさせる */
+@media (prefers-reduced-motion: reduce) {
+  #skill-banner.show {
+    animation: none; opacity: 1;
+    transform: translate(-50%, 50%) skewX(-8deg) scaleX(1);
+  }
+  #battle-result-display.show {
+    animation: none; opacity: 1; transform: translate(-50%, 0);
+  }
+  #crit-stamp.show {
+    animation: none; opacity: 1;
+    transform: translate(-50%, 50%) scale(1) rotate(-8deg);
+  }
+  #finisher-draw-result.show { animation: none; opacity: 1; transform: scale(1); }
+  #skill-cutin.show { animation: none; opacity: 1; }
+  #skill-cutin.show #skill-cutin-bar { animation: none; transform: skewX(-10deg) translateX(0%); }
+  #skill-cutin.boss.show #skill-cutin-bar { transform: skewX(10deg) translateX(0%); }
+  #skill-cutin.show #skill-cutin-art,
+  #skill-cutin.show #skill-cutin-name,
+  #skill-cutin.show #skill-cutin-who {
+    animation: none; opacity: 1; transform: translate(0%, -50%);
+  }
+  .damage-popup, .damage-popup.area-target, .damage-popup.crit,
+  .damage-popup.killing-blow, .damage-popup.crit.killing-blow {
+    animation: none; opacity: 1; transform: translate(-50%, -50%);
+  }
+  .battle-particle { animation: none; opacity: .8; }
+  .battle-resource-callout.show { animation: none; }
+  .battle-resource-callout { transition: none; }
+  #trainer-battle-intro.show #trainer-battle-intro-band,
+  #trainer-battle-intro.show #trainer-battle-intro-art,
+  #trainer-battle-intro.show #trainer-battle-intro-name,
+  #trainer-battle-intro.show #trainer-battle-intro-call { animation: none; }
+  #boss-entrance-cinematic.active { animation: none; }
+  #boss-entrance-cinematic.active #boss-entrance-caption {
+    animation: none; opacity: 1; transform: translate(-50%, 0);
+  }
+  #skill-burst.show, #battle-canvas.crit-punch,
+  .battle-help-panel { animation: none; }
+  /* 衝撃波はJSがinline animationで出すため重要度で止める */
+  #battle-shockwave { animation: none !important; }
+  #coop-anime-fx *, #coop-anime-fx.balanced::after,
+  #coop-anime-fx.finisher::before,
+  #coop-anime-fx .coop-dark-void::before,
+  #coop-anime-fx .coop-dark-void::after { animation: none; }
+  #cine-fx .cine-bar, .hpbar-inner, .coop-shield-fill,
+  #enemy-hp-float, #boss-rush-indicator { transition: none; }
+}

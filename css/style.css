@@ -18928,6 +18928,8 @@ body .ally-card.compact {
   .coop-boss-card, .coop-fighter-card,
   .nutrition-all-out-trigger { transition: none; }
   .fb-bar-inner { transition: none !important; }
+}
+
 /* loop39フィールド: フィールド系バッジ・警告・ビネットの
    reduced-motion漏れ(loop38申し送り)。熱ゲージ・潮/残り時間/
    食中毒バッジ・守り警告・祭壇情報・ステージ11/追跡ビネットは

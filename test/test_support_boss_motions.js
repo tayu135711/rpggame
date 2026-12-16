@@ -527,10 +527,10 @@ check('ボス待機でも重ね演出を更新する',
 const stage45 = read('js/models-stage4-5.ts');
 const stage9 = read('js/models-stage9.ts');
 const stage1 = read('js/models-stage1.ts');
-check('ケガ二マン・カニ衛兵・毒きのこは味方時に赤い目でない',
-  /opts\.ally \? 0x2a1a10 : 0xff3020/.test(stage45)
-  && /opts\.ally \? 0x2a2a2a : 0xff3040/.test(stage9)
-  && /opts\.ally \? 0x2a1a10 : 0xff4040/.test(stage1));
+check('ケガ二マン・カニ衛兵・毒きのこは敵時金色・味方時落ち着いた目色',
+  /opts\.ally \? 0x2a1a10 : 0xffc94d/.test(stage45)
+  && /opts\.ally \? 0x2a2a2a : 0xffc94d/.test(stage9)
+  && /opts\.ally \? 0x2a1a10 : 0xffc94d/.test(stage1));
 check('★5オーラは色替えタグの無い仲間にも付く',
   /色替えタグの無い仲間モンスターにも出す/.test(commonSrc));
 const endingSrc = read('js/ending.ts');

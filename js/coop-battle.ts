@@ -5446,7 +5446,9 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'こうげき', enemy.type.name);
   // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
-  const motionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  const rawMotionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  const motionType = typeof w.resolveCharacterElementMotion === 'function'
+    ? w.resolveCharacterElementMotion(fighter, ev.element || null, rawMotionType) : rawMotionType;
   const timing = coopMotionTiming(motionType, false);
   if (ev.counter && typeof w.playCounterMotion === 'function') {
     // 反撃は受け止め→ため→反撃→余韻の専用モーションで見せる。

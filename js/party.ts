@@ -268,9 +268,9 @@ function buildSweetPotatoGuestFighter(): Fighter {
     element: 'water', typeRef: {
       name: '桜餅', build: buildSweetPotatoNPC,
       skillProfile: {
-        role: 'buff', name: 'みんな応援！', effectElement: 'light',
-        atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3, mpCost: 10,
-        desc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる',
+        role: 'buff', name: 'みんな応援！', effectElement: 'light', // 2026/12/16 委任判断: 持続は依頼どおり2ターン(倍率・会心・MPは不変)
+        atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 2, mpCost: 10,
+        desc: 'みかた全員の こうげきりょくと 会心率を 2ターン上げる',
       },
     },
     level: avgLevel, exp: 0, hp: avgMaxHp + 8, maxHp: avgMaxHp + 8,

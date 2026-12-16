@@ -2176,9 +2176,10 @@ function fleeMotionPose(t: number): { turn: number; dist: number; bob: number; l
 function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): number {
   if (type === 'flee') return FLEE_MOTION_MS;
   if (type === 'bodyslam') return 1800;
-  // 2026/12/16 追加: 飴の大龍の爪(dragonClaw)は旧spinと同じ1450ms(攻撃時間不変)
+  // 2026/12/16 追加: おこげ龍の爪(dragonClaw)は旧spinと同じ1450ms(攻撃時間不変)
   if (type === 'spin' || type === 'dragonClaw') return 1450;
-  if (type === 'jump')     return 1350;
+  // dragonRoar は旧jumpと同じ1350ms(水・自然属性の攻撃時間を変えない)
+  if (type === 'jump' || type === 'dragonRoar') return 1350;
   if (type === 'breath')   return 1900;
   if (type === 'bolt')     return BOLT_MOTION.duration;
   if (type && WEAPON_MOTION_DURATIONS[type]) return WEAPON_MOTION_DURATIONS[type];
@@ -2193,7 +2194,7 @@ const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   thrust: 0.5, slash: 0.5, smash: 0.56, clamp: 0.55, fishing: 0.5,
   bodyslam: 0.65, slap: 0.68, claw: 0.64, headbutt: 0.72, doubleSlap: 0.645,
   spin: 0.6, dragonClaw: 0.6, wobble: 0.625, roll: 0.6, // dragonClawの着弾は旧spinと同じ0.6(当たる瞬間不変)
-  jump: 0.85,
+  jump: 0.85, dragonRoar: 0.85, // 咆哮の着弾は旧jumpと同じ0.85
   breath: 0.42,
   bolt: BOLT_MOTION.strike,
 };
@@ -2208,7 +2209,7 @@ const ATTACK_MOTION_SOUND_RATIOS: Record<string, number> = {
   normal_enemy: 0.51, normal_ally: 0.34,
   slash: 0.30, thrust: 0.30, smash: 0.36, clamp: 0.35, fishing: 0.30,
   bodyslam: 0.47, slap: 0.48, claw: 0.44, headbutt: 0.52, doubleSlap: 0.22,
-  spin: 0.42, dragonClaw: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66,
+  spin: 0.42, dragonClaw: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66, dragonRoar: 0.66,
   breath: 0.30, bolt: BOLT_MOTION.launch,
 };
 
@@ -2287,7 +2288,7 @@ window.FISHING_MOTION = FISHING_MOTION;
 /** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
 // 既存の外部テスト・互換コード向けに、従来5種の一覧は維持する。
 const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
-const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'dragonClaw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
+const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'dragonClaw', 'dragonRoar', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
 
 /* ---------------------------------------------------------
    近接攻撃の「相手の前まで近づいて攻撃する」動き (2026/12/03 追加)
@@ -2302,11 +2303,11 @@ const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'dragonClaw', 'headbutt',
    (おにぎりロード。専用の叩きつけが既に前に出る)。
 --------------------------------------------------------- */
 // 近づく動きを付ける近接系モーションの一覧
-const MELEE_APPROACH_TYPES = ['normal', 'spin', 'jump', 'wobble', 'roll', 'slap', 'claw', 'dragonClaw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
+const MELEE_APPROACH_TYPES = ['normal', 'spin', 'jump', 'wobble', 'roll', 'slap', 'claw', 'dragonClaw', 'dragonRoar', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
 // 着弾の瞬間に、モーション自体の踏み込みで進んでいる量(dir に掛ける係数)。
 // 各分岐の式から、着弾の比率の時点で実際に進んでいる距離を読み取った値。
 const MELEE_APPROACH_DIR_LUNGE: Record<string, number> = {
-  spin: 0.85, wobble: 0.85, roll: 0.85, jump: 0.37,
+  spin: 0.85, wobble: 0.85, roll: 0.85, jump: 0.37, dragonRoar: 0.37, // 咆哮も旧jumpと同じ踏み込み量
   slap: 0.74, claw: 0.83, dragonClaw: 0.92, headbutt: 0.94, doubleSlap: 0.8, // dragonClawは着弾(0.6)時点でreach0.92まで踏み込む
 };
 // 武器系(slash/thrust/clamp/smash)は dir ではなく z の固定量で踏み込む(着弾時点)
@@ -3148,6 +3149,29 @@ function resolveCharacterNormalMotion(input: any): string {
   return getCharacterMotionProfile(input).signatureMotion;
 }
 
+const ELEMENT_ATTACK_MOTIONS: Record<string, string> = {
+  fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin',
+};
+
+/**
+ * 属性攻撃・技指定モーションをキャラに合わせて解決する。
+ * 2026/12/16 委任判断: おこげ龍は属性攻撃でも回転させない。
+ * 火・闇・光の旧spinは爪(dragonClaw、1450ms・着弾0.6)、
+ * 水・自然の旧jumpは咆哮(dragonRoar、1350ms・着弾0.85)へ寄せる。
+ * どちらも置き換え前と長さ・当たる瞬間・音の比率が同一なので、
+ * 呼び出し側のダメージ時刻とカメラの寄り方は変えない。
+ * ブレス・斬撃など技に合う指定モーションはそのまま使う。
+ */
+function resolveCharacterElementMotion(input: any, element?: string | null, fallbackMotion?: string | null): string {
+  const generic = fallbackMotion || ELEMENT_ATTACK_MOTIONS[String(element || '')] || 'normal';
+  const id = resolveCharacterMotionIdentity(input);
+  if (!id.drawn && (id.name === 'おこげ龍' || id.name === '飴の大龍')) {
+    if (generic === 'spin') return 'dragonClaw';
+    if (generic === 'jump') return 'dragonRoar';
+  }
+  return generic;
+}
+
 /** mesh に付いているプロファイルを返す。無ければ同一性から作って mesh に覚えさせる */
 function characterMotionProfileForMesh(mesh: BattleObject3DLike): CharacterMotionProfile {
   if (mesh && mesh.userData && mesh.userData.characterMotionProfile) return mesh.userData.characterMotionProfile;
@@ -3158,6 +3182,7 @@ function characterMotionProfileForMesh(mesh: BattleObject3DLike): CharacterMotio
 
 window.getCharacterMotionProfile = getCharacterMotionProfile;
 window.resolveCharacterNormalMotion = resolveCharacterNormalMotion;
+window.resolveCharacterElementMotion = resolveCharacterElementMotion;
 window.characterMotionProfileForMesh = characterMotionProfileForMesh;
 window.resolveCharacterMotionIdentity = resolveCharacterMotionIdentity;
 
@@ -4649,6 +4674,13 @@ window.motionPartSwing = motionPartSwing;
 
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number; skillCharge?: boolean } = {}): void {
   if (!mesh) return;
+  // 2026/12/16 委任判断の最終防衛: 協力・対戦・まねる等の再生経路から
+  // spin/jump がそのまま届いても、おこげ龍だけは爪/咆哮へ替える。
+  // 必殺技の専用見せ方(bossUltimate)は対象外。置き換え先は長さ・着弾・
+  // 音・カメラ寄りが同一なので、呼び出し側の時刻計算はそのまま合う。
+  if (!meta.bossUltimate && (type === 'spin' || type === 'jump')) {
+    type = resolveCharacterElementMotion(mesh, meta.element, type);
+  }
   const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
   const isEnemyAttacker = enemyModels.includes(mesh);
   const duration = getAttackMotionDuration(type, isEnemyAttacker);
@@ -7784,7 +7816,7 @@ function updateAttackMotions() {
           if (a.type === 'spin') {
             mesh.userData.armL.rotation.x = -swing * 1.1;
             mesh.userData.armR.rotation.x =  swing * 1.1;
-          } else if (a.type === 'jump') {
+          } else if (a.type === 'jump' || a.type === 'dragonRoar') {
             mesh.userData.armR.rotation.x = -swing * 1.0;
             mesh.userData.armL.rotation.x = -swing * 0.5;
           } else if (a.type === 'bodyslam') {
@@ -8145,7 +8177,9 @@ function updateAttackMotions() {
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }
 
-      } else if (a.type === 'jump') {
+      } else if (a.type === 'jump' || a.type === 'dragonRoar') {
+        // dragonRoar(おこげ龍の水・自然属性): 旧jumpの軌道・長さ・着弾0.85を
+        // そのまま使い、のけぞって咆哮してから前へ突き出す姿勢を重ねる。
         // 2026/07/28 修正: ジャンプ前にしゃがむ溜めと、着地の瞬間の軽い衝撃を追加。
         // 今までは滑らかなsinカーブの放物線だけで「跳んで戻る」だけに見えがちだった。
         const crouchEnd = 0.16;
@@ -8156,6 +8190,11 @@ function updateAttackMotions() {
           mesh.position.x = a.baseX;
           mesh.position.z = a.baseZ;
           mesh.position.y = 0;
+          if (a.type === 'dragonRoar') {
+            const roarEnv = Math.sin(Math.min(1, t / 0.85) * Math.PI);
+            mesh.rotation.x = -0.42 * roarEnv + 0.32 * Math.pow(t / 0.85, 3);
+            mesh.position.y += 0.30 * roarEnv;
+          }
         } else {
           const tp     = (t - crouchEnd) / (1 - crouchEnd);
           const lunge  = Math.sin(tp * Math.PI) * 0.7;
@@ -8173,6 +8212,14 @@ function updateAttackMotions() {
           // loop51: しゃがみ終わり(sx0.950/sy0.748)から着弾(0.85)までに消える包絡
           const pb = phaseBlend(crouchEnd, 0.85 - crouchEnd);
           mesh.scale.set(s * (2 - airStretch) - baseScale * 0.0496 * pb, s * airStretch - baseScale * 0.252 * pb, s * (2 - airStretch) - baseScale * 0.0496 * pb);
+          if (a.type === 'dragonRoar') {
+            // 構えで頭と体を後ろへそらし、着弾0.85へ向けて前へ突き出す。
+            // 回転yは一切足さない(回転モーションに見せない)。
+            const roarEnv = Math.sin(Math.min(1, t / 0.85) * Math.PI);
+            const thrustEnv = t < 0.85 ? Math.pow(t / 0.85, 3) : Math.max(0, 1 - (t - 0.85) / 0.15);
+            mesh.rotation.x = -0.42 * roarEnv + 0.32 * thrustEnv;
+            mesh.position.y += 0.30 * roarEnv;
+          }
           if (tp > 0.82 && !a.shockwaveTriggered) {
             a.shockwaveTriggered = true;
             triggerCameraShake(0.14);
@@ -8181,6 +8228,7 @@ function updateAttackMotions() {
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
           mesh.scale.set(baseScale, baseScale, baseScale);
+          if (a.type === 'dragonRoar') mesh.rotation.x = 0;
           delete mesh.userData.atkAnim;
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.2);
         }

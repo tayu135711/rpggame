@@ -1878,11 +1878,15 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpSkillMotion = pvpUltimateMotion
         ? (pvpUltimateMotion === 'breath' ? 'breath'
           : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
-        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing'].includes(pvpSkill.motion)
+        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing', 'dragonClaw', 'dragonRoar'].includes(pvpSkill.motion)
           ? pvpSkill.motion
           : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));
-      const motion = event.actionType === 'skill' ? pvpSkillMotion
+      const rawMotion = event.actionType === 'skill' ? pvpSkillMotion
         : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
+      // おこげ龍の属性攻撃は対戦でも爪/咆哮へ(必殺の専用見せ方は除く)
+      const motion = (!pvpUltimateMotion && typeof (window as any).resolveCharacterElementMotion === 'function')
+        ? (window as any).resolveCharacterElementMotion(fighter, pvpSkill?.element || fighter.element, rawMotion)
+        : rawMotion;
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
       const isCounter = event.moveName === '反撃';
       const pvpChargeRelease = !!(pvpSkill as any)?.chargeMult

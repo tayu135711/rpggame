@@ -12757,6 +12757,10 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
     if (intensity > 0.4 && child.userData?.characterOutline) return;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     mats.forEach((mat: any) => {
+      // 2026/12/16 委任判断: ボスの金色の目・ダークモンブランのピンクの目は
+      // EX/第2形態の色変えで赤へ寄せない。未解放シルエット(intensity 0.95)は
+      // 正体を隠すため従来どおり真っ黒にする。
+      if (intensity <= 0.7 && mat.userData?.preserveBossEyeColor) return;
       if (mat.color) mat.color.lerp(tint, intensity);
       if (mat.emissive) {
         mat.emissive.copy(emissive);

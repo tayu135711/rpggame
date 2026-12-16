@@ -381,6 +381,61 @@ check('他ステージ不変: イベントは従来の隠し箱と配置のま�
   check('視点かくかく再指摘: 乗車中は階段接地で主人公の高さを引き戻さない',
     generateSrc.includes('if ((window as any).stage16TrolleyRiding) return;')
     && generateSrc.includes('座席の高さ'));
+  // 2026/12/16 追加修正(再々指摘): 前回修正で大きな跳びは消えたが、
+  // フレーム間隔のばらつき・低FPSではカメラ速度の跳ねが残っていた。
+  // 原因は (1) カメラdtを updateCamera 呼び出し間隔の実時刻で測り
+  // 主人公移動のフレーム時間と食い違っていた (2) バネを1フレーム
+  // 丸ごと積分していた (3) 注視点が主人公位置へ直接張り付いていた。
+  check('視点かくかく再々指摘: カメラdtは主人公移動と同じフレーム時間を使う',
+    mainSrc.includes('function updateCamera(frameDt')
+    && mainSrc.includes('updateCamera(dt);')
+    && mainSrc.includes('主人公移動と同じフレーム時間'));
+  check('視点かくかく再々指摘: バネは小刻みに積分し注視点も同じバネで追う',
+    mainSrc.includes('trolleyCameraSpringStep(_camSmoothPos, _camSmoothVel, _camTarget, _camTargetVel, camDt, 4)')
+    && mainSrc.includes('trolleyCameraSpringStep(_camSmoothLook, _camSmoothLookVel, _camLookTarget, _camLookTargetVel, camDt, 1)')
+    && mainSrc.includes('_camLook.copy(_camSmoothLook)'));
+  // バネ自体の数値確認: 等速目標では遅れず、刻みを分けると
+  // 大きいdtでも速度の跳ねが小さいこと、dt=0では動かないこと。
+  const springStep = loadActualFunction('js/main.ts', 'trolleyCameraSpringStep').invoke;
+  {
+    // 等速 8m/s の目標を 30fps で追う: 速度見込みで遅れがほぼ出ない
+    // (走行中からの追従。乗車直後は停車状態から加速するので
+    // 速度0から8m/sへ瞬時に跳ぶ条件は実走には無い)
+    const pos = { x: 0, y: 0, z: 0 }, vel = { x: 8, y: 0, z: 0 };
+    let maxLag = 0;
+    for (let i = 1; i <= 90; i++) {
+      const t = i / 30;
+      springStep(pos, vel, { x: 8 * t, y: 0, z: 0 }, { x: 8, y: 0, z: 0 }, 1 / 30, 4);
+      maxLag = Math.max(maxLag, Math.abs(8 * t - pos.x));
+    }
+    // 目標はフレーム終端の位置なので、半フレーム分(8m/s・30fpsで
+    // 約0.13〜0.17m)の定常的な遅れは残るが、増え続けないこと
+    check('視点かくかく再々指摘: 等速走行でカメラの遅れが増え続けない',
+      maxLag < 0.2, `maxLag=${maxLag}`);
+  }
+  {
+    // 目標が急に止まる場面を大きいdt(20fps)で積分: 4刻みの方が
+    // 1刻みより速度の跳ね(フレーム間の速度変化)が小さい
+    const runSpring = (substeps) => {
+      const pos = { x: 0, y: 0, z: 0 }, vel = { x: 8, y: 0, z: 0 };
+      let prevVel = 8, maxJump = 0;
+      for (let i = 0; i < 40; i++) {
+        springStep(pos, vel, { x: 4, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, 0.05, substeps);
+        maxJump = Math.max(maxJump, Math.abs(vel.x - prevVel));
+        prevVel = vel.x;
+      }
+      return { maxJump, pos, vel };
+    };
+    const one = runSpring(1), four = runSpring(4);
+    check('視点かくかく再々指摘: 小刻み積分で大きいdtでも速度の跳ねが小さい',
+      four.maxJump < one.maxJump
+      && Math.abs(four.pos.x - 4) < 0.01 && Math.abs(four.vel.x) < 0.01,
+      `one=${one.maxJump} four=${four.maxJump} pos=${four.pos.x}`);
+    const still = { x: 1, y: 2, z: 3 }, stillVel = { x: 0, y: 0, z: 0 };
+    springStep(still, stillVel, { x: 9, y: 9, z: 9 }, { x: 0, y: 0, z: 0 }, 0, 4);
+    check('視点かくかく再々指摘: dt=0ではカメラが動かない',
+      still.x === 1 && still.y === 2 && still.z === 3);
+  }
 }
 check('移動はトロッコだけ: 歩いて渡る糸の近道は廃止された',
   !stage16Src.includes('buildStage16ThreadBridge')

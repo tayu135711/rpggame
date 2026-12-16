@@ -3051,6 +3051,7 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any, countScale: number
   group.position.copy(origin);
   bScene.add(group);
   const start = battleNow();
+  const battleAtPetal = (window as any).battleState;
   (function animateSakuramochiFX() {
     const t = Math.min(1, (battleNow() - start) / F.durationMs);
     items.forEach((it: any) => {
@@ -3074,7 +3075,8 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any, countScale: number
         it.node.material.opacity = 0.35 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
       }
     });
-    if (t >= 1) {
+    // loop55: 戦闘終了で仮想時計が止まると t が1へ届かず rAF が残り続けていた
+    if (t >= 1 || (battleAtPetal && (window as any).battleState !== battleAtPetal)) {
       try {
         bScene.remove(group);
         const disposeFn = window.disposeModel;
@@ -3556,11 +3558,17 @@ function spawnExplosionBurstFX(mesh: BattleObject3DLike): void {
   bScene.add(group);
 
   const startedAt = battleNow();
+  const battleAtExplosion = (window as any).battleState;
+  let prevExplosionAt = startedAt;
   const DURATION_MS = 620;
   const animate = (): void => {
     if (!window.battleScene) return;
-    const t = Math.min(1, (battleNow() - startedAt) / DURATION_MS);
-    const dt = 1 / 60;
+    const explosionNow = battleNow();
+    // loop55: 粒だけ毎フレーム固定1/60秒で進んでいた。仮想時計が止まる
+    // ヒットストップ・縦持ち保留でも火の粉と煙が飛び続け、120Hzでは倍速・
+    // 30Hzでは半速、倍速設定にも追随しなかった。他の粒子と同じ経過時間基準へ。
+    const dt = battleFxStepSeconds(prevExplosionAt, explosionNow); prevExplosionAt = explosionNow;
+    const t = Math.min(1, (explosionNow - startedAt) / DURATION_MS);
     // 衝撃波は前半で一気に広がって消える
     const ringP = Math.min(1, t / 0.55);
     const ringScale = 0.5 + ringP * ringP * 4.6;
@@ -3589,7 +3597,8 @@ function spawnExplosionBurstFX(mesh: BattleObject3DLike): void {
       s.scale.setScalar(0.6 + local * 1.6);
     }
     smokeMat.opacity = 0.5 * (1 - Math.max(0, (t - 0.5) / 0.5));
-    if (t < 1) {
+    // loop55: 戦闘が終わると仮想時計が止まり t が1へ届かず rAF が残り続けていた
+    if (t < 1 && !(battleAtExplosion && (window as any).battleState !== battleAtExplosion)) {
       requestAnimationFrame(animate);
       return;
     }
@@ -5567,6 +5576,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh)) return;
   // 2026/12/03 追加(dg): 常駐の武器を隠す(2本に見えないように)。終わったら戻す。
   hideHeldWeaponForUltimate(mesh);
+  const battleAtUltimate = (window as any).battleState;
   const style = cfg.style;
   const color = cfg.color;
 
@@ -5792,7 +5802,9 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
       triggerBattleFlash('#ffffff', 0.4);
     }
 
-    if (t >= 1) {
+    // loop55: 戦闘が途中で終わると仮想時計が止まって終了処理へ届かず、
+    // 隠した常駐武器が次の戦闘まで消えたまま残っていた
+    if (t >= 1 || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
       try {
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
@@ -6259,6 +6271,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
 
   const upAxis = new THREE.Vector3(0, 1, 0);
   const start = battleNow();
+  const battleAtBreathSweep = (window as any).battleState;
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.15);
   (function animate() {
     const elapsed = battleNow() - start;
@@ -6294,7 +6307,8 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
       headGlowMat.opacity = Math.max(0, 0.5 * fade);
     }
 
-    if (t >= 1) {
+    // loop55: 戦闘終了で仮想時計が止まると rAF が残り続けていた
+    if (t >= 1 || (battleAtBreathSweep && (window as any).battleState !== battleAtBreathSweep)) {
       try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
       return;
     }
@@ -6346,6 +6360,7 @@ function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[],
   group.add(outer);
 
   const start = battleNow();
+  const battleAtWeaponSweep = (window as any).battleState;
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
   (function animate() {
     const elapsed = battleNow() - start;
@@ -6374,7 +6389,8 @@ function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[],
       outerMat.opacity = Math.max(0, 0.5 * fade);
     }
 
-    if (t >= 1) {
+    // loop55: 戦闘終了で仮想時計が止まると rAF が残り続けていた
+    if (t >= 1 || (battleAtWeaponSweep && (window as any).battleState !== battleAtWeaponSweep)) {
       try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
       return;
     }
@@ -7332,10 +7348,11 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
     const breath = Math.sin(slow);
     const flick = emberFlicker(breathPhase, mesh.id);
     const surge = emberSurge(breathPhase, mesh.id);
-    const awakened = !!mesh.userData.phase2;
+    const awakenedBlend = typeof mesh.userData._emberAwakenedBlend === 'number'
+      ? mesh.userData._emberAwakenedBlend : (mesh.userData.phase2 ? 1 : 0);
     mesh.position.y = Math.abs(Math.sin(slow * 0.5)) * 0.045 + surge * 0.06;
-    const wide = 1 + breath * 0.02 + flick * 0.04 + surge * 0.05 + (awakened ? flick * 0.012 : 0);
-    const tall = 1 - breath * 0.04 + flick * 0.03 + surge * 0.09 + (awakened ? surge * 0.03 : 0);
+    const wide = 1 + breath * 0.02 + flick * 0.04 + surge * 0.05 + awakenedBlend * flick * 0.012;
+    const tall = 1 - breath * 0.04 + flick * 0.03 + surge * 0.09 + awakenedBlend * surge * 0.03;
     mesh.scale.set(baseScale * wide, baseScale * tall, baseScale * wide);
     mesh.rotation.z = Math.sin(slow * 0.7) * 0.05 + (flick - 0.5) * 0.035;
     mesh.rotation.x = Math.cos(slow * 0.6) * 0.045 + surge * 0.05;
@@ -7451,7 +7468,7 @@ function respawnEmberSpark(s: any, randomizeLife: boolean): void {
 }
 
 /** 火の粉プールの更新。プールはモデルの子として作るので、モデルと一緒に破棄される */
-function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost: number, boost: number): void {
+function updateEmberSparks(mesh: any, dt: number, awakenedBlend: number, chargeBoost: number, boost: number): void {
   if (typeof THREE === 'undefined' || !mesh || typeof mesh.add !== 'function') return;
   let sparks = mesh.userData.emberSparks as any[] | undefined;
   if (!sparks) {
@@ -7474,9 +7491,9 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
     mesh.userData.emberSparks = sparks;
     mesh.userData.emberSparkGroup = group;
   }
-  const active = (awakened || chargeBoost > 0.3 || boost > 0.3) ? EMBER_SPARK_MAX : EMBER_SPARK_BASE_ACTIVE;
+  const active = (awakenedBlend > 0.3 || chargeBoost > 0.3 || boost > 0.3) ? EMBER_SPARK_MAX : EMBER_SPARK_BASE_ACTIVE;
   // loop54: 増減する8個が濃さ0.95で二値出現/消失していた。個ごとに寄せる
-  const speed = (awakened ? 1.25 : 1) * (1 + chargeBoost * 0.5 + boost * 0.3);
+  const speed = (1 + 0.25 * awakenedBlend) * (1 + chargeBoost * 0.5 + boost * 0.3);
   const now = battleNow() / 1000;
   sparks.forEach((s: any, i: number) => {
     const mat = s.m.material;
@@ -7494,7 +7511,8 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
     const fadeOut = p > 0.65 ? Math.max(0, 1 - (p - 0.65) / 0.35) : 1;
     if (mat) {
       mat.opacity = 0.95 * fadeIn * fadeOut * s.fade;
-      mat.color.setHex(awakened ? 0xffb03a : 0xffa030);
+      // loop55: 覚醒の瞬間に火の粉の色が二値で切り替わっていた。寄せ具合で混ぜる
+      mat.color.setRGB(1, (0xa0 + 0x10 * awakenedBlend) / 255, (0x30 + 0x0a * awakenedBlend) / 255);
     }
     const sc = (1 - p * 0.5) * (0.75 + 0.35 * Math.sin(s.seed + p * 5));
     s.m.scale.setScalar(Math.max(0.15, sc));
@@ -7514,16 +7532,22 @@ function updateEmberKingFx(mesh: any, boost: number = 0): void {
   if (!flames && !glowMats) return;
   const now = battleNow() / 1000;
   const last = typeof mesh.userData.emberFxLast === 'number' ? mesh.userData.emberFxLast : now - 0.016;
-  const dt = Math.max(0.001, Math.min(0.05, now - last));
+  // loop55: 下限0.001秒があると仮想時計が止まっている間も毎フレーム
+  // 1msぶん熱量の寄せと火の粉が進んでいた(60フレーム保留で熱量が45%移動)。
+  const dt = Math.max(0, Math.min(0.05, now - last));
   mesh.userData.emberFxLast = now;
   const awakened = !!mesh.userData.phase2;
+  // loop55: 覚醒で熱量1.22倍・火の粉の速さ1.25倍・色が二値で切り替わっていた。
+  // 熱量そのものは寄せ済みだったが、目標と火の粉側は即時だったため寄せる
+  // (最初から覚醒した個体は従来どおり最初から覚醒の見た目)。
+  const awakenedBlend = residentBlend(mesh, '_emberAwakenedBlend', awakened ? 1 : 0, 10, awakened ? 1 : 0);
   const chargeBoost = mesh.userData.chargeTremble
     ? Math.min(1, Math.max(0, ((mesh.userData.chargeScale || 1) - 1) / 0.2)) : 0;
   const flick = emberFlicker(now, mesh.id);
   const surge = emberSurge(now, mesh.id);
   // loop54: 攻撃・被弾・ため終了で boost/chargeBoost が二値に切り替わり、
   // 炎の大きさ・光が最大32%跳んでいた。熱量そのものを経過時間で寄せる
-  const heatTarget = (awakened ? 1.22 : 1) * (1 + chargeBoost * 0.45 + boost * 0.4);
+  const heatTarget = (1 + 0.22 * awakenedBlend) * (1 + chargeBoost * 0.45 + boost * 0.4);
   const heatCur = typeof mesh.userData._emberHeat === 'number' ? mesh.userData._emberHeat : heatTarget;
   const heat = heatCur + (heatTarget - heatCur) * (1 - Math.exp(-10 * dt));
   mesh.userData._emberHeat = Math.abs(heatTarget - heat) < 0.001 ? heatTarget : heat;
@@ -7543,7 +7567,7 @@ function updateEmberKingFx(mesh: any, boost: number = 0): void {
       }
     });
   }
-  updateEmberSparks(mesh, dt, awakened, chargeBoost, boost);
+  updateEmberSparks(mesh, dt, awakenedBlend, chargeBoost, boost);
 }
 window.updateEmberKingFx = updateEmberKingFx;
 
@@ -7602,12 +7626,13 @@ function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boole
   }
 
   const start = battleNow();
+  const battleAtEruption = (window as any).battleState;
   let prevEruptionAt = start;
   (function animateEruption() {
     const eruptionNow = battleNow();
     const stepSec = battleFxStepSeconds(prevEruptionAt, eruptionNow); prevEruptionAt = eruptionNow;
     const t = (eruptionNow - start) / duration;
-    if (t >= 1) { disposeBattleTransientNode(group); return; }
+    if (t >= 1 || (battleAtEruption && (window as any).battleState !== battleAtEruption)) { disposeBattleTransientNode(group); return; }
     // 火柱: 最初に一気に伸びて、後半は細りながら消える
     const grow = Math.min(1, t / 0.22);
     const fade = t > 0.45 ? Math.max(0, 1 - (t - 0.45) / 0.55) : 1;
@@ -9563,7 +9588,9 @@ function updateAttackMotions() {
           const yawNowMs = battleNow();
           const yawPrevMs = typeof mesh.userData._faceYawPrevMs === 'number' ? mesh.userData._faceYawPrevMs : 0;
           mesh.userData._faceYawPrevMs = yawNowMs;
-          const yawDt = yawPrevMs > 0 && yawNowMs > yawPrevMs ? Math.min(0.05, (yawNowMs - yawPrevMs) / 1000) : 1 / 60;
+          // loop55: 仮想時計が止まっている間も1/60秒ぶん寄せ続け、保留中に
+          // 向きが目標へ届いてしまっていた(初回だけ従来どおり1フレーム分)
+          const yawDt = yawPrevMs > 0 ? Math.min(0.05, Math.max(0, (yawNowMs - yawPrevMs) / 1000)) : 1 / 60;
           rotY = mesh.rotation.y + yawDiff * (1 - Math.exp(-10.5 * yawDt));
         }
         mesh.position.x = px;

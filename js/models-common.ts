@@ -1703,8 +1703,9 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
 function updateCharacterPresentation(model: any, elapsedMs: number) {
   // 戦闘中は素材クリップも仮想時計(battleNow)で進める。実時間だと通常速度で
   // クリップが先に終わり、倍速では遅れて体のモーションとずれる(龍は同期済みだった)。
-  const mixerMs = (typeof window !== 'undefined' && (window as any).battleState
-    && typeof (window as any).battleNow === 'function') ? (window as any).battleNow() : elapsedMs;
+  const inBattlePresentation = typeof window !== 'undefined' && !!(window as any).battleState
+    && typeof (window as any).battleNow === 'function';
+  const mixerMs = inBattlePresentation ? (window as any).battleNow() : elapsedMs;
   // 2026/11/12 追加: 主人公の3Dモデル(models-blocky-hero.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, mixerMs);
   // 2026/12/13追加: 裏ボス飴の大龍の骨アニメーション(models-dragon-glb.ts)
@@ -1726,7 +1727,26 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   }
   const presentation = model?.userData?.characterPresentation;
   if (!presentation) return;
-  const t = elapsedMs * 0.001 + presentation.phase;
+  // loop55: 素材クリップは仮想時計なのに、呼吸・上下ゆれ・オーラの位相だけ
+  // 実時間で進んでいた。ヒットストップ・縦持ち保留でも揺れ続け、倍速でも
+  // 待機モーション(battleNow基準)と位相がずれていた。戦闘中は仮想時計の
+  // 差分だけ位相を進める(戦闘に入った瞬間の位相は従来どおり実時間から。
+  // まばたき・感情の期限は実時間で付けられているため従来どおり)。
+  let phaseMs = elapsedMs;
+  if (inBattlePresentation) {
+    if (typeof presentation._battlePhaseMs !== 'number'
+      || typeof presentation._battlePhaseLastMs !== 'number') {
+      presentation._battlePhaseMs = elapsedMs;
+    } else {
+      presentation._battlePhaseMs += Math.min(50, Math.max(0, mixerMs - presentation._battlePhaseLastMs));
+    }
+    presentation._battlePhaseLastMs = mixerMs;
+    phaseMs = presentation._battlePhaseMs;
+  } else {
+    presentation._battlePhaseMs = undefined;
+    presentation._battlePhaseLastMs = undefined;
+  }
+  const t = phaseMs * 0.001 + presentation.phase;
   if (presentation.aura) {
     presentation.aura.rotation.z = t * 0.65;
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);

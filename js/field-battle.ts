@@ -1142,12 +1142,16 @@ function fbSyncMeshes(now: number): void {
     // 止まると基準姿勢へ戻す。向きも瞬時に切り替えずなめらかに寄せる。
     const dtSec = fbHeroWalk.lastNow > 0 ? Math.min(0.1, Math.max(0, (now - fbHeroWalk.lastNow) / 1000)) : 0;
     fbHeroWalk.lastNow = now;
+    const fbWalkWasInit = fbHeroWalk.init;
     if (!fbHeroWalk.init) { fbHeroWalk.x = h.x; fbHeroWalk.z = h.z; fbHeroWalk.init = true; }
     const moved = Math.hypot(h.x - fbHeroWalk.x, h.z - fbHeroWalk.z);
     fbHeroWalk.x = h.x; fbHeroWalk.z = h.z;
     fbHeroWalk.phase += moved * 2.6;
     const moving = moved > 0.001;
-    fbHeroWalk.amp += ((moving ? 1 : 0) - fbHeroWalk.amp) * (dtSec > 0 ? 1 - Math.exp(-9 * dtSec) : 1);
+    // loop55: 経過0のフレームで歩行の振幅が目標へ二値で跳んでいた
+    // (歩行の上下動が最大0.09消える)。初回だけ従来どおり即時にそろえる
+    fbHeroWalk.amp += ((moving ? 1 : 0) - fbHeroWalk.amp)
+      * (dtSec > 0 ? 1 - Math.exp(-9 * dtSec) : (fbWalkWasInit ? 0 : 1));
     const idleBob = (0.5 + 0.5 * Math.sin(now * 0.004)) * 0.02 * (1 - fbHeroWalk.amp);
     const walkBob = Math.abs(Math.sin(fbHeroWalk.phase)) * 0.09 * fbHeroWalk.amp;
     // loop30: 攻撃・技・必殺・ダッシュの跳ね(手足の無い形態でも破綻しない全体の動き)
@@ -1159,7 +1163,8 @@ function fbSyncMeshes(now: number): void {
     let diff = targetRotY - fbHeroMesh.rotation.y;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    fbHeroMesh.rotation.y += diff * (dtSec > 0 ? 1 - Math.exp(-14 * dtSec) : 1);
+    fbHeroMesh.rotation.y += diff
+      * (dtSec > 0 ? 1 - Math.exp(-14 * dtSec) : (fbWalkWasInit ? 0 : 1)); // loop55: 経過0で向きが跳ばない
     const hud = fbHeroMesh.userData || {};
     if (!hud.fbLimbBase) {
       hud.fbLimbBase = {
@@ -1196,7 +1201,8 @@ function fbSyncMeshes(now: number): void {
     wud._fbWhaleLastNow = now;
     const staggerTarget = b.mode === 'stagger' ? 1 : 0;
     const staggerNow = typeof wud._fbStaggerAmt === 'number' ? wud._fbStaggerAmt : staggerTarget;
-    const staggerAmt = staggerNow + (staggerTarget - staggerNow) * (wdt > 0 ? 1 - Math.exp(-6 * wdt) : 1);
+    // loop55: 経過0のフレームで怯みの沈み込み(-0.7)が二値で跳んでいた
+    const staggerAmt = staggerNow + (staggerTarget - staggerNow) * (wdt > 0 ? 1 - Math.exp(-6 * wdt) : 0);
     wud._fbStaggerAmt = staggerAmt;
     const staggerDip = -0.7 * staggerAmt;
     const inwardX = fbLungeDir ? fbLungeDir.x : -Math.cos(b.angle);

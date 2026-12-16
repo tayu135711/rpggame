@@ -19859,3 +19859,13 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+
+/* 2026/12/16: メニューのスクロール改善(下端の見切れ・慣性・はみ出し防止) */
+#island-menu-dropdown-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: 16px;
+  padding-bottom: 20px;
+  scrollbar-width: thin;
+}

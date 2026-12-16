@@ -4277,6 +4277,11 @@ function selectTrapCells(
         if (!ledger.walkable(r, c)) continue;
         if (ledger.isClaimed(r, c)) continue;
         if (ledger.dist[r]![c]! < 3) continue; // 入口の近くには置かない
+        // 2026/12/16 修正(ステージ13〜17点検): 入口の隣セルは、壁を挟んで
+        // 経路距離が3以上でも入口の隣に置かれてしまうことがあった
+        // (validateTrapPlacement の「入口の隣にない」と食い違う)。
+        // ゴール側と同じく幾何学的な隣接でも除く。
+        if (cheb({ r, c }, { r: startR, c: startC }) < 2) continue;
         if (cheb({ r, c }, { r: goalR, c: goalC }) < 2) continue; // ゴールの近くには置かない
         if (selected.some(s => cheb(s, { r, c }) < 2)) continue; // わな同士を離す(隣り合わない)
         if (!pred(r, c)) continue;
@@ -8278,10 +8283,12 @@ function openChest(chest: MazeChest): void {
 
 function spawnMimic(x: number, z: number): void {
   // 2026/10/23 変更: ステージに合わせた強さにする(ステージ12では従来どおり HP210・こうげき32)
-  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32, rewardHp: 210 };
   const mimicType = {
     name: 'ミミック', color: 0x5d3828, build: window.buildStage12Mimic || (() => new THREE.Group()),
     baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+    // 2026/12/16 追加(序盤のやわらかさ調整): 報酬基準はやわらかくする前のHPで固定
+    rewardBaseHp: mimicStats.rewardHp,
     fleeResistance: 1, moveName: 'かみつき',
     skillProfile: { role: 'attack', name: 'かみつき', dmgMult: 1.25, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '宝箱の口でかみつく' },
   };
@@ -8326,16 +8333,16 @@ function spawnMimic(x: number, z: number): void {
  * 柔らかくした分だけ報酬が減らないようにする。
  */
 function spawnChocoBar(x: number, z: number): void {
-  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32, rewardHp: 210 };
   const chocoStats = (typeof getChocoBarStatsForStage === 'function') ? getChocoBarStatsForStage(currentStageNo) : mimicStats;
   const baseType = (typeof ENEMY_TYPES !== 'undefined')
     ? ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')
     : null;
   const chocoType: MazeEnemyType = baseType
-    ? (Object.assign({}, baseType, { baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp }) as MazeEnemyType)
+    ? (Object.assign({}, baseType, { baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.rewardHp }) as MazeEnemyType)
     : {
       name: '板チョコ', color: 0x6b3a1f, build: window.buildChocoBar || (() => new THREE.Group()),
-      baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.hp, catchMod: 1.0, element: 'dark' as ElementKey,
+      baseHp: chocoStats.hp, atk: chocoStats.atk, rewardBaseHp: mimicStats.rewardHp, catchMod: 1.0, element: 'dark' as ElementKey,
       fleeResistance: 0.3, moveName: 'チョコパンチ',
     };
   const mesh = chocoType.build();
@@ -8372,13 +8379,14 @@ function spawnChocoBar(x: number, z: number): void {
  * コインをばらまいて逃げていく(逃走タイマーは scheduleSillyMimicEscape)。
  */
 function spawnSillyMimic(x: number, z: number): void {
-  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32 };
+  const mimicStats = (typeof getMimicStatsForStage === 'function') ? getMimicStatsForStage(currentStageNo) : { hp: 210, atk: 32, rewardHp: 210 };
   const hpRatio = (typeof SILLY_MIMIC_HP_RATIO === 'number') ? SILLY_MIMIC_HP_RATIO : 0.4;
   const atkRatio = (typeof SILLY_MIMIC_ATK_RATIO === 'number') ? SILLY_MIMIC_ATK_RATIO : 0.3;
   const coinMult = (typeof SILLY_MIMIC_COIN_MULT === 'number') ? SILLY_MIMIC_COIN_MULT : 3;
   const sillyType = {
     name: 'あほなミミック', color: 0x5d3828, build: window.buildSillyMimic || window.buildStage12Mimic || (() => new THREE.Group()),
     baseHp: Math.max(30, Math.round(mimicStats.hp * hpRatio)), atk: Math.max(1, Math.round(mimicStats.atk * atkRatio)),
+    rewardBaseHp: Math.max(30, Math.round(mimicStats.rewardHp * hpRatio)),
     catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
     fleeResistance: 1, moveName: 'あわててかみつく',
     skillProfile: { role: 'attack', name: 'あわててかみつく', dmgMult: 0.5, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: 'あわててかみつく。あんまりいたくない' },
@@ -13754,7 +13762,14 @@ function updateStageInteractables(dt: number = 0.016): void {
     u.sparkle.rotation.y += dt * 1.4;
     const pulse = 0.55 + Math.sin(u.bobTime * 2.2) * 0.35;
     if (u.glowLight) u.glowLight.intensity = 0.35 + pulse * 0.4;
-    if (u.marker)    u.marker.material.emissiveIntensity = 0.12 + pulse * 0.18;
+    // 2026/12/16 修正(ステージ13〜17点検): 基準の発光が強いマーカー
+    // (記憶のかけら 0.85)まで共通の弱い値で上書きされ、暗くなっていた。
+    // markerEmissiveBase があるものは、その基準のまわりで脈打たせる。
+    if (u.marker) {
+      u.marker.material.emissiveIntensity = typeof u.markerEmissiveBase === 'number'
+        ? u.markerEmissiveBase * (0.7 + pulse * 0.45)
+        : 0.12 + pulse * 0.18;
+    }
   }
 
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;

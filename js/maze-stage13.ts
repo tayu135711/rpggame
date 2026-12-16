@@ -261,7 +261,12 @@ function buildStage13FragmentMarker(x: number, z: number): any {
   group.position.set(x, 0, z);
   // updateStageInteractables の上下動アニメーションに乗せる
   group.userData.sparkle = shard;
+  // 2026/12/16 修正(ステージ13〜17点検): 共通の上下動は基準0.72で
+  // 上書きするため、かけら(0.95)が下がって見えていた。基準の高さと
+  // 発光の基準(0.85)を渡す(ステージ14のかき氷の山と同じ扱い)。
+  group.userData.sparkleBaseY = 0.95;
   group.userData.marker = shard;
+  group.userData.markerEmissiveBase = 0.85;
   group.userData.bobTime = Math.random() * Math.PI * 2;
   return group;
 }

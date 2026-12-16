@@ -1677,6 +1677,9 @@ function buildStage16CandyMound(x: number, z: number): any {
   group.add(sparkle);
   group.position.set(x, 0, z);
   group.userData.sparkle = sparkle;
+  // 2026/12/16 修正(ステージ13〜17点検): 共通の上下動の基準0.72で
+  // 上書きされ、きらめきが山に沈んでいた。基準の高さを渡す。
+  group.userData.sparkleBaseY = 0.95;
   return group;
 }
 
@@ -5471,6 +5474,9 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
   group.add(ring);
   group.position.set(x, 0, z);
   group.userData.sparkle = sparkle;
+  // 2026/12/16 修正(ステージ13〜17点検): 共通の上下動の基準0.72で
+  // 上書きされ、きらめきが後光(0.85)の中心からずれていた。
+  group.userData.sparkleBaseY = 0.85;
   group.userData.bobTime = statueIndex * 0.7;
   if (window.scene) window.scene.add(group);
   stageDecorations.push(group);

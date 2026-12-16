@@ -1900,8 +1900,25 @@ const ENEMY_ATK_MULT = 0.75;
  * 経験値・コインの基準(rewardBaseHp)も従来どおり倍率適用前で固定。
  * 序盤(S1〜5)は不変。板チョコだけは逆に柔らかくする
  * (CHOCO_BAR_HP_RATIO、下の getChocoBarStatsForStage)。
+ * 2026/12/16 追加(序盤のやわらかさ調整): ユーザー要望「ステージ1〜3の
+ * 敵をもう少しやわらかくしてほしい」。種族定義は変えず、S1〜3だけ
+ * 雑魚HP・こうげき×0.85、ボスHP・こうげき×0.90にする(ボスは専用HP倍率
+ * S1=3.3・S2=5.0・S3=5.5への上乗せ。例: ケーキ王231→208、
+ * 羊羹将軍475→428、マスクメロン将軍633→569)。S4・5は現行維持で、
+ * S3→S4の段差は従来どおり橋渡し倍率(6.5)の範囲に収まる。
+ * 経験値・コインの基準は倍率適用前で固定する(ボスはspawnBossの
+ * rewardBaseHp、ミミック・板チョコ・悪夢ピエロは下の各statsの
+ * rewardHp/rewardBaseHpで、やわらかくした分だけ報酬が減らない)。
+ * 捕獲確率・ボス捕獲ルール・解放条件・推奨Lv表示は不変(推奨Lvは
+ * 目安のままで、やわらかくなった分だけ余裕が増える方向のため表示は
+ * 実態と矛盾しない)。シミュレーション(序盤編成・2000試行):
+ * 雑魚戦は全帯勝率100%のまま1.5〜1.8T→1.3〜1.7T・被ダメージ約4割減、
+ * ボス戦(素朴)も勝率100%のまま3.1〜3.8T→2.9〜3.4T・残HP+2〜3pt。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
+  1:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
+  2:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
+  3:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
   6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.35 },
   7:  { hp: 1.65, atk: 1.45, bossHp: 1.40, bossAtk: 1.40 },
   8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.40 },
@@ -3601,13 +3618,17 @@ const MIMIC_FIRST_STAGE = 3;
 const MIMIC_CHEST_ONE_IN = 6;
 const MIMIC_HP_BAND_MULT = 3.0; // 帯の雑魚HP中央値に対する倍率(3体分を1体に集める)
 const MIMIC_ATK_BAND_MULT = 1.6; // 帯の雑魚こうげき最大に対する倍率
-function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number; rewardHp: number } {
   const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
   const pools: Record<number, number[]> | null = (typeof STAGE_MOB_TYPE_IDX !== 'undefined') ? STAGE_MOB_TYPE_IDX : null;
   const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
   const pool = pools ? pools[s] : null;
   if (pool && types) {
     const fieldHps: number[] = [];
+    const rewardFieldHps: number[] = [];
+    // 2026/12/16 追加(序盤のやわらかさ調整): 経験値・コインの基準は
+    // やわらかくする前のHPで固定する(倍率が1未満の帯だけ1として計算)。
+    const rewardHpScale = Math.max(1, (typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).hp : 1);
     let topAtk = 0;
     for (const idx of pool) {
       const t = types[idx];
@@ -3616,20 +3637,28 @@ function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number
       const atk = Number(t.atk);
       if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
       fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp, s) : baseHp);
+      rewardFieldHps.push(Math.max(1, Math.round(baseHp * ENEMY_HP_MULT * rewardHpScale)));
       if (atk > topAtk) topAtk = atk;
     }
     if (fieldHps.length > 0 && topAtk > 0) {
-      fieldHps.sort((a, b) => a - b);
-      const mid = Math.floor(fieldHps.length / 2);
-      const hi = fieldHps[mid] ?? 0;
-      const lo = fieldHps[mid - 1] ?? hi;
-      const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
+      const medianOf = (arr: number[]): number => {
+        const sorted = [...arr].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        const hi = sorted[mid] ?? 0;
+        const lo = sorted[mid - 1] ?? hi;
+        return sorted.length % 2 === 1 ? hi : (lo + hi) / 2;
+      };
       // 2026/12/12 追加(敵バランス調整): こうげきも帯の雑魚と同じ倍率で追随させる
-      return { hp: Math.round(median * MIMIC_HP_BAND_MULT), atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * MIMIC_ATK_BAND_MULT) };
+      return {
+        hp: Math.round(medianOf(fieldHps) * MIMIC_HP_BAND_MULT),
+        atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * MIMIC_ATK_BAND_MULT),
+        rewardHp: Math.round(medianOf(rewardFieldHps) * MIMIC_HP_BAND_MULT),
+      };
     }
   }
   const v = Math.max(1, Math.min(17, s));
-  return { hp: Math.round(60 + 12.5 * v), atk: 8 + 2 * v };
+  const fallbackHp = Math.round(60 + 12.5 * v);
+  return { hp: fallbackHp, atk: 8 + 2 * v, rewardHp: fallbackHp };
 }
 
 /**
@@ -3688,7 +3717,8 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       return {
         hp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_BOSS_HP_MULT),
         atk: Math.round(bossAtk * 1.6 * stageScale.bossAtk * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
-        rewardBaseHp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_REWARD_HP_MULT),
+        // 2026/12/16 追加(序盤のやわらかさ調整): 報酬基準はやわらかくする前で固定
+        rewardBaseHp: Math.round(bossHp * bossHpMult * Math.max(1, stageScale.bossHp) * NIGHTMARE_CLOWN_REWARD_HP_MULT),
       };
     }
   }

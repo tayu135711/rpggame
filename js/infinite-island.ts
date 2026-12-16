@@ -292,6 +292,10 @@ interface InfiniteRunState {
 }
 let infiniteRun: InfiniteRunState = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
 let infiniteReturnGates: Array<{ x: number; z: number; mesh: any }> = [];
+// ボス階で撃破後に下りの階段を出す場所(ゴールセルの中心)。
+// 2026/12/16 修正(ステージ13〜17点検): 以前はボスが倒れた場所に出していたため、
+// 壁際で倒すと階段の上段(北側)が壁の中になり、確認が出ず進めなかった。
+let infiniteBossStairsPos: { x: number; z: number } | null = null;
 let infiniteInteractKeyWasDown = false;
 let infiniteInteractLastCallMs = 0;
 let infiniteGateGuideNear = false;
@@ -478,6 +482,7 @@ function setupInfiniteFloor(floor: number): void {
   infiniteRun.floor = floor;
   infiniteRun.bossDefeated = false;
   infiniteReturnGates = [];
+  infiniteBossStairsPos = null;
   currentStageNo = INFINITE_STAGE_NO;
   currentMapMode = 'stage';
   const themeStage = infiniteThemeStage(floor);
@@ -583,7 +588,8 @@ function setupInfiniteFloor(floor: number): void {
 
     // ゴール: ボス階はボス、それ以外は下りの階段
     if (plan.bossCell) {
-      spawnInfiniteBoss(floor, cellToWorldX(plan.bossCell.c), cellToWorldZ(plan.bossCell.r));
+      infiniteBossStairsPos = { x: cellToWorldX(plan.bossCell.c), z: cellToWorldZ(plan.bossCell.r) };
+      spawnInfiniteBoss(floor, infiniteBossStairsPos.x, infiniteBossStairsPos.z);
     } else {
       spawnBossGate(cellToWorldX(goal.c), cellToWorldZ(goal.r), {
         kind: 'stairs',
@@ -727,7 +733,11 @@ function onInfiniteBossVictory(e: any): void {
       if (typeof showDialogue === 'function') {
         showDialogue([
           { name: '', text: 'しんかいの主は、深い水の底へ 静かに沈んでいった。' },
-          { name: '', text: '最深部の岩が開き、青く光る記念碑と、潮の流れのような靴が 現れた。' },
+          // 2026/12/16 修正(ステージ13〜17点検): 繰り返し制覇では記念碑と
+          // 靴は出ない(初回のみ)ため、現れたとは言わない文にする。
+          { name: '', text: firstClear
+            ? '最深部の岩が開き、青く光る記念碑と、潮の流れのような靴が 現れた。'
+            : '最深部の岩が開き、青い光が 静かに差し込んだ。' },
           {
             choiceTitle: '制覇のあとで',
             choicePrompt: '30階層を制覇した。いまの気持ちは？',
@@ -758,9 +768,11 @@ function onInfiniteBossVictory(e: any): void {
       }
       return;
     }
-    // 下りの階段を出す (ボスのいた場所)
-    const goalX = e && e.mesh ? e.mesh.position.x : 0;
-    const goalZ = e && e.mesh ? e.mesh.position.z : 0;
+    // 下りの階段を出す (ゴールセルの中心。倒れた場所が壁際でも登れる)
+    const goalX = infiniteBossStairsPos ? infiniteBossStairsPos.x
+      : (e && e.mesh ? e.mesh.position.x : 0);
+    const goalZ = infiniteBossStairsPos ? infiniteBossStairsPos.z
+      : (e && e.mesh ? e.mesh.position.z : 0);
     spawnBossGate(goalX, goalZ, {
       kind: 'stairs',
       label: `${floor + 1}Fへ すすみますか？`,

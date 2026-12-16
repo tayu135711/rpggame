@@ -102,7 +102,8 @@ function extractFn(src, name) {
     && s7.includes('const STAGE7_POPCORN_PERIOD: number = 4;')
     && s7.includes('const STAGE7_POPCORN_POP_AT: number = 3.2;')
     && s7.includes('puff.scale.setScalar(stage7PopcornPuffScale01(popPh - STAGE7_POPCORN_POP_AT));')
-    && s7.includes('const kernelIn = 0.4 + 0.6 *')
+    // loop57: 粒の入りは純粋関数化し開始0.4の二値出現を包絡化した
+    && s7.includes('const kernelIn = stage7PopcornKernelIn01(ph);')
     && s7.includes('if (dist < 1.3 && stage7PopcornCooldown <= 0)'));
 }
 

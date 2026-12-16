@@ -1703,7 +1703,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'カビカビ船長':       { role: 'attack', name: 'カビ砲弾', dmgMult: 1.25, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, poisonChance: 0.22, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員に カビ砲弾。どくにする' },
   '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   // 2026/12/14 追加(仲間化): 裏ボス2体の第2のとくぎと、Mint新種4体の専用とくぎ。
-  '飴の大龍':           { role: 'attack', name: 'うねる飴の爪', dmgMult: 1.45, critChance: 0.15, mpCost: 12, effectElement: 'fire', motion: 'slash', burnChance: 0.2, burnTurns: 2, burnPct: 0.06, desc: '単体に 会心を狙う一撃。やけどさせる' },
+  'おこげ龍':           { role: 'attack', name: 'うねる飴の爪', dmgMult: 1.45, critChance: 0.15, mpCost: 12, effectElement: 'fire', motion: 'slash', burnChance: 0.2, burnTurns: 2, burnPct: 0.06, desc: '単体に 会心を狙う一撃。やけどさせる' },
   'ロックチョコゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり反撃する' },
   'ゆでたまごぼうや':     { role: 'heal', name: 'ぷりぷりエッグケア', healPct: 0.48, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'チーズケーキの精':     { role: 'heal', name: 'とろけるチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
@@ -1977,7 +1977,7 @@ function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number
 }
 /**
  * 2026/12/13 追加(裏ボス必殺2000): ロックチョコゴーレム(ステージ12裏ボス)と
- * 飴の大龍(ステージ16裏ボス)だけ、必殺技は味方全員に固定2000ダメージ。
+ * おこげ龍(ステージ16裏ボス)だけ、必殺技は味方全員に固定2000ダメージ。
  * その他のボスには掛けない。ため予告→次ターン確定の既存経路のままなので、
  * 対処は「ため中に倒し切る」「ぼうぎょで半減(1000)」「かばうで1人に集める」。
  * ぼうぎょ・防御バフ・かばう軽減は通常どおり効く(表示と判定を一致させる)。
@@ -1985,7 +1985,7 @@ function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number
 const HIDDEN_BOSS_ULTIMATE_DAMAGE = 2000;
 function isHiddenBossUltimate(e: any): boolean {
   const name = e && e.type && e.type.name;
-  return name === 'ロックチョコゴーレム' || name === '飴の大龍';
+  return name === 'ロックチョコゴーレム' || name === 'おこげ龍';
 }
 /**
  * 2026/12/13 追加(必殺頻度): ボス必殺のため抽選は、序盤15%(HP50%以下20%)の
@@ -2608,9 +2608,9 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'マカロンの精':           { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
   '冷凍庫の番人':           { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
   'シャーベットの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  // 2026/12/14 追加(仲間化): 飴の大龍は飴なので日持ちする。ロックチョコゴーレムは
+  // 2026/12/14 追加(仲間化): おこげ龍は飴なので日持ちする。ロックチョコゴーレムは
   // 石のため鮮度表に入れない(腐らない。ムキムキマンと同じ扱い)。
-  '飴の大龍':             { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  'おこげ龍':             { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   // Mint素材4点の新種。ゆで卵は消費期限型(卵兵は賞味期限型だが、ゆで卵は傷みやすい)、
   // チーズケーキは生菓子で短め、クロワッサンはパンと同じ賞味期限型、アボカドは果物で短め。
   'ゆでたまごぼうや':       { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
@@ -3871,11 +3871,11 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2Dialogue: ['ロックチョコゴーレム「……まだ、崩れぬ」', 'ロックチョコゴーレム「岩は、砕けてからが固い」'],
     phase2Line: '……まだ、崩れぬ',
   },
-  // 2026/12/13 追加(ユーザー指示): 飴の大龍(ステージ16裏ボス)にも第2形態。
+  // 2026/12/13 追加(ユーザー指示): おこげ龍(ステージ16裏ボス)にも第2形態。
   // 復活HP50%・攻撃×1.15。必殺は両形態とも味方全員に2000ダメージ。
   // 色味は第1形態と同じ(再着色なし)。ステージ16の本戦のみ。
   // 捕獲不可・図鑑の扱いは従来どおり。覚醒(HP1/3以下)とは別に重なる。
-  81: { // 飴の大龍(ステージ16裏ボス)
+  81: { // おこげ龍(ステージ16裏ボス)
     colorHex: 0xb03a2e,
     emissiveHex: 0xff7a4a,
     colorIntensity: 0,
@@ -3884,11 +3884,11 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     reviveHpPct: 0.5,
     mainStageOnly: 16,
     displaySuffix: '（真・大渦）',
-    bannerText: '飴の大龍、真の姿！',
-    logText: '<b>飴の大龍が空高く舞い上がり、飴色の大渦をまとって戻ってきた……！</b>',
+    bannerText: 'おこげ龍、真の姿！',
+    logText: '<b>おこげ龍が空高く舞い上がり、飴色の大渦をまとって戻ってきた……！</b>',
     phase2MoveName: '真・飴の大渦・天落とし',
     phase2UltimateDesc: '真の姿となった大龍が飴色の大渦を落とし、味方全員に2000ダメージ。ぼうぎょで半減、かばうで1人に集められる',
-    phase2Dialogue: ['飴の大龍「まだだ……飴は、溶けてからが本番よ」', '飴の大龍「大渦に、のみこまれなさい」'],
+    phase2Dialogue: ['おこげ龍「まだだ……飴は、溶けてからが本番よ」', 'おこげ龍「大渦に、のみこまれなさい」'],
     phase2Line: 'まだだ……飴は、溶けてからが本番よ',
   },
 };
@@ -3983,7 +3983,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=飴の大龍(ステージ16裏ボス)、82=ロックチョコゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=おこげ龍(ステージ16裏ボス)、82=ロックチョコゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
@@ -4000,7 +4000,7 @@ function getMonsterHomeStage(enemyTypeIdx: number): number | null {
  * ボス個体(bodySlamフラグ持ち)は捕獲時と同じボーナスを乗せた値になる。
  */
 function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
-  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=飴の大龍/82=ロックチョコゴーレム)は
+  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=おこげ龍/82=ロックチョコゴーレム)は
   // ゲート警告・頭上表示と同じ推奨99にそろえる(捕獲Lv・数値は不変の表示上書き)。
   if (enemyTypeIdx === 81 || enemyTypeIdx === 82) return 99;
   const type = ENEMY_TYPES[enemyTypeIdx];

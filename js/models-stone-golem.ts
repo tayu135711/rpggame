@@ -216,6 +216,22 @@ function buildStoneGolemModel(): any {
   return g;
 }
 
+// 2026/12/16 ユーザー依頼: ゴーレムももっとゆっくりにして威厳を出す。
+// 常駐クリップの再生速度倍率。待機・歩行・走行・咆哮(構え)を重く大きくし、
+// 速い刻みをなくす。攻撃・死亡など長さ指定(durationMs)で着弾・終了時刻に
+// 合わせるクリップには掛けない(攻撃時間・当たる瞬間は不変)。
+// 周期の目安: Idle 3秒→約4.6秒、Walk 1.7秒→約2.4秒、Run 0.95秒→約1.1秒、
+// Roar 2.6秒→約3.5秒。
+const STONE_GOLEM_MOTION_PACE: Record<string, number> = {
+  idle: 0.65, walk: 0.7, run: 0.85, charge: 0.75, joy: 0.75, hit: 0.85,
+};
+function stoneGolemClipPace(kind: string): number {
+  const base = STONE_GOLEM_MOTION_PACE[kind] ?? 1;
+  const reduced = typeof window !== 'undefined' && typeof (window as any).matchMedia === 'function'
+    && (window as any).matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return reduced ? base * 0.75 : base;
+}
+
 const STONE_GOLEM_CLIPS: Record<string, string> = {
   idle: 'Idle', attack: 'Attack', hit: 'Roar', death: 'Die', joy: 'Roar', charge: 'Roar', walk: 'Walk',
   // 2026/12/16 追加(ユーザー決定): 素材にあったが未使用だった Run を、
@@ -245,14 +261,14 @@ function playStoneGolemClip(model: any, kind: string, durationMs?: number): void
   const clipDur = next.getClip ? next.getClip().duration : 0;
   next.timeScale = (durationMs && durationMs > 0 && clipDur > 0)
     ? Math.max(0.35, Math.min(2.5, clipDur / (durationMs / 1000)))
-    : 1;
+    : stoneGolemClipPace(kind);
   if (kind === 'idle' || kind === 'walk' || kind === 'run' || kind === 'charge') {
     next.setLoop(THREE.LoopRepeat, Infinity);
   } else {
     next.setLoop(THREE.LoopOnce, 1);
     next.clampWhenFinished = true;
   }
-  if (prev && prev !== next) next.crossFadeFrom(prev, 0.08, false);
+  if (prev && prev !== next) next.crossFadeFrom(prev, 0.25, false); // ゆっくりした切り替えで余韻を残す
   next.play();
   ud.golemCurrent = next;
   if (kind !== 'idle' && kind !== 'death' && kind !== 'walk' && kind !== 'run' && kind !== 'charge') {
@@ -262,9 +278,9 @@ function playStoneGolemClip(model: any, kind: string, durationMs?: number): void
       if (e.action !== next) return;
       mixer.removeEventListener('finished', onFinished);
       if (idle && ud.golemCurrent === next) {
-        idle.reset(); idle.enabled = true; idle.timeScale = 1;
+        idle.reset(); idle.enabled = true; idle.timeScale = stoneGolemClipPace('idle');
         idle.setLoop(THREE.LoopRepeat, Infinity);
-        idle.crossFadeFrom(next, 0.12, false); idle.play();
+        idle.crossFadeFrom(next, 0.3, false); idle.play();
         ud.golemCurrent = idle;
       }
     };
@@ -364,3 +380,5 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
 (window as any).buildStoneGolemFallback = buildStoneGolemFallback;
 (window as any).playStoneGolemClip = playStoneGolemClip;
 (window as any).updateStoneGolemMixer = updateStoneGolemMixer;
+(window as any).STONE_GOLEM_MOTION_PACE = STONE_GOLEM_MOTION_PACE;
+(window as any).stoneGolemClipPace = stoneGolemClipPace;

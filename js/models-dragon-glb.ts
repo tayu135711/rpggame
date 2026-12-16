@@ -55,6 +55,31 @@ const DRAGON_BATTLE_SPAN = 4.6;
 // DRAGON_BATTLE_HEIGHT への倍率だけで大きさを決められる。
 const DRAGON_MODEL_HEIGHT = 2.3;
 
+// 2026/12/16 ユーザー依頼: 羽根のモーションをもっとゆっくりにして威厳を出す。
+// クリップごとの再生速度倍率。待機・飛行・歩行・構え・飛び立ちを大きく
+// ゆっくりし、速い刻みをなくす。Attack だけは着弾時刻(当たる瞬間)を
+// 守るため 1 のまま(構え AttackPose 側を遅くして重さを出す)。
+// 周期の目安: Flying_loop 1.67秒→約3.0秒、Idle_loop 5秒→約6.7秒、
+// Walk_menacing_loop 1.67秒→約2.2秒(場面側の指定速度にさらに掛かる)。
+const DRAGON_MOTION_PACE: Record<string, number> = {
+  Flying_loop: 0.55,
+  Idle_loop: 0.75,
+  Walk_menacing_loop: 0.75,
+  GroundToFly: 0.8,
+  AttackPose: 0.85,
+  Attack: 1,
+};
+// reduced-motion では常駐ループをさらに落とし、大きな動きを抑える。
+const DRAGON_REDUCED_PACE = 0.75;
+function dragonReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function dragonClipPace(clipName: string, loop: boolean): number {
+  const base = DRAGON_MOTION_PACE[clipName] ?? 1;
+  return (loop && dragonReducedMotion()) ? base * DRAGON_REDUCED_PACE : base;
+}
+
 // 龍デバフ咆哮の専用モーション時間軸(2026/12/16 追加)。
 // 効果適用は battle-ui.ts の wait(850) の後。wait は実時間を
 // BATTLE_PACE_MULT(1.15/0.75)倍し battleNow は0.75倍速で進むため、
@@ -363,15 +388,22 @@ function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: 
   if (!actions || !mixer) return;
   const next = actions[clipName];
   if (!next) return;
-  if (model.userData.dragonCurrentClip === clipName && loop) return;
+  const effectiveTimeScale = timeScale * dragonClipPace(clipName, loop);
+  if (model.userData.dragonCurrentClip === clipName && loop) {
+    // 同じ待機クリップでも速度指定は反映する(溜め中の Flying_loop 0.55倍速が
+    // 待機と同じクリップのため従来は効いていなかった)。位相は巻き戻さない。
+    next.timeScale = effectiveTimeScale;
+    return;
+  }
   const prev = actions[model.userData.dragonCurrentClip];
   next.reset();
-  next.timeScale = timeScale;
+  next.timeScale = effectiveTimeScale;
   next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
   next.clampWhenFinished = !loop;
-  next.fadeIn(0.18);
+  const fadeSec = clipName === 'Attack' ? 0.18 : 0.35; // 攻撃以外はゆっくり重ねて余韻を残す
+  next.fadeIn(fadeSec);
   next.play();
-  if (prev && prev !== next) prev.fadeOut(0.18);
+  if (prev && prev !== next) prev.fadeOut(fadeSec);
   model.userData.dragonCurrentClip = clipName;
   model.userData.dragonClipLoop = loop;
 }
@@ -624,10 +656,10 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   // 地上待機・地上歩行では浮かせ分(+0.35)を外して地面へなめらかに下ろす
   // (Idle_loop は地上の姿勢のため、浮いたままだと足が地面から離れる)。
   if (ud.dragonInner && !ud.dragonDefeated) {
-    const breath = Math.sin(nowMs / 620) * 0.07;
+    const breath = Math.sin(nowMs / 950) * 0.10 * (dragonReducedMotion() ? 0.35 : 1); // 大きくゆっくりした上下(周期約6秒)
     const baseY = typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35;
     if (ud.dragonCharging) {
-      ud.dragonInner.position.y = baseY + 0.5 + breath + Math.sin(nowMs / 45) * 0.02;
+      ud.dragonInner.position.y = baseY + 0.5 + breath + Math.sin(nowMs / 110) * 0.012 * (dragonReducedMotion() ? 0.35 : 1);
     } else if (groundIdle && (model.userData.dragonCurrentClip === 'Idle_loop'
         || model.userData.dragonCurrentClip === 'Walk_menacing_loop')) {
       const groundY = baseY - 0.35;
@@ -656,7 +688,13 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   const wingL = ud.dragonWingBoneL; const wingR = ud.dragonWingBoneR;
   if (wingL && wingR) {
     const prev = (dtSec > 0 || !ud.dragonWingApplied) ? { l: 0, r: 0 } : ud.dragonWingApplied;
-    const offL = pose.wing; const offR = -pose.wing;
+    // 待機・飛行・歩行では翼を大きくゆっくり開閉させる(周期約6.9秒・振幅0.07rad)。
+    // クリップ自体の羽ばたき(Flying_loop 約3秒周期)に重ね、威厳のある余韻にする。
+    // 攻撃・咆哮中はクリップと咆哮姿勢を優先し、重ねない。
+    const idleClip = model.userData.dragonCurrentClip;
+    const wingSway = (!roaring && (idleClip === 'Flying_loop' || idleClip === 'Idle_loop' || idleClip === 'Walk_menacing_loop'))
+      ? Math.sin(nowMs / 1100) * 0.07 * (reducedMotion ? 0.35 : 1) : 0;
+    const offL = pose.wing + wingSway; const offR = -pose.wing - wingSway;
     wingL.rotation.z += offL - prev.l;
     wingR.rotation.z += offR - prev.r;
     ud.dragonWingApplied = { l: offL, r: offR };
@@ -668,7 +706,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       head.rotation.x = pose.headX; neck.rotation.x = pose.neckX;
     } else if (ud.dragonCharging || (ud.dragonSkillChargeUntil && nowMs < ud.dragonSkillChargeUntil)) {
       // 溜め: 頭と首を引いて細かく震える(必殺の予告・ブレス・支援技共通)
-      head.rotation.x = 0.35 + Math.sin(nowMs / 60) * 0.04;
+      head.rotation.x = 0.35 + Math.sin(nowMs / 120) * 0.025 * (reducedMotion ? 0.35 : 1);
       neck.rotation.x = 0.2;
     } else if (!ud.dragonDefeated) {
       const headDecay = Math.exp(-9.7 * Math.max(0, dtSec)); // 60fpsで従来の0.85倍。FPSで戻りが変わらない
@@ -688,4 +726,6 @@ window.DRAGON_BATTLE_SPAN = DRAGON_BATTLE_SPAN;
 window.DRAGON_MODEL_HEIGHT = DRAGON_MODEL_HEIGHT;
 window.DRAGON_COLOR = DRAGON_COLOR;
 window.DRAGON_DEBUFF_MOTION = DRAGON_DEBUFF_MOTION;
+(window as any).DRAGON_MOTION_PACE = DRAGON_MOTION_PACE;
+(window as any).dragonClipPace = dragonClipPace;
 window.dragonDebuffPoseAt = dragonDebuffPoseAt;

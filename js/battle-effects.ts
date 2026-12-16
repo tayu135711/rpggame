@@ -4489,6 +4489,7 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
     const fadeT = Math.min(1, (battleNow() - existing.fadeOutStart) / 180);
     const fadeEnv = Math.pow(1 - fadeT, 2);
     existing.group.position.copy(mesh.position);
+    existing.group.position.y = 0; // 待機の上下動で盾が揺れないよう地面基準
     if (existing.shield) existing.shield.material.opacity = 0.30 * fadeEnv;
     if (existing.rim) existing.rim.material.opacity = 0.70 * fadeEnv;
     // 構え姿勢も盾と一緒に下ろす(腕だけ一瞬で基準へ戻らないように)
@@ -4528,6 +4529,7 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   const flashT = g.flashStart ? Math.min(1, (now - g.flashStart) / 260) : 1;
   const flash = flashT < 1 ? (1 - flashT) : 0;
   g.group.position.copy(mesh.position);
+  g.group.position.y = 0; // 待機の上下動で盾が揺れないよう地面基準
   const layout = stanceGlowLayout(mesh, g.kind);
   const shieldZ = g.facing * layout.frontZ;
   g.shield.position.z = shieldZ;
@@ -10094,6 +10096,11 @@ function updateAttackMotions() {
     if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
     if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
   });
+  // 2026/12/16 追加: 防御盾は待機モーションの上下・傾き・伸縮・回転を受けないよう
+  // 全モデルの姿勢が決まったあとに地面基準へ安定させる(表示だけ)。
+  if (typeof (window as any).stabilizeDefendFrontShield === 'function') {
+    for (const mesh of all) if (mesh) (window as any).stabilizeDefendFrontShield(mesh);
+  }
   } finally {
     if (!reentered) {
       self._updating = false;

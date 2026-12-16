@@ -1772,6 +1772,66 @@ function applyDefendFrontShieldLayout(model: any, shield: any): void {
 }
 
 /**
+ * 2026/12/16 追加: 防御盾を待機モーションから切り離して安定させる。
+ * 盾はモデルの子のため、待機の上下動(最大約0.2)・傾き・伸縮(±約12%)・
+ * spinSlow の回転(±約0.9rad)をそのまま受けて揺れ、見にくくなっていた。
+ * 本体の移動(x/z)には追従しつつ、盾のワールド位置・向き・大きさは
+ * 地面に立った基準姿勢のまま保つ。表示だけの変更で数値・判定は不変。
+ */
+function stabilizeDefendFrontShield(model: any): void {
+  const shield = model && model.userData ? model.userData.defendFrontShield : null;
+  if (!shield || !shield.position || !shield.scale || !shield.rotation) return;
+  const base = (typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0)
+    ? model.userData.baseScale : 1;
+  const frontR = (typeof model.userData.defendShieldFrontR === 'number')
+    ? model.userData.defendShieldFrontR : 0.35;
+  const resident = (typeof model.userData._residentScaleFactor === 'number'
+    && model.userData._residentScaleFactor > 0) ? model.userData._residentScaleFactor : 1;
+  const baseRotY = typeof model.userData.baseRotationY === 'number' ? model.userData.baseRotationY : 0;
+  // 基準姿勢での盾のワールド位置(本体の x/z へ追従し、高さは地面基準)
+  const frontWorld = (frontR * base + 0.26) * resident;
+  const desired = {
+    x: model.position.x + Math.sin(baseRotY) * frontWorld,
+    y: 0.02 * resident,
+    z: model.position.z + Math.cos(baseRotY) * frontWorld,
+  };
+  // 本体の回転行列 M = Rx * Ry * Rz (THREE Euler 'XYZ' と同じ合成)
+  const rot = (ax: number, ay: number, az: number): number[][] => {
+    const cx = Math.cos(ax), sx = Math.sin(ax);
+    const cy = Math.cos(ay), sy = Math.sin(ay);
+    const cz = Math.cos(az), sz = Math.sin(az);
+    return [
+      [cy * cz, -cy * sz, sy],
+      [cx * sz + sx * sy * cz, cx * cz - sx * sy * sz, -sx * cy],
+      [sx * sz - cx * sy * cz, sx * cz + cx * sy * sz, cx * cy],
+    ];
+  };
+  const m = rot(model.rotation.x || 0, model.rotation.y || 0, model.rotation.z || 0);
+  const d = [desired.x - model.position.x, desired.y - model.position.y, desired.z - model.position.z];
+  // local = S^-1 * M^T * d
+  const local = [0, 1, 2].map((i) => (m[0]![i]! * d[0]! + m[1]![i]! * d[1]! + m[2]![i]! * d[2]!)
+    / (model.scale[['x', 'y', 'z'][i]!] || 1));
+  shield.position.set(local[0], local[1], local[2]);
+  // 盾のワールド回転を基準向きへ戻す: M_local = M^T * Ry(baseRotY)
+  const b = rot(0, baseRotY, 0);
+  const lm = [0, 1, 2].map((i) => [0, 1, 2].map((j) =>
+    m[0]![i]! * b[0]![j]! + m[1]![i]! * b[1]![j]! + m[2]![i]! * b[2]![j]!));
+  const sy = Math.max(-1, Math.min(1, lm[0]![2]!));
+  shield.rotation.y = Math.asin(sy);
+  shield.rotation.x = Math.atan2(-lm[1]![2]!, lm[2]![2]!);
+  shield.rotation.z = Math.atan2(-lm[0]![1]!, lm[0]![0]!);
+  // ワールド寸法を基準のまま保つ(本体の伸縮で盾が歪まない)
+  const env = shield.userData && shield.userData._residentDisplay
+    ? shield.userData._residentDisplay.value : 1;
+  const worldScale = resident * (0.85 + 0.15 * env);
+  shield.scale.set(
+    worldScale / (model.scale.x || 1),
+    worldScale / (model.scale.y || 1),
+    worldScale / (model.scale.z || 1));
+}
+(window as any).stabilizeDefendFrontShield = stabilizeDefendFrontShield;
+
+/**
  * 2026/12/16 追加(loop13): baseScale が変わったとき(ボスの第2形態の拡大など)に
  * 頭上アイコンと防御盾のローカル寸法・位置を当て直す。従来は作った時点の
  * 寸法のままだったため、拡大後もアイコン・盾だけ古い大きさ・位置だった。

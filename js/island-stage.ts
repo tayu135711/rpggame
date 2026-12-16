@@ -3581,9 +3581,8 @@ function renderStageSelectObjective(): void {
   }
   const info = getNextObjectiveInfo();
   const lines: string[] = [];
-  if (info.stageLabel) lines.push(`🎯 つぎの目的：${info.stageLabel}`);
-  if (info.lockedLabel) lines.push(`🔒 ${info.lockedLabel}`);
-  if (info.todoLabel) lines.push(`📒 ${info.todoLabel}`);
+  // 2026/12/16: 重複をなくし一言で分かる形に(つぎの目的だけ)
+  if (info.stageLabel) lines.push(`🎯 つぎは ${info.stageLabel}`);
   el.innerHTML = lines.map(line => `<div class="stage-objective-line">${line}</div>`).join('');
   el.style.display = lines.length > 0 ? '' : 'none';
 }

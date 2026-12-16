@@ -152,6 +152,207 @@ function buildBlockyVillager(skin: string, kind: VillagerKind): any | null {
   return m;
 }
 
+
+/* ---------------------------------------------------------
+   Kenney「Mini Characters」/「Cube Pets」(CC0) の置き換え・配置
+   (2026/12/16 追加。ユーザーの「今の機能で置き換え、配置できるところ
+   おまかせ」+承認による)
+   ・女性・おばあさん・子ども・一般の男性村人を Mini Characters へ置き換える。
+     名前つき男性/老人と男性店主は従来どおり Blocky Characters のまま。
+   ・島のベンチ脇に Cube Pets の猫・犬を配置する(新機能ではなく飾り)。
+   ・素材は無料CC0のみ。使わないクリップと TANGENT 属性を除いて軽量化した
+     (形・色・残したクリップは素材のまま。modified)。
+   ・読み込み前/失敗時は従来の手組み村人・手組みペットで表示し、
+     素材到着後に常駐表示を作り直す(assetFallbackPending)。
+     戦闘中は差し替えない(refreshAssetPendingModels 側の既存ガード)。
+--------------------------------------------------------- */
+const KENNEY_GLB_URLS: Record<string, string> = {
+  'female-a': 'images/models/kenney-mini/character-female-a.glb',
+  'female-b': 'images/models/kenney-mini/character-female-b.glb',
+  'female-c': 'images/models/kenney-mini/character-female-c.glb',
+  'female-d': 'images/models/kenney-mini/character-female-d.glb',
+  'male-a': 'images/models/kenney-mini/character-male-a.glb',
+  'male-b': 'images/models/kenney-mini/character-male-b.glb',
+  'cat': 'images/models/kenney-cube-pets/animal-cat.glb',
+  'dog': 'images/models/kenney-cube-pets/animal-dog.glb',
+};
+const kenneyGlbAssets: Record<string, { scene: any; clips: any[]; loading: boolean; failed: boolean }> = {};
+
+function loadKenneyGlbAsset(key: string): void {
+  const url = KENNEY_GLB_URLS[key];
+  if (!url) return;
+  let slot = kenneyGlbAssets[key];
+  if (!slot) slot = kenneyGlbAssets[key] = { scene: null, clips: [], loading: false, failed: false };
+  if (slot.scene || slot.loading || slot.failed) return;
+  if (typeof THREE === 'undefined' || typeof (THREE as any).GLTFLoader !== 'function') { slot.failed = true; return; }
+  slot.loading = true;
+  try {
+    new (THREE as any).GLTFLoader().load(url,
+      (gltf: any) => {
+        slot!.scene = gltf.scene; slot!.clips = gltf.animations || []; slot!.loading = false;
+        refreshKenneyIslandPets();
+        // 会話中など島/村人更新が止まっている間でも、到着時点で常駐表示を
+        // 素材姿へそろえる(戦闘中は refresh 側のガードで差し替えない)。
+        if (typeof (window as any).refreshAssetPendingModels === 'function') {
+          (window as any).refreshAssetPendingModels();
+        }
+      },
+      undefined,
+      () => { slot!.failed = true; slot!.loading = false; });
+  } catch (_e) { slot.failed = true; slot.loading = false; }
+}
+function isKenneyMiniAssetReady(key: string): boolean {
+  const slot = kenneyGlbAssets[key];
+  return !!(slot && slot.scene);
+}
+
+/** 骨つきモデルを骨ごと複製する(models-food-monsters.ts と同じ方式) */
+function cloneKenneyGlbScene(scene: any): any {
+  const clone = scene.clone(true);
+  const srcBones: any[] = []; const dstBones: any[] = [];
+  scene.traverse((o: any) => { if (o && o.isBone) srcBones.push(o); });
+  clone.traverse((o: any) => { if (o && o.isBone) dstBones.push(o); });
+  const boneMap = new Map<any, any>();
+  srcBones.forEach((bone: any, i: number) => { if (dstBones[i]) boneMap.set(bone, dstBones[i]); });
+  clone.traverse((o: any) => {
+    if (o && o.isSkinnedMesh && o.skeleton) {
+      const bones = o.skeleton.bones.map((b: any) => boneMap.get(b) || b);
+      o.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.matrixWorld);
+    }
+    if (o && o.isMesh && o.material) {
+      o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.userData.skipCharacterPolish = true; // 輪郭線の骨なし複製で塊になるため付けない
+    }
+  });
+  return clone;
+}
+
+/** 素材モデルを作る。未読み込み/失敗時は null(呼び出し側が手組みを使う) */
+function buildKenneyGlbModel(key: string, targetHeight: number, clipName: string): any | null {
+  const slot = kenneyGlbAssets[key];
+  if (!slot || !slot.scene) { loadKenneyGlbAsset(key); return null; }
+  const root = cloneKenneyGlbScene(slot.scene);
+  const box = new THREE.Box3().setFromObject(root);
+  const rawH = box.max.y - box.min.y;
+  if (Number.isFinite(rawH) && rawH > 0.05) {
+    const s = targetHeight / rawH;
+    root.scale.multiplyScalar(s);
+    root.position.y = -box.min.y * s;
+    root.position.x = -(box.min.x + box.max.x) / 2 * s;
+    root.position.z = -(box.min.z + box.max.z) / 2 * s;
+  }
+  const g = new THREE.Group();
+  g.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  const actions: Record<string, any> = {};
+  slot.clips.forEach((clip: any) => { actions[clip.name] = mixer.clipAction(clip); });
+  g.userData.kenneyMixer = mixer;
+  g.userData.kenneyActions = actions;
+  g.userData.kenneyKey = key;
+  const action = actions[clipName] || actions['idle'];
+  if (action) { action.setLoop(THREE.LoopRepeat, Infinity); action.play(); g.userData.kenneyCurrent = action; }
+  mixer.update(0); // 待機の最初の姿勢にしておく(毎フレーム更新が無い場面用)
+  return g;
+}
+
+/** Mini Characters / Cube Pets のミキサーを進める(村人待機・島更新から呼ぶ) */
+function updateKenneyGlbMixer(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  if (!ud || !ud.kenneyMixer) return;
+  const last = (typeof ud.kenneyLastMs === 'number') ? ud.kenneyLastMs : elapsedMs;
+  ud.kenneyLastMs = elapsedMs;
+  const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
+  if (dt > 0) ud.kenneyMixer.update(dt);
+}
+
+const VILLAGER_MINI_NAMED: Record<string, string> = {
+  '南国のおばあ': 'female-d',
+  '港のおかみさん': 'female-b',
+  'わがし屋の女将': 'female-c',
+};
+/** Mini Characters を使う村人の見た目キー。使わない村人は null */
+function villagerMiniKey(name: string | undefined, look: VillagerLook): string | null {
+  if (!name) return null;
+  const named = VILLAGER_MINI_NAMED[name];
+  if (named) return named;
+  const h = villagerHash(name);
+  if (look.kind === 'woman' || look.kind === 'granny' || look.kind === 'child') {
+    return ['female-a', 'female-b', 'female-c', 'female-d'][(h >>> 5) % 4] ?? null;
+  }
+  if (look.kind === 'man') return ((h >>> 5) % 2) ? 'male-a' : 'male-b';
+  return null; // 老人は従来どおり(白ひげ・頭巾の手組み / 名前つきは Blocky)
+}
+function buildMiniVillager(key: string, kind: VillagerKind, name: string): any | null {
+  const heights: any = (typeof VILLAGER_HEIGHT_BY_KIND !== 'undefined') ? VILLAGER_HEIGHT_BY_KIND : (window.VILLAGER_HEIGHT_BY_KIND ?? {});
+  const m = buildKenneyGlbModel(key, heights[kind] ?? 1.0, 'idle');
+  if (!m) return null;
+  m.userData.isKenneyMiniVillager = true;
+  m.userData.villagerKind = kind;
+  m.userData.villagerName = name;
+  return m;
+}
+
+/* 島のベンチ脇の Cube Pets(猫=食べる動き / 犬=踊る動き)。
+   素材到着前は手組みの簡易ペットを置き、到着後に中身だけ替える。
+   読み込み失敗時は手組みのまま(壊れても今までどおり)。 */
+const kenneyIslandPets: { holder: any; key: string; height: number; clip: string }[] = [];
+function buildKenneyPetFallback(key: string): any {
+  const g = new THREE.Group();
+  const bodyColor = key === 'cat' ? 0xe8a860 : 0xb08968;
+  const mat = new THREE.MeshStandardMaterial({ color: bodyColor, flatShading: true });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.44), mat);
+  body.position.y = 0.24; body.castShadow = true; g.add(body);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.3), mat);
+  head.position.set(0, 0.48, 0.3); head.castShadow = true; g.add(head);
+  [-0.09, 0.09].forEach((x) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), mat);
+    ear.position.set(x, 0.68, 0.3); g.add(ear);
+  });
+  return g;
+}
+function refreshKenneyIslandPets(): void {
+  kenneyIslandPets.forEach((pet) => {
+    if (pet.holder.userData.kenneyKey) return; // 既に素材姿
+    const fresh = buildKenneyGlbModel(pet.key, pet.height, pet.clip);
+    if (!fresh) return;
+    pet.holder.children.slice().forEach((c: any) => pet.holder.remove(c));
+    pet.holder.add(fresh);
+    pet.holder.userData.kenneyKey = pet.key;
+    pet.holder.userData.kenneyMixer = fresh.userData.kenneyMixer;
+    pet.holder.userData.kenneyActions = fresh.userData.kenneyActions;
+    pet.holder.userData.kenneyCurrent = fresh.userData.kenneyCurrent;
+    delete pet.holder.userData.kenneyLastMs;
+  });
+}
+function placeKenneyIslandPets(scene: any): void {
+  if (!scene || kenneyIslandPets.length) return;
+  const spots: { key: string; x: number; z: number; rotY: number; height: number; clip: string }[] = [
+    { key: 'cat', x: 3.6, z: 5.4, rotY: -0.5, height: 0.46, clip: 'eat' },
+    { key: 'dog', x: 1.6, z: 5.1, rotY: 0.45, height: 0.52, clip: 'dance' },
+  ];
+  spots.forEach((spot) => {
+    const holder = new THREE.Group();
+    holder.position.set(spot.x, 0, spot.z);
+    holder.rotation.y = spot.rotY;
+    holder.add(buildKenneyPetFallback(spot.key));
+    holder.userData.isKenneyCubePet = true;
+    scene.add(holder);
+    kenneyIslandPets.push({ holder, key: spot.key, height: spot.height, clip: spot.clip });
+    loadKenneyGlbAsset(spot.key);
+  });
+  refreshKenneyIslandPets();
+}
+function updateKenneyIslandPets(elapsedMs: number): void {
+  kenneyIslandPets.forEach((pet) => updateKenneyGlbMixer(pet.holder, elapsedMs));
+}
+(window as any).isKenneyMiniAssetReady = isKenneyMiniAssetReady;
+(window as any).updateKenneyGlbMixer = updateKenneyGlbMixer;
+(window as any).placeKenneyIslandPets = placeKenneyIslandPets;
+(window as any).updateKenneyIslandPets = updateKenneyIslandPets;
+(window as any).KENNEY_GLB_URLS = KENNEY_GLB_URLS;
+
 /**
  * 村人NPCを作る。
  * @param opts.name 話し手の名前(表にあれば個別デザイン。無ければ言葉とハッシュで決まる)。省略時は従来の「村の老人」
@@ -162,6 +363,14 @@ function buildVillagerNPC(opts?: { name?: string }) {
   if (blockySkin) {
     const blockyNpc = buildBlockyVillager(blockySkin, look.kind);
     if (blockyNpc) return blockyNpc;
+  }
+  // 2026/12/16 追加: 女性・おばあさん・子ども・一般の男性は
+  // Kenney「Mini Characters」(CC0)へ置き換える。未読み込み時は
+  // 従来の手組み姿で出し、素材到着後に常駐表示を作り直す。
+  const miniKey = blockySkin ? null : villagerMiniKey(opts && opts.name, look);
+  if (miniKey) {
+    const miniNpc = buildMiniVillager(miniKey, look.kind, (opts && opts.name) || '');
+    if (miniNpc) return miniNpc;
   }
   const d = VILLAGER_DIMS[look.kind];
   const mat = (color: number) => new THREE.MeshStandardMaterial({ color, flatShading: true });
@@ -360,6 +569,7 @@ function buildVillagerNPC(opts?: { name?: string }) {
   // ブロック素材を使うはずの村人/店主が読み込み前で手組み姿になったら、
   // 素材到着後に作り直せるよう目印を付ける(顔アイコンも固定しない)
   if (blockySkin) g.userData.assetFallbackPending = 'blocky';
+  else if (miniKey) g.userData.assetFallbackPending = 'kenney-mini:' + miniKey;
   return g;
 }
 window.buildVillagerNPC = buildVillagerNPC;

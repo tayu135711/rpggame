@@ -2,6 +2,8 @@
 各キットは CC0 1.0 Universal（パブリックドメイン）で配布されています。
 
 - blocky/   : Blocky Characters（ライセンス文は blocky/License-Kenney-BlockyCharacters.txt）
+- kenney-mini/ : Mini Characters 2.0（ライセンス文は kenney-mini/License-Kenney-MiniCharacters.txt）
+- kenney-cube-pets/ : Cube Pets 2.0（ライセンス文は kenney-cube-pets/License-Kenney-CubePets.txt）
 - battle/   : Food Kit（cooking-fork / cooking-knife / cooking-spatula）
 - events/102: Building Kit（floor / wall-low）
 - events/103: Food Kit（apple / bread / cake / pie）、Nature Kit（tree_oak / rock_largeA）、

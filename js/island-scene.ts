@@ -538,6 +538,11 @@ const islandBenches: any[] = [];
   islandScene.add(bench);
   islandBenches.push(bench);
 });
+// 2026/12/16 追加: ベンチ脇に Kenney「Cube Pets」(CC0)の猫・犬を配置する。
+// 素材到着前は手組みの簡易ペット、到着後に中身だけ素材姿へ替わる。
+if (typeof (window as any).placeKenneyIslandPets === 'function') {
+  (window as any).placeKenneyIslandPets(islandScene);
+}
 
 // ヤシの木 (草地の外周に散らす)
 // 2026/08/11 修正: [6.4,-2.8]と[-6.6,-2.4]が、それぞれどうぐや(6.5,-2.6)と

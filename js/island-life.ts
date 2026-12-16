@@ -127,7 +127,10 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
   const ref: any = fighter.typeRef; if (!ref) return null;
   const build = fighter.evolved && ref.evolvedBuild ? ref.evolvedBuild : ref.build;
   if (typeof build !== 'function') return null;
-  const model = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
+  const model = build({ ally: true });
+  // 2026/12/16 追加(ユーザー決定): 島は地上場面。おこげ龍は飛行待機
+  // ではなく、止まっている間は Idle_loop(地上待機)を全編使う。
+  if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(model, true);
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   // 2026/11/04 調整: config.ts の ISLAND_RESIDENT_SCALE を使う
   // 2026/11/04 変更: 一律倍率をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。測れないときだけ ISLAND_RESIDENT_SCALE を使う
@@ -283,6 +286,13 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
     const bs = r.baseScale || r.model.scale.x || 1;
     r.model.scale.set(bs * (1 - squash) * spawnEnv, bs * (1 + squash) * spawnEnv, bs * (1 - squash) * spawnEnv);
     r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+    // おこげ龍の島住民は地上クリップで使い分ける: 徘徊中は歩行、
+    // 止まっている間は Idle_loop(地上待機)を全編。住民の移動は
+    // 0.45m/s の散歩なので歩行クリップは遅めに再生する。
+    // 同じクリップの再指定は playDragonClip 側で無視される。
+    if ((r.model.userData || {}).dragonMixer && typeof (window as any).playDragonClip === 'function') {
+      (window as any).playDragonClip(r.model, moving ? 'Walk_menacing_loop' : 'Idle_loop', true, moving ? 0.55 : 1);
+    }
     // 素材モデル(GLB)の待機・歩行クリップを進める(進めないと骨アニメが固まる)
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(r.model, now);
     // 手足があるモデルだけ、既存の腕・脚を交互に振る。手足は付け足さない。
@@ -344,6 +354,10 @@ function setCookingTab(tab: 'make' | 'bento') {
 // loop52島: 料理の段(レシピ→魚→個数/素材)が替わったときだけ一覧を.18秒で入れる。
 // 開く・失敗で戻るときは付けない(一覧要素は使い回すため再始動を挟む。タブ切替はloop53島で対象に追加)
 function markCookingListStepped(list: HTMLElement): void {
+  // loop57島: 一覧要素は使い回すため、段替え(レシピ→魚→個数/素材・もどる・タブ切替)でも
+  // 前の段のスクロール位置が残り(短い段ではclampされ)先頭の選択肢が隠れていた。
+  // 段が替わったときだけ先頭から出す(おべんとう選択の位置保持loop56は段替えでないため不変)
+  list.scrollTop = 0;
   const status = document.getElementById('cooking-status');
   [list, status].forEach(el => {
     if (!el) return;
@@ -356,6 +370,7 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
   cookingPendingRecipe = null;
   cookingPendingComboFish = null;
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
+  const prevCookingScrollTop = justSelectedBentoIndex !== undefined ? list.scrollTop : 0; // loop56島
   const animation = document.getElementById('cooking-animation');
   const burst = document.getElementById('cooking-burst');
   const result = document.getElementById('cooking-result');
@@ -384,6 +399,8 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
       activeIslandMeal = meal; mealSkipNext = false; (window as any).cookingBuff = meal; renderCookingModal(Number(b.dataset.bento));
     }));
     if (justStepped) markCookingListStepped(list); // loop53島: おべんとうタブへの切替も入れる(早期returnで漏れていた)
+    // loop56島: おべんとう選択の再描画で一覧のスクロールが先頭へ戻っていたため保つ
+    if (justSelectedBentoIndex !== undefined) list.scrollTop = prevCookingScrollTop;
     return;
   }
   status.textContent = `① レシピをえらんでね　材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
@@ -934,6 +951,8 @@ function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // lo
   const list = document.getElementById('meal-select-list');
   const status = document.getElementById('meal-select-status');
   if (!list || !status) return;
+  // loop56島: ごはん選択の再描画で一覧のスクロールが先頭へ戻っていたため保つ(開くときは付けない)
+  const prevMealScrollTop = justSelectedMeal !== undefined ? list.scrollTop : 0;
   status.textContent = cookedMeals.length > 0
     ? `出発すると食べるおべんとうをえらんでね（もっているのは ${getMealStockTotal()}食）`
     : 'おべんとうがないよ。島の「料理・おべんとう」で作れるよ。';
@@ -954,6 +973,7 @@ function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // lo
     renderMealSelectModal('skip'); refreshMealSelectButton();
     if (typeof saveGame === 'function') saveGame(false);
   }));
+  if (justSelectedMeal !== undefined) list.scrollTop = prevMealScrollTop; // loop56島
 }
 function openMealSelectModal(): void {
   renderMealSelectModal();

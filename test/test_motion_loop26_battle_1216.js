@@ -46,15 +46,15 @@ function segment(src, startMarker, endMarker) {
     seg.includes("window.showDamagePopup(en.hp, false, true, 'enemy', false, revivedMesh, revived.length > 1, '', revived.length > 1 ? en.type.name : '')"));
   check('光復活: 受け側反応(revive)を出す',
     seg.includes("triggerSupportTargetReaction(revivedMesh, 'revive')"));
-  check('光復活: 復活割合30%・待ち1370msは不変',
-    seg.includes('ENEMY_LIGHT_REVIVE_PCT') && seg.includes('await wait(1370)'));
+  check('光復活: 復活割合30%は不変・待ちは復活2050ms+余韻を仮想時計で待つ(2026/12/16 支援延長)',
+    seg.includes('ENEMY_LIGHT_REVIVE_PCT') && seg.includes('waitBattleVirtualMs(enemyReviveTiming.durationMs + enemyReviveTiming.afterglowMs, enemyReviveStartAt)'));
 }
 
 // ---------- 2: 敵の防御バフ ----------
 {
   const seg = segment(uiSrc, '自然(なかまをまもる)', '光(たおれた なかまを ふっかつ)');
   check('敵防御バフ: 対象ごとに輪を出す',
-    seg.includes("window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff')"));
+    seg.includes("window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff', { durationMs: enemyBuffTiming.ringMs })")); // 輪は発動点から残り58%+余韻
   check('敵防御バフ: 対象ごとに受け側反応を出す',
     seg.includes("window.triggerSupportTargetReaction(enMesh, 'buff')"));
 }

@@ -98,10 +98,12 @@ const explosionBodyPulse = extractFn('explosionBodyPulse');
 {
   check('復活支援: 半回転は山(wave)で回して正面へ戻る',
     fxSrc.includes('const spinP = Math.abs(profile.spin % (Math.PI * 2)) < 1e-9 ? t : wave;')
-    && fxSrc.includes('revive: { duration: 1650, forward: 0.30, hop: 0.46, spin: Math.PI,'));
+    && fxSrc.includes('revive: { duration: 2050, forward: 0.30, hop: 0.46, spin: Math.PI,'));
+  // loop57追随: 開始時の腕角度を控えるため chargeStartAnim が複数行化した。
+  // 長さ700ms自体は不変なので、そちらを見る形に変える。
   check('ため開始: crouch は後半で0まで戻る(長さ700ms不変)',
     fxSrc.includes('const crouch = t < 0.35 ? Math.sin((t / 0.35) * Math.PI * 0.5) : Math.max(0, 1 - (t - 0.35) / 0.65);')
-    && fxSrc.includes('chargeStartAnim = { start: battleNow(), duration: 700 }'));
+    && fxSrc.includes('start: battleNow(), duration: 700,'));
   // 数値プローブ: 旧 crouch 終わり0.7725→sx1.054/sy0.907、新は0
   const oldCrouch = 1 - (1 - 0.35) * 0.35;
   check('数値プローブ: 旧ため開始の跳びは sx1.054・sy0.907→等倍だった',

@@ -635,6 +635,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
       const claspMat = new THREE.MeshStandardMaterial({ color: 0xf3c969, flatShading: false, metalness: 0.35, roughness: 0.3 });
 
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 20), mat);
+      ring.rotation.x = Math.PI / 2; // 首輪は水平に回す(縦向きだと顔の前の輪になる)
       g.add(ring);
 
       // 首輪だけに見えないよう、胸元へ落ちる布と革留めを追加する。
@@ -662,6 +663,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
       const broochMat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, flatShading: false, metalness: 0.5, roughness: 0.3 });
 
       const neck = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 8, 20), trimMat);
+      neck.rotation.x = Math.PI / 2;
       g.add(neck);
 
       // 背中を覆うショートケープ
@@ -717,6 +719,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
       g.add(longCape);
 
       const collar = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.025, 8, 20), goldTrim);
+      collar.rotation.x = Math.PI / 2;
       g.add(collar);
       const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 1), goldTrim);
       crest.position.set(0, -0.08, 0.22);
@@ -732,6 +735,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
 
       // 首周りのボリュームある毛皮(ファー)
       const furRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 10, 20), furMat);
+      furRing.rotation.x = Math.PI / 2;
       furRing.position.y = 0.01;
       g.add(furRing);
 
@@ -776,6 +780,7 @@ function createScarfMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
 
       // 黄金の襟飾り
       const holyCollar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 20), goldMat);
+      holyCollar.rotation.x = Math.PI / 2;
       g.add(holyCollar);
 
       // 背中に広がる光の翼 (エンジェルウィング 左右)
@@ -953,6 +958,38 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
   return finishEquipmentMesh(g, 'boots', rarity);
 }
 
+
+/**
+ * 装備配置の基準にする「本体だけ」のモデル座標バウンディングボックス。
+ * 接地影・輪郭・装備自身・武器・強調リングを含めると、影の直径で
+ * オーラが巨大化したり、旗や武器の先で帽子・靴の中心がずれたりする。
+ * モデルが拡大・移動済みでも、ワールド座標をモデル座標へ戻して返す。
+ */
+function equipmentBodyLocalBox(model: any): any {
+  model.updateMatrixWorld?.(true);
+  const box = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  let found = false;
+  const weaponRoot = model.userData?.weaponMesh;
+  model.traverse((obj: any) => {
+    if (!obj || !obj.isMesh || !obj.geometry) return;
+    for (let cur = obj; cur; cur = cur.parent) {
+      if (weaponRoot && cur === weaponRoot) return;
+      const u = cur.userData || {};
+      if (u.equipmentSlot || u.equipmentAura || u.isGroundShadow || u.characterOutline) return;
+      if (cur.name === 'character-contact-shadow' || cur.name === 'character-accent-ring') return;
+      if (cur === model) break;
+    }
+    tmp.setFromObject(obj);
+    if (!Number.isFinite(tmp.min.x) || !Number.isFinite(tmp.max.x)) return;
+    if (!found) { box.copy(tmp); found = true; } else box.union(tmp);
+  });
+  if (!found) box.setFromObject(model);
+  const inverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  box.applyMatrix4(inverse);
+  return box;
+}
+
 /**
  * モデルの中から「頭(帽子を乗せるべき場所)」の実際のてっぺんを推定する。
  * 2026/09/29 追加: 以前は単純にモデル全体のバウンディングボックス上端(box.max.y)を
@@ -980,13 +1017,22 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
       ));
     }
   }
-  const box = new THREE.Box3().setFromObject(model);
+  const box = equipmentBodyLocalBox(model);
+  const bodyCenterX = (box.min.x + box.max.x) / 2;
+  const bodyCenterZ = (box.min.z + box.max.z) / 2;
   const overallWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
   const minSpan = overallWidth * 0.16; // これより細い出っ張りは「飾り」とみなして頭候補から除外する
   let best: { y: number; x: number; z: number } | null = null;
-  let bestWorldY = -Infinity;
+  let bestScore = -Infinity;
   const tmpBox = new THREE.Box3();
+  const weaponRoot = model.userData?.weaponMesh;
   model.traverse((obj: any) => {
+    if (weaponRoot) {
+      for (let cur = obj; cur; cur = cur.parent) {
+        if (cur === weaponRoot) return;
+        if (cur === model) break;
+      }
+    }
     // 主人公の料理人小物(コック帽など)は、頭装備を乗せる基準の「本体の頭頂部」には含めない。
     // 含めると、頭装備がコック帽のさらに上へずれて二重帽子のように見える。
     if (obj.userData && obj.userData.isFoodHeroAccessory) return;
@@ -998,22 +1044,25 @@ function findEquipHeadAnchor(model: any): { y: number; x: number; z: number } {
     if (!isFinite(tmpBox.max.y)) return;
     const span = Math.max(tmpBox.max.x - tmpBox.min.x, tmpBox.max.z - tmpBox.min.z);
     if (span < minSpan) return; // 細い飾り(目のツノ・アホ毛・触角など)はスキップ
-    if (!best || tmpBox.max.y > bestWorldY) {
-      const local = toModelLocal(new THREE.Vector3(
-        (tmpBox.min.x + tmpBox.max.x) / 2,
-        tmpBox.max.y,
-        (tmpBox.min.z + tmpBox.max.z) / 2,
-      ));
+    const local = toModelLocal(new THREE.Vector3(
+      (tmpBox.min.x + tmpBox.max.x) / 2,
+      tmpBox.max.y,
+      (tmpBox.min.z + tmpBox.max.z) / 2,
+    ));
+    // 旗・横向きの体の端など、本体中心から大きく外れた高いパーツを頭と誤認しない。
+    // 高さだけでなく中心からの距離も引いて、本体に近い頭頂部を選ぶ。
+    const score = local.y - Math.hypot(local.x - bodyCenterX, local.z - bodyCenterZ) * 0.55;
+    if (!best || score > bestScore) {
       best = { y: local.y, x: local.x, z: local.z };
-      bestWorldY = tmpBox.max.y;
+      bestScore = score;
     }
   });
   if (best) return best;
-  return toModelLocal(new THREE.Vector3(
-    (box.min.x + box.max.x) / 2,
-    box.max.y,
-    (box.min.z + box.max.z) / 2,
-  ));
+  return {
+    x: (box.min.x + box.max.x) / 2,
+    y: box.max.y,
+    z: (box.min.z + box.max.z) / 2,
+  };
 }
 
 /**
@@ -1046,21 +1095,20 @@ function createGolemFootBandMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string =
 }
 
 /**
- * 装備しても見た目を変えないキャラかどうか (2026/12/13 追加)。
- * タケオと桜餅は、麦わら帽子・釣り竿・葉・リボンなど
- * もともとの姿を保つため、頭・服・足の装備メッシュだけでなく、
- * 本体の色替えと★5オーラも付けない。数値と効果は従来どおり効く。
- * モデル側の目印に加え、fighter側のフラグ・名前・種族名でも判定し、
+ * 装備しても見た目を変えないキャラかどうか (2026/12/16 ユーザー決定)。
+ * 装備の見た目反映は人間型の主人公だけ。主人公の他の姿(スライム/ゴーレム/おばけ)、
+ * 仲間(お絵かき味方を含む)、タケオ、桜餅では、帽子・マフラー・靴の装備メッシュだけでなく、
+ * 本体の色替えと★5オーラも付けない。数値と効果とUI表示は従来どおり効く。
+ * fighter側(isTrainerとform)とモデル側(heroForm・equipmentVisualsDisabled)の両方で判定し、
  * モデル生成経路が変わっても漏れないようにする。
  */
 function shouldHideEquipmentVisuals(model: any, fighter: Fighter) {
   if (model && model.userData && model.userData.equipmentVisualsDisabled) return true;
-  if (!fighter) return false;
-  if (fighter.isDrawnAlly) return false; // 同名の描いた味方は装備が見える
-  if (fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return true;
-  const typeName = fighter.typeRef && fighter.typeRef.name;
-  return fighter.name === 'タケオ' || fighter.name === '桜餅'
-    || typeName === 'タケオ' || typeName === '桜餅';
+  const heroForm = model && model.userData && model.userData.heroForm;
+  if (heroForm && heroForm !== 'human') return true;
+  if (!fighter || !fighter.isTrainer) return true;
+  const form = (fighter as any).form;
+  return form === 'slime' || form === 'golem' || form === 'ghost';
 }
 
 function attachEquipmentVisuals(model: any, fighter: Fighter) {
@@ -1104,7 +1152,27 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
         }
       });
     }
+    // 同じモデルを使い回していて以前につやが変わっていた場合も、元の粗さへ戻す。
+    const bodyMat = tagged && tagged.main;
+    if (bodyMat && typeof bodyMat.roughness === 'number') {
+      const heroForm = model.userData && model.userData.heroForm;
+      if (heroForm === 'ghost') bodyMat.roughness = 0.9;
+      else if (heroForm === 'slime') bodyMat.roughness = 0.38;
+    }
     return;
+  }
+  const isSlimeHero = model.userData.heroForm === 'slime';
+  const isGhostHero = model.userData.heroForm === 'ghost';
+  const isGolemHero = model.userData.heroForm === 'golem';
+  const noClothMesh = isSlimeHero || isGhostHero;
+  if (noClothMesh) {
+    const bodyMat = model.userData.equipTintMaterials && model.userData.equipTintMaterials.main;
+    if (bodyMat && typeof bodyMat.roughness === 'number') {
+      // 服を外したときに前のつやが残らないよう、服なしでは元の粗さへ戻す。
+      if (!scarfItem) bodyMat.roughness = isGhostHero ? 0.9 : 0.38;
+      else if (isGhostHero) bodyMat.roughness = Math.max(0.5, 0.9 - ((scarfItem.rarity || 1) - 1) * 0.09);
+      else bodyMat.roughness = Math.max(0.16, 0.38 - ((scarfItem.rarity || 1) - 1) * 0.05);
+    }
   }
   if (!headItem && !scarfItem && !bootsItem) {
     applyEquipTierTint(model, fighter);
@@ -1112,21 +1180,26 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   }
 
   model.updateMatrixWorld?.(true);
-  const box = new THREE.Box3().setFromObject(model);
-  // setFromObject はワールド座標を返すため、装備を子に追加する前にモデル座標へ戻す。
-  // フィールド仲間の縮尺変更後に帽子・靴がずれる原因になっていた。
-  const modelWorldInverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
-  box.applyMatrix4(modelWorldInverse);
+  // 接地影・武器・装備自身を除いた本体の箱を、モデル座標で使う。
+  // 拡大・移動済みモデルでも帽子・服・靴が二重に変換されない。
+  const box = equipmentBodyLocalBox(model);
   const anchor  = findEquipHeadAnchor(model);
   const topY    = anchor.y;
   const centerX = anchor.x;
   const centerZ = anchor.z;
+  // 服と靴は頭の真下ではなく、本体の中心に合わせる(旗や横向きの頭に引っ張られない)。
+  const bodyCenterX = (box.min.x + box.max.x) / 2;
+  const bodyCenterZ = (box.min.z + box.max.z) / 2;
   const headHeight = topY - box.min.y;
 
   // 帽子/マフラーはトレーナー(身長約1.85)基準で作ってあるため、
   // モンスターなど体格が違うモデルに着けても違和感が出ないようスケールを合わせる。
+  // 高さだけだと横に広い・低い体では装備が極小になるので、本体の横幅も混ぜる。
   const REF_HEIGHT = 1.85;
-  const fitScale = THREE.MathUtils.clamp(headHeight / REF_HEIGHT, 0.45, 1.6);
+  const heightScale = THREE.MathUtils.clamp(headHeight / REF_HEIGHT, 0.45, 1.6);
+  const bodyWidth = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+  const widthScale = THREE.MathUtils.clamp(bodyWidth / 1.15, 0.45, 1.6);
+  const fitScale = THREE.MathUtils.clamp(Math.sqrt(heightScale * widthScale), 0.45, 1.6);
 
   if (headItem) {
     // 2026/09/29 追加: 同じ★でも「ボロい/てつの/きんの」等の接頭語で色を変える
@@ -1157,45 +1230,27 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
   // 服は代わりに「体の色・つやの変化」で表す(色は applyEquipTierTint が equipTintMaterials 経由で変える)。
   // 2026/12/06 追加: おばけ型(Phase 3)もスライム型と同じ扱い(脚が無く浮いているため)。
   // ゴーレム型(Phase 2)は服のメッシュはそのまま出し、足だけブーツの代わりに金属バンドを付ける。
-  const isSlimeHero = model.userData.heroForm === 'slime';
-  const isGhostHero = model.userData.heroForm === 'ghost';
-  const isGolemHero = model.userData.heroForm === 'golem';
-  const noClothMesh = isSlimeHero || isGhostHero;
   if (scarfItem && !model.userData.isBlockyHero && !noClothMesh) {
     const scarf = createScarfMesh((scarfItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(scarfItem.name));
     scarf.scale.setScalar(fitScale * (1.05 + (scarfItem.rarity || 1) * 0.03));
     // 首の高さはモデルごとに違う(主人公の3Dモデルは首が低い)。モデルが equipScarfFrac を持っていればそれを使う
     const scarfFrac = (typeof model.userData.equipScarfFrac === 'number') ? model.userData.equipScarfFrac : 0.78;
-    scarf.position.set(centerX, box.min.y + headHeight * scarfFrac, centerZ);
+    scarf.position.set(bodyCenterX, box.min.y + headHeight * scarfFrac, bodyCenterZ);
     model.add(scarf);
   }
   if (bootsItem && !model.userData.isBlockyHero && !noClothMesh) {
     if (isGolemHero) {
       const band = createGolemFootBandMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
       band.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
-      band.position.set(centerX, box.min.y + 0.1, centerZ);
+      band.position.set(bodyCenterX, box.min.y + 0.1, bodyCenterZ);
       model.add(band);
     } else {
       const boots = createBootsMesh((bootsItem.rarity || 1) as 1 | 2 | 3 | 4 | 5, getEquipVariantKey(bootsItem.name));
       boots.scale.setScalar(fitScale * (1.05 + (bootsItem.rarity || 1) * 0.04));
-      boots.position.set(centerX, box.min.y, centerZ + headHeight * 0.035);
+      boots.position.set(bodyCenterX, box.min.y, bodyCenterZ + headHeight * 0.035);
       model.add(boots);
     }
   }
-  // 2026/12/05 追加: スライム型は服の装備で体のつやが増す(レア度が高いほど つやつや)。
-  // 色の変化は下の applyEquipTierTint(体のマテリアルをタグ付け済み)が担当する。
-  // 2026/12/06 追加: おばけ型も同じ代替表現(もちのつや)。基準の roughness が違うので形態ごとに持つ。
-  if (noClothMesh && scarfItem) {
-    const bodyMat = model.userData.equipTintMaterials && model.userData.equipTintMaterials.main;
-    if (bodyMat && typeof bodyMat.roughness === 'number') {
-      if (isGhostHero) {
-        bodyMat.roughness = Math.max(0.5, 0.9 - ((scarfItem.rarity || 1) - 1) * 0.09);
-      } else {
-        bodyMat.roughness = Math.max(0.16, 0.38 - ((scarfItem.rarity || 1) - 1) * 0.05);
-      }
-    }
-  }
-
   // 2026/08/17 追加: 帽子・マフラー・ブーツだけでなく、本体の上着(プレイヤーのジャケット等)の
   // 配色そのものも装備レベルに応じて変える。「もっと大胆に見た目の変化を」との要望を受け、
   // 遠くからでも分かる大きな色面を動かす演出。対象のモデルが
@@ -1208,8 +1263,13 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
  * 装備している頭・服・足のレア度平均から「見た目の変化レベル」(1〜5)を算出する。
  * 装備していない部位は平均の対象から除外する(何も装備していなければ0)。
  */
-function getEquipVisualTier(fighter: Fighter): 0 | 1 | 2 | 3 | 4 | 5 {
+function getEquipVisualTier(fighter: Fighter, model?: any): 0 | 1 | 2 | 3 | 4 | 5 {
   if (!fighter || !fighter.equips) return 0;
+  // スライム/おばけ主人公は服の代替表現として体色が変わる約束なので、
+  // 頭や足だけ★5でも全身が黄金色にならないよう、服のレア度だけを見る。
+  if (model?.userData?.heroForm === 'slime' || model?.userData?.heroForm === 'ghost') {
+    return (fighter.equips['服']?.rarity || 0) as 0 | 1 | 2 | 3 | 4 | 5;
+  }
   const rarities: number[] = (['頭', '服', '足'] as const)
     .map(part => fighter.equips[part] && fighter.equips[part]!.rarity)
     .filter((r): r is number => !!r);
@@ -1236,22 +1296,35 @@ const EQUIP_TIER_PALETTE = {
  * レベル5(頭・服・足すべて★5)では足元に黄金のオーラも追加する。
  * タケオと桜餅は装備で見た目を変えないため、ここでも除外する。
  */
+
+/** ★5オーラを本体中心・足元へ、モデル座標で付ける。 */
+function addEquipmentAura(model: any, color: number) {
+  if (typeof addAuraRing !== 'function' || model.userData.equipTierAuraAdded) return null;
+  const box = equipmentBodyLocalBox(model);
+  const width = Math.max(0.1, box.max.x - box.min.x);
+  const depth = Math.max(0.1, box.max.z - box.min.z);
+  // 接地影や装備自身の直径を基準にせず、本体の足元を少し囲む大きさにする。
+  const radius = Math.max(0.4, Math.max(width, depth) * 0.58);
+  const ring = addAuraRing(model, color, box.min.y + 0.02, radius);
+  if (ring) {
+    ring.position.x = (box.min.x + box.max.x) / 2;
+    ring.position.z = (box.min.z + box.max.z) / 2;
+    if (ring.userData) ring.userData.equipmentAura = true;
+  }
+  model.userData.equipTierAuraAdded = true;
+  return ring;
+}
+
 function applyEquipTierTint(model: any, fighter: Fighter) {
   if (shouldHideEquipmentVisuals(model, fighter)) return;
   const tagged = model && model.userData && model.userData.equipTintMaterials;
-  const tier = getEquipVisualTier(fighter);
+  const tier = getEquipVisualTier(fighter, model);
   // 黄金オーラは頭・服・足すべて★5のときだけ(平均で★5に見える場合には出さない)
   const allStar5 = !!fighter && !!fighter.equips
     && (['頭', '服', '足'] as const).every(part => fighter.equips[part]?.rarity === 5);
   // ★5オーラは色替えタグの無い仲間モンスターにも出す(タケオ・桜餅は上で除外済み)
   if (!tagged) {
-    if (allStar5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
-      const box = new THREE.Box3().setFromObject(model);
-      const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
-      const ring = addAuraRing(model, EQUIP_TIER_PALETTE[5].trim, box.min.y + 0.02, radius);
-      if (ring && ring.userData) ring.userData.equipmentAura = true;
-      model.userData.equipTierAuraAdded = true;
-    }
+    if (allStar5) addEquipmentAura(model, EQUIP_TIER_PALETTE[5].trim);
     return;
   }
   if (tier <= 1) {
@@ -1279,14 +1352,7 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
     if (tagged.alt  && tagged.alt.color)  tagged.alt.color.setHex(palette.alt);
     if (tagged.trim && tagged.trim.color) tagged.trim.color.setHex(palette.trim);
   }
-  if (allStar5 && typeof addAuraRing === 'function' && !model.userData.equipTierAuraAdded) {
-    // モデルごとに体格が違うため、足元の実際の横幅からリング半径を決める。
-    const box = new THREE.Box3().setFromObject(model);
-    const radius = Math.max(0.4, ((box.max.x - box.min.x) + (box.max.z - box.min.z)) / 2 * 0.9);
-    const ring = addAuraRing(model, palette.trim, box.min.y + 0.02, radius);
-    if (ring && ring.userData) ring.userData.equipmentAura = true;
-    model.userData.equipTierAuraAdded = true;
-  }
+  if (allStar5) addEquipmentAura(model, palette.trim);
 }
 
 function addAuraRing(g: any, color: number, y: number, radius: number) {

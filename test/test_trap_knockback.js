@@ -234,8 +234,11 @@ console.log('配線・不変条件 (静的ピン):');
     gen.includes('TRAP_HONEY_SPEED_MULT = 0.5') &&
     !gen.includes("startTrapKnockback('honey'")); 
   const party = read('js/party.ts');
+  // 2026/12/16 追随(ダッシュ追従): 速度が followerFollowSpeed 経由になった。
+  // 通常時は従来の FOLLOW_SPEED が基準で、置き去りワープも不変。
   check('追従仲間: 既存の追従速度・置き去りワープが残る',
-    party.includes('moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt)') &&
+    party.includes('followerFollowSpeed(followerLeaderSpeed, dist - gap) * dt') &&
+    party.includes('let speed = FOLLOW_SPEED;') &&
     party.includes('playerTeleported || dist > 14'));
 }
 

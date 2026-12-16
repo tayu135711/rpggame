@@ -283,7 +283,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   } else {
     icon.textContent = '宝';
     title.textContent = `${correctCount}問 正解！`;
-    body.innerHTML = `奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>${correctCount === 2 ? '中くらいの箱' : '小さい箱'}を選んで「${rewardLabel}」をてにいれた！`;
+    body.innerHTML = `知識の報酬として「${rewardLabel}」をてにいれた！<br>箱から選べる報酬は、全問正解したときだけだよ。`;
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   }
 

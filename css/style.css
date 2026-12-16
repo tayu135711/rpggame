@@ -19779,3 +19779,7 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* 2026/12/16: ごはんボタンは小さめに(高さ40px・文字12px以上は守る) */
+#btn-open-meal-select { font-size: 12px; padding: 8px 12px; min-height: 40px; }
+/* 2026/12/16: ステージ番号が円の左端で切れないように余白を確保 */
+.stage-tile-letter { padding: 0 6px; box-sizing: border-box; }

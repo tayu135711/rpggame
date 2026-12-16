@@ -1,5 +1,5 @@
 /* =========================================================
-   models-stone-golem.ts — 裏ボス「ストーンゴーレム」GLBモデル
+   models-stone-golem.ts — 裏ボス「ロックチョコゴーレム」GLBモデル
    2026/12/13 追加
 
    素材: "Stone Golem" by vinish.dev
@@ -19,7 +19,7 @@
      必要なときに読み込んで実行時キャッシュに任せる。
 ========================================================= */
 
-const STONE_GOLEM_TYPE_NAME = 'ストーンゴーレム';
+const STONE_GOLEM_TYPE_NAME = 'ロックチョコゴーレム';
 const STONE_GOLEM_GLB_URL = 'images/models/stone-golem/stone-golem.glb';
 const STONE_GOLEM_HEIGHT = 2.3;
 
@@ -163,7 +163,7 @@ function buildStoneGolemFallback(): any {
 }
 
 /**
- * ストーンゴーレムのモデルを作る(ENEMY_TYPES の build)。
+ * ロックチョコゴーレムのモデルを作る(ENEMY_TYPES の build)。
  * 先読み済みならGLB、まだなら手組みモデルを返す(戦闘中に差し替えない)。
  */
 function buildStoneGolemModel(): any {

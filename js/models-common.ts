@@ -1714,7 +1714,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, mixerMs);
-  // 2026/12/13 追加: 裏ボス ストーンゴーレム(models-stone-golem.ts)の動きを進める
+  // 2026/12/13 追加: 裏ボス ロックチョコゴーレム(models-stone-golem.ts)の動きを進める
   if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, mixerMs);
   // 輪郭線の距離補正 (桜餅など updateOutlineForDistance を持つモデルだけ)
   const distanceUpdater = model?.userData?.updatePresentationForDistance

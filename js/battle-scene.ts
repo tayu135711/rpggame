@@ -2253,7 +2253,7 @@ function weaponKindForUltimateMotion(motion?: string | null): string | null {
  */
 function weaponKindForName(name: string): string | null {
   // 2026/12/13 ユーザー指示: ゴーレム/龍は素材の攻撃モーションがあるので武器を持たせない
-  if (name === 'ストーンゴーレム' || name === '飴の大龍') return null;
+  if (name === 'ロックチョコゴーレム' || name === '飴の大龍') return null;
   const types = (window as any).ENEMY_TYPES || [];
   const entry = types.find((t: any) => t && t.name === name);
   if (entry) {
@@ -2285,7 +2285,7 @@ function weaponKindForName(name: string): string | null {
 //   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|飴の大龍|ストーンゴーレム|もち兵隊/.test(n)) return 'none';
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|飴の大龍|ロックチョコゴーレム|もち兵隊/.test(n)) return 'none';
   if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
@@ -2297,7 +2297,7 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
   // 2026/12/13 ユーザー指示: ゴーレム/龍(素材・手組みとも)は剣などを持たせない。
   // 既に付いていたら外し、以後の武器付与も止める。手足の自動追加は従来どおり。
   const noHeldWeapon = !!(m.userData.noHeldWeapon || m.userData.bossSkillChargeKind
-    || opts.name === 'ストーンゴーレム' || opts.name === '飴の大龍');
+    || opts.name === 'ロックチョコゴーレム' || opts.name === '飴の大龍');
   if (noHeldWeapon) {
     m.userData.noHeldWeapon = true;
     if (m.userData.weaponMesh) {
@@ -2740,8 +2740,8 @@ function placeBattleModels(): void {
       // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
       // 海上戦闘では isBoss が立たず船員と同じ大きさだったため、名前で判定する(数値・判定は不変)。
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
-      // 2026/12/13追加: 裏ボス ストーンゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
-      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム');
+      // 2026/12/13追加: 裏ボス ロックチョコゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
+      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown || isMoldyCaptain)
         ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
         : { outlineColor: 0x2d2030 });

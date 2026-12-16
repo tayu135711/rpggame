@@ -138,7 +138,7 @@ function clearBattleTransientEffects(): void {
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
-/** 2026/12/13 ユーザー指示: ストーンゴーレムと飴の大龍は素材の攻撃モーションが
+/** 2026/12/13 ユーザー指示: ロックチョコゴーレムと飴の大龍は素材の攻撃モーションが
  *  あるので、剣などの武器を持たせない・召喚しない・斬撃の軌跡も出さない。
  *  素材モデルでも手組みモデルでも同じ扱いにするため、モデル側の目印
  *  (noHeldWeapon / bossSkillChargeKind)と名前の両方で判定する。 */
@@ -149,7 +149,7 @@ function bossSkillChargeKindForMesh(mesh: any): string | null {
   if (ud.isStoneGolem || ud.isStoneGolemFallback) return 'golem';
   if (ud.isDragonKing) return 'dragon';
   const name = ud.bossName || ud.motionCharacterName || '';
-  if (name === 'ストーンゴーレム') return 'golem';
+  if (name === 'ロックチョコゴーレム') return 'golem';
   if (name === '飴の大龍') return 'dragon';
   return null;
 }
@@ -1073,7 +1073,7 @@ function bossChargeGlowLayout(mesh: BattleObject3DLike): { outerWorld: number; g
 function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
-  // GLBボス(ストーンゴーレム等)がため予告モーションを出すための目印
+  // GLBボス(ロックチョコゴーレム等)がため予告モーションを出すための目印
   // 2026/12/16 モーション点検loop10: 実時間記録だと、ため待ち(wait換算で実時間は
   // 仮想より長く、ヒットストップでも伸びる)の途中でゴーレムの咆哮窓1200msが
   // 切れていた。光そのもの(1050仮想ms)と同じ仮想時計で記録する。
@@ -9926,7 +9926,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 
   e.isPhase2 = true;
   e.alive = true;
-  // 2026/12/13 追加: 第2形態で防御が上がるボス(ストーンゴーレム)は、
+  // 2026/12/13 追加: 第2形態で防御が上がるボス(ロックチョコゴーレム)は、
   // 防御バフ枠に永続(99ターン)で入れる。バッジは「ぼうぎょりょく↑」で表示。
   if (typeof (cfg as any).defMult === 'number') {
     (e as any).defBuffMult = (cfg as any).defMult;

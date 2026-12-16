@@ -1124,7 +1124,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'golem-mineral',
     category: 'モンスター別',
-    target: 'ストーンゴーレム',
+    target: 'ロックチョコゴーレム',
     title: 'ミネラルは骨や血の材料',
     content: 'カルシウムや鉄などのミネラルは、骨や歯、血をつくる材料だよ。岩は酸に弱く、長い年月で少しずつ溶けていくよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

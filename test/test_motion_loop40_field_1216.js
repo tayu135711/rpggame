@@ -104,9 +104,10 @@ const smooth = (t) => t * t * (3 - 2 * t);
   const s8 = read('js/maze-stage8.ts');
   const s11 = read('js/maze-stage11.ts');
   const s17 = read('js/maze-stage14-16.ts');
-  check('4a ステージ1橋/ろうそく(0.45秒・終端0.05/0.01は不変)',
+  // loop57: 橋の下限0.05は出現1フレーム目の二値出現だったため0.001へ
+  check('4a ステージ1橋/ろうそく(0.45秒・終端0.001/0.01は不変)',
     s1.includes('const fe = f * f * (3 - 2 * f);')
-    && s1.includes('stage1BridgeGroup.scale.set(1, Math.max(0.05, fe), 1);')
+    && s1.includes('stage1BridgeGroup.scale.set(1, Math.max(0.001, fe), 1);')
     && s1.includes('cf.flame.scale.setScalar(Math.max(0.01, fe));')
     && s1.includes('const fadeStep = Math.max(0, dt) / 0.45;'));
   check('4b ステージ8発酵壁の膨らみ/消失(0.8/0.45秒・終端は不変)',

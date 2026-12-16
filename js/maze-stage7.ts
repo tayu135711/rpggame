@@ -646,6 +646,20 @@ function stage7PopcornPuffScale01(popAgeSec: number): number {
   return 0.4 + 0.6 * eased;
 }
 
+/**
+ * 加熱開始の粒の大きさ (2026/12/16 追加・モーション点検ループ57)。
+ * 周期の頭で粒が scale0.4 で二値出現していた(ループ18の入りは
+ * 0.4始まりだった)。最初の0.125秒だけ包絡を掛け、0.125秒以降は
+ * 従来式(0.4→1、0.25秒で等倍)と完全一致させる(周期・弾ける
+ * 時刻・飛行判定は不変)。ph は周期内の秒数。
+ */
+function stage7PopcornKernelIn01(ph: number): number {
+  const k = Math.max(0, Math.min(1, ph / 0.25));
+  const base = 0.4 + 0.6 * (k * k * (3 - 2 * k));
+  const e = Math.max(0, Math.min(1, ph / 0.125));
+  return base * (e * e * (3 - 2 * e));
+}
+
 function stage7PopcornShakeAmp(heatT: number): number {
   // loop50: 線形ランプで振幅の速度がheatT=0.8と1.0で跳んでいた
   // (0→0.25/heatT→0)。包絡にし両端・中間(0.9で0.025)・弾ける時刻は不変
@@ -1128,9 +1142,8 @@ function updateStage7Gimmicks(dt: number): void {
         animateStage7Steam(pop.mesh, envMs, 0.4 + heatT * 0.4, dt);
         if (kernel) {
           kernel.visible = true;
-          // 周期の頭で粒が最終サイズで二値出現しないよう、最初だけ小さい
-          const kernelInK = Math.min(1, ph / 0.25);
-          const kernelIn = 0.4 + 0.6 * (kernelInK * kernelInK * (3 - 2 * kernelInK));
+          // 周期の頭で粒が二値出現しないよう、最初だけ小さい(loop57)
+          const kernelIn = stage7PopcornKernelIn01(ph);
           kernel.scale.set(
             (1 + heatT * 0.35) * kernelIn,
             (1.25 + heatT * 0.4) * kernelIn,

@@ -10108,6 +10108,19 @@ function maybeSpawnMysteryElder(cols: number, rows: number): void {
   spawnMysteryElder(cellToWorldX(cell.c), cellToWorldZ(cell.r));
 }
 
+/**
+ * 謎の老人(ピエロ)の上下動 (2026/12/16 追加・モーション点検
+ * ループ57)。|sin| は接地の瞬間に速度が -0.132→+0.132 と跳ぶ
+ * 尖点だった。sin の絶対値が0.25未満の間だけ包絡を掛けて速度を
+ * 0へ寄せ、0.25以上・山0.06・周期は従来式と完全一致させる。
+ */
+function mysteryElderBobY(tSec: number): number {
+  const s = Math.abs(Math.sin(tSec * 2.2));
+  if (s >= 0.25) return s * 0.06;
+  const e = s / 0.25;
+  return s * (e * e * (3 - 2 * e)) * 0.06;
+}
+
 let mysteryElderPhaseSec = 0;
 function updateMysteryElderTrigger(dt: number = 0.016): void {
   if (mysteryElders.length === 0) return;
@@ -10123,7 +10136,7 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
       });
     }
     // ループ32: 退場フェード中は上下動でフェードの浮き上がりを上書きしない
-    if (elder.mesh && !elder.fading) elder.mesh.position.y = Math.abs(Math.sin(t0 * 2.2)) * 0.06;
+    if (elder.mesh && !elder.fading) elder.mesh.position.y = mysteryElderBobY(t0); // loop57: 接地の速度跳びを消す
   }
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;

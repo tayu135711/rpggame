@@ -60,7 +60,9 @@ check('対戦背水の現在倍率', online.includes('desperateLabel') && online
 check('対戦まねるは選択時MP不足で無効化しない', online.includes('(!skill.mimic && fighter.mp < pvpEffectiveMpCost)'));
 check('全体デバフログは一部成功で全員と言わない', bc.includes('hitCount >= targets.length'));
 check('吸収は全体デバフ成功と連動', bc.includes('debuffAnyHit'));
-check('技説明の省略補完', config.includes('MP6を 回復') && config.includes('MP3を 回復') && config.includes('守りが上がり反撃する'));
+// 2026/12/16 追随(かばう反撃は攻撃ごとに1回): 説明文が
+// 「守りが上がり攻撃のたび反撃する」へ具体化された。
+check('技説明の省略補完', config.includes('MP6を 回復') && config.includes('MP3を 回復') && config.includes('守りが上がり攻撃のたび反撃する'));
 check('もちもちお守り説明に命中率', config.includes('命中率+25%'));
 check('おにぎり必殺説明に主語', enemyTypes.includes('耐えられると本人が1ターンうごけなくなる'));
 

@@ -332,7 +332,9 @@ console.log('--- 7) 毒の広がり(普通の技でも付与) ---');
     && configSrc.includes('glareChance?: number') && configSrc.includes('poisonChance?: number'));
   // 2026/12/06 変更(宝箱見直し Phase 3): 専用装備の上乗せを反映した技のコピー (effSkill/effSkillAtk) を
   // 渡す形になった。専用装備が無ければ中身は元の skill と同じで、状態異常が付く経路自体は不変。
-  check('補助役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(effSkill, hitTargets, true)'));
+  // 2026/12/16 追随(支援モーション延長): 状態異常の輪の長さを渡す
+  // 第4引数 supportTiming.ringMs が増えた。付与経路自体は不変。
+  check('補助役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(effSkill, hitTargets, true, supportTiming.ringMs)'));
   check('攻撃役の技からも状態異常が付く', commandsSrc.includes('applySkillStatusEffects(effSkillAtk, statusTargets, true)'));
 }
 

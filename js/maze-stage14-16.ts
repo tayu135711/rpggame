@@ -7447,9 +7447,9 @@ function buildDragonMagmaFloorTexture(): any {
       ctx.stroke();
     });
   };
-  strokeCracks('rgba(156,36,6,0.6)', 4);
-  strokeCracks('#e64e0a', 2);
-  strokeCracks('#ffb02e', 0.9);
+  strokeCracks('rgba(156,36,6,0.6)', 3);
+  strokeCracks('#e64e0a', 1.5);
+  strokeCracks('#ffb02e', 0.7);
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
@@ -7493,7 +7493,7 @@ function buildDragonMagmaArenaDecor(): any {
     new THREE.PlaneGeometry(23.6, 23.6),
     new THREE.MeshStandardMaterial({
       map: floorTex || undefined, roughness: 1,
-      emissive: 0xffffff, emissiveMap: floorTex || undefined, emissiveIntensity: 0.32,
+      emissive: 0xffffff, emissiveMap: floorTex || undefined, emissiveIntensity: 0.22,
     })
   );
   floor.name = 'dragon-magma-floor';
@@ -7517,13 +7517,13 @@ function buildDragonMagmaArenaDecor(): any {
     rim.position.set(x, 0.032, z);
     rim.scale.set(1, 0.68 + (idx % 3) * 0.09, 1);
     group.add(rim);
-    [1, 0.62, 0.3].forEach((s, layer) => {
+    [1, 0.58, 0.24].forEach((s, layer) => {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(r * s, 24), poolMats[layer]);
       pool.name = layer === 0 ? 'dragon-magma-pool' : 'dragon-magma-pool-core';
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(x + layer * (idx % 2 === 0 ? 0.14 : -0.11), 0.04 + layer * 0.008,
-        z + layer * (idx % 3 === 0 ? 0.09 : -0.07));
-      pool.scale.set(1, 0.68 + (idx % 3) * 0.09, 1);
+      pool.position.set(x + layer * (idx % 2 === 0 ? 0.3 : -0.24), 0.04 + layer * 0.008,
+        z + layer * (idx % 3 === 0 ? 0.18 : -0.14));
+      pool.scale.set(1 - layer * 0.12, (0.68 + (idx % 3) * 0.09) * (1 + layer * 0.1), 1);
       group.add(pool);
     });
     void idx;

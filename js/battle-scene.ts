@@ -1271,12 +1271,12 @@ function buildDragonMagmaBattleBackdrop(): any {
     [7.0, -1.4, 1.0], [-4.2, -8.6, 1.25], [4.4, -8.8, 1.15],
   ];
   pools.forEach(([x, z, r]) => {
-    [1, 0.62, 0.3].forEach((s, layer) => {
+    [1, 0.58, 0.24].forEach((s, layer) => {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(r * s, 24), poolMats[layer]);
       pool.name = layer === 0 ? 'dragon-magma-battle-pool' : 'dragon-magma-battle-pool-core';
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(x, 0.045 + layer * 0.008, z);
-      pool.scale.set(1, 0.72, 1);
+      pool.position.set(x + layer * 0.22, 0.045 + layer * 0.008, z + layer * 0.1);
+      pool.scale.set(1 - layer * 0.12, 0.72 * (1 + layer * 0.1), 1);
       group.add(pool);
     });
   });

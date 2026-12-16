@@ -86,7 +86,7 @@ check('5 潮の橋・道・扉パネルはブレンドで沈下/浮上(判定即
   && s6.includes('stage6TidePathGroup.position.y = -k * 0.4;')
   && !s6.includes('stage6TideBridgeMesh.visible = true;\n      if (stage6TideDoorPanel)'));
 
-// 6 炭酸泡の包絡(数値)。押し戻し区間・速度は不変
+// 6 炭酸泡の包絡(数値)。吹き出し区間は不変 (2026/12/16 押し戻し→ノックバック置き換え)
 {
   const env = extractFn(gen, 'sodaBubbleEnvelope');
   let ok = !!env;
@@ -94,10 +94,10 @@ check('5 潮の橋・道・扉パネルはブレンドで沈下/浮上(判定即
     ok = env(1.59) === 0 && env(1.6) === 0 && env(1.725) > 0.4 && env(1.725) < 0.6
       && env(2.0) === 1 && env(2.675) > 0.4 && env(2.675) < 0.6 && env(2.8) === 0;
   }
-  check('6 炭酸泡は開始・終了包絡で寄せる(数値、押し戻し不変)', ok
+  check('6 炭酸泡は開始・終了包絡で寄せる(数値、吹き出し区間不変)', ok
     && gen.includes('const env = sodaBubbleEnvelope(phase);')
     && gen.includes('child.material.opacity = 0.85 * env;')
-    && gen.includes('if (phase < 1.6 || phase >= 2.8) continue;'));
+    && gen.includes('const blowing = phase >= 1.6 && phase < 2.8;'));
 }
 
 // 7 ひび割れ: 距離フェード(数値)+条件付き本体スケールフェード

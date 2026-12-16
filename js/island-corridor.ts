@@ -273,7 +273,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   if (isFullClear) {
     icon.textContent = '★';
     title.textContent = '全問正解！';
-    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>知識の報酬として 200コイン！<br>本殿への道が 開かれた！';
+    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱を選んで、200コインをてにいれた！';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else if (correctCount === 0) {
     // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す
@@ -283,7 +283,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   } else {
     icon.textContent = '宝';
     title.textContent = `${correctCount}問 正解！`;
-    body.innerHTML = `知識の報酬として<br>「${rewardLabel}」を てにいれた！`;
+    body.innerHTML = `奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>${correctCount === 2 ? '中くらいの箱' : '小さい箱'}を選んで「${rewardLabel}」をてにいれた！`;
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   }
 

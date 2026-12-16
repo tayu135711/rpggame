@@ -750,7 +750,7 @@ function setupStage1Floor2(): void {
   currentStageNo = 1;
   currentMapMode = 'stage';
   stage1Floor = 2;
-  setStage1Guide('2かい：回復しながら 奥のボスの間を目指そう');
+  setStage1Guide('2かい：いやしのいずみで回復して 奥のボスの間を目指そう');
 
   const bgmPaths = window.BGM_PATHS || {};
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage1);

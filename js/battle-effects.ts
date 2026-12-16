@@ -1679,6 +1679,104 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   })();
 }
 
+/**
+ * 龍デバフ咆哮の赤い気配の波(2026/12/16 追加)。
+ * 口元から各味方へ赤橙の粒子を弧で飛ばし、到着時刻を効果適用
+ * (battle-ui.ts の wait(850) 後 = battleNow上977.5ms)と一致させる。
+ * 「飴の沈黙」でも咆哮は全員へ届く表現にし、デバフ輪は対象者だけに
+ * 既存経路で付く。目や体全体は赤く染めない。粒子は支援上限16個内。
+ * 時間は battleNow() で進めるため、速度倍率・ヒットストップ・
+ * 縦持ち保留(battleNowが止まる)に追随する。戦闘が変われば消える。
+ */
+function dragonDebuffWaveProgressAt(elapsedMs: number, delayMs: number = 0): number {
+  const M = (window as any).DRAGON_DEBUFF_MOTION
+    || { waveLaunchMs: 300, arrivalMs: 977.5, endMs: 1250 };
+  const from = M.waveLaunchMs + delayMs;
+  const span = Math.max(1, M.arrivalMs - from);
+  const t = Math.max(0, Math.min(1, (elapsedMs - from) / span));
+  return t * t * (3 - 2 * t); // 到着時刻にちょうど1になる
+}
+function spawnDragonDebuffWave(mesh: BattleObject3DLike, kind: string, targetMeshes: BattleObject3DLike[]): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene || !Array.isArray(targetMeshes) || targetMeshes.length === 0) return;
+  const M = (window as any).DRAGON_DEBUFF_MOTION
+    || { waveLaunchMs: 300, arrivalMs: 977.5, endMs: 1250, particleCap: 16, particlesPerAlly: 4, reducedParticlesPerAlly: 2 };
+  const reduced = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const density = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const perAlly = reduced ? M.reducedParticlesPerAlly : M.particlesPerAlly;
+  // 全員へ最低1個は届けつつ、総数は支援上限16個を超えない
+  const total = Math.min(M.particleCap,
+    Math.max(targetMeshes.length, Math.round(targetMeshes.length * perAlly * density)));
+  // 発射口は口元(頭骨があればその位置、無ければ体の正面やや上)
+  const casterPos: any = mesh.position.clone ? mesh.position.clone()
+    : new THREE.Vector3(mesh.position.x, mesh.position.y, mesh.position.z);
+  let mouthPos = casterPos.clone().add(new THREE.Vector3(0, 1.7, 0.9));
+  const headBone = mesh.userData && mesh.userData.dragonHeadBone;
+  if (headBone && typeof headBone.getWorldPosition === 'function') {
+    try { mouthPos = headBone.getWorldPosition(new THREE.Vector3()); } catch (e) {}
+    // 頭骨は首の付け根寄りのため、味方方向へ少し寄せて口元にする
+    const avgTarget = targetMeshes.reduce((acc: any, t: any) => acc.add(
+      new THREE.Vector3(t.position.x, 0, t.position.z)), new THREE.Vector3())
+      .multiplyScalar(1 / targetMeshes.length);
+    const toward = avgTarget.sub(new THREE.Vector3(mouthPos.x, 0, mouthPos.z));
+    if (toward.lengthSq() > 0.001) mouthPos.add(toward.normalize().multiplyScalar(0.4));
+    mouthPos.y += 0.12;
+  }
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.userData.isDragonDebuffWave = true;
+  group.userData.dragonDebuffKind = kind;
+  // B案「焦げ黒×炎」の翼膜・腹の色。体は染めず粒子だけ赤橙にする
+  const colors = [0xff462a, 0xff8034, 0xffb03a];
+  const particles: { p: BattleObject3DLike; from: any; to: any; delay: number; angle: number }[] = [];
+  for (let i = 0; i < total; i++) {
+    const target = targetMeshes[i % targetMeshes.length]!;
+    const slot = Math.floor(i / targetMeshes.length);
+    const angle = (i / Math.max(1, total)) * Math.PI * 2;
+    const p: BattleObject3DLike = new THREE.Mesh(
+      new THREE.SphereGeometry(slot === 0 ? 0.09 : 0.065, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length], transparent: true, opacity: 0.95, depthWrite: false,
+      })
+    );
+    p.scale.set(0.85, 1.25, 0.85);
+    p.userData.isDragonDebuffParticle = true;
+    const to: any = (target.position.clone ? target.position.clone()
+      : new THREE.Vector3(target.position.x, target.position.y, target.position.z))
+      .add(new THREE.Vector3(Math.cos(angle) * 0.18, 0.85 + (slot % 2) * 0.22, Math.sin(angle) * 0.14));
+    // 口元で少し散らして集まる(構えの間に気配が溜まる見せ方)
+    const from = mouthPos.clone().add(new THREE.Vector3(
+      Math.cos(angle) * 0.16, Math.sin(angle * 2) * 0.08, 0.12));
+    p.position.copy(from);
+    group.add(p);
+    // ずらして飛ばしても到着は全粒子そろって効果適用時刻
+    particles.push({ p, from, to, delay: slot * 45, angle });
+  }
+  bScene.add(group);
+  const start = battleNow();
+  const battleAtWave = (window as any).battleState;
+  (function animateDragonDebuffWave() {
+    const elapsed = battleNow() - start;
+    const linger = Math.max(0, Math.min(1, (elapsed - M.arrivalMs) / Math.max(1, M.endMs - M.arrivalMs)));
+    particles.forEach(({ p, from, to, delay, angle }) => {
+      const gt = dragonDebuffWaveProgressAt(elapsed, delay);
+      (p.position as any).lerpVectors(from, to, gt);
+      p.position.y += Math.sin(gt * Math.PI) * 0.55; // 弧を描いて届く
+      p.position.x += Math.sin(gt * Math.PI * 2 + angle) * 0.06 * (1 - gt);
+      const gather = Math.max(0, Math.min(1, elapsed / Math.max(1, M.waveLaunchMs)));
+      const baseScale = 0.55 + 0.45 * gather;
+      const s = baseScale * (1 - linger * 0.7);
+      p.scale.set(0.85 * s, 1.25 * s, 0.85 * s);
+      p.material.opacity = 0.95 * (0.35 + 0.65 * gather) * (1 - linger);
+    });
+    if (elapsed >= M.endMs || (battleAtWave && (window as any).battleState !== battleAtWave)) {
+      try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {}
+      return;
+    }
+    requestAnimationFrame(animateDragonDebuffWave);
+  })();
+}
+
 /** 桜餅専用・味方全体バフ必殺エフェクト。
  *  葉スカートから蒸気が上がり、巾着の口から甘い粒が味方全員へ弧を描いて届く。
  *  蒸気6個+粒10個=16個で、支援演出のパーティクル上限内。 */
@@ -10338,6 +10436,8 @@ window.triggerItemUseMotion = triggerItemUseMotion;
 window.ITEM_USE_MOTION_MS = ITEM_USE_MOTION_MS;
 window.FLEE_MOTION_MS = FLEE_MOTION_MS;
 window.spawnSupportSkillEffect = spawnSupportSkillEffect;
+window.spawnDragonDebuffWave = spawnDragonDebuffWave;
+window.dragonDebuffWaveProgressAt = dragonDebuffWaveProgressAt;
 window.triggerSweetPotatoCheerEffect = triggerSweetPotatoCheerEffect;
 window.triggerSakuramochiBuffEffect = triggerSakuramochiBuffEffect;
 window.syncSakuramochiBuffAura = syncSakuramochiBuffAura;

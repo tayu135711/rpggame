@@ -5268,6 +5268,26 @@ function dragonCounterOnce(recipients: Fighter[], e: BattleEnemy): void {
   });
 }
 
+/**
+ * 龍デバフ咆哮の演出開始(2026/12/16 追加)。姿勢は models-dragon-glb.ts が
+ * dragonRoar の種類で分け、赤い気配の波は全味方へ飛ばして到着を
+ * 効果適用(wait(850)後)と一致させる。GLB未読込の手組みフォールバックでは
+ * 咆哮クリップが出ないため、汎用デバフ支援モーションと足元輪で補完する。
+ * 効果量・持続・対象・待ち時間は変えない。
+ */
+function startDragonDebuffRoarFx(mesh: any, kind: string, alive: Fighter[]): void {
+  if (!mesh) return;
+  if (mesh.userData && mesh.userData.dragonFallback) {
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'debuff');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, 'fire', 'debuff');
+  }
+  const targetMeshes = alive.filter((t: Fighter) => t.hp > 0)
+    .map((t: Fighter) => findModelFor(t)).filter(Boolean);
+  if (typeof (window as any).spawnDragonDebuffWave === 'function') {
+    (window as any).spawnDragonDebuffWave(mesh, kind, targetMeshes);
+  }
+}
+
 async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<boolean> {
   const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3, mimicCd: 1 });
@@ -5385,6 +5405,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
   if (st.defCd <= 0 && roll < (allyBuffed ? 0.55 : 0.3)) {
     st.defCd = awakened ? DRAGON_DEF_ROAR_CD_AWAKENED : DRAGON_DEF_ROAR_CD;
     if (mesh) mesh.userData.dragonRoar = { kind: 'defDown', at: battleNow() };
+    startDragonDebuffRoarFx(mesh, 'defDown', alive);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
     logAction(e.type.name, '飴の亀裂', 'みんな');
     await wait(850);
@@ -5416,6 +5437,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
   if (st.bindCd <= 0 && alive.length >= 2 && roll < 0.45) {
     st.bindCd = awakened ? DRAGON_BIND_ROAR_CD_AWAKENED : DRAGON_BIND_ROAR_CD;
     if (mesh) mesh.userData.dragonRoar = { kind: 'bind', at: battleNow() };
+    startDragonDebuffRoarFx(mesh, 'bind', alive);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
     logAction(e.type.name, '飴の沈黙', 'みんな');
     await wait(850);

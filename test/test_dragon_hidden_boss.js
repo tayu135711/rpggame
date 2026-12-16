@@ -91,12 +91,27 @@ check('待機はFlying_loop・攻撃はAttack・必殺はAttackPose',
   && dragonModel.includes("'AttackPose'"));
 check('MixerはbattleNowで進む(ヒットストップ同期)',
   dragonModel.includes('window.battleNow()'));
-check('暗いパレット色を明るい色へ置き換える(色がない見え方の修正)',
-  dragonModel.includes('DRAGON_PALETTE_RECOLOR')
-  && dragonModel.includes("'30,22,60': [208, 152, 255]")); // 2026/12/14 夕方背景でも読める明るさへ
-check('自己発光が強く暗い場所・赤い背景でも色分けが読める(明るさ修正)',
-  dragonModel.includes('m.emissiveIntensity = 1.05')
-  && dragonModel.includes('node.material.emissiveIntensity = 0.92'));
+// 2026/12/16 ユーザー決定: 色候補3案からB案「焦げ黒×炎」に固定し、
+// localStorage切り替えは除去した。期待値はB案の値だけを固定する
+// (A案・C案の色が戻ったり切り替えが復活したら落とす)。
+check('龍の色はB案「焦げ黒×炎」に固定されている',
+  dragonModel.includes("label: '焦げ黒×炎'")
+  && dragonModel.includes("'30,22,60': [92, 60, 46]")     // 胴体 焦げ茶黒
+  && dragonModel.includes("'70,120,81': [255, 128, 52]")  // 腹 橙
+  && dragonModel.includes("'113,193,131': [255, 70, 42]") // 翼膜・棘 炎色
+  && dragonModel.includes("'237,147,122': [255, 216, 124]") // 頭部 薄い金(目は赤くしない)
+  && !dragonModel.includes('[70, 54, 78]')   // A案は残さない
+  && !dragonModel.includes('[52, 44, 84]')); // C案は残さない
+check('色の切り替え(localStorage)は除去されている',
+  !dragonModel.includes('kuutabi-dragon-color-candidate')
+  && !dragonModel.includes('DRAGON_COLOR_CANDIDATE'));
+check('自己発光0.64・roughness0.34で旧1.05の平坦な明るさに戻らない',
+  dragonModel.includes('emissiveIntensity: 0.64, roughness: 0.34')
+  && dragonModel.includes('m.emissiveIntensity = DRAGON_COLOR.emissiveIntensity')
+  && dragonModel.includes('node.material.emissiveIntensity = DRAGON_COLOR.fallbackEmissiveIntensity')
+  && !dragonModel.includes('m.emissiveIntensity = 1.05'));
+check('手組みフォールバック色もB案に合わせている',
+  dragonModel.includes('fallbackTint: [0.55, 0.38, 0.34]'));
 check('同じ色替え絵をemissiveMapに使い一律色の自己発光で潰さない',
   dragonModel.includes('m.emissiveMap = recolored')
   && !dragonModel.includes('m.emissive.setHex(0x9a4420)'));

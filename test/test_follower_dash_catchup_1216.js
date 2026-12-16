@@ -108,10 +108,12 @@ console.log('\n追従速度:');
   check('通常歩行・間隔どおりは従来速度のまま', Math.abs(s(PLAYER_SPEED, 0) - FOLLOW_SPEED) < 1e-9, `s=${s(PLAYER_SPEED, 0)}`);
   check('通常歩行・少し離れても従来速度のまま(手触り不変)', Math.abs(s(PLAYER_SPEED, 0.6) - FOLLOW_SPEED) < 1e-9);
   check('ダッシュ中は主人公より速い', s(DASH_SPEED, 0) > DASH_SPEED, `s=${s(DASH_SPEED, 0)} dash=${DASH_SPEED}`);
-  check('離れるほど速くなる', s(0, 1) < s(0, 2) && s(0, 2) < s(0, 4));
+  check('主人公が動いている間は離れるほど速くなる', s(PLAYER_SPEED, 1) < s(PLAYER_SPEED, 2) && s(PLAYER_SPEED, 2) < s(PLAYER_SPEED, 4));
   check('ダッシュ+大きく離れても上限を超えない',
     s(DASH_SPEED, 20) <= api.FIELD_FOLLOW_MOTION.maxFollowSpeed + 1e-9, `s=${s(DASH_SPEED, 20)}`);
-  check('主人公停止・大きく離れたら従来より速く追いつく', s(0, 4) > FOLLOW_SPEED + 2, `s=${s(0, 4)}`);
+  // 2026/12/16 main側変更「開始直後にタケオがダッシュしない」へ追随:
+  // 主人公停止中は離れていても追従上限のまま(開始直後のダッシュ防止)
+  check('主人公停止中は離れていてもダッシュしない', Math.abs(s(0, 4) - FOLLOW_SPEED) < 1e-9, `s=${s(0, 4)}`);
 }
 
 /* ---------- ダッシュ通しシミュレーション(3人鎖状) ---------- */

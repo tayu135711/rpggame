@@ -249,6 +249,13 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
   }
   islandLifeVirtualMs += Math.min(0.1, Math.max(0, dt)) * 1000;
   const now = islandLifeVirtualMs;
+  if (typeof (window as any).updateKenneyIslandPets === 'function') {
+    (window as any).updateKenneyIslandPets(now);
+  }
+  // 2026/12/16 追加: 島でも素材到着後の常駐表示(村人・店主等)を作り直す
+  if (typeof (window as any).refreshAssetPendingModels === 'function') {
+    (window as any).refreshAssetPendingModels();
+  }
   islandResidents.forEach(r => {
     // 2026/12/16 修正(モーション点検ループ14): 回復演出の対象住民は
     // 演出側が姿勢を決めるため通常更新から外す。ただし歩行の傾きだけは

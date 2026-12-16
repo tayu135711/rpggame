@@ -81,17 +81,30 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 改変：大きさ・色などの改変あり（明るさ・発光の調整を含む）
 - クレジット表記："Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
 
-### Kenney 3Dモデル5キット
+### Kenney 3Dモデル7キット
 
 - 作者：Kenney（www.kenney.nl）
 - 素材：Blocky Characters、Food Kit、Building Kit、Nature Kit、
-  Space Station Kit（`images/models/` 配下。内訳は
-  `images/models/LICENSE-kenney.txt`）
+  Space Station Kit、Mini Characters 2.0（女性4体・男性2体。
+  女性・おばあさん・子ども・一般の男性村人の置き換え）、
+  Cube Pets 2.0（猫・犬。島のベンチ脇への配置）
+  （`images/models/` 配下。内訳は `images/models/LICENSE-kenney.txt`）
 - ライセンス：CC0 1.0 Universal
-- 入手元URL：https://www.kenney.nl/
-- 確認日：2026-12-13（全体点検で同梱ライセンス文を確認）
+- 入手元URL：https://www.kenney.nl/ （Mini Characters:
+  https://kenney.nl/assets/mini-characters ／ Cube Pets:
+  https://kenney.nl/assets/cube-pets）
+- 確認日：2026-12-13（全体点検で同梱ライセンス文を確認）。
+  Mini Characters / Cube Pets は 2026-12-16 に公式配布アーカイブの
+  同梱 License.txt で CC0 を確認（写しは
+  `images/models/kenney-mini/License-Kenney-MiniCharacters.txt` と
+  `images/models/kenney-cube-pets/License-Kenney-CubePets.txt`）
+- 改変：Mini Characters / Cube Pets は使わないクリップと TANGENT
+  属性を除いて軽量化し、大きさを調整（modified）。形・色・残した
+  クリップ（待機・歩行・うなずき／食べる・踊る）は素材のまま
 - クレジット表記：Blocky Characters by Kenney (www.kenney.nl)、
-  CC0 1.0 Universal（CC0のため任意だが方針で表記）
+  CC0 1.0 Universal（CC0のため任意だが方針で表記）。
+  Mini Characters / Cube Pets by Kenney (www.kenney.nl)、
+  CC0 1.0 Universal（使わない動きなどを除いて改変、modified）
 
 ### 龍GLB（ステージ16裏ボス）
 

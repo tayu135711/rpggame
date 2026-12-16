@@ -1979,6 +1979,13 @@ function followIslandCamera(snap: boolean = false, fishingCameraHeld: boolean = 
     if (typeof (window as any).resetIslandFishingCameraFocus === 'function') {
       (window as any).resetIslandFishingCameraFocus();
     }
+    const snapFishingFrame = (typeof (window as any).getIslandFishingCameraFrame === 'function')
+      ? (window as any).getIslandFishingCameraFrame(targetPos, lookPos, 0, false)
+      : null;
+    if (snapFishingFrame) {
+      targetPos.set(snapFishingFrame.pos.x, snapFishingFrame.pos.y, snapFishingFrame.pos.z);
+      lookPos.set(snapFishingFrame.look.x, snapFishingFrame.look.y, snapFishingFrame.look.z);
+    }
     islandCamera.position.copy(targetPos);
     islandCamera.lookAt(lookPos);
     return;

@@ -6483,6 +6483,12 @@ function startSailing(startStageNo?: number): void {
   }
   const boat = sailBoat();
   if (!boat) return;
+  // 島の桟橋で釣り待機中にメニューから出航しても、釣り状態と
+  // カメラの寄りを航行・帰島後へ持ち越さない。
+  if (typeof cancelFishing === 'function') cancelFishing();
+  if (typeof (window as any).resetIslandFishingCameraFocus === 'function') {
+    (window as any).resetIslandFishingCameraFocus();
+  }
   // 出航時点で発見記録を進行記録とそろえる (クリア直後の出航でも
   // クリア済みの島が「？？？」にならないように)
   backfillSailVisitedPorts();

@@ -250,6 +250,12 @@ check('島: メニュー中は寄りを止め、アタリと結果表示中は�
   && islandStageSrc.includes('followIslandCamera(false, !('));
 check('島: 開いた瞬間と閉じる時に寄りを残さない',
   (islandStageSrc.match(/resetIslandFishingCameraFocus/g) || []).length >= 2);
+check('島: snapでも釣り待機中は寄りを消さない',
+  fnBody(fishingSrc, 'resetIslandFishingCameraFocus').includes('beginIslandFishingCameraFocus()')
+  && islandStageSrc.includes('snapFishingFrame'));
+check('島: メニューから出航しても釣りと寄りを持ち越さない',
+  fnBody(sailingSrc, 'startSailing').includes('cancelFishing()')
+  && fnBody(sailingSrc, 'startSailing').includes('resetIslandFishingCameraFocus'));
 check('海上: 投げ先が決まった時点で寄り先を決める',
   /seaFishTarget = \{[\s\S]*?\};\s*\n\s*sailBeginSeaFishingCameraFocus\(boat\);/.test(sailingSrc));
 check('海上: 待機・アタリ中だけ寄せ、停止中は進めない',

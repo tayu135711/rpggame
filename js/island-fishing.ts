@@ -1706,6 +1706,19 @@ function getIslandFishingCameraFrame(
   return { pos: frame.pos, look: frame.look, amount };
 }
 function resetIslandFishingCameraFocus(): void {
+  // 島デコ終了などのsnapで呼ばれても、釣り待機中なら寄りを消さず
+  // 現在の通常構図から寄り先を作り直して寄り切った状態へ合わせる。
+  if (typeof fishingState !== 'undefined'
+    && (fishingState === 'waiting' || fishingState === 'bite')) {
+    beginIslandFishingCameraFocus();
+    const target = fishingCameraTargetAmount(
+      true, fishingCameraShakeScale(), fishingCameraReducedMotion());
+    islandFishingCameraTransition.amount = target;
+    islandFishingCameraTransition.from = target;
+    islandFishingCameraTransition.to = target;
+    islandFishingCameraTransition.elapsedMs = islandFishingCameraTransition.durationMs;
+    return;
+  }
   resetFishingCameraTransition(islandFishingCameraTransition);
   islandFishingCameraShift = { posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0 };
 }

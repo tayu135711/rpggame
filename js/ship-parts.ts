@@ -653,6 +653,37 @@ function shipPartSourceLabel(def: ShipPartDef): string {
   return '金の宝箱の目玉';
 }
 
+
+/* 改良演出 (2026/12/17 承認仕様): 大きな部位を買って付け替えたときだけ
+   整備士の改良モーションを自動で出す。専用ボタンは増やさない。
+   購入確定とセーブが済んでから再生し、セーブ失敗時は出さない。
+   タップで飛ばせ、スキップ・終了・画面離脱で同じ後片付けをする。 */
+const SHIP_UPGRADE_FX_SLOTS: ShipPartSlot[] = ['hull', 'sail', 'figurehead', 'cannon'];
+let shipUpgradeFxTimer: number | null = null;
+function shipUpgradeFxCleanup(): void {
+  if (shipUpgradeFxTimer !== null) { clearTimeout(shipUpgradeFxTimer); shipUpgradeFxTimer = null; }
+  const el = document.getElementById('ship-upgrade-fx');
+  if (el) el.remove();
+}
+function playShipUpgradeFx(partName: string): void {
+  shipUpgradeFxCleanup();
+  const stage = document.getElementById('ship-parts-stage');
+  if (!stage) return;
+  const el = document.createElement('div');
+  el.id = 'ship-upgrade-fx';
+  el.setAttribute('role', 'button');
+  el.setAttribute('aria-label', '改良演出を飛ばす');
+  el.innerHTML = `<div class="ship-fx-mechanic">🔧</div><div class="ship-fx-sparks">✦ ✧ ✦</div><div class="ship-fx-text">整備士が ${partName} を取り付け中…（タップで飛ばす）</div>`;
+  el.addEventListener('click', shipUpgradeFxCleanup);
+  stage.appendChild(el);
+  shipUpgradeFxTimer = window.setTimeout(shipUpgradeFxCleanup, 1800);
+}
+function maybePlayShipUpgradeFx(slot: ShipPartSlot, key: string | null): void {
+  if (!key || !SHIP_UPGRADE_FX_SLOTS.includes(slot)) return;
+  const def = getShipPartDef(key);
+  if (def) playShipUpgradeFx(def.name);
+}
+
 function buyShipPart(key: string): boolean {
   const def = getShipPartDef(key);
   if (!def || !def.price || shipPartsOwned.has(key)) return false;
@@ -669,7 +700,9 @@ function buyShipPart(key: string): boolean {
     grantShipPart(key);
     if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
     if (typeof showToast === 'function') showToast(`${def.name} を買った！`);
-    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    equipShipPart(def.slot, key);
+    const saved = typeof (window as any).saveGame !== 'function' || (window as any).saveGame(false) !== false;
+    if (saved) maybePlayShipUpgradeFx(def.slot, key);
     return true;
   };
   // 2026/12/10 誤タップ点検: 500〜800コインの船パーツ購入は確認を挟む。
@@ -1131,7 +1164,7 @@ function renderShipPartsUI(): void {
           return;
         }
         if (action === 'buy') buyShipPart(key);
-        else if (action === 'equip' && slot && slot !== 'flag') equipShipPart(slot, key === '' ? null : key);
+        else if (action === 'equip' && slot && slot !== 'flag') { if (equipShipPart(slot, key === '' ? null : key)) maybePlayShipUpgradeFx(slot, key === '' ? null : key); }
         else if (action === 'flag') setShipFlagChar(key === '' ? null : key);
         renderShipPartsUI();
         refreshShipPreviewBoat();
@@ -1157,6 +1190,7 @@ function openShipPartsUI(): void {
 }
 
 function closeShipPartsUI(): void {
+  shipUpgradeFxCleanup();
   stopShipPreview();
   if (typeof closeModal === 'function') closeModal('ship-parts-modal');
   else {

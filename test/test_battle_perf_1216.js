@@ -31,9 +31,9 @@ check('戦闘画面は不透明で画面全体を覆う前提が保たれてい�
 check('mainSceneVisible が戦闘中を除外する',
   /const mainSceneVisible = !roomBattleActive && !\(window as any\)\.battleState && !islandVisible/.test(mainSrc));
 check('フィールドカメラ・影・描画は見えているときだけ',
-  /if \(mainSceneVisible\) \{\s*\n\s*updateCamera\(\);\s*\n\s*updateFieldShadowMapState\(\);\s*\n\s*composer\.render\(\);\s*\n\s*\}/.test(mainSrc));
+  /if \(mainSceneVisible\) \{\s*\n\s*updateCamera\(dt\);\s*\n\s*updateFieldShadowMapState\(\);\s*\n\s*composer\.render\(\);\s*\n\s*\}/.test(mainSrc));
 check('animate 内に無条件の updateCamera() が残っていない',
-  !/^\s{2}updateCamera\(\);$/m.test(mainSrc));
+  !/^\s{2}updateCamera\(dt\);$/m.test(mainSrc));
 check('戦闘描画そのものは従来どおり毎フレーム行う',
   (mainSrc.match(/battleComposer\.render\(\);/g) || []).length >= 2);
 

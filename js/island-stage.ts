@@ -242,6 +242,10 @@ let islandPlayerEatAnimation: {
   playerRotation: [number, number, number];
   cameraFov: number;
   food: any;
+  // 2026/12/16 追加(期限モーション): fresh=通常 / stale=賞味期限切れ(少し元気が落ちる) /
+  // spoiled=消費期限切れ・傷んでいる(おそるおそる食べ、不安が残る)。演出長3200msは不変。
+  variant: 'fresh' | 'stale' | 'spoiled';
+  sweatDrops: any[];
   blockyMixerPaused: boolean;
   eyes: { open: boolean; blink: boolean };
   eyeBaseScales?: { obj: any; sy: number }[];
@@ -1153,7 +1157,7 @@ function updateIslandPlayerCookingAnimation(now: number): void {
 }
 window.playIslandPlayerCookingAnimation = playIslandPlayerCookingAnimation;
 
-function playIslandPlayerEatingAnimation(): boolean {
+function playIslandPlayerEatingAnimation(variant: 'fresh' | 'stale' | 'spoiled' = 'fresh'): boolean {
   const player = window.islandPlayer;
   const userData = player?.userData;
   if (!player || !userData?.headGroup) return false;
@@ -1161,6 +1165,21 @@ function playIslandPlayerEatingAnimation(): boolean {
   const food = createIslandMealFood();
   food.scale.setScalar(0.001); // 二値で出さず更新側の包絡で育てる
   player.add(food);
+  // 消費期限切れだけ冷や汗を出す(食中毒に当たったかどうかは見せない。
+  // 抽選結果によらず消費期限切れを食べたときは毎回同じ不安の反応にする)
+  const sweatDrops: any[] = [];
+  if (variant === 'spoiled' && typeof THREE !== 'undefined') {
+    for (let i = 0; i < 3; i++) {
+      const drop = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0 })
+      );
+      drop.scale.set(0.75, 1.35, 0.75);
+      drop.visible = false;
+      player.add(drop);
+      sweatDrops.push(drop);
+    }
+  }
   islandPlayerEatAnimation = {
     player,
     startedAt: islandFxVirtualMs,
@@ -1172,6 +1191,8 @@ function playIslandPlayerEatingAnimation(): boolean {
     playerRotation: [player.rotation.x, player.rotation.y, player.rotation.z],
     cameraFov: islandCamera.fov,
     food,
+    variant,
+    sweatDrops,
     blockyMixerPaused: !!userData.blockyMixerPaused,
     // まばたきの瞬間に始めると閉じ目が残るため、開いた目を基準にする
     eyes: { open: true, blink: false },
@@ -1202,6 +1223,11 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
       if (object.geometry) object.geometry.dispose();
       if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
     });
+    for (const drop of animation.sweatDrops || []) {
+      player.remove(drop);
+      if (drop.geometry) drop.geometry.dispose();
+      if (drop.material) drop.material.dispose();
+    }
     islandCamera.fov = animation.cameraFov;
     islandCamera.updateProjectionMatrix();
     islandPlayerEatAnimation = null;
@@ -1219,6 +1245,15 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const mix = (from: number, to: number, t: number) => from + (to - from) * smooth(t);
   const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const motionScale = reducedMotion ? 0.3 : 1;
+  // 2026/12/16 追加(期限モーション): fresh は従来どおり一切変えない。
+  // stale(賞味期限切れ)=弾みが弱く、満足の跳ね上がりの代わりに少しうなだれる。
+  // spoiled(消費期限切れ)=口元でためらい、震えながらかみ、最後はおなかを抱えて不安が残る。
+  const variant = animation.variant || 'fresh';
+  const stale = variant === 'stale';
+  const spoiled = variant === 'spoiled';
+  const endEnv = (stale || spoiled)
+    ? smooth((elapsed - 2600) / 350) * (1 - smooth((elapsed - 3050) / 150))
+    : 0;
 
   // 食べるモーション刷新(2026/12/12): 手に取る→口へ運ぶ→かむ→もう一口→飲み込む→満足。
   // 食べ物の位置を先に決め、両手は食べ物を下から支える位置へ追従する(手と食べ物が合う)。
@@ -1240,6 +1275,12 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   else if (elapsed < 2250) lift = 0.65 + 0.35 * smooth((elapsed - 1650) / 400);
   else if (elapsed < 2600) lift = 1 - smooth((elapsed - 2250) / 350);
   else lift = 0;
+  if (spoiled) {
+    // 口元まで運んでから一度引く(ためらい)。かむ区間の境界は動かさない
+    lift = Math.max(0, lift - 0.22 * Math.sin(Math.PI * smooth((elapsed - 620) / 430)));
+  } else if (stale) {
+    lift *= 0.94; // 元気が落ちて、運ぶ高さも少し低い
+  }
   foodY = holdY + (mouthY - holdY) * lift;
   foodZ = holdZ + (mouthZ - holdZ) * lift;
   // 持つ間と運ぶ間は小さく揺れて「手に取っている」感じを出す
@@ -1261,26 +1302,35 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const foodAppear = smooth(elapsed / 180);
   const foodScale = Math.max(0.02, (1 - bite1 * 0.34 - bite2 * 0.4) * swallowShrink) * foodAppear;
   animation.food.visible = elapsed < 2620;
-  animation.food.position.set(0, foodY, foodZ);
+  animation.food.position.set(
+    spoiled ? Math.sin(elapsed / 50) * 0.012 * motionScale * (0.4 + lift * 0.6) : 0,
+    foodY, foodZ);
   animation.food.rotation.set(-0.25 * lift, Math.sin(elapsed / 300) * 0.08, 0);
   animation.food.scale.setScalar(foodScale);
 
   // 両手: 基準姿勢から、食べ物を支える位置へ。満足時は両手を上げて喜ぶ。
-  const celebrate = satisfied ? Math.sin(Math.PI * smooth((elapsed - 2600) / 600)) * motionScale : 0;
+  const celebrate = (satisfied && variant === 'fresh')
+    ? Math.sin(Math.PI * smooth((elapsed - 2600) / 600)) * motionScale : 0;
   const handT = elapsed < 350 ? smooth(elapsed / 350) : elapsed >= 2950 ? 1 - smooth((elapsed - 2950) / 250) : 1;
   const placeArm = (arm: any, basePos: number[], baseRot: number[]) => {
     if (!arm) return;
     const side = (basePos[0] ?? 0) >= 0 ? 1 : -1;
-    const targetX = side * 0.17;
-    const targetY = foodY - 0.1 + celebrate * 0.55;
-    const targetZ = foodZ - 0.04;
+    let targetX = side * 0.17;
+    let targetY = foodY - 0.1 + celebrate * 0.55;
+    let targetZ = foodZ - 0.04;
+    if (spoiled && endEnv > 0) {
+      // 食べ終わりに両手をおなかへ寄せる(不安)。腕のない形態では呼ばれない
+      targetX = targetX * (1 - endEnv) + side * 0.1 * endEnv;
+      targetY = targetY * (1 - endEnv) + (mouthY - 0.52) * endEnv;
+      targetZ = targetZ * (1 - endEnv) + 0.34 * endEnv;
+    }
     arm.position.set(
       mix(basePos[0] ?? 0, targetX, handT),
       mix(basePos[1] ?? 0, targetY, handT),
       mix(basePos[2] ?? 0, targetZ, handT)
     );
     arm.rotation.set(
-      mix(baseRot[0] ?? 0, -1.05 - celebrate * 1.2, handT),
+      mix(baseRot[0] ?? 0, -1.05 - celebrate * 1.2 + (spoiled ? 0.5 * endEnv : 0), handT),
       mix(baseRot[1] ?? 0, 0, handT),
       mix(baseRot[2] ?? 0, side * (0.22 + celebrate * 0.5), handT)
     );
@@ -1292,15 +1342,24 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   const chewBob = Math.abs(Math.sin((elapsed % 500) / 500 * Math.PI * 3)) * 0.07 * motionScale * chewEnvelope;
   const nod = lift * 0.14 + (elapsed < 500 ? smooth(elapsed / 500) * 0.1 : 0);
   const swallowTilt = swallowing ? -0.16 * Math.sin(Math.PI * smooth((elapsed - 2400) / 350)) : 0;
+  const headDroop = stale ? 0.2 * endEnv : spoiled ? 0.34 * endEnv + 0.1 * chewEnvelope : 0;
+  const headTremble = spoiled ? Math.sin(elapsed / 60) * 0.03 * motionScale * chewEnvelope : 0;
   userData.headGroup.rotation.set(
-    animation.headRotation[0] + nod + chewBob + swallowTilt - celebrate * 0.08,
+    animation.headRotation[0] + nod + chewBob + swallowTilt - celebrate * 0.08 + headDroop,
     animation.headRotation[1],
-    animation.headRotation[2] + celebrate * 0.14
+    animation.headRotation[2] + celebrate * 0.14 + headTremble
   );
   // 体: かむ間は小さく弾み、満足で跳ねる(腕のない形態でも食べている感じが出る)
   const baseY = (animation as any).playerBaseY ?? ((animation as any).playerBaseY = player.position.y);
-  const chewBounce = Math.abs(Math.sin(elapsed / 95)) * 0.02 * motionScale * chewEnvelope;
-  player.position.y = baseY + chewBounce + celebrate * 0.16;
+  const bounceFactor = stale ? 0.45 : spoiled ? 0.25 : 1;
+  const chewBounce = Math.abs(Math.sin(elapsed / 95)) * 0.02 * motionScale * chewEnvelope * bounceFactor;
+  const bodySink = (stale ? 0.025 : spoiled ? 0.05 : 0) * endEnv;
+  player.position.y = baseY + chewBounce + celebrate * 0.16 - bodySink;
+  player.rotation.z = (animation.playerRotation[2] ?? 0)
+    + (spoiled
+      ? Math.sin(elapsed / 55) * 0.018 * motionScale * chewEnvelope
+        + Math.sin(elapsed / 90) * 0.012 * motionScale * endEnv
+      : stale ? Math.sin(elapsed / 240) * 0.01 * motionScale * endEnv : 0);
   if (elapsed >= duration - 1) player.position.y = baseY;
 
   { // 向き: 開始0.35秒で正面へ、終わり0.25秒で元の向きへ戻す
@@ -1311,11 +1370,30 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
   }
   // 目は咀嚼・満足の境界で140msかけて閉じ開きする(二値切替の跳び防止)。
   // 満足の閉じ目は終わり(3200ms)前に開き切り、復元で跳ばない。
-  const eyeCloseT = Math.min(1,
+  let eyeCloseT = Math.min(1,
     smooth((elapsed - 1150) / 140) * (1 - smooth((elapsed - 1510) / 140))
     + smooth((elapsed - 2050) / 140) * (1 - smooth((elapsed - 2260) / 140))
-    + smooth((elapsed - 2600) / 160) * (1 - smooth((elapsed - 3040) / 160)));
+    + (stale ? 0.55 : 1) * smooth((elapsed - 2600) / 160) * (1 - smooth((elapsed - 3040) / 160)));
+  if (spoiled) {
+    // かむ間と食べ終わりは目をぎゅっと閉じる(終わり前に開き切り、復元で跳ばない)
+    eyeCloseT = Math.max(eyeCloseT, Math.min(1, chewEnvelope * 0.9 + endEnv * 0.85));
+  }
   applyIslandEyeClose(userData, eyeCloseT, animation.eyeBaseScales, animation.eyes);
+  // 冷や汗(spoiledのみ): かむ頃から食べ終わりまで、頭の横を伝って落ちる
+  if (animation.sweatDrops && animation.sweatDrops.length > 0) {
+    const sweatEnv = Math.min(1, chewEnvelope + endEnv)
+      * smooth((elapsed - 900) / 300) * (1 - smooth((elapsed - 3000) / 200));
+    animation.sweatDrops.forEach((drop: any, i: number) => {
+      const side = i === 1 ? -1 : 1;
+      const fall = reducedMotion ? 0.3 : ((elapsed / 700) + i * 0.37) % 1;
+      drop.visible = sweatEnv > 0.02;
+      drop.position.set(
+        side * (0.3 + i * 0.05),
+        mouthY + 0.32 - fall * 0.34,
+        0.18);
+      if (drop.material) drop.material.opacity = 0.85 * sweatEnv * (1 - fall * 0.55);
+    });
+  }
 }
 window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 

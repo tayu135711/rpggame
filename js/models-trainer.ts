@@ -676,7 +676,7 @@ function rebuildTrainerVisual(targetGroup: any, fighter: any) {
   const staleKeys = [
     'blinkEyes', 'openEyes', 'headGroup', 'head', 'armL', 'armR', 'legL', 'legR', 'mouth', 'setBlink', 'shadow', 'walkPhase',
     'blockyMixer', 'blockyActions', 'blockyCurrent', 'blockyLastMs', 'isBlockyHero', 'cineUseHeadNode', 'equipScarfFrac', 'torso', 'blockyParts', 'blockySkin',
-    'heroForm', 'heroFormColorIndex', 'slimeBody', 'slimeBodyGroup',
+    'heroForm', 'heroFormColorIndex', 'slimeBody', 'slimeBodyGroup', 'foodPoisonSufferUntil',
     'golemBody', 'golemBodyGroup', 'ghostBody', 'ghostBodyGroup', 'ghostFloatBase', 'blockyMixerPaused', 'fieldHealMotionUntil', 'fieldHealMotionToken', 'chestOpenAnim', 'dashExhaustionUntil',
   ];
   staleKeys.forEach((k) => { if (!(k in fresh.userData)) delete mergedUserData[k]; });
@@ -3136,6 +3136,33 @@ function updateExhaustionPhase(u: any, dt: number, exhausted: boolean): { phase:
 }
 
 /**
+ * 食中毒で苦しむモーション(2026/12/16 追加・期限モーション)。
+ * 発動の瞬間とティックごとに、主人公がおなかを抱えて震える。
+ * 息切れ(dashExhaustion)より強く・速い震えで、数値・判定・移動速度は変えない。
+ * 位相はdt積算、入り0.12秒・抜け0.25秒の包絡で開始/終了に跳ばない。
+ * reduced-motionでは振幅を0.3倍に抑える(姿勢のうなだれ自体は残す)。
+ */
+function updateSufferPhase(u: any, dt: number): { phase: number; envelope: number; scale: number } {
+  const suffering = typeof u.foodPoisonSufferUntil === 'number'
+    && u.foodPoisonSufferUntil > performance.now();
+  const scale = (typeof matchMedia !== 'undefined'
+    && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0.3 : 1;
+  if (!suffering) { u._sufferWas = false; return { phase: u.sufferPhase || 0, envelope: 0, scale }; }
+  if (!u._sufferWas) { u.sufferPhase = 0; u._sufferWas = true; }
+  u.sufferPhase = (u.sufferPhase || 0) + Math.max(0, dt);
+  const remaining = Math.max(0, (u.foodPoisonSufferUntil - performance.now()) / 1000);
+  const raw = Math.max(0, Math.min(1, u.sufferPhase / 0.12, remaining / 0.25));
+  return { phase: u.sufferPhase, envelope: raw * raw * (3 - 2 * raw), scale };
+}
+
+function triggerFoodPoisonSufferMotion(durationMs: number = 1200): void {
+  const target = (window as any).player;
+  if (!target?.userData) return;
+  target.userData.foodPoisonSufferUntil = performance.now() + Math.max(0, durationMs);
+}
+if (typeof window !== 'undefined') (window as any).triggerFoodPoisonSufferMotion = triggerFoodPoisonSufferMotion;
+
+/**
  * スライム型の歩行 (2026/12/05 追加): 手足が無いので、体全体の上下動+
  * スカッシュ(ぷにぷに)で歩きを表す。上下動は顔も含めた bodyGroup ごと、
  * スカッシュは体メッシュだけに掛ける(共通基盤の呼吸は group.scale 側を
@@ -3168,6 +3195,13 @@ function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
     group.rotation.z = Math.sin(exh.phase * 9) * 0.025 * exh.envelope;
   } else {
     group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt)); // 息切れ終了後に傾きを残さない
+  }
+  const suffer = updateSufferPhase(u, dt);
+  if (suffer.envelope > 0) {
+    // 手足が無いので、潰れて沈み、細かく震えることで苦しさを表す
+    group.rotation.z = Math.sin(suffer.phase * 17) * 0.05 * suffer.envelope * suffer.scale;
+    body.scale.y *= (1 - 0.1 * suffer.envelope);
+    bodyGroup.position.y -= 0.03 * suffer.envelope;
   }
 }
 
@@ -3202,6 +3236,13 @@ function updateGolemHeroWalk(group: any, dt: number, moving: boolean) {
     if (u.armR) u.armR.rotation.x = u.armR.rotation.x * (1 - exh.envelope) + 0.28 * exh.envelope;
   } else {
     group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt));
+  }
+  const suffer = updateSufferPhase(u, dt);
+  if (suffer.envelope > 0) {
+    group.rotation.z = Math.sin(suffer.phase * 15) * 0.04 * suffer.envelope * suffer.scale;
+    bodyGroup.rotation.x += 0.16 * suffer.envelope;
+    if (u.armL) u.armL.rotation.x = u.armL.rotation.x * (1 - suffer.envelope) + 0.55 * suffer.envelope;
+    if (u.armR) u.armR.rotation.x = u.armR.rotation.x * (1 - suffer.envelope) + 0.55 * suffer.envelope;
   }
 }
 
@@ -3238,6 +3279,12 @@ function updateGhostHeroWalk(group: any, dt: number, moving: boolean) {
     // 疲れると少し沈む。開始/終了で跳ばないよう通常の浮遊位置から包絡で寄せる
     const exhaustedY = base - 0.05 + Math.sin(t * 1.7) * 0.02;
     bodyGroup.position.y = bodyGroup.position.y * (1 - exh.envelope) + exhaustedY * exh.envelope;
+  }
+  const suffer = updateSufferPhase(u, dt);
+  if (suffer.envelope > 0) {
+    // 浮遊が落ちて、細かく震える
+    bodyGroup.position.y -= 0.1 * suffer.envelope;
+    bodyGroup.rotation.z += Math.sin(suffer.phase * 16) * 0.05 * suffer.envelope * suffer.scale;
   }
 }
 
@@ -3285,6 +3332,15 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
       group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt)); // 60fpsで従来の0.85倍と一致
       group.scale.y = baseScaleY;
     }
+    const suffer = updateSufferPhase(group.userData, dt);
+    if (suffer.envelope > 0) {
+      // 前かがみに潰れて震える(歩行クリップ自体は止めない)
+      group.rotation.z = Math.sin(suffer.phase * 17) * 0.055 * suffer.envelope * suffer.scale;
+      group.rotation.x = 0.13 * suffer.envelope;
+      group.scale.y = baseScaleY * (1 - 0.07 * suffer.envelope);
+    } else {
+      group.rotation.x *= Math.exp(-9.7 * Math.max(0, dt)); // 苦しみ終了後に前傾を残さない
+    }
     return;
   }
   if (!group || !group.userData.legL) return;
@@ -3316,6 +3372,15 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   } else {
     if (u.headGroup) u.headGroup.rotation.x *= Math.exp(-13.4 * Math.max(0, dt)); // 息切れ終了後に頭の下向き傾きを残さない(60fpsで従来の0.8倍)
     group.rotation.z *= Math.exp(-9.7 * Math.max(0, dt));
+  }
+  const suffer = updateSufferPhase(u, dt);
+  if (suffer.envelope > 0) {
+    // 両手をおなかへ寄せ、頭を下げて震える
+    const tremble = Math.sin(suffer.phase * 17) * 0.04 * suffer.envelope * suffer.scale;
+    u.armL.rotation.x = u.armL.rotation.x * (1 - suffer.envelope) + (-0.62 + tremble) * suffer.envelope;
+    u.armR.rotation.x = u.armR.rotation.x * (1 - suffer.envelope) + (-0.62 - tremble) * suffer.envelope;
+    if (u.headGroup) u.headGroup.rotation.x = u.headGroup.rotation.x * (1 - suffer.envelope) + 0.38 * suffer.envelope;
+    group.rotation.z = Math.sin(suffer.phase * 15) * 0.05 * suffer.envelope * suffer.scale;
   }
 }
 

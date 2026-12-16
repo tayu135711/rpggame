@@ -5573,6 +5573,18 @@ body.boss-dialogue-staging #stage-guide-hint {
    暗い背景とリングだけが残る「残骸」のような表示になっていた。カードは表示中
    ずっと不透明に保ち、最後はオーバーレイ全体をまとめてフェードアウトする。 */
 #meal-eat-animation.show.finish { animation: meal-overlay-out .45s ease-out forwards; }
+/* 2026/12/16 追加(期限モーション): 賞味期限切れは少し色あせ、消費期限切れは
+   緑がかった不安な色味にする。演出長・文面の切替時刻は不変で色だけ変える */
+#meal-eat-animation.expiry-stale { background: radial-gradient(ellipse at 50% 42%, rgba(230,220,190,.06) 0%, rgba(30,34,36,.18) 35%, rgba(22,26,28,.78) 100%); }
+#meal-eat-animation.expiry-stale #meal-eat-card { border-color: #9a8a68; background: linear-gradient(135deg, rgba(246,240,222,.97), rgba(226,214,188,.97)); }
+#meal-eat-animation.expiry-stale .meal-eat-stage-glow { background: radial-gradient(circle, rgba(220,210,170,.14), rgba(210,200,160,.04) 45%, transparent 72%); }
+#meal-eat-animation.expiry-spoiled { background: radial-gradient(ellipse at 50% 42%, rgba(150,200,140,.07) 0%, rgba(24,38,30,.24) 35%, rgba(12,24,18,.82) 100%); }
+#meal-eat-animation.expiry-spoiled #meal-eat-card { border-color: #5f7a4a; background: linear-gradient(135deg, rgba(238,244,224,.97), rgba(214,226,196,.97)); }
+#meal-eat-animation.expiry-spoiled .meal-eat-stage-glow { background: radial-gradient(circle, rgba(160,210,140,.16), rgba(140,190,120,.05) 45%, transparent 72%); }
+#meal-eat-animation.expiry-spoiled .meal-eat-stage-ring { border-color: rgba(190,225,170,.4); box-shadow: 0 0 32px rgba(150,210,130,.12), inset 0 0 22px rgba(150,210,130,.08); }
+/* 食中毒ティックでバッジが小さく脈打つ(数値・判定は不変) */
+#food-poison-badge.poison-pulse { animation: food-poison-pulse .5s ease-out; }
+@keyframes food-poison-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes meal-eat-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes meal-card-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes meal-stage-glow { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.68); } 30% { opacity: .9; } 100% { opacity: .48; transform: translate(-50%, -50%) scale(1); } }
@@ -5590,6 +5602,7 @@ body.boss-dialogue-staging #stage-guide-hint {
   #meal-eat-animation.show .meal-eat-stage-ring-back,
   #meal-eat-animation.show .meal-eat-stage-ring-front { animation: none; opacity: .45; transform: translate(-50%, -50%); }
   #meal-eat-animation.bite #meal-eat-stage { animation: none; }
+  #food-poison-badge.poison-pulse { animation: none; }
 }
 .help-section { margin: 0 0 9px; padding: 8px 10px; border: 1.5px solid var(--c-blue-400); border-radius: 8px; background: rgba(255,255,255,0.84); color: var(--ink); }
 .help-section strong { display:block; margin-bottom:3px; color:var(--plum); font-size:12px; }

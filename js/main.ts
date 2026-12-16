@@ -842,6 +842,9 @@ function noteFieldMotionFrozenMs(frozenMs: number): void {
     if (typeof u.dashExhaustionUntil === 'number' && u.dashExhaustionUntil > 0) {
       u.dashExhaustionUntil += frozenMs;
     }
+    if (typeof u.foodPoisonSufferUntil === 'number' && u.foodPoisonSufferUntil > 0) {
+      u.foodPoisonSufferUntil += frozenMs;
+    }
   }
   // 迷宮釣りのキャスト期限(放物線側は保留済み)も同じ分だけ繰り延べる
   if (typeof window !== 'undefined'

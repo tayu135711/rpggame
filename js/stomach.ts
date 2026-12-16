@@ -293,7 +293,11 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
       }, 1000));
     }
   };
-  playFighterEatAnimation(fishName, fishNutrientName, { onFinish: showEatFishResultToasts });
+  playFighterEatAnimation(fishName, fishNutrientName, {
+    onFinish: showEatFishResultToasts,
+    // 魚は消費期限型。EXPIREDは「もうすぐ期限」の警告段階でまだ安全なので通常モーション
+    expiry: status === FRESHNESS_STATUS.SPOILED ? 'spoiled' : undefined,
+  });
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -409,7 +413,7 @@ function flushFighterEatOnFinish(): void {
  * 互いに読めなくなっていた。タイムラインも見直し、最後の言葉と「受け継ぐ力」が
  * 出てから全体がフェードアウトするようにした(カードだけ先に消える残骸表示の解消)。
  */
-function playFighterEatAnimation(fighterName: string, nutrientName: string = '', options?: { together?: boolean; companions?: string[]; onFinish?: () => void }): void {
+function playFighterEatAnimation(fighterName: string, nutrientName: string = '', options?: { together?: boolean; companions?: string[]; onFinish?: () => void; expiry?: 'stale' | 'spoiled' }): void {
   fighterEatAnimationTimers.forEach(t => t.cancel());
   fighterEatAnimationTimers = [];
   flushFighterEatOnFinish();
@@ -417,10 +421,14 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '',
   fighterEatReturnDisplays.forEach(({ element, display }) => { element.style.display = display; });
   fighterEatReturnDisplays = [];
   const together = !!options?.together;
+  // 2026/12/16 追加(期限モーション): stale=賞味期限切れ(少し元気が落ちる) /
+  // spoiled=消費期限切れ・傷んでいる(おそるおそる+不安)。みんなで食べる演出では使わない。
+  // 食中毒に当たったかどうかは抽選結果を見せない仕様のため、spoiled は結果によらず毎回同じ反応。
+  const expiry = together ? undefined : options?.expiry;
   const companions = (options?.companions || []).filter(n => typeof n === 'string' && n.length > 0).slice(0, 4);
 
   const canShowPlayer = typeof window.playIslandPlayerEatingAnimation === 'function'
-    && window.playIslandPlayerEatingAnimation();
+    && window.playIslandPlayerEatingAnimation(expiry || 'fresh');
   // 魚や料理を食べる時、主人公の食事演出を邪魔しないよう開いているメニュー・モーダルを一時退避
   const hideCandidateIds = [
     'inventory-modal', 'party-modal', 'cooking-modal', 'fishing-ring-modal',
@@ -465,18 +473,25 @@ function playFighterEatAnimation(fighterName: string, nutrientName: string = '',
     // (演出長3200ms・文面の切替時刻は不変)
     overlay.className = '';
     void overlay.offsetWidth;
-    overlay.className = 'show';
-    caption.textContent = '食べ物を手に取る……';
+    overlay.className = expiry ? `show expiry-${expiry}` : 'show';
+    caption.textContent = expiry === 'spoiled'
+      ? '……なんだか へんな においが する……'
+      : '食べ物を手に取る……';
     // 2026/12/03 追加: みんなで食べるときは、こちらの一言にする(食事中の決まり文句は使わない)
     if (together) caption.textContent = 'みんなで 食べよう！';
     fighterEatAnimationTimers.push(scheduleStomachHeldTimeout(() => {
-      caption.textContent = together ? 'みんなで食べると、もっと おいしいね。' : 'ひと口ずつ、たいせつに味わう……';
+      caption.textContent = together ? 'みんなで食べると、もっと おいしいね。'
+        : expiry === 'spoiled' ? 'おそるおそる、ひと口……'
+        : expiry === 'stale' ? '……味は落ちてるけど、まだ大丈夫。'
+        : 'ひと口ずつ、たいせつに味わう……';
       overlay.classList.remove('hands-together');
       overlay.classList.add('bite');
       if (typeof SFX !== 'undefined' && typeof SFX.eat === 'function') SFX.eat();
     }, 1000));
     fighterEatAnimationTimers.push(scheduleStomachHeldTimeout(() => {
-      caption.textContent = '命をつないでくれて、ありがとう。';
+      caption.textContent = expiry === 'spoiled'
+        ? '……だいじょうぶ、かな。'
+        : '命をつないでくれて、ありがとう。';
       overlay.classList.remove('bite');
       if (nutrient && nutrientName) {
         nutrient.textContent = `受け継ぐ力：${nutrientName}`;
@@ -653,7 +668,12 @@ function performEat(index: number): void {
       showToast(`🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
   };
-  playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '', { onFinish: showEatResultToasts });
+  playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '', {
+    onFinish: showEatResultToasts,
+    // 賞味期限型のEXPIREDだけ「賞味期限切れ」。消費期限型のEXPIREDは「もうすぐ期限」で通常モーション
+    expiry: isSuspicious ? 'spoiled'
+      : (isStale && freshnessDeadlineType === 'best') ? 'stale' : undefined,
+  });
 
   const rosterEl = document.getElementById('party-roster');
   if (rosterEl?.classList.contains('split-roster') && typeof renderPartyRoster === 'function') {
@@ -1903,6 +1923,11 @@ function activateFoodPoison(severityKey: 'EXPIRED' | 'SPOILED', causeName?: stri
   window.foodPoisonRewardMult = cfg.rewardMult;
 
   if (typeof SFX !== 'undefined' && typeof SFX.poisonHit === 'function') SFX.poisonHit();
+  // 2026/12/16 追加(期限モーション): 発動の瞬間は主人公がおなかを抱えて震える。
+  // 数値・判定は不変で、見た目だけ。reduced-motionはモーション側で振幅を抑える。
+  if (typeof window.triggerFoodPoisonSufferMotion === 'function') {
+    window.triggerFoodPoisonSufferMotion(1600);
+  }
   // 2026/08/02 修正: 原因(食べた個体名)を名指しすることで、潜伏期間があっても
   // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
   const causeText = causeName ? `${causeName}を 食べたときの` : '';
@@ -1960,6 +1985,16 @@ function tickFoodPoisonEffect(dtMs: number): void {
   // 2026/12/10 修正(設定の効き点検): 食中毒で減ったHPがパーティ表示に反映されていなかった
   if (typeof updatePartyPanel === 'function') updatePartyPanel();
   showToast(`おなかが いたい……食中毒で HPが ${dmg} へった`);
+  // ティックのたびに短く苦しむ(画面揺れ・操作の乱れは従来どおり)
+  if (typeof window.triggerFoodPoisonSufferMotion === 'function') {
+    window.triggerFoodPoisonSufferMotion(1100);
+  }
+  const poisonBadgeEl = (typeof document !== 'undefined') ? document.getElementById('food-poison-badge') : null;
+  if (poisonBadgeEl) {
+    poisonBadgeEl.classList.remove('poison-pulse');
+    void poisonBadgeEl.offsetWidth;
+    poisonBadgeEl.classList.add('poison-pulse');
+  }
 
   if (activeFoodPoison.screenShake) {
     foodPoisonShakeActive = true;
@@ -1993,7 +2028,10 @@ window.applyFoodPoisonMovementJitter = applyFoodPoisonMovementJitter;
 /** カメラ/画面ゆれ量(main.jsのカメラ更新箇所から参照する用) */
 function getFoodPoisonShakeOffset(): { x: number; y: number } {
   if (!foodPoisonShakeActive) return { x: 0, y: 0 };
-  const t = 0.35;
+  // 2026/12/16 修正(期限モーション): トロッコの揺れ等と同じく「画面のゆれ」設定に
+  // 連動していなかった。設定で揺れを切っている人・reduced-motionでは揺らさない。
+  const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+  const t = 0.35 * shakeScale;
   return { x: (Math.random() - 0.5) * t, y: (Math.random() - 0.5) * t };
 }
 window.getFoodPoisonShakeOffset = getFoodPoisonShakeOffset;

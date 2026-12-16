@@ -43,6 +43,7 @@ const ENDING_ASSET_CREDITS: string[] = [
   '3D models by Mint (CC0), modified',
   '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり',
   '"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0. 大きさ・色などの改変あり',
+  '"The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0. 大きさなどの改変あり',
   'Three.js は MIT ライセンスです',
 ];
 

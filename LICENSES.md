@@ -81,6 +81,20 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 改変：大きさ・色などの改変あり（明るさ・発光の調整を含む）
 - クレジット表記："Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
 
+### The Drowned Behemoth（3Dキャラクターモデル）
+
+- 作者：Polyfork
+- 素材：The Drowned Behemoth（海の生物ボス「沈んだ海神ベヒモス」、
+  `images/models/drowned-behemoth/`）
+- ライセンス：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/。
+  メッシュファイルは CC BY 4.0 でも配布されており、クレジット必須として扱う）
+- 入手元URL：https://polyfork.dev/asset/the-drowned-behemoth-base
+- 確認日：2026-12-16（公式ページで、商用可・メッシュファイルは CC BY 4.0、
+  22骨・Idle/Walk/Run の3クリップを確認）
+- 改変：大きさなどの改変あり（表示倍率の調整。素材自体の形状・色は不変）
+- クレジット表記："The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0. 大きさなどの改変あり
+
+### Kenney 3Dモデル5キット
 ### Kenney 3Dモデル7キット
 
 - 作者：Kenney（www.kenney.nl）

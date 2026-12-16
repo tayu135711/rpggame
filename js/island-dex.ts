@@ -516,6 +516,62 @@ function getDenpaFreshnessInfo(fighter: Fighter | null | undefined): DenpaFreshn
   return { cls, icon, label: statusName, deadlineText, pct };
 }
 
+
+/**
+ * 2026/12/17 追加(ユーザー決定): 「捨てる」表記は腐った仲間とカビ系だけに出す。
+ * 腐った仲間 = かびた仲間(molded)・消費期限切れ(SPOILED)・くされ/くさり系の種族。
+ * カビ系 = 種族名が「カビ」で始まる仲間。主人公・タケオ・桜餅には出さない。
+ */
+function canDiscardFighter(fighter: Fighter | null | undefined): boolean {
+  if (!fighter || fighter.isTrainer || fighter.isGuestNPC) return false;
+  if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === '桜餅'
+      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') return false;
+  if (fighter.molded) return true;
+  const speciesName = fighter.typeRef ? fighter.typeRef.name : fighter.name;
+  if (speciesName && (speciesName.startsWith('カビ') || speciesName.startsWith('くされ') || speciesName.startsWith('くさり'))) return true;
+  if (typeof getFreshnessStatus === 'function' && typeof isFreshnessTarget === 'function'
+      && isFreshnessTarget(fighter) && getFreshnessStatus(fighter) === FRESHNESS_STATUS.SPOILED) return true;
+  return false;
+}
+window.canDiscardFighter = canDiscardFighter;
+
+/** 詳細バーの「捨てる」ボタン。パーティ中は先に外す案内だけ出し、ボックス中は確認を挟んで捨てる */
+window.requestDiscardSelectedFighter = function(): void {
+  const sel = denpaSelectedFighter;
+  if (!sel || !canDiscardFighter(sel)) return;
+  const inParty = (typeof party !== 'undefined') && party.indexOf(sel) !== -1;
+  if (inParty) {
+    if (typeof showToast === 'function') showToast('パーティに入っている仲間は、先にパーティからはずしてね');
+    return;
+  }
+  const boxIdx = (typeof box !== 'undefined') ? box.indexOf(sel) : -1;
+  if (boxIdx < 0) return;
+  const displayName = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(sel) : sel.name;
+  const doDiscard = () => {
+    const idx = box.indexOf(sel);
+    if (idx < 0) return;
+    // 専用装備は所持に戻す(アイテムは消えない)。図鑑の記録は消さず、報酬も出さない。
+    if (typeof detachSignatureEquip === 'function') detachSignatureEquip(sel);
+    box.splice(idx, 1);
+    denpaSelectedFighter = null;
+    if (typeof showToast === 'function') showToast(`${displayName}を 捨てた`);
+    renderDenpaRosterView();
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+    if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+  };
+  if (typeof openConfirmDialog === 'function') {
+    openConfirmDialog({
+      id: 'discard-fighter',
+      message: `${displayName}を 捨てますか？ もとには 戻せません。`,
+      yesLabel: '捨てる',
+      noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: doDiscard,
+    });
+  }
+};
+
 function renderDenpaPartyTray(): string {
   const partyFighters = getAllFighters();
   // MAX_PARTY は「主人公を除く仲間の上限」(config.ts)。主人公ぶんの1枠を足した数だけ枠を描く。
@@ -1268,6 +1324,9 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
+    // 2026/12/17 追加: 「捨てる」は腐った仲間とカビ系だけ。通常の仲間には出さない。
+    const discardBtnHtml = canDiscardFighter(sel)
+      ? `<button class="denpa-btn-act remove" onclick="requestDiscardSelectedFighter()" title="この仲間を捨てます">捨てる</button>` : '';
     // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
     const shareBtnHtml = '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="openDenpaStatusFromRoster()">ステータス</button>`;
@@ -1327,6 +1386,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
           ${partyBtnHtml}
           ${swapHintHtml}
           ${eatBtnHtml}
+          ${discardBtnHtml}
           ${shareBtnHtml}
           ${statusBtnHtml}
           ${equipBtnHtml}

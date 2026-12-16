@@ -4083,6 +4083,8 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
     armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
   };
   counterMotionUntil = Math.max(counterMotionUntil, battleNow() + duration);
+  // かばう隊形(真ん中+後ろ左右)の中で反撃し、終わってから隊形を解く
+  if (typeof extendCoverFormationForCounter === 'function') extendCoverFormationForCounter(mesh, duration);
   flashStanceShield(mesh);
   spawnCounterBraceFX(mesh, heavy);
   return duration;
@@ -4618,45 +4620,230 @@ function updateMimicPoseForMesh(mesh: BattleObject3DLike): void {
 }
 
 // 2026/12/11 追加(新とくぎ3案): かばうの飛び出し。攻撃の予兆に重ねて短く前へ出て、
-// 着弾まで構え、終わったら戻る。追加の待ち時間は入れない。多段ヒットでは
-// 飛び出しを繰り返さず、盾の閃光だけを出す(呼び出し側で1回だけ呼ぶ)。
+// 着弾まで構え、終わったら戻る。追加の待ち時間は入れない。
+// 2026/12/16 変更(ユーザー指示「かばうやくのモーションを真ん中に集めてほしい」):
+// かばう役だけが狙われた味方の前へ少し出る形から、かばう役が味方列(敵列)の
+// 真ん中・最前列へ出て、守られる側はその後ろ・左右へ集まる隊形へ替えた。
+// 受け止める位置(真ん中)で反撃まで保持し、反撃が終わってから全員が元の
+// 位置へ戻る。ダメージ・反撃条件・攻撃時間・当たる瞬間・カメラは不変。
+const COVER_CENTER_MOTION = {
+  gatherMs: 320,        // 真ん中へ集まるまでの時間(着弾前に寄せ切る)
+  holdMs: 1505,         // 受け止める位置の保持(旧1750msのうち戻り前まで)
+  returnMs: 245,        // 元の位置へ戻る時間(合計は旧1750ms)
+  counterReturnMs: 350, // 反撃後に隊形を解く時間
+  frontStep: 0.5,       // 最前列から相手側へ出る量
+  behindStep: 0.9,     // 守られる側がかばう役の後ろへ下がる量
+  centerExtraBack: 0.34,// 真後ろの1体はさらに下がって顔が見えるようにする
+  allySlotGap: 1.05,    // 守られる味方の左右間隔
+  enemySlotGap: 1.22,   // 敵は体が大きい分だけ間隔を広げる
+  maxSlotSpan: 5.6,     // 集まった列の最大幅(協力16体でも画面内に収める)
+  hop: 0.05,            // 集まる間の小さな跳ね(旧飛び出しと同じ)
+};
+window.COVER_CENTER_MOTION = COVER_CENTER_MOTION;
+
+type CoverFormationMember = { x: number; z: number; active?: boolean };
+type CoverFormationTarget = { x: number; z: number; role: 'cover' | 'protected' | 'stay' };
+
+/**
+ * かばう隊形の行き先を決める純関数。members は定位置(baseX/baseZ)、
+ * covererIndex がかばう役、coveredIndex が本来狙われた味方(いなければ-1)、
+ * facing は相手方向(味方=-1、敵=+1)。
+ * かばう役は列の真ん中・最前列の少し前、守られる側は後ろの列へ左右に並ぶ。
+ * 狙われた味方は真後ろ(最も守られている位置)へ、残りは元の左右順を保って
+ * 空いた席へ入るので、移動中に交差しない。倒れた・非表示(active=false)は
+ * 動かさない。人数が多いときは後ろへ複数列に分ける。
+ */
+function coverCenterFormation(
+  members: CoverFormationMember[],
+  covererIndex: number,
+  coveredIndex: number,
+  facing: number,
+): CoverFormationTarget[] {
+  const c = COVER_CENTER_MOTION;
+  const targets: CoverFormationTarget[] = members.map(m => ({ x: m.x, z: m.z, role: 'stay' as const }));
+  const coverer = members[covererIndex];
+  if (!coverer) return targets;
+  const activeIdx = members
+    .map((m, i) => (m.active === false ? -1 : i))
+    .filter(i => i >= 0);
+  const pool = activeIdx.includes(covererIndex) ? activeIdx : [...activeIdx, covererIndex];
+  const centerX = pool.reduce((sum, i) => sum + members[i]!.x, 0) / pool.length;
+  const frontZ = facing < 0
+    ? Math.min(...pool.map(i => members[i]!.z))
+    : Math.max(...pool.map(i => members[i]!.z));
+  const coverX = centerX;
+  const coverZ = frontZ + facing * c.frontStep;
+  targets[covererIndex] = { x: coverX, z: coverZ, role: 'cover' };
+
+  const protectedIdx = pool.filter(i => i !== covererIndex);
+  if (!protectedIdx.length) return targets;
+  // 席: 後ろの列を最大7席ずつ。真ん中の席を先に作り、狙われた味方を入れる。
+  const perRow = Math.min(7, protectedIdx.length);
+  const slotGap = Math.min(
+    facing > 0 ? c.enemySlotGap : c.allySlotGap,
+    perRow > 1 ? c.maxSlotSpan / (perRow - 1) : c.allySlotGap,
+  );
+  type Slot = { x: number; z: number; centerDist: number };
+  const slots: Slot[] = [];
+  for (let n = 0; n < protectedIdx.length; n++) {
+    const row = Math.floor(n / perRow);
+    const col = n % perRow;
+    const inRow = Math.min(perRow, protectedIdx.length - row * perRow);
+    const offset = (col - (inRow - 1) / 2) * slotGap;
+    const isCenterSeat = Math.abs(offset) < 0.01;
+    slots.push({
+      x: coverX + offset,
+      z: coverZ - facing * (c.behindStep + row * 0.72 + (isCenterSeat ? c.centerExtraBack : 0)),
+      centerDist: Math.abs(offset) + row * 10,
+    });
+  }
+  const remaining = slots.slice();
+  const assign = (idx: number, slot: Slot) => {
+    targets[idx] = { x: slot.x, z: slot.z, role: 'protected' };
+    remaining.splice(remaining.indexOf(slot), 1);
+  };
+  if (coveredIndex >= 0 && protectedIdx.includes(coveredIndex)) {
+    const centerSlot = remaining.slice().sort((a, b) => a.centerDist - b.centerDist)[0];
+    if (centerSlot) assign(coveredIndex, centerSlot);
+  }
+  // 残りは元の左右順に、残った席を左から割り当てる(交差しない)
+  const restByX = protectedIdx
+    .filter(i => targets[i]!.role !== 'protected')
+    .sort((a, b) => members[a]!.x - members[b]!.x);
+  const restSlotsByX = remaining.slice().sort((a, b) => (a.z - b.z) * -facing || a.x - b.x);
+  restByX.forEach((idx, i) => { const slot = restSlotsByX[i]; if (slot) assign(idx, slot); });
+  return targets;
+}
+window.coverCenterFormation = coverCenterFormation;
+
+/** 集まる→保持→戻る の進み具合(0=定位置、1=隊形)。両端で速度0。 */
+function coverFormationStep(nowMs: number, anim: any): number {
+  const c = COVER_CENTER_MOTION;
+  const fromStep = typeof anim.fromStep === 'number' ? anim.fromStep : 0;
+  const gatherEnd = anim.start + c.gatherMs;
+  if (nowMs < gatherEnd) {
+    const p = Math.min(1, Math.max(0, (nowMs - anim.start) / c.gatherMs));
+    const eased = p * p * (3 - 2 * p);
+    return fromStep + (1 - fromStep) * eased;
+  }
+  if (nowMs < anim.holdUntil) return 1;
+  const returnMs = typeof anim.returnMs === 'number' ? anim.returnMs : c.returnMs;
+  const p = Math.min(1, Math.max(0, (nowMs - anim.holdUntil) / Math.max(1, returnMs)));
+  const eased = p * p * (3 - 2 * p);
+  return 1 - eased;
+}
+window.coverFormationStep = coverFormationStep;
+
+function coverFormationAnimFor(mesh: BattleObject3DLike): any {
+  if (!mesh || !mesh.userData) return null;
+  return mesh.userData.coverAnim || mesh.userData.coverGatherAnim || null;
+}
+
+/** 反撃の間も隊形を保ち、反撃が終わってから解く(受け止め→反撃→戻るを連続に)。 */
+function extendCoverFormationForCounter(mesh: BattleObject3DLike, counterDurationMs: number): void {
+  const a = mesh && mesh.userData ? mesh.userData.coverAnim : null;
+  if (!a) return;
+  const holdUntil = battleNow() + counterDurationMs;
+  const group: BattleObject3DLike[] = Array.isArray(a.group) ? a.group : [mesh];
+  group.forEach((m) => {
+    const anim = coverFormationAnimFor(m);
+    if (!anim) return;
+    if (anim.holdUntil < holdUntil) anim.holdUntil = holdUntil;
+    anim.returnMs = COVER_CENTER_MOTION.counterReturnMs;
+  });
+}
+
 function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject3DLike | null): void {
   if (!mesh || !mesh.userData) return;
-  if (mesh.userData.coverAnim) return;
-  const facing = (window.enemyBattleModels || []).includes(mesh) ? 1 : -1;
-  let toX = mesh.position.x;
-  let toZ = mesh.position.z + facing * 0.35;
-  if (coveredMesh && coveredMesh.position) {
-    const frontX = coveredMesh.position.x;
-    const frontZ = coveredMesh.position.z + facing * 0.45;
-    const dx = frontX - mesh.position.x;
-    const dz = frontZ - mesh.position.z;
-    const len = Math.hypot(dx, dz);
-    const move = Math.min(0.65, len * 0.6);
-    if (len > 0.05) { toX = mesh.position.x + (dx / len) * move; toZ = mesh.position.z + (dz / len) * move; }
+  const now = battleNow();
+  // 多段ヒット・連続攻撃では隊形を作り直さず、保持だけ延ばす(跳ね戻らない)
+  if (mesh.userData.coverAnim) {
+    const group: BattleObject3DLike[] = Array.isArray(mesh.userData.coverAnim.group)
+      ? mesh.userData.coverAnim.group : [mesh];
+    group.forEach((m) => {
+      const anim = coverFormationAnimFor(m);
+      if (anim && anim.holdUntil < now + COVER_CENTER_MOTION.holdMs) {
+        anim.holdUntil = now + COVER_CENTER_MOTION.holdMs;
+      }
+    });
+    return;
   }
-  // 2026/12/14 夜間点検: 固定1150msでは敵通常攻撃の着弾(約1468ms)前に戻り切っていた。
-  // 着弾まで保持し、その後戻る長さにする(攻撃時間・数値は不変)。
-  mesh.userData.coverAnim = {
-    start: battleNow(), duration: 1750,
-    fromX: mesh.position.x, fromZ: mesh.position.z, toX, toZ,
-    // loop57: 腕の絶対値上書き(-0.4*brace)で待機角度から0へ跳んでいたため
-    // 開始角度を控え、従来の構え(-0.4)へ寄せる(保持姿勢・長さ不変)。
-    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
-    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
-  };
+  const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
+  const allyModelsPool: BattleObject3DLike[] = (window as any).allyModels || [];
+  const isEnemy = enemyModels.includes(mesh);
+  const facing = isEnemy ? 1 : -1;
+  const pool = (isEnemy ? enemyModels : allyModelsPool).filter(Boolean);
+  const members: CoverFormationMember[] = pool.map((m) => {
+    const entity = m.userData ? (m.userData.fighter || m.userData.enemy) : null;
+    const alive = !entity || typeof entity.hp !== 'number' || entity.hp > 0;
+    return {
+      x: typeof m.userData?.baseX === 'number' ? m.userData.baseX : m.position.x,
+      z: typeof m.userData?.baseZ === 'number' ? m.userData.baseZ : m.position.z,
+      active: m.visible !== false && alive && !m.userData?.fainted && !m.userData?.defeatAnim,
+    };
+  });
+  const covererIndex = pool.indexOf(mesh);
+  if (covererIndex < 0) {
+    // 列にいないモデル(単体表示等)は従来どおり少し前へ出るだけにする
+    mesh.userData.coverAnim = {
+      start: now, holdUntil: now + COVER_CENTER_MOTION.holdMs,
+      returnMs: COVER_CENTER_MOTION.returnMs, fromStep: 0,
+      fromX: mesh.position.x, fromZ: mesh.position.z,
+      armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+      armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+      toX: mesh.position.x, toZ: mesh.position.z + facing * 0.35,
+      group: [mesh],
+    };
+    return;
+  }
+  const coveredIndex = coveredMesh ? pool.indexOf(coveredMesh) : -1;
+  const targets = coverCenterFormation(members, covererIndex, coveredIndex, facing);
+  const group: BattleObject3DLike[] = [];
+  pool.forEach((m, i) => {
+    const target = targets[i];
+    if (!target || target.role === 'stay') return;
+    const prev = coverFormationAnimFor(m);
+    const fromStep = prev ? coverFormationStep(now, prev) : 0;
+    const anim = {
+      start: now, holdUntil: now + COVER_CENTER_MOTION.holdMs,
+      returnMs: COVER_CENTER_MOTION.returnMs, fromStep,
+      fromX: members[i]!.x, fromZ: members[i]!.z,
+      armLBaseX: m.userData.armL ? m.userData.armL.rotation.x : 0,
+      armRBaseX: m.userData.armR ? m.userData.armR.rotation.x : 0,
+      toX: target.x, toZ: target.z,
+      leader: mesh, group,
+    };
+    if (i === covererIndex) m.userData.coverAnim = anim;
+    else m.userData.coverGatherAnim = anim;
+    group.push(m);
+  });
 }
 window.playCoverStepMotion = playCoverStepMotion;
 
 function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
-  const a = mesh.userData ? mesh.userData.coverAnim : null;
+  const a = coverFormationAnimFor(mesh);
   if (!a) return;
-  const t = Math.min(1, (battleNow() - a.start) / a.duration);
-  if (t >= 1) { delete mesh.userData.coverAnim; return; }
-  const step = t < 0.15 ? 1 - Math.pow(1 - t / 0.15, 3) : t < 0.86 ? 1 : 1 - (t - 0.86) / 0.14;
+  const now = battleNow();
+  // かばう役が倒れたら隊形は解く(守られる側だけ集まったまま残さない)
+  const leader = a.leader as BattleObject3DLike | undefined;
+  if (leader && leader !== mesh && (leader.userData?.fainted || leader.userData?.defeatAnim)
+      && a.holdUntil > now) {
+    a.holdUntil = now;
+    a.returnMs = COVER_CENTER_MOTION.returnMs;
+  }
+  const step = coverFormationStep(now, a);
+  if (now >= a.holdUntil + (typeof a.returnMs === 'number' ? a.returnMs : COVER_CENTER_MOTION.returnMs)) {
+    if (mesh.userData.coverAnim === a) delete mesh.userData.coverAnim;
+    if (mesh.userData.coverGatherAnim === a) delete mesh.userData.coverGatherAnim;
+    return;
+  }
   mesh.position.x += (a.toX - a.fromX) * step;
   mesh.position.z += (a.toZ - a.fromZ) * step;
-  mesh.position.y += Math.sin(Math.min(1, t / 0.15) * Math.PI) * 0.05 * (t < 0.15 ? 1 : 0);
+  // 集まる・戻る間だけ小さく跳ねる(保持中は接地。両端で0)
+  const gatherP = Math.min(1, Math.max(0, (now - a.start) / COVER_CENTER_MOTION.gatherMs));
+  if (gatherP < 1) mesh.position.y += Math.sin(gatherP * Math.PI) * COVER_CENTER_MOTION.hop;
+  // 守られる側は腕を構えず、かばう役の後ろへ寄るだけにする
+  if (!mesh.userData.coverAnim) return;
   const brace = Math.min(1, step * 1.4);
   // 反撃中は腕・武器を反撃モーションに任せる(飛び出しの構えで上書きしない)
   if (mesh.userData.counterAnim) return;
@@ -4881,8 +5068,16 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   // モーションの位置へ上乗せする(行動時間・着弾のタイミングは今まで通り)。
   const approachTarget = meta && meta.targetMesh ? meta.targetMesh : null;
   if (approachTarget && approachTarget !== mesh && !(meta && meta.bossUltimate) && !mesh.userData.isGiantBoss) {
-    const tBaseX = approachTarget.userData && approachTarget.userData.baseX !== undefined ? approachTarget.userData.baseX : approachTarget.position.x;
-    const tBaseZ = approachTarget.userData && approachTarget.userData.baseZ !== undefined ? approachTarget.userData.baseZ : approachTarget.position.z;
+    // かばう隊形で真ん中へ出ている相手には、その位置へ踏み込む
+    // (定位置へ踏み込むと、受け止めるかばう役と攻撃がずれて見える)
+    const coverTargetAnim = approachTarget.userData
+      ? (approachTarget.userData.coverAnim || approachTarget.userData.coverGatherAnim) : null;
+    const tBaseX = coverTargetAnim && typeof coverTargetAnim.toX === 'number'
+      ? coverTargetAnim.toX
+      : (approachTarget.userData && approachTarget.userData.baseX !== undefined ? approachTarget.userData.baseX : approachTarget.position.x);
+    const tBaseZ = coverTargetAnim && typeof coverTargetAnim.toZ === 'number'
+      ? coverTargetAnim.toZ
+      : (approachTarget.userData && approachTarget.userData.baseZ !== undefined ? approachTarget.userData.baseZ : approachTarget.position.z);
     const worldHeightOf = (m: BattleObject3DLike): number => {
       const top = m.userData && typeof m.userData.modelTopY === 'number' ? m.userData.modelTopY : 1;
       const sc = m.userData && typeof m.userData.baseScale === 'number' ? m.userData.baseScale : 1;
@@ -7051,7 +7246,7 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   delete mesh.userData.faintAnim;
   // 反撃で倒れた場合など、古い攻撃・被弾・防御状態が残ると復活直後に
   // 期限切れの終了処理が走り着地の弾みと競合する。まとめて消す
-  for (const k of ['atkAnim','hitAnim','defendAnim','counterAnim','coverAnim','mimicAnim','chargeStartAnim','landAnim','bossSkillChargeAnim','settleAnim','victoryAnim','coopAnim','enterAnim']) {
+  for (const k of ['atkAnim','hitAnim','defendAnim','counterAnim','coverAnim','coverGatherAnim','mimicAnim','chargeStartAnim','landAnim','bossSkillChargeAnim','settleAnim','victoryAnim','coopAnim','enterAnim']) {
     delete mesh.userData[k];
   }
   // 2026/12/16 モーション点検loop10: 倒れる直前の攻撃で振り切った武器・前部
@@ -7706,6 +7901,7 @@ function updateAttackMotions() {
       if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
       if (mesh.userData.stanceGlow) setStanceGlow(mesh, null);
       if (mesh.userData.coverAnim) delete mesh.userData.coverAnim;
+      if (mesh.userData.coverGatherAnim) delete mesh.userData.coverGatherAnim;
       if (mesh.userData.isSakuramochi && !mesh.userData.sakuramochiDownResetDone) {
         mesh.userData.sakuramochiDownResetDone = true;
         resetSakuramochiParts(mesh);

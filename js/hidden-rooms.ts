@@ -971,7 +971,6 @@ function updateHiddenRooms(dt: number = 0.016): void {
       if (mat) mat.opacity = eased;
     }
     // 2026/12/16: 「壁の向こうから音」の手がかり表示は外した
-    }
     // 壁の近くでのヒントとZ破壊
     if (dist > HIDDEN_ROOM_BREAK_RANGE) continue;
     if ((keys['z'] || keys['enter']) && now > hiddenRoomInteractUntil) {

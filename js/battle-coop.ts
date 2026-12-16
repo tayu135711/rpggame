@@ -1143,7 +1143,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 乱舞: 1人ずつの突撃。踏み込みの風切り音 → 当たる瞬間にダメージを入れる
   plan.rows.forEach((row, i) => {
     // 2026/12/11 修正(音の仕上げ): 突撃は全員が刀音(thrust)だったため、体の動きの風切り音にそろえた
-    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('normal'); } });
+    // 2026/12/16 修正: 前の突撃で的が倒れていたら、残りの突撃音も出さない
+    // (ダメージは止まっていたが、音だけ残って当たっているように聞こえていた)。
+    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (!coopTargetAlive()) { coopEndedByKill = true; return; } if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('normal'); } });
     events.push({ at: coopStrikeImpactAt(i, n), run: () => {
       // 2026/12/10 仕様変更: 前の突撃で的が倒れていたら、乗り換えずにここで終了する。
       if (!coopTargetAlive()) { coopEndedByKill = true; return; }
@@ -1174,12 +1176,16 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   });
 
   // 集結: 炎の柱が立つ
+  // 2026/12/16 修正: 乱舞で的が倒れていたら集結の閃光・音・属性エフェクトも出さない
+  // (フィニッシュのダメージは止まっていたが、倒れた的への演出だけ残っていた)。
   events.push({ at: COOP_PHASE.gatherFrom, run: () => {
+    if (!coopTargetAlive()) { coopEndedByKill = true; disposePillar(); return; }
     flashOrange(0.3);
     pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
     coopElementSfx('skillReady', element);
   } });
   [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
+    if (!coopTargetAlive()) { coopEndedByKill = true; return; }
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2, sourceMesh: meshes[0] || null });
   } }));
 

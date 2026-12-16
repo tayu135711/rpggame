@@ -1123,7 +1123,7 @@ function updateStage7Gimmicks(dt: number): void {
       animateStage7Steam(g.mesh, envMs, onThis ? 1 : 0.45, dt);
       if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
         stage7GrillHintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと ジューッと焼けて てきが 寄ってくるよ');
+        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと跳ねて ジューッと焼けて てきが 寄ってくるよ');
       }
     }
     const next = stage7GrillNextState(stage7GrillWasOn, onGrill, stage7GrillTimer, dt, airborne);

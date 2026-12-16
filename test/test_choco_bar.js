@@ -127,7 +127,7 @@ console.log('-- 出現 --');
   check('出現: ミミックと同じ強さの式を使う(getMimicStatsForStage)', /function spawnChocoBar[\s\S]*?getMimicStatsForStage\(currentStageNo\)/.test(mazeSrc));
   // 2026/12/14 硬さ調整: HPはミミック式の0.7倍、報酬基準はミミック式のまま
   check('出現: 板チョコ専用の式を使う(getChocoBarStatsForStage)', /function spawnChocoBar[\s\S]*?getChocoBarStatsForStage\(currentStageNo\)/.test(mazeSrc));
-  check('出現: 経験値・コイン基準はミミック式HPで固定(rewardBaseHp)', mazeSrc.includes('rewardBaseHp: mimicStats.hp'));
+  check('出現: 経験値・コイン基準はミミック式HPで固定(rewardBaseHp)', mazeSrc.includes('rewardBaseHp: mimicStats.rewardHp'));
   check('出現: ENEMY_TYPES から板チョコを引く', mazeSrc.includes("ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')"));
   check('出現: 守りボス(isGuardBoss)で壁の敵(isChocoBar)', /function spawnChocoBar[\s\S]*?isGuardBoss: true, isChocoBar: true/.test(mazeSrc));
   // 2026/12/13 変更: 即戦闘ではなく追ってくる形になったため文言も追跡に合わせた
@@ -149,7 +149,7 @@ console.log('-- 出現の実行 --');
   ctx.rollDisplayLevelForStage = () => 1;
   // getMimicStatsForStage の帯基準(HP=帯中央値×3、こうげき=帯最大×1.6)をステージ2で再現する
   // ステージ2の帯: HP出現値 75/84/87 の中央値84×3=252、こうげき最大11×1.6=18
-  ctx.getMimicStatsForStage = () => ({ hp: 252, atk: 18 });
+  ctx.getMimicStatsForStage = () => ({ hp: 252, atk: 18, rewardHp: 252 });
   // 2026/12/14 硬さ調整: HPだけ0.7倍(252→176)、こうげきは同じ
   ctx.getChocoBarStatsForStage = () => ({ hp: 176, atk: 18 });
   ctx.ENEMY_TYPES = [{

@@ -76,7 +76,7 @@ check(ENEMY_STAGE_SCALE[12].bossAtk === 1.60 && ENEMY_STAGE_SCALE[13].bossAtk ==
   '終盤ボス(S12〜17)のbossAtkが回復必須水準へ引き上げ済み(2026/12/14)');
 check(ENEMY_STAGE_SCALE[6].bossAtk === 1.35 && ENEMY_STAGE_SCALE[9].bossAtk === 1.50,
   '中盤ボス(S6〜9)のbossAtkは不変');
-check(!ENEMY_STAGE_SCALE[1] && !ENEMY_STAGE_SCALE[5], '序盤(S1〜5)は倍率表に無く従来どおり');
+check(ENEMY_STAGE_SCALE[1].bossAtk === 0.90 && !ENEMY_STAGE_SCALE[5], '序盤はS1〜3だけやわらかく(bossAtk×0.90、2026/12/16)、S4・5は倍率表に無く従来どおり');
 
 // デバフ無効の判定
 check(isDebuffImmuneBoss({ isBoss: true }, 13) === true, 'S13ボスはデバフ無効');

@@ -3,7 +3,8 @@
  *
  * 目的: 「ステージが進むにつれて味方の強さに敵が追いついていない。ステージ12の
  * 敵がすぐ倒れて弱い」という実機感想への対応を固定する。
- *  - 序盤(ステージ1〜5)は現行維持(倍率1)
+ *  - 序盤(ステージ4・5)は現行維持(倍率1)。ステージ1〜3は2026/12/16に
+ *    ユーザー要望で雑魚×0.85・ボス×0.90へやわらかくした(報酬基準は固定)
  *  - 中盤以降(6〜9・11〜17)は雑魚・ボスとも味方の成長に追いつく倍率が掛かる
  *  - ステージ10(試練・EX)・イベント・無限の島は対象外(倍率1)
  *  - ステージ11ボス(おにぎりロード HP6000・攻撃52)の水準は変えない
@@ -73,12 +74,18 @@ const scaleHp = loadActualFunction('js/config.ts', 'scaleEnemyHp', {
 }).invoke;
 
 console.log('=== 倍率表 ===');
-for (const s of [1, 2, 3, 4, 5, 10, 18, 101, 102, 103, 104, 105]) {
+for (const s of [4, 5, 10, 18, 101, 102, 103, 104, 105]) {
   const v = getScale(s);
   check(v.hp === 1 && v.atk === 1 && v.bossHp === 1 && v.bossAtk === 1,
     `ステージ${s}は対象外(倍率1)`);
 }
 check(getScale(null).hp === 1 && getScale(undefined).atk === 1, 'stageNoなしは倍率1(海上・イベント等の従来経路)');
+// 2026/12/16 序盤のやわらかさ調整: S1〜3は雑魚×0.85・ボス×0.90
+for (const s of [1, 2, 3]) {
+  const v = getScale(s);
+  check(v.hp === 0.85 && v.atk === 0.85 && v.bossHp === 0.90 && v.bossAtk === 0.90,
+    `ステージ${s}はやわらかく(雑魚HP・こうげき×0.85、ボスHP・こうげき×0.90)`);
+}
 for (const s of [6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
   const v = getScale(s);
   check(v.hp > 1 && v.atk > 1, `ステージ${s}の雑魚はHP×${v.hp}・こうげき×${v.atk}`);
@@ -117,7 +124,9 @@ for (const [s, [hp, bossHp]] of Object.entries(HARDNESS_HP)) {
 
 console.log('=== scaleEnemyHp ===');
 check(scaleHp(100) === 150, 'stageNoなし: 100→150(従来どおり×1.5)');
-check(scaleHp(100, 5) === 150, 'ステージ5: 100→150(序盤は現行維持)');
+check(scaleHp(100, 5) === 150, 'ステージ5: 100→150(現行維持)');
+check(scaleHp(100, 1) === 128, 'ステージ1: 100→128(×1.5×0.85、やわらかく)');
+check(scaleHp(65, 3) === 83, 'ステージ3いちごスライム: 65→83(変更前98)');
 check(scaleHp(132, 12) === 594, 'ステージ12プレッツェルの騎士: 132→594');
 check(scaleHp(64, 12) === 288, 'ステージ12毒きのこ(雑魚配置): 64→288');
 check(scaleHp(100, 101) === 150, 'イベント101: 100→150(対象外)');
@@ -162,6 +171,16 @@ const marronHp = Math.round(marron.baseHp * 7.7 * getScale(12).bossHp);
 check(marronHp === 4528, `マロンライダーの出現HPは4528(第2形態込み総計9056): ${marronHp}`);
 const marronUltAvg = Math.round(marron.atk * 1.6) * 0.75 * getScale(12).bossAtk * 1.05 * 2.35;
 check(marronUltAvg > 165 && marronUltAvg < 180, `マロンライダーの必殺平均は約172: ${marronUltAvg.toFixed(1)}`);
+
+// 2026/12/16 序盤のやわらかさ調整: ボス出現HPの実数値と報酬基準の固定
+const bossHpOf = (stage, mult) => Math.round(types[CFG.STAGE_BOSS_TYPE_IDX[stage]].baseHp * mult * getScale(stage).bossHp);
+check(bossHpOf(1, 3.3) === 208, `ステージ1ケーキ王の出現HPは208(変更前231): ${bossHpOf(1, 3.3)}`);
+check(bossHpOf(2, 5.0) === 428, `ステージ2羊羹将軍の出現HPは428(変更前475): ${bossHpOf(2, 5.0)}`);
+check(bossHpOf(3, 5.5) === 569, `ステージ3マスクメロン将軍の出現HPは569(変更前633): ${bossHpOf(3, 5.5)}`);
+check(maze.includes('rewardBaseHp: mimicStats.rewardHp'),
+  'ミミック・板チョコの報酬基準はやわらかくする前のHPで固定');
+check(read('js/config.ts').includes('Math.max(1, stageScale.bossHp)'),
+  '悪夢ピエロの報酬基準はやわらかくする前で固定');
 
 if (failures > 0) { console.log(`\n${failures}件失敗`); process.exit(1); }
 console.log('\n全て合格');

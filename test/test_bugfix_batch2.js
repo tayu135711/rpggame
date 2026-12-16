@@ -340,7 +340,7 @@ check('バックアップがあるときは確認ダイアログで復元を聞�
     vm.createContext(ctxUnloaded);
     const resUnloaded = runJsIn(ctxUnloaded, 'js/save.ts', codeUnloaded, '{ blockedUnloaded, writesUnloaded, okNoSave, writesNoSave }');
     check('未読み込みで既存セーブがある間はセーブせず false を返す', resUnloaded.blockedUnloaded === false && resUnloaded.writesUnloaded === 0);
-    check('未読み込みでもセーブが無ければセーブできる', resUnloaded.okNoSave === true && resUnloaded.writesNoSave > 0);
+    check('未読み込みではセーブが無くても初期セーブを作らない(2026/12/16)', resUnloaded.okNoSave === false && resUnloaded.writesNoSave === 0);
   }
 }
 

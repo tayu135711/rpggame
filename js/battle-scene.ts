@@ -429,6 +429,7 @@ function getBattleBiomeBuilder(stageNo: number, random: () => number): (() => an
     case 8: return () => random() < 0.5 ? window.buildLeafyTreeProp(0xd8a850, 0x6a4a28) : window.buildBerryBushProp(0x7a8a3a, 0xf0d888);
     case 12: return () => window.buildPineTreeProp(0x223a24, 0x2a2018);
     case 901: return () => window.buildRockClusterProp(0x5a7a8a, random); // 海上戦闘: 海の岩礁
+    case 916: return () => window.buildRockClusterProp(0x3a2a24, random); // 龍のマグマ: 黒い岩
     default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
   }
 }
@@ -498,6 +499,7 @@ const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
   104: ['crystal', 'pillar', 'crystal'], // 宇宙ステーション: 結晶と柱
   105: ['rockCluster', 'crystal', 'rockCluster'], // 魚のうらみ: 岩と水色の結晶(魚介のステージ6と同じ)
   901: ['rockCluster', 'rockCluster', 'rockCluster'], // 海上戦闘: 岩礁
+  916: ['rockWall', 'crystal', 'rockWall'], // 龍のマグマ: 黒い岩壁と燃える結晶(左右へ逃がして龍を塞がない)
 };
 const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
 
@@ -525,6 +527,7 @@ function arenaMidgroundColors(stageNo: number): { rock: number; pillar: number; 
     // 2026/12/05 追加: 専用テーマを持たせたステージの中景色
     case 14: return { ...base, crystal: 0xbfe8ff };
     case 16: return { ...base, crystal: 0xff7a3a };
+    case 916: return { ...base, rock: 0x4a3428, crystal: 0xff7a2a }; // 龍のマグマ: 岩は真っ黒にせず龍の輪郭を残す
     case 17: return { ...base, leaf: 0x2a4a2e, trunk: 0x1c1410 };
     case 104: return { ...base, crystal: 0x8fd9ff };
     default: return base;
@@ -637,9 +640,10 @@ function populateBattleArenaMidground(stageNo: number): void {
     let x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
     let z = -4.9 - random() * 2.0;
     let scaleMul = 1;
-    if (stageNo === 16) {
+    if (stageNo === 16 || stageNo === 916) {
       // 2026/12/14 実機指摘「龍の戦闘が岩などで見えない」: 大きな龍の
       // 後ろ中央に岩が重ならないよう、左右へ逃がして奥へ下げ、小さくする。
+      // 916(龍のマグマ戦闘背景)も同じ扱いにする。
       x = (i === 0 ? -3.9 : i === count - 1 ? 3.9 : (x < 0 ? -2.6 : 2.6));
       z = -6.4 - random() * 1.2;
       scaleMul = 0.72;
@@ -676,6 +680,7 @@ const BATTLE_LIGHT_SHAFT_CONFIG: Record<number, { count: number; opacity: number
   11: { count: 3, opacity: 0.14, color: 0xb693e6 }, // 深淵: 紫の光
   12: { count: 4, opacity: 0.15, color: 0xd3ffb4 }, // 不気味な森: 緑の木漏れ日
   16: { count: 3, opacity: 0.13, color: 0xffb36b }, // あめ細工の回廊: 夕方の暖色の光(暗い背景で龍の輪郭を出す)
+  916: { count: 3, opacity: 0.12, color: 0xff9a4a }, // 龍のマグマ: 熱気の橙の光(黒と赤の龍の輪郭を出す)
   17: { count: 3, opacity: 0.13, color: 0x9fe89a }, // 最終決戦の間: 菌の緑の光
 };
 const BATTLE_LIGHT_SHAFT_DEFAULT = { count: 2, opacity: 0.07, color: 0xfff2c8 };
@@ -777,6 +782,10 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   105: { skyTop: '#8fd0dc', skyHorizon: '#14506e', groundInner: '#bfe0d2', groundOuter: '#1e5a72', hemiSky: '#d8f4f6', hemiGround: '#1a4a5e', hemiIntensity: 0.74, sunColor: '#e8fbff', sunIntensity: 0.51, fogNear: 9, fogFar: 24 }, // 魚のうらみ: 水色→深い海の青、海砂風の地面
   // 2026/12/06 追加: 海上の敵船との戦闘 (船の甲板の上)。青い海と空、木の甲板風の地面。
   901: { skyTop: '#7ec8ee', skyHorizon: '#cfeef8', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8f6ff', hemiGround: '#2a6a8a', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.5 },
+  // 2026/12/16 追加: 裏ボス龍の戦闘だけのマグマ背景(916)。ステージ16通常戦闘(16)は変えない。
+  // 地平線は龍の黒い体がシルエットで読める明るさの橙にし、地面は黒い岩盤寄りにする。
+  // 光は暖色で味方も沈まない強さにし、霧は龍までの距離で効かせない。
+  916: { skyTop: '#5e2414', skyHorizon: '#c65a24', groundInner: '#6e3a22', groundOuter: '#33201a', hemiSky: '#ffd2ae', hemiGround: '#662a16', hemiIntensity: 0.82, sunColor: '#ffb37a', sunIntensity: 0.56, fogNear: 9, fogFar: 24 }, // 龍のマグマ: 煙る赤茶の空→橙の地平線、黒い岩盤の地面
 };
 const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
   skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
@@ -795,6 +804,7 @@ const STAGE_SKY_LANDMARK_COLORS: Record<number, number> = {
   14: 0xcfeaff, 15: 0xffd9a0, 16: 0xff8a5a, 17: 0x9fe89a,
   101: 0xa8ecd8, 102: 0xffc86a, 103: 0xffe09b, 104: 0x8fd9ff, 105: 0xbdeeff,
   901: 0xfff2b8, // 海上戦闘: 太陽の光輪
+  916: 0xffa04a, // 龍のマグマ: 溶岩の光輪
 };
 
 /** ステージの空に遠景の光輪を置き、空のグラデーションに視線の目印を加える。 */
@@ -904,6 +914,38 @@ function buildBattleGroundTexture(stageNo: number): any {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // 2026/12/16 追加(龍のマグマ916): 黒い岩盤に赤いマグマのひび割れを描く。
+  // 味方・龍の足元が真っ赤に染まらないよう、ひびは細くまばらにする。
+  if (stageNo === 916) {
+    const cracks: { x: number; y: number }[][] = [];
+    for (let i = 0; i < 18; i++) {
+      let x = Math.random() * 256, y = Math.random() * 256;
+      let ang = Math.random() * Math.PI * 2;
+      const pts = [{ x, y }];
+      const segs = 3 + Math.floor(Math.random() * 4);
+      for (let s = 0; s < segs; s++) {
+        ang += (Math.random() - 0.5) * 1.1;
+        x += Math.cos(ang) * (14 + Math.random() * 24);
+        y += Math.sin(ang) * (14 + Math.random() * 24);
+        pts.push({ x, y });
+      }
+      cracks.push(pts);
+    }
+    const strokeCracks = (style: string, width: number) => {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      cracks.forEach((pts) => {
+        ctx.beginPath();
+        pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+        ctx.stroke();
+      });
+    };
+    strokeCracks('rgba(156,36,6,0.65)', 3);
+    strokeCracks('#e64e0a', 1.6);
+    strokeCracks('#ffb02e', 0.8);
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
@@ -1199,10 +1241,84 @@ function buildSeaBattleBackdrop(): any {
   return group;
 }
 
+/**
+ * 龍のマグマ戦闘背景 (2026/12/16 追加): 黒い岩壁・マグマだまり・
+ * 岩を伝う流れ・火の粉。発光素材だけで表現し点光源は増やさない。
+ * 龍の真後ろ中央は空けて、黒と赤の体が背景の赤に同化しないようにする。
+ */
+function buildDragonMagmaBattleBackdrop(): any {
+  const group = new THREE.Group();
+  group.name = 'dragon-magma-battle-backdrop';
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x3a2a24, flatShading: true, roughness: 1 });
+  const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x2a1d17, flatShading: true, roughness: 1 });
+  // 奥の岩壁: 中央を空けて左右に大きな岩の柱を立てる
+  const spires: [number, number, number, number][] = [
+    [-7.5, -10.5, 1.5, 5.2], [-5.2, -11.5, 1.2, 4.0], [-3.4, -12.5, 1.0, 3.0],
+    [3.4, -12.5, 1.0, 3.2], [5.2, -11.5, 1.2, 4.2], [7.5, -10.5, 1.5, 5.0],
+    [-9.5, -7.5, 1.3, 4.2], [9.5, -7.5, 1.3, 4.4],
+  ];
+  spires.forEach(([x, z, r, h], i) => {
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), i % 2 === 0 ? rockMat : rockDarkMat);
+    spire.name = 'dragon-magma-battle-rock';
+    spire.position.set(x, h / 2 - 0.1, z);
+    spire.rotation.y = i * 0.7;
+    group.add(spire);
+  });
+  // マグマだまり: 敵・味方の列の左右と奥に置く(足元中央は空ける)
+  const poolMats = [0x9c2406, 0xf05a0c, 0xffa02a].map((hex) => new THREE.MeshBasicMaterial({ color: hex }));
+  const pools: [number, number, number][] = [
+    [-5.6, -5.2, 1.5], [5.8, -5.6, 1.35], [-6.8, -1.8, 1.1],
+    [7.0, -1.4, 1.0], [-4.2, -8.6, 1.25], [4.4, -8.8, 1.15],
+  ];
+  pools.forEach(([x, z, r]) => {
+    [1, 0.58, 0.24].forEach((s, layer) => {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(r * s, 24), poolMats[layer]);
+      pool.name = layer === 0 ? 'dragon-magma-battle-pool' : 'dragon-magma-battle-pool-core';
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x + layer * 0.22, 0.045 + layer * 0.008, z + layer * 0.1);
+      pool.scale.set(1 - layer * 0.12, 0.72 * (1 + layer * 0.1), 1);
+      group.add(pool);
+    });
+  });
+  // 岩を伝うマグマの流れ(奥の左右。中央は空ける)
+  const fallMat = new THREE.MeshBasicMaterial({ color: 0xff6a12, transparent: true, opacity: 0.92 });
+  const fallCoreMat = new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.95 });
+  ([[-6.4, -10.2], [-4.4, -11.2], [4.4, -11.2], [6.4, -10.2]] as [number, number][]).forEach(([x, z]) => {
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 3.4), fallMat);
+    fall.name = 'dragon-magma-battle-fall';
+    fall.position.set(x, 1.7, z);
+    group.add(fall);
+    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 3.4), fallCoreMat);
+    core.position.set(x, 1.7, z + 0.02);
+    group.add(core);
+  });
+  // 火の粉(Points1つ、点光源なし)
+  const emberCount = 90;
+  const emberPos = new Float32Array(emberCount * 3);
+  const random = createBattleBackgroundRandom(916);
+  for (let i = 0; i < emberCount; i++) {
+    emberPos[i * 3] = (random() - 0.5) * 15;
+    emberPos[i * 3 + 1] = 0.3 + random() * 3.2;
+    emberPos[i * 3 + 2] = -1 - random() * 9;
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const embers = new THREE.Points(emberGeo, new THREE.PointsMaterial({
+    color: 0xffa03a, size: 0.08, transparent: true, opacity: 0.8, depthWrite: false,
+  }));
+  embers.name = 'dragon-magma-battle-embers';
+  group.add(embers);
+  group.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; });
+  return group;
+}
+(window as any).buildDragonMagmaBattleBackdrop = buildDragonMagmaBattleBackdrop;
+
 function updateBattleBackground(): void {
   // 2026/12/06 追加: 海上の敵船との戦闘は専用の海の背景 (901) を使う。
+  // 2026/12/16 追加: 裏ボス龍との戦闘は専用のマグマ背景 (916) を使う。
   // currentStageNo 自体は代表ステージ (レベル・捕獲・BGMの帯) のまま変えない。
-  const currentStage: number = (window as any).__seaBattleBg ? 901 : (currentStageNo || 1);
+  const isDragonMagmaBattle = (window as any).dragonBossActive === true && currentStageNo === 16;
+  const currentStage: number = (window as any).__seaBattleBg ? 901 : isDragonMagmaBattle ? 916 : (currentStageNo || 1);
   const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   const islandOverlayForBg = document.getElementById('island-overlay');
   const islandVisibleForBg = islandOverlayForBg ? islandOverlayForBg.style.display !== 'none' : false;
@@ -1304,6 +1420,7 @@ function updateBattleBackground(): void {
     battleBgGroup.add(buildBattleSkyLandmark(currentStage));
     if (currentStage === 10) battleBgGroup.add(buildBattleAltarBackdrop());
     if (currentStage === 901) battleBgGroup.add(buildSeaBattleBackdrop());
+    if (currentStage === 916) battleBgGroup.add(buildDragonMagmaBattleBackdrop());
 
     battleHorizonLine = buildBattleHorizonLine(currentStage);
     if (battleHorizonLine) battleBgGroup.add(battleHorizonLine);

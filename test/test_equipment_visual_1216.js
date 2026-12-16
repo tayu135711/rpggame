@@ -162,6 +162,51 @@ for (const fighter of [
     && model.children[0].material.color.getHex() === before);
 }
 
+/* ブロック型主人公: 四角い頭に対して帽子が小さく載るだけ・浮く・沈みすぎない */
+{
+  const expected = {
+    1: { width: [1.04, 1.16], bottom: [-0.22, -0.10] },
+    2: { width: [1.14, 1.26], bottom: [-0.11, 0.01] },
+    3: { width: [1.04, 1.16], bottom: [-0.21, -0.09] },
+    4: { width: [1.06, 1.18], bottom: [-0.05, 0.07] },
+    5: { width: [1.28, 1.40], bottom: [-0.11, 0.01] },
+  };
+  for (let rarity = 1; rarity <= 5; rarity++) {
+    const model = new THREE.Group();
+    const torso = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 1.2, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xdd8833 }),
+    );
+    torso.position.y = 0.6;
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.565, 0.508, 0.565),
+      new THREE.MeshStandardMaterial({ color: 0xffaa55 }),
+    );
+    head.position.y = 1.461;
+    model.add(torso, head);
+    model.userData.isBlockyHero = true;
+    model.userData.heroForm = 'human';
+    model.userData.head = head;
+    context.attachEquipmentVisuals(model, {
+      name: '主人公', isTrainer: true, form: 'human', equips: equips(rarity, ['頭']),
+    });
+    const hatBox = boxOf(tagged(model, 'hat'));
+    const widthRatio = Math.max(hatBox.max.x - hatBox.min.x, hatBox.max.z - hatBox.min.z) / 0.565;
+    const bottomRatio = (hatBox.min.y - 1.715) / 0.508;
+    const centerX = (hatBox.min.x + hatBox.max.x) / 2;
+    const centerZ = (hatBox.min.z + hatBox.max.z) / 2;
+    check(`ブロック主人公 頭★${rarity}: 帽子幅が頭幅相当`,
+      widthRatio >= expected[rarity].width[0] && widthRatio <= expected[rarity].width[1],
+      `widthRatio=${widthRatio}`);
+    check(`ブロック主人公 頭★${rarity}: 帽子下端が浮かず沈みすぎない`,
+      bottomRatio >= expected[rarity].bottom[0] && bottomRatio <= expected[rarity].bottom[1],
+      `bottomRatio=${bottomRatio}`);
+    check(`ブロック主人公 頭★${rarity}: 帽子中心が頭中心`,
+      Math.abs(centerX) < 0.02 && Math.abs(centerZ) < 0.02,
+      `center=${centerX},${centerZ}`);
+  }
+}
+
 /* 人間型の主人公: 従来どおり帽子・マフラー・靴・★5オーラが出る */
 {
   const model = context.buildTrainerModel({ clothed: true, hatless: true, bootless: true, appearance: 'cap' });

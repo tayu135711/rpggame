@@ -165,7 +165,9 @@ function buildKeganiMan(opts: any = {}) {
     stalk.position.set(ex, 1.42, 0.46);
     stalk.rotation.x = -0.35;
     g.add(stalk);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xff3020 }));
+    const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xffc94d }); // 敵ボスの目は金色(2026/12/16委任判断)
+    eyeMat.userData = { preserveBossEyeColor: !opts.ally };
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), eyeMat);
     eye.position.set(ex, 1.56, 0.6);
     g.add(eye);
   });

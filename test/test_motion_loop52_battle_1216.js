@@ -62,7 +62,9 @@ check('敵通常攻撃: 腕zが歩み寄り終盤で0→0.35へ開き繰り出�
   check('平手/爪: 境界の汎用腕値(右0.318/左0.159)から当たる瞬間までに消える包絡',
     near(-armSwing * 1.1, 0.31812706396382734) && near(-armSwing * 0.55, 0.15906353198191367)
     && near(Math.sin(0.3 * Math.PI) * 0.12, 0.0970820393249937)
-    && fxSrc.includes('const pbArm = phaseBlend(windupEnd, (a.type === \'doubleSlap\' ? 0.415 : a.type === \'claw\' ? 0.64 : 0.68) - windupEnd);')
+    // 2026/12/16 追随(龍の爪): dragonClaw の着弾0.6が包絡の終点に増えた。
+    // 既存の平手0.68/爪0.64/二連0.415 は不変。
+    && fxSrc.includes('const pbArm = phaseBlend(windupEnd, (a.type === \'doubleSlap\' ? 0.415 : a.type === \'dragonClaw\' ? 0.6 : a.type === \'claw\' ? 0.64 : 0.68) - windupEnd);')
     && fxSrc.includes('+ genR * pbArm') && fxSrc.includes('+ genL * pbArm'));
   check('平手/爪: 戻りは打撃終わりの専用腕(x/z)から基準へ減衰(旧は汎用へ跳び戻り・z残留)',
     fxSrc.includes('mesh.userData.armL.rotation.z = 0.58 * armBack;')

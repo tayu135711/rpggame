@@ -210,11 +210,14 @@ function buildStoneGolemModel(): any {
 
 const STONE_GOLEM_CLIPS: Record<string, string> = {
   idle: 'Idle', attack: 'Attack', hit: 'Roar', death: 'Die', joy: 'Roar', charge: 'Roar', walk: 'Walk',
+  // 2026/12/16 追加(ユーザー決定): 素材にあったが未使用だった Run を、
+  // 味方追従で主人公のダッシュ・追いつき時に party.ts が速度しきい値で選ぶ。
+  run: 'Run',
 };
 
 /**
  * 素材のアニメーションを切り替える。
- * kind: 'idle' | 'attack' | 'hit' | 'death' | 'joy' | 'charge' | 'walk'
+ * kind: 'idle' | 'attack' | 'hit' | 'death' | 'joy' | 'charge' | 'walk' | 'run'
  * durationMs を渡すと、その長さに合うよう再生速度を調整する。
  * death は最後の姿勢で止め、それ以外は終わったら待機へ戻る。
  */
@@ -226,14 +229,16 @@ function playStoneGolemClip(model: any, kind: string, durationMs?: number): void
   const next = ud.golemActions[clipName];
   if (!next) return;
   const prev = ud.golemCurrent;
-  if ((kind === 'idle' || kind === 'charge') && prev === next) return;
+  // 繰り返しクリップは同じものを再指定されても位相を巻き戻さない
+  // (walk/run は追従側が状態変化時だけ呼ぶが、念のためここでも守る)
+  if ((kind === 'idle' || kind === 'charge' || kind === 'walk' || kind === 'run') && prev === next) return;
   next.reset();
   next.enabled = true;
   const clipDur = next.getClip ? next.getClip().duration : 0;
   next.timeScale = (durationMs && durationMs > 0 && clipDur > 0)
     ? Math.max(0.35, Math.min(2.5, clipDur / (durationMs / 1000)))
     : 1;
-  if (kind === 'idle' || kind === 'walk' || kind === 'charge') {
+  if (kind === 'idle' || kind === 'walk' || kind === 'run' || kind === 'charge') {
     next.setLoop(THREE.LoopRepeat, Infinity);
   } else {
     next.setLoop(THREE.LoopOnce, 1);
@@ -242,7 +247,7 @@ function playStoneGolemClip(model: any, kind: string, durationMs?: number): void
   if (prev && prev !== next) next.crossFadeFrom(prev, 0.08, false);
   next.play();
   ud.golemCurrent = next;
-  if (kind !== 'idle' && kind !== 'death' && kind !== 'walk' && kind !== 'charge') {
+  if (kind !== 'idle' && kind !== 'death' && kind !== 'walk' && kind !== 'run' && kind !== 'charge') {
     const idle = ud.golemActions[STONE_GOLEM_CLIPS.idle!];
     const mixer = ud.golemMixer;
     const onFinished = (e: any) => {

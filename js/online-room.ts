@@ -1878,19 +1878,23 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpSkillMotion = pvpUltimateMotion
         ? (pvpUltimateMotion === 'breath' ? 'breath'
           : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
-        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing'].includes(pvpSkill.motion)
+        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing', 'dragonClaw', 'dragonRoar'].includes(pvpSkill.motion)
           ? pvpSkill.motion
           : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));
-      const motion = event.actionType === 'skill' ? pvpSkillMotion
+      const rawMotion = event.actionType === 'skill' ? pvpSkillMotion
         : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
+      // おこげ龍の属性攻撃は対戦でも爪/咆哮へ(必殺の専用見せ方は除く)
+      const motion = (!pvpUltimateMotion && typeof (window as any).resolveCharacterElementMotion === 'function')
+        ? (window as any).resolveCharacterElementMotion(fighter, pvpSkill?.element || fighter.element, rawMotion)
+        : rawMotion;
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
       const isCounter = event.moveName === '反撃';
       const pvpChargeRelease = !!(pvpSkill as any)?.chargeMult
         && !!pvpView && pvpView[event.side].fighters[event.fighterIdx]?.chargingSkillId === (pvpSkill as any).id;
-      // 反撃は専用モーション(1250ms)の当たる瞬間62%まで待って数字を出す
-      const counterMs = ((window as any).COVER_COUNTER_MOTION && (window as any).COVER_COUNTER_MOTION.durationMs) || 1250;
-      const strikeDelay = isCounter ? Math.round(counterMs * 0.62) : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
-      const duration = isCounter ? counterMs : window.getAttackMotionDuration(motion, isEnemyAttacker);
+      // かばう反撃は通常攻撃モーション、それ以外は専用モーション。
+      // 長さと当たる瞬間は playCounterMotion の結果から取る(下で確定)。
+      let strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
+      let duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
       window.setBattleCameraMode?.('action');
       // 2026/12/12 修正(かばう合図の統一): 飛び出しは仕様側の damage イベントの
       // coveredFromIdx(本来の対象)で拾う。targetIdx はかばう側。
@@ -1899,7 +1903,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       }
       if (pvpMimic && attackerModel && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(attackerModel);
       if (isCounter && typeof (window as any).playCounterMotion === 'function') {
-        (window as any).playCounterMotion(attackerModel, targetModel);
+        const pvpCoverCounter = ((pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.coverTurns : fighter.coverTurns) || 0) > 0;
+        duration = (window as any).playCounterMotion(attackerModel, targetModel, { coverCounter: pvpCoverCounter }) || 1250;
+        strikeDelay = (typeof (window as any).getCounterStrikeDelayMs === 'function')
+          ? (window as any).getCounterStrikeDelayMs() : Math.round(duration * 0.62);
       } else {
         if (pvpChargeRelease) {
           const viewActor2 = pvpView ? pvpView[event.side].fighters[event.fighterIdx] : undefined;
@@ -2012,16 +2019,24 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (typeof window.triggerSupportSkillMotion === 'function') {
         window.triggerSupportSkillMotion(model, skillRole);
       }
-      if (typeof window.spawnSupportSkillEffect === 'function') {
-        window.spawnSupportSkillEffect(model, skillElement, skillRole);
-      }
       if (pvpView && event.mpCost) {
         const viewActor = pvpView[event.side].fighters[event.fighterIdx];
         if (viewActor) viewActor.mp = Math.max(0, viewActor.mp - event.mpCost);
         pvpRefreshHud();
       }
-      // 2026/12/13 変更: 回復・バフ系モーションを長く見せる(効果イベントが続くため宣言側は850ms)
-      if (!await pvpWaitForBattleTime(850, epoch)) return false;
+      // 2026/12/16 変更: 支援モーション延長ぶんは技宣言側だけを延ばす
+      // (従来850仮想ms + 延長ぶん。対象ごとの効果イベント待ち450/600/650等は
+      // 延ばさないため、全体対象でも追加時間は対象数に比例しない)。
+      // 輪は宣言の待ちが終わって効果イベントへ入る直前に出す。
+      const pvpSupportExtensionMs = (typeof (window as any).getSupportSkillMotionExtensionMs === 'function')
+        ? (window as any).getSupportSkillMotionExtensionMs(skillRole) : 350;
+      if (!await pvpWaitForBattleTime(850 + pvpSupportExtensionMs, epoch)) return false;
+      if (typeof window.spawnSupportSkillEffect === 'function') {
+        const pvpSupportDurationMs = (typeof window.getSupportSkillMotionDuration === 'function')
+          ? window.getSupportSkillMotionDuration(skillRole) : 1750;
+        window.spawnSupportSkillEffect(model, skillElement, skillRole,
+          { durationMs: Math.max(240, pvpSupportDurationMs - (850 + pvpSupportExtensionMs) + 120) });
+      }
       window.setBattleCameraMode?.('room');
       continue;
     }
@@ -2128,7 +2143,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       if (event.stat === 'mpRestore' && (event.amount || 0) > 0 && typeof window.showDamagePopup === 'function') {
         window.showDamagePopup(event.amount || 0, false, true, pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model, true, '', 'MP');
       }
-      // ため開始は専用モーションが主役。受け側反応(900ms)を重ねるとoverlay分岐で
+      // ため開始は専用モーションが主役。受け側反応(1100ms)を重ねるとoverlay分岐で
       // ため開始の姿勢が一度も反映されず消えてしまうため、chargeでは出さない。
       const pvpBuffIsActor = !!pvpLastSkillActor
         && pvpLastSkillActor.side === event.side

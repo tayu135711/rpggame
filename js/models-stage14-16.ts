@@ -441,8 +441,9 @@ function buildKoyaTofuGeneral(opts: { ally?: boolean } = {}) {
   crescent.rotation.x = Math.PI / 2;
   g.add(crescent);
 
-  // 目(opts.ally: 野生時は乾いた赤、なかま後は落ち着いた色)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a10 : 0xc03020 });
+  // 目(2026/12/16 委任判断: 敵ボスは金色、なかま後は落ち着いた色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a2a10 : 0xffc94d });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.16, 0.16].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
     eye.position.set(ex, 0.98, 0.37);
@@ -726,6 +727,7 @@ function buildKinKingBase(look: KinKingLook, opts: { ally?: boolean } = {}) {
   // 怒った目(白目+瞳)とまゆ
   const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pupilMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : look.eye });
+  pupilMat.userData = { preserveBossEyeColor: !opts.ally }; // 菌王の目色をEX/第2形態の色変えで赤へ寄せない
   const browMat = new THREE.MeshStandardMaterial({ color: 0x1c1018, flatShading: true });
   [-1, 1].forEach(side => {
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), whiteMat);
@@ -837,7 +839,7 @@ function buildKinKingBase(look: KinKingLook, opts: { ally?: boolean } = {}) {
 /** ①ベタベタ菌王: 闇属性。紫黒いどろどろ。「つけない」(まず付着させない)の段階 */
 function buildKinKingSticky(opts: { ally?: boolean } = {}) {
   return buildKinKingBase({
-    body: 0x5a2f6e, bump: 0x8a5aa0, eye: 0xff3a5a, crown: 0xc9a23a,
+    body: 0x5a2f6e, bump: 0x8a5aa0, eye: 0xffc94d, crown: 0xc9a23a, // 敵ボスの目は金色(2026/12/16委任判断)
     emissive: 0x2a0a3a, emissiveIntensity: 0.15, scale: 1.0,
     drips: true, bubbles: false, flames: false,
   }, opts);
@@ -1218,7 +1220,8 @@ function buildDarkMontBlanc(opts: { ally?: boolean } = {}) {
   g.add(knotPink);
 
   // 顔: 大きなピンクの目 (敵のときも赤くしない) + 白いハイライト
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a }); // ピンクの目は変えない(2026/12/16委任判断でも対象外)
+  eyeMat.userData = { preserveBossEyeColor: true };
   [-0.15, 0.15].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 12), eyeMat);
     eye.position.set(ex, 0.52, 0.38);

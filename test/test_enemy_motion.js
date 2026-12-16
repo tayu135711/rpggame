@@ -71,7 +71,7 @@ const kinds = new Set(allPools.map(({ pool }) => top(pool)));
 check('敵ごとの傾向がちゃんと分かれている(得意な動きが4種類以上に分散)', kinds.size >= 4, [...kinds].join());
 
 console.log('\n[pickEnemyNormalMotion] 選び方(キャラごとの得意な動きに固定)');
-const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash'];
+const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash', 'dragonClaw'];
 check('同じキャラはいつも同じ動きになる(randに左右されない)',
   api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0) === api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.999999));
 check('チョコドロップ(魔法使い系)の得意な動きは光の弾(bolt)', api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.5) === 'bolt');

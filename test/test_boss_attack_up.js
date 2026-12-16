@@ -115,7 +115,10 @@ check(bossUltimateChargeChanceForStage(11, false) === 0.15, 'S11おにぎりロ�
 check(battleUi.includes('bossUltimateChargeChanceForStage'), 'ため抽選が帯別頻度を使う');
 // かばう全体対応
 check(battleUi.includes('ultCoverer') && battleUi.includes('みんなを かばった'), '全体必殺がかばう1人に集まる');
-check(read('js/coop-battle.ts').includes('{ counterable: true, aoe: true }'), '協力の全体必殺もかばう対象');
+// 2026/12/16 追随(かばう反撃は攻撃ごとに1回): 全体大技の全対象で同じ
+// counterActionId を渡し、集約先のかばう反撃を1回に束ねる形になった。
+// aoe+counterable でかばう対象であること自体は不変。
+check(/\{ counterable: true, aoe: true, counterActionId: `boss-big-\$\{state\.turn\}` \}/.test(read('js/coop-battle.ts')), '協力の全体必殺もかばう対象');
 check(read('js/config.ts').includes('全体も自分に集まる'), 'とくぎ説明にかばう全体対応を明記');
 // ゴーレム第2形態・反撃
 const configAll = read('js/config.ts');

@@ -694,7 +694,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
       }
       return score;
     };
-    const baseSkill = { atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3 };
+    const baseSkill = { atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 2 }; // みんな応援！は2026/12/16委任判断で2ターン
     const newSkill = skillByKey.hokuhokuHat.skill;
     let newTotal = 0, baseTotal = 0;
     for (let i = 0; i < N; i++) { newTotal += simParty(newSkill); baseTotal += simParty(baseSkill); }

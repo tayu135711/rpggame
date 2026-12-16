@@ -579,9 +579,11 @@ function buildMushroomBoss(opts: any = {}) {
   tinyCap2.position.set(0.60, 0.72, 0.58);
   g.add(tinyCap2);
 
-  // 目 (強面の赤い目)
-  const eyeMat    = new THREE.MeshStandardMaterial({ color: opts.ally ? 0x2a1a10 : 0x8a1010, flatShading: true });
-  const eyeGlowMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xff4040 });
+  // 目 (2026/12/16 委任判断: 敵ボスの目は赤でなく金。味方は落ち着いた色のまま)
+  const eyeMat    = new THREE.MeshStandardMaterial({ color: opts.ally ? 0x2a1a10 : 0x8a5a10, flatShading: true });
+  const eyeGlowMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xffc94d });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
+  eyeGlowMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.22, 0.22].forEach((ex, idx) => {
     // 外側の目
     const eyeOuter = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);

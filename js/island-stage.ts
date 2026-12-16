@@ -537,7 +537,7 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     let model: any = null;
     try {
       if (f.evolved && typeof tr.evolvedBuild === 'function') model = tr.evolvedBuild({ ally: true });
-      else if (typeof tr.build === 'function') model = tr.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) });
+      else if (typeof tr.build === 'function') model = tr.build({ ally: true });
     } catch (e) { model = null; }
     if (!model) continue;
     if (typeof (window as any).enhanceCharacterModel === 'function') {
@@ -4819,6 +4819,8 @@ let selectedExIdx: number | null = null;
 
 function renderExStageSelectGrid(justUnlockedIdx?: number) { // loop54島: 解放した直後のタイルだけ印を付ける
   if (!exStageSelectGridEl || typeof EX_STAGES === 'undefined') return;
+  // loop56島: 解放の再描画で格子のスクロールが先頭へ戻っていたため保つ(開くときは付けない)
+  const prevExGridScrollTop = justUnlockedIdx !== undefined ? exStageSelectGridEl.scrollTop : 0;
   exStageSelectGridEl.innerHTML = '';
   EX_STAGES.forEach((ex, i) => {
     const st = exStageState[i];
@@ -4844,6 +4846,7 @@ function renderExStageSelectGrid(justUnlockedIdx?: number) { // loop54島: 解�
     tile.addEventListener('click', () => selectExStage(i, tile));
     exStageSelectGridEl.appendChild(tile);
   });
+  if (justUnlockedIdx !== undefined) exStageSelectGridEl.scrollTop = prevExGridScrollTop; // loop56島
 }
 
 function selectExStage(exIdx: number, tileEl: any) {

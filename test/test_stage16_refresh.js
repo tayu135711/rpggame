@@ -369,6 +369,18 @@ check('他ステージ不変: イベントは従来の隠し箱と配置のま�
     stage16Src.includes('長押しが続いたら目標を0にして'));
   check('カクカク再指摘: カメラは乗車中だけ速度つきバネで追従する',
     mainSrc.includes('_camSmoothPos') && mainSrc.includes('速度つきのバネで追従'));
+  // 2026/12/16 修正(トロッコ視点かくかく再指摘): 揺れを _camOffset へ
+  // 足すと迷宮クランプの横オフセット符号保持が符号反転ごとに効き、
+  // カメラ目標が左右±1.2へ切り替わっていた。揺れはクランプとバネの
+  // 後でカメラ位置へだけ足し、乗車中は階段接地で座席高さを
+  // 引き戻さないこと。
+  check('視点かくかく再指摘: 揺れはクランプ・バネの後でカメラへだけ足す',
+    !mainSrc.includes('_camOffset.x += Math.sin(t * 8)')
+    && mainSrc.includes('camera.position.x += trolleyShakeX')
+    && mainSrc.includes('camera.position.y += trolleyShakeY'));
+  check('視点かくかく再指摘: 乗車中は階段接地で主人公の高さを引き戻さない',
+    generateSrc.includes('if ((window as any).stage16TrolleyRiding) return;')
+    && generateSrc.includes('座席の高さ'));
 }
 check('移動はトロッコだけ: 歩いて渡る糸の近道は廃止された',
   !stage16Src.includes('buildStage16ThreadBridge')

@@ -100,17 +100,17 @@ console.log('\n[triggerSupportSkillMotion] 役割ごとの大きさ(表)');
 const fnSrc = between('function triggerSupportSkillMotion', 'function triggerSupportTargetReaction');
 check('5つの役割(バフ・挑発・回復・復活・デバフ)の表がある',
   ['buff:', 'taunt:', 'heal:', 'revive:', 'debuff:'].every((r) => fnSrc.includes(r)));
-check('期間は攻撃技と同程度(バフ・回復 1400ms、挑発・デバフ 1300ms、復活 1650ms)',
-  /buff: \{ duration: 1400,/.test(fnSrc) && /taunt: \{ duration: 1300,/.test(fnSrc)
-    && /heal: \{ duration: 1400,/.test(fnSrc) && /debuff: \{ duration: 1300,/.test(fnSrc)
-    && /revive: \{ duration: 1650,/.test(fnSrc));
+check('期間は構え→発動→拡散→余韻が読める長さ(バフ・回復 1750ms、挑発・デバフ 1650ms、復活 2050ms)',
+  /buff: \{ duration: 1750,/.test(fnSrc) && /taunt: \{ duration: 1650,/.test(fnSrc)
+    && /heal: \{ duration: 1750,/.test(fnSrc) && /debuff: \{ duration: 1650,/.test(fnSrc)
+    && /revive: \{ duration: 2050,/.test(fnSrc));
 check('長さの表と getSupportSkillMotionDuration が一致する',
-  fxSrc.includes("const durations: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };"));
+  fxSrc.includes("const durations: Record<string, number> = { buff: 1750, taunt: 1650, heal: 1750, revive: 2050, debuff: 1650 };"));
 check('桜餅は専用のほくほくモーション(supportStyle: hokuhoku)',
   fxSrc.includes("supportStyle: 'hokuhoku'") && fnSrc.includes('isHokuhoku'));
-check('桜餅全体バフは SAKURAMOCHI_BUFF_MOTION に設定値を切り出し、総尺1600ms・粒子16個以内',
+check('桜餅全体バフは SAKURAMOCHI_BUFF_MOTION に設定値を切り出し、総尺1950ms・粒子16個以内',
   fxSrc.includes('const SAKURAMOCHI_BUFF_MOTION')
-    && /durationMs: 1600/.test(fxSrc)
+    && /durationMs: 1950/.test(fxSrc)
     && /steamCount: 6, grainCount: 10/.test(fxSrc)
     && fnSrc.includes('腕を使わない'));
 check('復活がいちばん大きく跳ぶ(0.46)。バフ(0.34)も回復(0.26)より大きい',
@@ -145,41 +145,41 @@ function runMotion(role, mesh, atMs) {
   drainOne();
 }
 let m = makeMesh({ arms: true });
-runMotion('buff', m, 588);
+runMotion('buff', m, 735); // 1750msの42%=発動の山
 check('バフ: 中間で大きく跳ぶ(高さ0.34)し、前に出る(0.42)',
   approx(m.position.y, 0.34) && approx(m.position.z, 0.42), `y=${m.position.y} z=${m.position.z}`);
 check('バフ: 中間で両腕を上げる(前に1.25)',
   approx(m.userData.armL.rotation.x, -1.25) && approx(m.userData.armR.rotation.x, -1.25),
   `armL.x=${m.userData.armL.rotation.x} armR.x=${m.userData.armR.rotation.x}`);
 m = makeMesh({ arms: true });
-runMotion('buff', m, 1400);
+runMotion('buff', m, 1750);
 check('バフ: 終わったら位置・向き・腕が元に戻る',
   m.position.x === 0 && m.position.y === 0 && m.position.z === 0
     && m.rotation.y === 0 && m.rotation.z === 0
     && m.userData.armL.rotation.x === 0 && m.userData.armR.rotation.x === 0);
 
 m = makeMesh({ arms: true });
-runMotion('heal', m, 700);
+runMotion('heal', m, 875);
 check('回復: 中間で半回転している(向きがπだけ変わる)',
   approx(m.rotation.y, Math.PI), `rotY=${m.rotation.y}`);
 m = makeMesh({ arms: true });
-runMotion('heal', m, 588);
+runMotion('heal', m, 735); // 1750msの42%=発動の山
 check('回復: 発動の山で両手を前に出す(腕が前に1.0)',
   approx(m.userData.armL.rotation.x, -1.0) && approx(m.userData.armR.rotation.x, -1.0));
 m = makeMesh({ arms: true });
-runMotion('heal', m, 1400);
+runMotion('heal', m, 1750);
 check('回復: 1回転しても終わったら向きが元に戻る', m.rotation.y === 0 && m.position.y === 0);
 
 m = makeMesh({ arms: true });
-runMotion('revive', m, 693);
+runMotion('revive', m, 861); // 2050msの42%=発動の山
 check('復活: 中間でいちばん大きく跳ぶ(高さ0.46)',
   approx(m.position.y, 0.46), `y=${m.position.y}`);
 m = makeMesh({ arms: true });
-runMotion('revive', m, 1650);
+runMotion('revive', m, 2050);
 check('復活: 終わったら位置・向きが元に戻る', m.position.y === 0 && m.rotation.y === 0);
 
 m = makeMesh({ arms: true });
-runMotion('debuff', m, 546);
+runMotion('debuff', m, 693); // 1650msの42%=発動の山
 check('デバフ: 中間で後ろに下がり(-0.26)、身を引くように沈む(yがマイナス)',
   approx(m.position.z, -0.26) && m.position.y < 0, `z=${m.position.z} y=${m.position.y}`);
 check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに引く',
@@ -187,7 +187,7 @@ check('デバフ: 右腕だけ前に突き出し(前に1.2)、左腕は後ろに
   `armR.x=${m.userData.armR.rotation.x} armL.x=${m.userData.armL.rotation.x}`);
 
 m = makeMesh({ arms: true });
-runMotion('taunt', m, 546);
+runMotion('taunt', m, 693); // 1650msの42%=発動の山
 // 手続きモデルは armL が -x 側なので、外向きは左-・右+(勝利ポーズと統一)
 check('挑発: 腕をバフより広げる(左右に0.65)',
   approx(m.userData.armL.rotation.z, -0.65) && approx(m.userData.armR.rotation.z, 0.65),
@@ -195,13 +195,13 @@ check('挑発: 腕をバフより広げる(左右に0.65)',
 
 m = makeMesh({ arms: true, hero: true });
 heroClip = '';
-runMotion('buff', m, 588);
+runMotion('buff', m, 735);
 check('主人公(ブロックヒーロー)は「うなずく」クリップを流し、腕は手で上げない',
   heroClip === 'emote-yes' && m.userData.armL.rotation.x === 0 && m.userData.armR.rotation.x === 0);
 
 check('モデルが無くても落ちない', (() => { try { motionApi.triggerSupportSkillMotion(null, 'buff'); return true; } catch (e) { return false; } })());
 const bareMesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 } };
-runMotion('heal', bareMesh, 1400);
+runMotion('heal', bareMesh, 1750);
 check('腕ノードの無いモデルでも、回復のあと向きが元に戻る', bareMesh.rotation.y === Math.PI);
 
 /* ---------------------------------------------------------
@@ -236,11 +236,11 @@ console.log('\n[ほくほく] 桜餅専用モーション');
     return sweet;
   };
   const sweet = makeSweet();
-  runMotion('buff', sweet, 200);
+  runMotion('buff', sweet, 350); // crouchEnd(441ms)手前の溜め
   check('桜餅バフ: 構えで潰れて沈み、横に膨らむ', sweet.position.y < -0.03 && sweet.scale.x > 1.05 && sweet.scale.y < 0.92,
     `y=${sweet.position.y} sx=${sweet.scale.x} sy=${sweet.scale.y}`);
   const sweet2 = makeSweet();
-  runMotion('buff', sweet2, 800);
+  runMotion('buff', sweet2, 1071); // peakEnd(0.549)付近=巾着と花の山
   check('桜餅バフ: 山で跳ね上がり、喜び表情になる',
     sweet2.position.y > 0.2 && sweet2.userData.expression === 'joy',
     `y=${sweet2.position.y} expression=${sweet2.userData.expression}`);
@@ -256,9 +256,9 @@ console.log('\n[ほくほく] 桜餅専用モーション');
       && sweet2.userData.flowerPetals[0].rotation.x > 0
       && sweet2.userData.sakuraLeafMesh.scale.x > 1.02,
     `flower=${sweet2.userData.flowerGroup.scale.x} leaf=${sweet2.userData.sakuraLeafMesh.scale.x}`);
-  now = 100000 + 1600;
+  now = 100000 + 1950;
   drainOne();
-  check('桜餅バフ: 1600msで位置・大きさ・表情・巾着・花・葉が元に戻る',
+  check('桜餅バフ: 1950msで位置・大きさ・表情・巾着・花・葉が元に戻る',
     sweet2.position.y === 0 && sweet2.scale.x === 1 && sweet2.scale.y === 1
       && sweet2.userData.expression === 'normal'
       && Math.abs(sweet2.userData.pochette.scale.x - 1.3) < 0.0001
@@ -280,16 +280,16 @@ function runReaction(role, mesh, atMs) {
   drainOne();
 }
 m = makeMesh();
-runReaction('heal', m, 450);
+runReaction('heal', m, 550); // 反応1100msの中間
 check('回復を受ける側は跳ねる(高さ0.18)', approx(m.position.y, 0.18), `y=${m.position.y}`);
 m = makeMesh();
-runReaction('heal', m, 900);
+runReaction('heal', m, 1100);
 check('回復の反応は終わったら元の高さに戻る', m.position.y === 0);
 m = makeMesh();
-runReaction('revive', m, 450);
+runReaction('revive', m, 550);
 check('復活の反応は回復より大きく跳ぶ(0.22)', approx(m.position.y, 0.22), `y=${m.position.y}`);
 m = makeMesh();
-runReaction('buff', m, 450);
+runReaction('buff', m, 550);
 check('バフの反応も跳ねる(0.14)', approx(m.position.y, 0.14), `y=${m.position.y}`);
 check('反応はモデルが無くても落ちない', (() => { try { motionApi.triggerSupportTargetReaction(null, 'buff'); return true; } catch (e) { return false; } })());
 
@@ -324,7 +324,7 @@ check('復活: 光の粒も舞う(子が10つ)', g && g.children.length === 10);
 now = 100000 + 700;
 drainOne();
 check('リングは広がる(中間で大きさが1より大きい)', g.scale.x > 1, `scale=${g.scale.x}`);
-now = 100000 + 1650;
+now = 100000 + 2050;
 drainOne();
 check('モーションの長さでリングが消えて何も残らない', fakeScene.children.length === 0);
 
@@ -347,7 +347,7 @@ console.log('\n[triggerSakuramochiBuffEffect] 巾着の甘い粒と持続表示'
   drainOne();
   check('桜餅バフ演出: 粒が巾着側から味方へ弧を描いて進む',
     grains.some((o) => o.position.y > 0.7), `maxY=${Math.max(...grains.map((o) => o.position.y))}`);
-  now = 100000 + 1050;
+  now = 100000 + 1100;
   drainOne();
   check('桜餅バフ演出: 終わったら何も残らない', fakeScene.children.length === 0);
 
@@ -527,10 +527,10 @@ check('ボス待機でも重ね演出を更新する',
 const stage45 = read('js/models-stage4-5.ts');
 const stage9 = read('js/models-stage9.ts');
 const stage1 = read('js/models-stage1.ts');
-check('ケガ二マン・カニ衛兵・毒きのこは味方時に赤い目でない',
-  /opts\.ally \? 0x2a1a10 : 0xff3020/.test(stage45)
-  && /opts\.ally \? 0x2a2a2a : 0xff3040/.test(stage9)
-  && /opts\.ally \? 0x2a1a10 : 0xff4040/.test(stage1));
+check('ケガ二マン・カニ衛兵・毒きのこは敵時金色・味方時落ち着いた目色',
+  /opts\.ally \? 0x2a1a10 : 0xffc94d/.test(stage45)
+  && /opts\.ally \? 0x2a2a2a : 0xffc94d/.test(stage9)
+  && /opts\.ally \? 0x2a1a10 : 0xffc94d/.test(stage1));
 check('★5オーラは色替えタグの無い仲間にも付く',
   /色替えタグの無い仲間モンスターにも出す/.test(commonSrc));
 const endingSrc = read('js/ending.ts');

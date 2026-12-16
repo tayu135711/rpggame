@@ -146,7 +146,7 @@ check('11 海面/渦/釣りマーカーはfieldEnvTimeSec、振幅・周期不�
 
 // 12 敵・追従仲間の待機上下動は環境時計、周期不変
 check('12 敵/仲間の待機上下動は環境時計、周期不変',
-  main.includes('Math.sin(envSec * (1000 / 95) + e.mesh.id)')
+  main.includes('fieldSoftAbsSin01(envSec * (1000 / 95) + e.mesh.id)') // loop58: 接地尖点をsoftAbs化、周期は不変
   && main.includes('Math.sin(envSec * 2.5 + e.mesh.id)')
   && party.includes('Math.sin(followerEnvSec * 2.5 + model.id)')
   && !main.includes('Math.sin(performance.now() / 400 + e.mesh.id)')

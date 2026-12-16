@@ -87,6 +87,7 @@ function makeWorld(extra) {
     extractFunction(party, 'moveFollowerToward'),
     extractFunction(party, 'placeFollowerBehindLeader'),
     extractFunction(party, 'followerLagParts'),
+    extractFunction(party, 'followerSoftAbsSin01'), // loop58: 歩行弾みの接地包絡
     extractFunction(party, 'updateFollowerWalkMotion'),
     extractFunction(party, 'updateFieldFollowers'),
   ].join('\n') + '\nglobalThis.__api = { followerFollowSpeed, moveFollowerToward, updateFieldFollowers, FIELD_FOLLOW_MOTION };', sandbox);

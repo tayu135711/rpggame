@@ -324,7 +324,7 @@ check('発酵の周期は20秒', /STAGE8_FERMENT_PERIOD_SEC = 20/.test(stage8Src
 check('食べられる回数は入場ごとに3回', /STAGE8_EAT_MAX_PER_ENTRY = 3/.test(stage8Src)
   && stage8Src.includes('stage8CreateEatState()'));
 check('main.ts がステージ8のフィールド判定を呼ぶ', mainSrc.includes('updateStage8Field(dt)'));
-check('発酵室では壁が止まる (タイマーを進めない)', /inRoom/.test(stage8Src) && stage8Src.includes('発酵室だ'));
+check('発酵室では壁が止まる (タイマーを進めない)', /inRoom/.test(stage8Src) && stage8Src.includes('発酵室。壁の膨らみは止まっている'));
 check('閉じる壁はプレイヤーが離れるまで待つ', stage8Src.includes('pendingClose'));
 check('固定宝箱ID stage8-f2-fixed-chest が残っている', stage8Src.includes("'stage8-f2-fixed-chest'"));
 check('浅い隠しの宝箱IDがある', stage8Src.includes("'stage8-f1-secret-flour'"));

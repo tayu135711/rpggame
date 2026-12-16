@@ -104,7 +104,7 @@ check('配線: 追跡(chaseEvent)と速度・溜めを持たせる',
   !!popFn && popFn.includes('e.chaseEvent = true')
   && popFn.includes('e.chaseEventSpeed = WALL_MIMIC_CHASE_SPEED')
   && popFn.includes('e.chaseStartAt = performance.now() + WALL_MIMIC_REVEAL_PAUSE_MS'));
-check('配線: トーストが追跡を知らせる', mazeSrc.includes('かべに化けた 板チョコが 追ってくる！'));
+check('配線: トーストが追跡を知らせる', mazeSrc.includes('壁の板チョコが追ってくる'));
 check('配線: 抜け道は倒すまで塞いだまま(当たり判定を外すのは defeated 時だけ)',
   mazeSrc.includes('板チョコを たおした！ 抜け道が ひらけた！'));
 
@@ -186,7 +186,7 @@ console.log('-- 飛び出しの実行 --');
     spawnRiseCalls.length === 4 && spawnRiseCalls.every((e) => e && e.isChocoBar === true),
     `calls=${spawnRiseCalls.length}`);
   check('実行: トーストで追跡を知らせる',
-    toasts.length > 0 && toasts.every((t) => t.includes('板チョコが 追ってくる')));
+    toasts.length > 0 && toasts.every((t) => t.includes('板チョコが追ってくる')));
 }
 
 console.log(`チョコのかべ追跡テスト: ${passed} passed, ${failed} failed`);

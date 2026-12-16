@@ -165,12 +165,18 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
 
 // ---- 実関数: 協力 (coopDamageToFighter) ----
 {
+  // 2026/12/16 追随: かばう反撃の攻撃行動ごとの連番(coopCoverCounterSeq)は
+  // coop-battle.ts 側で宣言される。関数だけ抜き出すため初期値を渡し、
+  // 宣言そのものが実物にあることもピンで守る。
+  check('協力: かばう反撃の連番が coop-battle.ts で宣言されている',
+    coopSrc.includes('let coopCoverCounterSeq = 0;'));
   const coopDamage = loadActualFunction('js/coop-battle.ts', 'coopDamageToFighter', {
     // 2026/12/16 追随(かばう反撃は攻撃ごとに1回): 攻撃行動ID採番用の
     // モジュール変数 coopCoverCounterSeq が増えたため抽出環境にも渡す。
     coopCoverCounterSeq: 0,
     coopBossDef: () => ({ element: 'water' }),
     coopFighterActive: (f) => f.hp > 0 && !f.retired,
+    coopCoverCounterSeq: 0,
   }).invoke;
   const state = {
     bossKey: 'normal', bossName: 'カビ寿司職人', bossHp: 5000, bossMaxHp: 5400,

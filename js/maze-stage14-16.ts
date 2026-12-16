@@ -244,9 +244,9 @@ function stage14ZoneFreshnessMult(zone: Stage14Zone): number {
 
 /** 温度帯に入ったときの案内文 (純粋関数) */
 function stage14ZoneToastText(zone: Stage14Zone): string {
-  if (zone === 'freezer') return '冷凍棚だ！ キンキンに冷えて、鮮度がほとんど進まない';
-  if (zone === 'fridge') return '冷蔵棚だ。ひんやりして、鮮度の進みがゆっくりになる';
-  return '野菜室だ。ここはぬるくて、鮮度はふつうに進む';
+  if (zone === 'freezer') return '冷凍棚。鮮度がほぼ進まない';
+  if (zone === 'fridge') return '冷蔵棚。鮮度の進みが遅い';
+  return '野菜室。鮮度は通常どおり進む';
 }
 
 /** 温度帯の名前 (純粋関数) */
@@ -598,8 +598,8 @@ function stage15WetSpeedMult(dried: boolean): number {
 /** 日よけを開け閉めしたときの案内文 (純粋関数) */
 function stage15SwitchToastText(dried: boolean): string {
   return dried
-    ? '日よけを開けた！ 日光で干し足場が浮き上がった'
-    : '日よけを閉めた。日陰になって、足場が沈んでいく……';
+    ? '日よけを開けた。干し足場が浮いた'
+    : '日よけを閉めた。足場が沈む';
 }
 
 interface Stage15WetRect {
@@ -898,7 +898,7 @@ function updateStage15DryYard(dt: number, visualDt: number = dt): void {
       stage15RunStates.map(s => s.rect), playerRef.position.x, playerRef.position.z) < 1) {
       stage15WetHintShown = true;
       if (typeof window.showToast === 'function') {
-        window.showToast('湿った砂だ！ 足が沈んで歩きにくい。入口の日よけを開けて干そう');
+        window.showToast('湿った砂。移動が遅くなる');
       }
     }
   }
@@ -971,8 +971,8 @@ function stage16TrolleyTargetSpeed(zone: Stage16Zone, braking: boolean): number 
 /** 温度帯が変わったときの案内文 (純粋関数) */
 function stage16ZoneToastText(zone: Stage16Zone): string {
   return zone === 'shade'
-    ? '日陰だ。飴の線路が固くて、トロッコが速くなる！'
-    : '日向だ。飴が柔らかくたわんで、トロッコがゆっくりになる';
+    ? '日陰。トロッコが速くなる'
+    : '日向。トロッコが遅くなる';
 }
 
 interface Stage16RouteCell { r: number; c: number }
@@ -2243,7 +2243,7 @@ function stage16BoardTrolley(nodeId: string): void {
     if (!node) return;
     cart.nodeId = nodeId;
     cart.mesh.position.set(node.x, 0, node.z);
-    stage16Toast('トロッコが ホームへ戻ってきた');
+    stage16Toast('トロッコがホームに戻った');
   }
   const exits = stage16ExitsFrom(nodeId);
   if (!exits.length) return;
@@ -2277,7 +2277,7 @@ function stage16BoardTrolley(nodeId: string): void {
   cart.nodeId = null;
   (window as any).stage16TrolleyRiding = true;
   const node = stage16NodeById(nodeId);
-  stage16Toast(`${node ? node.label : 'ホーム'}に停車中。↑で奥へ、↓で入口へ戻る、Zで降りる（走行中は↑加速・↓ブレーキ）`);
+  stage16Toast(`${node ? node.label : 'ホーム'}に停車中。↑奥・↓入口・Z降車（走行中 ↑加速・↓ブレーキ）`);
   stage16SyncRidePosition(0);
 }
 
@@ -2285,7 +2285,7 @@ function stage16BoardTrolley(nodeId: string): void {
 function stage16AlightTrolley(): void {
   if (!stage16Ride || stage16Ride.state !== 'stopped') return;
   if (stage16Ride.midStop) {
-    stage16Toast('ここは線路の途中だ。↑で進むか、↓で戻ってホームで降りよう');
+    stage16Toast('線路の途中。↑で進む、↓で戻る');
     return;
   }
   const node = stage16NodeById(stage16Ride.atNode);
@@ -2320,7 +2320,7 @@ function stage16DepartTrolley(forward: boolean): void {
     ride.prevEdge = null;
     const destId = ride.dir === 1 ? ride.edge.b : ride.edge.a;
     const dest = stage16NodeById(destId);
-    stage16Toast(`再出発！ ${dest ? dest.label : ''}へ向かう（↑加速・↓ブレーキ）`);
+    stage16Toast(`再出発。${dest ? dest.label : ''}へ（↑加速・↓ブレーキ）`);
     return;
   }
   const atNode = ride.atNode;
@@ -2336,7 +2336,7 @@ function stage16DepartTrolley(forward: boolean): void {
     ? withDepth.filter(w => w.depth > hereDepth).sort((a, b) => b.depth - a.depth)[0]
     : withDepth.filter(w => w.depth < hereDepth).sort((a, b) => a.depth - b.depth)[0];
   if (!picked) {
-    stage16Toast(forward ? 'ここが終点だ。↓で戻ろう' : 'ここが入口だ。↑で奥へ進もう');
+    stage16Toast(forward ? '終点。↓で戻る' : '入口。↑で進む');
     return;
   }
   const exit = picked.ex;
@@ -2349,7 +2349,7 @@ function stage16DepartTrolley(forward: boolean): void {
   ride.zone = null;
   ride.prevEdge = null;
   const dest = stage16NodeById(exit.toNode);
-  stage16Toast(`出発！ ${dest ? dest.label : ''}へ向かう（↑加速・↓ブレーキ・分岐は←→）`);
+  stage16Toast(`出発。${dest ? dest.label : ''}へ（↑加速・↓ブレーキ・分岐は←→）`);
 }
 
 /** 乗車中の見た目を線路上の位置へ合わせる。
@@ -2571,7 +2571,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
     if (remain < 14 && !ride.junctionWarned) {
       ride.junctionWarned = true;
       const labels = options.map(o => stage16NodeIconLabel(o.toNode)).join(' / ');
-      stage16Toast(`分岐だ！ ←→で進路を選ぼう（${labels}）`);
+      stage16Toast(`分岐。←→で進路を選ぶ（${labels}）`);
     }
     if (pressed(['a', 'arrowleft']) || pressed(['d', 'arrowright'])) {
       const wantLeft = pressed(['a', 'arrowleft']);
@@ -2635,7 +2635,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
     ride.speed = 0;
     ride.brakeHold = 0;
     ride.prevKeys = { ...keys };
-    stage16Toast('線路の途中で停まった。↑で進む、↓で戻る（降りるのはホームで）');
+    stage16Toast('線路の途中で停車。↑で進む、↓で戻る');
     stage16SyncRidePosition(dt);
     return;
   }
@@ -2678,7 +2678,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
         ride.junctionWarned = false;
         stage16UpdateSignGlow();
         const dest = stage16NodeById(next.toNode);
-        stage16Toast(`分岐を通過。${dest ? dest.label : ''}へ向かう`);
+        stage16Toast(`分岐を通過。${dest ? dest.label : ''}へ`);
       }
     } else {
       ride.state = 'stopped';
@@ -2687,7 +2687,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
       ride.speed = 0;
       ride.prevEdge = null;
       const node = stage16NodeById(arrivedNode);
-      stage16Toast(`${node ? node.label : 'ホーム'}に到着。↑で奥へ、↓で入口へ戻る、Zで降りる`);
+      stage16Toast(`${node ? node.label : 'ホーム'}に到着。↑奥・↓入口・Z降車`);
       if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
     }
   }
@@ -2707,7 +2707,7 @@ if (typeof window !== 'undefined') {
     const allowed = stage16WalkAllowed(stage16WalkZones, x, z, fromX, fromZ);
     if (!allowed && performance.now() - stage16WalkHintAt > 4000) {
       stage16WalkHintAt = performance.now();
-      stage16Toast('ここから先は トロッコで進もう。ホームで Zを押して乗れるよ');
+      stage16Toast('ここから先はトロッコ。ホームでZを押して乗る');
     }
     return allowed;
   };
@@ -2981,10 +2981,10 @@ function updateLateStageEventMechanic(dt: number): void {
     const warning = lateStageMechanicNo === 101 ? phase >= 11000 && phase < 14000 : phase >= 4600 && phase < 7200;
     const active = lateStageMechanicNo === 101 ? phase >= 14000 && phase < 19000 : phase >= 7200 && phase < 9800;
     if (warning && !lateStageMechanicWasWarning) {
-      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '船が大きく傾く……波がくる！' : 'オーブンが赤く光る……熱風に注意！');
+      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '波が来る' : '熱風が来る');
     }
     if (active && !lateStageMechanicWasActive) {
-      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '大波！ 甲板の低い場所から 入口へ押し流される！' : '熱風が噴き出した！');
+      if (typeof window.showToast === 'function') window.showToast(lateStageMechanicNo === 101 ? '大波。入口へ押し流される' : '熱風が噴き出した');
     }
     // 2026/12/04 追加(海賊ステージ作り替え): 波が引いたら、甲板に樽が流れ着く。
     if (lateStageMechanicNo === 101 && lateStageMechanicWasActive && !active) {
@@ -2993,7 +2993,7 @@ function updateLateStageEventMechanic(dt: number): void {
     lateStageMechanicWasWarning = warning;
     lateStageMechanicWasActive = active;
   } else if (lateStageMechanicNo === 104 && inside && !lateStageMechanicWasInside) {
-    if (typeof window.showToast === 'function') window.showToast('重力の渦に近づいた！ その場で円を描くように引かれる……');
+    if (typeof window.showToast === 'function') window.showToast('重力の渦。円を描くように引かれる');
   }
   lateStageMechanicWasInside = inside;
   lateStageMechanicMarkers.forEach((marker, index) => {

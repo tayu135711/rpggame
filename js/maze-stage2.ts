@@ -881,7 +881,7 @@ function setupStage2Floor2(): void {
           nearText: '竹の影を調べる',
           onOpen: () => {
             armHiddenPitfall('stage2-f2-bamboo-pitfall');
-            if (typeof window.showToast === 'function') window.showToast('竹の影の下の地面が 弱くなっている……乗ると落ちそうだ');
+            if (typeof window.showToast === 'function') window.showToast('弱い地面。乗ると落ちる');
           },
         });
         // 既に調べ済みの再訪では、最初から落ちられる状態にする

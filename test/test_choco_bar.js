@@ -131,7 +131,7 @@ console.log('-- 出現 --');
   check('出現: ENEMY_TYPES から板チョコを引く', mazeSrc.includes("ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')"));
   check('出現: 守りボス(isGuardBoss)で壁の敵(isChocoBar)', /function spawnChocoBar[\s\S]*?isGuardBoss: true, isChocoBar: true/.test(mazeSrc));
   // 2026/12/13 変更: 即戦闘ではなく追ってくる形になったため文言も追跡に合わせた
-  check('出現: 飛び出すときのトーストが板チョコ＋追跡', mazeSrc.includes('かべに化けた 板チョコが 追ってくる！'));
+  check('出現: 飛び出すときのトーストが板チョコ＋追跡', mazeSrc.includes('壁の板チョコが追ってくる'));
   check('出現: 倒したときのトーストが板チョコ＋抜け道', mazeSrc.includes('板チョコを たおした！ 抜け道が ひらけた！'));
 }
 

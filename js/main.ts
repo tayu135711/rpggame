@@ -603,6 +603,19 @@ function clampMazeCameraTarget(
 }
 if (typeof window !== 'undefined') (window as any).clampMazeCameraTarget = clampMazeCameraTarget;
 
+/**
+ * |sin| の接地尖点を丸める (2026/12/16 追加・モーション点検ループ58)。
+ * 謎の老人(loop57)と同じ作法で、|sin| が0.25未満の間だけ包絡を
+ * 掛けて接地の速度を0へ寄せる。0.25以上・山1・周期は従来式と一致。
+ */
+function fieldSoftAbsSin01(phase: number): number {
+  const v = Math.abs(Math.sin(phase));
+  if (v >= 0.25) return v;
+  const e = v / 0.25;
+  return v * (e * e * (3 - 2 * e));
+}
+if (typeof window !== 'undefined') (window as any).fieldSoftAbsSin01 = fieldSoftAbsSin01;
+
 /* ---------------------------------------------------------
    ボスのフィールド会話の演出 (2026/12/15 追加)
    門の前で会話が始まっても、ボス本体は門の向こう(ボスの間)にしか
@@ -2786,10 +2799,16 @@ function animate() {
         // 周期は従来どおり(待機400ms/rad・突進95ms/rad)。
         const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
           ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
-        const chargeBob = e.chargeToPlayer
-          ? Math.abs(Math.sin(envSec * (1000 / 95) + e.mesh.id)) * 0.24 : 0;
+        // loop58: 突進の上下動は chargeToPlayer の切替で二値に入り
+        // (待機最大0.03→突進最大0.24へ1フレームで跳ぶ)、|sin| の
+        // 接地でも速度が跳んでいた。入り/出を包絡で寄せ、接地は
+        // fieldSoftAbsSin01 で丸める(山・周期・速度・判定は不変)。
+        if (typeof fw.chargeAmp !== 'number') fw.chargeAmp = e.chargeToPlayer ? 1 : 0;
+        fw.chargeAmp += ((e.chargeToPlayer ? 1 : 0) - fw.chargeAmp)
+          * (1 - Math.exp(-8 * Math.max(0, dt)));
+        const chargeBob = fieldSoftAbsSin01(envSec * (1000 / 95) + e.mesh.id) * 0.24;
         const idleBob = (0.5 + 0.5 * Math.sin(envSec * 2.5 + e.mesh.id)) * 0.03 * (1 - fw.amp);
-        const walkBob = Math.abs(Math.sin(fw.phase)) * 0.09 * fw.amp;
+        const walkBob = fieldSoftAbsSin01(fw.phase) * 0.09 * fw.amp;
         // 2026/12/16 修正(モーション点検ループ11): 橋・階段・干し足場の
         // 高さを無視して敵が板へ沈んでいた。主人公と同じ stairsHeightAt を
         // 使い、ステージ6の皿(0.185)とは高い方を取る。高さの切り替わりで
@@ -2799,7 +2818,9 @@ function animate() {
         const groundTargetY = Math.max(stairGroundY, (e as any).onStage6Plate ? 0.185 : 0);
         if (typeof fw.groundY !== 'number') fw.groundY = groundTargetY;
         fw.groundY += (groundTargetY - fw.groundY) * (1 - Math.exp(-10 * Math.max(0, dt)));
-        e.mesh.position.y = fw.groundY + Math.max(chargeBob, idleBob + walkBob);
+        const chargeK = fw.chargeAmp * fw.chargeAmp * (3 - 2 * fw.chargeAmp);
+        e.mesh.position.y = fw.groundY
+          + (idleBob + walkBob) * (1 - chargeK) + chargeBob * chargeK;
         const swing = Math.sin(fw.phase) * 0.5 * fw.amp;
         const base = eud.fieldWalkLimbBase;
         const hasAssetClip = !!(eud.foodMixer || eud.golemMixer || eud.dragonMixer);

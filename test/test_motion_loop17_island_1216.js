@@ -89,7 +89,8 @@ check('6 食中毒の揺れは保留タイマーで500ms、振幅不変',
   && stomach.includes('if (!foodPoisonShakeActive) return { dx, dz };')
   && stomach.includes('if (!foodPoisonShakeActive) return { x: 0, y: 0 };')
   && stomach.includes('const jitter = 0.6;')
-  && stomach.includes('const t = 0.35;')
+  // 2026/12/16 追随(期限モーション): 振幅の基準0.35は不変で、「画面のゆれ」設定の倍率が掛かる形になった。
+  && stomach.includes('const t = 0.35 * shakeScale;')
   && !stomach.includes('foodPoisonShakeUntil'));
 
 console.log(`\n${pass} passed, ${fail} failed`);

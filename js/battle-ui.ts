@@ -613,6 +613,7 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
       return;
     }
     // 通常・ボス・イベント・トレーナー: 報酬なし・ペナルティなしで島へ戻る
+    (battleState as any).foodPoisonCarryOver = true;
     setActionButtons(false);
     turnQueue = [];
     discardPendingActions(); // 選択済みアイテムは消費せず返す(逃走時と同じ扱い)
@@ -883,7 +884,7 @@ function setActionButtons(enabled: boolean): void {
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   if (btnCapture) {
     const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
-    btnCapture.disabled = !enabled || coopBattle || arenaBattle || bossRushBattle || infiniteBossBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
+    btnCapture.disabled = !enabled || coopBattle || arenaBattle || bossRushBattle || infiniteBossBattle || captureUses <= 0 || isCurrentEnemyUncatchable() || isFoodPoisonBattleActive();
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
@@ -1205,15 +1206,13 @@ function updateCommandUI(): void {
     const remainingActors = [activeFighter, ...turnQueue].filter((f: Fighter) => typeof (window as any).canJoinAllOut !== 'function' || (window as any).canJoinAllOut(f)).length; // 参加可能な者だけ数える
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
     const canAllOut = remainingActors >= 2 && !isCoopBattle();
-    const poisoned = isFoodPoisonBattleActive();
-    btnAllOut.disabled = !canAllOut || poisoned;
-    btnAllOut.title = poisoned ? '食中毒で 指示が 乱れて、総攻撃が まとまらないよ'
-      : isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
+    btnAllOut.disabled = !canAllOut;
+    btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     // 2026/12/08 変更(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
     // 通常の総攻撃(#btn-normal-all-out)は使えるので、見た目を分ける。
-    const canNutritionAllOut = canAllOut && !isArenaBattle() && !poisoned;
-    document.querySelectorAll('#btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut || poisoned));
+    const canNutritionAllOut = canAllOut && !isArenaBattle();
+    document.querySelectorAll('#btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut));
     document.querySelectorAll('#btn-nutrition-all-out').forEach((el) => {
       el.classList.toggle('is-unavailable', !canNutritionAllOut);
       (el as HTMLElement).title = isArenaBattle() ? 'みんなと対戦では つかえないよ' : '';
@@ -1225,7 +1224,14 @@ function updateCommandUI(): void {
   const uncatchable = isCurrentEnemyUncatchable();
   const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
   if (btnCapture) {
-    if (isArenaBattle()) {
+    if (isFoodPoisonBattleActive()) {
+      // 食中毒中は捕獲できない(捕獲で戦闘を終わらせる抜け道を塞ぐ)
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
+      btnCapture.title = '食中毒中は おなかが いたくて 弁当に つめられないよ';
+      btnCapture.classList.add('mp-short');
+      btnCapture.classList.add('capture-uncatchable');
+      btnCapture.disabled = true;
+    } else if (isArenaBattle()) {
       // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は弁当につめられない
       if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = 'みんなと対戦では つかえないよ';
@@ -2737,9 +2743,12 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
   // 2026/12/16 追加: 食中毒発動中の通常戦闘は3ターン制限付きで始める。
   // 協力・アリーナは持ち込まれないため付けない(PvPは別系統)。
+  const carryRounds = (typeof (window as any).getFoodPoisonCarryRounds === 'function')
+    ? (window as any).getFoodPoisonCarryRounds() : null;
   battleState.foodPoisonRoundsLeft = (!isCoopBattle() && !isArenaBattle()
     && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive())
-    ? ((typeof FOOD_POISON_BATTLE_ROUNDS === 'number') ? FOOD_POISON_BATTLE_ROUNDS : 3)
+    ? (typeof carryRounds === 'number' && carryRounds > 0 ? carryRounds
+      : ((typeof FOOD_POISON_BATTLE_ROUNDS === 'number') ? FOOD_POISON_BATTLE_ROUNDS : 3))
     : null;
   syncFoodPoisonBattleBadge();
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、戦闘開始時の
@@ -3161,7 +3170,7 @@ function startRound(): void {
     turnQueue = [];
   }
   if (isFoodPoisonBattleActive()) {
-    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（薬・にげる・リタイアは 乱れない）</span>`);
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（にげる・どうぐ・総攻撃は 乱れない。つかまえるは できない）</span>`);
     syncFoodPoisonBattleBadge();
   }
   battlePresentationGuard('協力のラウンド開始', () => {
@@ -3564,6 +3573,13 @@ function endBattle(): void {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
+  // 食中毒: にげる・リタイアで抜けた場合だけ残りターンを持ち越す。
+  // 勝ち・ゲームオーバーでは持ち越さない(次の戦闘は改めて3ターン)。
+  if (typeof (window as any).setFoodPoisonCarryRounds === 'function') {
+    (window as any).setFoodPoisonCarryRounds(
+      battleState && (battleState as any).foodPoisonCarryOver && typeof battleState.foodPoisonRoundsLeft === 'number'
+        ? battleState.foodPoisonRoundsLeft : null);
+  }
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
   syncFoodPoisonBattleBadge(); // 食中毒バッジをフィールド表示へ戻す

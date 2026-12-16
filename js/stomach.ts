@@ -44,6 +44,7 @@ interface ActiveFoodPoison {
   hpDamagePerTick: number;
   screenShake: boolean;
   rewardMult: number;
+  battleRoundsLeft?: number | null; // 逃げた戦闘の残りターン(次の戦闘へ持ち越し)
 }
 
 /* ---------------------------------------------------------
@@ -1931,7 +1932,7 @@ function activateFoodPoison(severityKey: 'EXPIRED' | 'SPOILED', causeName?: stri
   // 2026/08/02 修正: 原因(食べた個体名)を名指しすることで、潜伏期間があっても
   // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
   const causeText = causeName ? `${causeName}を 食べたときの` : '';
-  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも) 戦闘では コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバー！ 薬・島帰還・休むで 治せるよ`);
+  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも) 戦闘では コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバー！ 島へ戻れば 治るよ`);
   updateFoodPoisonBadge();
 }
 
@@ -1977,22 +1978,19 @@ function isFoodPoisonActive(): boolean { return !!activeFoodPoison; }
 window.isFoodPoisonActive = isFoodPoisonActive;
 
 /**
- * 2026/12/16 追加(ユーザー決定): 薬・休むで食中毒を治す逃げ道。
- * 治ったら戦闘中の3ターン制限もその場で解く。島帰還は従来どおり
- * clearActiveFoodPoison が受け持つ。治ったときだけ true。
+ * 2026/12/16 追加(既定案承認): にげる・リタイアで抜けた戦闘の残りターンは
+ * 次の戦闘へ持ち越す(逃げて制限をリセットできない)。勝った戦闘では
+ * 持ち越さず、次の戦闘は改めて3ターン。薬は足さず、島帰還が逃げ道。
  */
-function cureFoodPoison(reason: string): boolean {
-  if (!activeFoodPoison) return false;
-  clearActiveFoodPoison();
-  if (typeof window !== 'undefined') {
-    (window as any).foodPoisonBattleRoundsLeft = null;
-    const bs = (window as any).battleState;
-    if (bs) bs.foodPoisonRoundsLeft = null;
-  }
-  showToast(`食中毒が 治った！（${reason}）`);
-  return true;
+function getFoodPoisonCarryRounds(): number | null {
+  return activeFoodPoison && typeof activeFoodPoison.battleRoundsLeft === 'number'
+    ? activeFoodPoison.battleRoundsLeft : null;
 }
-window.cureFoodPoison = cureFoodPoison;
+window.getFoodPoisonCarryRounds = getFoodPoisonCarryRounds;
+function setFoodPoisonCarryRounds(rounds: number | null): void {
+  if (activeFoodPoison) activeFoodPoison.battleRoundsLeft = rounds;
+}
+window.setFoodPoisonCarryRounds = setFoodPoisonCarryRounds;
 
 /**
  * フィールド探索ループ(戦闘中は除く)からだけ呼ぶ。

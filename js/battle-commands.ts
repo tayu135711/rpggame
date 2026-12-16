@@ -128,11 +128,6 @@ function queueAllOut(special: boolean): boolean {
   // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
   // 通常の総攻撃(special=false)は使える。
   if (special && typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return false;
-  // 2026/12/16 追加: 食中毒中は指示が乱れて総攻撃がまとまらない
-  if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
-    if (typeof window.showToast === 'function') window.showToast('食中毒で 指示が 乱れて、総攻撃が まとまらない！');
-    return false;
-  }
 
   // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
   let planSnapshot: any = null;
@@ -523,6 +518,10 @@ window.executeNormalAllOutAttack = executeNormalAllOutAttack;
 if (btnCapture) {
   btnCapture.addEventListener('click', () => {
     if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
+    if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+      if (typeof window.showToast === 'function') window.showToast('食中毒中は おなかが いたくて 弁当に つめられないよ');
+      return;
+    }
     // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
     // 2026/12/11 変更(最初の15分点検): 敵が弱ってきた時点でも同じ案内を先に出す
     // (battle-ui.ts updateCommandUI)。フラグ共有のため、どちらか一度だけ出る。
@@ -4244,9 +4243,7 @@ function openItemTargetSelect(kind: string): void {
   if (itemPanelList) {
     itemPanelList.innerHTML = candidates.map((f, i) => {
       const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
-      const poisonCureUse = !isRevive && kind !== 'mpPotion'
-        && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive();
-      const isFull = kind === 'mpPotion' ? (f.mp || 0) >= (f.maxMp || 0) : (!isRevive && f.hp >= f.maxHp && !poisonCureUse);
+      const isFull = kind === 'mpPotion' ? (f.mp || 0) >= (f.maxMp || 0) : (!isRevive && f.hp >= f.maxHp);
       const statLine = (kind === 'mpPotion'
         ? `MP ${Math.floor(f.mp || 0)}/${f.maxMp || 0}`
         : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)`) + (isFull ? '（まんたん）' : '');
@@ -4278,7 +4275,7 @@ function confirmItemTarget(kind: string, target: Fighter): void {
     consumables[potionTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performPotionHeal(target, potionTier, actor),
-      { refund: () => { consumables[potionTier.key]++; }, foodPoisonExempt: true }); // 薬は食中毒の逃げ道なのでランダム化しない
+      { refund: () => { consumables[potionTier.key]++; }, foodPoisonExempt: true }); // どうぐは食中毒でもランダム化しない
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
@@ -4330,12 +4327,8 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   const hpBeforePotion = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + healAmount);
   // 2026/10/08 追加: 回復アイテムにはテキストが一切出ていなかった
-  // 2026/12/16 追加: きずぐすりは食中毒の薬として効く(満タンでも消費して治す)
-  const curedPoison = (typeof (window as any).cureFoodPoison === 'function')
-    ? (window as any).cureFoodPoison('きずぐすり') : false;
-  if (curedPoison) log('<span style="color:var(--green); font-weight:bold;">きずぐすりで 食中毒が 治った！ コマンドの乱れと 3ターン制限が 解けた！</span>');
   if (target.hp > hpBeforePotion) logHeal(target.name, target.hp - hpBeforePotion);
-  else if (!curedPoison) { consumables[tier.key]++; log(`<b>${escapeHtml(target.name)}</b> の HPは まんたんだった… アイテムは もどってきた！`); }
+  else { consumables[tier.key]++; log(`<b>${escapeHtml(target.name)}</b> の HPは まんたんだった… アイテムは もどってきた！`); }
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
@@ -4634,6 +4627,7 @@ if (btnRun) {
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
       // 2026/12/06 追加: 海上戦闘から逃げたら、敵船に再エンカウントの猶予を付ける
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleFlee === 'function') (window as any).onSeaBattleFlee();
+      (battleState as any).foodPoisonCarryOver = true; // 残りターンは次の戦闘へ持ち越し
       endBattle();
     } else {
       log('にげられなかった！ このラウンドは なにもできない…');

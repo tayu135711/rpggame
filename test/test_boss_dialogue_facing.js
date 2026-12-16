@@ -53,12 +53,15 @@ const bossScreen = project(shot, 0, 1.8, -1.35, 1280 / 720);
 const playerScreen = project(shot, 0, 0.65, 1.35, 1280 / 720);
 const bossTop = project(shot, 0, 3.6, -1.35, 1280 / 720);
 const bossFeet = project(shot, 0, 0, -1.35, 1280 / 720);
-check('主人公が画面左・ボスが画面右に並ぶ(向かい合う横構図)',
-  playerScreen.x < -0.15 && bossScreen.x > 0.1,
+// 2026/12/16: 構図を主人公の真後ろ視点・少し上からに変えたので期待値も合わせる
+check('主人公の真後ろからボスと向かい合う構図(両者とも画面中央)',
+  Math.abs(playerScreen.x) < 0.05 && Math.abs(bossScreen.x) < 0.05
+    && bossScreen.depth > playerScreen.depth,
   `player.x=${playerScreen.x.toFixed(2)} boss.x=${bossScreen.x.toFixed(2)}`);
-check('カメラは目線の高さ(見下ろしにしない)',
-  shot.camY > 1.6 && shot.camY < 2.4
-    && Math.atan2(shot.camY - shot.lookY, shot.distance) < 10 * Math.PI / 180,
+check('カメラは少し上から(見下ろしすぎない)',
+  shot.camY > 2.4 && shot.camY < 3.2
+    && Math.atan2(shot.camY - shot.lookY, shot.distance) > 8 * Math.PI / 180
+    && Math.atan2(shot.camY - shot.lookY, shot.distance) < 20 * Math.PI / 180,
   `camY=${shot.camY.toFixed(2)} lookY=${shot.lookY.toFixed(2)} dist=${shot.distance.toFixed(2)}`);
 check('ボスの全身が画面内・会話ボックスの上に入る',
   bossTop.y > 0.01 && bossFeet.y < 0.84 && bossFeet.y - bossTop.y < 0.68,
@@ -87,7 +90,7 @@ const guardScreen = project(guard, 0, 1.55, -7, 1280 / 720);
 const guardPlayerScreen = project(guard, 0, 0.65, 7, 1280 / 720);
 check('衛兵会話でも衛兵と主人公の両方が画面内に入る',
   Math.abs(guardScreen.x) < 0.95 && Math.abs(guardPlayerScreen.x) < 0.95
-    && guardPlayerScreen.x < guardScreen.x,
+    && guardScreen.depth > guardPlayerScreen.depth,
   `guard.x=${guardScreen.x.toFixed(2)} player.x=${guardPlayerScreen.x.toFixed(2)}`);
 
 // ステージ番号→ボスの敵タイプ(ステージ11は専用管理のおにぎりロード)

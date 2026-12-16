@@ -4563,9 +4563,12 @@ function applyTrapDamage(kind: MazeTrapKind): boolean {
   return true;
 }
 
-/** 今のフロアで「入ると落ちる場所」の一覧 (ノックバックの着地回避用)。
+/** 今のフロアで「入ると落ちる/滑り続ける場所」の一覧 (ノックバックの着地回避用)。
  * 驚き落とし穴・隠し落とし穴はこのファイル内、ステージ3の熟れ床は
- * maze-stage3.ts のデバッグ取得口から読む。半径は各判定半径+余白。 */
+ * maze-stage3.ts のデバッグ取得口から読む。半径は各判定半径+余白。
+ * 2026/12/16 追加(ステージ1〜6点検): ゼリー/濡れた床(ステージ2の橋・
+ * ステージ3)へ吹き飛ばされると、滑りがそのまま続いて滑り先の落とし穴や
+ * 壁まで運ばれてしまう。落とし穴と同じく手前で止める(自分で乗る滑りは不変)。 */
 function trapKnockbackHazards(): Array<{ x: number; z: number; radius: number }> {
   const hazards: Array<{ x: number; z: number; radius: number }> = [];
   if (typeof pitfalls !== 'undefined' && Array.isArray(pitfalls)) {
@@ -4580,6 +4583,16 @@ function trapKnockbackHazards(): Array<{ x: number; z: number; radius: number }>
     ? (window as any).getStage3RipeFloorDebug() : null;
   if (Array.isArray(ripe)) {
     for (const f of ripe) hazards.push({ x: f.x, z: f.z, radius: 1.3 + 0.35 });
+  }
+  if (typeof jellyRects !== 'undefined' && Array.isArray(jellyRects)) {
+    // 矩形を1.0間隔の点+半径0.8で覆う(点の格子の隙間でも半径内に入る)
+    for (const rect of jellyRects) {
+      for (let x = rect.minX + 0.5; x < rect.maxX; x += 1.0) {
+        for (let z = rect.minZ + 0.5; z < rect.maxZ; z += 1.0) {
+          hazards.push({ x, z, radius: 0.8 });
+        }
+      }
+    }
   }
   return hazards;
 }
@@ -5578,6 +5591,7 @@ interface HiddenPitfall {
   landingX: number; landingZ: number;
   fallT: number; // -1=待機中, 0..1=落下中
   armed: boolean;
+  locked: boolean; // 手がかりを開くまでは、離れても再武装しない
 }
 let hiddenPitfalls: HiddenPitfall[] = [];
 let returnLadders: Array<{ x: number; z: number; targetX: number; targetZ: number; hintUntil: number }> = [];
@@ -5598,7 +5612,11 @@ function spawnHiddenPitfall(x: number, z: number, landingX: number, landingZ: nu
   hole.visible = false;
   if (window.scene) window.scene.add(hole);
   if (typeof stageDecorations !== 'undefined') stageDecorations.push(hole);
-  const pit: HiddenPitfall = { id, x, z, landingX, landingZ, fallT: -1, armed: opts.armed !== false };
+  const pit: HiddenPitfall = {
+    id, x, z, landingX, landingZ, fallT: -1,
+    armed: opts.armed !== false,
+    locked: opts.armed === false,
+  };
   (pit as any).hole = hole;
   hiddenPitfalls.push(pit);
   return pit;
@@ -5608,7 +5626,10 @@ if (typeof window !== 'undefined') (window as any).spawnHiddenPitfall = spawnHid
 /** 落とし穴の隠しを有効化する (手がかりを調べたあとに崩れる形で使う) */
 function armHiddenPitfall(id: string): void {
   const pit = hiddenPitfalls.find(p => p.id === id);
-  if (pit) pit.armed = true;
+  if (pit) {
+    pit.locked = false;
+    pit.armed = true;
+  }
 }
 if (typeof window !== 'undefined') (window as any).armHiddenPitfall = armHiddenPitfall;
 
@@ -5637,11 +5658,16 @@ const HIDDEN_PITFALL_TRIGGER_DIST = 1.1;
 const HIDDEN_PITFALL_REARM_DIST = 3;
 const RETURN_LADDER_TRIGGER_DIST = 1.8;
 
-/** 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始 */
-function pitfallFrameStep(armed: boolean, dist: number): { armed: boolean; shouldFall: boolean } {
+/**
+ * 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始。
+ * locked は手がかりを開く前の状態で、主人公が最初から遠くにいても
+ * 距離だけで武装してしまわない。落下後・はしご帰還後の一時無効化は
+ * locked=false のままなので、従来どおり離れれば再武装する。
+ */
+function pitfallFrameStep(armed: boolean, dist: number, locked: boolean = false): { armed: boolean; shouldFall: boolean } {
   let nextArmed = armed;
-  if (!nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
-  return { armed: nextArmed, shouldFall: nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
+  if (!locked && !nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
+  return { armed: nextArmed, shouldFall: !locked && nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
 }
 
 /**
@@ -5729,7 +5755,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
       continue;
     }
     const dist = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
-    const step = pitfallFrameStep(pit.armed, dist);
+    const step = pitfallFrameStep(pit.armed, dist, pit.locked);
     pit.armed = step.armed;
     if (step.shouldFall && !window.battleState) {
       pit.fallT = 0;
@@ -9602,7 +9628,12 @@ function markHealSpringUsed(): void {
     }
   }
 }
-if (typeof window !== 'undefined') (window as any).markHealSpringUsed = markHealSpringUsed;
+if (typeof window !== 'undefined') {
+  (window as any).markHealSpringUsed = markHealSpringUsed;
+  // ステージ固有の泉まわりの光・会話(ステージ5の暗転など)が、消えた泉を
+  // 残っているものとして扱わないための取得口。
+  (window as any).isHealSpringUsedThisRun = () => healSpringUsedThisRun;
+}
 function spawnHealSpot(x: number, z: number): void {
   const mesh = (typeof window.buildHealSpring === 'function') ? window.buildHealSpring() : new THREE.Group();
   mesh.position.set(x, 0, z);

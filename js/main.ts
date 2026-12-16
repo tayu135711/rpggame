@@ -1148,24 +1148,46 @@ function startBossGateDialogueStaging(gate: any, stageNo: number, speakerNames?:
   if (typeof build !== 'function') return false;
   const preview = build(stageNo);
   if (!preview || !preview.mesh) return false;
-  // 近づいた向き(主人公がいる側)を軸にし、東西南北へ寄せて構図を安定させる
-  let dx = player.position.x - gate.x;
-  let dz = player.position.z - gate.z;
-  if (Math.abs(dx) >= Math.abs(dz)) { dx = Math.sign(dx) || 0; dz = 0; }
-  else { dx = 0; dz = Math.sign(dz) || 1; }
-  const bossX = gate.x + dx * 1.65;
-  const bossZ = gate.z + dz * 1.65;
+  // 近づいた向き(主人公がいる側)を軸にし、東西南北へ寄せて構図を安定させる。
+  // 2026/12/16 修正(ステージ1〜6点検): 斜めから近づくと支配的な成分の向きが
+  // 開口と違う壁側になり、ボスが壁寄りに立ち、主人公の下がる場所も無くて
+  // その場に残る(向かい合いの間隔が取れない)ことがあった。主人公がいる側に
+  // 近い順に4方向を試し、ボスの立ち位置と主人公の下がる場所の両方が
+  // 立てる向きを選ぶ。どこも立たなければ従来どおり近づいた向きでその場に立つ。
+  const rawDx = player.position.x - gate.x;
+  const rawDz = player.position.z - gate.z;
   const gap = Math.max(2.4, Math.min(3.2, 2.2 + preview.span * 0.22));
-  let markX = bossX + dx * gap;
-  let markZ = bossZ + dz * gap;
-  if (!bossDialogueStandable(markX, markZ)) {
+  const axes = [
+    { dx: 0, dz: 1 }, { dx: 1, dz: 0 }, { dx: -1, dz: 0 }, { dx: 0, dz: -1 },
+  ].sort((a, b) => (b.dx * rawDx + b.dz * rawDz) - (a.dx * rawDx + a.dz * rawDz));
+  let bossX = gate.x + axes[0]!.dx * 1.65;
+  let bossZ = gate.z + axes[0]!.dz * 1.65;
+  let markX = player.position.x;
+  let markZ = player.position.z;
+  let placed = false;
+  for (const axis of axes) {
+    const bx = gate.x + axis.dx * 1.65;
+    const bz = gate.z + axis.dz * 1.65;
+    if (!bossDialogueStandable(bx, bz)) continue;
     // 下がる場所が壁なら、立てる範囲で一番遠い位置まで下がる
-    let found = false;
+    let foundMark: { x: number; z: number } | null = null;
     for (let d = gap; d >= 1.9; d -= 0.25) {
-      const tx = bossX + dx * d, tz = bossZ + dz * d;
-      if (bossDialogueStandable(tx, tz)) { markX = tx; markZ = tz; found = true; break; }
+      const tx = bx + axis.dx * d, tz = bz + axis.dz * d;
+      if (bossDialogueStandable(tx, tz)) { foundMark = { x: tx, z: tz }; break; }
     }
-    if (!found) { markX = player.position.x; markZ = player.position.z; }
+    if (!foundMark) continue;
+    bossX = bx; bossZ = bz;
+    markX = foundMark.x; markZ = foundMark.z;
+    placed = true;
+    break;
+  }
+  if (!placed) {
+    // 下がる場所がどこにも無い場合でも、ボスだけは壁・岩の中に立たせない
+    for (const axis of axes) {
+      const bx = gate.x + axis.dx * 1.65;
+      const bz = gate.z + axis.dz * 1.65;
+      if (bossDialogueStandable(bx, bz)) { bossX = bx; bossZ = bz; break; }
+    }
   }
   return startBossDialogueStaging({
     mesh: preview.mesh, name: preview.name,
@@ -3750,7 +3772,9 @@ function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる(扉と同じ理由)。
   const opened = openConfirmDialog({
-    message: 'いやしのいずみで やすんで みかた全員のHP/MPを 回復しますか？',
+    // 2026/12/16 修正(ステージ1〜6点検): 使うと泉が消えてその挑戦では
+    // もう使えないことを、選ぶ前に分かるようにする(回復量は不変)。
+    message: 'いやしのいずみで やすんで みかた全員のHP/MPを 回復しますか？\nやすむと 泉は消えて、この挑戦では もう使えないよ',
     yesLabel: 'やすむ',
     noLabel: 'やめる',
     onYes: () => {

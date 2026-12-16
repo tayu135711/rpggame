@@ -40,6 +40,23 @@ const STAGE8_FERMENT_PERIOD_SEC = 20;
 /** 1回の入場でパンの壁を食べられる回数 */
 const STAGE8_EAT_MAX_PER_ENTRY = 3;
 
+/**
+ * 閉じようとしている発酵壁の矩形に、主人公の体が重なっているか (純粋関数)。
+ * 壁はセル1辺分 (CELL=5) の長さがあるため、中心からの距離だけで判定すると、
+ * 端寄りを横切っている主人公の位置に壁が閉じてめり込む。壁矩形を主人公の
+ * 壁判定半径0.4と小さな余白0.15で広げ、その中では閉じない。
+ */
+function stage8FermentWallBlockedByPlayer(
+  px: number,
+  pz: number,
+  wall: { cx: number; cz: number; w: number; d: number },
+): boolean {
+  const clearance = 0.55;
+  return Math.abs(px - wall.cx) <= wall.w / 2 + clearance
+    && Math.abs(pz - wall.cz) <= wall.d / 2 + clearance;
+}
+if (typeof window !== 'undefined') (window as any).stage8FermentWallBlockedByPlayer = stage8FermentWallBlockedByPlayer;
+
 interface Stage8Edge { r: number; c: number; dir: 'E' | 'S' }
 interface Stage8FermentEdgeState extends Stage8Edge {
   cx: number; cz: number; w: number; d: number;
@@ -415,8 +432,9 @@ function updateStage8Field(dt: number = 0.016): void {
     }
     for (const fe of f.edges) {
       if (fe.pendingClose && !fe.handle) {
-        // プレイヤーが壁の場所にいる間は閉じない (めり込み防止)
-        if (Math.hypot(px - fe.cx, pz - fe.cz) > 1.5) {
+        // プレイヤーが壁の場所にいる間は閉じない (めり込み防止)。
+        // 壁はセル1辺分の長さがあるため、中心距離ではなく矩形全体で見る。
+        if (!stage8FermentWallBlockedByPlayer(px, pz, fe)) {
           fe.handle = addRemovableWallSegment(fe.cx, fe.cz, fe.w, fe.d);
           fe.pendingClose = false;
           fe.swellT = 0;

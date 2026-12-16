@@ -98,7 +98,7 @@ const explosionBodyPulse = extractFn('explosionBodyPulse');
 {
   check('復活支援: 半回転は山(wave)で回して正面へ戻る',
     fxSrc.includes('const spinP = Math.abs(profile.spin % (Math.PI * 2)) < 1e-9 ? t : wave;')
-    && fxSrc.includes('revive: { duration: 1650, forward: 0.30, hop: 0.46, spin: Math.PI,'));
+    && fxSrc.includes('revive: { duration: 2050, forward: 0.30, hop: 0.46, spin: Math.PI,')); // 2026/12/16 支援延長(1650→2050)
   check('ため開始: crouch は後半で0まで戻る(長さ700ms不変)',
     fxSrc.includes('const crouch = t < 0.35 ? Math.sin((t / 0.35) * Math.PI * 0.5) : Math.max(0, 1 - (t - 0.35) / 0.65);')
     && fxSrc.includes('chargeStartAnim = { start: battleNow(), duration: 700 }'));

@@ -1038,27 +1038,37 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   fighter.mp = Math.max(0, (fighter.mp || 0) - (skill.mpCost || 0));
   updateAllyHpList();
   recordAllySkillForMimic(fighter, skill);
-  // 2026/12/13 変更(ユーザー要望): 回復・バフ系のモーションを攻撃技と同程度の
-  // 長さにし、効果を付けたあと終わりまで待つ。効果の発生時点は従来どおり
-  // (この直後)で、数値・効果量は変えない。桜餅は専用モーションで
-  // 少し長くなるため、その分も待つ。
-  const supportMotionStartAt = Date.now();
-  const supportMotionMs = Math.max(
-    (typeof window.getSupportSkillMotionDuration === 'function') ? window.getSupportSkillMotionDuration(skill.role) : 1400,
-    fighter.isSweetPotatoAlly ? 1600 : 0
-  );
+  // 2026/12/16 変更(ユーザー要望「バフ・デバフ系をもっと時間を作って」):
+  // 構え(0〜42%)の間は効果を付けず、山である42%地点で効果・数字・ログ・
+  // 輪・受け側反応をまとめて出し、残り58%+短い余韻で広がりを見せる。
+  // 待ちは戦闘仮想時計基準(速度・ヒットストップ・縦持ち・非表示に追随)。
+  // 数値・効果量・持続ターン・成功率は不変。桜餅は専用1950ms。
+  const sakuraBuffMs = (typeof (window as any).SAKURAMOCHI_BUFF_MOTION?.durationMs === 'number')
+    ? (window as any).SAKURAMOCHI_BUFF_MOTION.durationMs : 1950;
+  const supportTiming = (typeof (window as any).supportEffectTiming === 'function')
+    ? (window as any).supportEffectTiming(skill.role, fighter.isSweetPotatoAlly ? sakuraBuffMs : undefined)
+    : { durationMs: fighter.isSweetPotatoAlly ? sakuraBuffMs : 1750, effectDelayMs: 735, ringMs: 1135, remainderMs: 1135, afterglowMs: 120 };
+  const supportMotionMs = supportTiming.durationMs;
+  const supportMotionStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
   if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role);
   if (typeof window.setSkillCameraStyle === 'function') {
     window.setSkillCameraStyle(skill.role === 'heal' ? 'wide' : skill.role === 'revive' ? 'medium' : skill.role === 'debuff' ? 'low' : 'close');
   }
   if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(skill.role === 'revive' ? 0.12 : 0.16);
-  if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role, fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
 
   // 2カット目 = 効果を受ける味方を正面から映す(顔と回復の数字が見える)。相手の敵を弱らせる技(debuff)は対象外
   if (typeof window.cineCut === 'function' && skill.role !== 'debuff') {
     const supportMeshes = (skill.revivePct ? allies.filter(f => f.hp <= 0 || f === fighter) : selectedAllies).map(f => findModelFor(f)).filter(Boolean);
     window.cineCut('row', { ...supportCineInfo, targets: supportMeshes.length ? supportMeshes : [model], soft: true, dur: supportMotionMs });
   }
+  // 構えの山(42%地点)まで待ってから効果を発生させる
+  if (typeof (window as any).waitBattleVirtualMs === 'function') {
+    await (window as any).waitBattleVirtualMs(supportTiming.effectDelayMs, supportMotionStartAt);
+  } else {
+    await wait(supportTiming.effectDelayMs / 1.15);
+  }
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role, fighter.isSweetPotatoAlly ? { sparkles: false, durationMs: supportTiming.ringMs } : { durationMs: supportTiming.ringMs });
   // 2026/12/15 修正(残り点検): 復活+回復(シュークリームレスキュー)の healPct は
   // 復活後の追加回復で、ここで先に走ると対象が倒れているため
   // 「回復できる みかたが いなかった。」と誤って出ていた。復活分岐に任せる。
@@ -1205,7 +1215,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.atkBuffTurns = mergedAtkBuff.turns;
       if (fighter.isSweetPotatoAlly) f.sakuramochiBuffTurns = Math.max(f.sakuramochiBuffTurns || 0, mergedAtkBuff.turns);
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false, durationMs: supportTiming.ringMs } : { durationMs: supportTiming.ringMs });
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1220,7 +1230,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.critBuffTurns = mergedCritBuff.turns;
       if (fighter.isSweetPotatoAlly) f.sakuramochiBuffTurns = Math.max(f.sakuramochiBuffTurns || 0, mergedCritBuff.turns);
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false, durationMs: supportTiming.ringMs } : { durationMs: supportTiming.ringMs });
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1234,7 +1244,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.defBuffMult = mergedDefBuff.mult;
       f.defBuffTurns = mergedDefBuff.turns;
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false, durationMs: supportTiming.ringMs } : { durationMs: supportTiming.ringMs });
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1248,7 +1258,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       f.spdBuffMult = mergedSpdBuff.mult;
       f.spdBuffTurns = mergedSpdBuff.turns;
       const fMesh = findModelFor(f);
-      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false } : undefined);
+      if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff', fighter.isSweetPotatoAlly ? { sparkles: false, durationMs: supportTiming.ringMs } : { durationMs: supportTiming.ringMs });
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
@@ -1336,7 +1346,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       }
       // loop27: 足止めだけ輪・反応が無かった(能力ダウンは反応あり)
       const bindMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
-      if (bindMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(bindMesh, effectElement, 'debuff');
+      if (bindMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(bindMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs });
       if (bindMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(bindMesh, 'debuff');
       log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
     } else {
@@ -1361,7 +1371,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       // 2026/12/03(第14弾 di): デバフを受けた敵も身をすくめる
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       // loop27: 反応だけで対象の輪が無かった(アリーナ・対戦・協力は輪あり)
-      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff');
+      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs });
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の こうげきりょくが さがった！' : 'てきの こうげきりょくが さがった！') : `${enemy.type.name} の こうげきりょくが さがった！`);
@@ -1382,7 +1392,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       target.defBuffTurns = mergedDefDown.turns;
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       // loop27: 反応だけで対象の輪が無かった(アリーナ・対戦・協力は輪あり)
-      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff');
+      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs });
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の ぼうぎょりょくが さがった！' : 'てきの ぼうぎょりょくが さがった！') : `${enemy.type.name} の ぼうぎょりょくが さがった！`);
@@ -1402,7 +1412,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       target.spdBuffTurns = mergedSpdDown.turns;
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       // loop27: 反応だけで対象の輪が無かった(アリーナ・対戦・協力は輪あり)
-      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff');
+      if (tMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs });
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の すばやさが さがった！' : 'てきの すばやさが さがった！') : `${enemy.type.name} の すばやさが さがった！`);
@@ -1431,12 +1441,16 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       const hit = debuffHitFor(target);
       if (hit) hitTargets.push(target);
     });
-    applySkillStatusEffects(effSkill, hitTargets, true);
+    applySkillStatusEffects(effSkill, hitTargets, true, supportTiming.ringMs);
   }
   updateAllyHpList();
   updateHpBar(); // loop27: デバフ・状態異常の敵バッジが次の更新まで出なかった
-  // モーションの余韻まで見せてから次へ進む(効果は付け終わっている)
-  await wait(Math.max(240, supportMotionStartAt + supportMotionMs - Date.now()));
+  // 拡散〜余韻(モーション終了+短い余韻)まで仮想時計で見せてから次へ進む
+  if (typeof (window as any).waitBattleVirtualMs === 'function') {
+    await (window as any).waitBattleVirtualMs(supportMotionMs + supportTiming.afterglowMs, supportMotionStartAt);
+  } else {
+    await wait(Math.max(240, supportTiming.remainderMs / 1.15));
+  }
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
 }
@@ -1459,7 +1473,7 @@ function isDebuffImmuneTarget(t: BattleEnemy | null | undefined): boolean {
  * 各効果は skill の確率フィールドで個別に抽選する。倒れた敵には付かない。
  * 攻撃役・補助役どちらの技からも呼ぶ。必殺技の追加効果は別経路。
  */
-function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRoll: boolean): void {
+function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRoll: boolean, ringDurationMs?: number): void {
   if (!skill || !targets || !targets.length || !hitRoll) return;
   targets.forEach((t: BattleEnemy) => {
     if (!t || t.hp <= 0) return;
@@ -1512,7 +1526,7 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
     }
     if (statusApplied) {
       const statusMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh;
-      if (statusMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff');
+      if (statusMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff', (typeof ringDurationMs === 'number' && ringDurationMs > 0) ? { durationMs: ringDurationMs } : undefined);
       if (statusMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(statusMesh, 'debuff');
     }
   });

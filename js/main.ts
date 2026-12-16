@@ -690,7 +690,7 @@ function computeBossDialogueShot(opts: {
     // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
     // 2026/12/16: 主人公の真後ろからボスを見る三人称視点
     camX: opts.playerX + axisX * distance * 0.7,
-    camY: lookY + 1.2,
+    camY: lookY + 1.8, // 2026/12/16: 背中で隠れないよう少し上から
     camZ: opts.playerZ + axisZ * distance * 0.7,
     // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
     lookX: opts.bossX,

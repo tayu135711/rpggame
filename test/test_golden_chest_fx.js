@@ -23,13 +23,13 @@ function check(name, ok, detail) {
 
 // ---------- (1) 効果音 SFX.goldChest の静的確認 ----------
 check('SFX.goldChest が定義されている', /goldChest\(\)\s*\{/.test(audio));
-check('goldChest は跳ね上がる主音(sweep 1568→3136)', audio.includes('sweep(1568, 3136, 0.16'));
-check('goldChest は駆け上がるきらめき(2093/2637/3136)', audio.includes('[2093, 2637, 3136]'));
-check('goldChest は高い余韻(beep 4186)', audio.includes('beep(4186, 0.3,'));
+check('goldChest はコイン実音源が主音(2026-12-16 合成音から代替)', audio.includes("playSample('coins2', 0.75)"));
+check('goldChest はきらめき実音源を重ねる', audio.includes("playSample('sparkle', 0.45"));
+check('goldChest に合成の高い余韻が残っていない', !audio.includes('beep(4186'));
 // 2026/12/08: chest() は実音源(留め金+コイン)へ差し替え。合成音フォールバックは従来の控えめな3音のまま残る
 check('chest() は実音源で、フォールバックは従来の控えめな3音',
   audio.includes("if (playSample('latch', 0.5))") && audio.includes("[440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07))"));
-check('goldChest は beep/sweep 経由(ミュート・音量が効く仕組みのまま)',
+check('goldChest は playSample 経由(ミュート・音量が効く仕組みのまま)',
   /function beep\([\s\S]{0,200}if \(audioMuted\) return;/.test(audio));
 
 // ---------- (2) openChest の配線(金の宝箱だけ・typeof ガード) ----------
@@ -173,6 +173,7 @@ let sfxCode = helpers + '\n' + 'const SFX = ' + sfxObj + ';\n'
 sfxCode = sfxCode
   .replace(/const SFX: Record<string, \(\.\.\.args: any\[\]\) => void> = \{/, 'const SFX = {')
   .replace(/: Record<string, number>/g, '')
+  .replace(/: number\[\]/g, '')
   .replace(/: number/g, '')
   .replace(/: string/g, '')
   .replace(/: boolean/g, '')
@@ -213,10 +214,11 @@ const fakeCtx = {
   },
 };
 // 2026/12/08: 実音源SE追加に伴い、抜き出したSFXが呼ぶ playSample のスタブを足す (未読込=合成音フォールバック相当)
-const prelude = 'let audioMuted = false;\nlet sfxVolume = 0.5;\nfunction ensureAudioCtx() { return fakeCtx; }\nfunction playSample() { return false; }\n';
+const sampleCalls = [];
+const prelude = 'let audioMuted = false;\nlet sfxVolume = 0.5;\nfunction ensureAudioCtx() { return fakeCtx; }\nfunction playSample(name) { if (audioMuted) return true; sampleCalls.push(name); return true; }\n';
 let sfxMod = null;
 try {
-  sfxMod = new Function('fakeCtx', 'oscCalls', prelude + sfxCode)(fakeCtx, oscCalls);
+  sfxMod = new Function('fakeCtx', 'oscCalls', 'sampleCalls', prelude + sfxCode)(fakeCtx, oscCalls, sampleCalls);
   check('SFX オブジェクトを抜き出して動かせる', sfxMod && typeof sfxMod.SFX === 'object');
 } catch (err) {
   check('SFX オブジェクトを抜き出して動かせる', false);
@@ -225,21 +227,14 @@ try {
 if (sfxMod) {
   const { SFX, setMuted } = sfxMod;
   check('SFX.goldChest が関数である', typeof SFX.goldChest === 'function');
-  oscCalls.length = 0;
+  oscCalls.length = 0; sampleCalls.length = 0;
   SFX.goldChest();
-  check('goldChest は5つの音を鳴らす(主音+きらめき3+余韻)', oscCalls.length === 5, '実際: ' + oscCalls.length);
-  check('goldChest の主音は 1568→3136 に跳ね上がる',
-    oscCalls.length > 0 && oscCalls[0].from === 1568 && oscCalls[0].to === 3136);
-  check('goldChest の音は全部高い(開始周波数が全部1500Hz以上)',
-    oscCalls.every((o) => o.from !== null && o.from >= 1500));
-  const maxStop = Math.max(...oscCalls.map((o) => o.stopT || 0));
-  check('goldChest は1秒以内に収まる', maxStop - 10 <= 1.0, '実際: ' + (maxStop - 10).toFixed(2) + '秒');
-  check('goldChest は ふつうの宝箱(chest: 440〜698Hz)より高い音域',
-    oscCalls.every((o) => o.from > 698));
-  oscCalls.length = 0;
+  check('goldChest はコイン+きらめきの実音源2音', sampleCalls.join(',') === 'coins2,sparkle', sampleCalls.join(','));
+  check('goldChest に合成音が混ざらない', oscCalls.length === 0);
+  oscCalls.length = 0; sampleCalls.length = 0;
   setMuted(true);
   SFX.goldChest();
-  check('ミュート中は goldChest が鳴らない', oscCalls.length === 0);
+  check('ミュート中は goldChest が鳴らない', oscCalls.length === 0 && sampleCalls.length === 0);
   setMuted(false);
 }
 

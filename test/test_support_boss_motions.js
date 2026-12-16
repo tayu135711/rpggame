@@ -539,7 +539,7 @@ check('スタッフロールに modified 表記がある',
 
 // 2026/12/14 夜間点検の回帰
 check('撃破・ひんしでため光と構え盾を消す',
-  fxSrc.includes('mesh.userData.defeatAnim || mesh.userData.fainted')
+  fxSrc.includes('mesh.userData.defeatAnim || mesh.userData.bossDefeatHold || mesh.userData.fainted') // 2026/12/16: 最後のセリフ保留中も消す
   && fxSrc.includes('setChargeGlow(mesh, false)') && fxSrc.includes('setStanceGlow(mesh, null)'));
 check('かばうは着弾まで保持する長さ', fxSrc.includes('duration: 1750'));
 check('桜餅バフは汎用の光粒を重ねない', fxSrc.includes('opts.sparkles === false'));

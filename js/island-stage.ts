@@ -2276,7 +2276,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   // 2026/12/09 追加(会話選択肢の拡大): 各ステージへの初回出発時は、桜餅の
   // 見送りを先に流す(演出本体はそのあと)。2026/12/10 変更(実機指摘): 返事の選択肢は
   // 流れを止めるだけなので外し、セリフだけにした
-  if (destStageNo && typeof storyFlags !== 'undefined' && typeof showDialogue === 'function'
+  if (destStageNo && destStageNo > 1 && typeof storyFlags !== 'undefined' // 2026/12/16: ステージ1では桜餅未登場のため見送りなし && typeof showDialogue === 'function'
     && !storyFlags[`sendoff_stage${destStageNo}`]) {
     storyFlags[`sendoff_stage${destStageNo}`] = true;
     if (typeof saveGame === 'function') saveGame(false);

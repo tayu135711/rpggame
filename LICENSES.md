@@ -158,3 +158,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 入手元URL：https://github.com/mrdoob/three.js/tree/r128
 - 確認日：2026-12-13（全体点検でライセンス文ファイルを確認）
 - クレジット表記：Three.js は MIT ライセンスです
+
+### 整備士モデル
+
+- 整備士モデル: "Low poly Worker - Rigged" by AquaMea（https://aquamea.itch.io/low-poly-worker）。作者の説明は「Free to use. No credits needed.」。正式なライセンス名は未確認。入手日 2026/12/16。動き・目の追加・大きさなどを改変（modified）。

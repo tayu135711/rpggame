@@ -970,13 +970,7 @@ function updateHiddenRooms(dt: number = 0.016): void {
       const mat = room.crackGroup.userData && room.crackGroup.userData.crackMat;
       if (mat) mat.opacity = eased;
     }
-    // 2026/12/13 修正: soundHintUntil 未初期化だと now > undefined が常に false で
-    // 音の手がかりが一度も出なかった（3段階の1段階目が死んでいた）
-    if (dist < 8 && dist > HIDDEN_ROOM_BREAK_RANGE && now > ((room as any).soundHintUntil || 0)) {
-      (room as any).soundHintUntil = now + 8000;
-      if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-        window.showToast('……壁の向こうで 何か音がする');
-      }
+    // 2026/12/16: 「壁の向こうから音」の手がかり表示は外した
     }
     // 壁の近くでのヒントとZ破壊
     if (dist > HIDDEN_ROOM_BREAK_RANGE) continue;

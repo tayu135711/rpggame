@@ -119,7 +119,7 @@ check('5 潮の橋・道・扉パネルはブレンドで沈下/浮上(判定即
 check('8 回復スポットは使用済み表示へ0.5秒で寄せる(判定不変)',
   gen.includes('let healSpotUsedBlend = 0;')
   && gen.includes('const step = Math.max(0, dt) / 0.5;')
-  && gen.includes('g.userData.light.intensity = (liveIntensity + (0.12 - liveIntensity) * usedK) * nightBoost;')
+  && gen.includes('g.userData.light.intensity = liveIntensity * (1 - usedK) * nightBoost;')
   && gen.includes('mote.visible = moteScale > 0.02;')
   && gen.includes('healSpringUsedThisRun ? 0.12') === false);
 

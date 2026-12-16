@@ -2354,7 +2354,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   // 2026/12/09 追加(会話選択肢の拡大): 各ステージへの初回出発時は、桜餅の
   // 見送りを先に流す(演出本体はそのあと)。2026/12/10 変更(実機指摘): 返事の選択肢は
   // 流れを止めるだけなので外し、セリフだけにした
-  if (destStageNo && destStageNo > 1 && typeof storyFlags !== 'undefined' // 2026/12/16: ステージ1では桜餅未登場のため見送りなし && typeof showDialogue === 'function'
+  if (destStageNo && destStageNo > 2 && // 2026/12/16: 桜餅はステージ2クリア後から typeof storyFlags !== 'undefined' // 2026/12/16: ステージ1では桜餅未登場のため見送りなし && typeof showDialogue === 'function'
     && !storyFlags[`sendoff_stage${destStageNo}`]) {
     storyFlags[`sendoff_stage${destStageNo}`] = true;
     if (typeof saveGame === 'function') saveGame(false);
@@ -2842,7 +2842,7 @@ function openIslandOverlay() {
           return;
         }
         const highest = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
-        if (highest < 1 || storyFlags[`welcomed_stage${highest}`]) return;
+        if (highest < 2 || storyFlags[`welcomed_stage${highest}`]) return; // 2026/12/16: 桜餅はステージ2クリア後から
         // 2026/12/10 変更(実機指摘): 返事の選択肢は流れを止めるだけなので外し、セリフだけにした
         // 2026/12/13 追加(ユーザー要望): クリアした島の振り返りと、次の島への案内を短く添える
         const stages: any[] = (typeof window !== 'undefined' && Array.isArray((window as any).STAGES)) ? (window as any).STAGES : [];

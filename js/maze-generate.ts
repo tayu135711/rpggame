@@ -6269,7 +6269,7 @@ function scheduleSafeStagePropObstacles(): void {
     // 2026/12/14 追加(ステージ9・10最終点検): 回復の泉のそばに松明の判定が
     // 重なって泉へ近づけなくなることがないよう、泉も到達を守る地点に入れる。
     if (typeof healSpots !== 'undefined' && Array.isArray(healSpots)) {
-      healSpots.forEach((spot: any) => { if (spot.mesh) keyPoints.push({ x: spot.mesh.position.x, z: spot.mesh.position.z }); });
+      healSpots.forEach((spot: any) => { if (spot.mesh && !spot.gone) keyPoints.push({ x: spot.mesh.position.x, z: spot.mesh.position.z }); });
     }
     if (bossGate && bossGate.x !== null && bossGate.z !== null) keyPoints.push({ x: bossGate.x, z: bossGate.z });
     if (keyPoints.length) addSafePropObstacles(candidates, keyPoints);
@@ -9525,7 +9525,27 @@ function setupBossArena(): void {
    回復地点 (いやしのいずみ)
 --------------------------------------------------------- */
 let healSpringUsedThisRun = false;
-if (typeof window !== 'undefined') (window as any).markHealSpringUsed = () => { healSpringUsedThisRun = true; }; // 2026/12/13 ユーザー指示: いやしのいずみは1回の挑戦で1回だけ。次の挑戦で復活
+// 2026/12/13 ユーザー指示: いやしのいずみは1回の挑戦で1回だけ。次の挑戦で復活。
+// 2026/12/16 ユーザー指示: 使ったらその挑戦中は泉そのものをなくす。
+// 同じ場面に複数の泉があっても1回制限は場面で共通なので、使った時点で
+// その場面の泉は全部消える(当たり判定・発動判定・ミニマップは即時、
+// 見た目は updateHealSpots が約0.5秒で縮めて片付ける)。使用済みは
+// セーブへ残さず、場面の片付け(clearStageObjects)で戻るため、
+// 次に新しく挑戦するときは泉が復活する。
+function markHealSpringUsed(): void {
+  healSpringUsedThisRun = true;
+  for (const spot of healSpots) {
+    spot.gone = true;
+    spot.promptOpen = false;
+    spot.promptAnswered = true;
+    if (spot.obstacle) {
+      const idx = obstacles.indexOf(spot.obstacle);
+      if (idx >= 0) obstacles.splice(idx, 1);
+      spot.obstacle = undefined;
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).markHealSpringUsed = markHealSpringUsed;
 function spawnHealSpot(x: number, z: number): void {
   const mesh = (typeof window.buildHealSpring === 'function') ? window.buildHealSpring() : new THREE.Group();
   mesh.position.set(x, 0, z);
@@ -9533,8 +9553,9 @@ function spawnHealSpot(x: number, z: number): void {
   // 2026/12/13 追加(宝箱と同じ系統の点検): 水盤(半径0.7)を通り抜けられない形にする。
   // 発動判定は中心距離1.8未満なので、判定半径0.55+主人公0.5=1.05まで近づければ届く。
   // 細い通路を塞ぐ場所では判定を付けない(addHealSpotObstacle)。
-  addHealSpotObstacle(x, z);
-  healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
+  // 判定は泉に持たせ、使用後に泉ごと消すとき一緒に外す(markHealSpringUsed)。
+  const obstacle = addHealSpotObstacle(x, z);
+  healSpots.push({ mesh, promptOpen: false, promptAnswered: false, obstacle: obstacle || undefined, gone: false });
 }
 
 /* ---------------------------------------------------------
@@ -9793,7 +9814,15 @@ function updateHealSpots(dt: number = 0.016): void {
   const usedK = healSpotUsedBlend * healSpotUsedBlend * (3 - 2 * healSpotUsedBlend);
   for (const spot of healSpots) {
     const g = spot.mesh;
-    if (!g || !g.userData) continue;
+    if (!g) continue;
+    // 2026/12/16 追加: 使用後は泉そのものが縮んで沈み、消える。
+    // 判定・ミニマップは markHealSpringUsed の時点で既に外れている。
+    if (spot.gone) {
+      const remain = Math.max(0.01, 1 - usedK);
+      g.scale.setScalar(remain);
+      g.position.y = -0.35 * usedK;
+    }
+    if (!g.userData) continue;
     const phase = g.userData.phase || 0;
     if (g.userData.crystal) g.userData.crystal.rotation.y = t0 * 0.8 + phase;
     if (g.userData.light) {
@@ -9804,7 +9833,7 @@ function updateHealSpots(dt: number = 0.016): void {
       const nightBoost = (typeof (window as any).nightLightBoostFactor === 'function')
         ? (window as any).nightLightBoostFactor() : 1;
       const liveIntensity = 0.85 + Math.sin(t0 * 2 + phase) * 0.25;
-      g.userData.light.intensity = (liveIntensity + (0.12 - liveIntensity) * usedK) * nightBoost;
+      g.userData.light.intensity = liveIntensity * (1 - usedK) * nightBoost;
     }
     (g.userData.motes || []).forEach((mote: any, i: number) => {
       const moteScale = 1 - usedK;
@@ -9815,6 +9844,17 @@ function updateHealSpots(dt: number = 0.016): void {
       mote.position.z = Math.sin(a) * 0.55;
       mote.position.y = 0.35 + Math.sin(t0 * 2 + i) * 0.12;
     });
+  }
+  // 縮み終わったら泉を場面から片付ける(その挑戦中はもう出てこない)。
+  // 次の挑戦では場面を作り直すときに spawnHealSpot で復活する。
+  if (healSpringUsedThisRun && healSpotUsedBlend >= 1 && healSpots.some((spot) => spot.gone)) {
+    for (const spot of healSpots) {
+      if (spot.mesh) {
+        if (window.scene) window.scene.remove(spot.mesh);
+        disposeStageGeometry(spot.mesh);
+      }
+    }
+    healSpots = [];
   }
 }
 
@@ -9831,16 +9871,15 @@ function updateHealSpotTrigger(): void {
     // 2026/12/09 追加: このループはダイアログ表示中は先に return しているため、
     // promptOpen が残っていれば古い待ち状態(戦闘割り込み等)として戻す
     if (spot.promptOpen) spot.promptOpen = false;
+    // 2026/12/16 追加: 使用済みの泉は消えているので案内も判定も出さない
+    if (spot.gone || healSpringUsedThisRun) continue;
     if (!spot.mesh) continue;
     const dist = Math.hypot(
       player.position.x - spot.mesh.position.x,
       player.position.z - spot.mesh.position.z
     );
     if (dist < triggerDist && !spot.promptAnswered) {
-      if (healSpringUsedThisRun) {
-        spot.promptAnswered = true;
-        if (typeof window.showToast === 'function') window.showToast('いやしのいずみは もう使ったよ。次の挑戦で また使えるよ');
-      } else if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
+      if (typeof window.showHealSpotConfirm === 'function') window.showHealSpotConfirm(spot);
       break;
     } else if (dist > resetDist && spot.promptAnswered) {
       spot.promptAnswered = false;
@@ -13398,7 +13437,10 @@ function clearStageObjects(): void {
   chests = [];
   healSpots.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });
   healSpots = [];
+  // 使用済みはセーブへ残さない。次の挑戦(場面の作り直し)で泉は復活する
   healSpringUsedThisRun = false;
+  healSpotUsedBlend = 0;
+  healSpotUsedPrev = false;
   mysteryElders.forEach(e => { if (e.mesh) { if (scene) scene.remove(e.mesh); disposeStageGeometry(e.mesh); } });
   mysteryElders = [];
   stageSecrets.forEach(s => { if (s.mesh) { if (scene) scene.remove(s.mesh); disposeStageGeometry(s.mesh); } });

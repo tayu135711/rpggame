@@ -3364,31 +3364,51 @@ function runBossVictorySequence(captured: boolean): void {
       ? (window as any).getDragonVictoryLines()
     : (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(currentStageNo ?? 1) : null;
 
+  // 2026/12/16 追加(ユーザー指定): ボスは最後に喋ってから倒れる。
+  // 撃破直後にボスモデルを「よろけながら立つ」状態で受け取り、会話が
+  // 終わってから倒れるモーション+黒い靄へ移す。捕獲時は弁当の中なので対象外。
+  const claimedBossName = (!captured && typeof (window as any).claimBossDefeatDialogue === 'function')
+    ? (window as any).claimBossDefeatDialogue() as string | null
+    : null;
+  let bossFallReleased = false;
+  const releaseBossFallThen = (next: () => void) => {
+    if (bossFallReleased || claimedBossName === null || typeof (window as any).releaseBossDefeatFall !== 'function') {
+      next();
+      return;
+    }
+    bossFallReleased = true;
+    const box = document.getElementById('dialogue-box');
+    if (box) box.classList.remove('boss-talk');
+    (window as any).onDialogueLineShown = undefined;
+    if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
+    (window as any).releaseBossDefeatFall(next);
+  };
+
   // 2026/12/04 変更(eb): 旧ステージ16連戦(龍→菌王3段階)は廃止。ステージ16は龍のひげ飴の精だけ、
   // 菌王はステージ17で「1体の3形態変化」として戦う。ステージ17の決着時だけ proceed 内で
   // フィナーレ会話と麹の精の加入を挟んでから通常のクリア処理へ進む。
   const proceed = () => {
     // 2026/11/21 追加: イベント難破船(ステージ番号101)のボスを倒した時は、会話 → 報酬・ブルーチーズの精 → 通常のクリア処理。
     if (currentStageNo === 101 && currentMapMode === 'bossArena' && typeof window.runEventWreckFinale === 'function') {
-      window.runEventWreckFinale(finishClear);
+      window.runEventWreckFinale(() => releaseBossFallThen(finishClear));
       return;
     }
     // 第2章「忘れられた倉庫」(ステージ番号102): 会話 → 報酬・梅干しの精 → 通常のクリア処理。
     if (currentStageNo === 102 && currentMapMode === 'bossArena' && typeof window.runEventWarehouseFinale === 'function') {
-      window.runEventWarehouseFinale(finishClear);
+      window.runEventWarehouseFinale(() => releaseBossFallThen(finishClear));
       return;
     }
     // 2026/12/03 追加(cp): 第3章「おかし工房の市場」(ステージ番号103): 会話 → 報酬 → 通常のクリア処理。
     if (currentStageNo === 103 && currentMapMode === 'bossArena' && typeof window.runEventMarketFinale === 'function') {
-      window.runEventMarketFinale(finishClear);
+      window.runEventMarketFinale(() => releaseBossFallThen(finishClear));
       return;
     }
     if (currentStageNo === 105 && currentMapMode === 'bossArena' && typeof (window as any).runEventFishGrudgeFinale === 'function') {
-      (window as any).runEventFishGrudgeFinale(finishClear);
+      (window as any).runEventFishGrudgeFinale(() => releaseBossFallThen(finishClear));
       return;
     }
     if (currentStageNo === 104 && currentMapMode === 'bossArena' && typeof window.runEventSpaceStationFinale === 'function') {
-      window.runEventSpaceStationFinale(finishClear);
+      window.runEventSpaceStationFinale(() => releaseBossFallThen(finishClear));
       return;
     }
     // 2026/12/04 変更(eb): ステージ17の最終戦は菌王1体の3形態変化(1回の戦闘)。
@@ -3396,10 +3416,10 @@ function runBossVictorySequence(captured: boolean): void {
     // エンディング予約のあと、通常のクリア処理へ。ステージ16は龍のひげ飴の精だけに
     // なったので、専用ブロックは無く、そのまま finishClear()(ステージ17が解放される)。
     if (currentStageNo === 17 && currentMapMode === 'bossArena' && typeof window.runStage17Finale === 'function') {
-      window.runStage17Finale(finishClear);
+      window.runStage17Finale(() => releaseBossFallThen(finishClear));
       return;
     }
-    finishClear();
+    releaseBossFallThen(finishClear);
   };
 
   const finishClear = () => {
@@ -3495,23 +3515,71 @@ function runBossVictorySequence(captured: boolean): void {
 
   if (lines && typeof window.showDialogueOnce === 'function') {
     const victoryDialogueDelay = currentStageNo === 4 ? 1200 : 500;
+    const victoryFlag = isDragonVictoryLines ? 'seenDragonVictory' : `seenBossVictory_stage${currentStageNo}`;
     // 2026/11/26 修正: 生 setTimeout だと、待ち時間中に戦闘が終わっても(リタイア等)会話と proceed が走り、
     // 終わった戦闘の後始末(帰還予約・宝箱)だけが実行されていた。戦闘スコープのタイマーにして endBattle で一緒に消す。
     battleScopedTimeout(() => {
       if (typeof triggerStoryBattleCutscene === 'function') triggerStoryBattleCutscene(currentStageNo ?? 1, 'victory');
+      // 2026/12/16 追加(ユーザー指定): 最初(導入会話)と同じ会話形式で最後に喋る。
+      // boss-talk の会話窓+話者へ寄るカメラを勝利会話にも付け、終わったら倒れる。
+      const dialogueBox = document.getElementById('dialogue-box');
+      const bossTalkName = claimedBossName
+        || ((lines as any[]).find((l: any) => l && typeof l === 'object' && l.name)?.name as string)
+        || '';
+      const beginBossTalk = () => {
+        if (captured) return; // 捕獲時は弁当の中。倒れる演出も会話形式の寄りも付けない
+        if (dialogueBox) dialogueBox.classList.add('boss-talk');
+        (window as any).onDialogueLineShown = (speaker: string) => {
+          if (typeof (window as any).focusCameraOnDialogueSpeaker === 'function') {
+            (window as any).focusCameraOnDialogueSpeaker(speaker, bossTalkName);
+          }
+        };
+      };
+      const endBossTalkThenFall = () => {
+        if (dialogueBox) dialogueBox.classList.remove('boss-talk');
+        (window as any).onDialogueLineShown = undefined;
+        releaseBossFallThen(proceed);
+      };
       // 2026/12/04 追加(ec): ステージ4の勝利会話では、黒いしぶき=寄生虫がタケオに
       // 取りつく様子を3Dでも見せる(会話の行に同期して寄生虫が動き、終わったら片付ける)。
       if (currentStageNo === 4 && typeof window.beginStage4ParasiteScene === 'function') {
         window.beginStage4ParasiteScene();
-        window.showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, () => {
+        beginBossTalk();
+        window.showDialogueOnce(victoryFlag, lines, () => {
           if (typeof window.endStage4ParasiteScene === 'function') window.endStage4ParasiteScene();
-          proceed();
+          endBossTalkThenFall();
         });
         return;
       }
-      window.showDialogueOnce(isDragonVictoryLines ? 'seenDragonVictory' : `seenBossVictory_stage${currentStageNo}`, lines, proceed);
+      beginBossTalk();
+      const alreadySeenVictory = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[victoryFlag];
+      if (alreadySeenVictory && claimedBossName && typeof window.showDialogue === 'function') {
+        // 再戦時は長い勝利会話は出さないが、最後の一言だけは毎回喋ってから倒れる
+        window.showDialogue([{ name: claimedBossName, text: '……くっ、ここまでか……！' }], endBossTalkThenFall);
+      } else {
+        window.showDialogueOnce(victoryFlag, lines, endBossTalkThenFall);
+      }
     }, victoryDialogueDelay);
   } else {
+    // 勝利セリフが無いボス(イベント103/105・ステージ17等)はフィナーレ会話が
+    // 最後の会話になるので、そちらに同じ会話形式を付けてから倒れる
+    if (claimedBossName !== null) {
+      const dialogueBox = document.getElementById('dialogue-box');
+      if (dialogueBox) dialogueBox.classList.add('boss-talk');
+      (window as any).onDialogueLineShown = (speaker: string) => {
+        if (typeof (window as any).focusCameraOnDialogueSpeaker === 'function') {
+          (window as any).focusCameraOnDialogueSpeaker(speaker, claimedBossName || '');
+        }
+      };
+    }
+    const hasFinaleDialogue = currentStageNo === 103 || currentStageNo === 105 || currentStageNo === 17;
+    if (claimedBossName && !hasFinaleDialogue && typeof window.showDialogue === 'function') {
+      // 勝利セリフもフィナーレも無いボス(ステージ10等)は最後の一言を喋ってから倒れる
+      battleScopedTimeout(() => {
+        window.showDialogue([{ name: claimedBossName, text: '……くっ、ここまでか……！' }], proceed);
+      }, 500);
+      return;
+    }
     proceed();
   }
 }

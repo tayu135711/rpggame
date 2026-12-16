@@ -5912,7 +5912,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   group.position.set(a0.x, a0.y, a0.z);
   group.scale.set(0.001, 0.001, 0.001);
   if (style === 'slash') { group.rotation.z = sideSign * 0.95; group.rotation.y = -sideSign * 0.22; group.rotation.x = -0.12; }
-  battleScene.add(group);
+  window.battleScene.add(group);
 
   // 斬撃の軌跡: 剣そのものが体に重なっても、振りの弧が画面で読めるようにする
   // 2026/12/10 試作(sharp代表): 振り抜いた後の弧を少し長く残し、余韻として読めるようにする
@@ -6491,7 +6491,7 @@ function updateBreathMuzzleGlow(a: any, mesh: BattleObject3DLike, progress: numb
     group.add(glow);
     group.userData.coreMat = coreMat;
     group.userData.glowMat = glowMat;
-    try { battleScene.add(group); } catch (e) { return; }
+    try { window.battleScene.add(group); } catch (e) { return; }
     a.muzzleGlow = group;
   }
   const g = a.muzzleGlow;
@@ -6538,7 +6538,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
 
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   group.position.set(muzzleX, muzzleY, muzzleZ);
-  battleScene.add(group);
+  window.battleScene.add(group);
 
   // ビーム本体(芯の白 + 属性色の外側)。向きと長さを毎フレーム変える。
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
@@ -6637,7 +6637,7 @@ function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[],
 
   // 斬撃・衝撃波の見た目: 芯の白い光 + 属性色の外側。style で形を変える。
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  battleScene.add(group);
+  window.battleScene.add(group);
   const isThrust = style === 'thrust';
   const isSmash = style === 'smash';
   // 帯の大きさ: slash=斜めの刃、thrust=細い矢、smash=太い波
@@ -7216,6 +7216,160 @@ function triggerDefendMotion(mesh: BattleObject3DLike) {
  * 通常の消滅(480ms)と違い、巨体がゆっくり崩れ落ちる時間を取る。 */
 const ONIGIRI_LORD_DEFEAT_MS = 2000;
 
+/** 2026/12/16 追加(ユーザー指定): ボスの撃破演出。
+ * 回って小さくなっていく消滅はボスには使わず、最後のセリフの間は
+ * その場でよろけながら立たせ(hold)、会話が終わってから倒れるモーション
+ * (よろける→前へ倒れる→姿が薄れて消える→黒い靄が出て終わる)へ移る。
+ * 会話の受け皿がないボス(衛兵・EX・ボスラッシュ等)は holdAutoMs だけ
+ * 立ってから自動で倒れる。数値・判定・報酬・解放条件は変えない。
+ * 大きさ(scale)と向き(rotation.y)は全区間で基準のまま(回転縮小にしない)。 */
+const BOSS_DEFEAT_FALL_MOTION = {
+  holdAutoMs: 700,     // 会話が来ないとき自動で倒れ始めるまでの戦闘内時間
+  fallMs: 1600,        // 倒れ始めから黒い靄が消えるまで
+  staggerMs: 300,      // よろける
+  impactMs: 900,       // 地面に倒れ込む瞬間
+  fadeEndMs: 1250,     // 姿が完全になくなる
+  mistEndMs: 1600,     // 黒い靄が消えて終わる
+};
+(window as any).BOSS_DEFEAT_FALL_MOTION = BOSS_DEFEAT_FALL_MOTION;
+
+/** 倒れる区間の姿勢(純関数)。elapsedMs は倒れ始めからの戦闘内時間。
+ * scale は常に1(基準倍率)、rotation.y は呼び出し側が基準のまま保つ。 */
+function bossDefeatFallPoseAt(elapsedMs: number, reducedMotion: boolean): {
+  phase: string; rotX: number; rotZ: number; y: number;
+  scale: number; opacity: number; mistOpacity: number; mistScale: number; mistRise: number;
+} {
+  const M = BOSS_DEFEAT_FALL_MOTION;
+  const t = Math.max(0, elapsedMs);
+  const amp = reducedMotion ? 0.35 : 1;
+  const maxRotX = reducedMotion ? 0.55 : 1.32;
+  const pose = { phase: 'stagger', rotX: 0, rotZ: 0, y: 0, scale: 1, opacity: 1, mistOpacity: 0, mistScale: 0.7, mistRise: 0 };
+  if (t < M.staggerMs) {
+    const u = t / M.staggerMs;
+    pose.rotZ = Math.sin(u * Math.PI * 3) * 0.07 * (1 - u * 0.5) * amp;
+    pose.rotX = 0.08 * u * amp;
+    pose.y = -0.03 * u;
+    return pose;
+  }
+  if (t < M.impactMs) {
+    pose.phase = 'fall';
+    const u = (t - M.staggerMs) / (M.impactMs - M.staggerMs);
+    const ease = u * u; // 加速して倒れ込む
+    pose.rotX = (0.08 * amp) + (maxRotX - 0.08 * amp) * ease;
+    pose.rotZ = 0.16 * ease * amp;
+    pose.y = -0.03 - 0.12 * ease;
+    return pose;
+  }
+  pose.rotX = maxRotX;
+  pose.rotZ = 0.16 * amp;
+  pose.y = -0.15;
+  if (t < M.fadeEndMs) {
+    pose.phase = 'lie';
+    const u = (t - M.impactMs) / (M.fadeEndMs - M.impactMs);
+    pose.opacity = 1 - u;
+    return pose;
+  }
+  // 姿がなくなってから黒い靄が出る
+  pose.phase = t < M.mistEndMs ? 'mist' : 'done';
+  pose.opacity = 0;
+  const u = Math.min(1, (t - M.fadeEndMs) / (M.mistEndMs - M.fadeEndMs));
+  const mistMax = reducedMotion ? 0.3 : 0.55;
+  pose.mistOpacity = u >= 1 ? 0 : Math.sin(u * Math.PI) * mistMax;
+  pose.mistScale = 0.7 + (reducedMotion ? 0.3 : 0.9) * u;
+  pose.mistRise = (reducedMotion ? 0.12 : 0.35) * u;
+  return pose;
+}
+(window as any).bossDefeatFallPoseAt = bossDefeatFallPoseAt;
+
+/** 会話中の「よろけながら立つ」姿勢(純関数)。大きさ・向きは基準のまま。 */
+function bossDefeatHoldPoseAt(elapsedMs: number, reducedMotion: boolean): { rotX: number; rotZ: number; y: number; scale: number; opacity: number } {
+  const amp = reducedMotion ? 0.35 : 1;
+  const t = Math.max(0, elapsedMs);
+  return {
+    rotX: 0.06 * amp + Math.sin(t / 260) * 0.02 * amp,
+    rotZ: Math.sin(t / 210) * 0.05 * amp,
+    y: -0.04 - Math.min(0.03, t / 20000),
+    scale: 1,
+    opacity: 1,
+  };
+}
+(window as any).bossDefeatHoldPoseAt = bossDefeatHoldPoseAt;
+
+/** 黒い靄(姿が消えたあとに出る)。戦闘transientとして片付け対象にする。 */
+function spawnBossDefeatMist(mesh: BattleObject3DLike): BattleObject3DLike | null {
+  try {
+    if (typeof THREE === 'undefined' || !window.battleScene) return null;
+    const group: any = markBattleTransient(new THREE.Group());
+    const baseScale = (mesh.userData && typeof mesh.userData.baseScale === 'number' && mesh.userData.baseScale > 0)
+      ? mesh.userData.baseScale : 1;
+    const radius = Math.max(0.8, Math.min(1.8, baseScale * 1.15));
+    // 決定的な配置(乱数で見た目が毎回大きく変わらないようにする)
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2;
+      const r = radius * (0.25 + 0.65 * ((i * 37) % 10) / 10);
+      const size = 0.34 + 0.3 * (((i * 53) % 10) / 10);
+      const mat = new THREE.MeshBasicMaterial({ color: 0x17121f, transparent: true, opacity: 0, depthWrite: false });
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), mat);
+      puff.position.set(Math.cos(ang) * r, 0.22 + 0.3 * (((i * 29) % 10) / 10), Math.sin(ang) * r * 0.7);
+      puff.scale.y = 0.62;
+      puff.userData.mistOpacityFactor = 0.65 + 0.35 * (((i * 41) % 10) / 10);
+      group.add(puff);
+    }
+    group.position.set(mesh.position.x, 0, mesh.position.z);
+    group.visible = false;
+    window.battleScene.add(group);
+    return group;
+  } catch (e) { return null; }
+}
+
+function disposeBossDefeatMist(da: any): void {
+  const group = da && da.mistGroup;
+  if (!group) return;
+  da.mistGroup = null;
+  try { if (group.parent) group.parent.remove(group); } catch (e) { /* noop */ }
+  try { if (typeof window.disposeModel === 'function') window.disposeModel(group); } catch (e) { /* noop */ }
+}
+
+/** 最後のセリフを喋る間、ボスを立たせたままにする受け皿。
+ * 撃破直後に勝利会話側が呼ぶ。戻り値はボス名(再戦時の短いセリフ用)。 */
+function claimBossDefeatDialogue(): string | null {
+  const models = Array.isArray(window.defeatingModels) ? window.defeatingModels : [];
+  for (let i = models.length - 1; i >= 0; i--) {
+    const da = models[i] && models[i].userData && models[i].userData.defeatAnim;
+    if (da && da.bossFall && da.phase === 'hold' && !da.claimed) {
+      da.claimed = true;
+      return (models[i].userData.bossName as string) || '';
+    }
+  }
+  return null;
+}
+
+/** 会話が終わったら倒れるモーションへ移す。黒い靄まで終わったら onDone。
+ * 受け皿が無い/既に倒れているときは即座に onDone を呼ぶ(流れを止めない)。 */
+function releaseBossDefeatFall(onDone?: () => void): void {
+  const models = Array.isArray(window.defeatingModels) ? window.defeatingModels : [];
+  for (let i = models.length - 1; i >= 0; i--) {
+    const da = models[i] && models[i].userData && models[i].userData.defeatAnim;
+    if (da && da.bossFall && da.phase === 'hold') {
+      da.phase = 'fall';
+      da.start = battleNow();
+      da.duration = BOSS_DEFEAT_FALL_MOTION.fallMs;
+      if (typeof onDone === 'function') {
+        let called = false;
+        da.fallDone = () => { if (!called) { called = true; onDone(); } };
+        // 戦闘終了などで更新が止まっても勝利の流れ(宝箱等)を止めない保険
+        const held = (window as any).portraitHeldTimeout;
+        const schedule = typeof held === 'function' ? held : setTimeout;
+        schedule(() => { if (da.fallDone) da.fallDone(); }, 5000);
+      }
+      return;
+    }
+  }
+  if (typeof onDone === 'function') onDone();
+}
+(window as any).claimBossDefeatDialogue = claimBossDefeatDialogue;
+(window as any).releaseBossDefeatFall = releaseBossDefeatFall;
+
 function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => void): void {
   if (!mesh) { onComplete(); return; }
   // 支援反応などの overlay が残ると、撃破フェードのあとに定位置へ戻してしまう
@@ -7233,7 +7387,13 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、縮小+フェードではなく
   // 「ゆっくり傾いて崩れ、地面に沈みながら消える」専用の撃破モーションにする。
   const giantCollapse = !!(mesh.userData && mesh.userData.isGiantBoss);
-  mesh.userData.defeatAnim = { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse };
+  // 2026/12/16 追加(ユーザー指定): ボス(ステージ/衛兵/EX/巨大)は回って
+  // 小さくなる消滅にせず、最後のセリフの間立たせてから倒れ、黒い靄で終わる。
+  // 捕獲成功時は弁当に入って姿が消えている(visible=false)ので対象外。
+  const bossFall = !!(mesh.userData && mesh.userData.isBoss && mesh.visible !== false);
+  mesh.userData.defeatAnim = bossFall
+    ? { start: battleNow(), holdStart: battleNow(), duration: BOSS_DEFEAT_FALL_MOTION.fallMs, mats, matState, onComplete, giantCollapse, bossFall: true, phase: 'hold', claimed: false, mistGroup: null, fallDone: null, impactDone: false }
+    : { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
@@ -8021,6 +8181,70 @@ function updateAttackMotions() {
     if (mesh.userData.defeatAnim) {
       const da = mesh.userData.defeatAnim;
       const t = Math.min(1, (battleNow() - da.start) / da.duration);
+      if (da.bossFall) {
+        // 2026/12/16 追加(ユーザー指定): ボスは回転縮小にしない。
+        // hold=最後のセリフの間よろけながら立つ / fall=倒れる→姿が消える→黒い靄。
+        // 大きさは基準倍率のまま、向き(rotation.y)も基準のまま保つ。
+        const reduced = supportReducedMotionAmp() < 1;
+        const baseY = typeof mesh.userData.baseY === 'number' ? mesh.userData.baseY : 0;
+        mesh.rotation.y = mesh.userData.baseRotationY ?? 0;
+        mesh.position.x = bx;
+        mesh.position.z = bz;
+        if (da.phase === 'hold') {
+          const holdElapsed = battleNow() - (da.holdStart || da.start);
+          if (!da.claimed && holdElapsed >= BOSS_DEFEAT_FALL_MOTION.holdAutoMs) {
+            // 会話の受け皿がないボス(衛兵・EX等)は自動で倒れ始める
+            da.phase = 'fall';
+            da.start = battleNow();
+          } else {
+            const hp = bossDefeatHoldPoseAt(holdElapsed, reduced);
+            mesh.rotation.x = hp.rotX;
+            mesh.rotation.z = hp.rotZ;
+            mesh.position.y = baseY + hp.y;
+            mesh.scale.set(baseScale, baseScale, baseScale);
+            (da.matState || []).forEach((s: any) => { s.m.opacity = s.opacity; });
+            return;
+          }
+        }
+        const elapsed = battleNow() - da.start;
+        const pose = bossDefeatFallPoseAt(elapsed, reduced);
+        const groundBlend = Math.min(1, elapsed / BOSS_DEFEAT_FALL_MOTION.impactMs);
+        mesh.rotation.x = pose.rotX;
+        mesh.rotation.z = pose.rotZ;
+        mesh.position.y = baseY * (1 - groundBlend) + pose.y;
+        mesh.scale.set(baseScale * pose.scale, baseScale * pose.scale, baseScale * pose.scale);
+        (da.matState || []).forEach((s: any) => { s.m.opacity = s.opacity * pose.opacity; });
+        if (pose.phase === 'lie' && !da.impactDone) {
+          da.impactDone = true;
+          if (!reduced) {
+            triggerCameraShake(da.giantCollapse ? 0.22 : 0.12);
+            try { spawnImpactDust(mesh, da.giantCollapse ? 2.4 : 1.2); } catch (err) { /* 土煙が失敗しても続ける */ }
+          }
+        }
+        if (pose.mistOpacity > 0) {
+          if (!da.mistGroup) da.mistGroup = spawnBossDefeatMist(mesh);
+          const mist = da.mistGroup;
+          if (mist) {
+            mist.visible = true;
+            mist.scale.set(pose.mistScale, pose.mistScale, pose.mistScale);
+            mist.position.y = pose.mistRise;
+            mist.traverse((o: any) => {
+              if (o.material && typeof o.material.opacity === 'number') {
+                o.material.opacity = pose.mistOpacity * (o.userData.mistOpacityFactor || 1);
+              }
+            });
+          }
+        }
+        if (elapsed >= BOSS_DEFEAT_FALL_MOTION.fallMs) {
+          disposeBossDefeatMist(da);
+          delete mesh.userData.defeatAnim;
+          const idx = defeatingModels.indexOf(mesh);
+          if (idx !== -1) defeatingModels.splice(idx, 1);
+          if (typeof da.onComplete === 'function') da.onComplete();
+          if (typeof da.fallDone === 'function') da.fallDone();
+        }
+        return;
+      }
       if (da.giantCollapse) {
         // 2026/12/03 追加: おにぎりロード専用の撃破モーション(2000ms)。
         // 前半(〜0.45)で横へゆっくり傾きながら沈み始め、地面に崩れた瞬間(0.45)に

@@ -503,7 +503,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     queue([['AttackPose', false, 0.8, 650], ['Flying_loop', true, 1, 1250]]);
   }
   // 撃破: 歩行を遅く+沈み込み・傾き。待機には戻らない
-  if (ud.defeatAnim && ud.dragonDefeatSeen !== ud.defeatAnim) {
+  if (ud.defeatAnim && ud.defeatAnim.phase !== 'hold' && ud.dragonDefeatSeen !== ud.defeatAnim) {
     ud.dragonDefeatSeen = ud.defeatAnim;
     ud.dragonDefeated = true;
     ud.dragonRoarStart = null;

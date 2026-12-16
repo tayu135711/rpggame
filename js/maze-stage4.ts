@@ -381,12 +381,12 @@ function updateStage4RopeBridge(dt: number): void {
 
   if (!stage4BridgeWasEntered) {
     stage4BridgeWasEntered = true;
-    if (typeof window.showToast === 'function') window.showToast('綱橋！ 風よけの踊り場で横風をしのごう');
+    if (typeof window.showToast === 'function') window.showToast('綱橋。横風が吹く');
   }
   const anchorIndex = getStage4BridgeAnchorIndex(x, z);
   if (anchorIndex >= 0 && stage4LastAnchorIndex !== anchorIndex) {
     if (typeof window.showToast === 'function') {
-      window.showToast(`風よけの踊り場 ${anchorIndex + 1}/${STAGE4_ANCHOR_TOTAL}。ここでは横風をしのげる`);
+      window.showToast(`風よけの踊り場 ${anchorIndex + 1}/${STAGE4_ANCHOR_TOTAL}。横風を受けない`);
     }
   }
   stage4LastAnchorIndex = anchorIndex;
@@ -397,12 +397,12 @@ function updateStage4RopeBridge(dt: number): void {
   if (phase >= 2100 && phase < 3200 && stage4BridgeWarningCycle !== cycle) {
     stage4BridgeWarningCycle = cycle;
     if (typeof window.showToast === 'function') {
-      window.showToast(bridge.windDir > 0 ? '東への横風が来る！' : '西への横風が来る！');
+      window.showToast(bridge.windDir > 0 ? '東への横風' : '西への横風');
     }
   }
   if (phase >= 3200 && phase < 4400 && stage4BridgeGustCycle !== cycle) {
     stage4BridgeGustCycle = cycle;
-    if (typeof window.showToast === 'function') window.showToast('横風！ 進みが少し遅くなる');
+    if (typeof window.showToast === 'function') window.showToast('横風。進みが遅くなる');
   }
 }
 

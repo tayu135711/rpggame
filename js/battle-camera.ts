@@ -94,7 +94,7 @@ window.focusCameraOnSkill = focusCameraOnSkill;
  */
 function variantForMotion(motionType: string): string {
   switch (motionType) {
-    case 'spin': return 'wide';
+    case 'spin': case 'dragonClaw': return 'wide'; // 龍の爪も従来spinと同じ引きの構図(カメラ基本構図不変)
     case 'bodyslam': return 'close';
     case 'jump': return 'medium';
     case 'breath': return 'wide';

@@ -468,6 +468,11 @@ function applyBlockyHeroToPlayers(): void {
   });
 }
 
+/** 素材(GLB)が読み込み済みか(常駐モデルの作り直し・カード固定防止用) */
+function isBlockyHeroAssetReady(): boolean {
+  return !!blockyHero.scene;
+}
+
 function isBlockyHeroEnabled(): boolean {
   const flag = (window as any).USE_BLOCKY_HERO;
   return (flag === undefined ? USE_BLOCKY_HERO_DEFAULT : !!flag) && !!blockyHero.scene;
@@ -663,6 +668,7 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).resetBlockyHeroPose = resetBlockyHeroPose;
 (window as any).updateBlockyHeroMixer = updateBlockyHeroMixer;
 (window as any).isBlockyHeroEnabled = isBlockyHeroEnabled;
+(window as any).isBlockyHeroAssetReady = isBlockyHeroAssetReady;
 (window as any).applyBlockyHeroToPlayers = applyBlockyHeroToPlayers;
 (window as any).BLOCKY_SKINS = BLOCKY_SKINS;
 (window as any).BLOCKY_PLAYER_SKINS = BLOCKY_PLAYER_SKINS;

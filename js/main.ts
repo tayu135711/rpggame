@@ -2000,7 +2000,11 @@ function animate() {
       fieldUiBlockedMs = 0;
       if (typeof encounterGraceUntil === 'number' && encounterGraceUntil > 0) encounterGraceUntil += shiftMs;
       if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
-        for (const e of enemies) {
+        // 会話NPC・祭壇・石像・村人など常駐表示も素材到着で姿をそろえる
+    if (typeof (window as any).refreshAssetPendingModels === 'function') {
+      (window as any).refreshAssetPendingModels();
+    }
+    for (const e of enemies) {
           if (typeof e.chargeStartedAt === 'number' && e.chargeStartedAt > 0) e.chargeStartedAt += shiftMs;
           if (typeof e.chaseStartAt === 'number' && e.chaseStartAt > 0) e.chaseStartAt += shiftMs;
         }

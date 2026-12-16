@@ -21,6 +21,13 @@ const food = read('js/models-food-monsters.ts');
 const golem = read('js/models-stone-golem.ts');
 const maze = read('js/maze-generate.ts');
 const main = read('js/main.ts');
+const islandStage = read('js/island-stage.ts');
+const coop = read('js/coop-battle.ts');
+const stage10 = read('js/maze-stage10.ts');
+const stage1416 = read('js/maze-stage14-16.ts');
+const villagers = read('js/models-villagers.ts');
+const blocky = read('js/models-blocky-hero.ts');
+const villageTown = read('js/village-town.ts');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -79,6 +86,27 @@ check('ゆでたまごぼうやは星の飾り',
 check('両者とも同じ卵素材を使う(置き換え対応)',
   mint.includes("'期限切れ卵兵': { build: 'egg' }")
   && mint.includes("'ゆでたまごぼうや': { build: 'egg', variant: 'new' }"));
+
+console.log('== 素材ライブラリ全キャラ横展開 ==');
+const mintNames = ['期限切れ卵兵','ゆでたまごぼうや','バースデーケーキ王','チーズケーキの精','くるくるクロワッサン','バタークロワッサンぼうや','マスクメロン将軍','アボカドの精'];
+check('Mint全8種が置き換え表にある', mintNames.every(n => mint.includes(`'${n}'`)), mintNames.filter(n=>!mint.includes(`'${n}'`)).join(','));
+const foodNames = ['毒きのこ','カビきのこ航海士','ニワトリ番長','ギョロリ大王','するめん'];
+check('Food全5種が置き換え表にある', foodNames.every(n => food.includes(`'${n}'`)));
+check('Mint/Food進化形も素材側で作る', mint.includes('evolvedBuild') && food.includes('evolvedBuild'));
+check('常駐モデルの共通作り直し登録がある',
+  party.includes('function registerAssetPendingModel') && party.includes('function refreshAssetPendingModels')
+  && main.includes('refreshAssetPendingModels()'));
+check('共通作り直しは戦闘中は差し替えない', party.includes('if ((window as any).battleState) return;'));
+check('会話NPCは素材差し替え済み生成で作る',
+  maze.includes('assetType.build()') && maze.includes('registerAssetPendingModel(meshA') && maze.includes('registerAssetPendingModel(meshB'));
+check('祭壇EXボスは素材到着で作り直す', stage10.includes('registerAssetPendingModel(mini'));
+check('歴代ボス石像は素材到着で作り直す', stage1416.includes('registerAssetPendingModel(group'));
+check('村人/店主ブロック素材の待機目印と作り直し',
+  villagers.includes("assetFallbackPending = 'blocky'") && blocky.includes('function isBlockyHeroAssetReady')
+  && maze.includes('registerAssetPendingModel(mesh,') && villageTown.includes('registerAssetPendingModel(m,'));
+check('ステージ風景画像は手組み姿を固定しない',
+  islandStage.includes('hasAssetFallback') && islandStage.includes('if (!hasAssetFallback) stageDioramaUrlCache'));
+check('協力ボス画像は手組み姿を固定しない', coop.includes('isAssetFallbackCapture(model)'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

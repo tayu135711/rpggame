@@ -10610,6 +10610,13 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
   }
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
+  if (typeof (window as any).registerAssetPendingModel === 'function') {
+    (window as any).registerAssetPendingModel(mesh, () => {
+      const fresh = (window as any).buildVillagerNPC({ name: lookName });
+      if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); }
+      return fresh;
+    });
+  }
   mesh.userData.dialogueSpeakerNames = names;
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
   registry.push({ mesh, names });
@@ -10907,9 +10914,14 @@ function spawnMonsterConvoNPCs(
 
   // pairA を中心(x, z)に配置
   const makeMesh = (buildFn: (() => any) | null, pairName: string): any => {
-    if (buildFn) {
+    // 素材置換キャラ(ニワトリ番長・くるくるクロワッサン・するめん等)は
+    // 直接の手組み生成関数ではなく、素材差し替え済みの ENEMY_TYPES 側で作る。
+    // 直接作ると素材が届いた後も手組み姿のまま会話NPCだけ食い違っていた。
+    const assetType = ((window as any).ENEMY_TYPES || []).find((t: any) => t && t.name === pairName);
+    const effectiveBuild = (assetType && typeof assetType.build === 'function') ? () => assetType.build() : buildFn;
+    if (effectiveBuild) {
       try {
-        const m = buildFn();
+        const m = effectiveBuild();
         if (typeof window.enhanceCharacterModel === 'function') {
           window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
         }
@@ -10955,6 +10967,13 @@ function spawnMonsterConvoNPCs(
   }
   meshA.position.set(x, 0, z);
   if (window.scene) window.scene.add(meshA);
+  if (typeof (window as any).registerAssetPendingModel === 'function') {
+    (window as any).registerAssetPendingModel(meshA, () => {
+      const fresh = makeMesh(pairA.buildFn, pairA.name);
+      if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); fresh.scale.set(1, 1, 1); }
+      return fresh;
+    });
+  }
 
   if (pairB) {
     const meshB = makeMesh(pairB.buildFn, pairB.name);
@@ -10973,6 +10992,13 @@ function spawnMonsterConvoNPCs(
     );
     if (ledger && spot.claimCell) ledger.claim(spot.claimCell.r, spot.claimCell.c, 'dialogue-pair');
     meshB.position.set(spot.x, 0, spot.z);
+    if (typeof (window as any).registerAssetPendingModel === 'function') {
+      (window as any).registerAssetPendingModel(meshB, () => {
+        const fresh = makeMesh(pairB.buildFn, pairB.name);
+        if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); fresh.scale.set(1, 1, 1); }
+        return fresh;
+      });
+    }
     // 2人組として向き合う(見た目だけ。会話は pairA への話しかけで始まる)
     meshB.rotation.y = Math.atan2(x - spot.x, z - spot.z);
     meshA.rotation.y = Math.atan2(spot.x - x, spot.z - z);

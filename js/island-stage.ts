@@ -4323,7 +4323,13 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     } catch (crowdErr) { console.warn('Stage crowd failed:', crowdErr); }
     renderer.render(scene, camera);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.9); // 背景を塗りつぶしたので、PNGより軽いJPEGで十分
-    stageDioramaUrlCache[stageNo] = dataUrl;
+    // 素材キャラ(ニワトリ番長・くるくるクロワッサン・毒きのこ等)が
+    // 読み込み前の手組み姿で写っていたらキャッシュに固定しない。
+    // 素材が届けば次回表示で素材姿の風景に撮り直される。
+    const hasAssetFallback = [m1, m2].concat(crowd.children).some((m: any) =>
+      m && typeof (window as any).isAssetFallbackCapture === 'function'
+      && (window as any).isAssetFallbackCapture(m));
+    if (!hasAssetFallback) stageDioramaUrlCache[stageNo] = dataUrl;
 
     // リソース破棄
     renderer.dispose();

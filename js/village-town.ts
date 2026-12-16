@@ -1062,9 +1062,17 @@ function vtBuildGround(th: VillageTheme, half: number, shape: VillageShape = 'sq
 --------------------------------------------------------- */
 function vtKeeper(x: number, z: number): void {
   // 2026/11/04 変更: 店主は老人ではなく「てんしゅ」の見た目(村ごとに男女・色が変わる)
-  const m = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC({ name: `てんしゅ${vtStageNo}` }) : new THREE.Group();
+  const keeperName = `てんしゅ${vtStageNo}`;
+  const m = (typeof window.buildVillagerNPC === 'function') ? window.buildVillagerNPC({ name: keeperName }) : new THREE.Group();
   m.position.set(x, 0, z);
   vtAdd(m);
+  if (typeof (window as any).registerAssetPendingModel === 'function') {
+    (window as any).registerAssetPendingModel(m, () => {
+      const fresh = (window as any).buildVillagerNPC({ name: keeperName });
+      if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); }
+      return fresh;
+    });
+  }
   // 店主だけ完全静止にならないよう、村人の待機更新へ登録する(会話は店側が担当)
   const pending: any[] = (window as any).vtPendingKeepers || [];
   pending.push({ mesh: m, dialogueLines: null, cooldownUntil: 0, idleOnly: true });

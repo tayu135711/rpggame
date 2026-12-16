@@ -941,6 +941,9 @@ function assetFallbackNowReady(model: any): boolean {
   if (pending === 'golem') {
     return typeof w.isStoneGolemAssetReady === 'function' && !!w.isStoneGolemAssetReady();
   }
+  if (pending === 'blocky') {
+    return typeof w.isBlockyHeroAssetReady === 'function' && !!w.isBlockyHeroAssetReady();
+  }
   const sep = pending.indexOf(':');
   if (sep < 0) return false;
   const kind = pending.slice(0, sep);
@@ -950,6 +953,52 @@ function assetFallbackNowReady(model: any): boolean {
   return false;
 }
 (window as any).assetFallbackNowReady = assetFallbackNowReady;
+(window as any).isAssetFallbackCapture = isAssetFallbackCapture;
+
+/**
+ * 2026/12/16 横展開(実機指摘「ライブラリ使っているキャラは他にもある」):
+ * 会話NPC・祭壇のEXボス・歴代ボス石像・村人/店主のように、敵リストや
+ * 島住民・追従の作り直し経路に乗らない常駐表示も、素材読み込み前に
+ * 作られると手組み姿のまま残っていた。外側の入れ物(位置・向き・
+ * 会話登録の参照)を保ったまま中身だけ素材姿へ替える登録制にする。
+ * 戦闘中は差し替えない。素材が届かない/失敗したら手組み姿で続ける。
+ */
+const assetPendingModelRefreshers: { model: any; rebuild: (model: any) => any }[] = [];
+function registerAssetPendingModel(model: any, rebuild: (model: any) => any): void {
+  if (!model || !model.userData || !model.userData.assetFallbackPending) return;
+  if (assetPendingModelRefreshers.some(e => e.model === model)) return;
+  assetPendingModelRefreshers.push({ model, rebuild });
+}
+function refreshAssetPendingModels(): void {
+  if ((window as any).battleState) return;
+  for (let i = assetPendingModelRefreshers.length - 1; i >= 0; i--) {
+    const entry = assetPendingModelRefreshers[i]!;
+    const model = entry.model;
+    if (!model || !model.parent) { assetPendingModelRefreshers.splice(i, 1); continue; }
+    if (!assetFallbackNowReady(model)) continue;
+    let fresh: any = null;
+    try { fresh = entry.rebuild(model); } catch (_e) { fresh = null; }
+    if (!fresh || (fresh.userData && fresh.userData.assetFallbackPending)) continue;
+    const oldChildren = model.children.slice();
+    oldChildren.forEach((c: any) => model.remove(c));
+    model.add(fresh);
+    // 会話登録などが持つ外側の参照は保ち、素材側の目印・まばたき・
+    // ミキサー等は新しい姿のものへ替える
+    const preserved: any = {};
+    ['dialogueSpeakerNames', 'friendlyPairPartner', 'isFriendlyPairPartner',
+      'friendlyPairStageNo', 'friendlyPairIdx', 'villagerIdlePhaseOffset'].forEach(k => {
+      if (k in model.userData) preserved[k] = model.userData[k];
+    });
+    Object.assign(model.userData, fresh.userData, preserved);
+    delete model.userData.assetFallbackPending;
+    if (typeof (window as any).disposeStageGeometry === 'function') {
+      oldChildren.forEach((c: any) => { try { (window as any).disposeStageGeometry(c); } catch (_e) { /* noop */ } });
+    }
+    assetPendingModelRefreshers.splice(i, 1);
+  }
+}
+(window as any).registerAssetPendingModel = registerAssetPendingModel;
+(window as any).refreshAssetPendingModels = refreshAssetPendingModels;
 
 function getPartyPortraitUrl(fighter: Fighter): string {
   if (fighter._portraitUrl) return fighter._portraitUrl;

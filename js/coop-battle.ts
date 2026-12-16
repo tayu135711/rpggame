@@ -4746,7 +4746,11 @@ function coopRenderBossModel(canvas: HTMLCanvasElement, def: CoopBossDef): void 
     const model = def.build();
     scene.add(model);
     renderer.render(scene, camera);
-    coopBossImageCache[def.key] = canvas.toDataURL('image/png');
+    // 素材読み込み前の手組み姿はキャッシュに固定しない(他カードと同じ保護)
+    if (!(typeof (window as any).isAssetFallbackCapture === 'function'
+      && (window as any).isAssetFallbackCapture(model))) {
+      coopBossImageCache[def.key] = canvas.toDataURL('image/png');
+    }
     renderer.dispose();
   } catch (err) { /* 描画できない環境では名前表示のみ */ }
 }

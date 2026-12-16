@@ -19971,3 +19971,35 @@ body .ally-card.compact {
 @keyframes ship-fx-hammer{from{transform:rotate(-18deg) translateY(0)}to{transform:rotate(14deg) translateY(-8px)}}
 @keyframes ship-fx-spark{from{opacity:.35;transform:scale(.9)}to{opacity:1;transform:scale(1.15)}}
 @media (prefers-reduced-motion: reduce){.ship-fx-mechanic,.ship-fx-sparks{animation:none}}
+
+/* イベント106「証拠で解く栄養村」(2026/12/17 追加): 一画面一機能・スクロールなし */
+.nutrition-trial-overlay { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 5); display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(10,6,16,.72); }
+.nutrition-trial-box { width: min(760px, 96vw); max-height: 96vh; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 3px solid #ffd447; border-radius: 14px; background: #2a1f33; color: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.nutrition-trial-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nutrition-trial-title { font-size: clamp(16px, 3.4vh, 22px); font-weight: 800; color: #ffd447; }
+.nutrition-trial-quit { flex: none; padding: 6px 12px; border: 2px solid rgba(255,255,255,.45); border-radius: 999px; background: transparent; color: #fff; font-size: 13px; cursor: pointer; }
+.nutrition-trial-body { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+.nutrition-trial-lead { margin: 0; font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
+.nutrition-trial-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
+.nutrition-trial-row.lie { background: rgba(255,120,120,.16); border: 1px solid rgba(255,150,150,.55); }
+.nutrition-trial-who { flex: none; min-width: 7.5em; font-weight: 800; color: #ffe9a8; }
+.nutrition-trial-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nutrition-trial-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px; border: 2px solid rgba(255,212,71,.55); border-radius: 12px; background: rgba(255,255,255,.07); color: #fff; cursor: pointer; font-size: clamp(12px, 2.4vh, 15px); line-height: 1.4; }
+.nutrition-trial-card.got { border-color: #8be08b; background: rgba(120,220,120,.13); }
+.nutrition-trial-card-spot { font-weight: 800; color: #ffd447; }
+.nutrition-trial-card-name { font-weight: 800; }
+.nutrition-trial-note { margin: 0; padding: 7px 10px; border-radius: 10px; background: rgba(255,212,71,.16); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
+.nutrition-trial-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nutrition-trial-choice { padding: 10px; border: 2px solid #ffd447; border-radius: 12px; background: rgba(255,212,71,.14); color: #fff; font-size: clamp(13px, 2.6vh, 16px); font-weight: 700; cursor: pointer; }
+.nutrition-trial-rewards { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: 10px; background: rgba(120,220,120,.15); font-size: clamp(13px, 2.6vh, 16px); font-weight: 700; }
+.nutrition-trial-foot { display: flex; justify-content: center; }
+.nutrition-trial-main-btn { padding: 10px 26px; border: 2px solid #ffd447; border-radius: 999px; background: #ffd447; color: #3a2a10; font-size: clamp(14px, 2.8vh, 17px); font-weight: 800; cursor: pointer; }
+.nutrition-trial-main-btn:disabled { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.3); color: rgba(255,255,255,.65); cursor: default; }
+@media (max-height: 420px) {
+  .nutrition-trial-box { padding: 10px 12px; gap: 6px; }
+  .nutrition-trial-row, .nutrition-trial-note { padding: 5px 9px; }
+  .nutrition-trial-card { padding: 6px 9px; line-height: 1.32; }
+  .nutrition-trial-body { gap: 5px; }
+  .nutrition-trial-choice { padding: 8px; }
+  .nutrition-trial-main-btn { padding: 8px 22px; }
+}

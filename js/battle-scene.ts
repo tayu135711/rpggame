@@ -1747,13 +1747,37 @@ function applyStatusOverheadIconLayout(model: any, sprite: any): void {
   sprite.scale.set(sc, sc, 1);
 }
 
-/** 防御盾のローカル寸法・位置(ワールドでは幅0.62・高さ0.84・前面から0.26離す) */
-function computeDefendFrontShieldLayout(baseScale: number, frontR: number): { scale: number; y: number; z: number } {
+/**
+ * 防御盾のワールド寸法・位置(幅0.62・高さ0.84・前面から0.26離す)。
+ * 2026/12/16 修正: 盾はモデルの子ではなくシーン直下に置き、待機モーションの
+ * 上下動・揺れ・回転・伸縮を受けないようにした(「防御したときの盾が待機
+ * モーション中同時に動くから見にくい」という指摘)。大きさと前面距離は
+ * 従来の見え方(常駐倍率ぶんだけ拡大)と同じで、待機の伸縮だけ外れる。
+ */
+function computeDefendFrontShieldLayout(baseScale: number, frontR: number, residentFactor: number): { scale: number; y: number; frontDist: number } {
   const base = (typeof baseScale === 'number' && baseScale > 0) ? baseScale : 1;
-  return { scale: 1 / base, y: 0.02 / base, z: frontR + 0.26 / base };
+  const resident = (typeof residentFactor === 'number' && residentFactor > 0) ? residentFactor : 1;
+  return { scale: resident, y: 0.02 * resident, frontDist: (frontR * base + 0.26) * resident };
 }
 
-/** モデルの現在の baseScale / 前面半径から防御盾の寸法・位置を当て直す */
+/** 表示中・消去フェード中の防御盾の一覧(毎フレームの位置合わせと片付け用) */
+const defendFrontShieldNodes = new Set<any>();
+
+/**
+ * 盾を置く基準点。待機モーションのずれ(_shieldIdleDeviation、battle-effects が
+ * 待機姿勢を決めた時点で記録する)を差し引くので、待機の上下動・揺れでは
+ * 盾が動かず、かばうの飛び出し・反撃・被弾などの意図した移動には付いていく。
+ */
+function defendShieldAnchorForModel(model: any): { x: number; y: number; z: number } {
+  const d = model && model.userData ? model.userData._shieldIdleDeviation : null;
+  return {
+    x: model.position.x - (d && typeof d.x === 'number' ? d.x : 0),
+    y: model.position.y - (d && typeof d.y === 'number' ? d.y : 0),
+    z: model.position.z - (d && typeof d.z === 'number' ? d.z : 0),
+  };
+}
+
+/** モデルの現在の baseScale / 前面半径 / 基準点から防御盾の寸法・位置・向きを当て直す */
 function applyDefendFrontShieldLayout(model: any, shield: any): void {
   if (!model || !shield || !shield.position || !shield.scale) return;
   const base = (model.userData && typeof model.userData.baseScale === 'number' && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
@@ -1762,13 +1786,44 @@ function applyDefendFrontShieldLayout(model: any, shield: any): void {
     frontR = measureModelFrontRadius(model);
     if (model.userData) model.userData.defendShieldFrontR = frontR;
   }
-  const layout = computeDefendFrontShieldLayout(base, frontR);
+  const resident = (model.userData && typeof model.userData._residentScaleFactor === 'number' && model.userData._residentScaleFactor > 0)
+    ? model.userData._residentScaleFactor : 1;
+  const layout = computeDefendFrontShieldLayout(base, frontR, resident);
   shield.userData = shield.userData || {};
   shield.userData._layoutScale = layout.scale;
   const env = shield.userData._residentDisplay ? shield.userData._residentDisplay.value : 1;
   const sc = layout.scale * (0.85 + 0.15 * env);
   shield.scale.set(sc, sc, sc);
-  shield.position.set(0, layout.y, layout.z);
+  // 向きは待機の傾き・回転を受けず、相手を向く基準の向きで直立させる
+  const rotY = (model.userData && typeof model.userData.baseRotationY === 'number')
+    ? model.userData.baseRotationY
+    : ((Array.isArray(allyModels) && allyModels.includes(model)) ? Math.PI : 0);
+  const anchor = defendShieldAnchorForModel(model);
+  shield.position.set(
+    anchor.x + Math.sin(rotY) * layout.frontDist,
+    anchor.y + layout.y,
+    anchor.z + Math.cos(rotY) * layout.frontDist,
+  );
+  if (shield.rotation && typeof shield.rotation.set === 'function') shield.rotation.set(0, rotY, 0);
+}
+
+/** 全ての防御盾(消去フェード中を含む)の位置を毎フレーム合わせ直す */
+function syncDefendFrontShields(): void {
+  if (!defendFrontShieldNodes.size) return;
+  defendFrontShieldNodes.forEach((shield: any) => {
+    const model = shield && shield.userData ? shield.userData._defendShieldModel : null;
+    if (!shield || !shield.parent || !model) { defendFrontShieldNodes.delete(shield); return; }
+    applyDefendFrontShieldLayout(model, shield);
+  });
+}
+(window as any).syncDefendFrontShields = syncDefendFrontShields;
+
+/** 防御盾をシーンから外して破棄する */
+function removeDefendFrontShieldNode(shield: any): void {
+  if (!shield) return;
+  defendFrontShieldNodes.delete(shield);
+  try { if (shield.parent) shield.parent.remove(shield); } catch (e) { /* noop */ }
+  disposeDefendFrontShield(shield);
 }
 
 /**
@@ -1848,11 +1903,12 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
    以前は頭上アイコンの1つとして盾の絵文字を頭の上に浮かせていたが、
    「頭上ではなく、キャラの目の前に青い盾が立っている方が分かりやすい」
    という要望を受けて、ぼうぎょ中だけ表示の場所と形を変えた。
-   盾はモデルの子として付けるので、移動や向きの変化にはそのまま付いていく。
-   モデルのローカル座標では +Z が正面(相手の側)なので、味方・敵とも
-   同じ置き方で「そのキャラの目の前」になる。
-   大きさは頭上アイコンと同じ考え方で、モデルのスケールで割って
-   ワールド上では常に同じくらい(幅0.62・高さ0.84)に見えるようにする。
+   盾はシーン直下に置き、毎フレーム位置を合わせる。待機モーションの
+   上下動・揺れ・回転・伸縮では動かさず、かばうの飛び出し・反撃・被弾など
+   意図した移動にだけ付いていく(2026/12/16、見にくいという指摘への修正)。
+   味方・敵とも基準の向き(baseRotationY)の正面に置くので、どちらも
+   「そのキャラの目の前」になる。
+   大きさはワールド上では常に同じくらい(幅0.62・高さ0.84)に見えるようにする。
    ぼうぎょの効果・続く長さ・解除のタイミングは今まで通りで、表示だけの変更。
 --------------------------------------------------------- */
 
@@ -1954,8 +2010,7 @@ function updateDefendFrontShield(entity: any, model: any): void {
       if (model.userData) model.userData.defendFrontShield = null;
       // loop54: 即時消去ではなく薄れて消える。終わってから外して破棄する
       animateResidentDisplay(existing, 0, applyShieldEnv(existing), () => {
-        try { model.remove(existing); } catch (e) { /* noop */ }
-        disposeDefendFrontShield(existing);
+        removeDefendFrontShieldNode(existing);
       });
     }
     return;
@@ -1970,9 +2025,13 @@ function updateDefendFrontShield(entity: any, model: any): void {
     || typeof THREE.Shape !== 'function' || typeof THREE.ExtrudeGeometry !== 'function') return;
   const shield = createDefendFrontShield();
   if (!shield) return;
-  // モデルの子なので位置・大きさはローカル単位。体の前面から少し離して地面に立てる。
+  // シーン直下に置く(待機モーションを受けないため)。戦闘終了の片付けでも消えるよう印を付ける。
+  shield.userData = shield.userData || {};
+  shield.userData.battleTransient = true;
+  shield.userData._defendShieldModel = model;
+  battleScene.add(shield);
+  defendFrontShieldNodes.add(shield);
   applyDefendFrontShieldLayout(model, shield);
-  model.add(shield);
   if (model.userData) model.userData.defendFrontShield = shield;
   animateResidentDisplay(shield, 1, applyShieldEnv(shield));
 }
@@ -2227,9 +2286,13 @@ function clearBattleModels(): void {
     if (!m || !m.userData) return;
     if (m.userData.chargeGlow && typeof window.setChargeGlow === 'function') window.setChargeGlow(m, false);
     if (m.userData.stanceGlow && typeof window.setStanceGlow === 'function') window.setStanceGlow(m, null);
+    // 防御盾はシーン直下なので、モデルを消す前に盾も外す(消去フェード中も含む)
+    if (m.userData.defendFrontShield) { removeDefendFrontShieldNode(m.userData.defendFrontShield); m.userData.defendFrontShield = null; }
     if (m.userData.sakuramochiBuffAura) m.userData.sakuramochiBuffAura = null;
     if (typeof m.userData.clearSakuramochiExpressionReturn === 'function') m.userData.clearSakuramochiExpressionReturn();
   });
+  // 消去フェード中の防御盾(持ち主が既に外れている分)も残さない
+  defendFrontShieldNodes.forEach((shield: any) => removeDefendFrontShieldNode(shield));
   allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });

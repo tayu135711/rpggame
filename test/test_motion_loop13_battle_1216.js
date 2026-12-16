@@ -138,11 +138,18 @@ function mkNode() {
   return {
     position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
     scale: { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    rotation: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
   };
 }
 {
   const icon = mkNode(), shield = mkNode();
-  const model = { userData: { baseScale: 1, modelTopY: 1.2, defendShieldFrontR: 0.4, statusOverheadIcon: icon, defendFrontShield: shield } };
+  // 2026/12/16: 防御盾はモデルの子からシーン直下へ移し、ワールド座標で置く形に
+  // 変えた(待機モーションと一緒に動いて見にくい指摘への修正)。寸法・隙間の
+  // ワールド値は従来どおりで、期待値もワールド基準に合わせる。
+  const model = {
+    position: { x: 0, y: 0, z: 0 },
+    userData: { baseScale: 1, baseRotationY: 0, modelTopY: 1.2, defendShieldFrontR: 0.4, statusOverheadIcon: icon, defendFrontShield: shield },
+  };
   layouts.relayoutStatusOverheadForModel(model);
   check('アイコン/盾の初期寸法(ワールド0.26・前面+0.26)',
     near(icon.scale.x, 0.26) && near(icon.position.y, 1.4)
@@ -151,7 +158,7 @@ function mkNode() {
   layouts.relayoutStatusOverheadForModel(model);
   check('拡大後もアイコン/盾のワールド寸法・隙間が保たれる',
     near(icon.scale.x * 2, 0.26) && near((icon.position.y - 1.2) * 2, 0.20)
-    && near(shield.scale.x * 2, 1) && near((shield.position.z - 0.4) * 2, 0.26),
+    && near(shield.scale.x, 1) && near(shield.position.z - 0.4 * 2, 0.26),
     `iconScale=${icon.scale.x} iconY=${icon.position.y} shieldScale=${shield.scale.x} shieldZ=${shield.position.z}`);
 }
 check('同じ状態の更新でも寸法を当て直し、第2形態アニメ中も追随する',

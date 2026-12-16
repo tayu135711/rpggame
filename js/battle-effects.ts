@@ -2646,7 +2646,10 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // GLB Attackクリップの前脚の爪振りを覆っていたため、専用dragonClaw
   // (構え→踏み込んで爪を振り下ろす→余韻)へ替えた。長さ1450ms・
   // 着弾0.6・数値は旧spinと同一。回転は大技「飴の大渦」側に残る。
-  'おこげ龍': { signatureMotion: 'dragonClaw', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
+  // 2026/12/16: 外側の待機も大きくゆっくり(周期約5.4秒)
+  'おこげ龍': { signatureMotion: 'dragonClaw', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', idleSpeed: 0.45, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
+  // 2026/12/16: ロックチョコゴーレムも外側の待機を重くゆっくり(周期約5.7秒、stomp)
+  'ロックチョコゴーレム': { idleStyle: 'stomp', idleSpeed: 0.42, idleAmp: 1.15 },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },

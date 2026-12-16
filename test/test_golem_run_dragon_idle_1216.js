@@ -48,6 +48,9 @@ check('0 ゴーレムGLBにRun・龍GLBにIdle_loopがある',
 {
   const src = read('js/models-stone-golem.ts');
   const clips = extractConstObject(src, 'STONE_GOLEM_CLIPS');
+  // 2026/12/16 追随: 常駐クリップ低速化(stoneGolemClipPace)も抽出に含める
+  const pace = extractConstObject(src, 'STONE_GOLEM_MOTION_PACE');
+  const paceFn = extractFn(src, 'stoneGolemClipPace');
   const fn = extractFn(src, 'playStoneGolemClip');
   let ok = !!(clips && fn && clips.includes("run: 'Run'"));
   if (ok) {
@@ -64,7 +67,7 @@ check('0 ゴーレムGLBにRun・龍GLBにIdle_loopがある',
     } };
     const ctx = { THREE: { LoopRepeat: 'repeat', LoopOnce: 'once' }, model };
     vm.createContext(ctx);
-    vm.runInContext(stripTypeScriptTypes(clips + '\n' + fn
+    vm.runInContext(stripTypeScriptTypes(pace + '\n' + paceFn + '\n' + clips + '\n' + fn
       + '\nplayStoneGolemClip(model, "walk");'
       + '\nplayStoneGolemClip(model, "run");'
       + '\nplayStoneGolemClip(model, "run");'), ctx);
@@ -135,8 +138,11 @@ check('0 ゴーレムGLBにRun・龍GLBにIdle_loopがある',
   const src = read('js/models-dragon-glb.ts');
   // 2026/12/16 統合追随: デバフ咆哮の DRAGON_DEBUFF_MOTION 定数も抽出に含める
   const debuffMotion = extractConstObject(src, 'DRAGON_DEBUFF_MOTION');
-  const fns = ['playDragonClip', 'setDragonGroundIdle', 'updateDragonMixer']
+  // 2026/12/16 追随: 常駐クリップ低速化(DRAGON_MOTION_PACE等)も抽出に含める
+  const pace = extractConstObject(src, 'DRAGON_MOTION_PACE');
+  const fns = ['dragonReducedMotion', 'dragonClipPace', 'playDragonClip', 'setDragonGroundIdle', 'updateDragonMixer']
     .map((n) => extractFn(src, n));
+  if (pace) fns.unshift('const DRAGON_REDUCED_PACE = 0.75;\n' + pace);
   if (debuffMotion) fns.unshift(debuffMotion);
   let ok = fns.every(Boolean);
   const log = [];

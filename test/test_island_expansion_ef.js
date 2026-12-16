@@ -491,7 +491,7 @@ check('E未購入ならFよりEの案内が先に出る(順番購入)',
 console.log('\n[island-expansion-ef] セーブ・見た目・チェーン');
 check('セーブ項目islandExpansionLevelは0〜3を扱える(ロード時の丸め)',
   save.includes('islandExpansionLevel?: number;')
-  && save.includes('Math.max(0, Math.min(3, data.islandExpansionLevel))'));
+  && save.includes('Math.max(0, Math.min(3, Math.floor(data.islandExpansionLevel)))'));
 check('島の境界の同期で地面(砂浜)と影の範囲も広げる(半径+0.8の砂浜・半径+2の影)',
   scene.includes('function syncIslandGroundForRadius')
   && scene.includes('syncIslandGroundForRadius(radius)')

@@ -1042,7 +1042,8 @@ function cloudStableStringify(value: unknown): string {
 function cloudCanonicalSave(saveData: string | null): string | null {
   if (!saveData) return null;
   try {
-    const parsed = JSON.parse(stripCloudBom(saveData));
+    // BOM正規化は切り出し実行でも効くようここで直接行う(stripCloudBomは前方定義)
+    const parsed = JSON.parse(saveData.replace(/^\uFEFF/, ''));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const d: Record<string, unknown> = { ...parsed };
     for (const k of CLOUD_SAVE_METADATA_KEYS) delete d[k];

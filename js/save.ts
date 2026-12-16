@@ -1026,7 +1026,8 @@ function saveDataSubstantivelyEqual(a: string | null, b: string | null): boolean
   if (!a || !b) return false;
   const canonical = (raw: string): string | null => {
     try {
-      const parsed = JSON.parse(stripSaveBom(raw));
+      // BOM正規化は切り出し実行でも効くようここで直接行う(stripSaveBomは後方定義)
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
       const d: Record<string, any> = { ...parsed };
       delete d.savedAt;

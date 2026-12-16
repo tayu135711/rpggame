@@ -2479,6 +2479,10 @@ function animate() {
 
     for (const e of enemies) {
       if (!e.alive) continue;
+      // 素材が届いたらフィールド姿を素材姿へそろえる(戦闘・カードと一致させる)
+      if (typeof (window as any).refreshFieldEnemyAssetModel === 'function') {
+        (window as any).refreshFieldEnemyAssetModel(e);
+      }
 
       // 2026/12/09 追加(敵の離れすぎ対策): ホーム未設定の敵(spawnEnemy以外の生成経路)は
       // 初回AIで現在位置をホームにする(配置直後なので配置位置と一致する)。

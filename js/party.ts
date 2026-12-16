@@ -924,6 +924,33 @@ function isAssetFallbackCapture(model: any): boolean {
   return !!((ud.isDragonKing && ud.dragonFallback) || ud.isStoneGolemFallback || ud.assetFallbackPending);
 }
 
+/**
+ * 2026/12/16 修正(実機指摘「この卵と島の卵が違う」): カード画像は
+ * 読み込み前の手組み姿をキャッシュしなくなったが、島住民・フィールド
+ * 追従など「作ったモデルを使い続ける」常駐表示は、素材が届いた後も
+ * 手組み姿(期限切れ卵兵なら盾とヘルメット付き単体卵)のまま残り、
+ * カード・図鑑・戦闘の素材姿(ゆで卵2つ並び)と食い違っていた。
+ * 常駐側が素材到着を検知して作り直せるよう、待っていた素材が
+ * 読み込み済みかを見る。龍は中身差し替え(flushDragonPendingModels)が
+ * 既にあるため対象外。読み込み失敗時は false のままで、手組み姿で続ける。
+ */
+function assetFallbackNowReady(model: any): boolean {
+  const pending = model && model.userData && model.userData.assetFallbackPending;
+  if (typeof pending !== 'string' || !pending) return false;
+  const w: any = (typeof window !== 'undefined') ? window : {};
+  if (pending === 'golem') {
+    return typeof w.isStoneGolemAssetReady === 'function' && !!w.isStoneGolemAssetReady();
+  }
+  const sep = pending.indexOf(':');
+  if (sep < 0) return false;
+  const kind = pending.slice(0, sep);
+  const key = pending.slice(sep + 1);
+  if (kind === 'mint') return typeof w.isMintMonsterAssetReady === 'function' && !!w.isMintMonsterAssetReady(key);
+  if (kind === 'food') return typeof w.isFoodMonsterAssetReady === 'function' && !!w.isFoodMonsterAssetReady(key);
+  return false;
+}
+(window as any).assetFallbackNowReady = assetFallbackNowReady;
+
 function getPartyPortraitUrl(fighter: Fighter): string {
   if (fighter._portraitUrl) return fighter._portraitUrl;
 
@@ -1327,6 +1354,14 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
   measureFollowerRadius(newModel);
   newModel.position.copy(oldModel.position);
   newModel.rotation.y = oldModel.rotation.y;
+  // 素材到着で作り直す場合も歩行位相・階段高さを跳ばさない
+  const oud = oldModel.userData || {};
+  const nud = newModel.userData || (newModel.userData = {});
+  if (typeof oud.walkPhase === 'number') nud.walkPhase = oud.walkPhase;
+  if (typeof oud._followWalkStrength === 'number') nud._followWalkStrength = oud._followWalkStrength;
+  if (typeof oud._followSpeedSmooth === 'number') nud._followSpeedSmooth = oud._followSpeedSmooth;
+  if (typeof oud._followRunning === 'boolean') nud._followRunning = oud._followRunning;
+  if (typeof oud._stairY === 'number') nud._stairY = oud._stairY;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(newModel, fighter);
 
   scene.remove(oldModel);
@@ -1668,6 +1703,14 @@ let followerPrevPlayerZ = NaN;
 let followerLeaderSpeed = 0;
 
 function updateFieldFollowers(dt: number): void {
+  // 素材読み込み前に作られた追従モデルは、素材が届いたら素材姿へ作り直す
+  // (カード・島・戦闘と姿をそろえる)。戦闘中は差し替えない既存方針どおり待つ。
+  if (!(window as any).battleState && typeof party !== 'undefined') {
+    for (let i = 0; i < fieldPartyModels.length; i++) {
+      const fighter = party[i];
+      if (fighter && assetFallbackNowReady(fieldPartyModels[i])) refreshFieldFollowerModel(fighter);
+    }
+  }
   let leaderPos = player.position;
   let leaderModel: any = null;
   // 実物の player は3Dモデルで rotation を必ず持つが、未初期化の場面でも落ちないよう守る

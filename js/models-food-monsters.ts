@@ -86,6 +86,12 @@ function loadFoodMonsterAsset(key: string): Promise<boolean> {
   return slot.promise;
 }
 
+/** 素材が読み込み済みか(島住民・追従など常駐モデルの作り直し判定用) */
+function isFoodMonsterAssetReady(key: string): boolean {
+  const slot = foodMonsterAssets[key];
+  return !!(slot && slot.scene);
+}
+
 /**
  * 骨つきモデルを骨ごと複製する(THREE r128 には SkeletonUtils が無いため自前)。
  * 普通の clone(true) だと骨が元の体を指したままになり、複数体が同じ動きで
@@ -304,6 +310,7 @@ function installFoodMonsterModels(): void {
 (window as any).FOOD_MONSTER_DEFS = FOOD_MONSTER_DEFS;
 (window as any).FOOD_MONSTER_BY_NAME = FOOD_MONSTER_BY_NAME;
 (window as any).loadFoodMonsterAsset = loadFoodMonsterAsset;
+(window as any).isFoodMonsterAssetReady = isFoodMonsterAssetReady;
 (window as any).buildFoodMonsterModel = buildFoodMonsterModel;
 (window as any).playFoodMonsterClip = playFoodMonsterClip;
 (window as any).updateFoodMonsterMixer = updateFoodMonsterMixer;

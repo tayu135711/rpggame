@@ -227,8 +227,8 @@ function finishShrineQuiz() {
   if (typeof saveGame === 'function') saveGame(false);
 
   if (correctCount === 3) {
-    coins += 120;
-    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(120);
+    coins += 200; // 2026/12/16: 報酬を少し良く
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(200);
     updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     if (typeof shineShrineHonden === 'function') shineShrineHonden();
@@ -236,7 +236,7 @@ function finishShrineQuiz() {
       exitShrineArena();
     }, null, correctCount);
   } else if (correctCount >= 1) {
-    const rewardCoins = correctCount * 30;
+    const rewardCoins = correctCount * 50;
     coins += rewardCoins;
     if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(rewardCoins);
     updateCurrencyUI();
@@ -265,7 +265,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   if (isFullClear) {
     icon.textContent = '★';
     title.textContent = '全問正解！';
-    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>知識の報酬として 120コイン！<br>本殿への道が 開かれた！';
+    body.innerHTML = 'みごと 全ての知識を 身につけた！<br>知識の報酬として 200コイン！<br>本殿への道が 開かれた！';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else if (correctCount === 0) {
     // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す

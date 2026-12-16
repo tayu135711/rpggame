@@ -17,8 +17,15 @@ function check(name, ok, detail) {
   else { fail++; console.log('FAIL: ' + name + (detail ? ' — ' + detail : '')); }
 }
 
-check('getCurrentBgmSrc が現在のBGMパス(data-src)を返す',
-  /function getCurrentBgmSrc\(\): string \| null \{\n\s+const el = getBgmEl\(\);\n\s+return el \? el\.getAttribute\('data-src'\) : null;\n\}/.test(audio));
+// 2026/12/16 修正(loop6): 復号再生(.bin)では data-src が Blob URL になり、
+// それで戻すと曲別ゲインとループ点が失われた。現在曲の論理パスを保持して返す。
+check('getCurrentBgmSrc が現在のBGMの論理パスを返す(Blob URLではない)',
+  audio.includes('let currentBgmLogicalSrc') &&
+  /function getCurrentBgmSrc\(\): string \| null \{\n\s+if \(currentBgmLogicalSrc\) return currentBgmLogicalSrc;/.test(audio));
+check('playEncodedBgm が論理パスを記録する(復元時にゲイン・ループ点が戻る)',
+  /function playEncodedBgm[\s\S]*?currentBgmLogicalSrc = path;/.test(audio));
+check('playBgm は論理パスで曲別ゲインを決める',
+  audio.includes('setBgmTrackGainForSrc(currentBgmLogicalSrc ?? src);'));
 check('getCurrentBgmSrc が window に公開されている',
   audio.includes('getCurrentBgmSrc = getCurrentBgmSrc'));
 

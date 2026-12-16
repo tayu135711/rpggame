@@ -396,6 +396,8 @@ function pvpRoundSeed(parentNonce: number, childNonce: number, round: number): n
 function pvpNormalizeActions(team: PvpTeam, opponent: PvpTeam, actions: PvpAction[]): PvpAction[] {
   // 2026/12/16 修正(判断待ち対応): cmd重複・不正で対戦を中断せず、協力と同じく
   // 決定的に丸める。最初の有効コマンドを採用し、後続重複・不正・欠落はぼうぎょ。
+  // loop6: 不正コマンドは登録しない(ぼうぎょとして登録すると後続の有効
+  // コマンドまで塞いでいた)。有効コマンドが1つも無い者だけぼうぎょになる。
   const byFighter = new Map<number, PvpAction>();
   const validTarget = (pool: PvpFighter[], targetIdx: unknown, wantAlive: boolean): boolean => (
     typeof targetIdx === 'number' && Number.isInteger(targetIdx)
@@ -405,7 +407,7 @@ function pvpNormalizeActions(team: PvpTeam, opponent: PvpTeam, actions: PvpActio
     if (!action || !Number.isInteger(action.fighterIdx) || byFighter.has(action.fighterIdx)) continue;
     const fighter = team.fighters[action.fighterIdx];
     if (!fighter || fighter.hp <= 0) continue;
-    let normalized: PvpAction = { fighterIdx: action.fighterIdx, type: 'defend' };
+    let normalized: PvpAction | null = null;
     if (action.type === 'defend') normalized = { fighterIdx: action.fighterIdx, type: 'defend' };
     else if (action.type === 'attack' && validTarget(opponent.fighters, action.targetIdx, true)) {
       normalized = { fighterIdx: action.fighterIdx, type: 'attack', targetIdx: action.targetIdx };
@@ -421,7 +423,7 @@ function pvpNormalizeActions(team: PvpTeam, opponent: PvpTeam, actions: PvpActio
         if (targetOk) normalized = { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: action.targetIdx, skillId: action.skillId };
       }
     }
-    byFighter.set(action.fighterIdx, normalized);
+    if (normalized) byFighter.set(action.fighterIdx, normalized);
   }
   return team.fighters.map((fighter, fighterIdx) => ({ fighter, fighterIdx }))
     .filter(({ fighter }) => fighter.hp > 0)
@@ -445,6 +447,13 @@ function resolvePvpRound(
   const child = pvpCloneTeam(state.child);
   parentActions = pvpNormalizeActions(parent, child, parentActions);
   childActions = pvpNormalizeActions(child, parent, childActions);
+  // 2026/12/16 修正(loop6): ため攻撃の保存対象がラウンド開始時点で倒れているか
+  // を控える。倒れていれば提出対象を使い、ラウンド中に倒れた場合は従来どおり
+  // 先頭生存者へ振り替える(下の executeSkill)。
+  const roundStartAlive: Record<PvpSide, boolean[]> = {
+    parent: parent.fighters.map((f) => f.hp > 0),
+    child: child.fighters.map((f) => f.hp > 0),
+  };
 
   const actionEntries = [
     ...parentActions.map((action) => ({ side: 'parent' as const, action })),
@@ -774,7 +783,13 @@ function resolvePvpRound(
     // 2026/12/11 追加(キャラ強さ調整): ため攻撃。ためたターンはMPを消費して構えるだけ、
     // 次のラウンドにMP再消費なしで発動する(対象はためた時点の控え)。
     const chargeFire = !!skill.chargeMult && actor.chargingSkillId === skill.id;
-    let enemyTargetIdx = chargeFire ? (actor.chargeTargetIdx ?? action.targetIdx!) : action.targetIdx!;
+    // 保存対象がラウンド開始時点で倒れていれば、提出対象(送信側が生きている
+    // 相手へ切り替えて送る)を使う。開始時点で生きていて途中で倒れた場合は
+    // 下の先頭生存者への振り替え(現行維持)。
+    const savedChargeTargetDeadAtStart = chargeFire && actor.chargeTargetIdx !== undefined
+      && !roundStartAlive[oppSide][actor.chargeTargetIdx];
+    let enemyTargetIdx = chargeFire && !savedChargeTargetDeadAtStart
+      ? (actor.chargeTargetIdx ?? action.targetIdx!) : action.targetIdx!;
     if (skill.targetMode === 'enemy') {
       if ((opp.fighters[enemyTargetIdx]?.hp ?? 0) <= 0) {
         enemyTargetIdx = opp.fighters.findIndex((fighter) => fighter.hp > 0);
@@ -1142,7 +1157,8 @@ function resolvePvpRound(
     if (actor.chargingSkillId) {
       const chargeSkill = actor.skills.find((candidate) => candidate.id === actor.chargingSkillId);
       if (chargeSkill) {
-        executeSkill(side, { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: actor.chargeTargetIdx ?? action.targetIdx, skillId: chargeSkill.id }, actor, chargeSkill);
+        // 提出対象をそのまま渡す(保存対象との使い分けは executeSkill 側)
+        executeSkill(side, { fighterIdx: action.fighterIdx, type: 'skill', targetIdx: action.targetIdx, skillId: chargeSkill.id }, actor, chargeSkill);
         continue;
       }
       actor.chargingSkillId = undefined;

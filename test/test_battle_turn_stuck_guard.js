@@ -118,6 +118,8 @@ const guardSrc = extractFunction(battleUiSrc, 'battlePresentationGuard');
     setBattlePerforming: () => {},
     setActionButtons: () => {},
     isCoopBattle: () => false,
+    isArenaBattle: () => false,
+    arenaBattleHalted: false, // 2026/12/16 loop6: アリーナ結果確定後の停止フラグ
     stopArenaCommandTimer: () => {},
     buildEnemyActions: () => [],
     wait: () => Promise.resolve(),

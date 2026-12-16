@@ -120,7 +120,7 @@ const count = (src, needle) => src.split(needle).length - 1;
 
 // ---------- 5: アリーナ敵の無関係なデバフ輪 ----------
 {
-  const seg = segment(uiSrc, 'const arenaStatusApplied = applyArenaSkillStatusToFighter(skill, target, hitRoll);', 'arenaAoeCoverer && arenaCoverPending');
+  const seg = segment(uiSrc, 'const arenaStatusApplied = applyArenaSkillStatusToFighter(skill, target, hitRoll);', 'arenaFlushCoverPending()'); // 2026/12/16 loop6: 集約表示の関数化に追随
   check('アリーナ敵: 実際に付いたときだけデバフの輪・反応を出す',
     seg.includes('const arenaStatusApplied')
     && seg.includes('if (arenaDebuffApplied || arenaStatusApplied)'));

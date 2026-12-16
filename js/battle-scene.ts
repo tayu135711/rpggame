@@ -2252,7 +2252,7 @@ function weaponKindForUltimateMotion(motion?: string | null): string | null {
  */
 function weaponKindForName(name: string): string | null {
   // 2026/12/13 ユーザー指示: ゴーレム/龍は素材の攻撃モーションがあるので武器を持たせない
-  if (name === 'ロックチョコゴーレム' || name === '飴の大龍') return null;
+  if (name === 'ロックチョコゴーレム' || name === 'おこげ龍') return null;
   const types = (window as any).ENEMY_TYPES || [];
   const entry = types.find((t: any) => t && t.name === name);
   if (entry) {
@@ -2284,7 +2284,7 @@ function weaponKindForName(name: string): string | null {
 //   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|飴の大龍|ロックチョコゴーレム|もち兵隊/.test(n)) return 'none';
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|おこげ龍|ロックチョコゴーレム|もち兵隊/.test(n)) return 'none';
   if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
@@ -2296,7 +2296,7 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
   // 2026/12/13 ユーザー指示: ゴーレム/龍(素材・手組みとも)は剣などを持たせない。
   // 既に付いていたら外し、以後の武器付与も止める。手足の自動追加は従来どおり。
   const noHeldWeapon = !!(m.userData.noHeldWeapon || m.userData.bossSkillChargeKind
-    || opts.name === 'ロックチョコゴーレム' || opts.name === '飴の大龍');
+    || opts.name === 'ロックチョコゴーレム' || opts.name === 'おこげ龍');
   if (noHeldWeapon) {
     m.userData.noHeldWeapon = true;
     if (m.userData.weaponMesh) {
@@ -2775,9 +2775,9 @@ function placeBattleModels(): void {
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
       const isGiantBoss = isBossType && !!e.isBoss && !!e.type && e.type.name === 'おにぎりロード';
-      // 2026/12/13追加: 裏ボス飴の大龍も巨大化する(長い胴体が通常ボスの
+      // 2026/12/13追加: 裏ボスおこげ龍も巨大化する(長い胴体が通常ボスの
       // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
-      const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || '飴の大龍');
+      const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');
       const targetHeight = isDragonBoss
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
         : isGiantBoss

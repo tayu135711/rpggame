@@ -38,7 +38,7 @@ console.log('\n[trial-button] 説明文に重ならない配置');
   const footerEnd = html.indexOf('id="btn-stage-select-exit"', footerStart);
   check('アクションバー (#stage-preview-footer) がある', footerStart >= 0 && footerEnd > footerStart);
   const footerInner = footerStart >= 0 && footerEnd > footerStart ? html.slice(footerStart, footerEnd) : '';
-  check('試練ボタンがアクションバー内にある', footerInner.includes('id="btn-open-ex-stage-select"'));
+  check('試練ボタンはアクションバーから外れている(2026/12/16)', !footerInner.includes('id="btn-open-ex-stage-select"'));
   check('出発ボタンも同じアクションバー内にある', footerInner.includes('id="btn-depart"'));
   check('試練ボタンは画面直下の浮動配置に戻っていない',
     html.indexOf('id="btn-open-ex-stage-select"') < html.indexOf('id="btn-stage-select-exit"'));

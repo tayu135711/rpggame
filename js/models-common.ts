@@ -1713,7 +1713,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   const mixerMs = inBattlePresentation ? (window as any).battleNow() : elapsedMs;
   // 2026/11/12 追加: 主人公の3Dモデル(models-blocky-hero.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, mixerMs);
-  // 2026/12/13追加: 裏ボス飴の大龍の骨アニメーション(models-dragon-glb.ts)
+  // 2026/12/13追加: 裏ボスおこげ龍の骨アニメーション(models-dragon-glb.ts)
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
   // 戦闘中に読み込みが終わった龍は、戦闘後にフィールド側だけ差し替える
   if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();

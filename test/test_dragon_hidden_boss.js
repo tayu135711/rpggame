@@ -1,5 +1,5 @@
 /*
-  ステージ16裏ボス「飴の大龍」(龍GLB、2026/12/13) の回帰テスト
+  ステージ16裏ボス「おこげ龍」(龍GLB、2026/12/13) の回帰テスト
   - 赤いゲートの出現条件(ステージ16ボス宝箱の開封後・龍宝箱では出ない)
   - 強さが過去最強(実効HP・こうげきが既存最強格を上回る)
   - 2026/12/14 仲間化: 初回捕獲不可・再戦で捕獲可・龍のひげ飴の精は残る
@@ -20,7 +20,7 @@ function check(name, ok, detail) {
   else { failed++; console.log(`  [FAIL] ${name}${detail ? ' :: ' + detail : ''}`); }
 }
 
-console.log('== 裏ボス飴の大龍 ==');
+console.log('== 裏ボスおこげ龍 ==');
 
 const enemyTypes = read('js/models-enemy-types.ts');
 const dragonModel = read('js/models-dragon-glb.ts');
@@ -34,8 +34,8 @@ const indexHtml = read('index.html');
 const sw = read('sw.js');
 
 // --- 敵タイプと強さ ---
-const dragonEntry = enemyTypes.match(/name: '飴の大龍'[\s\S]*?speedBonus: 6 \}/);
-check('敵タイプに飴の大龍がいる', !!dragonEntry);
+const dragonEntry = enemyTypes.match(/name: 'おこげ龍'[\s\S]*?speedBonus: 6 \}/);
+check('敵タイプにおこげ龍がいる', !!dragonEntry);
 const num = (re) => { const m = dragonEntry && dragonEntry[0].match(re); return m ? Number(m[1]) : NaN; };
 const baseHp = num(/baseHp: (\d+)/);
 const atk = num(/atk: (\d+)/);
@@ -132,7 +132,7 @@ check('飴の亀裂は全体ぼうぎょダウン×1.3・2ターン・クール�
   battleUi.includes('飴の亀裂') && battleUi.includes('mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, 1.3, 2)')
   && battleUi.includes('DRAGON_DEF_ROAR_CD = 5'));
 check('飴の逆鱗はHP1/3以下で攻撃×1.25・復活なし',
-  battleUi.includes('飴の大龍の逆鱗に触れた') && battleUi.includes('e.hp <= e.maxHp / 3')
+  battleUi.includes('おこげ龍の逆鱗に触れた') && battleUi.includes('e.hp <= e.maxHp / 3')
   && battleUi.includes('DRAGON_AWAKEN_ATK_MULT = 1.25'));
 check('溜めはモーションで予告する(GroundToFly+頭を引く)',
   battleUi.includes('dragonCharge') && dragonModel.includes('dragonCharging')
@@ -147,7 +147,7 @@ check('待機は息の上下がある', dragonModel.includes('待機の息'));
 // --- 武器なし+技の溜め(2026/12/13 ユーザー指示) ---
 check('素材・手組みとも武器なしの目印', dragonModel.includes('noHeldWeapon = true')
   && dragonModel.includes("bossSkillChargeKind = 'dragon'"));
-check('常時武器を付けない', battleScene.includes("name === '飴の大龍'") && battleScene.includes('weaponKind: null'));
+check('常時武器を付けない', battleScene.includes("name === 'おこげ龍'") && battleScene.includes('weaponKind: null'));
 check('必殺武器FXを召喚しない', battleEffects.includes('isNoWeaponBossMesh(mesh)) return;'));
 check('斬撃の軌跡を出さない', battleEffects.includes('武器なしボスは斬撃の軌跡も出さない'));
 check('必殺は構えで溜めてから攻撃(着弾798ms維持)', dragonModel.includes('dragonSkillChargeUntil = nowMs + 300')

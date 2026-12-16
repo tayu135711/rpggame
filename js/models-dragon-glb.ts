@@ -532,6 +532,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     ud.dragonRoarStart = nowMs;
     playDragonClip(model, 'AttackPose', false, 0.55); // 0.42秒を約760msに伸ばして保持
     ud.dragonRoarUntil = nowMs + DRAGON_DEBUFF_MOTION.clipReturnMs;
+    ud.dragonRoarDurationMs = DRAGON_DEBUFF_MOTION.clipReturnMs;
     queue([['Flying_loop', true, 1, DRAGON_DEBUFF_MOTION.clipReturnMs]]);
   }
   // 溜め予告: 空へ舞い上がり(GroundToFly)→上空で炎をためる(Flying_loop遅め+
@@ -569,6 +570,14 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       ud.dragonSkillChargeUntil = nowMs + 380;
       playDragonClip(model, 'GroundToFly', false, 2.2);
       queue([['Attack', false, 1.22, 380], ['Idle_loop', false, 2.2, 1450], ['Flying_loop', true, 1, 2050]]);
+    } else if (atk.type === 'dragonRoar') {
+      // 水・自然属性(dragonRoar): 旧jumpと同じ1350ms・着弾0.85=1148ms。
+      // AttackPose(咆哮の構え)を着弾まで伸ばして保持し、頭・首を上げる。
+      // 爪クリップへは切り替えず、咆哮として読み切れる形にする。
+      playDragonClip(model, 'AttackPose', false, 0.36);
+      ud.dragonRoarUntil = nowMs + 1148;
+      ud.dragonRoarDurationMs = 1148;
+      queue([['Flying_loop', true, 1, durationMs + 150]]);
     } else {
       // 通常攻撃「うねる大龍の爪」と、まねる等で使う他のモーション種別:
       // 構え(AttackPose)→攻撃(Attack)→待機。Attackクリップの山(0.51秒)が

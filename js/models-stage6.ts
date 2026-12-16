@@ -325,7 +325,8 @@ function buildUniKing(opts: { ally?: boolean } = {}) {
     g.add(cSpike);
   }
   // 目 (2026/08/04: なかまになった後は落ち着いた色にする)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a3a : 0xff2050 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a3a : 0xffc94d }); // 敵ボスの目は金色(2026/12/16委任判断)
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.2, 0.2].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
     eye.position.set(ex, 0.78, 0.56);

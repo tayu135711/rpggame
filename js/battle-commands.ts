@@ -1696,7 +1696,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   battleCameraActionLocked = true;
   if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
   // 2026/11/11 追加: 1カット目 = 技を出す本人の顔のアップ(キャラごとに角度・寄り方が変わる)
-  const cineMotion = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
+  const cineMotion = (typeof (window as any).resolveCharacterElementMotion === 'function'
+    ? (window as any).resolveCharacterElementMotion(fighter, skillElement, skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal')
+    : (skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal'));
   const cineInfo = { name: fighter.name, motion: cineMotion, element: skillElement };
   const faceShotMs = 440;
   if (typeof window.cineCut === 'function') window.cineCut('face', { ...cineInfo, caster: model, dur: faceShotMs });
@@ -1709,7 +1711,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(model, skillElement);
   await wait(faceShotMs); // 顔のカメラ移動を見せ切ってから、攻撃モーションへ移る
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-  const motionType = skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal';
+  const motionType = cineMotion;
   const motionTiming = getAllyAttackMotionTiming(motionType);
   const motionStartAt = battleNow();
   if (typeof window.triggerAttackMotion === 'function') {
@@ -1722,8 +1724,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     window.cineCut('side', { ...cineInfo, motion: motionType, caster: model, target: (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null, dur: motionTiming.strikeDelayMs });
   }
   if (typeof window.setSkillCameraStyle === 'function') {
-    const cameraStyle = motionType === 'jump' || motionType === 'breath' ? 'wide'
-      : motionType === 'smash' || motionType === 'bodyslam' ? 'low' : motionType === 'spin' ? 'medium' : 'close';
+    const cameraStyle = motionType === 'jump' || motionType === 'dragonRoar' || motionType === 'breath' ? 'wide'
+      : motionType === 'smash' || motionType === 'bodyslam' ? 'low' : (motionType === 'spin' || motionType === 'dragonClaw') ? 'medium' : 'close';
     window.setSkillCameraStyle(cameraStyle);
   }
   await wait(motionTiming.strikeDelayMs);
@@ -2655,7 +2657,9 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   // 2026/12/09 変更: 無属性の通常攻撃は、そのキャラの得意な動き(signatureMotion)を使う。
   // 敵のときと同じ動きになる。属性つきの攻撃は属性の動きを土台にし、キャラごとの
   // 味付けと演出は battle-effects 側のプロファイルで付く。
-  const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal')
+  const motionType = element ? (typeof (window as any).resolveCharacterElementMotion === 'function'
+      ? (window as any).resolveCharacterElementMotion(fighter, element, SKILL_MOTION_MAP[element] || 'normal')
+      : (SKILL_MOTION_MAP[element] || 'normal'))
     : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
   const motionTiming = getAllyAttackMotionTiming(motionType);
   let motionEndAt = battleNow() + motionTiming.durationMs;

@@ -368,9 +368,10 @@ function buildMoldyCaptain(opts: { ally?: boolean } = {}) {
     btn.position.set(0, by, 0.95 - by * (0.33 / 0.9)); // 2026/12/03 修正(du): コートの表面に載せる
     g.add(btn);
   });
-  // 光る目(怒り)
+  // 光る目(怒り)。2026/12/16 委任判断: 敵ボスの瞳は赤でなく濃い金(白目との対比を残す)
   const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xfff2c0 });
-  const eyePupil = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xe0302a });
+  const eyePupil = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xd99a1f });
+  eyePupil.userData = { preserveBossEyeColor: !opts.ally };
   [-1, 1].forEach(s => {
     const w = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), eyeWhite);
     w.position.set(s * 0.28, 1.2, 0.62);
@@ -729,7 +730,9 @@ function buildInventoryColonel(opts: { ally?: boolean } = {}) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.03, 6, 14), glassMat);
     ring.position.set(gx, 1.95, 0.42);
     g.add(ring);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xd02a1a }));
+    const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xffc94d }); // 敵ボスの目は金色(2026/12/16委任判断)
+    eyeMat.userData = { preserveBossEyeColor: !opts.ally };
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
     eye.position.set(gx, 1.95, 0.44);
     g.add(eye);
   });

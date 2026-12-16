@@ -426,9 +426,9 @@ function buildYokanGeneral(opts: { ally?: boolean } = {}) {
     g.add(brow);
   });
 
-  // 2026/08/04 修正: 敵として出会う時は赤くこわい目、なかまになった後は赤い目のままだと
-  // 怖がられてしまうという指摘があったため、味方表示のとき(opts.ally)は落ち着いた色にする
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xff3020 });
+  // 2026/12/16 委任判断: 敵ボスの目は金色。味方表示(opts.ally)は落ち着いた色のまま
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xffc94d });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.16, 0.16].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
     eye.position.set(ex, 0.98, 0.37);
@@ -769,9 +769,9 @@ function buildMelonGeneral(opts: { ally?: boolean } = {}) {
     brow.rotation.z = idx === 0 ? 0.35 : -0.35;
     g.add(brow);
   });
-  // 2026/08/04 修正: なかまになった後も赤い目のままだと怖い印象になるため、
-  // 味方表示のとき(opts.ally)は落ち着いた色にする
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a3a18 : 0xff5020 });
+  // 2026/12/16 委任判断: 敵ボスの目は金色。味方表示(opts.ally)は落ち着いた色のまま
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a3a18 : 0xffc94d });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.2, 0.2].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
     eye.position.set(ex, 0.92, 0.6);

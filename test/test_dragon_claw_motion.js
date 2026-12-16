@@ -56,7 +56,7 @@ check('爪分岐(構え0.28→着弾0.6→余韻0.62から戻る)に入る',
   && fxSrc.includes("a.type === 'dragonClaw' ? 0.62")
   && fxSrc.includes('const isClawLike'));
 check('相手の前まで近づく動きと狙い踏み込みの対象に入っている',
-  fxSrc.includes("'claw', 'dragonClaw', 'headbutt'")
+  fxSrc.includes("'claw', 'dragonClaw', 'dragonRoar', 'headbutt'")
   && fxSrc.includes('dragonClaw: 0.92'));
 check('カメラは従来spinと同じ引き(wide)の構図',
   cameraSrc.includes("case 'spin': case 'dragonClaw': return 'wide'"));

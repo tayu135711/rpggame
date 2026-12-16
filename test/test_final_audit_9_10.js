@@ -27,7 +27,7 @@ function check(name, cond, detail) {
 check('祭壇(altar)も安全な飾り判定の対象',
   mazeGenerate.includes("mapMode !== 'stage' && mapMode !== 'bossArena' && mapMode !== 'altar'"));
 check('回復の泉は到達を守る地点に入る',
-  mazeGenerate.includes('healSpots.forEach((spot: any) => { if (spot.mesh) keyPoints.push'));
+  mazeGenerate.includes('healSpots.forEach((spot: any) => { if (spot.mesh && !spot.gone) keyPoints.push'));
 
 // 2. 本殿の不可視壁判定 (土台 幅6×奥行き5・中心(0,-10) と一致)
 check('本殿に土台と一致する壁判定がある',

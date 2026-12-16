@@ -826,7 +826,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   {
     key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
     forChara: 'sweetPotato', charaName: '桜餅', minStage: 15,
-    // みんな応援！ (こうげき+25%・会心+15%/3ターン/MP10) → 回復35%+
+    // みんな応援！ (こうげき+25%・会心+15%/2ターン/MP10) → 回復35%+
     // 2026/12/14 変更(星5異次元強化): 回復35%→60%、攻撃+35%→+60%、会心+12%→+20%。
     // 攻撃+35%+会心+12%の最強格の複合技 (2026/12/13 確率標準B)。MP13 が対価。
     skill: {
@@ -1745,7 +1745,7 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
     title: '記憶を抱いて歩く、やさしい行商人',
     description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を封じても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
     skillName: 'みんな応援！',
-    skillDesc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる（使ったターンも数える）。',
+    skillDesc: 'みかた全員の こうげきりょくと 会心率を 2ターン上げる（使ったターンも数える）。',
   },
 };
 

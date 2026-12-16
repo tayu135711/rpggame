@@ -441,10 +441,22 @@ function startSpiritBossBlackout(): void {
   if (typeof window.showToast === 'function') window.showToast('光が……消えた！？ 真っ暗だ……');
 }
 
+/** 2階の泉をもう使って消えたか(泉の追加ライト・暗転会話の出し分け用) */
+function stage5HealSpringGone(): boolean {
+  return typeof (window as any).isHealSpringUsedThisRun === 'function'
+    && (window as any).isHealSpringUsedThisRun();
+}
+
 /** 暗転・石像の表示だけを目標へ寄せる(会話中も main.ts から呼べる) */
 function updateStage5SpiritLightVisuals(dt: number): void {
   const step = 1 - Math.exp(-8 * Math.max(0, dt)); // 約0.4秒でほぼ到達
   const scene = window.scene;
+  // 2026/12/16 修正(ステージ1〜6点検): 泉を使ったら泉そのものが消えるのに、
+  // 2階だけ追加の光が残り続けていた。消えたら光も一緒に落とす。
+  if (spiritHealLight && stage5HealSpringGone() && spiritHealLightTarget === null
+    && spiritHealLight.intensity > 0.01) {
+    spiritHealLightTarget = 0;
+  }
   if (spiritFogFarTarget !== null && scene && scene.fog) {
     scene.fog.far += (spiritFogFarTarget - scene.fog.far) * step;
     if (Math.abs(spiritFogFarTarget - scene.fog.far) < 0.05) {
@@ -551,14 +563,24 @@ function updateStage5SpiritLight(dt: number): void {
       if (spiritBossBlackout.t <= 0) {
         spiritBossBlackout.active = false;
         spiritFogFarTarget = STAGE5_F2_FOG_FAR;
-        spiritHealLightTarget = 1.2;
+        // 泉を先に使って消えている場合は、光も会話も泉がある前提にしない
+        const springGone = stage5HealSpringGone();
+        spiritHealLightTarget = springGone ? 0 : 1.2;
         if (typeof window.showDialogueOnce === 'function') {
           window.showDialogueOnce('stage5-f2-blackout', [
-            { name: '', text: '……回復の泉の光だけが、静かに戻ってきた。' },
+            { name: '', text: springGone
+              ? '……暗闇が晴れて、門の姿が静かに戻ってきた。'
+              : '……回復の泉の光だけが、静かに戻ってきた。' },
             {
               choiceTitle: '暗闇のあとで',
               choice: [
-                { label: '泉で休んでから進もう', tone: 'serious', lines: [{ name: '', text: '泉の光が、進む勇気をくれた。' }] },
+                {
+                  label: springGone ? '少し休んでから進もう' : '泉で休んでから進もう',
+                  tone: 'serious',
+                  lines: [{ name: '', text: springGone
+                    ? '深呼吸をして、門へ向き直った。'
+                    : '泉の光が、進む勇気をくれた。' }],
+                },
                 { label: 'びっくりしたね', tone: 'normal', lines: [{ name: '', text: '心臓がまだどきどきしている。' }] },
                 { label: '暗闇の女王みたいだった', tone: 'funny', lines: [{ name: '', text: '……その例えは、少し違う気がする。' }] },
               ],

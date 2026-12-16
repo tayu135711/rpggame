@@ -521,8 +521,40 @@ const _camLook = new THREE.Vector3();
 const _camSmoothPos = new THREE.Vector3();
 const _camSmoothVel = new THREE.Vector3();
 const _camPrevTarget = new THREE.Vector3();
+// 2026/12/16 追加(トロッコ視点かくかく再々指摘): 注視点も同じバネで
+// 追従させる。カメラ位置だけ丸めても、注視点が主人公位置へ直接
+// 張り付くため、フレーム間隔のばらつきが視線の跳ねとして残っていた
+// (実測: 間隔ばらつき60fpsで視線角速度の跳ね p99 6.63→2.93 deg/s)。
+const _camSmoothLook = new THREE.Vector3();
+const _camSmoothLookVel = new THREE.Vector3();
+const _camPrevLookTarget = new THREE.Vector3();
+const _camLookTarget = new THREE.Vector3();
+const _camTargetVel = new THREE.Vector3();
+const _camLookTargetVel = new THREE.Vector3();
 let camSmoothActive = false;
 let camPrevUpdateAt = 0;
+// トロッコ用カメラバネの1フレーム分。目標速度を見込む臨界減衰で、
+// 等速走行では遅れず、速度の跳ねだけが丸まる。積分は小さい刻みに
+// 分ける: 1フレームを丸ごと積分すると、低FPS・間隔ばらつき時に
+// バネの効き方がフレームごとに変わって視点が跳ねる(実測: 30fpsで
+// カメラ速度の跳ね max 9.53→5.35 m/s)。pos/vel/target/targetVel は
+// {x,y,z} を持つものなら何でもよい(テストから数値で確かめるため)。
+function trolleyCameraSpringStep(pos: any, vel: any, target: any, targetVel: any, dt: number, substeps: number) {
+  if (!(dt > 0)) return;
+  const omega = 2 * Math.PI * 1.7;
+  const stiffness = omega * omega;
+  const damping = 2 * omega;
+  const steps = Math.max(1, Math.floor(substeps) || 1);
+  const stepDt = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    for (const axis of ['x', 'y', 'z']) {
+      const accel = (target[axis] - pos[axis]) * stiffness
+        + (targetVel[axis] - vel[axis]) * damping;
+      vel[axis] += accel * stepDt;
+      pos[axis] += vel[axis] * stepDt;
+    }
+  }
+}
 /* ---------------------------------------------------------
    迷宮カメラの範囲クランプ (2026/12/09 追加・実機報告対応)
    迷宮の南端などではカメラがマップの外まで出て、壁の裏側が画面を
@@ -1134,24 +1166,46 @@ function startBossGateDialogueStaging(gate: any, stageNo: number, speakerNames?:
   if (typeof build !== 'function') return false;
   const preview = build(stageNo);
   if (!preview || !preview.mesh) return false;
-  // 近づいた向き(主人公がいる側)を軸にし、東西南北へ寄せて構図を安定させる
-  let dx = player.position.x - gate.x;
-  let dz = player.position.z - gate.z;
-  if (Math.abs(dx) >= Math.abs(dz)) { dx = Math.sign(dx) || 0; dz = 0; }
-  else { dx = 0; dz = Math.sign(dz) || 1; }
-  const bossX = gate.x + dx * 1.65;
-  const bossZ = gate.z + dz * 1.65;
+  // 近づいた向き(主人公がいる側)を軸にし、東西南北へ寄せて構図を安定させる。
+  // 2026/12/16 修正(ステージ1〜6点検): 斜めから近づくと支配的な成分の向きが
+  // 開口と違う壁側になり、ボスが壁寄りに立ち、主人公の下がる場所も無くて
+  // その場に残る(向かい合いの間隔が取れない)ことがあった。主人公がいる側に
+  // 近い順に4方向を試し、ボスの立ち位置と主人公の下がる場所の両方が
+  // 立てる向きを選ぶ。どこも立たなければ従来どおり近づいた向きでその場に立つ。
+  const rawDx = player.position.x - gate.x;
+  const rawDz = player.position.z - gate.z;
   const gap = Math.max(2.4, Math.min(3.2, 2.2 + preview.span * 0.22));
-  let markX = bossX + dx * gap;
-  let markZ = bossZ + dz * gap;
-  if (!bossDialogueStandable(markX, markZ)) {
+  const axes = [
+    { dx: 0, dz: 1 }, { dx: 1, dz: 0 }, { dx: -1, dz: 0 }, { dx: 0, dz: -1 },
+  ].sort((a, b) => (b.dx * rawDx + b.dz * rawDz) - (a.dx * rawDx + a.dz * rawDz));
+  let bossX = gate.x + axes[0]!.dx * 1.65;
+  let bossZ = gate.z + axes[0]!.dz * 1.65;
+  let markX = player.position.x;
+  let markZ = player.position.z;
+  let placed = false;
+  for (const axis of axes) {
+    const bx = gate.x + axis.dx * 1.65;
+    const bz = gate.z + axis.dz * 1.65;
+    if (!bossDialogueStandable(bx, bz)) continue;
     // 下がる場所が壁なら、立てる範囲で一番遠い位置まで下がる
-    let found = false;
+    let foundMark: { x: number; z: number } | null = null;
     for (let d = gap; d >= 1.9; d -= 0.25) {
-      const tx = bossX + dx * d, tz = bossZ + dz * d;
-      if (bossDialogueStandable(tx, tz)) { markX = tx; markZ = tz; found = true; break; }
+      const tx = bx + axis.dx * d, tz = bz + axis.dz * d;
+      if (bossDialogueStandable(tx, tz)) { foundMark = { x: tx, z: tz }; break; }
     }
-    if (!found) { markX = player.position.x; markZ = player.position.z; }
+    if (!foundMark) continue;
+    bossX = bx; bossZ = bz;
+    markX = foundMark.x; markZ = foundMark.z;
+    placed = true;
+    break;
+  }
+  if (!placed) {
+    // 下がる場所がどこにも無い場合でも、ボスだけは壁・岩の中に立たせない
+    for (const axis of axes) {
+      const bx = gate.x + axis.dx * 1.65;
+      const bz = gate.z + axis.dz * 1.65;
+      if (bossDialogueStandable(bx, bz)) { bossX = bx; bossZ = bz; break; }
+    }
   }
   return startBossDialogueStaging({
     mesh: preview.mesh, name: preview.name,
@@ -1308,7 +1362,7 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
   return true;
 }
 
-function updateCamera() {
+function updateCamera(frameDt?: number) {
   // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
   // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
   // 来ない端末では補正が効かないままになっていた(実測で確認)。aspect は resize
@@ -1331,8 +1385,17 @@ function updateCamera() {
   // 2026/12/14 修正: フレームごとの固定割合だと、FPSで寄る速さが変わる。
   // 経過時間で寄せる(低FPSでも同じ時間で引きが変わる)。
   const camNowMs = performance.now();
-  const camDt = camPrevUpdateAt > 0
-    ? Math.max(0, Math.min(0.05, (camNowMs - camPrevUpdateAt) / 1000)) : 1 / 60;
+  // 2026/12/16 修正(トロッコ視点かくかく再々指摘): カメラの経過時間は
+  // 主人公移動と同じフレーム時間(animate の dt)を使う。以前は
+  // updateCamera 呼び出し間隔を実時刻で測っていたため、フレーム内の
+  // 処理時間のばらつきがそのままカメラdtのばらつきになり、主人公の
+  // 移動量と食い違って視点が跳ねていた(実測: 間隔ばらつき60fpsで
+  // カメラ速度の跳ね p99 4.08→1.01 m/s)。引数なしの呼び出しだけ
+  // 従来の実時刻計測へ落とす。
+  const camDt = (typeof frameDt === 'number' && Number.isFinite(frameDt))
+    ? Math.max(0, Math.min(0.05, frameDt))
+    : (camPrevUpdateAt > 0
+      ? Math.max(0, Math.min(0.05, (camNowMs - camPrevUpdateAt) / 1000)) : 1 / 60);
   camPrevUpdateAt = camNowMs;
   trolleyPullBackSmooth += (trolleyPullBackTarget - trolleyPullBackSmooth)
     * (1 - Math.exp(-3.6 * camDt));
@@ -1396,32 +1459,36 @@ function updateCamera() {
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
   // トロッコ乗車中だけは速度つきのバネで追従し、フレーム落ちや角での
   // 小さな速度変化が画面の揺れにならないようにする(等速では遅れない)。
-  if ((window as any).stage16TrolleyRiding && camDt > 0) {
+  _camLookTarget.copy(player.position);
+  _camLookTarget.y += 0.6;
+  if ((window as any).stage16TrolleyRiding) {
     if (!camSmoothActive) {
       _camSmoothPos.copy(_camTarget);
       _camSmoothVel.set(0, 0, 0);
       _camPrevTarget.copy(_camTarget);
+      _camSmoothLook.copy(_camLookTarget);
+      _camSmoothLookVel.set(0, 0, 0);
+      _camPrevLookTarget.copy(_camLookTarget);
       camSmoothActive = true;
     }
-    // 目標の速度を見込む(等速走行で遅れが出ないように)
-    const omega = 2 * Math.PI * 1.7;
-    const stiffness = omega * omega;
-    const damping = 2 * omega;
-    for (const axis of ['x', 'y', 'z'] as const) {
-      const targetVel = (_camTarget[axis] - _camPrevTarget[axis]) / camDt;
-      const accel = (_camTarget[axis] - _camSmoothPos[axis]) * stiffness
-        + (targetVel - _camSmoothVel[axis]) * damping;
-      _camSmoothVel[axis] += accel * camDt;
-      _camSmoothPos[axis] += _camSmoothVel[axis] * camDt;
+    if (camDt > 0) {
+      // 目標の速度を見込む(等速走行で遅れが出ないように)。
+      // 位置は4刻みで積分し、注視点も同じバネで追従させる。
+      _camTargetVel.copy(_camTarget).sub(_camPrevTarget).divideScalar(camDt);
+      trolleyCameraSpringStep(_camSmoothPos, _camSmoothVel, _camTarget, _camTargetVel, camDt, 4);
+      _camPrevTarget.copy(_camTarget);
+      _camLookTargetVel.copy(_camLookTarget).sub(_camPrevLookTarget).divideScalar(camDt);
+      trolleyCameraSpringStep(_camSmoothLook, _camSmoothLookVel, _camLookTarget, _camLookTargetVel, camDt, 1);
+      _camPrevLookTarget.copy(_camLookTarget);
     }
-    _camPrevTarget.copy(_camTarget);
+    // camDt=0 のフレームでも剛体位置へ戻さない(戻すと視点が跳ぶ)
     camera.position.copy(_camSmoothPos);
+    _camLook.copy(_camSmoothLook);
   } else {
     camSmoothActive = false;
     camera.position.copy(_camTarget);
+    _camLook.copy(_camLookTarget);
   }
-  _camLook.copy(player.position);
-  _camLook.y += 0.6;
   // 2026/12/15 追加(ボスのフィールド会話): 会話中は見下ろしから、
   // 主人公とボスが向かい合う目線の高さの構図へ寄せる
   if (applyBossDialogueCamera(camera.position, _camLook)) return;
@@ -2855,7 +2922,7 @@ function animate() {
     if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
   }
 
-  updateCamera();
+  updateCamera(dt);
   // 島・ショップ画面では専用Rendererだけを描画する。
   // 以前は見えていないフィールド用のcomposerまで毎フレーム動かしており、
   // bloom + 3D描画が二重に走って島マップやショップが重くなっていた。
@@ -3709,7 +3776,9 @@ function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる(扉と同じ理由)。
   const opened = openConfirmDialog({
-    message: 'いやしのいずみで やすんで みかた全員のHP/MPを 回復しますか？',
+    // 2026/12/16 修正(ステージ1〜6点検): 使うと泉が消えてその挑戦では
+    // もう使えないことを、選ぶ前に分かるようにする(回復量は不変)。
+    message: 'いやしのいずみで やすんで みかた全員のHP/MPを 回復しますか？\nやすむと 泉は消えて、この挑戦では もう使えないよ',
     yesLabel: 'やすむ',
     noLabel: 'やめる',
     onYes: () => {

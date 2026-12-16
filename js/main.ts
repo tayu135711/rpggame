@@ -688,13 +688,14 @@ function computeBossDialogueShot(opts: {
     playerX: opts.playerX, playerZ: opts.playerZ,
     // 主人公側へ少し寄せた斜め横。目線の高さ+0.56で、見下ろしには
     // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
-    camX: midX + sideX * distance + axisX * camAxisOffset,
-    camY: lookY + 0.56,
-    camZ: midZ + sideZ * distance + axisZ * camAxisOffset,
+    // 2026/12/16: 主人公の真後ろからボスを見る三人称視点
+    camX: opts.playerX + axisX * distance * 0.7,
+    camY: lookY + 1.8, // 2026/12/16: 背中で隠れないよう少し上から
+    camZ: opts.playerZ + axisZ * distance * 0.7,
     // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
-    lookX: midX - axisX * lookShift,
+    lookX: opts.bossX,
     lookY,
-    lookZ: midZ - axisZ * lookShift,
+    lookZ: opts.bossZ,
     distance,
   };
 }

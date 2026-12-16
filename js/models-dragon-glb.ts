@@ -60,16 +60,83 @@ interface DragonGlbAsset {
   animations: any[];
 }
 
-// 素材パレット(4x4)の色 → 飴の大龍の色。胴体・翼の主色は暗い紫から
-// 鮮やかな紫へ、緑系は腹・翼膜の差し色として青緑と飴色へ寄せる。
-// 赤い背景の戦闘画面でも紫と飴色は背景に溶けない。
-const DRAGON_PALETTE_RECOLOR: Record<string, [number, number, number]> = {
-  '30,22,60': [208, 152, 255],   // 胴体・翼の主色(暗い紫 → 明るい紫。赤い背景でも沈まない)
-  '70,120,81': [112, 246, 222],   // 腹・脚まわり(暗い緑 → 明るい青緑)
-  '113,193,131': [255, 222, 132], // 翼膜・棘まわり(明るい緑 → 明るい飴色)
-  '120,74,61': [212, 132, 78],   // 足先(茶 → 明るい茶)
-  '237,147,122': [255, 238, 176],// 頭部の差し色(鮭色 → 薄い金)
+// 素材パレット(4x4)の色 → 飴の大龍の色。
+// 2026/12/16 色の作り直し候補3案(ユーザー選択待ち・未公開)。
+// 同日に名前「おこげ龍」と黒・赤の方向が決まったため、3案とも黒×赤。
+// 旧配色(淡い紫208,152,255+自己発光1.05)は白っぽく平坦で
+// 「かっこよくない」との指摘を受けたため、主色を深く濃くし、
+// 自己発光を下げて陰影と艶(roughness低下)で飴らしい透明感を出す。
+// 切り替えは localStorage 'kuutabi-dragon-color-candidate' = 'a'|'b'|'c'
+// (既定'a')。ユーザーが選んだら既定をその案に固定して切り替えを外す。
+// どの案も頭部の差し色(目まわり)は金色系で、目は赤くならない。
+interface DragonColorCandidate {
+  id: string;
+  label: string;
+  palette: Record<string, [number, number, number]>;
+  emissiveIntensity: number;   // emissiveMap使用時。黒を黒く保ちつつ陰影を残す
+  roughness: number;           // 下げるほど飴のツヤが出る
+  outlineColor: number;
+  accentColor: number;
+  fallbackTint: [number, number, number]; // 手組みフォールバックの色倍率
+  fallbackEmissiveIntensity: number;
+}
+const DRAGON_COLOR_CANDIDATES: Record<string, DragonColorCandidate> = {
+  // A案「黒曜おこげ×深紅」: 黒い胴体に深紅の腹と赤橙の翼膜。
+  // 焦げた飴の黒と、中の赤が透ける感じ。暗い背景でも赤と金が輪郭を拾う。
+  a: {
+    id: 'a', label: '黒曜おこげ×深紅',
+    palette: {
+      '30,22,60': [70, 54, 78],      // 胴体・翼の主色(黒曜・焦げ黒)
+      '70,120,81': [188, 34, 52],    // 腹・脚まわり(深紅)
+      '113,193,131': [238, 84, 48],  // 翼膜・棘まわり(赤橙)
+      '120,74,61': [20, 16, 24],     // 足先(黒)
+      '237,147,122': [255, 198, 96], // 頭部の差し色(金。目は赤くしない)
+    },
+    emissiveIntensity: 0.66, roughness: 0.3,
+    outlineColor: 0x120a10, accentColor: 0xe8483c,
+    fallbackTint: [0.42, 0.34, 0.46], fallbackEmissiveIntensity: 0.42,
+  },
+  // B案「焦げ黒×炎」: 温かい茶黒の胴体に橙の腹と炎色の翼膜。
+  // 一番「おこげ」らしく、焼けた飴の香ばしさと熱さが出る案。
+  b: {
+    id: 'b', label: '焦げ黒×炎',
+    palette: {
+      '30,22,60': [92, 60, 46],      // 胴体・翼の主色(焦げ茶黒)
+      '70,120,81': [255, 128, 52],   // 腹・脚まわり(橙)
+      '113,193,131': [255, 70, 42],  // 翼膜・棘まわり(炎色)
+      '120,74,61': [30, 20, 18],     // 足先(焦げ黒)
+      '237,147,122': [255, 216, 124],// 頭部の差し色(薄い金。目は赤くしない)
+    },
+    emissiveIntensity: 0.64, roughness: 0.34,
+    outlineColor: 0x180c08, accentColor: 0xff7a30,
+    fallbackTint: [0.55, 0.38, 0.34], fallbackEmissiveIntensity: 0.4,
+  },
+  // C案「黒飴×紅玉」: 青みのある黒にルビー色の腹と翼膜。
+  // 艶を一番強くし、黒い飴玉のような光沢で高級感を出す案。
+  c: {
+    id: 'c', label: '黒飴×紅玉',
+    palette: {
+      '30,22,60': [52, 44, 84],      // 胴体・翼の主色(青みのある黒)
+      '70,120,81': [220, 44, 78],    // 腹・脚まわり(ルビー)
+      '113,193,131': [164, 28, 60],  // 翼膜・棘まわり(暗いルビー)
+      '120,74,61': [16, 14, 28],     // 足先(黒)
+      '237,147,122': [255, 208, 112],// 頭部の差し色(金。目は赤くしない)
+    },
+    emissiveIntensity: 0.68, roughness: 0.24,
+    outlineColor: 0x0c0a18, accentColor: 0xd63a5e,
+    fallbackTint: [0.36, 0.3, 0.5], fallbackEmissiveIntensity: 0.44,
+  },
 };
+function selectedDragonColorCandidate(): DragonColorCandidate {
+  try {
+    const saved = typeof localStorage !== 'undefined'
+      ? localStorage.getItem('kuutabi-dragon-color-candidate') : null;
+    if (saved && DRAGON_COLOR_CANDIDATES[saved]) return DRAGON_COLOR_CANDIDATES[saved];
+  } catch (e) { /* 保存が読めなければ既定案 */ }
+  return DRAGON_COLOR_CANDIDATES.a;
+}
+const DRAGON_COLOR_CANDIDATE = selectedDragonColorCandidate();
+const DRAGON_PALETTE_RECOLOR = DRAGON_COLOR_CANDIDATE.palette;
 let dragonPaletteTexture: any = null;
 
 /**
@@ -211,13 +278,13 @@ function cloneDragonScene(source: any): any {
         }
         if (m.color) m.color.setHex(0xffffff);
         if (m.emissive) {
-          // 2026/12/13 明るさ修正: ゴーレムはよいが龍が暗いという指摘。
-          // 自己発光を強めて、暗い場所・赤い戦闘背景でも部位の色分けが
-          // はっきり読めるようにする(白飛びしない範囲)。
-          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.05; } // 夕方の暗い背景でも沈まない明るさ
+          // 2026/12/16 色候補: 自己発光は候補ごとの値(0.58〜0.62)。
+          // 旧1.05は白っぽく平坦だったため下げ、陰影と艶で立体感を出す。
+          // 暗い背景でも部位の色分けが読める範囲に留める。
+          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = DRAGON_COLOR_CANDIDATE.emissiveIntensity; }
           else { m.emissive.setHex(0xc79af2); m.emissiveIntensity = 0.95; }
         }
-        if (typeof m.roughness === 'number') m.roughness = 0.55;
+        if (typeof m.roughness === 'number') m.roughness = DRAGON_COLOR_CANDIDATE.roughness;
         m.flatShading = true;
         m.needsUpdate = true;
       });
@@ -285,7 +352,7 @@ function attachDragonGlb(model: any): boolean {
       // 手組みモデルの仕上げ(輪郭・足元リング)は中身と一緒に外れているため、
       // 済みフラグを戻して龍の実寸で仕上げ直す
       model.userData.characterPolishApplied = false;
-      window.enhanceCharacterModel(model, { outlineColor: 0x2d2030, accentColor: 0xff617a, accentIntensity: 0.62 });
+      window.enhanceCharacterModel(model, { outlineColor: DRAGON_COLOR_CANDIDATE.outlineColor, accentColor: DRAGON_COLOR_CANDIDATE.accentColor, accentIntensity: 0.62 });
     } catch (e) { /* 仕上げ失敗でも龍自体は出す */ }
   }
   return true;
@@ -342,12 +409,12 @@ function buildDragonKingModel(_opts?: any): any {
     fallback.traverse((node: any) => {
       if (node.isMesh && node.material && node.material.color) {
         node.material = node.material.clone();
-        // 白い飴の体を紫がかった飴色に寄せる。暗く潰れない明るさにし、
-        // 自己発光も色に合わせて足して暗い場所でも色が読めるようにする
-        node.material.color.multiply(new THREE.Color(1.02, 0.66, 1.28));
+        // 白い飴の体を候補案の主色に寄せる(GLBと手組みで色が跳ばないように)。
+        const tint = DRAGON_COLOR_CANDIDATE.fallbackTint;
+        node.material.color.multiply(new THREE.Color(tint[0], tint[1], tint[2]));
         if (node.material.emissive && node.material.emissive.copy) {
           node.material.emissive.copy(node.material.color);
-          node.material.emissiveIntensity = 0.92; // 手組み側も夕方背景で読める明るさにそろえる
+          node.material.emissiveIntensity = DRAGON_COLOR_CANDIDATE.fallbackEmissiveIntensity;
         }
       }
     });
@@ -535,3 +602,5 @@ window.DRAGON_TYPE_NAME = DRAGON_TYPE_NAME;
 window.DRAGON_BATTLE_HEIGHT = DRAGON_BATTLE_HEIGHT;
 window.DRAGON_BATTLE_SPAN = DRAGON_BATTLE_SPAN;
 window.DRAGON_MODEL_HEIGHT = DRAGON_MODEL_HEIGHT;
+window.DRAGON_COLOR_CANDIDATES = DRAGON_COLOR_CANDIDATES;
+window.DRAGON_COLOR_CANDIDATE_ID = DRAGON_COLOR_CANDIDATE.id;

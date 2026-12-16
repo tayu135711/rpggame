@@ -91,12 +91,22 @@ check('待機はFlying_loop・攻撃はAttack・必殺はAttackPose',
   && dragonModel.includes("'AttackPose'"));
 check('MixerはbattleNowで進む(ヒットストップ同期)',
   dragonModel.includes('window.battleNow()'));
-check('暗いパレット色を明るい色へ置き換える(色がない見え方の修正)',
-  dragonModel.includes('DRAGON_PALETTE_RECOLOR')
-  && dragonModel.includes("'30,22,60': [208, 152, 255]")); // 2026/12/14 夕方背景でも読める明るさへ
-check('自己発光が強く暗い場所・赤い背景でも色分けが読める(明るさ修正)',
-  dragonModel.includes('m.emissiveIntensity = 1.05')
-  && dragonModel.includes('node.material.emissiveIntensity = 0.92'));
+// 2026/12/16 色の作り直し候補3案(ユーザー選択待ち)。
+// 旧配色(淡い紫+自己発光1.05)は平坦で「かっこよくない」指摘のため、
+// 主色を深くし自己発光を下げた3案を切り替え可能にした。
+check('龍の色候補が3案あり全案黒×赤(おこげ龍)になっている',
+  dragonModel.includes('DRAGON_COLOR_CANDIDATES')
+  && dragonModel.includes("'30,22,60': [70, 54, 78]")    // A 黒曜おこげ×深紅
+  && dragonModel.includes("'30,22,60': [92, 60, 46]")    // B 焦げ黒×炎
+  && dragonModel.includes("'30,22,60': [52, 44, 84]"));  // C 黒飴×紅玉
+check('自己発光は候補ごとの値で旧1.05の平坦な明るさに戻らない',
+  dragonModel.includes('m.emissiveIntensity = DRAGON_COLOR_CANDIDATE.emissiveIntensity')
+  && dragonModel.includes('node.material.emissiveIntensity = DRAGON_COLOR_CANDIDATE.fallbackEmissiveIntensity')
+  && !dragonModel.includes('m.emissiveIntensity = 1.05'));
+check('頭部の差し色は全案金色系で目が赤くならない',
+  dragonModel.includes("'237,147,122': [255, 198, 96]")
+  && dragonModel.includes("'237,147,122': [255, 216, 124]")
+  && dragonModel.includes("'237,147,122': [255, 208, 112]"));
 check('同じ色替え絵をemissiveMapに使い一律色の自己発光で潰さない',
   dragonModel.includes('m.emissiveMap = recolored')
   && !dragonModel.includes('m.emissive.setHex(0x9a4420)'));

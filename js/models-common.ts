@@ -1296,6 +1296,10 @@ function addAuraRing(g: any, color: number, y: number, radius: number) {
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = y;
+  // 2026/12/16 追加: 戦闘では足元の輪を出さないため、戦闘配置側で
+  // 取り除けるよう印を付ける(フィールド・図鑑等の見た目は従来どおり)。
+  ring.name = 'foot-aura-ring';
+  ring.userData.isFootAuraRing = true;
   g.add(ring);
   return ring;
 }
@@ -1603,6 +1607,7 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       new THREE.MeshBasicMaterial({ color: options.accentColor, transparent: true, opacity: intensity, depthWrite: false })
     );
     aura.name = 'character-accent-ring';
+    aura.userData.isFootAuraRing = true;
     aura.rotation.x = Math.PI / 2;
     aura.position.set(center.x, box.min.y + 0.025, center.z);
     aura.renderOrder = -1;
@@ -1708,7 +1713,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   const mixerMs = inBattlePresentation ? (window as any).battleNow() : elapsedMs;
   // 2026/11/12 追加: 主人公の3Dモデル(models-blocky-hero.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, mixerMs);
-  // 2026/12/13追加: 裏ボス飴の大龍の骨アニメーション(models-dragon-glb.ts)
+  // 2026/12/13追加: 裏ボスおこげ龍の骨アニメーション(models-dragon-glb.ts)
   if (model?.userData?.dragonMixer && typeof window.updateDragonMixer === 'function') window.updateDragonMixer(model, elapsedMs);
   // 戦闘中に読み込みが終わった龍は、戦闘後にフィールド側だけ差し替える
   if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();

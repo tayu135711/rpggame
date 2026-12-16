@@ -7686,16 +7686,16 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
     eventPropKeyPoints = [{ x: 0, z: 7 }, ...fieldPartyModels.map((_m, i) => ({ x: 0, z: 7 + 1.3 * (i + 1) })), { x: 0, z: 4 }, { x: 0, z: -5 }];
     // マグマ装飾(床・だまり・壁の流れ)は見た目だけなので当たり判定を付けない
     addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment` && d.name !== 'dragon-magma-arena')); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
-    // 2026/12/13追加(裏ボス龍): dragon指定時は飴の大龍を置く。
+    // 2026/12/13追加(裏ボス龍): dragon指定時はおこげ龍を置く。
     // 龍のひげ飴の精は通常のステージ16ボスとしてそのまま残る。
-    const bossName = opts?.dragon ? ((window as any).DRAGON_TYPE_NAME || '飴の大龍') : t.bossName;
+    const bossName = opts?.dragon ? ((window as any).DRAGON_TYPE_NAME || 'おこげ龍') : t.bossName;
     const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === bossName);
     spawnBoss(0, -5, bossIdx >= 0 ? bossIdx : (STAGE_BOSS_TYPE_IDX[no] ?? 0));
     (window as any).dragonBossActive = !!opts?.dragon;
     // 2026/12/04 追加(eb): ステージ17の菌王は仮の姿のHP配分にする(1回の戦闘で4形態と戦うため)。
     if (no === 17) scaleKinKingForm1Hp();
     setLateStageGuide(opts?.dragon
-      ? '赤いゲートの先：マグマの岩場で 飴の大龍に 立ちむかおう（推奨レベル99。この先は強敵が待っています）'
+      ? '赤いゲートの先：マグマの岩場で おこげ龍に 立ちむかおう（推奨レベル99。この先は強敵が待っています）'
       : t.bossGuide);
   });
 }
@@ -7714,7 +7714,7 @@ function spawnDragonGate(): void {
     kind: 'dragon',
     appear: true, // 2026/12/13追加: ゴーレムのゲートと同じゴゴゴ出現演出(出現条件は従来どおり)
     label: '赤いゲートの先へ すすみますか？',
-    desc: 'この先は強敵が待っています。飴の大龍を たおすまで もどれません',
+    desc: 'この先は強敵が待っています。おこげ龍を たおすまで もどれません',
     warning: '推奨レベル99',
     nextAction: () => {
       (window as any).dragonGatePending = false;

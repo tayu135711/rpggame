@@ -125,7 +125,7 @@ settle();
 assert(context.battleCamera.position.z <= 0.3 - 0.55 + 1e-6, '着弾の終点でも味方の列より前から撮る(近接ガードと両立する)');
 assert(context.battleCamera.position.z > bigFoe.position.z + 0.5, '終点でも敵の手前から撮る');
 context.cineEnd();
-// 巨大な対象(飴の大龍級: 高さ3.5/幅6.8)の着弾は、味方の列より前という制約で
+// 巨大な対象(おこげ龍級: 高さ3.5/幅6.8)の着弾は、味方の列より前という制約で
 // 距離が潰れて体の中に張り付かないよう、列の後ろ上から全体が入る距離まで引く
 const dragon = makeModel(0, -2.9, 3.5, 6.8);
 context.cineCut('impact', { name: 'あなた', motion: 'normal', caster: striker, targets: [dragon], power: 1 });

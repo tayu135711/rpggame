@@ -5094,6 +5094,34 @@ body.boss-dialogue-staging #stage-guide-hint {
   transition: opacity 0.25s ease;
 }
 
+/* 2026/12/16 修正(ステージ11スマホ横持ち): 高さ360px級では通常の
+   会話ボックス(名前行+2行で約124px+下余白24px)の上端が画面の約59%に
+   来て、巨大ボスの足元(約63%)を隠していた。ボスを小さくしたり背景を
+   狭めたりせず、ボス会話中だけ余白と名前アイコンを詰めて上端を下げる。
+   文字サイズは変えず、選択肢表示時の最大高さ・スクロールも従来どおり。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.boss-dialogue-staging #dialogue-box {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    min-height: 76px;
+    padding: 12px 20px 10px;
+  }
+  body.boss-dialogue-staging #dialogue-name-row {
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  body.boss-dialogue-staging #dialogue-portrait {
+    width: 28px;
+    height: 28px;
+  }
+  body.boss-dialogue-staging #dialogue-text {
+    line-height: 1.55;
+  }
+  body.boss-dialogue-staging #dialogue-next-indicator {
+    right: 14px;
+    bottom: 6px;
+  }
+}
+
 /* 初回のタケオ講座中は、会話ウィンドウ以外の画面操作をロックする。
    会話ウィンドウ(--z-confirm)より背面に置き、タップで会話を進められるようにする。 */
 #takeo-tutorial-lock {

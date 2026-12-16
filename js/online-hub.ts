@@ -3023,10 +3023,13 @@ body.append(actions);
 (window as any).onArenaBattleVictory = (e: any) => {
 if (onlineArenaResultDecided) return;
 onlineArenaResultDecided = true;
-onlineRestoreArenaPreBattle();
+// 2026/12/16 修正(loop6): 確定時にタイマー・ラウンド実行を止め、HP・MP復元は
+// 実行停止後の戦闘終了直前へ(復元後に残り行動で再び減らないように)
+if (typeof (window as any).haltArenaBattleExecution === 'function') (window as any).haltArenaBattleExecution();
 void (async () => {
 const report = await onlineReportArenaResult('win');
 const finish = () => {
+onlineRestoreArenaPreBattle();
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
 onlineShowArenaResult('win', report);
@@ -3051,7 +3054,9 @@ else setTimeout(showResult, 900);
 (window as any).onArenaBattleDefeat = () => {
 if (onlineArenaResultDecided) return;
 onlineArenaResultDecided = true;
-onlineRestoreArenaPreBattle();
+// 2026/12/16 修正(loop6): リタイア・全滅の確定時にタイマー・ラウンド実行を止め、
+// HP・MP復元は実行停止後の戦闘終了直前へ(復元後に再び減らないように)
+if (typeof (window as any).haltArenaBattleExecution === 'function') (window as any).haltArenaBattleExecution();
 if (typeof (window as any).setActionButtons === 'function') (window as any).setActionButtons(false);
 void (async () => {
 const report = await onlineReportArenaResult('lose');
@@ -3059,6 +3064,7 @@ const report = await onlineReportArenaResult('lose');
 const scheduleHeldResult = (window as any).scheduleHeldTimeout as
   ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
 const showResult = () => {
+onlineRestoreArenaPreBattle();
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
 onlineShowArenaResult('lose', report);

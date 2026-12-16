@@ -99,7 +99,7 @@ if (coopGeoSrc && forkGeoSrc) {
 }
 
 // 疑いのうち確実だったもの
-check('かばう集約は攻撃側反撃死で消えない', bu.includes('if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0) {'));
+check('かばう集約は攻撃側反撃死で消えない', bu.includes('if (!arenaAoeCoverer || arenaCoverPending <= 0) return;')); // 2026/12/16 loop6: 集約分はその場で本人へ当てる形へ統一
 check('cleanseSelfで足止め回数も戻す', (bu.match(/boundTurns = 0; \(e as any\)\.boundSticky = false/g) || []).length >= 3
   && pvp.includes('fighter.boundTurns = 0;'));
 check('敵リセットに龍固有状態がある', bu.includes('dragonState = undefined') && bu.includes('bossTurnBlocked = false'));

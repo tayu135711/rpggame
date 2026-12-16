@@ -98,6 +98,21 @@ check('巨大ボスはスマホ横持ちでも全身が会話ボックスの上�
     && giantTop.y > 0.05 && giantFeet.y < 0.66,
   `dist=${giant.distance.toFixed(2)} top.y=${giantTop.y.toFixed(2)} feet.y=${giantFeet.y.toFixed(2)}`);
 
+// ステージ11のおにぎりロード (高さ4.3・最大幅7.6)・740x360。
+// 通常の会話ボックスは名前行+2行で約123.6px、下余白24pxのため上端は
+// 画面の約0.590に来て足元約0.629を隠す。短い横画面のボス会話だけ
+// 余白を詰めたCSSでは上端が約0.696になり、足元が隠れない。
+const stage11 = computeShot({
+  bossX: 0, bossZ: -1.6, playerX: 0, playerZ: 1.6,
+  bossHeight: 4.3, bossSpan: 7.6, aspect: 740 / 360, sideSign: 1,
+});
+const stage11Top = project(stage11, 0, 4.3, -1.6, 740 / 360);
+const stage11Feet = project(stage11, 0, 0, -1.6, 740 / 360);
+const compactDialogueTop = (360 - 12 - (28 + 4 + 14 * 1.55 * 2 + 22)) / 360;
+check('ステージ11巨大ボスの足元は短い横画面用の会話ボックスより上にある',
+  stage11Top.y > 0.05 && stage11Feet.y < compactDialogueTop,
+  `top.y=${stage11Top.y.toFixed(3)} feet.y=${stage11Feet.y.toFixed(3)} boxTop=${compactDialogueTop.toFixed(3)}`);
+
 // ステージ9衛兵(離れた二人): 主人公が画面端へ押し出されない
 const guard = computeShot({
   bossX: 0, bossZ: -7, playerX: 0, playerZ: 7,
@@ -173,6 +188,12 @@ check('会話の間だけ既存の光を上げ、終わったら戻す',
   main.includes('st.lightSaved = { hemi: hemi.intensity, sun: sun.intensity }')
     && main.includes('bossDialogueLightIntensity(st.lightSaved.hemi, st.lightSaved.sun, e)')
     && main.includes('hemi.intensity = st.lightSaved.hemi;'));
+check('短い横画面のボス会話だけ会話ボックスの余白を詰める',
+  css.includes('@media (orientation: landscape) and (max-height: 500px)')
+    && css.includes('body.boss-dialogue-staging #dialogue-box')
+    && css.includes('min-height: 76px')
+    && css.includes('body.boss-dialogue-staging #dialogue-portrait')
+    && css.includes('width: 28px'));
 check('点光源を増やさない(演出の範囲に PointLight を作らない)',
   !/function startBossDialogueStaging[\s\S]*?PointLight/.test(
     main.slice(main.indexOf('function computeBossDialogueShot'),

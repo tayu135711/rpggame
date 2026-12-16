@@ -919,6 +919,11 @@ function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token
 const ENCODED_BGM_KEY = 'kuutabi-sail-bgm';
 const encodedBgmBlobCache = new Map<string, string>();
 let encodedBgmToken = 0;
+// 2026/12/16 修正(loop6): 現在曲の論理パス(audio/*.bin等)。復号再生では要素の
+// data-src が Blob URL になるため、それを記録して playBgm(Blob URL) で戻すと
+// 曲別ゲイン(setBgmTrackGainForSrc は blob: で何もしない)とループ点が失われていた
+// (パーティ画面・図鑑台の開閉)。getCurrentBgmSrc はこの論理パスを返す。
+let currentBgmLogicalSrc: string | null = null;
 
 async function resolveEncodedBgm(path: string): Promise<string> {
   const cached = encodedBgmBlobCache.get(path);
@@ -938,6 +943,7 @@ async function resolveEncodedBgm(path: string): Promise<string> {
 /** .bin 形式のBGMを復号して再生する。失敗したら島の曲で代用する。 */
 function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500): void {
   bgmIntentPlaying = true; // 2026/12/11 追加(離席復帰): 復号待ちの間も再生意図を立てる
+  currentBgmLogicalSrc = path;
   setBgmTrackGainForSrc(path);
   const token = ++encodedBgmToken;
   resolveEncodedBgm(path).then((url) => {
@@ -977,8 +983,21 @@ function maybePlayIslandAmbience(src?: string): void {
 
 function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopKey: string = ''): void {
   bgmIntentPlaying = true; // 2026/12/11 追加(離席復帰): 再生意図を立てる
-  setBgmTrackGainForSrc(src);
-  maybePlayIslandAmbience(src);
+  // 2026/12/16 修正(loop6): 論理パスを保持し、ゲイン・ループ点は論理パスで決める。
+  // Blob URL を直接渡された場合も復号キャッシュから論理パスを引く。
+  if (src && src.startsWith('blob:')) {
+    for (const [logicalPath, blobUrl] of encodedBgmBlobCache) {
+      if (blobUrl === src) {
+        currentBgmLogicalSrc = logicalPath;
+        if (!loopKey) loopKey = logicalPath.split('/').pop() || '';
+        break;
+      }
+    }
+  } else if (src) {
+    currentBgmLogicalSrc = src;
+  }
+  setBgmTrackGainForSrc(currentBgmLogicalSrc ?? src);
+  maybePlayIslandAmbience(src ? (currentBgmLogicalSrc ?? src) : undefined);
   // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
   if (src && src.endsWith('.bin')) {
     playEncodedBgm(src, loop, fadeMs);
@@ -1032,8 +1051,12 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopK
 
 /** 現在鳴っているBGMのパスを返す(無ければnull)。画面の開閉でBGMを元に戻すために使う */
 function getCurrentBgmSrc(): string | null {
+  if (currentBgmLogicalSrc) return currentBgmLogicalSrc;
   const el = getBgmEl();
-  return el ? el.getAttribute('data-src') : null;
+  const dataSrc = el ? el.getAttribute('data-src') : null;
+  // 論理パス不明の Blob URL は返さない(戻すとゲイン・ループ点が失われるため、
+  // 呼び出し側の場面判定フォールバックに任せる)
+  return dataSrc && !dataSrc.startsWith('blob:') ? dataSrc : null;
 }
 if (typeof window !== 'undefined') (window as any).getCurrentBgmSrc = getCurrentBgmSrc;
 

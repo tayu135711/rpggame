@@ -44,8 +44,11 @@ function residentBlend(mesh: any, key: string, target: number, rate: number = 12
   const prevKey = `${key}PrevMs`;
   const prevMs = typeof mesh.userData[prevKey] === 'number' ? mesh.userData[prevKey] : nowMs;
   mesh.userData[prevKey] = nowMs;
-  const dt = battleFxStepSeconds(prevMs, nowMs);
   const cur = typeof mesh.userData[key] === 'number' ? mesh.userData[key] : initial;
+  // 2026/12/16 軽量化: 目標へ寄せ切ったあとは毎フレーム指数計算をしない
+  // (cur===target なら結果は目標そのもので、時刻の記録だけ続ける)
+  if (cur === target) return target;
+  const dt = battleFxStepSeconds(prevMs, nowMs);
   let next = cur + (target - cur) * (1 - Math.exp(-rate * dt));
   if (Math.abs(target - next) < 0.001) next = target;
   mesh.userData[key] = next;
@@ -7949,7 +7952,19 @@ function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boole
 window.spawnEmberEruptionFX = spawnEmberEruptionFX;
 
 function updateAttackMotions() {
-  const all = [...allyModels, ...enemyBattleModels.filter(Boolean), ...defeatingModels.filter(Boolean)];
+  // 2026/12/16 軽量化: 更新対象の一覧は使い回しの作業用配列へ詰める。
+  // 撃破完了で defeatingModels から外れる等、更新中に元の配列が変わっても
+  // そのフレームの対象が飛ばないよう、従来どおり開始時点の一覧で回す。
+  // 万一再入した場合は作業用配列を壊さないよう、その回だけ新規に作る。
+  const self = updateAttackMotions as any;
+  const all: any[] = self._updating ? [] : (self._scratch || (self._scratch = []));
+  all.length = 0;
+  for (const m of allyModels) all.push(m);
+  for (const m of enemyBattleModels) if (m) all.push(m);
+  for (const m of defeatingModels) if (m) all.push(m);
+  const reentered = !!self._updating;
+  self._updating = true;
+  try {
   all.forEach(mesh => {
     if (!mesh) return;
     // 行動中の強調表示(拡大・前進)は待機・攻撃の基準へ織り込む(次フレームで消えていた)
@@ -10079,11 +10094,19 @@ function updateAttackMotions() {
     if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
     if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
   });
+  } finally {
+    if (!reentered) {
+      self._updating = false;
+      self._scratch.length = 0;
+    }
+  }
 
   // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する
   const activeCmdAlly = allyModels.find(m => m && m.visible && m.userData && m.userData.isCommandActive && !m.userData.atkAnim) || null;
   if (typeof updateCommandTurnRing === 'function') updateCommandTurnRing(activeCmdAlly);
-  const anyAtkLeft = [...allyModels, ...enemyBattleModels.filter(Boolean)].some(m => m && m.userData && m.userData.atkAnim);
+  // 2026/12/16 軽量化: 結合配列を作らずに攻撃アニメの有無だけ見る
+  const hasAtkAnim = (m: any) => !!(m && m.userData && m.userData.atkAnim);
+  const anyAtkLeft = allyModels.some(hasAtkAnim) || enemyBattleModels.some(hasAtkAnim);
   if (!anyAtkLeft && !battleCameraActionLocked) {
     // すべての攻撃アニメが終わったらカメラのアクションバリアントをリセット
     // (演出シーケンス中はbattleCameraActionLockedが立っているのでここでは戻さない)

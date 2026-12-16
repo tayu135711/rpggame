@@ -1779,11 +1779,12 @@ function syncFieldUiBlocked() {
   // 2026/12/05 変更: オーバーレイの可視判定は modal-manager.ts の
   // isAnyOverlayVisible() に一本化した (旧: ここで .modal-overlay を自前スキャン)。
   // PvPルーム (.pvp-overlay) も対象に含まれるようになった。
-  const anyOverlayOpen = typeof isAnyOverlayVisible === 'function' && isAnyOverlayVisible();
   const islandMenuFn = (window as any).isIslandMenuOpen;
+  // 2026/12/16 軽量化: isFieldMenuOpen() が内部で isAnyOverlayVisible() を
+  // 含むため、ここで別に呼ぶとオーバーレイ全走査が毎フレーム2回走っていた。
+  // 判定結果は同じなので重複分だけ外す。
   const blocked =
     (window as any).fieldBattleActive === true ||
-    anyOverlayOpen ||
     isFieldMenuOpen() ||
     (typeof islandMenuFn === 'function' && islandMenuFn()) ||
     document.getElementById('stage-select-screen')?.style.display === 'block' ||
@@ -1913,7 +1914,12 @@ function animate() {
   // 2026/12/04 追加(ec): 寄生虫のストーリー登場のうごめき更新(登場中だけ動く)
   if (typeof window.updateParasiteAppearances === 'function') window.updateParasiteAppearances(performance.now());
   // 2026/12/03 追加(dk): 天気と時間帯の更新(島・迷宮の明るさ・雨・ホタル)。タイトル画面でも動く。
-  if (typeof window.updateWeatherTime === 'function') window.updateWeatherTime(dt);
+  // 2026/12/16 軽量化: 戦闘中は不透明な戦闘画面に覆われてフィールド・島の
+  // 雨(各500粒)もホタルも見えないのに、毎フレーム座標更新とGPUへの
+  // 再アップロードが走っていた。戦闘中だけ止める(雨の濃さ・位相は
+  // 戦闘終了後そのまま続き、時間帯の明るさは復帰直後の確認で追いつく)。
+  if (!(window as any).battleState && !(window as any).isRoomBattlePresentationActive
+      && typeof window.updateWeatherTime === 'function') window.updateWeatherTime(dt);
 
   // 2026/12/13 追加: フィールド戦闘の試作中は専用更新だけを回し、島・航行・通常戦闘を止める
   if ((window as any).fieldBattleActive === true && typeof (window as any).updateFieldBattle === 'function') {
@@ -2011,9 +2017,10 @@ function animate() {
     updateAttackMotions();
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
     if (typeof window.updateCharacterPresentation === 'function') {
-      [...(window.allyModels || []), ...(window.enemyBattleModels || [])].forEach((model: any) => {
-        window.updateCharacterPresentation(model, performance.now());
-      });
+      // 2026/12/16 軽量化: 毎フレーム結合配列を作らず、時刻も1回だけ取る
+      const presentationNowMs = performance.now();
+      for (const model of window.allyModels || []) window.updateCharacterPresentation(model, presentationNowMs);
+      for (const model of window.enemyBattleModels || []) window.updateCharacterPresentation(model, presentationNowMs);
     }
     battleComposer.render();
 
@@ -2894,7 +2901,10 @@ function animate() {
 
   } else {
     // バトル中: 探索中のLvラベルは全て隠す
-    for (const label of mapEnemyLabelPool) label.style.display = 'none';
+    // 2026/12/16 軽量化: 隠れたあとも毎フレームDOMへ書き直さない
+    for (const label of mapEnemyLabelPool) {
+      if (label.style.display !== 'none') label.style.display = 'none';
+    }
     // 2026/09 追加: スローモーション用の仮想時計(battle-scene.ts)を進める。
     // この呼び出しはバトル中の分岐にしかないため、フィールド探索側の
     // 挙動・タイミングには一切影響しない。
@@ -2902,7 +2912,10 @@ function animate() {
     updateAttackMotions();
     if (typeof updateLockOnReticle === 'function') updateLockOnReticle();
     if (typeof window.updateCharacterPresentation === 'function') {
-      [...(window.allyModels || []), ...(window.enemyBattleModels || [])].forEach((model: any) => window.updateCharacterPresentation(model, performance.now()));
+      // 2026/12/16 軽量化: 毎フレーム結合配列を作らず、時刻も1回だけ取る
+      const presentationNowMs = performance.now();
+      for (const model of window.allyModels || []) window.updateCharacterPresentation(model, presentationNowMs);
+      for (const model of window.enemyBattleModels || []) window.updateCharacterPresentation(model, presentationNowMs);
     }
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     battleComposer.render();
@@ -2921,12 +2934,17 @@ function animate() {
     if (typeof updateMazeFishingGate === 'function') updateMazeFishingGate();
   }
 
-  updateCamera(dt);
-  // 島・ショップ画面では専用Rendererだけを描画する。
+  // 島・ショップ・戦闘画面では専用Rendererだけを描画する。
   // 以前は見えていないフィールド用のcomposerまで毎フレーム動かしており、
   // bloom + 3D描画が二重に走って島マップやショップが重くなっていた。
-  const mainSceneVisible = !roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
+  // 2026/12/16 軽量化: 戦闘画面(#battle-overlay)は不透明で画面全体を覆う
+  // のに、戦闘中もフィールドの描画・影キャスター走査(60フレームごと)・
+  // フィールドカメラ更新が裏で走り続けていた。戦闘中も同じ扱いにして
+  // 止める。戦闘終了の次フレームでカメラ更新→描画の順に再開するので、
+  // 戻った画面の見え方は変わらない(カメラは主人公位置から毎回決まる)。
+  const mainSceneVisible = !roomBattleActive && !(window as any).battleState && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
   if (mainSceneVisible) {
+    updateCamera(dt);
     updateFieldShadowMapState();
     composer.render();
   }

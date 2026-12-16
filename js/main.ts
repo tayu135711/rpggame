@@ -2062,18 +2062,16 @@ function animate() {
     const stage4Drift = typeof (window as any).getStage4RopeBridgeDrift === 'function'
       ? (window as any).getStage4RopeBridgeDrift()
       : { dx: 0, dz: 0 };
-    // 2026/12/09 追加(わな): 炭酸ふきだしの押し戻しは入力なしでも効くようドリフトに含める
-    const sodaPush = typeof (window as any).getSodaPushVelocity === 'function'
-      ? (window as any).getSodaPushVelocity(player.position.x, player.position.z)
-      : { x: 0, z: 0 };
+    // 2026/12/16 変更(わなノックバック第2弾): 炭酸ふきだしの旧・押し戻し
+    // ドリフトは撤去し、吹き出し中に近づくとノックバックで吹き飛ぶ形へ置き換えた
     // 2026/12/16 追加(わなノックバック): とげ・杵に当たった吹き飛びも
     // ドリフトとして通常移動判定 (軸別・0.1刻み) を通す。壁・宝箱で
     // 止まる/滑り、硬直中は入力が止まるため吹き飛びだけが効く。
     const trapKnockbackVel = typeof (window as any).advanceTrapKnockback === 'function'
       ? (window as any).advanceTrapKnockback(dt)
       : { x: 0, z: 0 };
-    const driftX = eventDrift.dx + stage4Drift.dx + sodaPush.x + trapKnockbackVel.x;
-    const driftZ = eventDrift.dz + stage4Drift.dz + sodaPush.z + trapKnockbackVel.z;
+    const driftX = eventDrift.dx + stage4Drift.dx + trapKnockbackVel.x;
+    const driftZ = eventDrift.dz + stage4Drift.dz + trapKnockbackVel.z;
     // 会話・入場などで外から向きを変えられたら、移動とミニマップの向き変数へ取り込む
     // (取り込まないと移動開始時に古い向きへ跳ねてから回り直し、ミニマップもずれていた)
     if (player && typeof player.rotation?.y === 'number'

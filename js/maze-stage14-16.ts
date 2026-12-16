@@ -7385,6 +7385,225 @@ function setupLateStageFloor1(no: number) {
   }
 }
 
+/* ---------------------------------------------------------
+   2026/12/16 追加(龍のマグマ): 赤いゲートの先(裏ボス龍のアリーナ)だけを
+   黒い岩場＋赤く光るマグマの場所にする。ステージ16通常エリア
+   (飴の線路・トロッコ)と通常ボスの間は従来どおり変えない。
+   表現は発光素材(emissive / MeshBasicMaterial)だけを使い、
+   点光源は増やさない(重さ対策)。装飾は見た目だけで、
+   歩行判定・出現条件・宝箱・セーブには一切触れない。
+--------------------------------------------------------- */
+const DRAGON_MAGMA_ARENA = {
+  fog: 0x3d140c, fogNear: 10, fogFar: 30, bg: 0x2a0f0a,
+  hemi: 1.0, hemiSky: 0xffd2ae, hemiGround: 0x662a16,
+  sun: 0.55, sunColor: 0xffb37a,
+  wallTint: 0x7d6a60, floorTint: 0x554640,
+  rock: 0x33261f, rockDark: 0x241a15,
+  magmaDeep: 0x9c2406, magma: 0xf05a0c, magmaCore: 0xffa02a,
+};
+
+/** 黒い岩盤に赤いマグマのひび割れが走る床テクスチャ(龍アリーナ専用) */
+function buildDragonMagmaFloorTexture(): any {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#201511';
+  ctx.fillRect(0, 0, 512, 512);
+  // 岩盤のムラ(黒〜茶灰)。龍の黒い体が沈まないよう真っ黒にはしない
+  for (let i = 0; i < 260; i++) {
+    const tones = ['#150d09', '#2a1a12', '#332219', '#241711'];
+    ctx.fillStyle = tones[Math.floor(Math.random() * tones.length)]!;
+    ctx.globalAlpha = 0.16 + Math.random() * 0.22;
+    ctx.beginPath();
+    ctx.ellipse(Math.random() * 512, Math.random() * 512,
+      12 + Math.random() * 46, 8 + Math.random() * 30, Math.random() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // マグマのひび割れ: 折れ線を太い赤→橙→黄色の芯の順に重ねて光らせる
+  const cracks: { x: number; y: number }[][] = [];
+  for (let i = 0; i < 17; i++) {
+    let x = Math.random() * 512, y = Math.random() * 512;
+    let ang = Math.random() * Math.PI * 2;
+    const pts = [{ x, y }];
+    const segs = 4 + Math.floor(Math.random() * 5);
+    for (let s = 0; s < segs; s++) {
+      ang += (Math.random() - 0.5) * 1.1;
+      x += Math.cos(ang) * (26 + Math.random() * 44);
+      y += Math.sin(ang) * (26 + Math.random() * 44);
+      pts.push({ x, y });
+    }
+    cracks.push(pts);
+  }
+  const strokeCracks = (style: string, width: number) => {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    cracks.forEach((pts) => {
+      ctx.beginPath();
+      pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      ctx.stroke();
+    });
+  };
+  strokeCracks('rgba(156,36,6,0.6)', 3);
+  strokeCracks('#e64e0a', 1.5);
+  strokeCracks('#ffb02e', 0.7);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** 壁を伝うマグマの流れ(縦グラデーションの発光面) */
+function buildDragonMagmaFallTexture(): any {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#ffb02e');
+  grad.addColorStop(0.45, '#ff6a12');
+  grad.addColorStop(1, '#c22e08');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 256);
+  // 流れの筋(明暗の縦縞)
+  for (let i = 0; i < 26; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,210,58,0.5)' : 'rgba(140,24,4,0.45)';
+    ctx.fillRect(Math.random() * 64, 0, 2 + Math.random() * 5, 256);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 龍アリーナのマグマ装飾一式。床の岩盤・マグマだまり・壁の流れ・
+ * 黒い岩の柱・火の粉を1グループにまとめる(当たり判定は付けない)。
+ * 中央の動線(入口z=7→回復z=4→龍z=-5→宝箱z=-8)は塞がない配置にする。
+ */
+function buildDragonMagmaArenaDecor(): any {
+  const group = new THREE.Group();
+  group.name = 'dragon-magma-arena';
+  const C = DRAGON_MAGMA_ARENA;
+
+  // 床: 黒い岩盤＋マグマのひび割れ(emissiveMapでひびだけ強く光る)
+  const floorTex = buildDragonMagmaFloorTexture();
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(23.6, 23.6),
+    new THREE.MeshStandardMaterial({
+      map: floorTex || undefined, roughness: 1,
+      emissive: 0xffffff, emissiveMap: floorTex || undefined, emissiveIntensity: 0.22,
+    })
+  );
+  floor.name = 'dragon-magma-floor';
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.02;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  // マグマだまり: 外周寄りに置き、中央の動線と龍・宝箱の場所は空ける
+  const poolMats = [C.magmaDeep, C.magma, C.magmaCore].map((hex) =>
+    new THREE.MeshBasicMaterial({ color: hex }));
+  const rimMat = new THREE.MeshStandardMaterial({ color: C.rockDark, roughness: 1, flatShading: true });
+  const pools: [number, number, number][] = [
+    [-8.6, -8.8, 2.2], [8.8, -8.4, 1.9], [-9.4, 2.4, 1.7],
+    [9.5, 3.2, 1.5], [-8.8, 9.0, 1.8], [8.6, 9.2, 2.0],
+    [-6.8, -3.6, 1.15], [7.0, -3.2, 1.05],
+  ];
+  pools.forEach(([x, z, r], idx) => {
+    const rim = new THREE.Mesh(new THREE.RingGeometry(r * 0.92, r * 1.18, 24), rimMat);
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.set(x, 0.032, z);
+    rim.scale.set(1, 0.68 + (idx % 3) * 0.09, 1);
+    group.add(rim);
+    [1, 0.58, 0.24].forEach((s, layer) => {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(r * s, 24), poolMats[layer]);
+      pool.name = layer === 0 ? 'dragon-magma-pool' : 'dragon-magma-pool-core';
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x + layer * (idx % 2 === 0 ? 0.3 : -0.24), 0.04 + layer * 0.008,
+        z + layer * (idx % 3 === 0 ? 0.18 : -0.14));
+      pool.scale.set(1 - layer * 0.12, (0.68 + (idx % 3) * 0.09) * (1 + layer * 0.1), 1);
+      group.add(pool);
+    });
+    void idx;
+  });
+
+  // 壁のマグマの流れ: 奥の壁は龍の真後ろ(中央)を空けて左右に置き、
+  // 黒と赤の龍が背景の赤に同化しないようにする。側壁にも入れて奥行きを出す。
+  const fallTex = buildDragonMagmaFallTexture();
+  const fallMat = new THREE.MeshBasicMaterial({
+    map: fallTex || undefined, color: fallTex ? 0xffffff : C.magma,
+    transparent: true, opacity: 0.96,
+  });
+  const falls: { x: number; z: number; rotY: number; w: number }[] = [
+    { x: -8.6, z: -11.55, rotY: 0, w: 0.85 }, { x: -5.4, z: -11.55, rotY: 0, w: 0.55 },
+    { x: 5.4, z: -11.55, rotY: 0, w: 0.55 }, { x: 8.6, z: -11.55, rotY: 0, w: 0.85 },
+    { x: -11.55, z: -6.2, rotY: Math.PI / 2, w: 0.7 }, { x: -11.55, z: 1.5, rotY: Math.PI / 2, w: 0.5 },
+    { x: 11.55, z: -6.2, rotY: -Math.PI / 2, w: 0.7 }, { x: 11.55, z: 1.5, rotY: -Math.PI / 2, w: 0.5 },
+  ];
+  falls.forEach((f) => {
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(f.w, 3.6), fallMat);
+    fall.name = 'dragon-magma-fall';
+    fall.position.set(f.x, 1.8, f.z);
+    fall.rotation.y = f.rotY;
+    group.add(fall);
+  });
+
+  // 黒い岩の柱: 外周に立てて岩場の奥行きを出す(中央は空ける)
+  const rockMat = new THREE.MeshStandardMaterial({ color: C.rock, roughness: 1, flatShading: true });
+  const rockDarkMat = new THREE.MeshStandardMaterial({ color: C.rockDark, roughness: 1, flatShading: true });
+  const shardMat = new THREE.MeshStandardMaterial({
+    color: C.magmaDeep, emissive: C.magma, emissiveIntensity: 1.15, roughness: 0.5, flatShading: true,
+  });
+  const spires: [number, number, number][] = [
+    [-10.4, -10.2, 3.6], [-7.2, -10.6, 2.6], [7.2, -10.6, 2.8], [10.4, -10.2, 3.4],
+    [-10.6, -4.5, 2.9], [10.6, -4.5, 3.1], [-10.6, 5.5, 2.5], [10.6, 5.5, 2.7],
+    [-10.2, 10.3, 3.2], [10.2, 10.3, 3.0], [-4.6, -10.8, 2.0], [4.6, -10.8, 2.1],
+  ];
+  spires.forEach(([x, z, h], i) => {
+    const spire = new THREE.Mesh(
+      new THREE.ConeGeometry(0.75 + (i % 3) * 0.18, h, 6),
+      i % 2 === 0 ? rockMat : rockDarkMat);
+    spire.name = 'dragon-magma-rock-spire';
+    spire.position.set(x, h / 2 - 0.05, z);
+    spire.rotation.set((Math.random() - 0.5) * 0.14, Math.random() * Math.PI, (Math.random() - 0.5) * 0.14);
+    spire.castShadow = false;
+    spire.receiveShadow = false;
+    group.add(spire);
+    if (i % 2 === 0) {
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), shardMat);
+      shard.name = 'dragon-magma-shard';
+      shard.position.set(x * 0.93, 0.28, z * 0.93);
+      shard.scale.y = 1.7;
+      group.add(shard);
+    }
+  });
+
+  // 火の粉: 点光源なしのPoints1つだけ(静止でも熱気が読める程度に薄く)
+  const emberCount = 110;
+  const emberPos = new Float32Array(emberCount * 3);
+  for (let i = 0; i < emberCount; i++) {
+    emberPos[i * 3] = (Math.random() - 0.5) * 20;
+    emberPos[i * 3 + 1] = 0.3 + Math.random() * 3.0;
+    emberPos[i * 3 + 2] = (Math.random() - 0.5) * 20;
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const embers = new THREE.Points(emberGeo, new THREE.PointsMaterial({
+    color: 0xffa03a, size: 0.09, transparent: true, opacity: 0.75, depthWrite: false,
+  }));
+  embers.name = 'dragon-magma-embers';
+  group.add(embers);
+
+  group.userData.magmaPools = pools.length;
+  group.userData.magmaFalls = falls.length;
+  group.userData.rockSpires = spires.length;
+  return group;
+}
+(window as any).buildDragonMagmaArenaDecor = buildDragonMagmaArenaDecor;
+(window as any).DRAGON_MAGMA_ARENA = DRAGON_MAGMA_ARENA;
+
 function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
   const t = lateStageTheme(no);
   currentStageNo = no;
@@ -7402,20 +7621,50 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
     scene.fog.far = 26; // 2026/12/10: 夜に主人公が霧率5割超になるため20→26(ボスの間も見通しを確保)
     wallMat.color.setHex(t.bossWall);
     mazeFloorMat.color.setHex(t.bossFloor);
+    // 2026/12/16 追加(龍のマグマ): 赤いゲートの先だけ黒い岩場＋赤いマグマにする。
+    // 霧は龍までの距離で効かせすぎず、光は暖色に寄せて味方も沈まない明るさにする。
+    const isDragonMagma = no === 16 && !!opts?.dragon;
+    if (isDragonMagma) {
+      const C = DRAGON_MAGMA_ARENA;
+      scene.fog.color.setHex(C.fog);
+      scene.fog.near = C.fogNear;
+      scene.fog.far = C.fogFar;
+      scene.background.setHex(C.bg);
+      hemi.intensity = C.hemi;
+      if (hemi.color) hemi.color.setHex(C.hemiSky);
+      if (hemi.groundColor) hemi.groundColor.setHex(C.hemiGround);
+      sun.intensity = C.sun;
+      if (sun.color) sun.color.setHex(C.sunColor);
+      wallMat.color.setHex(C.wallTint);
+      mazeFloorMat.color.setHex(C.floorTint);
+    }
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';
     const half = 12;
-    spawnEventKenneyEnvironment(no, 6, 6);
+    // 龍アリーナでは飴細工のKenney小物を置かず、マグマ装飾に替える
+    if (!isDragonMagma) spawnEventKenneyEnvironment(no, 6, 6);
     addWallSegment(0, -half, half * 2, WALL_THICKNESS);
     addWallSegment(0, half, half * 2, WALL_THICKNESS);
     addWallSegment(-half, 0, WALL_THICKNESS, half * 2);
     addWallSegment(half, 0, WALL_THICKNESS, half * 2);
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
-      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5, no === 14 ? 0x9fe3ff : undefined, i % 2 === 0); // 点光源は2本に1本
-      const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow) : buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 輪のキノコは点光源なし(松明8本が残る)
+      spawnTorch(Math.cos(a) * 8.5, Math.sin(a) * 8.5,
+        no === 14 ? 0x9fe3ff : isDragonMagma ? 0xff7a2a : undefined, i % 2 === 0); // 点光源は2本に1本(龍でも増やさない)
+      // 龍アリーナの輪は発光きのこではなく黒い岩にする(配置と当たり判定の扱いは従来どおり)
+      const crystal = no === 14 ? buildIceCrystalClusterProp(t.glow)
+        : isDragonMagma ? buildRockClusterProp(DRAGON_MAGMA_ARENA.rock)
+        : buildGlowMushroomClusterProp(t.glow, undefined, { withLight: false }); // 輪のキノコは点光源なし(松明8本が残る)
       crystal.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5);
       scene.add(crystal);
       stageDecorations.push(crystal);
+    }
+    if (isDragonMagma) {
+      const magmaDecor = buildDragonMagmaArenaDecor();
+      scene.add(magmaDecor);
+      stageDecorations.push(magmaDecor);
+      // 壁生成時のテーマ再適用で壁・床の色が白へ戻るため、ここで付け直す
+      wallMat.color.setHex(DRAGON_MAGMA_ARENA.wallTint);
+      mazeFloorMat.color.setHex(DRAGON_MAGMA_ARENA.floorTint);
     }
     // 2026/12/04 追加(eb): ステージ17の間は、カビの胞子が漂う最終決戦らしく、
     // 外周にもう1重、大きめの光るキノコ(胞子の柱)を立てる。
@@ -7435,7 +7684,8 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
     spawnHealSpot(0, 4);
     // 当たり判定をつけても行けなくならない地点: 出発点・仲間・回復・ボス
     eventPropKeyPoints = [{ x: 0, z: 7 }, ...fieldPartyModels.map((_m, i) => ({ x: 0, z: 7 + 1.3 * (i + 1) })), { x: 0, z: 4 }, { x: 0, z: -5 }];
-    addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment`)); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
+    // マグマ装飾(床・だまり・壁の流れ)は見た目だけなので当たり判定を付けない
+    addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment` && d.name !== 'dragon-magma-arena')); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
     // 2026/12/13追加(裏ボス龍): dragon指定時はおこげ龍を置く。
     // 龍のひげ飴の精は通常のステージ16ボスとしてそのまま残る。
     const bossName = opts?.dragon ? ((window as any).DRAGON_TYPE_NAME || 'おこげ龍') : t.bossName;
@@ -7445,7 +7695,7 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
     // 2026/12/04 追加(eb): ステージ17の菌王は仮の姿のHP配分にする(1回の戦闘で4形態と戦うため)。
     if (no === 17) scaleKinKingForm1Hp();
     setLateStageGuide(opts?.dragon
-      ? '赤いゲートの先：おこげ龍に 立ちむかおう（推奨レベル99。この先は強敵が待っています）'
+      ? '赤いゲートの先：マグマの岩場で おこげ龍に 立ちむかおう（推奨レベル99。この先は強敵が待っています）'
       : t.bossGuide);
   });
 }

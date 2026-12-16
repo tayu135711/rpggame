@@ -4070,9 +4070,8 @@ const TRAP_PRESS_PERIOD_SEC = 2.8;
 const TRAP_PRESS_RADIUS = 1.8;
 /** はちみつ粘着床: 移動速度の倍率(ダッシュも無効) */
 const TRAP_HONEY_SPEED_MULT = 0.5;
-/** 炭酸ふきだし: 周期秒・吹き出し中の押し戻し速度 */
+/** 炭酸ふきだし: 周期秒 (吹き出し中は旧・押し戻しではなくノックバックで吹き飛ぶ) */
 const TRAP_SODA_PERIOD_SEC = 3.2;
-const TRAP_SODA_PUSH_SPEED = 6.0;
 /** わなのダメージを受けた直後の無敵秒(連続被弾で溶けないため) */
 const TRAP_DAMAGE_INVULN_SEC = 1.0;
 /** ノックバック (2026/12/16 追加・ユーザー要望「当たったら吹き飛んでほしい」):
@@ -4086,6 +4085,20 @@ const TRAP_KNOCKBACK_THORN_DIST = 2.3;
 const TRAP_KNOCKBACK_PRESS_DIST = 2.9;
 const TRAP_KNOCKBACK_THORN_SEC = 0.38;
 const TRAP_KNOCKBACK_PRESS_SEC = 0.42;
+/* 2026/12/16 追加(第2弾・ユーザー許可「わなは判断で吹っ飛ばせるの増やしていい」):
+ * ダメージのないギミックにも吹き飛びだけを付ける (新しいダメージは足さない)。
+ * 炭酸ふきだし・火柱は旧・押し戻し/押し出しを置き換え、鉄板(網)は敵寄せを
+ * 残したまま跳ね、ポップコーンは着地の勢いで少し跳ねる。無敵は共通1.0秒。 */
+const TRAP_KNOCKBACK_SODA_DIST = 2.6;
+const TRAP_KNOCKBACK_SODA_SEC = 0.40;
+const TRAP_KNOCKBACK_FLAME_DIST = 2.6;
+const TRAP_KNOCKBACK_FLAME_SEC = 0.40;
+const TRAP_KNOCKBACK_GRILL_DIST = 2.2;
+const TRAP_KNOCKBACK_GRILL_SEC = 0.34;
+const TRAP_KNOCKBACK_GRILL_HOP = 0.45;
+const TRAP_KNOCKBACK_POPCORN_DIST = 1.6;
+const TRAP_KNOCKBACK_POPCORN_SEC = 0.30;
+const TRAP_KNOCKBACK_POPCORN_HOP = 0.4;
 const TRAP_KNOCKBACK_REDUCED_DIST_MULT = 0.45;
 const TRAP_KNOCKBACK_REDUCED_SEC = 0.18;
 const TRAP_KNOCKBACK_HOP = 0.55;
@@ -4104,13 +4117,20 @@ function applyTrapDamageToHp(hp: number, maxHp: number): number {
 }
 
 /** ノックバックの距離・時間・跳ね高さ (純粋関数)。reduced-motion では短く静かに。 */
-function trapKnockbackProfile(kind: MazeTrapKind, reducedMotion: boolean): { distance: number; durationSec: number; hop: number } {
-  const baseDist = kind === 'press' ? TRAP_KNOCKBACK_PRESS_DIST : TRAP_KNOCKBACK_THORN_DIST;
-  const baseSec = kind === 'press' ? TRAP_KNOCKBACK_PRESS_SEC : TRAP_KNOCKBACK_THORN_SEC;
+function trapKnockbackProfile(kind: string, reducedMotion: boolean): { distance: number; durationSec: number; hop: number } {
+  const table: Record<string, { distance: number; durationSec: number; hop: number }> = {
+    thorn: { distance: TRAP_KNOCKBACK_THORN_DIST, durationSec: TRAP_KNOCKBACK_THORN_SEC, hop: TRAP_KNOCKBACK_HOP },
+    press: { distance: TRAP_KNOCKBACK_PRESS_DIST, durationSec: TRAP_KNOCKBACK_PRESS_SEC, hop: TRAP_KNOCKBACK_HOP },
+    soda: { distance: TRAP_KNOCKBACK_SODA_DIST, durationSec: TRAP_KNOCKBACK_SODA_SEC, hop: TRAP_KNOCKBACK_HOP },
+    flame: { distance: TRAP_KNOCKBACK_FLAME_DIST, durationSec: TRAP_KNOCKBACK_FLAME_SEC, hop: TRAP_KNOCKBACK_HOP },
+    grill: { distance: TRAP_KNOCKBACK_GRILL_DIST, durationSec: TRAP_KNOCKBACK_GRILL_SEC, hop: TRAP_KNOCKBACK_GRILL_HOP },
+    popcorn: { distance: TRAP_KNOCKBACK_POPCORN_DIST, durationSec: TRAP_KNOCKBACK_POPCORN_SEC, hop: TRAP_KNOCKBACK_POPCORN_HOP },
+  };
+  const base = table[kind] || table.thorn!;
   if (reducedMotion) {
-    return { distance: baseDist * TRAP_KNOCKBACK_REDUCED_DIST_MULT, durationSec: TRAP_KNOCKBACK_REDUCED_SEC, hop: TRAP_KNOCKBACK_REDUCED_HOP };
+    return { distance: base.distance * TRAP_KNOCKBACK_REDUCED_DIST_MULT, durationSec: TRAP_KNOCKBACK_REDUCED_SEC, hop: TRAP_KNOCKBACK_REDUCED_HOP };
   }
-  return { distance: baseDist, durationSec: baseSec, hop: TRAP_KNOCKBACK_HOP };
+  return { ...base };
 }
 if (typeof window !== 'undefined') (window as any).trapKnockbackProfile = trapKnockbackProfile;
 
@@ -4348,13 +4368,13 @@ let trapInvulnUntilSec = 0; // わなダメージの無敵期間(trapClockSec �
  * 速度をドリフトとして通常移動判定へ通す。経過は dt 積算で、会話・
  * メニュー・戦闘中は main のフィールド移動分岐に入らないため止まる。 */
 let trapKnockback: {
-  kind: MazeTrapKind; dirX: number; dirZ: number;
+  kind: string; dirX: number; dirZ: number;
   distance: number; durationSec: number; hop: number; elapsedSec: number;
   fromX: number; fromZ: number;
 } | null = null;
 /** 直近のノックバックの記録 (撮影・検証用)。 */
 let trapKnockbackLast: {
-  kind: MazeTrapKind; distance: number; durationSec: number;
+  kind: string; distance: number; durationSec: number;
   fromX: number; fromZ: number; dirX: number; dirZ: number;
 } | null = null;
 let trapHintShown = false;  // このフロアでわなの説明を出したか
@@ -4367,7 +4387,7 @@ function trapNearHintText(kind: MazeTrapKind): string {
   if (kind === 'thorn') return 'くりのいがだ！ とげに触れると 少しダメージを受けるよ。避けて通ろう';
   if (kind === 'press') return 'もちつきの杵だ！ 影が濃くなったら 離れよう';
   if (kind === 'honey') return 'はちみつの床だ！ 乗ると足が遅くなるよ';
-  return '炭酸の吹き出し口だ！ 泡が出ている間は 押し戻されるよ';
+  return '炭酸の吹き出し口だ！ 泡が出ている間に近づくと 吹き飛ばされるよ';
 }
 if (typeof window !== 'undefined') (window as any).trapNearHintText = trapNearHintText;
 
@@ -4567,16 +4587,22 @@ function trapKnockbackHazards(): Array<{ x: number; z: number; radius: number }>
 /** ノックバック開始。ダメージ適用が成功したときだけ呼ぶ。
  * 硬直は吹き飛び時間とそろえ、無敵 (applyTrapDamage 側で1.0秒) が
  * 吹き飛び中と直後の再被弾を防ぐ。 */
-function startTrapKnockback(kind: MazeTrapKind, sourceX: number, sourceZ: number): void {
+function startTrapKnockback(
+  kind: string, sourceX: number, sourceZ: number,
+  dirOverride?: { x: number; z: number }
+): void {
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   const reduced = typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const profile = trapKnockbackProfile(kind, reduced);
-  const dir = trapKnockbackDirection(
-    player.position.x, player.position.z, sourceX, sourceZ,
-    typeof player.rotation?.y === 'number' ? player.rotation.y : 0);
+  // dirOverride は鉄板(網)の「向いている方向へ跳ねる」用。無ければ発生源から離れる向き
+  const dir = (dirOverride && Math.hypot(dirOverride.x, dirOverride.z) > 0.001)
+    ? (() => { const l = Math.hypot(dirOverride.x, dirOverride.z); return { x: dirOverride.x / l, z: dirOverride.z / l }; })()
+    : trapKnockbackDirection(
+      player.position.x, player.position.z, sourceX, sourceZ,
+      typeof player.rotation?.y === 'number' ? player.rotation.y : 0);
   const distance = trapKnockbackSafeDistance(
     player.position.x, player.position.z, dir.x, dir.z, profile.distance, trapKnockbackHazards());
   trapKnockback = {
@@ -4589,8 +4615,23 @@ function startTrapKnockback(kind: MazeTrapKind, sourceX: number, sourceZ: number
     fromX: player.position.x, fromZ: player.position.z, dirX: dir.x, dirZ: dir.z,
   };
   trapStunUntilSec = Math.max(trapStunUntilSec, trapClockSec + profile.durationSec);
+  // 無敵1.0秒はダメージわなと共通 (吹き飛び中の連続ヒット・二重吹き飛び防止)。
+  // とげ・杵は applyTrapDamage が先に同じ値を入れるため二重にはならない。
+  trapInvulnUntilSec = Math.max(trapInvulnUntilSec, trapClockSec + TRAP_DAMAGE_INVULN_SEC);
 }
 if (typeof window !== 'undefined') (window as any).startTrapKnockback = startTrapKnockback;
+
+/** ノックバック無敵中か (ダメージなしギミック側の発動判定用) */
+function isTrapKnockbackInvulnerable(): boolean {
+  return trapClockSec < trapInvulnUntilSec;
+}
+if (typeof window !== 'undefined') (window as any).isTrapKnockbackInvulnerable = isTrapKnockbackInvulnerable;
+
+/** 吹き飛び中か (火柱の押し出しフォールバックと二重にしないため) */
+function isTrapKnockbackActive(): boolean {
+  return trapKnockback !== null;
+}
+if (typeof window !== 'undefined') (window as any).isTrapKnockbackActive = isTrapKnockbackActive;
 
 /** ノックバックを dt 進めて、このフレームの速度を返す (main.ts のドリフト用)。
  * 速度は offset の差分/dt なので、壁に当たらなければ合計で distance だけ進む。
@@ -4637,25 +4678,6 @@ function isPlayerTrapStunned(): boolean {
 }
 if (typeof window !== 'undefined') (window as any).isPlayerTrapStunned = isPlayerTrapStunned;
 
-/** 炭酸ふきだしの押し戻し速度(吹き出し中だけ、吹き出し口から外向き) */
-function getSodaPushVelocity(x: number, z: number): { x: number; z: number } {
-  const nowSec = trapClockSec; // 吹き出しの位相はわな時計(dt積算)で見る
-  for (const t of mazeTraps) {
-    if (t.kind !== 'soda') continue;
-    const phase = ((nowSec + t.phaseOffset * TRAP_SODA_PERIOD_SEC) % TRAP_SODA_PERIOD_SEC);
-    if (phase < 1.6 || phase >= 2.8) continue;
-    const dx = x - t.x;
-    const dz = z - t.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 2.0) continue;
-    const ramp = Math.min(1, (phase - 1.6) / 0.25);
-    if (dist < 0.05) return { x: 0, z: TRAP_SODA_PUSH_SPEED * ramp };
-    return { x: (dx / dist) * TRAP_SODA_PUSH_SPEED * ramp, z: (dz / dist) * TRAP_SODA_PUSH_SPEED * ramp };
-  }
-  return { x: 0, z: 0 };
-}
-if (typeof window !== 'undefined') (window as any).getSodaPushVelocity = getSodaPushVelocity;
-
 /** 杵プレスの周期位置(0〜1)から杵の高さと影の濃さを求める */
 function trapPressPose(phase01: number): { y: number; shadowOpacity: number; falling: boolean } {
   const t = phase01 * TRAP_PRESS_PERIOD_SEC;
@@ -4688,7 +4710,6 @@ if (typeof window !== 'undefined') (window as any).sodaBubbleEnvelope = sodaBubb
 
 /** わなの毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ。 */
 function updateMazeTraps(dt: number): void {
-  if (mazeTraps.length === 0) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
   if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof battleState !== 'undefined' && battleState) return;
@@ -4699,7 +4720,10 @@ function updateMazeTraps(dt: number): void {
   if (typeof window !== 'undefined' && (window as any).stage16TrolleyRiding) return;
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
+  // わなが無いフロアでも時計は進める (ステージ7の火柱・網・ポップコーンの
+  // ノックバック硬直・無敵が trapClockSec 基準のため、止まると硬直が解けない)
   trapClockSec += Math.max(0, dt || 0);
+  if (mazeTraps.length === 0) return;
   const nowSec = trapClockSec;
   const px = player.position.x;
   const pz = player.position.z;
@@ -4738,6 +4762,11 @@ function updateMazeTraps(dt: number): void {
     } else if (t.kind === 'soda') {
       const phase = ((nowSec + t.phaseOffset * TRAP_SODA_PERIOD_SEC) % TRAP_SODA_PERIOD_SEC);
       const blowing = phase >= 1.6 && phase < 2.8;
+      // 旧・連続押し戻し (速度6.0) を置き換え: 吹き出し中に近づいたら
+      // 外向きへ吹き飛ぶ。ダメージは元々なし。無敵1.0秒で連続ヒットしない
+      if (blowing && dist < 2.0 && nowSec >= trapInvulnUntilSec) {
+        startTrapKnockback('soda', t.x, t.z);
+      }
       if (t.bubbles) {
         // 2026/12/16 修正(モーション点検ループ14): 泡が二値出現・消失していた。
         // 押し戻しの区間・速度は不変のまま、泡の大きさと濃さだけ包絡で寄せる。

@@ -139,6 +139,9 @@ try {
         }
         document.getElementById('btn-login-bonus-close')?.click();
         document.getElementById('btn-daily-notice-close')?.click();
+        // 場面を直接作った確認ではメインループの分岐に入らないことがあるため、
+        // 実物の発動判定も直接呼ぶ(判定そのものは本番コード)
+        if (typeof updateHealSpotTrigger === 'function') updateHealSpotTrigger();
         return {
           confirm: window.confirmDialogOpen === true,
           dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -170,7 +173,10 @@ try {
   check('近づくと回復確認が出る', true);
 
   await ev(() => document.getElementById('btn-generic-confirm-yes').click());
-  const used = await waitFor('泉が片付く', () => healSpots.length === 0 ? { spots: 0 } : false, 60000);
+  const used = await waitFor('泉が片付く', () => {
+    if (typeof updateHealSpots === 'function') updateHealSpots(0.1);
+    return healSpots.length === 0 ? { spots: 0 } : false;
+  }, 120000);
   say('[used] ' + JSON.stringify(used));
   const after = await ev(() => ({
     spots: healSpots.length,

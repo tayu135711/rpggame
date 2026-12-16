@@ -309,6 +309,7 @@ function buildLavaSteakKing(opts: { ally?: boolean } = {}) {
   }
   // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする)
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x3a1a10 : 0xffe030 });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally }; // 黄色い目をEX色変えで赤へ寄せない
   [-0.28, 0.28].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
     eye.position.set(ex, 0.62, 0.46);

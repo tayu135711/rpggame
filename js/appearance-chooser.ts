@@ -309,7 +309,7 @@ function appearanceThumbUrl(appearance: TrainerAppearance, gender: TrainerGender
    ・主人公(人間)を選んだときだけ、従来の性別・かみがた/見た目の選択を出す。
      モンスター形態は色ちがいが無いので、色の選択は出さず本人の姿を見せる。
 --------------------------------------------------------- */
-interface AppearanceChooserOpts { fromIsland?: boolean; }
+interface AppearanceChooserOpts { fromIsland?: boolean; justSwitchedForm?: boolean; } // loop56島: 形態切替直後だけ下段の入りを付ける
 
 function appearanceCurrentForm(): string {
   return (typeof window.sanitizeHeroForm === 'function') ? window.sanitizeHeroForm(TRAINER.form) : 'human';
@@ -388,10 +388,19 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
       TRAINER._portraitUrl = null;
       if (typeof SFX !== 'undefined') { const fn = typeof SFX.cursor === 'function' ? SFX.cursor : SFX.menu; if (typeof fn === 'function') fn(); }
       if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
-      openAppearanceChooser(onDone, opts);
+      openAppearanceChooser(onDone, { ...opts, justSwitchedForm: true }); // loop56島: 開いたまま作り直すため二値だった
     });
   }
 
+  // loop56島: 形態を替えた直後だけ下段(性別・見た目一覧)を.18秒で入れる(開くときは付けない)
+  const markAppearanceSwitched = () => {
+    if (!opts?.justSwitchedForm) return;
+    [optionsEl, genderEl].forEach(el => {
+      el.classList.remove('just-switched');
+      void el.offsetWidth;
+      el.classList.add('just-switched');
+    });
+  };
   // 2026/12/06 作り直し: モンスター形態のときは、色の選択を出さず本人の姿を見せる専用フローにする
   if (currentForm === 'slime' || currentForm === 'golem' || currentForm === 'ghost') {
     openMonsterFormChooser({
@@ -400,6 +409,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
       styleLabelEl: document.getElementById('appearance-style-label'),
       currentEl: document.getElementById('appearance-current-selection'),
     }, onDone, currentForm);
+    markAppearanceSwitched(); // loop56島
     return;
   }
   appearancePreviewForm = 'human';
@@ -410,6 +420,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
   const currentEl = document.getElementById('appearance-current-selection');
   if (typeof window.isBlockyHeroEnabled === 'function' && window.isBlockyHeroEnabled() && Array.isArray(window.BLOCKY_SKINS)) {
     openBlockySkinChooser({ modal, optionsEl, genderEl, startBtn, canvas, fallback, nameEl, genderLabelEl, styleLabelEl, currentEl }, onDone);
+    markAppearanceSwitched(); // loop56島
     return;
   }
   // 従来の選択画面(3Dモデルが読み込めなかったとき): 前回の表示を元に戻す
@@ -467,6 +478,12 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
     playSelectSound();
     renderGenderButtons();
     renderStyleButtons(); // 絵と名前を、選んだ性別のものに入れ替える
+    // loop56島: 作り直した一覧が二値で替わっていたため.18秒で入れる(同じ性別の再押しは早期returnで付けない)
+    [optionsEl, genderEl].forEach(el => {
+      el.classList.remove('just-switched');
+      void el.offsetWidth;
+      el.classList.add('just-switched');
+    });
     updatePreview();
     applyToGame();
   };
@@ -477,6 +494,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
     optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(el => {
       const on = el.dataset.appearance === appearance;
       el.classList.toggle('selected', on);
+      el.classList.toggle('just-picked', on); // loop56島: ✓の二値出現を寄せる
       el.setAttribute('aria-checked', String(on));
     });
     updatePreview();
@@ -512,6 +530,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
 
   renderGenderButtons();
   renderStyleButtons();
+  markAppearanceSwitched(); // loop56島
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 
@@ -600,6 +619,7 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     optionsEl.querySelectorAll<HTMLButtonElement>('.appearance-choice').forEach(el => {
       const on = el.dataset.skin === skin;
       el.classList.toggle('selected', on);
+      el.classList.toggle('just-picked', on); // loop56島: ✓の二値出現を寄せる
       el.setAttribute('aria-checked', String(on));
     });
     updatePreview();

@@ -158,7 +158,7 @@ interface SkillDef {
   cleanse?: 'target' | 'all';
   // mpRestore: 対象(単体技は選んだ味方、全体技は味方全員)のMPをこの量だけ回復する。
   mpRestore?: number;
-  // counterTurns/counterMult: 反撃の構え。構え中に直接の攻撃を受けたら攻撃×counterMultで反撃する(1ターン1回まで)。
+  // counterTurns/counterMult: 反撃の構え。構え中に直接の攻撃を受けたら攻撃×counterMultで反撃する(かばうと同時なら攻撃行動ごとに1回、かばう無しは1ターン1回まで)。
   counterTurns?: number;
   counterMult?: number;
   // coverTurns/coverMult: かばう(全員型)。味方全員への攻撃(全体攻撃を含む)を代わりに受ける。
@@ -826,7 +826,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   {
     key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
     forChara: 'sweetPotato', charaName: '桜餅', minStage: 15,
-    // みんな応援！ (こうげき+25%・会心+15%/3ターン/MP10) → 回復35%+
+    // みんな応援！ (こうげき+25%・会心+15%/2ターン/MP10) → 回復35%+
     // 2026/12/14 変更(星5異次元強化): 回復35%→60%、攻撃+35%→+60%、会心+12%→+20%。
     // 攻撃+35%+会心+12%の最強格の複合技 (2026/12/13 確率標準B)。MP13 が対価。
     skill: {
@@ -1681,7 +1681,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ダークモンブラン':   { role: 'debuff', name: '闇のモンブラン・ヴェール', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.75, target: 'all', lifestealPct: 0.08, mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: 'てき全員の こうげきりょくを 3ターン下げる。自分のHPも少し回復する' },
   'マロンライダー':     { role: 'debuff', name: 'むきぐり旋風', atkDebuffMult: 0.6, spdDebuffMult: 0.8, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: 'てき全員の こうげきりょくと すばやさを 3ターン下げる' },
   'カニロード':         { role: 'debuff', name: '深海の威圧', defDebuffMult: 1.4, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: 'てき全員の ぼうぎょりょくを 3ターン下げる' },
-  'カニ衛兵隊長・壱':   { role: 'buff', name: '衛兵の盾号令', coverTurns: 2, coverMult: 0.7, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.65, mpCost: 10, effectElement: 'dark', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり反撃する' },
+  'カニ衛兵隊長・壱':   { role: 'buff', name: '衛兵の盾号令', coverTurns: 2, coverMult: 0.7, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.65, mpCost: 10, effectElement: 'dark', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり攻撃のたび反撃する' },
   '羊羹将軍':           { role: 'debuff', name: '羊羹の重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'おにぎりロード':     { role: 'attack', name: 'おにぎり大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に おにぎりの大行進。おこらせる' },
   '溶岩ステーキ王':     { role: 'attack', name: '溶岩ステーキ・グリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
@@ -1704,7 +1704,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   // 2026/12/14 追加(仲間化): 裏ボス2体の第2のとくぎと、Mint新種4体の専用とくぎ。
   'おこげ龍':           { role: 'attack', name: 'うねる飴の爪', dmgMult: 1.45, critChance: 0.15, mpCost: 12, effectElement: 'fire', motion: 'slash', burnChance: 0.2, burnTurns: 2, burnPct: 0.06, desc: '単体に 会心を狙う一撃。やけどさせる' },
-  'ロックチョコゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり反撃する' },
+  'ロックチョコゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり攻撃のたび反撃する' },
   'ゆでたまごぼうや':     { role: 'heal', name: 'ぷりぷりエッグケア', healPct: 0.48, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'チーズケーキの精':     { role: 'heal', name: 'とろけるチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
   'バタークロワッサンぼうや': { role: 'buff', name: 'バターの香り号令', atkBuffMult: 1.28, spdBuffMult: 1.12, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくと すばやさを 3ターン上げる' },
@@ -1720,7 +1720,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/11 変更(キャラ強さ調整): 進化後もかばう(全員型)の強化版に統一。
   // 2026/12/14 仕様変更: かばうは進化前は反撃なしでかばうだけ、進化後はかばう+反撃。
   // 進化しないボス級(カニ衛兵隊長・壱/ロックチョコゴーレム)は完成形として反撃付きのまま。
-  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, counterTurns: 3, counterMult: 0.7, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員をかばう（全体も自分に集まる）。ぼうぎょも上がり、反撃する' },
+  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, counterTurns: 3, counterMult: 0.7, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員をかばう（全体も自分に集まる）。ぼうぎょも上がり、攻撃のたび反撃する' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.35, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.12, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員のこうげきりょくと会心率を4ターン大アップ' },
@@ -1745,7 +1745,7 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
     title: '記憶を抱いて歩く、やさしい行商人',
     description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を封じても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
     skillName: 'みんな応援！',
-    skillDesc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる（使ったターンも数える）。',
+    skillDesc: 'みかた全員の こうげきりょくと 会心率を 2ターン上げる（使ったターンも数える）。',
   },
 };
 

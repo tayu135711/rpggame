@@ -42,7 +42,9 @@ check('コマンド選択・勝利結果で顔向きが待機に消されない'
 check('防御で地面へ沈まない', !effects.includes('position.y = -dip*0.5') && !effects.includes('position.y = -dip * 0.5'));
 check('描いた味方の寸法は絵の矩形で測る', draw.includes('geo.boundingBox.min.set(-art.w * sc / 2, 0') && draw.includes('geo.boundingBox.max.set(art.w * sc / 2, art.h * sc'));
 check('描いた味方は名前で手足・武器を足されない', draw.includes('g.userData.isDrawnAllyModel = true') && scene.includes('m.userData.isDrawnAllyModel'));
-check('描いた味方の同名プロフィール混線を避ける', effects.includes('isDrawnAllyModel') && common.includes('fighter.isDrawnAlly'));
+// 2026/12/16 追随: 装備の見た目反映は人間型主人公だけになり、描いた味方も含め
+// 非主人公は名前によらず一律で装備表示なしになったため、同名混線の心配自体が消えた。
+check('描いた味方の同名プロフィール混線を避ける', effects.includes('isDrawnAllyModel') && common.includes('!fighter.isTrainer'));
 check('ひんし・撃破フェードでalphaTestポップを避ける', effects.includes('faintMatState') && effects.includes('m.alphaTest = 0'));
 check('ひんし最終姿勢を再配置・姿勢リセット・連携終了で再適用する',
   effects.includes('window.applyFaintFinalPose = applyFaintFinalPose')

@@ -642,6 +642,9 @@ function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: s
   group.scale.set(1, 0.02, 1);
   bScene.add(group);
 
+  // loop57: 戦闘終了ガードがなく、仮想時計が止まると rAF が残り続けていた
+  // (片付けは呼び出し側 cleanup の dispose 頼み)。同じ戦闘でなければ止める。
+  const battleAtPillar = (window as any).battleState;
   let alive = true;
   const dispose = () => {
     if (!alive) return;
@@ -653,6 +656,7 @@ function spawnCoopFirePillar(cx: number, cz: number, startAt: number, element: s
   };
   (function animate() {
     if (!alive) return;
+    if (battleAtPillar && (window as any).battleState !== battleAtPillar) { dispose(); return; }
     const t = battleNow() - startAt;
     if (t >= COOP_PHASE.end - COOP_PHASE.gatherFrom) { dispose(); return; }
     const grow = coopEaseOut(t / (COOP_PHASE.gatherEnd - COOP_PHASE.gatherFrom));        // 立ち上がる

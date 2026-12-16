@@ -555,11 +555,15 @@ function clampMazeCameraTarget(
   // 少しずつ高さで補う形にして、境界でも連続に変える。
   const shrinkZ = (playerPos.z + camOffset.z) - z;
   if (shrinkZ > 0) y += shrinkZ * 1.0;
-  // 横方向のオフセットの符号を保つ(ステージ別の斜め視点が反転しない)
-  if (camOffset.x > 0) {
+  // 横方向のオフセットの符号を保つ(ステージ別の斜め視点が反転しない)。
+  // 2026/12/16 修正(トロッコ視点かくかく再指摘): 微小な横オフセット
+  // (乗車中の揺れ±0.02など)でも符号保持が効き、目標xが主人公±1.2へ
+  // 切り替わって高さも約0.72跳んでいた。斜め視点と呼べる大きさの
+  // ときだけ符号を保つ(通常の見下ろしは横オフセット0のまま)。
+  if (camOffset.x > 0.3) {
     const minX = playerPos.x + MAZE_CAMERA_MIN_X_OFFSET;
     if (x < minX) { y += (minX - x) * 0.6; x = minX; }
-  } else if (camOffset.x < 0) {
+  } else if (camOffset.x < -0.3) {
     const maxX = playerPos.x - MAZE_CAMERA_MIN_X_OFFSET;
     if (x > maxX) { y += (x - maxX) * 0.6; x = maxX; }
   }
@@ -1341,6 +1345,14 @@ function updateCamera() {
   _camOffset.set(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
     .multiplyScalar(camDistanceScale * altarPullBack * trolleyPullBack);
   // 2026/12/13 追加(ステージ16刷新): 乗車中の小さな揺れ(設定の「画面のゆれ」に連動)
+  // 2026/12/16 修正(トロッコ視点かくかく再指摘): 揺れを _camOffset へ
+  // 足すと、迷宮クランプの横オフセット符号保持が揺れの符号反転ごとに
+  // 効いて、カメラ目標が主人公の左右±1.2・高さ+約0.72へ切り替わり、
+  // バネがそれを追って視点が大きく左右へ振れていた(実測で1フレーム
+  // 最大約1.1m移動)。揺れは見た目だけのものなので、クランプとバネの
+  // 後でカメラ位置へだけ足す(振幅・速さ・設定連動は従来どおり)。
+  let trolleyShakeX = 0;
+  let trolleyShakeY = 0;
   if ((window as any).stage16TrolleyRiding) {
     const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
     if (shakeScale > 0) {
@@ -1348,8 +1360,8 @@ function updateCamera() {
       // 2026/12/14 修正(かくかく対策): 高周波の揺れ(23Hz/17Hz)が
       // かくかく感の一因だったため、弱くゆっくりにする。
       // 上下は絶対値だと折り返しで速度が跳ねるため、正弦のままにする。
-      _camOffset.x += Math.sin(t * 8) * 0.02 * shakeScale;
-      _camOffset.y += Math.sin(t * 6) * 0.018 * shakeScale;
+      trolleyShakeX = Math.sin(t * 8) * 0.02 * shakeScale;
+      trolleyShakeY = Math.sin(t * 6) * 0.018 * shakeScale;
     }
   }
   _camTarget.copy(player.position).add(_camOffset);
@@ -1413,6 +1425,9 @@ function updateCamera() {
   // 2026/12/15 追加(ボスのフィールド会話): 会話中は見下ろしから、
   // 主人公とボスが向かい合う目線の高さの構図へ寄せる
   if (applyBossDialogueCamera(camera.position, _camLook)) return;
+  // トロッコの揺れは最後にカメラ位置へだけ足す(クランプ・バネへ入れない)
+  camera.position.x += trolleyShakeX;
+  camera.position.y += trolleyShakeY;
   camera.lookAt(_camLook);
 }
 
@@ -2142,7 +2157,7 @@ function animate() {
         const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ, dt);
         velX = jellyVel.x; velZ = jellyVel.z;
       }
-      // 炭酸ふきだしの押し戻しは driftX/driftZ 側で加算済み
+      // わな・ギミックのノックバックは driftX/driftZ 側で加算済み
       const moveX = velX * dt;
       const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、

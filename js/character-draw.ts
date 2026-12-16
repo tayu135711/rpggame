@@ -1887,12 +1887,12 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
   if (featuresEl) {
     // 2026/12/09 追加: AI評価が使えなかったときは、ルール方式で決めた旨を一言出す。
     featuresEl.textContent = (revealInfo && revealInfo.features.length > 0)
-      ? `とくちょう：${revealInfo.features.join('・')}`
+      ? revealInfo.features.join('・')
       : (revealInfo && !revealInfo.aiUsed ? 'AI評価はお休み中だったので、絵の色と形から決めたよ' : '');
   }
   if (growthEl) growthEl.textContent = revealInfo ? revealInfo.growthLabel : '';
   if (personalityEl) {
-    personalityEl.textContent = fighter.drawnPersonality ? `性格：${fighter.drawnPersonality}` : '';
+    personalityEl.textContent = fighter.drawnPersonality || '';
   }
   const glowHex = (element && typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS[element] : '#ffe066';
   revealEl.style.setProperty('--ally-draw-glow-color', glowHex);

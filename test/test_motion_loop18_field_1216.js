@@ -55,10 +55,12 @@ function extractFn(src, name) {
   let ok = !!fn;
   if (ok) {
     const open01 = new Function(strip(fn) + '; return pitfallHoleOpen01;')();
-    ok = open01(0) === 0.15
+    // loop56追随: 開始の割れ目0.15の二値出現へ最初の10%だけ包絡を
+    // 掛けたため開始は0(t01>=0.1・終端1は従来どおり)
+    ok = open01(0) === 0
       && open01(0.45) === 1
       && open01(1) === 1
-      && open01(-1) === 0.15
+      && open01(-1) === 0
       && open01(0.225) > 0.15 && open01(0.225) < 1;
     let prev = open01(0);
     for (let t = 0.001; t <= 1; t += 0.001) {
@@ -100,7 +102,8 @@ function extractFn(src, name) {
     && s7.includes('const STAGE7_POPCORN_PERIOD: number = 4;')
     && s7.includes('const STAGE7_POPCORN_POP_AT: number = 3.2;')
     && s7.includes('puff.scale.setScalar(stage7PopcornPuffScale01(popPh - STAGE7_POPCORN_POP_AT));')
-    && s7.includes('const kernelIn = 0.4 + 0.6 *')
+    // loop57: 粒の入りは純粋関数化し開始0.4の二値出現を包絡化した
+    && s7.includes('const kernelIn = stage7PopcornKernelIn01(ph);')
     && s7.includes('if (dist < 1.3 && stage7PopcornCooldown <= 0)'));
 }
 

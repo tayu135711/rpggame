@@ -46,7 +46,9 @@ function continuous(fn, from, to, maxStep) {
   let ok = !!fns;
   if (ok) {
     const sc = fns.chestSpawnRiseScale01, sink = fns.chestSpawnRiseSinkY;
-    ok = Math.abs(sc(0) - 0.35) < 1e-12 && sc(1) === 1
+    // loop56追随: 開始scale0.35の二値出現へ最初の1/4だけ包絡を
+    // 掛けたため開始はほぼ0(t>=0.25・中間・終端は従来どおり)
+    ok = sc(0) <= 0.001 && sc(1) === 1
       && Math.abs(sc(0.5) - 0.675) < 1e-12
       && sc(0.05) < 0.36 && sc(0.95) > 0.99 // 両端はゆっくり
       && Math.abs(sink(0) + 0.35) < 1e-12 && sink(1) === 0

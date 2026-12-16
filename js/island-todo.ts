@@ -448,6 +448,8 @@ function claimTodoReward(id: string, tierId?: string): void {
 
 function renderTodoBook(justClaimedKey?: string): void {
   if (!todoSummary || !todoList) return;
+  // loop56島: 受け取りの再描画で一覧のスクロールが先頭へ戻っていたため保つ(開くときは付けない)
+  const prevTodoScrollTop = justClaimedKey ? todoList.scrollTop : 0;
   const entries = todoEntries();
   const done = entries.filter(entry => entry.state === 'done').length;
   const active = entries.filter(entry => entry.state === 'active').length;
@@ -455,6 +457,9 @@ function renderTodoBook(justClaimedKey?: string): void {
   updateTodoAttentionBadge();
   // 「いまの目標」= ロックでなく全段受取済みでない目標、「達成」= 全段受取済みの目標 (2026/12/09 定義)
   todoSummary.textContent = `いまの目標 ${active}件 ・ 達成 ${done}件` + (claimable > 0 ? ` ・ 受取できる報酬 ${claimable}件` : '');
+  // loop56島: 受け取りで件数が二値で替わっていたため、受け取った直後だけ入りを再生する
+  todoSummary.classList.remove('just-claimed');
+  if (justClaimedKey) { void todoSummary.offsetWidth; todoSummary.classList.add('just-claimed'); }
   todoList.innerHTML = entries.map(entry => {
     const icon = entry.state === 'done' ? '✓' : entry.state === 'locked' ? '🔒' : '！';
     const className = `todo-entry ${entry.state}`;
@@ -500,6 +505,7 @@ function renderTodoBook(justClaimedKey?: string): void {
       if (id) claimTodoReward(id, tierId);
     });
   });
+  if (justClaimedKey) todoList.scrollTop = prevTodoScrollTop; // loop56島
 }
 
 function openTodoBook(): void {

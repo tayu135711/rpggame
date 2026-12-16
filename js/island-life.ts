@@ -344,6 +344,10 @@ function setCookingTab(tab: 'make' | 'bento') {
 // loop52島: 料理の段(レシピ→魚→個数/素材)が替わったときだけ一覧を.18秒で入れる。
 // 開く・失敗で戻るときは付けない(一覧要素は使い回すため再始動を挟む。タブ切替はloop53島で対象に追加)
 function markCookingListStepped(list: HTMLElement): void {
+  // loop57島: 一覧要素は使い回すため、段替え(レシピ→魚→個数/素材・もどる・タブ切替)でも
+  // 前の段のスクロール位置が残り(短い段ではclampされ)先頭の選択肢が隠れていた。
+  // 段が替わったときだけ先頭から出す(おべんとう選択の位置保持loop56は段替えでないため不変)
+  list.scrollTop = 0;
   const status = document.getElementById('cooking-status');
   [list, status].forEach(el => {
     if (!el) return;
@@ -356,6 +360,7 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
   cookingPendingRecipe = null;
   cookingPendingComboFish = null;
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
+  const prevCookingScrollTop = justSelectedBentoIndex !== undefined ? list.scrollTop : 0; // loop56島
   const animation = document.getElementById('cooking-animation');
   const burst = document.getElementById('cooking-burst');
   const result = document.getElementById('cooking-result');
@@ -384,6 +389,8 @@ function renderCookingModal(justSelectedBentoIndex?: number, justStepped = false
       activeIslandMeal = meal; mealSkipNext = false; (window as any).cookingBuff = meal; renderCookingModal(Number(b.dataset.bento));
     }));
     if (justStepped) markCookingListStepped(list); // loop53島: おべんとうタブへの切替も入れる(早期returnで漏れていた)
+    // loop56島: おべんとう選択の再描画で一覧のスクロールが先頭へ戻っていたため保つ
+    if (justSelectedBentoIndex !== undefined) list.scrollTop = prevCookingScrollTop;
     return;
   }
   status.textContent = `① レシピをえらんでね　材料： ${getCookingFishBreakdownText()}（1品につき1匹） ${getFieldHarvestText()}`;
@@ -934,6 +941,8 @@ function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // lo
   const list = document.getElementById('meal-select-list');
   const status = document.getElementById('meal-select-status');
   if (!list || !status) return;
+  // loop56島: ごはん選択の再描画で一覧のスクロールが先頭へ戻っていたため保つ(開くときは付けない)
+  const prevMealScrollTop = justSelectedMeal !== undefined ? list.scrollTop : 0;
   status.textContent = cookedMeals.length > 0
     ? `出発すると食べるおべんとうをえらんでね（もっているのは ${getMealStockTotal()}食）`
     : 'おべんとうがないよ。島の「料理・おべんとう」で作れるよ。';
@@ -954,6 +963,7 @@ function renderMealSelectModal(justSelectedMeal?: number | 'skip'): void { // lo
     renderMealSelectModal('skip'); refreshMealSelectButton();
     if (typeof saveGame === 'function') saveGame(false);
   }));
+  if (justSelectedMeal !== undefined) list.scrollTop = prevMealScrollTop; // loop56島
 }
 function openMealSelectModal(): void {
   renderMealSelectModal();

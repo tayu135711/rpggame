@@ -52,7 +52,7 @@ const block = at > 0 ? css.slice(at) : '';
     && dex.includes('renderDenpaRosterView(f);')
     && block.includes('.denpa-slot-selected-tag.just-changed,\n.denpa-slot-role-tag.just-changed,'));
   check('2 タブ切替・開き直しでは再生せず、編成判定は不変',
-    (dex.match(/renderDenpaRosterView\(\);/g) || []).length >= 4 // loop55島追随: タブ切替はjustSwitched引数付きになった分だけ減る(ページ/タグの印は付けないまま)
+    (dex.match(/renderDenpaRosterView\(undefined, false, false, true\);/g) || []).length >= 4 // loop57島追随: 同じタブ再描画はスクロール保持引数付きになった(タグの印justChangedFighterは付けないまま)
     && dex.includes('window.togglePartyMembership'));
 }
 
@@ -62,11 +62,11 @@ const block = at > 0 ? css.slice(at) : '';
     css.includes('.denpa-equip-current-line {')
     && dex.includes('いまのそうび:'));
   check('3 実際に替わった直後だけ印を付け.25秒で入れる',
-    dex.includes('window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false)') // loop55島: 画面切替印の引数追加に追随
+    dex.includes('window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false, preserveListScroll = false)') // loop57島: 一覧スクロール保持引数の追加に追随(現在行の印はjustChangedのまま)
     && dex.includes("denpa-equip-current-line${justChanged ? ' just-changed' : ''}")
     && dex.includes('openEquipManager(fighterIdx, true);')
     && dex.includes('openEquipManager(fighterIdx, !!item);')
-    && dex.includes('openEquipManager(fighterIdx, autoChanged);')
+    && dex.includes('openEquipManager(fighterIdx, autoChanged, false, true);') // loop57島追随: 一覧位置保持の引数追加(印はautoChangedのまま)
     && dex.includes('autoChanged = count > 0;')
     && block.includes('.denpa-equip-current-line.just-changed {\n  animation: field-badge-in .25s ease-out;'));
   // loop55島追随: 部位/試着/メンバー切替は画面の入り(justSwitched)を付ける形に
@@ -74,7 +74,7 @@ const block = at > 0 ? css.slice(at) : '';
   check('3 部位/試着/メンバー切替では現在行を再生せず、装備判定・数値は不変',
     dex.includes('window.selectEquipPart')
     && dex.includes('window.selectEquipPreview')
-    && (dex.match(/openEquipManager\(fighterIdx, false, changed\);/g) || []).length >= 2
+    && ((dex.match(/openEquipManager\(fighterIdx, false, changed\);/g) || []).length + (dex.match(/openEquipManager\(fighterIdx, false, changed, true\);/g) || []).length) >= 2 // loop57島追随: 試着は一覧位置保持付き(現在行の印は付けないまま)
     && dex.includes('onclick="openEquipManager(${index}, false, ${index !== fighterIdx})"'));
   check('3 reduced静止・縦持ちpaused(新規2・3、1はloop50分を流用)',
     block.includes('.denpa-slot-selected-tag.just-changed,\n  .denpa-slot-role-tag.just-changed,\n  .denpa-equip-current-line.just-changed { animation: none; }')

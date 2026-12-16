@@ -1795,9 +1795,13 @@ function syncSakuramochiBuffAura(entity: any): void {
     }
     const token = (model.userData.sakuramochiFlowerToken || 0) + 1;
     model.userData.sakuramochiFlowerToken = token;
+    // loop56: 戦闘終了で仮想時計が止まると dt=0 のまま目標へ届かず、
+    // この rAF が残り続けていた(他の演出と同じ戦闘同一性ガード)。
+    const battleAtFlower = (window as any).battleState;
     let prevFlowerMs = battleNow();
     const stepFlower = () => {
       if (model.userData.sakuramochiFlowerToken !== token) return;
+      if (battleAtFlower && (window as any).battleState !== battleAtFlower) return;
       if (model.userData.sakuramochiBuffMotionActive) return;
       const nowMs = battleNow();
       const dt = battleFxStepSeconds(prevFlowerMs, nowMs); prevFlowerMs = nowMs;
@@ -2784,6 +2788,20 @@ function resetSakuramochiParts(mesh: any): void {
     mesh.userData.setBlink(false);
   }
   mesh.userData.sakuramochiClosedEyesActive = false;
+  // loop56: バフで花が開いたままのリセット(攻撃終わり等)で、花だけ
+  // 基準へ二値で閉じて次の待機で開き直していた。開き具合(blend)を保つ。
+  const flowerBlend = mesh.userData.sakuramochiFlowerBlend;
+  const flowerBase = bases.flowerGroup;
+  if (typeof flowerBlend === 'number' && flowerBase) {
+    const fs = 1 + (SAKURAMOCHI_BUFF_MOTION.flower.openScale - 1) * flowerBlend;
+    flowerBase.node.scale.set(flowerBase.sx * fs, flowerBase.sy * fs, flowerBase.sz * fs);
+    ((mesh.userData.flowerPetals) || []).forEach((pivot: any) => {
+      if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
+        pivot.rotation.x = pivot.userData.baseRotationX
+          + SAKURAMOCHI_BUFF_MOTION.flower.petalSpread * flowerBlend;
+      }
+    });
+  }
 }
 
 /**
@@ -2827,8 +2845,12 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   });
   set('flowerGroup', (b: any) => {
     // バフ中は塩漬けの花を開いたままにする(待機ポーズの flowerOpen:0 で閉じない)
-    const buffOpen = (mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen)
-      ? (SAKURAMOCHI_BUFF_MOTION.flower.openScale - 1) : 0;
+    // loop56: loop53 の寄せ(blend)を待機ポーズが二値で上書きし、
+    // 花の大きさ1↔1.22・花びら+0.38が開始/終了で跳んでいた。
+    const flowerBlend = (mesh.userData && typeof mesh.userData.sakuramochiFlowerBlend === 'number')
+      ? mesh.userData.sakuramochiFlowerBlend
+      : ((mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen) ? 1 : 0);
+    const buffOpen = (SAKURAMOCHI_BUFF_MOTION.flower.openScale - 1) * flowerBlend;
     const open = 1 + Math.max(pose.flowerOpen || 0, buffOpen);
     b.node.scale.set(b.sx * open, b.sy * open, b.sz * open);
     b.node.rotation.z = b.rz + (pose.flowerLag || 0);
@@ -2836,8 +2858,7 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
     // 花びらも少し開く。基準の丸まりから外へ倒す
     ((mesh.userData && mesh.userData.flowerPetals) || []).forEach((pivot: any) => {
       if (pivot && pivot.rotation && typeof pivot.userData.baseRotationX === 'number') {
-        const buffSpread = (mesh.userData && mesh.userData.sakuramochiBuffFlowerOpen)
-          ? SAKURAMOCHI_BUFF_MOTION.flower.petalSpread : 0;
+        const buffSpread = SAKURAMOCHI_BUFF_MOTION.flower.petalSpread * flowerBlend;
         pivot.rotation.x = pivot.userData.baseRotationX
           + Math.max((pose.flowerOpen || 0) * 2.2, buffSpread);
       }
@@ -2878,11 +2899,16 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   }
   // 悲しい場面では巾着を握るように右腕を巾着へ寄せる
   // (待機で悲を保持しているときだけ。被弾のすぼめとは重ねない)
-  if (pose.expression === 'normal' && expressionHeld
-    && mesh.userData.expression === 'sad' && bases.armR) {
+  // loop56: 寄せ(-0.55/-0.3)が悲の入り切りで二値に跳んでいた。
+  // 常駐表示として経過時間で寄せ、保持中の姿勢は従来どおり。
+  const sadGrip = residentBlend(mesh, '_sakuramochiSadGripBlend',
+    (pose.expression === 'normal' && expressionHeld
+      && mesh.userData.expression === 'sad') ? 1 : 0, 8);
+  if (sadGrip > 0 && bases.armR) {
     const b = bases.armR;
-    b.node.rotation.x = b.rx - 0.55;
-    b.node.rotation.z = b.rz - 0.3;
+    // 待機ポーズの腕角度から握る姿勢へ混ぜる(寄せ始めで跳ばない)
+    b.node.rotation.x += ((b.rx - 0.55) - b.node.rotation.x) * sadGrip;
+    b.node.rotation.z += ((b.rz - 0.3) - b.node.rotation.z) * sadGrip;
   }
   if (typeof pose.closedEyes === 'boolean'
     && typeof mesh.userData.setBlink === 'function') {
@@ -3768,7 +3794,14 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
 
 function playChargeStartMotion(mesh: BattleObject3DLike, element?: string | null): void {
   if (!mesh || !mesh.userData) return;
-  mesh.userData.chargeStartAnim = { start: battleNow(), duration: 700 };
+  // loop57: 腕を絶対値(-raise*0.6)で上書きしていたため、待機の腕角度
+  // (spread -0.7 / 汎用 -0.35・0.22 等)から開始1フレームでほぼ0へ跳んでいた。
+  // 開始時点の腕角度を控え、従来の構え(-0.6)へ包絡で寄せる(ピーク・長さ不変)。
+  mesh.userData.chargeStartAnim = {
+    start: battleNow(), duration: 700,
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+  };
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeGather === 'function') window.SFX.chargeGather();
   if (typeof spawnSkillChargeEffect === 'function') spawnSkillChargeEffect(mesh, element || 'light');
 }
@@ -3796,8 +3829,10 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = -raise * 0.6;
-    mesh.userData.armR.rotation.x = -raise * 0.6;
+    const baseL = typeof a.armLBaseX === 'number' ? a.armLBaseX : 0;
+    const baseR = typeof a.armRBaseX === 'number' ? a.armRBaseX : 0;
+    mesh.userData.armL.rotation.x = baseL + (-0.6 - baseL) * raise;
+    mesh.userData.armR.rotation.x = baseR + (-0.6 - baseR) * raise;
   }
 }
 
@@ -4418,7 +4453,13 @@ window.spawnDesperateBurstFX = spawnDesperateBurstFX;
 // 顔カットの時間に重なるので、全体のテンポはほぼ増えない。
 function playMimicPose(mesh: BattleObject3DLike): void {
   if (!mesh || !mesh.userData) return;
-  mesh.userData.mimicAnim = { start: battleNow(), duration: 460 };
+  // loop57: ため開始と同じく腕の絶対値上書きで待機角度から0へ跳んでいた。
+  // 開始角度を控えて従来の構え(-0.65)へ寄せる(ピーク・長さ不変)。
+  mesh.userData.mimicAnim = {
+    start: battleNow(), duration: 460,
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+  };
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.mimicCopy === 'function') (window as any).SFX.mimicCopy();
   const bScene = window.battleScene;
   if (!bScene) return;
@@ -4466,8 +4507,10 @@ function updateMimicPoseForMesh(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = -0.65 * hop;
-    mesh.userData.armR.rotation.x = -0.65 * hop;
+    const baseL = typeof a.armLBaseX === 'number' ? a.armLBaseX : 0;
+    const baseR = typeof a.armRBaseX === 'number' ? a.armRBaseX : 0;
+    mesh.userData.armL.rotation.x = baseL + (-0.65 - baseL) * hop;
+    mesh.userData.armR.rotation.x = baseR + (-0.65 - baseR) * hop;
   }
 }
 
@@ -4494,6 +4537,10 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
   mesh.userData.coverAnim = {
     start: battleNow(), duration: 1750,
     fromX: mesh.position.x, fromZ: mesh.position.z, toX, toZ,
+    // loop57: 腕の絶対値上書き(-0.4*brace)で待機角度から0へ跳んでいたため
+    // 開始角度を控え、従来の構え(-0.4)へ寄せる(保持姿勢・長さ不変)。
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
   };
 }
 window.playCoverStepMotion = playCoverStepMotion;
@@ -4519,8 +4566,10 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = -0.4 * brace;
-    mesh.userData.armR.rotation.x = -0.4 * brace;
+    const baseL = typeof a.armLBaseX === 'number' ? a.armLBaseX : 0;
+    const baseR = typeof a.armRBaseX === 'number' ? a.armRBaseX : 0;
+    mesh.userData.armL.rotation.x = baseL + (-0.4 - baseL) * brace;
+    mesh.userData.armR.rotation.x = baseR + (-0.4 - baseR) * brace;
   }
 }
 
@@ -10211,11 +10260,18 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike, opts?: { giant?: boo
   bScene.add(group);
 
   const start = battleNow();
+  // loop57: 戦闘終了ガードがなく、仮想時計が止まると elapsed が凍って
+  // rAF が残り続け、次の戦闘で着地のカメラ揺れまで発火していた。
+  const battleAtRain = (window as any).battleState;
   const animCap = giant ? 1600 : 1400;
   let shookOnce = false;
   let lastLandAt = -10000;
   let prevRainAt = start;
   (function animateOnigiriRain() {
+    if (battleAtRain && (window as any).battleState !== battleAtRain) {
+      try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ }
+      return;
+    }
     const rainNow = battleNow();
     const stepSec = battleFxStepSeconds(prevRainAt, rainNow); prevRainAt = rainNow;
     const elapsed = rainNow - start;

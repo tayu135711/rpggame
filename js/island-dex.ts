@@ -593,7 +593,7 @@ function renderDenpaPartyTray(): string {
 window.quickHealParty = function(): void {
   if (explorationPartyLocked) {
     showToast('出発前の全回復は島でだけだよ。探索中は もちものの道具や食事で回復してね');
-    renderDenpaRosterView();
+    renderDenpaRosterView(undefined, false, false, true); // loop57島: 同じタブの再描画でスクロールを保つ
     return;
   }
   const partyFighters = getAllFighters();
@@ -608,7 +608,7 @@ window.quickHealParty = function(): void {
     if (typeof (SFX as any).cure === 'function') (SFX as any).cure();
   }
   showToast('❤ みかた全員の HP・MP が かんぜんかいふくした！');
-  renderDenpaRosterView();
+  renderDenpaRosterView(undefined, false, false, true); // loop57島
 };
 
 window.selectDenpaFighterByIndex = function(partyIdx: number): void {
@@ -627,7 +627,7 @@ window.selectDenpaFighterByIndex = function(partyIdx: number): void {
 
 window.closePartyCardDetail = function(): void {
   partyDetailOpen = false;
-  renderDenpaRosterView();
+  renderDenpaRosterView(undefined, false, false, true); // loop57島
 };
 
 window.togglePartyMembership = function(f: Fighter): void {
@@ -713,6 +713,7 @@ let boxFridgeStartAt = 0;
 let boxFridgeVirtualSec = 0;
 let boxFridgeLastNowMs = 0;
 let boxFridgeActors: BoxFridgeActor[] = [];
+let boxFridgeReducedMotion = false; // loop57島: reducedでは歩行位相を進めない(見た目選択プレビューと同じ静止)
 let boxFridgeResizeObserver: ResizeObserver | null = null;
 
 // 2026/12/16 修正(モーション点検ループ40): material.dispose() は
@@ -772,6 +773,7 @@ function buildBoxFridgeFighterModel(fighter: Fighter): any {
 }
 
 function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: number): void {
+  boxFridgeReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // loop57島
   // リサイズ再構築で選択リングのフェード途中の値が目標へ跳ばないよう控える
   const prevRingOpacity = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.ringOpacity]));
   // 向きも控える。再構築で初期向き(±0.12π)へ戻ると、歩行方向を向いていた
@@ -968,7 +970,9 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       }
       const fridgeNowMs = performance.now();
       // 縦持ち中は仮想時計を止める(歩行位相・選択リングが裏で進まない)
-      const fridgeDt = (window as any).isPortraitOrientationBlocked?.()
+      // loop57島: reduced-motionでも同じく止める(常駐の歩行・揺れ・素材クリップが
+      // 動き続けていた。選択リングだけ下で目標へ即時反映し、静止画として読める形にする)
+      const fridgeDt = ((window as any).isPortraitOrientationBlocked?.() || boxFridgeReducedMotion)
         ? 0
         : Math.min(0.1, Math.max(0, (fridgeNowMs - boxFridgeLastNowMs) / 1000));
       boxFridgeLastNowMs = fridgeNowMs;
@@ -1020,7 +1024,8 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
         // 選択が変わった瞬間に0⇔0.95で跳ばないよう、現在値を目標へdt補間する
         // (選択判定・表示人数は不変。約0.15秒でほぼ到達)
         const ringTarget = selected ? 0.95 : 0;
-        actor.ringOpacity += (ringTarget - actor.ringOpacity) * (1 - Math.exp(-18 * Math.max(0, fridgeDt)));
+        if (boxFridgeReducedMotion) actor.ringOpacity = ringTarget; // loop57島: 静止時は補間せず目標値
+        else actor.ringOpacity += (ringTarget - actor.ringOpacity) * (1 - Math.exp(-18 * Math.max(0, fridgeDt)));
         if (Math.abs(ringTarget - actor.ringOpacity) < 0.001) actor.ringOpacity = ringTarget;
         actor.selectedRing.material.opacity = actor.ringOpacity;
         actor.selectedRing.position.x = actor.model.position.x;
@@ -1038,9 +1043,14 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
   }
 }
 
-function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, justSwitched = false): void { // loop51島: 直後に替わったタグだけ印を付ける / loop54島: ページめくりだけ格子に印を付ける / loop55島: タブ切替だけ画面に印を付ける
+function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, justSwitched = false, preserveScroll = false): void { // loop51島: 直後に替わったタグだけ印を付ける / loop54島: ページめくりだけ格子に印を付ける / loop55島: タブ切替だけ画面に印を付ける / loop57島: 同じタブの再描画だけスクロールを保つ
   const el = document.getElementById('party-roster');
   if (!el) return;
+  // loop57島: スクロール容器(.denpa-roster-scroll)は innerHTML で作り直すため、
+  // 選択・入れ替え・ステータスから戻る再描画で先頭へ戻っていた。同じタブ内の
+  // 再描画だけ位置を保つ(開く・タブ切替・ページめくりでは保たない)
+  const prevRosterScrollTop = (justChangedFighter || preserveScroll)
+    ? (el.querySelector('.denpa-roster-scroll') as HTMLElement | null)?.scrollTop || 0 : 0;
 
   const allEntries = getDenpaRosterEntries();
   // 仲間の人数(主人公は数えない)。上限 MAX_PARTY も主人公を除く仲間の数なので、同じ数え方でそろえる。
@@ -1365,8 +1375,15 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
       ${detailBarHtml}
     </div>
   `;
+  if (justChangedFighter || preserveScroll) {
+    const rosterScrollEl = el.querySelector('.denpa-roster-scroll') as HTMLElement | null;
+    if (rosterScrollEl) rosterScrollEl.scrollTop = prevRosterScrollTop; // loop57島
+  }
   const fridgeCanvas = el.querySelector('#box-fridge-canvas') as HTMLCanvasElement | null;
-  if (fridgeCanvas) initBoxFridgeScene(fridgeCanvas);
+  // loop57島: 一覧の再描画(選択・入れ替え等)でも冷蔵庫を作り直すため、
+  // 仮想秒を渡さないと歩行位相が0へ戻り全員が跳んでいた。リサイズ再構築(loop15)と
+  // 同じく保持仮想秒を渡す(周期・振幅・表示人数は不変)
+  if (fridgeCanvas) initBoxFridgeScene(fridgeCanvas, boxFridgeVirtualSec);
   else disposeBoxFridgeScene();
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
@@ -1378,7 +1395,7 @@ window.openDenpaStatusFromRoster = function(): void {
   if (!denpaSelectedFighter) return;
   showDenpaStatusModal(denpaSelectedFighter, {
     isLevelUp: false,
-    onDone: () => renderDenpaRosterView(),
+    onDone: () => renderDenpaRosterView(undefined, false, false, true), // loop57島: ステータスから戻っても一覧位置を保つ
   });
 };
 
@@ -1540,7 +1557,7 @@ window.actionSendToBox = function(fighterIdx: number) {
   if (!fighter || fighter.isTrainer) return;
   moveToBox(fighter);
   denpaSelectedFighter = fighter;
-  renderDenpaRosterView();
+  renderDenpaRosterView(undefined, false, false, true); // loop57島
 };
 
 /**
@@ -1569,7 +1586,7 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
 /* =========================================================
    コンパクト装備変更マネージャー (スクロール不要)
 ========================================================= */
-window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false) { // loop51島: 付け替え直後だけ印を付ける / loop55島: 画面・部位・試着が替わったときだけ画面に印を付ける
+window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false, preserveListScroll = false) { // loop51島: 付け替え直後だけ印を付ける / loop55島: 画面・部位・試着が替わったときだけ画面に印を付ける / loop57島: 同じメンバー・部位の再描画だけ一覧位置を保つ
   updatePartyScreenTabs('equip');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
@@ -1590,6 +1607,11 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }
   const el = document.getElementById('party-roster')!;
+  // loop57島: 装備一覧(.denpa-equip-item-list)は innerHTML で作り直すため、
+  // 下の方の装備を試着・決定するたび一覧が先頭へ戻り、選んだ行が見えなくなっていた。
+  // 同じメンバー・部位の再描画だけ位置を保つ(開く・メンバー/部位切替では保たない)
+  const prevEquipListScrollTop = (justChanged || preserveListScroll)
+    ? (el.querySelector('.denpa-equip-item-list') as HTMLElement | null)?.scrollTop || 0 : 0;
   const parts: EquipPartKey[] = ['頭', '服', '足'];
   const currentItem = fighter.equips?.[equipmentSelectedPart] || null;
   const options = playerEquipInventory
@@ -1718,6 +1740,10 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
       </div>
     </div>
   `;
+  if (justChanged || preserveListScroll) {
+    const equipListEl = el.querySelector('.denpa-equip-item-list') as HTMLElement | null;
+    if (equipListEl) equipListEl.scrollTop = prevEquipListScrollTop; // loop57島
+  }
 };
 
 window.selectEquipPart = function(fighterIdx: number, part: EquipPartKey): void {
@@ -1733,7 +1759,7 @@ window.selectEquipPreview = function(fighterIdx: number, part: EquipPartKey, ite
   const changed = equipmentSelectedPart !== part || equipmentPreviewItemId !== itemId; // loop55島
   equipmentSelectedPart = part;
   equipmentPreviewItemId = itemId;
-  openEquipManager(fighterIdx, false, changed);
+  openEquipManager(fighterIdx, false, changed, true); // loop57島: 試着で一覧位置を保つ
 };
 
 window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
@@ -1779,7 +1805,7 @@ window.actionDenpaAutoEquip = function(fighterIdx: number): void {
     showToast(count > 0 ? `${count}個のそうびを 最適におまかせ装備した！` : '最適なそうびを 装着済みだよ');
   }
   equipmentPreviewItemId = null;
-  openEquipManager(fighterIdx, autoChanged); // loop51島
+  openEquipManager(fighterIdx, autoChanged, false, true); // loop51島 / loop57島: 変化なしでも一覧位置を保つ
 };
 
 
@@ -2969,6 +2995,7 @@ let _viewerModel: any = null;
 let _viewerModelWrapper: any = null;
 let _viewerAnimId: number | null = null;
 let _viewerAutoRotate = true;
+let _viewerReducedMotion = false; // loop57島: reducedでは自動回転・呼吸・まばたきを止める(押したアクションだけ進める)
 let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
 let _viewerActionStartTime = 0;
 let _viewerEyeCloseT = 0; // 目の開閉量(0=開 1=閉)。二値切替で跳ばないよう現在値を持つ
@@ -3305,6 +3332,7 @@ function spawnViewerHeartEffect() {
 }
 
 function openDex3DViewer(config: Dex3DViewerConfig) {
+  _viewerReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // loop57島
   initDex3DViewer();
 
   // モーダルタイトル & 属性バッジ設定
@@ -3376,7 +3404,10 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     _viewerAnimId = requestAnimationFrame(animate);
     const now = performance.now() * 0.001;
     // 縦持ち中は仮想時計を止める(アクション・呼吸・自動回転が裏で進まない)
-    const frameDt = (window as any).isPortraitOrientationBlocked?.()
+    // loop57島: reduced-motionでは待機中の呼吸・まばたき・素材クリップも止める。
+    // ボタンで押したアクション(攻撃/よろこぶ/まばたき)だけは従来どおり進めて終える
+    const frameDt = ((window as any).isPortraitOrientationBlocked?.()
+      || (_viewerReducedMotion && _viewerAction === 'idle'))
       ? 0
       : Math.min(0.1, Math.max(0, now - lastAnimateNow));
     lastAnimateNow = now;
@@ -3397,7 +3428,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     }
 
     // 自動回転(フレームレートで速さが変わらないようdt換算。60Hzでは従来どおり)
-    if (_viewerAutoRotate && !_isDragging) {
+    if (_viewerAutoRotate && !_isDragging && !_viewerReducedMotion) { // loop57島: reducedでは自動回転しない
       _spherical.theta += 0.006 * frameDt * 60;
     }
 
@@ -3506,7 +3537,10 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       // 初回フレームに「控えた姿勢 − 新アクションの姿勢」の差分を取り、それだけを減衰させる。
       // 回転差分も等価角へ正規化し、近い向きへ短く戻す。
       const blendFrom = (_viewerModelWrapper as any).userData?.viewerBlendFrom;
-      if (blendFrom) {
+      if (blendFrom && _viewerReducedMotion && _viewerAction === 'idle') {
+        // loop57島: 待機の仮想時計が止まるため、ブレンド差分が残ったまま静止しないよう捨てる
+        delete (_viewerModelWrapper as any).userData.viewerBlendFrom;
+      } else if (blendFrom) {
         const bp = Math.min(1, Math.max(0, (_viewerVirtualSec * 1000 - blendFrom.at) / 180));
         const bk = 1 - bp * bp * (3 - 2 * bp);
         if (bk > 0) {

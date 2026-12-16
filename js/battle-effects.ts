@@ -4474,6 +4474,21 @@ function flashStanceShield(mesh: BattleObject3DLike): void {
 }
 window.flashStanceShield = flashStanceShield;
 
+/**
+ * 構え盾・防御盾を置く基準点。待機モーションのずれ(_shieldIdleDeviation)を
+ * 差し引くので、待機の上下動・揺れでは盾が動かず、かばうの飛び出し・反撃・
+ * 被弾などの意図した移動には付いていく(2026/12/16、盾が見にくい指摘への修正)。
+ */
+function shieldAnchorPosition(mesh: BattleObject3DLike): { x: number; y: number; z: number } {
+  const d = mesh && mesh.userData ? mesh.userData._shieldIdleDeviation : null;
+  return {
+    x: mesh.position.x - (d && typeof d.x === 'number' ? d.x : 0),
+    y: mesh.position.y - (d && typeof d.y === 'number' ? d.y : 0),
+    z: mesh.position.z - (d && typeof d.z === 'number' ? d.z : 0),
+  };
+}
+(window as any).shieldAnchorPosition = shieldAnchorPosition;
+
 function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   if (!mesh || !mesh.userData) return;
   const bScene = window.battleScene;
@@ -4488,7 +4503,7 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
     if (!existing.fadeOutStart) existing.fadeOutStart = battleNow();
     const fadeT = Math.min(1, (battleNow() - existing.fadeOutStart) / 180);
     const fadeEnv = Math.pow(1 - fadeT, 2);
-    existing.group.position.copy(mesh.position);
+    { const anchor = shieldAnchorPosition(mesh); existing.group.position.set(anchor.x, anchor.y, anchor.z); }
     if (existing.shield) existing.shield.material.opacity = 0.30 * fadeEnv;
     if (existing.rim) existing.rim.material.opacity = 0.70 * fadeEnv;
     // 構え姿勢も盾と一緒に下ろす(腕だけ一瞬で基準へ戻らないように)
@@ -4527,7 +4542,7 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.4);
   const flashT = g.flashStart ? Math.min(1, (now - g.flashStart) / 260) : 1;
   const flash = flashT < 1 ? (1 - flashT) : 0;
-  g.group.position.copy(mesh.position);
+  { const anchor = shieldAnchorPosition(mesh); g.group.position.set(anchor.x, anchor.y, anchor.z); }
   const layout = stanceGlowLayout(mesh, g.kind);
   const shieldZ = g.facing * layout.frontZ;
   g.shield.position.z = shieldZ;
@@ -7999,6 +8014,8 @@ function updateAttackMotions() {
     const bx = mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x;
     const bz = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z)
       + residentZOffset;
+    // 待機のずれは毎フレーム記録し直す(待機以外では null = 盾は本体に付いていく)
+    mesh.userData._shieldIdleDeviation = null;
 
     // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
     // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。
@@ -9812,6 +9829,8 @@ function updateAttackMotions() {
             }
           }
         }
+        // 盾の基準点用に、重ね演出の前の待機のずれを記録する
+        mesh.userData._shieldIdleDeviation = { x: mesh.position.x - bx, y: mesh.position.y, z: mesh.position.z - bz };
         // ボス待機でも、ため光・構え・反撃等の重ね演出は更新する
         // 2026/12/15 夜間点検: 位置を決める重ね演出を先に、盾・ため光の追従を後に回す
         // (先に追従させると、かばう飛び出し中だけ盾と光が定位置に取り残されていた)
@@ -10072,6 +10091,8 @@ function updateAttackMotions() {
           mesh.userData.legR.rotation.x = step;
         }
       }
+      // 盾の基準点用に、重ね演出の前の待機のずれを記録する
+      mesh.userData._shieldIdleDeviation = { x: mesh.position.x - bx, y: mesh.position.y, z: mesh.position.z - bz };
     }
 
     // 2026/12/04 追加: のこりび菌王の炎・ひびの光・火の粉は、攻撃中・被弾中も止めない。
@@ -10100,6 +10121,10 @@ function updateAttackMotions() {
       self._scratch.length = 0;
     }
   }
+
+  // 防御盾(シーン直下)の位置を合わせる。待機のずれを差し引いた基準点に置くので
+  // 待機モーションでは動かず、意図した移動にだけ付いていく。
+  if (typeof (window as any).syncDefendFrontShields === 'function') (window as any).syncDefendFrontShields();
 
   // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する
   const activeCmdAlly = allyModels.find(m => m && m.visible && m.userData && m.userData.isCommandActive && !m.userData.atkAnim) || null;

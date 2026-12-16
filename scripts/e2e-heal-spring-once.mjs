@@ -1,0 +1,158 @@
+// いやしのいずみ: 使ったらその挑戦中は消え、次の挑戦で復活することの確認 (2026/12/16)
+// 使い方: npm run build のあと node scripts/e2e-heal-spring-once.mjs
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = process.env.EVIDENCE_DIR || path.join(process.env.HOME, 'workspace', 'heal-spring-evidence');
+fs.mkdirSync(OUT, { recursive: true });
+const PORT = 8973;
+const CHROME = process.env.CHROME_PATH
+  || `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell`;
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(root, 'dist')], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BASE = `http://127.0.0.1:${PORT}/`;
+const log = [];
+const say = (s) => { console.log(s); log.push(s); };
+let failures = 0;
+const check = (name, ok, extra = '') => { say(`${ok ? 'PASS' : 'FAIL'}: ${name} ${extra}`); if (!ok) failures++; };
+
+let browser = null;
+try {
+  for (let i = 0; i < 60; i++) {
+    const ok = await fetch(BASE).then((r) => r.status < 500).catch(() => false);
+    if (ok) break;
+    await sleep(500);
+  }
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+  });
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => say('[pageerror] ' + String(e).slice(0, 300)));
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const waitFor = async (label, fn, timeoutMs = 180000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = await ev(fn).catch(() => null);
+      if (v) return v;
+      if (Date.now() - t0 > timeoutMs) throw new Error('timeout: ' + label);
+      await sleep(400);
+    }
+  };
+
+  await page.goto(BASE, { waitUntil: 'commit', timeout: 240000 });
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 900000 });
+  await ev(() => document.getElementById('btn-title-new').click());
+  for (let i = 0; i < 20; i++) {
+    const st = await ev(() => ({
+      confirm: window.confirmDialogOpen === true,
+      appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+    }));
+    if (st.appearance) break;
+    if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
+    await sleep(500);
+  }
+  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 600000 });
+  await ev(() => document.getElementById('btn-appearance-start').click());
+  await waitFor('島到着', () => {
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { window.advanceDialogue?.(); return false; }
+    return !(typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying)
+      && typeof islandPlayer !== 'undefined' && !!islandPlayer;
+  }, 300000);
+  await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
+  say('[ok] 島に到着');
+
+  const enterStage1Floor2 = async () => {
+    await ev(() => { closeIslandOverlay(); reloadCurrentStage(1); });
+    await sleep(2500);
+    await ev(() => { setupStage1Floor2(); });
+    await sleep(1500);
+    // 導入会話があれば送り切る
+    for (let i = 0; i < 60; i++) {
+      const s = await ev(() => ({
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        choice: typeof dialogueChoiceOpen !== 'undefined' ? dialogueChoiceOpen : false,
+      }));
+      if (!s.dlg) break;
+      if (s.choice) { await ev(() => document.querySelector('#dialogue-choice-options button')?.click()); await sleep(300); continue; }
+      await ev(() => window.advanceDialogue?.());
+      await sleep(150);
+    }
+    await sleep(1000);
+  };
+
+  await enterStage1Floor2();
+  const before = await ev(() => ({
+    spots: healSpots.length,
+    gone: healSpots.map((s) => !!s.gone),
+    pos: healSpots.map((s) => [s.mesh.position.x, s.mesh.position.z]),
+    obstaclesNear: healSpots.map((s) => obstacles.some((o) => Math.hypot(o.x - s.mesh.position.x, o.z - s.mesh.position.z) < 0.01)),
+  }));
+  say('[before] ' + JSON.stringify(before));
+  check('ステージ1・2階に泉がある', before.spots >= 1 && before.gone.every((g) => !g));
+
+  // 泉のそばへ移動して確認ダイアログを出す(実経路)
+  await ev(() => {
+    const s = healSpots[0];
+    window.__spotPos = [s.mesh.position.x, s.mesh.position.z];
+    window.player.position.set(s.mesh.position.x + 1.3, 0, s.mesh.position.z);
+    clearFieldMobsDebug?.(false);
+  });
+  await waitFor('回復確認ダイアログ', () => window.confirmDialogOpen === true, 60000);
+  await sleep(800);
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, '01-before-use.png') });
+  check('近づくと回復確認が出る', true);
+
+  await ev(() => document.getElementById('btn-generic-confirm-yes').click());
+  const used = await waitFor('泉が片付く', () => healSpots.length === 0 ? { spots: 0 } : false, 60000);
+  say('[used] ' + JSON.stringify(used));
+  const after = await ev(() => ({
+    spots: healSpots.length,
+    obstaclesNear: obstacles.some((o) => Math.hypot(o.x - window.__spotPos[0], o.z - window.__spotPos[1]) < 0.01),
+    debug: window.getFieldObjectsDebug().healSpots,
+  }));
+  say('[after] ' + JSON.stringify(after));
+  check('使ったら泉そのものが消える', after.spots === 0 && after.debug.length === 0);
+  check('当たり判定も残らない', after.obstaclesNear === false);
+  await sleep(1200);
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, '02-after-use-gone.png') });
+
+  // 消えた場所に立っても確認・案内は出ない
+  await ev(() => { window.player.position.set(window.__spotPos[0], 0, window.__spotPos[1]); });
+  await sleep(2500);
+  const standing = await ev(() => ({ confirm: window.confirmDialogOpen === true }));
+  check('消えた場所に立っても確認は出ない', standing.confirm === false);
+
+  // 次の挑戦(入り直し)で復活する
+  await enterStage1Floor2();
+  const revived = await ev(() => ({
+    spots: healSpots.length,
+    gone: healSpots.map((s) => !!s.gone),
+    visible: healSpots.map((s) => !!s.mesh.visible),
+  }));
+  say('[revived] ' + JSON.stringify(revived));
+  check('入り直すと泉が復活する', revived.spots >= 1 && revived.gone.every((g) => !g) && revived.visible.every(Boolean));
+  await ev(() => {
+    const s = healSpots[0];
+    window.player.position.set(s.mesh.position.x + 1.3, 0, s.mesh.position.z);
+    clearFieldMobsDebug?.(false);
+  });
+  await waitFor('復活後の回復確認', () => window.confirmDialogOpen === true, 60000);
+  await sleep(800);
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, '03-revived.png') });
+  check('復活した泉はまた使える(確認が出る)', true);
+} catch (e) {
+  failures++;
+  say('[error] ' + String(e && e.stack || e).slice(0, 800));
+} finally {
+  fs.writeFileSync(path.join(OUT, 'check-progress.log'), log.join('\n') + '\n');
+  if (browser) await browser.close().catch(() => {});
+  server.kill();
+}
+say(failures ? `FAILED ${failures}` : 'ALL PASS');
+process.exit(failures ? 1 : 0);

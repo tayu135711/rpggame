@@ -138,7 +138,7 @@ function clearBattleTransientEffects(): void {
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
-/** 2026/12/13 ユーザー指示: ロックチョコゴーレムと飴の大龍は素材の攻撃モーションが
+/** 2026/12/13 ユーザー指示: ロックチョコゴーレムとおこげ龍は素材の攻撃モーションが
  *  あるので、剣などの武器を持たせない・召喚しない・斬撃の軌跡も出さない。
  *  素材モデルでも手組みモデルでも同じ扱いにするため、モデル側の目印
  *  (noHeldWeapon / bossSkillChargeKind)と名前の両方で判定する。 */
@@ -150,7 +150,7 @@ function bossSkillChargeKindForMesh(mesh: any): string | null {
   if (ud.isDragonKing) return 'dragon';
   const name = ud.bossName || ud.motionCharacterName || '';
   if (name === 'ロックチョコゴーレム') return 'golem';
-  if (name === '飴の大龍') return 'dragon';
+  if (name === 'おこげ龍') return 'dragon';
   return null;
 }
 function isNoWeaponBossMesh(mesh: any): boolean {
@@ -2608,9 +2608,9 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
   '黄金おにぎりロード': { signatureMotion: 'smash', swingSharp: true },
   'ギョロリ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
-  // 2026/12/13追加: 裏ボス飴の大龍。外側はうねるような glide/float、
+  // 2026/12/13追加: 裏ボスおこげ龍。外側はうねるような glide/float、
   // 内側の骨は Flying_loop/Attack(models-dragon-glb.ts)が動かす
-  '飴の大龍': { signatureMotion: 'spin', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
+  'おこげ龍': { signatureMotion: 'spin', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },
@@ -6332,7 +6332,7 @@ function playMagicForkAttackEffect(
 /**
  * ブレスの発射口(口元)のワールド座標。
  * 2026/12/15 修正(実機感想「龍のビームは口から出る形に」): 従来は全キャラ
- * 共通で「体の中心・高さ1.05」固定だったため、大きな飴の大龍ではビームが
+ * 共通で「体の中心・高さ1.05」固定だったため、大きなおこげ龍ではビームが
  * 胴体の下から出ていた。龍だけ頭の骨(dragonHeadBone)の現在位置を口元とし、
  * 向いている方向へ少し前に出す。GLB未読み込みの手組み龍はモデルの箱の
  * 上部・正面側を口元とみなす。他のキャラは従来どおり。

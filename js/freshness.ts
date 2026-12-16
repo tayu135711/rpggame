@@ -566,7 +566,7 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // バタークロワッサン=パン(パン枠)、アボカド=野菜・果物(果物枠)。
   // ロックチョコゴーレムは石で既存5分類に合わないため種類表に入れない
   // (たな卸し大佐と同じ扱い。弱点は stomach.ts の個別指定ミネラル、鮮度対象外)。
-  '飴の大龍': FOOD_CATEGORY.MEAT,
+  'おこげ龍': FOOD_CATEGORY.MEAT,
   'ゆでたまごぼうや': FOOD_CATEGORY.DAIRY, 'チーズケーキの精': FOOD_CATEGORY.DAIRY,
   'バタークロワッサンぼうや': FOOD_CATEGORY.BREAD, 'アボカドの精': FOOD_CATEGORY.FRUIT,
 };

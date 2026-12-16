@@ -1115,7 +1115,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'dragon-candy-protein',
     category: 'モンスター別',
-    target: '飴の大龍',
+    target: 'おこげ龍',
     title: '肉・魚介はたんぱく質の宝庫',
     content: '肉や魚介には、からだをつくるたんぱく質がたっぷり入っているよ。ただしビタミンは少なめなので、野菜と一緒に食べるとバランスが良くなるよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

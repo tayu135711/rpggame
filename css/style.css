@@ -9915,19 +9915,25 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #game-over-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(10, 5, 8, 0.92);
+  /* 2026/12/16 変更(絶望度): 均一な暗転から、中心だけ僅かに赤く沈み
+     周囲が真っ黒に落ちるビネットへ。戦闘画面はほぼ見えなくなる */
+  background: radial-gradient(ellipse 72% 62% at 50% 46%,
+    rgba(38, 6, 12, 0.94) 0%, rgba(12, 3, 6, 0.97) 55%, rgba(0, 0, 0, 0.99) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 0;
   pointer-events: none;
   z-index: 100;
-  transition: opacity 0.8s ease;
+  /* 暗転は速く落として(0.55秒)、文字は遅れて重く出す。間が絶望を作る */
+  transition: opacity 0.55s ease-in;
   /* 2026/12/02 修正: .modal-overlay のフェードイン(dexRegistrationFadeIn)が、戦闘画面の
      表示/非表示のたびに最初から再生され、opacity: 0 を上書きして「ゲームオーバー」が
      0.18秒だけ映っていた(コード側で .show を消してもアニメには勝てない)。
-     この画面は自分の transition(0.8秒)で出す・消すので、モーダルのアニメは付けない。 */
+     この画面は自分の transition で出す・消すので、モーダルのアニメは付けない。 */
   animation: none;
+  /* 画面のゆれ設定(なし=0/よわい=0.5/ふつう=1)をJSが入れる。着地の震えに掛ける */
+  --game-over-shake: 1;
 }
 #game-over-overlay.show {
   opacity: 1;
@@ -9937,28 +9943,67 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   text-align: center;
   transform: translateY(12px);
   transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 0 16px;
 }
 #game-over-overlay.show .game-over-box {
   transform: translateY(0);
 }
 .game-over-title {
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: 42px;
+  /* スマホ横持ち(740px)でも1行に収まり、PCでは大きく重く */
+  font-size: clamp(40px, 9vw, 68px);
   font-weight: 900;
   color: var(--c-red-600);
-  letter-spacing: 3px;
+  letter-spacing: 6px;
   /* 2026/12/07: 明るい背景でも読めるよう輪郭の影を四方へ足した */
-  text-shadow: 0 0 24px rgba(230, 57, 70, 0.6), 3px 3px 0 var(--c-red-950), -2px -2px 0 var(--c-red-950),
-               2px -2px 0 var(--c-red-950), -2px 2px 0 var(--c-red-950), 0 6px 12px rgba(0,0,0,0.6);
+  text-shadow: 0 0 32px rgba(230, 57, 70, 0.75), 3px 3px 0 var(--c-red-950), -2px -2px 0 var(--c-red-950),
+               2px -2px 0 var(--c-red-950), -2px 2px 0 var(--c-red-950), 0 10px 22px rgba(0,0,0,0.9);
+  opacity: 0;
+}
+/* 暗転のあと、ぼやけた大きな文字が重く着地して小さく震える(点滅はしない) */
+#game-over-overlay.show .game-over-title {
+  animation: game-over-title-in 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s both;
+}
+@keyframes game-over-title-in {
+  0%   { opacity: 0; transform: scale(1.45) translateY(-14px); filter: blur(10px); letter-spacing: 18px; }
+  55%  { opacity: 1; transform: scale(1.0) translateY(0); filter: blur(0); letter-spacing: 6px; }
+  62%  { transform: translate(calc(var(--game-over-shake) * -3px), calc(var(--game-over-shake) * 2px)); }
+  70%  { transform: translate(calc(var(--game-over-shake) * 3px), calc(var(--game-over-shake) * -1px)); }
+  78%  { transform: translate(calc(var(--game-over-shake) * -2px), 0); }
+  86%  { transform: translate(calc(var(--game-over-shake) * 1px), 0); }
+  100% { opacity: 1; transform: translate(0, 0); filter: blur(0); letter-spacing: 6px; }
+}
+.game-over-line {
+  width: min(420px, 62vw);
+  height: 3px;
+  margin: 18px auto 0;
+  background: linear-gradient(90deg, transparent, rgba(230, 57, 70, 0.9), transparent);
+  transform: scaleX(0);
+  opacity: 0;
+}
+#game-over-overlay.show .game-over-line {
+  animation: game-over-line-in 0.9s ease-out 1.15s both;
+}
+@keyframes game-over-line-in {
+  from { transform: scaleX(0); opacity: 0; }
+  to   { transform: scaleX(1); opacity: 1; }
 }
 .game-over-desc {
-  font-size: 15px;
+  font-size: clamp(15px, 2.6vw, 19px);
   font-weight: 700;
   color: var(--c-gray-300);
-  letter-spacing: 2px;
-  margin-top: 10px;
+  letter-spacing: 3px;
+  margin-top: 16px;
   /* 2026/12/07: 影が無く明るい背景で消えていたため影を足した */
   text-shadow: 0 1px 6px rgba(0,0,0,0.85), 1px 1px 0 rgba(0,0,0,0.6);
+  opacity: 0;
+}
+#game-over-overlay.show .game-over-desc {
+  animation: game-over-desc-in 0.9s ease-out 1.45s both;
+}
+@keyframes game-over-desc-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* ==================================================   演出: 「魔法のフォーク」とどめの一撃ミニゲーム (2026/09/11 追加)
@@ -19059,6 +19104,13 @@ body .ally-card.compact {
   }
   #game-over-overlay, .game-over-box { transition: none; }
   #game-over-overlay.show .game-over-box { transform: translateY(0); }
+  /* 2026/12/16: 絶望演出の拡大・震え・遅延表示も止め、読める姿で即時表示する */
+  #game-over-overlay.show .game-over-title,
+  #game-over-overlay.show .game-over-line,
+  #game-over-overlay.show .game-over-desc { animation: none; }
+  #game-over-overlay.show .game-over-title { opacity: 1; transform: none; filter: none; }
+  #game-over-overlay.show .game-over-line { opacity: 1; transform: scaleX(1); }
+  #game-over-overlay.show .game-over-desc { opacity: 1; transform: none; }
   #battle-flash, #screen-flash-global { transition: none !important; }
   #battle-nutrition-feedback .battle-nutrition-slot .slot-weak-badge {
     animation: none; opacity: 1; transform: none;

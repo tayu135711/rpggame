@@ -61,6 +61,7 @@ const stage8EatBreadWall = loadActualFunction('js/maze-stage8.ts', 'stage8EatBre
 const stage8FindShortcutEdges = loadActualFunction('js/maze-stage8.ts', 'stage8FindShortcutEdges', { bfsDistances, setMazeEdge, stage8EdgeKey }).invoke;
 const stage8PickKilnCol = loadActualFunction('js/maze-stage8.ts', 'stage8PickKilnCol', { bfsDistances }).invoke;
 const stage8FlourPathCells = loadActualFunction('js/maze-stage8.ts', 'stage8FlourPathCells').invoke;
+const stage8FermentWallBlockedByPlayer = loadActualFunction('js/maze-stage8.ts', 'stage8FermentWallBlockedByPlayer').invoke;
 
 function makeGrid(cols, rows, seed) {
   const m = mathWithRandom(mulberry32(seed));
@@ -90,6 +91,23 @@ check('パターンAは辺0が開き辺1が閉じる', stage8FermentEdgeOpen('A'
 check('パターンBは辺1が開き辺0が閉じる', stage8FermentEdgeOpen('B', 0) === false && stage8FermentEdgeOpen('B', 1) === true);
 check('辺キーは buildMazeWallsFromGrid の形と一致する',
   stage8EdgeKey({ r: 2, c: 3, dir: 'E' }) === 'V:2:4' && stage8EdgeKey({ r: 2, c: 3, dir: 'S' }) === 'H:3:3');
+
+// 2026/12/16 回帰: CELL=5 の壁は長さ5あるため、中心から2.2離れた端寄りでも
+// 主人公の体は壁矩形に重なる。中心距離1.5だけで閉じるとめり込む。
+{
+  const verticalWall = { cx: 0, cz: 0, w: 0.5, d: 5 };
+  const horizontalWall = { cx: 0, cz: 0, w: 5, d: 0.5 };
+  check('発酵壁の端寄りを横切っている間は閉じない (縦壁)',
+    stage8FermentWallBlockedByPlayer(0, 2.2, verticalWall) === true);
+  check('発酵壁の端寄りを横切っている間は閉じない (横壁)',
+    stage8FermentWallBlockedByPlayer(-2.2, 0, horizontalWall) === true);
+  check('発酵壁の矩形と主人公半径から離れたら閉じられる',
+    stage8FermentWallBlockedByPlayer(0, 3.2, verticalWall) === false
+    && stage8FermentWallBlockedByPlayer(1.0, 0, verticalWall) === false);
+  check('発酵壁の閉じ判定は中心距離ではなく矩形判定を使う',
+    stage8Src.includes('stage8FermentWallBlockedByPlayer(px, pz, fe)')
+    && !stage8Src.includes('Math.hypot(px - fe.cx, pz - fe.cz) > 1.5'));
+}
 
 console.log('--- パンの壁を食べる回数 (純粋関数) ---');
 {

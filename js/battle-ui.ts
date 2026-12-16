@@ -605,6 +605,9 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
       return;
     }
     if (kind === 'arena') {
+      // 2026/12/16 修正(loop6): 確定した時点でタイマーとラウンド実行を止める
+      // (止めないと制限時間切れ・残り行動で復元済みHP・MPが再び減っていた)
+      haltArenaBattleExecution();
       // 敗北として記録し、戦闘前HP・MPの復元と結果表示まで既存経路に任せる
       if (typeof (window as any).onArenaBattleDefeat === 'function') (window as any).onArenaBattleDefeat();
       return;
@@ -650,6 +653,10 @@ window.executeBattleRetire = executeBattleRetire;
 const ARENA_COMMAND_LIMIT_MS = 60000;
 let arenaCommandTimer: number | null = null;
 let arenaCommandDeadline = 0;
+// 2026/12/16 修正(loop6): アリーナの結果が確定したら実行を止める印。
+// タイマー・時間切れ処理・ラウンド継続・次ラウンド開始を止め、HP・MP復元は
+// 戦闘終了直前(online-hub.ts)に行う。新しい戦闘開始で戻す。
+let arenaBattleHalted = false;
 
 function ensureArenaTimerChip(): HTMLElement | null {
   let chip = document.getElementById('arena-timer-chip');
@@ -670,9 +677,20 @@ function stopArenaCommandTimer(): void {
   if (chip) chip.style.display = 'none';
 }
 
+/** アリーナ結果確定時にタイマーと未実行の行動を止める(実行中の1行動は終わらせる) */
+function haltArenaBattleExecution(): void {
+  arenaBattleHalted = true;
+  stopArenaCommandTimer();
+  turnQueue = [];
+  discardPendingActions();
+  activeFighter = null;
+  try { setActionButtons(false); } catch (err) { /* 表示更新の失敗で停止自体を止めない */ }
+}
+(window as any).haltArenaBattleExecution = haltArenaBattleExecution;
+
 function startArenaCommandTimer(): void {
   stopArenaCommandTimer();
-  if (!isArenaBattle()) return;
+  if (!isArenaBattle() || arenaBattleHalted) return;
   arenaCommandDeadline = Date.now() + ARENA_COMMAND_LIMIT_MS;
   const chip = ensureArenaTimerChip();
   // loop28: 縦持ちゲート裏ではコマンド制限時間を消費しない(入力できない
@@ -706,7 +724,8 @@ function startArenaCommandTimer(): void {
 
 /** 制限時間切れ: 選んでいない味方をぼうぎょにしてラウンドを実行する */
 function arenaTimeoutGuard(): void {
-  if (!battleState || (window as any).isBattleResolving) return;
+  if (!battleState || arenaBattleHalted || (window as any).isBattleResolving) return;
+  if (typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   log('じかんぎれ！ えらんでいない なかまは ぼうぎょする');
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
   const remaining: Fighter[] = [];
@@ -2571,6 +2590,7 @@ function reportStageTelemetry(event: string): void {
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   battleRetireInProgress = false; // 2026/12/09 追加(戦闘リタイア): 前の戦闘のリタイア状態を持ち越さない
+  arenaBattleHalted = false; // 2026/12/16 修正(loop6): 前のアリーナ確定停止を持ち越さない
   // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/
   // 学びの回廊/偽の出口など)を開いた直後に敵と接触すると、確認が開いたまま戦闘が始まる
   // 競合があった(近接判定→エンカウントが同じフレームで両方発火する、または戦闘開始の
@@ -3016,6 +3036,7 @@ if (btnCmdBack) {
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
 function startRound(): void {
   if (!battleState) return;
+  if (arenaBattleHalted && isArenaBattle()) return; // 結果確定後は次ラウンドを始めない
   // 2026/12/04 追加(海賊ステージ作り替え): 船長戦の開幕斉射(演出のみ)は最初のラウンドで一度だけ。
   if (captainBarragePending) {
     captainBarragePending = false;
@@ -4134,6 +4155,7 @@ function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean 
  */
 async function resolveRound(): Promise<void> {
   if (!battleState) return;
+  if (arenaBattleHalted && isArenaBattle()) return; // 結果確定後はラウンドを実行しない
   // 2026/12/08 追加(協力戦闘統合): 協力ではローカルで行動を実行しない。
   // 全員分の意図(coopIntent)を取り出してホストへ渡し、ホストの解決結果
   // (turn_result)を通常戦闘の演出で再生する。通常の勝利処理・敵行動・
@@ -4219,6 +4241,7 @@ async function resolveRound(): Promise<void> {
     for (let actionIdx = 0; actionIdx < allActions.length; actionIdx++) {
       const action = allActions[actionIdx]!;
       if (!battleState) return;
+      if (arenaBattleHalted) break; // アリーナ結果確定後は残りの行動を実行しない
       const enemiesLeft = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
       const alliesLeft  = (typeof window.getPlayerFighters === 'function')
         ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
@@ -4891,9 +4914,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       let arenaMpRestoredAny = false; // loop29: 全員MP満タンでも「かいふくした」と出ていた
       supportTargets.forEach((t: BattleEnemy) => {
         // 2026/12/15 修正(残り点検): 最大MPを超えて蓄積しない(通常・協力・対戦と同じ)
-        const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number' && (t as any).arenaMaxMp > 0) ? (t as any).arenaMaxMp : 999;
+        // 2026/12/16 修正(loop6): arenaMaxMp が数値なら0でも上限として使う
+        // (999は未設定のときだけ。最大MP0の相手がMPを蓄積できていた)
+        const arenaMpCap = (typeof (t as any).arenaMaxMp === 'number') ? Math.max(0, (t as any).arenaMaxMp) : 999;
         const arenaMpBefore = (t as any).arenaMp || 0;
-        (t as any).arenaMp = Math.min(arenaMpCap, arenaMpBefore + (skill.mpRestore || 0));
+        (t as any).arenaMp = Math.max(arenaMpBefore, Math.min(arenaMpCap, arenaMpBefore + (skill.mpRestore || 0)));
         // loop26: MP回復だけ頭上の数字が無かった(味方側mpRestore・協力・
         // 対戦のMP再生と同じく「MP +N」。満タンでは出さない)。
         if ((t as any).arenaMp > arenaMpBefore) arenaMpRestoredAny = true;
@@ -5125,6 +5150,37 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   const arenaAoeCoverer: Fighter | null = arenaSkillIsAoe
     ? (alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f.hp > 0) || null) : null;
   let arenaCoverPending = 0;
+  // 2026/12/16 修正(loop6): 集約分はその場でかばう役本人へ当て、倒れた時点で
+  // 集約を打ち切って以降は各自が受ける(表示だけ最後にまとめる)。追加効果は
+  // 実際に直接当たった生存者へ(下の対象ごとの判定がその形)。他経路と同じ扱い。
+  let arenaCoverFaintLogged = false;
+  const arenaFlushCoverPending = (): void => {
+    if (!arenaAoeCoverer || arenaCoverPending <= 0) return;
+    const coveredTotal = arenaCoverPending;
+    arenaCoverPending = 0;
+    const coverModel = findModelFor(arenaAoeCoverer);
+    logDamage(arenaAoeCoverer.name, coveredTotal, false);
+    if (typeof window.triggerHitReaction === 'function') {
+      window.triggerHitReaction(coverModel, { big: false, element: skillElement as ElementKey, damage: coveredTotal, critical: false, sourceMesh: mesh });
+    }
+    if (typeof (window as any).spawnSlashArcFX === 'function' && coverModel) {
+      (window as any).spawnSlashArcFX(coverModel, skillElement, { scale: 0.88, sourceMesh: mesh });
+    }
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(coveredTotal, false, false, 'ally', false, coverModel, false, '', '', arenaAoeCoverer.hp <= 0);
+    updateAllyHpList();
+    if (arenaAoeCoverer.hp <= 0) {
+      arenaAoeCoverer.chargingSkill = null; arenaAoeCoverer.chargeTargetRef = null;
+      if (!arenaCoverFaintLogged) {
+        arenaCoverFaintLogged = true;
+        log(`${escapeHtml(arenaAoeCoverer.name)} は たおれた！`);
+        if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(coverModel);
+      }
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(arenaAoeCoverer, e);
+      if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(arenaAoeCoverer, e);
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(arenaAoeCoverer, e);
+    }
+  };
   if (arenaAoeCoverer && targets.length > 1) {
     log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(arenaAoeCoverer.name)} が みんなを かばった！</span>`);
   }
@@ -5155,6 +5211,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         const mitigated = mitigateDamage(target, dmg, !!arenaCoveredFrom && !arenaSkillIsAoe && target === primaryTarget);
         if (coveredByAoe) {
           const coveredDmg = Math.max(1, Math.round(mitigated.dmg * (arenaAoeCoverer!.coverMult ?? 0.7)));
+          arenaAoeCoverer!.hp = Math.max(0, arenaAoeCoverer!.hp - coveredDmg);
+          if (arenaAoeCoverer!.hp <= 0) { arenaAoeCoverer!.chargingSkill = null; arenaAoeCoverer!.chargeTargetRef = null; }
           arenaCoverPending += coveredDmg;
           arenaTotalDealt += coveredDmg;
         } else {
@@ -5162,6 +5220,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
           arenaTotalDealt += mitigated.dmg;
           applyDamageToFighter(target, mitigated.dmg, crit, skillElement);
+          if (target === arenaAoeCoverer && target.hp <= 0) arenaCoverFaintLogged = true;
         }
         // 2026/12/09 追加(星5は最強格): 反撃で倒れた相手の技はここで止める
         if (e.hp <= 0) break;
@@ -5235,11 +5294,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       }
     }
   }
-  // 2026/12/15 修正(夜間バグ探し第2周): 反撃で攻撃側が倒れると、かばうで
-  // 集約したダメージまで消えていた。他の集約経路と同じく攻撃側の生死で消さない。
-  if (arenaAoeCoverer && arenaCoverPending > 0 && arenaAoeCoverer.hp > 0) {
-    applyDamageToFighter(arenaAoeCoverer, arenaCoverPending, false, skillElement);
-  }
+  // 集約分は既に本人へ当て済み。ここは表示だけ(かばう役・攻撃側の生死で消さない)
+  arenaFlushCoverPending();
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
   if (e.hp > 0 && skill.cleanseSelf) {
@@ -5420,12 +5476,20 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     // かばう通用: 全体技をまねた場合も、かばう役が他の味方の分を集めて受ける。
     const mimicCoverer = alive.find((f: Fighter) => ((f as any).coverTurns || 0) > 0 && f.hp > 0) || null;
     let mimicCoverExtra = 0;
+    // 2026/12/16 修正(loop6): 集約分はその場でかばう役本人へ当て、倒れた時点で
+    // 集約を打ち切って以降は各自が受ける(表示だけ最後にまとめる)。他経路と同じ。
+    let mimicCoverFaintLogged = false;
     const mimicRecipients: Fighter[] = [];
     for (const t of mimicTargets) {
       if (t.hp <= 0) continue;
       let dmg = dragonMitigate(t, dragonBaseDamage(e, (mSkill.dmgMult || 1) * (mSkill.aoe ? 0.8 : 1)));
-      if (mimicCoverer && t !== mimicCoverer) {
-        if (mSkill.aoe) { mimicCoverExtra += Math.round(dmg * (((mimicCoverer as any).coverMult as number) || 0.7)); continue; }
+      if (mimicCoverer && t !== mimicCoverer && mimicCoverer.hp > 0) {
+        if (mSkill.aoe) {
+          const coveredDmg = Math.max(1, Math.round(dmg * (((mimicCoverer as any).coverMult as number) || 0.7)));
+          mimicCoverer.hp = Math.max(0, mimicCoverer.hp - coveredDmg);
+          mimicCoverExtra += coveredDmg;
+          continue;
+        }
         log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(mimicCoverer.name)} が ${escapeHtml(t.name)} を かばった！</span>`);
         dmg = Math.round(dmg * (((mimicCoverer as any).coverMult as number) || 0.7));
         const ct = mimicCoverer;
@@ -5453,19 +5517,21 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, tm, true, '', t.name, t.hp <= 0);
       if (t.hp <= 0) {
+        if (t === mimicCoverer) mimicCoverFaintLogged = true;
         log(`${escapeHtml(t.name)} は たおれた！`);
         if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(tm);
       }
       await wait(220);
     }
-    if (mimicCoverer && mimicCoverExtra > 0 && mimicCoverer.hp > 0) {
+    if (mimicCoverer && mimicCoverExtra > 0) {
       log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(mimicCoverer.name)} が みんなを かばった！</span>`);
-      mimicCoverer.hp = Math.max(0, mimicCoverer.hp - mimicCoverExtra);
+      // 集約分は既に本人へ当て済み。ここは表示だけ(倒れていても消さない)
       const cm = findModelFor(mimicCoverer);
       if (cm && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(cm);
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: mSkill.effectElement || 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(mimicCoverExtra, true, false, 'ally', false, cm, true, '', mimicCoverer.name, mimicCoverer.hp <= 0);
-      if (mimicCoverer.hp <= 0) {
+      if (mimicCoverer.hp <= 0 && !mimicCoverFaintLogged) {
+        mimicCoverFaintLogged = true;
         log(`${escapeHtml(mimicCoverer.name)} は たおれた！`);
         if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(cm);
       }
@@ -5520,7 +5586,10 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     logAction(e.type.name, '飴の沈黙', 'みんな');
     await wait(850);
     if (!battleState) return true;
-    const pool = alive.filter((f: Fighter) => !(f as any).bound && !(typeof window.noteEquipStatusGuard === 'function' && window.noteEquipStatusGuard(f)));
+    // 2026/12/16 修正(loop6): 候補抽出は無音判定で外す。noteEquipStatusGuard は
+    // はね返しログを出すため、選ばれない無効装備者にもログが出ていた
+    // (対象数・数値は不変。実際に束縛される者だけが対象になる)
+    const pool = alive.filter((f: Fighter) => !(f as any).bound && !(typeof window.isEquipStatusGuarded === 'function' && window.isEquipStatusGuarded(f)));
     const shuffled = pool.slice().sort(() => Math.random() - 0.5);
     const victims = shuffled.slice(0, Math.min(2, shuffled.length));
     victims.forEach((t: Fighter) => {
@@ -5558,6 +5627,10 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     // かばう役だけに付く)。ボス必殺・龍のまねると同じ集約にする。
     const breathCoverer = alive.find((f: Fighter) => ((f as any).coverTurns || 0) > 0 && f.hp > 0) || null;
     let breathCoverExtra = 0;
+    // 2026/12/16 修正(loop6): 集約分はその場でかばう役本人へ当て、倒れた時点で
+    // 集約を打ち切って以降は各自が受ける(表示だけ最後にまとめる)。やけどは
+    // 実際に直接当たった生存者へ付く(下の対象ごとの判定)。他経路と同じ扱い。
+    let breathCoverFaintLogged = false;
     const breathRecipients: Fighter[] = [];
     if (breathCoverer && alive.filter((t: Fighter) => t.hp > 0).length > 1) {
       log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(breathCoverer.name)} が みんなを かばった！</span>`);
@@ -5567,7 +5640,9 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       if (t.hp <= 0) continue;
       const dmg = dragonMitigate(t, dragonBaseDamage(e, 0.8));
       if (breathCoverer && t !== breathCoverer && breathCoverer.hp > 0) {
-        breathCoverExtra += Math.max(1, Math.round(dmg * (((breathCoverer as any).coverMult as number) || 0.7)));
+        const coveredDmg = Math.max(1, Math.round(dmg * (((breathCoverer as any).coverMult as number) || 0.7)));
+        breathCoverer.hp = Math.max(0, breathCoverer.hp - coveredDmg);
+        breathCoverExtra += coveredDmg;
         await wait(220);
         continue;
       }
@@ -5577,6 +5652,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tm, { element: 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', false, tm, true, '', t.name, t.hp <= 0);
       if (t.hp <= 0) {
+        if (t === breathCoverer) breathCoverFaintLogged = true;
         log(`${escapeHtml(t.name)} は たおれた！`);
         if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(tm);
       } else if (Math.random() < 0.5 && !(typeof window.noteEquipStatusGuard === 'function' && window.noteEquipStatusGuard(t))) {
@@ -5585,14 +5661,15 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
       }
       await wait(220);
     }
-    if (breathCoverer && breathCoverExtra > 0 && breathCoverer.hp > 0) {
-      breathCoverer.hp = Math.max(0, breathCoverer.hp - breathCoverExtra);
+    if (breathCoverer && breathCoverExtra > 0) {
+      // 集約分は既に本人へ当て済み。ここは表示だけ(倒れていても消さない)
       const cm = findModelFor(breathCoverer);
       // loop30: 集約かばう側だけ盾閃光が無かった(まね返し・ボス必殺は閃光あり)
       if (cm && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(cm);
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(cm, { element: 'fire', big: true, sourceMesh: mesh });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(breathCoverExtra, true, false, 'ally', false, cm, true, '', breathCoverer.name, breathCoverer.hp <= 0);
-      if (breathCoverer.hp <= 0) {
+      if (breathCoverer.hp <= 0 && !breathCoverFaintLogged) {
+        breathCoverFaintLogged = true;
         log(`${escapeHtml(breathCoverer.name)} は たおれた！`);
         if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(cm);
       }
@@ -6759,6 +6836,12 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // かばう側だけに付く(下の survivors を絞る)。
   const ultCoverer: Fighter | null = targets.find((t: Fighter) => (t.coverTurns || 0) > 0) || null;
   let ultCoverPending = 0;
+  // 2026/12/16 修正(loop6): 集約分は最後にまとめて当てるのではなく、その場で
+  // かばう役本人へ当てる(表示だけ最後にまとめる)。かばう役が途中で倒れたら
+  // 集約を打ち切り、以降の味方は各自が受ける。集めた分が消えたり、追加効果が
+  // 誰にも付かなくなったりしない。追加効果は直接当たった生存者へ付ける。
+  const ultDirectTargets: Fighter[] = [];
+  let ultCovererFaintLogged = false;
   if (ultCoverer && targets.length > 1) {
     log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(ultCoverer.name)} が みんなを かばった！</span>`);
     const coverModel = findModelFor(ultCoverer);
@@ -6873,12 +6956,14 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // かばう: 他の味方の分はかばう側へ集める(この味方自身は無傷)
     if (ultCoverer && target !== ultCoverer && ultCoverer.hp > 0) {
       const coveredDmg = Math.max(1, Math.round(dmg * (ultCoverer.coverMult ?? 0.7)));
+      ultCoverer.hp = Math.max(0, ultCoverer.hp - coveredDmg);
       ultCoverPending += coveredDmg;
       totalDmg += coveredDmg;
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(e.type.name, ultCoverer.name, coveredDmg, { crit: false, skill: moveName });
       await wait(isBreathUlt ? breathSweepMs : isWeaponUlt ? weaponSweepMs : 70);
       continue;
     }
+    ultDirectTargets.push(target);
     target.hp = Math.max(0, target.hp - dmg);
     totalDmg += dmg;
     // 2026/12/02 追加(技ログ): ボス必殺技は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
@@ -6892,6 +6977,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字には受けた味方の名前を付ける
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name, target.hp <= 0);
     if (target.hp <= 0) {
+      if (target === ultCoverer) ultCovererFaintLogged = true;
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
     } else if (target !== ultCoverer) { // かばう役は集約分適用後に1回だけ反撃判定
@@ -6911,13 +6997,14 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/16 修正(判断待ち対応): 反撃でボスが倒れても、かばう集約分は
   // 消さずに先に当てる(アリーナ全体技と同じ扱い)。追加効果・自己回復は行わない。
   // かばうで集めた分をかばう側へまとめて当てる
-  if (ultCoverer && ultCoverPending > 0 && ultCoverer.hp > 0) {
-    ultCoverer.hp = Math.max(0, ultCoverer.hp - ultCoverPending);
+  if (ultCoverer && ultCoverPending > 0) {
+    // 集約分は既に本人へ当て済み。ここは表示だけ(倒れていても消さない)
     const coverModel2 = findModelFor(ultCoverer);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(coverModel2, { element: bossElement2, big: true, sourceMesh: mesh });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(ultCoverPending, true, false, 'ally', false, coverModel2, true, '', ultCoverer.name, ultCoverer.hp <= 0);
     log(`${escapeHtml(ultCoverer.name)} は かばって ${ultCoverPending} ダメージを 受けた！`);
-    if (ultCoverer.hp <= 0) {
+    if (ultCoverer.hp <= 0 && !ultCovererFaintLogged) {
+      ultCovererFaintLogged = true;
       log(`${escapeHtml(ultCoverer.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(coverModel2);
     }
@@ -6936,9 +7023,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     battleCameraActionLocked = false;
     return;
   }
-  const survivors = (ultCoverer && targets.length > 1)
-    ? targets.filter(t => t === ultCoverer && t.hp > 0)
-    : targets.filter(t => t.hp > 0);
+  // 追加効果は実際に直接当たった生存者へ(かばわれた者は無傷なので付かない。
+  // かばう役が途中で倒れた後の直接被弾者には付く)
+  const survivors = ultDirectTargets.filter(t => t.hp > 0);
   // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに35%で判定する(確率標準B)(以前は全員に確定)。
   // 味方の必殺も同じ判定 (battle-commands.ts)。外れた相手には「きかなかった！」を出す。
   const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.35;
@@ -7204,6 +7291,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
 /** ラウンド終了後の共通後処理 (勝敗判定・デバフのターン経過・次ラウンドへ) */
 function finishRoundBookkeeping(): void {
   if (!battleState) return;
+  if (arenaBattleHalted && isArenaBattle()) return; // 結果確定後は次ラウンドへ進めない
   // 2026/12/09 追加(星5は最強格): 復活効果 (再生のマント) は全滅判定の前に適用する
   if (typeof window.applyEquipReviveOnce === 'function') window.applyEquipReviveOnce();
   const stillAlive = (typeof window.getPlayerFighters === 'function')

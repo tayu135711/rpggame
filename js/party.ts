@@ -2336,9 +2336,9 @@ window.maybeCounterStanceAttack = maybeCounterStanceAttack;
  */
 function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined): void {
   if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
-  // 2026/12/13 追加: ストーンゴーレムは第2形態(岩盤の構え)から反撃を始める
+  // 2026/12/13 追加: ロックチョコゴーレムは第2形態(岩盤の構え)から反撃を始める
   // (1ラウンド1回、攻撃×0.7)。第1形態は反撃なし。第2形態は防御も上がる。
-  const golemCounter = !!(enemy.type && enemy.type.name === 'ストーンゴーレム' && (enemy as any).isPhase2);
+  const golemCounter = !!(enemy.type && enemy.type.name === 'ロックチョコゴーレム' && (enemy as any).isPhase2);
   if (!golemCounter && ((enemy as any).counterStanceTurns || 0) <= 0) return;
   if ((enemy as any).counterUsedThisRound) return;
   (enemy as any).counterUsedThisRound = true;

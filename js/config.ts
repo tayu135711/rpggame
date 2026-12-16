@@ -1704,7 +1704,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   // 2026/12/14 追加(仲間化): 裏ボス2体の第2のとくぎと、Mint新種4体の専用とくぎ。
   '飴の大龍':           { role: 'attack', name: 'うねる飴の爪', dmgMult: 1.45, critChance: 0.15, mpCost: 12, effectElement: 'fire', motion: 'slash', burnChance: 0.2, burnTurns: 2, burnPct: 0.06, desc: '単体に 会心を狙う一撃。やけどさせる' },
-  'ストーンゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり反撃する' },
+  'ロックチョコゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり反撃する' },
   'ゆでたまごぼうや':     { role: 'heal', name: 'ぷりぷりエッグケア', healPct: 0.48, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'チーズケーキの精':     { role: 'heal', name: 'とろけるチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
   'バタークロワッサンぼうや': { role: 'buff', name: 'バターの香り号令', atkBuffMult: 1.28, spdBuffMult: 1.12, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくと すばやさを 3ターン上げる' },
@@ -1719,7 +1719,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
   // 2026/12/11 変更(キャラ強さ調整): 進化後もかばう(全員型)の強化版に統一。
   // 2026/12/14 仕様変更: かばうは進化前は反撃なしでかばうだけ、進化後はかばう+反撃。
-  // 進化しないボス級(カニ衛兵隊長・壱/ストーンゴーレム)は完成形として反撃付きのまま。
+  // 進化しないボス級(カニ衛兵隊長・壱/ロックチョコゴーレム)は完成形として反撃付きのまま。
   'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, counterTurns: 3, counterMult: 0.7, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員をかばう（全体も自分に集まる）。ぼうぎょも上がり、反撃する' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.35, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
@@ -1976,7 +1976,7 @@ function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number
   return BOSS_ULTIMATE_DMG_MULT;
 }
 /**
- * 2026/12/13 追加(裏ボス必殺2000): ストーンゴーレム(ステージ12裏ボス)と
+ * 2026/12/13 追加(裏ボス必殺2000): ロックチョコゴーレム(ステージ12裏ボス)と
  * 飴の大龍(ステージ16裏ボス)だけ、必殺技は味方全員に固定2000ダメージ。
  * その他のボスには掛けない。ため予告→次ターン確定の既存経路のままなので、
  * 対処は「ため中に倒し切る」「ぼうぎょで半減(1000)」「かばうで1人に集める」。
@@ -1985,7 +1985,7 @@ function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number
 const HIDDEN_BOSS_ULTIMATE_DAMAGE = 2000;
 function isHiddenBossUltimate(e: any): boolean {
   const name = e && e.type && e.type.name;
-  return name === 'ストーンゴーレム' || name === '飴の大龍';
+  return name === 'ロックチョコゴーレム' || name === '飴の大龍';
 }
 /**
  * 2026/12/13 追加(必殺頻度): ボス必殺のため抽選は、序盤15%(HP50%以下20%)の
@@ -2608,7 +2608,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'マカロンの精':           { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
   '冷凍庫の番人':           { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
   'シャーベットの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  // 2026/12/14 追加(仲間化): 飴の大龍は飴なので日持ちする。ストーンゴーレムは
+  // 2026/12/14 追加(仲間化): 飴の大龍は飴なので日持ちする。ロックチョコゴーレムは
   // 石のため鮮度表に入れない(腐らない。ムキムキマンと同じ扱い)。
   '飴の大龍':             { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   // Mint素材4点の新種。ゆで卵は消費期限型(卵兵は賞味期限型だが、ゆで卵は傷みやすい)、
@@ -3848,12 +3848,12 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2Dialogue: ['マロンライダー「いててて……！ 殻が剥けちまったじゃねえか！」', 'マロンライダー「だがな、剥けた栗は 固いんだぜ！ 財布は渡さねえ！」'],
     phase2Line: 'まだまだ！ 殻が剥けた栗は、ここからが本番だ！',
   },
-  // 2026/12/13 追加(ユーザー指示): ストーンゴーレム(ステージ12裏ボス)に第2形態。
+  // 2026/12/13 追加(ユーザー指示): ロックチョコゴーレム(ステージ12裏ボス)に第2形態。
   // 第1形態は反撃なし。第2形態は防御が上がり(受けるダメージ×0.75)、
   // 攻撃を受けると反撃を始める(party.ts の maybeEnemyCounterStanceAttack)。
   // 復活HP35%・攻撃×1.1(かばう対処で勝てる水準にシミュレーションで調整)。必殺は両形態とも味方全員に2000ダメージ。
   // ステージ12の本戦のみ。捕獲不可・図鑑の扱いは従来どおり。
-  82: { // ストーンゴーレム(ステージ12裏ボス)
+  82: { // ロックチョコゴーレム(ステージ12裏ボス)
     // 色味は第1形態と同じにする(再着色なし。2026/12/13 ユーザー指示)
     colorHex: 0x3a3f45,
     emissiveHex: 0xffd27a,
@@ -3864,11 +3864,11 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     reviveHpPct: 0.35,
     mainStageOnly: 12,
     displaySuffix: '（岩盤の構え）',
-    bannerText: 'ストーンゴーレム、岩盤の構え！',
-    logText: '<b>砕けた岩が寄り集まり、ストーンゴーレムはさらに固い岩盤の姿になった……！ ぼうぎょりょくが大きく上がった！</b>',
+    bannerText: 'ロックチョコゴーレム、岩盤の構え！',
+    logText: '<b>砕けた岩が寄り集まり、ロックチョコゴーレムはさらに固い岩盤の姿になった……！ ぼうぎょりょくが大きく上がった！</b>',
     phase2MoveName: '岩盤崩落',
     phase2UltimateDesc: '岩盤のからだから大地をふみならし、味方全員に2000ダメージ。ぼうぎょで半減、かばうで1人に集められる',
-    phase2Dialogue: ['ストーンゴーレム「……まだ、崩れぬ」', 'ストーンゴーレム「岩は、砕けてからが固い」'],
+    phase2Dialogue: ['ロックチョコゴーレム「……まだ、崩れぬ」', 'ロックチョコゴーレム「岩は、砕けてからが固い」'],
     phase2Line: '……まだ、崩れぬ',
   },
   // 2026/12/13 追加(ユーザー指示): 飴の大龍(ステージ16裏ボス)にも第2形態。
@@ -3983,7 +3983,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=飴の大龍(ステージ16裏ボス)、82=ストーンゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=飴の大龍(ステージ16裏ボス)、82=ロックチョコゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
@@ -4000,7 +4000,7 @@ function getMonsterHomeStage(enemyTypeIdx: number): number | null {
  * ボス個体(bodySlamフラグ持ち)は捕獲時と同じボーナスを乗せた値になる。
  */
 function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
-  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=飴の大龍/82=ストーンゴーレム)は
+  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=飴の大龍/82=ロックチョコゴーレム)は
   // ゲート警告・頭上表示と同じ推奨99にそろえる(捕獲Lv・数値は不変の表示上書き)。
   if (enemyTypeIdx === 81 || enemyTypeIdx === 82) return 99;
   const type = ENEMY_TYPES[enemyTypeIdx];

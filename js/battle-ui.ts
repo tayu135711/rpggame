@@ -3054,6 +3054,10 @@ function startRound(): void {
   //  防御の効果が実際に使われた"後"にリセットされる)
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });
+    // 2026/12/16 修正: defending を消した直後にカードと頭上表示を描き直す。
+    // 以前は描き直しが無く、前ラウンドの盾マークと「ぼうぎょ中」バッジが
+    // コマンド選択中も残って見えた(防御効果自体の持続・数値は不変)。
+    if (typeof updateAllyHpList === 'function') updateAllyHpList();
     turnQueue = window.getAllFighters().filter((f: Fighter) => f.hp > 0);
     // 2026/12/08 追加(協力戦闘統合): 協力では自分が操作するFighterだけを
     // コマンド選択の対象にする(他プレイヤー分は本人が選ぶ)。
@@ -3239,6 +3243,9 @@ function nextActor(): void {
     return;
   }
   activeFighter = f;
+  // 2026/12/16 修正: コマンド選択の番が移るたびにカード強調と状態表示を
+  // 描き直す(盾マーク・バッジの残りと、強調のずれを防ぐ)。
+  if (typeof updateAllyHpList === 'function') updateAllyHpList();
   battleCurrentActionActor = f.name;
   setBattleActionStatus(`${escapeHtml(f.name)}の番です`); // 2026/12/04 B-1追加確認: 名前は innerHTML に入るのでエスケープする
   battlePresentationGuard('味方モデルの表示切り替え', () => {

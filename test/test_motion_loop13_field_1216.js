@@ -99,8 +99,10 @@ check('4 わな硬直・クールダウン・無敵はtrapClockSec基準',
   gen.includes('let trapStunUntilSec = 0;')
   && gen.includes('trapInvulnUntilSec = trapClockSec + TRAP_DAMAGE_INVULN_SEC;')
   && gen.includes('t.cooldownUntilSec = nowSec + TRAP_THORN_COOLDOWN_SEC;')
-  && gen.includes('trapStunUntilSec = nowSec + TRAP_THORN_STUN_SEC;')
-  && gen.includes('trapStunUntilSec = nowSec + 0.3;')
+  // 2026/12/16 追随(わなノックバック): 硬直は吹き飛び時間にそろえた
+  && gen.includes('trapStunUntilSec = Math.max(trapStunUntilSec, trapClockSec + profile.durationSec);')
+  && gen.includes("startTrapKnockback('thorn', t.x, t.z)")
+  && gen.includes("startTrapKnockback('press', t.x, t.z)")
   && gen.includes('return trapClockSec < trapStunUntilSec;')
   && !gen.includes('trapStunUntil =')
   && !gen.includes('trapInvulnUntil ='));

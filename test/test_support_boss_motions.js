@@ -360,8 +360,10 @@ console.log('\n[triggerSakuramochiBuffEffect] 巾着の甘い粒と持続表示'
   now = 100000;
   effectApi.syncSakuramochiBuffAura(fighter);
   const aura = allyModel.userData.sakuramochiBuffAura;
-  check('桜餅バフ持続中: 足元に金の輪+桜粒2つの表示が出る',
-    !!aura && aura.children.length === 3 && allyModel.children.includes(aura));
+  // 2026/12/16 変更: 足元の金の輪は削除し、桜粒2つだけ残る
+  check('桜餅バフ持続中: 桜粒2つの表示が出る(足元の輪は無い)',
+    !!aura && aura.children.length === 2 && allyModel.children.includes(aura)
+    && aura.children.every((o) => o.userData.isSakuramochiAuraPetal));
   fighter.sakuramochiBuffTurns = 0;
   effectApi.syncSakuramochiBuffAura(fighter);
   // loop53: 終了は220ms薄れてから消える(二値消滅の包絡化)
@@ -384,16 +386,12 @@ const glowApi = runSlice(
 fakeScene.children.length = 0;
 frames.length = 0;
 now = 100000;
-glowApi.spawnBossChargeGlow(makeMesh(), 'fire');
-g = fakeScene.children[0];
-check('ための光: 足元に光の輪が出る(子が2つ)', g && g.children.length === 2);
-check('ための光: 属性色になる(炎は0xff5522)', g && g.children[0].material.color.getHex() === 0xff5522);
-now = 100000 + 525;
-drainOne();
-check('ための光: 中間で脈打って大きくなる(大きさが1より大きい)', g.scale.x > 1, `scale=${g.scale.x}`);
-now = 100000 + 1050;
-drainOne();
-check('1050msでための光が消えて何も残らない', fakeScene.children.length === 0);
+const bossMesh = makeMesh();
+glowApi.spawnBossChargeGlow(bossMesh, 'fire');
+// 2026/12/16 変更: 足元の輪は削除。咆哮モーション判定の記録だけ残る
+check('ための光: 足元の輪は出ない', fakeScene.children.length === 0);
+check('ための光: bossChargeGlowAt の記録は残る',
+  bossMesh.userData.bossChargeGlowAt === 100000);
 check('ため中はモデルが無くても落ちない', (() => { try { glowApi.spawnBossChargeGlow(null, 'fire'); return true; } catch (e) { return false; } })());
 
 /* ---------------------------------------------------------

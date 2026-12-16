@@ -429,6 +429,7 @@ function getBattleBiomeBuilder(stageNo: number, random: () => number): (() => an
     case 8: return () => random() < 0.5 ? window.buildLeafyTreeProp(0xd8a850, 0x6a4a28) : window.buildBerryBushProp(0x7a8a3a, 0xf0d888);
     case 12: return () => window.buildPineTreeProp(0x223a24, 0x2a2018);
     case 901: return () => window.buildRockClusterProp(0x5a7a8a, random); // 海上戦闘: 海の岩礁
+    case 916: return () => window.buildRockClusterProp(0x3a2a24, random); // 龍のマグマ: 黒い岩
     default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
   }
 }
@@ -498,6 +499,7 @@ const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
   104: ['crystal', 'pillar', 'crystal'], // 宇宙ステーション: 結晶と柱
   105: ['rockCluster', 'crystal', 'rockCluster'], // 魚のうらみ: 岩と水色の結晶(魚介のステージ6と同じ)
   901: ['rockCluster', 'rockCluster', 'rockCluster'], // 海上戦闘: 岩礁
+  916: ['rockWall', 'crystal', 'rockWall'], // 龍のマグマ: 黒い岩壁と燃える結晶(左右へ逃がして龍を塞がない)
 };
 const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
 
@@ -525,6 +527,7 @@ function arenaMidgroundColors(stageNo: number): { rock: number; pillar: number; 
     // 2026/12/05 追加: 専用テーマを持たせたステージの中景色
     case 14: return { ...base, crystal: 0xbfe8ff };
     case 16: return { ...base, crystal: 0xff7a3a };
+    case 916: return { ...base, rock: 0x4a3428, crystal: 0xff7a2a }; // 龍のマグマ: 岩は真っ黒にせず龍の輪郭を残す
     case 17: return { ...base, leaf: 0x2a4a2e, trunk: 0x1c1410 };
     case 104: return { ...base, crystal: 0x8fd9ff };
     default: return base;
@@ -637,9 +640,10 @@ function populateBattleArenaMidground(stageNo: number): void {
     let x = count > 1 ? -3.1 + (6.2 * i) / (count - 1) + (random() - 0.5) * 0.4 : 0;
     let z = -4.9 - random() * 2.0;
     let scaleMul = 1;
-    if (stageNo === 16) {
+    if (stageNo === 16 || stageNo === 916) {
       // 2026/12/14 実機指摘「龍の戦闘が岩などで見えない」: 大きな龍の
       // 後ろ中央に岩が重ならないよう、左右へ逃がして奥へ下げ、小さくする。
+      // 916(龍のマグマ戦闘背景)も同じ扱いにする。
       x = (i === 0 ? -3.9 : i === count - 1 ? 3.9 : (x < 0 ? -2.6 : 2.6));
       z = -6.4 - random() * 1.2;
       scaleMul = 0.72;
@@ -665,12 +669,8 @@ function spawnBattleArenaPlatform(stageNo: number): void {
   platform.castShadow = false;
   platform.receiveShadow = false;
   battleBgGroup.add(platform);
-  // 台の縁を薄いリングで示す
-  const rimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false });
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.035, 8, 48), rimMat);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.set(0, 0.065, -1.3);
-  battleBgGroup.add(rim);
+  // 2026/12/16 変更: 台の縁の輪は削除(ユーザーの「足元のわっか全部削除」)。
+  // 台そのものは床として残す。
 }
 
 /** 上からの光の筋のステージごとの設定。神殿・森・洞窟で目立たせ、他は薄くする。 */
@@ -680,6 +680,7 @@ const BATTLE_LIGHT_SHAFT_CONFIG: Record<number, { count: number; opacity: number
   11: { count: 3, opacity: 0.14, color: 0xb693e6 }, // 深淵: 紫の光
   12: { count: 4, opacity: 0.15, color: 0xd3ffb4 }, // 不気味な森: 緑の木漏れ日
   16: { count: 3, opacity: 0.13, color: 0xffb36b }, // あめ細工の回廊: 夕方の暖色の光(暗い背景で龍の輪郭を出す)
+  916: { count: 3, opacity: 0.12, color: 0xff9a4a }, // 龍のマグマ: 熱気の橙の光(黒と赤の龍の輪郭を出す)
   17: { count: 3, opacity: 0.13, color: 0x9fe89a }, // 最終決戦の間: 菌の緑の光
 };
 const BATTLE_LIGHT_SHAFT_DEFAULT = { count: 2, opacity: 0.07, color: 0xfff2c8 };
@@ -781,6 +782,10 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   105: { skyTop: '#8fd0dc', skyHorizon: '#14506e', groundInner: '#bfe0d2', groundOuter: '#1e5a72', hemiSky: '#d8f4f6', hemiGround: '#1a4a5e', hemiIntensity: 0.74, sunColor: '#e8fbff', sunIntensity: 0.51, fogNear: 9, fogFar: 24 }, // 魚のうらみ: 水色→深い海の青、海砂風の地面
   // 2026/12/06 追加: 海上の敵船との戦闘 (船の甲板の上)。青い海と空、木の甲板風の地面。
   901: { skyTop: '#7ec8ee', skyHorizon: '#cfeef8', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8f6ff', hemiGround: '#2a6a8a', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.5 },
+  // 2026/12/16 追加: 裏ボス龍の戦闘だけのマグマ背景(916)。ステージ16通常戦闘(16)は変えない。
+  // 地平線は龍の黒い体がシルエットで読める明るさの橙にし、地面は黒い岩盤寄りにする。
+  // 光は暖色で味方も沈まない強さにし、霧は龍までの距離で効かせない。
+  916: { skyTop: '#5e2414', skyHorizon: '#c65a24', groundInner: '#6e3a22', groundOuter: '#33201a', hemiSky: '#ffd2ae', hemiGround: '#662a16', hemiIntensity: 0.82, sunColor: '#ffb37a', sunIntensity: 0.56, fogNear: 9, fogFar: 24 }, // 龍のマグマ: 煙る赤茶の空→橙の地平線、黒い岩盤の地面
 };
 const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
   skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
@@ -799,6 +804,7 @@ const STAGE_SKY_LANDMARK_COLORS: Record<number, number> = {
   14: 0xcfeaff, 15: 0xffd9a0, 16: 0xff8a5a, 17: 0x9fe89a,
   101: 0xa8ecd8, 102: 0xffc86a, 103: 0xffe09b, 104: 0x8fd9ff, 105: 0xbdeeff,
   901: 0xfff2b8, // 海上戦闘: 太陽の光輪
+  916: 0xffa04a, // 龍のマグマ: 溶岩の光輪
 };
 
 /** ステージの空に遠景の光輪を置き、空のグラデーションに視線の目印を加える。 */
@@ -908,6 +914,38 @@ function buildBattleGroundTexture(stageNo: number): any {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // 2026/12/16 追加(龍のマグマ916): 黒い岩盤に赤いマグマのひび割れを描く。
+  // 味方・龍の足元が真っ赤に染まらないよう、ひびは細くまばらにする。
+  if (stageNo === 916) {
+    const cracks: { x: number; y: number }[][] = [];
+    for (let i = 0; i < 18; i++) {
+      let x = Math.random() * 256, y = Math.random() * 256;
+      let ang = Math.random() * Math.PI * 2;
+      const pts = [{ x, y }];
+      const segs = 3 + Math.floor(Math.random() * 4);
+      for (let s = 0; s < segs; s++) {
+        ang += (Math.random() - 0.5) * 1.1;
+        x += Math.cos(ang) * (14 + Math.random() * 24);
+        y += Math.sin(ang) * (14 + Math.random() * 24);
+        pts.push({ x, y });
+      }
+      cracks.push(pts);
+    }
+    const strokeCracks = (style: string, width: number) => {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      cracks.forEach((pts) => {
+        ctx.beginPath();
+        pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+        ctx.stroke();
+      });
+    };
+    strokeCracks('rgba(156,36,6,0.65)', 3);
+    strokeCracks('#e64e0a', 1.6);
+    strokeCracks('#ffb02e', 0.8);
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
@@ -1203,10 +1241,84 @@ function buildSeaBattleBackdrop(): any {
   return group;
 }
 
+/**
+ * 龍のマグマ戦闘背景 (2026/12/16 追加): 黒い岩壁・マグマだまり・
+ * 岩を伝う流れ・火の粉。発光素材だけで表現し点光源は増やさない。
+ * 龍の真後ろ中央は空けて、黒と赤の体が背景の赤に同化しないようにする。
+ */
+function buildDragonMagmaBattleBackdrop(): any {
+  const group = new THREE.Group();
+  group.name = 'dragon-magma-battle-backdrop';
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x3a2a24, flatShading: true, roughness: 1 });
+  const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x2a1d17, flatShading: true, roughness: 1 });
+  // 奥の岩壁: 中央を空けて左右に大きな岩の柱を立てる
+  const spires: [number, number, number, number][] = [
+    [-7.5, -10.5, 1.5, 5.2], [-5.2, -11.5, 1.2, 4.0], [-3.4, -12.5, 1.0, 3.0],
+    [3.4, -12.5, 1.0, 3.2], [5.2, -11.5, 1.2, 4.2], [7.5, -10.5, 1.5, 5.0],
+    [-9.5, -7.5, 1.3, 4.2], [9.5, -7.5, 1.3, 4.4],
+  ];
+  spires.forEach(([x, z, r, h], i) => {
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), i % 2 === 0 ? rockMat : rockDarkMat);
+    spire.name = 'dragon-magma-battle-rock';
+    spire.position.set(x, h / 2 - 0.1, z);
+    spire.rotation.y = i * 0.7;
+    group.add(spire);
+  });
+  // マグマだまり: 敵・味方の列の左右と奥に置く(足元中央は空ける)
+  const poolMats = [0x9c2406, 0xf05a0c, 0xffa02a].map((hex) => new THREE.MeshBasicMaterial({ color: hex }));
+  const pools: [number, number, number][] = [
+    [-5.6, -5.2, 1.5], [5.8, -5.6, 1.35], [-6.8, -1.8, 1.1],
+    [7.0, -1.4, 1.0], [-4.2, -8.6, 1.25], [4.4, -8.8, 1.15],
+  ];
+  pools.forEach(([x, z, r]) => {
+    [1, 0.58, 0.24].forEach((s, layer) => {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(r * s, 24), poolMats[layer]);
+      pool.name = layer === 0 ? 'dragon-magma-battle-pool' : 'dragon-magma-battle-pool-core';
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x + layer * 0.22, 0.045 + layer * 0.008, z + layer * 0.1);
+      pool.scale.set(1 - layer * 0.12, 0.72 * (1 + layer * 0.1), 1);
+      group.add(pool);
+    });
+  });
+  // 岩を伝うマグマの流れ(奥の左右。中央は空ける)
+  const fallMat = new THREE.MeshBasicMaterial({ color: 0xff6a12, transparent: true, opacity: 0.92 });
+  const fallCoreMat = new THREE.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.95 });
+  ([[-6.4, -10.2], [-4.4, -11.2], [4.4, -11.2], [6.4, -10.2]] as [number, number][]).forEach(([x, z]) => {
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 3.4), fallMat);
+    fall.name = 'dragon-magma-battle-fall';
+    fall.position.set(x, 1.7, z);
+    group.add(fall);
+    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 3.4), fallCoreMat);
+    core.position.set(x, 1.7, z + 0.02);
+    group.add(core);
+  });
+  // 火の粉(Points1つ、点光源なし)
+  const emberCount = 90;
+  const emberPos = new Float32Array(emberCount * 3);
+  const random = createBattleBackgroundRandom(916);
+  for (let i = 0; i < emberCount; i++) {
+    emberPos[i * 3] = (random() - 0.5) * 15;
+    emberPos[i * 3 + 1] = 0.3 + random() * 3.2;
+    emberPos[i * 3 + 2] = -1 - random() * 9;
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const embers = new THREE.Points(emberGeo, new THREE.PointsMaterial({
+    color: 0xffa03a, size: 0.08, transparent: true, opacity: 0.8, depthWrite: false,
+  }));
+  embers.name = 'dragon-magma-battle-embers';
+  group.add(embers);
+  group.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; });
+  return group;
+}
+(window as any).buildDragonMagmaBattleBackdrop = buildDragonMagmaBattleBackdrop;
+
 function updateBattleBackground(): void {
   // 2026/12/06 追加: 海上の敵船との戦闘は専用の海の背景 (901) を使う。
+  // 2026/12/16 追加: 裏ボス龍との戦闘は専用のマグマ背景 (916) を使う。
   // currentStageNo 自体は代表ステージ (レベル・捕獲・BGMの帯) のまま変えない。
-  const currentStage: number = (window as any).__seaBattleBg ? 901 : (currentStageNo || 1);
+  const isDragonMagmaBattle = (window as any).dragonBossActive === true && currentStageNo === 16;
+  const currentStage: number = (window as any).__seaBattleBg ? 901 : isDragonMagmaBattle ? 916 : (currentStageNo || 1);
   const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   const islandOverlayForBg = document.getElementById('island-overlay');
   const islandVisibleForBg = islandOverlayForBg ? islandOverlayForBg.style.display !== 'none' : false;
@@ -1308,6 +1420,7 @@ function updateBattleBackground(): void {
     battleBgGroup.add(buildBattleSkyLandmark(currentStage));
     if (currentStage === 10) battleBgGroup.add(buildBattleAltarBackdrop());
     if (currentStage === 901) battleBgGroup.add(buildSeaBattleBackdrop());
+    if (currentStage === 916) battleBgGroup.add(buildDragonMagmaBattleBackdrop());
 
     battleHorizonLine = buildBattleHorizonLine(currentStage);
     if (battleHorizonLine) battleBgGroup.add(battleHorizonLine);
@@ -1822,7 +1935,10 @@ function disposeDefendFrontShield(shield: any): void {
 function updateDefendFrontShield(entity: any, model: any): void {
   if (!entity || !model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
   const existing = (model.userData && model.userData.defendFrontShield) || null;
-  const show = !!entity.defending && (entity.hp ?? 1) > 0;
+  // 2026/12/16 修正: 盾マークは守る実行中だけ出す。コマンド選択中は
+  // defending が残っていても出さない(防御効果・カードのバッジは不変)。
+  const show = !!entity.defending && (entity.hp ?? 1) > 0
+    && !!(window as any).isBattleResolving;
   const applyShieldEnv = (shield: any) => (v: number) => {
     if (typeof shield.traverse === 'function') {
       shield.traverse((o: any) => {
@@ -2576,7 +2692,7 @@ function prewarmBattleForStage(stageNo: number): void {
         if (model) {
           // 戦闘配置と同じ enhance を通し、マテリアルの種類を本番とそろえる
           if (typeof enhanceCharacterModel === 'function') {
-            try { enhanceCharacterModel(model, { outlineColor: job.outline, accentColor: job.accent }); } catch (e) { /* noop */ }
+            try { enhanceCharacterModel(model, { outlineColor: job.outline }); } catch (e) { /* noop */ }
           }
           warmModels.push(model);
         }
@@ -2616,6 +2732,35 @@ function tagCharacterMotionIdentity(mesh: any, identityInput: any): void {
   } catch (e) { /* 印付けに失敗しても戦闘は続ける(演出側が名前から解決する) */ }
 }
 
+/**
+ * 2026/12/16 追加: 戦闘モデルから足元の輪(モデル生成時のオーラ輪・
+ * アクセント光輪・装備★5の黄金輪)を取り除く。接地影は残す。
+ * フィールド・図鑑など戦闘外のモデルには触れない。
+ */
+function stripBattleFootRings(model: any): void {
+  if (!model || typeof model.traverse !== 'function') return;
+  const targets: any[] = [];
+  model.traverse((o: any) => {
+    if (!o || o === model) return;
+    const ud = o.userData || {};
+    if (ud.isFootAuraRing || ud.equipmentAura
+      || o.name === 'character-accent-ring' || o.name === 'foot-aura-ring') {
+      targets.push(o);
+    }
+  });
+  for (const o of targets) {
+    if (o.parent) o.parent.remove(o);
+    if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+    const mat = o.material;
+    if (Array.isArray(mat)) mat.forEach((m: any) => { if (m && typeof m.dispose === 'function') m.dispose(); });
+    else if (mat && typeof mat.dispose === 'function') mat.dispose();
+  }
+  if (model.userData && model.userData.characterPresentation) {
+    delete model.userData.characterPresentation.aura;
+  }
+}
+(window as any).stripBattleFootRings = stripBattleFootRings;
+
 function placeBattleModels(): void {
   clearBattleModels();
   // 2026/12/03 追加: この戦闘に巨大ボス(おにぎりロード)がいる場合、その実寸(ワールド高さ)を
@@ -2650,10 +2795,8 @@ function placeBattleModels(): void {
     const m = heroModel ? heroModel : blockyHero ? blockyHero : isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']), appearance: f.appearance, gender: f.gender }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
-    const allyAccent = typeof window.getCharacterAccentColor === 'function'
-      ? window.getCharacterAccentColor(f.typeRef?.element || (f.isTrainer ? 'light' : undefined), 0x86c9ff)
-      : 0x86c9ff;
-    if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x272447, accentColor: allyAccent, accentIntensity: 0.28 });
+    // 2026/12/16 変更: 戦闘では足元のアクセント光輪を付けない。
+    if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x272447 });
     if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(m, f);
     if (typeof window.getFreshnessTintHex === 'function') {
       const tint = window.getFreshnessTintHex(f);
@@ -2721,6 +2864,7 @@ function placeBattleModels(): void {
     if (typeof f.hp === 'number' && f.hp <= 0 && typeof (window as any).applyFaintFinalPose === 'function') {
       (window as any).applyFaintFinalPose(m);
     }
+    stripBattleFootRings(m);
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -2731,9 +2875,6 @@ function placeBattleModels(): void {
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
-      const enemyAccent = typeof window.getCharacterAccentColor === 'function'
-        ? window.getCharacterAccentColor(e.type?.element, 0xff617a)
-        : 0xff617a;
       const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
       // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
       const isNightmareClown = !!(e as any).isNightmareClown;
@@ -2742,9 +2883,8 @@ function placeBattleModels(): void {
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
       // 2026/12/13追加: 裏ボス ロックチョコゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
       const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
-      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown || isMoldyCaptain)
-        ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
-        : { outlineColor: 0x2d2030 });
+      // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
       const bounds = new THREE.Box3().setFromObject(m);
@@ -2814,6 +2954,7 @@ function placeBattleModels(): void {
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);
       }
+      stripBattleFootRings(m);
       battleScene.add(m);
       enemyBattleModels.push(m);
     });
@@ -2895,14 +3036,10 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   }
   if (!model) model = buildRoomBattleFallbackModel(fighter);
 
-  const accent = typeof window.getCharacterAccentColor === 'function'
-    ? window.getCharacterAccentColor(fighter.element, side === 'ally' ? 0x86c9ff : 0xff617a)
-    : (side === 'ally' ? 0x86c9ff : 0xff617a);
+  // 2026/12/16 変更: 対戦でも足元のアクセント光輪を付けない。
   if (typeof window.enhanceCharacterModel === 'function') {
     window.enhanceCharacterModel(model, {
       outlineColor: side === 'ally' ? 0x272447 : 0x2d2030,
-      accentColor: accent,
-      accentIntensity: 0.32,
     });
   }
 
@@ -2935,6 +3072,7 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   model.userData.baseZ = side === 'ally' ? 0.12 : -2.95;
   // 2026/12/02 追加(常時武器): 対戦のモデルは名前しか持っていないので、名前から武器を決める。
   ensureModelArmNodes(model, { name: fighter.name, weaponKind: weaponKindForName(descriptor?.typeName || fighter.name) });
+  stripBattleFootRings(model);
   return model;
 }
 

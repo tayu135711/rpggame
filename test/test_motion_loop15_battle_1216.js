@@ -254,10 +254,10 @@ const guardAll = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [
     bb.outerWorld > bs.outerWorld && Math.abs(bs.outerWorld - 0.58) < 0.01
     && Math.abs(bb.groupScale * 0.60 - bb.outerWorld) < 1e-9,
     `small=${bs.outerWorld} big=${bb.outerWorld}`);
-  check('足元リング: アニメーション中も実寸倍率を掛け続ける(時間は不変)',
+  // 2026/12/16 変更: ボスための足元輪は削除済み。回復リング(一瞬の演出)は従来どおり
+  check('足元リング: 回復リングは実寸倍率を掛け続け、ボスため輪は無い',
     fxSrc.includes('healRingLayout.localScale * (1 + eased * 1.9)')
-    && fxSrc.includes('bossGlowLayout.groupScale * pulse')
-    && fxSrc.includes('const duration = 1050;'));
+    && !fxSrc.includes('bossGlowLayout.groupScale * pulse'));
 }
 
 // ---------- 9(協力): 単体クリーン / 単体回復+バフ ----------

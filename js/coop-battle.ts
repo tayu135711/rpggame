@@ -1756,6 +1756,26 @@ function coopSanitizeAuthorityState(rawState: any, current?: CoopBattleState | n
   state.bossDotPct = coopClampNum(state.bossDotPct, 0, 100, 0);
   state.bossDotLabel = (typeof state.bossDotLabel === 'string') ? state.bossDotLabel.slice(0, 32) : undefined;
   state.bossConfuseTurns = turns(state.bossConfuseTurns);
+  // 2026/12/16 修正(フロント監査候補1): turn系stateで素通しだった項目を丸める。
+  // botOwners が型違い/巨大配列だと情報バー更新が例外・固まりの原因になるため、
+  // 現在の状態があればそちらに固定し、無ければ形式・枠上限で切り捨てる。
+  state.bossAngerTurns = turns(state.bossAngerTurns);
+  state.bossGlareTurns = turns(state.bossGlareTurns);
+  const sanitizeLastSkill = (raw: any, nameKey: string): any => {
+    if (!raw || typeof raw !== 'object') return null;
+    const skill = raw.skill ? coopSanitizeSkill(raw.skill) : null;
+    if (!skill) return null;
+    return { skill, [nameKey]: String(raw[nameKey] || '').slice(0, 64) };
+  };
+  state.lastAllySkill = sanitizeLastSkill(state.lastAllySkill, 'fighterName');
+  state.lastEnemySkill = sanitizeLastSkill(state.lastEnemySkill, 'enemyName');
+  const botSrc: any = (current && Array.isArray(current.botOwners)) ? current : state;
+  state.botOwners = coopSanitizeBotOwners(botSrc.botOwners, 0);
+  const botNamesRaw2 = (botSrc.botNames && typeof botSrc.botNames === 'object' && !Array.isArray(botSrc.botNames)) ? botSrc.botNames : {};
+  state.botNames = {};
+  for (const bo of state.botOwners) {
+    if (typeof botNamesRaw2[bo] === 'string') state.botNames[bo] = botNamesRaw2[bo].slice(0, 64);
+  }
   state.minions = (Array.isArray(state.minions) ? state.minions : []).slice(0, 16).map((m: any) => {
     const src = (m && typeof m === 'object') ? m : {};
     const maxHp = Math.round(coopClampNum(src.maxHp, 1, 1000000000, 1));
@@ -1774,6 +1794,8 @@ function coopSanitizeAuthorityState(rawState: any, current?: CoopBattleState | n
       spdDebuffTurns: turns(src.spdDebuffTurns),
       boundTurns: turns(src.boundTurns),
       confuseTurns: turns(src.confuseTurns),
+      angerTurns: turns(src.angerTurns),
+      glareTurns: turns(src.glareTurns),
     };
   });
   state.retiredOwners = (Array.isArray(state.retiredOwners) ? state.retiredOwners : [])
@@ -1815,6 +1837,28 @@ function coopSanitizeAuthorityState(rawState: any, current?: CoopBattleState | n
       out[k] = mult(src[k]);
     }
     out.critBuffPct = coopClampNum(src.critBuffPct, 0, 100, 0);
+    // 見た目情報も開始時スナップショットと同じ基準で丸める(drawn素通し防止)
+    for (const k of ['appearance', 'gender', 'form', 'skin']) {
+      out[k] = (typeof src[k] === 'string') ? src[k].slice(0, 64) : undefined;
+    }
+    out.isTrainer = !!src.isTrainer;
+    out.evolved = !!src.evolved;
+    out.formColor = (typeof src.formColor === 'number' && Number.isFinite(src.formColor))
+      ? Math.floor(coopClampNum(src.formColor, 0, 0xffffff, 0)) : undefined;
+    const drawnRaw = (src.drawn && typeof src.drawn === 'object') ? src.drawn : null;
+    out.drawn = drawnRaw ? {
+      primaryElement: COOP_ELEMENTS.includes(drawnRaw.primaryElement) ? drawnRaw.primaryElement : out.element,
+      secondaryElement: COOP_ELEMENTS.includes(drawnRaw.secondaryElement) ? drawnRaw.secondaryElement : null,
+      primaryColor: Math.floor(coopClampNum(drawnRaw.primaryColor, 0, 0xffffff, 0xcccccc)),
+      secondaryColor: Math.floor(coopClampNum(drawnRaw.secondaryColor, 0, 0xffffff, 0x888888)),
+      aspect: coopClampNum(drawnRaw.aspect, 0.55, 1.8, 1),
+      coverage: coopClampNum(drawnRaw.coverage, 0.15, 1, 0.5),
+      spikeCount: Math.floor(coopClampNum(drawnRaw.spikeCount, 0, 6, 2)),
+      imageDataUrl: (typeof drawnRaw.imageDataUrl === 'string' && drawnRaw.imageDataUrl.length <= 20000
+        && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(drawnRaw.imageDataUrl)) ? drawnRaw.imageDataUrl : undefined,
+      iconUrl: (typeof drawnRaw.iconUrl === 'string' && drawnRaw.iconUrl.length <= 20000
+        && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(drawnRaw.iconUrl)) ? drawnRaw.iconUrl : undefined,
+    } : null;
     return out as CoopFighterState;
   });
   return state;
@@ -1842,6 +1886,50 @@ function coopSanitizeEvents(rawEvents: any): CoopEvent[] {
     for (const k of ['actorRef', 'targetRef', 'coverRef', 'coveredRef', 'skillName', 'status', 'statusLabel']) {
       if (ev[k] !== undefined) out[k] = (typeof ev[k] === 'string') ? ev[k].slice(0, 64) : undefined;
     }
+    // 2026/12/16 修正(フロント監査候補2): 再生側が使う残りの数値・配列も丸める。
+    // 型違い/巨大配列で再生が例外・固まりにならないようにする。
+    const statuses = ['atkDown', 'defDown', 'spdDown', 'bind', 'confuse', 'anger', 'glare', 'poison', 'burn'];
+    if (ev.status !== undefined) out.status = statuses.includes(ev.status) ? ev.status : undefined;
+    if (ev.statusTurns !== undefined) out.statusTurns = Math.floor(coopClampNum(ev.statusTurns, 0, 99, 0));
+    if (ev.statusMult !== undefined) out.statusMult = coopClampNum(ev.statusMult, 0, 10, 1);
+    if (ev.mpCost !== undefined) out.mpCost = Math.round(coopClampNum(ev.mpCost, 0, 9999, 0));
+    if (ev.desperateIntensity !== undefined) out.desperateIntensity = coopClampNum(ev.desperateIntensity, 0, 1, 0);
+    for (const k of ['crit', 'weak', 'shieldHit', 'shieldRegen', 'cleanse', 'targetDown', 'explosion', 'summon',
+      'chargeStart', 'fighterChargeStart', 'chargeRelease', 'counter', 'covered', 'mimic', 'bigAttack',
+      'aoe', 'dot', 'phase2', 'enrage', 'whiff', 'selfDamage', 'aoeHit', 'chargeInterrupted']) {
+      if (ev[k] !== undefined) out[k] = !!ev[k];
+    }
+    if (ev.actorKind !== undefined) out.actorKind = ['fighter', 'boss', 'minion'].includes(ev.actorKind) ? ev.actorKind : undefined;
+    if (ev.motion !== undefined) out.motion = (typeof ev.motion === 'string') ? ev.motion.slice(0, 64) : undefined;
+    if (ev.skillRole !== undefined) out.skillRole = (typeof ev.skillRole === 'string') ? ev.skillRole.slice(0, 32) : undefined;
+    out.buffStates = (Array.isArray(ev.buffStates) ? ev.buffStates : []).slice(0, 16)
+      .filter((b: any) => b && typeof b === 'object').map((b: any) => ({
+        index: Math.floor(coopClampNum(b.index, -1, 15, -1)),
+        mp: Math.round(coopClampNum(b.mp, 0, 100000, 0)),
+        atkBuffMult: coopClampNum(b.atkBuffMult, 0, 10, 1),
+        atkBuffTurns: Math.floor(coopClampNum(b.atkBuffTurns, 0, 99, 0)),
+        defBuffMult: coopClampNum(b.defBuffMult, 0, 10, 1),
+        defBuffTurns: Math.floor(coopClampNum(b.defBuffTurns, 0, 99, 0)),
+        spdBuffMult: coopClampNum(b.spdBuffMult, 0, 10, 1),
+        spdBuffTurns: Math.floor(coopClampNum(b.spdBuffTurns, 0, 99, 0)),
+        critBuffPct: coopClampNum(b.critBuffPct, 0, 100, 0),
+        critBuffTurns: Math.floor(coopClampNum(b.critBuffTurns, 0, 99, 0)),
+        tauntTurns: Math.floor(coopClampNum(b.tauntTurns, 0, 99, 0)),
+        coverTurns: Math.floor(coopClampNum(b.coverTurns, 0, 99, 0)),
+        coverMult: coopClampNum(b.coverMult, 0, 10, 0.7),
+        counterStanceTurns: Math.floor(coopClampNum(b.counterStanceTurns, 0, 99, 0)),
+        counterMult: coopClampNum(b.counterMult, 0, 10, 0.7),
+        bound: !!b.bound,
+        boundTurns: Math.floor(coopClampNum(b.boundTurns, 0, 99, 0)),
+      }));
+    if (!out.buffStates.length) out.buffStates = undefined;
+    out.mpRestoreTargets = (Array.isArray(ev.mpRestoreTargets) ? ev.mpRestoreTargets : []).slice(0, 16)
+      .filter((t: any) => t && typeof t === 'object').map((t: any) => ({
+        index: Math.floor(coopClampNum(t.index, -1, 15, -1)),
+        mp: Math.round(coopClampNum(t.mp, 0, 100000, 0)),
+        amount: Math.round(coopClampNum(t.amount, 0, 100000, 0)),
+      }));
+    if (!out.mpRestoreTargets.length) out.mpRestoreTargets = undefined;
     if (ev.minion && typeof ev.minion === 'object') {
       const maxHp = Math.round(coopClampNum(ev.minion.maxHp, 1, 1000000000, 1));
       out.minion = {

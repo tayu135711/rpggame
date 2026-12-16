@@ -1218,9 +1218,44 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
       hat.scale.setScalar(signatureHead.scale * (1.12 + (headItem.rarity || 1) * 0.035));
       hat.position.set(signatureHead.x, signatureHead.y, signatureHead.z);
       hat.rotation.z = signatureHead.tiltZ || 0;
+    } else if (model.userData.isBlockyHero && model.userData.head) {
+      // 2026/12/16 修正: ブロック型主人公の四角い頭に対して、丸い頭基準の帽子が
+      // ★1〜3・5で小さく頭頂へ載るだけになっていた(帽子幅/頭幅 0.62〜0.95)。
+      // 頭ノード実寸から横幅と下端を決め、縦だけは従来倍率に寄せて高くしすぎない。
+      // width=帽子全体の幅/頭幅、bottom=(帽子下端-頭頂)/頭高。
+      // ★5は光輪を含む全体幅で測るため、王冠本体が頭幅程度になるよう大きめに取る。
+      const rarity = Math.max(1, Math.min(5, Math.round(headItem.rarity || 1)));
+      const fit = [
+        null,
+        { width: 1.10, heightScale: 1.28, bottom: -0.16 },
+        { width: 1.20, heightScale: 1.28, bottom: -0.05 },
+        { width: 1.10, heightScale: 1.38, bottom: -0.15 },
+        { width: 1.12, heightScale: 1.00, bottom: 0.01 },
+        { width: 1.34, heightScale: 1.28, bottom: -0.05 },
+      ][rarity]!;
+      model.updateMatrixWorld?.(true);
+      const headBox = new THREE.Box3().setFromObject(model.userData.head);
+      headBox.applyMatrix4(new THREE.Matrix4().copy(model.matrixWorld).invert());
+      const hatBox = new THREE.Box3().setFromObject(hat);
+      const headWidth = Math.max(headBox.max.x - headBox.min.x, headBox.max.z - headBox.min.z);
+      const headBoxHeight = headBox.max.y - headBox.min.y;
+      const hatWidth = Math.max(hatBox.max.x - hatBox.min.x, hatBox.max.z - hatBox.min.z);
+      if (headWidth > 0 && headBoxHeight > 0 && hatWidth > 0) {
+        const scaleXZ = headWidth * fit.width / hatWidth;
+        const scaleY = heroHatScale * (1.12 + rarity * 0.035) * fit.heightScale;
+        hat.scale.set(scaleXZ, scaleY, scaleXZ);
+        hat.position.set(
+          centerX - (hatBox.min.x + hatBox.max.x) / 2 * scaleXZ,
+          topY + headBoxHeight * fit.bottom - hatBox.min.y * scaleY,
+          centerZ - (hatBox.min.z + hatBox.max.z) / 2 * scaleXZ,
+        );
+      } else {
+        hat.scale.setScalar(heroHatScale * (1.12 + rarity * 0.035));
+        hat.position.set(centerX, topY + headHeight * 0.015, centerZ);
+      }
     } else {
       hat.scale.setScalar(heroHatScale * (1.12 + (headItem.rarity || 1) * 0.035));
-      hat.position.set(centerX, topY + (model.userData.isBlockyHero ? headHeight * 0.015 : -headHeight * 0.06), centerZ);
+      hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
     }
     model.add(hat);
   }

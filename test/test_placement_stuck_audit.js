@@ -205,6 +205,7 @@ console.log('\n仲間の追従:');
     extractFunction(party, 'moveFollowerToward'),
     extractFunction(party, 'placeFollowerBehindLeader'),
     extractFunction(party, 'followerLagParts'),
+    extractFunction(party, 'followerSoftAbsSin01'), // loop58
     extractFunction(party, 'updateFollowerWalkMotion'),
     // 2026/12/16 追随: ワープ検知の前回位置も一緒に用意する
     extractFunction(party, 'followerDampK'),

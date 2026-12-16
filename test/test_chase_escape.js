@@ -70,7 +70,7 @@ check('配線: 捕まるとプレイヤーと仲間が振り出しへ戻る', st
 check('配線: 捕まると亡霊が消える', stage11.includes('enemies.splice(idx, 1)') && stage11.includes('stage11ChaseCaughtOnce = true'));
 check('配線: 再出現は振り出しから離れたときだけ(捕まった後)', stage11.includes('distFromEntrance > 10 || (!stage11ChaseCaughtOnce && stage11ChaseElapsed > 25)'));
 check('配線: 完了はゲート到達だけ(撃破経路なし)', !stage11.includes("finishStage11Chase('defeat')") && stage11.includes('finishStage11Chase();'));
-check('配線: 捕まったことが分かる表示', stage11.includes('ふりだしへ もどされた'));
+check('配線: 捕まったことが分かる表示', stage11.includes('ふりだしに戻された'));
 check('非波及: ピエロは従来どおり捕まると戦闘(逃げられる)', mazeGenerate.includes('isNightmareClown: true') && mazeGenerate.includes('fleeableEvent: true') && !mazeGenerate.includes('ghostReturnOnCatch'));
 check('非波及: ステージ7の寄せた敵は従来どおり', stage7.includes('stage7Lured') && !stage7.includes('ghostReturnOnCatch'));
 // 2026/12/13 変更: 壁ミミックだけ chaseEventSpeed で速くする。指定が無い亡霊等は従来の4.35

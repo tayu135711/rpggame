@@ -47,11 +47,11 @@ check('パン壁の満腹判定は栄養バッファ(胃袋)とは無関係',
 check('パン壁は近道の辺だけに置かれる (本線の形を変えない)',
   /stage8FindShortcutEdges\(grid, cols, rows, stairCell, fermentKeys, 5, 2\)/.test(stage8Src));
 check('満腹表示で「近道」「食べなくても進める」が分かる',
-  stage8Src.includes('この壁は近道だよ。食べなくても回り道で先へ進める'));
+  stage8Src.includes('この壁は近道。回り道でも進める'));
 check('パン壁の上限表示は栄養の満ちと混同しない文言',
-  stage8Src.includes('もう食べられない……この壁は近道だよ') && !stage8Src.includes('おなか いっぱい'));
-check('満腹表示で「入り直すと また食べられる」が分かる',
-  stage8Src.includes('入り直すと また食べられる'));
+  stage8Src.includes('もう食べられない。この壁は近道') && !stage8Src.includes('おなか いっぱい'));
+check('満腹表示で「入り直すと食べられる」が分かる',
+  stage8Src.includes('入り直すと食べられる'));
 check('旧い満腹表示(進めないと読める文言)が残っていない',
   !stage8Src.includes('おなか いっぱい……入り直すと また食べられそうだ')
   && !stage8Src.includes('パンの壁だ。でも おなか いっぱい……'));

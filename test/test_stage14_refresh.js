@@ -79,9 +79,9 @@ check('鮮度: 野菜室は通常どおり(罰なし)', stage14ZoneFreshnessMult
 check('鮮度: 冷蔵棚は冷蔵庫(FRIDGE_DECAY_MULT=0.1)と同じ', stage14ZoneFreshnessMult('fridge') === 0.1);
 check('鮮度: 冷凍棚は冷蔵棚の半分', stage14ZoneFreshnessMult('freezer') === 0.05);
 check('案内: 温度帯の文が鮮度の進みを伝える',
-  stage14ZoneToastText('freezer').includes('鮮度がほとんど進まない')
-  && stage14ZoneToastText('fridge').includes('ゆっくり')
-  && stage14ZoneToastText('veggie').includes('ふつうに進む'));
+  stage14ZoneToastText('freezer').includes('鮮度がほぼ進まない')
+  && stage14ZoneToastText('fridge').includes('鮮度の進みが遅い')
+  && stage14ZoneToastText('veggie').includes('通常どおり進む'));
 check('案内: 凍った床の近接案内が雪の岸での止まり方を伝える',
   jellyNearHintText('ice').includes('凍った床') && jellyNearHintText('ice').includes('雪の岸'));
 

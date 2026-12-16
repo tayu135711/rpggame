@@ -505,7 +505,7 @@ function spawnStage11Chaser(): void {
   stage11ChaseActive = true;
   stage11ChaseSetVignette(true);
   if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
-  showToast('……うしろから、なにかが くる！ ボスの間のゲートまで にげて！', { duration: 4200 });
+  showToast('亡霊が追ってくる。ゲートまで逃げる', { duration: 4200 });
 }
 
 // 2026/12/11 変更: 完了は「ゲートまで逃げ切る」だけになった(戦闘で倒す経路は廃止)
@@ -555,7 +555,7 @@ function onStage11GhostCaught(): void {
   fieldPartyModels.forEach((m, i) => {
     m.position.set(stage11EntranceX + (i - 1) * 0.7, 0, Math.max(stage11EntranceZ - 1.3 * (i + 1), stage11EntranceZ - 1.1));
   });
-  showToast('つかまった！ 亡霊に ふりだしへ もどされた……', { duration: 4200 });
+  showToast('捕まった。ふりだしに戻された', { duration: 4200 });
 }
 window.onStage11GhostCaught = onStage11GhostCaught;
 
@@ -608,12 +608,12 @@ function updateStage11Darkness(dt: number) {
 
   if (stage11TimeLeftMs <= STAGE11_TIME_WARNING_AT_MS && stage11TimeLeftMs > 0 && !stage11TimeWarned) {
     stage11TimeWarned = true;
-    showToast('暗闇が せまっている……「あかりの捧げもの」を さがそう');
+    showToast('暗闇が迫っている。あかりの捧げものを探す');
   }
 
   if (stage11TimeLeftMs <= 0) {
     // 制限時間切れ → 恐怖に飲まれて島(拠点)まで強制送還される
-    showToast('……なにも 見えない。こわくなって、しまへ もどされてしまった。');
+    showToast('暗闇で島に戻された');
     openIslandOverlay();
   }
 }

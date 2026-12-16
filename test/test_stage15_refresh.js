@@ -76,8 +76,8 @@ check('速度: 湿った区間の中は遅く、干すと戻る',
   stage15MoveSpeedMultAt([{ minX: 0, maxX: 5, minZ: 0, maxZ: 5, dried: false }], 2, 2) === 0.45
   && stage15MoveSpeedMultAt([{ minX: 0, maxX: 5, minZ: 0, maxZ: 5, dried: true }], 2, 2) === 1);
 check('案内: スイッチの文が浮く・沈むを伝える',
-  stage15SwitchToastText(true).includes('浮き上がった')
-  && stage15SwitchToastText(false).includes('沈んでいく'));
+  stage15SwitchToastText(true).includes('浮いた')
+  && stage15SwitchToastText(false).includes('沈む'));
 
 // ---- 配置シミュレーション(実配置と同じ順序・条件) ----
 const COLS = 11, ROWS = 11;

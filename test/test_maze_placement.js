@@ -713,7 +713,7 @@ console.log('--- 配線の静的チェック ---');
   check('トレーナーは距離帯40〜60%で選ぶ', gen.includes("ledger.pick('trainer'") || gen.includes("pick('trainer', {"));
   check('チョコの川の配置検証と上流成分の打ち消しがある',
     gen.includes('function validateChocoRiverPlacement') && gen.includes('function chocoRiverRemoveUpstreamComponent')
-    && gen.includes('流れが強くて 逆らえない'));
+    && gen.includes('チョコの川。流れに逆らえない'));
   check('main.ts が川の上流成分を打ち消す', read('js/main.ts').includes('chocoRiverRemoveUpstreamComponent'));
   // 迷宮再設計 Phase 1(ステージ1パイロット)の配線
   const stage1 = read('js/maze-stage1.ts');

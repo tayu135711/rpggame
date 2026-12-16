@@ -1014,6 +1014,9 @@ const minimapZoomCtx      = minimapZoomCanvas ? minimapZoomCanvas.getContext('2d
 let currentMazeGrid: MazeCell[][] | null = null;   // setupStage時点の grid (壁情報)
 let currentMazeFloorIdx: number = 0;               // 今のフロアの階数(0=1かい, 1=2かい)。resetExploration がラベルから記録する
 let exploredCells: boolean[][]   = [];     // [r][c] = true/false (訪れたことがあるか)
+// 2026/12/16 追加(軽量化): ミニマップ静的レイヤーのキャッシュ判定用。
+// 探索マスが新しく開いたときだけ進める(毎フレームの全描画を避ける)。
+let exploredCellsVersion = 0;
 let minimapZoomOpen: boolean  = false;
 /** 現在挑戦中のステージ番号 */
 let currentStageNo: number | null   = null;
@@ -1042,6 +1045,7 @@ function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number
   // 2026/12/09 追加: わな配置が階数を使うため、ラベルから階数を記録する
   currentMazeFloorIdx = (stageLabel && stageLabel.indexOf('2かい') >= 0) ? 1 : 0;
   exploredCells = [];
+  exploredCellsVersion++;
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
   for (let r = 0; r < rows; r++) exploredCells.push(new Array(cols).fill(false));
@@ -1077,7 +1081,10 @@ function updateExploration(): void {
     for (let dc = -1; dc <= 1; dc++) {
       const rr = r + dr, cc = c + dc;
       if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
-      if (exploredCells[rr]) exploredCells[rr][cc] = true;
+      if (exploredCells[rr] && !exploredCells[rr][cc]) {
+        exploredCells[rr][cc] = true;
+        exploredCellsVersion++;
+      }
     }
   }
   renderMinimap();
@@ -1248,6 +1255,59 @@ function minimapExitMarker(): { r: number; c: number; kind: string } | null {
 }
 window.minimapExitMarker = minimapExitMarker;
 
+
+/* ---------------------------------------------------------
+   ミニマップ静的レイヤーのキャッシュ (2026/12/16 追加・軽量化)
+   探索マス・壁・ゲート・宝箱・回復地点は、変化したときだけ
+   描き直せばよいのに、従来は毎フレーム全マス(最大225マス)を
+   canvasへ描き直していた。静的な部分をオフスクリーンcanvasへ
+   1回だけ描いて使い回し、毎フレームは drawImage と、動く
+   敵・ボス・プレイヤー矢印・出口だけを描く。描く内容・色・
+   順序は従来と同じで、見た目は変わらない。
+   変化の検知: 探索マスの版数、グリッド/探索配列の差し替え、
+   宝箱の開封数、秘密の解決数、回復地点の消滅数、ゲート壁の
+   矩形一覧、川の本数とマス数。どれか変われば描き直す。
+--------------------------------------------------------- */
+interface MinimapStaticCacheEntry {
+  canvas: HTMLCanvasElement;
+  sig: string;
+  grid: MazeCell[][] | null;
+  explored: boolean[][];
+}
+const minimapStaticCache = new Map<number, MinimapStaticCacheEntry>();
+let minimapStaticCacheHits = 0;
+let minimapStaticCacheMisses = 0;
+function minimapStaticSignature(size: number, rows: number, cols: number): string {
+  let chestOpened = 0, chestTotal = 0;
+  if (typeof chests !== 'undefined' && Array.isArray(chests)) {
+    chestTotal = chests.length;
+    for (const ch of chests) if (ch.opened) chestOpened++;
+  }
+  let secretResolved = 0, secretTotal = 0;
+  if (typeof stageSecrets !== 'undefined' && Array.isArray(stageSecrets)) {
+    secretTotal = stageSecrets.length;
+    for (const secret of stageSecrets) if (secret.resolved) secretResolved++;
+  }
+  let healGone = 0, healTotal = 0;
+  if (typeof healSpots !== 'undefined' && Array.isArray(healSpots)) {
+    healTotal = healSpots.length;
+    for (const spot of healSpots) if (spot.gone || !spot.mesh) healGone++;
+  }
+  let riverCells = 0, riverTotal = 0;
+  if (typeof chocoRivers !== 'undefined' && Array.isArray(chocoRivers)) {
+    riverTotal = chocoRivers.length;
+    for (const river of chocoRivers) riverCells += (river.cells ?? []).length;
+  }
+  const gateSig = minimapGateWallRects()
+    .map(r => `${r.minX},${r.maxX},${r.minZ},${r.maxZ}`).join(';');
+  return [size, rows, cols, exploredCellsVersion,
+    typeof currentStageNo === 'number' ? currentStageNo : -1,
+    chestTotal, chestOpened, secretTotal, secretResolved,
+    healTotal, healGone, riverTotal, riverCells, gateSig].join('|');
+}
+window.minimapStaticCacheStats = (): { hits: number; misses: number } =>
+  ({ hits: minimapStaticCacheHits, misses: minimapStaticCacheMisses });
+
 /** 1つのcanvasにミニマップを描画する共通処理 */
 function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void {
   if (!ctx || !currentMazeGrid) return;
@@ -1260,9 +1320,34 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   const cell = size / Math.max(cols, rows);
   const offsetX = (size - cols * cell) / 2;
   const offsetY = (size - rows * cell) / 2;
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = '#0c0a10';
-  ctx.fillRect(0, 0, size, size);
+  // 静的レイヤー: 変化が無ければオフスクリーンの絵を使い回す
+  const staticSig = minimapStaticSignature(size, rows, cols);
+  let staticEntry = minimapStaticCache.get(size);
+  const staticHit = !!staticEntry && staticEntry.sig === staticSig
+    && staticEntry.grid === currentMazeGrid && staticEntry.explored === exploredCells;
+  let sctx: CanvasRenderingContext2D | null = null;
+  if (staticHit && staticEntry) {
+    minimapStaticCacheHits++;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(staticEntry.canvas, 0, 0);
+  } else {
+    minimapStaticCacheMisses++;
+    try {
+      const canvas = staticEntry ? staticEntry.canvas : document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      sctx = canvas.getContext('2d');
+      if (sctx) {
+        staticEntry = { canvas, sig: staticSig, grid: currentMazeGrid, explored: exploredCells };
+        minimapStaticCache.set(size, staticEntry);
+      }
+    } catch (e) { sctx = null; }
+    if (!sctx) sctx = ctx; // オフスクリーンが使えない環境では従来どおり直接描く
+  }
+  if (sctx) {
+  sctx.clearRect(0, 0, size, size);
+  sctx.fillStyle = '#0c0a10';
+  sctx.fillRect(0, 0, size, size);
 
   const riverCells = minimapRiverCellKeys();
   for (let r = 0; r < rows; r++) {
@@ -1276,18 +1361,18 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
       // (2026/12/14 追加: 周囲3x3開放でこうしたマスも見えるようになったため)。
       const solid = !!(wcell && wcell.walls && wcell.walls.N && wcell.walls.S && wcell.walls.E && wcell.walls.W);
       // 川のマスはチョコ色にして、流れのある場所だと分かるようにする
-      ctx.fillStyle = solid ? '#8a7a5f' : (riverCells.has(`${r},${c}`) ? '#8a5a33' : '#5a4c3e');
-      ctx.fillRect(x, y, cell, cell);
+      sctx.fillStyle = solid ? '#8a7a5f' : (riverCells.has(`${r},${c}`) ? '#8a5a33' : '#5a4c3e');
+      sctx.fillRect(x, y, cell, cell);
 
       if (wcell && wcell.walls) {
-        ctx.strokeStyle = '#f0e6cc';
-        ctx.lineWidth = Math.max(1, cell * 0.1);
-        ctx.beginPath();
-        if (wcell.walls.N) { ctx.moveTo(x, y);        ctx.lineTo(x + cell, y); }
-        if (wcell.walls.S) { ctx.moveTo(x, y + cell);  ctx.lineTo(x + cell, y + cell); }
-        if (wcell.walls.E) { ctx.moveTo(x + cell, y);  ctx.lineTo(x + cell, y + cell); }
-        if (wcell.walls.W) { ctx.moveTo(x, y);         ctx.lineTo(x, y + cell); }
-        ctx.stroke();
+        sctx.strokeStyle = '#f0e6cc';
+        sctx.lineWidth = Math.max(1, cell * 0.1);
+        sctx.beginPath();
+        if (wcell.walls.N) { sctx.moveTo(x, y);        sctx.lineTo(x + cell, y); }
+        if (wcell.walls.S) { sctx.moveTo(x, y + cell);  sctx.lineTo(x + cell, y + cell); }
+        if (wcell.walls.E) { sctx.moveTo(x + cell, y);  sctx.lineTo(x + cell, y + cell); }
+        if (wcell.walls.W) { sctx.moveTo(x, y);         sctx.lineTo(x, y + cell); }
+        sctx.stroke();
       }
     }
   }
@@ -1299,14 +1384,14 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     const wz = (z: number): number => offsetY + (z / cellConst + (rows - 1) / 2 + 0.5) * cell;
     const seen = (p: { r: number; c: number }): boolean =>
       p.r >= 0 && p.r < rows && p.c >= 0 && p.c < cols && !!exploredCells[p.r] && !!exploredCells[p.r]![p.c];
-    ctx.fillStyle = '#f0e6cc';
+    sctx.fillStyle = '#f0e6cc';
     for (const rect of minimapGateWallRects()) {
       const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
       const horiz = (rect.maxX - rect.minX) > (rect.maxZ - rect.minZ);
       const a = worldToCell(horiz ? cx : cx - 0.6, horiz ? cz - 0.6 : cz);
       const b = worldToCell(horiz ? cx : cx + 0.6, horiz ? cz + 0.6 : cz);
       if (!seen(a) && !seen(b)) continue;
-      ctx.fillRect(wx(rect.minX), wz(rect.minZ), wx(rect.maxX) - wx(rect.minX), wz(rect.maxZ) - wz(rect.minZ));
+      sctx.fillRect(wx(rect.minX), wz(rect.minZ), wx(rect.maxX) - wx(rect.minX), wz(rect.maxZ) - wz(rect.minZ));
     }
   }
 
@@ -1315,12 +1400,12 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   minimapChestMarkers().forEach(m => {
     if (m.r < 0 || m.r >= rows || m.c < 0 || m.c >= cols) return;
     const x = offsetX + m.c * cell + cell / 2, y = offsetY + m.r * cell + cell / 2;
-    ctx.fillStyle = '#ffd24a';
-    ctx.strokeStyle = '#2b1810';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x, y, cell * 0.16, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
+    sctx.fillStyle = '#ffd24a';
+    sctx.strokeStyle = '#2b1810';
+    sctx.lineWidth = 1;
+    sctx.beginPath();
+    sctx.arc(x, y, cell * 0.16, 0, Math.PI * 2);
+    sctx.fill(); sctx.stroke();
   });
 
   // 回復地点アイコン (見つけたマスのみ。使用済みで消えた泉は出さない)
@@ -1329,18 +1414,22 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     const { r, c } = worldToCell(spot.mesh.position.x, spot.mesh.position.z);
     if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
     const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
-    ctx.fillStyle = '#6fe0d0';
-    ctx.strokeStyle = '#0e5a50';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y - cell * 0.18);
-    ctx.lineTo(x + cell * 0.14, y);
-    ctx.lineTo(x, y + cell * 0.18);
-    ctx.lineTo(x - cell * 0.14, y);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    sctx.fillStyle = '#6fe0d0';
+    sctx.strokeStyle = '#0e5a50';
+    sctx.lineWidth = 1;
+    sctx.beginPath();
+    sctx.moveTo(x, y - cell * 0.18);
+    sctx.lineTo(x + cell * 0.14, y);
+    sctx.lineTo(x, y + cell * 0.18);
+    sctx.lineTo(x - cell * 0.14, y);
+    sctx.closePath();
+    sctx.fill(); sctx.stroke();
   });
-
+  if (sctx !== ctx && staticEntry) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(staticEntry.canvas, 0, 0);
+  }
+  }
   // ボスアイコン (見つけたマスのみ)
   enemies.forEach(e => {
     if (!e.isBoss || !e.alive || !e.mesh) return;

@@ -1427,8 +1427,13 @@ function updateCamera() {
 --------------------------------------------------------- */
 function checkCollision(x: number, z: number, radius: number, fromX?: number, fromZ?: number) {
   for (const o of obstacles) {
-    const dist = Math.hypot(x - o.x, z - o.z);
-    if (dist < radius + o.r) {
+    // 2026/12/16 軽量化: 遠い障害物は二乗距離で先に除き、hypotは当たった
+    // ときだけ計算する。判定結果は従来と同一(距離<半径 ⇔ 二乗距離<半径^2)。
+    const dx = x - o.x, dz = z - o.z;
+    const reach = radius + o.r;
+    if (dx * dx + dz * dz >= reach * reach) continue;
+    const dist = Math.hypot(dx, dz);
+    if (dist < reach) {
       // 2026/11/25 追加(詰み防止): すでに輪の内側にいる(出現・ワープ・押し出しなどで入ってしまった)ときは、
       // 外へ向かう動きだけは許す。以前は内側から出る動きまで止めて、その場から動けなくなった。
       if (typeof fromX === 'number' && typeof fromZ === 'number' && dist > Math.hypot(fromX - o.x, fromZ - o.z) + 1e-6) continue;
@@ -2926,6 +2931,10 @@ function cullTinyFieldShadowCasters(): void {
   scene.traverse((o: any) => {
     const mesh = o;
     if (!mesh.isMesh || !mesh.castShadow || !mesh.geometry) return;
+    // 2026/12/16 軽量化: 一度判定したメッシュは印を付けて、60フレームごとの
+    // 再走査で世界スケール計算と親辿りを繰り返さない。新しく現れた
+    // メッシュ(敵の出現・ゲート等)は印が無いので従来どおり判定される。
+    if (mesh.userData && mesh.userData.__shadowCullChecked) return;
     const geo = mesh.geometry;
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     if (!geo.boundingBox) geo.computeBoundingBox();
@@ -2940,15 +2949,18 @@ function cullTinyFieldShadowCasters(): void {
       keptParts.set(root, list);
       return;
     }
+    if (mesh.userData) mesh.userData.__shadowCullChecked = true;
     if (r < 0.2 || h < 0.12) mesh.castShadow = false;
   });
   // キャラ配下は体の影を残すため、目・頬などのごく小さい部品だけ外す。
   // ただしキャラごとに大きい部品5つは必ず残し、影が消えないようにする
   for (const list of keptParts.values()) {
     list.sort((a, b) => b.r - a.r);
-    for (let i = 5; i < list.length; i++) {
+    for (let i = 0; i < list.length; i++) {
       const part = list[i];
-      if (part && part.r < 0.12) part.mesh.castShadow = false;
+      if (!part) continue;
+      if (part.mesh.userData) part.mesh.userData.__shadowCullChecked = true;
+      if (i >= 5 && part.r < 0.12) part.mesh.castShadow = false;
     }
   }
 }

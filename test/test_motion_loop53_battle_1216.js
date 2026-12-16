@@ -77,17 +77,17 @@ const smooth = (q) => { const c = Math.max(0, Math.min(1, q)); return c * c * (3
 // ボス溜め輪・コマンド輪・ため光・構え盾の包絡
 {
   const env = (t) => Math.min(1, t / 0.06) * (t < 0.88 ? 1 : Math.pow(1 - (t - 0.88) / 0.12, 2));
-  check('ボス溜め輪: 出現0・中盤従来値・終了0(旧は0.85出現/0.34消滅)',
-    near(env(0), 0) && near(env(0.5), 1) && near(env(1), 0)
-    && near(0.85 * (1 - 0.5 * 0.6) * env(0.5), 0.595)
-    && fxSrc.includes('ring.material.opacity = 0.85 * (1 - t * 0.6) * glowEnv;'));
-  check('コマンド輪: 出現/消去を160msで寄せる(対象切替の位置は即時)',
-    fxSrc.includes('commandTurnRing.userData.ringMat.opacity = 0.78 * fade;')
-    && fxSrc.includes('commandTurnRing.userData.innerMat.opacity = 0.85 * fade;')
-    && fxSrc.includes('commandTurnRing.position.set(activeAllyMesh.position.x, 0.03, activeAllyMesh.position.z);'));
-  check('ため光: 出現を180msで寄せ、集まる粒も120msで寄せる',
+  // 2026/12/16 変更: ボス溜め輪・コマンド輪・ため光の足元輪は削除済み
+  check('ボス溜め輪: 足元の輪は無く、記録だけ残る',
+    !fxSrc.includes('ring.material.opacity = 0.85 * (1 - t * 0.6) * glowEnv;')
+    && fxSrc.includes('mesh.userData.bossChargeGlowAt = battleNow();'));
+  check('コマンド輪: 足元の輪は出ない',
+    !fxSrc.includes('commandTurnRing.userData.ringMat.opacity = 0.78 * fade;')
+    && fxSrc.includes('commandTurnRing.visible = false;'));
+  check('ため光: 出現を180msで寄せ、集まる粒も120msで寄せる(足元の輪は無い)',
     near(smooth(0), 0) && near(smooth(1), 1)
-    && fxSrc.includes('g.ring.material.opacity = (0.62 + pulse * 0.33) * glowEnv;')
+    && !fxSrc.includes('g.ring.material.opacity = (0.62 + pulse * 0.33) * glowEnv;')
+    && fxSrc.includes('g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv;')
     && fxSrc.includes('(now - (p.userData.bornAt || now)) / 120'));
   check('構え盾: 出現を180msで寄せ、構え終了は180ms薄れて消える(種別切替は引き継ぐ)',
     fxSrc.includes('g.rim.material.opacity = (0.6 + pulse * 0.2) * stanceEnv + flash * 0.3;')

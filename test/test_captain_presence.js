@@ -47,8 +47,8 @@ check('船長の目標高さが敵配置に使われている',
   battleScene.includes('? (e.isBoss ? MOLDY_CAPTAIN_BOSS_HEIGHT : MOLDY_CAPTAIN_HEIGHT)'));
 check('船長の横幅上限が通常(2.15)より広い(コートが潰れない)',
   /\(isMoldyCaptain \|\| isStoneGolem\) \? 2\.9 : 2\.15/.test(battleScene));
-check('船長にもボス級の強調(輪郭・アクセント)が付く',
-  battleScene.includes('(isBossType || isNightmareClown || isMoldyCaptain)'));
+check('船長は大きさでボス級に強調される(足元の輪は2026/12/16に削除)',
+  battleScene.includes('isMoldyCaptain') && !battleScene.includes('accentColor: enemyAccent'));
 
 // --- 2. 船の色 ---
 function hexLuminance(hex) {

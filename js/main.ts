@@ -3554,7 +3554,7 @@ function showGateConfirm() {
   // 会話の前に警告して引き返せるようにする。
   if (gate.kind !== 'stairs' && !(gate as any).foodPoisonWarned
     && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive()) {
-    const openedWarn = openConfirmDialog({
+    const opened = openConfirmDialog({
       message: '食中毒のまま ボスと 戦うと、コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバーだよ。\nそれでも すすむ？（島へ戻れば 食中毒は 治るよ）',
       yesLabel: 'すすむ',
       noLabel: '引き返す',
@@ -3569,7 +3569,7 @@ function showGateConfirm() {
         gate.promptOpen = false;
       },
     });
-    if (openedWarn) gate.promptOpen = true;
+    if (opened) gate.promptOpen = true;
     return;
   }
   // 2026/12/13 変更(ユーザー指示): ボスとの会話はフィールドで先に行い、それから戦闘へ入る。

@@ -1,7 +1,7 @@
 /**
  * test/test_cover_evolution_counter.js — かばうの進化前後仕様 (2026/12/14)
  * 進化前(カニマン)は反撃なしでかばうだけ、進化後(ビッグクロー・カニマン)は
- * かばう+反撃。進化しないボス級(カニ衛兵隊長・壱/ストーンゴーレム)は
+ * かばう+反撃。進化しないボス級(カニ衛兵隊長・壱/ロックチョコゴーレム)は
  * 完成形として反撃付きのまま。表示(desc/あそびかた/バッジ)と判定の一致も固定する。
  * 実行方法: node test/test_cover_evolution_counter.js
  */
@@ -69,7 +69,7 @@ assert.match(post.desc, /反撃/, '進化後の説明に反撃が書かれてい
 assert.ok(CFG.EVOLUTION_ALLOWED_NAMES.has('カニマン'), 'カニマンは進化対象');
 
 // 進化しないボス級は完成形として反撃付きのまま(対象外として維持)
-for (const name of ['カニ衛兵隊長・壱', 'ストーンゴーレム']) {
+for (const name of ['カニ衛兵隊長・壱', 'ロックチョコゴーレム']) {
   const skill = CFG.ALLY_SKILL_PROFILES[name];
   assert.ok(skill.coverTurns > 0, `${name} はかばう持ち`);
   assert.ok(skill.counterTurns > 0, `${name} は進化しない完成形として反撃付きのまま`);
@@ -83,7 +83,7 @@ const coverHolders = [
   ...Object.entries(CFG.EVOLVED_SKILL_PROFILES),
 ].filter(([, s]) => s.coverTurns).map(([n]) => n).sort();
 assert.deepEqual(coverHolders,
-  ['カニマン', 'カニ衛兵隊長・壱', 'ストーンゴーレム', 'ビッグクロー・カニマン'].sort(),
+  ['カニマン', 'カニ衛兵隊長・壱', 'ロックチョコゴーレム', 'ビッグクロー・カニマン'].sort(),
   'かばう持ちは4種だけ');
 
 // 配線: 通常戦闘・協力・対戦・アリーナ敵のいずれも counterTurns を構えへ反映する

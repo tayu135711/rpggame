@@ -503,6 +503,8 @@ function deserializeMonster(
     // 2026/12/14 改名: からあげ番長→ニワトリ番長 (ユーザー決定、表示名のみ)
     'からあげ番長': 'ニワトリ番長',
     '骨付きからあげ番長': '骨付きニワトリ番長',
+    // 2026/12/16 改名: ストーンゴーレム→ロックチョコゴーレム
+    'ストーンゴーレム': 'ロックチョコゴーレム',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -1957,6 +1959,8 @@ function loadGame(showMsg: boolean = true): boolean {
     '怒りのからあげ番長': '怒りのニワトリ番長',
     '骨付きからあげ番長': '骨付きニワトリ番長',
     '怒りの骨付きからあげ番長': '怒りの骨付きニワトリ番長',
+    'ストーンゴーレム': 'ロックチョコゴーレム',
+    '怒りのストーンゴーレム': '怒りのロックチョコゴーレム',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

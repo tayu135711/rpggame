@@ -34,7 +34,7 @@ const checks = [
   /* スマホ横持ち鬼チェック(2026/12/06)で直した問題の回帰テスト */
   ['パーティのタブは高さ44px以上(34pxに戻っていない)', !/\.denpa-roster-tab \{ min-height: 34px/.test(css) && /#party-box:not\(\.equipment-mode\) \.denpa-roster-tab \{ min-height: 44px/.test(css)],
   ['ステージ選択タブは高さ44px以上', /\.stage-tab-btn \{ min-height: 44px/.test(css)],
-  ['試練への近道ボタンは詳細ペインのアクションバー内にある', html.indexOf('id="btn-open-ex-stage-select"') > html.indexOf('id="stage-preview-footer"') && !/#btn-open-ex-stage-select \{\s*position: absolute/.test(css)],
+  ['試練への近道ボタンは詳細ペインから外れている(2026/12/16)', !html.includes('id="btn-open-ex-stage-select"')],
   ['試練グリッドは行を潰さずスクロールする', css.includes('align-content: start') && css.includes('grid-auto-rows: max-content')],
   ['試練の解放状況は左上に配置される', /#ex-stage-select-progress \{\s*position: absolute/.test(css)],
   ['タイトルロゴはタップを奪わない', /#title-logo-wrap \{[^}]*pointer-events: none/.test(css)],

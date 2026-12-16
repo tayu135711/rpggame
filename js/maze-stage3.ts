@@ -125,6 +125,11 @@ function updateStage3RipeFloors(dt: number): void {
   }
 }
 if (typeof window !== 'undefined') (window as any).updateStage3RipeFloors = updateStage3RipeFloors;
+// わなノックバックの着地回避用: まだ崩れていない熟れ床の位置
+if (typeof window !== 'undefined') {
+  (window as any).getStage3RipeFloorDebug = () =>
+    stage3RipeFloors.filter(f => !f.used).map(f => ({ x: f.x, z: f.z }));
+}
 
 /** ゼリーの床を置く直線の通路を探す (5セル以上の開いた直線) */
 function findStage3JellyRun(grid: MazeCell[][], cols: number, rows: number): { cells: { r: number; c: number }[] } | null {

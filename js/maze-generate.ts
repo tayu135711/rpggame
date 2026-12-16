@@ -4049,14 +4049,12 @@ if (typeof window !== 'undefined') {
 const TRAP_STAGES: number[] = [2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16];
 /** わなのダメージ割合(最大HPに対する割合) */
 const TRAP_DAMAGE_RATIO = 0.05;
-/** とげ床: 踏んだ判定の半径(セル中心から)・硬直秒・再発動までの秒 */
+/** とげ床: 踏んだ判定の半径(セル中心から)・再発動までの秒 (硬直はノックバック時間) */
 const TRAP_THORN_RADIUS = 1.7;
-const TRAP_THORN_STUN_SEC = 0.45;
 const TRAP_THORN_COOLDOWN_SEC = 1.4;
 /** 杵プレス: 周期秒・落ちる瞬間の判定半径・押し戻し距離 */
 const TRAP_PRESS_PERIOD_SEC = 2.8;
 const TRAP_PRESS_RADIUS = 1.8;
-const TRAP_PRESS_PUSHBACK = 2.0;
 /** はちみつ粘着床: 移動速度の倍率(ダッシュも無効) */
 const TRAP_HONEY_SPEED_MULT = 0.5;
 /** 炭酸ふきだし: 周期秒・吹き出し中の押し戻し速度 */
@@ -4064,6 +4062,21 @@ const TRAP_SODA_PERIOD_SEC = 3.2;
 const TRAP_SODA_PUSH_SPEED = 6.0;
 /** わなのダメージを受けた直後の無敵秒(連続被弾で溶けないため) */
 const TRAP_DAMAGE_INVULN_SEC = 1.0;
+/** ノックバック (2026/12/16 追加・ユーザー要望「当たったら吹き飛んでほしい」):
+ * ダメージを受けるわな (とげ床・もちつきの杵) だけが対象。発生源から離れる
+ * 向きへ、短時間で吹き飛んで減速して止まる。距離はセル幅5の半分弱で、
+ * 判定半径 (とげ1.7・杵1.8) の外へ出られる長さ。時間は操作を奪いすぎない
+ * 0.4秒前後で、無敵1.0秒が吹き飛び+復帰を覆う。移動は main.ts の通常移動
+ * (軸別判定・0.1刻み) をドリフトとして通るため、壁・宝箱で止まる/滑る。
+ * reduced-motion では距離・跳ねを小さく、時間も短くする。 */
+const TRAP_KNOCKBACK_THORN_DIST = 2.3;
+const TRAP_KNOCKBACK_PRESS_DIST = 2.9;
+const TRAP_KNOCKBACK_THORN_SEC = 0.38;
+const TRAP_KNOCKBACK_PRESS_SEC = 0.42;
+const TRAP_KNOCKBACK_REDUCED_DIST_MULT = 0.45;
+const TRAP_KNOCKBACK_REDUCED_SEC = 0.18;
+const TRAP_KNOCKBACK_HOP = 0.55;
+const TRAP_KNOCKBACK_REDUCED_HOP = 0.12;
 
 type MazeTrapKind = 'thorn' | 'press' | 'honey' | 'soda';
 interface MazeTrapSpec { kind: MazeTrapKind; r: number; c: number }
@@ -4076,6 +4089,58 @@ function trapDamageForMaxHp(maxHp: number): number {
 function applyTrapDamageToHp(hp: number, maxHp: number): number {
   return Math.max(1, hp - trapDamageForMaxHp(maxHp));
 }
+
+/** ノックバックの距離・時間・跳ね高さ (純粋関数)。reduced-motion では短く静かに。 */
+function trapKnockbackProfile(kind: MazeTrapKind, reducedMotion: boolean): { distance: number; durationSec: number; hop: number } {
+  const baseDist = kind === 'press' ? TRAP_KNOCKBACK_PRESS_DIST : TRAP_KNOCKBACK_THORN_DIST;
+  const baseSec = kind === 'press' ? TRAP_KNOCKBACK_PRESS_SEC : TRAP_KNOCKBACK_THORN_SEC;
+  if (reducedMotion) {
+    return { distance: baseDist * TRAP_KNOCKBACK_REDUCED_DIST_MULT, durationSec: TRAP_KNOCKBACK_REDUCED_SEC, hop: TRAP_KNOCKBACK_REDUCED_HOP };
+  }
+  return { distance: baseDist, durationSec: baseSec, hop: TRAP_KNOCKBACK_HOP };
+}
+if (typeof window !== 'undefined') (window as any).trapKnockbackProfile = trapKnockbackProfile;
+
+/** 吹き飛びの進み具合 (純粋関数)。初速が一番速く減速して止まる easeOutQuad。
+ * elapsedSec 時点までに進んだ距離を返す。両端は 0 と distance に一致する。 */
+function trapKnockbackOffsetAt(distance: number, durationSec: number, elapsedSec: number): number {
+  if (!(distance > 0) || !(durationSec > 0)) return 0;
+  const t = Math.min(1, Math.max(0, elapsedSec / durationSec));
+  return distance * (1 - (1 - t) * (1 - t));
+}
+if (typeof window !== 'undefined') (window as any).trapKnockbackOffsetAt = trapKnockbackOffsetAt;
+
+/** 吹き飛ぶ向き (純粋関数)。発生源から離れる向き。中心で当たって向きが
+ * 決まらないときは、向いている方向の逆 (来た方向) へ戻す。 */
+function trapKnockbackDirection(px: number, pz: number, sx: number, sz: number, facingY: number): { x: number; z: number } {
+  const dx = px - sx;
+  const dz = pz - sz;
+  const len = Math.hypot(dx, dz);
+  if (len >= 0.05) return { x: dx / len, z: dz / len };
+  return { x: -Math.sin(facingY || 0), z: -Math.cos(facingY || 0) };
+}
+if (typeof window !== 'undefined') (window as any).trapKnockbackDirection = trapKnockbackDirection;
+
+/** 落とし穴など「入ると落ちる場所」を避けて吹き飛べる距離 (純粋関数)。
+ * 経路を0.2刻みで見て、危険地点の手前で止める。壁・宝箱はここでは見ない
+ * (main.ts の軸別移動判定が止める/滑らせるため、滑りを残す)。 */
+function trapKnockbackSafeDistance(
+  startX: number, startZ: number, dirX: number, dirZ: number, distance: number,
+  hazards: Array<{ x: number; z: number; radius: number }>
+): number {
+  if (!(distance > 0)) return 0;
+  if (!hazards || hazards.length === 0) return distance;
+  const step = 0.2;
+  let safe = 0;
+  for (let d = step; d <= distance + 1e-9; d += step) {
+    const x = startX + dirX * Math.min(d, distance);
+    const z = startZ + dirZ * Math.min(d, distance);
+    if (hazards.some(h => Math.hypot(x - h.x, z - h.z) < h.radius)) return safe;
+    safe = Math.min(d, distance);
+  }
+  return distance;
+}
+if (typeof window !== 'undefined') (window as any).trapKnockbackSafeDistance = trapKnockbackSafeDistance;
 
 /**
  * わな配置の検証 (2026/12/09 追加)。純粋関数。
@@ -4266,6 +4331,19 @@ let trapClockSec = 0;
 // 会話・メニュー・戦闘・縦持ちで止まっている間に期限だけ消費されていた。
 let trapStunUntilSec = 0;   // とげ・杵で動けない間(trapClockSec 基準)
 let trapInvulnUntilSec = 0; // わなダメージの無敵期間(trapClockSec 基準)
+/** 進行中のノックバック。移動は main.ts が advanceTrapKnockback(dt) の
+ * 速度をドリフトとして通常移動判定へ通す。経過は dt 積算で、会話・
+ * メニュー・戦闘中は main のフィールド移動分岐に入らないため止まる。 */
+let trapKnockback: {
+  kind: MazeTrapKind; dirX: number; dirZ: number;
+  distance: number; durationSec: number; hop: number; elapsedSec: number;
+  fromX: number; fromZ: number;
+} | null = null;
+/** 直近のノックバックの記録 (撮影・検証用)。 */
+let trapKnockbackLast: {
+  kind: MazeTrapKind; distance: number; durationSec: number;
+  fromX: number; fromZ: number; dirX: number; dirZ: number;
+} | null = null;
 let trapHintShown = false;  // このフロアでわなの説明を出したか
 /** わなに近づいたときの案内を出す距離 (判定半径より手前で分かるように) */
 const TRAP_NEAR_HINT_RADIUS = 5;
@@ -4380,6 +4458,8 @@ function clearMazeTraps(): void {
   trapClockSec = 0; // ループ13: 実時間ではなくdt積算の起点へ戻す(期限も下で同時リセット)
   trapStunUntilSec = 0;
   trapInvulnUntilSec = 0;
+  trapKnockback = null; // 場面切替で吹き飛びを持ち越さない
+  trapKnockbackLast = null;
   trapHintShown = false;
   trapNearHintShownKinds = new Set<string>();
 }
@@ -4449,6 +4529,78 @@ function applyTrapDamage(kind: MazeTrapKind): boolean {
   if (typeof window.saveGame === 'function') window.saveGame(false);
   return true;
 }
+
+/** 今のフロアで「入ると落ちる場所」の一覧 (ノックバックの着地回避用)。
+ * 驚き落とし穴・隠し落とし穴はこのファイル内、ステージ3の熟れ床は
+ * maze-stage3.ts のデバッグ取得口から読む。半径は各判定半径+余白。 */
+function trapKnockbackHazards(): Array<{ x: number; z: number; radius: number }> {
+  const hazards: Array<{ x: number; z: number; radius: number }> = [];
+  if (typeof pitfalls !== 'undefined' && Array.isArray(pitfalls)) {
+    for (const p of pitfalls) hazards.push({ x: p.x, z: p.z, radius: PITFALL_TRIGGER_DIST + 0.35 });
+  }
+  if (typeof hiddenPitfalls !== 'undefined' && Array.isArray(hiddenPitfalls)) {
+    for (const p of hiddenPitfalls) {
+      if (p.armed) hazards.push({ x: p.x, z: p.z, radius: 1.1 + 0.35 });
+    }
+  }
+  const ripe = (typeof window !== 'undefined' && typeof (window as any).getStage3RipeFloorDebug === 'function')
+    ? (window as any).getStage3RipeFloorDebug() : null;
+  if (Array.isArray(ripe)) {
+    for (const f of ripe) hazards.push({ x: f.x, z: f.z, radius: 1.3 + 0.35 });
+  }
+  return hazards;
+}
+
+/** ノックバック開始。ダメージ適用が成功したときだけ呼ぶ。
+ * 硬直は吹き飛び時間とそろえ、無敵 (applyTrapDamage 側で1.0秒) が
+ * 吹き飛び中と直後の再被弾を防ぐ。 */
+function startTrapKnockback(kind: MazeTrapKind, sourceX: number, sourceZ: number): void {
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player) return;
+  const reduced = typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const profile = trapKnockbackProfile(kind, reduced);
+  const dir = trapKnockbackDirection(
+    player.position.x, player.position.z, sourceX, sourceZ,
+    typeof player.rotation?.y === 'number' ? player.rotation.y : 0);
+  const distance = trapKnockbackSafeDistance(
+    player.position.x, player.position.z, dir.x, dir.z, profile.distance, trapKnockbackHazards());
+  trapKnockback = {
+    kind, dirX: dir.x, dirZ: dir.z,
+    distance, durationSec: profile.durationSec, hop: profile.hop, elapsedSec: 0,
+    fromX: player.position.x, fromZ: player.position.z,
+  };
+  trapKnockbackLast = {
+    kind, distance, durationSec: profile.durationSec,
+    fromX: player.position.x, fromZ: player.position.z, dirX: dir.x, dirZ: dir.z,
+  };
+  trapStunUntilSec = Math.max(trapStunUntilSec, trapClockSec + profile.durationSec);
+}
+if (typeof window !== 'undefined') (window as any).startTrapKnockback = startTrapKnockback;
+
+/** ノックバックを dt 進めて、このフレームの速度を返す (main.ts のドリフト用)。
+ * 速度は offset の差分/dt なので、壁に当たらなければ合計で distance だけ進む。
+ * 壁・宝箱に当たった分は main.ts の軸別判定が止める/滑らせる。 */
+function advanceTrapKnockback(dt: number): { x: number; z: number } {
+  if (!trapKnockback || !(dt > 0)) return { x: 0, z: 0 };
+  const kb = trapKnockback;
+  const before = trapKnockbackOffsetAt(kb.distance, kb.durationSec, kb.elapsedSec);
+  kb.elapsedSec = Math.min(kb.durationSec, kb.elapsedSec + dt);
+  const after = trapKnockbackOffsetAt(kb.distance, kb.durationSec, kb.elapsedSec);
+  const speed = (after - before) / dt;
+  if (kb.elapsedSec >= kb.durationSec) trapKnockback = null;
+  return { x: kb.dirX * speed, z: kb.dirZ * speed };
+}
+if (typeof window !== 'undefined') (window as any).advanceTrapKnockback = advanceTrapKnockback;
+
+/** 吹き飛び中の跳ね高さ (updateStairsStepUp が接地高さへ足す) */
+function trapKnockbackHopHeight(): number {
+  if (!trapKnockback) return 0;
+  const t = Math.min(1, Math.max(0, trapKnockback.elapsedSec / trapKnockback.durationSec));
+  return Math.sin(Math.PI * t) * trapKnockback.hop;
+}
+if (typeof window !== 'undefined') (window as any).trapKnockbackHopHeight = trapKnockbackHopHeight;
 
 /** はちみつ粘着床の上か(移動速度とダッシュ判定用) */
 function isOnHoneyTrap(x: number, z: number): boolean {
@@ -4550,7 +4702,7 @@ function updateMazeTraps(dt: number): void {
       if (dist < TRAP_THORN_RADIUS && nowSec >= t.cooldownUntilSec && nowSec >= trapInvulnUntilSec) {
         t.cooldownUntilSec = nowSec + TRAP_THORN_COOLDOWN_SEC;
         if (applyTrapDamage('thorn')) {
-          trapStunUntilSec = nowSec + TRAP_THORN_STUN_SEC;
+          startTrapKnockback('thorn', t.x, t.z);
         }
       }
     } else if (t.kind === 'press') {
@@ -4562,20 +4714,9 @@ function updateMazeTraps(dt: number): void {
         if (!t.pressHitDone) {
           t.pressHitDone = true;
           if (dist < TRAP_PRESS_RADIUS && applyTrapDamage('press')) {
-            trapStunUntilSec = nowSec + 0.3;
-            // 押し戻し(壁にめり込まない範囲で中心から外へ)
-            const dx = px - t.x;
-            const dz = pz - t.z;
-            const len = Math.hypot(dx, dz) || 1;
-            const nx = px + (dx / len) * TRAP_PRESS_PUSHBACK;
-            const nz = pz + (dz / len) * TRAP_PRESS_PUSHBACK;
-            if (typeof collidesWithWalls === 'function') {
-              if (!collidesWithWalls(nx, pz, 0.4)) player.position.x = nx;
-              if (!collidesWithWalls(player.position.x, nz, 0.4)) player.position.z = nz;
-            } else {
-              player.position.x = nx;
-              player.position.z = nz;
-            }
+            // 旧: その場で2.0だけ瞬間移動する押し戻し。新: 杵の中心から
+            // 外向きへ吹き飛ぶノックバック (壁・宝箱は移動判定で止まる/滑る)
+            startTrapKnockback('press', t.x, t.z);
           }
         }
       } else if (phase01 * TRAP_PRESS_PERIOD_SEC < 1.2) {
@@ -4608,6 +4749,14 @@ function updateMazeTraps(dt: number): void {
 if (typeof window !== 'undefined') {
   (window as any).updateMazeTraps = updateMazeTraps;
   (window as any).getMazeTrapsDebug = () => mazeTraps.map(t => ({ kind: t.kind, r: t.r, c: t.c, x: t.x, z: t.z }));
+  (window as any).getTrapKnockbackDebug = () => ({
+    active: trapKnockback ? { ...trapKnockback } : null,
+    last: trapKnockbackLast ? { ...trapKnockbackLast } : null,
+    clockSec: trapClockSec,
+    stunUntilSec: trapStunUntilSec,
+    invulnUntilSec: trapInvulnUntilSec,
+    invulnSec: TRAP_DAMAGE_INVULN_SEC,
+  });
 }
 
 /* ---------------------------------------------------------
@@ -12649,6 +12798,11 @@ function updateStairsStepUp(dt: number): void {
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
   const targetY = stairsHeightAt(player.position.x, player.position.z);
+  // わなノックバック中は接地高さ+跳ねへ直接合わせる (補間だと跳ねが潰れる)
+  if (trapKnockback) {
+    player.position.y = targetY + trapKnockbackHopHeight();
+    return;
+  }
   const k = fieldFrameRateLerpK(dt || 0.016);
   player.position.y += (targetY - player.position.y) * k;
   if (Math.abs(player.position.y - targetY) < 0.01) player.position.y = targetY;

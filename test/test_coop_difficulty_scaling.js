@@ -63,6 +63,11 @@ function extractBlock(text, startMarker, endMarker) {
 const bossesBlock = extractBlock(coopSrc, 'const COOP_BOSSES', '];');
 const elementsBlock = extractBlock(coopSrc, 'const COOP_ELEMENTS', '];');
 const elementNamesBlock = extractBlock(coopSrc, 'const COOP_ELEMENT_NAMES', '};');
+// 2026/12/16 追随: かばう反撃を攻撃行動ごとに1回にするため
+// coopDamageToFighter がモジュール側の連番 coopCoverCounterSeq を使う。
+// 関数だけ抜き出すと宣言が無く ReferenceError になるため、宣言行も実物から取る。
+const coopCounterSeqDecl = coopSrc.split('\n').find((l) => l.startsWith('let coopCoverCounterSeq'));
+if (!coopCounterSeqDecl) throw new Error('not found: let coopCoverCounterSeq');
 const fns = [
   'function coopBossDef(', 'function coopFighterActive(', 'function coopScalingFactors(', 'function coopInitialState(',
   'function coopDamageToBoss(', 'function coopDamageToFighter(', 'function coopResolveMinionTarget(', 'function coopResolveTurn(',
@@ -89,7 +94,7 @@ function makeSandbox(seed) {
   };
   sb.window = sb;
   vm.createContext(sb);
-  vm.runInContext(transformSync('x.ts', `${bossesBlock}\n${elementsBlock}\n${elementNamesBlock}\n${fns}\nthis.api = { coopInitialState, coopResolveTurn, coopBossDef, coopScalingFactors };`).code, sb);
+  vm.runInContext(transformSync('x.ts', `${bossesBlock}\n${elementsBlock}\n${elementNamesBlock}\n${coopCounterSeqDecl}\n${fns}\nthis.api = { coopInitialState, coopResolveTurn, coopBossDef, coopScalingFactors };`).code, sb);
   sb.Math = Object.create(Math);
   sb.Math.random = rng;
   return sb;

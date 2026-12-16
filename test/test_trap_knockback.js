@@ -164,8 +164,11 @@ console.log('配線・不変条件 (静的ピン):');
   check('対象外: はちみつ・炭酸は従来の速度低下/押し戻しのまま',
     gen.includes('TRAP_HONEY_SPEED_MULT = 0.5') && gen.includes('TRAP_SODA_PUSH_SPEED = 6.0'));
   const party = read('js/party.ts');
+  // 2026/12/16 追随: ダッシュ追いつきで速度は followerFollowSpeed 経由になった。
+  // 通常時は基準 FOLLOW_SPEED のままで、置き去りワープ(dist > 14)も不変。
   check('追従仲間: 既存の追従速度・置き去りワープが残る',
-    party.includes('moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt)') &&
+    party.includes('followerFollowSpeed(followerLeaderSpeed, dist - gap) * dt') &&
+    party.includes('let speed = FOLLOW_SPEED;') &&
     party.includes('playerTeleported || dist > 14'));
 }
 

@@ -89,8 +89,10 @@ check('相手の前へ近づく近接一覧には入れない(糸が届く)',
   !/MELEE_APPROACH_TYPES = \[[^\]]*'fishing'/.test(fxSrc));
 
 const onlineSrc = read('js/online-room.ts');
+// 2026/12/16 追随: 対戦再生の許可リストに dragonClaw/dragonRoar が
+// fishing の後ろへ増えた。fishing が両リストに残ることを見る。
 check('対戦でも fishing モーションが通る',
-  onlineSrc.includes("'guard', 'fishing']") && onlineSrc.includes("'smash', 'fishing']"));
+  onlineSrc.includes("'guard', 'fishing']") && onlineSrc.includes("'smash', 'fishing', 'dragonClaw', 'dragonRoar']"));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

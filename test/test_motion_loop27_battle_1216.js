@@ -77,16 +77,18 @@ const count = (src, needle) => src.split(needle).length - 1;
 
 // ---------- 3: 味方デバフ技・足止め・状態異常 ----------
 {
-  const supportSeg = segment(cmdSrc, 'const debuffHitOnce', '// モーションの余韻');
+  // 2026/12/16 追随: 支援延長で末尾コメントが「拡散〜余韻」へ変わった
+  const supportSeg = segment(cmdSrc, 'const debuffHitOnce', '// 拡散〜余韻');
+  // 2026/12/16 追随: 支援延長で輪の長さ { durationMs: supportTiming.ringMs } が付いた
   check('味方デバフ技: 対象へ輪も出す(反応とセット)',
-    count(supportSeg, "spawnSupportSkillEffect(tMesh, effectElement, 'debuff')") >= 3);
+    count(supportSeg, "spawnSupportSkillEffect(tMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs })") >= 3);
   check('味方デバフ技の足止め: 輪と反応を出す',
-    supportSeg.includes("spawnSupportSkillEffect(bindMesh, effectElement, 'debuff')")
+    supportSeg.includes("spawnSupportSkillEffect(bindMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs })")
     && supportSeg.includes("triggerSupportTargetReaction(bindMesh, 'debuff')"));
   const statusSeg = segment(cmdSrc, 'function applySkillStatusEffects', 'window.applySkillStatusEffects');
   check('状態異常付与: 付いた対象へ輪と反応を1回だけ出す',
     statusSeg.includes('let statusApplied = false')
-    && statusSeg.includes("spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff')")
+    && statusSeg.includes("spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff', (typeof ringDurationMs === 'number' && ringDurationMs > 0) ? { durationMs: ringDurationMs } : undefined)")
     && statusSeg.includes("triggerSupportTargetReaction(statusMesh, 'debuff')"));
   check('味方デバフ技: 終わりに敵バッジも更新する',
     cmdSrc.includes('updateAllyHpList();\n  updateHpBar(); // loop27'));
@@ -176,8 +178,10 @@ async function portraitProbe() {
     check('保留タイマー: 縦持ち中は200ms分を消費しない', firedAt === 0, `firedAt=${firedAt}`);
     blocked = false;
     await new Promise((r) => setTimeout(r, 450));
+    // 2026/12/16: 実タイマー計測のため負荷で上限1050を超えた(1074観測)。
+    // 本質は「縦持ち中は発火せず、横復帰直後でもなく残り分で発火する」下限側。
     check('保留タイマー: 横復帰後に残り200msで発火する',
-      firedAt >= 600 && firedAt <= 1050, `firedAt=${firedAt}`);
+      firedAt >= 600 && firedAt <= 1500, `firedAt=${firedAt}`);
   }
   check('トレーナー登場: 表示・強制非表示とも保留タイマー経由',
     uiSrc.includes('trainerIntroTimers.push(portraitHeldTimeout(')

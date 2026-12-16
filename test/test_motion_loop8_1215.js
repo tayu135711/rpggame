@@ -62,7 +62,8 @@ check('アイテム使用モーション長は公開され待ちが残時間ま�
   && commands.includes('ITEM_USE_MOTION_MS'));
 check('協力ボス大技はaoeフラグ付きで全体被弾として再生される',
   coop.includes('...(opts?.aoe ? { aoe: true } : {})')
-  && coop.includes("{ counterable: true, aoe: true }"));
+  // 2026/12/16 追随: かばう反撃は攻撃ごとに1回のため counterActionId を共有する
+  && coop.includes("{ counterable: true, aoe: true, counterActionId: `boss-big-${state.turn}` }"));
 check('協力の継続ダメージはdot目印付きで数字・被弾が出る',
   coop.includes('dot: true, targetDown:'));
 check('撃破スロー予約は長いスローを上書きしない',

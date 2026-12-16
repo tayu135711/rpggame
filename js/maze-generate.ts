@@ -13266,6 +13266,10 @@ function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: strin
     const bounds = new THREE.Box3().setFromObject(mesh);
     const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     mesh.userData.bossDialoguePreview = true;
+    // 2026/12/16 追加(ユーザー決定): 会話は地上で向かい合って止まる場面。
+    // おこげ龍は飛行待機ではなく Idle_loop(地上待機)を全編使う。
+    // 正規化(大きさ測定)の後に付けるため、測定値には影響しない。
+    if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(mesh, true);
     return { mesh, name: baseType.name, height: normalized.height, span: Number.isFinite(span) ? span : maxSpan };
   } catch (e) {
     // モデル生成に失敗しても会話自体は止めない(演出なしで従来どおり流す)

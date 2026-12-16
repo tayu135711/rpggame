@@ -144,3 +144,4 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - 効果音：Kenney（https://www.kenney.nl/）
 - Three.js：MIT ライセンス（`js/vendor/LICENSE-three.txt`）
+- 整備士モデル（worker.gltf）: 自作

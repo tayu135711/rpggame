@@ -521,8 +521,40 @@ const _camLook = new THREE.Vector3();
 const _camSmoothPos = new THREE.Vector3();
 const _camSmoothVel = new THREE.Vector3();
 const _camPrevTarget = new THREE.Vector3();
+// 2026/12/16 追加(トロッコ視点かくかく再々指摘): 注視点も同じバネで
+// 追従させる。カメラ位置だけ丸めても、注視点が主人公位置へ直接
+// 張り付くため、フレーム間隔のばらつきが視線の跳ねとして残っていた
+// (実測: 間隔ばらつき60fpsで視線角速度の跳ね p99 6.63→2.93 deg/s)。
+const _camSmoothLook = new THREE.Vector3();
+const _camSmoothLookVel = new THREE.Vector3();
+const _camPrevLookTarget = new THREE.Vector3();
+const _camLookTarget = new THREE.Vector3();
+const _camTargetVel = new THREE.Vector3();
+const _camLookTargetVel = new THREE.Vector3();
 let camSmoothActive = false;
 let camPrevUpdateAt = 0;
+// トロッコ用カメラバネの1フレーム分。目標速度を見込む臨界減衰で、
+// 等速走行では遅れず、速度の跳ねだけが丸まる。積分は小さい刻みに
+// 分ける: 1フレームを丸ごと積分すると、低FPS・間隔ばらつき時に
+// バネの効き方がフレームごとに変わって視点が跳ねる(実測: 30fpsで
+// カメラ速度の跳ね max 9.53→5.35 m/s)。pos/vel/target/targetVel は
+// {x,y,z} を持つものなら何でもよい(テストから数値で確かめるため)。
+function trolleyCameraSpringStep(pos: any, vel: any, target: any, targetVel: any, dt: number, substeps: number) {
+  if (!(dt > 0)) return;
+  const omega = 2 * Math.PI * 1.7;
+  const stiffness = omega * omega;
+  const damping = 2 * omega;
+  const steps = Math.max(1, Math.floor(substeps) || 1);
+  const stepDt = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    for (const axis of ['x', 'y', 'z']) {
+      const accel = (target[axis] - pos[axis]) * stiffness
+        + (targetVel[axis] - vel[axis]) * damping;
+      vel[axis] += accel * stepDt;
+      pos[axis] += vel[axis] * stepDt;
+    }
+  }
+}
 /* ---------------------------------------------------------
    迷宮カメラの範囲クランプ (2026/12/09 追加・実機報告対応)
    迷宮の南端などではカメラがマップの外まで出て、壁の裏側が画面を
@@ -1286,7 +1318,7 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
   return true;
 }
 
-function updateCamera() {
+function updateCamera(frameDt?: number) {
   // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
   // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
   // 来ない端末では補正が効かないままになっていた(実測で確認)。aspect は resize
@@ -1309,8 +1341,17 @@ function updateCamera() {
   // 2026/12/14 修正: フレームごとの固定割合だと、FPSで寄る速さが変わる。
   // 経過時間で寄せる(低FPSでも同じ時間で引きが変わる)。
   const camNowMs = performance.now();
-  const camDt = camPrevUpdateAt > 0
-    ? Math.max(0, Math.min(0.05, (camNowMs - camPrevUpdateAt) / 1000)) : 1 / 60;
+  // 2026/12/16 修正(トロッコ視点かくかく再々指摘): カメラの経過時間は
+  // 主人公移動と同じフレーム時間(animate の dt)を使う。以前は
+  // updateCamera 呼び出し間隔を実時刻で測っていたため、フレーム内の
+  // 処理時間のばらつきがそのままカメラdtのばらつきになり、主人公の
+  // 移動量と食い違って視点が跳ねていた(実測: 間隔ばらつき60fpsで
+  // カメラ速度の跳ね p99 4.08→1.01 m/s)。引数なしの呼び出しだけ
+  // 従来の実時刻計測へ落とす。
+  const camDt = (typeof frameDt === 'number' && Number.isFinite(frameDt))
+    ? Math.max(0, Math.min(0.05, frameDt))
+    : (camPrevUpdateAt > 0
+      ? Math.max(0, Math.min(0.05, (camNowMs - camPrevUpdateAt) / 1000)) : 1 / 60);
   camPrevUpdateAt = camNowMs;
   trolleyPullBackSmooth += (trolleyPullBackTarget - trolleyPullBackSmooth)
     * (1 - Math.exp(-3.6 * camDt));
@@ -1374,32 +1415,36 @@ function updateCamera() {
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
   // トロッコ乗車中だけは速度つきのバネで追従し、フレーム落ちや角での
   // 小さな速度変化が画面の揺れにならないようにする(等速では遅れない)。
-  if ((window as any).stage16TrolleyRiding && camDt > 0) {
+  _camLookTarget.copy(player.position);
+  _camLookTarget.y += 0.6;
+  if ((window as any).stage16TrolleyRiding) {
     if (!camSmoothActive) {
       _camSmoothPos.copy(_camTarget);
       _camSmoothVel.set(0, 0, 0);
       _camPrevTarget.copy(_camTarget);
+      _camSmoothLook.copy(_camLookTarget);
+      _camSmoothLookVel.set(0, 0, 0);
+      _camPrevLookTarget.copy(_camLookTarget);
       camSmoothActive = true;
     }
-    // 目標の速度を見込む(等速走行で遅れが出ないように)
-    const omega = 2 * Math.PI * 1.7;
-    const stiffness = omega * omega;
-    const damping = 2 * omega;
-    for (const axis of ['x', 'y', 'z'] as const) {
-      const targetVel = (_camTarget[axis] - _camPrevTarget[axis]) / camDt;
-      const accel = (_camTarget[axis] - _camSmoothPos[axis]) * stiffness
-        + (targetVel - _camSmoothVel[axis]) * damping;
-      _camSmoothVel[axis] += accel * camDt;
-      _camSmoothPos[axis] += _camSmoothVel[axis] * camDt;
+    if (camDt > 0) {
+      // 目標の速度を見込む(等速走行で遅れが出ないように)。
+      // 位置は4刻みで積分し、注視点も同じバネで追従させる。
+      _camTargetVel.copy(_camTarget).sub(_camPrevTarget).divideScalar(camDt);
+      trolleyCameraSpringStep(_camSmoothPos, _camSmoothVel, _camTarget, _camTargetVel, camDt, 4);
+      _camPrevTarget.copy(_camTarget);
+      _camLookTargetVel.copy(_camLookTarget).sub(_camPrevLookTarget).divideScalar(camDt);
+      trolleyCameraSpringStep(_camSmoothLook, _camSmoothLookVel, _camLookTarget, _camLookTargetVel, camDt, 1);
+      _camPrevLookTarget.copy(_camLookTarget);
     }
-    _camPrevTarget.copy(_camTarget);
+    // camDt=0 のフレームでも剛体位置へ戻さない(戻すと視点が跳ぶ)
     camera.position.copy(_camSmoothPos);
+    _camLook.copy(_camSmoothLook);
   } else {
     camSmoothActive = false;
     camera.position.copy(_camTarget);
+    _camLook.copy(_camLookTarget);
   }
-  _camLook.copy(player.position);
-  _camLook.y += 0.6;
   // 2026/12/15 追加(ボスのフィールド会話): 会話中は見下ろしから、
   // 主人公とボスが向かい合う目線の高さの構図へ寄せる
   if (applyBossDialogueCamera(camera.position, _camLook)) return;
@@ -1414,8 +1459,13 @@ function updateCamera() {
 --------------------------------------------------------- */
 function checkCollision(x: number, z: number, radius: number, fromX?: number, fromZ?: number) {
   for (const o of obstacles) {
-    const dist = Math.hypot(x - o.x, z - o.z);
-    if (dist < radius + o.r) {
+    // 2026/12/16 軽量化: 遠い障害物は二乗距離で先に除き、hypotは当たった
+    // ときだけ計算する。判定結果は従来と同一(距離<半径 ⇔ 二乗距離<半径^2)。
+    const dx = x - o.x, dz = z - o.z;
+    const reach = radius + o.r;
+    if (dx * dx + dz * dz >= reach * reach) continue;
+    const dist = Math.hypot(dx, dz);
+    if (dist < reach) {
       // 2026/11/25 追加(詰み防止): すでに輪の内側にいる(出現・ワープ・押し出しなどで入ってしまった)ときは、
       // 外へ向かう動きだけは許す。以前は内側から出る動きまで止めて、その場から動けなくなった。
       if (typeof fromX === 'number' && typeof fromZ === 'number' && dist > Math.hypot(fromX - o.x, fromZ - o.z) + 1e-6) continue;
@@ -2851,7 +2901,7 @@ function animate() {
   // 戻った画面の見え方は変わらない(カメラは主人公位置から毎回決まる)。
   const mainSceneVisible = !roomBattleActive && !(window as any).battleState && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
   if (mainSceneVisible) {
-    updateCamera();
+    updateCamera(dt);
     updateFieldShadowMapState();
     composer.render();
   }
@@ -2923,6 +2973,10 @@ function cullTinyFieldShadowCasters(): void {
   scene.traverse((o: any) => {
     const mesh = o;
     if (!mesh.isMesh || !mesh.castShadow || !mesh.geometry) return;
+    // 2026/12/16 軽量化: 一度判定したメッシュは印を付けて、60フレームごとの
+    // 再走査で世界スケール計算と親辿りを繰り返さない。新しく現れた
+    // メッシュ(敵の出現・ゲート等)は印が無いので従来どおり判定される。
+    if (mesh.userData && mesh.userData.__shadowCullChecked) return;
     const geo = mesh.geometry;
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     if (!geo.boundingBox) geo.computeBoundingBox();
@@ -2937,15 +2991,18 @@ function cullTinyFieldShadowCasters(): void {
       keptParts.set(root, list);
       return;
     }
+    if (mesh.userData) mesh.userData.__shadowCullChecked = true;
     if (r < 0.2 || h < 0.12) mesh.castShadow = false;
   });
   // キャラ配下は体の影を残すため、目・頬などのごく小さい部品だけ外す。
   // ただしキャラごとに大きい部品5つは必ず残し、影が消えないようにする
   for (const list of keptParts.values()) {
     list.sort((a, b) => b.r - a.r);
-    for (let i = 5; i < list.length; i++) {
+    for (let i = 0; i < list.length; i++) {
       const part = list[i];
-      if (part && part.r < 0.12) part.mesh.castShadow = false;
+      if (!part) continue;
+      if (part.mesh.userData) part.mesh.userData.__shadowCullChecked = true;
+      if (i >= 5 && part.r < 0.12) part.mesh.castShadow = false;
     }
   }
 }

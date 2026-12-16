@@ -2180,7 +2180,8 @@ function fleeMotionPose(t: number): { turn: number; dist: number; bob: number; l
 function getAttackMotionDuration(type?: string, isEnemyAttacker?: boolean): number {
   if (type === 'flee') return FLEE_MOTION_MS;
   if (type === 'bodyslam') return 1800;
-  if (type === 'spin')     return 1450;
+  // 2026/12/16 追加: 飴の大龍の爪(dragonClaw)は旧spinと同じ1450ms(攻撃時間不変)
+  if (type === 'spin' || type === 'dragonClaw') return 1450;
   if (type === 'jump')     return 1350;
   if (type === 'breath')   return 1900;
   if (type === 'bolt')     return BOLT_MOTION.duration;
@@ -2195,7 +2196,7 @@ const ATTACK_MOTION_STRIKE_RATIOS: Record<string, number> = {
   normal_ally:  0.55,
   thrust: 0.5, slash: 0.5, smash: 0.56, clamp: 0.55, fishing: 0.5,
   bodyslam: 0.65, slap: 0.68, claw: 0.64, headbutt: 0.72, doubleSlap: 0.645,
-  spin: 0.6, wobble: 0.625, roll: 0.6,
+  spin: 0.6, dragonClaw: 0.6, wobble: 0.625, roll: 0.6, // dragonClawの着弾は旧spinと同じ0.6(当たる瞬間不変)
   jump: 0.85,
   breath: 0.42,
   bolt: BOLT_MOTION.strike,
@@ -2211,7 +2212,7 @@ const ATTACK_MOTION_SOUND_RATIOS: Record<string, number> = {
   normal_enemy: 0.51, normal_ally: 0.34,
   slash: 0.30, thrust: 0.30, smash: 0.36, clamp: 0.35, fishing: 0.30,
   bodyslam: 0.47, slap: 0.48, claw: 0.44, headbutt: 0.52, doubleSlap: 0.22,
-  spin: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66,
+  spin: 0.42, dragonClaw: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66,
   breath: 0.30, bolt: BOLT_MOTION.launch,
 };
 
@@ -2290,7 +2291,7 @@ window.FISHING_MOTION = FISHING_MOTION;
 /** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
 // 既存の外部テスト・互換コード向けに、従来5種の一覧は維持する。
 const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
-const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
+const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'dragonClaw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
 
 /* ---------------------------------------------------------
    近接攻撃の「相手の前まで近づいて攻撃する」動き (2026/12/03 追加)
@@ -2305,12 +2306,12 @@ const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap',
    (おにぎりロード。専用の叩きつけが既に前に出る)。
 --------------------------------------------------------- */
 // 近づく動きを付ける近接系モーションの一覧
-const MELEE_APPROACH_TYPES = ['normal', 'spin', 'jump', 'wobble', 'roll', 'slap', 'claw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
+const MELEE_APPROACH_TYPES = ['normal', 'spin', 'jump', 'wobble', 'roll', 'slap', 'claw', 'dragonClaw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
 // 着弾の瞬間に、モーション自体の踏み込みで進んでいる量(dir に掛ける係数)。
 // 各分岐の式から、着弾の比率の時点で実際に進んでいる距離を読み取った値。
 const MELEE_APPROACH_DIR_LUNGE: Record<string, number> = {
   spin: 0.85, wobble: 0.85, roll: 0.85, jump: 0.37,
-  slap: 0.74, claw: 0.83, headbutt: 0.94, doubleSlap: 0.8,
+  slap: 0.74, claw: 0.83, dragonClaw: 0.92, headbutt: 0.94, doubleSlap: 0.8, // dragonClawは着弾(0.6)時点でreach0.92まで踏み込む
 };
 // 武器系(slash/thrust/clamp/smash)は dir ではなく z の固定量で踏み込む(着弾時点)
 const MELEE_APPROACH_WEAPON_LUNGE_Z: Record<string, number> = {
@@ -2497,7 +2498,11 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ギョロリ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
   // 2026/12/13追加: 裏ボスおこげ龍。外側はうねるような glide/float、
   // 内側の骨は Flying_loop/Attack(models-dragon-glb.ts)が動かす
-  'おこげ龍': { signatureMotion: 'spin', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
+  // 2026/12/16 修正(実機感想「回る感じ」): 通常攻撃は外側spinの2回転が
+  // GLB Attackクリップの前脚の爪振りを覆っていたため、専用dragonClaw
+  // (構え→踏み込んで爪を振り下ろす→余韻)へ替えた。長さ1450ms・
+  // 着弾0.6・数値は旧spinと同一。回転は大技「飴の大渦」側に残る。
+  'おこげ龍': { signatureMotion: 'dragonClaw', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },
@@ -4598,7 +4603,7 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
     : t <= windupReleaseStart ? Math.min(1, t / Math.max(0.05, sr - (sharp ? 0.20 : 0.16)))
     : Math.pow(1 - (t - windupReleaseStart) / Math.max(0.01, sr - windupReleaseStart), 2);
   // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
-  const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt' || motionType === 'fishing';
+  const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'dragonClaw' || motionType === 'doubleSlap' || motionType === 'headbutt' || motionType === 'fishing';
   // 自然な動きにするため、パーツごとに少し遅れて追いかける(腕が先、帽子やしっぽは後)
   const lagFor = (role: string) => role === 'head' ? 0.02 : role === 'top' ? 0.05 : role === 'back' ? 0.06 : (role === 'legL' || role === 'legR') ? 0.03 : 0;
   for (const p of parts) {
@@ -8515,11 +8520,14 @@ function updateAttackMotions() {
           delete mesh.userData.atkAnim;
           if (typeof triggerSettleBounce === 'function') triggerSettleBounce(mesh, 1.0);
         }
-      } else if (a.type === 'slap' || a.type === 'claw' || a.type === 'headbutt' || a.type === 'doubleSlap') {
+      } else if (a.type === 'slap' || a.type === 'claw' || a.type === 'dragonClaw' || a.type === 'headbutt' || a.type === 'doubleSlap') {
         // 2026/11/26: 敵固有の近接攻撃。共通の振り下ろしだけにせず、
         // 腕を「引く→手を出す→余韻で戻す」順に動かして、平手打ち・爪・頭突きを読み取れるようにする。
-        const windupEnd = a.type === 'headbutt' ? 0.28 : 0.30;
-        const strikeEnd = a.type === 'doubleSlap' ? 0.76 : 0.66;
+        // dragonClaw(飴の大龍): 構え0.28→着弾0.6で爪が届き、0.62から余韻で戻る。
+        // 内側のGLB Attackクリップの山も着弾0.6に合わせてある(models-dragon-glb.ts)。
+        const isClawLike = a.type === 'claw' || a.type === 'dragonClaw';
+        const windupEnd = a.type === 'headbutt' || a.type === 'dragonClaw' ? 0.28 : 0.30;
+        const strikeEnd = a.type === 'doubleSlap' ? 0.76 : a.type === 'dragonClaw' ? 0.62 : 0.66;
         if (t < windupEnd) {
           const tp = t / windupEnd;
           const eased = 1 - Math.pow(1 - tp, 2);
@@ -8530,7 +8538,7 @@ function updateAttackMotions() {
             mesh.rotation.x = -0.18 * eased;
             mesh.scale.set(baseScale * (1 - eased * 0.06), baseScale * (1 - eased * 0.12), baseScale * (1 - eased * 0.06));
           } else {
-            mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'claw' ? 0.16 : -0.12) * eased;
+            mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (isClawLike ? 0.16 : -0.12) * eased;
             mesh.scale.set(baseScale * (1 - eased * 0.04), baseScale * (1 + eased * 0.035), baseScale * (1 - eased * 0.04));
           }
         } else if (t < strikeEnd) {
@@ -8539,15 +8547,15 @@ function updateAttackMotions() {
           const first = a.type !== 'doubleSlap' || tp < 0.5;
           const beat = a.type === 'doubleSlap' ? (tp < 0.5 ? tp * 2 : (tp - 0.5) * 2) : tp;
           const impact = Math.sin(Math.min(1, beat) * Math.PI);
-          const reach = a.type === 'headbutt' ? 1.04 : a.type === 'claw' ? 0.92 : 0.82;
+          const reach = a.type === 'headbutt' ? 1.04 : isClawLike ? 0.92 : 0.82;
           // 溜めで引いた分(0.18/0.16)をなだらかに戻しながら踏み込む(境目で跳ばない)
           mesh.position.x = a.baseX + a.dir.x * (reach * eased - 0.18 * (1 - eased));
           mesh.position.z = a.baseZ + a.dir.z * (reach * eased - 0.16 * (1 - eased));
-          if (a.type !== 'headbutt') mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'claw' ? 0.16 : -0.12);
+          if (a.type !== 'headbutt') mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (isClawLike ? 0.16 : -0.12);
           mesh.position.y = a.type === 'headbutt' ? Math.sin(beat * Math.PI) * 0.14 : impact * 0.045;
           // loop51: 溜め終わりの大きさ(頭突きsx0.94/sy0.88、他sx0.96/sy1.035)から
           // 着弾までに消える包絡でつなぐ(旧は等倍へ跳んでいた)
-          const pb = phaseBlend(windupEnd, (a.type === 'doubleSlap' ? 0.415 : a.type === 'claw' ? 0.64 : a.type === 'headbutt' ? 0.72 : 0.68) - windupEnd);
+          const pb = phaseBlend(windupEnd, (a.type === 'doubleSlap' ? 0.415 : a.type === 'dragonClaw' ? 0.6 : a.type === 'claw' ? 0.64 : a.type === 'headbutt' ? 0.72 : 0.68) - windupEnd);
           if (a.type === 'headbutt') {
             mesh.rotation.x = -0.18 + eased * 0.42;
             mesh.scale.set(baseScale * (1 + impact * 0.18 - 0.06 * pb), baseScale * (1 - impact * 0.08 - 0.12 * pb), baseScale * (1 + impact * 0.18 - 0.06 * pb));
@@ -8559,10 +8567,11 @@ function updateAttackMotions() {
               // 境界の汎用値から当たる瞬間までに消える包絡でつなぐ
               // (当たる瞬間の専用腕の姿勢は従来どおり)。
               const el52 = a.meta && a.meta.element;
-              const genR = 0.31812706396382734 * (el52 === 'fire' ? 1.25 : 1) - (el52 === 'water' ? 0.0970820393249937 : 0);
-              const genL = 0.15906353198191367 * (el52 === 'fire' ? 1.15 : 1) - (el52 === 'water' ? 0.0970820393249937 : 0);
-              const pbArm = phaseBlend(windupEnd, (a.type === 'doubleSlap' ? 0.415 : a.type === 'claw' ? 0.64 : 0.68) - windupEnd);
-              if (a.type === 'claw') {
+              // dragonClawは構え終わり0.28で汎用腕振りが右0.715/左0.3575のため、その値からつなぐ
+              const genR = (a.type === 'dragonClaw' ? 0.715 : 0.31812706396382734) * (el52 === 'fire' ? 1.25 : 1) - (el52 === 'water' ? 0.0970820393249937 : 0);
+              const genL = (a.type === 'dragonClaw' ? 0.3575 : 0.15906353198191367) * (el52 === 'fire' ? 1.15 : 1) - (el52 === 'water' ? 0.0970820393249937 : 0);
+              const pbArm = phaseBlend(windupEnd, (a.type === 'doubleSlap' ? 0.415 : a.type === 'dragonClaw' ? 0.6 : a.type === 'claw' ? 0.64 : 0.68) - windupEnd);
+              if (isClawLike) {
               const claw = first ? impact : -impact;
               mesh.userData.armL.rotation.x = -0.75 * eased + claw * 1.25 + genL * pbArm;
               mesh.userData.armR.rotation.x = -0.75 * eased - claw * 1.25 + genR * pbArm;
@@ -8589,20 +8598,20 @@ function updateAttackMotions() {
           const tp = (t - strikeEnd) / (1 - strikeEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
           // 打撃の終わりの位置(reach)から戻る。0.18から戻すと一瞬で跳んでしまう
-          const reachBack = a.type === 'headbutt' ? 1.04 : a.type === 'claw' ? 0.92 : 0.82;
+          const reachBack = a.type === 'headbutt' ? 1.04 : isClawLike ? 0.92 : 0.82;
           mesh.position.x = a.baseX + a.dir.x * reachBack * (1 - easedBack);
           mesh.position.z = a.baseZ + a.dir.z * reachBack * (1 - easedBack);
           mesh.position.y = Math.sin(tp * Math.PI) * 0.035;
           mesh.rotation.x = (a.type === 'headbutt' ? 0.24 : 0) * (1 - easedBack); // 頭突きの前のめり(-0.18+0.42)を戻す
           // 打撃の終わりのひねり(claw 0.16 / それ以外 -0.12)から戻す。前フレームの値に頼ると基準リセットで跳ぶ
           // loop51: 頭突きは打撃中ひねっていないため、戻りで-0.12へ跳ばせない
-          mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'headbutt' ? 0 : a.type === 'claw' ? 0.16 : -0.12) * (1 - easedBack);
+          mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'headbutt' ? 0 : isClawLike ? 0.16 : -0.12) * (1 - easedBack);
           // loop52: 戻りで専用腕が汎用腕振りへ跳び戻り(爪-0.75→-0.914等)、
           // 腕z(爪±0.58・平手-0.38/0.18)は終わりまで残って跳んでいた。
           // 打撃終わりの専用腕の値から基準へなだらかに戻す。
           if (a.type !== 'headbutt' && mesh.userData.armL && mesh.userData.armR) {
             const armBack = 1 - easedBack;
-            if (a.type === 'claw') {
+            if (isClawLike) {
               mesh.userData.armL.rotation.x = -0.75 * armBack;
               mesh.userData.armR.rotation.x = -0.75 * armBack;
               mesh.userData.armL.rotation.z = 0.58 * armBack;

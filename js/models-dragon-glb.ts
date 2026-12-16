@@ -475,7 +475,9 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       // 通常攻撃「うねる大龍の爪」と、まねる等で使う他のモーション種別:
       // 構え(AttackPose)→攻撃(Attack)→待機。Attackクリップの山(0.51秒)が
       // そのモーションの着弾時刻に来るよう再生速度を決める。
-      // spin 1450ms・着弾0.6=870ms。構え300ms + 山0.51/0.89≒570ms(従来どおり)。
+      // dragonClaw 1450ms・着弾0.6=870ms(旧spinと同一)。構え300ms + 山0.51/0.89≒570ms。
+      // 2026/12/16: 外側の2回転(spin)をやめ、前脚の爪振り(Attackクリップ)が
+      // そのまま見える形にした。回転は大技「飴の大渦」側の見せ方に残る。
       // 跳ぶ・弾などの着弾が遅い技では山も遅らせ、戻りも着弾後まで待つ。
       const strikeMs = (typeof (window as any).getAttackMotionStrikeDelay === 'function')
         ? (window as any).getAttackMotionStrikeDelay(atk.type, true)

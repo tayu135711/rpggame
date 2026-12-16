@@ -59,7 +59,7 @@ const tupleOf = (p) => [p.signatureMotion, p.flavor, p.flavorAmp, p.flavorFreq, 
 check('全87種の組み合わせが互いに被らない(使い回しになっていない)',
   new Set(profiles.map(tupleOf)).size === 87,
   'unique=' + new Set(profiles.map(tupleOf)).size);
-const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash'];
+const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'dragonClaw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash']; // dragonClaw=飴の大龍専用の爪(2026/12/16)
 const SHAPES = ['sphere', 'cone', 'box', 'octa', 'tetra', 'torus', 'cylinder'];
 const PATTERNS = ['rise', 'spiral', 'scatter', 'fountain', 'orbit', 'rain', 'wave', 'converge'];
 check('得意な動き・粒の形・飛び方が、すべて実在するものになっている',

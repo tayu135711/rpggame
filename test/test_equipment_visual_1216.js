@@ -3,8 +3,9 @@
    ・服の首輪が縦向きで顔の前の輪にならない
    ・拡大/移動済みモデルでも★5オーラが足元中心に付く
    ・接地影や旗で装備中心・オーラが巨大化/横ずれしない
-   ・スライム/おばけ主人公は服だけが体色・つやに反映する
-   ・進化形の生成でも頭装備時は hatless が渡る
+   ・装備の見た目反映は人間型の主人公だけ(2026/12/16 ユーザー決定)
+   ・主人公の他の姿・仲間・タケオ・桜餅では帽子・マフラー・靴・体色・★5オーラを出さない
+   ・仲間の生成で内蔵帽子を外す hatless を渡さない
 */
 const fs = require('fs');
 const path = require('path');
@@ -94,7 +95,7 @@ function syntheticModel() {
 }
 {
   const model = syntheticModel();
-  context.attachEquipmentVisuals(model, { name: '合成', equips: equips(5) });
+  context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form: 'human', equips: equips(5) });
   const hatBox = boxOf(tagged(model, 'hat'));
   const bootsBox = boxOf(tagged(model, 'boots'));
   const auraBox = boxOf(aura(model));
@@ -118,7 +119,7 @@ for (const tr of [
   model.scale.setScalar(tr.scale);
   model.position.set(...tr.pos);
   model.updateMatrixWorld(true);
-  context.attachEquipmentVisuals(model, { name: '合成', equips: equips(5) });
+  context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form: 'human', equips: equips(5) });
   const auraBox = boxOf(aura(model));
   const centerX = (auraBox.min.x + auraBox.max.x) / 2;
   const centerZ = (auraBox.min.z + auraBox.max.z) / 2;
@@ -131,31 +132,52 @@ for (const tr of [
     `auraWidth=${auraBox.max.x - auraBox.min.x}`);
 }
 
-/* スライム/おばけ主人公: 頭・足だけでは体色が変わらず、服で変わる */
-for (const form of ['slime', 'ghost']) {
-  for (const slot of ['頭', '足']) {
-    const model = context.buildHeroModel({ form, equips: equips(5, [slot]) });
-    const before = model.userData.equipTintMaterials.main.color.getHex();
-    context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form, equips: equips(5, [slot]) });
-    check(`${form}: ${slot}★5だけでは体色が変わらない`,
-      model.userData.equipTintMaterials.main.color.getHex() === before);
-  }
-  const model = context.buildHeroModel({ form, equips: equips(5, ['服']) });
-  const before = model.userData.equipTintMaterials.main.color.getHex();
-  context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form, equips: equips(5, ['服']) });
-  check(`${form}: 服★5では体色が変わる`,
-    model.userData.equipTintMaterials.main.color.getHex() !== before);
-  context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form, equips: equips(5, []) });
-  check(`${form}: 服を外すと体色とつやが戻る`,
-    model.userData.equipTintMaterials.main.color.getHex() === before
-    && Math.abs(model.userData.equipTintMaterials.main.roughness - (form === 'ghost' ? 0.9 : 0.38)) < 0.001);
+/* 人間型以外の主人公の姿: 全スロット★5でも装備メッシュ・オーラ・体色変化なし */
+for (const form of ['slime', 'golem', 'ghost']) {
+  const model = context.buildHeroModel({ form, equips: equips(5) });
+  const mats = model.userData.equipTintMaterials || {};
+  const before = Object.values(mats).map((m) => m.color.getHex());
+  const roughBefore = Object.values(mats).map((m) => m.roughness);
+  context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form, equips: equips(5) });
+  check(`${form}: 帽子・マフラー・靴を出さない`,
+    !tagged(model, 'hat') && !tagged(model, 'scarf') && !tagged(model, 'boots'));
+  check(`${form}: ★5オーラを出さない`, !aura(model));
+  check(`${form}: 体色とつやが変わらない`,
+    Object.values(mats).every((m, i) => m.color.getHex() === before[i] && m.roughness === roughBefore[i]));
 }
 
-/* 進化形生成の同系統: 頭装備がある経路では hatless を渡す */
-for (const file of ['js/battle-scene.ts', 'js/island-dex.ts', 'js/island-stage.ts', 'js/party.ts']) {
-  const src = read(file);
-  check(`${file}: 進化形へ hatless を渡す`, /evolvedBuild\(\{ ally: true, hatless:/.test(src));
+/* 仲間・お絵かき味方・タケオ・桜餅: 全スロット★5でも何も出さない */
+for (const fighter of [
+  { name: '仲間', equips: equips(5) },
+  { name: 'お絵かき', isDrawnAlly: true, equips: equips(5) },
+  { name: 'タケオ', isTakeoAlly: true, equips: equips(5) },
+  { name: '桜餅', isSweetPotatoAlly: true, equips: equips(5) },
+]) {
+  const model = syntheticModel();
+  model.userData.equipTintMaterials = { main: model.children[0].material };
+  const before = model.children[0].material.color.getHex();
+  context.attachEquipmentVisuals(model, fighter);
+  check(`${fighter.name}: 装備メッシュ・オーラ・体色変化なし`,
+    !tagged(model, 'hat') && !tagged(model, 'scarf') && !tagged(model, 'boots') && !aura(model)
+    && model.children[0].material.color.getHex() === before);
 }
+
+/* 人間型の主人公: 従来どおり帽子・マフラー・靴・★5オーラが出る */
+{
+  const model = context.buildTrainerModel({ clothed: true, hatless: true, bootless: true, appearance: 'cap' });
+  context.attachEquipmentVisuals(model, { name: '主人公', isTrainer: true, form: 'human', equips: equips(5) });
+  check('人間型主人公: 帽子・マフラー・靴・★5オーラが出る',
+    !!tagged(model, 'hat') && !!tagged(model, 'scarf') && !!tagged(model, 'boots') && !!aura(model));
+}
+
+/* 仲間生成の同系統: 装備で内蔵帽子を外さない(hatless を渡さない) */
+for (const file of ['js/island-life.ts', 'js/island-dex.ts', 'js/island-stage.ts']) {
+  check(`${file}: 仲間生成で hatless を渡さない`, !read(file).includes('hatless:'));
+}
+check('js/party.ts: hatless は人間型主人公フォールバックの1か所だけ',
+  (read('js/party.ts').match(/hatless:/g) || []).length === 1);
+check('js/battle-scene.ts: hatless は人間型主人公フォールバックの1か所だけ',
+  (read('js/battle-scene.ts').match(/hatless:/g) || []).length === 1);
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

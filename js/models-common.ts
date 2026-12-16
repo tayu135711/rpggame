@@ -1095,21 +1095,20 @@ function createGolemFootBandMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string =
 }
 
 /**
- * 装備しても見た目を変えないキャラかどうか (2026/12/13 追加)。
- * タケオと桜餅は、麦わら帽子・釣り竿・葉・リボンなど
- * もともとの姿を保つため、頭・服・足の装備メッシュだけでなく、
- * 本体の色替えと★5オーラも付けない。数値と効果は従来どおり効く。
- * モデル側の目印に加え、fighter側のフラグ・名前・種族名でも判定し、
+ * 装備しても見た目を変えないキャラかどうか (2026/12/16 ユーザー決定)。
+ * 装備の見た目反映は人間型の主人公だけ。主人公の他の姿(スライム/ゴーレム/おばけ)、
+ * 仲間(お絵かき味方を含む)、タケオ、桜餅では、帽子・マフラー・靴の装備メッシュだけでなく、
+ * 本体の色替えと★5オーラも付けない。数値と効果とUI表示は従来どおり効く。
+ * fighter側(isTrainerとform)とモデル側(heroForm・equipmentVisualsDisabled)の両方で判定し、
  * モデル生成経路が変わっても漏れないようにする。
  */
 function shouldHideEquipmentVisuals(model: any, fighter: Fighter) {
   if (model && model.userData && model.userData.equipmentVisualsDisabled) return true;
-  if (!fighter) return false;
-  if (fighter.isDrawnAlly) return false; // 同名の描いた味方は装備が見える
-  if (fighter.isTakeoAlly || fighter.isSweetPotatoAlly) return true;
-  const typeName = fighter.typeRef && fighter.typeRef.name;
-  return fighter.name === 'タケオ' || fighter.name === '桜餅'
-    || typeName === 'タケオ' || typeName === '桜餅';
+  const heroForm = model && model.userData && model.userData.heroForm;
+  if (heroForm && heroForm !== 'human') return true;
+  if (!fighter || !fighter.isTrainer) return true;
+  const form = (fighter as any).form;
+  return form === 'slime' || form === 'golem' || form === 'ghost';
 }
 
 function attachEquipmentVisuals(model: any, fighter: Fighter) {
@@ -1152,6 +1151,13 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
           tagged[key].color.setHex(originals[key]);
         }
       });
+    }
+    // 同じモデルを使い回していて以前につやが変わっていた場合も、元の粗さへ戻す。
+    const bodyMat = tagged && tagged.main;
+    if (bodyMat && typeof bodyMat.roughness === 'number') {
+      const heroForm = model.userData && model.userData.heroForm;
+      if (heroForm === 'ghost') bodyMat.roughness = 0.9;
+      else if (heroForm === 'slime') bodyMat.roughness = 0.38;
     }
     return;
   }

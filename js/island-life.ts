@@ -127,7 +127,7 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
   const ref: any = fighter.typeRef; if (!ref) return null;
   const build = fighter.evolved && ref.evolvedBuild ? ref.evolvedBuild : ref.build;
   if (typeof build !== 'function') return null;
-  const model = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
+  const model = build({ ally: true });
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   // 2026/11/04 調整: config.ts の ISLAND_RESIDENT_SCALE を使う
   // 2026/11/04 変更: 一律倍率をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。測れないときだけ ISLAND_RESIDENT_SCALE を使う

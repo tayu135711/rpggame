@@ -1296,6 +1296,10 @@ function addAuraRing(g: any, color: number, y: number, radius: number) {
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = y;
+  // 2026/12/16 追加: 戦闘では足元の輪を出さないため、戦闘配置側で
+  // 取り除けるよう印を付ける(フィールド・図鑑等の見た目は従来どおり)。
+  ring.name = 'foot-aura-ring';
+  ring.userData.isFootAuraRing = true;
   g.add(ring);
   return ring;
 }
@@ -1603,6 +1607,7 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       new THREE.MeshBasicMaterial({ color: options.accentColor, transparent: true, opacity: intensity, depthWrite: false })
     );
     aura.name = 'character-accent-ring';
+    aura.userData.isFootAuraRing = true;
     aura.rotation.x = Math.PI / 2;
     aura.position.set(center.x, box.min.y + 0.025, center.z);
     aura.renderOrder = -1;

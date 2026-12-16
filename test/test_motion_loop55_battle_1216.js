@@ -108,7 +108,7 @@ check('回帰 loop50〜54: 着弾包絡・本体境界・パーツ姿勢・常�
   fxSrc.includes('const antiE = anti * anti * (1 - punch);')
   && fxSrc.includes('const phaseBlend = (t0: number, width: number): number => {')
   && fxSrc.includes('mesh.userData._chargePartBlend = chargeBlend;')
-  && fxSrc.includes('commandTurnRing.userData.ringMat.opacity = 0.78 * fade;')
+  && fxSrc.includes('commandTurnRing.visible = false;')
   && fxSrc.includes("residentBlend(mesh, '_highlightFactorValue',"));
 
 if (failed) { console.error(`\n${failed}件失敗`); process.exit(1); }

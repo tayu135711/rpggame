@@ -12827,6 +12827,10 @@ function updateStairsStepUp(dt: number): void {
   if (typeof stage7PopcornFlight !== 'undefined' && stage7PopcornFlight) return;
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
+  // 2026/12/16 修正(トロッコ視点かくかく再指摘): 乗車中は座席の高さ
+  // (トロッコ側が毎フレーム決める)を地面へ引き戻さない。引き戻すと
+  // フレーム間隔のばらつきで主人公と注視点の高さが細かく跳ねていた。
+  if ((window as any).stage16TrolleyRiding) return;
   const targetY = stairsHeightAt(player.position.x, player.position.z);
   // わなノックバック中は接地高さ+跳ねへ直接合わせる (補間だと跳ねが潰れる)
   if (trapKnockback) {

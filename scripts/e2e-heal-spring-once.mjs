@@ -125,6 +125,35 @@ try {
     await sleep(1000);
   };
 
+
+  const approachSpring = async (label) => {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await ev(() => {
+        const s = healSpots[0];
+        if (s) {
+          window.__spotPos = [s.mesh.position.x, s.mesh.position.z];
+          s.promptAnswered = false;
+          window.player.position.set(s.mesh.position.x + 1.3, 0, s.mesh.position.z);
+          clearFieldMobsDebug?.(false);
+        }
+        document.getElementById('btn-login-bonus-close')?.click();
+        document.getElementById('btn-daily-notice-close')?.click();
+        return {
+          confirm: window.confirmDialogOpen === true,
+          dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+          spots: healSpots.length,
+          player: [window.player.position.x, window.player.position.z],
+          battle: !!window.battleState,
+        };
+      }).catch(() => null);
+      if (st && st.confirm) return st;
+      if (st && st.dlg) await ev(() => window.advanceDialogue?.()).catch(() => {});
+      if (Date.now() - t0 > 240000) throw new Error('timeout: ' + label + ' ' + JSON.stringify(st));
+      await sleep(700);
+    }
+  };
+
   await enterStage1Floor2();
   const before = await ev(() => ({
     spots: healSpots.length,
@@ -135,14 +164,7 @@ try {
   say('[before] ' + JSON.stringify(before));
   check('ステージ1・2階に泉がある', before.spots >= 1 && before.gone.every((g) => !g));
 
-  // 泉のそばへ移動して確認ダイアログを出す(実経路)
-  await ev(() => {
-    const s = healSpots[0];
-    window.__spotPos = [s.mesh.position.x, s.mesh.position.z];
-    window.player.position.set(s.mesh.position.x + 1.3, 0, s.mesh.position.z);
-    clearFieldMobsDebug?.(false);
-  });
-  await waitFor('回復確認ダイアログ', () => window.confirmDialogOpen === true, 60000);
+  await approachSpring('回復確認ダイアログ');
   await sleep(800);
   await page.screenshot({ timeout: 120000, path: path.join(OUT, '01-before-use.png') });
   check('近づくと回復確認が出る', true);
@@ -176,12 +198,7 @@ try {
   }));
   say('[revived] ' + JSON.stringify(revived));
   check('入り直すと泉が復活する', revived.spots >= 1 && revived.gone.every((g) => !g) && revived.visible.every(Boolean));
-  await ev(() => {
-    const s = healSpots[0];
-    window.player.position.set(s.mesh.position.x + 1.3, 0, s.mesh.position.z);
-    clearFieldMobsDebug?.(false);
-  });
-  await waitFor('復活後の回復確認', () => window.confirmDialogOpen === true, 60000);
+  await approachSpring('復活後の回復確認');
   await sleep(800);
   await page.screenshot({ timeout: 120000, path: path.join(OUT, '03-revived.png') });
   check('復活した泉はまた使える(確認が出る)', true);

@@ -207,6 +207,8 @@ const sum = ev('JSON.stringify(getFishFreshnessSummary())');
 check('鮮度の内わけ: アジ20分=もうすぐ期限 / タイ5分=新鮮 / マグロ49分=もうすぐ期限(50分で消費期限切れ)',
   JSON.stringify(JSON.parse(sum)) === JSON.stringify({ fresh: 1, expired: 2, spoiled: 0, warm: 2, cold: 1 }), sum);
 
+// 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+ev('window.__kuutabiSaveStateLoaded = true');
 let saveErr = null;
 try { ev('saveGame(false)'); } catch (e) { saveErr = e; }
 check('saveGame が例外なく動く', !saveErr, saveErr && saveErr.stack.split('\n').slice(0,3).join(' | '));

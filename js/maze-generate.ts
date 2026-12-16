@@ -1788,7 +1788,11 @@ function pitfallFallEase01(t01: number): number {
 function pitfallHoleOpen01(t01: number): number {
   const t = Math.min(1, Math.max(0, t01 / 0.45));
   const eased = t * t * (3 - 2 * t);
-  return 0.15 + 0.85 * eased;
+  // loop56: 開始の割れ目 scale0.15(穴の幅0.33〜0.36)が二値出現して
+  // いた。落下の最初の10%だけ包絡を掛ける(t01>=0.1・終端1・落下
+  // 時間・判定は従来どおり。驚き/隠し/ステージ3の3系統共通)
+  const inK = Math.min(1, Math.max(0, t01) / 0.1);
+  return (0.15 + 0.85 * eased) * (inK * inK * (3 - 2 * inK));
 }
 /** チョコの川: 流れる速さ・幅
  *  2026/12/09 変更: 川の中では移動ベクトルの上流成分を打ち消すため、流速が
@@ -2632,6 +2636,16 @@ function enemySpawnDustOpacity01(p: number): number {
   // 跳んでいた。尾も包絡にし頂点0.4・中間(0.575で0.2)・終端0は不変
   return 0.4 * inK * (1 - fieldSmooth01((c - 0.15) / 0.85));
 }
+/** 追加出現の敵本体の大きさ。loop56: 沈み込みが無く scale0.35
+ * (身長1.5なら高さ約0.52)で二値出現していたため、最初の1/4だけ
+ * 包絡を掛ける(p>=0.25・終端1・0.55秒・判定は従来どおり) */
+function enemySpawnRiseScale01(p: number): number {
+  const c = Math.max(0, Math.min(1, p));
+  const eased = 1 - Math.pow(1 - c, 3);
+  return Math.max(0.001,
+    (ENEMY_SPAWN_RISE_FROM + (1 - ENEMY_SPAWN_RISE_FROM) * eased)
+    * fieldSmooth01(c / 0.25));
+}
 /** 土煙の大きさ。入りだけ小さくし、包絡明け以降は従来線(0.7+p*1.1) */
 function enemySpawnDustScale01(p: number): number {
   const c = Math.max(0, Math.min(1, p));
@@ -2667,7 +2681,7 @@ function beginEnemySpawnRise(enemy: any): void {
     }
   }
   mesh.userData._spawnRise = { t: 0, fullScale, dust };
-  const s = fullScale * ENEMY_SPAWN_RISE_FROM;
+  const s = fullScale * enemySpawnRiseScale01(0); // loop56: 出現直後はほぼ0
   mesh.scale.set(s, s, s);
   mesh.userData.baseScale = s;
 }
@@ -2679,8 +2693,7 @@ function updateEnemySpawnRise(enemy: any, dt: number): void {
   if (!rise) return;
   rise.t += Math.max(0, Math.min(dt || 0, 0.1)) / ENEMY_SPAWN_RISE_SEC;
   const p = Math.min(1, rise.t);
-  const eased = 1 - Math.pow(1 - p, 3);
-  const s = rise.fullScale * (ENEMY_SPAWN_RISE_FROM + (1 - ENEMY_SPAWN_RISE_FROM) * eased);
+  const s = rise.fullScale * enemySpawnRiseScale01(p); // loop56
   mesh.scale.set(s, s, s);
   mesh.userData.baseScale = s;
   for (const d of rise.dust) {
@@ -8494,7 +8507,11 @@ let chestSpawnRiseAnims: any[] = [];
 const CHEST_SPAWN_RISE_MS = 450;
 /** 途中出現の宝箱の大きさ。両端で速度0、終わりは等倍(判定・報酬は即時) */
 function chestSpawnRiseScale01(t: number): number {
-  return 0.35 + 0.65 * fieldSmooth01(t);
+  // loop56: 沈み込み0.35でも本体の天面(高さ0.084)と目印マーカー
+  // (高さ0.28・半径0.056)が scale0.35 で二値出現していたため、
+  // 最初の1/4だけ包絡を掛ける(t>=0.25・終端1・450ms・判定は不変)
+  return Math.max(0.001,
+    (0.35 + 0.65 * fieldSmooth01(t)) * fieldSmooth01(Math.max(0, t) / 0.25));
 }
 /** 途中出現の宝箱の沈み込み。終わりは従来の高さ0 */
 function chestSpawnRiseSinkY(t: number): number {
@@ -10326,6 +10343,19 @@ function maybeSpawnMysteryElder(cols: number, rows: number): void {
   spawnMysteryElder(cellToWorldX(cell.c), cellToWorldZ(cell.r));
 }
 
+/**
+ * 謎の老人(ピエロ)の上下動 (2026/12/16 追加・モーション点検
+ * ループ57)。|sin| は接地の瞬間に速度が -0.132→+0.132 と跳ぶ
+ * 尖点だった。sin の絶対値が0.25未満の間だけ包絡を掛けて速度を
+ * 0へ寄せ、0.25以上・山0.06・周期は従来式と完全一致させる。
+ */
+function mysteryElderBobY(tSec: number): number {
+  const s = Math.abs(Math.sin(tSec * 2.2));
+  if (s >= 0.25) return s * 0.06;
+  const e = s / 0.25;
+  return s * (e * e * (3 - 2 * e)) * 0.06;
+}
+
 let mysteryElderPhaseSec = 0;
 function updateMysteryElderTrigger(dt: number = 0.016): void {
   if (mysteryElders.length === 0) return;
@@ -10341,7 +10371,7 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
       });
     }
     // ループ32: 退場フェード中は上下動でフェードの浮き上がりを上書きしない
-    if (elder.mesh && !elder.fading) elder.mesh.position.y = Math.abs(Math.sin(t0 * 2.2)) * 0.06;
+    if (elder.mesh && !elder.fading) elder.mesh.position.y = mysteryElderBobY(t0); // loop57: 接地の速度跳びを消す
   }
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
@@ -12883,6 +12913,10 @@ function updateStairsStepUp(dt: number): void {
   if (typeof stage7PopcornFlight !== 'undefined' && stage7PopcornFlight) return;
   if (typeof stage3RipeFall !== 'undefined' && stage3RipeFall) return;
   if ((window as any).surprisePitfallFalling) return; // 隠し落とし穴・熟れた床・ステージ12落とし穴
+  // 2026/12/16 修正(トロッコ視点かくかく再指摘): 乗車中は座席の高さ
+  // (トロッコ側が毎フレーム決める)を地面へ引き戻さない。引き戻すと
+  // フレーム間隔のばらつきで主人公と注視点の高さが細かく跳ねていた。
+  if ((window as any).stage16TrolleyRiding) return;
   const targetY = stairsHeightAt(player.position.x, player.position.z);
   // わなノックバック中は接地高さ+跳ねへ直接合わせる (補間だと跳ねが潰れる)
   if (trapKnockback) {
@@ -12997,6 +13031,10 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
     if (intensity > 0.4 && child.userData?.characterOutline) return;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     mats.forEach((mat: any) => {
+      // 2026/12/16 委任判断: ボスの金色の目・ダークモンブランのピンクの目は
+      // EX/第2形態の色変えで赤へ寄せない。未解放シルエット(intensity 0.95)は
+      // 正体を隠すため従来どおり真っ黒にする。
+      if (intensity <= 0.7 && mat.userData?.preserveBossEyeColor) return;
       if (mat.color) mat.color.lerp(tint, intensity);
       if (mat.emissive) {
         mat.emissive.copy(emissive);
@@ -13318,6 +13356,10 @@ function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: strin
     const bounds = new THREE.Box3().setFromObject(mesh);
     const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     mesh.userData.bossDialoguePreview = true;
+    // 2026/12/16 追加(ユーザー決定): 会話は地上で向かい合って止まる場面。
+    // おこげ龍は飛行待機ではなく Idle_loop(地上待機)を全編使う。
+    // 正規化(大きさ測定)の後に付けるため、測定値には影響しない。
+    if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(mesh, true);
     return { mesh, name: baseType.name, height: normalized.height, span: Number.isFinite(span) ? span : maxSpan };
   } catch (e) {
     // モデル生成に失敗しても会話自体は止めない(演出なしで従来どおり流す)

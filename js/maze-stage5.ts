@@ -509,7 +509,8 @@ function updateStage5SpiritLight(dt: number): void {
   for (const gate of spiritLightGates) {
     const bridgeFade = spiritFadeStep(gate.bridgeMesh, dt);
     if (gate.bridgeMesh) {
-      gate.bridgeMesh.scale.set(1, Math.max(0.05, bridgeFade), 1);
+      // loop57: 下限0.05の二値出現を外す(包絡明け以降は従来どおり)
+      gate.bridgeMesh.scale.set(1, Math.max(0.001, bridgeFade), 1);
       gate.bridgeMesh.traverse((child: any) => {
         if (child && child.material && typeof child.material.opacity === 'number') {
           child.material.opacity = 0.85 * bridgeFade;
@@ -518,15 +519,15 @@ function updateStage5SpiritLight(dt: number): void {
       });
     }
     const wallFade = spiritFadeStep(gate.handle.mesh, dt);
-    if (gate.handle.mesh) gate.handle.mesh.scale.y = Math.max(0.05, wallFade);
+    if (gate.handle.mesh) gate.handle.mesh.scale.y = Math.max(0.001, wallFade); // loop57: 同上
   }
   for (const wall of spiritLightWalls) {
     const wallFade = spiritFadeStep(wall.mesh, dt);
     if (wall.mesh) {
-      wall.mesh.scale.y = Math.max(0.05, wallFade);
+      wall.mesh.scale.y = Math.max(0.001, wallFade); // loop57: 同上
       // 中心原点の箱なので、縮む分だけ下げて地面から生える形にする
       if (typeof wall.mesh.userData.baseY === 'number') {
-        wall.mesh.position.y = wall.mesh.userData.baseY * Math.max(0.05, wallFade);
+        wall.mesh.position.y = wall.mesh.userData.baseY * Math.max(0.001, wallFade); // loop57: scaleと同下限
       }
       if (wall.mesh.material) wall.mesh.material.opacity = 0.8 * wallFade;
     }

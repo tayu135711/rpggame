@@ -268,6 +268,7 @@ function buildYawningBaguetteGeneral(opts: { ally?: boolean } = {}) {
   }
   // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする。あくび中でうっすら閉じ気味)
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x5a3a18 : 0xffe030 });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally }; // 黄色い目をEX色変えで赤へ寄せない
   [0.35, 0.5].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.02), eyeMat);
     eye.position.set(ex, 0.85, 0.28);

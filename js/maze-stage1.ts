@@ -413,7 +413,8 @@ function updateStage1FieldObjects(dt: number = 0.016): void {
     // loop40: 線形だと出現・消失の両端で伸縮速度が跳ぶため包絡を掛ける
     // (0.45秒・終端の大きさ・橋の高さ判定は不変)
     const fe = f * f * (3 - 2 * f);
-    stage1BridgeGroup.scale.set(1, Math.max(0.05, fe), 1);
+    // loop57: 下限0.05だと出現1フレーム目に高さ5%で二値出現していた
+    stage1BridgeGroup.scale.set(1, Math.max(0.001, fe), 1);
   }
   if (pressed) {
     for (const cf of stage1CandleFlames) {

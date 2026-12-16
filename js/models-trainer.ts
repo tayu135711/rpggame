@@ -135,30 +135,14 @@ function checkHeroFormUnlocks(): void {
 /**
  * 装備画面の「みため」欄に出す、形態ごとの見た目の説明。
  * 人間型は従来の getBlockyEquipLookLabel(服・足の絵の名前)に委譲する。
- * スライム型は、反映しない/代替になる部位について、効果は付くことを明記する
+ * 2026/12/16 ユーザー決定: 装備の見た目反映は人間型の主人公だけになったため、
+ * 他の姿では全部位「見た目はそのまま（こうかは ちゃんと つくよ）」と明記する
  * (黙って反映しないと「バグで装備が見えない」と思われてしまうため)。
  */
 function getHeroFormEquipLookLabel(part: string, rarity: number, fighter: any): string {
   if (fighter && fighter.isTrainer) {
     const form = sanitizeHeroForm(fighter.form);
-    if (form === 'slime') {
-      if (part === '服') return 'からだの 色と つやが かわるよ';
-      if (part === '足') return 'スライムは あしがないので 見た目は そのまま（こうかは ちゃんと つくよ）';
-      return '';
-    }
-    // 2026/12/06 追加 (Phase 3): おばけ型は服・足のメッシュを出さない (スライム型と同じ代替表現)。
-    // 頭は帽子がそのまま乗るので注記なし。委譲すると Blocky 用の服の名前が返ってしまうため、ここで確定させる。
-    if (form === 'ghost') {
-      if (part === '服') return 'からだの 色と つやが かわるよ';
-      if (part === '足') return 'おばけは あしがないので 見た目は そのまま（こうかは ちゃんと つくよ）';
-      return '';
-    }
-    // 2026/12/06 追加 (Phase 2): ゴーレム型は頭・服のメッシュがそのまま付く (注記なし)。
-    // 足だけはブーツではなく足元の金属バンドで表すので、その旨を出す。
-    if (form === 'golem') {
-      if (part === '足') return '足もとに 金属のバンドが つくよ';
-      return '';
-    }
+    if (form !== 'human') return '見た目は そのまま（こうかは ちゃんと つくよ）';
   }
   if (typeof window !== 'undefined' && typeof (window as any).getBlockyEquipLookLabel === 'function') {
     return (window as any).getBlockyEquipLookLabel(part, rarity) || '';

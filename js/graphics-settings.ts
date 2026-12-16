@@ -445,13 +445,16 @@ function gfxChangeSettings(patch: Partial<GfxSettings>): void {
 }
 
 // 2026/12/13 追加: 設定を「あそびかた設定」と「セーブ」の2タブに分ける (一画面一機能)
-function gfxSetSettingsTab(tab: string): void {
+function gfxSetSettingsTab(tab: string, justSwitched = false): void { // loop56島: 実際に替わったときだけ印を付ける
   document.querySelectorAll<HTMLButtonElement>('#settings-tabs .cooking-tab').forEach(t => {
     const on = t.dataset.settingsTab === tab;
     t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on));
   });
   document.querySelectorAll<HTMLElement>('[data-settings-panel]').forEach(p => {
-    p.style.display = p.dataset.settingsPanel === tab ? '' : 'none';
+    const show = p.dataset.settingsPanel === tab;
+    p.style.display = show ? '' : 'none';
+    p.classList.remove('just-switched');
+    if (show && justSwitched) { void p.offsetWidth; p.classList.add('just-switched'); }
   });
   const scroll = document.querySelector<HTMLElement>('#audio-settings-box .settings-scroll');
   if (scroll) scroll.scrollTop = 0;
@@ -497,7 +500,7 @@ function gfxInitSettingsUi(): void {
   // (イベントは止めない: プルダウンが「メニュー内のボタンを押したら閉じる」処理を、そのまま働かせる)
   document.getElementById('btn-open-settings')?.addEventListener('click', () => gfxOpenSettings());
   document.querySelectorAll<HTMLButtonElement>('#settings-tabs .cooking-tab').forEach(t => {
-    t.addEventListener('click', () => gfxSetSettingsTab(t.dataset.settingsTab || 'play'));
+    t.addEventListener('click', () => gfxSetSettingsTab(t.dataset.settingsTab || 'play', !t.classList.contains('active'))); // loop56島: 同じタブの再押しでは付けない
   });
   // Escで閉じる / 外側(暗い部分)をタップで閉じる
   window.addEventListener('keydown', (event) => {

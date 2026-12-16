@@ -19880,3 +19880,6 @@ body .ally-card.compact {
   #ally-draw-title { font-size: 15px; line-height: 1.25; }
   #ally-draw-controls { gap: 4px; }
 }
+
+/* 2026/12/16: 村の室内でも「Zで話しかける」案内が前に出るように */
+#villager-talk-hint { z-index: 60; }

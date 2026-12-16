@@ -219,6 +219,8 @@ ev(`
   fishStock.push({ name: 'マグロ', ageMs: 0, cold: true });
   syncFishCounts();
 `);
+// 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+ev('window.__kuutabiSaveStateLoaded = true');
 ev('saveGame(false)');
 const rawA = window.localStorage.getItem(ev('SAVE_KEY'));
 const legacy = JSON.parse(rawA);

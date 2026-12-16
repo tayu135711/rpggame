@@ -126,6 +126,8 @@ const ev = (code) => window.eval(code);
   // 2026/12/10 追随: 開始判定は titleScreenOpen フラグ優先になったため、フラグも落とす
   ev("document.getElementById('title-screen').style.display = 'none'");
   ev('titleScreenOpen = false');
+  // 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+  ev('window.__kuutabiSaveStateLoaded = true');
   window.localStorage.removeItem(LEGACY_KEY);
   window.localStorage.removeItem(PENDING_KEY);
   ev('claimedPresentIds = new Set(); window.claimedPresentIds = claimedPresentIds;');

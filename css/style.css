@@ -19872,3 +19872,11 @@ body .ally-card.compact {
 
 /* 2026/12/16: 釣りの情報は改行で分けて読める形に */
 #fishing-ring-status, #fishing-rod-effect { white-space: pre-line; line-height: 1.5; }
+
+/* 2026/12/16: お絵描き画面は横持ちで一画面に収める(スクロールなし) */
+@media (orientation: landscape) {
+  #ally-draw-panel { overflow: hidden; max-height: calc(100dvh - 12px); padding: 10px 14px; gap: 6px; }
+  #ally-draw-canvas { width: min(42vw, calc(100dvh - 70px), 380px); }
+  #ally-draw-title { font-size: 15px; line-height: 1.25; }
+  #ally-draw-controls { gap: 4px; }
+}

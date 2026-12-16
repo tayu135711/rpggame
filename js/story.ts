@@ -2227,32 +2227,32 @@ const STORY: Record<string, any> = {
       ],
     },
   ],
-  // 2026/12/13追加: 裏ボス飴の大龍(赤いゲートの先)の登場・勝利
+  // 2026/12/13追加: 裏ボスおこげ龍(赤いゲートの先)の登場・勝利
   stage16DragonIntro: [
     '赤いゲートの先で、長い胴体が空中でうねっていた。',
-    { name: '飴の大龍', text: 'よくぞ ここまで来た。われは飴の大龍。この谷で いちばん強い者とだけ、本気でうねりたいのだ。' },
+    { name: 'おこげ龍', text: 'よくぞ ここまで来た。われはおこげ龍。この谷で いちばん強い者とだけ、本気でうねりたいのだ。' },
     {
-      choiceTitle: '飴の大龍への へんじ',
+      choiceTitle: 'おこげ龍への へんじ',
       choicePrompt: 'なんて返事する？',
       choice: [
         { label: '本気でいきます！', tone: 'serious', lines: [
           { name: 'あなた', text: '本気でいきます！' },
-          { name: '飴の大龍', text: 'よい目だ。ならば、うねりを見せよう！' },
+          { name: 'おこげ龍', text: 'よい目だ。ならば、うねりを見せよう！' },
         ]},
         { label: 'よろしくお願いします', tone: 'normal', lines: [
           { name: 'あなた', text: 'よろしくお願いします。' },
-          { name: '飴の大龍', text: 'うむ。礼儀正しい挑戦者は、歓迎するぞ。' },
+          { name: 'おこげ龍', text: 'うむ。礼儀正しい挑戦者は、歓迎するぞ。' },
         ]},
         { label: 'うねり、すごいね', tone: 'funny', lines: [
           { name: 'あなた', text: 'うねり、すごいね。' },
-          { name: '飴の大龍', text: 'ふふ……何百年も磨いたうねりだ。褒めても手加減はせんぞ。' },
+          { name: 'おこげ龍', text: 'ふふ……何百年も磨いたうねりだ。褒めても手加減はせんぞ。' },
         ]},
       ],
     },
   ],
   stage16DragonVictory: [
     '大龍のうねりが、ゆっくりと止まった。',
-    { name: '飴の大龍', text: '……見事だ。おまえたちのことは、ずっと覚えているぞ。' },
+    { name: 'おこげ龍', text: '……見事だ。おまえたちのことは、ずっと覚えているぞ。' },
     '赤いゲートの光が、静かに消えていく。',
   ],
   stage16BossVictory: [
@@ -3261,7 +3261,7 @@ function getBossIntroLines(stageNo: number): DialogueLine[] | null {
   return STORY[`stage${stageNo}BossIntro`] || null;
 }
 
-/** 2026/12/13追加: 裏ボス飴の大龍の登場・勝利セリフ(ステージ16ボスとは別) */
+/** 2026/12/13追加: 裏ボスおこげ龍の登場・勝利セリフ(ステージ16ボスとは別) */
 function getDragonIntroLines(): DialogueLine[] | null {
   return STORY.stage16DragonIntro || null;
 }

@@ -21,7 +21,7 @@ function check(label, ok, detail) {
   else { console.error(`  [FAIL] ${label}${detail ? '\n         ' + detail : ''}`); failed++; }
 }
 
-// 1. 飴の大龍の必殺説明のやけど確率が判定(35%)と一致
+// 1. おこげ龍の必殺説明のやけど確率が判定(35%)と一致
 check('龍の必殺説明は2000ダメージ＋やけど（確率はタグ表示）', enemyTypes.includes('2000ダメージ＋やけど') && !enemyTypes.includes('2000ダメージ＋50%'));
 // 2. 必殺デバフ/拘束フォールバックが確率標準B
 check('必殺デバフのフォールバックは0.35', battleUi.includes('Math.random() < 0.35'));

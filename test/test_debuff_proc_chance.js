@@ -136,7 +136,7 @@ const debuffUltLines = enemyTypesSrc.split('\n').filter((l, i, arr) => {
   const prev = arr.slice(Math.max(0, i - 3), i).join('\n');
   return l.includes('ultimateDesc:') && /ultimateEffect: '(debuff|defDown|spdDown|poison|burn|bind|dispel)'/.test(prev);
 });
-check('阻害系必殺の説明文が15件ある(2026/12/13 裏ボス飴の大龍のやけどを追加)', debuffUltLines.length === 15, String(debuffUltLines.length));
+check('阻害系必殺の説明文が15件ある(2026/12/13 裏ボスおこげ龍のやけどを追加)', debuffUltLines.length === 15, String(debuffUltLines.length));
 check('阻害系必殺の説明文に確率%の重複がない', debuffUltLines.every((l) => !l.includes('%の確率で')));
 check('拘束必殺の説明文はからめとる', debuffUltLines.filter((l) => l.includes('からめと')).length >= 2);
 check('ねむり必殺の説明文がある', ultDescs.some((l) => l.includes('ねむけ')));

@@ -530,7 +530,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
     summonMoveName: '魚たちを よびだす',
     evolvedName: '深海のギョロリ大王',   evolvedBuild: buildGyoroKingEvolved },
-  // --- ステージ16 裏ボス「飴の大龍」(idx 81) 2026/12/13 ---
+  // --- ステージ16 裏ボス「おこげ龍」(idx 81) 2026/12/13 ---
   // ステージ16のボス(龍のひげ飴の精)を倒して金の宝箱を開けると、奥に赤い
   // ゲートが現れ、その先で戦える任意の強敵。進行必須ではない。
   // 強さは過去最強: 実効HP = 740×7.7(BOSS_HP_MULT)×1.45(S16 bossHp)
@@ -545,7 +545,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   //   新しい理不尽ギミック(召喚・分身・形態変化)は付けない。
   // 2026/12/14 仲間化: 初回は捕獲不可・再戦で捕獲可(ボス捕獲ルール)。
   // 図鑑の分母に入る(65種→71種。龍・ゴーレム・Mint4種)。
-  { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
+  { name: 'おこげ龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
     fleeResistance: 0.98, bodySlam: true, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '3ターン目にためて味方全員に2000ダメージ＋やけど。かばうで1人に集めないと全滅級。攻撃とくぎをまねて返す',

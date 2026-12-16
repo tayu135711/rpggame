@@ -1,6 +1,6 @@
 /**
  * test/test_hidden_boss_companions.js — 龍・石ゴーレム・Mint素材4点の仲間化 (2026/12/14)
- *  - 龍(飴の大龍)・ロックチョコゴーレムは初回捕獲不可・再戦で捕獲可(ボス捕獲ルール)
+ *  - 龍(おこげ龍)・ロックチョコゴーレムは初回捕獲不可・再戦で捕獲可(ボス捕獲ルール)
  *  - 食材カテゴリ: 龍=肉・魚介系(肉枠) / ゴーレム=種類表なし(石・弱点は個別指定ミネラル→ビタミン)
  *    ゆで卵=卵・乳製品 / チーズケーキ=お菓子 / バタークロワッサン=パン / アボカド=野菜・果物
  *  - Mint新種4体は出現プールに入り、専用とくぎ・豆知識・設定を持つ
@@ -37,7 +37,7 @@ console.log('== 龍・ゴーレム・Mint新種の仲間化 ==');
 
 // --- 1. 種族と図鑑分母 ---
 check('敵種は87種', names.length === 87, String(names.length));
-check('龍はidx81・ゴーレムはidx82', idx('飴の大龍') === 81 && idx('ロックチョコゴーレム') === 82);
+check('龍はidx81・ゴーレムはidx82', idx('おこげ龍') === 81 && idx('ロックチョコゴーレム') === 82);
 check('Mint新種はidx83〜86',
   idx('ゆでたまごぼうや') === 83 && idx('チーズケーキの精') === 84
   && idx('バタークロワッサンぼうや') === 85 && idx('アボカドの精') === 86);
@@ -49,7 +49,7 @@ const capturable = names.filter((n) => {
   return !/uncatchable: true/.test(enemyTypesSrc.slice(at, next < 0 ? at + 600 : next));
 });
 check('捕獲可能は71種(図鑑の分母 65→71)', capturable.length === 71, String(capturable.length));
-['飴の大龍', 'ロックチョコゴーレム', 'ゆでたまごぼうや', 'チーズケーキの精', 'バタークロワッサンぼうや', 'アボカドの精']
+['おこげ龍', 'ロックチョコゴーレム', 'ゆでたまごぼうや', 'チーズケーキの精', 'バタークロワッサンぼうや', 'アボカドの精']
   .forEach((n) => check(`${n} は捕獲可能`, capturable.includes(n)));
 
 // --- 2. 捕獲ロック(初回不可・再戦可)を実コードで確認 ---
@@ -83,7 +83,7 @@ function extractFunction(src, name) {
   const mk = (i) => ({ isBoss: true, enemyTypeIdx: i, type: { name: names[i] } });
   check('龍は初回捕獲不可(ステージ16クリア済みでも)', sandbox.isBossCaptureLocked(mk(81)) === true);
   check('ゴーレムは初回捕獲不可(ステージ12クリア済みでも)', sandbox.isBossCaptureLocked(mk(82)) === true);
-  sandbox.loreBossDefeatCounts['飴の大龍'] = 1;
+  sandbox.loreBossDefeatCounts['おこげ龍'] = 1;
   sandbox.loreBossDefeatCounts['ロックチョコゴーレム'] = 1;
   check('龍は1回倒したあとの再戦で捕獲可', sandbox.isBossCaptureLocked(mk(81)) === false);
   check('ゴーレムは1回倒したあとの再戦で捕獲可', sandbox.isBossCaptureLocked(mk(82)) === false);
@@ -96,7 +96,7 @@ function extractFunction(src, name) {
 }
 
 // --- 3. 食材カテゴリ・栄養・弱点 ---
-check('龍は肉・魚介系(肉枠)', freshnessSrc.includes("'飴の大龍': FOOD_CATEGORY.MEAT"));
+check('龍は肉・魚介系(肉枠)', freshnessSrc.includes("'おこげ龍': FOOD_CATEGORY.MEAT"));
 check('ゆで卵は卵・乳製品(乳製品枠)', freshnessSrc.includes("'ゆでたまごぼうや': FOOD_CATEGORY.DAIRY"));
 check('チーズケーキはお菓子(乳製品枠)', freshnessSrc.includes("'チーズケーキの精': FOOD_CATEGORY.DAIRY"));
 check('バタークロワッサンはパン(パン枠)', freshnessSrc.includes("'バタークロワッサンぼうや': FOOD_CATEGORY.BREAD"));
@@ -104,7 +104,7 @@ check('アボカドは野菜・果物(果物枠)', freshnessSrc.includes("'ア�
 check('ゴーレムは種類表に入れない(石)', !/'ロックチョコゴーレム': FOOD_CATEGORY/.test(freshnessSrc));
 check('ゴーレムの弱点は個別指定(ビタミン)', stomachSrc.includes("'ロックチョコゴーレム': { nutrient: 'vitamin'"));
 check('栄養の割り当てがある(龍=タンパク質/ゴーレム=ミネラル/卵=タンパク質/チーズケーキ=脂質/クロワッサン=炭水化物/アボカド=脂質)',
-  stomachSrc.includes("'飴の大龍': 'protein', 'ロックチョコゴーレム': 'mineral'")
+  stomachSrc.includes("'おこげ龍': 'protein', 'ロックチョコゴーレム': 'mineral'")
   && stomachSrc.includes("'ゆでたまごぼうや': 'protein', 'チーズケーキの精': 'fat'")
   && stomachSrc.includes("'バタークロワッサンぼうや': 'carb', 'アボカドの精': 'fat'"));
 
@@ -113,7 +113,7 @@ check('アボカドはステージ3プール', /3: \[10, 11, 12, 86\]/.test(conf
 check('バタークロワッサンはステージ8プール', /8: \[30, 31, 32, 33, 34, 85\]/.test(configSrc));
 check('ゆでたまごはイベント102プール', /102: \[61, 62, 63, 83\]/.test(configSrc));
 check('チーズケーキはイベント103プール', /103: \[71, 72, 30, 31, 84\]/.test(configSrc));
-['飴の大龍', 'ロックチョコゴーレム', 'ゆでたまごぼうや', 'チーズケーキの精', 'バタークロワッサンぼうや', 'アボカドの精']
+['おこげ龍', 'ロックチョコゴーレム', 'ゆでたまごぼうや', 'チーズケーキの精', 'バタークロワッサンぼうや', 'アボカドの精']
   .forEach((n) => {
     check(`${n} の専用とくぎがある`, configSrc.includes(`'${n}':`));
     check(`${n} の豆知識がある`, knowledgeSrc.includes(`target: '${n}'`));
@@ -126,7 +126,7 @@ check('龍の仲間時必殺説明は2000を含まない',
   /allyUltimateDesc: '大渦でてき全員/.test(enemyTypesSrc));
 check('ゴーレムの仲間時必殺説明は2000を含まない',
   /allyUltimateDesc: '大地をふみならして/.test(enemyTypesSrc));
-check('龍に bodySlam がある(仲間時の必殺ゲート)', /name: '飴の大龍'[\s\S]{0,300}bodySlam: true/.test(enemyTypesSrc));
+check('龍に bodySlam がある(仲間時の必殺ゲート)', /name: 'おこげ龍'[\s\S]{0,300}bodySlam: true/.test(enemyTypesSrc));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

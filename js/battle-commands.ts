@@ -3297,7 +3297,7 @@ window.markEventBattleVictory = markEventBattleVictory;
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
-  // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/飴の大龍)は各ステージボスとは別の勝利セリフ
+  // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/おこげ龍)は各ステージボスとは別の勝利セリフ
   const isGolemVictoryLines = (window as any).golemBossActive === true;
   const isDragonVictoryLines = (window as any).dragonBossActive === true;
   const lines = (isGolemVictoryLines && typeof (window as any).getGolemVictoryLines === 'function')

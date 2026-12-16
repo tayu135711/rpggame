@@ -1,7 +1,7 @@
 // test_boss_dialogue_facing.js — ボスのフィールド会話で主人公とボスが
 // 向かい合って見えるかの固定 (2026/12/15)
 // - 門の前で会話が始まるとき、ボス本体を門の手前に立たせて会話する
-// - カメラは見下ろしではなく目線の高さの横構図(主人公左・ボス右)
+// - カメラは主人公の真後ろから少し上(2026/12/16 変更)。主人公とボスは画面中央に並ぶ
 // - ボスの全身が会話ボックスの上に入る距離を取る(巨大ボスは引く)
 // - 「いいえ」・場面切替・戦闘開始で演出モデルと壁フェードを片付ける
 // - 同系統: ステージ9衛兵/タケオの会話、村人・トレーナーの向き
@@ -53,10 +53,11 @@ const bossScreen = project(shot, 0, 1.8, -1.35, 1280 / 720);
 const playerScreen = project(shot, 0, 0.65, 1.35, 1280 / 720);
 const bossTop = project(shot, 0, 3.6, -1.35, 1280 / 720);
 const bossFeet = project(shot, 0, 0, -1.35, 1280 / 720);
-check('主人公の真後ろからボスを見る三人称構図(二人とも画面中央)',
-  Math.abs(playerScreen.x) < 0.15 && Math.abs(bossScreen.x) < 0.15,
+check('主人公の真後ろ視点で主人公とボスが画面中央に並ぶ',
+  Math.abs(playerScreen.x) < 0.15 && Math.abs(bossScreen.x) < 0.15
+    && playerScreen.depth < bossScreen.depth,
   `player.x=${playerScreen.x.toFixed(2)} boss.x=${bossScreen.x.toFixed(2)}`);
-check('カメラは少し上から(背中で隠れず、見下ろしすぎない)',
+check('カメラは少し上から(急な見下ろしにしない)',
   shot.camY > 2.4 && shot.camY < 3.2
     && Math.atan2(shot.camY - shot.lookY, shot.distance) < 20 * Math.PI / 180,
   `camY=${shot.camY.toFixed(2)} lookY=${shot.lookY.toFixed(2)} dist=${shot.distance.toFixed(2)}`);
@@ -86,7 +87,8 @@ const guard = computeShot({
 const guardScreen = project(guard, 0, 1.55, -7, 1280 / 720);
 const guardPlayerScreen = project(guard, 0, 0.65, 7, 1280 / 720);
 check('衛兵会話でも衛兵と主人公の両方が画面内に入る',
-  Math.abs(guardScreen.x) < 0.95 && Math.abs(guardPlayerScreen.x) < 0.95,
+  Math.abs(guardScreen.x) < 0.95 && Math.abs(guardPlayerScreen.x) < 0.95
+    && guardPlayerScreen.depth < guardScreen.depth,
   `guard.x=${guardScreen.x.toFixed(2)} player.x=${guardPlayerScreen.x.toFixed(2)}`);
 
 // ステージ番号→ボスの敵タイプ(ステージ11は専用管理のおにぎりロード)

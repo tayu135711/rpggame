@@ -144,3 +144,4 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - 効果音：Kenney（https://www.kenney.nl/）
 - Three.js：MIT ライセンス（`js/vendor/LICENSE-three.txt`）
+- 整備士モデル: "Low poly Worker - Rigged" by AquaMea（https://aquamea.itch.io/low-poly-worker）。作者の説明は「Free to use. No credits needed.」。正式なライセンス名は未確認。入手日 2026/12/16。動き・目の追加・大きさなどを改変（modified）。

@@ -10610,6 +10610,13 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
   }
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
+  if (typeof (window as any).registerAssetPendingModel === 'function') {
+    (window as any).registerAssetPendingModel(mesh, () => {
+      const fresh = (window as any).buildVillagerNPC({ name: lookName });
+      if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); }
+      return fresh;
+    });
+  }
   mesh.userData.dialogueSpeakerNames = names;
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
   registry.push({ mesh, names });
@@ -10907,9 +10914,14 @@ function spawnMonsterConvoNPCs(
 
   // pairA を中心(x, z)に配置
   const makeMesh = (buildFn: (() => any) | null, pairName: string): any => {
-    if (buildFn) {
+    // 素材置換キャラ(ニワトリ番長・くるくるクロワッサン・するめん等)は
+    // 直接の手組み生成関数ではなく、素材差し替え済みの ENEMY_TYPES 側で作る。
+    // 直接作ると素材が届いた後も手組み姿のまま会話NPCだけ食い違っていた。
+    const assetType = ((window as any).ENEMY_TYPES || []).find((t: any) => t && t.name === pairName);
+    const effectiveBuild = (assetType && typeof assetType.build === 'function') ? () => assetType.build() : buildFn;
+    if (effectiveBuild) {
       try {
-        const m = buildFn();
+        const m = effectiveBuild();
         if (typeof window.enhanceCharacterModel === 'function') {
           window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
         }
@@ -10955,6 +10967,13 @@ function spawnMonsterConvoNPCs(
   }
   meshA.position.set(x, 0, z);
   if (window.scene) window.scene.add(meshA);
+  if (typeof (window as any).registerAssetPendingModel === 'function') {
+    (window as any).registerAssetPendingModel(meshA, () => {
+      const fresh = makeMesh(pairA.buildFn, pairA.name);
+      if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); fresh.scale.set(1, 1, 1); }
+      return fresh;
+    });
+  }
 
   if (pairB) {
     const meshB = makeMesh(pairB.buildFn, pairB.name);
@@ -10973,6 +10992,13 @@ function spawnMonsterConvoNPCs(
     );
     if (ledger && spot.claimCell) ledger.claim(spot.claimCell.r, spot.claimCell.c, 'dialogue-pair');
     meshB.position.set(spot.x, 0, spot.z);
+    if (typeof (window as any).registerAssetPendingModel === 'function') {
+      (window as any).registerAssetPendingModel(meshB, () => {
+        const fresh = makeMesh(pairB.buildFn, pairB.name);
+        if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); fresh.scale.set(1, 1, 1); }
+        return fresh;
+      });
+    }
     // 2人組として向き合う(見た目だけ。会話は pairA への話しかけで始まる)
     meshB.rotation.y = Math.atan2(x - spot.x, z - spot.z);
     meshA.rotation.y = Math.atan2(spot.x - x, spot.z - z);
@@ -13248,6 +13274,16 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
   const spawnedEnemy: any = {
     mesh, type,
+    // 素材到着後にフィールド姿を作り直すための控え(表示名で手足方針を誤らない)
+    baseTypeName: baseType.name,
+    assetEnhanceOpts: standGuard
+      ? { outlineColor: 0x2d2030, accentColor: guardAccent, accentIntensity: 0.48 }
+      : { outlineColor: 0x2d2030 },
+    assetNormalize: standGuard ? {
+      height: typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+      span: typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5,
+      markerScale: 2.0,
+    } : null,
     hp: fieldHp, maxHp: fieldHp,
     alive: true,
     isGuardBoss: standGuard,
@@ -13293,6 +13329,50 @@ function rollDisplayLevelForStage(stageNo: number | null | undefined, isBoss: bo
   const variance = 0.85 + Math.random() * 0.3; // ±15%
   return Math.max(1, Math.round(base * variance));
 }
+
+/**
+ * 2026/12/16 修正(実機指摘「この卵と島の卵が違う」横展開): 素材読み込み前に
+ * 出現したフィールド敵・ボスは、素材が届いた後も手組み姿のまま歩き続け、
+ * 戦闘・カードの素材姿と食い違っていた。素材到着で姿だけ作り直す。
+ * 位置・向き・大きさ・「！」マーカー・値引きシール・Lv表示高さは引き継ぎ、
+ * 数値・判定・追跡状態は変えない。戦闘中は呼ばれない(敵AIは探索中のみ)。
+ */
+function refreshFieldEnemyAssetModel(e: any): void {
+  if (!e || !e.mesh || !e.type || typeof e.type.build !== 'function') return;
+  if (typeof (window as any).assetFallbackNowReady !== 'function') return;
+  if (!(window as any).assetFallbackNowReady(e.mesh)) return;
+  const old = e.mesh;
+  const mesh = e.type.build();
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(mesh, e.assetEnhanceOpts || { outlineColor: 0x2d2030 });
+  }
+  applyFieldLimbPolicy(mesh, e.baseTypeName || e.type.name);
+  let markerPlace: { topY: number; scale: number } | null = null;
+  if (e.assetNormalize) {
+    const normalized = normalizeFieldBossMesh(mesh, e.assetNormalize.height, e.assetNormalize.span);
+    e.labelHeight = normalized.height + 0.5;
+    markerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.copy(old.scale);
+  }
+  mesh.position.copy(old.position);
+  mesh.rotation.copy(old.rotation);
+  const marker = old.userData && old.userData.chaseMarker;
+  if (marker) {
+    old.remove(marker);
+    mesh.add(marker);
+    mesh.userData.chaseMarker = marker;
+    if (markerPlace) placeFieldBossMarker(marker, markerPlace.topY, markerPlace.scale, e.assetNormalize.markerScale);
+  }
+  if (e.isDiscountSticker && e.discountTier) addDiscountStickerToMesh(mesh, e.discountTier);
+  if (window.scene) {
+    window.scene.remove(old);
+    window.scene.add(mesh);
+  }
+  if (typeof disposeStageGeometry === 'function') disposeStageGeometry(old);
+  e.mesh = mesh;
+}
+(window as any).refreshFieldEnemyAssetModel = refreshFieldEnemyAssetModel;
 
 function spawnTakeoEnemy(x: number, z: number): void {
   const takeoType = {
@@ -13481,6 +13561,9 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
 
   enemies.push({
     mesh, type: bossType,
+    baseTypeName: baseType.name,
+    assetEnhanceOpts: { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 },
+    assetNormalize: { height: effectiveFieldTargetHeight, span: effectiveFieldMaxSpan, markerScale: 2.3 },
     hp: bossType.baseHp, maxHp: bossType.baseHp,
     alive: true, isBoss: true, isGuardBoss: true,
     enemyTypeIdx,

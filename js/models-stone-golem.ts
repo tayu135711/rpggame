@@ -59,6 +59,11 @@ function preloadStoneGolemGlb(): Promise<boolean> {
   return slot.promise;
 }
 
+/** 素材が読み込み済みか(島住民・追従など常駐モデルの作り直し判定用) */
+function isStoneGolemAssetReady(): boolean {
+  return !!stoneGolemAsset.scene;
+}
+
 /** 骨つきモデルを骨ごと複製する(models-food-monsters.ts と同じ作法) */
 function cloneStoneGolemScene(scene: any): any {
   const clone = scene.clone(true);
@@ -170,7 +175,10 @@ function buildStoneGolemModel(): any {
   const slot = stoneGolemAsset;
   if (!slot.scene) {
     preloadStoneGolemGlb(); // 先読み開始。今回は手組みのまま
-    return buildStoneGolemFallback();
+    const fallback = buildStoneGolemFallback();
+    // 常駐モデル(島住民・追従・図鑑・冷蔵庫)が素材到着後に作り直せるよう目印を付ける
+    fallback.userData.assetFallbackPending = 'golem';
+    return fallback;
   }
   const root = cloneStoneGolemScene(slot.scene);
   const rawBox = new THREE.Box3().setFromObject(root);
@@ -281,7 +289,8 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
     played[kind] = anim.start;
     playStoneGolemClip(model, kind, typeof anim.duration === 'number' ? anim.duration : undefined);
   };
-  trigger(ud.defeatAnim, 'death');
+  // 2026/12/16: ボスの最後のセリフ中(hold)は死亡クリップを始めない。倒れ始めてから流す
+  if (!(ud.defeatAnim && ud.defeatAnim.phase === 'hold')) trigger(ud.defeatAnim, 'death');
   if (!ud.defeatAnim) {
     // 2026/12/13 ユーザー指示: 技モーションに溜めを作る。技の前半は咆哮(Roar)で
     // 溜め、後半で攻撃(Attack)へつなぐ。技全体の長さと効果の瞬間は変えない
@@ -350,6 +359,7 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
 
 (window as any).STONE_GOLEM_TYPE_NAME = STONE_GOLEM_TYPE_NAME;
 (window as any).preloadStoneGolemGlb = preloadStoneGolemGlb;
+(window as any).isStoneGolemAssetReady = isStoneGolemAssetReady;
 (window as any).buildStoneGolemModel = buildStoneGolemModel;
 (window as any).buildStoneGolemFallback = buildStoneGolemFallback;
 (window as any).playStoneGolemClip = playStoneGolemClip;

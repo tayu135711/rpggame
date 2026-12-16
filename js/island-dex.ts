@@ -971,6 +971,13 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
         disposeBoxFridgeScene();
         return;
       }
+      // 素材読み込み前に作られた棚の仲間は、素材が届いたら作り直す
+      // (カード・島・戦闘と姿をそろえる。歩行位相・向き・リングは再構築側が引き継ぐ)
+      if (typeof (window as any).assetFallbackNowReady === 'function'
+        && boxFridgeActors.some(actor => (window as any).assetFallbackNowReady(actor.model))) {
+        initBoxFridgeScene(canvas, boxFridgeVirtualSec);
+        return;
+      }
       const fridgeNowMs = performance.now();
       // 縦持ち中は仮想時計を止める(歩行位相・選択リングが裏で進まない)
       // loop57島: reduced-motionでも同じく止める(常駐の歩行・揺れ・素材クリップが
@@ -3010,6 +3017,7 @@ let _viewerCamera: any = null;
 let _viewerRenderer: any = null;
 let _viewerModel: any = null;
 let _viewerModelWrapper: any = null;
+let _viewerConfig: Dex3DViewerConfig | null = null; // 素材到着時の作り直し用
 let _viewerAnimId: number | null = null;
 let _viewerAutoRotate = true;
 let _viewerReducedMotion = false; // loop57島: reducedでは自動回転・呼吸・まばたきを止める(押したアクションだけ進める)
@@ -3349,6 +3357,7 @@ function spawnViewerHeartEffect() {
 }
 
 function openDex3DViewer(config: Dex3DViewerConfig) {
+  _viewerConfig = config;
   _viewerReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // loop57島
   initDex3DViewer();
 
@@ -3450,6 +3459,22 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     // 自動回転(フレームレートで速さが変わらないようdt換算。60Hzでは従来どおり)
     if (_viewerAutoRotate && !_isDragging && !_viewerReducedMotion) { // loop57島: reducedでは自動回転しない
       _spherical.theta += 0.006 * frameDt * 60;
+    }
+
+    // 素材読み込み前に開いたビューアは、素材が届いたら素材姿へ作り直す
+    // (カード・島・戦闘と姿をそろえる)。アクション中は切らず、待機に戻ってから。
+    // カメラの向き・距離は引き継ぐ。
+    if (_viewerAction === 'idle' && _viewerConfig && _viewerModel
+      && typeof (window as any).assetFallbackNowReady === 'function'
+      && (window as any).assetFallbackNowReady(_viewerModel)) {
+      const savedSpherical = { ..._spherical };
+      const savedAutoRotate = _viewerAutoRotate;
+      openDex3DViewer(_viewerConfig);
+      _spherical.theta = savedSpherical.theta;
+      _spherical.phi = savedSpherical.phi;
+      _spherical.radius = Math.max(_viewerBaseRadius * 0.4, Math.min(_viewerBaseRadius * 2.5, savedSpherical.radius));
+      _viewerAutoRotate = savedAutoRotate;
+      return;
     }
 
     // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
@@ -3598,6 +3623,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 }
 
 function closeDex3DViewer() {
+  _viewerConfig = null;
   _viewerPointers.clear();
   _isDragging = false;
   _pinchStartDist = 0;

@@ -86,6 +86,12 @@ function loadMintMonsterAsset(key: string): Promise<boolean> {
   return slot.promise;
 }
 
+/** 素材が読み込み済みか(島住民・追従など常駐モデルの作り直し判定用) */
+function isMintMonsterAssetReady(key: string): boolean {
+  const slot = mintMonsterAssets[key];
+  return !!(slot && slot.scene);
+}
+
 const MINT_EYE_MAT = () => new THREE.MeshBasicMaterial({ color: 0x241a20 });
 const MINT_HIGHLIGHT_MAT = () => new THREE.MeshBasicMaterial({ color: 0xffffff });
 const MINT_CHEEK_MAT = () => new THREE.MeshBasicMaterial({ color: 0xff9db4, transparent: true, opacity: 0.85 });
@@ -346,6 +352,7 @@ function installMintMonsterModels(): void {
 (window as any).MINT_MONSTER_DEFS = MINT_MONSTER_DEFS;
 (window as any).MINT_MONSTER_BY_NAME = MINT_MONSTER_BY_NAME;
 (window as any).loadMintMonsterAsset = loadMintMonsterAsset;
+(window as any).isMintMonsterAssetReady = isMintMonsterAssetReady;
 (window as any).buildMintMonsterModel = buildMintMonsterModel;
 (window as any).installMintMonsterModels = installMintMonsterModels;
 installMintMonsterModels();

@@ -97,7 +97,8 @@ check('ゲート確認に警告を渡す', main.includes('warning: (gate as any)
 // --- 4. 先読みと手組みフォールバック(戦闘中に差し替えない) ---
 check('先読み関数がある', models.includes('function preloadStoneGolemGlb()'));
 check('ボスの間に入った時点で先読み', stage12.includes('preloadStoneGolemGlb'));
-check('間に合わなければ手組みモデル', models.includes('return buildStoneGolemFallback()'));
+check('間に合わなければ手組みモデル', models.includes('const fallback = buildStoneGolemFallback()'));
+check('手組みモデルに素材到着待ちの目印', models.includes("fallback.userData.assetFallbackPending = 'golem'"));
 check('読み込み失敗時も手組みのまま', models.includes('slot.failed = true'));
 check('ため中はRoarで予告', models.includes("playStoneGolemClip(model, 'charge')"));
 check('mixer更新の配線', modelsCommon.includes('updateStoneGolemMixer'));

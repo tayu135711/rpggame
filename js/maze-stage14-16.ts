@@ -5742,7 +5742,7 @@ function mergeStage17StatueMeshes(root: any): void {
 }
 
 /** 歴代ボスの石像を1体置く(既存のボスモデルを石の材質に変えたもの) */
-function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
+function buildStage17BossStatue(typeIdx: number, x: number, z: number, registerToScene: boolean = true): any {
   const group = new THREE.Group();
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d9291, roughness: 0.95, flatShading: true });
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 1.7), stoneMat);
@@ -5759,6 +5759,18 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
       model.scale.setScalar(0.7);
       model.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // 道の中央を向く
       group.add(model);
+      // 歴代ボスには素材キャラ(バースデーケーキ王・マスクメロン将軍)がいる。
+      // 読み込み前の手組み姿を結合して固定しないよう、素材到着後に作り直す。
+      if (model.userData && model.userData.assetFallbackPending) {
+        group.userData.assetFallbackPending = model.userData.assetFallbackPending;
+        if (registerToScene && typeof (window as any).registerAssetPendingModel === 'function') {
+          (window as any).registerAssetPendingModel(group, () => {
+            const fresh = buildStage17BossStatue(typeIdx, 0, 0, false);
+            if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); }
+            return fresh;
+          });
+        }
+      }
       // 台座も含め、石像全体のメッシュを結合してドローコールを削る(見た目不変)
       mergeStage17StatueMeshes(group);
     }
@@ -5766,8 +5778,10 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number): any {
     console.warn('[stage17] 石像の生成に失敗：', err);
   }
   group.position.set(x, 0, z);
-  if (window.scene) window.scene.add(group);
-  stageDecorations.push(group);
+  if (registerToScene) {
+    if (window.scene) window.scene.add(group);
+    stageDecorations.push(group);
+  }
   return group;
 }
 

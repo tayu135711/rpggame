@@ -179,7 +179,12 @@ function syncIslandResidents() {
     const existing = islandResidents.find(r => r.fighter === fighter);
     if (existing) {
       // 2026/12/15 夜間点検: 進化・装備変更後も島住民が古い姿のまま歩いていた
-      if ((existing as any).visualKey === visualKey) return;
+      // 2026/12/16 修正(実機指摘「この卵と島の卵が違う」): 素材読み込み前に
+      // 作られた住民は、素材が届いた後も手組み姿のまま歩き続け、カード・
+      // 図鑑・戦闘の素材姿と食い違っていた。素材到着でも作り直す。
+      const assetReady = typeof (window as any).assetFallbackNowReady === 'function'
+        && (window as any).assetFallbackNowReady(existing.model);
+      if ((existing as any).visualKey === visualKey && !assetReady) return;
       const model = islandLifeBuildModel(fighter); if (!model) return;
       model.position.copy(existing.model.position);
       model.rotation.y = existing.model.rotation.y;
@@ -188,9 +193,15 @@ function syncIslandResidents() {
       existing.model = model;
       (existing as any).visualKey = visualKey;
       existing.baseScale = model.scale.x || 1;
-      // 進化・装備変更の姿が等倍でポップしないよう出現包絡を再生する
-      (existing as any).spawnT = 0;
-      model.scale.setScalar(Math.max(0.001, existing.baseScale * 0.001));
+      if (assetReady && (existing as any).spawnT >= 0.35) {
+        // 素材到着の差し替えで住民が一度消えないよう、出現包絡は再生しない
+        (existing as any).spawnT = 0.35;
+        model.scale.setScalar(existing.baseScale);
+      } else {
+        // 進化・装備変更の姿が等倍でポップしないよう出現包絡を再生する
+        (existing as any).spawnT = 0;
+        model.scale.setScalar(Math.max(0.001, existing.baseScale * 0.001));
+      }
       return;
     }
     const model = islandLifeBuildModel(fighter); if (!model) return;

@@ -188,7 +188,23 @@ function buildAltarExGate(exIdx: number): any {
 
   // 中のボス(解放するまではシルエット)
   const mini = buildAltarGateBoss(exIdx, unlocked);
-  if (mini) { g.add(mini); g.userData.mini = mini; }
+  if (mini) {
+    g.add(mini); g.userData.mini = mini;
+    // EXボスに素材キャラ(バースデーケーキ王・マスクメロン将軍)がいる。
+    // 読み込み前に鳥居を作ると手組み姿のまま残るため、到着後に作り直す。
+    if (typeof (window as any).registerAssetPendingModel === 'function') {
+      (window as any).registerAssetPendingModel(mini, (model: any) => {
+        const fresh = buildAltarGateBoss(exIdx, unlocked);
+        if (fresh) {
+          model.scale.setScalar(1);
+          model.position.y = fresh.position.y;
+          fresh.position.set(0, 0, 0);
+          fresh.rotation.set(0, 0, 0);
+        }
+        return fresh;
+      });
+    }
+  }
 
   // 解放済み(まだ倒していない)の鳥居は、遠くからでも分かるように、そのEXの色の光の柱を立てる
   if (unlocked && !cleared) {

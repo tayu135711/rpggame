@@ -212,7 +212,7 @@ console.log('\n[4. タケオ支援参戦]');
     battleUi.includes('const guestExcludedBattle') && battleUi.includes('!guestExcludedBattle'));
   check('ボス導入・勝利の会話は一度きり(再戦で参戦セリフが出ない)',
     battleUi.includes('showDialogueOnce(introFlag, lines') && battleUi.includes('seenBossIntro_stage')
-    && read('js/battle-commands.ts').includes('showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines'));
+    && read('js/battle-commands.ts').includes('seenBossVictory_stage${currentStageNo}') && read('js/battle-commands.ts').includes('showDialogueOnce(victoryFlag, lines'));
   check('全滅判定は本来のパーティだけ(タケオが倒れても敗北にならない既存の仕組み)',
     partySrc.includes('function getPlayerFighters()') && partySrc.includes('ゲストNPCは、本人が生きているだけでは全滅を防げない'));
 

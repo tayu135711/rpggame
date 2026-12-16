@@ -357,6 +357,9 @@ function buildVillagerNPC(opts?: { name?: string }) {
   g.userData.legR = legR;
   g.userData.villagerKind = look.kind;
   g.userData.villagerName = (opts && opts.name) || '';
+  // ブロック素材を使うはずの村人/店主が読み込み前で手組み姿になったら、
+  // 素材到着後に作り直せるよう目印を付ける(顔アイコンも固定しない)
+  if (blockySkin) g.userData.assetFallbackPending = 'blocky';
   return g;
 }
 window.buildVillagerNPC = buildVillagerNPC;

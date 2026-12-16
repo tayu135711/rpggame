@@ -953,6 +953,7 @@ function assetFallbackNowReady(model: any): boolean {
   const key = pending.slice(sep + 1);
   if (kind === 'mint') return typeof w.isMintMonsterAssetReady === 'function' && !!w.isMintMonsterAssetReady(key);
   if (kind === 'food') return typeof w.isFoodMonsterAssetReady === 'function' && !!w.isFoodMonsterAssetReady(key);
+  if (kind === 'kenney-mini') return typeof w.isKenneyMiniAssetReady === 'function' && !!w.isKenneyMiniAssetReady(key);
   return false;
 }
 (window as any).assetFallbackNowReady = assetFallbackNowReady;

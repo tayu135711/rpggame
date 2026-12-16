@@ -38,6 +38,7 @@ const ENDING_ASSET_CREDITS: string[] = [
   'Blocky Characters',
   'by Kenney (www.kenney.nl)',
   'CC0 1.0 Universal',
+  'Mini Characters / Cube Pets by Kenney (www.kenney.nl), CC0 1.0 Universal, modified',
   '3D models by Quaternius (CC0), modified',
   '3D models by Mint (CC0), modified',
   '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり',

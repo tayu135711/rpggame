@@ -10626,6 +10626,13 @@ function spawnVillagerNPC(x: number, z: number, dialogueLines: any, speakerHint?
 let villagerIdlePhaseSec = 0;
 /** 村人の待機アニメーション(毎フレーム呼び出す。会話中も向き補間だけ進めるためmainの停止分岐からも呼ぶ) */
 function updateVillagerIdle(dt: number): void {
+  // 2026/12/16 追加: 素材到着後の常駐表示の作り直しは、従来 main の
+  // フィールドUI再開分岐でしか呼ばれず、島や通常の迷宮探索では
+  // 手組み姿のまま残ることがあった。村人更新からも進める
+  // (戦闘中は refreshAssetPendingModels 側で止まる)。
+  if (typeof (window as any).refreshAssetPendingModels === 'function') {
+    (window as any).refreshAssetPendingModels();
+  }
   const pendingKeepers: any[] = (window as any).vtPendingKeepers || [];
   if (pendingKeepers.length) { villagerNPCs.push(...pendingKeepers); (window as any).vtPendingKeepers = []; }
   // 話しかけた主人公の向きもなめらかに回す
@@ -10644,6 +10651,9 @@ function updateVillagerIdle(dt: number): void {
     // 2026/11/19 追加: ブロックキャラの村人は、待機の動き(idle)を進める。ゆらゆらの傾きは従来モデルだけ
     if (v.mesh && v.mesh.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') {
       window.updateBlockyHeroMixer(v.mesh, performance.now());
+    } else if (v.mesh && v.mesh.userData.kenneyMixer && typeof (window as any).updateKenneyGlbMixer === 'function') {
+      // 2026/12/16 追加: Kenney Mini Characters 村人は待機クリップを進める(傾きは付けない)
+      (window as any).updateKenneyGlbMixer(v.mesh, performance.now());
     } else if (v.mesh) {
       const ud = v.mesh.userData;
       // 全員が同じ位相で傾かないよう、配置座標と並び順から決定的な位相差を付ける

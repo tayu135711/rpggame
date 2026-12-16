@@ -171,6 +171,8 @@ interface MazeHealSpot {
   mesh: any;
   promptOpen: boolean;
   promptAnswered: boolean;
+  obstacle?: any; // 水盤の当たり判定。使用後に泉ごと消すとき一緒に外す
+  gone?: boolean; // 使用済みで消えている途中・消えた後(判定・ミニマップ対象外)
 }
 
 interface MazeCorridorEntrance {
@@ -644,7 +646,7 @@ const enemies: MazeEnemy[]   = []; // { mesh, type, hp, maxHp, alive, isBoss, wa
     ghost: !!(e as any).ghostReturnOnCatch,
     x: e.mesh ? e.mesh.position.x : null, z: e.mesh ? e.mesh.position.z : null,
   })),
-  healSpots: healSpots.map((s) => ({ x: s.mesh ? s.mesh.position.x : null, z: s.mesh ? s.mesh.position.z : null })),
+  healSpots: healSpots.map((s) => ({ x: s.mesh ? s.mesh.position.x : null, z: s.mesh ? s.mesh.position.z : null, gone: !!s.gone, visible: !!(s.mesh && s.mesh.visible && !s.gone) })),
   obstacles: obstacles.map((o) => ({ x: o.x, z: o.z, r: o.r })),
   walls: mazeWallColliders.map((w) => ({ minX: w.minX, maxX: w.maxX, minZ: w.minZ, maxZ: w.maxZ })),
   torches: torches.map((t) => ({ x: t.position.x, z: t.position.z })),
@@ -1321,9 +1323,9 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     ctx.fill(); ctx.stroke();
   });
 
-  // 回復地点アイコン (見つけたマスのみ)
+  // 回復地点アイコン (見つけたマスのみ。使用済みで消えた泉は出さない)
   healSpots.forEach(spot => {
-    if (!spot.mesh) return;
+    if (!spot.mesh || spot.gone) return;
     const { r, c } = worldToCell(spot.mesh.position.x, spot.mesh.position.z);
     if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
     const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;

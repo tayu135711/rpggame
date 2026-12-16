@@ -1358,6 +1358,15 @@ const FIELD_FOLLOW_MOTION = {
   // を付け、判定は平滑化した実速度で行う。
   runEnterSpeedRatio: 1.08, // PLAYER_SPEED に対する比。これを超えたら Run
   runExitSpeedRatio: 1.02,  // これを下回ったら Walk へ戻る
+  // 2026/12/16 修正(実機報告「ダッシュすると味方が追い付いけない」):
+  // 主人公ダッシュは通常の1.45倍(6.96m/s)なのに追従上限が通常速度の
+  // 1.15倍(5.52m/s)固定で、ダッシュ中ずっと間隔が開き続けていた。
+  leaderSpeedMargin: 0.9,   // 主人公が追従上限より速いとき、主人公速度へ足す余裕
+  catchUpDeadZone: 0.6,     // 間隔からこれ以上離れた分だけ追いつき加速する(通常歩行は不変)
+  catchUpPerMeter: 0.7,     // 離れた距離1mごとの追いつき加速
+  catchUpMaxBoost: 3.2,     // 追いつき加速の上限
+  maxFollowSpeed: 11.5,     // 追従速度の絶対上限(壁抜け・隊形崩れ防止)
+  moveSubStep: 0.09,        // 1回の壁判定で進む最大距離(高速でも壁・宝箱を飛び越えない)
 };
 (window as any).FIELD_FOLLOW_MOTION = FIELD_FOLLOW_MOTION;
 
@@ -1375,6 +1384,26 @@ function followerDampK(rate: number, dt: number): number {
   return 1 - Math.exp(-effRate * step);
 }
 if (typeof window !== 'undefined') (window as any).followerDampK = followerDampK;
+
+/**
+ * 追従速度 (2026/12/16 修正・ダッシュで置いていかれる実機報告)。
+ * 通常歩行(主人公が追従上限以下・間隔の超過が小さい)は従来の
+ * FOLLOW_SPEED のままで手触りを変えない。主人公がダッシュ等で
+ * 追従上限より速い間は主人公速度+余裕まで上げ、間隔から大きく
+ * 離れるほど追いつき加速を足す(上限あり)。
+ * excess は「リーダーとの距離 - 空ける間隔」。
+ */
+function followerFollowSpeed(leaderSpeed: number, excess: number): number {
+  const c = FIELD_FOLLOW_MOTION;
+  let speed = FOLLOW_SPEED;
+  if (leaderSpeed > FOLLOW_SPEED) {
+    speed = Math.max(speed, leaderSpeed + c.leaderSpeedMargin);
+  }
+  const over = Math.max(0, excess - c.catchUpDeadZone);
+  speed += Math.min(c.catchUpMaxBoost, over * c.catchUpPerMeter);
+  return Math.min(speed, c.maxFollowSpeed);
+}
+if (typeof window !== 'undefined') (window as any).followerFollowSpeed = followerFollowSpeed;
 
 /** 見た目の半径を測って userData.followRadius に入れる(追従間隔の基準)。 */
 function measureFollowerRadius(model: any): number {
@@ -1419,26 +1448,39 @@ function followerPositionFree(model: any, x: number, z: number, fromX: number, f
 
 /** 壁に沿って滑れるよう、斜め→横→縦の順に試して移動する。実際に動いた距離を返す。 */
 function moveFollowerToward(model: any, targetX: number, targetZ: number, maxMove: number): number {
-  const fromX = model.position.x;
-  const fromZ = model.position.z;
-  const dx = targetX - fromX;
-  const dz = targetZ - fromZ;
-  const dist = Math.hypot(dx, dz);
-  if (dist < 0.001 || maxMove <= 0) return 0;
-  const step = Math.min(maxMove, dist);
-  const candidates: Array<[number, number]> = [
-    [fromX + (dx / dist) * step, fromZ + (dz / dist) * step],
-    [fromX + (dx / dist) * step, fromZ],
-    [fromX, fromZ + (dz / dist) * step],
-  ];
-  for (const [nx, nz] of candidates) {
-    if (Math.hypot(nx - fromX, nz - fromZ) < 0.0005) continue;
-    if (!followerPositionFree(model, nx, nz, fromX, fromZ)) continue;
-    model.position.x = nx;
-    model.position.z = nz;
-    return Math.hypot(nx - fromX, nz - fromZ);
+  if (maxMove <= 0) return 0;
+  // 2026/12/16 修正(ダッシュ追いつき): 追従速度が上がっても壁・宝箱を
+  // 飛び越えないよう、主人公移動と同じく小さい刻みで壁判定しながら進む。
+  // 刻みごとに目標へ向き直すので、角では壁に沿って滑り続ける。
+  let movedTotal = 0;
+  let remaining = maxMove;
+  while (remaining > 0.0005) {
+    const fromX = model.position.x;
+    const fromZ = model.position.z;
+    const dx = targetX - fromX;
+    const dz = targetZ - fromZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.001) break;
+    const step = Math.min(remaining, dist, FIELD_FOLLOW_MOTION.moveSubStep);
+    const candidates: Array<[number, number]> = [
+      [fromX + (dx / dist) * step, fromZ + (dz / dist) * step],
+      [fromX + (dx / dist) * step, fromZ],
+      [fromX, fromZ + (dz / dist) * step],
+    ];
+    let stepped = 0;
+    for (const [nx, nz] of candidates) {
+      if (Math.hypot(nx - fromX, nz - fromZ) < 0.0005) continue;
+      if (!followerPositionFree(model, nx, nz, fromX, fromZ)) continue;
+      model.position.x = nx;
+      model.position.z = nz;
+      stepped = Math.hypot(nx - fromX, nz - fromZ);
+      break;
+    }
+    if (stepped <= 0) break;
+    movedTotal += stepped;
+    remaining -= stepped;
   }
-  return 0;
+  return movedTotal;
 }
 
 /** 大きく離れたとき、リーダーの後ろの立てる場所へ寄せる(重ねて置かない)。 */
@@ -1597,11 +1639,13 @@ function snapFieldFollowersBehindPlayer(): void {
   }
   followerPrevPlayerX = leader.position.x;
   followerPrevPlayerZ = leader.position.z;
+  followerLeaderSpeed = 0;
 }
 (window as any).snapFieldFollowersBehindPlayer = snapFieldFollowersBehindPlayer;
 
 let followerPrevPlayerX = NaN;
 let followerPrevPlayerZ = NaN;
+let followerLeaderSpeed = 0;
 
 function updateFieldFollowers(dt: number): void {
   let leaderPos = player.position;
@@ -1613,10 +1657,18 @@ function updateFieldFollowers(dt: number): void {
   ];
   // 主人公だけがワープで跳んだら(落とし穴・はしご・滝裏・押し戻し等)、
   // 距離が14未満でも壁越しに置いていかれないよう全員を即寄せる。
-  const playerTeleported = !Number.isNaN(followerPrevPlayerX)
-    && Math.hypot(player.position.x - followerPrevPlayerX, player.position.z - followerPrevPlayerZ) > 2;
+  const playerStep = Number.isNaN(followerPrevPlayerX) ? 0
+    : Math.hypot(player.position.x - followerPrevPlayerX, player.position.z - followerPrevPlayerZ);
+  const playerTeleported = !Number.isNaN(followerPrevPlayerX) && playerStep > 2;
   followerPrevPlayerX = player.position.x;
   followerPrevPlayerZ = player.position.z;
+  // 2026/12/16 修正(ダッシュ追いつき): 主人公の実速度を測って追従速度へ
+  // 反映する。ダッシュ倍率・天気・図鑑ボーナス等の内訳によらず、
+  // 実際に速く動いている間だけ味方も速くなる。ワープとトロッコ乗車は
+  // 歩行速度ではないため除く。1フレームの壁当たり等で跳ねないよう均す。
+  const rawLeaderSpeed = (!playerTeleported && dt > 0 && !(window as any).stage16TrolleyRiding)
+    ? Math.min(playerStep / dt, FIELD_FOLLOW_MOTION.maxFollowSpeed) : 0;
+  followerLeaderSpeed += (rawLeaderSpeed - followerLeaderSpeed) * followerDampK(12, dt);
   for (const model of fieldPartyModels) {
     if (typeof model.userData.followRadius !== 'number') measureFollowerRadius(model);
     const gap = followerGapFor(leaderModel, model);
@@ -1638,7 +1690,8 @@ function updateFieldFollowers(dt: number): void {
       // 間隔ぶん手前まで近づく。壁に沿って滑れるよう軸ごとに試す
       const targetX = leaderPos.x - (dx / dist) * gap;
       const targetZ = leaderPos.z - (dz / dist) * gap;
-      moved = moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt);
+      moved = moveFollowerToward(model, targetX, targetZ,
+        followerFollowSpeed(followerLeaderSpeed, dist - gap) * dt);
       if (moved <= 0.0005 && dist > 6) {
         // 壁で進めないまま大きく離れたら、リーダーの後ろへ寄せる(置き去り防止)
         warped = true;

@@ -60,29 +60,50 @@ try {
 
   await page.goto(BASE, { waitUntil: 'commit', timeout: 240000 });
   say('[ok] ページ遷移');
-  await waitFor('タイトル表示', () => {
-    const b = document.getElementById('btn-title-new');
-    return b && b.getClientRects().length > 0 ? true : false;
-  }, 900000);
-  say('[ok] タイトル表示');
-  await ev(() => document.getElementById('btn-title-new').click());
-  for (let i = 0; i < 20; i++) {
-    const st = await ev(() => ({
-      confirm: window.confirmDialogOpen === true,
-      appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-    }));
-    if (st.appearance) break;
-    if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
-    await sleep(500);
+  // タイトル→見た目選択(名前必須)→島までを状態を見ながら進める
+  {
+    const t0 = Date.now();
+    let lastLog = 0;
+    for (;;) {
+      if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
+      const s = await ev(() => ({
+        menuOpen: !!document.getElementById('title-screen')?.classList.contains('title-menu-open'),
+        tapShown: (() => { const t = document.getElementById('title-tap-start'); return !!t && getComputedStyle(t).display !== 'none'; })(),
+        title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : false,
+        appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
+        confirm: window.confirmDialogOpen === true,
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        choice: [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].some((b) => b.getClientRects().length > 0),
+        cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+        island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+        overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+      })).catch(() => null);
+      if (!s) { await sleep(800); continue; }
+      if (Date.now() - lastLog > 30000) { lastLog = Date.now(); say('[waitIsland] ' + JSON.stringify(s)); }
+      if (s.appearance) {
+        await ev(() => {
+          const input = document.getElementById('appearance-name-input');
+          if (input && !input.value) { input.value = 'てすと'; input.dispatchEvent(new Event('input', { bubbles: true })); }
+          document.getElementById('btn-appearance-start')?.click();
+        });
+        await sleep(800); continue;
+      }
+      if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()); await sleep(500); continue; }
+      if (!s.menuOpen && s.tapShown && !s.island) { await ev(() => document.getElementById('title-tap-start')?.click()); await sleep(600); continue; }
+      if (s.menuOpen && !s.island) { await ev(() => document.getElementById('btn-title-new')?.click()); await sleep(800); continue; }
+      if (s.choice) {
+        await ev(() => [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].find((b) => b.getClientRects().length > 0)?.click());
+        await sleep(300); continue;
+      }
+      if (s.dlg) { await ev(() => window.advanceDialogue?.()); await sleep(200); continue; }
+      if (!s.cut && s.island && s.overlay && !s.menuOpen) break;
+      await sleep(500);
+    }
   }
-  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 600000 });
-  await ev(() => document.getElementById('btn-appearance-start').click());
-  await waitFor('島到着', () => {
-    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { window.advanceDialogue?.(); return false; }
-    return !(typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying)
-      && typeof islandPlayer !== 'undefined' && !!islandPlayer;
-  }, 300000);
-  await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
+  await ev(() => {
+    document.getElementById('btn-login-bonus-close')?.click();
+    document.getElementById('btn-daily-notice-close')?.click();
+  });
   say('[ok] 島に到着');
 
   const enterStage1Floor2 = async () => {

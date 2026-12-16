@@ -344,6 +344,10 @@ function setCookingTab(tab: 'make' | 'bento') {
 // loop52島: 料理の段(レシピ→魚→個数/素材)が替わったときだけ一覧を.18秒で入れる。
 // 開く・失敗で戻るときは付けない(一覧要素は使い回すため再始動を挟む。タブ切替はloop53島で対象に追加)
 function markCookingListStepped(list: HTMLElement): void {
+  // loop57島: 一覧要素は使い回すため、段替え(レシピ→魚→個数/素材・もどる・タブ切替)でも
+  // 前の段のスクロール位置が残り(短い段ではclampされ)先頭の選択肢が隠れていた。
+  // 段が替わったときだけ先頭から出す(おべんとう選択の位置保持loop56は段替えでないため不変)
+  list.scrollTop = 0;
   const status = document.getElementById('cooking-status');
   [list, status].forEach(el => {
     if (!el) return;

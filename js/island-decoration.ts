@@ -935,11 +935,21 @@ function updateDecorationEditorUI(): void {
   });
 
   const showSelectionActions = !!info && !(info.kind === 'slot' && !placedDecorations[info.slotId]) && !placementActive && !pickerOpen;
-  if (pickBtn) pickBtn.style.display = placementActive ? 'none' : 'inline-flex';
-  if (moveBtn) moveBtn.style.display = showSelectionActions ? 'inline-flex' : 'none';
-  if (rotateBtn) rotateBtn.style.display = showSelectionActions && info?.canRotate ? 'inline-flex' : 'none';
-  if (removeBtn) removeBtn.style.display = showSelectionActions && info?.canRemove ? 'inline-flex' : 'none';
-  if (deselectBtn) deselectBtn.style.display = showSelectionActions ? 'inline-flex' : 'none';
+  // loop57島: 選択で出る操作ボタン(動かす/まわす/しまう/やめる)と配置後に戻る
+  // 「家具をえらぶ」が二値で出現していた。隠れていた状態から出るときだけ
+  // .18秒で入れる(出たままの再描画・表示条件・判定は不変)
+  const setDecorationActionBtn = (btn: HTMLElement | null, show: boolean): void => {
+    if (!btn) return;
+    const wasHidden = btn.style.display === 'none';
+    btn.classList.remove('decoration-action-just-shown');
+    btn.style.display = show ? 'inline-flex' : 'none';
+    if (show && wasHidden) { void btn.offsetWidth; btn.classList.add('decoration-action-just-shown'); }
+  };
+  setDecorationActionBtn(pickBtn, !placementActive);
+  setDecorationActionBtn(moveBtn, showSelectionActions);
+  setDecorationActionBtn(rotateBtn, showSelectionActions && !!info?.canRotate);
+  setDecorationActionBtn(removeBtn, showSelectionActions && !!info?.canRemove);
+  setDecorationActionBtn(deselectBtn, showSelectionActions);
   if (undoBtn) {
     const undoCount = typeof decorationUndoStack !== 'undefined' ? decorationUndoStack.length : 0;
     undoBtn.disabled = undoCount === 0 || placementActive || pickerOpen;

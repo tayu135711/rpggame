@@ -103,11 +103,14 @@ for (const relPath of legacyScripts) {
     updateAllyHpList = () => {}; updateHpBar = () => {};
     var __defeated = [];
     handleEnemyDefeated = (e) => { e.defeatHandled = true; __defeated.push(e); };
-    window.showDamagePopup = () => {};
+    var __popups = [];
+    window.showDamagePopup = (dmg) => { __popups.push(dmg); };
     window.triggerHitReaction = () => {};
     window.triggerBattleFlash = () => {};
     window.triggerCameraShake = () => {};
-    window.spawnElementEffect = () => {};
+    var __enemyFx = 0;
+    window.spawnElementEffect = (mesh) => { if (__enemyMeshes && __enemyMeshes.includes(mesh)) __enemyFx++; };
+    var __strikeSounds = 0;
     window.triggerShockwave = () => {};
     window.triggerSkillBurst = () => {};
     window.triggerSettleBounce = () => {};
@@ -131,7 +134,7 @@ for (const relPath of legacyScripts) {
     window.getFreshnessAtkMult = () => 1;
     window.computeSizePullbackFromEnemyBounds = () => 0;
     window.battleScene = { add() {}, remove() {} };
-    var __reset = () => { __enemies.forEach(e => { e.hp = 1000; e.maxHp = 1000; e.defeatHandled = false; e.atkDebuffMult = 1; e.atkDebuffTurns = 0; e.defBuffMult = 1; e.defBuffTurns = 0; e.bound = false; }); __defeated.length = 0; __clock.t = 100000; battleState.targetIdx = 1; battleState.isLockedOn = true; };
+    var __reset = () => { __enemies.forEach(e => { e.hp = 1000; e.maxHp = 1000; e.defeatHandled = false; e.atkDebuffMult = 1; e.atkDebuffTurns = 0; e.defBuffMult = 1; e.defBuffTurns = 0; e.bound = false; }); __defeated.length = 0; __popups.length = 0; __enemyFx = 0; __strikeSounds = 0; __clock.t = 100000; battleState.targetIdx = 1; battleState.isLockedOn = true; };
     var __hps = () => __enemies.map(e => e.hp).join(',');
   `);
 
@@ -144,6 +147,8 @@ for (const relPath of legacyScripts) {
     'hps=' + ev('__hps()'));
   // 2026/12/10 PR #155(ロック表示の修正)で、対象が倒れたあとは次の敵へ
   // 「ロック中」が移って対象になる形になった。ここでは対象が生存敵を指すことだけ固定する。
+  check('挙動1c: 通常総攻撃はとどめの1回だけダメージ数字が出る',
+    ev('__popups.length') === 1, 'popups=' + ev('JSON.stringify(__popups)'));
   check('挙動1b: 終了後の対象は次の生存敵を指す',
     ev('battleState.enemies[battleState.targetIdx].hp') > 0,
     'targetIdx=' + ev('battleState.targetIdx') + ' locked=' + ev('battleState.isLockedOn'));
@@ -162,11 +167,20 @@ for (const relPath of legacyScripts) {
 
   // Case 3: 連携攻撃(特殊総攻撃)でも対象が倒れたら乗り換えない。
   // 敵BのHPを小さくし、敵A・敵Cにダメージが入らないことを確かめる。
-  ev('__reset(); __enemies[1].hp = 5; nutrientBuffer.length = 0; addNutrient("protein"); queuedAllOutLockedTarget = __enemies[1]; queuedAllOutWasLocked = true;');
+  ev('__reset(); __enemies[1].hp = 5; nutrientBuffer.length = 0; addNutrient("protein"); queuedAllOutLockedTarget = __enemies[1]; queuedAllOutWasLocked = true; window.SFX = { attack: () => { __strikeSounds++; }, allOutStart: () => {}, allOutFinish: () => {} };');
   await ev('executeAllOutAttack(__fighters, true, null)');
   check('挙動3: 連携攻撃も対象死亡で乗り換えず、他の敵にダメージが入らない',
     ev('__enemies[1].hp') <= 0 && ev('__enemies[0].hp') === 1000 && ev('__enemies[2].hp') === 1000,
     'hps=' + ev('__hps()'));
+  // 2026/12/16 追加: HPがなくなったあとは残りの参加者のダメージ数字・HP減少が出ない。
+  // 数字は「とどめ」と撃破直前の再表示(同じ値)の2回だけ。フィニッシュ・弱点ボーナスは出ない。
+  check('挙動3b: 連携攻撃は撃破後にダメージが追加で出ない(とどめ再表示のみ)',
+    ev('__popups.length') === 2 && ev('__popups[0]') === ev('__popups[1]')
+      && ev('__enemies[1].hp') === 5 - ev('__popups[0]'),
+    'popups=' + ev('JSON.stringify(__popups)') + ' hp=' + ev('__enemies[1].hp'));
+  check('挙動3c: 撃破後の突撃音・集結エフェクトが出ない',
+    ev('__strikeSounds') === 1 && ev('__enemyFx') === 1,
+    'strikeSounds=' + ev('__strikeSounds') + ' enemyFx=' + ev('__enemyFx'));
 
   console.log(`総攻撃終了条件チェック: ${failed ? failed + ' failed' : 'all passed'}`);
   process.exit(failed ? 1 : 0);

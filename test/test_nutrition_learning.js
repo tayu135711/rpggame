@@ -400,6 +400,8 @@ return coop.includes("'弱点！'") && scene.includes('extraClass') && css.inclu
 })());
 
 // ======== 7. セーブ: 新しい記録が残り、旧セーブでも壊れない ========
+// 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+ev('window.__kuutabiSaveStateLoaded = true');
 ev('markWeaknessDiscovered("セーブ確認モンスター"); markMonsterEaten("セーブ確認モンスター"); saveGame(false);');
 const savedN = JSON.parse(window.localStorage.getItem(ev('SAVE_KEY')));
 check('セーブに弱点の発見と食べた記録が入る',

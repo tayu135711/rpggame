@@ -120,6 +120,8 @@ const ev = (code) => window.eval(code);
 
   ev("document.getElementById('title-screen').style.display = 'none'");
   ev('titleScreenOpen = false');
+  // 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+  ev('window.__kuutabiSaveStateLoaded = true');
   ev('coins = 100; diamonds = 5;');
   ev('claimedPresentIds = new Set(); window.claimedPresentIds = claimedPresentIds;');
   ev('party.length = 0; box.length = 0;');

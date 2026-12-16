@@ -1534,6 +1534,186 @@ const FISH_JUMP_MS = 850;  // 水面から桟橋に飛び込むまで
 const FISH_FLOP_MS = 700;  // 桟橋でピチピチする時間(この途中でカットインに切り替わる)
 const FISH_FAIL_MS = 380;  // 逃げられた時にウキが竿先へ戻る時間
 
+/* ---------------------------------------------------------
+   釣りカメラ (2026/12/17 追加・ユーザー要望)
+   竿を投げたら、投げた先のウキが見えるようカメラ位置と注視点を
+   ウキ側へ寄せ、魚が上がってきたら元の構図へ戻す。島の桟橋・
+   海上・迷路の釣りゲートで同じ寄り量の計算を使う。
+   「画面のゆれ」を弱く／なしにした人と reduced-motion の人には
+   寄り量そのものを小さくし、移動も少し長くかける。急に跳ばない
+   よう、開始と終了の速度が0になる曲線で寄せる。
+   待ち時間・当たり判定・魚の抽選・報酬・セーブ形式は変えない。
+--------------------------------------------------------- */
+interface FishingCameraTransition {
+  amount: number;
+  from: number;
+  to: number;
+  elapsedMs: number;
+  durationMs: number;
+}
+interface FishingCameraShift {
+  posX: number; posY: number; posZ: number;
+  lookX: number; lookY: number; lookZ: number;
+}
+function createFishingCameraTransition(): FishingCameraTransition {
+  return { amount: 0, from: 0, to: 0, elapsedMs: 0, durationMs: 1 };
+}
+function fishingCameraShakeScale(): number {
+  const scale = (typeof window !== 'undefined' && typeof (window as any).getScreenShakeScale === 'function')
+    ? (window as any).getScreenShakeScale() : 1;
+  return Number.isFinite(scale) ? Math.max(0, Math.min(1, scale)) : 1;
+}
+function fishingCameraReducedMotion(): boolean {
+  return typeof matchMedia !== 'undefined'
+    && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+/** 寄り量の目標。ゆれなし・reduced-motion では小さく寄せるだけにする */
+function fishingCameraTargetAmount(active: boolean, shakeScale: number, reducedMotion: boolean): number {
+  if (!active) return 0;
+  if (reducedMotion) return shakeScale <= 0 ? 0.12 : 0.18;
+  if (shakeScale <= 0) return 0.35;
+  if (shakeScale < 1) return 0.65;
+  return 1;
+}
+function fishingCameraDurationMs(baseMs: number, shakeScale: number, reducedMotion: boolean): number {
+  if (reducedMotion) return Math.max(baseMs, 1150);
+  if (shakeScale <= 0) return Math.max(baseMs, 1050);
+  if (shakeScale < 1) return Math.max(baseMs, 1000);
+  return baseMs;
+}
+/**
+ * 寄り量を1フレーム進める。dt=0 の間は進めない(メニュー・場面停止と
+ * そろえるため)。目標が変わった瞬間も現在値から寄せ直すので跳ばない。
+ */
+function stepFishingCameraTransition(
+  state: FishingCameraTransition, active: boolean, dt: number, baseDurationMs: number,
+): number {
+  const shakeScale = fishingCameraShakeScale();
+  const reducedMotion = fishingCameraReducedMotion();
+  const target = fishingCameraTargetAmount(active, shakeScale, reducedMotion);
+  const durationMs = fishingCameraDurationMs(baseDurationMs, shakeScale, reducedMotion);
+  if (Math.abs(target - state.to) > 0.0001
+    || (state.elapsedMs < state.durationMs && Math.abs(durationMs - state.durationMs) > 1)) {
+    state.from = state.amount;
+    state.to = target;
+    state.elapsedMs = 0;
+    state.durationMs = Math.max(1, durationMs);
+  }
+  if (dt > 0 && state.elapsedMs < state.durationMs) {
+    state.elapsedMs = Math.min(state.durationMs, state.elapsedMs + Math.min(0.05, dt) * 1000);
+    const u = state.elapsedMs / state.durationMs;
+    const e = u * u * (3 - 2 * u);
+    state.amount = state.from + (state.to - state.from) * e;
+  }
+  if (state.elapsedMs >= state.durationMs) state.amount = state.to;
+  return state.amount;
+}
+function resetFishingCameraTransition(state: FishingCameraTransition): void {
+  state.amount = 0;
+  state.from = 0;
+  state.to = 0;
+  state.elapsedMs = 0;
+  state.durationMs = 1;
+}
+/** 通常構図から、ウキ側へ寄せた構図までの移動量を作る */
+function fishingCameraShiftFor(
+  normalPos: { x: number; y: number; z: number },
+  normalLook: { x: number; y: number; z: number },
+  focus: { x: number; y: number; z: number },
+  posShare: number,
+  lookShare: number,
+): FishingCameraShift {
+  return {
+    posX: (focus.x - normalPos.x) * posShare,
+    posY: (focus.y - normalPos.y) * posShare,
+    posZ: (focus.z - normalPos.z) * posShare,
+    lookX: (focus.x - normalLook.x) * lookShare,
+    lookY: (focus.y - normalLook.y) * lookShare,
+    lookZ: (focus.z - normalLook.z) * lookShare,
+  };
+}
+function fishingCameraApplyShift(
+  normalPos: { x: number; y: number; z: number },
+  normalLook: { x: number; y: number; z: number },
+  shift: FishingCameraShift,
+  amount: number,
+): { pos: { x: number; y: number; z: number }; look: { x: number; y: number; z: number } } {
+  return {
+    pos: {
+      x: normalPos.x + shift.posX * amount,
+      y: normalPos.y + shift.posY * amount,
+      z: normalPos.z + shift.posZ * amount,
+    },
+    look: {
+      x: normalLook.x + shift.lookX * amount,
+      y: normalLook.y + shift.lookY * amount,
+      z: normalLook.z + shift.lookZ * amount,
+    },
+  };
+}
+if (typeof window !== 'undefined') {
+  (window as any).createFishingCameraTransition = createFishingCameraTransition;
+  (window as any).stepFishingCameraTransition = stepFishingCameraTransition;
+  (window as any).resetFishingCameraTransition = resetFishingCameraTransition;
+  (window as any).fishingCameraShiftFor = fishingCameraShiftFor;
+  (window as any).fishingCameraApplyShift = fishingCameraApplyShift;
+}
+
+// 島の桟橋用。投げた瞬間の通常構図を基準に移動量を固定する。
+// 中断して歩き出した後に、固定したウキ位置へカメラが引っ張られないため。
+const islandFishingCameraTransition = createFishingCameraTransition();
+let islandFishingCameraShift: FishingCameraShift = {
+  posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0,
+};
+function beginIslandFishingCameraFocus(): void {
+  const camDistanceScale = (typeof window !== 'undefined'
+    && typeof (window as any).getCameraDistanceScale === 'function')
+    ? (window as any).getCameraDistanceScale() : 1;
+  const normalPos = {
+    x: islandPlayer.position.x,
+    y: islandPlayer.position.y + 3.2 * camDistanceScale,
+    z: islandPlayer.position.z + 7.2 * camDistanceScale,
+  };
+  const normalLook = {
+    x: islandPlayer.position.x,
+    y: islandPlayer.position.y + 0.28,
+    z: islandPlayer.position.z,
+  };
+  islandFishingCameraShift = fishingCameraShiftFor(
+    normalPos,
+    normalLook,
+    { x: FISHING_CAST_TARGET.x, y: FISHING_BOBBER_REST_Y + 0.12, z: FISHING_CAST_TARGET.z },
+    0.22,
+    0.62,
+  );
+}
+/**
+ * 島カメラの通常構図へ釣りの寄りを重ねる。
+ * 待機・アタリ中だけ寄せ、魚が上がる決着(landFishでidle)から戻す。
+ * 結果カットインは従来どおり「つづける」まで残り、表示時間は変えない。
+ */
+function getIslandFishingCameraFrame(
+  normalPos: { x: number; y: number; z: number },
+  normalLook: { x: number; y: number; z: number },
+  dt: number,
+  held: boolean,
+): { pos: { x: number; y: number; z: number }; look: { x: number; y: number; z: number }; amount: number } {
+  const active = typeof fishingState !== 'undefined'
+    && (fishingState === 'waiting' || fishingState === 'bite');
+  const amount = stepFishingCameraTransition(
+    islandFishingCameraTransition, active, held ? 0 : dt, 950);
+  const frame = fishingCameraApplyShift(normalPos, normalLook, islandFishingCameraShift, amount);
+  return { pos: frame.pos, look: frame.look, amount };
+}
+function resetIslandFishingCameraFocus(): void {
+  resetFishingCameraTransition(islandFishingCameraTransition);
+  islandFishingCameraShift = { posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0 };
+}
+if (typeof window !== 'undefined') {
+  (window as any).getIslandFishingCameraFrame = getIslandFishingCameraFrame;
+  (window as any).resetIslandFishingCameraFocus = resetIslandFishingCameraFocus;
+}
+
 /** 遷移直前のウキ位置。表示されていないときは着水点の静止位置を返す */
 function currentFishingBobberPos(): { x: number; y: number; z: number } {
   if (fishingBobber.visible) {
@@ -1566,6 +1746,7 @@ function faceFishingTarget(): void {
 
 /** 竿を振りかぶってウキを海へ投げる */
 function beginFishingCast(): void {
+  beginIslandFishingCameraFocus();
   faceFishingTarget();
   applyFishingRodTierVisual(fishingRodTier); // 2026/12/09: 段階に応じた竿の色・糸にする
   playFishSfx('fishCast');

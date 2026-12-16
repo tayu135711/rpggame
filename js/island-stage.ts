@@ -1759,7 +1759,12 @@ function updateIslandPlayer(dt: number) {
     // 会話相手のムキムキマン本人は凍らせない(島拡張の工事モーションが会話中に終わっていた)
     if (inDialogue) updateMukimukiIdle(dt);
     // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
-    followIslandCamera();
+    // 釣りカメラの寄りは、釣りの見た目が止まるメニュー中は進めない。
+    // アタリ中と魚が上がった後の結果表示中は、寄り／戻りを進める。
+    followIslandCamera(false, !(
+      (typeof fishingState !== 'undefined' && fishingState === 'bite')
+      || (typeof fishCatchPresentationOpen !== 'undefined' && fishCatchPresentationOpen)
+    ));
     return;
   }
 
@@ -1927,7 +1932,7 @@ function updateIslandPlayer(dt: number) {
  * snap=true なら補間せずに即座に合わせる(島を開いた瞬間用)。
  */
 let islandCameraLastAt = 0;
-function followIslandCamera(snap: boolean = false) {
+function followIslandCamera(snap: boolean = false, fishingCameraHeld: boolean = false) {
   // 補間係数はフレームレート依存だったためdt換算する(60Hzでの見え方は同じ)
   const camNow = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   // 2026/12/16 修正(モーション点検ループ44): 上限がメインループの
@@ -1968,9 +1973,26 @@ function followIslandCamera(snap: boolean = false) {
   const camDistanceScale = (typeof window.getCameraDistanceScale === 'function') ? window.getCameraDistanceScale() : 1;
   // 島の小道具や主人公が画面いっぱいに迫りすぎないよう、適度に引いた見下ろし視点にする。
   const targetPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 3.2, 7.2).multiplyScalar(camDistanceScale));
-  if (snap) islandCamera.position.copy(targetPos);
-  else islandCamera.position.lerp(targetPos, camLerp(0.1));
-  islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.28, 0)));
+  const lookPos = islandPlayer.position.clone().add(new THREE.Vector3(0, 0.28, 0));
+  if (snap) {
+    // 島を開いた瞬間は通常構図へ合わせ、釣りの寄りを残さない
+    if (typeof (window as any).resetIslandFishingCameraFocus === 'function') {
+      (window as any).resetIslandFishingCameraFocus();
+    }
+    islandCamera.position.copy(targetPos);
+    islandCamera.lookAt(lookPos);
+    return;
+  }
+  // 2026/12/17 追加: 釣りで投げたらウキ側へ寄せ、魚が上がったら戻す
+  const fishingFrame = (typeof (window as any).getIslandFishingCameraFrame === 'function')
+    ? (window as any).getIslandFishingCameraFrame(targetPos, lookPos, camDt, fishingCameraHeld)
+    : null;
+  if (fishingFrame) {
+    targetPos.set(fishingFrame.pos.x, fishingFrame.pos.y, fishingFrame.pos.z);
+    lookPos.set(fishingFrame.look.x, fishingFrame.look.y, fishingFrame.look.z);
+  }
+  islandCamera.position.lerp(targetPos, camLerp(0.1));
+  islandCamera.lookAt(lookPos);
 }
 // 2026/10/26 追加: タイトル画面の背景プレビュー。本編と別の動画を読み込まず、
 // 既存の島シーンと主人公モデルを短い往復移動に使う。
@@ -3151,6 +3173,9 @@ function checkStage5AftermathEvent() {
 
 function closeIslandOverlay() {
   if (typeof cancelFishing === 'function') cancelFishing();
+  if (typeof (window as any).resetIslandFishingCameraFocus === 'function') {
+    (window as any).resetIslandFishingCameraFocus();
+  }
   finishIslandHealAnimation();
   islandOverlayOpen = false;
   // 2026/11/26 修正: 島の店紹介の待ちタイマーも、島を出るときに止める。

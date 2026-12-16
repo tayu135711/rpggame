@@ -19962,3 +19962,12 @@ body .ally-card.compact {
   #ship-parts-stage { min-height: 150px; max-height: 42dvh; }
   .ship-part-cards { max-height: 28dvh; overflow: hidden; }
 }
+
+/* 船の改良演出 (2026/12/17): プレビュー上に重ねる短い演出。タップで飛ばせる */
+#ship-upgrade-fx{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(255,250,240,.55);cursor:pointer;z-index:5}
+.ship-fx-mechanic{font-size:56px;animation:ship-fx-hammer .45s ease-in-out infinite alternate}
+.ship-fx-sparks{font-size:22px;color:var(--c-amber-400);animation:ship-fx-spark .3s ease-in-out infinite alternate}
+.ship-fx-text{font-weight:900;font-size:14px;background:rgba(255,250,240,.95);border-radius:999px;padding:4px 14px}
+@keyframes ship-fx-hammer{from{transform:rotate(-18deg) translateY(0)}to{transform:rotate(14deg) translateY(-8px)}}
+@keyframes ship-fx-spark{from{opacity:.35;transform:scale(.9)}to{opacity:1;transform:scale(1.15)}}
+@media (prefers-reduced-motion: reduce){.ship-fx-mechanic,.ship-fx-sparks{animation:none}}

@@ -128,6 +128,11 @@ function queueAllOut(special: boolean): boolean {
   // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
   // 通常の総攻撃(special=false)は使える。
   if (special && typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return false;
+  // 2026/12/16 追加: 食中毒中は指示が乱れて総攻撃がまとまらない
+  if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+    if (typeof window.showToast === 'function') window.showToast('食中毒で 指示が 乱れて、総攻撃が まとまらない！');
+    return false;
+  }
 
   // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
   let planSnapshot: any = null;
@@ -4239,7 +4244,9 @@ function openItemTargetSelect(kind: string): void {
   if (itemPanelList) {
     itemPanelList.innerHTML = candidates.map((f, i) => {
       const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
-      const isFull = kind === 'mpPotion' ? (f.mp || 0) >= (f.maxMp || 0) : (!isRevive && f.hp >= f.maxHp);
+      const poisonCureUse = !isRevive && kind !== 'mpPotion'
+        && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive();
+      const isFull = kind === 'mpPotion' ? (f.mp || 0) >= (f.maxMp || 0) : (!isRevive && f.hp >= f.maxHp && !poisonCureUse);
       const statLine = (kind === 'mpPotion'
         ? `MP ${Math.floor(f.mp || 0)}/${f.maxMp || 0}`
         : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp} (${pct}%)`) + (isFull ? '（まんたん）' : '');
@@ -4271,20 +4278,20 @@ function confirmItemTarget(kind: string, target: Fighter): void {
     consumables[potionTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performPotionHeal(target, potionTier, actor),
-      { refund: () => { consumables[potionTier.key]++; } }); // 2026/10/13 追加: もどる/未実行で個数を返す
+      { refund: () => { consumables[potionTier.key]++; }, foodPoisonExempt: true }); // 薬は食中毒の逃げ道なのでランダム化しない
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
     const actor = activeFighter;
     queueAction(actor, () => performMpPotionHeal(target, actor),
-      { refund: () => { consumables.mpPotion++; } });
+      { refund: () => { consumables.mpPotion++; }, foodPoisonExempt: true });
   } else {
     const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
     if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
     consumables[reviveTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performReviveHeal(target, reviveTier, actor),
-      { refund: () => { consumables[reviveTier.key]++; } });
+      { refund: () => { consumables[reviveTier.key]++; }, foodPoisonExempt: true });
   }
 }
 
@@ -4323,8 +4330,12 @@ async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_
   const hpBeforePotion = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + healAmount);
   // 2026/10/08 追加: 回復アイテムにはテキストが一切出ていなかった
+  // 2026/12/16 追加: きずぐすりは食中毒の薬として効く(満タンでも消費して治す)
+  const curedPoison = (typeof (window as any).cureFoodPoison === 'function')
+    ? (window as any).cureFoodPoison('きずぐすり') : false;
+  if (curedPoison) log('<span style="color:var(--green); font-weight:bold;">きずぐすりで 食中毒が 治った！ コマンドの乱れと 3ターン制限が 解けた！</span>');
   if (target.hp > hpBeforePotion) logHeal(target.name, target.hp - hpBeforePotion);
-  else { consumables[tier.key]++; log(`<b>${escapeHtml(target.name)}</b> の HPは まんたんだった… アイテムは もどってきた！`); }
+  else if (!curedPoison) { consumables[tier.key]++; log(`<b>${escapeHtml(target.name)}</b> の HPは まんたんだった… アイテムは もどってきた！`); }
 
   if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;

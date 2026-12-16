@@ -1205,13 +1205,15 @@ function updateCommandUI(): void {
     const remainingActors = [activeFighter, ...turnQueue].filter((f: Fighter) => typeof (window as any).canJoinAllOut !== 'function' || (window as any).canJoinAllOut(f)).length; // 参加可能な者だけ数える
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
     const canAllOut = remainingActors >= 2 && !isCoopBattle();
-    btnAllOut.disabled = !canAllOut;
-    btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
+    const poisoned = isFoodPoisonBattleActive();
+    btnAllOut.disabled = !canAllOut || poisoned;
+    btnAllOut.title = poisoned ? '食中毒で 指示が 乱れて、総攻撃が まとまらないよ'
+      : isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     // 2026/12/08 変更(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
     // 通常の総攻撃(#btn-normal-all-out)は使えるので、見た目を分ける。
-    const canNutritionAllOut = canAllOut && !isArenaBattle();
-    document.querySelectorAll('#btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut));
+    const canNutritionAllOut = canAllOut && !isArenaBattle() && !poisoned;
+    document.querySelectorAll('#btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut || poisoned));
     document.querySelectorAll('#btn-nutrition-all-out').forEach((el) => {
       el.classList.toggle('is-unavailable', !canNutritionAllOut);
       (el as HTMLElement).title = isArenaBattle() ? 'みんなと対戦では つかえないよ' : '';
@@ -2733,6 +2735,13 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘開始で出す
   if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
+  // 2026/12/16 追加: 食中毒発動中の通常戦闘は3ターン制限付きで始める。
+  // 協力・アリーナは持ち込まれないため付けない(PvPは別系統)。
+  battleState.foodPoisonRoundsLeft = (!isCoopBattle() && !isArenaBattle()
+    && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive())
+    ? ((typeof FOOD_POISON_BATTLE_ROUNDS === 'number') ? FOOD_POISON_BATTLE_ROUNDS : 3)
+    : null;
+  syncFoodPoisonBattleBadge();
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、戦闘開始時の
   // パーティHPを控える(対象外の戦闘では何もしない。maze-stage14-16.ts 側で判定)。
   if (typeof (window as any).ship101TrackBattleStart === 'function') (window as any).ship101TrackBattleStart();
@@ -2976,7 +2985,70 @@ function battlePresentationGuard(label: string, fn: () => void): void {
   try { fn(); } catch (err) { console.error(`[battle] ${label} に失敗(進行は継続)`, err); }
 }
 
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean } = {}): void {
+/**
+ * 2026/12/16 追加(ユーザー決定「ランダムになって3ターン以内に勝たないと
+ * ゲームオーバーになるでいこう」): 期限切れを食べて食中毒が発動している間、
+ * プレイヤーが選んだコマンドは実行内容がランダムになる(こうげき/とくぎ/
+ * ぼうぎょから等確率、対象もランダム)。コマンド選択自体はプレイヤーが
+ * 行うためオートバトルにはしない。薬(アイテム)・にげる・リタイアは
+ * 逃げ道としてランダム化しない。協力・アリーナ・PvPは食中毒がステージ
+ * 限定で持ち込まれないため対象外(オンラインの公平を守る)。
+ */
+function isFoodPoisonBattleActive(): boolean {
+  return !!(battleState && typeof battleState.foodPoisonRoundsLeft === 'number'
+    && battleState.foodPoisonRoundsLeft > 0
+    && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive());
+}
+window.isFoodPoisonBattleActive = isFoodPoisonBattleActive;
+
+function syncFoodPoisonBattleBadge(): void {
+  (window as any).foodPoisonBattleRoundsLeft = isFoodPoisonBattleActive()
+    ? battleState!.foodPoisonRoundsLeft : null;
+  if (typeof (window as any).updateFoodPoisonBadge === 'function') (window as any).updateFoodPoisonBadge();
+}
+
+/** 食中毒で乱れたコマンドを1つ決める(こうげき/とくぎ/ぼうぎょ) */
+function pickFoodPoisonRandomAction(fighter: Fighter): { label: string; isDefend: boolean; run: () => Promise<void> | void } {
+  const aliveEnemies = battleState ? battleState.enemies.filter((e: BattleEnemy) => e.alive !== false && e.hp > 0) : [];
+  const randomEnemy: BattleEnemy | null = aliveEnemies.length > 0
+    ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]! : null;
+  const skill = (typeof window.getFighterSkillInfo === 'function') ? window.getFighterSkillInfo(fighter) : null;
+  const candidates: Array<{ label: string; isDefend: boolean; run: () => Promise<void> | void }> = [
+    { label: 'こうげき', isDefend: false, run: () => {
+        if (typeof window.executeSingleAttack === 'function') return window.executeSingleAttack(fighter, null, randomEnemy);
+      } },
+    { label: 'ぼうぎょ', isDefend: true, run: () => {
+        if (typeof executeDefend === 'function') return executeDefend(fighter);
+        fighter.defending = true;
+      } },
+  ];
+  // とくぎはMPが足りるときだけ候補に入れる(まねるは素材依存のため除く)
+  if (skill && !skill.mimic && (fighter.mp || 0) >= (skill.mpCost || 0)
+      && typeof window.executeSkillAttack === 'function') {
+    candidates.push({ label: `とくぎ「${skill.name}」`, isDefend: false, run: () => {
+      let allyTarget: Fighter | null = null;
+      if (skill.target === 'single' && skill.targetKind) {
+        const allies: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+        const valid = allies.filter((f: Fighter) => skill.targetKind === 'fainted' ? f.hp <= 0 : f.hp > 0);
+        allyTarget = valid.length > 0 ? valid[Math.floor(Math.random() * valid.length)]! : null;
+      }
+      return window.executeSkillAttack(fighter, allyTarget, undefined, randomEnemy);
+    } });
+  }
+  return candidates[Math.floor(Math.random() * candidates.length)]!;
+}
+
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean; foodPoisonExempt?: boolean } = {}): void {
+  // 食中毒中: プレイヤーが選んだコマンドを実行時にランダム化する。
+  // アイテム(薬)は逃げ道なので対象外。自動行動(ゲスト・こんらん等)も対象外。
+  // ランダム化した行動は auto 扱いにして「もどる」で引き直せないようにする。
+  if (isFoodPoisonBattleActive() && !opts.auto && !opts.foodPoisonExempt && !fighter.isGuestNPC) {
+    if (opts.refund) opts.refund(); // フォーク等の使用回数は消費しない
+    const picked = pickFoodPoisonRandomAction(fighter);
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒で 指示が 乱れた！ ${escapeHtml(fighter.name)} は ${escapeHtml(picked.label)} することになった！</span>`);
+    run = picked.run;
+    opts = { ...opts, isDefend: picked.isDefend, refund: undefined, coopIntent: undefined, actLast: false, auto: true };
+  }
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
   let speed = fighter.spd || 10;
@@ -3087,6 +3159,10 @@ function startRound(): void {
     }
   } else {
     turnQueue = [];
+  }
+  if (isFoodPoisonBattleActive()) {
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（薬・にげる・リタイアは 乱れない）</span>`);
+    syncFoodPoisonBattleBadge();
   }
   battlePresentationGuard('協力のラウンド開始', () => {
     if (isCoopBattle() && typeof (window as any).coopOnRoundStart === 'function') {
@@ -3490,6 +3566,7 @@ function endBattle(): void {
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
+  syncFoodPoisonBattleBadge(); // 食中毒バッジをフィールド表示へ戻す
   // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘終了で隠す
   if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   // 2026/12/03 追加(da): 挑戦で退避していたパーティを、振り分けの前に戻す。
@@ -7293,7 +7370,8 @@ function finishRoundBookkeeping(): void {
   if (!battleState) return;
   if (arenaBattleHalted && isArenaBattle()) return; // 結果確定後は次ラウンドへ進めない
   // 2026/12/09 追加(星5は最強格): 復活効果 (再生のマント) は全滅判定の前に適用する
-  if (typeof window.applyEquipReviveOnce === 'function') window.applyEquipReviveOnce();
+  // 2026/12/16 追加: 食中毒の3ターン切れゲームオーバーは装備復活でも覆らない
+  if (!(battleState as any).foodPoisonGameOver && typeof window.applyEquipReviveOnce === 'function') window.applyEquipReviveOnce();
   const stillAlive = (typeof window.getPlayerFighters === 'function')
     ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
   if (!stillAlive) {
@@ -7538,6 +7616,26 @@ function finishRoundBookkeeping(): void {
 
   const enemiesStillAlive = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
   if (!enemiesStillAlive) return;
+
+  // 2026/12/16 追加(ユーザー決定): 食中毒中は3ターン以内に勝てなければ
+  // ゲームオーバー。勝利(敵全滅)は上の return で先に成立する。にげる成功・
+  // リタイアは戦闘終了でここへ来ないため逃げ道として残る。
+  if (isFoodPoisonBattleActive()) {
+    battleState.foodPoisonRoundsLeft = (battleState.foodPoisonRoundsLeft || 1) - 1;
+    if (battleState.foodPoisonRoundsLeft <= 0) {
+      battleState.foodPoisonRoundsLeft = null;
+      (battleState as any).foodPoisonGameOver = true;
+      syncFoodPoisonBattleBadge();
+      log('<span style="color:var(--red); font-weight:bold;">食中毒が 限界を こえた……！ 3ターン以内に 勝てなかったため ゲームオーバー！</span>');
+      if (typeof window.getPlayerFighters === 'function') {
+        window.getPlayerFighters().forEach((f: Fighter) => { f.hp = 0; });
+      }
+      updateAllyHpList();
+      finishRoundBookkeeping(); // 通常の全滅=ゲームオーバー経路へ
+      return;
+    }
+    syncFoodPoisonBattleBadge();
+  }
 
   startRound();
 }

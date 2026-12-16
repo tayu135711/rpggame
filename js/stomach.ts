@@ -1931,7 +1931,7 @@ function activateFoodPoison(severityKey: 'EXPIRED' | 'SPOILED', causeName?: stri
   // 2026/08/02 修正: 原因(食べた個体名)を名指しすることで、潜伏期間があっても
   // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
   const causeText = causeName ? `${causeName}を 食べたときの` : '';
-  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも)`);
+  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも) 戦闘では コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバー！ 薬・島帰還・休むで 治せるよ`);
   updateFoodPoisonBadge();
 }
 
@@ -1951,7 +1951,11 @@ function updateFoodPoisonBadge(): void {
   if (iconEl) iconEl.textContent = '毒';
   if (labelEl) {
     const causeText = activeFoodPoison.causeName ? `${activeFoodPoison.causeName}で ` : '';
-    labelEl.textContent = `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回`;
+    const battleRounds = (typeof window !== 'undefined' && typeof (window as any).foodPoisonBattleRoundsLeft === 'number')
+      ? (window as any).foodPoisonBattleRoundsLeft : null;
+    labelEl.textContent = battleRounds !== null
+      ? `${causeText}食中毒中… コマンドがランダム！ あと${battleRounds}ターンで勝てないとゲームオーバー`
+      : `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回（戦闘は3ターン以内に勝つこと）`;
   }
 }
 window.updateFoodPoisonBadge = updateFoodPoisonBadge;
@@ -1963,9 +1967,32 @@ function clearActiveFoodPoison(): void {
   if (foodPoisonShakeTimer) { foodPoisonShakeTimer.cancel(); foodPoisonShakeTimer = null; }
   foodPoisonTickAccumMs = 0;
   window.foodPoisonRewardMult = 1;
+  (window as any).foodPoisonBattleRoundsLeft = null;
   updateFoodPoisonBadge();
 }
 window.clearActiveFoodPoison = clearActiveFoodPoison;
+
+/** 2026/12/16 追加: 食中毒が発動中か(戦闘のコマンドランダム化・3ターン判定用) */
+function isFoodPoisonActive(): boolean { return !!activeFoodPoison; }
+window.isFoodPoisonActive = isFoodPoisonActive;
+
+/**
+ * 2026/12/16 追加(ユーザー決定): 薬・休むで食中毒を治す逃げ道。
+ * 治ったら戦闘中の3ターン制限もその場で解く。島帰還は従来どおり
+ * clearActiveFoodPoison が受け持つ。治ったときだけ true。
+ */
+function cureFoodPoison(reason: string): boolean {
+  if (!activeFoodPoison) return false;
+  clearActiveFoodPoison();
+  if (typeof window !== 'undefined') {
+    (window as any).foodPoisonBattleRoundsLeft = null;
+    const bs = (window as any).battleState;
+    if (bs) bs.foodPoisonRoundsLeft = null;
+  }
+  showToast(`食中毒が 治った！（${reason}）`);
+  return true;
+}
+window.cureFoodPoison = cureFoodPoison;
 
 /**
  * フィールド探索ループ(戦闘中は除く)からだけ呼ぶ。

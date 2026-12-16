@@ -3832,8 +3832,11 @@ function showHealSpotConfirm(spot: any) {
         s.promptAnswered = true;
         if (typeof window !== 'undefined') (window as any).markHealSpringUsed?.();
         const healed = healPartyFully();
+        const curedPoison = (typeof (window as any).cureFoodPoison === 'function')
+          ? (window as any).cureFoodPoison('いやしのいずみで やすんだ') : false;
         playSpringHealMotion();
-        showToast(healed ? 'いやしのいずみで やすんだ！ なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
+        showToast(curedPoison ? 'いやしのいずみで やすんで、食中毒が 治った！'
+          : healed ? 'いやしのいずみで やすんだ！ なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
       }
     },
     onNo: () => {

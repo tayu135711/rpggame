@@ -2676,7 +2676,8 @@ function fieldItemTargets(kind: string): Fighter[] {
   const isRevive = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
   if (isRevive) return fighters.filter(f => f.hp <= 0);
   if (kind === 'mpPotion') return fighters.filter(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
-  return fighters.filter(f => f.hp > 0 && f.hp < f.maxHp);
+  const poisonCureUse = typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive();
+  return fighters.filter(f => f.hp > 0 && (f.hp < f.maxHp || poisonCureUse));
 }
 function fieldItemUseBtn(kind: string): string {
   if (typeof consumables === 'undefined' || typeof consumableCount !== 'function') return '';
@@ -2724,12 +2725,17 @@ function applyFieldItem(kind: string, fighterIdx: number): void {
   const potionTier = (typeof POTION_TIERS !== 'undefined') ? POTION_TIERS.find(t => t.key === kind) : undefined;
   const reviveTier = (typeof REVIVE_TIERS !== 'undefined') ? REVIVE_TIERS.find(t => t.key === kind) : undefined;
   if (potionTier) {
-    if (target.hp <= 0 || target.hp >= target.maxHp) return;
+    const poisonCureUse = typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive();
+    if (target.hp <= 0 || (target.hp >= target.maxHp && !poisonCureUse)) return;
     const amount = (typeof calcPotionHeal === 'function') ? calcPotionHeal(potionTier, target) : potionTier.heal;
     consumables[potionTier.key]--;
     const before = target.hp;
     target.hp = Math.min(target.maxHp, target.hp + amount);
-    showToast(`${target.name} のHPが ${Math.ceil(target.hp - before)} 回復した！`);
+    const curedPoison = (typeof (window as any).cureFoodPoison === 'function')
+      ? (window as any).cureFoodPoison('きずぐすり') : false;
+    showToast(curedPoison
+      ? `きずぐすりで 食中毒が 治った！ ${target.name} のHPが ${Math.ceil(target.hp - before)} 回復した！`
+      : `${target.name} のHPが ${Math.ceil(target.hp - before)} 回復した！`);
   } else if (reviveTier) {
     if (target.hp > 0) return;
     consumables[reviveTier.key]--;

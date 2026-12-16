@@ -98,7 +98,7 @@ const explosionBodyPulse = extractFn('explosionBodyPulse');
 {
   check('復活支援: 半回転は山(wave)で回して正面へ戻る',
     fxSrc.includes('const spinP = Math.abs(profile.spin % (Math.PI * 2)) < 1e-9 ? t : wave;')
-    && fxSrc.includes('revive: { duration: 1650, forward: 0.30, hop: 0.46, spin: Math.PI,'));
+    && fxSrc.includes('revive: { duration: 2050, forward: 0.30, hop: 0.46, spin: Math.PI,'));
   // loop57追随: 開始時の腕角度を控えるため chargeStartAnim が複数行化した。
   // 長さ700ms自体は不変なので、そちらを見る形に変える。
   check('ため開始: crouch は後半で0まで戻る(長さ700ms不変)',

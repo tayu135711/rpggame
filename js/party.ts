@@ -138,6 +138,7 @@ interface Fighter {
   counterStanceTurns?: number;
   counterMult?: number;
   counterUsedThisRound?: boolean;
+  coverCounterActionId?: number; // かばう反撃を出した攻撃行動の番号(多段ヒットで重ねない)
   coverTurns?: number;
   coverMult?: number;
   chargingSkill?: SkillDef | null;
@@ -2346,7 +2347,7 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
-    (window as any).playCounterMotion(findModelFor(target), mesh);
+    (window as any).playCounterMotion(findModelFor(target), mesh, { coverCounter: false }); // 装備反撃は従来の専用モーション
   }
   // 数字は反撃が当たって見える瞬間に出す(とどめは即時・保持表示)
   if (typeof window !== 'undefined' && typeof (window as any).showCounterDamagePopup === 'function') {
@@ -2362,17 +2363,50 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
 window.maybeEquipCounterAttack = maybeEquipCounterAttack;
 
 /**
+ * 2026/12/16 変更(ユーザー最新指示): 反撃できるかばう(かばう+反撃の構え)は、
+ * 敵が攻撃してくるごとに反撃する。ただし1回の攻撃行動につき1回までで、
+ * 多段ヒット・全体集約・追撃込みの同じ行動では重ねない。反撃自体は
+ * 反撃判定を通らないため、反撃が反撃を呼ぶこともない。
+ * かばう無しの反撃の構え(挑発+反撃・装備反撃・ゴーレム第2形態)は
+ * 従来どおり1ラウンド1回まで(頻度以外は不変)。
+ * 攻撃行動の番号は、同じ行動の中で複数回判定が走る経路(アリーナの
+ * 多段ヒット、ボス必殺+追撃、通常攻撃+王冠追撃など)が
+ * beginCoverCounterAction() で1つ作って渡す。渡されない経路は
+ * 判定1回=攻撃行動1回として扱う。
+ */
+let coverCounterActionSeq = 0;
+function beginCoverCounterAction(): number {
+  coverCounterActionSeq += 1;
+  return coverCounterActionSeq;
+}
+window.beginCoverCounterAction = beginCoverCounterAction;
+
+/** かばう反撃をこの攻撃行動で出してよいか。出す場合は行動番号を控える。 */
+function claimCoverCounter(entity: any, actionId?: number): boolean {
+  if (!entity || (entity.coverTurns || 0) <= 0) return false;
+  const id = (typeof actionId === 'number' && actionId > 0) ? actionId : beginCoverCounterAction();
+  if (entity.coverCounterActionId === id) return false;
+  entity.coverCounterActionId = id;
+  return true;
+}
+window.claimCoverCounter = claimCoverCounter;
+
+/**
  * 2026/12/11 追加(キャラ強さ調整): 反撃の構え (パイナップル鎧武者・カニ衛兵隊長・壱)。
  * 構え中 (counterStanceTurns>0) に直接攻撃を受けて生き残ったら、攻撃してきた敵へ
- * 自分のこうげき力×counterMult (既定0.7) のダメージを返す。1ラウンドに1回まで。
+ * 自分のこうげき力×counterMult (既定0.7) のダメージを返す。
+ * かばう中は攻撃行動ごとに1回、かばう無しは1ラウンドに1回まで。
  * 継続ダメージ・こんらん攻撃・反撃同士では発動しない (呼び出し側が直接攻撃の
  * 着弾後にだけ呼ぶ)。倒れた味方・倒れた敵には出ない。ぼうぎょ中でも発動する。
  * ダメージには自分の攻撃バフ・攻撃デバフと敵の防御バフを反映する (装備反撃と同方式)。
  */
-function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: BattleEnemy | null | undefined): void {
+function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: BattleEnemy | null | undefined, actionId?: number): void {
   if (!target || !attacker || target.hp <= 0 || attacker.hp <= 0) return;
   if ((target.counterStanceTurns || 0) <= 0) return;
-  if (target.counterUsedThisRound) return;
+  const coverCounter = (target.coverTurns || 0) > 0;
+  if (coverCounter) {
+    if (!claimCoverCounter(target, actionId)) return;
+  } else if (target.counterUsedThisRound) return;
   target.counterUsedThisRound = true;
   let dmg = Math.max(1, Math.round((target.atk || 1) * (target.counterMult ?? 0.7)));
   if ((target.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.atkBuffMult ?? 1));
@@ -2389,7 +2423,7 @@ function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: 
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
-    (window as any).playCounterMotion(findModelFor(target), mesh);
+    (window as any).playCounterMotion(findModelFor(target), mesh, { coverCounter });
   }
   // 数字は反撃が当たって見える瞬間に出す。とどめは即時・保持表示
   // (2026/12/11 修正(夜間点検)の約束を守る)
@@ -2408,16 +2442,21 @@ window.maybeCounterStanceAttack = maybeCounterStanceAttack;
 /**
  * 2026/12/11 追加(キャラ強さ調整): アリーナ敵の反撃の構え。
  * 味方の直接攻撃を受けて生き残った敵が、攻撃×counterMult で反撃する
- * (1ラウンド1回まで)。ダメージには敵の攻撃バフ・攻撃デバフ・おこりと
+ * (かばう中は攻撃行動ごとに1回、かばう無しは1ラウンド1回まで)。
+ * ダメージには敵の攻撃バフ・攻撃デバフ・おこりと
  * 味方の防御バフを反映する (味方側の反撃の構えと同方式)。
  */
-function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined): void {
+function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined, actionId?: number): void {
   if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
   // 2026/12/13 追加: ロックチョコゴーレムは第2形態(岩盤の構え)から反撃を始める
   // (1ラウンド1回、攻撃×0.7)。第1形態は反撃なし。第2形態は防御も上がる。
   const golemCounter = !!(enemy.type && enemy.type.name === 'ロックチョコゴーレム' && (enemy as any).isPhase2);
   if (!golemCounter && ((enemy as any).counterStanceTurns || 0) <= 0) return;
-  if ((enemy as any).counterUsedThisRound) return;
+  const coverCounter = ((enemy as any).coverTurns || 0) > 0
+    && ((enemy as any).counterStanceTurns || 0) > 0;
+  if (coverCounter) {
+    if (!claimCoverCounter(enemy, actionId)) return;
+  } else if ((enemy as any).counterUsedThisRound) return;
   (enemy as any).counterUsedThisRound = true;
   let dmg = Math.max(1, Math.round(((enemy.type && enemy.type.atk) || 1) * ((enemy as any).counterMult ?? 0.7)));
   if ((enemy.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (enemy.atkBuffMult ?? 1));
@@ -2435,7 +2474,7 @@ function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fi
   // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function') {
     const counterMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
-    if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh);
+    if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh, { coverCounter });
   }
   // 数字は反撃が当たって見える瞬間に出す。とどめは即時・保持表示
   // (2026/12/11 修正(夜間点検)の約束を守る)

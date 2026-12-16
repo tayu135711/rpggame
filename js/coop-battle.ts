@@ -204,6 +204,7 @@ interface CoopFighterState {
   counterStanceTurns?: number;
   counterMult?: number;
   counterUsedThisTurn?: boolean;
+  coverCounterActionId?: string; // かばう反撃を出した攻撃行動(全体集約で重ねない)
   thornUsedThisTurn?: boolean;
   coverTurns?: number;
   coverMult?: number;
@@ -529,7 +530,8 @@ function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: st
   events.push({ kind: 'attack', actor: actorName, target: state.bossName, amount: dmg, ...base, text: `${actorName} の攻撃！ ${state.bossName} に ${dmg} ダメージ${isWeak ? '（弱点！）' : ''}` });
 }
 
-function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: number, events: CoopEvent[], sourceName: string, sourceRef = 'boss', opts?: { coverable?: boolean; counterable?: boolean; aoe?: boolean }): void {
+let coopCoverCounterSeq = 0;
+function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: number, events: CoopEvent[], sourceName: string, sourceRef = 'boss', opts?: { coverable?: boolean; counterable?: boolean; aoe?: boolean; counterActionId?: string }): void {
   const f = state.fighters[idx];
   if (!f || f.hp <= 0 || f.retired) return;
   // 2026/12/11 追加(キャラ強さ調整): かばう(全員型)。挑発中がいないときだけ、
@@ -561,9 +563,18 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
     events.push({ kind: 'down', actor: sourceName, target: r.name, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, text: `${r.name} は たおれた…` });
   }
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え。直接攻撃を受けて生き残ったら
-  // 攻撃×counterMult で反撃する(1ターン1回まで。かばって受けた攻撃でも発動)。
-  if (opts?.counterable !== false && r.hp > 0 && (r.counterStanceTurns || 0) > 0 && !r.counterUsedThisTurn) {
+  // 攻撃×counterMult で反撃する。2026/12/16 変更(ユーザー最新指示):
+  // かばう中は攻撃行動ごとに1回(全体集約の人数分では重ねない)、
+  // かばう無しは従来どおり1ターン1回まで。反撃は反撃判定を通らない。
+  const coopCoverCounter = (r.coverTurns || 0) > 0;
+  const coopCounterActionId = opts?.counterActionId
+    || `coop-counter-${++coopCoverCounterSeq}`;
+  const coopCounterAllowed = coopCoverCounter
+    ? r.coverCounterActionId !== coopCounterActionId
+    : !r.counterUsedThisTurn;
+  if (opts?.counterable !== false && r.hp > 0 && (r.counterStanceTurns || 0) > 0 && coopCounterAllowed) {
     r.counterUsedThisTurn = true;
+    if (coopCoverCounter) r.coverCounterActionId = coopCounterActionId;
     const cAtkMult = (r.atkBuffTurns && r.atkBuffTurns > 0 && r.atkBuffMult) ? r.atkBuffMult : 1;
     const cdmg = Math.max(1, Math.round(r.atk * cAtkMult * (r.counterMult ?? 0.7)));
     if (actorKind === 'minion') {
@@ -1369,7 +1380,7 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
     // 大技の圧は人数が多いほど少し上がる(回復役の数も増えるため、正面で受け続けると崩れる水準に保つ)
     // シールド中の大技はさらに重い(シールドを放置して正面から受け続けると崩れる)
     const bigMult = coopScalingFactors(state.fighters.length).bigAttackMult * (state.shield > 0 ? 1.2 : 1);
-    alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(bossAtkNow * bigMult * rand(0.85, 1.15)), events, state.bossName, 'boss', { counterable: true, aoe: true }));
+    alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(bossAtkNow * bigMult * rand(0.85, 1.15)), events, state.bossName, 'boss', { counterable: true, aoe: true, counterActionId: `boss-big-${state.turn}` }));
     return;
   }
   // しもべ召喚(味方の総数が多いほど、しもべの上限も増えるが、回復の壁にならない範囲に抑える)。
@@ -4931,7 +4942,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const coopSkillRole = ev.skillRole || (fighter.skillProfile && fighter.skillProfile.role) || 'attack';
     if (model && coopSkillRole !== 'attack' && typeof w.triggerSupportSkillMotion === 'function') {
       w.triggerSupportSkillMotion(model, coopSkillRole);
-      if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole);
+      // 輪は技宣言の待ち(構え)が終わって効果イベントへ入る直前に出す
     }
     // 構えの取得・交代はこの skill イベントの時点で反映する。
     // 2026/12/16 修正(loop15): buffStates があれば付与時点の残りターンで
@@ -4978,7 +4989,28 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const mpCost = typeof ev.mpCost === 'number' ? ev.mpCost : ((fighter.skillProfile && fighter.skillProfile.mpCost) || 0);
     fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
-    await coopWait(coopSkillRole !== 'attack' ? 900 : 560);
+    if (coopSkillRole !== 'attack') {
+      // 2026/12/16 変更: 支援モーション延長ぶんは技宣言側だけを延ばす。
+      // 対象ごとに増える効果イベント側の待ち(heal/buff/debuff等の780等)は
+      // 延ばさないため、全体対象・複数項目でも追加時間は対象数に比例しない。
+      // 従来の宣言待ち900ms(実時間・速度1.0で仮想675ms相当)を仮想時計へ寄せ、
+      // 延長ぶん(バフ/回復/デバフ/挑発+350、復活+400)を足す。
+      const coopSupportExtensionMs = (typeof w.getSupportSkillMotionExtensionMs === 'function')
+        ? w.getSupportSkillMotionExtensionMs(coopSkillRole) : 350;
+      if (typeof w.waitBattleVirtualMs === 'function') {
+        await w.waitBattleVirtualMs(675 + coopSupportExtensionMs);
+      } else {
+        await coopWait(900 + coopSupportExtensionMs / 0.75);
+      }
+      if (model && typeof w.spawnSupportSkillEffect === 'function') {
+        const coopSupportDurationMs = (typeof w.getSupportSkillMotionDuration === 'function')
+          ? w.getSupportSkillMotionDuration(coopSkillRole) : 1750;
+        w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole,
+          { durationMs: Math.max(240, coopSupportDurationMs - (675 + coopSupportExtensionMs) + 120) });
+      }
+    } else {
+      await coopWait(560);
+    }
     return;
   }
   if (ev.kind === 'attack') {
@@ -5448,11 +5480,15 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
   const motionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
+  let counterMs = 0;
+  let counterStrikeMs = 0;
   if (ev.counter && typeof w.playCounterMotion === 'function') {
-    // 反撃は受け止め→ため→反撃→余韻の専用モーションで見せる。
-    // 当たって見える瞬間(反撃専用時間の62%)まで待ってから数字を出す
-    const counterMs = w.playCounterMotion(model, targetMesh) || 1250;
-    await coopWait(Math.round(counterMs * 0.62));
+    // かばう反撃は通常攻撃モーション、それ以外は専用モーション。
+    // 当たって見える瞬間まで待ってから数字を出す。
+    counterMs = w.playCounterMotion(model, targetMesh, { coverCounter: (fighter.coverTurns || 0) > 0 }) || 1250;
+    counterStrikeMs = (typeof w.getCounterStrikeDelayMs === 'function')
+      ? w.getCounterStrikeDelayMs() : Math.round(counterMs * 0.62);
+    await coopWait(counterStrikeMs);
   } else {
     if (ev.chargeRelease) {
       // 2026/12/16 修正(loop15): 発動したらためバッジも光と一緒に消す
@@ -5490,9 +5526,9 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (ev.targetDown && enemy.isCoopMinion) {
     await coopRemoveMinionVisual(enemy);
   }
-  // 反撃のときは余韻(残り38%)まで見せてから定位置へ戻す
+  // 反撃のときは余韻まで見せてから定位置へ戻す
   await coopWait(ev.counter
-    ? Math.round(((w.COVER_COUNTER_MOTION && w.COVER_COUNTER_MOTION.durationMs) || 1250) * 0.38)
+    ? Math.max(240, (counterMs || 1250) - counterStrikeMs)
     : Math.max(240, timing.durationMs - timing.strikeDelayMs));
   if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
   if (typeof w.hideAllAllyModels === 'function') w.hideAllAllyModels();

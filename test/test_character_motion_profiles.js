@@ -682,7 +682,10 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
     Math.abs(pBrace.offset) > Math.abs(pBraceLight.offset) && pStrike.offset > pStrikeLight.offset && pBrace.sy < pBraceLight.sy);
   check('反撃: かばう中を自動で重い受け止めとして判定する',
     fxSrc2.includes('(entity.coverTurns || 0) > 0') && fxSrc2.includes('spawnCounterBraceFX(mesh, heavy)'));
-  check('反撃: かばう飛び出しが反撃の腕を上書きしない', fxSrc2.includes('if (mesh.userData.counterAnim) return;'));
+  // 2026/12/16 追随: かばう反撃は通常攻撃モーション(atkAnim)になったため、
+  // 飛び出しの構えは counterAnim と atkAnim のどちらでも上書きしない。
+  check('反撃: かばう飛び出しが反撃の腕を上書きしない',
+    fxSrc2.includes('if (mesh.userData.counterAnim || mesh.userData.atkAnim) return;'));
   const uiSrc2 = read('js/battle-ui.ts');
   check('反撃: 行動の区切りで反撃の残り時間まで待つ(次の行動に潰されない)',
     uiSrc2.includes('counterMotionRemainingMs') && fxSrc2.includes('window.counterMotionRemainingMs = counterMotionRemainingMs'));
@@ -690,8 +693,10 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
     fxSrc2.includes('window.showCounterDamagePopup = showCounterDamagePopup') && fxSrc2.includes('if (killing ||'));
   const coopSrc2 = read('js/coop-battle.ts');
   const roomSrc2 = read('js/online-room.ts');
+  // 2026/12/16 追随: かばう反撃は通常攻撃モーションの着弾、それ以外は
+  // 専用モーションの62%。どちらも getCounterStrikeDelayMs で合わせる。
   check('反撃: 協力・対戦の再生も当たる瞬間と余韻まで待つ',
-    coopSrc2.includes('counterMs * 0.62') && roomSrc2.includes('counterMs * 0.62'));
+    coopSrc2.includes('getCounterStrikeDelayMs') && roomSrc2.includes('getCounterStrikeDelayMs'));
   // 味方の歩行と追従配置: 大きさで間隔が変わり、手足なしでも弾んで歩く
   const partySrc2 = read('js/party.ts');
   const followSrc = partySrc2.slice(partySrc2.indexOf('const FIELD_FOLLOW_MOTION = {'),
@@ -773,7 +778,7 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   const partySrc = read('js/party.ts');
   check('反撃の構えと装備反撃で反撃モーションが出る', (partySrc.match(/playCounterMotion\(/g) || []).length >= 3);
   const coopSrc = read('js/coop-battle.ts');
-  check('協力のため・反撃が再生側へ伝わる', coopSrc.includes('fighterChargeStart: true') && coopSrc.includes('ev.chargeRelease = true') && coopSrc.includes('counter: true') && coopSrc.includes('playCounterMotion(model, targetMesh)'));
+  check('協力のため・反撃が再生側へ伝わる', coopSrc.includes('fighterChargeStart: true') && coopSrc.includes('ev.chargeRelease = true') && coopSrc.includes('counter: true') && coopSrc.includes('playCounterMotion(model, targetMesh, { coverCounter:'));
   check('対戦のため・反撃が再生側へ伝わる', roomSrc.includes("event.stat === 'charge'") && roomSrc.includes('pvpChargeRelease') && roomSrc.includes("event.moveName === '反撃'"));
   check('構え中: 盾の持続表示のフックがある', fxSrc2.includes('window.setStanceGlow = setStanceGlow') && fxSrc2.includes('updateStanceGlowForMesh(mesh)') && fxSrc2.includes('window.flashStanceShield = flashStanceShield'));
   check('構え中: かばうと反撃の構えで盾が出る', fxSrc2.includes("stanceGlowDesiredKind") && fxSrc2.includes("(entity.coverTurns || 0) > 0") && fxSrc2.includes("(entity.counterStanceTurns || 0) > 0"));

@@ -1,7 +1,8 @@
 // いやしのいずみ: 使ったらその挑戦中は消え、次の挑戦で復活することの確認 (2026/12/16)
 // 使い方: npm run build のあと node scripts/e2e-heal-spring-once.mjs
 import { chromium } from 'playwright-core';
-import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,12 +10,24 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = process.env.EVIDENCE_DIR || path.join(process.env.HOME, 'workspace', 'heal-spring-evidence');
 fs.mkdirSync(OUT, { recursive: true });
-const PORT = 8973;
 const CHROME = process.env.CHROME_PATH
   || `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell`;
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(root, 'dist')], { stdio: 'ignore' });
+// python http.server は単一スレッドでモジュール読み込みが直列化するため node で配信する
+const DIST = path.join(root, 'dist');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  try {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const file = path.normalize(path.join(DIST, p));
+    if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+    const data = await readFile(file);
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(data);
+  } catch { res.writeHead(404).end('not found'); }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const BASE = `http://127.0.0.1:${PORT}/`;
+const BASE = `http://127.0.0.1:${server.address().port}/`;
 const log = [];
 const say = (s) => { console.log(s); log.push(s); };
 let failures = 0;
@@ -46,7 +59,12 @@ try {
   };
 
   await page.goto(BASE, { waitUntil: 'commit', timeout: 240000 });
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 900000 });
+  say('[ok] ページ遷移');
+  await waitFor('タイトル表示', () => {
+    const b = document.getElementById('btn-title-new');
+    return b && b.getClientRects().length > 0 ? true : false;
+  }, 900000);
+  say('[ok] タイトル表示');
   await ev(() => document.getElementById('btn-title-new').click());
   for (let i = 0; i < 20; i++) {
     const st = await ev(() => ({
@@ -152,7 +170,7 @@ try {
 } finally {
   fs.writeFileSync(path.join(OUT, 'check-progress.log'), log.join('\n') + '\n');
   if (browser) await browser.close().catch(() => {});
-  server.kill();
+  server.close();
 }
 say(failures ? `FAILED ${failures}` : 'ALL PASS');
 process.exit(failures ? 1 : 0);

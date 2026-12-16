@@ -278,7 +278,13 @@ function attachDragonGlb(model: any): boolean {
   model.userData.dragonFallback = false;
   model.userData.dragonLastBattleNow = null;
   model.userData.dragonLastRealNow = null;
-  playDragonClip(model, 'Flying_loop', true);
+  // 2026/12/16 追加(ユーザー決定): 図鑑・島・会話など地上で止まる場面では
+  // Idle_loop(地上待機)を全編使う。場面側が生成直後に
+  // setDragonGroundIdle(model, true) を付け、GLB到着が遅れた場合も
+  // ここでその指定を引き継ぐ。戦闘・フィールド追従・敵は従来どおり
+  // Flying_loop(空中待機)。
+  if (model.userData.dragonGroundIdle) inner.position.y = dragonBaseY - 0.35;
+  playDragonClip(model, model.userData.dragonGroundIdle ? 'Idle_loop' : 'Flying_loop', true);
   // 差し替え後に輪郭・影などの仕上げを掛け直す(enhance済みモデルのみ)
   if (model.userData.characterPresentation && typeof window.enhanceCharacterModel === 'function') {
     try {
@@ -309,6 +315,34 @@ function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: 
   if (prev && prev !== next) prev.fadeOut(0.18);
   model.userData.dragonCurrentClip = clipName;
   model.userData.dragonClipLoop = loop;
+}
+
+/**
+ * 地上待機の指定(2026/12/16 追加・ユーザー決定)。
+ * 図鑑ビューア・島の住民・ボス会話・冷蔵庫など、地上で止まっている
+ * 場面の龍は Idle_loop(5秒の地上待機)を全編再生する。戦闘中の着地
+ * 余韻(Idle_loop短時間→Flying_loop)は従来どおりで、この指定は
+ * 戦闘中には効かない(updateDragonMixer が戦闘中は飛行待機へ戻す)。
+ * GLB未到着の手組みモデルに付けてもよく、到着時に引き継がれる。
+ * 歩行中(Walk_menacing_loop)の島住民などは、止まったときに場面側が
+ * Idle_loop を選ぶ。ここでは待機クリップ同士の切り替えだけ行う。
+ */
+function setDragonGroundIdle(model: any, on: boolean): void {
+  if (!model || !model.userData) return;
+  model.userData.dragonGroundIdle = !!on;
+  // 浮かせ分(+0.35)は生成直後の指定時点で外す/戻す。場面側の接地測定
+  // (図鑑・冷蔵庫の bounds 測定)が地上姿勢基準になり、表示後に足が
+  // 地面・棚へ沈まない。表示中の切り替えでも updateDragonMixer が
+  // 同じ高さへ寄せ続けるため跳ねない。
+  const inner = model.userData.dragonInner;
+  const baseY = model.userData.dragonBaseY;
+  if (inner && typeof baseY === 'number') inner.position.y = on ? baseY - 0.35 : baseY;
+  const current = model.userData.dragonCurrentClip;
+  if (on && current === 'Flying_loop') {
+    playDragonClip(model, 'Idle_loop', true);
+  } else if (!on && current === 'Idle_loop' && model.userData.dragonClipLoop) {
+    playDragonClip(model, 'Flying_loop', true);
+  }
 }
 
 /**
@@ -486,26 +520,46 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       queue([['Attack', false, ts, 300], ['Flying_loop', true, 1, Math.max(durationMs + 150, strikeMs + 500)]]);
     }
   }
-  // キュー再生
+  // 地上待機の場面(図鑑・島・会話等)では、待機へ戻る先を Idle_loop に
+  // する。戦闘中は指定があっても従来どおり Flying_loop(着地余韻の
+  // Idle_loop→Flying_loop も不変)。
+  const groundIdle = !inBattle && !!ud.dragonGroundIdle;
+  const defaultIdleClip = groundIdle ? 'Idle_loop' : 'Flying_loop';
+  // キュー再生(地上待機では飛行待機への復帰を地上待機へ読み替える)
   if (Array.isArray(ud.dragonQueue) && ud.dragonQueue.length) {
     while (ud.dragonQueue.length && nowMs >= ud.dragonQueue[0].at) {
       const q = ud.dragonQueue.shift();
-      playDragonClip(model, q.clip, q.loop, q.ts);
+      const clip = (groundIdle && q.clip === 'Flying_loop') ? 'Idle_loop' : q.clip;
+      playDragonClip(model, clip, q.loop, q.ts);
     }
   }
   // 1回再生が終わったら待機へ(キュー・撃破・溜め中は除く)
   const current = model.userData.dragonActions?.[model.userData.dragonCurrentClip];
   if (current && !model.userData.dragonClipLoop && !current.isRunning()
       && !(Array.isArray(ud.dragonQueue) && ud.dragonQueue.length) && !ud.dragonDefeated) {
-    playDragonClip(model, 'Flying_loop', true, ud.dragonCharging ? 0.55 : 1);
+    playDragonClip(model, defaultIdleClip, true, ud.dragonCharging ? 0.55 : 1);
   }
-  // 待機の息: 空中で小さく上下。溜め中は高く上がって細かく震える
+  // 地上待機の場面で飛行待機のまま残っていたら地上待機へ寄せる
+  // (歩行中・キュー待ち・撃破中は場面側/演出側の指定を優先する)
+  if (groundIdle && model.userData.dragonCurrentClip === 'Flying_loop'
+      && !(Array.isArray(ud.dragonQueue) && ud.dragonQueue.length) && !ud.dragonDefeated) {
+    playDragonClip(model, 'Idle_loop', true);
+  }
+  // 待機の息: 空中で小さく上下。溜め中は高く上がって細かく震える。
+  // 地上待機・地上歩行では浮かせ分(+0.35)を外して地面へなめらかに下ろす
+  // (Idle_loop は地上の姿勢のため、浮いたままだと足が地面から離れる)。
   if (ud.dragonInner && !ud.dragonDefeated) {
     const breath = Math.sin(nowMs / 620) * 0.07;
+    const baseY = typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35;
     if (ud.dragonCharging) {
-      ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) + 0.5 + breath + Math.sin(nowMs / 45) * 0.02;
+      ud.dragonInner.position.y = baseY + 0.5 + breath + Math.sin(nowMs / 45) * 0.02;
+    } else if (groundIdle && (model.userData.dragonCurrentClip === 'Idle_loop'
+        || model.userData.dragonCurrentClip === 'Walk_menacing_loop')) {
+      const groundY = baseY - 0.35;
+      const k = 1 - Math.exp(-6 * Math.max(0, dtSec));
+      ud.dragonInner.position.y += (groundY - ud.dragonInner.position.y) * k;
     } else if (model.userData.dragonCurrentClip === 'Flying_loop') {
-      ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) + breath;
+      ud.dragonInner.position.y = baseY + breath;
     }
   }
   // Mixerを先に進め、その後に頭・首ポーズを重ねる(クリップの回転で上書きされないため)
@@ -531,6 +585,7 @@ window.buildDragonKingModel = buildDragonKingModel;
 window.preloadDragonGlb = preloadDragonGlb;
 window.updateDragonMixer = updateDragonMixer;
 window.playDragonClip = playDragonClip;
+(window as any).setDragonGroundIdle = setDragonGroundIdle;
 window.DRAGON_TYPE_NAME = DRAGON_TYPE_NAME;
 window.DRAGON_BATTLE_HEIGHT = DRAGON_BATTLE_HEIGHT;
 window.DRAGON_BATTLE_SPAN = DRAGON_BATTLE_SPAN;

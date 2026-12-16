@@ -1350,6 +1350,14 @@ const FIELD_FOLLOW_MOTION = {
   lagSway: 0.09,            // 葉・巾着・花・竿など遅れて揺れる部品の振り(rad)
   lagPhase: 0.9,            // 部品の遅れ(位相)
   speedSmooth: 10,          // 歩行の強さのなめらかさ(1/s)
+  // 2026/12/16 追加(ユーザー決定): ロックチョコゴーレムの Run 切り替え。
+  // 主人公の通常速度 PLAYER_SPEED(4.8)で追従する間は Walk、ダッシュ
+  // (×1.45)や離れて追いつく間(追従上限 FOLLOW_SPEED=PLAYER_SPEED×1.15)
+  // は実速度が通常速度を超えるため Run にする。移動速度そのものは不変で
+  // 見た目だけ。しきい値付近でちらつかないよう入り/出で差(ヒステリシス)
+  // を付け、判定は平滑化した実速度で行う。
+  runEnterSpeedRatio: 1.08, // PLAYER_SPEED に対する比。これを超えたら Run
+  runExitSpeedRatio: 1.02,  // これを下回ったら Walk へ戻る
 };
 (window as any).FIELD_FOLLOW_MOTION = FIELD_FOLLOW_MOTION;
 
@@ -1493,8 +1501,24 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
   const phase = ud.walkPhase;
   const walking = strength > 0.04;
 
-  // 素材モデルの歩行クリップ(あるものだけ)。状態が変わったときだけ切り替える
-  const clipState = walking ? 'walk' : 'idle';
+  // 実速度の平滑化(ゴーレム Run 判定用)。1フレームの実変位は重なり
+  // 押し出し等で跳ねるため、そのまましきい値に使うとちらつく。
+  const prevSpeedSmooth = typeof ud._followSpeedSmooth === 'number' ? ud._followSpeedSmooth : 0;
+  const speedSmooth = prevSpeedSmooth + (speed - prevSpeedSmooth) * followerDampK(c.speedSmooth, dt);
+  ud._followSpeedSmooth = speedSmooth;
+  // Run 状態はヒステリシス付きで保持する(入り1.08倍/出1.02倍)。
+  // 止まったら必ず解除し、再び歩き出すときは Walk から始める。
+  if (!walking) ud._followRunning = false;
+  else if (ud._followRunning) {
+    if (speedSmooth < PLAYER_SPEED * c.runExitSpeedRatio) ud._followRunning = false;
+  } else if (speedSmooth > PLAYER_SPEED * c.runEnterSpeedRatio) {
+    ud._followRunning = true;
+  }
+
+  // 素材モデルの歩行クリップ(あるものだけ)。状態が変わったときだけ切り替える。
+  // Run クリップを持つのはゴーレムだけなので、他素材は従来どおり walk/idle。
+  const clipState = !walking ? 'idle'
+    : (ud.golemMixer && ud._followRunning) ? 'run' : 'walk';
   if (ud._followClipState !== clipState) {
     ud._followClipState = clipState;
     if (ud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') {

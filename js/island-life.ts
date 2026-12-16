@@ -128,6 +128,9 @@ function islandLifeBuildModel(fighter: Fighter): any | null {
   const build = fighter.evolved && ref.evolvedBuild ? ref.evolvedBuild : ref.build;
   if (typeof build !== 'function') return null;
   const model = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
+  // 2026/12/16 追加(ユーザー決定): 島は地上場面。おこげ龍は飛行待機
+  // ではなく、止まっている間は Idle_loop(地上待機)を全編使う。
+  if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(model, true);
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   // 2026/11/04 調整: config.ts の ISLAND_RESIDENT_SCALE を使う
   // 2026/11/04 変更: 一律倍率をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。測れないときだけ ISLAND_RESIDENT_SCALE を使う
@@ -283,6 +286,13 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
     const bs = r.baseScale || r.model.scale.x || 1;
     r.model.scale.set(bs * (1 - squash) * spawnEnv, bs * (1 + squash) * spawnEnv, bs * (1 - squash) * spawnEnv);
     r.model.rotation.z = Math.sin(r.walkPhase) * 0.045 * r.walkAmp;
+    // おこげ龍の島住民は地上クリップで使い分ける: 徘徊中は歩行、
+    // 止まっている間は Idle_loop(地上待機)を全編。住民の移動は
+    // 0.45m/s の散歩なので歩行クリップは遅めに再生する。
+    // 同じクリップの再指定は playDragonClip 側で無視される。
+    if ((r.model.userData || {}).dragonMixer && typeof (window as any).playDragonClip === 'function') {
+      (window as any).playDragonClip(r.model, moving ? 'Walk_menacing_loop' : 'Idle_loop', true, moving ? 0.55 : 1);
+    }
     // 素材モデル(GLB)の待機・歩行クリップを進める(進めないと骨アニメが固まる)
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(r.model, now);
     // 手足があるモデルだけ、既存の腕・脚を交互に振る。手足は付け足さない。

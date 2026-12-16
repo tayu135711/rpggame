@@ -881,6 +881,9 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       const inRow = Math.min(perShelf, showFighters.length - shelf * perShelf);
       const model = buildBoxFridgeFighterModel(fighter);
       if (!model) return;
+      // 2026/12/16 追加(ユーザー決定): 冷蔵庫の棚は地上場面。おこげ龍は
+      // 飛行待機ではなく地上の歩行/待機クリップを使う(下の描画で歩行)。
+      if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(model, true);
       if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
       const bounds = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
@@ -995,6 +998,11 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
           actor.model.rotation.y += diff * (1 - Math.pow(1 - 0.12, fridgeDt * 60)); // dt換算(60Hzでは従来どおり)
         }
         actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
+        // おこげ龍は棚の上を歩く地上場面なので歩行クリップ(飛行待機にしない)。
+        // 同じクリップの再指定は playDragonClip 側で無視される。
+        if ((actor.model.userData || {}).dragonMixer && typeof (window as any).playDragonClip === 'function') {
+          (window as any).playDragonClip(actor.model, 'Walk_menacing_loop', true, 0.6);
+        }
         // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
         if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(actor.model, boxFridgeVirtualSec * 1000);
         // 既存の腕・脚だけを足どりに合わせて振る。手足は付け足さない。
@@ -3329,6 +3337,9 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   _viewerEyeCloseT = 0;
   _viewerHeadTiltZ = 0;
   _viewerModel = config.buildFn({ ally: true });
+  // 2026/12/16 追加(ユーザー決定): 図鑑は地上で止まって見る場面なので、
+  // おこげ龍は Idle_loop(地上待機)を全編使う(戦闘の飛行待機と使い分け)。
+  if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(_viewerModel, true);
   // 2026/12/03 追加(dg): 図鑑でも戦闘・フィールドと同じ手足の方針を適用する。
   // 付けないと戦闘と図鑑で見た目が違う(たい焼き忍者に腕・足が無いなど)。
   try {

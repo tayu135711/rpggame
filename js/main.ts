@@ -3550,6 +3550,28 @@ function pushEnemyAway(enemy: any) {
 function showGateConfirm() {
   if (!bossGate) return;
   const gate = bossGate;
+  // 2026/12/16 追加(既定案承認): 食中毒中はボス戦も例外なしのため、
+  // 会話の前に警告して引き返せるようにする。
+  if (gate.kind !== 'stairs' && !(gate as any).foodPoisonWarned
+    && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive()) {
+    const opened = openConfirmDialog({
+      message: '食中毒のまま ボスと 戦うと、コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバーだよ。\nそれでも すすむ？（島へ戻れば 食中毒は 治るよ）',
+      yesLabel: 'すすむ',
+      noLabel: '引き返す',
+      initialFocus: 'no',
+      onYes: () => {
+        (gate as any).foodPoisonWarned = true;
+        gate.promptOpen = false;
+        showGateConfirm();
+      },
+      onNo: () => {
+        gate.promptAnswered = true;
+        gate.promptOpen = false;
+      },
+    });
+    if (opened) gate.promptOpen = true;
+    return;
+  }
   // 2026/12/13 変更(ユーザー指示): ボスとの会話はフィールドで先に行い、それから戦闘へ入る。
   // 初回だけ会話を出し、既読フラグは戦闘側と共通なので戦闘では繰り返さない。
   if (gate.kind !== 'stairs' && typeof currentStageNo === 'number'

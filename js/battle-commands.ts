@@ -518,6 +518,10 @@ window.executeNormalAllOutAttack = executeNormalAllOutAttack;
 if (btnCapture) {
   btnCapture.addEventListener('click', () => {
     if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
+    if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+      if (typeof window.showToast === 'function') window.showToast('食中毒中は おなかが いたくて 弁当に つめられないよ');
+      return;
+    }
     // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
     // 2026/12/11 変更(最初の15分点検): 敵が弱ってきた時点でも同じ案内を先に出す
     // (battle-ui.ts updateCommandUI)。フラグ共有のため、どちらか一度だけ出る。
@@ -4339,20 +4343,20 @@ function confirmItemTarget(kind: string, target: Fighter): void {
     consumables[potionTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performPotionHeal(target, potionTier, actor),
-      { refund: () => { consumables[potionTier.key]++; } }); // 2026/10/13 追加: もどる/未実行で個数を返す
+      { refund: () => { consumables[potionTier.key]++; }, foodPoisonExempt: true }); // どうぐは食中毒でもランダム化しない
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
     const actor = activeFighter;
     queueAction(actor, () => performMpPotionHeal(target, actor),
-      { refund: () => { consumables.mpPotion++; } });
+      { refund: () => { consumables.mpPotion++; }, foodPoisonExempt: true });
   } else {
     const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
     if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
     consumables[reviveTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performReviveHeal(target, reviveTier, actor),
-      { refund: () => { consumables[reviveTier.key]++; } });
+      { refund: () => { consumables[reviveTier.key]++; }, foodPoisonExempt: true });
   }
 }
 
@@ -4691,6 +4695,7 @@ if (btnRun) {
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
       // 2026/12/06 追加: 海上戦闘から逃げたら、敵船に再エンカウントの猶予を付ける
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleFlee === 'function') (window as any).onSeaBattleFlee();
+      (battleState as any).foodPoisonCarryOver = true; // 残りターンは次の戦闘へ持ち越し
       endBattle();
     } else {
       log('にげられなかった！ このラウンドは なにもできない…');

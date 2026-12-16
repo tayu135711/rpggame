@@ -2695,6 +2695,9 @@ const EMERGENCY_FOOD_RESTORE   = 1; // 桜餅の非常食1個で胃袋+1 (最低
  * hpDamagePercentPerTick(発動時点のmaxHpに対する割合)に変更し、序盤〜終盤まで
  * 一貫した脅威度を保つようにした(実際のダメージ量は activateFoodPoison() 側で算出)。
  */
+// 2026/12/16 追加(ユーザー決定): 食中毒中は戦闘コマンドがランダムになり、
+// 3ターン以内に勝てなければゲームオーバー。薬・島帰還・休むで治せる。
+const FOOD_POISON_BATTLE_ROUNDS = 3;
 const FOOD_POISON_CONFIG: { EXPIRED: FoodPoisonTierConfig; SPOILED: FoodPoisonTierConfig } = {
   // 2026/10/13 変更: 賞味期限切れ(EXPIRED)は「おいしさの期限切れ」で安全には問題ないため、食べても
   // 食中毒の抽選をしなくなった(rollFoodPoisonByStatusは消費期限切れ=SPOILEDだけ抽選する)。

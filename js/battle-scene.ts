@@ -400,6 +400,9 @@ interface BattleState {
   isLockedOn: boolean;
   forkUsesRemaining?: number; // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数
   faintedEnemies?: BattleEnemy[]; // 2026/12/04 追加(eb): 光復活の対象プール(たおれたザコの控え)
+  foodPoisonRoundsLeft?: number | null; // 2026/12/16 追加: 食中毒中の残りターン(3以内に勝てなければゲームオーバー)
+  foodPoisonGameOver?: boolean;
+  foodPoisonCarryOver?: boolean; // にげる・リタイアで残りターンを持ち越す印
 }
 
 let battleBgGroup: any = null;

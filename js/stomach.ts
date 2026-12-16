@@ -44,6 +44,7 @@ interface ActiveFoodPoison {
   hpDamagePerTick: number;
   screenShake: boolean;
   rewardMult: number;
+  battleRoundsLeft?: number | null; // 逃げた戦闘の残りターン(次の戦闘へ持ち越し)
 }
 
 /* ---------------------------------------------------------
@@ -1931,7 +1932,7 @@ function activateFoodPoison(severityKey: 'EXPIRED' | 'SPOILED', causeName?: stri
   // 2026/08/02 修正: 原因(食べた個体名)を名指しすることで、潜伏期間があっても
   // 「なぜ今このデバフが来たのか」をプレイヤーが追えるようにする
   const causeText = causeName ? `${causeName}を 食べたときの` : '';
-  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも)`);
+  showToast(`……なんだか おなかの ようすが おかしい……！(${causeText}${cfg.label}の 食中毒かも) 戦闘では コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバー！ 島へ戻れば 治るよ`);
   updateFoodPoisonBadge();
 }
 
@@ -1951,7 +1952,11 @@ function updateFoodPoisonBadge(): void {
   if (iconEl) iconEl.textContent = '毒';
   if (labelEl) {
     const causeText = activeFoodPoison.causeName ? `${activeFoodPoison.causeName}で ` : '';
-    labelEl.textContent = `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回`;
+    const battleRounds = (typeof window !== 'undefined' && typeof (window as any).foodPoisonBattleRoundsLeft === 'number')
+      ? (window as any).foodPoisonBattleRoundsLeft : null;
+    labelEl.textContent = battleRounds !== null
+      ? `${causeText}食中毒中… コマンドがランダム！ あと${battleRounds}ターンで勝てないとゲームオーバー`
+      : `${causeText}食中毒中… のこり${activeFoodPoison.ticksLeft}回（戦闘は3ターン以内に勝つこと）`;
   }
 }
 window.updateFoodPoisonBadge = updateFoodPoisonBadge;
@@ -1963,9 +1968,29 @@ function clearActiveFoodPoison(): void {
   if (foodPoisonShakeTimer) { foodPoisonShakeTimer.cancel(); foodPoisonShakeTimer = null; }
   foodPoisonTickAccumMs = 0;
   window.foodPoisonRewardMult = 1;
+  (window as any).foodPoisonBattleRoundsLeft = null;
   updateFoodPoisonBadge();
 }
 window.clearActiveFoodPoison = clearActiveFoodPoison;
+
+/** 2026/12/16 追加: 食中毒が発動中か(戦闘のコマンドランダム化・3ターン判定用) */
+function isFoodPoisonActive(): boolean { return !!activeFoodPoison; }
+window.isFoodPoisonActive = isFoodPoisonActive;
+
+/**
+ * 2026/12/16 追加(既定案承認): にげる・リタイアで抜けた戦闘の残りターンは
+ * 次の戦闘へ持ち越す(逃げて制限をリセットできない)。勝った戦闘では
+ * 持ち越さず、次の戦闘は改めて3ターン。薬は足さず、島帰還が逃げ道。
+ */
+function getFoodPoisonCarryRounds(): number | null {
+  return activeFoodPoison && typeof activeFoodPoison.battleRoundsLeft === 'number'
+    ? activeFoodPoison.battleRoundsLeft : null;
+}
+window.getFoodPoisonCarryRounds = getFoodPoisonCarryRounds;
+function setFoodPoisonCarryRounds(rounds: number | null): void {
+  if (activeFoodPoison) activeFoodPoison.battleRoundsLeft = rounds;
+}
+window.setFoodPoisonCarryRounds = setFoodPoisonCarryRounds;
 
 /**
  * フィールド探索ループ(戦闘中は除く)からだけ呼ぶ。

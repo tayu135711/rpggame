@@ -2849,7 +2849,13 @@ function coopEnterBattleScreen(): void {
   if (!s || !s.state) return;
   // 2026/12/09 追加(戦闘リタイア): 前の戦闘のリタイア状態を持ち越さない
   if (typeof (window as any).resetBattleRetireState === 'function') (window as any).resetBattleRetireState();
+  // 2026/12/16 修正(loop6): セッション側の離脱控えも新しい戦闘では空にする
+  // (残ると再戦で最初から離脱扱いになり、報酬・提出待ち判定に持ち越された)。
+  // 戦闘中・再生中の保持はこの入口を通らないため従来どおり。
+  s.retiredOwners = new Set();
   const state = s.state;
+  state.retiredOwners = [];
+  state.fighters.forEach((f) => { f.retired = false; });
   s.battleFighters = state.fighters.map((snap, i) => coopBuildBattleFighter(coopNormalizeSnapshot(snap, snap.owner), i));
   (window as any).coopBattleFighters = s.battleFighters;
   (window as any).coopBattleActive = true;
@@ -6045,6 +6051,8 @@ function coopShowResultPanel(): void {
     if (!coopSession) return;
     coopSession.started = false;
     coopSession.state = null;
+    // 2026/12/16 修正(loop6): ロビー復帰でも離脱控えを空にする(再戦へ持ち越さない)
+    coopSession.retiredOwners = new Set();
     const prevDifficulty = coopSession.difficulty;
     const prevFormat = coopSession.format;
     // 自分の準備解除を他メンバーへ知らせる。知らせないと相手側に前回の

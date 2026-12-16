@@ -260,6 +260,18 @@ async function executeAllOutAttack(
   lockedPlan: any = null,
   forcedTarget: BattleEnemy | null = null,
 ): Promise<void> {
+  // 2026/12/16 修正(loop6): ラウンド途中で足止めされた参加者は実行時に除外されるが、
+  // そのラウンド分として足止めを1回消費する(消費しないと次ラウンドでもう1回
+  // 行動を失う二重損失になる)。キュー投入時点の足止め消費(queueAllOut)と同じ扱い。
+  const allOutBoundExcluded = fighters.filter(f => f.hp > 0 && !!f.bound && !f.chargingSkill);
+  allOutBoundExcluded.forEach(f => {
+    const boundRemain = Math.max(0, ((f.boundTurns || 1) - 1));
+    f.boundTurns = boundRemain;
+    f.bound = boundRemain > 0;
+    log(boundRemain > 0
+      ? `${escapeHtml(f.name)} は からみつかれて まだ うごけない！`
+      : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
+  });
   // 2026/12/16 修正(第4周): 代表者含め倒れた・腐敗した参加者だけを除く
   fighters = fighters.filter(f => canJoinAllOut(f)); // 実行時も同じ判定(こんらん・おこり等は参加しない)
   if (!fighters.length) return;
@@ -727,6 +739,20 @@ window.getSkillPanelProcLabel = getSkillPanelProcLabel;
 let skillPanelSkillOverride: SkillDef | null = null;
 
 /**
+ * 2026/12/16 修正(loop6): まねるの必要MPは記録技のMP(レベル帯換算)で決まる。
+ * パネル本体と選択リストで同じ計算を使う(選択リストだけ技定義の mpCost=0 を
+ * 出していた)。記録が無ければ null(表示は「-」、選択自体は可能)。
+ */
+function mimicMpCostFor(fighter: Fighter, skill: SkillDef): number | null {
+  if (!skill.mimic) return skill.mpCost || 0;
+  const mimicRec = (battleState as any)?.lastEnemySkill as { skill: SkillDef; enemyName: string } | undefined;
+  if (!mimicRec) return null;
+  return (typeof window.skillMpCostForLevel === 'function')
+    ? window.skillMpCostForLevel((mimicRec.skill as any).baseMpCost ?? mimicRec.skill.mpCost ?? 0, fighter.level || 1)
+    : (mimicRec.skill.mpCost || 0);
+}
+
+/**
  * 2026/12/04 追加: とくぎパネル内の技の選択リスト。
  * 技が2つある仲間(ボス級: 必殺技＋属性とくぎ)だけ2行の選択肢を出し、タップで
  * 表示する技を切り替える(実行は従来どおり下の「つかう」)。選んでいる行が分かるよう
@@ -751,8 +777,8 @@ function renderSkillChoiceList(): void {
   ];
   skillPanelListEl.style.display = '';
   skillPanelListEl.innerHTML = choices.map((c) => {
-    const cost = c.skill.mpCost || 0;
-    const short = (fighter.mp || 0) < cost;
+    const cost = mimicMpCostFor(fighter, c.skill);
+    const short = cost !== null && (fighter.mp || 0) < cost;
     const selected = c.isSecond ? !!skillPanelSkillOverride : !skillPanelSkillOverride;
     // 2026/12/11 追加(確率表示): 選ぶ前に付与確率が分かるよう行にも出す
     const procLabel = getSkillPanelProcLabel(fighter, c.skill, !c.isSecond);
@@ -762,7 +788,7 @@ function renderSkillChoiceList(): void {
       + `<span class="skill-choice-name">${escapeHtml(c.skill.name)}</span>`
       + `<span class="skill-choice-target">${getSkillTargetLabel(c.skill)}</span>`
       + (procLabel ? `<span class="skill-choice-proc">${escapeHtml(procLabel)}</span>` : '')
-      + `<span class="skill-choice-mp">MP ${cost}</span>`
+      + `<span class="skill-choice-mp">MP ${cost === null ? '-' : cost}</span>`
       + `</button>`;
   }).join('');
   skillPanelListEl.querySelectorAll('button[data-skill-choice]').forEach((btn: Element) => {
@@ -779,7 +805,7 @@ function renderSkillPanel(): void {
   if (!skill) return;
   // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎの名前とMPを出す。
   const mimicRec = skill.mimic ? ((battleState as any)?.lastEnemySkill as { skill: SkillDef; enemyName: string } | undefined) : undefined;
-  const mpCost = skill.mimic ? (mimicRec ? ((typeof window.skillMpCostForLevel === 'function') ? window.skillMpCostForLevel((mimicRec.skill as any).baseMpCost ?? mimicRec.skill.mpCost ?? 0, activeFighter.level || 1) : (mimicRec.skill.mpCost || 0)) : 0) : (skill.mpCost || 0);
+  const mpCost = mimicMpCostFor(activeFighter, skill) ?? 0;
   // まねるは一番遅く行動するので、選択時点で記録が無くても選べる
   // (敵がこのターンにとくぎを使えばそれをまねる。MP不足は実行時に不発)。
   const notEnoughMp = skill.mimic ? false : (activeFighter.mp || 0) < mpCost;
@@ -1291,7 +1317,12 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 2026/12/16 修正(判断待ち対応): デバフ技もかばうに集まる形へ統一。
   // 単体はかばう役へ差し替え、全体はかばう役だけに付く(アリーナ敵側・
   // ボス必殺と同じ扱い。挑発中がいればかばうは発動しない)。
-  const enemyCover = (debuffEnemy && typeof window.resolveEnemyCoverTarget === 'function')
+  // 2026/12/16 修正(loop6): 敵かばうの解決(ログ・演出つき)はデバフ効果を
+  // 持つ技だけ。回復・バフ・挑発・かばう構え等でも「かばった」表示が出ていた。
+  const hasEnemyDebuffEffect = !!(skill.bindTarget || skill.atkDebuffMult || skill.defDebuffMult
+    || skill.spdDebuffMult || skill.confuseChance || skill.angerChance || skill.glareChance
+    || skill.poisonChance || skill.burnChance);
+  const enemyCover = (hasEnemyDebuffEffect && debuffEnemy && typeof window.resolveEnemyCoverTarget === 'function')
     ? window.resolveEnemyCoverTarget(debuffEnemy) : null;
   const enemy = (skill.target !== 'all' && enemyCover?.covered) ? enemyCover.target : debuffEnemy;
   const debuffAllTargets = (): BattleEnemy[] => {
@@ -2227,6 +2258,10 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   const ultEnemyCoverer: BattleEnemy | null = targets.length > 1
     ? (targets.find((t: BattleEnemy) => ((t as any).coverTurns || 0) > 0 && t.hp > 0) || null) : null;
   let ultCoverPending = 0;
+  // 2026/12/16 修正(loop6): 集約分はその場でかばう役本人へ当て、倒れた時点で
+  // 集約を打ち切って以降は各自が受ける(表示だけ最後にまとめる)。追加効果は
+  // 実際に直接当たった生存者へ。敵ボス必殺・龍・アリーナ全体技と同じ扱い。
+  const ultEnemyDirectTargets: BattleEnemy[] = [];
   if (ultEnemyCoverer) log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(ultEnemyCoverer.type.name)} が みんなを かばった！</span>`);
   let totalDmg = 0;
   // 3カット目 = 着弾のアップ(敵の列ぜんぶ)
@@ -2281,13 +2316,15 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/09/08 追加: 相手ボスの自己ぼうぎょ上昇(guardUp)状態を反映(trueDamageは無視して押し切る)
     if (typeRef.ultimateEffect !== 'trueDamage' && (target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
 
-    if (ultEnemyCoverer && target !== ultEnemyCoverer) {
+    if (ultEnemyCoverer && target !== ultEnemyCoverer && ultEnemyCoverer.hp > 0) {
       const coveredDmg = Math.max(1, Math.round(dmg * (((ultEnemyCoverer as any).coverMult as number) ?? 0.7)));
+      ultEnemyCoverer.hp -= coveredDmg;
       ultCoverPending += coveredDmg;
       totalDmg += coveredDmg;
       await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
       continue;
     }
+    ultEnemyDirectTargets.push(target);
     target.hp -= dmg;
     totalDmg += dmg;
     // 2026/12/02 追加(技ログ): 仲間の必殺技は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
@@ -2305,8 +2342,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
   }
 
-  if (ultEnemyCoverer && ultCoverPending > 0 && ultEnemyCoverer.hp > 0) {
-    ultEnemyCoverer.hp -= ultCoverPending;
+  if (ultEnemyCoverer && ultCoverPending > 0) {
+    // 集約分は既に本人へ当て済み。ここは表示だけ(倒れていても消さない)
     const coverMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(ultEnemyCoverer) : ultEnemyCoverer.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(coverMesh, { big: true, sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(ultCoverPending, true, false, 'enemy', false, coverMesh, true, '', ultEnemyCoverer.type.name, ultEnemyCoverer.hp <= 0);
@@ -2315,7 +2352,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   updateHpBar();
 
   // 2026/09/08 追加: 仲間になったボスの必殺技でも、敵側だった時と同じ追加効果を発動できるようにする
-  const allySurvivors = (ultEnemyCoverer ? [ultEnemyCoverer] : targets).filter((t: BattleEnemy) => t.hp > 0);
+  const allySurvivors = ultEnemyDirectTargets.filter((t: BattleEnemy) => t.hp > 0);
   // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
   // 外れた相手には「きかなかった！」を出す。敵側の必殺も同じ判定 (battle-ui.ts)。
   const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.35;
@@ -4503,6 +4540,9 @@ if (btnRun) {
       return;
     }
 
+    // 2026/12/16 修正(loop6): まだコマンド選択で処理されていない味方を控える。
+    // 処理済みの足止めは nextActor で消費済みのため、逃走失敗でもう1回消費しない。
+    const fleeUnprocessed: Fighter[] = [activeFighter, ...turnQueue].filter((f): f is Fighter => !!f);
     turnQueue      = [];
     discardPendingActions(); // 2026/10/13 修正: 逃走でキューを捨てるとき、選択済みアイテムの個数を返す
     activeFighter  = null;
@@ -4567,9 +4607,10 @@ if (btnRun) {
       log('にげられなかった！ このラウンドは なにもできない…');
       // 2026/12/16 修正(判断待ち対応): 逃走失敗でラウンドを消費したので、
       // 未処理の足止めは1回分消費し、ためは中断する(無条件持ち越しにしない)
+      // loop6: 処理済み(nextActorで消費済み)の足止めは二重消費しない
       if (typeof window.getAllFighters === 'function') window.getAllFighters().forEach((f: Fighter) => {
         if (f.hp <= 0) return;
-        if (f.bound) { const remain = Math.max(0, (f.boundTurns || 1) - 1); f.boundTurns = remain; f.bound = remain > 0; }
+        if (f.bound && fleeUnprocessed.includes(f)) { const remain = Math.max(0, (f.boundTurns || 1) - 1); f.boundTurns = remain; f.bound = remain > 0; }
         if (f.chargingSkill) { f.chargingSkill = null; f.chargeTargetRef = null; log(`${escapeHtml(f.name)} の ためは とけてしまった！`); }
       });
       await wait(1000);

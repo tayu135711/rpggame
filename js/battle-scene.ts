@@ -2124,7 +2124,8 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         arenaOpponentName: (seedEnemy as any).arenaOpponentName,
         arenaSkill: member.arenaSkill ?? null,
         arenaMp: (typeof member.arenaMp === 'number') ? member.arenaMp : ((typeof member.arenaMaxMp === 'number') ? member.arenaMaxMp : 0),
-        arenaMaxMp: (typeof member.arenaMaxMp === 'number') ? member.arenaMaxMp : 0,
+        // loop6: 未設定は undefined のまま(0に化けさせると最大MP0と区別できない)
+        arenaMaxMp: (typeof member.arenaMaxMp === 'number') ? member.arenaMaxMp : undefined,
         rewardExpMult: 0, rewardCoinMult: 0,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
       } as BattleEnemy);

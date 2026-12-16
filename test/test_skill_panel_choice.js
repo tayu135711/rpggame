@@ -148,6 +148,7 @@ const parts = [
   extractFunction(commandsSrc, 'function getSkillTargetLabel'),
   extractFunction(commandsSrc, 'function getSkillPanelProcLabel'),
   (commandsSrc.match(/let skillPanelSkillOverride[^;]*;/) || [null])[0],
+  extractFunction(commandsSrc, 'function mimicMpCostFor'), // loop6: まねるMP計算の共通化
   extractFunction(commandsSrc, 'function renderSkillChoiceList'),
   extractFunction(commandsSrc, 'function renderSkillPanel'),
   'window.getFighterSecondSkillInfo = getFighterSecondSkillInfo;',

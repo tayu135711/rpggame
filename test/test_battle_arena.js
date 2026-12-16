@@ -111,7 +111,7 @@ check('中景の大きさは遠景の 1.5〜2倍くらい(木・岩 1.8〜2.0、
 check('台は半径 3.5・高さ 0.06 の円柱', sceneSrc.includes('new THREE.CylinderGeometry(3.5, 3.6, 0.06, 48)'));
 check('台は味方と敵の列の中間(z=-1.3)に置く', sceneSrc.includes('platform.position.set(0, 0.03, -1.3)'));
 check('台の色は地面より少し濃い(0.82倍)', sceneSrc.includes('base.multiplyScalar(0.82)'));
-check('台の縁のリングがある', sceneSrc.includes('new THREE.TorusGeometry(3.5, 0.035, 8, 48)'));
+check('台の縁のリングは無い(2026/12/16 足元の輪っか全削除)', !sceneSrc.includes('new THREE.TorusGeometry(3.5, 0.035, 8, 48)'));
 check('台は battleBgGroup に入る', (() => {
   const fn = sceneSrc.slice(sceneSrc.indexOf('function spawnBattleArenaPlatform('));
   const body = fn.slice(0, fn.indexOf('\n}\n') + 3);

@@ -19751,3 +19751,31 @@ body .ally-card.compact {
     animation-play-state: paused !important;
   }
 }
+/* loop57島: 飾り付け編集UIの二値切替を既存の作法で寄せる。
+   1. 手順ステップ(1家具/2場所/3置く)の active/done は色と不透明度が
+      二値で替わっていた。設定タブ(loop56)と同じ.14秒遷移にする。
+   2. 配置の可否バッジ(valid/invalid)も背景・文字色が二値だったため
+      同じ.14秒遷移にする(判定・文言は不変)。
+   3. 家具選択で出る操作ボタン(動かす/まわす/しまう/やめる)と配置後に
+      戻る「家具をえらぶ」は二値で出現していた。隠れていた状態から
+      出るときだけ(JS側で印付け)モーダルと同じ.18秒で入れる。
+   いずれも素の姿勢が見える形のため、reducedは静止/即時、縦持ちは
+   pausedで横復帰に続きから再生する */
+.decoration-step {
+  transition: background .14s ease, color .14s ease, border-color .14s ease, opacity .14s ease;
+}
+.decoration-placement-validity {
+  transition: background .14s ease, color .14s ease;
+}
+.decoration-editor-actions .btn.decoration-action-just-shown {
+  animation: field-badge-in .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decoration-step, .decoration-placement-validity { transition: none; }
+  .decoration-editor-actions .btn.decoration-action-just-shown { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked .decoration-editor-actions .btn.decoration-action-just-shown {
+    animation-play-state: paused !important;
+  }
+}

@@ -112,7 +112,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
     && s1.includes('const fadeStep = Math.max(0, dt) / 0.45;'));
   check('4b ステージ8発酵壁の膨らみ/消失(0.8/0.45秒・終端は不変)',
     s8.includes('const swellE = fe.swellT * fe.swellT * (3 - 2 * fe.swellT);')
-    && s8.includes('fe.handle.mesh.scale.y = 0.02 + 0.98 * swellE;')
+    && s8.includes('fe.handle.mesh.scale.y = 0.001 + 0.999 * swellE;') // loop58追随
     && s8.includes('fw.t * fw.t * (3 - 2 * fw.t)')
     && s8.includes('fe.swellT + dt / 0.8') && s8.includes('fw.t - Math.max(0, dt) / 0.45'));
   check('4c ステージ11捧げもの退場(0.35秒・浮き上がり0.3は不変)',

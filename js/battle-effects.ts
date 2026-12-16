@@ -3933,7 +3933,14 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
 
 function playChargeStartMotion(mesh: BattleObject3DLike, element?: string | null): void {
   if (!mesh || !mesh.userData) return;
-  mesh.userData.chargeStartAnim = { start: battleNow(), duration: 700 };
+  // loop57: 腕を絶対値(-raise*0.6)で上書きしていたため、待機の腕角度
+  // (spread -0.7 / 汎用 -0.35・0.22 等)から開始1フレームでほぼ0へ跳んでいた。
+  // 開始時点の腕角度を控え、従来の構え(-0.6)へ包絡で寄せる(ピーク・長さ不変)。
+  mesh.userData.chargeStartAnim = {
+    start: battleNow(), duration: 700,
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+  };
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeGather === 'function') window.SFX.chargeGather();
   if (typeof spawnSkillChargeEffect === 'function') spawnSkillChargeEffect(mesh, element || 'light');
 }
@@ -3961,8 +3968,10 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = -raise * 0.6;
-    mesh.userData.armR.rotation.x = -raise * 0.6;
+    const baseL = typeof a.armLBaseX === 'number' ? a.armLBaseX : 0;
+    const baseR = typeof a.armRBaseX === 'number' ? a.armRBaseX : 0;
+    mesh.userData.armL.rotation.x = baseL + (-0.6 - baseL) * raise;
+    mesh.userData.armR.rotation.x = baseR + (-0.6 - baseR) * raise;
   }
 }
 
@@ -4592,7 +4601,13 @@ window.spawnDesperateBurstFX = spawnDesperateBurstFX;
 // 顔カットの時間に重なるので、全体のテンポはほぼ増えない。
 function playMimicPose(mesh: BattleObject3DLike): void {
   if (!mesh || !mesh.userData) return;
-  mesh.userData.mimicAnim = { start: battleNow(), duration: 460 };
+  // loop57: ため開始と同じく腕の絶対値上書きで待機角度から0へ跳んでいた。
+  // 開始角度を控えて従来の構え(-0.65)へ寄せる(ピーク・長さ不変)。
+  mesh.userData.mimicAnim = {
+    start: battleNow(), duration: 460,
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
+  };
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.mimicCopy === 'function') (window as any).SFX.mimicCopy();
   const bScene = window.battleScene;
   if (!bScene) return;
@@ -4640,8 +4655,10 @@ function updateMimicPoseForMesh(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = -0.65 * hop;
-    mesh.userData.armR.rotation.x = -0.65 * hop;
+    const baseL = typeof a.armLBaseX === 'number' ? a.armLBaseX : 0;
+    const baseR = typeof a.armRBaseX === 'number' ? a.armRBaseX : 0;
+    mesh.userData.armL.rotation.x = baseL + (-0.65 - baseL) * hop;
+    mesh.userData.armR.rotation.x = baseR + (-0.65 - baseR) * hop;
   }
 }
 
@@ -4668,6 +4685,10 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
   mesh.userData.coverAnim = {
     start: battleNow(), duration: 1750,
     fromX: mesh.position.x, fromZ: mesh.position.z, toX, toZ,
+    // loop57: 腕の絶対値上書き(-0.4*brace)で待機角度から0へ跳んでいたため
+    // 開始角度を控え、従来の構え(-0.4)へ寄せる(保持姿勢・長さ不変)。
+    armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
+    armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
   };
 }
 window.playCoverStepMotion = playCoverStepMotion;
@@ -4693,8 +4714,10 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
     }
   }
   if (mesh.userData.armL && mesh.userData.armR) {
-    mesh.userData.armL.rotation.x = -0.4 * brace;
-    mesh.userData.armR.rotation.x = -0.4 * brace;
+    const baseL = typeof a.armLBaseX === 'number' ? a.armLBaseX : 0;
+    const baseR = typeof a.armRBaseX === 'number' ? a.armRBaseX : 0;
+    mesh.userData.armL.rotation.x = baseL + (-0.4 - baseL) * brace;
+    mesh.userData.armR.rotation.x = baseR + (-0.4 - baseR) * brace;
   }
 }
 
@@ -10385,11 +10408,18 @@ function spawnOnigiriRainFX(targetMesh: BattleObject3DLike, opts?: { giant?: boo
   bScene.add(group);
 
   const start = battleNow();
+  // loop57: 戦闘終了ガードがなく、仮想時計が止まると elapsed が凍って
+  // rAF が残り続け、次の戦闘で着地のカメラ揺れまで発火していた。
+  const battleAtRain = (window as any).battleState;
   const animCap = giant ? 1600 : 1400;
   let shookOnce = false;
   let lastLandAt = -10000;
   let prevRainAt = start;
   (function animateOnigiriRain() {
+    if (battleAtRain && (window as any).battleState !== battleAtRain) {
+      try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (err) { /* noop */ }
+      return;
+    }
     const rainNow = battleNow();
     const stepSec = battleFxStepSeconds(prevRainAt, rainNow); prevRainAt = rainNow;
     const elapsed = rainNow - start;

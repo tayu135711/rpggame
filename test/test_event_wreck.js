@@ -175,7 +175,7 @@ check('イベント出発は解放チェックを通る',
 check('難破船のクリア回数が、保存・読み込みの両方に入る',
   eventSrc.includes('wreckClears: Math.max(0, Math.floor(eventGardenProgress.wreckClears || 0))') && eventSrc.includes('wreckClears: Math.max(0, Math.floor(Number(raw.wreckClears) || 0))'));
 check('旧セーブ(難破船の項目が無い)でも 0 から始まる', eventSrc.includes('Number(raw.wreckClears) || 0') && eventSrc.includes('Array.isArray(raw.claimedWreckMilestones)'));
-check('ボス撃破後、ステージ101なら 報酬+ブルーチーズ の流れへ進む', read('js/battle-commands.ts').includes("currentStageNo === 101 && currentMapMode === 'bossArena'") && read('js/battle-commands.ts').includes('window.runEventWreckFinale(finishClear)'));
+check('ボス撃破後、ステージ101なら 報酬+ブルーチーズ の流れへ進む', read('js/battle-commands.ts').includes("currentStageNo === 101 && currentMapMode === 'bossArena'") && read('js/battle-commands.ts').includes('window.runEventWreckFinale(finishClearWithFall)'));
 check('モデルファイルが index.html・main.ts・tsconfig・sw.js に登録されている',
   read('index.html').includes('js/models-event-wreck.ts') && read('src/main.ts').includes("'js/models-event-wreck.ts'") && read('tsconfig.json').includes('js/models-event-wreck.ts') && read('sw.js').includes('./js/models-event-wreck.js'));
 

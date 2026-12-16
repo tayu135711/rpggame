@@ -1867,7 +1867,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     presentation.aura.material.opacity = presentation.intensity * (0.78 + Math.sin(t * 2.2) * 0.16);
   }
   // 攻撃・被弾・防御・入場モーション中はそちらを優先して邪魔をしない。
-  const busy = model.userData.fainted || model.userData.faintAnim || model.userData.chargeTremble || (model.userData.dashExhaustionUntil || 0) > elapsedMs || model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.counterAnim || model.userData.coverAnim || model.userData.settleAnim || model.userData.mimicAnim || model.userData.chargeStartAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0; // 2026/12/15 夜間点検: 反撃・かばう・着地・まねる・ための伸縮/傾きを共通表示が消していた
+  const busy = model.userData.fainted || model.userData.faintAnim || model.userData.chargeTremble || (model.userData.dashExhaustionUntil || 0) > elapsedMs || model.userData.atkAnim || model.userData.hitAnim || model.userData.defendAnim || model.userData.defeatAnim || model.userData.bossDefeatHold || model.userData.enterAnim || model.userData.coopAnim || model.userData.victoryAnim || model.userData.counterAnim || model.userData.coverAnim || model.userData.settleAnim || model.userData.mimicAnim || model.userData.chargeStartAnim || model.userData.sakuramochiBuffMotionActive || (model.userData.overlayMotionCount || 0) > 0; // 2026/12/15 夜間点検: 反撃・かばう・着地・まねる・ための伸縮/傾きを共通表示が消していた
   // 2026/12/14 夜間点検: 戦闘でも接地影を地面に残す(跳ね・勝利・ひんしで影が浮いていた)
   if (model.userData.isSakuramochi && typeof model.userData.setGroundShadowLift === 'function'
     && model.userData.battleIdleLife) {

@@ -3441,6 +3441,8 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 
 function endBattle(): void {
   if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように
+  // 2026/12/16 追加: 最後のセリフ待ちで保留したボスが、次の戦闘へ残らないようにする
+  if (typeof (window as any).clearPendingBossDefeatHold === 'function') (window as any).clearPendingBossDefeatHold();
   // 2026/12/08 追加(協力戦闘統合): リタイア等で協力戦闘が外から終わったとき、
   // 協力セッション(接続・タイマー・表示用パーティ)を片付ける。
   // 協力側の正規の終了(coopExitBattleScreen)は coopBattleExiting を立ててから呼ぶ。

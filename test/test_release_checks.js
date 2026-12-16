@@ -35,7 +35,7 @@ for (const no of stageNos) {
 const unlockFn = read('js/battle-commands.ts');
 check('ボス撃破で「次のステージ(番号+1)」が開く仕組みがある', unlockFn.includes('stages.find(st => st.no === currentNo + 1)') && unlockFn.includes('nextStage.unlocked = true'));
 const ps = read('js/battle-commands.ts');
-check('ステージ17のボスを倒すとフィナーレ(会話→エンディング予約)を経てクリアになる', ps.includes("currentStageNo === 17 && currentMapMode === 'bossArena'") && ps.includes('window.runStage17Finale(finishClear)'));
+check('ステージ17のボスを倒すとフィナーレ(会話→エンディング予約)を経てクリアになる', ps.includes("currentStageNo === 17 && currentMapMode === 'bossArena'") && ps.includes('window.runStage17Finale(finishClearWithFall)'));
 check('ステージ16は単独ボス(連戦の分岐が無い)', !ps.includes('stage16BossDefeated'));
 check('エンディングは島へ戻る処理から流れる', read('js/battle-ui.ts').includes('window.playEndingIfPending(openIsland)'));
 

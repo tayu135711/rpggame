@@ -7216,7 +7216,57 @@ function triggerDefendMotion(mesh: BattleObject3DLike) {
  * 通常の消滅(480ms)と違い、巨体がゆっくり崩れ落ちる時間を取る。 */
 const ONIGIRI_LORD_DEFEAT_MS = 2000;
 
-function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => void): void {
+/** 2026/12/16 追加(ユーザー依頼): ボスは最後のセリフを喋ってから倒れる。
+ * 会話の間は弱って立ったまま保留し、会話後に後ろへ倒れるモーションへ移る。
+ * 数値・判定・攻撃時間・当たる瞬間・カメラ構図は変えない。 */
+const BOSS_DEFEAT_FALL_MS = 1150;
+
+/** 会話保留中の弱った姿勢(小さい前傾と呼吸の潰れだけ。倒れない)。 */
+function bossDefeatHoldPose(elapsedMs: number, amp: number): { tiltX: number; squashY: number } {
+  const a = typeof amp === 'number' ? amp : 1;
+  const breath = 0.5 + 0.5 * Math.sin(elapsedMs / 300);
+  return {
+    tiltX: (0.07 + Math.sin(elapsedMs / 280) * 0.025) * a,
+    squashY: 1 - 0.03 * a * breath,
+  };
+}
+
+/** 会話後に前へ崩れ落ちる姿勢。スピンはせず、倒れ切ってから薄れて消える。 */
+function bossDefeatFallPose(t: number, amp: number): {
+  tiltX: number; tiltZ: number; sinkY: number; scale: number; opacity: number; spinY: number;
+} {
+  const a = typeof amp === 'number' ? amp : 1;
+  const clamped = Math.max(0, Math.min(1, t));
+  const p = Math.max(0, Math.min(1, (clamped - 0.15) / 0.85));
+  const fall = Math.pow(p, 1.7);
+  return {
+    tiltX: (1.15 * fall + Math.sin(clamped * Math.PI * 6) * 0.04 * (1 - p)) * a,
+    tiltZ: Math.sin(clamped * Math.PI * 4) * 0.05 * (1 - fall) * a,
+    sinkY: -0.18 * fall,
+    scale: 1 - 0.3 * Math.max(0, Math.min(1, (clamped - 0.6) / 0.4)),
+    opacity: 1 - Math.max(0, Math.min(1, (clamped - 0.45) / 0.55)),
+    spinY: 0,
+  };
+}
+
+/** ボスを会話が終わるまで弱って立たせておく(defeatAnim は付けないので、
+ * 素材モデルの倒れるクリップも会話後まで始まらない)。 */
+function holdBossDefeatForDialogue(mesh: BattleObject3DLike): void {
+  if (!mesh) return;
+  cancelOverlayMotionsForMesh(mesh);
+  if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
+  if (mesh.userData.stanceGlow) setStanceGlow(mesh, null);
+  mesh.userData.bossDefeatHold = { start: battleNow(), baseRotX: mesh.rotation.x };
+  if (Array.isArray(window.defeatingModels) && !window.defeatingModels.includes(mesh)) {
+    window.defeatingModels.push(mesh);
+  }
+}
+
+function triggerEnemyDefeatEffect(
+  mesh: BattleObject3DLike,
+  onComplete: () => void,
+  opts?: { bossFall?: boolean },
+): void {
   if (!mesh) { onComplete(); return; }
   // 支援反応などの overlay が残ると、撃破フェードのあとに定位置へ戻してしまう
   cancelOverlayMotionsForMesh(mesh);
@@ -7233,8 +7283,22 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、縮小+フェードではなく
   // 「ゆっくり傾いて崩れ、地面に沈みながら消える」専用の撃破モーションにする。
   const giantCollapse = !!(mesh.userData && mesh.userData.isGiantBoss);
-  mesh.userData.defeatAnim = { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse };
-  if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
+  // 2026/12/16 追加: ボスは回って縮む消滅ではなく、前へ崩れ落ちて消える。
+  // 倒れるクリップを持つ素材モデルは内側でも倒れるため外側の傾きを弱める。
+  const bossFall = !!(opts && opts.bossFall) && !giantCollapse;
+  const fallTiltScale = (mesh.userData.isStoneGolem || mesh.userData.isFoodMonster) ? 0.35
+    : (mesh.userData.isDragonKing ? 0.8 : 1);
+  delete mesh.userData.bossDefeatHold;
+  mesh.userData.defeatAnim = {
+    start: battleNow(),
+    duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : (bossFall ? BOSS_DEFEAT_FALL_MS : 480),
+    mats, matState, onComplete, giantCollapse, bossFall, fallTiltScale,
+    baseRotX: mesh.rotation.x, baseRotY: mesh.rotation.y, baseRotZ: mesh.rotation.z,
+    baseY: mesh.position.y,
+  };
+  if (Array.isArray(window.defeatingModels) && !window.defeatingModels.includes(mesh)) {
+    window.defeatingModels.push(mesh);
+  }
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
   // 2026/12/09 追加(迫力): 止まったあと一瞬だけスローにして、弾ける瞬間を見せる
@@ -7981,7 +8045,7 @@ function updateAttackMotions() {
       (mesh.userData.highlighted && typeof mesh.userData.highlightZOffset === 'number')
         ? mesh.userData.highlightZOffset : 0, 12, 0);
     const idleOnly = !mesh.userData.atkAnim && !mesh.userData.hitAnim && !mesh.userData.defendAnim
-      && !mesh.userData.settleAnim && !mesh.userData.defeatAnim && !mesh.userData.fainted
+      && !mesh.userData.settleAnim && !mesh.userData.defeatAnim && !mesh.userData.bossDefeatHold && !mesh.userData.fainted
       && !mesh.userData.enterAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim
       && !(mesh.userData.overlayMotionCount > 0) && !mesh.userData.sakuramochiBuffMotionActive;
     const targetBlend = residentBlend(mesh, '_targetBlend',
@@ -8002,7 +8066,7 @@ function updateAttackMotions() {
 
     // 2026/12/14 夜間点検: 撃破・ひんし中は早期returnでため光・構え盾の終了判定が
     // 走らず残っていた。倒れたら重ね演出を消し、桜餅のパーツも戻す。
-    if (mesh.userData.defeatAnim || mesh.userData.fainted) {
+    if (mesh.userData.defeatAnim || mesh.userData.bossDefeatHold || mesh.userData.fainted) {
       // 連携中に倒れたら突撃位置・高さで固まらず、定位置のひんし姿勢へ移す
       if (mesh.userData.coopAnim && typeof finishCoopAllyMesh === 'function') finishCoopAllyMesh(mesh);
       if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
@@ -8016,6 +8080,16 @@ function updateAttackMotions() {
       }
     } else if (mesh.userData.sakuramochiDownResetDone) {
       mesh.userData.sakuramochiDownResetDone = false;
+    }
+    // 2026/12/16 追加: 最後のセリフを喋る間、ボスは弱って立ったまま。
+    // 話者アニメーションが position.y / rotation.z を書くため、ここでは
+    // 前傾(rotation.x)と呼吸の潰れ(scale.y)だけを書いて重ならないようにする。
+    if (mesh.userData.bossDefeatHold && !mesh.userData.defeatAnim) {
+      const hold = mesh.userData.bossDefeatHold;
+      const pose = bossDefeatHoldPose(battleNow() - hold.start, supportReducedMotionAmp());
+      mesh.rotation.x = (hold.baseRotX || 0) + pose.tiltX;
+      mesh.scale.set(baseScale, baseScale * pose.squashY, baseScale);
+      return;
     }
     // 2026/09/03 追加: 撃破の消滅演出(縮小+フェード)。終わったらonCompleteで片付ける。
     if (mesh.userData.defeatAnim) {
@@ -8041,6 +8115,31 @@ function updateAttackMotions() {
           da.impactDone = true;
           triggerCameraShake(0.22);
           try { spawnImpactDust(mesh, 2.4); } catch (err) { /* 土煙が失敗しても片付けは続ける */ }
+        }
+        if (t >= 1) {
+          delete mesh.userData.defeatAnim;
+          const idx = defeatingModels.indexOf(mesh);
+          if (idx !== -1) defeatingModels.splice(idx, 1);
+          if (typeof da.onComplete === 'function') da.onComplete();
+        }
+        return;
+      }
+      if (da.bossFall) {
+        // 2026/12/16 追加: ボスはスピンせず前へ崩れ落ち、倒れ切ってから消える
+        const pose = bossDefeatFallPose(t, supportReducedMotionAmp());
+        const tiltScale = typeof da.fallTiltScale === 'number' ? da.fallTiltScale : 1;
+        mesh.rotation.x = (da.baseRotX || 0) + pose.tiltX * tiltScale;
+        mesh.rotation.y = da.baseRotY || 0;
+        mesh.rotation.z = (da.baseRotZ || 0) + pose.tiltZ * tiltScale;
+        mesh.position.y = (da.baseY || 0) + pose.sinkY;
+        const fs = baseScale * pose.scale;
+        mesh.scale.set(fs, fs, fs);
+        (da.matState || (da.mats || []).map((m: any) => ({ m, opacity: 1 })))
+          .forEach((st: any) => { st.m.opacity = st.opacity * pose.opacity; });
+        if (t >= 0.82 && !da.impactDone) {
+          da.impactDone = true;
+          triggerCameraShake(0.12 * supportReducedMotionAmp());
+          try { spawnImpactDust(mesh, 1.6); } catch (err) { /* 土煙が失敗しても片付けは続ける */ }
         }
         if (t >= 1) {
           delete mesh.userData.defeatAnim;
@@ -10874,6 +10973,8 @@ window.triggerAttackMotion = triggerAttackMotion;
 window.triggerHitReaction = triggerHitReaction;
 window.triggerDefendMotion = triggerDefendMotion;
 window.triggerEnemyDefeatEffect = triggerEnemyDefeatEffect;
+window.holdBossDefeatForDialogue = holdBossDefeatForDialogue;
+window.BOSS_DEFEAT_FALL_MS = BOSS_DEFEAT_FALL_MS;
 window.triggerFaintEffect = triggerFaintEffect;
 window.triggerReviveVisual = triggerReviveVisual;
 window.updateAttackMotions = updateAttackMotions;

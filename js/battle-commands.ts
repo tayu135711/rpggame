@@ -3142,7 +3142,126 @@ function unlockNextStageAndSave(): void {
  * 敵を1体、戦闘から取り除く共通処理 (倒された/捕獲された 両方から呼ばれる)。
  * まだ他の敵が生きていれば戦闘継続(false)、全滅していれば戦闘終了(true)を返す。
  */
-function removeEnemyFromBattle(e: BattleEnemy): boolean {
+/**
+ * 2026/12/16 追加(ユーザー依頼): ボスは最後のセリフを喋ってから倒れる。
+ * 撃破セリフ(初回のみ)があるボスは倒れるモーションを会話の後まで保留し、
+ * 会話はボスの最後の発言までを先に流して、倒れてから残りの会話・宝箱・
+ * クリアへ進む。セリフが無い/既読の再戦はその場で倒れるモーションになる。
+ * 捕獲・第2形態・EX・ボスラッシュ・無限の島・トレーナー・アリーナ・
+ * ムキムキマン挑戦は対象外で、従来の進行を変えない。
+ */
+let pendingBossDefeatHold: {
+  mesh: any;
+  name: string;
+  registryEntry: any;
+  release: () => void;
+} | null = null;
+
+/** 勝利会話を「ボスの最後の発言(+直後の地の文1行)まで」と残りに分ける。 */
+function splitBossVictoryLines(lines: any, bossName: string): { first: any[]; rest: any[] } {
+  if (!Array.isArray(lines) || lines.length === 0) return { first: [], rest: [] };
+  let lastBossIdx = -1;
+  lines.forEach((line: any, i: number) => {
+    if (line && typeof line === 'object' && line.name === bossName) lastBossIdx = i;
+  });
+  if (lastBossIdx < 0) return { first: lines.slice(), rest: [] };
+  let cut = lastBossIdx + 1;
+  // 直後の地の文1行(「静かに座りこんだ」等)は倒れる直前の描写として前半へ
+  if (cut < lines.length && typeof lines[cut] === 'string') cut++;
+  return { first: lines.slice(0, cut), rest: lines.slice(cut) };
+}
+
+/** 撃破後に流れる会話(ボス勝利セリフ/イベント・最終戦の締め会話)の計画。 */
+function bossVictoryDialoguePlan(): {
+  lines: any[] | null;
+  flag: string;
+  finaleFlag: string | null;
+  isDragon: boolean;
+  isGolem: boolean;
+} {
+  const isGolem = (window as any).golemBossActive === true;
+  const isDragon = (window as any).dragonBossActive === true;
+  const lines = (isGolem && typeof (window as any).getGolemVictoryLines === 'function')
+    ? (window as any).getGolemVictoryLines()
+    : (isDragon && typeof (window as any).getDragonVictoryLines === 'function')
+      ? (window as any).getDragonVictoryLines()
+      : (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(currentStageNo ?? 1) : null;
+  // 2026/12/16 修正(同系統): ゴーレムの勝利セリフがマロンライダーと同じ
+  // 既読フラグ(seenBossVictory_stage12)で、マロン撃破済みだと初回でも
+  // 出なかった。龍(seenDragonVictory)と同じく専用フラグにする。
+  const flag = isDragon ? 'seenDragonVictory'
+    : isGolem ? 'seenGolemVictory'
+    : `seenBossVictory_stage${currentStageNo}`;
+  const finaleFlags: Record<number, string> = {
+    101: 'stage101FinalVictory', 102: 'stage102FinalVictory',
+    103: 'stage103FinalVictory', 104: 'stage104FinalVictory',
+    105: 'stage105FinalVictory', 17: 'stage16FinalVictory',
+  };
+  const finaleFlag = (currentMapMode === 'bossArena' && typeof currentStageNo === 'number')
+    ? (finaleFlags[currentStageNo] || null) : null;
+  return { lines: Array.isArray(lines) && lines.length > 0 ? lines : null, flag, finaleFlag, isDragon, isGolem };
+}
+
+function bossDialogueFlagSeen(flag: string | null): boolean {
+  if (!flag) return true;
+  const flags = (typeof window !== 'undefined' && (window as any).storyFlags)
+    || (typeof storyFlags !== 'undefined' ? storyFlags : null);
+  return !!(flags && flags[flag]);
+}
+
+/** このボス撃破で、会話が終わるまで倒れるモーションを保留すべきか。 */
+function shouldHoldBossForDialogue(e: BattleEnemy): boolean {
+  if (!e || !e.isBoss || e.isExBoss) return false;
+  if ((e as any).isBossRush || (e as any).isInfiniteBoss || (e as any).isTrainerBattle
+    || (e as any).isArenaBattle || (e as any).isMukimukiChallenge
+    || (e as any).isSummoned || (e as any).isClone) return false;
+  if (!battleState || !Array.isArray(battleState.enemies)) return false;
+  // 召喚された仲間は撃破時に消えるため、残り判定からは除く
+  const remaining = battleState.enemies.filter((m: BattleEnemy) =>
+    m !== e && m.alive && !(m as any).isSummoned);
+  if (remaining.length > 0) return false;
+  const plan = bossVictoryDialoguePlan();
+  const bossLinesUnseen = !!plan.lines && !bossDialogueFlagSeen(plan.flag);
+  const finaleUnseen = !!plan.finaleFlag && !bossDialogueFlagSeen(plan.finaleFlag);
+  return bossLinesUnseen || finaleUnseen;
+}
+
+/** 保留していたボスを倒れさせ、倒れ終わってから次へ進む。保留が無ければ即時。 */
+function releasePendingBossDefeatFall(next: () => void): void {
+  const pending = pendingBossDefeatHold;
+  if (!pending) { next(); return; }
+  pendingBossDefeatHold = null;
+  const registry = (window as any).dialogueSpeakerRegistry;
+  if (Array.isArray(registry) && pending.registryEntry) {
+    (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => entry !== pending.registryEntry);
+  }
+  if (typeof (window as any).restoreDialogueSpeakerPose === 'function') {
+    (window as any).restoreDialogueSpeakerPose(pending.mesh);
+  }
+  if (typeof window.setBattleSlowMotion === 'function') window.setBattleSlowMotion(0.22, 900);
+  pending.release();
+  const fallMs = typeof (window as any).BOSS_DEFEAT_FALL_MS === 'number'
+    ? (window as any).BOSS_DEFEAT_FALL_MS : 1150;
+  battleScopedTimeout(next, fallMs + 80);
+}
+
+/** 戦闘が外から終わったとき、保留と話者登録だけを捨てる(モデルは戦闘終了処理が片付ける)。 */
+function clearPendingBossDefeatHold(): void {
+  const pending = pendingBossDefeatHold;
+  pendingBossDefeatHold = null;
+  if (!pending) return;
+  const registry = (window as any).dialogueSpeakerRegistry;
+  if (Array.isArray(registry) && pending.registryEntry) {
+    (window as any).dialogueSpeakerRegistry = registry.filter((entry: any) => entry !== pending.registryEntry);
+  }
+  if (pending.mesh && pending.mesh.userData) delete pending.mesh.userData.bossDefeatHold;
+}
+(window as any).clearPendingBossDefeatHold = clearPendingBossDefeatHold;
+
+function removeEnemyFromBattle(
+  e: BattleEnemy,
+  opts?: { holdBossForDialogue?: boolean; bossFall?: boolean },
+): boolean {
   if (!battleState) return false;
   e.alive = false;
   if (e.mesh) {
@@ -3167,6 +3286,31 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
       // ロジック上(battleState.enemies/enemyBattleModels)は既に上で切り離し済みなので、
       // 他の処理(次の敵の判定・ボス撃破シーケンス等)には一切影響しない。
       if (m) {
+        const cleanupModel = () => {
+          try {
+            if (window.battleScene) window.battleScene.remove(m);
+            if (typeof window.disposeModel === 'function') window.disposeModel(m);
+          } catch (err) { /* noop */ }
+        };
+        // 2026/12/16 追加: 最後のセリフがあるボスは、会話が終わるまで弱って
+        // 立たせておき、倒れるモーションとスローは会話後へ回す。話者として
+        // 登録し、最初のフィールド会話と同じく喋る行で小さく跳ねる。
+        if (opts && opts.holdBossForDialogue
+          && typeof (window as any).holdBossDefeatForDialogue === 'function'
+          && typeof window.triggerEnemyDefeatEffect === 'function') {
+          (window as any).holdBossDefeatForDialogue(m);
+          const registry = ((window as any).dialogueSpeakerRegistry ||= []);
+          const registryEntry = { mesh: m, names: [e.type.name] };
+          registry.push(registryEntry);
+          pendingBossDefeatHold = {
+            mesh: m,
+            name: e.type.name,
+            registryEntry,
+            release: () => {
+              (window.triggerEnemyDefeatEffect as any)(m, cleanupModel, { bossFall: true });
+            },
+          };
+        } else {
         // 2026/09 追加: ボスが戦闘から消える瞬間(撃破/捕獲どちらも共通のこの経路を通る)だけ、
         // 一瞬だけ時間の流れそのものをスローにする。defeatAnim(縮小+フェード)は
         // battleNow()を参照するよう変更済みなので、この呼び出しだけで消滅演出が
@@ -3175,15 +3319,14 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
           window.setBattleSlowMotion(0.22, 900);
         }
         if (typeof window.triggerEnemyDefeatEffect === 'function') {
-          window.triggerEnemyDefeatEffect(m, () => {
-            try {
-              if (window.battleScene) window.battleScene.remove(m);
-              if (typeof window.disposeModel === 'function') window.disposeModel(m);
-            } catch (err) { /* noop */ }
-          });
+          // 2026/12/16 追加: ボス撃破(捕獲ではない)は崩れ落ちるモーション。
+          // 捕獲経路は opts を渡さないため従来の消滅のまま。
+          (window.triggerEnemyDefeatEffect as any)(m, cleanupModel,
+            (opts && opts.bossFall) ? { bossFall: true } : undefined);
         } else {
           if (window.battleScene) window.battleScene.remove(m);
           if (typeof window.disposeModel === 'function') window.disposeModel(m);
+        }
         }
       }
     }
@@ -3356,13 +3499,9 @@ window.markEventBattleVictory = markEventBattleVictory;
  */
 function runBossVictorySequence(captured: boolean): void {
   // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/おこげ龍)は各ステージボスとは別の勝利セリフ
-  const isGolemVictoryLines = (window as any).golemBossActive === true;
-  const isDragonVictoryLines = (window as any).dragonBossActive === true;
-  const lines = (isGolemVictoryLines && typeof (window as any).getGolemVictoryLines === 'function')
-    ? (window as any).getGolemVictoryLines()
-    : (isDragonVictoryLines && typeof (window as any).getDragonVictoryLines === 'function')
-      ? (window as any).getDragonVictoryLines()
-    : (typeof window.getBossVictoryLines === 'function') ? window.getBossVictoryLines(currentStageNo ?? 1) : null;
+  // 2026/12/16 変更: 撃破時の保留判定(shouldHoldBossForDialogue)と会話計画を共有する
+  const plan = bossVictoryDialoguePlan();
+  const allLines = plan.lines;
 
   // 2026/12/04 変更(eb): 旧ステージ16連戦(龍→菌王3段階)は廃止。ステージ16は龍のひげ飴の精だけ、
   // 菌王はステージ17で「1体の3形態変化」として戦う。ステージ17の決着時だけ proceed 内で
@@ -3370,25 +3509,25 @@ function runBossVictorySequence(captured: boolean): void {
   const proceed = () => {
     // 2026/11/21 追加: イベント難破船(ステージ番号101)のボスを倒した時は、会話 → 報酬・ブルーチーズの精 → 通常のクリア処理。
     if (currentStageNo === 101 && currentMapMode === 'bossArena' && typeof window.runEventWreckFinale === 'function') {
-      window.runEventWreckFinale(finishClear);
+      window.runEventWreckFinale(finishClearWithFall);
       return;
     }
     // 第2章「忘れられた倉庫」(ステージ番号102): 会話 → 報酬・梅干しの精 → 通常のクリア処理。
     if (currentStageNo === 102 && currentMapMode === 'bossArena' && typeof window.runEventWarehouseFinale === 'function') {
-      window.runEventWarehouseFinale(finishClear);
+      window.runEventWarehouseFinale(finishClearWithFall);
       return;
     }
     // 2026/12/03 追加(cp): 第3章「おかし工房の市場」(ステージ番号103): 会話 → 報酬 → 通常のクリア処理。
     if (currentStageNo === 103 && currentMapMode === 'bossArena' && typeof window.runEventMarketFinale === 'function') {
-      window.runEventMarketFinale(finishClear);
+      window.runEventMarketFinale(finishClearWithFall);
       return;
     }
     if (currentStageNo === 105 && currentMapMode === 'bossArena' && typeof (window as any).runEventFishGrudgeFinale === 'function') {
-      (window as any).runEventFishGrudgeFinale(finishClear);
+      (window as any).runEventFishGrudgeFinale(finishClearWithFall);
       return;
     }
     if (currentStageNo === 104 && currentMapMode === 'bossArena' && typeof window.runEventSpaceStationFinale === 'function') {
-      window.runEventSpaceStationFinale(finishClear);
+      window.runEventSpaceStationFinale(finishClearWithFall);
       return;
     }
     // 2026/12/04 変更(eb): ステージ17の最終戦は菌王1体の3形態変化(1回の戦闘)。
@@ -3396,10 +3535,10 @@ function runBossVictorySequence(captured: boolean): void {
     // エンディング予約のあと、通常のクリア処理へ。ステージ16は龍のひげ飴の精だけに
     // なったので、専用ブロックは無く、そのまま finishClear()(ステージ17が解放される)。
     if (currentStageNo === 17 && currentMapMode === 'bossArena' && typeof window.runStage17Finale === 'function') {
-      window.runStage17Finale(finishClear);
+      window.runStage17Finale(finishClearWithFall);
       return;
     }
-    finishClear();
+    finishClearWithFall();
   };
 
   const finishClear = () => {
@@ -3493,8 +3632,35 @@ function runBossVictorySequence(captured: boolean): void {
     }
   };
 
-  if (lines && typeof window.showDialogueOnce === 'function') {
+  // 2026/12/16 追加: 締め会話だけがあるボス(イベント103・105・最終戦)は、
+  // 締め会話が終わってから倒れて宝箱・クリアへ進む。保留が無ければ即時。
+  const finishClearWithFall = () => releasePendingBossDefeatFall(finishClear);
+
+  if (allLines && typeof window.showDialogueOnce === 'function') {
     const victoryDialogueDelay = currentStageNo === 4 ? 1200 : 500;
+    // 2026/12/16 追加: ボスの最後の発言までを先に流し、倒れてから残りの会話へ。
+    // 捕獲時は保留が無いため分割せず従来どおり一括で流す。
+    const bossName = pendingBossDefeatHold ? pendingBossDefeatHold.name : '';
+    const split = (!captured && pendingBossDefeatHold)
+      ? splitBossVictoryLines(allLines, bossName)
+      : { first: allLines, rest: [] as any[] };
+    const lines = split.first;
+    let parasiteSceneActive = false;
+    const afterBossLines = () => {
+      releasePendingBossDefeatFall(() => {
+        const done = () => {
+          if (parasiteSceneActive && typeof window.endStage4ParasiteScene === 'function') {
+            window.endStage4ParasiteScene();
+          }
+          proceed();
+        };
+        if (split.rest.length > 0 && typeof window.showDialogue === 'function') {
+          window.showDialogue(split.rest, done);
+        } else {
+          done();
+        }
+      });
+    };
     // 2026/11/26 修正: 生 setTimeout だと、待ち時間中に戦闘が終わっても(リタイア等)会話と proceed が走り、
     // 終わった戦闘の後始末(帰還予約・宝箱)だけが実行されていた。戦闘スコープのタイマーにして endBattle で一緒に消す。
     battleScopedTimeout(() => {
@@ -3502,14 +3668,12 @@ function runBossVictorySequence(captured: boolean): void {
       // 2026/12/04 追加(ec): ステージ4の勝利会話では、黒いしぶき=寄生虫がタケオに
       // 取りつく様子を3Dでも見せる(会話の行に同期して寄生虫が動き、終わったら片付ける)。
       if (currentStageNo === 4 && typeof window.beginStage4ParasiteScene === 'function') {
+        parasiteSceneActive = true;
         window.beginStage4ParasiteScene();
-        window.showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, () => {
-          if (typeof window.endStage4ParasiteScene === 'function') window.endStage4ParasiteScene();
-          proceed();
-        });
+        window.showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines, afterBossLines);
         return;
       }
-      window.showDialogueOnce(isDragonVictoryLines ? 'seenDragonVictory' : `seenBossVictory_stage${currentStageNo}`, lines, proceed);
+      window.showDialogueOnce(plan.flag, lines, afterBossLines);
     }, victoryDialogueDelay);
   } else {
     proceed();
@@ -3727,7 +3891,16 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (typeof recordFaintedEnemy === 'function') recordFaintedEnemy(e);
   // 2026/12/08 追加: 参戦したトレーナーが倒れたときの一言
   if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name} は へとへとに なった！`);
-  const allDefeated = removeEnemyFromBattle(e);
+  // 2026/12/16 追加: 最後のセリフがあるボスは会話後まで倒れるのを保留し、
+  // それ以外のボス撃破はその場で崩れ落ちるモーションにする。
+  const holdBoss = typeof shouldHoldBossForDialogue === 'function' && shouldHoldBossForDialogue(e);
+  const bossFall = !!e.isBoss && !(e as any).isSummoned && !(e as any).isClone
+    && !(e as any).isTrainerBattle && !(e as any).isArenaBattle
+    && !(e as any).isBossRush && !(e as any).isInfiniteBoss;
+  const allDefeated = removeEnemyFromBattle(e, {
+    holdBossForDialogue: holdBoss,
+    bossFall,
+  });
   if (!allDefeated) return;
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
     // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の勝敗は出身ステージの計測に混ぜない

@@ -148,8 +148,8 @@ console.log('\n[フィナーレ: 報酬と「精」の仲間入り]');
   check('104: シャーベットの精が仲間になる(記録つき)', JSON.stringify(recruits[1]) === JSON.stringify(['シャーベットの精', 'event-station-sherbet-joined']), JSON.stringify(recruits));
   check('104: 初回報酬(2400G・野いちご10・木の実8)', win.coins === 2100 + 2400 && compost.berries === 19 && compost.nuts === 15, `${win.coins}/${compost.berries}/${compost.nuts}`);
   check('ボス撃破後の接続(103→市場フィナーレ / 104→ステーションフィナーレ)は従来どおり',
-    read('js/battle-commands.ts').includes('window.runEventMarketFinale(finishClear)')
-    && read('js/battle-commands.ts').includes('window.runEventSpaceStationFinale(finishClear)'));
+    read('js/battle-commands.ts').includes('window.runEventMarketFinale(finishClearWithFall)')
+    && read('js/battle-commands.ts').includes('window.runEventSpaceStationFinale(finishClearWithFall)'));
 }
 
 console.log('\n[6体+小物2つのモデル]');

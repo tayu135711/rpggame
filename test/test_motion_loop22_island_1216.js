@@ -37,7 +37,8 @@ const css = read('css/style.css');
   const body = seg.slice(0, seg.indexOf('window.playFighterEatAnimation'));
   const clearAt = body.indexOf("overlay.className = '';");
   const reflowAt = body.indexOf('void overlay.offsetWidth;');
-  const showAt = body.indexOf("overlay.className = 'show';");
+  // 2026/12/16 追随(期限モーション): 期限クラス付きの show 付け直しになった。
+  const showAt = body.indexOf("overlay.className = expiry ? `show expiry-${expiry}` : 'show';");
   check('1 show外し→reflow→show付け直しの順',
     clearAt >= 0 && reflowAt > clearAt && showAt > reflowAt);
   check('1 文面切替時刻・演出長不変',

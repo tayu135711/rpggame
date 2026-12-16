@@ -5576,10 +5576,10 @@ body.boss-dialogue-staging #stage-guide-hint {
 /* 2026/12/16 追加(期限モーション): 賞味期限切れは少し色あせ、消費期限切れは
    緑がかった不安な色味にする。演出長・文面の切替時刻は不変で色だけ変える */
 #meal-eat-animation.expiry-stale { background: radial-gradient(ellipse at 50% 42%, rgba(230,220,190,.06) 0%, rgba(30,34,36,.18) 35%, rgba(22,26,28,.78) 100%); }
-#meal-eat-animation.expiry-stale #meal-eat-card { border-color: #9a8a68; background: linear-gradient(135deg, rgba(246,240,222,.97), rgba(226,214,188,.97)); }
+#meal-eat-animation.expiry-stale #meal-eat-card { border-color: rgba(154,138,104,.9); background: linear-gradient(135deg, rgba(246,240,222,.97), rgba(226,214,188,.97)); }
 #meal-eat-animation.expiry-stale .meal-eat-stage-glow { background: radial-gradient(circle, rgba(220,210,170,.14), rgba(210,200,160,.04) 45%, transparent 72%); }
 #meal-eat-animation.expiry-spoiled { background: radial-gradient(ellipse at 50% 42%, rgba(150,200,140,.07) 0%, rgba(24,38,30,.24) 35%, rgba(12,24,18,.82) 100%); }
-#meal-eat-animation.expiry-spoiled #meal-eat-card { border-color: #5f7a4a; background: linear-gradient(135deg, rgba(238,244,224,.97), rgba(214,226,196,.97)); }
+#meal-eat-animation.expiry-spoiled #meal-eat-card { border-color: rgba(95,122,74,.9); background: linear-gradient(135deg, rgba(238,244,224,.97), rgba(214,226,196,.97)); }
 #meal-eat-animation.expiry-spoiled .meal-eat-stage-glow { background: radial-gradient(circle, rgba(160,210,140,.16), rgba(140,190,120,.05) 45%, transparent 72%); }
 #meal-eat-animation.expiry-spoiled .meal-eat-stage-ring { border-color: rgba(190,225,170,.4); box-shadow: 0 0 32px rgba(150,210,130,.12), inset 0 0 22px rgba(150,210,130,.08); }
 /* 食中毒ティックでバッジが小さく脈打つ(数値・判定は不変) */

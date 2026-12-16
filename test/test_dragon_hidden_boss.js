@@ -1,5 +1,5 @@
 /*
-  ステージ16裏ボス「飴の大龍」(龍GLB、2026/12/13) の回帰テスト
+  ステージ16裏ボス「おこげ龍」(龍GLB、2026/12/13) の回帰テスト
   - 赤いゲートの出現条件(ステージ16ボス宝箱の開封後・龍宝箱では出ない)
   - 強さが過去最強(実効HP・こうげきが既存最強格を上回る)
   - 2026/12/14 仲間化: 初回捕獲不可・再戦で捕獲可・龍のひげ飴の精は残る
@@ -20,7 +20,7 @@ function check(name, ok, detail) {
   else { failed++; console.log(`  [FAIL] ${name}${detail ? ' :: ' + detail : ''}`); }
 }
 
-console.log('== 裏ボス飴の大龍 ==');
+console.log('== 裏ボスおこげ龍 ==');
 
 const enemyTypes = read('js/models-enemy-types.ts');
 const dragonModel = read('js/models-dragon-glb.ts');
@@ -34,8 +34,8 @@ const indexHtml = read('index.html');
 const sw = read('sw.js');
 
 // --- 敵タイプと強さ ---
-const dragonEntry = enemyTypes.match(/name: '飴の大龍'[\s\S]*?speedBonus: 6 \}/);
-check('敵タイプに飴の大龍がいる', !!dragonEntry);
+const dragonEntry = enemyTypes.match(/name: 'おこげ龍'[\s\S]*?speedBonus: 6 \}/);
+check('敵タイプにおこげ龍がいる', !!dragonEntry);
 const num = (re) => { const m = dragonEntry && dragonEntry[0].match(re); return m ? Number(m[1]) : NaN; };
 const baseHp = num(/baseHp: (\d+)/);
 const atk = num(/atk: (\d+)/);
@@ -91,22 +91,27 @@ check('待機はFlying_loop・攻撃はAttack・必殺はAttackPose',
   && dragonModel.includes("'AttackPose'"));
 check('MixerはbattleNowで進む(ヒットストップ同期)',
   dragonModel.includes('window.battleNow()'));
-// 2026/12/16 色の作り直し候補3案(ユーザー選択待ち)。
-// 旧配色(淡い紫+自己発光1.05)は平坦で「かっこよくない」指摘のため、
-// 主色を深くし自己発光を下げた3案を切り替え可能にした。
-check('龍の色候補が3案あり全案黒×赤(おこげ龍)になっている',
-  dragonModel.includes('DRAGON_COLOR_CANDIDATES')
-  && dragonModel.includes("'30,22,60': [70, 54, 78]")    // A 黒曜おこげ×深紅
-  && dragonModel.includes("'30,22,60': [92, 60, 46]")    // B 焦げ黒×炎
-  && dragonModel.includes("'30,22,60': [52, 44, 84]"));  // C 黒飴×紅玉
-check('自己発光は候補ごとの値で旧1.05の平坦な明るさに戻らない',
-  dragonModel.includes('m.emissiveIntensity = DRAGON_COLOR_CANDIDATE.emissiveIntensity')
-  && dragonModel.includes('node.material.emissiveIntensity = DRAGON_COLOR_CANDIDATE.fallbackEmissiveIntensity')
+// 2026/12/16 ユーザー決定: 色候補3案からB案「焦げ黒×炎」に固定し、
+// localStorage切り替えは除去した。期待値はB案の値だけを固定する
+// (A案・C案の色が戻ったり切り替えが復活したら落とす)。
+check('龍の色はB案「焦げ黒×炎」に固定されている',
+  dragonModel.includes("label: '焦げ黒×炎'")
+  && dragonModel.includes("'30,22,60': [92, 60, 46]")     // 胴体 焦げ茶黒
+  && dragonModel.includes("'70,120,81': [255, 128, 52]")  // 腹 橙
+  && dragonModel.includes("'113,193,131': [255, 70, 42]") // 翼膜・棘 炎色
+  && dragonModel.includes("'237,147,122': [255, 216, 124]") // 頭部 薄い金(目は赤くしない)
+  && !dragonModel.includes('[70, 54, 78]')   // A案は残さない
+  && !dragonModel.includes('[52, 44, 84]')); // C案は残さない
+check('色の切り替え(localStorage)は除去されている',
+  !dragonModel.includes('kuutabi-dragon-color-candidate')
+  && !dragonModel.includes('DRAGON_COLOR_CANDIDATE'));
+check('自己発光0.64・roughness0.34で旧1.05の平坦な明るさに戻らない',
+  dragonModel.includes('emissiveIntensity: 0.64, roughness: 0.34')
+  && dragonModel.includes('m.emissiveIntensity = DRAGON_COLOR.emissiveIntensity')
+  && dragonModel.includes('node.material.emissiveIntensity = DRAGON_COLOR.fallbackEmissiveIntensity')
   && !dragonModel.includes('m.emissiveIntensity = 1.05'));
-check('頭部の差し色は全案金色系で目が赤くならない',
-  dragonModel.includes("'237,147,122': [255, 198, 96]")
-  && dragonModel.includes("'237,147,122': [255, 216, 124]")
-  && dragonModel.includes("'237,147,122': [255, 208, 112]"));
+check('手組みフォールバック色もB案に合わせている',
+  dragonModel.includes('fallbackTint: [0.55, 0.38, 0.34]'));
 check('同じ色替え絵をemissiveMapに使い一律色の自己発光で潰さない',
   dragonModel.includes('m.emissiveMap = recolored')
   && !dragonModel.includes('m.emissive.setHex(0x9a4420)'));
@@ -142,7 +147,7 @@ check('飴の亀裂は全体ぼうぎょダウン×1.3・2ターン・クール�
   battleUi.includes('飴の亀裂') && battleUi.includes('mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, 1.3, 2)')
   && battleUi.includes('DRAGON_DEF_ROAR_CD = 5'));
 check('飴の逆鱗はHP1/3以下で攻撃×1.25・復活なし',
-  battleUi.includes('飴の大龍の逆鱗に触れた') && battleUi.includes('e.hp <= e.maxHp / 3')
+  battleUi.includes('おこげ龍の逆鱗に触れた') && battleUi.includes('e.hp <= e.maxHp / 3')
   && battleUi.includes('DRAGON_AWAKEN_ATK_MULT = 1.25'));
 check('溜めはモーションで予告する(GroundToFly+頭を引く)',
   battleUi.includes('dragonCharge') && dragonModel.includes('dragonCharging')
@@ -157,7 +162,7 @@ check('待機は息の上下がある', dragonModel.includes('待機の息'));
 // --- 武器なし+技の溜め(2026/12/13 ユーザー指示) ---
 check('素材・手組みとも武器なしの目印', dragonModel.includes('noHeldWeapon = true')
   && dragonModel.includes("bossSkillChargeKind = 'dragon'"));
-check('常時武器を付けない', battleScene.includes("name === '飴の大龍'") && battleScene.includes('weaponKind: null'));
+check('常時武器を付けない', battleScene.includes("name === 'おこげ龍'") && battleScene.includes('weaponKind: null'));
 check('必殺武器FXを召喚しない', battleEffects.includes('isNoWeaponBossMesh(mesh)) return;'));
 check('斬撃の軌跡を出さない', battleEffects.includes('武器なしボスは斬撃の軌跡も出さない'));
 check('必殺は構えで溜めてから攻撃(着弾798ms維持)', dragonModel.includes('dragonSkillChargeUntil = nowMs + 300')

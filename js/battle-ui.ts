@@ -2075,9 +2075,9 @@ function startBattle(enemy: BattleEnemy): void {
     const isExBoss = stageNo === 10 && !!(enemy as any).isExBoss;
     const exLines = (isExBoss && typeof window.getExBossIntroLines === 'function')
       ? window.getExBossIntroLines((enemy as any).exIdx) : null;
-    // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/飴の大龍)は各ステージボスとは別の登場セリフ
+    // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/おこげ龍)は各ステージボスとは別の登場セリフ
     const isGolemBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
-    const isDragonBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
+    const isDragonBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍');
     const lines = ((isGolemBoss && typeof (window as any).getGolemIntroLines === 'function'
       ? (window as any).getGolemIntroLines() : null)
       || (isDragonBoss && typeof (window as any).getDragonIntroLines === 'function'
@@ -4344,7 +4344,7 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
   // 2026/12/13 変更(必殺頻度): 中盤以降(S6〜9・S12〜17)は25%/35%に上げる
   // (config.ts の bossUltimateChargeChanceForStage。序盤・S11・メイン外は従来15%/20%)。
-  // 2026/12/13 追加(裏ボスはかばう必須): ロックチョコゴーレムと飴の大龍は
+  // 2026/12/13 追加(裏ボスはかばう必須): ロックチョコゴーレムとおこげ龍は
   // 3ターン目に必ずためて必殺2000を放つ(かばうなしでは全滅級)。
   // 2回目以降のため抽選は12%(HP50%以下18%)で、かばう対処で勝てる頻度に留める。
   const isHidden = typeof window['isHiddenBossUltimate'] === 'function' && window['isHiddenBossUltimate'](e);
@@ -5202,7 +5202,7 @@ window.performArenaEnemyAction = performArenaEnemyAction;
 
 
 /* =========================================================
-   裏ボス飴の大龍の行動表 (2026/12/13、行動・モーション仕様書)
+   裏ボスおこげ龍の行動表 (2026/12/13、行動・モーション仕様書)
    敵ボスにMPはなく、クールダウンと確率・条件で制御する。
    状態異常・デバフは既存のみ(bind / defDown / やけど)、新機構なし。
    溜め大技は既存 ultimateCharged 経路(performBossUltimate、
@@ -5222,7 +5222,7 @@ const DRAGON_AWAKEN_ATK_MULT = 1.25;
 (window as any).DRAGON_AWAKEN_ATK_MULT = DRAGON_AWAKEN_ATK_MULT;
 
 function isDragonBossEnemy(e: BattleEnemy): boolean {
-  return !!(e && e.type && e.type.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍'));
+  return !!(e && e.type && e.type.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍'));
 }
 (window as any).isDragonBossEnemy = isDragonBossEnemy;
 
@@ -5261,6 +5261,26 @@ function dragonCounterOnce(recipients: Fighter[], e: BattleEnemy): void {
   });
 }
 
+/**
+ * 龍デバフ咆哮の演出開始(2026/12/16 追加)。姿勢は models-dragon-glb.ts が
+ * dragonRoar の種類で分け、赤い気配の波は全味方へ飛ばして到着を
+ * 効果適用(wait(850)後)と一致させる。GLB未読込の手組みフォールバックでは
+ * 咆哮クリップが出ないため、汎用デバフ支援モーションと足元輪で補完する。
+ * 効果量・持続・対象・待ち時間は変えない。
+ */
+function startDragonDebuffRoarFx(mesh: any, kind: string, alive: Fighter[]): void {
+  if (!mesh) return;
+  if (mesh.userData && mesh.userData.dragonFallback) {
+    if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'debuff');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, 'fire', 'debuff');
+  }
+  const targetMeshes = alive.filter((t: Fighter) => t.hp > 0)
+    .map((t: Fighter) => findModelFor(t)).filter(Boolean);
+  if (typeof (window as any).spawnDragonDebuffWave === 'function') {
+    (window as any).spawnDragonDebuffWave(mesh, kind, targetMeshes);
+  }
+}
+
 async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<boolean> {
   const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   const st = (e as any).dragonState || ((e as any).dragonState = { breathCd: 0, bindCd: 2, defCd: 3, mimicCd: 1 });
@@ -5278,7 +5298,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     if (mesh) mesh.userData.dragonRoar = { kind: 'awaken', at: battleNow() };
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
     if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, 'fire');
-    log(`<span style="color:var(--red); font-weight:bold;">飴の大龍の逆鱗に触れた！ こうげきりょくが 上がった！</span>`);
+    log(`<span style="color:var(--red); font-weight:bold;">おこげ龍の逆鱗に触れた！ こうげきりょくが 上がった！</span>`);
     await wait(1100);
     return true;
   }
@@ -5297,7 +5317,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
     st.mimicCd = 3;
     const mSkill = mimicRec.skill;
     logAction(e.type.name, `まねる「${mSkill.name}」`, mSkill.aoe ? 'みんな' : 'みかた1人');
-    log(`<span style="color:var(--red); font-weight:bold;">飴の大龍が ${escapeHtml(mimicRec.fighterName)} の「${escapeHtml(mSkill.name)}」を まねて返した！</span>`);
+    log(`<span style="color:var(--red); font-weight:bold;">おこげ龍が ${escapeHtml(mimicRec.fighterName)} の「${escapeHtml(mSkill.name)}」を まねて返した！</span>`);
     // 2026/12/16 モーション点検loop12: 従来は技によらず800ms固定で、
     // 跳ぶ技(着弾約1148ms)では山の前に、斬る技(約750ms)では山の後に
     // ダメージが入っていた。まねた技のモーション種別の着弾時刻まで待つ
@@ -5378,6 +5398,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
   if (st.defCd <= 0 && roll < (allyBuffed ? 0.55 : 0.3)) {
     st.defCd = awakened ? DRAGON_DEF_ROAR_CD_AWAKENED : DRAGON_DEF_ROAR_CD;
     if (mesh) mesh.userData.dragonRoar = { kind: 'defDown', at: battleNow() };
+    startDragonDebuffRoarFx(mesh, 'defDown', alive);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
     logAction(e.type.name, '飴の亀裂', 'みんな');
     await wait(850);
@@ -5409,6 +5430,7 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
   if (st.bindCd <= 0 && alive.length >= 2 && roll < 0.45) {
     st.bindCd = awakened ? DRAGON_BIND_ROAR_CD_AWAKENED : DRAGON_BIND_ROAR_CD;
     if (mesh) mesh.userData.dragonRoar = { kind: 'bind', at: battleNow() };
+    startDragonDebuffRoarFx(mesh, 'bind', alive);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
     logAction(e.type.name, '飴の沈黙', 'みんな');
     await wait(850);
@@ -6692,7 +6714,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       dmg = Math.round(dmg * ((e.type.critMult as number) || 1.7));
     }
 
-    // 2026/12/13 追加(裏ボス必殺2000): ロックチョコゴーレムと飴の大龍だけ
+    // 2026/12/13 追加(裏ボス必殺2000): ロックチョコゴーレムとおこげ龍だけ
     // 味方全員に固定2000ダメージ(攻撃力・倍率・会心・覚醒は掛けない)。
     // ぼうぎょ・防御バフ・かばう軽減は下の通常経路で効く。
     if (typeof window['isHiddenBossUltimate'] === 'function' && window['isHiddenBossUltimate'](e)) {

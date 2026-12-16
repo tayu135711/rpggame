@@ -1,5 +1,5 @@
 /* =========================================================
-   models-dragon-glb.ts — ステージ16裏ボス「飴の大龍」のGLBモデル
+   models-dragon-glb.ts — ステージ16裏ボス「おこげ龍」のGLBモデル
    (2026/12/13 追加。仕様: 2026-12-13-dragon-glb-spec.md)
 
    素材: "Low Poly Dragon" by bocdagla
@@ -36,7 +36,7 @@
 ========================================================= */
 
 const DRAGON_GLB_URL = 'images/models/dragon/dragon.glb';
-const DRAGON_TYPE_NAME = '飴の大龍';
+const DRAGON_TYPE_NAME = 'おこげ龍';
 // 戦闘画面での目標身長と横幅上限(おにぎりロードの巨大化と同じ考え方)。
 // 通常ボスの決まり(高さ2.35・幅2.15)だと長い胴体が潰れて小さく見えるため、
 // 裏ボス専用に大きくする。カメラは battleGiantBossHeight 経由で少し引く。
@@ -55,88 +55,73 @@ const DRAGON_BATTLE_SPAN = 4.6;
 // DRAGON_BATTLE_HEIGHT への倍率だけで大きさを決められる。
 const DRAGON_MODEL_HEIGHT = 2.3;
 
+// 龍デバフ咆哮の専用モーション時間軸(2026/12/16 追加)。
+// 効果適用は battle-ui.ts の wait(850) の後。wait は実時間を
+// BATTLE_PACE_MULT(1.15/0.75)倍し battleNow は0.75倍速で進むため、
+// battleNow 上の到着時刻は 850×1.15=977.5ms。赤い気配の粒子は
+// この時刻に各味方へ到着し、既存のデバフ輪・反応・効果適用と一致する。
+// クリップ尺(AttackPose 0.55倍速・900msで待機へ)と効果適用時刻は不変。
+const DRAGON_DEBUFF_MOTION = {
+  startMs: 0,          // 咆哮開始
+  poseMs: 260,         // 構えの山(亀裂)。沈黙は bindPoseMs までゆっくり畳む
+  bindPoseMs: 520,
+  waveLaunchMs: 300,   // 口元から赤い気配が飛び始める
+  clipReturnMs: 900,   // 既存どおり待機クリップへ戻る
+  arrivalMs: 977.5,    // 粒子到着=効果適用(wait(850)×1.15)
+  endMs: 1250,         // 余韻の終わり(姿勢と粒子が消える)
+  particleCap: 16,     // 支援演出の粒子上限内
+  particlesPerAlly: 4,
+  reducedParticlesPerAlly: 2,
+  reducedAmp: 0.45,    // reduced-motion時の翼・頭の振幅
+};
+
+/**
+ * 咆哮の種類ごとの姿勢(経過ms→頭・首・翼の加算量)。
+ * 飴の亀裂(defDown): 頭を高く上げ翼を大きく広げる。
+ * 飴の沈黙(bind): 頭を低く前に出し、翼をゆっくり畳む方向へ寄せる。
+ * 逆鱗・登場(awaken): 従来の頭上げに翼の開きを少し足す。
+ * wing は左右で符号を反転して加算する量(正=広げる)。
+ */
+function dragonDebuffPoseAt(kind: string, elapsedMs: number, reducedMotion: boolean = false):
+    { k: number; headX: number; neckX: number; wing: number } {
+  const M = DRAGON_DEBUFF_MOTION;
+  const smooth = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+  const riseMs = kind === 'bind' ? M.bindPoseMs : M.poseMs;
+  const k = smooth(elapsedMs / riseMs)
+    * (1 - smooth((elapsedMs - M.arrivalMs) / (M.endMs - M.arrivalMs)));
+  const amp = (reducedMotion ? M.reducedAmp : 1) * k;
+  if (kind === 'bind') return { k, headX: 0.42 * amp, neckX: 0.22 * amp, wing: -0.30 * amp };
+  if (kind === 'defDown') return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.38 * amp };
+  return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.25 * amp };
+}
+
 interface DragonGlbAsset {
   scene: any;
   animations: any[];
 }
 
-// 素材パレット(4x4)の色 → 飴の大龍の色。
-// 2026/12/16 色の作り直し候補3案(ユーザー選択待ち・未公開)。
-// 同日に名前「おこげ龍」と黒・赤の方向が決まったため、3案とも黒×赤。
-// 旧配色(淡い紫208,152,255+自己発光1.05)は白っぽく平坦で
-// 「かっこよくない」との指摘を受けたため、主色を深く濃くし、
-// 自己発光を下げて陰影と艶(roughness低下)で飴らしい透明感を出す。
-// 切り替えは localStorage 'kuutabi-dragon-color-candidate' = 'a'|'b'|'c'
-// (既定'a')。ユーザーが選んだら既定をその案に固定して切り替えを外す。
-// どの案も頭部の差し色(目まわり)は金色系で、目は赤くならない。
-interface DragonColorCandidate {
-  id: string;
-  label: string;
-  palette: Record<string, [number, number, number]>;
-  emissiveIntensity: number;   // emissiveMap使用時。黒を黒く保ちつつ陰影を残す
-  roughness: number;           // 下げるほど飴のツヤが出る
-  outlineColor: number;
-  accentColor: number;
-  fallbackTint: [number, number, number]; // 手組みフォールバックの色倍率
-  fallbackEmissiveIntensity: number;
-}
-const DRAGON_COLOR_CANDIDATES: Record<string, DragonColorCandidate> = {
-  // A案「黒曜おこげ×深紅」: 黒い胴体に深紅の腹と赤橙の翼膜。
-  // 焦げた飴の黒と、中の赤が透ける感じ。暗い背景でも赤と金が輪郭を拾う。
-  a: {
-    id: 'a', label: '黒曜おこげ×深紅',
-    palette: {
-      '30,22,60': [70, 54, 78],      // 胴体・翼の主色(黒曜・焦げ黒)
-      '70,120,81': [188, 34, 52],    // 腹・脚まわり(深紅)
-      '113,193,131': [238, 84, 48],  // 翼膜・棘まわり(赤橙)
-      '120,74,61': [20, 16, 24],     // 足先(黒)
-      '237,147,122': [255, 198, 96], // 頭部の差し色(金。目は赤くしない)
-    },
-    emissiveIntensity: 0.66, roughness: 0.3,
-    outlineColor: 0x120a10, accentColor: 0xe8483c,
-    fallbackTint: [0.42, 0.34, 0.46], fallbackEmissiveIntensity: 0.42,
-  },
-  // B案「焦げ黒×炎」: 温かい茶黒の胴体に橙の腹と炎色の翼膜。
-  // 一番「おこげ」らしく、焼けた飴の香ばしさと熱さが出る案。
-  b: {
-    id: 'b', label: '焦げ黒×炎',
-    palette: {
-      '30,22,60': [92, 60, 46],      // 胴体・翼の主色(焦げ茶黒)
-      '70,120,81': [255, 128, 52],   // 腹・脚まわり(橙)
-      '113,193,131': [255, 70, 42],  // 翼膜・棘まわり(炎色)
-      '120,74,61': [30, 20, 18],     // 足先(焦げ黒)
-      '237,147,122': [255, 216, 124],// 頭部の差し色(薄い金。目は赤くしない)
-    },
-    emissiveIntensity: 0.64, roughness: 0.34,
-    outlineColor: 0x180c08, accentColor: 0xff7a30,
-    fallbackTint: [0.55, 0.38, 0.34], fallbackEmissiveIntensity: 0.4,
-  },
-  // C案「黒飴×紅玉」: 青みのある黒にルビー色の腹と翼膜。
-  // 艶を一番強くし、黒い飴玉のような光沢で高級感を出す案。
-  c: {
-    id: 'c', label: '黒飴×紅玉',
-    palette: {
-      '30,22,60': [52, 44, 84],      // 胴体・翼の主色(青みのある黒)
-      '70,120,81': [220, 44, 78],    // 腹・脚まわり(ルビー)
-      '113,193,131': [164, 28, 60],  // 翼膜・棘まわり(暗いルビー)
-      '120,74,61': [16, 14, 28],     // 足先(黒)
-      '237,147,122': [255, 208, 112],// 頭部の差し色(金。目は赤くしない)
-    },
-    emissiveIntensity: 0.68, roughness: 0.24,
-    outlineColor: 0x0c0a18, accentColor: 0xd63a5e,
-    fallbackTint: [0.36, 0.3, 0.5], fallbackEmissiveIntensity: 0.44,
-  },
+// 素材パレット(4x4)の色 → おこげ龍の色。
+// 2026/12/16 ユーザー決定: 色候補3案からB案「焦げ黒×炎」に固定。
+// 焦げ茶黒の胴体に橙の腹と炎色の翼膜・棘、頭部は薄い金。
+// 黒い体に赤い飴のひび割れが光る感じで、自己発光は0.64に抑えて
+// 陰影と艶(roughness 0.34)を残す。目は金色系で赤くしない。
+// 切り替え(localStorage)は決定に伴い除去した。
+const DRAGON_COLOR = {
+  label: '焦げ黒×炎',
+  palette: {
+    '30,22,60': [92, 60, 46],      // 胴体・翼の主色(焦げ茶黒)
+    '70,120,81': [255, 128, 52],   // 腹・脚まわり(橙)
+    '113,193,131': [255, 70, 42],  // 翼膜・棘まわり(炎色)
+    '120,74,61': [30, 20, 18],     // 足先(焦げ黒)
+    '237,147,122': [255, 216, 124],// 頭部の差し色(薄い金。目は赤くしない)
+  } as Record<string, [number, number, number]>,
+  emissiveIntensity: 0.64, roughness: 0.34,
+  outlineColor: 0x180c08, accentColor: 0xff7a30,
+  // 手組みフォールバックの色倍率(GLBのB案と跳ばない焦げ茶黒寄り)
+  fallbackTint: [0.55, 0.38, 0.34] as [number, number, number],
+  fallbackEmissiveIntensity: 0.4,
 };
-function selectedDragonColorCandidate(): DragonColorCandidate {
-  try {
-    const saved = typeof localStorage !== 'undefined'
-      ? localStorage.getItem('kuutabi-dragon-color-candidate') : null;
-    if (saved && DRAGON_COLOR_CANDIDATES[saved]) return DRAGON_COLOR_CANDIDATES[saved];
-  } catch (e) { /* 保存が読めなければ既定案 */ }
-  return DRAGON_COLOR_CANDIDATES.a;
-}
-const DRAGON_COLOR_CANDIDATE = selectedDragonColorCandidate();
-const DRAGON_PALETTE_RECOLOR = DRAGON_COLOR_CANDIDATE.palette;
+const DRAGON_PALETTE_RECOLOR = DRAGON_COLOR.palette;
 let dragonPaletteTexture: any = null;
 
 /**
@@ -278,13 +263,13 @@ function cloneDragonScene(source: any): any {
         }
         if (m.color) m.color.setHex(0xffffff);
         if (m.emissive) {
-          // 2026/12/16 色候補: 自己発光は候補ごとの値(0.58〜0.62)。
+          // 2026/12/16 B案固定: 自己発光は0.64。
           // 旧1.05は白っぽく平坦だったため下げ、陰影と艶で立体感を出す。
           // 暗い背景でも部位の色分けが読める範囲に留める。
-          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = DRAGON_COLOR_CANDIDATE.emissiveIntensity; }
-          else { m.emissive.setHex(0xc79af2); m.emissiveIntensity = 0.95; }
+          if (m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = DRAGON_COLOR.emissiveIntensity; }
+          else { m.emissive.setHex(0x8a3a20); m.emissiveIntensity = DRAGON_COLOR.emissiveIntensity; }
         }
-        if (typeof m.roughness === 'number') m.roughness = DRAGON_COLOR_CANDIDATE.roughness;
+        if (typeof m.roughness === 'number') m.roughness = DRAGON_COLOR.roughness;
         m.flatShading = true;
         m.needsUpdate = true;
       });
@@ -334,10 +319,17 @@ function attachDragonGlb(model: any): boolean {
     actions[clip.name] = mixer.clipAction(clip);
   });
   model.userData.dragonInner = inner;
-  // 咆哮で頭と首を動かすための骨(Head / Body.003=首)。無ければ演出だけになる
+  // 咆哮で頭・首・翼を動かすための骨。無ければ演出だけになる
+  // GLTFLoaderは骨名を sanitizeNodeName で整えるため、素材の
+  // 'Body.003' / 'Body.002_L' は読み込み後に 'Body003' / 'Body002_L' になる。
+  // 従来は首の捕捉が外れて頭・首ポーズ自体が出ていなかったため両表記を見る。
   inner.traverse((node: any) => {
-    if (node.isBone && node.name === 'Head') model.userData.dragonHeadBone = node;
-    if (node.isBone && node.name === 'Body.003') model.userData.dragonNeckBone = node;
+    if (!node.isBone) return;
+    if (node.name === 'Head') model.userData.dragonHeadBone = node;
+    if (node.name === 'Body003' || node.name === 'Body.003') model.userData.dragonNeckBone = node;
+    // 翼の付け根。咆哮で広げる/畳む加算に使う
+    if (node.name === 'Body002_L' || node.name === 'Body.002_L') model.userData.dragonWingBoneL = node;
+    if (node.name === 'Body002_R' || node.name === 'Body.002_R') model.userData.dragonWingBoneR = node;
   });
   model.userData.dragonMixer = mixer;
   model.userData.dragonActions = actions;
@@ -352,7 +344,7 @@ function attachDragonGlb(model: any): boolean {
       // 手組みモデルの仕上げ(輪郭・足元リング)は中身と一緒に外れているため、
       // 済みフラグを戻して龍の実寸で仕上げ直す
       model.userData.characterPolishApplied = false;
-      window.enhanceCharacterModel(model, { outlineColor: DRAGON_COLOR_CANDIDATE.outlineColor, accentColor: DRAGON_COLOR_CANDIDATE.accentColor, accentIntensity: 0.62 });
+      window.enhanceCharacterModel(model, { outlineColor: DRAGON_COLOR.outlineColor, accentColor: DRAGON_COLOR.accentColor, accentIntensity: 0.62 });
     } catch (e) { /* 仕上げ失敗でも龍自体は出す */ }
   }
   return true;
@@ -379,7 +371,7 @@ function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: 
 }
 
 /**
- * 飴の大龍のモデルを作る。既存 buildXxx と同じく Group を返す。
+ * おこげ龍のモデルを作る。既存 buildXxx と同じく Group を返す。
  * GLB未読み込みの間は手組みモデル(龍のひげ飴の精の深紅色替え)を入れ、
  * 読み込めたら中身を差し替える。読み込み失敗時は手組みのまま。
  */
@@ -409,12 +401,12 @@ function buildDragonKingModel(_opts?: any): any {
     fallback.traverse((node: any) => {
       if (node.isMesh && node.material && node.material.color) {
         node.material = node.material.clone();
-        // 白い飴の体を候補案の主色に寄せる(GLBと手組みで色が跳ばないように)。
-        const tint = DRAGON_COLOR_CANDIDATE.fallbackTint;
+        // 白い飴の体をB案の焦げ茶黒に寄せる(GLBと手組みで色が跳ばないように)。
+        const tint = DRAGON_COLOR.fallbackTint;
         node.material.color.multiply(new THREE.Color(tint[0], tint[1], tint[2]));
         if (node.material.emissive && node.material.emissive.copy) {
           node.material.emissive.copy(node.material.color);
-          node.material.emissiveIntensity = DRAGON_COLOR_CANDIDATE.fallbackEmissiveIntensity;
+          node.material.emissiveIntensity = DRAGON_COLOR.fallbackEmissiveIntensity;
         }
       }
     });
@@ -471,6 +463,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   // 登場: 歩み寄る(Walk)→咆哮(AttackPose+頭)→空中待機(Flying_loop)
   if (ud.enterAnim && ud.dragonEnterSeen !== ud.enterAnim) {
     ud.dragonEnterSeen = ud.enterAnim;
+    ud.dragonRoarStart = null; ud.dragonRoarKind = 'awaken';
     playDragonClip(model, 'Walk_menacing_loop', true, 1.15);
     ud.dragonRoarUntil = nowMs + 1250;
     queue([['AttackPose', false, 0.8, 650], ['Flying_loop', true, 1, 1250]]);
@@ -479,6 +472,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   if (ud.defeatAnim && ud.dragonDefeatSeen !== ud.defeatAnim) {
     ud.dragonDefeatSeen = ud.defeatAnim;
     ud.dragonDefeated = true;
+    ud.dragonRoarStart = null;
     ud.dragonQueue = null;
     playDragonClip(model, 'Walk_menacing_loop', true, 0.4);
   }
@@ -496,12 +490,15 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     ud.dragonHitSlowUntil = nowMs + 180;
   }
   if (ud.dragonHitSlowUntil && nowMs < ud.dragonHitSlowUntil) dtSec *= 0.15;
-  // 咆哮(飴の沈黙/飴の亀裂/逆鱗): AttackPose保持+頭と首+音波代わりの光
+  // 咆哮(飴の沈黙/飴の亀裂/逆鱗): AttackPose保持+種類ごとの頭・首・翼。
+  // クリップ尺と待機へ戻る900msは従来どおり。姿勢の余韻だけ到着後まで残す。
   if (ud.dragonRoar && ud.dragonRoarSeen !== ud.dragonRoar) {
     ud.dragonRoarSeen = ud.dragonRoar;
+    ud.dragonRoarKind = typeof ud.dragonRoar.kind === 'string' ? ud.dragonRoar.kind : 'awaken';
+    ud.dragonRoarStart = nowMs;
     playDragonClip(model, 'AttackPose', false, 0.55); // 0.42秒を約760msに伸ばして保持
-    ud.dragonRoarUntil = nowMs + 900;
-    queue([['Flying_loop', true, 1, 900]]);
+    ud.dragonRoarUntil = nowMs + DRAGON_DEBUFF_MOTION.clipReturnMs;
+    queue([['Flying_loop', true, 1, DRAGON_DEBUFF_MOTION.clipReturnMs]]);
   }
   // 溜め予告: 空へ舞い上がり(GroundToFly)→上空で炎をためる(Flying_loop遅め+
   // 頭を引いて震える)。味方のターン中ずっと「大技が来る」姿を見せる
@@ -575,14 +572,35 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       ud.dragonInner.position.y = (typeof ud.dragonBaseY === 'number' ? ud.dragonBaseY : 0.35) + breath;
     }
   }
-  // Mixerを先に進め、その後に頭・首ポーズを重ねる(クリップの回転で上書きされないため)
+  // Mixerを先に進め、その後に頭・首・翼ポーズを重ねる(クリップの回転で上書きされないため)
   if (dtSec > 0) mixer.update(dtSec);
-  // 咆哮・溜めの頭と首: 咆哮は頭を上げ、溜めは頭を引いて炎をためる
+  // 咆哮の姿勢: 種類で分ける(亀裂=頭高く翼大きく / 沈黙=頭低く翼を畳む)。
+  // 登場の咆哮は dragonRoar を経由しないため、残り時間から経過を逆算する。
+  const roarElapsed = (typeof ud.dragonRoarStart === 'number')
+    ? nowMs - ud.dragonRoarStart
+    : (ud.dragonRoarUntil ? DRAGON_DEBUFF_MOTION.endMs - (ud.dragonRoarUntil - nowMs) : Infinity);
+  const roaring = roarElapsed >= 0 && roarElapsed < DRAGON_DEBUFF_MOTION.endMs;
+  const reducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pose = roaring
+    ? dragonDebuffPoseAt(ud.dragonRoarKind || 'awaken', roarElapsed, reducedMotion)
+    : { k: 0, headX: 0, neckX: 0, wing: 0 };
+  // 翼はクリップ回転へ小さく加算する。Mixerが進んだフレームはクリップが
+  // 回転を書き直すので前回分は消えているが、ヒットストップ等でMixerが
+  // 止まったフレームでは前回分を引いてから足し、積み上がりを防ぐ。
+  const wingL = ud.dragonWingBoneL; const wingR = ud.dragonWingBoneR;
+  if (wingL && wingR) {
+    const prev = (dtSec > 0 || !ud.dragonWingApplied) ? { l: 0, r: 0 } : ud.dragonWingApplied;
+    const offL = pose.wing; const offR = -pose.wing;
+    wingL.rotation.z += offL - prev.l;
+    wingR.rotation.z += offR - prev.r;
+    ud.dragonWingApplied = { l: offL, r: offR };
+  }
+  // 咆哮・溜めの頭と首: 咆哮は種類ごとの姿勢、溜めは頭を引いて炎をためる
   const head = ud.dragonHeadBone; const neck = ud.dragonNeckBone;
   if (head && neck) {
-    if (ud.dragonRoarUntil && nowMs < ud.dragonRoarUntil) {
-      const k = Math.sin(Math.min(1, (ud.dragonRoarUntil - nowMs) / 900) * Math.PI);
-      head.rotation.x = -0.55 * k; neck.rotation.x = -0.3 * k;
+    if (roaring) {
+      head.rotation.x = pose.headX; neck.rotation.x = pose.neckX;
     } else if (ud.dragonCharging || (ud.dragonSkillChargeUntil && nowMs < ud.dragonSkillChargeUntil)) {
       // 溜め: 頭と首を引いて細かく震える(必殺の予告・ブレス・支援技共通)
       head.rotation.x = 0.35 + Math.sin(nowMs / 60) * 0.04;
@@ -602,5 +620,6 @@ window.DRAGON_TYPE_NAME = DRAGON_TYPE_NAME;
 window.DRAGON_BATTLE_HEIGHT = DRAGON_BATTLE_HEIGHT;
 window.DRAGON_BATTLE_SPAN = DRAGON_BATTLE_SPAN;
 window.DRAGON_MODEL_HEIGHT = DRAGON_MODEL_HEIGHT;
-window.DRAGON_COLOR_CANDIDATES = DRAGON_COLOR_CANDIDATES;
-window.DRAGON_COLOR_CANDIDATE_ID = DRAGON_COLOR_CANDIDATE.id;
+window.DRAGON_COLOR = DRAGON_COLOR;
+window.DRAGON_DEBUFF_MOTION = DRAGON_DEBUFF_MOTION;
+window.dragonDebuffPoseAt = dragonDebuffPoseAt;

@@ -24,12 +24,12 @@ const block = at > 0 ? css.slice(at) : '';
     block.includes('.denpa-roster-grid.just-paged,')
     && block.includes('animation: field-badge-in .18s ease-out;'));
   check('1 実際に替わったときだけ印を付け、端で同じページなら外す',
-    dex.includes('function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, justSwitched = false)') // loop55島: タブ切替印の引数追加に追随
+    dex.includes('function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, justSwitched = false, preserveScroll = false)') // loop57島: スクロール保持引数の追加に追随(ページ印はjustPagedのまま)
     && dex.includes("denpa-roster-grid${justPaged ? ' just-paged' : ''}")
     && dex.includes('renderDenpaRosterView(undefined, denpaRosterPage !== prevPage);')
     && dex.includes("document.querySelector('.denpa-roster-grid.just-paged')?.classList.remove('just-paged');"));
   check('1 開く・タブ切替では再生せず、編成判定は不変',
-    (dex.match(/renderDenpaRosterView\(\);/g) || []).length >= 4 // loop55島追随: タブ切替はjustSwitched引数付きになった分だけ減る(ページ/タグの印は付けないまま)
+    (dex.match(/renderDenpaRosterView\(undefined, false, false, true\);/g) || []).length >= 4 // loop57島追随: 同じタブ再描画はスクロール保持引数付きになった(ページ印は付けないまま)
     && dex.includes('denpaRosterPage = 0;'));
 }
 

@@ -60,6 +60,10 @@ function extractBlock(text, startMarker, endMarker) {
   return text.slice(start, end + endMarker.length);
 }
 
+// 2026/12/16 追随(かばう反撃は攻撃ごとに1回): coopDamageToFighter が
+// 攻撃行動IDの採番にモジュール変数 coopCoverCounterSeq を使うようになったため、
+// 実物の宣言も一緒に抽出する(抽出漏れで ReferenceError になっていた)。
+const coopSeqBlock = 'let coopCoverCounterSeq = 0;';
 const bossesBlock = extractBlock(coopSrc, 'const COOP_BOSSES', '];');
 const elementsBlock = extractBlock(coopSrc, 'const COOP_ELEMENTS', '];');
 const elementNamesBlock = extractBlock(coopSrc, 'const COOP_ELEMENT_NAMES', '};');
@@ -89,7 +93,7 @@ function makeSandbox(seed) {
   };
   sb.window = sb;
   vm.createContext(sb);
-  vm.runInContext(transformSync('x.ts', `${bossesBlock}\n${elementsBlock}\n${elementNamesBlock}\n${fns}\nthis.api = { coopInitialState, coopResolveTurn, coopBossDef, coopScalingFactors };`).code, sb);
+  vm.runInContext(transformSync('x.ts', `${coopSeqBlock}\n${bossesBlock}\n${elementsBlock}\n${elementNamesBlock}\n${fns}\nthis.api = { coopInitialState, coopResolveTurn, coopBossDef, coopScalingFactors };`).code, sb);
   sb.Math = Object.create(Math);
   sb.Math.random = rng;
   return sb;

@@ -191,10 +191,14 @@ console.log('\n仲間の追従:');
     // 2026/12/16 追随: ワープ検知で前フレームの主人公位置(followerPrevPlayerX/Z)を
     // モジュール変数に持つようになったため、抽出実行にも同じ初期値で用意する
     'let followerPrevPlayerX = NaN; let followerPrevPlayerZ = NaN;',
+    // 2026/12/16 追随: ダッシュ追いつきで主人公実速度(followerLeaderSpeed)と
+    // 追従速度計算(followerFollowSpeed)を使うようになったため一緒に用意する
+    'let followerLeaderSpeed = 0;',
     extractConst(party, 'FIELD_FOLLOW_MOTION'),
     // 2026/12/16 追随: ループ49で追従の寄せが followerDampK(指数係数)を
     // 使うようになったため、依存先として一緒に抽出する(速さ・間隔・判定は不変)
     extractFunction(party, 'followerDampK'),
+    extractFunction(party, 'followerFollowSpeed'),
     extractFunction(party, 'measureFollowerRadius'),
     extractFunction(party, 'followerGapFor'),
     extractFunction(party, 'followerPositionFree'),

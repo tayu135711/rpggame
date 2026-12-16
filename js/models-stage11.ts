@@ -157,6 +157,7 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   // ボスの目は赤くしない方針で、暗い目に金の虹彩を入れた。味方は虹彩を落ち着いた色にする)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x14141c });
   const irisMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x9a7a4a : 0xe8b13a });
+  irisMat.userData = { preserveBossEyeColor: !opts.ally }; // 金の虹彩をEX色変えで赤へ寄せない
   [-0.25, 0.25].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), eyeMat);
     eye.position.set(ex, 1.4, 0.56);

@@ -77,7 +77,7 @@ console.log('各ステージの注意書き (ソース固定):');
     ['js/maze-generate.ts', '床が抜けた'],
     ['js/maze-generate.ts', '動くチョコの壁。タイミングを見て通る'],
     ['js/maze-generate.ts', '偽の出口。元の場所に戻された'],
-    ['js/maze-stage7.ts', '鉄板。踏むと敵が寄ってくる'],
+    ['js/maze-stage7.ts', '鉄板。踏むと跳ねて、敵が寄ってくる'],
     ['js/maze-stage7.ts', 'ポップコーン。弾ける瞬間に乗ると跳ぶ'],
     ['js/maze-stage7.ts', '火柱。当たると吹き飛ぶ'],
     ['js/maze-stage7.ts', '冷蔵室。火柱は止まっている'],

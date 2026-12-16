@@ -70,7 +70,9 @@ check('4 暗転の霧・回復泉ライトは目標値へ寄せる(1.6秒・判�
   s5.includes('spiritFogFarTarget = STAGE5_F2_BLACKOUT_FOG_FAR;')
   && s5.includes('spiritHealLightTarget = 0;')
   && s5.includes('spiritFogFarTarget = STAGE5_F2_FOG_FAR;')
-  && s5.includes('spiritHealLightTarget = 1.2;')
+  // 2026/12/16 追随(ステージ1〜6点検): 泉を使い切って消えている場合は
+  // 光を戻さないため、目標値は泉の有無で出し分ける(未使用時は従来どおり1.2)
+  && s5.includes('spiritHealLightTarget = springGone ? 0 : 1.2;')
   && s5.includes('spiritBossBlackout.t = 1.6;')
   && s5.includes('function updateStage5SpiritLightVisuals(dt: number)')
   && main.includes('updateStage5SpiritLightVisuals(dt)')

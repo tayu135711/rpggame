@@ -2120,7 +2120,7 @@ function animate() {
         const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ, dt);
         velX = jellyVel.x; velZ = jellyVel.z;
       }
-      // 炭酸ふきだしの押し戻しは driftX/driftZ 側で加算済み
+      // わな・ギミックのノックバックは driftX/driftZ 側で加算済み
       const moveX = velX * dt;
       const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、

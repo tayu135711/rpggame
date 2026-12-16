@@ -133,8 +133,11 @@ check('0 ゴーレムGLBにRun・龍GLBにIdle_loopがある',
 // --- 4. 龍の地上待機(抽出実行) ---
 {
   const src = read('js/models-dragon-glb.ts');
+  // 2026/12/16 統合追随: デバフ咆哮の DRAGON_DEBUFF_MOTION 定数も抽出に含める
+  const debuffMotion = extractConstObject(src, 'DRAGON_DEBUFF_MOTION');
   const fns = ['playDragonClip', 'setDragonGroundIdle', 'updateDragonMixer']
     .map((n) => extractFn(src, n));
+  if (debuffMotion) fns.unshift(debuffMotion);
   let ok = fns.every(Boolean);
   const log = [];
   if (ok) {

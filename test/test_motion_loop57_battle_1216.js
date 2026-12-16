@@ -60,7 +60,8 @@ const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
   check('腕: 長さは従来どおり(ため700ms・まねる460ms・かばう1750ms)',
     fxSrc.includes('start: battleNow(), duration: 700,')
     && fxSrc.includes('start: battleNow(), duration: 460,')
-    && fxSrc.includes('start: battleNow(), duration: 1750,'));
+    // 2026/12/16 統合追随: かばうは真ん中隊形(集まる320+保持1505+戻る245=旧1750ms)へ替わったため目印を更新
+    && fxSrc.includes('holdMs: 1505') && fxSrc.includes('gatherMs: 320') && fxSrc.includes('returnMs: 245'));
 }
 
 // rAF 残留: おにぎり雨・協力の炎柱

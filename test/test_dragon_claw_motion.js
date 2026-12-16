@@ -41,7 +41,7 @@ vm.runInContext(transformSync('dragon-claw.ts', timingSrc + '\n' + profileSrc).c
 const api = ctx.api;
 
 check('通常攻撃はdragonClaw(回転spinではない)',
-  api.resolveCharacterNormalMotion({ name: '飴の大龍', element: 'fire' }) === 'dragonClaw');
+  api.resolveCharacterNormalMotion({ name: 'おこげ龍', element: 'fire' }) // 2026/12/16 統合追随: 表示名がおこげ龍へ改名済み === 'dragonClaw');
 check('攻撃時間は旧spinと同じ1450ms',
   api.getAttackMotionDuration('dragonClaw', true) === 1450
   && api.getAttackMotionDuration('dragonClaw', false) === 1450

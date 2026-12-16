@@ -74,7 +74,7 @@ check('ダイヤ収入(ステージ初クリア・クエスト・ログインボ
 
 console.log('\n[remove-gacha] 学びの回廊は確定のコイン報酬');
 check('回廊の報酬は正解数に応じた確定コイン(抽選ではない)',
-  /coins \+= 200/.test(corridor) && /correctCount \* 50/.test(corridor) // 2026/12/16: 報酬を少し良くした変更に追随
+  /coins \+= 200/.test(corridor) && /correctCount \* 50/.test(corridor)
   && !/Math\.random/.test(corridor.split('function finishShrineQuiz')[1].split('window.finishShrineQuiz')[0]));
 check('回廊の結果表示に装備抽選の名残(equipName)が無い', !/equipName/.test(corridor));
 

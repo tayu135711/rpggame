@@ -437,7 +437,11 @@ function updateStage14Fridge(dt: number, visualDt: number = dt): void {
     (window as any).__stage14FreshnessMult = stage14ZoneFreshnessMult('veggie');
     return;
   }
-  if (stage14MistPoints && stage14MistParticles.length) {
+  // 2026/12/16 軽量化: 戦闘・会話・メニュー中(visualDt=0)は霧の時刻が
+  // 進まないため、同じ座標の書き直しとGPU再アップロードだけが毎フレーム
+  // 走っていた。見た目が凍結している間は霧の更新ごと止める(鮮度判定は
+  // 下で従来どおり進める)。
+  if (visualDt > 0 && stage14MistPoints && stage14MistParticles.length) {
     stage14MistTime += Math.max(0, visualDt); // 霧は見た目だけ。鮮度判定は dt 側で分岐外のまま
     const pos = stage14MistPoints.geometry.attributes.position;
     for (let i = 0; i < stage14MistParticles.length; i++) {
@@ -634,6 +638,10 @@ let stage15SandParticles: Array<{
 }> = [];
 let stage15SandTime = 0;
 let stage15WetHintShown = false;
+// 2026/12/16 軽量化: 湿砂の目標色は毎フレーム新規生成せず使い回す
+// (Color.lerp は相手を書き換えないため共有してよい)
+let stage15WetColorDried: any = null;
+let stage15WetColorWet: any = null;
 
 /** 干し棚の飾り(干し柿のれんと干物)。点光源は付けない */
 function buildStage15DryingRackProp(): any {
@@ -839,6 +847,11 @@ function toggleStage15Awning(state: Stage15RunState): void {
 function updateStage15DryYard(dt: number, visualDt: number = dt): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 15) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  // 2026/12/16 軽量化: この関数は見た目(砂・足場・布・光柱・湿砂)と
+  // visualDt>0 のときだけの案内しか持たない。戦闘・会話・メニュー中
+  // (visualDt=0)は同じ座標の書き直し・GPU再アップロード・色の新規生成
+  // だけが毎フレーム走っていたため、丸ごと止める。
+  if (!(visualDt > 0)) return;
   if (stage15SandPoints && stage15SandParticles.length) {
     stage15SandTime += Math.max(0, visualDt); // 砂は見た目だけ凍結対象
     const pos = stage15SandPoints.geometry.attributes.position;
@@ -869,8 +882,11 @@ function updateStage15DryYard(dt: number, visualDt: number = dt): void {
       state.beam.material.opacity += (targetOpacity - state.beam.material.opacity) * blend;
     }
     if (state.wetMesh) {
-      const targetColor = new THREE.Color(state.dried ? 0xe8d0a0 : 0x7a6248);
-      state.wetMesh.material.color.lerp(targetColor, blend);
+      if (!stage15WetColorDried) {
+        stage15WetColorDried = new THREE.Color(0xe8d0a0);
+        stage15WetColorWet = new THREE.Color(0x7a6248);
+      }
+      state.wetMesh.material.color.lerp(state.dried ? stage15WetColorDried : stage15WetColorWet, blend);
       const targetWetOpacity = state.dried ? 0.35 : 0.85;
       state.wetMesh.material.opacity += (targetWetOpacity - state.wetMesh.material.opacity) * blend;
     }

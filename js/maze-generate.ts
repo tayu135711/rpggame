@@ -5596,6 +5596,7 @@ interface HiddenPitfall {
   landingX: number; landingZ: number;
   fallT: number; // -1=待機中, 0..1=落下中
   armed: boolean;
+  locked: boolean; // 手がかりを開くまでは、離れても再武装しない
 }
 let hiddenPitfalls: HiddenPitfall[] = [];
 let returnLadders: Array<{ x: number; z: number; targetX: number; targetZ: number; hintUntil: number }> = [];
@@ -5616,7 +5617,11 @@ function spawnHiddenPitfall(x: number, z: number, landingX: number, landingZ: nu
   hole.visible = false;
   if (window.scene) window.scene.add(hole);
   if (typeof stageDecorations !== 'undefined') stageDecorations.push(hole);
-  const pit: HiddenPitfall = { id, x, z, landingX, landingZ, fallT: -1, armed: opts.armed !== false };
+  const pit: HiddenPitfall = {
+    id, x, z, landingX, landingZ, fallT: -1,
+    armed: opts.armed !== false,
+    locked: opts.armed === false,
+  };
   (pit as any).hole = hole;
   hiddenPitfalls.push(pit);
   return pit;
@@ -5626,7 +5631,10 @@ if (typeof window !== 'undefined') (window as any).spawnHiddenPitfall = spawnHid
 /** 落とし穴の隠しを有効化する (手がかりを調べたあとに崩れる形で使う) */
 function armHiddenPitfall(id: string): void {
   const pit = hiddenPitfalls.find(p => p.id === id);
-  if (pit) pit.armed = true;
+  if (pit) {
+    pit.locked = false;
+    pit.armed = true;
+  }
 }
 if (typeof window !== 'undefined') (window as any).armHiddenPitfall = armHiddenPitfall;
 
@@ -5655,11 +5663,16 @@ const HIDDEN_PITFALL_TRIGGER_DIST = 1.1;
 const HIDDEN_PITFALL_REARM_DIST = 3;
 const RETURN_LADDER_TRIGGER_DIST = 1.8;
 
-/** 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始 */
-function pitfallFrameStep(armed: boolean, dist: number): { armed: boolean; shouldFall: boolean } {
+/**
+ * 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始。
+ * locked は手がかりを開く前の状態で、主人公が最初から遠くにいても
+ * 距離だけで武装してしまわない。落下後・はしご帰還後の一時無効化は
+ * locked=false のままなので、従来どおり離れれば再武装する。
+ */
+function pitfallFrameStep(armed: boolean, dist: number, locked: boolean = false): { armed: boolean; shouldFall: boolean } {
   let nextArmed = armed;
-  if (!nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
-  return { armed: nextArmed, shouldFall: nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
+  if (!locked && !nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
+  return { armed: nextArmed, shouldFall: !locked && nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
 }
 
 /**
@@ -5747,7 +5760,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
       continue;
     }
     const dist = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
-    const step = pitfallFrameStep(pit.armed, dist);
+    const step = pitfallFrameStep(pit.armed, dist, pit.locked);
     pit.armed = step.armed;
     if (step.shouldFall && !window.battleState) {
       pit.fallT = 0;

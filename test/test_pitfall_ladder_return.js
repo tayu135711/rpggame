@@ -44,6 +44,11 @@ const isTeleportJump = loadActualFunction('js/maze-generate.ts', 'isTeleportJump
   check('無効化中は範囲内では再武装しない', pitfallFrameStep(false, 1.0).armed === false);
   check('中心から3より離れたら再武装する', pitfallFrameStep(false, 3.1).armed === true);
   check('再武装した直後は範囲外なので落ちない', pitfallFrameStep(false, 3.1).shouldFall === false);
+  // 2026/12/16 回帰: armed:false で置いた落とし穴は手がかりを開くまで
+  // locked。主人公が最初から遠くにいても距離だけで武装してはいけない。
+  check('手がかり前は遠くにいても再武装しない', pitfallFrameStep(false, 10, true).armed === false);
+  check('手がかり前は中心でも落ちない', pitfallFrameStep(false, 0, true).shouldFall === false);
+  check('手がかりを開いた後は通常どおり落ちられる', pitfallFrameStep(true, 0, false).shouldFall === true);
 }
 
 // ---- pitfallSafeReturnSpot: 安全な着地点 ----
@@ -133,7 +138,10 @@ roundTrip('全方向ふさがり (フォールバック)',
 // ---- 配線: 共通処理が修正を使っている ----
 {
   check('updateHiddenPitfallsがresolveLadderReturnを使う', /resolveLadderReturn\(ladder, hiddenPitfalls/.test(genSrc));
-  check('updateHiddenPitfallsがpitfallFrameStepを使う', /pitfallFrameStep\(pit\.armed, dist\)/.test(genSrc));
+  check('updateHiddenPitfallsがpitfallFrameStepを使う', /pitfallFrameStep\(pit\.armed, dist, pit\.locked\)/.test(genSrc));
+  check('armed:falseで置いた落とし穴はlockedになる', /locked: opts\.armed === false/.test(genSrc));
+  check('手がかりを開くとlockedが外れて武装する',
+    /pit\.locked = false;[\s\S]{0,80}pit\.armed = true;/.test(genSrc));
   check('戻り時に落とし穴を無効化する配線がある', /dest\.disarmPitId/.test(genSrc) && /pit\.armed = false/.test(genSrc));
   check('落下完了時にZラッチを立てる配線がある', /returnLadderKeyLatch = true/.test(genSrc));
   check('はしご判定がZラッチを見る', /keyHeld && !returnLadderKeyLatch/.test(genSrc));

@@ -688,7 +688,10 @@ function openDialogueChoice(line: any): void {
 /** 会話中の話者を軽く跳ねさせ、頭や右手を小さく動かす。 */
 function updateDialogueSpeakerAnimation(elapsedMs: number): void {
   // 終了・交代した話者の振幅フェードは会話が閉じたあとも進める
-  for (const fadeModel of dialogueTalkFadeOuts.slice()) {
+  // 2026/12/16 軽量化: フェードが無い間(戦闘中を含む大半)は毎フレームの
+  // 配列コピーをしない
+  const fadeOutSnapshot = dialogueTalkFadeOuts.length ? dialogueTalkFadeOuts.slice() : dialogueTalkFadeOuts;
+  for (const fadeModel of fadeOutSnapshot) {
     const fu = fadeModel?.userData?.dialogueTalkAnim;
     if (!fu || !fu.fadeOutStartedAt) { finishDialogueTalkFadeOut(fadeModel); continue; }
     const fp = Math.min(1, Math.max(0, (elapsedMs - fu.fadeOutStartedAt) / DIALOGUE_TALK_FADE_MS));

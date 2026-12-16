@@ -926,7 +926,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true, hatless: !!fighter.equips['頭'] }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return getFighterIconUrl(fighter); // フォールバック
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _portraitScene.add(model);
@@ -1052,7 +1052,7 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
   if (drawnVisual?.iconUrl) return null; // お絵かきの仲間は3Dモデルが無いので写真には写らない
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true, hatless: !!fighter.equips['頭'] }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return null;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   return model;
@@ -1162,7 +1162,7 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true, hatless: !!fighter.equips['頭'] }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return '';
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
@@ -1192,7 +1192,7 @@ function getStatusPreviewUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true, hatless: !!fighter.equips['頭'] }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
   if (!model) return getFighterIconUrl(fighter);
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _iconScene.add(model);

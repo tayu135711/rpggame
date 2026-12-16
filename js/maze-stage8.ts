@@ -407,7 +407,7 @@ function updateStage8Field(dt: number = 0.016): void {
       && Math.hypot(px - f.roomX, pz - f.roomZ) < 3.2;
     if (inRoom && !f.roomHintShown) {
       f.roomHintShown = true;
-      if (typeof window.showToast === 'function') window.showToast('発酵室だ。壁の膨らみが止まっている。ゆっくり休めそうだ');
+      if (typeof window.showToast === 'function') window.showToast('発酵室。壁の膨らみは止まっている');
     }
     if (!busy && !inRoom) {
       f.timer += dt;
@@ -462,8 +462,8 @@ function updateStage8Field(dt: number = 0.016): void {
         // 分からず「進めない」と受け取られた。食べなくても進めることを明示する。
         if (typeof window.showToast === 'function') {
           window.showToast(wall.kind === 'kiln'
-            ? 'もう食べられない……食べなくても先へ進めるよ。入り直すと また食べられる'
-            : 'もう食べられない……この壁は近道だよ。食べなくても回り道で先へ進める。入り直すと また食べられる');
+            ? 'もう食べられない。食べなくても進める。入り直すと食べられる'
+            : 'もう食べられない。この壁は近道。回り道でも進める');
         }
       }
       return;
@@ -476,8 +476,8 @@ function updateStage8Field(dt: number = 0.016): void {
             ? `${interactPressLabel()} パンの壁を食べる （あと ${stage8EatState.eatsLeft}回）`
             : `${interactPressLabel()} パンの壁を食べる (近道・あと ${stage8EatState.eatsLeft}回)`)
           : (wall.kind === 'kiln'
-            ? 'パンの壁だ。今は もう食べられない'
-            : 'パンの壁(近道)だ。今は もう食べられない。回り道でも進めるよ'));
+            ? 'パンの壁。今は食べられない'
+            : 'パンの壁（近道）。今は食べられない。回り道でも進める'));
       }
     }
     break;

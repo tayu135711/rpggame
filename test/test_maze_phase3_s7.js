@@ -146,9 +146,9 @@ const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findSt
     /e\.stage7Lured = true/.test(s7Src) && !/\.chaseEvent = true/.test(s7Src.split('attractStage7GrillEnemies')[1] || ''));
   check('網: 踏んだ予告 (ジューッ音・湯気・気づいた表示) がある',
     /grillSizzle/.test(s7Src) && /spawnStage7SteamBurst/.test(s7Src) &&
-    /ジューッ！ 焼けたにおいでてきが気づいた！/.test(s7Src));
+    /鉄板のにおいで敵が気づいた/.test(s7Src));
   check('網: 近づいたときの案内が「踏むと寄る」内容',
-    /熱い鉄板だ！ 踏むと ジューッと焼けて てきが 寄ってくるよ/.test(s7Src));
+    /鉄板。踏むと敵が寄ってくる/.test(s7Src));
   check('網: 敵の数値 (HP・攻撃) を変える処理が無い',
     !/attractStage7GrillEnemies[\s\S]{0,1500}\.(hp|atk|attack|maxHp)\s*[-+*/]?=/.test(s7Src) &&
     !/updateStage7Gimmicks[\s\S]{0,9000}hp\s*-=/.test(s7Src));

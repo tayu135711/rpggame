@@ -93,7 +93,7 @@ check('速度: ブレーキで3まで落とせる(温度帯によらない)',
   && stage16TrolleyTargetSpeed('shade', true) === 3);
 check('案内: 温度帯の文が速い・ゆっくりを伝える',
   stage16ZoneToastText('shade').includes('速くなる')
-  && stage16ZoneToastText('sunny').includes('ゆっくり'));
+  && stage16ZoneToastText('sunny').includes('遅くなる'));
 
 // ---- 分岐 ----
 check('分岐: 既定の進路は本線の続き(選ばなくても本線を進む)',
@@ -230,12 +230,12 @@ check('操作: 停車中は↑発車・↓戻る・Z降車、走行中は↑加�
   && trolleySrc.includes("pressed(['a', 'arrowleft'])"));
 check('操作: ブレーキ長押しで途中停車し、↑再発車・↓逆走できる',
   trolleySrc.includes('midStop') && trolleySrc.includes('brakeHold')
-  && trolleySrc.includes('線路の途中で停まった'));
+  && trolleySrc.includes('線路の途中で停車'));
 check('詰み回避: ホームへ近づくと残り距離に合わせて減速して停まる(降り損ねなし)',
   trolleySrc.includes('approachingStation')
   && trolleySrc.includes('Math.max(0.45, remain * 0.65)'));
 check('詰み回避: 台が無いホームでは余り台が戻ってくる',
-  trolleySrc.includes('トロッコが ホームへ戻ってきた'));
+  trolleySrc.includes('トロッコがホームに戻った'));
 check('仲間: 荷台に一緒に乗る(後ろへ並べる)',
   trolleySrc.includes('fieldPartyModels.forEach') && trolleySrc.includes('behind'));
 check('看板: 分岐に行き先アイコンと光る矢印がある',

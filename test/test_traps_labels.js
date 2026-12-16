@@ -123,16 +123,16 @@ const jellyNearHintText = loadActualFunction('js/maze-generate.ts', 'jellyNearHi
 // ---- 近づいたときの案内 (2026/12/10 追加) ----
 console.log('近づいたときの案内:');
 {
-  check('とげ: 触れる前に避け方が分かる', /くりのいがだ/.test(trapNearHintText('thorn')) && /避けて通ろう/.test(trapNearHintText('thorn')));
-  check('杵: 影の予告が分かる', /もちつきの杵だ/.test(trapNearHintText('press')) && /影が濃くなったら/.test(trapNearHintText('press')));
-  check('はちみつ: 遅くなることが分かる', /はちみつの床だ/.test(trapNearHintText('honey')) && /足が遅くなる/.test(trapNearHintText('honey')));
-  check('炭酸: 吹き飛ばされることが分かる', /炭酸の吹き出し口だ/.test(trapNearHintText('soda')) && /吹き飛ばされる/.test(trapNearHintText('soda')));
+  check('とげ: 一言で当たると何が起きるか分かる', trapNearHintText('thorn') === 'くりのいが。当たるとダメージを受けて吹き飛ぶ');
+  check('杵: 一言で影の予告が分かる', trapNearHintText('press') === 'もちつきの杵。影が濃い場所に落ち、当たると吹き飛ぶ');
+  check('はちみつ: 一言で遅くなることが分かる', trapNearHintText('honey') === 'はちみつの床。乗ると移動が遅くなる');
+  check('炭酸: 一言で吹き飛ぶことが分かる', trapNearHintText('soda') === '炭酸の吹き出し口。泡の間は近づくと吹き飛ぶ');
   const rect = { minX: 0, maxX: 4, minZ: 0, maxZ: 4, kind: 'jelly' };
   check('ゼリー: 床の上は距離0', jellyRectDistance(rect, 2, 2) === 0);
   check('ゼリー: 床の縁までの距離', Math.abs(jellyRectDistance(rect, 7, 2) - 3) < 1e-9);
   check('ゼリー: 斜めの距離', Math.abs(jellyRectDistance(rect, 7, 8) - 5) < 1e-9);
-  check('ゼリー: 案内文が滑ることを伝える', jellyNearHintText('jelly') === 'ゼリーの床だ！ 乗ると滑って止まれないよ');
-  check('濡れた床: 案内文が滑ることを伝える', jellyNearHintText('wet') === '濡れた床だ！ 乗ると滑って止まれないよ');
+  check('ゼリー: 案内文が滑ることを伝える', jellyNearHintText('jelly') === 'ゼリーの床。乗ると滑る');
+  check('濡れた床: 案内文が滑ることを伝える', jellyNearHintText('wet') === '濡れた床。乗ると滑る');
   const genTs = read('js/maze-generate.ts');
   check('わな: 近づいた時点で案内を出す配線',
     /dist < TRAP_NEAR_HINT_RADIUS && !trapNearHintShownKinds\.has\(t\.kind\)/.test(genTs) &&

@@ -76,7 +76,8 @@ check('雰囲気文の食材ヒント欄が残っていない', !detailsHtml.inc
 check('ステージ情報は判断材料だけ(モンスターLvとギミック注意)', detailsHtml.includes('stage-detail-monsterlv') && detailsHtml.includes('stage-detail-caution') && !islandStage.includes('探索の特徴：'));
 check('胃袋0の理由表示がある', html.includes('id="stage-depart-stomach-note"') && html.includes('胃袋が空っぽ。出発を押すと非常食の案内が出るよ') && islandStage.includes('updateDepartStomachState'));
 check('パーティ表示に人数が出る', islandStage.includes('出発パーティ（${fighters.length}人）'));
-check('試練ボタンは詳細画面から外れている(2026/12/16)', (html.match(/id="btn-open-ex-stage-select"/g) || []).length === 0);
+// 2026/12/16: 試練ボタンは詳細画面から外された。出発ボタンは1つだけ
+check('出発ボタンが重複していない', (html.match(/id="btn-depart"/g) || []).length === 1 && !html.includes('id="btn-open-ex-stage-select"'));
 
 // --- パーティ描画の共通化: メインとイベントの両方が使う ---
 check('パーティ描画の共通関数がある', islandStage.includes('function renderStagePreviewParty'));

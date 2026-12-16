@@ -308,7 +308,7 @@ check('セーブ時にislandExpansionLevelを書き出す',
   save.includes('islandExpansionLevel: (typeof islandExpansionLevel'));
 check('ロード時にislandExpansionLevelを復元し、無いセーブは0扱い',
   save.includes('data.islandExpansionLevel')
-  && /islandExpansionLevel = \(typeof data\.islandExpansionLevel === 'number'\) \? [^:]+ : 0/.test(save));
+  && /islandExpansionLevel = \(typeof data\.islandExpansionLevel === 'number' && Number\.isFinite\(data\.islandExpansionLevel\)\) \? [^:]+ : 0/.test(save));
 check('島の境界の同期で地面(砂浜)と影の範囲も広げる',
   scene.includes('function syncIslandGroundForRadius')
   && scene.includes('syncIslandGroundForRadius(radius)')

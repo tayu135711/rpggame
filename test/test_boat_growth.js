@@ -152,7 +152,7 @@ console.log('\n[boat-growth] (a) 拡張レベル0〜3の部品');
 /* ---------- (b) 購入済みセーブで島を作ると正しい段階になる ---------- */
 console.log('\n[boat-growth] (b) セーブ読み込み時の同期');
 check('save.ts: islandExpansionLevel がセーブから復元される',
-  /islandExpansionLevel = \(typeof data\.islandExpansionLevel === 'number'\)/.test(save));
+  /islandExpansionLevel = \(typeof data\.islandExpansionLevel === 'number' && Number\.isFinite\(data\.islandExpansionLevel\)\)/.test(save));
 check('save.ts: loadGame が船の同期(refreshBoatGrowth)を呼ぶ',
   save.includes('window.refreshBoatGrowth'));
 check('save.ts: 船の同期は拡張レベルの復元より後で呼ばれる',

@@ -2942,7 +2942,9 @@ function placeBattleModels(): void {
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
-      const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
+      // 2026/12/16 修正: 無限の島の中ボス・最深部ボス(isInfiniteBoss)もボス扱いにし、
+      // 倒れるモーション+黒い霧とボス待機が効くようにする(数値・判定は不変)
+      const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss || e.isInfiniteBoss);
       // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
       const isNightmareClown = !!(e as any).isNightmareClown;
       // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
@@ -2950,6 +2952,9 @@ function placeBattleModels(): void {
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
       // 2026/12/13追加: 裏ボス ロックチョコゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
       const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
+      // 2026/12/16 追加: 海の生物ボス 沈んだ海神ベヒモスは横幅(長い腕)が大きいため、
+      // 通常ボスの幅上限で潰れないよう専用の高さ・幅上限で大きく見せる(数値・判定は不変)
+      const isBehemoth = !!e.type && e.type.name === ((window as any).BEHEMOTH_TYPE_NAME || '沈んだ海神ベヒモス');
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
@@ -2966,6 +2971,8 @@ function placeBattleModels(): void {
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
         : isGiantBoss
         ? ONIGIRI_LORD_GIANT_HEIGHT
+        : isBehemoth
+          ? 2.4
         : isStoneGolem
           ? 2.6
         : isNightmareClown
@@ -2982,7 +2989,7 @@ function placeBattleModels(): void {
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isBehemoth ? 4.6 : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
@@ -2990,8 +2997,9 @@ function placeBattleModels(): void {
       m.userData.baseScale = bScale;
       // 2026/12/03 追加: 巨大ボスの実寸(ワールド高さ)をカメラ側(battle-camera.ts)へ渡す。
       // カメラはこの値を見て、待機・行動カメラだけ少し引く(コマンドカメラは実寸で自動調整済み)。
-      m.userData.isGiantBoss = isGiantBoss || isDragonBoss;
-      if (isGiantBoss || isDragonBoss) giantBossWorldHeight = rawHeight * bScale;
+      // ベヒモスも巨大ボス扱いでカメラを少し引く(スマホ横持ちで頭がHPバーに隠れないため)
+      m.userData.isGiantBoss = isGiantBoss || isDragonBoss || isBehemoth;
+      if (isGiantBoss || isDragonBoss || isBehemoth) giantBossWorldHeight = rawHeight * bScale;
       // 2026/12/03 追加: ダメージ反応の大きさ判定用に最大HPを覚えておく
       // (おにぎりロードが「最大HPの何%か」で ひるみ方を変えるために使う。他の敵では未使用)。
       m.userData.maxHp = e.maxHp || 0;

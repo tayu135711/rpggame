@@ -938,6 +938,9 @@ function assetFallbackNowReady(model: any): boolean {
   const pending = model && model.userData && model.userData.assetFallbackPending;
   if (typeof pending !== 'string' || !pending) return false;
   const w: any = (typeof window !== 'undefined') ? window : {};
+  if (pending === 'behemoth') {
+    return typeof w.isBehemothAssetReady === 'function' && !!w.isBehemothAssetReady();
+  }
   if (pending === 'golem') {
     return typeof w.isStoneGolemAssetReady === 'function' && !!w.isStoneGolemAssetReady();
   }

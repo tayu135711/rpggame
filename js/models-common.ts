@@ -1831,6 +1831,8 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, mixerMs);
   // 2026/12/13 追加: 裏ボス ロックチョコゴーレム(models-stone-golem.ts)の動きを進める
   if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, mixerMs);
+  // 2026/12/16 追加: 海の生物ボス 沈んだ海神ベヒモス(models-drowned-behemoth.ts)の動きを進める
+  if (model?.userData?.behemothMixer && typeof (window as any).updateBehemothMixer === 'function') (window as any).updateBehemothMixer(model, mixerMs);
   // 輪郭線の距離補正 (桜餅など updateOutlineForDistance を持つモデルだけ)
   const distanceUpdater = model?.userData?.updatePresentationForDistance
     || model?.userData?.updateOutlineForDistance;

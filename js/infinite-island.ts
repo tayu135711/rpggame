@@ -13,7 +13,7 @@
    ステージ17(菌王)クリア後、しんかい・封印海域(第4海域)に現れる霧の島から
    30階層の地下迷宮へ潜る。ボスラッシュ(戦闘の消耗戦)とは住み分ける探索型で、
    階層はシードで毎回違う迷路になる。10・20階に中ボスと回復泉・帰還の門、
-   30階に最深部のボス「しんかいの主」。制覇報酬は家具「深海の記念碑」と
+   30階に最深部のボス「沈んだ海神ベヒモス」(旧・しんかいの主)。制覇報酬は家具「深海の記念碑」と
    星5装備「しんかいのくつ」(初回のみ)。
 
    島へ戻れば全回復する現行仕様のため、チェックポイント(10・20階)の価値は
@@ -40,11 +40,13 @@ const INFINITE_BOSSES: Record<number, { typeIdx: number; targetHp: number; targe
   // 20階: カビカビ船長(イベント101の難破船の主)。菌王の余波のカビを束ねる存在として、
   // 深層の門番に置く。ボスラッシュの対戦表に無い。
   20: { typeIdx: 59, targetHp: 8200, targetAtk: 98 },
-  // 30階: しんかいの主(新規ボス)。図鑑対象外として扱うため新種は登録せず、
-  // ギョロリ大王の姿を深海色に染めて名前・技を差し替える(捕獲不可)。
+  // 30階: 沈んだ海神ベヒモス(海の生物ボス)。図鑑対象外として扱うため新種は
+  // 登録せず、ギョロリ大王の土台に Polyfork「The Drowned Behemoth」GLBの
+  // 姿・名前・技を差し替える(捕獲不可)。2026/12/16 ユーザー依頼で組み込み。
+  // 数値・報酬・解放条件は旧「しんかいの主」の現行値のまま。
   // 強さはボスラッシュ最終戦(HP約12100・攻撃134・4回×50%)と同格を目安に、
   // 単独戦(全回復で挑める)として HP12400・攻撃126・3回×60% にした
-  30: { typeIdx: 80, targetHp: 12400, targetAtk: 126, displayName: 'しんかいの主' },
+  30: { typeIdx: 80, targetHp: 12400, targetAtk: 126, displayName: '沈んだ海神ベヒモス' },
 };
 
 /** 10階ごとの節目報酬(生涯一度だけ。制覇報酬とは別) */
@@ -451,29 +453,59 @@ function spawnInfiniteBoss(floor: number, x: number, z: number): void {
     rewardBaseHp: Math.round(def.targetHp * 0.5),
   };
   if (def.displayName) {
-    // しんかいの主: 新種は登録せず、姿・名前・技を差し替える
+    // 沈んだ海神ベヒモス: 新種は登録せず、姿・名前・技を差し替える。
+    // 戦闘モデルは type.build 差し替え、フィールドの姿は下で作り直す。
+    // 先読みが間に合わない場合は手組み代替モデルのまま戦う(戦闘中差し替えなし)。
+    if (typeof (window as any).preloadBehemothGlb === 'function') (window as any).preloadBehemothGlb();
     overrides.name = def.displayName;
+    if (typeof (window as any).buildBehemothModel === 'function') {
+      overrides.build = (window as any).buildBehemothModel;
+    }
     overrides.element = 'water';
-    overrides.moveName = 'しんかいのうずしお';
+    overrides.moveName = '沈んだ海神のうずしお';
     overrides.ultimateMotion = 'breath';
     overrides.ultimateEffect = 'dispel';
-    overrides.ultimateDesc = 'しんかいの大うずしおを まきおこす。てき 全員の 強化効果を すべて 洗い流してしまう';
+    overrides.ultimateDesc = '沈んだ海神の大うずしおを まきおこす。てき 全員の 強化効果を すべて 洗い流してしまう';
     overrides.summonAllyIndices = [18, 21, 22];
     overrides.summonMoveName = '深海の魚たちを よびだす';
     overrides.bodySlam = true;
     overrides.fleeResistance = 0.97;
-    // 深海色に染める (目の色は変えない)
-    if (e.mesh && typeof e.mesh.traverse === 'function') {
-      e.mesh.traverse((child: any) => {
-        if (child.material && child.material.color && typeof child.material.color.multiplyScalar === 'function') {
-          child.material = child.material.clone();
-          child.material.color.multiplyScalar(0.55);
-          if (child.material.emissive) child.material.emissive.setHex(0x0a2a3a);
-        }
-      });
-    }
   }
   e.type = Object.assign({}, e.type, overrides);
+  if (def.displayName && typeof (window as any).buildBehemothModel === 'function' && e.mesh) {
+    // フィールドの姿もベヒモスへ作り直す(位置・向き・「！」マーカーは引き継ぐ)。
+    // 横幅(長い腕)が大きいため、通常ボスより広い幅上限で大きく立たせる。
+    const old = e.mesh;
+    const mesh = (window as any).buildBehemothModel();
+    if (typeof (window as any).enhanceCharacterModel === 'function') {
+      (window as any).enhanceCharacterModel(mesh, e.assetEnhanceOpts || { outlineColor: 0x2d2030 });
+    }
+    e.assetNormalize = { height: 3.4, span: 5.6, markerScale: 2.3 };
+    let markerPlace: { topY: number; scale: number } | null = null;
+    if (typeof normalizeFieldBossMesh === 'function') {
+      const normalized = normalizeFieldBossMesh(mesh, e.assetNormalize.height, e.assetNormalize.span);
+      e.labelHeight = normalized.height + 0.5;
+      markerPlace = { topY: normalized.topY, scale: normalized.scale };
+    }
+    mesh.position.copy(old.position);
+    mesh.rotation.copy(old.rotation);
+    // 「！」マーカー(Sprite)だけ旧モデルから移す
+    const sprites = (old.children || []).filter((c: any) => c && c.isSprite);
+    sprites.forEach((marker: any) => {
+      old.remove(marker);
+      mesh.add(marker);
+      mesh.userData.chaseMarker = marker;
+      if (markerPlace && typeof placeFieldBossMarker === 'function') {
+        placeFieldBossMarker(marker, markerPlace.topY, markerPlace.scale, e.assetNormalize.markerScale);
+      }
+    });
+    if ((window as any).scene) {
+      (window as any).scene.remove(old);
+      (window as any).scene.add(mesh);
+    }
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(old);
+    e.mesh = mesh;
+  }
 }
 
 /** 階層を作る */
@@ -634,6 +666,8 @@ function beginInfiniteIslandRun(startFloor: number): void {
   if (typeof showToast === 'function') {
     showToast(floor > 1 ? `🌊 無限の島 ${floor}Fから再開！` : '🌊 無限の島へ潜ろう！ 30Fの最深部を目指そう');
   }
+  // 30FボスのGLBを潜行開始時点で先読みしておく(間に合わなければ代替モデルのまま)
+  if (typeof (window as any).preloadBehemothGlb === 'function') (window as any).preloadBehemothGlb();
   setupInfiniteFloor(floor);
 }
 
@@ -732,7 +766,7 @@ function onInfiniteBossVictory(e: any): void {
     if (clearedNow) {
       if (typeof showDialogue === 'function') {
         showDialogue([
-          { name: '', text: 'しんかいの主は、深い水の底へ 静かに沈んでいった。' },
+          { name: '', text: '沈んだ海神ベヒモスは、深い水の底へ 静かに沈んでいった。' },
           // 2026/12/16 修正(ステージ13〜17点検): 繰り返し制覇では記念碑と
           // 靴は出ない(初回のみ)ため、現れたとは言わない文にする。
           { name: '', text: firstClear

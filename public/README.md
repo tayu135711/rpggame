@@ -29,6 +29,7 @@ https://github.com/tayu135711/rpggame
 - 3D models by Quaternius (CC0) — Ultimate Platformer Pack 同梱 Food_Monsters（大きさなどを改変、modified）
 - 3D models by Mint (CC0) — ゆで卵・チーズケーキ・クロワッサン・アボカド（目・口の追加と大きさなどを改変、modified）
 - "Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0（大きさなどを改変）
+- "The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0（大きさなどを改変）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人
 - Three.js は MIT ライセンスです

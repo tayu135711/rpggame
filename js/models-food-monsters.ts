@@ -232,7 +232,8 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
     played[kind] = anim.start;
     playFoodMonsterClip(model, kind, typeof anim.duration === 'number' ? anim.duration : undefined);
   };
-  trigger(ud.defeatAnim, 'death');
+  // 2026/12/16: ボスの最後のセリフ中(hold)は死亡クリップを始めない。倒れ始めてから流す
+  if (!(ud.defeatAnim && ud.defeatAnim.phase === 'hold')) trigger(ud.defeatAnim, 'death');
   if (!ud.defeatAnim) {
     trigger(ud.atkAnim, 'attack');
     // 2026/12/16 モーション点検loop12: 攻撃中に被弾クリップへ置き換えると、

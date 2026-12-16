@@ -6147,7 +6147,18 @@ function wallPenetrationDepth(w: any, x: number, z: number, radius: number): num
 
 function collidesWithWalls(x: number, z: number, radius: number, fromX?: number, fromZ?: number): boolean {
   for (const w of mazeWallColliders) {
-    const depth = wallPenetrationDepth(w, x, z, radius);
+    // 2026/12/16 軽量化: 半径ぶん広げた矩形の外にある壁は、めり込み深さが
+    // 必ず0以下なので計算せず除く。矩形までの二乗距離でも除き、
+    // wallPenetrationDepth の呼び出しと平方根は当たった壁だけにする。
+    // 判定結果は従来と同一。
+    if (x < w.minX - radius || x > w.maxX + radius || z < w.minZ - radius || z > w.maxZ + radius) continue;
+    const cx = Math.max(w.minX, Math.min(x, w.maxX));
+    const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
+    const dx = x - cx, dz = z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= radius * radius) continue;
+    const depth = d2 > 0 ? radius - Math.sqrt(d2)
+      : radius + Math.min(x - w.minX, w.maxX - x, z - w.minZ, w.maxZ - z);
     if (depth <= 0) continue;
     // 2026/12/09 修正(詰み防止): すでに壁の中にいる(家の退出・ワープなどで入ってしまった)
     // ときは、めり込みが深くならない動きだけは許す。以前は内側から出る動きまで止めて、

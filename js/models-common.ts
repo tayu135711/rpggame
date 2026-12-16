@@ -1258,6 +1258,15 @@ function attachEquipmentVisuals(model: any, fighter: Fighter) {
       hat.position.set(centerX, topY - headHeight * 0.06, centerZ);
     }
     model.add(hat);
+    // loop58: ブロック型主人公の頭はクリップで動く独立ノードなのに、帽子は
+    // モデル根元に付いていて攻撃・支援・倒れる動きで頭だけ離れていた。
+    // 配置した見た目を保ったまま頭ノードへ付け替え、頭に追従させる
+    // (コック帽が頭の子なのと同じ作法。寸法・位置の計算は従来どおり)。
+    if (model.userData.isBlockyHero && model.userData.head
+      && typeof model.userData.head.attach === 'function') {
+      model.updateMatrixWorld?.(true);
+      model.userData.head.attach(hat);
+    }
   }
   // 3Dモデルの主人公は、服・足の装備を「服の絵」で表す(blockyOutfitParts)ので、マント・ブーツの小物は出さない
   // (出すと、円すい形のマントが脚にかぶさってスカートのように見えた)。帽子とオーラは従来どおり

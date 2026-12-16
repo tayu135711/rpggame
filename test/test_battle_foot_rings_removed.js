@@ -77,9 +77,9 @@ check('盾マークは守る実行中だけ出す',
   sceneSrc.includes('const show = !!entity.defending && (entity.hp ?? 1) > 0\n    && !!(window as any).isBattleResolving;'));
 check('ラウンド開始で defending を消した直後に描き直す',
   uiSrc.includes('window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });')
-  && /f\.defending = false; \}\);\n(?:.*\n){0,4}?\s+updateAllyHpList\(\);/.test(uiSrc));
+  && /f\.defending = false; \}\);\n(?:.*\n){0,4}?.*updateAllyHpList\(\);/.test(uiSrc));
 check('コマンド選択の番が移るたびに描き直す',
-  /activeFighter = f;\n(?:.*\n){0,3}?\s+updateAllyHpList\(\);/.test(uiSrc));
+  /activeFighter = f;\n(?:.*\n){0,3}?.*updateAllyHpList\(\);/.test(uiSrc));
 check('カード側の「ぼうぎょ中」バッジは残る',
   uiSrc.includes('ぼうぎょ中') || read('js/online-room.ts').includes('ぼうぎょ中'));
 

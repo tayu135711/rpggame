@@ -92,7 +92,7 @@ if (pw) {
   check('対戦中は先読みしない', pw.includes('isRoomBattlePresentationActive'));
   check('戦闘が始まったら中断して片付ける', pw.includes('battleStarted()'));
   check('1体ずつ間隔を空けて生成する(setTimeout の分割実行)', pw.includes('setTimeout(stepPrewarm, 40)'));
-  check('戦闘配置と同じ enhanceCharacterModel を通す', pw.includes('enhanceCharacterModel(model, { outlineColor: job.outline, accentColor: job.accent })'));
+  check('戦闘配置と同じ enhanceCharacterModel を通す', pw.includes('enhanceCharacterModel(model, { outlineColor: job.outline })'));
   check('味方は getAllFighters から集める', pw.includes('getAllFighters'));
   check('進化した味方は evolvedBuild で先読みする', pw.includes('tr.evolvedBuild({ ally: true })'));
   check('主人公は buildHeroModel(形態の生成入口)で先読みする', pw.includes('buildHeroModel'));

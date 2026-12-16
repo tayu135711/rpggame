@@ -319,6 +319,71 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
+ * 2026/12/16 追加(バフ・デバフのモーション時間): 戦闘仮想時計(battleNow)で
+ * ms ぶん待つ。速度倍率・ヒットストップ/スローモーションは battleNow の
+ * 進み方にそのまま追随し、縦持ちゲート・タブ非表示の間は解決しない
+ * (実時間で消費しない)。startAt を渡すとモーション開始時刻からの
+ * 経過で数えるため、効果発生(42%地点)や終了+余韻を姿勢とそろえられる。
+ * 待ち中に戦闘自体が終わったら(開始時にあった battleState が消えたら)
+ * 取り残されて次の行動を塞がないよう解決する。
+ */
+function waitBattleVirtualMs(ms: number, startAt?: number): Promise<void> {
+  const hasClock = typeof window.battleNow === 'function';
+  const start = hasClock
+    ? (typeof startAt === 'number' ? startAt : window.battleNow())
+    : 0;
+  const hadBattleState = !!(window as any).battleState;
+  return new Promise((resolve) => {
+    // 安全弁: 縦持ち・非表示でないのに仮想時計が500ms実時間まったく
+    // 進まない場合は、描画ループが戦闘分岐にいない異常として解決し、
+    // 行動キューを塞がない(ヒットストップ/スロー中も時計は進み続ける)。
+    let lastVirtual = hasClock ? window.battleNow() : 0;
+    let lastAdvanceReal = Date.now();
+    const tick = () => {
+      const blocked = (typeof (window as any).isPortraitOrientationBlocked === 'function'
+        && (window as any).isPortraitOrientationBlocked())
+        || (typeof document !== 'undefined' && document.hidden);
+      if (blocked) {
+        lastAdvanceReal = Date.now();
+      } else {
+        if (hadBattleState && !(window as any).battleState) { resolve(); return; }
+        if (!hasClock || window.battleNow() - start >= ms) { resolve(); return; }
+        const virtualNow = window.battleNow();
+        if (virtualNow !== lastVirtual) { lastVirtual = virtualNow; lastAdvanceReal = Date.now(); }
+        else if (Date.now() - lastAdvanceReal > 500) { resolve(); return; }
+      }
+      window.setTimeout(tick, 16);
+    };
+    tick();
+  });
+}
+(window as any).waitBattleVirtualMs = waitBattleVirtualMs;
+
+/**
+ * 支援技の時間配分(仮想ms)。duration=モーション総尺、
+ * effectDelay=効果発生(42%地点)、ring=発動点から出す輪の長さ
+ * (残り58%+短い余韻)、remainder=効果発生から次へ進むまでの待ち。
+ * durationOverride は桜餅全体バフ(1950ms)用。
+ */
+function supportEffectTiming(role: string, durationOverride?: number): {
+  durationMs: number; effectDelayMs: number; ringMs: number; remainderMs: number; afterglowMs: number;
+} {
+  const fallback: Record<string, number> = { buff: 1750, taunt: 1650, heal: 1750, revive: 2050, debuff: 1650 };
+  const durationMs = (typeof durationOverride === 'number' && durationOverride > 0)
+    ? durationOverride
+    : (typeof window.getSupportSkillMotionDuration === 'function')
+      ? window.getSupportSkillMotionDuration(role) : (fallback[role] || 1650);
+  const effectDelayMs = (typeof (window as any).getSupportSkillEffectDelayMs === 'function')
+    ? (window as any).getSupportSkillEffectDelayMs(role, durationMs)
+    : Math.round(durationMs * 0.42);
+  const afterglowMs = (typeof (window as any).SUPPORT_AFTERGLOW_MS === 'number')
+    ? (window as any).SUPPORT_AFTERGLOW_MS : 120;
+  const remainderMs = Math.max(0, durationMs - effectDelayMs) + afterglowMs;
+  return { durationMs, effectDelayMs, ringMs: remainderMs, remainderMs, afterglowMs };
+}
+(window as any).supportEffectTiming = supportEffectTiming;
+
+/**
  * 2026/12/11 追加(ボス捕獲の一般化): そのボスを通常プレイで倒した回数。
  * 記録は loreBossDefeatCounts(ボス撃破時に加算)。記録が無い旧セーブでも、
  * そのボスのステージをクリア済みなら「1回は倒した」として扱う。
@@ -4723,10 +4788,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   logAction(e.type.name, String(skill.name || 'とくぎ'));
 
   if (role === 'heal') {
-    // 2026/12/13 変更: 回復・バフ系は支援モーションで長く見せる(効果時点は従来どおり280ms後)
+    // 2026/12/16 変更: 回復・バフ系は支援モーションで長く見せる。構え→発動(42%地点)で効果・数字・ログ・輪・反応を出す
+    const arenaHealTiming = supportEffectTiming('heal');
+    const arenaHealStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
     if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'heal');
-    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'heal');
-    await wait(280);
+    await waitBattleVirtualMs(arenaHealTiming.effectDelayMs, arenaHealStartAt);
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'heal', { durationMs: arenaHealTiming.ringMs });
     if (!battleState) return;
     const healTargets = (skill.target === 'single')
       ? hurtAllies.slice(0, 1)
@@ -4766,7 +4833,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       const arenaHealBuffApplied = !!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct);
       const arenaHealBuffMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
       if (arenaHealBuffApplied && !healTargets.includes(t) && arenaHealBuffMesh && arenaHealBuffMesh !== mesh) {
-        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(arenaHealBuffMesh, skillElement, 'buff');
+        if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(arenaHealBuffMesh, skillElement, 'buff', { durationMs: arenaHealTiming.ringMs });
         if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(arenaHealBuffMesh, 'buff');
       }
     });
@@ -4834,14 +4901,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     if (arenaHealEffectAny && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
     updateHpBar();
-    await wait(1120); // 支援モーションの余韻まで見せる
+    await waitBattleVirtualMs(arenaHealTiming.durationMs + arenaHealTiming.afterglowMs, arenaHealStartAt); // 拡散〜余韻まで見せる
     return;
   }
 
   if (role === 'revive') {
+    const arenaReviveTiming = supportEffectTiming('revive');
+    const arenaReviveStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
     if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'revive');
-    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'revive');
-    await wait(280);
+    await waitBattleVirtualMs(arenaReviveTiming.effectDelayMs, arenaReviveStartAt);
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'revive', { durationMs: arenaReviveTiming.ringMs });
     if (!battleState) return;
     const revivePct = (typeof skill.revivePct === 'number' && skill.revivePct > 0) ? skill.revivePct : 0.55;
     const revived = skill.reviveAll ? faintedAllies : faintedAllies.slice(0, 1);
@@ -4884,13 +4953,15 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     updateHpBar();
     updateAllyHpList();
-    await wait(1370); // 支援モーションの余韻まで見せる
+    await waitBattleVirtualMs(arenaReviveTiming.durationMs + arenaReviveTiming.afterglowMs, arenaReviveStartAt); // 拡散〜余韻まで見せる
     return;
   }
 
   if (role === 'taunt') {
+    const arenaTauntTiming = supportEffectTiming('taunt');
+    const arenaTauntStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
     if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'taunt');
-    await wait(280);
+    await waitBattleVirtualMs(arenaTauntTiming.effectDelayMs, arenaTauntStartAt);
     if (!battleState) return;
     (e as any).tauntTurns = skill.tauntTurns || 3;
     if (skill.selfDefBuffMult) {
@@ -4898,7 +4969,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       e.defBuffMult = mergedEnemySelfDef.mult;
       e.defBuffTurns = mergedEnemySelfDef.turns;
     }
-    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'buff');
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'buff', { durationMs: arenaTauntTiming.ringMs });
     if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'buff');
     if (skill.counterTurns) {
       (e as any).counterStanceTurns = skill.counterTurns;
@@ -4915,14 +4986,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     battleState.targetIdx = Math.max(0, battleState.enemies.indexOf(e));
     updateHpBar();
     if (typeof updateEnemyTargetRow === 'function') updateEnemyTargetRow();
-    await wait(1020); // 支援モーションの余韻まで見せる
+    await waitBattleVirtualMs(arenaTauntTiming.durationMs + arenaTauntTiming.afterglowMs, arenaTauntStartAt); // 拡散〜余韻まで見せる
     return;
   }
 
   if (role === 'buff') {
+    const arenaBuffTiming = supportEffectTiming('buff');
+    const arenaBuffStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
     if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'buff');
-    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'buff');
-    await wait(280);
+    await waitBattleVirtualMs(arenaBuffTiming.effectDelayMs, arenaBuffStartAt);
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'buff', { durationMs: arenaBuffTiming.ringMs });
     if (!battleState) return;
     let buffTargets: BattleEnemy[];
     if (skill.target === 'single') {
@@ -4944,7 +5017,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
       // loop31: 術者本人は宣言で支援モーション+輪が出ているため、対象側の
       // 輪・反応を重ねない(味方バフ・協力バフ再生と同じ)。
-      if (arenaBuffApplied && tMesh && tMesh !== mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
+      if (arenaBuffApplied && tMesh && tMesh !== mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff', { durationMs: arenaBuffTiming.ringMs });
       if (arenaBuffApplied && tMesh && tMesh !== mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
     });
     // 2026/12/14 修正(朝までのバグ見つけ): バフ+回復複合技(ほくほくガード等)は
@@ -5015,7 +5088,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`<span style="color:var(--blue);">${escapeHtml(e.type.name)} の 「${escapeHtml(String(skill.name || 'とくぎ'))}」！</span>`);
     }
     updateHpBar();
-    await wait(1120); // 支援モーションの余韻まで見せる
+    await waitBattleVirtualMs(arenaBuffTiming.durationMs + arenaBuffTiming.afterglowMs, arenaBuffStartAt); // 拡散〜余韻まで見せる
     return;
   }
 
@@ -5853,10 +5926,12 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, skill ? 'skill' : 'attack', skill ? 1 : 0.5);
 
   if (skill && skill.healPct) {
-    // 水: 攻撃せず自己回復。2026/12/13 変更: 支援モーションで長く見せる(効果時点は従来どおり280ms後)。
+    // 水: 攻撃せず自己回復。2026/12/16 変更: 発動点(42%)で効果・数字・ログを出す。
+    const enemyHealTiming = supportEffectTiming('heal');
+    const enemyHealStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
     if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'heal');
-    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'heal');
-    await wait(280);
+    await waitBattleVirtualMs(enemyHealTiming.effectDelayMs, enemyHealStartAt);
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'heal', { durationMs: enemyHealTiming.ringMs });
     if (!battleState) return;
     // 2026/12/03 修正(dw): 水属性ボスの自己回復は BOSS_WATER_HEAL_PCT(0.15)。
     // 仲間の回復は ELEMENT_SKILLS.water の healPct 0.32 のまま。
@@ -5878,16 +5953,18 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (e.hp > hpBefore) logHeal(e.type.name, e.hp - hpBefore);
     else log(`${escapeHtml(e.type.name)} の HPは まんたんだ！`);
     updateHpBar();
-    await wait(1120); // 支援モーションの余韻まで見せる
+    await waitBattleVirtualMs(enemyHealTiming.durationMs + enemyHealTiming.afterglowMs, enemyHealStartAt); // 拡散〜余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
     if (followUpMult === null && typeof maybeChargeBossUltimate === 'function') maybeChargeBossUltimate(e);
     return;
   }
   // 2026/08/20 追加: 自然(なかまをまもる)は敵全員をかたくする防御バフ。
   if (skill && skill.defBuffMult) {
+    const enemyBuffTiming = supportEffectTiming('buff');
+    const enemyBuffStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
     if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'buff');
-    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'buff');
-    await wait(280);
+    await waitBattleVirtualMs(enemyBuffTiming.effectDelayMs, enemyBuffStartAt);
+    if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'buff', { durationMs: enemyBuffTiming.ringMs });
     if (!battleState) return;
     const livingEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     livingEnemies.forEach((en: BattleEnemy) => {
@@ -5900,13 +5977,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       const enMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(en) : en.mesh;
       // loop31: 術者本人は宣言で支援モーション+輪が出ているため重ねない
       // (味方バフ・アリーナ敵バフ・協力バフ再生と同じ)。
-      if (enMesh && enMesh !== mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff');
+      if (enMesh && enMesh !== mesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(enMesh, enemyElement, 'buff', { durationMs: enemyBuffTiming.ringMs });
       if (enMesh && enMesh !== mesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(enMesh, 'buff');
     });
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     log(`<span style="color:var(--blue);">${e.type.name} は なかまを まもる たいせいを とった！</span>`);
-    await wait(1120); // 支援モーションの余韻まで見せる
+    await waitBattleVirtualMs(enemyBuffTiming.durationMs + enemyBuffTiming.afterglowMs, enemyBuffStartAt); // 拡散〜余韻まで見せる
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
     if (followUpMult === null && typeof maybeChargeBossUltimate === 'function') maybeChargeBossUltimate(e);
     return;
@@ -5928,9 +6005,11 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     const faintedEnemies = faintedPool.filter((en: BattleEnemy) => en.hp <= 0
       && (typeof (window as any).isLightReviveEligible !== 'function' || (window as any).isLightReviveEligible(en)));
     if (faintedEnemies.length > 0) {
+      const enemyReviveTiming = supportEffectTiming('revive');
+      const enemyReviveStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
       if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(mesh, 'revive');
-      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'revive');
-      await wait(280);
+      await waitBattleVirtualMs(enemyReviveTiming.effectDelayMs, enemyReviveStartAt);
+      if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'revive', { durationMs: enemyReviveTiming.ringMs });
       if (!battleState) return;
       const revivePct = (typeof window.ENEMY_LIGHT_REVIVE_PCT === 'number') ? window.ENEMY_LIGHT_REVIVE_PCT : 0.30;
       const revived = skill.reviveAll ? faintedEnemies : faintedEnemies.slice(0, 1);
@@ -5968,7 +6047,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       });
       updateHpBar();
       updateAllyHpList();
-      await wait(1370); // 支援モーションの余韻まで見せる
+      await waitBattleVirtualMs(enemyReviveTiming.durationMs + enemyReviveTiming.afterglowMs, enemyReviveStartAt); // 拡散〜余韻まで見せる
       // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
       if (followUpMult === null && typeof maybeChargeBossUltimate === 'function') maybeChargeBossUltimate(e);
       return;

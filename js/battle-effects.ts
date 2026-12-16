@@ -1135,22 +1135,26 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
  *  蒸したての桜餅がぷるんと跳ね、巾着から甘い粒をまく。
  *  腕は使わず、体・葉スカート・塩漬けの花・巾着だけで成立させる。
  *  既存「ほくほく」はこの形へ置き換え、二重には動かさない。
- *  効果の発生時点・数値・持続ターンは呼び出し側の従来どおりで、ここは見た目だけ。 */
+ *  数値・持続ターン(現行3ターン)は不変で、ここは見た目だけ。
+ *  2026/12/16 変更(ユーザー要望「バフ・デバフ系をもっと時間を作って」):
+ *  総尺1600→1950ms。内部境界は旧 effectAt 0.325 が支援共通の発動点
+ *  0.42 に来るよう前後を比例配分した(構え区間は伸ばし、拡散〜余韻も
+ *  順序と相対間隔を保ったまま残り58%へ収める)。 */
 const SAKURAMOCHI_BUFF_MOTION = {
-  durationMs: 1600,
+  durationMs: 1950,
   timeline: {
-    crouchEnd: 0.175,        // 0〜280ms: 潰れて溜める
-    stretchEnd: 0.325,       // 280〜520ms: 伸びて跳ねる
-    peakEnd: 0.475,          // 520〜760ms: 巾着が開き、塩漬けの花が開く山
-    scatterEnd: 0.70,        // 760〜1120ms: 粒が味方へ届き、揺れが収まる
+    crouchEnd: 0.226,        // 0〜441ms: 潰れて溜める
+    stretchEnd: 0.42,        // 441〜819ms: 伸びて跳ねる(819ms=発動点)
+    peakEnd: 0.549,          // 819〜1071ms: 巾着が開き、塩漬けの花が開く山
+    scatterEnd: 0.742,       // 1071〜1447ms: 粒が味方へ届き、揺れが収まる
     // 表情: 溜め(しゃがみ)は通常の閉じ目、二段目の頂点では喜、
     // 着地の瞬間は閉じ目、揺れが収まったら通常へ戻す
-    expressionStart: 0.34,
-    expressionEnd: 0.62,
-    crouchBlinkEnd: 0.175,
-    landingBlinkFrom: 0.70,
-    landingBlinkTo: 0.84,
-    effectAt: 0.325,
+    expressionStart: 0.433,
+    expressionEnd: 0.674,
+    crouchBlinkEnd: 0.226,
+    landingBlinkFrom: 0.742,
+    landingBlinkTo: 0.863,
+    effectAt: 0.42,
   },
   body: {
     crouchY: 0.07, crouchScaleX: 0.10, crouchScaleY: 0.14,
@@ -1168,7 +1172,7 @@ const SAKURAMOCHI_BUFF_MOTION = {
   particles: {
     steamCount: 6, grainCount: 10, // 合計16個で支援演出の上限内
     steamColor: 0xfff4e0, grainColors: [0xffd36e, 0xff9fca, 0xfff3d6],
-    effectDurationMs: 1050,
+    effectDurationMs: 1100, // 発動819msから拡散〜余韻の終わり(1950ms)手前まで。総粒子数は不変
     steamSize: 0.075,
     grainSize: 0.055, arcHeight: 0.85,
   },
@@ -1179,12 +1183,37 @@ const SAKURAMOCHI_BUFF_MOTION = {
 };
 if (typeof window !== 'undefined') (window as any).SAKURAMOCHI_BUFF_MOTION = SAKURAMOCHI_BUFF_MOTION;
 
-/** 支援技モーションの長さ(ms)。攻撃技(1150〜1900ms)と同程度にし、
- *  構え→発動→効果が届く→余韻が見える長さにする(2026/12/13 ユーザー要望)。
- *  効果そのものの発生時点・数値は呼び出し側の従来どおりで、ここは見た目だけ。 */
+/** 支援技モーションの長さ(戦闘仮想時計のms)。
+ *  2026/12/16 変更(ユーザー要望「バフ・デバフ系をもっと時間を作って
+ *  モーションしてほしい」): バフ/回復1400→1750、デバフ/挑発1300→1650、
+ *  復活1650→2050、桜餅全体バフ1600→1950、受け側反応900→1100。
+ *  効果・数字・ログ・輪・受け側反応の開始は、構えの山である42%地点へ
+ *  寄せ、残り58%で効果が広がって余韻から戻る配分にする。攻撃モーション
+ *  長・当たる瞬間・ダメージ・効果量・持続ターン・成功率・MPは不変。 */
+const SUPPORT_EFFECT_AT_RATIO = 0.42;
+const SUPPORT_AFTERGLOW_MS = 120; // モーション終了後の短い余韻(仮想ms)
 function getSupportSkillMotionDuration(role: string = 'buff'): number {
-  const durations: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };
-  return durations[role] || 1300;
+  const durations: Record<string, number> = { buff: 1750, taunt: 1650, heal: 1750, revive: 2050, debuff: 1650 };
+  return durations[role] || 1650;
+}
+/** 支援モーション開始から効果発生(42%地点)までの仮想ms。durationMs は桜餅等の上書き用。 */
+function getSupportSkillEffectDelayMs(role: string = 'buff', durationMs?: number): number {
+  const duration = (typeof durationMs === 'number' && durationMs > 0)
+    ? durationMs : getSupportSkillMotionDuration(role);
+  return Math.round(duration * SUPPORT_EFFECT_AT_RATIO);
+}
+/** 2026/12/16 変更ぶんの延長量(仮想ms)。協力・対戦は対象ごとの効果
+ *  イベント待ちを延ばさず、技宣言側だけをこの分だけ延ばすために使う。 */
+function getSupportSkillMotionExtensionMs(role: string = 'buff'): number {
+  const before: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };
+  return getSupportSkillMotionDuration(role) - (before[role] || 1300);
+}
+/** reduced-motion では長さ・効果発生時点を変えず、振幅だけを抑える倍率。 */
+function supportReducedMotionAmp(): number {
+  try {
+    return (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0.25 : 1;
+  } catch (e) { return 1; }
 }
 
 // 2026/12/14 リリース前点検: 支援技・受け側反応・アイテム使用は rAF で体を動かすが、
@@ -1271,18 +1300,25 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   // forward: 前に出る距離(+は敵側へ。デバフだけ後ろに下がるのでマイナス)。
   // hop: 跳ぶ高さ(デバフはマイナスで身を引くように沈む)。spin: 回る角度(回復は1回転、復活は半回転)。
   // armRaise: 両腕を前に上げる角度。armSpread: 腕を横に開く角度。
-  // 2026/12/13 変更(ユーザー要望): 回復・バフ系が一瞬で終わって使っているか
-  // 分からなかったため、攻撃技と同程度の長さにした(buff/heal 1400ms、
-  // taunt/debuff 1300ms、revive 1650ms)。効果の発生時点と数値は不変で、
-  // 呼び出し側が終わりまで待つことで構え→発動→余韻が見える。
+  // 2026/12/16 変更(ユーザー要望): 構え→発動(42%)→効果が広がる→余韻が
+  // 読めるよう長くした(buff/heal 1750ms、taunt/debuff 1650ms、
+  // revive 2050ms)。数値・効果量は不変で、効果の発生時点は呼び出し側が
+  // getSupportSkillEffectDelayMs の42%地点へ寄せる。
   const profiles: Record<string, { duration: number; forward: number; hop: number; spin: number; armRaise: number; armSpread: number }> = {
-    buff: { duration: 1400, forward: 0.42, hop: 0.34, spin: 0, armRaise: 1.25, armSpread: 0.35 },
-    taunt: { duration: 1300, forward: 0.38, hop: 0.30, spin: 0, armRaise: 0.90, armSpread: 0.65 },
-    heal: { duration: 1400, forward: 0.20, hop: 0.26, spin: Math.PI * 2, armRaise: 1.00, armSpread: 0.15 },
-    revive: { duration: 1650, forward: 0.30, hop: 0.46, spin: Math.PI, armRaise: 1.45, armSpread: 0.45 },
-    debuff: { duration: 1300, forward: -0.26, hop: -0.06, spin: 0, armRaise: 1.20, armSpread: 0.10 },
+    buff: { duration: 1750, forward: 0.42, hop: 0.34, spin: 0, armRaise: 1.25, armSpread: 0.35 },
+    taunt: { duration: 1650, forward: 0.38, hop: 0.30, spin: 0, armRaise: 0.90, armSpread: 0.65 },
+    heal: { duration: 1750, forward: 0.20, hop: 0.26, spin: Math.PI * 2, armRaise: 1.00, armSpread: 0.15 },
+    revive: { duration: 2050, forward: 0.30, hop: 0.46, spin: Math.PI, armRaise: 1.45, armSpread: 0.45 },
+    debuff: { duration: 1650, forward: -0.26, hop: -0.06, spin: 0, armRaise: 1.20, armSpread: 0.10 },
   };
-  const profile = profiles[role] || { duration: 1300, forward: 0.16, hop: 0.06, spin: 0, armRaise: 0, armSpread: 0 };
+  const profile = profiles[role] || { duration: 1650, forward: 0.16, hop: 0.06, spin: 0, armRaise: 0, armSpread: 0 };
+  // reduced-motion: 長さと発動点は変えず、前進・跳躍・回転・腕上げの振幅だけ抑える
+  const supportMotionAmp = (typeof supportReducedMotionAmp === 'function') ? supportReducedMotionAmp() : 1;
+  profile.forward *= supportMotionAmp;
+  profile.hop *= supportMotionAmp;
+  profile.spin *= supportMotionAmp;
+  profile.armRaise *= supportMotionAmp;
+  profile.armSpread *= supportMotionAmp;
   // 2026/12/09 追加: 役割の動きはそのままに、キャラごとの味付けを重ねる。
   // mesh に付いたプロファイルだけを見る(関数だけ抜き出すテストでも動くように)。
   let charProfile: any = (mesh.userData && mesh.userData.characterMotionProfile) || null;
@@ -1294,11 +1330,11 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   // 全体バフ必殺モーションへ置き換える。二重に動かさず、腕は使わない。
   // 関数だけ抜き出すテストでは設定値が無い場合があるため、そのときは従来尺だけ使う。
   const sakuraBuff: any = (typeof SAKURAMOCHI_BUFF_MOTION !== 'undefined')
-    ? SAKURAMOCHI_BUFF_MOTION : { durationMs: 1600 };
+    ? SAKURAMOCHI_BUFF_MOTION : { durationMs: 1950 };
   const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅');
-  if (isHokuhoku) profile.duration = Math.max(profile.duration, sakuraBuff.durationMs || 1600);
+  if (isHokuhoku) profile.duration = Math.max(profile.duration, sakuraBuff.durationMs || 1950);
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
-  // 2026/12/16 修正(loop13): クリップ(0.67秒)が支援モーション(1300〜1650ms)より
+  // 2026/12/16 修正(loop13): クリップ(0.67秒)が支援モーション(1650〜2050ms)より
   // 先に終わって待機へ戻っていたため、確定したモーション長を渡す。
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
     window.playBlockyHeroClip(mesh, 'emote-yes', { durationMs: profile.duration });
@@ -1442,12 +1478,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     // 終わるのでそのまま、半回転だけ山(wave)で回して戻す。
     const spinP = Math.abs(profile.spin % (Math.PI * 2)) < 1e-9 ? t : wave;
     mesh.rotation.y = baseRotY + spinP * profile.spin * supportSpinDir + (supportStyle === 'twirl' ? t * Math.PI * 2 * supportSpinDir : 0);
-    mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.10 * wave * (supportStyle === 'sway' ? 2.2 : 1);
-    if (supportStyle === 'bow') mesh.rotation.x = wave * 0.32 * supportAmp;
+    mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 4) * 0.10 * wave * (supportStyle === 'sway' ? 2.2 : 1) * supportMotionAmp;
+    if (supportStyle === 'bow') mesh.rotation.x = wave * 0.32 * supportAmp * supportMotionAmp;
     // 溜めで少し縮み、発動で伸びる(全キャラ共通の構え→発動の読み取り)
     if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
       const gather = t < 0.3 ? smooth(t / 0.3) : 1 - smooth((t - 0.3) / 0.7);
-      const stretch = wave * 0.05 - gather * 0.04;
+      const stretch = (wave * 0.05 - gather * 0.04) * supportMotionAmp;
       mesh.scale.set(baseScale.x * (1 - stretch * 0.7), baseScale.y * (1 + stretch), baseScale.z * (1 - stretch * 0.7));
     }
     if (isHokuhoku && sakuraBuff.timeline) {
@@ -1464,14 +1500,15 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         * 0.045 * seg(tl.peakEnd, tl.scatterEnd) * (1 - seg(tl.scatterEnd, 1));
       const open = seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 0.88));
       const steamPulse = Math.max(crouch * 0.45, seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 1)));
-      mesh.position.y = baseY + (startPos.y - baseY) * startDecay - crouch * B.body.crouchY + hop * B.body.hopHeight + rebound;
-      mesh.position.z = baseZ + (startPos.z - baseZ) * startDecay + stretch * B.body.forward * (Math.cos(baseRotY) >= 0 ? 1 : -1);
-      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open);
-      mesh.rotation.z = baseRot + Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble;
-      mesh.rotation.x = baseRotX - crouch * 0.08 + stretch * 0.06;
+      // reduced-motion でも境界・粒の発射時点は変えず、体の振幅だけ抑える
+      mesh.position.y = baseY + (startPos.y - baseY) * startDecay + (- crouch * B.body.crouchY + hop * B.body.hopHeight + rebound) * supportMotionAmp;
+      mesh.position.z = baseZ + (startPos.z - baseZ) * startDecay + stretch * B.body.forward * (Math.cos(baseRotY) >= 0 ? 1 : -1) * supportMotionAmp;
+      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open) * supportMotionAmp;
+      mesh.rotation.z = baseRot + (Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble) * supportMotionAmp;
+      mesh.rotation.x = baseRotX + (- crouch * 0.08 + stretch * 0.06) * supportMotionAmp;
       if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
-        const sxz = 1 + crouch * B.body.crouchScaleX - stretch * B.body.stretchScaleX + landing * 0.055 + wobble * 0.5;
-        const sy = 1 - crouch * B.body.crouchScaleY + stretch * B.body.stretchScaleY - landing * 0.075 - wobble * 0.35;
+        const sxz = 1 + (crouch * B.body.crouchScaleX - stretch * B.body.stretchScaleX + landing * 0.055 + wobble * 0.5) * supportMotionAmp;
+        const sy = 1 + (- crouch * B.body.crouchScaleY + stretch * B.body.stretchScaleY - landing * 0.075 - wobble * 0.35) * supportMotionAmp;
         mesh.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
       }
       if (headGroup && headBase) {
@@ -1629,8 +1666,10 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   const reactProfile: any = (mesh.userData && mesh.userData.characterMotionProfile) || null;
   const reactStyle: string = reactProfile && typeof reactProfile.idleStyle === 'string' ? reactProfile.idleStyle : 'bounce';
   const reactAmp: number = reactProfile && typeof reactProfile.idleAmp === 'number' ? reactProfile.idleAmp : 1;
-  const hop = (role === 'revive' ? 0.22 : role === 'heal' ? 0.18 : 0.14) * reactAmp;
-  const duration = 900; // 2026/12/13 変更: 効果が届いたことが分かる長さに(600→900ms)
+  // reduced-motion: 長さは変えず跳ね・回転・伸縮の振幅だけ抑える
+  const reactMotionAmp = (typeof supportReducedMotionAmp === 'function') ? supportReducedMotionAmp() : 1;
+  const hop = (role === 'revive' ? 0.22 : role === 'heal' ? 0.18 : 0.14) * reactAmp * reactMotionAmp;
+  const duration = 1100; // 2026/12/16 変更: 効果が広がる余韻まで読める長さに(900→1100ms。開始は発動点)
   // 2026/12/16 モーション点検loop12: 反応中にひんしになると、終了時の
   // 定位置戻しで起き上がって見えた。キャンセル時は姿勢を戻さない。
   let reactionCleaned = false;
@@ -1654,12 +1693,12 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
     const wave = Math.sin(t * Math.PI);
     const decay = 1 - Math.min(1, t / 0.2);
     mesh.position.y = baseY + (startY - baseY) * decay + wave * hop * (reactStyle === 'float' || reactStyle === 'glideCircle' ? 1.5 : 1);
-    mesh.rotation.z = baseRotZ + (startRotZ - baseRotZ) * decay + Math.sin(t * Math.PI * 2) * 0.06 * wave * reactAmp;
-    if (reactStyle === 'spinSlow') mesh.rotation.y = startRotY + t * Math.PI * 2 * (reactProfile && reactProfile.spinDir === -1 ? -1 : 1);
+    mesh.rotation.z = baseRotZ + (startRotZ - baseRotZ) * decay + Math.sin(t * Math.PI * 2) * 0.06 * wave * reactAmp * reactMotionAmp;
+    if (reactStyle === 'spinSlow') mesh.rotation.y = startRotY + t * Math.PI * 2 * reactMotionAmp * (reactProfile && reactProfile.spinDir === -1 ? -1 : 1);
     else mesh.rotation.y = baseRotY + (startRotY - baseRotY) * decay;
     if (reactStyle === 'squashPulse' || reactStyle === 'stretchIdle') {
       const bs = (typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1) * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
-      const sq = 1 + wave * 0.10 * reactAmp;
+      const sq = 1 + wave * 0.10 * reactAmp * reactMotionAmp;
       mesh.scale.set(bs * sq, bs / sq, bs * sq);
     }
     if (t >= 1) { cleanupReaction(false); return; }
@@ -1711,7 +1750,7 @@ function triggerItemUseMotion(mesh: BattleObject3DLike, isTrainer: boolean = fal
 /** 支援技の役割を視覚的に分けるリング演出。
  *  2026/12/03(第14弾 di): リングを2重にして広がりを大きくし、回復・復活は光の粒も舞うようにした。
  *  役割ごとの色は従来どおり(バフ金・回復水色・復活淡黄・デバフ紫・挑発青)。 */
-function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff', opts?: { sparkles?: boolean }): void {
+function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role: string = 'buff', opts?: { sparkles?: boolean; durationMs?: number }): void {
   const bScene = window.battleScene;
   if (!mesh || !bScene) return;
   const colors: Record<string, number> = { buff: 0xffd24a, heal: 0x5be0ff, revive: 0xfff0a0, debuff: 0x9a55df, taunt: 0x3a78d8 };
@@ -1768,7 +1807,10 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   group.position.y += 0.2;
   bScene.add(group);
   const start = battleNow();
-  const effectDuration = getSupportSkillMotionDuration(role);
+  // 支援技の発動点(42%)から出す輪は残り58%+余韻で収まる長さを呼び出し側が渡す。
+  // 渡されない経路(攻撃技の追加デバフ・必殺・協力/対戦の効果イベント等)は従来どおり役割の総尺。
+  const effectDuration = (opts && typeof opts.durationMs === 'number' && opts.durationMs > 0)
+    ? opts.durationMs : getSupportSkillMotionDuration(role);
   const battleAtSupport = (window as any).battleState;
   let prevSupportAt = start;
   (function animateSupportEffect() {
@@ -10416,6 +10458,10 @@ window.spawnSkillChargeEffect = spawnSkillChargeEffect;
 window.spawnBossChargeGlow = spawnBossChargeGlow;
 window.triggerSupportSkillMotion = triggerSupportSkillMotion;
 window.getSupportSkillMotionDuration = getSupportSkillMotionDuration;
+(window as any).getSupportSkillEffectDelayMs = getSupportSkillEffectDelayMs;
+(window as any).getSupportSkillMotionExtensionMs = getSupportSkillMotionExtensionMs;
+(window as any).SUPPORT_EFFECT_AT_RATIO = SUPPORT_EFFECT_AT_RATIO;
+(window as any).SUPPORT_AFTERGLOW_MS = SUPPORT_AFTERGLOW_MS;
 window.triggerSupportTargetReaction = triggerSupportTargetReaction;
 window.triggerItemUseMotion = triggerItemUseMotion;
 window.ITEM_USE_MOTION_MS = ITEM_USE_MOTION_MS;

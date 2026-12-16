@@ -4843,7 +4843,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const coopSkillRole = ev.skillRole || (fighter.skillProfile && fighter.skillProfile.role) || 'attack';
     if (model && coopSkillRole !== 'attack' && typeof w.triggerSupportSkillMotion === 'function') {
       w.triggerSupportSkillMotion(model, coopSkillRole);
-      if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole);
+      // 輪は技宣言の待ち(構え)が終わって効果イベントへ入る直前に出す
     }
     // 構えの取得・交代はこの skill イベントの時点で反映する。
     // 2026/12/16 修正(loop15): buffStates があれば付与時点の残りターンで
@@ -4890,7 +4890,28 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     const mpCost = typeof ev.mpCost === 'number' ? ev.mpCost : ((fighter.skillProfile && fighter.skillProfile.mpCost) || 0);
     fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
-    await coopWait(coopSkillRole !== 'attack' ? 900 : 560);
+    if (coopSkillRole !== 'attack') {
+      // 2026/12/16 変更: 支援モーション延長ぶんは技宣言側だけを延ばす。
+      // 対象ごとに増える効果イベント側の待ち(heal/buff/debuff等の780等)は
+      // 延ばさないため、全体対象・複数項目でも追加時間は対象数に比例しない。
+      // 従来の宣言待ち900ms(実時間・速度1.0で仮想675ms相当)を仮想時計へ寄せ、
+      // 延長ぶん(バフ/回復/デバフ/挑発+350、復活+400)を足す。
+      const coopSupportExtensionMs = (typeof w.getSupportSkillMotionExtensionMs === 'function')
+        ? w.getSupportSkillMotionExtensionMs(coopSkillRole) : 350;
+      if (typeof w.waitBattleVirtualMs === 'function') {
+        await w.waitBattleVirtualMs(675 + coopSupportExtensionMs);
+      } else {
+        await coopWait(900 + coopSupportExtensionMs / 0.75);
+      }
+      if (model && typeof w.spawnSupportSkillEffect === 'function') {
+        const coopSupportDurationMs = (typeof w.getSupportSkillMotionDuration === 'function')
+          ? w.getSupportSkillMotionDuration(coopSkillRole) : 1750;
+        w.spawnSupportSkillEffect(model, ev.element || fighter.element || 'light', coopSkillRole,
+          { durationMs: Math.max(240, coopSupportDurationMs - (675 + coopSupportExtensionMs) + 120) });
+      }
+    } else {
+      await coopWait(560);
+    }
     return;
   }
   if (ev.kind === 'attack') {

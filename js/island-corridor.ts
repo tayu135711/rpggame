@@ -224,14 +224,6 @@ function finishShrineQuiz() {
   // (全問正解=120、それ以外は正解数×30)。既存セーブのクリア記録には触らない。
   const isCleared = correctCount >= 1;
   if (isCleared && typeof clearedCorridors !== 'undefined') clearedCorridors.add(shrineStageNo!);
-  // 2026/12/16: 回廊クリア回数の節目報酬(1回=限定キャラ登場案内、5回=星4装備、10回=家具、15回=特別報酬)
-  if (isCleared && typeof clearedCorridors !== 'undefined' && typeof showToast === 'function') {
-    const n = clearedCorridors.size;
-    if (n === 1) showToast('学びの回廊の限定キャラが登場したよ！');
-    else if (n === 5) showToast('回廊5回クリア！ 星4装備をもらった！');
-    else if (n === 10) showToast('回廊10回クリア！ 家具をもらった！');
-    else if (n === 15) showToast('回廊15回クリア！ 特別な報酬をもらった！');
-  }
   if (typeof saveGame === 'function') saveGame(false);
 
   if (correctCount === 3) {

@@ -251,6 +251,8 @@ check('上昇したときの一言(+◯・たべたぶん)', ev('getEatenBonusTo
 check('対象外のときは一言を出さない', ev('getEatenBonusToastNote(null)') === '');
 
 // ======== 4. セーブ/ロード ========
+// 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+ev('window.__kuutabiSaveStateLoaded = true');
 fresh();
 eat('ハンバーグ小僧', 1); eat('カニマン', 1); eat('いちごスライム', 1); eat('大福おばけ', 1);
 ev('saveGame(false)');

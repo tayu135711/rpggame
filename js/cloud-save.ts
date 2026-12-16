@@ -192,6 +192,10 @@ let cloudSuppressAdoptAfterDelete = false;
 // 同じ内容の再送を止め、内容が変わったときだけ再試行する。
 let cloudPermanentFailSaveData: string | null = null;
 let cloudConfirmInFlight = false;
+// 2026/12/16 追加(セーブ・引き継ぎ点検): bootstrap実行中のconfirm期限切れを
+// 呼び出し側(cloudBootstrapOnce)へ伝える印。confirm側で cloudBootstrap() を
+// await すると、実行中Promiseの完了待ちと循環して永久に止まっていた。
+let cloudConfirmExpiredBootstrap = false;
 // 2026/12/09 追加: 恒久失敗の理由(設定画面の状態表示に添える)。成功で消す。
 let cloudLastErrorReason = '';
 // 2026/12/09 追加: invalid_device(サーバー側に端末登録が無い)からの再登録は
@@ -567,6 +571,9 @@ function cloudHandleDeviceGone(result: CloudApiResult): boolean {
   const code = cloudErrorCode(result);
   if (code !== 'device_transferred' && code !== 'device_revoked') return false;
   cloudState.transferred = true;
+  // 2026/12/16 修正: 競合表示中に引き継ぎ済みになっても競合状態が残り、
+  // 選択画面が再表示され続けて閉じられなくなっていた。
+  cloudConflictPending = false;
   cloudState.redeemAdoptPending = false;
   cloudClearServerAdoptPending();
   cloudSaveState(cloudState);
@@ -1203,9 +1210,12 @@ let cloudConflictDialogOpen = false;
 
 async function cloudShowConflictDialog(notice?: string): Promise<void> {
   if (cloudConflictDialogOpen) return;
+  // 2026/12/16 修正: 引き継ぎ済み端末では競合選択を出さない(選んでも進めない)
+  if (cloudState.transferred) { cloudConflictPending = false; return; }
   cloudConflictDialogOpen = true;
   try {
-    const localSummary = cloudSummarizeSave(cloudLocalSaveData(), Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
+    const displayedLocalSaveData = cloudLocalSaveData();
+    const localSummary = cloudSummarizeSave(displayedLocalSaveData, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
     let serverSummary: CloudSaveSummary | null = null;
     let serverRevision: number | null = null;
     let serverSaveData: string | null = null;
@@ -1405,18 +1415,25 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     // 出し直しでは最新の要約で自動採用(初期セーブ判定)もやり直す。
     // 再取得に失敗したら従来の選択を実行する(通信失敗で操作を止めない)。
     let picking = false;
-    const serverChangedSinceDisplay = async (): Promise<boolean> => {
-      if (!both || !cloudState.deviceId) return false;
+    // 2026/12/16 修正(セーブ・引き継ぎ点検): 再取得に失敗したら「変わっていない」
+    // 扱いにせず unknown を返す。見ていないサーバー内容をローカルで上書きする
+    // 側だけは、確認できたときだけ実行する(サーバー側選択は取り込みGETが
+    // 最新を取るため従来どおり進める)。表示後にローカルが進んだ場合も出し直す。
+    const serverChangedSinceDisplay = async (): Promise<'same' | 'changed' | 'unknown'> => {
+      if (!both || !cloudState.deviceId) return 'same';
+      const currentLocal = cloudLocalSaveData();
+      if (currentLocal !== displayedLocalSaveData
+        && !cloudSavesSubstantivelyEqual(currentLocal, displayedLocalSaveData)) return 'changed';
       try {
         const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
-        if (result.status !== 200 || typeof result.body.saveData !== 'string') return false;
+        if (result.status !== 200 || typeof result.body.saveData !== 'string') return 'unknown';
         // 実質差が無い更新(メタデータだけの差)は「変わった」とみなさない
-        if (serverSaveData && cloudSavesSubstantivelyEqual(result.body.saveData, serverSaveData)) return false;
+        if (serverSaveData && cloudSavesSubstantivelyEqual(result.body.saveData, serverSaveData)) return 'same';
         const fresh = cloudSummarizeSave(result.body.saveData);
-        if (!fresh) return false;
+        if (!fresh) return 'unknown';
         const freshRevision = typeof result.body.revision === 'number' ? result.body.revision : null;
-        if (serverRevision !== null && freshRevision !== null && freshRevision !== serverRevision) return true;
-        return fresh.savedAt !== serverSummary!.savedAt
+        if (serverRevision !== null && freshRevision !== null && freshRevision !== serverRevision) return 'changed';
+        return (fresh.savedAt !== serverSummary!.savedAt
           || fresh.maxStage !== serverSummary!.maxStage
           || fresh.level !== serverSummary!.level
           || fresh.proofs !== serverSummary!.proofs
@@ -1426,26 +1443,31 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
           || fresh.partyLevelSum !== serverSummary!.partyLevelSum
           || fresh.boxCount !== serverSummary!.boxCount
           || fresh.chestCount !== serverSummary!.chestCount
-          || fresh.stamina !== serverSummary!.stamina;
+          || fresh.stamina !== serverSummary!.stamina) ? 'changed' : 'same';
       } catch (err) {
-        return false;
+        return 'unknown';
       }
     };
-    const guardPick = (run: () => void) => () => {
+    const guardPick = (side: 'local' | 'server', run: () => void) => () => {
       if (picking) return;
       picking = true;
-      void serverChangedSinceDisplay().then((changed) => {
-        if (changed) {
+      void serverChangedSinceDisplay().then((result) => {
+        if (result === 'changed') {
           modal.remove();
           cloudConflictDialogOpen = false;
           void cloudShowConflictDialog('保存された続きが更新されました。もう一度選んでください');
+          return;
+        }
+        if (result === 'unknown' && side === 'local') {
+          picking = false;
+          showToast('保存された続きを 確認できませんでした。通信を 確認して、もう一度 選んでください');
           return;
         }
         run();
       });
     };
 
-    const pickServer = guardPick(() => {
+    const pickServer = guardPick('server', () => {
       modal.remove();
       cloudConflictDialogOpen = false;
       // 取り込みの間「読み込み中…」を表示し、成功時は再読み込みまで続ける
@@ -1486,7 +1508,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         void cloudShowConflictDialog();
       });
     });
-    const pickLocal = guardPick(() => {
+    const pickLocal = guardPick('local', () => {
       modal.remove();
       cloudConflictDialogOpen = false;
       const run = async () => {
@@ -1512,6 +1534,14 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     note.textContent = '選ばなかった続きも、保存の記録として残ります。';
     note.style.cssText = 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
     modal.body.append(note);
+    // 2026/12/16 追加: 通信できないとき等に閉じて遊び続けられる出口。
+    // 競合状態は保持し、設定の「今すぐ保存」から選択画面へ戻れる。
+    modal.body.append(cloudModalButton('あとで決める', () => {
+      modal.remove();
+      cloudConflictDialogOpen = false;
+      cloudConflictPending = true;
+      cloudSetStatus('conflict');
+    }));
 
     (recommended === 'local' ? localBtn : serverBtn).focus();
   } catch (err) {
@@ -1694,7 +1724,10 @@ async function cloudConfirmPending(fromUserAction = false): Promise<boolean> {
       cloudState.pending = null;
       cloudSaveState(cloudState);
       if (operation === 'bootstrap') {
-        await cloudBootstrap();
+        // 2026/12/16 修正: bootstrap実行中(cloudBootstrapOnceから呼ばれた)なら
+        // 実行中Promiseを待たず、印を立てて呼び出し側にやり直させる。
+        if (cloudBootstrapInFlight) cloudConfirmExpiredBootstrap = true;
+        else await cloudBootstrap();
       } else if (operation === 'redeem') {
         showToast('引き継ぎコードの 有効期限が 切れました。もう一度 入力してください');
         cloudOpenRedeemDialog();
@@ -1790,6 +1823,8 @@ async function cloudBootstrapOnce(showNotice = false): Promise<boolean> {
   // オンライン復帰時・定期処理で再試行する(無言で終わらせない)。
   cloudState.bootstrapWanted = true;
   cloudSaveState(cloudState);
+  // 2026/12/16 修正: confirm期限切れのときだけ、上限つきで登録からやり直す
+  for (let attempt = 0; attempt < 2; attempt++) {
   try {
     const idempotencyKey = cloudUuid();
     const result = await cloudApi('POST', '/api/v1/saves/bootstrap', { idempotencyKey });
@@ -1809,7 +1844,9 @@ async function cloudBootstrapOnce(showNotice = false): Promise<boolean> {
     };
     cloudState.playerId = result.body.playerId || null;
     cloudSaveState(cloudState);
+    cloudConfirmExpiredBootstrap = false;
     const confirmed = await cloudConfirmPending();
+    if (!confirmed && cloudConfirmExpiredBootstrap && attempt === 0) continue;
     if (confirmed) {
       cloudState.bootstrapWanted = false;
       cloudSaveState(cloudState);
@@ -1824,6 +1861,8 @@ async function cloudBootstrapOnce(showNotice = false): Promise<boolean> {
     }
     return false;
   }
+  }
+  return false;
 }
 
 // 2026/12/09 追加: サーバー側に端末登録が無い(invalid_device)場合の復旧。

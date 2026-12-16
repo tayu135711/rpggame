@@ -373,6 +373,8 @@ ev('nutrientBuffer.length = 0; stamina = 0; fishStock.length = 0; fishStock.push
 check('消費期限切れの魚を食べても、栄養は入らない', ev('nutrientBuffer.length') === 0);
 
 // ======== 5. セーブ/ロード ========
+// 2026/12/16 追随: ゲーム開始後はセーブ読み込み済みが前提(未読み込み保存は禁止)
+ev('window.__kuutabiSaveStateLoaded = true');
 ev('nutrientBuffer.length = 0; addNutrient("protein"); addNutrient("carb"); saveGame(false);');
 const saved = JSON.parse(window.localStorage.getItem(ev('SAVE_KEY')));
 check('セーブに胃袋の中身(栄養)が入る', JSON.stringify(saved.nutrientBuffer) === JSON.stringify(['protein', 'carb']), JSON.stringify(saved.nutrientBuffer));

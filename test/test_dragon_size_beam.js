@@ -54,9 +54,12 @@ check('待機の上下ゆれ・溜め・撃破は dragonBaseY 基準(正規化�
 check('撮影カメラの遠面は60(アイコン/ポートレートとも)',
   party.includes('new THREE.PerspectiveCamera(32, 1, 0.1, 60)')
   && party.includes('new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 60)'));
-check('手組み龍で撮影した画像はキャッシュに残さない(4経路)',
-  party.includes('function isDragonFallbackCapture(model')
-  && (party.match(/!isDragonFallbackCapture\(model\)/g) || []).length === 4);
+check('手組み龍で撮影した画像はキャッシュに残さない(5経路)',
+  // 2026/12/16 追随: 判定を isAssetFallbackCapture へ一般化し、
+  // getPortraitIconUrl 経路も加わって5経路になった(龍の保護は維持)。
+  party.includes('function isAssetFallbackCapture(model')
+  && party.includes('ud.isDragonKing && ud.dragonFallback')
+  && (party.match(/!isAssetFallbackCapture\(model\)/g) || []).length === 5);
 
 console.log('\n[dragon beam] ビームは口から出る');
 check('発射口の共通処理 breathMuzzlePosition がある',

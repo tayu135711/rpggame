@@ -132,14 +132,38 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
   const put = (obj: any, x: number, y: number, z: number) => { obj.position.set(x, y, z); g.add(obj); return obj; };
   if (key === 'egg') {
     // ゆで卵2つ並び。半分ごとに顔を付ける(目は白身、黄身に口)
+    // 2026/12/16 修正(実機指摘「見た目と違う可能性」): 顔のzが体の表面より
+    // 前にあり、横から見ると目・口・頬が体から浮いて見えていた。
+    // 卵の上部は細るため、目・頬・口をそれぞれ表面近くへ寄せる。
     [-1, 1].forEach((side) => {
       const cx = side * w * 0.25;
       [-1, 1].forEach((es) => {
-        eyes.push(put(makeMintEye(0.062), cx + es * w * 0.085, h * 0.7, d * 0.54));
+        eyes.push(put(makeMintEye(0.062), cx + es * w * 0.085, h * 0.7, d * 0.38));
       });
-      put(makeMintMouth(0.075, 0x8a5a1e), cx, h * 0.36, d * 0.68);
-      put(makeMintCheek(0.05), cx + side * w * 0.13, h * 0.54, d * 0.56);
+      put(makeMintMouth(0.075, 0x8a5a1e), cx, h * 0.36, d * 0.54);
+      put(makeMintCheek(0.05), cx + side * w * 0.13, h * 0.54, d * 0.42);
     });
+    if (variant !== 'new') {
+      // 期限切れ卵兵: ゆでたまごぼうやと見分けが付くよう、手組み版にあった
+      // 期限切れスタンプとりりしい眉を付ける(手足・盾は付けない)。
+      const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: true });
+      [-1, 1].forEach((side) => {
+        const cx = side * w * 0.25;
+        [-1, 1].forEach((es) => {
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.028, 0.028), browMat);
+          brow.position.set(cx + es * w * 0.085, h * 0.79, d * 0.34);
+          brow.rotation.z = -es * 0.45;
+          brow.userData.skipCharacterPolish = true;
+          brow.userData.mintProp = 'eggGuardBrow';
+          g.add(brow);
+        });
+      });
+      if (typeof addExpiredStamps === 'function') {
+        const before = g.children.length;
+        addExpiredStamps(g, [[-w * 0.25, h * 0.9, d * 0.26, 0.085]]);
+        g.children.slice(before).forEach((o: any) => { o.userData.skipCharacterPolish = true; o.userData.mintProp = 'expiredStamp'; });
+      }
+    }
   } else if (key === 'cheesecake') {
     // 前面のクリーム面に顔。王冠はバースデーケーキ王の目印
     [-1, 1].forEach((side) => {
@@ -176,17 +200,17 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
     g.add(crown);
   } else if (key === 'croissant') {
     [-1, 1].forEach((side) => {
-      eyes.push(put(makeMintEye(0.1), side * w * 0.17, h * 0.6, d * 0.48));
-      put(makeMintCheek(0.065), side * w * 0.3, h * 0.44, d * 0.42);
+      eyes.push(put(makeMintEye(0.1), side * w * 0.17, h * 0.6, d * 0.42));
+      put(makeMintCheek(0.065), side * w * 0.3, h * 0.44, d * 0.38);
     });
-    put(makeMintMouth(0.085, 0x7a4322), 0, h * 0.46, d * 0.53);
+    put(makeMintMouth(0.085, 0x7a4322), 0, h * 0.46, d * 0.47);
   } else if (key === 'avocado') {
     // 種の上に目、種の下側に口(濃い種の上でも読める明るい色)
     [-1, 1].forEach((side) => {
-      eyes.push(put(makeMintEye(0.09), side * w * 0.22, h * 0.7, d * 0.44));
-      put(makeMintCheek(0.06), side * w * 0.32, h * 0.56, d * 0.42);
+      eyes.push(put(makeMintEye(0.09), side * w * 0.22, h * 0.7, d * 0.36));
+      put(makeMintCheek(0.06), side * w * 0.32, h * 0.56, d * 0.36);
     });
-    put(makeMintMouth(0.095, 0xffe9c9), 0, h * 0.34, d * 0.56);
+    put(makeMintMouth(0.095, 0xffe9c9), 0, h * 0.34, d * 0.48);
   }
   if (variant === 'new' && key !== 'cheesecake') {
     // 新種の目印: 頭の飾り(ゆでたまご=星、クロワッサン=バター、アボカド=葉っぱ)
@@ -289,7 +313,13 @@ function installMintMonsterModels(): void {
       const key = swap.build;
       const variant = swap.variant;
       const wrapped = function (this: any, ...args: any[]) {
-        return buildMintMonsterModel(key, variant) || original.apply(this, args);
+        const model = buildMintMonsterModel(key, variant);
+        if (model) return model;
+        const fallback = original.apply(this, args);
+        // 2026/12/16 追加: 素材読み込み前の手組み姿で撮ったカード画像を
+        // キャッシュに固定しないための目印(party.ts が見る)。
+        if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'mint:' + key;
+        return fallback;
       };
       (wrapped as any).__mintMonster = key;
       t.build = wrapped;
@@ -299,7 +329,11 @@ function installMintMonsterModels(): void {
       const key = swap.evolvedBuild;
       const wrapped = function (this: any, ...args: any[]) {
         const model = buildMintMonsterModel(key);
-        if (!model) return original.apply(this, args);
+        if (!model) {
+          const fallback = original.apply(this, args);
+          if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'mint:' + key;
+          return fallback;
+        }
         if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
         return model;
       };

@@ -72,7 +72,9 @@ check('ライセンス写しが素材フォルダにある',
 check('読み込み前は null を返して手組みモデルに任せる',
   models.includes('if (!slot || !slot.scene) {') && models.includes('return null;'));
 check('生成関数が手組みモデルへ戻る形になっている',
-  models.includes('return buildFoodMonsterModel(key) || original.apply(this, args);'));
+  // 2026/12/16 追随: 戻り値に assetFallbackPending の目印を付ける形へ変わった。
+  models.includes('const fallback = original.apply(this, args);')
+  && models.includes("fallback.userData.assetFallbackPending = 'food:' + key"));
 check('読み込み失敗を記録して再試行で壊れない', models.includes('slot.failed = true'));
 check('骨ごと複製する(複数体が同じ動きで重ならない)',
   models.includes('function cloneFoodMonsterScene') && models.includes('o.bind(new THREE.Skeleton('));

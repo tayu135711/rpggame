@@ -1833,7 +1833,7 @@ function animate() {
   // 雨(各500粒)もホタルも見えないのに、毎フレーム座標更新とGPUへの
   // 再アップロードが走っていた。戦闘中だけ止める(雨の濃さ・位相は
   // 戦闘終了後そのまま続き、時間帯の明るさは復帰直後の確認で追いつく)。
-  if (!battleState && !(window as any).isRoomBattlePresentationActive
+  if (!(window as any).battleState && !(window as any).isRoomBattlePresentationActive
       && typeof window.updateWeatherTime === 'function') window.updateWeatherTime(dt);
 
   // 2026/12/13 追加: フィールド戦闘の試作中は専用更新だけを回し、島・航行・通常戦闘を止める
@@ -2849,7 +2849,7 @@ function animate() {
   // フィールドカメラ更新が裏で走り続けていた。戦闘中も同じ扱いにして
   // 止める。戦闘終了の次フレームでカメラ更新→描画の順に再開するので、
   // 戻った画面の見え方は変わらない(カメラは主人公位置から毎回決まる)。
-  const mainSceneVisible = !roomBattleActive && !battleState && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
+  const mainSceneVisible = !roomBattleActive && !(window as any).battleState && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible;
   if (mainSceneVisible) {
     updateCamera();
     updateFieldShadowMapState();

@@ -29,7 +29,7 @@ check('戦闘画面は不透明で画面全体を覆う前提が保たれてい�
   /#battle-overlay \{ background: rgb\(13,23,32\); \}/.test(cssSrc)
   && /#battle-overlay \{\s*\n\s*position: fixed;\s*\n\s*inset: 0;/.test(cssSrc));
 check('mainSceneVisible が戦闘中を除外する',
-  /const mainSceneVisible = !roomBattleActive && !battleState && !islandVisible/.test(mainSrc));
+  /const mainSceneVisible = !roomBattleActive && !\(window as any\)\.battleState && !islandVisible/.test(mainSrc));
 check('フィールドカメラ・影・描画は見えているときだけ',
   /if \(mainSceneVisible\) \{\s*\n\s*updateCamera\(\);\s*\n\s*updateFieldShadowMapState\(\);\s*\n\s*composer\.render\(\);\s*\n\s*\}/.test(mainSrc));
 check('animate 内に無条件の updateCamera() が残っていない',
@@ -39,7 +39,7 @@ check('戦闘描画そのものは従来どおり毎フレーム行う',
 
 console.log('\n[2] 見えない天気・粒子更新の停止');
 check('天気更新は戦闘中・ルーム戦闘中だけ止める',
-  /if \(!battleState && !\(window as any\)\.isRoomBattlePresentationActive\s*\n\s*&& typeof window\.updateWeatherTime === 'function'\) window\.updateWeatherTime\(dt\);/.test(mainSrc));
+  /if \(!\(window as any\)\.battleState && !\(window as any\)\.isRoomBattlePresentationActive\s*\n\s*&& typeof window\.updateWeatherTime === 'function'\) window\.updateWeatherTime\(dt\);/.test(mainSrc));
 check('ステージ14の霧は visualDt=0 で書き直さない',
   /if \(visualDt > 0 && stage14MistPoints && stage14MistParticles\.length\)/.test(stage1416Src));
 check('ステージ14の鮮度判定は霧の停止後も残っている',

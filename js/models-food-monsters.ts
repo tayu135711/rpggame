@@ -271,7 +271,13 @@ function installFoodMonsterModels(): void {
       const original = t.build;
       const key = swap.build;
       const wrapped = function (this: any, ...args: any[]) {
-        return buildFoodMonsterModel(key) || original.apply(this, args);
+        const model = buildFoodMonsterModel(key);
+        if (model) return model;
+        const fallback = original.apply(this, args);
+        // 2026/12/16 追加: 素材読み込み前の手組み姿で撮ったカード画像を
+        // キャッシュに固定しないための目印(party.ts が見る)。
+        if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'food:' + key;
+        return fallback;
       };
       (wrapped as any).__foodMonster = key;
       t.build = wrapped;
@@ -281,7 +287,11 @@ function installFoodMonsterModels(): void {
       const key = swap.evolvedBuild;
       const wrapped = function (this: any, ...args: any[]) {
         const model = buildFoodMonsterModel(key);
-        if (!model) return original.apply(this, args);
+        if (!model) {
+          const fallback = original.apply(this, args);
+          if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'food:' + key;
+          return fallback;
+        }
         if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
         return model;
       };

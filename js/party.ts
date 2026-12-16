@@ -868,7 +868,7 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   _iconScene.add(model);
 
   const url = renderFramedCapture(model, 128);
-  _portraitIconCache[cacheKey] = url;
+  if (!isAssetFallbackCapture(model)) _portraitIconCache[cacheKey] = url;
 
   _iconScene.remove(model);
   disposePartyModelObject(model);
@@ -913,9 +913,15 @@ const _portraitCamera = new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 60); // 
  * 2026/12/15 追加: おこげ龍のGLB読み込み前に手組みモデルで撮影した画像は
  * キャッシュに残さない。残すと、読み込み後もレベルアップ/図鑑/編成で
  * 手組みの姿のまま固定されてしまう。読み込みが終われば次回撮影で龍になる。
+ * 2026/12/16 横展開(実機指摘「見た目と違う可能性」): 期限切れ卵兵など
+ * Mint/Food素材置換キャラとロックチョコゴーレムも同じ穴があり、カードだけ
+ * 手組み姿(卵兵なら盾とヘルメット付き)・島や戦闘は素材姿、と食い違っていた。
+ * 素材読み込み前の手組み姿は全素材キャラでキャッシュに残さない。
  */
-function isDragonFallbackCapture(model: any): boolean {
-  return !!(model && model.userData && model.userData.isDragonKing && model.userData.dragonFallback);
+function isAssetFallbackCapture(model: any): boolean {
+  const ud = model && model.userData;
+  if (!ud) return false;
+  return !!((ud.isDragonKing && ud.dragonFallback) || ud.isStoneGolemFallback || ud.assetFallbackPending);
 }
 
 function getPartyPortraitUrl(fighter: Fighter): string {
@@ -1010,7 +1016,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
     }
   }
   const portraitUrl = _captureCanvas.toDataURL('image/png');
-  if (!isDragonFallbackCapture(model)) fighter._portraitUrl = portraitUrl;
+  if (!isAssetFallbackCapture(model)) fighter._portraitUrl = portraitUrl;
 
   _portraitScene.remove(model);
   disposePartyModelObject(model);
@@ -1170,7 +1176,7 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   // モデル全体のバウンディングボックスに合わせてカメラを自動フレーミング
   const iconUrl = renderFramedCapture(model, 128);
-  if (!isDragonFallbackCapture(model)) fighter._iconUrl = iconUrl;
+  if (!isAssetFallbackCapture(model)) fighter._iconUrl = iconUrl;
 
   // 使い終わったモデルは破棄してメモリリークを防ぐ
   _iconScene.remove(model);
@@ -1199,7 +1205,7 @@ function getStatusPreviewUrl(fighter: Fighter): string {
   _iconScene.add(model);
 
   const statusPreviewUrl = renderFramedCapture(model, 384);
-  if (!isDragonFallbackCapture(model)) fighter._statusPreviewUrl = statusPreviewUrl;
+  if (!isAssetFallbackCapture(model)) fighter._statusPreviewUrl = statusPreviewUrl;
 
   _iconScene.remove(model);
   disposePartyModelObject(model);
@@ -1228,7 +1234,7 @@ function getMonsterTypeIconUrl(
   _iconScene.add(model);
 
   const dexIconUrl = renderFramedCapture(model, 128);
-  if (!isDragonFallbackCapture(model)) type[cacheKey] = dexIconUrl;
+  if (!isAssetFallbackCapture(model)) type[cacheKey] = dexIconUrl;
 
   _iconScene.remove(model);
   disposePartyModelObject(model);

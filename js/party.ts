@@ -1372,6 +1372,19 @@ const FIELD_FOLLOW_MOTION = {
 (window as any).FIELD_FOLLOW_MOTION = FIELD_FOLLOW_MOTION;
 
 /**
+ * 追従歩行の弾みの接地尖点を丸める (2026/12/16 追加・モーション
+ * 点検ループ58)。|sin| は接地で速度が跳ぶ(loop57の謎の老人と
+ * 同系統)。|sin| 0.25未満だけ包絡を掛け、山・周期は不変。
+ */
+function followerSoftAbsSin01(phase: number): number {
+  const v = Math.abs(Math.sin(phase));
+  if (v >= 0.25) return v;
+  const e = v / 0.25;
+  return v * (e * e * (3 - 2 * e));
+}
+if (typeof window !== 'undefined') (window as any).followerSoftAbsSin01 = followerSoftAbsSin01;
+
+/**
  * 追従の寄せ係数 (2026/12/16 修正・モーション点検ループ49)。
  * 従来の min(1, dt*rate) は収束の速さがフレームレートで変わっていた
  * (rate10で0.3秒後の残りが30fps 0.026/60fps 0.038/120fps 0.044)。
@@ -1576,7 +1589,7 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
   const hasAssetClip = !!(ud.golemMixer || ud.dragonMixer || ud.foodMixer);
 
   // 体の弾み・傾き・伸び縮み(手足のないキャラの歩行はこれが主役)
-  const bob = Math.abs(Math.sin(phase)) * c.bobAmp * strength;
+  const bob = followerSoftAbsSin01(phase) * c.bobAmp * strength; // loop58: 接地の速度跳びを消す
   ud._followWalkBob = bob;
   const squash = Math.sin(phase * 2) * c.squashAmp * strength;
   const baseScale = typeof ud.baseScale === 'number' ? ud.baseScale

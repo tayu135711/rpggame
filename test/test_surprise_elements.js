@@ -667,7 +667,7 @@ console.log('-- 敵の大群 --');
   update(0.016);
   check('大群: ステージ2では4体いっきに湧く', enemyCalls.length === 4);
   check('大群: 湧いたら一番近い敵とすぐ戦闘になる', encounterCalls.length >= 1);
-  check('大群: かこまれたトーストが出る', toasts.some((t) => t.includes('かこまれた')));
+  check('大群: 囲まれたトーストが出る', toasts.some((t) => t.includes('敵に囲まれた')));
   check('大群: ゾーンは一度きり(used になる)', debug().swarmZones[0].used === true);
   // 2回目は湧かない
   resetRecords();

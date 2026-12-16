@@ -117,7 +117,7 @@ function updateStage3RipeFloors(dt: number): void {
         f.hole.scale.set(k, 1, k); // 最終サイズで二値出現させない
       }
       if (typeof SFX !== 'undefined' && typeof SFX.pitfallFall === 'function') SFX.pitfallFall();
-      if (typeof window.showToast === 'function') window.showToast('熟れた床が 崩れた！');
+      if (typeof window.showToast === 'function') window.showToast('熟れた床が崩れた');
       stage3RipeFall = { floor: f, t: 0 };
       (window as any).surprisePitfallFalling = true;
       break;

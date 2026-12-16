@@ -892,39 +892,51 @@ function updateDecorationEditorUI(): void {
     toolbarEl.classList.toggle('is-placement', placementActive);
   }
 
+  // loop58島: 選択・状態・保存の文言は、操作ボタン(loop57)が.18秒で入るのに
+  // 文だけ二値で替わっていた。実際に文が替わったときだけ同じ.18秒で入れる。
+  // 配置中の状態文はドラッグで頻繁に替わる即時フィードバックのため付けない
+  // (可否バッジの色遷移loop57が担う。文言・判定は不変)
+  const setEditorText = (el: HTMLElement | null, text: string, fade = true): void => {
+    if (!el || el.textContent === text) return;
+    el.textContent = text;
+    if (!fade) return;
+    el.classList.remove('decoration-text-just-changed');
+    void el.offsetWidth;
+    el.classList.add('decoration-text-just-changed');
+  };
   if (selectionEl) {
-    if (placementActive) selectionEl.textContent = placementLabel || '家具を置く場所をえらんでね';
+    if (placementActive) setEditorText(selectionEl, placementLabel || '家具を置く場所をえらんでね');
     else if (info) {
       // 2026/12/09 追加(家具の効果): 選んだ家具の効果も一緒に見せる
       const infoDef = (info.kind !== 'movable' && info.itemKey) ? getDecorationItemDef(info.itemKey) : null;
-      selectionEl.textContent = infoDef
+      setEditorText(selectionEl, infoDef
         ? `${info.label}をえらんだよ（${getDecorationEffectText(infoDef)}）`
-        : `${info.label}をえらんだよ`;
+        : `${info.label}をえらんだよ`);
     }
-    else selectionEl.textContent = `家具をえらぶか、置いた家具を${decorationTapVerb()}`;
+    else setEditorText(selectionEl, `家具をえらぶか、置いた家具を${decorationTapVerb()}`);
   }
   if (statusEl) {
     if (placementActive) {
-      statusEl.textContent = placementMode === 'rotate'
+      setEditorText(statusEl, placementMode === 'rotate'
         ? '↺↻で向きを変えて「この向きにする」を押してね'
         : placementValid
           ? '緑の輪だよ。向きを決めて確定してね'
-          : placementReason || `置ける場所を${decorationTapVerb()}してね`;
+          : placementReason || `置ける場所を${decorationTapVerb()}してね`, false);
     } else if (pickerOpen) {
-      statusEl.textContent = `置きたい家具を${decorationTapVerb()}してね`;
+      setEditorText(statusEl, `置きたい家具を${decorationTapVerb()}してね`);
     } else if (info) {
-      statusEl.textContent = info.kind === 'slot' && !placedDecorations[info.slotId]
+      setEditorText(statusEl, info.kind === 'slot' && !placedDecorations[info.slotId]
         ? 'このスポットに置く家具をえらんでね'
-        : info.canRotate ? '動かす・まわす・しまうが使えるよ' : '動かすことができるよ';
+        : info.canRotate ? '動かす・まわす・しまうが使えるよ' : '動かすことができるよ');
     } else {
       // 2026/12/09 追加(家具の効果): 置いている家具の効果合計をいつでも確認できるようにする
-      statusEl.textContent = `「家具をえらぶ」を押してね（今の効果： ${getDecorationBonusSummaryText()}）`;
+      setEditorText(statusEl, `「家具をえらぶ」を押してね（今の効果： ${getDecorationBonusSummaryText()}）`);
     }
   }
   if (saveEl) {
-    saveEl.textContent = !decorationSessionChanged
+    setEditorText(saveEl, !decorationSessionChanged
       ? '変更は自動で保存されます'
-      : decorationLastSaveOk ? '保存ずみ' : '保存に失敗しました';
+      : decorationLastSaveOk ? '保存ずみ' : '保存に失敗しました');
   }
 
   const step = getDecorationPlacementStep();

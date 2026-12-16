@@ -138,7 +138,7 @@ function updateStage9CrestPuzzle(dt: number = 0.016): void {
         stage9Crests.forEach((item) => {
           item.activated = false; // 表示は上の寄せで戻る
         });
-        showToast('紋章の順番が違う。王冠からやり直そう');
+        showToast('紋章の順番が違う。王冠からやり直す');
         return;
       }
 

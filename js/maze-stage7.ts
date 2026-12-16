@@ -400,7 +400,7 @@ function setupStage7Floor2(): void {
           nearText: '凍った岩を調べる',
           onOpen: () => {
             armHiddenPitfall('stage7-f2-cold-pitfall');
-            if (typeof window.showToast === 'function') window.showToast('岩の下の地面が 弱くなっている……乗ると落ちそうだ');
+            if (typeof window.showToast === 'function') window.showToast('弱い地面。乗ると落ちる');
           },
         });
         const flags = (window as any).storyFlags || {};
@@ -1027,7 +1027,7 @@ function triggerStage7Grill(g: Stage7GrillCell): void {
   spawnStage7SteamBurst(g.x, g.z);
   const lured = attractStage7GrillEnemies();
   if (lured > 0 && typeof window.showToast === 'function') {
-    window.showToast('ジューッ！ 焼けたにおいでてきが気づいた！');
+    window.showToast('鉄板のにおいで敵が気づいた');
   }
   // 2026/12/16 追加(ノックバック第2弾): 熱さで跳ねる。敵寄せ・ダメージなしは
   // 従来どおり。向きは網の中心からではなく向いている方向 (セルに入った瞬間に
@@ -1137,7 +1137,7 @@ function updateStage7Gimmicks(dt: number): void {
       animateStage7Steam(g.mesh, envMs, onThis ? 1 : 0.45, dt);
       if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
         stage7GrillHintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと跳ねて ジューッと焼けて てきが 寄ってくるよ');
+        if (typeof window.showToast === 'function') window.showToast('鉄板。踏むと跳ねて、敵が寄ってくる');
       }
     }
     const next = stage7GrillNextState(stage7GrillWasOn, onGrill, stage7GrillTimer, dt, airborne);
@@ -1166,7 +1166,7 @@ function updateStage7Gimmicks(dt: number): void {
       const dist = Math.hypot(player.position.x - pop.x, player.position.z - pop.z);
       if (!pop.hintShown && dist < 4) {
         pop.hintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('鉄板の上で コーンが 弾けそうだ！ 弾ける瞬間に 乗ってみよう');
+        if (typeof window.showToast === 'function') window.showToast('ポップコーン。弾ける瞬間に乗ると跳ぶ');
       }
       const envMs = (typeof (window as any).fieldEnvTimeSec === 'function')
         ? (window as any).fieldEnvTimeSec() * 1000 : now;
@@ -1212,7 +1212,7 @@ function updateStage7Gimmicks(dt: number): void {
     if (!inColdRoom) stage7FlameClock += dt;
     if (inColdRoom && !stage7ColdHintShown) {
       stage7ColdHintShown = true;
-      if (typeof window.showToast === 'function') window.showToast('冷蔵室だ。ひんやりして 静かだ。火柱の音が 止んでいる');
+      if (typeof window.showToast === 'function') window.showToast('冷蔵室。火柱は止まっている');
     }
     for (const pillar of stage7FlamePillars) {
       const state = stage7FlameStateAt(stage7FlameClock, pillar.offset);
@@ -1234,7 +1234,7 @@ function updateStage7Gimmicks(dt: number): void {
       const dist = Math.hypot(player.position.x - pillar.x, player.position.z - pillar.z);
       if (!pillar.hintShown && dist < 5) {
         pillar.hintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('火柱だ！ 止まっている間に 通ろう');
+        if (typeof window.showToast === 'function') window.showToast('火柱。当たると吹き飛ぶ');
       }
       // 噴いている間は通れない (ダメージなし)
       if (state === 'erupt' && dist < STAGE7_FLAME_BLOCK_RADIUS) {

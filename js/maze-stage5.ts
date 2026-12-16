@@ -438,7 +438,7 @@ function startSpiritBossBlackout(): void {
   applySpiritLightState();
   spiritFogFarTarget = STAGE5_F2_BLACKOUT_FOG_FAR;
   spiritHealLightTarget = 0;
-  if (typeof window.showToast === 'function') window.showToast('光が……消えた！？ 真っ暗だ……');
+  if (typeof window.showToast === 'function') window.showToast('光が消えた');
 }
 
 /** 2階の泉をもう使って消えたか(泉の追加ライト・暗転会話の出し分け用) */
@@ -615,7 +615,7 @@ function updateStage5SpiritLight(dt: number): void {
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
         if (typeof window.showToast === 'function') {
           window.showToast(spiritLightCarried
-            ? '精霊の光を持った！ 光の橋が見える。でもてきに見つかりやすくなる'
+            ? '精霊の光。光の橋が見える。敵に見つかりやすい'
             : '光を台座に戻した');
         }
         return;

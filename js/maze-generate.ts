@@ -1491,7 +1491,7 @@ function shovePlayerOutOfMovingWall(wall: MovingChocolateWall): void {
   }
   if (!wall.shoveToastShown) {
     wall.shoveToastShown = true;
-    if (typeof window.showToast === 'function') window.showToast('チョコの壁に おし出された！');
+    if (typeof window.showToast === 'function') window.showToast('チョコの壁に押し出された');
   }
   if (typeof SFX !== 'undefined' && typeof SFX.chocoThud === 'function') SFX.chocoThud();
 }
@@ -1687,7 +1687,7 @@ function updateMovingChocolateWalls(dt: number): void {
     if (dist < 6 && !wall.introToastShown) {
       wall.introToastShown = true;
       if (typeof window.showToast === 'function') {
-        window.showToast('チョコの壁が うごいている！ 通るタイミングを 見はからおう');
+        window.showToast('動くチョコの壁。タイミングを見て通る');
       }
     }
     // プレイヤーが来た側を記録する(中心が壁の範囲内にあるときの押し出し先判定用)
@@ -2815,7 +2815,7 @@ function popWallMimic(m: WallMimic): void {
     ? (peelPlayer && peelPlayer.position.x < m.x ? -1 : 1)
     : (peelPlayer && peelPlayer.position.z < m.z ? -1 : 1);
   if (typeof SFX !== 'undefined' && typeof SFX.surprisePop === 'function') SFX.surprisePop();
-  if (typeof window.showToast === 'function') window.showToast('かべが はがれた！ かべに化けた 板チョコが 追ってくる！');
+  if (typeof window.showToast === 'function') window.showToast('壁の板チョコが追ってくる');
   const player = (typeof window !== 'undefined') ? window.player : null;
   // 壁の面に垂直な方向で、プレイヤーがいる側へずらして出す
   let sx = m.x;
@@ -2887,7 +2887,7 @@ function triggerPitfall(p: Pitfall): void {
     p.hole.scale.set(k, 1, k); // 最終サイズで二値出現させない
   }
   if (typeof SFX !== 'undefined' && typeof SFX.pitfallFall === 'function') SFX.pitfallFall();
-  if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
+  if (typeof window.showToast === 'function') window.showToast('床が抜けた');
   pitfallFallState = { pitfall: p, t: 0, phase: 'dropping' };
   (window as any).surprisePitfallFalling = true;
 }
@@ -2920,7 +2920,7 @@ function runPitfallTransition(): void {
   // (着地点が2かいからスタート地点へ変わるだけで、出現範囲は変えない)。
   const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
   if (surpriseHasFloor2(stageNo)) spawnPitfallTreasure();
-  if (typeof window.showToast === 'function') window.showToast('ふりだしに もどされた！');
+  if (typeof window.showToast === 'function') window.showToast('ふりだしに戻された');
   if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
 }
 
@@ -3083,7 +3083,7 @@ function triggerSwarmZone(zone: SwarmZone): void {
   const player = (typeof window !== 'undefined') ? window.player : null;
   if (!player) return;
   if (typeof SFX !== 'undefined' && typeof SFX.encounterJingle === 'function') SFX.encounterJingle();
-  if (typeof window.showToast === 'function') window.showToast('まわりから いっきに あらわれた！ かこまれた！');
+  if (typeof window.showToast === 'function') window.showToast('敵に囲まれた');
   const before = (typeof enemies !== 'undefined') ? enemies.length : 0;
   let placed = 0;
   let guard = 0;
@@ -3178,7 +3178,7 @@ function triggerFakeExit(f: FakeExit): void {
     if (typeof disposeStageGeometry === 'function') disposeStageGeometry(f.mesh);
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== f.mesh);
   }
-  if (typeof window.showToast === 'function') window.showToast('……あれ？ さっきの場所に もどってきた！ 偽の出口だったみたい！');
+  if (typeof window.showToast === 'function') window.showToast('偽の出口。元の場所に戻された');
 }
 
 /** 食べ物の雨の拾い物メッシュ(栄養の色の丸い食べ物) */
@@ -3861,7 +3861,7 @@ function updateSurpriseElements(dt: number): void {
       const dist = Math.hypot(player.position.x - p.x, player.position.z - p.z);
       if (dist < 3 && !p.hintShown) {
         p.hintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('ゆかが ひび割れている……気をつけて');
+        if (typeof window.showToast === 'function') window.showToast('ひび割れた床。踏むと落ちる');
       }
       if (dist < PITFALL_TRIGGER_DIST) triggerPitfall(p);
     }
@@ -3895,7 +3895,7 @@ function updateSurpriseElements(dt: number): void {
     if (drift) {
       if (!river.hintShown) {
         river.hintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('チョコの川が ながれている！ 流れが強くて 逆らえない！');
+        if (typeof window.showToast === 'function') window.showToast('チョコの川。流れに逆らえない');
       }
       applyChocoRiverDrift(player, drift, dt);
     }
@@ -4382,17 +4382,16 @@ let trapKnockbackLast: {
   kind: string; distance: number; durationSec: number;
   fromX: number; fromZ: number; dirX: number; dirZ: number;
 } | null = null;
-let trapHintShown = false;  // このフロアでわなの説明を出したか
 /** わなに近づいたときの案内を出す距離 (判定半径より手前で分かるように) */
 const TRAP_NEAR_HINT_RADIUS = 5;
 let trapNearHintShownKinds = new Set<string>();
 
 /** わなに近づいたときの案内文 (種類ごと、一度だけ出す) (純粋関数) */
 function trapNearHintText(kind: MazeTrapKind): string {
-  if (kind === 'thorn') return 'くりのいがだ！ とげに触れると 少しダメージを受けるよ。避けて通ろう';
-  if (kind === 'press') return 'もちつきの杵だ！ 影が濃くなったら 離れよう';
-  if (kind === 'honey') return 'はちみつの床だ！ 乗ると足が遅くなるよ';
-  return '炭酸の吹き出し口だ！ 泡が出ている間に近づくと 吹き飛ばされるよ';
+  if (kind === 'thorn') return 'くりのいが。当たるとダメージを受けて吹き飛ぶ';
+  if (kind === 'press') return 'もちつきの杵。影が濃い場所に落ち、当たると吹き飛ぶ';
+  if (kind === 'honey') return 'はちみつの床。乗ると移動が遅くなる';
+  return '炭酸の吹き出し口。泡の間は近づくと吹き飛ぶ';
 }
 if (typeof window !== 'undefined') (window as any).trapNearHintText = trapNearHintText;
 
@@ -4498,7 +4497,6 @@ function clearMazeTraps(): void {
   trapInvulnUntilSec = 0;
   trapKnockback = null; // 場面切替で吹き飛びを持ち越さない
   trapKnockbackLast = null;
-  trapHintShown = false;
   trapNearHintShownKinds = new Set<string>();
 }
 if (typeof window !== 'undefined') (window as any).clearMazeTraps = clearMazeTraps;
@@ -4555,15 +4553,10 @@ function applyTrapDamage(kind: MazeTrapKind): boolean {
   }
   if (typeof window.showToast === 'function') {
     window.showToast(kind === 'press'
-      ? '杵が おちてきた！ パーティが 少し ダメージを うけた'
-      : 'とげが ささった！ パーティが 少し ダメージを うけた');
+      ? '杵が当たった。ダメージ'
+      : 'とげが当たった。ダメージ');
   }
-  if (!trapHintShown) {
-    trapHintShown = true;
-    if (typeof window.showToast === 'function') {
-      window.showToast('わなは 見た目で わかるよ。とげは 避けて通れるし、杵は 影が濃くなったら 離れよう', { duration: 5200 });
-    }
-  }
+  // 2026/12/16 変更(ユーザー要望): わなの注意書きは一言だけ。被弾後の長い説明は出さない
   if (typeof window.saveGame === 'function') window.saveGame(false);
   return true;
 }
@@ -5755,7 +5748,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
         if (typeof (window as any).snapFieldFollowersBehindPlayer === 'function') (window as any).snapFieldFollowersBehindPlayer();
         // 着地点ははしごの判定範囲内 (1.2) のため、Z押しっぱなしで即登り直さないようラッチする
         returnLadderKeyLatch = true;
-        if (typeof window.showToast === 'function') window.showToast('下に 小さな部屋があった！');
+        if (typeof window.showToast === 'function') window.showToast('下に小さな部屋');
       }
       continue;
     }
@@ -5769,7 +5762,7 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
       const holeK = pitfallHoleOpen01(0);
       (pit as any).hole.scale.set(holeK, holeK, 1);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
-      if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
+      if (typeof window.showToast === 'function') window.showToast('床が抜けた');
     }
   }
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
@@ -5886,10 +5879,10 @@ if (typeof window !== 'undefined') (window as any).jellyRectDistance = jellyRect
 
 /** ゼリーの床に近づいたときの案内文 (純粋関数) */
 function jellyNearHintText(kind: 'jelly' | 'wet' | 'ice'): string {
-  if (kind === 'ice') return '凍った床だ！ 乗ると滑って止まれないよ。雪の岸で止まれるよ';
+  if (kind === 'ice') return '凍った床。乗ると滑る。雪の岸で止まる';
   return kind === 'wet'
-    ? '濡れた床だ！ 乗ると滑って止まれないよ'
-    : 'ゼリーの床だ！ 乗ると滑って止まれないよ';
+    ? '濡れた床。乗ると滑る'
+    : 'ゼリーの床。乗ると滑る';
 }
 if (typeof window !== 'undefined') (window as any).jellyNearHintText = jellyNearHintText;
 
@@ -9829,7 +9822,7 @@ function updatePuddingFloors(dt: number): void {
     if (dist > 1.7) pf.armed = true;
     if (!pf.hintShown && dist < 3.5) {
       pf.hintShown = true;
-      if (typeof window.showToast === 'function') window.showToast('プリンの床だ！ 乗ると 跳ねるよ');
+      if (typeof window.showToast === 'function') window.showToast('プリンの床。乗ると跳ねる');
     }
     if (pf.armed && dist < 1.15 && speed > 1.2) {
       startPuddingBounce(pf, vx, vz);
@@ -14633,7 +14626,7 @@ function triggerMazeWarp(fromZone: MazeWarpZone): void {
   const dz = dest.landing.z;
 
   mazeWarpCooldownUntil = performance.now() + 1200;
-  if (typeof window.showToast === 'function') window.showToast('ふしぎな渦に すいこまれた……！');
+  if (typeof window.showToast === 'function') window.showToast('渦に吸い込まれた');
   if (typeof SFX !== 'undefined' && SFX.warp) SFX.warp();
   player.position.set(dx, 0, dz);
   if (typeof fieldPartyModels !== 'undefined' && fieldPartyModels) {

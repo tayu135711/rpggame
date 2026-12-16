@@ -411,7 +411,7 @@ console.log('--- 更新ループ ---');
   check('警告フェーズに入るとゴゴゴ音(chocoRumble)が鳴る',
     sfxCalls.includes('chocoRumble'), `鳴った音: ${sfxCalls.join(',')}`);
   check('警告フェーズに入ると説明トーストが出る',
-    toasts.some((m) => m.includes('チョコの壁が うごいている')), `トースト: ${toasts.join(' / ')}`);
+    toasts.some((m) => m.includes('動くチョコの壁')), `トースト: ${toasts.join(' / ')}`);
   const toastCount = toasts.length;
   for (let i = 0; i < 10; i++) api.updateMovingChocolateWalls(0.1);
   check('説明トーストは1フロア1回だけ(2回目は出ない)', toasts.length === toastCount);
@@ -464,7 +464,7 @@ console.log('--- 押し出し ---');
     Math.abs(windowStub.player.position.x - (wall.collider.minX - 0.45)) < 0.001,
     `x=${windowStub.player.position.x} (期待 ${wall.collider.minX - 0.45})`);
   check('押し出しでトーストが出る(1回だけ)',
-    toasts.some((m) => m.includes('おし出された')));
+    toasts.some((m) => m.includes('押し出された')));
   const toastCount = toasts.length;
   api.shovePlayerOutOfMovingWall(wall);
   check('押し出しのトーストは1回だけ(重なっていなければ出ない)', toasts.length === toastCount);

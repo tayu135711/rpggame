@@ -608,7 +608,7 @@ function getStage12MovementSpeedMult() {
   const inBog = stage12BogZones.some(b => Math.hypot(player.position.x - b.x, player.position.z - b.z) < b.r);
   if (inBog && performance.now() > stage12BogHintUntil) {
     stage12BogHintUntil = performance.now() + 2500;
-    showToast('ぬかるみに 足をとられた……移動が おそくなった！');
+    showToast('ぬかるみ。移動が遅くなる');
   }
   return inBog ? 0.42 : 1;
 }
@@ -631,7 +631,7 @@ function updateStage12BogAnimations(dt = 0.016) {
 function stage12TriggerPitfallFall(entranceX: number, entranceZ: number): void {
   stage12PitfallActive = true;
   (window as any).surprisePitfallFalling = true; // 落下中は移動ロック+エンカウント抑止
-  showToast('ズズズ……足元が 崩れた！');
+  showToast('足元が崩れた');
   if (typeof SFX !== 'undefined' && SFX.hit) SFX.hit();
   // 実時間タイマーだと会話・戦闘で止まっている間も落下が進み、階段高さと
   // 取り合っていた。フィールドdtで進める(240msで0.48沈む従来の長さ)

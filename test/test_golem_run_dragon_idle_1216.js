@@ -81,7 +81,7 @@ check('0 ゴーレムGLBにRun・龍GLBにIdle_loopがある',
 {
   const src = read('js/party.ts');
   const motion = extractConstObject(src, 'FIELD_FOLLOW_MOTION');
-  const fns = ['followerDampK', 'followerLagParts', 'updateFollowerWalkMotion']
+  const fns = ['followerDampK', 'followerLagParts', 'followerSoftAbsSin01', 'updateFollowerWalkMotion']
     .map((n) => extractFn(src, n));
   let ok = !!(motion && fns.every(Boolean));
   const seq = [];

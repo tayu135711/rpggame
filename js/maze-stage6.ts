@@ -1808,7 +1808,7 @@ function stage6TidePushback(toHigh: boolean): void {
   }
   if (pushed) {
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
-    if (typeof window.showToast === 'function') window.showToast('潮に押し戻された……');
+    if (typeof window.showToast === 'function') window.showToast('潮に押し戻された');
   }
 }
 
@@ -1913,7 +1913,7 @@ function updateStage6Tide(dt: number = 0.016): void {
     stage6TideWarnedHalf = st.halfIndex;
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.shipWhistle === 'function') window.SFX.shipWhistle();
     if (typeof window.showToast === 'function') {
-      window.showToast(st.high ? 'そろそろ 潮が引く ころだ……' : 'そろそろ 潮が満ちてくる ころだ……');
+      window.showToast(st.high ? '潮が引く' : '潮が満ちる');
     }
   }
 
@@ -1926,7 +1926,7 @@ function updateStage6Tide(dt: number = 0.016): void {
       rebuildStage6TideWall();
       for (const h of stage6TideBridgeHandles) removeRemovableWallSegment(h);
       stage6TideBridgeHandles = [];
-      if (typeof window.showToast === 'function') window.showToast('潮が満ちてきた……橋が使えるようになった！');
+      if (typeof window.showToast === 'function') window.showToast('潮が満ちた。橋が使える');
       stage6MaybeSpawnBottle();
     } else {
       // 干潮: 小部屋を開き、橋を閉じる
@@ -1942,7 +1942,7 @@ function updateStage6Tide(dt: number = 0.016): void {
         addRemovableWallSegment(bx, (cellToWorldZ(2) + cellToWorldZ(3)) / 2, cellConst, wallThick, { riseIn: true }),
         addRemovableWallSegment(bx, (cellToWorldZ(3) + cellToWorldZ(4)) / 2, cellConst, wallThick, { riseIn: true }),
       ];
-      if (typeof window.showToast === 'function') window.showToast('潮が引いた……！ 隠れた道が現れた！');
+      if (typeof window.showToast === 'function') window.showToast('潮が引いた。隠れた道が現れた');
     }
   }
 
@@ -2014,7 +2014,7 @@ function stage6ApplyGoldGate(open: boolean): void {
       const gateZ = cellToWorldZ(SUSHI_GATE_RING_CELL.r);
       if (Math.hypot(player.position.x - gateX, player.position.z - gateZ) < 11) {
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
-        if (typeof window.showToast === 'function') window.showToast('金の皿が来た！ 厨房の門が開いた！');
+        if (typeof window.showToast === 'function') window.showToast('金の皿。厨房の門が開いた');
       }
     }
   } else {
@@ -2074,11 +2074,11 @@ function updateStage6Belt(dt: number = 0.016): void {
     if (dir.warn && stage6BeltWarnedFlip !== dir.flipIndex) {
       stage6BeltWarnedFlip = dir.flipIndex;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.shipWhistle === 'function') window.SFX.shipWhistle();
-      if (typeof window.showToast === 'function') window.showToast('そろそろ ベルトの向きが 逆になる……');
+      if (typeof window.showToast === 'function') window.showToast('ベルトの向きが逆になる');
     }
     if (dir.dirSign !== stage6BeltDirSign) {
       stage6BeltDirSign = dir.dirSign;
-      if (typeof window.showToast === 'function') window.showToast('ベルトの向きが 逆になった！');
+      if (typeof window.showToast === 'function') window.showToast('ベルトの向きが逆になった');
     }
   }
 
@@ -2186,8 +2186,8 @@ function updateStage6Belt(dt: number = 0.016): void {
       stage6BeltGuideShown = true;
       if (typeof window.showToast === 'function') {
         window.showToast(stage6Floor === 1
-          ? 'ベルトに乗ると運ばれるよ。降りたい場所で 横に歩いてね'
-          : 'ベルトに乗ると運ばれるよ。席の前で 横に歩くと降りられる');
+          ? '回転寿司ベルト。乗ると運ばれる。横に歩くと降りられる'
+          : '回転寿司ベルト。乗ると運ばれる。席の前で横に歩くと降りられる');
       }
     }
     applyStage6BeltDrift(player, drift, dt);

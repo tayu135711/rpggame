@@ -110,9 +110,11 @@ check('突進が届かない場合の保険がある', main.includes('performanc
 // 2026/12/16 追随: 跳ねの位相は実時間(performance.now()/95)から
 // フィールド環境時計 envSec*(1000/95) へ変わった(停止復帰時の位相跳び防止。
 // 周期95ms/rad・振幅0.24は不変)。突進中だけ chargeBob になる形も見る。
+// 2026/12/16 追随(loop58): 突進の跳ねは二値切替から包絡寄せへ。
+// 周期95ms/rad・振幅0.24は不変で、接地尖点も softAbs で丸める。
 check('突進中は跳ねる動きになる',
-  main.includes('const chargeBob = e.chargeToPlayer')
-  && main.includes('Math.abs(Math.sin(envSec * (1000 / 95) + e.mesh.id)) * 0.24'));
+  main.includes('fieldSoftAbsSin01(envSec * (1000 / 95) + e.mesh.id) * 0.24')
+  && main.includes('fw.chargeAmp'));
 check('ゲート判定にもち兵隊の封鎖が入っている',
   main.includes("(window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;"));
 

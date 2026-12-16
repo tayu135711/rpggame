@@ -91,7 +91,7 @@ function makeWorld() {
   sandbox.updateStage11Chase(0.1);
   check('出現: 振り出しから離れると出る', state().active === true && state().enemyAlive === true);
   check('出現: 画面端の演出が出る', vignetteEl.style.display === 'block');
-  check('出現: 警告表示が出る', toasts.some((t) => t.includes('うしろから')));
+  check('出現: 警告表示が出る', toasts.some((t) => t.includes('亡霊が追ってくる')));
   const ghost = sandbox.enemies.find((e) => e && e.chaseEvent);
   check('出現: 亡霊に振り出し戻りの印がある', !!ghost && ghost.ghostReturnOnCatch === true);
 
@@ -109,7 +109,7 @@ function makeWorld() {
   check('捕獲: 亡霊が消える', state().active === false && state().enemyAlive === false && !sandbox.enemies.includes(ghost));
   // ループ30追随: ビネットは二値で消さず filter 遷移で薄れて消える
   check('捕獲: 演出が消える', vignetteEl.style.filter === 'opacity(0)');
-  check('捕獲: 捕まったことが分かる表示', toasts.some((t) => t.includes('ふりだしへ もどされた')));
+  check('捕獲: 捕まったことが分かる表示', toasts.some((t) => t.includes('ふりだしに戻された')));
   check('捕獲: 完了扱いにならない', state().cleared === false && state().armed === true);
   check('進行: 宝箱の記録が巻き戻らない', sandbox.openedChestIds.has('stage11-test-chest'));
   check('進行: 倒した敵が復活しない', sandbox.enemies.includes(slain) && slain.alive === false);

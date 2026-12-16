@@ -33,7 +33,8 @@ const islandSceneSrc = read('js/island-scene.ts');
 /* ---------- 1. フィールド側の配線 ---------- */
 console.log('\n[1] フィールドの影マップ更新制御 (main.ts)');
 check('updateFieldShadowMapState が定義されている', /function updateFieldShadowMapState\(\)/.test(mainSrc));
-check('描画直前に呼ばれている', /if \(mainSceneVisible\) \{\s*\n\s*updateFieldShadowMapState\(\);\s*\n\s*composer\.render\(\);/.test(mainSrc));
+// 2026/12/16 軽量化追随: フィールドカメラ更新も見えているときだけになった
+check('描画直前に呼ばれている', /if \(mainSceneVisible\) \{\s*\n\s*updateCamera\(\);\s*\n\s*updateFieldShadowMapState\(\);\s*\n\s*composer\.render\(\);/.test(mainSrc));
 check('凍結時は autoUpdate=false + needsUpdate=true', /renderer\.shadowMap\.autoUpdate = false;\s*\n\s*renderer\.shadowMap\.needsUpdate = true;/.test(mainSrc));
 check('探索中は2フレームに1回の間引き更新', /fieldShadowFrameCount % 2 === 0/.test(mainSrc) && /renderer\.shadowMap\.autoUpdate = false;/.test(mainSrc));
 check('小さい影キャスターを外す間引きがある', /function cullTinyFieldShadowCasters\(\)/.test(mainSrc) && /r < 0\.2 \|\| h < 0\.12/.test(mainSrc));

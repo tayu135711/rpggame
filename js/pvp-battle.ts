@@ -574,8 +574,12 @@ function resolvePvpRound(
       if (actor.hp > before) events.push({ type: 'heal', side, fighterIdx: actorIdx, amount: actor.hp - before, moveName: skill.name });
     }
     // 2026/12/11 追加(キャラ強さ調整): 反撃の構え。直接攻撃を受けて生き残ったら
-    // 攻撃×counterMult で反撃する(1ラウンド1回まで、乱数は使わない)。
-    if (side !== targetSide && target.hp > 0 && actor.hp > 0 && (target.counterStanceTurns || 0) > 0 && !target.counterUsedThisRound) {
+    // 攻撃×counterMult で反撃する(乱数は使わない)。2026/12/16 変更:
+    // かばう中は攻撃行動ごとに1回(applyDamage 1回=1行動で、多段・全体の
+    // 集約でも重ねない)、かばう無しは従来どおり1ラウンド1回まで。
+    // 反撃イベント自体は applyDamage を通らないので連鎖しない。
+    if (side !== targetSide && target.hp > 0 && actor.hp > 0 && (target.counterStanceTurns || 0) > 0
+      && ((target.coverTurns || 0) > 0 || !target.counterUsedThisRound)) {
       target.counterUsedThisRound = true;
       let cdmg = Math.max(1, Math.round(target.atk * pvpAtkMult(target) * (target.counterMult ?? 0.7)));
       cdmg = Math.max(1, Math.round(cdmg * pvpDefMult(actor)));

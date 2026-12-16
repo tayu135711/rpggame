@@ -94,9 +94,9 @@ window.focusCameraOnSkill = focusCameraOnSkill;
  */
 function variantForMotion(motionType: string): string {
   switch (motionType) {
-    case 'spin': return 'wide';
+    case 'spin': case 'dragonClaw': return 'wide'; // 龍の爪も従来spinと同じ引きの構図(カメラ基本構図不変)
     case 'bodyslam': return 'close';
-    case 'jump': return 'medium';
+    case 'jump': case 'dragonRoar': return 'medium'; // 咆哮も旧jumpと同じ寄り
     case 'breath': return 'wide';
     case 'bolt': return 'wide'; // 2026/11/19 追加: 弾が相手へ飛ぶ様子が見えるように、引きで見せる
     case 'slash': case 'thrust': case 'clamp': case 'smash': return 'close';

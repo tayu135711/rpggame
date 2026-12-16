@@ -54,8 +54,9 @@ function buildCrabGuardOne(opts: any = {}) {
   // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
   g.userData.legL = builtInLegs[0];
   g.userData.legR = builtInLegs[2];
-  // 目(闇属性らしく、赤く鋭い)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xff3040 });
+  // 目(2026/12/16 委任判断: 敵ボスの目は金色。味方は落ち着いた色)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xffc94d });
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
     eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
@@ -240,7 +241,8 @@ function buildCrabLord(opts: { ally?: boolean } = {}) {
   g.userData.legL = builtInLegs[0];
   g.userData.legR = builtInLegs[3];
   // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x4a1830 : 0xff2040 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x4a1830 : 0xffc94d }); // 敵ボスの目は金色(2026/12/16委任判断)
+  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.2, 0.2].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeMat);
     eye.position.set(ex, 1.05, 0.8); // 2026/12/03 修正(du): 甲羅の前面(z=0.79)の前に出す

@@ -138,6 +138,7 @@ interface Fighter {
   counterStanceTurns?: number;
   counterMult?: number;
   counterUsedThisRound?: boolean;
+  coverCounterActionId?: number; // かばう反撃を出した攻撃行動の番号(多段ヒットで重ねない)
   coverTurns?: number;
   coverMult?: number;
   chargingSkill?: SkillDef | null;
@@ -268,9 +269,9 @@ function buildSweetPotatoGuestFighter(): Fighter {
     element: 'water', typeRef: {
       name: '桜餅', build: buildSweetPotatoNPC,
       skillProfile: {
-        role: 'buff', name: 'みんな応援！', effectElement: 'light',
-        atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 3, mpCost: 10,
-        desc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる',
+        role: 'buff', name: 'みんな応援！', effectElement: 'light', // 2026/12/16 委任判断: 持続は依頼どおり2ターン(倍率・会心・MPは不変)
+        atkBuffMult: 1.25, critBuffPct: 0.15, buffTurns: 2, mpCost: 10,
+        desc: 'みかた全員の こうげきりょくと 会心率を 2ターン上げる',
       },
     },
     level: avgLevel, exp: 0, hp: avgMaxHp + 8, maxHp: avgMaxHp + 8,
@@ -926,7 +927,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return getFighterIconUrl(fighter); // フォールバック
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _portraitScene.add(model);
@@ -1052,7 +1053,7 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
   if (drawnVisual?.iconUrl) return null; // お絵かきの仲間は3Dモデルが無いので写真には写らない
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return null;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   return model;
@@ -1162,7 +1163,7 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return '';
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
@@ -1192,7 +1193,7 @@ function getStatusPreviewUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return getFighterIconUrl(fighter);
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _iconScene.add(model);
@@ -1277,7 +1278,7 @@ function updatePartyPanel(): void {
 function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
   const build = (fighter?.evolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
   if (!build) return;
-  const m         = build({ ally: true, hatless: !!fighter?.equips?.['頭'] }); // 進化後は進化後の姿
+  const m         = build({ ally: true }); // 進化後は進化後の姿
   const angle      = player.rotation.y;
   // 2026/11/04 変更: 一律0.65倍をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。装備の見た目を付ける前に測る
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(m, 'field') : 0.65;
@@ -1313,7 +1314,7 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
 
   const build = fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild : fighter.typeRef.build;
   if (!build) return;
-  const newModel = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
+  const newModel = build({ ally: true });
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(newModel, 'field') : 0.65;
   newModel.scale.set(followScale, followScale, followScale);
   newModel.userData.baseScale = followScale;
@@ -1350,6 +1351,23 @@ const FIELD_FOLLOW_MOTION = {
   lagSway: 0.09,            // 葉・巾着・花・竿など遅れて揺れる部品の振り(rad)
   lagPhase: 0.9,            // 部品の遅れ(位相)
   speedSmooth: 10,          // 歩行の強さのなめらかさ(1/s)
+  // 2026/12/16 追加(ユーザー決定): ロックチョコゴーレムの Run 切り替え。
+  // 主人公の通常速度 PLAYER_SPEED(4.8)で追従する間は Walk、ダッシュ
+  // (×1.45)や離れて追いつく間(追従上限 FOLLOW_SPEED=PLAYER_SPEED×1.15)
+  // は実速度が通常速度を超えるため Run にする。移動速度そのものは不変で
+  // 見た目だけ。しきい値付近でちらつかないよう入り/出で差(ヒステリシス)
+  // を付け、判定は平滑化した実速度で行う。
+  runEnterSpeedRatio: 1.08, // PLAYER_SPEED に対する比。これを超えたら Run
+  runExitSpeedRatio: 1.02,  // これを下回ったら Walk へ戻る
+  // 2026/12/16 修正(実機報告「ダッシュすると味方が追い付いけない」):
+  // 主人公ダッシュは通常の1.45倍(6.96m/s)なのに追従上限が通常速度の
+  // 1.15倍(5.52m/s)固定で、ダッシュ中ずっと間隔が開き続けていた。
+  leaderSpeedMargin: 0.9,   // 主人公が追従上限より速いとき、主人公速度へ足す余裕
+  catchUpDeadZone: 0.6,     // 間隔からこれ以上離れた分だけ追いつき加速する(通常歩行は不変)
+  catchUpPerMeter: 0.7,     // 離れた距離1mごとの追いつき加速
+  catchUpMaxBoost: 3.2,     // 追いつき加速の上限
+  maxFollowSpeed: 11.5,     // 追従速度の絶対上限(壁抜け・隊形崩れ防止)
+  moveSubStep: 0.09,        // 1回の壁判定で進む最大距離(高速でも壁・宝箱を飛び越えない)
 };
 (window as any).FIELD_FOLLOW_MOTION = FIELD_FOLLOW_MOTION;
 
@@ -1367,6 +1385,26 @@ function followerDampK(rate: number, dt: number): number {
   return 1 - Math.exp(-effRate * step);
 }
 if (typeof window !== 'undefined') (window as any).followerDampK = followerDampK;
+
+/**
+ * 追従速度 (2026/12/16 修正・ダッシュで置いていかれる実機報告)。
+ * 通常歩行(主人公が追従上限以下・間隔の超過が小さい)は従来の
+ * FOLLOW_SPEED のままで手触りを変えない。主人公がダッシュ等で
+ * 追従上限より速い間は主人公速度+余裕まで上げ、間隔から大きく
+ * 離れるほど追いつき加速を足す(上限あり)。
+ * excess は「リーダーとの距離 - 空ける間隔」。
+ */
+function followerFollowSpeed(leaderSpeed: number, excess: number): number {
+  const c = FIELD_FOLLOW_MOTION;
+  let speed = FOLLOW_SPEED;
+  if (leaderSpeed > FOLLOW_SPEED) {
+    speed = Math.max(speed, leaderSpeed + c.leaderSpeedMargin);
+  }
+  const over = Math.max(0, excess - c.catchUpDeadZone);
+  speed += Math.min(c.catchUpMaxBoost, over * c.catchUpPerMeter);
+  return Math.min(speed, c.maxFollowSpeed);
+}
+if (typeof window !== 'undefined') (window as any).followerFollowSpeed = followerFollowSpeed;
 
 /** 見た目の半径を測って userData.followRadius に入れる(追従間隔の基準)。 */
 function measureFollowerRadius(model: any): number {
@@ -1411,26 +1449,39 @@ function followerPositionFree(model: any, x: number, z: number, fromX: number, f
 
 /** 壁に沿って滑れるよう、斜め→横→縦の順に試して移動する。実際に動いた距離を返す。 */
 function moveFollowerToward(model: any, targetX: number, targetZ: number, maxMove: number): number {
-  const fromX = model.position.x;
-  const fromZ = model.position.z;
-  const dx = targetX - fromX;
-  const dz = targetZ - fromZ;
-  const dist = Math.hypot(dx, dz);
-  if (dist < 0.001 || maxMove <= 0) return 0;
-  const step = Math.min(maxMove, dist);
-  const candidates: Array<[number, number]> = [
-    [fromX + (dx / dist) * step, fromZ + (dz / dist) * step],
-    [fromX + (dx / dist) * step, fromZ],
-    [fromX, fromZ + (dz / dist) * step],
-  ];
-  for (const [nx, nz] of candidates) {
-    if (Math.hypot(nx - fromX, nz - fromZ) < 0.0005) continue;
-    if (!followerPositionFree(model, nx, nz, fromX, fromZ)) continue;
-    model.position.x = nx;
-    model.position.z = nz;
-    return Math.hypot(nx - fromX, nz - fromZ);
+  if (maxMove <= 0) return 0;
+  // 2026/12/16 修正(ダッシュ追いつき): 追従速度が上がっても壁・宝箱を
+  // 飛び越えないよう、主人公移動と同じく小さい刻みで壁判定しながら進む。
+  // 刻みごとに目標へ向き直すので、角では壁に沿って滑り続ける。
+  let movedTotal = 0;
+  let remaining = maxMove;
+  while (remaining > 0.0005) {
+    const fromX = model.position.x;
+    const fromZ = model.position.z;
+    const dx = targetX - fromX;
+    const dz = targetZ - fromZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.001) break;
+    const step = Math.min(remaining, dist, FIELD_FOLLOW_MOTION.moveSubStep);
+    const candidates: Array<[number, number]> = [
+      [fromX + (dx / dist) * step, fromZ + (dz / dist) * step],
+      [fromX + (dx / dist) * step, fromZ],
+      [fromX, fromZ + (dz / dist) * step],
+    ];
+    let stepped = 0;
+    for (const [nx, nz] of candidates) {
+      if (Math.hypot(nx - fromX, nz - fromZ) < 0.0005) continue;
+      if (!followerPositionFree(model, nx, nz, fromX, fromZ)) continue;
+      model.position.x = nx;
+      model.position.z = nz;
+      stepped = Math.hypot(nx - fromX, nz - fromZ);
+      break;
+    }
+    if (stepped <= 0) break;
+    movedTotal += stepped;
+    remaining -= stepped;
   }
-  return 0;
+  return movedTotal;
 }
 
 /** 大きく離れたとき、リーダーの後ろの立てる場所へ寄せる(重ねて置かない)。 */
@@ -1493,8 +1544,24 @@ function updateFollowerWalkMotion(model: any, dt: number, movedDist: number): vo
   const phase = ud.walkPhase;
   const walking = strength > 0.04;
 
-  // 素材モデルの歩行クリップ(あるものだけ)。状態が変わったときだけ切り替える
-  const clipState = walking ? 'walk' : 'idle';
+  // 実速度の平滑化(ゴーレム Run 判定用)。1フレームの実変位は重なり
+  // 押し出し等で跳ねるため、そのまましきい値に使うとちらつく。
+  const prevSpeedSmooth = typeof ud._followSpeedSmooth === 'number' ? ud._followSpeedSmooth : 0;
+  const speedSmooth = prevSpeedSmooth + (speed - prevSpeedSmooth) * followerDampK(c.speedSmooth, dt);
+  ud._followSpeedSmooth = speedSmooth;
+  // Run 状態はヒステリシス付きで保持する(入り1.08倍/出1.02倍)。
+  // 止まったら必ず解除し、再び歩き出すときは Walk から始める。
+  if (!walking) ud._followRunning = false;
+  else if (ud._followRunning) {
+    if (speedSmooth < PLAYER_SPEED * c.runExitSpeedRatio) ud._followRunning = false;
+  } else if (speedSmooth > PLAYER_SPEED * c.runEnterSpeedRatio) {
+    ud._followRunning = true;
+  }
+
+  // 素材モデルの歩行クリップ(あるものだけ)。状態が変わったときだけ切り替える。
+  // Run クリップを持つのはゴーレムだけなので、他素材は従来どおり walk/idle。
+  const clipState = !walking ? 'idle'
+    : (ud.golemMixer && ud._followRunning) ? 'run' : 'walk';
   if (ud._followClipState !== clipState) {
     ud._followClipState = clipState;
     if (ud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') {
@@ -1573,11 +1640,13 @@ function snapFieldFollowersBehindPlayer(): void {
   }
   followerPrevPlayerX = leader.position.x;
   followerPrevPlayerZ = leader.position.z;
+  followerLeaderSpeed = 0;
 }
 (window as any).snapFieldFollowersBehindPlayer = snapFieldFollowersBehindPlayer;
 
 let followerPrevPlayerX = NaN;
 let followerPrevPlayerZ = NaN;
+let followerLeaderSpeed = 0;
 
 function updateFieldFollowers(dt: number): void {
   let leaderPos = player.position;
@@ -1589,10 +1658,18 @@ function updateFieldFollowers(dt: number): void {
   ];
   // 主人公だけがワープで跳んだら(落とし穴・はしご・滝裏・押し戻し等)、
   // 距離が14未満でも壁越しに置いていかれないよう全員を即寄せる。
-  const playerTeleported = !Number.isNaN(followerPrevPlayerX)
-    && Math.hypot(player.position.x - followerPrevPlayerX, player.position.z - followerPrevPlayerZ) > 2;
+  const playerStep = Number.isNaN(followerPrevPlayerX) ? 0
+    : Math.hypot(player.position.x - followerPrevPlayerX, player.position.z - followerPrevPlayerZ);
+  const playerTeleported = !Number.isNaN(followerPrevPlayerX) && playerStep > 2;
   followerPrevPlayerX = player.position.x;
   followerPrevPlayerZ = player.position.z;
+  // 2026/12/16 修正(ダッシュ追いつき): 主人公の実速度を測って追従速度へ
+  // 反映する。ダッシュ倍率・天気・図鑑ボーナス等の内訳によらず、
+  // 実際に速く動いている間だけ味方も速くなる。ワープとトロッコ乗車は
+  // 歩行速度ではないため除く。1フレームの壁当たり等で跳ねないよう均す。
+  const rawLeaderSpeed = (!playerTeleported && dt > 0 && !(window as any).stage16TrolleyRiding)
+    ? Math.min(playerStep / dt, FIELD_FOLLOW_MOTION.maxFollowSpeed) : 0;
+  followerLeaderSpeed += (rawLeaderSpeed - followerLeaderSpeed) * followerDampK(12, dt);
   for (const model of fieldPartyModels) {
     if (typeof model.userData.followRadius !== 'number') measureFollowerRadius(model);
     const gap = followerGapFor(leaderModel, model);
@@ -1614,7 +1691,8 @@ function updateFieldFollowers(dt: number): void {
       // 間隔ぶん手前まで近づく。壁に沿って滑れるよう軸ごとに試す
       const targetX = leaderPos.x - (dx / dist) * gap;
       const targetZ = leaderPos.z - (dz / dist) * gap;
-      moved = moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt);
+      moved = moveFollowerToward(model, targetX, targetZ,
+        followerFollowSpeed(followerLeaderSpeed, dist - gap) * dt);
       if (moved <= 0.0005 && dist > 6) {
         // 壁で進めないまま大きく離れたら、リーダーの後ろへ寄せる(置き去り防止)
         warped = true;
@@ -2269,7 +2347,7 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
-    (window as any).playCounterMotion(findModelFor(target), mesh);
+    (window as any).playCounterMotion(findModelFor(target), mesh, { coverCounter: false }); // 装備反撃は従来の専用モーション
   }
   // 数字は反撃が当たって見える瞬間に出す(とどめは即時・保持表示)
   if (typeof window !== 'undefined' && typeof (window as any).showCounterDamagePopup === 'function') {
@@ -2285,17 +2363,50 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
 window.maybeEquipCounterAttack = maybeEquipCounterAttack;
 
 /**
+ * 2026/12/16 変更(ユーザー最新指示): 反撃できるかばう(かばう+反撃の構え)は、
+ * 敵が攻撃してくるごとに反撃する。ただし1回の攻撃行動につき1回までで、
+ * 多段ヒット・全体集約・追撃込みの同じ行動では重ねない。反撃自体は
+ * 反撃判定を通らないため、反撃が反撃を呼ぶこともない。
+ * かばう無しの反撃の構え(挑発+反撃・装備反撃・ゴーレム第2形態)は
+ * 従来どおり1ラウンド1回まで(頻度以外は不変)。
+ * 攻撃行動の番号は、同じ行動の中で複数回判定が走る経路(アリーナの
+ * 多段ヒット、ボス必殺+追撃、通常攻撃+王冠追撃など)が
+ * beginCoverCounterAction() で1つ作って渡す。渡されない経路は
+ * 判定1回=攻撃行動1回として扱う。
+ */
+let coverCounterActionSeq = 0;
+function beginCoverCounterAction(): number {
+  coverCounterActionSeq += 1;
+  return coverCounterActionSeq;
+}
+window.beginCoverCounterAction = beginCoverCounterAction;
+
+/** かばう反撃をこの攻撃行動で出してよいか。出す場合は行動番号を控える。 */
+function claimCoverCounter(entity: any, actionId?: number): boolean {
+  if (!entity || (entity.coverTurns || 0) <= 0) return false;
+  const id = (typeof actionId === 'number' && actionId > 0) ? actionId : beginCoverCounterAction();
+  if (entity.coverCounterActionId === id) return false;
+  entity.coverCounterActionId = id;
+  return true;
+}
+window.claimCoverCounter = claimCoverCounter;
+
+/**
  * 2026/12/11 追加(キャラ強さ調整): 反撃の構え (パイナップル鎧武者・カニ衛兵隊長・壱)。
  * 構え中 (counterStanceTurns>0) に直接攻撃を受けて生き残ったら、攻撃してきた敵へ
- * 自分のこうげき力×counterMult (既定0.7) のダメージを返す。1ラウンドに1回まで。
+ * 自分のこうげき力×counterMult (既定0.7) のダメージを返す。
+ * かばう中は攻撃行動ごとに1回、かばう無しは1ラウンドに1回まで。
  * 継続ダメージ・こんらん攻撃・反撃同士では発動しない (呼び出し側が直接攻撃の
  * 着弾後にだけ呼ぶ)。倒れた味方・倒れた敵には出ない。ぼうぎょ中でも発動する。
  * ダメージには自分の攻撃バフ・攻撃デバフと敵の防御バフを反映する (装備反撃と同方式)。
  */
-function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: BattleEnemy | null | undefined): void {
+function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: BattleEnemy | null | undefined, actionId?: number): void {
   if (!target || !attacker || target.hp <= 0 || attacker.hp <= 0) return;
   if ((target.counterStanceTurns || 0) <= 0) return;
-  if (target.counterUsedThisRound) return;
+  const coverCounter = (target.coverTurns || 0) > 0;
+  if (coverCounter) {
+    if (!claimCoverCounter(target, actionId)) return;
+  } else if (target.counterUsedThisRound) return;
   target.counterUsedThisRound = true;
   let dmg = Math.max(1, Math.round((target.atk || 1) * (target.counterMult ?? 0.7)));
   if ((target.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.atkBuffMult ?? 1));
@@ -2312,7 +2423,7 @@ function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: 
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
-    (window as any).playCounterMotion(findModelFor(target), mesh);
+    (window as any).playCounterMotion(findModelFor(target), mesh, { coverCounter });
   }
   // 数字は反撃が当たって見える瞬間に出す。とどめは即時・保持表示
   // (2026/12/11 修正(夜間点検)の約束を守る)
@@ -2331,16 +2442,21 @@ window.maybeCounterStanceAttack = maybeCounterStanceAttack;
 /**
  * 2026/12/11 追加(キャラ強さ調整): アリーナ敵の反撃の構え。
  * 味方の直接攻撃を受けて生き残った敵が、攻撃×counterMult で反撃する
- * (1ラウンド1回まで)。ダメージには敵の攻撃バフ・攻撃デバフ・おこりと
+ * (かばう中は攻撃行動ごとに1回、かばう無しは1ラウンド1回まで)。
+ * ダメージには敵の攻撃バフ・攻撃デバフ・おこりと
  * 味方の防御バフを反映する (味方側の反撃の構えと同方式)。
  */
-function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined): void {
+function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined, actionId?: number): void {
   if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
   // 2026/12/13 追加: ロックチョコゴーレムは第2形態(岩盤の構え)から反撃を始める
   // (1ラウンド1回、攻撃×0.7)。第1形態は反撃なし。第2形態は防御も上がる。
   const golemCounter = !!(enemy.type && enemy.type.name === 'ロックチョコゴーレム' && (enemy as any).isPhase2);
   if (!golemCounter && ((enemy as any).counterStanceTurns || 0) <= 0) return;
-  if ((enemy as any).counterUsedThisRound) return;
+  const coverCounter = ((enemy as any).coverTurns || 0) > 0
+    && ((enemy as any).counterStanceTurns || 0) > 0;
+  if (coverCounter) {
+    if (!claimCoverCounter(enemy, actionId)) return;
+  } else if ((enemy as any).counterUsedThisRound) return;
   (enemy as any).counterUsedThisRound = true;
   let dmg = Math.max(1, Math.round(((enemy.type && enemy.type.atk) || 1) * ((enemy as any).counterMult ?? 0.7)));
   if ((enemy.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (enemy.atkBuffMult ?? 1));
@@ -2358,7 +2474,7 @@ function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fi
   // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
   if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function') {
     const counterMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
-    if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh);
+    if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh, { coverCounter });
   }
   // 数字は反撃が当たって見える瞬間に出す。とどめは即時・保持表示
   // (2026/12/11 修正(夜間点検)の約束を守る)

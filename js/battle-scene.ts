@@ -2795,7 +2795,7 @@ function placeBattleModels(): void {
     const blockyHero = (!heroModel && isTrainer && typeof window.buildBlockyHeroModel === 'function') ? window.buildBlockyHeroModel({ fighter: f }) : null;
     const m = heroModel ? heroModel : blockyHero ? blockyHero : isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']), appearance: f.appearance, gender: f.gender }) : new THREE.Object3D())
-      : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
+      : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true }) : (f.typeRef ? f.typeRef.build({ ally: true }) : new THREE.Object3D()));
     // 2026/12/16 変更: 戦闘では足元のアクセント光輪を付けない。
     if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x272447 });
     if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(m, f);

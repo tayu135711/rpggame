@@ -80,7 +80,7 @@ const block = at > 0 ? css.slice(at) : '';
   check('4 付け替え直後の現在行(loop51)は維持し、画面の入りは付けない',
     dex.includes('openEquipManager(fighterIdx, true);')
     && dex.includes('openEquipManager(fighterIdx, !!item);')
-    && dex.includes('openEquipManager(fighterIdx, autoChanged);'));
+    && dex.includes('openEquipManager(fighterIdx, autoChanged, false, true);')); // loop57島追随: 一覧位置保持の引数追加(画面の入りは付けないまま)
 }
 
 // 5. 詳細バー

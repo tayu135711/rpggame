@@ -126,6 +126,19 @@ console.log('clampMazeCameraTarget(カメラ反転防止):');
   }
   check('南端の境界でカメラが跳ねない(高さの補いは少しずつ入る)',
     maxCamJump < 0.12, `最大の跳び=${maxCamJump.toFixed(3)}`);
+
+  // 2026/12/16 修正(トロッコ視点かくかく再指摘): 乗車中の揺れのような
+  // 微小な横オフセット(±0.02)で符号保持が効くと、目標xが主人公±1.2へ
+  // 切り替わり高さも約0.72跳んでいた。微小オフセットでは目標が
+  // そのまま通ること(斜め視点の大きな横オフセットは上の確認どおり)。
+  for (const sx of [0.02, 0.001, -0.001, -0.02]) {
+    const rr = clamp(
+      { x: sx, y: 9 * 1.28, z: 7 * 1.28 }, { x: 0, z: 0 },
+      { x: sx, z: 7 * 1.28 }, halfX, halfZ);
+    check(`微小な横オフセット(${sx})でカメラ目標が跳ばない`,
+      Math.abs(rr.x - sx) < 1e-9 && Math.abs(rr.y - 9 * 1.28) < 1e-9,
+      JSON.stringify(rr));
+  }
 }
 
 // ---------- shovePlayerOutOfMovingWall ----------

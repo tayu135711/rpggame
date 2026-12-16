@@ -45,7 +45,7 @@ function updateFishUI(): void {
   // (getEdibleFishCount があるのに fishFoodCount(=全部の魚)を使っていた)。
   const edible = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : food;
   const ringStatusEl = document.getElementById('fishing-ring-status')!;
-  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚： ${edible} えさ： ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `　とくせいえさ: ${consumables.premiumBait}こ` : ''}`;
+  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚 ${edible}匹\nえさ ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `　とくせいえさ: ${consumables.premiumBait}こ` : ''}`;
   // 2026/12/09 追加: 釣り画面に今の竿の効果(レア魚倍率・サイズ上乗せ・連釣率など)を出す
   const rodEffectEl = document.getElementById('fishing-rod-effect');
   if (rodEffectEl) {
@@ -308,7 +308,7 @@ function getFishingRodEffectText(tier: number): string {
   if (rod.rareWeightMult > 1) parts.push(`レア魚 ${rod.rareWeightMult}倍`);
   if (rod.sizeBonusCm > 0) parts.push(`サイズ +${rod.sizeBonusCm}cm`);
   if (rod.doubleCatchRate > 0) parts.push(`${Math.round(rod.doubleCatchRate * 100)}%で2匹`);
-  return parts.join(' ／ ');
+  return parts.join('\n'); // 2026/12/16: 短く分けて読める形に
 }
 window.getFishingRodEffectText = getFishingRodEffectText;
 

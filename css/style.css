@@ -19869,3 +19869,6 @@ body .ally-card.compact {
   padding-bottom: 20px;
   scrollbar-width: thin;
 }
+
+/* 2026/12/16: 釣りの情報は改行で分けて読める形に */
+#fishing-ring-status, #fishing-rod-effect { white-space: pre-line; line-height: 1.5; }

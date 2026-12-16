@@ -2203,18 +2203,27 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   }
 
   if (dexFilterBarEl) {
-    const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
-      .sort((a, b) => (a as number) - (b as number));
-    dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">
+    // loop58島: 絞り込み欄は再描画のたび innerHTML で作り直していたため、
+    // 変更した瞬間に操作中の select 自体が消えてフォーカスが body へ落ち、
+    // キーボードでは続けて選び直せなかった。選択肢は不変なので初回だけ作り、
+    // 以後は値だけ同期する(絞り込み判定・文言は不変)
+    const existingSelect = document.getElementById('dex-filter-select') as HTMLSelectElement | null;
+    if (existingSelect) {
+      if (existingSelect.value !== dexFilter) existingSelect.value = dexFilter;
+    } else {
+      const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
+        .sort((a, b) => (a as number) - (b as number));
+      dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">
       <option value="all" ${dexFilter === 'all' ? 'selected' : ''}>すべて</option>
       <option value="unseen" ${dexFilter === 'unseen' ? 'selected' : ''}>未発見のみ</option>
       <option value="uncaught" ${dexFilter === 'uncaught' ? 'selected' : ''}>つめてない子のみ</option>
       ${stageOptions.map(stage => `<option value="stage-${stage}" ${dexFilter === `stage-${stage}` ? 'selected' : ''}>${formatStageLabel(stage as number)}</option>`).join('')}
     </select>`;
-    (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
-      dexFilter = (event.target as HTMLSelectElement).value;
-      renderDexGrid(true);
-    });
+      (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
+        dexFilter = (event.target as HTMLSelectElement).value;
+        renderDexGrid(true);
+      });
+    }
   }
 
   let allyCells = '';

@@ -19783,3 +19783,51 @@ body .ally-card.compact {
 #btn-open-meal-select { font-size: 12px; padding: 8px 12px; min-height: 40px; }
 /* 2026/12/16: ステージ番号が円の左端で切れないように余白を確保 */
 .stage-tile-letter { padding: 0 6px; box-sizing: border-box; }
+/* loop58島: 二値で出入りしていた島系統の残りを既存の作法で寄せる。
+   1. 会話の選択肢エリアは display 切替で二値出現していた(会話箱自体の
+      入り.16秒・クイズ答え合わせ.18秒の横展開漏れ)。同じ.18秒で入れる
+      (表示条件・選択肢・文言は不変。閉じる側は反応行へ即時につなぐため従来どおり)。
+   2. 飾り付けの選択・状態・保存の文言は、操作ボタン(loop57)が.18秒で
+      入るのに文だけ二値で替わっていた。文が替わったときだけ同じ.18秒で
+      入れる(JS側で印付け。配置中の状態文は即時フィードバックのため対象外)。
+   3. 店の所持コイン/ダイヤ・クイズ残り回数は、買った行(loop52)が.25秒で
+      入るのに数字だけ二値で替わっていた。替わった直後だけ同じ.25秒で入れる。
+   4. 図鑑コンプリートの金バナーは inline のまま改行と上下paddingを持ち、
+      2行の背景が重なって文字が切れて見えていた。次のごほうび表示と同じ
+      inline-block にして行の高さを確保する(文言・条件は不変)。
+   いずれも素の姿勢が見える形のため、reducedは静止、縦持ちは
+   pausedで横復帰に続きから再生する */
+#dialogue-choice-area {
+  animation: field-badge-in .18s ease-out;
+}
+#decoration-editor-selection.decoration-text-just-changed,
+#decoration-editor-status.decoration-text-just-changed,
+#decoration-save-state.decoration-text-just-changed {
+  animation: field-badge-in .18s ease-out;
+}
+.shop-wallet-note.wallet-just-changed,
+.diamond-wallet-bar.wallet-just-changed {
+  animation: field-badge-in .25s ease-out;
+}
+#dex-reward-banner .dex-complete-banner {
+  display: inline-block;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  #dialogue-choice-area,
+  #decoration-editor-selection.decoration-text-just-changed,
+  #decoration-editor-status.decoration-text-just-changed,
+  #decoration-save-state.decoration-text-just-changed,
+  .shop-wallet-note.wallet-just-changed,
+  .diamond-wallet-bar.wallet-just-changed { animation: none; }
+}
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked #dialogue-choice-area,
+  body.portrait-orientation-blocked #decoration-editor-selection.decoration-text-just-changed,
+  body.portrait-orientation-blocked #decoration-editor-status.decoration-text-just-changed,
+  body.portrait-orientation-blocked #decoration-save-state.decoration-text-just-changed,
+  body.portrait-orientation-blocked .shop-wallet-note.wallet-just-changed,
+  body.portrait-orientation-blocked .diamond-wallet-bar.wallet-just-changed {
+    animation-play-state: paused !important;
+  }
+}

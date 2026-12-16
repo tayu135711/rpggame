@@ -1036,6 +1036,19 @@ function markJustBoughtShopRow(btnId?: string): void {
   if (!btnId) return;
   const btn = document.getElementById(btnId);
   btn?.closest('.shop-item-row')?.classList.add('just-bought');
+  // loop58島: 買った行は.25秒で入るのに、所持コイン/ダイヤの表示だけ
+  // 再描画で二値で替わっていた。同じ一覧のウォレットも同じ入りで寄せる
+  // (価格・残高・セーブは不変。入店・タブ切替では付けない)
+  const listEl = btn?.closest('#item-shop-list, #diamond-shop-list');
+  if (listEl) markShopWalletChanged(listEl as HTMLElement);
+}
+
+// loop58島: ウォレット表示(所持コイン・所持ダイヤ・クイズ残り回数)が
+// 替わった直後だけ.25秒で入れる(買った行loop52と同じ長さ)
+function markShopWalletChanged(listEl: HTMLElement): void {
+  listEl.querySelectorAll('.shop-wallet-note, .diamond-wallet-bar').forEach(el => {
+    el.classList.add('wallet-just-changed');
+  });
 }
 
 // loop53島: タブ・カテゴリ・個数の切替で一覧全体が二値で替わっていた。
@@ -1476,7 +1489,7 @@ function openShopQuiz() {
 
   closeBtn.onclick = () => {
     modal.style.display = 'none';
-    renderDiamondShopList(); // 残り回数の表示を更新
+    renderDiamondShopList(undefined, false, true); // 残り回数の表示を更新(loop58島: ウォレットの入りも付ける)
   };
 }
 
@@ -1988,7 +2001,7 @@ function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => 
   }
 }
 
-function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false) { // loop52島: 買った行だけ印を付ける / loop53島: タブ切替
+function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, justWalletChanged = false) { // loop52島: 買った行だけ印を付ける / loop53島: タブ切替 / loop58島: クイズ後の残り回数・残高だけ印を付ける
   if (!diamondShopUiReady) return;
   // どうぐやと同じく、買い直すたびにスクロールが先頭へ戻らないよう位置を保つ
   const diamondPanel = document.getElementById('diamond-shop-list-panel');
@@ -2122,6 +2135,7 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false) {
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
   if (diamondPanel) diamondPanel.scrollTop = prevScrollTop;
   markJustBoughtShopRow(justBoughtBtnId);
+  if (justWalletChanged) markShopWalletChanged(diamondShopListEl); // loop58島
 }
 
 // 2026/12/09 追加(店の品揃えパワーアップ): けいけんブースト・ゴールド(ステージ13〜)

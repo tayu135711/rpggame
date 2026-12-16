@@ -819,6 +819,7 @@ function buildTorch(flameHex?: number, withLight = true): any {
   const light = withLight ? new THREE.PointLight(cold ? flameHex : 0xffaa55, baseLightIntensity, 8.5, 1.7) : null;
   if (light) {
     light.position.y = 1.3;
+    light.castShadow = false; // 2026/12/16: 松明の影描き直しを止めて軽く(見た目は炎で保つ)
     // ちらつき更新側が夜間ブースト込みで光量を決める印(weather-time は上書きしない)
     light.userData._flickerManaged = true;
     g.add(light);

@@ -171,6 +171,9 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
   check('協力: かばう反撃の連番が coop-battle.ts で宣言されている',
     coopSrc.includes('let coopCoverCounterSeq = 0;'));
   const coopDamage = loadActualFunction('js/coop-battle.ts', 'coopDamageToFighter', {
+    // 2026/12/16 追随(かばう反撃は攻撃ごとに1回): 攻撃行動ID採番用の
+    // モジュール変数 coopCoverCounterSeq が増えたため抽出環境にも渡す。
+    coopCoverCounterSeq: 0,
     coopBossDef: () => ({ element: 'water' }),
     coopFighterActive: (f) => f.hp > 0 && !f.retired,
     coopCoverCounterSeq: 0,

@@ -126,7 +126,7 @@ console.log('近づいたときの案内:');
   check('とげ: 触れる前に避け方が分かる', /くりのいがだ/.test(trapNearHintText('thorn')) && /避けて通ろう/.test(trapNearHintText('thorn')));
   check('杵: 影の予告が分かる', /もちつきの杵だ/.test(trapNearHintText('press')) && /影が濃くなったら/.test(trapNearHintText('press')));
   check('はちみつ: 遅くなることが分かる', /はちみつの床だ/.test(trapNearHintText('honey')) && /足が遅くなる/.test(trapNearHintText('honey')));
-  check('炭酸: 押し戻しが分かる', /炭酸の吹き出し口だ/.test(trapNearHintText('soda')) && /押し戻される/.test(trapNearHintText('soda')));
+  check('炭酸: 吹き飛ばされることが分かる', /炭酸の吹き出し口だ/.test(trapNearHintText('soda')) && /吹き飛ばされる/.test(trapNearHintText('soda')));
   const rect = { minX: 0, maxX: 4, minZ: 0, maxZ: 4, kind: 'jelly' };
   check('ゼリー: 床の上は距離0', jellyRectDistance(rect, 2, 2) === 0);
   check('ゼリー: 床の縁までの距離', Math.abs(jellyRectDistance(rect, 7, 2) - 3) < 1e-9);
@@ -229,7 +229,7 @@ console.log('配線の静的ピン:');
   check('わなの更新が配線されている', mainTs.includes('updateMazeTraps'));
   check('はちみつでダッシュ無効・速度低下が配線されている',
     mainTs.includes('isOnHoneyTrap') && mainTs.includes('getTrapMoveSpeedMult'));
-  check('炭酸の押し戻しが配線されている', mainTs.includes('getSodaPushVelocity'));
+  check('炭酸は旧・押し戻しドリフトではなくノックバック配線', !mainTs.includes('getSodaPushVelocity') && genTs.includes("startTrapKnockback('soda', t.x, t.z)"));
   check('硬直が配線されている', mainTs.includes('isPlayerTrapStunned'));
   check('わなの配置が台帳確定後に呼ばれる', genTs.includes('spawnTrapsWithLedger(ledger, grid, cols, rows, goalCell)'));
   check('階数がラベルから記録される', renderTs.includes('currentMazeFloorIdx'));

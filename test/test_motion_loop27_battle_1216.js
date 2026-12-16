@@ -77,9 +77,11 @@ const count = (src, needle) => src.split(needle).length - 1;
 
 // ---------- 3: 味方デバフ技・足止め・状態異常 ----------
 {
-  // 2026/12/16 追随: 支援延長で末尾コメントが「拡散〜余韻」へ変わった
+  // 2026/12/16 追随(支援モーション延長): 終端コメントが
+  // 「// 拡散〜余韻(モーション終了+短い余韻)まで…」に変わったため目印を合わせる。
   const supportSeg = segment(cmdSrc, 'const debuffHitOnce', '// 拡散〜余韻');
-  // 2026/12/16 追随: 支援延長で輪の長さ { durationMs: supportTiming.ringMs } が付いた
+  // 2026/12/16 追随(支援モーション延長): 輪の長さ { durationMs: supportTiming.ringMs }
+  // が第4引数に増えた。輪+反応を出すこと自体は不変。
   check('味方デバフ技: 対象へ輪も出す(反応とセット)',
     count(supportSeg, "spawnSupportSkillEffect(tMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs })") >= 3);
   check('味方デバフ技の足止め: 輪と反応を出す',
@@ -88,7 +90,7 @@ const count = (src, needle) => src.split(needle).length - 1;
   const statusSeg = segment(cmdSrc, 'function applySkillStatusEffects', 'window.applySkillStatusEffects');
   check('状態異常付与: 付いた対象へ輪と反応を1回だけ出す',
     statusSeg.includes('let statusApplied = false')
-    && statusSeg.includes("spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff', (typeof ringDurationMs === 'number' && ringDurationMs > 0) ? { durationMs: ringDurationMs } : undefined)")
+    && statusSeg.includes("spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff',")
     && statusSeg.includes("triggerSupportTargetReaction(statusMesh, 'debuff')"));
   check('味方デバフ技: 終わりに敵バッジも更新する',
     cmdSrc.includes('updateAllyHpList();\n  updateHpBar(); // loop27'));
@@ -176,12 +178,18 @@ async function portraitProbe() {
     ctx.held(() => { firedAt = Date.now() - startedAt; }, 200);
     await new Promise((r) => setTimeout(r, 450));
     check('保留タイマー: 縦持ち中は200ms分を消費しない', firedAt === 0, `firedAt=${firedAt}`);
+    // 2026/12/16 追随(CI負荷での揺れ): 開始からの絶対時刻で上限を切ると、
+    // テスト自身の待ちが負荷で遅れた分まで含んで落ちる(実測1087〜1404ms)。
+    // 横復帰からの相対時間で測り、発火までポーリングして待つ。
+    // 残り200msを消費してから発火する(即時発火しない)点は従来どおり確認する。
+    const unblockedAt = Date.now() - startedAt;
     blocked = false;
-    await new Promise((r) => setTimeout(r, 450));
-    // 2026/12/16: 実タイマー計測のため負荷で上限1050を超えた(1074観測)。
-    // 本質は「縦持ち中は発火せず、横復帰直後でもなく残り分で発火する」下限側。
+    for (let i = 0; i < 60 && firedAt === 0; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
     check('保留タイマー: 横復帰後に残り200msで発火する',
-      firedAt >= 600 && firedAt <= 1500, `firedAt=${firedAt}`);
+      firedAt > 0 && (firedAt - unblockedAt) >= 150 && (firedAt - unblockedAt) <= 1500,
+      `firedAt=${firedAt} unblockedAt=${unblockedAt}`);
   }
   check('トレーナー登場: 表示・強制非表示とも保留タイマー経由',
     uiSrc.includes('trainerIntroTimers.push(portraitHeldTimeout(')

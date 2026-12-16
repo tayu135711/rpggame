@@ -1808,15 +1808,15 @@ test('回復と復活の支援モーションは終了時にモデルのY回転�
   // 実物のモデルは userData を必ず持つので、モックにも足す。
   const mesh = { position: { y: 0 }, rotation: { y: Math.PI, z: 0 }, userData: {} };
 
-  // 2026/12/16 追随: 支援モーション延長で回復1750ms・復活2050msになった
-  // (効果発生は42%地点)。終了後に向きが戻ることを見るため尺を超えて進める。
+  // 2026/12/16 追随(支援モーション延長): heal 1400→1750ms、revive 1650→2050ms。
+  // 終了時に開始角度へ戻る性質自体は不変なので、進める時間を新尺に合わせる。
   animate(mesh, 'heal');
-  now += 1800;
+  now += 1750;
   frames.shift()();
   assert.strictEqual(mesh.rotation.y, Math.PI, '苺スライムの回復演出後に向きが戻る');
 
   animate(mesh, 'revive');
-  now += 2100;
+  now += 2050;
   frames.shift()();
   assert.strictEqual(mesh.rotation.y, Math.PI, '復活演出後も開始時の向きが保たれる');
 });

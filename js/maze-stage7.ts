@@ -1004,6 +1004,23 @@ function attractStage7GrillEnemies(): number {
   return targets.length;
 }
 
+/**
+ * ノックバック開始の共通口 (2026/12/16 追加・第2弾)。実体は
+ * maze-generate.ts の startTrapKnockback (壁・宝箱で止まる/滑る通常移動判定、
+ * 落とし穴回避、無敵1.0秒、reduced-motion短縮を共通利用)。
+ * 無敵中は始めない (連続ヒット・二重吹き飛び防止)。ダメージは足さない。
+ */
+function stage7StartKnockback(
+  kind: string, sourceX: number, sourceZ: number,
+  dirOverride?: { x: number; z: number }
+): boolean {
+  const w = window as any;
+  if (typeof w.startTrapKnockback !== 'function') return false;
+  if (typeof w.isTrapKnockbackInvulnerable === 'function' && w.isTrapKnockbackInvulnerable()) return false;
+  w.startTrapKnockback(kind, sourceX, sourceZ, dirOverride);
+  return true;
+}
+
 /** 網を踏んだ瞬間の発動 (ジューッ音・湯気・敵が気づいた予告) */
 function triggerStage7Grill(g: Stage7GrillCell): void {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.grillSizzle === 'function') window.SFX.grillSizzle();
@@ -1011,6 +1028,15 @@ function triggerStage7Grill(g: Stage7GrillCell): void {
   const lured = attractStage7GrillEnemies();
   if (lured > 0 && typeof window.showToast === 'function') {
     window.showToast('ジューッ！ 焼けたにおいでてきが気づいた！');
+  }
+  // 2026/12/16 追加(ノックバック第2弾): 熱さで跳ねる。敵寄せ・ダメージなしは
+  // 従来どおり。向きは網の中心からではなく向いている方向 (セルに入った瞬間に
+  // 来た方向へ跳ね返されると本線の網が渡れなくなるため、勢いのまま前へ跳ねる。
+  // 無敵1.0秒の間は再発動しないので、その間に渡り切れる)
+  const player = window.player;
+  if (player && !stage7PopcornFlight) {
+    const ry = typeof player.rotation?.y === 'number' ? player.rotation.y : 0;
+    stage7StartKnockback('grill', g.x, g.z, { x: Math.sin(ry), z: Math.cos(ry) });
   }
 }
 
@@ -1053,6 +1079,14 @@ function updateStage7Gimmicks(dt: number): void {
       player.position.y = 0;
       stage7PopcornFlight = null;
       stage7PopcornCooldown = 1.2;
+      // 2026/12/16 追加(ノックバック第2弾): 着地の勢いで飛んできた向きへ
+      // 少し跳ねる (1.6/0.30秒)。着地点自体は従来の往復ペアのまま変えず、
+      // 跳ねは壁・宝箱で止まる通常移動判定+落とし穴回避を通るため
+      // 到達不能な場所へは行かない。戦闘突入で着地を確定したときは付けない
+      // (戦闘後に吹き飛ぶのを防ぐ)。ダメージは元々なし
+      if (!window.battleState) {
+        stage7StartKnockback('popcorn', f.fromX, f.fromZ);
+      }
     }
     return;
   }
@@ -1103,7 +1137,7 @@ function updateStage7Gimmicks(dt: number): void {
       animateStage7Steam(g.mesh, envMs, onThis ? 1 : 0.45, dt);
       if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
         stage7GrillHintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと ジューッと焼けて てきが 寄ってくるよ');
+        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと跳ねて ジューッと焼けて てきが 寄ってくるよ');
       }
     }
     const next = stage7GrillNextState(stage7GrillWasOn, onGrill, stage7GrillTimer, dt, airborne);
@@ -1202,14 +1236,22 @@ function updateStage7Gimmicks(dt: number): void {
         pillar.hintShown = true;
         if (typeof window.showToast === 'function') window.showToast('火柱だ！ 止まっている間に 通ろう');
       }
-      // 噴いている間は通れない (ダメージなし。柱の外へ押し出すだけ)
+      // 噴いている間は通れない (ダメージなし)
       if (state === 'erupt' && dist < STAGE7_FLAME_BLOCK_RADIUS) {
-        if (dist > 0.001) {
-          const push = STAGE7_FLAME_BLOCK_RADIUS / dist;
-          player.position.x = pillar.x + (player.position.x - pillar.x) * push;
-          player.position.z = pillar.z + (player.position.z - pillar.z) * push;
-        } else {
-          player.position.z = pillar.z - STAGE7_FLAME_BLOCK_RADIUS;
+        // 2026/12/16 変更(ノックバック第2弾): 旧・柱の外への瞬間押し出しを
+        // 吹き飛びへ置き換え。無敵1.0秒で連続ヒットしない。壁に阻まれて
+        // 吹き飛び後も柱の中に残った場合だけ、従来の押し出しを
+        // フォールバックとして使う (吹き飛び中は重ねない)
+        const kbActive = typeof (window as any).isTrapKnockbackActive === 'function'
+          && (window as any).isTrapKnockbackActive();
+        if (!kbActive && !stage7StartKnockback('flame', pillar.x, pillar.z)) {
+          if (dist > 0.001) {
+            const push = STAGE7_FLAME_BLOCK_RADIUS / dist;
+            player.position.x = pillar.x + (player.position.x - pillar.x) * push;
+            player.position.z = pillar.z + (player.position.z - pillar.z) * push;
+          } else {
+            player.position.z = pillar.z - STAGE7_FLAME_BLOCK_RADIUS;
+          }
         }
       }
     }
@@ -1278,7 +1320,11 @@ window.updateStage7Gimmicks = updateStage7Gimmicks;
 // 撮影・検証用 (getMazeTrapsDebug と同じ作法)
 (window as any).getStage7GrillDebug = () => ({
   cells: stage7GrillCells.map(g => ({ x: g.x, z: g.z, r: g.r, c: g.c })),
-  popcorns: stage7Popcorns.map(p => ({ x: p.x, z: p.z })),
+  popcorns: stage7Popcorns.map(p => ({ x: p.x, z: p.z, landX: p.landX, landZ: p.landZ })),
+  flamePillars: stage7FlamePillars.map(p => ({ x: p.x, z: p.z, r: p.r, c: p.c })),
+  flameClock: stage7FlameClock,
+  popcornClock: stage7PopcornClock,
+  popcornFlight: stage7PopcornFlight ? { ...stage7PopcornFlight } : null,
   luredCount: stage7LuredEnemies.length,
   grillTimer: stage7GrillTimer,
   grillWasOn: stage7GrillWasOn,

@@ -41,7 +41,7 @@ function check(label, ok, detail) {
   check('アリーナ回復+バフ: 回復対象でない味方へ輪・反応を出す(術者・回復対象は重ねない)',
     uiSrc.includes('const arenaHealBuffApplied = !!(skill.atkBuffMult || skill.defBuffMult || skill.spdBuffMult || skill.critBuffPct);')
     && uiSrc.includes('if (arenaHealBuffApplied && !healTargets.includes(t) && arenaHealBuffMesh && arenaHealBuffMesh !== mesh)')
-    // 2026/12/16 追随: 支援延長で輪の長さ { durationMs: arenaHealTiming.ringMs } が付いた
+    // 2026/12/16 追随(支援モーション延長): 輪の長さ { durationMs: arenaHealTiming.ringMs } が増えた。
     && uiSrc.includes("window.spawnSupportSkillEffect(arenaHealBuffMesh, skillElement, 'buff', { durationMs: arenaHealTiming.ringMs })")
     && uiSrc.includes("window.triggerSupportTargetReaction(arenaHealBuffMesh, 'buff')"));
   // プローブ: 全体回復+バフで味方3人(術者・傷ついた1人・満タン1人)の

@@ -84,7 +84,9 @@ check('phaseBlend定義: 境界1・着弾0の二乗包絡',
     && near(1 + 0.05, 1.05) && near(1 - 0.06, 0.94)
     && near(1 - 0.06, 0.94) && near(1 - 0.12, 0.88)
     && near(1 - 0.04, 0.96) && near(1 + 0.035, 1.035)
-    // 2026/12/16 追随: dragonClaw も爪系(isClawLike)として同じひねり0.16。頭突き戻り0は不変
+    // 2026/12/16 追随(龍の爪): claw判定が isClawLike(claw/dragonClaw)に
+    // まとめられた。頭突き0・爪0.16・他-0.12 のひねり自体は不変。
+    && fxSrc.includes("const isClawLike = a.type === 'claw' || a.type === 'dragonClaw';")
     && fxSrc.includes("a.type === 'headbutt' ? 0 : isClawLike ? 0.16 : -0.12"));
   const bracePull = (p) => Math.sin(p * Math.PI) + 0.5 * (1 - p) * (1 - p);
   const braceLift = (p) => 0.5 * Math.sin(p * Math.PI);

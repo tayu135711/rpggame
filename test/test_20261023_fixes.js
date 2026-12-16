@@ -166,7 +166,7 @@ test('ミミックの強さ: 帯の雑魚3体分のHP・帯最大こうげき×1
     // 2026/12/12 追加(敵バランス調整): ステージ12の雑魚倍率(HP2.5・こうげき1.55)込みの実式
     scaleEnemyHp: (h, s) => Math.round(h * 1.5 * (s === 12 ? 2.5 : 1)),
     getEnemyStageScale: (s) => (s === 12 ? { hp: 2.5, atk: 1.55, bossHp: 1.15, bossAtk: 1.1 } : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 }),
-    MIMIC_HP_BAND_MULT: 3.0, MIMIC_ATK_BAND_MULT: 1.6,
+    MIMIC_HP_BAND_MULT: 3.0, MIMIC_ATK_BAND_MULT: 1.6, ENEMY_HP_MULT: 1.5,
   };
   const set = (i, baseHp, atk) => { env.ENEMY_TYPES[i] = { baseHp, atk }; };
   set(5, 64, 10); set(10, 65, 12); set(11, 74, 15); set(12, 70, 14); set(14, 72, 14);
@@ -175,6 +175,7 @@ test('ミミックの強さ: 帯の雑魚3体分のHP・帯最大こうげき×1
   const stats = (s) => mimicStatsFn.invoke(s);
   // ステージ5: 帯HP中央値114×3=342、帯最大こうげき17×1.6=27(旧式は122/18で雑魚1体分だった)
   assert.strictEqual(stats(5).hp, 342); assert.strictEqual(stats(5).atk, 27);
+  assert.strictEqual(stats(5).rewardHp, 342); // 報酬基準はHPと同じ(やわらかさ調整前で固定)
   // ステージ12: 帯HP中央値435(倍率込み)×3=1305、最大23×1.55×1.6=57
   assert.strictEqual(stats(12).hp, 1305); assert.strictEqual(stats(12).atk, 57);
   assert.ok(stats(3).hp < stats(5).hp && stats(5).hp < stats(12).hp);

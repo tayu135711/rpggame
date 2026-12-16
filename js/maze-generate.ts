@@ -5240,6 +5240,21 @@ function spawnCrackedSecret(x: number, z: number, opts: {
 }
 if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCrackedSecret;
 
+/**
+ * 木の震えの回転量 (2026/12/16 修正・モーション点検ループ55)。
+ * 従来は開始直後の shakeT≒0.6 で sin(24)≒-0.906 となり、回転が
+ * 0 から約-0.054rad へ1フレームで跳んでいた。最初の0.1秒だけ
+ * 振幅へ入り包絡を掛ける(震えの長さ0.6秒・最大振幅0.06・
+ * 開始0.1秒以降の値・開封判定と報酬は不変)。
+ */
+function crackedSecretShakeRotZ(shakeT: number): number {
+  const t = Math.max(0, Math.min(0.6, shakeT));
+  const inK = Math.min(1, (0.6 - t) / 0.1);
+  const env = inK * inK * (3 - 2 * inK);
+  return Math.sin(t * 40) * 0.06 * (t / 0.6) * env;
+}
+if (typeof window !== 'undefined') (window as any).crackedSecretShakeRotZ = crackedSecretShakeRotZ;
+
 /** 開いたあとの姿勢 (石は沈む・棚はずれる・竹は倒れる・貝は沈む) */
 function crackedSecretOpenedPose(secret: CrackedSecret): { x: number; y: number; rotZ: number } {
   const pose = { x: secret.mesh.position.x, y: secret.mesh.position.y, rotZ: secret.mesh.rotation.z };
@@ -5313,7 +5328,7 @@ function updateCrackedSecrets(dt: number = 0.016): void {
     }
     if (secret.shakeT > 0) {
       secret.shakeT = Math.max(0, secret.shakeT - dt);
-      secret.mesh.rotation.z = Math.sin(secret.shakeT * 40) * 0.06 * (secret.shakeT / 0.6);
+      secret.mesh.rotation.z = crackedSecretShakeRotZ(secret.shakeT); // loop55: 開始の跳びを包絡で消す
       if (secret.shakeT === 0) secret.mesh.rotation.z = 0;
     }
     let openK = secret.opened ? 1 : 0;
@@ -13050,9 +13065,9 @@ function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: strin
     const bossAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(baseType.element, 0xff617a) : 0xff617a;
     if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
     applyFieldLimbPolicy(mesh, baseType.name);
-    // 大きさは spawnBoss() と同じ決まり(おにぎりロード・飴の大龍は巨大なまま)
+    // 大きさは spawnBoss() と同じ決まり(おにぎりロード・おこげ龍は巨大なまま)
     const isFieldGiantBoss = baseType.name === 'おにぎりロード';
-    const isFieldDragonBoss = baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
+    const isFieldDragonBoss = baseType.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍');
     const targetHeight = isFieldDragonBoss ? 4.6
       : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number' ? window.ONIGIRI_LORD_GIANT_HEIGHT : 4.3)
       : (typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number' ? window.FIELD_BOSS_TARGET_HEIGHT : 3.6);
@@ -13136,10 +13151,10 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
   // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
-  // 2026/12/13追加: 裏ボス飴の大龍はフィールドでも戦闘と同じ巨大さで立たせる
+  // 2026/12/13追加: 裏ボスおこげ龍はフィールドでも戦闘と同じ巨大さで立たせる
   // 2026/12/15 修正(実機感想): 戦闘側の縮小(高さ5.0→3.4)に合わせ、
   // フィールドも高さ4.6→4.0・幅6.2→5.2へ。通常ボス(3.6)よりは大きい。
-  const isFieldDragonBoss = !!baseType && baseType.name === ((window as any).DRAGON_TYPE_NAME || '飴の大龍');
+  const isFieldDragonBoss = !!baseType && baseType.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍');
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
     : 4.3;

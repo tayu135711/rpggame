@@ -127,7 +127,7 @@ const count = (src, needle) => src.split(needle).length - 1;
 
 // ---------- 6: 龍まね返し・ブレス ----------
 {
-  const mimicSeg = segment(uiSrc, '飴の大龍が', '崩しの咆哮');
+  const mimicSeg = segment(uiSrc, 'おこげ龍が', '崩しの咆哮');
   check('龍まね返しのかばう側: 被弾反応と倒れる演出を出す',
     count(mimicSeg, 'window.triggerFaintEffect(cm)') >= 2
     && count(mimicSeg, 'window.triggerHitReaction(cm') >= 2);

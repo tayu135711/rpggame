@@ -615,10 +615,13 @@ window.selectDenpaFighterByIndex = function(partyIdx: number): void {
   const partyFighters = getAllFighters();
   const f = partyFighters[partyIdx];
   if (f) {
+    // loop55島: カード選択で詳細バーが二値で出る/替わるため、実際に
+    // 選択が替わるか詳細が開くときだけ印を付ける(同じカードの再押しは付けない)
+    const changed = denpaSelectedFighter !== f || (denpaRosterTab === 'party' && !partyDetailOpen);
     denpaSelectedFighter = f;
     if (denpaRosterTab === 'party') partyDetailOpen = true;
     if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
-    renderDenpaRosterView();
+    renderDenpaRosterView(changed ? f : undefined);
   }
 };
 
@@ -1035,7 +1038,7 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
   }
 }
 
-function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false): void { // loop51島: 直後に替わったタグだけ印を付ける / loop54島: ページめくりだけ格子に印を付ける
+function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, justSwitched = false): void { // loop51島: 直後に替わったタグだけ印を付ける / loop54島: ページめくりだけ格子に印を付ける / loop55島: タブ切替だけ画面に印を付ける
   const el = document.getElementById('party-roster');
   if (!el) return;
 
@@ -1249,7 +1252,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false):
     const equipGuideBadge = equipmentAllowed && partyIdx >= 0
       && typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoEquipGuide && !storyFlags.seenEquipManager
       && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory) && playerEquipInventory.length > 0;
-    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary${equipGuideBadge ? ' equip-guide-new' : ''}" onclick="openEquipManager(${partyIdx})">そうび変更${equipGuideBadge ? '<span class="equip-guide-new-badge">NEW</span>' : ''}</button>` : '';
+    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary${equipGuideBadge ? ' equip-guide-new' : ''}" onclick="openEquipManager(${partyIdx}, false, true)">そうび変更${equipGuideBadge ? '<span class="equip-guide-new-badge">NEW</span>' : ''}</button>` : '';
 
     const selFreshInfo = getDenpaFreshnessInfo(sel);
     const selFreshHint = selFreshInfo?.cls === 'spoiled'
@@ -1279,7 +1282,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false):
       : `<span class="denpa-detail-role-pill box">❄️ いまはボックス</span>`;
 
     detailBarHtml = `
-      <div class="denpa-detail-bar">
+      <div class="denpa-detail-bar${justChangedFighter === sel ? ' just-changed' : ''}">
         <div class="denpa-detail-info">
           <div class="denpa-detail-name-row">
             <span class="denpa-detail-name">${escapeHtml((typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(sel) : sel.name)}</span>
@@ -1309,7 +1312,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false):
   }
 
   el.innerHTML = `
-    <div class="denpa-roster-view denpa-tab-${denpaRosterTab}">
+    <div class="denpa-roster-view denpa-tab-${denpaRosterTab}${justSwitched ? ' just-switched' : ''}">
       <div class="denpa-roster-scroll">
         <div class="denpa-roster-header">
           <div class="denpa-roster-title-area">
@@ -1318,10 +1321,10 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false):
           </div>
           <div class="denpa-roster-tabs">
             ${denpaRosterTab === 'box'
-              ? `<button class="denpa-roster-tab" data-tab="party" aria-label="パーティへ戻る" onclick="renderPartyRoster({ locked: explorationPartyLocked })">← パーティへ戻る</button>
+              ? `<button class="denpa-roster-tab" data-tab="party" aria-label="パーティへ戻る" onclick="renderPartyRoster({ locked: explorationPartyLocked, justSwitched: true })">← パーティへ戻る</button>
                  <button class="denpa-roster-tab active" data-tab="box" aria-pressed="true">📦 ボックス ${boxCount}</button>`
               : `<button class="denpa-roster-tab${denpaRosterTab === 'party' ? ' active' : ''}" data-tab="party" aria-pressed="${denpaRosterTab === 'party'}" onclick="switchDenpaTab('party')">⚔️ パーティ ${partyCount}</button>
-                 <button class="denpa-roster-tab" data-tab="box" aria-label="ボックスを開く" onclick="renderBoxRoster()">📦 ボックスへ ${boxCount}</button>`}
+                 <button class="denpa-roster-tab" data-tab="box" aria-label="ボックスを開く" onclick="renderBoxRoster(true)">📦 ボックスへ ${boxCount}</button>`}
           </div>
         </div>
 
@@ -1404,8 +1407,11 @@ window.changeDenpaPage = function(delta: number) {
 };
 
 window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
-  if (tab === 'box') { renderBoxRoster(); return; }
-  if (tab === 'party') { renderPartyRoster({ locked: explorationPartyLocked }); return; }
+  // loop55島: なかま一覧/パーティ/ボックスの切替は画面全体が二値で替わって
+  // いた。実際に替わったときだけ.18秒で入れる(同じタブの再押し・開くときは付けない)
+  if (tab === 'box') { renderBoxRoster(denpaRosterTab !== 'box'); return; }
+  if (tab === 'party') { renderPartyRoster({ locked: explorationPartyLocked, justSwitched: denpaRosterTab !== 'party' }); return; }
+  const justSwitchedAll = denpaRosterTab !== 'all';
   denpaRosterTab = 'all';
   updatePartyScreenTabs(null);
   denpaRosterPage = 0;
@@ -1413,7 +1419,7 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
   if (titleEl) titleEl.textContent = 'なかま一覧';
   const openBoxBtnEl = document.getElementById('btn-open-box');
   if (openBoxBtnEl) openBoxBtnEl.textContent = '📦 ボックスへ';
-  renderDenpaRosterView();
+  renderDenpaRosterView(undefined, false, justSwitchedAll);
 };
 
 /* 2026/12/10 削除(ユーザーの実機指摘): 栄養カルテまわりの仲間同士の掛け合い表示は廃止。栄養カルテと「栄養メモを読む」は従来どおり。 */
@@ -1441,8 +1447,11 @@ function updatePartyScreenTabs(active: 'party' | 'equip' | null): void {
 }
 
 window.switchPartyScreenTab = function(tab: 'party' | 'equip'): void {
+  // loop55島: パーティ/そうびタブの切替も画面全体が二値だったため、
+  // 実際に画面が替わるときだけ印を付ける(同じタブの再押しでは付けない)
+  const inEquipMode = !!document.getElementById('party-box')?.classList.contains('equipment-mode');
   if (tab === 'party') {
-    renderPartyRoster({ locked: explorationPartyLocked });
+    renderPartyRoster({ locked: explorationPartyLocked, justSwitched: inEquipMode });
     return;
   }
   const fighters = getAllFighters();
@@ -1453,10 +1462,10 @@ window.switchPartyScreenTab = function(tab: 'party' | 'equip'): void {
     showToast('そうびできるのは 主人公と タケオだけだよ');
     return;
   }
-  openEquipManager(idx);
+  openEquipManager(idx, false, !inEquipMode);
 };
 
-function renderPartyRoster(options: { locked?: boolean } = {}): void {
+function renderPartyRoster(options: { locked?: boolean; justSwitched?: boolean } = {}): void { // loop55島: タブ切替のときだけ画面に印を付ける
   if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
   explorationPartyLocked = !!options.locked;
   // 初回表示では主人公ではなく、実際に編成を入れ替えられる仲間を選択する。
@@ -1478,11 +1487,11 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
 
   denpaRosterTab = 'party';
   updatePartyScreenTabs('party');
-  renderDenpaRosterView();
+  renderDenpaRosterView(undefined, false, !!options.justSwitched);
 }
 window.renderPartyRoster = renderPartyRoster;
 
-function renderBoxRoster() {
+function renderBoxRoster(justSwitched = false) { // loop55島: タブ切替のときだけ画面に印を付ける
   if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
   // 2026/12/03 追加: ボックスを開くときに、期限切れの仲間をかびにする(ボックスの中でかびる形)
   if (typeof window.checkMoldedFighters === 'function') window.checkMoldedFighters();
@@ -1499,13 +1508,13 @@ function renderBoxRoster() {
   partyDetailOpen = false;
   denpaRosterPage = 0;
   denpaSelectedFighter = box[0] || null;
-  renderDenpaRosterView();
+  renderDenpaRosterView(undefined, false, justSwitched);
 }
 window.renderBoxRoster = renderBoxRoster;
 
 window.togglePartyBoxScreen = function(): void {
-  if (denpaRosterTab === 'box') renderPartyRoster({ locked: explorationPartyLocked });
-  else renderBoxRoster();
+  if (denpaRosterTab === 'box') renderPartyRoster({ locked: explorationPartyLocked, justSwitched: true }); // loop55島
+  else renderBoxRoster(true); // loop55島
 };
 
 /**
@@ -1560,7 +1569,7 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
 /* =========================================================
    コンパクト装備変更マネージャー (スクロール不要)
 ========================================================= */
-window.openEquipManager = function(fighterIdx: number, justChanged = false) { // loop51島: 付け替え直後だけ印を付ける
+window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false) { // loop51島: 付け替え直後だけ印を付ける / loop55島: 画面・部位・試着が替わったときだけ画面に印を付ける
   updatePartyScreenTabs('equip');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
@@ -1604,7 +1613,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false) { //
     const allowed = typeof canUseEquipment === 'function' ? canUseEquipment(member) : !!member.isTrainer;
     if (!allowed) return '';
     return `
-      <button class="denpa-equip-member-tab${index === fighterIdx ? ' active' : ''}" onclick="openEquipManager(${index})">
+      <button class="denpa-equip-member-tab${index === fighterIdx ? ' active' : ''}" onclick="openEquipManager(${index}, false, ${index !== fighterIdx})">
         <img src="${getFighterIconUrl(member)}" alt="${escapeHtml(member.name)}">
         <span>${escapeHtml(member.name)}</span>
       </button>
@@ -1655,7 +1664,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false) { //
   }
 
   el.innerHTML = `
-    <div class="denpa-equip-view">
+    <div class="denpa-equip-view${justSwitched ? ' just-switched' : ''}">
       <div class="denpa-equip-header">
         <div class="denpa-equip-title-area">
           <span class="denpa-equip-title">そうび変更</span>
@@ -1665,7 +1674,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false) { //
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
           <button class="btn" style="font-size:var(--fs-xs); padding:3px 8px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionDenpaAutoEquip(${fighterIdx})">おまかせ自動そうび</button>
-          <button class="btn roster-tab secondary" style="font-size:var(--fs-xs); padding:3px 10px;" onclick="renderPartyRoster()">← もどる</button>
+          <button class="btn roster-tab secondary" style="font-size:var(--fs-xs); padding:3px 10px;" onclick="renderPartyRoster({ justSwitched: true })">← もどる</button>
         </div>
       </div>
 
@@ -1712,15 +1721,19 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false) { //
 };
 
 window.selectEquipPart = function(fighterIdx: number, part: EquipPartKey): void {
+  // loop55島: 部位切替は一覧・試着・数値が二値で替わっていた。実際に
+  // 替わったときだけ.18秒で入れる(同じ部位の再押しで試着も無ければ付けない)
+  const changed = equipmentSelectedPart !== part || equipmentPreviewItemId !== null;
   equipmentSelectedPart = part;
   equipmentPreviewItemId = null;
-  openEquipManager(fighterIdx);
+  openEquipManager(fighterIdx, false, changed);
 };
 
 window.selectEquipPreview = function(fighterIdx: number, part: EquipPartKey, itemId: number): void {
+  const changed = equipmentSelectedPart !== part || equipmentPreviewItemId !== itemId; // loop55島
   equipmentSelectedPart = part;
   equipmentPreviewItemId = itemId;
-  openEquipManager(fighterIdx);
+  openEquipManager(fighterIdx, false, changed);
 };
 
 window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {

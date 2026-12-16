@@ -1353,9 +1353,9 @@ function setupStage12BossArena(opts?: { golem?: boolean }) {
     stage12PlaceFollowers(7, arenaHalf);
 
     spawnHealSpot(0, 4);
-    // 2026/12/13追加(裏ボス): golem指定時はストーンゴーレムを置く。
+    // 2026/12/13追加(裏ボス): golem指定時はロックチョコゴーレムを置く。
     // マロンライダーは通常のステージ12ボスとしてそのまま残る。
-    const golemIdx = ENEMY_TYPES.findIndex((e: any) => e.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム'));
+    const golemIdx = ENEMY_TYPES.findIndex((e: any) => e.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム'));
     spawnBoss(0, -5, opts?.golem && golemIdx >= 0 ? golemIdx : STAGE12_BOSS_TYPE_IDX);
     (window as any).golemBossActive = !!opts?.golem;
     // 裏ボスは推奨レベル99を頭上表示にも出す
@@ -1368,7 +1368,7 @@ function setupStage12BossArena(opts?: { golem?: boolean }) {
     // 残留し、「不気味な森の隠れた強敵」として正式に位置づけた。松明パズルの誤点灯ペナルティ
     // (spawnEnemy([0,6]))には含まれないが、バトル中の増援として低確率で姿を現す。
     showToast(opts?.golem
-      ? 'ストーンゴーレムが 森の奥で 待ちうけている……推奨レベル99！'
+      ? 'ロックチョコゴーレムが 森の奥で 待ちうけている……推奨レベル99！'
       : 'マロンライダーが 森の奥で 待ちうけている……');
   });
 }
@@ -1393,7 +1393,7 @@ function spawnStoneGolemGate(): void {
       && (window as any).hasUnopenedBossRewardChest(),
     entryBlockedMessage: '金の宝箱を 開けてから すすもう！',
     label: '赤いゲートの先へ すすみますか？',
-    desc: 'この先は強敵が待っています。ストーンゴーレムを たおすまで もどれません',
+    desc: 'この先は強敵が待っています。ロックチョコゴーレムを たおすまで もどれません',
     warning: '推奨レベル99',
     nextAction: () => {
       (window as any).golemGatePending = false;

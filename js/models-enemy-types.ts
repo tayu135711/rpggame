@@ -530,7 +530,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
     summonMoveName: '魚たちを よびだす',
     evolvedName: '深海のギョロリ大王',   evolvedBuild: buildGyoroKingEvolved },
-  // --- ステージ16 裏ボス「飴の大龍」(idx 81) 2026/12/13 ---
+  // --- ステージ16 裏ボス「おこげ龍」(idx 81) 2026/12/13 ---
   // ステージ16のボス(龍のひげ飴の精)を倒して金の宝箱を開けると、奥に赤い
   // ゲートが現れ、その先で戦える任意の強敵。進行必須ではない。
   // 強さは過去最強: 実効HP = 740×7.7(BOSS_HP_MULT)×1.45(S16 bossHp)
@@ -545,7 +545,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   //   新しい理不尽ギミック(召喚・分身・形態変化)は付けない。
   // 2026/12/14 仲間化: 初回は捕獲不可・再戦で捕獲可(ボス捕獲ルール)。
   // 図鑑の分母に入る(65種→71種。龍・ゴーレム・Mint4種)。
-  { name: '飴の大龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
+  { name: 'おこげ龍',           color: 0xb03a2e, build: buildDragonKingModel, baseHp: 582, captureBaseHp: 666, atk: 47, catchMod: 0.3, element: 'fire',
     fleeResistance: 0.98, bodySlam: true, captureRarityTier: 'apex', moveName: 'うねる大龍の爪', ultimateName: '飴の大渦・天落とし', ultimateMotion: 'breath',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '3ターン目にためて味方全員に2000ダメージ＋やけど。かばうで1人に集めないと全滅級。攻撃とくぎをまねて返す',
@@ -553,7 +553,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // (全体攻撃+35%でやけど)。全体2000は裏ボス戦のギミック専用のまま。
     allyUltimateDesc: '大渦でてき全員をのみこむ。やけどさせる',
     speedBonus: 6 },
-  // --- 裏ボス「ストーンゴーレム」(idx 82) 2026/12/13 ---
+  // --- 裏ボス「ロックチョコゴーレム」(idx 82) 2026/12/13 ---
   // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる
   // 赤いゲートの先にいる任意の強敵。推奨レベル99(ゲートに赤く警告表示)。
   // 2026/12/14 仲間化: 初回は捕獲不可・再戦で捕獲可(ボス捕獲ルール)。
@@ -563,7 +563,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 強さ: spawnBoss の倍率(HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50)で
   // 実効HP約8,268・攻撃約113。裏ボス龍(実効HP8,262・攻撃113)と同格。
   // 必殺はため予告→全体攻撃+自身のぼうぎょ上昇(guardUp、既存機構の再利用)。
-  { name: 'ストーンゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 603, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
+  { name: 'ロックチョコゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 603, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
     fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
     ultimateDesc: '3ターン目にためて味方全員に2000ダメージ。かばうで1人に集めないと全滅級。ぼうぎょも上がる',

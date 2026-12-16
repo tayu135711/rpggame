@@ -503,6 +503,10 @@ function deserializeMonster(
     // 2026/12/14 改名: からあげ番長→ニワトリ番長 (ユーザー決定、表示名のみ)
     'からあげ番長': 'ニワトリ番長',
     '骨付きからあげ番長': '骨付きニワトリ番長',
+    // 2026/12/16 改名: ストーンゴーレム→ロックチョコゴーレム
+    'ストーンゴーレム': 'ロックチョコゴーレム',
+    // 2026/12/16 改名: 飴の大龍→おこげ龍
+    '飴の大龍': 'おこげ龍',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -1024,7 +1028,8 @@ function saveDataSubstantivelyEqual(a: string | null, b: string | null): boolean
   if (!a || !b) return false;
   const canonical = (raw: string): string | null => {
     try {
-      const parsed = JSON.parse(raw);
+      // BOM正規化は切り出し実行でも効くようここで直接行う(stripSaveBomは後方定義)
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
       const d: Record<string, any> = { ...parsed };
       delete d.savedAt;
@@ -1339,7 +1344,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (!raw) return false;
 
   let data;
-  try { data = JSON.parse(raw); }
+  try { data = JSON.parse(stripSaveBom(raw)); }
   catch (err) {
     console.error('セーブデータの読み込みに失敗しました', err);
     // 2026/12/03 追加(バグ修正の弾・S2): セーブはあるのにJSONが壊れている。次のセーブで
@@ -1688,7 +1693,7 @@ function loadGame(showMsg: boolean = true): boolean {
       try {
         const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
         if (legacyRaw) {
-          const legacy = JSON.parse(legacyRaw);
+          const legacy = JSON.parse(stripSaveBom(legacyRaw));
           if (Array.isArray(legacy)) {
             for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
           }
@@ -1957,6 +1962,10 @@ function loadGame(showMsg: boolean = true): boolean {
     '怒りのからあげ番長': '怒りのニワトリ番長',
     '骨付きからあげ番長': '骨付きニワトリ番長',
     '怒りの骨付きからあげ番長': '怒りの骨付きニワトリ番長',
+    'ストーンゴーレム': 'ロックチョコゴーレム',
+    '怒りのストーンゴーレム': '怒りのロックチョコゴーレム',
+    '飴の大龍': 'おこげ龍',
+    '怒りの飴の大龍': '怒りのおこげ龍',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);
@@ -2492,7 +2501,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
     let currentValid = false;
     if (current) {
-      try { currentValid = isValidSaveData(JSON.parse(current)); } catch (err) { currentValid = false; }
+      try { currentValid = isValidSaveData(JSON.parse(stripSaveBom(current))); } catch (err) { currentValid = false; }
     }
     // 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
     // 読み込み自体まで止めない。本体の書き込み失敗は従来どおり失敗として扱う

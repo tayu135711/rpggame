@@ -103,8 +103,8 @@ check(!read('js/config.ts').includes('（終盤ボス無効）'), '確率表示�
 
 // 裏ボス必殺2000(ゴーレムと龍だけ)
 check(HIDDEN_BOSS_ULTIMATE_DAMAGE === 2000, '裏ボス必殺は固定2000');
-check(isHiddenBossUltimate({ type: { name: 'ストーンゴーレム' } }), 'ストーンゴーレムが対象');
-check(isHiddenBossUltimate({ type: { name: '飴の大龍' } }), '飴の大龍が対象');
+check(isHiddenBossUltimate({ type: { name: 'ロックチョコゴーレム' } }), 'ロックチョコゴーレムが対象');
+check(isHiddenBossUltimate({ type: { name: 'おこげ龍' } }), 'おこげ龍が対象');
 check(!isHiddenBossUltimate({ type: { name: 'マロンライダー' } }), 'その他のボスは対象外');
 check(battleUi.includes('isHiddenBossUltimate'), '必殺ダメージに裏ボス固定2000が配線されている');
 check(read('js/models-enemy-types.ts').includes('味方全員に2000ダメージ'), '図鑑等の必殺説明に2000と明記');
@@ -119,11 +119,11 @@ check(read('js/coop-battle.ts').includes('{ counterable: true, aoe: true }'), '�
 check(read('js/config.ts').includes('全体も自分に集まる'), 'とくぎ説明にかばう全体対応を明記');
 // ゴーレム第2形態・反撃
 const configAll = read('js/config.ts');
-check(configAll.includes('82: { // ストーンゴーレム') && configAll.includes('defMult: 0.75'), 'ゴーレム第2形態は防御アップ(受けるダメージ×0.75)');
+check(configAll.includes('82: { // ロックチョコゴーレム') && configAll.includes('defMult: 0.75'), 'ゴーレム第2形態は防御アップ(受けるダメージ×0.75)');
 check(read('js/party.ts').includes('golemCounter') && read('js/party.ts').includes('(enemy as any).isPhase2'), 'ゴーレムは第2形態から反撃を始める');
 check(battleUi.includes("label: '反撃'"), '反撃バッジで表示される');
 check(read('index.html').includes('味方全員に2000ダメージ'), 'あそびかたに裏ボス必殺2000の説明がある');
-check(configAll.includes('81: { // 飴の大龍'), 'ドラゴンにも第2形態がある');
+check(configAll.includes('81: { // おこげ龍'), 'ドラゴンにも第2形態がある');
 check((configAll.match(/colorIntensity: 0,/g) || []).length >= 2, 'ゴーレムとドラゴンは形態間で色味が同じ(再着色なし)');
 check(battleUi.includes('hiddenUltFired') && battleUi.includes('全体2000ダメージが来る'), '裏ボスは3ターン目に必ずためて必殺2000(かばう必須)');
 check(read('js/models-enemy-types.ts').includes('かばうで1人に集めないと全滅級'), '必殺説明にかばう必須と明記');

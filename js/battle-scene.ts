@@ -665,12 +665,8 @@ function spawnBattleArenaPlatform(stageNo: number): void {
   platform.castShadow = false;
   platform.receiveShadow = false;
   battleBgGroup.add(platform);
-  // 台の縁を薄いリングで示す
-  const rimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false });
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.035, 8, 48), rimMat);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.set(0, 0.065, -1.3);
-  battleBgGroup.add(rim);
+  // 2026/12/16 変更: 台の縁の輪は削除(ユーザーの「足元のわっか全部削除」)。
+  // 台そのものは床として残す。
 }
 
 /** 上からの光の筋のステージごとの設定。神殿・森・洞窟で目立たせ、他は薄くする。 */
@@ -1822,7 +1818,10 @@ function disposeDefendFrontShield(shield: any): void {
 function updateDefendFrontShield(entity: any, model: any): void {
   if (!entity || !model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
   const existing = (model.userData && model.userData.defendFrontShield) || null;
-  const show = !!entity.defending && (entity.hp ?? 1) > 0;
+  // 2026/12/16 修正: 盾マークは守る実行中だけ出す。コマンド選択中は
+  // defending が残っていても出さない(防御効果・カードのバッジは不変)。
+  const show = !!entity.defending && (entity.hp ?? 1) > 0
+    && !!(window as any).isBattleResolving;
   const applyShieldEnv = (shield: any) => (v: number) => {
     if (typeof shield.traverse === 'function') {
       shield.traverse((o: any) => {
@@ -2253,7 +2252,7 @@ function weaponKindForUltimateMotion(motion?: string | null): string | null {
  */
 function weaponKindForName(name: string): string | null {
   // 2026/12/13 ユーザー指示: ゴーレム/龍は素材の攻撃モーションがあるので武器を持たせない
-  if (name === 'ストーンゴーレム' || name === '飴の大龍') return null;
+  if (name === 'ロックチョコゴーレム' || name === 'おこげ龍') return null;
   const types = (window as any).ENEMY_TYPES || [];
   const entry = types.find((t: any) => t && t.name === name);
   if (entry) {
@@ -2285,7 +2284,7 @@ function weaponKindForName(name: string): string | null {
 //   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|飴の大龍|ストーンゴーレム|もち兵隊/.test(n)) return 'none';
+  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|おこげ龍|ロックチョコゴーレム|もち兵隊/.test(n)) return 'none';
   if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
@@ -2297,7 +2296,7 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
   // 2026/12/13 ユーザー指示: ゴーレム/龍(素材・手組みとも)は剣などを持たせない。
   // 既に付いていたら外し、以後の武器付与も止める。手足の自動追加は従来どおり。
   const noHeldWeapon = !!(m.userData.noHeldWeapon || m.userData.bossSkillChargeKind
-    || opts.name === 'ストーンゴーレム' || opts.name === '飴の大龍');
+    || opts.name === 'ロックチョコゴーレム' || opts.name === 'おこげ龍');
   if (noHeldWeapon) {
     m.userData.noHeldWeapon = true;
     if (m.userData.weaponMesh) {
@@ -2576,7 +2575,7 @@ function prewarmBattleForStage(stageNo: number): void {
         if (model) {
           // 戦闘配置と同じ enhance を通し、マテリアルの種類を本番とそろえる
           if (typeof enhanceCharacterModel === 'function') {
-            try { enhanceCharacterModel(model, { outlineColor: job.outline, accentColor: job.accent }); } catch (e) { /* noop */ }
+            try { enhanceCharacterModel(model, { outlineColor: job.outline }); } catch (e) { /* noop */ }
           }
           warmModels.push(model);
         }
@@ -2616,6 +2615,35 @@ function tagCharacterMotionIdentity(mesh: any, identityInput: any): void {
   } catch (e) { /* 印付けに失敗しても戦闘は続ける(演出側が名前から解決する) */ }
 }
 
+/**
+ * 2026/12/16 追加: 戦闘モデルから足元の輪(モデル生成時のオーラ輪・
+ * アクセント光輪・装備★5の黄金輪)を取り除く。接地影は残す。
+ * フィールド・図鑑など戦闘外のモデルには触れない。
+ */
+function stripBattleFootRings(model: any): void {
+  if (!model || typeof model.traverse !== 'function') return;
+  const targets: any[] = [];
+  model.traverse((o: any) => {
+    if (!o || o === model) return;
+    const ud = o.userData || {};
+    if (ud.isFootAuraRing || ud.equipmentAura
+      || o.name === 'character-accent-ring' || o.name === 'foot-aura-ring') {
+      targets.push(o);
+    }
+  });
+  for (const o of targets) {
+    if (o.parent) o.parent.remove(o);
+    if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+    const mat = o.material;
+    if (Array.isArray(mat)) mat.forEach((m: any) => { if (m && typeof m.dispose === 'function') m.dispose(); });
+    else if (mat && typeof mat.dispose === 'function') mat.dispose();
+  }
+  if (model.userData && model.userData.characterPresentation) {
+    delete model.userData.characterPresentation.aura;
+  }
+}
+(window as any).stripBattleFootRings = stripBattleFootRings;
+
 function placeBattleModels(): void {
   clearBattleModels();
   // 2026/12/03 追加: この戦闘に巨大ボス(おにぎりロード)がいる場合、その実寸(ワールド高さ)を
@@ -2650,10 +2678,8 @@ function placeBattleModels(): void {
     const m = heroModel ? heroModel : blockyHero ? blockyHero : isTrainer
       ? (typeof buildTrainerFn === 'function' ? buildTrainerFn({ clothed: !!(f.equips && f.equips['服']), hatless: !!(f.equips && f.equips['頭']), bootless: !!(f.equips && f.equips['足']), appearance: f.appearance, gender: f.gender }) : new THREE.Object3D())
       : (f.evolved && f.typeRef && f.typeRef.evolvedBuild ? f.typeRef.evolvedBuild({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : (f.typeRef ? f.typeRef.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) }) : new THREE.Object3D()));
-    const allyAccent = typeof window.getCharacterAccentColor === 'function'
-      ? window.getCharacterAccentColor(f.typeRef?.element || (f.isTrainer ? 'light' : undefined), 0x86c9ff)
-      : 0x86c9ff;
-    if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x272447, accentColor: allyAccent, accentIntensity: 0.28 });
+    // 2026/12/16 変更: 戦闘では足元のアクセント光輪を付けない。
+    if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x272447 });
     if (typeof window.attachEquipmentVisuals === 'function') window.attachEquipmentVisuals(m, f);
     if (typeof window.getFreshnessTintHex === 'function') {
       const tint = window.getFreshnessTintHex(f);
@@ -2721,6 +2747,7 @@ function placeBattleModels(): void {
     if (typeof f.hp === 'number' && f.hp <= 0 && typeof (window as any).applyFaintFinalPose === 'function') {
       (window as any).applyFaintFinalPose(m);
     }
+    stripBattleFootRings(m);
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -2731,20 +2758,16 @@ function placeBattleModels(): void {
     battleState.enemies.forEach((e: any, i: number) => {
       const pos = layout[i] || { x: 0, z: -2.2 };
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
-      const enemyAccent = typeof window.getCharacterAccentColor === 'function'
-        ? window.getCharacterAccentColor(e.type?.element, 0xff617a)
-        : 0xff617a;
       const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
       // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
       const isNightmareClown = !!(e as any).isNightmareClown;
       // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
       // 海上戦闘では isBoss が立たず船員と同じ大きさだったため、名前で判定する(数値・判定は不変)。
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
-      // 2026/12/13追加: 裏ボス ストーンゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
-      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ストーンゴーレム');
-      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown || isMoldyCaptain)
-        ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
-        : { outlineColor: 0x2d2030 });
+      // 2026/12/13追加: 裏ボス ロックチョコゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
+      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
+      // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
       const bounds = new THREE.Box3().setFromObject(m);
@@ -2752,9 +2775,9 @@ function placeBattleModels(): void {
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
       const isGiantBoss = isBossType && !!e.isBoss && !!e.type && e.type.name === 'おにぎりロード';
-      // 2026/12/13追加: 裏ボス飴の大龍も巨大化する(長い胴体が通常ボスの
+      // 2026/12/13追加: 裏ボスおこげ龍も巨大化する(長い胴体が通常ボスの
       // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
-      const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || '飴の大龍');
+      const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');
       const targetHeight = isDragonBoss
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
         : isGiantBoss
@@ -2814,6 +2837,7 @@ function placeBattleModels(): void {
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);
       }
+      stripBattleFootRings(m);
       battleScene.add(m);
       enemyBattleModels.push(m);
     });
@@ -2895,14 +2919,10 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   }
   if (!model) model = buildRoomBattleFallbackModel(fighter);
 
-  const accent = typeof window.getCharacterAccentColor === 'function'
-    ? window.getCharacterAccentColor(fighter.element, side === 'ally' ? 0x86c9ff : 0xff617a)
-    : (side === 'ally' ? 0x86c9ff : 0xff617a);
+  // 2026/12/16 変更: 対戦でも足元のアクセント光輪を付けない。
   if (typeof window.enhanceCharacterModel === 'function') {
     window.enhanceCharacterModel(model, {
       outlineColor: side === 'ally' ? 0x272447 : 0x2d2030,
-      accentColor: accent,
-      accentIntensity: 0.32,
     });
   }
 
@@ -2935,6 +2955,7 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   model.userData.baseZ = side === 'ally' ? 0.12 : -2.95;
   // 2026/12/02 追加(常時武器): 対戦のモデルは名前しか持っていないので、名前から武器を決める。
   ensureModelArmNodes(model, { name: fighter.name, weaponKind: weaponKindForName(descriptor?.typeName || fighter.name) });
+  stripBattleFootRings(model);
   return model;
 }
 

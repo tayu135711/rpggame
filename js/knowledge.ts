@@ -1115,7 +1115,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'dragon-candy-protein',
     category: 'モンスター別',
-    target: '飴の大龍',
+    target: 'おこげ龍',
     title: '肉・魚介はたんぱく質の宝庫',
     content: '肉や魚介には、からだをつくるたんぱく質がたっぷり入っているよ。ただしビタミンは少なめなので、野菜と一緒に食べるとバランスが良くなるよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
@@ -1124,7 +1124,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'golem-mineral',
     category: 'モンスター別',
-    target: 'ストーンゴーレム',
+    target: 'ロックチョコゴーレム',
     title: 'ミネラルは骨や血の材料',
     content: 'カルシウムや鉄などのミネラルは、骨や歯、血をつくる材料だよ。岩は酸に弱く、長い年月で少しずつ溶けていくよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

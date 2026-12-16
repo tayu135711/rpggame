@@ -138,7 +138,7 @@ function clearBattleTransientEffects(): void {
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
-/** 2026/12/13 ユーザー指示: ストーンゴーレムと飴の大龍は素材の攻撃モーションが
+/** 2026/12/13 ユーザー指示: ロックチョコゴーレムとおこげ龍は素材の攻撃モーションが
  *  あるので、剣などの武器を持たせない・召喚しない・斬撃の軌跡も出さない。
  *  素材モデルでも手組みモデルでも同じ扱いにするため、モデル側の目印
  *  (noHeldWeapon / bossSkillChargeKind)と名前の両方で判定する。 */
@@ -149,8 +149,8 @@ function bossSkillChargeKindForMesh(mesh: any): string | null {
   if (ud.isStoneGolem || ud.isStoneGolemFallback) return 'golem';
   if (ud.isDragonKing) return 'dragon';
   const name = ud.bossName || ud.motionCharacterName || '';
-  if (name === 'ストーンゴーレム') return 'golem';
-  if (name === '飴の大龍') return 'dragon';
+  if (name === 'ロックチョコゴーレム') return 'golem';
+  if (name === 'おこげ龍') return 'dragon';
   return null;
 }
 function isNoWeaponBossMesh(mesh: any): boolean {
@@ -276,93 +276,24 @@ function effectProfileFromOpts(opts: EffectSpawnOpts): any {
  * 対象自身の子にすることで、戦闘・フィールドのどちらでも座標系を
  * 個別に意識せず、移動中のキャラクターにも追従できるようにする。
  */
-/** 敵の攻撃開始時に足元へ赤い危険予兆リングを収束させる */
+/** 2026/12/16 変更: 敵の足元の赤い危険予兆リングは削除した
+ * (ユーザーの「足元のわっか全部削除」)。敵のモーション・ログで分かる。
+ * 呼び出し側を壊さないため入口だけ残す。 */
 function spawnEnemyWarningRingFX(enemyMesh: BattleObject3DLike): void {
-  const bScene = window.battleScene;
-  if (!enemyMesh || !bScene || typeof THREE === 'undefined') return;
-  const group: any = markBattleTransient(new THREE.Group());
-  const ringGeo = new THREE.RingGeometry(0.55, 0.72, 28);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3b52, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  group.add(ring);
-  group.position.set(enemyMesh.position.x, 0.04, enemyMesh.position.z);
-  bScene.add(group);
-  const start = battleNow();
-  const dur = 260;
-  function tickWarn(): void {
-    const t = Math.min(1, (battleNow() - start) / dur);
-    const ease = 1 - Math.pow(1 - t, 2);
-    const sc = 1.45 - ease * 0.65;
-    group.scale.set(sc, 1, sc);
-    ringMat.opacity = 0.9 * (1 - Math.pow(t, 2));
-    if (t < 1 && window.battleState) {
-      requestAnimationFrame(tickWarn);
-    } else {
-      bScene.remove(group);
-      ringGeo.dispose();
-      ringMat.dispose();
-    }
-  }
-  requestAnimationFrame(tickWarn);
+  void enemyMesh;
 }
 (window as any).spawnEnemyWarningRingFX = spawnEnemyWarningRingFX;
 
-/** 選択中味方の足元に表示する光のターンリング */
+/** 2026/12/16 変更: 選択中味方の足元のターンリングは削除した
+ * (ユーザーの「足元のわっか全部削除」)。選択中であることは味方カードの
+ * 強調・「○○の番です」表示・操作キャラの位置で分かる。入口だけ残す。 */
 let commandTurnRing: any = null;
 function updateCommandTurnRing(activeAllyMesh: BattleObject3DLike | null): void {
-  const bScene = window.battleScene;
-  if (!bScene || typeof THREE === 'undefined') return;
-  // loop53: 出現・消去が不透明度0.78/0.85の二値切替だった。経過時間で寄せる
-  // (対象の切替位置は指示が遅れないよう従来どおり即時)。
-  const ringNow = battleNow();
-  if (!activeAllyMesh || !window.battleState) {
-    if (commandTurnRing && commandTurnRing.visible) {
-      const dt = battleFxStepSeconds(commandTurnRing.userData.fadePrevMs || ringNow, ringNow);
-      commandTurnRing.userData.fadePrevMs = ringNow;
-      const fade = Math.max(0, (typeof commandTurnRing.userData.fade === 'number' ? commandTurnRing.userData.fade : 1) - dt / 0.16);
-      commandTurnRing.userData.fade = fade;
-      if (commandTurnRing.userData.ringMat) commandTurnRing.userData.ringMat.opacity = 0.78 * fade;
-      if (commandTurnRing.userData.innerMat) commandTurnRing.userData.innerMat.opacity = 0.85 * fade;
-      if (fade <= 0) commandTurnRing.visible = false;
-    }
-    return;
-  }
-  if (!commandTurnRing || !commandTurnRing.parent) {
-    const grp: any = markBattleTransient(new THREE.Group());
-    const ringGeo = new THREE.RingGeometry(0.46, 0.56, 32);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x6be8ff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    const innerGeo = new THREE.RingGeometry(0.32, 0.36, 24, 1, 0, Math.PI * 1.4);
-    const innerMat = new THREE.MeshBasicMaterial({ color: 0xffe47a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
-    const inner = new THREE.Mesh(innerGeo, innerMat);
-    inner.rotation.x = -Math.PI / 2;
-    inner.position.y = 0.01;
-    grp.add(ring);
-    grp.add(inner);
-    grp.userData.ringMat = ringMat;
-    grp.userData.innerMat = innerMat;
-    grp.userData.inner = inner;
-    grp.userData.fade = 0;
-    bScene.add(grp);
-    commandTurnRing = grp;
-  }
-  const t = battleNow() * 0.0024;
-  commandTurnRing.visible = true;
-  {
-    const dt = battleFxStepSeconds(commandTurnRing.userData.fadePrevMs || ringNow, ringNow);
-    commandTurnRing.userData.fadePrevMs = ringNow;
-    const fade = Math.min(1, (typeof commandTurnRing.userData.fade === 'number' ? commandTurnRing.userData.fade : 0) + dt / 0.16);
-    commandTurnRing.userData.fade = fade;
-    if (commandTurnRing.userData.ringMat) commandTurnRing.userData.ringMat.opacity = 0.78 * fade;
-    if (commandTurnRing.userData.innerMat) commandTurnRing.userData.innerMat.opacity = 0.85 * fade;
-  }
-  commandTurnRing.position.set(activeAllyMesh.position.x, 0.03, activeAllyMesh.position.z);
-  const pulse = 1 + Math.sin(t * 2.0) * 0.06;
-  commandTurnRing.scale.set(pulse, 1, pulse);
-  if (commandTurnRing.userData.inner) {
-    commandTurnRing.userData.inner.rotation.z = t * 1.6;
+  void activeAllyMesh;
+  if (commandTurnRing) {
+    commandTurnRing.visible = false;
+    if (commandTurnRing.parent) commandTurnRing.parent.remove(commandTurnRing);
+    commandTurnRing = null;
   }
 }
 
@@ -1071,57 +1002,13 @@ function bossChargeGlowLayout(mesh: BattleObject3DLike): { outerWorld: number; g
 (window as any).bossChargeGlowLayout = bossChargeGlowLayout;
 
 function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
-  const bScene = window.battleScene;
-  if (!mesh || !bScene) return;
-  // GLBボス(ストーンゴーレム等)がため予告モーションを出すための目印
-  // 2026/12/16 モーション点検loop10: 実時間記録だと、ため待ち(wait換算で実時間は
-  // 仮想より長く、ヒットストップでも伸びる)の途中でゴーレムの咆哮窓1200msが
-  // 切れていた。光そのもの(1050仮想ms)と同じ仮想時計で記録する。
+  void element;
+  if (!mesh) return;
+  // GLBボス(ロックチョコゴーレム等)がため予告モーションを出すための目印。
+  // 2026/12/16 変更: 足元の輪の表示は削除した(ユーザーの「足元のわっか
+  // 全部削除」)。咆哮モーション判定に使う記録だけ残す。集まる粒子・
+  // バッジ・予告表示は別経路で従来どおり出る。
   if (mesh.userData) mesh.userData.bossChargeGlowAt = battleNow();
-  const elementColor = ELEMENT_EFFECT_COLORS[element] || 0xffe066;
-  // 2026/12/09 追加: 溜めの輪の色もボスごとに少し変える
-  const glowProfile = (mesh.userData && mesh.userData.characterMotionProfile)
-    || (typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null);
-  let color = elementColor;
-  if (glowProfile && typeof glowProfile.fxColor === 'number') {
-    const mixed = new THREE.Color(glowProfile.fxColor);
-    mixed.lerp(new THREE.Color(elementColor), 0.35);
-    color = mixed.getHex();
-  }
-  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  const ring: BattleObject3DLike = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.05, 8, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 })
-  );
-  ring.rotation.x = Math.PI / 2;
-  group.add(ring);
-  const ring2: BattleObject3DLike = new THREE.Mesh(
-    new THREE.TorusGeometry(0.4, 0.035, 8, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 })
-  );
-  ring2.rotation.x = Math.PI / 2;
-  group.add(ring2);
-  group.position.copy(mesh.position);
-  group.position.y = 0.06;
-  const bossGlowLayout = bossChargeGlowLayout(mesh);
-  group.scale.setScalar(bossGlowLayout.groupScale);
-  bScene.add(group);
-  const start = battleNow();
-  const duration = 1050;
-  const battleAtGlow = (window as any).battleState;
-  (function animateChargeGlow() {
-    const t = Math.min(1, (battleNow() - start) / duration);
-    const pulse = 1 + Math.sin(t * Math.PI * 6) * 0.12 + t * 0.35;
-    group.scale.setScalar(bossGlowLayout.groupScale * pulse);
-    // loop53: 出現0.85・終了0.34/0.24のまま消える二値だった。入りと
-    // 終わり際だけ包絡で寄せる(中盤の予告の濃さは従来どおり)。
-    const glowEnv = Math.min(1, t / 0.06) * (t < 0.88 ? 1 : Math.pow(1 - (t - 0.88) / 0.12, 2));
-    ring.material.opacity = 0.85 * (1 - t * 0.6) * glowEnv;
-    ring2.material.opacity = 0.6 * (1 - t * 0.6) * glowEnv;
-    ring2.scale.setScalar(1 + Math.sin(t * Math.PI * 6 + 1) * 0.1);
-    if (t >= 1 || (battleAtGlow && (window as any).battleState !== battleAtGlow)) { try { bScene.remove(group); const disposeFn = window.disposeModel; if (disposeFn) disposeFn(group); } catch (e) {} return; }
-    requestAnimationFrame(animateChargeGlow);
-  })();
 }
 
 /** 支援技専用モーション。攻撃モーションを流用せず、役割ごとに姿勢を変える。
@@ -1944,11 +1831,8 @@ function syncSakuramochiBuffAura(entity: any): void {
     ? model.userData.baseScale : 1;
   aura.position.y = 0.04 / base;
   aura.scale.setScalar(1 / base);
-  const ring: BattleObject3DLike = new THREE.Mesh(
-    new THREE.TorusGeometry(B.aura.ringRadius, 0.018, 8, 36),
-    new THREE.MeshBasicMaterial({ color: B.aura.ringColor, transparent: true, opacity: B.aura.opacity, depthWrite: false }));
-  ring.rotation.x = Math.PI / 2;
-  aura.add(ring);
+  // 2026/12/16 変更: 足元の金の輪は削除し、桜粒だけ残す
+  // (ユーザーの「足元のわっか全部削除」。バッジ・頭上アイコンも従来どおり)。
   const petals: BattleObject3DLike[] = [];
   for (let i = 0; i < B.aura.petalCount; i++) {
     const petal: BattleObject3DLike = new THREE.Mesh(
@@ -1989,7 +1873,6 @@ function syncSakuramochiBuffAura(entity: any): void {
     aura.position.y = 0.04 / curBase;
     aura.scale.setScalar(1 / curBase);
     aura.rotation.y = elapsed * B.aura.spinSpeed;
-    ring.material.opacity = B.aura.opacity * (0.78 + 0.22 * Math.sin(elapsed * Math.PI * 2)) * auraEnv;
     petals.forEach((petal, i) => {
       const a = elapsed * B.aura.spinSpeed * 1.35 + i * Math.PI;
       petal.position.set(
@@ -2608,9 +2491,9 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
   '黄金おにぎりロード': { signatureMotion: 'smash', swingSharp: true },
   'ギョロリ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
-  // 2026/12/13追加: 裏ボス飴の大龍。外側はうねるような glide/float、
+  // 2026/12/13追加: 裏ボスおこげ龍。外側はうねるような glide/float、
   // 内側の骨は Flying_loop/Attack(models-dragon-glb.ts)が動かす
-  '飴の大龍': { signatureMotion: 'spin', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
+  'おこげ龍': { signatureMotion: 'spin', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },
@@ -3051,6 +2934,7 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any, countScale: number
   group.position.copy(origin);
   bScene.add(group);
   const start = battleNow();
+  const battleAtPetal = (window as any).battleState;
   (function animateSakuramochiFX() {
     const t = Math.min(1, (battleNow() - start) / F.durationMs);
     items.forEach((it: any) => {
@@ -3074,7 +2958,8 @@ function spawnSakuramochiPetalFX(mesh: any, targetMesh?: any, countScale: number
         it.node.material.opacity = 0.35 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
       }
     });
-    if (t >= 1) {
+    // loop55: 戦闘終了で仮想時計が止まると t が1へ届かず rAF が残り続けていた
+    if (t >= 1 || (battleAtPetal && (window as any).battleState !== battleAtPetal)) {
       try {
         bScene.remove(group);
         const disposeFn = window.disposeModel;
@@ -3556,11 +3441,17 @@ function spawnExplosionBurstFX(mesh: BattleObject3DLike): void {
   bScene.add(group);
 
   const startedAt = battleNow();
+  const battleAtExplosion = (window as any).battleState;
+  let prevExplosionAt = startedAt;
   const DURATION_MS = 620;
   const animate = (): void => {
     if (!window.battleScene) return;
-    const t = Math.min(1, (battleNow() - startedAt) / DURATION_MS);
-    const dt = 1 / 60;
+    const explosionNow = battleNow();
+    // loop55: 粒だけ毎フレーム固定1/60秒で進んでいた。仮想時計が止まる
+    // ヒットストップ・縦持ち保留でも火の粉と煙が飛び続け、120Hzでは倍速・
+    // 30Hzでは半速、倍速設定にも追随しなかった。他の粒子と同じ経過時間基準へ。
+    const dt = battleFxStepSeconds(prevExplosionAt, explosionNow); prevExplosionAt = explosionNow;
+    const t = Math.min(1, (explosionNow - startedAt) / DURATION_MS);
     // 衝撃波は前半で一気に広がって消える
     const ringP = Math.min(1, t / 0.55);
     const ringScale = 0.5 + ringP * ringP * 4.6;
@@ -3589,7 +3480,8 @@ function spawnExplosionBurstFX(mesh: BattleObject3DLike): void {
       s.scale.setScalar(0.6 + local * 1.6);
     }
     smokeMat.opacity = 0.5 * (1 - Math.max(0, (t - 0.5) / 0.5));
-    if (t < 1) {
+    // loop55: 戦闘が終わると仮想時計が止まり t が1へ届かず rAF が残り続けていた
+    if (t < 1 && !(battleAtExplosion && (window as any).battleState !== battleAtExplosion)) {
       requestAnimationFrame(animate);
       return;
     }
@@ -3743,34 +3635,19 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
   if (mesh.userData.chargeGlow) return;
   const color = (element && ELEMENT_EFFECT_COLORS[element]) || 0xffe066;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.50, 0.82, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  group.add(ring);
-  // 外へ広がって消える脈動の輪。ためていることが遠目でも分かるようにする
-  const ring2 = new THREE.Mesh(
-    new THREE.RingGeometry(0.56, 0.72, 32),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  ring2.rotation.x = -Math.PI / 2;
-  ring2.position.y = 0.04;
-  group.add(ring2);
+  // 2026/12/16 変更: 足元の輪2つは削除(ユーザーの「足元のわっか全部削除」)。
+  // 体の周りの殻・集まる光の粒・音・構え姿勢・バッジは従来どおり残す。
   const shell = new THREE.Mesh(
     new THREE.SphereGeometry(0.72, 14, 10),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false }),
   );
   const layout = chargeGlowLayout(mesh);
-  ring.scale.setScalar(layout.ringScale);
-  ring2.scale.setScalar(layout.ringScale);
   shell.scale.setScalar(layout.shellScale);
   shell.position.y = layout.shellY;
   group.add(shell);
   if (bScene) bScene.add(group);
   mesh.userData.chargeGlow = {
-    group, ring, ring2, shell, color,
+    group, shell, color,
     start: battleNow(), lastSpawn: 0, lastPulseSound: 0, pulseStep: 0,
     particles: [] as BattleObject3DLike[],
     entity: chargeGlowEntityFor(mesh),
@@ -3808,13 +3685,6 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   g.group.position.copy(mesh.position);
   // 実寸は毎フレーム取り直す(第2形態の拡大など baseScale の変化へ追随する)
   const layout = chargeGlowLayout(mesh);
-  g.ring.scale.setScalar(layout.ringScale * (1 + pulse * 0.22));
-  g.ring.material.opacity = (0.62 + pulse * 0.33) * glowEnv;
-  if (g.ring2) {
-    const wave = (elapsed * 0.85) % 1;
-    g.ring2.scale.setScalar(layout.ringScale * (1 + wave * 0.95));
-    g.ring2.material.opacity = 0.42 * (1 - wave) * glowEnv;
-  }
   g.shell.scale.setScalar(layout.shellScale * (1 + pulse * 0.12));
   g.shell.position.y = layout.shellY;
   g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv;
@@ -4329,17 +4199,11 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
   rim.scale.set(layout.shieldW / 1.04, layout.shieldH / 1.04, 1);
   rim.position.y = layout.centerY;
   group.add(rim);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.56, 28),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  ring.scale.setScalar(layout.ringScale);
-  group.add(ring);
+  // 2026/12/16 変更: 足元の輪は削除し、正面の盾とその縁だけ残す
+  // (ユーザーの「足元のわっか全部削除」)。
   if (bScene) bScene.add(group);
   mesh.userData.stanceGlow = {
-    group, shield, rim, ring, kind,
+    group, shield, rim, kind,
     entity: entity || chargeGlowEntityFor(mesh),
     facing: typeof facing === 'number' ? facing : stanceGlowFacingFor(mesh, entity),
     start: prevStanceStart !== null ? prevStanceStart : battleNow(), flashStart: 0,
@@ -4371,7 +4235,6 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
     existing.group.position.copy(mesh.position);
     if (existing.shield) existing.shield.material.opacity = 0.30 * fadeEnv;
     if (existing.rim) existing.rim.material.opacity = 0.70 * fadeEnv;
-    if (existing.ring) existing.ring.material.opacity = 0.52 * fadeEnv;
     // 構え姿勢も盾と一緒に下ろす(腕だけ一瞬で基準へ戻らないように)
     if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.coverAnim
       && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.chargeGlow) {
@@ -4423,8 +4286,6 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   const stanceEnv = stanceFadeIn * stanceFadeIn * (3 - 2 * stanceFadeIn);
   g.shield.material.opacity = (0.24 + pulse * 0.12) * stanceEnv + flash * 0.45;
   g.rim.material.opacity = (0.6 + pulse * 0.2) * stanceEnv + flash * 0.3;
-  g.ring.material.opacity = (0.42 + pulse * 0.2) * stanceEnv + flash * 0.25;
-  g.ring.scale.setScalar(layout.ringScale * (1 + pulse * 0.08 + flash * 0.12));
   // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
   // 2026/12/16 モーション点検loop10: 被弾・防御・着地・まねる・ため開始の
   // 腕姿勢も構え盾が上書きしていたため、その間は盾の追従だけにする。
@@ -5567,6 +5428,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   if (typeof isNoWeaponBossMesh === 'function' && isNoWeaponBossMesh(mesh)) return;
   // 2026/12/03 追加(dg): 常駐の武器を隠す(2本に見えないように)。終わったら戻す。
   hideHeldWeaponForUltimate(mesh);
+  const battleAtUltimate = (window as any).battleState;
   const style = cfg.style;
   const color = cfg.color;
 
@@ -5792,7 +5654,9 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
       triggerBattleFlash('#ffffff', 0.4);
     }
 
-    if (t >= 1) {
+    // loop55: 戦闘が途中で終わると仮想時計が止まって終了処理へ届かず、
+    // 隠した常駐武器が次の戦闘まで消えたまま残っていた
+    if (t >= 1 || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
       try {
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
@@ -6125,7 +5989,7 @@ function playMagicForkAttackEffect(
 /**
  * ブレスの発射口(口元)のワールド座標。
  * 2026/12/15 修正(実機感想「龍のビームは口から出る形に」): 従来は全キャラ
- * 共通で「体の中心・高さ1.05」固定だったため、大きな飴の大龍ではビームが
+ * 共通で「体の中心・高さ1.05」固定だったため、大きなおこげ龍ではビームが
  * 胴体の下から出ていた。龍だけ頭の骨(dragonHeadBone)の現在位置を口元とし、
  * 向いている方向へ少し前に出す。GLB未読み込みの手組み龍はモデルの箱の
  * 上部・正面側を口元とみなす。他のキャラは従来どおり。
@@ -6259,6 +6123,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
 
   const upAxis = new THREE.Vector3(0, 1, 0);
   const start = battleNow();
+  const battleAtBreathSweep = (window as any).battleState;
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.15);
   (function animate() {
     const elapsed = battleNow() - start;
@@ -6294,7 +6159,8 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
       headGlowMat.opacity = Math.max(0, 0.5 * fade);
     }
 
-    if (t >= 1) {
+    // loop55: 戦闘終了で仮想時計が止まると rAF が残り続けていた
+    if (t >= 1 || (battleAtBreathSweep && (window as any).battleState !== battleAtBreathSweep)) {
       try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
       return;
     }
@@ -6346,6 +6212,7 @@ function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[],
   group.add(outer);
 
   const start = battleNow();
+  const battleAtWeaponSweep = (window as any).battleState;
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
   (function animate() {
     const elapsed = battleNow() - start;
@@ -6374,7 +6241,8 @@ function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[],
       outerMat.opacity = Math.max(0, 0.5 * fade);
     }
 
-    if (t >= 1) {
+    // loop55: 戦闘終了で仮想時計が止まると rAF が残り続けていた
+    if (t >= 1 || (battleAtWeaponSweep && (window as any).battleState !== battleAtWeaponSweep)) {
       try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
       return;
     }
@@ -7332,10 +7200,11 @@ function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, 
     const breath = Math.sin(slow);
     const flick = emberFlicker(breathPhase, mesh.id);
     const surge = emberSurge(breathPhase, mesh.id);
-    const awakened = !!mesh.userData.phase2;
+    const awakenedBlend = typeof mesh.userData._emberAwakenedBlend === 'number'
+      ? mesh.userData._emberAwakenedBlend : (mesh.userData.phase2 ? 1 : 0);
     mesh.position.y = Math.abs(Math.sin(slow * 0.5)) * 0.045 + surge * 0.06;
-    const wide = 1 + breath * 0.02 + flick * 0.04 + surge * 0.05 + (awakened ? flick * 0.012 : 0);
-    const tall = 1 - breath * 0.04 + flick * 0.03 + surge * 0.09 + (awakened ? surge * 0.03 : 0);
+    const wide = 1 + breath * 0.02 + flick * 0.04 + surge * 0.05 + awakenedBlend * flick * 0.012;
+    const tall = 1 - breath * 0.04 + flick * 0.03 + surge * 0.09 + awakenedBlend * surge * 0.03;
     mesh.scale.set(baseScale * wide, baseScale * tall, baseScale * wide);
     mesh.rotation.z = Math.sin(slow * 0.7) * 0.05 + (flick - 0.5) * 0.035;
     mesh.rotation.x = Math.cos(slow * 0.6) * 0.045 + surge * 0.05;
@@ -7451,7 +7320,7 @@ function respawnEmberSpark(s: any, randomizeLife: boolean): void {
 }
 
 /** 火の粉プールの更新。プールはモデルの子として作るので、モデルと一緒に破棄される */
-function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost: number, boost: number): void {
+function updateEmberSparks(mesh: any, dt: number, awakenedBlend: number, chargeBoost: number, boost: number): void {
   if (typeof THREE === 'undefined' || !mesh || typeof mesh.add !== 'function') return;
   let sparks = mesh.userData.emberSparks as any[] | undefined;
   if (!sparks) {
@@ -7474,9 +7343,9 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
     mesh.userData.emberSparks = sparks;
     mesh.userData.emberSparkGroup = group;
   }
-  const active = (awakened || chargeBoost > 0.3 || boost > 0.3) ? EMBER_SPARK_MAX : EMBER_SPARK_BASE_ACTIVE;
+  const active = (awakenedBlend > 0.3 || chargeBoost > 0.3 || boost > 0.3) ? EMBER_SPARK_MAX : EMBER_SPARK_BASE_ACTIVE;
   // loop54: 増減する8個が濃さ0.95で二値出現/消失していた。個ごとに寄せる
-  const speed = (awakened ? 1.25 : 1) * (1 + chargeBoost * 0.5 + boost * 0.3);
+  const speed = (1 + 0.25 * awakenedBlend) * (1 + chargeBoost * 0.5 + boost * 0.3);
   const now = battleNow() / 1000;
   sparks.forEach((s: any, i: number) => {
     const mat = s.m.material;
@@ -7494,7 +7363,8 @@ function updateEmberSparks(mesh: any, dt: number, awakened: boolean, chargeBoost
     const fadeOut = p > 0.65 ? Math.max(0, 1 - (p - 0.65) / 0.35) : 1;
     if (mat) {
       mat.opacity = 0.95 * fadeIn * fadeOut * s.fade;
-      mat.color.setHex(awakened ? 0xffb03a : 0xffa030);
+      // loop55: 覚醒の瞬間に火の粉の色が二値で切り替わっていた。寄せ具合で混ぜる
+      mat.color.setRGB(1, (0xa0 + 0x10 * awakenedBlend) / 255, (0x30 + 0x0a * awakenedBlend) / 255);
     }
     const sc = (1 - p * 0.5) * (0.75 + 0.35 * Math.sin(s.seed + p * 5));
     s.m.scale.setScalar(Math.max(0.15, sc));
@@ -7514,16 +7384,22 @@ function updateEmberKingFx(mesh: any, boost: number = 0): void {
   if (!flames && !glowMats) return;
   const now = battleNow() / 1000;
   const last = typeof mesh.userData.emberFxLast === 'number' ? mesh.userData.emberFxLast : now - 0.016;
-  const dt = Math.max(0.001, Math.min(0.05, now - last));
+  // loop55: 下限0.001秒があると仮想時計が止まっている間も毎フレーム
+  // 1msぶん熱量の寄せと火の粉が進んでいた(60フレーム保留で熱量が45%移動)。
+  const dt = Math.max(0, Math.min(0.05, now - last));
   mesh.userData.emberFxLast = now;
   const awakened = !!mesh.userData.phase2;
+  // loop55: 覚醒で熱量1.22倍・火の粉の速さ1.25倍・色が二値で切り替わっていた。
+  // 熱量そのものは寄せ済みだったが、目標と火の粉側は即時だったため寄せる
+  // (最初から覚醒した個体は従来どおり最初から覚醒の見た目)。
+  const awakenedBlend = residentBlend(mesh, '_emberAwakenedBlend', awakened ? 1 : 0, 10, awakened ? 1 : 0);
   const chargeBoost = mesh.userData.chargeTremble
     ? Math.min(1, Math.max(0, ((mesh.userData.chargeScale || 1) - 1) / 0.2)) : 0;
   const flick = emberFlicker(now, mesh.id);
   const surge = emberSurge(now, mesh.id);
   // loop54: 攻撃・被弾・ため終了で boost/chargeBoost が二値に切り替わり、
   // 炎の大きさ・光が最大32%跳んでいた。熱量そのものを経過時間で寄せる
-  const heatTarget = (awakened ? 1.22 : 1) * (1 + chargeBoost * 0.45 + boost * 0.4);
+  const heatTarget = (1 + 0.22 * awakenedBlend) * (1 + chargeBoost * 0.45 + boost * 0.4);
   const heatCur = typeof mesh.userData._emberHeat === 'number' ? mesh.userData._emberHeat : heatTarget;
   const heat = heatCur + (heatTarget - heatCur) * (1 - Math.exp(-10 * dt));
   mesh.userData._emberHeat = Math.abs(heatTarget - heat) < 0.001 ? heatTarget : heat;
@@ -7543,7 +7419,7 @@ function updateEmberKingFx(mesh: any, boost: number = 0): void {
       }
     });
   }
-  updateEmberSparks(mesh, dt, awakened, chargeBoost, boost);
+  updateEmberSparks(mesh, dt, awakenedBlend, chargeBoost, boost);
 }
 window.updateEmberKingFx = updateEmberKingFx;
 
@@ -7602,12 +7478,13 @@ function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boole
   }
 
   const start = battleNow();
+  const battleAtEruption = (window as any).battleState;
   let prevEruptionAt = start;
   (function animateEruption() {
     const eruptionNow = battleNow();
     const stepSec = battleFxStepSeconds(prevEruptionAt, eruptionNow); prevEruptionAt = eruptionNow;
     const t = (eruptionNow - start) / duration;
-    if (t >= 1) { disposeBattleTransientNode(group); return; }
+    if (t >= 1 || (battleAtEruption && (window as any).battleState !== battleAtEruption)) { disposeBattleTransientNode(group); return; }
     // 火柱: 最初に一気に伸びて、後半は細りながら消える
     const grow = Math.min(1, t / 0.22);
     const fade = t > 0.45 ? Math.max(0, 1 - (t - 0.45) / 0.55) : 1;
@@ -9563,7 +9440,9 @@ function updateAttackMotions() {
           const yawNowMs = battleNow();
           const yawPrevMs = typeof mesh.userData._faceYawPrevMs === 'number' ? mesh.userData._faceYawPrevMs : 0;
           mesh.userData._faceYawPrevMs = yawNowMs;
-          const yawDt = yawPrevMs > 0 && yawNowMs > yawPrevMs ? Math.min(0.05, (yawNowMs - yawPrevMs) / 1000) : 1 / 60;
+          // loop55: 仮想時計が止まっている間も1/60秒ぶん寄せ続け、保留中に
+          // 向きが目標へ届いてしまっていた(初回だけ従来どおり1フレーム分)
+          const yawDt = yawPrevMs > 0 ? Math.min(0.05, Math.max(0, (yawNowMs - yawPrevMs) / 1000)) : 1 / 60;
           rotY = mesh.rotation.y + yawDiff * (1 - Math.exp(-10.5 * yawDt));
         }
         mesh.position.x = px;
@@ -9850,7 +9729,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 
   e.isPhase2 = true;
   e.alive = true;
-  // 2026/12/13 追加: 第2形態で防御が上がるボス(ストーンゴーレム)は、
+  // 2026/12/13 追加: 第2形態で防御が上がるボス(ロックチョコゴーレム)は、
   // 防御バフ枠に永続(99ターン)で入れる。バッジは「ぼうぎょりょく↑」で表示。
   if (typeof (cfg as any).defMult === 'number') {
     (e as any).defBuffMult = (cfg as any).defMult;

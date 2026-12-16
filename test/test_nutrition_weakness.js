@@ -216,7 +216,7 @@ const EXPECTED_SPECIFIC = {
   '高野豆腐将軍': 'vitamin', '龍のひげ飴の精': 'mineral',
   'ベタベタ菌王': 'carb', 'ぷくぷく菌王': 'fat', 'のこりび菌王': 'mineral',
   '寄生虫ビブリオ': 'protein', // 2026/12/04(eb): 菌王の仮の姿。形態ごとに弱点が回る(protein→carb→fat→mineral)
-  'ストーンゴーレム': 'vitamin', // 2026/12/14: 石の体は種類表に入れず、酸に弱い理屈で個別指定
+  'ロックチョコゴーレム': 'vitamin', // 2026/12/14: 石の体は種類表に入れず、酸に弱い理屈で個別指定
 };
 const EXPECTED_BY_ELEMENT = { fire: 'mineral', nature: 'protein', water: 'fat', dark: 'carb' };
 const NUTRIENT_NAMES_FOR_TEST = { protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル' };

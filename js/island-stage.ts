@@ -418,6 +418,42 @@ function restartStagePreviewReveal(el: HTMLElement, key: string, hasImage: boole
   el.classList.add('has-image');
 }
 
+// loop55島: ステージ詳細(名前・推奨Lv・出現てき・説明・情報)はタイルを
+// 替えるたび本文だけ二値で替わっていた(風景プレビューはloop26で入り済み)。
+// 実際に別のステージ/状態へ替わったときだけ.18秒で入れる。開いた直後の
+// 初期選択(キーが未設定)と、同じタイルの再選択では再生しない。
+let stageDetailShownKey: string | null = null;
+function markStageDetailSwitched(key: string): void {
+  const prev = stageDetailShownKey;
+  stageDetailShownKey = key;
+  if (prev === key) return;
+  const ids = ['stage-detail-name', 'stage-detail-lv-badge', 'stage-preview-enemies',
+    'stage-detail-desc', 'stage-detail-monsterlv', 'stage-detail-discovery', 'stage-detail-caution'];
+  ids.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('just-switched');
+    if (prev !== null) { void el.offsetWidth; el.classList.add('just-switched'); }
+  });
+}
+
+// loop55島: 試練詳細(アイコン・名前・説明)もタイル切替と解放直後の
+// 再選択で二値で替わっていた(バー自体の入り.18秒・タイル/証/進捗の
+// 解放入りは既存)。替わったときだけ.18秒で入れ、開いた直後の初回選択と
+// 同じタイルの再選択では再生しない。
+let exStageDetailShownKey: string | null = null;
+function markExStageDetailSwitched(key: string): void {
+  const prev = exStageDetailShownKey;
+  exStageDetailShownKey = key;
+  if (prev === key) return;
+  ['ex-stage-detail-icon', 'ex-stage-detail-name', 'ex-stage-detail-desc'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('just-switched');
+    if (prev !== null) { void el.offsetWidth; el.classList.add('just-switched'); }
+  });
+}
+
 /** CLEAR!! 一幕かステージクリア結果が画面を占有しているか。帰還直後の案内会話はこれが終わるまで待つ。 */
 function isStageClearPresentationOpen(): boolean {
   if (typeof document === 'undefined') return !!islandClearCelebration;
@@ -3389,6 +3425,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発';
   btnDepart.disabled = !unlocked || !openToday;
   updateDepartStomachState(unlocked && openToday);
+  markStageDetailSwitched(`event:${stageNo}:${unlocked}:${openToday}`); // loop55島
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
@@ -4379,6 +4416,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // 出発前パーティアイコン
   renderStagePreviewParty(!!st.unlocked);
 
+  markStageDetailSwitched(`stage:${st.no}:${st.unlocked}:${sailDiscoveryBlocked}`); // loop55島
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
@@ -4637,6 +4675,7 @@ function openStageSelectScreen() {
   (window as any).beginGameRuntimeScope?.('stage-select');
   selectedEventStage = false;
   stageSelectTab = 'main';
+  stageDetailShownKey = null; // loop55島: 開いた直後の初期選択では詳細の入りを再生しない
   document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
   updateStageSelectHud();
   renderStageSelectGrid();
@@ -4858,6 +4897,7 @@ function selectExStage(exIdx: number, tileEl: any) {
       btnExStageAction.disabled = stageProofs < EX_STAGE_PROOF_COST;
     }
   }
+  markExStageDetailSwitched(`ex:${exIdx}:${st.unlocked}:${st.cleared}`); // loop55島
   if (exStageDetailBarEl) exStageDetailBarEl.classList.add('show');
 }
 
@@ -4925,6 +4965,7 @@ function updateExStageSelectProgressUI(justChanged = false) {
 function openExStageSelectScreen() {
   if (!exStageSelectScreenEl) return;
   selectedExIdx = null;
+  exStageDetailShownKey = null; // loop55島: 開いた直後の初回選択では詳細の入りを再生しない
   if (exStageDetailBarEl) exStageDetailBarEl.classList.remove('show');
   renderExStageSelectGrid();
   updateExStageSelectProofUI();

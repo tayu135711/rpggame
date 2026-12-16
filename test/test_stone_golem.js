@@ -1,5 +1,5 @@
 /*
-  裏ボス「ストーンゴーレム」(Stone Golem GLB、2026/12/13) の回帰テスト
+  裏ボス「ロックチョコゴーレム」(Stone Golem GLB、2026/12/13) の回帰テスト
   - マロンライダー撃破→金の宝箱と赤いゲートが同時(ゴゴゴ出現演出・推奨レベル99を赤く警告)
   - 先読みが間に合わない・失敗したときは手組みモデル(戦闘中に差し替えない)
   - 2026/12/14 仲間化: 初回捕獲不可・再戦で捕獲可、図鑑の分母は71種
@@ -40,7 +40,7 @@ function check(name, cond, detail) {
   else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
 }
 
-console.log('== 裏ボス ストーンゴーレム ==');
+console.log('== 裏ボス ロックチョコゴーレム ==');
 
 // --- 1. GLB素材とアニメーション ---
 const glbPath = path.join(root, 'images/models/stone-golem/stone-golem.glb');
@@ -59,9 +59,9 @@ if (fs.existsSync(glbPath)) {
 }
 
 // --- 2. 種族データ(強さ・捕獲・図鑑分母) ---
-const golemLine = enemyTypes.split('\n').find((l) => l.includes("name: 'ストーンゴーレム'")) || '';
-check('ENEMY_TYPESにストーンゴーレムがある', !!golemLine);
-check('捕獲可能(2026/12/14 仲間化。初回ロックは test_hidden_boss_companions で固定)', !/uncatchable: true/.test(enemyTypes.slice(enemyTypes.indexOf("name: 'ストーンゴーレム'"), enemyTypes.indexOf("name: 'ストーンゴーレム'") + 400)));
+const golemLine = enemyTypes.split('\n').find((l) => l.includes("name: 'ロックチョコゴーレム'")) || '';
+check('ENEMY_TYPESにロックチョコゴーレムがある', !!golemLine);
+check('捕獲可能(2026/12/14 仲間化。初回ロックは test_hidden_boss_companions で固定)', !/uncatchable: true/.test(enemyTypes.slice(enemyTypes.indexOf("name: 'ロックチョコゴーレム'"), enemyTypes.indexOf("name: 'ロックチョコゴーレム'") + 400)));
 const baseHp = Number((golemLine.match(/baseHp: (\d+)/) || [])[1]);
 const atk = Number((golemLine.match(/atk: (\d+)/) || [])[1]);
 // spawnBoss倍率: HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50
@@ -70,8 +70,8 @@ const effAtk = Math.round(atk * 1.6 * 1.50);
 check('実効HPが裏ボス級(6500前後、かばう対処で勝てる水準)', effHp >= 6000 && effHp <= 7000, String(effHp));
 check('実効攻撃が裏ボス級(110前後)', effAtk >= 100 && effAtk <= 125, String(effAtk));
 check('必殺は既存機構(guardUp)の再利用', enemyTypes.includes("ultimateEffect: 'guardUp', selfDefBuffMult: 0.55"));
-check('図鑑の設定文がある', lore.includes("'ストーンゴーレム': ["));
-check('設定は撃破フラグで開く', lore.includes("'ストーンゴーレム': 'stoneGolemDefeated'"));
+check('図鑑の設定文がある', lore.includes("'ロックチョコゴーレム': ["));
+check('設定は撃破フラグで開く', lore.includes("'ロックチョコゴーレム': 'stoneGolemDefeated'"));
 
 // --- 3. 赤いゲートと推奨レベル99の警告 ---
 check('ゲート出現関数がある', stage12.includes('function spawnStoneGolemGate()'));
@@ -135,7 +135,7 @@ check('LICENSES.mdに作者・ライセンス・入手元・確認日',
 // --- 7. 武器なし+技の溜め(2026/12/13 ユーザー指示) ---
 check('素材・手組みとも武器なしの目印', (models.match(/noHeldWeapon = true/g) || []).length >= 2
   && (models.match(/bossSkillChargeKind = 'golem'/g) || []).length >= 2);
-check('常時武器を付けない', battleScene.includes("opts.name === 'ストーンゴーレム'") && battleScene.includes('weaponKind: null'));
+check('常時武器を付けない', battleScene.includes("opts.name === 'ロックチョコゴーレム'") && battleScene.includes('weaponKind: null'));
 check('必殺武器FXを召喚しない', battleEffects.includes('isNoWeaponBossMesh(mesh)) return;'));
 check('斬撃の軌跡を出さない', battleEffects.includes('武器なしボスは斬撃の軌跡も出さない'));
 check('技は咆哮で溜めてから攻撃', models.includes("playStoneGolemClip(model, 'charge')")

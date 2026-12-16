@@ -1,5 +1,5 @@
 /* =========================================================
-   models-dragon-glb.ts — ステージ16裏ボス「飴の大龍」のGLBモデル
+   models-dragon-glb.ts — ステージ16裏ボス「おこげ龍」のGLBモデル
    (2026/12/13 追加。仕様: 2026-12-13-dragon-glb-spec.md)
 
    素材: "Low Poly Dragon" by bocdagla
@@ -36,17 +36,17 @@
 ========================================================= */
 
 const DRAGON_GLB_URL = 'images/models/dragon/dragon.glb';
-const DRAGON_TYPE_NAME = '飴の大龍';
+const DRAGON_TYPE_NAME = 'おこげ龍';
 // 戦闘画面での目標身長と横幅上限(おにぎりロードの巨大化と同じ考え方)。
 // 通常ボスの決まり(高さ2.35・幅2.15)だと長い胴体が潰れて小さく見えるため、
 // 裏ボス専用に大きくする。カメラは battleGiantBossHeight 経由で少し引く。
 // 2026/12/15 修正(実機感想): 高さ5.0・幅6.8では横カットで翼がコマンド側まで
 // 広がって敵とコマンドを隠していたため、高さ3.4・幅4.6へ縮めた。
-// ストーンゴーレム(高さ2.6)よりは大きく、おにぎりロード(高さ4.3)より小さい。
+// ロックチョコゴーレム(高さ2.6)よりは大きく、おにぎりロード(高さ4.3)より小さい。
 // 数値・攻撃時間・当たる瞬間は不変。
 const DRAGON_BATTLE_HEIGHT = 3.4;
 const DRAGON_BATTLE_SPAN = 4.6;
-// 2026/12/15 追加: モデル生成時の正規化高さ(ストーンゴーレムの
+// 2026/12/15 追加: モデル生成時の正規化高さ(ロックチョコゴーレムの
 // STONE_GOLEM_HEIGHT=2.3 と同じ考え方)。素材の素の寸法は高さ約10.4・
 // 奥行き約11.5と大きく、正規化しないとレベルアップ/図鑑/編成の撮影
 // (party.ts の frameIconCamera、カメラ遠面20)で撮影距離が遠面を超えて
@@ -60,7 +60,7 @@ interface DragonGlbAsset {
   animations: any[];
 }
 
-// 素材パレット(4x4)の色 → 飴の大龍の色。胴体・翼の主色は暗い紫から
+// 素材パレット(4x4)の色 → おこげ龍の色。胴体・翼の主色は暗い紫から
 // 鮮やかな紫へ、緑系は腹・翼膜の差し色として青緑と飴色へ寄せる。
 // 赤い背景の戦闘画面でも紫と飴色は背景に溶けない。
 const DRAGON_PALETTE_RECOLOR: Record<string, [number, number, number]> = {
@@ -241,7 +241,7 @@ function attachDragonGlb(model: any): boolean {
   const inner = cloneDragonScene(dragonGlbAsset.scene);
   // 2026/12/15 修正: 素材の素の寸法(高さ約10.4)のままでは、レベルアップ/
   // 図鑑/編成の撮影でカメラ遠面を超えて写らず、味方時も巨大化していた。
-  // ストーンゴーレムと同じく生成時に高さ DRAGON_MODEL_HEIGHT へ正規化し、
+  // ロックチョコゴーレムと同じく生成時に高さ DRAGON_MODEL_HEIGHT へ正規化し、
   // 中心を原点へ合わせる。龍は空中でうねる見せ方にするため少し浮かせ、
   // その基準位置を dragonBaseY に覚えて待機の上下ゆれで使う。
   inner.position.set(0, 0, 0);
@@ -312,7 +312,7 @@ function playDragonClip(model: any, clipName: string, loop: boolean, timeScale: 
 }
 
 /**
- * 飴の大龍のモデルを作る。既存 buildXxx と同じく Group を返す。
+ * おこげ龍のモデルを作る。既存 buildXxx と同じく Group を返す。
  * GLB未読み込みの間は手組みモデル(龍のひげ飴の精の深紅色替え)を入れ、
  * 読み込めたら中身を差し替える。読み込み失敗時は手組みのまま。
  */

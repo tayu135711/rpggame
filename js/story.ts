@@ -2227,32 +2227,32 @@ const STORY: Record<string, any> = {
       ],
     },
   ],
-  // 2026/12/13追加: 裏ボス飴の大龍(赤いゲートの先)の登場・勝利
+  // 2026/12/13追加: 裏ボスおこげ龍(赤いゲートの先)の登場・勝利
   stage16DragonIntro: [
     '赤いゲートの先で、長い胴体が空中でうねっていた。',
-    { name: '飴の大龍', text: 'よくぞ ここまで来た。われは飴の大龍。この谷で いちばん強い者とだけ、本気でうねりたいのだ。' },
+    { name: 'おこげ龍', text: 'よくぞ ここまで来た。われはおこげ龍。この谷で いちばん強い者とだけ、本気でうねりたいのだ。' },
     {
-      choiceTitle: '飴の大龍への へんじ',
+      choiceTitle: 'おこげ龍への へんじ',
       choicePrompt: 'なんて返事する？',
       choice: [
         { label: '本気でいきます！', tone: 'serious', lines: [
           { name: 'あなた', text: '本気でいきます！' },
-          { name: '飴の大龍', text: 'よい目だ。ならば、うねりを見せよう！' },
+          { name: 'おこげ龍', text: 'よい目だ。ならば、うねりを見せよう！' },
         ]},
         { label: 'よろしくお願いします', tone: 'normal', lines: [
           { name: 'あなた', text: 'よろしくお願いします。' },
-          { name: '飴の大龍', text: 'うむ。礼儀正しい挑戦者は、歓迎するぞ。' },
+          { name: 'おこげ龍', text: 'うむ。礼儀正しい挑戦者は、歓迎するぞ。' },
         ]},
         { label: 'うねり、すごいね', tone: 'funny', lines: [
           { name: 'あなた', text: 'うねり、すごいね。' },
-          { name: '飴の大龍', text: 'ふふ……何百年も磨いたうねりだ。褒めても手加減はせんぞ。' },
+          { name: 'おこげ龍', text: 'ふふ……何百年も磨いたうねりだ。褒めても手加減はせんぞ。' },
         ]},
       ],
     },
   ],
   stage16DragonVictory: [
     '大龍のうねりが、ゆっくりと止まった。',
-    { name: '飴の大龍', text: '……見事だ。おまえたちのことは、ずっと覚えているぞ。' },
+    { name: 'おこげ龍', text: '……見事だ。おまえたちのことは、ずっと覚えているぞ。' },
     '赤いゲートの光が、静かに消えていく。',
   ],
   stage16BossVictory: [
@@ -2763,32 +2763,32 @@ const STORY: Record<string, any> = {
     { name: 'システム', text: 'タケオが なかまに くわわった！' },
   ],
 
-  // 2026/12/13追加: 裏ボス ストーンゴーレム(赤いゲートの先)の登場・勝利
+  // 2026/12/13追加: 裏ボス ロックチョコゴーレム(赤いゲートの先)の登場・勝利
   stage12GolemIntro: [
     '赤いゲートの先で、岩の巨人が ゆっくりと 立ち上がった。',
-    { name: 'ストーンゴーレム', text: '……森の 番人は、眠りを じゃまされることを きらう。' },
+    { name: 'ロックチョコゴーレム', text: '……森の 番人は、眠りを じゃまされることを きらう。' },
     {
-      choiceTitle: 'ストーンゴーレムへの へんじ',
+      choiceTitle: 'ロックチョコゴーレムへの へんじ',
       choicePrompt: 'なんて返事する？',
       choice: [
         { label: '全力でいきます！', tone: 'serious', lines: [
           { name: 'あなた', text: '全力でいきます！' },
-          { name: 'ストーンゴーレム', text: '……よい 覚悟だ。岩の 重さを 知るがいい。' },
+          { name: 'ロックチョコゴーレム', text: '……よい 覚悟だ。岩の 重さを 知るがいい。' },
         ]},
         { label: 'お手合わせお願いします', tone: 'normal', lines: [
           { name: 'あなた', text: 'お手合わせ お願いします。' },
-          { name: 'ストーンゴーレム', text: '……礼儀は わかる。だが、手加減は しない。' },
+          { name: 'ロックチョコゴーレム', text: '……礼儀は わかる。だが、手加減は しない。' },
         ]},
         { label: 'でかい！かっこいい！', tone: 'funny', lines: [
           { name: 'あなた', text: 'でかい！ かっこいい！' },
-          { name: 'ストーンゴーレム', text: '……ほめても、岩は やわらかくならん。' },
+          { name: 'ロックチョコゴーレム', text: '……ほめても、岩は やわらかくならん。' },
         ]},
       ],
     },
   ],
   stage12GolemVictory: [
     '岩の巨人は 静かに ひざをつき、森の静けさに 戻っていった。',
-    { name: 'ストーンゴーレム', text: '……見事だ。森は、お前たちを 認めた。' },
+    { name: 'ロックチョコゴーレム', text: '……見事だ。森は、お前たちを 認めた。' },
   ],
 
   /* -------------------------------------------------------
@@ -3261,7 +3261,7 @@ function getBossIntroLines(stageNo: number): DialogueLine[] | null {
   return STORY[`stage${stageNo}BossIntro`] || null;
 }
 
-/** 2026/12/13追加: 裏ボス飴の大龍の登場・勝利セリフ(ステージ16ボスとは別) */
+/** 2026/12/13追加: 裏ボスおこげ龍の登場・勝利セリフ(ステージ16ボスとは別) */
 function getDragonIntroLines(): DialogueLine[] | null {
   return STORY.stage16DragonIntro || null;
 }
@@ -3270,7 +3270,7 @@ function getDragonVictoryLines(): DialogueLine[] | null {
 }
 window.getDragonIntroLines = getDragonIntroLines;
 window.getDragonVictoryLines = getDragonVictoryLines;
-/** 2026/12/13追加: 裏ボス ストーンゴーレムの登場・勝利セリフ(ステージ12ボスとは別) */
+/** 2026/12/13追加: 裏ボス ロックチョコゴーレムの登場・勝利セリフ(ステージ12ボスとは別) */
 function getGolemIntroLines(): DialogueLine[] | null {
   return STORY.stage12GolemIntro || null;
 }

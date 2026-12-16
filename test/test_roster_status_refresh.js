@@ -109,8 +109,9 @@ if (toggleIdx !== -1) {
 check('食べた後に一覧を描き直す(stomach.ts)',
   stomachSrc.includes('renderPartyRoster({ locked: explorationPartyLocked })')
   && stomachSrc.includes('renderBoxRoster()'));
+// loop55島追随: 戻るときは画面切替の入り印を付ける形になった(描き直しは不変)
 check('装備変更から戻るときに編成画面を描き直す',
-  islandDexSrc.includes('onclick="renderPartyRoster()"'));
+  islandDexSrc.includes('onclick="renderPartyRoster({ justSwitched: true })"'));
 check('編成画面を開くときに描き直す(島メニュー・探索中メニュー)',
   islandDexSrc.includes("renderPartyRoster({ locked: false })")
   && islandDexSrc.includes("renderPartyRoster({ locked: true })"));

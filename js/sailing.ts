@@ -7866,7 +7866,7 @@ function sailUpdateSeaVisuals(dt: number): void {
   }
   pos.needsUpdate = true;
   col.needsUpdate = true;
-  geo.computeVertexNormals();
+  // 2026/12/16 軽量化: 法線再計算はGPUへ送られていなかったため削除(描画結果は同一)
   // 波模様をゆっくり流す (止まった板に見えないように)
   const seaMap = vis.water.material && vis.water.material.map;
   if (seaMap) {

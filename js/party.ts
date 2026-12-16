@@ -1454,8 +1454,11 @@ function followerFollowSpeed(leaderSpeed: number, excess: number): number {
   if (leaderSpeed > FOLLOW_SPEED) {
     speed = Math.max(speed, leaderSpeed + c.leaderSpeedMargin);
   }
-  const over = Math.max(0, excess - c.catchUpDeadZone);
-  speed += Math.min(c.catchUpMaxBoost, over * c.catchUpPerMeter);
+  // 2026/12/16: 開始直後に離れているだけではダッシュしない(主人公が動いている間だけ追いつく)
+  if (leaderSpeed > 0.5) {
+    const over = Math.max(0, excess - c.catchUpDeadZone);
+    speed += Math.min(c.catchUpMaxBoost, over * c.catchUpPerMeter);
+  }
   return Math.min(speed, c.maxFollowSpeed);
 }
 if (typeof window !== 'undefined') (window as any).followerFollowSpeed = followerFollowSpeed;

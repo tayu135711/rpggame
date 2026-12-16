@@ -135,6 +135,7 @@ function openShrineQuiz(questionIdx: number) {
 
   titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
   // 2026/12/03 追加(co): 問題文の前に問いかけ行を出す(問題文自体は説明文のまま)。
+  qEl.style.display = '';
   qEl.innerHTML      = quizQuestionHtml(quiz.question);
   resultEl.style.display  = 'none';
   nextBtn.style.display   = 'none';
@@ -169,6 +170,7 @@ function openShrineQuiz(questionIdx: number) {
     btn.addEventListener('click', () => {
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
+      qEl.style.display = 'none'; // 2026/12/16: 正解後は問題文を消す
       // 2026/12/16 追加(要望): 答えたらヒントボタンとヒント表示を隠す
       const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
       const hintTextEl = document.getElementById('shrine-quiz-hint');

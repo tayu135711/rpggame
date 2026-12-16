@@ -721,6 +721,8 @@ interface BossDialogueStagingState {
   bossRotFrom: number;
   bossRotTo: number;
   fadedWalls: { mesh: any; original: any; faded: any; opacity: number }[];
+  // 会話の間だけ隠す、ボスの立ち位置と重なる装飾(101の船長フィギュア等)
+  hiddenDecorations: { obj: any; visible: boolean }[];
   fadeMaterials: { mat: any; opacity: number; transparent: boolean }[];
   registryEntry: any;
   fogSaved: { near: number; far: number; targetNear: number; targetFar: number } | null;
@@ -1024,6 +1026,7 @@ function startBossDialogueStaging(opts: {
     bossRotFrom: opts.mesh.rotation.y || 0,
     bossRotTo: Math.atan2(playerTargetX - opts.bossX, playerTargetZ - opts.bossZ),
     fadedWalls: [],
+    hiddenDecorations: [],
     fadeMaterials: [],
     registryEntry: null,
     fogSaved: null,
@@ -1039,6 +1042,21 @@ function startBossDialogueStaging(opts: {
     opts.mesh.position.y = 0;
     if (window.scene && opts.mesh.parent !== window.scene) window.scene.add(opts.mesh);
     prepareBossDialogueFade(st);
+    // 2026/12/16 修正(ステージ13〜17点検): 門の前にボス本人の飾りが
+    // 立っている場面(101 宝物庫の船長フィギュア)では、演出モデルと
+    // 飾りが重なって二重に見えていた。立ち位置と重なる装飾だけを
+    // 会話の間隠し、終わったら戻す(門そのものは背景なので隠さない)。
+    const gateMesh = (typeof bossGate !== 'undefined' && bossGate) ? bossGate.mesh : null;
+    const decorations = (typeof stageDecorations !== 'undefined' && Array.isArray(stageDecorations))
+      ? stageDecorations : [];
+    for (const obj of decorations) {
+      if (!obj || obj === gateMesh || obj === opts.mesh || obj.visible === false) continue;
+      if (obj.isPoints || obj.isLine || !obj.position) continue;
+      if (Math.hypot(obj.position.x - opts.bossX, obj.position.z - opts.bossZ) < 1.2) {
+        st.hiddenDecorations.push({ obj, visible: obj.visible !== false });
+        obj.visible = false;
+      }
+    }
   }
   // 話している行でボス本体が小さく跳ねるよう、話者として登録する
   const names = Array.from(new Set([opts.name, ...(opts.speakerNames || [])].filter(Boolean)));
@@ -1152,6 +1170,10 @@ function endBossDialogueStaging(immediate: boolean = false): void {
   }
   if (!immediate) return; // 退場中は updateCamera が片付ける
   restoreBossDialogueWalls(st);
+  for (const entry of st.hiddenDecorations) {
+    if (entry.obj) entry.obj.visible = entry.visible;
+  }
+  st.hiddenDecorations = [];
   if (st.lightSaved) {
     if (typeof hemi !== 'undefined' && hemi) hemi.intensity = st.lightSaved.hemi;
     if (typeof sun !== 'undefined' && sun) sun.intensity = st.lightSaved.sun;

@@ -4264,6 +4264,11 @@ function selectTrapCells(
         if (!ledger.walkable(r, c)) continue;
         if (ledger.isClaimed(r, c)) continue;
         if (ledger.dist[r]![c]! < 3) continue; // 入口の近くには置かない
+        // 2026/12/16 修正(ステージ13〜17点検): 入口の隣セルは、壁を挟んで
+        // 経路距離が3以上でも入口の隣に置かれてしまうことがあった
+        // (validateTrapPlacement の「入口の隣にない」と食い違う)。
+        // ゴール側と同じく幾何学的な隣接でも除く。
+        if (cheb({ r, c }, { r: startR, c: startC }) < 2) continue;
         if (cheb({ r, c }, { r: goalR, c: goalC }) < 2) continue; // ゴールの近くには置かない
         if (selected.some(s => cheb(s, { r, c }) < 2)) continue; // わな同士を離す(隣り合わない)
         if (!pred(r, c)) continue;
@@ -13677,7 +13682,14 @@ function updateStageInteractables(dt: number = 0.016): void {
     u.sparkle.rotation.y += dt * 1.4;
     const pulse = 0.55 + Math.sin(u.bobTime * 2.2) * 0.35;
     if (u.glowLight) u.glowLight.intensity = 0.35 + pulse * 0.4;
-    if (u.marker)    u.marker.material.emissiveIntensity = 0.12 + pulse * 0.18;
+    // 2026/12/16 修正(ステージ13〜17点検): 基準の発光が強いマーカー
+    // (記憶のかけら 0.85)まで共通の弱い値で上書きされ、暗くなっていた。
+    // markerEmissiveBase があるものは、その基準のまわりで脈打たせる。
+    if (u.marker) {
+      u.marker.material.emissiveIntensity = typeof u.markerEmissiveBase === 'number'
+        ? u.markerEmissiveBase * (0.7 + pulse * 0.45)
+        : 0.12 + pulse * 0.18;
+    }
   }
 
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;

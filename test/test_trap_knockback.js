@@ -5,9 +5,18 @@
   対象はダメージを受けるわなだけ:
   - とげ床 (くりのいが): 2.3 / 0.38秒
   - もちつきの杵プレス: 2.9 / 0.42秒 (旧・瞬間押し戻し2.0を置き換え)
-  対象外 (ダメージなし・既存の押し戻し/移動ギミック):
-  はちみつ粘着床・炭酸ふきだし・鉄板(網)・火柱・ポップコーン・
-  落とし穴各種・壁ミミック追跡・チョコの川/ゼリー/プリン/氷/ベルト/トロッコ
+  第2弾 (2026/12/16・ユーザー許可「わなは判断で吹っ飛ばせるの増やしていい」):
+  ダメージのないギミックにも吹き飛びだけを付ける (新しいダメージは足さない)
+  - 炭酸ふきだし: 2.6 / 0.40秒 (旧・連続押し戻し速度6.0を置き換え)
+  - 火柱 (ステージ7・2階): 2.6 / 0.40秒 (旧・瞬間押し出しを置き換え。
+    壁で残った場合だけ押し出しフォールバック)
+  - 鉄板・網 (ステージ7・1階): 2.2 / 0.34秒・向いている方向へ跳ねる
+    (敵寄せは従来どおり)
+  - ポップコーン (ステージ7・1階): 着地の勢いで 1.6 / 0.30秒
+    (着地点=往復ペアは不変)
+  対象外:
+  はちみつ粘着床・落とし穴各種・壁ミミック追跡・
+  チョコの川/ゼリー/プリン/氷/ベルト/トロッコなどの移動ギミック
 
   検証項目:
   - 距離・時間・跳ねの数値と reduced-motion の短縮
@@ -39,6 +48,16 @@ const CONSTS = {
   TRAP_KNOCKBACK_PRESS_DIST: 2.9,
   TRAP_KNOCKBACK_THORN_SEC: 0.38,
   TRAP_KNOCKBACK_PRESS_SEC: 0.42,
+  TRAP_KNOCKBACK_SODA_DIST: 2.6,
+  TRAP_KNOCKBACK_SODA_SEC: 0.40,
+  TRAP_KNOCKBACK_FLAME_DIST: 2.6,
+  TRAP_KNOCKBACK_FLAME_SEC: 0.40,
+  TRAP_KNOCKBACK_GRILL_DIST: 2.2,
+  TRAP_KNOCKBACK_GRILL_SEC: 0.34,
+  TRAP_KNOCKBACK_GRILL_HOP: 0.45,
+  TRAP_KNOCKBACK_POPCORN_DIST: 1.6,
+  TRAP_KNOCKBACK_POPCORN_SEC: 0.30,
+  TRAP_KNOCKBACK_POPCORN_HOP: 0.4,
   TRAP_KNOCKBACK_REDUCED_DIST_MULT: 0.45,
   TRAP_KNOCKBACK_REDUCED_SEC: 0.18,
   TRAP_KNOCKBACK_HOP: 0.55,
@@ -69,10 +88,36 @@ console.log('距離・時間・跳ね:');
     JSON.stringify({ rThorn, rPress }));
   check('無敵1.0秒が吹き飛び+復帰0.5秒以上を覆う',
     1.0 >= press.durationSec + 0.5 && 1.0 >= thorn.durationSec + 0.5);
+  // 第2弾: ダメージなしギミック4つ
+  const soda = profile('soda', false);
+  const flame = profile('flame', false);
+  const grill = profile('grill', false);
+  const popcorn = profile('popcorn', false);
+  check('炭酸: 2.6 / 0.40秒 / 跳ね0.55 (判定2.0の外へ出られる)',
+    soda.distance === 2.6 && soda.durationSec === 0.40 && soda.hop === 0.55 && soda.distance > 2.0,
+    JSON.stringify(soda));
+  check('火柱: 2.6 / 0.40秒 / 跳ね0.55 (ブロック半径1.5の外へ出られる)',
+    flame.distance === 2.6 && flame.durationSec === 0.40 && flame.hop === 0.55 && flame.distance > 1.5,
+    JSON.stringify(flame));
+  check('鉄板・網: 2.2 / 0.34秒 / 跳ね0.45',
+    grill.distance === 2.2 && grill.durationSec === 0.34 && grill.hop === 0.45,
+    JSON.stringify(grill));
+  check('ポップコーン着地: 1.6 / 0.30秒 / 跳ね0.4 (着地セルから離れすぎない)',
+    popcorn.distance === 1.6 && popcorn.durationSec === 0.30 && popcorn.hop === 0.4 && popcorn.distance < 2,
+    JSON.stringify(popcorn));
+  for (const [kind, p] of [['soda', soda], ['flame', flame], ['grill', grill], ['popcorn', popcorn]]) {
+    const r = profile(kind, true);
+    check(`${kind} reduced-motion: 距離45%・0.18秒・跳ね0.12`,
+      near(r.distance, p.distance * 0.45) && r.durationSec === 0.18 && r.hop === 0.12,
+      JSON.stringify(r));
+    check(`${kind}: 無敵1.0秒が吹き飛び+復帰0.5秒以上を覆う`, 1.0 >= p.durationSec + 0.5);
+    check(`${kind}: セル幅5の半分強まで`, p.distance < 5);
+  }
 }
 
 console.log('吹き飛びカーブ (easeOutQuad):');
-for (const [kind, dist, dur] of [['thorn', 2.3, 0.38], ['press', 2.9, 0.42]]) {
+for (const [kind, dist, dur] of [['thorn', 2.3, 0.38], ['press', 2.9, 0.42],
+  ['soda', 2.6, 0.40], ['flame', 2.6, 0.40], ['grill', 2.2, 0.34], ['popcorn', 1.6, 0.30]]) {
   check(`${kind}: 開始0・終了=距離`, offsetAt(dist, dur, 0) === 0 && near(offsetAt(dist, dur, dur), dist));
   check(`${kind}: 時間超過でも距離で止まる`, near(offsetAt(dist, dur, dur * 3), dist));
   let mono = true, prev = 0;
@@ -94,8 +139,9 @@ for (const [kind, dist, dur] of [['thorn', 2.3, 0.38], ['press', 2.9, 0.42]]) {
     traveled += speed * dt;
   }
   check(`${kind}: 速度積分の合計が距離に一致`, near(traveled, dist, 1e-9), `traveled=${traveled}`);
-  check(`${kind}: 初速は歩行4.8の2倍超・ダッシュ約7の1.5倍超 (吹き飛び感)`,
-    peakSpeed > 4.8 * 2 && peakSpeed > 6.96 * 1.5, `peak=${peakSpeed.toFixed(2)}`);
+  // ポップコーン着地の跳ねだけは小さめ (歩行の2倍超で十分吹き飛び感がある)
+  check(`${kind}: 初速は歩行4.8の2倍超${kind === 'popcorn' ? '' : '・ダッシュ約7の1.5倍超'} (吹き飛び感)`,
+    peakSpeed > 4.8 * 2 && (kind === 'popcorn' || peakSpeed > 6.96 * 1.5), `peak=${peakSpeed.toFixed(2)}`);
   check(`${kind}: 1フレームの移動が追従ワープ閾値2未満`, peakSpeed * dt < 2);
 }
 
@@ -136,7 +182,7 @@ console.log('配線・不変条件 (静的ピン):');
   check('旧・杵の瞬間押し戻しは撤去', !gen.includes('TRAP_PRESS_PUSHBACK'));
   check('main のドリフトに合流し通常移動判定を通る',
     main.includes('advanceTrapKnockback(dt)') &&
-    main.includes('sodaPush.x + trapKnockbackVel.x'));
+    main.includes('stage4Drift.dx + trapKnockbackVel.x'));
   check('壁・宝箱の軸別判定と0.1刻みは既存のまま',
     main.includes('checkCollision(tryX, nz, 0.5, nx, nz)') &&
     main.includes('collidesWithWalls(tryX, nz, 0.4, nx, nz)'));
@@ -159,10 +205,34 @@ console.log('配線・不変条件 (静的ピン):');
     gen.includes('player.position.y = targetY + trapKnockbackHopHeight();'));
   check('reduced-motion を見る',
     gen.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
-  check('対象外: 鉄板・火柱・ポップコーン (stage7) に付けていない',
-    !stage7.includes('startTrapKnockback') && !stage7.includes('advanceTrapKnockback'));
-  check('対象外: はちみつ・炭酸は従来の速度低下/押し戻しのまま',
-    gen.includes('TRAP_HONEY_SPEED_MULT = 0.5') && gen.includes('TRAP_SODA_PUSH_SPEED = 6.0'));
+  check('炭酸: 旧・連続押し戻しは撤去し吹き出し中の吹き飛びへ置き換え',
+    !gen.includes('TRAP_SODA_PUSH_SPEED') && !gen.includes('getSodaPushVelocity') &&
+    !main.includes('getSodaPushVelocity') &&
+    gen.includes("if (blowing && dist < 2.0 && nowSec >= trapInvulnUntilSec)") &&
+    gen.includes("startTrapKnockback('soda', t.x, t.z)"));
+  check('火柱: 吹き飛びが主・押し出しは壁で残った場合のフォールバックのみ',
+    stage7.includes("stage7StartKnockback('flame', pillar.x, pillar.z)") &&
+    stage7.includes('isTrapKnockbackActive') &&
+    stage7.includes('STAGE7_FLAME_BLOCK_RADIUS / dist'));
+  check('鉄板・網: 敵寄せを残したまま向いている方向へ跳ねる',
+    stage7.includes('attractStage7GrillEnemies()') &&
+    stage7.includes("stage7StartKnockback('grill', g.x, g.z, { x: Math.sin(ry), z: Math.cos(ry) })"));
+  check('ポップコーン: 着地の勢いで跳ねる・戦闘突入時は付けない・往復ペア不変',
+    stage7.includes("stage7StartKnockback('popcorn', f.fromX, f.fromZ)") &&
+    stage7.includes('if (!window.battleState)') &&
+    stage7.includes('stage7PopcornCooldown = 1.2;'));
+  check('ダメージなしギミックに新しいダメージを足していない',
+    !stage7.includes('applyTrapDamage') &&
+    !/startTrapKnockback\('soda'[\s\S]{0,200}applyTrapDamage/.test(gen));
+  check('無敵は共通1.0秒を開始時に張る (連続ヒット・二重吹き飛び防止)',
+    gen.includes('trapInvulnUntilSec = Math.max(trapInvulnUntilSec, trapClockSec + TRAP_DAMAGE_INVULN_SEC)') &&
+    stage7.includes('isTrapKnockbackInvulnerable'));
+  check('わなが無いフロアでも時計が進む (硬直が解ける)',
+    gen.indexOf('trapClockSec += Math.max(0, dt || 0);') <
+    gen.indexOf('if (mazeTraps.length === 0) return;'));
+  check('対象外: はちみつは従来の速度低下のまま・ノックバックなし',
+    gen.includes('TRAP_HONEY_SPEED_MULT = 0.5') &&
+    !gen.includes("startTrapKnockback('honey'")); 
   const party = read('js/party.ts');
   check('追従仲間: 既存の追従速度・置き去りワープが残る',
     party.includes('moveFollowerToward(model, targetX, targetZ, FOLLOW_SPEED * dt)') &&

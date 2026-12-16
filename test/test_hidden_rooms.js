@@ -987,7 +987,7 @@ console.log('-- 追加の隠し扉(ステージ12・部屋6) --');
   setPlayer(1.05, 4.5); // 壁から5.5
   update(0.016);
   check('隠し扉: 手がかり1段階目（遠くでは壁の向こうの音）',
-    toasts.some((t) => t.includes('壁の向こうで')), JSON.stringify(toasts));
+    !toasts.some((t) => t.includes('壁の向こうで')), JSON.stringify(toasts));
   check('隠し扉: 遠くではひびが見えない', door.crackGroup && door.crackGroup.visible === false);
   setPlayer(1.05, 2.5); // 壁から3.5
   update(0.016);

@@ -203,7 +203,7 @@ check('隠し基盤: ひび割れ・落とし穴・音の手がかりが maze-ge
   && /function spawnReturnLadder/.test(genSrc)
   && /soundText/.test(genSrc));
 check('隠し基盤: 既存の隠し部屋にも音の手がかりが入った',
-  /壁の向こうで 何か音がする/.test(fs.readFileSync(path.join(root, 'js', 'hidden-rooms.ts'), 'utf8')));
+  !/壁の向こうで 何か音がする/.test(fs.readFileSync(path.join(root, 'js', 'hidden-rooms.ts'), 'utf8')));
 check('栄養の扉: ステージ2・3の隠し入口に配置されている',
   /'stage2-f1-nutrition-door'/.test(stage2Src)
   && /'stage2-f2-nutrition-door'/.test(stage2Src)

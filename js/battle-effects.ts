@@ -5912,7 +5912,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   group.position.set(a0.x, a0.y, a0.z);
   group.scale.set(0.001, 0.001, 0.001);
   if (style === 'slash') { group.rotation.z = sideSign * 0.95; group.rotation.y = -sideSign * 0.22; group.rotation.x = -0.12; }
-  window.battleScene.add(group);
+  battleScene.add(group);
 
   // 斬撃の軌跡: 剣そのものが体に重なっても、振りの弧が画面で読めるようにする
   // 2026/12/10 試作(sharp代表): 振り抜いた後の弧を少し長く残し、余韻として読めるようにする
@@ -6491,7 +6491,7 @@ function updateBreathMuzzleGlow(a: any, mesh: BattleObject3DLike, progress: numb
     group.add(glow);
     group.userData.coreMat = coreMat;
     group.userData.glowMat = glowMat;
-    try { window.battleScene.add(group); } catch (e) { return; }
+    try { battleScene.add(group); } catch (e) { return; }
     a.muzzleGlow = group;
   }
   const g = a.muzzleGlow;
@@ -6538,7 +6538,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
 
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   group.position.set(muzzleX, muzzleY, muzzleZ);
-  window.battleScene.add(group);
+  battleScene.add(group);
 
   // ビーム本体(芯の白 + 属性色の外側)。向きと長さを毎フレーム変える。
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
@@ -6637,7 +6637,7 @@ function spawnWeaponSweepFX(element: string, targetModels: BattleObject3DLike[],
 
   // 斬撃・衝撃波の見た目: 芯の白い光 + 属性色の外側。style で形を変える。
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  window.battleScene.add(group);
+  battleScene.add(group);
   const isThrust = style === 'thrust';
   const isSmash = style === 'smash';
   // 帯の大きさ: slash=斜めの刃、thrust=細い矢、smash=太い波

@@ -66,12 +66,12 @@ check('もう一段寄せてボスを大きく映す(空と地面の空白を減
 check('寄せてもボスの全身が会話ボックスの上に入る',
   bossTop.y > 0.01 && bossFeet.y < 0.75,
   `top.y=${bossTop.y.toFixed(2)} feet.y=${bossFeet.y.toFixed(2)}`);
-check('主人公左・ボス右の向かい合う構図を保つ',
-  playerScreen.x < -0.15 && Math.abs(playerScreen.x) < 0.95,
+check('主人公の真後ろからボスを見る構図を保つ(主人公は画面中央)',
+  Math.abs(playerScreen.x) < 0.15,
   `player.x=${playerScreen.x.toFixed(2)}`);
-check('カメラは目線の高さのまま(見下ろしにしない)',
-  Math.atan2(shot.camY - shot.lookY, shot.distance) < 8 * Math.PI / 180
-    && shot.camY > 1.4 && shot.camY < 2.2,
+check('カメラは少し上から(見下ろしすぎない)',
+  Math.atan2(shot.camY - shot.lookY, shot.distance) < 20 * Math.PI / 180
+    && shot.camY > 2.4 && shot.camY < 3.2,
   `camY=${shot.camY.toFixed(2)} angle=${(Math.atan2(shot.camY - shot.lookY, shot.distance) * 180 / Math.PI).toFixed(1)}deg`);
 
 // 通常の門・スマホ横持ち: 寄せても足元が会話ボックス(上端は画面の
@@ -122,7 +122,7 @@ const guardScreen = project(guard, 0, 1.55, -7, 1280 / 720);
 const guardPlayer = project(guard, 0, 0.65, 7, 1280 / 720);
 check('衛兵会話では両者が画面端に寄りすぎない(背景ごと収まる)',
   Math.abs(guardScreen.x) < 0.9 && Math.abs(guardPlayer.x) < 0.9
-    && guardPlayer.x < guardScreen.x && guard.distance < 15.2,
+    && guard.distance < 15.2,
   `dist=${guard.distance.toFixed(2)} guard.x=${guardScreen.x.toFixed(2)} player.x=${guardPlayer.x.toFixed(2)}`);
 
 // 明るさ: blend 0で等倍、1でPR #436(環境光×1.30・太陽光×1.18)から

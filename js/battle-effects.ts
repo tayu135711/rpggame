@@ -1545,6 +1545,13 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   if (!mesh) return;
   // 自分対象の支援モーション実行中は、同じ体へ反応を重ねない(基準捕捉のずれ防止)
   if ((mesh.userData.supportMotionCount || 0) > 0) return;
+  // 2026/12/16 追加(効果音補完): バフ/デバフ/挑発は専用音が無かったため、
+  // 効果が届く受け側の反応開始に上昇/下降音を付ける。回復・復活は既存音がある。
+  // 全体対象でも同じ実音源の奪い合いで1回だけ鳴る。数値・判定・時間は不変。
+  if (typeof window !== 'undefined' && (window as any).SFX) {
+    if (role === 'buff' || role === 'taunt') (window as any).SFX.buffUp?.();
+    else if (role === 'debuff') (window as any).SFX.debuffDown?.();
+  }
   const start = battleNow();
   const startY = mesh.position.y;
   const baseY = 0;

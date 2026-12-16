@@ -30,6 +30,22 @@
 | audio/se/pluck1.mp3 | Interface Sounds 1.0 | pluck_001.ogg | 回復音 |
 | audio/se/pluck2.mp3 | Interface Sounds 1.0 | pluck_002.ogg | 光属性技の質感 |
 | audio/se/step0.mp3〜step9.mp3 | RPG Audio | footstep00.ogg〜footstep09.ogg | 足音（ランダム再生） |
+| audio/se/confirm3.mp3 | Interface Sounds 1.0 | confirmation_003.ogg | クイズ正解・逃走成功（2026-12-16、合成音から代替） |
+| audio/se/confirm4.mp3 | Interface Sounds 1.0 | confirmation_004.ogg | 捕獲成功・ステージクリア締め（同上） |
+| audio/se/rise.mp3 | Interface Sounds 1.0 | maximize_005.ogg | ため・バフ・進化・技準備の上昇音（同上） |
+| audio/se/fall_tone.mp3 | Interface Sounds 1.0 | minimize_005.ogg | 捕獲失敗・デバフ・味方ひんしの下降音（同上） |
+| audio/se/bong.mp3 | Interface Sounds 1.0 | bong_001.ogg | ボス登場・エンカウント・ドラムロール締め（同上） |
+| audio/se/glass.mp3 | Interface Sounds 1.0 | glass_001.ogg | 会心・フォーク命中のかたい音（同上） |
+| audio/se/sparkle.mp3 | Interface Sounds 1.0 | glass_004.ogg | 光属性・金の宝箱・ため解放のきらめき（同上） |
+| audio/se/question.mp3 | Interface Sounds 1.0 | question_001.ogg | まねる・驚き要素（同上） |
+| audio/se/error_low.mp3 | Interface Sounds 1.0 | error_005.ogg | クイズ不正解・食中毒・状態異常の低い警告音（同上） |
+| audio/se/tick.mp3 | Interface Sounds 1.0 | tick_004.ogg | ルーレット・ドラムロール・ため脈動・釣りのアタリ（同上） |
+| audio/se/cloth1.mp3 | RPG Audio | cloth1.ogg | 体を使う攻撃・捕獲投げ・釣りの竿振りの風切り（同上） |
+| audio/se/cloth2.mp3 | RPG Audio | cloth2.ogg | 体当たり・回避の風切り（同上） |
+| audio/se/chop.mp3 | RPG Audio | chop.ogg | フォーク命中・背水の一撃（同上） |
+| audio/se/knife_slice.mp3 | RPG Audio | knifeSlice.ogg | フォーク投げ・反撃の切り返し（同上） |
+| audio/se/creak2.mp3 | RPG Audio | creak2.ogg | 闇属性・ボスの唸り（同上） |
+| audio/se/pot.mp3 | RPG Audio | metalPot2.ogg | チョコ壁がせり上がりきった音（同上） |
 
 ※ 戦闘用の Kenney 音（抜刀・斬撃・打撃・布の命中・ページめくり）は、効果音ラボ分への差し替えに伴い同日削除した。
 
@@ -95,8 +111,11 @@
 
 ## 合成音について
 
-上記以外の効果音（レベルアップ、勝利、ボス登場、属性技の主音など）は、
-Web Audio でその場で合成する自作の音であり、外部素材は使っていない。
+上記以外の効果音は、Web Audio でその場で合成する自作の音であり、外部素材は使っていない。
+2026-12-16 に、コード合成で場面が分かりにくかった主音（レベルアップ・勝利・
+ボス登場・属性技・捕獲・クイズ・釣り・バフ/デバフなど）を上記の Kenney 実音源へ
+代替した。合成音は実音源の読み込み前フォールバックと、会話の声チップ
+（話者ごとに音程を変えるため）、ゲームオーバーの下降音、鉄板の焼ける音に残す。
 
 ## 今後の追加予定
 

@@ -130,6 +130,24 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   vGreetGirl: 'audio/se/v_greet_girl.bin',
   vGreetGirl2: 'audio/se/v_greet_girl2.bin',
   vNotYet: 'audio/se/v_notyet.bin',
+  // 2026/12/16 追加(効果音補完): コード合成で分かりにくかった主音を Kenney CC0 実音源へ代替。
+  // 未使用だった在庫パックから選び、出どころは docs/se-credits.md に追記した。
+  confirm3: 'audio/se/confirm3.mp3',
+  confirm4: 'audio/se/confirm4.mp3',
+  rise: 'audio/se/rise.mp3',
+  fallTone: 'audio/se/fall_tone.mp3',
+  bong: 'audio/se/bong.mp3',
+  glass: 'audio/se/glass.mp3',
+  sparkle: 'audio/se/sparkle.mp3',
+  question: 'audio/se/question.mp3',
+  errorLow: 'audio/se/error_low.mp3',
+  tick: 'audio/se/tick.mp3',
+  cloth1: 'audio/se/cloth1.mp3',
+  cloth2: 'audio/se/cloth2.mp3',
+  chop: 'audio/se/chop.mp3',
+  knifeSlice: 'audio/se/knife_slice.mp3',
+  creak2: 'audio/se/creak2.mp3',
+  pot: 'audio/se/pot.mp3',
   pluck1: 'audio/se/pluck1.mp3',
   pluck2: 'audio/se/pluck2.mp3',
   step0: 'audio/se/step0.mp3', step1: 'audio/se/step1.mp3', step2: 'audio/se/step2.mp3',
@@ -192,21 +210,21 @@ function stealSampleVoice(name: string): void {
 
 /** 実音源を鳴らす。鳴らせたら true、まだ読み込めていなければ false (呼び出し側が合成音へフォールバック) */
 function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 0, delay: number = 0,
-  opts?: { absoluteGain?: number; onEnded?: () => void }): boolean {
+  opts?: { absoluteGain?: number; onEnded?: () => void; rate?: number; overlap?: boolean }): boolean {
   if (audioMuted) return true; // ミュート時は合成音も鳴らさない
   const ctx = ensureAudioCtx();
   if (!ctx) return false;
   const buffer = seSampleBuffers.get(name);
   if (!buffer) { loadSeSample(name); return false; }
-  stealSampleVoice(name);
+  if (!opts?.overlap) stealSampleVoice(name);
   const src = ctx.createBufferSource();
   src.buffer = buffer;
-  if (rateJitter > 0) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * rateJitter;
+  src.playbackRate.value = (opts?.rate ?? 1) * (rateJitter > 0 ? 1 + (Math.random() * 2 - 1) * rateJitter : 1);
   const gain = ctx.createGain();
   gain.gain.value = Math.max(0.0001, opts && typeof opts.absoluteGain === 'number' ? opts.absoluteGain : gainScale * sfxVolume);
   src.connect(gain).connect(ctx.destination);
   const voice = { src, gain };
-  activeSampleVoices.set(name, voice);
+  if (!opts?.overlap) activeSampleVoices.set(name, voice);
   src.onended = () => {
     if (activeSampleVoices.get(name) === voice) activeSampleVoices.delete(name);
     if (opts && opts.onEnded) opts.onEnded();
@@ -297,6 +315,16 @@ function jitterFreq(freq: number, pct: number = 0.07): number {
   return freq * (1 + (Math.random() * 2 - 1) * pct);
 }
 
+/** 実音源の音程を変えて短い旋律として鳴らす。鳴らせたら true。
+ *  同じ音源の連続再生で前の音を止めないよう overlap で鳴らす。 */
+function playSampleNotes(name: string, rates: number[], gainScale: number, stepSec: number): boolean {
+  let played = false;
+  rates.forEach((rate, i) => {
+    if (playSample(name, gainScale, 0, i * stepSec, { rate, overlap: true })) played = true;
+  });
+  return played;
+}
+
 /** 属性音の直近の発火時刻(属性ごと)。二重発火の抑制に使う */
 const lastElementCastAt: Record<string, number> = {};
 
@@ -376,17 +404,17 @@ const SFX: Record<string, (...args: any[]) => void> = {
     } else if (type === 'clamp') {
       if (!playSample('metalClick', 0.5, 0.06)) noiseBurst(0.08, 3600, 1200, 'highpass', 0.12);
     } else if (type === 'bodyslam' || type === 'roll' || type === 'headbutt') {
-      noiseBurst(0.22, 700, 180, 'lowpass', 0.16);
-      sweep(jitterFreq(170, 0.06), 80, 0.18, 'triangle', 0.13);
+      if (!playSample('cloth2', 0.55, 0.05, 0, { rate: 0.8 })) noiseBurst(0.22, 700, 180, 'lowpass', 0.16);
     } else {
-      // normal / spin / jump / wobble / slap / claw / doubleSlap など体を使う動き
-      noiseBurst(0.2, jitterFreq(2300, 0.08), 650, 'bandpass', 0.13);
+      // normal / spin / jump / wobble / slap / claw / doubleSlap など体を使う動き。
+      // 2026/12/16: ノイズ合成の風切り音は攻撃と分かりにくかったため布の振り音へ代替
+      if (!playSample(Math.random() < 0.5 ? 'cloth1' : 'cloth2', 0.5, 0.06)) noiseBurst(0.2, jitterFreq(2300, 0.08), 650, 'bandpass', 0.13);
     }
   },
   /** 会心の一撃: 重い打撃音+高い金属音 (2026/12/11: 居合音の重ねをやめ、打撃音1系統にそろえた) */
   critHit() {
     if (playSample('punchHeavy1', 0.65, 0.03)) {
-      beep(1760, 0.14, 'triangle', 0.12, 0.09);
+      playSample('glass', 0.4, 0, 0.09, { rate: 1.25, overlap: true });
     } else {
       sweep(900, 180, 0.13, 'square', 0.26);
       noiseBurst(0.1, 4200, 1500, 'highpass', 0.15);
@@ -404,42 +432,26 @@ const SFX: Record<string, (...args: any[]) => void> = {
     // 2026/12/08: 属性ごとの質感を実音源で重ねる (炎=斬撃の風 / 水=ガラスのしぶき /
     // 自然=葉ずれ代わりのページめくり / 光=弦のはじき / 闇=低いきしみ)
     // 2026/12/09 効果音見直し: 炎=火炎魔法 / 水=水しぶき / 自然=葉ずれ の実音源へ差し替え
-    if (element === 'water') playSample('waterSplash', 0.4);
-    else if (element === 'nature') playSample('leafRustle', 0.4);
-    else if (element === 'light') playSample('pluck2', 0.35);
-    else if (element === 'dark') playSample('creak', 0.35);
-    else playSample('fireMagic', 0.4); // 炎: 火の球を飛ばす音
-    if (element === 'water') {
-      sweep(480, 900, 0.22, 'sine', 0.14);
-      noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);
-      beep(jitterFreq(1100, 0.05), 0.07, 'sine', 0.1, 0.12);
-    } else if (element === 'nature') {
-      noiseBurst(0.26, 3200, 1800, 'highpass', 0.1);
-      [523, 659, 784].forEach((f, i) => beep(f, 0.09, 'triangle', 0.11, i * 0.06));
-    } else if (element === 'light') {
-      [1047, 1319, 1568, 2093].forEach((f, i) => beep(f, 0.12, 'sine', 0.11, i * 0.05));
-      sweep(600, 2400, 0.28, 'triangle', 0.07);
-    } else if (element === 'dark') {
-      sweep(280, 70, 0.42, 'sawtooth', 0.16);
-      noiseBurst(0.36, 420, 120, 'lowpass', 0.16);
-    } else {
-      noiseBurst(0.34, 500, 2400, 'bandpass', 0.18);
-      sweep(180, 540, 0.3, 'sawtooth', 0.12);
-    }
+    // 2026/12/16: 実音源の上に重ねていた合成音が属性を分かりにくくしていたため外し、
+    // 属性ごとの実音源だけを主音にした。読み込み前だけ従来の短い合成音で知らせる。
+    const played =
+      element === 'water' ? playSample('waterSplash', 0.55) :
+      element === 'nature' ? playSample('leafRustle', 0.55) :
+      element === 'light' ? playSample('sparkle', 0.45) :
+      element === 'dark' ? playSample('creak2', 0.55) :
+      playSample('fireMagic', 0.55);
+    if (!played) sweep(element === 'dark' ? 280 : 480, element === 'dark' ? 90 : 900, 0.22, 'sine', 0.12);
   },
   // 魔法のフォーク: ため(きらめきが駆け上がる) → 投げる(風を切る) → 命中(重い一撃+澄んだ音)
   forkCharge() {
-    sweep(420, 1500, 0.65, 'triangle', 0.12);
-    [880, 1175, 1568].forEach((f, i) => beep(f, 0.1, 'sine', 0.1, 0.18 + i * 0.12));
+    if (!playSample('rise', 0.5)) sweep(420, 1500, 0.65, 'triangle', 0.12);
   },
   forkThrow() {
-    noiseBurst(0.32, 3600, 900, 'bandpass', 0.17);
-    sweep(1300, 320, 0.3, 'sine', 0.1);
+    if (!playSample('knifeSlice', 0.5, 0.04)) noiseBurst(0.32, 3600, 900, 'bandpass', 0.17);
   },
   forkHit() {
-    sweep(jitterFreq(300, 0.05), 80, 0.2, 'square', 0.3);
-    noiseBurst(0.16, 2800, 700, 'bandpass', 0.16);
-    [1319, 1760].forEach((f, i) => beep(f, 0.18, 'triangle', 0.14, 0.05 + i * 0.07));
+    if (!playSample('chop', 0.65, 0.04)) sweep(jitterFreq(300, 0.05), 80, 0.2, 'square', 0.3);
+    playSample('glass', 0.35, 0, 0.05, { rate: 1.15, overlap: true });
   },
   // 迷路・図鑑で呼ばれていたが本体が無かったもの
   pickup() { if (!playSample('pickup', 0.5, 0.04)) { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); } },
@@ -477,55 +489,54 @@ const SFX: Record<string, (...args: any[]) => void> = {
     if (played) setBgmDucking(true);
   },
 
-  captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
+  captureThrow(){ if (!playSample('cloth1', 0.5, 0.04, 0, { rate: 1.15 })) sweep(260, 700, 0.25, 'sine', 0.15); },
   // 2026-12-02 追加(お弁当箱の捕獲演出): 箱がゆれるたびの短い「カタッ」という音。
   captureTick() { if (!playSample('metalClick', 0.7)) beep(1250, 0.05, 'square', 0.12); },
-  captureSuccess() { [392, 494, 659, 784].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.09)); },
-  captureFail() { sweep(320, 120, 0.28, 'sawtooth', 0.2); },
+  captureSuccess() { if (!playSample('confirm4', 0.85)) [392, 494, 659, 784].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.09)); playSample('coins1', 0.4, 0, 0.18, { overlap: true }); },
+  captureFail() { if (!playSample('fallTone', 0.55)) sweep(320, 120, 0.28, 'sawtooth', 0.2); },
 
-  levelUp()     { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.13, 'square', 0.2, i * 0.08)); },
-  skillReady()  { sweep(220, 880, 0.32, 'sawtooth', 0.16); },
+  levelUp()     { if (!playSampleNotes('pluck1', [1, 1.26, 1.5, 2], 0.55, 0.09)) [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.13, 'square', 0.2, i * 0.08)); },
+  skillReady()  { if (!playSample('rise', 0.5, 0, 0, { rate: 1.2 })) sweep(220, 880, 0.32, 'sawtooth', 0.16); },
   // 2026/12/02 追加(戦闘の刷新E・音): ボスの必殺技の前の「ため」の音。低い音から高い音へ
   // 上がっていく溜めの音(約0.8秒)。forkCharge は捕獲の音、skillReady は技名バナーの音で
   // 流用すると混乱するため、ボス必殺技の溜め専用に新しく作った。1050msの待ちの間に収まる。
   bossChargeUp() {
-    sweep(180, 900, 0.8, 'sine', 0.14);      // 低い唸りが上がっていく
-    sweep(600, 1800, 0.8, 'triangle', 0.07); // 明るいきらめきが上がっていく
-    beep(1320, 0.08, 'triangle', 0.1, 0.75); // 溜めきった合図
+    if (!playSample('rise', 0.55, 0, 0, { rate: 0.62 })) sweep(180, 900, 0.8, 'sine', 0.14);
+    playSample('bong', 0.45, 0, 0.72, { rate: 0.8, overlap: true });
   },
   // 2026/12/11 追加: ため攻撃の音。chargeGather=ため開始(光が集まる上昇音)、
   // chargePulse=ため中の小さな脈動音(少しずつ上がる)、chargeRelease=解放の閃光音、
   // counterSlash=反撃の切り返し音。ボス必殺の溜め音とは分けて作った
   chargeGather() {
-    sweep(240, 760, 0.65, 'sine', 0.12);
-    [523, 659, 784].forEach((f, i) => beep(f, 0.09, 'triangle', 0.08, 0.12 + i * 0.14));
-    beep(1175, 0.1, 'triangle', 0.1, 0.6);
+    if (!playSample('rise', 0.5, 0, 0, { rate: 0.85 })) sweep(240, 760, 0.65, 'sine', 0.12);
   },
   chargePulse(step: number = 0) {
-    const f = 520 + Math.min(6, Math.max(0, step)) * 45;
-    beep(f, 0.07, 'triangle', 0.05);
-    beep(f * 1.5, 0.05, 'sine', 0.03, 0.04);
+    const rate = 0.9 + Math.min(6, Math.max(0, step)) * 0.09;
+    if (!playSample('tick', 0.4, 0, 0, { rate, overlap: true })) beep(520 + Math.min(6, Math.max(0, step)) * 45, 0.07, 'triangle', 0.05);
   },
   chargeRelease() {
-    sweep(900, 1800, 0.12, 'triangle', 0.14);
-    noiseBurst(0.18, 2600, 900, 'bandpass', 0.12);
-    beep(1568, 0.12, 'sine', 0.1, 0.05);
+    if (!playSample('sparkle', 0.5)) sweep(900, 1800, 0.12, 'triangle', 0.14);
+    playSample('cloth1', 0.4, 0, 0, { rate: 1.3, overlap: true });
   },
   counterSlash() {
-    sweep(1400, 500, 0.09, 'sawtooth', 0.1);
-    beep(2093, 0.06, 'triangle', 0.08, 0.02);
+    if (!playSample('knifeSlice', 0.55, 0.03, 0, { rate: 1.2 })) sweep(1400, 500, 0.09, 'sawtooth', 0.1);
   },
   // 2026/12/11 追加: まねるの合図音(短い2音)と背水の一撃の着弾音(HPが低いほど強い)
   mimicCopy() {
-    beep(784, 0.07, 'triangle', 0.09);
-    beep(1175, 0.09, 'triangle', 0.1, 0.08);
+    if (!playSample('question', 0.7)) { beep(784, 0.07, 'triangle', 0.09); beep(1175, 0.09, 'triangle', 0.1, 0.08); }
   },
   desperateStrike(intensity: number = 0) {
     const inten = Math.max(0, Math.min(1, intensity));
-    sweep(300 + inten * 300, 900 + inten * 700, 0.1, 'sawtooth', 0.08 + inten * 0.07);
-    noiseBurst(0.12 + inten * 0.1, 1800, 700, 'bandpass', 0.07 + inten * 0.06);
+    if (!playSample('chop', 0.45 + inten * 0.35, 0.03, 0, { rate: 0.9 + inten * 0.35 })) {
+      sweep(300 + inten * 300, 900 + inten * 700, 0.1, 'sawtooth', 0.08 + inten * 0.07);
+    }
   },
-  evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
+  evolve()      { if (!playSample('rise', 0.55, 0, 0, { rate: 0.8 })) [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); playSample('sparkle', 0.4, 0, 0.3, { overlap: true }); },
+
+  // 2026/12/16 追加(効果音補完): バフ/デバフ/状態異常/回避は専用音が無く、
+  // 技名表示だけでは何が起きたか音で分からなかった。上昇・下降・不穏・風切りで分ける。
+  buffUp()      { if (!playSample('rise', 0.45, 0, 0, { rate: 1.1 })) sweep(400, 900, 0.3, 'sine', 0.12); },
+  debuffDown()  { if (!playSample('fallTone', 0.45, 0, 0, { rate: 0.9 })) sweep(700, 250, 0.3, 'sine', 0.12); },
 
   // 2026/12/11 調整(音の仕上げ): coins1は実測-23.1 LUFSで他のSE(-16.4前後)より約7dB小さかったため持ち上げた
   coin()        { if (!playSample('coins1', 0.8, 0.03)) { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); } },
@@ -536,124 +547,99 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 全体で約0.6秒。beep/sweep 経由なので、ミュート・音量設定は他の効果音と同じに効く。
   goldChest() {
     playSample('coins2', 0.75);
-    sweep(1568, 3136, 0.16, 'sine', 0.13);
-    [2093, 2637, 3136].forEach((f, i) => beep(f, 0.14, 'sine', 0.11, 0.07 + i * 0.055));
-    beep(4186, 0.3, 'sine', 0.05, 0.26);
+    playSample('sparkle', 0.45, 0, 0.08, { overlap: true });
   },
   // 2026/12/03 追加(dh): 動くチョコ壁の音。rumble=壁が上がる前の「ゴゴゴ」という地鳴り(警告用)。
   // thud=壁がせり上がりきった瞬間の「ドンッ」。どちらも低い音だけにして、戦闘の音と区別する。
   chocoRumble() {
-    noiseBurst(0.55, 320, 70, 'lowpass', 0.16);
-    sweep(jitterFreq(90, 0.08), 52, 0.5, 'triangle', 0.13);
+    if (!playSample('collapse', 0.4, 0.03, 0, { rate: 0.75 })) noiseBurst(0.55, 320, 70, 'lowpass', 0.16);
   },
   chocoThud() {
-    noiseBurst(0.16, 700, 180, 'lowpass', 0.22);
-    sweep(jitterFreq(140, 0.06), 58, 0.14, 'triangle', 0.22);
+    if (!playSample('pot', 0.7, 0.03, 0, { rate: 0.7 })) noiseBurst(0.16, 700, 180, 'lowpass', 0.22);
   },
   // 2026/12/03 追加(dj): 驚き要素5つの音。surprisePop=壁が剥がれる・大群が現れる・
   // 偽の出口が消えるときの「ポンッ」。pitfallFall=落とし穴に落ちるときの「ヒュ〜ッ」。
   surprisePop() {
-    sweep(320, 980, 0.12, 'sine', 0.15);
-    beep(1250, 0.09, 'sine', 0.1, 0.1);
+    if (!playSample('question', 0.75, 0, 0, { rate: 1.25 })) sweep(320, 980, 0.12, 'sine', 0.15);
   },
   pitfallFall() {
-    sweep(920, 170, 0.55, 'sine', 0.14);
-    beep(88, 0.16, 'sine', 0.2, 0.55);
+    if (!playSample('fallTone', 0.55, 0, 0, { rate: 0.75 })) sweep(920, 170, 0.55, 'sine', 0.14);
+    playSample('drop', 0.45, 0, 0.5, { overlap: true });
   },
   // 2026/12/10 追加: ステージ7の鉄板を踏んだときの「ジューッ」(自前合成のみ)
   grillSizzle() {
-    noiseBurst(0.45, 5200, 2400, 'highpass', 0.14);
-    noiseBurst(0.3, 3400, 1800, 'bandpass', 0.08, 0.05);
+    // 焼ける音そのものはノイズが最も近いため、炎の実音源を薄く重ねて場面を分かるようにする
+    playSample('fireMagic', 0.22);
+    noiseBurst(0.45, 5200, 2400, 'highpass', 0.12);
   },
   // ごほうびのファンファーレ(旧ガチャ音を汎用ジングルとして改名。2026/12/06 ガチャ削除)
-  fanfare()     { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
+  fanfare()     { if (!playSampleNotes('pluck2', [1, 1.26, 1.5, 2], 0.5, 0.07)) [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
   // ピエロのルーレット演出 (2026/12/09 追加: ダブルアップ大刷新)。自前合成のみで外部音源は使わない。
   // drumroll=近づいたときの短い太鼓の連打、rouletteTick=ルーレットが回る間のカチカチ音。
-  drumroll()    { for (let i = 0; i < 14; i++) noiseBurst(0.03, 900, 500, 'bandpass', 0.12, i * 0.045); beep(180, 0.12, 'triangle', 0.16, 0.63); },
-  rouletteTick() { beep(1100, 0.03, 'square', 0.07); },
+  drumroll()    { let played = false; for (let i = 0; i < 14; i++) if (playSample('tick', 0.45, 0, i * 0.045, { rate: 0.8, overlap: true })) played = true; if (!played) for (let i = 0; i < 14; i++) noiseBurst(0.03, 900, 500, 'bandpass', 0.12, i * 0.045); playSample('bong', 0.5, 0, 0.63, { overlap: true }); },
+  rouletteTick() { if (!playSample('tick', 0.4, 0, 0, { overlap: true })) beep(1100, 0.03, 'square', 0.07); },
   // クイズ専用の正解/不正解音 (2026/12/09 効果音見直し: レベルアップ音・捕獲失敗音の流用をやめた)
-  quizCorrect() { [784, 988, 1319].forEach((f, i) => beep(f, 0.11, 'triangle', 0.16, i * 0.07)); beep(1568, 0.22, 'sine', 0.1, 0.21); },
-  quizWrong()   { beep(220, 0.14, 'triangle', 0.14); beep(185, 0.2, 'triangle', 0.12, 0.13); },
+  quizCorrect() { if (!playSample('confirm3', 0.55)) [784, 988, 1319].forEach((f, i) => beep(f, 0.11, 'triangle', 0.16, i * 0.07)); },
+  quizWrong()   { if (!playSample('errorLow', 0.55)) { beep(220, 0.14, 'triangle', 0.14); beep(185, 0.2, 'triangle', 0.12, 0.13); } },
   // 「タメ」演出用(2026/08/15追加・仕様会議⑩。2026/12/06 ガチャ削除で改名): 段階が多いほど
   // 駆け上がる音のステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている
   chargeUp(rarity: number = 1) {
-    const steps = 4 + rarity * 2;
-    const topFreq = 300 + rarity * 140;
-    for (let i = 0; i < steps; i++) {
-      const f = 260 + (topFreq - 260) * (i / (steps - 1));
-      beep(f, 0.09, 'sine', 0.09, i * (0.32 / steps));
+    if (!playSample('rise', 0.45, 0, 0, { rate: 0.8 + Math.min(5, Math.max(1, rarity)) * 0.12 })) {
+      const steps = 4 + rarity * 2;
+      for (let i = 0; i < steps; i++) beep(260 + i * 40, 0.09, 'sine', 0.09, i * (0.32 / steps));
     }
   },
   save()        { if (!playSample('confirm2', 0.45)) { beep(700, 0.05, 'sine', 0.14); beep(900, 0.08, 'sine', 0.14, 0.06); } },
 
-  bossAppear()  { [110, 110, 146, 110].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.24, i * 0.24)); },
+  bossAppear()  { let played = false; [0.75, 0.75, 1, 0.75].forEach((rate, i) => { if (playSample('bong', 0.65, 0, i * 0.24, { rate, overlap: true })) played = true; }); if (!played) [110, 110, 146, 110].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.24, i * 0.24)); },
   // 2026/12/02 追加(ボス戦の会話演出): ボス登場の短い叫び。低い唸り声のような音。
   // bossAppear(登場の合図のフレーズ)とは別で、登場演出の着地の瞬間に鳴らす。
   bossRoar()    {
-    sweep(180, 55, 0.7, 'sawtooth', 0.28);
-    sweep(90, 45, 0.7, 'sawtooth', 0.2, 0.05);
-    noiseBurst(0.5, 900, 250, 'lowpass', 0.12, 0.05);
+    if (!playSample('creak2', 0.6, 0.03, 0, { rate: 0.65 })) sweep(180, 55, 0.7, 'sawtooth', 0.28);
+    playSample('bong', 0.5, 0, 0.05, { rate: 0.6, overlap: true });
   },
-  victory()     { [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, 0.16, 'square', 0.18, i * 0.1)); },
-  wipe()        { [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
+  victory()     { if (!playSampleNotes('pluck1', [1, 1.26, 1.5, 2, 2.52], 0.55, 0.1)) [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, 0.16, 'square', 0.18, i * 0.1)); },
+  wipe()        { if (!playSampleNotes('pluck1', [1.5, 1.26, 1, 0.84], 0.45, 0.18)) [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
   flee()        { if (!playSample('fleeSe', 0.5)) sweep(440, 900, 0.2, 'sine', 0.14); },
   fleeSuccess() {
-    sweep(360, 980, 0.28, 'triangle', 0.16);
-    [784, 1047, 1319].forEach((f, i) => beep(f, 0.12, 'triangle', 0.14, 0.08 + i * 0.08));
+    if (!playSample('confirm3', 0.5, 0, 0, { rate: 1.1 })) sweep(360, 980, 0.28, 'triangle', 0.16);
   },
   allOutStart() {
-    // 2026/12/08 変更: 全員で一斉にかかる感じに。開始は連続素振り、打撃は素振り+命中、締めは居合+崩れる音
-    // 2026/12/11 修正(音の仕上げ): 開始の合図は刀音ではなく全員の踏み込みの風切り音にそろえた
-    noiseBurst(0.22, 900, 180, 'lowpass', 0.16);
-    noiseBurst(0.18, 2400, 700, 'bandpass', 0.1, 0.06);
-    [196, 294, 392].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.16, i * 0.055));
+    if (!playSample('cloth1', 0.55, 0.04, 0, { rate: 0.85 })) noiseBurst(0.22, 900, 180, 'lowpass', 0.16);
+    playSample('bong', 0.45, 0, 0.06, { rate: 0.9, overlap: true });
   },
   allOutStrike(index: number = 0) {
-    // 2026/12/11 修正(音の仕上げ): 振り音と打撃音はモーション側(SFX.attack)と
-    // 被弾演出(triggerHitReaction)が鳴らすため、ここでは音階の合図だけにする。
-    // 以前は刀音+パンチ音をここでも鳴らし、1撃で刀音2回・パンチ2回になっていた。
-    const notes = [330, 392, 494, 587, 659, 784];
-    const f = notes[Math.abs(index) % notes.length] ?? 330;
-    sweep(f, f * 1.8, 0.12, 'triangle', 0.11);
+    const rates = [1, 1.12, 1.26, 1.5, 1.68, 2];
+    const rate = rates[Math.abs(index) % rates.length] ?? 1;
+    if (!playSample('pluck2', 0.4, 0, 0, { rate, overlap: true })) sweep(330 * rate, 594 * rate, 0.12, 'triangle', 0.11);
   },
   allOutFinish() {
     playSample('iai', 0.6, 0.02);
     playSample('punchHeavy1', 0.65, 0.03, 0.08);
     playSample('collapse', 0.3, 0.02, 0.1);
-    noiseBurst(0.28, 1500, 260, 'lowpass', 0.18);
-    [392, 494, 659, 784, 1047].forEach((f, i) => beep(f, i === 4 ? 0.32 : 0.11, 'triangle', 0.17, i * 0.065));
+    playSampleNotes('pluck1', [1, 1.26, 1.5, 2], 0.45, 0.07);
   },
   enemyDefeat() {
-    playSample('fall', 0.55, 0.04);
+    if (!playSample('fall', 0.55, 0.04)) sweep(260, 90, 0.3, 'sawtooth', 0.16);
     playSample('drop', 0.4, 0.04, 0.05);
-    sweep(260, 90, 0.3, 'sawtooth', 0.16);
-    beep(110, 0.2, 'sine', 0.13, 0.05);
   },
   allyFaint() {
-    sweep(420, 150, 0.32, 'sine', 0.16);
-    beep(105, 0.22, 'triangle', 0.13, 0.08);
+    if (!playSample('fallTone', 0.5, 0, 0, { rate: 0.8 })) sweep(420, 150, 0.32, 'sine', 0.16);
+    playSample('drop', 0.4, 0.04, 0.08, { overlap: true });
   },
 
   // 2026/10/07 追加: 拠点(島)帰還時の「全快ジングル」 (テテテテッ・テッ・テー♪)
   inn() {
-    const melody = [523.25, 587.33, 659.25, 698.46, 783.99, 1046.50]; // C5, D5, E5, F5, G5, C6
-    melody.forEach((f, i) => {
-      const dur = i === melody.length - 1 ? 0.45 : 0.11;
-      const t = i * 0.105;
-      beep(f, dur, 'triangle', 0.22, t);
-      beep(f * 0.5, dur, 'sine', 0.15, t); // 低音ハーモニー
-    });
+    if (!playSampleNotes('pluck1', [1, 1.12, 1.26, 1.5, 2], 0.55, 0.105)) {
+      [523.25, 587.33, 659.25, 698.46, 783.99, 1046.50].forEach((f, i) => beep(f, i === 5 ? 0.45 : 0.11, 'triangle', 0.22, i * 0.105));
+    }
   },
 
-  // 2026/10/07 追加: ステージクリア時のファンファーレ
   stageClearFanfare() {
-    const notes = [523.25, 659.25, 783.99, 1046.50, 880.00, 1046.50];
-    notes.forEach((f, i) => {
-      const dur = i >= 4 ? 0.35 : 0.12;
-      const t = i * 0.11;
-      beep(f, dur, 'square', 0.22, t);
-      beep(f * 0.5, dur, 'triangle', 0.16, t);
-    });
+    if (!playSampleNotes('pluck2', [1, 1.26, 1.5, 2, 1.68, 2], 0.55, 0.11)) {
+      [523.25, 659.25, 783.99, 1046.50, 880.00, 1046.50].forEach((f, i) => beep(f, i >= 4 ? 0.35 : 0.12, 'square', 0.22, i * 0.11));
+    }
+    playSample('confirm4', 0.65, 0, 0.55, { overlap: true });
   },
 
   // 2026/10/07 追加: 全滅時のゲームオーバーシネマティックSE
@@ -688,11 +674,10 @@ const SFX: Record<string, (...args: any[]) => void> = {
 
   // エンカウント演出 (2026/08/15追加・仕様会議④): 「てれてれてれ…ジャジャーン」
   encounterJingle() {
-    // てれてれてれ: 軽快な連続ブリップ
-    [700, 740, 700, 760, 820].forEach((f, i) => beep(f, 0.05, 'square', 0.13, i * 0.075));
-    // ジャジャーン: ブリップの後に低めの和音でズドンと締める
-    const stab = 5 * 0.075 + 0.06;
-    [130, 164, 196].forEach(f => beep(f, 0.4, 'sawtooth', 0.22, stab));
+    let played = false;
+    for (let i = 0; i < 5; i++) if (playSample('tick', 0.45, 0, i * 0.075, { rate: 1 + i * 0.08, overlap: true })) played = true;
+    if (!played) [700, 740, 700, 760, 820].forEach((f, i) => beep(f, 0.05, 'square', 0.13, i * 0.075));
+    playSample('bong', 0.65, 0, 0.44, { rate: 0.85, overlap: true });
   },
 
   // 胃袋・食中毒システム (2026/08/01 追加)
@@ -700,28 +685,25 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 2026/12/11 調整(音の仕上げ): eatは実測-22.3 LUFSで他のSEより約6dB小さかったため持ち上げた
   eat()         { if (!playSample('eat', 0.95, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
   // 2026/10/13 追加: 釣りの効果音(島の釣り場)。水の音はノイズ、アタリ・ピチピチは短いビープで合成する。
-  fishCast()    { noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); sweep(260, 700, 0.18, 'sine', 0.07); }, // ヒュッ(竿を振る)
-  fishSplash(power: number = 1) { // ぽちゃん・ざぱっ(powerが大きいほど大きな水音)
+  fishCast()    { if (!playSample('cloth1', 0.45, 0.04, 0, { rate: 1.25 })) noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); },
+  fishSplash(power: number = 1) {
     const p = Math.max(0.4, Math.min(2, power));
-    noiseBurst(0.18 + 0.12 * p, 2600, 450, 'lowpass', 0.14 * p);
-    beep(jitterFreq(190, 0.1), 0.12, 'sine', 0.1 * p, 0.02);
+    if (!playSample('waterSplash', Math.min(0.8, 0.35 * p), 0.05, 0, { rate: 1.15 })) noiseBurst(0.18 + 0.12 * p, 2600, 450, 'lowpass', 0.14 * p);
   },
-  fishBite()    { beep(988, 0.07, 'triangle', 0.2); beep(1319, 0.1, 'triangle', 0.2, 0.08); }, // ピコッ(アタリ)
-  fishJump()    { sweep(320, 900, 0.22, 'sine', 0.13); },                                          // ピョーン(魚が跳ねる)
-  fishFlop()    { [0, 0.17, 0.33, 0.46, 0.57].forEach((d, i) => beep(jitterFreq(220 - i * 18, 0.08), 0.045, 'triangle', 0.15, d)); }, // ぺち・ぺち(桟橋でピチピチ)
-  fishFail()    { sweep(520, 190, 0.25, 'sine', 0.12); },                                          // しゅん(にげられた)
-  poisonHit()   { sweep(180, 70, 0.3, 'sawtooth', 0.22); }, // 食中毒が発動した瞬間の不穏な音
+  fishBite()    { if (!playSample('tick', 0.55, 0, 0, { rate: 1.4, overlap: true })) beep(988, 0.07, 'triangle', 0.2); playSample('pluck2', 0.4, 0, 0.08, { rate: 1.5, overlap: true }); },
+  fishJump()    { if (!playSample('waterSplash', 0.45, 0.05, 0, { rate: 1.35 })) sweep(320, 900, 0.22, 'sine', 0.13); },
+  fishFlop()    { let played = false; [0, 0.17, 0.33, 0.46, 0.57].forEach((d, i) => { if (playSample('drop', 0.4, 0.08, d, { rate: 1.2 - i * 0.06, overlap: true })) played = true; }); if (!played) [0, 0.17, 0.33, 0.46, 0.57].forEach((d, i) => beep(jitterFreq(220 - i * 18, 0.08), 0.045, 'triangle', 0.15, d)); },
+  fishFail()    { if (!playSample('fallTone', 0.45, 0, 0, { rate: 1.1 })) sweep(520, 190, 0.25, 'sine', 0.12); },
+  poisonHit()   { if (!playSample('errorLow', 0.6, 0, 0, { rate: 0.8 })) sweep(180, 70, 0.3, 'sawtooth', 0.22); },
 
-  // 桜餅専用ボイス・SE
   sweetPotatoChirp() {
-    sweep(784, 1174, 0.12, 'sine', 0.16);
-    beep(1318, 0.08, 'sine', 0.12, 0.08);
+    if (!playSampleNotes('pluck2', [1.5, 2], 0.4, 0.08)) sweep(784, 1174, 0.12, 'sine', 0.16);
   },
   sweetPotatoHappy() {
-    [880, 1046, 1318, 1760].forEach((f, i) => beep(f, 0.1, 'sine', 0.15, i * 0.055));
+    if (!playSampleNotes('pluck2', [1.26, 1.5, 2, 2.52], 0.4, 0.055)) [880, 1046, 1318, 1760].forEach((f, i) => beep(f, 0.1, 'sine', 0.15, i * 0.055));
   },
   sweetPotatoSad() {
-    [659, 523, 440].forEach((f, i) => beep(f, 0.16, 'sine', 0.12, i * 0.1));
+    if (!playSampleNotes('pluck1', [1, 0.84, 0.75], 0.4, 0.1)) [659, 523, 440].forEach((f, i) => beep(f, 0.16, 'sine', 0.12, i * 0.1));
   },
 };
 

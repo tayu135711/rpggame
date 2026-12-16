@@ -242,16 +242,7 @@ function buildStageRunLootEntries(): StageRunLootEntry[] {
     push(50, e.icon, e.count > 1 ? `${e.label} ×${e.count}` : e.label);
   }
 
-  // 家具
-  const furnitureNow = stageRunFurnitureCounts();
-  const furnitureKeys = Array.from(furnitureNow.keys()).sort();
-  for (const key of furnitureKeys) {
-    const diff = (furnitureNow.get(key) || 0) - (L.furnitureCounts.get(key) || 0);
-    if (diff <= 0) continue;
-    const def = (typeof window !== 'undefined' && typeof (window as any).getDecorationItemDef === 'function')
-      ? (window as any).getDecorationItemDef(key) : null;
-    push(60, (def && def.icon) || '🪑', `家具：${(def && def.label) || key}${diff > 1 ? ` ×${diff}` : ''}`);
-  }
+  // 2026/12/16: 家具はクリア画面に表示しない(付与は不変)
 
   // 船パーツ
   if (typeof window !== 'undefined' && typeof (window as any).getOwnedShipParts === 'function') {

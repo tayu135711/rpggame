@@ -273,7 +273,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   if (isFullClear) {
     icon.textContent = '★';
     title.textContent = '全問正解！';
-    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱を選んだ！ 家具や星1〜5の装備が出るよ（星5はごくまれ）。一番ハズレはきずぐすりだよ。';
+    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱・中くらいの箱・小さい箱から選べるよ。家具や星1〜5の装備が出るよ（星5はごくまれ）。一番ハズレはきずぐすりだよ。';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else if (correctCount === 0) {
     // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す

@@ -4152,8 +4152,11 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
   // 呼び出し側が明示した場合も優先する(協力・対戦の再生など)。
   const entity = chargeGlowEntityFor(mesh)
     || mesh.userData.fighter || mesh.userData.enemy || null;
-  const coverCounter = !!(opts && opts.coverCounter)
-    || !!(entity && (entity.coverTurns || 0) > 0);
+  // loop58: 装備反撃は coverCounter:false で専用モーションを指定するのに、
+  // かばう中だと || で通常攻撃モーションへ上書きされていた。明示指定を優先する。
+  const coverCounter = (opts && typeof opts.coverCounter === 'boolean')
+    ? opts.coverCounter
+    : !!(entity && (entity.coverTurns || 0) > 0);
   const heavy = !!(opts && opts.heavy) || coverCounter;
   flashStanceShield(mesh);
   spawnCounterBraceFX(mesh, heavy);
@@ -4800,6 +4803,29 @@ function coverFormationStep(nowMs: number, anim: any): number {
 }
 window.coverFormationStep = coverFormationStep;
 
+/**
+ * かばう隊形の跳ね量。急ぐ・戻る間だけ hop、保持中は0(両端で0)。
+ * loop58: 戻り側に跳ねが無かった分と、連続攻撃で急ぎ直すときに
+ * 跳ねが0へ落ちる分をここでそろえる(fromHop は急ぎ直し前の跳ね量で、
+ * 新しい急ぎの間に消える。位置の fromStep と同じ考え方)。
+ */
+function coverFormationHop(nowMs: number, anim: any): number {
+  const c = COVER_CENTER_MOTION;
+  const gatherP = Math.min(1, Math.max(0, (nowMs - anim.start) / c.gatherMs));
+  if (gatherP < 1) {
+    const hop = Math.sin(gatherP * Math.PI) * c.hop;
+    const fromHop = typeof anim.fromHop === 'number' ? anim.fromHop : 0;
+    return Math.max(hop, fromHop * (1 - gatherP));
+  }
+  if (nowMs >= anim.holdUntil) {
+    const returnMs = typeof anim.returnMs === 'number' ? anim.returnMs : c.returnMs;
+    const returnP = Math.min(1, Math.max(0, (nowMs - anim.holdUntil) / Math.max(1, returnMs)));
+    return Math.sin(returnP * Math.PI) * c.hop;
+  }
+  return 0;
+}
+window.coverFormationHop = coverFormationHop;
+
 function coverFormationAnimFor(mesh: BattleObject3DLike): any {
   if (!mesh || !mesh.userData) return null;
   return mesh.userData.coverAnim || mesh.userData.coverGatherAnim || null;
@@ -4823,6 +4849,7 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
     const anim = mesh.userData.coverAnim;
     const step = coverFormationStep(now, anim);
     if (step < 1) {
+      anim.fromHop = coverFormationHop(now, anim);
       anim.start = now;
       anim.fromStep = step;
     }
@@ -4896,8 +4923,7 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
   mesh.position.x += (a.toX - a.fromX) * step;
   mesh.position.z += (a.toZ - a.fromZ) * step;
   // 急ぐ・戻る間だけ小さく跳ねる(保持中は接地。両端で0)
-  const gatherP = Math.min(1, Math.max(0, (now - a.start) / COVER_CENTER_MOTION.gatherMs));
-  if (gatherP < 1) mesh.position.y += Math.sin(gatherP * Math.PI) * COVER_CENTER_MOTION.hop;
+  mesh.position.y += coverFormationHop(now, a);
   // 旧版の寄せアニメ(守られる側)は腕を構えない
   if (!mesh.userData.coverAnim) return;
   const brace = Math.min(1, step * 1.4);

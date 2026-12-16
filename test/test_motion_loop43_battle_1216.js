@@ -42,9 +42,9 @@ function check(label, ok, detail) {
 
 // 2周目: ゲームオーバー表示の保留
 {
-  check('ゲームオーバー: 2400msが保留タイマーで数えられる(旧は実時間)',
+  check('ゲームオーバー: 3600msが保留タイマーで数えられる(旧は実時間)',
     uiSrc.includes('gameOverReturnTimeout = portraitHeldTimeout(() => {')
-    && uiSrc.includes('}, 2400);')
+    && uiSrc.includes('}, 3600);')
     && !uiSrc.includes('gameOverReturnTimeout = setBattleTimeout'));
   check('ゲームオーバー: 世代ガードで古い帰還を弾き、取消は世代を進める',
     uiSrc.includes('const gameOverSeq = ++gameOverReturnSeq;')

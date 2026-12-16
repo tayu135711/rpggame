@@ -7412,10 +7412,24 @@ function finishRoundBookkeeping(): void {
       if (!foesWipe.some((en: any) => en && en.isBossRush)) reportStageTelemetry('wipe');
     }
     // 2026/10/07 修正: GAME OVER シネマティック演出
+    // 2026/12/16 変更(絶望度): 戦闘BGMを止めて静寂の中で暗転させ、文字の
+    // 着地の震えは「画面のゆれ」設定に連動させる。島へ戻ると島BGMが再開する。
+    // 通常・ボス・トレーナー・イベント・試練・無限の島・ボスラッシュ・海上・
+    // 食中毒3ターン切れは全てこの経路を通る(アリーナ敗北は結果記録へ分岐)。
+    if (typeof window.stopBgm === 'function') window.stopBgm();
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {
+      const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+      gameOverEl.style.setProperty('--game-over-shake', String(shakeScale));
+      const descEl = gameOverEl.querySelector('.game-over-desc');
+      if (descEl) {
+        descEl.textContent = (battleState as any).foodPoisonGameOver
+          ? '食中毒に たおれてしまった……'
+          : 'みんな たおれてしまった……';
+      }
       gameOverEl.classList.add('show');
     }
+    if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.14);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.gameOver === 'function') {
       window.SFX.gameOver();
     } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
@@ -7438,10 +7452,13 @@ function finishRoundBookkeeping(): void {
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     setActionButtons(false);
-    // loop43: ゲームオーバーの表示2400msだけ実時間で、縦持ち・タブ
+    // loop43: ゲームオーバーの表示だけ実時間で、縦持ち・タブ
     // 非表示の裏で島へ戻り、画面も帰還トーストも見えずに消費されていた
     // (アリーナ敗北loop33・協力終了loop27は保留済みの非対称)。
-    // 横向き・表示中の時間だけで数える(2400ms自体・ペナルティは不変)。
+    // 横向き・表示中の時間だけで数える。
+    // 2026/12/16 変更(絶望度): 表示2400→3600ms。暗転0.55秒→文字着地1.95秒→
+    // 説明文2.35秒→締めの和音(2.65秒〜)の余韻まで見せてから島へ戻る。
+    // ペナルティ・復活・島へ戻る流れ自体は不変。
     const gameOverSeq = ++gameOverReturnSeq;
     gameOverReturnTimeout = portraitHeldTimeout(() => {
       if (gameOverSeq !== gameOverReturnSeq) return;
@@ -7461,7 +7478,7 @@ function finishRoundBookkeeping(): void {
       if (typeof window.showToast === 'function') {
         window.showToast(lostCoins > 0 ? '島のベッドで 目を覚ました……（コインを落としてしまった）' : '島のベッドで 目を覚ました……');
       }
-    }, 2400);
+    }, 3600);
     return;
   }
 

@@ -70,9 +70,9 @@ function check(label, ok, detail) {
   const hide = (seq, current) => seq === current;
   check('プローブ: 古い世代の消去は無効・現世代だけ消える',
     hide('1', '2') === false && hide('2', '2') === true);
-  check('ゲームオーバー: reducedで0.8秒遷移を止める(戻り待ち2400msは不変)',
+  check('ゲームオーバー: reducedで遷移を止める(戻り待ち3600ms・2026/12/16絶望演出)',
     cssSrc.includes('#game-over-overlay, .game-over-box { transition: none; }')
-    && uiSrc.includes('}, 2400);'));
+    && uiSrc.includes('}, 3600);'));
   check('フラッシュ: inline transitionを重要度で止める(設定の有無は従来どおり)',
     cssSrc.includes('#battle-flash, #screen-flash-global { transition: none !important; }'));
   check('フィールド戦闘: バー4本に目印クラス、reducedで遷移を止める',

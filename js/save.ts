@@ -641,7 +641,8 @@ function deserializeMonster(
 
   (['頭', '服', '足'] as EquipPartKey[]).forEach(part => {
     const item = findEquip(data.equips && data.equips[part]);
-    if (item) { f.equips[part] = item; item.equippedTo = f; }
+    // 2026/12/16 修正: 部位不一致・同一装備の多重参照をリンクしない
+    if (item && item.part === part && !item.equippedTo) { f.equips[part] = item; item.equippedTo = f; }
   });
 
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備のリンク復元。
@@ -993,7 +994,7 @@ function tryRestoreSaveBackup(): boolean {
     return true;
   }
   if (typeof openConfirmDialog === 'function') {
-    openConfirmDialog({
+    const opened = openConfirmDialog({
       id: 'restore-save-backup',
       message: 'セーブデータを よめませんでした。\nバックアップから 戻しますか？',
       yesLabel: '戻す',
@@ -1004,6 +1005,8 @@ function tryRestoreSaveBackup(): boolean {
         else run();
       },
     });
+    // 2026/12/16 修正: 別の確認表示中で開けなかったら無言で消さない
+    if (!opened) showToast('少し待ってから、もう一度「つづきから」を押してね');
   } else {
     restoreSaveContent(backup, 'バックアップから戻しました！');
   }
@@ -1085,10 +1088,11 @@ function saveGame(showMsg: boolean = true): boolean {
   // 状態(タイトル画面で「つづきから」前)では、メモリは初期状態のため、既存
   // セーブがある間は書かない。離脱時オートセーブが初期状態を書き戻し、
   // 次回同期でサーバーのセーブまで上書きする事故への歯止め。
+  // 2026/12/16 修正(セーブ・引き継ぎ点検): セーブが無い初回でも、タイトルで
+  // 離脱時オートセーブが初期セーブを作っていた。未読み込みなら既存セーブの
+  // 有無によらず書かない(loadGame成功・deleteSaveで読み込み済みになる)。
   if ((window as any).__kuutabiSaveStateLoaded !== true) {
-    let existingSave = false;
-    try { existingSave = !!localStorage.getItem(SAVE_KEY); } catch (err) { existingSave = false; }
-    if (existingSave) return blocked('まだセーブを読み込んでいないよ。「つづきから」で始めてね');
+    return blocked('まだセーブを読み込んでいないよ。「つづきから」で始めてね');
   }
   // 2026/12/14 追加(セーブ最終点検・複数タブ対策): このタブが最後に読み込んだ/
   // 書いたセーブ(__kuutabiLastKnownSaveData。起動時・loadGame成功・saveGame成功・
@@ -1182,7 +1186,9 @@ function saveGame(showMsg: boolean = true): boolean {
 
 /** セーブデータが存在するか */
 function hasSaveData(): boolean {
-  try { return !!localStorage.getItem(SAVE_KEY); }
+  // 2026/12/16 修正(セーブ・引き継ぎ点検): 本体が無く控えだけ残った状態でも
+  // 「つづきから」を出して控え復元の案内へ到達できるようにする。
+  try { return !!localStorage.getItem(SAVE_KEY) || !!localStorage.getItem(`${SAVE_KEY}_backup`); }
   catch (err) { return false; }
 }
 
@@ -1481,11 +1487,14 @@ function loadGame(showMsg: boolean = true): boolean {
   // 旧セーブには項目が無い (空で始める)。定義に無い key・id が数値でない要素は読み飛ばす。
   if (typeof signatureEquipInventory !== 'undefined') {
     signatureEquipInventory.length = 0;
-    (Array.isArray((data as any).signatureEquipInventory) ? (data as any).signatureEquipInventory : []).forEach((it: any) => {
-      if (!it || typeof it !== 'object' || typeof it.id !== 'number' || typeof it.key !== 'string') return;
+    (Array.isArray((data as any).signatureEquipInventory) ? (data as any).signatureEquipInventory.slice(0, SAVE_MAX_EQUIP_ITEMS) : []).forEach((it: any) => {
+      // 2026/12/16 修正: 通常装備と同じく有限性・id重複・件数上限を守る
+      if (!it || typeof it !== 'object' || typeof it.id !== 'number' || !Number.isFinite(it.id) || typeof it.key !== 'string') return;
+      const sigId = Math.floor(it.id);
+      if (signatureEquipInventory.some((x: any) => x.id === sigId)) return;
       const def = (typeof getSignatureEquipDef === 'function') ? getSignatureEquipDef(it.key) : null;
       if (!def) return;
-      signatureEquipInventory.push({ id: it.id, key: def.key, speciesName: def.speciesName, equippedTo: null });
+      signatureEquipInventory.push({ id: sigId, key: def.key, speciesName: def.speciesName, equippedTo: null });
     });
   }
   const findSignatureEquip = (id: number | null | undefined) => (id == null || typeof signatureEquipInventory === 'undefined')
@@ -1530,7 +1539,7 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.equips = { 頭: null, 服: null, 足: null };
     (['頭', '服', '足'] as const).forEach(part => {
       const item = findEquip(data.trainer.equips && data.trainer.equips[part]);
-      if (item) { TRAINER.equips[part] = item; item.equippedTo = TRAINER; }
+      if (item && item.part === part && !item.equippedTo) { TRAINER.equips[part] = item; item.equippedTo = TRAINER; }
     });
   }
 
@@ -1708,7 +1717,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof claimedArenaRewardMilestones !== 'undefined') {
     claimedArenaRewardMilestones = new Set(
       Array.isArray((data as any).claimedArenaRewardMilestones)
-        ? (data as any).claimedArenaRewardMilestones.filter((x: unknown) => typeof x === 'number')
+        ? (data as any).claimedArenaRewardMilestones.filter((x: unknown) => typeof x === 'number' && Number.isFinite(x))
         : [],
     );
     (window as any).claimedArenaRewardMilestones = claimedArenaRewardMilestones;
@@ -1855,7 +1864,7 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   }
   // 2026/12/03 追加(島の拡張D): 旧セーブには無いので無ければ0(未購入)扱い。
-  if (typeof islandExpansionLevel !== 'undefined') islandExpansionLevel = (typeof data.islandExpansionLevel === 'number') ? Math.max(0, Math.min(3, data.islandExpansionLevel)) : 0;
+  if (typeof islandExpansionLevel !== 'undefined') islandExpansionLevel = (typeof data.islandExpansionLevel === 'number' && Number.isFinite(data.islandExpansionLevel)) ? Math.max(0, Math.min(3, Math.floor(data.islandExpansionLevel))) : 0;
   // 2026/10/13 追加: 魚の種別在庫を復元。旧セーブには fishInventory が無いので、
   // その場合は fishFoodCount 分をすべてアジとして扱い移行する。
   // 2026/10/14 追加: 胃袋の中身(栄養)。知らない名前や壊れた値は捨てて、最大数に収める
@@ -1886,7 +1895,7 @@ function loadGame(showMsg: boolean = true): boolean {
         if (!d || typeof d.name !== 'string') return;
         const cold = !!d.cold;
         const pinnedFresh = !!d.pinnedFresh;
-        const base = (typeof d.ageMs === 'number' && d.ageMs > 0) ? d.ageMs : 0;
+        const base = (typeof d.ageMs === 'number' && Number.isFinite(d.ageMs) && d.ageMs > 0) ? Math.min(d.ageMs, 365 * 24 * 60 * 60 * 1000) : 0;
         // 2026/12/04 追加(段階1・案1): 新鮮固定の魚は、閉じていた間の時間でも傷ませない
         restored.push({ name: d.name, ageMs: pinnedFresh ? base : base + offlineCappedMs * (cold ? coldMult : 1), cold, ...(pinnedFresh ? { pinnedFresh: true } : {}) });
       });
@@ -2496,6 +2505,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     }
     const current = localStorage.getItem(SAVE_KEY);
     const priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`);
+    const priorSavedAt = localStorage.getItem(`${SAVE_KEY}_savedAt`);
     // 2026/12/14 修正(リリース前点検): 現在の本体が壊れている場合は
     // バックアップ欄へ退避しない(良い控えを壊れた本体で上書きし、
     // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
@@ -2571,6 +2581,19 @@ function restoreSaveContent(content: string, successMessage: string): void {
         // 控え(_backup)からの案内に回せる状態にする(控え自体は触らない)。
         try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
       }
+      // 2026/12/16 修正(セーブ・引き継ぎ点検): 失敗時は元の控えと保存時刻も
+      // 読み込み前の状態へ戻す(成功前に控えへ現在本体を退避していたため、
+      // 戻さないと古い控えが失われ、保存時刻だけ失敗時刻に進んでいた)。
+      try {
+        if (priorBackup) localStorage.setItem(`${SAVE_KEY}_backup`, priorBackup);
+        else localStorage.removeItem(`${SAVE_KEY}_backup`);
+      } catch (err) { /* noop */ }
+      try {
+        if (priorSavedAt) localStorage.setItem(`${SAVE_KEY}_savedAt`, priorSavedAt);
+        else localStorage.removeItem(`${SAVE_KEY}_savedAt`);
+      } catch (err) { /* noop */ }
+      updateSaveMeta();
+      if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       showToast('セーブを 戻せませんでした……（読み込みで止まったよ。ページを再読み込みしてから試してね）');
     }
   } catch (err) {
@@ -2584,6 +2607,9 @@ function restoreSaveContent(content: string, successMessage: string): void {
 // セーブが読めないときのバックアップ復旧案内(tryRestoreSaveBackup)で使う。
 
 function updateSaveMeta(): void {
+  // 2026/12/16 修正: 表示だけの関数がストレージ例外で投げると、配線や
+  // 保存・削除の後段まで止まるため、ここで受け止める。
+  try {
   const el = document.getElementById('save-meta');
   if (!el) return;
   const savedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
@@ -2593,6 +2619,7 @@ function updateSaveMeta(): void {
   const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
   const time = d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
   el.textContent = sameDay ? `最終セーブ ${time}` : `最終セーブ ${d.getMonth() + 1}/${d.getDate()} ${time}`;
+  } catch (err) { /* 表示だけなので無視する */ }
 }
 
 /* ---------------------------------------------------------
@@ -2679,8 +2706,11 @@ function importSaveFromFile(file: File): void {
 
       // 2026/12/14 追加(リリース前点検): 読み込む内容の進行度を確認文に出し、
       // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
-      const importLevel = data.trainer && typeof data.trainer.level === 'number' ? data.trainer.level : null;
-      const importCoins = typeof data.coins === 'number' ? data.coins : null;
+      // 2026/12/16 修正: 確認文の要約値は有限・範囲内へ丸める
+      const importSummaryNumber = (v: unknown, max: number): number | null =>
+        (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.min(max, Math.floor(v))) : null;
+      const importLevel = importSummaryNumber(data.trainer && data.trainer.level, 9999);
+      const importCoins = importSummaryNumber(data.coins, 999999999);
       // 2026/12/15 追加(セーブ夜間点検): 保存日時・到達ステージ・証の数も出す
       const importSavedAt = isSaneSaveTimestamp(data.savedAt)
         ? new Date(data.savedAt) : null;
@@ -2688,9 +2718,9 @@ function importSaveFromFile(file: File): void {
         ? `保存日時 ${importSavedAt.getFullYear()}/${importSavedAt.getMonth() + 1}/${importSavedAt.getDate()} ${String(importSavedAt.getHours()).padStart(2, '0')}:${String(importSavedAt.getMinutes()).padStart(2, '0')}`
         : null;
       const importMaxStage = Array.isArray(data.stages)
-        ? data.stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0)
+        ? data.stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' && Number.isFinite(st.no) ? Math.max(m, Math.min(999, Math.floor(st.no))) : m), 0)
         : 0;
-      const importProofs = typeof data.stageProofs === 'number' ? data.stageProofs : null;
+      const importProofs = importSummaryNumber(data.stageProofs, 9999);
       const importSummary = [
         importSavedAtText,
         importMaxStage > 0 ? `ステージ${importMaxStage}まで` : 'はじめの島',
@@ -2699,7 +2729,7 @@ function importSaveFromFile(file: File): void {
         importCoins !== null ? `コイン ${importCoins}` : null,
         `パーティ ${data.party.length}体`,
       ].filter(Boolean).join('／');
-      openConfirmDialog({
+      const opened = openConfirmDialog({
         id: 'restore-import',
         message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,
         yesLabel: '読み込む',
@@ -2712,6 +2742,7 @@ function importSaveFromFile(file: File): void {
           else run();
         },
       });
+      if (!opened) showToast('少し待ってから、もう一度ファイルを選んでね');
     } catch (err) {
       console.error('インポートエラー', err);
       showToast('有効なJSONセーブデータではありません');

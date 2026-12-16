@@ -281,7 +281,7 @@ console.log('\n[8. ストーリー補強と配線]');
   check('エンディングはステージ17側から予約される(runStage17Finale → queueEnding)',
     maze.includes('window.queueEnding') && maze.includes('runStage17Finale'));
   const bc = read('js/battle-commands.ts');
-  check('ステージ16クリアではエンディングを予約しない(17のフィナーレだけ)', bc.includes('window.runStage17Finale(finishClear)'));
+  check('ステージ16クリアではエンディングを予約しない(17のフィナーレだけ)', bc.includes('window.runStage17Finale(() => releaseBossFallThen(finishClear))'));
 }
 
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);

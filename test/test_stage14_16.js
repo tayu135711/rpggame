@@ -109,7 +109,7 @@ const formIdxList = formMatch ? formMatch[1].split(',').map(s => Number(s.trim()
 check('菌王の形態の順番 = 寄生虫(仮の姿) → 菌王①②③', formIdxList.join() === '68,52,53,54' && names[68] === '寄生虫ビブリオ' && KIN.every((n, i) => names[formIdxList[i + 1]] === n), formIdxList.join());
 const bc = read('js/battle-commands.ts');
 check('battle-commands.ts がステージ17のフィナーレを呼んでいる(会話→クリア)',
-  bc.includes("currentStageNo === 17 && currentMapMode === 'bossArena'") && bc.includes('window.runStage17Finale(finishClear)'));
+  bc.includes("currentStageNo === 17 && currentMapMode === 'bossArena'") && bc.includes('window.runStage17Finale(() => releaseBossFallThen(finishClear))'));
 check('フィナーレの関数が window に公開されている(連戦の関数は無い)',
   ['runStage17Finale', 'grantKojiSprite'].every(f => maze.includes(`window.${f} = ${f};`))
   && !maze.includes('window.stage16BossDefeated') && !maze.includes('window.spawnStage16NextBoss'));

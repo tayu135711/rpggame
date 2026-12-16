@@ -161,7 +161,7 @@ check('イベント出発は解放チェックを通る',
   islandStageSrcW.includes('isEventStageUnlocked(selectedEventStageNo)') && islandStageSrcW.includes('commitStageEntryDeparture'));
 check('倉庫のクリア回数が、保存・読み込みの両方に入る(旧セーブは0から)',
   eventSrc.includes('warehouseClears: Math.max(0, Math.floor(eventGardenProgress.warehouseClears || 0))') && eventSrc.includes('warehouseClears: Math.max(0, Math.floor(Number(raw.warehouseClears) || 0))') && eventSrc.includes('Array.isArray(raw.claimedWarehouseMilestones)'));
-check('ボス撃破後、ステージ102なら 報酬+梅干しの精 の流れへ進む', read('js/battle-commands.ts').includes("currentStageNo === 102 && currentMapMode === 'bossArena'") && read('js/battle-commands.ts').includes('window.runEventWarehouseFinale(finishClear)'));
+check('ボス撃破後、ステージ102なら 報酬+梅干しの精 の流れへ進む', read('js/battle-commands.ts').includes("currentStageNo === 102 && currentMapMode === 'bossArena'") && read('js/battle-commands.ts').includes('window.runEventWarehouseFinale(() => releaseBossFallThen(finishClear))'));
 check('迷路のテーマ表の敵の名前が、実在する敵と一致する', (() => {
   const blk = maze.slice(maze.indexOf('\n  102: {'));
   const boss = (blk.match(/bossName: '([^']+)'/) || [])[1];

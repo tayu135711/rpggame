@@ -2014,7 +2014,12 @@ function findModelFor(fighter: Fighter): any {
 function focusCameraOnDialogueSpeaker(speaker: string, bossName: string): void {
   if (!speaker) return;
   if (typeof window.beginBattleCameraCinematic !== 'function') return;
-  const bossModel = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
+  // 2026/12/16 追加: 撃破後の最後のセリフではボスは盤面(enemyBattleModels)から
+  // 外れて defeatingModels 側にいる。名前が合うモデルをそちらからも探す。
+  const defeating = Array.isArray((window as any).defeatingModels) ? (window as any).defeatingModels : [];
+  const bossModel = (Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null)
+    || defeating.find((m: any) => m && m.userData && m.userData.isBoss && m.userData.bossName === bossName)
+    || null;
   if (bossName && speaker === bossName && bossModel) {
     window.beginBattleCameraCinematic(bossModel, 2.4, 0.9);
     return;
@@ -2027,6 +2032,8 @@ function focusCameraOnDialogueSpeaker(speaker: string, bossName: string): void {
   }
   // どちらでもなければカメラはそのまま(話者がパーティにもボスにもいない行)。
 }
+
+(window as any).focusCameraOnDialogueSpeaker = focusCameraOnDialogueSpeaker;
 
 /* ---------------------------------------------------------
    バトル開始・終了

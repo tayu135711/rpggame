@@ -289,7 +289,8 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
     played[kind] = anim.start;
     playStoneGolemClip(model, kind, typeof anim.duration === 'number' ? anim.duration : undefined);
   };
-  trigger(ud.defeatAnim, 'death');
+  // 2026/12/16: ボスの最後のセリフ中(hold)は死亡クリップを始めない。倒れ始めてから流す
+  if (!(ud.defeatAnim && ud.defeatAnim.phase === 'hold')) trigger(ud.defeatAnim, 'death');
   if (!ud.defeatAnim) {
     // 2026/12/13 ユーザー指示: 技モーションに溜めを作る。技の前半は咆哮(Roar)で
     // 溜め、後半で攻撃(Attack)へつなぐ。技全体の長さと効果の瞬間は変えない

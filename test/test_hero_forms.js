@@ -207,86 +207,31 @@ context.party = [];
 context.box = [];
 
 /* ---- 5. 装備ポリシー (実挙動) ---- */
-console.log('\n[5] 装備ポリシー (スライム型: 頭○ / 服△色とつや / 足×)');
-{
-  const model = context.buildSlimeHeroModel({ colorIndex: 0 });
-  const fighter = { isTrainer: true, form: 'slime', equips: { '頭': { rarity: 3, name: 'てつのぼうし' }, '服': { rarity: 3, name: 'てつのよろい' }, '足': { rarity: 3, name: 'てつのブーツ' } } };
-  const roughBefore = model.userData.slimeBody.material.roughness;
+// 2026/12/16 追随: ユーザー決定で装備の見た目反映は人間型の主人公だけになった。
+// スライム/ゴーレム/おばけ型では帽子・マフラー・靴・体色・つや・★5オーラのどれも出ない。
+console.log('\n[5] 装備ポリシー (人間型以外: 見た目反映なし)');
+for (const [form, build] of [['slime', 'buildSlimeHeroModel'], ['golem', 'buildGolemHeroModel'], ['ghost', 'buildGhostHeroModel']]) {
+  const model = context[build]({ colorIndex: 0 });
+  const fighter = { isTrainer: true, form, equips: { '頭': { rarity: 5, name: '金のぼうし' }, '服': { rarity: 5, name: '金のよろい' }, '足': { rarity: 5, name: '金のブーツ' } } };
+  const mats = Object.values(model.userData.equipTintMaterials || {});
+  const before = mats.map(m => [m.color.getHex(), m.roughness]);
   context.attachEquipmentVisuals(model, fighter);
   const slots = [];
   model.traverse(o => { if (o.userData && o.userData.equipmentSlot) slots.push(o.userData.equipmentSlot); });
-  check('頭装備のメッシュは付く', slots.includes('hat'), `slots=${slots.join(',')}`);
-  check('服のメッシュ (マフラー) は付かない', !slots.includes('scarf'), `slots=${slots.join(',')}`);
-  check('足のメッシュ (ブーツ) は付かない', !slots.includes('boots'), `slots=${slots.join(',')}`);
-  check('服の代わりに体のつやが増す (roughness が下がる)', model.userData.slimeBody.material.roughness < roughBefore);
-}
-{
-  const model = context.buildSlimeHeroModel({ colorIndex: 0 });
-  const fighter = { isTrainer: true, form: 'slime', equips: { '頭': { rarity: 5, name: '金のぼうし' }, '服': { rarity: 5, name: '金のよろい' }, '足': { rarity: 5, name: '金のブーツ' } } };
-  context.attachEquipmentVisuals(model, fighter);
-  let aura = false;
-  model.traverse(o => { if (o.geometry && o.geometry.type === 'TorusGeometry' && o.position.y < 0.2) aura = true; });
-  check('★5 のオーラリングはスライム型でも付く', aura || !!model.userData.equipTierAuraAdded);
-}
-/* ---- 5b. 装備ポリシー: ゴーレム型 (Phase 2) ---- */
-console.log('\n[5b] 装備ポリシー (ゴーレム型: 頭○ / 服○ / 足△金属バンド)');
-{
-  const model = context.buildGolemHeroModel({ colorIndex: 0 });
-  const fighter = { isTrainer: true, form: 'golem', equips: { '頭': { rarity: 3, name: 'てつのぼうし' }, '服': { rarity: 3, name: 'てつのよろい' }, '足': { rarity: 3, name: 'てつのブーツ' } } };
-  const bodyColorBefore = model.userData.golemBody.material.color.getHex();
-  context.attachEquipmentVisuals(model, fighter);
-  const slots = [];
-  let bandHasTorus = false;
-  model.traverse(o => {
-    if (o.userData && o.userData.equipmentSlot) {
-      slots.push(o.userData.equipmentSlot);
-      if (o.userData.equipmentSlot === 'boots') {
-        o.traverse(c => { if (c.isMesh && c.geometry && c.geometry.type === 'TorusGeometry') bandHasTorus = true; });
-      }
-    }
-  });
-  check('頭装備のメッシュは付く', slots.includes('hat'), `slots=${slots.join(',')}`);
-  check('服のメッシュ (マフラー/マント) は付く', slots.includes('scarf'), `slots=${slots.join(',')}`);
-  check('足はブーツではなく金属バンド (トーラス) で付く', slots.includes('boots') && bandHasTorus, `slots=${slots.join(',')}`);
-  check('装備ティアで岩の体の色が変わる (equipTintMaterials.main)',
-    model.userData.golemBody.material.color.getHex() !== bodyColorBefore);
-}
-{
-  const model = context.buildGolemHeroModel({ colorIndex: 0 });
-  const fighter = { isTrainer: true, form: 'golem', equips: { '頭': { rarity: 5, name: '金のぼうし' }, '服': { rarity: 5, name: '金のよろい' }, '足': { rarity: 5, name: '金のブーツ' } } };
-  context.attachEquipmentVisuals(model, fighter);
-  check('★5 のオーラリングはゴーレム型でも付く', !!model.userData.equipTierAuraAdded);
-}
-
-/* ---- 5c. 装備ポリシー: おばけ型 (Phase 3) ---- */
-console.log('\n[5c] 装備ポリシー (おばけ型: 頭○ / 服△色とつや / 足×)');
-{
-  const model = context.buildGhostHeroModel({ colorIndex: 0 });
-  const fighter = { isTrainer: true, form: 'ghost', equips: { '頭': { rarity: 3, name: 'てつのぼうし' }, '服': { rarity: 3, name: 'てつのよろい' }, '足': { rarity: 3, name: 'てつのブーツ' } } };
-  const roughBefore = model.userData.ghostBody.material.roughness;
-  context.attachEquipmentVisuals(model, fighter);
-  const slots = [];
-  model.traverse(o => { if (o.userData && o.userData.equipmentSlot) slots.push(o.userData.equipmentSlot); });
-  check('頭装備のメッシュは付く', slots.includes('hat'), `slots=${slots.join(',')}`);
-  check('服のメッシュ (マフラー) は付かない', !slots.includes('scarf'), `slots=${slots.join(',')}`);
-  check('足のメッシュ (ブーツ) は付かない', !slots.includes('boots'), `slots=${slots.join(',')}`);
-  check('服の代わりに体のつやが増す (roughness が下がる)', model.userData.ghostBody.material.roughness < roughBefore);
+  check(`${form}型: 装備メッシュが付かない`, slots.length === 0, `slots=${slots.join(',')}`);
+  check(`${form}型: ★5オーラが付かない`, !model.userData.equipTierAuraAdded);
+  check(`${form}型: 体色とつやが変わらない`,
+    mats.every((m, i) => m.color.getHex() === before[i][0] && m.roughness === before[i][1]));
 }
 
 console.log('\n[6] 装備画面のみため注記');
 context.getBlockyEquipLookLabel = (part, rarity) => (part === '服' ? '制服' : '');
-check('スライム型の足は「見た目はそのまま (こうかは ちゃんと つくよ)」の注記',
-  context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'slime' }).includes('こうかは ちゃんと つくよ'));
-check('スライム型の服は「色とつやがかわる」注記', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'slime' }).includes('つや'));
-check('スライム型の頭は特別な注記なし (帽子がそのまま乗る)', context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'slime' }) === '');
-check('ゴーレム型の足は「金属のバンドがつく」注記', context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'golem' }).includes('バンド'));
-check('ゴーレム型の頭・服は特別な注記なし (メッシュがそのまま付く)',
-  context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'golem' }) === ''
-  && context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'golem' }) === '');
-check('おばけ型の足は「見た目はそのまま (こうかは ちゃんと つくよ)」の注記',
-  context.getHeroFormEquipLookLabel('足', 3, { isTrainer: true, form: 'ghost' }).includes('こうかは ちゃんと つくよ'));
-check('おばけ型の服は「色とつやがかわる」注記', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'ghost' }).includes('つや'));
-check('おばけ型の頭は特別な注記なし (帽子がそのまま乗る)', context.getHeroFormEquipLookLabel('頭', 3, { isTrainer: true, form: 'ghost' }) === '');
+// 2026/12/16 追随: 人間型以外は全部位「見た目はそのまま（こうかは ちゃんと つくよ）」
+for (const form of ['slime', 'golem', 'ghost']) {
+  check(`${form}型は全部位「見た目はそのまま」注記`,
+    ['頭', '服', '足'].every(part =>
+      context.getHeroFormEquipLookLabel(part, 3, { isTrainer: true, form }).includes('こうかは ちゃんと つくよ')));
+}
 check('人間型は従来の Blocky みためラベルに委譲', context.getHeroFormEquipLookLabel('服', 3, { isTrainer: true, form: 'human' }) === '制服');
 
 /* ---- 7. 歩行分岐 ---- */

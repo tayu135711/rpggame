@@ -537,7 +537,7 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     let model: any = null;
     try {
       if (f.evolved && typeof tr.evolvedBuild === 'function') model = tr.evolvedBuild({ ally: true });
-      else if (typeof tr.build === 'function') model = tr.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) });
+      else if (typeof tr.build === 'function') model = tr.build({ ally: true });
     } catch (e) { model = null; }
     if (!model) continue;
     if (typeof (window as any).enhanceCharacterModel === 'function') {

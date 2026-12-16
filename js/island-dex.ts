@@ -769,7 +769,7 @@ function disposeBoxFridgeScene(): void {
 function buildBoxFridgeFighterModel(fighter: Fighter): any {
   if (fighter.isDrawnAlly && fighter.typeRef?.build) return fighter.typeRef.build({ ally: true });
   if (fighter.evolved && fighter.typeRef?.evolvedBuild) return fighter.typeRef.evolvedBuild({ ally: true });
-  return fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips?.頭 }) || null;
+  return fighter.typeRef?.build?.({ ally: true }) || null;
 }
 
 function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: number): void {

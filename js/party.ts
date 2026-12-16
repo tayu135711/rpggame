@@ -926,7 +926,7 @@ function getPartyPortraitUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return getFighterIconUrl(fighter); // フォールバック
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _portraitScene.add(model);
@@ -1052,7 +1052,7 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
   if (drawnVisual?.iconUrl) return null; // お絵かきの仲間は3Dモデルが無いので写真には写らない
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return null;
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   return model;
@@ -1162,7 +1162,7 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return '';
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter); // 2026/08/04追加: 頭・服の見た目反映
   _iconScene.add(model);
@@ -1192,7 +1192,7 @@ function getStatusPreviewUrl(fighter: Fighter): string {
 
   const model = fighter.isTrainer
     ? buildTrainerVisualModel(fighter)
-    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true }));
   if (!model) return getFighterIconUrl(fighter);
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _iconScene.add(model);
@@ -1277,7 +1277,7 @@ function updatePartyPanel(): void {
 function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
   const build = (fighter?.evolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
   if (!build) return;
-  const m         = build({ ally: true, hatless: !!fighter?.equips?.['頭'] }); // 進化後は進化後の姿
+  const m         = build({ ally: true }); // 進化後は進化後の姿
   const angle      = player.rotation.y;
   // 2026/11/04 変更: 一律0.65倍をやめ、素の高さに応じてゆるくそろえる(config.ts companionScaleFor)。装備の見た目を付ける前に測る
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(m, 'field') : 0.65;
@@ -1313,7 +1313,7 @@ function refreshFieldFollowerModel(fighter: Fighter): void {
 
   const build = fighter.evolved && fighter.typeRef.evolvedBuild ? fighter.typeRef.evolvedBuild : fighter.typeRef.build;
   if (!build) return;
-  const newModel = build({ ally: true, hatless: !!fighter.equips?.['頭'] });
+  const newModel = build({ ally: true });
   const followScale = typeof companionScaleFor === 'function' ? companionScaleFor(newModel, 'field') : 0.65;
   newModel.scale.set(followScale, followScale, followScale);
   newModel.userData.baseScale = followScale;

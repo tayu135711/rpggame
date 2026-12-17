@@ -20538,3 +20538,19 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .nt-field-hud-item .nt-evidence-icon { width: 24px; height: 24px; }
   .nt-field-action { padding: 7px 13px; }
 }
+
+/* 船UI刷新 (2026/12/17 実機指摘): 戻るを常に見せ、文字を減らして一画面に */
+.ship-parts-header{display:flex;align-items:center;gap:12px}
+.ship-parts-header .modal-title{flex:1;text-align:left}
+.ship-parts-close-btn{min-height:44px;padding:6px 18px;font-weight:900;flex:none}
+#ship-parts-coins{flex:none;font-weight:900}
+.ship-part-desc{display:none}
+.ship-part-row{padding:8px 10px}
+.ship-part-name{font-size:15px}
+#ship-parts-comment{display:none}
+#ship-parts-stage{min-height:170px;max-height:34dvh}
+@media (max-height:500px){
+  #ship-parts-stage{min-height:105px;max-height:30dvh}
+  .ship-perf-row{padding:1px 0}
+  .ship-part-row{padding:5px 8px}
+}

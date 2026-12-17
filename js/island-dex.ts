@@ -2169,7 +2169,19 @@ function openRetireConfirmDialog(): void {
 
       if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
       openIslandOverlay();
-      showToast('しまに もどったよ');
+      // 2026/12/17 追加: 探索のリタイアでもゲームオーバー表示を出す
+      // (島へ戻る処理自体は今までどおり即時。表示は島の画面の上に出す)
+      const showRetireGameOver = (window as any).showRetireGameOver;
+      if (typeof showRetireGameOver === 'function') {
+        showRetireGameOver('たんさくを あきらめて しまに もどった……', () => {
+          if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+            (window as any).playBgm((window as any).BGM_PATHS.island);
+          }
+          showToast('しまに もどったよ');
+        });
+      } else {
+        showToast('しまに もどったよ');
+      }
     },
   });
 }

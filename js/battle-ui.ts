@@ -314,6 +314,47 @@ const portraitHeldTimeout = (fn: () => void, ms: number): number => {
 };
 (window as any).portraitHeldTimeout = portraitHeldTimeout;
 
+/**
+ * 2026/12/17 追加(リタイア時のゲームオーバー表示): リタイアしたときに
+ * 全滅時と同じゲームオーバー演出(暗転・文字・効果音)を出す。
+ * 表示だけの変更で、報酬なし・ペナルティなしで島へ戻れる既存仕様、
+ * 数値・判定・報酬・解放条件・セーブ形式は変えない。
+ * ゆれは「画面のゆれ」設定、動きは reduced-motion(CSS)、音量は
+ * SFX 側の設定にそれぞれ連動する。表示時間は全滅時と同じ3600msで、
+ * 縦持ち・タブ非表示の裏では消費しない(portraitHeldTimeout)。
+ * after は演出が終わってから呼ぶ(島へ戻る等の後処理)。
+ */
+function showRetireGameOver(desc: string, after: () => void): void {
+  if (typeof window.stopBgm === 'function') window.stopBgm();
+  const gameOverEl = document.getElementById('game-over-overlay');
+  if (gameOverEl) {
+    const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+    gameOverEl.style.setProperty('--game-over-shake', String(shakeScale));
+    const descEl = gameOverEl.querySelector('.game-over-desc');
+    if (descEl) descEl.textContent = desc;
+    gameOverEl.classList.add('show');
+  }
+  try { if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.14); } catch (err) { /* 演出の失敗で帰還を止めない */ }
+  try {
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.gameOver === 'function') {
+      window.SFX.gameOver();
+    } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
+      window.SFX.wipe();
+    }
+  } catch (err) { /* 音の失敗で帰還を止めない */ }
+  try { setActionButtons(false); } catch (err) { /* 表示更新の失敗で演出自体を止めない */ }
+  const held = (typeof (window as any).portraitHeldTimeout === 'function')
+    ? (window as any).portraitHeldTimeout : portraitHeldTimeout;
+  const gameOverSeq = ++gameOverReturnSeq;
+  gameOverReturnTimeout = held(() => {
+    if (gameOverSeq !== gameOverReturnSeq) return;
+    gameOverReturnTimeout = null;
+    hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
+    after();
+  }, 3600);
+}
+(window as any).showRetireGameOver = showRetireGameOver;
+
 function wait(ms: number): Promise<void> { 
   return new Promise(resolve => setBattleTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
 }
@@ -566,11 +607,11 @@ function requestBattleRetire(): void {
   // アリーナ戦だけに効かせる(通常・協力・PvPのリタイアまで塞いでいた)。
   if (kind === 'arena' && typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const messages: Record<string, string> = {
-    pvp: 'リタイアする？\nあなたの負けとして 決着します',
-    coop: 'リタイアする？\nあなただけ 戦闘から離脱します。\n報酬は もらえません',
-    arena: 'リタイアする？\n負けとして 記録されます',
-    trainer: 'リタイアする？\nはいぼくとして扱われ、もう一度 挑戦できます。\n報酬は もらえません',
-    normal: 'リタイアする？\n戦闘をあきらめて 島に戻ります。\n報酬は もらえません',
+    pvp: 'リタイアする？\nゲームオーバーになって、あなたの負けとして 決着します',
+    coop: 'リタイアする？\nゲームオーバーになって、あなただけ 戦闘から離脱します。\n報酬は もらえません',
+    arena: 'リタイアする？\nゲームオーバーになって、負けとして 記録されます',
+    trainer: 'リタイアする？\nゲームオーバーになって、はいぼくとして扱われます。もう一度 挑戦できます。\n報酬は もらえません',
+    normal: 'リタイアする？\nゲームオーバーになって 島に戻ります。\n報酬は もらえません（ペナルティも ありません）',
   };
   openConfirmDialog({
     id: 'battle-retire',
@@ -608,8 +649,11 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
       // 2026/12/16 修正(loop6): 確定した時点でタイマーとラウンド実行を止める
       // (止めないと制限時間切れ・残り行動で復元済みHP・MPが再び減っていた)
       haltArenaBattleExecution();
-      // 敗北として記録し、戦闘前HP・MPの復元と結果表示まで既存経路に任せる
-      if (typeof (window as any).onArenaBattleDefeat === 'function') (window as any).onArenaBattleDefeat();
+      // 2026/12/17 追加: ゲームオーバー表示を出してから、敗北として記録し、
+      // 戦闘前HP・MPの復元と結果表示まで既存経路に任せる
+      showRetireGameOver('リタイアした……', () => {
+        if (typeof (window as any).onArenaBattleDefeat === 'function') (window as any).onArenaBattleDefeat();
+      });
       return;
     }
     // 通常・ボス・イベント・トレーナー: 報酬なし・ペナルティなしで島へ戻る
@@ -635,10 +679,15 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
     } else {
       log('リタイアした… 島へ戻る');
     }
-    if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
-    endBattle();
-    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-    if (typeof window.showToast === 'function') window.showToast('リタイアして 島に戻ったよ');
+    // 2026/12/17 追加: ゲームオーバー表示を出してから島へ戻る
+    // (報酬なし・ペナルティなしの既存仕様はそのまま)
+    showRetireGameOver(kind === 'trainer' ? 'リタイアした… トレーナーの勝ちだ' : 'リタイアした……', () => {
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
+      endBattle();
+      if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+      if (typeof window.showToast === 'function') window.showToast('リタイアして 島に戻ったよ');
+      if (!battleState) battleRetireInProgress = false;
+    });
   } finally {
     // endBattle 後は battleState が消えるため、次の戦闘開始で false に戻す(保険でここでも戻す)
     if (!battleState) battleRetireInProgress = false;

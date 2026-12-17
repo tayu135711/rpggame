@@ -4798,7 +4798,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .decoration-picker-foot .btn,
 .decoration-placement-actions .btn,
 .decoration-guide .btn { min-height: 44px; padding: 8px 13px; font-size: 13px; white-space: nowrap; }
-.decoration-editor-actions .decoration-editor-small-btn { min-height: 34px; padding: 3px 9px; font-size: 12px; line-height: 1.2; align-self: center; }
+.decoration-editor-actions .decoration-editor-small-btn { min-height: 40px; padding: 3px 9px; font-size: 12px; line-height: 1.2; align-self: center; }
 .decoration-editor-actions .btn:disabled,
 .decoration-placement-actions .btn:disabled { opacity: .45; filter: grayscale(.35); }
 .decoration-editor-toolbar.is-picker-open { display: none !important; }

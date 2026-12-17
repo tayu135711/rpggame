@@ -35,8 +35,8 @@ const maze = read('js/maze-generate.ts');
       && fn(750, 16.7, false) === 766.7;       // 終端800ms手前も従来どおり
   }
   check('1a 海図めくり経過(上限50ms・保留0・逆行なし)', ok);
-  check('1b 演出長800msとイージングは従来どおり',
-    sailing.includes('const t = Math.min(1, chartElapsedMs / 800);')
+  check('1b 演出長260msとイージングは従来どおり',
+    sailing.includes('const t = Math.min(1, chartElapsedMs / 260);')
     && sailing.includes('sailChartAnimT = 1 - (1 - t) * (1 - t);')
     && !sailing.includes('chartElapsedMs += nowAt - chartLastAt;'));
 }

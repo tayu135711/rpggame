@@ -10290,7 +10290,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 #finisher-draw-canvas {
   touch-action: none;
-  width: 82%;
+  /* 2026/12/17 修正: スマホ横持ち(高さ360px)で案内文+タイマー+キャンバスが
+     画面からはみ出していたため、高さ基準でも上限を付ける */
+  width: min(82%, 360px, 62vh);
   max-width: 360px;
   aspect-ratio: 1 / 1;
   border-radius: 18px;

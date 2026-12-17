@@ -1,6 +1,6 @@
 /*
-  魔法のフォーク「なぞり」案内線の字形テスト (2026/12/11 追加)
-   ・案内線が字形に合う経路になっている(「の」は渦巻きで、線が交差する)
+  魔法のフォーク「なぞり」案内線の字形テスト (2026/12/11 追加、2026/12/17「の」→「ん」変更)
+   ・案内線が字形に合う経路になっている(分かりにくい「の」はなぞりやすい「ん」へ変更)
    ・案内線は点を通るなめらかな曲線で描かれる(直線つなぎの多角形にならない)
    ・判定の許容幅・成功条件・ボーナス倍率は従来どおり(案内線の修正で難易度を変えない)
 */
@@ -23,8 +23,8 @@ const prompts = [...body.matchAll(/char: '(.)', points: \[(.*)\] \}/g)].map(m =>
 }));
 
 console.log('\n[finisher-guide] 案内線の字形');
-check('なぞり対象は7文字(く・し・つ・へ・て・の・ろ)',
-  prompts.map(p => p.char).join('') === 'くしつへてのろ',
+check('なぞり対象は7文字(く・し・つ・へ・て・ん・ろ)',
+  prompts.map(p => p.char).join('') === 'くしつへてんろ',
   '実際: ' + prompts.map(p => p.char).join(''));
 check('全文字で点が6つ以上ある(曲線を形づくるのに足りる)',
   prompts.every(p => p.points.length >= 6),
@@ -61,21 +61,37 @@ function windingTurns(points) {
   }
   return Math.abs(total) / (2 * Math.PI);
 }
-const no = prompts.find(p => p.char === 'の');
-check('「の」は点が12以上で、中心を1回転以上巻き込む渦巻きになっている(五角形の輪ではない)',
-  !!no && no.points.length >= 12 && windingTurns(no.points) >= 1.15,
-  no ? `点${no.points.length} 回転=${windingTurns(no.points).toFixed(2)}` : '「の」が無い');
-check('「の」の終点は始点より中心に近い(内側へ巻き込んで終わる)',
+const nn = prompts.find(p => p.char === 'ん');
+check('「ん」は上から左下へ斜めに下り、下で曲がって右上へはねる',
+  !!nn && nn.points[0][1] < 0.25 && nn.points[0][0] > 0.5
+  && Math.min(...nn.points.map(q => q[0])) < 0.4
+  && Math.max(...nn.points.map(q => q[1])) > 0.7
+  && nn.points[nn.points.length - 1][0] > 0.65
+  && nn.points[nn.points.length - 1][1] < 0.55,
+  nn ? `始点=${nn.points[0]} 終点=${nn.points[nn.points.length - 1]}` : '「ん」が無い');
+check('なぞり対象に「の」は含まれない(字形が分かりにくいため外した)',
+  !prompts.some(p => p.char === 'の'));
+check('「ろ」は斜め線の先(左寄り)から下の輪へ戻り、左下で終わる(3の横線にしない)',
   (() => {
-    if (!no) return false;
-    const cx = no.points.reduce((s, p) => s + p[0], 0) / no.points.length;
-    const cy = no.points.reduce((s, p) => s + p[1], 0) / no.points.length;
-    const d = (p) => Math.hypot(p[0] - cx, p[1] - cy);
-    return d(no.points[no.points.length - 1]) < d(no.points[0]);
+    const p = prompts.find(x => x.char === 'ろ');
+    if (!p) return false;
+    const tipIdx = p.points.findIndex((q, i) => i >= 3 && q[0] < 0.35 && q[1] > 0.5 && q[1] < 0.65);
+    const end = p.points[p.points.length - 1];
+    return tipIdx >= 3 && p.points[tipIdx + 1][0] > p.points[tipIdx][0]
+      && p.points[tipIdx + 1][1] < p.points[tipIdx][1]
+      && end[0] < 0.4 && end[1] > 0.65;
   })());
-check('「の」以外の文字は線が交差しない(一筆の字形どおり)',
-  prompts.filter(p => p.char !== 'の').every(p => !selfIntersects(p.points)),
-  prompts.filter(p => p.char !== 'の' && selfIntersects(p.points)).map(p => p.char).join(' '));
+check('「て」は横棒の右端から左下へ曲がり、右上へはねて終わる',
+  (() => {
+    const p = prompts.find(x => x.char === 'て');
+    if (!p) return false;
+    const end = p.points[p.points.length - 1];
+    const bottom = Math.max(...p.points.map(q => q[1]));
+    return p.points[2][0] > 0.65 && bottom > 0.7 && end[0] > 0.65 && end[1] < bottom - 0.1;
+  })());
+check('全文字で線が交差しない(一筆の字形どおり)',
+  prompts.every(p => !selfIntersects(p.points)),
+  prompts.filter(p => selfIntersects(p.points)).map(p => p.char).join(' '));
 
 // 始点→終点の向きが字形と合う(筆順の入口と出口)
 const dirOf = (p) => {
@@ -88,6 +104,9 @@ check('「つ」は左上から始まり、左下で終わる(開いた輪)',
   (() => { const p = prompts.find(x => x.char === 'つ'); return p.points[0][0] < 0.4 && p.points[p.points.length - 1][0] < 0.4 && p.points[p.points.length - 1][1] > 0.6; })());
 check('「へ」は左下→山→右下の形',
   (() => { const p = prompts.find(x => x.char === 'へ'); const top = Math.min(...p.points.map(q => q[1])); return p.points[0][1] > 0.6 && p.points[p.points.length - 1][1] > 0.6 && top < 0.35; })());
+
+check('なぞりキャンバスはスマホ横持ちの高さでも画面内に収まる(高さ基準の上限あり)',
+  /#finisher-draw-canvas \{[^}]*width: min\(82%, 360px, 62vh\)/.test(read('css/style.css')));
 
 console.log('\n[finisher-guide] 描画と判定の配線');
 check('案内線は曲線(bezierCurveTo)で描かれ、直線つなぎ(lineTo)が残っていない',

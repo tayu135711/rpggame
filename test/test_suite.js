@@ -1972,7 +1972,7 @@ test('島チュートリアルは釣り場・船の到着会話が終わるま�
   assert.strictEqual(ready(), true, '船到着の会話後に出発できる');
   const stage = readSrc('js/island-stage.ts');
   assert.match(stage, /btnDepart\.addEventListener\('click', \(\) => \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
-  assert.match(stage, /function openStageSelectScreen\(\) \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
+  assert.match(stage, /function openStageSelectScreen\(preselectStageNo\?: number\) \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
 });
 
 test('魔法のフォークはとどめ判定後に専用3D武器を飛ばし、命中演出後にダメージ処理へ進む', () => {

@@ -3328,14 +3328,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   gap: 8px;
   min-height: 148px;
   padding: 14px 6px 12px;
-  background: linear-gradient(180deg, #fff8e6, #ffe9bd);
+  background: linear-gradient(180deg, rgb(255, 248, 230), rgb(255, 233, 189));
   border: 2px solid var(--ink);
   border-radius: 14px;
   cursor: pointer;
 }
 .corridor-box-choice:hover,
 .corridor-box-choice:focus-visible {
-  background: linear-gradient(180deg, #fffdf4, #ffdf9e);
+  background: linear-gradient(180deg, rgb(255, 253, 244), rgb(255, 223, 158));
   transform: translateY(-2px);
 }
 .corridor-box-label {
@@ -3349,9 +3349,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   position: relative;
   display: block;
   background:
-    linear-gradient(90deg, transparent 42%, #d9a441 42%, #f3c96b 50%, #d9a441 58%, transparent 58%),
-    linear-gradient(180deg, #a06a33 0 34%, #7c4f22 34% 40%, #96622e 40% 100%);
-  border: 3px solid #4a2c10;
+    linear-gradient(90deg, transparent 42%, rgb(217, 164, 65) 42%, rgb(243, 201, 107) 50%, rgb(217, 164, 65) 58%, transparent 58%),
+    linear-gradient(180deg, rgb(160, 106, 51) 0 34%, rgb(124, 79, 34) 34% 40%, rgb(150, 98, 46) 40% 100%);
+  border: 3px solid rgb(74, 44, 16);
   border-radius: 10px 10px 7px 7px;
   box-shadow: 0 8px 14px rgba(60, 35, 0, .35), inset 0 3px 0 rgba(255, 235, 190, .55);
 }
@@ -3363,8 +3363,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   width: 22%;
   height: 30%;
   transform: translateX(-50%);
-  background: linear-gradient(180deg, #f6d47c, #c98f2e);
-  border: 2px solid #6d4a12;
+  background: linear-gradient(180deg, rgb(246, 212, 124), rgb(201, 143, 46));
+  border: 2px solid rgb(109, 74, 18);
   border-radius: 4px;
 }
 .corridor-chest::after {
@@ -3438,8 +3438,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   background: repeating-conic-gradient(from 0deg,
     rgba(255, 214, 110, calc(.34 * var(--corridor-flash, 1))) 0deg 7deg,
     rgba(255, 214, 110, 0) 7deg 18deg);
-  -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 62%);
-  mask-image: radial-gradient(circle, #000 0%, transparent 62%);
+  -webkit-mask-image: radial-gradient(circle, rgb(0, 0, 0) 0%, transparent 62%);
+  mask-image: radial-gradient(circle, rgb(0, 0, 0) 0%, transparent 62%);
 }
 #corridor-star5-effect.show .corridor-star5-rays {
   animation: corridor-star5-rays-spin 2.1s ease-out both;
@@ -3456,7 +3456,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   width: var(--ps, 8px);
   height: var(--ps, 8px);
   margin: calc(var(--ps, 8px) / -2);
-  background: radial-gradient(circle, #fffbe8 0%, #ffd766 55%, rgba(255, 190, 60, 0) 100%);
+  background: radial-gradient(circle, rgb(255, 251, 232) 0%, rgb(255, 215, 102) 55%, rgba(255, 190, 60, 0) 100%);
   border-radius: 50%;
   opacity: 0;
 }
@@ -3477,9 +3477,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   font-weight: 900;
   letter-spacing: .04em;
   white-space: nowrap;
-  color: #fff7d6;
+  color: rgb(255, 247, 214);
   text-shadow:
-    0 3px 0 #b97a16,
+    0 3px 0 rgb(185, 122, 22),
     0 6px 18px rgba(160, 90, 0, .65),
     0 0 34px rgba(255, 205, 80, .9);
 }

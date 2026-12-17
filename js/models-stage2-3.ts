@@ -708,7 +708,15 @@ function buildGrapeFairyTrio() {
 
 function buildGrapeFairyTrioEvolved() {
   const g = buildGrapeFairyTrio();
-  addAuraRing(g, 0x8a3fe0, 0.02, 0.6);
+  // 2026/12/17 修正(見た目と名前の点検): 進化名はマスカットなのに紫のぶどうのままだった。
+  // 実の色をマスカットの黄緑へ、羽も淡い緑へ寄せる(形・数値・手足なしは不変)。
+  g.traverse((o: any) => {
+    if (!o || !o.isMesh || !o.material || !o.material.color) return;
+    const hex = o.material.color.getHex();
+    if (hex === 0x7c4fae) o.material = o.material.clone(), o.material.color.setHex(0x9fd66a);
+    else if (hex === 0xd8c8f0) o.material = o.material.clone(), o.material.color.setHex(0xd8f0c8);
+  });
+  addAuraRing(g, 0x7ac74f, 0.02, 0.6);
   const sparkleMat = new THREE.MeshBasicMaterial({ color: 0xffe9ff });
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2;

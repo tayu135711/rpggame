@@ -75,7 +75,7 @@ window.fetch = async (url, opts = {}) => {
     matchId: 'm-1', opponentId: 'o-1', opponentName: 'ライバル',
     partyJson: JSON.stringify([{ typeName: 'チョコドロップ', name: 'チョコ', level: 10, maxHp: 120, hp: 120, atk: 25, maxMp: 30, mp: 30, exp: 0 }]),
   });
-  if (u.endsWith('/api/v1/arena/results')) return arenaResult409 ? json(409, { errorCode: 'already_reported' }) : json(200, { wins: 3, losses: 1, rewardCoins: 50 });
+  if (u.endsWith('/api/v1/arena/results')) return arenaResult409 ? json(409, { errorCode: 'already_reported', alreadyReported: true, result: 'win', rewardCoins: 50, wins: 4, losses: 1 }) : json(200, { wins: 3, losses: 1, rewardCoins: 50 });
   if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: rankingMock });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
@@ -467,16 +467,42 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   await waitFor('ランキング取得', async () => calls.some(c => c.includes('/arena/ranking?limit=100')));
   check('ランキングは100件で取得する', calls.some(c => c.includes('/arena/ranking?limit=100')));
 
+  // 2026/12/17 夜間点検: 応答喪失からの再送(409)では、サーバーが返す
+  // 報酬額で1回だけ付与する（記録だけ残ってコインが消えない）
   arenaResult409 = true;
-  const meCallsBefore = calls.filter(c => c.includes('/arena/me')).length;
   const coinsBefore409 = window.coins;
   window.eval('onlineArenaMatchId = "m-2"; onlineArenaResultDecided = false;'); // 次の対戦開始(onlineBeginArenaBattle)で確定フラグが戻る分を再現
   window.onArenaBattleVictory({});
-  await waitFor('409で戦績を取り直す', async () => calls.filter(c => c.includes('/arena/me')).length > meCallsBefore);
-  check('409では報酬を二重付与しない', window.coins === coinsBefore409, String(window.coins));
+  await waitFor('409再送で報酬付与', async () => window.coins === coinsBefore409 + 50);
+  check('409再送で報酬コインが1回だけ付与される', window.coins === coinsBefore409 + 50, String(window.coins));
+  check('409再送後は控えが残らない', !window.localStorage.getItem('kuutabi_arena_result_pending_v1'));
   arenaResult409 = false;
 
+  // 保存失敗時は付与を戻して控えに残し、次回処理で再付与する
+  const realSaveGame = window.saveGame;
+  const coinsBeforeSaveFail = window.coins;
+  window.saveGame = () => false;
+  window.eval('onlineArenaMatchId = "m-3"; onlineArenaResultDecided = false;');
+  window.onArenaBattleVictory({});
+  await waitFor('保存失敗で控えが残る', async () => { const raw = window.localStorage.getItem('kuutabi_arena_result_pending_v1'); return !!raw && JSON.parse(raw).rewardCoins === 50; });
+  check('保存失敗時はコインが増えたままにならない', window.coins === coinsBeforeSaveFail, String(window.coins));
+  window.saveGame = realSaveGame;
+  await window.OnlineHub.processArenaResultPending();
+  check('控えから報酬コインが再付与される', window.coins === coinsBeforeSaveFail + 50, String(window.coins));
+  check('再付与後は控えが消える', !window.localStorage.getItem('kuutabi_arena_result_pending_v1'));
+  // 結果パネルが後続の画面を上書きしないよう、表示を待って閉じる
+  await sleep(1500);
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '島へ戻る')?.click();
+
+  // ランキングの自分の行判定は isSelf を優先し、playerId はフォールバック
+  check('ランキング判定: isSelfで自分の行が分かる',
+    window.OnlineHub.myRankingIndex([{ displayName: 'a', wins: 9, losses: 0, isSelf: false }, { displayName: 'b', wins: 8, losses: 0, isSelf: true }]) === 1);
+  check('ランキング判定: isSelfが無ければplayerIdで分かる',
+    window.OnlineHub.myRankingIndex([{ playerId: 'p-1', displayName: 'a', wins: 9, losses: 0 }]) === 0);
+
   arenaParty400 = true;
+  window.OnlineHub.openArena();
+  await waitFor('アリーナ再表示(編成400前)', async () => !!document.querySelector('#arena-modal .arena-screen-tab[data-tab-key="party"]'));
   arenaTab('party');
   await waitFor('編成画面(400)', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '編成を登録する'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する').click();

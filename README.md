@@ -136,6 +136,7 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 - BGM: MusMus（https://musmus.main.jp）
 - 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
 - BGM: PeriTune（https://peritune.com/）
+- BGM: 音楽の卵（https://ontama-m.com/）（takai）
 - 3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal
 - 3Dキャラクター素材：Mini Characters / Cube Pets by Kenney (www.kenney.nl)、CC0 1.0 Universal（使わない動きなどを除いて改変、modified）
 - 3D models by Quaternius (CC0) — Ultimate Platformer Pack 同梱 Food_Monsters（大きさなどを改変、modified）

@@ -1162,6 +1162,38 @@ function cloudSavesSubstantivelyEqual(a: string | null, b: string | null): boole
   return ca !== null && cb !== null && ca === cb;
 }
 
+/**
+ * 2026/12/17 追加(実機報告対策): 進み具合の要約が一致するか。
+ * 到達ステージ・主人公レベル・証・コインに加え、カードへ出す追加項目
+ * (ダイヤ・パーティ・ボックス・開けた宝箱)まで一致した場合だけ true。
+ * 保存日時と、時間で回復する胃袋は比べない。
+ *
+ * 要約が同じでも細かい内容(持ち物・会話の記録など)に差があることはある。
+ * その差はカードの表示では判断できないため、要約が同じで日時だけ違う
+ * 場合は選択を迫らず、あとで保存した方を自動で使う。選ばなかった続きは
+ * 保存の記録(世代・控え)として残る。
+ */
+function cloudSaveSummariesMatchExceptTime(
+  a: CloudSaveSummary | null, b: CloudSaveSummary | null,
+): boolean {
+  if (!a || !b) return false;
+  return a.maxStage === b.maxStage
+    && a.level === b.level
+    && a.proofs === b.proofs
+    && a.coins === b.coins
+    && a.diamonds === b.diamonds
+    && a.partyCount === b.partyCount
+    && a.partyLevelSum === b.partyLevelSum
+    && a.boxCount === b.boxCount
+    && a.chestCount === b.chestCount;
+}
+
+/** 保存日時として信用できる範囲か(表示の「不明」判定とそろえる)。 */
+function cloudIsPlausibleSaveTime(ts: number): boolean {
+  return Number.isFinite(ts) && ts >= Date.UTC(2020, 0, 1)
+    && ts <= Date.now() + 24 * 60 * 60 * 1000;
+}
+
 /** 進行度の比較用スコア。到達ステージと証を主、レベルとコインを従にする。 */
 function cloudProgressScore(s: CloudSaveSummary): number {
   return s.maxStage * 10000 + s.proofs * 1000 + s.level * 100 + Math.min(Math.max(s.coins, 0), 9999) / 100;
@@ -1249,12 +1281,16 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     }
 
     const both = !!(localSummary && serverSummary);
+    let autoResolveNotice = notice;
 
-    // 2026/12/11 追加(実機報告対策): 実質差が無い(保存時刻などの
-    // メタデータだけの差)場合は、選択を迫らず新しい方を自動採用する。
-    // 自動採用に失敗したら従来の選択モーダルへ落とす。
-    if (both && serverSaveData && cloudSavesSubstantivelyEqual(cloudLocalSaveData(), serverSaveData)) {
-      if (serverSummary!.savedAt >= localSummary!.savedAt) {
+    // 選ばせず片方を自動で使う共通処理。成功したら true(呼び出し側は return)。
+    // 失敗したら競合状態を保持したまま選択モーダルへ落とす。
+    // 取り込みガード(serverAdoptPending)は取り込み開始時点で立て、
+    // 再読み込み後の検証まで同期PUTを止める(上書き事故防止は従来どおり)。
+    const tryAutoResolve = async (
+      side: 'local' | 'server', localSavedToast?: string,
+    ): Promise<boolean> => {
+      if (side === 'server') {
         cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
         if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
         const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
@@ -1262,7 +1298,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
           cloudConflictDialogOpen = false;
           showToast(adoptResult === 'no-save' ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……' : '保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
-          return;
+          return true;
         }
         if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
         cloudClearServerAdoptPending();
@@ -1270,11 +1306,20 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         await cloudForceOverwrite();
         if (cloudStatus === 'synced') {
           cloudConflictDialogOpen = false;
-          return;
+          if (localSavedToast) showToast(localSavedToast);
+          return true;
         }
       }
       cloudConflictPending = true;
       cloudSetStatus('conflict');
+      return false;
+    };
+
+    // 2026/12/11 追加(実機報告対策): 実質差が無い(保存時刻などの
+    // メタデータだけの差)場合は、選択を迫らず新しい方を自動採用する。
+    // 自動採用に失敗したら従来の選択モーダルへ落とす。
+    if (both && serverSaveData && cloudSavesSubstantivelyEqual(cloudLocalSaveData(), serverSaveData)) {
+      if (await tryAutoResolve(serverSummary!.savedAt >= localSummary!.savedAt ? 'server' : 'local')) return;
     }
 
     // 2026/12/09 追加(実機事故対策): 片方が未プレイの初期セーブでもう片方に
@@ -1286,30 +1331,26 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       const localUnplayed = cloudIsUnplayedSave(localSummary);
       const serverUnplayed = cloudIsUnplayedSave(serverSummary);
       if (localUnplayed) {
-        cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
-        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
-        const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
-        if (adoptResult === 'adopted' || adoptResult === 'no-save') {
-          cloudConflictDialogOpen = false;
-          showToast(adoptResult === 'no-save' ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……' : '保存された続きを読み込みました。再読み込みします……');
-          window.setTimeout(() => window.location.reload(), 800);
-          return;
-        }
-        if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
-        cloudClearServerAdoptPending();
-        cloudConflictPending = true;
-        cloudSetStatus('conflict');
+        if (await tryAutoResolve('server')) return;
         showToast('保存された続きを読み込めませんでした。通信を確認して、もう一度お試しください');
       } else if (serverUnplayed && !localUnplayed) {
-        await cloudForceOverwrite();
-        if (cloudStatus === 'synced') {
-          cloudConflictDialogOpen = false;
-          showToast('この端末の続きを保存しました');
-          return;
-        }
-        cloudConflictPending = true;
-        cloudSetStatus('conflict');
+        if (await tryAutoResolve('local', 'この端末の続きを保存しました')) return;
       }
+    }
+
+    // 2026/12/17 追加(実機報告対策): 進み具合の要約(到達・レベル・証・
+    // コインなど)が同じで日時だけ違う場合は、細かい内容に差があっても
+    // 選ばせず、あとで保存した方を自動で使う。要約が同じ画面では
+    // プレイヤーが選ぶ理由を判断できないため。日時が信用できない場合や
+    // 同時刻の場合は自動で決めず、下の選択モーダルで選んでもらう。
+    if (both && cloudSaveSummariesMatchExceptTime(localSummary, serverSummary)
+      && cloudIsPlausibleSaveTime(localSummary!.savedAt)
+      && cloudIsPlausibleSaveTime(serverSummary!.savedAt)
+      && localSummary!.savedAt !== serverSummary!.savedAt) {
+      const newer = localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server';
+      if (await tryAutoResolve(newer, 'あとで保存したこの端末の続きを保存しました')) return;
+      autoResolveNotice = autoResolveNotice
+        ?? '進み具合は同じに見えたので、あとで保存した続きを自動で選ぼうとしましたが、できませんでした。通信を確認して、選んでください。';
     }
 
     const newerSide = both ? (localSummary!.savedAt === serverSummary!.savedAt ? null : (localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server')) : null;
@@ -1329,30 +1370,80 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       { label: '開けた宝箱', local: `${localSummary!.chestCount}個`, server: `${serverSummary!.chestCount}個` },
       { label: '胃袋', local: `${localSummary!.stamina}`, server: `${serverSummary!.stamina}` },
     ] : [];
-    // 基本5項目は常に出し、追加項目はちがうときだけ出す
-    const visibleRows = conflictRows.filter((r, i) => i < 5 || r.local !== r.server);
-    const anyRowDiffers = visibleRows.some((r) => r.local !== r.server);
-    // 表示項目がすべて一致する場合は「新しい」を付けず、おすすめは保存済みの続きにする
-    const summariesEqual = both && !anyRowDiffers;
-    // おすすめ: 到達ステージが大きい方、同じなら最終セーブが新しい方。
+    // 2026/12/17 修正(実機報告対策): カードには保存日時と、ちがう項目だけを
+    // 出す。同じ項目を並べると違いが埋もれて選ぶ理由が分からなくなるため、
+    // 同じ進み具合はカードの上に1行でまとめる。
+    const differingRows = conflictRows.slice(1).filter((r) => r.local !== r.server);
+    const visibleRows = conflictRows.length
+      ? [conflictRows[0]!, ...differingRows]
+      : [];
+    // 日時以外がすべて同じ場合(自動採用できなかった場合だけここへ来る)
+    const summariesEqual = both && differingRows.length === 0;
+    // おすすめ: 到達ステージが大きい方、同じならあとで保存した方。
     // どちらも同じなら進行度スコア、最後は保存済みの続きをすすめる
     const recommended: 'local' | 'server' | null = both
       ? (summariesEqual
-        ? 'server'
+        ? (newerSide ?? 'server')
         : (aheadSide ?? newerSide
           ?? (cloudProgressScore(localSummary!) > cloudProgressScore(serverSummary!) ? 'local' : 'server')))
       : null;
+    const recommendedReason = !both || !recommended ? ''
+      : aheadSide === recommended ? '進み具合が先だからです'
+        : newerSide === recommended ? 'あとで保存した方だからです'
+          : '進み具合で見ておすすめだからです';
 
     const modal = cloudBuildModal('どちらの続きから遊びますか？');
+    // 2026/12/17 修正: スマホ横持ち(740×360)でも2枚のカードが横に並び、
+    // スクロールなしで全部見えるよう、この画面だけ箱を広げて余白を詰める。
+    const compactLayout = window.innerHeight <= 430;
+    const modalBox = modal.body.parentElement;
+    if (modalBox) {
+      modalBox.style.width = 'min(680px, 100%)';
+      if (compactLayout) {
+        modalBox.style.padding = '6px 14px';
+        const heading = modalBox.querySelector('h2') as HTMLElement | null;
+        if (heading) { heading.style.fontSize = '16px'; heading.style.margin = '0 0 2px'; }
+      }
+    }
     const desc = document.createElement('p');
-    desc.textContent = 'この端末と、保存されている続きで、内容がちがいます。遊びたい方を選んでください。';
-    desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
+    desc.textContent = compactLayout && !summariesEqual
+      ? 'この端末と保存されている続きで内容がちがいます。色が付いたところを見て選んでください。'
+      : summariesEqual
+      ? (newerSide
+        ? 'この端末と、保存されている続きで、内容がちがいます。進み具合は同じに見えますが、細かい内容がちがいます。あとで保存した方を選ぶのがおすすめです。'
+        : 'この端末と、保存されている続きで、内容がちがいます。進み具合は同じに見えますが、細かい内容がちがいます。迷ったら「あとで決める」を押して、そのまま遊べます。')
+      : 'この端末と、保存されている続きで、内容がちがいます。色が付いたところがちがいます。遊びたい方を選んでください。';
+    desc.style.cssText = compactLayout ? 'font-size:12px;line-height:1.4;margin:0 0 4px;' : 'font-size:14px;line-height:1.6;margin:0 0 12px;';
     modal.body.append(desc);
-    if (notice) {
+    if (autoResolveNotice) {
       const noticeEl = document.createElement('p');
-      noticeEl.textContent = notice;
+      noticeEl.textContent = autoResolveNotice;
       noticeEl.style.cssText = 'font-size:14px;font-weight:700;line-height:1.6;margin:0 0 12px;';
       modal.body.append(noticeEl);
+    }
+
+    if (both) {
+      const sameParts: string[] = [];
+      if (localSummary!.maxStage === serverSummary!.maxStage) {
+        sameParts.push(localSummary!.maxStage > 0 ? `ステージ${localSummary!.maxStage}まで` : 'はじめの島');
+      }
+      if (localSummary!.level === serverSummary!.level && localSummary!.level > 0) sameParts.push(`Lv ${localSummary!.level}`);
+      if (localSummary!.proofs === serverSummary!.proofs) sameParts.push(`証 ${localSummary!.proofs}個`);
+      if (localSummary!.coins === serverSummary!.coins) sameParts.push(`コイン ${localSummary!.coins}`);
+      if (sameParts.length) {
+        const sameEl = document.createElement('p');
+        sameEl.textContent = compactLayout && recommended
+          ? `同じところ：${sameParts.join('／')}　おすすめ：「${recommended === 'local' ? 'この端末の続き' : '保存された続き'}」（${recommendedReason}）`
+          : `同じところ：${sameParts.join('／')}`;
+        sameEl.style.cssText = compactLayout ? 'font-size:11px;line-height:1.35;margin:0 0 4px;text-align:center;opacity:0.9;' : 'font-size:13px;line-height:1.6;margin:0 0 8px;text-align:center;opacity:0.9;';
+        modal.body.append(sameEl);
+      }
+      if (recommended && !(compactLayout && sameParts.length)) {
+        const recEl = document.createElement('p');
+        recEl.textContent = `おすすめは「${recommended === 'local' ? 'この端末の続き' : '保存された続き'}」です（${recommendedReason}）。`;
+        recEl.style.cssText = compactLayout ? 'font-size:12px;font-weight:700;line-height:1.4;margin:0 0 8px;text-align:center;' : 'font-size:13px;font-weight:700;line-height:1.6;margin:0 0 12px;text-align:center;';
+        modal.body.append(recEl);
+      }
     }
 
     const cards = document.createElement('div');
@@ -1361,22 +1452,22 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
 
     const makeCard = (side: 'local' | 'server', title: string, summary: CloudSaveSummary | null, buttonLabel: string, onPick: () => void): HTMLButtonElement => {
       const card = document.createElement('div');
-      card.style.cssText = 'flex:1 1 200px;min-width:min(200px,100%);border:2px solid var(--gold-soft);border-radius:12px;padding:12px;background:rgba(255,255,255,0.04);';
+      card.style.cssText = `flex:1 1 190px;min-width:min(190px,100%);border:2px solid var(--gold-soft);border-radius:12px;padding:${compactLayout ? '6px 8px' : '12px'};background:rgba(255,255,255,0.04);`;
       const head = document.createElement('div');
-      head.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:6px;';
+      head.style.cssText = compactLayout ? 'font-weight:700;font-size:13px;margin-bottom:2px;' : 'font-weight:700;font-size:15px;margin-bottom:6px;';
       head.textContent = title;
       card.append(head);
       const badges: string[] = [];
-      if (newerSide === side) badges.push('新しい');
-      if (aheadSide === side) badges.push('進んでいる');
+      if (newerSide === side) badges.push('あとで保存した方');
+      if (aheadSide === side) badges.push('進んでいる方');
       if (recommended === side) badges.push('おすすめ');
       if (badges.length) {
         const badgeEl = document.createElement('div');
-        badgeEl.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;';
+        badgeEl.style.cssText = compactLayout ? 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;' : 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;';
         for (const b of badges) {
           const chip = document.createElement('span');
           chip.textContent = b;
-          chip.style.cssText = 'font-size:12px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:2px 8px;';
+          chip.style.cssText = compactLayout ? 'font-size:11px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:1px 6px;' : 'font-size:12px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:2px 8px;';
           badgeEl.append(chip);
         }
         card.append(badgeEl);
@@ -1394,15 +1485,18 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         : [{ label: '内容', value: '確認できませんでした', differs: false }];
       for (const { label, value, differs } of rows) {
         const row = document.createElement('div');
-        row.style.cssText = differs
-          ? 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;border-radius:6px;background:rgba(255,213,79,0.18);'
-          : 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;';
-        const keyEl = document.createElement('span'); keyEl.textContent = differs ? `${label}（ちがいます）` : label; keyEl.style.opacity = '0.8';
-        const valEl = document.createElement('span'); valEl.textContent = value; valEl.style.fontWeight = '700';
+        row.style.cssText = compactLayout
+          ? `display:flex;justify-content:space-between;gap:8px;font-size:11px;margin:1px 0;padding:1px 6px;border-radius:6px;${differs ? 'background:rgba(255,213,79,0.18);' : ''}`
+          : differs
+            ? 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;border-radius:6px;background:rgba(255,213,79,0.18);'
+            : 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;';
+        const keyEl = document.createElement('span'); keyEl.textContent = differs && label !== '最終セーブ' ? `${label}（ちがいます）` : label; keyEl.style.opacity = '0.8'; keyEl.style.whiteSpace = 'nowrap';
+        const valEl = document.createElement('span'); valEl.textContent = value; valEl.style.fontWeight = '700'; valEl.style.whiteSpace = 'nowrap';
         row.append(keyEl, valEl);
         card.append(row);
       }
       const btn = cloudModalButton(buttonLabel, onPick);
+      if (compactLayout) { btn.style.marginTop = '5px'; btn.style.padding = '5px 10px'; }
       card.append(btn);
       cards.append(card);
       return btn;
@@ -1523,25 +1617,20 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     const localBtn = makeCard('local', 'この端末のセーブ', localSummary, 'この端末の続きから遊ぶ', pickLocal);
     const serverBtn = makeCard('server', '保存されたセーブ', serverSummary, '保存された続きから遊ぶ', pickServer);
 
-    if (summariesEqual) {
-      const equalNote = document.createElement('p');
-      equalNote.textContent = '表示の項目は同じですが、細かい内容がちがいます';
-      equalNote.style.cssText = 'font-size:13px;margin:12px 0 0;text-align:center;';
-      modal.body.append(equalNote);
-    }
-
     const note = document.createElement('p');
-    note.textContent = '選ばなかった続きも、保存の記録として残ります。';
-    note.style.cssText = 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
+    note.textContent = compactLayout ? '選ばなかった続きも、保存の記録として残ります。' : '選ばなかった続きも、保存の記録として残ります。迷ったら「あとで決める」を押して、そのまま遊べます。';
+    note.style.cssText = compactLayout ? 'font-size:10px;opacity:0.85;margin:5px 0 0;text-align:center;' : 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
     modal.body.append(note);
     // 2026/12/16 追加: 通信できないとき等に閉じて遊び続けられる出口。
     // 競合状態は保持し、設定の「今すぐ保存」から選択画面へ戻れる。
-    modal.body.append(cloudModalButton('あとで決める', () => {
+    const laterBtn = cloudModalButton('あとで決める', () => {
       modal.remove();
       cloudConflictDialogOpen = false;
       cloudConflictPending = true;
       cloudSetStatus('conflict');
-    }));
+    });
+    if (compactLayout) { laterBtn.style.marginTop = '5px'; laterBtn.style.padding = '5px 10px'; }
+    modal.body.append(laterBtn);
 
     (recommended === 'local' ? localBtn : serverBtn).focus();
   } catch (err) {
@@ -2811,6 +2900,9 @@ window.CloudSave = {
   syncNow: () => cloudSyncNow(true),
   // 2026/12/11 追加(実機報告対策): 実質差判定のテスト用公開
   savesSubstantivelyEqual: cloudSavesSubstantivelyEqual,
+  // 2026/12/17 追加(実機報告対策): 要約一致判定のテスト用公開
+  summarizeSave: cloudSummarizeSave,
+  saveSummariesMatchExceptTime: cloudSaveSummariesMatchExceptTime,
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,

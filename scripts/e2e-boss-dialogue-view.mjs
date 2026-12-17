@@ -293,18 +293,44 @@ async function advanceUntil(pred, maxSteps = 20) {
   return speakerNow();
 }
 
-for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id))) {
-  try {
-    await page.setViewportSize(c.viewport);
-    if (!booted) { await bootToIsland(page); booted = true; console.log('booted'); }
-    await evT(page, () => {
+/* 前のケースの戦闘・勝利画面・会話を片付けてから次を始める。
+   勝利の「つぎへ」を押さないと戦闘画面のまま次のステージを
+   セットアップしてしまい、撮影が全部戦闘画面になる(2026/12/17 実測) */
+async function cleanupBetweenCases() {
+  for (let i = 0; i < 60; i++) {
+    const st = await evT(page, () => {
       if (typeof window.endBossDialogueStaging === 'function') window.endBossDialogueStaging(true);
-      for (let i = 0; i < 30 && typeof dialogueOpen !== 'undefined' && dialogueOpen; i++) {
+      for (let j = 0; j < 30 && typeof dialogueOpen !== 'undefined' && dialogueOpen; j++) {
         if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0;
         if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
       }
       document.getElementById('btn-generic-confirm-no')?.click();
-    }).catch(() => {});
+      const clickIfVisible = (id) => {
+        const b = document.getElementById(id);
+        if (b && b.offsetParent !== null && !b.disabled) { b.click(); return true; }
+        return false;
+      };
+      const clicked = clickIfVisible('btn-battle-victory-close')
+        || clickIfVisible('btn-loot-reveal-next')
+        || clickIfVisible('btn-denpa-status-next');
+      return {
+        battle: typeof battleState !== 'undefined' && !!battleState,
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        clicked,
+      };
+    }).catch(() => null);
+    if (st && !st.battle && !st.dlg) return true;
+    await sleep(700);
+  }
+  return false;
+}
+
+for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id))) {
+  try {
+    await page.setViewportSize(c.viewport);
+    if (!booted) { await bootToIsland(page); booted = true; console.log('booted'); }
+    const cleaned = await cleanupBetweenCases();
+    console.log(`[${c.id}] cleanup: ${cleaned}`);
     await sleep(400);
     await evT(page, () => {
       storyFlags.seenTakeoIslandTutorial = true;
@@ -330,6 +356,19 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
         player.rotation.y = Math.PI;
       }
     });
+    // ステージ開始の独り言が残っていると会話ボックス入りの画になる。
+    // 閉じるまで送ってから撮る(低fpsでは固定sleepだと間に合わない)
+    let gateDialogueOpen = true;
+    for (let i = 0; i < 40 && gateDialogueOpen; i++) {
+      gateDialogueOpen = await evT(page, () => {
+        for (let j = 0; j < 30 && typeof dialogueOpen !== 'undefined' && dialogueOpen; j++) {
+          if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0;
+          if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        }
+        return typeof dialogueOpen !== 'undefined' ? dialogueOpen : false;
+      }).catch(() => false);
+      if (gateDialogueOpen) await sleep(700);
+    }
     await sleep(900);
     await shot(page, path.join(OUT, `${c.id}-1-gate.png`));
     // 門の前へ進んで会話を開く
@@ -347,7 +386,7 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
       await sleep(500);
     }
     console.log(`[${c.id}] dialogue opened: ${opened}`);
-    const run = { case: c.id, opened };
+    const run = { case: c.id, opened, gateDialogueOpen };
     // ボス発話(主人公の真後ろ)
     run.bossLine = await advanceUntil((st) => st.name === c.boss);
     await sleep(1600);
@@ -368,7 +407,16 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
     // 返事の選択(プレイヤー視点のまま)
     run.choice = await advanceUntil((st) => st.choice, 24);
     if (run.choice && run.choice.choice) {
-      await sleep(2500);
+      // 選択肢ボタンが実際に見えるまで待つ(固定sleepだと低fpsで
+      // ボタン未表示の会話ボックスだけが写ることがある)
+      run.choiceButtons = 0;
+      for (let i = 0; i < 40; i++) {
+        run.choiceButtons = await evT(page, () => [...document.querySelectorAll('.dialogue-choice-btn')]
+          .filter((b) => b.offsetParent !== null && b.getBoundingClientRect().height > 0).length).catch(() => 0);
+        if (run.choiceButtons > 0) break;
+        await sleep(700);
+      }
+      await sleep(1200);
       await shot(page, path.join(OUT, `${c.id}-4-choice.png`));
       await evT(page, () => document.querySelector('.dialogue-choice-btn')?.click()).catch(() => {});
       await sleep(600);
@@ -376,8 +424,9 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
     console.log(`[${c.id}] choice ${JSON.stringify(run.choice)}`);
     if (c.full) {
       // 会話を終えて確認ダイアログ→はい→ボスのフィールドへ移動
-      run.confirm = await advanceUntil((st) => st.confirm || !st.dlg, 24);
-      await sleep(800);
+      // 確認が出るまで待つ(会話が閉じた直後に撮ると何もない画になる)
+      run.confirm = await advanceUntil((st) => st.confirm, 24);
+      await sleep(1200);
       await shot(page, path.join(OUT, `${c.id}-5-confirm.png`));
       await evT(page, () => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
       await sleep(2500);
@@ -428,16 +477,31 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
         }).catch(() => {});
         if (st.btnReady) await evT(page, () => document.getElementById('btn-normal-atk')?.click()).catch(() => {});
         await sleep(900);
-        // 倒れるモーション+黒い靄の途中を撮る(会話終了直後)
-        const falling = await evT(page, () => {
-          const models = Array.isArray(window.defeatingModels) ? window.defeatingModels : [];
-          const da = models.map((m) => m && m.userData && m.userData.defeatAnim).find((d) => d && d.bossFall);
-          return da ? da.phase : null;
-        }).catch(() => null);
-        if (falling === 'fall' && !run.fallShot) {
-          run.fallShot = true;
-          await sleep(650);
-          await shot(page, path.join(OUT, `${c.id}-8-fall-mist.png`));
+        // 倒れるモーション+黒い靄の途中を撮る。phase='fall' 直後は
+        // よろけ始めで立ったまま写るため、倒れ込み(rotation.x)か
+        // 黒い靄(mistGroup)が見える瞬間まで短い間隔で見張って撮る
+        if (!run.fallShot && run.victoryLine) {
+          for (let k = 0; k < 24; k++) {
+            const pose = await evT(page, () => {
+              const models = Array.isArray(window.defeatingModels) ? window.defeatingModels : [];
+              const m = models.find((x) => x && x.userData && x.userData.defeatAnim && x.userData.defeatAnim.bossFall);
+              if (!m) return null;
+              const da = m.userData.defeatAnim;
+              return {
+                phase: da.phase,
+                rotX: Math.round(m.rotation.x * 100) / 100,
+                mist: !!(da.mistGroup && da.mistGroup.visible),
+              };
+            }).catch(() => null);
+            if (pose && pose.phase === 'fall' && (pose.mist || Math.abs(pose.rotX) > 0.45)) {
+              run.fallShot = true;
+              run.fallPose = pose;
+              await shot(page, path.join(OUT, `${c.id}-8-fall-mist.png`));
+              break;
+            }
+            if (!pose && run.victoryLine) break; // 既に消えた
+            await sleep(250);
+          }
         }
       }
       run.afterBattle = await speakerNow();

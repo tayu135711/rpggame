@@ -1,0 +1,274 @@
+/* =========================================================
+   models-food-glb.ts — 2026/12/17 ユーザー持ち込みGLB素材6点
+   鏡餅・たこ焼き(sugamo, CC BY 3.0)、えびにぎり・にぎり・パン
+   (Quaternius, ユーザー申告CC0)、玉子にぎり(Kenney, CC0)。
+   配置: images/models/food-glb/*.glb
+   鏡餅(約4.6MB)とたこ焼き(約1.9MB)は頂点クラスタリングで
+   軽量化済み(modified)。詳細は LICENSES.md。
+   方針は models-mint-monsters.ts と同じ:
+   ・読み込み済みなら素材モデル、まだなら手組みモデル。
+     戦闘中に差し替えない。読み込み失敗時も手組みのまま。
+   ・目・口・頬を付ける。手足は付けない(丸い球状キャラ規則)。
+   ・動きは外側の既存戦闘モーションだけ(攻撃時間・当たる瞬間不変)。
+========================================================= */
+
+interface FoodGlbDef {
+  url: string;
+  height: number;    // 目標高さ
+  maxWidth: number;  // 横に長い素材(にぎり等)は幅でも頭打ちにする
+  rotY?: number;     // 正面(+z)へ向けるための回転
+  srgb?: boolean;    // 材質色がリニア値の素材(Quaternius)を明るく戻す
+}
+
+const FOOD_GLB_DEFS: Record<string, FoodGlbDef> = {
+  kagamiMochi: { url: 'images/models/food-glb/kagami-mochi.glb', height: 1.6, maxWidth: 1.7, rotY: Math.PI / 2 },
+  takoyaki:    { url: 'images/models/food-glb/takoyaki.glb',     height: 1.15, maxWidth: 1.7, rotY: Math.PI },
+  ebiNigiri:   { url: 'images/models/food-glb/ebi-nigiri.glb',   height: 0.95, maxWidth: 1.6, rotY: Math.PI / 2 },
+  sushiNigiri: { url: 'images/models/food-glb/sushi-nigiri.glb', height: 0.95, maxWidth: 1.5, srgb: true },
+  bread:       { url: 'images/models/food-glb/bread.glb',        height: 1.25, maxWidth: 1.3, srgb: true },
+  sushiEgg:    { url: 'images/models/food-glb/sushi-egg.glb',    height: 1.0, maxWidth: 1.4, rotY: Math.PI / 2 },
+};
+
+/** 置き換え表: キャラ名 → 素材キー。進化形は同じ素材にオーラを足して差別化する */
+const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
+  'かがみもちさま':   { build: 'kagamiMochi' },
+  'たこやきボンバー': { build: 'takoyaki', evolvedBuild: 'takoyaki' },
+  'えびにぎり坊や':   { build: 'ebiNigiri' },
+  'さけにぎり坊や':   { build: 'sushiNigiri' },
+  'カビパン海賊':     { build: 'bread' },
+  'たまごにぎり坊や': { build: 'sushiEgg' },
+};
+
+const foodGlbAssets: Record<string, { scene: any; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
+
+function loadFoodGlbAsset(key: string): Promise<boolean> {
+  const def = FOOD_GLB_DEFS[key];
+  if (!def) return Promise.resolve(false);
+  let slot = foodGlbAssets[key];
+  if (!slot) slot = foodGlbAssets[key] = { scene: null, loading: false, failed: false, promise: null };
+  if (slot.scene) return Promise.resolve(true);
+  if (slot.promise) return slot.promise;
+  if (slot.failed) return Promise.resolve(false);
+  if (typeof THREE === 'undefined' || typeof (THREE as any).GLTFLoader !== 'function') {
+    slot.failed = true;
+    return Promise.resolve(false);
+  }
+  slot.loading = true;
+  slot.promise = new Promise<boolean>((resolve) => {
+    try {
+      const loader = new (THREE as any).GLTFLoader();
+      loader.load(
+        def.url,
+        (gltf: any) => { slot!.scene = gltf.scene; slot!.loading = false; resolve(true); },
+        undefined,
+        () => { slot!.failed = true; slot!.loading = false; resolve(false); },
+      );
+    } catch (_e) {
+      slot!.failed = true; slot!.loading = false;
+      resolve(false);
+    }
+  });
+  return slot.promise;
+}
+
+function isFoodGlbAssetReady(key: string): boolean {
+  const slot = foodGlbAssets[key];
+  return !!(slot && slot.scene);
+}
+
+function makeFoodGlbEye(r: number): any {
+  const eye = new THREE.Group();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16),
+    new THREE.MeshBasicMaterial({ color: 0x241a20 }));
+  ball.scale.set(0.82, 1.15, 0.45);
+  ball.userData.skipCharacterPolish = true;
+  eye.add(ball);
+  const hi = new THREE.Mesh(new THREE.SphereGeometry(r * 0.34, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  hi.position.set(r * 0.3, r * 0.42, r * 0.42);
+  hi.userData.skipCharacterPolish = true;
+  eye.add(hi);
+  eye.userData.foodGlbEye = true;
+  return eye;
+}
+
+function makeFoodGlbMouth(r: number, color: number): any {
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.22, 10, 24, Math.PI),
+    new THREE.MeshBasicMaterial({ color }));
+  mouth.rotation.z = Math.PI;
+  mouth.userData.skipCharacterPolish = true;
+  return mouth;
+}
+
+function makeFoodGlbCheek(r: number): any {
+  const cheek = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff9db4, transparent: true, opacity: 0.85 }));
+  cheek.scale.set(1.25, 0.7, 0.3);
+  cheek.userData.skipCharacterPolish = true;
+  return cheek;
+}
+
+/**
+ * 素材ごとに目・口・頬(と目印の飾り)を付ける。座標は正規化後
+ * (足元 y=0、正面 +z、中心 x/z=0)のモデル座標。手足は付けない。
+ */
+function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): any[] {
+  const eyes: any[] = [];
+  const put = (obj: any, x: number, y: number, z: number) => { obj.position.set(x, y, z); g.add(obj); return obj; };
+  const face = (eyeR: number, ex: number, ey: number, ez: number, my: number, mz: number, mouthColor: number) => {
+    [-1, 1].forEach((side) => {
+      eyes.push(put(makeFoodGlbEye(eyeR), side * ex, ey, ez));
+      put(makeFoodGlbCheek(eyeR * 0.65), side * ex * 1.55, ey - eyeR * 1.5, ez - 0.01);
+    });
+    put(makeFoodGlbMouth(eyeR * 0.85, mouthColor), 0, my, mz);
+  };
+  if (key === 'kagamiMochi') {
+    // 台(三方)の前面に顔。餅と橙・扇はそのまま見せる
+    face(0.062, w * 0.13, h * 0.3, d * 0.42, h * 0.21, d * 0.44, 0x7a3b2e);
+  } else if (key === 'takoyaki') {
+    // 箱の前面に顔。たこ焼きの山は蓋の手前に見える
+    face(0.068, w * 0.16, h * 0.2, d * 0.52, h * 0.11, d * 0.54, 0x7a3b2e);
+  } else if (key === 'ebiNigiri') {
+    // シャリの側面に顔。えびの縞は上に見せる
+    face(0.07, w * 0.16, h * 0.38, d * 0.48, h * 0.26, d * 0.5, 0x8a5a1e);
+  } else if (key === 'sushiNigiri') {
+    face(0.07, w * 0.15, h * 0.36, d * 0.48, h * 0.24, d * 0.5, 0x8a5a1e);
+  } else if (key === 'sushiEgg') {
+    // 海苔の帯を避けて玉子の左右に目、口は帯の下のシャリに
+    [-1, 1].forEach((side) => {
+      eyes.push(put(makeFoodGlbEye(0.075), side * w * 0.3, h * 0.68, d * 0.48));
+      put(makeFoodGlbCheek(0.05), side * w * 0.42, h * 0.55, d * 0.46);
+    });
+    put(makeFoodGlbMouth(0.065, 0x8a5a1e), 0, h * 0.3, d * 0.5);
+  } else if (key === 'bread') {
+    // 食パンの切り口に顔。カビパン海賊の目印にカビ斑点と海賊バンダナ
+    face(0.09, w * 0.2, h * 0.58, d * 0.5, h * 0.44, d * 0.52, 0x5a3418);
+    const moldMat = new THREE.MeshStandardMaterial({ color: 0x5f8f4a, roughness: 0.9, flatShading: true });
+    [[-0.3, 0.82], [0.26, 0.3], [-0.18, 0.18]].forEach(([fx, fy]) => {
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), moldMat);
+      spot.scale.set(1.2, 0.8, 0.35);
+      spot.position.set(w * fx, h * fy, d * 0.5);
+      spot.userData.skipCharacterPolish = true;
+      spot.userData.foodGlbProp = 'moldSpot';
+      g.add(spot);
+    });
+    const bandana = new THREE.Mesh(new THREE.TorusGeometry(w * 0.52, 0.07, 10, 24),
+      new THREE.MeshStandardMaterial({ color: 0x2a4a7a, roughness: 0.7, flatShading: true }));
+    bandana.rotation.x = Math.PI / 2 - 0.45;
+    bandana.position.set(0, h * 0.8, d * 0.1);
+    bandana.scale.set(1, d / Math.max(w, 0.01) * 0.62, 1);
+    bandana.userData.skipCharacterPolish = true;
+    bandana.userData.foodGlbProp = 'bandana';
+    g.add(bandana);
+  }
+  return eyes;
+}
+
+function buildFoodGlbModel(key: string): any | null {
+  const def = FOOD_GLB_DEFS[key];
+  if (!def) return null;
+  const slot = foodGlbAssets[key];
+  if (!slot || !slot.scene) {
+    loadFoodGlbAsset(key); // 先読み開始。今回は手組みモデルのまま
+    return null;
+  }
+  const root = slot.scene.clone(true);
+  root.traverse((o: any) => {
+    if (o && o.isMesh && o.material) {
+      o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m: any) => {
+        // Quaternius素材の材質色はリニア値で、そのままだと暗く沈むため戻す
+        if (def.srgb && m.color && typeof m.color.convertLinearToSRGB === 'function') m.color.convertLinearToSRGB();
+      });
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.userData.skipCharacterPolish = true;
+    }
+  });
+  const inner = new THREE.Group();
+  if (def.rotY) root.rotation.y = def.rotY;
+  inner.add(root);
+  const rawBox = new THREE.Box3().setFromObject(inner);
+  const rawHeight = rawBox.max.y - rawBox.min.y;
+  const rawWidth = rawBox.max.x - rawBox.min.x;
+  const rawDepth = rawBox.max.z - rawBox.min.z;
+  let w = 1, h = def.height, d = 1;
+  if (Number.isFinite(rawHeight) && rawHeight > 0.001 && rawWidth > 0.001) {
+    const s = Math.min(def.height / rawHeight, def.maxWidth / rawWidth);
+    inner.scale.setScalar(s);
+    inner.position.y = -rawBox.min.y * s;
+    inner.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
+    inner.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+    w = rawWidth * s;
+    h = rawHeight * s;
+    d = rawDepth * s;
+  }
+  const g = new THREE.Group();
+  g.add(inner);
+  g.userData.isFoodGlb = true;
+  g.userData.foodGlbKey = key;
+  const eyes = addFoodGlbFace(g, key, w, h, d);
+  g.userData.foodGlbEyes = eyes;
+  g.userData.setBlink = (blink: boolean | number) => {
+    const squash = typeof blink === 'number' ? blink : blink ? 0.12 : 1;
+    eyes.forEach((eye: any) => { eye.scale.y = squash; });
+  };
+  // 手足の自動追加を防ぐ。素材に手足は付けない。
+  const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };
+  g.userData.armL = dummy();
+  g.userData.armR = dummy();
+  g.userData.legL = dummy();
+  g.userData.legR = dummy();
+  const head = new THREE.Object3D();
+  head.position.set(0, h * 0.85, 0);
+  g.add(head);
+  g.userData.head = head;
+  g.userData.headGroup = head;
+  return g;
+}
+
+function installFoodGlbModels(): void {
+  const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
+  types.forEach((t: any) => {
+    const swap = t && FOOD_GLB_BY_NAME[t.name];
+    if (!swap) return;
+    if (swap.build && typeof t.build === 'function' && !t.build.__foodGlb) {
+      const original = t.build;
+      const key = swap.build;
+      const wrapped = function (this: any, ...args: any[]) {
+        const model = buildFoodGlbModel(key);
+        if (model) return model;
+        const fallback = original.apply(this, args);
+        if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'foodGlb:' + key;
+        return fallback;
+      };
+      (wrapped as any).__foodGlb = key;
+      t.build = wrapped;
+    }
+    if (swap.evolvedBuild && typeof t.evolvedBuild === 'function' && !t.evolvedBuild.__foodGlb) {
+      const original = t.evolvedBuild;
+      const key = swap.evolvedBuild;
+      const wrapped = function (this: any, ...args: any[]) {
+        const model = buildFoodGlbModel(key);
+        if (!model) {
+          const fallback = original.apply(this, args);
+          if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'foodGlb:' + key;
+          return fallback;
+        }
+        if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
+        return model;
+      };
+      (wrapped as any).__foodGlb = key;
+      t.evolvedBuild = wrapped;
+    }
+  });
+}
+
+(window as any).FOOD_GLB_DEFS = FOOD_GLB_DEFS;
+(window as any).FOOD_GLB_BY_NAME = FOOD_GLB_BY_NAME;
+(window as any).loadFoodGlbAsset = loadFoodGlbAsset;
+(window as any).isFoodGlbAssetReady = isFoodGlbAssetReady;
+(window as any).buildFoodGlbModel = buildFoodGlbModel;
+(window as any).installFoodGlbModels = installFoodGlbModels;
+installFoodGlbModels();

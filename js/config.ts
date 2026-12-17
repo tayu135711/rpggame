@@ -1732,6 +1732,10 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'チーズケーキの精':     { role: 'heal', name: 'とろけるチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
   'バタークロワッサンぼうや': { role: 'buff', name: 'バターの香り号令', atkBuffMult: 1.28, spdBuffMult: 1.12, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくと すばやさを 3ターン上げる' },
   'アボカドの精':         { role: 'buff', name: 'もりもりグリーンガード', defBuffMult: 0.72, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
+  // 2026/12/17 追加: GLB素材6点の新種3体の専用とくぎ。
+  'かがみもちさま':       { role: 'buff', name: '新年のめでたい号令', atkBuffMult: 1.25, defBuffMult: 0.85, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを上げ、うけるダメージを 3ターンへらす' },
+  'えびにぎり坊や':       { role: 'attack', name: 'ぷりぷりえびラッシュ', dmgMult: 1.35, mpCost: 10, effectElement: 'water', motion: 'jump', desc: '単体に ぷりぷりの連続こうげき' },
+  'たまごにぎり坊や':     { role: 'heal', name: 'ふんわり玉子ケア', healPct: 0.5, target: 'single', targetKind: 'alive', mpCost: 9, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
@@ -2657,6 +2661,10 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'チーズケーキの精':       { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'バタークロワッサンぼうや': { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'アボカドの精':           { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  // GLB素材6点の新種。鏡餅は日持ちする賞味期限型、にぎり2体は生もの・玉子で短め。
+  'かがみもちさま':         { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
+  'えびにぎり坊や':         { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'たまごにぎり坊や':       { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
 };
 
 /* ---------------------------------------------------------
@@ -3967,7 +3975,7 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
  */
 const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   1: [0, 2, 3, 4, 5],
-  2: [6, 7, 8],
+  2: [6, 7, 8, 87], // 87=かがみもちさま(2026/12/17 GLB新種、和菓子)
   3: [10, 11, 12, 86], // 86=アボカドの精(2026/12/14 Mint新種、野菜・果物)
   // 2026/12/09 変更(監視監査): 1種だけだったため、カニマンと水しぶきの分身を加えた。
   // プール平均は HP81.3/攻撃15.3 で、S3帯(74前後)とS5帯(79.2)のあいだに収まる。
@@ -3977,7 +3985,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // パーティも先頭順に取る)。プール平均は HP79.2/攻撃14.7 で旧(80/15)とほぼ同じ帯。
   // フィールド出現の重み付けは maze-stage5.ts の STAGE5_ENEMY_POOL 側で付ける。
   5: [16, 12, 14, 18, 22, 10],
-  6: [18, 19, 20, 21, 22],
+  6: [18, 19, 20, 21, 22, 88, 89], // 88=えびにぎり坊や・89=たまごにぎり坊や(2026/12/17 GLB新種、お寿司)
   7: [24, 25, 26, 27, 28],
   8: [30, 31, 32, 33, 34, 85], // 85=バタークロワッサンぼうや(2026/12/14 Mint新種、パン)
   // 2026/12/08 追加(監視監査): ステージ9(深海の城)・10もプール未登録で、増援の40%が
@@ -4030,7 +4038,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // 2026/11/21 追加: イベント第1章の難破船(ステージ番号101。STAGES には載せない特別枠)
   101: [56, 57, 58, 77, 78, 79],
   // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚をあげると解放。敵は魚介の顔ぶれ
-  105: [18, 19, 20, 21, 22],
+  105: [18, 19, 20, 21, 22, 88, 89],
   // 第2章「忘れられた倉庫」(ステージ番号102)
   102: [61, 62, 63, 83], // 83=ゆでたまごぼうや(2026/12/14 Mint新種、卵・乳製品)
   // 第3章「おかし工房の市場」(2026/12/04 専用化: 専用敵2種+市場の常連パン2種)

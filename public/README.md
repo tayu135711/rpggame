@@ -32,6 +32,9 @@ https://github.com/tayu135711/rpggame
 - 3D models by Mint (CC0) — ゆで卵・チーズケーキ・クロワッサン・アボカド（目・口の追加と大きさなどを改変、modified）
 - "Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0（大きさなどを改変）
 - "The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0（大きさなどを改変）
+- "kagami-mochi" by sugamo (https://poly.pizza/m/34UzqvW-77k), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- "Takoyaki" by sugamo (https://poly.pizza/m/dKZ84zp5T6O), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人
 - Three.js は MIT ライセンスです

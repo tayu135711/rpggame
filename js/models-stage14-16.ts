@@ -484,8 +484,9 @@ function buildAlmondTofuSprite(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
 
   const tofuMat = new THREE.MeshStandardMaterial({
-    color: 0xfff4df, flatShading: true, roughness: 0.24,
-    transparent: true, opacity: 0.88,
+    // 2026/12/17 微調整(夜間点検): 体色を白寄りにし、透けで灰色に沈まないようにする
+    color: 0xffffff, flatShading: true, roughness: 0.24,
+    transparent: true, opacity: 0.95,
   });
   const tofu = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.68, 0.7), tofuMat);
   tofu.position.y = 0.48;
@@ -511,7 +512,8 @@ function buildAlmondTofuSprite(opts: { ally?: boolean } = {}) {
   g.add(mint);
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0x5a1830 });
-  [-0.16, 0.16].forEach(ex => {
+  // 2026/12/17 微調整(夜間点検): 目間隔を少し狭める
+  [-0.12, 0.12].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
     eye.position.set(ex, 0.5, 0.36);
     g.add(eye);
@@ -948,22 +950,25 @@ function buildRottenOnigiri(opts: { ally?: boolean } = {}) {
   // カビの斑点
   const moldMat = new THREE.MeshStandardMaterial({ color: 0x4a7a2e, flatShading: true, roughness: 0.8 });
   const moldMat2 = new THREE.MeshStandardMaterial({ color: 0x77994a, flatShading: true, roughness: 0.8 });
-  [[-0.2, 0.62, 0.3, 0.09], [0.22, 0.5, 0.28, 0.07], [0.02, 0.78, 0.18, 0.08], [-0.3, 0.35, 0.12, 0.06], [0.3, 0.68, 0.05, 0.06]].forEach(([x, y, z, r], i) => {
+  // 斑点は顔(目・口)のまわりを避けて置く(2026/12/17 夜間点検)
+  [[-0.28, 0.72, 0.2, 0.09], [0.28, 0.42, 0.22, 0.07], [0.02, 0.8, 0.16, 0.08], [-0.3, 0.35, 0.12, 0.06], [0.3, 0.68, 0.05, 0.06]].forEach(([x, y, z, r], i) => {
     const spot = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), i % 2 ? moldMat2 : moldMat);
     spot.position.set(x!, y!, z!);
     g.add(spot);
   });
-  // ぐったりした目(黒)と口
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, flatShading: true });
+  // ぐったりした目(黒)と口(2026/12/17 修正・夜間点検: 海苔とカビ斑点に
+  // 埋もれて読めなかったため、目を大きくして海苔より上のご飯の面へ移し、
+  // 口も海苔の上端より上へ出す。体の向きは変えない)
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, flatShading: true });
   [-1, 1].forEach(side => {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.03), eyeMat);
-    eye.position.set(side * 0.14, 0.52, 0.4);
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.03), eyeMat);
+    eye.position.set(side * 0.13, 0.6, 0.4);
     eye.rotation.z = side * 0.45;
     g.add(eye);
   });
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.05, 7, 5), eyeMat);
-  mouth.scale.set(1.4, 0.5, 0.4);
-  mouth.position.set(0, 0.36, 0.42);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 5), eyeMat);
+  mouth.scale.set(1.4, 0.55, 0.4);
+  mouth.position.set(0, 0.5, 0.42);
   g.add(mouth);
   return g;
 }

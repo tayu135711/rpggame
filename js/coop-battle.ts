@@ -3345,10 +3345,17 @@ function coopMemberIconUrl(memberId: string): string {
   const cacheKey = `${memberId}:${snap.typeName}:${snap.name}:${snap.evolved ? 'e' : 'n'}`;
   if (coopMemberIconCache[cacheKey]) return coopMemberIconCache[cacheKey]!;
   let url = '';
+  let fighter: any = null;
   try {
-    url = coopFighterIcon(coopBuildBattleFighter(coopNormalizeSnapshot(snap, memberId), 0));
+    fighter = coopBuildBattleFighter(coopNormalizeSnapshot(snap, memberId), 0);
+    url = coopFighterIcon(fighter);
   } catch (err) { url = ''; }
-  if (url) coopMemberIconCache[cacheKey] = url;
+  // 2026/12/17 修正(夜間点検・協力): 素材読み込み前の手組み姿アイコンを
+  // ここで固定すると、素材到着後もロビーの顔だけ手組み姿のまま残る。
+  // getFighterIconUrl は手組み姿のとき fighter._iconUrl に残さない
+  // (party.ts の isAssetFallbackCapture 保護)ので、残ったときだけ
+  // こちらにもキャッシュする。表示自体は従来どおり返す。
+  if (url && fighter && fighter._iconUrl === url) coopMemberIconCache[cacheKey] = url;
   return url;
 }
 

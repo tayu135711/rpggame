@@ -111,11 +111,14 @@ function buildAnpanJizo() {
   const arms = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), armMat);
   arms.position.set(0, 0.22, 0.3);
   g.add(arms);
-  // 目(伏し目がちで穏やかな表情)
+  // 目(伏し目がちで穏やかな表情。2026/12/17 修正・夜間点検:
+  // 薄箱で見えなかったため、伏し目の形のまま大きくする)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0e05 });
   [-0.13, 0.13].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02), eyeMat);
-    eye.position.set(ex, 0.4, 0.38); // 2026/12/03 修正(du): 体の表面(z=0.372)の前に出す
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.032, 0.02), eyeMat);
+    // 法衣の帯(sculpt側のトーラス、y=0.35前後)に隠れないよう帯より上へ出す
+    eye.position.set(ex, 0.47, 0.355);
+    eye.rotation.z = ex < 0 ? -0.18 : 0.18;
     g.add(eye);
   });
   return g;

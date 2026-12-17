@@ -960,6 +960,9 @@ function assetFallbackNowReady(model: any): boolean {
   const key = pending.slice(sep + 1);
   if (kind === 'mint') return typeof w.isMintMonsterAssetReady === 'function' && !!w.isMintMonsterAssetReady(key);
   if (kind === 'food') return typeof w.isFoodMonsterAssetReady === 'function' && !!w.isFoodMonsterAssetReady(key);
+  // 2026/12/17 修正(夜間点検・図鑑): 新GLB6種(foodGlb)の判定が無く、素材到着後も
+  // 図鑑ビューア・常駐表示が手組み姿のまま残っていた
+  if (kind === 'foodGlb') return typeof w.isFoodGlbAssetReady === 'function' && !!w.isFoodGlbAssetReady(key);
   if (kind === 'kenney-mini') return typeof w.isKenneyMiniAssetReady === 'function' && !!w.isKenneyMiniAssetReady(key);
   return false;
 }

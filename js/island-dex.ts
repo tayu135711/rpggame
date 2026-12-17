@@ -1594,7 +1594,7 @@ function renderBoxRoster(justSwitched = false) { // loop55島: タブ切替の�
   const autoEquipBtnEl = document.getElementById('btn-auto-equip');
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
   const openBoxBtnEl = document.getElementById('btn-open-box');
-  if (openBoxBtnEl) openBoxBtnEl.textContent = '← パーティへ戻る';
+  if (openBoxBtnEl) openBoxBtnEl.style.display = 'none';
   denpaRosterTab = 'box';
   updatePartyScreenTabs(null);
   partyDetailOpen = false;

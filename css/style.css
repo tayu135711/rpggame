@@ -20538,3 +20538,24 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .nt-field-hud-item .nt-evidence-icon { width: 24px; height: 24px; }
   .nt-field-action { padding: 7px 13px; }
 }
+
+/* 2026/12/17 修正(実機指摘): 見た目選択の下部固定バーが見た目カードと重なっていた。
+   本体に下部余白を確保し、カードを詰めて一画面に収める。テキスト量も減らす */
+#appearance-box .appearance-body { padding-bottom: 64px; }
+#appearance-box .appearance-footer span { display: none; }
+#appearance-box .appearance-footer { justify-content: flex-end; }
+.appearance-name-note { display: none; }
+@media (max-height: 760px) {
+  #appearance-box .appearance-body { padding-bottom: 58px; }
+  .appearance-stage { min-height: 160px; }
+  .appearance-choice-thumb { width: 42px; height: 42px; }
+  .appearance-gender { min-height: 40px; }
+  #appearance-name-input { padding: 7px 10px; }
+}
+@media (max-height: 520px) {
+  #appearance-box .appearance-body { padding-bottom: 52px; }
+  .appearance-stage { min-height: 90px; }
+  .appearance-choice-thumb { width: 28px; height: 28px; }
+  .appearance-heading h2 { font-size: 14px; }
+  .appearance-group-label { line-height: 1.2; }
+}

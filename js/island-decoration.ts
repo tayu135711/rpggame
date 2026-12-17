@@ -960,14 +960,11 @@ function updateDecorationEditorUI(): void {
   setDecorationActionBtn(pickBtn, !placementActive);
   setDecorationActionBtn(moveBtn, showSelectionActions);
   setDecorationActionBtn(rotateBtn, showSelectionActions && !!info?.canRotate);
-  // 2026/12/17 変更(要望): 常時見せるボタンは「家具をえらぶ」「しまう」「おわる」の3つ。
-  // 「しまう」は常時表示し、片付けられる家具を選んでいるときだけ押せるようにする。
-  // 「動かす」「まわす」「やめる」「元に戻す」は必要な場面だけ小さく出す。
+  // 2026/12/17 変更(実機指摘): 常時見せるボタンは「家具をえらぶ」「おわる」の2つ。
+  // 「しまう」「動かす」「まわす」「やめる」「元に戻す」は必要な場面だけ小さく出す。
   // 配置判定・セーブ形式・家具の操作自体は変えない。
-  if (removeBtn) {
-    removeBtn.style.display = 'inline-flex';
-    (removeBtn as HTMLButtonElement).disabled = !(showSelectionActions && !!info?.canRemove);
-  }
+  setDecorationActionBtn(removeBtn, showSelectionActions && !!info?.canRemove);
+  if (removeBtn) (removeBtn as HTMLButtonElement).disabled = false;
   setDecorationActionBtn(deselectBtn, showSelectionActions);
   if (undoBtn) {
     const undoCount = typeof decorationUndoStack !== 'undefined' ? decorationUndoStack.length : 0;

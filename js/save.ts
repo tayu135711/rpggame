@@ -2440,6 +2440,7 @@ function deleteSave(): void {
   // 以前は本体だけ消していたため、削除後にバックアップが残り続けた。
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (err) { /* noop */ }
+  try { localStorage.removeItem(`${SAVE_KEY}_conflictBackup`); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_savedAt`); } catch (err) { /* noop */ }
   // 2026/12/14 追加(複数タブ対策): このタブが意図的に消したので基準は「セーブ無し」。
   // 別タブがこの後に保存したら、このタブの保存は複数タブ判定で止まる。

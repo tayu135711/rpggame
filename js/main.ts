@@ -799,12 +799,13 @@ function computeBossDialoguePlayerShot(opts: {
   const sideX = axisZ * sign;
   const sideZ = -axisX * sign;
   const back = Math.max(1.0, Math.min(1.45, 0.8 + opts.bossSpan * 0.14));
-  // 横へしっかりずらす。ケーキ王のような横に広いボスでは、少しの
-  // ずらしだと頭頂が画面を覆って主人公が隠れる(2026/12/17 実測)
-  const sideOff = Math.max(1.35, Math.min(3.4, 0.9 + opts.bossSpan * 0.55));
+  // 横へずらしつつ、ボスの頭頂より上から見る。横に広いボス(ケーキ王)は
+  // 横ずらしだけだと体に主人公が隠れ、低すぎると頭頂が画面を覆う
+  // (2026/12/17 実測で両方確認し、この組み合わせに落ち着けた)
+  const sideOff = Math.max(1.2, Math.min(3.0, 0.8 + opts.bossSpan * 0.45));
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
-  const camY = Math.max(2.45, Math.min(3.9, opts.bossHeight * 0.72 + 0.6));
+  const camY = Math.max(3.1, Math.min(4.6, opts.bossHeight + 1.0));
   // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
   const lookX = opts.playerX - axisX * 0.35;
   const lookZ = opts.playerZ - axisZ * 0.35;

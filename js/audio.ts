@@ -782,6 +782,15 @@ const BGM_TRACK_GAIN: Record<string, number> = {
   'ending.bin': 0.510, // -10.16 LUFS (2026/12/10 PeriTune「PV_Emotional」)
   'village.bin': 0.496, // -9.91 LUFS (2026/12/10 PeriTune「Village_Fete」)
   'stage9.bin': 0.505, // -10.08 LUFS (2026/12/10 PeriTune「Limpid_Water」)
+  // 2026/12/16 BGM8曲: ループ版音源をmp3化した実測LUFSから -16 LUFS 基準へ換算
+  'conjurer.bin': 0.391, // -7.85 LUFS (PeriTune「Conjurer」)
+  'punipuni.bin': 0.695, // -12.84 LUFS (音楽の卵「ぷにぷに警報」)
+  'tatami.bin': 0.614, // -11.77 LUFS (音楽の卵「畳の上の死闘」)
+  'warning.bin': 0.483, // -9.68 LUFS (音楽の卵「わーにんぐ！」)
+  'goshin.bin': 0.539, // -10.63 LUFS (音楽の卵「護身」)
+  'encount.bin': 0.568, // -11.08 LUFS (音楽の卵「えんかうんとっ」)
+  'shinrisen.bin': 0.487, // -9.75 LUFS (音楽の卵「心理戦」)
+  'fight.bin': 0.671, // -12.53 LUFS (音楽の卵「ファイッ」)
 };
 let bgmTrackGainFactor = 1;
 function setBgmTrackGainForSrc(src?: string): void {
@@ -821,6 +830,9 @@ const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
   'stage_clear.bin': { start: 0.104, end: 10.570 },
   // 2026/12/13 実測(しんかい封印海域BGM): Dim2 は頭0.331秒・末尾299.659〜301.360秒の無音。
   'sail_area4.bin': { start: 0.331, end: 299.659 },
+  // 2026/12/16 実測(BGM8曲): silencedetect(-50dB)で頭・末尾の無音があったのは
+  // fight.bin の頭0.109秒だけ。他7曲は無音なし(ループ版音源のため継ぎ目そのまま)。
+  'fight.bin': { start: 0.109, end: 63.551 },
 };
 let bgmLoopWatcherStarted = false;
 function bgmLoopPointFor(file: string): { start: number; end: number } | null {

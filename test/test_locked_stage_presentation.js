@@ -59,9 +59,9 @@ check('解放済みイベントは敵チップを出す',
 check('未解放の解放条件説明は長文を付けない',
   !direct.includes('条件を満たすとイベントタブから出発できるようになります'));
 check('未解放ではジオラマを生成しない (暗転でもシルエットが読めるため)',
-  direct.includes('const diorama = unlocked && typeof (window as any).getStagePreviewDioramaUrl'));
+  direct.includes('const diorama = unlocked && stageNo !== 106 && typeof (window as any).getStagePreviewDioramaUrl'));
 check('未解放では推奨Lvの数値を出さない',
-  direct.includes("!unlocked ? 'イベント / ？？？' : levelInfo"));
+  direct.includes("!unlocked ? 'イベント / ？？？' : stageNo === 106 ? 'イベント / 戦闘なし' : levelInfo"));
 check('未解放の説明はカードと同じ目的1行だけにする',
   direct.includes('const purposes: Record<number, string>')
   && direct.includes('unlocked ? (descriptions[stageNo]')

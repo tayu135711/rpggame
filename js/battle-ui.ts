@@ -2878,16 +2878,21 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 通常戦闘は戦闘BGMに切り替える(ボス戦は既にボスの間でボスBGMが鳴っているのでそのまま)
   // 2026/12/05 変更: 全ステージ共通の battle.mp3 から、ステージのテーマで解決する
   // getBattleBgm(ステージ番号) に変更(緊張グループのステージでは strong_enemy が流れる)。
-  if (!enemy.isBoss && !(enemy as any).isArenaBattle && typeof window.playBgm === 'function' && window.BGM_PATHS) {
-    const battleBgm = (typeof window.getBattleBgm === 'function')
-      ? window.getBattleBgm(currentStageNo ?? 1)
-      : window.BGM_PATHS.battle;
-    window.playBgm(battleBgm);
-  }
-  // 2026/12/08 追加(アリーナ作り直しC): アリーナは通常戦闘と差別化し、
-  // ボス戦系の既存曲(boss3)を流す。新規音源は足さない。
-  if ((enemy as any).isArenaBattle && typeof window.playBgm === 'function' && window.BGM_PATHS) {
-    window.playBgm(window.BGM_PATHS.boss3 || window.BGM_PATHS.boss1 || window.BGM_PATHS.battle);
+  // 2026/12/16 変更(BGM8曲): 場面ごとの専用曲を優先する。協力は下の協力分岐が
+  // 上書きするためここでは触らない(ファイッを協力へ広げない)。
+  if (!(enemy as any).isCoopBattle && typeof window.playBgm === 'function' && window.BGM_PATHS) {
+    if ((enemy as any).isArenaBattle || (enemy as any).isTrainerBattle) {
+      // アリーナ・トレーナー戦: 音楽の卵「ファイッ」(対戦と共通)
+      window.playBgm(window.BGM_PATHS.fight || window.BGM_PATHS.battle);
+    } else if ((enemy as any).isNightmareClown) {
+      // ピエロ戦闘(悪夢のポップコーンピエロ): PeriTune「Conjurer」
+      window.playBgm(window.BGM_PATHS.clown || window.BGM_PATHS.battle);
+    } else if (!enemy.isBoss) {
+      const battleBgm = (typeof window.getBattleBgm === 'function')
+        ? window.getBattleBgm(currentStageNo ?? 1)
+        : window.BGM_PATHS.battle;
+      window.playBgm(battleBgm);
+    }
   }
   // 2026/12/08 追加(協力戦闘統合): 協力ボス戦は通常ボス戦と同じくボスBGMを流す
   // (難易度ごとの既存曲。coop-battle.ts が enemy.coopBgmKey を付ける)。

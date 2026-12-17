@@ -533,6 +533,32 @@ const _camTargetVel = new THREE.Vector3();
 const _camLookTargetVel = new THREE.Vector3();
 let camSmoothActive = false;
 let camPrevUpdateAt = 0;
+// 2026/12/17 追加: 迷路の釣りゲートで投げたら目印側へ寄せ、
+// 決着・中断・解決後は元のフィールド構図へ戻す。寄り量は島・海上と
+// 同じ共通計算で、「画面のゆれ」と reduced-motion に連動する。
+const mazeFishingCameraTransition = (typeof (window as any).createFishingCameraTransition === 'function')
+  ? (window as any).createFishingCameraTransition()
+  : { amount: 0, from: 0, to: 0, elapsedMs: 0, durationMs: 1 };
+let mazeFishingCameraShift = {
+  posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0,
+};
+let mazeFishingCameraWasActive = false;
+function resetMazeFishingCameraFocus(): void {
+  if (typeof (window as any).resetFishingCameraTransition === 'function') {
+    (window as any).resetFishingCameraTransition(mazeFishingCameraTransition);
+  } else {
+    mazeFishingCameraTransition.amount = 0;
+    mazeFishingCameraTransition.from = 0;
+    mazeFishingCameraTransition.to = 0;
+    mazeFishingCameraTransition.elapsedMs = 0;
+    mazeFishingCameraTransition.durationMs = 1;
+  }
+  mazeFishingCameraShift = { posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0 };
+  mazeFishingCameraWasActive = false;
+}
+if (typeof window !== 'undefined') {
+  (window as any).resetMazeFishingCameraFocus = resetMazeFishingCameraFocus;
+}
 // トロッコ用カメラバネの1フレーム分。目標速度を見込む臨界減衰で、
 // 等速走行では遅れず、速度の跳ねだけが丸まる。積分は小さい刻みに
 // 分ける: 1フレームを丸ごと積分すると、低FPS・間隔ばらつき時に
@@ -1445,6 +1471,34 @@ function updateCamera(frameDt?: number) {
     }
   }
   _camTarget.copy(player.position).add(_camOffset);
+  _camLookTarget.copy(player.position);
+  _camLookTarget.y += 0.6;
+  // 2026/12/17 追加: 迷路の釣りゲートで投げたら目印側へ寄せ、決着後は戻す。
+  // 移動量は投げた瞬間の通常構図で固定し、中断して歩き出しても
+  // 目印へ引っ張られない。迷宮クランプはこの後で従来どおり効かせる。
+  const mazeFishingFocus = (typeof (window as any).getMazeFishingCameraFocus === 'function')
+    ? (window as any).getMazeFishingCameraFocus() : null;
+  const mazeFishingCameraActive = !!(mazeFishingFocus && mazeFishingFocus.active);
+  if (mazeFishingCameraActive && !mazeFishingCameraWasActive && mazeFishingFocus
+    && typeof (window as any).fishingCameraShiftFor === 'function') {
+    mazeFishingCameraShift = (window as any).fishingCameraShiftFor(
+      _camTarget, _camLookTarget, mazeFishingFocus, 0.12, 0.5);
+  }
+  mazeFishingCameraWasActive = mazeFishingCameraActive;
+  const mazeFishingCameraAmount = (typeof (window as any).stepFishingCameraTransition === 'function')
+    ? (window as any).stepFishingCameraTransition(
+      mazeFishingCameraTransition,
+      mazeFishingCameraActive,
+      camDt,
+      mazeFishingCameraActive ? 850 : 900,
+    )
+    : 0;
+  _camTarget.x += mazeFishingCameraShift.posX * mazeFishingCameraAmount;
+  _camTarget.y += mazeFishingCameraShift.posY * mazeFishingCameraAmount;
+  _camTarget.z += mazeFishingCameraShift.posZ * mazeFishingCameraAmount;
+  _camLookTarget.x += mazeFishingCameraShift.lookX * mazeFishingCameraAmount;
+  _camLookTarget.y += mazeFishingCameraShift.lookY * mazeFishingCameraAmount;
+  _camLookTarget.z += mazeFishingCameraShift.lookZ * mazeFishingCameraAmount;
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
     const shake = getFoodPoisonShakeOffset();
@@ -1476,8 +1530,6 @@ function updateCamera(frameDt?: number) {
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
   // トロッコ乗車中だけは速度つきのバネで追従し、フレーム落ちや角での
   // 小さな速度変化が画面の揺れにならないようにする(等速では遅れない)。
-  _camLookTarget.copy(player.position);
-  _camLookTarget.y += 0.6;
   if ((window as any).stage16TrolleyRiding) {
     if (!camSmoothActive) {
       _camSmoothPos.copy(_camTarget);
@@ -2215,7 +2267,9 @@ function animate() {
       const isDashing = typeof window.updateDashStamina === 'function'
         ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput, player)
         : wantsDash && movingInput && !onHoneyTrap;
-      const dashMult = isDashing ? 1.45 : 1.0;
+      // 2026/12/17: 倍率は1フレームで跳ばさずなめらかに寄せる(定常1.45・スタミナ判定は不変)
+      const dashMult = typeof window.dashSpeedMultiplier === 'function'
+        ? window.dashSpeedMultiplier(dt, isDashing) : (isDashing ? 1.45 : 1.0);
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
       const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
       // 2026/12/09 追加(わな): はちみつ粘着床の上では移動速度が半分
@@ -2332,6 +2386,7 @@ function animate() {
       }
     }
     if (!hasMovement && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
+    if (!hasMovement && typeof window.dashSpeedMultiplier === 'function') window.dashSpeedMultiplier(dt, false);
     // 2026/12/12 追加(詰み不具合4): 入力が無くても、動く壁などが
     // 食い込んできた場合は押し出して解消する(立てる場所では何もしない)
     if (!hasMovement) depenetrateFieldPosition();

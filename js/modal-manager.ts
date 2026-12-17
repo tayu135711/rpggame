@@ -443,7 +443,7 @@ function isAnyModalOpen(): boolean {
 // コード生成で .modal-overlay クラスが無く、共通検出から漏れて表示中も
 // フィールド時間が進んでいた。IDで走査対象へ載せる(見た目のCSSは
 // インライン指定のまま変えないためクラスは付けない)。
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal';
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #nutrition-trial-overlay';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;

@@ -6633,17 +6633,6 @@ const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' | 'ef
   { key: 'manpukuHat', kind: 'effectEquip' },
   { key: 'moistNecklace', kind: 'effectEquip' },
   { key: 'stickyApron', kind: 'effectEquip' },
-  { key: 'figurehead_star', kind: 'shipPart' },
-  { key: 'sail_big', kind: 'shipPart' },
-  { key: 'cannon_bronze', kind: 'shipPart' },
-  { key: 'hull_sturdy', kind: 'shipPart' },
-  { key: 'sail_stripe', kind: 'shipPart' },
-  { key: 'hull_candy', kind: 'shipPart' },
-  { key: 'figurehead_whale', kind: 'shipPart' },
-  { key: 'cannon_silver', kind: 'shipPart' },
-  { key: 'figurehead_moon', kind: 'shipPart' },
-  { key: 'hull_gold', kind: 'shipPart' },
-  { key: 'cannon_gold', kind: 'shipPart' },
 ];
 
 /**

@@ -65,21 +65,15 @@ slots.forEach(slot => {
 });
 check('キーは重複しない', new Set(defs.map(d => d.key)).size === defs.length);
 check('全品に名前と説明がある', defs.every(d => d.name && d.desc));
-check('店売り品は7品で値段がある', defs.filter(d => d.price).length === 7 && defs.filter(d => d.price).every(d => d.price > 0));
+check('店売り品は14品で値段がある', defs.filter(d => d.price).length === 14 && defs.filter(d => d.price).every(d => d.price > 0));
 // 2026/12/08 変更: 店売りの基本4品も金の宝箱で出るようになり、宝箱品は11品。2026/12/13 食べ物3種で14品
-check('宝箱品は14品で解禁ステージがある', defs.filter(d => d.chestMinStage).length === 14 && defs.filter(d => d.chestMinStage).every(d => d.chestMinStage >= 1));
-check('基本4品は店売りと宝箱の両方で手に入る',
-  ['hull_sturdy', 'cannon_bronze', 'sail_big', 'figurehead_star']
-    .every(k => { const d = ctx.getShipPartDef(k); return d.price > 0 && d.chestMinStage >= 1; }));
-check('基本4品の宝箱解禁ステージは 2/2/3/4',
-  ctx.getShipPartDef('figurehead_star').chestMinStage === 2
-  && ctx.getShipPartDef('sail_big').chestMinStage === 2
-  && ctx.getShipPartDef('cannon_bronze').chestMinStage === 3
-  && ctx.getShipPartDef('hull_sturdy').chestMinStage === 4);
-check('基本品の入手先表示は店と宝箱の両方',
-  ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_big')) === 'ムキムキマンの店 / 金の宝箱'
-  && ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_stripe')) === '金の宝箱の目玉'
-  && ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_spirit')) === '試練のごほうび');
+check('コインで買える部品は金の宝箱から出ない', defs.filter(d => d.chestMinStage).length === 0);
+check('特別品だけ店売りでない',
+  defs.filter(d => !d.price).map(d => d.key).sort().join(',') === 'figurehead_gate,sail_spirit');
+check('入手先表示は店・試練・20連戦',
+  ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_big')) === 'ムキムキマンの店'
+  && ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_spirit')) === '試練のごほうび'
+  && ctx.shipPartSourceLabel(ctx.getShipPartDef('figurehead_gate')) === '20連戦制覇');
 check('EX品は sail_spirit だけ', defs.filter(d => d.exBaseStage).map(d => d.key).join(',') === 'sail_spirit');
 check('帆の速度倍率は 1.10/1.15/1.20', ['sail_big', 'sail_stripe', 'sail_spirit'].map(k => ctx.getShipPartDef(k).speedMult).join(',') === '1.1,1.15,1.2');
 
@@ -148,7 +142,7 @@ check('買うと所持して自動で付く',
   ctx.ownsShipPart('hull_sturdy') && ctx.getEquippedShipParts().hull === 'hull_sturdy');
 check('所持済みは買えない', ctx.buyShipPart('hull_sturdy') === false);
 check('コイン不足では買えない', ctx.buyShipPart('sail_big') === false);
-check('宝箱品は店で買えない', ctx.buyShipPart('hull_candy') === false);
+check('コイン不足の元宝箱品は買えない', ctx.buyShipPart('hull_candy') === false);
 ctx.restoreShipPartsSaveState(undefined);
 
 /* ---------- (f) 見た目への反映 (本物の船モデル) ---------- */

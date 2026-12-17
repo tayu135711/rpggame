@@ -164,7 +164,7 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
   check('同じ敵の撃破処理は2回走らない(defeatHandled)', /if \(\(e as any\)\.defeatHandled\) return;/.test(defeated));
   // ボス先倒し時のクリア(分身・召喚が残ると勝利が走らない)
   check('ボスを倒した・つかまえたとき、呼んだ敵(分身・召喚)が消える',
-    /if \(e\.isBoss\) removeBossSummonedMinions\(e\)/.test(defeated)
+    /if \(e\.isBoss \|\| \(e as any\)\.isGuardBoss\) removeBossSummonedMinions\(e\)/.test(defeated)
     && /removeBossSummonedMinions/.test(sliceBetween(commandsSrc, 'async function executeCapture', 'let pendingRecruits')));
   const removeMinions = sliceBetween(commandsSrc, 'function removeBossSummonedMinions', 'function handleEnemyDefeated');
   check('消えるのは isSummoned の敵だけ(経験値・コインは付かない)', /\(m as any\)\.isSummoned/.test(removeMinions) && /removeEnemyFromBattle\(m\)/.test(removeMinions));

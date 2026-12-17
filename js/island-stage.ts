@@ -2829,6 +2829,11 @@ window.consumeStamina      = consumeStamina;
 let sakuraWelcomeWatchId: ReturnType<typeof setTimeout> | null = null;
 
 function openIslandOverlay() {
+  // 2026/12/17 修正(夜間点検): ステージ選択を開いた時点で港の回答済みにする
+  // 変更(PR #602)で、ステージから島へ戻っても港の出発確認が出なくなっていた。
+  // 島へ戻るたびに回答済みを解き、港でまたたずねられるようにする
+  // (同じ滞在中にステージ選択を閉じたときの再表示防止は維持される)。
+  portPromptAnswered = false;
   // 2026/12/10 追加(設定の効き点検): 島へ戻るたびに通貨・胃袋の表示を実数へ合わせ直す。
   // 付与側で表示更新を漏らした経路があっても、島の表示が古いまま残らないようにする。
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();

@@ -1193,6 +1193,22 @@ function makeProgressedSave() {
     // 短いコードは通信せず16文字と案内
     await ev(`cloudRedeem('ABCD')`);
     check('短いコードは16文字と案内する', toastText().includes('16文字'), toastText());
+    check('短いコードでは発行元を確認するよう案内する', toastText().includes('前の端末で発行したコード'), toastText());
+
+    // redeem失敗上限429は待ち時間とコードが無効でないことを案内する
+    window.fetch.setRedeemFailure(429);
+    await ev(`cloudRedeem('ABCD-EFGH-JKMN-PQRS')`);
+    check('redeem429は10分ほど待つよう案内する', toastText().includes('10分ほど待って'), toastText());
+    check('redeem429はコードが無効でないと案内する', toastText().includes('コードは無効になっていません'), toastText());
+    window.fetch.setRedeemFailure(0);
+
+    // redeem無効400は次の手順(前の端末で再発行)を案内する
+    window.fetch.setRedeemFailure(400);
+    await ev(`cloudRedeem('ABCD-EFGH-JKMN-PQRS')`);
+    check('redeem400は正しくないと伝える', toastText().includes('引き継ぎコードが 正しくありません'), toastText());
+    check('redeem400は前の端末で新しいコードを発行するよう案内する',
+      toastText().includes('前の端末で新しいコードを発行してください'), toastText());
+    window.fetch.setRedeemFailure(0);
 
     // 全角コードでも引き継げる
     await ev(`cloudIssueCode()`);

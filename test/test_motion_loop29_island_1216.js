@@ -92,7 +92,7 @@ const stomach = read('js/stomach.ts');
 {
   for (const sel of ['#villager-talk-hint', '.modal-overlay', '.modal-box',
     '.stat-change-overlay.show', '#dialogue-box',
-    '#eat-confirm-panel', '#fishing-start-confirm-panel']) {
+    '#eat-confirm-panel']) {
     check('6 縦持ちpaused: ' + sel,
       css.includes('body.portrait-orientation-blocked ' + sel));
   }

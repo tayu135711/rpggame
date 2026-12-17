@@ -1876,9 +1876,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
         ? String(pvpType.ultimateMotion || '') : '';
       const PVP_SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+      // 2026/12/17 修正: 旧版の相手から一本釣りスラッシュが slash で届いても、
+      // 竿・糸・針の釣りモーションで再生する(長さ・当たる瞬間は slash と同じ)。
       const pvpSkillMotion = pvpUltimateMotion
         ? (pvpUltimateMotion === 'breath' ? 'breath'
           : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
+        : pvpSkill?.name === '一本釣りスラッシュ' ? 'fishing'
         : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing', 'dragonClaw', 'dragonRoar'].includes(pvpSkill.motion)
           ? pvpSkill.motion
           : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));
@@ -2509,12 +2512,22 @@ function isPvpBattleActive(): boolean {
 
 function pvpRetireBattle(): void {
   if (!pvpBattleState || pvpFinished) return;
+  // 相手への通知と敗北の決着は即時に行い(相手を待たせない)、
+  // ゲームオーバー表示は自分の画面にだけ結果画面の上へ出す。
   pvpSend({ t: 'retire' });
-  pvpFinish('リタイアしました。相手の勝ちです。', 'lose');
+  pvpFinish('リタイアしました。相手の勝ちです。', 'lose', true); // 敗北SEはゲームオーバー演出側で鳴らす
+  const show = (window as any).showRetireGameOver;
+  if (typeof show === 'function') {
+    show('リタイアした……', () => {
+      if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+        (window as any).playBgm((window as any).BGM_PATHS.island);
+      }
+    });
+  }
 }
 (window as any).pvpRetireBattle = pvpRetireBattle;
 
-function pvpFinish(message: string, outcome?: PvpOutcome): void {
+function pvpFinish(message: string, outcome?: PvpOutcome, skipWipeSe?: boolean): void {
   if (pvpFinished) return;
   pvpFinished = true;
   pvpPresentationEpoch++;
@@ -2524,7 +2537,7 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
   // 2026/12/04 追加(SE監査): 通常戦闘の決着では勝利/全滅のジングルが鳴るのに対戦だけ無音だった。
   // 中断(outcome なし)と引き分けでは鳴らさない。
   if (outcome === 'win' && typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
-  if (outcome === 'lose' && typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') window.SFX.wipe();
+  if (outcome === 'lose' && !skipWipeSe && typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') window.SFX.wipe();
   if (pvpBattleState) {
     // 2026/12/04 追加(BGM監査): 対戦が終わったら島の曲へ戻す(対戦ルームは島の上の画面なので、
     // 戦闘BGMを流したまま部屋に残ると、ロビーでも戦闘曲が流れ続けてしまう)。

@@ -10127,6 +10127,8 @@ function updateAttackMotions() {
             }
           }
         }
+        // 2026/12/18 追加: 状態文法(体の姿勢)を待機の上に重ねる
+        if (typeof (window as any).applyStatusGrammarPose === 'function') (window as any).applyStatusGrammarPose(mesh, breathPhase);
         // 盾の基準点用に、重ね演出の前の待機のずれを記録する
         mesh.userData._shieldIdleDeviation = { x: mesh.position.x - bx, y: mesh.position.y, z: mesh.position.z - bz };
         // ボス待機でも、ため光・構え・反撃等の重ね演出は更新する
@@ -10143,7 +10145,9 @@ function updateAttackMotions() {
       if (idleProfile) {
         const activeBoost = isAllyIdle ? 1 + 0.35 * commandBlend : 1.0;
         const amp = idleProfile.idleAmp * activeBoost;
-        const cycle = breathPhase * 2.6 * idleProfile.idleSpeed + idleProfile.idlePhase + mesh.id * 0.37;
+        const grammarTempo = (typeof (window as any).getStatusGrammarState === 'function' && (mesh.userData.fighter || mesh.userData.enemy))
+          ? (window as any).getStatusGrammarState(mesh.userData.fighter || mesh.userData.enemy).tempo : 1;
+        const cycle = breathPhase * 2.6 * idleProfile.idleSpeed * grammarTempo + idleProfile.idlePhase + mesh.id * 0.37;
         const s = Math.sin(cycle);
         const c = Math.cos(cycle);
         const baseRotY = mesh.userData.baseRotationY ?? (isAllyIdle ? Math.PI : 0);
@@ -10389,6 +10393,8 @@ function updateAttackMotions() {
           mesh.userData.legR.rotation.x = step;
         }
       }
+      // 2026/12/18 追加: 状態文法(体の姿勢)を待機の上に重ねる
+      if (typeof (window as any).applyStatusGrammarPose === 'function') (window as any).applyStatusGrammarPose(mesh, breathPhase);
       // 盾の基準点用に、重ね演出の前の待機のずれを記録する
       mesh.userData._shieldIdleDeviation = { x: mesh.position.x - bx, y: mesh.position.y, z: mesh.position.z - bz };
     }

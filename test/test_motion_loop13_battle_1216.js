@@ -151,13 +151,13 @@ function mkNode() {
     userData: { baseScale: 1, baseRotationY: 0, modelTopY: 1.2, defendShieldFrontR: 0.4, statusOverheadIcon: icon, defendFrontShield: shield },
   };
   layouts.relayoutStatusOverheadForModel(model);
-  check('アイコン/盾の初期寸法(ワールド0.26・前面+0.26)',
-    near(icon.scale.x, 0.26) && near(icon.position.y, 1.4)
+  check('アイコン/盾の初期寸法(枠アイコン ワールド0.36・前面+0.26)',
+    near(icon.scale.x, 0.36) && near(icon.position.y, 1.46)
     && near(shield.scale.x, 1) && near(shield.position.z, 0.66));
   model.userData.baseScale = 2; // 第2形態の拡大
   layouts.relayoutStatusOverheadForModel(model);
   check('拡大後もアイコン/盾のワールド寸法・隙間が保たれる',
-    near(icon.scale.x * 2, 0.26) && near((icon.position.y - 1.2) * 2, 0.20)
+    near(icon.scale.x * 2, 0.36) && near((icon.position.y - 1.2) * 2, 0.26)
     && near(shield.scale.x, 1) && near(shield.position.z - 0.4 * 2, 0.26),
     `iconScale=${icon.scale.x} iconY=${icon.position.y} shieldScale=${shield.scale.x} shieldZ=${shield.position.z}`);
 }

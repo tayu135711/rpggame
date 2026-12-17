@@ -1629,23 +1629,329 @@ function getStatusOverheadEmoji(entity: any): string | null {
   return null;
 }
 
+
+/* ---------------------------------------------------------
+   2026/12/18 追加: 状態文法＋枠の形。
+   体の姿勢が有利/不利と種類の軸を、頭上の枠の形が有利/不利/中立/両方/
+   行動不能を、バッジが正確な名前と残りターンを担う。表示だけの変更で、
+   数値・判定・報酬・解放条件・セーブ形式・攻撃時間・当たる瞬間は不変。
+   丸い球状キャラにも手足は足さず、体全体の開閉・伸縮・傾きで示す。
+--------------------------------------------------------- */
+interface StatusGrammarState {
+  polarity: 'buff' | 'debuff' | 'neutral' | 'both' | null;
+  unable: boolean;
+  lastTurn: boolean;
+  danger: boolean;
+  atk: number; def: number; spd: number; crit: number;
+  ailment: string | null;
+  tempo: number;
+  key: string;
+}
+
+/** 状態の極性・軸・行動不能・残り1ターンを判定する(表示専用) */
+function getStatusGrammarState(entity: any): StatusGrammarState {
+  const st: StatusGrammarState = {
+    polarity: null, unable: false, lastTurn: false, danger: false,
+    atk: 0, def: 0, spd: 0, crit: 0, ailment: null, tempo: 1, key: '',
+  };
+  if (!entity || (entity.hp ?? 1) <= 0) return st;
+  let buff = false; let debuff = false; let neutral = false;
+  const turns: number[] = [];
+  const note = (t: any) => { if (typeof t === 'number' && t > 0 && t <= 90) turns.push(t); };
+  if ((entity.atkBuffTurns || 0) > 0) { buff = true; st.atk = 1; note(entity.atkBuffTurns); }
+  if ((entity.atkDebuffTurns || 0) > 0) { debuff = true; st.atk = -1; note(entity.atkDebuffTurns); }
+  if ((entity.defBuffTurns || 0) > 0) {
+    // defBuffMult は受けるダメージ倍率。1未満=守りが固い(有利)、1超=弱い(不利)
+    if ((entity.defBuffMult ?? 1) > 1) { debuff = true; st.def = -1; } else { buff = true; st.def = 1; }
+    note(entity.defBuffTurns);
+  }
+  if ((entity.spdBuffTurns || 0) > 0) {
+    if ((entity.spdBuffMult ?? 1) < 1) { debuff = true; st.spd = -1; } else { buff = true; st.spd = 1; }
+    note(entity.spdBuffTurns);
+  }
+  if ((entity.critBuffTurns || 0) > 0) { buff = true; st.crit = 1; note(entity.critBuffTurns); }
+  if (entity.dragonAwakened) { buff = true; st.atk = st.atk || 1; }
+  if ((entity.tauntTurns || 0) > 0) { neutral = true; note(entity.tauntTurns); }
+  // 状態異常は全身の振る舞いで分ける。おこりは攻撃力が上がっても指示できないため不利優先。
+  if ((entity.dotTurns || 0) > 0) { debuff = true; st.ailment = entity.dotLabel === 'やけど' ? 'burn' : 'poison'; note(entity.dotTurns); }
+  if ((entity.confuseTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'confuse'; note(entity.confuseTurns); }
+  if ((entity.angerTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'anger'; st.atk = st.atk || 1; note(entity.angerTurns); }
+  if ((entity.glareTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'glare'; st.unable = true; }
+  if (entity.bound) { debuff = true; st.ailment = st.ailment || 'bound'; st.unable = true; note(entity.boundTurns); }
+  if ((entity.stunTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'stun'; st.unable = true; note(entity.stunTurns); }
+  if (entity.rotting) { debuff = true; st.ailment = 'rot'; st.unable = true; }
+  if (entity.ultimateCharged) { st.danger = true; }
+  if (entity.chargingSkill) { buff = true; }
+  st.polarity = (buff && debuff) ? 'both' : buff ? 'buff' : debuff ? 'debuff' : neutral ? 'neutral' : null;
+  st.lastTurn = turns.length > 0 && Math.min.apply(null, turns) <= 1;
+  st.tempo = st.unable ? 0.25 : st.spd > 0 ? 1.45 : st.spd < 0 ? 0.62 : st.ailment === 'anger' ? 1.5 : 1;
+  st.key = [st.polarity || '', st.unable ? 'u' : '', st.lastTurn ? 'l' : '', st.danger ? 'd' : '',
+    st.atk, st.def, st.spd, st.crit, st.ailment || ''].join('|');
+  return st;
+}
+
+/**
+ * 状態文法の姿勢オフセット(純粋関数)。
+ * 有利=開く・伸びる・軽い・上、不利=閉じる・沈む・重い・下。
+ * 攻撃=前後、防御=左右の広がり、速さ=上下の速さ、会心=一点の伸び、
+ * 状態異常=止まる/ふらつく/暴れる/固まる/傷む/燃える/泡立つ。
+ * reduced では大きな振動だけ抑え、姿勢そのもの(開閉・沈み)は残す。
+ */
+function computeStatusGrammarPose(st: StatusGrammarState, tSec: number, reduced: boolean): any {
+  const p = { y: 0, z: 0, rotX: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1, armSpread: 0, tempo: st.tempo };
+  if (!st.polarity && !st.danger) return p;
+  const amp = st.lastTurn ? 0.55 : 1; // 残り1ターンは半分まで戻す
+  const vib = reduced ? 0.35 : 1;
+  const s = Math.sin(tSec * 2.6 * st.tempo);
+  const fav = (st.polarity === 'buff' || st.polarity === 'both') ? 1 : 0;
+  const unf = (st.polarity === 'debuff' || st.polarity === 'both') ? 1 : 0;
+  if (fav) { p.y += 0.045 * amp; p.scaleY *= 1 + 0.045 * amp; p.scaleX *= 1 + 0.03 * amp; p.armSpread += 0.35 * amp; }
+  if (unf) { p.y -= 0.04 * amp; p.scaleY *= 1 - 0.05 * amp; p.scaleX *= 1 - 0.025 * amp; p.rotX += 0.07 * amp; p.armSpread -= 0.3 * amp; }
+  if (st.atk > 0) { p.z += 0.05 * amp; p.rotX -= 0.09 * amp; p.scaleZ *= 1 + 0.04 * amp; }
+  if (st.atk < 0) { p.z -= 0.045 * amp; p.rotX += 0.06 * amp; }
+  if (st.def > 0) { p.scaleX *= 1 + 0.055 * amp; p.scaleZ *= 1 + 0.03 * amp; p.y += 0.015 * amp; }
+  if (st.def < 0) { p.scaleX *= 1 - 0.05 * amp; p.rotZ += 0.05 * amp; }
+  if (st.spd > 0) { p.y += Math.abs(Math.sin(tSec * 5.2)) * 0.05 * amp * vib; p.rotX -= 0.05 * amp; }
+  if (st.spd < 0) { p.y -= 0.02 * amp; p.rotZ += s * 0.03 * amp * vib; }
+  if (st.crit > 0) { const flash = Math.pow(Math.max(0, Math.sin(tSec * 3.1)), 8); p.scaleY *= 1 + flash * 0.05 * amp * vib; p.y += flash * 0.03 * amp * vib; }
+  switch (st.ailment) {
+    case 'bound': case 'stun': case 'glare': // 止まる・固まる
+      p.y -= 0.03; p.scaleY *= 0.96; p.rotX += 0.05; break;
+    case 'rot': // 傷む・沈む
+      p.y -= 0.05; p.scaleY *= 0.93; p.rotZ += Math.sin(tSec * 0.9) * 0.04 * vib; break;
+    case 'confuse': // ふらつく
+      p.rotZ += Math.sin(tSec * 2.2) * 0.14 * vib; p.rotX += Math.cos(tSec * 1.7) * 0.08 * vib; break;
+    case 'anger': // 暴れる
+      p.y += Math.abs(Math.sin(tSec * 6.5)) * 0.06 * vib; p.rotZ += Math.sin(tSec * 9) * 0.06 * vib; p.armSpread += 0.3; break;
+    case 'burn': // 燃える
+      p.rotZ += Math.sin(tSec * 7) * 0.045 * vib; p.scaleY *= 1 + Math.sin(tSec * 9) * 0.02 * vib; break;
+    case 'poison': // 泡立つ・うずくまる
+      p.y += Math.sin(tSec * 3.4) * 0.02 * vib; p.scaleX *= 1 + Math.sin(tSec * 4.2) * 0.025 * vib; p.rotX += 0.05; break;
+    default: break;
+  }
+  if (st.danger) { p.rotZ += Math.sin(tSec * 11) * 0.03 * vib; p.scaleY *= 1.03; }
+  return p;
+}
+
+function statusGrammarReduced(): boolean {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+    const w: any = typeof window !== 'undefined' ? window : null;
+    if (w && typeof w.getScreenShakeScale === 'function' && w.getScreenShakeScale() <= 0) return true;
+  } catch (e) { /* noop */ }
+  return false;
+}
+
+/** 枠の角を描く。開く=外へ反る、折れる=内へ折れる、中立=直角 */
+function drawStatusFrameCorners(ctx: any, cx: number, cy: number, half: number, bend: number, color: string, width: number): void {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const arm = half * 0.68;
+  const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const c of corners) {
+    const sx = c[0]; const sy = c[1];
+    const cornerX = cx + sx * half; const cornerY = cy + sy * half;
+    // 角の頂点を bend ぶん外(正)/内(負)へずらし、腕の先も同じ向きへ反らせる
+    const vx = cornerX + sx * bend; const vy = cornerY + sy * bend;
+    ctx.beginPath();
+    ctx.moveTo(cornerX - sx * arm, cornerY + sy * bend * 1.6);
+    ctx.lineTo(vx, vy);
+    ctx.lineTo(cornerX + sx * bend * 1.6, cornerY - sy * arm);
+    ctx.stroke();
+  }
+}
+
 const statusOverheadTextureCache: { [emoji: string]: any } = {};
 
-/** 絵文字をキャンバスに描いたテクスチャを返す(絵文字ごとに1枚だけ作って使い回す) */
-function getStatusOverheadTexture(emoji: string): any | null {
-  if (statusOverheadTextureCache[emoji]) return statusOverheadTextureCache[emoji];
+/** 枠の形＋中央記号をキャンバスに描いたテクスチャを返す(キーごとに1枚だけ作って使い回す) */
+function getStatusOverheadTexture(emoji: string, st?: StatusGrammarState): any | null {
+  const key = st ? emoji + '|' + st.key : emoji;
+  if (statusOverheadTextureCache[key]) return statusOverheadTextureCache[key];
   if (typeof document === 'undefined' || typeof THREE === 'undefined' || typeof THREE.CanvasTexture !== 'function') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 64; canvas.height = 64;
+  canvas.width = 128; canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.font = '52px serif';
+  const polarity = st ? st.polarity : null;
+  const bendBase = st && st.lastTurn ? 5 : 10; // 残り1ターンは半分まで戻す
+  // 中央の暗い板(明るい背景・マグマでも記号が読める)
+  ctx.fillStyle = 'rgba(24,18,24,0.82)';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(30, 30, 68, 68, 14); else ctx.rect(30, 30, 68, 68);
+  ctx.fill();
+  // 枠: バフ=外へ開く金、デバフ=内へ折れる赤系、中立=直角の白、両方=二重
+  if (polarity === 'both') {
+    drawStatusFrameCorners(ctx, 64, 64, 52, bendBase, '#ffd166', 9);
+    drawStatusFrameCorners(ctx, 64, 64, 38, -bendBase * 0.8, '#ff8a7a', 6);
+  } else if (polarity === 'buff') {
+    drawStatusFrameCorners(ctx, 64, 64, 50, bendBase, '#ffd166', 10);
+  } else if (polarity === 'debuff') {
+    drawStatusFrameCorners(ctx, 64, 64, 50, -bendBase, '#ff8a7a', 10);
+  } else if (polarity === 'neutral') {
+    drawStatusFrameCorners(ctx, 64, 64, 50, 0, '#ffffff', 9);
+  }
+  if (st && st.unable) { // 行動不能: 下辺の太い横棒
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(34, 112); ctx.lineTo(94, 112); ctx.stroke();
+  }
+  ctx.font = '46px serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(emoji, 32, 36);
+  ctx.fillText(emoji, 64, 68);
   const tex = new THREE.CanvasTexture(canvas);
-  statusOverheadTextureCache[emoji] = tex;
+  statusOverheadTextureCache[key] = tex;
   return tex;
+}
+
+
+/**
+ * 防御の殻・攻撃の楔粒子・速さの残像・会心の閃き・状態異常の泡/炎などを
+ * モデル直下の小さなグループで常駐させる(上限16粒)。形が主役で色は補助。
+ */
+function syncStatusGrammarVisual(entity: any, model: any): void {
+  if (!model || typeof THREE === 'undefined' || typeof THREE.Group !== 'function') return;
+  const st = getStatusGrammarState(entity);
+  const alive = entity && (entity.hp ?? 1) > 0;
+  const existing = model.userData ? model.userData.statusGrammarVisual : null;
+  const disposeVisual = (g: any) => {
+    if (!g) return;
+    try { model.remove(g); } catch (e) { /* noop */ }
+    if (typeof g.traverse === 'function') g.traverse((o: any) => {
+      if (o.geometry && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) { /* noop */ } }
+      if (o.material && o.material.dispose) { try { o.material.dispose(); } catch (e) { /* noop */ } }
+    });
+  };
+  if (!alive || (!st.polarity && !st.danger)) {
+    if (existing) { disposeVisual(existing); if (model.userData) { model.userData.statusGrammarVisual = null; model.userData.statusGrammarKey = ''; } }
+    return;
+  }
+  if (existing && model.userData && model.userData.statusGrammarKey === st.key) return;
+  if (existing) disposeVisual(existing);
+  const group = new THREE.Group();
+  group.userData.statusGrammarVisual = true;
+  const base = (model.userData && model.userData.baseScale > 0) ? model.userData.baseScale : 1;
+  const inv = 1 / base; // ワールド寸法をそろえる
+  const mat = (color: number, opacity: number) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, depthWrite: false,
+  });
+  const addMesh = (geo: any, color: number, opacity: number, x: number, y: number, z: number, kind: string, phase: number) => {
+    const m = new THREE.Mesh(geo, mat(color, opacity));
+    m.position.set(x * inv, y * inv, z * inv);
+    m.scale.set(inv, inv, inv);
+    m.userData.grammarKind = kind; m.userData.grammarPhase = phase;
+    m.userData.grammarBase = { x: x * inv, y: y * inv, z: z * inv };
+    group.add(m); return m;
+  };
+  // 防御: 左右の殻のような弧(正面の防御盾とは別物)。防御ダウンは内へ寄った短い弧。
+  if (st.def !== 0 && typeof THREE.TorusGeometry === 'function') {
+    const r = st.def > 0 ? 0.52 : 0.42;
+    const arc = st.def > 0 ? 1.5 : 0.8;
+    const color = st.def > 0 ? 0x8fd0ff : 0xff9a8a;
+    [-1, 1].forEach((side) => {
+      const m = addMesh(new THREE.TorusGeometry(r, 0.035, 6, 18, arc), color, 0.75, side * 0.08, 0.55, 0, 'shell', side);
+      m.rotation.z = side > 0 ? -arc / 2 : Math.PI - arc / 2;
+    });
+  }
+  // 攻撃: 前後方向の楔粒子(有利=前へ、不利=後ろへ沈む)
+  if (st.atk !== 0 && typeof THREE.ConeGeometry === 'function') {
+    for (let i = 0; i < 5; i++) {
+      const m = addMesh(new THREE.ConeGeometry(0.045, 0.16, 5), st.atk > 0 ? 0xffd166 : 0x9aa3b2, 0.85,
+        (i - 2) * 0.16, 0.35 + (i % 2) * 0.3, st.atk > 0 ? 0.45 : -0.4, 'wedge', i * 1.26);
+      m.rotation.x = st.atk > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+  }
+  // 速さ: 残像の薄い板(速い=後ろへ流れる、遅い=足元に重い板)
+  if (st.spd !== 0 && typeof THREE.PlaneGeometry === 'function') {
+    for (let i = 0; i < 3; i++) {
+      const m = addMesh(new THREE.PlaneGeometry(0.5, 0.08), st.spd > 0 ? 0xaef3ff : 0x8a93a6, 0.4,
+        0, 0.25 + i * 0.3, st.spd > 0 ? -0.35 - i * 0.12 : 0.1, 'afterimage', i * 2.1);
+      m.rotation.y = Math.PI / 2;
+    }
+  }
+  // 会心: 一点の閃き(星型の薄板2枚)
+  if (st.crit > 0 && typeof THREE.PlaneGeometry === 'function') {
+    for (let i = 0; i < 2; i++) {
+      const m = addMesh(new THREE.PlaneGeometry(0.34, 0.07), 0xfff3a6, 0.9, 0.3, 1.05, 0.25, 'crit', i * Math.PI / 2);
+      m.rotation.z = i * Math.PI / 2;
+    }
+  }
+  // 状態異常: 泡・炎・渦・怒り粒などを体のまわりに小さく
+  const ailmentFx: { [k: string]: { color: number; n: number } } = {
+    poison: { color: 0xb6f09a, n: 7 }, burn: { color: 0xff8a4a, n: 7 },
+    confuse: { color: 0xd6b6ff, n: 5 }, anger: { color: 0xff6b6b, n: 6 },
+    bound: { color: 0xcfd8ff, n: 4 }, stun: { color: 0xffe89a, n: 5 },
+    glare: { color: 0xffd1dc, n: 3 }, rot: { color: 0xc9a86a, n: 6 },
+  };
+  if (st.ailment && ailmentFx[st.ailment] && typeof THREE.SphereGeometry === 'function') {
+    const fx = ailmentFx[st.ailment] as { color: number; n: number };
+    for (let i = 0; i < fx.n; i++) {
+      const a = (i / fx.n) * Math.PI * 2;
+      addMesh(new THREE.SphereGeometry(0.045, 6, 5), fx.color, 0.8,
+        Math.cos(a) * 0.42, 0.25 + (i % 3) * 0.32, Math.sin(a) * 0.42, 'ailment', i * 0.9);
+    }
+  }
+  if (group.children.length) {
+    model.add(group);
+    if (model.userData) { model.userData.statusGrammarVisual = group; model.userData.statusGrammarKey = st.key; }
+  } else if (model.userData) {
+    model.userData.statusGrammarVisual = null; model.userData.statusGrammarKey = st.key;
+  }
+}
+
+/**
+ * 待機姿勢の上に状態文法を重ねる(battle-effects の待機分岐から呼ぶ)。
+ * 攻撃・被弾などの本体モーションには触らない。腕があるモデルだけ開閉を足し、
+ * 丸いキャラには手足を足さない。
+ */
+function applyStatusGrammarPose(mesh: any, tSec: number): void {
+  if (!mesh || !mesh.userData) return;
+  const entity = mesh.userData.fighter || mesh.userData.enemy || null;
+  if (!entity) return;
+  const st = getStatusGrammarState(entity);
+  if (!st.polarity && !st.danger) return;
+  const reduced = statusGrammarReduced();
+  const pose = computeStatusGrammarPose(st, tSec, reduced);
+  const base = (typeof mesh.userData.baseScale === 'number' && mesh.userData.baseScale > 0) ? mesh.userData.baseScale : 1;
+  mesh.position.y += pose.y;
+  const rotY = typeof mesh.userData.baseRotationY === 'number' ? mesh.userData.baseRotationY : 0;
+  mesh.position.x += Math.sin(rotY) * pose.z;
+  mesh.position.z += Math.cos(rotY) * pose.z;
+  mesh.rotation.x += pose.rotX;
+  mesh.rotation.z += pose.rotZ;
+  if (mesh.scale && typeof mesh.scale.set === 'function') {
+    mesh.scale.set(mesh.scale.x * pose.scaleX, mesh.scale.y * pose.scaleY, mesh.scale.z * pose.scaleZ);
+  }
+  if (mesh.userData.armL && mesh.userData.armR && pose.armSpread) {
+    const signFn = (window as any).armOutwardSign;
+    const lSign = typeof signFn === 'function' ? signFn(mesh.userData.armL) : -1;
+    const rSign = typeof signFn === 'function' ? signFn(mesh.userData.armR) : 1;
+    mesh.userData.armL.rotation.z += lSign * pose.armSpread * 0.5;
+    mesh.userData.armR.rotation.z += rSign * pose.armSpread * 0.5;
+  }
+  // 常駐粒子の小さな動き(動きを減らす設定では静止し、形は残す)
+  const visual = mesh.userData.statusGrammarVisual;
+  if (visual && Array.isArray(visual.children)) {
+    const vib = reduced ? 0 : 1;
+    for (const m of visual.children) {
+      const b = m.userData.grammarBase; if (!b) continue;
+      const ph = m.userData.grammarPhase || 0;
+      const kind = m.userData.grammarKind;
+      if (kind === 'ailment') {
+        m.position.y = b.y + Math.sin(tSec * 3 + ph) * 0.05 * vib / base;
+        m.position.x = b.x + Math.cos(tSec * 2 + ph) * 0.03 * vib / base;
+      } else if (kind === 'wedge') {
+        m.position.z = b.z + Math.sin(tSec * 4 + ph) * 0.06 * vib / base * (st.atk > 0 ? 1 : -1);
+      } else if (kind === 'afterimage') {
+        m.position.z = b.z - Math.abs(Math.sin(tSec * 5 + ph)) * 0.12 * vib / base;
+        if (m.material) m.material.opacity = 0.25 + Math.abs(Math.sin(tSec * 5 + ph)) * 0.3;
+      } else if (kind === 'crit') {
+        const flash = Math.pow(Math.max(0, Math.sin(tSec * 3.1)), 8);
+        if (m.material) m.material.opacity = reduced ? 0.7 : 0.25 + flash * 0.75;
+      } else if (kind === 'shell') {
+        m.position.y = b.y + Math.sin(tSec * 2 + ph) * 0.02 * vib / base;
+      }
+    }
+  }
 }
 
 /** 状態異常の対象(Fighter/BattleEnemy)に対応する3Dモデルを返す */
@@ -1681,8 +1987,8 @@ function measureModelTopY(model: any): number {
  * 頭からも離れて浮いていたため、状態アイコンではなく宙に浮く図形に見えていた。
  * 小さくして頭のすぐ上に寄せる(大きさ0.26・アイコン下端と頭の隙間は約0.07)。
  */
-const STATUS_OVERHEAD_ICON_WORLD_SIZE = 0.26;
-const STATUS_OVERHEAD_ICON_CENTER_GAP = 0.20; // 頭の上端からアイコン中心までのワールド距離
+const STATUS_OVERHEAD_ICON_WORLD_SIZE = 0.36;
+const STATUS_OVERHEAD_ICON_CENTER_GAP = 0.26; // 頭の上端からアイコン中心までのワールド距離
 
 /** モデルのスケールと頭のローカルYから、頭上アイコンのローカル寸法・位置を決める */
 function computeStatusOverheadIconLayout(baseScale: number, topY: number): { scale: number; y: number } {
@@ -1853,7 +2159,10 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   if (!model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
   // 2026/12/04 追加: ぼうぎょ中の盾は頭上ではなく目の前に出すので、ここで一緒に更新する
   updateDefendFrontShield(entity, model);
+  syncStatusGrammarVisual(entity, model);
   const emoji = getStatusOverheadEmoji(entity);
+  const grammarState = getStatusGrammarState(entity);
+  const iconKey = emoji ? emoji + '|' + grammarState.key : '';
   const alive = (entity.hp ?? 1) > 0;
   const existing = (model.userData && model.userData.statusOverheadIcon) || null;
   const applyIconEnv = (sprite: any) => (v: number) => {
@@ -1878,14 +2187,14 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
     removeExisting();
     return;
   }
-  if (existing && model.userData && model.userData.statusOverheadEmoji === emoji) {
+  if (existing && model.userData && model.userData.statusOverheadEmoji === iconKey) {
     // 2026/12/16 修正(loop13): 同じ状態でも寸法・位置は当て直す
     // (第2形態の拡大後も古い寸法のままだった)。
     applyStatusOverheadIconLayout(model, existing);
     return;
   }
   removeExisting();
-  const tex = getStatusOverheadTexture(emoji);
+  const tex = getStatusOverheadTexture(emoji, grammarState);
   if (!tex) return;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
@@ -1897,7 +2206,7 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   animateResidentDisplay(sprite, 1, applyIconEnv(sprite));
   if (model.userData) {
     model.userData.statusOverheadIcon = sprite;
-    model.userData.statusOverheadEmoji = emoji;
+    model.userData.statusOverheadEmoji = iconKey;
   }
 }
 
@@ -3567,6 +3876,12 @@ window.snapshotCommandTarget = snapshotCommandTarget;
 window.resolveCommandTarget = resolveCommandTarget;
 window.enemyMeshFor = enemyMeshFor;
 window.updateStatusOverheadIcon = updateStatusOverheadIcon;
+(window as any).getStatusGrammarState = getStatusGrammarState;
+(window as any).computeStatusGrammarPose = computeStatusGrammarPose;
+(window as any).applyStatusGrammarPose = applyStatusGrammarPose;
+(window as any).syncStatusGrammarVisual = syncStatusGrammarVisual;
+(window as any).getStatusOverheadTexture = getStatusOverheadTexture;
+(window as any).getStatusOverheadEmoji = getStatusOverheadEmoji;
 window.getSpeed = getSpeed;
 window.getBaseSpeed = getBaseSpeed;
 window.getEnemyLayout = getEnemyLayout;

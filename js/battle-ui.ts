@@ -1463,7 +1463,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   // バフ=青＋丸いバッジ＋▲、デバフ=赤＋角のあるバッジ＋▼ と、色・形・向きの
   // 3つで区別できる形にする。数値・判定は変えず表示のみの変更。
   // 状態異常(どく・こんらん等)も不利な状態としてデバフ側(赤・角)にそろえる。
-  const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; icon: string }[] = [];
+  const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff' | 'neutral'; dir?: 'up' | 'down'; icon: string }[] = [];
 
   // 2026/09/10 追加: 「ぼうぎょ」コマンドを選んだ後、このラウンドの残り時間ずっとどのキャラが
   // ぼうぎょ中なのか画面から分からなかった問題も同じ根っこのバグなのであわせて表示する
@@ -1510,7 +1510,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
   if ((e.tauntTurns || 0) > 0) {
-    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns > 90 ? null : e.tauntTurns, kind: 'buff', icon: '😡' });
+    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns > 90 ? null : e.tauntTurns, kind: 'neutral', icon: '😡' });
   }
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃のバッジ。
   if ((e.counterStanceTurns || 0) > 0) {
@@ -1556,7 +1556,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if (!badges.length) return '';
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
     badges.map(b =>
-      `<span class="status-badge status-badge-${b.kind}" data-kind="${b.kind}" tabindex="0" style="--badge-color:var(${b.kind === 'buff' ? '--blue' : '--red'});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
+      `<span class="status-badge status-badge-${b.kind}" data-kind="${b.kind}" tabindex="0" style="--badge-color:var(${b.kind === 'buff' ? '--blue' : b.kind === 'neutral' ? '--white' : '--red'});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
         // 2026/12/09 修正(実機動画の指摘対応): 残りターン数の数字だけだと「攻撃力↑1」が
         // 効果量(+1)に見えて迷うため、「あと1」と残りターン数だと分かる書き方にする
         // 2026/12/11 追加: 能力の上がり/下がりは ▲/▼ の形でも分かるようにする(色に頼らない区別)

@@ -34,12 +34,14 @@ await ctx.addInitScript(() => {
   } catch (e) {}
 });
 const page = await ctx.newPage();
+page.on('pageerror', (e) => console.log('[pageerror]', String(e && e.message || e).slice(0, 300)));
+page.on('crash', () => console.log('[page crash]'));
 const shot = async (name) => { try { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 45000 }); } catch (e) { console.log(`(screenshot ${name} skipped)`); } };
 const safeEval = async (fn, arg) => {
   for (let i = 0; i < 30; i++) {
     try { return await page.evaluate(fn, arg); }
     catch (e) {
-      if (!/destroyed|navigation|context/i.test(String(e && e.message || e))) throw e;
+      console.log('[eval retry]', String(e && e.message || e).slice(0, 200)); if (!/destroyed|navigation|context/i.test(String(e && e.message || e))) throw e;
       await sleep(1000);
     }
   }

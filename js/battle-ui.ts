@@ -2302,9 +2302,9 @@ function startBattle(enemy: BattleEnemy): void {
             : (typeof (window as any).getBossIntroCard === 'function'
               ? (window as any).getBossIntroCard(stageNo) : null);
           if (!text) return null;
-          const name = isExBoss && typeof EX_STAGES !== 'undefined' && EX_STAGES[(enemy as any).exIdx]
-            ? EX_STAGES[(enemy as any).exIdx].name
-            : ((enemy as any)?.type?.name || '');
+          const exStage = isExBoss && typeof EX_STAGES !== 'undefined'
+            ? EX_STAGES[(enemy as any).exIdx] : null;
+          const name = exStage ? exStage.name : ((enemy as any)?.type?.name || '');
           return name ? { name, title: text.title, quote: text.quote } : null;
         })();
         const showCardThen = (next: () => void) => {

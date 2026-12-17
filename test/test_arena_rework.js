@@ -391,7 +391,7 @@ const ev = (code) => window.eval(code);
 
   // BGM: アリーナはボス系BGM(boss3)を流す(ソース確認)
   const battleUiSrc = fs.readFileSync(path.join(root, 'js/battle-ui.ts'), 'utf8');
-  check('BGM: アリーナ分岐で boss3 を流す', battleUiSrc.includes('isArenaBattle') && battleUiSrc.includes('BGM_PATHS.boss3'));
+  check('BGM: アリーナ分岐で fight を流す', battleUiSrc.includes('isArenaBattle') && battleUiSrc.includes('BGM_PATHS.fight'));
 
   // ---------- 6. PvP部屋コード(H-1/H-2) ----------
   const PRC = window.PvpRoomCode;

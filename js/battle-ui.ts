@@ -228,6 +228,12 @@ window.battleTimeScale = 1.0;
 // 2026/10/22 追加: 戦闘スコープのタイマー一括管理
 // 戦闘が中断(逃走・リタイア・敗北・勝利)した際に、残存タイマーによる画面汚染や不正遷移を防ぐ
 const activeBattleTimeouts: number[] = [];
+// 2026/12/17 修正(夜間点検): wait() の解決待ち一覧。endBattle の
+// clearAllBattleTimeouts() でタイマーだけ消すと、await wait() で止まった
+// 非同期処理が二度と再開せず、ラウンド実行フラグや返却処理(finally)が
+// 残り続けた。消去時に解決して、呼び出し側の battleState ガードと
+// finally(返却・フラグ解除)まで進める(waitBattleVirtualMs と同じ作法)。
+const pendingBattleWaitResolvers = new Set<() => void>();
 // 敗北演出の戻り処理だけは、以前 setTimeout のまま戦闘スコープ外に残っていた。
 // そのため、敗北直後に別のボス戦へ入ると古いコールバックが新しい画面へ
 // 「ゲームオーバー」を一瞬だけ再表示することがあった。
@@ -281,6 +287,12 @@ function clearAllBattleTimeouts(): void {
     const id = activeBattleTimeouts.pop();
     if (id !== undefined) clearTimeout(id);
   }
+  // wait() で止まっている非同期処理を取り残さない(上のコメント参照)。
+  // 解決はマイクロタスクで走るため、endBattle の同期処理が終わってから
+  // battleState=null を見て各処理が片付けへ進む。
+  const resolvers = Array.from(pendingBattleWaitResolvers);
+  pendingBattleWaitResolvers.clear();
+  resolvers.forEach((resolve) => resolve());
 }
 window.setBattleTimeout = setBattleTimeout;
 window.clearAllBattleTimeouts = clearAllBattleTimeouts;
@@ -355,8 +367,12 @@ function showRetireGameOver(desc: string, after: () => void): void {
 }
 (window as any).showRetireGameOver = showRetireGameOver;
 
-function wait(ms: number): Promise<void> { 
-  return new Promise(resolve => setBattleTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => { pendingBattleWaitResolvers.delete(done); resolve(); };
+    pendingBattleWaitResolvers.add(done);
+    setBattleTimeout(done, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0));
+  });
 }
 
 /**
@@ -601,6 +617,14 @@ function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
   const kind = battleRetireKind();
   if (!kind) return;
+  // 2026/12/17 修正(夜間点検): コマンド欄のリタイアはコマンド選択中だけ
+  // 押せるが、戦闘メニュー経由はラウンド実行中でも確認が開き、そのまま
+  // 戦闘を畳めてしまった(実行中の非同期・返却処理と競合する)。
+  // 協力だけは再生中でも離脱できる従来仕様のため対象外にする。
+  if (kind !== 'coop' && (window as any).isBattleResolving) {
+    if (typeof window.showToast === 'function') window.showToast('行動中は リタイアできないよ。コマンド選択で えらんでね');
+    return;
+  }
   // 2026/12/15 修正(夜間バグ探し第2周): アリーナ勝利確定直後(結果表示待ち)に
   // リタイアすると敗北処理と二重に走った。確定後はリタイアを受け付けない。
   // 2026/12/15 修正(第3周): 確定フラグはアリーナ終了後も残るため、ガードは
@@ -630,6 +654,8 @@ window.resetBattleRetireState = () => { battleRetireInProgress = false; };
 
 function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal'): void {
   if (battleRetireInProgress) return;
+  // 確認表示中にラウンド実行へ入っていた場合も、協力以外は実行しない
+  if (kind !== 'coop' && (window as any).isBattleResolving) return;
   // 2026/12/15 修正(第3周): 確認ダイアログ表示中にアリーナの勝敗が確定したら、
   // 「リタイアする」を押しても敗北処理を二重に走らせない。
   if (kind === 'arena' && typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
@@ -3626,6 +3652,10 @@ function endBattle(): void {
   (window as any).gameRuntime?.cancel?.('battle');
   closeBattleMenu();
   clearAllBattleTimeouts();
+  // 2026/12/17 修正(夜間点検): 戦闘が終わったらラウンド実行中フラグも
+  // 必ず下ろす(wait解決後の finally でも下りるが、別の非同期で止まって
+  // いた場合に次の戦闘へ持ち越さないための保険)
+  (window as any).isBattleResolving = false;
   cancelBattleOverlays(); // 2026/11/26 追加: 確認ダイアログ・お絵かきを片付ける
   // 2026/11/26 修正: ゲームオーバー演出の待ち中に、別の経路(リタイア等)で戦闘が終わった場合、
   // 下の clearAllBattleTimeouts() が「島へ戻る」タイマーも消してしまい、ゲームオーバー画面が

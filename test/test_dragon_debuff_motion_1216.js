@@ -2,7 +2,7 @@
   おこげ龍デバフ専用モーション(2026/12/16)の回帰テスト
   - 飴の亀裂: 頭を高く上げ翼を大きく広げる / 飴の沈黙: 頭を低く前に出し翼をゆっくり畳む
   - 赤い気配の波: 口元から全味方へ弧で飛び、到着=効果適用時刻
-  - 手組みフォールバックでも咆哮が見える / reduced-motionで振幅と粒子を抑える
+  - 手組みフォールバックでも咆哮が見える / 咆哮の体の動きは残し粒子だけ抑える
   数値プローブ: 時間軸の境界(開始・構え・発動・到着・余韻・終了)を固定する。
   実行方法: node test/test_dragon_debuff_motion_1216.js
 */
@@ -61,9 +61,8 @@ check('粒子は支援上限16個内(通常4個/人・reduced2個/人)',
   M.particleCap === 16 && M.particlesPerAlly === 4
   && M.reducedParticlesPerAlly === 2
   && battleEffects.includes('Math.min(M.particleCap'));
-check('reduced-motionの振幅は0.45倍で時間は変えない',
-  M.reducedAmp === 0.45
-  && dragonModel.includes('prefers-reduced-motion: reduce')
+check('咆哮の体の動きはreduced-motionでも等倍で残し、時間は変えない',
+  dragonModel.includes('dragonDebuffPoseAt(ud.dragonRoarKind || \'awaken\', roarElapsed, false)')
   && battleEffects.includes('prefers-reduced-motion: reduce'));
 
 // 粒子進行プローブ: 遅延があっても到着時刻にちょうど1になる式か

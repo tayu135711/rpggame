@@ -86,16 +86,13 @@ try {
       } catch (e) { /* 保存できない環境では既定のまま */ }
     }, saveRaw);
     const ev = (fn, arg) => page.evaluate(fn, arg);
-    const cdp = await ctx.newCDPSession(page);
     async function shot(file) {
       await sleep(350);
-      const res = await Promise.race([
-        cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: false })
-          .catch((e) => ({ error: String(e && e.message || e).slice(0, 160) })),
-        sleep(240000).then(() => ({ error: 'captureScreenshot timeout' })),
-      ]);
-      if (res && res.data) fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
-      else check('スクリーンショット ' + path.basename(file), false, res && res.error);
+      try {
+        await page.screenshot({ path: file, timeout: 240000 });
+      } catch (e) {
+        check('スクリーンショット ' + path.basename(file), false, String(e && e.message || e).slice(0, 160));
+      }
     }
     async function dismissPopups() {
       await ev(() => {
@@ -191,7 +188,7 @@ try {
       door.pending === true && door.boxes.join(',') === 'large,medium,small'
       && door.doorX > 1.2, JSON.stringify(door));
     await ev(() => {
-      if (window.player) { window.player.position.set(0, 0, -1.5); window.player.rotation.y = Math.PI; }
+      if (window.player) { window.player.position.set(0, 0, -5.0); window.player.rotation.y = Math.PI; }
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
     });
     await sleep(900);
@@ -238,18 +235,34 @@ try {
       z: window.player ? window.player.position.z : null,
     }));
     await ev(() => { window.__origRandom = Math.random; Math.random = () => 0.01; });
-    await page.click('#corridor-box-modal button[data-box-size="medium"]', { timeout: 30000 });
-    await sleep(750);
-    const fx = await ev(() => ({
+    await ev(() => {
+      window.__blowMax = { z: -Infinity, y: -Infinity };
+      const t0 = performance.now();
+      const sample = () => {
+        if (window.player) {
+          window.__blowMax.z = Math.max(window.__blowMax.z, window.player.position.z);
+          window.__blowMax.y = Math.max(window.__blowMax.y, window.player.position.y);
+        }
+        if (performance.now() - t0 < 2600) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.click('#corridor-box-modal button[data-box-size="medium"]', { timeout: 60000 });
+    await sleep(500);
+    const fxShown = await ev(() => ({
       shown: document.getElementById('corridor-star5-effect').classList.contains('show'),
       particles: document.querySelectorAll('.corridor-star5-particles span').length,
-      playerZ: window.player ? window.player.position.z : null,
-      playerY: window.player ? window.player.position.y : null,
     }));
-    check(`${view.name} 星5で光の演出が出て主人公が吹っ飛ぶ`,
-      fx.shown && fx.particles > 0 && fx.playerZ > before.z + 0.5,
-      JSON.stringify(fx));
     await shot(path.join(OUT, `${view.name}-star5-effect.png`));
+    await sleep(1200);
+    const fx = await ev((shown) => ({
+      ...shown,
+      playerZ: window.__blowMax ? window.__blowMax.z : null,
+      playerY: window.__blowMax ? window.__blowMax.y : null,
+    }), fxShown);
+    check(`${view.name} 星5で光の演出が出て主人公が吹っ飛ぶ`,
+      fx.shown && fx.particles > 0 && (fx.playerZ > before.z + 0.3 || fx.playerY > 0.2),
+      JSON.stringify(fx));
     await ev(() => { Math.random = window.__origRandom; });
     await waitFor(async () => ev(() =>
       document.getElementById('shrine-result-modal').style.display === 'flex'

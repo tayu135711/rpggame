@@ -13189,8 +13189,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .confirm-panel,
 #generic-confirm-panel,
 #eat-confirm-panel,
-#diamond-confirm-panel,
-#fishing-start-confirm-panel {
+#diamond-confirm-panel {
   animation: modal-box-pop-in-centered 0.18s ease-out !important;
 }
 
@@ -13261,8 +13260,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   /* ループ30: animation が !important の会話・確認・釣りリングは上の
      .modal-box 指定(特異度でも重要度でも負ける)では止まらなかった */
   #dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,
-  #generic-confirm-panel, #eat-confirm-panel, #diamond-confirm-panel,
-  #fishing-start-confirm-panel { animation: none !important; }
+  #generic-confirm-panel, #eat-confirm-panel, #diamond-confirm-panel { animation: none !important; }
   /* ループ30: 釣り成果のポップはID指定で .modal-box の停止に勝っていた。
      素の姿勢が scale(.85)/opacity:0 のため、止めるだけでは見えなくなる */
   #fish-catch-modal.fish-catch-pop #fish-catch-box {
@@ -14642,7 +14640,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #generic-confirm-panel,
   body.portrait-orientation-blocked #eat-confirm-panel,
   body.portrait-orientation-blocked #diamond-confirm-panel,
-  body.portrait-orientation-blocked #fishing-start-confirm-panel,
   /* 2026/12/16 追加(モーション点検ループ30): 釣りリングは animation が
      !important のID指定で、.modal-box の paused(特異度負け)が効かず
      ゲート裏でポップが終わっていた。ロード画面の中身の浮かび上がり
@@ -20175,7 +20172,7 @@ body .ally-card.compact {
 }
 
 /* 2026/12/16: 釣りの情報は改行で分けて読める形に */
-#fishing-ring-status, #fishing-rod-effect { white-space: pre-line; line-height: 1.5; }
+#fishing-ring-status { line-height: 1.5; }
 
 /* 2026/12/16: お絵描き画面は横持ちで一画面に収める(スクロールなし) */
 @media (orientation: landscape) {

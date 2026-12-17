@@ -4132,7 +4132,11 @@ window.showEvolutionModal = showEvolutionModal;
 function resumeExplorationBgm(): void {
   if (typeof window.playBgm !== 'function') return;
   if (currentMapMode === 'bossArena') {
-    if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(currentStageNo ?? 1));
+    // 2026/12/17 修正: おこげ龍のアリーナでは、戦闘後に通常ボス曲へ戻さず
+    // 赤いゲート入場時からのどす黒い曲を続ける。
+    if ((window as any).dragonBossActive === true && typeof window.getBossBgmForBattle === 'function') {
+      window.playBgm(window.getBossBgmForBattle(currentStageNo ?? 16, 81));
+    } else if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(currentStageNo ?? 1));
   } else {
     if (typeof window.getStageBgm === 'function') window.playBgm(window.getStageBgm(currentStageNo ?? 1));
   }

@@ -2864,6 +2864,10 @@ const BGM_PATHS: Record<string, string> = {
   battleStage1: 'audio/encount.bin',     // ステージ1の道中戦闘だけ (音楽の卵「えんかうんとっ」。探索曲はstage1のまま)
   battleLate: 'audio/shinrisen.bin',     // ステージ13〜15の道中敵だけ (音楽の卵「心理戦」。16・17はFight2のまま)
   fight:      'audio/fight.bin',         // 対戦・アリーナ・トレーナー戦 (音楽の卵「ファイッ」。協力には広げない)
+  // 2026/12/17 追加(ユーザー依頼): おこげ龍は赤いゲートに入った時点から
+  // どす黒い曲にし、戦闘中も同じ曲を続ける。既存曲 watson「Blood Curdling」
+  // (MusMus、台帳 docs/music-credits.md)を割り当て、新規音源は増やさない。
+  dragonDark: 'audio/haunted_house.bin', // おこげ龍(赤いゲートの先〜戦闘) (watson「Blood Curdling」)
   // strongEnemy は緊張グループの通常戦闘曲 (BATTLE_BGM_TENSION_STAGES 側で使う)。
   strongEnemy:   'audio/strong_enemy.bin',    // 2026/12/10 PeriTune「Fight2」へ差し替え(緊張グループの通常戦闘曲。以前は battle.bin と同一ファイルで2グループ制が無効だった)
 };
@@ -2909,6 +2913,11 @@ function getSailBgm(areaId: number): string {
  */
 const BOSS_BGM_BY_TYPE_IDX: Record<number, string> = {
   54: BGM_PATHS.finalBattle ?? '',
+  // 2026/12/17 追加(ユーザー依頼): おこげ龍(idx81)はステージ16通常ボスの
+  // 曲(boss16)ではなく、赤いゲートに入った時点からのどす黒い曲を戦闘でも
+  // そのまま続ける。アリーナ入場側(maze-stage14-16.ts)も同じ曲を引くため、
+  // 戦闘開始時の playBgm は同曲判定で頭に戻らず連続する。
+  81: BGM_PATHS.dragonDark ?? '',
 };
 
 /**

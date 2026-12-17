@@ -30,7 +30,7 @@
 | box.bin | （タグなし） | watson | MusMus | box |
 | dragon_stage.bin | 海中庭園 | watson | MusMus | boss17 |
 | forest_plain.bin | 導の森 | watson | MusMus | stage2、stage12 |
-| haunted_house.bin | Blood Curdling | watson | MusMus | stage11、stage17、stage101 |
+| haunted_house.bin | Blood Curdling | watson | MusMus | stage11、stage17、stage101、dragonDark（おこげ龍：赤いゲートの先〜戦闘、2026-12-17追加） |
 | island.bin | 夕餉の街並み | watson | MusMus | island |
 | peaceful_beach.bin | ともしび | watson | MusMus | stage3 |
 | peaceful_stage.bin | （タグなし） | watson | MusMus | stage5 |

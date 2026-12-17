@@ -133,6 +133,10 @@ const ev = (code) => window.eval(code);
   check('H-6協力: 小文字は大文字化して通る', cb._validateCode('abc234').ok === true && cb._validateCode('abc234').code === 'ABC234');
   check('H-6協力: 前後の空白は取り除かれる', cb._validateCode('  ABC234 ').ok === true);
   check('H-6協力: 4文字の旧コードは通らない', cb._validateCode('AB23').ok === false && cb._validateCode('AB23').reason.includes('6文字'));
+  check('H-6協力: 旧4文字コードは受付終了と新しいコードの聞き方を案内する',
+    cb._validateCode('AB23').reason.includes('旧4文字の部屋コードは使えなくなりました')
+    && cb._validateCode('AB23').reason.includes('ホストに6文字の新しい部屋コードを聞いてください'),
+    cb._validateCode('AB23').reason);
   for (const ch of ['I', 'O', '0', '1']) {
     const r = cb._validateCode(`AB${ch}234`);
     check(`H-6協力: 受付集合に無い「${ch}」は理由付きで拒否`, r.ok === false && r.reason.includes(`「${ch}」`), r.reason);
@@ -185,6 +189,11 @@ const ev = (code) => window.eval(code);
     check(`H-6 PvP: 生成集合に無い「${ch}」は理由付きで拒否`, r.ok === false && r.reason.includes(`「${ch}」`), r.reason);
   }
   check('H-6 PvP: 7文字は拒否', PRC.validate('ABC2345').ok === false);
+  check('H-6 PvP: 旧4文字コードは受付終了と新しいコードの聞き方を案内する',
+    PRC.validate('AB23').ok === false
+    && PRC.validate('AB23').reason.includes('旧4文字の部屋コードは使えなくなりました')
+    && PRC.validate('AB23').reason.includes('ホストに6文字の新しい部屋コードを聞いてください'),
+    PRC.validate('AB23').reason);
   check('H-6: 受付は協力・PvPともL可(発行集合だけ協力がLなし)', cb._validateCode('ABL234').ok === true && PRC.validate('ABL234').ok === true);
 
   // ---- PvP: 接続関数の内部検証 ----

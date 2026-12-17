@@ -2011,7 +2011,7 @@ test('単体対象のバフ(target:single)は、選んだ味方だけに付く(�
 });
 
 test('役割がdebuffのとくぎでも、足止め(bindTarget)が実際にかかる(大福おばけ・たい焼き忍者が空振りしていた不具合)', () => {
-  assert.match(readSrc('js/battle-commands.ts'), /if \(enemy && skill\.bindTarget\) \{\n\s+if \(isDebuffImmuneTarget\(enemy\)\) \{[\s\S]{0,200}\} else if \(debuffHitOnce\) \{\n\s+enemy\.bound = true;/);
+  assert.match(readSrc('js/battle-commands.ts'), /if \(bindEnemy && skill\.bindTarget\) \{\n\s+if \(isDebuffImmuneTarget\(bindEnemy\)\) \{[\s\S]{0,200}\} else if \(debuffHitFor\(bindEnemy\)\) \{[\s\S]{0,120}bindEnemy\.bound = true;/);
 });
 
 test('ラウンド終了のバフ残りターン減算の「後」で、バッジ(ATK↑/DEF↑)を描き直している(表示が1段階遅れていた不具合)', () => {

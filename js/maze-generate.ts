@@ -4933,6 +4933,11 @@ function spawnSwitchButton(x: number, z: number, groupId: string | number, id: s
  */
 function registerSwitchGate(handle: any, groupId: string | number, requiredCount: number): void {
   switchGates.push({ handle, groupId, requiredCount, opened: false });
+  // 2026/12/17 修正(夜間点検・迷宮): 隠し部屋はボタン生成→ゲート登録の順のため、
+  // 押下済み状態で再入場すると復元時の tryOpenSwitchGatesSilently が門未登録で
+  // 効かず、壁が永久に開かなかった。登録の時点で押下数を再判定し、生成順に
+  // 依存しないようにする(未押下なら何も起きない)。
+  tryOpenSwitchGatesSilently(groupId);
 }
 
 /** フルーツの色の順番パズル: 次に押すべき色の番号 (0=赤 1=黄 2=緑) */

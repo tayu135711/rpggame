@@ -2155,6 +2155,14 @@ if (autoEquipBtn) {
 const retireBtn         = document.getElementById('btn-retire')!;
 
 function openRetireConfirmDialog(): void {
+  // 2026/12/17 修正(夜間点検): 戦闘中に探索メニューから来た場合は、
+  // 探索リタイアの直接終了(endBattle)ではなく戦闘用リタイアへ回す。
+  // 直接終了だとラウンド実行中でも通ってしまい、捕獲保留の破棄・
+  // トレーナー敗北・アリーナ記録・協力離脱・PvP決着を迂回していた。
+  if (window.battleState && typeof (window as any).requestBattleRetire === 'function') {
+    (window as any).requestBattleRetire();
+    return;
+  }
   // 2026/12/09 追加(実機指摘): ボスの金宝箱が未開封のまま残っているときは、
   // 取り逃しに気づけるよう確認文で知らせる (宝箱はボス再戦でまた出る)。
   const bossChestLeft = typeof (window as any).hasUnopenedBossRewardChest === 'function'

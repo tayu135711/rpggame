@@ -5558,6 +5558,25 @@ body.boss-dialogue-staging #stage-guide-hint {
   border-top: 2px dashed rgba(42, 31, 51, 0.25);
   padding-top: 10px;
 }
+/* 2026/12/17 修正(スマホ横持ち740×360): 選択肢表示時の最大高さ46dvh
+   (約166px)では名前行+セリフ+問いかけ+ボタンが収まらず、ボタンの
+   下部が切れてスクロールしないと押せなかった。高さの低い横画面では
+   画面内に収まる範囲まで広げ、余白を詰めて一画面で全部見せる。
+   文字サイズとボタンの押しやすさ(min-height)は変えない。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  #dialogue-box.choice-open {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 16px);
+    padding: 12px 20px 10px;
+  }
+  #dialogue-box.choice-open #dialogue-choice-area {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  #dialogue-box.choice-open #dialogue-choice-prompt {
+    margin-bottom: 6px;
+  }
+}
 #dialogue-choice-title {
   font-size: calc(12px * var(--gfx-text-scale, 1));
   font-weight: 800;

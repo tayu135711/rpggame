@@ -665,62 +665,66 @@ function resolvePvpRound(
   };
 
   /** 状態異常の付与抽選 (対象ごとに確率で判定。通常戦闘の applySkillStatusEffects と同じ既定値) */
-  const rollAilments = (targetSide: PvpSide, targetIdx: number, skill: PvpSkill): void => {
+  const rollAilments = (targetSide: PvpSide, targetIdx: number, skill: PvpSkill): boolean => {
     const target = teamFor(targetSide).fighters[targetIdx]!;
-    if (target.hp <= 0) return;
+    if (target.hp <= 0) return false;
+    let appliedAny = false;
     if ((skill.confuseChance || 0) > 0 && random() < (skill.confuseChance as number)) {
       target.confuseTurns = skill.confuseTurns || 2;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'confuse', moveName: skill.name, effectTurns: target.confuseTurns });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'confuse', moveName: skill.name, effectTurns: target.confuseTurns });
     }
     if ((skill.angerChance || 0) > 0 && random() < (skill.angerChance as number)) {
       target.angerTurns = skill.angerTurns || 2;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'anger', moveName: skill.name, effectTurns: target.angerTurns });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'anger', moveName: skill.name, effectTurns: target.angerTurns });
     }
     if ((skill.glareChance || 0) > 0 && random() < (skill.glareChance as number)) {
       target.glareTurns = skill.glareTurns || 1;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'glare', moveName: skill.name, effectTurns: target.glareTurns });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'glare', moveName: skill.name, effectTurns: target.glareTurns });
     }
     if ((skill.poisonChance || 0) > 0 && random() < (skill.poisonChance as number)) {
       target.dotTurns = skill.poisonTurns || 3;
       target.dotPctPerTurn = skill.poisonPct || 0.06;
       target.dotLabel = 'どく';
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'poison', moveName: skill.name, effectTurns: target.dotTurns, effectMult: target.dotPctPerTurn });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'poison', moveName: skill.name, effectTurns: target.dotTurns, effectMult: target.dotPctPerTurn });
     }
     if ((skill.burnChance || 0) > 0 && random() < (skill.burnChance as number)) {
       target.dotTurns = skill.burnTurns || 3;
       target.dotPctPerTurn = skill.burnPct || 0.06;
       target.dotLabel = 'やけど';
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'burn', moveName: skill.name, effectTurns: target.dotTurns, effectMult: target.dotPctPerTurn });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'burn', moveName: skill.name, effectTurns: target.dotTurns, effectMult: target.dotPctPerTurn });
     }
+    return appliedAny;
   };
 
   /** デバフ系効果 (攻撃力低下・足止め・状態異常) を命中した対象へ付ける */
-  const applyDebuffEffects = (targetSide: PvpSide, targetIdx: number, skill: PvpSkill): void => {
+  const applyDebuffEffects = (targetSide: PvpSide, targetIdx: number, skill: PvpSkill): boolean => {
+    let appliedAny = false;
     const target = teamFor(targetSide).fighters[targetIdx]!;
     if (skill.atkDebuffMult) {
       const mergedPvpAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
       target.atkDebuffMult = mergedPvpAtkDown.mult;
       target.atkDebuffTurns = mergedPvpAtkDown.turns;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'atkDown', moveName: skill.name, effectTurns: target.atkDebuffTurns, effectMult: target.atkDebuffMult });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'atkDown', moveName: skill.name, effectTurns: target.atkDebuffTurns, effectMult: target.atkDebuffMult });
     }
     if (skill.defDebuffMult) {
       const mergedPvpDefDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.defDebuffMult, target.defDebuffTurns, skill.defDebuffMult, skill.debuffTurns || 2, 'higher') : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
       target.defDebuffMult = mergedPvpDefDown.mult;
       target.defDebuffTurns = mergedPvpDefDown.turns;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'defDown', moveName: skill.name, effectTurns: target.defDebuffTurns, effectMult: target.defDebuffMult });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'defDown', moveName: skill.name, effectTurns: target.defDebuffTurns, effectMult: target.defDebuffMult });
     }
     if (skill.spdDebuffMult) {
       const mergedPvpSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
       target.spdBuffMult = mergedPvpSpdDown.mult;
       target.spdBuffTurns = mergedPvpSpdDown.turns;
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'spdDown', moveName: skill.name, effectTurns: target.spdBuffTurns, effectMult: target.spdBuffMult });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'spdDown', moveName: skill.name, effectTurns: target.spdBuffTurns, effectMult: target.spdBuffMult });
     }
     if (skill.bindTarget) {
       target.bound = true;
       target.boundTurns = Math.max(target.boundTurns || 0, skill.bindTurns || 1);
-      events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'bind', moveName: skill.name, effectTurns: target.boundTurns || 0 });
+      appliedAny = true; events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'bind', moveName: skill.name, effectTurns: target.boundTurns || 0 });
     }
-    rollAilments(targetSide, targetIdx, skill);
+    if (rollAilments(targetSide, targetIdx, skill)) appliedAny = true;
+    return appliedAny;
   };
 
   const hasDebuffRiders = (skill: PvpSkill): boolean => Boolean(
@@ -918,8 +922,9 @@ function resolvePvpRound(
         })();
         if (debuffCoverIdx !== enemyTargetIdx) events.push({ type: 'buff', side: oppSide, fighterIdx: debuffCoverIdx, targetIdx: enemyTargetIdx, stat: 'cover', moveName: 'かばう', effectTurns: opp.fighters[debuffCoverIdx]?.coverTurns || 0, effectMult: opp.fighters[debuffCoverIdx]?.coverMult ?? 0.7 });
         if (random() < (skill.hitRate ?? 1)) {
-          applyDebuffEffects(oppSide, debuffCoverIdx, skill);
-          if (skill.lifestealPct && actor.hp > 0 && actor.hp < actor.maxHp) {
+          // 2026/12/17 修正(夜間点検): 吸収回復は実際に付いたときだけ
+          const debuffApplied = applyDebuffEffects(oppSide, debuffCoverIdx, skill);
+          if (debuffApplied && skill.lifestealPct && actor.hp > 0 && actor.hp < actor.maxHp) {
             const before = actor.hp;
             actor.hp = Math.min(actor.maxHp, actor.hp + Math.max(1, Math.round(actor.maxHp * skill.lifestealPct)));
             if (actor.hp > before) events.push({ type: 'heal', side, fighterIdx: action.fighterIdx, amount: actor.hp - before, moveName: skill.name });
@@ -939,7 +944,7 @@ function resolvePvpRound(
         }
         debuffIdxs.forEach((targetIdx) => { const target = opp.fighters[targetIdx]!;
           if (target.hp <= 0) return;
-          if (random() < (skill.hitRate ?? 1)) { hitAny = true; applyDebuffEffects(oppSide, targetIdx, skill); }
+          if (random() < (skill.hitRate ?? 1)) { if (applyDebuffEffects(oppSide, targetIdx, skill)) hitAny = true; }
           else events.push({ type: 'miss', side: oppSide, fighterIdx: targetIdx, moveName: skill.name, skillRole: skill.role, skillElement: skill.element, viaMimic: !!opts?.viaMimic });
         });
         if (hitAny && skill.lifestealPct && actor.hp > 0 && actor.hp < actor.maxHp) {

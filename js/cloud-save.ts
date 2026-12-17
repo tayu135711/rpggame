@@ -550,7 +550,18 @@ async function cloudAdoptCloudSave(): Promise<boolean> {
   return result === 'adopted' || result === 'no-save';
 }
 
-type CloudAdoptResult = 'adopted' | 'no-save' | 'failed' | 'cancelled';
+type CloudAdoptResult = 'adopted' | 'no-save' | 'failed' | 'cancelled' | 'changed';
+
+/**
+ * 2026/12/17 追加(夜間点検): 競合で選ばなかった続きの控え。
+ * 通常保存の控え(_backup)は次の保存で上書きされるため、競合で捨てる側は
+ * 専用スロット(_conflictBackup)にも残し、通常保存では消えないようにする。
+ */
+function cloudPreserveConflictBackup(saveData: string | null): void {
+  if (!saveData) return;
+  try { localStorage.setItem(`${SAVE_KEY}_backup`, saveData); } catch (err) { /* noop */ }
+  try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, saveData); } catch (err) { /* noop */ }
+}
 
 /**
  * クラウドのセーブをローカルへ取り込む(結果の内訳つき)。
@@ -582,7 +593,7 @@ function cloudHandleDeviceGone(result: CloudApiResult): boolean {
   return true;
 }
 
-async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean; reloadAfter?: boolean; suppressBehindConfirm?: boolean }): Promise<CloudAdoptResult> {
+async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean; reloadAfter?: boolean; suppressBehindConfirm?: boolean; expectedRevision?: number | null }): Promise<CloudAdoptResult> {
   if (!cloudState.deviceId) return 'failed';
   try {
     const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
@@ -598,6 +609,11 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
     }
     if (cloudHandleDeviceGone(result)) return 'failed';
     if (result.status !== 200) return 'failed';
+    // 2026/12/17 追加(夜間点検): 競合判定で見た版と違う内容が返ってきたら
+    // 見ていない続きを取り込まず、出し直しに回す(判定と実行の間の競合窓対策)。
+    if (options?.expectedRevision != null
+      && typeof result.body.revision === 'number'
+      && result.body.revision !== options.expectedRevision) return 'changed';
     const saveData = result.body.saveData as string;
     // 2026/12/10 追加: サーバーのセーブが未来版のときは取り込まない。
     // 取り込むと読み込みで弾かれ、古い形式での上書きにつながるため、
@@ -623,9 +639,7 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
         if (!confirmed) return 'cancelled';
       }
     }
-    if (previous) {
-      try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (err) { /* noop */ }
-    }
+    if (previous && previous !== saveData) cloudPreserveConflictBackup(previous);
     localStorage.setItem(SAVE_KEY, saveData);
     // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み全体を失敗扱いに
     // しない(本体は置き換え済みのため、状態の記録まで進める必要がある)
@@ -776,7 +790,8 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     // 競合にしない。この端末の方が新しければガードを解いて通常同期へ戻し、
     // 保存された続きの方が新しければ取り込み直し(下の分岐)に回す。
     const substantivelyEqual = cloudSavesSubstantivelyEqual(localSave, serverSave);
-    if (substantivelyEqual && localSummary && serverSummary && localSummary.savedAt >= serverSummary.savedAt) {
+    if (substantivelyEqual && localSummary && serverSummary && localSummary.savedAt >= serverSummary.savedAt
+      && cloudIsPlausibleSaveTimeForOrder(localSummary.savedAt)) {
       cloudClearServerAdoptPending();
       cloudState.lastRevision = serverRevision;
       cloudState.dirty = true;
@@ -787,7 +802,10 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     const localHash = cloudSaveFingerprint(localSave);
     const isStaleRewrite = (!!localHash && localHash === cloudState.serverAdoptStaleHash)
       || !cloudState.serverAdoptSaveHash
-      || (substantivelyEqual && !!localSummary && !!serverSummary && serverSummary.savedAt > localSummary.savedAt);
+      || (substantivelyEqual && !!localSummary && !!serverSummary && serverSummary.savedAt > localSummary.savedAt)
+      || (substantivelyEqual && !!localSummary && !!serverSummary
+        && !cloudIsPlausibleSaveTimeForOrder(localSummary.savedAt)
+        && cloudIsPlausibleSaveTimeForOrder(serverSummary.savedAt));
     // 進行度(到達ステージ・レベル)が取り込んだセーブより後退している
     // ものは、古い状態の書き戻しとみなす。コインだけの増減では判定しない。
     // 2026/12/17 修正: 証はEXステージ解放で正当に消費されるため判定から外す
@@ -796,14 +814,13 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       localSummary.maxStage < serverSummary.maxStage
       || (localSummary.maxStage === serverSummary.maxStage && localSummary.level < serverSummary.level)
     );
-    // 2026/12/17 夜間点検: ガード中にこの端末で遊んで進めた内容を、
-    // 検証成功時に黙って上書きしない。取り込み前のセーブから変わって
-    // いる場合は、古い状態の書き戻しではなく競合として選んでもらう。
-    const localChangedSinceGuard = !!(localSave && localHash
-      && cloudState.serverAdoptStaleHash
+    // 2026/12/17 修正(夜間点検): 取り込みが終わらないままこの端末で遊び進めた
+    // 内容や、取り込み後に後退した内容を、黙って巻き戻さない。取り込み前の
+    // セーブそのもの(指紋一致)でない場合は、競合として選んでもらう。
+    if (localSave && localHash && !substantivelyEqual
       && localHash !== cloudState.serverAdoptStaleHash
-      && !substantivelyEqual);
-    if ((isStaleRewrite || progressBehind) && localChangedSinceGuard) {
+      && localHash !== cloudState.serverAdoptSaveHash
+      && (!cloudState.serverAdoptSaveHash || progressBehind)) {
       cloudClearServerAdoptPending();
       cloudConflictPending = true;
       cloudSetStatus('conflict');
@@ -812,9 +829,7 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     }
     if (isStaleRewrite || progressBehind || !localSave) {
       // サーバーから取り込み直す。書き戻された古いセーブは控えに残す
-      if (localSave) {
-        try { localStorage.setItem(`${SAVE_KEY}_backup`, localSave); } catch (err) { /* noop */ }
-      }
+      if (localSave) cloudPreserveConflictBackup(localSave);
       localStorage.setItem(SAVE_KEY, serverSave);
       // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み直しを止めない
       try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
@@ -1233,6 +1248,17 @@ function cloudIsPlausibleSaveTime(ts: number): boolean {
     && ts <= Date.now() + 24 * 60 * 60 * 1000;
 }
 
+/**
+ * 2026/12/17 追加(夜間点検): 「あとで保存した方」の順序判定に使える日時か。
+ * 表示用の+24時間は広すぎ、時計が進んだ端末の古い進行を新しいと誤判定して
+ * 自動採用してしまうため、順序判定では現在+10分までしか信用しない。
+ * それを超える未来日時の側がある場合は自動で決めず選択画面に出す。
+ */
+function cloudIsPlausibleSaveTimeForOrder(ts: number): boolean {
+  return Number.isFinite(ts) && ts >= Date.UTC(2020, 0, 1)
+    && ts <= Date.now() + 10 * 60 * 1000;
+}
+
 /** 進行度の比較用スコア。到達ステージと証を主、レベルとコインを従にする。 */
 function cloudProgressScore(s: CloudSaveSummary): number {
   return s.maxStage * 10000 + s.proofs * 1000 + s.level * 100 + Math.min(Math.max(s.coins, 0), 9999) / 100;
@@ -1328,11 +1354,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     // 再読み込み後の検証まで同期PUTを止める(上書き事故防止は従来どおり)。
     const tryAutoResolve = async (
       side: 'local' | 'server', localSavedToast?: string,
-    ): Promise<boolean> => {
+    ): Promise<boolean | 'changed'> => {
       if (side === 'server') {
         cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
         if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
-        const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
+        const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true, expectedRevision: serverRevision });
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
           cloudConflictDialogOpen = false;
           showToast(adoptResult === 'no-save' ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……' : '保存された続きを読み込みました。再読み込みします……');
@@ -1341,24 +1367,39 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         }
         if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
         cloudClearServerAdoptPending();
+        if (adoptResult === 'changed') {
+          cloudConflictPending = true;
+          cloudSetStatus('conflict');
+          return 'changed';
+        }
       } else {
-        await cloudForceOverwrite();
+        const overwriteResult = await cloudForceOverwrite(serverRevision);
         if (cloudStatus === 'synced') {
           cloudConflictDialogOpen = false;
           if (localSavedToast) showToast(localSavedToast);
           return true;
         }
+        if (overwriteResult === 'changed') return 'changed';
       }
       cloudConflictPending = true;
       cloudSetStatus('conflict');
       return false;
     };
+    // 判定後に保存された続きが変わっていたら、古い表示のまま進めず出し直す。
+    const reopenIfChanged = (result: boolean | 'changed'): boolean => {
+      if (result !== 'changed') return result;
+      cloudConflictDialogOpen = false;
+      void cloudShowConflictDialog('保存された続きが更新されました。もう一度選んでください');
+      return true;
+    };
 
     // 2026/12/11 追加(実機報告対策): 実質差が無い(保存時刻などの
     // メタデータだけの差)場合は、選択を迫らず新しい方を自動採用する。
     // 自動採用に失敗したら従来の選択モーダルへ落とす。
-    if (both && serverSaveData && cloudSavesSubstantivelyEqual(cloudLocalSaveData(), serverSaveData)) {
-      if (await tryAutoResolve(serverSummary!.savedAt >= localSummary!.savedAt ? 'server' : 'local')) return;
+    if (both && serverSaveData && cloudSavesSubstantivelyEqual(cloudLocalSaveData(), serverSaveData)
+      && cloudIsPlausibleSaveTimeForOrder(localSummary!.savedAt)
+      && cloudIsPlausibleSaveTimeForOrder(serverSummary!.savedAt)) {
+      if (reopenIfChanged(await tryAutoResolve(serverSummary!.savedAt >= localSummary!.savedAt ? 'server' : 'local'))) return;
     }
 
     // 2026/12/09 追加(実機事故対策): 片方が未プレイの初期セーブでもう片方に
@@ -1370,10 +1411,10 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       const localUnplayed = cloudIsUnplayedSave(localSummary);
       const serverUnplayed = cloudIsUnplayedSave(serverSummary);
       if (localUnplayed) {
-        if (await tryAutoResolve('server')) return;
+        if (reopenIfChanged(await tryAutoResolve('server'))) return;
         showToast('保存された続きを読み込めませんでした。通信を確認して、もう一度お試しください');
       } else if (serverUnplayed && !localUnplayed) {
-        if (await tryAutoResolve('local', 'この端末の続きを保存しました')) return;
+        if (reopenIfChanged(await tryAutoResolve('local', 'この端末の続きを保存しました'))) return;
       }
     }
 
@@ -1384,11 +1425,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     // 決めず、下の選択モーダルで選んでもらう。
     if (both && serverSaveData && cloudSaveSummariesMatchExceptTime(localSummary, serverSummary)
       && cloudSavesDifferOnlySmallValues(cloudLocalSaveData(), serverSaveData)
-      && cloudIsPlausibleSaveTime(localSummary!.savedAt)
-      && cloudIsPlausibleSaveTime(serverSummary!.savedAt)
+      && cloudIsPlausibleSaveTimeForOrder(localSummary!.savedAt)
+      && cloudIsPlausibleSaveTimeForOrder(serverSummary!.savedAt)
       && localSummary!.savedAt !== serverSummary!.savedAt) {
       const newer = localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server';
-      if (await tryAutoResolve(newer, 'あとで保存したこの端末の続きを保存しました')) return;
+      if (reopenIfChanged(await tryAutoResolve(newer, 'あとで保存したこの端末の続きを保存しました'))) return;
       autoResolveNotice = autoResolveNotice
         ?? '新しい続きを自動で選べませんでした。通信を確認して、選んでください。';
     }
@@ -1585,7 +1626,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
       // 両方の材料を比べて選んだ場合だけ二重確認を省く。サーバー取得に失敗した簡易表示では
       // 比較できていないため、進行度が低い場合の明示確認(PR #82 の歯止め)を残す。
-      void cloudAdoptCloudSaveDetailed({ alreadyCompared: both, reloadAfter: true }).then((adoptResult) => {
+      void cloudAdoptCloudSaveDetailed({ alreadyCompared: both, reloadAfter: true, expectedRevision: both ? serverRevision : null }).then((adoptResult) => {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
@@ -1621,8 +1662,10 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       modal.remove();
       cloudConflictDialogOpen = false;
       const run = async () => {
-        await cloudForceOverwrite();
-        if (cloudStatus === 'synced') showToast('この端末の続きを保存しました');
+        const overwriteResult = await cloudForceOverwrite(both ? serverRevision : null);
+        if (overwriteResult === 'changed') {
+          void cloudShowConflictDialog('保存された続きが更新されました。もう一度選んでください');
+        } else if (cloudStatus === 'synced') showToast('この端末の続きを保存しました');
         else showToast('保存できませんでした。通信を確認して、もう一度お試しください');
       };
       if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
@@ -1636,7 +1679,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       newerSide ? (newerSide === 'server' ? '新しい続きで遊ぶ' : '前の続きで遊ぶ') : '保存された続きで遊ぶ', pickServer);
 
     const note = document.createElement('p');
-    note.textContent = '選ばなかった続きも残ります。';
+    note.textContent = '選ばなかった続きは控えに残ります。';
     note.style.cssText = compactLayout ? 'font-size:12px;opacity:0.85;margin:4px 0 0;text-align:center;' : 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
     modal.body.append(note);
     // 2026/12/16 追加: 通信できないとき等に閉じて遊び続けられる出口。
@@ -1656,8 +1699,9 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
   }
 }
 
-async function cloudForceOverwrite(): Promise<void> {
+async function cloudForceOverwrite(expectedRevision?: number | null): Promise<'changed' | void> {
   if (!cloudState.deviceId || cloudForceOverwriteInFlight) return;
+  let changedSinceDecision = false;
   cloudForceOverwriteInFlight = true;
   try {
     // 進行中の同期PUTが終わるまで待つ。待たずに進むと古いrevisionの
@@ -1670,6 +1714,16 @@ async function cloudForceOverwrite(): Promise<void> {
     // 止まったまま戻れず、行き止まりになっていた。
     const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
     if (cloudHandleDeviceGone(current)) return;
+    // 2026/12/17 追加(夜間点検): 競合判定で見た版と違う内容になっていたら、
+    // 見ていない続きを上書きせず、競合状態のまま出し直しに回す。
+    if (expectedRevision != null && current.status === 200
+      && typeof current.body.revision === 'number'
+      && current.body.revision !== expectedRevision) {
+      changedSinceDecision = true;
+      cloudConflictPending = true;
+      cloudSetStatus('conflict');
+      return 'changed';
+    }
     // 2026/12/10 追加: サーバーのセーブが未来版のときは上書きしない。
     // 古い形式で上書きすると新しい項目が消えるため、競合状態に戻して案内する。
     if (current.status === 200 && cloudIsFutureSaveData(typeof current.body.saveData === 'string' ? current.body.saveData : null)) {
@@ -1714,8 +1768,9 @@ async function cloudForceOverwrite(): Promise<void> {
   }
   // 上書きが競合で終わった場合(上書きPUTが409)は、選択画面へ戻して
   // 選び直せるようにする。戻さないと再読み込みまで競合を解決できない
-  // (2026/12/11 夜間点検で検出)。
-  if (cloudConflictPending) void cloudShowConflictDialog();
+  // (2026/12/11 夜間点検で検出)。版が変わっていた場合は呼び出し側が
+  // 出し直すため、ここでは出さない(二重表示防止)。
+  if (cloudConflictPending && !changedSinceDecision) void cloudShowConflictDialog();
 }
 
 /**
@@ -1914,7 +1969,12 @@ let cloudRedeemInFlight: Promise<boolean> | null = null;
 
 function cloudBootstrap(showNotice = false): Promise<boolean> {
   if (cloudBootstrapInFlight) return cloudBootstrapInFlight;
-  cloudBootstrapInFlight = cloudBootstrapOnce(showNotice).finally(() => { cloudBootstrapInFlight = null; });
+  // 2026/12/17 修正(夜間点検): 引き継ぎ(redeem)と同時進行すると pending を
+  // 互いに上書きして取り違えるため、先行処理の完了を待ってから始める。
+  const start = cloudRedeemInFlight
+    ? cloudRedeemInFlight.catch(() => false).then(() => cloudBootstrapOnce(showNotice))
+    : cloudBootstrapOnce(showNotice);
+  cloudBootstrapInFlight = start.finally(() => { cloudBootstrapInFlight = null; });
   return cloudBootstrapInFlight;
 }
 
@@ -1979,6 +2039,8 @@ async function cloudBootstrapOnce(showNotice = false): Promise<boolean> {
 async function cloudRecoverInvalidDevice(): Promise<void> {
   if (cloudInvalidDeviceRecoveryTried || cloudInvalidDeviceRecoveryInFlight) return;
   if (cloudCommStopped) return;
+  // 引き継ぎ進行中に pending を消して登録を始めると取り違えるため、今回は見送る
+  if (cloudRedeemInFlight) return;
   cloudInvalidDeviceRecoveryTried = true;
   cloudInvalidDeviceRecoveryInFlight = true;
   try {
@@ -2032,7 +2094,12 @@ function cloudNormalizeTransferCode(code: string): string {
 
 function cloudRedeem(code: string): Promise<boolean> {
   if (cloudRedeemInFlight) return cloudRedeemInFlight;
-  cloudRedeemInFlight = cloudRedeemOnce(code).finally(() => { cloudRedeemInFlight = null; });
+  // 2026/12/17 修正(夜間点検): 登録(bootstrap)と同時進行すると pending を
+  // 互いに上書きして取り違えるため、先行処理の完了を待ってから始める。
+  const start = cloudBootstrapInFlight
+    ? cloudBootstrapInFlight.catch(() => false).then(() => cloudRedeemOnce(code))
+    : cloudRedeemOnce(code);
+  cloudRedeemInFlight = start.finally(() => { cloudRedeemInFlight = null; });
   return cloudRedeemInFlight;
 }
 

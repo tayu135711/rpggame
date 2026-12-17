@@ -171,8 +171,8 @@ check('配線: ゲート通過で開ける',
 check('配線: 港の発見で開ける',
   /function markSailPortVisited[\s\S]{0,400}sailMarkAreaRevealed\(port\.areaId\)/.test(sailing));
 // ループ13: めくる演出の経過は実時間ではなく縦持ち中は進まない積算へ変更(800msは不変)。
-check('配線: めくる演出 (約0.8秒) がある',
-  sailing.includes('chartElapsedMs / 800') && sailing.includes('sailChartAnimAreas'));
+check('配線: めくる演出 (約0.26秒・境目ぼかし) がある',
+  sailing.includes('chartElapsedMs / 260') && sailing.includes('sailChartAnimAreas'));
 check('配線: 未開パネルは「？」表示',
   sailing.includes("ctx.fillText(revealed ? area.name : '？'"));
 check('配線: 海域名はパネル幅で文字を大きくする',

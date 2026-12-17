@@ -20568,6 +20568,7 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   #appearance-box .appearance-body { padding-bottom: 56px; }
   .appearance-controls { gap: 3px; }
   #appearance-name-input { padding: 6px 9px; font-size: 14px; }
+}
 /* 船UI刷新 (2026/12/17 実機指摘): 戻るを常に見せ、文字を減らして一画面に */
 .ship-parts-header{display:flex;align-items:center;gap:12px}
 .ship-parts-header .modal-title{flex:1;text-align:left}

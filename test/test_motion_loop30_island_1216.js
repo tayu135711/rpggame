@@ -84,7 +84,7 @@ const beats = (a, b) => {
 {
   check('4 !importantの会話・確認・釣りリングを止める',
     css.includes('#dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,')
-    && css.includes('#fishing-start-confirm-panel { animation: none !important; }'));
+    && !css.includes('#fishing-start-confirm-panel'));
   check('4 釣り成果ポップは止めたうえで見える姿勢にする(素も終端姿勢で透明に残らない)',
     css.includes('#fish-catch-box {\n  width: min(280px, 82vw);')
     && css.includes('transform: none;\n  opacity: 1;')

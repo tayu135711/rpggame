@@ -2922,9 +2922,6 @@ function openIslandOverlay() {
   if (typeof (window as any).maybeInfiniteIslandScene === 'function'
     && (window as any).maybeInfiniteIslandScene(() => openIslandOverlay())) return;
 
-  // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
-  const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');
-  if (fishingStartConfirm) fishingStartConfirm.style.display = 'none';
   // 2026/08/14 追加(防御): 学びの回廊の鳥居ヒント(corridor-talk-hint)は
   // updateCorridorEntranceProximity()が「近づいた/離れた」でしか出し分けておらず、
   // 回廊クリア直後(入口のすぐ近く)に島へ戻ると display:block が残ったまま

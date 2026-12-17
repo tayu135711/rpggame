@@ -2126,7 +2126,8 @@ let sailCamZoomTarget = 1;
 let sailPinchActive = false;
 let sailPinchStartDist = 0;
 let sailPinchStartTarget = 1;
-let sailTime = 0;           // 揺れアニメーション用
+let sailTime = 0;
+let sailLastRowSeAt = -10;           // 揺れアニメーション用
 let sailUiFrozenMs = 0;     // 会話・確認・メニュー・海図・縦持ちで止めた実時間(敵船等の期限を繰り延べる)
 let sailOarPhase = 0;       // オールの漕ぎ周期の位相 (rad)
 let sailOarAmp = 0;         // オールの漕ぎの強さ (0〜1)。速度に応じて滑らかに変わる
@@ -2400,7 +2401,7 @@ function sailObjectiveTarget(
     areaId: port.areaId,
     stageNo: port.stageNo,
     toAreaId: 0,
-    name: isVisited(port.stageNo) ? port.name : `ステージ${port.stageNo}`,
+    name: isVisited(port.stageNo) ? port.name : `ステージ${port.stageNo}？`,
   };
 }
 
@@ -2684,7 +2685,6 @@ function sailChartBuildMarkers(
   SAIL_PORTS.forEach(port => {
     if (!revealed(port.areaId)) return;
     if (port.kind === 'hidden' && !stage11Visible) return;
-    if (!visited.has(port.stageNo) && !stageUnlocked(port.stageNo)) return;
     const area = sailAreaById(port.areaId);
     const [x, y] = sailChartWorldToPanel(area, port.x, port.z, sailChartMapRect(panelOf(port.areaId)));
     const isVisited = visited.has(port.stageNo);
@@ -6505,6 +6505,7 @@ function startSailing(startStageNo?: number): void {
     if (typeof saveGame === 'function') saveGame(false);
   }
   if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen();
+  ['takeo-talk-hint','mukimuki-talk-hint','villager-talk-hint'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
   const io = document.getElementById('island-overlay');
   if (io) io.style.display = 'flex';
 
@@ -9388,6 +9389,7 @@ function updateSailing(dt: number): void {
   const inputMag = sailApplyDeadzone(Math.hypot(sailInputVecX, sailInputVecZ), SAIL_INPUT_DEADZONE);
   const hasInput = inputMag > 0;
   sailHasInputNow = hasInput;
+  if (hasInput && sailTime - sailLastRowSeAt > 0.9) { sailLastRowSeAt = sailTime; if (typeof SFX !== 'undefined' && typeof (SFX as any).rowing === 'function') (SFX as any).rowing(); }
   const weatherMult = typeof (window as any).getWeatherMoveSpeedMult === 'function'
     ? (window as any).getWeatherMoveSpeedMult() : 1;
   // 2026/12/06 追加(Phase 4): 帆パーツの速度倍率 (設計: 帆=航行速度)
@@ -9408,7 +9410,7 @@ function updateSailing(dt: number): void {
   if (whirlStep.triggered) {
     const wdef = SAIL_WHIRLPOOLS.find(w => w.id === whirlStep.triggered);
     if (wdef && typeof (window as any).spawnFishingSplash === 'function') (window as any).spawnFishingSplash(wdef.x, wdef.z, 2.2);
-    if (typeof SFX !== 'undefined' && typeof SFX.pickup === 'function') SFX.pickup();
+    if (typeof SFX !== 'undefined' && typeof (SFX as any).whirlBoost === 'function') (SFX as any).whirlBoost();
     if (typeof showToast === 'function') showToast('渦潮に乗った！ 加速！');
   }
   const whirlpoolMult = sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime);
@@ -9848,7 +9850,7 @@ function sailHudGuidance(
       const shown = Math.max(0, Math.round(dist - point.shoreAdjust));
       // 別の海域の目的は、まず次のゲートへの距離を出す (目的名も添える)
       const via = objective.areaId !== areaId ? `・${point.name}へ` : '';
-      return { text: `🎯 つぎの目的：${objective.name} ${arrowTo(point.x, point.z)} あと${shown}m${via}`, arrived: false };
+      return { text: `🎯 船に乗って ${objective.name}をさがそう ${arrowTo(point.x, point.z)} あと${shown}m${via}`, arrived: false };
     }
   }
   const near = sailNearestGates(bx, bz, areaId, gates, isOpen);
@@ -10574,7 +10576,7 @@ function sailDrawSeaChart(): void {
         sailChartCssColor(port.sandColor), sailChartCssColor(port.landColor));
       // 島名ラベルは重なり回避の配置で後から描く (2026/12/10)
     } else {
-      drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7, '#b9bec6', '#9aa0a8');
+      drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7, '#3a3f4a', '#22262e');
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';

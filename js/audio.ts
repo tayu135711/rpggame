@@ -691,6 +691,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
     if (!playSample('waterSplash', Math.min(0.8, 0.35 * p), 0.05, 0, { rate: 1.15 })) noiseBurst(0.18 + 0.12 * p, 2600, 450, 'lowpass', 0.14 * p);
   },
   fishBite()    { if (!playSample('tick', 0.55, 0, 0, { rate: 1.4, overlap: true })) beep(988, 0.07, 'triangle', 0.2); playSample('pluck2', 0.4, 0, 0.08, { rate: 1.5, overlap: true }); },
+  rowing()      { playSample('waterSplash', 0.22, 0.05, 0, { rate: 0.9, overlap: true }); },
+  whirlBoost()  { if (!playSample('warpSe', 0.4)) sweep(300, 1400, 0.35, 'sine', 0.1); },
   fishJump()    { if (!playSample('waterSplash', 0.45, 0.05, 0, { rate: 1.35 })) sweep(320, 900, 0.22, 'sine', 0.13); },
   fishFlop()    { let played = false; [0, 0.17, 0.33, 0.46, 0.57].forEach((d, i) => { if (playSample('drop', 0.4, 0.08, d, { rate: 1.2 - i * 0.06, overlap: true })) played = true; }); if (!played) [0, 0.17, 0.33, 0.46, 0.57].forEach((d, i) => beep(jitterFreq(220 - i * 18, 0.08), 0.045, 'triangle', 0.15, d)); },
   fishFail()    { if (!playSample('fallTone', 0.45, 0, 0, { rate: 1.1 })) sweep(520, 190, 0.25, 'sine', 0.12); },

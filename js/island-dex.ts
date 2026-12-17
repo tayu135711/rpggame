@@ -1363,7 +1363,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
 
     const currentRolePill = isParty
       ? `<span class="denpa-detail-role-pill party">⚔️ いまはパーティ</span>`
-      : `<span class="denpa-detail-role-pill box">❄️ いまはボックス</span>`;
+      : '';
 
     detailBarHtml = `
       <div class="denpa-detail-bar${justChangedFighter === sel ? ' just-changed' : ''}">

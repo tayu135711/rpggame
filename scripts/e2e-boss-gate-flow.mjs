@@ -413,7 +413,7 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
         player.position.set(bossGate.x, 0, bossGate.z + 5);
       }
     });
-    await sleep(1200);
+    await waitFor((st) => st.gate && st.gate.promptAnswered === false, 60, 500);
     await evT(page, () => {
       if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null) {
         player.position.set(bossGate.x, 0, bossGate.z + 1.7);

@@ -4665,6 +4665,14 @@ btnDepart.addEventListener('click', () => {
   // 2026/08/10 修正(バグ): 対応するsetupStageN()が無いステージ番号(解放だけされて中身が未実装な
   // ステージ)を選ぶと、島画面を閉じたのに何も始まらず操作不能になっていた。reloadCurrentStage()と
   // 同じ「関数名をステージ番号から動的に探す」方式に統一し、該当関数が無い場合は安全に島へ戻す。
+  let setupFn: any = null;
+  if (launchingEvent) {
+    setupFn = (selectedEventStageNo !== null)
+      ? window['setupStage' + selectedEventStageNo + 'Floor1']
+      : null;
+  } else {
+    setupFn = window['setupStage' + selectedStage.no];
+  }
   // 2026/12/17 追加: イベント106は迷宮・戦闘を持たない調査イベント。
   // 胃袋の消費など入場の確定は他のイベントとそろえ、専用画面を開く。
   if (launchingEvent && selectedEventStageNo === 106) {
@@ -4676,14 +4684,6 @@ btnDepart.addEventListener('click', () => {
     closeStageSelectScreen();
     (window as any).openNutritionTrialEvent();
     return;
-  }
-  let setupFn: any = null;
-  if (launchingEvent) {
-    setupFn = (selectedEventStageNo !== null)
-      ? window['setupStage' + selectedEventStageNo + 'Floor1']
-      : null;
-  } else {
-    setupFn = window['setupStage' + selectedStage.no];
   }
   if (typeof setupFn !== 'function') {
     if (launchingEvent) {

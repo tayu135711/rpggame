@@ -97,6 +97,16 @@ try {
       if (res && res.data) fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
       else check('スクリーンショット ' + path.basename(file), false, res && res.error);
     }
+    async function dismissPopups() {
+      await ev(() => {
+        for (const id of ['btn-daily-notice-ok', 'btn-daily-notice-close', 'btn-login-bonus-close']) {
+          const b = document.getElementById(id);
+          const m = b && b.closest('.modal-overlay');
+          if (b && m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none')) b.click();
+        }
+      }).catch(() => {});
+      await sleep(400);
+    }
     async function waitFor(condFn, desc, timeoutMs = 300000) {
       const start = Date.now();
       while (Date.now() - start < timeoutMs) {
@@ -133,6 +143,7 @@ try {
       }
       await sleep(1200);
     }
+    await dismissPopups();
     console.log('  .. 島に到着');
     await ev(() => {
       const b = document.getElementById('btn-login-bonus-close'); if (b) b.click();
@@ -180,15 +191,16 @@ try {
       door.pending === true && door.boxes.join(',') === 'large,medium,small'
       && door.doorX > 1.2, JSON.stringify(door));
     await ev(() => {
-      if (window.player) { window.player.position.set(0, 0, -3.6); window.player.rotation.y = Math.PI; }
+      if (window.player) { window.player.position.set(0, 0, -1.5); window.player.rotation.y = Math.PI; }
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
     });
     await sleep(900);
+    await dismissPopups();
     await shot(path.join(OUT, `${view.name}-door-boxes.png`));
 
     // まっすぐ進んで箱に近づく → 選択モーダル
     await ev(() => {
-      if (window.player) window.player.position.set(0, 0, -7.0);
+      if (window.player) window.player.position.set(0, 0, -7.6);
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
     });
     await waitFor(async () => ev(() =>
@@ -268,7 +280,7 @@ try {
     await sleep(1400);
     const potionBefore = await ev(() => consumables.potion);
     await ev(() => {
-      if (window.player) window.player.position.set(0, 0, -7.0);
+      if (window.player) window.player.position.set(0, 0, -7.6);
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
       window.__origRandom = Math.random; Math.random = () => 0.9;
     });

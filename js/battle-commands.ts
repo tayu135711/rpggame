@@ -3655,6 +3655,7 @@ function maybeDropSignatureEquip(e: BattleEnemy): void {
   if ((e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return;
   if ((e as any).isArenaBattle) return;
   if ((e as any).isSummoned || (e as any).isClone) return;
+  if ((e as any).revivedByLight) return; // 2026/12/17 修正: 光復活の再撃破は報酬なし(EXP・コインとそろえる)
   if (typeof getSignatureEquipDefForSpecies !== 'function' || typeof grantSignatureEquip !== 'function') return;
   const def = getSignatureEquipDefForSpecies(e.type.name);
   if (!def) return;
@@ -3789,7 +3790,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/03 追加(da): ボスがたおれたら、その分身も消える(経験値・コインは付かない)。
   // 2026/12/03 変更(バグ修正の弾・大1): 分身だけでなく、召喚された仲間も同じく消える。
   // 以前は召喚された雑魚が残ると勝利処理が走らず、クリア・宝箱・解放が無かった。
-  if (e.isBoss) removeBossSummonedMinions(e);
+  if (e.isBoss || (e as any).isGuardBoss) removeBossSummonedMinions(e); // 2026/12/17: 衛兵ボスの召喚体も残さない
 
   // 2026/12/04 追加(eb): 菌王を倒したら、腐敗させていた仲間は元に戻る
   // (他のボスでは rotTarget が無いので何も起きない)。
@@ -4078,7 +4079,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
 
     // 2026/12/03 追加(バグ修正の弾・大1): ボスをつかまえたときも、呼んだ敵(分身・召喚された仲間)を消す。
     // 以前は分身すら消えず、雑魚が残ると勝利処理が走らなかった(たおしたときと同じ)。
-    if (e.isBoss) removeBossSummonedMinions(e);
+    if (e.isBoss || (e as any).isGuardBoss) removeBossSummonedMinions(e); // 2026/12/17: 衛兵ボスの召喚体も残さない
 
 
     const allDefeated = removeEnemyFromBattle(e);

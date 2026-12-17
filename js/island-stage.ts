@@ -2093,6 +2093,9 @@ function checkStage9EndingEvent() {
   const stage10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
   if (!stage10 || !stage10.unlocked) return;
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
+  // 2026/12/17 修正(同系統): 既読でも onComplete が呼ばれるため、島を開くたびに
+  // ポストクレジットの地鳴りだけが再発していた。会話を見た回だけ進める。
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenStage9Ending) return;
   showDialogueOnce('seenStage9Ending', STORY.stage9HomecomingEnding, () => {
     // 2026/08/17 修正(バグ): タイマー発火前にステージへ出発すると迷路内で
     // ダイアログが開いてしまう問題を runIfOnIsland() ガードで防ぐ
@@ -3163,6 +3166,11 @@ function checkStage4AftermathEvent() {
   const stage5 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 5) : null;
   if (!stage5 || !stage5.unlocked) return;
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
+  // 2026/12/17 修正(実機指摘「ゲームを始めたらタケオが広場に走っていく」):
+  // showDialogueOnce は既読フラグが立っているときも onComplete を即座に呼ぶため、
+  // 島を開くたびに退場歩行が再発し、姿を消しているはずのタケオが現れて
+  // 港方向(広場を横切る)へ走っていた。会話を実際に見た回だけ歩かせる。
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return;
   showDialogueOnce('seenTakeoCurseAftermath', STORY.takeoCurseAftermath, () => {
     // 会話終了の瞬間に消さず、港方向への短い退場歩行を挟んでから隠す
     if (typeof (window as any).startTakeoPortExitWalk === 'function') (window as any).startTakeoPortExitWalk();

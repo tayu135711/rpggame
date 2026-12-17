@@ -2918,6 +2918,7 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
   add('対戦・アリーナ・トレーナー戦', BGM_PATHS.fight);
   add('強敵戦', BGM_PATHS.strongEnemy);
   add('最終決戦', BGM_PATHS.finalBattle);
+  add('おこげ龍', BGM_PATHS.dragonDark); // 2026/12/17: 赤いゲートの先〜戦闘のどす黒い曲
   add('クリアのファンファーレ', BGM_PATHS.stageClear, false);
   return Array.from(byPath.values()).map(t => ({ label: t.labels.join('・'), path: t.path, loop: t.loop }));
 }

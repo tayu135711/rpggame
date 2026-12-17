@@ -115,9 +115,9 @@ function dragonDebuffPoseAt(kind: string, elapsedMs: number, reducedMotion: bool
   const k = smooth(elapsedMs / riseMs)
     * (1 - smooth((elapsedMs - M.arrivalMs) / (M.endMs - M.arrivalMs)));
   const amp = (reducedMotion ? M.reducedAmp : 1) * k;
-  if (kind === 'bind') return { k, headX: 0.42 * amp, neckX: 0.22 * amp, wing: -0.30 * amp };
-  if (kind === 'defDown') return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.38 * amp };
-  return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.25 * amp };
+  if (kind === 'bind') return { k, headX: 0.42 * amp, neckX: 0.22 * amp, wing: -0.14 * amp };
+  if (kind === 'defDown') return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.16 * amp };
+  return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.12 * amp };
 }
 
 interface DragonGlbAsset {
@@ -355,6 +355,10 @@ function attachDragonGlb(model: any): boolean {
     // 翼の付け根。咆哮で広げる/畳む加算に使う
     if (node.name === 'Body002_L' || node.name === 'Body.002_L') model.userData.dragonWingBoneL = node;
     if (node.name === 'Body002_R' || node.name === 'Body.002_R') model.userData.dragonWingBoneR = node;
+    // 翼の中関節。素材クリップの羽ばたきは付け根ではなくこちらが担うため、
+    // 咆哮の開きも付け根だけに掛けず、こちらへ分散して膜の折れを防ぐ。
+    if (node.name === 'Body002_L005' || node.name === 'Body.002_L.005') model.userData.dragonWingMidBoneL = node;
+    if (node.name === 'Body002_R005' || node.name === 'Body.002_R.005') model.userData.dragonWingMidBoneR = node;
   });
   model.userData.dragonMixer = mixer;
   model.userData.dragonActions = actions;
@@ -687,17 +691,24 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   // 止まったフレームでは前回分を引いてから足し、積み上がりを防ぐ。
   const wingL = ud.dragonWingBoneL; const wingR = ud.dragonWingBoneR;
   if (wingL && wingR) {
-    const prev = (dtSec > 0 || !ud.dragonWingApplied) ? { l: 0, r: 0 } : ud.dragonWingApplied;
-    // 待機・飛行・歩行では翼を大きくゆっくり開閉させる(周期約6.9秒・振幅0.07rad)。
-    // クリップ自体の羽ばたき(Flying_loop 約3秒周期)に重ね、威厳のある余韻にする。
-    // 攻撃・咆哮中はクリップと咆哮姿勢を優先し、重ねない。
-    const idleClip = model.userData.dragonCurrentClip;
-    const wingSway = (!roaring && (idleClip === 'Flying_loop' || idleClip === 'Idle_loop' || idleClip === 'Walk_menacing_loop'))
-      ? Math.sin(nowMs / 1100) * 0.07 * (reducedMotion ? 0.35 : 1) : 0;
-    const offL = pose.wing + wingSway; const offR = -pose.wing - wingSway;
+    const prev = (dtSec > 0 || !ud.dragonWingApplied) ? { l: 0, r: 0, ml: 0, mr: 0 } : ud.dragonWingApplied;
+    // 2026/12/17 修正(実機動画指摘「羽モーションが変」):
+    // 素材クリップの羽ばたきは中関節(Body.002_L.005)が担い、付け根は
+    // 全クリップで不変。従来は付け根へ周期約6.9秒の開閉を重ねていたため、
+    // クリップの羽ばたき(約3秒周期)と干渉して翼が折れて見えていた。
+    // 待機・飛行・歩行・攻撃・被弾では付け根を動かさず、クリップ本来の
+    // 羽ばたきだけにする。咆哮の開き/畳みも量を半分以下にし、付け根6割・
+    // 中関節4割へ分散して、翼膜が付け根だけで折れないようにする。
+    const offL = pose.wing * 0.6; const offR = -pose.wing * 0.6;
+    const midOffL = pose.wing * 0.4; const midOffR = -pose.wing * 0.4;
     wingL.rotation.z += offL - prev.l;
     wingR.rotation.z += offR - prev.r;
-    ud.dragonWingApplied = { l: offL, r: offR };
+    const wingMidL = ud.dragonWingMidBoneL; const wingMidR = ud.dragonWingMidBoneR;
+    if (wingMidL && wingMidR) {
+      wingMidL.rotation.z += midOffL - (prev.ml || 0);
+      wingMidR.rotation.z += midOffR - (prev.mr || 0);
+    }
+    ud.dragonWingApplied = { l: offL, r: offR, ml: midOffL, mr: midOffR };
   }
   // 咆哮・溜めの頭と首: 咆哮は種類ごとの姿勢、溜めは頭を引いて炎をためる
   const head = ud.dragonHeadBone; const neck = ud.dragonNeckBone;

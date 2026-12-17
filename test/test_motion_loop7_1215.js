@@ -57,8 +57,8 @@ check('工事モーションは開始・終了で待機姿勢とブレンドし�
 check('会話中のムキムキマンのまばたきを開け直さない',
   scene.includes('function openIslandNpcEyes(skipMukimuki')
   && stage.includes('openIslandNpcEyes(inDialogue);'));
-check('図鑑まばたきの首かしげは終了時に跳ね戻らない',
-  dex.includes('Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2'));
+check('図鑑の「まばたき」ボタンは削除済みで首かしげは基準へ連続で戻る',
+  !dex.includes("btn-viewer-blink") && dex.includes('残った傾きだけ連続で基準へ戻す'));
 check('釣りの竿角度は状態遷移で跳ばず目標へ寄る',
   fishing.includes('fishingRodTheta += (theta - fishingRodTheta)'));
 check('釣りの魚は着地姿勢へ補間で倒れる',

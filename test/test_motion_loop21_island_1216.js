@@ -1,6 +1,6 @@
 // test_motion_loop21_island_1216.js — モーション点検ループ21 島系統(2026/12/16)の回帰固定
 // 1. 図鑑ビューア首かしげ: 割り込み切替・終了フレーム飛びで頭が即時リセットされず、
-//    現在値から速度制限で基準へ戻る(振幅0.2・長さ0.7秒は不変)。
+//    現在値から速度制限で基準へ戻る(2026/12/17「まばたき」ボタン削除後は目標0固定)。
 // 2. 図鑑新規登録: キュー連続表示でもフェードイン(0.35秒)が頭から再生される。
 // 3. お絵かき誕生リビール: 早期タップ終了でアイコン/終了タイマーを取り消し、
 //    閉じた後に捕獲成功音が鳴らない(250ms・表示時間は不変)。
@@ -29,8 +29,9 @@ check('1 開くたび現在値を初期化', dex.includes('_viewerHeadTiltZ = 0;
   check('1 切替時に頭を即時リセットしない',
     !seg.includes('setSakuramochiHeadTilt(0, 0)') && !seg.includes('headGroup.rotation.z = _viewerHeadBaseZ;'));
 }
-check('1 目標傾きは従来式(振幅0.2・0.7秒)',
-  dex.includes('desiredHeadTiltZ = Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2;'));
+check('1 「まばたき」ボタン削除後は目標傾き0固定で残った傾きだけ戻す',
+  !dex.includes('btn-viewer-blink') && dex.includes('let desiredHeadTiltZ = 0;')
+  && !dex.includes('desiredHeadTiltZ = Math.sin'));
 check('1 速度制限で寄せる', dex.includes('const tiltStep = Math.max(0, frameDt) * 3;')
   && dex.includes('_viewerHeadTiltZ += Math.max(-tiltStep, Math.min(tiltStep, desiredHeadTiltZ - _viewerHeadTiltZ));'));
 check('1 桜餅は補正入口経由', dex.includes('hud.setSakuramochiHeadTilt(0, _viewerHeadTiltZ)'));

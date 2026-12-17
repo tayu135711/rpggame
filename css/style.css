@@ -20086,3 +20086,21 @@ body .ally-card.compact {
   .nt-nameplate { margin-top: 2px; padding: 0 8px; font-size: 12px; }
   .nutrition-trial-lead { margin: 2px 0; }
 }
+
+/* イベント106 証拠品イラスト(2026/12/17 追加) */
+.nt-evidence-icon { flex: none; width: clamp(38px, 7vh, 52px); height: clamp(38px, 7vh, 52px); }
+.nutrition-trial-card { flex-direction: row; align-items: center; gap: 10px; }
+.nt-card-texts { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nutrition-trial-choice { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.nutrition-trial-choice .nt-evidence-icon { width: clamp(28px, 5vh, 38px); height: clamp(28px, 5vh, 38px); }
+.nt-presented { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 2;
+  display: flex; align-items: center; gap: 7px; padding: 4px 14px 4px 6px; border-radius: 999px;
+  background: rgb(255,252,240); border: 2.5px solid var(--c-amber-300); color: rgb(58,42,16);
+  font-weight: 800; font-size: clamp(13px, 2.6vh, 16px); white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.nt-presented .nt-evidence-icon { width: clamp(30px, 5.5vh, 42px); height: clamp(30px, 5.5vh, 42px); }
+@media (max-height: 420px) {
+  .nt-evidence-icon { width: 34px; height: 34px; }
+  .nutrition-trial-choice .nt-evidence-icon { width: 26px; height: 26px; }
+  .nt-presented { bottom: 5px; padding: 2px 11px 2px 4px; font-size: 13px; }
+  .nt-presented .nt-evidence-icon { width: 28px; height: 28px; }
+}

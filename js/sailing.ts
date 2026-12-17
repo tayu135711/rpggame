@@ -7366,7 +7366,7 @@ function sailMaybeShowPrompt(): void {
   // ときだけにする。追われている間は自動表示しない。
   sailUpdatePromptButton(evaluated.forceKey);
   const chaseActive = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId && s.mode === 'chase');
-  if (!sailPromptShouldAutoOpen({
+  if ((evaluated.autoKey && evaluated.autoKey.startsWith('fish:')) || !sailPromptShouldAutoOpen({
     autoKey: evaluated.autoKey,
     sailSpeed,
     actualSpeed: sailActualSpeedEma,
@@ -7387,6 +7387,13 @@ function sailOpenPromptFromButton(): void {
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (!sailPromptContext.forceKey) return;
+  if (sailPromptContext.forceKey.startsWith('fish:') && sailPromptContext.fishSpot) {
+    const spot = sailPromptContext.fishSpot;
+    sailPromptTarget = null;
+    sailUpdatePromptButton(null);
+    sailRequestSeaFishing(spot);
+    return;
+  }
   sailShowPromptDialog(sailPromptContext.forceKey);
 }
 
@@ -7433,14 +7440,8 @@ function sailShowPromptDialog(key: string): void {
     });
   } else if (key === fishKey && fishSpot) {
     const spot: SailFishSpotDef = fishSpot;
-    openConfirmDialog({
-      id: 'sail-fish',
-      message: '魚影が ゆれている…… ここで 釣りをしますか？',
-      yesLabel: '釣りをする',
-      noLabel: 'やめる',
-      onYes: () => { sailPromptTarget = null; sailRequestSeaFishing(spot); },
-      onNo: () => { sailDeclinedKey = key; sailPromptTarget = null; },
-    });
+    sailPromptTarget = null;
+    sailRequestSeaFishing(spot);
   } else if (shorePort) {
     const port: SailPortDef = shorePort;
     if (!sailIsPortLandable(port.stageNo)) {
@@ -7589,11 +7590,7 @@ function sailRequestSeaFishing(spot: SailFishSpotDef): void {
     return;
   }
   seaFishSpot = spot;
-  if (typeof (window as any).showFishingStartConfirm === 'function') {
-    (window as any).showFishingStartConfirm(() => sailStartSeaFishing());
-  } else {
-    sailStartSeaFishing();
-  }
+  sailStartSeaFishing(); // 確認ダイアログなしでそのまま投げる
 }
 
 /** 海上釣りを開始する (えさを1個消費し、船首の先へウキを投げる) */
@@ -9351,6 +9348,9 @@ function updateSailing(dt: number): void {
     try {
       if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
     } catch (e) { /* リングが無い環境では何もしない */ }
+  } else if (seaFishState === 'idle' && fishKeyDown && !seaFishKeyWasDown && !blocked && !sailChartOpen
+    && sailPromptContext.forceKey && sailPromptContext.forceKey.startsWith('fish:')) {
+    sailOpenPromptFromButton(); // Zキーでも確認なしでそのまま釣る
   }
   seaFishKeyWasDown = fishKeyDown;
 

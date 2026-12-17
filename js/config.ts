@@ -2500,6 +2500,18 @@ function formatUltimateProcLabel(typeRef: Record<string, unknown> | null | undef
 const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
 
 /**
+ * ぼうぎょステータス (2026/12/17 追加: レベルアップ画面で防御だけ文章表示になっていた指摘への対応)。
+ * 最大HPとこうげきから出す共通の表示値で、レベルアップ・ステータス・編成・勝利リザルトで同じ値を使う。
+ * 実際の被ダメージ割合は別で、通常は100%、ぼうぎょコマンド時は DEFEND_DAMAGE_REDUCTION (50%)。
+ * この値をダメージ計算へ新たに掛けることはしない (数値・判定は不変)。
+ */
+function getDefenseStat(fighter: { maxHp?: number; atk?: number } | null | undefined): number {
+  const maxHp = (fighter && typeof fighter.maxHp === 'number' && Number.isFinite(fighter.maxHp)) ? fighter.maxHp : 0;
+  const atk = (fighter && typeof fighter.atk === 'number' && Number.isFinite(fighter.atk)) ? fighter.atk : 0;
+  return Math.round(maxHp * 0.2 + atk * 0.45);
+}
+
+/**
  * スタミナ制度 (2026/07/26 追加、2026/07/27 仕様変更)
  * ステージに出発するたびに1消費し、0だと出発できなくなる。
  * 1時間に1回復、最大3までためられる(いわゆるスタミナ/AP制)。
@@ -4502,6 +4514,7 @@ window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
 window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;
 window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
+window.getDefenseStat = getDefenseStat;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;
 window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;
 window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;

@@ -49,7 +49,10 @@ check('CSS: 縦の短い画面(横持ち)向け調整がある', /@media \(max-h
 // JS: 変化前→変化後の算出と経験値バー
 check('JS: setBeforeAfter で変化前→変化後を出す', dexTs.includes('setBeforeAfter') && dexTs.includes('`${before} → `'));
 check('JS: HPの変化前は maxHp - hpGrow', dexTs.includes('maxHp - r.hpGrow'));
-check('JS: ぼうぎょは実判定の被ダメージ表示', dexTs.includes('うけるダメージ100%')) ;
+check('JS: ぼうぎょは数値ステータス表示', dexTs.includes('const def = defOf(fighter)') && dexTs.includes('elDef.textContent = String(def)'));
+check('JS: うけるダメージ割合はステータス確認だけ短く添える', dexTs.includes("isLevelUp ? '' : '（うけるダメージ100%）'"));
+check('JS: ぼうぎょ共通定義がある', fs.readFileSync(path.join(root, 'js/config.ts'), 'utf8').includes('function getDefenseStat'));
+check('HTML: ぼうぎょ割合の短い注記の器がある', html.includes('id="denpa-def-note"'));
 check('JS: すばやさは実速度定義で評価', dexTs.includes('getBaseSpeed'));
 check('JS: Lvの変化前表示がある', dexTs.includes('denpa-lv-before') && dexTs.includes('r.startLevel < level'));
 check('JS: 経験値バーは calcNextExp に対する割合', dexTs.includes('denpa-exp-bar-fill') && dexTs.includes('curExp / needExp'));

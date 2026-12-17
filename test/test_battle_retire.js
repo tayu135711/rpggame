@@ -178,6 +178,9 @@ const ev = (code) => window.eval(code);
   check('コマンド選択中でなければリタイアは押せない(通常戦闘)', retireCmd.disabled === true);
 
   // ---- 通常戦闘のリタイア: 報酬なし・ペナルティなし・島へ戻る ----
+  // 2026/12/17 追加: リタイア時はゲームオーバー表示を出す。テストでは
+  // 演出の待ち(3600ms)を即時実行に差し替えて後処理まで確認する
+  ev(`window.portraitHeldTimeout = (fn) => { fn(); return 0; };`);
   const calls = [];
   ev(`
     window.__retireCalls = [];
@@ -193,6 +196,10 @@ const ev = (code) => window.eval(code);
   check('通常戦闘リタイアで戦闘が終わり島へ戻る',
     ev(`window.__retireCalls.join(',')`) === 'endBattle,island');
   check('通常戦闘リタイアでコインが減らない(全滅ペナルティなし)', ev('coins') === 1000);
+  check('通常戦闘リタイアでゲームオーバー表示の説明文がリタイアになる',
+    document.querySelector('.game-over-desc').textContent === 'リタイアした……');
+  check('ゲームオーバー表示は演出後に閉じる',
+    !document.getElementById('game-over-overlay').classList.contains('show'));
 
   // ---- リタイアでは戦闘中の捕獲も報酬にならない ----
   ev(`
@@ -240,6 +247,7 @@ const ev = (code) => window.eval(code);
   ev('requestBattleRetire()');
   const confirmMsg = document.getElementById('generic-confirm-message').textContent;
   check('確認ダイアログに報酬なしの文言が出る', confirmMsg.includes('報酬は もらえません'));
+  check('確認ダイアログにゲームオーバー表示の文言が出る', confirmMsg.includes('ゲームオーバーになって'));
   check('確認ダイアログの「はい」がリタイアする', document.getElementById('btn-generic-confirm-yes').textContent === 'リタイアする');
   ev('closeConfirmDialog()');
 
@@ -303,6 +311,8 @@ const ev = (code) => window.eval(code);
   ev('window.pvpRetireBattle()');
   check('PvP: リタイアが相手へ送られる', ev(`window.__pvpSent.some((m) => m.t === 'retire')`) === true);
   check('PvP: リタイアした側は敗北で決着する', ev('pvpFinished') === true);
+  check('PvP: リタイアした側にゲームオーバー表示の説明文が出る',
+    document.querySelector('.game-over-desc').textContent === 'リタイアした……');
   ev(`
     pvpBattleState = { round: 1, parent: { fighters: [] }, child: { fighters: [] } };
     pvpFinished = false;
@@ -332,6 +342,26 @@ const ev = (code) => window.eval(code);
     battleUiSrc.includes("log('リタイアした… 島へ戻る')") && battleUiSrc.includes('openIslandOverlay'));
   check('ボスラッシュ: 逃走不可だがリタイアは別扱い',
     battleUiSrc.includes('en.isBossRush') && battleUiSrc.includes('btnBattleRetireCmd.disabled = battleRetireInProgress'));
+
+  // ---- 2026/12/17 追加: 全リタイア経路でゲームオーバー表示 ----
+  const coopSrc = fs.readFileSync(path.join(root, 'js/coop-battle.ts'), 'utf8');
+  const dexSrc = fs.readFileSync(path.join(root, 'js/island-dex.ts'), 'utf8');
+  const roomSrc = fs.readFileSync(path.join(root, 'js/online-room.ts'), 'utf8');
+  check('協力リタイアは本人にだけゲームオーバー表示を出す(離脱通知は即時)',
+    coopSrc.includes('showRetireGameOver') && coopSrc.includes("coopSend({ kind: 'retire' })"));
+  check('探索リタイアでもゲームオーバー表示を出す',
+    dexSrc.includes('showRetireGameOver') && dexSrc.includes('たんさくを あきらめて'));
+  check('PvPリタイアは通知・決着が即時で表示は自分の画面だけ',
+    roomSrc.includes("pvpSend({ t: 'retire' })") && roomSrc.includes('showRetireGameOver'));
+  check('アリーナリタイアは表示のあと敗北記録へ回る',
+    battleUiSrc.includes("showRetireGameOver('リタイアした……', () => {")
+    && battleUiSrc.includes('onArenaBattleDefeat'));
+  check('リタイア表示は全滅時と同じ3600ms・ゆれ設定連動',
+    battleUiSrc.includes('function showRetireGameOver')
+    && battleUiSrc.includes("gameOverEl.style.setProperty('--game-over-shake', String(shakeScale))")
+    && battleUiSrc.includes('}, 3600);'));
+  check('あそびかたにリタイアのゲームオーバー表示が書かれている',
+    helpText.includes('リタイアするとゲームオーバー表示が出て島に戻ります'));
 
   console.log(`\n結果: ${passed} passed / ${failed} failed`);
   process.exit(failed ? 1 : 0);

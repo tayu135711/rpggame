@@ -3516,7 +3516,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   48%, 100% { transform: translateX(-50%) scale(1); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #corridor-star5-effect.show { animation-duration: 1s; }
+  /* 光(コア/光条)の回転・拡大は止めるが、吹っ飛びの長さ(2.1秒)に合わせて
+     文字と粒子は最後まで出す。光量自体は --corridor-flash=0 で消える */
+  #corridor-star5-effect.show { animation-duration: 2.1s; }
   #corridor-star5-effect.show .corridor-star5-core,
   #corridor-star5-effect.show .corridor-star5-rays,
   #corridor-star5-effect.show .corridor-star5-caption {

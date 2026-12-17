@@ -2740,6 +2740,7 @@ const FISHING_ROD_NAMES = ['つりざお なし', 'つりざお 1段階目（は
  */
 function fieldItemTargets(kind: string): Fighter[] {
   const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  if (kind === 'fullRevivePotion') return fighters.filter(f => f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0));
   const isRevive = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
   if (isRevive) return fighters.filter(f => f.hp <= 0);
   if (kind === 'mpPotion') return fighters.filter(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
@@ -2752,12 +2753,15 @@ function fieldItemUseBtn(kind: string): string {
   const usable = fieldItemTargets(kind).length > 0;
   // 2026/12/14 追加(リリース前点検): 使えない理由を title とボタン文言で出す
   const isReviveKind = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
-  const reason = usable ? '' : isReviveKind ? 'たおれている仲間がいないよ'
+  const reason = usable ? '' : kind === 'fullRevivePotion' ? 'みんなHP・MPまんたんだよ'
+    : isReviveKind ? 'たおれている仲間がいないよ'
     : kind === 'mpPotion' ? 'みんなMPまんたんだよ' : 'みんなHPまんたんだよ';
   return ` <button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; margin-left:5px; background:var(--green);" ${usable ? '' : 'disabled'} title="${reason}" onclick="openFieldItemTarget('${kind}')">${usable ? 'つかう' : 'つかえない'}</button>`;
 }
 let inventoryListScrollBeforeTarget = 0; // loop53島: 対象選択から戻るときのスクロール位置
 function openFieldItemTarget(kind: string): void {
+  // 完全な復活の薬は対象を選ばずパーティ全員に効く
+  if (kind === 'fullRevivePotion') { applyFieldItem(kind, -1); return; }
   const list = document.getElementById('inventory-list');
   if (!list) return;
   inventoryListScrollBeforeTarget = list.scrollTop;
@@ -2786,11 +2790,20 @@ function openFieldItemTarget(kind: string): void {
 function applyFieldItem(kind: string, fighterIdx: number): void {
   const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
   const target = fighters[fighterIdx];
-  if (!target || typeof consumables === 'undefined' || typeof consumableCount !== 'function') return;
+  if (typeof consumables === 'undefined' || typeof consumableCount !== 'function') return;
   if (consumableCount(kind) <= 0) return;
   const potionTier = (typeof POTION_TIERS !== 'undefined') ? POTION_TIERS.find(t => t.key === kind) : undefined;
   const reviveTier = (typeof REVIVE_TIERS !== 'undefined') ? REVIVE_TIERS.find(t => t.key === kind) : undefined;
-  if (potionTier) {
+  if (kind === 'fullRevivePotion') {
+    if (!fighters.some(f => f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0))) return;
+    consumables.fullRevivePotion--;
+    fighters.forEach(f => { f.chargingSkill = null; f.chargeTargetRef = null; });
+    if (typeof healPartyFully === 'function') healPartyFully();
+    else fighters.forEach(f => { f.hp = f.maxHp; f.mp = f.maxMp; });
+    showToast('金ぴかの完全な復活の薬で、みんな復活してHP・MPまんたんになった！');
+  } else if (!target) {
+    return;
+  } else if (potionTier) {
     if (target.hp <= 0 || target.hp >= target.maxHp) return;
     const amount = (typeof calcPotionHeal === 'function') ? calcPotionHeal(potionTier, target) : potionTier.heal;
     consumables[potionTier.key]--;
@@ -2937,6 +2950,9 @@ function updateInventoryUI(justStepped = false) { // loop53島: 対象選択か�
           : []),
         { icon: '<span class="icon-kanji-badge">MP</span>', label: 'MPのくすり', value: `${(typeof consumables !== 'undefined') ? consumables.mpPotion : 0}${fieldItemUseBtn('mpPotion')}`, empty: !(typeof consumables !== 'undefined' && consumables.mpPotion > 0) },
         { icon: '<span class="icon-kanji-badge">復</span>', label: 'ふっかつのくすり', value: `${(typeof consumables !== 'undefined') ? consumables.revive : 0}${fieldItemUseBtn('revive')}`, empty: !(typeof consumables !== 'undefined' && consumables.revive > 0) },
+        ...((typeof consumableCount === 'function' && consumableCount('fullRevivePotion') > 0)
+          ? [{ icon: '<span class="icon-kanji-badge golden-potion-badge">薬</span>', label: '金ぴかの完全な復活の薬', value: `${consumableCount('fullRevivePotion')}${fieldItemUseBtn('fullRevivePotion')}`, empty: false }]
+          : []),
         { icon: '<span class="icon-kanji-badge">再</span>', label: 'もういっかい！', value: String((typeof consumables !== 'undefined') ? consumables.catchInsurance : 0), empty: !(typeof consumables !== 'undefined' && consumables.catchInsurance > 0) },
       ],
     },

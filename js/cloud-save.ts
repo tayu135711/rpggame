@@ -1035,7 +1035,7 @@ const CLOUD_SAVE_DEFAULT_RECORDS: Record<string, Record<string, unknown>> = {
   consumables: {
     potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0,
     potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0,
-    premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0,
+    premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0, fullRevivePotion: 0,
   },
 };
 

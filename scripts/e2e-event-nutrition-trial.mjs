@@ -163,42 +163,71 @@ try {
   await sleep(1000);
 
   let state = await overlayState();
-  check('testimony-opens', !!state && state.text.includes('賞味期限'), state ? '' : 'no overlay');
+  check('intro-opens', !!state && state.text.includes('プリンが、冷蔵庫の前で倒れていた'), state ? '' : 'no overlay');
+  check('intro-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  await shot('03-intro');
+  await clickCenter('[data-nt-action="to-testimonies"]');
+  await sleep(500);
+  state = await overlayState();
+  check('act1-testimony-opens', !!state && state.text.includes('第1幕') && state.text.includes('賞味期限'));
   check('testimony-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  await clickCenter('[data-nt-action="detail"][data-nt-id="2"]');
+  await sleep(400);
+  state = await overlayState();
+  check('detail-hearing', !!state && state.text.includes('すぐ食中毒になるんでしょ'));
   await shot('03-testimony');
 
-  await clickCenter('[data-nt-action="to-evidence"]');
-  await sleep(500);
-  for (const id of ['label', 'fridge', 'dex', 'trivia']) {
-    await clickCenter(`[data-nt-action="collect"][data-nt-id="${id}"]`);
-    await sleep(350);
+  const actsFlow = [
+    { evidence: ['label', 'fridge', 'trivia'], wrong: 'fridge', wrongText: '冷蔵庫の話', correct: 'label', shotPrefix: 'act1' },
+    { evidence: ['temp', 'packed', 'dex'], wrong: 'packed', wrongText: '詰め込みは気になる', correct: 'temp', shotPrefix: 'act2' },
+    { evidence: ['opened', 'forgotten', 'fridge'], wrong: 'forgotten', wrongText: '忘れものは見つけた', correct: 'opened', shotPrefix: 'act3' },
+  ];
+  for (let actIdx = 0; actIdx < actsFlow.length; actIdx++) {
+    const flow = actsFlow[actIdx];
+    await clickCenter('[data-nt-action="to-evidence"]');
+    await sleep(500);
+    for (const id of flow.evidence) {
+      await clickCenter(`[data-nt-action="collect"][data-nt-id="${id}"]`);
+      await sleep(350);
+    }
+    state = await overlayState();
+    check(`${flow.shotPrefix}-evidence-collected`, !!state && state.text.includes('3/3'));
+    check(`${flow.shotPrefix}-evidence-fits-no-scroll`, !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+    if (actIdx === 0) await shot('04-evidence');
+    await shot(`${flow.shotPrefix}-evidence`);
+
+    await clickCenter('[data-nt-action="to-confront"]');
+    await sleep(500);
+    state = await overlayState();
+    check(`${flow.shotPrefix}-confront-opens`, !!state && state.text.includes('証拠と合わない'));
+    if (actIdx === 0) await shot('05-confront');
+    await shot(`${flow.shotPrefix}-confront`);
+
+    await clickCenter(`[data-nt-action="present"][data-nt-id="${flow.wrong}"]`);
+    await sleep(500);
+    state = await overlayState();
+    check(`${flow.shotPrefix}-wrong-reaction-and-retry`, !!state && state.text.includes(flow.wrongText) && state.text.includes('どの証拠を突きつける'));
+    check(`${flow.shotPrefix}-confront-fits-no-scroll`, !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+    if (actIdx === 0) await shot('06-confront-wrong');
+
+    await clickCenter(`[data-nt-action="present"][data-nt-id="${flow.correct}"]`);
+    await sleep(700);
+    state = await overlayState();
+    if (actIdx < actsFlow.length - 1) {
+      check(`${flow.shotPrefix}-testimony-rewritten`, !!state && state.text.includes('証言が書き換わった'));
+      check(`${flow.shotPrefix}-actclear-fits-no-scroll`, !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+      await shot(`${flow.shotPrefix}-actclear`);
+      await clickCenter('[data-nt-action="next-act"]');
+      await sleep(500);
+      state = await overlayState();
+      check(`act${actIdx + 2}-testimony-opens`, !!state && state.text.includes(`第${actIdx + 2}幕`));
+      await shot(`act${actIdx + 2}-testimony`);
+    } else {
+      check('resolved-with-reward', !!state && state.text.includes('事件解決') && state.text.includes('コイン'));
+      check('resolved-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+      await shot('07-resolved-reward');
+    }
   }
-  state = await overlayState();
-  check('evidence-collected-4', !!state && state.text.includes('4/4'));
-  check('evidence-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
-  await shot('04-evidence');
-
-  await clickCenter('[data-nt-action="to-confront"]');
-  await sleep(500);
-  state = await overlayState();
-  check('confront-opens', !!state && state.text.includes('証拠と合わない'));
-  await shot('05-confront');
-
-  // 間違えた証拠: 短い反応が返り、再挑戦できる
-  await clickCenter('[data-nt-action="present"][data-nt-id="fridge"]');
-  await sleep(500);
-  state = await overlayState();
-  check('wrong-reaction-and-retry', !!state && state.text.includes('冷蔵庫の話') && state.text.includes('どの証拠を突きつける'));
-  check('confront-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
-  await shot('06-confront-wrong');
-
-  // 正解の証拠: 解決と報酬
-  await clickCenter('[data-nt-action="present"][data-nt-id="label"]');
-  await sleep(700);
-  state = await overlayState();
-  check('resolved-with-reward', !!state && state.text.includes('うそが解けた') && state.text.includes('コイン'));
-  check('resolved-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
-  await shot('07-resolved-reward');
 
   const after = await safeEval(() => ({
     coins: typeof coins !== 'undefined' ? coins : window.coins,

@@ -49,7 +49,9 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 入手元URL：https://quaternius.itch.io/ultimate-platformer-pack
 - 確認日：2026-12-13（同梱 License.txt で確認。写しは
   `images/models/food-monsters/License-Quaternius.txt`）
-- 改変：大きさの調整など（modified）。モデル自体の形・色は変えていない
+- 改変：大きさの調整など（modified）。形は変えていない。
+  ニワトリ番長（chicken-blob）は鼠色だった体を唐揚げ色へ塗り替えた
+  （2026-12-17）
 - クレジット表記：3D models by Quaternius (CC0)
 
 ### Mint 食品モデル4点（3Dキャラクターモデル）
@@ -113,8 +115,10 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   `images/models/kenney-mini/License-Kenney-MiniCharacters.txt` と
   `images/models/kenney-cube-pets/License-Kenney-CubePets.txt`）
 - 改変：Mini Characters / Cube Pets は使わないクリップと TANGENT
-  属性を除いて軽量化し、大きさを調整（modified）。形・色・残した
-  クリップ（待機・歩行・うなずき／食べる・踊る）は素材のまま
+  属性を除いて軽量化し、大きさを調整（modified）。形・残した
+  クリップ（待機・歩行・うなずき／食べる・踊る）は素材のまま。
+  猫（animal-cat）は鼠色だった毛を茶トラ色へ塗り替えた
+  （`Textures/colormap-cat.png`、2026-12-17）
 - クレジット表記：Blocky Characters by Kenney (www.kenney.nl)、
   CC0 1.0 Universal（CC0のため任意だが方針で表記）。
   Mini Characters / Cube Pets by Kenney (www.kenney.nl)、

@@ -253,13 +253,15 @@ async function shot(page, file) {
 }
 
 
+// 戦闘まで進むPCケースは最後にする(勝利・ステージクリア画面の
+// 後片付けが次のケースの撮影に混ざらないように)
 const cases = [
-  { id: 'stage1-pc', viewport: { width: 1280, height: 720 }, boss: 'バースデーケーキ王', full: true,
-    setup: () => { delete storyFlags.seenBossIntro_stage1; delete storyFlags.seenBossVictory_stage1; setupStage1Floor2(); } },
   { id: 'stage1-phone', viewport: { width: 740, height: 360 }, boss: 'バースデーケーキ王', full: false,
     setup: () => { delete storyFlags.seenBossIntro_stage1; setupStage1Floor2(); } },
   { id: 'stage11-phone', viewport: { width: 740, height: 360 }, boss: 'おにぎりロード', full: false,
     setup: () => { delete storyFlags.seenBossIntro_stage11; setupStage11(); } },
+  { id: 'stage1-pc', viewport: { width: 1280, height: 720 }, boss: 'バースデーケーキ王', full: true,
+    setup: () => { delete storyFlags.seenBossIntro_stage1; delete storyFlags.seenBossVictory_stage1; setupStage1Floor2(); } },
 ];
 
 const ctx = await browser.newContext({ viewport: cases[0].viewport });
@@ -311,15 +313,19 @@ async function cleanupBetweenCases() {
         return false;
       };
       const clicked = clickIfVisible('btn-battle-victory-close')
+        || clickIfVisible('btn-stage-clear-close')
         || clickIfVisible('btn-loot-reveal-next')
         || clickIfVisible('btn-denpa-status-next');
+      const clearModal = document.getElementById('stage-clear-modal');
       return {
         battle: typeof battleState !== 'undefined' && !!battleState,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        // ステージクリア画面が遅れて出ると次のケースの画を覆う
+        clearModal: !!clearModal && getComputedStyle(clearModal).display !== 'none',
         clicked,
       };
     }).catch(() => null);
-    if (st && !st.battle && !st.dlg) return true;
+    if (st && !st.battle && !st.dlg && !st.clearModal) return true;
     await sleep(700);
   }
   return false;

@@ -5213,12 +5213,30 @@ function guardTutorialPortDeparture(): boolean {
 }
 
 function showPortConfirm() {
+  // 2026/12/17 変更(実機指摘): 船で探して見つけた島へそのまま入るのが本線。
+  // 港では直接出航でき、ステージ選択は解放済みの島へ戻るときだけ使う。
+  const sailingReady = typeof (window as any).isSailingUnlocked === 'function'
+    && (window as any).isSailingUnlocked()
+    && typeof (window as any).startSailing === 'function';
+  if (!sailingReady) {
+    openConfirmDialog({
+      id: 'port',
+      message: '船で ステージへ むかいますか？',
+      yesLabel: 'のる',
+      noLabel: 'やめる',
+      onYes: () => { openStageSelectScreen(); },
+      onNo:  () => { portPromptAnswered = true; },
+    });
+    return;
+  }
   openConfirmDialog({
     id: 'port',
-    message: '船で ステージへ むかいますか？',
-    yesLabel: 'のる',
+    message: '船で出航しますか？\n島を見つけたら そのまま上陸できるよ。',
+    yesLabel: '船で出航する',
+    altLabel: 'ステージをえらぶ',
     noLabel: 'やめる',
-    onYes: () => { openStageSelectScreen(); },
+    onYes: () => { (window as any).startSailing(); },
+    onAlt: () => { openStageSelectScreen(); },
     onNo:  () => { portPromptAnswered = true; }, // 離れるまでは再度たずねない
   });
 }

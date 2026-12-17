@@ -1367,28 +1367,36 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 役割が「debuff」の大福おばけ「もちもちバインド」(説明:敵1体を1ターンうごけなくする)は
   // MPを使うだけで何も起きず、たい焼き忍者「あんこ幻惑の術」も攻撃力ダウンだけで足止めが
   // かかっていなかった。ここ(デバフ役)でも足止めをかける。
-  if (enemy && skill.bindTarget) {
-    if (isDebuffImmuneTarget(enemy)) {
-      log(`<b>${enemy.type.name}</b> には デバフが きかなかった！`);
-    } else if (debuffHitOnce) {
-      enemy.bound = true;
+  // 2026/12/17 修正(夜間点検): 全体デバフの足止めだけ主対象に付いていた。
+  // かばう役がいる全体デバフは攻撃/防御/すばやさダウン・状態異常と同じく
+  // かばう役だけに付ける(かばう無しの全体技は従来どおり主対象だけ)。
+  const debuffBindTargets = debuffAllTargets();
+  const bindEnemy = (skill.target === 'all' && debuffBindTargets.length === 1
+    && (battleState?.enemies || []).filter((e: BattleEnemy) => e.hp > 0).length > 1)
+    ? debuffBindTargets[0] : enemy;
+  let debuffAppliedAny = false;
+  if (bindEnemy && skill.bindTarget) {
+    if (isDebuffImmuneTarget(bindEnemy)) {
+      log(`<b>${bindEnemy.type.name}</b> には デバフが きかなかった！`);
+    } else if (debuffHitFor(bindEnemy)) {
+      debuffAppliedAny = true;
+      bindEnemy.bound = true;
       // 2026/12/11 追加(キャラ強さ調整): 足止めの回数 (bindTurns、既定1回)
-      (enemy as any).boundTurns = Math.max((enemy as any).boundTurns || 0, skill.bindTurns || 1);
+      (bindEnemy as any).boundTurns = Math.max((bindEnemy as any).boundTurns || 0, skill.bindTurns || 1);
       // 2026/12/06 追加(宝箱見直し Phase 3): もちもちお守りの「ねばり」。
       // 当たれば、足止めが消費されるときにもう1行動ぶん長引く (battle-ui.ts の消費側で判定)。
       if (typeof rollSignatureBindSticky === 'function' && rollSignatureBindSticky(fighter)) {
-        (enemy as any).boundSticky = true;
+        (bindEnemy as any).boundSticky = true;
       }
       // loop27: 足止めだけ輪・反応が無かった(能力ダウンは反応あり)
-      const bindMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
+      const bindMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(bindEnemy) : (bindEnemy as any).mesh;
       if (bindMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(bindMesh, effectElement, 'debuff', { durationMs: supportTiming.ringMs });
       if (bindMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(bindMesh, 'debuff');
-      log(`<b>${enemy.type.name}</b> は からみつかれて うごけなくなった！`);
+      log(`<b>${bindEnemy.type.name}</b> は からみつかれて うごけなくなった！`);
     } else {
-      log(`<b>${enemy.type.name}</b> には きかなかった！`);
+      log(`<b>${bindEnemy.type.name}</b> には きかなかった！`);
     }
   }
-  let debuffAnyHit = false;
   if (enemy && skill.atkDebuffMult) {
     const targets = debuffAllTargets();
     let hitCount = 0;
@@ -1397,7 +1405,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
-      debuffAnyHit = true;
+      debuffAppliedAny = true;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'atkDown', target.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
@@ -1421,6 +1429,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
+      debuffAppliedAny = true;
       const mergedDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.defBuffMult, target.defBuffTurns, skill.defDebuffMult, skill.debuffTurns || 2) : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'defDown', target.defBuffMult ?? 1, mergedDefDown.mult ?? 1, mergedDefDown.turns);
       target.defBuffMult = mergedDefDown.mult;
@@ -1441,6 +1450,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       if (isDebuffImmuneTarget(target)) { log(`${target.type.name} には デバフが きかなかった！`); return; }
       hitCount++;
+      debuffAppliedAny = true;
       const mergedSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'spdDown', target.spdBuffMult ?? 1, mergedSpdDown.mult ?? 1, mergedSpdDown.turns);
       target.spdBuffMult = mergedSpdDown.mult;
@@ -1452,21 +1462,6 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     });
     if (hitCount > 0) log(skill.target === 'all' ? (hitCount >= targets.length ? 'てき全員の すばやさが さがった！' : 'てきの すばやさが さがった！') : `${enemy.type.name} の すばやさが さがった！`);
   }
-  // 2026/12/11 追加(キャラ強さ調整): デバフ技の吸収 (ダークモンブラン)。命中したら
-  // 自分の最大HPの lifestealPct ぶん回復する。
-  // 2026/12/14 修正(朝までのバグ見つけ): 全体デバフの吸収回復は対象ごとの
-  // 成功と連動していなかった(別抽選)。1体でも当たったときだけ回復する。
-  if (enemy && skill.lifestealPct && (skill.target === 'all' ? debuffAnyHit : debuffHitOnce) && fighter.hp > 0 && fighter.hp < fighter.maxHp) {
-    const drain = Math.max(1, Math.round(fighter.maxHp * skill.lifestealPct));
-    const before = fighter.hp;
-    fighter.hp = Math.min(fighter.maxHp, fighter.hp + drain);
-    if (fighter.hp > before) {
-      const mesh = findModelFor(fighter);
-      showAllyHealPopup(fighter.hp - before, mesh);
-      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xc89bff });
-      logHeal(fighter.name, fighter.hp - before);
-    }
-  }
   // 2026/12/03 追加(da): 新しい状態異常(こんらん・おこり・にらみ・どく)。
   // 攻撃力ダウンと同じ対象・同じ命中判定の考え方で付ける。
   if (enemy && (skill.confuseChance || skill.angerChance || skill.glareChance || skill.poisonChance || skill.burnChance)) {
@@ -1476,7 +1471,27 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       const hit = debuffHitFor(target);
       if (hit) hitTargets.push(target);
     });
-    applySkillStatusEffects(effSkill, hitTargets, true, supportTiming.ringMs);
+    if (applySkillStatusEffects(effSkill, hitTargets, true, supportTiming.ringMs)) debuffAppliedAny = true;
+  }
+  // 2026/12/11 追加(キャラ強さ調整): デバフ技の吸収 (ダークモンブラン)。命中したら
+  // 自分の最大HPの lifestealPct ぶん回復する。
+  // 2026/12/14 修正(朝までのバグ見つけ): 全体デバフの吸収回復は対象ごとの
+  // 成功と連動していなかった(別抽選)。1体でも当たったときだけ回復する。
+  // 2026/12/17 修正(夜間点検): 判定は「命中抽選に通った」ではなく
+  // 「実際に付いた」にする。デバフ無効で全部弾かれた単体技・防御/すばやさ
+  // ダウンだけの全体技・足止め/状態異常だけの技でもずれていた。
+  // 状態異常の付与後に判定するため、この位置へ移した(現行の吸収技は
+  // 状態異常を持たないのでログ順・回復量は不変)。
+  if (enemy && skill.lifestealPct && debuffAppliedAny && fighter.hp > 0 && fighter.hp < fighter.maxHp) {
+    const drain = Math.max(1, Math.round(fighter.maxHp * skill.lifestealPct));
+    const before = fighter.hp;
+    fighter.hp = Math.min(fighter.maxHp, fighter.hp + drain);
+    if (fighter.hp > before) {
+      const mesh = findModelFor(fighter);
+      showAllyHealPopup(fighter.hp - before, mesh);
+      if (mesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0xc89bff });
+      logHeal(fighter.name, fighter.hp - before);
+    }
   }
   updateAllyHpList();
   updateHpBar(); // loop27: デバフ・状態異常の敵バッジが次の更新まで出なかった
@@ -1508,8 +1523,9 @@ function isDebuffImmuneTarget(t: BattleEnemy | null | undefined): boolean {
  * 各効果は skill の確率フィールドで個別に抽選する。倒れた敵には付かない。
  * 攻撃役・補助役どちらの技からも呼ぶ。必殺技の追加効果は別経路。
  */
-function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRoll: boolean, ringDurationMs?: number): void {
-  if (!skill || !targets || !targets.length || !hitRoll) return;
+function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRoll: boolean, ringDurationMs?: number): boolean {
+  if (!skill || !targets || !targets.length || !hitRoll) return false;
+  let appliedAny = false;
   targets.forEach((t: BattleEnemy) => {
     if (!t || t.hp <= 0) return;
     // 2026/12/13 追加(終盤ボスのデバフ無効): こんらん・にらみ・どく・やけどは
@@ -1560,11 +1576,13 @@ function applySkillStatusEffects(skill: SkillDef, targets: BattleEnemy[], hitRol
       log(`<span style="color:var(--red);">${t.type.name} は 「やけど」状態になった！</span>`);
     }
     if (statusApplied) {
+      appliedAny = true;
       const statusMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : (t as any).mesh;
       if (statusMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(statusMesh, skill.effectElement || 'dark', 'debuff', (typeof ringDurationMs === 'number' && ringDurationMs > 0) ? { durationMs: ringDurationMs } : undefined);
       if (statusMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(statusMesh, 'debuff');
     }
   });
+  return appliedAny;
 }
 window.applySkillStatusEffects = applySkillStatusEffects;
 
@@ -2106,42 +2124,46 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せを反映したコピーで判定する (補助役と同じ)。
   const effSkillAtk: SkillDef = (typeof applySignatureSkillAdjust === 'function') ? applySignatureSkillAdjust(fighter, skill) : skill;
   const debuffHit = (typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(effSkillAtk) : true;
-  if (skill.bindTarget && e && e.hp > 0) {
-    if (isDebuffImmuneTarget(e)) {
-      log(`${e.type.name} には デバフが きかなかった！`);
+  // 2026/12/17 修正(夜間点検): 全体技をかばわれたとき、足止め・攻撃力
+  // ダウンだけ主対象(かばわれた側)に付いていた。状態異常・装備デバフと
+  // 同じく、追加効果は実際に受けたかばう役だけに付ける。
+  const riderTarget = aoeEnemyCoverer || e;
+  if (skill.bindTarget && riderTarget && riderTarget.hp > 0) {
+    if (isDebuffImmuneTarget(riderTarget)) {
+      log(`${riderTarget.type.name} には デバフが きかなかった！`);
     } else if (debuffHit) {
-      e.bound = true;
-      (e as any).boundTurns = Math.max((e as any).boundTurns || 0, skill.bindTurns || 1);
+      riderTarget.bound = true;
+      (riderTarget as any).boundTurns = Math.max((riderTarget as any).boundTurns || 0, skill.bindTurns || 1);
       // 2026/12/06 追加(同上): もちもちお守りの「ねばり」(足止めが長引くことがある)
       if (typeof rollSignatureBindSticky === 'function' && rollSignatureBindSticky(fighter)) {
-        (e as any).boundSticky = true;
+        (riderTarget as any).boundSticky = true;
       }
       // loop27: 足止めだけ輪・反応が無かった(攻撃力ダウンは反応あり)
-      const bindMeshAtk = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : (e as any).mesh;
+      const bindMeshAtk = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(riderTarget) : (riderTarget as any).mesh;
       if (bindMeshAtk && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(bindMeshAtk, skill.effectElement || fighter.element || 'nature', 'debuff');
       if (bindMeshAtk && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(bindMeshAtk, 'debuff');
-      log(`${e.type.name} は からみつかれて うごけなくなった！`);
+      log(`${riderTarget.type.name} は からみつかれて うごけなくなった！`);
     } else {
-      log(`${e.type.name} には きかなかった！`);
+      log(`${riderTarget.type.name} には きかなかった！`);
     }
   }
-  if (skill.atkDebuffMult && e && e.hp > 0) {
-    if (isDebuffImmuneTarget(e)) {
-      if (!skill.bindTarget) log(`${e.type.name} には デバフが きかなかった！`);
+  if (skill.atkDebuffMult && riderTarget && riderTarget.hp > 0) {
+    if (isDebuffImmuneTarget(riderTarget)) {
+      if (!skill.bindTarget) log(`${riderTarget.type.name} には デバフが きかなかった！`);
     } else if (debuffHit) {
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(e.atkDebuffMult, e.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 0 };
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(e.type.name, skill.name, 'atkDown', e.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
-      e.atkDebuffMult = mergedAtkDown.mult;
-      e.atkDebuffTurns = mergedAtkDown.turns;
+      const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(riderTarget.atkDebuffMult, riderTarget.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 0 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(riderTarget.type.name, skill.name, 'atkDown', riderTarget.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
+      riderTarget.atkDebuffMult = mergedAtkDown.mult;
+      riderTarget.atkDebuffTurns = mergedAtkDown.turns;
       // 2026/12/03(第14弾 di): デバフを受けた敵も身をすくめる
-      const eMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : (e as any).mesh;
+      const eMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(riderTarget) : (riderTarget as any).mesh;
       // loop27: 反応だけで対象の輪が無かった
       if (eMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(eMesh, skill.effectElement || fighter.element || 'nature', 'debuff');
       if (eMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(eMesh, 'debuff');
-      log(`${e.type.name} の こうげきりょくが さがった！`);
+      log(`${riderTarget.type.name} の こうげきりょくが さがった！`);
     } else if (!skill.bindTarget) {
-      log(`${e.type.name} には きかなかった！`);
+      log(`${riderTarget.type.name} には きかなかった！`);
     }
   }
   // 2026/12/03 追加(da): 新しい状態異常(こんらん・おこり・にらみ・どく)。命中率の抽選(debuffHit)に

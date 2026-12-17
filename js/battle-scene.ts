@@ -1777,7 +1777,7 @@ function getStatusOverheadTexture(emoji: string, st?: StatusGrammarState): any |
   // 中央の暗い板(明るい背景・マグマでも記号が読める)
   ctx.fillStyle = 'rgba(24,18,24,0.82)';
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') ctx.roundRect(30, 30, 68, 68, 14); else ctx.rect(30, 30, 68, 68);
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(30, 30, 68, 68, 14); else if (typeof ctx.rect === 'function') ctx.rect(30, 30, 68, 68); else ctx.fillRect(30, 30, 68, 68);
   ctx.fill();
   // 枠: バフ=外へ開く金、デバフ=内へ折れる赤系、中立=直角の白、両方=二重
   if (polarity === 'both') {
@@ -1987,8 +1987,8 @@ function measureModelTopY(model: any): number {
  * 頭からも離れて浮いていたため、状態アイコンではなく宙に浮く図形に見えていた。
  * 小さくして頭のすぐ上に寄せる(大きさ0.26・アイコン下端と頭の隙間は約0.07)。
  */
-const STATUS_OVERHEAD_ICON_WORLD_SIZE = 0.36;
-const STATUS_OVERHEAD_ICON_CENTER_GAP = 0.26; // 頭の上端からアイコン中心までのワールド距離
+const STATUS_OVERHEAD_ICON_WORLD_SIZE = 0.30;
+const STATUS_OVERHEAD_ICON_CENTER_GAP = 0.23; // 頭の上端からアイコン中心までのワールド距離
 
 /** モデルのスケールと頭のローカルYから、頭上アイコンのローカル寸法・位置を決める */
 function computeStatusOverheadIconLayout(baseScale: number, topY: number): { scale: number; y: number } {

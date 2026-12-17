@@ -987,6 +987,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
+    if (battleState && typeof battleState.forkUsesRemaining === 'number') battleState.forkUsesRemaining++;
     await wait(500);
     return;
   }
@@ -2893,7 +2894,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
   const resolvedFork = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
-  if (!resolvedFork) return;
+  if (!resolvedFork) { if (battleState && typeof battleState.forkUsesRemaining === 'number') battleState.forkUsesRemaining++; return; }
   // 2026/12/14 修正(リリース前点検): 魔法のフォークもアリーナ敵のかばうを
   // 素通りしていた。単体直接攻撃として対象を寄せ、coverMult で軽減する。
   const forkCover = (typeof window.resolveEnemyCoverTarget === 'function')

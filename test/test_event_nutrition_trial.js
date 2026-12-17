@@ -132,5 +132,11 @@ check('ゆれは画面のゆれ設定に連動する', eventSrc.includes('getScr
 check('ゆれは reduced-motion で止まる',
   eventSrc.includes("prefers-reduced-motion: reduce") && cssSrc.includes('@media (prefers-reduced-motion: reduce)'));
 
+check('証拠品にイラストがある(4種ともSVG)',
+  eventSrc.includes('nt-evidence-icon') && (eventSrc.match(/<svg /g) || []).length >= 4);
+check('証拠カードと突きつけボタンにイラストが出る',
+  (eventSrc.match(/evidenceIcon\(ev\.id\)/g) || []).length >= 2);
+check('突きつけた証拠品が場面の中央に出る', eventSrc.includes('nt-presented'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

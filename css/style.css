@@ -20591,7 +20591,6 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .ship-part-row{padding:5px 8px}
 }
 
-<<<<<<< HEAD
 /* ===========================================   2026/12/17 協力ボスの定型文をスタンプ型へ
    文字ボタンではなく、絵柄中心のスタンプを4列×2行で一画面に全部出す。
    送る文字列・通信・ボット反応は従来どおり。相手側も同じ絵柄で大きく出る。
@@ -20689,7 +20688,7 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .coop-stamp-bubble { animation: none; }
   .coop-stamp-btn { transition: none; }
   .coop-stamp-btn:hover, .coop-stamp-btn:active { transform: none; }
-=======
+}
 /* ステージ選択を簡素に (2026/12/17 実機指摘: AIっぽさ・内容を少なく)
    左にステージ一覧、右に画像・推奨Lv・短い説明だけ。数値・解放条件は不変。 */
 #stage-select-status-hud,
@@ -20709,11 +20708,10 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   #stage-select-topbar { display: none; }
   #stage-select-book-board { height: calc(100dvh - 16px); margin-top: 8px; }
   #stage-select-tabs { padding: 6px 12px 5px; }
-  .stage-tab-btn { padding: 4px 22px; min-height: 36px; }
+  .stage-tab-btn { padding: 4px 22px; min-height: 40px; }
   #stage-list-pane { padding: 8px 10px 10px 12px; }
   #stage-preview-hero { min-height: 90px; }
   #stage-detail-desc { -webkit-line-clamp: 2; }
->>>>>>> 41448fe7 (fix: ステージ選択を一覧と画像・推奨Lv・短い説明だけに簡素化)
 }
 
 /* 2026/12/17 変更(実機指摘): 島デコ画面のテキスト量を減らし、一画面で全部見える形にする */

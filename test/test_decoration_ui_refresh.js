@@ -27,7 +27,7 @@ for (const id of [
   'decoration-guide', 'btn-decoration-guide-ok',
   'decoration-editor-toolbar', 'decoration-editor-status', 'decoration-save-state',
   'btn-decoration-editor-pick', 'btn-decoration-editor-move', 'btn-decoration-editor-rotate',
-  'btn-decoration-editor-remove', 'btn-decoration-editor-deselect', 'btn-decoration-editor-undo',
+  'btn-decoration-editor-remove', 'btn-decoration-editor-deselect',
   'btn-decoration-editor-close',
   'decoration-picker-panel', 'decoration-picker-list', 'decoration-picker-help',
   'btn-decoration-toggle-unowned', 'btn-decoration-shop',

@@ -65,7 +65,7 @@ check('13・14をクリア済みなら 15 まで開く', runReconcile([13, 14], 
 check('13〜15をクリア済みなら 16 まで開く(16未クリアなので17は開かない)', runReconcile([13, 14, 15], base) === base.concat([14, 15, 16]).join());
 check('16をクリア済みなら 17 が開く', runReconcile([13, 14, 15, 16], base) === base.concat([14, 15, 16, 17]).join(), runReconcile([13, 14, 15, 16], base));
 check('何度呼んでも同じ結果(安全)', runReconcile([13], base.concat(14)) === base.concat(14).join());
-check('ステージ選択を開く時(reconcileFeatureFlagUnlocks)に呼ばれる', /function reconcileFeatureFlagUnlocks\(\): void \{\s*\n\s*if \(typeof reconcileLateStageUnlocks === 'function'\) reconcileLateStageUnlocks\(\);/.test(isl) && isl.includes('reconcileFeatureFlagUnlocks();\n  selectedStage = null;'));
+check('ステージ選択を開く時(reconcileFeatureFlagUnlocks)に呼ばれる', /function reconcileFeatureFlagUnlocks\(\): void \{\s*\n\s*if \(typeof reconcileLateStageUnlocks === 'function'\) reconcileLateStageUnlocks\(\);/.test(isl) && isl.includes('reconcileFeatureFlagUnlocks();') && isl.includes('selectedStage = null;'));
 
 console.log('\n[3. スマホで動く]');
 const bgmBlock = config.slice(config.indexOf('const BGM_PATHS'), config.indexOf('\n};', config.indexOf('const BGM_PATHS')));

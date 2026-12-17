@@ -1,5 +1,5 @@
 // ステージ1〜6迷宮点検(2026/12/16): 最近の変更との干渉の回帰テスト
-// - ボス会話: 斜め接近で壁側の軸を選ばず、開口側で向かい合う
+// - ボス会話: ゲート前では始めず、ボスのフィールドで向かい合う
 // - いやしの泉: 消えることを確認で知らせる/ステージ5の追加ライトと暗転会話
 // - わなノックバック: ゼリー/濡れた床へ吹き飛ばされて滑り続けない
 const fs = require('fs');
@@ -14,46 +14,45 @@ function check(name, ok, detail) {
 }
 
 // --- ボス会話の立ち位置(実関数) ---
-function runGate(playerPos, standable) {
+// 2026/12/17: 会話はゲート前ではなくボスのフィールドで始める。
+// ボス本人は動かさず、主人公が近づいた向きの立ち位置へ寄る。
+function runArena(playerPos, standable) {
   let captured = null;
-  const fn = loadActualFunction('js/main.ts', 'startBossGateDialogueStaging', {
+  const enemy = { mesh: { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } },
+    type: { name: 'boss' }, baseTypeName: 'boss' };
+  const fn = loadActualFunction('js/main.ts', 'startBossArenaDialogueStaging', {
     player: { position: { x: playerPos.x, y: 0, z: playerPos.z }, rotation: { y: 0 } },
     bossDialogueStandable: standable,
     startBossDialogueStaging: (opts) => { captured = opts; return true; },
-    window: { buildBossDialoguePreviewMesh: () => ({ mesh: {}, name: 'boss', height: 3.6, span: 3.0 }) },
+    THREE: {
+      Box3: class { setFromObject() { return this; } getSize(v) { v.x = 3; v.y = 3.6; v.z = 3; return v; } },
+      Vector3: class { constructor() { this.x = 0; this.y = 0; this.z = 0; } },
+    },
+    window: {},
   }).invoke;
-  fn({ x: 0, z: 0 }, 1, []);
+  fn(enemy, []);
   return captured;
 }
-// 南だけ開口(ボス部屋のセル内 + 南の通路)。東西北は壁。
-const southOnly = (x, z) => Math.abs(x) <= 2.1 && z >= -2.1;
 {
-  const c = runGate({ x: 1.9, z: 1.9 }, southOnly); // 斜め接近
-  check('斜め接近でも開口(南)側にボスが立つ', c.bossX === 0 && c.bossZ === 1.65,
-    `boss=(${c.bossX},${c.bossZ})`);
-  check('斜め接近でも主人公が南へ下がって間隔が取れる',
-    c.playerMark.x === 0 && c.playerMark.z > c.bossZ + 1.9,
+  const c = runArena({ x: 3, z: 3 }, () => true); // 斜め接近
+  check('斜め接近でもボス本人は動かさない', c.bossX === 0 && c.bossZ === 0 && c.owned === false,
+    `boss=(${c.bossX},${c.bossZ}) owned=${c.owned}`);
+  check('斜め接近では主人公が近づいた向きで向かい合う',
+    c.playerMark.x > 1.3 && c.playerMark.z > 1.3
+      && Math.hypot(c.playerMark.x, c.playerMark.z) >= 1.9,
     `mark=(${c.playerMark.x},${c.playerMark.z})`);
 }
 {
-  const c = runGate({ x: 0, z: 1.9 }, southOnly); // 通常の南接近は従来どおり
-  check('通常の南接近は従来の構図のまま', c.bossX === 0 && c.bossZ === 1.65 && c.playerMark.x === 0,
-    `boss=(${c.bossX},${c.bossZ}) mark=(${c.playerMark.x},${c.playerMark.z})`);
+  const c = runArena({ x: 0, z: 4 }, () => true); // 通常の南接近
+  check('通常の南接近は南側で向かい合う', c.playerMark.x === 0 && c.playerMark.z >= 1.9,
+    `mark=(${c.playerMark.x},${c.playerMark.z})`);
 }
 {
-  // 東だけ開口
-  const eastOnly = (x, z) => Math.abs(z) <= 2.1 && x >= -2.1;
-  const c = runGate({ x: 1.9, z: 1.9 }, eastOnly);
-  check('東開口では東側で向かい合う', c.bossX === 1.65 && c.bossZ === 0 && c.playerMark.z === 0,
-    `boss=(${c.bossX},${c.bossZ}) mark=(${c.playerMark.x},${c.playerMark.z})`);
-}
-{
-  // 南のボス位置に岩(障害物)があり、どこへも下がれない: ボスだけは岩の外
-  const rockSouth = (x, z) => Math.abs(x) <= 2.1 && Math.abs(z) <= 2.1
-    && Math.hypot(x - 0, z - 1.65) > 0.9;
-  const c = runGate({ x: 0, z: 1.9 }, rockSouth);
-  check('下がれなくてもボスは岩の中に立たない', rockSouth(c.bossX, c.bossZ),
-    `boss=(${c.bossX},${c.bossZ})`);
+  // 南だけ立てる場所がある: 斜めから来ても南の立ち位置へ寄る
+  const southOnly = (x, z) => Math.abs(x) <= 0.6 && z >= 1.9;
+  const c = runArena({ x: 3, z: 3 }, southOnly);
+  check('立てる場所が南だけなら南へ寄る', Math.abs(c.playerMark.x) <= 0.6 && c.playerMark.z >= 1.9,
+    `mark=(${c.playerMark.x},${c.playerMark.z})`);
 }
 
 // --- わなノックバックの危険地点(実関数) ---

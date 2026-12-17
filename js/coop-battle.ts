@@ -2971,6 +2971,55 @@ let coopEl: HTMLElement | null = null;
 
 const COOP_STAMPS = ['回復たのむ', '弱点ついて', 'ぼうぎょして', 'しもべ優先', '任せて', 'ありがとう', 'ごめん', 'がんばろう'];
 
+// 2026/12/17 変更(協力スタンプ型): 送受信する文字列とボット反応は従来の8種のまま、
+// 選択ボタンと相手側の表示だけを絵柄中心のスタンプにする。短い文字は絵の下に残し、
+// 意味を取り違えないようにする。未知の文字列(旧版など)は吹き出し絵柄で文字をそのまま出す。
+const COOP_STAMP_ART: Record<string, { tone: string; art: string }> = {
+  '回復たのむ': {
+    tone: 'heal',
+    art: '<path d="M26 8h12v18h18v12H38v18H26V38H8V26h18z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><path d="M32 22v20M22 32h20" stroke="rgb(255,250,240)" stroke-width="5" stroke-linecap="round"/>',
+  },
+  '弱点ついて': {
+    tone: 'weak',
+    art: '<circle cx="28" cy="36" r="21" fill="rgb(255,250,240)" stroke="currentColor" stroke-width="6"/><circle cx="28" cy="36" r="11" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="28" cy="36" r="4" fill="currentColor"/><path d="M28 36L54 10" stroke="rgb(43,24,16)" stroke-width="5" stroke-linecap="round"/><path d="M42 8h14v14l-7-7z" fill="rgb(201,138,43)" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/>',
+  },
+  'ぼうぎょして': {
+    tone: 'guard',
+    art: '<path d="M32 5l21 8v17c0 15-9 24-21 29C20 54 11 45 11 30V13z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><path d="M32 13l13 5v12c0 10-5 16-13 20-8-4-13-10-13-20V18z" fill="rgb(255,250,240)" opacity=".88"/><path d="M23 32l7 7 12-14" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+  'しもべ優先': {
+    tone: 'minion',
+    art: '<path d="M15 20L8 7l15 6zM49 20l7-13-15 6z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="36" r="22" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3"/><circle cx="24" cy="34" r="3.5" fill="rgb(255,250,240)"/><circle cx="40" cy="34" r="3.5" fill="rgb(255,250,240)"/><path d="M23 45c5 4 13 4 18 0l-4 7-5-4-5 4z" fill="rgb(255,250,240)"/><circle cx="51" cy="13" r="11" fill="rgb(247,201,72)" stroke="rgb(43,24,16)" stroke-width="3"/><text x="51" y="19" text-anchor="middle" font-size="16" font-weight="900" fill="rgb(43,24,16)">1</text>',
+  },
+  '任せて': {
+    tone: 'leave',
+    art: '<rect x="7" y="34" width="13" height="24" rx="3" fill="rgb(63,168,232)" stroke="rgb(43,24,16)" stroke-width="3"/><path d="M22 58V36c6 0 9-3 11-11l2-9c1-6 10-6 10 1l-2 11h13c4 0 7 3 6 8l-3 16c-1 4-4 6-8 6z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><path d="M35 38h22M34 47h20" stroke="rgb(43,24,16)" stroke-width="3" stroke-linecap="round" opacity=".45"/>',
+  },
+  'ありがとう': {
+    tone: 'thanks',
+    art: '<path d="M32 56S9 42 9 24c0-9 7-15 14-15 5 0 8 3 9 6 1-3 4-6 9-6 7 0 14 6 14 15 0 18-23 32-23 32z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><path d="M20 20c-3 2-4 5-4 8" fill="none" stroke="rgb(255,250,240)" stroke-width="4" stroke-linecap="round"/><path d="M54 6l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="rgb(247,201,72)" stroke="rgb(43,24,16)" stroke-width="2" stroke-linejoin="round"/>',
+  },
+  'ごめん': {
+    tone: 'sorry',
+    art: '<circle cx="30" cy="34" r="23" fill="rgb(251,236,200)" stroke="rgb(43,24,16)" stroke-width="3"/><path d="M15 29l8 5-8 5M45 29l-8 5 8 5" fill="none" stroke="rgb(43,24,16)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M23 49c4-3 10-3 14 0" fill="none" stroke="rgb(43,24,16)" stroke-width="4" stroke-linecap="round"/><path d="M53 5c5 7 8 11 8 16a8 8 0 1 1-16 0c0-5 3-9 8-16z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/>',
+  },
+  'がんばろう': {
+    tone: 'fight',
+    art: '<path d="M34 4c3 12 17 18 17 33a19 19 0 1 1-38 0c0-9 5-14 9-21 1 6 4 9 8 11-1-9 0-16 4-23z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><path d="M32 27c4 6 9 9 9 16a9 9 0 1 1-18 0c0-7 5-10 9-16z" fill="rgb(247,201,72)"/><path d="M10 12l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="rgb(247,201,72)" stroke="rgb(43,24,16)" stroke-width="2" stroke-linejoin="round"/>',
+  },
+};
+
+function coopStampArt(stamp: string): { tone: string; art: string } {
+  return COOP_STAMP_ART[stamp] || {
+    tone: 'plain',
+    art: '<path d="M10 12h44a6 6 0 0 1 6 6v24a6 6 0 0 1-6 6H30L16 60V48h-6a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="currentColor" stroke="rgb(43,24,16)" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="30" r="4" fill="rgb(255,250,240)"/><circle cx="34" cy="30" r="4" fill="rgb(255,250,240)"/><circle cx="46" cy="30" r="4" fill="rgb(255,250,240)"/>',
+  };
+}
+
+function coopStampSvg(stamp: string): string {
+  return `<svg viewBox="0 0 64 64" focusable="false" aria-hidden="true">${coopStampArt(stamp).art}</svg>`;
+}
+
 function coopWsUrl(code: string): string {
   const cs = (window as any).CloudSave;
   const base = cs ? cs.apiBase() : 'https://kuutabi-backend.onrender.com';
@@ -4508,7 +4557,8 @@ function coopEnsureBattleChrome(): HTMLElement | null {
   stampToggle.type = 'button';
   stampToggle.id = 'coop-stamp-toggle';
   stampToggle.className = 'btn coop-stamp-toggle';
-  stampToggle.textContent = 'スタンプ';
+  stampToggle.innerHTML = `<span class="coop-stamp-toggle-art" aria-hidden="true">${coopStampSvg('ありがとう')}</span><span>スタンプ</span>`;
+  stampToggle.setAttribute('aria-label', 'スタンプを送る');
   stampToggle.setAttribute('aria-expanded', 'false');
   stampToggle.setAttribute('aria-controls', 'coop-stamp-bar');
   root.append(stampToggle);
@@ -4526,8 +4576,11 @@ function coopEnsureBattleChrome(): HTMLElement | null {
   for (const stamp of COOP_STAMPS) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn coop-stamp-btn';
-    btn.textContent = stamp;
+    btn.className = `btn coop-stamp-btn coop-stamp-tone-${coopStampArt(stamp).tone}`;
+    btn.dataset.stamp = stamp;
+    btn.title = stamp;
+    btn.setAttribute('aria-label', `${stamp}のスタンプを送る`);
+    btn.innerHTML = `<span class="coop-stamp-art" aria-hidden="true">${coopStampSvg(stamp)}</span><span class="coop-stamp-label">${escapeHtml(stamp)}</span>`;
     btn.addEventListener('click', () => {
       if (!coopSession) return;
       coopShowStamp(coopSession.myId, stamp);
@@ -4546,6 +4599,8 @@ function coopEnsureBattleChrome(): HTMLElement | null {
   const bubble = document.createElement('div');
   bubble.id = 'coop-stamp-bubble';
   bubble.className = 'coop-stamp-bubble';
+  bubble.setAttribute('role', 'status');
+  bubble.setAttribute('aria-live', 'polite');
   bubble.style.display = 'none';
   root.append(bubble);
 
@@ -4704,8 +4759,11 @@ function coopUpdateInfoBar(): void {
 function coopShowStamp(from: string, stamp: string): void {
   const bubble = document.getElementById('coop-stamp-bubble');
   if (!bubble || !coopSession) return;
-  bubble.textContent = `${coopSession.displayNames[from] || from}：${stamp}`;
-  bubble.style.display = 'block';
+  const senderName = coopSession.displayNames[from] || from;
+  bubble.className = `coop-stamp-bubble coop-stamp-tone-${coopStampArt(stamp).tone}`;
+  bubble.setAttribute('aria-label', `${senderName}：${stamp}`);
+  bubble.innerHTML = `<span class="coop-stamp-bubble-art" aria-hidden="true">${coopStampSvg(stamp)}</span><span class="coop-stamp-bubble-text"><span class="coop-stamp-bubble-from">${escapeHtml(senderName)}：</span><span class="coop-stamp-bubble-label">${escapeHtml(stamp)}</span></span>`;
+  bubble.style.display = 'flex';
   if (coopStampBubbleTimer !== null) window.clearTimeout(coopStampBubbleTimer);
   // loop34: 表示2600msが実時間で、縦持ちゲート裏で消えて横に戻すと読めなかった。
   // 保留タイマーで横向きの時間だけ数える(2600ms自体は不変)。世代で古い消去を弾く。
@@ -5488,7 +5546,10 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'こうげき', enemy.type.name);
   // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
-  const rawMotionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  // 2026/12/17 修正: 旧版ホストから一本釣りスラッシュが slash で届いても、
+  // 竿・糸・針の釣りモーションで再生する(長さ・当たる瞬間は slash と同じ)。
+  const rawMotionType = ev.skillName === '一本釣りスラッシュ' ? 'fishing'
+    : ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const motionType = typeof w.resolveCharacterElementMotion === 'function'
     ? w.resolveCharacterElementMotion(fighter, ev.element || null, rawMotionType) : rawMotionType;
   const timing = coopMotionTiming(motionType, false);
@@ -5565,7 +5626,9 @@ async function coopPlayFighterAoeAttack(hits: CoopEvent[]): Promise<void> {
   if (typeof w.logAction === 'function') {
     w.logAction(fighter.name, first.skillName || 'こうげき', firstEnemy ? firstEnemy.type.name : undefined);
   }
-  const motionType = first.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  // 旧版ホストの slash でも、技名が一本釣りスラッシュなら釣りモーションにする。
+  const motionType = first.skillName === '一本釣りスラッシュ' ? 'fishing'
+    : first.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
   if (hits.some((h) => h.chargeRelease)) {
     coopClearChargeDisplay(fighter);
@@ -5980,11 +6043,27 @@ function coopRetireBattle(): void {
   const s = coopSession;
   if (!s || !s.started || !s.state || s.state.finished) return;
   s.rewardsGranted = true; // 離脱した人に勝利報酬が渡らないよう封じる
+  // 2026/12/17 追加: リタイアした本人にだけゲームオーバー表示を出す。
+  // 離脱の確定・通知は今までどおり即時に行い、残りのメンバーの戦闘は止めない。
+  // 画面終了も即時に行い、表示は島の画面の上に出して、終わったら島BGMとトーストを出す。
+  const showRetireGameOver = () => {
+    const show = (window as any).showRetireGameOver;
+    if (typeof show === 'function') {
+      show('リタイアした……', () => {
+        if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+          (window as any).playBgm((window as any).BGM_PATHS.island);
+        }
+        showToast('リタイアして 島に戻ったよ');
+      });
+    } else {
+      showToast('リタイアして 島に戻ったよ');
+    }
+  };
   if (s.solo) {
     coopExitBattleScreen();
     if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
     coopClose();
-    showToast('リタイアして 島に戻ったよ');
+    showRetireGameOver();
     return;
   }
   if (coopIsHost()) {
@@ -5995,7 +6074,7 @@ function coopRetireBattle(): void {
   }
   coopExitBattleScreen();
   if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-  showToast('リタイアして 島に戻ったよ');
+  showRetireGameOver();
   // 離脱通知が届いてから接続を閉じる(member_left より先に retire が処理されるように)
   const ws = s.ws;
   window.setTimeout(() => {
@@ -6294,6 +6373,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _grantRewards: coopGrantRewards,
   _hardCleared: coopHardCleared,
   _stamps: COOP_STAMPS,
+  _stampArt: COOP_STAMP_ART,
   _readyValid: coopReadyValid,
   _normalize: coopNormalizeSnapshot,
   _budget: coopApplySnapshotBudget,

@@ -46,8 +46,10 @@ const strip = (code) => stripTypeScriptTypes(code);
   check('龍 Idle_loop は約6.7秒周期(5/0.75)', Math.abs(5 / P.Idle_loop - 6.67) < 0.05);
   check('龍 歩行・構え・飛び立ちも遅い', P.Walk_menacing_loop < 1 && P.AttackPose < 1 && P.GroundToFly < 1);
   check('龍 Attack は着弾を守り等速', P.Attack === 1 && dragonClipPace('Attack', false) === 1);
-  check('龍 翼のゆっくりした開閉と呼吸がある',
-    src.includes('Math.sin(nowMs / 1100) * 0.07') && src.includes('Math.sin(nowMs / 950) * 0.10'));
+  // 2026/12/17 変更(実機動画指摘): 付け根への開閉の重ね掛けはクリップの
+  // 羽ばたきと干渉して翼が折れて見えたため撤去。呼吸の上下だけ残す。
+  check('龍 翼はクリップ本来の羽ばたきだけ(付け根の開閉重ね掛けなし)と呼吸がある',
+    !src.includes('Math.sin(nowMs / 1100) * 0.07') && src.includes('Math.sin(nowMs / 950) * 0.10'));
   // reduced-motion
   const ctx2 = { window: { matchMedia: () => ({ matches: true }) } };
   vm.createContext(ctx2);

@@ -1677,6 +1677,15 @@ function cineEnd(immediate: boolean = false): void {
       cineReturnUntil = now + CINE_RETURN_SLOW_MS;
     }
   } else if (immediate) {
+    // 余韻の途中でも画角と傾きを必ず戻す(次の戦闘へ持ち越さない)
+    if (cam) {
+      const targetFov = cineFovBack ? cineFovBack.to : (cine.baseFov > 0 ? cine.baseFov : 0);
+      if (targetFov > 0 && Math.abs(cam.fov - targetFov) > 0.01) {
+        cam.fov = targetFov; cam.updateProjectionMatrix();
+      }
+      cam.up.set(0, 1, 0);
+    }
+    camFovPunchApplied = 0;
     cineFovBack = null; cineTiltNow = 0; cineReturnUntil = 0;
   }
   const fx = document.getElementById('cine-fx');

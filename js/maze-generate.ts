@@ -1813,7 +1813,7 @@ const SWARM_COUNT_LATE = 5;
 /** 偽の出口: 近づいたら確認ダイアログが出る距離・離れたら再度聞ける距離 */
 const FAKE_EXIT_TRIGGER_DIST = 2.0;
 const FAKE_EXIT_RESET_DIST = 3.2;
-/** 偽の出口の見分けのヒントの色(本物: 扉0xd49b38・看板0xffe45e・矢印0x6fd0ff) */
+/** 偽の出口の見分けのヒントの色(本物: 門の石0x4a3028・階段の矢印0x6fd0ff) */
 const FAKE_EXIT_DOOR_COLOR = 0xa86bc0;
 const FAKE_EXIT_SIGN_COLOR = 0xc080ff;
 /** 食べ物の雨: 降る秒数・落とす間隔・最大数・落とし始めの高さ・落下速度。
@@ -3117,7 +3117,7 @@ function triggerSwarmZone(zone: SwarmZone): void {
 }
 
 /** 偽の出口の見た目に、わずかな違いを付ける(本物と見分けるヒント)。
- *  ボスの門: 扉が紫がかった金色・看板の玉が紫・上の梁が少し傾いている。
+ *  ボスの門: 石の柱と梁が紫がかっている・上の梁が少し傾いている。
  *  階段: 矢印が紫・片方の手すりが少しずれている。門全体も少しだけ傾けて置く。 */
 function applyFakeExitTell(gate: any, kind: 'stairs' | 'boss'): void {
   if (!gate || typeof gate.traverse !== 'function') return;
@@ -3127,8 +3127,7 @@ function applyFakeExitTell(gate: any, kind: 'stairs' | 'boss'): void {
     const params = child.geometry.parameters || {};
     const hex = (typeof child.material.color.getHex === 'function') ? child.material.color.getHex() : -1;
     if (kind === 'boss') {
-      if (hex === 0xd49b38) child.material.color.setHex(FAKE_EXIT_DOOR_COLOR);
-      if (hex === 0xffe45e) child.material.color.setHex(FAKE_EXIT_SIGN_COLOR);
+      if (hex === 0x4a3028) child.material.color.setHex(FAKE_EXIT_DOOR_COLOR);
       if (params.width === 3.2 && params.height === 0.65) child.rotation.z = 0.05;
     } else {
       if (hex === 0x6fd0ff) child.material.color.setHex(FAKE_EXIT_SIGN_COLOR);
@@ -8728,8 +8727,6 @@ function buildBossGate(kind: string = 'boss', warning?: string): any {
   const isHiddenGate = kind === 'hidden' || kind === 'dragon';
   const gate = new THREE.Group();
   const stone  = new THREE.MeshStandardMaterial({ color: isHiddenGate ? 0x2a1418 : 0x4a3028, flatShading: true });
-  const accentColor = kind === 'stairs' ? 0x3fa0c8 : isHiddenGate ? 0xc0271b : 0xd49b38;
-  const gold = new THREE.MeshStandardMaterial({ color: accentColor, emissive: isHiddenGate ? 0x7a0d05 : 0x8a5a10, emissiveIntensity: isHiddenGate ? 0.85 : 0.55, flatShading: true }); // 2026/12/14: 通常門の扉が暗く光って見えなかったため暖色の発光へ
   [-1.25, 1.25].forEach(x => {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.3, 0.7), stone);
     pillar.position.set(x, 1.65, 0);
@@ -8740,13 +8737,20 @@ function buildBossGate(kind: string = 'boss', warning?: string): any {
   top.position.y = 3.15;
   top.castShadow = true;
   gate.add(top);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.5, 0.18), gold);
-  door.position.set(0, 1.25, 0.12);
-  door.castShadow = true;
-  gate.add(door);
-  const sign = new THREE.Mesh(new THREE.SphereGeometry(isHiddenGate ? 0.26 : 0.24, 10, 10), new THREE.MeshBasicMaterial({ color: kind === 'stairs' ? 0x6fd0ff : isHiddenGate ? 0xff3b2a : 0xffe45e }));
-  sign.position.set(0, 3.55, 0);
-  gate.add(sign);
+  // 2026/12/17 変更(ユーザー指示): 通常のボスゲートにあった黄色い扉と
+  // 黄色い丸い看板は削除した。石の柱と梁だけの開いた門になり、
+  // 「ゲートに入る→ボスのいるフィールドへ移動する」流れが見える。
+  // 裏ボスの赤いゲートだけは警告の意味を持つため、赤い扉と目印を残す。
+  if (isHiddenGate) {
+    const red = new THREE.MeshStandardMaterial({ color: 0xc0271b, emissive: 0x7a0d05, emissiveIntensity: 0.85, flatShading: true });
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.5, 0.18), red);
+    door.position.set(0, 1.25, 0.12);
+    door.castShadow = true;
+    gate.add(door);
+    const sign = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff3b2a }));
+    sign.position.set(0, 3.55, 0);
+    gate.add(sign);
+  }
   // 2026/12/13追加: 裏ボスゲートには推奨レベルを赤く表示する(警告)
   if (isHiddenGate && warning) {
     try {
@@ -14073,8 +14077,7 @@ function requestStartMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
-  if (typeof window.showFishingStartConfirm !== 'function') { startMazeFishing(); return; }
-  window.showFishingStartConfirm(startMazeFishing);
+  startMazeFishing(); // 確認ダイアログなしでそのまま投げる
 }
 
 function startMazeFishing(): void {

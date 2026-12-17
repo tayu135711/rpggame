@@ -63,7 +63,7 @@ check('ゲートの案内文「この先は強敵が待っています」があ�
   mazeStage.includes('この先は強敵が待っています'));
 check('赤いゲート(kind=dragon)は赤い扉で描かれる',
   mazeGenerate.includes("isHiddenGate = kind === 'hidden' || kind === 'dragon'")
-  && mazeGenerate.includes('isHiddenGate ? 0xc0271b'));
+  && mazeGenerate.includes('color: 0xc0271b'));
 check('龍ゲートは推奨レベル99を赤く警告表示する',
   mazeStage.includes("warning: '推奨レベル99'")
   && mazeStage.includes('推奨レベル99の強敵が待っています'));

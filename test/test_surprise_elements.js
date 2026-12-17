@@ -509,8 +509,8 @@ console.log('-- 配置(ステージ11・1階層だけ) --');
   check('配置: ステージ11にも5要素が1つずつある', st.wallMimics.length === 1 && st.pitfalls.length === 1 && st.chocoRivers.length === 1 && st.swarmZones.length === 1 && st.fakeExits.length === 1);
   check('配置: ステージ11の偽の出口はボスの門の形', st.fakeExits[0].kind === 'boss');
   const mats = collectSceneMaterials();
-  check('偽の出口(ボス): 扉が本物の金(0xd49b38)ではなく紫がかった金(0xa86bc0)', mats.some((m) => m.hex === 0xa86bc0) && !mats.some((m) => m.hex === 0xd49b38));
-  check('偽の出口(ボス): 看板の玉が本物の黄色(0xffe45e)ではなく紫(0xc080ff)', mats.some((m) => m.hex === 0xc080ff) && !mats.some((m) => m.hex === 0xffe45e));
+  check('偽の出口(ボス): 石が本物の茶(0x4a3028)ではなく紫がかっている(0xa86bc0)', mats.some((m) => m.hex === 0xa86bc0) && !mats.some((m) => m.hex === 0x4a3028));
+  check('偽の出口(ボス): 黄色い扉・黄色い丸い看板が無い', !mats.some((m) => m.hex === 0xd49b38) && !mats.some((m) => m.hex === 0xffe45e));
   const beams = mats.filter((m) => m.params.width === 3.2 && m.params.height === 0.65);
   check('偽の出口(ボス): 上の梁が少し傾いている', beams.length === 1 && Math.abs(beams[0].rot.z - 0.05) < 0.001);
 }

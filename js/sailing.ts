@@ -7016,6 +7016,41 @@ function sailEnterInfiniteIsland(startFloor: number): void {
 }
 (window as any).sailEnterInfiniteIsland = sailEnterInfiniteIsland;
 
+
+/** 上陸前にステージ情報(選択画面)を開く。発見登録・停泊・修理はここで確定させる。 */
+function sailOpenStageInfoForLanding(port: SailPortDef): void {
+  if (!sailingActive || sailTransitioning) return;
+  if (!sailIsPortLandable(port.stageNo)) {
+    if (typeof showToast === 'function') showToast(`まだ行けない。${sailLockedPortReason(port.stageNo)}`);
+    return;
+  }
+  const firstDiscovery = !isSailPortVisited(port.stageNo);
+  markSailPortVisited(port.stageNo);
+  sailShipDockStageNo = port.stageNo;
+  if (sailHullHp < SAIL_HULL_MAX) {
+    sailHullHp = SAIL_HULL_MAX;
+    if (typeof showToast === 'function') showToast('港で船を修理した');
+  }
+  if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === port.stageNo) {
+    sailChartTarget = null;
+  }
+  // 2026/12/17 追加(実機指摘): 新しい島に着いたら選択画面へ戻って
+  // 「○○の島が解放されました」と発表する。島での解放演出と二重に出さない。
+  if (firstDiscovery) sailAnnouncedStageReveals.add(port.stageNo);
+  if (typeof saveGame === 'function') saveGame(false);
+  endSailingMode(true);
+  if (typeof (window as any).openStageSelectScreen === 'function') {
+    (window as any).openStageSelectScreen(port.stageNo);
+  } else if (typeof openIslandOverlay === 'function') {
+    openIslandOverlay();
+  }
+  if (firstDiscovery) {
+    if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+    if (typeof showToast === 'function') showToast(`✨ ${port.name}が解放されました！`);
+  }
+}
+(window as any).sailOpenStageInfoForLanding = sailOpenStageInfoForLanding;
+
 function sailLandAtPort(port: SailPortDef): void {
   if (!sailingActive || sailTransitioning) return;
   // 2026/12/07 追加: 上陸の門はここで一元化する (順次解放)。
@@ -7366,7 +7401,7 @@ function sailMaybeShowPrompt(): void {
   // ときだけにする。追われている間は自動表示しない。
   sailUpdatePromptButton(evaluated.forceKey);
   const chaseActive = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId && s.mode === 'chase');
-  if (!sailPromptShouldAutoOpen({
+  if ((evaluated.autoKey && evaluated.autoKey.startsWith('fish:')) || !sailPromptShouldAutoOpen({
     autoKey: evaluated.autoKey,
     sailSpeed,
     actualSpeed: sailActualSpeedEma,
@@ -7387,6 +7422,13 @@ function sailOpenPromptFromButton(): void {
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (!sailPromptContext.forceKey) return;
+  if (sailPromptContext.forceKey.startsWith('fish:') && sailPromptContext.fishSpot) {
+    const spot = sailPromptContext.fishSpot;
+    sailPromptTarget = null;
+    sailUpdatePromptButton(null);
+    sailRequestSeaFishing(spot);
+    return;
+  }
   sailShowPromptDialog(sailPromptContext.forceKey);
 }
 
@@ -7433,14 +7475,8 @@ function sailShowPromptDialog(key: string): void {
     });
   } else if (key === fishKey && fishSpot) {
     const spot: SailFishSpotDef = fishSpot;
-    openConfirmDialog({
-      id: 'sail-fish',
-      message: '魚影が ゆれている…… ここで 釣りをしますか？',
-      yesLabel: '釣りをする',
-      noLabel: 'やめる',
-      onYes: () => { sailPromptTarget = null; sailRequestSeaFishing(spot); },
-      onNo: () => { sailDeclinedKey = key; sailPromptTarget = null; },
-    });
+    sailPromptTarget = null;
+    sailRequestSeaFishing(spot);
   } else if (shorePort) {
     const port: SailPortDef = shorePort;
     if (!sailIsPortLandable(port.stageNo)) {
@@ -7461,7 +7497,9 @@ function sailShowPromptDialog(key: string): void {
       message: visited ? `「${port.name}」に 上陸しますか？` : `島を見つけた！ 「${port.name}」に 上陸しますか？`,
       yesLabel: '上陸する',
       noLabel: 'やめる',
-      onYes: () => { sailPromptTarget = null; sailLandAtPort(port); },
+      // 2026/12/17 変更(実機指摘): 見つけた島もステージ情報を見てから入る。
+      // 上陸の準備(発見登録・停泊・修理)だけ済ませ、選択画面をその島で開く。
+      onYes: () => { sailPromptTarget = null; sailOpenStageInfoForLanding(port); },
       onNo: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
     });
   }
@@ -7589,11 +7627,7 @@ function sailRequestSeaFishing(spot: SailFishSpotDef): void {
     return;
   }
   seaFishSpot = spot;
-  if (typeof (window as any).showFishingStartConfirm === 'function') {
-    (window as any).showFishingStartConfirm(() => sailStartSeaFishing());
-  } else {
-    sailStartSeaFishing();
-  }
+  sailStartSeaFishing(); // 確認ダイアログなしでそのまま投げる
 }
 
 /** 海上釣りを開始する (えさを1個消費し、船首の先へウキを投げる) */
@@ -9351,6 +9385,9 @@ function updateSailing(dt: number): void {
     try {
       if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
     } catch (e) { /* リングが無い環境では何もしない */ }
+  } else if (seaFishState === 'idle' && fishKeyDown && !seaFishKeyWasDown && !blocked && !sailChartOpen
+    && sailPromptContext.forceKey && sailPromptContext.forceKey.startsWith('fish:')) {
+    sailOpenPromptFromButton(); // Zキーでも確認なしでそのまま釣る
   }
   seaFishKeyWasDown = fishKeyDown;
 

@@ -825,8 +825,10 @@ const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
 ];
 
 let nutritionTrialOverlayEl: HTMLElement | null = null;
+let nutritionTrialFieldCleanup: (() => void) | null = null;
 
 function closeNutritionTrialEvent(finished: boolean): void {
+  if (nutritionTrialFieldCleanup) { nutritionTrialFieldCleanup(); nutritionTrialFieldCleanup = null; }
   if (nutritionTrialOverlayEl) {
     nutritionTrialOverlayEl.remove();
     nutritionTrialOverlayEl = null;
@@ -877,9 +879,8 @@ function openNutritionTrialEvent(): void {
   };
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  let fieldCleanup: (() => void) | null = null;
   const render = (title: string, bodyHtml: string, footHtml: string) => {
-    if (fieldCleanup) { fieldCleanup(); fieldCleanup = null; }
+    if (nutritionTrialFieldCleanup) { nutritionTrialFieldCleanup(); nutritionTrialFieldCleanup = null; }
     overlay.innerHTML = `
       <div class="nutrition-trial-box" role="dialog" aria-label="証拠で解く栄養村">
         <div class="nutrition-trial-head">
@@ -1157,7 +1158,7 @@ function openNutritionTrialEvent(): void {
     playerEl.style.top = `${pos.y}%`;
     updatePrompt();
     raf = requestAnimationFrame(step);
-    fieldCleanup = () => {
+    nutritionTrialFieldCleanup = () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

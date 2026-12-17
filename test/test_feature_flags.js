@@ -71,7 +71,7 @@ check('エクストラのタブのクリックは、隠している間は何も�
 check('イベントのタブのクリックは、隠している間は何もしない', /tabStageEventEl\.addEventListener\('click', \(\) => \{\n\s*if \(!window\.FEATURE_FLAGS\?\.eventStages\) return;/.test(stageSrc));
 check('ステージ一覧は、EXを隠している間ステージ10(証の祭壇)を出さない', /if \(st\.no === 10 && !window\.FEATURE_FLAGS\?\.exStages\) return;/.test(stageSrc));
 check('ステージ選択画面を開くたびに、解放の付け替えと入口の出し分けが走る(旧セーブにも効く)',
-  /function openStageSelectScreen\(\) \{\n  if \(!guardTutorialPortDeparture\(\)\) return;\n  reconcileFeatureFlagUnlocks\(\);/.test(stageSrc) && /applyFeatureFlagsToStageSelect\(\);\n  const mc = document\.getElementById\('mobile-controls'\)/.test(stageSrc));
+  /function openStageSelectScreen\(preselectStageNo\?: number\) \{\n  if \(!guardTutorialPortDeparture\(\)\) return;\n  reconcileFeatureFlagUnlocks\(\);/.test(stageSrc) && /applyFeatureFlagsToStageSelect\(\);\n  const mc = document\.getElementById\('mobile-controls'\)/.test(stageSrc));
 const bcSrc = read('js/battle-commands.ts');
 check('ステージクリアで次のステージを開いた時も、解放の付け替えが走る(ステージ9クリア→10と11が開く)', /nextStage\.unlocked = true;\n[^\n]*\n\s*if \(typeof window\.reconcileFeatureFlagUnlocks === 'function'\) window\.reconcileFeatureFlagUnlocks\(\);/.test(bcSrc));
 check('ステージ11の解放ヒントが、EXを隠している間は「ステージ9をクリア」になる', /if \(!window\.FEATURE_FLAGS\?\.exStages\) return 'ステージ9を クリアして解放';/.test(stageSrc) && /function getStageUnlockHint\(stageNo: number\): string \{\n  return getStageUnlockConditionText\(stageNo\);\n\}/.test(stageSrc));

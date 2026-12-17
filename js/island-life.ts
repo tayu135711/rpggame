@@ -830,6 +830,8 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
       ? (window as any).getFieldHarvestCounts()
       : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
     if (!counts || (counts[ingredientKind] || 0) <= 0) { showToast(`${ingredient.name}が なくなってしまった……`); renderCookingModal(); return; }
+    // 上限チェックは消費前に(消費してから弾くと魚と素材だけ消える)
+    if (getMealStockRoom() < meal.uses) { showToast(`おべんとうがいっぱいだよ（上限${MEAL_STOCK_CAP}食）`); renderCookingModal(); return; }
     let consumedName: string | null = null;
     // 2026/12/03 変更(バグ修正の弾・I3): 傷んだ魚は料理に使わない(consumeCookableFish)。
     if (typeof consumeCookableFish === 'function') {
@@ -844,7 +846,6 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
       ? (window as any).consumeFieldHarvest(ingredientKind)
       : false;
     if (!ingredientOk) { showToast(`${ingredient.name}が なくなってしまった……`); renderCookingModal(); return; }
-    if (getMealStockRoom() < meal.uses) { showToast(`おべんとうがいっぱいだよ（上限${MEAL_STOCK_CAP}食）`); renderCookingModal(); return; }
     if (typeof updateFishUI === 'function') updateFishUI();
     const existingCombo = cookedMeals.find(m => m.name === meal.name && m.fishName === meal.fishName && m.description === meal.description);
     if (existingCombo) existingCombo.uses += meal.uses; else cookedMeals.push(meal);

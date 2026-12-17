@@ -2095,7 +2095,13 @@ function checkStage9EndingEvent() {
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
   // 2026/12/17 修正(同系統): 既読でも onComplete が呼ばれるため、島を開くたびに
   // ポストクレジットの地鳴りだけが再発していた。会話を見た回だけ進める。
-  if (typeof storyFlags !== 'undefined' && storyFlags.seenStage9Ending) return;
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenStage9Ending) {
+    // 帰還会話の余韻中に島を離れるとポストクレジットが失われるため、島を開くたび予約し直す
+    if (!storyFlags.seenStage9PostCredits) {
+      scheduleIslandFxHeldTimeout(() => runIfOnIsland(runStage9PostCredits), 2200);
+    }
+    return;
+  }
   showDialogueOnce('seenStage9Ending', STORY.stage9HomecomingEnding, () => {
     // 2026/08/17 修正(バグ): タイマー発火前にステージへ出発すると迷路内で
     // ダイアログが開いてしまう問題を runIfOnIsland() ガードで防ぐ
@@ -2922,9 +2928,6 @@ function openIslandOverlay() {
   if (typeof (window as any).maybeInfiniteIslandScene === 'function'
     && (window as any).maybeInfiniteIslandScene(() => openIslandOverlay())) return;
 
-  // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
-  const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');
-  if (fishingStartConfirm) fishingStartConfirm.style.display = 'none';
   // 2026/08/14 追加(防御): 学びの回廊の鳥居ヒント(corridor-talk-hint)は
   // updateCorridorEntranceProximity()が「近づいた/離れた」でしか出し分けておらず、
   // 回廊クリア直後(入口のすぐ近く)に島へ戻ると display:block が残ったまま
@@ -3497,7 +3500,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   previewHero?.classList.toggle('stage-preview-locked', !unlocked);
   const setText = (id: string, value: string) => { const el = document.getElementById(id); if (el) el.textContent = value; };
   setText('stage-detail-name', `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}`);
-  setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
+  setText('stage-detail-stamina-cost', `${typeof stamina === 'number' ? stamina : 0} / ${typeof MAX_STAMINA !== 'undefined' ? MAX_STAMINA : 3}`);
   // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
   const levelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
@@ -3624,7 +3627,10 @@ function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/�
     lastUnlocked = st;
     lastUnlockedItem = item;
 
-    if (selectedStage && selectedStage.no === st.no) {
+    if (stageSelectPreselectNo !== null && st.no === stageSelectPreselectNo) {
+      firstSelectable = st;
+      firstItemEl = item;
+    } else if (selectedStage && selectedStage.no === st.no) {
       firstSelectable = st;
       firstItemEl = item;
     } else if (!firstSelectable && !isCleared) {
@@ -3642,6 +3648,7 @@ function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/�
   if (firstSelectable && firstItemEl) {
     selectStage(firstSelectable, firstItemEl);
   }
+  stageSelectPreselectNo = null; // 初期選択に使ったら消す(タブ切替で選択が戻らない)
 }
 
 /**
@@ -4505,7 +4512,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const monsterLvEl  = document.getElementById('stage-detail-monsterlv');
   const cautionEl     = document.getElementById('stage-detail-caution');
   const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
-  if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
+  // 2026/12/17 変更(実機指摘): 出発前に胃袋の残りが見える形にする
+  if (staminaCostEl) staminaCostEl.textContent = `${typeof stamina === 'number' ? stamina : 0} / ${typeof MAX_STAMINA !== 'undefined' ? MAX_STAMINA : 5}`;
 
   if (st.unlocked && !sailDiscoveryBlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);
@@ -4813,9 +4821,12 @@ function applyFeatureFlagsToStageSelect(): void {
   }
 }
 
-function openStageSelectScreen() {
+let stageSelectPreselectNo: number | null = null;
+(window as any).openStageSelectScreen = openStageSelectScreen;
+function openStageSelectScreen(preselectStageNo?: number) {
   if (!guardTutorialPortDeparture()) return;
   reconcileFeatureFlagUnlocks();
+  stageSelectPreselectNo = (typeof preselectStageNo === 'number') ? preselectStageNo : null;
   selectedStage = null;
   // 2026/12/06 追加(船移動 Phase 1): 「船で出航する」ボタンの表示を今の解放状態に合わせる
   if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
@@ -5216,12 +5227,30 @@ function guardTutorialPortDeparture(): boolean {
 }
 
 function showPortConfirm() {
+  // 2026/12/17 変更(実機指摘): 船で探して見つけた島へそのまま入るのが本線。
+  // 港では直接出航でき、ステージ選択は解放済みの島へ戻るときだけ使う。
+  const sailingReady = typeof (window as any).isSailingUnlocked === 'function'
+    && (window as any).isSailingUnlocked()
+    && typeof (window as any).startSailing === 'function';
+  if (!sailingReady) {
+    openConfirmDialog({
+      id: 'port',
+      message: '船で ステージへ むかいますか？',
+      yesLabel: 'のる',
+      noLabel: 'やめる',
+      onYes: () => { portPromptAnswered = true; openStageSelectScreen(); },
+      onNo:  () => { portPromptAnswered = true; },
+    });
+    return;
+  }
   openConfirmDialog({
     id: 'port',
-    message: '船で ステージへ むかいますか？',
-    yesLabel: 'のる',
+    message: '船で出航しますか？\n島を見つけたら そのまま上陸できるよ。',
+    yesLabel: '船で出航する',
+    altLabel: 'ステージをえらぶ',
     noLabel: 'やめる',
-    onYes: () => { openStageSelectScreen(); },
+    onYes: () => { (window as any).startSailing(); },
+    onAlt: () => { portPromptAnswered = true; openStageSelectScreen(); },
     onNo:  () => { portPromptAnswered = true; }, // 離れるまでは再度たずねない
   });
 }

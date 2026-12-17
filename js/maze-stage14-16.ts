@@ -7646,7 +7646,14 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
   currentMapMode = 'bossArena';
   // 2026/12/13追加(裏ボス龍): ステージ16のボスの間に入ったら龍GLBを先読みする
   if (no === 16 && typeof (window as any).preloadDragonGlb === 'function') (window as any).preloadDragonGlb();
-  if (typeof playBgm === 'function') playBgm(getBossBgm(no));
+  // 2026/12/17 変更(ユーザー依頼): 赤いゲートの先(おこげ龍)は入った時点で
+  // どす黒い専用曲へ切り替える。戦闘開始時も getBossBgmForBattle(16, 81) で
+  // 同じ曲を引くため、曲は頭に戻らずそのまま続く。通常ボスの間は従来どおり。
+  if (typeof playBgm === 'function') {
+    playBgm(opts?.dragon && typeof (window as any).getBossBgmForBattle === 'function'
+      ? (window as any).getBossBgmForBattle(no, 81)
+      : getBossBgm(no));
+  }
   withSeededRandom(t.bossSeed, () => {
     clearStageObjects();
     stage17SealingTorches = []; // 決戦ロードの松明の状態は、ボスの間では使わない

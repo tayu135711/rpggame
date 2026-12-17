@@ -56,7 +56,7 @@
 | boss6.bin | Raid_FolkMetal2 | PeriTune | PeriTune | boss7 |
 | stage7.bin | Prairie3 | PeriTune | PeriTune | stage7 |
 | stage10.bin | Strategy4 | PeriTune | PeriTune | shrine、stage10 |
-| boss14.bin | Gothic_Dark | PeriTune | PeriTune | boss14 |
+| boss14.bin | Gothic_Dark | PeriTune | PeriTune | boss14、dragonDark（おこげ龍：赤いゲートの先〜戦闘、2026-12-17追加） |
 | boss15.bin | Raid2 | PeriTune | PeriTune | boss15 |
 | boss103.bin | Flap2 | PeriTune | PeriTune | boss103 |
 | boss104.bin | Crisis | PeriTune | PeriTune | boss104 |

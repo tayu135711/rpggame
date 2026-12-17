@@ -3494,7 +3494,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   previewHero?.classList.toggle('stage-preview-locked', !unlocked);
   const setText = (id: string, value: string) => { const el = document.getElementById(id); if (el) el.textContent = value; };
   setText('stage-detail-name', `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}`);
-  setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
+  setText('stage-detail-stamina-cost', `${typeof stamina === 'number' ? stamina : 0} / ${typeof MAX_STAMINA !== 'undefined' ? MAX_STAMINA : 3}`);
   // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
   const levelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
@@ -4505,7 +4505,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const monsterLvEl  = document.getElementById('stage-detail-monsterlv');
   const cautionEl     = document.getElementById('stage-detail-caution');
   const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
-  if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
+  // 2026/12/17 変更(実機指摘): 出発前に胃袋の残りが見える形にする
+  if (staminaCostEl) staminaCostEl.textContent = `${typeof stamina === 'number' ? stamina : 0} / ${typeof MAX_STAMINA !== 'undefined' ? MAX_STAMINA : 5}`;
 
   if (st.unlocked && !sailDiscoveryBlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);

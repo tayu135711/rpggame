@@ -1799,7 +1799,9 @@ function updateIslandPlayer(dt: number) {
     const isDashing = typeof window.updateDashStamina === 'function'
       ? window.updateDashStamina(dt, wantsDash, true, islandPlayer)
       : wantsDash;
-    const dashMult = isDashing ? 1.45 : 1.0;
+    // 2026/12/17: 倍率は1フレームで跳ばさずなめらかに寄せる(定常1.45・スタミナ判定は不変)
+    const dashMult = typeof window.dashSpeedMultiplier === 'function'
+      ? window.dashSpeedMultiplier(dt, isDashing) : (isDashing ? 1.45 : 1.0);
     // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
     const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
     const moveX = dx * ISLAND_PLAYER_SPEED * dexSpeedMult * dashMult * weatherMoveMult * dt;
@@ -1890,6 +1892,7 @@ function updateIslandPlayer(dt: number) {
     }
   }
   if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
+  if (!movingInput && typeof window.dashSpeedMultiplier === 'function') window.dashSpeedMultiplier(dt, false);
   // 2026/12/11 追加: 足元の高さ(スロープ・床・桟橋・台座)に主人公の y を合わせる
   const islandGroundY = getIslandGroundHeightAt(islandPlayer.position.x, islandPlayer.position.z);
   islandPlayer.position.y += (islandGroundY - islandPlayer.position.y) * (1 - Math.exp(-20 * dt));

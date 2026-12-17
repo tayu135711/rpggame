@@ -341,6 +341,29 @@ const DASH_STAMINA_RECOVER_PER_SEC = 24;
 const DASH_STAMINA_RESUME = 25;
 let dashStamina = DASH_STAMINA_MAX;
 let dashExhausted = false; // 息切れ中(DASH_STAMINA_RESUME まで回復するまでダッシュ不可)
+// 2026/12/17 修正(実機報告「ダッシュすると少しかくかくします」):
+// ダッシュ倍率が1.0↔1.45へ1フレームで切り替わり、主人公と追従仲間の
+// 速度が跳ねて見えた。定常倍率1.45とスタミナ判定は変えず、倍率だけを
+// 目標へなめらかに寄せる。画面のゆれを弱くしている人と
+// reduced-motion の人は、さらにゆっくり寄せて急な加速感を抑える。
+const DASH_SPEED_MULT = 1.45;
+let dashSpeedMultSmooth = 1;
+function dashSpeedMultiplier(dt: number, isDashing: boolean): number {
+  const target = isDashing ? DASH_SPEED_MULT : 1;
+  const step = Math.max(0, Math.min(0.05, dt || 0));
+  if (step > 0 && dashSpeedMultSmooth !== target) {
+    const reduced = typeof matchMedia !== 'undefined'
+      && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shakeScale = (typeof window !== 'undefined'
+      && typeof (window as any).getScreenShakeScale === 'function')
+      ? (window as any).getScreenShakeScale() : 1;
+    const rate = reduced ? 7 : (shakeScale < 1 ? 10 : 14);
+    dashSpeedMultSmooth += (target - dashSpeedMultSmooth) * (1 - Math.exp(-rate * step));
+    if (Math.abs(target - dashSpeedMultSmooth) < 0.002) dashSpeedMultSmooth = target;
+  }
+  return dashSpeedMultSmooth;
+}
+window.dashSpeedMultiplier = dashSpeedMultiplier;
 function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean, target?: any): boolean {
   if (dashExhausted && dashStamina >= DASH_STAMINA_RESUME) dashExhausted = false;
   const canDash = wantsDash && isMoving && !dashExhausted && dashStamina > 0.5;

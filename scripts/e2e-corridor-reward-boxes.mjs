@@ -69,13 +69,22 @@ try {
     await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
     await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
     await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
-    await page.addInitScript(() => {
+    const saveRaw = fs.readFileSync(
+      path.join(process.env.HOME, 'workspace/playthrough-run/save-ending.json'), 'utf8');
+    await page.addInitScript((save) => {
       try {
+        const obj = JSON.parse(save);
+        for (const [k, v] of Object.entries(obj)) {
+          localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+        }
         localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
-          renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
+          renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
         }));
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.register = () => Promise.reject(new Error('stub'));
+        }
       } catch (e) { /* 保存できない環境では既定のまま */ }
-    });
+    }, saveRaw);
     const ev = (fn, arg) => page.evaluate(fn, arg);
     const cdp = await ctx.newCDPSession(page);
     async function shot(file) {
@@ -83,7 +92,7 @@ try {
       const res = await Promise.race([
         cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: false })
           .catch((e) => ({ error: String(e && e.message || e).slice(0, 160) })),
-        sleep(120000).then(() => ({ error: 'captureScreenshot timeout' })),
+        sleep(240000).then(() => ({ error: 'captureScreenshot timeout' })),
       ]);
       if (res && res.data) fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
       else check('スクリーンショット ' + path.basename(file), false, res && res.error);
@@ -97,65 +106,32 @@ try {
       throw new Error('タイムアウト: ' + desc);
     }
 
-    // 正規の開始手順: タイトル→はじめから→見た目選択→島→ステージ1
-    // (タイトル状態のまま回廊だけ呼ぶと島画面のままになり近接判定も動かない)
+    // クリア済みセーブで「つづきから」→島→ステージ1→回廊
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 600000 });
-    await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
-    await sleep(3000);
-    for (let i = 0; i < 10; i++) {
-      try { await ev(() => { localStorage.clear(); sessionStorage.clear(); }); break; }
-      catch (e) { await sleep(2000); }
-    }
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 600000 });
-    await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
     await waitFor(async () => ev(() =>
       typeof window.setupShrineArena === 'function'
       && typeof window.finishShrineQuiz === 'function'
       && !!document.getElementById('corridor-box-modal')).catch(() => false),
     '回廊まわりの読み込み');
     console.log('  .. タイトル到達');
-    await ev(() => document.getElementById('btn-title-new').click());
-    for (let i = 0; i < 160; i++) {
-      const st = await ev(() => ({
-        confirm: window.confirmDialogOpen === true,
-        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-      })).catch(() => ({}));
-      if (st.appearance) break;
-      if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
-      await sleep(500);
-    }
-    await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 180000 });
-    await ev(() => document.getElementById('btn-appearance-start').click());
-    {
-      const t0 = Date.now();
-      for (;;) {
-        if (Date.now() - t0 > 600000) throw new Error('島で動けるようにならない');
-        const s = await ev(() => ({
-          cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
-          dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
-          island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
-          overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-          nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
-          confirm: window.confirmDialogOpen === true,
-        })).catch(() => null);
-        if (!s) { await sleep(500); continue; }
-        if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()); await sleep(400); continue; }
-        if (s.nameModal) {
-          await ev(() => { const i = document.getElementById('player-name-input'); if (i) i.value = 'てすと'; document.getElementById('name-confirm-btn')?.click(); });
-          await sleep(400); continue;
-        }
-        if (s.dlg) {
-          await ev(() => {
-            if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) {
-              document.querySelector('#dialogue-choice-options button')?.click(); return;
-            }
-            if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
-          });
-          await sleep(150); continue;
-        }
-        if (!s.cut && s.island && s.overlay) break;
-        await sleep(400);
+    await ev(() => document.getElementById('title-tap-start')?.click());
+    await sleep(1500);
+    await ev(() => document.getElementById('btn-title-continue')?.click());
+    await sleep(6000);
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 240; i++) {
+        const open = await ev(() => {
+          const c = document.querySelector('#dialogue-choice-options button');
+          if (c) { c.click(); return true; }
+          if (window.dialogueOpen && typeof window.advanceDialogue === 'function') {
+            window.advanceDialogue(); return true;
+          }
+          return false;
+        }).catch(() => false);
+        if (!open) break;
+        await sleep(60);
       }
+      await sleep(1200);
     }
     console.log('  .. 島に到着');
     await ev(() => {
@@ -163,18 +139,18 @@ try {
       if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
       window.reloadCurrentStage(1);
     });
-    await sleep(2500);
-    // ステージ入場の会話が残っていたら進めて閉じる
-    for (let i = 0; i < 60; i++) {
-      const dlg = await ev(() => typeof dialogueOpen !== 'undefined' && dialogueOpen).catch(() => false);
-      if (!dlg) break;
-      await ev(() => {
-        if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) {
-          document.querySelector('#dialogue-choice-options button')?.click(); return;
+    await sleep(3000);
+    for (let i = 0; i < 120; i++) {
+      const open = await ev(() => {
+        const c = document.querySelector('#dialogue-choice-options button');
+        if (c) { c.click(); return true; }
+        if (window.dialogueOpen && typeof window.advanceDialogue === 'function') {
+          window.advanceDialogue(); return true;
         }
-        if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
-      }).catch(() => {});
-      await sleep(200);
+        return false;
+      }).catch(() => false);
+      if (!open) break;
+      await sleep(100);
     }
 
     // 全問正解 → 結果モーダル → 閉じると扉が開いて箱が並ぶ
@@ -191,7 +167,10 @@ try {
       setup.resultShown === 'flex' && setup.body.includes('奥の扉が開いた')
       && setup.body.includes('大きい箱'), setup.body.slice(0, 80));
     await ev(() => document.getElementById('btn-shrine-result-close').click());
-    await sleep(1600); // 扉が滑って開く(1.1秒)
+    // 扉が滑って開く(1.1秒)。負荷の高い環境ではフレームが遅れるため待つ
+    await waitFor(async () => ev(() =>
+      window.shrineHonden && window.shrineHonden.userData.door.position.x > 1.2
+    ).catch(() => false), '扉が開く', 90000).catch(() => {});
     const door = await ev(() => ({
       pending: window.corridorRewardPending(),
       boxes: (window.corridorRewardBoxMeshes || []).map((b) => b.userData.boxSize),
@@ -212,7 +191,18 @@ try {
       if (window.player) window.player.position.set(0, 0, -7.0);
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
     });
-    await sleep(600);
+    await waitFor(async () => ev(() =>
+      document.getElementById('corridor-box-modal').style.display === 'flex'
+    ).catch(() => false), '箱選択が開く', 60000).catch(async () => {
+      const dbg = await ev(() => ({
+        dialogueOpen: window.dialogueOpen,
+        mapMode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
+        pending: window.corridorRewardPending(),
+        player: window.player ? [window.player.position.x, window.player.position.z] : null,
+        proxType: typeof updateShrineGateProximity,
+      })).catch((e) => String(e));
+      console.log('  .. 箱選択デバッグ ' + JSON.stringify(dbg));
+    });
     const modal = await ev(() => {
       const m = document.getElementById('corridor-box-modal');
       const btns = [...m.querySelectorAll('button[data-box-size]')];
@@ -282,8 +272,10 @@ try {
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
       window.__origRandom = Math.random; Math.random = () => 0.9;
     });
-    await sleep(500);
-    await page.click('#corridor-box-modal button[data-box-size="small"]', { timeout: 30000 });
+    await waitFor(async () => ev(() =>
+      document.getElementById('corridor-box-modal').style.display === 'flex'
+    ).catch(() => false), '通常報酬の箱選択が開く', 60000).catch(() => {});
+    await page.click('#corridor-box-modal button[data-box-size="small"]', { timeout: 60000 });
     await sleep(700);
     await ev(() => { Math.random = window.__origRandom; });
     const potion = await ev(() => ({

@@ -21,7 +21,7 @@ const check = (id, ok, detail = '') => { results.push({ id, ok, detail }); conso
 const browser = await chromium.launch({
   headless: !process.env.E2E_HEADED,
   executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--no-sandbox'],
 });
 const ctx = await browser.newContext({
   viewport: { width: VW, height: VH }, serviceWorkers: 'block',

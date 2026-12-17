@@ -50,6 +50,9 @@ function preloadBehemothGlb(): Promise<boolean> {
       loader.load(
         BEHEMOTH_GLB_URL,
         (gltf: any) => {
+          // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+          // 成功扱いにせず、手組み姿のまま続ける。
+          if (!gltf || !gltf.scene) { slot.failed = true; slot.loading = false; resolve(false); return; }
           slot.scene = gltf.scene;
           slot.clips = gltf.animations || [];
           slot.loading = false;

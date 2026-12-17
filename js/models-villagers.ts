@@ -190,13 +190,19 @@ function loadKenneyGlbAsset(key: string): void {
   try {
     new (THREE as any).GLTFLoader().load(url,
       (gltf: any) => {
+        // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+        // 失敗扱いにして手組み姿で続け、読み込みを繰り返さない。
+        if (!gltf || !gltf.scene) { slot!.failed = true; slot!.loading = false; return; }
         slot!.scene = gltf.scene; slot!.clips = gltf.animations || []; slot!.loading = false;
-        refreshKenneyIslandPets();
+        // 差し替え側の例外で読み込み完了処理自体を落とさない(手組み姿のまま続く)。
+        try { refreshKenneyIslandPets(); } catch (_e) { /* noop */ }
         // 会話中など島/村人更新が止まっている間でも、到着時点で常駐表示を
         // 素材姿へそろえる(戦闘中は refresh 側のガードで差し替えない)。
-        if (typeof (window as any).refreshAssetPendingModels === 'function') {
-          (window as any).refreshAssetPendingModels();
-        }
+        try {
+          if (typeof (window as any).refreshAssetPendingModels === 'function') {
+            (window as any).refreshAssetPendingModels();
+          }
+        } catch (_e) { /* noop */ }
       },
       undefined,
       () => { slot!.failed = true; slot!.loading = false; });

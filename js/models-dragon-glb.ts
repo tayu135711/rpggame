@@ -291,11 +291,20 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
     try {
       const loader = new THREE.GLTFLoader();
       loader.load(DRAGON_GLB_URL, (gltf: any) => {
+        // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+        // 失敗扱いにして手組みモデルのまま続ける。
+        if (!gltf || !gltf.scene) {
+          dragonGlbFailed = true;
+          dragonPendingModels.clear();
+          resolve(null);
+          return;
+        }
         dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
         // 待っていたモデルへ中身を差し替える。ただし戦闘中は差し替えない
         // (2026/12/13 ユーザー確認: 間に合わなければ最後まで手組みモデルの
         // まま戦う)。戦闘モデルはそのまま残し、次に作るモデルからGLBになる。
-        flushDragonPendingModels();
+        // 差し替え側の例外で素材自体を使えなくしたり待ち合わせを固めたりしない。
+        try { flushDragonPendingModels(); } catch (_e) { /* 手組み姿のまま続く */ }
         resolve(dragonGlbAsset);
       }, undefined, () => {
         dragonGlbFailed = true;
@@ -303,6 +312,7 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
         resolve(null);
       });
     } catch (e) {
+      if (dragonGlbAsset) { resolve(dragonGlbAsset); return; }
       dragonGlbFailed = true;
       dragonPendingModels.clear();
       resolve(null);
@@ -321,7 +331,10 @@ function flushDragonPendingModels(): void {
   const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState;
   if (inBattle) return;
   dragonPendingModels.forEach((model) => {
-    if (!model.userData.battleIdleLife) attachDragonGlb(model);
+    // 1体の差し替え失敗で残りの差し替えまで止めない(失敗した体は手組み姿のまま)。
+    try {
+      if (!model.userData.battleIdleLife) attachDragonGlb(model);
+    } catch (_e) { /* noop */ }
   });
   dragonPendingModels.clear();
 }
@@ -395,9 +408,10 @@ function cloneDragonScene(source: any): any {
 /** 読み込み済みGLBを外側Groupへ取り付け、Mixerを用意する。 */
 function attachDragonGlb(model: any): boolean {
   if (!dragonGlbAsset || !model) return false;
-  // 手組みフォールバックを外す
-  while (model.children.length) model.remove(model.children[0]);
+  // 2026/12/18 修正(GLB読み込み失敗点検): 複製が成功してから手組み
+  // フォールバックを外す。先に外すと複製失敗時に空のモデルが残る。
   const inner = cloneDragonScene(dragonGlbAsset.scene);
+  while (model.children.length) model.remove(model.children[0]);
   // 2026/12/15 修正: 素材の素の寸法(高さ約10.4)のままでは、レベルアップ/
   // 図鑑/編成の撮影でカメラ遠面を超えて写らず、味方時も巨大化していた。
   // ロックチョコゴーレムと同じく生成時に高さ DRAGON_MODEL_HEIGHT へ正規化し、

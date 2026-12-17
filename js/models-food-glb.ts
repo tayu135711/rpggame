@@ -59,7 +59,18 @@ function loadFoodGlbAsset(key: string): Promise<boolean> {
       const loader = new (THREE as any).GLTFLoader();
       loader.load(
         def.url,
-        (gltf: any) => { slot!.scene = gltf.scene; slot!.loading = false; resolve(true); },
+        (gltf: any) => {
+          // 読み込み後の処理に失敗しても、未処理の例外で固まらず手組み姿で続ける
+          try {
+            slot!.scene = gltf.scene;
+            slot!.loading = false;
+            resolve(true);
+          } catch (_e) {
+            slot!.scene = null;
+            slot!.failed = true; slot!.loading = false;
+            resolve(false);
+          }
+        },
         undefined,
         () => { slot!.failed = true; slot!.loading = false; resolve(false); },
       );

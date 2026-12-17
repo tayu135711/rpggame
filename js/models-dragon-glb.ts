@@ -291,11 +291,17 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
     try {
       const loader = new THREE.GLTFLoader();
       loader.load(DRAGON_GLB_URL, (gltf: any) => {
-        dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
-        // 待っていたモデルへ中身を差し替える。ただし戦闘中は差し替えない
-        // (2026/12/13 ユーザー確認: 間に合わなければ最後まで手組みモデルの
-        // まま戦う)。戦闘モデルはそのまま残し、次に作るモデルからGLBになる。
-        flushDragonPendingModels();
+        // 読み込み後の処理に失敗しても、未処理の例外で固まらず手組み姿で続ける
+        try {
+          dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
+          // 待っていたモデルへ中身を差し替える。ただし戦闘中は差し替えない
+          // (2026/12/13 ユーザー確認: 間に合わなければ最後まで手組みモデルの
+          // まま戦う)。戦闘モデルはそのまま残し、次に作るモデルからGLBになる。
+          flushDragonPendingModels();
+        } catch (_e) {
+          // 差し替えに失敗した待ちモデルは手組みのまま。素材自体は次回から使える
+          dragonPendingModels.clear();
+        }
         resolve(dragonGlbAsset);
       }, undefined, () => {
         dragonGlbFailed = true;

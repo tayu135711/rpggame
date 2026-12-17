@@ -45,8 +45,9 @@ const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   '毒きのこ': { build: 'mushnub', evolvedBuild: 'mushroomKing' },
   'カビきのこ航海士': { build: 'mushnubEvolved' },
   'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
-  'ギョロリ大王': { build: 'fishBlob', evolvedBuild: 'fishBig' },
-  'するめん': { build: 'squidle' },
+  // 2026/12/17: あら煮大王(旧ギョロリ大王)と するめん は、素材姿(fishBlob/fishBig・
+  // squidle)が世界観・名前と合わないため対応付けを外し、手組み姿へ戻した
+  // (ユーザー指示)。素材ファイル自体は削除していない。
 };
 
 const foodMonsterAssets: Record<string, { scene: any; clips: any[]; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
@@ -124,6 +125,51 @@ function cloneFoodMonsterScene(scene: any): any {
 }
 
 /**
+ * ニワトリ番長の「番長」らしさ(学ラン風の襟+金ボタン)。
+ * 2026/12/17 追加: 素材姿はニワトリそのもので番長要素が無く、名前と見た目が
+ * 合わないという指摘への対応。手組み代替姿の襟と同じ意匠を素材姿にも付ける。
+ * 座標は正規化後(高さ1.0、足元y=0、正面+z)。手足は付けない。
+ */
+function addChickenBanchoCollar(g: any): void {
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, flatShading: true, roughness: 0.7 });
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.14), collarMat);
+  collar.position.set(0, 0.17, 0.3);
+  collar.rotation.x = -0.25;
+  collar.userData.skipCharacterPolish = true;
+  collar.userData.banchoProp = 'collar';
+  g.add(collar);
+  const buttonMat = new THREE.MeshStandardMaterial({ color: 0xf2c14e, flatShading: true, metalness: 0.4, roughness: 0.35 });
+  [-0.13, 0.13].forEach((bx) => {
+    const button = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), buttonMat);
+    button.position.set(bx, 0.17, 0.38);
+    button.userData.skipCharacterPolish = true;
+    button.userData.banchoProp = 'collarButton';
+    g.add(button);
+  });
+}
+
+/** 骨付きニワトリ番長(進化形)の骨。頭の横に斜めに添える。 */
+function addChickenBone(g: any): void {
+  const boneMat = new THREE.MeshStandardMaterial({ color: 0xf7f1de, flatShading: true, roughness: 0.6 });
+  const bone = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.34, 8), boneMat);
+  shaft.userData.skipCharacterPolish = true;
+  bone.add(shaft);
+  [-0.17, 0.17].forEach((ey) => {
+    [-0.045, 0.045].forEach((ex) => {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), boneMat);
+      knob.position.set(ex, ey, 0);
+      knob.userData.skipCharacterPolish = true;
+      bone.add(knob);
+    });
+  });
+  bone.position.set(0.42, 0.82, 0.12);
+  bone.rotation.z = -0.7;
+  bone.userData.banchoProp = 'bone';
+  g.add(bone);
+}
+
+/**
  * 素材モデルを作る。使えないときは null(= 従来の手組みモデルを使う)。
  * 高さは素材ごとの目標値にそろえ、足元を y=0 に置く。正面は +z(手組みと同じ)。
  */
@@ -147,6 +193,7 @@ function buildFoodMonsterModel(key: string): any | null {
   }
   const g = new THREE.Group();
   g.add(root);
+  if (key === 'chickenBlob') addChickenBanchoCollar(g);
   g.userData.isFoodMonster = true;
   g.userData.foodMonsterKey = key;
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨があればそれを指す。
@@ -301,6 +348,7 @@ function installFoodMonsterModels(): void {
           return fallback;
         }
         if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
+        if (key === 'chickenBlob') addChickenBone(model); // 骨付きニワトリ番長
         return model;
       };
       (wrapped as any).__foodMonster = key;

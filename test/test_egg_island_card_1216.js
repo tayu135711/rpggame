@@ -88,10 +88,10 @@ check('両者とも同じ卵素材を使う(置き換え対応)',
   && mint.includes("'ゆでたまごぼうや': { build: 'egg', variant: 'new' }"));
 
 console.log('== 素材ライブラリ全キャラ横展開 ==');
-const mintNames = ['期限切れ卵兵','ゆでたまごぼうや','バースデーケーキ王','チーズケーキの精','くるくるクロワッサン','バタークロワッサンぼうや','マスクメロン将軍','アボカドの精'];
-check('Mint全8種が置き換え表にある', mintNames.every(n => mint.includes(`'${n}'`)), mintNames.filter(n=>!mint.includes(`'${n}'`)).join(','));
-const foodNames = ['毒きのこ','カビきのこ航海士','ニワトリ番長','ギョロリ大王','するめん'];
-check('Food全5種が置き換え表にある', foodNames.every(n => food.includes(`'${n}'`)));
+const mintNames = ['期限切れ卵兵','ゆでたまごぼうや','バースデーケーキ王','チーズケーキの精','くるくるクロワッサン','バタークロワッサンぼうや','アボカドの精'];
+check('Mint全7種が置き換え表にある(マスクメロン将軍は2026/12/17に手組み網目メロンへ戻した)', mintNames.every(n => mint.includes(`'${n}'`)), mintNames.filter(n=>!mint.includes(`'${n}'`)).join(','));
+const foodNames = ['毒きのこ','カビきのこ航海士','ニワトリ番長'];
+check('Food全3種が置き換え表にある(あら煮大王・するめんは2026/12/17に手組み姿へ戻した)', foodNames.every(n => food.includes(`'${n}'`)));
 check('Mint/Food進化形も素材側で作る', mint.includes('evolvedBuild') && food.includes('evolvedBuild'));
 check('常駐モデルの共通作り直し登録がある',
   party.includes('function registerAssetPendingModel') && party.includes('function refreshAssetPendingModels')

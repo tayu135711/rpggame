@@ -373,7 +373,7 @@ function buildUniKingEvolved(opts: { ally?: boolean } = {}) {
   return g;
 }
 
-/** ギョロリ大王 (イベント105「魚のうらみ」ボス。水属性) 2026/12/09 追加:
+/** あら煮大王 (イベント105「魚のうらみ」ボス。水属性) 2026/12/09 追加:
  *  食べられた魚たちのうらみが集まって生まれた、大きな目玉の魚の王。
  *  丸い魚体・尾びれ・背びれの王冠・怒り眉の大きな目で「魚の王」を表す。 */
 function buildGyoroKing(opts: { ally?: boolean } = {}) {
@@ -445,7 +445,7 @@ function buildGyoroKing(opts: { ally?: boolean } = {}) {
   return g;
 }
 
-/** 深海のギョロリ大王(進化形): 深い色と光る目 */
+/** 深海のあら煮大王(進化形): 深い色と光る目 */
 function buildGyoroKingEvolved(opts: { ally?: boolean } = {}) {
   const g = buildGyoroKing(opts);
   g.traverse((o: any) => {

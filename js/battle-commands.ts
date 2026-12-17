@@ -2540,7 +2540,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     });
     if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
     else log('打ち消せる 強化効果は なかった！');
-    // 2026/12/11 追加(キャラ強さ調整): ギョロリ大王は打ち消しに加えてすばやさも下げる
+    // 2026/12/11 追加(キャラ強さ調整): あら煮大王は打ち消しに加えてすばやさも下げる
     const ultSpdDownMult = allyNum('allyUltimateSpdDownMult', 0);
     if (ultSpdDownMult > 0) {
       let spdHitCount = 0;

@@ -1,9 +1,9 @@
 /*
-  星5を本当にレアにする + イベント105新ボス「ギョロリ大王」テスト (2026/12/09)
+  星5を本当にレアにする + イベント105新ボス「あら煮大王」テスト (2026/12/09)
   ・金の宝箱ティアの☆5率が絞られている(S5-8:1% / S9-12:2% / S13-16:4%)
   ・ボス再戦の星5が確定ではなく15%抽選
   ・協力ボスの装備抽選率が絞られている
-  ・イベント105のボスがギョロリ大王(idx80)で、証・ドロップ・図鑑まわりがそろっている
+  ・イベント105のボスがあら煮大王(idx80)で、証・ドロップ・図鑑まわりがそろっている
 */
 const fs = require('fs');
 const path = require('path');
@@ -42,19 +42,19 @@ const rematchAfter = 4 + 21 * 0.05;
 const totalAfter = goldAfter + 2 + rematchAfter + 5 + 1.5;
 check('通しプレイの☆5期待値は約14個(変更前約35個)', totalAfter > 12 && totalAfter < 16, totalAfter.toFixed(1));
 
-// --- ギョロリ大王 ---
-check('ENEMY_TYPES にギョロリ大王がいる', typesSrc.includes("name: 'ギョロリ大王'"));
-check('ギョロリ大王は idx80・龍は idx81(全90種)', (typesSrc.match(/\{ name: '/g) || []).length === 90);
+// --- あら煮大王 ---
+check('ENEMY_TYPES にあら煮大王がいる', typesSrc.includes("name: 'あら煮大王'"));
+check('あら煮大王は idx80・龍は idx81(全90種)', (typesSrc.match(/\{ name: '/g) || []).length === 90);
 check('STAGE_BOSS_TYPE_IDX[105] = 80', /105: 80/.test(cfgSrc));
 check('強さはステージ9相当(HP300/攻撃30)、仲間時はボス級へ引き上げ', typesSrc.includes('baseHp: 300, captureBaseHp: 334, atk: 30'));
 check('必殺はうらみの大波(dispel)', typesSrc.includes("ultimateEffect: 'dispel'") && typesSrc.includes('うらみの大波'));
 check('魚のしもべを呼ぶ', typesSrc.includes("summonMoveName: '魚たちを よびだす'"));
-check('進化形がある', typesSrc.includes("evolvedName: '深海のギョロリ大王'"));
-check('イベント105のボス名と案内がギョロリ大王', stage105Src.includes("bossName: 'ギョロリ大王'") && stage105Src.includes('ギョロリ大王を鎮めよう'));
-check('証はギョロリ大王の王冠ヒレ(idは互換のため据え置き)', cfgSrc.includes("id: 'uni-king-spike-grudge', name: 'ギョロリ大王の王冠ヒレ（魚のうらみ）'"));
-check('固定ドロップと星5表にギョロリ大王がある', genSrc.includes("'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ'") && genSrc.includes("'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ'"));
-check('図鑑の説明(ロア)がある', loreSrc.includes("'ギョロリ大王': ["));
-check('勝利後の会話がギョロリ大王', storySrc.includes("name: 'ギョロリ大王', text: '……魚を 大切に 食べるなら"));
+check('進化形がある', typesSrc.includes("evolvedName: '深海のあら煮大王'"));
+check('イベント105のボス名と案内があら煮大王', stage105Src.includes("bossName: 'あら煮大王'") && stage105Src.includes('あら煮大王を鎮めよう'));
+check('証はあら煮大王の王冠ヒレ(idは互換のため据え置き)', cfgSrc.includes("id: 'uni-king-spike-grudge', name: 'あら煮大王の王冠ヒレ（魚のうらみ）'"));
+check('固定ドロップと星5表にあら煮大王がある', genSrc.includes("'あら煮大王':             { name: 'あら煮の王冠ヒレ'") && genSrc.includes("'あら煮大王':             { name: 'あら煮の黄金ヒレ'"));
+check('図鑑の説明(ロア)がある', loreSrc.includes("'あら煮大王': ["));
+check('勝利後の会話があら煮大王', storySrc.includes("name: 'あら煮大王', text: '……魚を 大切に 食べるなら"));
 check('つかまえられる種は74種になる(65+龍・ゴーレム・Mint新種4種+GLB新種3種)', (() => {
   const names = [...typesSrc.matchAll(/\{ name: '([^']+)'/g)].map(m => m[1]);
   const uncatchable = (typesSrc.match(/uncatchable: true/g) || []).length;

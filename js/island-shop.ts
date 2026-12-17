@@ -39,8 +39,12 @@ const EQUIP_PREFIXES: Record<Rarity, string[]> = {
  * @param {number} rarity - 1〜5
  * @returns {object} 装備アイテム
  */
-function createEquipItem(rarity: Rarity, specialEffect?: string) {
-  const part = EQUIP_PARTS[Math.floor(Math.random() * EQUIP_PARTS.length)]!;
+function createEquipItem(rarity: Rarity, specialEffect?: string, partOverride?: EquipPartKey) {
+  // 2026/12/17 追加(学びの回廊): 部位を指定して生成できるようにした
+  // (星5は頭・服・足のどれか1品。指定が無ければ従来どおりランダム)。
+  const part = (partOverride && EQUIP_PARTS.includes(partOverride))
+    ? partOverride
+    : EQUIP_PARTS[Math.floor(Math.random() * EQUIP_PARTS.length)]!;
   const prefixes = EQUIP_PREFIXES[rarity];
   const prefix = prefixes[Math.floor(Math.random() * prefixes.length)]!;
   const partName = getEquipPartDisplayName(part, rarity) || EQUIP_PART_NAMES[part];

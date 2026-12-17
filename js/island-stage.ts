@@ -2922,6 +2922,10 @@ function openIslandOverlay() {
     if (typeof corridorReturnState !== 'undefined') corridorReturnState = null;
     const sq = document.getElementById('shrine-quiz-modal')!;   if (sq) sq.style.display = 'none';
     const sr = document.getElementById('shrine-result-modal')!; if (sr) sr.style.display = 'none';
+    // 2026/12/17: ごほうび箱の進行・選択モーダル・星5演出も片付ける
+    if (typeof (window as any).resetCorridorRewardState === 'function') {
+      (window as any).resetCorridorRewardState();
+    }
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加: window側の再同期漏れ対策(gateConfirmOpen等と同様)

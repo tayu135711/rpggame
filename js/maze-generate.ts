@@ -13710,6 +13710,12 @@ function clearStageObjects(): void {
   // loop54: 本殿の光アニメ参照を場面切替で捨てる(破棄済みの扉素材・
   // 光源を次の場面でも書き続けていた。光り方は従来どおり)
   shrineShineAnim = null;
+  // 2026/12/17: ごほうび箱と扉アニメの参照も場面切替で捨てる
+  // (メッシュ自体は stageDecorations の片付けで消える)
+  shrineDoorAnim = null;
+  corridorRewardBoxMeshes = [];
+  window.corridorRewardBoxMeshes = corridorRewardBoxMeshes;
+  (window as any).corridorChosenBoxSize = undefined;
   if (typeof altarGates !== 'undefined') {
     altarGates.forEach((g: any) => { if (g.mesh) { if (scene) scene.remove(g.mesh); disposeStageGeometry(g.mesh); } });
     altarGates = [];
@@ -14395,6 +14401,14 @@ function buildShrineHonden(): any {
   group.add(door);
   group.userData.door = door;
 
+  // 2026/12/17 追加(学びの回廊): 全問正解で扉が横へ滑って開くときの
+  // 奥の光。扉の箱の中に隠しておき、扉がずれた分だけ見える。
+  const openingMat = new THREE.MeshBasicMaterial({ color: 0xffd98a });
+  const opening = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.2), openingMat);
+  opening.position.set(0, 1.6, 2.02);
+  group.add(opening);
+  group.userData.opening = opening;
+
   return group;
 }
 
@@ -14422,6 +14436,10 @@ let shrineGateWasNear: boolean = false;
 function setupShrineArena(stageNo: number): void {
   currentMapMode = 'corridor';
   shrineGateWasNear = false;
+  // 2026/12/17: 前回のごほうび箱の進行が残っていたら捨てる
+  if (typeof (window as any).resetCorridorRewardState === 'function') {
+    (window as any).resetCorridorRewardState();
+  }
   const bgmPaths = window.BGM_PATHS || {};
   const getBoss = (typeof window.getBossBgm === 'function') ? window.getBossBgm(stageNo) : bgmPaths.boss1;
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.shrine || bgmPaths.boss2 || getBoss);
@@ -14523,10 +14541,145 @@ function updateShrineShine(): void {
   if (k >= 1) shrineShineAnim = null;
 }
 
+/* ---------------------------------------------------------
+   学びの回廊のごほうび箱 (2026/12/17 追加)
+   全問正解で本殿の扉が横へ滑って開き、前に大きい箱・
+   中くらいの箱・小さい箱が並ぶ。まっすぐ進んで近づくと
+   選択モーダル(island-corridor.ts)が開く。
+--------------------------------------------------------- */
+let shrineDoorAnim: { startEnvSec: number; door: any } | null = null;
+let corridorRewardBoxMeshes: any[] = [];
+
+function openShrineDoor(): void {
+  const honden = window.shrineHonden;
+  if (!honden || !honden.userData.door || honden.userData.doorOpened) return;
+  honden.userData.doorOpened = true;
+  const door = honden.userData.door;
+  const reduced = !!(window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (reduced) { door.position.x = 1.5; return; }
+  // 環境時計(fieldEnvTimeSec)は会話・縦持ちで止まるため、扉は実時間の
+  // rAFで進める(結果モーダルを閉じた直後でも確実に開き切る)
+  const start = performance.now();
+  const tick = () => {
+    if (!window.shrineHonden || window.shrineHonden.userData.door !== door) return;
+    const k = Math.max(0, Math.min(1, (performance.now() - start) / 1100));
+    door.position.x = 1.5 * (k * k * (3 - 2 * k));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+window.openShrineDoor = openShrineDoor;
+
+function buildCorridorRewardChest(scale: number): any {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.75, flatShading: true });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x5d3a17, roughness: 0.85, flatShading: true });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xd9a441, roughness: 0.35, metalness: 0.55,
+    emissive: 0x664400, emissiveIntensity: 0.35, flatShading: true,
+  });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.62, 0.78), woodMat);
+  base.position.y = 0.31;
+  base.castShadow = true; base.receiveShadow = true;
+  group.add(base);
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.62, -0.39);
+  const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.3, 0.84), darkMat);
+  lidMesh.position.set(0, 0.15, 0.39);
+  lidMesh.castShadow = true;
+  lid.add(lidMesh);
+  const lidBand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.88), goldMat);
+  lidBand.position.set(0, 0.15, 0.39);
+  lid.add(lidBand);
+  group.add(lid);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.66, 0.82), goldMat);
+  band.position.y = 0.31;
+  group.add(band);
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.1), goldMat);
+  lock.position.set(0, 0.58, 0.43);
+  group.add(lock);
+  const glow = new THREE.PointLight(0xffc966, 0.55, 3.2);
+  glow.position.set(0, 1.0, 0.4);
+  group.add(glow);
+  group.scale.setScalar(scale);
+  group.userData.lid = lid;
+  group.userData.glow = glow;
+  group.userData.baseY = 0;
+  return group;
+}
+
+function spawnCorridorRewardBoxes(): void {
+  if (corridorRewardBoxMeshes.length) return;
+  const defs = [
+    { size: 'large', x: -1.95, z: -8.55, scale: 1.3 },
+    { size: 'medium', x: 0, z: -8.85, scale: 1.0 },
+    { size: 'small', x: 1.95, z: -8.55, scale: 0.72 },
+  ];
+  corridorRewardBoxMeshes = defs.map((d, i) => {
+    const chest = buildCorridorRewardChest(d.scale);
+    chest.position.set(d.x, 0, d.z);
+    chest.userData.boxSize = d.size;
+    chest.userData.phase = i * 1.7;
+    if (window.scene) window.scene.add(chest);
+    stageDecorations.push(chest);
+    return chest;
+  });
+  window.corridorRewardBoxMeshes = corridorRewardBoxMeshes;
+}
+window.spawnCorridorRewardBoxes = spawnCorridorRewardBoxes;
+
+/** 選んだ箱のふたを開ける(星5演出の間も見えるよう実時間rAFで進める) */
+function openCorridorRewardBoxLid(size: string): void {
+  const chest = corridorRewardBoxMeshes.find((c) => c.userData.boxSize === size);
+  if (!chest || !chest.userData.lid) return;
+  if (chest.userData.glow) chest.userData.glow.intensity = 1.6;
+  const reduced = !!(window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (reduced) { chest.userData.lid.rotation.x = -1.85; return; }
+  const start = performance.now();
+  const tick = () => {
+    const k = Math.max(0, Math.min(1, (performance.now() - start) / 650));
+    chest.userData.lid.rotation.x = -1.85 * (1 - Math.pow(1 - k, 3));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+window.openCorridorRewardBoxLid = openCorridorRewardBoxLid;
+
+function updateCorridorRewardFx(): void {
+  const envSec = (typeof fieldEnvTimeSec === 'function') ? fieldEnvTimeSec() : performance.now() / 1000;
+  const chosen = (window as any).corridorChosenBoxSize as string | undefined;
+  for (const chest of corridorRewardBoxMeshes) {
+    const phase = chest.userData.phase || 0;
+    chest.position.y = Math.max(0, Math.sin(envSec * 1.6 + phase)) * 0.045;
+    if (chest.userData.glow) {
+      chest.userData.glow.intensity = 0.45 + Math.sin(envSec * 2.4 + phase) * 0.18;
+    }
+    if (chosen && chest.userData.boxSize === chosen && chest.userData.lid) {
+      const target = -1.85;
+      chest.userData.lid.rotation.x += (target - chest.userData.lid.rotation.x) * 0.12;
+      if (chest.userData.glow) chest.userData.glow.intensity = 1.6;
+    }
+  }
+}
+
 function updateShrineGateProximity(): void {
   updateShrineShine();
+  updateCorridorRewardFx();
   if (currentMapMode !== 'corridor' || !shrineGates || shrineGates.length === 0) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+
+  // 2026/12/17: 全問正解後はまっすぐ進んで箱に近づくと選択が開く
+  if (typeof (window as any).corridorRewardPending === 'function'
+    && (window as any).corridorRewardPending()) {
+    const p = window.player;
+    if (p && p.position.z <= -7.3 && Math.abs(p.position.x) <= 3.2
+      && typeof (window as any).openCorridorRewardBoxes === 'function') {
+      (window as any).openCorridorRewardBoxes();
+    }
+    return;
+  }
 
   const gate = shrineGates
     .filter(g => !g.answered)

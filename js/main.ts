@@ -754,6 +754,98 @@ function bossDialogueSideScore(opts: {
 }
 if (typeof window !== 'undefined') (window as any).bossDialogueSideScore = bossDialogueSideScore;
 
+/**
+ * プレイヤーが喋るときの構図(純粋関数・テスト対象、2026/12/17 追加)。
+ * ボスの少し上後方から主人公を見る三人称視点。ボスは門の手前1.65に
+ * 立つため、カメラが門の向こうへ出ないよう後ろへの距離は抑え、
+ * 横へずらしてボスの肩越しに主人公が見える形にする。舞台セットは
+ * 置かず、背景は門・壁・地面そのもの(ボス発話の構図と同じ)。
+ */
+function computeBossDialoguePlayerShot(opts: {
+  bossX: number; bossZ: number; playerX: number; playerZ: number;
+  bossHeight: number; bossSpan: number; aspect: number; sideSign: number;
+}): BossDialogueShot {
+  let axisX = opts.playerX - opts.bossX;
+  let axisZ = opts.playerZ - opts.bossZ;
+  const axisLen = Math.hypot(axisX, axisZ) || 1;
+  axisX /= axisLen; axisZ /= axisLen;
+  const sign = opts.sideSign >= 0 ? 1 : -1;
+  const sideX = axisZ * sign;
+  const sideZ = -axisX * sign;
+  const back = Math.max(1.0, Math.min(1.45, 0.8 + opts.bossSpan * 0.14));
+  // 横へしっかりずらす。ケーキ王のような横に広いボスでは、少しの
+  // ずらしだと頭頂が画面を覆って主人公が隠れる(2026/12/17 実測)
+  const sideOff = Math.max(1.35, Math.min(3.4, 0.9 + opts.bossSpan * 0.55));
+  const camX = opts.bossX - axisX * back + sideX * sideOff;
+  const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
+  const camY = Math.max(2.45, Math.min(3.9, opts.bossHeight * 0.72 + 0.6));
+  // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
+  const lookX = opts.playerX - axisX * 0.35;
+  const lookZ = opts.playerZ - axisZ * 0.35;
+  const lookY = 0.95;
+  return {
+    axisX, axisZ,
+    bossX: opts.bossX, bossZ: opts.bossZ,
+    playerX: opts.playerX, playerZ: opts.playerZ,
+    camX, camY, camZ,
+    lookX, lookY, lookZ,
+    distance: Math.hypot(camX - opts.playerX, camZ - opts.playerZ),
+  };
+}
+if (typeof window !== 'undefined') (window as any).computeBossDialoguePlayerShot = computeBossDialoguePlayerShot;
+
+/**
+ * 話者から視点を決める(純粋関数・テスト対象、2026/12/17 追加)。
+ * ボス発話=主人公の真後ろ('boss')、プレイヤー発話と返事の選択中=
+ * ボスの少し上後方('player')。地の文(話者なし)は直前の視点を保ち、
+ * タケオ等その他の話者はボス側の構図で両者を見せる。
+ */
+function bossDialogueViewTarget(
+  speaker: string, choiceOpen: boolean, prev: 'boss' | 'player',
+): 'boss' | 'player' {
+  if (choiceOpen) return 'player';
+  if (!speaker) return prev;
+  if (speaker === 'あなた' || speaker === '主人公' || speaker === 'あなた（主人公）') return 'player';
+  return 'boss';
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueViewTarget = bossDialogueViewTarget;
+
+/**
+ * 視点切り替えの長さ(純粋関数・テスト対象、2026/12/17 追加)。
+ * 画面のゆれ設定と reduced-motion に連動し、切っている場合は
+ * 短く静かに切り替える(跳ばせないため完全な瞬間移動にはしない)。
+ */
+function bossDialogueViewDurationMs(shakeScale: number, reducedMotion: boolean): number {
+  if (reducedMotion || !(shakeScale > 0)) return 140;
+  if (shakeScale < 1) return 380;
+  return 680;
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueViewDurationMs = bossDialogueViewDurationMs;
+
+/**
+ * 2つの構図の間を横へ膨らむ弧でつなぐ(純粋関数・テスト対象)。
+ * 直線で結ぶとカメラが二人の体を通り抜けるため、途中は横へ逃がして
+ * 回り込む。t=0/1 では両端の構図に一致する。arcScale はゆれ設定連動
+ * (0 でも体の真上を通らない最小限の膨らみは残す)。
+ */
+function bossDialogueViewShotAt(
+  bossShot: BossDialogueShot, playerShot: BossDialogueShot, t: number, arcScale: number,
+): { camX: number; camY: number; camZ: number; lookX: number; lookY: number; lookZ: number } {
+  const p = Math.max(0, Math.min(1, t));
+  const arc = Math.sin(Math.PI * p) * (0.7 + 1.5 * Math.max(0, Math.min(1, arcScale)));
+  const sideX = bossShot.axisZ;
+  const sideZ = -bossShot.axisX;
+  return {
+    camX: bossShot.camX + (playerShot.camX - bossShot.camX) * p + sideX * arc,
+    camY: bossShot.camY + (playerShot.camY - bossShot.camY) * p + Math.sin(Math.PI * p) * 0.35,
+    camZ: bossShot.camZ + (playerShot.camZ - bossShot.camZ) * p + sideZ * arc,
+    lookX: bossShot.lookX + (playerShot.lookX - bossShot.lookX) * p,
+    lookY: bossShot.lookY + (playerShot.lookY - bossShot.lookY) * p,
+    lookZ: bossShot.lookZ + (playerShot.lookZ - bossShot.lookZ) * p,
+  };
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueViewShotAt = bossDialogueViewShotAt;
+
 interface BossDialogueStagingState {
   active: boolean;
   phase: 'in' | 'hold' | 'out';
@@ -763,6 +855,15 @@ interface BossDialogueStagingState {
   height: number;
   span: number;
   shot: BossDialogueShot;
+  // 2026/12/17 追加: 話者で切り替える視点。shot=ボス発話(主人公の真後ろ)、
+  // playerShot=プレイヤー発話(ボスの少し上後方)。viewT 0..1 で弧を描いて移る
+  playerShot: BossDialogueShot;
+  view: 'boss' | 'player';
+  viewT: number;
+  viewFromT: number;
+  viewStartedAt: number;
+  viewDurationMs: number;
+  fadedWallObjs: any[];
   blend: number;
   phaseStartedAt: number;
   closedSince: number; // 会話も確認も閉じている状態が始まった時刻(安全弁)
@@ -829,6 +930,7 @@ function noteFieldMotionFrozenMs(frozenMs: number): void {
     st.phaseStartedAt += frozenMs;
     if (st.closedSince) st.closedSince += frozenMs;
     if ((st as any).lastSlideAt) (st as any).lastSlideAt += frozenMs;
+    if (st.viewStartedAt) st.viewStartedAt += frozenMs;
   }
   const models = [
     (typeof player !== 'undefined' ? player : null),
@@ -898,31 +1000,31 @@ function bossDialogueStandable(x: number, z: number): boolean {
  * 必ず視線に入るため。素材は共有(wallMat)なので、対象メッシュだけ
  * 複製素材へ差し替えて、終わったら元へ戻す。
  */
-function fadeBossDialogueWalls(st: BossDialogueStagingState): void {
+function fadeBossDialogueWalls(st: BossDialogueStagingState, shot: BossDialogueShot = st.shot): void {
   const wallMeshes = (typeof mazeWallMeshes !== 'undefined' && Array.isArray(mazeWallMeshes)) ? mazeWallMeshes : [];
   const decorations = (typeof stageDecorations !== 'undefined' && Array.isArray(stageDecorations)) ? stageDecorations : [];
   // ボスの門は背景の主役なので薄くしない(門の前で話していることが分かる)
   const gateMesh = (typeof bossGate !== 'undefined' && bossGate) ? bossGate.mesh : null;
   const walls = [...wallMeshes, ...decorations].filter((w: any) => w && w !== gateMesh);
   if (!walls.length) return;
-  const camPos = new THREE.Vector3(st.shot.camX, st.shot.camY, st.shot.camZ);
+  const camPos = new THREE.Vector3(shot.camX, shot.camY, shot.camZ);
   // 薄くするのは二人の体を実際に隠す壁だけにする(2026/12/15 背景の
   // 見直し)。以前は体の左右へ広く視線を通していたため、背景側の壁まで
   // 薄くなって素っ気ない幽霊のような壁が残っていた。視線はボスの
   // 中心寄りと主人公の体に絞り、まわりの壁・装飾はそのまま背景に残す。
-  const sideX = st.shot.axisZ;
-  const sideZ = -st.shot.axisX;
+  const sideX = shot.axisZ;
+  const sideZ = -shot.axisX;
   const targets: any[] = [];
   for (const off of [-0.28, 0, 0.28]) {
     for (const h of [0.25, 0.75]) {
       targets.push(new THREE.Vector3(
-        st.shot.bossX + sideX * st.span * off, st.height * h,
-        st.shot.bossZ + sideZ * st.span * off));
+        shot.bossX + sideX * st.span * off, st.height * h,
+        shot.bossZ + sideZ * st.span * off));
     }
   }
   for (const off of [-0.35, 0, 0.35]) {
     targets.push(new THREE.Vector3(
-      st.shot.playerX + sideX * off, 0.9, st.shot.playerZ + sideZ * off));
+      shot.playerX + sideX * off, 0.9, shot.playerZ + sideZ * off));
   }
   const faded = new Set<any>();
   for (const target of targets) {
@@ -960,6 +1062,9 @@ function fadeBossDialogueWalls(st: BossDialogueStagingState): void {
     }
   }
   faded.forEach((obj: any) => {
+    // 2つの視点で同じ壁を二重に差し替えない(戻すときに素材が迷子になる)
+    if (st.fadedWallObjs.includes(obj)) return;
+    st.fadedWallObjs.push(obj);
     const meshes: any[] = [];
     if (obj && typeof obj.traverse === 'function') obj.traverse((child: any) => { if (child && child.material) meshes.push(child); });
     else if (obj && obj.material) meshes.push(obj);
@@ -989,6 +1094,7 @@ function restoreBossDialogueWalls(st: BossDialogueStagingState): void {
     } catch (e) { /* noop */ }
   }
   st.fadedWalls = [];
+  st.fadedWallObjs = [];
 }
 
 /** 演出モデルの素材を複製して、出現・退場のフェードに使える形にする */
@@ -1053,6 +1159,12 @@ function startBossDialogueStaging(opts: {
     bossHeight: opts.height, bossSpan: opts.span,
     aspect: camera.aspect, sideSign,
   });
+  const playerShot = computeBossDialoguePlayerShot({
+    bossX: opts.bossX, bossZ: opts.bossZ,
+    playerX: playerTargetX, playerZ: playerTargetZ,
+    bossHeight: opts.height, bossSpan: opts.span,
+    aspect: camera.aspect, sideSign,
+  });
   const st: BossDialogueStagingState = {
     active: true,
     phase: 'in',
@@ -1062,6 +1174,13 @@ function startBossDialogueStaging(opts: {
     height: opts.height,
     span: opts.span,
     shot,
+    playerShot,
+    view: 'boss',
+    viewT: 0,
+    viewFromT: 0,
+    viewStartedAt: 0,
+    viewDurationMs: 680,
+    fadedWallObjs: [],
     blend: 0,
     phaseStartedAt: performance.now(),
     closedSince: 0,
@@ -1151,6 +1270,9 @@ function startBossDialogueStaging(opts: {
     });
   }
   fadeBossDialogueWalls(st);
+  // プレイヤー発話の視点(ボスの少し上後方)でも壁に遮られないよう、
+  // そちらの視線で遮る壁も同じく薄くする(門そのものは背景なので除く)
+  fadeBossDialogueWalls(st, playerShot);
   // 背景そのものを見せるため、舞台セットは置かない(2026/12/15 ユーザー
   // 「ボス会話の背景エフェクトは逆にいらない」)。代わりに、暗いステージでも
   // 二人と背景の壁・門・地面が沈まないよう、会話の間だけ既存の環境光と
@@ -1164,8 +1286,8 @@ function startBossDialogueStaging(opts: {
     // ループ49: 開始瞬間に霧を遠ざけず、目標だけ控えてblendで寄せる
     st.fogSaved = {
       near: window.scene.fog.near, far: window.scene.fog.far,
-      targetNear: Math.max(window.scene.fog.near, shot.distance * 0.9),
-      targetFar: Math.max(window.scene.fog.far, shot.distance * 2.4),
+      targetNear: Math.max(window.scene.fog.near, Math.max(shot.distance, playerShot.distance) * 0.9),
+      targetFar: Math.max(window.scene.fog.far, Math.max(shot.distance, playerShot.distance) * 2.4),
     };
   }
   return true;
@@ -1365,15 +1487,44 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
     if (typeof hemi !== 'undefined' && hemi) hemi.intensity = light.hemi;
     if (typeof sun !== 'undefined' && sun) sun.intensity = light.sun;
   }
+  // 2026/12/17 追加: 話者で視点を切り替える。ボス発話は主人公の真後ろ、
+  // プレイヤー発話・返事の選択中はボスの少し上後方。確認ダイアログ中は
+  // 直前の視点を保つ。ゆれ設定/reduced-motion で切り替えを短く静かにする。
+  if (dialogueIsOpen && st.phase !== 'out') {
+    const speakerEl = typeof document !== 'undefined' ? document.getElementById('dialogue-name') : null;
+    const speaker = speakerEl ? (speakerEl.textContent || '').trim() : '';
+    const choiceOpen = !!(window as any).dialogueChoiceOpen;
+    const target = bossDialogueViewTarget(speaker, choiceOpen, st.view);
+    if (target !== st.view) {
+      st.view = target;
+      st.viewFromT = st.viewT;
+      st.viewStartedAt = now;
+      const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+      const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      st.viewDurationMs = bossDialogueViewDurationMs(shakeScale, reduced);
+    }
+  }
+  {
+    const targetT = st.view === 'player' ? 1 : 0;
+    if (st.viewStartedAt > 0 && st.viewT !== targetT) {
+      const p = bossDialogueEase((now - st.viewStartedAt) / Math.max(1, st.viewDurationMs));
+      st.viewT = st.viewFromT + (targetT - st.viewFromT) * p;
+      if (p >= 1) st.viewT = targetT;
+    } else if (st.viewStartedAt === 0) {
+      st.viewT = targetT;
+    }
+  }
+  const shakeForArc = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+  const viewShot = bossDialogueViewShotAt(st.shot, st.playerShot, st.viewT, shakeForArc);
   camera.position.set(
-    normalPos.x + (st.shot.camX - normalPos.x) * e,
-    normalPos.y + (st.shot.camY - normalPos.y) * e,
-    normalPos.z + (st.shot.camZ - normalPos.z) * e,
+    normalPos.x + (viewShot.camX - normalPos.x) * e,
+    normalPos.y + (viewShot.camY - normalPos.y) * e,
+    normalPos.z + (viewShot.camZ - normalPos.z) * e,
   );
   _camLook.set(
-    normalLook.x + (st.shot.lookX - normalLook.x) * e,
-    normalLook.y + (st.shot.lookY - normalLook.y) * e,
-    normalLook.z + (st.shot.lookZ - normalLook.z) * e,
+    normalLook.x + (viewShot.lookX - normalLook.x) * e,
+    normalLook.y + (viewShot.lookY - normalLook.y) * e,
+    normalLook.z + (viewShot.lookZ - normalLook.z) * e,
   );
   camera.lookAt(_camLook);
   return true;

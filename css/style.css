@@ -20689,3 +20689,8 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .coop-stamp-btn { transition: none; }
   .coop-stamp-btn:hover, .coop-stamp-btn:active { transform: none; }
 }
+
+/* 2026/12/17 変更(実機指摘): 島デコ画面のテキスト量を減らし、一画面で全部見える形にする */
+.decoration-editor-meta { display: none; }
+#decoration-editor-status { display: none; }
+.decoration-editor-heading { gap: 8px; }

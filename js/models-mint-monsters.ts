@@ -215,9 +215,12 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
     put(makeMintMouth(0.085, 0x7a4322), 0, h * 0.46, d * 0.47);
   } else if (key === 'avocado') {
     // 種の上に目、種の下側に口(濃い種の上でも読める明るい色)
+    // 2026/12/17 修正(全キャラ顔点検): 目が±0.22wと離れて種の端に乗り、
+    // 頬が±0.32wで体の輪郭の外へはみ出して浮いて見えた(ケーキ王と同系統)。
+    // 目を±0.17w、頬を±0.25wへ寄せる(大きさ・高さ・口は不変)。
     [-1, 1].forEach((side) => {
-      eyes.push(put(makeMintEye(0.09), side * w * 0.22, h * 0.7, d * 0.36));
-      put(makeMintCheek(0.06), side * w * 0.32, h * 0.56, d * 0.36);
+      eyes.push(put(makeMintEye(0.09), side * w * 0.17, h * 0.7, d * 0.36));
+      put(makeMintCheek(0.06), side * w * 0.25, h * 0.56, d * 0.36);
     });
     put(makeMintMouth(0.095, 0xffe9c9), 0, h * 0.34, d * 0.48);
   }

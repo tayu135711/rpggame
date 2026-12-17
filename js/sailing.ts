@@ -7016,6 +7016,33 @@ function sailEnterInfiniteIsland(startFloor: number): void {
 }
 (window as any).sailEnterInfiniteIsland = sailEnterInfiniteIsland;
 
+
+/** 上陸前にステージ情報(選択画面)を開く。発見登録・停泊・修理はここで確定させる。 */
+function sailOpenStageInfoForLanding(port: SailPortDef): void {
+  if (!sailingActive || sailTransitioning) return;
+  if (!sailIsPortLandable(port.stageNo)) {
+    if (typeof showToast === 'function') showToast(`まだ行けない。${sailLockedPortReason(port.stageNo)}`);
+    return;
+  }
+  markSailPortVisited(port.stageNo);
+  sailShipDockStageNo = port.stageNo;
+  if (sailHullHp < SAIL_HULL_MAX) {
+    sailHullHp = SAIL_HULL_MAX;
+    if (typeof showToast === 'function') showToast('港で船を修理した');
+  }
+  if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === port.stageNo) {
+    sailChartTarget = null;
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  endSailingMode(true);
+  if (typeof (window as any).openStageSelectScreen === 'function') {
+    (window as any).openStageSelectScreen(port.stageNo);
+  } else if (typeof openIslandOverlay === 'function') {
+    openIslandOverlay();
+  }
+}
+(window as any).sailOpenStageInfoForLanding = sailOpenStageInfoForLanding;
+
 function sailLandAtPort(port: SailPortDef): void {
   if (!sailingActive || sailTransitioning) return;
   // 2026/12/07 追加: 上陸の門はここで一元化する (順次解放)。
@@ -7462,7 +7489,9 @@ function sailShowPromptDialog(key: string): void {
       message: visited ? `「${port.name}」に 上陸しますか？` : `島を見つけた！ 「${port.name}」に 上陸しますか？`,
       yesLabel: '上陸する',
       noLabel: 'やめる',
-      onYes: () => { sailPromptTarget = null; sailLandAtPort(port); },
+      // 2026/12/17 変更(実機指摘): 見つけた島もステージ情報を見てから入る。
+      // 上陸の準備(発見登録・停泊・修理)だけ済ませ、選択画面をその島で開く。
+      onYes: () => { sailPromptTarget = null; sailOpenStageInfoForLanding(port); },
       onNo: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
     });
   }

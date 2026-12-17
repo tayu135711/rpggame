@@ -3296,6 +3296,11 @@ function isEventStageUnlocked(stageNo: number): boolean {
   if (stageNo === 104) {
     return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
+  if (stageNo === 106) {
+    // 2026/12/17 追加: 戦闘なしの調査イベント。相当ステージ7のクリアで解放し、
+    // クリア済み保護で条件変更後も締め出さない。
+    return cleared(7) || !!(garden && (garden.nutritionTrialClears || 0) >= 1);
+  }
   if (stageNo === 105) {
     // 2026/12/08 追加: タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)。
     // 解放済みフラグとクリア済み保護で、条件変更後も解放済みのプレイヤーを締め出さない。
@@ -3314,6 +3319,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
     105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}匹 あげると解放されます`,
+    106: 'ステージ7をクリアすると解放されます',
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -3337,7 +3343,7 @@ function getEventNextOpenLabel(stageNo: number): string {
     : '日曜日';
 }
 
-const EVENT_STAGE_NUMBERS = [101, 102, 103, 104, 105];
+const EVENT_STAGE_NUMBERS = [101, 102, 103, 104, 105, 106];
 // EVENT_STAGE_NAMES は config.ts:1402 のものを使う(ここで重複宣言すると全スクリプトが止まる)。
 
 let eventUnlockNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
@@ -3409,6 +3415,7 @@ function renderEventStageCard(): void {
     { no: 103, name: 'おかし工房の市場', desc: '屋台ラッシュで客の注文に応えてから元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '星くずカプセルを集めて管制室を開け、番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
     { no: 105, name: '魚のうらみ', desc: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう', enemies: 'さけにぎり坊や・まぐろ一太刀' },
+    { no: 106, name: '証拠で解く栄養村', desc: '村人の証言に混ざった栄養のうそを、証拠で解こう', enemies: '' },
   ];
   directEvents.forEach((event) => {
     const unlocked = isEventStageUnlocked(event.no);
@@ -3440,7 +3447,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
   tileEl.classList.add('selected');
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
-  const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ' };
+  const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ', 106: '証拠で解く栄養村' };
   // カード側の説明は1行の要約のまま。右の詳細だけ、2026/12/09の実機指摘で
   // 3行程度まで広げて雰囲気が伝わる文にした(紹介文は discoveryTexts 側にも残す)。
   const descriptions: Record<number, string> = {
@@ -3448,6 +3455,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: '入口のベルを鳴らすと、3分間のたな卸しラッシュが始まる。流れてくる荷物に近づいて調べ、新鮮ならOKスタンプ、緑テープの期限切れは仕分け箱へ。終わったら奥の事務室で大佐を倒そう。',
     103: '市場の屋台で屋台ラッシュを始め、3分間、客の注文（栄養）に合う品を渡そう。終わったら大窯の扉が開くので、奥で元帥を倒そう。買い物と値引き交渉も楽しめる。',
     104: '入口のコンソールで計測を始め、制限時間内に星くずカプセルを集めよう。渦に乗るとカプセルを開けられる。集め終わったら中央管制室が開くので、奥で冷凍庫の番人を倒そう。',
+    106: '村人の証言に、栄養についてのうそが1つ混ざっている。村を調べて証拠を集め、うその証言に突きつけて解こう。戦闘はない調査イベントだよ。',
     105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
   const unlocked = isEventStageUnlocked(stageNo);
@@ -3457,7 +3465,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   // 未解放のうちはジオラマを生成しない (メイン詳細と同じ扱い)。
   // 暗転してもモンスターのシルエットが読めてしまうため、画像自体を付けない。
-  const diorama = unlocked && typeof (window as any).getStagePreviewDioramaUrl === 'function'
+  const diorama = unlocked && stageNo !== 106 && typeof (window as any).getStagePreviewDioramaUrl === 'function'
     ? (window as any).getStagePreviewDioramaUrl(stageNo)
     : null;
   if (scenePreview) {
@@ -3466,7 +3474,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       : 'linear-gradient(135deg, #33485c, #121820)';
     restartStagePreviewReveal(scenePreview, `event:${stageNo}`, !!diorama);
     scenePreview.innerHTML = unlocked
-      ? `<span>てき編成プレビュー / ${names[stageNo]}</span>`
+      ? `<span>${stageNo === 106 ? '調査イベント' : 'てき編成プレビュー'} / ${names[stageNo]}</span>`
       : '<span>🔒 ？？？</span>';
   }
   const previewHero = document.getElementById('stage-preview-hero');
@@ -3479,15 +3487,16 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
   const levelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
   // 未解放のうちは推奨Lvの数値を出さない (メイン詳細の未解放表示とそろえる)。
-  setText('stage-detail-lv-badge', !unlocked ? 'イベント / ？？？' : levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
+  setText('stage-detail-lv-badge', !unlocked ? 'イベント / ？？？' : stageNo === 106 ? 'イベント / 戦闘なし' : levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
   const monsterLabels: Record<number, string> = {
     101: 'カビパン海賊 / カビみかん砲手',
     102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
     103: 'くるくるクロワッサン / メロンパンぼうや',
     104: 'いちごかき氷の精 / ソフトクリームスライム',
     105: 'さけにぎり坊や / まぐろ一太刀',
+    106: '戦闘なし・証拠集め',
   };
-  setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター： Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
+  setText('stage-detail-monsterlv', !unlocked ? '？？？' : stageNo === 106 ? '戦闘なし・証拠集め' : levelInfo ? `登場モンスター： Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
   if (mapLabelEl) mapLabelEl.textContent = unlocked ? (names[stageNo] ?? '探索マップ') : '？？？';
@@ -3504,6 +3513,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     103: 'おかし工房の市場で買い物して、元帥を倒そう',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
     105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう',
+    106: '村人の証言に混ざった栄養のうそを、証拠で解こう',
   };
   setText('stage-detail-desc', unlocked ? (descriptions[stageNo] ?? 'イベントステージへ出発できます。') : (purposes[stageNo] ?? '？？？'));
   // 下部のパーティ列はイベント詳細でも出す (未解放のときは伏せる)
@@ -3520,6 +3530,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわいてきが潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
     105: { mood: 'タケオに魚をあげすぎて、海の魚たちがうらみを持って集まってきた。', hint: 'さけにぎり坊や・まぐろ一太刀・えびフライ兵士を越えて、ギョロリ大王を鎮めよう。' },
+    106: { mood: '栄養のことを語り合う村で、うわさが1つ混ざってしまった。', hint: '証言を聞いて、村の4か所で証拠を集め、うその証言に合う証拠を突きつけよう。' },
   };
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターを弁当につめて仲間にしよう。' };
@@ -4661,6 +4672,18 @@ btnDepart.addEventListener('click', () => {
       : null;
   } else {
     setupFn = window['setupStage' + selectedStage.no];
+  }
+  // 2026/12/17 追加: イベント106は迷宮・戦闘を持たない調査イベント。
+  // 胃袋の消費など入場の確定は他のイベントとそろえ、専用画面を開く。
+  if (launchingEvent && selectedEventStageNo === 106) {
+    if (typeof (window as any).openNutritionTrialEvent !== 'function') {
+      showToast('イベントステージを読み込めませんでした');
+      return;
+    }
+    commitStageEntryDeparture({ kind: 'event', stageNo: 106 });
+    closeStageSelectScreen();
+    (window as any).openNutritionTrialEvent();
+    return;
   }
   if (typeof setupFn !== 'function') {
     if (launchingEvent) {

@@ -2907,7 +2907,7 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
       add(`ステージ${no}ボス`, getBossBgm(no));
     });
     const eventNos = (typeof EVENT_STAGE_NUMBERS !== 'undefined' && Array.isArray(EVENT_STAGE_NUMBERS))
-      ? EVENT_STAGE_NUMBERS : [101, 102, 103, 104, 105];
+      ? EVENT_STAGE_NUMBERS.filter((no: number) => no !== 106) : [101, 102, 103, 104, 105]; // 106は戦闘なしの調査イベントで専用曲を持たない
     eventNos.forEach((no: number) => {
       add(`イベント${no}`, getStageBgm(no));
       add(`イベント${no}ボス`, getBossBgm(no));

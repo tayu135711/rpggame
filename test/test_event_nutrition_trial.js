@@ -1,0 +1,125 @@
+// イベント106「証拠で解く栄養村」(2026/12/17 追加) の回帰テスト
+//  ・村人の証言に栄養のうそが1つ混ざり、証拠4つを集めて突きつける調査イベント
+//  ・題材は現実の食べ物・栄養・期限だけ。ゲーム内キャラ名を答え・選択肢にしない
+//  ・解放はステージ7クリア、毎日開く。報酬は既存イベントの下限(難破船)と同じ規模
+//  ・セーブは eventGarden に項目追加のみ。旧セーブでは既定値で壊れない
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+
+let passed = 0;
+let failed = 0;
+function check(name, condition) {
+  if (condition) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}`); }
+}
+
+const eventSrc = read('js/event-stage.ts');
+const islandSrc = read('js/island-stage.ts');
+const configSrc = read('js/config.ts');
+const cssSrc = read('css/style.css');
+
+console.log('\n[1] イベント106の配線');
+check('EVENT_STAGE_NAMES に106がある', configSrc.includes("106: '証拠で解く栄養村'"));
+check('相当ステージは7', /STAGE_LEVEL_ALIAS[^;]*106: 7/.test(configSrc));
+check('EVENT_STAGE_NUMBERS に106が入る', islandSrc.includes('const EVENT_STAGE_NUMBERS = [101, 102, 103, 104, 105, 106];'));
+check('解放はステージ7クリアかクリア済み保護',
+  islandSrc.includes('return cleared(7) || !!(garden && (garden.nutritionTrialClears || 0) >= 1);'));
+check('解放ヒントがある', islandSrc.includes("106: 'ステージ7をクリアすると解放されます'"));
+check('イベントカード106がある', islandSrc.includes("{ no: 106, name: '証拠で解く栄養村'"));
+check('出発で専用画面を開く', islandSrc.includes("selectedEventStageNo === 106")
+  && islandSrc.includes('openNutritionTrialEvent'));
+check('詳細は戦闘なし表示', islandSrc.includes("'イベント / 戦闘なし'"));
+
+console.log('\n[2] 内容(現実の食べ物だけ・うそは1つ)');
+{
+  const start = eventSrc.indexOf('const NUTRITION_TRIAL_TESTIMONIES');
+  const end = eventSrc.indexOf('let nutritionTrialOverlayEl');
+  check('証言・証拠ブロックを抽出できる', start >= 0 && end > start);
+  const code = transformSync('nutrition-trial-data.ts', eventSrc.slice(start, end)).code;
+  const sandbox = { console };
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+  const testimonies = vm.runInContext('NUTRITION_TRIAL_TESTIMONIES', sandbox);
+  const evidence = vm.runInContext('NUTRITION_TRIAL_EVIDENCE', sandbox);
+  const lieIndex = vm.runInContext('NUTRITION_TRIAL_LIE_INDEX', sandbox);
+  const correctId = vm.runInContext('NUTRITION_TRIAL_CORRECT_EVIDENCE_ID', sandbox);
+  check('証言は4つ', testimonies.length === 4);
+  check('証拠は4つ', evidence.length === 4);
+  check('うそは賞味期限の証言', testimonies[lieIndex].text.includes('賞味期限')
+    && testimonies[lieIndex].text.includes('すぐ食中毒'));
+  const correct = evidence.find((ev) => ev.id === correctId);
+  check('正解の証拠は食品表示で消費期限との違いを言う',
+    !!correct && correct.name.includes('食品表示') && correct.text.includes('消費期限'));
+  check('間違いの証拠には短い反応がある',
+    evidence.filter((ev) => ev.id !== correctId).every((ev) => ev.reaction.length > 0 && ev.reaction.length < 60));
+  const allText = JSON.stringify(testimonies) + JSON.stringify(evidence);
+  const gameNames = ['タケオ', '桜餅', 'スイートポテト', 'ダークモンブラン', 'カビカビ船長', 'ギョロリ'];
+  check('ゲーム内キャラ名を答え・選択肢に使わない', gameNames.every((n) => !allText.includes(n)));
+  check('既存著作物の決め台詞をそのまま使わない', !eventSrc.includes('異議あり'));
+}
+
+console.log('\n[3] セーブと報酬(event-stage.ts 実行)');
+{
+  const code = transformSync('event-stage.ts', eventSrc).code;
+  const sandbox = {
+    console, Date, Intl,
+    window: { coins: 0 },
+    document: { createElement: () => { throw new Error('overlay not in test'); }, body: { appendChild: () => {} } },
+  };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+  const run = (expr) => vm.runInContext(expr, sandbox);
+
+  // 旧セーブ(新項目なし)でも既定値で読める
+  run('restoreEventGardenSaveState({ wreckClears: 2 })');
+  let state = run('getEventGardenSaveState()');
+  check('旧セーブでは nutritionTrialClears=0', state.nutritionTrialClears === 0);
+  check('旧セーブでは claimedNutritionTrialMilestones=[]',
+    Array.isArray(state.claimedNutritionTrialMilestones) && state.claimedNutritionTrialMilestones.length === 0);
+  check('既存項目はそのまま読める', state.wreckClears === 2);
+
+  // 往復で保持される
+  run("restoreEventGardenSaveState({ nutritionTrialClears: 4, claimedNutritionTrialMilestones: [3, 99] })");
+  state = run('getEventGardenSaveState()');
+  check('クリア回数が往復で保持される', state.nutritionTrialClears === 4);
+  check('マイルストーンは 3/5/10 だけ残る',
+    state.claimedNutritionTrialMilestones.length === 1 && state.claimedNutritionTrialMilestones[0] === 3);
+
+  // 報酬: 初回は難破船と同じ規模、2回目は小さく、3回で追加報酬
+  run('restoreEventGardenSaveState({})');
+  sandbox.window.coins = 0;
+  const first = run("grantEventChapterRewards('nutritionTrial')");
+  check('初回クリア判定', first.firstClear === true);
+  check('初回報酬は1200コイン', sandbox.window.coins === 1200);
+  const second = run("grantEventChapterRewards('nutritionTrial')");
+  check('2回目は初回ではない', second.firstClear === false);
+  check('2回目報酬は400コイン', sandbox.window.coins === 1600);
+  run("grantEventChapterRewards('nutritionTrial')");
+  check('3回目で追加報酬600コインが乗る', sandbox.window.coins === 1600 + 400 + 600);
+  state = run('getEventGardenSaveState()');
+  check('クリア回数が数えられる', state.nutritionTrialClears === 3);
+
+  // 曜日: 106は毎日開く(2026-12-07月〜12-13日)
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  check('106は毎日開く', days.every((d) => run(`isEventStageOpenOnWeekday(106, '${d}')`) === true));
+  check('101の曜日ゲートは変わらない(火曜は閉まる)',
+    run("isEventStageOpenOnWeekday(101, '2026-12-08')") === false);
+}
+
+console.log('\n[4] 画面(CSS)');
+check('専用オーバーレイのCSSがある', cssSrc.includes('.nutrition-trial-overlay'));
+{
+  const start = cssSrc.indexOf('.nutrition-trial-overlay');
+  const block = cssSrc.slice(start, start + 4000);
+  check('スクロール前提の overflow:auto を使わない', !block.includes('overflow: auto') && !block.includes('overflow:auto'));
+  check('低い画面向けの調整がある', block.includes('@media (max-height: 420px)'));
+}
+
+console.log(`\n結果: ${passed} passed, ${failed} failed`);
+process.exit(failed > 0 ? 1 : 0);

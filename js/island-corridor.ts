@@ -15,6 +15,267 @@ let shrineQuizzes: any[]   = [];
 let shrineAnswers: any[]   = [];
 let shrineStageNo: number | null = null;
 
+/* ---------------------------------------------------------
+   学びの回廊のごほうび箱 (2026/12/17 仕様確定・実装)
+   全問正解したときだけ奥の扉が開き、まっすぐ進むと
+   大きい箱・中くらいの箱・小さい箱から1つ選べる。
+   中身は家具 / 星1〜5の装備 / きずぐすりで、星5は約5%
+   (頭・服・足のどれか1品)。一番ハズレはきずぐすり。
+   2問以下は扉が開かず従来のコイン報酬のまま。節目報酬は無い。
+   箱の大きさで中身の確率は変えない(選ぶ楽しさだけ)。
+   セーブ形式は変えない: 付与した時点で通常の所持品として保存する。
+--------------------------------------------------------- */
+const CORRIDOR_REWARD_TABLE = {
+  star5Chance: 0.05,      // 星5装備(頭・服・足から等確率で1品)
+  furnitureChance: 0.30,  // 家具
+  equipChance: 0.45,      // 星1〜4装備(下の重みで星を引く)
+  potionChance: 0.20,     // きずぐすり(一番ハズレ)
+  equipRarityWeights: [15, 13, 10, 7], // 星1 / 星2 / 星3 / 星4
+};
+window.CORRIDOR_REWARD_TABLE = CORRIDOR_REWARD_TABLE;
+
+type CorridorRewardRoll =
+  | { kind: 'star5'; rarity: 5; part: string }
+  | { kind: 'equip'; rarity: number; part: string }
+  | { kind: 'furniture' }
+  | { kind: 'potion' };
+
+/** ごほうび箱の中身を1回引く。rng はテスト・撮影で差し替えられるよう引数にする */
+function rollCorridorReward(rng: () => number = Math.random): CorridorRewardRoll {
+  const parts = ['頭', '服', '足'];
+  const r = rng();
+  const t = CORRIDOR_REWARD_TABLE;
+  if (r < t.star5Chance) {
+    return { kind: 'star5', rarity: 5, part: parts[Math.min(2, Math.floor(rng() * 3))]! };
+  }
+  if (r < t.star5Chance + t.furnitureChance) return { kind: 'furniture' };
+  if (r < t.star5Chance + t.furnitureChance + t.equipChance) {
+    const weights = t.equipRarityWeights;
+    const total = weights.reduce((a, b) => a + b, 0);
+    let x = rng() * total;
+    let rarity = 1;
+    for (let i = 0; i < weights.length; i++) {
+      x -= weights[i]!;
+      if (x < 0) { rarity = i + 1; break; }
+      rarity = i + 1;
+    }
+    return { kind: 'equip', rarity, part: parts[Math.min(2, Math.floor(rng() * 3))]! };
+  }
+  return { kind: 'potion' };
+}
+window.rollCorridorReward = rollCorridorReward;
+
+interface CorridorRewardGranted {
+  kind: string;
+  icon: string;
+  title: string;
+  bodyHtml: string;
+  isStar5: boolean;
+}
+
+/** 引いた中身を実際に渡す。渡した時点でセーブする(演出中に閉じても失わない) */
+function grantCorridorReward(roll: CorridorRewardRoll): CorridorRewardGranted {
+  const w: any = window as any;
+  if (roll.kind === 'furniture') {
+    const key = (typeof w.rollChestFurnitureKey === 'function') ? w.rollChestFurnitureKey() : null;
+    if (key && typeof w.grantDecorationItem === 'function' && w.grantDecorationItem(key, 1)) {
+      const def = (typeof w.getDecorationItemDef === 'function') ? w.getDecorationItemDef(key) : null;
+      const label = def ? (def.label || def.name || key) : key;
+      if (typeof saveGame === 'function') saveGame(false);
+      return {
+        kind: 'furniture', icon: '家', isStar5: false,
+        title: '家具を てにいれた！',
+        bodyHtml: `家具「${escapeHtml(label)}」を てにいれた！<br>島に かざれるよ。`,
+      };
+    }
+    // 家具を出せない環境では報酬ゼロにせず星3装備に振り替える
+    return grantCorridorReward({ kind: 'equip', rarity: 3, part: '服' });
+  }
+  if (roll.kind === 'potion') {
+    if (typeof consumables !== 'undefined' && consumables) consumables.potion += 1;
+    if (typeof saveGame === 'function') saveGame(false);
+    return {
+      kind: 'potion', icon: '傷', isStar5: false,
+      title: 'きずぐすりを てにいれた！',
+      bodyHtml: 'きずぐすりを 1つ てにいれた！<br>つぎは もっと いいものが 出るかも。',
+    };
+  }
+  const item = (typeof w.createEquipItem === 'function')
+    ? w.createEquipItem(roll.rarity, undefined, roll.part) : null;
+  if (!item) return grantCorridorReward({ kind: 'potion' });
+  if (Array.isArray(w.playerEquipInventory)) w.playerEquipInventory.push(item);
+  if (typeof saveGame === 'function') saveGame(false);
+  const stars = '★'.repeat(item.rarity) + '☆'.repeat(Math.max(0, 5 - item.rarity));
+  const partLabel = item.part === '頭' ? 'あたま' : item.part === '服' ? 'からだ' : 'あし';
+  const statLabel = [
+    item.atkBonus ? `こうげきりょく+${item.atkBonus}` : '',
+    item.hpBonus ? `HP+${item.hpBonus}` : '',
+  ].filter(Boolean).join(' ');
+  const effectLabel = (typeof w.getEquipEffectLabels === 'function')
+    ? w.getEquipEffectLabels(item).join(' / ') : '';
+  return {
+    kind: roll.kind, icon: roll.kind === 'star5' ? '★' : '装', isStar5: roll.kind === 'star5',
+    title: roll.kind === 'star5' ? '星5そうびを てにいれた！' : 'そうびを てにいれた！',
+    bodyHtml: `「${escapeHtml(item.name)}」を てにいれた！<br>${stars} ${partLabel}そうび${statLabel ? `・${escapeHtml(statLabel)}` : ''}${effectLabel ? `<br>${escapeHtml(effectLabel)}` : ''}`,
+  };
+}
+window.grantCorridorReward = grantCorridorReward;
+
+/** 全問正解後の進行状態。null=通常 / 'door'=扉が開いて箱へ向かう / 'choosing' / 'effect' */
+let corridorRewardPhase: string | null = null;
+function corridorRewardPending(): boolean { return corridorRewardPhase === 'door'; }
+window.corridorRewardPending = corridorRewardPending;
+function resetCorridorRewardState(): void {
+  corridorRewardPhase = null;
+  const modal = document.getElementById('corridor-box-modal');
+  if (modal) modal.style.display = 'none';
+  const fx = document.getElementById('corridor-star5-effect');
+  if (fx) fx.classList.remove('show');
+}
+window.resetCorridorRewardState = resetCorridorRewardState;
+
+/** 全問正解の結果を閉じたあと: 奥の扉を開け、箱を置いて歩いてもらう */
+function beginCorridorRewardDoor(): void {
+  corridorRewardPhase = 'door';
+  const w: any = window as any;
+  if (typeof w.openShrineDoor === 'function') w.openShrineDoor();
+  if (typeof w.spawnCorridorRewardBoxes === 'function') w.spawnCorridorRewardBoxes();
+  if (typeof showToast === 'function') {
+    showToast('奥の扉が開いた！ まっすぐ進んで 箱を1つ選ぼう');
+  }
+}
+window.beginCorridorRewardDoor = beginCorridorRewardDoor;
+
+/** 箱に近づいたら選択モーダルを開く(maze-generate.ts の近接判定から呼ばれる) */
+function openCorridorRewardBoxes(): void {
+  if (corridorRewardPhase !== 'door') return;
+  corridorRewardPhase = 'choosing';
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  window.dialogueOpen = true;
+  const modal = document.getElementById('corridor-box-modal')!;
+  modal.style.display = 'flex';
+  modal.querySelectorAll('button[data-box-size]').forEach(btn => {
+    (btn as HTMLElement).onclick = () => {
+      const size = (btn as HTMLElement).dataset.boxSize || 'medium';
+      modal.style.display = 'none';
+      chooseCorridorRewardBox(size);
+    };
+  });
+}
+window.openCorridorRewardBoxes = openCorridorRewardBoxes;
+
+function chooseCorridorRewardBox(size: string): void {
+  if (corridorRewardPhase !== 'choosing') return;
+  corridorRewardPhase = 'effect';
+  const w: any = window as any;
+  w.corridorChosenBoxSize = size;
+  if (typeof w.openCorridorRewardBoxLid === 'function') w.openCorridorRewardBoxLid(size);
+  if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
+  const granted = grantCorridorReward(rollCorridorReward());
+  if (granted.isStar5) {
+    playCorridorStar5Effect(() => showCorridorRewardResult(granted));
+  } else {
+    showCorridorRewardResult(granted);
+  }
+}
+window.chooseCorridorRewardBox = chooseCorridorRewardBox;
+
+/**
+ * 星5当選演出: 光があふれ、主人公が驚いて吹っ飛ぶ。
+ * 画面のゆれ設定(なし/よわい/ふつう)で吹っ飛び量を変え、
+ * reduced-motion では吹っ飛ばず光のフェードだけにする。
+ */
+function playCorridorStar5Effect(onDone: () => void): void {
+  const w: any = window as any;
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  window.dialogueOpen = true;
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  const reduced = !!(window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const shakeScale = (typeof w.getScreenShakeScale === 'function') ? w.getScreenShakeScale() : 1;
+  const amp = reduced ? 0 : Math.max(0, Math.min(1, shakeScale));
+  const flashScale = (typeof w.getFlashScale === 'function') ? w.getFlashScale() : 1;
+
+  const fx = document.getElementById('corridor-star5-effect');
+  if (fx) {
+    fx.style.setProperty('--corridor-flash', String(reduced ? Math.min(flashScale, 0.4) : flashScale));
+    const particles = fx.querySelector('.corridor-star5-particles');
+    if (particles) {
+      particles.innerHTML = '';
+      const count = reduced ? 0 : 42;
+      for (let i = 0; i < count; i++) {
+        const s = document.createElement('span');
+        const angle = (i / count) * Math.PI * 2 + (i % 5) * 0.13;
+        const dist = 34 + (i % 7) * 9;
+        s.style.setProperty('--px', `${Math.cos(angle) * dist}vmin`);
+        s.style.setProperty('--py', `${Math.sin(angle) * dist * 0.72}vmin`);
+        s.style.setProperty('--pd', `${(i % 9) * 0.045}s`);
+        s.style.setProperty('--ps', `${5 + (i % 4) * 3}px`);
+        particles.appendChild(s);
+      }
+    }
+    fx.classList.remove('show');
+    void (fx as HTMLElement).offsetWidth; // アニメーションを最初から再生する
+    fx.classList.add('show');
+  }
+
+  const player = w.player;
+  const duration = reduced ? 1000 : 2100;
+  const start = performance.now();
+  const from = player ? {
+    x: player.position.x, y: player.position.y, z: player.position.z,
+    rotX: player.rotation.x,
+  } : null;
+  const tick = () => {
+    const t = Math.min(1, (performance.now() - start) / duration);
+    if (player && from && amp > 0) {
+      // 前半で後ろへ吹っ飛んで着地し、後半は起き上がって余韻を残す
+      const fly = Math.min(1, t / 0.42);
+      const easeOut = 1 - Math.pow(1 - fly, 3);
+      player.position.z = from.z + 2.5 * amp * easeOut;
+      player.position.y = from.y + Math.sin(Math.PI * fly) * 1.55 * amp;
+      player.rotation.x = from.rotX - Math.sin(Math.PI * fly) * 1.05 * amp;
+      if (t > 0.42 && t < 0.62) {
+        const bounce = Math.sin(Math.PI * (t - 0.42) / 0.2);
+        player.position.y = from.y + bounce * 0.16 * amp;
+      }
+    }
+    if (t < 1) { requestAnimationFrame(tick); return; }
+    if (player && from) {
+      player.position.y = from.y;
+      player.rotation.x = from.rotX;
+    }
+    if (fx) fx.classList.remove('show');
+    onDone();
+  };
+  requestAnimationFrame(tick);
+}
+window.playCorridorStar5Effect = playCorridorStar5Effect;
+
+/** 箱の中身の発表。閉じると回廊を出て元の場所へ戻る */
+function showCorridorRewardResult(granted: CorridorRewardGranted): void {
+  corridorRewardPhase = null;
+  if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
+  window.dialogueOpen = true;
+  const modal = document.getElementById('shrine-result-modal')!;
+  const icon = document.getElementById('shrine-result-icon')!;
+  const title = document.getElementById('shrine-result-title')!;
+  const body = document.getElementById('shrine-result-body')!;
+  const closeBtn = document.getElementById('btn-shrine-result-close')!;
+  icon.textContent = granted.icon;
+  title.textContent = granted.title;
+  body.innerHTML = granted.bodyHtml;
+  modal.style.display = 'flex';
+  closeBtn.onclick = () => {
+    modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active');
+    window.dialogueOpen = false;
+    exitShrineArena();
+  };
+}
+window.showCorridorRewardResult = showCorridorRewardResult;
+
 /** 学びの回廊の入口があるステージ番号の台帳 (2026/12/09 追加)。
  *  maze-stage*.ts の spawnCorridorEntrance 呼び出しと対応する。入口を増減したら
  *  ここも直すこと(test_todo_rewards が呼び出し側と突き合わせて検査する)。
@@ -232,8 +493,9 @@ function finishShrineQuiz() {
     updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     if (typeof shineShrineHonden === 'function') shineShrineHonden();
+    // 2026/12/17: 全問正解だけ奥の扉が開き、まっすぐ進んで箱を1つ選べる
     showShrineResult(true, () => {
-      exitShrineArena();
+      beginCorridorRewardDoor();
     }, null, correctCount);
   } else if (correctCount >= 1) {
     const rewardCoins = correctCount * 50;
@@ -265,7 +527,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   if (isFullClear) {
     icon.textContent = '★';
     title.textContent = '全問正解！';
-    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱・中くらいの箱・小さい箱から選べるよ。家具や星1〜5の装備が出るよ（星5はごくまれ）。一番ハズレはきずぐすりだよ。';
+    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱・中くらいの箱・小さい箱から1つ選べるよ。家具や星1〜5の装備が出るよ（星5は約5%）。一番ハズレはきずぐすりだよ。';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else if (correctCount === 0) {
     // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す
@@ -300,6 +562,7 @@ window.showShrineResult = showShrineResult;
 function exitShrineArena() {
   shrineQuizzes = [];
   shrineAnswers = [];
+  resetCorridorRewardState();
   const el = document.getElementById('minimap-wrap')!;
   if (el) el.style.display = '';
   if (typeof reloadCurrentStage === 'function') reloadCurrentStage(shrineStageNo!);

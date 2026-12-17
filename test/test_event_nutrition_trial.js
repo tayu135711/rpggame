@@ -148,5 +148,12 @@ check('プリンは倒れていた描写で、死ぬ描写にしない',
   eventSrc.includes('冷蔵庫の前で倒れていた') && !eventSrc.includes('プリンが死'));
 check('最後は保存を学び直して解決する', eventSrc.includes('保存の決まり、覚え直すよ'));
 
+check('証拠集めはフィールド探索(歩いて集める)',
+  eventSrc.includes('nt-field') && eventSrc.includes('村を歩いて証拠を集めよう'));
+check('移動はキー・十字ボタン・タップの3通り',
+  eventSrc.includes('data-nt-dir') && eventSrc.includes('keydown') && eventSrc.includes('pointerdown'));
+check('近づくと調べられ、集めたら集会所へ戻る',
+  eventSrc.includes('議論の場へ戻る') && eventSrc.includes('nearestSpot'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

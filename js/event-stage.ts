@@ -860,6 +860,7 @@ function openNutritionTrialEvent(): void {
   const acts = storyMode ? NUTRITION_TRIAL_ACTS : [shortAct];
   let actIndex = 0;
   let wrongCount = 0;
+  const fieldPos = { x: 50, y: 88 };
   const act = () => acts[Math.min(actIndex, acts.length - 1)]!;
 
   const overlay = document.createElement('div');
@@ -876,7 +877,9 @@ function openNutritionTrialEvent(): void {
   };
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+  let fieldCleanup: (() => void) | null = null;
   const render = (title: string, bodyHtml: string, footHtml: string) => {
+    if (fieldCleanup) { fieldCleanup(); fieldCleanup = null; }
     overlay.innerHTML = `
       <div class="nutrition-trial-box" role="dialog" aria-label="証拠で解く栄養村">
         <div class="nutrition-trial-head">
@@ -982,24 +985,183 @@ function openNutritionTrialEvent(): void {
     </svg>`;
   };
 
+  // 2026/12/17 追加(ユーザー要望): 証拠集めは村のフィールドを実際に歩いて集める。
+  // 移動は WASD/矢印キー、画面の十字ボタン、行きたい場所をタップ、の3通り。
+  // 証拠の場所に近づくと「調べる」が出て、全部集めたら集会所へ戻って議論する。
+  const FIELD_SPOTS = [
+    { x: 16, y: 34 }, { x: 84, y: 34 }, { x: 16, y: 76 }, { x: 84, y: 76 },
+  ];
   const showEvidence = (note = '') => {
-    const cards = act().evidence.map((ev) => {
+    const a = act();
+    const spotsHtml = a.evidence.map((ev, i) => {
+      const pos = FIELD_SPOTS[i % FIELD_SPOTS.length]!;
       const got = collected.has(ev.id);
-      return `
-      <button type="button" class="nutrition-trial-card${got ? ' got' : ''}" data-nt-action="collect" data-nt-id="${ev.id}">
+      return `<div class="nt-field-spot${got ? ' got' : ''}" data-nt-spot="${ev.id}"
+        style="left:${pos.x}%;top:${pos.y}%">
         ${evidenceIcon(ev.id)}
-        <span class="nt-card-texts">
-          <span class="nutrition-trial-card-spot">${got ? '✓ ' : ''}${esc(ev.spot)}</span>
-          ${got ? `<span class="nutrition-trial-card-name">${esc(ev.name)}</span><span class="nutrition-trial-card-text">${esc(ev.text)}</span>` : '<span class="nutrition-trial-card-text">調べると証拠が手に入るよ</span>'}
-        </span>
-      </button>`;
+        <span class="nt-field-spot-name">${got ? '✓ ' : ''}${esc(ev.spot.replace(/を見る$/, ''))}</span>
+      </div>`;
     }).join('');
-    const all = collected.size >= act().evidence.length;
-    render(storyMode ? `${act().title} 証拠集め` : '証拠を集める', `
-      <p class="nutrition-trial-lead">気になるところを調べて、証拠を集めよう。（${collected.size}/${act().evidence.length}）</p>
-      <div class="nutrition-trial-grid">${cards}</div>
-      ${note ? `<p class="nutrition-trial-note">${esc(note)}</p>` : ''}`,
-      `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-confront" ${all ? '' : 'disabled'}>${all ? 'うその証言に突きつける' : '証拠を全部集めよう'}</button>`);
+    const hudHtml = a.evidence.map((ev) =>
+      `<span class="nt-field-hud-item${collected.has(ev.id) ? ' got' : ''}">${evidenceIcon(ev.id)}</span>`).join('');
+    render(storyMode ? `${a.title} 証拠集め` : '証拠を集める', `
+      <p class="nutrition-trial-lead">村を歩いて証拠を集めよう。近づくと調べられるよ。（${collected.size}/${a.evidence.length}）</p>
+      <div class="nt-field" data-nt-field>
+        <div class="nt-field-hall"><span>集会所</span></div>
+        <div class="nt-field-house h1"></div>
+        <div class="nt-field-house h2"></div>
+        <div class="nt-field-tree t1"></div>
+        <div class="nt-field-tree t2"></div>
+        <div class="nt-field-tree t3"></div>
+        ${spotsHtml}
+        <div class="nt-field-player" data-nt-player><div class="nt-field-player-cap"></div></div>
+        <div class="nt-field-dpad">
+          <button type="button" data-nt-dir="up" aria-label="上へ">▲</button>
+          <button type="button" data-nt-dir="left" aria-label="左へ">◀</button>
+          <button type="button" data-nt-dir="down" aria-label="下へ">▼</button>
+          <button type="button" data-nt-dir="right" aria-label="右へ">▶</button>
+        </div>
+      </div>
+      <div class="nt-field-bar">
+        <span class="nt-field-hud">${hudHtml}</span>
+        <span class="nt-field-note">${esc(note || '証拠の場所へ歩いて行こう')}</span>
+        <span class="nt-field-prompt" data-nt-prompt></span>
+      </div>`,
+      `<span class="nt-field-help">移動: WASD / 矢印キー / 十字ボタン / タップ　調べる: Eキー</span>`);
+
+    const fieldEl = overlay.querySelector<HTMLElement>('[data-nt-field]');
+    const playerEl = overlay.querySelector<HTMLElement>('[data-nt-player]');
+    const promptEl = overlay.querySelector<HTMLElement>('[data-nt-prompt]');
+    if (!fieldEl || !playerEl || !promptEl) return;
+    const pos = fieldPos;
+    let target: { x: number; y: number } | null = null;
+    const keys = new Set<string>();
+    let raf = 0;
+    let last = performance.now();
+    let promptKey = '';
+    const solids = [
+      { x1: 38, y1: 4, x2: 62, y2: 20 },   // 集会所
+      { x1: 30, y1: 40, x2: 42, y2: 56 },  // 家1
+      { x1: 58, y1: 40, x2: 70, y2: 56 },  // 家2
+    ];
+    const blocked = (x: number, y: number) =>
+      x < 5 || x > 95 || y < 10 || y > 94 ||
+      solids.some((r) => x > r.x1 && x < r.x2 && y > r.y1 && y < r.y2);
+    const nearestSpot = () => {
+      let best: { id: string; dist: number } | null = null;
+      a.evidence.forEach((ev, i) => {
+        if (collected.has(ev.id)) return;
+        const sp = FIELD_SPOTS[i % FIELD_SPOTS.length]!;
+        const dist = Math.hypot(pos.x - sp.x, (pos.y - sp.y) * 1.6);
+        if (!best || dist < best.dist) best = { id: ev.id, dist };
+      });
+      return best as { id: string; dist: number } | null;
+    };
+    const updatePrompt = () => {
+      const near = nearestSpot();
+      const all = collected.size >= a.evidence.length;
+      const hallDist = Math.hypot(pos.x - 50, (pos.y - 24) * 1.6);
+      let key = '';
+      let html = '';
+      if (near && near.dist < 15) {
+        key = `collect:${near.id}`;
+        const ev = a.evidence.find((e) => e.id === near!.id);
+        html = `<button type="button" class="nutrition-trial-main-btn nt-field-action" data-nt-action="collect" data-nt-id="${near.id}">${esc(ev ? ev.spot : '調べる')}</button>`;
+      } else if (all && hallDist < 17) {
+        key = 'confront';
+        html = `<button type="button" class="nutrition-trial-main-btn nt-field-action" data-nt-action="to-confront">議論の場へ戻る</button>`;
+      } else if (all) {
+        key = 'go-hall';
+        html = `<span class="nt-field-guide">集会所へ戻ろう</span>`;
+      }
+      if (key !== promptKey) {
+        promptKey = key;
+        promptEl.innerHTML = html;
+        promptEl.querySelectorAll<HTMLElement>('[data-nt-action]').forEach((btn) => {
+          btn.addEventListener('click', () => onAction(btn.dataset.ntAction || '', btn.dataset.ntId || ''));
+        });
+        fieldEl.querySelectorAll<HTMLElement>('[data-nt-spot]').forEach((el) => {
+          el.classList.toggle('near', !!near && near.dist < 15 && el.dataset.ntSpot === near.id);
+        });
+        fieldEl.classList.toggle('hall-ready', all);
+      }
+    };
+    const step = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      let vx = 0;
+      let vy = 0;
+      if (keys.has('left')) vx -= 1;
+      if (keys.has('right')) vx += 1;
+      if (keys.has('up')) vy -= 1;
+      if (keys.has('down')) vy += 1;
+      if ((vx || vy) && target) target = null;
+      if (!vx && !vy && target) {
+        const dx = target.x - pos.x;
+        const dy = target.y - pos.y;
+        if (Math.hypot(dx, dy) < 1.2) target = null;
+        else { vx = dx; vy = dy; }
+      }
+      if (vx || vy) {
+        const len = Math.hypot(vx, vy) || 1;
+        const speed = 56 * dt;
+        const nx = pos.x + (vx / len) * speed;
+        const ny = pos.y + (vy / len) * speed * 0.72;
+        if (!blocked(nx, pos.y)) pos.x = nx;
+        if (!blocked(pos.x, ny)) pos.y = ny;
+        playerEl.classList.add('walking');
+      } else {
+        playerEl.classList.remove('walking');
+      }
+      playerEl.style.left = `${pos.x}%`;
+      playerEl.style.top = `${pos.y}%`;
+      updatePrompt();
+      raf = requestAnimationFrame(step);
+    };
+    const keyMap: Record<string, string> = {
+      ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+      w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      const dir = keyMap[e.key];
+      if (dir) { keys.add(dir); e.preventDefault(); return; }
+      if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+        const btn = promptEl.querySelector<HTMLElement>('[data-nt-action]');
+        if (btn) { btn.click(); e.preventDefault(); }
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const dir = keyMap[e.key];
+      if (dir) keys.delete(dir);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    fieldEl.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('[data-nt-dir]')) return;
+      const rect = fieldEl.getBoundingClientRect();
+      target = {
+        x: ((e.clientX - rect.left) / rect.width) * 100,
+        y: ((e.clientY - rect.top) / rect.height) * 100,
+      };
+    });
+    overlay.querySelectorAll<HTMLElement>('[data-nt-dir]').forEach((btn) => {
+      const dir = btn.dataset.ntDir || '';
+      const on = (e: Event) => { keys.add(dir); e.preventDefault(); };
+      const off = () => keys.delete(dir);
+      btn.addEventListener('pointerdown', on);
+      btn.addEventListener('pointerup', off);
+      btn.addEventListener('pointerleave', off);
+      btn.addEventListener('pointercancel', off);
+    });
+    playerEl.style.left = `${pos.x}%`;
+    playerEl.style.top = `${pos.y}%`;
+    updatePrompt();
+    raf = requestAnimationFrame(step);
+    fieldCleanup = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   };
 
   // 2026/12/17 追加(ユーザー要望): 突きつけ場面は村の集会所で向かい合って
@@ -1099,6 +1261,7 @@ function openNutritionTrialEvent(): void {
     }
     if (action === 'next-act') {
       actIndex++;
+      fieldPos.x = 50; fieldPos.y = 88;
       collected.clear();
       wrongCount = 0;
       sfx('cursor');
@@ -1110,7 +1273,7 @@ function openNutritionTrialEvent(): void {
       const ev = act().evidence.find((e) => e.id === id);
       if (!ev) return;
       if (!collected.has(id)) { collected.add(id); sfx('chest'); }
-      showEvidence(`「${ev.name}」を手に入れた！`);
+      showEvidence(`「${ev.name}」を手に入れた！ ${ev.text}`);
       return;
     }
     if (action === 'to-confront') {

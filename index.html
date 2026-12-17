@@ -1389,6 +1389,36 @@
   </div>
 </div>
 
+<!-- 学びの回廊 ごほうび箱の選択 (2026/12/17 追加。全問正解のときだけ) -->
+<div id="corridor-box-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="ごほうびの箱">
+  <div id="corridor-box-box" class="modal-box tag-panel">
+    <div id="corridor-box-title" class="modal-title display">ごほうびの箱</div>
+    <div id="corridor-box-body">どれか1つ選んでね。<br>家具や星1〜5の装備が出るよ（星5は約5%）。<br>一番ハズレはきずぐすりだよ。</div>
+    <div id="corridor-box-choices">
+      <button class="btn corridor-box-choice" data-box-size="large">
+        <span class="corridor-chest corridor-chest-large" aria-hidden="true"></span>
+        <span class="corridor-box-label">大きい箱</span>
+      </button>
+      <button class="btn corridor-box-choice" data-box-size="medium">
+        <span class="corridor-chest corridor-chest-medium" aria-hidden="true"></span>
+        <span class="corridor-box-label">中くらいの箱</span>
+      </button>
+      <button class="btn corridor-box-choice" data-box-size="small">
+        <span class="corridor-chest corridor-chest-small" aria-hidden="true"></span>
+        <span class="corridor-box-label">小さい箱</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 学びの回廊 星5当選演出 (2026/12/17 追加。光があふれる) -->
+<div id="corridor-star5-effect" aria-hidden="true">
+  <div class="corridor-star5-rays"></div>
+  <div class="corridor-star5-core"></div>
+  <div class="corridor-star5-particles"></div>
+  <div class="corridor-star5-caption">★5 そうび！</div>
+</div>
+
 <!-- ========================================================
      アイテムショップモーダル (2026/07/25 追加)
      もうひとつの家: ステージ2クリアで解放され、コインできずぐすりを買える

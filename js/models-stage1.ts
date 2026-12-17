@@ -362,11 +362,14 @@ function buildMatchaRoll() {
   g.add(innerRoll);
 
   const spiralMat = new THREE.MeshStandardMaterial({ color: 0x4a7c3f, flatShading: true });
+  // 2026/12/17 修正(全キャラ顔点検): 渦の四角(中心x=0.1・一辺0.15)が
+  // 右目の中心(x=0.16)と重なり、目が四角に食い込んで半分隠れて見えた。
+  // 四角を小さくして中央(x=0)へ寄せ、目・口と重ならないようにする。
   const spiral = new THREE.Mesh(
-    new THREE.BoxGeometry(0.15, 0.15, 0.43),
+    new THREE.BoxGeometry(0.12, 0.12, 0.42),
     spiralMat
   );
-  spiral.position.set(0.1, 0.6, 0);
+  spiral.position.set(0, 0.62, 0);
   g.add(spiral);
 
   // 目 (2026/07/28 修正: 大きなキラキラ目+ハイライトに変更)

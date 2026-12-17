@@ -1735,7 +1735,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/17 追加: GLB素材6点の新種3体の専用とくぎ。
   'かがみもちさま':       { role: 'buff', name: '新年のめでたい号令', atkBuffMult: 1.25, defBuffMult: 0.85, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを上げ、うけるダメージを 3ターンへらす' },
   'えびにぎり坊や':       { role: 'attack', name: 'ぷりぷりえびラッシュ', dmgMult: 1.35, mpCost: 10, effectElement: 'water', motion: 'jump', desc: '単体に ぷりぷりの連続こうげき' },
-  'たまごにぎり坊や':     { role: 'heal', name: 'ふんわり玉子ケア', healPct: 0.42, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  'たまごにぎり坊や':     { role: 'heal', name: 'ふんわり玉子ケア', healPct: 0.5, target: 'single', targetKind: 'alive', mpCost: 9, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */

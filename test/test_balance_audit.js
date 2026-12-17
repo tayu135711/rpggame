@@ -366,7 +366,7 @@ for (const r of stageRows) {
 // S6 (うに大王) は中盤で、水ボスの自己回復 (期待値で最大HPの4%/ターン)
 // と相性不利編成が重なって長くなる別種の外れ値。この集合が変わったら再監査すること。
 const longStages = stageRows.filter((r) => r.ttk > 40).map((r) => r.stage);
-check(JSON.stringify(longStages) === JSON.stringify([6, 17]), `撃破40ターン超は既知の S6/S17 のみ (現在: ${longStages.join(',') || 'なし'})`);
+check(JSON.stringify(longStages) === JSON.stringify([17]), `撃破40ターン超は既知の S17 のみ (2026/12/17 GLB新種でS6編成が強くなり外れた) (現在: ${longStages.join(',') || 'なし'})`);
 // 雑魚プールの実効HP (単調性の目安)
 console.log('=== 雑魚プール実効HP (scaleEnemyHp後・中央値) ===');
 let prevMed = 0;

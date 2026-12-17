@@ -2124,7 +2124,7 @@ function loadGame(showMsg: boolean = true): boolean {
   // 2026/12/03 修正(第1周B): typeof だけだと NaN・負数が通る。NaN の薬は表示と
   // 使用判定を壊すので、0以上の整数に収める(無ければ今の値・0のまま)。
   if (typeof consumables !== 'undefined') {
-    const c = (data.consumables && typeof data.consumables === 'object' && !Array.isArray(data.consumables)) ? data.consumables : {};
+    const c: Record<string, unknown> = (data.consumables && typeof data.consumables === 'object' && !Array.isArray(data.consumables)) ? data.consumables as Record<string, unknown> : {};
     const countOr = (v: unknown, fallback: number): number => Math.max(0, Math.floor(numOr(v, fallback)));
     consumables.potion = countOr(c.potion, consumables.potion);
     consumables.revive = countOr(c.revive, consumables.revive);

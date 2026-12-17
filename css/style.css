@@ -11262,6 +11262,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
+.denpa-def-note {
+  color: rgba(180, 205, 255, 0.85);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  margin-left: 6px;
+  white-space: nowrap;
+}
 .denpa-gain {
   color: var(--c-green-200);
   font-size: var(--fs-xs);

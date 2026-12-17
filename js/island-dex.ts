@@ -86,8 +86,12 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const maxHp = fighter.maxHp;
   const maxMp = fighter.maxMp || 0;
   const atk = fighter.atk;
-  // 2026/12/16 修正(判断待ち対応): ぼうぎょ力というステータスは実判定に無いため
-  // 数値を出さず軽減の実態を示し、すばやさは行動順判定と同じ基礎値(getBaseSpeed)を出す。
+  // 2026/12/17 修正: ぼうぎょもHP・MP・こうげき・すばやさと同じ数値ステータスで出す
+  // (共通定義 getDefenseStat)。うけるダメージの割合はステータス確認のときだけ短く添える。
+  // すばやさは行動順判定と同じ基礎値(getBaseSpeed)を出す。
+  const defOf = (f: any) => (typeof window.getDefenseStat === 'function')
+    ? window.getDefenseStat(f) : Math.round((f.maxHp || 0) * 0.2 + (f.atk || 0) * 0.45);
+  const def = defOf(fighter);
   const spdOf = (f: any) => Math.round((typeof window.getBaseSpeed === 'function')
     ? window.getBaseSpeed(f) : (f.isTrainer ? 14 : 6 + (f.atk || 10) * 0.9));
   const spd = spdOf(fighter);
@@ -177,8 +181,11 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   if (elAtk) elAtk.textContent = String(atk);
   setBeforeAfter('denpa-before-atk', elGainAtk, r ? atk - r.atkGrow : atk, atk);
 
-  if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
-  setBeforeAfter('denpa-before-def', elGainDef, 0, 0);
+  if (elDef) elDef.textContent = String(def);
+  const defBefore = r ? defOf({ ...fighter, maxHp: maxHp - r.hpGrow, atk: atk - r.atkGrow }) : def;
+  setBeforeAfter('denpa-before-def', elGainDef, defBefore, def);
+  const elDefNote = document.getElementById('denpa-def-note');
+  if (elDefNote) elDefNote.textContent = isLevelUp ? '' : '（うけるダメージ100%）';
 
   if (elSpd) elSpd.textContent = String(spd);
   const spdBefore = r ? spdOf({ ...fighter, atk: atk - r.atkGrow }) : spd;
@@ -241,7 +248,7 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     if (elHp) elHp.textContent = String(fighter.maxHp);
     if (elMp) elMp.textContent = String(fighter.maxMp || 0);
     if (elAtk) elAtk.textContent = String(fighter.atk);
-    if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
+    if (elDef) elDef.textContent = String(defOf(fighter));
     if (elSpd) elSpd.textContent = String(spdOf(fighter));
     refreshDenpaPresentCounts();
     // loop54島: プレゼント成功で育成行(あと何回・合計)と鮮度の印が
@@ -1378,6 +1385,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
             <span>HP: ${Math.max(0, Math.ceil(sel.hp))}/${sel.maxHp}</span>
             <span>MP: ${typeof sel.mp === 'number' ? `${Math.max(0, Math.ceil(sel.mp))}/${sel.maxMp}` : '—'}</span>
             <span>こうげき: ${sel.atk}</span>
+            <span>ぼうぎょ: ${(typeof window.getDefenseStat === 'function') ? window.getDefenseStat(sel) : Math.round((sel.maxHp || 0) * 0.2 + (sel.atk || 0) * 0.45)}</span>
           </div>
           ${freshnessRowHtml}
           ${signatureRowHtml}

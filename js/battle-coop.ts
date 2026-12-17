@@ -1145,12 +1145,21 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     // 2026/12/11 修正(音の仕上げ): 突撃は全員が刀音(thrust)だったため、体の動きの風切り音にそろえた
     // 2026/12/16 修正: 前の突撃で的が倒れていたら、残りの突撃音も出さない
     // (ダメージは止まっていたが、音だけ残って当たっているように聞こえていた)。
-    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (!coopTargetAlive()) { coopEndedByKill = true; return; } if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('normal'); } });
+    // 2026/12/17 修正(夜間点検): 参加できない・途中で倒れた参加者は
+    // 突撃音も出さない(ダメージだけ止まって音が残っていた)。
+    events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (!coopTargetAlive()) { coopEndedByKill = true; return; } if (row.blocked || row.fighter.hp <= 0) return; if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('normal'); } });
     events.push({ at: coopStrikeImpactAt(i, n), run: () => {
       // 2026/12/10 仕様変更: 前の突撃で的が倒れていたら、乗り換えずにここで終了する。
       if (!coopTargetAlive()) { coopEndedByKill = true; return; }
       if (row.blocked) {
         log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)} は ${row.note}</span>`);
+        return;
+      }
+      // 2026/12/17 修正(夜間点検): 計画後に倒れた参加者は攻撃しない。
+      // 通常総攻撃は1人ごとに生存を見ていたが、連携攻撃は計画時の
+      // ダメージをそのまま当てていた(とげ反撃等で途中で倒れた場合)。
+      if (row.fighter.hp <= 0) {
+        log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)} は たおれているので 参加できない</span>`);
         return;
       }
       target.hp -= row.dmg;
@@ -1194,7 +1203,10 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     // 2026/12/10 仕様変更: 乱舞で的が倒れていたら、フィニッシュは行わない(乗り換えない)。
     if (!coopTargetAlive()) { coopEndedByKill = true; return; }
     if (balanced) shatterBalancedNutritionBurst();
-    if (plan.finisher > 0) {
+    // 2026/12/17 修正(夜間点検): 参加者全員が途中で倒れていたら
+    // フィニッシュも出さない(倒れた参加者だけの締めになっていた)。
+    const finisherAlive = plan.rows.some((row) => !row.blocked && row.fighter.hp > 0);
+    if (plan.finisher > 0 && finisherAlive) {
       target.hp -= plan.finisher;
       appliedFinisher = plan.finisher;
       if (target.hp <= 0) { coopKillingBlowDmg = plan.finisher; coopKillingBlowCrit = false; }

@@ -538,7 +538,8 @@ const islandBenches: any[] = [];
   islandScene.add(bench);
   islandBenches.push(bench);
 });
-// 2026/12/16 追加: ベンチ脇に Kenney「Cube Pets」(CC0)の猫・犬を配置する。
+// 2026/12/16 追加: Kenney「Cube Pets」(CC0)の猫・犬を配置する。
+// 2026/12/17 変更: 猫は釣り桟橋の付け根脇、犬はベンチ脇(models-villagers.ts)。
 // 素材到着前は手組みの簡易ペット、到着後に中身だけ素材姿へ替わる。
 if (typeof (window as any).placeKenneyIslandPets === 'function') {
   (window as any).placeKenneyIslandPets(islandScene);

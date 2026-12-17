@@ -20104,3 +20104,108 @@ body .ally-card.compact {
   .nt-presented { bottom: 5px; padding: 2px 11px 2px 4px; font-size: 13px; }
   .nt-presented .nt-evidence-icon { width: 28px; height: 28px; }
 }
+
+/* 2026/12/17 追加(要望): スクロールしないと全部見れない画面をなくす。
+   見た目選択は開始ボタンを下部に固定して常に見せ、本体を詰める。
+   島メニューは項目を2列に並べて一画面に収める。
+   数値・判定・報酬・解放条件・セーブ形式は変えない */
+#appearance-box { display: flex; flex-direction: column; }
+#appearance-box .appearance-body { flex: 1 1 auto; min-height: 0; }
+#appearance-box .appearance-footer {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 10px 24px 14px;
+  background: linear-gradient(180deg, rgba(24, 18, 43, .92), var(--c-violet-950));
+}
+@media (max-height: 760px) {
+  #appearance-box { padding: 14px 18px; }
+  #appearance-box .appearance-footer { bottom: -14px; margin: 0 -18px -14px; padding: 8px 18px 12px; }
+  .appearance-heading h2 { font-size: 20px; }
+  .appearance-body { margin: 10px 0 8px; gap: 12px; }
+  .appearance-stage { min-height: 200px; }
+  .appearance-controls { gap: 5px; }
+  .appearance-gender { min-height: 42px; }
+  .appearance-choice { padding: 5px 3px 6px; }
+  .appearance-choice-thumb { width: 54px; height: 54px; }
+  .appearance-choice-copy small { display: none; }
+}
+@media (max-height: 520px) {
+  #appearance-box .appearance-footer { bottom: -12px; margin: 0 -16px -12px; padding: 6px 16px 10px; }
+  .appearance-stage { min-height: 120px; }
+  .appearance-choice-thumb { width: 40px; height: 40px; }
+  .appearance-gender { min-height: 40px; }
+  #appearance-name-input { padding: 6px 9px; }
+  .appearance-name-note { display: none; }
+}
+
+#island-menu-dropdown-panel { width: min(560px, calc(100vw - 24px)); }
+#island-menu-dropdown-panel .island-menu-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#island-menu-dropdown-panel .island-menu-section-title { grid-column: 1 / -1; }
+#island-menu-dropdown-panel .btn { min-height: 42px; }
+@media (max-height: 520px) {
+  #island-menu-dropdown-panel { max-height: calc(100dvh - 76px); padding: 9px; gap: 8px; }
+  #island-menu-dropdown-panel .btn { min-height: 40px; padding: 5px 8px; }
+  #island-menu-dropdown-panel .menu-btn-desc { display: none; }
+  .island-menu-now { padding: 7px 9px; margin-bottom: 4px; }
+  .island-menu-section { padding-bottom: 6px; }
+}
+
+/* 2026/12/17 追記: 島メニューと見た目選択をさらに詰めて一画面に収める */
+#island-menu-dropdown-panel .menu-btn-desc { display: none; }
+#island-menu-dropdown-panel .btn { min-height: 40px; padding: 6px 9px; }
+#island-menu-dropdown-panel { gap: 8px; padding: 11px; }
+.island-menu-now { padding: 8px 10px; margin-bottom: 2px; }
+.island-menu-section { padding-bottom: 7px; }
+@media (max-height: 760px) {
+  .appearance-heading p { display: none; }
+  .appearance-stage { min-height: 180px; }
+  .appearance-choice-thumb { width: 48px; height: 48px; }
+}
+
+/* 2026/12/17 追記2: 島メニューの見出しと余白を詰め、見た目選択も一画面に収める */
+#island-menu-dropdown-panel { gap: 6px; padding: 9px; max-height: min(calc(100dvh - 76px), 660px); }
+#island-menu-dropdown-panel .island-menu-section { gap: 5px; padding-bottom: 5px; }
+#island-menu-dropdown-panel .island-menu-section-title { font-size: 12px; line-height: 1.2; }
+.island-menu-now { padding: 6px 9px; }
+.island-menu-now strong { font-size: 12px; line-height: 1.3; }
+@media (max-height: 760px) {
+  .appearance-body { margin: 8px 0 6px; }
+  .appearance-controls { gap: 4px; }
+  .appearance-group-label + div { margin-bottom: 2px; }
+}
+
+/* 2026/12/17 追記3: 高さの低い画面では島メニューを3列にし、見た目選択をさらに詰める */
+@media (max-height: 520px) {
+  #island-menu-dropdown-panel { width: min(700px, calc(100vw - 16px)); }
+  #island-menu-dropdown-panel .island-menu-section { grid-template-columns: 1fr 1fr 1fr; }
+  #island-menu-dropdown-panel .btn { font-size: 12px; padding: 4px 7px; }
+  .island-menu-now { display: none; }
+  .appearance-heading h2 { font-size: 15px; }
+  .appearance-body { grid-template-columns: minmax(100px, 24%) 1fr; gap: 10px; margin: 6px 0 4px; }
+  .appearance-stage { min-height: 100px; }
+  .appearance-choice-thumb { width: 34px; height: 34px; }
+  .appearance-choice { padding: 3px 2px 4px; }
+  .appearance-gender { min-height: 40px; font-size: 12px; }
+  #appearance-box { padding: 10px 14px; }
+  #appearance-box .appearance-footer { bottom: -10px; margin: 0 -14px -10px; padding: 5px 14px 8px; }
+}
+
+/* 2026/12/17 追記4: 高さの低い画面では島メニューを画面幅に収め、見た目選択のかみがたを横並びにする */
+@media (max-height: 520px) {
+  #island-menu-dropdown-panel { width: min(560px, calc(100vw - 16px)); }
+  #island-menu-dropdown-panel .island-menu-section { grid-template-columns: 1fr 1fr; }
+  #appearance-options { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .appearance-choice-copy strong { font-size: 12px; line-height: 1.2; }
+  .appearance-choice-thumb { width: 30px; height: 30px; }
+}
+
+/* 2026/12/17 追記5: 島メニューの最後の項目まで一画面に収める */
+#island-menu-dropdown-panel { max-height: min(calc(100dvh - 64px), 680px); }
+#island-menu-dropdown-panel .btn { min-height: 40px; }
+.island-menu-now-label { display: inline; margin-right: 6px; }
+.island-menu-now strong { display: inline; }

@@ -104,7 +104,6 @@
     'js/models-stage4-5-sculpt' + ext,
     'js/models-stage6-8-sculpt' + ext,
     'js/models-stage9-16-sculpt' + ext,
-    'js/models-dragon-glb' + ext,
     'js/models-stone-golem' + ext,
     'js/models-drowned-behemoth' + ext,
     'js/models-enemy-types' + ext,
@@ -121,6 +120,11 @@
   window.addEventListener('error', function (ev) {
     setStatus('読み込みで止まりました：' + (ev.message || ev.filename || '不明'), true);
   });
+
+  // 2026/12/17 修正(夜間点検): battle-scene 等が bare 参照する currentStageNo は
+  // 本体では maze-render が定義するが、このページは読み込まないため
+  // 「currentStageNo is not defined」になっていた。確認ページ用に用意する。
+  if (typeof window.currentStageNo === 'undefined') window.currentStageNo = null;
 
   function loadScriptsInOrder(paths) {
     return new Promise(function (resolve, reject) {

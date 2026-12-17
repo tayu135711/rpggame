@@ -56,6 +56,8 @@ for (const id of ['help-modal', 'cooking-modal']) {
 elements.set('party-modal', makeOverlay('party-modal', 'modal-overlay', true));
 elements.set('game-over-overlay', makeOverlay('game-over-overlay', 'modal-overlay', false));
 elements.set('dex-new-registration', makeOverlay('dex-new-registration', 'dex-popup', true));
+const nutritionOverlayEl = makeOverlay('nutrition-trial-overlay', 'nutrition-trial-overlay', true);
+elements.set('nutrition-trial-overlay', nutritionOverlayEl);
 const pvpOverlayEl = makeOverlay('pvp-room-overlay', 'pvp-overlay', false);
 pvpOverlayEl.hidden = true;
 elements.set('pvp-room-overlay', pvpOverlayEl);
@@ -181,6 +183,19 @@ elements.get('dex-new-registration').style.display = 'flex';
 assert.equal(isAnyOverlayVisible(), true);
 closeAllVisibleOverlays();
 assert.equal(elements.get('dex-new-registration').style.display, 'none');
+assert.equal(isAnyOverlayVisible(), false);
+
+// イベント106: inline display が空でも、DOMにある間は表示中として扱う。
+// 一括クローズでは display 直消しではなく「やめる」ボタン経由で閉じる。
+nutritionOverlayEl.style.display = '';
+let nutritionQuitClicked = 0;
+nutritionOverlayEl.__closeBtn.click = () => {
+  nutritionQuitClicked++;
+  nutritionOverlayEl.style.display = 'none';
+};
+assert.equal(isAnyOverlayVisible(), true);
+closeAllVisibleOverlays();
+assert.equal(nutritionQuitClicked, 1);
 assert.equal(isAnyOverlayVisible(), false);
 
 // PvPルーム: hidden=false で見えている扱い、一括クローズで hidden に戻る

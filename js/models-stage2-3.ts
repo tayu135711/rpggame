@@ -430,10 +430,17 @@ function buildYokanGeneral(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a1a10 : 0xffc94d });
   eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.16, 0.16].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+    // 2026/12/17 微調整(夜間点検): 目を大きくし、小さな口を足す
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
     eye.position.set(ex, 0.98, 0.37);
     g.add(eye);
   });
+  const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.04, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xd8a878, flatShading: true })
+  );
+  mouth.position.set(0, 0.82, 0.37);
+  g.add(mouth);
 
   // 背中の軍旗
   const pole = new THREE.Mesh(
@@ -736,20 +743,23 @@ function buildMelonGeneral(opts: { ally?: boolean } = {}) {
   body.castShadow = true;
   g.add(body);
 
-  // 網目模様 (トーラスを何本も交差させる)
-  const netMat = new THREE.MeshStandardMaterial({ color: 0xe8f0c8, flatShading: true });
-  for (let i = 0; i < 5; i++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.02, 6, 20), netMat);
+  // 網目模様 (トーラスを何本も交差させる。2026/12/17 修正・夜間点検:
+  // 管径0.02・淡色でほぼ見えず無地の緑玉に見えたため、管を太く・色を濃くし、
+  // 縦環を増やした。横環は球面に沿う半径へ直し、体の中に埋もれないようにした)
+  const netMat = new THREE.MeshStandardMaterial({ color: 0xdce8ae, flatShading: true });
+  for (let i = 0; i < 8; i++) {
+    // 縦環(経線)。旧rotation.x+rotation.zは全て同じ水平環に重なっていた
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.035, 6, 24), netMat);
     ring.position.y = 0.85;
+    ring.rotation.y = ((i + 0.5) / 8) * Math.PI;
+    g.add(ring);
+  }
+  [[0.52, 0.45], [0.66, 0.85], [0.52, 1.25]].forEach(([radius, y]) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.035, 6, 24), netMat);
+    ring.position.y = y;
     ring.rotation.x = Math.PI / 2;
-    ring.rotation.z = (i / 5) * Math.PI;
     g.add(ring);
-  }
-  for (let i = 0; i < 3; i++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5 - i * 0.15, 0.02, 6, 20), netMat);
-    ring.position.y = 0.35 + i * 0.5;
-    g.add(ring);
-  }
+  });
 
   // へた(将軍の兜がわり)
   const stemMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true });

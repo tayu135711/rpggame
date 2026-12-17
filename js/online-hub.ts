@@ -2053,6 +2053,8 @@ return `勝ち ${me.wins ?? 0} ／ 負け ${me.losses ?? 0}`;
 async function onlineRenderArenaHome(): Promise<void> {
 const body = document.getElementById('arena-body');
 if (!body) return;
+// 応答喪失・保存失敗で残ったアリーナ結果の控えを再送・再付与する
+void onlineProcessArenaResultPending();
 const seq = ++onlineArenaViewSeq;
 body.textContent = '';
 body.append(onlineStateCard('読み込み中……', { loading: true }));
@@ -2540,6 +2542,17 @@ return '';
 }
 }
 
+// 2026/12/17 夜間点検: 自分の行判定はサーバーの isSelf を優先する。
+// playerId は互換のため残っているが、伏せられても「あなた」印と順位が
+// 出るようにする（playerId照合はフォールバック）。
+function onlineArenaMyRankingIndex(ranking: any[]): number {
+const selfIndex = ranking.findIndex((r: any) => r && r.isSelf === true);
+if (selfIndex >= 0) return selfIndex;
+const cs = onlineCloud();
+const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
+return myId ? ranking.findIndex((r: any) => String((r && r.playerId) || '') === myId) : -1;
+}
+
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
 host.textContent = '読み込み中……';
 try {
@@ -2568,9 +2581,7 @@ if (ranking.length === 0) {
 host.append(onlineArenaEl2('p', 'arena-p', 'まだ記録がありません。'));
 return;
 }
-const cs = onlineCloud();
-const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
-const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
+const myIndex = onlineArenaMyRankingIndex(ranking);
 onlineArenaMyRankCache = myIndex >= 0 ? myIndex + 1 : null;
 await Promise.race([charWait, new Promise((resolve) => setTimeout(resolve, 5000))]);
 // 表彰台: 1位が中央で一番高く、2位・3位が左右に並ぶ。4位以下の一覧は出さない。
@@ -2931,46 +2942,123 @@ showToast(`${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}と対戦し
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
 }
 
-async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
-if (!onlineArenaMatchId) return { ok: false, rewardCoins: 0, wins: null, losses: null };
-const matchId = onlineArenaMatchId;
-onlineArenaMatchId = null;
+// 2026/12/17 夜間点検: アリーナ結果は送信前に控え(pending)を残す。
+// 応答喪失・通信失敗・保存失敗で、サーバー側の勝敗記録だけ残って
+// 報酬コインが恒久に消えていた（プレゼント・節目報酬と同じ控え方式）。
+const ONLINE_ARENA_RESULT_PENDING_KEY = 'kuutabi_arena_result_pending_v1';
+let onlineArenaResultPendingInFlight: Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> | null = null;
+
+function onlineArenaResultPending(): any {
 try {
-const res = await onlineApi('POST', '/api/v1/arena/results', { matchId, result});
+const raw = localStorage.getItem(ONLINE_ARENA_RESULT_PENDING_KEY);
+const pending = raw ? JSON.parse(raw) : null;
+return (pending && typeof pending.matchId === 'string'
+&& (pending.result === 'win' || pending.result === 'lose')) ? pending : null;
+} catch (err) { return null; }
+}
+
+function onlineArenaResultSetPending(value: any): void {
+try {
+if (value) localStorage.setItem(ONLINE_ARENA_RESULT_PENDING_KEY, JSON.stringify(value));
+else localStorage.removeItem(ONLINE_ARENA_RESULT_PENDING_KEY);
+} catch (err) { /* 控えが残せなくても送信自体は進める */ }
+}
+
+/** 報酬コインを付与して保存する。保存できたら控えを消して true。 */
+function onlineGrantArenaResultCoins(pending: any, reward: number): boolean {
+const w = window as any;
+const before = (typeof w.coins === 'number') ? w.coins : null;
+if (reward > 0 && before !== null) {
+w.coins += reward;
+try { if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI(); } catch (err) { /* noop */ }
+}
+let saved = true;
+try { saved = (typeof w.saveGame === 'function') ? w.saveGame(false) !== false : true; } catch (err) { saved = false; }
+if (!saved) {
+// 保存できない間は付与を戻し、控えから再付与できるようにする
+if (before !== null) w.coins = before;
+try { if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI(); } catch (err) { /* noop */ }
+onlineArenaResultSetPending({ ...pending, rewardCoins: reward });
+return false;
+}
+onlineArenaResultSetPending(null);
+return true;
+}
+
+async function onlineSendArenaResultPending(pending: any): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
+// 報酬額が分かっている控え（保存失敗からの再付与）は再送信しない
+if (typeof pending.rewardCoins === 'number') {
+const granted = onlineGrantArenaResultCoins(pending, pending.rewardCoins);
+return { ok: granted, rewardCoins: granted ? pending.rewardCoins : 0, wins: null, losses: null };
+}
+try {
+const res = await onlineApi('POST', '/api/v1/arena/results', { matchId: pending.matchId, result: pending.result });
 if (res.status === 200) {
 const reward = Number(res.body.rewardCoins) || 0;
-if (reward > 0 && typeof (window as any).coins === 'number') {
-(window as any).coins += reward;
-try { if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI(); } catch (err) { /* noop */ }
-}
-// 結果記録自体の成否はAPI応答で決める(保存の失敗で「記録失敗」にしない)
-try { if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false); } catch (err) { /* noop */ }
 const wins = (typeof res.body.wins === 'number') ? res.body.wins : null;
 const losses = (typeof res.body.losses === 'number') ? res.body.losses : null;
 if (wins !== null && losses !== null) {
 onlineArenaMeCache = { ...(onlineArenaMeCache || {}), wins, losses, registered: true };
 }
-return { ok: true, rewardCoins: reward, wins, losses };
+const granted = onlineGrantArenaResultCoins(pending, reward);
+if (!granted) showToast('報酬コインは、次にみんなと対戦を開いたときに渡します。');
+return { ok: true, rewardCoins: granted ? reward : 0, wins, losses };
 }
 if (res.status === 409) {
-// 記録済み(応答が失われた場合の再送でも起きる)。戦績を取り直して表示を合わせる
-showToast('結果は記録済みでした');
-let wins409: number | null = null;
-let losses409: number | null = null;
+// 記録済み（応答喪失からの再送）。サーバーが返す報酬額で付与する
+let wins409: number | null = (typeof res.body.wins === 'number') ? res.body.wins : null;
+let losses409: number | null = (typeof res.body.losses === 'number') ? res.body.losses : null;
+if (wins409 === null || losses409 === null) {
 try {
 const me = await onlineApi('GET', '/api/v1/arena/me');
 if (me.status === 200 && me.body) {
-wins409 = (typeof me.body.wins === 'number') ? me.body.wins : null;
-losses409 = (typeof me.body.losses === 'number') ? me.body.losses : null;
+wins409 = (typeof me.body.wins === 'number') ? me.body.wins : wins409;
+losses409 = (typeof me.body.losses === 'number') ? me.body.losses : losses409;
 onlineArenaMeCache = { ...(onlineArenaMeCache || {}), ...me.body, registered: true };
 }
 } catch (err) { /* noop */ }
+}
+const reward409 = (typeof res.body.rewardCoins === 'number') ? res.body.rewardCoins : null;
+if (reward409 === null) {
+// 報酬額が分からない間は控えを残し、次回開いたときに再送する
 return { ok: true, rewardCoins: 0, wins: wins409, losses: losses409 };
 }
+const granted409 = onlineGrantArenaResultCoins(pending, reward409);
+return { ok: true, rewardCoins: granted409 ? reward409 : 0, wins: wins409, losses: losses409 };
+}
+// 通信失敗などは控えを残して、次にみんなと対戦を開いたときに再送する
 return { ok: false, rewardCoins: 0, wins: null, losses: null };
 } catch (err) {
 return { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
+}
+
+function onlineProcessArenaResultPending(): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null } | null> {
+if (onlineArenaResultPendingInFlight) return onlineArenaResultPendingInFlight;
+const pending = onlineArenaResultPending();
+if (!pending) return Promise.resolve(null);
+onlineArenaResultPendingInFlight = onlineSendArenaResultPending(pending)
+.then((report) => {
+if (report.ok && report.rewardCoins > 0) {
+showToast(`アリーナの報酬 ${report.rewardCoins}コインを受け取りました`);
+}
+return report;
+})
+.finally(() => { onlineArenaResultPendingInFlight = null; });
+return onlineArenaResultPendingInFlight;
+}
+
+async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
+if (!onlineArenaMatchId) return { ok: false, rewardCoins: 0, wins: null, losses: null };
+const pending = { matchId: onlineArenaMatchId, result, rewardCoins: null };
+onlineArenaMatchId = null;
+onlineArenaResultSetPending(pending);
+// 送信中に控え処理が割り込んで二重送信・二重付与しないよう、
+// 控え処理と同じ実行中ガードを共有する
+if (onlineArenaResultPendingInFlight) return onlineArenaResultPendingInFlight;
+onlineArenaResultPendingInFlight = onlineSendArenaResultPending(pending)
+.finally(() => { onlineArenaResultPendingInFlight = null; });
+return onlineArenaResultPendingInFlight;
 }
 
 function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }): void {
@@ -3003,9 +3091,7 @@ try {
 const rankingResult = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
 const ranking = rankingResult.body && Array.isArray(rankingResult.body.ranking) ? rankingResult.body.ranking : null;
 if (rankingResult.status !== 200 || !ranking) return;
-const cs = onlineCloud();
-const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
-const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
+const myIndex = onlineArenaMyRankingIndex(ranking);
 const rankAfter = myIndex >= 0 ? myIndex + 1 : null;
 onlineArenaMyRankCache = rankAfter;
 if (rankAfter !== null && onlineArenaRankBeforeBattle !== null && rankAfter !== onlineArenaRankBeforeBattle) {
@@ -3255,4 +3341,7 @@ captureArenaPreBattle: onlineCaptureArenaPreBattle,
 restoreArenaPreBattle: onlineRestoreArenaPreBattle,
 showArenaResult: onlineShowArenaResult,
 processPendingGrants: onlineProcessPendingPresentGrants,
+processArenaResultPending: onlineProcessArenaResultPending,
+reportArenaResult: onlineReportArenaResult,
+myRankingIndex: onlineArenaMyRankingIndex,
 };

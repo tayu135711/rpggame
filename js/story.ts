@@ -3316,6 +3316,116 @@ function getExBossIntroLines(exIdx: number): DialogueLine[] {
 }
 window.getExBossIntroLines = getExBossIntroLines;
 
+/**
+ * ボス再戦時の短いセリフ(2026/12/17 追加、ユーザー要望)。
+ * 一度倒したボスにもう一度挑むとき、初回会話は繰り返さず、
+ * 「またおまえはここにきたのか」系の一言を各ボスの性格で返す。
+ * 出す条件(撃破記録があること)は battle-ui.ts 側で判定する。
+ */
+const BOSS_REMATCH_LINES: Record<number, DialogueLine[]> = {
+  1: [
+    { name: 'バースデーケーキ王', text: 'また来たのか！ 余の眠りを、何度も妨げるでない！' },
+    { name: 'あなた', text: 'もう一度、勝負をお願いします！' },
+  ],
+  2: [
+    { name: '羊羹将軍', text: 'ふむ……また参ったか、旅人。よかろう、相手をしよう。' },
+    { name: 'あなた', text: 'よろしくお願いします！' },
+  ],
+  3: [
+    { name: 'マスクメロン将軍', text: 'ほう……また来たか。甘さは、じっくり溜めるものだぞ。' },
+    { name: 'あなた', text: 'その甘さ、確かめに来ました！' },
+  ],
+  4: [
+    { name: 'ケガ二マン', text: 'また来たのか。カニ軍団の縄張りは、そう簡単には通さんぞ。' },
+    { name: 'あなた', text: 'もう一度、通してもらいます！' },
+  ],
+  5: [
+    { name: '海の精霊', text: 'また来てくれたんだね。力試しは、何度でも歓迎するよ。' },
+    { name: 'あなた', text: '修行の成果、見てください！' },
+  ],
+  6: [
+    { name: 'うに大王', text: 'ほう……また迷いこんできたか、小さき客人よ。' },
+    { name: 'あなた', text: '今度も、腰を据えていきます！' },
+  ],
+  7: [
+    { name: '溶岩ステーキ王', text: 'でででででーーーんだー。また、きたー。' },
+    { name: 'あなた', text: '熱い勝負、もう一度お願いします！' },
+  ],
+  8: [
+    { name: '大あくびフランスパン将軍', text: 'ふわぁぁぁ……また来たのか。……起こすなと言ったのに。' },
+    { name: 'あなた', text: 'すみません、もう一度だけ！' },
+  ],
+  9: [
+    { name: 'カニロード', text: '……また来たか、ちいさき者よ。覚悟は、できているか。' },
+    { name: 'あなた', text: 'できています。いきます！' },
+  ],
+  11: [
+    { name: 'おにぎりロード', text: 'また来たか。独占をやめたわけではないぞ。' },
+    { name: 'あなた', text: '分け合う心、思い出してください！' },
+  ],
+  12: [
+    { name: 'マロンライダー', text: 'また来たのか！ 俺様の財布は、誰にも渡さんぞ！！！' },
+    { name: 'あなた', text: '財布は取りません。勝負です！' },
+  ],
+  13: [
+    { name: 'ダークモンブラン', text: 'あら、また来たのね♪ 甘い勝負、もう一度しましょう。' },
+    { name: 'あなた', text: '負けません！' },
+  ],
+  14: [
+    { name: 'キーンとひめ', text: 'あら、またいらっしゃい。冷やしておいた勝負、始めましょう？' },
+    { name: 'あなた', text: 'お願いします！' },
+  ],
+  15: [
+    { name: '高野豆腐将軍', text: 'また来たか。ここは通さぬ、と言ったはずじゃ！' },
+    { name: 'あなた', text: 'もう一度、挑ませてください！' },
+  ],
+  16: [
+    { name: '龍のひげ飴の精', text: 'ようこそ、また龍の谷へ。熱い歓迎を用意しているよ。' },
+    { name: 'あなた', text: 'ありがとうございます。いきます！' },
+  ],
+  17: [
+    { name: '寄生虫ビブリオ', text: 'また来たか……。何度でも、相手をしてやろう……。' },
+    { name: 'あなた', text: '今度も、止めてみせます！' },
+  ],
+  101: [
+    { name: 'カビカビ船長', text: 'また来たのか。ワシの船は、食べ残しの山だぞ？' },
+    { name: 'あなた', text: '忘れものを、片付けに来ました！' },
+  ],
+  102: [
+    { name: 'たな卸し大佐', text: 'また来たか。期限の見分け、もう一度試してやろう。' },
+    { name: 'あなた', text: '見分けてみせます！' },
+  ],
+  103: [
+    { name: 'ねむたげフランスパン元帥', text: 'ふぁぁ……また来たのか。焼きたての香りは渡さんぞ……ねむいけど。' },
+    { name: 'あなた', text: '香り、確かめに来ました！' },
+  ],
+  104: [
+    { name: '冷凍庫の番人', text: 'また来たのね。この冷凍庫は、わたしが守る！' },
+    { name: 'あなた', text: '開ける前に、勝負をお願いします！' },
+  ],
+  105: [
+    { name: 'あら煮大王', text: 'また来たか……魚を食べる者よ。覚悟はいいか。' },
+    { name: 'あなた', text: 'いただきます、の心でいきます！' },
+  ],
+};
+
+/** ステージ番号からボス再戦時の短いセリフを取得する。無ければnull */
+function getBossRematchLines(stageNo: number): DialogueLine[] | null {
+  return BOSS_REMATCH_LINES[stageNo] || null;
+}
+window.getBossRematchLines = getBossRematchLines;
+
+/** EXボス再戦時の短いセリフ(2026/12/17 追加) */
+function getExBossRematchLines(exIdx: number): DialogueLine[] {
+  const ex = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[exIdx] : null;
+  if (!ex) return [];
+  return [
+    { name: ex.name, text: 'また来たか。怒りの姿で、迎え撃つぞ！' },
+    { name: 'あなた', text: '全力でいきます！' },
+  ];
+}
+window.getExBossRematchLines = getExBossRematchLines;
+
 /** ステージ番号からボス撃破後の会話行を取得する。無ければnull */
 function getBossVictoryLines(stageNo: number): DialogueLine[] | null {
   return STORY[`stage${stageNo}BossVictory`] || null;

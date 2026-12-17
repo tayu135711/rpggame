@@ -74,9 +74,9 @@ check('粒子進行は遅延込みでも到着時刻に1になる',
 
 // --- 姿勢の分け方 ---
 check('亀裂は頭を高く上げ翼を大きく広げる',
-  dragonModel.includes("if (kind === 'defDown') return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.38 * amp };"));
+  dragonModel.includes("if (kind === 'defDown') return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.16 * amp };"));
 check('沈黙は頭を低く前に出し翼を畳む方向へ寄せる',
-  dragonModel.includes("if (kind === 'bind') return { k, headX: 0.42 * amp, neckX: 0.22 * amp, wing: -0.30 * amp };"));
+  dragonModel.includes("if (kind === 'bind') return { k, headX: 0.42 * amp, neckX: 0.22 * amp, wing: -0.14 * amp };"));
 check('翼骨(Body002_L/R、素材名Body.002_L/R)を捕捉しMixer更新後に加算する',
   dragonModel.includes("node.name === 'Body002_L'")
   && dragonModel.includes("node.name === 'Body002_R'")

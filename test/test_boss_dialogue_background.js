@@ -200,7 +200,7 @@ check('点光源を増やさない(演出の範囲に PointLight を作らない
     main.slice(main.indexOf('function computeBossDialogueShot'),
       main.indexOf('function updateCamera'))));
 check('演出モデルは敵リストに入れない(接触・エンカウントなし)',
-  !/startBossGateDialogueStaging[\s\S]{0,3000}?enemies\.push/.test(main));
+  !/startBossArenaDialogueStaging[\s\S]{0,3000}?enemies\.push/.test(main));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

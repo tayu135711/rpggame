@@ -554,7 +554,7 @@ function deserializeMonster(
     ? { name: 'タケオ', evolvedName: 'タケオ', color: 0xffffff, element: 'light',
         skillProfile: {
           role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
-          effectElement: 'light', motion: 'slash', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
+          effectElement: 'light', motion: 'fishing', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
         },
         build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel } satisfies FighterTypeRef
     : isSweetPotato

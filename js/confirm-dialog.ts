@@ -50,18 +50,23 @@ interface ConfirmDialogOptions {
   keyboardFollowsFocus?: boolean;
   onYes: () => void;
   onNo?: () => void;
+  // 2026/12/17追加: 3つ目の選択肢 (港の「船で出航/ステージ選択/やめる」用)。通常は非表示
+  altLabel?: string;
+  onAlt?: () => void;
 }
 
 let confirmDialogOpen = false;
 let confirmDialogCurrentId: string | null = null;
 let confirmDialogYesCallback: (() => void) | null = null;
 let confirmDialogNoCallback: (() => void) | null = null;
+let confirmDialogAltCallback: (() => void) | null = null;
 let confirmDialogKeyboardFollowsFocus = false;
 
 const confirmDialogPanel     = document.getElementById('generic-confirm-panel');
 const confirmDialogMessageEl = document.getElementById('generic-confirm-message');
 const btnConfirmDialogYes    = document.getElementById('btn-generic-confirm-yes');
 const btnConfirmDialogNo     = document.getElementById('btn-generic-confirm-no');
+const btnConfirmDialogAlt    = document.getElementById('btn-generic-confirm-alt');
 
 /** 確認ダイアログを開く。開閉のたびに必ずwindow側も同時に更新するので、呼び出し側が同期を意識する必要はない
  * 2026/12/03 修正(バグ修正の弾・M3): すでに開いているときは false を返して開かない。
@@ -75,6 +80,11 @@ function openConfirmDialog(opts: ConfirmDialogOptions): boolean {
   confirmDialogCurrentId   = opts.id || null;
   confirmDialogYesCallback = opts.onYes;
   confirmDialogNoCallback  = opts.onNo || null;
+  confirmDialogAltCallback = opts.onAlt || null;
+  if (typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt) {
+    btnConfirmDialogAlt.textContent = opts.altLabel || '';
+    btnConfirmDialogAlt.style.display = (opts.altLabel && opts.onAlt) ? '' : 'none';
+  }
   confirmDialogKeyboardFollowsFocus = !!opts.keyboardFollowsFocus;
   if (confirmDialogMessageEl) {
     confirmDialogMessageEl.textContent = opts.message;
@@ -112,6 +122,7 @@ function closeConfirmDialog(id?: string): void {
   confirmDialogCurrentId   = null;
   confirmDialogYesCallback = null;
   confirmDialogNoCallback  = null;
+  confirmDialogAltCallback = null;
   confirmDialogKeyboardFollowsFocus = false;
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'none';
 }
@@ -120,6 +131,13 @@ window.closeConfirmDialog = closeConfirmDialog;
 if (btnConfirmDialogYes) {
   btnConfirmDialogYes.addEventListener('click', () => {
     const cb = confirmDialogYesCallback;
+    closeConfirmDialog();
+    if (cb) cb();
+  });
+}
+if (typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt) {
+  btnConfirmDialogAlt.addEventListener('click', () => {
+    const cb = confirmDialogAltCallback;
     closeConfirmDialog();
     if (cb) cb();
   });
@@ -168,7 +186,11 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   event.preventDefault();
   event.stopPropagation();
   if (isYes) {
-    const cb = confirmDialogYesCallback;
+    // フォーカスが3つ目ボタンにあるときは、そのボタンの内容を実行する
+    const altFocused = typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt
+      && document.activeElement === btnConfirmDialogAlt
+      && btnConfirmDialogAlt.style.display !== 'none';
+    const cb = altFocused ? confirmDialogAltCallback : confirmDialogYesCallback;
     closeConfirmDialog();
     if (cb) cb();
   } else {

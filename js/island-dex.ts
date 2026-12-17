@@ -86,8 +86,12 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const maxHp = fighter.maxHp;
   const maxMp = fighter.maxMp || 0;
   const atk = fighter.atk;
-  // 2026/12/16 修正(判断待ち対応): ぼうぎょ力というステータスは実判定に無いため
-  // 数値を出さず軽減の実態を示し、すばやさは行動順判定と同じ基礎値(getBaseSpeed)を出す。
+  // 2026/12/17 修正: ぼうぎょもHP・MP・こうげき・すばやさと同じ数値ステータスで出す
+  // (共通定義 getDefenseStat)。うけるダメージの割合はステータス確認のときだけ短く添える。
+  // すばやさは行動順判定と同じ基礎値(getBaseSpeed)を出す。
+  const defOf = (f: any) => (typeof window.getDefenseStat === 'function')
+    ? window.getDefenseStat(f) : Math.round((f.maxHp || 0) * 0.2 + (f.atk || 0) * 0.45);
+  const def = defOf(fighter);
   const spdOf = (f: any) => Math.round((typeof window.getBaseSpeed === 'function')
     ? window.getBaseSpeed(f) : (f.isTrainer ? 14 : 6 + (f.atk || 10) * 0.9));
   const spd = spdOf(fighter);
@@ -177,8 +181,11 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   if (elAtk) elAtk.textContent = String(atk);
   setBeforeAfter('denpa-before-atk', elGainAtk, r ? atk - r.atkGrow : atk, atk);
 
-  if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
-  setBeforeAfter('denpa-before-def', elGainDef, 0, 0);
+  if (elDef) elDef.textContent = String(def);
+  const defBefore = r ? defOf({ ...fighter, maxHp: maxHp - r.hpGrow, atk: atk - r.atkGrow }) : def;
+  setBeforeAfter('denpa-before-def', elGainDef, defBefore, def);
+  const elDefNote = document.getElementById('denpa-def-note');
+  if (elDefNote) elDefNote.textContent = isLevelUp ? '' : '（うけるダメージ100%）';
 
   if (elSpd) elSpd.textContent = String(spd);
   const spdBefore = r ? spdOf({ ...fighter, atk: atk - r.atkGrow }) : spd;
@@ -241,7 +248,7 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     if (elHp) elHp.textContent = String(fighter.maxHp);
     if (elMp) elMp.textContent = String(fighter.maxMp || 0);
     if (elAtk) elAtk.textContent = String(fighter.atk);
-    if (elDef) elDef.textContent = 'うけるダメージ100%（ぼうぎょで50%）';
+    if (elDef) elDef.textContent = String(defOf(fighter));
     if (elSpd) elSpd.textContent = String(spdOf(fighter));
     refreshDenpaPresentCounts();
     // loop54島: プレゼント成功で育成行(あと何回・合計)と鮮度の印が
@@ -1378,6 +1385,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
             <span>HP: ${Math.max(0, Math.ceil(sel.hp))}/${sel.maxHp}</span>
             <span>MP: ${typeof sel.mp === 'number' ? `${Math.max(0, Math.ceil(sel.mp))}/${sel.maxMp}` : '—'}</span>
             <span>こうげき: ${sel.atk}</span>
+            <span>ぼうぎょ: ${(typeof window.getDefenseStat === 'function') ? window.getDefenseStat(sel) : Math.round((sel.maxHp || 0) * 0.2 + (sel.atk || 0) * 0.45)}</span>
           </div>
           ${freshnessRowHtml}
           ${signatureRowHtml}
@@ -2169,7 +2177,19 @@ function openRetireConfirmDialog(): void {
 
       if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
       openIslandOverlay();
-      showToast('しまに もどったよ');
+      // 2026/12/17 追加: 探索のリタイアでもゲームオーバー表示を出す
+      // (島へ戻る処理自体は今までどおり即時。表示は島の画面の上に出す)
+      const showRetireGameOver = (window as any).showRetireGameOver;
+      if (typeof showRetireGameOver === 'function') {
+        showRetireGameOver('たんさくを あきらめて しまに もどった……', () => {
+          if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+            (window as any).playBgm((window as any).BGM_PATHS.island);
+          }
+          showToast('しまに もどったよ');
+        });
+      } else {
+        showToast('しまに もどったよ');
+      }
     },
   });
 }
@@ -3097,7 +3117,7 @@ let _viewerConfig: Dex3DViewerConfig | null = null; // 素材到着時の作り�
 let _viewerAnimId: number | null = null;
 let _viewerAutoRotate = true;
 let _viewerReducedMotion = false; // loop57島: reducedでは自動回転・呼吸・まばたきを止める(押したアクションだけ進める)
-let _viewerAction: 'idle' | 'attack' | 'happy' | 'blink' = 'idle';
+let _viewerAction: 'idle' | 'attack' | 'happy' = 'idle'; // 2026/12/17: 「まばたき」ボタンはユーザー要望で削除(待機中の自動まばたきは維持)
 let _viewerActionStartTime = 0;
 let _viewerEyeCloseT = 0; // 目の開閉量(0=開 1=閉)。二値切替で跳ばないよう現在値を持つ
 let _viewerHeadTiltZ = 0; // 首かしげの現在値。割り込み切替・終了で即時リセットすると頭だけ跳ぶため現在値を持つ(ループ21)
@@ -3136,7 +3156,6 @@ const dexViewerActionBtns: Record<string, HTMLElement | null> = {
   idle: document.getElementById('btn-viewer-idle'),
   attack: document.getElementById('btn-viewer-attack'),
   happy: document.getElementById('btn-viewer-happy'),
-  blink: document.getElementById('btn-viewer-blink'),
 };
 
 function initDex3DViewer() {
@@ -3362,7 +3381,7 @@ function applyViewerEyeClose(closeT: number): void {
   ud.blinkEyes.visible = c > 0;
 }
 
-function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
+function setViewerAction(action: 'idle' | 'attack' | 'happy') {
   // まばたき・首かしげの途中で切り替えても、閉じ目と頭の傾きが残らないように戻す
   const prevUd = _viewerModel && _viewerModel.userData;
   if (prevUd) {
@@ -3403,8 +3422,6 @@ function setViewerAction(action: 'idle' | 'attack' | 'happy' | 'blink') {
       else if (typeof SFX.skillReady === 'function') SFX.skillReady();
     }
     spawnViewerHeartEffect();
-  } else if (action === 'blink') {
-    if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
   }
 }
 
@@ -3510,7 +3527,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     const now = performance.now() * 0.001;
     // 縦持ち中は仮想時計を止める(アクション・呼吸・自動回転が裏で進まない)
     // loop57島: reduced-motionでは待機中の呼吸・まばたき・素材クリップも止める。
-    // ボタンで押したアクション(攻撃/よろこぶ/まばたき)だけは従来どおり進めて終える
+    // ボタンで押したアクション(攻撃/よろこぶ)だけは従来どおり進めて終える
     const frameDt = ((window as any).isPortraitOrientationBlocked?.()
       || (_viewerReducedMotion && _viewerAction === 'idle'))
       ? 0
@@ -3605,24 +3622,6 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
           _viewerModelWrapper.rotation.set(0, 0, 0);
           _viewerModelWrapper.scale.set(1, 1, 1);
         }
-      } else if (_viewerAction === 'blink') {
-        // まばたき・首かしげ。ラッパーは基準姿勢を毎フレーム書き、攻撃/よろこぶ
-        // 途中から切り替えたときの突進位置・回転・伸縮はブレンド差分だけで吸収する
-        // (書かないと前姿勢が残った上にブレンドが重なり二重にずれる)。
-        _viewerModelWrapper.position.set(0, 0, 0);
-        _viewerModelWrapper.rotation.set(0, 0, 0);
-        _viewerModelWrapper.scale.set(1, 1, 1);
-        if (elapsed < 0.7) {
-          desiredEyeClose = smooth01(elapsed / 0.12) * (1 - smooth01((elapsed - 0.58) / 0.12));
-          // 周期をアクション長0.7秒に合わせ、終了時に首が跳ね戻らないようにする
-          desiredHeadTiltZ = Math.sin((elapsed / 0.7) * Math.PI * 2) * 0.2;
-        } else {
-          // 終了・フレーム飛びでも傾きは下の速度制限で基準へ戻す(即時リセットしない)
-          setViewerAction('idle');
-          _viewerModelWrapper.position.set(0, 0, 0);
-          _viewerModelWrapper.rotation.set(0, 0, 0);
-          _viewerModelWrapper.scale.set(1, 1, 1);
-        }
       }
       // 目の開閉は現在値から目標へ最大0.12秒で寄せる(割り込み切替でも跳ばない)。
       // 2026/12/16 修正(モーション点検ループ14): Mint素材はsetBlinkが数値
@@ -3638,9 +3637,8 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
         }
         else if (typeof _viewerModel.userData.setBlink === 'function') _viewerModel.userData.setBlink(desiredEyeClose > 0.5);
       }
-      // 首かしげは現在値から目標へ速度制限(3rad/s)で寄せる。まばたき中の
-      // 最大傾き速度(約1.8rad/s)より速いため通常の首かしげは従来どおりで、
-      // 割り込み切替・終了のフレーム飛びだけが連続になる
+      // 首かしげは現在値から目標へ速度制限(3rad/s)で寄せる。
+      // 「まばたき」ボタン削除後は目標0固定で、残った傾きだけ連続で基準へ戻す
       {
         const tiltStep = Math.max(0, frameDt) * 3;
         _viewerHeadTiltZ += Math.max(-tiltStep, Math.min(tiltStep, desiredHeadTiltZ - _viewerHeadTiltZ));
@@ -3791,7 +3789,6 @@ if (dexViewerResetBtn) {
 if (dexViewerActionBtns.idle) dexViewerActionBtns.idle.addEventListener('click', () => setViewerAction('idle'));
 if (dexViewerActionBtns.attack) dexViewerActionBtns.attack.addEventListener('click', () => setViewerAction('attack'));
 if (dexViewerActionBtns.happy) dexViewerActionBtns.happy.addEventListener('click', () => setViewerAction('happy'));
-if (dexViewerActionBtns.blink) dexViewerActionBtns.blink.addEventListener('click', () => setViewerAction('blink'));
 
 
 /* ---------------------------------------------------------

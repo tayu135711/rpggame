@@ -197,8 +197,8 @@ check('ボタン文字: 港は上陸、海亀は甲羅の島、魚影は釣り',
 check('配線: 案内ボタンがHTMLにある', indexHtml.includes('id="btn-sail-action"'));
 check('配線: ボタンは sailOpenPromptFromButton を呼ぶ',
   sailing.includes("btnSailActionEl.addEventListener('click'") && sailing.includes('sailOpenPromptFromButton();'));
-check('配線: 自動表示は sailPromptShouldAutoOpen を通る',
-  sailing.includes('if (!sailPromptShouldAutoOpen({'));
+check('配線: 自動表示は sailPromptShouldAutoOpen を通り魚影は自動確認しない',
+  sailing.includes('sailPromptShouldAutoOpen({') && sailing.includes("evaluated.autoKey.startsWith('fish:')"));
 check('配線: 出航直後は出航港を declined にする (PR #190 の抑止維持)',
   sailing.includes('if (departurePort) sailDeclinedKey = sailPromptKeyFor(departurePort);'));
 check('配線: 直接移動の到着直後も自動表示しない',

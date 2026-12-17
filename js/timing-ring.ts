@@ -10,6 +10,9 @@ interface TimingRingOptions {
   durationMs?: number;   // ポインターが1周するのにかかる時間(短いほど難しい)
   zoneSizeDeg?: number;  // ハイライトゾーン(成功範囲)の角度幅。広いほどやさしい
   ringColor?: string;
+  requiredHits?: number;       // 成功が必要な回数(通常1、レア魚3)
+  speedMultipliers?: number[]; // 成功回数ごとの針速度倍率
+  onProgress?: (hits: number, requiredHits: number) => void;
   onResult?: (success: boolean) => void;
 }
 
@@ -17,6 +20,7 @@ interface TimingRingController {
   press: () => void;
   timeout: () => void;
   destroy: () => void;
+  getState: () => { hits: number; requiredHits: number; durationMs: number; angleDeg: number; zoneStartDeg: number };
 }
 
 function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}): TimingRingController {
@@ -24,6 +28,9 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
     durationMs  = 1500,
     zoneSizeDeg = 80,
     ringColor   = '#c98a2b',
+    requiredHits = 1,
+    speedMultipliers = [1],
+    onProgress  = () => {},
     onResult    = () => {},
   } = opts;
 
@@ -32,7 +39,7 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
   // 2026/11/09 調整: 針は0度(真上)から時計回りに回るため、開始直後に通り過ぎる・遠すぎて間に合わない事故を防ぐ。
   // 目で針を追って合わせやすい 75度〜220度(2時半〜7時あたり)の範囲にターゲットゾーンを配置
   const maxStart = Math.max(75, 240 - zoneSizeDeg);
-  const zoneStartDeg = 75 + Math.random() * (maxStart - 75);
+  let zoneStartDeg = 75 + Math.random() * (maxStart - 75);
   const svgNS = 'http://www.w3.org/2000/svg';
 
   function describeArc(startDeg: number, sweepDeg: number): string {
@@ -88,6 +95,9 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
   // 2026/12/16 修正(モーション点検ループ15): 針の位相は実時間ではなく
   // dt積算の仮想経過で進める。縦持ちゲート表示中は dt=0 にして針を止め、
   // タブ復帰でも位相が跳ばない(針速度・成功範囲は不変)。
+  let angleDeg = 0;
+  let hits = 0;
+  let pressLockUntilMs = 0;
   let virtualElapsedMs = 0;
   let lastTickAt: number | null = null;
   let rafId: number | null = null;
@@ -102,8 +112,12 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
       (typeof w.isPortraitOrientationBlocked === 'function' && w.isPortraitOrientationBlocked()) ||
       !!document.body?.classList.contains('portrait-orientation-blocked');
   }
+  function currentDurationMs(): number {
+    const mult = speedMultipliers[Math.min(hits, speedMultipliers.length - 1)] || 1;
+    return durationMs / Math.max(0.1, mult);
+  }
   function angleAt(): number {
-    return (virtualElapsedMs / durationMs) * 360 % 360;
+    return ((angleDeg % 360) + 360) % 360;
   }
   function isInZone(angle: number): boolean {
     const norm = ((angle - zoneStartDeg) % 360 + 360) % 360;
@@ -123,6 +137,7 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
       : Math.min(100, Math.max(0, now - lastTickAt));
     lastTickAt = now;
     virtualElapsedMs += frameDtMs;
+    angleDeg = (angleDeg + (frameDtMs / currentDurationMs()) * 360) % 360;
     setPointerAngle(angleAt());
     if (!resolved) rafId = requestAnimationFrame(tick);
   }
@@ -149,8 +164,25 @@ function createTimingRing(containerEl: HTMLElement, opts: TimingRingOptions = {}
   }
 
   return {
-    // ボタンが押された瞬間の針の角度で成否判定する
-    press() { finish(isInZone(angleAt())); },
+    // ボタンが押された瞬間の針の角度で成否判定する。
+    // レア魚は成功を重ねるたびに針が速くなり、成功ゾーンも前方へ移る。
+    press() {
+      if (resolved || destroyed || virtualElapsedMs < pressLockUntilMs) return;
+      if (!isInZone(angleAt())) { finish(false); return; }
+      hits++;
+      if (hits >= Math.max(1, requiredHits)) { finish(true); return; }
+      pressLockUntilMs = virtualElapsedMs + 180; // 二重タップで次の判定を誤らない
+      zone.classList.add('timing-ring-zone-hit');
+      const clearHit = () => zone.classList.remove('timing-ring-zone-hit');
+      const schedule = (window as any).scheduleHeldTimeout;
+      if (typeof schedule === 'function') schedule(clearHit, 180); else setTimeout(clearHit, 180);
+      zoneStartDeg = (angleAt() + 110 + Math.random() * 90) % 360;
+      zone.setAttribute('d', describeArc(zoneStartDeg, zoneSizeDeg));
+      onProgress(hits, Math.max(1, requiredHits));
+    },
+    getState() {
+      return { hits, requiredHits: Math.max(1, requiredHits), durationMs: currentDurationMs(), angleDeg: angleAt(), zoneStartDeg };
+    },
     // 時間切れは常に失敗
     timeout() { finish(false); },
     // UIを破棄する際、まだ判定前ならアニメーションだけ止める(onResultは呼ばない)

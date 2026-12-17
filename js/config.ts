@@ -2500,6 +2500,18 @@ function formatUltimateProcLabel(typeRef: Record<string, unknown> | null | undef
 const DEFEND_DAMAGE_REDUCTION = 0.5; // 被ダメージを50%に軽減
 
 /**
+ * ぼうぎょステータス (2026/12/17 追加: レベルアップ画面で防御だけ文章表示になっていた指摘への対応)。
+ * 最大HPとこうげきから出す共通の表示値で、レベルアップ・ステータス・編成・勝利リザルトで同じ値を使う。
+ * 実際の被ダメージ割合は別で、通常は100%、ぼうぎょコマンド時は DEFEND_DAMAGE_REDUCTION (50%)。
+ * この値をダメージ計算へ新たに掛けることはしない (数値・判定は不変)。
+ */
+function getDefenseStat(fighter: { maxHp?: number; atk?: number } | null | undefined): number {
+  const maxHp = (fighter && typeof fighter.maxHp === 'number' && Number.isFinite(fighter.maxHp)) ? fighter.maxHp : 0;
+  const atk = (fighter && typeof fighter.atk === 'number' && Number.isFinite(fighter.atk)) ? fighter.atk : 0;
+  return Math.round(maxHp * 0.2 + atk * 0.45);
+}
+
+/**
  * スタミナ制度 (2026/07/26 追加、2026/07/27 仕様変更)
  * ステージに出発するたびに1消費し、0だと出発できなくなる。
  * 1時間に1回復、最大3までためられる(いわゆるスタミナ/AP制)。
@@ -2864,6 +2876,11 @@ const BGM_PATHS: Record<string, string> = {
   battleStage1: 'audio/encount.bin',     // ステージ1の道中戦闘だけ (音楽の卵「えんかうんとっ」。探索曲はstage1のまま)
   battleLate: 'audio/shinrisen.bin',     // ステージ13〜15の道中敵だけ (音楽の卵「心理戦」。16・17はFight2のまま)
   fight:      'audio/fight.bin',         // 対戦・アリーナ・トレーナー戦 (音楽の卵「ファイッ」。協力には広げない)
+  // 2026/12/17 追加(ユーザー依頼): おこげ龍は赤いゲートに入った時点から
+  // どす黒い曲にし、戦闘中も同じ曲を続ける。既存曲 PeriTune「Gothic_Dark」
+  // (台帳 docs/music-credits.md)を割り当て、新規音源は増やさない。
+  // (watson「Blood Curdling」は既に3か所で使用中のため、使い回し上限を守ってこちらにした)
+  dragonDark: 'audio/boss14.bin', // おこげ龍(赤いゲートの先〜戦闘) (PeriTune「Gothic_Dark」)
   // strongEnemy は緊張グループの通常戦闘曲 (BATTLE_BGM_TENSION_STAGES 側で使う)。
   strongEnemy:   'audio/strong_enemy.bin',    // 2026/12/10 PeriTune「Fight2」へ差し替え(緊張グループの通常戦闘曲。以前は battle.bin と同一ファイルで2グループ制が無効だった)
 };
@@ -2909,6 +2926,11 @@ function getSailBgm(areaId: number): string {
  */
 const BOSS_BGM_BY_TYPE_IDX: Record<number, string> = {
   54: BGM_PATHS.finalBattle ?? '',
+  // 2026/12/17 追加(ユーザー依頼): おこげ龍(idx81)はステージ16通常ボスの
+  // 曲(boss16)ではなく、赤いゲートに入った時点からのどす黒い曲を戦闘でも
+  // そのまま続ける。アリーナ入場側(maze-stage14-16.ts)も同じ曲を引くため、
+  // 戦闘開始時の playBgm は同曲判定で頭に戻らず連続する。
+  81: BGM_PATHS.dragonDark ?? '',
 };
 
 /**
@@ -4492,6 +4514,7 @@ window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
 window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;
 window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
+window.getDefenseStat = getDefenseStat;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;
 window.HEAL_SPOT_RESET_DIST = HEAL_SPOT_RESET_DIST;
 window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;

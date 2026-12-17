@@ -314,6 +314,47 @@ const portraitHeldTimeout = (fn: () => void, ms: number): number => {
 };
 (window as any).portraitHeldTimeout = portraitHeldTimeout;
 
+/**
+ * 2026/12/17 追加(リタイア時のゲームオーバー表示): リタイアしたときに
+ * 全滅時と同じゲームオーバー演出(暗転・文字・効果音)を出す。
+ * 表示だけの変更で、報酬なし・ペナルティなしで島へ戻れる既存仕様、
+ * 数値・判定・報酬・解放条件・セーブ形式は変えない。
+ * ゆれは「画面のゆれ」設定、動きは reduced-motion(CSS)、音量は
+ * SFX 側の設定にそれぞれ連動する。表示時間は全滅時と同じ3600msで、
+ * 縦持ち・タブ非表示の裏では消費しない(portraitHeldTimeout)。
+ * after は演出が終わってから呼ぶ(島へ戻る等の後処理)。
+ */
+function showRetireGameOver(desc: string, after: () => void): void {
+  if (typeof window.stopBgm === 'function') window.stopBgm();
+  const gameOverEl = document.getElementById('game-over-overlay');
+  if (gameOverEl) {
+    const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+    gameOverEl.style.setProperty('--game-over-shake', String(shakeScale));
+    const descEl = gameOverEl.querySelector('.game-over-desc');
+    if (descEl) descEl.textContent = desc;
+    gameOverEl.classList.add('show');
+  }
+  try { if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.14); } catch (err) { /* 演出の失敗で帰還を止めない */ }
+  try {
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.gameOver === 'function') {
+      window.SFX.gameOver();
+    } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
+      window.SFX.wipe();
+    }
+  } catch (err) { /* 音の失敗で帰還を止めない */ }
+  try { setActionButtons(false); } catch (err) { /* 表示更新の失敗で演出自体を止めない */ }
+  const held = (typeof (window as any).portraitHeldTimeout === 'function')
+    ? (window as any).portraitHeldTimeout : portraitHeldTimeout;
+  const gameOverSeq = ++gameOverReturnSeq;
+  gameOverReturnTimeout = held(() => {
+    if (gameOverSeq !== gameOverReturnSeq) return;
+    gameOverReturnTimeout = null;
+    hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
+    after();
+  }, 3600);
+}
+(window as any).showRetireGameOver = showRetireGameOver;
+
 function wait(ms: number): Promise<void> { 
   return new Promise(resolve => setBattleTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
 }
@@ -566,11 +607,11 @@ function requestBattleRetire(): void {
   // アリーナ戦だけに効かせる(通常・協力・PvPのリタイアまで塞いでいた)。
   if (kind === 'arena' && typeof (window as any).isArenaResultDecided === 'function' && (window as any).isArenaResultDecided()) return;
   const messages: Record<string, string> = {
-    pvp: 'リタイアする？\nあなたの負けとして 決着します',
-    coop: 'リタイアする？\nあなただけ 戦闘から離脱します。\n報酬は もらえません',
-    arena: 'リタイアする？\n負けとして 記録されます',
-    trainer: 'リタイアする？\nはいぼくとして扱われ、もう一度 挑戦できます。\n報酬は もらえません',
-    normal: 'リタイアする？\n戦闘をあきらめて 島に戻ります。\n報酬は もらえません',
+    pvp: 'リタイアする？\nゲームオーバーになって、あなたの負けとして 決着します',
+    coop: 'リタイアする？\nゲームオーバーになって、あなただけ 戦闘から離脱します。\n報酬は もらえません',
+    arena: 'リタイアする？\nゲームオーバーになって、負けとして 記録されます',
+    trainer: 'リタイアする？\nゲームオーバーになって、はいぼくとして扱われます。もう一度 挑戦できます。\n報酬は もらえません',
+    normal: 'リタイアする？\nゲームオーバーになって 島に戻ります。\n報酬は もらえません（ペナルティも ありません）',
   };
   openConfirmDialog({
     id: 'battle-retire',
@@ -608,8 +649,11 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
       // 2026/12/16 修正(loop6): 確定した時点でタイマーとラウンド実行を止める
       // (止めないと制限時間切れ・残り行動で復元済みHP・MPが再び減っていた)
       haltArenaBattleExecution();
-      // 敗北として記録し、戦闘前HP・MPの復元と結果表示まで既存経路に任せる
-      if (typeof (window as any).onArenaBattleDefeat === 'function') (window as any).onArenaBattleDefeat();
+      // 2026/12/17 追加: ゲームオーバー表示を出してから、敗北として記録し、
+      // 戦闘前HP・MPの復元と結果表示まで既存経路に任せる
+      showRetireGameOver('リタイアした……', () => {
+        if (typeof (window as any).onArenaBattleDefeat === 'function') (window as any).onArenaBattleDefeat();
+      });
       return;
     }
     // 通常・ボス・イベント・トレーナー: 報酬なし・ペナルティなしで島へ戻る
@@ -635,10 +679,15 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
     } else {
       log('リタイアした… 島へ戻る');
     }
-    if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
-    endBattle();
-    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-    if (typeof window.showToast === 'function') window.showToast('リタイアして 島に戻ったよ');
+    // 2026/12/17 追加: ゲームオーバー表示を出してから島へ戻る
+    // (報酬なし・ペナルティなしの既存仕様はそのまま)
+    showRetireGameOver(kind === 'trainer' ? 'リタイアした… トレーナーの勝ちだ' : 'リタイアした……', () => {
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
+      endBattle();
+      if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+      if (typeof window.showToast === 'function') window.showToast('リタイアして 島に戻ったよ');
+      if (!battleState) battleRetireInProgress = false;
+    });
   } finally {
     // endBattle 後は battleState が消えるため、次の戦闘開始で false に戻す(保険でここでも戻す)
     if (!battleState) battleRetireInProgress = false;
@@ -2249,8 +2298,33 @@ function startBattle(enemy: BattleEnemy): void {
           });
         };
         const afterEntrance = () => {
-          // 2回目以降は会話を全部とばしてそのまま戦闘開始(今まで通り)。
+          // 2回目以降は初回会話を繰り返さない。ただし一度倒したボスへの再戦では、
+          // 各ボス専用の短い再戦セリフを挟む(2026/12/17 追加、ユーザー要望)。
           if (alreadySeen) {
+            const rematchBossName = (enemy as any)?.type?.name || '';
+            const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+              ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
+            const gateAlreadyShowed = (window as any).__rematchLineShownForStage === stageNo;
+            if (gateAlreadyShowed) (window as any).__rematchLineShownForStage = null;
+            const rematchLines = defeatCount >= 1 && !gateAlreadyShowed
+              ? (isExBoss
+                ? (typeof (window as any).getExBossRematchLines === 'function'
+                  ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
+                : (typeof (window as any).getBossRematchLines === 'function'
+                  ? (window as any).getBossRematchLines(stageNo) : null))
+              : null;
+            if (rematchLines && rematchLines.length && typeof window.showDialogue === 'function') {
+              (window as any).onDialogueLineShown = (speaker: string) => {
+                focusCameraOnDialogueSpeaker(speaker, rematchBossName);
+              };
+              const dialogueBox = document.getElementById('dialogue-box');
+              if (isBossTalk && dialogueBox) dialogueBox.classList.add('boss-talk');
+              window.showDialogue(rematchLines, () => {
+                if (dialogueBox) dialogueBox.classList.remove('boss-talk');
+                finishIntro();
+              });
+              return;
+            }
             if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
             startRound();
             return;
@@ -3953,7 +4027,7 @@ function showBattleVictoryResults(onDone: () => void): void {
       // 2026/12/05 修正(実機報告): 狭い画面では行の折り返しが「最大MP」の文字の途中
       // (「最/大MP」)に来て割れて見えた。各項目を .battle-victory-stat-item で包み、
       // 項目の途中では割れず項目単位で折り返すようにする(CSS側で nowrap)。
-      const statRow = r ? `<div class="battle-victory-stat-row">${r.hpGrow > 0 ? `<span class="battle-victory-stat-item">最大HP <b>${r.hpBefore ?? f.maxHp - r.hpGrow} → ${r.hpAfter ?? f.maxHp}</b></span>` : ''}${r.atkGrow > 0 ? `<span class="battle-victory-stat-item">こうげき <b>${r.atkBefore ?? f.atk - r.atkGrow} → ${r.atkAfter ?? f.atk}</b></span>` : ''}${r.mpGrow > 0 ? `<span class="battle-victory-stat-item">最大MP <b>${r.mpBefore ?? f.maxMp - r.mpGrow} → ${r.mpAfter ?? f.maxMp}</b></span>` : ''}</div>` : '';
+      const statRow = r ? `<div class="battle-victory-stat-row">${r.hpGrow > 0 ? `<span class="battle-victory-stat-item">最大HP <b>${r.hpBefore ?? f.maxHp - r.hpGrow} → ${r.hpAfter ?? f.maxHp}</b></span>` : ''}${r.atkGrow > 0 ? `<span class="battle-victory-stat-item">こうげき <b>${r.atkBefore ?? f.atk - r.atkGrow} → ${r.atkAfter ?? f.atk}</b></span>` : ''}${(() => { const defOfV = (maxHp: number, atk: number) => (typeof window.getDefenseStat === 'function') ? window.getDefenseStat({ maxHp, atk }) : Math.round(maxHp * 0.2 + atk * 0.45); const defB = defOfV(r.hpBefore ?? f.maxHp - r.hpGrow, r.atkBefore ?? f.atk - r.atkGrow); const defA = defOfV(r.hpAfter ?? f.maxHp, r.atkAfter ?? f.atk); return defA > defB ? `<span class="battle-victory-stat-item">ぼうぎょ <b>${defB} → ${defA}</b></span>` : ''; })()}${r.mpGrow > 0 ? `<span class="battle-victory-stat-item">最大MP <b>${r.mpBefore ?? f.maxMp - r.mpGrow} → ${r.mpAfter ?? f.maxMp}</b></span>` : ''}</div>` : '';
       const evolveBadge = r && r.evolved ? `<div class="battle-victory-badge evolve">しんか！</div>` : '';
       const rarityBadge = r && r.rarityUp ? `<div class="battle-victory-badge rarity">★ レアリティ上昇！</div>` : '';
       const skillBadge  = r && r.skillUnlocked
@@ -4132,7 +4206,11 @@ window.showEvolutionModal = showEvolutionModal;
 function resumeExplorationBgm(): void {
   if (typeof window.playBgm !== 'function') return;
   if (currentMapMode === 'bossArena') {
-    if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(currentStageNo ?? 1));
+    // 2026/12/17 修正: おこげ龍のアリーナでは、戦闘後に通常ボス曲へ戻さず
+    // 赤いゲート入場時からのどす黒い曲を続ける。
+    if ((window as any).dragonBossActive === true && typeof window.getBossBgmForBattle === 'function') {
+      window.playBgm(window.getBossBgmForBattle(currentStageNo ?? 16, 81));
+    } else if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(currentStageNo ?? 1));
   } else {
     if (typeof window.getStageBgm === 'function') window.playBgm(window.getStageBgm(currentStageNo ?? 1));
   }
@@ -7708,9 +7786,11 @@ const FINISHER_DRAW_PROMPTS = [
   { char: 'し', points: [[0.42, 0.18], [0.42, 0.36], [0.43, 0.54], [0.47, 0.68], [0.56, 0.77], [0.68, 0.76], [0.76, 0.66]] },
   { char: 'つ', points: [[0.26, 0.36], [0.40, 0.27], [0.58, 0.26], [0.72, 0.34], [0.74, 0.50], [0.64, 0.66], [0.48, 0.74], [0.34, 0.72]] },
   { char: 'へ', points: [[0.20, 0.70], [0.32, 0.52], [0.44, 0.34], [0.50, 0.28], [0.58, 0.38], [0.70, 0.56], [0.80, 0.70]] },
-  { char: 'て', points: [[0.26, 0.30], [0.48, 0.27], [0.72, 0.29], [0.56, 0.44], [0.44, 0.58], [0.42, 0.70], [0.54, 0.77], [0.68, 0.72], [0.74, 0.60]] },
-  { char: 'の', points: [[0.64, 0.20], [0.50, 0.34], [0.38, 0.50], [0.36, 0.66], [0.48, 0.78], [0.64, 0.76], [0.73, 0.62], [0.70, 0.45], [0.58, 0.36], [0.47, 0.42], [0.45, 0.56], [0.55, 0.62]] }, // 2026/12/14: 字形に合わせて筆順の点を置き直し
-  { char: 'ろ', points: [[0.32, 0.26], [0.52, 0.24], [0.68, 0.27], [0.52, 0.42], [0.40, 0.50], [0.56, 0.52], [0.68, 0.60], [0.64, 0.72], [0.48, 0.78], [0.34, 0.74]] },
+  { char: 'て', points: [[0.26, 0.30], [0.48, 0.27], [0.72, 0.29], [0.60, 0.40], [0.47, 0.54], [0.41, 0.67], [0.47, 0.76], [0.61, 0.77], [0.72, 0.68], [0.76, 0.57]] }, // 2026/12/17: 横棒の右端から左下へなめらかに曲がる字形へ
+  // 2026/12/17: 「の」は字形が分かりにくいため、なぞりやすい「ん」へ変更
+  // (上から左下へ斜めに下り、下で曲がって右上へはねる一筆)
+  { char: 'ん', points: [[0.60, 0.20], [0.49, 0.38], [0.39, 0.56], [0.33, 0.70], [0.41, 0.78], [0.55, 0.73], [0.66, 0.59], [0.73, 0.45]] },
+  { char: 'ろ', points: [[0.32, 0.26], [0.52, 0.24], [0.68, 0.27], [0.53, 0.41], [0.39, 0.52], [0.30, 0.58], [0.44, 0.49], [0.60, 0.48], [0.70, 0.57], [0.69, 0.69], [0.56, 0.78], [0.40, 0.78], [0.30, 0.72]] }, // 2026/12/17: 斜め線の先から下の輪へ戻る字形へ(3のような横線にしない)
 ] as const;
 
 const FINISHER_DRAW_TIERS = [

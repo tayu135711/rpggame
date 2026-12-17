@@ -708,7 +708,11 @@ async function driveBattle(plan, timeoutMs = 300000) {
       // 航行案内 (一度だけ) が先に出る。読み切ってから出発確認を待つ。
       await drainDialogues(20000);
       await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
-      click('#btn-generic-confirm-yes');
+      // 2026/12/17追随: 船解放後は港確認の「はい」が直接出航になったため、
+      // ステージ選択へ進むときは3つ目の「ステージをえらぶ」を押す。
+      const portAlt = document.getElementById('btn-generic-confirm-alt');
+      if (portAlt && portAlt.style.display !== 'none' && portAlt.textContent.includes('ステージをえらぶ')) portAlt.click();
+      else click('#btn-generic-confirm-yes');
       await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
       const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
       const idx = ev(`STAGES.filter(s => s.unlocked).findIndex(s => s.no === ${stageNo})`);

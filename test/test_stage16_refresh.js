@@ -456,8 +456,9 @@ check('祭壇の光: 石像の目印が大きく、輪と膜がある(ステー�
     stage10Src.includes('opacity: 0.32') && stage10Src.includes('emissiveIntensity: unlocked ? 1.15 : 0'));
   check('祭壇の光: 記憶の扉の灯りが強くなっている',
     stage13Src.includes('emissiveIntensity: 0.95'));
-  check('同系統: ボスの門の扉が暖色に光る',
-    generateSrc.includes('emissive: isHiddenGate ? 0x7a0d05 : 0x8a5a10'));
+  check('同系統: 通常のボスの門に黄色い扉が無く、裏ボスの赤い扉だけ光る',
+    !generateSrc.includes('0xd49b38')
+    && generateSrc.includes('emissive: 0x7a0d05, emissiveIntensity: 0.85'));
   const stage6Src = read('js/maze-stage6.ts');
   check('同系統のかくかく: ベルトの皿・敵の向きがなめらかに寄る',
     stage6Src.includes('角で皿の向きが90度いきなり'));

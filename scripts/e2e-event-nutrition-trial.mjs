@@ -187,8 +187,17 @@ try {
     await clickCenter('[data-nt-action="to-evidence"]');
     await sleep(500);
     for (const id of flow.evidence) {
-      await clickCenter(`[data-nt-action="collect"][data-nt-id="${id}"]`);
-      await sleep(350);
+      // フィールドを歩いて証拠の場所へ行き、近づいたら調べる
+      await clickCenter(`[data-nt-spot="${id}"]`);
+      let promptReady = false;
+      for (let wait = 0; wait < 80 && !promptReady; wait++) {
+        await sleep(300);
+        promptReady = await safeEval((spotId) =>
+          !!document.querySelector(`[data-nt-prompt] [data-nt-action="collect"][data-nt-id="${spotId}"]`), id);
+      }
+      check(`${flow.shotPrefix}-walk-to-${id}`, promptReady === true);
+      await clickCenter(`[data-nt-prompt] [data-nt-action="collect"][data-nt-id="${id}"]`);
+      await sleep(400);
     }
     state = await overlayState();
     check(`${flow.shotPrefix}-evidence-collected`, !!state && state.text.includes('3/3'));
@@ -196,7 +205,16 @@ try {
     if (actIdx === 0) await shot('04-evidence');
     await shot(`${flow.shotPrefix}-evidence`);
 
-    await clickCenter('[data-nt-action="to-confront"]');
+    // 集会所へ歩いて戻る
+    await clickCenter('.nt-field-hall');
+    let hallReady = false;
+    for (let wait = 0; wait < 80 && !hallReady; wait++) {
+      await sleep(300);
+      hallReady = await safeEval(() =>
+        !!document.querySelector('[data-nt-prompt] [data-nt-action="to-confront"]'));
+    }
+    check(`${flow.shotPrefix}-walk-back-to-hall`, hallReady === true);
+    await clickCenter('[data-nt-prompt] [data-nt-action="to-confront"]');
     await sleep(500);
     state = await overlayState();
     check(`${flow.shotPrefix}-confront-opens`, !!state && state.text.includes('証拠と合わない'));

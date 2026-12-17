@@ -2287,6 +2287,33 @@ function startBattle(enemy: BattleEnemy): void {
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。
         const entranceStageNo = (isExBoss && typeof EX_STAGES !== 'undefined' && EX_STAGES[(enemy as any).exIdx])
           ? EX_STAGES[(enemy as any).exIdx].baseStage : stageNo;
+        // 2026/12/18 追加(ボス登場カード): 会話が終わって戦闘が始まる直前に、
+        // 名前→肩書き→一言のカードを挟む。ボスラッシュ20連戦・アリーナ・
+        // 無限の島の中ボスは対象外(連戦で毎回出すと邪魔なため)。
+        // 初回は長く、再戦は短く。フィールドで初回会話を見た直後は
+        // main.ts が __bossCardFirstTimeStage を立てて初回扱いにする。
+        const bossCardText = (() => {
+          if ((enemy as any).isBossRush || (enemy as any).isArenaBattle
+            || (enemy as any).isInfiniteBoss) return null;
+          const special = (window as any).BOSS_INTRO_CARD_SPECIAL || {};
+          const text = isDragonBoss ? special.dragon
+            : isGolemBoss ? special.golem
+            : isExBoss ? special.ex
+            : (typeof (window as any).getBossIntroCard === 'function'
+              ? (window as any).getBossIntroCard(stageNo) : null);
+          if (!text) return null;
+          const exStage = isExBoss && typeof EX_STAGES !== 'undefined'
+            ? EX_STAGES[(enemy as any).exIdx] : null;
+          const name = exStage ? exStage.name : ((enemy as any)?.type?.name || '');
+          return name ? { name, title: text.title, quote: text.quote } : null;
+        })();
+        const showCardThen = (next: () => void) => {
+          if (!bossCardText) { next(); return; }
+          const firstTime = !alreadySeen
+            || (window as any).__bossCardFirstTimeStage === stageNo;
+          (window as any).__bossCardFirstTimeStage = null;
+          showBossIntroCard(bossCardText, { short: !firstTime }, next);
+        };
         // (3)終わり: 会話が終わったらカメラを戻して戦闘開始。
         const finishIntro = () => {
           (window as any).onDialogueLineShown = undefined;
@@ -2307,11 +2334,15 @@ function startBattle(enemy: BattleEnemy): void {
             }
           };
           const introBossMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
-          if (typeof window.playBattleStartRoar === 'function') {
-            window.playBattleStartRoar(introBossMesh, true, startAfterRoar);
-          } else {
-            startAfterRoar();
-          }
+          // 会話が終わって戦闘が始まる直前に登場カードを挟む(2026/12/18)。
+          // カードのあとに既存のほえ演出→ローディング→ラウンド開始へ進む。
+          showCardThen(() => {
+            if (typeof window.playBattleStartRoar === 'function') {
+              window.playBattleStartRoar(introBossMesh, true, startAfterRoar);
+            } else {
+              startAfterRoar();
+            }
+          });
         };
         // (2)ボスの会話: 会話窓だけ紙の形にしてパッと広げる。窓は下の定位置。
         // 会話が終わったら仲間の一言は挟まず、そのまま戦闘開始へ進む。
@@ -2352,7 +2383,9 @@ function startBattle(enemy: BattleEnemy): void {
               return;
             }
             if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
-            startRound();
+            // フィールドで会話を見た直後も、戦闘が始まる直前に登場カードを挟む。
+            // 初回会話の直後は長く、再戦・再挑戦は短くする(showCardThen 内で判定)。
+            showCardThen(() => startRound());
             return;
           }
           // 2026/12/03 追加: 会話の行が変わるたび、話している人の3Dモデルへ
@@ -2696,6 +2729,116 @@ window.dismissTrainerBattleIntro = dismissTrainerBattleIntro;
 window.hideTrainerBattleIntro = hideTrainerBattleIntro;
 window.isTrainerBattleIntroVisible = isTrainerBattleIntroVisible;
 
+/**
+ * ボス登場カード (2026/12/18 追加、ユーザー要望)。
+ * ボスとの会話が終わって戦闘が始まる直前に、名前を大きく叩きつけたあと
+ * 肩書き→一言の順に出す魅せる画面。選ぶ画面(コマンド選択)には
+ * 機能を足さず、カードが終わってからラウンドを始める。
+ * 再戦時は短くし、初回・再戦ともタップやキーで飛ばせる。
+ * 動きを減らす設定(reduced-motion / 画面のゆれ「なし」)では
+ * 画面全体のゆれや大きなフラッシュを止め、表示自体は残す。
+ * 数値・判定・報酬・解放条件・セーブ形式・攻撃時間・当たる瞬間は変えない。
+ */
+const BOSS_INTRO_CARD_SHOW_MS = 2500; // 初回: 名前→肩書き→一言を順に見せる
+const BOSS_INTRO_CARD_SHORT_MS = 1300; // 再戦: 間隔を詰めて短く
+const BOSS_INTRO_CARD_SKIP_GUARD_MS = 300; // 会話送りの名残で即飛ばないための猶予
+let bossIntroCardGeneration = 0;
+let bossIntroCardShownAt = 0;
+let bossIntroCardFinish: (() => void) | null = null;
+
+function bossIntroCardReducedMotion(): boolean {
+  try {
+    if (typeof matchMedia !== 'undefined'
+      && matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+  } catch (e) { /* 判定できなければ通常表示 */ }
+  // 画面のゆれ設定が「なし」のときも、叩きつけのゆれ・フラッシュは止める
+  return typeof window.getScreenShakeScale === 'function' && window.getScreenShakeScale() <= 0;
+}
+
+/** カードを即座に消す(戦闘開始時のリセット・強制非表示用)。続きは呼ばない */
+function hideBossIntroCard(): void {
+  bossIntroCardGeneration++;
+  bossIntroCardFinish = null;
+  const el = document.getElementById('boss-intro-card');
+  if (el) el.classList.remove('show', 'leaving', 'short', 'reduced');
+}
+
+/**
+ * 登場カードを出して、終わったら onDone を一度だけ呼ぶ。
+ * 要素が無い環境(抽出テスト等)では何も出さずにすぐ onDone を呼ぶ。
+ */
+function showBossIntroCard(
+  card: { name: string; title: string; quote: string },
+  opts: { short?: boolean },
+  onDone: () => void,
+): void {
+  const el = document.getElementById('boss-intro-card');
+  if (!el || !card || !card.name) { onDone(); return; }
+  hideBossIntroCard(); // 前回の残りを消して世代を進める
+  const gen = bossIntroCardGeneration;
+  const reduced = bossIntroCardReducedMotion();
+  const nameEl = document.getElementById('boss-intro-card-name');
+  const titleEl = document.getElementById('boss-intro-card-title');
+  const quoteEl = document.getElementById('boss-intro-card-quote');
+  if (nameEl) nameEl.textContent = card.name;
+  if (titleEl) titleEl.textContent = card.title || '';
+  if (quoteEl) quoteEl.textContent = card.quote ? `「${card.quote}」` : '';
+  el.classList.toggle('short', !!opts.short);
+  el.classList.toggle('reduced', reduced);
+  bossIntroCardShownAt = performance.now();
+  el.classList.remove('leaving');
+  void el.offsetWidth; // reflow でアニメーションを再スタートさせる
+  el.classList.add('show');
+  let finished = false;
+  const finish = () => {
+    if (finished || gen !== bossIntroCardGeneration) return;
+    finished = true;
+    bossIntroCardFinish = null;
+    el.classList.add('leaving');
+    portraitHeldTimeout(() => {
+      if (gen !== bossIntroCardGeneration) return;
+      el.classList.remove('show', 'leaving', 'short', 'reduced');
+    }, 200);
+    onDone();
+  };
+  bossIntroCardFinish = finish;
+  if (!reduced) {
+    // 名前が叩きつけられる瞬間に、重い一撃の音と小さなゆれ・フラッシュ。
+    // ゆれとフラッシュはそれぞれの設定(getScreenShakeScale/getFlashScale)に連動する。
+    portraitHeldTimeout(() => {
+      if (gen !== bossIntroCardGeneration || finished) return;
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
+      if (typeof (window as any).triggerCameraShake === 'function') (window as any).triggerCameraShake(0.12);
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#e8a34c', 0.16);
+    }, 320);
+  }
+  // 見せる時間は縦持ちゲート・タブ非表示の裏では消費しない
+  portraitHeldTimeout(finish, opts.short ? BOSS_INTRO_CARD_SHORT_MS : BOSS_INTRO_CARD_SHOW_MS);
+  // 保険: 何があってもこの時間で必ず終わらせる(戦闘開始を止めない)
+  portraitHeldTimeout(finish, (opts.short ? BOSS_INTRO_CARD_SHORT_MS : BOSS_INTRO_CARD_SHOW_MS) + 4000);
+}
+
+/** タップやキーで飛ばす。表示直後の入力(会話送りの名残)では飛ばさない */
+function skipBossIntroCard(): void {
+  const el = document.getElementById('boss-intro-card');
+  if (!el || !el.classList.contains('show')) return;
+  if (performance.now() - bossIntroCardShownAt < BOSS_INTRO_CARD_SKIP_GUARD_MS) return;
+  if (bossIntroCardFinish) bossIntroCardFinish();
+}
+(function bindBossIntroCardSkip(): void {
+  const el = document.getElementById('boss-intro-card');
+  if (el) el.addEventListener('pointerdown', skipBossIntroCard);
+  document.addEventListener('keydown', () => skipBossIntroCard());
+})();
+
+function isBossIntroCardVisible(): boolean {
+  const el = document.getElementById('boss-intro-card');
+  return !!(el && el.classList.contains('show'));
+}
+window.showBossIntroCard = showBossIntroCard;
+window.hideBossIntroCard = hideBossIntroCard;
+window.isBossIntroCardVisible = isBossIntroCardVisible;
+
 // プレイ計測（メインステージの挑戦・勝利・全滅の集計。個人は特定しない）
 function reportStageTelemetry(event: string): void {
   try {
@@ -2787,6 +2930,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   document.getElementById('battle-overlay')?.classList.remove('cutin-showing');
   // 2026/12/07 追加: トレーナー戦の開始演出も前の戦闘から残さない
   hideTrainerBattleIntro();
+  // 2026/12/18 追加: ボス登場カードも前の戦闘から残さない
+  hideBossIntroCard();
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
   // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する
   // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)

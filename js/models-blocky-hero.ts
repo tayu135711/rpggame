@@ -83,12 +83,19 @@ function loadBlockyHeroAssets(): Promise<boolean> {
       loader.load(
         BLOCKY_HERO_URL,
         (gltf: any) => {
-          blockyHero.scene = gltf.scene;
-          blockyHero.clips = blockyStripHeadSway(gltf.animations || []);
-          blockyHero.loading = false;
-          resolve(true);
-          preloadBlockyOutfitTextures();
-          applyBlockyHeroToPlayers(); // 起動後に読み込みが終わった場合も、島・フィールドの主人公を差し替える
+          // 読み込み後の処理に失敗しても、未処理の例外で固まらず手組み姿で続ける
+          try {
+            blockyHero.scene = gltf.scene;
+            blockyHero.clips = blockyStripHeadSway(gltf.animations || []);
+            blockyHero.loading = false;
+            preloadBlockyOutfitTextures();
+            applyBlockyHeroToPlayers(); // 起動後に読み込みが終わった場合も、島・フィールドの主人公を差し替える
+            resolve(true);
+          } catch (_e) {
+            blockyHero.scene = null; blockyHero.clips = [];
+            blockyHero.failed = true; blockyHero.loading = false;
+            resolve(false);
+          }
         },
         undefined,
         () => { blockyHero.failed = true; blockyHero.loading = false; resolve(false); },

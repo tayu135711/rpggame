@@ -878,7 +878,6 @@ function updateDecorationEditorUI(): void {
   const rotateBtn = document.getElementById('btn-decoration-editor-rotate') as HTMLElement | null;
   const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
   const deselectBtn = document.getElementById('btn-decoration-editor-deselect') as HTMLElement | null;
-  const undoBtn = document.getElementById('btn-decoration-editor-undo') as HTMLButtonElement | null;
   const placementActive = typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive;
   const pickerOpen = typeof decorationPickerOpen !== 'undefined' && decorationPickerOpen;
   const info = getDecorationSelectionInfo();
@@ -960,22 +959,13 @@ function updateDecorationEditorUI(): void {
   setDecorationActionBtn(pickBtn, !placementActive);
   setDecorationActionBtn(moveBtn, showSelectionActions);
   setDecorationActionBtn(rotateBtn, showSelectionActions && !!info?.canRotate);
-  // 2026/12/17 変更(要望): 常時見せるボタンは「家具をえらぶ」「しまう」「おわる」の3つ。
-  // 「しまう」は常時表示し、片付けられる家具を選んでいるときだけ押せるようにする。
-  // 「動かす」「まわす」「やめる」「元に戻す」は必要な場面だけ小さく出す。
+  // 2026/12/17 変更(実機指摘): 常時見せるボタンは「家具をえらぶ」「おわる」の2つ。
+  // 「しまう」「動かす」「まわす」「やめる」「元に戻す」は必要な場面だけ小さく出す。
   // 配置判定・セーブ形式・家具の操作自体は変えない。
-  if (removeBtn) {
-    removeBtn.style.display = 'inline-flex';
-    (removeBtn as HTMLButtonElement).disabled = !(showSelectionActions && !!info?.canRemove);
-  }
+  setDecorationActionBtn(removeBtn, showSelectionActions && !!info?.canRemove);
+  if (removeBtn) (removeBtn as HTMLButtonElement).disabled = false;
   setDecorationActionBtn(deselectBtn, showSelectionActions);
-  if (undoBtn) {
-    const undoCount = typeof decorationUndoStack !== 'undefined' ? decorationUndoStack.length : 0;
-    // 2026/12/17 変更(要望): 「元に戻す」は戻せる操作があるときだけ小さく出す
-    setDecorationActionBtn(undoBtn, undoCount > 0 && !placementActive && !pickerOpen);
-    undoBtn.disabled = undoCount === 0 || placementActive || pickerOpen;
-    undoBtn.textContent = undoCount > 0 ? `元に戻す（${undoCount}）` : '元に戻す';
-  }
+  // 2026/12/17 変更(実機指摘): 「元に戻す」ボタンは外した
   if (typeof updateDecorationPlacementPanel === 'function') updateDecorationPlacementPanel();
 }
 
@@ -1485,8 +1475,6 @@ if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click
 });
 const btnDecorationEditorDeselect = document.getElementById('btn-decoration-editor-deselect');
 if (btnDecorationEditorDeselect) btnDecorationEditorDeselect.addEventListener('click', clearDecorationSelection);
-const btnDecorationEditorUndo = document.getElementById('btn-decoration-editor-undo');
-if (btnDecorationEditorUndo) btnDecorationEditorUndo.addEventListener('click', undoDecorationChange);
 const btnDecorationGuideOk = document.getElementById('btn-decoration-guide-ok');
 if (btnDecorationGuideOk) btnDecorationGuideOk.addEventListener('click', dismissDecorationGuide);
 

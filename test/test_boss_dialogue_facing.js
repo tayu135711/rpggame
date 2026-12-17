@@ -1,6 +1,6 @@
 // test_boss_dialogue_facing.js — ボスのフィールド会話で主人公とボスが
 // 向かい合って見えるかの固定 (2026/12/15)
-// - 門の前で会話が始まるとき、ボス本体を門の手前に立たせて会話する
+// - ゲートの前では会話を始めず、ボスのフィールドでボス本人と向かい合って会話する
 // - カメラは主人公の真後ろから少し上(2026/12/16 変更)。主人公とボスは画面中央に並ぶ
 // - ボスの全身が会話ボックスの上に入る距離を取る(巨大ボスは引く)
 // - 「いいえ」・場面切替・戦闘開始で演出モデルと壁フェードを片付ける
@@ -106,9 +106,14 @@ const main = read('js/main.ts');
 const maze = read('js/maze-generate.ts');
 const stage9 = read('js/maze-stage9.ts');
 
-check('門前会話の開始でボス演出を出す(通常のボス門だけ)',
-  main.includes("if (!gate.kind || gate.kind === 'boss')")
-    && main.includes('startBossGateDialogueStaging(gate, currentStageNo, speakerNames)'));
+check('ゲート前では会話を始めず、ボスのフィールドで会話する',
+  !main.includes('startBossGateDialogueStaging')
+    && main.includes('updateBossArenaIntroDialogue()')
+    && main.includes('startBossArenaDialogueStaging(boss, speakerNames)'));
+check('会話が終わったらそのまま戦闘に入る',
+  main.includes('triggerEncounter(boss)'));
+check('通常のボスゲートに黄色い扉と黄色い丸い看板が無い',
+  !maze.includes('0xd49b38') && !/buildBossGate[\s\S]{0,2500}?0xffe45e/.test(maze));
 check('確認で「いいえ」なら演出を終わらせる',
   main.includes('endBossDialogueStaging(false)'));
 check('場面切替で演出モデルを片付ける',

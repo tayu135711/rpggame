@@ -257,7 +257,7 @@ try {
     await ev(() => {
       const st = document.createElement('style');
       st.id = 'e2e-freeze-fx';
-      st.textContent = '#corridor-star5-effect.show, #corridor-star5-effect.show * { animation-play-state: paused !important; }';
+      st.textContent = '#corridor-star5-effect.show { opacity: 1 !important; animation: none !important; } #corridor-star5-effect.show * { animation-play-state: paused !important; animation-delay: -0.9s !important; }';
       document.head.appendChild(st);
       window.__origNow = performance.now.bind(performance);
       const frozen = window.__origNow();

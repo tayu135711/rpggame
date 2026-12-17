@@ -81,7 +81,7 @@ function openConfirmDialog(opts: ConfirmDialogOptions): boolean {
   confirmDialogYesCallback = opts.onYes;
   confirmDialogNoCallback  = opts.onNo || null;
   confirmDialogAltCallback = opts.onAlt || null;
-  if (btnConfirmDialogAlt) {
+  if (typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt) {
     btnConfirmDialogAlt.textContent = opts.altLabel || '';
     btnConfirmDialogAlt.style.display = (opts.altLabel && opts.onAlt) ? '' : 'none';
   }
@@ -135,7 +135,7 @@ if (btnConfirmDialogYes) {
     if (cb) cb();
   });
 }
-if (btnConfirmDialogAlt) {
+if (typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt) {
   btnConfirmDialogAlt.addEventListener('click', () => {
     const cb = confirmDialogAltCallback;
     closeConfirmDialog();

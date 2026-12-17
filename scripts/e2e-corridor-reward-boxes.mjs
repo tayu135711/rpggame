@@ -66,11 +66,13 @@ try {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 300)));
     await page.route('**/*.mp3', (route) => route.abort());
+    await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
+    await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
     await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
     await page.addInitScript(() => {
       try {
         localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
-          renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
+          renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
         }));
       } catch (e) { /* 保存できない環境では既定のまま */ }
     });

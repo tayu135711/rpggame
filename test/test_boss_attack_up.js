@@ -133,7 +133,7 @@ check(read('js/models-enemy-types.ts').includes('かばうで1人に集めない
 check(battleUi.includes('まねて返した') && battleUi.includes('lastAllySkill'), 'ドラゴンが味方の技をまねて返す');
 check(!battleUi.includes('かばうを貫通する'), 'かばうはドラゴンにも通用(貫通なし)');
 check(battleUi.includes('lastEnemySkill') && battleUi.includes('actLast'), 'まねるは一番遅く敵の技をまねる');
-check(read('js/config.ts').includes('うらみのまねっこ'), '捕獲できるボス(ギョロリ大王)にもまねる');
+check(read('js/config.ts').includes('うらみのまねっこ'), '捕獲できるボス(あら煮大王)にもまねる');
 
 if (failures > 0) { console.log(`\n${failures}件失敗`); process.exit(1); }
 console.log('\n全て合格');

@@ -7504,7 +7504,7 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
-  'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ',   part: '頭', rarity: 4 },
+  'あら煮大王':             { name: 'あら煮の王冠ヒレ',   part: '頭', rarity: 4 },
 };
 window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
 
@@ -7617,7 +7617,7 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
-  'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ',   part: '頭', rarity: 5 },
+  'あら煮大王':             { name: 'あら煮の黄金ヒレ',   part: '頭', rarity: 5 },
 };
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 

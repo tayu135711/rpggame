@@ -1023,5 +1023,76 @@ console.log('-- 追加の隠し扉(ステージ12・部屋6) --');
     reachRoom6(0, 6.7, 1.05, -6.4) && reachRoom6(1.05, -6.4, 0, 6.7));
 }
 
+// ---------- スイッチ押下済みで再入場(2026/12/17 夜間点検・迷宮) ----------
+// buildHiddenRoom はボタン生成→ゲート登録の順のため、押下済み状態で
+// 再入場すると復元時の tryOpenSwitchGatesSilently が門未登録で効かず、
+// 壊した記録が無いと壁が永久に開かなかった。maze-generate.ts の実関数
+// (spawnSwitchButton / registerSwitchGate / tryOpenSwitchGatesSilently)を
+// そのまま使って、押下済み+壊した記録なしの再入場で壁が開くことを固定する。
+console.log('-- スイッチ押下済みで再入場 --');
+{
+  ctx.buildSwitchButton = () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.6), new THREE.MeshStandardMaterial({}));
+    mesh.userData.pad = { position: { y: 0.29 } };
+    mesh.userData.padMat = { color: new StubColor(0xd8a850), emissive: new StubColor(0xd8a850) };
+    mesh.userData.light = { intensity: 0 };
+    return mesh;
+  };
+  const switchFns = [
+    extractFunction(mazeSrc, 'function applySwitchButtonPressedVisual'),
+    extractFunction(mazeSrc, 'function tryOpenSwitchGatesSilently'),
+    extractFunction(mazeSrc, 'function spawnSwitchButton'),
+    extractFunction(mazeSrc, 'function registerSwitchGate'),
+  ];
+  check('再入場: maze-generate のスイッチ関数が抜き出せる', switchFns.every(Boolean));
+  const realSwitch = runJsIn(ctx, switchFns.join('\n'), 'maze-generate.ts',
+    '{ spawnSwitchButton, registerSwitchGate, tryOpenSwitchGatesSilently }');
+  const stubSpawn = ctx.spawnSwitchButton;
+  const stubRegister = ctx.registerSwitchGate;
+  ctx.spawnSwitchButton = realSwitch.spawnSwitchButton;
+  ctx.registerSwitchGate = realSwitch.registerSwitchGate;
+  try {
+    // 片方だけ押下済みでは開かない(ステージ11・レア敵の部屋・スイッチ条件)
+    resetWorld();
+    const gridHalf = makeOpenBorderGrid();
+    ctx.currentMazeGrid = gridHalf;
+    ctx.currentStageNo = 11;
+    buildGridWalls(gridHalf);
+    ctx.pressedSwitchIds.add('hidden-11-f0-switch-1');
+    const roomHalf = spawnGrid(11, 0);
+    check('再入場: 片方だけ押下済みでは壁は開かない',
+      roomHalf !== null && roomHalf.broken === false
+      && switchGates.length === 1 && switchGates[0].opened === false
+      && ctx.mazeWallMeshes.includes(roomHalf.wallHandle.mesh));
+
+    // 両方押下済み+壊した記録なしで再入場すると壁が開く(ステージ5・2階)
+    resetWorld();
+    const grid = makeOpenBorderGrid();
+    ctx.currentMazeGrid = grid;
+    ctx.currentStageNo = 5;
+    buildGridWalls(grid);
+    ctx.pressedSwitchIds.add('hidden-5-f1-switch-1');
+    ctx.pressedSwitchIds.add('hidden-5-f1-switch-2');
+    check('再入場: 壊した記録はまだ無い', !hasFlag('hidden-5-f1'));
+    const room = spawnGrid(5, 1);
+    check('再入場: 部屋ができる', room !== null && room.condition === 'switch');
+    check('再入場: ボタン2つとも押下済みで復元される',
+      switchButtons.length === 2 && switchButtons.every((b) => b.pressed));
+    check('再入場: ゲートが開いて壁が外れる',
+      switchGates.length === 1 && switchGates[0].opened === true
+      && room.wallHandle !== null && !ctx.mazeWallMeshes.includes(room.wallHandle.mesh)
+      && !ctx.mazeWallColliders.includes(room.wallHandle.collider));
+    update(0.016);
+    check('再入場: 開いたことが壊した記録として残る',
+      room.broken === true && debugBroken().includes('hidden-5-f1'));
+  } finally {
+    ctx.spawnSwitchButton = stubSpawn;
+    ctx.registerSwitchGate = stubRegister;
+    ctx.pressedSwitchIds.delete('hidden-11-f0-switch-1');
+    ctx.pressedSwitchIds.delete('hidden-5-f1-switch-1');
+    ctx.pressedSwitchIds.delete('hidden-5-f1-switch-2');
+  }
+}
+
 console.log(failed === 0 ? `\n全チェック合格` : `\n${failed}件の失敗`);
 process.exit(failed === 0 ? 0 : 1);

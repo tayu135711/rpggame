@@ -1324,66 +1324,106 @@ function startBossDialogueStaging(opts: {
 if (typeof window !== 'undefined') (window as any).startBossDialogueStaging = startBossDialogueStaging;
 
 /**
- * 門の前でボスと会話する演出を始める。ボスは門の手前に立ち、
- * 主人公は少し下がって向かい合う。モデルが作れない場合は false
- * (従来どおり会話だけ流れる)。
+ * ボスのいるフィールドの中でボスと会話する演出を始める。
+ * 2026/12/17 変更(ユーザー指示): 会話はゲートの前では始めない。
+ * ゲートに入ってボスのフィールドへ移動し、ボスに近づいたところで
+ * 本物のボスと向かい合って話し、終わったら戦闘に入る。
+ * 主人公は近づいた向きのまま、ボスから少し離れた立ち位置へ寄る。
  */
-function startBossGateDialogueStaging(gate: any, stageNo: number, speakerNames?: string[]): boolean {
-  if (!gate || gate.x === null || gate.z === null) return false;
-  const build = (window as any).buildBossDialoguePreviewMesh;
-  if (typeof build !== 'function') return false;
-  const preview = build(stageNo);
-  if (!preview || !preview.mesh) return false;
-  // 近づいた向き(主人公がいる側)を軸にし、東西南北へ寄せて構図を安定させる。
-  // 2026/12/16 修正(ステージ1〜6点検): 斜めから近づくと支配的な成分の向きが
-  // 開口と違う壁側になり、ボスが壁寄りに立ち、主人公の下がる場所も無くて
-  // その場に残る(向かい合いの間隔が取れない)ことがあった。主人公がいる側に
-  // 近い順に4方向を試し、ボスの立ち位置と主人公の下がる場所の両方が
-  // 立てる向きを選ぶ。どこも立たなければ従来どおり近づいた向きでその場に立つ。
-  const rawDx = player.position.x - gate.x;
-  const rawDz = player.position.z - gate.z;
-  const gap = Math.max(2.4, Math.min(3.2, 2.2 + preview.span * 0.22));
+function startBossArenaDialogueStaging(enemy: any, speakerNames?: string[]): boolean {
+  if (!enemy || !enemy.mesh || typeof player === 'undefined' || !player) return false;
+  const bossX = enemy.mesh.position.x;
+  const bossZ = enemy.mesh.position.z;
+  let height = 3.6;
+  let span = 3.9;
+  try {
+    const bounds = new THREE.Box3().setFromObject(enemy.mesh);
+    const size = bounds.getSize(new THREE.Vector3());
+    if (Number.isFinite(size.y) && size.y > 0.5) height = size.y;
+    const measuredSpan = Math.max(size.x, size.z);
+    if (Number.isFinite(measuredSpan) && measuredSpan > 0.5) span = measuredSpan;
+  } catch (e) { /* 測れなければ通常ボスの大きさで構図を作る */ }
+  const gap = Math.max(2.4, Math.min(3.2, 2.2 + span * 0.22));
+  const rawDx = player.position.x - bossX;
+  const rawDz = player.position.z - bossZ;
+  const rawLen = Math.hypot(rawDx, rawDz) || 1;
+  // 近づいた向きを優先し、立てる場所が無ければ近い順に4方向を試す
   const axes = [
+    { dx: rawDx / rawLen, dz: rawDz / rawLen },
     { dx: 0, dz: 1 }, { dx: 1, dz: 0 }, { dx: -1, dz: 0 }, { dx: 0, dz: -1 },
   ].sort((a, b) => (b.dx * rawDx + b.dz * rawDz) - (a.dx * rawDx + a.dz * rawDz));
-  let bossX = gate.x + axes[0]!.dx * 1.65;
-  let bossZ = gate.z + axes[0]!.dz * 1.65;
   let markX = player.position.x;
   let markZ = player.position.z;
-  let placed = false;
   for (const axis of axes) {
-    const bx = gate.x + axis.dx * 1.65;
-    const bz = gate.z + axis.dz * 1.65;
-    if (!bossDialogueStandable(bx, bz)) continue;
-    // 下がる場所が壁なら、立てる範囲で一番遠い位置まで下がる
-    let foundMark: { x: number; z: number } | null = null;
+    let found: { x: number; z: number } | null = null;
     for (let d = gap; d >= 1.9; d -= 0.25) {
-      const tx = bx + axis.dx * d, tz = bz + axis.dz * d;
-      if (bossDialogueStandable(tx, tz)) { foundMark = { x: tx, z: tz }; break; }
+      const tx = bossX + axis.dx * d, tz = bossZ + axis.dz * d;
+      if (bossDialogueStandable(tx, tz)) { found = { x: tx, z: tz }; break; }
     }
-    if (!foundMark) continue;
-    bossX = bx; bossZ = bz;
-    markX = foundMark.x; markZ = foundMark.z;
-    placed = true;
-    break;
-  }
-  if (!placed) {
-    // 下がる場所がどこにも無い場合でも、ボスだけは壁・岩の中に立たせない
-    for (const axis of axes) {
-      const bx = gate.x + axis.dx * 1.65;
-      const bz = gate.z + axis.dz * 1.65;
-      if (bossDialogueStandable(bx, bz)) { bossX = bx; bossZ = bz; break; }
-    }
+    if (found) { markX = found.x; markZ = found.z; break; }
   }
   return startBossDialogueStaging({
-    mesh: preview.mesh, name: preview.name,
-    height: preview.height, span: preview.span, owned: true,
+    mesh: enemy.mesh,
+    name: (enemy.type && enemy.type.name) || enemy.baseTypeName || '',
+    height, span, owned: false,
     bossX, bossZ,
     playerMark: { x: markX, z: markZ },
     speakerNames,
   });
 }
-if (typeof window !== 'undefined') (window as any).startBossGateDialogueStaging = startBossGateDialogueStaging;
+if (typeof window !== 'undefined') (window as any).startBossArenaDialogueStaging = startBossArenaDialogueStaging;
+
+/**
+ * ボスのフィールドで、ボスに近づいたら導入会話を始める。
+ * ゲートの前では会話を始めない(2026/12/17 ユーザー指示)。
+ * 会話が終わったらそのまま戦闘に入る。初回だけ出す既読フラグは
+ * 戦闘側と共通なので、戦闘開始時に会話が繰り返されることはない。
+ * 裏ボス・EXボス・無限の島のボスは対象外で、従来どおり戦闘側の
+ * 導入会話に任せる(ステージのボス本人と一致するときだけ出す)。
+ */
+function updateBossArenaIntroDialogue(): void {
+  // ステージ9のボスの間だけ currentMapMode が 'stage' のままなので、
+  // 場面名ではなく「ステージのボス本人が敵として立っていること」で判定する。
+  // 迷宮の2階ではボス本人はまだ立っていないため、ゲート前では出ない。
+  if (typeof currentMapMode === 'undefined'
+    || (currentMapMode !== 'bossArena' && currentMapMode !== 'stage')) return;
+  if (typeof battleState !== 'undefined' && battleState) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  if (typeof encounterLocked !== 'undefined' && encounterLocked) return;
+  if (typeof currentStageNo !== 'number') return;
+  if (typeof storyFlags !== 'undefined' && storyFlags[`seenBossIntro_stage${currentStageNo}`]) return;
+  if (typeof (window as any).getBossIntroLines !== 'function') return;
+  if (typeof (window as any).showDialogueOnce !== 'function') return;
+  const bossIdx = (typeof (window as any).bossDialogueTypeIdxForStage === 'function')
+    ? (window as any).bossDialogueTypeIdxForStage(currentStageNo) : null;
+  if (bossIdx === null) return;
+  const boss = (typeof enemies !== 'undefined' && Array.isArray(enemies))
+    ? enemies.find((e: any) => e && e.alive && e.isBoss && e.enemyTypeIdx === bossIdx && e.mesh
+      && !e.isBossRush && !e.isInfiniteBoss && !e.isExBoss)
+    : null;
+  if (!boss || (boss as any).arenaIntroDialogueStarted) return;
+  const dist = Math.hypot(player.position.x - boss.mesh.position.x, player.position.z - boss.mesh.position.z);
+  if (dist >= 4.8) return;
+  let lines = (window as any).getBossIntroLines(currentStageNo);
+  // タケオ不在時はタケオのセリフを出さない
+  if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath
+    && !(typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')))) {
+    lines = lines.filter((l: any) => l && l.name !== 'タケオ');
+  }
+  if (!lines || !lines.length) return;
+  (boss as any).arenaIntroDialogueStarted = true;
+  const speakerNames = lines
+    .filter((l: any) => l && typeof l.name === 'string' && l.name)
+    .map((l: any) => l.name);
+  startBossArenaDialogueStaging(boss, speakerNames);
+  (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
+    // 会話が終わったらそのまま戦闘へ。カメラは退場の動きで戻りながら
+    // エンカウントの暗転へつながる。
+    if (typeof triggerEncounter === 'function') triggerEncounter(boss);
+  });
+}
+if (typeof window !== 'undefined') (window as any).updateBossArenaIntroDialogue = updateBossArenaIntroDialogue;
 
 /** 会話演出を終わらせる。immediate ならその場で片付ける(場面切替・戦闘開始) */
 function endBossDialogueStaging(immediate: boolean = false): void {
@@ -2686,6 +2726,9 @@ function animate() {
       }
     }
 
+    // ボスのフィールドでボスに近づいたら導入会話(ゲート前では出さない)
+    updateBossArenaIntroDialogue();
+
     // 敵のAI (彺徨 + 追跡 + エンカウント)
     const WANDER_SPEED = 0.72;  // ターン制の間合いを壊さない緩やかな徘徊
     const CHASE_SPEED  = 1.65;  // 視界に入った時だけ、ゆっくり追跡
@@ -3781,35 +3824,10 @@ function showGateConfirm() {
     if (opened) gate.promptOpen = true;
     return;
   }
-  // 2026/12/13 変更(ユーザー指示): ボスとの会話はフィールドで先に行い、それから戦闘へ入る。
-  // 初回だけ会話を出し、既読フラグは戦闘側と共通なので戦闘では繰り返さない。
-  if (gate.kind !== 'stairs' && typeof currentStageNo === 'number'
-    && typeof (window as any).getBossIntroLines === 'function'
-    && typeof (window as any).showDialogueOnce === 'function'
-    && !(typeof storyFlags !== 'undefined' && storyFlags[`seenBossIntro_stage${currentStageNo}`])) {
-    let lines = (window as any).getBossIntroLines(currentStageNo);
-    // タケオ不在時はタケオのセリフを出さない
-    if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath
-      && !(typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')))) {
-      lines = lines.filter((l: any) => l && l.name !== 'タケオ');
-    }
-    if (lines && lines.length) {
-      // 2026/12/15 追加(ボスのフィールド会話): 会話の間、ボス本体を門の前に
-      // 立たせて主人公と向かい合わせる。裏ボスの赤いゲート(hidden/dragon)は
-      // 相手が通常ボスではないため演出は出さない(会話自体は従来どおり)。
-      if (!gate.kind || gate.kind === 'boss') {
-        const speakerNames = lines
-          .filter((l: any) => l && typeof l.name === 'string' && l.name)
-          .map((l: any) => l.name);
-        startBossGateDialogueStaging(gate, currentStageNo, speakerNames);
-      }
-      (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
-        gate.promptAnswered = false;
-        showGateConfirm();
-      });
-      return;
-    }
-  }
+  // 2026/12/17 変更(ユーザー指示): ゲートの前ではボス会話を始めない。
+  // ここでは確認ダイアログだけを出し、「はい」でボスのいるフィールドへ
+  // 移動してから、ボスに近づいたところで会話する
+  // (updateBossArenaIntroDialogue)。会話のあとそのまま戦闘に入る。
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
   // 旧: 開く前に立てていたので、他のダイアログが開いているときに上書きされて
   // promptOpen がずっと true のままになり、扉をロックすることがあった。

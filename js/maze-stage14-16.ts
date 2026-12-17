@@ -5107,48 +5107,61 @@ function loadEventKenneyModel(stageNo: number, file: string, target: number, fit
   eventKenneyCache[key] = new Promise((resolve) => {
     if (!eventKenneyLoader) { resolve(null); return; }
     const url = `images/models/events/${stageNo}/${file}`;
-    eventKenneyLoader.load(url, (result: any) => {
-      const root = result.scene || result.scenes?.[0];
-      if (!root) { resolve(null); return; }
-      const box = new THREE.Box3().setFromObject(root);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      let fitScale = 1;
-      if (fit === 'height' && size.y > 0.001 && target > 0) fitScale = target / size.y;
-      else if (fit === 'max' && target > 0) {
-        const longest = Math.max(size.x, size.y, size.z);
-        if (longest > 0.001) fitScale = target / longest;
-      }
-      root.scale.setScalar(fitScale);
-      // 中心(x,z)と足元(y)をそろえる補正は root の中に閉じ込め、外側の pivot は置く側が自由に動かせるようにする
-      // (以前は補正が root.position に入っていて、配置時の position.set() で消えていた)
-      root.position.x -= center.x * fitScale;
-      root.position.z -= center.z * fitScale;
-      root.position.y -= box.min.y * fitScale;
-      root.traverse((child: any) => {
-        if (!child.isMesh) return;
-        child.castShadow = true;
-        child.receiveShadow = true;
-        if (!child.material) return;
-        child.material = Array.isArray(child.material)
-          ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
-          : (child.material.clone ? child.material.clone() : child.material);
-        const materials = Array.isArray(child.material) ? child.material : [child.material];
-        materials.forEach((mat: any) => {
-          if (mat && typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
-          if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
+    // 読み込み後の処理に失敗しても、未処理の例外で固まらず従来の床・装飾なしで続ける
+    try {
+      eventKenneyLoader.load(url, (result: any) => {
+        try {
+        const root = result.scene || result.scenes?.[0];
+        if (!root) { resolve(null); return; }
+        const box = new THREE.Box3().setFromObject(root);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        let fitScale = 1;
+        if (fit === 'height' && size.y > 0.001 && target > 0) fitScale = target / size.y;
+        else if (fit === 'max' && target > 0) {
+          const longest = Math.max(size.x, size.y, size.z);
+          if (longest > 0.001) fitScale = target / longest;
+        }
+        root.scale.setScalar(fitScale);
+        // 中心(x,z)と足元(y)をそろえる補正は root の中に閉じ込め、外側の pivot は置く側が自由に動かせるようにする
+        // (以前は補正が root.position に入っていて、配置時の position.set() で消えていた)
+        root.position.x -= center.x * fitScale;
+        root.position.z -= center.z * fitScale;
+        root.position.y -= box.min.y * fitScale;
+        root.traverse((child: any) => {
+          if (!child.isMesh) return;
+          child.castShadow = true;
+          child.receiveShadow = true;
+          if (!child.material) return;
+          child.material = Array.isArray(child.material)
+            ? child.material.map((mat: any) => mat.clone ? mat.clone() : mat)
+            : (child.material.clone ? child.material.clone() : child.material);
+          const materials = Array.isArray(child.material) ? child.material : [child.material];
+          materials.forEach((mat: any) => {
+            if (mat && typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
+            if (mat && typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.72);
+          });
         });
+        const pivot = new THREE.Group();
+        pivot.name = `kenney-event-${stageNo}-${file}`;
+        pivot.add(root);
+        resolve(pivot);
+        } catch (err: any) {
+          console.warn(`[event-kenney] 読み込み後の処理に失敗： ${url}`, err);
+          delete eventKenneyCache[key];
+          resolve(null);
+        }
+      }, undefined, (err: any) => {
+        // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
+        console.warn(`[event-kenney] 読み込み失敗： ${url}`, err);
+        delete eventKenneyCache[key];
+        resolve(null);
       });
-      const pivot = new THREE.Group();
-      pivot.name = `kenney-event-${stageNo}-${file}`;
-      pivot.add(root);
-      resolve(pivot);
-    }, undefined, (err: any) => {
-      // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
-      console.warn(`[event-kenney] 読み込み失敗： ${url}`, err);
+    } catch (err: any) {
+      console.warn(`[event-kenney] 読み込み開始に失敗： ${url}`, err);
       delete eventKenneyCache[key];
       resolve(null);
-    });
+    }
   });
   return eventKenneyCache[key];
 }

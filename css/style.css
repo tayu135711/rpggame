@@ -20696,7 +20696,6 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
 #stage-preview-enemies,
 #stage-select-extra-details,
 #stage-detail-party-wrap,
-#stage-preview-badges .stamina-pill,
 #stage-detail-scene-preview { display: none !important; }
 #stage-select-topbar { margin: 6px auto 4px; }
 #stage-select-book-board { height: calc(100dvh - 64px); }

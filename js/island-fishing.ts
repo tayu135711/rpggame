@@ -2171,6 +2171,7 @@ function cancelFishingAnims(): void {
  * えさは消費済みなので戻さない。
  */
 function cancelFishing(): void {
+  lastCastPremiumBait = false; // 中断したらレア倍率を持ち越さない
   if (fishingState === 'idle' && !fishingCast && !fishingReel && fishingAnimFrames.size === 0 && fishingAnimCleanups.size === 0) return;
   // bite中のリングUIを閉じる
   if (fishingState === 'bite') {

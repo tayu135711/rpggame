@@ -5980,11 +5980,27 @@ function coopRetireBattle(): void {
   const s = coopSession;
   if (!s || !s.started || !s.state || s.state.finished) return;
   s.rewardsGranted = true; // 離脱した人に勝利報酬が渡らないよう封じる
+  // 2026/12/17 追加: リタイアした本人にだけゲームオーバー表示を出す。
+  // 離脱の確定・通知は今までどおり即時に行い、残りのメンバーの戦闘は止めない。
+  // 画面終了も即時に行い、表示は島の画面の上に出して、終わったら島BGMとトーストを出す。
+  const showRetireGameOver = () => {
+    const show = (window as any).showRetireGameOver;
+    if (typeof show === 'function') {
+      show('リタイアした……', () => {
+        if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+          (window as any).playBgm((window as any).BGM_PATHS.island);
+        }
+        showToast('リタイアして 島に戻ったよ');
+      });
+    } else {
+      showToast('リタイアして 島に戻ったよ');
+    }
+  };
   if (s.solo) {
     coopExitBattleScreen();
     if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
     coopClose();
-    showToast('リタイアして 島に戻ったよ');
+    showRetireGameOver();
     return;
   }
   if (coopIsHost()) {
@@ -5995,7 +6011,7 @@ function coopRetireBattle(): void {
   }
   coopExitBattleScreen();
   if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-  showToast('リタイアして 島に戻ったよ');
+  showRetireGameOver();
   // 離脱通知が届いてから接続を閉じる(member_left より先に retire が処理されるように)
   const ws = s.ws;
   window.setTimeout(() => {

@@ -7835,8 +7835,11 @@ body.gold-chest-presenting #mobile-action {
   width: min(280px, 82vw);
   padding: 22px 20px 18px;
   text-align: center;
-  transform: scale(0.85);
-  opacity: 0;
+  /* 2026/12/17 修正(釣りカメラ確認): 素の姿勢が透明だと、ポップアニメが
+     汎用モーダルアニメに上書きされた環境で魚情報が読めないまま残る。
+     終端姿勢を素の姿勢にし、アニメが止まっても表示は残す。 */
+  transform: none;
+  opacity: 1;
   /* 2026/12/04 修正(全面点検): #evolution-box と同じ理由で、背の低い横向き画面向けに
      高さ制限とスクロールを付ける。 */
   max-height: calc(100dvh - 24px);
@@ -12992,7 +12995,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-size: var(--fs-sm);
   line-height: 1.6;
 }
-.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel):not(#fishing-ring-box) {
+.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel):not(#fishing-ring-box):not(#fish-catch-box) {
   animation: modal-box-pop-in 0.2s ease-out;
 }
 @media (max-width: 560px) {
@@ -19962,4 +19965,45 @@ body .ally-card.compact {
   #ship-parts-box { overflow: hidden; max-height: calc(100dvh - 12px); padding: 8px 12px; }
   #ship-parts-stage { min-height: 150px; max-height: 42dvh; }
   .ship-part-cards { max-height: 28dvh; overflow: hidden; }
+}
+
+/* 船の改良演出 (2026/12/17): プレビュー上に重ねる短い演出。タップで飛ばせる */
+#ship-upgrade-fx{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(255,250,240,.55);cursor:pointer;z-index:5}
+.ship-fx-mechanic{font-size:56px;animation:ship-fx-hammer .45s ease-in-out infinite alternate}
+.ship-fx-sparks{font-size:22px;color:var(--c-amber-400);animation:ship-fx-spark .3s ease-in-out infinite alternate}
+.ship-fx-text{font-weight:900;font-size:14px;background:rgba(255,250,240,.95);border-radius:999px;padding:4px 14px}
+@keyframes ship-fx-hammer{from{transform:rotate(-18deg) translateY(0)}to{transform:rotate(14deg) translateY(-8px)}}
+@keyframes ship-fx-spark{from{opacity:.35;transform:scale(.9)}to{opacity:1;transform:scale(1.15)}}
+@media (prefers-reduced-motion: reduce){.ship-fx-mechanic,.ship-fx-sparks{animation:none}}
+
+/* イベント106「証拠で解く栄養村」(2026/12/17 追加): 一画面一機能・スクロールなし */
+.nutrition-trial-overlay { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 5); display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(10,6,16,.72); }
+.nutrition-trial-box { width: min(760px, 96vw); max-height: 96vh; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 3px solid var(--c-amber-300); border-radius: 14px; background: rgb(42,31,51); color: rgb(255,255,255); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.nutrition-trial-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nutrition-trial-title { font-size: clamp(16px, 3.4vh, 22px); font-weight: 800; color: var(--c-amber-300); }
+.nutrition-trial-quit { flex: none; padding: 6px 12px; border: 2px solid rgba(255,255,255,.45); border-radius: 999px; background: transparent; color: rgb(255,255,255); font-size: 13px; cursor: pointer; }
+.nutrition-trial-body { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+.nutrition-trial-lead { margin: 0; font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
+.nutrition-trial-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
+.nutrition-trial-row.lie { background: rgba(255,120,120,.16); border: 1px solid rgba(255,150,150,.55); }
+.nutrition-trial-who { flex: none; min-width: 7.5em; font-weight: 800; color: rgb(255,233,168); }
+.nutrition-trial-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nutrition-trial-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px; border: 2px solid rgba(255,212,71,.55); border-radius: 12px; background: rgba(255,255,255,.07); color: rgb(255,255,255); cursor: pointer; font-size: clamp(12px, 2.4vh, 15px); line-height: 1.4; }
+.nutrition-trial-card.got { border-color: rgb(139,224,139); background: rgba(120,220,120,.13); }
+.nutrition-trial-card-spot { font-weight: 800; color: var(--c-amber-300); }
+.nutrition-trial-card-name { font-weight: 800; }
+.nutrition-trial-note { margin: 0; padding: 7px 10px; border-radius: 10px; background: rgba(255,212,71,.16); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
+.nutrition-trial-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nutrition-trial-choice { padding: 10px; border: 2px solid var(--c-amber-300); border-radius: 12px; background: rgba(255,212,71,.14); color: rgb(255,255,255); font-size: clamp(13px, 2.6vh, 16px); font-weight: 700; cursor: pointer; }
+.nutrition-trial-rewards { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: 10px; background: rgba(120,220,120,.15); font-size: clamp(13px, 2.6vh, 16px); font-weight: 700; }
+.nutrition-trial-foot { display: flex; justify-content: center; }
+.nutrition-trial-main-btn { padding: 10px 26px; border: 2px solid var(--c-amber-300); border-radius: 999px; background: var(--c-amber-300); color: rgb(58,42,16); font-size: clamp(14px, 2.8vh, 17px); font-weight: 800; cursor: pointer; }
+.nutrition-trial-main-btn:disabled { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.3); color: rgba(255,255,255,.65); cursor: default; }
+@media (max-height: 420px) {
+  .nutrition-trial-box { padding: 10px 12px; gap: 6px; }
+  .nutrition-trial-row, .nutrition-trial-note { padding: 5px 9px; }
+  .nutrition-trial-card { padding: 6px 9px; line-height: 1.32; }
+  .nutrition-trial-body { gap: 5px; }
+  .nutrition-trial-choice { padding: 8px; }
+  .nutrition-trial-main-btn { padding: 8px 22px; }
 }

@@ -13,7 +13,7 @@
    ステージ17(菌王)クリア後、しんかい・封印海域(第4海域)に現れる霧の島から
    30階層の地下迷宮へ潜る。ボスラッシュ(戦闘の消耗戦)とは住み分ける探索型で、
    階層はシードで毎回違う迷路になる。10・20階に中ボスと回復泉・帰還の門、
-   30階に最深部のボス「沈んだ海神ベヒモス」(旧・しんかいの主)。制覇報酬は家具「深海の記念碑」と
+   30階に最深部のボス「海苔塩ポセイドン」(旧・しんかいの主)。制覇報酬は家具「深海の記念碑」と
    星5装備「しんかいのくつ」(初回のみ)。
 
    島へ戻れば全回復する現行仕様のため、チェックポイント(10・20階)の価値は
@@ -40,13 +40,14 @@ const INFINITE_BOSSES: Record<number, { typeIdx: number; targetHp: number; targe
   // 20階: カビカビ船長(イベント101の難破船の主)。菌王の余波のカビを束ねる存在として、
   // 深層の門番に置く。ボスラッシュの対戦表に無い。
   20: { typeIdx: 59, targetHp: 8200, targetAtk: 98 },
-  // 30階: 沈んだ海神ベヒモス(海の生物ボス)。図鑑対象外として扱うため新種は
+  // 30階: 海苔塩ポセイドン(海の生物ボス)。図鑑対象外として扱うため新種は
+  // 2026/12/17 改名(ユーザー提案)。海苔・塩・海の幸の食べ物テーマへ寄せた。
   // 登録せず、ギョロリ大王の土台に Polyfork「The Drowned Behemoth」GLBの
   // 姿・名前・技を差し替える(捕獲不可)。2026/12/16 ユーザー依頼で組み込み。
   // 数値・報酬・解放条件は旧「しんかいの主」の現行値のまま。
   // 強さはボスラッシュ最終戦(HP約12100・攻撃134・4回×50%)と同格を目安に、
   // 単独戦(全回復で挑める)として HP12400・攻撃126・3回×60% にした
-  30: { typeIdx: 80, targetHp: 12400, targetAtk: 126, displayName: '沈んだ海神ベヒモス' },
+  30: { typeIdx: 80, targetHp: 12400, targetAtk: 126, displayName: '海苔塩ポセイドン' },
 };
 
 /** 10階ごとの節目報酬(生涯一度だけ。制覇報酬とは別) */
@@ -453,7 +454,7 @@ function spawnInfiniteBoss(floor: number, x: number, z: number): void {
     rewardBaseHp: Math.round(def.targetHp * 0.5),
   };
   if (def.displayName) {
-    // 沈んだ海神ベヒモス: 新種は登録せず、姿・名前・技を差し替える。
+    // 海苔塩ポセイドン: 新種は登録せず、姿・名前・技を差し替える。
     // 戦闘モデルは type.build 差し替え、フィールドの姿は下で作り直す。
     // 先読みが間に合わない場合は手組み代替モデルのまま戦う(戦闘中差し替えなし)。
     if (typeof (window as any).preloadBehemothGlb === 'function') (window as any).preloadBehemothGlb();
@@ -462,12 +463,12 @@ function spawnInfiniteBoss(floor: number, x: number, z: number): void {
       overrides.build = (window as any).buildBehemothModel;
     }
     overrides.element = 'water';
-    overrides.moveName = '沈んだ海神のうずしお';
+    overrides.moveName = '海苔塩うずしお';
     overrides.ultimateMotion = 'breath';
     overrides.ultimateEffect = 'dispel';
-    overrides.ultimateDesc = '沈んだ海神の大うずしおを まきおこす。てき 全員の 強化効果を すべて 洗い流してしまう';
+    overrides.ultimateDesc = '海苔と塩の大うずしおを まきおこす。てき 全員の 強化効果を すべて 洗い流してしまう';
     overrides.summonAllyIndices = [18, 21, 22];
-    overrides.summonMoveName = '深海の魚たちを よびだす';
+    overrides.summonMoveName = '海苔塩の海の幸を よびだす';
     overrides.bodySlam = true;
     overrides.fleeResistance = 0.97;
   }
@@ -766,7 +767,7 @@ function onInfiniteBossVictory(e: any): void {
     if (clearedNow) {
       if (typeof showDialogue === 'function') {
         showDialogue([
-          { name: '', text: '沈んだ海神ベヒモスは、深い水の底へ 静かに沈んでいった。' },
+          { name: '', text: '海苔塩ポセイドンは、冷蔵庫の奥へしまうように、深い水の底へ 静かに沈んでいった。' },
           // 2026/12/16 修正(ステージ13〜17点検): 繰り返し制覇では記念碑と
           // 靴は出ない(初回のみ)ため、現れたとは言わない文にする。
           { name: '', text: firstClear

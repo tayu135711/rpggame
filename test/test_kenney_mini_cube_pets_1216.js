@@ -1,6 +1,6 @@
 // Kenney Mini Characters / Cube Pets 置き換え・配置 (2026/12/16)
 // 無料CC0のみ。村人(女性・おばあさん・子ども・一般の男性)の置き換えと
-// 島ベンチ脇の猫・犬配置。読み込み前は手組み姿+assetFallbackPending。
+// 猫=釣り桟橋の付け根脇・犬=島ベンチ脇の配置。読み込み前は手組み姿+assetFallbackPending。
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { transformSync } = require('rolldown/experimental');
 const root = path.join(__dirname, '..');
@@ -65,11 +65,19 @@ check('名前なしは従来の村の老人のまま', pending('') === '' && V(`
 check('同じ名前は同じ Mini 見た目になる', pending('森のおばあさん') === pending('森のおばあさん'));
 
 // 島ペット配置(素材未読み込みでも手組み代替が置かれる)
-const pets = V(`(function(){const added=[];const scene={add:(o)=>added.push(o)};placeKenneyIslandPets(scene);placeKenneyIslandPets(scene);return JSON.stringify({count:added.length,spots:added.map(o=>[o.position.x,o.position.z]),children:added.map(o=>o.children.length)});})()`);
+const pets = V(`(function(){const added=[];const scene={add:(o)=>added.push(o)};placeKenneyIslandPets(scene);placeKenneyIslandPets(scene);return JSON.stringify({count:added.length,spots:added.map(o=>({key:o.userData.kenneyPetKey,spot:o.userData.kenneyPetSpot,x:o.position.x,z:o.position.z})),children:added.map(o=>o.children.length)});})()`);
 const petsInfo = JSON.parse(pets);
 check('島に猫・犬の2体だけ配置される(二重配置しない)', petsInfo.count === 2 && petsInfo.children.every(c => c >= 1));
-check('ペットはベンチ(2.6,4.2)脇に置かれる',
-  petsInfo.spots.every(([x, z]) => Math.hypot(x - 2.6, z - 4.2) < 1.6));
+const catSpot = petsInfo.spots.find(s => s.key === 'cat');
+const dogSpot = petsInfo.spots.find(s => s.key === 'dog');
+// 釣り桟橋レーン: 付け根(-9.5,8.5)→先端(-13.5,12.0)。猫は付け根脇でレーン幅±0.9の外
+const laneDist = (() => { const ax=-9.5,az=8.5,bx=-13.5,bz=12.0; const abx=bx-ax,abz=bz-az;
+  const t=Math.max(0,Math.min(1,((catSpot.x-ax)*abx+(catSpot.z-az)*abz)/(abx*abx+abz*abz)));
+  return Math.hypot(catSpot.x-(ax+abx*t), catSpot.z-(az+abz*t)); })();
+check('猫は釣り桟橋の付け根脇にいて通路をふさがない',
+  catSpot.spot === 'fishing-dock' && Math.hypot(catSpot.x + 9.5, catSpot.z - 8.5) < 2.0 && laneDist > 0.9);
+check('犬はベンチ(2.6,4.2)脇のまま',
+  dogSpot.spot === 'bench' && Math.hypot(dogSpot.x - 2.6, dogSpot.z - 4.2) < 1.6);
 
 // 配線(素材到着後の作り直し・待機更新・島更新)
 check('party.ts が kenney-mini の到着判定を持つ',

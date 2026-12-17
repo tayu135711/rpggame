@@ -62,7 +62,7 @@ check('BGM_LOOP_POINTS 表がある', audioSrc.includes('const BGM_LOOP_POINTS')
 const loopEntries = [...audioSrc.matchAll(/'([a-z0-9_]+\.bin)': \{ start: ([\d.]+), end: ([\d.]+) \}/g)];
 // 2026/12/11 音の仕上げ: 無音再測で stage_clear のループ点を追加し22曲分になった
 // 2026/12/13 しんかい封印海域BGM: Dim2 (sail_area4.bin) へ差し替え
-check('ループポイントが23曲分ある', loopEntries.length === 23, String(loopEntries.length));
+check('ループポイントが24曲分ある', loopEntries.length === 24, String(loopEntries.length));
 check('stage_clear の継ぎ目(頭0.104秒・末尾0.380秒)が対象に入っている', audioSrc.includes("'stage_clear.bin': { start: 0.104, end: 10.570 }"));
 check('sail_area4 (Dim2) の継ぎ目(頭0.331秒・末尾299.659秒)が対象に入っている', audioSrc.includes("'sail_area4.bin': { start: 0.331, end: 299.659 }"));
 check('全ループポイントで start < end', loopEntries.every(m => Number(m[2]) < Number(m[3])));

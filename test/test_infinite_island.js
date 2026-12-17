@@ -132,7 +132,7 @@ if (!bossTable) {
 }
 check('10階はギョロリ大王 (idx80)', bossTable[10] && bossTable[10].typeIdx === 80 && enemyTypes[80].name === 'ギョロリ大王');
 check('20階はカビカビ船長 (idx59)', bossTable[20] && bossTable[20].typeIdx === 59 && enemyTypes[59].name === 'カビカビ船長');
-check('30階は沈んだ海神ベヒモス (表示名の差し替え・新種登録なし)', bossTable[30] && bossTable[30].displayName === '沈んだ海神ベヒモス');
+check('30階は海苔塩ポセイドン (表示名の差し替え・新種登録なし)', bossTable[30] && bossTable[30].displayName === '海苔塩ポセイドン');
 check('ボスの目標HP・攻撃は単調増加', bossTable[10].targetHp < bossTable[20].targetHp && bossTable[20].targetHp < bossTable[30].targetHp
   && bossTable[10].targetAtk < bossTable[20].targetAtk && bossTable[20].targetAtk < bossTable[30].targetAtk);
 let boostOk = true; const boostDetail = [];
@@ -148,7 +148,7 @@ let boostOk = true; const boostDetail = [];
 check('出現倍率でボスのHP・攻撃が目標値へ寄る (±2%)', boostOk, boostDetail.join(' / '));
 check('ボスは isBoss で出現し逃走不可の既存判定に入る', infiniteSrc.includes('isInfiniteBoss') && infiniteSrc.includes('spawnBoss'));
 check('ボスは捕獲不可 (uncatchable 上書き)', infiniteSrc.includes('uncatchable: true'));
-check('沈んだ海神ベヒモスは図鑑の分母を増やさない (ENEMY_TYPES に新種なし)', !enemyTypesSrc.includes('沈んだ海神ベヒモス'));
+check('海苔塩ポセイドンは図鑑の分母を増やさない (ENEMY_TYPES に新種なし)', !enemyTypesSrc.includes('海苔塩ポセイドン'));
 
 // ---- 敵プール ----
 console.log('\n[敵プール]');
@@ -433,7 +433,7 @@ check('島帰還で挑戦中断・感謝シーンの配線', islandStage.include
 check('図鑑の記録行', islandDex.includes('infiniteDexRecordLine'));
 check('セーブ任意項目 infiniteIsland', save.includes('infiniteIsland?:') && save.includes('getInfiniteSaveState') && save.includes('restoreInfiniteSaveState'));
 check('航行: 霧の島の近接・入場・海図マーカー', sailing.includes('infiniteIslandGateUpdate') && sailing.includes('sailEnterInfiniteIsland') && sailing.includes("kind: 'infinite'") && sailing.includes('無限の島'));
-check('BGMは既存曲の流用 (stage18・boss18)', config.includes("stage18:    'audio/haunted_house.bin'") && config.includes("boss18:     'audio/strong_enemy.bin'"));
+check('BGMは既存曲の流用 (stage18・boss18)', config.includes("stage18:    'audio/mysterious_forest.bin'") && config.includes("boss18:     'audio/strong_enemy.bin'"));
 check('STAGE_MOB_TYPE_IDX[18] がある', /18:\s*\[43, 44, 46, 47, 49, 50, 56, 57, 58, 77, 78, 79\]/.test(config));
 check('しんかいのくつは効果つき装備として登録', config.includes("key: 'abyssShoes'") && config.includes("effectId: 'startSpdBuff'"));
 check('しんかいのくつは宝箱・店のプールに入らない', (() => {

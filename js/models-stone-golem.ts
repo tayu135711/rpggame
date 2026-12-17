@@ -227,7 +227,10 @@ const STONE_GOLEM_MOTION_PACE: Record<string, number> = {
 };
 function stoneGolemClipPace(kind: string): number {
   const base = STONE_GOLEM_MOTION_PACE[kind] ?? 1;
-  const reduced = typeof window !== 'undefined' && typeof (window as any).matchMedia === 'function'
+  // 2026/12/18 変更: reduced-motion で遅くするのは待機/歩行のループだけ。
+  // 攻撃・被弾・倒れるクリップは手応えとして等速のまま残す。
+  const loopKind = kind === 'idle' || kind === 'walk';
+  const reduced = loopKind && typeof window !== 'undefined' && typeof (window as any).matchMedia === 'function'
     && (window as any).matchMedia('(prefers-reduced-motion: reduce)').matches;
   return reduced ? base * 0.75 : base;
 }

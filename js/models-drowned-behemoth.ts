@@ -50,10 +50,17 @@ function preloadBehemothGlb(): Promise<boolean> {
       loader.load(
         BEHEMOTH_GLB_URL,
         (gltf: any) => {
-          slot.scene = gltf.scene;
-          slot.clips = gltf.animations || [];
-          slot.loading = false;
-          resolve(true);
+          // 読み込み後の処理に失敗しても、未処理の例外で固まらず手組み姿で続ける
+          try {
+            slot.scene = gltf.scene;
+            slot.clips = gltf.animations || [];
+            slot.loading = false;
+            resolve(true);
+          } catch (_e) {
+            slot.scene = null; slot.clips = [];
+            slot.failed = true; slot.loading = false;
+            resolve(false);
+          }
         },
         undefined,
         () => { slot.failed = true; slot.loading = false; resolve(false); },

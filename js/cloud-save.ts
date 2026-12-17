@@ -796,6 +796,20 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       localSummary.maxStage < serverSummary.maxStage
       || (localSummary.maxStage === serverSummary.maxStage && localSummary.level < serverSummary.level)
     );
+    // 2026/12/17 夜間点検: ガード中にこの端末で遊んで進めた内容を、
+    // 検証成功時に黙って上書きしない。取り込み前のセーブから変わって
+    // いる場合は、古い状態の書き戻しではなく競合として選んでもらう。
+    const localChangedSinceGuard = !!(localSave && localHash
+      && cloudState.serverAdoptStaleHash
+      && localHash !== cloudState.serverAdoptStaleHash
+      && !substantivelyEqual);
+    if ((isStaleRewrite || progressBehind) && localChangedSinceGuard) {
+      cloudClearServerAdoptPending();
+      cloudConflictPending = true;
+      cloudSetStatus('conflict');
+      void cloudShowConflictDialog();
+      return;
+    }
     if (isStaleRewrite || progressBehind || !localSave) {
       // サーバーから取り込み直す。書き戻された古いセーブは控えに残す
       if (localSave) {
@@ -1164,6 +1178,31 @@ function cloudSavesSubstantivelyEqual(a: string | null, b: string | null): boole
 }
 
 /**
+ * 2026/12/17 夜間点検: 違いがコイン・ダイヤ・胃袋（と保存時刻などの
+ * メタデータ）だけかどうか。正規化したセーブ全体からこの3項目を除いて
+ * 比べるため、装備・消耗品・家具・図鑑・受取記録・ストーリーフラグなど
+ * 要約に出ない進行に差がある場合は false になる。
+ * 要約一致だけで自動採用すると、要約に出ない進行を黙って捨てていた。
+ */
+function cloudSavesDifferOnlySmallValues(a: string | null, b: string | null): boolean {
+  const ca = cloudCanonicalSave(a);
+  const cb = cloudCanonicalSave(b);
+  if (ca === null || cb === null) return false;
+  try {
+    const da = JSON.parse(ca);
+    const db = JSON.parse(cb);
+    for (const d of [da, db]) {
+      delete d.coins;
+      delete d.diamonds;
+      delete d.stamina;
+    }
+    return cloudStableStringify(da) === cloudStableStringify(db);
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
  * 2026/12/17 追加(実機報告対策): 進み具合の要約が一致するか。
  * 到達ステージ・主人公レベル・証・パーティ・ボックス・開けた宝箱まで
  * 一致した場合だけ true。保存日時は比べない。
@@ -1340,10 +1379,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
 
     // 2026/12/17 追加(実機報告対策): 進み具合(到達・レベル・証・仲間・
     // 宝箱)が同じで、違いが日時とコイン・ダイヤ・胃袋のような上下する
-    // 値だけの場合は、細かい内容に差があっても選ばせず、あとで保存した
+    // 値だけの場合は選ばせず、あとで保存した
     // 方を自動で使う。日時が信用できない場合や同時刻の場合は自動で
     // 決めず、下の選択モーダルで選んでもらう。
-    if (both && cloudSaveSummariesMatchExceptTime(localSummary, serverSummary)
+    if (both && serverSaveData && cloudSaveSummariesMatchExceptTime(localSummary, serverSummary)
+      && cloudSavesDifferOnlySmallValues(cloudLocalSaveData(), serverSaveData)
       && cloudIsPlausibleSaveTime(localSummary!.savedAt)
       && cloudIsPlausibleSaveTime(serverSummary!.savedAt)
       && localSummary!.savedAt !== serverSummary!.savedAt) {
@@ -1406,9 +1446,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     }
     if (both) {
       const diffEl = document.createElement('p');
+      const hasHiddenDiff = !!(serverSaveData
+        && !cloudSavesDifferOnlySmallValues(cloudLocalSaveData(), serverSaveData));
       diffEl.textContent = progressDifferingRows.length
         ? `ちがいは「${progressDifferingRows.map((r) => r.label).join('・')}」だけです。`
-        : '進み具合は同じです。';
+        : (hasHiddenDiff ? '持ち物や記録に違いがあります。' : '進み具合は同じです。');
       diffEl.style.cssText = compactLayout ? 'font-size:13px;font-weight:700;line-height:1.4;margin:0 0 6px;text-align:center;' : 'font-size:15px;font-weight:700;line-height:1.6;margin:0 0 12px;text-align:center;';
       modal.body.append(diffEl);
     }
@@ -2879,6 +2921,7 @@ window.CloudSave = {
   // 2026/12/17 追加(実機報告対策): 要約一致判定のテスト用公開
   summarizeSave: cloudSummarizeSave,
   saveSummariesMatchExceptTime: cloudSaveSummariesMatchExceptTime,
+  savesDifferOnlySmallValues: cloudSavesDifferOnlySmallValues,
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,

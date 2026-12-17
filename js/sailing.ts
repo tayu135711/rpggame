@@ -10863,9 +10863,13 @@ function sailDrawSeaChart(): void {
       for (let hx = peelX - rect.h; hx < rect.x + rect.w; hx += 12) {
         ctx.beginPath(); ctx.moveTo(hx, rect.y + rect.h); ctx.lineTo(hx + rect.h, rect.y); ctx.stroke();
       }
-      // 剥がれる境目の明るい縁
-      ctx.fillStyle = 'rgba(243,229,195,0.95)';
-      ctx.fillRect(peelX - 2, rect.y, 4, rect.h);
+      // 剥がれる境目はぼかして光が広がる縁にする (2026/12/18)
+      const glow = ctx.createLinearGradient(peelX - 36, 0, peelX + 10, 0);
+      glow.addColorStop(0, 'rgba(255,244,200,0)');
+      glow.addColorStop(0.75, 'rgba(255,244,200,0.55)');
+      glow.addColorStop(1, 'rgba(243,229,195,0.95)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(peelX - 36, rect.y, 46, rect.h);
       ctx.fillStyle = 'rgba(58,42,32,0.35)';
       ctx.fillRect(peelX + 2, rect.y, 2, rect.h);
       ctx.restore();
@@ -10965,7 +10969,7 @@ function openSeaChart(): void {
   // 霧の覆いが剥がれるアニメーション (約0.8秒) で開く
   sailMarkAreaRevealed(sailChartShipState().areaId);
   const newlyRevealed = new Set([...sailRevealedAreas].filter(id => !sailChartShownRevealed.has(id)));
-  if (newlyRevealed.size && typeof window.requestAnimationFrame === 'function') {
+  if (newlyRevealed.size && typeof window.requestAnimationFrame === 'function' && !(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
     sailChartAnimAreas = newlyRevealed;
     sailChartAnimT = 0;
     sailDrawSeaChart();
@@ -10982,7 +10986,7 @@ function openSeaChart(): void {
         !!(window as any).portraitOrientationBlocked
         || (typeof document !== 'undefined' && document.hidden));
       chartLastAt = nowAt;
-      const t = Math.min(1, chartElapsedMs / 800);
+      const t = Math.min(1, chartElapsedMs / 260);
       sailChartAnimT = 1 - (1 - t) * (1 - t);
       sailDrawSeaChart();
       if (t < 1) {

@@ -73,6 +73,9 @@
   // ensureModelArmNodes だけのために読みます。
   var scripts = [
     'js/vendor/three.min.js',
+    // 2026/12/17 修正(見た目と名前の点検): battle-scene が使う後処理群と、
+    // 龍・ゴーレム・ベヒモス・Food/Mint素材モデルが読み込み順から漏れていて、
+    // ENEMY_TYPES 構築で止まりカードが1枚も出なかった。src/main.ts の順にそろえる。
     'js/vendor/EffectComposer.js',
     'js/vendor/RenderPass.js',
     'js/vendor/ShaderPass.js',
@@ -96,6 +99,7 @@
     'js/models-stage11' + ext,
     'js/models-stage12' + ext,
     'js/models-stage14-16' + ext,
+    'js/models-dragon-glb' + ext,
     'js/models-event-wreck' + ext,
     'js/models-stage4-5-sculpt' + ext,
     'js/models-stage6-8-sculpt' + ext,

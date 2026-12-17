@@ -161,7 +161,8 @@ function buildBlockyVillager(skin: string, kind: VillagerKind): any | null {
      名前つき男性/老人と男性店主は従来どおり Blocky Characters のまま。
    ・島のベンチ脇に Cube Pets の猫・犬を配置する(新機能ではなく飾り)。
    ・素材は無料CC0のみ。使わないクリップと TANGENT 属性を除いて軽量化した
-     (形・色・残したクリップは素材のまま。modified)。
+     (形・残したクリップは素材のまま。modified)。
+     2026/12/17: 猫だけ鼠色の毛を茶トラ色へ塗り替えた(colormap-cat.png)。
    ・読み込み前/失敗時は従来の手組み村人・手組みペットで表示し、
      素材到着後に常駐表示を作り直す(assetFallbackPending)。
      戦闘中は差し替えない(refreshAssetPendingModels 側の既存ガード)。

@@ -13,6 +13,7 @@ check('未解放の港は情報画面も開かない', sailing.includes('if (!sa
 check('選択画面は見つけた島を選んだ状態で開く', stage.includes('stageSelectPreselectNo')
   && sailing.includes('openStageSelectScreen(port.stageNo)'));
 check('未解放ステージは一覧に出さない', stage.includes('if (!st.unlocked) return;'));
+check('新しい島では解放を発表する', sailing.includes('が解放されました！') && sailing.includes('firstDiscovery'));
 check('package.json の test に組み込まれている', pkg.scripts.test.includes('test_landing_stage_info.js'));
 console.log(`\ntest_landing_stage_info: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

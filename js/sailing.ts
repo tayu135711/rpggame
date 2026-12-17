@@ -7024,6 +7024,7 @@ function sailOpenStageInfoForLanding(port: SailPortDef): void {
     if (typeof showToast === 'function') showToast(`まだ行けない。${sailLockedPortReason(port.stageNo)}`);
     return;
   }
+  const firstDiscovery = !isSailPortVisited(port.stageNo);
   markSailPortVisited(port.stageNo);
   sailShipDockStageNo = port.stageNo;
   if (sailHullHp < SAIL_HULL_MAX) {
@@ -7033,12 +7034,19 @@ function sailOpenStageInfoForLanding(port: SailPortDef): void {
   if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === port.stageNo) {
     sailChartTarget = null;
   }
+  // 2026/12/17 追加(実機指摘): 新しい島に着いたら選択画面へ戻って
+  // 「○○の島が解放されました」と発表する。島での解放演出と二重に出さない。
+  if (firstDiscovery) sailAnnouncedStageReveals.add(port.stageNo);
   if (typeof saveGame === 'function') saveGame(false);
   endSailingMode(true);
   if (typeof (window as any).openStageSelectScreen === 'function') {
     (window as any).openStageSelectScreen(port.stageNo);
   } else if (typeof openIslandOverlay === 'function') {
     openIslandOverlay();
+  }
+  if (firstDiscovery) {
+    if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+    if (typeof showToast === 'function') showToast(`✨ ${port.name}が解放されました！`);
   }
 }
 (window as any).sailOpenStageInfoForLanding = sailOpenStageInfoForLanding;

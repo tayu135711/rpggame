@@ -707,7 +707,17 @@ async function driveBattle(plan, timeoutMs = 300000) {
       // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
       // 航行案内 (一度だけ) が先に出る。読み切ってから出発確認を待つ。
       await drainDialogues(20000);
-      await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+      // 2026/12/17 修正: 離れた判定を取りこぼすと確認が二度と出ないため、
+      // 出るまで実プレイ同様に「離れて戻る」を繰り返す(phase2版と同じ形)
+      await waitFor('港の出発確認が出る', async () => {
+        if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return true;
+        if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { await drainDialogues(8000); return false; }
+        ev(`islandPlayer.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);`);
+        await sleep(500);
+        ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+        await sleep(500);
+        return ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`);
+      }, 45000);
       // 2026/12/17追随: 船解放後は港確認の「はい」が直接出航になったため、
       // ステージ選択へ進むときは3つ目の「ステージをえらぶ」を押す。
       const portAlt = document.getElementById('btn-generic-confirm-alt');

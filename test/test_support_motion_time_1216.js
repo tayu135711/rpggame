@@ -120,9 +120,9 @@ function poseAt(role, atMs, mesh) {
   const peakReduced = poseAt('buff', 735, makeMesh());
   const endReduced = poseAt('buff', 1750, makeMesh());
   reduced = false;
-  check('reduced-motion: 同じ42%地点で山だが振幅は1/4、長さは1750msのまま',
-    Math.abs(peakReduced.position.y - 0.34 * 0.25) < 0.02
-    && Math.abs(peakReduced.userData.armL.rotation.x + 1.25 * 0.25) < 0.02
+  check('reduced-motionでも支援モーションの振幅・長さはそのまま残る',
+    Math.abs(peakReduced.position.y - 0.34) < 0.02
+    && Math.abs(peakReduced.userData.armL.rotation.x + 1.25) < 0.02
     && endReduced.position.y === 0);
   // 桜餅の粒は42%より前には出ず、42%で出る
   const sweet = makeMesh();

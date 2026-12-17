@@ -79,8 +79,8 @@ check('攻撃時間1900ms・当たる瞬間0.42は不変',
 check('海苔・塩・うずしおの色と粒子上限24',
   model.includes('noriColor: 0x1d3b2a') && model.includes('saltColor: 0xffffff')
   && model.includes('maxParticles: 24'));
-check('reduced-motionで振幅を落とす',
-  model.includes('prefers-reduced-motion: reduce') && model.includes('reducedMotion ? 0.35 : 1'));
+check('必殺技の体の動きはreduced-motionでも等倍で残す',
+  model.includes('computeBehemothUltimatePose(t, false)'));
 check('代替モデルでも重ね動きが呼ばれる',
   read('js/models-common.ts').includes('isBehemothFallback'));
 check('ポーズ計算: 構えで腕が後ろ、発動で振り上げ、余韻で収まる', (() => {

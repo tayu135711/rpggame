@@ -856,10 +856,11 @@ function pvpStartBattle(): void {
     document.getElementById('enemy-target-row')?.addEventListener('click', pvpOnEnemyRowClick);
     document.getElementById('battle-stage-wrap')?.addEventListener('click', pvpOnStageClick);
     pvpSetStatus(`${pvpRemoteName} と対戦中`);
-    // 2026/12/04 追加(BGM監査): 対戦中も通常戦闘と同じ戦闘BGMへ切り替える。
+    // 2026/12/04 追加(BGM監査): 対戦中も戦闘BGMへ切り替える。
     // 以前は対戦だけBGMの切り替えが無く、島の曲が対戦中も流れ続けていた。
+    // 2026/12/16 変更(BGM8曲): 対戦専用曲 音楽の卵「ファイッ」へ(アリーナ・トレーナー戦と共通。協力には広げない)。
     if (typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
-      (window as any).playBgm((window as any).BGM_PATHS.battle);
+      (window as any).playBgm((window as any).BGM_PATHS.fight || (window as any).BGM_PATHS.battle);
     }
     pvpStopTimerHud();
     pvpTimerHandle = window.setInterval(pvpUpdateTimerHud, 250);

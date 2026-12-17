@@ -96,8 +96,8 @@ console.log('\n[2. getStageBgm/getBossBgm/getBossBgmForBattle]');
     ctx.getBossBgmForBattle(17, 68) === 'audio/dragon_stage.bin');
   check('EXボス戦(ステージ10)の曲は strong_enemy(2026/12/10 Fight2)', ctx.getBossBgm(10) === 'audio/strong_enemy.bin');
   // 2026/12/05 追加: 通常戦闘BGMのステージ別割り当て
-  check('通常戦闘曲: ステージ1(通常グループ)は battle', ctx.getBattleBgm(1) === 'audio/battle.bin');
-  check('通常戦闘曲: ステージ14(通常グループ)は battle', ctx.getBattleBgm(14) === 'audio/battle.bin');
+  check('通常戦闘曲: ステージ1道中は encount(2026/12/16 えんかうんとっ)', ctx.getBattleBgm(1) === 'audio/encount.bin');
+  check('通常戦闘曲: ステージ13〜15道中は shinrisen(2026/12/16 心理戦)', [13,14,15].every((n) => ctx.getBattleBgm(n) === 'audio/shinrisen.bin'));
   check('通常戦闘曲: ステージ11(緊張グループ)は strong_enemy(2026/12/10 Fight2)', ctx.getBattleBgm(11) === 'audio/strong_enemy.bin');
   check('通常戦闘曲: ステージ17(緊張グループ)は strong_enemy(2026/12/10 Fight2)', ctx.getBattleBgm(17) === 'audio/strong_enemy.bin');
   check('通常戦闘曲: 緊張グループ(7/9/10/12/16)も strong_enemy(2026/12/10 Fight2)',
@@ -163,7 +163,7 @@ console.log('\n[3. ステージ17形態変化のBGM切り替え]');
 console.log('\n[4. 場面遷移のBGM配線]');
 {
   const room = read('js/online-room.ts');
-  check('対戦開始で戦闘BGMへ切り替える', extractFunction(room, 'function pvpStartBattle(').includes('BGM_PATHS.battle'));
+  check('対戦開始で専用曲ファイッへ切り替える(2026/12/16)', extractFunction(room, 'function pvpStartBattle(').includes('BGM_PATHS.fight'));
   check('対戦終了で島の曲へ戻す', extractFunction(room, 'function pvpFinish(').includes('BGM_PATHS.island'));
   const islandScene = read('js/island-scene.ts');
   check('ムキムキマン挑戦で強敵戦BGMへ切り替える', extractFunction(islandScene, 'function startMukimukiChallenge(').includes('BGM_PATHS.strongEnemy'));

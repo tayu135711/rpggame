@@ -2914,6 +2914,11 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
     });
   }
   add('通常戦闘', BGM_PATHS.battle);
+  // 2026/12/16 追加(BGM8曲): ステージ別道中戦闘と場面専用曲もジュークボックスへ
+  add('ステージ1道中戦闘', BGM_PATHS.battleStage1);
+  add('ステージ13〜15道中戦闘', BGM_PATHS.battleLate);
+  add('ピエロ戦闘', BGM_PATHS.clown);
+  add('対戦・アリーナ・トレーナー戦', BGM_PATHS.fight);
   add('強敵戦', BGM_PATHS.strongEnemy);
   add('最終決戦', BGM_PATHS.finalBattle);
   add('クリアのファンファーレ', BGM_PATHS.stageClear, false);

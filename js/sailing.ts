@@ -6483,6 +6483,12 @@ function startSailing(startStageNo?: number): void {
   }
   const boat = sailBoat();
   if (!boat) return;
+  // 島の桟橋で釣り待機中にメニューから出航しても、釣り状態と
+  // カメラの寄りを航行・帰島後へ持ち越さない。
+  if (typeof cancelFishing === 'function') cancelFishing();
+  if (typeof (window as any).resetIslandFishingCameraFocus === 'function') {
+    (window as any).resetIslandFishingCameraFocus();
+  }
   // 出航時点で発見記録を進行記録とそろえる (クリア直後の出航でも
   // クリア済みの島が「？？？」にならないように)
   backfillSailVisitedPorts();
@@ -7492,6 +7498,38 @@ let seaFishTarget = { x: 0, z: 0 };
 let seaFishAnim: { fish: any; startAt: number; fromX: number; fromZ: number; caught: { name: string; sizeCm: number } } | null = null;
 let seaFishKeyWasDown = false;
 const SEA_FISH_JUMP_MS = 850;
+// 2026/12/17 追加: 海上釣りでも投げた先のウキへカメラを寄せ、
+// 魚が上がる決着から元の航行構図へ戻す。寄り量は島と同じ共通計算で、
+// 「画面のゆれ」と reduced-motion に連動する。ズーム設定は基準構図に残す。
+const seaFishingCameraTransition = (typeof (window as any).createFishingCameraTransition === 'function')
+  ? (window as any).createFishingCameraTransition()
+  : { amount: 0, from: 0, to: 0, elapsedMs: 0, durationMs: 1 };
+let seaFishingCameraShift = {
+  posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0,
+};
+function sailBeginSeaFishingCameraFocus(boat: any): void {
+  if (!boat || typeof (window as any).fishingCameraShiftFor !== 'function') return;
+  const frame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect, sailCamZoom);
+  seaFishingCameraShift = (window as any).fishingCameraShiftFor(
+    { x: frame.x, y: frame.y, z: frame.z },
+    { x: frame.lookX, y: frame.lookY, z: frame.lookZ },
+    { x: seaFishTarget.x, y: 0.18, z: seaFishTarget.z },
+    0.18,
+    0.65,
+  );
+}
+function sailResetSeaFishingCameraFocus(): void {
+  if (typeof (window as any).resetFishingCameraTransition === 'function') {
+    (window as any).resetFishingCameraTransition(seaFishingCameraTransition);
+  } else {
+    seaFishingCameraTransition.amount = 0;
+    seaFishingCameraTransition.from = 0;
+    seaFishingCameraTransition.to = 0;
+    seaFishingCameraTransition.elapsedMs = 0;
+    seaFishingCameraTransition.durationMs = 1;
+  }
+  seaFishingCameraShift = { posX: 0, posY: 0, posZ: 0, lookX: 0, lookY: 0, lookZ: 0 };
+}
 
 /** つりざおの段階 (island-fishing.ts の let が正。window の鏡は予備) */
 function sailFishingRodTier(): number {
@@ -7575,6 +7613,7 @@ function sailStartSeaFishing(): void {
     x: boat.position.x + Math.sin(sailHeading) * 4.2,
     z: boat.position.z + Math.cos(sailHeading) * 4.2,
   };
+  sailBeginSeaFishingCameraFocus(boat);
   const bobber = sailEnsureBobber();
   bobber.position.set(seaFishTarget.x, 0, seaFishTarget.z);
   seaFishBobberScale01 = 0;
@@ -7727,6 +7766,8 @@ function sailCancelSeaFishing(): void {
     sailDisposeObject(seaFishAnim.fish);
     seaFishAnim = null;
   }
+  // 中断は場面遷移を伴うため、釣りカメラの寄りも残さない
+  sailResetSeaFishingCameraFocus();
 }
 
 /* ---------------------------------------------------------
@@ -9676,9 +9717,28 @@ function updateSailing(dt: number): void {
   sailCamZoom += (sailCamZoomTarget - sailCamZoom) * (1 - Math.exp(-SAIL_CAM_ZOOM_FOLLOW_RATE * Math.max(0, stepDt)));
   sailCamZoom = sailClampSailZoom(sailCamZoom);
   const camFrame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect, sailCamZoom);
-  const camTarget = new THREE.Vector3(camFrame.x, camFrame.y, camFrame.z);
+  // 2026/12/17 追加: 海上釣りで投げたらウキ側へ寄せ、魚が上がる決着から戻す。
+  // メニュー・遷移・戦闘で航行が止まる間は寄りも進めない。
+  const seaFishingCameraActive = seaFishState === 'waiting' || seaFishState === 'bite';
+  const seaFishingCameraAmount = (typeof (window as any).stepFishingCameraTransition === 'function')
+    ? (window as any).stepFishingCameraTransition(
+      seaFishingCameraTransition,
+      seaFishingCameraActive,
+      blocked ? 0 : dt,
+      seaFishingCameraActive ? 900 : 800,
+    )
+    : 0;
+  const camTarget = new THREE.Vector3(
+    camFrame.x + seaFishingCameraShift.posX * seaFishingCameraAmount,
+    camFrame.y + seaFishingCameraShift.posY * seaFishingCameraAmount,
+    camFrame.z + seaFishingCameraShift.posZ * seaFishingCameraAmount,
+  );
   islandCamera.position.lerp(camTarget, 1 - Math.exp(-SAIL_CAM_POS_FOLLOW_RATE * stepDt));
-  islandCamera.lookAt(camFrame.lookX, camFrame.lookY, camFrame.lookZ);
+  islandCamera.lookAt(
+    camFrame.lookX + seaFishingCameraShift.lookX * seaFishingCameraAmount,
+    camFrame.lookY + seaFishingCameraShift.lookY * seaFishingCameraAmount,
+    camFrame.lookZ + seaFishingCameraShift.lookZ * seaFishingCameraAmount,
+  );
   // 2026/12/09 追加: 船ダッシュ中も陸と同じBゲージを船の右上に出す。
   // スタミナ自体は updateDashStamina で陸と共有済みだが、位置合わせ
   // (updateDashGaugeAnchor) を航行中に呼んでおらず、画面中央付近に

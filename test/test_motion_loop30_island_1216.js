@@ -85,9 +85,9 @@ const beats = (a, b) => {
   check('4 !importantの会話・確認・釣りリングを止める',
     css.includes('#dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,')
     && css.includes('#fishing-start-confirm-panel { animation: none !important; }'));
-  check('4 釣り成果ポップは止めたうえで見える姿勢にする(素はscale.85/透明)',
+  check('4 釣り成果ポップは止めたうえで見える姿勢にする(素も終端姿勢で透明に残らない)',
     css.includes('#fish-catch-box {\n  width: min(280px, 82vw);')
-    && css.includes('transform: scale(0.85);\n  opacity: 0;')
+    && css.includes('transform: none;\n  opacity: 1;')
     && css.includes('#fish-catch-modal.fish-catch-pop #fish-catch-box {\n    animation: none; opacity: 1; transform: none;\n  }'));
   check('4 数値: reduced側の特異度が釣り成果ポップ指定と同等で後勝ちする',
     !beats('#fish-catch-modal.fish-catch-pop #fish-catch-box',

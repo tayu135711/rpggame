@@ -13688,6 +13688,9 @@ function clearStageObjects(): void {
   mazeFishingGate = null;
   mazeFishingState = 'idle';
   mazeFishingCastUntil = 0;
+  if (typeof (window as any).resetMazeFishingCameraFocus === 'function') {
+    (window as any).resetMazeFishingCameraFocus();
+  }
 
   if (typeof disposeFishingRing === 'function') {
     disposeFishingRing(); // 2026/11/26 修正: 制限時間タイマーごと片付ける(古いタイマーが次のゲージを巻き込まないように)
@@ -13977,6 +13980,22 @@ function isMazeFishingGateActive(): boolean {
   return !!mazeFishingGate && !mazeFishingGate.resolved;
 }
 (window as any).isMazeFishingGateActive = isMazeFishingGateActive;
+
+/**
+ * 釣りカメラ用に、投げた先の目印を返す (2026/12/17 追加)。
+ * 待機・アタリ中だけ有効で、決着・中断・解決後は main.ts 側が
+ * 元のフィールド構図へ戻す。判定・抽選・報酬には触れない。
+ */
+function getMazeFishingCameraFocus(): { active: boolean; x: number; y: number; z: number } | null {
+  if (!mazeFishingGate || mazeFishingGate.resolved) return null;
+  return {
+    active: mazeFishingState === 'waiting' || mazeFishingState === 'bite',
+    x: mazeFishingGate.x,
+    y: 1.4,
+    z: mazeFishingGate.z,
+  };
+}
+(window as any).getMazeFishingCameraFocus = getMazeFishingCameraFocus;
 
 function updateMazeFishingGate(): void {
   // ゲートが無い間もキー状態だけは同期する(出現直後の長押しで開始させない)

@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+/* =========================================================
+   イベント106「証拠で解く栄養村」実ブラウザ確認 (2026/12/17 追加)
+   使い方: node scripts/e2e-event-nutrition-trial.mjs [URL]
+           E2E_VIEWPORT=740x360 でスマホ横持ち相当
+   内容: 新規開始→島到達後、ステージ7クリア状態にしてイベントタブから
+     106へ出発し、証言→証拠集め→間違い→正解→報酬まで実クリックで進める。
+     各画面がスクロールなしで画面内に収まることも確認する。
+   出力: e2e-report/event-nutrition-trial-<viewport>/ にスクリーンショットと report.json
+   ========================================================= */
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const [VW, VH] = (process.env.E2E_VIEWPORT || '1280x720').split('x').map(Number);
+const OUT = path.join(ROOT, 'e2e-report', `event-nutrition-trial-${VW}x${VH}`);
+const BASE = process.argv[2] || 'https://tayu135711.github.io/kuutabi/';
+let chromium;
+try { ({ chromium } = await import('playwright-core')); }
+catch { console.error('playwright-core が見つかりません。'); process.exit(2); }
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+await mkdir(OUT, { recursive: true });
+
+const results = [];
+const check = (id, ok, detail = '') => { results.push({ id, ok, detail }); console.log(`${ok ? '[PASS]' : '[FAIL]'} ${id} ${detail}`); };
+
+const browser = await chromium.launch({
+  headless: !process.env.E2E_HEADED,
+  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+});
+const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, serviceWorkers: 'block', reducedMotion: 'reduce' });
+await ctx.addInitScript(() => {
+  try {
+    localStorage.removeItem('capture_rpg_save_v1');
+    localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({ renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30 }));
+  } catch (e) { /* 保存できない環境では既定のまま */ }
+});
+const page = await ctx.newPage();
+const shot = async (name) => { try { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 90000 }); } catch (e) { console.log(`(screenshot ${name} skipped: ${String(e && e.message || e).slice(0, 80)})`); } };
+const safeEval = async (fn, arg) => {
+  for (let i = 0; i < 30; i++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) {
+      if (!/destroyed|navigation|context/i.test(String(e && e.message || e))) throw e;
+      await sleep(1000);
+    }
+  }
+  throw new Error('evaluate が繰り返し失敗');
+};
+const clickCenter = async (selector) => {
+  const box = await safeEval((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }, selector);
+  if (!box) return false;
+  await page.mouse.click(box.x, box.y).catch(() => {});
+  return true;
+};
+const overlayState = () => safeEval(() => {
+  const box = document.querySelector('.nutrition-trial-box');
+  if (!box) return null;
+  const r = box.getBoundingClientRect();
+  return {
+    text: box.textContent || '',
+    fits: r.top >= -1 && r.left >= -1 && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1,
+    noScroll: box.scrollHeight <= box.clientHeight + 1,
+  };
+});
+
+try {
+  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  const waitShown = async (id, ms = 180000) => {
+    await page.waitForFunction((elId) => {
+      const el = document.getElementById(elId);
+      if (!el) return false;
+      const c = getComputedStyle(el); const r = el.getBoundingClientRect();
+      return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+    }, id, { timeout: ms, polling: 500 });
+  };
+  await waitShown('title-tap-start');
+  {
+    const t0 = Date.now();
+    for (;;) {
+      await clickCenter('#title-tap-start');
+      await sleep(800);
+      const shown = await safeEval(() => {
+        const el = document.getElementById('btn-title-new');
+        return !!el && el.offsetParent !== null;
+      });
+      if (shown) break;
+      if (Date.now() - t0 > 120000) throw new Error('タイトルメニューが開かない');
+    }
+  }
+  await page.evaluate(() => document.getElementById('btn-title-new')?.click());
+  await waitShown('btn-appearance-start');
+  // 名前必須のため入力してから開始する
+  await safeEval(() => {
+    const input = document.querySelector('#appearance-modal input[type="text"], #player-name-input');
+    if (input) { input.value = 'てすと'; input.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  await page.evaluate(() => document.getElementById('btn-appearance-start').click());
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 300000) throw new Error('導入が終わらない');
+    const s = await safeEval(() => ({
+      cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+      dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
+      island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+    }));
+    if (s.dlg) { await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+    if (!s.cut && s.island && Date.now() - t0 > 5000) break;
+    await sleep(400);
+  }
+  await sleep(1200);
+  for (let i = 0; i < 10; i++) {
+    const closed = await page.evaluate(() => {
+      let acted = false;
+      const lb = document.getElementById('btn-login-bonus-close'); if (lb && lb.offsetParent !== null) { lb.click(); acted = true; }
+      const dn = document.getElementById('btn-daily-notice-ok'); const dnm = document.getElementById('daily-notice-modal');
+      if (dn && dnm && dnm.classList.contains('show')) { dn.click(); acted = true; }
+      return acted;
+    });
+    if (!closed) break;
+    await sleep(600);
+  }
+
+  // ステージ7クリア状態にして、イベントタブを開く
+  const prepared = await safeEval(() => {
+    const st8 = (window.STAGES || []).find(s => s.no === 8);
+    if (st8) st8.unlocked = true;
+    if (typeof openedChestIds !== 'undefined') openedChestIds.add('stage-cleared:7');
+    if (typeof stamina !== 'undefined' && stamina < 1) stamina = 3;
+    if (typeof openStageSelectScreen === 'function') openStageSelectScreen();
+    return !!st8;
+  });
+  check('prepared', prepared === true);
+  await sleep(800);
+  await clickCenter('#tab-stage-event');
+  await sleep(800);
+  await shot('01-event-tab');
+  const cardClicked = await safeEval(() => {
+    const cards = [...document.querySelectorAll('.direct-event-stage')];
+    const card = cards.find(c => (c.textContent || '').includes('証拠で解く栄養村'));
+    if (!card) return false;
+    card.click();
+    return true;
+  });
+  check('card-106-exists', cardClicked === true);
+  await sleep(600);
+  await shot('02-event-detail');
+  const depart = await safeEval(() => {
+    const btn = document.getElementById('btn-depart');
+    return btn ? { disabled: btn.disabled, text: btn.textContent } : null;
+  });
+  check('depart-enabled', !!depart && depart.disabled === false, JSON.stringify(depart));
+  const coinsBefore = await safeEval(() => (typeof coins !== 'undefined' ? coins : window.coins));
+  await clickCenter('#btn-depart');
+  await sleep(1000);
+
+  let state = await overlayState();
+  check('testimony-opens', !!state && state.text.includes('賞味期限'), state ? '' : 'no overlay');
+  check('testimony-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  await shot('03-testimony');
+
+  await clickCenter('[data-nt-action="to-evidence"]');
+  await sleep(500);
+  for (const id of ['label', 'fridge', 'dex', 'trivia']) {
+    await clickCenter(`[data-nt-action="collect"][data-nt-id="${id}"]`);
+    await sleep(350);
+  }
+  state = await overlayState();
+  check('evidence-collected-4', !!state && state.text.includes('4/4'));
+  check('evidence-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  await shot('04-evidence');
+
+  await clickCenter('[data-nt-action="to-confront"]');
+  await sleep(500);
+  state = await overlayState();
+  check('confront-opens', !!state && state.text.includes('証拠と合わない'));
+  await shot('05-confront');
+
+  // 間違えた証拠: 短い反応が返り、再挑戦できる
+  await clickCenter('[data-nt-action="present"][data-nt-id="fridge"]');
+  await sleep(500);
+  state = await overlayState();
+  check('wrong-reaction-and-retry', !!state && state.text.includes('冷蔵庫の話') && state.text.includes('どの証拠を突きつける'));
+  check('confront-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  await shot('06-confront-wrong');
+
+  // 正解の証拠: 解決と報酬
+  await clickCenter('[data-nt-action="present"][data-nt-id="label"]');
+  await sleep(700);
+  state = await overlayState();
+  check('resolved-with-reward', !!state && state.text.includes('うそが解けた') && state.text.includes('コイン'));
+  check('resolved-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  await shot('07-resolved-reward');
+
+  const after = await safeEval(() => ({
+    coins: typeof coins !== 'undefined' ? coins : window.coins,
+    clears: typeof getEventGardenSaveState === 'function' ? getEventGardenSaveState().nutritionTrialClears : null,
+  }));
+  check('coins-granted', after.coins > coinsBefore, `${coinsBefore} -> ${after.coins}`);
+  check('clear-recorded', after.clears === 1, JSON.stringify(after));
+
+  await clickCenter('[data-nt-action="finish"]');
+  await sleep(600);
+  state = await overlayState();
+  check('overlay-closes-to-island', state === null);
+  await shot('08-back-to-island');
+} catch (e) {
+  check('script-completed', false, String(e && e.message || e));
+  await shot('error').catch(() => {});
+} finally {
+  await writeFile(path.join(OUT, 'report.json'), JSON.stringify(results, null, 2));
+  await browser.close().catch(() => {});
+}
+const failed = results.filter(r => !r.ok).length;
+console.log(`\n結果: ${results.length - failed} passed, ${failed} failed`);
+process.exit(failed > 0 ? 1 : 0);

@@ -2952,9 +2952,9 @@ function placeBattleModels(): void {
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
       // 2026/12/13追加: 裏ボス ロックチョコゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
       const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
-      // 2026/12/16 追加: 海の生物ボス 沈んだ海神ベヒモスは横幅(長い腕)が大きいため、
+      // 2026/12/16 追加: 海の生物ボス 海苔塩ポセイドンは横幅(長い腕)が大きいため、
       // 通常ボスの幅上限で潰れないよう専用の高さ・幅上限で大きく見せる(数値・判定は不変)
-      const isBehemoth = !!e.type && e.type.name === ((window as any).BEHEMOTH_TYPE_NAME || '沈んだ海神ベヒモス');
+      const isBehemoth = !!e.type && e.type.name === ((window as any).BEHEMOTH_TYPE_NAME || '海苔塩ポセイドン');
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);

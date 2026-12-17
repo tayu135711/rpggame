@@ -294,7 +294,9 @@ function buildMiniVillager(key: string, kind: VillagerKind, name: string): any |
   return m;
 }
 
-/* 島のベンチ脇の Cube Pets(猫=食べる動き / 犬=踊る動き)。
+/* 島の Cube Pets(猫=釣り桟橋の付け根で食べる動き / 犬=ベンチ脇で踊る動き)。
+   2026/12/17 変更(ユーザー依頼「猫を別のところで」): 猫は魚のおこぼれを待つ
+   釣り桟橋の付け根脇へ移した。桟橋レーン(幅±0.9)の外側で、通路はふさがない。
    素材到着前は手組みの簡易ペットを置き、到着後に中身だけ替える。
    読み込み失敗時は手組みのまま(壊れても今までどおり)。 */
 const kenneyIslandPets: { holder: any; key: string; height: number; clip: string }[] = [];
@@ -328,16 +330,20 @@ function refreshKenneyIslandPets(): void {
 }
 function placeKenneyIslandPets(scene: any): void {
   if (!scene || kenneyIslandPets.length) return;
-  const spots: { key: string; x: number; z: number; rotY: number; height: number; clip: string }[] = [
-    { key: 'cat', x: 3.6, z: 5.4, rotY: -0.5, height: 0.46, clip: 'eat' },
-    { key: 'dog', x: 1.6, z: 5.1, rotY: 0.45, height: 0.52, clip: 'dance' },
+  const spots: { key: string; spot: string; x: number; y: number; z: number; rotY: number; height: number; clip: string }[] = [
+    // 猫: 釣り桟橋の付け根(-9.5, 8.5)の脇。レーン中心線から約1.35離し、
+    // 桟橋の先(水面)のほうを向いて魚のおこぼれを待つ姿にする。
+    { key: 'cat', spot: 'fishing-dock', x: -8.6, y: 0.03, z: 9.55, rotY: -1.1, height: 0.46, clip: 'eat' },
+    { key: 'dog', spot: 'bench', x: 1.6, y: 0, z: 5.1, rotY: 0.45, height: 0.52, clip: 'dance' },
   ];
   spots.forEach((spot) => {
     const holder = new THREE.Group();
-    holder.position.set(spot.x, 0, spot.z);
+    holder.position.set(spot.x, spot.y, spot.z);
     holder.rotation.y = spot.rotY;
     holder.add(buildKenneyPetFallback(spot.key));
     holder.userData.isKenneyCubePet = true;
+    holder.userData.kenneyPetKey = spot.key;
+    holder.userData.kenneyPetSpot = spot.spot;
     scene.add(holder);
     kenneyIslandPets.push({ holder, key: spot.key, height: spot.height, clip: spot.clip });
     loadKenneyGlbAsset(spot.key);

@@ -84,7 +84,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 ### The Drowned Behemoth（3Dキャラクターモデル）
 
 - 作者：Polyfork
-- 素材：The Drowned Behemoth（海の生物ボス「沈んだ海神ベヒモス」、
+- 素材：The Drowned Behemoth（海の生物ボス「海苔塩ポセイドン」、
   `images/models/drowned-behemoth/`）
 - ライセンス：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/。
   メッシュファイルは CC BY 4.0 でも配布されており、クレジット必須として扱う）

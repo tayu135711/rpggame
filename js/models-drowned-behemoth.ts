@@ -1,5 +1,5 @@
 /* =========================================================
-   models-drowned-behemoth.ts — 海の生物ボス「沈んだ海神ベヒモス」GLBモデル
+   models-drowned-behemoth.ts — 海の生物ボス「海苔塩ポセイドン」GLBモデル
    2026/12/16 追加(ユーザー依頼「海のポセイドンはお願いします」)
 
    素材: "The Drowned Behemoth" by Polyfork
@@ -22,7 +22,9 @@
    ・GLB本体は sw.js のプリキャッシュに入れない。必要なときに読み込む。
 ========================================================= */
 
-const BEHEMOTH_TYPE_NAME = '沈んだ海神ベヒモス';
+// 2026/12/17 改名(ユーザー提案「海苔塩ポセイドンとか？」): 旧名「沈んだ海神ベヒモス」。
+// 旧名で記録されたボス撃破回数は save.ts の RENAMED_MONSTER_NAMES で新名へ寄せる。
+const BEHEMOTH_TYPE_NAME = '海苔塩ポセイドン';
 const BEHEMOTH_GLB_URL = 'images/models/drowned-behemoth/drowned-behemoth.glb';
 // 素材の実寸は高さ約3.18m・横幅約5.68m(長い腕)。戦闘・フィールド側の
 // 正規化で最終倍率が決まるため、ここでは高さ2.6へそろえるだけにする。
@@ -135,7 +137,7 @@ function buildBehemothFallback(): any {
 }
 
 /**
- * 沈んだ海神ベヒモスのモデルを作る(無限の島30Fボスの build 差し替え用)。
+ * 海苔塩ポセイドンのモデルを作る(無限の島30Fボスの build 差し替え用)。
  * 先読み済みならGLB、まだなら代替モデルを返す(戦闘中に差し替えない)。
  */
 function buildBehemothModel(): any {
@@ -242,7 +244,12 @@ function playBehemothClip(model: any, kind: string, durationMs?: number): void {
 /** 毎フレーム呼ぶ(updateCharacterPresentation から)。数値・当たる瞬間は変えない。 */
 function updateBehemothMixer(model: any, elapsedMs: number): void {
   const ud = model && model.userData;
-  if (!ud || !ud.behemothMixer) return;
+  if (!ud) return;
+  if (!ud.behemothMixer) {
+    // 代替モデル(手組み)でも必殺技の重ね動きは同じにする
+    applyBehemothUltimatePose(model, elapsedMs);
+    return;
+  }
   if (ud.fainted) { ud.behemothLastMs = elapsedMs; return; }
   const played = ud.behemothPlayedFor || (ud.behemothPlayedFor = {});
   const trigger = (anim: any, kind: string) => {
@@ -275,6 +282,8 @@ function updateBehemothMixer(model: any, elapsedMs: number): void {
     if (charging && played.charge !== 'on') {
       played.charge = 'on';
       playBehemothClip(model, 'charge');
+      // 必殺技の構え: 足元に海苔塩の渦を巻く(演出のみ)
+      try { spawnBehemothUltimateFx(model, 'charge'); } catch (e) { /* 演出失敗で戦闘は止めない */ }
     } else if (!charging && played.charge === 'on') {
       played.charge = 'off';
       playBehemothClip(model, 'idle');
@@ -284,6 +293,169 @@ function updateBehemothMixer(model: any, elapsedMs: number): void {
   ud.behemothLastMs = elapsedMs;
   const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
   ud.behemothMixer.update(dt);
+  // 必殺技の重ね動きはミキサー更新の後に足す(次のフレームで骨は素材姿勢へ戻る)
+  applyBehemothUltimatePose(model, elapsedMs);
+}
+
+
+/* =========================================================
+   海苔塩ポセイドン 必殺技モーション「海苔塩の大うずしお」
+   (2026/12/17 追加、ユーザー依頼「必殺技モーションほしいな」)
+   素材クリップは Idle/Walk/Run のみのため、外側のブレス必殺
+   (1900ms・当たる瞬間0.42、不変)に、骨の部品単位の重ね動きと
+   海苔・塩・うずしおの演出を重ねて専用モーションにする。
+   構え(0〜0.30: 身を沈めて両腕を後ろへ回し、うずを巻く)
+   →発動(0.30〜0.42: 両腕を大きく振り上げて前へ、海苔と塩が舞う)
+   →余韻(0.42〜1: 揺れが収まる)。
+   数値・判定・攻撃時間・当たる瞬間・カメラは変えない。
+   戦闘中にモデルは差し替えない(代替モデルでも同じ重ね動き)。
+========================================================= */
+const BEHEMOTH_ULTIMATE = {
+  durationMs: 1900, // ブレス必殺の攻撃時間(不変)
+  strikeRatio: 0.42, // 当たる瞬間(不変)
+  stanceEnd: 0.30,
+  noriColor: 0x1d3b2a, // 海苔の深緑
+  saltColor: 0xffffff, // 塩の白
+  seaColor: 0x3fa7c4, // うずしおの海色
+  maxParticles: 24,
+};
+
+function behemothReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof (window as any).matchMedia === 'function'
+    && (window as any).matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** 必殺技の重ねポーズ(純粋関数)。t は攻撃時間に対する 0〜1。 */
+function computeBehemothUltimatePose(t: number, reducedMotion: boolean): {
+  phase: string; armBack: number; armSweep: number; armSpread: number;
+  headPitch: number; twistY: number; swayZ: number;
+} {
+  const amp = reducedMotion ? 0.35 : 1;
+  const x = Math.max(0, Math.min(1, t));
+  const smooth = (p: number) => { const c = Math.max(0, Math.min(1, p)); return c * c * (3 - 2 * c); };
+  const stanceEnd = BEHEMOTH_ULTIMATE.stanceEnd;
+  const strike = BEHEMOTH_ULTIMATE.strikeRatio;
+  if (x < stanceEnd) {
+    const p = smooth(x / stanceEnd);
+    return { phase: 'stance', armBack: p * amp, armSweep: 0, armSpread: p * 0.5 * amp,
+      headPitch: -p * 0.35 * amp, twistY: p * 0.22 * amp, swayZ: 0 };
+  }
+  if (x < strike) {
+    const p = smooth((x - stanceEnd) / (strike - stanceEnd));
+    return { phase: 'release', armBack: (1 - p) * amp, armSweep: p * amp,
+      armSpread: (0.5 + p * 0.5) * amp, headPitch: (-0.35 + p * 0.75) * amp,
+      twistY: (0.22 - p * 0.44) * amp, swayZ: 0 };
+  }
+  const p = (x - strike) / (1 - strike);
+  const decay = Math.exp(-p * 3.2);
+  return { phase: 'follow', armBack: 0, armSweep: decay * amp,
+    armSpread: decay * amp, headPitch: 0.4 * decay * amp,
+    twistY: -0.22 * decay * amp, swayZ: Math.sin(p * Math.PI * 3) * 0.06 * decay * amp };
+}
+
+/** 海苔・塩・うずしおの演出(足元の渦の輪+塩の粒+海苔の板)。判定には触れない。 */
+function spawnBehemothUltimateFx(model: any, kind: 'charge' | 'release'): void {
+  const bScene = (typeof window !== 'undefined') ? (window as any).battleScene : null;
+  if (!model || !bScene || typeof THREE === 'undefined') return;
+  const reduced = behemothReducedMotion();
+  const density = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const group = new THREE.Group();
+  group.position.copy(model.position);
+  group.position.y = 0.04;
+  const rings: any[] = [];
+  const ringDefs = [
+    { inner: 0.55, outer: 0.78, color: BEHEMOTH_ULTIMATE.seaColor, opacity: 0.55 },
+    { inner: 0.85, outer: 1.02, color: BEHEMOTH_ULTIMATE.noriColor, opacity: 0.6 },
+    { inner: 1.12, outer: 1.24, color: BEHEMOTH_ULTIMATE.saltColor, opacity: 0.5 },
+  ];
+  ringDefs.forEach((def) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(def.inner, def.outer, 36),
+      new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: def.opacity, side: THREE.DoubleSide }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    group.add(ring);
+    rings.push(ring);
+  });
+  // 塩の粒(白)と海苔の板(深緑の薄板)が渦を巻いて上がる
+  const saltCount = Math.max(4, Math.min(16, Math.round((reduced ? 8 : 16) * density)));
+  const noriCount = Math.max(2, Math.min(8, Math.round((reduced ? 4 : 8) * density)));
+  const parts: any[] = [];
+  const saltMat = new THREE.MeshBasicMaterial({ color: BEHEMOTH_ULTIMATE.saltColor, transparent: true, opacity: 0.95 });
+  for (let i = 0; i < saltCount; i++) {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), saltMat);
+    m.userData.angle = (i / saltCount) * Math.PI * 2;
+    m.userData.radius = 0.7 + (i % 4) * 0.18;
+    m.userData.rise = 0.9 + (i % 3) * 0.35;
+    group.add(m); parts.push(m);
+  }
+  const noriMat = new THREE.MeshBasicMaterial({ color: BEHEMOTH_ULTIMATE.noriColor, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+  for (let i = 0; i < noriCount; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.24), noriMat);
+    m.userData.angle = (i / noriCount) * Math.PI * 2 + 0.4;
+    m.userData.radius = 0.95 + (i % 3) * 0.22;
+    m.userData.rise = 0.7 + (i % 3) * 0.3;
+    group.add(m); parts.push(m);
+  }
+  bScene.add(group);
+  const duration = kind === 'charge' ? 1050 : 1150;
+  const start = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const battleAtStart = (window as any).battleState;
+  const spin = reduced ? 1.2 : (kind === 'charge' ? 3.2 : 5.2);
+  const animate = () => {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const t = (now - start) / duration;
+    if (t >= 1 || (battleAtStart && (window as any).battleState !== battleAtStart)) {
+      try {
+        bScene.remove(group);
+        const disposeFn = (window as any).disposeModel;
+        if (disposeFn) disposeFn(group);
+      } catch (e) { /* 演出の片付け失敗で戦闘は止めない */ }
+      return;
+    }
+    const expand = kind === 'charge' ? (0.7 + t * 0.5) : (0.8 + t * 1.5);
+    rings.forEach((ring, i) => {
+      ring.scale.setScalar(expand * (1 + i * 0.08));
+      ring.rotation.z = (i % 2 ? -1 : 1) * t * spin * 0.6;
+      ring.material.opacity = ringDefs[i]!.opacity * (1 - t);
+    });
+    parts.forEach((m) => {
+      const a = m.userData.angle + t * spin;
+      const r = m.userData.radius * expand;
+      m.position.set(Math.cos(a) * r, 0.15 + t * m.userData.rise * 1.6, Math.sin(a) * r);
+      m.rotation.x = t * (reduced ? 1 : 4);
+      m.rotation.y = a;
+      if (m.material) m.material.opacity = 0.95 * (1 - t);
+    });
+    requestAnimationFrame(animate);
+  };
+  requestAnimationFrame(animate);
+}
+
+/** 骨(代替モデルでは腕・頭メッシュ)へ必殺技の重ね動きを足す。ミキサー更新後に呼ぶ。 */
+function applyBehemothUltimatePose(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  if (!ud) return;
+  const atk = ud.atkAnim;
+  if (!atk || !atk.bossUltimate || typeof atk.start !== 'number') return;
+  const duration = typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : BEHEMOTH_ULTIMATE.durationMs;
+  const t = (elapsedMs - atk.start) / duration;
+  if (t < 0 || t > 1) return;
+  const pose = computeBehemothUltimatePose(t, behemothReducedMotion());
+  const armL = ud.armL; const armR = ud.armR; const head = ud.head || ud.headGroup;
+  // 構え: 両腕を後ろへ回して開く / 発動: 大きく振り上げて前へ振り下ろす
+  const armX = pose.armBack * 0.9 - pose.armSweep * 1.5;
+  if (armL && armL.rotation) { armL.rotation.x += armX; armL.rotation.z += pose.armSpread * 0.55; }
+  if (armR && armR.rotation) { armR.rotation.x += armX; armR.rotation.z -= pose.armSpread * 0.55; }
+  if (head && head.rotation) head.rotation.x += pose.headPitch;
+  model.rotation.y += pose.twistY * 0.35;
+  model.rotation.z += pose.swayZ;
+  // 発動の瞬間(当たる瞬間)に海苔塩の渦を一度だけ出す
+  const played = ud.behemothPlayedFor || (ud.behemothPlayedFor = {});
+  if (t >= BEHEMOTH_ULTIMATE.strikeRatio && played.ultimateFx !== atk.start) {
+    played.ultimateFx = atk.start;
+    try { spawnBehemothUltimateFx(model, 'release'); } catch (e) { /* 演出失敗で戦闘は止めない */ }
+  }
 }
 
 (window as any).BEHEMOTH_TYPE_NAME = BEHEMOTH_TYPE_NAME;
@@ -295,3 +467,7 @@ function updateBehemothMixer(model: any, elapsedMs: number): void {
 (window as any).updateBehemothMixer = updateBehemothMixer;
 (window as any).BEHEMOTH_PACE = BEHEMOTH_PACE;
 (window as any).behemothClipPace = behemothClipPace;
+(window as any).BEHEMOTH_ULTIMATE = BEHEMOTH_ULTIMATE;
+(window as any).computeBehemothUltimatePose = computeBehemothUltimatePose;
+(window as any).spawnBehemothUltimateFx = spawnBehemothUltimateFx;
+(window as any).applyBehemothUltimatePose = applyBehemothUltimatePose;

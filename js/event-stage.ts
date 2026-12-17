@@ -52,6 +52,9 @@ interface EventGardenSaveState {
   /** 限定装備「旅人の守り」を渡した記録 (2026/12/09 夜間点検で追加)。
    *  売却後の再付与を防ぐ。旧セーブでは false が既定で、クリア数≧3 なら次回クリアで渡す */
   travelerCharmGranted: boolean;
+  /** 「証拠で解く栄養村」(106) のクリア回数 (2026/12/17 追加)。旧セーブでは 0 が既定 */
+  nutritionTrialClears: number;
+  claimedNutritionTrialMilestones: number[];
 }
 let eventGardenProgress: EventGardenSaveState = {
   bossCleared: false,
@@ -74,6 +77,8 @@ let eventGardenProgress: EventGardenSaveState = {
   fishGrudgeClears: 0,
   claimedFishGrudgeMilestones: [],
   travelerCharmGranted: false,
+  nutritionTrialClears: 0,
+  claimedNutritionTrialMilestones: [],
 };
 /** 2026/12/02 追加: イベントのコイン報酬にも、全体倍率(config.ts COIN_REWARD_MULT)をかける */
 function scaleCoinForEvent(amount: number): number {
@@ -102,6 +107,8 @@ function getEventGardenSaveState(): EventGardenSaveState {
     fishGrudgeClears: Math.max(0, Math.floor(eventGardenProgress.fishGrudgeClears || 0)),
     claimedFishGrudgeMilestones: [...new Set(eventGardenProgress.claimedFishGrudgeMilestones || [])],
     travelerCharmGranted: !!eventGardenProgress.travelerCharmGranted,
+    nutritionTrialClears: Math.max(0, Math.floor(eventGardenProgress.nutritionTrialClears || 0)),
+    claimedNutritionTrialMilestones: [...new Set(eventGardenProgress.claimedNutritionTrialMilestones || [])],
   };
 }
 
@@ -141,6 +148,10 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
       ? [...new Set(raw.claimedFishGrudgeMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
       : [],
     travelerCharmGranted: !!raw.travelerCharmGranted,
+    nutritionTrialClears: Math.max(0, Math.floor(Number(raw.nutritionTrialClears) || 0)),
+    claimedNutritionTrialMilestones: Array.isArray(raw.claimedNutritionTrialMilestones)
+      ? [...new Set(raw.claimedNutritionTrialMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
+      : [],
   };
 }
 
@@ -220,6 +231,7 @@ const EVENT_WEEKDAY_OPEN_DAYS: Record<number, number[]> = {
   103: [3, 6], // 水・土
   104: [],     // 日曜だけ
   105: [1, 2, 3, 4, 5, 6], // 魚のうらみ: 解放条件が「タケオに魚50ぴき」のため毎日開く(日曜は共通で開く)
+  106: [1, 2, 3, 4, 5, 6], // 証拠で解く栄養村: 戦闘なしの調査イベントのため毎日開く(日曜は共通で開く)
 };
 /** 曜日の催しの名前とアイコン(お知らせ・入口表示用) */
 const EVENT_WEEKDAY_DAY_INFO: Record<number, { dayName: string; icon: string }> = {
@@ -228,6 +240,7 @@ const EVENT_WEEKDAY_DAY_INFO: Record<number, { dayName: string; icon: string }> 
   103: { dayName: '市場デー', icon: '🍰' },
   104: { dayName: '星くずステーション', icon: '🌌' },
   105: { dayName: '魚のうらみ', icon: '🐟' },
+  106: { dayName: '証拠で解く栄養村', icon: '🔎' },
 };
 
 /** JST の日付文字列(YYYY-MM-DD)から曜日番号(0=日曜〜6=土曜)を導出する */
@@ -277,7 +290,7 @@ function getEventStageNextOpenWeekdayName(stageNo: number, dateStr?: string): st
 function getEventWeekdayNoticeText(dateStr?: string, unlockedNos?: number[]): string | null {
   const today = dateStr || getEventGardenToday();
   const unlocked = unlockedNos
-    ?? [101, 102, 103, 104, 105].filter(no => typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
+    ?? [101, 102, 103, 104, 105, 106].filter(no => typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
   if (unlocked.length === 0) return null;
   const weekday = getEventWeekdayFromDate(today);
   if (weekday === 0) {
@@ -470,7 +483,7 @@ function showTakeoErrandMenu(): void {
  *   難破船(第1章 / カビカビ船長) と 倉庫(第2章 / たな卸し大佐) で、金額の表と、数える項目が別。
  * 戦闘後の流れ(maze-stage14-16.ts の runEventWreckFinale / runEventWarehouseFinale)から呼ばれる。表示用のメッセージを返す。
  */
-function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'market' | 'fishGrudge'): { firstClear: boolean; messages: string[] } {
+function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'market' | 'fishGrudge' | 'nutritionTrial'): { firstClear: boolean; messages: string[] } {
   // 報酬はコイン・野いちご・木の実 (2026/12/06: まつりの実りはおまつり削除に伴い外した。
   // コイン・野いちご・木の実の数値は変えていない)。
   const tables = {
@@ -510,6 +523,17 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
         { count: 3, coins: 750, berries: 4, nuts: 3 },
         { count: 5, coins: 1500, berries: 7, nuts: 6 },
         { count: 10, coins: 3750, berries: 14, nuts: 12 },
+      ],
+    },
+    // 2026/12/17 追加: 「証拠で解く栄養村」(106)。戦闘なしの調査イベントのため、
+    // 報酬は既存イベントの下限(難破船)と同じ規模に収める。
+    nutritionTrial: {
+      label: '栄養村', clearsKey: 'nutritionTrialClears', claimedKey: 'claimedNutritionTrialMilestones',
+      first: { coins: 1200, berries: 6, nuts: 5 }, repeat: { coins: 400, berries: 2, nuts: 1 },
+      milestones: [
+        { count: 3, coins: 600, berries: 4, nuts: 3 },
+        { count: 5, coins: 1200, berries: 6, nuts: 5 },
+        { count: 10, coins: 3000, berries: 12, nuts: 10 },
       ],
     },
     station: {
@@ -657,3 +681,203 @@ window.runEventMarketFinale = runEventMarketFinale;
 (window as any).getEventWeekdayNoticeText = getEventWeekdayNoticeText;
 (window as any).markEventWeekdayNoticeShown = markEventWeekdayNoticeShown;
 (window as any).checkEventWeekdayNotice = checkEventWeekdayNotice;
+
+/* =========================================================
+   イベント106「証拠で解く栄養村」(2026/12/17 追加・ユーザー承認)
+   村人の証言の中に1つだけ混ざった、栄養についてのうそを、
+   村で集めた証拠を突きつけて解く、戦闘なしの調査イベント。
+   ・題材は現実の食べ物・栄養・期限だけ。ゲーム内キャラ名は
+     答え・選択肢・出題対象にしない(村人は役割名だけ)。
+   ・画面は「証言 → 証拠集め → 突きつけ → 解決と報酬」の
+     一画面一機能。どの画面もスクロールなしで読める分量に絞る。
+   ・報酬は既存イベントの章報酬(grantEventChapterRewards)を
+     そのまま使い、数値は難破船と同じ規模に収める。
+   ・入口はイベントタブのカード106。解放はステージ7クリア
+     (island-stage.ts isEventStageUnlocked)、毎日開く。
+========================================================= */
+interface NutritionTrialEvidence {
+  id: string;
+  spot: string;
+  name: string;
+  text: string;
+  /** うその証言に突きつけたときの反応(正解の証拠では解決文になる) */
+  reaction: string;
+}
+const NUTRITION_TRIAL_TESTIMONIES: { who: string; text: string }[] = [
+  { who: '八百屋さん', text: '野菜のビタミンには、水に溶けやすいものがあるよ。' },
+  { who: '漁師さん', text: '魚や肉、卵や大豆には、たんぱく質が多いんだ。' },
+  { who: 'おばあちゃん', text: '冷蔵庫に入れても、菌はゆっくり増えるからね。' },
+  { who: 'うわさ好きの村人', text: '賞味期限を過ぎた食べ物は、食べたらすぐ食中毒になるんだって！' },
+];
+const NUTRITION_TRIAL_LIE_INDEX = 3;
+const NUTRITION_TRIAL_EVIDENCE: NutritionTrialEvidence[] = [
+  {
+    id: 'label', spot: '食品表示を見る', name: '食品表示のメモ',
+    text: '賞味期限は「おいしく食べられる目安」。安全に食べられる期限は「消費期限」だよ。',
+    reaction: '賞味期限は目安で、過ぎたらすぐ食中毒になるわけじゃないんだね。気をつけるのは消費期限だったんだ。',
+  },
+  {
+    id: 'fridge', spot: '冷蔵庫を見る', name: '冷蔵庫のメモ',
+    text: '冷蔵庫の中でも菌はゆっくり増える。入れたものは早めに食べよう。',
+    reaction: 'それは冷蔵庫の話だね。期限のうわさとは合わないよ。',
+  },
+  {
+    id: 'dex', spot: 'ずかんのメモを見る', name: 'ずかんのメモ',
+    text: 'たんぱく質は、肉・魚・卵・大豆に多い。体をつくる材料になるよ。',
+    reaction: 'たんぱく質の話は本当だけど、期限のうわさとは関係ないね。',
+  },
+  {
+    id: 'trivia', spot: '豆知識カードを見る', name: '豆知識カード',
+    text: 'ビタミンCなど、水に溶けやすいビタミンがある。ゆですぎると流れ出やすいよ。',
+    reaction: 'ビタミンの話も本当だけど、期限のうわさは解けないね。',
+  },
+];
+const NUTRITION_TRIAL_CORRECT_EVIDENCE_ID = 'label';
+
+let nutritionTrialOverlayEl: HTMLElement | null = null;
+
+function closeNutritionTrialEvent(finished: boolean): void {
+  if (nutritionTrialOverlayEl) {
+    nutritionTrialOverlayEl.remove();
+    nutritionTrialOverlayEl = null;
+  }
+  // 獲得台帳は報酬画面で見せ終わっているので閉じる。途中でやめたら捨てる。
+  if (finished && typeof (window as any).finishStageRunLedger === 'function') {
+    (window as any).finishStageRunLedger();
+  } else if (!finished && typeof (window as any).discardStageRunLedger === 'function') {
+    (window as any).discardStageRunLedger();
+  }
+}
+
+/** イベント106を開く。出発処理(island-stage.ts)から、胃袋の消費後に呼ばれる。 */
+function openNutritionTrialEvent(): void {
+  if (nutritionTrialOverlayEl) return;
+  const collected = new Set<string>();
+  let rewardMessages: string[] = [];
+  let rewarded = false;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'nutrition-trial-overlay';
+  overlay.className = 'nutrition-trial-overlay';
+  document.body.appendChild(overlay);
+  nutritionTrialOverlayEl = overlay;
+
+  const sfx = (name: string) => {
+    try {
+      const fn = (typeof SFX !== 'undefined') ? (SFX as any)[name] : null;
+      if (typeof fn === 'function') fn.call(SFX);
+    } catch (e) { /* 音が出なくても進行は止めない */ }
+  };
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const render = (title: string, bodyHtml: string, footHtml: string) => {
+    overlay.innerHTML = `
+      <div class="nutrition-trial-box" role="dialog" aria-label="証拠で解く栄養村">
+        <div class="nutrition-trial-head">
+          <span class="nutrition-trial-title">🔎 ${esc(title)}</span>
+          <button type="button" class="nutrition-trial-quit" data-nt-action="quit">やめて島にもどる</button>
+        </div>
+        <div class="nutrition-trial-body">${bodyHtml}</div>
+        <div class="nutrition-trial-foot">${footHtml}</div>
+      </div>`;
+    overlay.querySelectorAll<HTMLElement>('[data-nt-action]').forEach((btn) => {
+      btn.addEventListener('click', () => onAction(btn.dataset.ntAction || '', btn.dataset.ntId || ''));
+    });
+  };
+
+  const showTestimonies = () => {
+    const rows = NUTRITION_TRIAL_TESTIMONIES.map((t) => `
+      <div class="nutrition-trial-row">
+        <span class="nutrition-trial-who">${esc(t.who)}</span>
+        <span class="nutrition-trial-text">「${esc(t.text)}」</span>
+      </div>`).join('');
+    render('証拠で解く栄養村', `
+      <p class="nutrition-trial-lead">村人の証言に、栄養のうそが1つ混ざっているよ。村を調べて証拠を集めよう。</p>
+      ${rows}`,
+      `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-evidence">証拠を集める</button>`);
+  };
+
+  const showEvidence = (note = '') => {
+    const cards = NUTRITION_TRIAL_EVIDENCE.map((ev) => {
+      const got = collected.has(ev.id);
+      return `
+      <button type="button" class="nutrition-trial-card${got ? ' got' : ''}" data-nt-action="collect" data-nt-id="${ev.id}">
+        <span class="nutrition-trial-card-spot">${got ? '✓ ' : ''}${esc(ev.spot)}</span>
+        ${got ? `<span class="nutrition-trial-card-name">${esc(ev.name)}</span><span class="nutrition-trial-card-text">${esc(ev.text)}</span>` : '<span class="nutrition-trial-card-text">調べると証拠が手に入るよ</span>'}
+      </button>`;
+    }).join('');
+    const all = collected.size >= NUTRITION_TRIAL_EVIDENCE.length;
+    render('証拠を集める', `
+      <p class="nutrition-trial-lead">気になるところを調べて、証拠を集めよう。（${collected.size}/${NUTRITION_TRIAL_EVIDENCE.length}）</p>
+      <div class="nutrition-trial-grid">${cards}</div>
+      ${note ? `<p class="nutrition-trial-note">${esc(note)}</p>` : ''}`,
+      `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-confront" ${all ? '' : 'disabled'}>${all ? 'うその証言に突きつける' : '証拠を全部集めよう'}</button>`);
+  };
+
+  const showConfront = (reaction = '') => {
+    const lie = NUTRITION_TRIAL_TESTIMONIES[NUTRITION_TRIAL_LIE_INDEX] || NUTRITION_TRIAL_TESTIMONIES[0]!;
+    const buttons = NUTRITION_TRIAL_EVIDENCE.map((ev) => `
+      <button type="button" class="nutrition-trial-choice" data-nt-action="present" data-nt-id="${ev.id}">${esc(ev.name)}を突きつける</button>`).join('');
+    render('まって！ その話、証拠と合わないよ', `
+      <div class="nutrition-trial-row lie">
+        <span class="nutrition-trial-who">${esc(lie.who)}</span>
+        <span class="nutrition-trial-text">「${esc(lie.text)}」</span>
+      </div>
+      <p class="nutrition-trial-lead">どの証拠を突きつける？</p>
+      ${reaction ? `<p class="nutrition-trial-note">${esc(reaction)}</p>` : ''}`,
+      `<div class="nutrition-trial-choices">${buttons}</div>`);
+  };
+
+  const showResolved = () => {
+    if (!rewarded) {
+      rewarded = true;
+      rewardMessages = grantEventChapterRewards('nutritionTrial').messages;
+    }
+    const correct = NUTRITION_TRIAL_EVIDENCE.find((ev) => ev.id === NUTRITION_TRIAL_CORRECT_EVIDENCE_ID);
+    render('うそが解けた！', `
+      <div class="nutrition-trial-row">
+        <span class="nutrition-trial-who">うわさ好きの村人</span>
+        <span class="nutrition-trial-text">「${esc(correct ? correct.reaction : '')}」</span>
+      </div>
+      <div class="nutrition-trial-row">
+        <span class="nutrition-trial-who">八百屋さん</span>
+        <span class="nutrition-trial-text">「本当のことを覚え直せてよかったね。ありがとう！」</span>
+      </div>
+      <div class="nutrition-trial-rewards">${rewardMessages.map((m) => `<div>🎁 ${esc(m)}</div>`).join('')}</div>`,
+      `<button type="button" class="nutrition-trial-main-btn" data-nt-action="finish">島にもどる</button>`);
+  };
+
+  const onAction = (action: string, id: string) => {
+    if (action === 'quit') { sfx('cancel'); closeNutritionTrialEvent(false); return; }
+    if (action === 'finish') { sfx('cursor'); closeNutritionTrialEvent(true); return; }
+    if (action === 'to-evidence') { sfx('cursor'); showEvidence(); return; }
+    if (action === 'collect') {
+      const ev = NUTRITION_TRIAL_EVIDENCE.find((e) => e.id === id);
+      if (!ev) return;
+      if (!collected.has(id)) { collected.add(id); sfx('chest'); }
+      showEvidence(`「${ev.name}」を手に入れた！`);
+      return;
+    }
+    if (action === 'to-confront') {
+      if (collected.size < NUTRITION_TRIAL_EVIDENCE.length) return;
+      sfx('cursor');
+      showConfront();
+      return;
+    }
+    if (action === 'present') {
+      const ev = NUTRITION_TRIAL_EVIDENCE.find((e) => e.id === id);
+      if (!ev) return;
+      if (id === NUTRITION_TRIAL_CORRECT_EVIDENCE_ID) {
+        sfx('levelUp');
+        showResolved();
+      } else {
+        sfx('captureFail');
+        showConfront(ev.reaction);
+      }
+    }
+  };
+
+  showTestimonies();
+}
+(window as any).openNutritionTrialEvent = openNutritionTrialEvent;
+(window as any).closeNutritionTrialEvent = closeNutritionTrialEvent;

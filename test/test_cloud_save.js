@@ -405,7 +405,7 @@ function makeProgressedSave() {
   check('競合ダイアログの文言に「サーバー」が無い', !!conflictModal && !conflictModal.textContent.includes('サーバー'), conflictModal?.textContent.slice(0, 200));
   check('競合ダイアログのボタンが短い', (document.body.textContent.includes('新しい続きで遊ぶ') && document.body.textContent.includes('前の続きで遊ぶ')) || (document.body.textContent.includes('この端末の続きで遊ぶ') && document.body.textContent.includes('保存された続きで遊ぶ')));
   check('両方の材料(コイン・レベル)が出る', document.body.textContent.includes('999') && document.body.textContent.includes('300') && document.body.textContent.includes('最終セーブ'));
-  check('選ばなかった続きの注意書きがある', document.body.textContent.includes('選ばなかった続きも残ります。'));
+  check('選ばなかった続きの注意書きがある', document.body.textContent.includes('選ばなかった続きは控えに残ります。'));
   clickConflictButton('server'); // サーバーの続きを読む
   await waitFor('クラウドのセーブが取り込まれる', async () => {
     const s = localSave();
@@ -919,8 +919,52 @@ function makeProgressedSave() {
     check('小さい違いでは新しい保存された内容が読み込まれる', JSON.parse(localSave()).coins === 4900);
     check('小さい違いの自動採用でも古いこの端末の続きが控えに残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_backup') || '{}').savedAt === 1700006100000);
+    // 2026/12/17 夜間点検: 通常保存で上書きされる控えとは別に、競合専用の
+    // 控えスロットにも残る(次のオートセーブで消えない)
+    check('競合で選ばなかった続きが専用控えにも残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').savedAt === 1700006100000);
     await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
     check('小さい違いの自動採用後もガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
+
+    // 2026/12/17 夜間点検: 端末時計が大きく進んだ側の保存日時では自動採用しない。
+    // 進み具合が同じでコインだけ違う場合でも、未来日時の側を「あとで保存した方」と
+    // 誤判定せず、選択画面を出す。
+    const skewFuture = Date.now() + 12 * 60 * 60 * 1000;
+    const skewServer = { ...summaryBase, coins: 1111, savedAt: skewFuture, updatedAt: skewFuture,
+      storyFlags: { seenSkewServer: true } };
+    const putSkew1 = await directPut(JSON.stringify(skewServer));
+    check('時計ずれテスト用にサーバーを進められる', putSkew1.status === 200, `status=${putSkew1.status}`);
+    const skewLocal = { ...summaryBase, coins: 2222, savedAt: Date.now() - 60000, updatedAt: Date.now() - 60000,
+      storyFlags: { seenSkewLocal: true } };
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(skewLocal));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('未来日時の保存された続きでは選択画面が出る', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('未来日時の側を自動採用せずこの端末の続きが残る', JSON.parse(localSave()).coins === 2222);
+    await dismissCodePromptIfAny();
+    clickConflictButton('local');
+    await waitFor('時計ずれでも手で選べばこの端末の続きを保存できる', async () => (await serverCoins()) === 2222);
+    check('時計ずれの手動選択でこの端末の続きが保存される', (await serverCoins()) === 2222);
+    const skewServer2 = { ...summaryBase, coins: 3333, savedAt: Date.now() - 120000, updatedAt: Date.now() - 120000,
+      storyFlags: { seenSkewServer2: true } };
+    const putSkew2 = await directPut(JSON.stringify(skewServer2));
+    check('時計ずれテスト用にサーバーを進められる(2回目)', putSkew2.status === 200, `status=${putSkew2.status}`);
+    const skewLocalFuture = { ...summaryBase, coins: 4444, savedAt: skewFuture, updatedAt: skewFuture,
+      storyFlags: { seenSkewLocalFuture: true } };
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(skewLocalFuture));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('未来日時のこの端末では選択画面が出る', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('未来日時のこの端末を自動保存せず保存された続きが残る', (await serverCoins()) === 3333);
+    await dismissCodePromptIfAny();
+    clickConflictButton('server');
+    await waitFor('時計ずれでも手で選べば保存された続きを読み込める', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).coins === 3333;
+    });
+    check('時計ずれの手動選択で保存された続きが読み込まれる', JSON.parse(localSave()).coins === 3333);
+    await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
+    check('時計ずれテスト後もガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
 
     // 押下時にサーバーが更新されていたら実行せず、最新で出し直す
     window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());

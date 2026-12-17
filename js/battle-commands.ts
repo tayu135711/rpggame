@@ -510,7 +510,16 @@ async function executeAllOutAttack(
 
 /** 栄養を使わない通常総攻撃。連携攻撃へ分岐しないことを名前でも保証する。 */
 async function executeNormalAllOutAttack(fighters: Fighter[]): Promise<void> {
-  if (typeof window.preloadKenneyAllOutProps === 'function') await window.preloadKenneyAllOutProps();
+  // 2026/12/18 修正(GLB読み込み失敗点検): 調理器具は装飾。読み込みが停滞・失敗しても
+  // 総攻撃自体を止めないよう、最大1.2秒だけ待って道具なしで進める。
+  if (typeof window.preloadKenneyAllOutProps === 'function') {
+    try {
+      await Promise.race([
+        window.preloadKenneyAllOutProps(),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    } catch (_e) { /* 装飾なしで続ける */ }
+  }
   await executeAllOutAttack(fighters, false, null);
 }
 window.executeNormalAllOutAttack = executeNormalAllOutAttack;

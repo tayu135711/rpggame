@@ -173,8 +173,13 @@ const kenneyAllOutPropLoads: Record<string, Promise<any | null>> = {};
 function loadKenneyAllOutProp(file: string): Promise<any | null> {
   if (Object.prototype.hasOwnProperty.call(kenneyAllOutPropCache, file)) return Promise.resolve(kenneyAllOutPropCache[file]);
   if (kenneyAllOutPropLoads[file]) return kenneyAllOutPropLoads[file];
-  const loader = (typeof THREE !== 'undefined' && typeof (THREE as any).GLTFLoader === 'function')
-    ? new (THREE as any).GLTFLoader() : null;
+  // 2026/12/18 修正(GLB読み込み失敗点検): 装飾なので、生成・開始の同期例外でも
+  // 例外にせず「道具なし」で続ける(onError と同じ受け皿)。
+  let loader: any = null;
+  try {
+    loader = (typeof THREE !== 'undefined' && typeof (THREE as any).GLTFLoader === 'function')
+      ? new (THREE as any).GLTFLoader() : null;
+  } catch (_e) { loader = null; }
   if (!loader) { kenneyAllOutPropCache[file] = null; return Promise.resolve(null); }
   kenneyAllOutPropLoads[file] = new Promise((resolve) => {
     // 読み込み後の処理に失敗しても、未処理の例外で固まらず小物なしで続ける
@@ -192,7 +197,7 @@ function loadKenneyAllOutProp(file: string): Promise<any | null> {
 }
 
 function preloadKenneyAllOutProps(): Promise<void> {
-  return Promise.all(KENNEY_ALL_OUT_PROPS.map((file) => loadKenneyAllOutProp(file))).then(() => undefined);
+  return Promise.all(KENNEY_ALL_OUT_PROPS.map((file) => loadKenneyAllOutProp(file))).then(() => undefined, () => undefined);
 }
 
 function attachKenneyAllOutProp(model: BattleObject3DLike, fighterIndex: number): BattleObject3DLike | null {

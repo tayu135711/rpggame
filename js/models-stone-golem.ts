@@ -43,8 +43,11 @@ function preloadStoneGolemGlb(): Promise<boolean> {
       loader.load(
         STONE_GOLEM_GLB_URL,
         (gltf: any) => {
-          // 読み込み後の処理に失敗しても、未処理の例外で固まらず手組み姿で続ける
+          // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+          // 成功扱いにせず、手組み姿のまま続ける。読み込み後の処理に失敗しても、
+          // 未処理の例外で固まらず手組み姿で続ける。
           try {
+            if (!gltf || !gltf.scene) { slot.failed = true; slot.loading = false; resolve(false); return; }
             slot.scene = gltf.scene;
             slot.clips = gltf.animations || [];
             slot.loading = false;

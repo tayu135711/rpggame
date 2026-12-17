@@ -254,7 +254,8 @@ function buildEbiFrySoldier() {
     g.add(hi);
   });
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 16, Math.PI), eyeMat);
-  mouth.position.set(-0.3, 0.6, 0.3);
+  // 体は寝かせたトーラスで前面が z=0.35 前後まで出るため、口はその前に置く
+  mouth.position.set(-0.3, 0.62, 0.37);
   mouth.rotation.z = Math.PI;
   g.add(mouth);
   return g;

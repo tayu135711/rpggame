@@ -60,6 +60,28 @@ function updateStage13MemoryDoorPanelAnim(dt: number): void {
   }
 }
 let stage13MemoryDoorCell: { r: number; c: number } | null = null;
+// 2026/12/18 追加(ステージ13〜17絞る案1): 記憶の扉の梁にかけらの窪みを
+// 3つ並べ、集めた分だけ橙に灯す。残り数が扉の見た目で分かる。
+// 既存のかけら(八面体)の流用で、点光源は付けない(発光素材のみ)。
+let stage13MemoryDoorSockets: any[] = [];
+
+/** 扉の窪みの点灯を、集めたかけらの数に合わせる */
+function refreshStage13MemoryDoorSockets(): void {
+  const lit = stage13FragmentCount();
+  stage13MemoryDoorSockets.forEach((socket, i) => {
+    const mat = socket && socket.material;
+    if (!mat) return;
+    if (i < lit) {
+      mat.color.setHex(0xffb36b);
+      mat.emissive.setHex(0xff8a3c);
+      mat.emissiveIntensity = 0.95;
+    } else {
+      mat.color.setHex(0x4a2c1c);
+      mat.emissive.setHex(0x1c0f08);
+      mat.emissiveIntensity = 0.25;
+    }
+  });
+}
 
 if (typeof window !== 'undefined') (window as any).updateStage13MemoryDoorPanelAnim = updateStage13MemoryDoorPanelAnim;
 
@@ -153,8 +175,9 @@ function stage13ScentTexture(): any {
 }
 
 /**
- * 香りの粒子を置く。本線は暖かい橙、枝は淡い桃色、隠し部屋の壁へ
- * 吸い込まれる粒子は白っぽい色(手がかり1段階目の補強)。
+ * 香りの粒子を置く。色は2種に絞る(2026/12/18 絞る案6):
+ * 本線は暖かい橙、寄り道(枝・隠し部屋の壁への吸い込み)は淡い桃色。
+ * 隠し壁への流れは色ではなく密度の濃さで区別する(手がかり1段階目)。
  * segments は [ax,az,bx,bz,colorHex,個数] の列。
  */
 function buildStage13Scent(segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>): void {
@@ -221,7 +244,12 @@ if (typeof window !== 'undefined') (window as any).updateStage13Scent = updateSt
 if (typeof window !== 'undefined') {
   (window as any).getStage13Debug = () => ({
     scentParticles: stage13ScentParticles.length,
+    scentColors: [...new Set(stage13ScentParticles.map(p =>
+      `#${[p.r, p.g, p.b].map(v => Math.round((v || 0) * 255).toString(16).padStart(2, '0')).join('')}`))],
     fragmentCount: stage13FragmentCount(),
+    doorSocketLit: stage13MemoryDoorSockets.filter(s =>
+      s && s.material && s.material.emissiveIntensity > 0.5).length,
+    doorSocketTotal: stage13MemoryDoorSockets.length,
     doorCell: stage13MemoryDoorCell,
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
       ? chests.map((c: any) => c && c.id) : [],
@@ -294,6 +322,32 @@ function buildStage13MemoryDoor(x: number, z: number, faceAngle: number, opened:
   lintel.position.y = 2.45;
   lintel.castShadow = true;
   group.add(lintel);
+  // かけらの窪み3つ(梁の正面)。暗い窪みにかけら形(八面体)をはめ込み、
+  // 集めた分だけ橙に灯る。扉が開いた後も梁に残り、そろったことが分かる。
+  stage13MemoryDoorSockets = [];
+  const socketDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x2e1a10, flatShading: true, roughness: 0.9,
+  });
+  for (let i = 0; i < 3; i++) {
+    const socketX = (i - 1) * 0.58;
+    const recess = new THREE.Mesh(new THREE.OctahedronGeometry(0.21, 0), socketDarkMat);
+    recess.position.set(socketX, 2.45, 0.17);
+    recess.scale.z = 0.45;
+    group.add(recess);
+    const shard = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.15, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x4a2c1c, flatShading: true, roughness: 0.35,
+        emissive: 0x1c0f08, emissiveIntensity: 0.25,
+      })
+    );
+    shard.name = 'stage13-door-socket';
+    shard.position.set(socketX, 2.45, 0.24);
+    shard.scale.z = 0.55;
+    group.add(shard);
+    stage13MemoryDoorSockets.push(shard);
+  }
+  refreshStage13MemoryDoorSockets();
   stage13MemoryDoorPanel = null;
   if (!opened) {
     const panel = new THREE.Mesh(
@@ -418,6 +472,7 @@ function setupStage13Floor1() {
     stage13MemoryDoorPanel = null;
     stage13MemoryDoorPanelAnim = null;
     stage13MemoryDoorCell = null;
+    stage13MemoryDoorSockets = [];
     const stageMazeSize = applyStageMazeSize(13);
     setupMazeFloor();
     setSweetPotatoMemoryAtmosphere();
@@ -540,6 +595,7 @@ function setupStage13Floor1() {
             }
           }
           const count = stage13FragmentCount();
+          refreshStage13MemoryDoorSockets(); // 扉の窪みをその場で灯す
           if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
             window.showToast(`記憶のかけらを みつけた！（${count}/3）`);
           }
@@ -596,12 +652,14 @@ function setupStage13Floor1() {
       }
     }
     if (hiddenRoom && !hiddenRoom.broken) {
-      // 入口セルの中心から、ひび割れた壁へ粒子が吸い込まれる
+      // 入口セルの中心から、ひび割れた壁へ粒子が吸い込まれる。
+      // 2026/12/18 絞る案6: 白はやめて枝と同じ桃色にし、枝(1区間2個)より
+      // ずっと濃い密度(18個)で「寄り道の中でも特別な先」を表す。
       const dv = hiddenRoomDirVector(hiddenRoom.dir);
       scentSegments.push({
         ax: hiddenRoom.wallX - dv.dx * CELL * 0.75, az: hiddenRoom.wallZ - dv.dz * CELL * 0.75,
         bx: hiddenRoom.wallX, bz: hiddenRoom.wallZ,
-        color: 0xfff3d6, count: 8,
+        color: 0xff9ec4, count: 18,
       });
     }
     buildStage13Scent(scentSegments);

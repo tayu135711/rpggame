@@ -109,8 +109,11 @@ check('通常宝箱を道脇に置く', src.includes('spawnChest(STAGE17_CHEST_P
 // ---- 静的ピン ----
 check('案内文が発酵の参道を指す', src.includes('発酵の参道：封印の松明を灯すと、腐敗が発酵に変わっていく'));
 check('入場会話に発酵と石像の説明がある', storySrc.includes('腐敗の気配が少しずつ発酵の香りに変わっていく'));
+// 2026/12/18 絞る案2: 次に灯る一本だけ燻らせるため break ではなく
+// nextTorch(未点火の先頭)だけが点火判定を受ける形に変わった。順番は不変。
 check('松明は順番にしか灯らない(現行維持)',
-  /if \(stage17TorchInLightRange\(dx, dz\)\) lightStage17SealingTorch\(entry\);\s*\n\s*break;/.test(src));
+  src.includes('const nextTorch = stage17SealingTorches.find((t) => !t.lit)')
+  && /if \(entry === nextTorch\) \{[\s\S]*?if \(stage17TorchInLightRange\(dx, dz\)\) lightStage17SealingTorch\(entry\);/.test(src));
 // 2026/12/14 見直し: 松明は x=±3.8。旧半径3.6では道の真ん中を歩いても
 // 1本も灯らず発酵が始まらなかった。真ん中(横距離3.8)で灯り、
 // 次の対(縦に8先)は先回りして灯らないこと。

@@ -1290,8 +1290,7 @@
 ======================================================== -->
 <div id="ship-parts-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="船のカスタマイズ">
   <div id="ship-parts-box" class="modal-box tag-panel">
-    <div class="modal-title display">⛵ 船のカスタマイズ</div>
-    <div id="ship-parts-coins"></div>
+    <div class="ship-parts-header"><div class="modal-title display">⛵ 船のカスタマイズ</div><div id="ship-parts-coins"></div><button class="btn ship-parts-close-btn" id="btn-ship-parts-close" type="button">← もどる</button></div>
     <!-- 2026/12/07 刷新: 船のプレビューを中心に、部位スロットを船の周りに置く
          (スライムもりもり3の船カスタマイズ画面の形を参考。素材は自前)。
          スロット・性能・ひとこと・パーツ一覧は js/ship-parts.ts が描く。 -->
@@ -1311,7 +1310,6 @@
       </div>
     </div>
     <div id="ship-parts-list"></div>
-    <button class="btn" id="btn-ship-parts-close">とじる</button>
   </div>
 </div>
 
@@ -1393,7 +1391,7 @@
 <div id="corridor-box-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="ごほうびの箱">
   <div id="corridor-box-box" class="modal-box tag-panel">
     <div id="corridor-box-title" class="modal-title display">ごほうびの箱</div>
-    <div id="corridor-box-body">どれか1つ選んでね。<br>家具や星1〜5の装備が出るよ（星5は約5%）。<br>一番ハズレはきずぐすりだよ。</div>
+    <div id="corridor-box-body">どれか1つ選んでね。<br>家具や星1〜5の装備が出るよ（星5は約5%）。<br>一番ハズレは、金ぴかの「完全な復活の薬」だよ（持ち帰って使えて、みんなHP・MPまんたん）。</div>
     <div id="corridor-box-choices">
       <button class="btn corridor-box-choice" data-box-size="large">
         <span class="corridor-chest corridor-chest-large" aria-hidden="true"></span>

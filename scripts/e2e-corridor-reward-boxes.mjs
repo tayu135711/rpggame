@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 学びの回廊ごほうび箱の実ブラウザ確認 (2026/12/17)
    全問正解→奥の扉が開く→まっすぐ進む→大・中・小の箱から1つ選ぶ→
-   星5当選演出(光+吹っ飛び)と通常報酬(きずぐすり)を確認する。
+   星5当選演出(光+吹っ飛び)と一番ハズレ(金ぴかの完全な復活の薬)を確認する。
    使い方: npm run build のあと node scripts/e2e-corridor-reward-boxes.mjs
    出力: e2e-report/corridor-reward-boxes/ に PC 1280x720 と
          スマホ横持ち 740x360 のスクリーンショットと report.json */
@@ -296,7 +296,7 @@ try {
     await ev(() => document.getElementById('btn-shrine-result-close').click());
     await sleep(1200);
 
-    // 通常報酬(きずぐすり)を引く
+    // 一番ハズレ(金ぴかの完全な復活の薬)を引く。引く前に全員を傷つけ、1人をたおしておく
     await ev(() => {
       window.setupShrineArena(1);
       shrineAnswers = [true, true, true];
@@ -305,7 +305,15 @@ try {
     await sleep(400);
     await ev(() => document.getElementById('btn-shrine-result-close').click());
     await sleep(1400);
-    const potionBefore = await ev(() => consumables.potion);
+    const reviveBefore = await ev(() => {
+      const fighters = getAllFighters();
+      fighters.forEach((f, i) => { f.hp = i === 1 ? 0 : 1; f.mp = 0; });
+      return {
+        potion: consumables.potion,
+        fullRevivePotion: consumables.fullRevivePotion || 0,
+        states: fighters.map((f) => ({ hp: f.hp, maxHp: f.maxHp, mp: f.mp, maxMp: f.maxMp })),
+      };
+    });
     await ev(() => {
       if (window.player) window.player.position.set(0, 0, -7.6);
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
@@ -317,17 +325,67 @@ try {
     await page.click('#corridor-box-modal button[data-box-size="small"]', { timeout: 60000 });
     await sleep(700);
     await ev(() => { Math.random = window.__origRandom; });
-    const potion = await ev(() => ({
-      count: consumables.potion,
+    const revive = await ev(() => ({
+      potion: consumables.potion,
+      fullRevivePotion: consumables.fullRevivePotion || 0,
+      iconClass: document.getElementById('shrine-result-icon').className,
+      states: getAllFighters().map((f) => ({ hp: f.hp, maxHp: f.maxHp, mp: f.mp, maxMp: f.maxMp })),
       title: document.getElementById('shrine-result-title').textContent,
+      body: document.getElementById('shrine-result-body').textContent,
       shown: document.getElementById('shrine-result-modal').style.display,
     }));
-    check(`${view.name} 通常報酬(きずぐすり)が渡って発表される`,
-      potion.count === potionBefore + 1 && potion.shown === 'flex'
-      && potion.title.includes('きずぐすり'), JSON.stringify(potion));
+    check(`${view.name} 一番ハズレで金ぴかの完全な復活の薬を持ち帰れる(その場では回復しない)`,
+      revive.potion === reviveBefore.potion && revive.shown === 'flex'
+      && revive.fullRevivePotion === reviveBefore.fullRevivePotion + 1
+      && revive.title.includes('金ぴかの 完全な復活の薬')
+      && revive.iconClass.includes('golden-potion-icon')
+      && revive.body.includes('HPとMPが まんたん')
+      && revive.states.length > 1
+      && revive.states.every((f, i) => f.hp === reviveBefore.states[i].hp && f.mp === reviveBefore.states[i].mp),
+      JSON.stringify({ before: reviveBefore, after: revive }));
     await shot(path.join(OUT, `${view.name}-normal-reward.png`));
     await ev(() => document.getElementById('btn-shrine-result-close').click());
     await sleep(800);
+
+    // もちもの画面に金ぴか表示で出て、使うと全員復活+HP・MPまんたん
+    await ev(() => {
+      if (typeof window.openInventoryModal === 'function') window.openInventoryModal();
+    });
+    await sleep(600);
+    const inv = await ev(() => {
+      const list = document.getElementById('inventory-list');
+      const row = [...list.querySelectorAll('.inventory-row')].find((r) => r.textContent.includes('金ぴかの完全な復活の薬'));
+      return {
+        found: !!row,
+        golden: !!(row && row.querySelector('.golden-potion-badge')),
+        text: row ? row.textContent.trim().slice(0, 80) : '',
+      };
+    });
+    await ev(() => {
+      const row = [...document.querySelectorAll('#inventory-list .inventory-row')]
+        .find((r) => r.textContent.includes('金ぴかの完全な復活の薬'));
+      if (row) row.scrollIntoView({ block: 'center' });
+    });
+    await shot(path.join(OUT, `${view.name}-inventory-potion.png`));
+    await ev(() => {
+      const btn = [...document.querySelectorAll('#inventory-list button')]
+        .find((b) => (b.getAttribute('onclick') || '').includes("fullRevivePotion"));
+      if (btn) btn.click();
+    });
+    await sleep(700);
+    const used = await ev(() => ({
+      fullRevivePotion: consumables.fullRevivePotion || 0,
+      states: getAllFighters().map((f) => ({ hp: f.hp, maxHp: f.maxHp, mp: f.mp, maxMp: f.maxMp })),
+    }));
+    check(`${view.name} もちものから使うと全員復活+HP・MPまんたん`,
+      inv.found && inv.golden
+      && used.fullRevivePotion === reviveBefore.fullRevivePotion
+      && used.states.length > 1
+      && used.states.every((f) => f.hp === f.maxHp && f.mp === f.maxMp),
+      JSON.stringify({ inv, used }));
+    await shot(path.join(OUT, `${view.name}-inventory-used.png`));
+    await ev(() => { document.getElementById('inventory-modal').style.display = 'none'; });
+    await sleep(400);
 
     // 2問以下は扉が開かずコイン報酬
     const partial = await ev(() => {

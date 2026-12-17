@@ -2209,12 +2209,12 @@ test('逃走などでキューを捨てるときは、選択済みアイテム�
   assert.strictEqual(rt.context.queuedFighters.length, 0);
 });
 
-test('confirmItemTarget: きずぐすり各段階/MPぐすり/ふっかつ薬の3分岐すべてが refund を渡している', () => {
+test('confirmItemTarget: きずぐすり各段階/MPぐすり/ふっかつ薬/完全な復活の薬の4分岐すべてが refund を渡している', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
   const fn = src.slice(src.indexOf('function confirmItemTarget'), src.indexOf('async function performPotionHeal'));
-  assert.strictEqual((fn.match(/consumables\S*--;/g) || []).length, 3);
-  assert.strictEqual((fn.match(/refund:/g) || []).length, 3, '個数を減らす3か所すべてに refund が必要');
-  assert.ok(/consumables\[potionTier\.key\]\+\+/.test(fn) && /consumables\.mpPotion\+\+/.test(fn) && /consumables\[reviveTier\.key\]\+\+/.test(fn));
+  assert.strictEqual((fn.match(/consumables\S*--;/g) || []).length, 4);
+  assert.strictEqual((fn.match(/refund:/g) || []).length, 4, '個数を減らす4か所すべてに refund が必要');
+  assert.ok(/consumables\[potionTier\.key\]\+\+/.test(fn) && /consumables\.mpPotion\+\+/.test(fn) && /consumables\[reviveTier\.key\]\+\+/.test(fn) && /consumables\.fullRevivePotion\+\+/.test(fn));
 });
 
 test('逃走・ラウンド実行(未実行行動)・新しい戦闘の開始でも、キューを捨てる前に refund を通す', () => {

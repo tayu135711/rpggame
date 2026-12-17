@@ -297,7 +297,7 @@ potion: 'きずぐすり', potionM: 'いいきずぐすり', potionL: 'すごい
 revive: 'ふっかつのくすり', reviveM: 'いいふっかつのくすり', reviveMax: 'せいなるふっかつのくすり',
 mpPotion: 'MPのくすり', catchInsurance: 'もういっかい！', expBoostBattles: 'けいけんブースト', sweetScent: 'あまい香り',
 // 2026/12/10 修正(再点検): 店の品揃えパワーアップ(PR #78)で増えた3種が表示・付与リストから漏れていた
-premiumBait: 'とくせいえさ', expBoostGoldBattles: 'けいけんブースト・ゴールド', catchInsuranceGold: 'もういっかい！ゴールド',
+premiumBait: 'とくせいえさ', expBoostGoldBattles: 'けいけんブースト・ゴールド', catchInsuranceGold: 'もういっかい！ゴールド', fullRevivePotion: '金ぴかの完全な復活の薬',
 };
 
 // ---- プレゼント拡張(2026/12/10): ダイヤ・装備・家具・キャラの配布 ----
@@ -719,7 +719,7 @@ return true;
 }
 
 // 2026/12/10 修正(再点検): consumables の全キーと対応させる(とくせいえさ・ゴールド系2種が漏れていた)
-const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent', 'premiumBait', 'expBoostGoldBattles', 'catchInsuranceGold'];
+const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent', 'premiumBait', 'expBoostGoldBattles', 'catchInsuranceGold', 'fullRevivePotion'];
 
 // ---- プレゼント拡張(2026/12/10): 付与計画 ----
 // payload を検証して付与計画にする。知らないID・範囲外の値が混ざっていたら

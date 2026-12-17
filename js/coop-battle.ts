@@ -5034,7 +5034,7 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     // skillRole が無い旧ホストのイベントでは従来どおり本人の技roleに寄せる。
     const coopSkillRole = ev.skillRole || (fighter.skillProfile && fighter.skillProfile.role) || 'attack';
     if (model && coopSkillRole !== 'attack' && typeof w.triggerSupportSkillMotion === 'function') {
-      w.triggerSupportSkillMotion(model, coopSkillRole);
+      w.triggerSupportSkillMotion(model, coopSkillRole, ev.skillName);
       // 輪は技宣言の待ち(構え)が終わって効果イベントへ入る直前に出す
     }
     // 構えの取得・交代はこの skill イベントの時点で反映する。

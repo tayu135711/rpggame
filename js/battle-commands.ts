@@ -1080,7 +1080,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     : { durationMs: fighter.isSweetPotatoAlly ? sakuraBuffMs : 1750, effectDelayMs: 735, ringMs: 1135, remainderMs: 1135, afterglowMs: 120 };
   const supportMotionMs = supportTiming.durationMs;
   const supportMotionStartAt = (typeof window.battleNow === 'function') ? window.battleNow() : 0;
-  if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role);
+  if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role, skill.name);
   if (typeof window.setSkillCameraStyle === 'function') {
     window.setSkillCameraStyle(skill.role === 'heal' ? 'wide' : skill.role === 'revive' ? 'medium' : skill.role === 'debuff' ? 'low' : 'close');
   }

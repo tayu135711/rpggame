@@ -8297,7 +8297,8 @@ body.gold-chest-presenting #mobile-action {
   gap: 8px;
   margin-bottom: 12px;
 }
-.shop-category-bar { display:flex; gap:5px; margin:-4px 0 10px; overflow-x:auto; }
+.shop-category-bar { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:-4px 0 10px; overflow:visible; }
+.shop-qty-btn { flex:0 0 auto; min-width:52px; white-space:nowrap; }
 .shop-category-btn { flex:1 0 auto; min-height:44px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:7px; background:var(--paper); color:var(--ink); font:inherit; font-size:var(--fs-xs); font-weight:800; }
 .shop-category-btn.active { background:var(--water); color:var(--white); box-shadow:1px 1px 0 var(--ink); }
 .shop-category-hidden { display:none; }

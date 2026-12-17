@@ -878,7 +878,6 @@ function updateDecorationEditorUI(): void {
   const rotateBtn = document.getElementById('btn-decoration-editor-rotate') as HTMLElement | null;
   const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
   const deselectBtn = document.getElementById('btn-decoration-editor-deselect') as HTMLElement | null;
-  const undoBtn = document.getElementById('btn-decoration-editor-undo') as HTMLButtonElement | null;
   const placementActive = typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive;
   const pickerOpen = typeof decorationPickerOpen !== 'undefined' && decorationPickerOpen;
   const info = getDecorationSelectionInfo();
@@ -966,13 +965,7 @@ function updateDecorationEditorUI(): void {
   setDecorationActionBtn(removeBtn, showSelectionActions && !!info?.canRemove);
   if (removeBtn) (removeBtn as HTMLButtonElement).disabled = false;
   setDecorationActionBtn(deselectBtn, showSelectionActions);
-  if (undoBtn) {
-    const undoCount = typeof decorationUndoStack !== 'undefined' ? decorationUndoStack.length : 0;
-    // 2026/12/17 変更(要望): 「元に戻す」は戻せる操作があるときだけ小さく出す
-    setDecorationActionBtn(undoBtn, undoCount > 0 && !placementActive && !pickerOpen);
-    undoBtn.disabled = undoCount === 0 || placementActive || pickerOpen;
-    undoBtn.textContent = undoCount > 0 ? `元に戻す（${undoCount}）` : '元に戻す';
-  }
+  // 2026/12/17 変更(実機指摘): 「元に戻す」ボタンは外した
   if (typeof updateDecorationPlacementPanel === 'function') updateDecorationPlacementPanel();
 }
 
@@ -1482,8 +1475,6 @@ if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click
 });
 const btnDecorationEditorDeselect = document.getElementById('btn-decoration-editor-deselect');
 if (btnDecorationEditorDeselect) btnDecorationEditorDeselect.addEventListener('click', clearDecorationSelection);
-const btnDecorationEditorUndo = document.getElementById('btn-decoration-editor-undo');
-if (btnDecorationEditorUndo) btnDecorationEditorUndo.addEventListener('click', undoDecorationChange);
 const btnDecorationGuideOk = document.getElementById('btn-decoration-guide-ok');
 if (btnDecorationGuideOk) btnDecorationGuideOk.addEventListener('click', dismissDecorationGuide);
 

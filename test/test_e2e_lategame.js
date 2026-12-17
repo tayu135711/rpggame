@@ -585,7 +585,11 @@ async function departToStage(stageNo) {
     ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
     return false;
   }, 30000);
-  click('#btn-generic-confirm-yes');
+  // 2026/12/17追随: 船解放後は港確認の「はい」が直接出航になったため、
+  // ステージ選択へ進むときは3つ目の「ステージをえらぶ」を押す。
+  const portAlt = document.getElementById('btn-generic-confirm-alt');
+  if (portAlt && portAlt.style.display !== 'none' && portAlt.textContent.includes('ステージをえらぶ')) portAlt.click();
+  else click('#btn-generic-confirm-yes');
   await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
   const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
   const item = items.find(el => (el.querySelector('.stage-item-text')?.textContent || '').trim().startsWith(stageNo + '.'));

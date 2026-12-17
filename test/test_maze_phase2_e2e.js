@@ -581,7 +581,11 @@ async function departToStage(stageNo) {
     ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
     return false;
   }, 30000);
-  click('#btn-generic-confirm-yes');
+  // 2026/12/17追随: 船解放後は港確認の「はい」が直接出航になったため、
+  // ステージ選択へ進むときは3つ目の「ステージをえらぶ」を押す。
+  const portAlt = document.getElementById('btn-generic-confirm-alt');
+  if (portAlt && portAlt.style.display !== 'none' && portAlt.textContent.includes('ステージをえらぶ')) portAlt.click();
+  else click('#btn-generic-confirm-yes');
   await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
   const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
   const item = items.find(el => (el.querySelector('.stage-item-text')?.textContent || '').trim().startsWith(stageNo + '.'));
@@ -986,7 +990,11 @@ async function openBossRewardAndReturn(stageNo) {
             // 北へ1.0進める場所だけ選ぶ(北も壁の行き止まりポケットでは
             // Wで動けず、入力どおりかの判定にならないため)
             if (!collidesWithWalls(x, z, 0.4) && !checkCollision(x, z, 0.5, x, z)
-              && !collidesWithWalls(x, z - 1.0, 0.4)) return { x, z };
+              && !collidesWithWalls(x, z - 1.0, 0.4)
+              // 2026/12/17追随: 北側に装飾・宝箱等の当たり判定がある場所では
+              // Wを押しても進めず、入力どおりかの判定にならないため除外する
+              && !checkCollision(x, z - 0.5, 0.5, x, z - 0.5)
+              && !checkCollision(x, z - 1.0, 0.5, x, z - 1.0)) return { x, z };
           }
         }
         return null;
@@ -1034,15 +1042,22 @@ async function openBossRewardAndReturn(stageNo) {
             await driveBattle(() => '#btn-normal-atk', 180000);
           }
           await drainDialogues(8000);
+          // 2026/12/17追随: 南端の近接確認が開くと移動入力が止まるため、
+          // 実プレイで「やめる」を選ぶのと同じく閉じてから北上する
+          await dismissFieldConfirm();
           if (attempt > 0) {
             ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
             await sleep(300);
             await drainDialogues(8000);
+            await dismissFieldConfirm();
           }
           ev(`window.__camMinDiff = Infinity; window.__camSamples = 0; window.keys['w'] = true;`);
           {
             const t0 = Date.now();
-            while (ev(`window.__camSamples`) < 30 && Date.now() - t0 < 12000) await sleep(150);
+            while (ev(`window.__camSamples`) < 30 && Date.now() - t0 < 12000) {
+              if (ev(`!!window.confirmDialogOpen`)) await dismissFieldConfirm();
+              await sleep(150);
+            }
           }
           ev(`window.keys['w'] = false;`);
           zAfterW = ev(`player.position.z`);
@@ -1050,7 +1065,7 @@ async function openBossRewardAndReturn(stageNo) {
         ev(`window.__camOn = false;`);
         const minDiffW = ev(`window.__camMinDiff`);
         check('壁際操作: カメラのサンプルが十分に取れている(W北上中)', ev(`window.__camSamples`) >= 20, `サンプル=${ev(`window.__camSamples`)}`);
-        check('壁際操作: Wで北へ動く(入力どおり)', zAfterW < zBeforeW - 0.5, `z ${zBeforeW} -> ${zAfterW}`);
+        check('壁際操作: Wで北へ動く(入力どおり)', zAfterW < zBeforeW - 0.5, `z ${zBeforeW} -> ${zAfterW} spot=${JSON.stringify(southSpot)} state=${ev(`JSON.stringify({pos:[player.position.x,player.position.z],dialogue:typeof dialogueOpen!=='undefined'&&dialogueOpen,confirm:!!window.confirmDialogOpen,battle:typeof battleState!=='undefined'&&!!battleState,lock:!!window.fieldEventLock,keys:{w:!!window.keys.w,s:!!window.keys.s},mode:typeof currentMapMode!=='undefined'?currentMapMode:null,stage:typeof currentStageNo!=='undefined'?currentStageNo:null,collideNorth:checkCollision(player.position.x,player.position.z-0.5,0.5,player.position.x,player.position.z-0.5),wallNorth:collidesWithWalls(player.position.x,player.position.z-0.5,0.4),trap:typeof window.isPlayerTrapStunned==='function'&&window.isPlayerTrapStunned(),chest:!!(player.userData&&player.userData.chestOpenAnim),pit:!!window.surprisePitfallFalling})`)}`);
         check('壁際操作: 北上中もカメラは南側のまま', typeof minDiffW === 'number' && minDiffW > 0, `最小z差=${minDiffW}`);
         await drainDialogues(8000);
       }

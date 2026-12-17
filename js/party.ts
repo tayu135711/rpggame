@@ -632,9 +632,14 @@ function gainExp(fighter: Fighter, amount: number): void {
     // 「67 → 76 +3」のように、矢印前後の差(+9)と +表示(+3)が食い違って見えた。
     // この演出は「いま起きたレベルアップ」を見せるものなので、今回の呼び出しの前後値と
     // 今回の増加分でそろえる(戦闘全体の累計は、リザルト画面が luEntry で別途表示する)。
+    const defOfLevel = (maxHp: number, atk: number) => (typeof window.getDefenseStat === 'function')
+      ? window.getDefenseStat({ maxHp, atk }) : Math.round(maxHp * 0.2 + atk * 0.45);
+    const defBeforeLevel = defOfLevel(hpBeforeLevel, atkBeforeLevel);
+    const defAfterLevel = defOfLevel(fighter.maxHp, fighter.atk);
     showStatChangeOverlay(`${escapeHtml(fighter.name)} が レベルアップ！`, [
       { label: '最大HP', before: hpBeforeLevel, after: fighter.maxHp, gain: hpGrowTotal },
       { label: 'こうげき', before: atkBeforeLevel, after: fighter.atk, gain: atkGrowTotal },
+      ...(defAfterLevel > defBeforeLevel ? [{ label: 'ぼうぎょ', before: defBeforeLevel, after: defAfterLevel, gain: defAfterLevel - defBeforeLevel }] : []),
       ...(mpGrowTotal > 0 ? [{ label: '最大MP', before: mpBeforeLevel, after: fighter.maxMp, gain: mpGrowTotal }] : []),
     ], 'level');
 

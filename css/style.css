@@ -20011,5 +20011,5 @@ body .ally-card.compact {
 @media (max-height:500px){
   #ship-parts-stage{min-height:120px;max-height:34dvh}
   #ship-parts-comment{display:none}
-  .ship-slot-btn{min-height:38px}
+  .ship-slot-btn{min-height:44px}
 }

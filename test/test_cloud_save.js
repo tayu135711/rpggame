@@ -737,6 +737,9 @@ function makeProgressedSave() {
     check('最終セーブは秒まで出る', /\d+\/\d+ \d{2}:\d{2}:\d{2}/.test(document.body.textContent));
     check('実質差があるとき「同じです」の一言は出ない', !document.body.textContent.includes('表示の項目は同じですが'));
     check('おすすめが出る', [...document.querySelectorAll('span')].some(s => s.textContent === 'おすすめ'));
+    check('同じ進み具合は1行にまとまる', document.body.textContent.includes('同じところ：ステージ5まで／Lv 18／証 4個／コイン 988'));
+    check('おすすめの理由が出る', document.body.textContent.includes('おすすめは「この端末の続き」です（あとで保存した方だからです）') || document.body.textContent.includes('おすすめは「保存された続き」です'));
+    check('ちがうところの案内が出る', document.body.textContent.includes('色が付いたところがちがいます'));
     check('選ぶ前は置き換わらない', JSON.parse(localSave()).diamonds === 2);
     await dismissCodePromptIfAny();
     [...document.querySelectorAll('button')].find(b => b.textContent === '保存された続きから遊ぶ')?.click();
@@ -774,6 +777,19 @@ function makeProgressedSave() {
     check('実質差判定: ダイヤの差は実質差あり', eq({ ...equalBase, diamonds: 1 }, equalBase) === false);
     check('実質差判定: 開けた宝箱の差は実質差あり', eq({ ...equalBase, openedChests: ['a'] }, equalBase) === false);
     check('実質差判定: 壊れたJSONは実質差なしにしない', ev(`window.CloudSave.savesSubstantivelyEqual('{broken', ${JSON.stringify(JSON.stringify(equalBase))})`) === false);
+    // 要約一致判定: 日時と胃袋だけの差は一致、進み具合の差は不一致
+    const summaryMatch = (a, b) => ev(`window.CloudSave.saveSummariesMatchExceptTime(window.CloudSave.summarizeSave(${JSON.stringify(JSON.stringify(a))}), window.CloudSave.summarizeSave(${JSON.stringify(JSON.stringify(b))}))`);
+    check('要約一致判定: 日時と胃袋だけの差は一致', summaryMatch(
+      { ...equalBase, savedAt: 1700003600000, stamina: 10 },
+      { ...equalBase, savedAt: 1700000000000, stamina: 90 }) === true);
+    check('要約一致判定: コインの差は不一致', summaryMatch({ ...equalBase, coins: 989 }, equalBase) === false);
+    check('要約一致判定: ダイヤの差は不一致', summaryMatch({ ...equalBase, diamonds: 1 }, equalBase) === false);
+    check('要約一致判定: ボックスの差は不一致', summaryMatch(
+      { ...equalBase, box: [{ name: 'ボックスもん', level: 1 }] }, equalBase) === false);
+    check('要約一致判定: 開けた宝箱の差は不一致', summaryMatch(
+      { ...equalBase, openedChests: ['a'] }, equalBase) === false);
+    check('要約一致判定: 要約が取れなければ一致にしない',
+      ev(`window.CloudSave.saveSummariesMatchExceptTime(null, window.CloudSave.summarizeSave(${JSON.stringify(JSON.stringify(equalBase))}))`) === false);
 
     // メタデータだけの差ではダイアログを出さず、新しい方を自動採用する(2026/12/11 実機報告)
     const metaBase = { ...equalBase, version: 5, coins: 777, savedAt: 1700001000000, updatedAt: 1700001000000, lastStaminaTick: 1700001000000 };
@@ -803,6 +819,52 @@ function makeProgressedSave() {
     check('自動採用後も内容が保たれる', JSON.parse(localSave()).coins === 777);
     await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
     check('メタデータ差の自動採用後もガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
+
+    // 2026/12/17 実機報告: 到達・レベル・証・コイン等の要約が同じで日時だけ
+    // 違う場合は、細かい内容に差があっても選ばせず新しい方を自動で使う。
+    // (要約が同じ画面を見せられても、プレイヤーは選ぶ理由を判断できないため)
+    const summaryBase = { version: 7, coins: 4677, diamonds: 3, stageProofs: 7, stamina: 80,
+      trainer: { name: 'テスト', level: 86 },
+      party: [{ name: 'テストもん', level: 86, maxHp: 500, hp: 500, atk: 100, maxMp: 100, mp: 100, exp: 0 }],
+      box: [{ name: 'ボックスもん', level: 10, maxHp: 50, hp: 50, atk: 10, maxMp: 10, mp: 10, exp: 0 }],
+      consumables: { potion: 4 }, openedChests: ['a', 'b'],
+      stages: [{ no: 1, unlocked: true }, { no: 17, unlocked: true }] };
+    const summaryServerOld = { ...summaryBase, savedAt: 1700002000000, updatedAt: 1700002000000,
+      storyFlags: { seenOld: true }, consumables: { potion: 3 } };
+    const summaryLocalNew = { ...summaryBase, savedAt: 1700003000000, updatedAt: 1700003000000,
+      storyFlags: { seenNew: true }, consumables: { potion: 4 } };
+    const putSummary1 = await directPut(JSON.stringify(summaryServerOld));
+    check('要約一致テスト用にサーバーを進められる', putSummary1.status === 200, `status=${putSummary1.status}`);
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(summaryLocalNew));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('要約一致・この端末が新しい場合は自動で保存される', async () => {
+      const res = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', { headers: { Authorization: `Bearer ${cloudState().deviceId}` } });
+      const body = await res.json();
+      return body.saveData && JSON.parse(body.saveData).savedAt === 1700003000000;
+    });
+    check('要約一致ではダイアログが出ない(この端末が新しい)', !document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('要約一致では新しいこの端末の内容が保たれる', JSON.parse(localSave()).storyFlags.seenNew === true);
+    const summaryServerNew = { ...summaryBase, savedAt: 1700004000000, updatedAt: 1700004000000,
+      storyFlags: { seenServerNew: true }, consumables: { potion: 5 } };
+    const putSummary2 = await directPut(JSON.stringify(summaryServerNew));
+    check('要約一致テスト用にサーバーを進められる(2回目)', putSummary2.status === 200, `status=${putSummary2.status}`);
+    // この端末側も少しだけ保存し直して同期を起こす(要約は同じ・日時は古いまま)
+    const summaryLocalOlder = { ...summaryLocalNew, savedAt: 1700003100000, updatedAt: 1700003100000,
+      storyFlags: { seenLocalAgain: true } };
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(summaryLocalOlder));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('要約一致・保存された続きが新しい場合は自動で読み込まれる', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).savedAt === 1700004000000;
+    });
+    check('要約一致ではダイアログが出ない(保存された続きが新しい)', !document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('要約一致では新しい保存された内容が読み込まれる', JSON.parse(localSave()).storyFlags.seenServerNew === true);
+    check('要約一致の自動採用でも古いこの端末の続きが控えに残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_backup') || '{}').savedAt === 1700003100000);
+    await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
+    check('要約一致の自動採用後もガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
 
     // 押下時にサーバーが更新されていたら実行せず、最新で出し直す
     window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());

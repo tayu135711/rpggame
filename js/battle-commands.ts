@@ -4212,7 +4212,9 @@ let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potion
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブーストの残り戦数 / あまい香りの残り回数
   expBoostBattles: 0, sweetScent: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさ / けいけんブースト・ゴールドの残り戦数 / もういっかい！ゴールド
-  premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 };
+  premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0,
+  // 2026/12/17 追加(学びの回廊): 金ぴかの「完全な復活の薬」。旧セーブには無いので読み込み側で0に補う
+  fullRevivePotion: 0 };
 const POTION_HEAL: number      = 50; // 2026/09/09 修正: 「やさしめに」との方針で40→50に増量
 
 /** きずぐすりの段階表。上から順に強い。full=trueは最大HPまで全回復。回復量や名前はここだけ変えればよい */
@@ -4255,13 +4257,16 @@ function renderItemPanel(): void {
   const canUseReviveTier = !!battleState && hasFainted;
   const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
   const canUseMpPotion = consumables.mpPotion > 0 && !!battleState && hasMpToRestore;
+  // 完全な復活の薬: たおれた仲間がいるか、誰かのHP/MPが減っていれば使える
+  const needsFullRevive = !!battleState && fighters.some(f => f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0));
+  const canUseFullRevivePotion = consumableCount('fullRevivePotion') > 0 && needsFullRevive;
   const itemPanelTitleEl = document.getElementById('item-panel-title');
   if (itemPanelTitleEl) itemPanelTitleEl.textContent = 'アイテム';
   if (itemPanelList) {
-    const itemRow = (id: string, icon: string, name: string, detail: string, count: number, disabled: boolean) => `
+    const itemRow = (id: string, icon: string, name: string, detail: string, count: number, disabled: boolean, iconClass = '') => `
       <div class="item-row">
         <span class="item-row-label">
-          <span class="item-row-icon" aria-hidden="true">${icon}</span>
+          <span class="item-row-icon ${iconClass}" aria-hidden="true">${icon}</span>
           <span class="item-row-copy"><strong>${name}</strong><small>のこり${count}　·　${detail}</small></span>
         </span>
         <button class="btn" id="${id}" ${disabled ? 'disabled' : ''}>つかう</button>
@@ -4275,7 +4280,8 @@ function renderItemPanel(): void {
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
         itemRow(`btn-use-${t.key}`, '✨', t.name, hasFainted ? `HP${Math.round(t.pct * 100)}%で復活` : 'たおれている仲間がいないよ', consumableCount(t.key), !canUseReviveTier)
       ).join('')}
-      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', hasMpToRestore ? 'MP全回復' : 'みんなMPまんたんだよ', consumables.mpPotion, !canUseMpPotion)}`;
+      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', hasMpToRestore ? 'MP全回復' : 'みんなMPまんたんだよ', consumables.mpPotion, !canUseMpPotion)}
+      ${consumableCount('fullRevivePotion') > 0 ? itemRow('btn-use-full-revive-potion', '薬', '金ぴかの完全な復活の薬', needsFullRevive ? 'みんなHP・MPまんたん' : 'みんなまんたんだよ', consumableCount('fullRevivePotion'), !canUseFullRevivePotion, 'golden-potion-row-icon') : ''}`;
     const useBtn = document.getElementById('btn-use-potion');
     if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));
     POTION_TIERS.slice(1).forEach(t => {
@@ -4290,6 +4296,8 @@ function renderItemPanel(): void {
     if (reviveBtn) reviveBtn.addEventListener('click', () => openItemTargetSelect('revive'));
     const mpBtn = document.getElementById('btn-use-mp-potion');
     if (mpBtn) mpBtn.addEventListener('click', () => openItemTargetSelect('mpPotion'));
+    const fullReviveBtn = document.getElementById('btn-use-full-revive-potion');
+    if (fullReviveBtn) fullReviveBtn.addEventListener('click', () => confirmFullRevivePotion());
   }
 }
 
@@ -4359,6 +4367,65 @@ function confirmItemTarget(kind: string, target: Fighter): void {
     queueAction(actor, () => performReviveHeal(target, reviveTier, actor),
       { refund: () => { consumables[reviveTier.key]++; }, foodPoisonExempt: true });
   }
+}
+
+/** 完全な復活の薬は対象を選ばず、パーティ全員に効く */
+function confirmFullRevivePotion(): void {
+  if (!battleState || !activeFighter) return;
+  if (consumableCount('fullRevivePotion') <= 0) return;
+  if (itemPanel) itemPanel.style.display = 'none';
+  if (skillPanel) skillPanel.style.display = 'none';
+  consumables.fullRevivePotion--;
+  const actor = activeFighter;
+  queueAction(actor, () => performFullRevivePotion(actor),
+    { refund: () => { consumables.fullRevivePotion++; }, foodPoisonExempt: true });
+}
+window.confirmFullRevivePotion = confirmFullRevivePotion;
+
+async function performFullRevivePotion(actor: Fighter | null = null): Promise<void> {
+  try {
+    await performFullRevivePotionCore(actor);
+  } finally {
+    if (typeof window.cineEnd === 'function') window.cineEnd();
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+  }
+}
+window.performFullRevivePotion = performFullRevivePotion;
+
+async function performFullRevivePotionCore(actor: Fighter | null = null): Promise<void> {
+  const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  const needsHeal = fighters.some(f => f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0));
+  if (!needsHeal) {
+    consumables.fullRevivePotion++;
+    log('みんな HPもMPも まんたんだった… アイテムは もどってきた！');
+    return;
+  }
+  const revived = fighters.filter(f => f.hp <= 0);
+  revived.forEach(f => { f.chargingSkill = null; f.chargeTargetRef = null; });
+  // 既存の全回復(いやしのいずみ・島帰還)と同じ healPartyFully を使う。
+  // たおれたなかまも復活し、HP・MPともまんたんになる。
+  if (typeof healPartyFully === 'function') healPartyFully();
+  else fighters.forEach(f => { f.hp = f.maxHp; f.mp = f.maxMp; });
+  log('<span style="color:var(--gold); font-weight:bold;">金ぴかの完全な復活の薬で、みんな ふっかつして HPとMPが まんたんになった！</span>');
+  const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
+  const itemMotionStartAt = battleNow();
+  if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
+  fighters.forEach(f => {
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(f, true);
+    const model = (typeof findModelFor === 'function') ? findModelFor(f) : null;
+    if (model && revived.includes(f) && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(model);
+    else if (model && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(model);
+    if (model && typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(model, 'happy', 1400);
+  });
+  if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('完全ふっかつ！', 'みんなのHPとMPが まんたん', 'revive');
+  updateAllyHpList();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.cure === 'function') window.SFX.cure();
+  await waitItemUseMotion(itemMotionStartAt, 600);
+  if (typeof window.cineEnd === 'function') window.cineEnd();
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
 }
 
 /**

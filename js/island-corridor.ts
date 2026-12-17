@@ -19,10 +19,12 @@ let shrineStageNo: number | null = null;
    学びの回廊のごほうび箱 (2026/12/17 仕様確定・実装)
    全問正解したときだけ奥の扉が開き、まっすぐ進むと
    大きい箱・中くらいの箱・小さい箱から1つ選べる。
-   中身は家具 / 星1〜5の装備 / みんな完全復活で、星5は約5%
-   (頭・服・足のどれか1品)。一番ハズレは、たおれたなかまも復活して
-   パーティ全員のHP・MPがまんたんになる完全復活(2026/12/17 きずぐすりから変更。
-   MPも回復するのは既存の全回復 healPartyFully と同じ仕様)。
+   中身は家具 / 星1〜5の装備 / 金ぴかの「完全な復活の薬」で、星5は約5%
+   (頭・服・足のどれか1品)。一番ハズレは、その場で回復せず持ち帰れる
+   「完全な復活の薬」1つ(2026/12/17 きずぐすりから変更)。使うと
+   たおれたなかまも復活してパーティ全員のHP・MPがまんたんになる
+   (MPも回復するのは既存の全回復 healPartyFully と同じ仕様)。
+   全員まんたんのときに引いても空振りにならないよう、アイテムで渡す。
    2問以下は扉が開かず従来のコイン報酬のまま。節目報酬は無い。
    箱の大きさで中身の確率は変えない(選ぶ楽しさだけ)。
    セーブ形式は変えない: 付与した時点で通常の所持品として保存する。
@@ -31,7 +33,7 @@ const CORRIDOR_REWARD_TABLE = {
   star5Chance: 0.05,      // 星5装備(頭・服・足から等確率で1品)
   furnitureChance: 0.30,  // 家具
   equipChance: 0.45,      // 星1〜4装備(下の重みで星を引く)
-  fullReviveChance: 0.20, // みんな完全復活(一番ハズレ。抽選率は従来どおり)
+  fullReviveChance: 0.20, // 完全な復活の薬(一番ハズレ。抽選率は従来どおり)
   equipRarityWeights: [15, 13, 10, 7], // 星1 / 星2 / 星3 / 星4
 };
 window.CORRIDOR_REWARD_TABLE = CORRIDOR_REWARD_TABLE;
@@ -70,6 +72,7 @@ window.rollCorridorReward = rollCorridorReward;
 interface CorridorRewardGranted {
   kind: string;
   icon: string;
+  iconClass?: string;
   title: string;
   bodyHtml: string;
   isStar5: boolean;
@@ -94,17 +97,17 @@ function grantCorridorReward(roll: CorridorRewardRoll): CorridorRewardGranted {
     return grantCorridorReward({ kind: 'equip', rarity: 3, part: '服' });
   }
   if (roll.kind === 'fullRevive') {
-    // 既存の全回復(いやしのいずみ・島帰還)と同じ healPartyFully を使う。
-    // たおれたなかま(hp=0)も hp=maxHp で復活し、MPもまんたんになる。
-    const healed = (typeof healPartyFully === 'function') ? healPartyFully() : false;
-    if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
+    // その場では回復せず、金ぴかのアイテムとして持ち帰れる形で渡す。
+    // 全員まんたんのときに引いても空振りにならない。
+    if (typeof consumables !== 'undefined' && consumables) {
+      consumables.fullRevivePotion = (consumables.fullRevivePotion || 0) + 1;
+    }
+    if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
     if (typeof saveGame === 'function') saveGame(false);
     return {
-      kind: 'fullRevive', icon: '復', isStar5: false,
-      title: 'みんな 完全復活！',
-      bodyHtml: healed
-        ? 'たおれた なかまも ふっかつして、<br>みんなのHPとMPが まんたんに なった！'
-        : 'みんな もう まんたんだった！<br>つぎは もっと いいものが 出るかも。',
+      kind: 'fullRevive', icon: '薬', iconClass: 'golden-potion-icon', isStar5: false,
+      title: '金ぴかの 完全な復活の薬を てにいれた！',
+      bodyHtml: '「完全な復活の薬」を 1つ てにいれた！<br>つかうと、たおれた なかまも ふっかつして<br>みんなのHPとMPが まんたんになるよ。',
     };
   }
   const item = (typeof w.createEquipItem === 'function')
@@ -270,6 +273,7 @@ function showCorridorRewardResult(granted: CorridorRewardGranted): void {
   const body = document.getElementById('shrine-result-body')!;
   const closeBtn = document.getElementById('btn-shrine-result-close')!;
   icon.textContent = granted.icon;
+  icon.className = granted.iconClass || '';
   title.textContent = granted.title;
   body.innerHTML = granted.bodyHtml;
   modal.style.display = 'flex';
@@ -530,11 +534,12 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   const title = document.getElementById('shrine-result-title')!;
   const body = document.getElementById('shrine-result-body')!;
   const closeBtn = document.getElementById('btn-shrine-result-close')!;
+  icon.className = '';
 
   if (isFullClear) {
     icon.textContent = '★';
     title.textContent = '全問正解！';
-    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱・中くらいの箱・小さい箱から1つ選べるよ。家具や星1〜5の装備が出るよ（星5は約5%）。一番ハズレは、みんな完全復活（HP・MPまんたん）だよ。';
+    body.innerHTML = '奥の扉が開いた！ まっすぐ行くとクリアだよ。<br>大きい箱・中くらいの箱・小さい箱から1つ選べるよ。家具や星1〜5の装備が出るよ（星5は約5%）。一番ハズレは、金ぴかの「完全な復活の薬」だよ（持ち帰って使えて、みんなHP・MPまんたん）。';
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   } else if (correctCount === 0) {
     // 2026/12/04 是正(判断バッチ): 0問正解は報酬なし。はげましだけ出して戻す

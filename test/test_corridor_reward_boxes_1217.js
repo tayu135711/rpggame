@@ -1,8 +1,8 @@
 // test_corridor_reward_boxes_1217.js — 学びの回廊のごほうび箱 (2026/12/17 仕様確定)
 // 全問正解したときだけ奥の扉が開いてまっすぐ行くとクリアし、
 // 大きい箱・中くらいの箱・小さい箱から1つ選べる。中身は家具、星1〜5装備、
-// 星5は約5%で頭・服・足のどれか1品、一番ハズレはみんな完全復活
-// (たおれたなかまも復活し、HP・MPまんたん。2026/12/17 きずぐすりから変更)。
+// 星5は約5%で頭・服・足のどれか1品、一番ハズレは金ぴかの「完全な復活の薬」
+// (持ち帰れるアイテム。使うと全員復活しHP・MPまんたん。2026/12/17 変更)。
 // 2問以下は扉が開かず従来のコイン報酬。節目報酬は無い。
 // 星5当選時は光があふれる演出+主人公が驚いて吹っ飛ぶモーション。
 const fs = require('fs');
@@ -19,6 +19,9 @@ const maze = read('js/maze-generate.ts');
 const shop = read('js/island-shop.ts');
 const html = read('index.html');
 const css = read('css/style.css');
+const battle = read('js/battle-commands.ts');
+const dex = read('js/island-dex.ts');
+const save = read('js/save.ts');
 
 // --- 抽選テーブル ---
 const table = corridor.match(/const CORRIDOR_REWARD_TABLE = \{([\s\S]*?)\};/);
@@ -32,7 +35,7 @@ const furniture = num('furnitureChance');
 const equip = num('equipChance');
 const fullRevive = num('fullReviveChance');
 check('星5は約5%', star5 >= 0.04 && star5 <= 0.06, String(star5));
-check('家具・星1〜4装備・みんな完全復活が入っている',
+check('家具・星1〜4装備・完全な復活の薬が入っている',
   furniture > 0 && equip > 0 && fullRevive > 0);
 check('確率の合計が1', Math.abs(star5 + furniture + equip + fullRevive - 1) < 1e-9,
   String(star5 + furniture + equip + fullRevive));
@@ -84,7 +87,7 @@ check('星1〜4装備の実測が約45%で全星が出る',
   rate(counts.equip) > 0.43 && rate(counts.equip) < 0.47
   && Object.values(equipRarities).every((n) => n > 0),
   rate(counts.equip).toFixed(4) + ' ' + JSON.stringify(equipRarities));
-check('みんな完全復活の実測が約20%(抽選率は従来どおり)',
+check('完全な復活の薬の実測が約20%(抽選率は従来どおり)',
   rate(counts.fullRevive) > 0.185 && rate(counts.fullRevive) < 0.215,
   rate(counts.fullRevive).toFixed(4));
 
@@ -123,19 +126,36 @@ check('装備は部位指定で生成して所持リストへ入れる',
 check('家具は既存の抽選・付与経路を使う',
   corridor.includes('w.rollChestFurnitureKey()')
   && corridor.includes('w.grantDecorationItem(key, 1)'));
-check('一番ハズレは既存の全回復で全員復活+HP・MPまんたん',
+check('一番ハズレはその場で回復せず金ぴかの薬を持ち帰れる',
   corridor.includes("roll.kind === 'fullRevive'")
-  && corridor.includes('healPartyFully()')
-  && corridor.includes('みんな 完全復活！')
-  && corridor.includes('みんなのHPとMPが まんたんに なった')
+  && corridor.includes('consumables.fullRevivePotion = (consumables.fullRevivePotion || 0) + 1')
+  && corridor.includes('金ぴかの 完全な復活の薬を てにいれた！')
+  && corridor.includes("iconClass: 'golden-potion-icon'")
+  && css.includes('.golden-potion-icon')
+  && !corridor.includes('healPartyFully()')
   && !corridor.includes('consumables.potion += 1'));
-check('説明文が完全復活に合っている(きずぐすり表記が残っていない)',
-  corridor.includes('一番ハズレは、みんな完全復活（HP・MPまんたん）だよ')
-  && html.includes('一番ハズレは、みんな完全復活（HP・MPまんたん）だよ')
+check('説明文が薬の持ち帰りに合っている(旧表記が残っていない)',
+  corridor.includes('一番ハズレは、金ぴかの「完全な復活の薬」だよ（持ち帰って使えて')
+  && html.includes('一番ハズレは、金ぴかの「完全な復活の薬」だよ（持ち帰って使えて')
   && !corridor.includes('一番ハズレはきずぐすり')
-  && !html.includes('一番ハズレはきずぐすり'));
-check('付与した時点でセーブする(新しいセーブ項目は作らない)',
+  && !html.includes('一番ハズレはきずぐすり')
+  && !corridor.includes('一番ハズレは、みんな完全復活')
+  && !html.includes('一番ハズレは、みんな完全復活'));
+check('戦闘中にもちものから使えて全員復活+HP・MPまんたん',
+  battle.includes('金ぴかの完全な復活の薬')
+  && battle.includes('confirmFullRevivePotion')
+  && battle.includes('performFullRevivePotion')
+  && battle.includes('healPartyFully()')
+  && battle.includes('みんな HPもMPも まんたんだった… アイテムは もどってきた！'));
+check('戦闘外のもちものからも対象を選ばず使える',
+  dex.includes('金ぴかの完全な復活の薬')
+  && dex.includes("kind === 'fullRevivePotion'")
+  && dex.includes('healPartyFully()')
+  && dex.includes('golden-potion-badge'));
+check('付与した時点でセーブし、旧セーブでは0個として読める',
   (corridor.match(/saveGame\(false\)/g) || []).length >= 3
+  && save.includes('fullRevivePotion: consumables.fullRevivePotion')
+  && save.includes('consumables.fullRevivePotion = countOr(c.fullRevivePotion, 0)')
   && !corridor.includes('corridorRewardSave')
   && !corridor.includes('SAVE_VERSION'));
 

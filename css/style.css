@@ -3286,6 +3286,27 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   margin-bottom: 4px;
 }
 #shrine-result-icon { font-size: 44px; margin-bottom: 4px; }
+/* 学びの回廊の一番ハズレ「完全な復活の薬」は金ぴかに見せる */
+#shrine-result-icon.golden-potion-icon {
+  display: inline-grid; place-items: center; width: 72px; height: 72px;
+  border-radius: 50%; color: var(--gold-ink);
+  background: radial-gradient(circle at 35% 30%, var(--gold-pale), var(--gold-bright) 58%, var(--gold-frame));
+  border: 3px solid var(--gold-deep);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--gold-bright) 72%, transparent), inset 0 2px 5px rgb(255 255 255 / .75);
+  font-weight: 900;
+}
+.icon-kanji-badge.golden-potion-badge {
+  color: var(--gold-ink);
+  background: linear-gradient(160deg, var(--gold-pale), var(--gold-bright));
+  border-color: var(--gold-deep);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--gold-bright) 65%, transparent);
+}
+.item-row-icon.golden-potion-row-icon {
+  color: var(--gold-ink); font-weight: 900;
+  background: radial-gradient(circle at 35% 30%, var(--gold-pale), var(--gold-bright) 62%, var(--gold-frame));
+  border-color: var(--gold-deep);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gold-bright) 65%, transparent);
+}
 #shrine-result-body {
   font-size: 13px;
   line-height: 1.6;

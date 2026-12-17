@@ -121,5 +121,22 @@ check('専用オーバーレイのCSSがある', cssSrc.includes('.nutrition-tri
   check('低い画面向けの調整がある', block.includes('@media (max-height: 420px)'));
 }
 
+// --- 突きつけ場面の構図(集会所で向かい合う議論)とゆれ連動 ---
+check('突きつけ場面に集会所の構図がある', eventSrc.includes('nt-court') && eventSrc.includes('栄養の話し合い'));
+check('あなたと村人が向かい合う(名前札つき)',
+  eventSrc.includes('nt-person you') && eventSrc.includes('nt-person villager') && eventSrc.includes('nt-nameplate'));
+check('吹き出しに話し手の名前が出る', eventSrc.includes('nt-bubble-who'));
+check('間違いでは村人が言い返し、あなたの反応が続く',
+  eventSrc.includes('ほら、その証拠じゃ合わないよ'));
+check('ゆれは画面のゆれ設定に連動する', eventSrc.includes('getScreenShakeScale'));
+check('ゆれは reduced-motion で止まる',
+  eventSrc.includes("prefers-reduced-motion: reduce") && cssSrc.includes('@media (prefers-reduced-motion: reduce)'));
+
+check('証拠品にイラストがある(4種ともSVG)',
+  eventSrc.includes('nt-evidence-icon') && (eventSrc.match(/<svg /g) || []).length >= 4);
+check('証拠カードと突きつけボタンにイラストが出る',
+  (eventSrc.match(/evidenceIcon\(ev\.id\)/g) || []).length >= 2);
+check('突きつけた証拠品が場面の中央に出る', eventSrc.includes('nt-presented'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

@@ -797,13 +797,51 @@ function openNutritionTrialEvent(): void {
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-evidence">証拠を集める</button>`);
   };
 
+  // 2026/12/17 追加(ユーザー要望): 証拠品はイラスト付きで、何の証拠か一目で分かるようにする。
+  const evidenceIcon = (id: string): string => {
+    const common = 'class="nt-evidence-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"';
+    if (id === 'label') return `<svg ${common}>
+      <rect x="7" y="12" width="34" height="28" rx="4" fill="rgb(250,214,140)" stroke="rgb(120,80,30)" stroke-width="2.5"/>
+      <rect x="12" y="18" width="24" height="16" rx="2" fill="rgb(255,252,240)" stroke="rgb(120,80,30)" stroke-width="1.8"/>
+      <line x1="16" y1="23" x2="32" y2="23" stroke="rgb(90,70,50)" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="16" y1="28.5" x2="27" y2="28.5" stroke="rgb(90,70,50)" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="34" cy="33" r="7" fill="none" stroke="rgb(205,70,60)" stroke-width="2.6"/>
+      <line x1="30.5" y1="33" x2="37.5" y2="33" stroke="rgb(205,70,60)" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>`;
+    if (id === 'fridge') return `<svg ${common}>
+      <rect x="13" y="5" width="22" height="38" rx="4" fill="rgb(190,225,240)" stroke="rgb(60,110,140)" stroke-width="2.5"/>
+      <line x1="13" y1="19" x2="35" y2="19" stroke="rgb(60,110,140)" stroke-width="2.2"/>
+      <line x1="31" y1="10" x2="31" y2="15" stroke="rgb(60,110,140)" stroke-width="2.6" stroke-linecap="round"/>
+      <line x1="31" y1="23" x2="31" y2="30" stroke="rgb(60,110,140)" stroke-width="2.6" stroke-linecap="round"/>
+      <g stroke="rgb(80,160,210)" stroke-width="2.2" stroke-linecap="round">
+        <line x1="21" y1="26" x2="21" y2="36"/><line x1="16.7" y1="28.5" x2="25.3" y2="33.5"/><line x1="25.3" y1="28.5" x2="16.7" y2="33.5"/>
+      </g>
+    </svg>`;
+    if (id === 'dex') return `<svg ${common}>
+      <path d="M12 8 h22 a4 4 0 0 1 4 4 v28 h-22 a4 4 0 0 1 -4 -4 z" fill="rgb(120,180,110)" stroke="rgb(50,100,55)" stroke-width="2.5"/>
+      <line x1="18" y1="8" x2="18" y2="40" stroke="rgb(50,100,55)" stroke-width="2.2"/>
+      <ellipse cx="28" cy="22" rx="6" ry="7.5" fill="rgb(255,252,240)" stroke="rgb(120,90,40)" stroke-width="1.8"/>
+      <circle cx="28" cy="24" r="3" fill="rgb(250,180,60)"/>
+      <line x1="23" y1="34" x2="33" y2="34" stroke="rgb(255,252,240)" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`;
+    return `<svg ${common}>
+      <rect x="9" y="7" width="30" height="34" rx="4" fill="rgb(255,240,200)" stroke="rgb(170,120,40)" stroke-width="2.5"/>
+      <circle cx="24" cy="21" r="8" fill="rgb(250,160,60)" stroke="rgb(200,110,30)" stroke-width="2"/>
+      <path d="M24 13 v16 M17 17 l14 8 M31 17 l-14 8" stroke="rgb(255,240,200)" stroke-width="2"/>
+      <line x1="16" y1="34" x2="32" y2="34" stroke="rgb(140,100,50)" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`;
+  };
+
   const showEvidence = (note = '') => {
     const cards = NUTRITION_TRIAL_EVIDENCE.map((ev) => {
       const got = collected.has(ev.id);
       return `
       <button type="button" class="nutrition-trial-card${got ? ' got' : ''}" data-nt-action="collect" data-nt-id="${ev.id}">
-        <span class="nutrition-trial-card-spot">${got ? '✓ ' : ''}${esc(ev.spot)}</span>
-        ${got ? `<span class="nutrition-trial-card-name">${esc(ev.name)}</span><span class="nutrition-trial-card-text">${esc(ev.text)}</span>` : '<span class="nutrition-trial-card-text">調べると証拠が手に入るよ</span>'}
+        ${evidenceIcon(ev.id)}
+        <span class="nt-card-texts">
+          <span class="nutrition-trial-card-spot">${got ? '✓ ' : ''}${esc(ev.spot)}</span>
+          ${got ? `<span class="nutrition-trial-card-name">${esc(ev.name)}</span><span class="nutrition-trial-card-text">${esc(ev.text)}</span>` : '<span class="nutrition-trial-card-text">調べると証拠が手に入るよ</span>'}
+        </span>
       </button>`;
     }).join('');
     const all = collected.size >= NUTRITION_TRIAL_EVIDENCE.length;
@@ -814,17 +852,60 @@ function openNutritionTrialEvent(): void {
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-confront" ${all ? '' : 'disabled'}>${all ? 'うその証言に突きつける' : '証拠を全部集めよう'}</button>`);
   };
 
-  const showConfront = (reaction = '') => {
+  // 2026/12/17 追加(ユーザー要望): 突きつけ場面は村の集会所で向かい合って
+  // 議論する構図にする。左があなた(手前・後ろ姿寄り)、右がうわさ好きの村人。
+  // 吹き出しに話し手の名前を入れ、いま喋っている側を明るくして一目で分かるようにする。
+  const courtHtml = (active: 'you' | 'villager', youText: string, villagerText: string, presentedId = '') => `
+    <div class="nt-court">
+      <div class="nt-court-banner">栄養の話し合い</div>
+      <div class="nt-bubbles">
+        <div class="nt-bubble you${active === 'you' ? ' active' : ''}">
+          <span class="nt-bubble-who">あなた</span>
+          <span class="nt-bubble-text">「${esc(youText)}」</span>
+        </div>
+        <div class="nt-bubble villager${active === 'villager' ? ' active' : ''}">
+          <span class="nt-bubble-who">うわさ好きの村人</span>
+          <span class="nt-bubble-text">「${esc(villagerText)}」</span>
+        </div>
+      </div>
+      ${presentedId ? `<div class="nt-presented">${evidenceIcon(presentedId)}<span>${esc((NUTRITION_TRIAL_EVIDENCE.find((ev) => ev.id === presentedId) || {} as NutritionTrialEvidence).name || '')}</span></div>` : ''}
+      <div class="nt-stands">
+        <div class="nt-person you${active === 'you' ? ' active' : ''}">
+          <div class="nt-head"><div class="nt-cap"></div></div>
+          <div class="nt-body"></div>
+          <div class="nt-nameplate">あなた</div>
+        </div>
+        <div class="nt-person villager${active === 'villager' ? ' active' : ''}">
+          <div class="nt-head"><div class="nt-hat"></div></div>
+          <div class="nt-body"></div>
+          <div class="nt-nameplate">うわさ好きの村人</div>
+        </div>
+      </div>
+    </div>`;
+
+  // 証拠を突きつけた瞬間の小さなゆれ。画面のゆれ設定と reduced-motion に連動する。
+  const shakeBox = () => {
+    const box = overlay.querySelector<HTMLElement>('.nutrition-trial-box');
+    if (!box) return;
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const scale = typeof (window as any).getScreenShakeScale === 'function'
+      ? Number((window as any).getScreenShakeScale()) : 1;
+    if (reduced || !(scale > 0)) return;
+    box.style.setProperty('--nt-shake', `${Math.round(6 * scale)}px`);
+    box.classList.remove('nt-shaking');
+    void box.offsetWidth;
+    box.classList.add('nt-shaking');
+  };
+
+  const showConfront = (reaction = '', presentedId = '') => {
     const lie = NUTRITION_TRIAL_TESTIMONIES[NUTRITION_TRIAL_LIE_INDEX] || NUTRITION_TRIAL_TESTIMONIES[0]!;
     const buttons = NUTRITION_TRIAL_EVIDENCE.map((ev) => `
-      <button type="button" class="nutrition-trial-choice" data-nt-action="present" data-nt-id="${ev.id}">${esc(ev.name)}を突きつける</button>`).join('');
+      <button type="button" class="nutrition-trial-choice" data-nt-action="present" data-nt-id="${ev.id}">${evidenceIcon(ev.id)}<span>${esc(ev.name)}を突きつける</span></button>`).join('');
+    const villagerText = reaction ? 'ほら、その証拠じゃ合わないよ！' : lie.text;
+    const youText = reaction || 'まって！ その話、証拠と合わないよ。証拠を見せよう！';
     render('まって！ その話、証拠と合わないよ', `
-      <div class="nutrition-trial-row lie">
-        <span class="nutrition-trial-who">${esc(lie.who)}</span>
-        <span class="nutrition-trial-text">「${esc(lie.text)}」</span>
-      </div>
-      <p class="nutrition-trial-lead">どの証拠を突きつける？</p>
-      ${reaction ? `<p class="nutrition-trial-note">${esc(reaction)}</p>` : ''}`,
+      ${courtHtml('you', youText, villagerText, presentedId)}
+      <p class="nutrition-trial-lead">どの証拠を突きつける？</p>`,
       `<div class="nutrition-trial-choices">${buttons}</div>`);
   };
 
@@ -835,14 +916,7 @@ function openNutritionTrialEvent(): void {
     }
     const correct = NUTRITION_TRIAL_EVIDENCE.find((ev) => ev.id === NUTRITION_TRIAL_CORRECT_EVIDENCE_ID);
     render('うそが解けた！', `
-      <div class="nutrition-trial-row">
-        <span class="nutrition-trial-who">うわさ好きの村人</span>
-        <span class="nutrition-trial-text">「${esc(correct ? correct.reaction : '')}」</span>
-      </div>
-      <div class="nutrition-trial-row">
-        <span class="nutrition-trial-who">八百屋さん</span>
-        <span class="nutrition-trial-text">「本当のことを覚え直せてよかったね。ありがとう！」</span>
-      </div>
+      ${courtHtml('villager', '本当のことを覚え直せてよかったね！', correct ? correct.reaction : '', NUTRITION_TRIAL_CORRECT_EVIDENCE_ID)}
       <div class="nutrition-trial-rewards">${rewardMessages.map((m) => `<div>🎁 ${esc(m)}</div>`).join('')}</div>`,
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="finish">島にもどる</button>`);
   };
@@ -870,9 +944,11 @@ function openNutritionTrialEvent(): void {
       if (id === NUTRITION_TRIAL_CORRECT_EVIDENCE_ID) {
         sfx('levelUp');
         showResolved();
+        shakeBox();
       } else {
         sfx('captureFail');
-        showConfront(ev.reaction);
+        showConfront(ev.reaction, ev.id);
+        shakeBox();
       }
     }
   };

@@ -36,7 +36,7 @@ const idx = (n) => names.indexOf(n);
 console.log('== 龍・ゴーレム・Mint新種の仲間化 ==');
 
 // --- 1. 種族と図鑑分母 ---
-check('敵種は87種', names.length === 87, String(names.length));
+check('敵種は90種', names.length === 90, String(names.length));
 check('龍はidx81・ゴーレムはidx82', idx('おこげ龍') === 81 && idx('ロックチョコゴーレム') === 82);
 check('Mint新種はidx83〜86',
   idx('ゆでたまごぼうや') === 83 && idx('チーズケーキの精') === 84
@@ -48,7 +48,7 @@ const capturable = names.filter((n) => {
   const next = enemyTypesSrc.indexOf("{ name: '", at + 1);
   return !/uncatchable: true/.test(enemyTypesSrc.slice(at, next < 0 ? at + 600 : next));
 });
-check('捕獲可能は71種(図鑑の分母 65→71)', capturable.length === 71, String(capturable.length));
+check('捕獲可能は74種(図鑑の分母 65→71→74)', capturable.length === 74, String(capturable.length));
 ['おこげ龍', 'ロックチョコゴーレム', 'ゆでたまごぼうや', 'チーズケーキの精', 'バタークロワッサンぼうや', 'アボカドの精']
   .forEach((n) => check(`${n} は捕獲可能`, capturable.includes(n)));
 

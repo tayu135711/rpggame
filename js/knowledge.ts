@@ -1166,6 +1166,33 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
     format: 'キャラ',
   },
+  {
+    id: 'kagami-mochi-new-year',
+    category: 'モンスター別',
+    target: 'かがみもちさま',
+    title: '鏡餅はお正月の飾り',
+    content: '鏡餅はお正月に飾る丸いお餅で、上の橙は代々栄える願いが込められているよ。固くなった餅は割って、雑煮や焼き餅にして食べるよ。',
+    usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
+    format: 'キャラ',
+  },
+  {
+    id: 'ebi-nigiri-protein',
+    category: 'モンスター別',
+    target: 'えびにぎり坊や',
+    title: 'えびはたんぱく質が豊富',
+    content: 'えびは高たんぱくで低脂質な食材だよ。赤い色はアスタキサンチンという成分で、加熱すると鮮やかに出てくるよ。',
+    usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
+    format: 'キャラ',
+  },
+  {
+    id: 'tamago-nigiri-egg',
+    category: 'モンスター別',
+    target: 'たまごにぎり坊や',
+    title: '玉子焼きは卵の栄養そのまま',
+    content: 'お寿司の玉子は、卵に砂糖や出汁を混ぜて焼いた玉子焼きだよ。卵はたんぱく質やビタミンが豊富で、栄養のバランスが良い食材だよ。',
+    usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
+    format: 'キャラ',
+  },
 ];
 
 function getKnowledgeEntries(filters: KnowledgeFilter = {}): KnowledgeEntry[] {

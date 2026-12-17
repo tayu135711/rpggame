@@ -135,6 +135,43 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - クレジット表記："Low Poly Dragon" by bocdagla
   (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり
 
+### 持ち込みGLB素材6点（3Dキャラクターモデル、2026-12-17追加）
+
+- 鏡餅：作者 sugamo、素材 "kagami-mochi"（かがみもちさま、
+  `images/models/food-glb/kagami-mochi.glb`）。
+  ライセンス CC BY 3.0（https://creativecommons.org/licenses/by/3.0/）。
+  入手元URL https://poly.pizza/m/34UzqvW-77k 。確認日 2026-12-17
+  （ユーザーが素材とクレジット文を持参）。
+  改変：頂点クラスタリングによる軽量化（約4.6MB→約0.57MB）、
+  目・口・頬の追加、大きさ・向きの調整（modified）。
+  クレジット表記："kagami-mochi" by sugamo (https://poly.pizza/m/34UzqvW-77k), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- たこ焼き：作者 sugamo、素材 "Takoyaki"（たこやきボンバー、
+  `images/models/food-glb/takoyaki.glb`）。
+  ライセンス CC BY 3.0（https://creativecommons.org/licenses/by/3.0/）。
+  入手元URL https://poly.pizza/m/dKZ84zp5T6O 。確認日 2026-12-17
+  （ユーザーが素材とクレジット文を持参）。
+  改変：頂点クラスタリングによる軽量化（約1.9MB→約0.19MB）、
+  目・口・頬の追加、大きさ・向きの調整（modified）。
+  クレジット表記："Takoyaki" by sugamo (https://poly.pizza/m/dKZ84zp5T6O), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- えびにぎり・にぎり・パン：作者 Quaternius
+  （えびにぎり坊や・さけにぎり坊や・カビパン海賊、
+  `images/models/food-glb/ebi-nigiri.glb` ほか）。
+  ライセンス：ユーザーの申告では CC0（2026-12-17に素材と一緒に
+  申告を受けた。Quaterniusの現行ライセンスはQAL v1.0のため、
+  申告内容と確認日をここに記録する）。
+  入手元URL：ユーザーが持参したファイル
+  （Ebi_Nigiri / Sushi_Nigiri / Bread、個別URLは未確認のため推測しない）。
+  確認日 2026-12-17。
+  改変：目・口・頬・飾りの追加、大きさ・向き・色味の調整（modified）。
+  クレジット表記：3D models by Quaternius (CC0), modified
+- 玉子にぎり：作者 Kenney（たまごにぎり坊や、
+  `images/models/food-glb/sushi-egg.glb`）。
+  ライセンス CC0 1.0 Universal。
+  入手元URL：ユーザーが持参したファイル（Sushi_Egg、Kenney Food Kit系。
+  個別URLは未確認のため推測しない）。確認日 2026-12-17。
+  改変：目・口・頬の追加、大きさ・向きの調整（modified）。
+  クレジット表記：Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified
+
 ## 音楽・効果音
 
 ### BGM（MusMus・創作堂さくら紅葉・PeriTune）

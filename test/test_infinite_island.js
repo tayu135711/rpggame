@@ -158,8 +158,8 @@ console.log('\n[敵プール]');
 });
 check('1〜9F は baseHp≤220 の種だけ', W.infiniteEnemyPool(5).every(i => enemyTypes[i].baseHp <= 220));
 // 捕獲可能種は全て baseHp≤220 のため、階層の段階化は出現後の強さ調整 (目標HP・攻撃) で行う。
-// プールは全階層で全捕獲可能種 (47種、2026/12/14 Mint新種4種を含む) になる。
-check('プールは全階層で全捕獲可能種 (強さは出現後に階層で調整)', W.infiniteEnemyPool(25).length === 47 && W.infiniteEnemyPool(1).length === 47);
+// プールは全階層で全捕獲可能種 (50種、2026/12/17 GLB新種3種を含む) になる。
+check('プールは全階層で全捕獲可能種 (強さは出現後に階層で調整)', W.infiniteEnemyPool(25).length === 50 && W.infiniteEnemyPool(1).length === 50);
 
 // ---- 配置シード検証 ----
 console.log('\n[配置シード検証]');

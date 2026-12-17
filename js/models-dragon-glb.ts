@@ -681,10 +681,9 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     ? nowMs - ud.dragonRoarStart
     : (ud.dragonRoarUntil ? DRAGON_DEBUFF_MOTION.endMs - (ud.dragonRoarUntil - nowMs) : Infinity);
   const roaring = roarElapsed >= 0 && roarElapsed < DRAGON_DEBUFF_MOTION.endMs;
-  const reducedMotion = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 咆哮の体の動きは手応えとして残す(reduced-motionで止めるのは画面全体のゆれ/フラッシュだけ)
   const pose = roaring
-    ? dragonDebuffPoseAt(ud.dragonRoarKind || 'awaken', roarElapsed, reducedMotion)
+    ? dragonDebuffPoseAt(ud.dragonRoarKind || 'awaken', roarElapsed, false)
     : { k: 0, headX: 0, neckX: 0, wing: 0 };
   // 翼はクリップ回転へ小さく加算する。Mixerが進んだフレームはクリップが
   // 回転を書き直すので前回分は消えているが、ヒットストップ等でMixerが

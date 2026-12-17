@@ -3,7 +3,7 @@
   ・回って小さくなっていく形にしない (scale一定・rotation.y一定)
   ・最後に喋ってから倒れる (hold→fall、会話の受け皿 claim/release)
   ・姿がなくなったら黒い靄が出て終わる (mistはfade完了後だけ)
-  ・reduced-motionでは倒れ込みと靄の広がりを抑える (長さは不変)
+  ・倒れる動きは手応えとして残し等倍で出す (長さは不変)
 */
 const fs = require('fs');
 const path = require('path');
@@ -68,14 +68,13 @@ check('靄は黒い色で戦闘transientとして片付く',
   fx.includes('color: 0x17121f') && fx.includes('markBattleTransient(new THREE.Group())')
   && fx.includes('disposeBossDefeatMist(da);'));
 
-// reduced-motion: 長さ不変・振幅と靄を抑える
-const impactReduced = poseAt(M.impactMs, true);
-const mistReduced = poseAt((M.fadeEndMs + M.mistEndMs) / 2, true);
-check('reduced-motionでは倒れ込みが小さい', impactReduced.rotX < impact.rotX * 0.6);
-check('reduced-motionでは靄の濃さと広がりが小さい',
-  mistReduced.mistOpacity < mistMid.mistOpacity && mistReduced.mistScale < mistMid.mistScale);
-check('reduced-motionでも区間の時刻は同じ',
-  poseAt(M.fadeEndMs, true).phase === 'mist' && poseAt(M.mistEndMs, true).phase === 'done');
+// 倒れる動きは手応えとして残す: 更新側は reduced を渡さず等倍で出す。
+// 着地の画面ゆれだけが getScreenShakeScale 経由で設定に連動する。
+check('更新側は倒れる動きを等倍で出す(reducedを渡さない)',
+  fx.includes('const reduced = false;')
+  && fx.includes('triggerCameraShake(da.giantCollapse ? 0.22 : 0.12);'));
+check('区間の時刻は同じ',
+  poseAt(M.fadeEndMs, false).phase === 'mist' && poseAt(M.mistEndMs, false).phase === 'done');
 
 // 会話中は立ったまま (hold): 大きさ・濃さ一定、よろけだけ
 let holdOk = true;

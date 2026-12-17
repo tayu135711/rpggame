@@ -987,7 +987,6 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
-    if (battleState && typeof battleState.forkUsesRemaining === 'number') battleState.forkUsesRemaining++;
     await wait(500);
     return;
   }
@@ -2916,7 +2915,15 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
   const resolvedFork = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
-  if (!resolvedFork) { if (battleState && typeof battleState.forkUsesRemaining === 'number') battleState.forkUsesRemaining++; return; }
+  // 2026/12/17 修正(夜間点検): 使用回数はコマンド選択時に消費済みのため、
+  // 不発(対象なし・食あたり)では1回返す。とくぎが食あたり時にMPを
+  // 消費しないのと同じ扱い。上限2回を超えて増やさない。
+  const refundForkUse = () => {
+    if (battleState && typeof battleState.forkUsesRemaining === 'number') {
+      battleState.forkUsesRemaining = Math.min(2, battleState.forkUsesRemaining + 1);
+    }
+  };
+  if (!resolvedFork) { refundForkUse(); return; }
   // 2026/12/14 修正(リリース前点検): 魔法のフォークもアリーナ敵のかばうを
   // 素通りしていた。単体直接攻撃として対象を寄せ、coverMult で軽減する。
   const forkCover = (typeof window.resolveEnemyCoverTarget === 'function')
@@ -2926,6 +2933,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
+    refundForkUse(); // 食あたりで不発なら使用回数を返す(上のコメント参照)
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
     log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
     await wait(500);

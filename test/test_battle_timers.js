@@ -82,7 +82,7 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
   const flee = cmd.slice(cmd.indexOf('const fledEnemy = e;'), cmd.indexOf('const fledEnemy = e;') + 500);
   check('逃走成功後の戦闘終了が戦闘スコープのタイマー',
     /await wait\(fleeMotionMs \/ 1\.15\)/.test(flee) && !/\bsetTimeout\(/.test(flee)
-    && /function wait\(ms: number\): Promise<void> \{\s*return new Promise\(resolve => setBattleTimeout\(resolve,/.test(read('js/battle-ui.ts')));
+    && /function wait\(ms: number\): Promise<void> \{[\s\S]{0,300}setBattleTimeout\(done,/.test(read('js/battle-ui.ts')));
   // loop36追随: バナー削除は縦持ち保留+世代へ(戦闘スコープ外でも世代で
   // 次の表示を消さず、開始時の消去も残る)。解放反映は戦闘終了後も実行
   // される性質を保ったまま、開始遅延だけ縦持ち保留へ寄せた。

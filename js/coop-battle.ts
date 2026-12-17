@@ -6270,7 +6270,7 @@ function coopGrantRewards(bossKey: string): string[] {
         const key = g.rollChestFurnitureKey();
         if (key && g.grantDecorationItem(key, 1)) {
           const found = (typeof g.getDecorationItemDef === 'function') ? g.getDecorationItemDef(key) : null;
-          furnitureName = found ? (found.label || found.name || key) : key;
+          furnitureName = found ? (found.label || found.name || '家具') : '家具'; // 名前が取れなくても英語キーは出さない (2026/12/13 名前点検)
         }
       }
     } catch (err) {
@@ -6319,7 +6319,7 @@ function coopGrantStar5Equip(): string | null {
     const item = create(key);
     if (!item) return null;
     if (Array.isArray(g.playerEquipInventory)) g.playerEquipInventory.push(item);
-    return `★5装備「${item.name || key}」を手に入れた！`;
+    return `★5装備「${item.name || 'とくべつな装備'}」を手に入れた！`; // 英語キーは出さない (2026/12/13 名前点検)
   } catch (err) {
     return null;
   }

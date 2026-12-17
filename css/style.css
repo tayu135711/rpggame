@@ -20671,7 +20671,8 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   border-radius: 999px 999px 8px 8px; background: rgb(46,140,150); }
 @keyframes nt-field-bob { 0%,100% { margin-top: 0; } 50% { margin-top: -4px; } }
 .nt-field-player.walking { animation: nt-field-bob .34s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .nt-field-player.walking { animation: none; } }
+/* 動きを減らす設定で止めるのは画面全体のゆれと大きなフラッシュだけ。
+   歩くキャラ単体の弾みは手応えになる動きなので reduced-motion でも残す。 */
 .nt-field-dpad { position: absolute; right: 10px; bottom: 10px; z-index: 4;
   display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); }
 .nt-field-dpad button { border-radius: 10px; border: 2px solid rgba(42,31,51,.5);

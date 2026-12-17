@@ -89,13 +89,9 @@ check('金の目玉プールには特技変更装備3品が入った (Phase 4)',
   Array.isArray(specialPool)
   && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k)),
   JSON.stringify(specialPool));
-check('金の目玉プールには船パーツ11品も入った (船移動 Phase 4 + 基本4品)',
-  // 2026/12/06 変更(装備拡充): 特技変更3品+効果つき5品が加わり全18品になった
-  // 2026/12/08 変更: 店売りの基本船パーツ4品が加わり全22品・船パーツ11品になった
-  Array.isArray(specialPool) && specialPool.length === 22
-  && specialPool.filter(e => e.kind === 'shipPart').length === 11
-  && ['figurehead_star', 'sail_big', 'cannon_bronze', 'hull_sturdy', 'sail_stripe', 'hull_candy', 'figurehead_whale', 'cannon_silver', 'figurehead_moon', 'hull_gold', 'cannon_gold']
-    .every(k => specialPool.some(e => e.key === k && e.kind === 'shipPart')),
+check('金の目玉プールに船パーツは入っていない (2026/12/17 コイン購入中心)',
+  Array.isArray(specialPool) && specialPool.length === 11
+  && specialPool.filter(e => e.kind === 'shipPart').length === 0,
   JSON.stringify(specialPool));
 check('金の目玉プールには効果つき装備5品も入った (装備拡充)',
   Array.isArray(specialPool)

@@ -31,6 +31,7 @@ const ENDING_BGM_CREDITS: string[] = [
   'BGM: MusMus（https://musmus.main.jp）',
   '創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）',
   'BGM: PeriTune（https://peritune.com/）',
+  'BGM: 音楽の卵（https://ontama-m.com/）（takai）',
 ];
 
 /** 素材のクレジット。Kenney の素材は CC0(クレジットは必須ではないが、載せておくのが礼儀) */

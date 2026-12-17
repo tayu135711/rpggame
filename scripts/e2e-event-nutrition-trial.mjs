@@ -165,6 +165,21 @@ try {
   let state = await overlayState();
   check('intro-opens', !!state && state.text.includes('プリンが、冷蔵庫の前で倒れていた'), state ? '' : 'no overlay');
   check('intro-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
+  // 夜間点検: イベント表示中は裏の島が歩かないこと(オーバーレイ検出に載ること)
+  const islandBefore = await safeEval(() => (typeof islandPlayer !== 'undefined' && islandPlayer)
+    ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
+  check('overlay-detected-as-modal', await safeEval(() =>
+    typeof window.isAnyOverlayVisible === 'function' && window.isAnyOverlayVisible()) === true);
+  await page.keyboard.down('w');
+  await sleep(1500);
+  await page.keyboard.up('w');
+  await sleep(300);
+  const islandDuring = await safeEval(() => (typeof islandPlayer !== 'undefined' && islandPlayer)
+    ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
+  check('island-does-not-move-behind-event',
+    !!islandBefore && !!islandDuring
+      && Math.hypot(islandDuring.x - islandBefore.x, islandDuring.z - islandBefore.z) < 0.05,
+    JSON.stringify({ islandBefore, islandDuring }));
   await shot('03-intro');
   await clickCenter('[data-nt-action="to-testimonies"]');
   await sleep(500);

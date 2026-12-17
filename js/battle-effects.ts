@@ -2395,7 +2395,7 @@ function getAttackMotionSoundRatio(type?: string, isEnemyAttacker?: boolean): nu
 window.getAttackMotionSoundRatio = getAttackMotionSoundRatio;
 
 /* ---------------------------------------------------------
-   タケオ「大物一本釣り」専用モーション (2026/12/13 追加)
+   タケオ「一本釣りスラッシュ／大物一本釣り」専用モーション (2026/12/13 追加)
    旧 slash と同じ 1500ms・当たる瞬間 0.5 のまま、見た目だけを
    構え(0〜0.28)→投げる(0.28〜0.5)→引く(0.5〜0.78)→
    釣り上げる(0.78〜1) の4拍子にする。数値・ダメージ時刻・カメラは不変。
@@ -5010,7 +5010,7 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
     if (p.role === 'weapon') {
       // 武器を振る: 構えで後ろへ引いて、当たる瞬間に振り抜く。種類で振り方を変える
       if (motionType === 'fishing') {
-        // 大物一本釣り: 竿そのものを構え→投げる→引く→釣り上げるで振る。
+        // 一本釣り系: 竿そのものを構え→投げる→引く→釣り上げるで振る。
         // 引く拍子では竿先がしなるよう横へも少し倒す。
         const fp = fishingMotionPose(t);
         // 2026/12/14 実機指摘「タケオの技が少し変」: 竿が背中の後ろで斜めに
@@ -5244,7 +5244,7 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
 
 
 /* ---------------------------------------------------------
-   大物一本釣りの糸・針・水しぶき・跳ねる魚 (2026/12/13 追加)
+   一本釣り系の糸・針・水しぶき・跳ねる魚 (2026/12/13 追加)
    針は投げる拍子で相手へ飛び、当たる瞬間(0.5)に届く。
    引く拍子は糸が張って震え、釣り上げる拍子で魚が跳ねて針が戻る。
    粒は水しぶき12個まで。失敗してもダメージ処理には影響しない。
@@ -9026,7 +9026,7 @@ function updateAttackMotions() {
         }
 
       } else if (a.type === 'fishing') {
-        // 大物一本釣り: その場で構え→投げる→引く→釣り上げる。
+        // 一本釣り系: その場で構え→投げる→引く→釣り上げる。
         // 相手の前へは近づかない(糸が届く)。当たる瞬間は 0.5 のまま。
         const fp = fishingMotionPose(t);
         const fwd = (a.dir && a.dir.z < 0) ? -1 : 1;

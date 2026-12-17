@@ -226,9 +226,11 @@ function recruitTakeoPermanently(): Fighter {
     isTrainer: false,
     isTakeoAlly: true, // 識別用フラグ(セーブ/表示などで区別したい時のため)
     element: 'light',
+    // 2026/12/17 修正: 基本技も大物一本釣りと同じ竿・糸・針の釣りモーション。
+    // slash と同じ1500ms・当たる瞬間0.5なので、数値とダメージ時刻は不変。
     skillProfile: {
       role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
-      effectElement: 'light', motion: 'slash', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
+      effectElement: 'light', motion: 'fishing', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
     },
     typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
     level: avgLevel,
@@ -349,7 +351,7 @@ function buildTakeoGuestFighter(opts: { support?: boolean } = {}): Fighter {
     guestSupport: !!opts.support,
     skillProfile: opts.support ? {
       role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
-      effectElement: 'light', motion: 'slash', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
+      effectElement: 'light', motion: 'fishing', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
     } : undefined,
     element: 'light',
     typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },

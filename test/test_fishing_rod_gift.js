@@ -259,7 +259,7 @@ function makeShopRuntime(overrides = {}) {
   const ctx = makeShopRuntime({ tier: 1, coins: 1000, bait: 1, cleared: [9] });
   const rows = ctx.renderFishingGearShopRows();
   check('解放後は購入ボタンが出る', rows.includes('600コインで買う') && !rows.includes('disabled'));
-  check('店の竿行に効果が数値で書かれている(2段階目)', rows.includes('レア魚 1.5倍') && rows.includes('サイズ +4cm') && rows.includes('成功ゾーン 85°') && rows.includes('あわせ 2.1秒'));
+  check('店の竿行に効果が短く書かれ数値の羅列がない(2段階目)', rows.includes('レアな魚や大きな魚') && !rows.includes('レア魚 1.5倍') && !rows.includes('成功ゾーン'));
   ctx.buyFishingRod();
   check('2段階目を600コインで買える', ctx.fishingRodTier === 2 && ctx.coins === 400 && ctx.baitCount === 6, `tier=${ctx.fishingRodTier} coins=${ctx.coins} bait=${ctx.baitCount}`);
   check('購入成功でランクアップ演出(ファンファーレ+トースト)が出る', ctx.__calls.fanfare === 1 && ctx.__calls.toast.some(t => t.includes('ランクアップ')));
@@ -267,7 +267,7 @@ function makeShopRuntime(overrides = {}) {
 {
   const ctx = makeShopRuntime({ tier: 2, coins: 3000, bait: 0, cleared: [9, 14] });
   const rows = ctx.renderFishingGearShopRows();
-  check('店の竿行に効果が数値で書かれている(3段階目)', rows.includes('レア魚 2.5倍') && rows.includes('サイズ +6cm') && rows.includes('10%で2匹'));
+  check('店の竿行に効果が短く書かれ数値の羅列がない(3段階目)', rows.includes('ときどき2匹') && !rows.includes('2.5倍') && !rows.includes('10%'));
   ctx.buyFishingRod();
   check('3段階目を2500コインで買える', ctx.fishingRodTier === 3 && ctx.coins === 500 && ctx.baitCount === 8, `tier=${ctx.fishingRodTier} coins=${ctx.coins} bait=${ctx.baitCount}`);
   check('3段階目購入でもランクアップ演出が出る', ctx.__calls.fanfare === 1 && ctx.__calls.toast.some(t => t.includes('ランクアップ')));
@@ -444,9 +444,7 @@ function makeCatchRuntime(overrides = {}) {
 {
   const ctx = makeCatchRuntime();
   const e1 = ctx.getFishingRodEffectText(1), e2 = ctx.getFishingRodEffectText(2), e3 = ctx.getFishingRodEffectText(3);
-  check('効果文(1段階目)に数値が入っている', e1.includes('アタリ 1.2〜3.0秒') && e1.includes('あわせ 1.7秒') && e1.includes('成功ゾーン 70°'));
-  check('効果文(2段階目)に数値が入っている', e2.includes('レア魚 1.5倍') && e2.includes('サイズ +4cm') && e2.includes('成功ゾーン 85°'));
-  check('効果文(3段階目)に数値が入っている', e3.includes('レア魚 2.5倍') && e3.includes('サイズ +6cm') && e3.includes('10%で2匹') && e3.includes('成功ゾーン 100°'));
+  check('効果文は数値の羅列なしで短い', [e1,e2,e3].every(e => !/アタリ|成功ゾーン|倍|cm|%/.test(e)) && e2.includes('レアな魚') && e3.includes('2匹'));
 }
 check('見た目設定: 2段階目は青い竿+銀リール', fishingSrc.includes('rodColor: 0x3a7bd5') && fishingSrc.includes('reelColor: 0xdfe6ee'));
 check('見た目設定: 3段階目は金色の竿+光る糸', fishingSrc.includes('rodColor: 0xf2c230') && fishingSrc.includes('lineColor: 0xffe98a'));
@@ -458,11 +456,11 @@ check('竿の名前は段階と漢字で分かりやすい',
   && !fishingSrc.includes('じょうきゅうの'));
 check('釣果ダイアログは自動で消えない (ボタンで閉じる)',
   !fishingSrc.includes('setTimeout(doClose') && fishingSrc.includes("closeBtn.addEventListener('click', doClose)"));
-check('確認ダイアログにも竿の効果表示がある',
-  htmlSrc.includes('fishing-rod-effect-confirm') && fishingSrc.includes("getElementById('fishing-rod-effect-confirm')"));
-check('釣り画面に竿の効果表示がある', htmlSrc.includes('fishing-rod-effect') && fishingSrc.includes("getElementById('fishing-rod-effect')"));
-check('あそびかたに3段階の効果が数値で書かれている',
-  htmlSrc.includes('レア魚 1.5倍') && htmlSrc.includes('サイズ +4cm') && htmlSrc.includes('レア魚 2.5倍') && htmlSrc.includes('サイズ +6cm') && htmlSrc.includes('10%で2匹'));
+check('釣り開始確認と数値テキスト表示がない',
+  !htmlSrc.includes('fishing-start-confirm-panel') && !htmlSrc.includes('fishing-rod-effect')
+  && !fishingSrc.includes('showFishingStartConfirm'));
+check('あそびかたに数値の羅列がなくレア魚3回が書かれている',
+  !htmlSrc.includes('成功ゾーン 70°') && htmlSrc.includes('レアな魚は3回合わせる'));
 
 // ================= F. 実機動画バグの順序・表示(静的確認) =================
 console.log('== F. 実機動画バグの順序・表示 ==');
@@ -524,8 +522,8 @@ check('チュートリアル接続: つり場ステップに id とプレゼン�
 check('追いつき導線: 島帰還で呼ばれ、島を出ると止まる',
   stageSrc.includes('window.checkTakeoRodGiftCatchUp') && stageSrc.includes('window.cancelTakeoRodGiftWatch'));
 check('やること帳: 竿なし時はタケオの案内', todoSrc.includes('つりざおはタケオにもらえるよ'));
-check('あそびかた「釣り」にプレゼントと段階条件が書かれている',
-  htmlSrc.includes('最初の釣りざおは、島のつり場でタケオがくれます') && htmlSrc.includes('ステージ9クリア後') && htmlSrc.includes('ステージ14クリア後'));
+check('あそびかた「釣り」にプレゼントと直接開始が書かれている',
+  htmlSrc.includes('最初の釣りざおは、島のつり場でタケオがくれます') && htmlSrc.includes('そのまま釣りが始まります'));
 check('npm test チェーンに登録されている', packageSrc.includes('node test/test_fishing_rod_gift.js'));
 
 console.log(`\n${passed} passed, ${failed} failed`);

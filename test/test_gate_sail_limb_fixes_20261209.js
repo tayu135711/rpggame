@@ -64,8 +64,8 @@ check('船がほぼ止まったときだけ確認を出す条件がある',
   sailSrc.includes('return Math.min(Math.abs(sailSpeed), actualSpeed) < 0.8;'));
 check('上陸確認は停止条件つき',
   sailSrc.includes('function sailPromptShouldAutoOpen(') && sailSrc.includes('return sailPromptBoatSlow(input.sailSpeed, input.actualSpeed);'));
-check('帰港確認は停止条件つき (同じ自動表示判定を通る)',
-  sailSrc.includes('if (!sailPromptShouldAutoOpen({'));
+check('帰港確認は停止条件つき (同じ自動表示判定を通り魚影だけ自動確認しない)',
+  sailSrc.includes('sailPromptShouldAutoOpen({') && sailSrc.includes("evaluated.autoKey.startsWith('fish:')"));
 check('「やめる」の記録は対象から離れたときだけ解除する',
   sailSrc.includes('const declinedCleared = input.declinedKey === null || !input.presentKeys.includes(input.declinedKey);')
   && sailSrc.includes('if (evaluated.declinedCleared) sailDeclinedKey = null;'));

@@ -39,30 +39,11 @@ function updateFishUI(): void {
     const el = document.getElementById(id)!;
     if (el) el.textContent = String(food);
   });
-  const confirmEl = document.getElementById('fish-food-count-confirm')!;
-  if (confirmEl) confirmEl.textContent = String(food);
-  // 2026/12/03 修正: 「食べられる魚」の表示は傷んだ魚を含まない数にする
-  // (getEdibleFishCount があるのに fishFoodCount(=全部の魚)を使っていた)。
-  const edible = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : food;
+  // 2026/12/17 変更: 釣りゲージには必要な「えさの残り」だけを短く出す。
   const ringStatusEl = document.getElementById('fishing-ring-status')!;
-  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚 ${edible}匹\nえさ ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `　とくせいえさ: ${consumables.premiumBait}こ` : ''}`;
-  // 2026/12/09 追加: 釣り画面に今の竿の効果(レア魚倍率・サイズ上乗せ・連釣率など)を出す
-  const rodEffectEl = document.getElementById('fishing-rod-effect');
-  if (rodEffectEl) {
-    const rod = FISHING_ROD_TIERS[fishingRodTier];
-    rodEffectEl.textContent = rod ? `${rod.name}\n${getFishingRodEffectText(fishingRodTier)}` : '';
-  }
+  if (ringStatusEl) ringStatusEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `・とくせい ${consumables.premiumBait}こ` : ''}`;
   const totalEl = document.getElementById('fish-catch-total')!;
   if (totalEl) totalEl.textContent = String(total);
-  const baitEl = document.getElementById('fishing-bait-status')!;
-  if (baitEl) baitEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `・とくせい ${consumables.premiumBait}こ` : ''}`;
-  const rodEffectConfirmEl = document.getElementById('fishing-rod-effect-confirm');
-  if (rodEffectConfirmEl) {
-    const rod2 = FISHING_ROD_TIERS[fishingRodTier];
-    rodEffectConfirmEl.textContent = rod2 ? getFishingRodEffectText(fishingRodTier) : '';
-  }
-  const rodEl = document.getElementById('fishing-rod-status')!;
-  if (rodEl) rodEl.textContent = (typeof FISHING_ROD_NAMES !== 'undefined' && FISHING_ROD_NAMES[fishingRodTier || 0]) || 'つりざお なし';
 }
 window.updateFishUI = updateFishUI;
 
@@ -293,22 +274,14 @@ const FISHING_ROD_TIERS = [
 ];
 
 /**
- * つりざおの効果を数値で説明する文 (2026/12/09 追加、ユーザー承認のランクアップ仕様)。
- * 店の購入欄・釣り画面・あそびかたで共通に使う。「強くなります」だけの曖昧な表現にしない。
+ * つりざおの効果を短く説明する文 (2026/12/17 変更: 数値の羅列は出さない)。
+ * 店の購入欄だけで使う。釣り画面・開始前には段階や倍率などのテキストを出さない。
  */
 function getFishingRodEffectText(tier: number): string {
-  const rod = FISHING_ROD_TIERS[tier];
-  if (!rod) return '';
-  // 2026/12/13 変更(実機指摘): 短く読みやすく。段階と効果が一目で分かる形
-  const parts = [
-    `アタリ ${(rod.waitMin / 1000).toFixed(1)}〜${(rod.waitMax / 1000).toFixed(1)}秒`,
-    `あわせ ${(rod.hitDurationMs / 1000).toFixed(1)}秒`,
-    `成功ゾーン ${rod.zoneSizeDeg}°`,
-  ];
-  if (rod.rareWeightMult > 1) parts.push(`レア魚 ${rod.rareWeightMult}倍`);
-  if (rod.sizeBonusCm > 0) parts.push(`サイズ +${rod.sizeBonusCm}cm`);
-  if (rod.doubleCatchRate > 0) parts.push(`${Math.round(rod.doubleCatchRate * 100)}%で2匹`);
-  return parts.join('\n'); // 2026/12/16: 短く分けて読める形に
+  if (tier === 1) return '魚を釣れるようになる';
+  if (tier === 2) return '釣りやすくなり、レアな魚や大きな魚に出会いやすくなる';
+  if (tier === 3) return 'とても釣りやすく、ときどき2匹釣れる';
+  return '';
 }
 window.getFishingRodEffectText = getFishingRodEffectText;
 
@@ -561,6 +534,19 @@ function getFishingRingParams(rod: { ringSpinMs: number; hitDurationMs: number; 
   return params;
 }
 window.getFishingRingParams = getFishingRingParams;
+
+/**
+ * あわせの回数と速さ (2026/12/17 追加)。
+ * 通常の魚は今までどおり1回。レア魚(ブリ・マグロ)は3回成功が必要で、
+ * 成功するたびに針が少しずつ速くなる。成功ゾーンと1回ごとの猶予は変えない。
+ */
+function getFishingRingHitPlan(speciesName: string | null | undefined): { requiredHits: number; speedMultipliers: number[] } {
+  const rare = speciesName === 'ブリ' || speciesName === 'マグロ';
+  return rare
+    ? { requiredHits: 3, speedMultipliers: [1, 1.18, 1.38] }
+    : { requiredHits: 1, speedMultipliers: [1] };
+}
+window.getFishingRingHitPlan = getFishingRingHitPlan;
 
 /**
  * 釣り上げる魚の魚種テーブル (2026/09 追加: 釣り成果カットイン用)。
@@ -2245,64 +2231,14 @@ function disposeFishingRing(): void {
 const fishingTalkHintEl = document.getElementById('fishing-talk-hint')!;
 
 /**
- * 釣りざおを投げるか確認するダイアログ (2026/08/11 追加)
- * 以前はZキーを押した瞬間、無警告でえさを1個消費して釣りを開始していた。
- * 限りある「えさ」を無警告で消費するのはプレイヤーに不親切なので、
- * 他の島の確認ダイアログ(港/どうぐや等)と同じ はい/いいえ 方式にした。
- * つりざお未所持・えさ切れの場合はそもそも確認するまでもないので、
- * 従来どおりトーストで案内するだけにする(確認ダイアログは出さない)。
- * 島の桟橋・迷路内の釣りゲート(ステージ4・6・7)の両方から共用できるよう、
- * 「はい」を押した時に実行する処理を pendingFishingStartAction に預ける方式にした。
+ * 釣り開始の確認ダイアログは廃止 (2026/12/17)。
+ * 釣り場でZキー／画面ボタンを押したら、そのまま投げる。
+ * fishingStartConfirmOpen は他画面のガード互換のため false のまま残す。
  */
 let fishingStartConfirmOpen = false;
-let pendingFishingStartAction: (() => void) | null = null;
-const fishingStartConfirmPanel = document.getElementById('fishing-start-confirm-panel')!;
-const btnFishingStartYes = document.getElementById('btn-fishing-start-yes')!;
-const btnFishingStartNo  = document.getElementById('btn-fishing-start-no')!;
+window.fishingStartConfirmOpen = false;
 
-function showFishingStartConfirm(action: () => void) {
-  pendingFishingStartAction = action;
-  fishingStartConfirmOpen = true;
-  window.fishingStartConfirmOpen = true; // 2026/09/01 追加: window側が初回読み込み時のfalseで
-  // 固定されたまま更新されず、maze-generate.ts側の「釣りゲート開始確認中は他の操作をブロック
-  // する」ガードが常にすり抜けてしまっていたバグの修正(gateConfirmOpen等と同じ再同期パターン)
-  if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'block';
-  btnFishingStartYes?.focus();
-}
-function hideFishingStartConfirm() {
-  fishingStartConfirmOpen = false;
-  window.fishingStartConfirmOpen = false; // 2026/09/01 追加
-  pendingFishingStartAction = null;
-  if (fishingStartConfirmPanel) fishingStartConfirmPanel.style.display = 'none';
-}
-if (btnFishingStartYes) {
-  btnFishingStartYes.addEventListener('click', () => {
-    const action = pendingFishingStartAction;
-    hideFishingStartConfirm();
-    if (typeof action === 'function') action();
-  });
-}
-if (btnFishingStartNo) {
-  btnFishingStartNo.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
-    hideFishingStartConfirm();
-  });
-}
-window.addEventListener('keydown', (event: KeyboardEvent) => {
-  if (!fishingStartConfirmOpen) return;
-  const key = event.key.toLowerCase();
-  if (key === 'enter' || key === 'z' || key === ' ') {
-    event.preventDefault();
-    event.stopPropagation();
-    btnFishingStartYes?.click();
-  } else if (key === 'escape' || key === 'x') {
-    event.preventDefault();
-    event.stopPropagation();
-    btnFishingStartNo?.click();
-  }
-}, true);
-
-/** 島の桟橋で釣りを始めてよいか確認する(つりざお/えさが無ければ確認せずトースト案内のみ) */
+/** 島の桟橋でそのまま釣りを始める(つりざお/えさが無ければトースト案内のみ) */
 function requestStartFishing() {
   if (fishingState !== 'idle') return;
   if (fishingRodTier <= 0) {
@@ -2324,7 +2260,7 @@ function requestStartFishing() {
     return;
   }
   updateFishUI();
-  showFishingStartConfirm(startFishing);
+  startFishing();
 }
 
 function startFishing() {
@@ -2408,19 +2344,44 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
   if (toastEl) toastEl.style.opacity = '0';
   if (!modal || !ringEl || typeof createTimingRing !== 'function') { onResult(true); return; } // 保険: UI/部品が無ければ即成功にして遊びを止めない
 
+  const hitPlan = getFishingRingHitPlan(catchInfo?.name);
+  const rare = hitPlan.requiredHits > 1;
   // レア魚がかかったときは、種名は出さずに「おおきなもの」とだけ匂わせる(釣り上げる楽しみは残す)
-  if (promptEl) promptEl.textContent = (catchInfo && isRareFish(catchInfo.name)) ? 'おおきな ものが かかった……！ 今だ！' : '……きた！ 今だ！';
+  if (promptEl) promptEl.textContent = rare ? 'おおきな ものが かかった……！ 3かい あわせよう！' : '……きた！ 今だ！';
   if (wrapEl) wrapEl.style.display = 'flex';
-  if (actionEl) actionEl.style.opacity = '1';
+  const renderAction = (hits: number) => {
+    if (!actionEl) return;
+    actionEl.style.opacity = '1';
+    actionEl.textContent = rare
+      ? `Zで あわせる　${'●'.repeat(hits)}${'○'.repeat(Math.max(0, hitPlan.requiredHits - hits))}`
+      : 'Zで そっと あわせる';
+  };
+  renderAction(0);
   modal.style.display = 'block';
 
   disposeFishingRing(); // 前のゲージが残っていたら、タイマーごと先に片付ける
   // 2026/12/03 変更: 魚種に合ったリングのパラメータを使う(レア魚ほど狭く・速く・短い)。
   const ringParams = getFishingRingParams(rod, catchInfo?.name);
-  const ring = createTimingRing(ringEl, {
+  let ring: any = null;
+  const armHitTimer = () => {
+    if (fishingRingHitTimer !== null) { fishingRingHitTimer.cancel(); fishingRingHitTimer = null; }
+    // 制限時間は縦持ち・タブ非表示中は消費しない。レア魚は成功のたびに同じ猶予を付け直す。
+    fishingRingHitTimer = scheduleFishingHeldTimeout(() => {
+      fishingRingHitTimer = null;
+      if (fishingRingCtrl === ring) ring.timeout();
+    }, ringParams.hitDurationMs);
+  };
+  ring = createTimingRing(ringEl, {
     durationMs: ringParams.ringSpinMs,
     zoneSizeDeg: ringParams.zoneSizeDeg,
     ringColor: '#c98a2b',
+    requiredHits: hitPlan.requiredHits,
+    speedMultipliers: hitPlan.speedMultipliers,
+    onProgress: (hits: number) => {
+      renderAction(hits);
+      if (typeof playFishSfx === 'function') playFishSfx('fishBite');
+      armHitTimer();
+    },
     onResult: (success: boolean) => {
       if (fishingRingHitTimer !== null) { fishingRingHitTimer.cancel(); fishingRingHitTimer = null; }
       modal.style.display = 'none';
@@ -2429,12 +2390,7 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
     },
   });
   fishingRingCtrl = ring;
-  // 制限時間は縦持ち・タブ非表示中は消費しない(針の位相とそろえる。長さ不変)
-  fishingRingHitTimer = scheduleFishingHeldTimeout(() => {
-    fishingRingHitTimer = null;
-    // 自分が作ったゲージがまだ現役のときだけ時間切れにする(別のゲージを巻き込まない)
-    if (fishingRingCtrl === ring) ring.timeout();
-  }, ringParams.hitDurationMs);
+  armHitTimer();
 }
 
 /**
@@ -2561,9 +2517,7 @@ function updateFishingProximity() {
     } else if (!hasAnyFishingBait()) {
       fishingTalkHintEl.textContent = 'えさが ない（どうぐやで 買えるよ）';
     } else {
-      // 2026/12/03 修正: ヒントの「食べられる魚」も傷んだ魚を含まない数にする
-      const edibleHint = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : fishFoodCount;
-      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ・食べられる魚 ${edibleHint}匹）`;
+      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ）`;
     }
   }
 

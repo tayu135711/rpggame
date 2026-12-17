@@ -8297,7 +8297,8 @@ body.gold-chest-presenting #mobile-action {
   gap: 8px;
   margin-bottom: 12px;
 }
-.shop-category-bar { display:flex; gap:5px; margin:-4px 0 10px; overflow-x:auto; }
+.shop-category-bar { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:-4px 0 10px; overflow:visible; }
+.shop-qty-btn { flex:0 0 auto; min-width:52px; white-space:nowrap; }
 .shop-category-btn { flex:1 0 auto; min-height:44px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:7px; background:var(--paper); color:var(--ink); font:inherit; font-size:var(--fs-xs); font-weight:800; }
 .shop-category-btn.active { background:var(--water); color:var(--white); box-shadow:1px 1px 0 var(--ink); }
 .shop-category-hidden { display:none; }
@@ -11263,6 +11264,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
+.denpa-def-note {
+  color: rgba(180, 205, 255, 0.85);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  margin-left: 6px;
+  white-space: nowrap;
+}
 .denpa-gain {
   color: var(--c-green-200);
   font-size: var(--fs-xs);
@@ -13191,8 +13199,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .confirm-panel,
 #generic-confirm-panel,
 #eat-confirm-panel,
-#diamond-confirm-panel,
-#fishing-start-confirm-panel {
+#diamond-confirm-panel {
   animation: modal-box-pop-in-centered 0.18s ease-out !important;
 }
 
@@ -13263,8 +13270,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   /* ループ30: animation が !important の会話・確認・釣りリングは上の
      .modal-box 指定(特異度でも重要度でも負ける)では止まらなかった */
   #dialogue-box, #dialogue-box.boss-talk, #fishing-ring-box,
-  #generic-confirm-panel, #eat-confirm-panel, #diamond-confirm-panel,
-  #fishing-start-confirm-panel { animation: none !important; }
+  #generic-confirm-panel, #eat-confirm-panel, #diamond-confirm-panel { animation: none !important; }
   /* ループ30: 釣り成果のポップはID指定で .modal-box の停止に勝っていた。
      素の姿勢が scale(.85)/opacity:0 のため、止めるだけでは見えなくなる */
   #fish-catch-modal.fish-catch-pop #fish-catch-box {
@@ -14644,7 +14650,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked #generic-confirm-panel,
   body.portrait-orientation-blocked #eat-confirm-panel,
   body.portrait-orientation-blocked #diamond-confirm-panel,
-  body.portrait-orientation-blocked #fishing-start-confirm-panel,
   /* 2026/12/16 追加(モーション点検ループ30): 釣りリングは animation が
      !important のID指定で、.modal-box の paused(特異度負け)が効かず
      ゲート裏でポップが終わっていた。ロード画面の中身の浮かび上がり
@@ -20177,7 +20182,7 @@ body .ally-card.compact {
 }
 
 /* 2026/12/16: 釣りの情報は改行で分けて読める形に */
-#fishing-ring-status, #fishing-rod-effect { white-space: pre-line; line-height: 1.5; }
+#fishing-ring-status { line-height: 1.5; }
 
 /* 2026/12/16: お絵描き画面は横持ちで一画面に収める(スクロールなし) */
 @media (orientation: landscape) {
@@ -20539,4 +20544,148 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .nt-field-bar { min-height: 38px; gap: 7px; }
   .nt-field-hud-item .nt-evidence-icon { width: 24px; height: 24px; }
   .nt-field-action { padding: 7px 13px; }
+}
+
+/* 2026/12/17 修正(実機指摘): 見た目選択の下部固定バーが見た目カードと重なっていた。
+   本体に下部余白を確保し、カードを詰めて一画面に収める。テキスト量も減らす */
+#appearance-box .appearance-body { padding-bottom: 64px; }
+#appearance-box .appearance-footer span { display: none; }
+#appearance-box .appearance-footer { justify-content: flex-end; }
+.appearance-name-note { display: none; }
+@media (max-height: 760px) {
+  #appearance-box .appearance-body { padding-bottom: 58px; }
+  .appearance-stage { min-height: 160px; }
+  .appearance-choice-thumb { width: 42px; height: 42px; }
+  .appearance-gender { min-height: 40px; }
+  #appearance-name-input { padding: 7px 10px; }
+}
+@media (max-height: 520px) {
+  #appearance-box .appearance-body { padding-bottom: 52px; }
+  .appearance-stage { min-height: 90px; }
+  .appearance-choice-thumb { width: 28px; height: 28px; }
+  .appearance-heading h2 { font-size: 14px; }
+  .appearance-group-label { line-height: 1.2; }
+}
+
+/* 2026/12/17 追記: 高さの低い画面ではすがたの説明を外し、名前入力欄が固定バーと重ならないようにする */
+@media (max-height: 520px) {
+  .appearance-form-note { display: none; }
+  .appearance-gender { min-height: 40px; padding: 4px 6px; }
+  #appearance-box .appearance-body { padding-bottom: 56px; }
+  .appearance-controls { gap: 3px; }
+  #appearance-name-input { padding: 6px 9px; font-size: 14px; }
+}
+/* 船UI刷新 (2026/12/17 実機指摘): 戻るを常に見せ、文字を減らして一画面に */
+.ship-parts-header{display:flex;align-items:center;gap:12px}
+.ship-parts-header .modal-title{flex:1;text-align:left}
+.ship-parts-close-btn{min-height:44px;padding:6px 18px;font-weight:900;flex:none}
+#ship-parts-coins{flex:none;font-weight:900}
+.ship-part-desc{display:none}
+.ship-part-row{padding:8px 10px}
+.ship-part-name{font-size:15px}
+#ship-parts-comment{display:none}
+#ship-parts-stage{min-height:170px;max-height:34dvh}
+@media (max-height:500px){
+  #ship-parts-stage{min-height:105px;max-height:30dvh}
+  .ship-perf-row{padding:1px 0}
+  .ship-part-row{padding:5px 8px}
+}
+
+/* ===========================================   2026/12/17 協力ボスの定型文をスタンプ型へ
+   文字ボタンではなく、絵柄中心のスタンプを4列×2行で一画面に全部出す。
+   送る文字列・通信・ボット反応は従来どおり。相手側も同じ絵柄で大きく出る。
+================================================== */
+.coop-stamp-tone-heal { --stamp-tone: var(--green); }
+.coop-stamp-tone-weak { --stamp-tone: var(--red); }
+.coop-stamp-tone-guard { --stamp-tone: var(--defend); }
+.coop-stamp-tone-minion { --stamp-tone: var(--purple); }
+.coop-stamp-tone-leave { --stamp-tone: var(--gold); }
+.coop-stamp-tone-thanks { --stamp-tone: var(--plum); }
+.coop-stamp-tone-sorry { --stamp-tone: var(--blue); }
+.coop-stamp-tone-fight { --stamp-tone: var(--fire); }
+.coop-stamp-tone-plain { --stamp-tone: var(--plum); }
+
+.coop-stamp-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 5px 14px 5px 10px;
+  background: var(--paper); color: var(--plum);
+  border: 2px solid var(--ink); border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: var(--fs-sm); font-weight: 950;
+}
+.coop-stamp-toggle-art { display: inline-flex; width: 26px; height: 26px; color: var(--plum); }
+.coop-stamp-toggle-art svg { width: 100%; height: 100%; display: block; }
+
+.coop-stamp-bar {
+  width: min(94vw, 430px); max-width: min(94vw, 430px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px; padding: 9px;
+  background: linear-gradient(180deg, var(--paper), var(--cream));
+  border: 2px solid var(--ink); border-radius: 16px;
+  box-shadow: 4px 4px 0 rgba(43, 24, 16, 0.55);
+  overflow: visible;
+}
+.coop-stamp-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-height: 80px; padding: 7px 3px 6px;
+  background: color-mix(in srgb, var(--stamp-tone) 13%, var(--paper));
+  color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 14px;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px color-mix(in srgb, var(--stamp-tone) 55%, var(--paper)), 2px 2px 0 var(--ink);
+  white-space: normal; cursor: pointer;
+  transition: transform .12s ease-out, background .12s ease-out;
+}
+.coop-stamp-btn:hover { background: color-mix(in srgb, var(--stamp-tone) 22%, var(--paper)); transform: translateY(-2px) rotate(-1deg); }
+.coop-stamp-btn:active { transform: translateY(1px) scale(.96); box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px color-mix(in srgb, var(--stamp-tone) 55%, var(--paper)); }
+.coop-stamp-art { display: inline-flex; width: 44px; height: 44px; color: var(--stamp-tone); pointer-events: none; }
+.coop-stamp-art svg { width: 100%; height: 100%; display: block; }
+.coop-stamp-label { font-size: 13px; line-height: 1.2; font-weight: 950; letter-spacing: .01em; pointer-events: none; }
+
+/* 相手に届いたスタンプ: 選択時と同じ絵柄を大きく、送信者名と短い文字を添える */
+.coop-stamp-bubble {
+  align-items: center; gap: 10px;
+  max-width: min(92vw, 430px); padding: 8px 18px 8px 12px;
+  background: color-mix(in srgb, var(--stamp-tone, var(--plum)) 13%, var(--paper));
+  border: 3px solid var(--ink); border-radius: 20px;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px color-mix(in srgb, var(--stamp-tone, var(--plum)) 55%, var(--paper)), 3px 4px 0 rgba(43, 24, 16, 0.55);
+  white-space: normal; overflow: visible; text-overflow: clip;
+  animation: coop-stamp-pop .28s ease-out;
+}
+.coop-stamp-bubble-art { display: inline-flex; flex: 0 0 auto; width: 58px; height: 58px; color: var(--stamp-tone, var(--plum)); }
+.coop-stamp-bubble-art svg { width: 100%; height: 100%; display: block; }
+.coop-stamp-bubble-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.25; }
+.coop-stamp-bubble-from { font-size: var(--fs-xs); font-weight: 800; opacity: .75; overflow-wrap: anywhere; }
+.coop-stamp-bubble-label { font-size: var(--fs-lg); font-weight: 950; color: var(--ink); overflow-wrap: anywhere; }
+@keyframes coop-stamp-pop {
+  0% { opacity: 0; transform: translateX(-50%) scale(.55) rotate(-5deg); }
+  65% { opacity: 1; transform: translateX(-50%) scale(1.07) rotate(1.5deg); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1) rotate(0deg); }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .coop-stamp-toggle { min-height: 42px; padding: 4px 12px 4px 8px; }
+  .coop-stamp-toggle-art { width: 23px; height: 23px; }
+  /* スマホ横持ちは戦闘ステージ自体が低く、ステージ基準のbottom指定では
+     スタンプ欄も届いた表示も画面の上へはみ出していた。画面基準で左下/上中央へ置く。
+     開いている間だけ味方カードの左側に重なるが、リタイアとコマンドには重ならない */
+  .coop-stamp-bar {
+    position: fixed; left: 8px; bottom: 8px; z-index: 60;
+    box-sizing: border-box;
+    width: min(94vw, 364px); max-width: min(94vw, 364px);
+    gap: 5px; padding: 7px;
+  }
+  .coop-stamp-btn { min-height: 62px; padding: 5px 2px 4px; border-radius: 12px; }
+  .coop-stamp-art { width: 33px; height: 33px; }
+  .coop-stamp-label { font-size: 12px; }
+  .coop-stamp-bubble {
+    position: fixed; left: 50%; top: 58px; bottom: auto; z-index: 61;
+    gap: 8px; padding: 6px 14px 6px 10px; border-radius: 16px;
+  }
+  .coop-stamp-bubble-art { width: 46px; height: 46px; }
+  .coop-stamp-bubble-label { font-size: var(--fs-md); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coop-stamp-bubble { animation: none; }
+  .coop-stamp-btn { transition: none; }
+  .coop-stamp-btn:hover, .coop-stamp-btn:active { transform: none; }
 }

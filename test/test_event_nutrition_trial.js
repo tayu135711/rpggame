@@ -154,6 +154,9 @@ check('移動はキー・十字ボタン・タップの3通り',
   eventSrc.includes('data-nt-dir') && eventSrc.includes('keydown') && eventSrc.includes('pointerdown'));
 check('近づくと調べられ、集めたら集会所へ戻る',
   eventSrc.includes('議論の場へ戻る') && eventSrc.includes('nearestSpot'));
+check('画面全体のゆれだけ止め、歩くキャラの弾みは残す',
+  cssSrc.includes('.nutrition-trial-box.nt-shaking { animation: none; }')
+    && !cssSrc.includes('.nt-field-player.walking { animation: none; }'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

@@ -442,8 +442,12 @@ console.log('--- 9) あんパン地蔵 ---');
 {
   const g = ctx.buildAnpanJizo();
   const ms = meshes(g);
-  const eyes = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(o.position.y, 0.4) && approx(o.position.z, 0.38));
-  check('あんパン地蔵の目が2つあり、体の表面の外にある', eyes.length === 2);
+  // 2026/12/17 夜間点検: 目は薄箱で法衣の帯(y=0.35)に隠れて見えなかったため、
+  // 大きくして帯より上(y=0.47)へ移した
+  const eyes = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(o.position.y, 0.47) && approx(o.position.z, 0.355));
+  check('あんパン地蔵の目が2つあり、法衣の帯より上にある', eyes.length === 2);
+  check('あんパン地蔵の目が薄箱でない(幅0.1・高さ0.032)',
+    eyes.length === 2 && eyes.every((o) => approx(geoParam(o, 'width'), 0.1) && approx(geoParam(o, 'height'), 0.032)));
   // 法衣: 水平の前半分の帯(R=0.42)
   const robe = ms.filter((o) => o.geometry.type === 'TorusGeometry' && approx(o.position.y, 0.35));
   check('法衣の帯がある', robe.length === 1);

@@ -115,28 +115,31 @@ function makeFoodGlbCheek(r: number): any {
 function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): any[] {
   const eyes: any[] = [];
   const put = (obj: any, x: number, y: number, z: number) => { obj.position.set(x, y, z); g.add(obj); return obj; };
-  const face = (eyeR: number, ex: number, ey: number, ez: number, my: number, mz: number, mouthColor: number) => {
+  const face = (eyeR: number, ex: number, ey: number, ez: number, my: number, mz: number, mouthColor: number, cheekFactor: number = 1.55) => {
     [-1, 1].forEach((side) => {
       eyes.push(put(makeFoodGlbEye(eyeR), side * ex, ey, ez));
-      put(makeFoodGlbCheek(eyeR * 0.65), side * ex * 1.55, ey - eyeR * 1.5, ez - 0.01);
+      put(makeFoodGlbCheek(eyeR * 0.65), side * ex * cheekFactor, ey - eyeR * 1.5, ez - 0.01);
     });
     put(makeFoodGlbMouth(eyeR * 0.85, mouthColor), 0, my, mz);
   };
   if (key === 'kagamiMochi') {
     // 台(三方)の前面に顔。餅と橙・扇はそのまま見せる
-    face(0.062, w * 0.13, h * 0.3, d * 0.42, h * 0.21, d * 0.44, 0x7a3b2e);
+    // 2026/12/17 微調整(夜間点検): 目間隔を少し狭める
+    face(0.062, w * 0.10, h * 0.3, d * 0.42, h * 0.21, d * 0.44, 0x7a3b2e);
   } else if (key === 'takoyaki') {
     // 箱の前面に顔。たこ焼きの山は蓋の手前に見える
     face(0.068, w * 0.16, h * 0.2, d * 0.52, h * 0.11, d * 0.54, 0x7a3b2e);
   } else if (key === 'ebiNigiri') {
     // シャリの側面に顔。えびの縞は上に見せる
-    face(0.07, w * 0.16, h * 0.38, d * 0.48, h * 0.26, d * 0.5, 0x8a5a1e);
+    // 2026/12/17 修正(夜間点検): 左頬が輪郭下端からはみ出していたため頬を内側へ
+    face(0.07, w * 0.16, h * 0.38, d * 0.48, h * 0.26, d * 0.5, 0x8a5a1e, 1.28);
   } else if (key === 'sushiNigiri') {
     face(0.07, w * 0.15, h * 0.36, d * 0.48, h * 0.24, d * 0.5, 0x8a5a1e);
   } else if (key === 'sushiEgg') {
     // 海苔の帯を避けて玉子の左右に目、口は帯の下のシャリに
+    // 2026/12/17 微調整(夜間点検): 目間隔を少し狭める
     [-1, 1].forEach((side) => {
-      eyes.push(put(makeFoodGlbEye(0.075), side * w * 0.3, h * 0.68, d * 0.48));
+      eyes.push(put(makeFoodGlbEye(0.075), side * w * 0.24, h * 0.68, d * 0.48));
       put(makeFoodGlbCheek(0.05), side * w * 0.42, h * 0.55, d * 0.46);
     });
     put(makeFoodGlbMouth(0.065, 0x8a5a1e), 0, h * 0.3, d * 0.5);
@@ -180,6 +183,17 @@ function buildFoodGlbModel(key: string): any | null {
       mats.forEach((m: any) => {
         // Quaternius素材の材質色はリニア値で、そのままだと暗く沈むため戻す
         if (def.srgb && m.color && typeof m.color.convertLinearToSRGB === 'function') m.color.convertLinearToSRGB();
+        // 2026/12/17 修正(夜間点検・見た目): さけにぎり坊やは戻してもシャリが
+        // 灰色(#a2a2a2)・鮭が茶色(#a26336)で沈むため、材質名で色を補正する
+        if (key === 'sushiNigiri' && m.color && typeof m.color.setHex === 'function') {
+          if (m.name === 'White') m.color.setHex(0xf7f3e8);
+          else if (m.name === 'Orange') m.color.setHex(0xf28c5a);
+        }
+        // 2026/12/17 修正(夜間点検・見た目): えびにぎり坊やはテクスチャの
+        // シャリが灰紫色に沈むため、材質色の倍率で明度を上げて暖色へ寄せる
+        if (key === 'ebiNigiri' && m.color && typeof m.color.setRGB === 'function') {
+          m.color.setRGB(1.32, 1.27, 1.16);
+        }
       });
       o.castShadow = true;
       o.receiveShadow = true;

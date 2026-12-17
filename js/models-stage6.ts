@@ -241,13 +241,22 @@ function buildEbiFrySoldier() {
   const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 5), helmMat);
   spike.position.set(-0.3, 0.95, 0);
   g.add(spike);
-  // 目
+  // 目と口(2026/12/17 修正・夜間点検: 目が小さく兜下の左端で顔が読めなかった。
+  // 目を大きくして前面へ並べ、小さな口を足す)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1008 });
-  [-0.05, 0.05].forEach(ez => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-    eye.position.set(-0.3, 0.68, ez + 0.1);
+  [-0.37, -0.23].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeMat);
+    eye.position.set(ex, 0.715, 0.19);
     g.add(eye);
+    const hi = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    hi.position.set(ex + 0.018, 0.735, 0.235);
+    g.add(hi);
   });
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 16, Math.PI), eyeMat);
+  mouth.position.set(-0.3, 0.6, 0.3);
+  mouth.rotation.z = Math.PI;
+  g.add(mouth);
   return g;
 }
 function buildEbiFrySoldierEvolved() {

@@ -63,6 +63,16 @@ function buildSakeNigiriKid() {
 }
 function buildSakeNigiriKidEvolved() {
   const g = buildSakeNigiriKid();
+  // 2026/12/17 修正(見た目と名前の点検): 進化名は大とろなのにサーモンの橙のままだった。
+  // 切り身を大とろの淡いピンクへ寄せる(形・数値・手足なしは不変)。
+  g.traverse((o: any) => {
+    if (!o || !o.isMesh || !o.material || !o.material.color) return;
+    const hex = o.material.color.getHex();
+    if (hex === 0xff8f6a || hex === 0xf27e62) {
+      o.material = o.material.clone();
+      o.material.color.setHex(0xf7b8c4);
+    }
+  });
   addAuraRing(g, 0x3fa8ff, 0.02, 0.45);
   const crown = new THREE.Mesh(
     new THREE.ConeGeometry(0.08, 0.14, 5),
@@ -278,7 +288,16 @@ function buildIkuraSwarm() {
 }
 function buildIkuraSwarmEvolved() {
   const g = buildIkuraSwarm();
-  addAuraRing(g, 0x4a9c4a, 0.02, 0.55);
+  // 2026/12/17 修正(見た目と名前の点検): 進化名は金いくらなのに通常の橙のままだった。
+  // 粒の色を金色へ寄せる(形・数値・手足なしは不変)。
+  g.traverse((o: any) => {
+    if (!o || !o.isMesh || !o.material || !o.material.color) return;
+    if (o.material.color.getHex() === 0xff7a2a) {
+      o.material = o.material.clone();
+      o.material.color.setHex(0xffc93a);
+    }
+  });
+  addAuraRing(g, 0xffc93a, 0.02, 0.55);
   return g;
 }
 

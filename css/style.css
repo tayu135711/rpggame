@@ -20559,3 +20559,12 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .appearance-heading h2 { font-size: 14px; }
   .appearance-group-label { line-height: 1.2; }
 }
+
+/* 2026/12/17 追記: 高さの低い画面ではすがたの説明を外し、名前入力欄が固定バーと重ならないようにする */
+@media (max-height: 520px) {
+  .appearance-form-note { display: none; }
+  .appearance-gender { min-height: 40px; padding: 4px 6px; }
+  #appearance-box .appearance-body { padding-bottom: 56px; }
+  .appearance-controls { gap: 3px; }
+  #appearance-name-input { padding: 6px 9px; font-size: 14px; }
+}

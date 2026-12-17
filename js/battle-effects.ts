@@ -2702,7 +2702,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '大将軍羊羹': { signatureMotion: 'slash', flavor: 'bowDip', idleStyle: 'nod', fxShape: 'octa', fxPattern: 'fountain' },
   '大将軍マスクメロン': { signatureMotion: 'slash', swingSharp: true, flavor: 'stompSteps', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'fountain' },
   'ビッグクロー・カニマン': { flavor: 'sideSway', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'wave' },
-  '骨付きからあげ番長': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'cone', fxPattern: 'fountain' },
+  '骨付きニワトリ番長': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'cone', fxPattern: 'fountain' },
   '灼熱の溶岩ステーキ王': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', fxShape: 'cone', fxPattern: 'scatter' },
   '極上しゃぶしゃぶゆらり': { flavor: 'orbit', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'converge' },
   '大あんぱん地蔵': { flavor: 'tremble', idleStyle: 'sway', supportStyle: 'bow', fxShape: 'cone', fxPattern: 'rise' },
@@ -2715,7 +2715,9 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ねむたげフランスパン元帥': { flavor: 'bowDip', idleStyle: 'nod', fxShape: 'box', fxPattern: 'wave' },
   'カビカビ船長': { flavor: 'orbit', idleStyle: 'squashPulse', fxShape: 'sphere', fxPattern: 'scatter' },
   '高野豆腐将軍': { signatureMotion: 'slash', flavor: 'dashPause', idleStyle: 'stomp', fxShape: 'tetra', fxPattern: 'scatter' },
-  '深海のギョロリ大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
+  '深海のあら煮大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
+  // 2026/12/18 載せ替え点検: 新規追加のバタークロワッサンぼうやが小籠包ボムと核が重なったため、バターで滑る味付けへ寄せる。
+  'バタークロワッサンぼうや': { flavor: 'glide', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'rise' },
 };
 
 /* ---------------------------------------------------------

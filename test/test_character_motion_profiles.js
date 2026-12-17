@@ -80,11 +80,11 @@ for (const name of ['主人公', 'タケオ', '桜餅', 'トレーナー']) {
 }
 const qualitativeOf = (p) => [p.signatureMotion, p.flavor, p.idleStyle, p.armStyle, p.hitStyle, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern].join('|');
 const coreOf = (p) => [p.signatureMotion, p.flavor, p.idleStyle, p.fxShape, p.fxPattern].join('|');
-check('進化形を含む全131形態の見た目の組み合わせが被らない',
-  allFormProfiles.length === 131 && new Set(allFormProfiles.map(qualitativeOf)).size === 131,
+check('進化形を含む全138形態の見た目の組み合わせが被らない',
+  allFormProfiles.length === 138 && new Set(allFormProfiles.map(qualitativeOf)).size === 138,
   `forms=${allFormProfiles.length} unique=${new Set(allFormProfiles.map(qualitativeOf)).size}`);
-check('攻撃の味付け・待機・粒の核の組み合わせも全131形態で被らない',
-  new Set(allFormProfiles.map(coreOf)).size === 131,
+check('攻撃の味付け・待機・粒の核の組み合わせも全138形態で被らない',
+  new Set(allFormProfiles.map(coreOf)).size === 138,
   'unique=' + new Set(allFormProfiles.map(coreOf)).size);
 check('腕・被弾・防御・支援の型が一部だけに偏らず全種類使われている',
   new Set(allFormProfiles.map(p => p.armStyle)).size >= 6

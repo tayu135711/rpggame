@@ -1876,9 +1876,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
         ? String(pvpType.ultimateMotion || '') : '';
       const PVP_SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+      // 2026/12/17 修正: 旧版の相手から一本釣りスラッシュが slash で届いても、
+      // 竿・糸・針の釣りモーションで再生する(長さ・当たる瞬間は slash と同じ)。
       const pvpSkillMotion = pvpUltimateMotion
         ? (pvpUltimateMotion === 'breath' ? 'breath'
           : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
+        : pvpSkill?.name === '一本釣りスラッシュ' ? 'fishing'
         : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash', 'fishing', 'dragonClaw', 'dragonRoar'].includes(pvpSkill.motion)
           ? pvpSkill.motion
           : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));

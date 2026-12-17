@@ -186,7 +186,11 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   event.preventDefault();
   event.stopPropagation();
   if (isYes) {
-    const cb = confirmDialogYesCallback;
+    // フォーカスが3つ目ボタンにあるときは、そのボタンの内容を実行する
+    const altFocused = typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt
+      && document.activeElement === btnConfirmDialogAlt
+      && btnConfirmDialogAlt.style.display !== 'none';
+    const cb = altFocused ? confirmDialogAltCallback : confirmDialogYesCallback;
     closeConfirmDialog();
     if (cb) cb();
   } else {

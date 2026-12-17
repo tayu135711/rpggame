@@ -3642,6 +3642,7 @@ function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/�
   if (firstSelectable && firstItemEl) {
     selectStage(firstSelectable, firstItemEl);
   }
+  stageSelectPreselectNo = null; // 初期選択に使ったら消す(タブ切替で選択が戻らない)
 }
 
 /**
@@ -5231,7 +5232,7 @@ function showPortConfirm() {
       message: '船で ステージへ むかいますか？',
       yesLabel: 'のる',
       noLabel: 'やめる',
-      onYes: () => { openStageSelectScreen(); },
+      onYes: () => { portPromptAnswered = true; openStageSelectScreen(); },
       onNo:  () => { portPromptAnswered = true; },
     });
     return;
@@ -5243,7 +5244,7 @@ function showPortConfirm() {
     altLabel: 'ステージをえらぶ',
     noLabel: 'やめる',
     onYes: () => { (window as any).startSailing(); },
-    onAlt: () => { openStageSelectScreen(); },
+    onAlt: () => { portPromptAnswered = true; openStageSelectScreen(); },
     onNo:  () => { portPromptAnswered = true; }, // 離れるまでは再度たずねない
   });
 }

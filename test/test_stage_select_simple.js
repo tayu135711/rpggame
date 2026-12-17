@@ -18,6 +18,7 @@ check('説明は短く切る', css.includes('#stage-detail-desc {') && css.inclu
 check('未解放ステージは一覧に出さない', stage.includes('if (!st.unlocked) return;'));
 check('CSSの波括弧が釣り合っている', css.split('{').length === css.split('}').length);
 check('胃袋の残りが出発前に見える', html.includes('胃袋の残り') && stage.includes('胃袋の残りが見える'));
+check('胃袋バッジが非表示リストに無い', !css.includes('#stage-preview-badges .stamina-pill'));
 check('package.json の test に組み込まれている', pkg.scripts.test.includes('test_stage_select_simple.js'));
 console.log(`\ntest_stage_select_simple: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

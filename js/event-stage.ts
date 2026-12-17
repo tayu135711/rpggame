@@ -814,17 +814,59 @@ function openNutritionTrialEvent(): void {
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-confront" ${all ? '' : 'disabled'}>${all ? 'うその証言に突きつける' : '証拠を全部集めよう'}</button>`);
   };
 
+  // 2026/12/17 追加(ユーザー要望): 突きつけ場面は村の集会所で向かい合って
+  // 議論する構図にする。左があなた(手前・後ろ姿寄り)、右がうわさ好きの村人。
+  // 吹き出しに話し手の名前を入れ、いま喋っている側を明るくして一目で分かるようにする。
+  const courtHtml = (active: 'you' | 'villager', youText: string, villagerText: string) => `
+    <div class="nt-court">
+      <div class="nt-court-banner">栄養の話し合い</div>
+      <div class="nt-bubbles">
+        <div class="nt-bubble you${active === 'you' ? ' active' : ''}">
+          <span class="nt-bubble-who">あなた</span>
+          <span class="nt-bubble-text">「${esc(youText)}」</span>
+        </div>
+        <div class="nt-bubble villager${active === 'villager' ? ' active' : ''}">
+          <span class="nt-bubble-who">うわさ好きの村人</span>
+          <span class="nt-bubble-text">「${esc(villagerText)}」</span>
+        </div>
+      </div>
+      <div class="nt-stands">
+        <div class="nt-person you${active === 'you' ? ' active' : ''}">
+          <div class="nt-head"><div class="nt-cap"></div></div>
+          <div class="nt-body"></div>
+          <div class="nt-nameplate">あなた</div>
+        </div>
+        <div class="nt-person villager${active === 'villager' ? ' active' : ''}">
+          <div class="nt-head"><div class="nt-hat"></div></div>
+          <div class="nt-body"></div>
+          <div class="nt-nameplate">うわさ好きの村人</div>
+        </div>
+      </div>
+    </div>`;
+
+  // 証拠を突きつけた瞬間の小さなゆれ。画面のゆれ設定と reduced-motion に連動する。
+  const shakeBox = () => {
+    const box = overlay.querySelector<HTMLElement>('.nutrition-trial-box');
+    if (!box) return;
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const scale = typeof (window as any).getScreenShakeScale === 'function'
+      ? Number((window as any).getScreenShakeScale()) : 1;
+    if (reduced || !(scale > 0)) return;
+    box.style.setProperty('--nt-shake', `${Math.round(6 * scale)}px`);
+    box.classList.remove('nt-shaking');
+    void box.offsetWidth;
+    box.classList.add('nt-shaking');
+  };
+
   const showConfront = (reaction = '') => {
     const lie = NUTRITION_TRIAL_TESTIMONIES[NUTRITION_TRIAL_LIE_INDEX] || NUTRITION_TRIAL_TESTIMONIES[0]!;
     const buttons = NUTRITION_TRIAL_EVIDENCE.map((ev) => `
       <button type="button" class="nutrition-trial-choice" data-nt-action="present" data-nt-id="${ev.id}">${esc(ev.name)}を突きつける</button>`).join('');
+    const villagerText = reaction ? 'ほら、その証拠じゃ合わないよ！' : lie.text;
+    const youText = reaction || 'まって！ その話、証拠と合わないよ。証拠を見せよう！';
     render('まって！ その話、証拠と合わないよ', `
-      <div class="nutrition-trial-row lie">
-        <span class="nutrition-trial-who">${esc(lie.who)}</span>
-        <span class="nutrition-trial-text">「${esc(lie.text)}」</span>
-      </div>
-      <p class="nutrition-trial-lead">どの証拠を突きつける？</p>
-      ${reaction ? `<p class="nutrition-trial-note">${esc(reaction)}</p>` : ''}`,
+      ${courtHtml('you', youText, villagerText)}
+      <p class="nutrition-trial-lead">どの証拠を突きつける？</p>`,
       `<div class="nutrition-trial-choices">${buttons}</div>`);
   };
 
@@ -835,14 +877,7 @@ function openNutritionTrialEvent(): void {
     }
     const correct = NUTRITION_TRIAL_EVIDENCE.find((ev) => ev.id === NUTRITION_TRIAL_CORRECT_EVIDENCE_ID);
     render('うそが解けた！', `
-      <div class="nutrition-trial-row">
-        <span class="nutrition-trial-who">うわさ好きの村人</span>
-        <span class="nutrition-trial-text">「${esc(correct ? correct.reaction : '')}」</span>
-      </div>
-      <div class="nutrition-trial-row">
-        <span class="nutrition-trial-who">八百屋さん</span>
-        <span class="nutrition-trial-text">「本当のことを覚え直せてよかったね。ありがとう！」</span>
-      </div>
+      ${courtHtml('villager', '本当のことを覚え直せてよかったね！', correct ? correct.reaction : '')}
       <div class="nutrition-trial-rewards">${rewardMessages.map((m) => `<div>🎁 ${esc(m)}</div>`).join('')}</div>`,
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="finish">島にもどる</button>`);
   };
@@ -870,9 +905,11 @@ function openNutritionTrialEvent(): void {
       if (id === NUTRITION_TRIAL_CORRECT_EVIDENCE_ID) {
         sfx('levelUp');
         showResolved();
+        shakeBox();
       } else {
         sfx('captureFail');
         showConfront(ev.reaction);
+        shakeBox();
       }
     }
   };

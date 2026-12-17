@@ -2095,7 +2095,13 @@ function checkStage9EndingEvent() {
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
   // 2026/12/17 修正(同系統): 既読でも onComplete が呼ばれるため、島を開くたびに
   // ポストクレジットの地鳴りだけが再発していた。会話を見た回だけ進める。
-  if (typeof storyFlags !== 'undefined' && storyFlags.seenStage9Ending) return;
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenStage9Ending) {
+    // 帰還会話の余韻中に島を離れるとポストクレジットが失われるため、島を開くたび予約し直す
+    if (!storyFlags.seenStage9PostCredits) {
+      scheduleIslandFxHeldTimeout(() => runIfOnIsland(runStage9PostCredits), 2200);
+    }
+    return;
+  }
   showDialogueOnce('seenStage9Ending', STORY.stage9HomecomingEnding, () => {
     // 2026/08/17 修正(バグ): タイマー発火前にステージへ出発すると迷路内で
     // ダイアログが開いてしまう問題を runIfOnIsland() ガードで防ぐ

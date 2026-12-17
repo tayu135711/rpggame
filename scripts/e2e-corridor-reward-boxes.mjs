@@ -86,13 +86,16 @@ try {
       } catch (e) { /* 保存できない環境では既定のまま */ }
     }, saveRaw);
     const ev = (fn, arg) => page.evaluate(fn, arg);
+    const cdp = await ctx.newCDPSession(page);
     async function shot(file) {
       await sleep(350);
-      try {
-        await page.screenshot({ path: file, timeout: 240000 });
-      } catch (e) {
-        check('スクリーンショット ' + path.basename(file), false, String(e && e.message || e).slice(0, 160));
-      }
+      const res = await Promise.race([
+        cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+          .catch((e) => ({ error: String(e && e.message || e).slice(0, 160) })),
+        sleep(240000).then(() => ({ error: 'captureScreenshot timeout' })),
+      ]);
+      if (res && res.data) fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
+      else check('スクリーンショット ' + path.basename(file), false, res && res.error);
     }
     async function dismissPopups() {
       await ev(() => {
@@ -243,11 +246,11 @@ try {
           window.__blowMax.z = Math.max(window.__blowMax.z, window.player.position.z);
           window.__blowMax.y = Math.max(window.__blowMax.y, window.player.position.y);
         }
-        if (performance.now() - t0 < 2600) requestAnimationFrame(sample);
+        if (performance.now() - t0 < 9000) requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
     });
-    await page.click('#corridor-box-modal button[data-box-size="medium"]', { timeout: 60000 });
+    await ev(() => document.querySelector('#corridor-box-modal button[data-box-size="medium"]').click());
     await sleep(500);
     const fxShown = await ev(() => ({
       shown: document.getElementById('corridor-star5-effect').classList.contains('show'),

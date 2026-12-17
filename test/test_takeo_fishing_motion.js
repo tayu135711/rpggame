@@ -4,6 +4,9 @@
    ・構え→投げる→引く→釣り上げる の4拍子が順に現れる
    ・竿が武器パーツとして登録され、糸・針・水しぶき・魚の演出がある
    ・対戦(online-room)でも fishing モーションが通る
+  2026/12/17 修正: 基本技「一本釣りスラッシュ」も同じ釣りモーションにする。
+   恒久仲間・支援ゲスト・旧セーブ復元の3定義と、旧版から slash で届く
+   協力・対戦の再生経路でも、竿・糸・針・魚が出ることを固定する。
 */
 const fs = require('fs');
 const path = require('path');
@@ -52,6 +55,19 @@ check('技の数値は不変 (1.5倍/MP12/足止め25%)',
 check('技のモーションが fishing になっている', skillBlock.includes("motion: 'fishing'"), skillBlock);
 check('SkillMotion 型に fishing がある', configSrc.includes("'guard' | 'fishing'"));
 
+console.log('\n[一本釣りスラッシュ] 基本技も釣りモーション');
+const baseSkillBlocks = (src) => [...src.matchAll(/name: '一本釣りスラッシュ'[\s\S]{0,220}/g)].map(m => m[0]);
+const partyBaseSkills = baseSkillBlocks(read('js/party.ts'));
+const saveBaseSkills = baseSkillBlocks(read('js/save.ts'));
+check('恒久仲間と支援ゲストの基本技が両方 fishing',
+  partyBaseSkills.length === 2 && partyBaseSkills.every(block =>
+    block.includes('dmgMult: 1.35') && block.includes('mpCost: 9') && block.includes("motion: 'fishing'")),
+  partyBaseSkills.join('\n---\n'));
+check('旧セーブから復元したタケオの基本技も fishing',
+  saveBaseSkills.length === 1 && saveBaseSkills.every(block =>
+    block.includes('dmgMult: 1.35') && block.includes('mpCost: 9') && block.includes("motion: 'fishing'")),
+  saveBaseSkills.join('\n---\n'));
+
 console.log('\n[大物一本釣り] 4拍子の流れ');
 const phases = [0.1, 0.4, 0.65, 0.9].map(t => api.fishingMotionPose(t).phase);
 check('構え→投げる→引く→釣り上げる の順', phases.join(',') === 'stance,cast,pull,lift', phases.join(','));
@@ -94,6 +110,12 @@ const onlineSrc = read('js/online-room.ts');
 // fishing が両リストに含まれること自体を確認する形にする。
 check('対戦でも fishing モーションが通る',
   onlineSrc.includes("'guard', 'fishing']") && /'smash', 'fishing', 'dragonClaw', 'dragonRoar'\]/.test(onlineSrc));
+check('旧版の対戦相手から slash で届いても技名で fishing に寄せる',
+  onlineSrc.includes("pvpSkill?.name === '一本釣りスラッシュ' ? 'fishing'"));
+const coopSrc = read('js/coop-battle.ts');
+check('旧版ホストから slash で届いても協力再生で fishing に寄せる',
+  coopSrc.includes("ev.skillName === '一本釣りスラッシュ' ? 'fishing'")
+  && coopSrc.includes("first.skillName === '一本釣りスラッシュ' ? 'fishing'"));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

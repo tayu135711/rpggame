@@ -110,6 +110,10 @@ async function main() {
     await fork2.invoke({ name: '主人公', atk: 10 }, null);
     check('対象がいなくて不発でも使用回数が1戻る', noTargetState.forkUsesRemaining === 2,
       `forkUsesRemaining=${noTargetState.forkUsesRemaining}`);
+
+    const cmd = read('js/battle-commands.ts');
+    const support = cmd.slice(cmd.indexOf('async function executeSupportSkill'), cmd.indexOf('async function executeSkillAttack'));
+    check('支援技の食あたりではフォーク回数を増やさない', !support.includes('forkUsesRemaining'));
   }
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);

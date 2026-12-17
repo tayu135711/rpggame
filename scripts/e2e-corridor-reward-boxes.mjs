@@ -253,14 +253,21 @@ try {
       shown: document.getElementById('corridor-star5-effect').classList.contains('show'),
       particles: document.querySelectorAll('.corridor-star5-particles span').length,
     }));
+    // 撮影が遅い環境でも演出の途中を撮れるよう、演出の時計を止めてから撮る
     await ev(() => {
       const st = document.createElement('style');
       st.id = 'e2e-freeze-fx';
       st.textContent = '#corridor-star5-effect.show, #corridor-star5-effect.show * { animation-play-state: paused !important; }';
       document.head.appendChild(st);
+      window.__origNow = performance.now.bind(performance);
+      const frozen = window.__origNow();
+      performance.now = () => frozen;
     });
     await shot(path.join(OUT, `${view.name}-star5-effect.png`));
-    await ev(() => document.getElementById('e2e-freeze-fx')?.remove());
+    await ev(() => {
+      document.getElementById('e2e-freeze-fx')?.remove();
+      if (window.__origNow) performance.now = window.__origNow;
+    });
     await sleep(1200);
     const fx = await ev((shown) => ({
       ...shown,

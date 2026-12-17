@@ -20694,3 +20694,10 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
 .decoration-editor-meta { display: none; }
 #decoration-editor-status { display: none; }
 .decoration-editor-heading { gap: 8px; }
+
+/* 2026/12/17 変更(実機指摘): もっていない家具を文字が読めるコントラストと配置にする */
+.decoration-picker-card.unowned { background: var(--cream); opacity: 1; border: 2px dashed var(--ink); }
+.decoration-picker-card.unowned .decoration-card-label { color: var(--ink); font-size: 14px; }
+.decoration-picker-card.unowned .decoration-card-meta { color: var(--ink); opacity: 1; font-size: 12px; line-height: 1.3; }
+.decoration-picker-card.unowned .decoration-card-icon { opacity: .55; filter: grayscale(.6); }
+.decoration-picker-list { gap: 8px; }

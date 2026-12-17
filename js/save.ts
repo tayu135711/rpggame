@@ -717,20 +717,40 @@ function preserveUnknownMonster(data: unknown): void {
   const typeName = (data as Record<string, unknown>).typeName;
   if (typeof typeName !== 'string' || !typeName) return;
   try {
-    preservedUnknownMonsters.push(JSON.parse(JSON.stringify(data)));
+    const text = JSON.stringify(data);
+    // 巨大な記録を持ち越すと保存が容量不足で詰むため上限を設ける
+    if (typeof text !== 'string' || text.length > 700 * 1024) return;
+    preservedUnknownMonsters.push(JSON.parse(text));
   } catch (err) { /* JSON化できない記録は持ち越さない */ }
 }
+
+// 2026/12/17 追加(夜間点検): 読み込み専用の旧項目は、折り込み後に書き戻さない。
+// 未知項目として控えると保存のたびに永久に残り続けるため、持ち越しから外す。
+const SAVE_LEGACY_FIELDS = new Set<string>(['bossRush', 'bossRushDefeatedCounts', 'festival']);
 
 /** 読み込んだセーブから未知項目だけを控える(loadGame 成功時に呼ぶ)。 */
 function captureUnknownSaveFields(data: any): void {
   preservedUnknownSaveFields = {};
   if (!data || typeof data !== 'object') return;
+  // 2026/12/17 追加(夜間点検): 巨大な未知項目を持ち越すと、以後の保存が
+  // 容量不足で恒常的に失敗する詰みになる。1項目256KB・合計512KB・64件を
+  // 超える分は持ち越さない(通常の将来項目はこの範囲に収まる想定)。
+  let preservedBytes = 0;
+  let preservedCount = 0;
   for (const key of Object.keys(data)) {
     if (SAVE_KNOWN_FIELDS.has(key)) continue;
+    if (SAVE_LEGACY_FIELDS.has(key)) continue;
     // プロトタイプ汚染につながるキーは持ち越さない
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    if (preservedCount >= 64) break;
     try {
-      preservedUnknownSaveFields[key] = JSON.parse(JSON.stringify(data[key]));
+      const text = JSON.stringify(data[key]);
+      if (typeof text !== 'string') continue;
+      if (text.length > 256 * 1024) continue;
+      if (preservedBytes + text.length > 512 * 1024) continue;
+      preservedUnknownSaveFields[key] = JSON.parse(text);
+      preservedBytes += text.length;
+      preservedCount += 1;
     } catch (err) { /* JSON化できない値は持ち越さない */ }
   }
 }
@@ -1230,7 +1250,9 @@ function migrateSaveData(data: SaveData): SaveData {
       // growth は削除済みの丘の項目。v2以前の旧セーブにだけ残るため any 経由で読む
       const growth = Math.max(0, Math.floor(Number((data.compost as any).growth) || 0));
       if (berries > 0 || nuts > 0 || growth > 0) {
-        if (!data.festival) {
+        // 型が壊れた festival(文字列等)へ代入すると例外で移行が飛ぶため、
+        // オブジェクトでなければ初期値に置き換える
+        if (!data.festival || typeof data.festival !== 'object' || Array.isArray(data.festival)) {
           data.festival = { day: '', servedToday: [], totalServed: 0, claimedStamps: [] };
         }
         const nutStamps = nuts;
@@ -1382,7 +1404,15 @@ function loadGame(showMsg: boolean = true): boolean {
   festivalFruitConversionCoins = 0;
   lookoutRemovalRefundCoins = 0;
   try { data = migrateSaveData(data); }
-  catch (err) { console.warn('マイグレーション失敗（続行）:', err); }
+  catch (err) {
+    // 2026/12/17 修正(夜間点検): 移行が途中で失敗したまま続行すると、変換を
+    // 飛ばした内容が現行版として保存され、換金・返金などが二度と走らなくなる。
+    // 読み込みを止めてセーブ自体は上書きしない(控え復元の案内へ回る)。
+    console.error('マイグレーション失敗:', err);
+    saveLoadFailed = true;
+    saveLoadFailedFutureVersion = false;
+    return false;
+  }
   // 2026/12/10 追加: 未知項目を控えて、次のセーブで落とさないようにする
   captureUnknownSaveFields(data);
 
@@ -2500,6 +2530,10 @@ function isSaneSaveTimestamp(ts: unknown): boolean {
 
 function restoreSaveContent(content: string, successMessage: string): void {
   content = stripSaveBom(content);
+  // 2026/12/17 追加(夜間点検): 例外経路でも置き換え前の状態へ戻せるよう、
+  // 退避前の状態を外側に控える(適用成功後は戻さない)。
+  let restoreSnapshot: { current: string | null; currentValid: boolean; priorBackup: string | null; priorSavedAt: string | null } | null = null;
+  let restoreApplied = false;
   try {
     // 2026/12/04 修正(全面点検): 書き込む前に内容を検証する。以前は無検証で
     // 「現在の本体をバックアップ欄へ退避→渡された内容を本体へ」の順だったため、
@@ -2526,6 +2560,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     if (current) {
       try { currentValid = isValidSaveData(JSON.parse(stripSaveBom(current))); } catch (err) { currentValid = false; }
     }
+    restoreSnapshot = { current, currentValid, priorBackup, priorSavedAt };
     // 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
     // 読み込み自体まで止めない。本体の書き込み失敗は従来どおり失敗として扱う
     // (置き換え前の本体が残るため、ここでは控えを消してまで通さない)。
@@ -2566,6 +2601,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
         const cs = (window as any).CloudSave;
         if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(replaced);
       } catch (err) { /* noop */ }
+      restoreApplied = true;
       updateSaveMeta();
       showToast(successMessage);
       if (typeof renderPartyRoster === 'function') renderPartyRoster();
@@ -2611,6 +2647,28 @@ function restoreSaveContent(content: string, successMessage: string): void {
     }
   } catch (err) {
     console.error('セーブ復元に失敗しました', err);
+    // 2026/12/17 修正(夜間点検): 容量不足などの例外経路でも、適用前なら
+    // 本体・控え・保存時刻を置き換え前の状態へ戻す(適用失敗時と同じ扱い)。
+    if (restoreSnapshot && !restoreApplied) {
+      const snap = restoreSnapshot;
+      try {
+        if (snap.current && snap.currentValid) {
+          localStorage.setItem(SAVE_KEY, snap.current);
+          loadGame(true);
+        } else {
+          localStorage.removeItem(SAVE_KEY);
+        }
+      } catch (rollbackErr) { /* noop */ }
+      try {
+        if (snap.priorBackup) localStorage.setItem(`${SAVE_KEY}_backup`, snap.priorBackup);
+        else localStorage.removeItem(`${SAVE_KEY}_backup`);
+      } catch (rollbackErr) { /* noop */ }
+      try {
+        if (snap.priorSavedAt) localStorage.setItem(`${SAVE_KEY}_savedAt`, snap.priorSavedAt);
+        else localStorage.removeItem(`${SAVE_KEY}_savedAt`);
+      } catch (rollbackErr) { /* noop */ }
+      try { updateSaveMeta(); } catch (rollbackErr) { /* noop */ }
+    }
     showToast('セーブを 戻せませんでした……（ページを再読み込みしてから試してね）');
   }
 }

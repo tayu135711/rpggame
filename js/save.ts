@@ -1975,6 +1975,8 @@ function loadGame(showMsg: boolean = true): boolean {
     '怒りのストーンゴーレム': '怒りのロックチョコゴーレム',
     '飴の大龍': 'おこげ龍',
     '怒りの飴の大龍': '怒りのおこげ龍',
+    // 2026/12/17 改名: 沈んだ海神ベヒモス→海苔塩ポセイドン (ボス撃破回数などの名前記録を新名へ寄せる)
+    '沈んだ海神ベヒモス': '海苔塩ポセイドン',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

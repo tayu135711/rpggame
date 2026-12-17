@@ -132,7 +132,7 @@ if (!bossTable) {
 }
 check('10階はギョロリ大王 (idx80)', bossTable[10] && bossTable[10].typeIdx === 80 && enemyTypes[80].name === 'ギョロリ大王');
 check('20階はカビカビ船長 (idx59)', bossTable[20] && bossTable[20].typeIdx === 59 && enemyTypes[59].name === 'カビカビ船長');
-check('30階は沈んだ海神ベヒモス (表示名の差し替え・新種登録なし)', bossTable[30] && bossTable[30].displayName === '沈んだ海神ベヒモス');
+check('30階は海苔塩ポセイドン (表示名の差し替え・新種登録なし)', bossTable[30] && bossTable[30].displayName === '海苔塩ポセイドン');
 check('ボスの目標HP・攻撃は単調増加', bossTable[10].targetHp < bossTable[20].targetHp && bossTable[20].targetHp < bossTable[30].targetHp
   && bossTable[10].targetAtk < bossTable[20].targetAtk && bossTable[20].targetAtk < bossTable[30].targetAtk);
 let boostOk = true; const boostDetail = [];
@@ -148,7 +148,7 @@ let boostOk = true; const boostDetail = [];
 check('出現倍率でボスのHP・攻撃が目標値へ寄る (±2%)', boostOk, boostDetail.join(' / '));
 check('ボスは isBoss で出現し逃走不可の既存判定に入る', infiniteSrc.includes('isInfiniteBoss') && infiniteSrc.includes('spawnBoss'));
 check('ボスは捕獲不可 (uncatchable 上書き)', infiniteSrc.includes('uncatchable: true'));
-check('沈んだ海神ベヒモスは図鑑の分母を増やさない (ENEMY_TYPES に新種なし)', !enemyTypesSrc.includes('沈んだ海神ベヒモス'));
+check('海苔塩ポセイドンは図鑑の分母を増やさない (ENEMY_TYPES に新種なし)', !enemyTypesSrc.includes('海苔塩ポセイドン'));
 
 // ---- 敵プール ----
 console.log('\n[敵プール]');

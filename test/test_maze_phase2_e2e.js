@@ -159,6 +159,10 @@ function dumpState() {
         enemyHp: (typeof window.currentEnemy === 'function' && window.currentEnemy()) ? (window.currentEnemy().hp + '/' + window.currentEnemy().maxHp) : null,
         potions: (typeof consumables !== 'undefined') ? { potion: consumables.potion || 0, revive: consumables.revive || 0 } : null,
         islandOpenStack: (typeof window.__e2eIslandOpenStack === 'string') ? window.__e2eIslandOpenStack.slice(0, 400) : null,
+        portAnswered: (typeof portPromptAnswered !== 'undefined') ? portPromptAnswered : null,
+        confirmOpen: (typeof confirmDialogOpen !== 'undefined') ? confirmDialogOpen : null,
+        stageSelectOpen: (typeof stageSelectOpen !== 'undefined') ? stageSelectOpen : null,
+        islandPos: (typeof islandPlayer !== 'undefined' && islandPlayer) ? [Math.round(islandPlayer.position.x * 10) / 10, Math.round(islandPlayer.position.z * 10) / 10] : null,
       });
     } catch (e) { return 'dump失敗: ' + e.message; } })()`);
   } catch (e) { return '(状態取得不可)'; }
@@ -575,12 +579,21 @@ async function departToStage(stageNo) {
   await drainDialogues(20000);
   // 2026/12/16 追随: 島案内の遅延表示でスポーンへ戻されることがあるため、
   // 出発確認が出るまで港へ寄せ直す(実プレイで歩き直すのと同じ)。
+  // 2026/12/17 修正(公開runの間欠失敗): 港確認に答えた後は「離れるまで
+  // 再度たずねない」状態(portPromptAnswered)が残り、離れた判定は島の
+  // 更新が回っている間しか拾えない。帰還直後のお祝い演出・会話の間に
+  // 離れて戻ると取りこぼして二度と出なくなるため、確認が出るまで
+  // 実プレイ同様に「離れて戻る」を繰り返す。
   await waitFor('港の出発確認が出る', async () => {
     if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return true;
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { await drainDialogues(8000); return false; }
+    ev(`islandPlayer.position.set(15, 0, 15);`);
+    await sleep(500);
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return true;
     ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
-    return false;
-  }, 30000);
+    await sleep(500);
+    return ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`);
+  }, 45000);
   // 2026/12/17追随: 船解放後は港確認の「はい」が直接出航になったため、
   // ステージ選択へ進むときは3つ目の「ステージをえらぶ」を押す。
   const portAlt = document.getElementById('btn-generic-confirm-alt');

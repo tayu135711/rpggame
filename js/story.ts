@@ -3415,6 +3415,54 @@ function getBossRematchLines(stageNo: number): DialogueLine[] | null {
 }
 window.getBossRematchLines = getBossRematchLines;
 
+/**
+ * ボス登場カードの肩書きと一言(2026/12/18 追加、ユーザー要望)。
+ * 会話が終わって戦闘が始まる直前に、名前を大きく叩きつけたあと
+ * 肩書き→一言の順に出す魅せる画面(battle-ui.ts の showBossIntroCard)。
+ * 一言は各ボスの導入会話にある既存のセリフから短いものを選んだ。
+ * 肩書きは図鑑「設定」(monster-lore.ts)と登場キャプション
+ * (battle-effects.ts の BOSS_ENTRANCE_PROFILES)の既存文言から作った短い二つ名で、
+ * 新しい設定は増やしていない。名前は敵データ側の名前をそのまま使う。
+ */
+interface BossIntroCardText { title: string; quote: string; }
+const BOSS_INTRO_CARDS: Record<number, BossIntroCardText> = {
+  1: { title: '祝われなかった誕生日の主役', quote: '誰だ、余の眠りを妨げる奴はー！' },
+  2: { title: '倉庫で眠り続けた非常食の将軍', quote: 'わがしのしまの ほこりにかけて、退くわけには いかぬ。' },
+  3: { title: 'フルーツの山の頂に立つ将軍', quote: 'フルーツしまの誇り、そう容易くは渡せぬ。' },
+  4: { title: '荒波を割るカニ軍団の長', quote: 'だが 誰が来ようと、この波打ちぎわは 通さぬ！' },
+  5: { title: '幻の水面に立つ海の精霊', quote: 'よく ここまで たどり着いたね。' },
+  6: { title: '深い潮の底から迫る大王', quote: '……この殻を 割れるだけの覚悟が、お前にあるか？' },
+  7: { title: '灼熱の海に現れる溶岩の王', quote: 'でででででーーーんだー。' },
+  8: { title: '静寂を破って目覚める将軍', quote: 'ふわぁ……眠りを 妨害されると腹立つなぁ〜' },
+  9: { title: '深海の玉座に座る城の主', quote: '……ここまで 来たか、ちいさき者よ。' },
+  11: { title: '闇の奥で目覚める独占の主', quote: 'いざ、いただきます……ではなく、勝負といこう！' },
+  12: { title: '森の奥から現れるライダー', quote: '……なんだ！？このガマガエルのイカした財布は俺様のだ！！！' },
+  13: { title: '記憶の夕焼けに立つ甘い影', quote: '甘さ勝負の続きよ。あたしの方が甘いって、今度こそ証明してあげるんだから！' },
+  14: { title: '冷たい光の中に現れるひめ', quote: 'あら、いらっしゃい。冷やしておけば、食べ物は安心でしょう？' },
+  15: { title: '乾いた風の中に立つ門の守り手', quote: 'ここは通さぬ。乾かせば、菌は増えぬ。それが、わしの守りじゃ！' },
+  16: { title: '龍の谷の熱を送り続けた精', quote: 'ようこそ、龍の谷へ。ここの熱が、ずっと菌王を封じてきたんだ。' },
+  17: { title: '船乗りの体に巣くった寄生虫', quote: 'よくぞ ここまで来た……。' },
+  101: { title: 'カビた難破船の船長', quote: 'ワシらは、食べてもらえず、忘れられ、カビた者の船だ。今さら、遅いわ！' },
+  102: { title: '忘れられた倉庫の大佐', quote: '教えるのは簡単だ。守るのが難しいのだ！' },
+  103: { title: '焼きたての香りを守る元帥', quote: 'ふぁ……威勢がいいねぇ。じゃあ、香りを守る力、見せてくれ……。' },
+  104: { title: '星くずの宇宙で冷凍庫を守る番人', quote: '……何を言う。凍らせれば、永遠に新鮮なはずだ！' },
+  105: { title: 'うらみの海溝から迫る大王', quote: 'ワシら魚は、食べられるために生きているのではない。むだにされるために、なおさらだ' },
+};
+
+/** 裏ボス・EXボスの登場カード(肩書き・一言は各自の導入セリフから) */
+const BOSS_INTRO_CARD_SPECIAL: Record<string, BossIntroCardText> = {
+  dragon: { title: '龍の谷でいちばん強い者', quote: 'よい目だ。ならば、うねりを見せよう！' },
+  golem: { title: '森の番人', quote: '……森の 番人は、眠りを じゃまされることを きらう。' },
+  ex: { title: '怒りの姿', quote: '怒りの姿で、もう一度 戦わせてもらうぞ！' },
+};
+
+/** ステージ番号からボス登場カードの肩書き・一言を取得する。無ければnull */
+function getBossIntroCard(stageNo: number): BossIntroCardText | null {
+  return BOSS_INTRO_CARDS[stageNo] || null;
+}
+window.getBossIntroCard = getBossIntroCard;
+window.BOSS_INTRO_CARD_SPECIAL = BOSS_INTRO_CARD_SPECIAL;
+
 /** EXボス再戦時の短いセリフ(2026/12/17 追加) */
 function getExBossRematchLines(exIdx: number): DialogueLine[] {
   const ex = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[exIdx] : null;

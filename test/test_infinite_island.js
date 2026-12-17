@@ -433,7 +433,7 @@ check('島帰還で挑戦中断・感謝シーンの配線', islandStage.include
 check('図鑑の記録行', islandDex.includes('infiniteDexRecordLine'));
 check('セーブ任意項目 infiniteIsland', save.includes('infiniteIsland?:') && save.includes('getInfiniteSaveState') && save.includes('restoreInfiniteSaveState'));
 check('航行: 霧の島の近接・入場・海図マーカー', sailing.includes('infiniteIslandGateUpdate') && sailing.includes('sailEnterInfiniteIsland') && sailing.includes("kind: 'infinite'") && sailing.includes('無限の島'));
-check('BGMは既存曲の流用 (stage18・boss18)', config.includes("stage18:    'audio/haunted_house.bin'") && config.includes("boss18:     'audio/strong_enemy.bin'"));
+check('BGMは既存曲の流用 (stage18・boss18)', config.includes("stage18:    'audio/mysterious_forest.bin'") && config.includes("boss18:     'audio/strong_enemy.bin'"));
 check('STAGE_MOB_TYPE_IDX[18] がある', /18:\s*\[43, 44, 46, 47, 49, 50, 56, 57, 58, 77, 78, 79\]/.test(config));
 check('しんかいのくつは効果つき装備として登録', config.includes("key: 'abyssShoes'") && config.includes("effectId: 'startSpdBuff'"));
 check('しんかいのくつは宝箱・店のプールに入らない', (() => {

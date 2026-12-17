@@ -1400,7 +1400,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     if (modalBox) {
       modalBox.style.width = 'min(680px, 100%)';
       if (compactLayout) {
-        modalBox.style.padding = '6px 14px';
+        modalBox.style.padding = '4px 14px';
         const heading = modalBox.querySelector('h2') as HTMLElement | null;
         if (heading) { heading.style.fontSize = '16px'; heading.style.margin = '0 0 2px'; }
       }
@@ -1435,7 +1435,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         sameEl.textContent = compactLayout && recommended
           ? `同じところ：${sameParts.join('／')}　おすすめ：「${recommended === 'local' ? 'この端末の続き' : '保存された続き'}」（${recommendedReason}）`
           : `同じところ：${sameParts.join('／')}`;
-        sameEl.style.cssText = compactLayout ? 'font-size:11px;line-height:1.35;margin:0 0 4px;text-align:center;opacity:0.9;' : 'font-size:13px;line-height:1.6;margin:0 0 8px;text-align:center;opacity:0.9;';
+        sameEl.style.cssText = compactLayout ? 'font-size:12px;line-height:1.3;margin:0 0 4px;text-align:center;opacity:0.9;' : 'font-size:13px;line-height:1.6;margin:0 0 8px;text-align:center;opacity:0.9;';
         modal.body.append(sameEl);
       }
       if (recommended && !(compactLayout && sameParts.length)) {
@@ -1467,7 +1467,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         for (const b of badges) {
           const chip = document.createElement('span');
           chip.textContent = b;
-          chip.style.cssText = compactLayout ? 'font-size:11px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:1px 6px;' : 'font-size:12px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:2px 8px;';
+          chip.style.cssText = compactLayout ? 'font-size:12px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:1px 6px;' : 'font-size:12px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:2px 8px;';
           badgeEl.append(chip);
         }
         card.append(badgeEl);
@@ -1486,7 +1486,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       for (const { label, value, differs } of rows) {
         const row = document.createElement('div');
         row.style.cssText = compactLayout
-          ? `display:flex;justify-content:space-between;gap:8px;font-size:11px;margin:1px 0;padding:1px 6px;border-radius:6px;${differs ? 'background:rgba(255,213,79,0.18);' : ''}`
+          ? `display:flex;justify-content:space-between;gap:8px;font-size:12px;margin:1px 0;padding:1px 6px;border-radius:6px;${differs ? 'background:rgba(255,213,79,0.18);' : ''}`
           : differs
             ? 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;border-radius:6px;background:rgba(255,213,79,0.18);'
             : 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;';
@@ -1496,7 +1496,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         card.append(row);
       }
       const btn = cloudModalButton(buttonLabel, onPick);
-      if (compactLayout) { btn.style.marginTop = '5px'; btn.style.padding = '5px 10px'; }
+      if (compactLayout) { btn.style.marginTop = '4px'; btn.style.padding = '4px 10px'; }
       card.append(btn);
       cards.append(card);
       return btn;
@@ -1619,7 +1619,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
 
     const note = document.createElement('p');
     note.textContent = compactLayout ? '選ばなかった続きも、保存の記録として残ります。' : '選ばなかった続きも、保存の記録として残ります。迷ったら「あとで決める」を押して、そのまま遊べます。';
-    note.style.cssText = compactLayout ? 'font-size:10px;opacity:0.85;margin:5px 0 0;text-align:center;' : 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
+    note.style.cssText = compactLayout ? 'font-size:12px;opacity:0.85;margin:4px 0 0;text-align:center;' : 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
     modal.body.append(note);
     // 2026/12/16 追加: 通信できないとき等に閉じて遊び続けられる出口。
     // 競合状態は保持し、設定の「今すぐ保存」から選択画面へ戻れる。
@@ -1629,7 +1629,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       cloudConflictPending = true;
       cloudSetStatus('conflict');
     });
-    if (compactLayout) { laterBtn.style.marginTop = '5px'; laterBtn.style.padding = '5px 10px'; }
+    if (compactLayout) { laterBtn.style.marginTop = '4px'; laterBtn.style.padding = '4px 10px'; }
     modal.body.append(laterBtn);
 
     (recommended === 'local' ? localBtn : serverBtn).focus();

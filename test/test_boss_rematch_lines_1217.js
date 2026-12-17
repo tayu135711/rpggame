@@ -36,9 +36,9 @@ check('再戦セリフは初回会話を繰り返さない経路(alreadySeen)で
 check('再戦セリフのあとは通常の戦闘開始へ進む',
   battleUi.includes('window.showDialogue(rematchLines') && battleUi.includes('finishIntro();'));
 
-check('門前でも再戦セリフを挟む(視点切り替えの演出つき)',
-  main.includes('getBossRematchLines(currentStageNo)') && main.includes('startBossGateDialogueStaging(gate, currentStageNo, speakerNames)'));
-check('門前で出した再戦セリフを戦闘で繰り返さない',
+check('ボスのフィールドでも再戦セリフを挟む(視点切り替えの演出つき)',
+  main.includes('getBossRematchLines(currentStageNo)') && main.includes('startBossArenaDialogueStaging(boss, speakerNames)'));
+check('フィールドで出した再戦セリフを戦闘で繰り返さない',
   main.includes('__rematchLineShownForStage') && battleUi.includes('gateAlreadyShowed'));
 
 console.log(`\n結果: ${pass} passed, ${fail} failed`);

@@ -57,6 +57,7 @@ const dialogueState = () => safeEval(() => ({
   name: document.getElementById('dialogue-name')?.textContent || '',
   text: document.getElementById('dialogue-text')?.textContent || '',
   confirm: window.confirmDialogOpen === true,
+  battle: typeof battleState !== 'undefined' && !!battleState,
   view: window.__bossDialogueStaging ? window.__bossDialogueStaging.view : null,
 }));
 try {
@@ -133,12 +134,26 @@ try {
       if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
     }
     document.querySelectorAll('.modal-overlay, .game-modal').forEach((el) => { if (el instanceof HTMLElement) el.style.display = 'none'; });
-    if (typeof enemies !== 'undefined') enemies.forEach((e) => { e.alive = false; if (e.mesh) e.mesh.visible = false; });
+    if (typeof enemies !== 'undefined') enemies.forEach((e) => { if (!e.isBoss) { e.alive = false; if (e.mesh) e.mesh.visible = false; } });
     if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null) {
       bossGate.promptAnswered = false;
       player.position.set(bossGate.x, 0, bossGate.z + 1.7);
       player.rotation.y = Math.PI;
     }
+  });
+  // ゲート確認で「はい」→ボスのフィールドへ
+  for (let i = 0; i < 60; i++) {
+    const st0 = await dialogueState();
+    if (st0.confirm) break;
+    if (st0.open) await safeEval(() => window.advanceDialogue());
+    await sleep(500);
+  }
+  await safeEval(() => document.getElementById('btn-generic-confirm-yes')?.click());
+  await sleep(2500);
+  // ボスの近くへ寄って再戦セリフを開く
+  await safeEval(() => {
+    const b = (typeof enemies !== 'undefined') ? enemies.find((e) => e.isBoss && e.alive) : null;
+    if (b && b.mesh) player.position.set(b.mesh.position.x, 0, b.mesh.position.z + 3.2);
   });
   let st = null;
   for (let i = 0; i < 120; i++) {
@@ -160,13 +175,13 @@ try {
   await safeEval(() => window.advanceDialogue());
   for (let i = 0; i < 40; i++) {
     st = await dialogueState();
-    if (st.confirm) break;
+    if (st.battle) break;
     if (st.open) await safeEval(() => window.advanceDialogue());
     await sleep(500);
   }
-  check('confirm-after-rematch', !!st && st.confirm === true, JSON.stringify(st));
+  check('battle-after-rematch', !!st && st.battle === true, JSON.stringify(st));
   await sleep(800);
-  await shot('03-confirm');
+  await shot('03-battle');
 } catch (e) {
   check('script-completed', false, String(e && e.message || e));
   await shot('error').catch(() => {});

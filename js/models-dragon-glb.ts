@@ -292,19 +292,31 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
       const loader = new THREE.GLTFLoader();
       loader.load(DRAGON_GLB_URL, (gltf: any) => {
         // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
-        // 失敗扱いにして手組みモデルのまま続ける。
-        if (!gltf || !gltf.scene) {
+        // 失敗扱いにして手組みモデルのまま続ける。読み込み後の処理に失敗しても、
+        // 未処理の例外で固まらず手組み姿で続ける。
+        try {
+          if (!gltf || !gltf.scene) {
+            dragonGlbFailed = true;
+            dragonPendingModels.clear();
+            resolve(null);
+            return;
+          }
+          dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
+        } catch (_e) {
+          dragonGlbAsset = null;
           dragonGlbFailed = true;
           dragonPendingModels.clear();
           resolve(null);
           return;
         }
-        dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
         // 待っていたモデルへ中身を差し替える。ただし戦闘中は差し替えない
         // (2026/12/13 ユーザー確認: 間に合わなければ最後まで手組みモデルの
         // まま戦う)。戦闘モデルはそのまま残し、次に作るモデルからGLBになる。
         // 差し替え側の例外で素材自体を使えなくしたり待ち合わせを固めたりしない。
-        try { flushDragonPendingModels(); } catch (_e) { /* 手組み姿のまま続く */ }
+        try { flushDragonPendingModels(); } catch (_e) {
+          // 差し替えに失敗した待ちモデルは手組みのまま。素材自体は次回から使える
+          dragonPendingModels.clear();
+        }
         resolve(dragonGlbAsset);
       }, undefined, () => {
         dragonGlbFailed = true;

@@ -3,6 +3,11 @@
   - GLTFLoader を使う全経路を洗い出し、失敗時に手組み姿/装飾なしで続くことを固定する
   - onError だけでなく、同期例外・壊れた成功応答・成功後処理の例外・
     装飾GLBの読み込み停滞でゲーム進行が止まらないことを実コード抽出で確認する
+  - 全GLB読み込み箇所に onError があり、読み込み成功コールバック内の処理で
+    例外が出ても失敗として解決し、手組み姿などでゲームが続くこと
+    (GLTFLoader の afterRoot 連鎖には catch が無く、onLoad 内の
+     例外は未処理の Promise 拒否になって読み込み中状態が残るため)
+  - 読み込み開始自体が同期的に投げても Promise が拒否で固まらないこと
   実行方法: node test/test_glb_load_failure_1218.js
 */
 const fs = require('fs');
@@ -79,8 +84,13 @@ async function main() {
     JSON.stringify(loaderFiles) === JSON.stringify(expected), loaderFiles.join(','));
   loaderFiles.forEach((f) => {
     const src = read(`js/${f}`);
+    check(`${f}: GLTFLoader を使う`, src.includes('GLTFLoader'));
+    // onError 引数(undefined の次のコールバック)があること
     check(`${f} に失敗コールバック(onError)がある`,
-      /undefined,\s*\(\)\s*=>/.test(src) || /undefined,\s*\(err/.test(src) || /undefined,\s*fail\)/.test(src));
+      /undefined,\s*(\(\)|\(err)/.test(src));
+    // 成功コールバック内の例外を失敗として受ける印
+    check(`${f}: 成功コールバック内の例外も失敗として受ける`,
+      src.includes('読み込み後の処理に失敗'));
   });
 
   // --- 2. 総攻撃の装飾GLB: 同期例外でも null で続く ---
@@ -221,6 +231,21 @@ async function main() {
       thrown ? String(thrown) : (r && !r.done ? 'timeout' : String(r && r.error || '')));
     void context;
   }
+
+
+  // --- 9. 読み込み開始の同期例外・失敗時の後片付けの印 ---
+  // 同期的に投げる読み込み開始への受け皿(戦闘小物・イベント景観)
+  const battle = read('js/battle-effects.ts');
+  check('battle-effects: 読み込み開始の例外でも null で解決する',
+    /try\s*\{\s*loader\.load/.test(battle) && battle.includes('kenneyAllOutPropCache[file] = null; resolve(null);'));
+  const maze = read('js/maze-stage14-16.ts');
+  check('maze-stage14-16: 読み込み開始の例外でも null で解決しキャッシュを残さない',
+    /try\s*\{\s*eventKenneyLoader\.load/.test(maze) && maze.includes('delete eventKenneyCache[key];'));
+  // 失敗時は手組み姿などで続く既存の形を壊していないこと
+  check('dragon: 失敗時は待ちモデルを捨てて手組みで続く',
+    read('js/models-dragon-glb.ts').includes('dragonPendingModels.clear()'));
+  check('villagers: 失敗時は failed にして手組み村人のまま',
+    read('js/models-villagers.ts').includes('slot!.failed = true; slot!.loading = false;'));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

@@ -10077,7 +10077,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   top: 50%;
   height: min(58vmin, 340px);
   transform: translateY(-50%) skewY(-3deg);
-  background: linear-gradient(100deg, rgba(20,15,20,0.92), var(--boss-card-color) 92%);
+  /* 中央の肩書き(金文字)が帯の金色に埋もれないよう、中央までは暗く保つ */
+  background: linear-gradient(100deg, rgba(20,15,20,0.94), rgba(20,15,20,0.62) 58%, var(--boss-card-color) 112%);
   border-top: 3px solid var(--ink);
   border-bottom: 3px solid var(--ink);
   box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 0 30px var(--boss-card-color);

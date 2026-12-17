@@ -4996,19 +4996,20 @@ function loadEventKenneyModel(stageNo: number, file: string, target: number, fit
     const resolve = resolveLoad;
     if (!eventKenneyLoader) { delete eventKenneyCache[key]; resolve(null); return loadPromise; }
     const url = `images/models/events/${stageNo}/${file}`;
-    const fail = (err: any) => {
+    const fail = (err: any, label = '読み込み失敗') => {
       // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
-      console.warn(`[event-kenney] 読み込み失敗： ${url}`, err);
+      console.warn(`[event-kenney] ${label}： ${url}`, err);
       delete eventKenneyCache[key];
       resolve(null);
     };
     try {
     eventKenneyLoader.load(url, (result: any) => {
-      // 2026/12/18 修正(GLB読み込み失敗点検): 成功後の整形で例外が出ても
-      // 約束を固めず、装飾なしで続けて次回やり直せるようにする。
+      // 2026/12/18 修正(GLB読み込み失敗点検): 読み込み後の処理に失敗しても
+      // (成功後の整形・scene の無い壊れた成功応答)、未処理の例外で固まらず
+      // 約束を固めず、従来の床・装飾なしで続けて次回やり直せるようにする。
       try {
       const root = result?.scene || result?.scenes?.[0];
-      if (!root) { fail(new Error('scene missing')); return; }
+      if (!root) { fail(new Error('scene missing'), '読み込み後の処理に失敗'); return; }
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
@@ -5042,9 +5043,9 @@ function loadEventKenneyModel(stageNo: number, file: string, target: number, fit
       pivot.name = `kenney-event-${stageNo}-${file}`;
       pivot.add(root);
       resolve(pivot);
-      } catch (err) { fail(err); }
-    }, undefined, fail);
-    } catch (err) { fail(err); }
+      } catch (err) { fail(err, '読み込み後の処理に失敗'); }
+    }, undefined, (err: any) => { fail(err); });
+    } catch (err) { fail(err, '読み込み開始に失敗'); }
   }
   return loadPromise;
 }

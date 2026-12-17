@@ -192,9 +192,17 @@ function loadKenneyGlbAsset(key: string): void {
       (gltf: any) => {
         // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
         // 失敗扱いにして手組み姿で続け、読み込みを繰り返さない。
-        if (!gltf || !gltf.scene) { slot!.failed = true; slot!.loading = false; return; }
-        slot!.scene = gltf.scene; slot!.clips = gltf.animations || []; slot!.loading = false;
+        // 読み込み後の処理に失敗しても、未処理の例外で固まらず手組み姿で続ける。
+        try {
+          if (!gltf || !gltf.scene) { slot!.failed = true; slot!.loading = false; return; }
+          slot!.scene = gltf.scene; slot!.clips = gltf.animations || []; slot!.loading = false;
+        } catch (_e) {
+          slot!.scene = null; slot!.clips = [];
+          slot!.failed = true; slot!.loading = false;
+          return;
+        }
         // 差し替え側の例外で読み込み完了処理自体を落とさない(手組み姿のまま続く)。
+        // 素材自体は届いているので捨てず、表示の作り直しは次の機会に任せる。
         try { refreshKenneyIslandPets(); } catch (_e) { /* noop */ }
         // 会話中など島/村人更新が止まっている間でも、到着時点で常駐表示を
         // 素材姿へそろえる(戦闘中は refresh 側のガードで差し替えない)。

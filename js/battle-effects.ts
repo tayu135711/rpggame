@@ -182,11 +182,14 @@ function loadKenneyAllOutProp(file: string): Promise<any | null> {
   } catch (_e) { loader = null; }
   if (!loader) { kenneyAllOutPropCache[file] = null; return Promise.resolve(null); }
   kenneyAllOutPropLoads[file] = new Promise((resolve) => {
+    // 読み込み後の処理に失敗しても、未処理の例外で固まらず小物なしで続ける
     try {
       loader.load(`images/models/battle/${file}`, (result: any) => {
-        const source = result?.scene || result?.scenes?.[0] || null;
-        kenneyAllOutPropCache[file] = source;
-        resolve(source);
+        try {
+          const source = result?.scene || result?.scenes?.[0] || null;
+          kenneyAllOutPropCache[file] = source;
+          resolve(source);
+        } catch (_e) { kenneyAllOutPropCache[file] = null; resolve(null); }
       }, undefined, () => { kenneyAllOutPropCache[file] = null; resolve(null); });
     } catch (_e) { kenneyAllOutPropCache[file] = null; resolve(null); }
   });

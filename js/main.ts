@@ -1392,7 +1392,9 @@ function updateBossArenaIntroDialogue(): void {
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (typeof encounterLocked !== 'undefined' && encounterLocked) return;
   if (typeof currentStageNo !== 'number') return;
-  if (typeof storyFlags !== 'undefined' && storyFlags[`seenBossIntro_stage${currentStageNo}`]) return;
+  // 2026/12/17 追加(ユーザー要望): 初回会話を見たあとでも、一度倒したボスへの
+  // 再戦では各ボス専用の短い再戦セリフを挟む。倒していない相手には出さない。
+  const introSeen = typeof storyFlags !== 'undefined' && !!storyFlags[`seenBossIntro_stage${currentStageNo}`];
   if (typeof (window as any).getBossIntroLines !== 'function') return;
   if (typeof (window as any).showDialogueOnce !== 'function') return;
   const bossIdx = (typeof (window as any).bossDialogueTypeIdxForStage === 'function')
@@ -1405,7 +1407,16 @@ function updateBossArenaIntroDialogue(): void {
   if (!boss || (boss as any).arenaIntroDialogueStarted) return;
   const dist = Math.hypot(player.position.x - boss.mesh.position.x, player.position.z - boss.mesh.position.z);
   if (dist >= 4.8) return;
-  let lines = (window as any).getBossIntroLines(currentStageNo);
+  let lines = introSeen
+    ? (typeof (window as any).getBossRematchLines === 'function'
+      ? (window as any).getBossRematchLines(currentStageNo) : null)
+    : (window as any).getBossIntroLines(currentStageNo);
+  if (introSeen) {
+    const rematchBossName = lines && lines[0] ? lines[0].name : '';
+    const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+      ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
+    if (defeatCount < 1) return;
+  }
   // タケオ不在時はタケオのセリフを出さない
   if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath
     && !(typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')))) {
@@ -1417,11 +1428,19 @@ function updateBossArenaIntroDialogue(): void {
     .filter((l: any) => l && typeof l.name === 'string' && l.name)
     .map((l: any) => l.name);
   startBossArenaDialogueStaging(boss, speakerNames);
-  (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
+  const afterDialogue = () => {
     // 会話が終わったらそのまま戦闘へ。カメラは退場の動きで戻りながら
     // エンカウントの暗転へつながる。
     if (typeof triggerEncounter === 'function') triggerEncounter(boss);
-  });
+  };
+  if (introSeen) {
+    // 再戦セリフは毎回出す(既読フラグは初回会話のものなので触らない)。
+    // 戦闘側で繰り返さないよう、出したステージを覚えておく。
+    (window as any).__rematchLineShownForStage = currentStageNo;
+    (window as any).showDialogue(lines, afterDialogue);
+  } else {
+    (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, afterDialogue);
+  }
 }
 if (typeof window !== 'undefined') (window as any).updateBossArenaIntroDialogue = updateBossArenaIntroDialogue;
 

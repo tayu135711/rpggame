@@ -2298,8 +2298,33 @@ function startBattle(enemy: BattleEnemy): void {
           });
         };
         const afterEntrance = () => {
-          // 2回目以降は会話を全部とばしてそのまま戦闘開始(今まで通り)。
+          // 2回目以降は初回会話を繰り返さない。ただし一度倒したボスへの再戦では、
+          // 各ボス専用の短い再戦セリフを挟む(2026/12/17 追加、ユーザー要望)。
           if (alreadySeen) {
+            const rematchBossName = (enemy as any)?.type?.name || '';
+            const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+              ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
+            const gateAlreadyShowed = (window as any).__rematchLineShownForStage === stageNo;
+            if (gateAlreadyShowed) (window as any).__rematchLineShownForStage = null;
+            const rematchLines = defeatCount >= 1 && !gateAlreadyShowed
+              ? (isExBoss
+                ? (typeof (window as any).getExBossRematchLines === 'function'
+                  ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
+                : (typeof (window as any).getBossRematchLines === 'function'
+                  ? (window as any).getBossRematchLines(stageNo) : null))
+              : null;
+            if (rematchLines && rematchLines.length && typeof window.showDialogue === 'function') {
+              (window as any).onDialogueLineShown = (speaker: string) => {
+                focusCameraOnDialogueSpeaker(speaker, rematchBossName);
+              };
+              const dialogueBox = document.getElementById('dialogue-box');
+              if (isBossTalk && dialogueBox) dialogueBox.classList.add('boss-talk');
+              window.showDialogue(rematchLines, () => {
+                if (dialogueBox) dialogueBox.classList.remove('boss-talk');
+                finishIntro();
+              });
+              return;
+            }
             if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
             startRound();
             return;

@@ -2683,6 +2683,7 @@ function animate() {
         else showGateConfirm();
       } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && ((player.position.z - gateZ) > 1.6 || Math.abs(player.position.x - gateX) > 1.6)))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
+        (gate as any).rematchShown = false; // 再戦セリフも次に近づいたとき出せるようにする
       }
     }
 
@@ -3804,6 +3805,33 @@ function showGateConfirm() {
         startBossGateDialogueStaging(gate, currentStageNo, speakerNames);
       }
       (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, () => {
+        gate.promptAnswered = false;
+        showGateConfirm();
+      });
+      return;
+    }
+  }
+  // 2026/12/17 追加(ユーザー要望): 一度倒したボスへの再戦では、初回会話は
+  // 繰り返さず、各ボス専用の短い再戦セリフを門前で挟んでから確認へ進む。
+  if (gate.kind !== 'stairs' && typeof currentStageNo === 'number'
+    && !(gate as any).rematchShown
+    && typeof storyFlags !== 'undefined' && storyFlags[`seenBossIntro_stage${currentStageNo}`]
+    && typeof (window as any).getBossRematchLines === 'function'
+    && typeof (window as any).showDialogue === 'function') {
+    const rematchLines = (window as any).getBossRematchLines(currentStageNo);
+    const rematchBossName = rematchLines && rematchLines[0] ? rematchLines[0].name : '';
+    const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+      ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
+    if (rematchLines && rematchLines.length && defeatCount >= 1) {
+      (gate as any).rematchShown = true;
+      (window as any).__rematchLineShownForStage = currentStageNo;
+      if (!gate.kind || gate.kind === 'boss') {
+        const speakerNames = rematchLines
+          .filter((l: any) => l && typeof l.name === 'string' && l.name)
+          .map((l: any) => l.name);
+        startBossGateDialogueStaging(gate, currentStageNo, speakerNames);
+      }
+      (window as any).showDialogue(rematchLines, () => {
         gate.promptAnswered = false;
         showGateConfirm();
       });

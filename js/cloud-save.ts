@@ -1193,6 +1193,31 @@ function cloudSavesSubstantivelyEqual(a: string | null, b: string | null): boole
 }
 
 /**
+ * 2026/12/17 夜間点検: 違いがコイン・ダイヤ・胃袋（と保存時刻などの
+ * メタデータ）だけかどうか。正規化したセーブ全体からこの3項目を除いて
+ * 比べるため、装備・消耗品・家具・図鑑・受取記録・ストーリーフラグなど
+ * 要約に出ない進行に差がある場合は false になる。
+ * 要約一致だけで自動採用すると、要約に出ない進行を黙って捨てていた。
+ */
+function cloudSavesDifferOnlySmallValues(a: string | null, b: string | null): boolean {
+  const ca = cloudCanonicalSave(a);
+  const cb = cloudCanonicalSave(b);
+  if (ca === null || cb === null) return false;
+  try {
+    const da = JSON.parse(ca);
+    const db = JSON.parse(cb);
+    for (const d of [da, db]) {
+      delete d.coins;
+      delete d.diamonds;
+      delete d.stamina;
+    }
+    return cloudStableStringify(da) === cloudStableStringify(db);
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
  * 2026/12/17 追加(実機報告対策): 進み具合の要約が一致するか。
  * 到達ステージ・主人公レベル・証・パーティ・ボックス・開けた宝箱まで
  * 一致した場合だけ true。保存日時は比べない。
@@ -1395,10 +1420,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
 
     // 2026/12/17 追加(実機報告対策): 進み具合(到達・レベル・証・仲間・
     // 宝箱)が同じで、違いが日時とコイン・ダイヤ・胃袋のような上下する
-    // 値だけの場合は、細かい内容に差があっても選ばせず、あとで保存した
+    // 値だけの場合は選ばせず、あとで保存した
     // 方を自動で使う。日時が信用できない場合や同時刻の場合は自動で
     // 決めず、下の選択モーダルで選んでもらう。
-    if (both && cloudSaveSummariesMatchExceptTime(localSummary, serverSummary)
+    if (both && serverSaveData && cloudSaveSummariesMatchExceptTime(localSummary, serverSummary)
+      && cloudSavesDifferOnlySmallValues(cloudLocalSaveData(), serverSaveData)
       && cloudIsPlausibleSaveTimeForOrder(localSummary!.savedAt)
       && cloudIsPlausibleSaveTimeForOrder(serverSummary!.savedAt)
       && localSummary!.savedAt !== serverSummary!.savedAt) {
@@ -1461,9 +1487,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     }
     if (both) {
       const diffEl = document.createElement('p');
+      const hasHiddenDiff = !!(serverSaveData
+        && !cloudSavesDifferOnlySmallValues(cloudLocalSaveData(), serverSaveData));
       diffEl.textContent = progressDifferingRows.length
         ? `ちがいは「${progressDifferingRows.map((r) => r.label).join('・')}」だけです。`
-        : '進み具合は同じです。';
+        : (hasHiddenDiff ? '持ち物や記録に違いがあります。' : '進み具合は同じです。');
       diffEl.style.cssText = compactLayout ? 'font-size:13px;font-weight:700;line-height:1.4;margin:0 0 6px;text-align:center;' : 'font-size:15px;font-weight:700;line-height:1.6;margin:0 0 12px;text-align:center;';
       modal.body.append(diffEl);
     }
@@ -2080,7 +2108,9 @@ async function cloudRedeemOnce(code: string): Promise<boolean> {
   // 形式が明らかに違う入力は通信せずに案内する(試行回数を消費しない)。
   const normalizedInput = cloudNormalizeTransferCode(code);
   if (normalizedInput.replace(/-/g, '').length !== 16) {
-    showToast('引き継ぎコードは 16文字です。入力を 確認してください');
+    // 2026/12/17 修正(夜間点検): 部屋コード(6文字)と取り違えた入力でも、
+    // どこで発行したコードか分かる案内にする。
+    showToast('引き継ぎコードは 16文字です。前の端末で発行したコードを 確認してください');
     return false;
   }
   try {
@@ -2091,11 +2121,15 @@ async function cloudRedeemOnce(code: string): Promise<boolean> {
       // エラーを「コードが違う」と表示しない(正しいコードの再発行で
       // 旧コードを無効化する誤誘導になるため)。
       if (result.status === 429) {
-        showToast('試行回数が 多すぎます。少し待ってから 試してください');
+        // 2026/12/17 修正(夜間点検): 失敗上限は10分窓のため、待ち時間の目安と
+        // コード自体は無効になっていないこと(再発行しないでよいこと)を伝える。
+        showToast('引き継ぎの試行回数が 多すぎます。10分ほど待ってから、同じコードで 試してください。コードは無効になっていません');
       } else if (result.status === 503 || result.status === 0 || result.status >= 500) {
         showToast('いま引き継ぎできません。少し待ってから、同じコードで もう一度 試してください');
       } else {
-        showToast('引き継ぎコードが 正しくありません');
+        // 2026/12/17 修正(夜間点検): 無効・使用済み・期限切れは区別しない
+        // (総当たり対策)まま、次に何をすればいいかを案内する。
+        showToast('引き継ぎコードが 正しくありません。入力を 確認してください。合っている場合は、使用済み・期限切れ・再発行で無効になった可能性があります。前の端末で新しいコードを発行してください');
       }
       return false;
     }
@@ -2108,7 +2142,7 @@ async function cloudRedeemOnce(code: string): Promise<boolean> {
     cloudSaveState(cloudState);
     return cloudConfirmPending(true);
   } catch (err) {
-    showToast('通信に 失敗しました。もう一度 試してください');
+    showToast('通信に 失敗しました。同じコードで もう一度 試してください');
     return false;
   }
 }
@@ -2960,6 +2994,7 @@ window.CloudSave = {
   // 2026/12/17 追加(実機報告対策): 要約一致判定のテスト用公開
   summarizeSave: cloudSummarizeSave,
   saveSummariesMatchExceptTime: cloudSaveSummariesMatchExceptTime,
+  savesDifferOnlySmallValues: cloudSavesDifferOnlySmallValues,
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,

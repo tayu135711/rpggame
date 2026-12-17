@@ -407,6 +407,24 @@ async function run() {
       !('foundIslandDiscovery_morningHerb' in migrated6.storyFlags) && migrated6.storyFlags.keepMe === true);
     const migrated6again = JSON.parse(ev(`JSON.stringify(migrateSaveData(${JSON.stringify(migrated6)}))`));
     check('移行済みセーブを再移行しても返金は二重にならない', migrated6again.coins === 1480 && migrated6again.version === 7, `coins=${migrated6again.coins}`);
+    // 2026/12/17 夜間点検: 読み込み専用の旧項目は未知項目として持ち越さない
+    // (保存のたびに永久に残り続けるため)。巨大な未知項目も持ち越さない
+    // (以後の保存が容量不足で恒常的に失敗する詰みになるため)。
+    ev(`captureUnknownSaveFields({ bossRush: { totalWins: 1 }, bossRushDefeatedCounts: { a: 1 }, festival: { totalServed: 1 }, futureSmall: { note: 'keep' }, futureHuge: 'x'.repeat(300 * 1024) })`);
+    const preservedKeys = ev('Object.keys(preservedUnknownSaveFields)');
+    check('旧項目(bossRush等)は未知項目として持ち越されない',
+      !preservedKeys.includes('bossRush') && !preservedKeys.includes('bossRushDefeatedCounts') && !preservedKeys.includes('festival'),
+      preservedKeys.join(','));
+    check('小さい未知項目は持ち越される', preservedKeys.includes('futureSmall'));
+    check('巨大な未知項目は持ち越されない', !preservedKeys.includes('futureHuge'));
+    ev(`captureUnknownSaveFields(JSON.parse(${JSON.stringify(S_V4)}))`); // 後続の保存テスト用に戻す
+    // 2026/12/17 夜間点検: 型が壊れた festival でも移行が例外で飛ばない
+    const v2BrokenFestival = { version: 2, coins: 0, festival: 'x', compost: { berries: 3, nuts: 1 } };
+    const migratedBroken = JSON.parse(ev(`JSON.stringify(migrateSaveData(${JSON.stringify(v2BrokenFestival)}))`));
+    check('型が壊れた festival でも移行が完了する',
+      migratedBroken.version === 7 && migratedBroken.festival && typeof migratedBroken.festival === 'object'
+      && migratedBroken.compost.berries === 0,
+      JSON.stringify(migratedBroken.festival));
     // 保存→再読み込みでも未知項目が残る
     ev('saveGame(false)');
     await waitUntil('保存後のセーブが書き込まれる', async () => { try { return JSON.parse(localSave()).version === 7; } catch (e) { return false; } });

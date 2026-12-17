@@ -5458,7 +5458,6 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         // loop27: 実際に付いた分だけ数える。デバフの無い攻撃技や、無効装備で
         // 全部弾かれた場合にもデバフの輪・反応が出て被弾反応を上書きしていた。
         let arenaDebuffApplied = false;
-        arenaDebuffHitAny = true;
         if (skill.bindTarget) {
           if (statusGuarded) {
             if (typeof window.equipStatusGuardLog === 'function') { window.equipStatusGuardLog(target); guardLogged = true; }
@@ -5503,6 +5502,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           }
         }
         const arenaStatusApplied = applyArenaSkillStatusToFighter(skill, target, hitRoll);
+        // 2026/12/17 修正(夜間点検): 吸収回復の判定は命中抽選ではなく
+        // 実際に付いたかどうか。状態異常無効の装備で全部弾かれても
+        // 回復していた(通常戦闘のデバフ無効と同じ扱いにそろえる)。
+        if (arenaDebuffApplied || arenaStatusApplied) arenaDebuffHitAny = true;
         if (arenaDebuffApplied || arenaStatusApplied) {
           const targetModel = findModelFor(target);
           if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(targetModel, skillElement, 'debuff');

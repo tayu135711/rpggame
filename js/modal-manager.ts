@@ -451,6 +451,11 @@ function isOverlayElementVisible(el: Element): boolean {
   if (e.hidden) return false;
   if (e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show')) return true;
   if (e.style.display === 'none') return false;
+  // 2026/12/17 修正(夜間点検): イベント106のオーバーレイは開いている間だけ
+  // DOMに存在し、表示はCSS(.nutrition-trial-overlay{display:flex})で決まる。
+  // inline display が空のため走査対象へ載せただけでは「見えていない」判定になり、
+  // 裏の島が動き続けていた。存在していれば表示中として扱う。
+  if (e.id === 'nutrition-trial-overlay') return true;
   // 2026/12/08 追加(重なり不具合): hidden属性の付け外しで開閉するモーダル
   // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
   // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
@@ -591,6 +596,19 @@ function closeAllVisibleOverlays(): number {
     // 残るため、自身の閉じ経路(ラッシュ中は中断)を通す。
     if (e.id === 'market-stall-modal' && typeof (window as any).closeMarketStallModal === 'function') {
       (window as any).closeMarketStallModal();
+      closed++;
+      continue;
+    }
+    // イベント106は display を直接消すと、キー入力リスナー・rAF・獲得台帳の
+    // 片付けが残り、次に開けなくなる。必ず「やめて島にもどる」と同じ閉じ経路を通す。
+    if (e.id === 'nutrition-trial-overlay') {
+      const quitBtn = e.querySelector<HTMLElement>('[data-nt-action="quit"]');
+      if (quitBtn) quitBtn.click();
+      else if (typeof (window as any).closeNutritionTrialEvent === 'function') {
+        (window as any).closeNutritionTrialEvent(false);
+      } else {
+        e.style.display = 'none';
+      }
       closed++;
       continue;
     }

@@ -806,6 +806,17 @@ function makeProgressedSave() {
       { ...equalBase, box: [{ name: 'ボックスもん', level: 1 }] }, equalBase) === false);
     check('要約一致判定: 開けた宝箱の差は不一致', summaryMatch(
       { ...equalBase, openedChests: ['a'] }, equalBase) === false);
+    // 小さい違いだけの判定: 要約に出ない進行の差では自動採用しない
+    const smallDiff = (a, b) => ev(`window.CloudSave.savesDifferOnlySmallValues(${JSON.stringify(JSON.stringify(a))}, ${JSON.stringify(JSON.stringify(b))})`);
+    check('小さい違い判定: コイン・ダイヤ・胃袋だけの差は小さい違い', smallDiff(
+      { ...equalBase, coins: 4827, diamonds: 3, stamina: 0 },
+      { ...equalBase, coins: 4677, diamonds: 1, stamina: 1 }) === true);
+    check('小さい違い判定: 装備の差は小さい違いにしない', smallDiff(
+      { ...equalBase, playerEquipInventory: [{ name: '星5の剣' }] }, equalBase) === false);
+    check('小さい違い判定: 受取記録の差は小さい違いにしない', smallDiff(
+      { ...equalBase, claimedPresentIds: ['p1'] }, equalBase) === false);
+    check('小さい違い判定: 壊れたJSONは小さい違いにしない',
+      ev(`window.CloudSave.savesDifferOnlySmallValues('{broken', ${JSON.stringify(JSON.stringify(equalBase))})`) === false);
     check('要約一致判定: 要約が取れなければ一致にしない',
       ev(`window.CloudSave.saveSummariesMatchExceptTime(null, window.CloudSave.summarizeSave(${JSON.stringify(JSON.stringify(equalBase))}))`) === false);
 
@@ -838,9 +849,9 @@ function makeProgressedSave() {
     await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
     check('メタデータ差の自動採用後もガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
 
-    // 2026/12/17 実機報告: 到達・レベル・証・コイン等の要約が同じで日時だけ
-    // 違う場合は、細かい内容に差があっても選ばせず新しい方を自動で使う。
-    // (要約が同じ画面を見せられても、プレイヤーは選ぶ理由を判断できないため)
+    // 2026/12/17 実機報告＋夜間点検: 要約が同じでも持ち物・記録に差が
+    // あれば選択画面を出し、違いがコイン・ダイヤ・胃袋だけのときだけ
+    // 選ばせず新しい方を自動で使う。
     const summaryBase = { version: 7, coins: 4677, diamonds: 3, stageProofs: 7, stamina: 80,
       trainer: { name: 'テスト', level: 86 },
       party: [{ name: 'テストもん', level: 86, maxHp: 500, hp: 500, atk: 100, maxMp: 100, mp: 100, exp: 0 }],
@@ -856,13 +867,17 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(summaryLocalNew));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
-    await waitFor('要約一致・この端末が新しい場合は自動で保存される', async () => {
+    // 2026/12/17 夜間点検: 要約が同じでも、持ち物・記録に差があれば
+    // 黙って捨てず選択画面を出す（小さい違いだけのときだけ自動採用）
+    await waitFor('要約一致でも持ち物・記録の差では選択画面が出る', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('要約一致でも持ち物・記録の差ではダイアログが出る', document.body.textContent.includes('持ち物や記録に違いがあります。'));
+    clickConflictButton('local');
+    await waitFor('この端末の続きを選んで保存される', async () => {
       const res = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', { headers: { Authorization: `Bearer ${cloudState().deviceId}` } });
       const body = await res.json();
       return body.saveData && JSON.parse(body.saveData).savedAt === 1700003000000;
     });
-    check('要約一致ではダイアログが出ない(この端末が新しい)', !document.body.textContent.includes('どちらの続きから遊びますか？'));
-    check('要約一致では新しいこの端末の内容が保たれる', JSON.parse(localSave()).storyFlags.seenNew === true);
+    check('選んだこの端末の内容が保たれる', JSON.parse(localSave()).storyFlags.seenNew === true);
     const summaryServerNew = { ...summaryBase, savedAt: 1700004000000, updatedAt: 1700004000000,
       storyFlags: { seenServerNew: true }, consumables: { potion: 5 } };
     const putSummary2 = await directPut(JSON.stringify(summaryServerNew));
@@ -873,23 +888,24 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(summaryLocalOlder));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
-    await waitFor('要約一致・保存された続きが新しい場合は自動で読み込まれる', async () => {
+    await waitFor('要約一致でも持ち物・記録の差では選択画面が出る(2回目)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    clickConflictButton('server');
+    await waitFor('保存された続きを選んで読み込まれる', async () => {
       const sv = localSave();
       return sv && JSON.parse(sv).savedAt === 1700004000000;
     });
-    check('要約一致ではダイアログが出ない(保存された続きが新しい)', !document.body.textContent.includes('どちらの続きから遊びますか？'));
-    check('要約一致では新しい保存された内容が読み込まれる', JSON.parse(localSave()).storyFlags.seenServerNew === true);
-    check('要約一致の自動採用でも古いこの端末の続きが控えに残る',
+    check('選んだ保存された内容が読み込まれる', JSON.parse(localSave()).storyFlags.seenServerNew === true);
+    check('選ばなかった古いこの端末の続きが控えに残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_backup') || '{}').savedAt === 1700003100000);
     await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
-    check('要約一致の自動採用後もガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
+    check('選択後の取り込みでもガードが解ける', cloudState().serverAdoptPending === false, JSON.stringify(cloudState()));
 
     // 2026/12/17 実機報告: 進み具合が同じでコイン・胃袋だけ違う場合も
     // 選ばせず、あとで保存した方を自動で使う(コイン4827/胃袋0 と 4677/1)
     const smallServerOld = { ...summaryBase, coins: 4677, stamina: 1,
-      savedAt: 1700005000000, updatedAt: 1700005000000, storyFlags: { seenSmallOld: true } };
+      savedAt: 1700005000000, updatedAt: 1700005000000 };
     const smallLocalNew = { ...summaryBase, coins: 4827, stamina: 0,
-      savedAt: 1700006000000, updatedAt: 1700006000000, storyFlags: { seenSmallNew: true } };
+      savedAt: 1700006000000, updatedAt: 1700006000000 };
     const putSmall1 = await directPut(JSON.stringify(smallServerOld));
     check('小さい違いテスト用にサーバーを進められる', putSmall1.status === 200, `status=${putSmall1.status}`);
     window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(smallLocalNew));
@@ -903,11 +919,10 @@ function makeProgressedSave() {
     check('小さい違いではダイアログが出ない(この端末が新しい)', !document.body.textContent.includes('どちらの続きから遊びますか？'));
     check('小さい違いでは新しいこの端末の内容が保たれる', JSON.parse(localSave()).coins === 4827);
     const smallServerNew = { ...summaryBase, coins: 4900, diamonds: 4, stamina: 50,
-      savedAt: 1700007000000, updatedAt: 1700007000000, storyFlags: { seenSmallServerNew: true } };
+      savedAt: 1700007000000, updatedAt: 1700007000000 };
     const putSmall2 = await directPut(JSON.stringify(smallServerNew));
     check('小さい違いテスト用にサーバーを進められる(2回目)', putSmall2.status === 200, `status=${putSmall2.status}`);
-    const smallLocalOlder = { ...smallLocalNew, savedAt: 1700006100000, updatedAt: 1700006100000,
-      storyFlags: { seenSmallLocalAgain: true } };
+    const smallLocalOlder = { ...smallLocalNew, savedAt: 1700006100000, updatedAt: 1700006100000 };
     window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(smallLocalOlder));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
@@ -1193,6 +1208,22 @@ function makeProgressedSave() {
     // 短いコードは通信せず16文字と案内
     await ev(`cloudRedeem('ABCD')`);
     check('短いコードは16文字と案内する', toastText().includes('16文字'), toastText());
+    check('短いコードでは発行元を確認するよう案内する', toastText().includes('前の端末で発行したコード'), toastText());
+
+    // redeem失敗上限429は待ち時間とコードが無効でないことを案内する
+    window.fetch.setRedeemFailure(429);
+    await ev(`cloudRedeem('ABCD-EFGH-JKMN-PQRS')`);
+    check('redeem429は10分ほど待つよう案内する', toastText().includes('10分ほど待って'), toastText());
+    check('redeem429はコードが無効でないと案内する', toastText().includes('コードは無効になっていません'), toastText());
+    window.fetch.setRedeemFailure(0);
+
+    // redeem無効400は次の手順(前の端末で再発行)を案内する
+    window.fetch.setRedeemFailure(400);
+    await ev(`cloudRedeem('ABCD-EFGH-JKMN-PQRS')`);
+    check('redeem400は正しくないと伝える', toastText().includes('引き継ぎコードが 正しくありません'), toastText());
+    check('redeem400は前の端末で新しいコードを発行するよう案内する',
+      toastText().includes('前の端末で新しいコードを発行してください'), toastText());
+    window.fetch.setRedeemFailure(0);
 
     // 全角コードでも引き継げる
     await ev(`cloudIssueCode()`);

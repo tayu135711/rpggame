@@ -20588,3 +20588,102 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   .ship-perf-row{padding:1px 0}
   .ship-part-row{padding:5px 8px}
 }
+
+/* ===========================================   2026/12/17 協力ボスの定型文をスタンプ型へ
+   文字ボタンではなく、絵柄中心のスタンプを4列×2行で一画面に全部出す。
+   送る文字列・通信・ボット反応は従来どおり。相手側も同じ絵柄で大きく出る。
+================================================== */
+.coop-stamp-tone-heal { --stamp-tone: var(--green); }
+.coop-stamp-tone-weak { --stamp-tone: var(--red); }
+.coop-stamp-tone-guard { --stamp-tone: var(--defend); }
+.coop-stamp-tone-minion { --stamp-tone: var(--purple); }
+.coop-stamp-tone-leave { --stamp-tone: var(--gold); }
+.coop-stamp-tone-thanks { --stamp-tone: var(--plum); }
+.coop-stamp-tone-sorry { --stamp-tone: var(--blue); }
+.coop-stamp-tone-fight { --stamp-tone: var(--fire); }
+.coop-stamp-tone-plain { --stamp-tone: var(--plum); }
+
+.coop-stamp-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 5px 14px 5px 10px;
+  background: var(--paper); color: var(--plum);
+  border: 2px solid var(--ink); border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: var(--fs-sm); font-weight: 950;
+}
+.coop-stamp-toggle-art { display: inline-flex; width: 26px; height: 26px; color: var(--plum); }
+.coop-stamp-toggle-art svg { width: 100%; height: 100%; display: block; }
+
+.coop-stamp-bar {
+  width: min(94vw, 430px); max-width: min(94vw, 430px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px; padding: 9px;
+  background: linear-gradient(180deg, var(--paper), var(--cream));
+  border: 2px solid var(--ink); border-radius: 16px;
+  box-shadow: 4px 4px 0 rgba(43, 24, 16, 0.55);
+  overflow: visible;
+}
+.coop-stamp-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-height: 80px; padding: 7px 3px 6px;
+  background: color-mix(in srgb, var(--stamp-tone) 13%, var(--paper));
+  color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 14px;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px color-mix(in srgb, var(--stamp-tone) 55%, var(--paper)), 2px 2px 0 var(--ink);
+  white-space: normal; cursor: pointer;
+  transition: transform .12s ease-out, background .12s ease-out;
+}
+.coop-stamp-btn:hover { background: color-mix(in srgb, var(--stamp-tone) 22%, var(--paper)); transform: translateY(-2px) rotate(-1deg); }
+.coop-stamp-btn:active { transform: translateY(1px) scale(.96); box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px color-mix(in srgb, var(--stamp-tone) 55%, var(--paper)); }
+.coop-stamp-art { display: inline-flex; width: 44px; height: 44px; color: var(--stamp-tone); pointer-events: none; }
+.coop-stamp-art svg { width: 100%; height: 100%; display: block; }
+.coop-stamp-label { font-size: 13px; line-height: 1.2; font-weight: 950; letter-spacing: .01em; pointer-events: none; }
+
+/* 相手に届いたスタンプ: 選択時と同じ絵柄を大きく、送信者名と短い文字を添える */
+.coop-stamp-bubble {
+  align-items: center; gap: 10px;
+  max-width: min(92vw, 430px); padding: 8px 18px 8px 12px;
+  background: color-mix(in srgb, var(--stamp-tone, var(--plum)) 13%, var(--paper));
+  border: 3px solid var(--ink); border-radius: 20px;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px color-mix(in srgb, var(--stamp-tone, var(--plum)) 55%, var(--paper)), 3px 4px 0 rgba(43, 24, 16, 0.55);
+  white-space: normal; overflow: visible; text-overflow: clip;
+  animation: coop-stamp-pop .28s ease-out;
+}
+.coop-stamp-bubble-art { display: inline-flex; flex: 0 0 auto; width: 58px; height: 58px; color: var(--stamp-tone, var(--plum)); }
+.coop-stamp-bubble-art svg { width: 100%; height: 100%; display: block; }
+.coop-stamp-bubble-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.25; }
+.coop-stamp-bubble-from { font-size: var(--fs-xs); font-weight: 800; opacity: .75; overflow-wrap: anywhere; }
+.coop-stamp-bubble-label { font-size: var(--fs-lg); font-weight: 950; color: var(--ink); overflow-wrap: anywhere; }
+@keyframes coop-stamp-pop {
+  0% { opacity: 0; transform: translateX(-50%) scale(.55) rotate(-5deg); }
+  65% { opacity: 1; transform: translateX(-50%) scale(1.07) rotate(1.5deg); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1) rotate(0deg); }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .coop-stamp-toggle { min-height: 42px; padding: 4px 12px 4px 8px; }
+  .coop-stamp-toggle-art { width: 23px; height: 23px; }
+  /* スマホ横持ちは戦闘ステージ自体が低く、ステージ基準のbottom指定では
+     スタンプ欄も届いた表示も画面の上へはみ出していた。画面基準で左下/上中央へ置く。
+     開いている間だけ味方カードの左側に重なるが、リタイアとコマンドには重ならない */
+  .coop-stamp-bar {
+    position: fixed; left: 8px; bottom: 8px; z-index: 60;
+    box-sizing: border-box;
+    width: min(94vw, 364px); max-width: min(94vw, 364px);
+    gap: 5px; padding: 7px;
+  }
+  .coop-stamp-btn { min-height: 62px; padding: 5px 2px 4px; border-radius: 12px; }
+  .coop-stamp-art { width: 33px; height: 33px; }
+  .coop-stamp-label { font-size: 12px; }
+  .coop-stamp-bubble {
+    position: fixed; left: 50%; top: 58px; bottom: auto; z-index: 61;
+    gap: 8px; padding: 6px 14px 6px 10px; border-radius: 16px;
+  }
+  .coop-stamp-bubble-art { width: 46px; height: 46px; }
+  .coop-stamp-bubble-label { font-size: var(--fs-md); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coop-stamp-bubble { animation: none; }
+  .coop-stamp-btn { transition: none; }
+  .coop-stamp-btn:hover, .coop-stamp-btn:active { transform: none; }
+}

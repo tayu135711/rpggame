@@ -20104,3 +20104,28 @@ body .ally-card.compact {
   .nt-presented { bottom: 5px; padding: 2px 11px 2px 4px; font-size: 13px; }
   .nt-presented .nt-evidence-icon { width: 28px; height: 28px; }
 }
+
+/* イベント106 3幕本編(2026/12/17 追加): 導入のプリンと、くわしく聞く */
+.nt-intro { display: flex; align-items: center; gap: 16px; }
+.nt-pudding { position: relative; flex: none; width: clamp(84px, 16vh, 120px); height: clamp(72px, 14vh, 104px);
+  background: linear-gradient(180deg, rgb(250,220,150), rgb(245,200,110));
+  clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); border-radius: 0 0 18px 18px; }
+.nt-pudding-caramel { position: absolute; top: 0; left: 8%; right: 8%; height: 26%;
+  background: rgb(170,95,40); border-radius: 0 0 50% 50%; }
+.nt-pudding-face { position: absolute; top: 44%; left: 0; right: 0; display: flex; justify-content: center; gap: 22%; }
+.nt-pudding-face span { width: 9px; height: 9px; border-radius: 50%; background: rgb(90,55,25); }
+.nt-pudding-mouth { position: absolute; top: 64%; left: 42%; right: 42%; height: 4px; border-radius: 999px; background: rgba(90,55,25,.7); }
+button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.nt-detail-mark { flex: none; margin-left: auto; padding: 1px 9px; border-radius: 999px;
+  border: 1px solid var(--c-amber-300); color: rgb(255,233,168); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.nutrition-trial-grid > :nth-child(3):last-child,
+.nutrition-trial-choices > :nth-child(3):last-child { grid-column: span 2; }
+@media (max-height: 420px) {
+  .nt-intro { gap: 10px; }
+  .nt-pudding { width: 72px; height: 62px; }
+}
+@media (max-height: 420px) {
+  .nutrition-trial-choice { padding: 5px 8px; }
+  .nutrition-trial-choice .nt-evidence-icon { width: 22px; height: 22px; }
+  .nutrition-trial-choices { gap: 6px; }
+}

@@ -2,7 +2,7 @@
    - 羽: 素材クリップの羽ばたきは中関節(Body.002_L.005)が担い付け根は不変。
      付け根への周期開閉の重ね掛けをやめ、咆哮の開きは量を下げて
      付け根6割・中関節4割へ分散する(膜が付け根だけで折れない)。
-   - BGM: 赤いゲートに入った時点でどす黒い曲(Blood Curdling)へ切り替わり、
+   - BGM: 赤いゲートに入った時点でどす黒い曲(Gothic_Dark)へ切り替わり、
      戦闘中も同じ曲が続く。通常ステージ16ボスの曲は変えない。既存曲は消さない。 */
 const fs = require('fs');
 const path = require('path');
@@ -42,8 +42,8 @@ check('クリップ速度・咆哮尺は不変(Flying 0.55 / AttackPose 0.55倍�
   dragon.includes('Flying_loop: 0.55') && dragon.includes("playDragonClip(model, 'AttackPose', false, 0.55)"));
 
 console.log('--- BGM(赤いゲートからどす黒く) ---');
-check('dragonDark は既存曲 haunted_house.bin(Blood Curdling)を指す',
-  /dragonDark:\s*'audio\/haunted_house\.bin'/.test(config));
+check('dragonDark は既存曲 boss14.bin(Gothic_Dark)を指す',
+  /dragonDark:\s*'audio\/boss14\.bin'/.test(config));
 check('おこげ龍(idx81)の戦闘BGMは dragonDark',
   config.includes('81: BGM_PATHS.dragonDark'));
 check('通常ステージ16ボスの曲(boss16)は変えていない',
@@ -59,11 +59,11 @@ check('ジュークボックスにおこげ龍の曲が出る',
 
 console.log('--- 表記同期(台帳・スタッフロール・README・公開用README・あそびかた) ---');
 check('台帳に dragonDark(おこげ龍)の用途が載る',
-  ledger.includes('dragonDark（おこげ龍') && ledger.includes('Blood Curdling'));
-check('スタッフロールに MusMus の表記がある', ending.includes('MusMus'));
-check('READMEに MusMus の表記がある', readme.includes('MusMus'));
-check('公開用READMEに MusMus の表記がある', publicReadme.includes('MusMus'));
-check('あそびかた(index.html)に MusMus の表記がある', help.includes('MusMus'));
+  ledger.includes('dragonDark（おこげ龍') && ledger.includes('Gothic_Dark'));
+check('スタッフロールに PeriTune の表記がある', ending.includes('PeriTune'));
+check('READMEに PeriTune の表記がある', readme.includes('PeriTune'));
+check('公開用READMEに PeriTune の表記がある', publicReadme.includes('PeriTune'));
+check('あそびかた(index.html)に PeriTune の表記がある', help.includes('PeriTune'));
 
 console.log(`\n結果: ${pass}件合格 / ${fail}件失敗`);
 process.exit(fail ? 1 : 0);

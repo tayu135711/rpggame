@@ -2865,9 +2865,10 @@ const BGM_PATHS: Record<string, string> = {
   battleLate: 'audio/shinrisen.bin',     // ステージ13〜15の道中敵だけ (音楽の卵「心理戦」。16・17はFight2のまま)
   fight:      'audio/fight.bin',         // 対戦・アリーナ・トレーナー戦 (音楽の卵「ファイッ」。協力には広げない)
   // 2026/12/17 追加(ユーザー依頼): おこげ龍は赤いゲートに入った時点から
-  // どす黒い曲にし、戦闘中も同じ曲を続ける。既存曲 watson「Blood Curdling」
-  // (MusMus、台帳 docs/music-credits.md)を割り当て、新規音源は増やさない。
-  dragonDark: 'audio/haunted_house.bin', // おこげ龍(赤いゲートの先〜戦闘) (watson「Blood Curdling」)
+  // どす黒い曲にし、戦闘中も同じ曲を続ける。既存曲 PeriTune「Gothic_Dark」
+  // (台帳 docs/music-credits.md)を割り当て、新規音源は増やさない。
+  // (watson「Blood Curdling」は既に3か所で使用中のため、使い回し上限を守ってこちらにした)
+  dragonDark: 'audio/boss14.bin', // おこげ龍(赤いゲートの先〜戦闘) (PeriTune「Gothic_Dark」)
   // strongEnemy は緊張グループの通常戦闘曲 (BATTLE_BGM_TENSION_STAGES 側で使う)。
   strongEnemy:   'audio/strong_enemy.bin',    // 2026/12/10 PeriTune「Fight2」へ差し替え(緊張グループの通常戦闘曲。以前は battle.bin と同一ファイルで2グループ制が無効だった)
 };

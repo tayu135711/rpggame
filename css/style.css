@@ -20227,6 +20227,10 @@ body .ally-card.compact {
   #ship-parts-stage{min-height:120px;max-height:34dvh}
   #ship-parts-comment{display:none}
   .ship-slot-btn{min-height:44px}
+  /* 2026/12/17 修正: スマホ横持ちで候補の2行目・旗の下の候補が切れて押せなかった。
+     候補一覧だけ内部スクロールにし、とじる等の外側は常時見える形にする */
+  .ship-part-cards{max-height:30dvh;overflow-y:auto}
+  .ship-flag-grid{max-height:30dvh;overflow-y:auto}
 }
 /* イベント106 突きつけ場面(2026/12/17 追加): 集会所で向かい合う議論の構図。
    左があなた(手前)、右がうわさ好きの村人。吹き出しの名前と明るさで話し手を示す。 */

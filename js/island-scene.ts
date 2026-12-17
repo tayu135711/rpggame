@@ -1769,7 +1769,12 @@ function updateTakeoPortExitWalk(dt: number): boolean {
 /** タケオさんの待機アニメ (落ち着いた呼吸 + まばたき + 頷き + 腕のゆらめき) */
 function updateTakeoIdle(dt: number) {
   if (updateTakeoPortExitWalk(dt)) return; // 退場歩行中は待機に戻さない
-  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) return; // 出かけていて島にいない
+  if (typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath) {
+    // 2026/12/17 修正: セーブ読み込み前に島を開いた経路では表示が残るため、ここでも隠す
+    // (退場歩行中は上の分岐で処理済みなので、初回の退場は止まらない)
+    takeoNPC.visible = false;
+    return; // 出かけていて島にいない
+  }
   takeoIdleTime += dt;
   const ud = takeoNPC.userData;
 

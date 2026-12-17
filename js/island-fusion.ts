@@ -350,6 +350,12 @@ function executeFusion() {
   // 2026/12/03 追加(バグ修正の弾・E3): 合成は80コイン＋仲間2体を不可逆に消費するので、
   // 実行前に確認ダイアログを挟む。確認の「ごうせいする」が押されたときだけ runFusion() が走る。
   const runFusion = (): void => {
+  // 2026/12/17 修正: 確認表示中に選択を変えると、確認文と違う2体が消費されていた
+  if (fusionSelectedA !== fighterA || fusionSelectedB !== fighterB || coins < FUSION_COST_COINS) {
+    if (resultEl) resultEl.textContent = '選択が変わったので、もう一度えらんでね！';
+    renderFusionShopList();
+    return;
+  }
   coins -= FUSION_COST_COINS;
   consumeFighterForFusion(fighterA);
   consumeFighterForFusion(fighterB);
@@ -610,8 +616,10 @@ function openFusionShop() {
   if (typeof (window as any).applyShopTheme === 'function') (window as any).applyShopTheme('fusion');
   resizeFusionShopCanvas();
   renderFusionShopList();
-  // 2026/12/11 修正: 入店時の挨拶に別れの挨拶(「また きてね〜」)が混ざっていたため除く
-  const fusionEntryLines = FUSION_MERCHANT_LINES.filter((l) => !l.startsWith('また きてね'));
+  // 2026/12/11 修正: 入店時の挨拶に別れの挨拶が混ざっていたため除く
+  // 2026/12/17 修正: 店主変更で別れのセリフが「また来いよ！」になり接頭辞が
+  // 変わって再発したため、「また」で始まる行は入店候補から外す
+  const fusionEntryLines = FUSION_MERCHANT_LINES.filter((l) => !l.startsWith('また'));
   fusionShopDialogueEl.textContent = fusionEntryLines[Math.floor(Math.random() * fusionEntryLines.length)] ?? '';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';

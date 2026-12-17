@@ -1094,6 +1094,7 @@ caughtMonsters: (typeof caughtMonsters !== 'undefined' && caughtMonsters && type
 discoveredMonsters: (typeof discoveredMonsters !== 'undefined' && discoveredMonsters && typeof discoveredMonsters.forEach === 'function') ? new Set(discoveredMonsters) : null,
 seenEvolvedMonsters: (typeof seenEvolvedMonsters !== 'undefined' && seenEvolvedMonsters && typeof seenEvolvedMonsters.forEach === 'function') ? new Set(seenEvolvedMonsters) : null,
 loreMaxLevels: (typeof loreMaxLevels === 'object' && loreMaxLevels) ? { ...loreMaxLevels } : null,
+caughtCounts: (typeof caughtCounts === 'object' && caughtCounts) ? { ...caughtCounts } : null,
 };
 const restoreSnapshot = () => {
 w.coins = snapshot.coins;
@@ -1120,6 +1121,11 @@ restoreSet((typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : 
 if (snapshot.loreMaxLevels && typeof loreMaxLevels === 'object' && loreMaxLevels) {
 for (const k of Object.keys(loreMaxLevels)) delete loreMaxLevels[k];
 Object.assign(loreMaxLevels, snapshot.loreMaxLevels);
+}
+// 2026/12/17 修正: 保存失敗の巻き戻しで捕獲回数だけ残っていた
+if (snapshot.caughtCounts && typeof caughtCounts === 'object' && caughtCounts) {
+for (const k of Object.keys(caughtCounts)) delete caughtCounts[k];
+Object.assign(caughtCounts, snapshot.caughtCounts);
 }
 };
 const parts: string[] = [];
@@ -2263,6 +2269,14 @@ const w = window as any;
 const milestoneWins = Math.floor(Number(claim && claim.milestoneWins) || 0);
 if (!milestoneWins) return null;
 if (claimedArenaRewardMilestones.has(milestoneWins)) return null;
+// 2026/12/17 修正: 保存失敗時に付与も戻せるよう、触る状態を控える(プレゼント付与と同じ形)
+const arenaSnapshot = {
+coins: (typeof w.coins === 'number') ? w.coins : null,
+diamonds: (typeof w.diamonds === 'number') ? w.diamonds : null,
+consumables: (w.consumables && typeof w.consumables === 'object') ? { ...w.consumables } : null,
+equipInventoryLength: Array.isArray(w.playerEquipInventory) ? w.playerEquipInventory.length : null,
+decorationInventory: (typeof w.decorationInventory === 'object' && w.decorationInventory) ? { ...w.decorationInventory } : null,
+};
 let granted = '';
 if (claim.type === 'coins' && typeof claim.coins === 'number' && claim.coins > 0 && typeof w.coins === 'number') {
 w.coins += claim.coins;
@@ -2284,7 +2298,28 @@ if (!granted) return null;
 claimedArenaRewardMilestones.add(milestoneWins);
 // 2026/12/10 修正(設定の効き点検): 節目報酬のコイン/ダイヤが島の通貨表示に反映されていなかった
 if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI();
-if (typeof w.saveGame === 'function') w.saveGame();
+// 2026/12/17 修正: 保存に失敗したら受け取り済み記録を戻し、控えから再付与できるようにする
+// (付与物自体は次回セーブで確定する。記録だけ先に消えると報酬が恒久に失われていた)
+let arenaSaved = true;
+try { arenaSaved = (typeof w.saveGame === 'function') ? w.saveGame(false) !== false : true; } catch (err) { arenaSaved = false; }
+if (!arenaSaved) {
+claimedArenaRewardMilestones.delete(milestoneWins);
+if (arenaSnapshot.coins !== null) w.coins = arenaSnapshot.coins;
+if (arenaSnapshot.diamonds !== null) w.diamonds = arenaSnapshot.diamonds;
+if (arenaSnapshot.consumables && w.consumables && typeof w.consumables === 'object') {
+for (const k of Object.keys(w.consumables)) delete w.consumables[k];
+Object.assign(w.consumables, arenaSnapshot.consumables);
+}
+if (arenaSnapshot.equipInventoryLength !== null && Array.isArray(w.playerEquipInventory)) {
+w.playerEquipInventory.length = arenaSnapshot.equipInventoryLength;
+}
+if (arenaSnapshot.decorationInventory && typeof w.decorationInventory === 'object' && w.decorationInventory) {
+for (const k of Object.keys(w.decorationInventory)) delete w.decorationInventory[k];
+Object.assign(w.decorationInventory, arenaSnapshot.decorationInventory);
+}
+if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI();
+return null;
+}
 return granted;
 }
 
@@ -2326,7 +2361,9 @@ return;
 if (result.body.alreadyClaimed) {
 // サーバー側で受け取り済み。セーブ側の記録だけそろえる
 claimedArenaRewardMilestones.add(milestoneWins);
-if (typeof (window as any).saveGame === 'function') (window as any).saveGame();
+let alreadySaved = true;
+try { alreadySaved = (typeof (window as any).saveGame === 'function') ? (window as any).saveGame(false) !== false : true; } catch (err) { alreadySaved = false; }
+if (!alreadySaved) claimedArenaRewardMilestones.delete(milestoneWins);
 void onlineRenderArenaHome();
 return;
 }

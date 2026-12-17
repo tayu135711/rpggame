@@ -68,7 +68,7 @@ function showFusionShopConfirm() {
   if (!fusionShopUiReady) return;
   openConfirmDialog({
     id: 'fusion-shop',
-    message: '食材合成屋に 行きますか？',
+    message: 'ムキムキマン「おう！ 食材合成しますか？」',
     onYes: () => { openFusionShop(); },
     onNo:  () => { fusionShopPromptAnswered = true; },
   });

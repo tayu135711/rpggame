@@ -8297,7 +8297,8 @@ body.gold-chest-presenting #mobile-action {
   gap: 8px;
   margin-bottom: 12px;
 }
-.shop-category-bar { display:flex; gap:5px; margin:-4px 0 10px; overflow-x:auto; }
+.shop-category-bar { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:-4px 0 10px; overflow:visible; }
+.shop-qty-btn { flex:0 0 auto; min-width:52px; white-space:nowrap; }
 .shop-category-btn { flex:1 0 auto; min-height:44px; padding:8px 10px; border:1.5px solid var(--ink); border-radius:7px; background:var(--paper); color:var(--ink); font:inherit; font-size:var(--fs-xs); font-weight:800; }
 .shop-category-btn.active { background:var(--water); color:var(--white); box-shadow:1px 1px 0 var(--ink); }
 .shop-category-hidden { display:none; }
@@ -20567,4 +20568,18 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   #appearance-box .appearance-body { padding-bottom: 56px; }
   .appearance-controls { gap: 3px; }
   #appearance-name-input { padding: 6px 9px; font-size: 14px; }
+/* 船UI刷新 (2026/12/17 実機指摘): 戻るを常に見せ、文字を減らして一画面に */
+.ship-parts-header{display:flex;align-items:center;gap:12px}
+.ship-parts-header .modal-title{flex:1;text-align:left}
+.ship-parts-close-btn{min-height:44px;padding:6px 18px;font-weight:900;flex:none}
+#ship-parts-coins{flex:none;font-weight:900}
+.ship-part-desc{display:none}
+.ship-part-row{padding:8px 10px}
+.ship-part-name{font-size:15px}
+#ship-parts-comment{display:none}
+#ship-parts-stage{min-height:170px;max-height:34dvh}
+@media (max-height:500px){
+  #ship-parts-stage{min-height:105px;max-height:30dvh}
+  .ship-perf-row{padding:1px 0}
+  .ship-part-row{padding:5px 8px}
 }

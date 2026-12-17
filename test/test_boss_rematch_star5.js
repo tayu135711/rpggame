@@ -226,7 +226,7 @@ console.log('\n[boss-rematch-star5] プールの解禁と所持除外');
     !at9.includes('かぜのバンダナ') && at10.includes('かぜのバンダナ'));
   const at101 = poolNames(makeFns({ stage: 101 }));
   check('イベントステージは実効13として扱う (101・105のボスの星5が入り、ステージ14以降は入らない)',
-    at101.includes('船長の黄金帽') && at101.includes('ギョロリの黄金ヒレ') && !at101.includes('氷結のティアラ'));
+    at101.includes('船長の黄金帽') && at101.includes('あら煮の黄金ヒレ') && !at101.includes('氷結のティアラ'));
 
   const ownedMoist = makeFns({ stage: 17, inventory: [{ effectEquipKey: 'moistNecklace', name: 'うるおいの首飾り' }] });
   const poolMoist = poolNames(ownedMoist);

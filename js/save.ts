@@ -507,6 +507,9 @@ function deserializeMonster(
     'ストーンゴーレム': 'ロックチョコゴーレム',
     // 2026/12/16 改名: 飴の大龍→おこげ龍
     '飴の大龍': 'おこげ龍',
+    // 2026/12/17 改名: ギョロリ大王→あら煮大王 (食べ物の名前へ。表示名のみ)
+    'ギョロリ大王': 'あら煮大王',
+    '深海のギョロリ大王': '深海のあら煮大王',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -1780,7 +1783,7 @@ function loadGame(showMsg: boolean = true): boolean {
       '板チョコ': { old: 54, oldBoss: false, newBoss: false },
       'シュークリームぼうず': { old: 115, oldBoss: false, newBoss: false },
       'ねむたげフランスパン元帥': { old: 252, oldBoss: true, newBoss: true },
-      'ギョロリ大王': { old: 270, oldBoss: true, newBoss: true },
+      'あら煮大王': { old: 270, oldBoss: true, newBoss: true },
       'ムキムキマン': { old: 90, oldBoss: true, newBoss: true },
     };
     const applyBalanceDelta = (f: Fighter) => {
@@ -1977,6 +1980,11 @@ function loadGame(showMsg: boolean = true): boolean {
     '怒りの飴の大龍': '怒りのおこげ龍',
     // 2026/12/17 改名: 沈んだ海神ベヒモス→海苔塩ポセイドン (ボス撃破回数などの名前記録を新名へ寄せる)
     '沈んだ海神ベヒモス': '海苔塩ポセイドン',
+    // 2026/12/17 改名: ギョロリ大王→あら煮大王 (図鑑・捕獲回数・ボス撃破回数などの名前記録を新名へ寄せる)
+    'ギョロリ大王': 'あら煮大王',
+    '怒りのギョロリ大王': '怒りのあら煮大王',
+    '深海のギョロリ大王': '深海のあら煮大王',
+    '怒りの深海のギョロリ大王': '怒りの深海のあら煮大王',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

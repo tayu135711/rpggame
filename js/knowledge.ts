@@ -583,7 +583,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'gyoro-daio',
     category: 'モンスター別',
-    target: 'ギョロリ大王',
+    target: 'あら煮大王',
     title: '魚のDHA・EPAで頭も体も元気に！',
     content: '青魚に多いDHA・EPAは、脳や血液の健康を助ける栄養だよ。魚は傷みやすいから、買ったらすぐ冷蔵して、残さず早めに食べよう。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

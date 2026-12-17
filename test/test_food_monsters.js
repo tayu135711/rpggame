@@ -35,8 +35,8 @@ const expected = [
   ['毒きのこ', 'mushnub', 'mushroomKing'],
   ['カビきのこ航海士', 'mushnubEvolved', null],
   ['ニワトリ番長', 'chickenBlob', 'chickenBlob'],
-  ['ギョロリ大王', 'fishBlob', 'fishBig'],
-  ['するめん', 'squidle', null],
+  // 2026/12/17: あら煮大王(旧ギョロリ大王)・するめんは素材姿が世界観に合わず
+  // 対応付けを外して手組み姿へ戻したため、置き換え表には無い。
 ];
 expected.forEach(([name, build, evolved]) => {
   check(`${name} が置き換え表にある`, models.includes(`'${name}':`));

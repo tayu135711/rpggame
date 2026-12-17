@@ -521,7 +521,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 従来はステージ6のうに大王の流用だったのを、魚モチーフの新ボスに差し替え。
   // 強さはイベント105の水準(ステージ9相当): S8ボス265/29とS9ボス340/33のあいだ。
   // 必殺は「うらみの大波」で強化効果を洗い流す。魚のしもべも呼ぶ。
-  { name: 'ギョロリ大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 334, atk: 30, catchMod: 0.45, element: 'water',
+  { name: 'あら煮大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 334, atk: 30, catchMod: 0.45, element: 'water',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'うらみの水しぶき', ultimateMotion: 'breath',
     ultimateEffect: 'dispel',
     allyUltimateSpdDownMult: 0.7, allyUltimateSpdDownTurns: 2,
@@ -529,7 +529,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     allyUltimateDesc: '大波で全体攻撃。強化を消し、すばやさも下げる',
     summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
     summonMoveName: '魚たちを よびだす',
-    evolvedName: '深海のギョロリ大王',   evolvedBuild: buildGyoroKingEvolved },
+    evolvedName: '深海のあら煮大王',   evolvedBuild: buildGyoroKingEvolved },
   // --- ステージ16 裏ボス「おこげ龍」(idx 81) 2026/12/13 ---
   // ステージ16のボス(龍のひげ飴の精)を倒して金の宝箱を開けると、奥に赤い
   // ゲートが現れ、その先で戦える任意の強敵。進行必須ではない。

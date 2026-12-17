@@ -30,12 +30,13 @@ function check(name, cond, detail) {
 
 console.log('== Mint素材モデル ==');
 
-// --- 1. 置き換え表(全4体・既存キャラのみ) ---
+// --- 1. 置き換え表(既存キャラのみ) ---
 const expected = [
   ['期限切れ卵兵', 'egg', null],
   ['バースデーケーキ王', 'cheesecake', 'cheesecake'],
   ['くるくるクロワッサン', 'croissant', 'croissant'],
-  ['マスクメロン将軍', 'avocado', 'avocado'],
+  // 2026/12/17: マスクメロン将軍はアボカド素材姿が名前と合わず対応付けを外し、
+  // 手組みの網目メロンへ戻したため、置き換え表には無い。
 ];
 expected.forEach(([name, build, evolved]) => {
   check(`${name} が置き換え表にある`, models.includes(`'${name}':`));

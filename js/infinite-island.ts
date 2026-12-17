@@ -34,7 +34,7 @@ const INFINITE_CHECKPOINT_FLOORS = [10, 20];
 
 /** 中ボスと最深部ボス。typeIdx は ENEMY_TYPES の添字(図鑑の分母は増やさない) */
 const INFINITE_BOSSES: Record<number, { typeIdx: number; targetHp: number; targetAtk: number; displayName?: string }> = {
-  // 10階: ギョロリ大王(イベント105の魚ボス)。ボスラッシュの対戦表に無い顔ぶれで、
+  // 10階: あら煮大王(イベント105の魚ボス)。ボスラッシュの対戦表に無い顔ぶれで、
   // 深海の島の門番として合う。必殺「うらみの大波」(強化洗い流し)+魚のしもべ召喚。
   10: { typeIdx: 80, targetHp: 4800, targetAtk: 74 },
   // 20階: カビカビ船長(イベント101の難破船の主)。菌王の余波のカビを束ねる存在として、
@@ -42,7 +42,7 @@ const INFINITE_BOSSES: Record<number, { typeIdx: number; targetHp: number; targe
   20: { typeIdx: 59, targetHp: 8200, targetAtk: 98 },
   // 30階: 海苔塩ポセイドン(海の生物ボス)。図鑑対象外として扱うため新種は
   // 2026/12/17 改名(ユーザー提案)。海苔・塩・海の幸の食べ物テーマへ寄せた。
-  // 登録せず、ギョロリ大王の土台に Polyfork「The Drowned Behemoth」GLBの
+  // 登録せず、あら煮大王の土台に Polyfork「The Drowned Behemoth」GLBの
   // 姿・名前・技を差し替える(捕獲不可)。2026/12/16 ユーザー依頼で組み込み。
   // 数値・報酬・解放条件は旧「しんかいの主」の現行値のまま。
   // 強さはボスラッシュ最終戦(HP約12100・攻撃134・4回×50%)と同格を目安に、

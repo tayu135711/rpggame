@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 学びの回廊ごほうび箱の実ブラウザ確認 (2026/12/17)
    全問正解→奥の扉が開く→まっすぐ進む→大・中・小の箱から1つ選ぶ→
-   星5当選演出(光+吹っ飛び)と通常報酬(きずぐすり)を確認する。
+   星5当選演出(光+吹っ飛び)と一番ハズレ(みんな完全復活)を確認する。
    使い方: npm run build のあと node scripts/e2e-corridor-reward-boxes.mjs
    出力: e2e-report/corridor-reward-boxes/ に PC 1280x720 と
          スマホ横持ち 740x360 のスクリーンショットと report.json */
@@ -296,7 +296,7 @@ try {
     await ev(() => document.getElementById('btn-shrine-result-close').click());
     await sleep(1200);
 
-    // 通常報酬(きずぐすり)を引く
+    // 一番ハズレ(みんな完全復活)を引く。引く前に全員を傷つけ、1人をたおしておく
     await ev(() => {
       window.setupShrineArena(1);
       shrineAnswers = [true, true, true];
@@ -305,7 +305,14 @@ try {
     await sleep(400);
     await ev(() => document.getElementById('btn-shrine-result-close').click());
     await sleep(1400);
-    const potionBefore = await ev(() => consumables.potion);
+    const reviveBefore = await ev(() => {
+      const fighters = getAllFighters();
+      fighters.forEach((f, i) => { f.hp = i === 1 ? 0 : 1; f.mp = 0; });
+      return {
+        potion: consumables.potion,
+        states: fighters.map((f) => ({ hp: f.hp, maxHp: f.maxHp, mp: f.mp, maxMp: f.maxMp })),
+      };
+    });
     await ev(() => {
       if (window.player) window.player.position.set(0, 0, -7.6);
       if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
@@ -317,14 +324,20 @@ try {
     await page.click('#corridor-box-modal button[data-box-size="small"]', { timeout: 60000 });
     await sleep(700);
     await ev(() => { Math.random = window.__origRandom; });
-    const potion = await ev(() => ({
-      count: consumables.potion,
+    const revive = await ev(() => ({
+      potion: consumables.potion,
+      states: getAllFighters().map((f) => ({ hp: f.hp, maxHp: f.maxHp, mp: f.mp, maxMp: f.maxMp })),
       title: document.getElementById('shrine-result-title').textContent,
+      body: document.getElementById('shrine-result-body').textContent,
       shown: document.getElementById('shrine-result-modal').style.display,
     }));
-    check(`${view.name} 通常報酬(きずぐすり)が渡って発表される`,
-      potion.count === potionBefore + 1 && potion.shown === 'flex'
-      && potion.title.includes('きずぐすり'), JSON.stringify(potion));
+    check(`${view.name} 一番ハズレで全員復活+HP・MPまんたんになって発表される`,
+      revive.potion === reviveBefore.potion && revive.shown === 'flex'
+      && revive.title.includes('完全復活')
+      && revive.body.includes('HPとMPが まんたん')
+      && revive.states.length > 1
+      && revive.states.every((f) => f.hp === f.maxHp && f.mp === f.maxMp),
+      JSON.stringify({ before: reviveBefore, after: revive }));
     await shot(path.join(OUT, `${view.name}-normal-reward.png`));
     await ev(() => document.getElementById('btn-shrine-result-close').click());
     await sleep(800);

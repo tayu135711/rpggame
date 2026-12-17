@@ -1,7 +1,8 @@
 // test_corridor_reward_boxes_1217.js — 学びの回廊のごほうび箱 (2026/12/17 仕様確定)
 // 全問正解したときだけ奥の扉が開いてまっすぐ行くとクリアし、
 // 大きい箱・中くらいの箱・小さい箱から1つ選べる。中身は家具、星1〜5装備、
-// 星5は約5%で頭・服・足のどれか1品、一番ハズレはきずぐすり。
+// 星5は約5%で頭・服・足のどれか1品、一番ハズレはみんな完全復活
+// (たおれたなかまも復活し、HP・MPまんたん。2026/12/17 きずぐすりから変更)。
 // 2問以下は扉が開かず従来のコイン報酬。節目報酬は無い。
 // 星5当選時は光があふれる演出+主人公が驚いて吹っ飛ぶモーション。
 const fs = require('fs');
@@ -29,12 +30,12 @@ const num = (key) => {
 const star5 = num('star5Chance');
 const furniture = num('furnitureChance');
 const equip = num('equipChance');
-const potion = num('potionChance');
+const fullRevive = num('fullReviveChance');
 check('星5は約5%', star5 >= 0.04 && star5 <= 0.06, String(star5));
-check('家具・星1〜4装備・きずぐすりが入っている',
-  furniture > 0 && equip > 0 && potion > 0);
-check('確率の合計が1', Math.abs(star5 + furniture + equip + potion - 1) < 1e-9,
-  String(star5 + furniture + equip + potion));
+check('家具・星1〜4装備・みんな完全復活が入っている',
+  furniture > 0 && equip > 0 && fullRevive > 0);
+check('確率の合計が1', Math.abs(star5 + furniture + equip + fullRevive - 1) < 1e-9,
+  String(star5 + furniture + equip + fullRevive));
 const weightsM = table && table[1].match(/equipRarityWeights:\s*\[([0-9, ]+)\]/);
 const weights = weightsM ? weightsM[1].split(',').map((s) => Number(s.trim())) : [];
 check('星1〜4の重みが4つある', weights.length === 4 && weights.every((w) => w > 0),
@@ -52,7 +53,7 @@ function roll(rng) {
     for (let i = 0; i < weights.length; i++) { x -= weights[i]; if (x < 0) { rarity = i + 1; break; } rarity = i + 1; }
     return { kind: 'equip', rarity, part: parts[Math.floor(rng() * 3)] };
   }
-  return { kind: 'potion' };
+  return { kind: 'fullRevive' };
 }
 let seed = 123456789;
 const rng = () => { // mulberry32
@@ -61,7 +62,7 @@ const rng = () => { // mulberry32
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const counts = { star5: 0, furniture: 0, equip: 0, potion: 0 };
+const counts = { star5: 0, furniture: 0, equip: 0, fullRevive: 0 };
 const star5Parts = { '頭': 0, '服': 0, '足': 0 };
 const equipRarities = { 1: 0, 2: 0, 3: 0, 4: 0 };
 const N = 200000;
@@ -83,8 +84,9 @@ check('星1〜4装備の実測が約45%で全星が出る',
   rate(counts.equip) > 0.43 && rate(counts.equip) < 0.47
   && Object.values(equipRarities).every((n) => n > 0),
   rate(counts.equip).toFixed(4) + ' ' + JSON.stringify(equipRarities));
-check('きずぐすりの実測が約20%', rate(counts.potion) > 0.185 && rate(counts.potion) < 0.215,
-  rate(counts.potion).toFixed(4));
+check('みんな完全復活の実測が約20%(抽選率は従来どおり)',
+  rate(counts.fullRevive) > 0.185 && rate(counts.fullRevive) < 0.215,
+  rate(counts.fullRevive).toFixed(4));
 
 // --- 進行の配線 ---
 check('全問正解の結果を閉じると扉へ進む(即退出しない)',
@@ -121,8 +123,17 @@ check('装備は部位指定で生成して所持リストへ入れる',
 check('家具は既存の抽選・付与経路を使う',
   corridor.includes('w.rollChestFurnitureKey()')
   && corridor.includes('w.grantDecorationItem(key, 1)'));
-check('きずぐすりは所持数に1つ足す',
-  corridor.includes('consumables.potion += 1'));
+check('一番ハズレは既存の全回復で全員復活+HP・MPまんたん',
+  corridor.includes("roll.kind === 'fullRevive'")
+  && corridor.includes('healPartyFully()')
+  && corridor.includes('みんな 完全復活！')
+  && corridor.includes('みんなのHPとMPが まんたんに なった')
+  && !corridor.includes('consumables.potion += 1'));
+check('説明文が完全復活に合っている(きずぐすり表記が残っていない)',
+  corridor.includes('一番ハズレは、みんな完全復活（HP・MPまんたん）だよ')
+  && html.includes('一番ハズレは、みんな完全復活（HP・MPまんたん）だよ')
+  && !corridor.includes('一番ハズレはきずぐすり')
+  && !html.includes('一番ハズレはきずぐすり'));
 check('付与した時点でセーブする(新しいセーブ項目は作らない)',
   (corridor.match(/saveGame\(false\)/g) || []).length >= 3
   && !corridor.includes('corridorRewardSave')

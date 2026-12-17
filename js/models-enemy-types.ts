@@ -584,6 +584,17 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.32, moveName: 'サクサクバタースピン' },
   { name: 'アボカドの精', color: 0x6fae4e, build: buildMintAvocadoSprite, baseHp: 80, atk: 16, catchMod: 1.05, element: 'nature',
     fleeResistance: 0.35, moveName: 'もりもりグリーンパンチ' },
+  // --- GLB素材6点の新種(idx 87〜89) 2026/12/17 ---
+  // ユーザー持ち込みGLBに目・口・頬を付けたモンスター(models-food-glb.ts)。
+  // 数値は出現ステージの帯に合わせた(ステージ2: HP50〜58/攻撃9〜11、
+  // ステージ6: HP92〜108/攻撃16〜20)。進化形は無し。
+  // 出現: かがみもちさま=ステージ2(和菓子)、えび・たまごにぎり=ステージ6(お寿司)。
+  { name: 'かがみもちさま', color: 0xfff3e0, build: buildKagamiMochiSama, baseHp: 58, atk: 11, catchMod: 1.1, element: 'light',
+    fleeResistance: 0.3, moveName: 'もちもちプレス' },
+  { name: 'えびにぎり坊や', color: 0xf2784a, build: buildEbiNigiriBoy, baseHp: 98, atk: 18, catchMod: 1.15, element: 'water',
+    fleeResistance: 0.28, moveName: 'ぷりぷりえびダンス' },
+  { name: 'たまごにぎり坊や', color: 0xffc93c, build: buildTamagoNigiriBoy, baseHp: 94, atk: 17, catchMod: 1.2, element: 'light',
+    fleeResistance: 0.28, moveName: 'ふんわり玉子プレス' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

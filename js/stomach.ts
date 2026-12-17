@@ -1145,6 +1145,8 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
     'おこげ龍': 'protein', 'ロックチョコゴーレム': 'mineral',
     'ゆでたまごぼうや': 'protein', 'チーズケーキの精': 'fat',
     'バタークロワッサンぼうや': 'carb', 'アボカドの精': 'fat',
+    // 2026/12/17 追加: 鏡餅=炭水化物、えびにぎり・たまごにぎり=タンパク質。
+    'かがみもちさま': 'carb', 'えびにぎり坊や': 'protein', 'たまごにぎり坊や': 'protein',
     // たな卸し大佐(段ボールの体)・菌王・寄生虫ビブリオ・腐った食べ物(捕獲不可)は
     // 食べ物ではない/食べられないので登録しない。
   };

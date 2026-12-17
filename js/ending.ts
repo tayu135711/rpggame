@@ -45,6 +45,9 @@ const ENDING_ASSET_CREDITS: string[] = [
   '"Low Poly Dragon" by bocdagla (https://bocdagla.itch.io/low-poly-dragon), CC BY. 大きさ・色などの改変あり',
   '"Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0. 大きさ・色などの改変あり',
   '"The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0. 大きさなどの改変あり',
+  '"kagami-mochi" by sugamo (https://poly.pizza/m/34UzqvW-77k), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）',
+  '"Takoyaki" by sugamo (https://poly.pizza/m/dKZ84zp5T6O), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）',
+  'Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified',
   'Three.js は MIT ライセンスです',
 ];
 

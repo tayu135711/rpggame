@@ -1319,3 +1319,15 @@ function buildMintCheesecakeSprite(opts: { ally?: boolean } = {}) { return build
 function buildMintCroissantBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xd9903f, 0xffe28a, opts); }
 /** アボカドの精: 緑の体に種色のアクセント */
 function buildMintAvocadoSprite(opts: { ally?: boolean } = {}) { return buildMintFallback(0x7ab648, 0x8a5a2e, opts); }
+
+/* =========================================================
+   GLB素材6点の新種(idx 87〜89) 2026/12/17 追加
+   本体は持ち込みGLB(models-food-glb.ts が差し替える)。
+   ここは読み込みが間に合わない・失敗したときの手組みフォールバック。
+========================================================= */
+/** かがみもちさま: 白い餅の体に橙のアクセント */
+function buildKagamiMochiSama(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfffaf0, 0xf28c28, opts); }
+/** えびにぎり坊や: シャリ色の体にえび色のアクセント */
+function buildEbiNigiriBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfff6e8, 0xf2784a, opts); }
+/** たまごにぎり坊や: シャリ色の体に玉子色のアクセント */
+function buildTamagoNigiriBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfff6e8, 0xffc93c, opts); }

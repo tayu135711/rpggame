@@ -86,16 +86,13 @@ try {
       } catch (e) { /* 保存できない環境では既定のまま */ }
     }, saveRaw);
     const ev = (fn, arg) => page.evaluate(fn, arg);
-    const cdp = await ctx.newCDPSession(page);
     async function shot(file) {
       await sleep(350);
-      const res = await Promise.race([
-        cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
-          .catch((e) => ({ error: String(e && e.message || e).slice(0, 160) })),
-        sleep(240000).then(() => ({ error: 'captureScreenshot timeout' })),
-      ]);
-      if (res && res.data) fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
-      else check('スクリーンショット ' + path.basename(file), false, res && res.error);
+      try {
+        await page.screenshot({ path: file, timeout: 240000 });
+      } catch (e) {
+        check('スクリーンショット ' + path.basename(file), false, String(e && e.message || e).slice(0, 160));
+      }
     }
     async function dismissPopups() {
       await ev(() => {
@@ -256,7 +253,14 @@ try {
       shown: document.getElementById('corridor-star5-effect').classList.contains('show'),
       particles: document.querySelectorAll('.corridor-star5-particles span').length,
     }));
+    await ev(() => {
+      const st = document.createElement('style');
+      st.id = 'e2e-freeze-fx';
+      st.textContent = '#corridor-star5-effect.show, #corridor-star5-effect.show * { animation-play-state: paused !important; }';
+      document.head.appendChild(st);
+    });
     await shot(path.join(OUT, `${view.name}-star5-effect.png`));
+    await ev(() => document.getElementById('e2e-freeze-fx')?.remove());
     await sleep(1200);
     const fx = await ev((shown) => ({
       ...shown,

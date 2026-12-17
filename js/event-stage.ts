@@ -1251,7 +1251,8 @@ function openNutritionTrialEvent(): void {
   };
 
   const onAction = (action: string, id: string) => {
-    if (action === 'quit') { sfx('cancel'); closeNutritionTrialEvent(false); return; }
+    // 2026/12/17 修正: 解決後(報酬付与済み)にquitを押すと獲得台帳だけ捨てられていた
+    if (action === 'quit') { sfx('cancel'); closeNutritionTrialEvent(rewarded); return; }
     if (action === 'finish') { sfx('cursor'); closeNutritionTrialEvent(true); return; }
     if (action === 'to-testimonies') { sfx('cursor'); showTestimonies(); return; }
     if (action === 'detail') {

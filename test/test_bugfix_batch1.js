@@ -90,10 +90,10 @@ console.log('--- 大1: ボスを先に倒すとクリアになる ---');
       logs.some((m) => m.includes('分身が 消えた')) && logs.some((m) => m.includes('よんだ仲間が 消えた')));
   }
   check('handleEnemyDefeated はボス撃破時に召喚雑魚を消す',
-    /if \(e\.isBoss\) removeBossSummonedMinions\(e\);/.test(battleCmdSrc));
+    /if \(e\.isBoss \|\| \(e as any\)\.isGuardBoss\) removeBossSummonedMinions\(e\);/.test(battleCmdSrc));
   check('召喚雑魚を消してから全滅判定をする(順番が正しい)',
     battleCmdSrc.indexOf('removeBossSummonedMinions(e)') < battleCmdSrc.indexOf('const allDefeated = removeEnemyFromBattle(e)'));
-  check('捕獲時もボスの召喚雑魚を消す', /if \(e\.isBoss\) removeBossSummonedMinions\(e\);/.test(battleCmdSrc)
+  check('捕獲時もボスの召喚雑魚を消す', /if \(e\.isBoss \|\| \(e as any\)\.isGuardBoss\) removeBossSummonedMinions\(e\);/.test(battleCmdSrc)
     && battleCmdSrc.indexOf('removeBossSummonedMinions', battleCmdSrc.indexOf('function executeCapture')) >= 0);
   check('召喚時に isSummoned が付く', /isSummoned: true/.test(battleUiSrc));
   check('分身にも isSummoned が付く', /isClone: true, cloneOf: e, isSummoned: true/.test(battleUiSrc));

@@ -788,12 +788,13 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     const isStaleRewrite = (!!localHash && localHash === cloudState.serverAdoptStaleHash)
       || !cloudState.serverAdoptSaveHash
       || (substantivelyEqual && !!localSummary && !!serverSummary && serverSummary.savedAt > localSummary.savedAt);
-    // 進行度(到達ステージ・証・レベル)が取り込んだセーブより後退している
-    // ものは、古い状態の書き戻しとみなす。コインだけの増減では判定しない
+    // 進行度(到達ステージ・レベル)が取り込んだセーブより後退している
+    // ものは、古い状態の書き戻しとみなす。コインだけの増減では判定しない。
+    // 2026/12/17 修正: 証はEXステージ解放で正当に消費されるため判定から外す
+    // (ガードが残る間に証を使うと、消費前のセーブへ巻き戻されていた)
     const progressBehind = !!(localSummary && serverSummary) && (
       localSummary.maxStage < serverSummary.maxStage
-      || (localSummary.maxStage === serverSummary.maxStage && localSummary.proofs < serverSummary.proofs)
-      || (localSummary.maxStage === serverSummary.maxStage && localSummary.proofs === serverSummary.proofs && localSummary.level < serverSummary.level)
+      || (localSummary.maxStage === serverSummary.maxStage && localSummary.level < serverSummary.level)
     );
     if (isStaleRewrite || progressBehind || !localSave) {
       // サーバーから取り込み直す。書き戻された古いセーブは控えに残す

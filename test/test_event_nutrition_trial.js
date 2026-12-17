@@ -138,5 +138,15 @@ check('証拠カードと突きつけボタンにイラストが出る',
   (eventSrc.match(/evidenceIcon\(ev\.id\)/g) || []).length >= 2);
 check('突きつけた証拠品が場面の中央に出る', eventSrc.includes('nt-presented'));
 
+check('初回は3幕本編、2回目以降は短い形(クリア回数で判定)',
+  eventSrc.includes('NUTRITION_TRIAL_ACTS') && eventSrc.includes('nutritionTrialClears || 0) === 0'));
+check('3幕ある', (eventSrc.match(/title: '第[123]幕/g) || []).length === 3);
+check('証言が書き換わる画面がある', eventSrc.includes('証言が書き換わった'));
+check('くわしく聞くがある', eventSrc.includes('くわしく聞く') && eventSrc.includes("action === 'detail'"));
+check('2回間違えたらヒントが強くなる', eventSrc.includes('wrongCount >= 2'));
+check('プリンは倒れていた描写で、死ぬ描写にしない',
+  eventSrc.includes('冷蔵庫の前で倒れていた') && !eventSrc.includes('プリンが死'));
+check('最後は保存を学び直して解決する', eventSrc.includes('保存の決まり、覚え直すよ'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

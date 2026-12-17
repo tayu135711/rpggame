@@ -2033,7 +2033,11 @@ function focusCameraOnDialogueSpeaker(speaker: string, bossName: string): void {
     return;
   }
   const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  const fighter = fighters.find((f: Fighter) => (f.name || '') === speaker);
+  // 2026/12/17 追加: 主人公の返事(話者「あなた」)は名前が一致しないため
+  // カメラがボスに寄ったままだった。パーティ先頭(主人公)へ寄せる。
+  const fighter = (speaker === 'あなた' || speaker === '主人公' || speaker === 'あなた（主人公）')
+    ? fighters[0]
+    : fighters.find((f: Fighter) => (f.name || '') === speaker);
   if (fighter) {
     const model = findModelFor(fighter);
     if (model) window.beginBattleCameraCinematic(model, 2.2, 0.9);

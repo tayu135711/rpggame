@@ -5546,7 +5546,10 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'こうげき', enemy.type.name);
   // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
-  const rawMotionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  // 2026/12/17 修正: 旧版ホストから一本釣りスラッシュが slash で届いても、
+  // 竿・糸・針の釣りモーションで再生する(長さ・当たる瞬間は slash と同じ)。
+  const rawMotionType = ev.skillName === '一本釣りスラッシュ' ? 'fishing'
+    : ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const motionType = typeof w.resolveCharacterElementMotion === 'function'
     ? w.resolveCharacterElementMotion(fighter, ev.element || null, rawMotionType) : rawMotionType;
   const timing = coopMotionTiming(motionType, false);
@@ -5623,7 +5626,9 @@ async function coopPlayFighterAoeAttack(hits: CoopEvent[]): Promise<void> {
   if (typeof w.logAction === 'function') {
     w.logAction(fighter.name, first.skillName || 'こうげき', firstEnemy ? firstEnemy.type.name : undefined);
   }
-  const motionType = first.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
+  // 旧版ホストの slash でも、技名が一本釣りスラッシュなら釣りモーションにする。
+  const motionType = first.skillName === '一本釣りスラッシュ' ? 'fishing'
+    : first.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
   if (hits.some((h) => h.chargeRelease)) {
     coopClearChargeDisplay(fighter);

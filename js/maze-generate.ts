@@ -14084,8 +14084,7 @@ function requestStartMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
-  if (typeof window.showFishingStartConfirm !== 'function') { startMazeFishing(); return; }
-  window.showFishingStartConfirm(startMazeFishing);
+  startMazeFishing(); // 確認ダイアログなしでそのまま投げる
 }
 
 function startMazeFishing(): void {

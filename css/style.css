@@ -4790,11 +4790,15 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .decoration-step.active { background: var(--c-amber-300); color: var(--c-violet-950); border-color: var(--c-amber-300); opacity: 1; }
 .decoration-step.done { background: var(--c-green-700); color: var(--white); border-color: var(--c-green-700); opacity: 1; }
 #decoration-save-state { font-size: 12px; font-weight: 800; opacity: .82; white-space: nowrap; }
-.decoration-editor-actions { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 1px; scrollbar-width: thin; }
+/* 2026/12/17 変更(要望): ボタン行は横スクロールせず折り返して全部見せる。
+   常時見せるボタンは「家具をえらぶ」「しまう」「おわる」の3つで、
+   「動かす」「まわす」「やめる」「元に戻す」は必要な場面だけ小さく出す */
+.decoration-editor-actions { display: flex; flex-wrap: wrap; gap: 7px; padding-bottom: 1px; }
 .decoration-editor-actions .btn,
 .decoration-picker-foot .btn,
 .decoration-placement-actions .btn,
 .decoration-guide .btn { min-height: 44px; padding: 8px 13px; font-size: 13px; white-space: nowrap; }
+.decoration-editor-actions .decoration-editor-small-btn { min-height: 34px; padding: 3px 9px; font-size: 12px; line-height: 1.2; align-self: center; }
 .decoration-editor-actions .btn:disabled,
 .decoration-placement-actions .btn:disabled { opacity: .45; filter: grayscale(.35); }
 .decoration-editor-toolbar.is-picker-open { display: none !important; }

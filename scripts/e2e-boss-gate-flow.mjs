@@ -372,7 +372,18 @@ for (const c of cases.filter((x) => !onlyCases.length || onlyCases.includes(x.id
       document.querySelectorAll('.modal-overlay, .game-modal').forEach((el) => { if (el instanceof HTMLElement) el.style.display = 'none'; });
       if (typeof enemies !== 'undefined') enemies.forEach((e) => { e.alive = false; if (e.mesh) e.mesh.visible = false; });
     });
-    await waitFor((st) => !st.dlg, 40, 700);
+    // 階の開始独り言は遅れて開くことがある。閉じた状態が3回続くまで送り続ける
+    for (let closedStreak = 0, i = 0; i < 90 && closedStreak < 3; i++) {
+      const st = await stateNow();
+      if (st && st.dlg) {
+        closedStreak = 0;
+        await evT(page, () => {
+          if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0;
+          if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        }).catch(() => {});
+      } else closedStreak++;
+      await sleep(1000);
+    }
     // ゲートへ近づく: 確認ダイアログだけが出て、会話は始まらないはず
     await evT(page, () => {
       if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null) {

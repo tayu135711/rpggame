@@ -3934,6 +3934,11 @@ function coopCreateRoom(): void {
  */
 function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
   const code = String(raw || '').trim().toUpperCase();
+  if (code.length === 4) {
+    // 2026/12/17 修正(夜間点検): 旧4文字コードの受付終了と、次にすること
+    // (ホストへ新しい6文字コードを聞く)を案内する。対戦側と同じ理由文。
+    return { ok: false, code, reason: '旧4文字の部屋コードは使えなくなりました。ホストに6文字の新しい部屋コードを聞いてください' };
+  }
   if (code.length !== 6) {
     return { ok: false, code, reason: '部屋コードは6文字で入力してください' };
   }

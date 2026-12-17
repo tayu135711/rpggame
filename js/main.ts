@@ -2267,7 +2267,9 @@ function animate() {
       const isDashing = typeof window.updateDashStamina === 'function'
         ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput, player)
         : wantsDash && movingInput && !onHoneyTrap;
-      const dashMult = isDashing ? 1.45 : 1.0;
+      // 2026/12/17: 倍率は1フレームで跳ばさずなめらかに寄せる(定常1.45・スタミナ判定は不変)
+      const dashMult = typeof window.dashSpeedMultiplier === 'function'
+        ? window.dashSpeedMultiplier(dt, isDashing) : (isDashing ? 1.45 : 1.0);
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
       const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
       // 2026/12/09 追加(わな): はちみつ粘着床の上では移動速度が半分
@@ -2384,6 +2386,7 @@ function animate() {
       }
     }
     if (!hasMovement && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
+    if (!hasMovement && typeof window.dashSpeedMultiplier === 'function') window.dashSpeedMultiplier(dt, false);
     // 2026/12/12 追加(詰み不具合4): 入力が無くても、動く壁などが
     // 食い込んできた場合は押し出して解消する(立てる場所では何もしない)
     if (!hasMovement) depenetrateFieldPosition();

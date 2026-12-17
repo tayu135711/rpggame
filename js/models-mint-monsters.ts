@@ -172,9 +172,12 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
     }
   } else if (key === 'cheesecake') {
     // 前面のクリーム面に顔。王冠はバースデーケーキ王の目印
+    // 2026/12/17 修正(実機指摘「目が離れていませんかね」): 横に広い前面に対して
+    // 目が±0.2w・頬が±0.33wと離れすぎ、頬は体の外へはみ出して浮いて見えた。
+    // 目を±0.14w、頬を±0.26wへ寄せる(大きさ・高さ・口は不変)。
     [-1, 1].forEach((side) => {
-      eyes.push(put(makeMintEye(0.105), side * w * 0.2, h * 0.58, d * 0.54));
-      put(makeMintCheek(0.07), side * w * 0.33, h * 0.42, d * 0.52);
+      eyes.push(put(makeMintEye(0.105), side * w * 0.14, h * 0.58, d * 0.54));
+      put(makeMintCheek(0.07), side * w * 0.26, h * 0.42, d * 0.52);
     });
     put(makeMintMouth(0.09, 0x7a3b2e), 0, h * 0.44, d * 0.56);
     if (variant === 'new') {

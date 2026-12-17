@@ -3168,6 +3168,19 @@ if (typeof window !== 'undefined') (window as any).triggerFoodPoisonSufferMotion
  * スカッシュは体メッシュだけに掛ける(共通基盤の呼吸は group.scale 側を
  * 触るため、子メッシュへの変形とは競合しない)。
  */
+/**
+ * 歩行位相の進み量 (2026/12/17 修正・ダッシュのかくかく対策)。
+ * スライム/ゴーレム/おばけ型は位相が実時間(dt)基準で、ダッシュで
+ * 移動だけ1.45倍になっても足運び・弾みが通常速度のままだったため、
+ * 滑って見えた。実変位(_walkDisp)基準にし、通常速度4.8m/sでは
+ * 従来の dt*rate と一致させる。変位が取れない場面は従来どおり。
+ */
+function heroWalkPhaseStep(u: any, dt: number, ratePerSec: number): number {
+  const disp = typeof u._walkDisp === 'number' ? u._walkDisp : 0;
+  if (disp > 0) return disp * ratePerSec / 4.8;
+  return Math.max(0, dt) * ratePerSec;
+}
+
 function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
   const u = group.userData;
   const body = u.slimeBody;
@@ -3177,7 +3190,7 @@ function updateSlimeHeroWalk(group: any, dt: number, moving: boolean) {
   const exhausted = u.dashExhaustionUntil > performance.now();
   const exh = updateExhaustionPhase(u, dt, exhausted);
   if (moving) {
-    u.walkPhase = (u.walkPhase || 0) + dt * 10;
+    u.walkPhase = (u.walkPhase || 0) + heroWalkPhaseStep(u, dt, 10);
     const bounce = Math.abs(Math.sin(u.walkPhase));
     const squashAmt = 0.12 + 0.05 * exh.envelope; // 息切れで0.17へ(二値切替にしない)
     body.scale.y = BASE_SCALE_Y * (1 - bounce * squashAmt);
@@ -3218,7 +3231,7 @@ function updateGolemHeroWalk(group: any, dt: number, moving: boolean) {
   const exh = updateExhaustionPhase(u, dt, exhausted);
   const k = Math.min(1, dt * 8);
   if (moving) {
-    u.walkPhase = (u.walkPhase || 0) + dt * 6.2; // スライム(10)より遅く、重く
+    u.walkPhase = (u.walkPhase || 0) + heroWalkPhaseStep(u, dt, 6.2); // スライム(10)より遅く、重く
     const stomp = Math.abs(Math.sin(u.walkPhase));
     bodyGroup.position.y = -stomp * 0.04;
     bodyGroup.rotation.x = 0.055 + stomp * 0.015; // わずかな前傾
@@ -3263,7 +3276,7 @@ function updateGhostHeroWalk(group: any, dt: number, moving: boolean) {
   const t = u.ghostFloatPhase;
   const floatY = Math.sin(t * 1.7) * 0.04;
   if (moving) {
-    u.walkPhase = (u.walkPhase || 0) + dt * 7;
+    u.walkPhase = (u.walkPhase || 0) + heroWalkPhaseStep(u, dt, 7);
     bodyGroup.position.y = base + floatY + Math.abs(Math.sin(u.walkPhase)) * 0.035;
     bodyGroup.rotation.z = Math.sin(u.walkPhase * 0.5) * 0.035;
   } else {
@@ -3318,6 +3331,19 @@ function updateWalkAnimation(group: any, dt: number, moving: boolean) {
   // 2026/11/12 追加: 3Dモデルの主人公は、歩く/待機の動きを切り替えるだけ(手足は動きのデータが動かす)
   if (group && group.userData && group.userData.isBlockyHero) {
     if (typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(group, moving ? 'walk' : 'idle', { loop: true });
+    // 2026/12/17 修正(ダッシュのかくかく対策): 歩行クリップの再生速度が
+    // 常に1倍で、ダッシュ(1.45倍)では足が地面を滑って見えた。実速度に
+    // 合わせて再生速度をなめらかに寄せる(通常速度4.8m/sで1倍、待機は1倍)。
+    {
+      const bu = group.userData;
+      const disp = typeof bu._walkDisp === 'number' ? bu._walkDisp : 0;
+      const actualSpeed = (moving && dt > 0) ? disp / dt : 0;
+      const targetScale = moving ? Math.max(0.75, Math.min(1.55, actualSpeed / 4.8)) : 1;
+      const prevScale = typeof bu._walkClipScale === 'number' ? bu._walkClipScale : 1;
+      const nextScale = prevScale + (targetScale - prevScale) * (1 - Math.exp(-10 * Math.max(0, dt)));
+      bu._walkClipScale = nextScale;
+      if (bu.blockyCurrent) bu.blockyCurrent.timeScale = nextScale;
+    }
     // 2026/12/15 夜間点検: 島(0.66)・フィールド(0.72)の縮小スケールでも
     // 息切れ中に y だけ1へ伸びて縦長になっていた。基準スケールを保つ。
     const baseScaleY = (typeof group.userData.baseScale === 'number' && group.userData.baseScale > 0)

@@ -7831,8 +7831,11 @@ body.gold-chest-presenting #mobile-action {
   width: min(280px, 82vw);
   padding: 22px 20px 18px;
   text-align: center;
-  transform: scale(0.85);
-  opacity: 0;
+  /* 2026/12/17 修正(釣りカメラ確認): 素の姿勢が透明だと、ポップアニメが
+     汎用モーダルアニメに上書きされた環境で魚情報が読めないまま残る。
+     終端姿勢を素の姿勢にし、アニメが止まっても表示は残す。 */
+  transform: none;
+  opacity: 1;
   /* 2026/12/04 修正(全面点検): #evolution-box と同じ理由で、背の低い横向き画面向けに
      高さ制限とスクロールを付ける。 */
   max-height: calc(100dvh - 24px);
@@ -12988,7 +12991,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-size: var(--fs-sm);
   line-height: 1.6;
 }
-.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel):not(#fishing-ring-box) {
+.modal-box:not(.modal-centered):not(#dialogue-box):not(.confirm-panel):not(#fishing-ring-box):not(#fish-catch-box) {
   animation: modal-box-pop-in 0.2s ease-out;
 }
 @media (max-width: 560px) {

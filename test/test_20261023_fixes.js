@@ -73,9 +73,9 @@ test('save.ts は読み込み時に repairEquipNameRepeat を使い、直した�
 console.log('\n--- 島のカメラ追従(会話中に海しか映らない) ---');
 test('カメラ追従は followIslandCamera() に切り出され、会話/メニュー中の早期returnの前でも呼ばれる', () => {
   const s = read('js/island-stage.ts');
-  assert.ok(/function followIslandCamera\(snap: boolean = false\)/.test(s));
+  assert.ok(/function followIslandCamera\(snap: boolean = false(?:, fishingCameraHeld: boolean = false)?\)/.test(s));
   const menuBranch = s.slice(s.indexOf('isIslandMenuOpen()'), s.indexOf('let dx = 0, dz = 0;'));
-  assert.ok(menuBranch.includes('followIslandCamera();') && menuBranch.indexOf('followIslandCamera();') < menuBranch.lastIndexOf('return;'));
+  assert.ok(menuBranch.includes('followIslandCamera(false, !(') && menuBranch.indexOf('followIslandCamera(false, !(') < menuBranch.lastIndexOf('return;'));
 });
 test('島を開いた瞬間(openIslandOverlay)に、プレイヤーを置いた直後カメラも即座に合わせる', () => {
   const s = read('js/island-stage.ts');

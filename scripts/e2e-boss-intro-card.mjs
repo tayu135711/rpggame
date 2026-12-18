@@ -75,6 +75,9 @@ const cardState = () => safeEval(() => {
     nameOpacity: op('boss-intro-card-name'),
     titleOpacity: op('boss-intro-card-title'),
     quoteOpacity: op('boss-intro-card-quote'),
+    faceOpacity: op('boss-intro-card-face'),
+    faceShown: !!el && !el.classList.contains('no-face')
+      && (document.getElementById('boss-intro-card-face-img')?.getAttribute('src') || '').startsWith('data:image'),
     dialogue: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
     battle: typeof battleState !== 'undefined' && !!battleState,
   };
@@ -140,8 +143,11 @@ try {
     await safeEval(() => {
       window.__cardDone = false;
       const text = window.getBossIntroCard(11);
+      const bossType = (window.ENEMY_TYPES || []).find((t) => t.name === 'おにぎりロード');
+      const iconUrl = bossType && typeof window.getMonsterTypeIconUrl === 'function'
+        ? window.getMonsterTypeIconUrl(bossType, false) : '';
       window.showBossIntroCard(
-        { name: 'おにぎりロード', title: text.title, quote: text.quote },
+        { name: 'おにぎりロード', title: text.title, quote: text.quote, iconUrl },
         { short: true },
         () => { window.__cardDone = true; });
     });
@@ -149,6 +155,7 @@ try {
     let st = await cardState();
     check('card-shown', st.show && st.name === 'おにぎりロード' && st.title.length > 0 && st.quote.length > 0, JSON.stringify(st));
     check('card-short', st.short === true, JSON.stringify(st));
+    check('card-face-icon', st.faceShown === true && st.faceOpacity > 0.9, JSON.stringify(st));
     if (SCENARIO === 'card-reduced') {
       check('card-reduced-class', st.reduced === true, JSON.stringify(st));
       check('card-reduced-visible', st.nameOpacity === 1 && st.titleOpacity === 1 && st.quoteOpacity === 1, JSON.stringify(st));
@@ -227,6 +234,7 @@ try {
     await sleep(900);
     st = await cardState();
     check('card-all-visible', !!st && st.nameOpacity > 0.9 && st.titleOpacity > 0.9 && st.quoteOpacity > 0.9, JSON.stringify(st));
+    check('card-face-icon', !!st && st.faceShown === true && st.faceOpacity > 0.9, JSON.stringify(st));
     await shot('01-card-first');
     // カードが終わって戦闘が始まる(キーで飛ばしてもよいが、自然終了を待つ)
     for (let i = 0; i < 60; i++) {

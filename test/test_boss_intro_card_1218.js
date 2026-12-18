@@ -89,5 +89,20 @@ check('ボスラッシュ・アリーナ・無限の島の中ボスは対象外'
 check('カードはコマンド選択ではなく戦闘開始直前の魅せる画面',
   !battleUi.includes('boss-intro-card') || battleUi.indexOf('function showBossIntroCard') < battleUi.indexOf('function startRound'));
 
+// 顔アイコン (2026/12/18 追加): 既存の図鑑アイコン撮影を流用してセットで出す
+check('顔アイコンのDOMがある',
+  index.includes('id="boss-intro-card-face"') && index.includes('id="boss-intro-card-face-img"'));
+check('顔アイコンは既存の図鑑アイコン撮影を流用する',
+  battleUi.includes('getMonsterTypeIconUrl((enemy as any).type')
+  && battleUi.includes('iconUrl }'));
+check('顔アイコンが無いときは枠ごと消して文字だけ出す',
+  battleUi.includes("el.classList.toggle('no-face', !hasFace)")
+  && css.includes('#boss-intro-card.no-face #boss-intro-card-face { display: none; }'));
+check('顔アイコンは名前と一緒に叩きつけで出る',
+  css.includes('#boss-intro-card.show #boss-intro-card-face')
+  && css.includes('@keyframes boss-card-face-pop'));
+check('動きを減らすときも顔アイコンは表示される',
+  css.includes('#boss-intro-card.reduced.show #boss-intro-card-face'));
+
 console.log(`\n結果: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

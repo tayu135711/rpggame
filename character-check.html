@@ -34,6 +34,9 @@
     .controls button, .controls select, .controls input { min-height: 40px; padding: 4px 10px; }
     #grid { padding: 8px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
     .card img { width: 96px; height: 96px; }
+    /* 2026/12/18 続き点検: 長い名前がカードの右で切れていたため折り返す */
+    .card { min-width: 0; overflow: hidden; }
+    .card .name, .card .meta { overflow-wrap: anywhere; word-break: break-all; }
   }
 </style>
 </head>

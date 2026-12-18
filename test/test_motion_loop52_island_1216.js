@@ -89,7 +89,7 @@ const block = at > 0 ? css.slice(at) : '';
     && deco.includes("if (justExpandedUnowned) card.classList.add('just-expanded');")
     && block.includes('.decoration-picker-card.just-expanded'));
   check('4 図鑑: 表示中の進化前/後切替だけ中身に印、一覧から開くときは付けない',
-    dex.includes("const wasDetailVisible = dexDetailBoxEl.style.display === 'block';")
+    dex.includes("const wasDetailVisible = dexDetailBoxEl.style.display !== 'none' && dexDetailBoxEl.style.display !== '';")
     && dex.includes('if (wasDetailVisible) {')
     && dex.includes("dexDetailContentEl.classList.add('just-switched');")
     && block.includes('#dex-detail-content.just-switched'));

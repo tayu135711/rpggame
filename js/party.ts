@@ -1312,6 +1312,13 @@ window.getStatusPreviewUrl = getStatusPreviewUrl;
  * @param evolved - 進化後の見た目を使うか
  * @returns dataURL
  */
+// 2026/12/18 修正(図鑑アイコンの再生成): タケオ/桜餅はプロフィールを
+// スプレッドした新しいオブジェクト({ ...profile, build })で呼ばれるため、
+// オブジェクト自身に付けるキャッシュが毎回捨てられ、図鑑を開くたび
+// モデル生成+撮影をやり直していた。生成関数+名前+進化有無でも引ける
+// キャッシュを併用し、呼び出し側のオブジェクトが毎回新しくても効かせる。
+// 素材読み込み前の手組み姿は従来どおりキャッシュしない。
+const _dexIconUrlByBuild = new WeakMap<Function, Map<string, string>>();
 function getMonsterTypeIconUrl(
   type: EnemyTypeLike & { build: (opts?: { ally?: boolean }) => any; evolvedBuild?: ((opts?: { ally?: boolean }) => any) | null },
   evolved: boolean = false
@@ -1319,12 +1326,25 @@ function getMonsterTypeIconUrl(
   const cacheKey = evolved ? '_dexIconUrlEvolved' : '_dexIconUrl';
   if (type[cacheKey]) return type[cacheKey] as string;
 
-  const model = (evolved && type.evolvedBuild) ? type.evolvedBuild({ ally: true }) : type.build({ ally: true });
+  const buildFn = (evolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
+  const byNameKey = `${type.name ?? ''}|${evolved ? 'evolved' : 'base'}`;
+  const byName = (typeof buildFn === 'function') ? _dexIconUrlByBuild.get(buildFn) : undefined;
+  const cachedByName = byName?.get(byNameKey);
+  if (cachedByName) { type[cacheKey] = cachedByName; return cachedByName; }
+
+  const model = buildFn ? buildFn({ ally: true }) : null;
   if (!model) return '';
   _iconScene.add(model);
 
   const dexIconUrl = renderFramedCapture(model, 128);
-  if (!isAssetFallbackCapture(model)) type[cacheKey] = dexIconUrl;
+  if (!isAssetFallbackCapture(model)) {
+    type[cacheKey] = dexIconUrl;
+    if (typeof buildFn === 'function') {
+      const map = byName ?? new Map<string, string>();
+      map.set(byNameKey, dexIconUrl);
+      _dexIconUrlByBuild.set(buildFn, map);
+    }
+  }
 
   _iconScene.remove(model);
   disposePartyModelObject(model);

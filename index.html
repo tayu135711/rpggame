@@ -770,6 +770,7 @@
           <div class="island-menu-section-title">よく使う</div>
           <button class="btn" id="btn-open-party"><span class="menu-btn-icon" style="--menu-icon-bg:#ffcf99" aria-hidden="true">👥</span><span class="menu-btn-text"><span class="menu-btn-label">パーティ</span><span class="menu-btn-desc">仲間を編成する</span></span></button>
           <button class="btn" id="btn-open-inventory"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe066" aria-hidden="true">🎒</span><span class="menu-btn-text"><span class="menu-btn-label">もちもの</span><span class="menu-btn-desc">アイテムを見る・使う</span></span></button>
+    <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
           <button class="btn" id="btn-open-dex"><span class="menu-btn-icon" style="--menu-icon-bg:#8ecae6" aria-hidden="true">📖</span><span class="menu-btn-text"><span class="menu-btn-label">ずかん</span><span class="menu-btn-desc">仲間の記録を見る</span></span></button>
           <button class="btn" id="btn-open-sea-chart"><span class="menu-btn-icon" style="--menu-icon-bg:#a8dcf0" aria-hidden="true">🗺️</span><span class="menu-btn-text"><span class="menu-btn-label">海図</span><span class="menu-btn-desc">海と島の場所を見る</span></span></button>
           <button class="btn" id="btn-open-todo"><span class="menu-btn-icon" style="--menu-icon-bg:#ffb3c1" aria-hidden="true">📝</span><span class="menu-btn-text"><span class="menu-btn-label">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></span><span class="menu-btn-desc">目標と報酬を見る</span></span></button>
@@ -1141,7 +1142,6 @@
       <button class="party-screen-tab active" id="party-tab-party" type="button" role="tab" aria-selected="true" onclick="switchPartyScreenTab('party')">パーティ</button>
       <button class="party-screen-tab" id="party-tab-equip" type="button" role="tab" aria-selected="false" onclick="switchPartyScreenTab('equip')">そうび</button>
     </div>
-    <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
     <div id="party-roster"></div>
     <button class="btn" id="btn-party-close">とじる</button>
   </div>

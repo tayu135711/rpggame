@@ -20944,3 +20944,76 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
     min-height: 40px; display: flex; align-items: center;
   }
 }
+
+/* 2026/12/18 スマホ横持ち点検(740x360 / 高さ300想定): 図鑑・パーティ・ボックス・そうびで
+   見出し類が高さを使い切り、一覧が細い帯しか見えなかったため、低い横画面だけ詰める。
+   数値・判定・報酬・解放条件・セーブ形式は不変。タップ対象は40pxを下回らせない。 */
+@media (orientation: landscape) and (max-height: 430px) {
+  /* パーティ・ボックス・そうび共通の見出し類 */
+  #party-box:not(.equipment-mode) { padding: 6px 10px !important; }
+  #party-box .modal-title { font-size: 15px; margin-bottom: 2px; }
+  #party-box .party-screen-tabs { margin: 0 0 4px; }
+  #party-box .party-screen-tab { min-height: 40px; padding: 4px 10px; }
+  #party-box #nutrition-status-panel { margin: 0 0 4px; padding: 2px 8px; }
+  #party-box #nutrition-status-panel .nutrition-note-button { min-height: 40px; }
+  #party-box:not(.equipment-mode) .denpa-roster-header { margin-bottom: 2px; padding-bottom: 2px; }
+  #party-box:not(.equipment-mode) .denpa-party-tray { margin-bottom: 2px; padding: 2px 6px; }
+  #party-box:not(.equipment-mode) .denpa-roster-grid { height: clamp(104px, 30vh, 170px); gap: 4px; padding: 4px; }
+  #party-box:not(.equipment-mode) .denpa-detail-bar { gap: 6px; padding: 4px 7px; }
+  #party-box:not(.equipment-mode) .denpa-btn-act { min-height: 40px; padding: 4px 8px; }
+  #party-box .denpa-equip-header { margin-bottom: 2px; }
+  #party-box .denpa-equip-char-img { max-height: 96px; }
+  /* 図鑑一覧: グリッドが残り高さを全部使う */
+  #dex-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  #dex-box .modal-title { margin-bottom: 2px; }
+  #dex-reward-banner { margin: 2px 0; }
+  #dex-reward-banner .dex-next-reward, #dex-reward-banner .dex-complete-banner { padding: 3px 10px; }
+  #dex-filter-bar { margin: 2px 0; }
+  #dex-filter-select { min-height: 40px; padding: 2px 7px; }
+  #dex-grid { flex: 1 1 auto; min-height: 0; max-height: none; padding: 6px 4px; margin-bottom: 6px; }
+  .dex-cell-icon { width: 36px; height: 36px; }
+  #btn-dex-close { min-height: 40px; }
+  /* 図鑑詳細: アイコンを小さくして本文と戻るボタンを見せる */
+  #dex-detail-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  .dex-detail-icon { width: 72px; height: 72px; margin: 2px auto; }
+  .dex-detail-body { padding: 8px; margin-top: 4px; }
+  /* 黄金の図鑑台 */
+  #dexstand-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  #dexstand-box .modal-title { margin-bottom: 2px; }
+  #dexstand-complete-info { padding: 4px 10px; margin: 4px 0; }
+  .dexstand-section-title { margin: 2px 0; }
+  .dexstand-track-btn { min-height: 40px; padding: 4px 10px; }
+  .dexstand-actions { margin-top: 6px; }
+  /* 3Dかんしょう: キャンバスが残り高さに縮む */
+  #dex-viewer-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  #dex-viewer-canvas-wrap { flex: 1 1 auto; min-height: 0; height: auto; }
+  #dex-viewer-controls { margin-top: 6px; }
+  .dex-viewer-action-btn, .dex-viewer-util-btn { min-height: 40px; }
+  #party-box:not(.equipment-mode) > .modal-title { font-size: 18px; margin-bottom: 4px; padding-bottom: 4px; }
+  #party-box:not(.equipment-mode) .denpa-roster-title { font-size: 15px; }
+  #party-box:not(.equipment-mode) .denpa-roster-tab { min-height: 40px; }
+  .party-portrait-cards-wrapper { gap: 8px; padding: 6px 2px; }
+  .party-portrait-card { min-height: 92px; }
+  .party-card-portrait { padding: 6px 6px 0; }
+  .party-card-portrait img { max-height: 36px; }
+  .party-card-info { padding: 4px 7px 6px; gap: 2px; }
+  .party-cards-hint { display: none; }
+  #party-box:not(.equipment-mode) .denpa-grid-wrapper { flex: 0 0 auto; }
+  #party-box:not(.equipment-mode) .denpa-roster-grid { min-height: 104px; }
+  .party-portrait-cards-wrapper { flex: 0 0 auto; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  /* 見出しはロスター側の題名と重複するため畳み、一覧の高さを確保する */
+  #party-box:not(.equipment-mode) > .modal-title { display: none; }
+}
+@media (orientation: landscape) and (max-height: 390px) {
+  /* 360/300pxでは栄養パネルがあると一覧が帯になるため畳む(栄養メモは通常高さで読める) */
+  #party-box #nutrition-status-panel { display: none; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  /* ボックスの説明帯があると一覧が帯になるため畳む */
+  #party-box .box-fridge-showcase { display: none; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  #party-box .roster-role-banner { display: none; }
+}

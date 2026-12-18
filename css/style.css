@@ -1021,7 +1021,7 @@ textarea,
   z-index: calc(var(--z-modal) + 2);
   align-items: stretch;
   justify-content: stretch;
-  background: #12030c;
+  background: var(--ink);
   padding: 0;
   box-sizing: border-box;
 }
@@ -1034,7 +1034,7 @@ textarea,
   gap: 4px;
   padding: 6px 10px;
   box-sizing: border-box;
-  background: #12030c;
+  background: var(--ink);
   color: var(--cream);
 }
 #clown-theater-head {
@@ -1063,7 +1063,7 @@ textarea,
   display: block;
   border: none;
   border-radius: 10px;
-  background: #12030c;
+  background: var(--ink);
   touch-action: none;
 }
 #clown-theater-controls {

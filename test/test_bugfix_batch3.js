@@ -294,7 +294,10 @@ console.log('--- S13: ゲストのパーティ外し ---');
   const fnSrc = (toggleStart >= 0 && toggleEnd >= 0) ? toggleLines.slice(toggleStart, toggleEnd + 1).join('\n') : null;
   check('togglePartyMembership が抜き出せる', !!fnSrc);
   if (fnSrc) {
-    check('moveToBox の戻り値を見る', fnSrc.includes('if (!moveToBox(f))'));
+    // 2026/12/18 変更(冷蔵庫仕様): カビ警告を挟むため requestSendToBoxWithFridgeWarning 経由になり、
+    // moveToBox の戻り値は moveFighterToBoxNow が見て、成功時だけ after() が呼ばれる
+    check('moveToBox の戻り値を見る', fnSrc.includes('requestSendToBoxWithFridgeWarning(f,')
+      && dexSrc.includes('if (!moveToBox(fighter))'));
     check('外せないときは失敗のトーストを出す', fnSrc.includes('この仲間は パーティから はずせないよ'));
     check('外せないときは成功のトーストを出さない(失敗で return する)',
       fnSrc.indexOf('はずせないよ') < fnSrc.indexOf('ボックスへ もどしました'));

@@ -424,7 +424,13 @@ ev(`party.length = 0; box.length = 0; box.push(__mk('さけにぎり坊や', 10)
 ev('window.__icon = getFighterIconUrl; getFighterIconUrl = () => "";'); // 合成した仲間はモデルが無いのでアイコンだけ空にする
 ev('renderBoxRoster()');
 ev('getFighterIconUrl = window.__icon;');
-check('ボックスのカードに期限の説明が出る(消費期限まで あと…(冷蔵中))', /消費期限まで あと[^<]*冷蔵中/.test(ev('document.getElementById("party-roster").innerHTML')));
+// 2026/12/18 変更(冷蔵庫仕様): 冷蔵庫では「あと○日」を出さず、期限探しと確認状態を出す
+{
+  const boxHtml = ev('document.getElementById("party-roster").innerHTML');
+  check('ボックスでは「あと○日」を出さず期限探し・確認状態が出る',
+    boxHtml.includes('期限をさがす') && /期限は未確認|期限を確認済み/.test(boxHtml)
+    && !/消費期限まで あと/.test(boxHtml));
+}
 
 // -- 魚: いちばん近い消費期限 --
 ev(`

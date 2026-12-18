@@ -37,6 +37,35 @@
   --item: #3f6fb0;
   --sail-action: #ffb020;
 
+  /* 2026/12/18 追加(冷蔵庫仕様): 棚画面・期限探し・ラッピングの色 */
+  --fridge-c1: #00695c;
+  --fridge-c2: #26a69a;
+  --fridge-c3: #2e7d5b;
+  --fridge-c4: #2f6f82;
+  --fridge-c5: #33414d;
+  --fridge-c6: #33691e;
+  --fridge-c7: #43b581;
+  --fridge-c8: #4aa3c7;
+  --fridge-c9: #558b2f;
+  --fridge-c10: #5a3a00;
+  --fridge-c11: #5a6a75;
+  --fridge-c12: #80cbc4;
+  --fridge-c13: #8a5a00;
+  --fridge-c14: #8a97a3;
+  --fridge-c15: #8fb4c2;
+  --fridge-c16: #9ccc65;
+  --fridge-c17: #9fc9d8;
+  --fridge-c18: #b9d9e4;
+  --fridge-c19: #c62828;
+  --fridge-c20: #dff1f8;
+  --fridge-c21: #e3f2f7;
+  --fridge-c22: #e89b1c;
+  --fridge-c23: #f4fbff;
+  --fridge-c24: #f59e0b;
+  --fridge-c25: #f6c453;
+  --fridge-c26: #fff;
+  --fridge-c27: #fff3d6;
+
 
   /* ================================================     2026/11/05 UI整理 フェーズ1: 共通トークン
      まだ既存の画面には使っていない(見た目は変わらない)。置き換えはフェーズ2以降。
@@ -21176,54 +21205,54 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 ========================================================= */
 .fridge-shelf-screen {
   display: flex; flex-direction: column; gap: 4px;
-  background: linear-gradient(180deg, #f4fbff 0%, #dff1f8 100%);
-  border: 3px solid #9fc9d8; border-radius: 14px;
-  padding: 6px 8px; box-shadow: inset 0 0 0 2px #fff;
+  background: linear-gradient(180deg, var(--fridge-c23) 0%, var(--fridge-c20) 100%);
+  border: 3px solid var(--fridge-c17); border-radius: 14px;
+  padding: 6px 8px; box-shadow: inset 0 0 0 2px var(--fridge-c26);
 }
 .fridge-shelf-top {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
 .fridge-party-chip {
-  background: #fff; border-radius: 999px; padding: 2px 10px;
-  font-size: var(--fs-xs); font-weight: 800; color: #2f6f82;
+  background: var(--fridge-c26); border-radius: 999px; padding: 2px 10px;
+  font-size: var(--fs-xs); font-weight: 800; color: var(--fridge-c4);
   box-shadow: 0 1px 4px rgba(0,0,0,.15); white-space: nowrap;
 }
 .fridge-pager { display: flex; align-items: center; gap: 6px; }
 .fridge-page-btn {
-  min-height: 32px; padding: 2px 12px; border-radius: 999px;
-  border: 2px solid #9fc9d8; background: #fff; color: #2f6f82;
+  min-height: 40px; padding: 2px 12px; border-radius: 999px;
+  border: 2px solid var(--fridge-c17); background: var(--fridge-c26); color: var(--fridge-c4);
   font-size: var(--fs-xs); font-weight: 900; cursor: pointer;
 }
 .fridge-page-btn:disabled { opacity: .35; cursor: default; }
-.fridge-page-label { font-size: var(--fs-xs); font-weight: 800; color: #2f6f82; white-space: nowrap; }
+.fridge-page-label { font-size: var(--fs-xs); font-weight: 800; color: var(--fridge-c4); white-space: nowrap; }
 .fridge-shelves { display: flex; flex-direction: column; gap: 3px; }
 .fridge-shelf {
-  display: grid; grid-template-columns: 30px repeat(6, minmax(0, 1fr));
+  display: grid; grid-template-columns: 38px repeat(6, minmax(0, 1fr));
   gap: 4px; align-items: stretch;
   padding: 3px 4px 5px;
-  border-bottom: 4px solid #b9d9e4; border-radius: 6px;
+  border-bottom: 4px solid var(--fridge-c18); border-radius: 6px;
 }
 .fridge-shelf.shelf-2 { border-bottom: 0; background: linear-gradient(180deg, rgba(255,255,255,.25), rgba(174,224,242,.55)); }
 .fridge-shelf.shelf-1 { background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(190,228,240,.35)); }
 .fridge-shelf-label {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-size: var(--fs-xs); font-weight: 900; color: #2f6f82; line-height: 1.15;
+  font-size: var(--fs-xs); font-weight: 900; color: var(--fridge-c4); line-height: 1.15;
 }
-.fridge-shelf-label small { font-size: 9px; letter-spacing: -1px; }
+.fridge-shelf-label small { font-size: 12px; letter-spacing: -1px; }
 .fridge-slot {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
   min-height: 58px; padding: 2px 1px 1px; border-radius: 10px;
   cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .fridge-slot.empty {
-  border: 2px dashed #b9d9e4; color: #8fb4c2; cursor: default;
+  border: 2px dashed var(--fridge-c18); color: var(--fridge-c15); cursor: default;
   align-items: center; justify-content: center;
 }
-.fridge-empty-label { font-size: 10px; font-weight: 700; }
-.fridge-slot.selected { outline: 3px solid var(--c-orange-500, #f59e0b); outline-offset: -1px; background: rgba(255,255,255,.75); }
+.fridge-empty-label { font-size: 12px; font-weight: 700; }
+.fridge-slot.selected { outline: 3px solid var(--c-orange-500); outline-offset: -1px; background: rgba(255,255,255,.75); }
 .fridge-slot.mold-neighbor { outline: 2px dashed rgba(125,179,90,.75); outline-offset: -2px; background: rgba(168,204,126,.16); }
-.fridge-slot.selected.mold-neighbor { outline: 3px solid var(--c-orange-500, #f59e0b); }
-.fridge-slot.drop-target { outline: 3px solid #43b581; outline-offset: -1px; background: rgba(67,181,129,.18); }
+.fridge-slot.selected.mold-neighbor { outline: 3px solid var(--c-orange-500); }
+.fridge-slot.drop-target { outline: 3px solid var(--fridge-c7); outline-offset: -1px; background: rgba(67,181,129,.18); }
 .fridge-slot.drag-source { opacity: .35; }
 .fridge-slot-body {
   position: relative; display: block; width: 42px; height: 42px;
@@ -21237,26 +21266,26 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 .fridge-slot-icon { width: 42px; height: 42px; object-fit: contain; display: block; pointer-events: none; }
 .fridge-slot.moldy .fridge-slot-icon { filter: saturate(.55) hue-rotate(38deg) brightness(.92); }
 .fridge-slot-name {
-  max-width: 100%; font-size: 10px; font-weight: 800; color: #33414d;
+  max-width: 100%; font-size: 12px; font-weight: 800; color: var(--fridge-c5);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;
 }
 .fridge-badge {
   position: absolute; top: 0; z-index: 3;
-  font-size: 10px; font-weight: 900; line-height: 1;
-  border-radius: 999px; padding: 3px 6px; color: #fff; pointer-events: none;
+  font-size: 12px; font-weight: 900; line-height: 1;
+  border-radius: 999px; padding: 3px 6px; color: var(--fridge-c26); pointer-events: none;
 }
-.fridge-badge.expiry-ok { left: 0; background: #43b581; }
-.fridge-badge.expiry-unknown { left: 0; background: #8a97a3; }
-.fridge-badge.wrap { right: 0; background: #4aa3c7; }
-.fridge-badge.wrap.great { background: linear-gradient(180deg, #f6c453, #e89b1c); color: #5a3a00; box-shadow: 0 0 8px rgba(246,196,83,.9); }
+.fridge-badge.expiry-ok { left: 0; background: var(--fridge-c7); }
+.fridge-badge.expiry-unknown { left: 0; background: var(--fridge-c14); }
+.fridge-badge.wrap { right: 0; background: var(--fridge-c8); }
+.fridge-badge.wrap.great { background: linear-gradient(180deg, var(--fridge-c25), var(--fridge-c22)); color: var(--fridge-c10); box-shadow: 0 0 8px rgba(246,196,83,.9); }
 /* カビはバッジではなく体全体のカビ塊で示す */
 .fridge-mold-blob {
   position: absolute; border-radius: 50%; pointer-events: none; z-index: 2;
-  background: radial-gradient(circle at 35% 35%, #9ccc65 0%, #558b2f 55%, #33691e 100%);
+  background: radial-gradient(circle at 35% 35%, var(--fridge-c16) 0%, var(--fridge-c9) 55%, var(--fridge-c6) 100%);
   opacity: .88; box-shadow: 0 0 0 2px rgba(85,139,47,.35);
 }
 .fridge-mold-blob.b1 { width: 17px; height: 15px; left: 1px; top: 3px; }
-.fridge-mold-blob.b2 { width: 13px; height: 12px; right: 2px; top: 15px; background: radial-gradient(circle at 35% 35%, #80cbc4 0%, #26a69a 55%, #00695c 100%); }
+.fridge-mold-blob.b2 { width: 13px; height: 12px; right: 2px; top: 15px; background: radial-gradient(circle at 35% 35%, var(--fridge-c12) 0%, var(--fridge-c2) 55%, var(--fridge-c1) 100%); }
 .fridge-mold-blob.b3 { width: 15px; height: 13px; left: 9px; bottom: 0; }
 .fridge-mold-blob.b4 { width: 9px; height: 8px; right: 9px; top: 2px; }
 /* ラップの透明膜(大成功は光る) */
@@ -21279,7 +21308,7 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   50% { box-shadow: inset 0 0 0 2px rgba(255,246,200,1), 0 0 16px 5px rgba(246,196,83,.9), inset -4px -6px 8px rgba(246,196,83,.5); }
 }
 .fridge-shelf-hint {
-  text-align: center; font-size: var(--fs-xs); font-weight: 800; color: #2f6f82; line-height: 1.3;
+  text-align: center; font-size: var(--fs-xs); font-weight: 800; color: var(--fridge-c4); line-height: 1.3;
 }
 /* つまんで引っ張るドラッグのゴースト */
 .fridge-drag-ghost {
@@ -21293,10 +21322,10 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 /* 詳細バーの状態ピル・失敗メモ */
 .fridge-state-pill {
   font-size: var(--fs-xs); font-weight: 900; padding: 1px 7px; border-radius: 999px;
-  background: #e3f2f7; color: #2f6f82; border: 1px solid #9fc9d8; white-space: nowrap;
+  background: var(--fridge-c21); color: var(--fridge-c4); border: 1px solid var(--fridge-c17); white-space: nowrap;
 }
-.fridge-state-pill.wrap { background: #fff3d6; color: #8a5a00; border-color: #f6c453; }
-.fridge-wrap-fail-note { font-size: 10px; font-weight: 800; color: #8a97a3; white-space: nowrap; }
+.fridge-state-pill.wrap { background: var(--fridge-c26)3d6; color: var(--fridge-c13); border-color: var(--fridge-c25); }
+.fridge-wrap-fail-note { font-size: 12px; font-weight: 800; color: var(--fridge-c14); white-space: nowrap; }
 /* ラッピング演出 */
 .fridge-wrap-overlay {
   position: fixed; inset: 0; z-index: 10000;
@@ -21304,7 +21333,7 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   background: rgba(32,48,58,.55); cursor: pointer;
 }
 .fridge-wrap-card {
-  background: #fff; border-radius: 20px; padding: 16px 28px; text-align: center;
+  background: var(--fridge-c26); border-radius: 20px; padding: 16px 28px; text-align: center;
   box-shadow: 0 14px 40px rgba(0,0,0,.35); max-width: min(88vw, 420px);
 }
 .fridge-wrap-stage { position: relative; width: 110px; height: 110px; margin: 0 auto 6px; }
@@ -21322,12 +21351,12 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   70% { transform: translateY(0) scale(1.04, .94); }
 }
 .fridge-wrap-fail-mark {
-  position: absolute; right: -6px; top: -8px; font-size: 34px; font-weight: 900; color: #c62828;
+  position: absolute; right: -6px; top: -8px; font-size: 34px; font-weight: 900; color: var(--fridge-c19);
 }
-.fridge-wrap-title { font-size: 24px; font-weight: 900; color: #33414d; }
-.fridge-wrap-overlay.result-great .fridge-wrap-title { color: #e89b1c; }
-.fridge-wrap-sub { font-size: 14px; font-weight: 700; color: #5a6a75; margin-top: 2px; }
-.fridge-wrap-tap { font-size: 11px; font-weight: 700; color: #8a97a3; margin-top: 8px; }
+.fridge-wrap-title { font-size: 24px; font-weight: 900; color: var(--fridge-c5); }
+.fridge-wrap-overlay.result-great .fridge-wrap-title { color: var(--fridge-c22); }
+.fridge-wrap-sub { font-size: 14px; font-weight: 700; color: var(--fridge-c11); margin-top: 2px; }
+.fridge-wrap-tap { font-size: 12px; font-weight: 700; color: var(--fridge-c14); margin-top: 8px; }
 .fridge-wrap-video { max-width: 100%; max-height: 46vh; border-radius: 12px; display: block; margin: 0 auto 6px; }
 /* 期限探しバー(3Dビューア内) */
 .fridge-expiry-bar {
@@ -21336,24 +21365,24 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 }
 .fridge-expiry-check-btn {
   min-height: 42px; padding: 6px 22px; border-radius: 999px;
-  background: #43b581; color: #fff; font-size: 15px; font-weight: 900;
-  border: 2px solid #2e7d5b; cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,.2);
+  background: var(--fridge-c7); color: var(--fridge-c26); font-size: 15px; font-weight: 900;
+  border: 2px solid var(--fridge-c3); cursor: pointer; box-shadow: 0 3px 8px rgba(0,0,0,.2);
 }
-.fridge-expiry-done { font-size: 15px; font-weight: 900; color: #2e7d5b; }
+.fridge-expiry-done { font-size: 15px; font-weight: 900; color: var(--fridge-c3); }
 /* 低い横画面(740x360等): 棚3段+詳細+とじるをスクロールなしで収める */
 @media (orientation: landscape) and (max-height: 430px) {
   .fridge-shelf-screen { gap: 2px; padding: 4px 6px; }
-  .fridge-page-btn { min-height: 28px; padding: 1px 10px; }
+  .fridge-page-btn { min-height: 40px; padding: 1px 10px; }
   .fridge-shelf { padding: 2px 3px 3px; border-bottom-width: 3px; }
   .fridge-slot { min-height: 43px; }
-  .fridge-slot-body, .fridge-slot-icon { width: 29px; height: 29px; }
-  .fridge-slot-name { font-size: 9px; }
-  .fridge-badge { font-size: 9px; padding: 2px 5px; }
+  .fridge-slot-body, .fridge-slot-icon { width: 25px; height: 25px; }
+  .fridge-slot-name { font-size: 12px; }
+  .fridge-badge { font-size: 12px; padding: 2px 5px; }
   .fridge-mold-blob.b1 { width: 12px; height: 11px; }
   .fridge-mold-blob.b2 { width: 10px; height: 9px; top: 10px; }
   .fridge-mold-blob.b3 { width: 11px; height: 10px; left: 6px; }
-  .fridge-shelf-hint { font-size: 10px; }
-  .fridge-expiry-check-btn { min-height: 38px; font-size: 13px; }
+  .fridge-shelf-hint { font-size: 12px; }
+  .fridge-expiry-check-btn { min-height: 40px; font-size: 13px; }
 }
 /* 動きを減らす設定: 待機の揺れ・光・演出アニメを止める(形と文字は残す) */
 @media (prefers-reduced-motion: reduce) {
@@ -21368,7 +21397,7 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   #party-box:has(.fridge-shelf-screen) .modal-title { font-size: 14px; margin-bottom: 2px; }
   #party-box:has(.fridge-shelf-screen) .denpa-roster-header { margin-bottom: 3px; padding-bottom: 3px; }
   #party-box:has(.fridge-shelf-screen) .denpa-detail-bar { margin-top: 3px; padding: 3px 7px; }
-  #party-box:has(.fridge-shelf-screen) #btn-party-close { min-height: 34px; margin-top: 3px; padding: 3px 14px; }
+  #party-box:has(.fridge-shelf-screen) #btn-party-close { min-height: 40px; margin-top: 3px; padding: 3px 14px; }
   #party-box:has(.fridge-shelf-screen) .denpa-detail-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
 /* 冷蔵庫の詳細バーは操作が増えるため、ボタンは折り返してはみ出させない */

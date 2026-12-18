@@ -1929,18 +1929,18 @@ window.addEventListener('resize', resizeDiamondShopCanvas);
 
 // イカ商人のセリフ (ダジャレ気味のキャラ付け。2026/08/02 追加)
 const SQUID_MERCHANT_LINES = [
-  'いらっしゃい〜！ここは ダイヤ専門の ちょっと特別な お店だよ！',
-  'youの買い物、イカしてるねぇ〜！',
-  'ダイヤは なかなか手に入らない から、ここぞという時に つかってね！',
-  '暇な時は 豆知識クイズにでも 挑戦してって！イカした 雑学、仕入れてあるよ〜！',
-  'また きてね〜、イカ商人でした！',
+  'おう！ いらっしゃい！ ここはダイヤ専門の特別なお店だぞ！',
+  'いい買い物だ！ 筋肉みたいに輝いてる！',
+  'ダイヤはなかなか手に入らないから、ここぞという時に使ってくれ！',
+  '暇な時はジャンケン勝負でもどうだ？ 本気でいくぞ！',
+  'また来いよ！ ムキムキマンでした！',
 ];
 
 function showDiamondShopConfirm() {
   if (!diamondShopUiReady) return;
   openConfirmDialog({
     id: 'diamond-shop',
-    message: 'ダイヤのお店に 行きますか？',
+    message: 'ムキムキマン「おう！ ダイヤのお店に来るか？」',
     onYes: () => { openDiamondShop(); },
     onNo:  () => { diamondShopPromptAnswered = true; },
   });

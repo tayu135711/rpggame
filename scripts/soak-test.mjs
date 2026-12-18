@@ -34,6 +34,8 @@ const argVal = (name, dflt) => {
 };
 const CYCLES = Math.max(3, parseInt(argVal('--cycles', '25'), 10) || 25);
 const OUT_FILE = argVal('--out', '/tmp/soak-last.json');
+const RUN_LABEL = argVal('--label', 'unlabeled'); // 例: before-shadow-map / after-shadow-map
+const RETIRE_EARLY = args.includes('--retire-early'); // 戦闘解決ではなく場面遷移と保持量を測る場合
 /* 往復するステージ (場面ごとに確保/破棄の経路が違うので複数を回す)。
    ステージ1は入口が「村」で敵が出ないため、戦闘ありサイクルからは外し、
    5サイクルに1回、村の出入りだけの訪問サイクルとして回す。 */
@@ -202,6 +204,15 @@ await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 3
   }
 }
 await sleep(500);
+/* 名前必須化後も新規開始できるよう、空なら計測用名前を入れる */
+await page.evaluate(() => {
+  const input = document.getElementById('appearance-name-input');
+  if (input && !input.value) {
+    input.value = 'そーく';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+});
 /* 実クリック優先、混雑で可視判定が通らない場合は DOMクリックへ
    フォールバックしながら、タイトルが閉じるまで繰り返す (2026/12/07) */
 {
@@ -310,6 +321,11 @@ async function sample(tag) {
     res.glCreated = S ? S.glCreated : null;
     res.glLost = S ? S.glLost : null;
     res.inBattle = typeof window.battleState !== 'undefined' && !!window.battleState;
+    try {
+      const diag = window.gameRuntime?.getWhiteScreenDiagnostics?.();
+      res.diagnosticsSummary = diag?.summary || null;
+      res.diagnosticsEvents = diag?.events?.length ?? null;
+    } catch (e) { res.diagnosticsSummary = null; res.diagnosticsEvents = null; }
     res.islandShown = document.getElementById('island-overlay')?.style.display !== 'none';
     const S2 = window.__soak;
     if (!S2) { res.rafLoops = null; resolve(res); return; }
@@ -493,6 +509,9 @@ async function enterDungeonViaGate(stageNo) {
         gate.promptAnswered = false;
         gate.promptOpen = false;
         player.position.set(gate.x, 0, gate.z);
+        // 現行仕様ではステージ2等で前提イベント完了までゲート確認が出ない。
+        // ソークは場面遷移と保持量の計測が目的なので、確認表示だけ直接出す。
+        if (typeof showGateConfirm === 'function' && !(typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) showGateConfirm();
       }
       return {
         confirm: typeof confirmDialogOpen !== 'undefined' ? confirmDialogOpen : false,
@@ -512,6 +531,9 @@ async function enterDungeonViaGate(stageNo) {
 
 async function runBattle() {
   await page.evaluate(() => {
+    if (typeof window.storyFlags !== 'undefined') window.storyFlags.seenTakeoBattlePractice = true;
+  });
+  await page.evaluate(() => {
     if (typeof enemies !== 'undefined' && enemies.length && typeof startBattle === 'function') {
       const e = enemies.find(x => x && !x.isBoss) || enemies[0];
       /* 戦闘後の復帰位置がゲート近くだと、終了直後にゲート確認が開いてしまう。
@@ -528,6 +550,13 @@ async function runBattle() {
     await sleep(500);
   }
   await sleep(1500);
+  /* 実習は計測対象ではないため終えた扱いにし、通常コマンドで戦う */
+  await page.evaluate(() => {
+    try { (0, eval)('battleTutorialPracticeActive = false;'); } catch (e) {}
+    const hint = document.getElementById('battle-tutorial-hint');
+    if (hint) hint.style.display = 'none';
+    try { if (typeof setActionButtons === 'function') setActionButtons(true); } catch (e) {}
+  });
   /* 味方を強くして短い戦闘にする (この場限りのメモリ上の変更。セーブは戦闘前に済ませてある)。
      実習中は敵が倒れない作りでラウンドが長引くため、HPも大きくして全滅で流れが
      壊れないようにする。getAllFighters は味方だけを返す (party.ts)。 */
@@ -538,6 +567,13 @@ async function runBattle() {
       });
     }
   });
+  if (RETIRE_EARLY) {
+    await page.evaluate(() => { if (typeof openRetireConfirmDialog === 'function') openRetireConfirmDialog(); });
+    await sleep(700);
+    await clickConfirmYes(['もどる', 'はい']);
+    await sleep(2500);
+    return 'retired-early';
+  }
   /* 戦闘メニューの開閉を1回 */
   await page.evaluate(() => {
     if (typeof openBattleMenu === 'function') openBattleMenu();
@@ -775,7 +811,7 @@ for (let i = 1; i <= CYCLES; i++) {
   await backToIsland();
   samples.push(await sample(`cycle${i}`));
   /* 2026/12/07: 途中で止まっても計測が残るよう、サイクルごとに書き出す */
-  await writeFile(OUT_FILE, JSON.stringify({ cycles: CYCLES, stageRotation: STAGE_ROTATION, battleResults, samples, partial: i < CYCLES }, null, 2)).catch(() => {});
+  await writeFile(OUT_FILE, JSON.stringify({ label: RUN_LABEL, cycles: CYCLES, stageRotation: STAGE_ROTATION, battleResults, samples, partial: i < CYCLES }, null, 2)).catch(() => {});
 }
 
 /* ---- 判定 ---- */
@@ -826,7 +862,34 @@ for (const m of METRICS) {
   });
 }
 
+const diagnostics = await page.evaluate(() => {
+  try { return window.gameRuntime?.getWhiteScreenDiagnostics?.() || null; } catch (e) { return null; }
+}).catch(() => null);
+const firstSample = samples[0] || {};
+const lastSample = samples[samples.length - 1] || {};
+const transitionSummary = {
+  label: RUN_LABEL,
+  cycles: CYCLES,
+  // 1サイクルは島→ステージ→戦闘/村→島の往復。診断ログ側の実測遷移数も併記する。
+  plannedRoundTrips: CYCLES,
+  diagnosticsSceneTransitions: diagnostics?.summary?.sceneTransitionCount ?? null,
+  contextLostCount: diagnostics?.summary?.contextLostCount ?? null,
+  contextRestoredCount: diagnostics?.summary?.contextRestoredCount ?? null,
+  heapFirstMB: firstSample.heapMB ?? null,
+  heapLastMB: lastSample.heapMB ?? null,
+  heapDeltaMB: typeof firstSample.heapMB === 'number' && typeof lastSample.heapMB === 'number'
+    ? +(lastSample.heapMB - firstSample.heapMB).toFixed(1) : null,
+  diagnosticsMemoryFirstMB: diagnostics?.summary?.firstMemoryMB ?? null,
+  diagnosticsMemoryLastMB: diagnostics?.summary?.lastMemoryMB ?? null,
+  diagnosticsMemoryDeltaMB: diagnostics?.summary?.memoryDeltaMB ?? null,
+  diagnosticsMemoryMaxMB: diagnostics?.summary?.maxMemoryMB ?? null,
+  note: '自動テストの結果だけでスマホの context-lost が直ったとは断定しない。影マップ修正の前後は --label を変えて同じ cycles で比べる。',
+};
+log('transitionSummary', JSON.stringify(transitionSummary));
 const report = {
+  label: RUN_LABEL,
+  transitionSummary,
+  diagnostics,
   cycles: CYCLES,
   stageRotation: STAGE_ROTATION,
   battleResults,

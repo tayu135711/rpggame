@@ -20967,3 +20967,18 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
     min-height: 40px; display: flex; align-items: center;
   }
 }
+
+/* 2026/12/18 スマホ横持ち点検(740x300): ブラウザ表示で高さが減った場合の見切れ修正 */
+@media (orientation: landscape) and (max-height: 340px) {
+  #village-shop-modal .vt-shop-box > div:nth-child(2) { display: none; }
+  #village-shop-modal .vt-shop-rows > div { padding: 3px 4px !important; }
+  #ship-parts-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #ally-draw-palette { grid-template-columns: repeat(10, 32px); gap: 3px; }
+  .ally-draw-swatch { width: 32px; height: 32px; }
+  .ally-draw-swatch::after { margin: 11px auto 0; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #village-shop-modal .vt-shop-box > div:last-child { position: sticky; bottom: 0; background: var(--ink); padding: 4px 0 2px; margin-top: 4px !important; }
+  .ship-perf-title { display: none; }
+  #ship-parts-perf .ship-perf-row { padding: 0; line-height: 1.35; }
+}

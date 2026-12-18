@@ -501,9 +501,9 @@ function setupMazeFloor(): void {
   // 見た目だけの部品で、数値・判定・報酬・解放条件・セーブ形式には触らない。
   // 片付けは stageDecorations 経由で clearStageObjects() が行う。
   if (typeof (window as any).createFieldGrass === 'function' && window.scene) {
-    fieldGrass = (window as any).createFieldGrass(cols, rows, mazeCellConst);
-    window.scene.add(fieldGrass.mesh);
-    stageDecorations.push(fieldGrass.mesh);
+    (window as any).fieldGrass = (window as any).createFieldGrass(cols, rows, mazeCellConst);
+    window.scene.add((window as any).fieldGrass.mesh);
+    stageDecorations.push((window as any).fieldGrass.mesh);
   }
   const landmarkFn = (window as any).spawnStageThemeLandmark;
   if (typeof landmarkFn === 'function') landmarkFn(cols, rows);
@@ -604,18 +604,17 @@ if (typeof window !== 'undefined') {
   (window as any).fieldInteractJustPressed = fieldInteractJustPressed;
 }
 
-let fieldGrass: any = null;
-
 /** 水面の揺れを進める (main.js のアニメーションループから毎フレーム呼ぶ) */
 function updateMazeWaterSurfaces(): void {
   // フィールドの草の風。動きを減らす設定（画面のゆれ・reduced-motion）では弱める
-  if (fieldGrass && fieldGrass.mesh && fieldGrass.mesh.parent) {
-    const shakeScale = (typeof (window as any).getScreenShakeScale === 'function')
-      ? (window as any).getScreenShakeScale() : 1;
+  const grass = window.fieldGrass;
+  if (grass && grass.mesh && grass.mesh.parent) {
+    const shakeScale = (typeof window.getScreenShakeScale === 'function')
+      ? window.getScreenShakeScale() : 1;
     const reduced = !!(window.matchMedia
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    fieldGrass.setWindStrength(reduced ? 0.015 : 0.06 * Math.max(0.25, shakeScale));
-    fieldGrass.update(fieldEnvTimeSec());
+    grass.setWindStrength(reduced ? 0.015 : 0.06 * Math.max(0.25, shakeScale));
+    grass.update(fieldEnvTimeSec());
   }
   if (!mazeWaterSurfaces.length) return;
   // ステージ切り替えで片付けられた水面は参照を落とす

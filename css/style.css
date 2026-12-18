@@ -21055,3 +21055,26 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 @media (orientation: landscape) and (max-height: 430px) {
   #party-box .roster-role-banner { display: none; }
 }
+@media (orientation: landscape) and (max-height: 430px) {
+  /* 2026/12/18 続き点検: 図鑑新規登録は箱自体がスクロールし「とじる」が
+     画面下に隠れていた。豆知識・設定の欄だけを縮めてスクロールさせ、
+     見出し・アイコン・名前・とじるは常に見せる。 */
+  #dex-new-registration-box { display: flex; flex-direction: column; overflow-y: hidden; }
+  #dex-new-registration-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+  #btn-dex-new-registration-close { min-height: 40px; flex: 0 0 auto; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  /* 2026/12/18 続き点検: 3Dかんしょうはキャンバスの入れ物が枠より高く残り、
+     キャラが下に切り取られていた。入れ物を枠いっぱいに固定して合わせ直す。 */
+  #dex-viewer-canvas-container { position: absolute; inset: 0; height: auto; }
+  /* 図鑑詳細は本文だけスクロールさせ「いちらんにもどる」を常に見せる */
+  #dex-detail-box { flex-direction: column; overflow-y: hidden; }
+  #dex-detail-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-self: stretch; }
+  #btn-dex-detail-back { min-height: 40px; flex: 0 0 auto; align-self: center; }
+  /* 未発見セルの「出現：…」が隣のセルへはみ出していたため折り返す */
+  .dex-cell-home { white-space: normal; text-align: center; line-height: 1.3; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  /* 入れ物を絶対配置にすると中身の高さが無くなり箱が縮むため、箱自体を画面高さに固定する */
+  #dex-viewer-box { height: calc(100dvh - 16px); }
+}

@@ -2399,7 +2399,7 @@ window.openTakeoDexDetail = function() {
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
   if (!profile) return;
   dexBoxEl.style.display = 'none';
-  dexDetailBoxEl.style.display = 'block';
+  dexDetailBoxEl.style.display = 'flex';
   const elemColor = ELEMENT_COLORS[profile.element] || '#888';
   const elemName = ELEMENT_NAMES[profile.element] || '';
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildTakeoNPC as any }, false);
@@ -2423,7 +2423,7 @@ window.openSweetPotatoDexDetail = function() {
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['桜餅'] : null;
   if (!profile || typeof storyFlags === 'undefined' || !storyFlags.sweetPotatoJoined) return;
   dexBoxEl.style.display = 'none';
-  dexDetailBoxEl.style.display = 'block';
+  dexDetailBoxEl.style.display = 'flex';
   const elemColor = ELEMENT_COLORS[profile.element] || '#888';
   const elemName = ELEMENT_NAMES[profile.element] || '';
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildSweetPotatoNPC }, false);
@@ -2453,9 +2453,9 @@ window.openDexDetail = function(idx: number, showEvolved: boolean) {
   // loop52島: 進化前/後のタブ切替は中身が二値で替わっていた。
   // 一覧から開くときは箱のポップ(.2秒)があるため付けず、表示中の
   // 切替だけ中身を.18秒で入れる(判定・文言は不変)
-  const wasDetailVisible = dexDetailBoxEl.style.display === 'block';
+  const wasDetailVisible = dexDetailBoxEl.style.display !== 'none' && dexDetailBoxEl.style.display !== '';
   dexBoxEl.style.display = 'none';
-  dexDetailBoxEl.style.display = 'block';
+  dexDetailBoxEl.style.display = 'flex';
   renderDexDetailContent(type, idx, !!showEvolved);
   if (wasDetailVisible) {
     dexDetailContentEl.classList.remove('just-switched');

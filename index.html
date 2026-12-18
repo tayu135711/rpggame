@@ -696,6 +696,16 @@
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
     </details>
+    <details class="settings-section" data-settings-panel="save" id="white-screen-diagnostics-details" aria-label="白画面の記録">
+      <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">白画面の記録（診断ログ）</summary>
+      <p style="font-size:12px;color:#aaa;line-height:1.7;margin:0 0 10px;">長時間遊んだあとに画面が白くなったときの記録です。context-lost が起きた時刻と、その前後のメモリ・画面遷移・画質設定を端末内に残します。原因を断定するものではありません。<br>書き出し方：白画面になったら、まずこの設定の「セーブ」タブを開いて「ファイルに書き出す」を押してください。保存されたJSONファイルを報告に添付してください。コピーできる場合は「コピーする」でも大丈夫です。</p>
+      <p id="white-screen-diagnostics-status" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 10px;">記録を確認しています…</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn" id="btn-white-screen-diagnostics-download" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">診断ログをファイルに書き出す</button>
+        <button class="btn" id="btn-white-screen-diagnostics-copy" type="button" style="flex:1;min-width:120px;background:#2f855a;">コピーする</button>
+        <button class="btn" id="btn-white-screen-diagnostics-clear" type="button" style="flex:1;min-width:120px;background:#4a5568;">記録を消す</button>
+      </div>
+    </details>
     <section class="settings-section" data-settings-panel="play" aria-label="サウンド">
     <h3 class="settings-heading">サウンド</h3>
     <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>

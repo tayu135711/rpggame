@@ -89,7 +89,15 @@ function getFreshnessDecayMult(fighter: Fighter): number {
     const base = inStage7Heat ? STAGE7_HEAT_DECAY_MULT : (stage14Mult !== null ? stage14Mult : 1);
     return base * (fighter.freshnessDecayMult || 1);
   }
-  if (inBox) return ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0) * (fighter.freshnessDecayMult || 1);
+  if (inBox) {
+    // 2026/12/18 追加(冷蔵庫仕様): 基礎倍率に棚倍率(上1.2/中1.0/下0.7・未配置は中段扱い)と
+    // ラップ倍率(成功0.7/大成功0.4)を掛ける。fridge.ts が無い環境(単体テスト)では従来どおり。
+    const shelfMult = (typeof window !== 'undefined' && typeof (window as any).fridgeShelfDecayMult === 'function')
+      ? (window as any).fridgeShelfDecayMult(fighter) : 1;
+    const wrapMult = (typeof window !== 'undefined' && typeof (window as any).wrapDecayMult === 'function')
+      ? (window as any).wrapDecayMult(fighter) : 1;
+    return ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0) * shelfMult * wrapMult * (fighter.freshnessDecayMult || 1);
+  }
   return 0;
 }
 

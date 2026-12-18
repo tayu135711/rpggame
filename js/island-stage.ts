@@ -2829,6 +2829,9 @@ window.consumeStamina      = consumeStamina;
 let sakuraWelcomeWatchId: ReturnType<typeof setTimeout> | null = null;
 
 function openIslandOverlay() {
+  // 2026/12/18 追加(冷蔵庫仕様): カビ感染は「島の外から戻った」ときだけ1回。
+  // 島にいる間の開き直し・起動直後の初回表示では広げない(二重発火・リロード稼ぎ防止)。
+  const wasIslandOpenBeforeReturn = islandOverlayOpen;
   // 2026/12/17 修正(夜間点検): ステージ選択を開いた時点で港の回答済みにする
   // 変更(PR #602)で、ステージから島へ戻っても港の出発確認が出なくなっていた。
   // 島へ戻るたびに回答済みを解き、港でまたたずねられるようにする
@@ -3056,6 +3059,19 @@ function openIslandOverlay() {
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(音楽が切り替わらないバグの原因)
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
+  // 2026/12/18 追加(冷蔵庫仕様): 島に戻るたび、冷蔵庫のカビが同じページ・同じ段の
+  // 左右隣へうつる(ラップ中は感染源にならない。パーティにはうつらない)。
+  // 新しく広がったときだけ短く知らせる。
+  if (!wasIslandOpenBeforeReturn
+      && typeof window !== 'undefined' && typeof (window as any).spreadFridgeMold === 'function'
+      && typeof box !== 'undefined' && Array.isArray(box)) {
+    const infectedNames: string[] = (window as any).spreadFridgeMold(box);
+    if (infectedNames.length > 0) {
+      const esc = (typeof escapeHtml === 'function') ? escapeHtml : (t: string) => t;
+      showToast(`冷蔵庫でカビが広がりました。${infectedNames.map(esc).join('・')}にうつりました`, { duration: 4200 });
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+  }
   if (typeof clearActiveFoodPoison === 'function') clearActiveFoodPoison();
   // 2026/12/09 追加(ユーザー決定): 島に戻ったらパーティ全員のHP・MPを全回復する
   // (倒れた仲間も復活する。胃袋は対象外で、ステージ入場の門番はそのまま)。

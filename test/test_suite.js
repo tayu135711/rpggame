@@ -43,24 +43,24 @@ console.log('--- 1. Save / Load & Migration Tests ---');
 const migrateSaveData = loadActualFunction('js/save.ts', 'migrateSaveData').invoke;
 const sanitizePendingFoodPoisons = loadActualFunction('js/save.ts', 'sanitizePendingFoodPoisons').invoke;
 
-test('migrateSaveData: v1データを最新バージョン(v7)へマイグレーションできる', () => {
+test('migrateSaveData: v1データを最新バージョン(v8)へマイグレーションできる', () => {
   const v1Data = { version: 1, coins: 100, party: [] };
   const migrated = migrateSaveData(v1Data);
-  assert.strictEqual(migrated.version, 7);
+  assert.strictEqual(migrated.version, 8);
   assert.strictEqual(migrated.coins, 100);
   assert.ok(typeof migrated.updatedAt === 'number');
 });
 
-test('migrateSaveData: version未指定(旧データ)も最新(v7)へマイグレーションされる', () => {
+test('migrateSaveData: version未指定(旧データ)も最新(v8)へマイグレーションされる', () => {
   const legacyData = { coins: 50 };
   const migrated = migrateSaveData(legacyData);
-  assert.strictEqual(migrated.version, 7);
+  assert.strictEqual(migrated.version, 8);
 });
 
 test('migrateSaveData: v2のたい肥実り(野いちご・木の実)がスタンプとコインへ移行される', () => {
   const v2Data = { version: 2, coins: 100, compost: { growth: 6, berries: 5, nuts: 3 } };
   const migrated = migrateSaveData(v2Data);
-  assert.strictEqual(migrated.version, 7);
+  assert.strictEqual(migrated.version, 8);
   assert.strictEqual(migrated.compost.berries, 0);
   assert.strictEqual(migrated.compost.nuts, 0);
   assert.strictEqual(migrated.festival.totalServed, 7); // nuts:3 + berries:2 + growth:2 = 7
@@ -76,7 +76,7 @@ test('migrateSaveData: 2回連続でマイグレーションしても結果が�
 
   // 2回目実行
   const second = migrateSaveData(first);
-  assert.strictEqual(second.version, 7);
+  assert.strictEqual(second.version, 8);
   assert.strictEqual(second.festival.totalServed, totalStamps1);
   assert.strictEqual(second.coins, coins1);
   assert.strictEqual(second.compost.berries, 0);
@@ -2830,8 +2830,11 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
     assert(dex.includes('window.closePartyCardDetail') && dex.includes('party-detail-close'), '詳細を閉じる操作がある');
     assert(dex.includes("if (denpaRosterTab === 'party') partyDetailOpen = true;"), 'カード選択で詳細を開く');
   });
-  test('ボックス3D: 冷蔵庫内の仲間は棚ごとの経路を歩き、進行方向へ向きを変える', () => {
-    assert(dex.includes('box-fridge-showcase') && dex.includes('box-fridge-canvas'), '冷蔵庫シーンを表示する');
+  test('ボックス棚画面: 3段×6体の棚を表示し、ドラッグで置き場所をかえられる', () => {
+    // 2026/12/18 変更(冷蔵庫仕様): 旧3Dショーケース表示は棚画面(配置・ページ送り)に置き換えた。
+    // 旧シーンのコードは未使用だが参照テストが多いため残置(削除は判断待ち)。
+    assert(dex.includes('fridge-shelf-screen') && dex.includes('renderFridgeShelfHtml()') && dex.includes('bindFridgeShelfInteractions(el)'), '棚画面を表示してドラッグ配線する');
+    assert(dex.includes("denpaRosterTab === 'box' ? renderFridgeShelfHtml()"), 'ボックスタブは棚画面を出す');
     assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
     assert(dex.includes('Math.atan2(velX, velZ)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });

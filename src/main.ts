@@ -20,7 +20,7 @@ const legacyScripts = [
   'js/models-scenery.ts',
   'js/story-entrance.ts', 'js/knowledge.ts', 'js/monster-lore.ts',
   'js/ending.ts', 'js/mold-chase.ts', 'js/parasite-appearances.ts', // 2026/12/04 追加(ec): 寄生虫のストーリー登場(ステージ4・9・12)
-  'js/village-town.ts', 'js/party.ts', 'js/freshness.ts', 'js/stomach.ts',
+  'js/village-town.ts', 'js/party.ts', 'js/fridge.ts', 'js/freshness.ts', 'js/stomach.ts', // 2026/12/18 追加: 冷蔵庫・ラップの純ロジック(freshness より前)
   // 2026/09/28 追加: お絵かきイベント/おえかき小屋(character-draw.ts)。ここに無いと、
   // index.html側のscriptタグ(コメントアウト済み)ではなくこの一覧が実際の読み込み経路のため、
   // 本番では機能ごと未ロードになる。island-scene.ts/save.tsより前(依存: party.ts/story.ts/config.ts)。

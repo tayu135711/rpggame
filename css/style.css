@@ -21134,3 +21134,18 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
      低画面では枠を畳んで3部位ボタンを全部見せる(名前はタブで分かる)。 */
   #party-box.equipment-mode .denpa-equip-char-box { display: none; }
 }
+
+/* スマホ横持ちの低い画面(740x300等)で回廊クイズ・結果が一画面に収まるよう詰める */
+@media (max-height: 420px) {
+  #shrine-quiz-box, #shrine-result-box { max-height: 96vh; padding: 10px 16px; }
+  #shrine-result-icon { font-size: 28px; margin-bottom: 0; }
+  #shrine-result-body { margin: 6px 0 8px; line-height: 1.45; }
+  #shrine-quiz-options { gap: 6px; margin-bottom: 6px; }
+  #shrine-quiz-options button { min-height: 40px; padding: 6px 10px; }
+  #btn-shrine-quiz-hint { min-height: 40px; padding: 6px 16px; margin-bottom: 6px; }
+}
+@media (max-height: 420px) {
+  #shrine-quiz-title { margin-bottom: 4px; }
+  #shrine-quiz-question { padding: 6px 10px; margin-bottom: 6px; line-height: 1.45; }
+  #shrine-quiz-gate-no { margin-bottom: 0; }
+}

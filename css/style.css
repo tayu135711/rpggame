@@ -21055,3 +21055,23 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 @media (orientation: landscape) and (max-height: 430px) {
   #party-box .roster-role-banner { display: none; }
 }
+
+/* 2026/12/18: 低い横画面(740x300)でも船UIの候補まで一画面に収める */
+@media (orientation: landscape) and (max-height: 340px) {
+  #ship-parts-stage { min-height: 86px; max-height: 30dvh; }
+  .ship-part-cards { max-height: 22dvh; }
+  #ship-parts-perf { font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #ship-parts-slots .ship-slot-btn { min-height: 40px; padding: 2px 4px; font-size: 11px; }
+  #ship-parts-perf .ship-perf-row { padding: 1px 6px; }
+  .ship-step-title { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #ship-parts-main { max-height: 44dvh; overflow: hidden; }
+  #ship-parts-stage { height: 100%; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .ship-part-cards { max-height: 26dvh; }
+  .ship-part-card { padding: 4px 6px; font-size: 11px; }
+}

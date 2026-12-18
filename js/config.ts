@@ -2536,9 +2536,10 @@ const STAGE7_HEAT_DECAY_MULT = 1.6;
 // コード側(freshness.js/save.js/party.js)は既に参照していたが、この定数の定義がマージ元に
 // 存在しなかった(未定義のため実質0倍=完全停止のまま動いてしまうバグ)。1/10のスロー劣化として定義。
 const FRIDGE_DECAY_MULT = 0.1;
-// 2026/12/18 追加(冷蔵庫仕様): 棚3段×6体=18体/ページ。多くなったらページ送り(fridgePage)。
+// 2026/12/18 追加(冷蔵庫仕様): 棚3段×4体=12体/ページ(2026/12/19 刷新で各段6体→4体、アイコン大型化)。
+// 多くなったらページ送り(fridgePage)。旧セーブの各段5・6番目(slot 4/5)は fridge.ts が同じ段へ読み替える。
 // 棚の鮮度減り倍率は FRIDGE_DECAY_MULT に掛ける(上1.2/中1.0/下0.7。未配置は中段扱い1.0)。
-const FRIDGE_SHELF_CAP = 6;
+const FRIDGE_SHELF_CAP = 4;
 const FRIDGE_SHELF_COUNT = 3;
 const FRIDGE_SHELF_DECAY_MULTS: readonly number[] = [1.2, 1.0, 0.7]; // [上, 中, 下]
 // ラッピング判定(1キャラ1回): 大成功15% / 成功55% / 失敗30%。

@@ -5,7 +5,8 @@
    UI(棚画面・3D期限探し・演出)は island-dex.ts 側の担当で、ここは純ロジックだけを持つ。
 
    仕様の核:
-   - 棚は上・中・下の3段×6体=18体/ページ。多くなったらページ送り(fridgePage)。
+   - 棚は上・中・下の3段×4体=12体/ページ(2026/12/19 刷新)。多くなったらページ送り(fridgePage)。
+   - 旧セーブ(各段6体)の slot 4/5 は autoPlaceFridge が同じ段の空きマスへ読み替える(段=鮮度倍率は保つ)。
    - 鮮度の減りは FRIDGE_DECAY_MULT(0.1)に棚倍率(上1.2/中1.0/下0.7)と
      ラップ倍率(成功0.7/大成功0.4)を掛ける。未配置は中段扱い(1.0)。
    - ラッピング判定は1キャラ1回(大成功15%/成功55%/失敗30%)。
@@ -37,11 +38,19 @@ function getWrapVideoSource(result: string | null | undefined): string | null {
 
 const EXPIRY_PRINT_POSITIONS: ExpiryPrintPos[] = ['back', 'bottom', 'side'];
 
-/** 配置が有効か(段0-2・マス0-5・ページ0以上がそろっているか) */
+/** 配置が有効か(段0-2・マス0-3・ページ0以上がそろっているか) */
 function isFridgePlaced(fighter: Fighter | null | undefined): boolean {
   if (!fighter) return false;
   return Number.isInteger(fighter.fridgeShelf) && (fighter.fridgeShelf as number) >= 0 && (fighter.fridgeShelf as number) < FRIDGE_SHELF_COUNT
     && Number.isInteger(fighter.fridgeSlot) && (fighter.fridgeSlot as number) >= 0 && (fighter.fridgeSlot as number) < FRIDGE_SHELF_CAP
+    && Number.isInteger(fighter.fridgePage) && (fighter.fridgePage as number) >= 0;
+}
+
+/** 旧配置(各段6体時代の slot 4/5)か。読み替え前でも段だけは有効として扱う */
+function isLegacyFridgePlaced(fighter: Fighter | null | undefined): boolean {
+  if (!fighter) return false;
+  return Number.isInteger(fighter.fridgeShelf) && (fighter.fridgeShelf as number) >= 0 && (fighter.fridgeShelf as number) < FRIDGE_SHELF_COUNT
+    && Number.isInteger(fighter.fridgeSlot) && (fighter.fridgeSlot as number) >= FRIDGE_SHELF_CAP && (fighter.fridgeSlot as number) <= 5
     && Number.isInteger(fighter.fridgePage) && (fighter.fridgePage as number) >= 0;
 }
 
@@ -59,7 +68,8 @@ function ensureFridgeFields(fighter: Fighter, rng: () => number = Math.random): 
     fighter.expiryPrintPos = EXPIRY_PRINT_POSITIONS[Math.floor(r * EXPIRY_PRINT_POSITIONS.length)];
   }
   if (typeof fighter.expiryChecked !== 'boolean') fighter.expiryChecked = false;
-  if (!isFridgePlaced(fighter)) {
+  // 旧配置(slot 4/5)はここでは消さない。autoPlaceFridge が同じ段へ読み替える
+  if (!isFridgePlaced(fighter) && !isLegacyFridgePlaced(fighter)) {
     fighter.fridgeShelf = null;
     fighter.fridgeSlot = null;
     fighter.fridgePage = null;
@@ -92,6 +102,7 @@ function autoPlaceFridge(boxList: Fighter[]): number {
   const occupied = new Set<string>();
   const keyOf = (page: number, shelf: number, slot: number) => `${page}:${shelf}:${slot}`;
   const unplaced: Fighter[] = [];
+  const legacy: Fighter[] = [];
   for (const fighter of boxList) {
     if (!fighter) continue;
     ensureFridgeFields(fighter);
@@ -100,11 +111,33 @@ function autoPlaceFridge(boxList: Fighter[]): number {
       if (!occupied.has(key)) { occupied.add(key); continue; }
       // 重なっていたら未配置に戻して置き直す
       fighter.fridgeShelf = null; fighter.fridgeSlot = null; fighter.fridgePage = null;
+    } else if (isLegacyFridgePlaced(fighter)) {
+      legacy.push(fighter);
+      continue;
     }
     unplaced.push(fighter);
   }
-  const shelfOrder = [1, 2, 0]; // 中段→下段→上段
+  // 旧配置(slot 4/5)の読み替え: 段(鮮度倍率)は保ち、元のページ以降の同じ段の空きへ移す
   let placed = 0;
+  for (const fighter of legacy) {
+    const shelf = fighter.fridgeShelf as number;
+    const fromPage = fighter.fridgePage as number;
+    let done = false;
+    for (let page = fromPage; !done; page++) {
+      for (let slot = 0; slot < FRIDGE_SHELF_CAP; slot++) {
+        const key = keyOf(page, shelf, slot);
+        if (occupied.has(key)) continue;
+        fighter.fridgePage = page;
+        fighter.fridgeShelf = shelf;
+        fighter.fridgeSlot = slot;
+        occupied.add(key);
+        placed++;
+        done = true;
+        break;
+      }
+    }
+  }
+  const shelfOrder = [1, 2, 0]; // 中段→下段→上段
   for (const fighter of unplaced) {
     let done = false;
     for (let page = 0; !done; page++) {
@@ -129,7 +162,8 @@ function autoPlaceFridge(boxList: Fighter[]): number {
 
 /** 棚の鮮度減り倍率(FRIDGE_DECAY_MULT に掛ける)。未配置は中段扱い1.0 */
 function fridgeShelfDecayMult(fighter: Fighter | null | undefined): number {
-  if (!fighter || !isFridgePlaced(fighter)) return FRIDGE_SHELF_DECAY_MULTS[1] ?? 1;
+  // 読み替え前の旧配置でも段の倍率は効かせる(ロード時のオフライン劣化が autoPlace より先のため)
+  if (!fighter || (!isFridgePlaced(fighter) && !isLegacyFridgePlaced(fighter))) return FRIDGE_SHELF_DECAY_MULTS[1] ?? 1;
   return FRIDGE_SHELF_DECAY_MULTS[fighter.fridgeShelf as number] ?? 1;
 }
 
@@ -229,6 +263,7 @@ function isFridgeMoldSource(fighter: Fighter | null | undefined): boolean {
  */
 function spreadFridgeMold(boxList: Fighter[]): string[] {
   if (!Array.isArray(boxList)) return [];
+  autoPlaceFridge(boxList); // 旧配置の読み替えを先に済ませ、隣判定を12体/ページで正しくする
   const byPosition = new Map<string, Fighter>();
   for (const fighter of boxList) {
     if (!fighter) continue;
@@ -298,6 +333,7 @@ function expiryPrintLabel(fighter: Fighter): { kind: 'use' | 'best'; pos: Expiry
 (window as any).getWrapVideoSource = getWrapVideoSource;
 (window as any).ensureFridgeFields = ensureFridgeFields;
 (window as any).isFridgePlaced = isFridgePlaced;
+(window as any).isLegacyFridgePlaced = isLegacyFridgePlaced;
 (window as any).autoPlaceFridge = autoPlaceFridge;
 (window as any).fridgeShelfDecayMult = fridgeShelfDecayMult;
 (window as any).wrapDecayMult = wrapDecayMult;

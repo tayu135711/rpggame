@@ -771,8 +771,11 @@ window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void 
    タップした先の詳細バーから行う。
 ========================================================= */
 let fridgeShelfPage = 0;
-const FRIDGE_SHELF_LABELS = ['上段', '中段', '下段'];
-const FRIDGE_SHELF_FROST = ['❄', '❄❄', '❄❄❄'];
+const FRIDGE_SHELF_LABELS = ['上', '中', '下'];
+const FRIDGE_SHELF_SUBS = ['あたたかい', 'ふつう', 'いちばん冷える'];
+function fridgeShelfCap(): number {
+  return (typeof FRIDGE_SHELF_CAP === 'number' && FRIDGE_SHELF_CAP > 0) ? FRIDGE_SHELF_CAP : 4;
+}
 
 function fridgeCore(): any { return window as any; }
 function fridgeEnsure(f: Fighter): void { fridgeCore().ensureFridgeFields?.(f); }
@@ -787,12 +790,14 @@ function fridgeClearPlacement(f: Fighter): void {
 function fridgePageCount(): number {
   let maxPage = 0;
   box.forEach(f => { if (typeof f.fridgePage === 'number') maxPage = Math.max(maxPage, f.fridgePage); });
-  return Math.max(1, maxPage + 1, Math.ceil(box.length / 18));
+  return Math.max(1, maxPage + 1, Math.ceil(box.length / (3 * fridgeShelfCap())));
 }
 
-/** 棚3段×6体のHTML。危険バッジは出さない。カビは見た目(カビ塊)で示す */
+/** 棚3段×4体=12体/ページのHTML(2026/12/19 刷新)。1マスは印の行/アイコン/名前の行に分け、重ねない。
+    危険バッジは出さない。カビは見た目(カビ塊)で示す。大成功は棚では✨だけ(言葉は詳細・あそびかた)。 */
 function renderFridgeShelfHtml(): string {
   fridgeAutoPlace();
+  const cap = fridgeShelfCap();
   const totalPages = fridgePageCount();
   if (fridgeShelfPage >= totalPages) fridgeShelfPage = totalPages - 1;
   if (fridgeShelfPage < 0) fridgeShelfPage = 0;
@@ -809,28 +814,29 @@ function renderFridgeShelfHtml(): string {
     const shelf = Number(key.split(':')[0]);
     const slot = Number(key.split(':')[1]);
     [slot - 1, slot + 1].forEach(n => {
-      if (n >= 0 && n < 6) moldNeighbor.add(`${shelf}:${n}`);
+      if (n >= 0 && n < cap) moldNeighbor.add(`${shelf}:${n}`);
     });
   });
   let shelvesHtml = '';
   for (let shelf = 0; shelf < 3; shelf++) {
     let slotsHtml = '';
-    for (let slot = 0; slot < 6; slot++) {
+    for (let slot = 0; slot < cap; slot++) {
       const f = byPos.get(`${shelf}:${slot}`);
       const neighborCls = moldNeighbor.has(`${shelf}:${slot}`) ? ' mold-neighbor' : '';
       if (!f) {
-        slotsHtml += `<div class="fridge-slot empty${neighborCls}" data-fridge-shelf="${shelf}" data-fridge-slot="${slot}" aria-label="あいている"><span class="fridge-empty-label">あいている</span></div>`;
+        slotsHtml += `<div class="fridge-slot empty${neighborCls}" data-fridge-shelf="${shelf}" data-fridge-slot="${slot}" aria-label="あいている"><span class="fridge-marks"></span><span class="fridge-empty-label">あいている</span><span class="fridge-slot-name"></span></div>`;
         continue;
       }
       fridgeEnsure(f);
       const boxIdx = box.indexOf(f);
       const displayName = f.name; // カビは名前やバッジではなく見た目で示す
-      const expiryBadge = f.expiryChecked
-        ? '<span class="fridge-badge expiry-ok" title="期限を確認済み">✓</span>'
-        : '<span class="fridge-badge expiry-unknown" title="期限は未確認">？</span>';
-      const wrapBadge = f.wrapped
-        ? `<span class="fridge-badge wrap${f.wrapResult === 'great' ? ' great' : ''}">${f.wrapResult === 'great' ? '大成功' : 'ラップ中'}</span>`
-        : '';
+      const expiryMark = f.expiryChecked
+        ? '<span class="fridge-mark expiry-ok" title="期限を確認済み">✓ 確認済み</span>'
+        : '<span class="fridge-mark expiry-unknown" title="期限は未確認">？</span>';
+      const wrapMark = !f.wrapped ? ''
+        : f.wrapResult === 'great'
+          ? '<span class="fridge-mark wrap-great" title="大成功でラップ中" aria-label="大成功でラップ中">✨</span>'
+          : '<span class="fridge-mark wrap" title="ラップ中">ラップ中</span>';
       const moldHtml = f.molded
         ? '<span class="fridge-mold-blob b1"></span><span class="fridge-mold-blob b2"></span><span class="fridge-mold-blob b3"></span><span class="fridge-mold-blob b4"></span>'
         : '';
@@ -842,8 +848,8 @@ function renderFridgeShelfHtml(): string {
              data-fridge-shelf="${shelf}" data-fridge-slot="${slot}" data-fridge-box-idx="${boxIdx}"
              role="button" tabindex="0"
              aria-label="${escapeHtml(displayName)}、タップで詳細、ドラッグで置き場所をかえる">
-          ${expiryBadge}${wrapBadge}
-          <span class="fridge-slot-body" style="animation-delay:${((shelf * 6 + slot) % 7) * 0.23}s">
+          <span class="fridge-marks">${expiryMark}${wrapMark}</span>
+          <span class="fridge-slot-body" style="animation-delay:${((shelf * cap + slot) % 7) * 0.23}s">
             <img class="fridge-slot-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(displayName)}" draggable="false">
             ${moldHtml}${filmHtml}
           </span>
@@ -852,24 +858,30 @@ function renderFridgeShelfHtml(): string {
     }
     shelvesHtml += `
       <div class="fridge-shelf shelf-${shelf}">
-        <span class="fridge-shelf-label">${FRIDGE_SHELF_LABELS[shelf]}<small>${FRIDGE_SHELF_FROST[shelf]}</small></span>
+        <span class="fridge-shelf-label">${FRIDGE_SHELF_LABELS[shelf]}<small>${FRIDGE_SHELF_SUBS[shelf]}</small></span>
         ${slotsHtml}
       </div>`;
   }
   return `
     <section class="fridge-shelf-screen" aria-label="れいぞうこの棚">
       <div class="fridge-shelf-top">
+        <button type="button" class="fridge-back-btn" onclick="renderPartyRoster({ locked: explorationPartyLocked, justSwitched: true })" aria-label="パーティへ戻る">←<span class="fridge-back-label"> パーティへ</span></button>
         <span class="fridge-party-chip">パーティには うつらない</span>
+        <span class="fridge-shelf-hint"><span class="fridge-hint-full">タップで詳細　／　つまんで引っ張ると置き場所をかえられる</span><span class="fridge-hint-short">タップで詳細／つまんで移動</span></span>
         <span class="fridge-pager">
-          <button type="button" class="fridge-page-btn" onclick="changeFridgePage(-1)" ${fridgeShelfPage <= 0 ? 'disabled' : ''} aria-label="前のページ">＜ 前</button>
+          <button type="button" class="fridge-page-btn" onclick="changeFridgePage(-1)" ${fridgeShelfPage <= 0 ? 'disabled' : ''} aria-label="前のページ">◀</button>
           <span class="fridge-page-label">${fridgeShelfPage + 1} / ${totalPages} ページ</span>
-          <button type="button" class="fridge-page-btn" onclick="changeFridgePage(1)" ${fridgeShelfPage >= totalPages - 1 ? 'disabled' : ''} aria-label="次のページ">次 ＞</button>
+          <button type="button" class="fridge-page-btn" onclick="changeFridgePage(1)" ${fridgeShelfPage >= totalPages - 1 ? 'disabled' : ''} aria-label="次のページ">▶</button>
         </span>
+        <button type="button" class="fridge-close-btn" onclick="closeFridgeShelf()" aria-label="冷蔵庫をとじる">とじる</button>
       </div>
       <div class="fridge-shelves">${shelvesHtml}</div>
-      <div class="fridge-shelf-hint">タップで詳細　／　ドラッグで置き場所をかえる</div>
     </section>`;
 }
+
+window.closeFridgeShelf = function(): void {
+  document.getElementById('btn-party-close')?.click();
+};
 
 window.changeFridgePage = function(delta: number): void {
   fridgeShelfPage += delta;
@@ -1024,6 +1036,140 @@ function judgeWrapWithEffect(fighter: Fighter, onDone: () => void): void {
   showWrapResultEffect(fighter, result, onDone);
 }
 
+
+/* ---------- ラッピング実習(2026/12/19 追加) ----------
+   初めて本番判定をするときだけ、手順を1つずつ体験する。
+   練習用の食べ物で包むので本番判定は消費しない。飛ばせる・2回目以降は出ない。
+   あそびかたの「ラッピングの実習を見る」から見直せる。済みフラグは storyFlags。 */
+const WRAP_PRACTICE_FOODS = [
+  { name: '練習おにぎり', color: '#fdf6e3' },
+  { name: '練習プリン', color: '#f9d976' },
+  { name: '練習メロン', color: '#a8d8a8' },
+];
+function wrapPracticeSeen(): boolean {
+  return typeof storyFlags !== 'undefined' && !!storyFlags.seenWrapPractice;
+}
+function markWrapPracticeSeen(): void {
+  if (typeof storyFlags !== 'undefined') storyFlags.seenWrapPractice = true;
+  fridgeSave();
+}
+/** 実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
+function openWrapPractice(onProceed: (() => void) | null): void {
+  document.getElementById('fridge-wrap-practice')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'fridge-wrap-practice';
+  overlay.className = 'fridge-practice-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', 'ラッピングの実習');
+  document.body.appendChild(overlay);
+  let step = 1;
+  let chosen = 0;
+  let practiceResult: 'fail' | 'success' | 'great' | null = null;
+  const foodHtml = (i: number, film: string) => `
+    <span class="fridge-practice-food" style="background:${WRAP_PRACTICE_FOODS[i]!.color}">
+      <span class="fridge-practice-eye left"></span><span class="fridge-practice-eye right"></span>
+      <span class="fridge-practice-mouth"></span>${film}
+    </span>`;
+  const filmHtml = (result: string | null) => result && result !== 'fail'
+    ? `<span class="fridge-wrap-film big${result === 'great' ? ' great' : ''}"><span class="fridge-wrap-shine"></span></span>` : '';
+  const finish = () => {
+    markWrapPracticeSeen();
+    overlay.remove();
+    if (onProceed) onProceed();
+  };
+  const render = () => {
+    const dots = [1, 2, 3, 4].map(n => `<span class="fridge-practice-dot${n === step ? ' on' : ''}"></span>`).join('');
+    let body = '';
+    if (step === 1) {
+      body = `
+        <div class="fridge-practice-title">① 包む仲間をえらぶ</div>
+        <p class="fridge-practice-text">まずは練習だよ。本番の判定は使わないから、損はしないよ。<br>包んでみたい練習用の食べ物をえらんでね。</p>
+        <div class="fridge-practice-choices">
+          ${WRAP_PRACTICE_FOODS.map((food, i) => `
+            <button type="button" class="fridge-practice-choice${i === chosen ? ' selected' : ''}" data-practice-food="${i}">
+              ${foodHtml(i, '')}<span>${food.name}</span>
+            </button>`).join('')}
+        </div>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-next>これを包む</button>
+        </div>`;
+    } else if (step === 2) {
+      body = `
+        <div class="fridge-practice-title">② ラップを掛ける</div>
+        <p class="fridge-practice-text">${WRAP_PRACTICE_FOODS[chosen]!.name}に、ラップをぴったり掛けよう。</p>
+        <div class="fridge-practice-stage">${foodHtml(chosen, '<span class="fridge-practice-film-anim"></span>')}</div>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-wrap>ラップを掛ける</button>
+        </div>`;
+    } else if (step === 3) {
+      const resultTitle = practiceResult === 'great' ? '✨ 大成功！'
+        : practiceResult === 'success' ? 'ラップ成功！' : 'うまく包めなかった…';
+      const resultSub = practiceResult === 'great' ? 'ぴったり張って光ってる。棚では✨の印で出るよ。'
+        : practiceResult === 'success' ? 'きれいに包めたよ。棚では「ラップ中」の印で出るよ。'
+        : '練習だから大丈夫。本番で失敗すると、ラップなしで保存されるよ。';
+      body = `
+        <div class="fridge-practice-title">③ 結果を見る</div>
+        <div class="fridge-practice-stage">${foodHtml(chosen, filmHtml(practiceResult))}${practiceResult === 'fail' ? '<span class="fridge-wrap-fail-mark">✕</span>' : ''}</div>
+        <div class="fridge-practice-result">${resultTitle}</div>
+        <p class="fridge-practice-text">${resultSub}</p>
+        <p class="fridge-practice-text">本番の出やすさは、大成功15%／成功55%／失敗30%だよ。</p>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-next>つぎへ</button>
+        </div>`;
+    } else {
+      body = `
+        <div class="fridge-practice-title">④ 包むと何が変わる？</div>
+        <ul class="fridge-practice-list">
+          <li>成功・大成功で、少し強くなる（大成功はもっと）</li>
+          <li>腐りにくくなる（大成功はかなり）</li>
+          <li>カビが隣の仲間にうつらなくなる</li>
+          <li>でも本人は、ゆっくり腐り続ける</li>
+          <li>判定は1キャラ1回だけ。やり直しはできないよ</li>
+        </ul>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-finish>${onProceed ? '本番へ進む' : 'とじる'}</button>
+        </div>`;
+    }
+    overlay.innerHTML = `
+      <div class="fridge-practice-card">
+        <div class="fridge-practice-head">
+          <span class="fridge-practice-label">ラッピングの実習</span>
+          <span class="fridge-practice-dots">${dots}</span>
+          <button type="button" class="fridge-practice-skip" data-practice-skip>とばす</button>
+        </div>
+        ${body}
+      </div>`;
+    overlay.querySelectorAll<HTMLElement>('[data-practice-food]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        chosen = Number(btn.dataset.practiceFood);
+        if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+        render();
+      });
+    });
+    overlay.querySelector('[data-practice-next]')?.addEventListener('click', () => { step++; render(); });
+    overlay.querySelector('[data-practice-wrap]')?.addEventListener('click', () => {
+      // 練習だけの判定。本番の wrapResult には触らない
+      const r = Math.random();
+      practiceResult = r < 0.15 ? 'great' : r < 0.70 ? 'success' : 'fail';
+      if (typeof SFX !== 'undefined') {
+        if (practiceResult !== 'fail' && typeof (SFX as any).cure === 'function') (SFX as any).cure();
+        else if (SFX.select) SFX.select();
+      }
+      step = 3;
+      render();
+    });
+    overlay.querySelector('[data-practice-finish]')?.addEventListener('click', finish);
+    overlay.querySelector('[data-practice-skip]')?.addEventListener('click', finish);
+  };
+  render();
+}
+window.openWrapPracticeReview = function(): void { openWrapPractice(null); };
+/** 初回だけ実習を挟んでから本番判定へ進む */
+function judgeWrapWithPractice(fighter: Fighter, onDone: () => void): void {
+  if (wrapPracticeSeen()) { judgeWrapWithEffect(fighter, onDone); return; }
+  openWrapPractice(() => judgeWrapWithEffect(fighter, onDone));
+}
+
 /* ---------- カビ警告つきでボックスへ入れる ---------- */
 function moveFighterToBoxNow(fighter: Fighter): boolean {
   if (!moveToBox(fighter)) {
@@ -1087,7 +1233,7 @@ function requestSendToBoxWithFridgeWarning(fighter: Fighter, after: () => void):
         if (moveFighterToBoxNow(fighter)) after();
         return;
       }
-      judgeWrapWithEffect(fighter, () => {
+      judgeWrapWithPractice(fighter, () => {
         if (moveFighterToBoxNow(fighter)) after();
       });
     },
@@ -1101,7 +1247,7 @@ window.fridgeWrapAction = function(action: 'judge' | 'unwrap' | 'rewrap'): void 
   if (!sel || sel.isTrainer) return;
   fridgeEnsure(sel);
   if (action === 'judge') {
-    judgeWrapWithEffect(sel, () => renderDenpaRosterView(sel));
+    judgeWrapWithPractice(sel, () => renderDenpaRosterView(sel));
     return;
   }
   fridgeCore().setFridgeWrapped?.(sel, action === 'rewrap');

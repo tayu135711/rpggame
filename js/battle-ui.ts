@@ -1463,7 +1463,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   // バフ=青＋丸いバッジ＋▲、デバフ=赤＋角のあるバッジ＋▼ と、色・形・向きの
   // 3つで区別できる形にする。数値・判定は変えず表示のみの変更。
   // 状態異常(どく・こんらん等)も不利な状態としてデバフ側(赤・角)にそろえる。
-  const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; icon: string }[] = [];
+  const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff' | 'neutral'; dir?: 'up' | 'down'; icon: string }[] = [];
 
   // 2026/09/10 追加: 「ぼうぎょ」コマンドを選んだ後、このラウンドの残り時間ずっとどのキャラが
   // ぼうぎょ中なのか画面から分からなかった問題も同じ根っこのバグなのであわせて表示する
@@ -1510,7 +1510,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
   if ((e.tauntTurns || 0) > 0) {
-    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns > 90 ? null : e.tauntTurns, kind: 'buff', icon: '😡' });
+    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns > 90 ? null : e.tauntTurns, kind: 'neutral', icon: '😡' });
   }
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃のバッジ。
   if ((e.counterStanceTurns || 0) > 0) {
@@ -1556,7 +1556,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if (!badges.length) return '';
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
     badges.map(b =>
-      `<span class="status-badge status-badge-${b.kind}" data-kind="${b.kind}" tabindex="0" style="--badge-color:var(${b.kind === 'buff' ? '--blue' : '--red'});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
+      `<span class="status-badge status-badge-${b.kind}" data-kind="${b.kind}" tabindex="0" style="--badge-color:var(${b.kind === 'buff' ? '--blue' : b.kind === 'neutral' ? '--white' : '--red'});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
         // 2026/12/09 修正(実機動画の指摘対応): 残りターン数の数字だけだと「攻撃力↑1」が
         // 効果量(+1)に見えて迷うため、「あと1」と残りターン数だと分かる書き方にする
         // 2026/12/11 追加: 能力の上がり/下がりは ▲/▼ の形でも分かるようにする(色に頼らない区別)
@@ -2287,6 +2287,43 @@ function startBattle(enemy: BattleEnemy): void {
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。
         const entranceStageNo = (isExBoss && typeof EX_STAGES !== 'undefined' && EX_STAGES[(enemy as any).exIdx])
           ? EX_STAGES[(enemy as any).exIdx].baseStage : stageNo;
+        // 2026/12/18 追加(ボス登場カード): 会話が終わって戦闘が始まる直前に、
+        // 名前→肩書き→一言のカードを挟む。ボスラッシュ20連戦・アリーナ・
+        // 無限の島の中ボスは対象外(連戦で毎回出すと邪魔なため)。
+        // 初回は長く、再戦は短く。フィールドで初回会話を見た直後は
+        // main.ts が __bossCardFirstTimeStage を立てて初回扱いにする。
+        const bossCardText = (() => {
+          if ((enemy as any).isBossRush || (enemy as any).isArenaBattle
+            || (enemy as any).isInfiniteBoss) return null;
+          const special = (window as any).BOSS_INTRO_CARD_SPECIAL || {};
+          const text = isDragonBoss ? special.dragon
+            : isGolemBoss ? special.golem
+            : isExBoss ? special.ex
+            : (typeof (window as any).getBossIntroCard === 'function'
+              ? (window as any).getBossIntroCard(stageNo) : null);
+          if (!text) return null;
+          const exStage = isExBoss && typeof EX_STAGES !== 'undefined'
+            ? EX_STAGES[(enemy as any).exIdx] : null;
+          const name = exStage ? exStage.name : ((enemy as any)?.type?.name || '');
+          if (!name) return null;
+          // 顔アイコン (2026/12/18 追加): 既存の図鑑アイコン撮影
+          // (getMonsterTypeIconUrl、party.ts)を流用し、名前・肩書き・一言と
+          // セットで出す。新規素材は使わない。撮影に失敗したら文字だけ出す。
+          let iconUrl = '';
+          try {
+            if ((enemy as any).type && typeof (window as any).getMonsterTypeIconUrl === 'function') {
+              iconUrl = (window as any).getMonsterTypeIconUrl((enemy as any).type, !!(enemy as any).isPhase2) || '';
+            }
+          } catch (e) { iconUrl = ''; }
+          return { name, title: text.title, quote: text.quote, iconUrl };
+        })();
+        const showCardThen = (next: () => void) => {
+          if (!bossCardText) { next(); return; }
+          const firstTime = !alreadySeen
+            || (window as any).__bossCardFirstTimeStage === stageNo;
+          (window as any).__bossCardFirstTimeStage = null;
+          showBossIntroCard(bossCardText, { short: !firstTime }, next);
+        };
         // (3)終わり: 会話が終わったらカメラを戻して戦闘開始。
         const finishIntro = () => {
           (window as any).onDialogueLineShown = undefined;
@@ -2307,11 +2344,15 @@ function startBattle(enemy: BattleEnemy): void {
             }
           };
           const introBossMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
-          if (typeof window.playBattleStartRoar === 'function') {
-            window.playBattleStartRoar(introBossMesh, true, startAfterRoar);
-          } else {
-            startAfterRoar();
-          }
+          // 会話が終わって戦闘が始まる直前に登場カードを挟む(2026/12/18)。
+          // カードのあとに既存のほえ演出→ローディング→ラウンド開始へ進む。
+          showCardThen(() => {
+            if (typeof window.playBattleStartRoar === 'function') {
+              window.playBattleStartRoar(introBossMesh, true, startAfterRoar);
+            } else {
+              startAfterRoar();
+            }
+          });
         };
         // (2)ボスの会話: 会話窓だけ紙の形にしてパッと広げる。窓は下の定位置。
         // 会話が終わったら仲間の一言は挟まず、そのまま戦闘開始へ進む。
@@ -2352,7 +2393,9 @@ function startBattle(enemy: BattleEnemy): void {
               return;
             }
             if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
-            startRound();
+            // フィールドで会話を見た直後も、戦闘が始まる直前に登場カードを挟む。
+            // 初回会話の直後は長く、再戦・再挑戦は短くする(showCardThen 内で判定)。
+            showCardThen(() => startRound());
             return;
           }
           // 2026/12/03 追加: 会話の行が変わるたび、話している人の3Dモデルへ
@@ -2696,6 +2739,123 @@ window.dismissTrainerBattleIntro = dismissTrainerBattleIntro;
 window.hideTrainerBattleIntro = hideTrainerBattleIntro;
 window.isTrainerBattleIntroVisible = isTrainerBattleIntroVisible;
 
+/**
+ * ボス登場カード (2026/12/18 追加、ユーザー要望)。
+ * ボスとの会話が終わって戦闘が始まる直前に、名前を大きく叩きつけたあと
+ * 肩書き→一言の順に出す魅せる画面。選ぶ画面(コマンド選択)には
+ * 機能を足さず、カードが終わってからラウンドを始める。
+ * 再戦時は短くし、初回・再戦ともタップやキーで飛ばせる。
+ * 動きを減らす設定(reduced-motion / 画面のゆれ「なし」)では
+ * 画面全体のゆれや大きなフラッシュを止め、表示自体は残す。
+ * 数値・判定・報酬・解放条件・セーブ形式・攻撃時間・当たる瞬間は変えない。
+ */
+const BOSS_INTRO_CARD_SHOW_MS = 2500; // 初回: 名前→肩書き→一言を順に見せる
+const BOSS_INTRO_CARD_SHORT_MS = 1300; // 再戦: 間隔を詰めて短く
+const BOSS_INTRO_CARD_SKIP_GUARD_MS = 300; // 会話送りの名残で即飛ばないための猶予
+let bossIntroCardGeneration = 0;
+let bossIntroCardShownAt = 0;
+let bossIntroCardFinish: (() => void) | null = null;
+
+function bossIntroCardReducedMotion(): boolean {
+  try {
+    if (typeof matchMedia !== 'undefined'
+      && matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+  } catch (e) { /* 判定できなければ通常表示 */ }
+  // 画面のゆれ設定が「なし」のときも、叩きつけのゆれ・フラッシュは止める
+  return typeof window.getScreenShakeScale === 'function' && window.getScreenShakeScale() <= 0;
+}
+
+/** カードを即座に消す(戦闘開始時のリセット・強制非表示用)。続きは呼ばない */
+function hideBossIntroCard(): void {
+  bossIntroCardGeneration++;
+  bossIntroCardFinish = null;
+  const el = document.getElementById('boss-intro-card');
+  if (el) el.classList.remove('show', 'leaving', 'short', 'reduced', 'no-face');
+}
+
+/**
+ * 登場カードを出して、終わったら onDone を一度だけ呼ぶ。
+ * 要素が無い環境(抽出テスト等)では何も出さずにすぐ onDone を呼ぶ。
+ */
+function showBossIntroCard(
+  card: { name: string; title: string; quote: string; iconUrl?: string },
+  opts: { short?: boolean },
+  onDone: () => void,
+): void {
+  const el = document.getElementById('boss-intro-card');
+  if (!el || !card || !card.name) { onDone(); return; }
+  hideBossIntroCard(); // 前回の残りを消して世代を進める
+  const gen = bossIntroCardGeneration;
+  const reduced = bossIntroCardReducedMotion();
+  const nameEl = document.getElementById('boss-intro-card-name');
+  const titleEl = document.getElementById('boss-intro-card-title');
+  const quoteEl = document.getElementById('boss-intro-card-quote');
+  if (nameEl) nameEl.textContent = card.name;
+  if (titleEl) titleEl.textContent = card.title || '';
+  if (quoteEl) quoteEl.textContent = card.quote ? `「${card.quote}」` : '';
+  const faceImgEl = document.getElementById('boss-intro-card-face-img') as HTMLImageElement | null;
+  const hasFace = !!(card.iconUrl && faceImgEl);
+  if (faceImgEl) {
+    if (hasFace) { faceImgEl.src = card.iconUrl as string; faceImgEl.alt = card.name; }
+    else { faceImgEl.removeAttribute('src'); faceImgEl.alt = ''; }
+  }
+  el.classList.toggle('no-face', !hasFace);
+  el.classList.toggle('short', !!opts.short);
+  el.classList.toggle('reduced', reduced);
+  bossIntroCardShownAt = performance.now();
+  el.classList.remove('leaving');
+  void el.offsetWidth; // reflow でアニメーションを再スタートさせる
+  el.classList.add('show');
+  let finished = false;
+  const finish = () => {
+    if (finished || gen !== bossIntroCardGeneration) return;
+    finished = true;
+    bossIntroCardFinish = null;
+    el.classList.add('leaving');
+    portraitHeldTimeout(() => {
+      if (gen !== bossIntroCardGeneration) return;
+      el.classList.remove('show', 'leaving', 'short', 'reduced', 'no-face');
+    }, 200);
+    onDone();
+  };
+  bossIntroCardFinish = finish;
+  if (!reduced) {
+    // 名前が叩きつけられる瞬間に、重い一撃の音と小さなゆれ・フラッシュ。
+    // ゆれとフラッシュはそれぞれの設定(getScreenShakeScale/getFlashScale)に連動する。
+    portraitHeldTimeout(() => {
+      if (gen !== bossIntroCardGeneration || finished) return;
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
+      if (typeof (window as any).triggerCameraShake === 'function') (window as any).triggerCameraShake(0.12);
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#e8a34c', 0.16);
+    }, 320);
+  }
+  // 見せる時間は縦持ちゲート・タブ非表示の裏では消費しない
+  portraitHeldTimeout(finish, opts.short ? BOSS_INTRO_CARD_SHORT_MS : BOSS_INTRO_CARD_SHOW_MS);
+  // 保険: 何があってもこの時間で必ず終わらせる(戦闘開始を止めない)
+  portraitHeldTimeout(finish, (opts.short ? BOSS_INTRO_CARD_SHORT_MS : BOSS_INTRO_CARD_SHOW_MS) + 4000);
+}
+
+/** タップやキーで飛ばす。表示直後の入力(会話送りの名残)では飛ばさない */
+function skipBossIntroCard(): void {
+  const el = document.getElementById('boss-intro-card');
+  if (!el || !el.classList.contains('show')) return;
+  if (performance.now() - bossIntroCardShownAt < BOSS_INTRO_CARD_SKIP_GUARD_MS) return;
+  if (bossIntroCardFinish) bossIntroCardFinish();
+}
+(function bindBossIntroCardSkip(): void {
+  const el = document.getElementById('boss-intro-card');
+  if (el) el.addEventListener('pointerdown', skipBossIntroCard);
+  document.addEventListener('keydown', () => skipBossIntroCard());
+})();
+
+function isBossIntroCardVisible(): boolean {
+  const el = document.getElementById('boss-intro-card');
+  return !!(el && el.classList.contains('show'));
+}
+window.showBossIntroCard = showBossIntroCard;
+window.hideBossIntroCard = hideBossIntroCard;
+window.isBossIntroCardVisible = isBossIntroCardVisible;
+
 // プレイ計測（メインステージの挑戦・勝利・全滅の集計。個人は特定しない）
 function reportStageTelemetry(event: string): void {
   try {
@@ -2787,6 +2947,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   document.getElementById('battle-overlay')?.classList.remove('cutin-showing');
   // 2026/12/07 追加: トレーナー戦の開始演出も前の戦闘から残さない
   hideTrainerBattleIntro();
+  // 2026/12/18 追加: ボス登場カードも前の戦闘から残さない
+  hideBossIntroCard();
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
   // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する
   // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)

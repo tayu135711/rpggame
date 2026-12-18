@@ -336,6 +336,12 @@ let stage14MistParticles: Array<{
   phase: number; speed: number; y: number;
 }> = [];
 let stage14MistTime = 0;
+// 2026/12/18 追加(絞る案5): 温度帯トーストは帯ごとに初回だけ。
+// 場面(迷宮)を出入りしても繰り返さず、ページを開き直すとまた初回になる。
+// セーブ形式は変えない(場面をまたぐメモリ上の既読だけ)。
+const stage14ZoneToastShown = new Set<Stage14Zone>();
+// 温度帯の霜の段階付け(見た目だけ)。帯ごとの霜パッチ数を確認用に持つ。
+let stage14FrostCounts: Record<Stage14Zone, number> = { veggie: 0, fridge: 0, freezer: 0 };
 
 /** かき氷の山の見た目(削ると宝箱が出る)。点光源は付けない */
 function buildStage14KakigoriMound(x: number, z: number): any {
@@ -425,6 +431,62 @@ function buildStage14Mist(
   stageDecorations.push(stage14MistPoints);
 }
 
+/**
+ * 温度帯を霜の量で見せる(2026/12/18 絞る案5。見た目だけ・点光源なし)。
+ * 野菜室=霜なしで暖色の床色、冷蔵棚=隅に薄い霜、冷凍棚=床まで白く凍る。
+ * セルごとに InstancedMesh 3つで敷く。配置の乱数は消費しない
+ * (セル座標からの決定的なずらしだけ)ので、敵・宝箱等の配置は不変。
+ */
+function buildStage14FrostZones(
+  cols: number, rows: number, dist: number[][], bossDist: number,
+): void {
+  stage14FrostCounts = { veggie: 0, fridge: 0, freezer: 0 };
+  if (!(bossDist > 0)) return;
+  const cellsByZone: Record<Stage14Zone, Array<{ r: number; c: number }>> = {
+    veggie: [], fridge: [], freezer: [],
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = dist[r] ? dist[r]![c]! : -1;
+      if (d < 0) continue;
+      cellsByZone[stage14ZoneForBand(d / bossDist)].push({ r, c });
+    }
+  }
+  const styles: Array<{
+    zone: Stage14Zone; color: number; opacity: number; size: number; y: number;
+  }> = [
+    { zone: 'veggie', color: 0xffc98a, opacity: 0.10, size: 4.6, y: 0.02 },
+    { zone: 'fridge', color: 0xdff4ff, opacity: 0.30, size: 2.1, y: 0.03 },
+    { zone: 'freezer', color: 0xf4fbff, opacity: 0.52, size: 4.4, y: 0.035 },
+  ];
+  const m4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  for (const style of styles) {
+    const cells = cellsByZone[style.zone];
+    stage14FrostCounts[style.zone] = cells.length;
+    if (!cells.length) continue;
+    const mat = new THREE.MeshBasicMaterial({
+      color: style.color, transparent: true, opacity: style.opacity, depthWrite: false,
+    });
+    const patches = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.03, 1), mat, cells.length);
+    patches.name = `stage14-frost-${style.zone}`;
+    cells.forEach((p, i) => {
+      // 冷蔵棚だけ隅へ寄せて「薄い霜」、他はセル全体に敷く
+      const corner = style.zone === 'fridge' ? 1.25 : 0;
+      const signX = ((p.r * 7 + p.c * 13) % 2 === 0) ? 1 : -1;
+      const signZ = ((p.r * 11 + p.c * 5) % 2 === 0) ? 1 : -1;
+      m4.compose(
+        new THREE.Vector3(
+          cellToWorldX(p.c) + signX * corner, style.y, cellToWorldZ(p.r) + signZ * corner),
+        quat, new THREE.Vector3(style.size, 1, style.size));
+      patches.setMatrixAt(i, m4);
+    });
+    patches.instanceMatrix.needsUpdate = true;
+    scene.add(patches);
+    stageDecorations.push(patches);
+  }
+}
+
 /** 冷気の霧を流し、温度帯の変化を鮮度と案内に反映する(main.ts から毎フレーム) */
 function updateStage14Fridge(dt: number, visualDt: number = dt): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 14) return;
@@ -470,7 +532,10 @@ function updateStage14Fridge(dt: number, visualDt: number = dt): void {
     // 鮮度倍率だけ更新し、温度帯の案内は探索へ戻ってから出す
     if (first || visualDt > 0) {
       stage14CurrentZone = zone;
-      if (!first && typeof window.showToast === 'function') {
+      // 帯ごとに初回だけ案内する(霜の量で帯が読めるため、繰り返しは止める)
+      if (!first && !stage14ZoneToastShown.has(zone)
+        && typeof window.showToast === 'function') {
+        stage14ZoneToastShown.add(zone);
         window.showToast(stage14ZoneToastText(zone));
       }
     }
@@ -483,6 +548,8 @@ if (typeof window !== 'undefined') {
     zone: stage14CurrentZone,
     freshnessMult: (window as any).__stage14FreshnessMult ?? null,
     iceCells: [...stage14IceCellKeys],
+    frostCounts: { ...stage14FrostCounts },
+    zoneToastShown: [...stage14ZoneToastShown],
     kakigoriCell: stage14KakigoriCell,
     mistParticles: stage14MistParticles.length,
     bossDist: stage14BossDist,
@@ -507,9 +574,9 @@ if (typeof window !== 'undefined') {
      区間の入口の日よけ(日光スイッチ)を開けると日光が当たって
      干し足場が浮き上がり、ふつうに渡れる。閉めれば日陰に戻る。
      湿ったままでも渡れるので詰みはない(干す・戻すの切り替え)。
-   - 砂に埋まった宝箱は、風で砂が薄くなっている場所(淡い砂と
-     砂粒子の流れ)を調べると掘れる(従来の隠し箱を、総数を
-     増やさず見える形へ寄せた)。
+   - 砂に埋まった宝箱は、風で砂が薄くなっている場所(淡い砂の色だけ。
+     2026/12/18 絞る案6で砂粒子の流れは隠し壁専用にした)を調べると
+     掘れる(従来の隠し箱を、総数を増やさず見える形へ寄せた)。
    - 隠しは干し棚の影が落ちる壁(既存の隠し部屋)。砂粒子が壁へ
      吸い込まれる流れと、壁際の干し棚を手がかり1段階目にする。
    粒子は THREE.Points 1つ・点光源なし(重さ対策)。
@@ -624,7 +691,9 @@ interface Stage15RunState {
   rect: Stage15WetRect;
   platform: any;
   awningCloth: any;
+  awningClothMesh: any;
   wetMesh: any;
+  shadowMesh: any;
   beam: any;
   switchX: number;
   switchZ: number;
@@ -638,6 +707,10 @@ let stage15SandParticles: Array<{
 }> = [];
 let stage15SandTime = 0;
 let stage15WetHintShown = false;
+// 2026/12/18 追加(絞る案3): 日よけ開閉トーストは開く・閉める各初回だけ。
+// 場面を出入りしても繰り返さず、ページを開き直すとまた初回になる。
+// セーブ形式は変えない(メモリ上の既読だけ)。
+const stage15SwitchToastShown = new Set<string>();
 // 2026/12/16 軽量化: 湿砂の目標色は毎フレーム新規生成せず使い回す
 // (Color.lerp は相手を書き換えないため共有してよい)
 let stage15WetColorDried: any = null;
@@ -737,6 +810,7 @@ function buildStage15Awning(): any {
   lever.position.y = 1.15;
   group.add(lever);
   group.userData.clothPivot = clothPivot;
+  group.userData.clothMesh = cloth;
   group.userData.lever = lever;
   return group;
 }
@@ -772,7 +846,7 @@ function buildStage15SandMound(x: number, z: number): any {
   return group;
 }
 
-/** 砂粒子の流れ(風で砂が薄くなる場所と、隠し壁への吸い込みを見せる) */
+/** 砂粒子の流れ(隠し壁への吸い込み専用。埋まった宝箱は淡い砂の色だけ) */
 function buildStage15SandWind(
   segments: Array<{ ax: number; az: number; bx: number; bz: number; color: number; count: number }>,
 ): void {
@@ -836,9 +910,13 @@ function stage15PlatformHeightAt(x: number, z: number): number {
 function toggleStage15Awning(state: Stage15RunState): void {
   state.dried = !state.dried;
   state.rect.dried = state.dried;
-  // 湿った砂の色・不透明度はここで瞬時に切り替えず、updateStage15DryYard が
+  // 湿った砂の色・影・布の畳みはここで瞬時に切り替えず、updateStage15DryYard が
   // 足場の浮沈と同じブレンドで寄せる(速度倍率の判定は即時切り替えのまま)。
-  if (typeof window.showToast === 'function') {
+  // 開閉トーストは開く・閉める各初回だけ(影と布の姿で状態が読めるため)。
+  const toastKey = state.dried ? 'open' : 'close';
+  if (!stage15SwitchToastShown.has(toastKey)
+    && typeof window.showToast === 'function') {
+    stage15SwitchToastShown.add(toastKey);
     window.showToast(stage15SwitchToastText(state.dried));
   }
 }
@@ -876,6 +954,19 @@ function updateStage15DryYard(dt: number, visualDt: number = dt): void {
     if (state.awningCloth) {
       const targetRot = state.dried ? -0.85 : 0.5;
       state.awningCloth.rotation.z += (targetRot - state.awningCloth.rotation.z) * blend;
+    }
+    // 開けたら布が畳まれる姿(横に縮む)。遠くからでも開閉が分かる
+    if (state.awningClothMesh) {
+      const targetClothScale = state.dried ? 0.32 : 1;
+      const cs = state.awningClothMesh.scale.x
+        + (targetClothScale - state.awningClothMesh.scale.x) * blend;
+      state.awningClothMesh.scale.x = cs;
+    }
+    // 閉じている間は区間全体に日よけの影色の床。開けると影が晴れる
+    if (state.shadowMesh) {
+      const targetShadowOpacity = state.dried ? 0 : 0.36;
+      state.shadowMesh.material.opacity
+        += (targetShadowOpacity - state.shadowMesh.material.opacity) * blend;
     }
     if (state.beam) {
       const targetOpacity = state.dried ? 0.16 : 0;
@@ -921,7 +1012,10 @@ if (typeof window !== 'undefined') {
       switchX: s.switchX,
       switchZ: s.switchZ,
       platformY: s.platform ? s.platform.position.y : null,
+      shadowOpacity: s.shadowMesh ? s.shadowMesh.material.opacity : null,
+      clothScaleX: s.awningClothMesh ? s.awningClothMesh.scale.x : null,
     })),
+    switchToastShown: [...stage15SwitchToastShown],
     chestCell: stage15ChestCell,
     sandParticles: stage15SandParticles.length,
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
@@ -1834,12 +1928,15 @@ function buildStage16JunctionSign(
   });
 }
 
-/** 飴の線路を敷く。日向は淡く柔らかい色、日陰は濃く固い色。
+/** 飴の線路を敷く(2026/12/18 絞る案4で色と形を寄せた)。
+ *  日向=飴が柔らかく垂れて艶のある琥珀色(幅広・低く潰れる)、
+ *  日陰=固くまっすぐで白っぽい(細く・高さがある)。
+ *  速度が変わる理由が線路の見た目で読める。数値(日向6.0/日陰9.5)は不変。
  *  2026/12/14 変更: 角丸めした中心線に沿って敷き、レール・温度帯の帯・
  *  枕木はすべて InstancedMesh で描く(曲線でも描画回数を増やさない)。 */
 function buildStage16Rails(edge: Stage16Edge): void {
-  const sunnyColor = new THREE.Color(0xf7d9a8);
-  const shadeColor = new THREE.Color(0xb85a3a);
+  const sunnyColor = new THREE.Color(0xe8912d);
+  const shadeColor = new THREE.Color(0xf2e8dc);
   const segs: Array<{ x: number; z: number; len: number; angle: number; zone: Stage16Zone }> = [];
   for (let i = 0; i < edge.points.length - 1; i++) {
     const p0 = edge.points[i]!, p1 = edge.points[i + 1]!;
@@ -1863,16 +1960,24 @@ function buildStage16Rails(edge: Stage16Edge): void {
   };
   // レール2本(温度帯で色分け)
   const railMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff, flatShading: true, roughness: 0.22,
-    emissive: 0x8a5a1a, emissiveIntensity: 0.22,
+    // 低い roughness で日向の飴の艶を出す。日陰の白っぽさが橙に寄らないよう
+    // 発光は弱めにする(点光源は増やさない)。
+    color: 0xffffff, flatShading: true, roughness: 0.18,
+    emissive: 0x8a5a1a, emissiveIntensity: 0.12,
   });
   const rails = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.14, 1), railMat, segs.length * 2);
+  rails.name = 'stage16-candy-rails';
   segs.forEach((seg, i) => {
-    const col = seg.zone === 'shade' ? shadeColor : sunnyColor;
+    const sunny = seg.zone === 'sunny';
+    const col = sunny ? sunnyColor : shadeColor;
+    // 日向は垂れて幅広く低く、日陰は固く細く高く(形でも温度帯が読める)
+    const railScaleX = sunny ? 1.9 : 0.85;
+    const railScaleY = sunny ? 0.55 : 1.25;
+    const railY = sunny ? 0.07 : 0.15;
     [-0.72, 0.72].forEach((side, k) => {
       rails.setMatrixAt(i * 2 + k, compose(
-        seg.x + Math.cos(seg.angle) * side, 0.12, seg.z - Math.sin(seg.angle) * side,
-        seg.angle, 1, 1, seg.len + 0.18));
+        seg.x + Math.cos(seg.angle) * side, railY, seg.z - Math.sin(seg.angle) * side,
+        seg.angle, railScaleX, railScaleY, seg.len + 0.18));
       rails.setColorAt(i * 2 + k, col);
     });
   });
@@ -2219,6 +2324,23 @@ function stage16Toast(text: string): void {
   if (typeof window.showToast === 'function') window.showToast(text);
 }
 
+// 2026/12/18 追加(絞る案4): 操作トーストは種類ごとに初回だけ。
+// 場面を出入りしても繰り返さず、ページを開き直すとまた初回になる。
+// セーブ形式は変えない(メモリ上の既読だけ)。到着・出発先・進路選択など
+// 状態の知らせは毎回出し、操作の説明部分だけを初回に絞る。
+const stage16ToastShownKeys = new Set<string>();
+function stage16ToastOnce(key: string, text: string): void {
+  if (stage16ToastShownKeys.has(key)) return;
+  stage16ToastShownKeys.add(key);
+  stage16Toast(text);
+}
+/** 操作説明の付け足し。初回だけ返し、2回目以降は空文字 */
+function stage16GuideSuffix(key: string, suffix: string): string {
+  if (stage16ToastShownKeys.has(key)) return '';
+  stage16ToastShownKeys.add(key);
+  return suffix;
+}
+
 /** トロッコに乗る。ホームに台が無ければ、余っている台を戻す */
 function stage16BoardTrolley(nodeId: string): void {
   if (stage16Ride) return;
@@ -2280,7 +2402,7 @@ function stage16BoardTrolley(nodeId: string): void {
   cart.nodeId = null;
   (window as any).stage16TrolleyRiding = true;
   const node = stage16NodeById(nodeId);
-  stage16Toast(`${node ? node.label : 'ホーム'}に停車中。↑奥・↓入口・Z降車（走行中 ↑加速・↓ブレーキ）`);
+  stage16Toast(`${node ? node.label : 'ホーム'}に停車中${stage16GuideSuffix('board', '。↑奥・↓入口・Z降車（走行中 ↑加速・↓ブレーキ）')}`);
   stage16SyncRidePosition(0);
 }
 
@@ -2288,7 +2410,7 @@ function stage16BoardTrolley(nodeId: string): void {
 function stage16AlightTrolley(): void {
   if (!stage16Ride || stage16Ride.state !== 'stopped') return;
   if (stage16Ride.midStop) {
-    stage16Toast('線路の途中。↑で進む、↓で戻る');
+    stage16ToastOnce('midstop-alight', '線路の途中。↑で進む、↓で戻る');
     return;
   }
   const node = stage16NodeById(stage16Ride.atNode);
@@ -2323,7 +2445,7 @@ function stage16DepartTrolley(forward: boolean): void {
     ride.prevEdge = null;
     const destId = ride.dir === 1 ? ride.edge.b : ride.edge.a;
     const dest = stage16NodeById(destId);
-    stage16Toast(`再出発。${dest ? dest.label : ''}へ（↑加速・↓ブレーキ）`);
+    stage16Toast(`再出発。${dest ? dest.label : ''}へ${stage16GuideSuffix('restart', '（↑加速・↓ブレーキ）')}`);
     return;
   }
   const atNode = ride.atNode;
@@ -2339,7 +2461,7 @@ function stage16DepartTrolley(forward: boolean): void {
     ? withDepth.filter(w => w.depth > hereDepth).sort((a, b) => b.depth - a.depth)[0]
     : withDepth.filter(w => w.depth < hereDepth).sort((a, b) => a.depth - b.depth)[0];
   if (!picked) {
-    stage16Toast(forward ? '終点。↓で戻る' : '入口。↑で進む');
+    stage16ToastOnce(forward ? 'terminus' : 'entrance-end', forward ? '終点。↓で戻る' : '入口。↑で進む');
     return;
   }
   const exit = picked.ex;
@@ -2352,7 +2474,7 @@ function stage16DepartTrolley(forward: boolean): void {
   ride.zone = null;
   ride.prevEdge = null;
   const dest = stage16NodeById(exit.toNode);
-  stage16Toast(`出発。${dest ? dest.label : ''}へ（↑加速・↓ブレーキ・分岐は←→）`);
+  stage16Toast(`出発。${dest ? dest.label : ''}へ${stage16GuideSuffix('depart', '（↑加速・↓ブレーキ・分岐は←→）')}`);
 }
 
 /** 乗車中の見た目を線路上の位置へ合わせる。
@@ -2574,7 +2696,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
     if (remain < 14 && !ride.junctionWarned) {
       ride.junctionWarned = true;
       const labels = options.map(o => stage16NodeIconLabel(o.toNode)).join(' / ');
-      stage16Toast(`分岐。←→で進路を選ぶ（${labels}）`);
+      stage16ToastOnce('junction', `分岐。←→で進路を選ぶ（${labels}）`);
     }
     if (pressed(['a', 'arrowleft']) || pressed(['d', 'arrowright'])) {
       const wantLeft = pressed(['a', 'arrowleft']);
@@ -2592,7 +2714,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
   const here = stage16PointAt(ride.edge, ride.s);
   const zone = stage16TrolleyZoneForBand(here.band);
   if (ride.zone && ride.zone !== zone && ride.speed > 1) {
-    stage16Toast(stage16ZoneToastText(zone));
+    stage16ToastOnce(`zone-${zone}`, stage16ZoneToastText(zone));
   }
   ride.zone = zone;
   const braking = held(['s', 'arrowdown', 'shift', 'b']);
@@ -2638,7 +2760,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
     ride.speed = 0;
     ride.brakeHold = 0;
     ride.prevKeys = { ...keys };
-    stage16Toast('線路の途中で停車。↑で進む、↓で戻る');
+    stage16ToastOnce('midstop', '線路の途中で停車。↑で進む、↓で戻る');
     stage16SyncRidePosition(dt);
     return;
   }
@@ -2690,7 +2812,7 @@ function stage16UpdateTrolleyStep(dt: number): void {
       ride.speed = 0;
       ride.prevEdge = null;
       const node = stage16NodeById(arrivedNode);
-      stage16Toast(`${node ? node.label : 'ホーム'}に到着。↑奥・↓入口・Z降車`);
+      stage16Toast(`${node ? node.label : 'ホーム'}に到着${stage16GuideSuffix('arrival', '。↑奥・↓入口・Z降車')}`);
       if (typeof SFX !== 'undefined' && typeof SFX.select === 'function') SFX.select();
     }
   }
@@ -2710,7 +2832,7 @@ if (typeof window !== 'undefined') {
     const allowed = stage16WalkAllowed(stage16WalkZones, x, z, fromX, fromZ);
     if (!allowed && performance.now() - stage16WalkHintAt > 4000) {
       stage16WalkHintAt = performance.now();
-      stage16Toast('ここから先はトロッコ。ホームでZを押して乗る');
+      stage16ToastOnce('walk-hint', 'ここから先はトロッコ。ホームでZを押して乗る');
     }
     return allowed;
   };
@@ -2738,6 +2860,7 @@ if (typeof window !== 'undefined') {
         : [];
     })(),
     threadParticles: stage16ThreadParticles.length,
+    toastShownKeys: [...stage16ToastShownKeys],
     chestIds: (typeof chests !== 'undefined' && Array.isArray(chests))
       ? chests.map((ch: any) => ch && ch.id) : [],
   });
@@ -2750,9 +2873,15 @@ if (typeof window !== 'undefined') {
    既存の迷路セル・壁コリジョン・敵配置は変更せず、床と外周の装飾だけを
    イベント専用GLBで重ねる。読み込みに失敗しても従来の床へ戻れる構成にする。
 --------------------------------------------------------- */
-const eventKenneyLoader: any = (typeof THREE !== 'undefined' && (THREE as any).GLTFLoader)
-  ? new (THREE as any).GLTFLoader()
-  : null;
+// 2026/12/18 修正(GLB読み込み失敗点検): 生成時の例外でファイル全体を落とさない。
+// 作れなければ装飾なし(従来の床・壁)で続ける。
+const eventKenneyLoader: any = (() => {
+  try {
+    return (typeof THREE !== 'undefined' && (THREE as any).GLTFLoader)
+      ? new (THREE as any).GLTFLoader()
+      : null;
+  } catch (_e) { return null; }
+})();
 const eventKenneyCache: Record<string, Promise<any | null>> = {};
 
 /**
@@ -4981,12 +5110,29 @@ function addPropObstaclesFor(objects: any[]): void {
 function loadEventKenneyModel(stageNo: number, file: string, target: number, fit: EventKenneyFit = 'height'): Promise<any | null> {
   const key = `${stageNo}/${file}|${fit}:${target}`;
   if (eventKenneyCache[key]) return eventKenneyCache[key];
-  eventKenneyCache[key] = new Promise((resolve) => {
-    if (!eventKenneyLoader) { resolve(null); return; }
+  // 同期的に失敗してもキャッシュへ入れる前に消してしまわないよう、
+  // 先に約束をキャッシュへ入れてから読み込みを始める。
+  let resolveLoad: (value: any | null) => void = () => {};
+  const loadPromise = new Promise<any | null>((resolve) => { resolveLoad = resolve; });
+  eventKenneyCache[key] = loadPromise;
+  {
+    const resolve = resolveLoad;
+    if (!eventKenneyLoader) { delete eventKenneyCache[key]; resolve(null); return loadPromise; }
     const url = `images/models/events/${stageNo}/${file}`;
+    const fail = (err: any, label = '読み込み失敗') => {
+      // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
+      console.warn(`[event-kenney] ${label}： ${url}`, err);
+      delete eventKenneyCache[key];
+      resolve(null);
+    };
+    try {
     eventKenneyLoader.load(url, (result: any) => {
-      const root = result.scene || result.scenes?.[0];
-      if (!root) { resolve(null); return; }
+      // 2026/12/18 修正(GLB読み込み失敗点検): 読み込み後の処理に失敗しても
+      // (成功後の整形・scene の無い壊れた成功応答)、未処理の例外で固まらず
+      // 約束を固めず、従来の床・装飾なしで続けて次回やり直せるようにする。
+      try {
+      const root = result?.scene || result?.scenes?.[0];
+      if (!root) { fail(new Error('scene missing'), '読み込み後の処理に失敗'); return; }
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
@@ -5020,14 +5166,11 @@ function loadEventKenneyModel(stageNo: number, file: string, target: number, fit
       pivot.name = `kenney-event-${stageNo}-${file}`;
       pivot.add(root);
       resolve(pivot);
-    }, undefined, (err: any) => {
-      // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
-      console.warn(`[event-kenney] 読み込み失敗： ${url}`, err);
-      delete eventKenneyCache[key];
-      resolve(null);
-    });
-  });
-  return eventKenneyCache[key];
+      } catch (err) { fail(err, '読み込み後の処理に失敗'); }
+    }, undefined, (err: any) => { fail(err); });
+    } catch (err) { fail(err, '読み込み開始に失敗'); }
+  }
+  return loadPromise;
 }
 
 function cloneEventKenneyModel(source: any): any {
@@ -5056,7 +5199,7 @@ function addEventKenneyProp(parent: any, stageNo: number, file: string, target: 
     model.scale.multiplyScalar(scale);
     parent.add(model);
     addPropObstaclesFor([model]); // 読み込みは非同期。置いたあとで、通路をふさがない場合だけ当たり判定をつける
-  });
+  }).catch(() => { /* 装飾なしで続ける */ });
 }
 
 function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: boolean): void {
@@ -5070,7 +5213,7 @@ function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: b
     model.rotation.y = horizontal ? Math.PI / 2 : 0;
     model.position.set(x, 0, z);
     parent.add(model);
-  });
+  }).catch(() => { /* 従来の壁のまま続ける */ });
 }
 
 function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
@@ -5162,7 +5305,7 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
         group.add(tile);
       }
     }
-  });
+  }).catch(() => { /* 従来の床のまま続ける */ });
 
   if (stageNo === 102) {
     spawnEventWarehouseRacks(group, cols, rows);
@@ -5472,6 +5615,32 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.14;
   group.add(ring);
+  // 台座の灯り(2026/12/18 絞る案2): 未読は消えたまま、読んだ石像だけ
+  // 暖色に灯る。残り数が参道を見渡せば分かる。点光源は付けない。
+  // 石像は調べ位置より外側(道の反対側)にあるため、そちらへ寄せて置く。
+  const lampSide = x < 0 ? -1 : 1;
+  const lampPost = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.06, 0.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a4a3a, flatShading: true, roughness: 0.9 }),
+  );
+  lampPost.position.set(lampSide * 0.42, 0.25, 0);
+  group.add(lampPost);
+  const pedestalLamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x4a4038, flatShading: true, roughness: 0.6,
+      emissive: 0x140f0a, emissiveIntensity: 0.2,
+    }),
+  );
+  pedestalLamp.name = 'stage17-pedestal-lamp';
+  pedestalLamp.position.set(lampSide * 0.42, 0.58, 0);
+  group.add(pedestalLamp);
+  group.userData.pedestalLamp = pedestalLamp;
+  const lightPedestalLamp = () => {
+    pedestalLamp.material.color.setHex(0xffc36a);
+    pedestalLamp.material.emissive.setHex(0xff9a2a);
+    pedestalLamp.material.emissiveIntensity = 0.95;
+  };
   group.position.set(x, 0, z);
   group.userData.sparkle = sparkle;
   // 2026/12/16 修正(ステージ13〜17点検): 共通の上下動の基準0.72で
@@ -5481,6 +5650,9 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
   if (window.scene) window.scene.add(group);
   stageDecorations.push(group);
   const flag = `stage17StatueRead${statueIndex + 1}`;
+  // 既読の石像は入場時から台座の灯りが暖色(既存フラグを読むだけ)
+  const flagsAtSpawn = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
+  if (flagsAtSpawn && flagsAtSpawn[flag]) lightPedestalLamp();
   stageSecrets.push({
     x, z, mesh: group, resolved: false, kind: 'dialogue',
     id: `stage17-statue-${statueIndex + 1}`,
@@ -5489,6 +5661,7 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
       const flags = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
       if (!flags || flags[flag]) return;
       flags[flag] = true;
+      lightPedestalLamp(); // 読んだ石像の台座の灯りを暖色にする
       if (typeof saveGame === 'function') saveGame(false);
       let read = 0;
       for (let i = 0; i < stage17Ferment.statueTotal; i++) {
@@ -5513,9 +5686,21 @@ function getStage17Debug(): any {
   for (let i = 0; i < stage17Ferment.statueTotal; i++) {
     if (flags && flags[`stage17StatueRead${i + 1}`]) statueRead++;
   }
+  const nextTorchIndex = stage17SealingTorches.findIndex((t) => !t.lit);
+  const statueLampLit = (typeof stageSecrets !== 'undefined' && Array.isArray(stageSecrets))
+    ? stageSecrets.filter((s: any) => s && typeof s.id === 'string'
+      && s.id.startsWith('stage17-statue-') && s.mesh && s.mesh.userData
+      && s.mesh.userData.pedestalLamp
+      && s.mesh.userData.pedestalLamp.material.emissiveIntensity > 0.5).length
+    : 0;
   return {
     litTorches: lit,
     totalTorches: stage17SealingTorches.length,
+    nextTorchIndex,
+    torchEmberScales: stage17SealingTorches.map((t) =>
+      t.group && t.group.userData && t.group.userData.ember
+        ? t.group.userData.ember.scale.x : null),
+    statueLampLit,
     progress: stage17FermentationProgress(lit, stage17SealingTorches.length),
     shownProgress: stage17Ferment.shown,
     sporeParticles: stage17Ferment.basePositions ? stage17Ferment.basePositions.length / 3 : 0,
@@ -5556,10 +5741,13 @@ function spawnStage17SealingTorch(x: number, z: number): void {
   if (torch.userData.light) torch.userData.light.intensity = 0;
   // 2026/12/14 修正(実機指摘「祭壇が光らない」): 未点火の松明が真っ暗な
   // 棒にしか見えなかったため、小さな残り火を見せて場所が分かるようにする。
+  // 2026/12/18 絞る案2: 残り火が強く燻るのは次に灯る一本だけにし、
+  // 他の未点火は弱く沈める(updateStage17SealingTorches が毎フレーム寄せる)。
   const ember = new THREE.Mesh(
     new THREE.SphereGeometry(0.1, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff8a30, transparent: true, opacity: 0.9 }),
+    new THREE.MeshBasicMaterial({ color: 0xff8a30, transparent: true, opacity: 0.35 }),
   );
+  ember.scale.setScalar(0.55);
   ember.position.y = 1.22;
   torch.add(ember);
   torch.userData.ember = ember;
@@ -5607,6 +5795,8 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
   // 環境時計基準(会話・メニュー・戦闘復帰時に炎の位相が跳ばない)
   const t0 = (typeof (window as any).fieldEnvTimeSec === 'function')
     ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
+  // 次に灯る一本(未点火の先頭)。この一本だけ残り火を弱く燻らせる
+  const nextTorch = stage17SealingTorches.find((t) => !t.lit) || null;
   for (const entry of stage17SealingTorches) {
     if (entry.lit) {
       // 灯った松明は炎をゆらがせる(spawnTorch の一覧には入れていないので、ここで面倒を見る)
@@ -5621,7 +5811,8 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
       const fade = fadeRaw * fadeRaw * (3 - 2 * fadeRaw);
       if (u.ember) {
         u.ember.visible = fadeRaw < 1;
-        if (fade < 1) u.ember.scale.setScalar(Math.max(0.01, 1 - fade));
+        // 燻っていた残り火(約1.5倍)から炎へ育つ形で縮める
+        if (fade < 1) u.ember.scale.setScalar(Math.max(0.01, (1 - fade) * 1.5));
       }
       // 夜間ブーストはちらつきへ掛ける(weather-time 側の上書きと競合しない)
       const nightBoost = (typeof (window as any).nightLightBoostFactor === 'function')
@@ -5634,11 +5825,26 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
       if (u.flameInner) { const s = 1.3 * fade * (1 + flick * 0.12); u.flameInner.scale.set(s, 1.3 * fade * (1 + flick * 0.18), s); }
       continue;
     }
-    // 未点火の松明に当たったら、そこで止まる(順番を飛ばさない)
-    const dx = p.position.x - entry.group.position.x;
-    const dz = p.position.z - entry.z;
-    if (stage17TorchInLightRange(dx, dz)) lightStage17SealingTorch(entry);
-    break;
+    // 未点火: 次の一本だけ残り火を弱く燻らせ(脈動)、他は弱く沈める。
+    // 点光源は増やさない(発光素材の大きさと不透明度だけ)。
+    const ember = entry.group.userData.ember;
+    if (ember) {
+      ember.visible = true;
+      if (entry === nextTorch) {
+        const pulse = 0.5 + 0.5 * Math.sin(t0 * 3.2);
+        ember.scale.setScalar(1.25 + pulse * 0.55);
+        ember.material.opacity = 0.65 + pulse * 0.3;
+      } else {
+        ember.scale.setScalar(0.55);
+        ember.material.opacity = 0.32;
+      }
+    }
+    // 点火判定は次の一本だけ(順番を飛ばさない。判定距離は従来どおり)
+    if (entry === nextTorch) {
+      const dx = p.position.x - entry.group.position.x;
+      const dz = p.position.z - entry.z;
+      if (stage17TorchInLightRange(dx, dz)) lightStage17SealingTorch(entry);
+    }
   }
   // 発酵の全域演出: 点火数に応じて場の色をなめらかに移し、胞子を漂わせる
   const litCount = stage17SealingTorches.filter((t) => t.lit).length;
@@ -7264,6 +7470,8 @@ function setupLateStageFloor1(no: number) {
         });
       }
       buildStage14Mist(mistSegments);
+      // 温度帯の霜の段階付け(野菜室=暖色/冷蔵棚=隅の薄霜/冷凍棚=床まで白)
+      buildStage14FrostZones(cols, rows, ledgerLate.dist, ledgerLate.goalDist);
     }
     if (ledgerLate && no === 15) {
       // 湿った砂の区間: 日陰で沈んだ干し足場と、入口の日よけ(日光スイッチ)。
@@ -7287,6 +7495,18 @@ function setupLateStageFloor1(no: number) {
         wetMesh.receiveShadow = true;
         scene.add(wetMesh);
         stageDecorations.push(wetMesh);
+        // 日よけの影(2026/12/18 絞る案3): 閉じている間は区間全体に
+        // 影色の床が落ち、開けると晴れる。少しずらして影らしく見せる。
+        const shadowMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.7, 0.03, d + 0.7),
+          new THREE.MeshBasicMaterial({
+            color: 0x2e3448, transparent: true, opacity: 0.36, depthWrite: false,
+          })
+        );
+        shadowMesh.name = 'stage15-awning-shadow';
+        shadowMesh.position.set(cx + 0.45, 0.085, cz + 0.45);
+        scene.add(shadowMesh);
+        stageDecorations.push(shadowMesh);
         const platformLength = (run.dir === 'E' ? w : d) * 0.98;
         const platform = buildStage15WetPlatform(platformLength);
         if (run.dir === 'S') platform.rotation.y = Math.PI / 2;
@@ -7317,7 +7537,8 @@ function setupLateStageFloor1(no: number) {
         const state: Stage15RunState = {
           cells: run.cells, wetCells: run.wetCells, dir: run.dir, dried: false,
           rect: { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, dried: false },
-          platform, awningCloth: awning.userData.clothPivot, wetMesh, beam,
+          platform, awningCloth: awning.userData.clothPivot,
+          awningClothMesh: awning.userData.clothMesh, wetMesh, shadowMesh, beam,
           switchX, switchZ,
         };
         stage15RunStates.push(state);
@@ -7326,16 +7547,8 @@ function setupLateStageFloor1(no: number) {
           hint: '日よけの ひもだ。Zで 開け閉めできるよ',
           onUse: () => toggleStage15Awning(state),
         });
-        sandSegments.push({
-          ax: cellToWorldX(endA.c), az: cellToWorldZ(endA.r),
-          bx: cellToWorldX(endB.c), bz: cellToWorldZ(endB.r),
-          color: 0xf2ddae, count: 4,
-        });
-      }
-      if (stage15ChestCell) {
-        // 風で砂が薄くなる流れ(埋まった宝箱の手がかり)
-        const cx = cellToWorldX(stage15ChestCell.c), cz = cellToWorldZ(stage15ChestCell.r);
-        sandSegments.push({ ax: cx - CELL * 0.7, az: cz, bx: cx + CELL * 0.4, bz: cz, color: 0xfff3b0, count: 8 });
+        // 2026/12/18 絞る案6: 砂粒子の流れは隠し壁専用に一本化する。
+        // 湿った区間は影と足場、埋まった宝箱は淡い砂の色だけで示す。
       }
       if (hiddenRoomLate && !hiddenRoomLate.broken) {
         // 干し棚の影が落ちる壁: 壁際に干し棚を置き、砂粒子が壁へ吸い込まれる

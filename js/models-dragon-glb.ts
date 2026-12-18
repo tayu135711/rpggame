@@ -120,6 +120,88 @@ function dragonDebuffPoseAt(kind: string, elapsedMs: number, reducedMotion: bool
   return { k, headX: -0.55 * amp, neckX: -0.30 * amp, wing: 0.12 * amp };
 }
 
+// 背骨・胴・尾の遅れ追従(しなり)(2026/12/18 ユーザー依頼)。
+// 頭の動き(咆哮・溜め・攻撃・待機の息)を駆動信号にし、首→胸→胴→
+// 腰→尾の節ごとに時定数を大きくした低域通過で遅れて追従させる。
+// 既存クリップの回転へ小さく加算する補助演出で、クリップ自体・
+// 攻撃時間・当たる瞬間・数値は変えない。羽の付け根/中関節には触れない。
+// gain の合計は約0.86で、駆動が最大級(咆哮の頭上げ-0.55)でも
+// 全節合計の曲がりは約0.47radに収まり、長い胴が折れて見えない。
+const DRAGON_SPINE_SEGMENTS: Array<{ name: string; alt: string; tauMs: number; gain: number; swayGain: number }> = [
+  { name: 'Body003', alt: 'Body.003', tauMs: 70, gain: 0.06, swayGain: 0 },
+  { name: 'Body002', alt: 'Body.002', tauMs: 130, gain: 0.10, swayGain: 0 },
+  { name: 'Body', alt: 'Body', tauMs: 210, gain: 0.07, swayGain: 0.01 },
+  { name: 'Body001', alt: 'Body.001', tauMs: 290, gain: 0.06, swayGain: 0.02 },
+  { name: 'Tail', alt: 'Tail', tauMs: 370, gain: 0.07, swayGain: 0.03 },
+  { name: 'Tail001', alt: 'Tail.001', tauMs: 450, gain: 0.08, swayGain: 0.04 },
+  { name: 'Tail002', alt: 'Tail.002', tauMs: 530, gain: 0.09, swayGain: 0.05 },
+  { name: 'Tail003', alt: 'Tail.003', tauMs: 610, gain: 0.10, swayGain: 0.06 },
+  { name: 'Tail004', alt: 'Tail.004', tauMs: 690, gain: 0.11, swayGain: 0.07 },
+  { name: 'TailTip', alt: 'Tail.Tip', tauMs: 770, gain: 0.12, swayGain: 0.08 },
+];
+const DRAGON_SPINE_REDUCED_AMP = 0.35;
+
+/**
+ * しなりの駆動信号(頭の前後方向の動き。負=頭上げ/引き、正=前へ出す)。
+ * 咆哮・溜めは既存の頭ポーズ量をそのまま使い、攻撃は進行度から
+ * 構え(引く)→着弾(前へ出す)の山を作る。何もしていないときは
+ * 待機の息(周期約6秒)に合わせた小さなうねりを駆動にする。
+ */
+function dragonSpineDriveAt(opts: {
+  nowMs: number; roaring: boolean; roarHeadX: number; charging: boolean;
+  atkType?: string | null; atkProgress?: number | null; hitElapsedMs?: number | null;
+  groundIdle?: boolean; defeated?: boolean;
+}): number {
+  if (opts.defeated) return 0;
+  const idle = Math.sin(opts.nowMs / 950) * (opts.groundIdle ? 0.12 : 0.20);
+  let drive = idle;
+  if (opts.roaring) {
+    drive = opts.roarHeadX + idle * 0.3;
+  } else if (opts.charging) {
+    drive = 0.35 + idle * 0.3;
+  } else if (typeof opts.atkProgress === 'number' && opts.atkProgress >= 0 && opts.atkProgress <= 1) {
+    const p = opts.atkProgress;
+    if (opts.atkType === 'breath') {
+      // ブレス: 溜めで引き(-0.35)、着弾0.42付近で前へ出す(+0.40)
+      drive = p < 0.42
+        ? -0.35 * Math.sin((p / 0.42) * Math.PI * 0.5)
+        : 0.40 * Math.sin(((p - 0.42) / 0.58) * Math.PI);
+    } else if (opts.atkType === 'dragonClaw') {
+      // 爪: 構え0.28まで引き、着弾0.6で前へ出す山
+      drive = p < 0.28
+        ? -0.25 * Math.sin((p / 0.28) * Math.PI * 0.5)
+        : 0.45 * Math.sin(((p - 0.28) / 0.72) * Math.PI);
+    } else {
+      drive = 0.35 * Math.sin(p * Math.PI);
+    }
+    drive += idle * 0.2;
+  }
+  // 被弾ののけぞりは頭が後ろへ引かれる向きに短く重ねる
+  if (typeof opts.hitElapsedMs === 'number' && opts.hitElapsedMs >= 0 && opts.hitElapsedMs < 600) {
+    drive += -0.35 * Math.exp(-opts.hitElapsedMs / 180);
+  }
+  return drive;
+}
+
+/**
+ * 節ごとの遅れ追従を1フレーム進める。states は節ごとの遅れた駆動値で、
+ * 時定数 tauMs が大きい節(尾先)ほど遅れてついてくる。
+ * 戻り値 offsets は各節の骨へ加算する回転量(rad)。
+ */
+function dragonSpineStep(states: number[], drive: number, dtMs: number, ampScale: number = 1):
+    { states: number[]; offsets: number[] } {
+  const nextStates: number[] = [];
+  const offsets: number[] = [];
+  DRAGON_SPINE_SEGMENTS.forEach((seg, i) => {
+    const prev = typeof states[i] === 'number' ? states[i] : 0;
+    const alpha = dtMs > 0 ? 1 - Math.exp(-dtMs / seg.tauMs) : 0;
+    const state = prev + (drive - prev) * alpha;
+    nextStates.push(state);
+    offsets.push(state * seg.gain * ampScale);
+  });
+  return { states: nextStates, offsets };
+}
+
 interface DragonGlbAsset {
   scene: any;
   animations: any[];
@@ -209,11 +291,32 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
     try {
       const loader = new THREE.GLTFLoader();
       loader.load(DRAGON_GLB_URL, (gltf: any) => {
-        dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
+        // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+        // 失敗扱いにして手組みモデルのまま続ける。読み込み後の処理に失敗しても、
+        // 未処理の例外で固まらず手組み姿で続ける。
+        try {
+          if (!gltf || !gltf.scene) {
+            dragonGlbFailed = true;
+            dragonPendingModels.clear();
+            resolve(null);
+            return;
+          }
+          dragonGlbAsset = { scene: gltf.scene, animations: gltf.animations || [] };
+        } catch (_e) {
+          dragonGlbAsset = null;
+          dragonGlbFailed = true;
+          dragonPendingModels.clear();
+          resolve(null);
+          return;
+        }
         // 待っていたモデルへ中身を差し替える。ただし戦闘中は差し替えない
         // (2026/12/13 ユーザー確認: 間に合わなければ最後まで手組みモデルの
         // まま戦う)。戦闘モデルはそのまま残し、次に作るモデルからGLBになる。
-        flushDragonPendingModels();
+        // 差し替え側の例外で素材自体を使えなくしたり待ち合わせを固めたりしない。
+        try { flushDragonPendingModels(); } catch (_e) {
+          // 差し替えに失敗した待ちモデルは手組みのまま。素材自体は次回から使える
+          dragonPendingModels.clear();
+        }
         resolve(dragonGlbAsset);
       }, undefined, () => {
         dragonGlbFailed = true;
@@ -221,6 +324,7 @@ function preloadDragonGlb(): Promise<DragonGlbAsset | null> {
         resolve(null);
       });
     } catch (e) {
+      if (dragonGlbAsset) { resolve(dragonGlbAsset); return; }
       dragonGlbFailed = true;
       dragonPendingModels.clear();
       resolve(null);
@@ -239,7 +343,10 @@ function flushDragonPendingModels(): void {
   const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState;
   if (inBattle) return;
   dragonPendingModels.forEach((model) => {
-    if (!model.userData.battleIdleLife) attachDragonGlb(model);
+    // 1体の差し替え失敗で残りの差し替えまで止めない(失敗した体は手組み姿のまま)。
+    try {
+      if (!model.userData.battleIdleLife) attachDragonGlb(model);
+    } catch (_e) { /* noop */ }
   });
   dragonPendingModels.clear();
 }
@@ -313,9 +420,10 @@ function cloneDragonScene(source: any): any {
 /** 読み込み済みGLBを外側Groupへ取り付け、Mixerを用意する。 */
 function attachDragonGlb(model: any): boolean {
   if (!dragonGlbAsset || !model) return false;
-  // 手組みフォールバックを外す
-  while (model.children.length) model.remove(model.children[0]);
+  // 2026/12/18 修正(GLB読み込み失敗点検): 複製が成功してから手組み
+  // フォールバックを外す。先に外すと複製失敗時に空のモデルが残る。
   const inner = cloneDragonScene(dragonGlbAsset.scene);
+  while (model.children.length) model.remove(model.children[0]);
   // 2026/12/15 修正: 素材の素の寸法(高さ約10.4)のままでは、レベルアップ/
   // 図鑑/編成の撮影でカメラ遠面を超えて写らず、味方時も巨大化していた。
   // ロックチョコゴーレムと同じく生成時に高さ DRAGON_MODEL_HEIGHT へ正規化し、
@@ -359,7 +467,16 @@ function attachDragonGlb(model: any): boolean {
     // 咆哮の開きも付け根だけに掛けず、こちらへ分散して膜の折れを防ぐ。
     if (node.name === 'Body002_L005' || node.name === 'Body.002_L.005') model.userData.dragonWingMidBoneL = node;
     if (node.name === 'Body002_R005' || node.name === 'Body.002_R.005') model.userData.dragonWingMidBoneR = node;
+    // 背骨・胴・尾の節(しなりの遅れ追従用)。羽の骨には触れない
+    const spineSeg = DRAGON_SPINE_SEGMENTS.findIndex((s) => node.name === s.name || node.name === s.alt);
+    if (spineSeg >= 0) {
+      if (!model.userData.dragonSpineBones) model.userData.dragonSpineBones = [];
+      model.userData.dragonSpineBones[spineSeg] = node;
+    }
   });
+  model.userData.dragonSpineState = DRAGON_SPINE_SEGMENTS.map(() => 0);
+  model.userData.dragonSpineSwayState = DRAGON_SPINE_SEGMENTS.map(() => 0);
+  model.userData.dragonSpineApplied = null;
   model.userData.dragonMixer = mixer;
   model.userData.dragonActions = actions;
   model.userData.dragonCurrentClip = '';
@@ -558,6 +675,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
   if (ud.hitAnim && ud.dragonHitSeen !== ud.hitAnim) {
     ud.dragonHitSeen = ud.hitAnim;
     ud.dragonHitSlowUntil = nowMs + 180;
+    ud.dragonHitAt = nowMs;
   }
   if (ud.dragonHitSlowUntil && nowMs < ud.dragonHitSlowUntil) dtSec *= 0.15;
   // 咆哮(飴の沈黙/飴の亀裂/逆鱗): AttackPose保持+種類ごとの頭・首・翼。
@@ -681,10 +799,9 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     ? nowMs - ud.dragonRoarStart
     : (ud.dragonRoarUntil ? DRAGON_DEBUFF_MOTION.endMs - (ud.dragonRoarUntil - nowMs) : Infinity);
   const roaring = roarElapsed >= 0 && roarElapsed < DRAGON_DEBUFF_MOTION.endMs;
-  const reducedMotion = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 咆哮の体の動きは手応えとして残す(reduced-motionで止めるのは画面全体のゆれ/フラッシュだけ)
   const pose = roaring
-    ? dragonDebuffPoseAt(ud.dragonRoarKind || 'awaken', roarElapsed, reducedMotion)
+    ? dragonDebuffPoseAt(ud.dragonRoarKind || 'awaken', roarElapsed, false)
     : { k: 0, headX: 0, neckX: 0, wing: 0 };
   // 翼はクリップ回転へ小さく加算する。Mixerが進んだフレームはクリップが
   // 回転を書き直すので前回分は消えているが、ヒットストップ等でMixerが
@@ -724,6 +841,45 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       head.rotation.x *= headDecay; neck.rotation.x *= headDecay;
     }
   }
+  // 背骨・胴・尾のしなり: 頭の動きへ節ごとに遅れて追従する補助加算。
+  // Mixerが進んだフレームはクリップが回転を書き直すので前回分は消えており、
+  // 止まったフレーム(ヒットストップ等)では前回分を引いて積み上がりを防ぐ
+  // (翼の加算と同じ作法)。羽の付け根・中関節には触れない。
+  const spineBones = ud.dragonSpineBones;
+  if (Array.isArray(spineBones) && spineBones.length) {
+    const atkProgress = (atk && typeof atk.start === 'number' && typeof atk.duration === 'number' && atk.duration > 0)
+      ? (nowMs - atk.start) / atk.duration : null;
+    const drive = dragonSpineDriveAt({
+      nowMs,
+      roaring,
+      roarHeadX: pose.headX,
+      charging: !!(ud.dragonCharging || (ud.dragonSkillChargeUntil && nowMs < ud.dragonSkillChargeUntil)),
+      atkType: atk ? atk.type : null,
+      atkProgress: (atkProgress !== null && atkProgress >= 0 && atkProgress <= 1) ? atkProgress : null,
+      hitElapsedMs: typeof ud.dragonHitAt === 'number' ? nowMs - ud.dragonHitAt : null,
+      groundIdle,
+      defeated: !!ud.dragonDefeated,
+    });
+    const ampScale = reducedMotion ? DRAGON_SPINE_REDUCED_AMP : 1;
+    const stepped = dragonSpineStep(ud.dragonSpineState || [], drive, dtSec * 1000, ampScale);
+    ud.dragonSpineState = stepped.states;
+    // 尾先の横うねりも同じ遅れで追従させる(待機の息と位相をずらす)
+    const swayDrive = Math.sin(nowMs / 950 - 1.1) * (groundIdle ? 0.5 : 1);
+    const swayStepped = dragonSpineStep(ud.dragonSpineSwayState || [], swayDrive, dtSec * 1000, ampScale);
+    ud.dragonSpineSwayState = swayStepped.states;
+    const prevApplied = (dtSec > 0 || !ud.dragonSpineApplied) ? null : ud.dragonSpineApplied;
+    const applied: Array<{ x: number; z: number }> = [];
+    DRAGON_SPINE_SEGMENTS.forEach((seg, i) => {
+      const bone = spineBones[i];
+      const offX = stepped.offsets[i];
+      const offZ = swayStepped.states[i] * seg.swayGain * ampScale;
+      applied.push({ x: offX, z: offZ });
+      if (!bone) return;
+      bone.rotation.x += offX - (prevApplied ? prevApplied[i].x : 0);
+      if (seg.swayGain > 0) bone.rotation.z += offZ - (prevApplied ? prevApplied[i].z : 0);
+    });
+    ud.dragonSpineApplied = applied;
+  }
 }
 
 window.buildDragonKingModel = buildDragonKingModel;
@@ -740,3 +896,6 @@ window.DRAGON_DEBUFF_MOTION = DRAGON_DEBUFF_MOTION;
 (window as any).DRAGON_MOTION_PACE = DRAGON_MOTION_PACE;
 (window as any).dragonClipPace = dragonClipPace;
 window.dragonDebuffPoseAt = dragonDebuffPoseAt;
+(window as any).DRAGON_SPINE_SEGMENTS = DRAGON_SPINE_SEGMENTS;
+(window as any).dragonSpineDriveAt = dragonSpineDriveAt;
+(window as any).dragonSpineStep = dragonSpineStep;

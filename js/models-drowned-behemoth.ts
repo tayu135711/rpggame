@@ -50,10 +50,20 @@ function preloadBehemothGlb(): Promise<boolean> {
       loader.load(
         BEHEMOTH_GLB_URL,
         (gltf: any) => {
-          slot.scene = gltf.scene;
-          slot.clips = gltf.animations || [];
-          slot.loading = false;
-          resolve(true);
+          // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+          // 成功扱いにせず、手組み姿のまま続ける。読み込み後の処理に失敗しても、
+          // 未処理の例外で固まらず手組み姿で続ける。
+          try {
+            if (!gltf || !gltf.scene) { slot.failed = true; slot.loading = false; resolve(false); return; }
+            slot.scene = gltf.scene;
+            slot.clips = gltf.animations || [];
+            slot.loading = false;
+            resolve(true);
+          } catch (_e) {
+            slot.scene = null; slot.clips = [];
+            slot.failed = true; slot.loading = false;
+            resolve(false);
+          }
         },
         undefined,
         () => { slot.failed = true; slot.loading = false; resolve(false); },
@@ -195,7 +205,10 @@ const BEHEMOTH_PACE: Record<string, number> = {
 };
 function behemothClipPace(kind: string): number {
   const base = BEHEMOTH_PACE[kind] ?? 1;
-  const reduced = typeof window !== 'undefined' && typeof (window as any).matchMedia === 'function'
+  // 2026/12/18 変更: reduced-motion で遅くするのは待機/歩行のループだけ。
+  // 攻撃・被弾・倒れるクリップは手応えとして等速のまま残す。
+  const loopKind = kind === 'idle' || kind === 'walk' || kind === 'swim';
+  const reduced = loopKind && typeof window !== 'undefined' && typeof (window as any).matchMedia === 'function'
     && (window as any).matchMedia('(prefers-reduced-motion: reduce)').matches;
   return reduced ? base * 0.75 : base;
 }
@@ -441,7 +454,8 @@ function applyBehemothUltimatePose(model: any, elapsedMs: number): void {
   const duration = typeof atk.duration === 'number' && atk.duration > 0 ? atk.duration : BEHEMOTH_ULTIMATE.durationMs;
   const t = (elapsedMs - atk.start) / duration;
   if (t < 0 || t > 1) return;
-  const pose = computeBehemothUltimatePose(t, behemothReducedMotion());
+  // 必殺技の体の動きは手応えとして残す(reduced-motionで止めるのは画面全体のゆれ/フラッシュだけ)
+  const pose = computeBehemothUltimatePose(t, false);
   const armL = ud.armL; const armR = ud.armR; const head = ud.head || ud.headGroup;
   // 構え: 両腕を後ろへ回して開く / 発動: 大きく振り上げて前へ振り下ろす
   const armX = pose.armBack * 0.9 - pose.armSweep * 1.5;

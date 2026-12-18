@@ -173,21 +173,31 @@ const kenneyAllOutPropLoads: Record<string, Promise<any | null>> = {};
 function loadKenneyAllOutProp(file: string): Promise<any | null> {
   if (Object.prototype.hasOwnProperty.call(kenneyAllOutPropCache, file)) return Promise.resolve(kenneyAllOutPropCache[file]);
   if (kenneyAllOutPropLoads[file]) return kenneyAllOutPropLoads[file];
-  const loader = (typeof THREE !== 'undefined' && typeof (THREE as any).GLTFLoader === 'function')
-    ? new (THREE as any).GLTFLoader() : null;
+  // 2026/12/18 修正(GLB読み込み失敗点検): 装飾なので、生成・開始の同期例外でも
+  // 例外にせず「道具なし」で続ける(onError と同じ受け皿)。
+  let loader: any = null;
+  try {
+    loader = (typeof THREE !== 'undefined' && typeof (THREE as any).GLTFLoader === 'function')
+      ? new (THREE as any).GLTFLoader() : null;
+  } catch (_e) { loader = null; }
   if (!loader) { kenneyAllOutPropCache[file] = null; return Promise.resolve(null); }
   kenneyAllOutPropLoads[file] = new Promise((resolve) => {
-    loader.load(`images/models/battle/${file}`, (result: any) => {
-      const source = result?.scene || result?.scenes?.[0] || null;
-      kenneyAllOutPropCache[file] = source;
-      resolve(source);
-    }, undefined, () => { kenneyAllOutPropCache[file] = null; resolve(null); });
+    // 読み込み後の処理に失敗しても、未処理の例外で固まらず小物なしで続ける
+    try {
+      loader.load(`images/models/battle/${file}`, (result: any) => {
+        try {
+          const source = result?.scene || result?.scenes?.[0] || null;
+          kenneyAllOutPropCache[file] = source;
+          resolve(source);
+        } catch (_e) { kenneyAllOutPropCache[file] = null; resolve(null); }
+      }, undefined, () => { kenneyAllOutPropCache[file] = null; resolve(null); });
+    } catch (_e) { kenneyAllOutPropCache[file] = null; resolve(null); }
   });
   return kenneyAllOutPropLoads[file];
 }
 
 function preloadKenneyAllOutProps(): Promise<void> {
-  return Promise.all(KENNEY_ALL_OUT_PROPS.map((file) => loadKenneyAllOutProp(file))).then(() => undefined);
+  return Promise.all(KENNEY_ALL_OUT_PROPS.map((file) => loadKenneyAllOutProp(file))).then(() => undefined, () => undefined);
 }
 
 function attachKenneyAllOutProp(model: BattleObject3DLike, fighterIndex: number): BattleObject3DLike | null {
@@ -1098,12 +1108,12 @@ function getSupportSkillMotionExtensionMs(role: string = 'buff'): number {
   const before: Record<string, number> = { buff: 1400, taunt: 1300, heal: 1400, revive: 1650, debuff: 1300 };
   return getSupportSkillMotionDuration(role) - (before[role] || 1300);
 }
-/** reduced-motion では長さ・効果発生時点を変えず、振幅だけを抑える倍率。 */
+/** 2026/12/18 変更(ユーザー依頼): 動きを減らす設定で止めるのは画面全体の
+ * ゆれと大きなフラッシュだけ(graphics-settings.ts の倍率が0になる)。
+ * 支援技の構え・受け側の反応などキャラ単体の手応えになる動きは、
+ * reduced-motion でも振幅を落とさず残す。長さ・効果発生時点も不変。 */
 function supportReducedMotionAmp(): number {
-  try {
-    return (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 0.25 : 1;
-  } catch (e) { return 1; }
+  return 1;
 }
 
 // 2026/12/14 リリース前点検: 支援技・受け側反応・アイテム使用は rAF で体を動かすが、
@@ -1202,7 +1212,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     debuff: { duration: 1650, forward: -0.26, hop: -0.06, spin: 0, armRaise: 1.20, armSpread: 0.10 },
   };
   const profile = profiles[role] || { duration: 1650, forward: 0.16, hop: 0.06, spin: 0, armRaise: 0, armSpread: 0 };
-  // reduced-motion: 長さと発動点は変えず、前進・跳躍・回転・腕上げの振幅だけ抑える
+  // キャラ単体の動きは reduced-motion でも残す(止めるのは画面全体のゆれ/フラッシュだけ)
   const supportMotionAmp = (typeof supportReducedMotionAmp === 'function') ? supportReducedMotionAmp() : 1;
   profile.forward *= supportMotionAmp;
   profile.hop *= supportMotionAmp;
@@ -1390,7 +1400,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         * 0.045 * seg(tl.peakEnd, tl.scatterEnd) * (1 - seg(tl.scatterEnd, 1));
       const open = seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 0.88));
       const steamPulse = Math.max(crouch * 0.45, seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 1)));
-      // reduced-motion でも境界・粒の発射時点は変えず、体の振幅だけ抑える
+      // 体の振幅は reduced-motion でも残す(境界・粒の発射時点も不変)
       mesh.position.y = baseY + (startPos.y - baseY) * startDecay + (- crouch * B.body.crouchY + hop * B.body.hopHeight + rebound) * supportMotionAmp;
       mesh.position.z = baseZ + (startPos.z - baseZ) * startDecay + stretch * B.body.forward * (Math.cos(baseRotY) >= 0 ? 1 : -1) * supportMotionAmp;
       mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open) * supportMotionAmp;
@@ -1563,7 +1573,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   const reactProfile: any = (mesh.userData && mesh.userData.characterMotionProfile) || null;
   const reactStyle: string = reactProfile && typeof reactProfile.idleStyle === 'string' ? reactProfile.idleStyle : 'bounce';
   const reactAmp: number = reactProfile && typeof reactProfile.idleAmp === 'number' ? reactProfile.idleAmp : 1;
-  // reduced-motion: 長さは変えず跳ね・回転・伸縮の振幅だけ抑える
+  // 受け側の反応も reduced-motion で残す(長さも不変)
   const reactMotionAmp = (typeof supportReducedMotionAmp === 'function') ? supportReducedMotionAmp() : 1;
   const hop = (role === 'revive' ? 0.22 : role === 'heal' ? 0.18 : 0.14) * reactAmp * reactMotionAmp;
   const duration = 1100; // 2026/12/16 変更: 効果が広がる余韻まで読める長さに(900→1100ms。開始は発動点)
@@ -8276,7 +8286,9 @@ function updateAttackMotions() {
         // 2026/12/16 追加(ユーザー指定): ボスは回転縮小にしない。
         // hold=最後のセリフの間よろけながら立つ / fall=倒れる→姿が消える→黒い靄。
         // 大きさは基準倍率のまま、向き(rotation.y)も基準のまま保つ。
-        const reduced = supportReducedMotionAmp() < 1;
+        // 倒れる動きは手応えとして残す。着地の画面ゆれだけが
+        // getScreenShakeScale 経由で reduced-motion / ゆれ設定に連動する。
+        const reduced = false;
         const baseY = typeof mesh.userData.baseY === 'number' ? mesh.userData.baseY : 0;
         mesh.rotation.y = mesh.userData.baseRotationY ?? 0;
         mesh.position.x = bx;
@@ -8307,10 +8319,8 @@ function updateAttackMotions() {
         (da.matState || []).forEach((s: any) => { s.m.opacity = s.opacity * pose.opacity; });
         if (pose.phase === 'lie' && !da.impactDone) {
           da.impactDone = true;
-          if (!reduced) {
-            triggerCameraShake(da.giantCollapse ? 0.22 : 0.12);
-            try { spawnImpactDust(mesh, da.giantCollapse ? 2.4 : 1.2); } catch (err) { /* 土煙が失敗しても続ける */ }
-          }
+          triggerCameraShake(da.giantCollapse ? 0.22 : 0.12);
+          try { spawnImpactDust(mesh, da.giantCollapse ? 2.4 : 1.2); } catch (err) { /* 土煙が失敗しても続ける */ }
         }
         if (pose.mistOpacity > 0) {
           if (!da.mistGroup) da.mistGroup = spawnBossDefeatMist(mesh);
@@ -10127,6 +10137,8 @@ function updateAttackMotions() {
             }
           }
         }
+        // 2026/12/18 追加: 状態文法(体の姿勢)を待機の上に重ねる
+        if (typeof (window as any).applyStatusGrammarPose === 'function') (window as any).applyStatusGrammarPose(mesh, breathPhase);
         // 盾の基準点用に、重ね演出の前の待機のずれを記録する
         mesh.userData._shieldIdleDeviation = { x: mesh.position.x - bx, y: mesh.position.y, z: mesh.position.z - bz };
         // ボス待機でも、ため光・構え・反撃等の重ね演出は更新する
@@ -10143,7 +10155,9 @@ function updateAttackMotions() {
       if (idleProfile) {
         const activeBoost = isAllyIdle ? 1 + 0.35 * commandBlend : 1.0;
         const amp = idleProfile.idleAmp * activeBoost;
-        const cycle = breathPhase * 2.6 * idleProfile.idleSpeed + idleProfile.idlePhase + mesh.id * 0.37;
+        const grammarTempo = (typeof (window as any).getStatusGrammarState === 'function' && (mesh.userData.fighter || mesh.userData.enemy))
+          ? (window as any).getStatusGrammarState(mesh.userData.fighter || mesh.userData.enemy).tempo : 1;
+        const cycle = breathPhase * 2.6 * idleProfile.idleSpeed * grammarTempo + idleProfile.idlePhase + mesh.id * 0.37;
         const s = Math.sin(cycle);
         const c = Math.cos(cycle);
         const baseRotY = mesh.userData.baseRotationY ?? (isAllyIdle ? Math.PI : 0);
@@ -10389,6 +10403,8 @@ function updateAttackMotions() {
           mesh.userData.legR.rotation.x = step;
         }
       }
+      // 2026/12/18 追加: 状態文法(体の姿勢)を待機の上に重ねる
+      if (typeof (window as any).applyStatusGrammarPose === 'function') (window as any).applyStatusGrammarPose(mesh, breathPhase);
       // 盾の基準点用に、重ね演出の前の待機のずれを記録する
       mesh.userData._shieldIdleDeviation = { x: mesh.position.x - bx, y: mesh.position.y, z: mesh.position.z - bz };
     }

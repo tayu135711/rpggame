@@ -170,11 +170,12 @@ check('主人公が後ろへ吹っ飛んで着地する',
   corridor.includes('player.position.z = from.z + 2.5 * amp * easeOut')
   && corridor.includes('Math.sin(Math.PI * fly) * 1.55 * amp')
   && corridor.includes('player.rotation.x = from.rotX'));
-check('画面のゆれ設定で吹っ飛び量が変わる',
-  corridor.includes('w.getScreenShakeScale()'));
-check('reduced-motionでは吹っ飛ばず光も弱める',
-  corridor.includes("matchMedia('(prefers-reduced-motion: reduce)')")
-  && corridor.includes('const amp = reduced ? 0')
+check('吹っ飛びはゆれ設定・reduced-motionで止めず、光だけフラッシュ倍率で弱める',
+  corridor.includes('const amp = 1;')
+  && !corridor.includes('w.getScreenShakeScale()')
+  && corridor.includes('w.getFlashScale()')
+  && corridor.includes('const count = 42;')
+  && corridor.includes('const duration = 2100;')
   && css.includes('@media (prefers-reduced-motion: reduce)'));
 check('点滅アニメーションは使わない',
   !/corridor-star5[^}]*animation:[^;]*(blink|flash|pulse)/.test(css));

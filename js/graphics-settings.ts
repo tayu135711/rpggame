@@ -515,11 +515,23 @@ function gfxInitSettingsUi(): void {
 gfxApplyUiSettings();
 gfxInitSettingsUi();
 
+// 2026/12/18 変更(ユーザー依頼): 動きを減らす設定(prefers-reduced-motion)の
+// 線引きをそろえる。止めるのは画面全体のゆれと大きなフラッシュだけで、
+// 当たったキャラの反応・倒れる動き・攻撃モーションなど手応えになる動きは残す。
+// ゆれ/フラッシュはこの倍率を必ず経由するので、ここで0にすれば戦闘・
+// フィールド地鳴り・ゲームオーバー・学びの回廊の星5の光まで一括で止まる。
+function gfxPrefersReducedMotion(): boolean {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (err) { return false; }
+}
+window.gfxPrefersReducedMotion = gfxPrefersReducedMotion;
 // battle-camera.ts の triggerCameraShake から使う「ゆれの倍率」
-window.getScreenShakeScale = (): number => gfxShakeScale(gfxSettings.shake);
+window.getScreenShakeScale = (): number => (gfxPrefersReducedMotion() ? 0 : gfxShakeScale(gfxSettings.shake));
 // battle-scene.ts の triggerHitStop / story.ts の文字送り / island-stage.ts・main.ts の追従カメラから使う倍率
 window.getHitStopScale = (): number => gfxHitStopScale(gfxSettings.hitStop);
-window.getFlashScale = (): number => gfxFlashScale(gfxSettings.flash);
+window.getFlashScale = (): number => (gfxPrefersReducedMotion() ? 0 : gfxFlashScale(gfxSettings.flash));
 // battle-camera.ts の cineCut から使う「技のカメラ演出」の強さ(off / weak / normal)
 window.getCinemaLevel = (): GfxLevel => gfxSettings.cinema;
 // battle-effects.ts の着弾の土ぼこりなど、細かい演出の量(「かるい」では半分)

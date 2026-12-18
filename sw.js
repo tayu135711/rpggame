@@ -98,6 +98,7 @@ const PRECACHE_URLS = [
   './js/stomach.js',
   './js/character-draw.js', // 2026/09/28 追加
   './js/weather-time.js',
+  './js/island-grass.js',
   './js/island-scene.js',
   './js/island-life.js',
   './js/island-compost.js',

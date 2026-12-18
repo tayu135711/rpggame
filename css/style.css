@@ -2294,6 +2294,8 @@ body #battle-actions {
    バフは丸い札(999px)、デバフは角のある札(3px+太い枠)。能力の向きは ▲/▼ でも示す */
 .status-badge-buff { border-radius: 999px; }
 .status-badge-debuff { border-radius: 3px; border-width: 2px; }
+/* 2026/12/18 追加(枠の形): 挑発など中立は直角の札。バフ=丸く開く、デバフ=角が締まる */
+.status-badge-neutral { border-radius: 0; border-width: 2px; }
 .status-badge-dir { font-size: 12px; line-height: 1; }
 .status-badge::after {
   content: attr(data-status-detail);
@@ -3514,7 +3516,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   48%, 100% { transform: translateX(-50%) scale(1); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #corridor-star5-effect.show { animation-duration: 1s; }
+  /* 光(コア/光条)の回転・拡大は止めるが、吹っ飛びの長さ(2.1秒)に合わせて
+     文字と粒子は最後まで出す。光量自体は --corridor-flash=0 で消える */
+  #corridor-star5-effect.show { animation-duration: 2.1s; }
   #corridor-star5-effect.show .corridor-star5-core,
   #corridor-star5-effect.show .corridor-star5-rays,
   #corridor-star5-effect.show .corridor-star5-caption {
@@ -10043,6 +10047,175 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   100% { transform: scale(1); opacity: 1; }
 }
 
+/* ボス登場カード (2026/12/18 追加): 会話が終わって戦闘が始まる直前に、
+   名前を大きく叩きつけたあと肩書き→一言の順に出す魅せる画面。
+   選ぶ画面(コマンド選択)には何も足さない。再戦時は .short で短くし、
+   タップやキーで飛ばせる。動きを減らす設定では .reduced で
+   ゆれ・フラッシュ・大きな動きを止め、表示自体は残す。 */
+#boss-intro-card {
+  --boss-card-color: var(--c-amber-200b);
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-hud) + 5); /* 戦闘画面より前面、モーダル・トーストより背面 */
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(20,15,20,0.45) 0%, rgba(20,15,20,0.78) 80%);
+  opacity: 0;
+  transition: opacity .18s ease;
+  overflow: hidden;
+}
+#boss-intro-card.show {
+  display: flex;
+  opacity: 1;
+}
+#boss-intro-card.leaving {
+  opacity: 0;
+}
+#boss-intro-card-band {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  top: 50%;
+  height: min(58vmin, 340px);
+  transform: translateY(-50%) skewY(-3deg);
+  /* 中央の肩書き(金文字)が帯の金色に埋もれないよう、中央までは暗く保つ */
+  background: linear-gradient(100deg, rgba(20,15,20,0.94), rgba(20,15,20,0.62) 58%, var(--boss-card-color) 112%);
+  border-top: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+  box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 0 30px var(--boss-card-color);
+}
+#boss-intro-card.show #boss-intro-card-band {
+  animation: boss-card-band-slide .34s cubic-bezier(0.16, 0.9, 0.2, 1) forwards;
+}
+#boss-intro-card-main {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: min(3.2vmin, 28px);
+  padding: 12px;
+  text-align: center;
+  max-width: 96vw;
+}
+/* 顔アイコン (2026/12/18 追加): 既存の図鑑アイコン撮影(getMonsterTypeIconUrl)の
+   画像を丸い枠で名前・肩書き・一言とセットで出す。アイコンが無いときは
+   .no-face で枠ごと消し、従来の文字だけの構図に戻す。 */
+#boss-intro-card-face {
+  flex: 0 0 auto;
+  width: min(36vmin, 190px);
+  height: min(36vmin, 190px);
+  border-radius: 50%;
+  border: 4px solid var(--boss-card-color);
+  background: radial-gradient(circle at 50% 38%, rgba(255,244,214,0.96) 0%, rgba(255,214,140,0.88) 58%, rgba(232,163,76,0.85) 100%);
+  box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 0 26px var(--boss-card-color);
+  overflow: hidden;
+  opacity: 0;
+}
+#boss-intro-card-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* 全身アイコンの顔まわりが大きく見えるよう、少し寄せて上寄せにする */
+  transform: scale(1.28) translateY(4%);
+  transform-origin: 50% 32%;
+}
+#boss-intro-card.show #boss-intro-card-face {
+  animation: boss-card-face-pop .42s cubic-bezier(0.2, 1.3, 0.3, 1) .08s forwards;
+}
+#boss-intro-card.no-face #boss-intro-card-face { display: none; }
+#boss-intro-card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: min(1.8vmin, 12px);
+  min-width: 0;
+}
+@keyframes boss-card-face-pop {
+  0%   { transform: scale(0.4) rotate(-6deg); opacity: 0; }
+  60%  { transform: scale(1.06) rotate(1deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+#boss-intro-card-title {
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: min(4.6vmin, 24px);
+  font-weight: 900;
+  color: var(--boss-card-color);
+  letter-spacing: 3px;
+  text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+  opacity: 0;
+}
+#boss-intro-card.show #boss-intro-card-title {
+  animation: boss-card-rise .3s ease-out .52s forwards;
+}
+#boss-intro-card-name {
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: min(10vmin, 7.2vw, 68px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--white);
+  letter-spacing: 2px;
+  white-space: nowrap;
+  text-shadow: 4px 4px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink),
+               0 0 24px var(--boss-card-color);
+  opacity: 0;
+}
+#boss-intro-card.show #boss-intro-card-name {
+  animation: boss-card-slam .42s cubic-bezier(0.2, 1.3, 0.3, 1) .08s forwards;
+}
+#boss-intro-card-quote {
+  font-size: min(4.2vmin, 20px);
+  font-weight: 800;
+  line-height: 1.45;
+  color: var(--white);
+  max-width: min(72vw, 680px);
+  text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+  opacity: 0;
+}
+#boss-intro-card.show #boss-intro-card-quote {
+  animation: boss-card-rise .3s ease-out .98s forwards;
+}
+#boss-intro-card-hint {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.85);
+  letter-spacing: 1px;
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+}
+/* 再戦時: 出す順番は同じで、間隔を詰めて短く見せる */
+#boss-intro-card.short.show #boss-intro-card-title { animation-delay: .3s; }
+#boss-intro-card.short.show #boss-intro-card-quote { animation-delay: .55s; }
+/* 動きを減らす設定: ゆれ・フラッシュ・大きな動きを止め、表示は残す */
+#boss-intro-card.reduced { transition: none; }
+#boss-intro-card.reduced.show #boss-intro-card-band,
+#boss-intro-card.reduced.show #boss-intro-card-face,
+#boss-intro-card.reduced.show #boss-intro-card-title,
+#boss-intro-card.reduced.show #boss-intro-card-name,
+#boss-intro-card.reduced.show #boss-intro-card-quote {
+  animation: none;
+  opacity: 1;
+}
+@keyframes boss-card-band-slide {
+  0%   { transform: translateY(-50%) skewY(-3deg) translateX(-105%); }
+  100% { transform: translateY(-50%) skewY(-3deg) translateX(0%); }
+}
+@keyframes boss-card-slam {
+  0%   { transform: scale(2.1) rotate(-3deg); opacity: 0; }
+  55%  { transform: scale(0.96) rotate(0.6deg); opacity: 1; }
+  75%  { transform: scale(1.03) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes boss-card-rise {
+  0%   { transform: translateY(10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
 @keyframes skill-cutin-fade {
   0%   { opacity: 1; }
   92%  { opacity: 1; }
@@ -14696,6 +14869,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body.portrait-orientation-blocked .battle-resource-callout,
   body.portrait-orientation-blocked #trainer-battle-intro,
   body.portrait-orientation-blocked #trainer-battle-intro *,
+  body.portrait-orientation-blocked #boss-intro-card,
+  body.portrait-orientation-blocked #boss-intro-card *,
   /* loop31: 会心スタンプ・キャンバスパンチ・戦闘開始タイトル・
      ボス登場キャプションも一回限り演出なのに縦持ちで終わっていた */
   body.portrait-orientation-blocked #crit-stamp,
@@ -19330,6 +19505,12 @@ body .ally-card.compact {
   #trainer-battle-intro.show #trainer-battle-intro-art,
   #trainer-battle-intro.show #trainer-battle-intro-name,
   #trainer-battle-intro.show #trainer-battle-intro-call { animation: none; }
+  /* ボス登場カード: 動きは止めるが名前・肩書き・一言の表示は残す */
+  #boss-intro-card.show #boss-intro-card-band,
+  #boss-intro-card.show #boss-intro-card-face,
+  #boss-intro-card.show #boss-intro-card-title,
+  #boss-intro-card.show #boss-intro-card-name,
+  #boss-intro-card.show #boss-intro-card-quote { animation: none; opacity: 1; }
   #boss-entrance-cinematic.active { animation: none; }
   #boss-entrance-cinematic.active #boss-entrance-caption {
     animation: none; opacity: 1; transform: translate(-50%, 0);
@@ -20766,4 +20947,23 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   #ship-parts-side { gap: 6px; }
   .ship-perf-title { margin-bottom: 2px; }
   .ship-slot-label, .ship-slot-current { line-height: 1.1; }
+}
+
+/* 2026/12/18 修正(スマホ横持ち点検): 高さの低い横画面(740x360等)では設定モーダルの
+   見出し・タブ・とじるボタンと余白が大半を占め、項目のスクロール領域が93px
+   (高さ300pxでは38px)しか残らず、画質プリセットの説明や引き継ぎボタンが
+   見切れていた。低高さでは見出しを1行に詰め、余白と上限を画面いっぱいまで
+   広げて、項目が見える高さを確保する。タップ対象は40px以上を維持する。
+   数値・判定・報酬・解放条件・セーブ形式は変えない */
+@media (max-height: 520px) {
+  #audio-settings-box { max-height: calc(100dvh - 16px); padding: 10px 16px 12px; }
+  #audio-settings-box .appearance-heading { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+  #audio-settings-box .appearance-kicker { display: none; }
+  #audio-settings-box .appearance-heading h2 { margin: 0; font-size: 16px; }
+  #settings-tabs { margin: 6px 0 2px; }
+  #settings-tabs .cooking-tab { min-height: 40px; padding: 6px 10px; }
+  #audio-settings-box > .audio-settings-close { min-height: 40px; margin-top: 8px; padding: 6px 22px; }
+  #cloud-settings-section summary, #file-backup-details summary {
+    min-height: 40px; display: flex; align-items: center;
+  }
 }

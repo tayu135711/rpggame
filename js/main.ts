@@ -1439,6 +1439,9 @@ function updateBossArenaIntroDialogue(): void {
     (window as any).__rematchLineShownForStage = currentStageNo;
     (window as any).showDialogue(lines, afterDialogue);
   } else {
+    // 2026/12/18 追加(ボス登場カード): フィールドで初回会話を見た直後は、
+    // 戦闘側では既読扱いになるため、登場カードを初回(長く)出す印を立てる。
+    (window as any).__bossCardFirstTimeStage = currentStageNo;
     (window as any).showDialogueOnce(`seenBossIntro_stage${currentStageNo}`, lines, afterDialogue);
   }
 }

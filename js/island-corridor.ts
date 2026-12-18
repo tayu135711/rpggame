@@ -192,27 +192,26 @@ window.chooseCorridorRewardBox = chooseCorridorRewardBox;
 
 /**
  * 星5当選演出: 光があふれ、主人公が驚いて吹っ飛ぶ。
- * 画面のゆれ設定(なし/よわい/ふつう)で吹っ飛び量を変え、
- * reduced-motion では吹っ飛ばず光のフェードだけにする。
+ * 2026/12/18 変更(ユーザー依頼): 動きを減らす設定・画面のゆれ設定で
+ * 弱めるのは画面全体の光(フラッシュ)だけで、主人公の吹っ飛びは
+ * 手応えとして残す。光量は getFlashScale 経由で、reduced-motion では0、
+ * フラッシュ設定(なし/よわい/ふつう)にも連動する。
  */
 function playCorridorStar5Effect(onDone: () => void): void {
   const w: any = window as any;
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true;
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
-  const reduced = !!(window.matchMedia
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const shakeScale = (typeof w.getScreenShakeScale === 'function') ? w.getScreenShakeScale() : 1;
-  const amp = reduced ? 0 : Math.max(0, Math.min(1, shakeScale));
+  const amp = 1; // 吹っ飛びはキャラ単体の手応えなので設定で止めない
   const flashScale = (typeof w.getFlashScale === 'function') ? w.getFlashScale() : 1;
 
   const fx = document.getElementById('corridor-star5-effect');
   if (fx) {
-    fx.style.setProperty('--corridor-flash', String(reduced ? Math.min(flashScale, 0.4) : flashScale));
+    fx.style.setProperty('--corridor-flash', String(flashScale));
     const particles = fx.querySelector('.corridor-star5-particles');
     if (particles) {
       particles.innerHTML = '';
-      const count = reduced ? 0 : 42;
+      const count = 42;
       for (let i = 0; i < count; i++) {
         const s = document.createElement('span');
         const angle = (i / count) * Math.PI * 2 + (i % 5) * 0.13;
@@ -230,7 +229,7 @@ function playCorridorStar5Effect(onDone: () => void): void {
   }
 
   const player = w.player;
-  const duration = reduced ? 1000 : 2100;
+  const duration = 2100;
   const start = performance.now();
   const from = player ? {
     x: player.position.x, y: player.position.y, z: player.position.z,

@@ -20896,8 +20896,9 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 #stage-select-objective,
 #stage-preview-enemies,
 #stage-select-extra-details,
-#stage-detail-party-wrap,
-#stage-detail-scene-preview { display: none !important; }
+#stage-detail-party-wrap { display: none !important; }
+/* 2026/12/18: 風景プレビューは出す(グラデーションだけにならない受け皿はart側) */
+#stage-detail-scene-preview { position:absolute; inset:0; height:auto; }
 #stage-select-topbar { margin: 6px auto 4px; }
 #stage-select-book-board { height: calc(100dvh - 64px); }
 #stage-preview-hero { flex: 1 1 auto; min-height: 140px; }

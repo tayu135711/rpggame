@@ -241,8 +241,8 @@ function makeSave({ version, coins, maxStage, level, proofs, extra }) {
 }
 // v4 セーブ(v5 で補う項目を持たず、未知項目 futureFieldX を持つ)
 const S_V4 = makeSave({ version: 4, coins: 100, maxStage: 5, level: 18, proofs: 4, extra: { futureFieldX: { nested: [1, 2], note: 'keep-me' } } });
-// 未来版セーブ(version 8)
-const S_FUTURE = makeSave({ version: 8, coins: 999, maxStage: 9, level: 30, proofs: 8, extra: { futureFieldX: 'from-the-future' } });
+// 未来版セーブ(version 9。現行 SAVE_VERSION=8 の次)
+const S_FUTURE = makeSave({ version: 9, coins: 999, maxStage: 9, level: 30, proofs: 8, extra: { futureFieldX: 'from-the-future' } });
 // バックアップ欄の正常な v4 セーブ
 const S_BACKUP = makeSave({ version: 4, coins: 555, maxStage: 3, level: 10, proofs: 2 });
 

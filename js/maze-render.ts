@@ -498,9 +498,13 @@ function setupMazeFloor(): void {
   if (window.scene) window.scene.add(backdrop);
   stageDecorations.push(backdrop);
   // フィールドの草（2026/12/18追加）: 短くまばらに、通路の真ん中を避けて壁際に置く。
+  // 草があってもおかしくないステージだけに置く（わがしのしま・森のしま・
+  // ベリーのしま）。お菓子・海・火山・雪・砂漠など草が不自然な場所には置かない。
   // 見た目だけの部品で、数値・判定・報酬・解放条件・セーブ形式には触らない。
   // 片付けは stageDecorations 経由で clearStageObjects() が行う。
-  if (typeof (window as any).createFieldGrass === 'function' && window.scene) {
+  const FIELD_GRASS_STAGES = [2, 12, 13];
+  if (FIELD_GRASS_STAGES.indexOf(stageNo) >= 0
+    && typeof (window as any).createFieldGrass === 'function' && window.scene) {
     (window as any).fieldGrass = (window as any).createFieldGrass(cols, rows, mazeCellConst);
     window.scene.add((window as any).fieldGrass.mesh);
     stageDecorations.push((window as any).fieldGrass.mesh);

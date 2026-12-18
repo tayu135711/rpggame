@@ -2750,9 +2750,15 @@ if (typeof window !== 'undefined') {
    既存の迷路セル・壁コリジョン・敵配置は変更せず、床と外周の装飾だけを
    イベント専用GLBで重ねる。読み込みに失敗しても従来の床へ戻れる構成にする。
 --------------------------------------------------------- */
-const eventKenneyLoader: any = (typeof THREE !== 'undefined' && (THREE as any).GLTFLoader)
-  ? new (THREE as any).GLTFLoader()
-  : null;
+// 2026/12/18 修正(GLB読み込み失敗点検): 生成時の例外でファイル全体を落とさない。
+// 作れなければ装飾なし(従来の床・壁)で続ける。
+const eventKenneyLoader: any = (() => {
+  try {
+    return (typeof THREE !== 'undefined' && (THREE as any).GLTFLoader)
+      ? new (THREE as any).GLTFLoader()
+      : null;
+  } catch (_e) { return null; }
+})();
 const eventKenneyCache: Record<string, Promise<any | null>> = {};
 
 /**
@@ -4981,12 +4987,29 @@ function addPropObstaclesFor(objects: any[]): void {
 function loadEventKenneyModel(stageNo: number, file: string, target: number, fit: EventKenneyFit = 'height'): Promise<any | null> {
   const key = `${stageNo}/${file}|${fit}:${target}`;
   if (eventKenneyCache[key]) return eventKenneyCache[key];
-  eventKenneyCache[key] = new Promise((resolve) => {
-    if (!eventKenneyLoader) { resolve(null); return; }
+  // 同期的に失敗してもキャッシュへ入れる前に消してしまわないよう、
+  // 先に約束をキャッシュへ入れてから読み込みを始める。
+  let resolveLoad: (value: any | null) => void = () => {};
+  const loadPromise = new Promise<any | null>((resolve) => { resolveLoad = resolve; });
+  eventKenneyCache[key] = loadPromise;
+  {
+    const resolve = resolveLoad;
+    if (!eventKenneyLoader) { delete eventKenneyCache[key]; resolve(null); return loadPromise; }
     const url = `images/models/events/${stageNo}/${file}`;
+    const fail = (err: any, label = '読み込み失敗') => {
+      // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
+      console.warn(`[event-kenney] ${label}： ${url}`, err);
+      delete eventKenneyCache[key];
+      resolve(null);
+    };
+    try {
     eventKenneyLoader.load(url, (result: any) => {
-      const root = result.scene || result.scenes?.[0];
-      if (!root) { resolve(null); return; }
+      // 2026/12/18 修正(GLB読み込み失敗点検): 読み込み後の処理に失敗しても
+      // (成功後の整形・scene の無い壊れた成功応答)、未処理の例外で固まらず
+      // 約束を固めず、従来の床・装飾なしで続けて次回やり直せるようにする。
+      try {
+      const root = result?.scene || result?.scenes?.[0];
+      if (!root) { fail(new Error('scene missing'), '読み込み後の処理に失敗'); return; }
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
@@ -5020,14 +5043,11 @@ function loadEventKenneyModel(stageNo: number, file: string, target: number, fit
       pivot.name = `kenney-event-${stageNo}-${file}`;
       pivot.add(root);
       resolve(pivot);
-    }, undefined, (err: any) => {
-      // 失敗を黙って握りつぶさず原因をコンソールへ。失敗した結果は覚えず、次の入場でやり直せるようにする
-      console.warn(`[event-kenney] 読み込み失敗： ${url}`, err);
-      delete eventKenneyCache[key];
-      resolve(null);
-    });
-  });
-  return eventKenneyCache[key];
+      } catch (err) { fail(err, '読み込み後の処理に失敗'); }
+    }, undefined, (err: any) => { fail(err); });
+    } catch (err) { fail(err, '読み込み開始に失敗'); }
+  }
+  return loadPromise;
 }
 
 function cloneEventKenneyModel(source: any): any {
@@ -5056,7 +5076,7 @@ function addEventKenneyProp(parent: any, stageNo: number, file: string, target: 
     model.scale.multiplyScalar(scale);
     parent.add(model);
     addPropObstaclesFor([model]); // 読み込みは非同期。置いたあとで、通路をふさがない場合だけ当たり判定をつける
-  });
+  }).catch(() => { /* 装飾なしで続ける */ });
 }
 
 function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: boolean): void {
@@ -5070,7 +5090,7 @@ function addEventKenneyMazeWall(parent: any, x: number, z: number, horizontal: b
     model.rotation.y = horizontal ? Math.PI / 2 : 0;
     model.position.set(x, 0, z);
     parent.add(model);
-  });
+  }).catch(() => { /* 従来の壁のまま続ける */ });
 }
 
 function spawnEventKenneyMazeWalls(parent: any, grid: any[][], cols: number, rows: number): void {
@@ -5162,7 +5182,7 @@ function spawnEventKenneyEnvironment(stageNo: number, cols: number, rows: number
         group.add(tile);
       }
     }
-  });
+  }).catch(() => { /* 従来の床のまま続ける */ });
 
   if (stageNo === 102) {
     spawnEventWarehouseRacks(group, cols, rows);

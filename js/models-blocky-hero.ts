@@ -83,17 +83,37 @@ function loadBlockyHeroAssets(): Promise<boolean> {
       loader.load(
         BLOCKY_HERO_URL,
         (gltf: any) => {
-          blockyHero.scene = gltf.scene;
-          blockyHero.clips = blockyStripHeadSway(gltf.animations || []);
-          blockyHero.loading = false;
-          resolve(true);
-          preloadBlockyOutfitTextures();
-          applyBlockyHeroToPlayers(); // 起動後に読み込みが終わった場合も、島・フィールドの主人公を差し替える
+          // 2026/12/18 修正(GLB読み込み失敗点検): scene の無い壊れた成功応答は
+          // 失敗扱いにして従来モデルで続ける。読み込み後の処理に失敗しても
+          // 未処理の例外で固まらず手組み姿で続け、整形・差し替えの例外は隔離して
+          // 素材自体の成功扱いを保ち、待ち合わせを終わらせる。
+          try {
+            if (!gltf || !gltf.scene) {
+              blockyHero.failed = true; blockyHero.loading = false; resolve(false); return;
+            }
+            blockyHero.scene = gltf.scene;
+            try {
+              blockyHero.clips = blockyStripHeadSway(gltf.animations || []);
+            } catch (_e) {
+              blockyHero.clips = gltf.animations || [];
+            }
+            blockyHero.loading = false;
+            resolve(true);
+          } catch (_e) {
+            blockyHero.scene = null; blockyHero.clips = [];
+            blockyHero.failed = true; blockyHero.loading = false;
+            resolve(false); return;
+          }
+          try { preloadBlockyOutfitTextures(); } catch (_e) { /* 絵なしで続ける */ }
+          try {
+            applyBlockyHeroToPlayers(); // 起動後に読み込みが終わった場合も、島・フィールドの主人公を差し替える
+          } catch (_e) { /* 次の作り直しで素材姿になる */ }
         },
         undefined,
         () => { blockyHero.failed = true; blockyHero.loading = false; resolve(false); },
       );
     } catch (_e) {
+      blockyHero.scene = null; blockyHero.clips = [];
       blockyHero.failed = true; blockyHero.loading = false;
       resolve(false);
     }

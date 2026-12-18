@@ -487,6 +487,24 @@
 </div>
 
 <!-- ========================================================
+     ボス登場カード (2026/12/18 追加)
+     ボスとの会話が終わって戦闘が始まる直前に、名前を大きく
+     叩きつけたあと肩書きと一言を順に出す魅せる画面。
+     選ぶ画面(コマンド選択)には機能を足さない。再戦時は短く、
+     タップやキーで飛ばせる。表示・消去は battle-ui.ts の
+     showBossIntroCard が担う。
+======================================================== -->
+<div id="boss-intro-card" aria-hidden="true">
+  <div id="boss-intro-card-band"></div>
+  <div id="boss-intro-card-main">
+    <div id="boss-intro-card-title"></div>
+    <div id="boss-intro-card-name"></div>
+    <div id="boss-intro-card-quote"></div>
+  </div>
+  <div id="boss-intro-card-hint">タップでスキップ</div>
+</div>
+
+<!-- ========================================================
      タイトル画面 (2026/07/26 追加)
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
@@ -1997,6 +2015,7 @@
 <script src="js/stomach.ts"></script>
 <script src="js/character-draw.ts"></script>
 <script src="js/weather-time.ts"></script>
+<script src="js/island-grass.ts"></script>
 <script src="js/island-scene.ts"></script>
 <script src="js/island-life.ts"></script>
 <script src="js/island-compost.ts"></script>

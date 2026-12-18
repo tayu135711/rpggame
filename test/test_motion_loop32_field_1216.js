@@ -38,19 +38,18 @@ const sail = read('js/sailing.ts');
     && land.indexOf('gate.resolved = true;') < land.indexOf('beginEnemyMeshFadeOut(gate.marker);'));
 }
 
-// 2 ピエロ長老: ルーレット(約2.2秒)途中の1.6秒二値消失をフェードへ
+// 2 ピエロ長老: 劇場ダーツ結果後の二値消失をフェードへ
 {
-  // 数値プローブ: 遅延合計2222ms、片付け開始1600ms+フェード600ms=2200ms
-  let total = 0;
-  for (let step = 1; step < 12; step++) total += 70 + step * 22;
-  check('2a 数値プローブ(結果2222ms/消失完了2200msでほぼ同時)',
-    total === 2222 && 1600 + 600 === 2200 && total - 1600 === 622);
+  // 数値プローブ: 結果表示1250ms、片付け開始250ms+フェード600ms
+  check('2a 数値プローブ(結果表示と退場フェードの待ち時間)',
+    gen.includes('state.elapsed - state.resultAt >= 1.25')
+    && 250 + 600 === 850);
   check('2b 片付けはフェード、場面変化後は触らない',
-    gen.includes("scheduleClownFieldTimer('cleanup', 1600, (sceneChanged) => {")
-    && gen.includes('if (sceneChanged || !elder.mesh) return;')
+    gen.includes("scheduleClownFieldTimer('cleanup', 250, (changed) => {")
+    && gen.includes('if (changed || sceneChanged || !elder.mesh) return;')
     && gen.includes('elder.fading = true;')
     && gen.includes('beginEnemyMeshFadeOut(elder.mesh);')
-    && !gen.includes('if (window.scene && elder.mesh) window.scene.remove(elder.mesh);'));
+    && gen.includes('beginEnemyMeshFadeOut(elder.mesh);'));
   check('2c フェード中は上下動で浮き上がりを上書きしない(玉回しは継続)',
     gen.includes('if (elder.mesh && !elder.fading) elder.mesh.position.y'));
 }

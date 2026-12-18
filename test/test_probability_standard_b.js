@@ -156,12 +156,13 @@ check('釣り（竿倍率・連釣・えさ・合成上限）は従来どおり'
   && config.includes('const PREMIUM_BAIT_RARE_MULT = 1.8;'));
 check('専用装備ドロップ12%・捕獲所持15%は従来どおり',
   (config.match(/dropRate: 0\.12, captureHoldRate: 0\.15/g) || []).length === 6);
-check('値引きシール・ミミック・ルーレットは従来どおり',
+check('値引きシール・ミミック・劇場ダーツの割合は従来どおり',
   config.includes('const DISCOUNT_STICKER_CHANCE = 0.08;')
   && config.includes('const HALF_PRICE_STICKER_CHANCE = 0.02;')
   && config.includes('const MIMIC_CHEST_ONE_IN = 6;')
   && config.includes('const SILLY_MIMIC_ONE_IN = 18;')
-  && maze.includes('if (r < 0.4) return \'jackpot\';'));
+  && maze.includes("result: 'jackpot', label: '大当たり', span: 0.40")
+  && maze.includes("result: 'nightmare', label: '大外れ', span: 0.075"));
 
 console.log(`\n結果: ${passed} 件成功 / ${failed} 件失敗`);
 if (failed > 0) process.exit(1);

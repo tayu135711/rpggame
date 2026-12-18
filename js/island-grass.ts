@@ -1,6 +1,6 @@
 /* =========================================================
    island-grass.ts — 島の草（試作）
-   InstancedMesh で草3000枚を1回の描画で揺らす。
+   InstancedMesh で草を1回の描画で揺らす。
    配置は島の草地のうち、広場と建物を避けた環状エリアだけ。
    数値・判定・報酬・解放条件・セーブ形式には触らない見た目だけの部品。
 ========================================================= */
@@ -29,9 +29,9 @@ function createIslandGrassBladeGeometry(): any {
 
 /** 島の草を作る。戻り値は mesh、update(時刻)、setWindStrength(値) */
 function createIslandGrass(): { mesh: any; update: (t: number) => void; setWindStrength: (v: number) => void } {
-  const COUNT = 3000;
-  const INNER_RADIUS = 6.9;  // 広場（半径6.6）の外側
-  const OUTER_RADIUS = 13.0; // 草地（半径13.4）の内側
+  const COUNT = 900; // 実機指摘（高く濃くて気持ち悪い）を受けて3000→900へ減らした
+  const INNER_RADIUS = 7.6;  // 広場（半径6.6）の外側
+  const OUTER_RADIUS = 12.6; // 草地（半径13.4）の内側
   // 建物の中心。草が建物や入口の邪魔にならないよう、この周りは避ける
   const AVOID = [
     { x: -6.5, z: -2.6, r: 2.6 }, // 食材合成屋
@@ -41,7 +41,7 @@ function createIslandGrass(): { mesh: any; update: (t: number) => void; setWindS
   ];
   const wind = {
     uTime: { value: 0 },
-    uWindStrength: { value: 0.12 },
+    uWindStrength: { value: 0.06 },
   };
   const material = new THREE.MeshLambertMaterial({
     color: 0xffffff,
@@ -95,10 +95,10 @@ function createIslandGrass(): { mesh: any; update: (t: number) => void; setWindS
     })) continue;
     dummy.position.set(x, 0.03, z); // 草地の表面の高さ
     dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI, (rand() - 0.5) * 0.25);
-    dummy.scale.set(0.8 + rand() * 0.6, 0.7 + rand() * 0.6, 1);
+    dummy.scale.set(0.7 + rand() * 0.4, 0.25 + rand() * 0.2, 1); // 短くして主人公や村人を隠さない
     dummy.updateMatrix();
     mesh.setMatrixAt(placed, dummy.matrix);
-    color.setHSL(0.29 + rand() * 0.05, 0.55, 0.28 + rand() * 0.14);
+    color.setHSL(0.27 + rand() * 0.05, 0.45, 0.45 + rand() * 0.13); // 明るく軽い色
     mesh.setColorAt(placed, color);
     placed++;
   }

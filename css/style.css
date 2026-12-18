@@ -10091,12 +10091,51 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #boss-intro-card-main {
   position: relative;
   display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: min(3.2vmin, 28px);
+  padding: 12px;
+  text-align: center;
+  max-width: 96vw;
+}
+/* 顔アイコン (2026/12/18 追加): 既存の図鑑アイコン撮影(getMonsterTypeIconUrl)の
+   画像を丸い枠で名前・肩書き・一言とセットで出す。アイコンが無いときは
+   .no-face で枠ごと消し、従来の文字だけの構図に戻す。 */
+#boss-intro-card-face {
+  flex: 0 0 auto;
+  width: min(36vmin, 190px);
+  height: min(36vmin, 190px);
+  border-radius: 50%;
+  border: 4px solid var(--boss-card-color);
+  background: radial-gradient(circle at 50% 38%, rgba(255,244,214,0.96) 0%, rgba(255,214,140,0.88) 58%, rgba(232,163,76,0.85) 100%);
+  box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 0 26px var(--boss-card-color);
+  overflow: hidden;
+  opacity: 0;
+}
+#boss-intro-card-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* 全身アイコンの顔まわりが大きく見えるよう、少し寄せて上寄せにする */
+  transform: scale(1.28) translateY(4%);
+  transform-origin: 50% 32%;
+}
+#boss-intro-card.show #boss-intro-card-face {
+  animation: boss-card-face-pop .42s cubic-bezier(0.2, 1.3, 0.3, 1) .08s forwards;
+}
+#boss-intro-card.no-face #boss-intro-card-face { display: none; }
+#boss-intro-card-text {
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: min(1.8vmin, 12px);
-  padding: 12px;
-  text-align: center;
-  max-width: 94vw;
+  min-width: 0;
+}
+@keyframes boss-card-face-pop {
+  0%   { transform: scale(0.4) rotate(-6deg); opacity: 0; }
+  60%  { transform: scale(1.06) rotate(1deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 #boss-intro-card-title {
   font-family: 'Mochiy Pop One', sans-serif;
@@ -10112,7 +10151,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 #boss-intro-card-name {
   font-family: 'Mochiy Pop One', sans-serif;
-  font-size: min(11vmin, 9vw, 72px);
+  font-size: min(10vmin, 7.2vw, 68px);
   font-weight: 900;
   line-height: 1.1;
   color: var(--white);
@@ -10130,7 +10169,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 800;
   line-height: 1.45;
   color: var(--white);
-  max-width: min(88vw, 680px);
+  max-width: min(72vw, 680px);
   text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
   opacity: 0;
 }
@@ -10155,6 +10194,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 /* 動きを減らす設定: ゆれ・フラッシュ・大きな動きを止め、表示は残す */
 #boss-intro-card.reduced { transition: none; }
 #boss-intro-card.reduced.show #boss-intro-card-band,
+#boss-intro-card.reduced.show #boss-intro-card-face,
 #boss-intro-card.reduced.show #boss-intro-card-title,
 #boss-intro-card.reduced.show #boss-intro-card-name,
 #boss-intro-card.reduced.show #boss-intro-card-quote {
@@ -19467,6 +19507,7 @@ body .ally-card.compact {
   #trainer-battle-intro.show #trainer-battle-intro-call { animation: none; }
   /* ボス登場カード: 動きは止めるが名前・肩書き・一言の表示は残す */
   #boss-intro-card.show #boss-intro-card-band,
+  #boss-intro-card.show #boss-intro-card-face,
   #boss-intro-card.show #boss-intro-card-title,
   #boss-intro-card.show #boss-intro-card-name,
   #boss-intro-card.show #boss-intro-card-quote { animation: none; opacity: 1; }
@@ -20379,7 +20420,7 @@ body .ally-card.compact {
 .nutrition-trial-box { width: min(760px, 96vw); max-height: 96vh; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 3px solid var(--c-amber-300); border-radius: 14px; background: rgb(42,31,51); color: rgb(255,255,255); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 .nutrition-trial-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .nutrition-trial-title { font-size: clamp(16px, 3.4vh, 22px); font-weight: 800; color: var(--c-amber-300); }
-.nutrition-trial-quit { flex: none; padding: 6px 12px; border: 2px solid rgba(255,255,255,.45); border-radius: 999px; background: transparent; color: rgb(255,255,255); font-size: 13px; cursor: pointer; }
+.nutrition-trial-quit { flex: none; min-height: 40px; padding: 6px 12px; border: 2px solid rgba(255,255,255,.45); border-radius: 999px; background: transparent; color: rgb(255,255,255); font-size: 13px; cursor: pointer; }
 .nutrition-trial-body { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
 .nutrition-trial-lead { margin: 0; font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
 .nutrition-trial-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
@@ -20621,7 +20662,7 @@ body .ally-card.compact {
 .nt-pudding-face { position: absolute; top: 44%; left: 0; right: 0; display: flex; justify-content: center; gap: 22%; }
 .nt-pudding-face span { width: 9px; height: 9px; border-radius: 50%; background: rgb(90,55,25); }
 .nt-pudding-mouth { position: absolute; top: 64%; left: 42%; right: 42%; height: 4px; border-radius: 999px; background: rgba(90,55,25,.7); }
-button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .nt-detail-mark { flex: none; margin-left: auto; padding: 1px 9px; border-radius: 999px;
   border: 1px solid var(--c-amber-300); color: rgb(255,233,168); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .nutrition-trial-grid > :nth-child(3):last-child,
@@ -20698,7 +20739,7 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
 .nt-field-help { font-size: 12.5px; opacity: .85; }
 @media (max-height: 420px) {
   .nt-field { height: 178px; }
-  .nt-field-dpad { grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); right: 6px; bottom: 6px; }
+  .nt-field-dpad { grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); right: 6px; bottom: 6px; }
   .nt-field-spot { padding: 2px 6px; }
   .nt-field-spot .nt-evidence-icon { width: 26px; height: 26px; }
   .nt-field-bar { min-height: 38px; gap: 7px; }
@@ -20884,3 +20925,95 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
 .decoration-picker-card.unowned .decoration-card-meta { color: var(--ink); opacity: 1; font-size: 12px; line-height: 1.3; }
 .decoration-picker-card.unowned .decoration-card-icon { opacity: .55; filter: grayscale(.6); }
 .decoration-picker-list { gap: 8px; }
+
+/* 2026/12/18 修正(スマホ横持ち点検): 高さの低い横画面(740x360等)では設定モーダルの
+   見出し・タブ・とじるボタンと余白が大半を占め、項目のスクロール領域が93px
+   (高さ300pxでは38px)しか残らず、画質プリセットの説明や引き継ぎボタンが
+   見切れていた。低高さでは見出しを1行に詰め、余白と上限を画面いっぱいまで
+   広げて、項目が見える高さを確保する。タップ対象は40px以上を維持する。
+   数値・判定・報酬・解放条件・セーブ形式は変えない */
+@media (max-height: 520px) {
+  #audio-settings-box { max-height: calc(100dvh - 16px); padding: 10px 16px 12px; }
+  #audio-settings-box .appearance-heading { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+  #audio-settings-box .appearance-kicker { display: none; }
+  #audio-settings-box .appearance-heading h2 { margin: 0; font-size: 16px; }
+  #settings-tabs { margin: 6px 0 2px; }
+  #settings-tabs .cooking-tab { min-height: 40px; padding: 6px 10px; }
+  #audio-settings-box > .audio-settings-close { min-height: 40px; margin-top: 8px; padding: 6px 22px; }
+  #cloud-settings-section summary, #file-backup-details summary {
+    min-height: 40px; display: flex; align-items: center;
+  }
+}
+
+/* 2026/12/18 スマホ横持ち点検(740x360 / 高さ300想定): 図鑑・パーティ・ボックス・そうびで
+   見出し類が高さを使い切り、一覧が細い帯しか見えなかったため、低い横画面だけ詰める。
+   数値・判定・報酬・解放条件・セーブ形式は不変。タップ対象は40pxを下回らせない。 */
+@media (orientation: landscape) and (max-height: 430px) {
+  /* パーティ・ボックス・そうび共通の見出し類 */
+  #party-box:not(.equipment-mode) { padding: 6px 10px !important; }
+  #party-box .modal-title { font-size: 15px; margin-bottom: 2px; }
+  #party-box .party-screen-tabs { margin: 0 0 4px; }
+  #party-box .party-screen-tab { min-height: 40px; padding: 4px 10px; }
+  #party-box #nutrition-status-panel { margin: 0 0 4px; padding: 2px 8px; }
+  #party-box #nutrition-status-panel .nutrition-note-button { min-height: 40px; }
+  #party-box:not(.equipment-mode) .denpa-roster-header { margin-bottom: 2px; padding-bottom: 2px; }
+  #party-box:not(.equipment-mode) .denpa-party-tray { margin-bottom: 2px; padding: 2px 6px; }
+  #party-box:not(.equipment-mode) .denpa-roster-grid { height: clamp(104px, 30vh, 170px); gap: 4px; padding: 4px; }
+  #party-box:not(.equipment-mode) .denpa-detail-bar { gap: 6px; padding: 4px 7px; }
+  #party-box:not(.equipment-mode) .denpa-btn-act { min-height: 40px; padding: 4px 8px; }
+  #party-box .denpa-equip-header { margin-bottom: 2px; }
+  #party-box .denpa-equip-char-img { max-height: 96px; }
+  /* 図鑑一覧: グリッドが残り高さを全部使う */
+  #dex-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  #dex-box .modal-title { margin-bottom: 2px; }
+  #dex-reward-banner { margin: 2px 0; }
+  #dex-reward-banner .dex-next-reward, #dex-reward-banner .dex-complete-banner { padding: 3px 10px; }
+  #dex-filter-bar { margin: 2px 0; }
+  #dex-filter-select { min-height: 40px; padding: 2px 7px; }
+  #dex-grid { flex: 1 1 auto; min-height: 0; max-height: none; padding: 6px 4px; margin-bottom: 6px; }
+  .dex-cell-icon { width: 36px; height: 36px; }
+  #btn-dex-close { min-height: 40px; }
+  /* 図鑑詳細: アイコンを小さくして本文と戻るボタンを見せる */
+  #dex-detail-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  .dex-detail-icon { width: 72px; height: 72px; margin: 2px auto; }
+  .dex-detail-body { padding: 8px; margin-top: 4px; }
+  /* 黄金の図鑑台 */
+  #dexstand-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  #dexstand-box .modal-title { margin-bottom: 2px; }
+  #dexstand-complete-info { padding: 4px 10px; margin: 4px 0; }
+  .dexstand-section-title { margin: 2px 0; }
+  .dexstand-track-btn { min-height: 40px; padding: 4px 10px; }
+  .dexstand-actions { margin-top: 6px; }
+  /* 3Dかんしょう: キャンバスが残り高さに縮む */
+  #dex-viewer-box { max-height: calc(100dvh - 16px); padding: 8px 14px; }
+  #dex-viewer-canvas-wrap { flex: 1 1 auto; min-height: 0; height: auto; }
+  #dex-viewer-controls { margin-top: 6px; }
+  .dex-viewer-action-btn, .dex-viewer-util-btn { min-height: 40px; }
+  #party-box:not(.equipment-mode) > .modal-title { font-size: 18px; margin-bottom: 4px; padding-bottom: 4px; }
+  #party-box:not(.equipment-mode) .denpa-roster-title { font-size: 15px; }
+  #party-box:not(.equipment-mode) .denpa-roster-tab { min-height: 40px; }
+  .party-portrait-cards-wrapper { gap: 8px; padding: 6px 2px; }
+  .party-portrait-card { min-height: 92px; }
+  .party-card-portrait { padding: 6px 6px 0; }
+  .party-card-portrait img { max-height: 36px; }
+  .party-card-info { padding: 4px 7px 6px; gap: 2px; }
+  .party-cards-hint { display: none; }
+  #party-box:not(.equipment-mode) .denpa-grid-wrapper { flex: 0 0 auto; }
+  #party-box:not(.equipment-mode) .denpa-roster-grid { min-height: 104px; }
+  .party-portrait-cards-wrapper { flex: 0 0 auto; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  /* 見出しはロスター側の題名と重複するため畳み、一覧の高さを確保する */
+  #party-box:not(.equipment-mode) > .modal-title { display: none; }
+}
+@media (orientation: landscape) and (max-height: 390px) {
+  /* 360/300pxでは栄養パネルがあると一覧が帯になるため畳む(栄養メモは通常高さで読める) */
+  #party-box #nutrition-status-panel { display: none; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  /* ボックスの説明帯があると一覧が帯になるため畳む */
+  #party-box .box-fridge-showcase { display: none; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  #party-box .roster-role-banner { display: none; }
+}

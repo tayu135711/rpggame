@@ -25,6 +25,16 @@
   .card .meta { font-size: 12px; color: #8a7a5a; line-height: 1.5; }
   .card .flag { font-size: 12px; color: var(--red); font-weight: bold; min-height: 1.2em; }
   footer { padding: 16px; font-size: 13px; color: #8a7a5a; }
+  /* 2026/12/18 スマホ横持ち点検: 高さ360では説明文で画面が埋まりカードが見えなかったため詰める */
+  @media (orientation: landscape) and (max-height: 430px) {
+    header { padding: 8px 12px; }
+    h1 { font-size: 16px; margin-bottom: 2px; }
+    header p { display: none; }
+    .controls { margin-top: 4px; }
+    .controls button, .controls select, .controls input { min-height: 40px; padding: 4px 10px; }
+    #grid { padding: 8px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .card img { width: 96px; height: 96px; }
+  }
 </style>
 </head>
 <body>

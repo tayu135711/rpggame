@@ -35,7 +35,7 @@ function createFieldGrassBladeGeometry(): any {
  */
 function createFieldGrass(cols: number, rows: number, cellSize: number):
   { mesh: any; update: (t: number) => void; setWindStrength: (v: number) => void } {
-  const COUNT = 600;
+  const COUNT = 400;
   const wind = {
     uTime: { value: 0 },
     uWindStrength: { value: 0.06 },

@@ -10254,7 +10254,8 @@ function drawClownTheater(state: ClownTheaterState): void {
   ctx.textBaseline = 'middle';
   ctx.fillText('🍿', aim.cx, aim.cy + 2);
 
-  // ピエロ: 左で大きく立つ。長い腕と爪は維持。邪魔の予告で腕を上げる。
+  // ピエロ: 左で大きく立つ。Clown Ratの見た目を参考に手組み(素材は組み込まない)。
+  // 丸い耳・とがった鼻先・ひげ・しっぽ・フリル襟。長い腕と爪は維持。
   const clownX = w * 0.17;
   const bob = state.reduced ? 0 : Math.sin(state.elapsed * 2.2) * h * 0.006;
   const headY = h * 0.30 + bob;
@@ -10262,6 +10263,15 @@ function drawClownTheater(state: ClownTheaterState): void {
   const bodyBottom = h * 0.88;
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath(); ctx.ellipse(clownX, h * 0.90, w * 0.075, h * 0.022, 0, 0, Math.PI * 2); ctx.fill();
+  // しっぽ(床を這って先がくるっと巻く)
+  ctx.strokeStyle = '#c98a9b';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = w * 0.010;
+  ctx.beginPath();
+  ctx.moveTo(clownX - w * 0.04, bodyBottom - h * 0.04);
+  ctx.quadraticCurveTo(clownX - w * 0.13, h * 0.90, clownX - w * 0.145, h * 0.80);
+  ctx.quadraticCurveTo(clownX - w * 0.15, h * 0.74, clownX - w * 0.11, h * 0.75);
+  ctx.stroke();
   const raise = aim.telegraph || aim.interfering ? 1 : 0;
   const handLY = raise ? h * 0.30 : h * 0.82;
   const handRY = raise ? h * 0.24 : h * 0.78;
@@ -10288,11 +10298,30 @@ function drawClownTheater(state: ClownTheaterState): void {
     }
   }
   // 体
-  ctx.fillStyle = '#fff8e7';
+  ctx.fillStyle = '#e8e2da';
   ctx.beginPath();
   ctx.roundRect(clownX - w * 0.052, bodyTop, w * 0.104, bodyBottom - bodyTop, 18);
   ctx.fill();
   ctx.strokeStyle = '#2a1218'; ctx.lineWidth = 4; ctx.stroke();
+  // 腹の縞
+  ctx.strokeStyle = 'rgba(120,105,95,0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    const sy = bodyTop + h * (0.20 + i * 0.09);
+    ctx.beginPath();
+    ctx.moveTo(clownX - w * 0.038, sy);
+    ctx.quadraticCurveTo(clownX, sy + h * 0.018, clownX + w * 0.038, sy);
+    ctx.stroke();
+  }
+  // フリル襟
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (0.08 + i * 0.105);
+    ctx.beginPath();
+    ctx.arc(clownX + Math.cos(a) * w * 0.048, bodyTop + h * 0.01 + Math.sin(a) * h * 0.035, w * 0.016, 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 ? '#ffd23f' : '#ef476f';
+    ctx.fill();
+    ctx.strokeStyle = '#2a1218'; ctx.lineWidth = 2; ctx.stroke();
+  }
   ctx.fillStyle = '#ef476f';
   ctx.beginPath(); ctx.moveTo(clownX, bodyTop + h * 0.045); ctx.lineTo(clownX - w * 0.04, bodyTop + h * 0.015); ctx.lineTo(clownX - w * 0.04, bodyTop + h * 0.075); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(clownX, bodyTop + h * 0.045); ctx.lineTo(clownX + w * 0.04, bodyTop + h * 0.015); ctx.lineTo(clownX + w * 0.04, bodyTop + h * 0.075); ctx.closePath(); ctx.fill();
@@ -10302,9 +10331,22 @@ function drawClownTheater(state: ClownTheaterState): void {
     ctx.fillStyle = ['#ffd23f', '#59c7e8', '#ef7aa5'][i] || '#ffd23f';
     ctx.fill(); ctx.stroke();
   }
-  // 顔と帽子
+  // 顔と帽子(丸い耳・とがった鼻先)
+  for (const side of [-1, 1] as const) {
+    ctx.beginPath();
+    ctx.arc(clownX + side * w * 0.048, headY - h * 0.085, w * 0.028, 0, Math.PI * 2);
+    ctx.fillStyle = '#8d8378'; ctx.fill();
+    ctx.strokeStyle = '#2a1218'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(clownX + side * w * 0.048, headY - h * 0.085, w * 0.016, 0, Math.PI * 2);
+    ctx.fillStyle = '#f4a7b9'; ctx.fill();
+  }
   ctx.beginPath(); ctx.arc(clownX, headY, w * 0.055, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff8e7'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e8e2da'; ctx.fill(); ctx.stroke();
+  // 鼻先(とがった口元)
+  ctx.beginPath();
+  ctx.ellipse(clownX, headY + h * 0.045, w * 0.034, h * 0.040, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#f7efe4'; ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#c21847';
   ctx.beginPath();
   ctx.moveTo(clownX - w * 0.042, headY - h * 0.075);
@@ -10320,12 +10362,30 @@ function drawClownTheater(state: ClownTheaterState): void {
   ctx.fillStyle = '#1c1016';
   ctx.beginPath(); ctx.arc(clownX - w * 0.020, headY - h * 0.012, 5, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(clownX + w * 0.020, headY - h * 0.012, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(clownX, headY + h * 0.018, w * 0.016, 0, Math.PI * 2);
+  ctx.beginPath(); ctx.arc(clownX, headY + h * 0.028, w * 0.015, 0, Math.PI * 2);
   ctx.fillStyle = '#e63946'; ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = '#c21847'; ctx.lineWidth = 6;
+  ctx.strokeStyle = '#c21847'; ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(clownX, headY + h * 0.035, w * 0.030, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.arc(clownX, headY + h * 0.045, w * 0.024, Math.PI * 0.15, Math.PI * 0.85);
   ctx.stroke();
+  // 前歯
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#2a1218'; ctx.lineWidth = 2;
+  ctx.fillRect(clownX - w * 0.009, headY + h * 0.068, w * 0.008, h * 0.026);
+  ctx.strokeRect(clownX - w * 0.009, headY + h * 0.068, w * 0.008, h * 0.026);
+  ctx.fillRect(clownX + w * 0.001, headY + h * 0.068, w * 0.008, h * 0.026);
+  ctx.strokeRect(clownX + w * 0.001, headY + h * 0.068, w * 0.008, h * 0.026);
+  // ひげ
+  ctx.strokeStyle = 'rgba(42,18,24,0.75)';
+  ctx.lineWidth = 2;
+  for (const side of [-1, 1] as const) {
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(clownX + side * w * 0.018, headY + h * (0.038 + i * 0.012));
+      ctx.lineTo(clownX + side * w * 0.085, headY + h * (0.022 + i * 0.020));
+      ctx.stroke();
+    }
+  }
   if (aim.telegraph) {
     ctx.fillStyle = '#ffd23f';
     ctx.font = `950 ${h * 0.09}px sans-serif`;

@@ -46,7 +46,7 @@ const fnCode = (fnSrc || '')
   .replace('function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean, shortLabels?: boolean): string {',
     'function getStatusBadgesHtml(entity, compact, shortLabels) {')
   .replace('const e: any = entity;', 'const e = entity;')
-  .replace("const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; icon: string }[] = [];",
+  .replace("const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff' | 'neutral'; dir?: 'up' | 'down'; icon: string }[] = [];",
     'const badges = [];');
 
 function escapeHtml(s) {
@@ -63,8 +63,8 @@ const getStatusBadgesHtml = new Function('escapeHtml', shortSrc + '\n' + fnCode 
     critBuffTurns: 2, critBuffPct: 0.18,
     defending: true, tauntTurns: 2,
   });
-  check('バフ6件が出る', (html.match(/status-badge-buff/g) || []).length === 6, html);
-  check('バフは青(--blue)', (html.match(/--badge-color:var\(--blue\)/g) || []).length === 6, html);
+  check('バフ5件+中立(挑発)1件が出る', (html.match(/status-badge-buff/g) || []).length === 5 && (html.match(/status-badge-neutral/g) || []).length === 1, html);
+  check('バフは青(--blue)・中立は白(--white)', (html.match(/--badge-color:var\(--blue\)/g) || []).length === 5 && html.includes('--badge-color:var(--white)'), html);
   check('バフに赤は混ざらない', !html.includes('--badge-color:var(--red)'), html);
   check('能力アップ4件に ▲ が付く', (html.match(/status-badge-dir" aria-hidden="true">▲/g) || []).length === 4, html);
   check('能力名と残りターンが出る(こうげきりょく↑・あと2)', html.includes('こうげきりょく↑') && html.includes('あと2'), html);

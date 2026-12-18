@@ -2294,6 +2294,8 @@ body #battle-actions {
    バフは丸い札(999px)、デバフは角のある札(3px+太い枠)。能力の向きは ▲/▼ でも示す */
 .status-badge-buff { border-radius: 999px; }
 .status-badge-debuff { border-radius: 3px; border-width: 2px; }
+/* 2026/12/18 追加(枠の形): 挑発など中立は直角の札。バフ=丸く開く、デバフ=角が締まる */
+.status-badge-neutral { border-radius: 0; border-width: 2px; }
 .status-badge-dir { font-size: 12px; line-height: 1; }
 .status-badge::after {
   content: attr(data-status-detail);

@@ -122,52 +122,42 @@ check('pairA も壁・扉に食い込まない位置へ寄せる',
   }
 }
 
-// --- ピエロのルーレット ---
+// --- ピエロ劇場ダーツ ---
 check('ピエロのモデル buildPopcornClown がある', /function buildPopcornClown\(\)/.test(scenerySrc));
 check('ピエロは箱型の体で手足を作らない(ボールの回転で見せる)',
   /userData\.balls/.test(scenerySrc) && /elder\.balls\.forEach/.test(genSrc));
-check('ドラムロールとルーレットの音がある',
+check('ドラムロールとダーツの音がある',
   /drumroll\(\)/.test(audioSrc) && /rouletteTick\(\)/.test(audioSrc));
 check('近づいたときにドラムロールが鳴る',
   /if \(opened && typeof window\.SFX !== 'undefined' && typeof window\.SFX\.drumroll === 'function'\) window\.SFX\.drumroll\(\);/.test(genSrc));
 check('大当たりのコイン計算式が従来どおり(40〜500)',
   /Math\.max\(40, Math\.min\(500, curCoins\)\)/.test(genSrc));
-check('ハズレの魔物の倍率が従来どおり(HP1.35・攻撃1.15・報酬2.2/1.5)',
+check('ハズレのピエロの倍率が従来どおり(HP1.35・攻撃1.15・報酬2.2/1.5)',
   /baseHp \* 1\.35/.test(genSrc) && /atk \* 1\.15/.test(genSrc)
-  && /rewardCoinMult: 2\.2/.test(genSrc) && /rewardExpMult: 1\.5/.test(genSrc));
+  && /rewardCoinMult: kind === 'nightmare' \? 6 : 2\.2/.test(genSrc) && /rewardExpMult: kind === 'nightmare' \? 3 : 1\.5/.test(genSrc));
 check('登場確率65%と出現条件が従来どおり',
   /Math\.random\(\) > 0\.65/.test(genSrc) && /currentStageNo <= 1/.test(genSrc));
 
-// ルーレット確率の実測(rollClownRoulette を抽出して10000回回す)
+// 劇場ダーツの的の面積比を角度サンプリングで実測する
 {
-  const m = genSrc.match(/function rollClownRoulette\(\)[^{]*\{([\s\S]*?)\n\}/);
-  check('rollClownRoulette が抽出できる', !!m);
-  if (m) {
-    const roll = new Function(m[1].replace(/: 'jackpot' \| 'prize' \| 'miss'/g, ''));
-    const counts = { jackpot: 0, prize: 0, miss: 0 };
-    const N = 10000;
-    // 未シードだと許容±0.02は約4σで、失敗時に再現できない。固定シードで決定的にする
-    // (シードは環境変数 CLOWN_ROULETTE_SEED で変えられる)
-    const origRandom = Math.random;
-    let seedState = (Number(process.env.CLOWN_ROULETTE_SEED) || 20261210) >>> 0;
-    Math.random = () => {
-      seedState = (seedState + 0x6D2B79F5) >>> 0;
-      let t = seedState;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    try {
-      for (let i = 0; i < N; i++) counts[roll()]++;
-    } finally {
-      Math.random = origRandom;
+  const spans = [...genSrc.matchAll(/result: '(jackpot|prize|miss|nightmare)', label: '[^']+', span: ([0-9.]+)/g)]
+    .map((m) => ({ result: m[1], span: Number(m[2]) }));
+  check('ダーツの的の区画が4つ抽出できる', spans.length === 4, JSON.stringify(spans));
+  const counts = { jackpot: 0, prize: 0, miss: 0, nightmare: 0 };
+  const N = 10000;
+  for (let i = 0; i < N; i++) {
+    const frac = i / N;
+    let acc = 0;
+    for (const sector of spans) {
+      acc += sector.span;
+      if (frac < acc) { counts[sector.result]++; break; }
     }
-    const near = (v, target) => Math.abs(v / N - target) < 0.02;
-    check(`大当たりが約40% (実測 ${(counts.jackpot / N * 100).toFixed(1)}%)`, near(counts.jackpot, 0.4));
-    check(`中当たりが約30% (実測 ${(counts.prize / N * 100).toFixed(1)}%)`, near(counts.prize, 0.3));
-    check(`ハズレが約30% (実測 ${(counts.miss / N * 100).toFixed(1)}%)`, near(counts.miss, 0.3));
   }
+  const near = (v, target) => Math.abs(v / N - target) < 0.002;
+  check(`大当たりの区画が40% (実測 ${(counts.jackpot / N * 100).toFixed(1)}%)`, near(counts.jackpot, 0.4));
+  check(`中当たりの区画が30% (実測 ${(counts.prize / N * 100).toFixed(1)}%)`, near(counts.prize, 0.3));
+  check(`ハズレの区画が22.5% (実測 ${(counts.miss / N * 100).toFixed(1)}%)`, near(counts.miss, 0.225));
+  check(`大外れの区画が7.5% (実測 ${(counts.nightmare / N * 100).toFixed(1)}%)`, near(counts.nightmare, 0.075));
 }
-
 console.log(`\nイベント刷新テスト: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed ? 1 : 0);

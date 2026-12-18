@@ -29,18 +29,18 @@ check('1 影はholdPositionで追跡停止+期限繰り延べ、速度不変',
   && sailing.includes('if (st.cooldownUntil > now) st.cooldownUntil += shadowFrameMs;')
   && sailing.includes('const SAIL_SHADOW_CHASE_SPEED = 12.5;'));
 
-// 2 ピエロ: dt積算キュー、保留条件、場面変化の扱い、抽選率不変
-check('2 ピエロ系はdt積算キューで保留・場面変化対応、抽選率不変',
+// 2 ピエロ: dt積算キュー、保留条件、場面変化の扱い、的の割合不変
+check('2 ピエロ系はdt積算キューで保留・場面変化対応、的の割合不変',
   gen.includes('function scheduleClownFieldTimer(')
   && gen.includes('function updateClownFieldTimers(dt: number): void')
-  && gen.includes("scheduleClownFieldTimer('roulette', 70 + step * 22")
-  && gen.includes("scheduleClownFieldTimer('encounter', 450")
+  && gen.includes('function openClownTheaterDarts(')
+  && gen.includes("scheduleClownFieldTimer('roulette', 0")
   && gen.includes("scheduleClownFieldTimer('staging', 2100")
   && gen.includes("scheduleClownFieldTimer('staging', 600")
-  && gen.includes("scheduleClownFieldTimer('cleanup', 1600")
+  && gen.includes("scheduleClownFieldTimer('cleanup', 250")
   && gen.includes('if (sceneChanged && t.kind === \'encounter\') continue;')
-  && gen.includes('if (r < 0.4) return \'jackpot\';')
-  && gen.includes('if (r < 0.7) return \'prize\';')
+  && gen.includes("result: 'jackpot', label: '大当たり', span: 0.40")
+  && gen.includes("result: 'prize', label: '中当たり', span: 0.30")
   && main.includes('updateClownFieldTimers(dt)'));
 
 // 3 赤いゲート: dt積算、中間音も積算、duration不変

@@ -9975,11 +9975,13 @@ function updateHealSpotTrigger(): void {
 }
 
 /* ---------------------------------------------------------
-   探索中ランダムイベント: ピエロのポップコーン (ルーレット運試し)
+   探索中ランダムイベント: ピエロ劇場ダーツ (旧ルーレット運試し)
    2026/12/09 大刷新: 謎の老人(ダブルアップ)を食べ物テーマのピエロに置き換えた。
-   近づくとドラムロールとスポットライト、挑むとルーレットが回って結果が出る。
-   結果: 大当たり40%(コイン倍増・上限500、従来の計算式) /
-         中当たり30%(きずぐすり1こ) / ハズレ30%(強い魔物戦・従来の倍率)。
+   2026/12/18 変更(ユーザー依頼): 挑むとピエロ劇場へ入り、舞台を移動して
+   回るルーレットの的へダーツを投げる。結果は大当たり40%(コイン倍増・
+   上限500、従来の計算式) / 中当たり30%(きずぐすり1こ) /
+   ハズレ22.5%(ピエロとおにごっこ→捕まると戦闘) /
+   大外れ7.5%(悪夢ピエロとおにごっこ→捕まると戦闘)。
    登場確率65%と出現条件(ステージ2以降、村・ボスアリーナ除外)は従来どおり。
    関数名・変数名は既存テストと呼び出し側の互換のため従来のままにしている。
 --------------------------------------------------------- */
@@ -10002,13 +10004,534 @@ function spawnMysteryElder(x: number, z: number): void {
   mysteryElders.push({ mesh, ring, balls: (mesh.userData && mesh.userData.balls) || [], promptOpen: false, promptAnswered: false, completed: false });
 }
 
-/** ピエロのルーレット結果を決める (大当たり0.4 / 中当たり0.3 / ハズレ0.3) */
-function rollClownRoulette(): 'jackpot' | 'prize' | 'miss' {
-  const r = Math.random();
-  if (r < 0.4) return 'jackpot';
-  if (r < 0.7) return 'prize';
-  return 'miss';
+/** ピエロ劇場ダーツの結果。的の面積比は従来抽選とそろえる。 */
+type ClownDartResult = 'jackpot' | 'prize' | 'miss' | 'nightmare';
+const CLOWN_DART_SECTORS: Array<{ result: ClownDartResult; label: string; span: number; color: string }> = [
+  { result: 'jackpot', label: '大当たり', span: 0.40, color: '#ffd23f' },
+  { result: 'prize', label: '中当たり', span: 0.30, color: '#59c7e8' },
+  { result: 'miss', label: 'ハズレ', span: 0.225, color: '#ef7aa5' },
+  { result: 'nightmare', label: '大外れ', span: 0.075, color: '#8f1420' },
+];
+const CLOWN_DART_RESULT_LABELS: Record<ClownDartResult, string> = {
+  jackpot: '🎉 大当たり！',
+  prize: '🎁 中当たり！',
+  miss: '💥 ハズレ……ピエロとおにごっこ！',
+  nightmare: '😱 大外れ……悪夢ピエロとおにごっこ！',
+};
+
+/** 的の角度(0〜2π)から結果を決める。面積比=大当たり40/中当たり30/ハズレ22.5/大外れ7.5%。 */
+function clownDartResultAtAngle(angleRad: number): ClownDartResult {
+  const turn = Math.PI * 2;
+  const frac = (((angleRad % turn) + turn) % turn) / turn;
+  let acc = 0;
+  for (const sector of CLOWN_DART_SECTORS) {
+    acc += sector.span;
+    if (frac < acc) return sector.result;
+  }
+  return 'nightmare';
 }
+
+interface ClownTheaterState {
+  elder: any;
+  generation: number;
+  raf: number;
+  lastAt: number;
+  elapsed: number;
+  wheelAngle: number;
+  playerX: number;
+  playerY: number;
+  targetX: number | null;
+  targetY: number | null;
+  keys: Set<string>;
+  phase: 'aim' | 'throw' | 'result' | 'done';
+  throwAt: number;
+  dartFrom: { x: number; y: number };
+  dartTo: { x: number; y: number };
+  result: ClownDartResult | null;
+  resultAt: number;
+  reduced: boolean;
+  cleanup: () => void;
+}
+let clownTheaterState: ClownTheaterState | null = null;
+
+function clownTheaterAim(state: ClownTheaterState, w: number, h: number): { x: number; y: number; cx: number; cy: number; r: number } {
+  const cx = w * 0.68;
+  const cy = h * 0.43;
+  const r = Math.min(w, h) * 0.34;
+  const swayAmp = state.reduced ? 0.012 : 0.035;
+  const swayX = Math.sin(state.elapsed * 2.1) * r * swayAmp;
+  const swayY = Math.cos(state.elapsed * 1.7) * r * swayAmp;
+  let x = cx + (state.playerX - 0.31) * r * 4.6 + swayX;
+  let y = cy + (state.playerY - 0.76) * r * 4.8 + swayY;
+  const dx = x - cx;
+  const dy = y - cy;
+  const dist = Math.hypot(dx, dy);
+  const maxDist = r * 0.88;
+  if (dist > maxDist) {
+    x = cx + dx / dist * maxDist;
+    y = cy + dy / dist * maxDist;
+  }
+  return { x, y, cx, cy, r };
+}
+
+function drawClownTheater(state: ClownTheaterState): void {
+  const canvas = document.getElementById('clown-theater-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const aim = clownTheaterAim(state, w, h);
+
+  // 劇場背景
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#2b0d24');
+  bg.addColorStop(0.62, '#5d1230');
+  bg.addColorStop(1, '#3a1a12');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  // スポットライト
+  ctx.save();
+  ctx.globalAlpha = 0.20;
+  ctx.fillStyle = '#ffe9a8';
+  for (const sx of [w * 0.28, w * 0.68]) {
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx - w * 0.20, h * 0.82);
+    ctx.lineTo(sx + w * 0.20, h * 0.82);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  // 舞台床
+  ctx.fillStyle = '#8a5527';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.72);
+  ctx.lineTo(w, h * 0.72);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(58,30,12,0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 10; i++) {
+    const x = (i / 10) * w;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 + (x - w * 0.5) * 0.72, h * 0.72);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = h * (0.78 + i * 0.06);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  // 幕
+  const drawCurtain = (side: 1 | -1) => {
+    ctx.fillStyle = '#a3163f';
+    ctx.beginPath();
+    const x0 = side < 0 ? 0 : w;
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0 + side * -w * 0.13, 0);
+    for (let i = 0; i <= 6; i++) {
+      const y = (i / 6) * h * 0.86;
+      const inset = w * (0.075 + 0.035 * Math.sin(i * 1.7));
+      ctx.lineTo(x0 + side * -inset, y);
+    }
+    ctx.lineTo(x0, h * 0.86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(80,0,24,0.6)';
+    ctx.lineWidth = 5;
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x0 + side * -w * 0.025 * i, 0);
+      ctx.quadraticCurveTo(x0 + side * -w * 0.045 * i, h * 0.42, x0 + side * -w * 0.018 * i, h * 0.84);
+      ctx.stroke();
+    }
+  };
+  drawCurtain(-1);
+  drawCurtain(1);
+  ctx.fillStyle = '#a3163f';
+  ctx.fillRect(0, 0, w, h * 0.075);
+  ctx.fillStyle = '#ffd23f';
+  for (let i = 0; i < 24; i++) {
+    ctx.beginPath();
+    ctx.arc((i + 0.5) * w / 24, h * 0.075, w * 0.018, 0, Math.PI);
+    ctx.fill();
+  }
+
+  // 回るルーレットの的
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 8;
+  ctx.beginPath();
+  ctx.arc(aim.cx, aim.cy, aim.r * 1.06, 0, Math.PI * 2);
+  ctx.fillStyle = '#4a2410';
+  ctx.fill();
+  ctx.restore();
+  let start = state.wheelAngle;
+  for (const sector of CLOWN_DART_SECTORS) {
+    const end = start + sector.span * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(aim.cx, aim.cy);
+    ctx.arc(aim.cx, aim.cy, aim.r, start, end);
+    ctx.closePath();
+    ctx.fillStyle = sector.color;
+    ctx.fill();
+    ctx.strokeStyle = '#341a20';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    const mid = (start + end) / 2;
+    const lx = aim.cx + Math.cos(mid) * aim.r * 0.66;
+    const ly = aim.cy + Math.sin(mid) * aim.r * 0.66;
+    ctx.save();
+    ctx.translate(lx, ly);
+    // 回転する的でも区画名だけは読める向きに保つ
+    ctx.font = `900 ${Math.max(17, aim.r * (sector.result === 'nightmare' ? 0.13 : 0.16))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = sector.result === 'nightmare' ? 'rgba(52,26,32,0.85)' : 'rgba(255,248,231,0.75)';
+    ctx.strokeText(sector.label, 0, 0);
+    ctx.fillStyle = sector.result === 'nightmare' ? '#fff3f3' : '#341a20';
+    ctx.fillText(sector.label, 0, 0);
+    ctx.restore();
+    start = end;
+  }
+  // 的の電球と中心
+  for (let i = 0; i < 24; i++) {
+    const a = state.wheelAngle + i * Math.PI * 2 / 24;
+    ctx.beginPath();
+    ctx.arc(aim.cx + Math.cos(a) * aim.r * 1.03, aim.cy + Math.sin(a) * aim.r * 1.03, aim.r * 0.035, 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 ? '#fff2b0' : '#ffb703';
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(aim.cx, aim.cy, aim.r * 0.17, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff8e7';
+  ctx.fill();
+  ctx.strokeStyle = '#341a20';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.font = `${aim.r * 0.22}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🍿', aim.cx, aim.cy + 2);
+
+  // ピエロ司会(箱型・手足なし。お手玉ボールで見せる)
+  const clownX = w * 0.13;
+  const clownY = h * 0.66 + Math.sin(state.elapsed * 3) * h * 0.008;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(clownX, h * 0.86, w * 0.045, h * 0.018, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff8e7';
+  ctx.fillRect(clownX - w * 0.034, clownY, w * 0.068, h * 0.17);
+  ctx.strokeStyle = '#341a20'; ctx.lineWidth = 3;
+  ctx.strokeRect(clownX - w * 0.034, clownY, w * 0.068, h * 0.17);
+  ctx.fillStyle = '#ef476f';
+  ctx.beginPath(); ctx.moveTo(clownX, clownY + h * 0.035); ctx.lineTo(clownX - w * 0.026, clownY + h * 0.015); ctx.lineTo(clownX - w * 0.026, clownY + h * 0.055); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(clownX, clownY + h * 0.035); ctx.lineTo(clownX + w * 0.026, clownY + h * 0.015); ctx.lineTo(clownX + w * 0.026, clownY + h * 0.055); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(clownX, clownY - h * 0.045, w * 0.036, 0, Math.PI * 2); ctx.fillStyle = '#fff8e7'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#341a20';
+  ctx.beginPath(); ctx.arc(clownX - w * 0.013, clownY - h * 0.052, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(clownX + w * 0.013, clownY - h * 0.052, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(clownX, clownY - h * 0.038, w * 0.011, 0, Math.PI * 2); ctx.fillStyle = '#e63946'; ctx.fill();
+  ctx.font = `${h * 0.075}px sans-serif`;
+  ctx.fillText('🍿', clownX, clownY - h * 0.105);
+  const ballColors = ['#ffd23f', '#59c7e8', '#ef7aa5'];
+  ballColors.forEach((color, i) => {
+    const a = state.elapsed * 2.6 + i * Math.PI * 2 / 3;
+    ctx.beginPath();
+    ctx.arc(clownX + Math.cos(a) * w * 0.052, clownY - h * 0.01 + Math.sin(a * 1.3) * h * 0.025, h * 0.018, 0, Math.PI * 2);
+    ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+  });
+
+  // プレイヤー(舞台を移動する)
+  const px = state.playerX * w;
+  const py = state.playerY * h;
+  const scale = 0.72 + (state.playerY - 0.58) * 0.75;
+  const bob = state.phase === 'aim' ? Math.abs(Math.sin(state.elapsed * 7)) * h * 0.006 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  ctx.beginPath(); ctx.ellipse(px, py + h * 0.075 * scale, w * 0.035 * scale, h * 0.016 * scale, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2a9d8f';
+  ctx.beginPath();
+  ctx.roundRect(px - w * 0.027 * scale, py - h * 0.055 * scale - bob, w * 0.054 * scale, h * 0.115 * scale, 14 * scale);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px, py - h * 0.095 * scale - bob, w * 0.030 * scale, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd9b3'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#264653';
+  ctx.beginPath(); ctx.arc(px, py - h * 0.112 * scale - bob, w * 0.031 * scale, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#341a20';
+  ctx.beginPath(); ctx.arc(px - w * 0.010 * scale, py - h * 0.095 * scale - bob, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px + w * 0.010 * scale, py - h * 0.095 * scale - bob, 3, 0, Math.PI * 2); ctx.fill();
+
+  // 狙いとダーツ
+  if (state.phase === 'aim') {
+    ctx.save();
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = 'rgba(255,248,231,0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px + w * 0.03, py - h * 0.05); ctx.lineTo(aim.x, aim.y); ctx.stroke();
+    ctx.setLineDash([]);
+    for (const pass of [{ color: '#341a20', width: 8 }, { color: '#ffffff', width: 4 }]) {
+      ctx.strokeStyle = pass.color;
+      ctx.lineWidth = pass.width;
+      ctx.beginPath(); ctx.arc(aim.x, aim.y, aim.r * 0.09, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(aim.x - aim.r * 0.14, aim.y); ctx.lineTo(aim.x + aim.r * 0.14, aim.y);
+      ctx.moveTo(aim.x, aim.y - aim.r * 0.14); ctx.lineTo(aim.x, aim.y + aim.r * 0.14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (state.phase === 'throw' || state.phase === 'result') {
+    const t = state.phase === 'result' ? 1 : Math.min(1, (state.elapsed - state.throwAt) / 0.48);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const dx = state.dartFrom.x + (state.dartTo.x - state.dartFrom.x) * ease;
+    const dy = state.dartFrom.y + (state.dartTo.y - state.dartFrom.y) * ease - Math.sin(ease * Math.PI) * h * 0.035;
+    const angle = Math.atan2(state.dartTo.y - state.dartFrom.y, state.dartTo.x - state.dartFrom.x);
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.rotate(angle);
+    ctx.strokeStyle = '#fff8e7'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(8, 0); ctx.stroke();
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-52, -12); ctx.lineTo(-46, 0); ctx.lineTo(-52, 12); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#341a20';
+    ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -5); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  if (state.phase === 'result' && state.result) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(24,8,18,0.72)';
+    ctx.beginPath(); ctx.roundRect(w * 0.19, h * 0.08, w * 0.62, h * 0.13, 18); ctx.fill();
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = `950 ${Math.max(22, h * 0.048)}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(CLOWN_DART_RESULT_LABELS[state.result], w * 0.5, h * 0.145);
+    ctx.restore();
+  }
+}
+
+function closeClownTheater(): void {
+  const modal = document.getElementById('clown-theater-modal');
+  if (modal) modal.style.display = 'none';
+  if (clownTheaterState) {
+    cancelAnimationFrame(clownTheaterState.raf);
+    clownTheaterState.cleanup();
+    clownTheaterState = null;
+  }
+  const keys = (window as any).keys;
+  if (keys) Object.keys(keys).forEach((key) => { keys[key] = false; });
+}
+(window as any).closeClownTheater = closeClownTheater;
+(window as any).cancelClownTheater = () => finishClownTheater(null);
+(window as any).clownTheaterState = () => clownTheaterState ? {
+  phase: clownTheaterState.phase,
+  playerX: clownTheaterState.playerX,
+  playerY: clownTheaterState.playerY,
+  wheelAngle: clownTheaterState.wheelAngle,
+  result: clownTheaterState.result,
+} : null;
+
+function finishClownTheater(result: ClownDartResult | null): void {
+  const state = clownTheaterState;
+  if (!state || state.phase === 'done') return;
+  const elder = state.elder;
+  const sceneChanged = typeof mazeSceneGeneration === 'number' && state.generation >= 0
+    && state.generation !== mazeSceneGeneration;
+  state.phase = 'done';
+  closeClownTheater();
+  if (!result) {
+    elder.completed = false;
+    elder.promptAnswered = true;
+    if (typeof window.showToast === 'function') window.showToast('ピエロ「また劇場においで！」');
+    return;
+  }
+  elder.completed = true;
+  scheduleClownFieldTimer('cleanup', 250, (changed) => {
+    if (changed || sceneChanged || !elder.mesh) return;
+    elder.fading = true;
+    if (typeof beginEnemyMeshFadeOut === 'function') beginEnemyMeshFadeOut(elder.mesh);
+    else if (window.scene) {
+      window.scene.remove(elder.mesh);
+      if (typeof disposeStageGeometry === 'function') disposeStageGeometry(elder.mesh);
+    }
+  });
+  applyClownRouletteResult(elder, result, sceneChanged);
+}
+
+function throwClownDart(): void {
+  const state = clownTheaterState;
+  if (!state || state.phase !== 'aim') return;
+  const canvas = document.getElementById('clown-theater-canvas') as HTMLCanvasElement | null;
+  const w = canvas ? canvas.width : 960;
+  const h = canvas ? canvas.height : 540;
+  const aim = clownTheaterAim(state, w, h);
+  state.phase = 'throw';
+  state.throwAt = state.elapsed;
+  state.dartFrom = { x: state.playerX * w + w * 0.03, y: state.playerY * h - h * 0.05 };
+  state.dartTo = { x: aim.x, y: aim.y };
+  const status = document.getElementById('clown-theater-status');
+  if (status) status.textContent = 'ダーツが飛んだ！';
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.rouletteTick === 'function') window.SFX.rouletteTick();
+}
+
+function openClownTheaterDarts(elder: any): boolean {
+  const modal = document.getElementById('clown-theater-modal');
+  const canvas = document.getElementById('clown-theater-canvas') as HTMLCanvasElement | null;
+  if (!modal || !canvas || !canvas.getContext('2d')) return false;
+  closeClownTheater();
+  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const state: ClownTheaterState = {
+    elder,
+    generation: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
+    raf: 0,
+    lastAt: performance.now(),
+    elapsed: 0,
+    wheelAngle: Math.random() * Math.PI * 2,
+    playerX: 0.31,
+    playerY: 0.76,
+    targetX: null,
+    targetY: null,
+    keys: new Set<string>(),
+    phase: 'aim',
+    throwAt: 0,
+    dartFrom: { x: 0, y: 0 },
+    dartTo: { x: 0, y: 0 },
+    result: null,
+    resultAt: 0,
+    reduced,
+    cleanup: () => {},
+  };
+  clownTheaterState = state;
+  modal.style.display = 'flex';
+  const status = document.getElementById('clown-theater-status');
+  if (status) status.textContent = 'WASD／矢印キー・ドラッグで移動、Z／Spaceで投げる';
+  const throwBtn = document.getElementById('clown-theater-throw') as HTMLButtonElement | null;
+  const cancelBtn = document.getElementById('clown-theater-cancel') as HTMLButtonElement | null;
+  if (throwBtn) throwBtn.disabled = false;
+  if (cancelBtn) cancelBtn.disabled = false;
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'z', 'enter', 'escape'].includes(key)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (key === 'escape') { finishClownTheater(null); return; }
+    if ((key === 'z' || key === ' ' || key === 'enter') && !event.repeat) { throwClownDart(); return; }
+    state.keys.add(key);
+    state.targetX = null;
+    state.targetY = null;
+  };
+  const onKeyUp = (event: KeyboardEvent) => { state.keys.delete(event.key.toLowerCase()); };
+  const pointerToStage = (event: PointerEvent) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width);
+    const y = (event.clientY - rect.top) / Math.max(1, rect.height);
+    state.targetX = Math.max(0.12, Math.min(0.50, x));
+    state.targetY = Math.max(0.58, Math.min(0.94, y));
+  };
+  let dragging = false;
+  const onPointerDown = (event: PointerEvent) => { dragging = true; canvas.setPointerCapture?.(event.pointerId); pointerToStage(event); };
+  const onPointerMove = (event: PointerEvent) => { if (dragging) pointerToStage(event); };
+  const onPointerUp = () => { dragging = false; };
+  const moveButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-clown-move]'));
+  const buttonHandlers: Array<{ el: HTMLButtonElement; down: (e: PointerEvent) => void; up: () => void }> = [];
+  for (const btn of moveButtons) {
+    const dir = btn.dataset.clownMove || '';
+    const down = (event: PointerEvent) => { event.preventDefault(); state.keys.add(dir); state.targetX = null; state.targetY = null; };
+    const up = () => { state.keys.delete(dir); };
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointerleave', up);
+    btn.addEventListener('pointercancel', up);
+    buttonHandlers.push({ el: btn, down, up });
+  }
+  const onThrow = () => throwClownDart();
+  const onCancel = () => finishClownTheater(null);
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+  if (throwBtn) throwBtn.addEventListener('click', onThrow);
+  if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
+  state.cleanup = () => {
+    window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('keyup', onKeyUp, true);
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('pointermove', onPointerMove);
+    canvas.removeEventListener('pointerup', onPointerUp);
+    canvas.removeEventListener('pointercancel', onPointerUp);
+    if (throwBtn) throwBtn.removeEventListener('click', onThrow);
+    if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
+    for (const h of buttonHandlers) {
+      h.el.removeEventListener('pointerdown', h.down);
+      h.el.removeEventListener('pointerup', h.up);
+      h.el.removeEventListener('pointerleave', h.up);
+      h.el.removeEventListener('pointercancel', h.up);
+    }
+  };
+
+  const tick = (now: number) => {
+    if (clownTheaterState !== state) return;
+    const held = (window as any).portraitOrientationBlocked || document.visibilityState === 'hidden';
+    const dt = held ? 0 : Math.max(0, Math.min(0.05, (now - state.lastAt) / 1000));
+    state.lastAt = now;
+    state.elapsed += dt;
+    state.wheelAngle += dt * (state.reduced ? 0.45 : 0.9);
+    if (state.phase === 'aim') {
+      const speed = 0.34;
+      let mx = 0;
+      let my = 0;
+      if (state.keys.has('a') || state.keys.has('arrowleft') || state.keys.has('left')) mx -= 1;
+      if (state.keys.has('d') || state.keys.has('arrowright') || state.keys.has('right')) mx += 1;
+      if (state.keys.has('w') || state.keys.has('arrowup') || state.keys.has('up')) my -= 1;
+      if (state.keys.has('s') || state.keys.has('arrowdown') || state.keys.has('down')) my += 1;
+      if (mx || my) {
+        const len = Math.hypot(mx, my) || 1;
+        state.playerX += mx / len * speed * dt;
+        state.playerY += my / len * speed * 0.72 * dt;
+      } else if (state.targetX !== null && state.targetY !== null) {
+        const dx = state.targetX - state.playerX;
+        const dy = state.targetY - state.playerY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.004) {
+          const step = Math.min(dist, speed * dt);
+          state.playerX += dx / dist * step;
+          state.playerY += dy / dist * step;
+        }
+      }
+      state.playerX = Math.max(0.12, Math.min(0.50, state.playerX));
+      state.playerY = Math.max(0.58, Math.min(0.94, state.playerY));
+    } else if (state.phase === 'throw' && state.elapsed - state.throwAt >= 0.48) {
+      const aim = clownTheaterAim(state, canvas.width, canvas.height);
+      const hitAngle = Math.atan2(state.dartTo.y - aim.cy, state.dartTo.x - aim.cx) - state.wheelAngle;
+      state.result = clownDartResultAtAngle(hitAngle);
+      state.phase = 'result';
+      state.resultAt = state.elapsed;
+      if (status) status.textContent = CLOWN_DART_RESULT_LABELS[state.result];
+      if (throwBtn) throwBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
+    } else if (state.phase === 'result' && state.elapsed - state.resultAt >= 1.25) {
+      finishClownTheater(state.result);
+      return;
+    }
+    drawClownTheater(state);
+    state.raf = requestAnimationFrame(tick);
+  };
+  drawClownTheater(state);
+  state.raf = requestAnimationFrame(tick);
+  if (throwBtn) throwBtn.focus({ preventScroll: true });
+  return true;
+}
+(window as any).openClownTheaterDarts = openClownTheaterDarts;
+
 
 /**
  * ピエロ系の遅延処理キュー (2026/12/16 追加・モーション点検ループ12)。
@@ -10077,32 +10600,14 @@ function updateClownFieldTimers(dt: number): void {
 }
 if (typeof window !== 'undefined') (window as any).updateClownFieldTimers = updateClownFieldTimers;
 
-/** ルーレット演出(結果の文字が回って止まる)を見せてから結果を適用する */
+/** ピエロ劇場で移動してダーツを投げる。DOMが無い抽出環境だけ従来割合で即時判定する。 */
 function runClownRoulette(elder: any): void {
-  const result = rollClownRoulette();
-  const labels: Record<string, string> = { jackpot: '🎉 大当たり！', prize: '🎁 中当たり！', miss: '💥 ハズレ……' };
-  const keys = ['jackpot', 'prize', 'miss'];
-  let step = 0;
-  const totalSteps = 12;
-  const tick = () => {
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.rouletteTick === 'function') window.SFX.rouletteTick();
-    const key = step >= totalSteps - 1 ? result : keys[step % keys.length]!;
-    if (typeof window.showToast === 'function') window.showToast(`ピエロのルーレット…… ${labels[key]}`);
-    step++;
-    if (step < totalSteps) {
-      scheduleClownFieldTimer('roulette', 70 + step * 22, (sceneChanged) => {
-        // 場面が変わっていたら回転表示は出さず、結果だけ適用する
-        if (sceneChanged) applyClownRouletteResult(elder, result, true);
-        else tick();
-      }); // だんだんゆっくり止まる
-    } else {
-      scheduleClownFieldTimer('roulette', 0, (sceneChanged) => applyClownRouletteResult(elder, result, sceneChanged));
-    }
-  };
-  tick();
+  if (openClownTheaterDarts(elder)) return;
+  elder.completed = true;
+  const result = clownDartResultAtAngle(Math.random() * Math.PI * 2);
+  scheduleClownFieldTimer('roulette', 0, (sceneChanged) => applyClownRouletteResult(elder, result, sceneChanged));
 }
-
-function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'miss', sceneChanged: boolean = false): void {
+function applyClownRouletteResult(elder: any, result: ClownDartResult, sceneChanged: boolean = false): void {
   if (result === 'jackpot') {
     const curCoins = typeof window.coins === 'number' ? window.coins : 0;
     const reward = Math.max(40, Math.min(500, curCoins));
@@ -10124,48 +10629,19 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     }
     if (typeof window.saveGame === 'function') window.saveGame(false);
   } else {
-    // 2026/12/10 追加(ユーザー決定): ハズレのうちまれに「悪夢のポップコーンピエロ」が出る。
-    // 赤い幕の登場演出→仲間の警告→フィールドで追ってくる。捕まると戦闘(逃走可能で、
-    // 逃げれば追跡が再開する)。ボスの間のゲートまで逃げ切れば終わる
+    // 2026/12/18 変更(ユーザー依頼): ハズレ・大外れとも即時戦闘にせず、
+    // フィールドへ戻ってピエロとおにごっこする。捕まった時だけ戦闘になる。
     if (sceneChanged) {
-      // 別の場面へ移っていたら戦闘も悪夢登場も始めない(報酬系は上で適用済み)
       if (typeof window.showToast === 'function') window.showToast('ピエロ「あちゃー！ ハズレだよ！」');
       return;
     }
-    const nightmareChance = (typeof NIGHTMARE_CLOWN_CHANCE === 'number') ? NIGHTMARE_CLOWN_CHANCE : 0.25;
-    if (Math.random() < nightmareChance) {
+    if (result === 'nightmare') {
       startNightmareClownStaging(elder);
       return;
     }
-    if (typeof window.showToast === 'function') {
-      window.showToast('ピエロ「あちゃー！ ハズレだよ！ 強い魔物と勝負だ！」');
-    }
-    const enemyTypes = window.ENEMY_TYPES || [];
-    const baseEnemy = enemies.find(e => e && e.alive && !e.isBoss)?.type
-      || enemyTypes[Math.min(enemyTypes.length - 1, Math.max(0, (currentStageNo || 2) * 3 - 1))];
-    if (baseEnemy && typeof (window as any).triggerEncounter === 'function') {
-      const strongType = {
-        ...baseEnemy,
-        name: `凶暴な${baseEnemy.name}`,
-        baseHp: Math.round(baseEnemy.baseHp * 1.35),
-        atk: Math.round(baseEnemy.atk * 1.15),
-      };
-      const specialEnemy = {
-        mesh: null,
-        type: strongType,
-        hp: strongType.baseHp,
-        maxHp: strongType.baseHp,
-        alive: true,
-        rewardCoinMult: 2.2,
-        rewardExpMult: 1.5,
-      };
-      scheduleClownFieldTimer('encounter', 450, () => {
-        (window as any).triggerEncounter(specialEnemy);
-      });
-    }
+    startPopcornClownTag(elder);
   }
 }
-
 /* ---------------------------------------------------------
    悪夢のポップコーンピエロの登場演出と追跡 (2026/12/10 追加)
    赤い幕とタイトル→仲間の警告→フィールドで追ってくる。
@@ -10175,7 +10651,10 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
 let nightmareChaseActive = false;
 let nightmareChaseEnemy: any = null;
 let nightmareChaseElapsed = 0;
+let clownTagKind: 'miss' | 'nightmare' = 'nightmare';
+let clownTagTimeLimit = 75;
 const NIGHTMARE_CHASE_TIME_LIMIT = 75;
+const CLOWN_TAG_TIME_LIMIT = 45;
 
 function nightmareChaseSetVignette(on: boolean): void {
   const el = document.getElementById('chase-vignette');
@@ -10191,14 +10670,52 @@ function nightmareChaseSetVignette(on: boolean): void {
   }
 }
 
+/** おにごっこの開始位置。プレイヤーの隣ではなく、2マスほど離れた空きセルにする。 */
+function clownTagSpawnPosition(elder: any): { x: number; z: number } {
+  const px = player.position.x;
+  const pz = player.position.z;
+  if (typeof worldToCell === 'function' && typeof cellToWorldX === 'function' && typeof cellToWorldZ === 'function') {
+    const pc = worldToCell(px, pz);
+    const used = new Set<string>();
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) used.add(`${pc.r + dr},${pc.c + dc}`);
+    }
+    const cell = findNearbyFreeCell(pc.r, pc.c, used);
+    if (cell) return { x: cellToWorldX(cell.c), z: cellToWorldZ(cell.r) };
+  }
+  const ex = elder && elder.mesh ? elder.mesh.position.x : px + 10;
+  const ez = elder && elder.mesh ? elder.mesh.position.z : pz;
+  const dx = ex - px;
+  const dz = ez - pz;
+  const len = Math.hypot(dx, dz) || 1;
+  return { x: px + dx / len * 10, z: pz + dz / len * 10 };
+}
+
+function startPopcornClownTag(elder: any): void {
+  const allyName = (() => {
+    const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+    const named = fighters.find((f: any) => f && f.name && !f.isTrainer);
+    return named ? named.name : '桜餅';
+  })();
+  const lines = [
+    { name: 'ピエロのポップコーン', text: 'あちゃー！ ハズレだよ！ ぼくとおにごっこだ！' },
+    { name: allyName, text: '捕まると戦いになるよ！ ボスの間のゲートまで逃げ切ろう！' },
+  ];
+  const begin = () => {
+    const pos = clownTagSpawnPosition(elder);
+    spawnClownTagChaser('miss', pos.x, pos.z);
+  };
+  if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
+  else begin();
+}
+
 function startNightmareClownStaging(elder: any): void {
   const curtain = document.getElementById('nightmare-curtain');
   (window as any).nightmareStagingActive = true;
   if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
   if (curtain) curtain.classList.add('open');
-  const spawnAt = elder && elder.mesh
-    ? { x: elder.mesh.position.x, z: elder.mesh.position.z }
-    : { x: player.position.x + 3, z: player.position.z };
+  // 2026/12/18 変更: 会話明けにプレイヤーのすぐ隣から始まらないよう、
+  // おにごっこの開始位置は出現の瞬間に離れた空きセルから決める。
   scheduleClownFieldTimer('staging', 2100, () => {
     if (curtain) curtain.classList.remove('open');
     scheduleClownFieldTimer('staging', 600, () => {
@@ -10213,27 +10730,55 @@ function startNightmareClownStaging(elder: any): void {
         { name: '悪夢のポップコーンピエロ', text: 'ヒャハハ！ ボクと遊ぼうよ！ 逃げてもいいんだよ？' },
         { name: allyName, text: 'かなり強いよ！ ボスの間のゲートまで逃げ切れば大丈夫！' },
       ];
-      const begin = () => spawnNightmareClownChaser(spawnAt.x, spawnAt.z);
+      const begin = () => {
+        const pos = clownTagSpawnPosition(elder);
+        spawnClownTagChaser('nightmare', pos.x, pos.z);
+      };
       if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
       else begin();
     });
   });
 }
 
-function spawnNightmareClownChaser(x: number, z: number): void {
+function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): void {
   if (nightmareChaseActive) return;
-  const stats = (typeof getNightmareClownStatsForStage === 'function')
-    ? getNightmareClownStatsForStage(currentStageNo)
-    : { hp: 900, atk: 40, rewardBaseHp: 900 };
-  const type = {
-    name: '悪夢のポップコーンピエロ', color: 0x8f1420,
-    build: window.buildNightmareClown || window.buildPopcornClown || (() => new THREE.Group()),
-    baseHp: stats.hp, atk: stats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
-    // 2026/12/13 追加: HPを下げても経験値・コインは従来基準のままにする
-    rewardBaseHp: stats.rewardBaseHp,
-    fleeResistance: 0.1, moveName: '悪夢ジャグリング',
-    skillProfile: { role: 'attack', name: '悪夢ジャグリング', dmgMult: 0.9, aoe: true, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '爆ぜるボールを全員に投げつける' },
-  };
+  clownTagKind = kind;
+  clownTagTimeLimit = kind === 'nightmare' ? NIGHTMARE_CHASE_TIME_LIMIT : CLOWN_TAG_TIME_LIMIT;
+  let type: any;
+  let hp: number;
+  if (kind === 'nightmare') {
+    const stats = (typeof getNightmareClownStatsForStage === 'function')
+      ? getNightmareClownStatsForStage(currentStageNo)
+      : { hp: 900, atk: 400, rewardBaseHp: 900 };
+    hp = stats.hp;
+    type = {
+      name: '悪夢のポップコーンピエロ', color: 0x8f1420,
+      build: window.buildNightmareClown || window.buildPopcornClown || (() => new THREE.Group()),
+      baseHp: stats.hp, atk: stats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+      // 2026/12/13 追加: HPを下げても経験値・コインは従来基準のままにする
+      rewardBaseHp: stats.rewardBaseHp,
+      fleeResistance: 0.1, moveName: '悪夢ジャグリング',
+      skillProfile: { role: 'attack', name: '悪夢ジャグリング', dmgMult: 0.9, aoe: true, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '爆ぜるボールを全員に投げつける' },
+    };
+  } else {
+    // 通常ハズレは従来の「強い魔物」の数値倍率を保ち、姿と名前だけピエロにする。
+    const enemyTypes = window.ENEMY_TYPES || [];
+    const baseEnemy = enemies.find(e => e && e.alive && !e.isBoss && !e.clownTag)?.type
+      || enemyTypes[Math.min(enemyTypes.length - 1, Math.max(0, (currentStageNo || 2) * 3 - 1))];
+    if (!baseEnemy) return;
+    hp = Math.round(baseEnemy.baseHp * 1.35);
+    type = {
+      ...baseEnemy,
+      name: 'ピエロのポップコーン',
+      color: 0xffd23f,
+      build: window.buildPopcornClown || baseEnemy.build || (() => new THREE.Group()),
+      baseHp: hp,
+      atk: Math.round(baseEnemy.atk * 1.15),
+      catchMod: 0,
+      uncatchable: true,
+      fleeResistance: 0.1,
+    };
+  }
   const mesh = type.build();
   if (typeof window.enhanceCharacterModel === 'function') {
     window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: 0xff617a, accentIntensity: 0.62 });
@@ -10242,8 +10787,12 @@ function spawnNightmareClownChaser(x: number, z: number): void {
   let markerPlace: { topY: number; scale: number } | null = null;
   if (typeof normalizeFieldBossMesh === 'function') {
     const normalized = normalizeFieldBossMesh(mesh,
-      typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
-      typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
+      kind === 'nightmare'
+        ? (typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1)
+        : 2.7,
+      kind === 'nightmare'
+        ? (typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5)
+        : 3.1);
     labelHeight = normalized.height + 0.5;
     markerPlace = { topY: normalized.topY, scale: normalized.scale };
   } else {
@@ -10262,9 +10811,12 @@ function spawnNightmareClownChaser(x: number, z: number): void {
   }
   nightmareChaseEnemy = {
     mesh, type,
-    hp: stats.hp, maxHp: stats.hp,
+    hp, maxHp: hp,
     alive: true,
-    isNightmareClown: true,
+    clownTag: true,
+    clownTagKind: kind,
+    chaseStartAt: performance.now() + 1200,
+    isNightmareClown: kind === 'nightmare',
     isGuardBoss: false,
     wasChasing: true,
     visionRange: 999,
@@ -10279,9 +10831,9 @@ function spawnNightmareClownChaser(x: number, z: number): void {
     chasePathTimer: 0,
     eventGroupSize: 1,
     alertMarkerOn: true,
-    rewardCoinMult: 6,
-    rewardExpMult: 3,
-    displayLevel: rollDisplayLevelForStage(currentStageNo || 2, true),
+    rewardCoinMult: kind === 'nightmare' ? 6 : 2.2,
+    rewardExpMult: kind === 'nightmare' ? 3 : 1.5,
+    displayLevel: rollDisplayLevelForStage(currentStageNo || 2, kind === 'nightmare'),
     labelHeight,
   };
   enemies.push(nightmareChaseEnemy);
@@ -10292,11 +10844,14 @@ function spawnNightmareClownChaser(x: number, z: number): void {
   nightmareChaseElapsed = 0;
   nightmareChaseSetVignette(true);
   if (typeof window.showToast === 'function') {
-    window.showToast('悪夢のポップコーンピエロが追ってくる！ ボスの間のゲートまで逃げて！', { duration: 4200 });
+    window.showToast(kind === 'nightmare'
+      ? '悪夢のポップコーンピエロが追ってくる！ ボスの間のゲートまで逃げて！'
+      : 'ピエロが追ってくる！ 捕まると戦いだよ！ ボスの間のゲートまで逃げて！', { duration: 4200 });
   }
 }
 
 function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void {
+  const kind = clownTagKind;
   nightmareChaseActive = false;
   nightmareChaseSetVignette(false);
   if (nightmareChaseEnemy) {
@@ -10321,10 +10876,10 @@ function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void 
   }
   if (typeof window.showToast === 'function') {
     window.showToast(clearedBy === 'escape'
-      ? '逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……'
+      ? (kind === 'nightmare' ? '逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……' : '逃げ切った！ ピエロは幕の向こうへ消えた……')
       : clearedBy === 'timeout'
         ? 'ピエロはあきらめて、幕の向こうへ消えた……'
-        : '悪夢のピエロを倒した！', { duration: 4200 });
+        : (kind === 'nightmare' ? '悪夢のピエロを倒した！' : 'ピエロを倒した！'), { duration: 4200 });
   }
 }
 
@@ -10336,7 +10891,7 @@ function updateNightmareClownChase(dt: number): void {
   if (battleState) return;
   if (!nightmareChaseEnemy || !nightmareChaseEnemy.alive) { finishNightmareChase('defeat'); return; }
   nightmareChaseElapsed += dt;
-  if (nightmareChaseElapsed >= NIGHTMARE_CHASE_TIME_LIMIT) { finishNightmareChase('timeout'); return; }
+  if (nightmareChaseElapsed >= clownTagTimeLimit) { finishNightmareChase('timeout'); return; }
   if (bossGate && bossGate.x !== null && bossGate.z !== null) {
     const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
     if (gateDist < 3.4) finishNightmareChase('escape');
@@ -10347,6 +10902,8 @@ window.nightmareClownChaseState = () => ({
   active: nightmareChaseActive,
   enemyAlive: !!(nightmareChaseEnemy && nightmareChaseEnemy.alive),
   elapsed: nightmareChaseElapsed,
+  kind: clownTagKind,
+  timeLimit: clownTagTimeLimit,
 });
 
 function maybeSpawnMysteryElder(cols: number, rows: number): void {
@@ -10412,33 +10969,16 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
         const opened = window.openConfirmDialog({
-          message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！ たまに、とんでもないのが出るから気をつけてね！」',
-          yesLabel: 'ルーレットを回す',
+          message: 'ピエロのポップコーン「やっほー！ ピエロ劇場でダーツ運試し、やってくかい？ 舞台を動いて回る的を狙うんだ。大当たりはコイン倍増、中当たりはきずぐすり、ハズレはぼくとおにごっこだよ！ 大外れは、とんでもないのが追ってくるから気をつけてね！」',
+          yesLabel: '劇場でダーツを投げる',
           noLabel: 'やめておく',
           initialFocus: 'no',
           keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 近づくと出る確認のため、決定キーの誤爆で強い魔物戦にならないよう安全側を初期選択にする
           onYes: () => {
             elder.promptOpen = false;
-            elder.completed = true;
             if (typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
             runClownRoulette(elder);
-            scheduleClownFieldTimer('cleanup', 1600, (sceneChanged) => {
-              // 2026/12/16 修正(モーション点検ループ32): ルーレットは
-              // 合計約2.2秒かかるのに、ピエロだけ1.6秒で二値消失して
-              // 結果表示の途中から姿が無かった。共通フェード(0.6秒)で
-              // 結果の頃に薄れて消す(抽選・報酬・待ち時間は不変)。
-              // 場面が変わっていたら場面片付けで破棄済みなので触らない。
-              if (sceneChanged || !elder.mesh) return;
-              elder.fading = true;
-              if (typeof beginEnemyMeshFadeOut === 'function') {
-                beginEnemyMeshFadeOut(elder.mesh);
-              } else if (window.scene) {
-                window.scene.remove(elder.mesh);
-                if (typeof disposeStageGeometry === 'function') disposeStageGeometry(elder.mesh);
-              }
-            });
-          },
-          onNo: () => {
+          },          onNo: () => {
             elder.promptOpen = false;
             elder.promptAnswered = true;
           },

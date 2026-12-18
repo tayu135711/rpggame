@@ -161,6 +161,32 @@
   </div>
 </div>
 
+<!-- ピエロ劇場ダーツ (2026/12/18 ユーザー依頼): 劇場の舞台を移動して
+     回るルーレットの的へダーツを投げる。表示中は .modal-overlay として
+     フィールド時間が止まる。描画は js/maze-generate.ts の Canvas 2D。 -->
+<div id="clown-theater-modal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="clown-theater-title">
+  <div id="clown-theater-box">
+    <div id="clown-theater-head">
+      <div id="clown-theater-title">🎪 ピエロ劇場ダーツ</div>
+      <div id="clown-theater-guide">舞台を移動して狙いを合わせて、ダーツを投げよう！</div>
+    </div>
+    <canvas id="clown-theater-canvas" width="960" height="540" aria-label="ピエロ劇場の舞台。回る的へダーツを投げる"></canvas>
+    <div id="clown-theater-controls">
+      <div id="clown-theater-move" aria-label="舞台での移動">
+        <button class="btn clown-theater-move-btn" type="button" data-clown-move="left" aria-label="左へ移動">◀</button>
+        <button class="btn clown-theater-move-btn" type="button" data-clown-move="up" aria-label="奥へ移動">▲</button>
+        <button class="btn clown-theater-move-btn" type="button" data-clown-move="down" aria-label="手前へ移動">▼</button>
+        <button class="btn clown-theater-move-btn" type="button" data-clown-move="right" aria-label="右へ移動">▶</button>
+      </div>
+      <div id="clown-theater-status" role="status" aria-live="polite">WASD／矢印キー・ドラッグで移動、Z／Spaceで投げる</div>
+      <div id="clown-theater-actions">
+        <button class="btn" id="clown-theater-cancel" type="button">やめる</button>
+        <button class="btn btn-danger" id="clown-theater-throw" type="button">🎯 ダーツを投げる</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ========================================================
      HUD (フィールド操作ガイド)
 ======================================================== -->

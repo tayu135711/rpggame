@@ -2872,8 +2872,12 @@ function animate() {
         // 迷路の壁を考慮した最短経路(BFS)でプレイヤーを追う。戦闘直後の猶予中は止まる。
         // 2026/12/13 追加: 壁ミミック(板チョコ)は chaseEventSpeed で逃げ切れない速さを
         // 指定し、chaseStartAt までの溜めの間は動かない(姿が出ても即戦闘にしない)。
-        // 指定が無い亡霊・ピエロ・寄せた敵は従来どおり4.35。
-        const CHASE_EVENT_SPEED = (typeof e.chaseEventSpeed === 'number') ? e.chaseEventSpeed : 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
+        // 指定が無い亡霊・寄せた敵は従来どおり4.35。
+        // 2026/12/18 変更(ユーザー依頼): ピエロおにごっこはプレイヤーと
+        // 同じ基本速度にする。ダッシュは逃げる側の手段として残す。
+        const CHASE_EVENT_SPEED = e.clownTag
+          ? PLAYER_SPEED
+          : (typeof e.chaseEventSpeed === 'number') ? e.chaseEventSpeed : 4.35;
         e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
           e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);

@@ -2305,7 +2305,17 @@ function startBattle(enemy: BattleEnemy): void {
           const exStage = isExBoss && typeof EX_STAGES !== 'undefined'
             ? EX_STAGES[(enemy as any).exIdx] : null;
           const name = exStage ? exStage.name : ((enemy as any)?.type?.name || '');
-          return name ? { name, title: text.title, quote: text.quote } : null;
+          if (!name) return null;
+          // 顔アイコン (2026/12/18 追加): 既存の図鑑アイコン撮影
+          // (getMonsterTypeIconUrl、party.ts)を流用し、名前・肩書き・一言と
+          // セットで出す。新規素材は使わない。撮影に失敗したら文字だけ出す。
+          let iconUrl = '';
+          try {
+            if ((enemy as any).type && typeof (window as any).getMonsterTypeIconUrl === 'function') {
+              iconUrl = (window as any).getMonsterTypeIconUrl((enemy as any).type, !!(enemy as any).isPhase2) || '';
+            }
+          } catch (e) { iconUrl = ''; }
+          return { name, title: text.title, quote: text.quote, iconUrl };
         })();
         const showCardThen = (next: () => void) => {
           if (!bossCardText) { next(); return; }
@@ -2760,7 +2770,7 @@ function hideBossIntroCard(): void {
   bossIntroCardGeneration++;
   bossIntroCardFinish = null;
   const el = document.getElementById('boss-intro-card');
-  if (el) el.classList.remove('show', 'leaving', 'short', 'reduced');
+  if (el) el.classList.remove('show', 'leaving', 'short', 'reduced', 'no-face');
 }
 
 /**
@@ -2768,7 +2778,7 @@ function hideBossIntroCard(): void {
  * 要素が無い環境(抽出テスト等)では何も出さずにすぐ onDone を呼ぶ。
  */
 function showBossIntroCard(
-  card: { name: string; title: string; quote: string },
+  card: { name: string; title: string; quote: string; iconUrl?: string },
   opts: { short?: boolean },
   onDone: () => void,
 ): void {
@@ -2783,6 +2793,13 @@ function showBossIntroCard(
   if (nameEl) nameEl.textContent = card.name;
   if (titleEl) titleEl.textContent = card.title || '';
   if (quoteEl) quoteEl.textContent = card.quote ? `「${card.quote}」` : '';
+  const faceImgEl = document.getElementById('boss-intro-card-face-img') as HTMLImageElement | null;
+  const hasFace = !!(card.iconUrl && faceImgEl);
+  if (faceImgEl) {
+    if (hasFace) { faceImgEl.src = card.iconUrl as string; faceImgEl.alt = card.name; }
+    else { faceImgEl.removeAttribute('src'); faceImgEl.alt = ''; }
+  }
+  el.classList.toggle('no-face', !hasFace);
   el.classList.toggle('short', !!opts.short);
   el.classList.toggle('reduced', reduced);
   bossIntroCardShownAt = performance.now();
@@ -2797,7 +2814,7 @@ function showBossIntroCard(
     el.classList.add('leaving');
     portraitHeldTimeout(() => {
       if (gen !== bossIntroCardGeneration) return;
-      el.classList.remove('show', 'leaving', 'short', 'reduced');
+      el.classList.remove('show', 'leaving', 'short', 'reduced', 'no-face');
     }, 200);
     onDone();
   };

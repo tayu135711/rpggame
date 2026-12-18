@@ -534,17 +534,24 @@ async function run() {
         await expectNever(async () => mock.putCount() !== before + 1, 600) && mock.putCount() === before + 1,
         `count=${mock.putCount()}`);
     }
-    // revision_conflict は従来どおり競合として扱う(更新必須と混同しない)
+    // revision_conflict は競合として自動解決する(更新必須と混同しない)。
+    // 2026/12/18: 選択画面は出さず、実質差が無ければ保存された続きに寄せる
     ev('cloudCommStopped = false; cloudUpdateRequiredShown = false; cloudConflictPending = false; cloudLatestSaveData = null; cloudLastSyncedSaveData = null; cloudPermanentFailSaveData = null; cloudRetryAt = 0;');
     ev("closeConfirmDialog()");
     mock.setPutError(null);
     mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_V4, revision: 5 });
     await ev('cloudSyncNow(true)');
-      await waitSyncQuiet();
-    // 競合の選択が出ることを処理完了の合図として待ってから、同期停止になっていないことを見る
-    await waitUntil('revision_conflict: 競合の選択が出る', async () => bodyText().includes('どちらの続きから遊びますか'));
+    // 自動解決の完了(競合が解けて同期済みになる)を合図として待ってから見る。
+    // ローカルは移行で保存日時が新しくなり、進み具合は同じためこの端末が使われる
+    await waitUntil('revision_conflict: 自動解決で同期済みになる', async () =>
+      ev('cloudConflictPending') === false && ev('cloudStatus') === 'synced');
     check('revision_conflict: 同期停止にならない', ev('cloudCommStopped') === false);
-    check('revision_conflict: 競合の選択が出る', bodyText().includes('どちらの続きから遊びますか'), toastText());
+    check('revision_conflict: 競合の選択画面が出ない', !bodyText().includes('どちらの続きから遊びますか'), toastText());
+    check('revision_conflict: サーバー側の内容も保たれる(coins 100・未知項目保持)',
+      JSON.parse(mock.playerSave('player-1').save).coins === 100
+      && JSON.parse(mock.playerSave('player-1').save).futureFieldX.note === 'keep-me');
+    check('revision_conflict: 内容が保たれる(coins 100・未知項目保持)',
+      JSON.parse(localSave()).coins === 100 && JSON.parse(localSave()).futureFieldX.note === 'keep-me');
   }
 
   console.log(failed === 0 ? `${caseName}: 合格` : `${caseName}: ${failed}件不合格`);

@@ -20981,6 +20981,7 @@ button.nt-testimony { width: 100%; text-align: left; font: inherit; color: inher
   #village-shop-modal .vt-shop-box > div:last-child { position: sticky; bottom: 0; background: var(--ink); padding: 4px 0 2px; margin-top: 4px !important; }
   .ship-perf-title { display: none; }
   #ship-parts-perf .ship-perf-row { padding: 0; line-height: 1.35; }
+}
 /* 2026/12/18 スマホ横持ち点検(740x360 / 高さ300想定): 図鑑・パーティ・ボックス・そうびで
    見出し類が高さを使い切り、一覧が細い帯しか見えなかったため、低い横画面だけ詰める。
    数値・判定・報酬・解放条件・セーブ形式は不変。タップ対象は40pxを下回らせない。 */

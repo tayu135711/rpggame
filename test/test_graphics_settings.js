@@ -145,6 +145,13 @@ check('雰囲気の後処理は、必要になるまで後処理の列に加え�
 check('ブルームも雰囲気もなしの時だけ、後処理を使わない直接描画に切り替える', /gfxSettings\.bloom === 'off' && gfxSettings\.look === 'off'/.test(gfxSrc));
 check('設定画面のボックスが画面の高さからはみ出さない(余白ぶんを引いた上限)', /#audio-settings-box \{ max-height: calc\(min\(920px, 92vh\) - 52px\)/.test(read('css/style.css')));
 
+check('低高さの横画面では設定モーダルを画面いっぱいまで広げ、見出しを詰めて項目の表示高さを確保する(スマホ横持ち点検)',
+  /@media \(max-height: 520px\) \{[\s\S]*?#audio-settings-box \{ max-height: calc\(100dvh - 16px\); padding: 10px 16px 12px; \}[\s\S]*?#audio-settings-box \.appearance-kicker \{ display: none; \}/.test(read('css/style.css')));
+check('低高さでも設定タブ・とじる・引き継ぎの折りたたみ見出しはタップ対象40px以上を維持する',
+  /#settings-tabs \.cooking-tab \{ min-height: 40px;/.test(read('css/style.css'))
+  && /#audio-settings-box > \.audio-settings-close \{ min-height: 40px;/.test(read('css/style.css'))
+  && /#cloud-settings-section summary, #file-backup-details summary \{\s*min-height: 40px;/.test(read('css/style.css')));
+
 console.log('\n[audio] 保存された音量が無い初回起動');
 const audioSrc = read('js/audio.ts');
 const fn = audioSrc.match(/function readStoredAudioVolume[\s\S]*?\n\}/)[0];

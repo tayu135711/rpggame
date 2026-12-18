@@ -190,7 +190,7 @@ function updateIslandAtmosphere(dt: number): void {
       ? (window as any).getScreenShakeScale() : 1;
     const reduced = !!(window.matchMedia
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    islandGrassBlades.setWindStrength(reduced ? 0.03 : 0.12 * Math.max(0.25, shakeScale));
+    islandGrassBlades.setWindStrength(reduced ? 0.015 : 0.06 * Math.max(0.25, shakeScale));
     islandGrassBlades.update(islandAtmosphereTime);
   }
 }

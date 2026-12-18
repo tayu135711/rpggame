@@ -10299,7 +10299,7 @@ function drawClownTheater(state: ClownTheaterState): void {
   for (let i = 0; i < 3; i++) {
     ctx.beginPath();
     ctx.arc(clownX, bodyTop + h * (0.14 + i * 0.11), w * 0.009, 0, Math.PI * 2);
-    ctx.fillStyle = ['#ffd23f', '#59c7e8', '#ef7aa5'][i];
+    ctx.fillStyle = ['#ffd23f', '#59c7e8', '#ef7aa5'][i] || '#ffd23f';
     ctx.fill(); ctx.stroke();
   }
   // 顔と帽子

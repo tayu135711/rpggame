@@ -158,5 +158,10 @@ check('画面全体のゆれだけ止め、歩くキャラの弾みは残す',
   cssSrc.includes('.nutrition-trial-box.nt-shaking { animation: none; }')
     && !cssSrc.includes('.nt-field-player.walking { animation: none; }'));
 
+check('スマホ横持ちでタップ対象は40px以上(やめる・証言・十字ボタン)',
+  cssSrc.includes('.nutrition-trial-quit { flex: none; min-height: 40px;')
+    && cssSrc.includes('button.nt-testimony { width: 100%; min-height: 40px;')
+    && !cssSrc.includes('repeat(3, 34px)'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

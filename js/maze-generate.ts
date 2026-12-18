@@ -10645,14 +10645,15 @@ function applyClownRouletteResult(elder: any, result: ClownDartResult, sceneChan
 /* ---------------------------------------------------------
    悪夢のポップコーンピエロの登場演出と追跡 (2026/12/10 追加)
    赤い幕とタイトル→仲間の警告→フィールドで追ってくる。
-   捕まると戦闘(逃走可能。逃げれば追跡再開)。ボスの間のゲートまで
-   逃げ切るか、75秒逃げ続ければ消える。倒せば豪華な報酬。
+   捕まると戦闘(逃走可能。逃げれば追跡再開)。次の階へ行って
+   逃げ切れば消える(無限逃走防止に時間上限も残す)。倒せば豪華な報酬。
 --------------------------------------------------------- */
 let nightmareChaseActive = false;
 let nightmareChaseEnemy: any = null;
 let nightmareChaseElapsed = 0;
 let clownTagKind: 'miss' | 'nightmare' = 'nightmare';
 let clownTagTimeLimit = 75;
+let clownTagStartFloorIdx = 0; // おにごっこ開始時の階。次の階へ行けば逃げ切り
 const NIGHTMARE_CHASE_TIME_LIMIT = 75;
 const CLOWN_TAG_TIME_LIMIT = 45;
 
@@ -10699,7 +10700,7 @@ function startPopcornClownTag(elder: any): void {
   })();
   const lines = [
     { name: 'ピエロのポップコーン', text: 'あちゃー！ ハズレだよ！ ぼくとおにごっこだ！' },
-    { name: allyName, text: '捕まると戦いになるよ！ ボスの間のゲートまで逃げ切ろう！' },
+    { name: allyName, text: '捕まると戦いになるよ！ 次の階まで逃げ切ろう！' },
   ];
   const begin = () => {
     const pos = clownTagSpawnPosition(elder);
@@ -10728,7 +10729,7 @@ function startNightmareClownStaging(elder: any): void {
       const lines = [
         { name: allyName, text: 'ヤバそうなヤツに出会ったよ！ あれは…サーカスの悪夢だ！' },
         { name: '悪夢のポップコーンピエロ', text: 'ヒャハハ！ ボクと遊ぼうよ！ 逃げてもいいんだよ？' },
-        { name: allyName, text: 'かなり強いよ！ ボスの間のゲートまで逃げ切れば大丈夫！' },
+        { name: allyName, text: 'かなり強いよ！ 次の階まで逃げ切れば大丈夫！' },
       ];
       const begin = () => {
         const pos = clownTagSpawnPosition(elder);
@@ -10744,6 +10745,7 @@ function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): 
   if (nightmareChaseActive) return;
   clownTagKind = kind;
   clownTagTimeLimit = kind === 'nightmare' ? NIGHTMARE_CHASE_TIME_LIMIT : CLOWN_TAG_TIME_LIMIT;
+  clownTagStartFloorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : 0;
   let type: any;
   let hp: number;
   if (kind === 'nightmare') {
@@ -10845,8 +10847,8 @@ function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): 
   nightmareChaseSetVignette(true);
   if (typeof window.showToast === 'function') {
     window.showToast(kind === 'nightmare'
-      ? '悪夢のポップコーンピエロが追ってくる！ ボスの間のゲートまで逃げて！'
-      : 'ピエロが追ってくる！ 捕まると戦いだよ！ ボスの間のゲートまで逃げて！', { duration: 4200 });
+      ? '悪夢のポップコーンピエロが追ってくる！ 次の階まで逃げて！'
+      : 'ピエロが追ってくる！ 捕まると戦いだよ！ 次の階まで逃げて！', { duration: 4200 });
   }
 }
 
@@ -10889,13 +10891,13 @@ function updateNightmareClownChase(dt: number): void {
   if (currentMapMode !== 'stage') { finishNightmareChase('timeout'); return; }
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
+  // 2026/12/18 ユーザー決定: 次の階へ行って逃げ切れたらピエロはいなくなる。
+  // 階移動で敵一覧が作り直されても「倒した」扱いにしないよう先に判定する。
+  const floorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : clownTagStartFloorIdx;
+  if (floorIdx !== clownTagStartFloorIdx) { finishNightmareChase('escape'); return; }
   if (!nightmareChaseEnemy || !nightmareChaseEnemy.alive) { finishNightmareChase('defeat'); return; }
   nightmareChaseElapsed += dt;
   if (nightmareChaseElapsed >= clownTagTimeLimit) { finishNightmareChase('timeout'); return; }
-  if (bossGate && bossGate.x !== null && bossGate.z !== null) {
-    const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
-    if (gateDist < 3.4) finishNightmareChase('escape');
-  }
 }
 window.updateNightmareClownChase = updateNightmareClownChase;
 window.nightmareClownChaseState = () => ({

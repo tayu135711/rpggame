@@ -2095,7 +2095,9 @@ function renderBoxRoster(justSwitched = false) { // loop55島: タブ切替の�
   renderDenpaRosterView(undefined, false, justSwitched);
   // 2026/12/18 追加(冷蔵庫仕様): 初めて冷蔵庫を開いたときだけ期限探しの案内を1回出す。
   // フラグは既存の案内と同じ storyFlags(セーブに残る。新しいセーブ項目は増やさない)
-  if (typeof storyFlags !== 'undefined' && !storyFlags.seenFridgeExpiryGuide) {
+  // ユーザーがボックスへ切り替えたとき(justSwitched)だけ。セーブ復元時の再描画で
+  // 案内と保存が走ると、復元の控え(_backup)が読み込んだ内容で上書きされてしまう。
+  if (justSwitched && typeof storyFlags !== 'undefined' && !storyFlags.seenFridgeExpiryGuide) {
     storyFlags.seenFridgeExpiryGuide = true;
     fridgeSave();
     if (typeof showToast === 'function') {

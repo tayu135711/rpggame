@@ -79,6 +79,8 @@ check('島帰還でカビ感染が走る(openIslandOverlay の tickAllFreshness 
 check('感染は島の外から戻ったときだけ(開き直し・つづきからでは広がらない)',
   islandStage.includes('const wasIslandOpenBeforeReturn = islandOverlayOpen;')
   && islandStage.includes('if (!wasIslandOpenBeforeReturn'));
+check('初回案内はユーザーがボックスへ切り替えたときだけ(復元時の再描画で保存しない)',
+  read('js/island-dex.ts').includes('if (justSwitched && typeof storyFlags'));
 check('このテストが npm test に入っている', (pkg.scripts.test || '').includes('test/test_fridge_wrap_1218.js'));
 
 // ---------- fridge.ts を実コードで読み込む ----------

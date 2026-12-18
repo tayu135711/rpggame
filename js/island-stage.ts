@@ -4818,8 +4818,13 @@ function applyFeatureFlagsToStageSelect(): void {
   const flags = window.FEATURE_FLAGS || {};
   const exTab = document.getElementById('tab-stage-ex');
   const eventTab = document.getElementById('tab-stage-event');
-  if (exTab) exTab.style.display = flags.exStages ? '' : 'none';
-  if (eventTab) eventTab.style.display = flags.eventStages ? '' : 'none';
+  // 2026/12/18: 試練・イベントタブは解放されるまで表示しない(未解放ステージ非表示と統一)
+  const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
+  const exUnlocked = !!(st10 && st10.unlocked);
+  const eventUnlocked = typeof EVENT_STAGE_NUMBERS !== 'undefined'
+    && EVENT_STAGE_NUMBERS.some(no => typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
+  if (exTab) exTab.style.display = flags.exStages && exUnlocked ? '' : 'none';
+  if (eventTab) eventTab.style.display = flags.eventStages && eventUnlocked ? '' : 'none';
   if (!flags.exStages) {
     const exShortcut = document.getElementById('btn-open-ex-stage-select');
     if (exShortcut) exShortcut.style.display = 'none';

@@ -51,10 +51,10 @@ check('ステージ12は勝手に開かない', runReconcile({ exStages: false }
 check('flags が無くても(未定義でも)落ちない', (() => { try { runReconcile(undefined, mk(true, false)); return true; } catch (e) { return false; } })());
 
 console.log('\n[applyFeatureFlagsToStageSelect] ステージ選択画面の入口');
-function runApply(flags) {
+function runApply(flags, unlocked = true) {
   const els = {};
   ['tab-stage-ex', 'tab-stage-event', 'btn-open-ex-stage-select'].forEach(id => { els[id] = { style: { display: 'block' } }; });
-  const c = { window: { FEATURE_FLAGS: flags }, document: { getElementById: (id) => els[id] || null } };
+  const c = { window: { FEATURE_FLAGS: flags }, document: { getElementById: (id) => els[id] || null }, STAGES: [{ no: 10, unlocked }], EVENT_STAGE_NUMBERS: [101], isEventStageUnlocked: () => unlocked };
   vm.createContext(c);
   vm.runInContext(strip('apply.ts', applySrc) + '\napplyFeatureFlagsToStageSelect();', c);
   return els;
@@ -65,6 +65,11 @@ e = runApply({ exStages: true, eventStages: false });
 check('EXだけ出す: エクストラのタブは出て、イベントは隠れる', e['tab-stage-ex'].style.display === '' && e['tab-stage-event'].style.display === 'none');
 e = runApply({ exStages: false, eventStages: true });
 check('イベントだけ出す: イベントのタブは出て、エクストラは隠れる', e['tab-stage-event'].style.display === '' && e['tab-stage-ex'].style.display === 'none');
+
+e = runApply({ exStages: true, eventStages: true }, false);
+check('未解放: 試練・イベントタブは表示しない', e['tab-stage-ex'].style.display === 'none' && e['tab-stage-event'].style.display === 'none');
+e = runApply({ exStages: true, eventStages: true }, true);
+check('解放後: 試練・イベントタブを表示する', e['tab-stage-ex'].style.display === '' && e['tab-stage-event'].style.display === '');
 
 console.log('\n[配線] 入口のガード・一覧・解放の連動');
 check('エクストラのタブのクリックは、隠している間は何もしない', /tabStageExEl\.addEventListener\('click', \(\) => \{\n\s*if \(!window\.FEATURE_FLAGS\?\.exStages\) return;/.test(stageSrc));

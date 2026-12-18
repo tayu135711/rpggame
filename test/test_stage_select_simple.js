@@ -13,7 +13,7 @@ function check(name, cond) {
 }
 check('余分な表示を隠す', css.includes('#stage-select-status-hud,')
   && css.includes('#stage-preview-enemies,')
-  && css.includes('#stage-detail-party-wrap,'));
+  && css.includes('#stage-detail-party-wrap {') && !css.includes('#stage-detail-scene-preview { display: none'));
 check('説明は短く切る', css.includes('#stage-detail-desc {') && css.includes('-webkit-line-clamp: 3'));
 check('未解放ステージは一覧に出さない', stage.includes('if (!st.unlocked) return;'));
 check('CSSの波括弧が釣り合っている', css.split('{').length === css.split('}').length);

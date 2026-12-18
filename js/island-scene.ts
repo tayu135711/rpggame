@@ -184,15 +184,6 @@ function updateIslandAtmosphere(dt: number): void {
     ripple.mesh.position.z = Math.sin(ripple.angle) * (ripple.radius + drift);
   });
   updateIslandOcclusionFade(dt);
-  // 島の草の風。動きを減らす設定（画面のゆれ・reduced-motion）では弱める
-  if (typeof islandGrassBlades !== 'undefined' && islandGrassBlades) {
-    const shakeScale = (typeof (window as any).getScreenShakeScale === 'function')
-      ? (window as any).getScreenShakeScale() : 1;
-    const reduced = !!(window.matchMedia
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    islandGrassBlades.setWindStrength(reduced ? 0.015 : 0.06 * Math.max(0.25, shakeScale));
-    islandGrassBlades.update(islandAtmosphereTime);
-  }
 }
 (window as any).updateIslandAtmosphere = updateIslandAtmosphere;
 
@@ -409,14 +400,7 @@ const islandGrass = new THREE.Mesh(
 islandGrass.position.y = -0.11; // 砂浜よりわずかに高くZファイティング回避
 islandGrass.receiveShadow = true;
 islandScene.add(islandGrass);
-
-// 島の草（試作。2026/12/18追加）: InstancedMeshで3000枚を1回の描画で揺らす。
-// 配置は広場と建物を避けた環状エリアだけ。見た目だけの部品で、
-// 数値・判定・報酬・解放条件・セーブ形式には触らない。
-const islandGrassBlades = (typeof (window as any).createIslandGrass === 'function')
-  ? (window as any).createIslandGrass()
-  : null;
-if (islandGrassBlades) islandScene.add(islandGrassBlades.mesh);
+// 島の草は実機指摘（気持ち悪い）で外し、フィールドへ移した（js/field-grass.ts）。
 
 // 広場 (石畳。ガチャ/パーティの建物と噴水を囲む中央エリア)
 // ※ 以前は草地の表面(y=0.03)とぴったり同じ高さでZファイティング(ちらつき)していたため、

@@ -65,7 +65,9 @@ check('開始直後は溜めがあり、離れた空きセルから始まる',
 check('通常ハズレ45秒・大外れ75秒で逃げ切れる',
   maze.includes('const CLOWN_TAG_TIME_LIMIT = 45;')
   && maze.includes('const NIGHTMARE_CHASE_TIME_LIMIT = 75;')
-  && maze.includes('ボスの間のゲートまで逃げて'));
+  && maze.includes('次の階まで逃げて')
+  && maze.includes('floorIdx !== clownTagStartFloorIdx')
+  && maze.includes('clownTagStartFloorIdx'));
 check('大外れピエロのこうげき400で通常ダメージ平均約300',
   config.includes('const NIGHTMARE_CLOWN_ATK = 400;')
   && Math.round(400 * 0.75) === 300);

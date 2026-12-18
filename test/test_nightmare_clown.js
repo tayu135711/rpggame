@@ -66,9 +66,9 @@ check('赤い幕とタイトルの登場演出がある', read('index.html').inc
   && read('css/style.css').includes('.nightmare-curtain-panel')
   && maze.includes('startNightmareClownStaging'));
 check('演出中は操作が止まる', read('js/main.ts').includes('nightmareStagingActive'));
-check('フィールドで追ってくる(経路追跡・ゲートで逃げ切り)', maze.includes('chaseEvent: true')
+check('フィールドで追ってくる(経路追跡・次の階で逃げ切り)', maze.includes('chaseEvent: true')
   && maze.includes('NIGHTMARE_CHASE_TIME_LIMIT = 75')
-  && maze.includes('ボスの間のゲートまで逃げ切れば大丈夫'));
+  && maze.includes('次の階まで逃げ切れば大丈夫'));
 check('戦闘は逃走可能で、逃げれば追跡が再開する', maze.includes('fleeableEvent: true'));
 check('劇場ダーツの案内でも警告する', maze.includes('大外れは、とんでもないのが追ってくるから気をつけてね！'));
 check('報酬はコイン×6・経験値×3', maze.includes("rewardCoinMult: kind === 'nightmare' ? 6 : 2.2") && maze.includes("rewardExpMult: kind === 'nightmare' ? 3 : 1.5"));

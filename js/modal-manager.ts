@@ -612,6 +612,13 @@ function closeAllVisibleOverlays(): number {
       closed++;
       continue;
     }
+    // ピエロ劇場は display を直接消すとキー入力リスナー・rAF が残るため、
+    // 必ず「やめる」と同じ閉じ経路を通す(投げる前ならイベント未消費)。
+    if (e.id === 'clown-theater-modal' && typeof (window as any).cancelClownTheater === 'function') {
+      (window as any).cancelClownTheater();
+      closed++;
+      continue;
+    }
     const closeBtn = e.querySelector<HTMLElement>('button[id$="-close"], [data-close], .modal-close');
     if (closeBtn && closeBtn.offsetParent !== null) {
       closeBtn.click();

@@ -125,9 +125,9 @@ for (const [file, id, label] of safeConfirms) {
     removeBlocks === 2 && (decoSrc.match(/keyboardFollowsFocus: true/g) || []).length >= 2);
   check('家具かたづけ確認に家具名が出る', decoSrc.includes('itemDef.label') && decoSrc.includes('持ち物に戻ります'));
   const mazeSrc = read('js/maze-generate.ts');
-  const r = mazeSrc.indexOf("yesLabel: 'ルーレットを回す'");
+  const r = mazeSrc.indexOf("yesLabel: '劇場でダーツを投げる'");
   const rb = mazeSrc.slice(r, r + 400);
-  check('ルーレット確認: 安全側初期選択',
+  check('劇場ダーツ確認: 安全側初期選択',
     rb.includes("initialFocus: 'no'") && rb.includes('keyboardFollowsFocus: true'));
 }
 

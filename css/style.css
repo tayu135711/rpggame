@@ -1014,6 +1014,97 @@ textarea,
   text-shadow: 3px 3px 0 var(--ink), 0 0 22px color-mix(in srgb, var(--red) 70%, transparent);
 }
 
+/* ピエロ劇場ダーツ (2026/12/18): 一画面で舞台・的・操作を全部見せる */
+#clown-theater-modal {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 2);
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 8, 18, 0.72);
+  padding: 10px;
+  box-sizing: border-box;
+}
+#clown-theater-box {
+  width: min(1040px, 98vw);
+  max-height: calc(100dvh - 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--red) 48%, var(--ink)), var(--ink));
+  box-shadow: 5px 7px 0 rgba(34, 22, 32, 0.55);
+  color: var(--cream);
+}
+#clown-theater-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#clown-theater-title {
+  font-size: clamp(19px, 3.4vw, 30px);
+  font-weight: 950;
+  letter-spacing: 0.04em;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+#clown-theater-guide {
+  font-size: clamp(12px, 1.8vw, 16px);
+  font-weight: 800;
+}
+#clown-theater-canvas {
+  width: min(100%, calc((100dvh - 150px) * 16 / 9));
+  height: auto;
+  max-height: calc(100dvh - 150px);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  display: block;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--ink);
+  touch-action: none;
+}
+#clown-theater-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#clown-theater-move, #clown-theater-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.clown-theater-move-btn {
+  min-width: 44px;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 17px;
+}
+#clown-theater-status {
+  flex: 1 1 220px;
+  text-align: center;
+  font-size: clamp(12px, 1.7vw, 15px);
+  font-weight: 800;
+}
+#clown-theater-throw, #clown-theater-cancel {
+  min-height: 42px;
+  font-weight: 900;
+}
+@media (max-height: 430px) {
+  #clown-theater-box { padding: 6px 8px; gap: 4px; }
+  #clown-theater-title { font-size: 19px; }
+  #clown-theater-guide { font-size: 12px; }
+  #clown-theater-canvas { width: min(100%, calc((100dvh - 126px) * 16 / 9)); max-height: calc(100dvh - 126px); }
+  .clown-theater-move-btn { min-width: 40px; min-height: 40px; }
+  #clown-theater-throw, #clown-theater-cancel { min-height: 40px; }
+}
+
 /* ステージ11の残り時間バッジ (2026/08/15追加。#stamina-badgeと同じ見た目)
    #stamina-badge(top:14px)・#meal-count-badge(top:48px)の下に並べるため
    top:82pxにして縦に重ならないようにしている */

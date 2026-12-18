@@ -6,7 +6,8 @@
  *    逃げ切れない速度・出現直後の溜めを持たせる。出現位置は壁の面から
  *    プレイヤー側へずらし、自分の壁に引っかからない。
  *  ・追跡 main.ts: chaseEventSpeed 指定時はその速度、溜め中は動かず接触しても
- *    戦闘にならない。指定が無い亡霊・ピエロ・寄せた敵は従来どおり4.35。
+ *    戦闘にならない。指定が無い亡霊・寄せた敵は従来どおり4.35。
+ *    2026/12/18: ピエロおにごっこだけプレイヤー基本速度になった。
  *  ・詰み保険: 近づけない状態が4秒続いたら戦闘(板チョコだけ)。
  *  ・戦闘の扱い(逃走不可・捕獲)は従来どおり。
  * 実行方法: node test/test_choco_wall_chase.js
@@ -110,8 +111,10 @@ check('配線: 抜け道は倒すまで塞いだまま(当たり判定を外す�
 
 /* ---------- C. 追跡の配線(main.ts) ---------- */
 console.log('-- 追跡の配線 --');
-check('追跡: chaseEventSpeed 指定時はその速度、無ければ従来の4.35(亡霊・ピエロ・寄せた敵は不変)',
-  mainSrc.includes("const CHASE_EVENT_SPEED = (typeof e.chaseEventSpeed === 'number') ? e.chaseEventSpeed : 4.35"));
+check('追跡: ピエロはプレイヤー基本速度、chaseEventSpeed指定時はその速度、他は従来の4.35',
+  mainSrc.includes('const CHASE_EVENT_SPEED = e.clownTag')
+  && mainSrc.includes('? PLAYER_SPEED')
+  && mainSrc.includes("(typeof e.chaseEventSpeed === 'number') ? e.chaseEventSpeed : 4.35"));
 check('追跡: 溜め(chaseStartAt)中は動かない',
   mainSrc.includes('!(typeof e.chaseStartAt === \'number\' && performance.now() < e.chaseStartAt)'));
 check('追跡: 溜め中は接触しても戦闘にならない',

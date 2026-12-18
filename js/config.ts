@@ -3774,11 +3774,18 @@ function getChocoBarStatsForStage(stageNo: number | null | undefined): { hp: num
  * 勝率98〜100%。逃走可能のため理不尽な詰みにはならない。
  * 経験値・コインの基準(rewardBaseHp)は従来のHP式(×2.2)で固定し、報酬は不変。
  * 捕獲不可のため味方側の定義は無く、仲間の強さにも影響しない。
+ *
+ * 2026/12/18 変更(ユーザー依頼): 大外れピエロの与えるダメージは約300にする。
+ * 敵通常攻撃は atk×ENEMY_ATK_MULT(0.75)×0.8〜1.2 のため、atkを全ステージ
+ * 400に固定すると平均300になる(全体技0.9倍は平均270)。HPは従来の
+ * ステージ追随のままなので、序盤は300ダメージを受け切れず倒せず、
+ * 終盤はHP・回復が育ってやっと倒せる水準になる。
  */
 const NIGHTMARE_CLOWN_BOSS_HP_MULT = 0.6;
 const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 3.6;
 const NIGHTMARE_CLOWN_REWARD_HP_MULT = 2.2; // 経験値・コイン基準は従来のHP式で固定(報酬不変)
-const NIGHTMARE_CLOWN_CHANCE = 0.25; // ルーレットのハズレのうち悪夢ピエロになる割合(全体では約5%/迷路)
+const NIGHTMARE_CLOWN_CHANCE = 0.25; // 旧ルーレット抽選の名残。ダーツの的では大外れ7.5%(=ハズレ30%×25%)の面積で表す
+const NIGHTMARE_CLOWN_ATK = 400; // 通常攻撃の平均ダメージ約300(400×0.75)
 function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number; rewardBaseHp: number } {
   const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
   const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
@@ -3794,7 +3801,7 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       const stageScale = (typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s) : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 };
       return {
         hp: Math.round(bossHp * bossHpMult * stageScale.bossHp * NIGHTMARE_CLOWN_BOSS_HP_MULT),
-        atk: Math.round(bossAtk * 1.6 * stageScale.bossAtk * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
+        atk: (typeof NIGHTMARE_CLOWN_ATK === 'number' ? NIGHTMARE_CLOWN_ATK : 400),
         // 2026/12/16 追加(序盤のやわらかさ調整): 報酬基準はやわらかくする前で固定
         rewardBaseHp: Math.round(bossHp * bossHpMult * Math.max(1, stageScale.bossHp) * NIGHTMARE_CLOWN_REWARD_HP_MULT),
       };
@@ -3825,13 +3832,13 @@ function getNightmareClownStatsForStage(stageNo: number | null | undefined): { h
       // 低HP・高火力へ寄せた。報酬基準だけ従来式(中央値×20)で固定する。
       return {
         hp: Math.round(median * 5.5),
-        atk: Math.round(topAtk * ((typeof getEnemyStageScale === 'function') ? getEnemyStageScale(s).atk : 1) * 8.0),
+        atk: (typeof NIGHTMARE_CLOWN_ATK === 'number' ? NIGHTMARE_CLOWN_ATK : 400),
         rewardBaseHp: Math.round(median * 20),
       };
     }
   }
   const v = Math.max(1, Math.min(17, s));
-  return { hp: Math.round(300 + 200 * v), atk: 60 + 20 * v, rewardBaseHp: Math.round(600 + 90 * v) };
+  return { hp: Math.round(300 + 200 * v), atk: (typeof NIGHTMARE_CLOWN_ATK === 'number' ? NIGHTMARE_CLOWN_ATK : 400), rewardBaseHp: Math.round(600 + 90 * v) };
 }
 window.getNightmareClownStatsForStage = getNightmareClownStatsForStage;
 /**

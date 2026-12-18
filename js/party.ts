@@ -99,6 +99,22 @@ interface Fighter {
   molded?: boolean;
   /** かびる前の種族名(表示・記録用) */
   moldedFrom?: string;
+  // 2026/12/18 追加(冷蔵庫仕様): 棚の配置(0上/1中/2下・マス0-5・ページ0始まり)。
+  // 未配置は null。配置・感染・鮮度倍率は fridge.ts が担う。
+  fridgeShelf?: number | null;
+  fridgeSlot?: number | null;
+  fridgePage?: number | null;
+  /** 期限の印字場所(後ろ/下/側面)。個体ごとにランダム。未決定は null */
+  expiryPrintPos?: 'back' | 'bottom' | 'side' | null;
+  /** 期限の印字を見つけて確認したか */
+  expiryChecked?: boolean;
+  /** ラッピング判定(1キャラ1回)。null/'none'=未判定 */
+  wrapResult?: 'none' | 'fail' | 'success' | 'great' | null;
+  /** 現在ラップ中か(成功・大成功のときだけ true になり得る) */
+  wrapped?: boolean;
+  /** ラップ上乗せで maxHp/atk に反映済みの量(外すとき正確に戻すための記録) */
+  wrapBonusHp?: number;
+  wrapBonusAtk?: number;
   _iconUrl?: string | null;
   /** パーティ画面用の大型3Dポートレート(dataURL)キャッシュ。 */
   _portraitUrl?: string | null;

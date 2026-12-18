@@ -711,12 +711,20 @@ window.togglePartyMembership = function(f: Fighter): void {
     // 2026/12/03 修正(小バグS13): ゲスト(タケオ/桜餅)は getAllFighters() には
     // いるが party[] にはいないため、moveToBox() は false を返す。失敗したら
     // 成功のトーストを出さない(以前は戻り値を見ずに「もどしました」と出ていた)。
-    if (!moveToBox(f)) {
+    // 2026/12/18 変更(冷蔵庫仕様): カビ警告とラップ判定を挟んでから入れる。
+    // 警告で「やめる」を選んだらパーティのまま。配置は autoPlaceFridge が決める。
+    if (!party.includes(f)) {
       showToast('この仲間は パーティから はずせないよ');
       return;
     }
-    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
-    showToast(`${escapeHtml(f.name)} を ボックスへ もどしました`);
+    requestSendToBoxWithFridgeWarning(f, () => {
+      if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+      showToast(`${escapeHtml(f.name)} を ボックスへ もどしました`);
+      denpaSelectedFighter = f;
+      partyDetailOpen = false;
+      renderDenpaRosterView(f);
+    });
+    return;
   } else {
     const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 3;
     if (party.length >= maxParty) {
@@ -724,6 +732,9 @@ window.togglePartyMembership = function(f: Fighter): void {
       return;
     }
     moveToParty(f);
+    // パーティへ移した仲間の冷蔵庫の配置は消す(戻したら autoPlaceFridge で置き直す)
+    fridgeClearPlacement(f);
+    fridgeSave();
     if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
     showToast(`${escapeHtml(f.name)} を パーティに いれました！`);
   }
@@ -750,6 +761,473 @@ window.onDenpaSlotClick = function(globalIdx: number, event?: MouseEvent): void 
   if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
   renderDenpaRosterView(entry.f); // loop51島: 選んだ直後の「えらび中」だけ印を付ける
 };
+
+/* =========================================================
+   冷蔵庫(ボックス)棚画面・期限探し・カビ警告・ラッピング (2026/12/18 追加)
+   コア判定は fridge.ts(ensureFridgeFields / autoPlaceFridge / judgeWrap /
+   setFridgeWrapped / isFridgeMoldSource / expiryPrintLabel / getWrapVideoSource)。
+   ここは表示と操作だけを持つ。胃袋・弁当・カロリーは現行のまま。
+   一画面一機能: 棚画面は配置だけ。詳細・捨てる・食べる・ラップ・期限探しは
+   タップした先の詳細バーから行う。
+========================================================= */
+let fridgeShelfPage = 0;
+const FRIDGE_SHELF_LABELS = ['上段', '中段', '下段'];
+const FRIDGE_SHELF_FROST = ['❄', '❄❄', '❄❄❄'];
+
+function fridgeCore(): any { return window as any; }
+function fridgeEnsure(f: Fighter): void { fridgeCore().ensureFridgeFields?.(f); }
+function fridgeAutoPlace(): void { fridgeCore().autoPlaceFridge?.(box); }
+function fridgeIsMoldSource(f: Fighter | null | undefined): boolean {
+  return !!f && !!fridgeCore().isFridgeMoldSource?.(f);
+}
+function fridgeSave(): void { if (typeof window.saveGame === 'function') window.saveGame(false); }
+function fridgeClearPlacement(f: Fighter): void {
+  f.fridgeShelf = null; f.fridgeSlot = null; f.fridgePage = null;
+}
+function fridgePageCount(): number {
+  let maxPage = 0;
+  box.forEach(f => { if (typeof f.fridgePage === 'number') maxPage = Math.max(maxPage, f.fridgePage); });
+  return Math.max(1, maxPage + 1, Math.ceil(box.length / 18));
+}
+
+/** 棚3段×6体のHTML。危険バッジは出さない。カビは見た目(カビ塊)で示す */
+function renderFridgeShelfHtml(): string {
+  fridgeAutoPlace();
+  const totalPages = fridgePageCount();
+  if (fridgeShelfPage >= totalPages) fridgeShelfPage = totalPages - 1;
+  if (fridgeShelfPage < 0) fridgeShelfPage = 0;
+  const byPos = new Map<string, Fighter>();
+  box.forEach(f => {
+    if (f.fridgePage === fridgeShelfPage && typeof f.fridgeShelf === 'number' && typeof f.fridgeSlot === 'number') {
+      byPos.set(`${f.fridgeShelf}:${f.fridgeSlot}`, f);
+    }
+  });
+  // カビ感染源の左右隣マス(薄い緑の破線枠。置くことは禁止しない)
+  const moldNeighbor = new Set<string>();
+  byPos.forEach((f, key) => {
+    if (!fridgeIsMoldSource(f)) return;
+    const shelf = Number(key.split(':')[0]);
+    const slot = Number(key.split(':')[1]);
+    [slot - 1, slot + 1].forEach(n => {
+      if (n >= 0 && n < 6) moldNeighbor.add(`${shelf}:${n}`);
+    });
+  });
+  let shelvesHtml = '';
+  for (let shelf = 0; shelf < 3; shelf++) {
+    let slotsHtml = '';
+    for (let slot = 0; slot < 6; slot++) {
+      const f = byPos.get(`${shelf}:${slot}`);
+      const neighborCls = moldNeighbor.has(`${shelf}:${slot}`) ? ' mold-neighbor' : '';
+      if (!f) {
+        slotsHtml += `<div class="fridge-slot empty${neighborCls}" data-fridge-shelf="${shelf}" data-fridge-slot="${slot}" aria-label="あいている"><span class="fridge-empty-label">あいている</span></div>`;
+        continue;
+      }
+      fridgeEnsure(f);
+      const boxIdx = box.indexOf(f);
+      const displayName = f.name; // カビは名前やバッジではなく見た目で示す
+      const expiryBadge = f.expiryChecked
+        ? '<span class="fridge-badge expiry-ok" title="期限を確認済み">✓</span>'
+        : '<span class="fridge-badge expiry-unknown" title="期限は未確認">？</span>';
+      const wrapBadge = f.wrapped
+        ? `<span class="fridge-badge wrap${f.wrapResult === 'great' ? ' great' : ''}">${f.wrapResult === 'great' ? '大成功' : 'ラップ中'}</span>`
+        : '';
+      const moldHtml = f.molded
+        ? '<span class="fridge-mold-blob b1"></span><span class="fridge-mold-blob b2"></span><span class="fridge-mold-blob b3"></span><span class="fridge-mold-blob b4"></span>'
+        : '';
+      const filmHtml = f.wrapped
+        ? `<span class="fridge-wrap-film${f.wrapResult === 'great' ? ' great' : ''}"><span class="fridge-wrap-shine"></span></span>`
+        : '';
+      slotsHtml += `
+        <div class="fridge-slot${f === denpaSelectedFighter ? ' selected' : ''}${f.molded ? ' moldy' : ''}${f.wrapped ? ' wrapped' : ''}${neighborCls}"
+             data-fridge-shelf="${shelf}" data-fridge-slot="${slot}" data-fridge-box-idx="${boxIdx}"
+             role="button" tabindex="0"
+             aria-label="${escapeHtml(displayName)}、タップで詳細、ドラッグで置き場所をかえる">
+          ${expiryBadge}${wrapBadge}
+          <span class="fridge-slot-body" style="animation-delay:${((shelf * 6 + slot) % 7) * 0.23}s">
+            <img class="fridge-slot-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(displayName)}" draggable="false">
+            ${moldHtml}${filmHtml}
+          </span>
+          <span class="fridge-slot-name">${escapeHtml(displayName)}</span>
+        </div>`;
+    }
+    shelvesHtml += `
+      <div class="fridge-shelf shelf-${shelf}">
+        <span class="fridge-shelf-label">${FRIDGE_SHELF_LABELS[shelf]}<small>${FRIDGE_SHELF_FROST[shelf]}</small></span>
+        ${slotsHtml}
+      </div>`;
+  }
+  return `
+    <section class="fridge-shelf-screen" aria-label="れいぞうこの棚">
+      <div class="fridge-shelf-top">
+        <span class="fridge-party-chip">パーティには うつらない</span>
+        <span class="fridge-pager">
+          <button type="button" class="fridge-page-btn" onclick="changeFridgePage(-1)" ${fridgeShelfPage <= 0 ? 'disabled' : ''} aria-label="前のページ">＜ 前</button>
+          <span class="fridge-page-label">${fridgeShelfPage + 1} / ${totalPages} ページ</span>
+          <button type="button" class="fridge-page-btn" onclick="changeFridgePage(1)" ${fridgeShelfPage >= totalPages - 1 ? 'disabled' : ''} aria-label="次のページ">次 ＞</button>
+        </span>
+      </div>
+      <div class="fridge-shelves">${shelvesHtml}</div>
+      <div class="fridge-shelf-hint">タップで詳細　／　ドラッグで置き場所をかえる</div>
+    </section>`;
+}
+
+window.changeFridgePage = function(delta: number): void {
+  fridgeShelfPage += delta;
+  renderDenpaRosterView(undefined, true);
+};
+
+/** 棚のタップ(詳細)とドラッグ(つまんで引っ張る移動)を両立させる */
+function bindFridgeShelfInteractions(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('.fridge-slot[data-fridge-box-idx]').forEach(slotEl => {
+    slotEl.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        const f = box[Number(slotEl.dataset.fridgeBoxIdx)];
+        if (f) { denpaSelectedFighter = f; renderDenpaRosterView(f); }
+      }
+    });
+    slotEl.addEventListener('pointerdown', (event: PointerEvent) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      const fighter = box[Number(slotEl.dataset.fridgeBoxIdx)];
+      if (!fighter) return;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startAt = performance.now();
+      let dragging = false;
+      let ghost: HTMLElement | null = null;
+      let dropEl: HTMLElement | null = null;
+      const bodyEl = slotEl.querySelector('.fridge-slot-body') as HTMLElement | null;
+      try { slotEl.setPointerCapture(event.pointerId); } catch (e) { /* noop */ }
+      const clearDrop = () => { dropEl?.classList.remove('drop-target'); dropEl = null; };
+      const onMove = (moveEvent: PointerEvent) => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) < 9) return;
+        if (!dragging) {
+          dragging = true;
+          slotEl.classList.add('drag-source');
+          ghost = document.createElement('div');
+          ghost.className = 'fridge-drag-ghost';
+          ghost.innerHTML = bodyEl ? bodyEl.innerHTML : '';
+          document.body.appendChild(ghost);
+          if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+        }
+        if (ghost) {
+          // つまみ上げると少し伸びて引っ張られる(離すと元の形に戻る)
+          const stretch = Math.min(1.28, 1.12 + Math.abs(dy) / 420);
+          ghost.style.left = `${moveEvent.clientX}px`;
+          ghost.style.top = `${moveEvent.clientY}px`;
+          ghost.style.transform = `translate(-50%,-78%) scale(0.96,${stretch})`;
+        }
+        const under = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY) as HTMLElement | null;
+        const target = under?.closest?.('.fridge-slot') as HTMLElement | null;
+        if (target !== dropEl) {
+          clearDrop();
+          if (target && target !== slotEl) { dropEl = target; dropEl.classList.add('drop-target'); }
+        }
+      };
+      const onUp = (upEvent: PointerEvent) => {
+        slotEl.removeEventListener('pointermove', onMove);
+        slotEl.removeEventListener('pointerup', onUp);
+        slotEl.removeEventListener('pointercancel', onUp);
+        try { slotEl.releasePointerCapture(upEvent.pointerId); } catch (e) { /* noop */ }
+        const wasDragging = dragging;
+        const target = dropEl;
+        clearDrop();
+        ghost?.remove();
+        slotEl.classList.remove('drag-source');
+        if (!wasDragging) {
+          // タップ(動かさず離す)は詳細(選択)。ドラッグだけが移動
+          void startAt;
+          denpaSelectedFighter = fighter;
+          if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+          renderDenpaRosterView(fighter);
+          return;
+        }
+        if (target) {
+          const toShelf = Number(target.dataset.fridgeShelf);
+          const toSlot = Number(target.dataset.fridgeSlot);
+          const otherIdx = target.dataset.fridgeBoxIdx;
+          const other = otherIdx !== undefined ? box[Number(otherIdx)] : null;
+          const from = { shelf: fighter.fridgeShelf, slot: fighter.fridgeSlot, page: fighter.fridgePage };
+          fighter.fridgeShelf = toShelf; fighter.fridgeSlot = toSlot; fighter.fridgePage = fridgeShelfPage;
+          if (other && other !== fighter) {
+            // 占有マスへのドロップは入れ替え
+            other.fridgeShelf = from.shelf; other.fridgeSlot = from.slot; other.fridgePage = from.page;
+          }
+          denpaSelectedFighter = fighter;
+          fridgeSave();
+          if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+        }
+        renderDenpaRosterView(fighter);
+      };
+      slotEl.addEventListener('pointermove', onMove);
+      slotEl.addEventListener('pointerup', onUp);
+      slotEl.addEventListener('pointercancel', onUp);
+    });
+  });
+}
+
+/* ---------- ラッピング演出(映像差し込み口があれば映像、なければ通常演出) ---------- */
+function showWrapResultEffect(fighter: Fighter, result: 'fail' | 'success' | 'great', onDone: () => void): void {
+  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const overlay = document.createElement('div');
+  overlay.className = `fridge-wrap-overlay result-${result}`;
+  overlay.setAttribute('role', 'status');
+  const displayName = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(fighter) : fighter.name;
+  const title = result === 'great' ? '大成功！' : result === 'success' ? 'ラップ成功！' : 'ラップできませんでした';
+  const sub = result === 'great'
+    ? 'ぴったり張って光ってる。かなり腐りにくいよ'
+    : result === 'success' ? 'ほかの仲間にうつらないよ' : 'そのまま保存します';
+  const videoSrc = fridgeCore().getWrapVideoSource?.(result) as string | null;
+  overlay.innerHTML = `
+    <div class="fridge-wrap-card">
+      ${videoSrc ? `<video class="fridge-wrap-video" src="${escapeHtml(videoSrc)}" autoplay muted playsinline></video>` : `
+      <div class="fridge-wrap-stage">
+        <img class="fridge-wrap-icon" src="${getFighterIconUrl(fighter)}" alt="${escapeHtml(displayName)}" draggable="false">
+        ${result !== 'fail' ? `<span class="fridge-wrap-film big${result === 'great' ? ' great' : ''}"><span class="fridge-wrap-shine"></span></span>` : '<span class="fridge-wrap-fail-mark">✕</span>'}
+      </div>`}
+      <div class="fridge-wrap-title">${title}</div>
+      <div class="fridge-wrap-sub">${escapeHtml(displayName)}：${sub}</div>
+      <div class="fridge-wrap-tap">タップで とじる</div>
+    </div>`;
+  document.body.appendChild(overlay);
+  if (typeof SFX !== 'undefined') {
+    if (result === 'fail') { if (SFX.select) SFX.select(); }
+    else if (typeof (SFX as any).cure === 'function') (SFX as any).cure();
+    else if (SFX.heal) SFX.heal();
+  }
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    overlay.remove();
+    onDone();
+  };
+  overlay.addEventListener('click', finish);
+  const video = overlay.querySelector('video') as HTMLVideoElement | null;
+  if (video) {
+    video.addEventListener('ended', finish);
+    video.addEventListener('error', () => { /* 映像が読めなくても通常の長さで閉じる */ });
+    setTimeout(finish, result === 'great' ? 6500 : 3500);
+  } else {
+    // 成功は短く、大成功は長め・光る。動きを減らす設定では短く静かに
+    setTimeout(finish, reduced ? 900 : result === 'great' ? 2600 : result === 'success' ? 1400 : 1100);
+  }
+}
+
+/** ラップ判定を実行して演出を見せ、終わったら onDone(判定済みなら演出なし) */
+function judgeWrapWithEffect(fighter: Fighter, onDone: () => void): void {
+  const result = fridgeCore().judgeWrap?.(fighter) as 'fail' | 'success' | 'great' | null;
+  if (!result) { onDone(); return; }
+  fridgeSave();
+  showWrapResultEffect(fighter, result, onDone);
+}
+
+/* ---------- カビ警告つきでボックスへ入れる ---------- */
+function moveFighterToBoxNow(fighter: Fighter): boolean {
+  if (!moveToBox(fighter)) {
+    showToast('この仲間は パーティから はずせないよ');
+    return false;
+  }
+  fridgeEnsure(fighter);
+  fridgeAutoPlace();
+  // 入れた子が見えるページへ寄せる
+  if (typeof fighter.fridgePage === 'number') fridgeShelfPage = fighter.fridgePage;
+  fridgeSave();
+  return true;
+}
+
+function requestSendToBoxWithFridgeWarning(fighter: Fighter, after: () => void): void {
+  fridgeEnsure(fighter);
+  const selfIsSource = fridgeIsMoldSource(fighter);
+  const boxHasSource = box.some(f => fridgeIsMoldSource(f));
+  const reverseRisk = !selfIsSource && boxHasSource && !fighter.molded;
+  if (!selfIsSource && !reverseRisk) {
+    if (moveFighterToBoxNow(fighter)) after();
+    return;
+  }
+  const message = selfIsSource
+    ? 'カビが うつります。ラップしますか？\nラップしても、本人は 腐り続けます。'
+    : '冷蔵庫に カビが います。\nうつるかもしれません。ラップしますか？';
+  const canJudge = !fighter.wrapResult;
+  const canRewrap = (fighter.wrapResult === 'success' || fighter.wrapResult === 'great') && !fighter.wrapped;
+  if (typeof openConfirmDialog !== 'function') {
+    if (moveFighterToBoxNow(fighter)) after();
+    return;
+  }
+  if (!canJudge && !canRewrap) {
+    // 判定失敗済み・ラップ中は包み直せない。そのまま入れるか、やめるかだけ聞く
+    const note = fighter.wrapResult === 'fail'
+      ? '\n（ラップ判定は失敗済みで、もう包めません）'
+      : '\n（すでにラップ中です。隣に置くと うつることがあります）';
+    openConfirmDialog({
+      id: 'fridge-mold-warning',
+      message: message + note,
+      yesLabel: 'そのまま入れる',
+      noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: () => { if (moveFighterToBoxNow(fighter)) after(); },
+    });
+    return;
+  }
+  openConfirmDialog({
+    id: 'fridge-mold-warning',
+    message,
+    yesLabel: 'ラップして入れる',
+    altLabel: 'そのまま入れる',
+    noLabel: 'やめる',
+    initialFocus: 'yes',
+    keyboardFollowsFocus: true,
+    onYes: () => {
+      if (canRewrap) {
+        fridgeCore().setFridgeWrapped?.(fighter, true);
+        fridgeSave();
+        if (moveFighterToBoxNow(fighter)) after();
+        return;
+      }
+      judgeWrapWithEffect(fighter, () => {
+        if (moveFighterToBoxNow(fighter)) after();
+      });
+    },
+    onAlt: () => { if (moveFighterToBoxNow(fighter)) after(); },
+  });
+}
+
+/* ---------- 詳細バーのラップ操作 ---------- */
+window.fridgeWrapAction = function(action: 'judge' | 'unwrap' | 'rewrap'): void {
+  const sel = denpaSelectedFighter;
+  if (!sel || sel.isTrainer) return;
+  fridgeEnsure(sel);
+  if (action === 'judge') {
+    judgeWrapWithEffect(sel, () => renderDenpaRosterView(sel));
+    return;
+  }
+  fridgeCore().setFridgeWrapped?.(sel, action === 'rewrap');
+  fridgeSave();
+  if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+  renderDenpaRosterView(sel);
+};
+
+function fridgeWrapDetailHtml(sel: Fighter, inBox: boolean): string {
+  fridgeEnsure(sel);
+  if (sel.wrapped) {
+    return `<button class="denpa-btn-act secondary" onclick="fridgeWrapAction('unwrap')" title="ラップをはずします。上乗せと腐りにくさは消えます">ラップをはずす</button>`;
+  }
+  if (sel.wrapResult === 'success' || sel.wrapResult === 'great') {
+    return `<button class="denpa-btn-act secondary" onclick="fridgeWrapAction('rewrap')" title="同じ判定結果で、もう一度つつみます">もう一度つつむ</button>`;
+  }
+  if (sel.wrapResult === 'fail') {
+    return `<span class="fridge-wrap-fail-note" title="ラッピング判定は1キャラ1回だけです">ラップ判定は失敗済み（再判定できません）</span>`;
+  }
+  if (!inBox) return '';
+  return `<button class="denpa-btn-act secondary" onclick="fridgeWrapAction('judge')" title="1回だけの判定です。大成功15%／成功55%／失敗30%">ラッピングする</button>`;
+}
+
+/* ---------- 期限探し(3D) ---------- */
+window.openFridgeExpiryViewer = function(): void {
+  const sel = denpaSelectedFighter;
+  if (!sel || sel.isTrainer) return;
+  fridgeEnsure(sel);
+  openDex3DViewer({
+    name: (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(sel) : sel.name,
+    element: (sel.element as ElementKey) || null,
+    expiryFighter: sel,
+    buildFn: () => {
+      const model = buildBoxFridgeFighterModel(sel);
+      if (model && typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, sel);
+      return model;
+    },
+  });
+};
+
+function makeExpiryPrintLabelMesh(fighter: Fighter, size: any): any {
+  const info = fridgeCore().expiryPrintLabel?.(fighter);
+  if (!info || typeof THREE === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const color = info.kind === 'use' ? '#c62828' : '#222222';
+  ctx.fillStyle = '#fffdf5';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 14;
+  const r = 36;
+  ctx.beginPath();
+  ctx.moveTo(10 + r, 10);
+  ctx.lineTo(502 - r, 10); ctx.quadraticCurveTo(502, 10, 502, 10 + r);
+  ctx.lineTo(502, 246 - r); ctx.quadraticCurveTo(502, 246, 502 - r, 246);
+  ctx.lineTo(10 + r, 246); ctx.quadraticCurveTo(10, 246, 10, 246 - r);
+  ctx.lineTo(10, 10 + r); ctx.quadraticCurveTo(10, 10, 10 + r, 10);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  const parts = String(info.text).split('・');
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.font = '900 84px sans-serif';
+  ctx.fillText(parts[0] || info.text, 256, 118);
+  ctx.font = '800 64px sans-serif';
+  ctx.fillText(parts.slice(1).join('・') || '', 256, 204);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.encoding = THREE.sRGBEncoding;
+  const width = Math.max(0.55, Math.min(1.5, Math.max(size.x, size.z) * 0.95));
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, width * 0.5),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide, transparent: false })
+  );
+  const midY = Math.max(0.2, size.y * 0.52);
+  if (info.pos === 'back') {
+    mesh.position.set(0, midY, -size.z / 2 - 0.03);
+    mesh.rotation.y = Math.PI;
+  } else if (info.pos === 'side') {
+    mesh.position.set(size.x / 2 + 0.03, midY, 0);
+    mesh.rotation.y = Math.PI / 2;
+  } else {
+    // 下: 足元より少し下に、下面を向けて貼る(下から見上げると読める)
+    mesh.position.set(0, -0.04, 0);
+    mesh.rotation.x = Math.PI / 2;
+  }
+  mesh.name = 'fridge-expiry-print';
+  return mesh;
+}
+
+function setupFridgeExpiryViewerBar(fighter: Fighter): void {
+  document.getElementById('fridge-expiry-bar')?.remove();
+  const boxEl = document.getElementById('dex-viewer-box');
+  if (!boxEl) return;
+  const hint = document.getElementById('dex-viewer-hint');
+  if (hint) hint.textContent = 'うしろ・下も 見てみよう　／　ドラッグで 回す';
+  const controls = document.getElementById('dex-viewer-controls');
+  if (controls) controls.style.display = 'none';
+  const bar = document.createElement('div');
+  bar.id = 'fridge-expiry-bar';
+  bar.className = 'fridge-expiry-bar';
+  const renderBar = () => {
+    bar.innerHTML = fighter.expiryChecked
+      ? '<span class="fridge-expiry-done">✓ 確認済み</span>'
+      : '<button type="button" class="btn fridge-expiry-check-btn">✓ 確認済みにする</button>';
+    const btn = bar.querySelector('.fridge-expiry-check-btn') as HTMLButtonElement | null;
+    if (btn) btn.onclick = () => {
+      fighter.expiryChecked = true;
+      fridgeSave();
+      if (typeof SFX !== 'undefined' && SFX.heal) SFX.heal();
+      showToast('✓ 期限を 確認済みにしたよ');
+      renderBar();
+      if (denpaRosterTab === 'box') renderDenpaRosterView(fighter);
+    };
+  };
+  renderBar();
+  boxEl.appendChild(bar);
+}
+
+function teardownFridgeExpiryViewerBar(): void {
+  document.getElementById('fridge-expiry-bar')?.remove();
+  const controls = document.getElementById('dex-viewer-controls');
+  if (controls) controls.style.display = '';
+  const hint = document.getElementById('dex-viewer-hint');
+  if (hint) hint.textContent = 'ドラッグで360°回転 ／ スクロール・ピンチで拡大縮小';
+}
 
 interface BoxFridgeActor {
   fighter: Fighter;
@@ -1157,7 +1635,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     ? { icon: '❄️', title: 'ボックス', text: '島でおるすばん中。傷む速さは10分の1（止まりはしません）。冒険と経験値はお休みです。' }
     : { icon: '📋', title: '全員', text: '⚔️パーティ＝冒険に出る ❄️ボックス＝島でおるすばん' };
   // パーティタブ時はバナー不要（カードで十分伝わる）
-  const roleBannerHtml = denpaRosterTab === 'party' ? '' : `
+  const roleBannerHtml = (denpaRosterTab === 'party' || denpaRosterTab === 'box') ? '' : `
     <div class="roster-role-banner ${denpaRosterTab}-role" role="region" aria-label="この画面の説明">
       <span class="roster-role-icon">${roleInfo.icon}</span>
       <p class="roster-role-desc"><strong>${roleInfo.title}</strong>　${roleInfo.text}</p>
@@ -1331,6 +1809,10 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
+    // 2026/12/18 追加(冷蔵庫仕様): 期限探しとラップ操作は詳細から(一画面一機能)
+    const expiryBtnHtml = !isParty && !isTrainer
+      ? `<button class="denpa-btn-act secondary" onclick="openFridgeExpiryViewer()" title="3Dを回して期限の印字を探します">期限をさがす</button>` : '';
+    const wrapBtnHtml = !isTrainer ? fridgeWrapDetailHtml(sel, !isParty) : '';
     // 2026/12/17 追加: 「捨てる」は腐った仲間とカビ系だけ。通常の仲間には出さない。
     const discardBtnHtml = canDiscardFighter(sel)
       ? `<button class="denpa-btn-act remove" onclick="requestDiscardSelectedFighter()" title="この仲間を捨てます">捨てる</button>` : '';
@@ -1351,7 +1833,13 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
       : selFreshInfo?.cls === 'warn'
       ? '（賞味期限切れ・風味低下）'
       : '（新鮮・能力万全）';
-    const freshnessRowHtml = selFreshInfo ? `
+    // 冷蔵庫では「あと○日」を出さない。確認済みかどうかとラップ状態だけ短く出す
+    const fridgeStateRowHtml = !isParty && !isTrainer ? `
+      <div class="denpa-detail-freshness-row">
+        <span class="fridge-state-pill">${sel.expiryChecked ? '✓ 期限を確認済み' : '？ 期限は未確認'}</span>
+        ${sel.wrapped ? `<span class="fridge-state-pill wrap">${sel.wrapResult === 'great' ? '大成功ラップ中' : 'ラップ中'}</span>` : ''}
+      </div>` : '';
+    const freshnessRowHtml = (!isParty && !isTrainer) ? fridgeStateRowHtml : selFreshInfo ? `
       <div class="denpa-detail-freshness-row">
         <span class="denpa-freshness-pill ${selFreshInfo.cls}">${selFreshInfo.icon} ${escapeHtml(selFreshInfo.label)}</span>
         <div class="denpa-freshness-meter-track" title="鮮度ゲージ： 残り${selFreshInfo.pct}%">
@@ -1393,6 +1881,8 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
         <div class="denpa-detail-actions">
           ${partyBtnHtml}
           ${swapHintHtml}
+          ${expiryBtnHtml}
+          ${wrapBtnHtml}
           ${eatBtnHtml}
           ${discardBtnHtml}
           ${shareBtnHtml}
@@ -1428,30 +1918,21 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
             ${partyCardsHtml}
           </div>
           <div class="party-cards-hint">カードを選ぶと、下にステータスと操作が表示されます。そうびは上の「そうび」タブから付け替えできます</div>
-        ` : `
-          ${denpaRosterTab === 'box' ? '' : renderDenpaPartyTray()}
+        ` : denpaRosterTab === 'box' ? renderFridgeShelfHtml() : `
+          ${renderDenpaPartyTray()}
 
           <div class="denpa-interaction-guide" role="note">仲間を選ぶと、下に入れかえ・詳細ボタンが表示されます</div>
 
           <div class="denpa-grid-wrapper">
             <button class="denpa-page-arrow" onclick="changeDenpaPage(-1)" ${denpaRosterPage <= 0 ? 'disabled' : ''}>＜</button>
-            <div class="denpa-roster-grid${justPaged ? ' just-paged' : ''}"${denpaRosterTab === 'box' ? ` style="--grid-rows:${boxGridRows}" data-rows="${boxGridRows}"` : ''}>
+            <div class="denpa-roster-grid${justPaged ? ' just-paged' : ''}">
               ${gridSlotsHtml}
             </div>
             <button class="denpa-page-arrow" onclick="changeDenpaPage(1)" ${denpaRosterPage >= totalPages - 1 ? 'disabled' : ''}>＞</button>
           </div>
-          <div class="denpa-roster-footer"${denpaRosterTab === 'box' && totalPages <= 1 ? ' hidden' : ''}>
+          <div class="denpa-roster-footer">
             <span class="denpa-page-label">${denpaRosterPage + 1} / ${totalPages} ページ</span>
           </div>
-          ${denpaRosterTab === 'box' ? `
-            <section class="box-fridge-showcase" aria-label="れいぞうこの中で過ごす仲間たち">
-              <div class="box-fridge-heading"><span>❄️ ひんやりれいぞうこ</span><span>${boxCount}体 おるすばん中</span></div>
-              <canvas id="box-fridge-canvas" class="box-fridge-canvas" aria-label="れいぞうこの中を仲間たちが歩き回る3Dシーン"></canvas>
-              <div class="box-fridge-fallback" hidden>❄️ れいぞうこの中で仲間たちがおるすばん中</div>
-              <div class="box-fridge-caption">仲間たちはここでひと休み。鮮度の減りはパーティの10分の1です。</div>
-              <div id="box-fridge-more" class="box-fridge-more"></div>
-            </section>
-          ` : ''}
         `}
       </div>
 
@@ -1462,6 +1943,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     const rosterScrollEl = el.querySelector('.denpa-roster-scroll') as HTMLElement | null;
     if (rosterScrollEl) rosterScrollEl.scrollTop = prevRosterScrollTop; // loop57島
   }
+  if (denpaRosterTab === 'box') bindFridgeShelfInteractions(el);
   const fridgeCanvas = el.querySelector('#box-fridge-canvas') as HTMLCanvasElement | null;
   // loop57島: 一覧の再描画(選択・入れ替え等)でも冷蔵庫を作り直すため、
   // 仮想秒を渡さないと歩行位相が0へ戻り全員が跳んでいた。リサイズ再構築(loop15)と
@@ -1607,8 +2089,19 @@ function renderBoxRoster(justSwitched = false) { // loop55島: タブ切替の�
   updatePartyScreenTabs(null);
   partyDetailOpen = false;
   denpaRosterPage = 0;
+  fridgeShelfPage = 0;
+  fridgeAutoPlace();
   denpaSelectedFighter = box[0] || null;
   renderDenpaRosterView(undefined, false, justSwitched);
+  // 2026/12/18 追加(冷蔵庫仕様): 初めて冷蔵庫を開いたときだけ期限探しの案内を1回出す。
+  // フラグは既存の案内と同じ storyFlags(セーブに残る。新しいセーブ項目は増やさない)
+  if (typeof storyFlags !== 'undefined' && !storyFlags.seenFridgeExpiryGuide) {
+    storyFlags.seenFridgeExpiryGuide = true;
+    fridgeSave();
+    if (typeof showToast === 'function') {
+      showToast('食べ物をタップすると回して見られます。期限を探してみましょう。', { duration: 4200 });
+    }
+  }
 }
 window.renderBoxRoster = renderBoxRoster;
 
@@ -1638,9 +2131,11 @@ window.actionSendToBox = function(fighterIdx: number) {
   const fighters = getAllFighters();
   const fighter = fighters[fighterIdx];
   if (!fighter || fighter.isTrainer) return;
-  moveToBox(fighter);
-  denpaSelectedFighter = fighter;
-  renderDenpaRosterView(undefined, false, false, true); // loop57島
+  if (!party.includes(fighter)) return;
+  requestSendToBoxWithFridgeWarning(fighter, () => {
+    denpaSelectedFighter = fighter;
+    renderDenpaRosterView(undefined, false, false, true); // loop57島
+  });
 };
 
 /**
@@ -3114,6 +3609,8 @@ interface Dex3DViewerConfig {
   element?: ElementKey | null;
   buildFn: (opts?: { ally?: boolean }) => any;
   isAlly?: boolean;
+  // 2026/12/18 追加(冷蔵庫仕様): 期限探しモード。印字ラベルと確認ボタンを出す
+  expiryFighter?: Fighter;
 }
 
 let _viewerScene: any = null;
@@ -3294,7 +3791,9 @@ function setupViewerControls() {
     _prevPointerY = e.clientY;
 
     _spherical.theta -= deltaX * 0.01;
-    _spherical.phi = Math.max(0.1, Math.min(Math.PI * 0.48, _spherical.phi - deltaY * 0.01));
+    // 期限探しでは下の印字も読めるよう、下から見上げる角度まで回せる
+    const phiMax = _viewerConfig?.expiryFighter ? Math.PI * 0.92 : Math.PI * 0.48;
+    _spherical.phi = Math.max(0.1, Math.min(phiMax, _spherical.phi - deltaY * 0.01));
   });
 
   const endDrag = (e: PointerEvent) => {
@@ -3515,6 +4014,22 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   _viewerScene.add(_viewerModelWrapper);
   _viewerHeadBaseZ = (_viewerModel.userData && _viewerModel.userData.headGroup) ? _viewerModel.userData.headGroup.rotation.z : 0;
 
+  // 2026/12/18 追加(冷蔵庫仕様): 期限印字を個体の場所(後ろ/下/側面)に貼る。
+  // その方向を向いたときだけ読める(裏面は描かない)。自動回転は止めて自分で回す。
+  if (config.expiryFighter) {
+    // 下の印字が台座に隠れないよう、期限探しのときだけ少し浮かせて見せる
+    const lift = _viewerMaxDim * 0.5;
+    _viewerModel.position.y += lift;
+    _targetCenter.y += lift * 0.72;
+    const printMesh = makeExpiryPrintLabelMesh(config.expiryFighter, size);
+    if (printMesh) { printMesh.position.y += lift; _viewerModelWrapper.add(printMesh); }
+    _viewerAutoRotate = false;
+    if (dexViewerAutoRotateBtn) dexViewerAutoRotateBtn.textContent = '自動回転：オフ';
+    setupFridgeExpiryViewerBar(config.expiryFighter);
+  } else {
+    teardownFridgeExpiryViewerBar();
+  }
+
   // 表示
   dexViewerModalEl.style.display = 'flex';
   
@@ -3705,6 +4220,7 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 }
 
 function closeDex3DViewer() {
+  teardownFridgeExpiryViewerBar();
   _viewerConfig = null;
   _viewerPointers.clear();
   _isDragging = false;
@@ -3924,7 +4440,7 @@ function boxGuideTick(): void {
   if (boxGuideSentOnce && !boxGuideToastShown
       && document.querySelector('#party-roster .denpa-roster-view.denpa-tab-box')) {
     boxGuideToastShown = true;
-    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。カードの「あと◯◯」を見てね。あずけると 傷む速さが 10分の1になって、期限がのびるよ！', { duration: 4200 });
+    if (typeof showToast === 'function') showToast('ここが「れいぞうこ」。棚に置いて、タップすると期限を探せるよ。あずけると 傷む速さが 10分の1になるよ！', { duration: 4200 });
   }
 
   const step = boxGuideCurrentStep();

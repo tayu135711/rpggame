@@ -66,7 +66,7 @@ check('時間帯判定は昼/夜だけ', discovery.includes("function islandDisc
 check('朝の拾い物への案内文が無い', !discovery.includes('朝（5〜10時）') && !indexHtml.includes('朝露ハーブ'));
 
 /* ---- セーブの移行と読み込み ---- */
-check('SAVE_VERSION は 7', /const SAVE_VERSION = 7;/.test(config));
+check('SAVE_VERSION は 8', /const SAVE_VERSION = 8;/.test(config));
 check('v5→v6 移行でみはらし台を取り除き返金する',
   save.includes('const LOOKOUT_REFUND_COINS = 120;')
   && save.includes('delete (data.decorationInventory as any).lookout;')

@@ -2536,6 +2536,17 @@ const STAGE7_HEAT_DECAY_MULT = 1.6;
 // コード側(freshness.js/save.js/party.js)は既に参照していたが、この定数の定義がマージ元に
 // 存在しなかった(未定義のため実質0倍=完全停止のまま動いてしまうバグ)。1/10のスロー劣化として定義。
 const FRIDGE_DECAY_MULT = 0.1;
+// 2026/12/18 追加(冷蔵庫仕様): 棚3段×6体=18体/ページ。多くなったらページ送り(fridgePage)。
+// 棚の鮮度減り倍率は FRIDGE_DECAY_MULT に掛ける(上1.2/中1.0/下0.7。未配置は中段扱い1.0)。
+const FRIDGE_SHELF_CAP = 6;
+const FRIDGE_SHELF_COUNT = 3;
+const FRIDGE_SHELF_DECAY_MULTS: readonly number[] = [1.2, 1.0, 0.7]; // [上, 中, 下]
+// ラッピング判定(1キャラ1回): 大成功15% / 成功55% / 失敗30%。
+// 成功=HP・攻撃+5%・鮮度減り0.7倍、大成功=+10%・0.4倍(いずれもラップ中のみ)。
+const WRAP_GREAT_RATE = 0.15;
+const WRAP_SUCCESS_RATE = 0.55;
+const WRAP_STAT_BONUS: Record<'success' | 'great', number> = { success: 0.05, great: 0.10 };
+const WRAP_DECAY_MULT: Record<'success' | 'great', number> = { success: 0.7, great: 0.4 };
 // 2026/10/21 追加: save.ts(ロード時のオフライン劣化)とstomach.ts(非常食)が typeof ガード付きで参照していたが、
 // 定義が無く(FRIDGE_DECAY_MULTと同じ「マージで定義が抜けた」パターン)、上限が一度も効いていなかった。
 // OFFLINE_DECAY_CAP_MS: アプリを閉じていた間の劣化の上限。30分にしてあるのは、ほとんどの仲間の
@@ -3010,9 +3021,10 @@ const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎ�
  * 2026/12/11: v5→v6。みはらし台と朝の拾い物の撤去に伴い、みはらし台の
  * 所持・設置を取り除いてコインを返金する破壊的変更。
  * 2026/12/13: v6→v7。フィールド戦闘の試作の記録 fieldBattle を追加(不足項目の補完のみ)。
+ * 2026/12/18: v7→v8。冷蔵庫の配置(段・マス・ページ)・期限印字・ラップ判定を個体へ追加。
  */
 const SAVE_KEY     = 'capture_rpg_save_v1';
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 
 /**
  * レア度別 装備ステータスボーナス (1個あたり)
@@ -4510,6 +4522,13 @@ window.MAX_PARTY = MAX_PARTY;
 window.ENCOUNTER_GRACE_MS = ENCOUNTER_GRACE_MS;
 window.MAX_LEVEL = MAX_LEVEL;
 window.MAX_CAPTURE_USES = MAX_CAPTURE_USES;
+(window as any).FRIDGE_SHELF_CAP = FRIDGE_SHELF_CAP;
+(window as any).FRIDGE_SHELF_COUNT = FRIDGE_SHELF_COUNT;
+(window as any).FRIDGE_SHELF_DECAY_MULTS = FRIDGE_SHELF_DECAY_MULTS;
+(window as any).WRAP_GREAT_RATE = WRAP_GREAT_RATE;
+(window as any).WRAP_SUCCESS_RATE = WRAP_SUCCESS_RATE;
+(window as any).WRAP_STAT_BONUS = WRAP_STAT_BONUS;
+(window as any).WRAP_DECAY_MULT = WRAP_DECAY_MULT;
 window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
 window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;

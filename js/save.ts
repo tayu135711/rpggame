@@ -70,6 +70,17 @@ interface SerializedMonster extends SerializedFighterCommon {
   // 2026/12/03 追加(釣り大会): かびた仲間(期限切れでかびた)。旧セーブには無いので任意項目
   molded?: boolean;
   moldedFrom?: string;
+  // 2026/12/18 追加(冷蔵庫仕様 v8): 配置(段・マス・ページ)・期限印字・ラップ判定。
+  // 旧セーブには無いので任意項目(無ければ未配置・未確認・未判定として読む)
+  fridgeShelf?: number | null;
+  fridgeSlot?: number | null;
+  fridgePage?: number | null;
+  expiryPrintPos?: 'back' | 'bottom' | 'side' | null;
+  expiryChecked?: boolean;
+  wrapResult?: 'none' | 'fail' | 'success' | 'great' | null;
+  wrapped?: boolean;
+  wrapBonusHp?: number;
+  wrapBonusAtk?: number;
   // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ。旧セーブには無いので任意項目
   isMukimukiAlly?: boolean;
   // 2026/12/06 追加(宝箱見直し Phase 3): 付けている雑魚専用装備の id。旧セーブには無いので任意項目
@@ -340,6 +351,24 @@ function serializeMonster(f: Fighter): SerializedMonster {
       } : {}),
       // 2026/12/03 追加(釣り大会): かびた仲間(かびていなければ何も付けない)
       ...(f.molded ? { molded: true, moldedFrom: f.moldedFrom || '' } : {}),
+      // 2026/12/18 追加(冷蔵庫仕様 v8): 配置・期限印字・ラップ。印字場所は保存前に
+      // 確定させて、読み直すたびに場所が変わらないようにする(fridge.ts が無い環境ではそのまま)
+      ...(() => {
+        if (typeof window !== 'undefined' && typeof (window as any).ensureFridgeFields === 'function') {
+          (window as any).ensureFridgeFields(f);
+        }
+        const out: Partial<SerializedMonster> = {};
+        if (f.fridgeShelf != null && f.fridgeSlot != null && f.fridgePage != null) {
+          out.fridgeShelf = f.fridgeShelf; out.fridgeSlot = f.fridgeSlot; out.fridgePage = f.fridgePage;
+        }
+        if (f.expiryPrintPos) out.expiryPrintPos = f.expiryPrintPos;
+        if (f.expiryChecked) out.expiryChecked = true;
+        if (f.wrapResult) out.wrapResult = f.wrapResult;
+        if (f.wrapped) out.wrapped = true;
+        if ((f.wrapBonusHp || 0) > 0) out.wrapBonusHp = f.wrapBonusHp;
+        if ((f.wrapBonusAtk || 0) > 0) out.wrapBonusAtk = f.wrapBonusAtk;
+        return out;
+      })(),
       // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(無いとリロードで消えていた)。
       ...(f.isMukimukiAlly ? { isMukimukiAlly: true } : {}),
       // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備は id だけ保存する(定義は key から復元)。
@@ -626,7 +655,33 @@ function deserializeMonster(
     moldedFrom: (typeof data.moldedFrom === 'string') ? resolveSavedTypeName(data.moldedFrom) : '',
     // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(旧セーブには無いので無ければ false)
     isMukimukiAlly: !!data.isMukimukiAlly,
+    // 2026/12/18 追加(冷蔵庫仕様 v8): 配置・期限印字・ラップを検証して復元する。
+    // 壊れた値は未配置・未確認・未判定へ倒す(仲間自体は消さない)。
+    ...(() => {
+      const shelf = data.fridgeShelf, slot = data.fridgeSlot, page = data.fridgePage;
+      const placed = Number.isInteger(shelf) && (shelf as number) >= 0 && (shelf as number) <= 2
+        && Number.isInteger(slot) && (slot as number) >= 0 && (slot as number) <= 5
+        && Number.isInteger(page) && (page as number) >= 0 && (page as number) <= 10000;
+      const wrapResult = (data.wrapResult === 'fail' || data.wrapResult === 'success' || data.wrapResult === 'great')
+        ? data.wrapResult : null;
+      return {
+        fridgeShelf: placed ? shelf : null,
+        fridgeSlot: placed ? slot : null,
+        fridgePage: placed ? page : null,
+        expiryPrintPos: (data.expiryPrintPos === 'back' || data.expiryPrintPos === 'bottom' || data.expiryPrintPos === 'side')
+          ? data.expiryPrintPos : null,
+        expiryChecked: !!data.expiryChecked,
+        wrapResult,
+        wrapped: !!data.wrapped && (wrapResult === 'success' || wrapResult === 'great'),
+        wrapBonusHp: Math.max(0, Math.min(9999, Math.floor(numOr(data.wrapBonusHp, 0)))),
+        wrapBonusAtk: Math.max(0, Math.min(9999, Math.floor(numOr(data.wrapBonusAtk, 0)))),
+      };
+    })(),
   };
+  // 期限印字場所の確定とラップ上乗せの整合(fridge.ts がある環境だけ)
+  if (typeof window !== 'undefined' && typeof (window as any).ensureFridgeFields === 'function') {
+    (window as any).ensureFridgeFields(f);
+  }
 
   // 2026/12/03 修正(第1周B): 劣化倍率の範囲を 0〜10 に収める。負数だと鮮度が若返り、
   // 巨大値だと即期限切れになる(壊れたセーブ対策。ふつうは 1 か 2.5)。
@@ -1360,6 +1415,33 @@ function migrateSaveData(data: SaveData): SaveData {
     v = 7;
   }
 
+  if (v < 8) {
+    // v7→v8 (2026/12/18 冷蔵庫仕様):
+    // 個体へ冷蔵庫の項目を明示的に補う: 配置は未配置(読み込み後に中段から自動配置)、
+    // 期限印字場所はランダム・未確認、ラッピングは未判定から始める。
+    const fillFridgeFields = (list: unknown) => {
+      if (!Array.isArray(list)) return;
+      for (const m of list) {
+        if (!m || typeof m !== 'object') continue;
+        const rec = m as Record<string, unknown>;
+        if (rec.fridgeShelf === undefined) rec.fridgeShelf = null;
+        if (rec.fridgeSlot === undefined) rec.fridgeSlot = null;
+        if (rec.fridgePage === undefined) rec.fridgePage = null;
+        if (rec.expiryPrintPos !== 'back' && rec.expiryPrintPos !== 'bottom' && rec.expiryPrintPos !== 'side') {
+          rec.expiryPrintPos = ['back', 'bottom', 'side'][Math.floor(Math.random() * 3)];
+        }
+        if (rec.expiryChecked === undefined) rec.expiryChecked = false;
+        if (rec.wrapResult === undefined) rec.wrapResult = null;
+        if (rec.wrapped === undefined) rec.wrapped = false;
+      }
+    };
+    fillFridgeFields(data.party);
+    fillFridgeFields(data.box);
+    fillFridgeFields(data.pendingRecruits);
+    data.version = 8;
+    v = 8;
+  }
+
   return data;
 }
 
@@ -1599,7 +1681,12 @@ function loadGame(showMsg: boolean = true): boolean {
   // 劣化させたかった、という体で反映する(パーティ/ボックスどちら行きかが確定してから加算する)
   const applyOfflineDecay = (f: Fighter | null | undefined, wasInParty: boolean) => {
     if (!f || (typeof isFreshnessTarget === 'function' && !isFreshnessTarget(f))) return;
-    const baseMult = wasInParty ? 1 : ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0);
+    // 2026/12/18 追加(冷蔵庫仕様): ボックス分は棚倍率とラップ倍率も掛ける(freshness.ts と同じ計算)
+    const fridgeMult = (!wasInParty && typeof window !== 'undefined'
+      && typeof (window as any).fridgeShelfDecayMult === 'function'
+      && typeof (window as any).wrapDecayMult === 'function')
+      ? (window as any).fridgeShelfDecayMult(f) * (window as any).wrapDecayMult(f) : 1;
+    const baseMult = wasInParty ? 1 : ((typeof FRIDGE_DECAY_MULT === 'number') ? FRIDGE_DECAY_MULT : 0) * fridgeMult;
     // 2026/12/03 修正(第1周B): 割引シールの劣化倍率(2.5倍)をオフライン劣化にも掛ける。
     // 今までは通常速度・冷蔵庫速度だけで、割引シールの仲間だけオフライン中は劣化が遅くなっていた。
     const decayMult = (typeof f.freshnessDecayMult === 'number' && Number.isFinite(f.freshnessDecayMult)) ? Math.max(0, Math.min(10, f.freshnessDecayMult)) : 1;
@@ -1664,6 +1751,12 @@ function loadGame(showMsg: boolean = true): boolean {
       box.push(f);
     }
   });
+
+  // 2026/12/18 追加(冷蔵庫仕様): 未配置のボックス仲間を中段から順に自動配置する
+  // (旧セーブ移行・保留捕獲の迎え入れ分も含め、未配置を残さない)。
+  if (typeof window !== 'undefined' && typeof (window as any).autoPlaceFridge === 'function') {
+    (window as any).autoPlaceFridge(box);
+  }
 
   // 2026/08/17: 装備できるのは主人公とタケオだけ。旧セーブに残った
   // モンスター装備はインベントリへ戻し、ステータス補正も取り消す。

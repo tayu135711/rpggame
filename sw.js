@@ -94,6 +94,7 @@ const PRECACHE_URLS = [
   './js/parasite-appearances.js', // 2026/12/04 追加(ec): 寄生虫のストーリー登場
   './js/village-town.js', // 2026/10/01 追加: 村の刷新
   './js/party.js',
+  './js/fridge.js',
   './js/freshness.js',
   './js/stomach.js',
   './js/character-draw.js', // 2026/09/28 追加

@@ -334,11 +334,11 @@ async function run() {
     check('前提: loadGame(現行)が成功する', ev('loadGame(false)') === true);
     // 旧版(v4、みはらし台2個=返金240コイン)ファイルを読み込む
     ev(`restoreSaveContent(${JSON.stringify(S_OLD)}, 'ファイルから読み込みました！')`);
-    check('旧版読み込みでローカルが移行済み現行版になる', localVersion() === 7, `version=${localVersion()}`);
+    check('旧版読み込みでローカルが移行済み現行版になる', localVersion() === 8, `version=${localVersion()}`);
     check('旧版読み込みで返金込みのコインになる(100+240)', localCoins() === 340, `coins=${localCoins()}`);
     await waitSyncQuiet();
     const srv = serverSaveOf('player-1');
-    check('同期でサーバーにも移行済み現行版が届く', !!srv && srv.version === 7 && srv.coins === 340,
+    check('同期でサーバーにも移行済み現行版が届く', !!srv && srv.version === 8 && srv.coins === 340,
       `server=${srv && JSON.stringify({ version: srv.version, coins: srv.coins })}`);
     check('同期が止まっていない(更新案内の誤表示にならない)',
       ev(`typeof cloudCommStopped === 'undefined' || cloudCommStopped === false`));

@@ -488,14 +488,14 @@ async function run() {
     await waitSyncQuiet();
     installQuota();
     // 旧版(v4)読み込み後の保存し直し(v7の本体書き込み)だけ容量不足にする
-    setQuotaRule(`(k, v) => k === '${SAVE_KEY}' && (() => { try { return JSON.parse(v).version === 7; } catch (e) { return false; } })()`);
+    setQuotaRule(`(k, v) => k === '${SAVE_KEY}' && (() => { try { return JSON.parse(v).version === 8; } catch (e) { return false; } })()`);
     ev(`restoreSaveContent(${JSON.stringify(S_OLD)}, 'ファイルから読み込みました！')`);
     setQuotaRule('null');
     await waitSyncQuiet();
     const srv = mock.playerSave('player-1');
     const srvParsed = srv && srv.save ? JSON.parse(srv.save) : null;
     check('保存し直し失敗でも旧版が同期へ渡らない(移行済みが届く)',
-      !!srvParsed && srvParsed.version === 7 && srvParsed.coins === 340,
+      !!srvParsed && srvParsed.version === 8 && srvParsed.coins === 340,
       `server=${srvParsed && JSON.stringify({ version: srvParsed.version, coins: srvParsed.coins })}`);
   }
 

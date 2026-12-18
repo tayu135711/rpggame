@@ -88,6 +88,9 @@ check('縦持ち・非表示中は劇場の時間を進めない',
   maze.includes('portraitOrientationBlocked')
   && maze.includes("document.visibilityState === 'hidden'"));
 
+check('ピエロはClown Rat参考の手組み(耳・鼻先・ひげ・しっぽ・フリル襟、素材なし)',
+  maze.includes('Clown Ratの見た目を参考に手組み(素材は組み込まない)')
+  && maze.includes('フリル襟') && maze.includes('しっぽ(床を這って'));
 check('夜の劇場: 暗い舞台・スポットライト・光る的',
   maze.includes('夜の劇場') && maze.includes('スポットライトの円錐')
   && maze.includes('rgba(255,210,63,0.55)'));

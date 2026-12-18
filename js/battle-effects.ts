@@ -1033,7 +1033,8 @@ function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
 
 /** 桜餅の味方全体バフ必殺モーション設定 (2026/12/13)。
  *  蒸したての桜餅がぷるんと跳ね、巾着から甘い粒をまく。
- *  腕は使わず、体・葉スカート・塩漬けの花・巾着だけで成立させる。
+ *  2026/12/18 変更: 25%表示の影でも技が読めるよう、A案の腕も
+ *  姿勢の一部として使い、バフ/回復/複合で体の形を分ける。
  *  既存「ほくほく」はこの形へ置き換え、二重には動かさない。
  *  数値・持続ターン(現行3ターン)は不変で、ここは見た目だけ。
  *  2026/12/16 変更(ユーザー要望「バフ・デバフ系をもっと時間を作って」):
@@ -1192,7 +1193,7 @@ function cancelAllOverlayMotions(): void {
 (window as any).cancelOverlayMotionsForModels = cancelOverlayMotionsForModels;
 (window as any).cancelAllOverlayMotions = cancelAllOverlayMotions;
 
-function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff'): void {
+function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff', skillName?: string): void {
   if (!mesh) return;
   mesh.userData = mesh.userData || {};
   mesh.userData.supportMotionCount = (mesh.userData.supportMotionCount || 0) + 1;
@@ -1227,12 +1228,23 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   }
   const supportStyle: string = charProfile && typeof charProfile.supportStyle === 'string' ? charProfile.supportStyle : '';
   // 2026/12/13 変更(ユーザー要望): 桜餅専用「ほくほく」は、巾着から甘い粒をまく
-  // 全体バフ必殺モーションへ置き換える。二重に動かさず、腕は使わない。
+  // 全体バフ必殺モーションへ置き換える。二重には動かさない。
   // 関数だけ抜き出すテストでは設定値が無い場合があるため、そのときは従来尺だけ使う。
   const sakuraBuff: any = (typeof SAKURAMOCHI_BUFF_MOTION !== 'undefined')
     ? SAKURAMOCHI_BUFF_MOTION : { durationMs: 1950 };
-  const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅');
+  const isHokuhoku = supportStyle === 'hokuhoku' || (charProfile && charProfile.name === '桜餅')
+    || !!(mesh.userData && mesh.userData.isSakuramochi && !mesh.userData.isDrawnAllyModel);
   if (isHokuhoku) profile.duration = Math.max(profile.duration, sakuraBuff.durationMs || 1950);
+  // 2026/12/18 変更(ユーザー要望「画面を25%に縮めた影でも技の違いが読めるか」):
+  // 従来は桜餅の支援技が役割によらず全部同じ「ほくほく」姿勢で、回復
+  // 「やさしいお茶会」も複合「ほくほくガード」もバフ「みんな応援！」と
+  // 体の形が区別できなかった。粒・蒸気より先に体の姿勢で分ける。
+  // バフ=低く潰れて高く跳ね両腕を大きく開くY字 / 回復=跳ねず前へ
+  // お辞儀して両腕を低く差し出し左右へ揺れる / 複合=低く横に広がって
+  // 腕を体の前で構える台形。総尺1950ms・発動点42%・数値は不変。
+  const sakuraVariant: string | null = !isHokuhoku ? null
+    : skillName === 'ほくほくガード' ? 'guard'
+    : role === 'heal' ? 'heal' : 'buff';
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
   // 2026/12/16 修正(loop13): クリップ(0.67秒)が支援モーション(1650〜2050ms)より
   // 先に終わって待機へ戻っていたため、確定したモーション長を渡す。
@@ -1365,6 +1377,9 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   const overlayHandle = startOverlayMotion(mesh, () => cleanupSupport(true));
   (function animateSupport() {
     const t = Math.min(1, (battleNow() - start) / profile.duration);
+    // 桜餅の腕量は技ごとの姿勢ブロックで決め、腕ブロックで反映する
+    let sakuraArmRaise = 0;
+    let sakuraArmSpread = 0;
     // 構え(0〜0.42で溜めて盛り上がる)→発動(0.42付近が山)→余韻(ゆっくり戻る)の包絡
     const smooth = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
     const wave = t < 0.42 ? smooth(t / 0.42) : 1 - smooth((t - 0.42) / 0.58);
@@ -1400,15 +1415,60 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         * 0.045 * seg(tl.peakEnd, tl.scatterEnd) * (1 - seg(tl.scatterEnd, 1));
       const open = seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 0.88));
       const steamPulse = Math.max(crouch * 0.45, seg(tl.stretchEnd, tl.peakEnd) * (1 - seg(tl.scatterEnd, 1)));
+      // 技ごとの影の形(2026/12/18)。山(open)の姿勢を大きく分ける。
+      // buff: 高く跳ねて縦に伸びる / heal: 跳ねず前へ倒れて左右へ揺れる /
+      // guard: 低く沈んで横へ広がる。腕の量は下の腕ブロックで使う。
+      const peak = Math.max(stretch, open);
+      if (sakuraVariant === 'buff') {
+        sakuraArmRaise = -0.55 * crouch + 2.25 * peak;
+        sakuraArmSpread = -0.30 * crouch + 0.90 * peak;
+      } else if (sakuraVariant === 'heal') {
+        sakuraArmRaise = 0.35 * crouch + 1.20 * peak
+          + Math.sin(t * Math.PI * 3) * 0.10 * peak;
+        sakuraArmSpread = 0.30 * peak;
+      } else if (sakuraVariant === 'guard') {
+        sakuraArmRaise = 0.55 * crouch + 1.40 * peak;
+        sakuraArmSpread = -0.55 * peak;
+      }
+      sakuraArmRaise *= supportMotionAmp;
+      sakuraArmSpread *= supportMotionAmp;
       // 体の振幅は reduced-motion でも残す(境界・粒の発射時点も不変)
-      mesh.position.y = baseY + (startPos.y - baseY) * startDecay + (- crouch * B.body.crouchY + hop * B.body.hopHeight + rebound) * supportMotionAmp;
-      mesh.position.z = baseZ + (startPos.z - baseZ) * startDecay + stretch * B.body.forward * (Math.cos(baseRotY) >= 0 ? 1 : -1) * supportMotionAmp;
-      mesh.rotation.y = baseRotY + Math.sin(t * Math.PI * 2) * 0.16 * Math.max(stretch, open) * supportMotionAmp;
-      mesh.rotation.z = baseRot + (Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble) * supportMotionAmp;
-      mesh.rotation.x = baseRotX + (- crouch * 0.08 + stretch * 0.06) * supportMotionAmp;
+      const hopScale = sakuraVariant === 'heal' ? 0.10
+        : sakuraVariant === 'guard' ? 0.22 : 1.45;
+      const crouchScale = sakuraVariant === 'buff' ? 1.55 : 1;
+      const sinkExtra = sakuraVariant === 'guard' ? -0.10 * peak
+        : sakuraVariant === 'heal' ? -0.045 * peak : 0;
+      mesh.position.y = baseY + (startPos.y - baseY) * startDecay
+        + (- crouch * B.body.crouchY * crouchScale + hop * B.body.hopHeight * hopScale + rebound + sinkExtra) * supportMotionAmp;
+      mesh.position.z = baseZ + (startPos.z - baseZ) * startDecay
+        + stretch * B.body.forward * (sakuraVariant === 'buff' ? 0.55 : 0.35)
+          * (Math.cos(baseRotY) >= 0 ? 1 : -1) * supportMotionAmp;
+      mesh.rotation.y = baseRotY + (sakuraVariant === 'heal'
+        ? Math.sin(t * Math.PI * 2) * 0.10 * peak
+        : Math.sin(t * Math.PI * 2) * 0.16 * peak) * supportMotionAmp;
+      mesh.rotation.z = baseRot + (sakuraVariant === 'heal'
+        ? Math.sin(t * Math.PI * 3) * 0.16 * peak + wobble * 0.5
+        : Math.sin(t * Math.PI * 2 - 0.5) * B.body.sway * Math.max(crouch, stretch) + wobble) * supportMotionAmp;
+      mesh.rotation.x = baseRotX + (sakuraVariant === 'heal'
+        ? -crouch * 0.05 + peak * 0.30
+        : sakuraVariant === 'guard'
+          ? crouch * 0.10 + peak * 0.20
+          : -crouch * 0.12 + stretch * 0.10) * supportMotionAmp;
       if (baseScale && mesh.scale && typeof mesh.scale.set === 'function') {
-        const sxz = 1 + (crouch * B.body.crouchScaleX - stretch * B.body.stretchScaleX + landing * 0.055 + wobble * 0.5) * supportMotionAmp;
-        const sy = 1 + (- crouch * B.body.crouchScaleY + stretch * B.body.stretchScaleY - landing * 0.075 - wobble * 0.35) * supportMotionAmp;
+        let sxz = 1 + (crouch * B.body.crouchScaleX * crouchScale
+          - stretch * B.body.stretchScaleX + landing * 0.055 + wobble * 0.5) * supportMotionAmp;
+        let sy = 1 + (-crouch * B.body.crouchScaleY * crouchScale
+          + stretch * B.body.stretchScaleY - landing * 0.075 - wobble * 0.35) * supportMotionAmp;
+        if (sakuraVariant === 'buff') {
+          sxz += -0.06 * peak * supportMotionAmp;
+          sy += 0.10 * peak * supportMotionAmp;
+        } else if (sakuraVariant === 'heal') {
+          sxz += 0.07 * peak * supportMotionAmp;
+          sy += -0.07 * peak * supportMotionAmp;
+        } else if (sakuraVariant === 'guard') {
+          sxz += 0.24 * peak * supportMotionAmp;
+          sy += -0.17 * peak * supportMotionAmp;
+        }
         mesh.scale.set(baseScale.x * sxz, baseScale.y * sy, baseScale.z * sxz);
       }
       if (headGroup && headBase) {
@@ -1479,11 +1539,15 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
             }
           });
         }
-        // 葉スカートが蒸気に反応してふわりと広がる。葉脈と輪郭も同じだけ動かす
+        // 葉スカートが蒸気に反応してふわりと広がる。葉脈と輪郭も同じだけ動かす。
+        // 2026/12/18: 影で読めるよう広がりを技ごとに変える
+        // (バフ=跳ねて大きく、回復=控えめ、複合=盾のように最大)。
+        const leafFlare = (sakuraVariant === 'guard' ? 0.26
+          : sakuraVariant === 'buff' ? 0.17 : 0.10) * steamPulse * supportMotionAmp;
         [sakuraParts.leaf, sakuraParts.leafOutline, sakuraParts.leafVeins].forEach((snap: any) => {
           if (!snap) return;
-          const ls = 1 + B.leaf.steamScale * steamPulse;
-          snap.part.scale.set(snap.scale.x * ls, snap.scale.y * (1 + B.leaf.steamScale * 0.55 * steamPulse), snap.scale.z * ls);
+          const ls = 1 + leafFlare;
+          snap.part.scale.set(snap.scale.x * ls, snap.scale.y * (1 + leafFlare * 0.55), snap.scale.z * ls);
           snap.part.rotation.y = snap.rotation.y + Math.sin(delayed(B.leaf.lag) * Math.PI * 2) * B.leaf.flutter * steamPulse;
         });
       }
@@ -1513,8 +1577,12 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
     }
     if (useArms && armLBase && armRBase) {
       if (isHokuhoku) {
-        ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
-        ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
+        // 2026/12/18: 影で技が読めるよう、A案の腕も姿勢の一部として使う。
+        // 基準の垂れ角度から動かし、終われば cleanup で必ず戻る。
+        ud.armL.rotation.set(armLBase.x - sakuraArmRaise, armLBase.y,
+          armLBase.z - sakuraArmSpread);
+        ud.armR.rotation.set(armRBase.x - sakuraArmRaise * 0.92, armRBase.y,
+          armRBase.z + sakuraArmSpread * 0.92);
       } else if (role === 'debuff') {
         // 呪いを投げる: 右腕だけ前に突き出し、左腕は後ろに引く
         const debuffSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : -1;
@@ -1530,16 +1598,10 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : 1;
         const armWave = supportStyle === 'pump' ? Math.abs(Math.sin(t * Math.PI * 3)) : wave;
         const raiseMult = supportStyle === 'raise' ? 1.2 : 1;
-        if (isHokuhoku) {
-          // 桜餅の全体バフは腕を使わない。巾着と体・葉・塩漬けの花だけで見せる。
-          ud.armL.rotation.set(armLBase.x, armLBase.y, armLBase.z);
-          ud.armR.rotation.set(armRBase.x, armRBase.y, armRBase.z);
-        } else {
-          ud.armL.rotation.x = armLBase.x - profile.armRaise * armWave * raiseMult;
-          ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
-          ud.armR.rotation.x = armRBase.x - profile.armRaise * armWave * raiseMult;
-          ud.armR.rotation.z = armRBase.z + spreadSignR * profile.armSpread * wave;
-        }
+        ud.armL.rotation.x = armLBase.x - profile.armRaise * armWave * raiseMult;
+        ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
+        ud.armR.rotation.x = armRBase.x - profile.armRaise * armWave * raiseMult;
+        ud.armR.rotation.z = armRBase.z + spreadSignR * profile.armSpread * wave;
       }
     }
     if (t >= 1) { cleanupSupport(false); return; }
@@ -2745,8 +2807,9 @@ const SAKURAMOCHI_MOTION = {
   attack: {
     strike: 0.625, windupEnd: 0.34, settleWobbles: 2.2,
     crouchSquashY: 0.12, crouchSpreadXZ: 0.07, crouchSink: 0.05,
-    stretchY: 0.17, stretchXZ: 0.07, lean: 0.16, hop: 0.10,
-    armWindup: 0.55, armStrike: 1.45, armSpread: 0.50, armAsymmetry: 0.16,
+    // 2026/12/18: 25%表示でも支援技と混ざらないよう、前傾と腕の押し出しを強める
+    stretchY: 0.17, stretchXZ: 0.07, lean: 0.22, hop: 0.13,
+    armWindup: 0.55, armStrike: 1.70, armSpread: 0.50, armAsymmetry: 0.16,
     headLag: 0.10, flowerLag: 0.20,
     pouchSwing: 0.30, skirtFlare: 0.045, flowerOpen: 0.12,
     expression: 'angry', expressionFrom: 0.30, expressionTo: 0.86,

@@ -112,7 +112,7 @@ check('桜餅全体バフは SAKURAMOCHI_BUFF_MOTION に設定値を切り出し
   fxSrc.includes('const SAKURAMOCHI_BUFF_MOTION')
     && /durationMs: 1950/.test(fxSrc)
     && /steamCount: 6, grainCount: 10/.test(fxSrc)
-    && fnSrc.includes('腕を使わない'));
+    && fnSrc.includes('sakuraVariant'));
 check('復活がいちばん大きく跳ぶ(0.46)。バフ(0.34)も回復(0.26)より大きい',
   /revive: \{[^}]*hop: 0\.46/.test(fnSrc) && /buff: \{[^}]*hop: 0\.34/.test(fnSrc)
     && /heal: \{[^}]*hop: 0\.26/.test(fnSrc));
@@ -137,10 +137,10 @@ const motionApi = runSlice(
 console.log('\n[triggerSupportSkillMotion] 役割ごとの動き');
 const approx = (a, b, eps = 0.02) => Math.abs(a - b) < eps;
 // モーションを呼んで、指定した時刻まで1フレーム進める
-function runMotion(role, mesh, atMs) {
+function runMotion(role, mesh, atMs, skillName) {
   frames.length = 0;
   now = 100000;
-  motionApi.triggerSupportSkillMotion(mesh, role);
+  motionApi.triggerSupportSkillMotion(mesh, role, skillName);
   now = 100000 + atMs;
   drainOne();
 }
@@ -240,13 +240,15 @@ console.log('\n[ほくほく] 桜餅専用モーション');
   check('桜餅バフ: 構えで潰れて沈み、横に膨らむ', sweet.position.y < -0.03 && sweet.scale.x > 1.05 && sweet.scale.y < 0.92,
     `y=${sweet.position.y} sx=${sweet.scale.x} sy=${sweet.scale.y}`);
   const sweet2 = makeSweet();
-  runMotion('buff', sweet2, 1071); // peakEnd(0.549)付近=巾着と花の山
+  runMotion('buff', sweet2, 1071);
+  const buffPeakY = sweet2.position.y; // peakEnd(0.549)付近=巾着と花の山
   check('桜餅バフ: 山で跳ね上がり、喜び表情になる',
     sweet2.position.y > 0.2 && sweet2.userData.expression === 'joy',
     `y=${sweet2.position.y} expression=${sweet2.userData.expression}`);
-  check('桜餅バフ: 腕は使わず基準角度のまま',
-    sweet2.userData.armL.rotation.x === 0 && sweet2.userData.armR.rotation.x === 0
-      && sweet2.userData.armL.rotation.z === 0 && sweet2.userData.armR.rotation.z === 0);
+  check('桜餅バフ: 影で読めるよう両腕を大きく上げて開く(Y字)',
+    sweet2.userData.armL.rotation.x < -1.8 && sweet2.userData.armR.rotation.x < -1.6
+      && sweet2.userData.armL.rotation.z < -0.6 && sweet2.userData.armR.rotation.z > 0.6,
+    `armL=${sweet2.userData.armL.rotation.x},${sweet2.userData.armL.rotation.z} armR=${sweet2.userData.armR.rotation.x},${sweet2.userData.armR.rotation.z}`);
   check('桜餅バフ: 巾着が主役として大きくなり、口の寄せ布が開く',
     sweet2.userData.pochette.scale.x > 1.45
       && Math.abs(sweet2.userData.pochetteParts.folds[0].position.x) > 0.055,
@@ -266,6 +268,24 @@ console.log('\n[ほくほく] 桜餅専用モーション');
       && Math.abs(sweet2.userData.flowerPetals[0].rotation.x + 0.34) < 0.0001
       && sweet2.userData.sakuraLeafMesh.scale.x === 1,
     `y=${sweet2.position.y} expression=${sweet2.userData.expression} pouch=${sweet2.userData.pochette.scale.x}`);
+  // 2026/12/18: 25%表示の影でも技が読めるよう、回復・複合は別の体の形にする
+  const sweetHeal = makeSweet();
+  runMotion('heal', sweetHeal, 1071, 'やさしいお茶会');
+  check('桜餅回復: 跳ねず前へ倒れて両腕を低く差し出す(バフと影が違う)',
+    sweetHeal.position.y < 0.05 && sweetHeal.rotation.x > 0.2
+      && sweetHeal.userData.armL.rotation.x < -0.9 && sweetHeal.userData.armL.rotation.x > -1.6
+      && Math.abs(sweetHeal.userData.armL.rotation.z) < 0.5,
+    `y=${sweetHeal.position.y} rotX=${sweetHeal.rotation.x} armL=${sweetHeal.userData.armL.rotation.x},${sweetHeal.userData.armL.rotation.z}`);
+  const sweetGuard = makeSweet();
+  runMotion('buff', sweetGuard, 1071, 'ほくほくガード');
+  check('桜餅複合: 低く沈んで横へ広がり、腕を体の前で構える(台形)',
+    sweetGuard.position.y < 0.05 && sweetGuard.scale.x > 1.15 && sweetGuard.scale.y < 0.93
+      && sweetGuard.userData.armL.rotation.z > 0.3 && sweetGuard.userData.armR.rotation.z < -0.3,
+    `y=${sweetGuard.position.y} sx=${sweetGuard.scale.x} sy=${sweetGuard.scale.y} armLz=${sweetGuard.userData.armL.rotation.z} armRz=${sweetGuard.userData.armR.rotation.z}`);
+  check('桜餅: バフは回復・複合よりはっきり高く跳ねる',
+    buffPeakY > sweetHeal.position.y + 0.25
+      && buffPeakY > sweetGuard.position.y + 0.25,
+    `buffY=${buffPeakY} healY=${sweetHeal.position.y} guardY=${sweetGuard.position.y}`);
 }
 
 /* ---------------------------------------------------------

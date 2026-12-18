@@ -2026,7 +2026,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       window.setBattleCameraMode?.('action');
       if (event.viaMimic && model && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(model);
       if (typeof window.triggerSupportSkillMotion === 'function') {
-        window.triggerSupportSkillMotion(model, skillRole);
+        window.triggerSupportSkillMotion(model, skillRole, event.moveName);
       }
       if (pvpView && event.mpCost) {
         const viewActor = pvpView[event.side].fighters[event.fighterIdx];

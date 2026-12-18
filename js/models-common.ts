@@ -1607,6 +1607,119 @@ function createGroundShadow(options?: any) {
 }
 if (typeof window !== 'undefined') (window as any).createGroundShadow = createGroundShadow;
 
+/* ==========================================================
+   決意顔(2026/12/19 ユーザー依頼): 参考のアボカドのように
+   「丸い目 + 内側へ下がる怒り眉 + 小さいω口」の顔を増やす。
+   ・目の左右ペアが検出できたキャラへ、眉を共通で足す
+   ・口らしいパーツが既にあるキャラ(牙・くちばし・笑い口等)は
+     口を二重にしない。口が無いキャラにだけ小さいω口を足す
+   ・既に眉があるキャラ(期限切れ卵兵等)は眉を二重にしない
+   ・桜餅(表情差分あり)・主人公/タケオ(openEyes)・村人は対象外
+   ・手足は付けない。目の色は変えない(ダークモンブランの
+     ピンクの目もそのまま)。数値・判定・セーブ形式は不変
+========================================================== */
+const DETERMINED_FACE = {
+  browAngle: 0.58,      // 眉の傾き(rad)。内側が下がる
+  browLenRatio: 0.95,   // 眉の長さ(目の直径に対する割合)
+  browThickRatio: 0.17, // 眉の太さ(目の直径に対する割合)
+  browLiftRatio: 0.8,   // 眉の中心の高さ(目の中心から直径比)
+  mouthArcRatio: 0.17,  // ω口の弧1つの半径(目の直径に対する割合)
+  mouthDropRatio: 0.88, // ω口の高さ(目の中心から下へ直径比)
+  color: 0x2a1c22,
+};
+function addDeterminedFaceParts(model: any, pairs: any[], modelInverse: any): number {
+  if (!pairs.length) return 0;
+  if (model.userData?.isSakuramochi || model.userData?.openEyes
+    || model.userData?.villagerKind || model.userData?.noDeterminedFace) return 0;
+  // 既存の眉・口らしいパーツを集める(二重付け防止)
+  const modelScale = new THREE.Vector3();
+  model.getWorldScale(modelScale);
+  const scaleMax = Math.max(modelScale.x, modelScale.y, modelScale.z, 1e-6);
+  const existing: any[] = [];
+  model.traverse((object: any) => {
+    if (!object?.isMesh || object.userData?.characterOutline
+      || object.userData?.determinedFacePart || object.userData?.characterEyeHighlight) return;
+    const material = Array.isArray(object.material) ? object.material[0] : object.material;
+    const hex = material?.color?.getHex?.();
+    if (typeof hex !== 'number') return;
+    const box = new THREE.Box3().setFromObject(object);
+    if (!Number.isFinite(box.min.x)) return;
+    const size = box.getSize(new THREE.Vector3()).multiplyScalar(1 / scaleMax);
+    const center = box.getCenter(new THREE.Vector3()).applyMatrix4(modelInverse);
+    const lum = ((hex >> 16) & 255) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114;
+    existing.push({
+      center, size, lum,
+      type: object.geometry?.type || '',
+      namedMouth: !!(object.userData?.mintMouth || object.userData?.isSakuramochiMouth
+        || /mouth/i.test(object.name || '')),
+      namedBrow: !!(object.userData?.mintProp === 'eggGuardBrow'
+        || object.userData?.isSakuramochiBrow || /brow/i.test(object.name || '')),
+    });
+  });
+  const mat = new THREE.MeshBasicMaterial({ color: DETERMINED_FACE.color, toneMapped: false });
+  let added = 0;
+  pairs.forEach((pair: any) => {
+    const eyes = [pair.left, pair.right];
+    const eyeY = (pair.left.y + pair.right.y) / 2;
+    const eyeZ = (pair.left.z + pair.right.z) / 2;
+    const centerX = (pair.left.x + pair.right.x) / 2;
+    const diameter = Math.max(0.05, (pair.left.r + pair.right.r)); // 左右の半径の和 ≒ 直径
+    const hasBrow = existing.some(p => p.namedBrow
+      || (p.type === 'BoxGeometry' && p.lum <= 110
+        && p.size.x >= diameter * 0.45 && p.size.x <= diameter * 2.2
+        && p.size.y <= p.size.x * 0.45
+        && p.center.y > eyeY + diameter * 0.25 && p.center.y < eyeY + diameter * 1.5
+        && Math.abs(Math.abs(p.center.x - centerX) - Math.abs(pair.left.x - centerX)) <= diameter * 0.8
+        && p.center.z > eyeZ - diameter * 0.6));
+    if (!hasBrow) {
+      eyes.forEach((eye: any) => {
+        const side = eye.x >= centerX ? 1 : -1;
+        const brow = new THREE.Mesh(
+          new THREE.BoxGeometry(diameter * DETERMINED_FACE.browLenRatio,
+            diameter * DETERMINED_FACE.browThickRatio,
+            diameter * DETERMINED_FACE.browThickRatio * 0.7), mat);
+        brow.name = 'determined-brow';
+        brow.userData.determinedFacePart = 'brow';
+        brow.userData.skipCharacterPolish = true;
+        brow.position.set(eye.x, eye.y + diameter * DETERMINED_FACE.browLiftRatio,
+          eye.z + eye.r * 0.55);
+        brow.rotation.z = side * DETERMINED_FACE.browAngle;
+        model.add(brow);
+        added++;
+      });
+    }
+    const hasMouth = existing.some(p => {
+      if (Math.abs(p.center.x - centerX) > diameter * 0.75) return false;
+      if (p.center.z < eyeZ - diameter * 0.7) return false;
+      if (p.namedMouth || p.type === 'TorusGeometry') {
+        return p.center.y < eyeY - diameter * 0.2 && p.center.y > eyeY - diameter * 4.2
+          && p.size.x <= diameter * 2.6;
+      }
+      return p.lum <= 110 && p.size.x >= diameter * 0.18 && p.size.x <= diameter * 1.7
+        && p.size.y <= diameter * 0.9
+        && p.center.y < eyeY - diameter * 0.35 && p.center.y > eyeY - diameter * 2.1;
+    });
+    if (!hasMouth) {
+      const arcR = diameter * DETERMINED_FACE.mouthArcRatio;
+      [-1, 1].forEach(side => {
+        const arc = new THREE.Mesh(
+          new THREE.TorusGeometry(arcR, arcR * 0.34, 8, 16, Math.PI), mat);
+        arc.name = 'determined-mouth';
+        arc.userData.determinedFacePart = 'mouth';
+        arc.userData.skipCharacterPolish = true;
+        arc.rotation.z = Math.PI; // 下半分の弧(∪)を2つ並べてω口にする
+        arc.position.set(centerX + side * arcR * 0.95,
+          eyeY - diameter * DETERMINED_FACE.mouthDropRatio,
+          eyeZ + diameter * 0.3);
+        model.add(arc);
+        added++;
+      });
+    }
+  });
+  if (added) model.userData.determinedFaceParts = added;
+  return added;
+}
+
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;
@@ -1731,6 +1844,7 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   const presentation = model.userData.characterPresentation || {};
   const faceParts: any[] = [];
   const eyeCandidates: any[] = [];
+  const pinkEyeCandidates: any[] = [];
   model.updateMatrixWorld(true);
   const modelInverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
   model.traverse((object: any) => {
@@ -1751,11 +1865,15 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     const hex = material?.color?.getHex?.();
     const radius = object.geometry.parameters?.radius;
     if (typeof hex !== 'number' || typeof radius !== 'number' || radius < 0.025 || radius > 0.13) return;
-    if (hex > 0x555555) return;
     const position = object.getWorldPosition(new THREE.Vector3()).applyMatrix4(modelInverse);
+    // ダークモンブランのピンクの目(0xff5c8a)は色を変えず、決意顔の眉・口の
+    // 位置決めだけに使う(共通の目検出・ハイライト・まばたきには入れない)。
+    if (hex === 0xff5c8a) { pinkEyeCandidates.push({ mesh: object, position, radius }); return; }
+    if (hex > 0x555555) return;
     eyeCandidates.push({ mesh: object, position, radius });
   });
   const matchedEyes = new Set<any>();
+  const determinedEyePairs: any[] = [];
   eyeCandidates.forEach((eye, index) => {
     if (matchedEyes.has(eye.mesh) || Math.abs(eye.position.x) < 0.005) return;
     const match = eyeCandidates.slice(index + 1)
@@ -1768,6 +1886,16 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       .sort((a, b) => Math.abs(eye.position.y - a.position.y) + Math.abs(eye.position.z - a.position.z)
         - Math.abs(eye.position.y - b.position.y) - Math.abs(eye.position.z - b.position.z))[0];
     if (!match) return;
+    determinedEyePairs.push({
+      left: { x: Math.min(eye.position.x, match.position.x),
+        y: eye.position.x < match.position.x ? eye.position.y : match.position.y,
+        z: eye.position.x < match.position.x ? eye.position.z : match.position.z,
+        r: eye.position.x < match.position.x ? eye.radius : match.radius },
+      right: { x: Math.max(eye.position.x, match.position.x),
+        y: eye.position.x < match.position.x ? match.position.y : eye.position.y,
+        z: eye.position.x < match.position.x ? match.position.z : eye.position.z,
+        r: eye.position.x < match.position.x ? match.radius : eye.radius },
+    });
     [eye, match].forEach(candidate => {
       matchedEyes.add(candidate.mesh);
       faceParts.push({ mesh: candidate.mesh, baseY: candidate.mesh.scale.y });
@@ -1783,6 +1911,32 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
     });
   });
 
+  // ピンクの目ペア(ダークモンブラン): 左右対称の組だけ決意顔の対象に加える。
+  if (pinkEyeCandidates.length >= 2 && !determinedEyePairs.length) {
+    // ドレスの真珠など同じピンクの飾りも混ざるため、一番大きい左右対称ペアを目とする。
+    const sorted = [...pinkEyeCandidates].sort((a, b) => b.radius - a.radius);
+    const usedPink = new Set<any>();
+    sorted.forEach((eye: any) => {
+      // 目は1組だけ。飾りのピンク玉へ眉を付けない。
+      if (determinedEyePairs.length) return;
+      if (usedPink.has(eye.mesh) || Math.abs(eye.position.x) < 0.005) return;
+      const match = sorted.find((other: any) => other !== eye && !usedPink.has(other.mesh)
+        && eye.position.x * other.position.x < 0
+        && Math.abs(eye.position.x + other.position.x) <= Math.max(0.025, eye.radius * 0.65)
+        && Math.abs(eye.position.y - other.position.y) <= Math.max(0.035, eye.radius * 0.75)
+        && Math.abs(eye.position.z - other.position.z) <= Math.max(0.04, eye.radius * 0.9)
+        && Math.min(eye.radius, other.radius) / Math.max(eye.radius, other.radius) >= 0.65);
+      if (!match) return;
+      usedPink.add(eye.mesh); usedPink.add(match.mesh);
+      const toEye = (e: any) => ({
+        x: e.position.x, y: e.position.y, z: e.position.z, r: e.radius,
+      });
+      const left = eye.position.x < match.position.x ? toEye(eye) : toEye(match);
+      const right = eye.position.x < match.position.x ? toEye(match) : toEye(eye);
+      determinedEyePairs.push({ left, right });
+    });
+  }
+
   // 円板の目: 見つかったら大きさ調整をして、まばたき・表情の対象に加える。
   // 主人公(userData.openEyes を持つ)は専用の目パーツ切り替えがあるので対象外。
   if (!model.userData?.openEyes && !model.userData?.faceTuned) {
@@ -1791,8 +1945,44 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
       tuneDiscEyes(model, discEyes);
       discEyes.forEach(eye => eye.parts.forEach((part: any) => faceParts.push({ mesh: part.mesh, baseY: part.mesh.scale.y })));
       model.userData.faceTuned = true;
+      // 調整後の目の中心で決意顔の眉・口を置く(白目の半径基準)
+      for (let i = 0; i + 1 < discEyes.length; i += 2) {
+        const a = discEyes[i], b = discEyes[i + 1];
+        if (a.center.x * b.center.x >= 0) continue;
+        const toEye = (eye: any) => ({
+          x: eye.center.x * FACE_EYE_SPREAD,
+          y: eye.center.y - eye.r * FACE_EYE_LOWER,
+          z: eye.center.z,
+          r: eye.r * FACE_EYE_SCALE * 0.72,
+        });
+        const left = a.center.x < b.center.x ? toEye(a) : toEye(b);
+        const right = a.center.x < b.center.x ? toEye(b) : toEye(a);
+        determinedEyePairs.push({ left, right });
+      }
     }
   }
+
+  // 素材の目(Mint/食品GLB): 目グループの位置から決意顔の眉・口を置く。
+  // ゆで卵のように顔が2つある素材は、横位置の近い順にペアにする。
+  const assetEyes = model.userData?.mintEyes || model.userData?.foodGlbEyes;
+  if (Array.isArray(assetEyes) && assetEyes.length >= 2 && !determinedEyePairs.length) {
+    const eyes = assetEyes.map((group: any) => {
+      const position = group.getWorldPosition(new THREE.Vector3()).applyMatrix4(modelInverse);
+      let r = 0.07;
+      group.traverse((o: any) => {
+        const radius = o?.geometry?.parameters?.radius;
+        if (o?.isMesh && typeof radius === 'number') r = Math.max(r === 0.07 ? 0 : r, radius);
+      });
+      return { x: position.x, y: position.y, z: position.z, r: r || 0.07 };
+    }).sort((a: any, b: any) => a.x - b.x);
+    for (let i = 0; i + 1 < eyes.length; i += 2) {
+      const left = eyes[i], right = eyes[i + 1];
+      if (left && right && Math.abs(left.y - right.y) <= 0.12) {
+        determinedEyePairs.push({ left, right });
+      }
+    }
+  }
+  addDeterminedFaceParts(model, determinedEyePairs, modelInverse);
 
   const initialBaseScale = (typeof model.userData?.baseScale === 'number' && Number.isFinite(model.userData.baseScale))
     ? new THREE.Vector3(model.userData.baseScale, model.userData.baseScale, model.userData.baseScale)

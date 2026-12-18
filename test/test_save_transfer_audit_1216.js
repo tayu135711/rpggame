@@ -134,13 +134,16 @@ check('bootstrapは期限切れ後に上限つきでやり直す',
   const gone = cloud.slice(cloud.indexOf('function cloudHandleDeviceGone'), cloud.indexOf('async function cloudAdoptCloudSaveDetailed'));
   check('引き継ぎ済み判明で競合状態を解く', gone.includes('cloudConflictPending = false'));
 }
-check('競合ダイアログに「あとで」出口がある', cloud.includes("'あとで決める'"));
-check('引き継ぎ済みでは競合ダイアログを出さない',
-  /async function cloudShowConflictDialog[\s\S]{0,300}cloudState\.transferred/.test(cloud));
-// 10. 競合選択の再取得失敗時に見ていないサーバー内容を上書きしない
-check('再取得失敗は unknown として扱う', cloud.includes("'unknown'"));
-check('ローカル選択は再取得確認できたときだけ上書きする',
-  /guardPick\('local'/.test(cloud) && /guardPick\('server'/.test(cloud));
+// 2026/12/18: 競合の選択画面は出さず自動で決める
+check('競合の選択画面を出さない',
+  !cloud.includes('どちらの続きから遊びますか') && !cloud.includes("'あとで決める'"));
+check('引き継ぎ済みでは競合の自動解決を走らせない',
+  /async function cloudResolveConflictAutomatically[\s\S]{0,300}cloudState\.transferred/.test(cloud));
+// 10. 競合の自動解決で取得失敗時に見ていないサーバー内容を上書きしない
+check('取得失敗時は競合状態のまま再試行に回す',
+  cloud.includes('見ていない保存された続きを上書きしない'));
+check('上書きは再取得で見た版と同じときだけ実行する',
+  cloud.includes('expectedRevision') && cloud.includes('cloudPreserveConflictBackup(current.body.saveData)'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

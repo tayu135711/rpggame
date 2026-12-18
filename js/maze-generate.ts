@@ -10050,19 +10050,33 @@ interface ClownTheaterState {
   result: ClownDartResult | null;
   resultAt: number;
   reduced: boolean;
+  charging: boolean;
+  chargeAt: number;
+  power: number;
+  windSeed: number;
   cleanup: () => void;
 }
 let clownTheaterState: ClownTheaterState | null = null;
 
-function clownTheaterAim(state: ClownTheaterState, w: number, h: number): { x: number; y: number; cx: number; cy: number; r: number } {
-  const cx = w * 0.68;
-  const cy = h * 0.43;
-  const r = Math.min(w, h) * 0.34;
-  const swayAmp = state.reduced ? 0.012 : 0.035;
-  const swayX = Math.sin(state.elapsed * 2.1) * r * swayAmp;
-  const swayY = Math.cos(state.elapsed * 1.7) * r * swayAmp;
-  let x = cx + (state.playerX - 0.31) * r * 4.6 + swayX;
-  let y = cy + (state.playerY - 0.76) * r * 4.8 + swayY;
+function clownTheaterAim(state: ClownTheaterState, w: number, h: number): { x: number; y: number; cx: number; cy: number; r: number; wind: number; interfering: boolean; telegraph: boolean } {
+  const cx = w * 0.65;
+  const cy = h * 0.45;
+  const r = Math.min(w, h) * 0.40;
+  // 風の揺れ: ゆっくり向きが変わる。リボン表示と同じ値を使うので予測できる。
+  const wind = Math.sin(state.elapsed * 0.9 + state.windSeed);
+  const swayAmp = state.reduced ? 0.010 : 0.045;
+  let swayX = wind * r * swayAmp;
+  let swayY = Math.cos(state.elapsed * 1.3 + state.windSeed) * r * swayAmp * 0.6;
+  // ピエロの邪魔: 7秒周期。5.6〜6.2秒は腕を上げて予告、6.2〜6.9秒だけ狙いが震える。
+  const cycle = state.elapsed % 7;
+  const telegraph = cycle >= 5.6 && cycle < 6.2;
+  const interfering = cycle >= 6.2 && cycle < 6.9;
+  if (interfering && !state.reduced) {
+    swayX += Math.sin(state.elapsed * 55) * r * 0.035;
+    swayY += Math.cos(state.elapsed * 47) * r * 0.028;
+  }
+  let x = cx + state.playerX * r + swayX;
+  let y = cy + state.playerY * r + swayY;
   const dx = x - cx;
   const dy = y - cy;
   const dist = Math.hypot(dx, dy);
@@ -10071,7 +10085,13 @@ function clownTheaterAim(state: ClownTheaterState, w: number, h: number): { x: n
     x = cx + dx / dist * maxDist;
     y = cy + dy / dist * maxDist;
   }
-  return { x, y, cx, cy, r };
+  return { x, y, cx, cy, r, wind, interfering, telegraph };
+}
+
+function clownDartPower(state: ClownTheaterState): number {
+  if (!state.charging) return state.power;
+  const t = ((state.elapsed - state.chargeAt) / 0.9) % 2;
+  return (t < 1 ? t : 2 - t) * 100;
 }
 
 function drawClownTheater(state: ClownTheaterState): void {
@@ -10082,92 +10102,65 @@ function drawClownTheater(state: ClownTheaterState): void {
   const w = canvas.width;
   const h = canvas.height;
   const aim = clownTheaterAim(state, w, h);
+  const power = clownDartPower(state);
 
-  // 劇場背景
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#2b0d24');
-  bg.addColorStop(0.62, '#5d1230');
-  bg.addColorStop(1, '#3a1a12');
+  // C案「夜の劇場」: 暗い舞台にスポットライト、的が光る。プレイヤーは見せない。
+  const bg = ctx.createRadialGradient(w * 0.66, h * 0.42, h * 0.1, w * 0.66, h * 0.42, w * 0.75);
+  bg.addColorStop(0, '#5d1230');
+  bg.addColorStop(0.55, '#2b0a1c');
+  bg.addColorStop(1, '#12030c');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
-  // スポットライト
+  // スポットライトの円錐(的へ)
   ctx.save();
-  ctx.globalAlpha = 0.20;
-  ctx.fillStyle = '#ffe9a8';
-  for (const sx of [w * 0.28, w * 0.68]) {
-    ctx.beginPath();
-    ctx.moveTo(sx, 0);
-    ctx.lineTo(sx - w * 0.20, h * 0.82);
-    ctx.lineTo(sx + w * 0.20, h * 0.82);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-  // 舞台床
-  ctx.fillStyle = '#8a5527';
+  ctx.globalAlpha = state.reduced ? 0.20 : 0.20 + Math.sin(state.elapsed * 2) * 0.025;
+  ctx.fillStyle = '#ffedb8';
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.72);
-  ctx.lineTo(w, h * 0.72);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
+  ctx.moveTo(w * 0.60, 0);
+  ctx.lineTo(w * 0.72, 0);
+  ctx.lineTo(aim.cx + aim.r * 1.25, h * 0.92);
+  ctx.lineTo(aim.cx - aim.r * 1.25, h * 0.92);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(58,30,12,0.55)';
+  ctx.restore();
+  // 暗い舞台床
+  ctx.fillStyle = 'rgba(74,42,20,0.85)';
+  ctx.fillRect(0, h * 0.78, w, h * 0.22);
+  ctx.strokeStyle = 'rgba(30,16,8,0.6)';
   ctx.lineWidth = 3;
   for (let i = 0; i <= 10; i++) {
     const x = (i / 10) * w;
     ctx.beginPath();
-    ctx.moveTo(w * 0.5 + (x - w * 0.5) * 0.72, h * 0.72);
+    ctx.moveTo(w * 0.5 + (x - w * 0.5) * 0.72, h * 0.78);
     ctx.lineTo(x, h);
     ctx.stroke();
   }
-  for (let i = 0; i < 4; i++) {
-    const y = h * (0.78 + i * 0.06);
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-  }
-  // 幕
-  const drawCurtain = (side: 1 | -1) => {
-    ctx.fillStyle = '#a3163f';
+  // 幕(暗め)
+  for (const side of [-1, 1] as const) {
+    ctx.fillStyle = '#6d0f2e';
     ctx.beginPath();
     const x0 = side < 0 ? 0 : w;
     ctx.moveTo(x0, 0);
-    ctx.lineTo(x0 + side * -w * 0.13, 0);
+    ctx.lineTo(x0 + side * -w * 0.11, 0);
     for (let i = 0; i <= 6; i++) {
-      const y = (i / 6) * h * 0.86;
-      const inset = w * (0.075 + 0.035 * Math.sin(i * 1.7));
+      const y = (i / 6) * h * 0.9;
+      const inset = w * (0.06 + 0.03 * Math.sin(i * 1.7));
       ctx.lineTo(x0 + side * -inset, y);
     }
-    ctx.lineTo(x0, h * 0.86);
+    ctx.lineTo(x0, h * 0.9);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(80,0,24,0.6)';
-    ctx.lineWidth = 5;
-    for (let i = 1; i < 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(x0 + side * -w * 0.025 * i, 0);
-      ctx.quadraticCurveTo(x0 + side * -w * 0.045 * i, h * 0.42, x0 + side * -w * 0.018 * i, h * 0.84);
-      ctx.stroke();
-    }
-  };
-  drawCurtain(-1);
-  drawCurtain(1);
-  ctx.fillStyle = '#a3163f';
-  ctx.fillRect(0, 0, w, h * 0.075);
-  ctx.fillStyle = '#ffd23f';
-  for (let i = 0; i < 24; i++) {
-    ctx.beginPath();
-    ctx.arc((i + 0.5) * w / 24, h * 0.075, w * 0.018, 0, Math.PI);
-    ctx.fill();
   }
+  ctx.fillStyle = '#6d0f2e';
+  ctx.fillRect(0, 0, w, h * 0.06);
 
-  // 回るルーレットの的
+  // 回るルーレットの的(光る)
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.45)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 8;
+  ctx.shadowColor = 'rgba(255,210,63,0.55)';
+  ctx.shadowBlur = state.reduced ? 18 : 30;
   ctx.beginPath();
   ctx.arc(aim.cx, aim.cy, aim.r * 1.06, 0, Math.PI * 2);
-  ctx.fillStyle = '#4a2410';
+  ctx.fillStyle = '#3a1c0c';
   ctx.fill();
   ctx.restore();
   let start = state.wheelAngle;
@@ -10179,7 +10172,7 @@ function drawClownTheater(state: ClownTheaterState): void {
     ctx.closePath();
     ctx.fillStyle = sector.color;
     ctx.fill();
-    ctx.strokeStyle = '#341a20';
+    ctx.strokeStyle = '#2a1218';
     ctx.lineWidth = 4;
     ctx.stroke();
     const mid = (start + end) / 2;
@@ -10187,19 +10180,61 @@ function drawClownTheater(state: ClownTheaterState): void {
     const ly = aim.cy + Math.sin(mid) * aim.r * 0.66;
     ctx.save();
     ctx.translate(lx, ly);
-    // 回転する的でも区画名だけは読める向きに保つ
     ctx.font = `900 ${Math.max(17, aim.r * (sector.result === 'nightmare' ? 0.13 : 0.16))}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 5;
-    ctx.strokeStyle = sector.result === 'nightmare' ? 'rgba(52,26,32,0.85)' : 'rgba(255,248,231,0.75)';
+    ctx.strokeStyle = sector.result === 'nightmare' ? 'rgba(42,18,24,0.85)' : 'rgba(255,248,231,0.75)';
     ctx.strokeText(sector.label, 0, 0);
-    ctx.fillStyle = sector.result === 'nightmare' ? '#fff3f3' : '#341a20';
+    ctx.fillStyle = sector.result === 'nightmare' ? '#fff3f3' : '#2a1218';
     ctx.fillText(sector.label, 0, 0);
     ctx.restore();
     start = end;
   }
-  // 的の電球と中心
+  // 参考画像のような外周の小分けリング: 区画を細かく刻み、金の縁で囲む(割合は不変)
+  {
+    let ringStart = state.wheelAngle;
+    for (const sector of CLOWN_DART_SECTORS) {
+      const cells = Math.max(2, Math.round(sector.span * 40));
+      for (let i = 0; i < cells; i++) {
+        const a0 = ringStart + sector.span * Math.PI * 2 * i / cells;
+        const a1 = ringStart + sector.span * Math.PI * 2 * (i + 1) / cells;
+        ctx.beginPath();
+        ctx.arc(aim.cx, aim.cy, aim.r * 0.99, a0, a1);
+        ctx.arc(aim.cx, aim.cy, aim.r * 0.84, a1, a0, true);
+        ctx.closePath();
+        ctx.fillStyle = sector.color;
+        ctx.globalAlpha = i % 2 ? 0.72 : 1;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#2a1218';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ringStart += sector.span * Math.PI * 2;
+    }
+    ctx.beginPath();
+    ctx.arc(aim.cx, aim.cy, aim.r * 1.02, 0, Math.PI * 2);
+    ctx.strokeStyle = '#e8b93c';
+    ctx.lineWidth = aim.r * 0.055;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(aim.cx, aim.cy, aim.r * 0.84, 0, Math.PI * 2);
+    ctx.strokeStyle = '#e8b93c';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // 上の針(止まる感じの目印)
+    ctx.fillStyle = '#ffd23f';
+    ctx.strokeStyle = '#2a1218';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(aim.cx, aim.cy - aim.r * 0.98);
+    ctx.lineTo(aim.cx - aim.r * 0.07, aim.cy - aim.r * 1.16);
+    ctx.lineTo(aim.cx + aim.r * 0.07, aim.cy - aim.r * 1.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
   for (let i = 0; i < 24; i++) {
     const a = state.wheelAngle + i * Math.PI * 2 / 24;
     ctx.beginPath();
@@ -10211,7 +10246,7 @@ function drawClownTheater(state: ClownTheaterState): void {
   ctx.arc(aim.cx, aim.cy, aim.r * 0.17, 0, Math.PI * 2);
   ctx.fillStyle = '#fff8e7';
   ctx.fill();
-  ctx.strokeStyle = '#341a20';
+  ctx.strokeStyle = '#2a1218';
   ctx.lineWidth = 4;
   ctx.stroke();
   ctx.font = `${aim.r * 0.22}px sans-serif`;
@@ -10219,70 +10254,132 @@ function drawClownTheater(state: ClownTheaterState): void {
   ctx.textBaseline = 'middle';
   ctx.fillText('🍿', aim.cx, aim.cy + 2);
 
-  // ピエロ司会(箱型・手足なし。お手玉ボールで見せる)
-  const clownX = w * 0.13;
-  const clownY = h * 0.66 + Math.sin(state.elapsed * 3) * h * 0.008;
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath(); ctx.ellipse(clownX, h * 0.86, w * 0.045, h * 0.018, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff8e7';
-  ctx.fillRect(clownX - w * 0.034, clownY, w * 0.068, h * 0.17);
-  ctx.strokeStyle = '#341a20'; ctx.lineWidth = 3;
-  ctx.strokeRect(clownX - w * 0.034, clownY, w * 0.068, h * 0.17);
-  ctx.fillStyle = '#ef476f';
-  ctx.beginPath(); ctx.moveTo(clownX, clownY + h * 0.035); ctx.lineTo(clownX - w * 0.026, clownY + h * 0.015); ctx.lineTo(clownX - w * 0.026, clownY + h * 0.055); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(clownX, clownY + h * 0.035); ctx.lineTo(clownX + w * 0.026, clownY + h * 0.015); ctx.lineTo(clownX + w * 0.026, clownY + h * 0.055); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.arc(clownX, clownY - h * 0.045, w * 0.036, 0, Math.PI * 2); ctx.fillStyle = '#fff8e7'; ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#341a20';
-  ctx.beginPath(); ctx.arc(clownX - w * 0.013, clownY - h * 0.052, 3.5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(clownX + w * 0.013, clownY - h * 0.052, 3.5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(clownX, clownY - h * 0.038, w * 0.011, 0, Math.PI * 2); ctx.fillStyle = '#e63946'; ctx.fill();
-  ctx.font = `${h * 0.075}px sans-serif`;
-  ctx.fillText('🍿', clownX, clownY - h * 0.105);
-  const ballColors = ['#ffd23f', '#59c7e8', '#ef7aa5'];
-  ballColors.forEach((color, i) => {
-    const a = state.elapsed * 2.6 + i * Math.PI * 2 / 3;
-    ctx.beginPath();
-    ctx.arc(clownX + Math.cos(a) * w * 0.052, clownY - h * 0.01 + Math.sin(a * 1.3) * h * 0.025, h * 0.018, 0, Math.PI * 2);
-    ctx.fillStyle = color; ctx.fill(); ctx.stroke();
-  });
-
-  // プレイヤー(舞台を移動する)
-  const px = state.playerX * w;
-  const py = state.playerY * h;
-  const scale = 0.72 + (state.playerY - 0.58) * 0.75;
-  const bob = state.phase === 'aim' ? Math.abs(Math.sin(state.elapsed * 7)) * h * 0.006 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  ctx.beginPath(); ctx.ellipse(px, py + h * 0.075 * scale, w * 0.035 * scale, h * 0.016 * scale, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2a9d8f';
+  // ピエロ: 左で大きく立つ。長い腕と爪は維持。邪魔の予告で腕を上げる。
+  const clownX = w * 0.17;
+  const bob = state.reduced ? 0 : Math.sin(state.elapsed * 2.2) * h * 0.006;
+  const headY = h * 0.30 + bob;
+  const bodyTop = h * 0.42 + bob;
+  const bodyBottom = h * 0.88;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(clownX, h * 0.90, w * 0.075, h * 0.022, 0, 0, Math.PI * 2); ctx.fill();
+  const raise = aim.telegraph || aim.interfering ? 1 : 0;
+  const handLY = raise ? h * 0.30 : h * 0.82;
+  const handRY = raise ? h * 0.24 : h * 0.78;
+  ctx.strokeStyle = '#fff8e7';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = w * 0.022;
   ctx.beginPath();
-  ctx.roundRect(px - w * 0.027 * scale, py - h * 0.055 * scale - bob, w * 0.054 * scale, h * 0.115 * scale, 14 * scale);
-  ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(px, py - h * 0.095 * scale - bob, w * 0.030 * scale, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffd9b3'; ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#264653';
-  ctx.beginPath(); ctx.arc(px, py - h * 0.112 * scale - bob, w * 0.031 * scale, Math.PI, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#341a20';
-  ctx.beginPath(); ctx.arc(px - w * 0.010 * scale, py - h * 0.095 * scale - bob, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(px + w * 0.010 * scale, py - h * 0.095 * scale - bob, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.moveTo(clownX - w * 0.045, bodyTop + h * 0.05);
+  ctx.quadraticCurveTo(clownX - w * 0.11, h * 0.55, clownX - w * 0.085, handLY);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(clownX + w * 0.045, bodyTop + h * 0.05);
+  ctx.quadraticCurveTo(clownX + w * 0.12, h * 0.50, clownX + w * 0.10, handRY);
+  ctx.stroke();
+  // 爪
+  ctx.strokeStyle = '#1c1016';
+  ctx.lineWidth = 5;
+  for (const [hx, hy] of [[clownX - w * 0.085, handLY], [clownX + w * 0.10, handRY]] as const) {
+    for (const dx of [-0.018, 0, 0.018]) {
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(hx + dx * w, hy + h * 0.045);
+      ctx.stroke();
+    }
+  }
+  // 体
+  ctx.fillStyle = '#fff8e7';
+  ctx.beginPath();
+  ctx.roundRect(clownX - w * 0.052, bodyTop, w * 0.104, bodyBottom - bodyTop, 18);
+  ctx.fill();
+  ctx.strokeStyle = '#2a1218'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#ef476f';
+  ctx.beginPath(); ctx.moveTo(clownX, bodyTop + h * 0.045); ctx.lineTo(clownX - w * 0.04, bodyTop + h * 0.015); ctx.lineTo(clownX - w * 0.04, bodyTop + h * 0.075); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(clownX, bodyTop + h * 0.045); ctx.lineTo(clownX + w * 0.04, bodyTop + h * 0.015); ctx.lineTo(clownX + w * 0.04, bodyTop + h * 0.075); ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(clownX, bodyTop + h * (0.14 + i * 0.11), w * 0.009, 0, Math.PI * 2);
+    ctx.fillStyle = ['#ffd23f', '#59c7e8', '#ef7aa5'][i];
+    ctx.fill(); ctx.stroke();
+  }
+  // 顔と帽子
+  ctx.beginPath(); ctx.arc(clownX, headY, w * 0.055, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff8e7'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c21847';
+  ctx.beginPath();
+  ctx.moveTo(clownX - w * 0.042, headY - h * 0.075);
+  ctx.lineTo(clownX + w * 0.042, headY - h * 0.075);
+  ctx.lineTo(clownX + w * 0.026, headY - h * 0.20);
+  ctx.lineTo(clownX - w * 0.026, headY - h * 0.20);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  for (const dx of [-0.03, 0, 0.03]) {
+    ctx.beginPath();
+    ctx.arc(clownX + dx * w, headY - h * 0.205, w * 0.012, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd23f'; ctx.fill();
+  }
+  ctx.fillStyle = '#1c1016';
+  ctx.beginPath(); ctx.arc(clownX - w * 0.020, headY - h * 0.012, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(clownX + w * 0.020, headY - h * 0.012, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(clownX, headY + h * 0.018, w * 0.016, 0, Math.PI * 2);
+  ctx.fillStyle = '#e63946'; ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#c21847'; ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(clownX, headY + h * 0.035, w * 0.030, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+  if (aim.telegraph) {
+    ctx.fillStyle = '#ffd23f';
+    ctx.font = `950 ${h * 0.09}px sans-serif`;
+    ctx.fillText('！', clownX + w * 0.085, headY - h * 0.10);
+  }
 
-  // 狙いとダーツ
+  // 風のリボンと向き表示
+  const windDir = aim.wind >= 0 ? '→' : '←';
+  const windBars = Math.abs(aim.wind) > 0.66 ? 3 : Math.abs(aim.wind) > 0.33 ? 2 : 1;
+  ctx.fillStyle = 'rgba(255,248,231,0.92)';
+  ctx.font = `900 ${Math.max(16, h * 0.034)}px sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillText(`風 ${windDir.repeat(windBars)}`, w * 0.965, h * 0.10);
+  ctx.strokeStyle = 'rgba(255,237,184,0.75)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 3; i++) {
+    const ry = h * (0.16 + i * 0.05);
+    const rx = w * 0.86 + aim.wind * w * 0.03;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.quadraticCurveTo(rx + aim.wind * w * 0.05, ry - h * 0.018, rx + aim.wind * w * 0.10, ry);
+    ctx.stroke();
+  }
+  ctx.textAlign = 'center';
+
+  // 狙い(プレイヤーは見せない。一人称の照準だけ)
   if (state.phase === 'aim') {
-    ctx.save();
-    ctx.setLineDash([7, 7]);
-    ctx.strokeStyle = 'rgba(255,248,231,0.85)';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(px + w * 0.03, py - h * 0.05); ctx.lineTo(aim.x, aim.y); ctx.stroke();
-    ctx.setLineDash([]);
-    for (const pass of [{ color: '#341a20', width: 8 }, { color: '#ffffff', width: 4 }]) {
+    for (const pass of [{ color: '#2a1218', width: 9 }, { color: '#ffffff', width: 4 }]) {
       ctx.strokeStyle = pass.color;
       ctx.lineWidth = pass.width;
       ctx.beginPath(); ctx.arc(aim.x, aim.y, aim.r * 0.09, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(aim.x - aim.r * 0.14, aim.y); ctx.lineTo(aim.x + aim.r * 0.14, aim.y);
-      ctx.moveTo(aim.x, aim.y - aim.r * 0.14); ctx.lineTo(aim.x, aim.y + aim.r * 0.14);
+      ctx.moveTo(aim.x - aim.r * 0.15, aim.y); ctx.lineTo(aim.x + aim.r * 0.15, aim.y);
+      ctx.moveTo(aim.x, aim.y - aim.r * 0.15); ctx.lineTo(aim.x, aim.y + aim.r * 0.15);
       ctx.stroke();
     }
-    ctx.restore();
+    // 力ゲージ: 緑の帯(50〜75)で離すと狙いどおり。弱いと落ち、強いと上がる。
+    const gx = w * 0.38;
+    const gy = h * 0.93;
+    const gw = w * 0.34;
+    const gh = h * 0.032;
+    ctx.fillStyle = 'rgba(18,3,12,0.85)';
+    ctx.beginPath(); ctx.roundRect(gx - 8, gy - gh * 1.5, gw + 16, gh * 3.1, 12); ctx.fill();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = `900 ${Math.max(14, h * 0.028)}px sans-serif`;
+    ctx.fillText(state.charging ? '離して投げる！' : '長押しで力をためる', gx + gw / 2, gy - gh * 0.55);
+    ctx.fillStyle = '#4a2436';
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.fillStyle = '#57d977';
+    ctx.fillRect(gx + gw * 0.50, gy, gw * 0.25, gh);
+    ctx.fillStyle = power >= 50 && power <= 75 ? '#b6ffb6' : '#ffd23f';
+    ctx.fillRect(gx, gy, gw * power / 100, gh);
+    ctx.strokeStyle = '#fff8e7'; ctx.lineWidth = 2;
+    ctx.strokeRect(gx, gy, gw, gh);
   }
   if (state.phase === 'throw' || state.phase === 'result') {
     const t = state.phase === 'result' ? 1 : Math.min(1, (state.elapsed - state.throwAt) / 0.48);
@@ -10297,22 +10394,23 @@ function drawClownTheater(state: ClownTheaterState): void {
     ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(8, 0); ctx.stroke();
     ctx.fillStyle = '#e63946';
     ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-52, -12); ctx.lineTo(-46, 0); ctx.lineTo(-52, 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#341a20';
+    ctx.fillStyle = '#2a1218';
     ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-4, -5); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
   if (state.phase === 'result' && state.result) {
     ctx.save();
-    ctx.fillStyle = 'rgba(24,8,18,0.72)';
-    ctx.beginPath(); ctx.roundRect(w * 0.19, h * 0.08, w * 0.62, h * 0.13, 18); ctx.fill();
+    ctx.fillStyle = 'rgba(18,3,12,0.82)';
+    ctx.beginPath(); ctx.roundRect(w * 0.24, h * 0.06, w * 0.52, h * 0.13, 18); ctx.fill();
     ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4; ctx.stroke();
     ctx.fillStyle = '#fff8e7';
     ctx.font = `950 ${Math.max(22, h * 0.048)}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(CLOWN_DART_RESULT_LABELS[state.result], w * 0.5, h * 0.145);
+    ctx.fillText(CLOWN_DART_RESULT_LABELS[state.result], w * 0.5, h * 0.125);
     ctx.restore();
   }
 }
+
 
 function closeClownTheater(): void {
   const modal = document.getElementById('clown-theater-modal');
@@ -10362,6 +10460,14 @@ function finishClownTheater(result: ClownDartResult | null): void {
   applyClownRouletteResult(elder, result, sceneChanged);
 }
 
+function startClownDartCharge(): void {
+  const state = clownTheaterState;
+  if (!state || state.phase !== 'aim' || state.charging) return;
+  state.charging = true;
+  state.chargeAt = state.elapsed;
+  state.power = 0;
+}
+
 function throwClownDart(): void {
   const state = clownTheaterState;
   if (!state || state.phase !== 'aim') return;
@@ -10369,10 +10475,23 @@ function throwClownDart(): void {
   const w = canvas ? canvas.width : 960;
   const h = canvas ? canvas.height : 540;
   const aim = clownTheaterAim(state, w, h);
+  // 力ゲージ: 緑の帯(50〜75)で離すと狙いどおり。弱いと落ち、強いと上がる。
+  state.power = clownDartPower(state);
+  state.charging = false;
+  const powerOffsetY = (62.5 - state.power) * 0.004 * aim.r;
+  let hitX = aim.x;
+  let hitY = aim.y + powerOffsetY;
+  const hdx = hitX - aim.cx;
+  const hdy = hitY - aim.cy;
+  const hdist = Math.hypot(hdx, hdy);
+  if (hdist > aim.r * 0.95) {
+    hitX = aim.cx + hdx / hdist * aim.r * 0.95;
+    hitY = aim.cy + hdy / hdist * aim.r * 0.95;
+  }
   state.phase = 'throw';
   state.throwAt = state.elapsed;
-  state.dartFrom = { x: state.playerX * w + w * 0.03, y: state.playerY * h - h * 0.05 };
-  state.dartTo = { x: aim.x, y: aim.y };
+  state.dartFrom = { x: w * 0.5, y: h * 1.02 };
+  state.dartTo = { x: hitX, y: hitY };
   const status = document.getElementById('clown-theater-status');
   if (status) status.textContent = 'ダーツが飛んだ！';
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.rouletteTick === 'function') window.SFX.rouletteTick();
@@ -10391,8 +10510,8 @@ function openClownTheaterDarts(elder: any): boolean {
     lastAt: performance.now(),
     elapsed: 0,
     wheelAngle: Math.random() * Math.PI * 2,
-    playerX: 0.31,
-    playerY: 0.76,
+    playerX: 0.45,
+    playerY: -0.20,
     targetX: null,
     targetY: null,
     keys: new Set<string>(),
@@ -10403,12 +10522,16 @@ function openClownTheaterDarts(elder: any): boolean {
     result: null,
     resultAt: 0,
     reduced,
+    charging: false,
+    chargeAt: 0,
+    power: 0,
+    windSeed: Math.random() * Math.PI * 2,
     cleanup: () => {},
   };
   clownTheaterState = state;
   modal.style.display = 'flex';
   const status = document.getElementById('clown-theater-status');
-  if (status) status.textContent = 'WASD／矢印キー・ドラッグで移動、Z／Spaceで投げる';
+  if (status) status.textContent = '狙いを動かして、長押しで力をためて離して投げよう';
   const throwBtn = document.getElementById('clown-theater-throw') as HTMLButtonElement | null;
   const cancelBtn = document.getElementById('clown-theater-cancel') as HTMLButtonElement | null;
   if (throwBtn) throwBtn.disabled = false;
@@ -10421,18 +10544,23 @@ function openClownTheaterDarts(elder: any): boolean {
       event.stopPropagation();
     }
     if (key === 'escape') { finishClownTheater(null); return; }
-    if ((key === 'z' || key === ' ' || key === 'enter') && !event.repeat) { throwClownDart(); return; }
+    if ((key === 'z' || key === ' ' || key === 'enter') && !event.repeat) { startClownDartCharge(); return; }
     state.keys.add(key);
     state.targetX = null;
     state.targetY = null;
   };
-  const onKeyUp = (event: KeyboardEvent) => { state.keys.delete(event.key.toLowerCase()); };
+  const onKeyUp = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    state.keys.delete(key);
+    if ((key === 'z' || key === ' ' || key === 'enter') && state.charging) throwClownDart();
+  };
   const pointerToStage = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) / Math.max(1, rect.width);
     const y = (event.clientY - rect.top) / Math.max(1, rect.height);
-    state.targetX = Math.max(0.12, Math.min(0.50, x));
-    state.targetY = Math.max(0.58, Math.min(0.94, y));
+    // 照準は的の中心(0.65, 0.45)からのずれで持つ
+    state.targetX = (x - 0.65) / 0.40 * (canvas.width / Math.max(1, canvas.height));
+    state.targetY = (y - 0.45) / 0.40;
   };
   let dragging = false;
   const onPointerDown = (event: PointerEvent) => { dragging = true; canvas.setPointerCapture?.(event.pointerId); pointerToStage(event); };
@@ -10450,7 +10578,8 @@ function openClownTheaterDarts(elder: any): boolean {
     btn.addEventListener('pointercancel', up);
     buttonHandlers.push({ el: btn, down, up });
   }
-  const onThrow = () => throwClownDart();
+  const onThrowDown = (event: PointerEvent) => { event.preventDefault(); startClownDartCharge(); };
+  const onThrowUp = () => { if (state.charging) throwClownDart(); };
   const onCancel = () => finishClownTheater(null);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
@@ -10458,7 +10587,12 @@ function openClownTheaterDarts(elder: any): boolean {
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
-  if (throwBtn) throwBtn.addEventListener('click', onThrow);
+  if (throwBtn) {
+    throwBtn.addEventListener('pointerdown', onThrowDown);
+    throwBtn.addEventListener('pointerup', onThrowUp);
+    throwBtn.addEventListener('pointerleave', onThrowUp);
+    throwBtn.addEventListener('pointercancel', onThrowUp);
+  }
   if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
   state.cleanup = () => {
     window.removeEventListener('keydown', onKeyDown, true);
@@ -10467,7 +10601,12 @@ function openClownTheaterDarts(elder: any): boolean {
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);
     canvas.removeEventListener('pointercancel', onPointerUp);
-    if (throwBtn) throwBtn.removeEventListener('click', onThrow);
+    if (throwBtn) {
+      throwBtn.removeEventListener('pointerdown', onThrowDown);
+      throwBtn.removeEventListener('pointerup', onThrowUp);
+      throwBtn.removeEventListener('pointerleave', onThrowUp);
+      throwBtn.removeEventListener('pointercancel', onThrowUp);
+    }
     if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
     for (const h of buttonHandlers) {
       h.el.removeEventListener('pointerdown', h.down);
@@ -10483,9 +10622,13 @@ function openClownTheaterDarts(elder: any): boolean {
     const dt = held ? 0 : Math.max(0, Math.min(0.05, (now - state.lastAt) / 1000));
     state.lastAt = now;
     state.elapsed += dt;
-    state.wheelAngle += dt * (state.reduced ? 0.45 : 0.9);
+    const wheelSpeed = state.reduced ? 0.45 : 0.9 + Math.sin(state.elapsed * 0.7) * 0.35;
+    const spinFactor = state.phase === 'throw'
+      ? Math.max(0.12, 1 - (state.elapsed - state.throwAt) * 1.6)
+      : state.phase === 'result' ? 0.12 : 1;
+    state.wheelAngle += dt * wheelSpeed * spinFactor;
     if (state.phase === 'aim') {
-      const speed = 0.34;
+      const speed = 1.15;
       let mx = 0;
       let my = 0;
       if (state.keys.has('a') || state.keys.has('arrowleft') || state.keys.has('left')) mx -= 1;
@@ -10495,7 +10638,7 @@ function openClownTheaterDarts(elder: any): boolean {
       if (mx || my) {
         const len = Math.hypot(mx, my) || 1;
         state.playerX += mx / len * speed * dt;
-        state.playerY += my / len * speed * 0.72 * dt;
+        state.playerY += my / len * speed * dt;
       } else if (state.targetX !== null && state.targetY !== null) {
         const dx = state.targetX - state.playerX;
         const dy = state.targetY - state.playerY;
@@ -10506,8 +10649,11 @@ function openClownTheaterDarts(elder: any): boolean {
           state.playerY += dy / dist * step;
         }
       }
-      state.playerX = Math.max(0.12, Math.min(0.50, state.playerX));
-      state.playerY = Math.max(0.58, Math.min(0.94, state.playerY));
+      const aimDist = Math.hypot(state.playerX, state.playerY);
+      if (aimDist > 0.88) {
+        state.playerX = state.playerX / aimDist * 0.88;
+        state.playerY = state.playerY / aimDist * 0.88;
+      }
     } else if (state.phase === 'throw' && state.elapsed - state.throwAt >= 0.48) {
       const aim = clownTheaterAim(state, canvas.width, canvas.height);
       const hitAngle = Math.atan2(state.dartTo.y - aim.cy, state.dartTo.x - aim.cx) - state.wheelAngle;
@@ -10971,7 +11117,7 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
         const opened = window.openConfirmDialog({
-          message: 'ピエロのポップコーン「やっほー！ ピエロ劇場でダーツ運試し、やってくかい？ 舞台を動いて回る的を狙うんだ。大当たりはコイン倍増、中当たりはきずぐすり、ハズレはぼくとおにごっこだよ！ 大外れは、とんでもないのが追ってくるから気をつけてね！」',
+          message: 'ピエロのポップコーン「やっほー！ ピエロ劇場でダーツ運試し、やってくかい？ 回る的を狙って、長押しで力をためて投げるんだ。風とぼくの邪魔に気をつけてね！大当たりはコイン倍増、中当たりはきずぐすり、ハズレはぼくとおにごっこだよ！ 大外れは、とんでもないのが追ってくるから気をつけてね！」',
           yesLabel: '劇場でダーツを投げる',
           noLabel: 'やめておく',
           initialFocus: 'no',

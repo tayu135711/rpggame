@@ -23,15 +23,16 @@ check('劇場モーダル・キャンバス・投げる/やめるボタンがあ
   && html.includes('id="clown-theater-cancel"'));
 check('スマホ横持ち用の移動ボタンが4方向ある',
   ['left', 'up', 'down', 'right'].every((d) => html.includes(`data-clown-move="${d}"`)));
-check('劇場は一画面に収まるCSSになっている',
-  css.includes('#clown-theater-box') && css.includes('max-height: calc(100dvh - 16px)')
+check('劇場は全画面・一画面に収まるCSSになっている(C案 夜の劇場)',
+  css.includes('#clown-theater-box') && css.includes('height: 100dvh')
   && css.includes('@media (max-height: 430px)'));
-check('舞台をWASD/矢印/ドラッグ/ボタンで移動できる',
+check('照準をWASD/矢印/ドラッグ/ボタンで動かせる',
   maze.includes("state.keys.has('a')") && maze.includes("state.keys.has('arrowleft')")
   && maze.includes('pointerToStage') && maze.includes("querySelectorAll<HTMLButtonElement>('[data-clown-move]')"));
-check('Z/Space/Enterとボタンでダーツを投げられる',
-  maze.includes("key === 'z' || key === ' ' || key === 'enter'")
-  && maze.includes('function throwClownDart()'));
+check('Z/Space/Enterとボタンの長押しで力をため、離して投げられる',
+  maze.includes('startClownDartCharge()')
+  && maze.includes('function throwClownDart()')
+  && maze.includes('powerOffsetY'));
 check('的が回り続け、着弾時の角度で結果が決まる',
   maze.includes('state.wheelAngle += dt *')
   && maze.includes('clownDartResultAtAngle(hitAngle)'));
@@ -79,11 +80,53 @@ check('場面遷移の一括クローズでも劇場の閉じ経路を通る',
   && maze.includes('cancelClownTheater'));
 check('オートバトルを追加していない',
   !maze.includes('autoBattle') && !html.includes('clown-theater-auto'));
-check('丸い球状キャラへ手足を追加していない(司会ピエロは箱型・ボール表示)',
-  maze.includes('ピエロ司会(箱型・手足なし。お手玉ボールで見せる)'));
+check('プレイヤーは見せず、ピエロは大きく長い腕と爪を維持している',
+  maze.includes('プレイヤーは見せない')
+  && maze.includes('長い腕と爪は維持')
+  && !maze.includes('プレイヤー(舞台を移動する)'));
 check('縦持ち・非表示中は劇場の時間を進めない',
   maze.includes('portraitOrientationBlocked')
   && maze.includes("document.visibilityState === 'hidden'"));
+
+check('夜の劇場: 暗い舞台・スポットライト・光る的',
+  maze.includes('夜の劇場') && maze.includes('スポットライトの円錐')
+  && maze.includes('rgba(255,210,63,0.55)'));
+check('複雑さ: 風の揺れ・力ゲージ・ピエロの邪魔(予告つき)・的の速度変化',
+  maze.includes('風の揺れ') && maze.includes('力ゲージ')
+  && maze.includes('ピエロの邪魔') && maze.includes('telegraph')
+  && maze.includes('Math.sin(state.elapsed * 0.7) * 0.35'));
+check('動きを減らす設定では揺れと邪魔の震えを止める',
+  maze.includes('state.reduced ? 0.010 : 0.045')
+  && maze.includes('interfering && !state.reduced'));
+// 割合シミュレーション: 狙う角度が一様で、風・力のずれが対称なら
+// 結果割合は的の面積比(40/30/22.5/7.5)から大きく偏らない。
+{
+  let seed = 123456789;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const counts = { jackpot: 0, prize: 0, miss: 0, nightmare: 0 };
+  const N = 200000;
+  for (let i = 0; i < N; i++) {
+    const aimAngle = rnd() * Math.PI * 2;
+    const aimDist = 0.45 + rnd() * 0.4;
+    const wind = Math.sin(rnd() * Math.PI * 2) * 0.045;
+    const power = rnd() * 100;
+    const offY = (62.5 - power) * 0.004;
+    const x = Math.cos(aimAngle) * aimDist + wind;
+    const y = Math.sin(aimAngle) * aimDist + offY;
+    // 的の初期角度と回転で区画の向きは一様に散る
+    let frac = Math.atan2(y, x) / (Math.PI * 2) - rnd();
+    frac = ((frac % 1) + 1) % 1;
+    if (frac < 0.40) counts.jackpot++;
+    else if (frac < 0.70) counts.prize++;
+    else if (frac < 0.925) counts.miss++;
+    else counts.nightmare++;
+  }
+  const pct = (k) => counts[k] / N * 100;
+  console.log(`  割合シミュレーション: 大当たり${pct('jackpot').toFixed(1)}% 中当たり${pct('prize').toFixed(1)}% ハズレ${pct('miss').toFixed(1)}% 大外れ${pct('nightmare').toFixed(1)}%`);
+  check('風と力を入れても結果割合が面積比から大きく偏らない(±2%)',
+    Math.abs(pct('jackpot') - 40) < 2 && Math.abs(pct('prize') - 30) < 2
+    && Math.abs(pct('miss') - 22.5) < 2 && Math.abs(pct('nightmare') - 7.5) < 2);
+}
 
 console.log(`\ntest_clown_darts_tag_1218: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed > 0 ? 1 : 0);

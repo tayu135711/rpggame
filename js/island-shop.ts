@@ -957,6 +957,22 @@ function shopBulkCount(price: number, current: number): number {
   const affordable = price > 0 ? Math.floor(coins / price) : qty;
   return Math.max(0, Math.min(qty, room, affordable));
 }
+/**
+ * まとめ買いボタンの表示 (2026/12/18 バグ点検)。
+ * 選んだ個数そのままを表示すると、所持上限99こに近いときやコインが
+ * 一部しか足りないときに、表示個数・表示金額と実際に買える個数がずれる。
+ * 買う側と同じ shopBulkCount で個数を決め、表示と実購入を一致させる。
+ */
+function renderBulkPurchaseButton(id: string, unitPrice: number, current: number, extraClass = ''): string {
+  const count = shopBulkCount(unitPrice, current);
+  if (count <= 0) {
+    const label = current >= SHOP_ITEM_CAP
+      ? '99こ持っているよ'
+      : `${unitPrice}コインで1こ買う（あと${unitPrice - coins}コイン不足）`;
+    return `<button class="btn shop-buy-btn ${extraClass} shop-buy-btn-unaffordable" id="${id}" disabled>${label}</button>`;
+  }
+  return renderPurchaseButton(id, unitPrice * count, `${unitPrice * count}コインで${count}こ買う`, 'coins', extraClass);
+}
 function shopBulkFail(price: number, current: number): void {
   if (current >= SHOP_ITEM_CAP) {
     showToast('もう99こ持っているよ！');
@@ -1110,7 +1126,7 @@ function renderTierShopRows(family: 'potion' | 'revive'): string {
         <div class="shop-item-name">${t.name}</div>
         <div class="shop-item-desc">${desc} (のこり ${consumableCount(t.key)}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-${t.key}`, t.price * shopBuyQty, `${t.price * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderBulkPurchaseButton(`btn-buy-${t.key}`, t.price, consumableCount(t.key))}
     </div>`;
   }).join('');
 }
@@ -1149,7 +1165,7 @@ function renderItemShopBuyRows() {
         <div class="shop-item-name">きずぐすり</div>
         <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-potion', POTION_PRICE * shopBuyQty, `${POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderBulkPurchaseButton('btn-buy-potion', POTION_PRICE, potionCount)}
     </div>
     ${renderTierShopRows('potion')}
     <div class="shop-item-row shop-recovery-row">
@@ -1157,14 +1173,14 @@ function renderItemShopBuyRows() {
         <div class="shop-item-name">MPのくすり</div>
         <div class="shop-item-desc">なかま1体の MPを 全回復 (のこり ${mpPotionCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE * shopBuyQty, `${MP_POTION_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderBulkPurchaseButton('btn-buy-mp-potion', MP_POTION_PRICE, mpPotionCount)}
     </div>
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">ふっかつのくすり</div>
         <div class="shop-item-desc">たおれた なかまが HP${Math.round((typeof REVIVE_HEAL_PCT !== 'undefined' ? REVIVE_HEAL_PCT : 0.5) * 100)}%で ふっかつ (のこり ${reviveCount}こ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE * shopBuyQty, `${REVIVE_PRICE * shopBuyQty}コインで${shopBuyQty}こ買う`)}
+      ${renderBulkPurchaseButton('btn-buy-revive', REVIVE_PRICE, reviveCount)}
     </div>
     ${renderTierShopRows('revive')}
     ${renderMaterialShopRows()}
@@ -1187,7 +1203,7 @@ function renderMaterialShopRows(): string {
         <div class="shop-item-name">${item.name}</div>
         <div class="shop-item-desc">${item.desc} (のこり ${stock[item.kind]}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-material-${item.kind}`, item.price * shopBuyQty, `${item.price * shopBuyQty}コインで${shopBuyQty}こ買う`, 'coins', 'btn-buy-material')}
+      ${renderBulkPurchaseButton(`btn-buy-material-${item.kind}`, item.price, stock[item.kind] || 0, 'btn-buy-material')}
     </div>`).join('');
   return `<div class="shop-item-row shop-section-title shop-material-row">料理の素材</div>${rows}`;
 }
@@ -1929,18 +1945,18 @@ window.addEventListener('resize', resizeDiamondShopCanvas);
 
 // イカ商人のセリフ (ダジャレ気味のキャラ付け。2026/08/02 追加)
 const SQUID_MERCHANT_LINES = [
-  'いらっしゃい〜！ここは ダイヤ専門の ちょっと特別な お店だよ！',
-  'youの買い物、イカしてるねぇ〜！',
-  'ダイヤは なかなか手に入らない から、ここぞという時に つかってね！',
-  '暇な時は 豆知識クイズにでも 挑戦してって！イカした 雑学、仕入れてあるよ〜！',
-  'また きてね〜、イカ商人でした！',
+  'おう！ いらっしゃい！ ここはダイヤ専門の特別なお店だぞ！',
+  'いい買い物だ！ 筋肉みたいに輝いてる！',
+  'ダイヤはなかなか手に入らないから、ここぞという時に使ってくれ！',
+  '暇な時はジャンケン勝負でもどうだ？ 本気でいくぞ！',
+  'また来いよ！ ムキムキマンでした！',
 ];
 
 function showDiamondShopConfirm() {
   if (!diamondShopUiReady) return;
   openConfirmDialog({
     id: 'diamond-shop',
-    message: 'ダイヤのお店に 行きますか？',
+    message: 'ムキムキマン「おう！ ダイヤのお店に来るか？」',
     onYes: () => { openDiamondShop(); },
     onNo:  () => { diamondShopPromptAnswered = true; },
   });

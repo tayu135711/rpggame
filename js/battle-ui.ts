@@ -980,7 +980,10 @@ function setActionButtons(enabled: boolean): void {
     const runLabel = btnRun.querySelector('span:last-child');
     if (fleeBlocked) {
       btnRun.title = 'この戦闘からは にげられない';
-      if (runLabel) runLabel.textContent = 'にげる';
+      // 2026/12/19 厳し目評価: スマホ横持ちでは title が見えないため、
+      // ボタン内にも理由を出す(成功率表示と同じ考え方)
+      if (runLabel) runLabel.textContent = 'にげられない';
+      btnRun.setAttribute('aria-label', 'にげられない（この戦闘からは にげられない）');
     } else {
       const flee = currentBattleFleeChance();
       const fleePct = flee
@@ -988,6 +991,7 @@ function setActionButtons(enabled: boolean): void {
           ? (window as any).fleeChancePct(flee.chance) : Math.round(flee.chance * 100))
         : null;
       btnRun.title = flee ? `にげる（成功率 約${fleePct}%）` : 'にげる';
+      btnRun.removeAttribute('aria-label');
       // 2026/12/16 修正(第4周): スマホ横持ちではtitleが見えないためボタン内にも出す
       if (runLabel) runLabel.textContent = flee ? `にげる 約${fleePct}%` : 'にげる';
     }
@@ -1003,6 +1007,8 @@ function setActionButtons(enabled: boolean): void {
     // 2026/12/14 追加(リリース前点検): 捕獲・総攻撃とそろえて使えない理由を出す
     btnItem.title = arenaBattle ? 'みんなと対戦では つかえないよ'
       : coopBattle ? '協力バトルでは つかえないよ' : '';
+    if (btnItem.title) btnItem.setAttribute('aria-label', `アイテム（${btnItem.title}）`);
+    else btnItem.removeAttribute('aria-label');
   }
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
   // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
@@ -1369,7 +1375,8 @@ function updateCommandUI(): void {
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
       if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
-      btnCapture.title = '';
+      // 2026/12/19 厳し目評価: 残り0回のときだけ理由が無かったため添える
+      btnCapture.title = captureUses <= 0 ? '弁当につめる回数が のこっていないよ' : '';
       btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
       btnCapture.disabled = captureUses <= 0;

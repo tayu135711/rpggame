@@ -186,9 +186,11 @@ function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale 
   nfSphere(g, kind, r * 0.3, 0xe83a5a, b.cx, y + r * 0.1, b.cz + r * 1.02, [1, 1, 0.5], { roughness: 0.25 });
 }
 
-/** 深海系: 暗い深海色へ寄せて泡と発光の粒 */
+/** 深海系: 暗い深海色へ寄せて泡と発光の粒。
+ *  2026/12/19 明るさ調整: 暗すぎて体が沈む指摘を受け、倍率と発光を上げた
+ *  (深海の青寄りは維持。平均輝度は実測で確認)。 */
 function nameFixDeepSea(g: any, b: NameFixBox): void {
-  nameFixTint(g, [0.52, 0.7, 1.05], { lerpTo: 0x123a6e, lerpAmt: 0.42, emissive: 0x0a2a55, emissiveIntensity: 0.4 });
+  nameFixTint(g, [0.55, 0.78, 1.25], { lerpTo: 0x123a6e, lerpAmt: 0.42, emissive: 0x123a6e, emissiveIntensity: 0.55 });
   const rand = nameFixRand(31);
   for (let i = 0; i < 7; i++) {
     const x = b.cx + (rand() * 2 - 1) * b.w * 0.55;
@@ -549,7 +551,8 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   // ダークモンブラン: 真夜中はより暗く+星と月(目はピンクのまま)
   42: (g, b, ev) => {
     if (!ev) return;
-    nameFixTint(g, [0.5, 0.52, 0.78], { lerpTo: 0x14102e, lerpAmt: 0.4, emissive: 0x0a0a2e, emissiveIntensity: 0.4 });
+    // 2026/12/19 明るさ調整: 真夜中らしさは残しつつ体が沈まない明るさへ
+    nameFixTint(g, [0.62, 0.64, 0.9], { lerpTo: 0x14102e, lerpAmt: 0.3, emissive: 0x141038, emissiveIntensity: 0.55 });
     nfTorus(g, 'midnightMoon', 0.17, 0.055, 0xffe9a8, b.right + 0.05, b.top + 0.18, b.cz,
       [0, 0, 0.7], undefined, { emissive: 0xccaa33, emissiveIntensity: 0.7 }, Math.PI * 1.35);
     const rand = nameFixRand(42);
@@ -823,15 +826,21 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   // いか大将: 大将の帽子。深海は深海色
   91: (g, b, ev) => {
     if (ev) nameFixDeepSea(g, b);
-    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x14284e : 0x2a4a7a, b.cx, b.top - b.h * 0.06, b.cz,
+    // 2026/12/19: 深海形の帽子が暗く沈んでいたため明るくした
+    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x1e4478 : 0x2a4a7a, b.cx, b.top - b.h * 0.06, b.cz,
       [0.12, 0, 0.08]);
-    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, 0x1e3a62, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
+    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, ev ? 0x2a5a96 : 0x1e3a62, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
     nfSphere(g, 'squidCap', 0.06, 0xf2c14e, b.cx, b.top - b.h * 0.05, b.front - b.d * 0.1, [1, 1, 0.5],
       { metalness: 0.55, roughness: 0.3 });
   },
   // クラーケン大王: 王冠。深海は深海色
   92: (g, b, ev) => {
-    if (ev) nameFixDeepSea(g, b);
+    if (ev) {
+      nameFixDeepSea(g, b);
+      // 2026/12/19: 赤い体に深海色を重ねると黒く沈むため、深海形だけ
+      // 明るさを持ち上げる(青寄りは維持。実測で暗い画素率を確認)
+      nameFixTint(g, [1.35, 1.25, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.5 });
+    }
     nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.95);
   },
   // タコス/ブリトーファイター: 炎は炎
@@ -868,10 +877,12 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nfCyl(g, 'cottonStick', 0.035, 0.045, b.h * 0.85, 0xf2e0c0,
       b.cx + b.w * 0.3, b.bottom + b.h * 0.3, b.cz - b.d * 0.15, [0, 0, 0.32]);
     // ふわふわの綿
+    // 2026/12/19: 中心ずれ修正で体が中心に戻ると、綿が体の中に埋まって
+    // 見えなくなったため、体の前面寄りに置く
     const rand = nameFixRand(98);
     for (let i = 0; i < 6; i++) {
       nfSphere(g, 'cottonFluff', 0.14 + rand() * 0.08, ev ? 0xfff0f6 : 0xfbd3e4,
-        b.cx + (rand() * 2 - 1) * b.w * 0.36, b.bottom + b.h * (0.6 + rand() * 0.42), b.cz + (rand() - 0.5) * b.d * 0.4,
+        b.cx + (rand() * 2 - 1) * b.w * 0.36, b.bottom + b.h * (0.6 + rand() * 0.42), b.front - b.d * (0.16 + rand() * 0.12),
         [1, 0.85, 0.85], { transparent: true, opacity: 0.92, roughness: 1 });
     }
   },

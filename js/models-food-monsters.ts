@@ -32,6 +32,10 @@ interface FoodMonsterDef {
   // 2026/12/19: スキニング後の実寸が Box3.setFromObject と大きくずれる素材
   // (クラーケン・ジンジャーブレッド)用に、実測した外接箱で正規化する。
   fitBox?: { min: [number, number, number]; size: [number, number, number] };
+  // 2026/12/19: スキニング後の体だけが bind pose の箱から大きくずれる素材用。
+  // ルート骨をこの分だけ動かして実体を箱の中心・足元へ戻す(bind 箱は不変なので
+  // 戦闘/フィールド/図鑑の Box3 基準の大きさ・飾り配置がそのまま合う)。
+  skinOffset?: [number, number, number];
 }
 
 const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
@@ -54,7 +58,10 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
   hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01' },
   pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward' },
-  cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave' },
+  // わたあめおばけ: 実測(Idle 2秒の和集合)で実体が中心 z+1.10・足元 y+0.94
+  // 浮いて手前にずれていたため、ルート骨を戻して中心・足元に合わせる。
+  cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave',
+    skinOffset: [0, -0.94, -1.10] },
   // --- 2026/12/19 Sketchfab素材の新種3体(CC BY 4.0、クレジットは LICENSES.md) ---
   // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
@@ -256,6 +263,25 @@ function buildFoodMonsterModel(key: string): any | null {
       root.position.y = -rawBox.min.y * s;
       root.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
       root.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+    }
+  }
+  if (def.skinOffset) {
+    // ルート骨だけを動かす。bind pose の箱(Box3)は変わらないので、
+    // 大きさ決めや飾り配置の基準はそのままに、実体だけ中心へ戻る。
+    root.updateMatrixWorld(true);
+    let rootBone: any = root.getObjectByName('_rootJoint');
+    if (!rootBone) root.traverse((o: any) => { if (!rootBone && o && o.isBone) rootBone = o; });
+    if (rootBone && rootBone.parent) {
+      const parentQuat = new THREE.Quaternion();
+      const parentScale = new THREE.Vector3();
+      rootBone.parent.getWorldQuaternion(parentQuat);
+      rootBone.parent.getWorldScale(parentScale);
+      const delta = new THREE.Vector3(def.skinOffset[0], def.skinOffset[1], def.skinOffset[2])
+        .applyQuaternion(parentQuat.invert());
+      rootBone.position.x += delta.x / (parentScale.x || 1);
+      rootBone.position.y += delta.y / (parentScale.y || 1);
+      rootBone.position.z += delta.z / (parentScale.z || 1);
+      root.updateMatrixWorld(true);
     }
   }
   const g = new THREE.Group();

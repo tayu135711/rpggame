@@ -468,6 +468,8 @@ function gfxOpenSettings(): void {
   // 2026/12/15 修正(セーブ夜間点検): 表示名の取得は設定画面を開いたときだけにする
   const cs = (window as any).CloudSave;
   if (cs && typeof cs.refreshDisplayName === 'function') cs.refreshDisplayName();
+  // 2026/12/19 追加: 「もうひとつの続きに戻す」入口は開くたびに控えの有無を見直す
+  if (typeof (window as any).refreshConflictBackupEntry === 'function') (window as any).refreshConflictBackupEntry();
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 }

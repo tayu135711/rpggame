@@ -3755,7 +3755,11 @@ function renderStageSelectObjective(): void {
   const info = getNextObjectiveInfo();
   const lines: string[] = [];
   // 2026/12/16: 重複をなくし一言で分かる形に(つぎの目的だけ)
+  // 2026/12/19: 初めての人にも次の一手が分かるよう、2行目に1つだけ添える。
+  // 受け取れるごほうびがあればそれを優先し、なければ次の島の解放条件を出す。
   if (info.stageLabel) lines.push(`🎯 つぎは ${info.stageLabel}`);
+  const second = info.todoLabel.includes('受け取れる') ? info.todoLabel : info.lockedLabel;
+  if (second) lines.push(second);
   el.innerHTML = lines.map(line => `<div class="stage-objective-line">${line}</div>`).join('');
   el.style.display = lines.length > 0 ? '' : 'none';
 }
@@ -5325,7 +5329,7 @@ function updatePortProximity() {
       && typeof showDialogueOnce === 'function') {
       portPromptAnswered = true; // 離れるまでは連呼しない
       showDialogueOnce('sailingIntroSeen', [
-        { name: 'ムキムキマン', text: 'おう、来たな！ ステージ1を制したあんたには、船の操船を教える時が来たようだ！' },
+        { name: 'ムキムキマン', voice: 'mukimuki_sail_01', text: 'おう、来たな！ ステージ1を制したあんたには、船の操船を教える時が来たようだ！' },
         { name: 'ムキムキマン', text: '港のステージ選択に「船で出航する」が増えたはずだ。船は自分で操れる。海を自由に進んで、島に近づいたら上陸だ！' },
         { name: 'ムキムキマン', text: 'まだ見つけていない島は、ステージ選択からは出発できない。まず船で辿り着くのが、初回の行き方だ。一度見つけた島へは、今までどおり選択からすぐ出発できるぞ。' },
         { name: 'ムキムキマン', text: '出航はタダだ。胃袋を使うのは、島に上陸してステージに入る時だけ。気軽に海へ出な！' },

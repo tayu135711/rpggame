@@ -2836,23 +2836,23 @@ const STORY: Record<string, any> = {
   // まだ会っていないときに話しかけた場合(フラグは立てず、タケオの紹介は後日に残す)。
   mukimukiIntroTakeo: [
     { name: 'タケオ', voice: 'takeo_077', text: 'あ、紹介するよ。こいつが船の整備士、ムキムキマンだ！' },
-    { name: 'ムキムキマン', text: 'おう！ 俺がムキムキマンだ！ この船の面倒は 俺にまかせな！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_01', text: 'おう！ 俺がムキムキマンだ！ この船の面倒は 俺にまかせな！' },
     { name: 'タケオ', voice: 'takeo_078', text: '船のことなら、あいつに聞けば間違いない。……筋肉のことは聞くなよ？' },
-    { name: 'ムキムキマン', text: '筋肉のことも聞いていいぞ！ 船も筋肉も、磨けば光るんだ！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_02', text: '筋肉のことも聞いていいぞ！ 船も筋肉も、磨けば光るんだ！' },
   ],
   mukimukiIntroSelf: [
-    { name: 'ムキムキマン', text: 'おう、新入りか。俺はムキムキマン。船の整備士だ！' },
-    { name: 'ムキムキマン', text: 'この船の面倒は俺が見てる。タケオは今いないが、船のことなら俺に聞け！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_03', text: 'おう、新入りか。俺はムキムキマン。船の整備士だ！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_04', text: 'この船の面倒は俺が見てる。タケオは今いないが、船のことなら俺に聞け！' },
   ],
   mukimukiBeforeTakeo: [
     { name: 'ムキムキマン', text: 'おう、新入りか。俺はムキムキマン。船の整備士だ！' },
     { name: 'ムキムキマン', text: 'タケオにまだ会ってないのか？ まずはあいつに話を聞くんだな。船のことは、そのあと俺に聞け！' },
   ],
   mukimukiLines: [
-    [{ name: 'ムキムキマン', text: '船の調子はバッチリだ！ ……たまに、きしむ音がするのが気になるがな。' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_ship_02', text: '船の調子はバッチリだ！ ……たまに、きしむ音がするのが気になるがな。' }],
     [{ name: 'ムキムキマン', text: '筋肉は裏切らない。船も同じだ。毎日磨いてりゃ、嵐だってへっちゃらさ！' }],
-    [{ name: 'ムキムキマン', text: 'この船、けっこう古いんだ。でもな、俺の手にかかれば まだまだ現役だぜ！' }],
-    [{ name: 'ムキムキマン', text: '島が広がったら、もっといい船着き場を作ってやるよ。……そのうちな。' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_ship_03', text: 'この船、けっこう古いんだ。でもな、俺の手にかかれば まだまだ現役だぜ！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_ship_04', text: '島が広がったら、もっといい船着き場を作ってやるよ。……そのうちな。' }],
     [{ name: 'ムキムキマン', text: 'タケオとは長い付き合いだ。あいつ、昔はもっとムキムキだったんだぜ？' }],
     // 2026/12/19 追加: 出迎え・見送り・クリア後の声かけ(桜餅の出迎えとは別に、
     // 話しかけたときの日常セリフとして出す。録音が届くまで無音)
@@ -2862,6 +2862,17 @@ const STORY: Record<string, any> = {
     [{ name: 'ムキムキマン', voice: 'mukimuki_sendoff_02', text: '深呼吸して、胸を張っていけ！' }],
     [{ name: 'ムキムキマン', voice: 'mukimuki_clear_01', text: 'やったな！ お祝いに腕立てだ！' }],
     [{ name: 'ムキムキマン', voice: 'mukimuki_clear_02', text: '見事だったぞ！ 島のみんなも喜んでる！' }],
+    // 2026/12/19 追加: 録音台本の日常セリフ29〜38行目
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_01', text: 'おう！ 調子はどうだ？' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_02', text: 'いい動きだ！ 軽やかだな！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_03', text: 'へこたれるなよ！ 俺がついてる！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_04', text: 'おお！ びっくりしたぞ！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_05', text: 'はっはっは！ 腹筋が痛い！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_06', text: '筋肉は裏切らない！ 毎日鍛えよう！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_07', text: 'よく食べ、よく動け！ それが一番だ！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_08', text: 'おなかすいたな！ 何か食べよう！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_09', text: 'たんぱく質は大事だぞ！ しっかり食べような！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_10', text: '今日も鍛えるぞ！ スクワットからだ！' }],
   ],
 
   // きなこNPCの会話は 2026/12/08 のNPC撤去で削除した(レシピはタケオ経由)。
@@ -2872,7 +2883,7 @@ const STORY: Record<string, any> = {
     { name: 'ムキムキマン', text: '俺の腕にかかれば、島の外側を 2000コイン で広げてやれるぜ！ 新しいデコスポットも増えるぞ！' },
   ],
   mukimukiExpansionBuilding: [
-    { name: 'ムキムキマン', text: 'よーし、まかせとけ！ 今から工事を始めるぞ！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_expansion_01', text: 'よーし、まかせとけ！ 今から工事を始めるぞ！' },
     { name: 'ムキムキマン', text: '（ガンガン！ ドンドン！）……おう、見てろよ。島が広がるぞ！' },
   ],
   mukimukiExpansionDone: [

@@ -24,7 +24,7 @@ const BOSSES = {
   arepaFighter: ['まるパンファイター', 2.45, 3.7, 3.6, 4.8],
   hamburguerFighter: ['バーガーファイター', 3.1, 5.0, 4.3, 5.6],
   pumpkinKnight: ['パンプキンナイト', 2.15, 2.9, 3.6, 4.8],
-  cuteGhost: ['わたあめおばけ', 2.45, 2.15, 3.6, 3.9],
+  cuteGhost: ['わたあめおばけ', 2.45, 2.9, 3.6, 3.9], // 中心ずれ修正後の実測で幅上限を広げた
 };
 
 for (const [key, [name, bTarget, bCap, fTarget, fCap]] of Object.entries(BOSSES)) {
@@ -45,7 +45,7 @@ ok(maze.includes('measured ? measured.height'), 'フィールド正規化が mea
 ok(nameFix.includes('g.userData.measuredSize'), '名前修正パーツ配置が measuredSize を優先');
 
 // 横に広い素材ボスの幅上限が戦闘・フィールド両方にあること
-for (const name of ['クラーケン大王', 'ブリトーファイター', 'まるパンファイター', 'パンプキンナイト']) {
+for (const name of ['クラーケン大王', 'ブリトーファイター', 'まるパンファイター', 'パンプキンナイト', 'わたあめおばけ']) {
   ok(battle.includes(`'${name}':`), `戦闘幅上限に ${name}`);
 }
 for (const name of ['クラーケン大王', 'まるパンファイター', 'パンプキンナイト']) {

@@ -2172,7 +2172,7 @@ function showMukimukiErrandMenu(): void {
   const greetingRaw = joined
     ? ((typeof getMukimukiJoinedLines === 'function') ? getMukimukiJoinedLines() : null)
     : ((typeof getMukimukiLines === 'function') ? getMukimukiLines() : null);
-  const greeting = Array.isArray(greetingRaw) ? greetingRaw : (greetingRaw ? [greetingRaw] : [{ name: 'ムキムキマン', text: 'おう！ どうした？' }]);
+  const greeting = Array.isArray(greetingRaw) ? greetingRaw : (greetingRaw ? [greetingRaw] : [{ name: 'ムキムキマン', voice: 'mukimuki_errand_01', text: 'おう！ どうした？' }]);
 
   let pendingAction: (() => void) | null = null;
   const choices: any[] = [];
@@ -2193,7 +2193,7 @@ function showMukimukiErrandMenu(): void {
   if (!joined && typeof hasAllProteinCompanions === 'function' && hasAllProteinCompanions()) {
     choices.push({
       label: 'ムキムキマンに挑戦する',
-      lines: [{ name: 'ムキムキマン', text: 'ほう、挑戦か！ いいぜ！' }],
+      lines: [{ name: 'ムキムキマン', voice: 'mukimuki_errand_02', text: 'ほう、挑戦か！ いいぜ！' }],
       onChoose: () => { pendingAction = () => { showMukimukiChallengeOffer(); }; },
     });
   }
@@ -2203,7 +2203,7 @@ function showMukimukiErrandMenu(): void {
   }
   choices.push({
     label: 'やめる',
-    lines: [{ name: 'ムキムキマン', text: 'おう、また声をかけてくれ' }],
+    lines: [{ name: 'ムキムキマン', voice: 'mukimuki_errand_03', text: 'おう、また声をかけてくれ' }],
   });
   showDialogue([
     ...greeting,
@@ -2388,7 +2388,7 @@ function buyIslandExpansionE(): void {
     if (typeof refreshIslandBoundary === 'function') refreshIslandBoundary(oldRadius);
     if (typeof showToast === 'function') showToast('島が広がった！ 南の浜辺ができたよ');
     showDialogue([
-      { name: 'ムキムキマン', text: '完成だ！ 南の浜辺ができたぞ！' },
+      { name: 'ムキムキマン', voice: 'mukimuki_expansion_02', text: '完成だ！ 南の浜辺ができたぞ！' },
       { name: 'ムキムキマン', text: 'ヤシの木と貝殻の浜辺に、新しいデコスポットが3か所できた。好きな家具を置いてみな！' },
       { name: 'ムキムキマン', text: '船の方も整備しといたぜ。船首にランタンを吊るして、樽と木箱を積んどいた。夜の出発も安心だ！' },
     ]);
@@ -2453,7 +2453,7 @@ function buyIslandExpansionF(): void {
     if (typeof refreshIslandBoundary === 'function') refreshIslandBoundary(oldRadius);
     if (typeof showToast === 'function') showToast('島が広がった！ 夕日の入り江ができたよ');
     showDialogue([
-      { name: 'ムキムキマン', text: '完成だ！ これで島は最大だ！' },
+      { name: 'ムキムキマン', voice: 'mukimuki_expansion_03', text: '完成だ！ これで島は最大だ！' },
       { name: 'ムキムキマン', text: '北の入り江にパラソルを立てといた。夕日をながめながら、ゆっくりしてくれ！' },
       { name: 'ムキムキマン', text: '船も仕上げといたぞ。小さな船室と第2の帆を付けたんだ。これでうちの船も一人前だな！' },
     ]);

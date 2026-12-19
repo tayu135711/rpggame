@@ -237,6 +237,31 @@ const MUKIMUKI_VOICE_FILES: Record<string, string[] | null> = {
   mukimuki_clear_02: null, // 見事だったぞ！ 島のみんなも喜んでる！
   mukimuki_ship_01: null, // 船の整備なら任せろ！ ピカピカにしておくぞ！
   mukimuki_island_01: null, // 島を広げる話だな！ ワクワクするな！
+  // 2026/12/19 追加: 録音台本29〜52行目(日常・自己紹介・ようじ・船・工事・操船)
+  mukimuki_daily_01: null, // おう！ 調子はどうだ？
+  mukimuki_daily_02: null, // いい動きだ！ 軽やかだな！
+  mukimuki_daily_03: null, // へこたれるなよ！ 俺がついてる！
+  mukimuki_daily_04: null, // おお！ びっくりしたぞ！
+  mukimuki_daily_05: null, // はっはっは！ 腹筋が痛い！
+  mukimuki_daily_06: null, // 筋肉は裏切らない！ 毎日鍛えよう！
+  mukimuki_daily_07: null, // よく食べ、よく動け！ それが一番だ！
+  mukimuki_daily_08: null, // おなかすいたな！ 何か食べよう！
+  mukimuki_daily_09: null, // たんぱく質は大事だぞ！ しっかり食べような！
+  mukimuki_daily_10: null, // 今日も鍛えるぞ！ スクワットからだ！
+  mukimuki_intro_01: null, // おう！ 俺がムキムキマンだ！ この船の面倒は俺にまかせな！
+  mukimuki_intro_02: null, // 筋肉のことも聞いていいぞ！ 船も筋肉も、磨けば光るんだ！
+  mukimuki_intro_03: null, // おう、新入りか。俺はムキムキマン。船の整備士だ！
+  mukimuki_intro_04: null, // この船の面倒は俺が見てる。船のことなら俺に聞け！
+  mukimuki_errand_01: null, // おう！ どうした？
+  mukimuki_errand_02: null, // ほう、挑戦か！ いいぜ！
+  mukimuki_errand_03: null, // おう、また声をかけてくれ。
+  mukimuki_ship_02: null, // 船の調子はバッチリだ！ たまにきしむ音がするのが気になるがな。
+  mukimuki_ship_03: null, // この船、けっこう古いんだ。でも俺の手にかかれば、まだまだ現役だぜ！
+  mukimuki_ship_04: null, // 島が広がったら、もっといい船着き場を作ってやるよ。そのうちな。
+  mukimuki_expansion_01: null, // よーし、まかせとけ！ 今から工事を始めるぞ！
+  mukimuki_expansion_02: null, // 完成だ！ 南の浜辺ができたぞ！
+  mukimuki_expansion_03: null, // 完成だ！ これで島は最大だ！
+  mukimuki_sail_01: null, // おう、来たな！ 船の操船を教える時が来たようだ！
 };
 const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前などが入る部分の「間」
 

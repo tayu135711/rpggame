@@ -68,7 +68,7 @@ const giant = playerShotFn({
   bossHeight: 4.3, bossSpan: 5.5, aspect: 740 / 360, sideSign: 1,
 });
 check('巨大ボスでもカメラは門の手前・高さ上限内',
-  giant.camZ > -1.65 - 1.8 && giant.camY <= 5.0 && Math.abs(giant.camX) > 1.5,
+  giant.camZ > -1.65 - 1.8 && giant.camY <= 5.4 && Math.abs(giant.camX) > 1.5,
   `cam=(${giant.camX.toFixed(2)},${giant.camY.toFixed(2)},${giant.camZ.toFixed(2)})`);
 
 // 離れた二人(衛兵会話)は少し寄せて主人公が小さくなりすぎない

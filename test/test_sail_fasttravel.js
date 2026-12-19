@@ -135,8 +135,8 @@ console.log('--- 直接移動できる港の判定 (sailCanFastTravelTo) ---');
   check('クリア済みの島タップでワープ確認を出す配線がある',
     sailing.includes('sailFastTravelEligible(target.stageNo)')
     && sailing.includes('sailFastTravelToPort(target.stageNo)')
-    && sailing.includes('isStageCleared(n)')
-    && sailing.includes('まだクリアしていない島へはワープできないよ'));
+    && sailing.includes('isStageCleared(stageNo)')
+    && sailing.includes('船で行こう'));
   check('未発見のステージ11は対象外 (発見後は対象)',
     sailCanFastTravelTo(11, visited, openAll, SAIL_PORTS) === false
     && sailCanFastTravelTo(11, new Set([11]), openAll, SAIL_PORTS) === true);

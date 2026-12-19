@@ -50,8 +50,9 @@ check('捕獲可能(2026/12/14 仲間化。初回ロックは test_hidden_boss_c
   !!dragonEntry && !dragonEntry[0].includes('uncatchable: true'));
 check('仲間化の土台(captureBaseHp)を持つ',
   !!dragonEntry && /captureBaseHp: \d+/.test(dragonEntry[0]));
+// 2026/12/19: ステージ16本線ボスはわたあめおばけへ置き換え。龍のひげ飴の精の種族自体は残る
 check('龍のひげ飴の精は削除されていない',
-  enemyTypes.includes("name: '龍のひげ飴の精'") && mazeStage.includes("bossName: '龍のひげ飴の精'"));
+  enemyTypes.includes("name: '龍のひげ飴の精'") && mazeStage.includes("bossName: 'わたあめおばけ'"));
 
 // --- ゲート出現条件 ---
 check('ステージ16のボス宝箱開封で赤いゲートが出る',

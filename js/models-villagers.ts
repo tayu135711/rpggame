@@ -38,13 +38,13 @@ interface VillagerLook {
 const VILLAGER_LOOKS: Record<string, VillagerLook> = {
   // 元の「心配顔の老人」(頭巾+白ひげ+杖)はこの人に引き継ぐ
   '村の老人':         { kind: 'elder',  skin: 0xd8b088, robe: 0x7a8f6a, trim: 0xe8d29a, hair: 0xe8e8e8, hat: 'hood',     hatColor: 0x7a8f6a, beard: 'white',    prop: 'cane',   apron: null,     worried: true },
-  'パン屋のおじいさん': { kind: 'elder',  skin: 0xe8bc94, robe: 0xf4efe4, trim: 0xc98b4a, hair: 0xf2f2f2, hat: 'baker',    hatColor: 0xffffff, beard: 'mustache', prop: 'none',   apron: 0xc98b4a, worried: false },
-  '先代の修行者':     { kind: 'elder',  skin: 0xc9a07a, robe: 0xb5651d, trim: 0xf0d9a0, hair: null,     hat: 'headband', hatColor: 0xd03030, beard: 'white',    prop: 'cane',   apron: null,     worried: false },
+  'パン屋のおじいさん': { kind: 'elder',  skin: 0xe8bc94, robe: 0xf4efe4, trim: 0xc98b4a, hair: 0xf2f2f2, hat: 'baker',    hatColor: 0xffffff, beard: 'white',    prop: 'basket', apron: 0xc98b4a, worried: false },
+  '先代の修行者':     { kind: 'elder',  skin: 0xc9a07a, robe: 0xf0ead8, trim: 0x2a4a7a, hair: null,     hat: 'headband', hatColor: 0xd03030, beard: 'white',    prop: 'cane',   apron: null,     worried: false },
   '南国のおばあ':     { kind: 'granny', skin: 0xc99565, robe: 0xe8845a, trim: 0xfff0b0, hair: 0xf0f0f0, hat: 'flower',   hatColor: 0xff6fa0, beard: 'none',     prop: 'basket', apron: null,     worried: false },
   '年老いた漁師':     { kind: 'elder',  skin: 0xb98558, robe: 0x3f6f8f, trim: 0xd8e8f0, hair: 0xe0e0e0, hat: 'straw',    hatColor: 0xe0c070, beard: 'white',    prop: 'rod',    apron: null,     worried: false },
   '港のおかみさん':   { kind: 'woman',  skin: 0xf0c8a0, robe: 0x3a8aa8, trim: 0xe8f4f8, hair: 0x6a3f28, hat: 'kerchief', hatColor: 0xd8505a, beard: 'none',     prop: 'basket', apron: 0xfff6e6, worried: false },
   '炭焼き職人':       { kind: 'man',    skin: 0xc89a78, robe: 0x4a4a52, trim: 0x9a9aa4, hair: 0x2a2428, hat: 'headband', hatColor: 0xf0f0f0, beard: 'stubble',  prop: 'none',   apron: 0x2e2e34, worried: false, soot: true },
-  'わがし屋の女将':   { kind: 'woman',  skin: 0xf6d8bc, robe: 0xd96a8a, trim: 0xfff0f0, hair: 0x2a2024, hat: 'bun',      hatColor: 0xe8c040, beard: 'none',     prop: 'none',   apron: 0xfff6f0, worried: false },
+  'わがし屋の女将':   { kind: 'woman',  skin: 0xf0c8a8, robe: 0x6a4a7a, trim: 0xe8c040, hair: 0x5a4a4a, hat: 'bun',      hatColor: 0xe8c040, beard: 'none',     prop: 'basket', apron: 0xfff6f0, worried: false },
 };
 
 const VILLAGER_SKIN_TONES = [0xf6d8bc, 0xf0c8a0, 0xe6b98f, 0xd8b088, 0xc99565, 0xb98558];
@@ -114,13 +114,12 @@ const VILLAGER_DIMS: Record<VillagerKind, { legH: number; torsoH: number; top: n
    ・ブロックのモデルがまだ読み込めていない/使えないときは、従来の組み立てに戻る(壊れても今までどおり)
    ・名前なし(従来の呼び出し)は従来の「村の老人」のまま
 --------------------------------------------------------- */
-const VILLAGER_BLOCKY_SKINS: Record<string, string> = {
-  '村の老人': 'i',            // はかせ
-  'パン屋のおじいさん': 'c',   // 緑Tシャツの人
-  '先代の修行者': 'r',         // 黒い忍者
-  '年老いた漁師': 'p',         // 青いベストの人
-  '炭焼き職人': 'k',           // 赤いシャツの人
-};
+// 2026/12/19 修正(名前と見た目の不一致): 名前つき男性村人5人は、余った
+// ブロック見た目(緑Tシャツの若者・眼帯の海賊・黒い忍者等)が名前と合って
+// いなかったため割り当てを外し、VILLAGER_LOOKS の手組み姿(白髪・コック帽・
+// エプロン / 頭巾・白ひげ・杖 / 麦わら・白ひげ・釣り竿 / 道着・鉢巻 /
+// 煤・前掛け)で出す。男性店主の割り当てだけ残す。
+const VILLAGER_BLOCKY_SKINS: Record<string, string> = {};
 /** 店主(男性)に、名前のハッシュで割り当てる見た目: スーツの人 / おまわりさん / 緑シャツの青年 */
 const VILLAGER_BLOCKY_KEEPER_SKINS = ['q', 'j', 'f'];
 (window as any).VILLAGER_BLOCKY_SKIN_IDS = [...Object.values(VILLAGER_BLOCKY_SKINS), ...VILLAGER_BLOCKY_KEEPER_SKINS];
@@ -282,10 +281,12 @@ function updateKenneyGlbMixer(model: any, elapsedMs: number): void {
   if (dt > 0) ud.kenneyMixer.update(dt);
 }
 
+// 2026/12/19 修正(名前と見た目の不一致): わがし屋の女将は Mini Characters
+// の子供姿が女将の年齢感と合わないため割り当てを外し、髪を結い上げた
+// 着物+エプロンの手組み姿で出す。
 const VILLAGER_MINI_NAMED: Record<string, string> = {
   '南国のおばあ': 'female-d',
   '港のおかみさん': 'female-b',
-  'わがし屋の女将': 'female-c',
 };
 /** Mini Characters を使う村人の見た目キー。使わない村人は null */
 function villagerMiniKey(name: string | undefined, look: VillagerLook): string | null {

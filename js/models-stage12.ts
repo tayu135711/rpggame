@@ -29,9 +29,9 @@ function buildChestnutRiderBoss(opts: { ally?: boolean; phase2?: boolean } = {})
   const phase2 = !!opts.phase2;
 
   /* ---------- 獣本体(マウント) ---------- */
-  const furMat   = _mrMat(0xefe4c8, { roughness: 0.75 });
-  const furDkMat = _mrMat(0xd8c8a0, { roughness: 0.75 });
-  const maneMat  = _mrMat(0xcf8a2a, { roughness: 0.55 });
+  const furMat   = _mrMat(0xb87a48, { roughness: 0.75 }); // 2026/12/19: 白獅子から栗色へ(名前と見た目)
+  const furDkMat = _mrMat(0x8a5524, { roughness: 0.75 });
+  const maneMat  = _mrMat(0x5a3418, { roughness: 0.55 }); // 栗のイガの濃い茶
   const clawMat  = _mrMat(0x3a2c1e, { roughness: 0.5 });
 
   // 胴体
@@ -191,7 +191,12 @@ function buildChestnutRiderBoss(opts: { ally?: boolean; phase2?: boolean } = {})
     rider.add(eye);
   });
 
-  rider.position.set(0, 0.78, 0.12); // 獣の背(たてがみの少し後ろ)にまたがる
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), _mrMat(0x6b3a1e, { roughness: 0.45 }));
+  saddle.scale.set(1.1, 0.45, 1.15);
+  saddle.position.set(0, 0.94, -0.02);
+  g.add(saddle);
+  rider.position.set(0, 1.04, -0.02); // 2026/12/19: 頭に隠れないよう高く・少し後ろへ(乗り手が正面から読める)
+  rider.scale.setScalar(1.45);
   g.add(rider);
 
   // 第2形態は黄金のオーラで「剥けた栗」の輝きを出す

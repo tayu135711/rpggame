@@ -1117,6 +1117,22 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   // ウォークアニメ・表情用に参照を保存
   g.userData.headGroup = headGroup;
   g.userData.head      = head;
+  // 2026/12/19 追加(名前と見た目): シャッフル(混ぜる)の記号として、
+  // 前掛けに回転矢印2つを付ける
+  [-1, 1].forEach((side) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 16, Math.PI * 1.25),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    arc.position.set(0, 0.34, 0.31);
+    arc.rotation.z = side > 0 ? 0.5 : 0.5 + Math.PI;
+    g.add(arc);
+    const head2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    const a = side > 0 ? 0.5 + Math.PI * 1.25 : 0.5 + Math.PI * 2.25;
+    head2.position.set(Math.cos(a) * 0.11, 0.34 + Math.sin(a) * 0.11, 0.31);
+    head2.rotation.z = a - Math.PI / 2 + Math.PI;
+    g.add(head2);
+  });
+
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
@@ -1357,6 +1373,22 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   // userDataへの参照保存
   g.userData.headGroup = headGroup;
   g.userData.head      = head;
+  // 2026/12/19 追加(名前と見た目): シャッフル(混ぜる)の記号として、
+  // 前掛けに回転矢印2つを付ける
+  [-1, 1].forEach((side) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 16, Math.PI * 1.25),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    arc.position.set(0, 0.34, 0.31);
+    arc.rotation.z = side > 0 ? 0.5 : 0.5 + Math.PI;
+    g.add(arc);
+    const head2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    const a = side > 0 ? 0.5 + Math.PI * 1.25 : 0.5 + Math.PI * 2.25;
+    head2.position.set(Math.cos(a) * 0.11, 0.34 + Math.sin(a) * 0.11, 0.31);
+    head2.rotation.z = a - Math.PI / 2 + Math.PI;
+    g.add(head2);
+  });
+
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
@@ -1580,6 +1612,22 @@ function buildMukimukiManNPC() {
   // userDataへの参照保存 (タケオと同じ形で、待機アニメ・会話の顔アイコンで使い回せる)
   g.userData.headGroup = headGroup;
   g.userData.head      = head;
+  // 2026/12/19 追加(名前と見た目): シャッフル(混ぜる)の記号として、
+  // 前掛けに回転矢印2つを付ける
+  [-1, 1].forEach((side) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 16, Math.PI * 1.25),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    arc.position.set(0, 0.34, 0.31);
+    arc.rotation.z = side > 0 ? 0.5 : 0.5 + Math.PI;
+    g.add(arc);
+    const head2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    const a = side > 0 ? 0.5 + Math.PI * 1.25 : 0.5 + Math.PI * 2.25;
+    head2.position.set(Math.cos(a) * 0.11, 0.34 + Math.sin(a) * 0.11, 0.31);
+    head2.rotation.z = a - Math.PI / 2 + Math.PI;
+    g.add(head2);
+  });
+
   g.userData.legL      = legL;
   g.userData.legR      = legR;
   g.userData.armL      = armL;
@@ -2988,6 +3036,30 @@ function buildSquidMerchantNPC() {
     g.add(tentacle);
   });
 
+  // 2026/12/19 追加(名前と見た目): 商人の商品記号。ダイヤの袋と値札を前に出す
+  const gemBag = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0x7a4a2a, flatShading: true }));
+  gemBag.scale.set(1, 0.85, 0.8);
+  gemBag.position.set(-0.42, 0.32, 0.3);
+  g.add(gemBag);
+  [[-0.48, 0.46, 0x7fd0ff], [-0.36, 0.5, 0xff8fb0], [-0.42, 0.56, 0xbfeefc]].forEach(([x, y, hex]) => {
+    const gem = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.09),
+      new THREE.MeshStandardMaterial({ color: hex as number, flatShading: true, metalness: 0.3, roughness: 0.25, emissive: hex as number, emissiveIntensity: 0.25 }));
+    gem.position.set(x as number, y as number, 0.34);
+    gem.rotation.z = Math.PI / 4;
+    g.add(gem);
+  });
+  const priceTag = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true }));
+  priceTag.position.set(0.42, 0.52, 0.32);
+  priceTag.rotation.z = -0.18;
+  g.add(priceTag);
+  const tagGem = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.085, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x3fb6d8, flatShading: true, emissive: 0x3fb6d8, emissiveIntensity: 0.3 }));
+  tagGem.position.set(0.42, 0.52, 0.36);
+  tagGem.rotation.z = Math.PI / 4;
+  g.add(tagGem);
+
   g.userData.legL = legL2;
   g.userData.legR = legR2;
   g.userData.isSquidMerchant = true;
@@ -3139,6 +3211,22 @@ function buildFusionMerchantNPC() {
   mouth.position.set(0, 0.81, 0.4);
   mouth.rotation.x = Math.PI;
   g.add(mouth);
+
+  // 2026/12/19 追加(名前と見た目): シャッフル(混ぜる)の記号として、
+  // 前掛けに回転矢印2つを付ける
+  [-1, 1].forEach((side) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 16, Math.PI * 1.25),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    arc.position.set(0, 0.34, 0.31);
+    arc.rotation.z = side > 0 ? 0.5 : 0.5 + Math.PI;
+    g.add(arc);
+    const head2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+    const a = side > 0 ? 0.5 + Math.PI * 1.25 : 0.5 + Math.PI * 2.25;
+    head2.position.set(Math.cos(a) * 0.11, 0.34 + Math.sin(a) * 0.11, 0.31);
+    head2.rotation.z = a - Math.PI / 2 + Math.PI;
+    g.add(head2);
+  });
 
   g.userData.legL      = legL;
   g.userData.legR      = legR;

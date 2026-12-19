@@ -3012,10 +3012,15 @@ function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.style.display = 'flex';
-  // 設定画面(z-modal+1)から開くダイアログが設定の後ろに隠れないようにする
+  // 2026/12/20 残件修正: 設定モーダル(z-modal+1)から開く練習・発行・引き継ぎ・
+  // 前の続きの一覧のダイアログが設定の下に隠れていたため、設定より上に出す
   overlay.style.zIndex = 'calc(var(--z-modal) + 2)';
   const box = document.createElement('div');
   box.className = 'modal-box tag-panel';
+  // 2026/12/20 残件修正: スマホ横持ち740x360で練習ダイアログの下部ボタンが
+  // 画面外に切れていたため、箱の高さを画面内に収めて中をスクロール可能にする
+  box.style.maxHeight = 'calc(100dvh - 16px)';
+  box.style.overflowY = 'auto';
   const heading = document.createElement('h2');
   heading.textContent = title;
   const body = document.createElement('div');

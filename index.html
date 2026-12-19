@@ -680,6 +680,12 @@
       </div>
       <button class="btn" id="btn-cloud-start" type="button" style="display:none;margin-top:10px;background:#2b6cb0;">🔄 自動保存を始める</button>
       <button class="btn" id="btn-cloud-keep-local" type="button" style="display:none;margin-top:10px;background:#2f855a;">この端末の続きで保存する</button>
+      <!-- 2026/12/19 追加(セーブ点検): 競合で選ばれなかった続き(_conflictBackup)へ
+           戻る入口。控えがあり今の続きと違うときだけ cloud-save.ts が表示する -->
+      <div id="cloud-conflict-backup-row" style="display:none;margin-top:10px;">
+        <p id="cloud-conflict-backup-note" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 6px;"></p>
+        <button class="btn" id="btn-cloud-conflict-backup" type="button" style="background:#6b46c1;">前の続きに戻す</button>
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
         <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📲 コードで引き継ぐ</button>
@@ -704,7 +710,6 @@
             <li>引き継ぎが終わると、前の端末では自動保存が止まります。前の端末のセーブ自体はそのまま残り、遊ぶことはできますが、保存された続きは新しい端末のものになります</li>
             <li>コードと端末の両方を失うと、保存されたセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。</li>
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
-            <li>部屋コード対戦・協力ボスの部屋コードは6文字です。古い4文字の部屋コードは使えなくなりました。新しい部屋コード（6文字）で遊んでください</li>
           </ul>
           <p style="margin:0;">データの削除：この画面から、保存されたセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
         </div>
@@ -724,7 +729,7 @@
     </details>
     <details class="settings-section" data-settings-panel="save" id="white-screen-diagnostics-details" aria-label="白画面の記録">
       <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">白画面の記録（診断ログ）</summary>
-      <p style="font-size:12px;color:#aaa;line-height:1.7;margin:0 0 10px;">長時間遊んだあとに画面が白くなったときの記録です。context-lost が起きた時刻と、その前後のメモリ・画面遷移・画質設定を端末内に残します。原因を断定するものではありません。<br>書き出し方：白画面になったら、まずこの設定の「セーブ」タブを開いて「ファイルに書き出す」を押してください。保存されたJSONファイルを報告に添付してください。コピーできる場合は「診断ログをコピーする」でも大丈夫です。</p>
+      <p style="font-size:12px;color:#aaa;line-height:1.7;margin:0 0 10px;">長時間遊んだあとに画面が白くなったときの記録です。起きた時刻と、その前後の画面の様子を端末内に残します。<br>書き出し方：白画面になったら、まずこの設定の「セーブ」タブを開いて「診断ログをファイルに書き出す」を押してください。保存されたファイルを報告に添付してください。コピーできる場合は「診断ログをコピーする」でも大丈夫です。</p>
       <p id="white-screen-diagnostics-status" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 10px;">記録を確認しています…</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btn-white-screen-diagnostics-download" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">診断ログをファイルに書き出す</button>

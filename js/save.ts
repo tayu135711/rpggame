@@ -2698,7 +2698,9 @@ function isSaneSaveTimestamp(ts: unknown): boolean {
     && ts >= Date.UTC(2020, 0, 1) && ts <= Date.now() + 24 * 60 * 60 * 1000;
 }
 
-function restoreSaveContent(content: string, successMessage: string): void {
+// 2026/12/19 変更(セーブ点検): 成功したかどうかを返す(前の続きへの入れ替え判定用)。
+// 移行後の内容と移行前の控えは正規化比較で一致しないため、呼び出し側で推測しない。
+function restoreSaveContent(content: string, successMessage: string): boolean {
   content = stripSaveBom(content);
   // 2026/12/17 追加(夜間点検): 例外経路でも置き換え前の状態へ戻せるよう、
   // 退避前の状態を外側に控える(適用成功後は戻さない)。
@@ -2714,11 +2716,11 @@ function restoreSaveContent(content: string, successMessage: string): void {
     // 2026/12/10 追加: 未来版セーブは壊れているわけではないので、更新案内を出す
     if (parsed && typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(parsed)) {
       showFutureSaveMessage();
-      return;
+      return false;
     }
     if (!parsed || !isPlausibleSaveFileData(parsed)) {
       showToast('セーブを 戻せませんでした……（データの形が合わないみたい。別のバックアップファイルで試してね）');
-      return;
+      return false;
     }
     const current = localStorage.getItem(SAVE_KEY);
     const priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`);
@@ -2772,6 +2774,12 @@ function restoreSaveContent(content: string, successMessage: string): void {
         if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(replaced);
       } catch (err) { /* noop */ }
       restoreApplied = true;
+      // 2026/12/19 追加(セーブ点検): ファイル読み込み等で置き換えた今の続きも
+      // 「前の続き」として残し、設定のセーブから戻せるようにする。通常控え
+      // (_backup)は次の保存で上書きされ、戻る入口も無いため。
+      if (current && currentValid && !saveDataSubstantivelyEqual(current, content)) {
+        try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, current); } catch (err) { /* noop */ }
+      }
       updateSaveMeta();
       showToast(successMessage);
       if (typeof renderPartyRoster === 'function') renderPartyRoster();
@@ -2841,6 +2849,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     }
     showToast('セーブを 戻せませんでした……（ページを再読み込みしてから試してね）');
   }
+  return restoreApplied;
 }
 
 // 2026/12/09 変更: 島メニューの「直前に戻す」入口は廃止した(ユーザー決定)。
@@ -2972,7 +2981,7 @@ function importSaveFromFile(file: File): void {
       ].filter(Boolean).join('／');
       const opened = openConfirmDialog({
         id: 'restore-import',
-        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,
+        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。今の続きは「前の続き」として残り、設定の「セーブ」から戻せます。`,
         yesLabel: '読み込む',
         noLabel: 'やめる',
         initialFocus: 'no',

@@ -467,6 +467,9 @@ function gfxOpenSettings(): void {
   gfxRefreshSettingsUi();
   // 2026/12/15 修正(セーブ夜間点検): 表示名の取得は設定画面を開いたときだけにする
   const cs = (window as any).CloudSave;
+  // 2026/12/19 追加(セーブ点検): 前の続きへの入口は控えの有無で出し分けるため、
+  // 設定を開くたびに描き直す(別タブや再読み込み後の変化を取りこぼさない)。
+  if (cs && typeof cs.renderSettings === 'function') cs.renderSettings();
   if (cs && typeof cs.refreshDisplayName === 'function') cs.refreshDisplayName();
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');

@@ -770,6 +770,12 @@ function makeProgressedSave() {
     check('実質差判定: 記録が進んでいれば実質差あり', eq(
       { ...equalBase, bossRushGate: { bestStreak: 3, cleared: false, claimedMilestones: [], letterOwned: false, thanksSeen: false, gateNoticeSeen: false } },
       equalBase) === false);
+    check('実質差判定: 冷蔵庫項目の初期値だけの差は実質差なし', eq(
+      { ...equalBase, version: 8, party: [{ ...equalBase.party[0], fridgeShelf: null, fridgeSlot: null, fridgePage: null, expiryPrintPos: 'back', expiryChecked: false, wrapResult: null, wrapped: false }] },
+      equalBase) === true);
+    check('実質差判定: 期限確認済みの差は実質差あり', eq(
+      { ...equalBase, version: 8, party: [{ ...equalBase.party[0], expiryPrintPos: 'back', expiryChecked: true }] },
+      equalBase) === false);
     check('実質差判定: コインの差は実質差あり', eq({ ...equalBase, coins: 989 }, equalBase) === false);
     check('実質差判定: ダイヤの差は実質差あり', eq({ ...equalBase, diamonds: 1 }, equalBase) === false);
     check('実質差判定: 開けた宝箱の差は実質差あり', eq({ ...equalBase, openedChests: ['a'] }, equalBase) === false);
@@ -1099,6 +1105,69 @@ function makeProgressedSave() {
     check('再試行でも選択画面が出ない', noConflictDialog());
     check('選ばなかったこの端末の続きが競合専用控えに残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    await dismissCodePromptIfAny();
+
+    // 2026/12/19 追加(セーブ点検): 選ばれなかった続きへ戻る入口。
+    // 控えは書かれるだけで戻れず、自動採用の通知も再読み込みで消えていた。
+    check('保存された続きの採用で再読み込み後の通知印が残る',
+      window.localStorage.getItem('capture_rpg_save_v1_conflictNotice') === '1');
+    await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
+    ev(`window.CloudSave.renderSettings()`);
+    const backupRow = document.getElementById('cloud-conflict-backup-row');
+    const backupBtn = document.getElementById('btn-cloud-conflict-backup');
+    check('前の続きがあるときだけ入口が出る',
+      !!backupRow && backupRow.style.display !== 'none' && !!backupBtn && backupBtn.style.display !== 'none',
+      backupRow ? backupRow.style.display : 'rowなし');
+    check('入口に前の続きの進み具合が出る',
+      (document.getElementById('cloud-conflict-backup-note') || {}).textContent.includes('コイン 5002'),
+      (document.getElementById('cloud-conflict-backup-note') || {}).textContent);
+    backupBtn.click();
+    await waitFor('前の続きへ戻す確認', async () => (await confirmOpen()) && confirmMessage().includes('前の続きに戻しますか'));
+    check('確認に今の続きと前の続きの両方が出る',
+      confirmMessage().includes('コイン 5002') && confirmMessage().includes('コイン 60'), confirmMessage());
+    await clickConfirm(false); // やめる
+    check('やめたら今の続きのまま', JSON.parse(localSave()).coins === 60);
+    check('やめたら前の続きも残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    const restoreStartedAt = Date.now();
+    backupBtn.click();
+    await clickConfirm(true); // 前の続きに戻す
+    await waitFor('戻した続きが保存される', async () => (await serverCoins()) === 5002);
+    check('前の続きに戻れて保存も確定する', JSON.parse(localSave()).coins === 5002 && (await serverCoins()) === 5002);
+    check('戻した続きの保存日時は戻した時刻になる(次回同期で再置換されない)',
+      JSON.parse(localSave()).savedAt >= restoreStartedAt - 1000, String(JSON.parse(localSave()).savedAt));
+    check('今だった続きが前の続きとして残る(入れ替え)',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 60,
+      window.localStorage.getItem('capture_rpg_save_v1_conflictBackup'));
+    check('保存が確定したら復帰優先の印が消える',
+      window.localStorage.getItem('capture_rpg_save_v1_conflictRestorePending') === null);
+    await dismissCodePromptIfAny();
+
+    // 入れ替えた前の続きへも戻れる(往復できる)
+    ev(`window.CloudSave.renderSettings()`);
+    backupBtn.click();
+    await clickConfirm(true);
+    await waitFor('入れ替えた続きへ戻れる', async () => (await serverCoins()) === 60);
+    check('入れ替えた前の続きへも戻れる', JSON.parse(localSave()).coins === 60);
+    check('往復後も反対側が前の続きとして残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    await dismissCodePromptIfAny();
+
+    // 保存時刻だけ違う取り込みで、本当の前の続きを上書きして消さない
+    const metaLocal = JSON.parse(makeSave(60)); metaLocal.savedAt = Date.now() - 120000;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(metaLocal));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const metaServer = JSON.parse(makeSave(60)); metaServer.savedAt = Date.now() - 1000;
+    const putMeta = await directPut(JSON.stringify(metaServer));
+    check('メタデータ差テスト用にサーバーを進められる', putMeta.status === 200, `status=${putMeta.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('メタデータ差だけなら新しい方が読み込まれる', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).savedAt === metaServer.savedAt;
+    });
+    check('保存時刻だけの差では前の続きが消えない',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    await ev(`window.CloudSave.syncNow()`); // ガード解除
     await dismissCodePromptIfAny();
   }
 

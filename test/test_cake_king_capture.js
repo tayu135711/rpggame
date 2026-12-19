@@ -151,12 +151,9 @@ check('ボス捕獲の成功率補正は現行どおり残っている',
     const cm = /catchMod: ([\d.]+)/.exec(head);
     return { name, uncatchable: /uncatchable: true/.test(head), catchMod: cm ? parseFloat(cm[1]) : null };
   });
-  check('敵種は94種', types.length === 94, 'got ' + types.length);
+  check('敵種は102種', types.length === 102, 'got ' + types.length);
   const capturable = types.map((t, i) => ({ ...t, idx: i })).filter((t) => !t.uncatchable);
-  check('捕獲可能な種は78種(図鑑の分母)', capturable.length === 78, 'got ' + capturable.length);
-  check('敵種は98種', types.length === 98, 'got ' + types.length);
-  const capturable = types.map((t, i) => ({ ...t, idx: i })).filter((t) => !t.uncatchable);
-  check('捕獲可能な種は82種(図鑑の分母)', capturable.length === 82, 'got ' + capturable.length);
+  check('捕獲可能な種は86種(図鑑の分母)', capturable.length === 86, 'got ' + capturable.length);
   check('バースデーケーキ王は捕獲可能種に入っている',
     capturable.some((t) => t.name === 'バースデーケーキ王'));
   check('捕獲可能種は全て catchMod > 0(成功率が0にならない)',

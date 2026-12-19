@@ -189,6 +189,24 @@ window.createSkillChangeEquipItem = createSkillChangeEquipItem;
 --------------------------------------------------------- */
 const ITEM_SHOP_POS  = { x: 6.5, z: -2.6 };
 const POTION_PRICE   = 15;
+// 2026/12/20 追加(採点対応・借金悪循環の解消): 非常食300/出発と全滅没収で所持金が
+// マイナスになると、15コインのきずぐすりすら買えず「薬なしでボス→全滅→非常食で
+// 借金増」が繰り返された(通しプレイで最大-908)。きずぐすりだけ上限つきツケで
+// 買えるようにする。上限は2つ: 所持6こまで(simの「対処あり」が薬6この水準)と、
+// 購入後の所持金が-1200(非常食4回分。観測最大-908から6こ買っても-998で収まる)を
+// 下回らないこと。対象は最安のきずぐすり単品だけで、上位薬・蘇生・他商品・
+// 村の5こセットは対象外。消耗品は売却できない(売るのは装備だけ)ため転売益はない。
+const POTION_CREDIT_HOLD_CAP = 6;
+const POTION_CREDIT_DEBT_FLOOR = -1200;
+/** ツケで買えるきずぐすりの残り個数(所持上限と借金下限の両方で制限する) */
+function potionCreditRoom(current: number): number {
+  const byHold = Math.max(0, POTION_CREDIT_HOLD_CAP - current);
+  const byDebt = Math.max(0, Math.floor((coins - POTION_CREDIT_DEBT_FLOOR) / POTION_PRICE));
+  return Math.min(byHold, byDebt);
+}
+(window as any).potionCreditRoom = potionCreditRoom;
+(window as any).POTION_CREDIT_HOLD_CAP = POTION_CREDIT_HOLD_CAP;
+(window as any).POTION_CREDIT_DEBT_FLOOR = POTION_CREDIT_DEBT_FLOOR;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 const MP_POTION_PRICE = 20; // MPのくすり(2026/08/14 追加: 「みんなMP回復もほしい」との要望から)
 const DECORATION_ITEM_PRICE = 30; // 2026/09/01 追加: かざりもの単品売り(同じ種類を複数箇所に置けるようにする再入手手段)
@@ -956,9 +974,12 @@ const ITEM_SHOP_PAGE_SIZE = 6;
 // 2026/12/13 追加(ユーザー要望): アイテムは一気に30個まで買えて、所持上限は99個。
 let shopBuyQty = 1;
 const SHOP_ITEM_CAP = 99;
-/** まとめ買いの個数。選んだ個数・上限99までの残り・払える個数のうち一番小さいもの */
-function shopBulkCount(price: number, current: number): number {
+/** まとめ買いの個数。選んだ個数・上限99までの残り・払える個数のうち一番小さいもの。
+ * credit=true(きずぐすりだけ)は、1こも払えないとき(所持金<価格)に限り
+ * ツケ上限(potionCreditRoom)の範囲で買える個数を返す。払えるときは従来どおり。 */
+function shopBulkCount(price: number, current: number, credit = false): number {
   const qty = typeof shopBuyQty === 'number' && shopBuyQty > 0 ? shopBuyQty : 1;
+  if (credit && coins < price) return Math.max(0, Math.min(qty, potionCreditRoom(current)));
   const room = Math.max(0, SHOP_ITEM_CAP - current);
   const affordable = price > 0 ? Math.floor(coins / price) : qty;
   return Math.max(0, Math.min(qty, room, affordable));
@@ -969,20 +990,35 @@ function shopBulkCount(price: number, current: number): number {
  * 一部しか足りないときに、表示個数・表示金額と実際に買える個数がずれる。
  * 買う側と同じ shopBulkCount で個数を決め、表示と実購入を一致させる。
  */
-function renderBulkPurchaseButton(id: string, unitPrice: number, current: number, extraClass = ''): string {
-  const count = shopBulkCount(unitPrice, current);
+function renderBulkPurchaseButton(id: string, unitPrice: number, current: number, extraClass = '', credit = false): string {
+  const count = shopBulkCount(unitPrice, current, credit);
+  const onCredit = credit && coins < unitPrice;
   if (count <= 0) {
     const label = current >= SHOP_ITEM_CAP
       ? '99こ持っているよ'
-      : `${unitPrice}コインで1こ買う（あと${unitPrice - coins}コイン不足）`;
+      : onCredit && current >= POTION_CREDIT_HOLD_CAP
+        ? `ツケは${POTION_CREDIT_HOLD_CAP}こまで持てるよ`
+        : onCredit
+          ? 'ツケの上限だよ'
+          : `${unitPrice}コインで1こ買う（あと${unitPrice - coins}コイン不足）`;
     return `<button class="btn shop-buy-btn ${extraClass} shop-buy-btn-unaffordable" id="${id}" disabled>${label}</button>`;
+  }
+  if (onCredit) {
+    // ツケ購入は所持金不足でも押せる。renderPurchaseButtonは不足で無効化するため直接描く
+    return `<button class="btn shop-buy-btn ${extraClass} shop-buy-btn-affordable" id="${id}">${unitPrice * count}コインで${count}こ買う（ツケ）</button>`;
   }
   return renderPurchaseButton(id, unitPrice * count, `${unitPrice * count}コインで${count}こ買う`, 'coins', extraClass);
 }
-function shopBulkFail(price: number, current: number): void {
+function shopBulkFail(price: number, current: number, credit = false): void {
   if (current >= SHOP_ITEM_CAP) {
     showToast('もう99こ持っているよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'それ以上は持てないみたいだね。';
+  } else if (credit && coins < price && current >= POTION_CREDIT_HOLD_CAP) {
+    showToast(`きずぐすりは ツケで${POTION_CREDIT_HOLD_CAP}こまでだよ！`);
+    if (shopDialogueEl) shopDialogueEl.textContent = 'ツケは6こまでだよ。使ったら、また買えるよ！';
+  } else if (credit && coins < price) {
+    showToast('ツケの上限に 達しているよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'これ以上はツケできないよ。島のクイズや学びの回廊でコインを稼ごう！';
   } else {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
@@ -1019,8 +1055,11 @@ function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) {
   }
   if (itemShopScreen === 'confirm' && pendingShopBuy) {
     const pend = pendingShopBuy;
-    const count = pend.bulk ? shopBulkCount(pend.unitPrice, pend.current) : 1;
+    const pendCredit = pend.id === 'btn-buy-potion';
+    const count = pend.bulk ? shopBulkCount(pend.unitPrice, pend.current, pendCredit) : 1;
     const total = pend.unitPrice * Math.max(count, 0);
+    const creditNote = (pendCredit && coins < pend.unitPrice && count > 0)
+      ? `（ツケ・上限まであと${potionCreditRoom(pend.current)}こ）` : '';
     itemShopListEl.innerHTML = `${head('かくにん')}
       <div class="shop-confirm-box">
         <div class="shop-item-name">${pend.name}</div>
@@ -1028,7 +1067,7 @@ function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) {
           <span style="align-self:center;font-size:12px;">買う個数</span>
           ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
           <span style="align-self:center;font-size:12px;">（上限99こ）</span></div>` : ''}
-        <div class="shop-item-desc">${count > 0 ? `${total}コインで ${count}こ買う（買ったあと ${pend.current + count}こ）` : 'いまは買えないよ（コイン不足か上限）'}</div>
+        <div class="shop-item-desc">${count > 0 ? `${total}コインで ${count}こ買う（買ったあと ${pend.current + count}こ）${creditNote}` : 'いまは買えないよ（コイン不足か上限）'}</div>
         <div class="shop-confirm-actions">
           <button class="btn shop-entry-btn" id="btn-item-shop-confirm-buy" ${count <= 0 ? 'disabled' : ''}>買う</button>
           <button class="btn shop-entry-btn" id="btn-item-shop-confirm-back">やめる</button>
@@ -1223,9 +1262,9 @@ function renderItemShopBuyRows() {
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
-        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)</div>
+        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)${coins < POTION_PRICE ? ` ツケあと${potionCreditRoom(potionCount)}こ` : ''}</div>
       </div>
-      ${renderBulkPurchaseButton('btn-buy-potion', POTION_PRICE, potionCount)}
+      ${renderBulkPurchaseButton('btn-buy-potion', POTION_PRICE, potionCount, '', true)}
     </div>
     ${renderTierShopRows('potion')}
     <div class="shop-item-row shop-recovery-row">
@@ -1896,14 +1935,17 @@ function buyPremiumBait() {
 
 function buyPotion() {
   const current = (typeof consumables !== 'undefined') ? consumables.potion : 0;
-  const count = shopBulkCount(POTION_PRICE, current);
-  if (count <= 0) { shopBulkFail(POTION_PRICE, current); return; }
+  const onCredit = coins < POTION_PRICE;
+  const count = shopBulkCount(POTION_PRICE, current, true);
+  if (count <= 0) { shopBulkFail(POTION_PRICE, current, true); return; }
   coins -= POTION_PRICE * count;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.potion += count;
   updateCurrencyUI();
-  showToast('きずぐすりを ' + count + 'こ 買った！');
-  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ だいじに つかってね！';
+  showToast('きずぐすりを ' + count + 'こ 買った！' + (onCredit ? '（ツケ）' : ''));
+  if (shopDialogueEl) shopDialogueEl.textContent = onCredit
+    ? 'ツケにしておくね。無理せず、また稼いだら返してね！'
+    : 'まいど！ だいじに つかってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList('btn-buy-potion');

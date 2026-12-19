@@ -172,6 +172,9 @@ const VILLAGE_CHILD_ARMS = 'ぶきやの装備は 1つずつしかないんだ�
 // 2026/12/11 追加(ユーザー提案): ボス捕獲のルールを村の子供NPCのセリフで知らせる
 const VILLAGE_CHILD_BOSS_CAPTURE = 'ボスはね、はじめての戦いでは 弁当につめられないんだって。1回 たおしてから もういちど 戦うと、つかまえられるように なるんだよ！';
 const VILLAGE_CHILD_BOSS_CAPTURE_CLEAR = 'ボスを たおしたんだね！ もういちど 戦えば、今度は 弁当につめられるよ！';
+// 2026/12/20 追加(終盤編成門番の明示): S12以降はボス捕獲+回復役が事実上必須(sim実測)。
+// 終盤の村(12・13)の子供だけが一言添える。門前警告と対で「編成を見直す」行動へつなげる。
+const VILLAGE_CHILD_LATE_PARTY = '終盤のボスは強いよ。再戦で捕まえたボスの仲間と、回復とくぎの子を連れていくと安心だよ！';
 // 2026/12/18 追加(冷蔵庫仕様): 期限探し・カビ感染・ラッピング・棚の冷え方を子供NPCが教える
 const VILLAGE_CHILD_FRIDGE_EXPIRY = '冷蔵庫の食べ物、うしろを見た？ 期限って、回さないと見えないんだよ。';
 const VILLAGE_CHILD_FRIDGE_MOLD = 'カビた子は、隣の子にうつしちゃうから、はなして置くかラップしてね。';
@@ -299,6 +302,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
       VILLAGE_CHILD_BOSS_CAPTURE,
+      VILLAGE_CHILD_LATE_PARTY,
       ...VILLAGE_CHILD_FRIDGE_LINES,
     ],
     childClear: ['森が また 静かに なったよ。もう こわくない！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, ...VILLAGE_CHILD_FRIDGE_LINES],
@@ -329,6 +333,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
       VILLAGE_CHILD_BOSS_CAPTURE,
+      VILLAGE_CHILD_LATE_PARTY,
       ...VILLAGE_CHILD_FRIDGE_LINES,
     ],
     childClear: ['胸のあたりが ぽかぽかするんだ。ありがとう。', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, ...VILLAGE_CHILD_FRIDGE_LINES],
@@ -1524,12 +1529,18 @@ function vtRenderShop(msg: string = ''): void {
   const title = vtShopKind === 'item' ? 'どうぐや' : 'ぶきや';
   const rows = vtWares(vtShopKind, vtShopTheme).map(w => {
     const sold = w.once && openedChestIds.has(`vshop:${vtStageNo}:${w.key}`);
-    const can = !sold && !w.locked && coins >= w.price;
+    // 2026/12/20 追加(借金悪循環の解消): きずぐすり単品だけ上限つきツケで買える
+    // (島のどうぐやと共通の上限。5こセット・上位薬・蘇生は対象外)
+    const creditRoom = (w.key === 'potion' && coins < w.price
+      && typeof (window as any).potionCreditRoom === 'function')
+      ? (window as any).potionCreditRoom(consumables.potion) : 0;
+    const can = !sold && !w.locked && (coins >= w.price || creditRoom > 0);
     const btnStyle = 'border:0;border-radius:8px;padding:10px 12px;font-weight:700;background:#ffd447;color:#2a1f33;min-width:92px;min-height:44px;'
       + (can ? 'cursor:pointer;' : 'opacity:.4;cursor:default;');
+    const desc = creditRoom > 0 ? `${w.desc}（ツケあと${creditRoom}こ）` : w.desc;
     return `<div style="display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.14);">`
-      + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${w.desc}</div></div>`
-      + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : coins < w.price ? `${w.price} コイン（コイン不足）` : `${w.price} コイン`}</button></div>`;
+      + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${desc}</div></div>`
+      + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : creditRoom > 0 ? `${w.price} コイン（ツケ）` : coins < w.price ? `${w.price} コイン（コイン不足）` : `${w.price} コイン`}</button></div>`;
   }).join('');
   el.innerHTML = `<div class="vt-shop-box" style="background:#2a1f33;border:3px solid #ffd447;border-radius:14px;max-height:82vh;overflow:auto;color:#fff;">`
     + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:18px;font-weight:800;">${title}</div>`
@@ -1589,10 +1600,15 @@ function vtBuy(key: string): void {
   if (!w) return;
   const flag = `vshop:${vtStageNo}:${w.key}`;
   if (w.locked || (w.once && openedChestIds.has(flag))) return;
-  if (coins < w.price) { vtRenderShop('コインが たりないみたいだね……'); return; }
+  // きずぐすり単品だけ上限つきツケ可(島のどうぐやと共通)。他商品は従来どおり
+  const canCredit = () => w.key === 'potion' && coins < w.price
+    && typeof (window as any).potionCreditRoom === 'function'
+    && (window as any).potionCreditRoom(consumables.potion) > 0;
+  if (coins < w.price && !canCredit()) { vtRenderShop('コインが たりないみたいだね……'); return; }
   const doVtBuy = () => {
     // 確認中に条件が変わっていたら買わない(再チェック)
-    if (w.locked || (w.once && openedChestIds.has(flag)) || coins < w.price) return;
+    if (w.locked || (w.once && openedChestIds.has(flag)) || (coins < w.price && !canCredit())) return;
+    const onCredit = coins < w.price;
     coins -= w.price;
     w.give();
     // 2026/12/11 追加(獲得台帳): 村で買ったどうぐも入場中の獲得に入れる (装備は実状態の差分で出る)
@@ -1605,7 +1621,7 @@ function vtBuy(key: string): void {
     if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
-    vtRenderShop(vtShopKind === 'arms' ? `まいど！「${w.name}」は もちものから そうびできるよ。` : `まいど！ ${w.name}を てにいれた！`);
+    vtRenderShop(vtShopKind === 'arms' ? `まいど！「${w.name}」は もちものから そうびできるよ。` : onCredit ? `ツケにしておくよ。${w.name}を てにいれた！` : `まいど！ ${w.name}を てにいれた！`);
   };
   // 2026/12/10 誤タップ点検: 一度だけの高い品(装備★4以上・とっておき)は確認を挟む。
   // 消耗品の即買いは従来どおり。確認UIが無い環境では即購入する。

@@ -39,7 +39,7 @@ check('専用装備も同じく整数化して引く', (save.match(/Math\.floor\
 console.log('--- ボス前の準備不足案内 ---');
 check('門の前で準備不足を1回だけ伝える', main.includes('prepWarned') && main.includes('このまま ボスと 戦う？'));
 check('回復のくすりなしを伝える', main.includes('回復のくすりが ない'));
-check('かびた仲間を名前で伝える', main.includes('が かびている（弱くなっている）'));
+check('かびた仲間を名前で伝える', main.includes('が かびて弱い')); // 2026/12/20 短縮(スマホ折り返し対策)
 check('推奨Lvとの差を伝える', main.includes('パーティ平均Lv.'));
 check('初期選択は引き返す側', main.includes("initialFocus: 'no'"));
 check('階段では出さない', main.includes("gate.kind !== 'stairs' && gate.kind !== 'altar' && !(gate as any).prepWarned"));

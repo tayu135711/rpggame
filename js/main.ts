@@ -3896,12 +3896,41 @@ function showGateConfirm() {
     else if (reviveItems <= 0 && typeof currentStageNo === 'number' && currentStageNo >= 6) {
       lacks.push('✨ ふっかつのくすりが ない');
     }
-    if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびている（弱くなっている）`);
+    // 2026/12/20 短縮(スマホ横持ち740x360で「る）」だけ折り返していた)
+    if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびて弱い`);
     if (typeof currentStageNo === 'number' && currentStageNo >= 1 && currentStageNo <= 17
       && typeof getStageLevelInfo === 'function' && members.length > 0) {
       const rec = getStageLevelInfo(currentStageNo).recommended;
       const avgLv = members.reduce((sum, f) => sum + (f.level || 1), 0) / members.length;
       if (avgLv < rec - 5) lacks.push(`⭐ パーティ平均Lv.${Math.floor(avgLv)}（推奨Lv.${rec}）`);
+    }
+    // 2026/12/20 追加(採点対応・終盤編成門番の明示): sim実測ではS12以降、通常編成
+    // (雑魚捕獲中心)は推奨Lvでも勝率が低く、ボス捕獲1体+回復役の中間編成が事実上
+    // 必須(S15は中間でも73%、回復なしは終盤0〜10%)。成長式は変えず、足りていない
+    // 編成だけを門前で1行伝えて「引き返す→編成を見直す」行動に直結させる。
+    // 足りていれば出ない。ボス級判定は既存の bodySlam(捕獲ボス)と
+    // isBossSpeciesForCapture、回復役は実技解決(getFighterSkillInfo/第2とくぎ)を使う。
+    if (typeof currentStageNo === 'number' && currentStageNo >= 12 && currentStageNo <= 17) {
+      const companions: any[] = (typeof party !== 'undefined' && Array.isArray(party)) ? party : [];
+      const isStrongAlly = (f: any) => !!(f.isTakeoAlly || f.isSweetPotatoAlly || f.isMukimukiAlly
+        || (f.typeRef && f.typeRef.bodySlam)
+        || (typeof w.isBossSpeciesForCapture === 'function'
+          && w.isBossSpeciesForCapture({ type: { name: (f.typeRef && f.typeRef.name) || f.typeName || f.name } })));
+      const isHealer = (f: any) => {
+        if (f.guestSupport) return true;
+        try {
+          const skills = [
+            typeof w.getFighterSkillInfo === 'function' ? w.getFighterSkillInfo(f) : f.skillProfile,
+            typeof w.getFighterSecondSkillInfo === 'function' ? w.getFighterSecondSkillInfo(f) : null,
+          ];
+          return skills.some((s: any) => s && (s.role === 'heal' || (typeof s.healPct === 'number' && s.healPct >= 0.3)));
+        } catch { return !!(f.skillProfile && f.skillProfile.role === 'heal'); }
+      };
+      const noStrong = !companions.some(isStrongAlly);
+      const noHealer = !companions.some(isHealer);
+      if (noStrong && noHealer) lacks.push('👑 ボス級の仲間と 回復役が いない');
+      else if (noStrong) lacks.push('👑 ボス級の仲間が いない（再戦で捕まえよう）');
+      else if (noHealer) lacks.push('💚 回復とくぎの仲間が いない');
     }
     if (lacks.length > 0) {
       const opened = openConfirmDialog({

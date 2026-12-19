@@ -91,10 +91,10 @@ if (fs.existsSync(imgDir)) {
   let imgBytes = 0;
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : (imgBytes += fs.statSync(p).size); } })(imgDir);
   console.log(`         (参考) 画像・3Dモデル 合計 ${(imgBytes / 1e6).toFixed(2)}MB`);
-  // 2026/12/13: 裏ボスGLB(ゴーレム3.4MB・龍0.5MB)とFood_Monsters・Mint素材の
-  // 追加で合計が増えたため上限を14MBへ。モデルは戦闘前に先読みする形で、
-  // 起動時の全読み込みには含めない。
-  check('画像・3Dモデルの合計が 14MB 以下', imgBytes / 1e6 <= 14, (imgBytes / 1e6).toFixed(2) + 'MB');
+  // 2026/12/13: 裏ボスGLBとFood_Monsters・Mint素材の追加で上限を14MBへ。
+  // 2026/12/19: ライブラリ素材ボス8体(軽量化済み合計約4.6MB)の追加で16MBへ。
+  // モデルは戦闘前に先読みする形で、起動時の全読み込みには含めない。
+  check('画像・3Dモデルの合計が 16MB 以下', imgBytes / 1e6 <= 16, (imgBytes / 1e6).toFixed(2) + 'MB');
 }
 check('viewport に user-scalable=no が無い・スマホ向け設定(viewport-fit)がある', /<meta name="viewport"[^>]*width=device-width/.test(read('index.html')));
 {

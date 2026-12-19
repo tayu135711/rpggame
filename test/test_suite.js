@@ -896,16 +896,16 @@ test('executeCapture: ボス捕獲時にcalcRecruitStatsへisBossを渡してい
 // ---------------------------------------------------------
 console.log('\n--- 17. Boss Ultimate Individualization Tests (Part 2) ---');
 
-test('必殺技のバリエーション(dw): 1種類につき最大2体、10種類以上が使われている', () => {
+test('必殺技のバリエーション(dw): 1種類につき最大4体、10種類以上が使われている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-enemy-types.ts'), 'utf8');
   const effects = [...src.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m => m[1]);
   const counts = {};
   effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
   // 2026/12/03 修正(dw): 旧ルール「debuff は1体まで」→「1種類につき最大2体」に変更。
-  // 海の精霊と高野豆腐将軍の2体が debuff を使う。debuff だけの特別扱いをやめ、全種類を同じ条件で見る。
+  // 2026/12/19: ライブラリ素材ボス8体は旧ボスの必殺効果を引き継ぎ、旧ボスは
+  // 中ボスとして残るため、置き換えペアの分だけ重複が増える。上限は4体へ。
   Object.entries(counts).forEach(([eff, n]) => {
-    // 2026/12/13: 裏ボス(龍のburn/ゴーレムのguardUp)だけ3体まで許容
-    const limit = (eff === 'burn' || eff === 'guardUp') ? 3 : 2;
+    const limit = 4;
     assert.ok(n <= limit, `${eff}は最大${limit}体まで(実際: ${n}体)`);
   });
   const distinctUsed = new Set(effects);
@@ -1881,7 +1881,7 @@ test('ステージ1以降のボスは戦闘画面上の登場カット後に会�
   const effects = readSrc('js/battle-effects.ts');
   assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);
   assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガ二マンが現れる',[^\n]*motion: 'sweep'/);
-  assert.match(effects, /7:\s*\{ caption: '灼熱の海に、溶岩ステーキ王が現れる',[^\n]*motion: 'burst'/);
+  assert.match(effects, /7:\s*\{ caption: '灼熱の海に、タコスファイターが現れる',[^\n]*motion: 'burst'/);
   assert.match(effects, /12:\s*\{ caption: '森の奥から、マロンライダーが現れる',[^\n]*motion: 'forest'/);
   [[4, 'sweep'], [5, 'float'], [6, 'surge'], [7, 'burst'], [8, 'wake'], [9, 'deep'], [11, 'shadow'], [12, 'forest'], [13, 'memory']].forEach(([stageNo, motion]) => {
     assert.match(effects, new RegExp(`${stageNo}:\\s*\\{[^\\n]*motion: '${motion}'`), `ステージ${stageNo}に専用の登場モーションがある`);

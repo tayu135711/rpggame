@@ -142,7 +142,7 @@ const story = read('js/story.ts');
 check('追跡は今のステージ16/17の流れには組み込まれていない(未配線)', !/runMoldChase/.test(maze));
 check('連戦の次ボス関数(spawnStage16NextBoss)はもう無い', !maze.includes('spawnStage16NextBoss'));
 check('モジュール自体は残っている(再利用のため)', /function runMoldChase/.test(src) && /function moldChaseBossBoost/.test(src) && /function moldChaseHealRatio/.test(src));
-check('ステージ16のボスはテーマ表の 龍のひげ飴の精(通常の spawnBoss 経路)', maze.includes("bossName: '龍のひげ飴の精'"));
+check('ステージ16のボスはテーマ表の わたあめおばけ(通常の spawnBoss 経路)', maze.includes("bossName: 'わたあめおばけ'"));
 check('spawnBoss は強化なしなら従来どおりの値', /const hpBoost = \(boost && boost\.hpMult > 0\) \? boost\.hpMult : 1;/.test(gen) && /baseType\.baseHp \* hpMult \* hpBoost/.test(gen));
 check('追いついた時の会話(KinPhase2Caught)がある', /stage16KinPhase2Caught:/.test(story));
 check('ぷくぷく菌王の変身の描写は、追いついたあとの会話へ移した', !/stage16KinPhase2: \[[\s\S]*?ふくらみ[\s\S]*?\],\n  \/\/ 2026\/12\/02/.test(story));

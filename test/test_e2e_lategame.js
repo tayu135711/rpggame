@@ -803,13 +803,13 @@ async function retireToIsland(label = '島へ戻る') {
     console.log('\n[図鑑設定: ボス撃破記録]');
     check('島メニューにボスラッシュのボタンが無い', !document.getElementById('btn-open-boss-rush'));
     check('試練ボス(怒りのブリトーファイター)の撃破が素の種族名で記録される',
-      ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
+      ev(`loreBossDefeatCounts['ブリトーファイター'] === 1`),
       () => JSON.stringify(ev(`loreBossDefeatCounts`)));
     check('「怒りの」付きの名前では記録されない',
       ev(`!('怒りのブリトーファイター' in loreBossDefeatCounts)`));
     roundTrip('ボス撃破記録');
     check('セーブ往復後もボス撃破記録が残る',
-      ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
+      ev(`loreBossDefeatCounts['ブリトーファイター'] === 1`),
       () => JSON.stringify(ev(`loreBossDefeatCounts`)));
     check('海の精霊の設定2はまだ開いていない(通算2回が必要)',
       ev(`window.getMonsterLoreState('海の精霊').unlocks[1] === false`));

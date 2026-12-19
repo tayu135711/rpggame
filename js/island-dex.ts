@@ -1170,6 +1170,213 @@ function judgeWrapWithPractice(fighter: Fighter, onDone: () => void): void {
   openWrapPractice(() => judgeWrapWithEffect(fighter, onDone));
 }
 
+/* ---------- 捕獲・期限探しの実習(2026/12/19 追加) ----------
+   ラッピング実習と同じ形: 初めて本番をするときだけ、手順を1つずつ体験する。
+   練習用の相手・食べ物でやるので、本番の捕獲回数・判定・期限確認は消費しない。
+   飛ばせる・2回目以降は出ない。あそびかたから見直せる。済みフラグは storyFlags
+   (旧セーブでは未設定=未実施として扱うので互換あり。セーブ形式は上げない)。 */
+function capturePracticeSeen(): boolean {
+  return typeof storyFlags !== 'undefined' && !!storyFlags.seenCapturePractice;
+}
+function expiryPracticeSeen(): boolean {
+  return typeof storyFlags !== 'undefined' && !!storyFlags.seenExpiryPractice;
+}
+function markPracticeSeen(flag: 'seenCapturePractice' | 'seenExpiryPractice'): void {
+  if (typeof storyFlags !== 'undefined') {
+    storyFlags[flag] = true;
+    // 捕獲実習で同じ内容を体験済みなので、タケオの一言案内を重ねて出さない
+    if (flag === 'seenCapturePractice') storyFlags.seenTakeoAdviceCapture = true;
+  }
+  fridgeSave();
+}
+function practiceFoodHtml(color: string, extra = ''): string {
+  return `<span class="fridge-practice-food" style="background:${color}">
+      <span class="fridge-practice-eye left"></span><span class="fridge-practice-eye right"></span>
+      <span class="fridge-practice-mouth"></span>${extra}
+    </span>`;
+}
+function makePracticeOverlay(id: string, label: string): HTMLElement {
+  document.getElementById(id)?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = id;
+  overlay.className = 'fridge-practice-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', label);
+  document.body.appendChild(overlay);
+  return overlay;
+}
+function practiceHeadHtml(label: string, step: number, total: number): string {
+  const dots = Array.from({ length: total }, (_, i) => i + 1)
+    .map(n => `<span class="fridge-practice-dot${n === step ? ' on' : ''}"></span>`).join('');
+  return `<div class="fridge-practice-head">
+          <span class="fridge-practice-label">${label}</span>
+          <span class="fridge-practice-dots">${dots}</span>
+          <button type="button" class="fridge-practice-skip" data-practice-skip>とばす</button>
+        </div>`;
+}
+
+/** 捕獲の実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
+function openCapturePractice(onProceed: (() => void) | null): void {
+  const overlay = makePracticeOverlay('capture-practice', '捕獲の実習');
+  let step = 1;
+  let hpPct = 100;
+  let result: 'success' | 'fail' | null = null;
+  // 練習の成功率は本番の基本式(0.15 + 減ったHP割合×0.65、catchMod=1)と同じ目安で出す
+  const practiceChance = () => Math.min(0.95, 0.15 + (1 - hpPct / 100) * 0.65);
+  const finish = () => {
+    markPracticeSeen('seenCapturePractice');
+    overlay.remove();
+    if (onProceed) onProceed();
+  };
+  const render = () => {
+    let body = '';
+    if (step === 1) {
+      body = `
+        <div class="fridge-practice-title">① てきを弱らせる</div>
+        <p class="fridge-practice-text">まずは練習だよ。本番の「弁当につめる」回数は使わないから、損はしないよ。<br>HPが少ないほど弁当に入りやすい。でも倒しきると、つめられなくなるよ。</p>
+        <div class="fridge-practice-stage">${practiceFoodHtml('#f2b8c6')}</div>
+        <div class="practice-hpbar" aria-label="練習のてきのHP"><span style="width:${hpPct}%"></span></div>
+        <p class="fridge-practice-text">${hpPct >= 100 ? '練習のてきは元気いっぱい。こうげきして弱らせてみよう。' : '弱ってきた！ このくらいが、つめどきだよ。'}</p>
+        <div class="fridge-practice-actions">
+          ${hpPct >= 100
+            ? '<button type="button" class="fridge-practice-btn primary" data-capture-attack>こうげきする</button>'
+            : '<button type="button" class="fridge-practice-btn primary" data-practice-next>つぎへ</button>'}
+        </div>`;
+    } else if (step === 2) {
+      body = `
+        <div class="fridge-practice-title">② 弁当につめる</div>
+        <div class="fridge-practice-stage">${practiceFoodHtml('#f2b8c6')}${result === 'success' ? '<span class="practice-bento">弁当</span>' : ''}</div>
+        <div class="practice-hpbar" aria-label="練習のてきのHP"><span style="width:${hpPct}%"></span></div>
+        ${result === null
+          ? `<p class="fridge-practice-text">いまの成功率は約${Math.round(practiceChance() * 100)}%の目安だよ。弁当箱を投げてみよう。</p>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-capture-throw>弁当につめる</button>
+        </div>`
+          : result === 'success'
+            ? `<div class="fridge-practice-result">やった！ 弁当につめた！</div>
+        <p class="fridge-practice-text">本番では、バトルがおわると仲間になるよ。</p>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-next>つぎへ</button>
+        </div>`
+            : `<div class="fridge-practice-result">入らなかった…</div>
+        <p class="fridge-practice-text">本番では失敗すると「弁当につめる」回数が1回減るよ。練習では減らないから、もういっかいやってみよう。</p>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-capture-retry>もういっかい</button>
+        </div>`}`;
+    } else {
+      body = `
+        <div class="fridge-practice-title">③ 覚えること</div>
+        <ul class="fridge-practice-list">
+          <li>HPが少ないほど、弁当に入りやすい</li>
+          <li>倒しきると、つめられなくなる</li>
+          <li>失敗すると、つめる回数（×N）が1回減る</li>
+          <li>ボスは初回の戦いではつめられない。再戦でつめられる</li>
+          <li>成功すると、バトルがおわってから仲間になる</li>
+        </ul>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-finish>${onProceed ? '本番へ進む' : 'とじる'}</button>
+        </div>`;
+    }
+    overlay.innerHTML = `<div class="fridge-practice-card">${practiceHeadHtml('捕獲の実習', step, 3)}${body}</div>`;
+    overlay.querySelector('[data-capture-attack]')?.addEventListener('click', () => {
+      hpPct = 25;
+      if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+      render();
+    });
+    overlay.querySelector('[data-capture-throw]')?.addEventListener('click', () => {
+      result = Math.random() < practiceChance() ? 'success' : 'fail';
+      if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+      render();
+    });
+    overlay.querySelector('[data-capture-retry]')?.addEventListener('click', () => { result = null; render(); });
+    overlay.querySelector('[data-practice-next]')?.addEventListener('click', () => { step++; render(); });
+    overlay.querySelector('[data-practice-finish]')?.addEventListener('click', finish);
+    overlay.querySelector('[data-practice-skip]')?.addEventListener('click', finish);
+  };
+  render();
+}
+window.openCapturePracticeReview = function(): void { openCapturePractice(null); };
+/** 初回だけ実習を挟んでから本番の捕獲へ進む(battle-commands.ts の捕獲ボタンから呼ぶ) */
+window.capturePracticeBefore = function(onProceed: () => void): void {
+  if (capturePracticeSeen()) { onProceed(); return; }
+  openCapturePractice(onProceed);
+};
+
+/** 期限探しの実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
+function openExpiryPractice(onProceed: (() => void) | null): void {
+  const overlay = makePracticeOverlay('expiry-practice', '期限探しの実習');
+  let step = 1;
+  let looked: string | null = null;
+  const finish = () => {
+    markPracticeSeen('seenExpiryPractice');
+    overlay.remove();
+    if (onProceed) onProceed();
+  };
+  const render = () => {
+    const found = looked === 'back';
+    let body = '';
+    if (step === 1) {
+      body = `
+        <div class="fridge-practice-title">① 回して印字を探す</div>
+        <p class="fridge-practice-text">まずは練習だよ。本番の期限確認は使わないから、損はしないよ。<br>期限は、食べ物のうしろ・下・側面のどこかに書いてあるよ。練習プリンの印字を探してみよう。</p>
+        <div class="fridge-practice-stage">${found
+          ? '<span class="practice-expiry-print use">消費期限<br>新鮮</span>'
+          : practiceFoodHtml('#f9d976')}</div>
+        <p class="fridge-practice-text">${found
+          ? '見つけた！ 赤い字は「消費期限」。安全に食べられる期限だよ。'
+          : looked
+            ? 'ここには無いみたい。ほかの場所も見てみよう。'
+            : 'どこを見る？'}</p>
+        <div class="fridge-practice-actions">
+          ${found
+            ? '<button type="button" class="fridge-practice-btn primary" data-practice-next>つぎへ</button>'
+            : `<button type="button" class="fridge-practice-btn" data-expiry-look="side">側面を見る</button>
+          <button type="button" class="fridge-practice-btn" data-expiry-look="back">うしろを見る</button>
+          <button type="button" class="fridge-practice-btn" data-expiry-look="bottom">下を見る</button>`}
+        </div>`;
+    } else if (step === 2) {
+      body = `
+        <div class="fridge-practice-title">② 確認済みにする</div>
+        <div class="fridge-practice-stage"><span class="practice-expiry-print use">消費期限<br>新鮮</span></div>
+        <p class="fridge-practice-text">印字を見たら、「✓ 確認済みにする」を押そう。棚の印が「？」から「✓ 確認済み」に変わるよ。</p>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-next>✓ 確認済みにする</button>
+        </div>`;
+    } else {
+      body = `
+        <div class="fridge-practice-title">③ 覚えること</div>
+        <ul class="fridge-practice-list">
+          <li>赤い字は「消費期限」。過ぎると危険だよ</li>
+          <li>黒い字は「賞味期限」。過ぎても安全だけど、味が落ちるよ</li>
+          <li>印字の場所は、うしろ・下・側面のどこか</li>
+          <li>「あと何日」は出ない。自分の目で印字を見て確かめよう</li>
+          <li>確認したら棚で「✓ 確認済み」になるよ</li>
+        </ul>
+        <div class="fridge-practice-actions">
+          <button type="button" class="fridge-practice-btn primary" data-practice-finish>${onProceed ? '本番の期限探しへ' : 'とじる'}</button>
+        </div>`;
+    }
+    overlay.innerHTML = `<div class="fridge-practice-card">${practiceHeadHtml('期限探しの実習', step, 3)}${body}</div>`;
+    overlay.querySelectorAll<HTMLElement>('[data-expiry-look]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        looked = btn.dataset.expiryLook || null;
+        if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+        render();
+      });
+    });
+    overlay.querySelector('[data-practice-next]')?.addEventListener('click', () => { step++; render(); });
+    overlay.querySelector('[data-practice-finish]')?.addEventListener('click', finish);
+    overlay.querySelector('[data-practice-skip]')?.addEventListener('click', finish);
+  };
+  render();
+}
+window.openExpiryPracticeReview = function(): void { openExpiryPractice(null); };
+/** 初回だけ実習を挟んでから本番の期限探しへ進む */
+function expiryPracticeBefore(onProceed: () => void): void {
+  if (expiryPracticeSeen()) { onProceed(); return; }
+  openExpiryPractice(onProceed);
+}
+
 /* ---------- カビ警告つきでボックスへ入れる ---------- */
 function moveFighterToBoxNow(fighter: Fighter): boolean {
   if (!moveToBox(fighter)) {
@@ -1275,6 +1482,11 @@ function fridgeWrapDetailHtml(sel: Fighter, inBox: boolean): string {
 window.openFridgeExpiryViewer = function(): void {
   const sel = denpaSelectedFighter;
   if (!sel || sel.isTrainer) return;
+  // 初回だけ期限探しの実習を挟む(練習は本番の期限確認を消費しない)
+  if (!expiryPracticeSeen()) {
+    expiryPracticeBefore(() => window.openFridgeExpiryViewer());
+    return;
+  }
   fridgeEnsure(sel);
   openDex3DViewer({
     name: (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(sel) : sel.name,
@@ -2857,6 +3069,21 @@ const dexProgressEl     = document.getElementById('dex-progress-count')!;
 const dexFilterBarEl    = document.getElementById('dex-filter-bar')!;
 const dexDetailContentEl = document.getElementById('dex-detail-content')!;
 let dexFilter = 'all';
+/* 2026/12/19 追加(図鑑ページ送り化): 冷蔵庫と同じくページ送りにしてスクロールをなくす。
+   1ページの件数は画面に収まる数にする: PC横画面1280×720は9列×3段=27件、
+   スマホ横持ち740×360は6列×2段=12件、その中間は6列×3段=18件
+   (題名・バナー・絞り込み・ページ送り・とじるまで一画面に収めるため)。
+   絞り込み・進捗・詳細は従来どおり。 */
+let dexPage = 0;
+function dexPageSize(): number {
+  if (typeof window === 'undefined') return 27;
+  if (window.innerHeight <= 430) return 12;
+  return window.innerWidth >= 1024 ? 27 : 18;
+}
+window.dexPageMove = function(delta: number): void {
+  dexPage = Math.max(0, dexPage + delta);
+  renderDexGrid(false);
+};
 
 // 17シート No.12: 「図鑑説明(ギャップ演出)」に該当する子だけの一言キャッチ
 const DEX_GAP_CATCHPHRASES: Record<string, string> = {
@@ -2866,6 +3093,7 @@ const DEX_GAP_CATCHPHRASES: Record<string, string> = {
 
 /** ずかん一覧画面を描画して開く */
 function openDexModal() {
+  dexPage = 0;
   renderDexGrid();
   dexBoxEl.style.display = 'flex';
   dexDetailBoxEl.style.display = 'none';
@@ -2959,30 +3187,31 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     </select>`;
       (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
         dexFilter = (event.target as HTMLSelectElement).value;
+        dexPage = 0;
         renderDexGrid(true);
       });
     }
   }
 
-  let allyCells = '';
+  const allyCells: string[] = [];
   if (takeoProfile) {
     const iconUrl = getMonsterTypeIconUrl({ ...takeoProfile, build: buildTakeoNPC as any }, false);
-    allyCells += `
+    allyCells.push(`
       <div class="dex-cell" onclick="openTakeoDexDetail()">
         <img class="dex-cell-icon" src="${iconUrl}" alt="タケオ">
         <div class="dex-cell-num">No.TK</div>
         <div class="dex-cell-name">タケオ</div>
-      </div>`;
+      </div>`);
   }
   if (sweetProfile) {
-    allyCells += `
+    allyCells.push(`
       <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
         ${sweetPotatoSeen
           ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="桜餅">`
           : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
         <div class="dex-cell-num">No.SP</div>
         <div class="dex-cell-name">${sweetPotatoJoined ? '桜餅' : '？？？'}</div>
-      </div>`;
+      </div>`);
   }
 
   const filteredEnemyCells = ENEMY_TYPES.map((type, idx) => ({ type, idx })).filter(({ type, idx }) => {
@@ -2995,7 +3224,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     }
     return true;
   });
-  dexGridEl.innerHTML = filteredEnemyCells.map(({ type, idx }) => {
+  const enemyCellHtml = filteredEnemyCells.map(({ type, idx }) => {
     const isCaught = caught.has(type.name);
     const isSeen   = discovered.has(type.name);
     if (!isSeen) {
@@ -3019,7 +3248,21 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
       </div>`;
-  }).join('') + (dexFilter === 'all' ? allyCells : '');
+  });
+  // 2026/12/19 図鑑ページ送り化: 全件を並べず、1ページ分だけ出す(スクロールなし)
+  const allCellHtml = enemyCellHtml.concat(dexFilter === 'all' ? allyCells : []);
+  const pageSize = dexPageSize();
+  const totalPages = Math.max(1, Math.ceil(allCellHtml.length / pageSize));
+  if (dexPage > totalPages - 1) dexPage = totalPages - 1;
+  if (dexPage < 0) dexPage = 0;
+  dexGridEl.innerHTML = allCellHtml.slice(dexPage * pageSize, (dexPage + 1) * pageSize).join('');
+  const dexPagerEl = document.getElementById('dex-pager');
+  if (dexPagerEl) {
+    dexPagerEl.innerHTML = `
+      <button type="button" class="dex-page-btn" onclick="dexPageMove(-1)" ${dexPage <= 0 ? 'disabled' : ''} aria-label="前のページ">◀</button>
+      <span class="dex-page-label">${dexPage + 1} / ${totalPages} ページ</span>
+      <button type="button" class="dex-page-btn" onclick="dexPageMove(1)" ${dexPage >= totalPages - 1 ? 'disabled' : ''} aria-label="次のページ">▶</button>`;
+  }
   // 2026/12/11 UI統一点検: 絞り込みで0件のときは空欄にせず理由を出す
   if (filteredEnemyCells.length === 0) {
     const emptyText = dexFilter === 'unseen'

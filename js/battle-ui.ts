@@ -1398,7 +1398,10 @@ function updateCommandUI(): void {
   // 2026/12/11 追加(最初の15分点検): 捕獲の案内は「ボタンを押した後」だけだったため、
   // 敵が弱ってきた時点で一度だけ先に知らせる(成功率はHPが減るほど上がる)。
   // 押した時のトースト(battle-commands.ts)とフラグを共有し、どちらか一度だけ出る。
-  if (isTrainer && !uncatchable && captureUses > 0
+  // 2026/12/19 変更: 初回捕獲では実習を挟むので、実習前の一言案内は重ねない。
+  const capturePracticePending = typeof (window as any).capturePracticeBefore === 'function'
+    && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenCapturePractice;
+  if (isTrainer && !uncatchable && captureUses > 0 && !capturePracticePending
       && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
       && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast
       && typeof window.currentEnemy === 'function') {

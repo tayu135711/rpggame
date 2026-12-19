@@ -73,7 +73,7 @@ console.log('\n[ステージ16は単独ボス]');
 {
   const { ctx, log } = makeWorld();
   ctx.setupLateStageBossArena(16);
-  check('ボスの間に入ると 龍のひげ飴の精 だけが出る', log.spawned.length === 1 && lastSpawn(log) === '龍のひげ飴の精', log.spawned.join());
+  check('ボスの間に入ると わたあめおばけ が出る(旧ボスは中ボス)', lastSpawn(log) === 'わたあめおばけ', log.spawned.join());
   check('連戦の関数はもう無い(stage16BossDefeated / spawnStage16NextBoss / runStage16Finale)',
     typeof ctx.stage16BossDefeated === 'undefined' && typeof ctx.spawnStage16NextBoss === 'undefined' && typeof ctx.runStage16Finale === 'undefined');
   check('連戦の途中記録(stage16-phase)も使わない', ![...ctx.openedChestIds].some(k => k.startsWith('stage16-phase')));

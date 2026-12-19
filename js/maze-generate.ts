@@ -14375,8 +14375,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     ? window.ONIGIRI_LORD_GIANT_SPAN
     : 7.6;
   const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.0 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
-  const effectiveFieldMaxSpan = isFieldDragonBoss ? 5.2
-    : baseType.name === 'バーガーファイター' ? 5.6
+  const effectiveFieldMaxSpan = isFieldDragonBoss ? 5.2 :
+    baseType.name === 'バーガーファイター' ? 5.6
     : isFieldGiantBoss ? fieldGiantMaxSpan
     : LIBRARY_BOSS_FIELD_SPAN[baseType.name] || fieldBossMaxSpan;
   const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);

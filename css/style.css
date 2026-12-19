@@ -21635,3 +21635,8 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 
 /* 2026/12/19 厳し目評価: 風景の上の説明ラベルは風景を隠すので出さない */
 #stage-detail-scene-preview span { display: none !important; }
+
+/* 2026/12/19 厳し目評価: スマホ横持ちでは説明を短くし案内に隠れない余白を確保 */
+@media (max-height: 500px) {
+  #stage-detail-desc { -webkit-line-clamp: 2 !important; }
+}

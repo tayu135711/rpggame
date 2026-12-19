@@ -3429,8 +3429,36 @@ const BOSS_REMATCH_LINES: Record<number, DialogueLine[]> = {
 };
 
 /** ステージ番号からボス再戦時の短いセリフを取得する。無ければnull */
-function getBossRematchLines(stageNo: number): DialogueLine[] | null {
-  return BOSS_REMATCH_LINES[stageNo] || null;
+const BOSS_REMATCH_ALT_LINES: Record<number, string> = {
+  1: 'また来たのか！ 余のろうそくは、何度でも燃えるぞ！',
+  2: '何度目だ、旅人。焼きたての勝負、始めようか。',
+  3: 'また来たか。網目の向こうで、甘さが待っているぞ。',
+  4: 'また来たのか。カニ軍団は、今日も縄張りを守るぞ。',
+  5: 'また来てくれたんだな。海の修行は、終わりがないぞ。',
+  6: 'また迷いこんできたか。深海の歓迎は、今日も重いぞ。',
+  7: 'バモス！ 何度来ても、熱さは変わらないぜ！',
+  8: 'おう、また来たな！ 今日も焼き加減は完璧だ！',
+  9: '……また来たか。深海の王は、逃げも隠れもしない。',
+  11: 'また来たか。積み重ねた味は、そう崩れないぞ。',
+  12: 'また来たのか！ 俺様の財布は、今日も固いぞ！！！',
+  13: 'あら、また来たのね♪ 甘い勝負は、何度でもいいのよ。',
+  14: 'あら、またいらっしゃい。冷やしておいたよ、今日もね。',
+  15: 'また来たか。かぼちゃの騎士は、門を譲らぬ！',
+  16: 'ようこそ、また龍の谷へ。雲の向こうで待っていたよ。',
+  17: 'また来たか……。何度止められても、相手をしてやろう……。',
+  101: 'また来たのか。食べ残しの山は、今日も高いぞ？',
+  102: 'また来たか。期限の見分け、今日も試してやろう。',
+  103: 'ふぁぁ……また来たのか。焼きたての香りは……ねむいけど渡さんぞ。',
+  104: 'また来たのね。この冷凍庫は、今日もわたしが守る！',
+  105: 'また来たか……魚を食べる者よ。今日も覚悟はいいか。',
+};
+function getBossRematchLines(stageNo: number, defeatCount: number = 1): DialogueLine[] | null {
+  const base = BOSS_REMATCH_LINES[stageNo];
+  if (!base) return null;
+  if (defeatCount >= 2 && BOSS_REMATCH_ALT_LINES[stageNo]) {
+    return [{ name: (base[0] as any).name, text: BOSS_REMATCH_ALT_LINES[stageNo]! }, base[1]!];
+  }
+  return base;
 }
 window.getBossRematchLines = getBossRematchLines;
 

@@ -32,6 +32,10 @@ interface FoodMonsterDef {
   // 2026/12/19: スキニング後の実寸が Box3.setFromObject と大きくずれる素材
   // (クラーケン・ジンジャーブレッド)用に、実測した外接箱で正規化する。
   fitBox?: { min: [number, number, number]; size: [number, number, number] };
+  // 2026/12/19: スキニング後の体だけが bind pose の箱から大きくずれる素材用。
+  // ルート骨をこの分だけ動かして実体を箱の中心・足元へ戻す(bind 箱は不変なので
+  // 戦闘/フィールド/図鑑の Box3 基準の大きさ・飾り配置がそのまま合う)。
+  skinOffset?: [number, number, number];
   // 2026/12/19 サイズ感点検: 待機モーション中の見た目の実寸 [幅, 高さ, 奥行き, 足元の沈み]。
   // Box3 は骨変形前の bind pose 箱を返すため、腕を広げた素材や原点からずれた素材では
   // 戦闘・フィールドの正規化が実寸とずれて潰れて見えた(ジンジャーブレッドは戦闘高さ0.63)。
@@ -59,7 +63,11 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.96, 1.69, 1.05, -0.05], },
   hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01', visualSize: [3.66, 1.68, 1.72, -0.12], },
   pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', visualSize: [3.13, 2.31, 1.54, -0.08], },
-  cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave', visualSize: [2.39, 2.69, 1.35, -0.27], },
+  // わたあめおばけ: 実測(Idle 2秒の和集合)で実体が中心 z+1.10・足元 y+0.94
+  // 浮いて手前にずれていたため、ルート骨を戻して中心・足元に合わせる。
+  // visualSize は中心ずれ修正後の実測(幅2.01・高さ1.67・奥行き1.62・足元0)。
+  cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave',
+    skinOffset: [0, -0.94, -1.10], visualSize: [2.01, 1.67, 1.62, 0], },
   // --- 2026/12/19 Sketchfab素材の新種3体(CC BY 4.0、クレジットは LICENSES.md) ---
   // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
@@ -261,6 +269,25 @@ function buildFoodMonsterModel(key: string): any | null {
       root.position.y = -rawBox.min.y * s;
       root.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
       root.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+    }
+  }
+  if (def.skinOffset) {
+    // ルート骨だけを動かす。bind pose の箱(Box3)は変わらないので、
+    // 大きさ決めや飾り配置の基準はそのままに、実体だけ中心へ戻る。
+    root.updateMatrixWorld(true);
+    let rootBone: any = root.getObjectByName('_rootJoint');
+    if (!rootBone) root.traverse((o: any) => { if (!rootBone && o && o.isBone) rootBone = o; });
+    if (rootBone && rootBone.parent) {
+      const parentQuat = new THREE.Quaternion();
+      const parentScale = new THREE.Vector3();
+      rootBone.parent.getWorldQuaternion(parentQuat);
+      rootBone.parent.getWorldScale(parentScale);
+      const delta = new THREE.Vector3(def.skinOffset[0], def.skinOffset[1], def.skinOffset[2])
+        .applyQuaternion(parentQuat.invert());
+      rootBone.position.x += delta.x / (parentScale.x || 1);
+      rootBone.position.y += delta.y / (parentScale.y || 1);
+      rootBone.position.z += delta.z / (parentScale.z || 1);
+      root.updateMatrixWorld(true);
     }
   }
   const g = new THREE.Group();

@@ -2334,6 +2334,9 @@ function animate() {
       const presentationNowMs = performance.now();
       for (const model of window.allyModels || []) window.updateCharacterPresentation(model, presentationNowMs);
       for (const model of window.enemyBattleModels || []) window.updateCharacterPresentation(model, presentationNowMs);
+      // 撃破中モデルは enemyBattleModels から外れるため、ここで進めないと
+      // 素材キャラの待機/死亡クリップが最後のセリフ中から凍結する。
+      for (const model of (window as any).defeatingModels || []) window.updateCharacterPresentation(model, presentationNowMs);
     }
     battleComposer.render();
 
@@ -3243,6 +3246,9 @@ function animate() {
       const presentationNowMs = performance.now();
       for (const model of window.allyModels || []) window.updateCharacterPresentation(model, presentationNowMs);
       for (const model of window.enemyBattleModels || []) window.updateCharacterPresentation(model, presentationNowMs);
+      // 撃破中モデルは enemyBattleModels から外れるため、ここで進めないと
+      // 素材キャラの待機/死亡クリップが最後のセリフ中から凍結する。
+      for (const model of (window as any).defeatingModels || []) window.updateCharacterPresentation(model, presentationNowMs);
     }
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     battleComposer.render();

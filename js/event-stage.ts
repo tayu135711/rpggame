@@ -849,13 +849,35 @@ function openNutritionTrialEvent(): void {
   let rewarded = false;
   // 初回だけ3幕の本編、2回目以降は短い形(既存のクリア回数記録で判定)
   const storyMode = (eventGardenProgress.nutritionTrialClears || 0) === 0;
+  // 2回目以降はクリア回数でうそと正解の証拠を回す(毎日同じ答えの暗記作業にしない)
+  const shortVariants = [
+    { lieText: '賞味期限を過ぎた食べ物は、食べたらすぐ食中毒になるんだって！', correctId: 'label',
+      correctReaction: '賞味期限は目安で、過ぎたらすぐ食中毒になるわけじゃないんだね。気をつけるのは消費期限だったんだ。' },
+    { lieText: '冷蔵庫に入れておけば、菌はまったく増えないんだって！', correctId: 'fridge',
+      correctReaction: '冷蔵庫の中でも菌はゆっくり増えるんだね。入れたものは早めに食べなきゃ。' },
+    { lieText: 'たんぱく質は、野菜にしか入っていないんだって！', correctId: 'dex',
+      correctReaction: '肉・魚・卵・大豆にもたんぱく質が多いんだね。体をつくる材料だったんだ。' },
+    { lieText: 'ビタミンは水に溶けないから、ゆでても流れ出ないんだって！', correctId: 'trivia',
+      correctReaction: 'ビタミンCみたいに水に溶けやすいものもあるんだね。ゆですぎには気をつけよう。' },
+  ];
+  const variant = shortVariants[(eventGardenProgress.nutritionTrialClears || 0) % shortVariants.length]!;
+  const baseTestimonies = NUTRITION_TRIAL_TESTIMONIES.map((t, i) => ({
+    who: t.who,
+    text: i === NUTRITION_TRIAL_LIE_INDEX ? variant.lieText : t.text,
+    detail: '',
+  }));
+  const rotateBy = (eventGardenProgress.nutritionTrialClears || 0) % baseTestimonies.length;
+  const rotatedTestimonies = baseTestimonies.slice(rotateBy).concat(baseTestimonies.slice(0, rotateBy));
   const shortAct: NutritionTrialAct = {
     title: '証拠で解く栄養村',
     lead: '村人の証言に、栄養のうそが1つ混ざっているよ。村を調べて証拠を集めよう。',
-    testimonies: NUTRITION_TRIAL_TESTIMONIES.map((t) => ({ ...t, detail: '' })),
-    lieIndex: NUTRITION_TRIAL_LIE_INDEX,
-    evidence: NUTRITION_TRIAL_EVIDENCE,
-    correctId: NUTRITION_TRIAL_CORRECT_EVIDENCE_ID,
+    testimonies: rotatedTestimonies,
+    lieIndex: rotatedTestimonies.findIndex((t) => t.text === variant.lieText),
+    evidence: NUTRITION_TRIAL_EVIDENCE.map((e) => ({
+      ...e,
+      reaction: e.id === variant.correctId ? variant.correctReaction : 'その話は本当だけど、うわさのうそとは合わないね。',
+    })),
+    correctId: variant.correctId,
     hint: '',
     rewrite: '',
   };

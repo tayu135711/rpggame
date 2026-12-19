@@ -107,6 +107,11 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?
     // タケオが不在の間はこの障害物を無効にする。
     if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z
       && (!takeoNPC.visible || (typeof (window as any).isTakeoPortExitWalking === 'function' && (window as any).isTakeoPortExitWalking()))) return false;
+    // 2026/12/19 修正(厳し目評価): 未解放の店は建物が見えないのに当たり判定だけ残り、
+    // 何もない場所で止まっていた。見た目(visible)と連動させ、未解放の間は無効にする。
+    if (o.x === -6.5 && o.z === -2.6 && typeof islandShop !== 'undefined' && !islandShop.visible) return false; // 食材合成屋
+    if (o.x === 6.5 && o.z === -2.6 && typeof islandHouse !== 'undefined' && !islandHouse.visible) return false; // どうぐや
+    if (o.x === 0 && o.z === -6.6 && typeof islandDiamondShop !== 'undefined' && !islandDiamondShop.visible) return false; // ダイヤショップ
     return hits(o.x, o.z, o.r);
   });
   if (hitsStatic) return true;
@@ -2397,11 +2402,15 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   // 流れを止めるだけなので外し、セリフだけにした
   if (destStageNo && destStageNo > 2 && typeof storyFlags !== 'undefined' && typeof showDialogue === 'function'
     && !storyFlags[`sendoff_stage${destStageNo}`]) {
-    storyFlags[`sendoff_stage${destStageNo}`] = true;
-    if (typeof saveGame === 'function') saveGame(false);
+    // 2026/12/19 修正(厳し目評価): 見送りを見終わる前に既読化すると、会話中に
+    // 再読み込みしたときに見送りが消えてしまう。既読化は会話完了後に行う。
     showDialogue([
       { name: '桜餅', text: '行ってらっしゃい！ 気をつけてね。無事に帰ってきてね。' },
-    ], () => playDepartureCutscene(setupFn, destStageNo));
+    ], () => {
+      storyFlags[`sendoff_stage${destStageNo}`] = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      playDepartureCutscene(setupFn, destStageNo);
+    });
     return;
   }
   const fadeEl = document.getElementById('opening-fade')!;

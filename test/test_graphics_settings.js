@@ -147,6 +147,10 @@ check('設定画面のボックスが画面の高さからはみ出さない(余
 
 check('低高さの横画面では設定モーダルを画面いっぱいまで広げ、見出しを詰めて項目の表示高さを確保する(スマホ横持ち点検)',
   /@media \(max-height: 520px\) \{[\s\S]*?#audio-settings-box \{ max-height: calc\(100dvh - 16px\); padding: 10px 16px 12px; \}[\s\S]*?#audio-settings-box \.appearance-kicker \{ display: none; \}/.test(read('css/style.css')));
+check('低高さのあそぶタブでcinemaの「ふつう」が絞られず文字がはみ出さない幅配分になっている(740x360で5pxはみ出しの回帰防止)',
+  /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(1\) \{ flex: 0\.7; \}/.test(read('css/style.css'))
+  && /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(2\) \{ flex: 1\.3; \}/.test(read('css/style.css'))
+  && /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(3\) \{ flex: 1; \}/.test(read('css/style.css')));
 check('低高さでも設定タブ・とじる・引き継ぎの折りたたみ見出しはタップ対象40px以上を維持する',
   /#settings-tabs \.cooking-tab \{ min-height: 40px;/.test(read('css/style.css'))
   && /#audio-settings-box > \.audio-settings-close \{ min-height: 40px;/.test(read('css/style.css'))

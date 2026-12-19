@@ -1742,10 +1742,10 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'どら焼き職人':       { role: 'buff', name: 'あんこの応援', atkBuffMult: 1.2, buffTurns: 3, target: 'all', mpCost: 8, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
   'ふわふわカステラ':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 5, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/12/19 追加: Sketchfab素材の新種4体の専用とくぎ。
-  'ぷちぷちとうもろこし':   { role: 'attack', name: 'ぷちぷちポップコーン', dmgMult: 1.3, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'jump', burnChance: 0.15, burnTurns: 2, burnPct: 0.05, desc: 'てき全員に はじける粒のこうげき。やけどさせることも' },
+  'ぷちぷちとうもろこし':   { role: 'attack', name: 'ぷちぷちポップコーン', dmgMult: 1.25, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'jump', burnChance: 0.2, burnTurns: 2, burnPct: 0.05, desc: 'てき全員に はじける粒のこうげき。やけどさせることも' },
   'もりもりブロッコリー':   { role: 'buff', name: 'もりもりグリーンスワッグ', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
-  'ねこバナナ':             { role: 'heal', name: 'ねこバナナのおやつ', healPct: 0.4, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'nature', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
-  'にんじんナイト':         { role: 'attack', name: 'にんじんランス突撃', dmgMult: 1.55, mpCost: 12, effectElement: 'nature', motion: 'slash', desc: '単体に 槍の突撃で 大きな一撃' },
+  'ねこバナナ':             { role: 'heal', name: 'ねこバナナのおやつ', healPct: 0.34, spdBuffMult: 1.15, buffTurns: 2, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'nature', motion: 'heal', desc: 'みかた全員のHPを 回復し、2ターン速くする' },
+  'にんじんナイト':         { role: 'attack', name: 'にんじんランス突撃', dmgMult: 1.7, mpCost: 13, effectElement: 'nature', motion: 'slash', desc: '単体に 槍の突撃で 大きな一撃' },
   // 2026/12/19 追加: ライブラリ素材ボス8体の専用とくぎ(旧ボスと同じ数値・役割)。
   'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'ぷかぷかいか':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },

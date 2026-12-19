@@ -45,7 +45,7 @@ const legacyScripts = [
   'js/models-stage8.ts', 'js/models-stage9.ts', 'js/models-stage11.ts',
   // 2026/12/13追加: models-dragon-glb.ts はステージ16裏ボス龍GLB、models-stone-golem.ts はストーンゴーレム裏ボス(enemy-typesの前)、models-food-monsters.ts はFood_Monsters素材(enemy-typesの後)
   // 2026/12/16追加: models-drowned-behemoth.ts は海の生物ボス沈んだ海神ベヒモス(enemy-typesの前)
-  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-dragon-glb.ts', 'js/models-event-wreck.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-stone-golem.ts', 'js/models-drowned-behemoth.ts', 'js/models-enemy-types.ts', 'js/models-food-monsters.ts', 'js/models-mint-monsters.ts', 'js/models-food-glb.ts',
+  'js/models-stage12.ts', 'js/models-stage14-16.ts', 'js/models-dragon-glb.ts', 'js/models-event-wreck.ts', 'js/models-stage4-5-sculpt.ts', 'js/models-stage6-8-sculpt.ts', 'js/models-stage9-16-sculpt.ts', 'js/models-stone-golem.ts', 'js/models-drowned-behemoth.ts', 'js/models-enemy-types.ts', 'js/models-food-monsters.ts', 'js/models-mint-monsters.ts', 'js/models-food-glb.ts', 'js/models-name-fix.ts',
   'js/maze-render.ts', 'js/maze-generate.ts',
   'js/hidden-rooms.ts', // 2026/12/03 追加: 隠し部屋（第16弾）。maze-generate.ts の後（壁・宝箱・敵の出現関数を使う）
   'js/maze-stage1.ts', 'js/maze-stage2.ts', 'js/maze-stage3.ts',

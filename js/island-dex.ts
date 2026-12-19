@@ -3082,7 +3082,7 @@ function dexPageSize(): number {
 }
 window.dexPageMove = function(delta: number): void {
   dexPage = Math.max(0, dexPage + delta);
-  renderDexGrid();
+  renderDexGrid(false);
 };
 
 // 17シート No.12: 「図鑑説明(ギャップ演出)」に該当する子だけの一言キャッチ

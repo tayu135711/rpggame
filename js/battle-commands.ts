@@ -550,7 +550,7 @@ if (btnCapture) {
     const proceedCapture = () => {
       // 実習を挟んだ場合は、戦闘と行動順がそのままのときだけ本番へ進む
       if (!battleState || activeFighter !== fighter) return;
-      queueAction(fighter, () => executeCapture(false, lockedTarget));
+      queueAction(activeFighter, () => executeCapture(false, lockedTarget));
     };
     // 2026/12/19 追加(捕獲の実習): 初回だけ実習を挟む。練習は捕獲回数を消費しない。
     // 実習が無い環境では従来どおりそのまま本番へ進む(判定・数値は不変)。

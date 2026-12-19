@@ -3192,8 +3192,10 @@ function placeBattleModels(): void {
     } else {
       // 仲間モンスター: 元モデルの高さを測り、極端な大小差をマイルドに補正。
       const box = new THREE.Box3().setFromObject(m);
-      const rawH = box.max.y - box.min.y;
-      if (Number.isFinite(box.max.y)) allyTopY = box.max.y;
+      const measuredAlly = m.userData.measuredSize;
+      const rawH = measuredAlly ? measuredAlly.height : box.max.y - box.min.y;
+      if (measuredAlly) allyTopY = measuredAlly.bottom + measuredAlly.height;
+      else if (Number.isFinite(box.max.y)) allyTopY = box.max.y;
       if (Number.isFinite(rawH) && rawH > 0.1) {
         const targetRatio = 0.70 / rawH;
         calculatedScale = defaultAllyScale * 0.65 + targetRatio * 0.35;
@@ -3266,12 +3268,23 @@ function placeBattleModels(): void {
       const isBehemoth = !!e.type && e.type.name === ((window as any).BEHEMOTH_TYPE_NAME || '海苔塩ポセイドン');
       // 2026/12/19: クラーケン大王は触手の横幅が大きいため幅上限を広げる
       const isKraken = !!e.type && e.type.name === 'クラーケン大王';
+      // 2026/12/19 サイズ感点検: 素材ボスは実測寸法(measuredSize)で正規化する。
+      // bind pose 箱基準だとジンジャーブレッド将軍が戦闘高さ0.63まで潰れ、
+      // まるパン/ブリトーは腕の広がりで高さ1.0〜1.6に潰れていた。
+      // 横に広い格闘家・騎士は幅上限を個別に広げ、高さ2.2前後の圧にそろえる。
+      const LIBRARY_BOSS_SPAN_CAP: Record<string, number> = {
+        'クラーケン大王': 3.8, 'ブリトーファイター': 2.6,
+        'まるパンファイター': 3.7, 'パンプキンナイト': 3.3,
+      };
+      const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[e.type.name] : undefined;
+      const isBurgerBoss = !!e.type && e.type.name === 'バーガーファイター';
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
       m.rotation.y = 0;
       const bounds = new THREE.Box3().setFromObject(m);
-      const rawHeight = bounds.max.y - bounds.min.y;
+      const measured = m.userData.measuredSize;
+      const rawHeight = measured ? measured.height : bounds.max.y - bounds.min.y;
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
       const isGiantBoss = isBossType && !!e.isBoss && !!e.type && (e.type.name === 'おにぎりロード' || e.type.name === 'バーガーファイター');
@@ -3280,6 +3293,8 @@ function placeBattleModels(): void {
       const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');
       const targetHeight = isDragonBoss
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
+        : isBurgerBoss && isGiantBoss
+        ? 3.1 // 2026/12/19: バーガーは腕の幅が大きいため、おにぎりロード(4.3)より控えめに巨大化
         : isGiantBoss
         ? ONIGIRI_LORD_GIANT_HEIGHT
         : isBehemoth
@@ -3297,10 +3312,11 @@ function placeBattleModels(): void {
               : e.isGuardBoss
                 ? 1.95
                 : (battleState?.enemies.length ?? 0) > 1 ? 1.4 : 1.6;
-      const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+      const rawSpan = measured ? Math.max(measured.width, measured.depth)
+        : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isBehemoth ? 4.6 : isKraken ? 3.4 : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isBurgerBoss && isGiantBoss ? 5.0 : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isBehemoth ? 4.6 : librarySpanCap ? librarySpanCap : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
@@ -3315,7 +3331,8 @@ function placeBattleModels(): void {
       // (おにぎりロードが「最大HPの何%か」で ひるみ方を変えるために使う。他の敵では未使用)。
       m.userData.maxHp = e.maxHp || 0;
       // 2026/12/02 追加(F): 頭上アイコン用にモデルの頭のローカルYを覚えておく
-      m.userData.modelTopY = (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);
+      m.userData.modelTopY = measured ? measured.bottom + measured.height
+        : (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);
       if (m.userData.characterPresentation) {
         if (!m.userData.characterPresentation.baseScale) {
           m.userData.characterPresentation.baseScale = new THREE.Vector3();

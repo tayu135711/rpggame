@@ -13852,15 +13852,29 @@ if (typeof window !== 'undefined') (window as any).updateAlertMarkerFade = updat
  */
 function normalizeFieldBossMesh(mesh: any, targetHeight: number, maxSpan: number): { scale: number; height: number; topY: number } {
   const bounds = new THREE.Box3().setFromObject(mesh);
-  const rawHeight = bounds.max.y - bounds.min.y;
-  const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  // 2026/12/19 サイズ感点検: 素材ボスは待機中の実測寸法(measuredSize)を優先する。
+  // bind pose 箱基準だとジンジャーブレッド将軍がフィールド高さ1.14(主人公1.22より小さい)、
+  // わたあめおばけ/パンプキンナイトが4.6/4.25と目標3.6を大きく超えていた。
+  const measured = mesh.userData && mesh.userData.measuredSize;
+  const rawHeight = measured ? measured.height : bounds.max.y - bounds.min.y;
+  const rawSpan = measured ? Math.max(measured.width, measured.depth)
+    : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
   const scale = Number.isFinite(rawHeight) && rawHeight > 0.1
     ? Math.min(targetHeight / rawHeight, rawSpan > 0.1 ? maxSpan / rawSpan : 999)
     : 2.0;
   mesh.scale.setScalar(scale);
   mesh.userData.baseScale = scale;
-  return { scale, height: rawHeight * scale, topY: bounds.max.y };
+  return { scale, height: rawHeight * scale, topY: measured ? measured.bottom + measured.height : bounds.max.y };
 }
+
+/**
+ * 2026/12/19 サイズ感点検: 横に広い素材ボスのフィールド幅上限。
+ * 通常上限3.9だとクラーケン大王(触手)・まるパンファイター(グローブ)・
+ * パンプキンナイト(角+剣)が高さ2.2前後に潰れるため、ボス部屋の広さの中で広げる。
+ */
+const LIBRARY_BOSS_FIELD_SPAN: Record<string, number> = {
+  'クラーケン大王': 5.0, 'まるパンファイター': 4.8, 'パンプキンナイト': 4.8,
+};
 
 /**
  * 2026/12/09 追加: 「！」マーカーをボスの頭の上に置き直す。
@@ -14256,12 +14270,20 @@ function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: strin
     const targetHeight = isFieldDragonBoss ? 4.6
       : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number' ? window.ONIGIRI_LORD_GIANT_HEIGHT : 4.3)
       : (typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number' ? window.FIELD_BOSS_TARGET_HEIGHT : 3.6);
+    // 2026/12/19 サイズ感点検: バーガーは腕の幅が大きいため幅上限5.6(おにぎりロード7.6より控えめ)。
+    // 横に広い素材ボスは LIBRARY_BOSS_FIELD_SPAN で広げる。spawnBoss と同じ決まりにする。
     const maxSpan = isFieldDragonBoss ? 6.2
+      : baseType.name === 'バーガーファイター' ? 5.6
       : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number' ? window.ONIGIRI_LORD_GIANT_SPAN : 7.6)
-      : (typeof window.FIELD_BOSS_MAX_SPAN === 'number' ? window.FIELD_BOSS_MAX_SPAN : 3.9);
+      : LIBRARY_BOSS_FIELD_SPAN[baseType.name]
+        || (typeof window.FIELD_BOSS_MAX_SPAN === 'number' ? window.FIELD_BOSS_MAX_SPAN : 3.9);
     const normalized = normalizeFieldBossMesh(mesh, targetHeight, maxSpan);
+    const measuredSpan = mesh.userData.measuredSize
+      ? Math.max(mesh.userData.measuredSize.width, mesh.userData.measuredSize.depth) * normalized.scale
+      : null;
     const bounds = new THREE.Box3().setFromObject(mesh);
-    const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+    const span = measuredSpan !== null ? measuredSpan
+      : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     mesh.userData.bossDialoguePreview = true;
     // 2026/12/16 追加(ユーザー決定): 会話は地上で向かい合って止まる場面。
     // おこげ龍は飛行待機ではなく Idle_loop(地上待機)を全編使う。
@@ -14339,7 +14361,9 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // ONIGIRI_LORD_GIANT_HEIGHT / ONIGIRI_LORD_GIANT_SPAN)とそろえて、フィールドでも
   // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
   // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
-  const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
+  // 2026/12/19 サイズ感点検: バーガーファイターも会話・戦闘と同じ巨大化にそろえる
+  // (従来は会話だけ巨大で、フィールド配置は通常ボス扱いだった)。幅上限は5.6。
+  const isFieldGiantBoss = !!baseType && (baseType.name === 'おにぎりロード' || baseType.name === 'バーガーファイター');
   // 2026/12/13追加: 裏ボスおこげ龍はフィールドでも戦闘と同じ巨大さで立たせる
   // 2026/12/15 修正(実機感想): 戦闘側の縮小(高さ5.0→3.4)に合わせ、
   // フィールドも高さ4.6→4.0・幅6.2→5.2へ。通常ボス(3.6)よりは大きい。
@@ -14351,7 +14375,10 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     ? window.ONIGIRI_LORD_GIANT_SPAN
     : 7.6;
   const effectiveFieldTargetHeight = isFieldDragonBoss ? 4.0 : isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
-  const effectiveFieldMaxSpan = isFieldDragonBoss ? 5.2 : isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
+  const effectiveFieldMaxSpan = isFieldDragonBoss ? 5.2
+    : baseType.name === 'バーガーファイター' ? 5.6
+    : isFieldGiantBoss ? fieldGiantMaxSpan
+    : LIBRARY_BOSS_FIELD_SPAN[baseType.name] || fieldBossMaxSpan;
   const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);

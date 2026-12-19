@@ -3273,8 +3273,8 @@ function placeBattleModels(): void {
       // まるパン/ブリトーは腕の広がりで高さ1.0〜1.6に潰れていた。
       // 横に広い格闘家・騎士は幅上限を個別に広げ、高さ2.2前後の圧にそろえる。
       const LIBRARY_BOSS_SPAN_CAP: Record<string, number> = {
-        'クラーケン大王': 3.8, 'ブリトーファイター': 2.6,
-        'まるパンファイター': 3.7, 'パンプキンナイト': 3.3,
+        'クラーケン大王': 4.1, 'ブリトーファイター': 2.6,
+        'まるパンファイター': 3.7, 'パンプキンナイト': 2.9,
       };
       const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[e.type.name] : undefined;
       const isBurgerBoss = !!e.type && e.type.name === 'バーガーファイター';
@@ -3291,7 +3291,15 @@ function placeBattleModels(): void {
       // 2026/12/13追加: 裏ボスおこげ龍も巨大化する(長い胴体が通常ボスの
       // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
       const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');
-      const targetHeight = isDragonBoss
+      // 2026/12/19 厳し目評価: 画面圧で個別調整。ジンジャー/クラーケンは大きく、
+      // 横に広いパンプキンは近すぎるため控えめに。
+      const LIBRARY_BOSS_HEIGHT: Record<string, number> = {
+        'ジンジャーブレッド将軍': 2.6, 'クラーケン大王': 2.6, 'パンプキンナイト': 2.15,
+        'ぷかぷかいか': 2.45, 'ブリトーファイター': 2.45, 'まるパンファイター': 2.45, 'わたあめおばけ': 2.45,
+      };
+      const libraryBossHeight = e.isBoss && e.type ? LIBRARY_BOSS_HEIGHT[e.type.name] : undefined;
+      const targetHeight = libraryBossHeight !== undefined ? libraryBossHeight
+        : isDragonBoss
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
         : isBurgerBoss && isGiantBoss
         ? 3.1 // 2026/12/19: バーガーは腕の幅が大きいため、おにぎりロード(4.3)より控えめに巨大化

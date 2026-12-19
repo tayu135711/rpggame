@@ -17,14 +17,14 @@ function ok(cond, label) {
 
 // 素材キー -> [名前, 戦闘目標高さ, 戦闘幅上限, フィールド目標高さ, フィールド幅上限]
 const BOSSES = {
-  gingerbreadMan: ['ジンジャーブレッド将軍', 2.35, 2.15, 3.6, 3.9],
-  squidBoss: ['ぷかぷかいか', 2.35, 2.15, 3.6, 3.9],
-  kraken: ['クラーケン大王', 2.35, 3.8, 3.6, 5.0],
-  tacoFighter: ['ブリトーファイター', 2.35, 2.6, 3.6, 3.9],
-  arepaFighter: ['まるパンファイター', 2.35, 3.7, 3.6, 4.8],
+  gingerbreadMan: ['ジンジャーブレッド将軍', 2.6, 2.15, 3.6, 3.9],
+  squidBoss: ['ぷかぷかいか', 2.45, 2.15, 3.6, 3.9],
+  kraken: ['クラーケン大王', 2.6, 4.1, 3.6, 5.0],
+  tacoFighter: ['ブリトーファイター', 2.45, 2.6, 3.6, 3.9],
+  arepaFighter: ['まるパンファイター', 2.45, 3.7, 3.6, 4.8],
   hamburguerFighter: ['バーガーファイター', 3.1, 5.0, 4.3, 5.6],
-  pumpkinKnight: ['パンプキンナイト', 2.35, 3.3, 3.6, 4.8],
-  cuteGhost: ['わたあめおばけ', 2.35, 2.15, 3.6, 3.9],
+  pumpkinKnight: ['パンプキンナイト', 2.15, 2.9, 3.6, 4.8],
+  cuteGhost: ['わたあめおばけ', 2.45, 2.15, 3.6, 3.9],
 };
 
 for (const [key, [name, bTarget, bCap, fTarget, fCap]] of Object.entries(BOSSES)) {
@@ -34,7 +34,7 @@ for (const [key, [name, bTarget, bCap, fTarget, fCap]] of Object.entries(BOSSES)
   const [w, h] = [parseFloat(m[1]), parseFloat(m[2])];
   const battleH = h * Math.min(bTarget / h, bCap / w);
   const fieldH = h * Math.min(fTarget / h, fCap / w);
-  ok(battleH >= 1.9 && battleH <= 2.45, `${name} 戦闘高さ ${battleH.toFixed(2)} が 1.9〜2.45`);
+  ok(battleH >= 1.9 && battleH <= 2.65, `${name} 戦闘高さ ${battleH.toFixed(2)} が 1.9〜2.65`);
   ok(fieldH >= 2.45 && fieldH <= 3.65, `${name} フィールド高さ ${fieldH.toFixed(2)} が 2.45〜3.65`);
 }
 

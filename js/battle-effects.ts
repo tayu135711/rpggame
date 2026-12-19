@@ -2251,7 +2251,7 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   2:  { caption: '焼きたての香りとともに、ジンジャーブレッド将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
   3:  { caption: 'フルーツの山の頂で、マスクメロン将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#3f7a3a', flashPeak: 0.24, shake: 0.06 },
   4:  { caption: '荒波を割り、ケガ二マンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
-  5:  { caption: '幻の水面から、いか大将が姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
+  5:  { caption: '幻の水面から、ぷかぷかいかが姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
   6:  { caption: '深い潮の底から、クラーケン大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
   7:  { caption: '灼熱の海に、タコスファイターが現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
   8:  { caption: '静寂を破り、アレパファイターが目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
@@ -2816,8 +2816,8 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ジンジャーブレッド将軍': { signatureMotion: 'jump', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'squash', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter', fxColor: 0xb06a2c },
   '大将軍ジンジャーブレッド': { signatureMotion: 'jump', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'both', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'fountain', fxColor: 0xd98a3a },
   // イカ: 触手を波打たせて回る。待機は水中を漂う float、被弾はのけぞる lean。
-  'いか大将': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', idleSpeed: 0.8, armStyle: 'spread', hitStyle: 'lean', defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
-  '深海のいか大将': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'glideCircle', hitStyle: 'slide', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
+  'ぷかぷかいか': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', idleSpeed: 0.8, armStyle: 'spread', hitStyle: 'lean', defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
+  'よるのぷかぷかいか': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'glideCircle', hitStyle: 'slide', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
   // クラーケン: 内蔵 Spin は必殺側の見せ場に残し、通常は触手の重い bodyslam。
   'クラーケン大王': { signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
   '深海のクラーケン大王': { signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
@@ -7935,7 +7935,7 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   // 2026/12/04 変更: のこりび菌王は最終形態らしく、汎用の flare から専用の ember へ格上げ。
   'ぷくぷく菌王': 'sway', 'のこりび菌王': 'ember',
   // 2026/12/19: ライブラリ素材ボス8体
-  'ジンジャーブレッド将軍': 'stomp', 'いか大将': 'float', 'クラーケン大王': 'turn',
+  'ジンジャーブレッド将軍': 'stomp', 'ぷかぷかいか': 'float', 'クラーケン大王': 'turn',
   'タコスファイター': 'flare', 'アレパファイター': 'sway', 'バーガーファイター': 'lord',
   'パンプキンナイト': 'stomp', 'わたあめおばけ': 'float',
 };

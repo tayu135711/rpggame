@@ -80,7 +80,7 @@ const fakeExStages = [
   { baseStage: 2, name: '怒りの羊羹将軍' },
   { baseStage: 3, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, name: '怒りのケガ二マン' },
-  { baseStage: 5, name: '怒りの海の精霊' },
+  { baseStage: 5, name: '怒りのぷかぷかいか' },
   { baseStage: 6, name: '怒りのうに大王' },
   { baseStage: 7, name: '怒りの溶岩ステーキ王' },
   { baseStage: 8, name: '怒りの大あくびフランスパン将軍' },

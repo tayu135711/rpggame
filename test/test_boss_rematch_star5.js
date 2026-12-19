@@ -133,9 +133,9 @@ const CHANCE = chanceMatch ? parseFloat(chanceMatch[1]) : NaN;
 
 console.log('\n[boss-rematch-star5] 監査の固定 (星5の総数と確率の根拠)');
 {
-  const fixedStar5 = Object.values(fixedTable).filter(v => v.rarity === 5);
-  const plainBoss = Object.values(star5Table).filter(v => !v.effectEquipKey);
-  const variants = Object.values(star5Table).filter(v => v.effectEquipKey).map(v => v.plainName);
+  const fixedStar5 = [...new Map(Object.values(fixedTable).filter(v => v.rarity === 5).map(v => [v.name, v])).values()]; // 旧/新ボスで同じ品を共有
+  const plainBoss = [...new Map(Object.values(star5Table).filter(v => !v.effectEquipKey).map(v => [v.name, v])).values()];
+  const variants = [...new Set(Object.values(star5Table).filter(v => v.effectEquipKey).map(v => v.plainName))];
   // gateMantle (おうごんのゲートマント) はボスラッシュ20連戦制覇限定のため
   // 再戦抽選プールの対象外 (入手は制覇報酬のみ)。プールの母数には入れない
   // 2026/12/10 追加(無限の島): abyssShoes も制覇限定で抽選プールには入らない

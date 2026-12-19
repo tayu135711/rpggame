@@ -6150,7 +6150,7 @@ body.boss-dialogue-staging #stage-guide-hint {
 /* 2026/12/19 厳し目評価: バナーの各行を縦積み+すき間で分け、折り返しても文字が重ならないようにする */
 #dex-reward-banner { margin:8px 0 2px; font-size:var(--fs-xs); font-weight:800; color:var(--plum); display:flex; flex-direction:column; align-items:center; gap:4px; line-height:1.5; }
 #dex-reward-banner:empty { display:none; }
-#dex-reward-banner br { display:none; } /* 縦積みflexのすき間で分けるため改行は使わない */
+#dex-reward-banner > br { display:none; } /* 縦積みflexのすき間で分けるため改行は使わない */
 #dex-reward-banner .dex-next-reward { background:var(--cream); border:1.5px solid var(--ink); border-radius:10px; padding:5px 10px; display:inline-block; max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
 #dex-reward-banner .dex-complete-banner { background:linear-gradient(180deg,var(--gold-pale),var(--gold-bright)); border:2px solid var(--gold-deep); border-radius:12px; padding:8px 12px; color:var(--gold-ink); box-shadow:2px 2px 0 rgba(0,0,0,.18); max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
 #dex-reward-banner .dex-boss-rush-record { display:block; max-width:100%; overflow-wrap:anywhere; }

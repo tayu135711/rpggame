@@ -64,7 +64,7 @@ const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
   // 2026/12/19 ライブラリ素材ボス8体(進化形は同じ素材+オーラ輪)
   'ジンジャーブレッド将軍': { build: 'gingerbreadMan', evolvedBuild: 'gingerbreadMan' },
-  'いか大将': { build: 'squidBoss', evolvedBuild: 'squidBoss' },
+  'ぷかぷかいか': { build: 'squidBoss', evolvedBuild: 'squidBoss' },
   'クラーケン大王': { build: 'kraken', evolvedBuild: 'kraken' },
   'タコスファイター': { build: 'tacoFighter', evolvedBuild: 'tacoFighter' },
   'アレパファイター': { build: 'arepaFighter', evolvedBuild: 'arepaFighter' },

@@ -351,9 +351,12 @@ function makeProgressedSave() {
 (async () => {
   console.log(`[cloud-save] 読み込みエラー: ${loadErrors.length}件 ${loadErrors.slice(0, 3).join(' / ')}`);
   check('CloudSaveが公開されている', ev(`typeof window.CloudSave === 'object'`));
-  check('設定画面: 表示名がクラウドセーブの最初にある',
-    htmlContent.indexOf('id="cloud-display-name"') > 0 &&
-    htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
+  // 2026/12/19 厳し目評価: 主操作(発行・引き継ぐ)を先頭に置き、
+  // 状態表示・表示名はその後ろ。スマホ横持ちで主ボタンが画面外に落ちない並び
+  check('設定画面: 引き継ぎの主操作が状態表示・表示名より先にある',
+    htmlContent.indexOf('id="btn-cloud-issue-code"') > 0 &&
+    htmlContent.indexOf('id="btn-cloud-issue-code"') < htmlContent.indexOf('id="cloud-settings-status"') &&
+    htmlContent.indexOf('id="btn-cloud-redeem"') < htmlContent.indexOf('id="cloud-display-name"') &&
     htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('くわしい人向けのバックアップ'));
   check('設定画面: クラウドセーブについての注記がある',
     htmlContent.includes('セーブの引き継ぎについて') &&

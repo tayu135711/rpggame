@@ -182,8 +182,8 @@ console.log('--- 6) dz: 宴の条件付き登場・stage5の言い回し ---');
   check('stage5BossVictory に「そんなあなたに」が無い', !story.includes('そんなあなたに力を授けます'));
   const s = story.indexOf('stage5BossVictory');
   const sec = s >= 0 ? story.slice(s, s + 1200) : '';
-  check('stage5BossVictory は「だから、あなたに力を授けます。」になっている', sec.includes('だから、あなたに力を授けます'));
-  check('stage5BossVictory の意味は変わらない(力を授ける)', sec.includes('力を授けます'));
+  check('stage5BossVictory は「力の助けを授けよう」になっている', sec.includes('力の助けを授けよう'));
+  check('stage5BossVictory の意味は変わらない(力を授ける)', sec.includes('授けよう'));
 }
 {
   const ending = read('js/ending.ts');

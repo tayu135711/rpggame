@@ -204,9 +204,11 @@ console.log('\n[star5-effects] 星5は店に置かない');
 console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
 {
   const bossNames = new Set(Object.values(stageBossIdx).map(i => enemyNames[i]));
-  bossNames.add(enemyNames[40]); // ステージ11 おにぎりロード
-  check('全21ボスに星5の割り当てがある(あら煮大王含む)',
-    bossNames.size === 21 && [...bossNames].every(n => star5Table[n]),
+  bossNames.add(enemyNames[40]); // ステージ11 おにぎりロード(中ボス)
+  bossNames.add(enemyNames[95]); // ステージ11 バーガーファイター
+  for (const i of [9, 17, 23, 29, 35, 48, 51]) bossNames.add(enemyNames[i]); // 中ボスの旧ボス
+  check('全29ボスに星5の割り当てがある(あら煮大王・中ボスの旧ボス含む)',
+    bossNames.size === 29 && [...bossNames].every(n => star5Table[n]),
     JSON.stringify([...bossNames].filter(n => !star5Table[n])));
   check('星5表のキーは実在ボス名だけ',
     Object.keys(star5Table).every(n => bossNames.has(n)),
@@ -221,8 +223,8 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
   check('初回固定品が星5の4ボスは再戦品が別アイテム',
     ['おにぎりロード', 'ダークモンブラン', '龍のひげ飴の精', 'のこりび菌王']
       .every(n => fixedTable[n].rarity === 5 && star5Table[n].name !== fixedTable[n].name));
-  check('効果品の割り当ては5ボスで、部位が効果品と一致し振り替え先がある',
-    Object.values(star5Table).filter(s => s.effectEquipKey).length === 5
+  check('効果品の割り当ては5種類で、部位が効果品と一致し振り替え先がある',
+    new Set(Object.values(star5Table).filter(s => s.effectEquipKey).map(s => s.effectEquipKey)).size === 5
     && Object.values(star5Table).filter(s => s.effectEquipKey)
       .every(s => effectByKey[s.effectEquipKey] && effectByKey[s.effectEquipKey].part === s.part && !!s.plainName));
   check('ゲッターが window に公開される (宝箱レア度側が参照できる)',

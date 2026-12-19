@@ -116,8 +116,9 @@ const effects = [...typesSrc.matchAll(/ultimateEffect: '([a-zA-Z]+)'/g)].map(m =
 const counts = {};
 effects.forEach(e => { counts[e] = (counts[e] || 0) + 1; });
 Object.entries(counts).forEach(([eff, n]) => {
-  // 2026/12/13: 裏ボス(龍のburn/ゴーレムのguardUp)だけ3体まで許容
-  const cap = (eff === 'burn' || eff === 'guardUp') ? 3 : 2;
+  // 2026/12/19: ライブラリ素材ボスは旧ボスの必殺効果を引き継ぎ旧ボスは中ボスに
+  // 残るため、置き換えペアの分だけ上限を4体へ。
+  const cap = 4;
   check(`必殺技の種類 ${eff} は最大${cap}体まで(実際: ${n}体)`, n <= cap);
 });
 check(`必殺技は15種類が使われている(実際: ${new Set(effects).size}種類)`, new Set(effects).size === 15);

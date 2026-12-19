@@ -1,0 +1,23 @@
+/* 厳し目評価(2026/12/19)フロント・島導線・ムキムキマンの回帰テスト */
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+let passed = 0, failed = 0;
+function check(name, cond) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}`); }
+}
+const stage = read('js/island-stage.ts');
+const shop = read('js/island-shop.ts');
+// 未解放の店は見えない間、当たり判定も無効
+check('食材合成屋の当たり判定が見た目と連動', stage.includes('!islandShop.visible'));
+check('どうぐやの当たり判定が見た目と連動', stage.includes('!islandHouse.visible'));
+check('ダイヤショップの当たり判定が見た目と連動', stage.includes('!islandDiamondShop.visible'));
+// 桜餅の見送りは会話完了後に既読化
+const sendoff = stage.slice(stage.indexOf('sendoff_stage'), stage.indexOf('sendoff_stage') + 700);
+check('見送りの既読化は会話完了後', sendoff.indexOf('showDialogue') < sendoff.indexOf('= true'));
+// ジャンケン結果は入店時に消える
+check('ジャンケン結果を入店時に消す', shop.includes("mukimukiJankenResultHtml = ''; // 2026/12/19"));
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

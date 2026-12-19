@@ -1738,9 +1738,9 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'たまごにぎり坊や':     { role: 'heal', name: 'ふんわり玉子ケア', healPct: 0.5, target: 'single', targetKind: 'alive', mpCost: 9, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   // 2026/12/19 追加: Sketchfab素材の新種4体の専用とくぎ。
   'スイカバーの精':       { role: 'attack', name: 'しゃりしゃりスイカ割り', dmgMult: 1.35, mpCost: 9, effectElement: 'water', motion: 'jump', desc: '単体に しゃりしゃりの冷たい一撃' },
-  '抹茶アイスの精':       { role: 'heal', name: 'ほろにが抹茶ケア', healPct: 0.45, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'nature', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  '抹茶アイスの精':       { role: 'heal', name: 'ほろにが抹茶ケア', healPct: 0.42, target: 'single', targetKind: 'alive', mpCost: 6, effectElement: 'nature', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'どら焼きぼうや':       { role: 'buff', name: 'あんこの応援', atkBuffMult: 1.2, buffTurns: 3, target: 'all', mpCost: 8, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
-  'カステラぼうや':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.4, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  'カステラぼうや':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 5, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */

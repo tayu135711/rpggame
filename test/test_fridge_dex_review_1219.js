@@ -10,7 +10,9 @@ function check(name, cond) {
 }
 const css = read('css/style.css');
 const battleUi = read('js/battle-ui.ts');
+const battleCommands = read('js/battle-commands.ts');
 const dex = read('js/island-dex.ts');
+const indexHtml = read('index.html');
 
 // 図鑑バナー: 各行が縦積み+すき間で、折り返しても重ならない
 const banner = css.slice(css.indexOf('#dex-reward-banner {'), css.indexOf('#dex-reward-banner {') + 900);
@@ -29,6 +31,30 @@ check('捕獲不可の理由titleは維持', battleUi.includes('ボスは 1回 �
 check('図鑑に未捕獲ボスの再戦案内', dex.includes('ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'));
 check('捕獲ロック集合に旧ボス・バーガー含む', battleUi.includes('[9, 17, 23, 29, 35, 48, 51, 95].includes(idx)'));
 check('図鑑案内集合に旧ボス・バーガー含む', dex.includes('36, 37, 38, 40, 81, 82, 9, 17, 23, 29, 35, 48, 51, 95'));
+
+// 図鑑ページ送り化(2026/12/19 再修正): スクロールなし・1ページ分だけ出す
+check('図鑑の1ページ件数は画面別(PC27/スマホ横12/中間18)',
+  dex.includes('if (window.innerHeight <= 430) return 12;') && dex.includes('return window.innerWidth >= 1024 ? 27 : 18;'));
+check('図鑑は1ページ分だけ切り出して出す', dex.includes('allCellHtml.slice(dexPage * pageSize, (dexPage + 1) * pageSize)'));
+check('図鑑ページは範囲内に丸める', dex.includes('if (dexPage > totalPages - 1) dexPage = totalPages - 1;'));
+check('絞り込み変更で1ページ目に戻る', dex.includes("dexFilter = (event.target as HTMLSelectElement).value;\n        dexPage = 0;"));
+check('図鑑を開くと1ページ目から', dex.includes('function openDexModal() {\n  dexPage = 0;'));
+check('ページ送りボタンは40px以上', /\.dex-page-btn \{[^}]*min-width: 44px; min-height: 44px/.test(css));
+check('図鑑グリッドはスクロールしない', /#dex-grid \{\n  grid-template-columns: repeat\(6, 1fr\);\n  overflow: hidden;/.test(css));
+check('PC図鑑は9列', css.includes('#dex-grid { grid-template-columns: repeat(9, 1fr); }'));
+check('ページ送りととじるは同じ行', indexHtml.includes('id="dex-bottom-row"') && indexHtml.includes('id="dex-pager"'));
+
+// 捕獲・期限探しの実習(2026/12/19 再修正): 初回だけ・練習は本番を消費しない・見直せる
+check('捕獲実習の済みフラグはstoryFlags', dex.includes('storyFlags.seenCapturePractice'));
+check('期限探し実習の済みフラグはstoryFlags', dex.includes('storyFlags.seenExpiryPractice'));
+check('捕獲実習は弱らせる→つめるの手順', dex.includes('① てきを弱らせる') && dex.includes('② 弁当につめる'));
+check('捕獲実習の成功率は本番の基本式と同じ目安', dex.includes('Math.min(0.95, 0.15 + (1 - hpPct / 100) * 0.65)'));
+check('捕獲ボタンは初回だけ実習を挟む', battleCommands.includes('capturePracticeBefore(proceedCapture)'));
+check('期限探し実習は回して探す手順', dex.includes('① 回して印字を探す') && dex.includes('② 確認済みにする'));
+check('期限探しの入口は初回だけ実習を挟む', dex.includes('expiryPracticeBefore(() => window.openFridgeExpiryViewer())'));
+check('あそびかたから捕獲実習を見直せる', indexHtml.includes('openCapturePracticeReview') && indexHtml.includes('捕獲の実習を見る'));
+check('あそびかたから期限探し実習を見直せる', indexHtml.includes('openExpiryPracticeReview') && indexHtml.includes('期限探しの実習を見る'));
+check('実習はとばせる', dex.includes('data-practice-skip'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

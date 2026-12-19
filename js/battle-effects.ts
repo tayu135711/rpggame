@@ -2742,12 +2742,13 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'いくらの大群': { signatureMotion: 'roll', flavor: 'orbit', idleStyle: 'glideCircle', armStyle: 'none', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter' },
   // ドーナツリング: 輪が転がって進む動き。左右に少し揺れる味付けで車輪らしくする
   'ドーナツリング': { signatureMotion: 'roll', flavor: 'sideSway', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
-  'みたらし団子三兄弟': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit' },
+  'みたらし団子三兄弟': { signatureMotion: 'spin', swingSharp: true, flavor: 'orbit', flavorAmp: 1.2, idleStyle: 'spinSlow', idleSpeed: 0.9, idleAmp: 1.1, armStyle: 'spread', hitStyle: 'spin', hitAmp: 1.1, defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xf2a65a, fxCountMult: 1.3, fxSpeed: 1.1, fxSpin: 1.5, boltShape: 'sphere' },
   'ぶどう妖精トリオ': { signatureMotion: 'bolt', flavor: 'orbit', idleStyle: 'float', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit', boltShape: 'octa' },
   'ムキムキマン': { signatureMotion: 'smash', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'pump', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter' },
   'バースデーケーキ王': { signatureMotion: 'bodyslam', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'both', hitStyle: 'squash', fxShape: 'cone', fxPattern: 'fountain' },
   '海の精霊': { signatureMotion: 'bolt', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'wave', boltShape: 'torus' },
-  'たい焼き忍者': { signatureMotion: 'jump', flavor: 'zigzag', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'spin', fxShape: 'tetra', fxPattern: 'scatter' },
+  '特上たい焼き忍者': { signatureMotion: 'jump', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'glideCircle', idleSpeed: 1.1, hitStyle: 'spin', defendStyle: 'hopBack', supportStyle: 'twirl', fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffb03a, fxCountMult: 1.4, fxSpeed: 1.35, fxSpin: 1.8, boltShape: 'octa' },
+  'たい焼き忍者': { signatureMotion: 'jump', swingSharp: true, flavor: 'zigzag', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.3, idleAmp: 1.1, armStyle: 'right', hitStyle: 'spin', hitAmp: 1.15, defendStyle: 'hopBack', supportStyle: 'hop', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xe8842e, fxCountMult: 1.25, fxSpeed: 1.3, fxSpin: 1.6, boltShape: 'tetra' },
   'ぎょうざ忍者': { signatureMotion: 'spin', flavor: 'corkscrew', idleStyle: 'nod', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral' },
   // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
   '羊羹将軍': { signatureMotion: 'slash' },
@@ -2782,7 +2783,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '干し柿ゴーレム': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'box', fxPattern: 'scatter' },
   '梅干しの精': { flavor: 'wave', idleStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit' },
   '板チョコ': { flavor: 'squash', idleStyle: 'squashPulse', fxShape: 'box', fxPattern: 'rise' },
-  'ごまみたらし団子三兄弟': { flavor: 'orbit', idleStyle: 'spinSlow', fxShape: 'sphere', fxPattern: 'orbit' },
+  'ごまみたらし団子三兄弟': { signatureMotion: 'spin', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'spinSlow', idleSpeed: 1.0, idleAmp: 1.15, hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0x8a6a4a, fxCountMult: 1.4, fxSpeed: 1.2, fxSpin: 1.7, boltShape: 'sphere' },
   '発酵バターくるくるクロワッサン': { flavor: 'spinTwirl', idleStyle: 'spinSlow', fxShape: 'sphere', fxPattern: 'scatter' },
   'ねむたげフランスパン元帥': { flavor: 'bowDip', idleStyle: 'nod', fxShape: 'box', fxPattern: 'wave' },
   'カビカビ船長': { flavor: 'orbit', idleStyle: 'squashPulse', fxShape: 'sphere', fxPattern: 'scatter' },
@@ -2790,6 +2791,23 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '深海のあら煮大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
   // 2026/12/18 載せ替え点検: 新規追加のバタークロワッサンぼうやが小籠包ボムと核が重なったため、バターで滑る味付けへ寄せる。
   'バタークロワッサンぼうや': { flavor: 'glide', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'rise' },
+  // 2026/12/19 追加: Sketchfab素材の新種4体+見た目置き換え2体。
+  // 素材にアニメーションは無いため外側モーションで作り込む
+  // (ユーザー指示「技モーション等も凝って欲しい」)。待機・通常攻撃・
+  // とくぎ(支援/攻撃の粒)・ぼうぎょ・被弾・倒れ方まで素材の食べ物らしさに
+  // 寄せる。攻撃時間・当たる瞬間・数値は不変。
+  // スイカバー: しゃりしゃり二段跳びで割りに行く。待機は小刻みに跳ね、
+  //   とくぎは跳ね上げ、被弾は潰れて弾む。粒は赤い種の噴水。
+  'スイカバーの精': { signatureMotion: 'jump', swingSharp: true, flavor: 'doubleHop', flavorAmp: 1.25, idleStyle: 'hopSteps', idleSpeed: 1.25, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'squash', hitAmp: 1.15, defendStyle: 'dip', supportStyle: 'hop', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xff5a6e, fxCountMult: 1.3, fxSpeed: 1.15, fxSpin: 1.4, boltShape: 'tetra' },
+  // 抹茶アイス: とろけるようにゆらゆら。待機はゆっくり sway、回復とくぎは
+  //   おじぎして波打つ、被弾は潰れて溶けかける。粒は抹茶色が集まる。
+  '抹茶アイスの精': { signatureMotion: 'wobble', flavor: 'wave', flavorAmp: 1.2, idleStyle: 'sway', idleSpeed: 0.7, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'squash', hitAmp: 1.2, defendStyle: 'dip', supportStyle: 'bow', fxShape: 'cone', fxPattern: 'converge', fxColor: 0x8fbf5a, fxCountMult: 1.2, fxSpeed: 0.8, fxSpin: 0.7, boltShape: 'cone' },
+  // どら焼き: 皿ごと重く跳んであんこプレス。待機はうなずき、バフとくぎは
+  //   ぴょんと跳ねて応援、被弾は潰れる。粒は焼き色の球が散る。
+  'どら焼きぼうや': { signatureMotion: 'bodyslam', swingSharp: true, flavor: 'bowDip', flavorAmp: 1.15, idleStyle: 'nod', idleSpeed: 0.9, idleAmp: 1.1, armStyle: 'both', hitStyle: 'squash', hitAmp: 1.1, defendStyle: 'brace', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter', fxColor: 0xe8a34e, fxCountMult: 1.25, fxSpeed: 1.0, fxSpin: 1.1, boltShape: 'sphere' },
+  // カステラ: ふわふわ転がって伸びる。待機は縦に伸び縮み、回復とくぎは
+  //   揺れて香りを送る、被弾はしなって戻る。粒は四角い欠片が波打つ。
+  'カステラぼうや': { signatureMotion: 'roll', flavor: 'stretch', flavorAmp: 1.2, idleStyle: 'stretchIdle', idleSpeed: 0.85, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.1, defendStyle: 'crouch', supportStyle: 'sway', fxShape: 'box', fxPattern: 'wave', fxColor: 0xf2d492, fxCountMult: 1.15, fxSpeed: 0.9, fxSpin: 0.9, boltShape: 'box' },
   // 2026/12/19 ライブラリ素材ボス8体: 内蔵クリップだけでは単一クリップ素材
   // (タコス/アレパ/バーガー/イカ)が同じに見えるため、外側モーションを
   // キャラごとに固定して差を作る(ユーザー指示「キャラごとそれぞれちがうように」)。
@@ -8471,6 +8489,47 @@ function updateAttackMotions() {
         return;
       }
       const s = baseScale * (1 - t);
+      // 2026/12/19 追加: Sketchfab素材6体は倒れ方もそれぞれ変える
+      // (480msの長さは不変。スイカバー=後ろへ倒れて潰れる/抹茶アイス=
+      // 溶けて広がる/どら焼き=皿ごと横へ滑って回る/カステラ=横へ転がる/
+      // たい焼き=きりもみ/団子=串ごと回る)。
+      const defeatName = mesh.userData.characterMotionProfile && mesh.userData.characterMotionProfile.name;
+      if (defeatName === 'スイカバーの精' || defeatName === '抹茶アイスの精' || defeatName === 'どら焼きぼうや'
+        || defeatName === 'カステラぼうや' || defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者'
+        || defeatName === 'みたらし団子三兄弟' || defeatName === 'ごまみたらし団子三兄弟') {
+        const e = 1 - Math.pow(1 - t, 2);
+        if (defeatName === 'スイカバーの精') {
+          mesh.rotation.x = -1.25 * e; mesh.position.y = 0.45 * Math.sin(t * Math.PI);
+          mesh.scale.set(s * (1 + t * 0.35), s * (1 - t * 0.45), s * (1 + t * 0.35));
+        } else if (defeatName === '抹茶アイスの精') {
+          mesh.rotation.z = Math.sin(t * Math.PI * 3) * 0.18 * (1 - t);
+          mesh.scale.set(s * (1 + t * 0.9), s * (1 - t * 0.85), s * (1 + t * 0.9));
+        } else if (defeatName === 'どら焼きぼうや') {
+          mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 2;
+          mesh.position.x = bx + Math.sin(t * Math.PI) * 0.5; mesh.position.y = 0.18 * Math.sin(t * Math.PI);
+          mesh.scale.set(s, s * (1 - t * 0.5), s);
+        } else if (defeatName === 'カステラぼうや') {
+          mesh.rotation.z = 1.35 * e; mesh.position.x = bx + e * 0.55;
+          mesh.scale.set(s * (1 - t * 0.2), s, s);
+        } else if (defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者') {
+          mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 5;
+          mesh.rotation.z = Math.sin(t * Math.PI * 4) * 0.5 * (1 - t);
+          mesh.position.y = 0.65 * Math.sin(t * Math.PI); mesh.scale.set(s, s, s);
+        } else {
+          mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 4;
+          mesh.rotation.x = Math.sin(t * Math.PI * 2) * 0.4 * (1 - t);
+          mesh.position.y = 0.4 * Math.sin(t * Math.PI); mesh.scale.set(s, s, s);
+        }
+        (da.matState || (da.mats || []).map((m: any) => ({ m, opacity: 1 })))
+          .forEach((st: any) => { st.m.opacity = st.opacity * (1 - t); });
+        if (t >= 1) {
+          delete mesh.userData.defeatAnim;
+          const idx = defeatingModels.indexOf(mesh);
+          if (idx !== -1) defeatingModels.splice(idx, 1);
+          if (typeof da.onComplete === 'function') da.onComplete();
+        }
+        return;
+      }
       // 2026/12/09 追加: 倒れ方もキャラごとに変える(回る向き・跳ね・潰れ)
       const defeatProfile: any = mesh.userData.characterMotionProfile || null;
       const defeatSpin = defeatProfile && defeatProfile.spinDir === -1 ? -1 : 1;

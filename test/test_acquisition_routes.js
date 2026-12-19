@@ -3,7 +3,7 @@
  *
  * 入手経路監査 (content-audit-audit-routes.md) で見つかった死に経路・不整合の
  * 再発防止として、品目ごとに入手経路が実在することを機械的に固定する。
- *  (a) 捕獲可能種82種すべてに到達可能な入手経路が1つ以上ある
+ *  (a) 捕獲可能種86種すべてに到達可能な入手経路が1つ以上ある
  *      (出現テーブル・進化の素種・合体・加入のいずれか)
  *  (b) 家具39種すべてが入手プールまたは付与トリガーに含まれる
  *      (コンプリート判定対象は黄金の図鑑台を除く38種。みはらし台は撤去済み)
@@ -101,7 +101,7 @@ function sliceBlock(src, startMarker, endMarker) {
   return e < 0 ? src.slice(s) : src.slice(s, e);
 }
 
-/* 敵種98種 */
+/* 敵種102種 */
 const enemyTypes = enemyTypesSrc.split(/\n\s*\{ name: '/).slice(1).map((p) => {
   const name = p.split("'")[0];
   const head = p.slice(0, 700);
@@ -163,11 +163,11 @@ const shipPartMinStage = {};
 }
 
 /* ============================================================
-   (a) 捕獲可能種82種の入手経路
+   (a) 捕獲可能種86種の入手経路
    ============================================================ */
 console.log('\n[(a) 種族の入手経路]');
 {
-  check('敵種は98種・捕獲可能は82種', enemyTypes.length === 98 && capturable.length === 82,
+  check('敵種は102種・捕獲可能は86種', enemyTypes.length === 102 && capturable.length === 86,
     `types=${enemyTypes.length} capturable=${capturable.length}`);
 
   const routes = new Map(); // idx -> Set(routeLabel)
@@ -230,7 +230,7 @@ console.log('\n[(a) 種族の入手経路]');
   for (const idx of Object.values(bossMap)) addRoute(idx, '合体');
 
   const missing = capturable.filter((t) => !routes.has(t.idx) || routes.get(t.idx).size === 0);
-  check('捕獲可能82種すべてに入手経路が1つ以上ある', missing.length === 0,
+  check('捕獲可能86種すべてに入手経路が1つ以上ある', missing.length === 0,
     missing.map((t) => `${t.idx}:${t.name}`).join(', '));
   check('捕獲可能種は全て catchMod > 0', capturable.every((t) => t.catchMod > 0),
     capturable.filter((t) => !(t.catchMod > 0)).map((t) => t.name).join(','));

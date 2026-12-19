@@ -155,6 +155,12 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 - "Pumpkin Knight" by Skeletal_raven_arts (https://sketchfab.com/3d-models/none-103d6bd48c4f4255a7e4fd960ac0b296), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
 - "Cute Ghost - Animated (Idle, Wave, Scared)" by Arsyuta777 (https://sketchfab.com/3d-models/cute-ghost-animated-idle-wave-scared-e50bb17a19d849c590bac5d66779a6c9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
 - Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified
+- "watermelin" by LanaGre (https://sketchfab.com/3d-models/watermelin-dc6f7a47fdf84d18a88cdcad728a8cf2), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- "Kawaiicecream" by DogOnAKeyboard (https://sketchfab.com/3d-models/kawaiicecream-98d60aa30b484fdd80db7f3d097ffde4), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- "Taiyaki" by patrakeevasveta (https://sketchfab.com/3d-models/taiyaki-a8ca187f40504b9084b9052c569e5122), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- "Dango" by Voyage (https://sketchfab.com/3d-models/dango-34e0cb9038da4e1b86fdd40fdd6ff111), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- "dorayaki" by BuuMya (https://sketchfab.com/3d-models/dorayaki-926b53a3423d4dc4834c2196fe6c9e79), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- "Castella Cake (Low Poly)" by ditovirnantio (https://sketchfab.com/3d-models/castella-cake-low-poly-5a739414f7014608a9f432f8749dd3f3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - 効果音：Kenney（https://www.kenney.nl/）
 - Three.js：MIT ライセンス（`js/vendor/LICENSE-three.txt`）

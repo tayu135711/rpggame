@@ -584,6 +584,9 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // 2026/12/17 追加: 鏡餅=お菓子(乳製品枠)、えびにぎり=魚介、たまごにぎり=卵(乳製品枠)。
   'かがみもちさま': FOOD_CATEGORY.DAIRY, 'えびにぎり坊や': FOOD_CATEGORY.SEAFOOD,
   'たまごにぎり坊や': FOOD_CATEGORY.DAIRY,
+  // 2026/12/19 追加: スイカバー=果物、アイス・和菓子・焼き菓子=お菓子(乳製品枠)。
+  'スイカバーの精': FOOD_CATEGORY.FRUIT, '抹茶アイスの精': FOOD_CATEGORY.DAIRY,
+  'どら焼きぼうや': FOOD_CATEGORY.DAIRY, 'カステラぼうや': FOOD_CATEGORY.DAIRY,
 };
 
 /** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */

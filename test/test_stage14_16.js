@@ -91,7 +91,7 @@ for (const no of [14, 15, 16]) {
 console.log('\n[ステージ17の菌王: 形態変化 + 麹の精]');
 const KIN = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
 check('ENEMY_TYPES の52〜55番が 菌王3段階 + 麹の精', KIN.every((n, i) => names[52 + i] === n) && names[55] === '麹の精', names.slice(52, 56).join(','));
-check('敵は全部で98種(ライブラリ素材ボス8種を含む)', names.length === 98, String(names.length));
+check('敵は全部で102種(ライブラリ素材ボス8種+Sketchfab新種4種を含む)', names.length === 102, String(names.length));
 for (const n of KIN) {
   const blk = typesSrc.slice(typesSrc.indexOf(`{ name: '${n}'`), typesSrc.indexOf(`{ name: '${n}'`) + 600);
   check(`${n} はつかまえられない(uncatchable)`, /uncatchable: true/.test(blk));

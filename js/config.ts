@@ -1736,6 +1736,11 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'かがみもちさま':       { role: 'buff', name: '新年のめでたい号令', atkBuffMult: 1.25, defBuffMult: 0.85, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを上げ、うけるダメージを 3ターンへらす' },
   'えびにぎり坊や':       { role: 'attack', name: 'ぷりぷりえびラッシュ', dmgMult: 1.35, mpCost: 10, effectElement: 'water', motion: 'jump', desc: '単体に ぷりぷりの連続こうげき' },
   'たまごにぎり坊や':     { role: 'heal', name: 'ふんわり玉子ケア', healPct: 0.5, target: 'single', targetKind: 'alive', mpCost: 9, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  // 2026/12/19 追加: Sketchfab素材の新種4体の専用とくぎ。
+  'スイカバーの精':       { role: 'attack', name: 'しゃりしゃりスイカ割り', dmgMult: 1.35, mpCost: 10, effectElement: 'water', motion: 'jump', desc: '単体に しゃりしゃりの冷たい一撃' },
+  '抹茶アイスの精':       { role: 'heal', name: 'ほろにが抹茶ケア', healPct: 0.42, target: 'single', targetKind: 'alive', mpCost: 6, effectElement: 'nature', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  'どら焼きぼうや':       { role: 'buff', name: 'あんこの応援', atkBuffMult: 1.2, buffTurns: 3, target: 'all', mpCost: 8, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
+  'カステラぼうや':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 5, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/12/19 追加: ライブラリ素材ボス8体の専用とくぎ(旧ボスと同じ数値・役割)。
   'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'いか大将':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
@@ -2707,6 +2712,12 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'かがみもちさま':         { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
   'えびにぎり坊や':         { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'たまごにぎり坊や':       { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  // Sketchfab素材の新種。アイス2体は溶けやすい消費期限型で短め、
+  // どら焼き・カステラは焼き菓子で賞味期限型。
+  'スイカバーの精':         { deadlineType: 'use',  bestBeforeMs: 15 * MINUTE_MS, useByMs: 40 * MINUTE_MS },
+  '抹茶アイスの精':         { deadlineType: 'use',  bestBeforeMs: 15 * MINUTE_MS, useByMs: 40 * MINUTE_MS },
+  'どら焼きぼうや':         { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  'カステラぼうや':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
 };
 
 /* ---------------------------------------------------------
@@ -4075,9 +4086,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
  * 雑魚として紛れ込むバグがあった。増援も必ず「今いるステージの雑魚」から選ぶようにする。
  */
 const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
-  1: [0, 2, 3, 4, 5],
-  2: [6, 7, 8, 87], // 87=かがみもちさま(2026/12/17 GLB新種、和菓子)
-  3: [10, 11, 12, 86], // 86=アボカドの精(2026/12/14 Mint新種、野菜・果物)
+  1: [0, 2, 3, 4, 5, 101], // 101=カステラぼうや(2026/12/19 Sketchfab新種、ケーキ)
+  2: [6, 7, 8, 87, 99, 100], // 87=かがみもちさま、99=抹茶アイスの精・100=どら焼きぼうや(2026/12/19 Sketchfab新種、和菓子)
+  3: [10, 11, 12, 86, 98], // 86=アボカドの精、98=スイカバーの精(2026/12/19 Sketchfab新種、フルーツ)
   // 2026/12/09 変更(監視監査): 1種だけだったため、カニマンと水しぶきの分身を加えた。
   // プール平均は HP81.3/攻撃15.3 で、S3帯(74前後)とS5帯(79.2)のあいだに収まる。
   4: [14, 11, 12],

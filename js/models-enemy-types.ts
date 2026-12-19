@@ -665,6 +665,22 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateDesc: 'わたあめの腕で二度なぎ払う',
     allyUltimateDesc: 'わたあめの腕で二度なぎ払う。こんらんさせる',
     evolvedName: '虹色わたあめおばけ', evolvedBuild: buildCottonCandyGhost },
+  // --- Sketchfab CC BY 4.0 素材の新種(idx 98〜101) 2026/12/19 ---
+  // スイカバー・抹茶アイス・どら焼き・カステラ(models-food-glb.ts)。
+  // 全素材アニメーション無しのためボス枠には置かず、テーマの合うステージの
+  // 通常枠に配置。数値は出現ステージの帯に合わせた
+  // (ステージ1: HP32〜44/攻撃5〜8、ステージ2: HP50〜58/攻撃9〜11、
+  //  ステージ3: HP65〜74/攻撃12〜15)。進化形は無し。
+  // 出現: スイカバー=ステージ3(フルーツ)、抹茶アイス・どら焼き=ステージ2(和菓子)、
+  // カステラ=ステージ1(ケーキ)。
+  { name: 'スイカバーの精', color: 0xff5a6e, build: buildSuikabarSprite, baseHp: 68, atk: 13, catchMod: 1.15, element: 'water',
+    fleeResistance: 0.25, moveName: 'しゃりしゃりスイカ割り' },
+  { name: '抹茶アイスの精', color: 0x8fbf5a, build: buildMatchaIceSprite, baseHp: 56, atk: 11, catchMod: 1.1, element: 'nature',
+    fleeResistance: 0.25, moveName: 'ほろにが抹茶プレス' },
+  { name: 'どら焼きぼうや', color: 0xe8a34e, build: buildDorayakiBoy, baseHp: 58, atk: 10, catchMod: 1.1, element: 'fire',
+    fleeResistance: 0.3, moveName: 'あんこプレス' },
+  { name: 'カステラぼうや', color: 0xf2d492, build: buildCastellaBoy, baseHp: 44, atk: 8, catchMod: 1.15, element: 'light',
+    fleeResistance: 0.2, moveName: 'ふわふわカステラプレス' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

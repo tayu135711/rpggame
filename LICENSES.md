@@ -172,6 +172,55 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記：Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified
 
+### Sketchfab CC BY 4.0 素材6点（3Dキャラクターモデル、2026-12-19追加）
+
+- スイカバー：作者 LanaGre、素材 "watermelin"（スイカバーの精、
+  `images/models/food-glb/watermelin.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/watermelin-dc6f7a47fdf84d18a88cdcad728a8cf2 。
+  確認日 2026-12-19（Sketchfab公開API・ページでCC Attributionを確認）。
+  改変：テクスチャ縮小による軽量化（約41KB→約19KB）、大きさ・向きの調整（modified）。
+  素材自体に顔があるため顔は足していない。
+  クレジット表記："watermelin" by LanaGre (https://sketchfab.com/3d-models/watermelin-dc6f7a47fdf84d18a88cdcad728a8cf2), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- 抹茶アイス：作者 DogOnAKeyboard、素材 "Kawaiicecream"（抹茶アイスの精、
+  `images/models/food-glb/matcha-ice.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/kawaiicecream-98d60aa30b484fdd80db7f3d097ffde4 。
+  確認日 2026-12-19（Sketchfab公開API・ページでCC Attributionを確認）。
+  改変：テクスチャ縮小による軽量化（約398KB→約40KB）、大きさ・向きの調整（modified）。
+  素材自体に顔があるため顔は足していない。
+  クレジット表記："Kawaiicecream" by DogOnAKeyboard (https://sketchfab.com/3d-models/kawaiicecream-98d60aa30b484fdd80db7f3d097ffde4), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- たい焼き：作者 patrakeevasveta、素材 "Taiyaki"（たい焼き忍者・特上たい焼き忍者の見た目、
+  `images/models/food-glb/taiyaki.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/taiyaki-a8ca187f40504b9084b9052c569e5122 。
+  確認日 2026-12-19（Sketchfab公開APIでCC Attributionを確認）。
+  改変：テクスチャ縮小による軽量化（約26.9MB→約0.25MB）、大きさ・向きの調整（modified）。
+  目・模様は素材のまま使い、顔は足していない。
+  クレジット表記："Taiyaki" by patrakeevasveta (https://sketchfab.com/3d-models/taiyaki-a8ca187f40504b9084b9052c569e5122), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- 団子：作者 Voyage、素材 "Dango"（みたらし団子三兄弟・ごまみたらし団子三兄弟の見た目、
+  `images/models/food-glb/dango.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/dango-34e0cb9038da4e1b86fdd40fdd6ff111 。
+  確認日 2026-12-19（Sketchfab公開APIでCC Attributionを確認）。
+  改変：3玉それぞれへの目・口の追加、大きさ・向きの調整（modified）。
+  クレジット表記："Dango" by Voyage (https://sketchfab.com/3d-models/dango-34e0cb9038da4e1b86fdd40fdd6ff111), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- どら焼き：作者 BuuMya、素材 "dorayaki"（どら焼きぼうや、
+  `images/models/food-glb/dorayaki.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/dorayaki-926b53a3423d4dc4834c2196fe6c9e79 。
+  確認日 2026-12-19（Sketchfab公開APIでCC Attributionを確認）。
+  改変：テクスチャ縮小による軽量化（約4.2MB→約0.75MB）、
+  目・口・頬の追加、大きさ・向きの調整（modified）。
+  クレジット表記："dorayaki" by BuuMya (https://sketchfab.com/3d-models/dorayaki-926b53a3423d4dc4834c2196fe6c9e79), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- カステラ：作者 ditovirnantio、素材 "Castella Cake (Low Poly)"（カステラぼうや、
+  `images/models/food-glb/castella.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/castella-cake-low-poly-5a739414f7014608a9f432f8749dd3f3 。
+  確認日 2026-12-19（Sketchfab公開APIでCC Attributionを確認）。
+  改変：テクスチャ縮小による軽量化（約481KB→約109KB）、
+  目・口・頬の追加、大きさ・向きの調整（modified）。
+  クレジット表記："Castella Cake (Low Poly)" by ditovirnantio (https://sketchfab.com/3d-models/castella-cake-low-poly-5a739414f7014608a9f432f8749dd3f3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
 ### モーション付きボス素材8点（3Dキャラクターモデル、2026-12-19追加）
 
 - ジンジャーブレッド将軍：作者 aimee、素材 "Gingerbread Man"（ステージ2ボス「ジンジャーブレッド将軍」、

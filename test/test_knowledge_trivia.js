@@ -40,7 +40,7 @@ function sentenceCount(text) {
   return text.split('。').filter((s) => s.trim().length > 0).length;
 }
 
-check('豆知識バンクが122件ある', KNOWLEDGE_BANK.length === 122, `件数=${KNOWLEDGE_BANK.length}`);
+check('豆知識バンクが126件ある', KNOWLEDGE_BANK.length === 126, `件数=${KNOWLEDGE_BANK.length}`);
 
 // ---------- 長さと文数 ----------
 const over100 = KNOWLEDGE_BANK.filter((e) => e.content.length > 100);

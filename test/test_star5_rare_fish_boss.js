@@ -44,7 +44,7 @@ check('通しプレイの☆5期待値は約14個(変更前約35個)', totalAfte
 
 // --- あら煮大王 ---
 check('ENEMY_TYPES にあら煮大王がいる', typesSrc.includes("name: 'あら煮大王'"));
-check('あら煮大王は idx80・龍は idx81(全98種)', (typesSrc.match(/\{ name: '/g) || []).length === 98);
+check('あら煮大王は idx80・龍は idx81(全102種)', (typesSrc.match(/\{ name: '/g) || []).length === 102);
 check('STAGE_BOSS_TYPE_IDX[105] = 80', /105: 80/.test(cfgSrc));
 check('強さはステージ9相当(HP300/攻撃30)、仲間時はボス級へ引き上げ', typesSrc.includes('baseHp: 300, captureBaseHp: 334, atk: 30'));
 check('必殺はうらみの大波(dispel)', typesSrc.includes("ultimateEffect: 'dispel'") && typesSrc.includes('うらみの大波'));
@@ -55,10 +55,10 @@ check('証はあら煮大王の王冠ヒレ(idは互換のため据え置き)', 
 check('固定ドロップと星5表にあら煮大王がある', genSrc.includes("'あら煮大王':             { name: 'あら煮の王冠ヒレ'") && genSrc.includes("'あら煮大王':             { name: 'あら煮の黄金ヒレ'"));
 check('図鑑の説明(ロア)がある', loreSrc.includes("'あら煮大王': ["));
 check('勝利後の会話があら煮大王', storySrc.includes("name: 'あら煮大王', text: '……魚を 大切に 食べるなら"));
-check('つかまえられる種は82種になる(74+ライブラリ素材ボス8種)', (() => {
+check('つかまえられる種は86種になる(74+ライブラリ素材ボス8種)', (() => {
   const names = [...typesSrc.matchAll(/\{ name: '([^']+)'/g)].map(m => m[1]);
   const uncatchable = (typesSrc.match(/uncatchable: true/g) || []).length;
-  return names.length - uncatchable === 82;
+  return names.length - uncatchable === 86;
 })());
 
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);

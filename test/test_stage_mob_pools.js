@@ -2,7 +2,7 @@
  * test_stage_mob_pools.js — ステージ9・10の敵割り当て固定 (2026/12/10 追加)
  *
  * 目的: STAGE_MOB_TYPE_IDX のステージ9・10がステージ8のパン系のままだった問題を
- * 直し、変更後の割り当て・強さ帯・捕獲可能な全74種の入手経路・図鑑の出現ステージと
+ * 直し、変更後の割り当て・強さ帯・捕獲可能な全82種の入手経路・図鑑の出現ステージと
  * 推奨Lv表示が真実を語ることを固定する。
  *
  * 実行: node test/test_stage_mob_pools.js
@@ -113,9 +113,9 @@ check(scaledMedianHp(10) === 168 && scaledMedianHp(10) >= scaledMedianHp(8) * 0.
 check(avgAtk(9) >= 19 && avgAtk(10) >= 20,
   `平均攻撃力はステージ9=${avgAtk(9).toFixed(1)} / ステージ10=${avgAtk(10).toFixed(1)} で前後ステージの帯に収まる`);
 
-console.log('=== 捕獲可能な全74種の入手経路 ===');
+console.log('=== 捕獲可能な全82種の入手経路 ===');
 const capturable = ENEMY_TYPES.map((t, i) => ({ ...t, idx: i })).filter((t) => !t.uncatchable);
-check(capturable.length === 74, `捕獲可能な種は74種 (実際 ${capturable.length})`);
+check(capturable.length === 82, `捕獲可能な種は82種 (実際 ${capturable.length})`);
 const sources = new Set();
 for (const pool of Object.values(POOLS)) for (const i of pool) sources.add(i);
 for (const i of Object.values(CFG.STAGE_BOSS_TYPE_IDX)) sources.add(i);

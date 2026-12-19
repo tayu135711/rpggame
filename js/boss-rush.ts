@@ -25,23 +25,23 @@ const BOSS_RUSH_TOTAL_FIGHTS = 20;
 /** 20連戦の相手。typeIdx は ENEMY_TYPES の添字、originStage は登場演出・BGM・複数回攻撃の帯に使う出身ステージ */
 const BOSS_RUSH_LINEUP: Array<{ typeIdx: number; originStage: number }> = [
   { typeIdx: 1,  originStage: 1 },   // 1: バースデーケーキ王
-  { typeIdx: 9,  originStage: 2 },   // 2: 羊羹将軍
+  { typeIdx: 90, originStage: 2 },   // 2: ジンジャーブレッド将軍
   { typeIdx: 13, originStage: 3 },   // 3: マスクメロン将軍
   { typeIdx: 15, originStage: 4 },   // 4: ケガ二マン
-  { typeIdx: 17, originStage: 5 },   // 5: 海の精霊
-  { typeIdx: 23, originStage: 6 },   // 6: うに大王
-  { typeIdx: 29, originStage: 7 },   // 7: 溶岩ステーキ王
-  { typeIdx: 35, originStage: 8 },   // 8: 大あくびフランスパン将軍
+  { typeIdx: 91, originStage: 5 },   // 5: いか大将
+  { typeIdx: 92, originStage: 6 },   // 6: クラーケン大王
+  { typeIdx: 93, originStage: 7 },   // 7: タコスファイター
+  { typeIdx: 94, originStage: 8 },   // 8: アレパファイター
   { typeIdx: 36, originStage: 9 },   // 9: カニ衛兵隊長・壱
   { typeIdx: 37, originStage: 9 },   // 10: カニ衛兵隊長・弐
   { typeIdx: 38, originStage: 9 },   // 11: カニ衛兵隊長・参
   { typeIdx: 39, originStage: 9 },   // 12: カニロード
-  { typeIdx: 40, originStage: 11 },  // 13: おにぎりロード(直接指定を目標値へ差し替え)
+  { typeIdx: 95, originStage: 11 },  // 13: バーガーファイター(直接指定を目標値へ差し替え)
   { typeIdx: 41, originStage: 12 },  // 14: マロンライダー
   { typeIdx: 42, originStage: 13 },  // 15: ダークモンブラン
   { typeIdx: 45, originStage: 14 },  // 16: キーンとひめ
-  { typeIdx: 48, originStage: 15 },  // 17: 高野豆腐将軍
-  { typeIdx: 51, originStage: 16 },  // 18: 龍のひげ飴の精
+  { typeIdx: 96, originStage: 15 },  // 17: パンプキンナイト
+  { typeIdx: 97, originStage: 16 },  // 18: わたあめおばけ
   { typeIdx: 66, originStage: 3 },   // 19: ムキムキマン
   { typeIdx: 68, originStage: 17 },  // 20: 菌王(仮の姿から3形態変化を1戦として扱う)
 ];
@@ -281,8 +281,8 @@ function spawnBossRushFight(fightIndex: number): void {
   (enemy as any).bossRushFight = fightIndex + 1;
   (enemy as any).bossRushHpBoost = boost.hpMult;
   (enemy as any).bossRushAtkBoost = boost.atkMult;
-  if (entry.typeIdx === 40) {
-    // おにぎりロード: ステージ11の直接指定(HP6000/攻撃52)ではなく目標値へ寄せる
+  if (entry.typeIdx === 95) {
+    // バーガーファイター: ステージ11の直接指定(HP6000/攻撃52)ではなく目標値へ寄せる
     const targetHp = bossRushTargetHp(fightIndex);
     const targetAtk = bossRushTargetAtk(fightIndex);
     enemy.type = Object.assign({}, enemy.type, { baseHp: targetHp, atk: targetAtk });

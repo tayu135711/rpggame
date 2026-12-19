@@ -1568,7 +1568,7 @@ function setupStage6Floor2(): void {
     }
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
-      label: 'うに大王が 待ちうけている……！ すすみますか？',
+      label: 'クラーケン大王が 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 

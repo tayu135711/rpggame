@@ -3242,7 +3242,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
     // 2026/12/11 追加(ボス捕獲の案内): ボスの種は再戦で捕獲できることを図鑑でも知らせる
     const bossSpeciesIdx = new Set<number>([
       ...(typeof STAGE_BOSS_TYPE_IDX !== 'undefined' ? Object.values(STAGE_BOSS_TYPE_IDX) : []),
-      36, 37, 38, 40, 81, 82, // ステージ9の衛兵隊長3種・ステージ11のおにぎりロード・裏ボス龍/ゴーレム
+      36, 37, 38, 40, 81, 82, 9, 17, 23, 29, 35, 48, 51, 95, // 衛兵隊長・中ボスの旧ボス・バーガーファイター・裏ボス
     ]);
     const bossCatchHint = (!type.uncatchable && bossSpeciesIdx.has(idx))
       ? '<div class="dex-detail-catch-tip">ボスは 1回 たおしたあとの再戦で 弁当につめられるよ</div>'

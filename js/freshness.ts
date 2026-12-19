@@ -514,6 +514,10 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, '毒きのこ': FOOD_CATEGORY.DAIRY,
   '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'みたらし団子三兄弟': FOOD_CATEGORY.DAIRY,
   '羊羹将軍': FOOD_CATEGORY.DAIRY,
+  // 2026/12/19: ライブラリ素材ボス(種類は正体に合わせる。バーガー/わたあめは個別弱点のため入れない)
+  'ジンジャーブレッド将軍': FOOD_CATEGORY.DAIRY, 'いか大将': FOOD_CATEGORY.SEAFOOD,
+  'クラーケン大王': FOOD_CATEGORY.SEAFOOD, 'タコスファイター': FOOD_CATEGORY.MEAT,
+  'アレパファイター': FOOD_CATEGORY.BREAD, 'パンプキンナイト': FOOD_CATEGORY.FRUIT,
   // ステージ3: フルーツ — 赤痢菌イメージ、下痢中心ですばやさ低下
   'いちごスライム': FOOD_CATEGORY.FRUIT, 'パイナップル鎧武者': FOOD_CATEGORY.FRUIT,
   'ぶどう妖精トリオ': FOOD_CATEGORY.FRUIT, 'マスクメロン将軍': FOOD_CATEGORY.FRUIT,

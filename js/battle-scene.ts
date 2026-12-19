@@ -3264,6 +3264,8 @@ function placeBattleModels(): void {
       // 2026/12/16 追加: 海の生物ボス 海苔塩ポセイドンは横幅(長い腕)が大きいため、
       // 通常ボスの幅上限で潰れないよう専用の高さ・幅上限で大きく見せる(数値・判定は不変)
       const isBehemoth = !!e.type && e.type.name === ((window as any).BEHEMOTH_TYPE_NAME || '海苔塩ポセイドン');
+      // 2026/12/19: クラーケン大王は触手の横幅が大きいため幅上限を広げる
+      const isKraken = !!e.type && e.type.name === 'クラーケン大王';
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
@@ -3272,7 +3274,7 @@ function placeBattleModels(): void {
       const rawHeight = bounds.max.y - bounds.min.y;
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
-      const isGiantBoss = isBossType && !!e.isBoss && !!e.type && e.type.name === 'おにぎりロード';
+      const isGiantBoss = isBossType && !!e.isBoss && !!e.type && (e.type.name === 'おにぎりロード' || e.type.name === 'バーガーファイター');
       // 2026/12/13追加: 裏ボスおこげ龍も巨大化する(長い胴体が通常ボスの
       // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
       const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');
@@ -3298,7 +3300,7 @@ function placeBattleModels(): void {
       const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
-      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isBehemoth ? 4.6 : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
+      const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isBehemoth ? 4.6 : isKraken ? 3.4 : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
       const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);

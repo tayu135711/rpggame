@@ -801,7 +801,7 @@ function renderSkillChoiceList(): void {
       + `<span class="skill-choice-name">${escapeHtml(c.skill.name)}</span>`
       + `<span class="skill-choice-target">${getSkillTargetLabel(c.skill)}</span>`
       + (procLabel ? `<span class="skill-choice-proc">${escapeHtml(procLabel)}</span>` : '')
-      + `<span class="skill-choice-mp">MP ${cost === null ? '-' : cost}</span>`
+      + `<span class="skill-choice-mp">MP ${cost === null ? '-' : cost}${short ? '・MP不足' : ''}</span>`
       + `</button>`;
   }).join('');
   skillPanelListEl.querySelectorAll('button[data-skill-choice]').forEach((btn: Element) => {
@@ -864,9 +864,15 @@ function renderSkillPanel(): void {
   if (skillPanelMpEl) skillPanelMpEl.textContent = skill.mimic && !mimicRec
     ? `ひつようMP: - （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`
     : `ひつようMP: ${mpCost} （のこりMP: ${Math.floor(activeFighter.mp || 0)}）`;
-  if (btnSkillUse) btnSkillUse.disabled = notEnoughMp || nutritionBlocked;
+  if (btnSkillUse) {
+    btnSkillUse.disabled = notEnoughMp || nutritionBlocked;
+    btnSkillUse.textContent = notEnoughMp ? `MP不足（あと${Math.max(0, mpCost - Math.floor(activeFighter.mp || 0))}）`
+      : nutritionBlocked ? nutritionBlockedReason.replace(/^ ※/, '') + 'で つかえない' : 'つかう';
+  }
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.classList.toggle('has-choices', !!skillPanelListEl && skillPanelListEl.style.display !== 'none' && skillPanelListEl.innerHTML !== '');
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
   renderSkillChoiceList();
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.classList.toggle('has-choices', !!skillPanelListEl && skillPanelListEl.style.display !== 'none' && skillPanelListEl.innerHTML !== '');
 }
 
 if (btnSkill) {

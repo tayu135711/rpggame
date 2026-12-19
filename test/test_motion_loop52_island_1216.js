@@ -61,8 +61,8 @@ const block = at > 0 ? css.slice(at) : '';
   // loop53島でタブ/カテゴリ/個数切替自体には一覧の入り(.18秒)を付けたため、
   // ここでは「買った行の印(just-bought)を切替・入店・売却で再生しない」形に追随
   check('2 タブ/カテゴリ/個数切替・入店・売却では買った行を再生しない',
-    shop.includes("itemShopTab = 'buy';  renderItemShopList(undefined, changed);")
-    && shop.includes('shopBuyQty = next; renderItemShopList(undefined, changed);')
+    shop.includes("itemShopScreen = 'buy';")
+    && shop.includes('shopBuyQty = Number((btn as HTMLElement).dataset.qty) || 1; renderItemShopList(undefined, true);')
     && shop.includes("diamondShopTab = 'buy';  renderDiamondShopList(undefined, changed);")
     && (shop.match(/renderItemShopList\(\);/g) || []).length >= 2);
 }

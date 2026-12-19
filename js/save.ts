@@ -2988,7 +2988,9 @@ function refreshConflictBackupEntry(): void {
       return;
     }
     if (summaryEl) {
-      summaryEl.textContent = `別の続きが選ばれたときに残した控えがあります。\n控えの続き: ${summarizeSaveDataForConfirm(state.data)}`;
+      // 2026/12/20: 要約を短くし、低い横画面でもスクロールなしに収める
+      // (詳しい説明と両方の続きは確認ダイアログで出す)
+      summaryEl.textContent = `もうひとつの続き: ${summarizeSaveDataForConfirm(state.data)}`;
     }
     if (btn) btn.style.display = '';
   } catch (err) { /* 表示だけなので無視する */ }

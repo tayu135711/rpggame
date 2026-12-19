@@ -313,4 +313,17 @@ check('740x300でもセーブタブが収まるよう折りたたみ見出しの
   assert.match(css, /#file-backup-details summary, #white-screen-diagnostics-details summary \{ padding: 0 !important; \}/);
 });
 
+check('控えがあるときも740x360/300でセーブタブがスクロールなしに収まる形になっている', () => {
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  // 要約と「もうひとつの続きに戻す」を横並びにして縦積みのはみ出しをなくす
+  assert.match(css, /#conflict-backup-entry \{ display: flex; align-items: center; gap: 8px; \}/);
+  assert.match(css, /#btn-restore-conflict-backup \{[^}]*flex: 0 0 150px; min-height: 40px;/);
+  // 740x300では控えがあるときだけ冒頭説明を畳む
+  assert.match(css, /#cloud-settings-section:has\(> #conflict-backup-entry:not\(\[style\*="none"\]\)\) > p \{ display: none; \}/);
+  // 要約文は短く保つ(詳しい説明は確認ダイアログ側)
+  const save = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
+  assert.match(save, /もうひとつの続き: \$\{summarizeSaveDataForConfirm\(state\.data\)\}/);
+  assert.ok(!save.includes('別の続きが選ばれたときに残した控えがあります'));
+});
+
 console.log(`メニューUIのテスト: ${passed}件 合格 / 0件 不合格`);

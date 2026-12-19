@@ -2053,7 +2053,7 @@ function cloudPromptIssueCode(message: string): void {
     noLabel: 'あとで',
     initialFocus: 'no',
     keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
-    onYes: () => { void cloudIssueCode(); },
+    onYes: () => { cloudMaybePracticeBeforeIssue(() => { void cloudIssueCode(); }); },
     onNo: () => { /* あとで */ },
   });
 }
@@ -2508,12 +2508,81 @@ function cloudShowCodeDialog(code: string): void {
       return;
     }
     navigator.clipboard.writeText(code).then(
-      () => showToast('コピーしました'),
+      () => { showToast('コピーしました'); savedCheck.checked = true; syncClose(); },
       () => showToast('コピーできませんでした。コードを メモしてください'),
     );
   });
+  // 2026/12/19 採点対応: コピーもメモもせず閉じてコードを失う事故への歯止め。
+  // 「控えた」確認にチェックするまで「とじる」を押せない(コピー成功で自動チェック)。
+  const savedLabel = document.createElement('label');
+  savedLabel.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:40px;margin-top:10px;cursor:pointer;';
+  const savedCheck = document.createElement('input');
+  savedCheck.type = 'checkbox';
+  savedCheck.id = 'cloud-code-saved-check';
+  savedCheck.style.cssText = 'width:22px;height:22px;flex:0 0 auto;';
+  const savedText = document.createElement('span');
+  savedText.textContent = 'コードをコピーした／メモした';
+  savedLabel.append(savedCheck, savedText);
   const closeBtn = cloudModalButton('とじる', () => modal.remove());
-  modal.body.append(note, codeEl, copyBtn, closeBtn);
+  closeBtn.id = 'cloud-code-close';
+  const syncClose = () => { closeBtn.disabled = !savedCheck.checked; };
+  savedCheck.addEventListener('change', syncClose);
+  syncClose();
+  modal.body.append(note, codeEl, copyBtn, savedLabel, closeBtn);
+}
+
+// 2026/12/19 採点対応: 引き継ぎの実習。説明を読むだけにせず、練習コードを
+// 実際に手で入力して手順を一度体験できる形にする。本物の発行・確定は消費せず、
+// 練習コードはサーバーへ送らない。済んだかどうかは端末内だけに覚え、
+// 2回目以降は自動では出さない(設定のボタンからいつでも見直せる)。
+const CLOUD_PRACTICE_CODE = 'RENS-HUU0-1234-5678';
+const CLOUD_PRACTICE_SEEN_KEY = 'kuutabi-transfer-practice-seen';
+function cloudPracticeSeen(): boolean {
+  try { return localStorage.getItem(CLOUD_PRACTICE_SEEN_KEY) === '1'; } catch (err) { return false; }
+}
+function cloudMarkPracticeSeen(): void {
+  try { localStorage.setItem(CLOUD_PRACTICE_SEEN_KEY, '1'); } catch (err) { /* noop */ }
+}
+function cloudOpenPracticeDialog(onDone: (() => void) | null): void {
+  const modal = cloudBuildModal('引き継ぎの練習');
+  modal.body.id = 'cloud-practice-dialog';
+  const note = document.createElement('p');
+  note.textContent = '練習です。本物のコードは発行されません。下の練習コードを、新しい端末で入力するつもりで打ってみてください。';
+  const codeEl = document.createElement('div');
+  codeEl.id = 'cloud-practice-code';
+  codeEl.textContent = '練習コード：' + CLOUD_PRACTICE_CODE;
+  codeEl.style.cssText = 'font-size:22px;letter-spacing:1px;text-align:center;margin:12px 0;font-weight:bold;';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'cloud-practice-input';
+  input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
+  input.autocomplete = 'off';
+  input.autocapitalize = 'characters';
+  input.setAttribute('autocorrect', 'off');
+  input.spellcheck = false;
+  input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
+  const result = document.createElement('p');
+  result.id = 'cloud-practice-result';
+  result.style.cssText = 'min-height:1.6em;margin:8px 0 0;';
+  const finish = () => { cloudMarkPracticeSeen(); modal.remove(); if (onDone) onDone(); };
+  const checkBtn = cloudModalButton('入力できたか確かめる', () => {
+    if (cloudNormalizeTransferCode(input.value) === CLOUD_PRACTICE_CODE) {
+      result.textContent = 'できました。本物も同じ手順です。コードは180日間・1回だけ使えて、新しく発行すると前のコードは使えなくなります。人に見せないでください。';
+      checkBtn.textContent = 'わかった';
+      checkBtn.onclick = finish;
+    } else {
+      result.textContent = '練習コードと違います。ハイフンはあってもなくても大丈夫です。もう一度打ってみてください。';
+    }
+  });
+  checkBtn.id = 'cloud-practice-check';
+  const skipBtn = cloudModalButton(onDone ? '練習をとばす' : 'とじる', finish);
+  skipBtn.id = 'cloud-practice-close';
+  modal.body.append(note, codeEl, input, result, checkBtn, skipBtn);
+  input.focus();
+}
+function cloudMaybePracticeBeforeIssue(onProceed: () => void): void {
+  if (cloudPracticeSeen()) { onProceed(); return; }
+  cloudOpenPracticeDialog(onProceed);
 }
 
 function cloudOpenRedeemDialog(): void {
@@ -2693,7 +2762,12 @@ function cloudRefreshDisplayName(): void {
   }).catch(() => { /* noop */ });
 }
 
+let cloudSettingsWired = false;
 function cloudWireSettingsButtons(): void {
+  // 設定を開くたびに呼ばれても配線は1回だけ(タイトルの設定アイコンから
+  // 直接開いた場合も発行・練習ボタンが効くようにするため)
+  if (cloudSettingsWired) return;
+  cloudSettingsWired = true;
   const startBtn = document.getElementById('btn-cloud-start');
   if (startBtn) startBtn.addEventListener('click', () => {
     if (cloudState.deviceId || cloudState.transferred) return;
@@ -2728,10 +2802,12 @@ function cloudWireSettingsButtons(): void {
   const issueBtn = document.getElementById('btn-cloud-issue-code');
   if (issueBtn) issueBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
-    cloudPromptIssueCode('引き継ぎコードを発行しますか？');
+    cloudMaybePracticeBeforeIssue(() => cloudPromptIssueCode('引き継ぎコードを発行しますか？'));
   });
   const redeemBtn = document.getElementById('btn-cloud-redeem');
   if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
+  const practiceBtn = document.getElementById('btn-cloud-practice');
+  if (practiceBtn) practiceBtn.addEventListener('click', () => cloudOpenPracticeDialog(null));
   const nameBtn = document.getElementById('btn-cloud-display-name');
   if (nameBtn) nameBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }

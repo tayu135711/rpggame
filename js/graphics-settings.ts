@@ -467,6 +467,8 @@ function gfxOpenSettings(): void {
   gfxRefreshSettingsUi();
   // 2026/12/15 修正(セーブ夜間点検): 表示名の取得は設定画面を開いたときだけにする
   const cs = (window as any).CloudSave;
+  // タイトルの設定アイコンから直接開いた場合も発行・練習ボタンが効くよう配線する(1回だけ)
+  if (cs && typeof cs.wireSettings === 'function') cs.wireSettings();
   if (cs && typeof cs.refreshDisplayName === 'function') cs.refreshDisplayName();
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');

@@ -327,6 +327,25 @@ async function dismissCodePromptIfAny() {
   }
 }
 const cloudState = () => JSON.parse(window.localStorage.getItem('kuutabi_cloud_v1') || '{}');
+// 2026/12/19 採点対応: 初回発行前の引き継ぎ実習をとばす/コード表示は控えた確認をしてから閉じる
+async function skipPracticeIfAny() {
+  await waitFor('引き継ぎの練習', async () => !!document.getElementById('cloud-practice-dialog'));
+  check('初回発行前に引き継ぎの練習が出る', document.body.textContent.includes('練習コード：'));
+  document.getElementById('cloud-practice-close').click();
+}
+function shownCode() {
+  const el = document.getElementById('cloud-code-close');
+  const text = el && el.closest('.modal-overlay') ? el.closest('.modal-overlay').textContent : '';
+  const m = text.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
+  return m ? m[0] : null;
+}
+function closeCodeDialog() {
+  const checkEl = document.getElementById('cloud-code-saved-check');
+  const closeEl = document.getElementById('cloud-code-close');
+  check('コード表示は控えた確認まで閉じられない', !!checkEl && !!closeEl && closeEl.disabled === true);
+  if (checkEl) { checkEl.checked = true; checkEl.dispatchEvent(new window.Event('change')); }
+  if (closeEl) closeEl.click();
+}
 const localSave = () => window.localStorage.getItem('capture_rpg_save_v1');
 
 function makeSave(coins) {
@@ -417,13 +436,14 @@ function makeProgressedSave() {
 
   // 引き継ぎコード発行（設定ボタン経由）
   document.getElementById('btn-cloud-issue-code').click();
+  await skipPracticeIfAny();
   await clickConfirm(true);
-  await waitFor('コード表示', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-  const codeMatch = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
+  await waitFor('コード表示', async () => !!document.getElementById('cloud-code-close'));
+  const codeMatch = shownCode() ? [shownCode()] : null;
   check('引き継ぎコードが表示される', !!codeMatch, document.body.textContent.slice(0, 200));
   const code = codeMatch[0];
   // コード表示モーダルを閉じる
-  [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+  closeCodeDialog();
 
   // 別端末をシミュレート: クラウド状態とローカルセーブを消して復旧する
   window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -450,9 +470,9 @@ function makeProgressedSave() {
     // 現在の端末(同期済み)で新しいコードを発行する
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await waitFor('コード表示(取り込み失敗テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-    const code2 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    await waitFor('コード表示(取り込み失敗テスト)', async () => !!document.getElementById('cloud-code-close'));
+    const code2 = shownCode();
+    closeCodeDialog();
 
     // 別端末をシミュレートし、取り込みのGETを1回だけ失敗させる
     window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -521,7 +541,7 @@ function makeProgressedSave() {
     await clickConfirm(true);
     await waitFor('同期後のコード表示', async () => window.fetch.counts.issue > issuesBefore);
     check('同期できればコードを発行できる', window.fetch.counts.issue > issuesBefore);
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    closeCodeDialog();
     await dismissCodePromptIfAny();
   }
 
@@ -551,9 +571,9 @@ function makeProgressedSave() {
     // 同期済みの状態でコードを発行し、その後サーバー側だけ初期状態にする
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await waitFor('コード表示(進行度確認テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-    const code3 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    await waitFor('コード表示(進行度確認テスト)', async () => !!document.getElementById('cloud-code-close'));
+    const code3 = shownCode();
+    closeCodeDialog();
     const putInitial = await directPut(makeSave(0));
     check('サーバー側を初期状態にできる', putInitial.status === 200, `status=${putInitial.status}`);
     // ローカルは進行済みセーブにする(同期はさせない)
@@ -1146,9 +1166,9 @@ function makeProgressedSave() {
   if (!useReal && window.fetch.failNextSaveGet) {
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await waitFor('コード表示(revision一致テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-    const code4 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    await waitFor('コード表示(revision一致テスト)', async () => !!document.getElementById('cloud-code-close'));
+    const code4 = shownCode();
+    closeCodeDialog();
 
     // 引き継ぎ先端末: 自前の登録で revision 1 まで同期しておく
     window.localStorage.removeItem('kuutabi_cloud_v1');

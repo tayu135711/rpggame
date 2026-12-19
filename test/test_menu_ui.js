@@ -184,14 +184,15 @@ check('設定画面のセーブまわりの文言に「クラウド」が残っ�
   assert.ok(!details.textContent.includes('クラウド'), 'ファイル折りたたみに「クラウド」が残っている');
   assert.match(cloud.textContent, /セーブの引き継ぎ/);
 });
-check('設定の並び: あそびやすさ→セーブの引き継ぎ→バックアップ→サウンド', () => {
+check('設定の並び: あそびやすさ→サウンド→画質→セーブの引き継ぎ→バックアップ', () => {
   const modal = document.querySelector('#audio-settings-modal');
   const heads = [...modal.querySelectorAll('.settings-heading')].map(h => h.textContent.trim());
   const iPlay = heads.indexOf('あそびやすさ');
   const iCloud = heads.indexOf('セーブの引き継ぎ');
   const iFile = heads.indexOf('くわしい人向けのバックアップ');
   const iSound = heads.indexOf('サウンド');
-  assert.ok(iPlay >= 0 && iPlay < iCloud && iCloud < iFile && iFile < iSound, '設定セクションの並びが想定と違う: ' + heads.join(','));
+  const iGfx = heads.indexOf('画質');
+  assert.ok(iPlay >= 0 && iPlay < iSound && iSound < iGfx && iGfx < iCloud && iCloud < iFile, '設定セクションの並びが想定と違う: ' + heads.join(','));
   assert.ok(!modal.textContent.includes('GAME SETTINGS'), '英語の飾り見出しが残っている');
 });
 check('自動保存の開始ボタンが設定にある(初期は隠れている)', () => {
@@ -227,12 +228,33 @@ check('セーブ読み込み成功時にタイトル/島の表示を更新する
   assert.match(main, /btn-audio-settings-close[\s\S]{0,200}refreshTitleSaveButtons/);
 });
 // ---- 2026/12/19 厳し目評価(設定・引き継ぎ・スマホ横持ち) ----
-check('設定タブは「あそぶ」と「セーブ」で、あそびかた(ヘルプ)と混ざらない', () => {
+check('設定タブは「あそぶ」「画質」「セーブ」の3つで、あそびかた(ヘルプ)と混ざらない', () => {
   const tabs = [...document.querySelectorAll('#settings-tabs .cooking-tab')].map(t => t.textContent.trim());
-  assert.deepEqual(tabs, ['あそぶ', 'セーブ']);
+  assert.deepEqual(tabs, ['あそぶ', '画質', 'セーブ']);
+});
+check('画質セクションは画質タブ、あそびやすさとサウンドはあそぶタブにある', () => {
+  const panelOf = (label) => document.querySelector(`#audio-settings-modal [aria-label="${label}"]`)?.dataset.settingsPanel;
+  assert.equal(panelOf('画質'), 'gfx');
+  assert.equal(panelOf('あそびやすさとサウンド'), 'play');
+  assert.equal(panelOf('セーブの引き継ぎ'), 'save');
+});
+check('引き継ぎの練習ボタンがセーブタブにある', () => {
+  const btn = document.querySelector('#btn-cloud-practice');
+  assert.ok(btn, '#btn-cloud-practice がない');
+  assert.match(btn.textContent, /引き継ぎの練習をする/);
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /cloudOpenPracticeDialog/);
+  assert.match(cloud, /練習コード：/);
+  assert.match(cloud, /cloudMaybePracticeBeforeIssue/);
+});
+check('コード表示は控えた確認チェックまで閉じられない', () => {
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /cloud-code-saved-check/);
+  assert.match(cloud, /コードをコピーした／メモした/);
+  assert.match(cloud, /closeBtn\.disabled = !savedCheck\.checked/);
 });
 check('セーブタブの主操作(発行・引き継ぐ)が状態表示・表示名より先にある', () => {
-  const cloud = document.querySelector('#cloud-settings-section');
+  const cloud = document.querySelector('.settings-save-grid');
   const ids = [...cloud.querySelectorAll('button')].map(b => b.id);
   assert.ok(ids.indexOf('btn-cloud-issue-code') >= 0 && ids.indexOf('btn-cloud-issue-code') < ids.indexOf('btn-cloud-sync-now'), '発行ボタンが今すぐ保存より後にある: ' + ids.join(','));
   assert.ok(ids.indexOf('btn-cloud-redeem') < ids.indexOf('btn-cloud-display-name'), '引き継ぐボタンが表示名より後にある: ' + ids.join(','));

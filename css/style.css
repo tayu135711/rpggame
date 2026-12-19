@@ -21101,6 +21101,55 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   font-size: 13px; font-weight: 900; color: var(--c-amber-200); cursor: pointer;
 }
 
+/* 2026/12/19 採点対応: 設定を「あそぶ/画質/セーブ」の3タブにし、各タブを
+   スマホ横持ち740x360でスクロールなしに収める。あそぶは2列グリッド、
+   セーブは主操作と折りたたみを左右に分け、状態・表示名のボタン幅をそろえる。
+   数値・判定・報酬・解放条件・セーブ形式は変えない */
+.settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.settings-grid-heading { grid-column: 1 / -1; }
+.settings-grid .gfx-row { margin-top: 6px; padding: 6px 8px; grid-template-columns: minmax(84px, 34%) 1fr; gap: 8px; }
+.settings-grid .gfx-seg { flex-wrap: nowrap; gap: 5px; }
+.settings-grid .gfx-seg button { min-height: 40px; padding: 2px 6px; }
+.settings-grid .audio-setting-row { margin-top: 6px; padding: 6px 10px; }
+.settings-grid .gfx-label { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+@media (min-width: 761px) and (min-height: 521px) {
+  #audio-settings-box { padding: 18px 32px; max-height: calc(100dvh - 24px); }
+}
+.settings-save-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 0 18px; align-items: start; }
+.settings-save-grid > #cloud-settings-section { grid-row: span 3; }
+.save-state-row { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 10px; }
+.save-state-row .btn { width: 100%; }
+#btn-cloud-practice { width: 100%; min-height: 40px; }
+#cloud-settings-section summary { min-height: 40px; display: flex; align-items: center; }
+#audio-settings-box .settings-scroll { scrollbar-gutter: auto; }
+@media (max-height: 520px) {
+  /* 見出しはタブと重なるため低高さでは出さず、項目の高さを稼ぐ */
+  #audio-settings-box .appearance-heading { display: none; }
+  #settings-tabs { margin: 0 0 2px; }
+  #audio-settings-box > .audio-settings-close { margin-top: 4px; }
+  #audio-settings-box { padding: 8px 16px 8px; }
+  .settings-heading { margin-top: 4px; font-size: 12px; }
+  .settings-grid { grid-template-columns: repeat(3, 1fr); gap: 3px 10px; }
+  .settings-grid-heading { display: none; }
+  .settings-grid .gfx-row { grid-template-columns: 54px 1fr; gap: 3px; margin-top: 0; padding: 0 3px; }
+  .settings-grid .gfx-label { font-size: 11px; line-height: 1.15; }
+  .settings-grid .gfx-label small { display: none; }
+  .settings-grid .gfx-seg { flex-wrap: nowrap; gap: 3px; }
+  .settings-grid .gfx-seg button { min-height: 40px; padding: 1px 2px; font-size: 11px; line-height: 1.15; }
+  .settings-grid .audio-setting-row { grid-template-columns: 44px 1fr 36px; gap: 6px; margin-top: 0; padding: 1px 6px; }
+  .settings-save-grid { grid-template-columns: 1.15fr .85fr; gap: 0 14px; }
+  #cloud-settings-section .settings-heading { display: none; }
+  #cloud-settings-section summary, #file-backup-details summary,
+  #white-screen-diagnostics-details summary { min-height: 40px; display: flex; align-items: center; padding: 0; }
+  .save-state-row { grid-template-columns: 1fr 128px; margin-top: 6px; }
+  #btn-cloud-practice { margin-top: 6px !important; }
+  #cloud-settings-section > p { margin: 0 0 6px !important; line-height: 1.35 !important; }
+  .settings-save-side details { margin-top: 4px !important; }
+  #cloud-settings-section details { margin-top: 4px !important; }
+  .gfx-presets { margin-top: 6px; }
+  .gfx-preset-btn { padding: 6px; min-height: 52px; }
+}
+
 /* 2026/12/18 スマホ横持ち点検(740x300): ブラウザ表示で高さが減った場合の見切れ修正 */
 @media (orientation: landscape) and (max-height: 340px) {
   #village-shop-modal .vt-shop-box > div:nth-child(2) { display: none; }

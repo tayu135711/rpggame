@@ -1,6 +1,8 @@
 /*
   冷蔵庫・期限印字・カビ感染・ラッピングのコアロジック回帰テスト (2026/12/18)
-  - 棚3段×6体=18体/ページ、ページ送りで未配置が残らない(中段→下段→上段の順)
+  - 棚3段×4体=12体/ページ、ページ送りで未配置が残らない(中段→下段→上段の順)
+  - 旧セーブ(各段6体)の slot 4/5 は同じ段へ読み替え、12体/ページでもカビ隣判定が正しい
+  - ラッピング実習は初回だけ・飛ばせる・本番判定を消費しない(静的チェック)
   - カビ感染は同じページ・同じ段の左右隣のみ。ラップ中は感染源にならず、連鎖しない
   - ラッピング判定は大成功15%/成功55%/失敗30%で1キャラ1回だけ
   - 棚倍率(上1.2/中1.0/下0.7)とラップ倍率(成功0.7/大成功0.4)が鮮度減りに掛かる
@@ -58,7 +60,7 @@ const config = read('js/config.ts');
 const mainTs = read('src/main.ts');
 const islandStage = read('js/island-stage.ts');
 const pkg = JSON.parse(read('package.json'));
-check('棚は各段6体', config.includes('const FRIDGE_SHELF_CAP = 6;'));
+check('棚は各段4体=12体/ページ', config.includes('const FRIDGE_SHELF_CAP = 4;'));
 check('棚倍率は上1.2/中1.0/下0.7', config.includes('FRIDGE_SHELF_DECAY_MULTS') && config.includes('[1.2, 1.0, 0.7]'));
 check('ラップ判定は大成功15%/成功55%', config.includes('const WRAP_GREAT_RATE = 0.15;') && config.includes('const WRAP_SUCCESS_RATE = 0.55;'));
 check('ラップ上乗せは成功+5%/大成功+10%', config.includes('{ success: 0.05, great: 0.10 }'));
@@ -82,11 +84,37 @@ check('感染は島の外から戻ったときだけ(開き直し・つづきか
 check('初回案内はユーザーがボックスへ切り替えたときだけ(復元時の再描画で保存しない)',
   read('js/island-dex.ts').includes('if (justSwitched && typeof storyFlags'));
 check('このテストが npm test に入っている', (pkg.scripts.test || '').includes('test/test_fridge_wrap_1218.js'));
+{
+  const dex = read('js/island-dex.ts');
+  const shelfHtml = dex.slice(dex.indexOf('function renderFridgeShelfHtml'), dex.indexOf('window.changeFridgePage'));
+  check('棚の大成功は✨だけ(棚マスに大成功の文字なし)',
+    shelfHtml.includes('✨') && !shelfHtml.includes('>大成功<') && !shelfHtml.includes("'大成功'"));
+  check('印の行/名前の行に分かれ、✓確認済み・？・ラップ中が出る',
+    shelfHtml.includes('fridge-marks') && shelfHtml.includes('✓ 確認済み')
+    && shelfHtml.includes('fridge-slot-name') && shelfHtml.includes('ラップ中'));
+  check('段の左端は上あたたかい/中ふつう/下いちばん冷える',
+    dex.includes("['上', '中', '下']") && dex.includes("['あたたかい', 'ふつう', 'いちばん冷える']"));
+  check('ページ送りは◀ 1 / N ページ ▶、とじるは棚の上段',
+    shelfHtml.includes('◀') && shelfHtml.includes('▶') && shelfHtml.includes('ページ')
+    && shelfHtml.includes('fridge-close-btn') && shelfHtml.includes('パーティには うつらない'));
+  check('実習は初回だけ挟み、済みフラグは storyFlags.seenWrapPractice',
+    dex.includes('seenWrapPractice') && dex.includes('judgeWrapWithPractice')
+    && dex.includes('openWrapPracticeReview'));
+  check('実習は練習用で本番判定を消費せず、飛ばせる',
+    dex.includes('練習おにぎり') && dex.includes('本番の判定は使わない')
+    && dex.includes('data-practice-skip') && dex.includes('大成功15%／成功55%／失敗30%'));
+  const help = read('index.html');
+  check('あそびかたから実習を見直せて、確率明記と一致する',
+    help.includes('ラッピングの実習を見る') && help.includes('大成功15%／成功55%／失敗30%'));
+  const css = read('css/style.css');
+  check('アイコンは740x360で約42px・1280x720で約85pxのclamp',
+    css.includes('--fridge-icon: clamp(34px, 11.8vmin, 85px)'));
+}
 
 // ---------- fridge.ts を実コードで読み込む ----------
 const sandbox = {
   console,
-  FRIDGE_SHELF_CAP: 6,
+  FRIDGE_SHELF_CAP: 4,
   FRIDGE_SHELF_COUNT: 3,
   FRIDGE_SHELF_DECAY_MULTS: [1.2, 1.0, 0.7],
   WRAP_GREAT_RATE: 0.15,
@@ -145,18 +173,60 @@ console.log('[自動配置・ページ送り]');
   const box = Array.from({ length: 20 }, (_, i) => makeFighter(`なかま${i}`));
   const placed = autoPlaceFridge(box);
   check('20体全員が配置される(未配置が残らない)', placed === 20 && box.every((f) => f.fridgeShelf !== null));
-  check('最初は中段から順に埋まる', box.slice(0, 6).every((f) => f.fridgePage === 0 && f.fridgeShelf === 1));
-  check('次は下段、その次は上段',
-    box.slice(6, 12).every((f) => f.fridgePage === 0 && f.fridgeShelf === 2)
-    && box.slice(12, 18).every((f) => f.fridgePage === 0 && f.fridgeShelf === 0));
-  check('19体目からは次のページの中段', box[18].fridgePage === 1 && box[18].fridgeShelf === 1 && box[19].fridgeSlot === 1);
+  check('最初は中段から順に埋まる(各段4体)', box.slice(0, 4).every((f) => f.fridgePage === 0 && f.fridgeShelf === 1));
+  check('次は下段、その次は上段で1ページ12体',
+    box.slice(4, 8).every((f) => f.fridgePage === 0 && f.fridgeShelf === 2)
+    && box.slice(8, 12).every((f) => f.fridgePage === 0 && f.fridgeShelf === 0));
+  check('13体目からは次のページの中段', box[12].fridgePage === 1 && box[12].fridgeShelf === 1 && box[13].fridgeSlot === 1);
   const keys = new Set(box.map((f) => `${f.fridgePage}:${f.fridgeShelf}:${f.fridgeSlot}`));
   check('配置位置が重ならない', keys.size === 20);
+  check('全員 slot 0-3 に収まる', box.every((f) => f.fridgeSlot >= 0 && f.fridgeSlot <= 3));
   // 既存配置は動かさず、重なりは置き直す
   const a = makeFighter('A', { fridgePage: 0, fridgeShelf: 2, fridgeSlot: 3 });
   const b = makeFighter('B', { fridgePage: 0, fridgeShelf: 2, fridgeSlot: 3 });
   autoPlaceFridge([a, b]);
   check('既存配置は維持し、重なった方は別のマスへ', a.fridgeSlot === 3 && !(b.fridgePage === 0 && b.fridgeShelf === 2 && b.fridgeSlot === 3));
+}
+
+// ---------- 旧配置(各段6体)の読み替え ----------
+console.log('[旧配置の読み替え]');
+{
+  // 旧セーブ: 1ページ18体(各段 slot 0-5)が満杯
+  const old = [];
+  for (let shelf = 0; shelf < 3; shelf++) {
+    for (let slot = 0; slot < 6; slot++) {
+      old.push(makeFighter(`旧${shelf}-${slot}`, { fridgePage: 0, fridgeShelf: shelf, fridgeSlot: slot }));
+    }
+  }
+  autoPlaceFridge(old);
+  check('旧18体全員が配置され、slot 0-3 に収まる',
+    old.every((f) => f.fridgeSlot >= 0 && f.fridgeSlot <= 3 && f.fridgePage !== null));
+  check('読み替えでも段は保たれる(鮮度倍率が変わらない)',
+    old.every((f, i) => f.fridgeShelf === Math.floor(i / 6)));
+  check('slot 0-3 の子は元の場所のまま',
+    old.filter((f, i) => i % 6 < 4).every((f, j) => f.fridgePage === 0));
+  const keys = new Set(old.map((f) => `${f.fridgePage}:${f.fridgeShelf}:${f.fridgeSlot}`));
+  check('読み替え後も配置が重ならない', keys.size === 18);
+  check('あふれた6体は次のページへ(各段2体ずつ)',
+    old.filter((f) => f.fridgePage === 1).length === 6
+    && [0, 1, 2].every((shelf) => old.filter((f) => f.fridgePage === 1 && f.fridgeShelf === shelf).length === 2));
+  // 読み替え前でも段の倍率は効く(ロード時のオフライン劣化対策)
+  const legacyBottom = makeFighter('旧下段', { fridgePage: 0, fridgeShelf: 2, fridgeSlot: 5 });
+  check('読み替え前の旧配置でも下段倍率0.7', fridgeShelfDecayMult(legacyBottom) === 0.7);
+  // 12体/ページでのカビ隣判定: 段の端(slot3)のカビは slot2 だけ、次ページ slot0 にはうつらない
+  const edgeMold = makeFighter('端カビ', { molded: true, fridgePage: 0, fridgeShelf: 1, fridgeSlot: 3 });
+  const edgeNeighbor = makeFighter('端の隣', { fridgePage: 0, fridgeShelf: 1, fridgeSlot: 2 });
+  const nextPage = makeFighter('次ページ先頭', { fridgePage: 1, fridgeShelf: 1, fridgeSlot: 0 });
+  const infectedEdge = spreadFridgeMold([edgeMold, edgeNeighbor, nextPage]);
+  check('12体/ページ: 端のカビは同じ段の隣だけ、次ページにはうつらない',
+    infectedEdge.length === 1 && edgeNeighbor.molded && !nextPage.molded);
+  // 旧配置のカビ(slot5)も読み替え後に隣へうつる
+  const legacyMold = makeFighter('旧カビ', { molded: true, fridgePage: 0, fridgeShelf: 2, fridgeSlot: 5 });
+  const legacyNeighbor = makeFighter('旧隣', { fridgePage: 0, fridgeShelf: 2, fridgeSlot: 0 });
+  const infectedLegacy = spreadFridgeMold([legacyMold, legacyNeighbor]);
+  check('旧配置のカビは読み替え後に同じ段の隣へうつる',
+    legacyMold.fridgeShelf === 2 && legacyMold.fridgeSlot <= 3
+    && infectedLegacy.length === 1 && legacyNeighbor.molded);
 }
 
 // ---------- 倍率 ----------
@@ -254,7 +324,7 @@ console.log('[カビ感染]');
   check('ラップ中のカビは感染源にならない',
     isFridgeMoldSource(wrappedMold) === false
     && spreadFridgeMold([wrappedMold, neighbor]).length === 0 && !neighbor.molded);
-  const lonely = makeFighter('孤立カビ', { molded: true, fridgePage: 0, fridgeShelf: 0, fridgeSlot: 5 });
+  const lonely = makeFighter('孤立カビ', { molded: true, fridgePage: 0, fridgeShelf: 0, fridgeSlot: 3 });
   check('隣がいなければうつらない', spreadFridgeMold([lonely]).length === 0);
   // 腐らない仲間(タケオ等)は感染先にならず、反対側の隣へうつる
   const mold2 = makeFighter('カビ元2', { molded: true, fridgePage: 0, fridgeShelf: 1, fridgeSlot: 1 });
@@ -334,6 +404,10 @@ console.log('[セーブ v7→v8]');
     && restored.wrapResult === 'great' && restored.wrapped === true
     && restored.maxHp === 110 && restored.atk === 22,
     `maxHp=${restored.maxHp} atk=${restored.atk}`);
+  check('旧slot4の配置は復元で消えず、読み替えで同じ段に収まる', (() => {
+    autoPlaceFridge([restored]);
+    return restored.fridgeShelf === 2 && restored.fridgeSlot >= 0 && restored.fridgeSlot <= 3;
+  })());
   check('復元後にラップを外すと元のステータスに戻る',
     setFridgeWrapped(restored, false) === true && restored.maxHp === 100 && restored.atk === 20);
 

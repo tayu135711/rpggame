@@ -657,6 +657,7 @@ function deserializeMonster(
     isMukimukiAlly: !!data.isMukimukiAlly,
     // 2026/12/18 追加(冷蔵庫仕様 v8): 配置・期限印字・ラップを検証して復元する。
     // 壊れた値は未配置・未確認・未判定へ倒す(仲間自体は消さない)。
+    // slot 4/5 は旧配置(各段6体時代)として受け入れ、autoPlaceFridge が同じ段へ読み替える。
     ...(() => {
       const shelf = data.fridgeShelf, slot = data.fridgeSlot, page = data.fridgePage;
       const placed = Number.isInteger(shelf) && (shelf as number) >= 0 && (shelf as number) <= 2

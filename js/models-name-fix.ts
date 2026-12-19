@@ -878,13 +878,16 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       b.cx + b.w * 0.3, b.bottom + b.h * 0.3, b.cz - b.d * 0.15, [0, 0, 0.32]);
     // ふわふわの綿
     // 2026/12/19: 中心ずれ修正で体が中心に戻ると、綿が体の中に埋まって
-    // 見えなくなったため、体の前面寄りに置く
+    // 見えなくなったため、顔を避けて頭の周り・体の脇に置く
     const rand = nameFixRand(98);
-    for (let i = 0; i < 6; i++) {
+    const fluffSpots: Array<[number, number]> = [
+      [-0.42, 0.94], [0.42, 0.97], [-0.5, 0.68], [0.5, 0.65], [-0.24, 1.1], [0.27, 1.12],
+    ];
+    fluffSpots.forEach(([fx, fy]) => {
       nfSphere(g, 'cottonFluff', 0.14 + rand() * 0.08, ev ? 0xfff0f6 : 0xfbd3e4,
-        b.cx + (rand() * 2 - 1) * b.w * 0.36, b.bottom + b.h * (0.6 + rand() * 0.42), b.front - b.d * (0.16 + rand() * 0.12),
+        b.cx + fx * b.w, b.bottom + fy * b.h, b.front - b.d * 0.3,
         [1, 0.85, 0.85], { transparent: true, opacity: 0.92, roughness: 1 });
-    }
+    });
   },
 };
 

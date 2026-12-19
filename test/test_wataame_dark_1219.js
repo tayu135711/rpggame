@@ -115,7 +115,7 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
   check('買う個数は くすり・素材のカテゴリでだけ出る',
     shop.includes("itemShopCategory === 'recovery'") && shop.includes('買う個数（くすり・素材）'));
   const nameFix = read('js/models-name-fix.ts');
-  check('わたあめの綿は体の前面寄りにある', nameFix.includes('b.front - b.d * (0.16 + rand() * 0.12)'));
+  check('わたあめの綿は顔を避けて頭の周り・脇にある', nameFix.includes('fluffSpots'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

@@ -1454,6 +1454,40 @@ function buildMukimukiManNPC() {
     g.add(shoulder);
   });
 
+  // 2026/12/19 名前と見た目の小修正: 「ムキムキ」が伝わるよう胸・腕の
+  // 筋肉の盛り上がりを足す(名前は変えない)。大胸筋はタンクトップの上から
+  // 張り出す形、上腕二頭筋と前腕は腕の外側へ大きく盛る。
+  [-0.27, 0.27].forEach(ex => {
+    const pec = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10), tank);
+    pec.scale.set(1.05, 0.78, 0.62);
+    pec.position.set(ex, 1.13, 0.48);
+    pec.castShadow = true;
+    pec.userData.nameFixProp = 'mukimukiPec';
+    g.add(pec);
+  });
+  // 首から肩へかけての僧帽筋
+  const trap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.52, 0.3, 12), skin);
+  trap.scale.set(1.25, 1, 0.8);
+  trap.position.set(0, 1.3, -0.04);
+  trap.castShadow = true;
+  trap.userData.nameFixProp = 'mukimukiTrap';
+  g.add(trap);
+  [-1, 1].forEach(side => {
+    const biceps = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), skin);
+    biceps.scale.set(0.95, 1.3, 0.95);
+    biceps.position.set(side * 0.8, 1.0, 0.06);
+    biceps.rotation.z = side * -0.18;
+    biceps.castShadow = true;
+    biceps.userData.nameFixProp = 'mukimukiBiceps';
+    g.add(biceps);
+    const forearm = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skin);
+    forearm.scale.set(0.9, 1.25, 0.9);
+    forearm.position.set(side * 0.86, 0.68, 0.08);
+    forearm.castShadow = true;
+    forearm.userData.nameFixProp = 'mukimukiForearm';
+    g.add(forearm);
+  });
+
   // 4. 腕と手 (太い筋肉質の腕)
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.18, 0.62, 12), skin);
   armL.position.set(-0.72, 0.88, 0); armL.rotation.z = 0.2; armL.castShadow = true;

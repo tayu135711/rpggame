@@ -136,7 +136,7 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
     // 設定1: 所属ステージクリア(ムキムキマンは挑戦勝利=加入フラグ)
     if (typeof defeatStage[name] === 'number') sandbox.openedChestIds.add(`stage-cleared:${defeatStage[name]}`);
     if (name === 'ムキムキマン') sandbox.storyFlags.mukimukiJoined = true;
-    if (name === 'ロックチョコゴーレム') sandbox.storyFlags.stoneGolemDefeated = true;
+    if (name === 'ロックゴーレム') sandbox.storyFlags.stoneGolemDefeated = true;
     const afterFirst = unlocksOf(name);
     // 設定2: 代理(または本人)のボスをもう1回倒す / ムキムキマンはステージ17クリア
     if (typeof clearStageMap[name] === 'number') {

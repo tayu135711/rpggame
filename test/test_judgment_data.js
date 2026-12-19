@@ -82,7 +82,7 @@ console.log('\n[判断バッチ] 1. ステージ9以降の栄養テーブル補�
   // 種類(カテゴリ)の期待値
   const EXPECTED_CATEGORY = {
     'カニ衛兵隊長・壱': 'seafood', 'カニ衛兵隊長・弐': 'seafood', 'カニ衛兵隊長・参': 'seafood', 'カニロード': 'seafood',
-    'いちごかき氷の精': 'dairy', 'ソフトクリームスライム': 'dairy',
+    'いちごかき氷の精': 'dairy', 'ソフトクリームの精': 'dairy',
     '干し柿ゴーレム': 'fruit', 'するめん': 'seafood', '高野豆腐将軍': 'meat',
     '杏仁豆腐の精': 'dairy', '小籠包ボム': 'meat',
     '麹の精': 'dairy',
@@ -104,7 +104,7 @@ console.log('\n[判断バッチ] 1. ステージ9以降の栄養テーブル補�
   const EXPECTED_NUTRIENT = {
     'カニ衛兵隊長・壱': 'protein', 'カニ衛兵隊長・弐': 'protein', 'カニ衛兵隊長・参': 'protein', 'カニロード': 'mineral',
     'おにぎりロード': 'carb', 'マロンライダー': 'carb',
-    'いちごかき氷の精': 'carb', 'ソフトクリームスライム': 'fat', 'キーンとひめ': 'fat',
+    'いちごかき氷の精': 'carb', 'ソフトクリームの精': 'fat', 'キーンとひめ': 'fat',
     '干し柿ゴーレム': 'vitamin', 'するめん': 'protein', '高野豆腐将軍': 'protein',
     '杏仁豆腐の精': 'carb', '小籠包ボム': 'protein', '龍のひげ飴の精': 'carb',
     '麹の精': 'carb',

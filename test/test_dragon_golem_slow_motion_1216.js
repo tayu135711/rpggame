@@ -1,4 +1,4 @@
-// おこげ龍・ロックチョコゴーレムをゆっくり威厳のある動きにする回帰テスト
+// おこげ龍・ロックゴーレムをゆっくり威厳のある動きにする回帰テスト
 // (2026/12/16 ユーザー依頼)
 // - 常駐クリップ(待機・飛行・歩行・構え・咆哮)は遅くする
 // - 攻撃クリップ/長さ指定クリップは着弾・終了時刻を守るため速さを変えない
@@ -105,7 +105,7 @@ const strip = (code) => stripTypeScriptTypes(code);
   check('龍 外側待機 idleSpeed 0.45(周期約5.4秒)',
     be.includes("idleStyle: 'float', idleSpeed: 0.45, idleAmp: 1.2"));
   check('ゴーレム 外側待機 idleSpeed 0.42(周期約5.7秒)',
-    be.includes("'ロックチョコゴーレム': { idleStyle: 'stomp', idleSpeed: 0.42, idleAmp: 1.15 }"));
+    be.includes("'ロックゴーレム': { idleStyle: 'stomp', idleSpeed: 0.42, idleAmp: 1.15 }"));
   check('攻撃時間・着弾は不変(dragonClaw 1450ms・0.6)',
     be.includes("if (type === 'spin' || type === 'dragonClaw') return 1450;")
     && be.includes('dragonClaw: 0.6'));

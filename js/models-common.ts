@@ -2019,7 +2019,7 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (typeof (window as any).flushDragonPendingModels === 'function') (window as any).flushDragonPendingModels();
   // 2026/12/13 追加: Food_Monsters素材(models-food-monsters.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.foodMixer && typeof (window as any).updateFoodMonsterMixer === 'function') (window as any).updateFoodMonsterMixer(model, mixerMs);
-  // 2026/12/13 追加: 裏ボス ロックチョコゴーレム(models-stone-golem.ts)の動きを進める
+  // 2026/12/13 追加: 裏ボス ロックゴーレム(models-stone-golem.ts)の動きを進める
   if (model?.userData?.golemMixer && typeof (window as any).updateStoneGolemMixer === 'function') (window as any).updateStoneGolemMixer(model, mixerMs);
   // 2026/12/16 追加: 海の生物ボス 海苔塩ポセイドン(models-drowned-behemoth.ts)の動きを進める
   // 代替モデル(手組み)でも必殺技の重ね動きを出すため、ミキサーの有無ではなく目印で呼ぶ

@@ -22,7 +22,7 @@ const enemyTypes = read('js/models-enemy-types.ts');
 // 進化名と色の一致
 check('マスカット妖精トリオは黄緑へ寄せる', stage23.includes('0x9fd66a') && stage23.includes('buildGrapeFairyTrioEvolved'));
 check('金いくらの大群は金色へ寄せる', stage6.includes('0xffc93a') && stage6.includes('buildIkuraSwarmEvolved'));
-check('大とろにぎり坊やは淡いピンクへ寄せる', stage6.includes('0xf7b8c4') && stage6.includes('buildSakeNigiriKidEvolved'));
+check('ねぎとろ巻き坊やは淡いピンクへ寄せる', stage6.includes('0xf7b8c4') && stage6.includes('buildSakeNigiriKidEvolved'));
 check('さけにぎりの葉が切り身を隠さない', sculpt.includes('0.74, -0.14, 0.17'));
 
 // 確認ページが現行モデル全部を読める順になっている

@@ -512,21 +512,21 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   'チョコドロップ': FOOD_CATEGORY.DAIRY, 'バースデーケーキ王': FOOD_CATEGORY.DAIRY, 'ドーナツリング': FOOD_CATEGORY.DAIRY,
   '板チョコ': FOOD_CATEGORY.DAIRY, 'ダークモンブラン': FOOD_CATEGORY.DAIRY,
   'いちごタルト姫': FOOD_CATEGORY.DAIRY, '抹茶ロール': FOOD_CATEGORY.DAIRY, '毒きのこ': FOOD_CATEGORY.DAIRY,
-  '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'みたらし団子三兄弟': FOOD_CATEGORY.DAIRY,
+  '大福おばけ': FOOD_CATEGORY.DAIRY, 'たい焼き忍者': FOOD_CATEGORY.DAIRY, 'はなみ団子三兄弟': FOOD_CATEGORY.DAIRY,
   '羊羹将軍': FOOD_CATEGORY.DAIRY,
   // 2026/12/19: ライブラリ素材ボス(種類は正体に合わせる。バーガー/わたあめは個別弱点のため入れない)
   'ジンジャーブレッド将軍': FOOD_CATEGORY.DAIRY, 'ぷかぷかいか': FOOD_CATEGORY.SEAFOOD,
-  'クラーケン大王': FOOD_CATEGORY.SEAFOOD, 'タコスファイター': FOOD_CATEGORY.MEAT,
-  'アレパファイター': FOOD_CATEGORY.BREAD, 'パンプキンナイト': FOOD_CATEGORY.FRUIT,
+  'クラーケン大王': FOOD_CATEGORY.SEAFOOD, 'ブリトーファイター': FOOD_CATEGORY.MEAT,
+  'まるパンファイター': FOOD_CATEGORY.BREAD, 'パンプキンナイト': FOOD_CATEGORY.FRUIT,
   // ステージ3: フルーツ — 赤痢菌イメージ、下痢中心ですばやさ低下
   'いちごスライム': FOOD_CATEGORY.FRUIT, 'パイナップル鎧武者': FOOD_CATEGORY.FRUIT,
   'ぶどう妖精トリオ': FOOD_CATEGORY.FRUIT, 'マスクメロン将軍': FOOD_CATEGORY.FRUIT,
   // ステージ4・6: カニ・魚介 — 腸炎ビブリオイメージ、発症が早い(命中率低下)。
   // 実際に低温に弱い菌のため、冷蔵庫保存の劣化軽減効果を魚介だけ特に強くする(tickFreshness側で対応)
   'カニマン': FOOD_CATEGORY.SEAFOOD, 'ケガ二マン': FOOD_CATEGORY.SEAFOOD,
-  'さけにぎり坊や': FOOD_CATEGORY.SEAFOOD, 'たこやきボンバー': FOOD_CATEGORY.SEAFOOD,
+  'さけにぎり坊や': FOOD_CATEGORY.SEAFOOD, 'たこやき一舟ボンバー': FOOD_CATEGORY.SEAFOOD,
   'まぐろ一太刀': FOOD_CATEGORY.SEAFOOD, 'えびフライ兵士': FOOD_CATEGORY.SEAFOOD,
-  'いくらの大群': FOOD_CATEGORY.SEAFOOD, 'うに大王': FOOD_CATEGORY.SEAFOOD, 'あら煮大王': FOOD_CATEGORY.SEAFOOD,
+  'いくらの大群': FOOD_CATEGORY.SEAFOOD, 'うに大王': FOOD_CATEGORY.SEAFOOD, 'あおカニ大王': FOOD_CATEGORY.SEAFOOD,
   // ステージ7: 焼肉(肉類) — カンピロバクター/大腸菌イメージ、長引く・低確率で行動不能もあり
   'ハンバーグ小僧': FOOD_CATEGORY.MEAT, 'ぎょうざ忍者': FOOD_CATEGORY.MEAT, 'ニワトリ番長': FOOD_CATEGORY.MEAT,
   'うでぐるぐるソーセージ': FOOD_CATEGORY.MEAT, 'しゃぶしゃぶゆらり': FOOD_CATEGORY.MEAT, '溶岩ステーキ王': FOOD_CATEGORY.MEAT,
@@ -543,7 +543,7 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // (stomach.ts の食べボーナスの注記と test_eat_bonus.js の確認事項)。
   // 主な栄養(炭水化物)は stomach.ts 側に登録してあるので図鑑メモは正しく出る。
   // ステージ14: 氷のお菓子(乳製品・お菓子枠)
-  'いちごかき氷の精': FOOD_CATEGORY.DAIRY, 'ソフトクリームスライム': FOOD_CATEGORY.DAIRY,
+  'いちごかき氷の精': FOOD_CATEGORY.DAIRY, 'ソフトクリームの精': FOOD_CATEGORY.DAIRY,
   // ステージ15: 干し柿(果物)・するめ(魚介)・高野豆腐(大豆=「畑の肉」として肉の枠。
   // 豆腐の腐敗も細菌性なので肉の症状イメージと大きく矛盾しない。弱点ルール(肉→ビタミン)は
   // 将軍の個別指定(ビタミン)とも一致する)
@@ -576,10 +576,10 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // 2026/12/14 追加(仲間化、ユーザーの食材カテゴリ決定):
   // 龍=肉・魚介系(肉の枠)、ゆで卵=卵・乳製品(乳製品枠)、チーズケーキ=お菓子(乳製品枠)、
   // バタークロワッサン=パン(パン枠)、アボカド=野菜・果物(果物枠)。
-  // ロックチョコゴーレムは石で既存5分類に合わないため種類表に入れない
+  // ロックゴーレムは石で既存5分類に合わないため種類表に入れない
   // (たな卸し大佐と同じ扱い。弱点は stomach.ts の個別指定ミネラル、鮮度対象外)。
   'おこげ龍': FOOD_CATEGORY.MEAT,
-  'ゆでたまごぼうや': FOOD_CATEGORY.DAIRY, 'チーズケーキの精': FOOD_CATEGORY.DAIRY,
+  'ゆでたまご兄弟': FOOD_CATEGORY.DAIRY, 'チーズケーキの精': FOOD_CATEGORY.DAIRY,
   'バタークロワッサンぼうや': FOOD_CATEGORY.BREAD, 'アボカドの精': FOOD_CATEGORY.FRUIT,
   // 2026/12/17 追加: 鏡餅=お菓子(乳製品枠)、えびにぎり=魚介、たまごにぎり=卵(乳製品枠)。
   'かがみもちさま': FOOD_CATEGORY.DAIRY, 'えびにぎり坊や': FOOD_CATEGORY.SEAFOOD,

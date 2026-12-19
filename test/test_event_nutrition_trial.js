@@ -58,7 +58,7 @@ console.log('\n[2] 内容(現実の食べ物だけ・うそは1つ)');
   check('間違いの証拠には短い反応がある',
     evidence.filter((ev) => ev.id !== correctId).every((ev) => ev.reaction.length > 0 && ev.reaction.length < 60));
   const allText = JSON.stringify(testimonies) + JSON.stringify(evidence);
-  const gameNames = ['タケオ', '桜餅', 'スイートポテト', 'ダークモンブラン', 'カビカビ船長', 'あら煮'];
+  const gameNames = ['タケオ', '桜餅', 'スイートポテト', 'ダークモンブラン', 'カビカビ船長', 'あおカニ'];
   check('ゲーム内キャラ名を答え・選択肢に使わない', gameNames.every((n) => !allText.includes(n)));
   check('既存著作物の決め台詞をそのまま使わない', !eventSrc.includes('異議あり'));
 }

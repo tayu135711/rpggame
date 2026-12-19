@@ -42,7 +42,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   14: {
     no: 14, villageSeed: 1400100, floorSeed: 1400200, bossSeed: 1400300,
     bossName: 'キーンとひめ',
-    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム', '期限切れ缶づめ兵', 'カビみかん砲手', '期限切れおべんとう兵'],
+    mobNames: ['いちごかき氷の精', 'ソフトクリームの精', '期限切れ缶づめ兵', 'カビみかん砲手', '期限切れおべんとう兵'],
     fog: 0xbcd6ea, fogNear: 9, fogFar: 32, bg: 0x9ec0dc, hemi: 0.95, sun: 0.55,
     hemiSky: 0xe8f4ff, hemiGround: 0x8fb2cc, sunColor: 0xf2f8ff,
     villageWall: 0x9fc2d8, villageFloor: 0xdbe9f3,
@@ -134,17 +134,17 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)
   105: {
     no: 105, villageSeed: 0, floorSeed: 1050200, bossSeed: 1050300,
-    bossName: 'あら煮大王', // 2026/12/09: うに大王の流用から魚モチーフの専用ボスへ差し替え
-    mobNames: ['さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'えびフライ兵士', 'いくらの大群'],
+    bossName: 'あおカニ大王', // 2026/12/09: うに大王の流用から魚モチーフの専用ボスへ差し替え
+    mobNames: ['さけにぎり坊や', 'たこやき一舟ボンバー', 'まぐろ一太刀', 'えびフライ兵士', 'いくらの大群'],
     fog: 0x1e4a5e, fogNear: 8, fogFar: 28, bg: 0x12303e, hemi: 0.85, sun: 0.5,
     villageWall: 0x3f7f9e, villageFloor: 0x1e4a5e,
     wall: 0x3f7f9e, floor: 0x2a6a86, bossWall: 0x2c637c, bossFloor: 0x1e4a5e,
     glow: 0x9fd8e8, rock: 0x37686c,
-    introGuide: '魚のうらみ：あら煮大王を鎮めよう',
+    introGuide: '魚のうらみ：あおカニ大王を鎮めよう',
     floorGuide: 'うらみの海溝：魚たちを越えて奥へ',
-    bossGuide: '海溝の最奥：あら煮大王に立ちむかおう',
+    bossGuide: '海溝の最奥：あおカニ大王に立ちむかおう',
     gateLabel: '海溝の最奥へ すすみますか？',
-    gateDesc: 'うらみを持った魚たちの王、あら煮大王が いる場所だ',
+    gateDesc: 'うらみを持った魚たちの王、あおカニ大王が いる場所だ',
     mapLabel: 'イベント （魚のうらみ）',
     secretMessage: '海藻の かげに かくれていた 箱を みつけた！',
     roomCount: 1,
@@ -152,7 +152,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   102: {
     no: 102, villageSeed: 0, floorSeed: 1020200, bossSeed: 1020300,
     bossName: 'たな卸し大佐',
-    mobNames: ['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵', 'ゆでたまごぼうや'], // 2026/12/14: Mint新種
+    mobNames: ['期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵', 'ゆでたまご兄弟'], // 2026/12/14: Mint新種
     fog: 0x2a2f36, fogNear: 8, fogFar: 28, bg: 0x1a1e24, hemi: 0.8, sun: 0.45,
     villageWall: 0x5a6470, villageFloor: 0x2e3238,
     wall: 0x7a8490, floor: 0x3a4048, bossWall: 0x5a6470, bossFloor: 0x2a2e34,
@@ -190,7 +190,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     // 2026/12/04 専用化: ステージ6のうに大王の流用をやめ、専用ボス「冷凍庫の番人」に。
     // 雑魚も冷凍スイーツ2種にそろえた(カニマン・ケガ二マンはステージ4の所属に戻る)。
     bossName: '冷凍庫の番人',
-    mobNames: ['いちごかき氷の精', 'ソフトクリームスライム'],
+    mobNames: ['いちごかき氷の精', 'ソフトクリームの精'],
     fog: 0x182b48, fogNear: 8, fogFar: 30, bg: 0x081426, hemi: 0.82, sun: 0.5,
     villageWall: 0x345274, villageFloor: 0x15243a,
     wall: 0x31506b, floor: 0x182b42, bossWall: 0x203a5b, bossFloor: 0x0d1b31,
@@ -4651,7 +4651,7 @@ const MARKET103_MENU: Market103MenuItem[] = [
   { name: 'チョコ', source: 'チョコドロップ', nutrient: 'fat' },
   { name: 'ドーナツ', source: 'ドーナツリング', nutrient: 'fat' },
   { name: 'シュークリーム', source: 'シュークリームぼうず', nutrient: 'fat' },
-  { name: 'ソフトクリーム', source: 'ソフトクリームスライム', nutrient: 'fat' },
+  { name: 'ソフトクリーム', source: 'ソフトクリームの精', nutrient: 'fat' },
   { name: '梅干し', source: '梅干しの精', nutrient: 'vitamin' },
   { name: '干し柿', source: '干し柿ゴーレム', nutrient: 'vitamin' },
   { name: 'ぶどう', source: 'ぶどう妖精トリオ', nutrient: 'vitamin' },

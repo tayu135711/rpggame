@@ -157,7 +157,7 @@ console.log('\n[loot-drops] 専用装備の定義 (第1弾6種)');
     ['大福おばけ', 'もちもちお守り', 'bindSticky'],
     ['いちごタルト姫', 'ベリーのティアラ', 'healUp'],
     ['カニマン', 'ハサミの勲章', 'tauntGuard'],
-    ['たこやきボンバー', 'ソースの極意書', 'aoeSkillUp'],
+    ['たこやき一舟ボンバー', 'ソースの極意書', 'aoeSkillUp'],
     ['たい焼き忍者', 'あんこの手裏剣', 'confuseUp'],
   ];
   check('定義は6種ちょうど', sigDefs.length === 6, `len=${sigDefs.length}`);
@@ -183,8 +183,8 @@ console.log('\n[loot-drops] 効果量は ±10〜15% 相当の範囲で、各種�
   // 各種の素の技が、専用装備の前提どおりの役割を持っている (技の数値そのものは変えていない)
   const choco = skillProfiles['チョコドロップ'];
   check('チョコドロップの技は闇属性の攻撃', !!choco && choco.role === 'attack' && choco.effectElement === 'dark', JSON.stringify(choco && choco.name));
-  const tako = skillProfiles['たこやきボンバー'];
-  check('たこやきボンバーの技は全体攻撃', !!tako && tako.aoe === true, JSON.stringify(tako && tako.name));
+  const tako = skillProfiles['たこやき一舟ボンバー'];
+  check('たこやき一舟ボンバーの技は全体攻撃', !!tako && tako.aoe === true, JSON.stringify(tako && tako.name));
   const tart = skillProfiles['いちごタルト姫'];
   check('いちごタルト姫の技は回復', !!tart && (tart.healPct || 0) > 0, JSON.stringify(tart && tart.name));
   const crab = skillProfiles['カニマン'];
@@ -254,7 +254,7 @@ console.log('\n[loot-drops] 専用装備の所持・付け替え・効果 (実�
   check('カカオのかけら: 闇技だけ 1.15倍', api.getSignatureSkillDamageMult(choco, { aoe: false }, 'dark') === 1.15
     && api.getSignatureSkillDamageMult(choco, { aoe: false }, 'fire') === 1);
   check('未装備では倍率は 1', api.getSignatureSkillDamageMult(slime, { aoe: true }, 'dark') === 1);
-  const tako = mkFighter('たこやきボンバー');
+  const tako = mkFighter('たこやき一舟ボンバー');
   const gSauce = api.grantSignatureEquip('sauceManual');
   api.equipSignatureItem(tako, gSauce.item);
   check('ソースの極意書: 全体攻撃だけ 1.10倍', api.getSignatureSkillDamageMult(tako, { aoe: true }, 'fire') === 1.10

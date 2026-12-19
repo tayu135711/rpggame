@@ -201,7 +201,7 @@ if (partyFn && MOB && enemyNames.length) {
   // 2026/12/08 変更: 最後の1体は少し先のステージの敵(驚かせ役)になる
   check('ステージ6のパーティは先頭2体+先のステージの驚かせ役1体',
     party6.length === 3
-    && party6[0].name === 'さけにぎり坊や' && party6[1].name === 'たこやきボンバー'
+    && party6[0].name === 'さけにぎり坊や' && party6[1].name === 'たこやき一舟ボンバー'
     && party6[2].trainerSurprise === true && !MOB[6].includes(enemyNames.indexOf(party6[2].name)),
     JSON.stringify(party6.map(p => p.name)));
   check('驚かせ役の強さはその場所の平均付近に寄せられている',

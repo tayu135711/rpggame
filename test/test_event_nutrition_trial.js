@@ -124,7 +124,7 @@ check('専用オーバーレイのCSSがある', cssSrc.includes('.nutrition-tri
 // --- 突きつけ場面の構図(集会所で向かい合う議論)とゆれ連動 ---
 check('突きつけ場面に集会所の構図がある', eventSrc.includes('nt-court') && eventSrc.includes('栄養の話し合い'));
 check('あなたと村人が向かい合う(名前札つき)',
-  eventSrc.includes('nt-person you') && eventSrc.includes('nt-person villager') && eventSrc.includes('nt-nameplate'));
+  eventSrc.includes('nt-court-name you') && eventSrc.includes('nt-court-name villager') && eventSrc.includes('nt-nameplate'));
 check('吹き出しに話し手の名前が出る', eventSrc.includes('nt-bubble-who'));
 check('間違いでは村人が言い返し、あなたの反応が続く',
   eventSrc.includes('ほら、その証拠じゃ合わないよ'));
@@ -170,6 +170,14 @@ check('2回目以降はうそと正解がクリア回数で回る(暗記作業�
 
 check('集めた証拠はフィールドでタップして見直せる(実習の比重)',
   eventSrc.includes('data-nt-action="review"') && eventSrc.includes("action === 'review'"));
+
+check('突きつけ場面は3D三人称視点で話者によりカメラが切り替わる',
+  eventSrc.includes('setupCourt3d') && eventSrc.includes('nt-court-3d')
+    && eventSrc.includes("active === 'villager'"));
+
+check('証言は村人の立ち絵つき、証拠は立ち絵とセリフつきで見つかる',
+  eventSrc.includes('villagerPortrait') && eventSrc.includes('nt-evidence-found')
+    && eventSrc.includes('これが証拠になりそうだ'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

@@ -21361,8 +21361,7 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #shrine-quiz-question { padding: 6px 10px; margin-bottom: 6px; line-height: 1.45; }
   #shrine-quiz-gate-no { margin-bottom: 0; }
 }
-/* =========================================================
-   冷蔵庫(ボックス)棚画面・期限探し・ラッピング・実習
+/* ==================================================   冷蔵庫(ボックス)棚画面・期限探し・ラッピング・実習
    2026/12/19 刷新: 棚3段×4体=12体/ページ、アイコン大型化
    (740x360で約42px / 1280x720で約85px)。1マスは印の行/アイコン/名前の行。
    大成功は棚では✨だけ。740x360でも棚3段+ページ送り+とじるを一画面に収める。
@@ -21892,4 +21891,25 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #conflict-backup-summary { line-height: 1.25 !important; }
   .settings-save-subrow { margin-top: 4px; }
   .settings-save-grid .btn { padding-top: 2px; padding-bottom: 2px; }
+}
+/* イベント106 突きつけ3D(2026/12/20): 集会所で向かい合う三人称視点 */
+.nt-court-3d-wrap { position: relative; }
+.nt-court-3d { display: block; width: 100%; height: clamp(150px, 34vh, 260px); border-radius: 10px; }
+.nt-court-name { position: absolute; bottom: 8px; }
+.nt-court-name.you { left: 10px; }
+.nt-court-name.villager { right: 10px; }
+.nt-court-name.active { border-color: var(--c-amber-300); color: rgb(255,233,168); }
+
+/* イベント106 立ち絵と証拠カード(2026/12/20) */
+.nt-testimony-stage { display: flex; gap: 14px; align-items: flex-start; }
+.nt-testimony-portrait { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.nt-portrait { width: clamp(84px, 22vh, 130px); height: auto; }
+.nt-testimony-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.nt-evidence-found { display: flex; gap: 16px; align-items: center; }
+.nt-evidence-found-art .nt-evidence-icon { width: clamp(96px, 26vh, 150px); height: clamp(96px, 26vh, 150px); }
+.nt-evidence-found-name { font-size: clamp(17px, 3.4vh, 22px); font-weight: 800; color: rgb(255,233,168); margin: 0 0 6px; }
+.nt-evidence-found-line { font-size: clamp(13px, 2.6vh, 16px); margin: 0 0 6px; }
+@media (max-height: 420px) {
+  .nt-portrait { width: 72px; }
+  .nt-evidence-found-art .nt-evidence-icon { width: 84px; height: 84px; }
 }

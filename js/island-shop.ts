@@ -1153,13 +1153,16 @@ function renderItemShopBuyRows() {
   const reviveCount = (typeof consumables !== 'undefined') ? consumables.revive : 0;
   const mpPotionCount = (typeof consumables !== 'undefined') ? consumables.mpPotion : 0;
   const coinCount = typeof coins === 'number' ? coins : 0;
+  // 2026/12/19 厳し目評価: 個数選択は くすり・素材だけに効くのに、釣り・デコの
+  // カテゴリでも出ていて紛らわしかった。効くカテゴリでだけ出し、対象も明記する
+  const showQty = itemShopCategory === 'all' || itemShopCategory === 'recovery' || itemShopCategory === 'material';
   return `
     <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
-    <div class="shop-category-bar" aria-label="買う個数">
-      <span style="align-self:center;font-size:12px;">買う個数</span>
+    ${showQty ? `<div class="shop-category-bar" aria-label="買う個数">
+      <span style="align-self:center;font-size:12px;">買う個数（くすり・素材）</span>
       ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
       <span style="align-self:center;font-size:12px;">（上限99こ）</span>
-    </div>
+    </div>` : ''}
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>

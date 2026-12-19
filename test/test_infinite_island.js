@@ -158,8 +158,8 @@ console.log('\n[敵プール]');
 });
 check('1〜9F は baseHp≤220 の種だけ', W.infiniteEnemyPool(5).every(i => enemyTypes[i].baseHp <= 220));
 // 捕獲可能種は全て baseHp≤220 のため、階層の段階化は出現後の強さ調整 (目標HP・攻撃) で行う。
-// プールは全階層で全捕獲可能種 (54種、2026/12/19 Sketchfab新種4種を含む) になる。
-check('プールは全階層で全捕獲可能種 (強さは出現後に階層で調整)', W.infiniteEnemyPool(25).length === 54 && W.infiniteEnemyPool(1).length === 54);
+// プールは全階層で全捕獲可能種 (58種、2026/12/19 Sketchfab新種8種を含む) になる。
+check('プールは全階層で全捕獲可能種 (強さは出現後に階層で調整)', W.infiniteEnemyPool(25).length === 58 && W.infiniteEnemyPool(1).length === 58);
 
 // ---- 配置シード検証 ----
 console.log('\n[配置シード検証]');

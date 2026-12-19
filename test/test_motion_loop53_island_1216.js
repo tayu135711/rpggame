@@ -42,10 +42,11 @@ const block = at > 0 ? css.slice(at) : '';
     && shop.includes('const changed = shopBuyQty !== next;')
     && (shop.match(/renderItemShopList\(undefined, changed\);/g) || []).length === 4
     && shop.includes('if (justSwitched) markShopListSwitched(itemShopListEl);'));
-  check('2 ダイヤ: 買う/クイズは実際に替わったときだけ印',
+  check('2 ダイヤ: 買う/クイズ/ジャンケンは実際に替わったときだけ印',
     shop.includes("const changed = diamondShopTab !== 'buy';")
     && shop.includes("const changed = diamondShopTab !== 'quiz';")
-    && (shop.match(/renderDiamondShopList\(undefined, changed\);/g) || []).length === 2
+    && shop.includes("const changed = diamondShopTab !== 'janken';")
+    && (shop.match(/renderDiamondShopList\(undefined, changed\);/g) || []).length === 3
     && shop.includes('if (justSwitched) markShopListSwitched(diamondShopListEl);'));
   check('2 料理: つくる/おべんとう切替で印(おべんとう側の早期returnでも漏れない)',
     life.includes('const changed = cookingTab !== tab;')

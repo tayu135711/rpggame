@@ -225,6 +225,9 @@ interface SaveData {
   dailyQuizCount: number;
   // 2026/12/03 追加(小バグS9): 豆知識クイズのリセット日(JSTの日付)。経過時間(1時間=1日)から日付キーへ統一。
   dailyQuizDayKey?: string;
+  // 2026/12/19 追加: ムキムキマンのジャンケン(1日の決着回数とリセット日)。旧セーブには無いので任意項目
+  dailyJankenCount?: number;
+  dailyJankenDayKey?: string;
   discoveredMonsters: string[];
   caughtMonsters: string[];
   seenEvolvedMonsters: string[];
@@ -769,7 +772,7 @@ const SAVE_KNOWN_FIELDS = new Set<string>([
   'loginBonusDismissedDate',
   'fishInventory', 'nutrientBuffer', 'eatenBonus', 'fishStock',
   'takeoAffinity', 'takeoRecruited', 'fishingRodTier', 'baitCount',
-  'dailyQuizCount', 'dailyQuizDayKey',
+  'dailyQuizCount', 'dailyQuizDayKey', 'dailyJankenCount', 'dailyJankenDayKey',
   'discoveredMonsters', 'caughtMonsters', 'seenEvolvedMonsters',
   'discoveredWeaknesses', 'eatenMonsters', 'caughtCounts',
   'loreMaxLevels', 'loreBossDefeatCounts', 'clearedCorridors',
@@ -921,6 +924,8 @@ function buildSaveData(): SaveData {
     dailyQuizCount:   (typeof dailyQuizCount === 'number') ? dailyQuizCount : 0,
     // 2026/12/03 追加(小バグS9): 豆知識クイズのリセット日(JSTの日付)
     dailyQuizDayKey: (typeof dailyQuizDayKey === 'string') ? dailyQuizDayKey : '',
+    dailyJankenCount: (typeof dailyJankenCount === 'number') ? dailyJankenCount : 0,
+    dailyJankenDayKey: (typeof dailyJankenDayKey === 'string') ? dailyJankenDayKey : '',
 
     // 2026/08/04 追加: モンスター図鑑(17シート参照)
     // SetはそのままJSONにできないので配列化する
@@ -2086,6 +2091,8 @@ function loadGame(showMsg: boolean = true): boolean {
   // --- どうぐやの豆知識クイズ (2026/08/05 追加) ---
   if (typeof dailyQuizCount !== 'undefined') dailyQuizCount = Math.max(0, Math.floor(numOr(data.dailyQuizCount, 0)));
   if (typeof dailyQuizDayKey !== 'undefined') dailyQuizDayKey = saveDateOrEmpty(data.dailyQuizDayKey);
+  if (typeof dailyJankenCount !== 'undefined') dailyJankenCount = Math.max(0, Math.floor(numOr(data.dailyJankenCount, 0)));
+  if (typeof dailyJankenDayKey !== 'undefined') dailyJankenDayKey = saveDateOrEmpty(data.dailyJankenDayKey);
 
   // 2026/08/04 追加: モンスター図鑑(17シート参照)
   // 2026/12/03 修正(第1周B): Set<string> には文字列だけを入れる。数値やオブジェクトが

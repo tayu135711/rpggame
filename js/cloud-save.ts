@@ -1037,6 +1037,7 @@ const CLOUD_SAVE_FILL_DEFAULTS: Record<string, unknown> = {
   fishingRodTier: 0,
   baitCount: 0,
   dailyQuizCount: 0,
+  dailyJankenCount: 0,
   potionCompensationGranted: false,
 };
 // 2026/12/14 追加(夜間点検): 後から足された記録項目は、未着手でも初期値の

@@ -60,13 +60,25 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01', visualSize: [3.66, 1.68, 1.72, -0.12], },
   pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', visualSize: [3.13, 2.31, 1.54, -0.08], },
   cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave', visualSize: [2.39, 2.69, 1.35, -0.27], },
+  // --- 2026/12/19 Sketchfab素材の新種3体(CC BY 4.0、クレジットは LICENSES.md) ---
+  // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
+  // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
+  // 軽量化済み(テクスチャ256〜512px・JPEG化、法線/UV/スキン重みの量子化)。
+  broccoli:       { url: 'images/models/food-glb/broccoli.glb',      height: 1.5, idle: 'Swag', attack: 'Swag', hit: 'Swag', death: 'Swag', joy: 'Swag' },
+  catBanana:      { url: 'images/models/food-glb/cat-banana.glb',    height: 1.35, idle: 'metarigAction.001', attack: 'metarigAction.001', hit: 'metarigAction.001', death: 'metarigAction.001', joy: 'metarigAction.001',
+    fitBox: { min: [-0.15, 3.3, -0.6], size: [1.15, 2.2, 1.2] } },
+  carrotKnight:   { url: 'images/models/food-glb/carrot-knight.glb', height: 1.55, idle: 'ArmatureAction.001', attack: 'ArmatureAction.001', hit: 'ArmatureAction.001', death: 'ArmatureAction.001', joy: 'ArmatureAction.001' },
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形は evolved 側に書く */
 const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
   '毒きのこ': { build: 'mushnub', evolvedBuild: 'mushroomKing' },
   'カビきのこ航海士': { build: 'mushnubEvolved' },
-  'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
+  // 2026/12/19: ニワトリ番長は ChickenAndEgg 素材へ置き換えたため対応付けを外した
+  // (models-food-glb.ts の chickenEgg が差し替える。chicken-blob.glb 自体は残す)。
+  'もりもりブロッコリー': { build: 'broccoli' },
+  'ねこバナナ':           { build: 'catBanana' },
+  'にんじんナイト':       { build: 'carrotKnight' },
   // 2026/12/19 ライブラリ素材ボス8体(進化形は同じ素材+オーラ輪)
   'ジンジャーブレッド将軍': { build: 'gingerbreadMan', evolvedBuild: 'gingerbreadMan' },
   'ぷかぷかいか': { build: 'squidBoss', evolvedBuild: 'squidBoss' },
@@ -140,7 +152,7 @@ function isFoodMonsterAssetReady(key: string): boolean {
  * 普通の clone(true) だと骨が元の体を指したままになり、複数体が同じ動きで
  * 重なってしまう。複製した骨へ付け替えて、個体ごとに動けるようにする。
  */
-function cloneFoodMonsterScene(scene: any): any {
+function cloneFoodMonsterScene(scene: any, key?: string): any {
   const clone = scene.clone(true);
   const boneMap = new Map<any, any>();
   const srcBones: any[] = [];
@@ -156,8 +168,18 @@ function cloneFoodMonsterScene(scene: any): any {
     // 色の変更(鮮度の色づけなど)が他の個体へ移らないよう、材質は1体ごとに複製する
     if (o && o.isMesh && o.material) {
       o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+      // 2026/12/19: にんじんナイトは鎧が黒く沈んで見えないため明るく戻す
+      if (key === 'carrotKnight') {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(3.2, 2.9, 2.5);
+          if (m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0.38, 0.2, 0.07);
+        });
+      }
       o.castShadow = true;
       o.receiveShadow = true;
+      // 2026/12/19: スキニングで実位置がジオメトリの外接球から大きくずれる素材
+      // (ねこバナナ等)が画面外判定で消えるため、素材モデルはカリングしない
+      o.frustumCulled = false;
       // 輪郭線(enhanceCharacterModel)は骨なし複製で bind pose の塊になるため付けない
       o.userData.skipCharacterPolish = true;
     }
@@ -222,7 +244,7 @@ function buildFoodMonsterModel(key: string): any | null {
     loadFoodMonsterAsset(key); // 先読み開始。今回は手組みモデルのまま(戦闘中に差し替えない)
     return null;
   }
-  const root = cloneFoodMonsterScene(slot.scene);
+  const root = cloneFoodMonsterScene(slot.scene, key);
   if (def.fitBox) {
     // スキニング後の実測外接箱で正規化する(Box3 は骨変形前の寸法を返すため)
     const s = def.height / def.fitBox.size[1];

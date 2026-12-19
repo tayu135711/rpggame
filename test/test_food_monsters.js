@@ -34,7 +34,10 @@ console.log('== Food_Monsters素材モデル ==');
 const expected = [
   ['毒きのこ', 'mushnub', 'mushroomKing'],
   ['カビきのこ航海士', 'mushnubEvolved', null],
-  ['ニワトリ番長', 'chickenBlob', 'chickenBlob'],
+  // 2026/12/19: ニワトリ番長はChickenAndEggへ置き換え(test_veggie_glb_1219で確認)
+  ['もりもりブロッコリー', 'broccoli', null],
+  ['ねこバナナ', 'catBanana', null],
+  ['にんじんナイト', 'carrotKnight', null],
   // 2026/12/17: あおカニ大王(旧ギョロリ大王)・するめんは素材姿が世界観に合わず
   // 対応付けを外して手組み姿へ戻したため、置き換え表には無い。
 ];
@@ -48,7 +51,7 @@ expected.forEach(([name, build, evolved]) => {
 
 // --- 2. 素材ファイルとアニメーション名 ---
 const defs = [...models.matchAll(/(\w+):\s*\{\s*url: '([^']+)',\s*height: [\d.]+, idle: '([^']+)',\s*attack: '([^']+)',\s*hit: '([^']+)',\s*death: '([^']+)',\s*joy: '([^']+)'/g)];
-check('素材定義が15体ある', defs.length === 15, String(defs.length));
+check('素材定義が18体ある', defs.length === 18, String(defs.length));
 let totalBytes = 0;
 defs.forEach(([, key, url, idle, attack, hit, death, joy]) => {
   const file = path.join(root, url);
@@ -64,7 +67,7 @@ defs.forEach(([, key, url, idle, attack, hit, death, joy]) => {
   });
   check(`${key} は骨つき(スキンあり)`, key === 'squidBoss' || (Array.isArray(gltf.skins) && gltf.skins.length > 0)); // ぷかぷかいかはノードアニメーション
 });
-check('素材合計が7MB未満(容量確認)', totalBytes > 0 && totalBytes < 7 * 1024 * 1024, String(totalBytes));
+check('素材合計が10MB未満(容量確認)', totalBytes > 0 && totalBytes < 10 * 1024 * 1024, String(totalBytes));
 check('ライセンス写しが素材フォルダにある',
   fs.existsSync(path.join(root, 'images/models/food-monsters/License-Quaternius.txt')));
 

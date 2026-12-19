@@ -18,6 +18,7 @@ interface FoodGlbDef {
   maxWidth: number;  // 横に長い素材(にぎり等)は幅でも頭打ちにする
   rotY?: number;     // 正面(+z)へ向けるための回転
   rotX?: number;     // 寝ている素材を起こすための回転(2026/12/19 スイカバー)
+  rotZ?: number;     // 横倒しの素材を起こすための回転(2026/12/19 とうもろこし)
   srgb?: boolean;    // 材質色がリニア値の素材(Quaternius)を明るく戻す
 }
 
@@ -37,6 +38,10 @@ const FOOD_GLB_DEFS: Record<string, FoodGlbDef> = {
   dango:       { url: 'images/models/food-glb/dango.glb',       height: 0.95, maxWidth: 1.9 },
   dorayaki:    { url: 'images/models/food-glb/dorayaki.glb',    height: 1.0, maxWidth: 1.7 },
   castella:    { url: 'images/models/food-glb/castella.glb',    height: 0.95, maxWidth: 1.8 },
+  // 2026/12/19 追加: とうもろこし(顔付け)とニワトリ番長の見た目置き換え。
+  // とうもろこし約23MB→約0.54MB、ニワトリ約0.26MBへ軽量化済み(modified)。
+  corn:        { url: 'images/models/food-glb/corn.glb',        height: 1.45, maxWidth: 1.0, rotZ: Math.PI / 2 },
+  chickenEgg:  { url: 'images/models/food-glb/chicken-egg.glb', height: 1.15, maxWidth: 1.5 },
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形は同じ素材にオーラを足して差別化する */
@@ -54,6 +59,9 @@ const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }
   'ふわふわカステラ':     { build: 'castella' },
   'たい焼き忍者':       { build: 'taiyaki', evolvedBuild: 'taiyaki' },
   'はなみ団子三兄弟': { build: 'dango', evolvedBuild: 'dango' },
+  // 2026/12/19 追加: とうもろこし新規+ニワトリ番長の見た目置き換え(進化形は同じ素材+オーラ)
+  'ぷちぷちとうもろこし': { build: 'corn' },
+  'ニワトリ番長':       { build: 'chickenEgg', evolvedBuild: 'chickenEgg' },
 };
 
 const foodGlbAssets: Record<string, { scene: any; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
@@ -205,11 +213,14 @@ function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): a
   } else if (key === 'dorayaki') {
     // 手前のどら焼きの側面(あんこ側)に顔。皿と奥の1個はそのまま見せる
     face(0.07, w * 0.12, h * 0.42, d * 0.42, h * 0.28, d * 0.44, 0x5a3418);
+  } else if (key === 'corn') {
+    // とうもろこしの粒の面に顔。皮は下に残す
+    face(0.07, w * 0.2, h * 0.62, d * 0.5, h * 0.48, d * 0.52, 0x7a4a1e);
   } else if (key === 'castella') {
     // 大きいカステラの長辺側面に顔。切り分けた小さい方と台はそのまま見せる
     face(0.075, w * 0.11, h * 0.55, d * 0.48, h * 0.36, d * 0.5, 0x7a4a1e);
   }
-  // watermelin / matchaIce は素材自体に顔があり、taiyaki は目・模様ありのため顔を足さない
+  // watermelin / matchaIce / chickenEgg は素材自体に顔があり、taiyaki は目・模様ありのため顔を足さない
   return eyes;
 }
 
@@ -249,6 +260,7 @@ function buildFoodGlbModel(key: string): any | null {
   const inner = new THREE.Group();
   if (def.rotX) root.rotation.x = def.rotX;
   if (def.rotY) root.rotation.y = def.rotY;
+  if (def.rotZ) root.rotation.z = def.rotZ;
   inner.add(root);
   const rawBox = new THREE.Box3().setFromObject(inner);
   const rawHeight = rawBox.max.y - rawBox.min.y;

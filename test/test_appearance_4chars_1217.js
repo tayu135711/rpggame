@@ -13,6 +13,7 @@ const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const mint = read('js/models-mint-monsters.ts');
 const food = read('js/models-food-monsters.ts');
+const foodGlb = read('js/models-food-glb.ts');
 const save = read('js/save.ts');
 const types = read('js/models-enemy-types.ts');
 
@@ -30,7 +31,7 @@ check('マスクメロン将軍がMint置き換え表に無い(網目メロン�
 check('アボカドの精はアボカド素材のまま', mintTable.includes("'アボカドの精': { build: 'avocado', variant: 'new' }"));
 check('あおカニ大王がFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'あおカニ大王':"));
 check('するめんがFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'するめん':"));
-check('ニワトリ番長は素材姿のまま', foodTable.includes("'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' }"));
+check('ニワトリ番長はChickenAndEgg素材姿(2026/12/19置き換え)', !foodTable.includes("'ニワトリ番長':") && foodGlb.includes('chicken-egg.glb'));
 check('素材ファイルは削除していない(fish/squidle定義が残る)',
   food.includes("fishBlob:") && food.includes("fishBig:") && food.includes("squidle:") &&
   fs.existsSync(path.join(root, 'images/models/food-monsters/fish-blob.glb')) &&

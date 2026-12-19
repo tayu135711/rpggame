@@ -150,7 +150,9 @@ check('低高さの横画面では設定モーダルを画面いっぱいまで�
 check('低高さのあそぶタブでcinemaの「ふつう」が絞られず文字がはみ出さない幅配分になっている(740x360で5pxはみ出しの回帰防止)',
   /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(1\) \{ flex: 0\.7; \}/.test(read('css/style.css'))
   && /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(2\) \{ flex: 1\.3; \}/.test(read('css/style.css'))
-  && /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(3\) \{ flex: 1; \}/.test(read('css/style.css')));
+  && /\.gfx-seg\[data-gfx-key="cinema"\] button:nth-child\(3\) \{ flex: 1; \}/.test(read('css/style.css'))
+  && /\.settings-grid \.gfx-row \{ grid-template-columns: 56px minmax\(0, 1fr\);/.test(read('css/style.css'))
+  && /\.gfx-seg\[data-gfx-key="textSpeed"\] button:nth-child\(3\) \{ flex: 1\.32; \}/.test(read('css/style.css')));
 check('低高さでも設定タブ・とじる・引き継ぎの折りたたみ見出しはタップ対象40px以上を維持する',
   /#settings-tabs \.cooking-tab \{ min-height: 40px;/.test(read('css/style.css'))
   && /#audio-settings-box > \.audio-settings-close \{ min-height: 40px;/.test(read('css/style.css'))

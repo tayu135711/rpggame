@@ -646,8 +646,9 @@ check('お菓子の家は開けたときだけ promptOpen を立てる',
   // 2026/12/03(dv): 宝箱の分は showChestConfirm の削除で無くなったので 6→5か所
   // 2026/12/10: お菓子の家の分が増えて 5→6か所
   // 2026/12/16: 食中毒ボスゲート警告が増えて 6→7か所
-  check('promptOpen = true は全部「開けたときだけ」になっている(7か所、食中毒ボスゲート警告含む)',
-    allPromptOpen.length === 7 && allPromptOpen.every((line) => /if \(opened\)/.test(line)),
+  // 2026/12/19: ボス前準備不足警告が増えて 7→8か所
+  check('promptOpen = true は全部「開けたときだけ」になっている(8か所、食中毒・準備不足ボスゲート警告含む)',
+    allPromptOpen.length === 8 && allPromptOpen.every((line) => /if \(opened\)/.test(line)),
     `found=${allPromptOpen.length}`);
 }
 {

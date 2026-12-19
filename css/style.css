@@ -21125,7 +21125,8 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 .settings-save-grid > #cloud-settings-section { grid-row: span 3; }
 .save-state-row { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 10px; }
 .save-state-row .btn { width: 100%; }
-#btn-cloud-practice { width: 100%; min-height: 40px; }
+.settings-save-subrow { display: flex; gap: 10px; margin-top: 10px; }
+.settings-save-subrow .btn { flex: 1; min-width: 0; min-height: 40px; }
 #cloud-settings-section summary { min-height: 40px; display: flex; align-items: center; }
 #audio-settings-box .settings-scroll { scrollbar-gutter: auto; }
 @media (max-height: 520px) {
@@ -21148,7 +21149,11 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #cloud-settings-section summary, #file-backup-details summary,
   #white-screen-diagnostics-details summary { min-height: 40px; display: flex; align-items: center; padding: 0; }
   .save-state-row { grid-template-columns: 1fr 128px; margin-top: 6px; }
-  #btn-cloud-practice { margin-top: 6px !important; }
+  .settings-save-subrow { margin-top: 6px; }
+  .settings-save-subrow .btn { white-space: nowrap; font-size: 12px; padding-left: 4px; padding-right: 4px; }
+  #cloud-settings-section .btn { min-height: 40px; }
+  #conflict-backup-entry { margin-top: 6px !important; }
+  #conflict-backup-summary { line-height: 1.35 !important; }
   #cloud-settings-section > p { margin: 0 0 6px !important; line-height: 1.35 !important; }
   .settings-save-side details { margin-top: 4px !important; }
   #cloud-settings-section details { margin-top: 4px !important; }

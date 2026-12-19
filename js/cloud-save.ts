@@ -2768,10 +2768,252 @@ async function cloudApplyPendingDisplayName(): Promise<void> {
   }
 }
 
+/* ---------------------------------------------------------
+   前の続きに戻す入口 (2026/12/20 追加)
+   自動保存のたびに残る前の続きの一覧から選んで戻せる。
+   - 一覧は日時と残し方だけが出る(中身の要約は出ない)ため、
+     「残した日時」として正直に出し、専門用語は使わない。
+   - 戻す前に未保存分を保存し終える。今の続きは戻すときに
+     自動で残るうえ、この端末の控え(もうひとつの続き)にも
+     残るので、あとからまた戻せる。
+   - 戻した続きは新しい版として保存され、この端末も同じ版を
+     読み込んでから再読み込みする。取り込みガードが解けるまで
+     同期は止まるため、次回同期で前の続きに置き換わらない。
+   - 戻す通信の結果が分からないときは、取り込み待ちにして
+     同期を止めたまま読み込み直す(古い続きで上書きしない)。
+--------------------------------------------------------- */
+interface CloudGeneration {
+  generationId: string;
+  revision: number;
+  kind: string;
+  createdAt: string;
+  checksum: string;
+}
+
+let cloudGenerationsInFlight = false;
+
+function cloudGenerationKindLabel(kind: string): string {
+  if (kind === 'conflict_local') return '別の続きが選ばれたときの控え';
+  if (kind === 'pre_restore') return '前に戻したときの続き';
+  if (kind === 'pre_recovery_local') return '引き継ぎのときに残した続き';
+  if (kind === 'transfer') return '引き継ぎのときに残した続き';
+  return '自動で残した前の続き';
+}
+
+function cloudFormatGenerationTime(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '日時不明';
+  const d = new Date(t);
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function cloudGenerationsGuardMessage(): string | null {
+  if (cloudCommStopped) return '自動保存は止まっています。ページを再読み込みして、最新版で試してください';
+  if (!cloudState.deviceId) return '自動保存はまだ始まっていません。「自動保存を始める」を押してください';
+  if (cloudState.transferred) return 'この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では前の続きに戻せません';
+  if (cloudState.redeemAdoptPending) return '保存された続きの読み込みが 終わってから 試してください';
+  if (cloudState.serverAdoptPending) return 'セーブの読み込みが 終わってから 試してください';
+  if (cloudConflictPending) return '続きの確認が 終わってから 試してください';
+  return null;
+}
+
+async function cloudOpenGenerationsDialog(): Promise<void> {
+  const guard = cloudGenerationsGuardMessage();
+  if (guard) { showToast(guard); return; }
+  if (cloudGenerationsInFlight) return;
+  cloudGenerationsInFlight = true;
+  const modal = cloudBuildModal('前の続きに戻す');
+  modal.body.id = 'cloud-generations-dialog';
+  const note = document.createElement('p');
+  note.textContent = '自動で残した前の続きです。戻すと今の続きも残ります。';
+  note.style.cssText = 'margin:0 0 4px;';
+  const listEl = document.createElement('div');
+  listEl.id = 'cloud-generations-list';
+  listEl.textContent = '読み込み中……';
+  const closeBtn = cloudModalButton('とじる', () => modal.remove());
+  closeBtn.id = 'cloud-generations-close';
+  modal.body.append(note, listEl, closeBtn);
+  try {
+    // 未保存分があると今の続きが残らないまま戻してしまうため、先に保存し終える
+    if (cloudState.dirty) await cloudSyncNow(true);
+    if (cloudState.dirty) {
+      listEl.textContent = '今の続きをまだ保存できていません。通信を確認して、もう一度試してください。';
+      return;
+    }
+    const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    if (cloudHandleDeviceGone(current)) { modal.remove(); return; }
+    if (current.status === 404) {
+      listEl.textContent = '戻せる前の続きはまだありません。遊んで保存されると、自動で残ります。';
+      return;
+    }
+    if (current.status !== 200) {
+      listEl.textContent = '前の続きを読み込めませんでした。少し待ってから、もう一度試してください。';
+      return;
+    }
+    const currentRevision = Number(current.body.revision) || 0;
+    const currentChecksum = typeof current.body.checksum === 'string' ? current.body.checksum : '';
+    const result = await cloudApi('GET', '/api/v1/saves/me/generations', undefined, cloudState.deviceId);
+    if (cloudHandleDeviceGone(result)) { modal.remove(); return; }
+    if (result.status !== 200 || !result.body || !Array.isArray(result.body.generations)) {
+      listEl.textContent = result.status === 429
+        ? '試行回数が多すぎます。少し待ってから試してください。'
+        : '前の続きを読み込めませんでした。少し待ってから、もう一度試してください。';
+      return;
+    }
+    const generations = (result.body.generations as any[])
+      .filter((g) => g && typeof g.generationId === 'string' && g.generationId)
+      .slice(0, 4) as CloudGeneration[];
+    listEl.textContent = '';
+    if (!generations.length) {
+      listEl.textContent = '戻せる前の続きはまだありません。遊んで保存されると、自動で残ります。';
+      return;
+    }
+    for (const gen of generations) {
+      const sameAsCurrent = !!currentChecksum && gen.checksum === currentChecksum;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn cloud-generation-btn';
+      btn.dataset.generationId = gen.generationId;
+      btn.style.cssText = 'display:block;width:100%;margin-top:6px;min-height:44px;padding:6px 10px;text-align:left;';
+      const when = document.createElement('span');
+      when.textContent = `${cloudFormatGenerationTime(gen.createdAt)}に残した続き`;
+      const kind = document.createElement('small');
+      kind.style.cssText = 'display:block;font-weight:normal;opacity:.85;font-size:11px;line-height:1.3;';
+      kind.textContent = sameAsCurrent ? '今の続きと同じです' : cloudGenerationKindLabel(gen.kind);
+      btn.append(when, kind);
+      btn.disabled = sameAsCurrent;
+      btn.addEventListener('click', () => {
+        modal.remove();
+        cloudConfirmRestoreGeneration(gen, currentRevision);
+      });
+      listEl.append(btn);
+    }
+  } catch (err) {
+    listEl.textContent = '通信に失敗しました。少し待ってから、もう一度試してください。';
+  } finally {
+    cloudGenerationsInFlight = false;
+  }
+}
+
+function cloudConfirmRestoreGeneration(gen: CloudGeneration, baseRevision: number): void {
+  const run = () => { void cloudRestoreGeneration(gen, baseRevision); };
+  if (typeof openConfirmDialog !== 'function') { run(); return; }
+  const opened = openConfirmDialog({
+    id: 'cloud-restore-generation',
+    message: `${cloudFormatGenerationTime(gen.createdAt)}に残した続きに戻しますか？\n今の続きも残るので、あとからまた戻せます。`,
+    yesLabel: '戻す',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true, // 取り返しのつかない確認は「やめる」側を初期選択にする
+    onYes: run,
+    onNo: () => { /* やめる */ },
+  });
+  if (!opened) showToast('少し待ってから、もう一度押してね');
+}
+
+async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number): Promise<void> {
+  const guard = cloudGenerationsGuardMessage();
+  if (guard) { showToast(guard); return; }
+  if (cloudGenerationsInFlight) return;
+  cloudGenerationsInFlight = true;
+  try {
+    // 一覧を見ている間に進んだ分も、今の続きとして残してから戻す
+    if (cloudState.dirty) {
+      await cloudSyncNow(true);
+      if (cloudState.dirty) {
+        showToast('今の続きをまだ保存できていないため、戻しませんでした。通信を確認して、もう一度試してください');
+        return;
+      }
+      const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+      if (current.status === 200) {
+        baseRevision = Number(current.body.revision) || baseRevision;
+        if (gen.checksum && current.body.checksum === gen.checksum) {
+          showToast('その続きは今の続きと同じです');
+          return;
+        }
+      }
+    }
+    // 戻す通信のあとは、読み込みが終わるまで同期を止める。結果が
+    // 分からないまま古い続きを送ると、戻した続きを上書きしてしまうため。
+    cloudState.redeemAdoptPending = true;
+    cloudSaveState(cloudState);
+    let result: CloudApiResult;
+    try {
+      result = await cloudApi('POST', `/api/v1/saves/me/generations/${encodeURIComponent(gen.generationId)}/restore`,
+        { baseRevision }, cloudState.deviceId);
+    } catch (err) {
+      result = { status: 0, body: null };
+    }
+    if (result.status === 200) {
+      const newRevision = Number(result.body && result.body.revision) || 0;
+      const adopted = await cloudAdoptCloudSaveDetailed({
+        alreadyCompared: true, reloadAfter: true,
+        expectedRevision: newRevision > 0 ? newRevision : null,
+      });
+      if (adopted === 'adopted') {
+        showToast('前の続きに戻しました。再読み込みします……');
+        window.setTimeout(() => window.location.reload(), 800);
+      } else {
+        // 戻すこと自体は終わっている。取り込み待ちのまま再試行できるようにする
+        showToast('前の続きに戻しましたが、読み込みが終わっていません。もう一度読み込んでください');
+        cloudShowRedeemAdoptRetryDialog();
+      }
+      return;
+    }
+    if (cloudHandleDeviceGone(result)) {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      return;
+    }
+    const code = cloudErrorCode(result);
+    if (result.status === 409 || code === 'revision_conflict') {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('続きが新しくなったため、もう一度選んでください');
+      void cloudOpenGenerationsDialog();
+      return;
+    }
+    if (result.status === 404 || code === 'generation_not_found') {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('その続きはもう残っていません。もう一度選んでください');
+      void cloudOpenGenerationsDialog();
+      return;
+    }
+    if (result.status === 429) {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('試行回数が多すぎます。少し待ってから試してください');
+      return;
+    }
+    if (result.status >= 400 && result.status < 500) {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('前の続きに戻せませんでした。少し待ってから、もう一度試してください');
+      return;
+    }
+    // 通信不明・一時エラー: 戻せたかどうか分からないので、同期を止めた
+    // まま保存された続きを読み込み直す。読み込めればそれが今の続きになる。
+    const adopted = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
+    if (adopted === 'adopted') {
+      showToast('保存された続きを読み込みました。再読み込みします……');
+      window.setTimeout(() => window.location.reload(), 800);
+    } else {
+      showToast('戻せたか確認できませんでした。もう一度読み込んでください');
+      cloudShowRedeemAdoptRetryDialog();
+    }
+  } finally {
+    cloudGenerationsInFlight = false;
+    cloudRenderSettings();
+  }
+}
+
 function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void } {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.style.display = 'flex';
+  // 設定画面(z-modal+1)から開くダイアログが設定の後ろに隠れないようにする
+  overlay.style.zIndex = 'calc(var(--z-modal) + 2)';
   const box = document.createElement('div');
   box.className = 'modal-box tag-panel';
   const heading = document.createElement('h2');
@@ -2889,6 +3131,8 @@ function cloudWireSettingsButtons(): void {
   if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
   const practiceBtn = document.getElementById('btn-cloud-practice');
   if (practiceBtn) practiceBtn.addEventListener('click', () => cloudOpenPracticeDialog(null));
+  const generationsBtn = document.getElementById('btn-cloud-generations');
+  if (generationsBtn) generationsBtn.addEventListener('click', () => { void cloudOpenGenerationsDialog(); });
   const nameBtn = document.getElementById('btn-cloud-display-name');
   if (nameBtn) nameBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
@@ -2988,6 +3232,7 @@ window.CloudSave = {
   refreshDisplayName: cloudRefreshDisplayName,
   normalizeTransferCode: cloudNormalizeTransferCode,
   keepLocalSave: cloudKeepLocalSave,
+  openGenerations: cloudOpenGenerationsDialog,
   onConflictBackupRestored: cloudOnConflictBackupRestored,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,

@@ -114,6 +114,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     canClone: true, cloneMoveName: 'しぶき分身',
     evolvedName: '波紋の分身',    evolvedBuild: buildWaterEchoEvolved },
   { name: '海の精霊',   color: 0x2ea8c8, build: buildSeaSpirit, baseHp: 140, captureBaseHp: 300, atk: 23, catchMod: 0.5, element: 'water',
+    // 2026/12/19 出現停止: 定義・図鑑記録・セーブ互換は残すが、新規セーブでは
+    // 発見できないため図鑑の発見分母と未発見セルから外す(発見済み旧セーブでは表示・分母に含める)
+    dexRetired: true,
     uncatchable: true, fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'しおのことわり', ultimateMotion: 'breath',
     // 2026/12/03 追加(dw): ステージ5のボスなのに必殺技が無かったため追加。海のしおが
     // てきの力を吸いとる debuff(こうげきダウン)。bodySlam が無いと必殺技の抽選に入らない。

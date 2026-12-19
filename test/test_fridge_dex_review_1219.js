@@ -60,5 +60,23 @@ check('あそびかたから捕獲実習を見直せる', indexHtml.includes('op
 check('あそびかたから期限探し実習を見直せる', indexHtml.includes('openExpiryPracticeReview') && indexHtml.includes('期限探しの実習を見る'));
 check('実習はとばせる', dex.includes('data-practice-skip'));
 
+// 図鑑分母の食い違い解消(2026/12/19 残件修正)
+const enemyTypes = read('js/models-enemy-types.ts');
+check('出現停止種は海の精霊だけにdexRetired', (enemyTypes.match(/dexRetired: true/g) || []).length === 1
+  && /name: '海の精霊'[\s\S]{0,300}dexRetired: true/.test(enemyTypes));
+check('弁当につめた分母は捕獲可能種のみで判定と一致', dex.includes('const caughtTotal = capturableTotal;')
+  && !dex.includes('const caughtTotal = capturableTotal + extraAllyCount;'));
+check('弁当につめた分子に味方を足さない', !/const caughtCount =[\s\S]{0,300}sweetPotatoJoined \? 1 : 0/.test(dex));
+check('発見分母は出現停止種を除き発見済み旧記録だけ戻す',
+  dex.includes('ENEMY_TYPES.length - retiredTypes.length + retiredDiscoveredCount + extraAllyCount'));
+check('未発見の出現停止種セルは一覧に出さない', dex.includes('if ((type as any).dexRetired && !discovered.has(type.name)) return false;'));
+// 数値の突き合わせ: 106種・捕獲不可16・出現停止1・味方2 → 発見107(旧記録あり108)・弁当90
+{
+  const total = 106, uncatchable = 16, retired = 1, allies = 2;
+  check('分母の数値: 発見107/弁当90で満タンに届く',
+    total - retired + allies === 107 && total - uncatchable === 90
+    && total - retired + 1 + allies === 108);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -3113,12 +3113,17 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   const sweetPotatoJoined = typeof storyFlags !== 'undefined' && !!storyFlags.sweetPotatoJoined;
 
   const extraAllyCount = (takeoProfile ? 1 : 0) + (sweetProfile ? 1 : 0);
-  const totalDexCount = ENEMY_TYPES.length + extraAllyCount;
-  // 2026/12/10 修正(再点検): 分子も分母(つかまえられる種+味方2人)と同じ基準にする。
-  // 捕獲不可のムキムキマンは加入時に caughtMonsters へ入るため、ENEMY_TYPES に
-  // 含まれる名前を数えると分母を超えて「68/67」のような表示になっていた。
-  const caughtCount = Array.from(caught).filter(name => ENEMY_TYPES.some((type: any) => type.name === name && !type.uncatchable)).length
-    + (sweetPotatoJoined ? 1 : 0) + (takeoProfile ? 1 : 0);
+  // 2026/12/19 修正(図鑑分母の食い違い): 出現停止種(海の精霊 dexRetired)は新規セーブでは
+  // 発見できないため、発見の分母から外す。発見済みの旧セーブでは記録を消さず、
+  // 分子と分母の両方に含めて満タンに届く形を保つ。
+  const retiredTypes = ENEMY_TYPES.filter((type: any) => type && type.dexRetired);
+  const retiredDiscoveredCount = retiredTypes.filter((type: any) => discovered.has(type.name)).length;
+  const totalDexCount = ENEMY_TYPES.length - retiredTypes.length + retiredDiscoveredCount + extraAllyCount;
+  // 2026/12/19 修正(図鑑分母の食い違い): 「弁当につめた」はコンプリート判定と同じ
+  // つかまえられる種だけを数える。タケオ・桜餅は物語加入で弁当につめる相手ではなく、
+  // 分母に味方を足すと桜餅未加入のまま判定完了でも 91/92 止まりに見えていた。
+  // 味方2人は発見側(セル表示あり)では従来どおり数える。
+  const caughtCount = Array.from(caught).filter(name => ENEMY_TYPES.some((type: any) => type.name === name && !type.uncatchable)).length;
   // 2026/12/04 修正(バグ): 「発見」の分子は discovered.size をそのまま使っていたが、タケオは
   // 戦闘で遭遇しないため discoveredMonsters に永遠に入らず、発見だけ満タンに届かなかった。
   // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
@@ -3127,10 +3132,11 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   // 桜餅(味方プロフィール分)だけに絞る。
   const discoveredCount = Array.from(discovered).filter(name => name === '桜餅' || ENEMY_TYPES.some((type: any) => type.name === name)).length
     + (takeoProfile ? 1 : 0);
-  // 2026/12/08 修正(全図鑑達成報酬): 「弁当につめた」の分母は全種ではなく、つかまえられる種+味方2人。
+  // 2026/12/08 修正(全図鑑達成報酬): 「弁当につめた」の分母は全種ではなく、つかまえられる種。
   // 菌王3形態などつかまえられない種まで分母に入れると、集め切っても満タンに見えなかった。
+  // 2026/12/19: 味方2人も分母から外し、コンプリート判定(getDexCapturableTotal)と完全に一致させた。
   const capturableTotal = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : ENEMY_TYPES.length;
-  const caughtTotal = capturableTotal + extraAllyCount;
+  const caughtTotal = capturableTotal;
   dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・弁当につめた ${caughtCount}/${caughtTotal}`;
 
   // 2026/12/08 追加(全図鑑達成報酬): 次のごほうび案内と、達成時の金枠・称号・達成日
@@ -3215,6 +3221,9 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   }
 
   const filteredEnemyCells = ENEMY_TYPES.map((type, idx) => ({ type, idx })).filter(({ type, idx }) => {
+    // 2026/12/19: 出現停止種は未発見のまま永遠に埋まらない「？？？」セルになるため、
+    // 発見済みの旧セーブでだけセルを残し、新規セーブでは一覧からも外す(分母と一致)。
+    if ((type as any).dexRetired && !discovered.has(type.name)) return false;
     const isSeen = discovered.has(type.name);
     const isCaught = caught.has(type.name);
     if (dexFilter === 'unseen') return !isSeen;

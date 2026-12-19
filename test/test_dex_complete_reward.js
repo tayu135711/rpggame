@@ -119,7 +119,10 @@ check('save.ts: dexCompletedAt を保存する', /dexCompletedAt:\s+\(typeof dex
 check('save.ts: dexCompletedAt を形式チェック付きで読み込む', saveSrc.includes('isValidSaveDateString(data.dexCompletedAt)') && saveSrc.includes(String.raw`/^(\d{4})-(\d{2})-(\d{2})$/`));
 check('save.ts: はじめからで達成状態をリセットする', /dexCompletedAt = null;/.test(saveSrc));
 check('save.ts: ロード後に図鑑判定を走らせて旧セーブに追いつく', /ロード後に図鑑マイルストーン・コンプリート判定/.test(saveSrc));
-check('island-dex: 弁当につめた分母は捕獲可能種+味方', /const caughtTotal = capturableTotal \+ extraAllyCount;/.test(dexSrc));
+check('island-dex: 弁当につめた分母は捕獲可能種のみ(判定と一致)', /const caughtTotal = capturableTotal;/.test(dexSrc));
+check('island-dex: 出現停止種は発見分母から外し発見済み旧セーブだけ含める',
+  /ENEMY_TYPES\.length - retiredTypes\.length \+ retiredDiscoveredCount \+ extraAllyCount/.test(dexSrc)
+  && /dexRetired && !discovered\.has\(type\.name\)/.test(dexSrc));
 check('island-dex: コンプリートで金枠と称号バナーを出す', /dex-complete-frame/.test(dexSrc) && /図鑑マスター/.test(dexSrc));
 check('island-dex: 次のごほうび案内を出す', /つぎのごほうび/.test(dexSrc));
 check('island-dex: お祝いシーンの待機判定がある', /function checkDexCompleteCelebration/.test(dexSrc));

@@ -106,9 +106,8 @@ check('横向きブロックに #hex の直書きがない', !/#[0-9a-fA-F]{3,8}
 }
 
 // --- 3. スクロール位置の保持 ---
-check('どうぐや: 再描画でパネルのスクロール位置を戻している',
-  /const prevScrollTop = shopPanel \? shopPanel\.scrollTop : 0;/.test(shopSrc) &&
-  (shopSrc.match(/shopPanel\.scrollTop = prevScrollTop;/g) || []).length >= 2);
+check('どうぐや: 入口/買う/確認/売るに分けページ送りでスクロールなし',
+  shopSrc.includes("itemShopScreen === 'entry'") && shopSrc.includes('ITEM_SHOP_PAGE_SIZE = 6'));
 check('ダイヤショップ: 再描画でパネルのスクロール位置を戻している',
   /diamondPanel\.scrollTop = prevScrollTop;/.test(shopSrc));
 check('合成屋: パネルと候補グリッドのスクロール位置を戻している',

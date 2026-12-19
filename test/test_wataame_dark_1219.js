@@ -112,8 +112,8 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
   check('弁当につめる残り0回の理由が出る',
     battleUi.includes('弁当につめる回数が のこっていないよ'));
   const shop = read('js/island-shop.ts');
-  check('買う個数は くすり・素材のカテゴリでだけ出る',
-    shop.includes("itemShopCategory === 'recovery'") && shop.includes('買う個数（くすり・素材）'));
+  check('買う個数は個数・確認画面でだけ出る',
+    shop.includes("itemShopScreen === 'confirm'") && shop.includes('買う個数'));
   const nameFix = read('js/models-name-fix.ts');
   check('わたあめの綿は顔を避けて頭の周り・脇にある', nameFix.includes('fluffSpots'));
 }

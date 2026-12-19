@@ -168,5 +168,8 @@ check('2回目以降はうそと正解がクリア回数で回る(暗記作業�
     && eventSrc.includes("correctId: 'dex'") && eventSrc.includes("correctId: 'trivia'")
     && eventSrc.includes('rotatedTestimonies'));
 
+check('集めた証拠はフィールドでタップして見直せる(実習の比重)',
+  eventSrc.includes('data-nt-action="review"') && eventSrc.includes("action === 'review'"));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

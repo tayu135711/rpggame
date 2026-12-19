@@ -752,7 +752,7 @@ interface NutritionTrialAct {
 const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
   {
     title: '第1幕 期限切れを食べさせた？',
-    lead: 'プリンを冷蔵庫から出した村人が疑われているよ。証言を聞いて、証拠を集めよう。',
+    lead: '証言を聞いて、証拠を集めよう。',
     testimonies: [
       { who: '八百屋さん', text: 'プリンは冷蔵庫の前で倒れてたんだ。カラメルがこぼれて、体もゆるんでたよ。', detail: '倒れたのは冷蔵庫の前。何かを食べた直後、という感じじゃなかったよ。' },
       { who: '漁師さん', text: '要冷蔵のものは、冷やして保存しないと弱るからね。', detail: 'プリンは要冷蔵。温かいところに長く置くと、ゆるんで傷みやすくなるよ。' },
@@ -776,7 +776,7 @@ const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
   },
   {
     title: '第2幕 冷蔵庫は冷えていた？',
-    lead: '証言が書き換わったよ。今度は冷蔵庫の様子を調べよう。',
+    lead: '今度は冷蔵庫を調べよう。',
     testimonies: [
       { who: '八百屋さん', text: '冷蔵庫の中、食材がぎゅうぎゅうに詰まってたよ。', detail: '詰め込みすぎると、冷たい空気が回りにくくなるんだって。' },
       { who: '漁師さん', text: 'ドアのまわりに霜がついてたな。開けっぱなしだったのかも。', detail: 'ドアを開けっぱなしにすると、庫内が温まってしまうよ。' },
@@ -800,7 +800,7 @@ const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
   },
   {
     title: '第3幕 冷蔵庫の奥の忘れもの',
-    lead: '証言がまた書き換わったよ。冷蔵庫の奥を調べよう。',
+    lead: '冷蔵庫の奥を調べよう。',
     testimonies: [
       { who: 'おばあちゃん', text: '奥に、開けたまま忘れられた食材があったよ。', detail: '開けたあとは、表示の日付より早めに食べるのが基本だよ。' },
       { who: '八百屋さん', text: '忘れられた食材は、食べられずに捨てることになって、もったいないね。', detail: '買いすぎない、忘れない、整理する。それが一番だよ。' },
@@ -928,7 +928,7 @@ function openNutritionTrialEvent(): void {
     render('証拠で解く栄養村', `
       <div class="nt-intro">
         ${puddingHtml}
-        <p class="nutrition-trial-lead">村の人気者プリンが、冷蔵庫の前で倒れていたよ。カラメルがこぼれて、体がゆるんでいる。「消費期限切れを食べさせられたんだ」と疑う声が出ているけど、本当かな？ 証言と証拠を集めて、話し合いで解き明かそう。</p>
+        <p class="nutrition-trial-lead">プリンが冷蔵庫の前で倒れていたよ。証言を聞いて、村を歩いて証拠を集めよう。</p>
       </div>`,
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-testimonies">証言を聞く</button>`);
   };
@@ -1025,8 +1025,9 @@ function openNutritionTrialEvent(): void {
         <span class="nt-field-spot-name">${got ? '✓ ' : ''}${esc(ev.spot.replace(/を見る$/, ''))}</span>
       </div>`;
     }).join('');
-    const hudHtml = a.evidence.map((ev) =>
-      `<span class="nt-field-hud-item${collected.has(ev.id) ? ' got' : ''}">${evidenceIcon(ev.id)}</span>`).join('');
+    const hudHtml = a.evidence.map((ev) => collected.has(ev.id)
+      ? `<button type="button" class="nt-field-hud-item got" data-nt-action="review" data-nt-id="${ev.id}" aria-label="${esc(ev.name)}を見直す">${evidenceIcon(ev.id)}</button>`
+      : `<span class="nt-field-hud-item">${evidenceIcon(ev.id)}</span>`).join('');
     render(storyMode ? `${a.title} 証拠集め` : '証拠を集める', `
       <p class="nutrition-trial-lead">村を歩いて証拠を集めよう。近づくと調べられるよ。（${collected.size}/${a.evidence.length}）</p>
       <div class="nt-field" data-nt-field>
@@ -1298,6 +1299,11 @@ function openNutritionTrialEvent(): void {
       if (!ev) return;
       if (!collected.has(id)) { collected.add(id); sfx('chest'); }
       showEvidence(`「${ev.name}」を手に入れた！ ${ev.text}`);
+      return;
+    }
+    if (action === 'review') {
+      const ev = act().evidence.find((e) => e.id === id);
+      if (ev && collected.has(id)) { sfx('cursor'); showEvidence(`「${ev.name}」${ev.text}`); }
       return;
     }
     if (action === 'to-confront') {

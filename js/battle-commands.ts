@@ -534,7 +534,11 @@ if (btnCapture) {
     // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
     // 2026/12/11 変更(最初の15分点検): 敵が弱ってきた時点でも同じ案内を先に出す
     // (battle-ui.ts updateCommandUI)。フラグ共有のため、どちらか一度だけ出る。
-    if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
+    // 2026/12/19 変更: 初回は捕獲実習で同じ内容を体験するので、一言案内は重ねない。
+    const capturePracticePending = typeof (window as any).capturePracticeBefore === 'function'
+      && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenCapturePractice;
+    if (!capturePracticePending
+        && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast) {
       window.storyFlags.seenTakeoAdviceCapture = true;
       if (typeof window.saveGame === 'function') window.saveGame(false);
@@ -542,7 +546,19 @@ if (btnCapture) {
     }
     // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(activeFighter, () => executeCapture(false, lockedTarget));
+    const fighter = activeFighter;
+    const proceedCapture = () => {
+      // 実習を挟んだ場合は、戦闘と行動順がそのままのときだけ本番へ進む
+      if (!battleState || activeFighter !== fighter) return;
+      queueAction(activeFighter, () => executeCapture(false, lockedTarget));
+    };
+    // 2026/12/19 追加(捕獲の実習): 初回だけ実習を挟む。練習は捕獲回数を消費しない。
+    // 実習が無い環境では従来どおりそのまま本番へ進む(判定・数値は不変)。
+    if (typeof (window as any).capturePracticeBefore === 'function') {
+      (window as any).capturePracticeBefore(proceedCapture);
+    } else {
+      proceedCapture();
+    }
   });
 }
 

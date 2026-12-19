@@ -2524,6 +2524,10 @@ function cloudOpenRedeemDialog(): void {
   input.type = 'text';
   input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
   input.autocomplete = 'off';
+  // 2026/12/19 厳し目評価: スマホで小文字・自動修正に邪魔されない入力にする
+  input.autocapitalize = 'characters';
+  input.setAttribute('autocorrect', 'off');
+  input.spellcheck = false;
   input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
   const okBtn = cloudModalButton('引き継ぐ', () => {
     const code = input.value.trim();
@@ -2559,6 +2563,7 @@ function cloudOpenDisplayNameDialog(current: string): void {
   input.type = 'text';
   input.value = current || '';
   input.maxLength = 12;
+  input.autocomplete = 'off';
   input.style.cssText = 'width:100%;font-size:18px;padding:10px;box-sizing:border-box;';
   const okBtn = cloudModalButton('保存する', () => {
     void cloudSaveDisplayName(input.value.trim()).then((ok) => { if (ok) modal.remove(); });
@@ -2671,7 +2676,7 @@ function cloudRenderSettings(): void {
   if (nameEl) {
     nameEl.textContent = cloudState.deviceId
       ? (cloudState.displayName ? `表示名：${cloudState.displayName}` : '表示名：たびびと（既定）')
-      : '';
+      : '表示名：まだ決めていません';
   }
 }
 
@@ -2729,7 +2734,7 @@ function cloudWireSettingsButtons(): void {
   if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
   const nameBtn = document.getElementById('btn-cloud-display-name');
   if (nameBtn) nameBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('下の「自動保存を始める」から始めてください'); return; }
+    if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
     }).catch(() => cloudOpenDisplayNameDialog(''));

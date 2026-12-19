@@ -107,6 +107,11 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?
     // タケオが不在の間はこの障害物を無効にする。
     if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z
       && (!takeoNPC.visible || (typeof (window as any).isTakeoPortExitWalking === 'function' && (window as any).isTakeoPortExitWalking()))) return false;
+    // 2026/12/19 修正(厳し目評価): 未解放の店は建物が見えないのに当たり判定だけ残り、
+    // 何もない場所で止まっていた。見た目(visible)と連動させ、未解放の間は無効にする。
+    if (o.x === -6.5 && o.z === -2.6 && typeof islandShop !== 'undefined' && !islandShop.visible) return false; // 食材合成屋
+    if (o.x === 6.5 && o.z === -2.6 && typeof islandHouse !== 'undefined' && !islandHouse.visible) return false; // どうぐや
+    if (o.x === 0 && o.z === -6.6 && typeof islandDiamondShop !== 'undefined' && !islandDiamondShop.visible) return false; // ダイヤショップ
     return hits(o.x, o.z, o.r);
   });
   if (hitsStatic) return true;
@@ -2397,11 +2402,15 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
   // 流れを止めるだけなので外し、セリフだけにした
   if (destStageNo && destStageNo > 2 && typeof storyFlags !== 'undefined' && typeof showDialogue === 'function'
     && !storyFlags[`sendoff_stage${destStageNo}`]) {
-    storyFlags[`sendoff_stage${destStageNo}`] = true;
-    if (typeof saveGame === 'function') saveGame(false);
+    // 2026/12/19 修正(厳し目評価): 見送りを見終わる前に既読化すると、会話中に
+    // 再読み込みしたときに見送りが消えてしまう。既読化は会話完了後に行う。
     showDialogue([
       { name: '桜餅', text: '行ってらっしゃい！ 気をつけてね。無事に帰ってきてね。' },
-    ], () => playDepartureCutscene(setupFn, destStageNo));
+    ], () => {
+      storyFlags[`sendoff_stage${destStageNo}`] = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      playDepartureCutscene(setupFn, destStageNo);
+    });
     return;
   }
   const fadeEl = document.getElementById('opening-fade')!;
@@ -3746,7 +3755,11 @@ function renderStageSelectObjective(): void {
   const info = getNextObjectiveInfo();
   const lines: string[] = [];
   // 2026/12/16: 重複をなくし一言で分かる形に(つぎの目的だけ)
+  // 2026/12/19: 初めての人にも次の一手が分かるよう、2行目に1つだけ添える。
+  // 受け取れるごほうびがあればそれを優先し、なければ次の島の解放条件を出す。
   if (info.stageLabel) lines.push(`🎯 つぎは ${info.stageLabel}`);
+  const second = info.todoLabel.includes('受け取れる') ? info.todoLabel : info.lockedLabel;
+  if (second) lines.push(second);
   el.innerHTML = lines.map(line => `<div class="stage-objective-line">${line}</div>`).join('');
   el.style.display = lines.length > 0 ? '' : 'none';
 }
@@ -5316,7 +5329,7 @@ function updatePortProximity() {
       && typeof showDialogueOnce === 'function') {
       portPromptAnswered = true; // 離れるまでは連呼しない
       showDialogueOnce('sailingIntroSeen', [
-        { name: 'ムキムキマン', text: 'おう、来たな！ ステージ1を制したあんたには、船の操船を教える時が来たようだ！' },
+        { name: 'ムキムキマン', voice: 'mukimuki_sail_01', text: 'おう、来たな！ ステージ1を制したあんたには、船の操船を教える時が来たようだ！' },
         { name: 'ムキムキマン', text: '港のステージ選択に「船で出航する」が増えたはずだ。船は自分で操れる。海を自由に進んで、島に近づいたら上陸だ！' },
         { name: 'ムキムキマン', text: 'まだ見つけていない島は、ステージ選択からは出発できない。まず船で辿り着くのが、初回の行き方だ。一度見つけた島へは、今までどおり選択からすぐ出発できるぞ。' },
         { name: 'ムキムキマン', text: '出航はタダだ。胃袋を使うのは、島に上陸してステージに入る時だけ。気軽に海へ出な！' },

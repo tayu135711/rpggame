@@ -21618,3 +21618,6 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   .fridge-wrap-overlay.result-great .fridge-wrap-stage { animation: none; }
   .fridge-practice-film-anim { animation: none; }
 }
+
+/* 2026/12/19 厳し目評価: 風景の上の説明ラベルは風景を隠すので出さない */
+#stage-detail-scene-preview span { display: none !important; }

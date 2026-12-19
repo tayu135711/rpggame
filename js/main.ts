@@ -715,9 +715,12 @@ function computeBossDialogueShot(opts: {
     // 主人公側へ少し寄せた斜め横。目線の高さ+0.56で、見下ろしには
     // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
     // 2026/12/16: 主人公の真後ろからボスを見る三人称視点
-    camX: opts.playerX + axisX * distance * 0.7,
-    camY: lookY + 1.8, // 2026/12/16: 背中で隠れないよう少し上から
-    camZ: opts.playerZ + axisZ * distance * 0.7,
+    // 2026/12/19 厳し目評価: 真後ろだと小さいボス(ジンジャーブレッド)が
+    // 主人公の背中に隠れる。肩越しに横へずらし、ボスを画面中央寄り・
+    // 主人公を端に置く。ずらし量は間隔に応じて 0.85〜1.25。
+    camX: opts.playerX + axisX * distance * 0.7 + sideX * Math.max(0.85, Math.min(1.25, separation * 0.22)),
+    camY: lookY + 1.95,
+    camZ: opts.playerZ + axisZ * distance * 0.7 + sideZ * Math.max(0.85, Math.min(1.25, separation * 0.22)),
     // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
     lookX: opts.bossX,
     lookY,
@@ -798,16 +801,16 @@ function computeBossDialoguePlayerShot(opts: {
   const sign = opts.sideSign >= 0 ? 1 : -1;
   const sideX = axisZ * sign;
   const sideZ = -axisX * sign;
-  const back = Math.max(1.0, Math.min(1.45, 0.8 + opts.bossSpan * 0.14));
+  const back = Math.max(1.3, Math.min(1.55, 1.0 + opts.bossSpan * 0.16)); // 2026/12/19: 背中が画面を占め下端へ沈むのを防ぐ
   // 横へずらしつつ、ボスの頭頂より上から見る。横に広いボス(ケーキ王)は
   // 横ずらしだけだと体に主人公が隠れ、低すぎると頭頂が画面を覆う。
   // 先端適用後の実測でも主人公の下半身がケーキに隠れて顔だけのぞく
   // 形だったため、横ずらしと高さをもう一段増やして肩越しに体まで
   // 見える形にした(2026/12/17 実ブラウザ撮影で確認)
-  const sideOff = Math.max(1.35, Math.min(3.4, 0.8 + opts.bossSpan * 0.58));
+  const sideOff = Math.max(1.7, Math.min(4.2, 1.0 + opts.bossSpan * 0.66));
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
-  const camY = Math.max(3.3, Math.min(4.9, opts.bossHeight + 1.3));
+  const camY = Math.max(3.6, Math.min(5.4, opts.bossHeight + 1.7));
   // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
   const lookX = opts.playerX - axisX * 0.2;
   const lookZ = opts.playerZ - axisZ * 0.2;

@@ -1419,6 +1419,9 @@ function updateBossArenaIntroDialogue(): void {
     const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
       ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
     if (defeatCount < 1) return;
+    if (typeof (window as any).getBossRematchLines === 'function') {
+      lines = (window as any).getBossRematchLines(currentStageNo, defeatCount) || lines;
+    }
   }
   // タケオ不在時はタケオのセリフを出さない
   if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath

@@ -3881,7 +3881,7 @@ function showGateConfirm() {
       if (avgLv < rec - 5) lacks.push(`⭐ パーティ平均Lv.${Math.floor(avgLv)}（推奨Lv.${rec}）`);
     }
     if (lacks.length > 0) {
-      const openedPrep = openConfirmDialog({
+      const opened = openConfirmDialog({
         message: `このまま ボスと 戦う？\n${lacks.join('\n')}`,
         yesLabel: 'すすむ',
         noLabel: '引き返す',
@@ -3896,7 +3896,7 @@ function showGateConfirm() {
           gate.promptOpen = false;
         },
       });
-      if (openedPrep) gate.promptOpen = true;
+      if (opened) gate.promptOpen = true;
       return;
     }
     (gate as any).prepWarned = true;

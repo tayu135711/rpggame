@@ -3575,13 +3575,13 @@ const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 90, 3: 13, 4: 15,
  */
 const EX_STAGES: ExStageDef[] = [
   { baseStage: 1, bossTypeIdx: 1,  name: '怒りのバースデーケーキ王' },
-  { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
+  { baseStage: 2, bossTypeIdx: 90, name: '怒りのジンジャーブレッド将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
   { baseStage: 5, bossTypeIdx: 91, name: '怒りのぷかぷかいか' }, // 2026/12/19: 海の精霊は出現停止。EXも本線ボスぷかぷかいかへ差し替え(種族記録・セーブ互換は残す),
-  { baseStage: 6, bossTypeIdx: 23, name: '怒りのうに大王' },
-  { baseStage: 7, bossTypeIdx: 29, name: '怒りの溶岩ステーキ王' },
-  { baseStage: 8, bossTypeIdx: 35, name: '怒りの大あくびフランスパン将軍' },
+  { baseStage: 6, bossTypeIdx: 92, name: '怒りのクラーケン大王' },
+  { baseStage: 7, bossTypeIdx: 93, name: '怒りのブリトーファイター' },
+  { baseStage: 8, bossTypeIdx: 94, name: '怒りのまるパンファイター' },
   { baseStage: 9, bossTypeIdx: 39, name: '怒りのカニロード' },
 ];
 /**
@@ -3592,13 +3592,13 @@ const EX_STAGES: ExStageDef[] = [
  */
 const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
   [0x8a1f1f, 0xff5a3d], // 1: バースデーケーキ王 → 燃えるような赤
-  [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
+  [0x9b1fd6, 0xff2d6b], // 2: ジンジャーブレッド将軍 → 紫〜赤(元の色違い)
   [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
   [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
   [0x0d3fb3, 0x6bd0ff], // 5: ぷかぷかいか → 深い青
-  [0x7a1f5a, 0xff6bd6], // 6: うに大王 → マゼンタ
-  [0xb3260d, 0xff8a3d], // 7: 溶岩ステーキ王 → 溶岩のような赤橙
-  [0x8a7a1f, 0xffe66b], // 8: 大あくびフランスパン将軍 → 濁った金
+  [0x7a1f5a, 0xff6bd6], // 6: クラーケン大王 → マゼンタ
+  [0xb3260d, 0xff8a3d], // 7: ブリトーファイター → 溶岩のような赤橙
+  [0x8a7a1f, 0xffe66b], // 8: まるパンファイター → 濁った金
   [0x1a0d0d, 0xff1a1a], // 9: カニロード → 黒に近い赤黒
 ];
 /**

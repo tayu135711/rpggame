@@ -77,13 +77,13 @@ const exFnSrc = (extractFunction(storySrc, 'function getExBossIntroLines(') || '
 
 const fakeExStages = [
   { baseStage: 1, name: '怒りのバースデーケーキ王' },
-  { baseStage: 2, name: '怒りの羊羹将軍' },
+  { baseStage: 2, name: '怒りのジンジャーブレッド将軍' },
   { baseStage: 3, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, name: '怒りのケガ二マン' },
   { baseStage: 5, name: '怒りのぷかぷかいか' },
-  { baseStage: 6, name: '怒りのうに大王' },
-  { baseStage: 7, name: '怒りの溶岩ステーキ王' },
-  { baseStage: 8, name: '怒りの大あくびフランスパン将軍' },
+  { baseStage: 6, name: '怒りのクラーケン大王' },
+  { baseStage: 7, name: '怒りのブリトーファイター' },
+  { baseStage: 8, name: '怒りのまるパンファイター' },
   { baseStage: 9, name: '怒りのカニロード' },
 ];
 const getExBossIntroLines = new Function('EX_STAGES', exFnSrc + '\nreturn getExBossIntroLines;')(fakeExStages);

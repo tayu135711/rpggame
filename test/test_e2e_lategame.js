@@ -6,7 +6,7 @@
     (フィクスチャ: ステージ9クリア済み・試練6つクリア済み・強い仲間3体)
     → セーブ往復
     → ステージ10(試練の祭壇): 鳥居で証を払って試練7を解放 → アリーナで
-      怒りの溶岩ステーキ王を撃破 → cleared記録・金の宝箱 → 祭壇へ帰還
+      怒りのブリトーファイターを撃破 → cleared記録・金の宝箱 → 祭壇へ帰還
       → 7つクリアでステージ11が解放されること
     → 島へ帰還 → セーブ往復
     → 図鑑設定のボス撃破記録: 試練ボスの撃破が loreBossDefeatCounts に残り、
@@ -730,7 +730,7 @@ async function retireToIsland(label = '島へ戻る') {
 
     const proofsBeforeTrial = ev(`stageProofs`);
     const diamondsBeforeTrial = ev(`diamonds`);
-    // 鳥居7(試練7=怒りの溶岩ステーキ王)の前に立って調べる
+    // 鳥居7(試練7=怒りのブリトーファイター)の前に立って調べる
     const gate6 = ev(`({ x: altarGates[6].x, z: altarGates[6].z })`);
     // 近接判定のフレーム欠落でZを取りこぼすと確認が出ないため、確認が出るまで押し直す
     {
@@ -761,8 +761,8 @@ async function retireToIsland(label = '島へ戻る') {
     await waitFor('試練アリーナに入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isExBoss)`, 30000);
     check('試練アリーナに入る', true, dumpState());
     await drainDialogues(15000); // 神様の一言
-    check('試練ボスは怒りの溶岩ステーキ王',
-      ev(`enemies.find(e => e.isExBoss).type.name === '怒りの溶岩ステーキ王'`),
+    check('試練ボスは怒りのブリトーファイター',
+      ev(`enemies.find(e => e.isExBoss).type.name === '怒りのブリトーファイター'`),
       () => `boss=${ev(`enemies.find(e => e.isExBoss)?.type?.name || '(なし)'`)}`);
     ev(`(() => { const b = enemies.find(e => e.isExBoss); player.position.set(b.mesh.position.x, 0, b.mesh.position.z); })()`);
     await waitForBattleStart('試練ボス戦が始まる', 30000);
@@ -802,11 +802,11 @@ async function retireToIsland(label = '島へ戻る') {
     /* ===== 図鑑設定: ボス撃破記録(ボスラッシュ撤廃後の付け替え) ===== */
     console.log('\n[図鑑設定: ボス撃破記録]');
     check('島メニューにボスラッシュのボタンが無い', !document.getElementById('btn-open-boss-rush'));
-    check('試練ボス(怒りの溶岩ステーキ王)の撃破が素の種族名で記録される',
+    check('試練ボス(怒りのブリトーファイター)の撃破が素の種族名で記録される',
       ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
       () => JSON.stringify(ev(`loreBossDefeatCounts`)));
     check('「怒りの」付きの名前では記録されない',
-      ev(`!('怒りの溶岩ステーキ王' in loreBossDefeatCounts)`));
+      ev(`!('怒りのブリトーファイター' in loreBossDefeatCounts)`));
     roundTrip('ボス撃破記録');
     check('セーブ往復後もボス撃破記録が残る',
       ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),

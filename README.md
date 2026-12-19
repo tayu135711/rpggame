@@ -146,6 +146,14 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 - "The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0（大きさなどを改変）
 - "kagami-mochi" by sugamo (https://poly.pizza/m/34UzqvW-77k), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
 - "Takoyaki" by sugamo (https://poly.pizza/m/dKZ84zp5T6O), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- "Gingerbread Man" by aimee (https://sketchfab.com/3d-models/gingerbread-man-57eadda418fa452bb70b33104d22f612), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・頭部位置修正）
+- "squid" by carlin.chu (https://sketchfab.com/3d-models/squid-410650f804a04f37820dfde80647ca41), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- "The Kraken" by Fabian van Dorst (https://sketchfab.com/3d-models/the-kraken-55d900af1bfa460fb0f9304ab9fc594b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- "Taco Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/taco-fighter-628464f23f1a408eb31892ded57a32a4), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・FBXからGLBへ変換）
+- "Arepa V4 Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/arepa-v4-fighter-f522c62aa37b4d00895c3991e5bb073b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- "Hamburguer Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/hamburguer-fighter-ed0f5e257fda45b0ac1d6fc6a1d12b4b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- "Pumpkin Knight" by Skeletal_raven_arts (https://sketchfab.com/3d-models/none-103d6bd48c4f4255a7e4fd960ac0b296), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- "Cute Ghost - Animated (Idle, Wave, Scared)" by Arsyuta777 (https://sketchfab.com/3d-models/cute-ghost-animated-idle-wave-scared-e50bb17a19d849c590bac5d66779a6c9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
 - Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified
 - "watermelin" by LanaGre (https://sketchfab.com/3d-models/watermelin-dc6f7a47fdf84d18a88cdcad728a8cf2), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
 - "Kawaiicecream" by DogOnAKeyboard (https://sketchfab.com/3d-models/kawaiicecream-98d60aa30b484fdd80db7f3d097ffde4), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）

@@ -154,6 +154,9 @@ check('ボス捕獲の成功率補正は現行どおり残っている',
   check('敵種は94種', types.length === 94, 'got ' + types.length);
   const capturable = types.map((t, i) => ({ ...t, idx: i })).filter((t) => !t.uncatchable);
   check('捕獲可能な種は78種(図鑑の分母)', capturable.length === 78, 'got ' + capturable.length);
+  check('敵種は98種', types.length === 98, 'got ' + types.length);
+  const capturable = types.map((t, i) => ({ ...t, idx: i })).filter((t) => !t.uncatchable);
+  check('捕獲可能な種は82種(図鑑の分母)', capturable.length === 82, 'got ' + capturable.length);
   check('バースデーケーキ王は捕獲可能種に入っている',
     capturable.some((t) => t.name === 'バースデーケーキ王'));
   check('捕獲可能種は全て catchMod > 0(成功率が0にならない)',
@@ -183,7 +186,7 @@ check('ボス捕獲の成功率補正は現行どおり残っている',
     /spawnEnemy\(0, enemyZ, \[36\]/.test(stage9) && /spawnEnemy\(0, enemyZ, \[37\]/.test(stage9) && /spawnEnemy\(0, enemyZ, \[38\]/.test(stage9));
   check('捕獲でステージ9の次のゲートが開く配線がある',
     /onArenaEnemyCleared/.test(battleUi) && /showPostBattlePopups/.test(battleUi));
-  check('ステージ11のおにぎりロードがボスとして出現する', /spawnBoss\(x, z, 40\)/.test(stage11));
+  check('ステージ11のバーガーファイターがボスとして出現する', /spawnBoss\(x, z, 95\)/.test(stage11));
   check('板チョコは壁ミミックとして出現し捕獲できる',
     /function spawnChocoBar/.test(mazeGen) && /ミミックと違い捕獲できる/.test(mazeGen));
   for (const spirit of ['麹の精', 'ブルーチーズの精', '梅干しの精', 'マカロンの精', 'シャーベットの精']) {

@@ -656,7 +656,9 @@ function setupStage11BossArena() {
 
     spawnHealSpot(0, 5);
     spawnStage11Boss(0, -6);
-    showToast('「おにぎりロード」が あらわれた！');
+    // 2026/12/19: 旧ボスおにぎりロードは中ボスとして脇に残す。
+    if (typeof (window as any).spawnOldBossMidboss === 'function') (window as any).spawnOldBossMidboss(11, -6.5, -1);
+    showToast('「バーガーファイター」が あらわれた！');
   });
 }
 
@@ -668,7 +670,7 @@ function setupStage11BossArena() {
  * (2026/08/17: 全ボスHP-45%調整に伴いHP9520→5100・野生13000→7150に連動して縮小)
  */
 function spawnStage11Boss(x: number, z: number) {
-  spawnBoss(x, z, 40); // おにぎりロードの土台
+  spawnBoss(x, z, 95); // バーガーファイターの土台(数値は旧おにぎりロードと同じ)
   const e = enemies[enemies.length - 1];
   if (!e) return;
   // 2026/08/12 修正(バグ): maxHp/hpだけを直接上書きしていたが、捕獲成功時の

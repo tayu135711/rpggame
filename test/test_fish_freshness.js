@@ -365,8 +365,8 @@ check('期限の種類: さけにぎり坊や=消費期限型 / 羊羹将軍=賞
 // 2026/12/04 修正(eb): 65→68。寄生虫ビブリオ(賞味期限型)と腐った食べ物2種(消費期限型)が追加されたため。
 // 2026/12/04 修正(103・104専用化): 68→74。専用敵6種(消費期限型1+賞味期限型5)が追加されたため。
 // 2026/12/14 修正(仲間化): 78→83。龍(賞味)+ゆでたまご・チーズケーキ・アボカド(消費)+クロワッサン(賞味)。ゴーレムは石で対象外。
-check('全86種に期限の種類が付いている(消費期限型44+賞味期限型42)',
-  ev('Object.values(FRESHNESS_TABLE).length') === 90 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 46 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 44);
+check('全98種に期限の種類が付いている(消費期限型48+賞味期限型50)',
+  ev('Object.values(FRESHNESS_TABLE).length') === 98 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 48 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 50);
 
 // -- 消費期限型 --
 check('消費期限型(25分): 状態はEXPIRED、呼び名は「もうすぐ期限」', ev('getFreshnessStatus(__sake)') === 'EXPIRED' && ev('getFreshnessLabel(__sake)') === 'もうすぐ期限');

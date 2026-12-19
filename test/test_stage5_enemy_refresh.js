@@ -55,7 +55,7 @@ function parsePool(src, label) {
 }
 
 const types = parseEnemyTypes(enemyTypesSrc);
-check('ENEMY_TYPES が94種そろっている', types.length === 94, `count=${types.length}`);
+check('ENEMY_TYPES が102種そろっている', types.length === 102, `count=${types.length}`);
 
 const mobPool = parsePool(configSrc, '5');
 check('STAGE_MOB_TYPE_IDX[5] が6種 [16,12,14,18,22,10]',
@@ -107,8 +107,8 @@ check('捕獲不可は水しぶきの分身だけ(追加5種は弁当につめ�
 
 const bossMatch = /STAGE_BOSS_TYPE_IDX[^=]*=\s*\{([^}]+)\}/.exec(configSrc);
 const boss5 = bossMatch ? /\b5:\s*(\d+)/.exec(bossMatch[1]) : null;
-check('ステージ5のボスは海の精霊(idx17)のまま',
-  boss5 && Number(boss5[1]) === 17 && types[17].name === '海の精霊');
+check('ステージ5のボスはいか大将(idx91)、海の精霊(idx17)は中ボスとして残る',
+  boss5 && Number(boss5[1]) === 91 && types[91].name === 'いか大将' && types[17].name === '海の精霊');
 
 // レベル帯: base=1+5×(5-1)=21, minLv=round(21×0.85)=18, maxLv=round((21+11)×1.15)=37
 const baseStage1 = Number(/CAPTURE_LEVEL_BASE_STAGE1\s*=\s*(\d+)/.exec(configSrc)[1]);

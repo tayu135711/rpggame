@@ -90,7 +90,7 @@ check('index.html の読み込み順に入っている', indexHtml.includes('js/
   check(`${name} の豆知識がある`, knowledge.includes(`target: '${name}'`));
   check(`${name} の設定文がある`, lore.includes(`'${name}': [`));
 });
-check('かがみもちさまはステージ2プールに入っている', config.includes('2: [6, 7, 8, 87, 91, 92]'));
+check('かがみもちさまはステージ2プールに入っている', config.includes('2: [6, 7, 8, 87, 99, 100]'));
 check('えび・たまごにぎりはステージ6プールに入っている', config.includes('6: [18, 19, 20, 21, 22, 88, 89]'));
 
 // --- 5. クレジット表記 ---

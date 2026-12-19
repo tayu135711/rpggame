@@ -77,9 +77,9 @@ check('手足の自動追加を防ぐダミーがある',
   check(`${name} の豆知識がある`, knowledge.includes(`target: '${name}'`));
   check(`${name} の設定文がある`, lore.includes(`'${name}': [`));
 });
-check('スイカバーの精はステージ3プール(idx90)', config.includes('3: [10, 11, 12, 86, 90]'));
-check('抹茶アイス・どら焼きはステージ2プール(idx91・92)', config.includes('2: [6, 7, 8, 87, 91, 92]'));
-check('カステラぼうやはステージ1プール(idx93)', config.includes('1: [0, 2, 3, 4, 5, 93]'));
+check('スイカバーの精はステージ3プール(idx98)', config.includes('3: [10, 11, 12, 86, 98]'));
+check('抹茶アイス・どら焼きはステージ2プール(idx99・100)', config.includes('2: [6, 7, 8, 87, 99, 100]'));
+check('カステラぼうやはステージ1プール(idx101)', config.includes('1: [0, 2, 3, 4, 5, 101]'));
 
 // クレジット表記
 const credits = [

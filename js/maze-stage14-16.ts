@@ -59,7 +59,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   },
   15: {
     no: 15, villageSeed: 1500100, floorSeed: 1500200, bossSeed: 1500300,
-    bossName: '高野豆腐将軍',
+    bossName: 'パンプキンナイト',
     mobNames: ['干し柿ゴーレム', 'するめん', '期限切れ卵兵', 'カビハム見張り', 'プレッツェルの騎士'],
     fog: 0xe6c48a, fogNear: 9, fogFar: 32, bg: 0xd9b072, hemi: 0.95, sun: 0.7,
     villageWall: 0xc79a5a, villageFloor: 0xe3c58e,
@@ -67,16 +67,16 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     glow: 0xffc36a, rock: 0xa8793f,
     introGuide: 'ほしがきの砂漠：奥の門を目指そう',
     floorGuide: '干し場の迷宮：日よけを開けて干し足場を浮かせよう。砂の薄い場所には箱が埋まっているよ',
-    bossGuide: '封印の門：高野豆腐将軍に 立ちむかおう',
+    bossGuide: '封印の門：パンプキンナイトに 立ちむかおう',
     gateLabel: '封印の門へ すすみますか？',
-    gateDesc: '「干せば増えない」と 菌王の ふういんを 守る 将軍の いる場所だ',
+    gateDesc: '「干せば増えない」と 菌王の ふういんを 守る 騎士の いる場所だ',
     mapLabel: 'ステージ15 （干し場の迷宮）',
     secretMessage: '砂に うまっていた 干物の箱を みつけた！',
     roomCount: 1,
   },
   16: {
     no: 16, villageSeed: 1600100, floorSeed: 1600200, bossSeed: 1600300,
-    bossName: '龍のひげ飴の精',
+    bossName: 'わたあめおばけ',
     mobNames: ['杏仁豆腐の精', '小籠包ボム', 'キャンディツイスト', 'カビもち甲板員'],
     // 2026/12/05 底上げ: 床色が暗く実効の暗さが最暗級だったため、谷の色味はそのままに
     // 光だけ引き上げた(hemi 0.72→0.8 / sun 0.4→0.44、合計 1.12→1.24)。
@@ -86,9 +86,9 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     glow: 0xff6a4a, rock: 0x5a2a22,
     introGuide: '龍のひげ飴の谷：奥の門を目指そう',
     floorGuide: '飴の線路の谷：移動はトロッコだけ。ホームで乗って、↑で加速・↓でブレーキ、分岐は←→で進路を選ぶよ。日陰は速く、日向はゆっくり',
-    bossGuide: '龍の谷の最奥：龍のひげ飴の精に 立ちむかおう',
+    bossGuide: '龍の谷の最奥：わたあめおばけに 立ちむかおう',
     gateLabel: '龍の谷の最奥へ すすみますか？',
-    gateDesc: 'さいごの ふういんを 守る 龍のひげ飴の精が いる場所だ',
+    gateDesc: 'さいごの ふういんを 守る わたあめおばけが いる場所だ',
     mapLabel: 'ステージ16 （あめ細工の回廊）',
     secretMessage: 'あめ細工の かげに かくれていた 箱を みつけた！',
     roomCount: 1,
@@ -7943,11 +7943,15 @@ function setupLateStageBossArena(no: number, opts?: { dragon?: boolean }) {
     // マグマ装飾(床・だまり・壁の流れ)は見た目だけなので当たり判定を付けない
     addPropObstaclesFor(stageDecorations.filter((d) => d && d.name !== `kenney-event-${no}-environment` && d.name !== 'dragon-magma-arena')); // 水晶(キノコ)。Kenney 小物は読み込み後に別途
     // 2026/12/13追加(裏ボス龍): dragon指定時はおこげ龍を置く。
-    // 龍のひげ飴の精は通常のステージ16ボスとしてそのまま残る。
+    // 旧ボス龍のひげ飴の精は中ボスとして脇に残る(通常ボスはわたあめおばけ)。
     const bossName = opts?.dragon ? ((window as any).DRAGON_TYPE_NAME || 'おこげ龍') : t.bossName;
     const bossIdx = ENEMY_TYPES.findIndex((e: any) => e.name === bossName);
     spawnBoss(0, -5, bossIdx >= 0 ? bossIdx : (STAGE_BOSS_TYPE_IDX[no] ?? 0));
     (window as any).dragonBossActive = !!opts?.dragon;
+    // 2026/12/19: 旧ボスは中ボスとしてボスの間の脇に残す(龍の間には置かない)。
+    if (!opts?.dragon && typeof (window as any).spawnOldBossMidboss === 'function') {
+      (window as any).spawnOldBossMidboss(no, -6.5, -0.5);
+    }
     // 2026/12/04 追加(eb): ステージ17の菌王は仮の姿のHP配分にする(1回の戦闘で4形態と戦うため)。
     if (no === 17) scaleKinKingForm1Hp();
     setLateStageGuide(opts?.dragon

@@ -1737,10 +1737,19 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'えびにぎり坊や':       { role: 'attack', name: 'ぷりぷりえびラッシュ', dmgMult: 1.35, mpCost: 10, effectElement: 'water', motion: 'jump', desc: '単体に ぷりぷりの連続こうげき' },
   'たまごにぎり坊や':     { role: 'heal', name: 'ふんわり玉子ケア', healPct: 0.5, target: 'single', targetKind: 'alive', mpCost: 9, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   // 2026/12/19 追加: Sketchfab素材の新種4体の専用とくぎ。
-  'スイカバーの精':       { role: 'attack', name: 'しゃりしゃりスイカ割り', dmgMult: 1.35, mpCost: 9, effectElement: 'water', motion: 'jump', desc: '単体に しゃりしゃりの冷たい一撃' },
+  'スイカバーの精':       { role: 'attack', name: 'しゃりしゃりスイカ割り', dmgMult: 1.35, mpCost: 10, effectElement: 'water', motion: 'jump', desc: '単体に しゃりしゃりの冷たい一撃' },
   '抹茶アイスの精':       { role: 'heal', name: 'ほろにが抹茶ケア', healPct: 0.42, target: 'single', targetKind: 'alive', mpCost: 6, effectElement: 'nature', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'どら焼きぼうや':       { role: 'buff', name: 'あんこの応援', atkBuffMult: 1.2, buffTurns: 3, target: 'all', mpCost: 8, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
   'カステラぼうや':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 5, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  // 2026/12/19 追加: ライブラリ素材ボス8体の専用とくぎ(旧ボスと同じ数値・役割)。
+  'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
+  'いか大将':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
+  'クラーケン大王':     { role: 'heal', name: 'クラーケンの恵み', healPct: 0.36, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  'タコスファイター':   { role: 'attack', name: 'サルサグリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
+  'アレパファイター':   { role: 'attack', name: 'アレパ大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。こんらんさせる' },
+  'バーガーファイター': { role: 'attack', name: 'バーガー大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に バーガーの大行進。おこらせる' },
+  'パンプキンナイト':   { role: 'buff', name: 'パンプキンの騎士号令', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'light', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
+  'わたあめおばけ':     { role: 'attack', name: 'わたあめ大渦', chargeMult: 1.8, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '1ターンためて、てき全員に 大ダメージ' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
@@ -2592,6 +2601,15 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'たい焼き忍者':         { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'みたらし団子三兄弟':   { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   '羊羹将軍':             { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
+  // 2026/12/19 追加: ライブラリ素材ボス8体(旧ボスと同じ期限帯。いか大将は生ものなので短め)
+  'ジンジャーブレッド将軍': { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
+  'いか大将':             { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'クラーケン大王':       { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'タコスファイター':     { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
+  'アレパファイター':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'バーガーファイター':   { deadlineType: 'use',  bestBeforeMs: 1 * HOUR_MS,  useByMs: 3 * HOUR_MS },
+  'パンプキンナイト':     { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  'わたあめおばけ':       { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   'いちごスライム':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   'パイナップル鎧武者':   { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'ぶどう妖精トリオ':     { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
@@ -3521,7 +3539,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 105は2026/12/09に専用ボス「あら煮大王」(idx80)へ差し替え
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 90, 3: 13, 4: 15, 5: 91, 6: 92, 7: 93, 8: 94, 9: 39, 12: 41, 13: 42, 14: 45, 15: 96, 16: 97, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 2026/12/19: ステージ2・5・6・7・8・15・16はライブラリ素材ボス(idx90〜97)へ置き換え。旧ボスは中ボスとして残る。11はバーガーファイター(idx95)を直接配置。105は2026/12/09に専用ボス「あら煮大王」(idx80)へ差し替え
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -3644,6 +3662,47 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     attack: ['ひげで からめとってあげる', 'あまい あまい ひげだよ……'],
     skill: ['ねばねば とけないよ……'],
     ultimate: ['ひげあめの らせんで とじこめる……！！'],
+  },
+  // 2026/12/19 追加: ライブラリ素材ボス8体の戦闘中セリフ
+  'ジンジャーブレッド将軍': {
+    attack: ['焼きたての 一閃を うけよ！', 'しょうがの 香りで 目が覚めるぞ！'],
+    skill: ['将軍の 重圧を 感じよ……'],
+    ultimate: ['ジンジャー斬り！！ 会心を 狙う！！'],
+  },
+  'いか大将': {
+    attack: ['いかすみで 真っ黒だ！', '触手は 10本、逃げ場なし！'],
+    skill: ['まねっこ いかすみ……'],
+    ultimate: ['いかすみジェット！！ 前が 見えまい！！'],
+  },
+  'クラーケン大王': {
+    attack: ['触手で 巻きついてやる！', '海の底へ 引きずり込むぞ！'],
+    skill: ['大王の 恵みを みせよう……'],
+    ultimate: ['触手クラッシュ！！ どくも おまけだ！！'],
+  },
+  'タコスファイター': {
+    attack: ['サルサパンチ！ 辛いぞ！', 'トルティーヤの 拳だ！'],
+    skill: ['もっと 辛く いくぞ……'],
+    ultimate: ['サルサグリル！！ 燃え上がれ！！'],
+  },
+  'アレパファイター': {
+    attack: ['焼きたてアレパ、熱いぞ！', 'とうもろこしの 拳だ！'],
+    skill: ['香ばしい 香りで 眠くなあれ……'],
+    ultimate: ['アレパ大爆発！！ まとめて 眠れ！！'],
+  },
+  'バーガーファイター': {
+    attack: ['バンズの 拳を うけよ！', '具材は 全部 そろっている！'],
+    skill: ['大行進の 準備だ……'],
+    ultimate: ['バーガーシャイニングバード！！ 降り注げ！！'],
+  },
+  'パンプキンナイト': {
+    attack: ['かぼちゃの剣、参る！', '騎士の 誓いに かけて！'],
+    skill: ['騎士号令を 聞け……'],
+    ultimate: ['パンプキンソード！！ 力を すいとる！！'],
+  },
+  'わたあめおばけ': {
+    attack: ['ふわふわ まとわりつくよ……', 'あまい あまい わたあめだよ……'],
+    skill: ['とけないように ためるよ……'],
+    ultimate: ['わたあめ大渦！！ ふわふわに 飲み込まれよ！！'],
   },
   // 菌王「ビブリオ大王」3段階(2026/11/20)。仮の姿の寄生虫は 2026/12/04(eb) 追加
   '寄生虫ビブリオ': {
@@ -4027,9 +4086,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
  * 雑魚として紛れ込むバグがあった。増援も必ず「今いるステージの雑魚」から選ぶようにする。
  */
 const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
-  1: [0, 2, 3, 4, 5, 93], // 93=カステラぼうや(2026/12/19 Sketchfab新種、ケーキ)
-  2: [6, 7, 8, 87, 91, 92], // 87=かがみもちさま、91=抹茶アイスの精・92=どら焼きぼうや(2026/12/19 Sketchfab新種、和菓子)
-  3: [10, 11, 12, 86, 90], // 86=アボカドの精、90=スイカバーの精(2026/12/19 Sketchfab新種、フルーツ)
+  1: [0, 2, 3, 4, 5, 101], // 101=カステラぼうや(2026/12/19 Sketchfab新種、ケーキ)
+  2: [6, 7, 8, 87, 99, 100], // 87=かがみもちさま、99=抹茶アイスの精・100=どら焼きぼうや(2026/12/19 Sketchfab新種、和菓子)
+  3: [10, 11, 12, 86, 98], // 86=アボカドの精、98=スイカバーの精(2026/12/19 Sketchfab新種、フルーツ)
   // 2026/12/09 変更(監視監査): 1種だけだったため、カニマンと水しぶきの分身を加えた。
   // プール平均は HP81.3/攻撃15.3 で、S3帯(74前後)とS5帯(79.2)のあいだに収まる。
   4: [14, 11, 12],
@@ -4110,7 +4169,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=おこげ龍(ステージ16裏ボス)、82=ロックチョコゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 9: 2, 17: 5, 23: 6, 29: 7, 35: 8, 48: 15, 51: 16, 95: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=おこげ龍(ステージ16裏ボス)、82=ロックチョコゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
@@ -4139,20 +4198,20 @@ function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
 
 const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = {
   1: { id: 'holecake-fragment', name: 'バースデーケーキ王のかけら', desc: 'バースデーケーキ王が最後に見せた、あまい島の記憶のかけら。' },
-  2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
+  2: { id: 'youkan-seal',       name: 'ジンジャーブレッド将軍のしるし', desc: '焼きたての香りがする、ジンジャーブレッド将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない……」その言葉とともに残された、硬いハサミの欠片。' },
-  5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
-  6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな……」と唸った、うに大王の金色のとげ。' },
-  7: { id: 'lava-steak-fat',    name: '溶岩ステーキ王の脂身のかけら', desc: '「この暑さの中、よく最後まで もつな……」と唸った、まだほんのり熱いままの脂身。' },
-  8: { id: 'baguette-general-medal', name: '大あくびフランスパン将軍の勲章', desc: 'あくびの合間に見せた、焼きたての香りの勲章。' },
+  5: { id: 'spirit-droplet',    name: 'いか大将のすみつぼ', desc: '修行を終えたあなたに、いか大将がそっと分けてくれたすみのつぼ。' },
+  6: { id: 'uni-crown-spike',   name: 'クラーケン大王の触手の吸盤', desc: '「よくぞ この触手を くぐり抜けたな……」と唸った、クラーケン大王の吸盤。' },
+  7: { id: 'lava-steak-fat',    name: 'タコスファイターのサルサ瓶', desc: '「この辛さの中、よく最後まで もつな……」と唸った、まだほんのり熱いサルサの瓶。' },
+  8: { id: 'baguette-general-medal', name: 'アレパファイターの勲章', desc: '焼きたての香りがする、アレパファイターの勲章。' },
   9: { id: 'crab-lord-shell',   name: 'カニロードの甲羅のかけら', desc: '深海の王の甲羅から落ちた、深紅のかけら。' },
-  11: { id: 'onigiri-lord-seaweed', name: 'おにぎりロードの海苔の切れ端', desc: '塩むすびの王が巻いていた、真っ黒な海苔の切れ端。' },
+  11: { id: 'onigiri-lord-seaweed', name: 'バーガーファイターのチーズの切れ端', desc: 'バーガーの王がはさんでいた、とろけるチーズの切れ端。' },
   12: { id: 'marron-rider-burr', name: 'マロンライダーのいがのかけら', desc: '栗の騎士が落としていった、とげとげのいがのかけら。' },
   13: { id: 'dark-montblanc-cream', name: 'ダークモンブランのクリームのしずく', desc: 'ピンクの目をした闇の山の、甘くてほろ苦いクリームのしずく。' },
   14: { id: 'keento-hime-ice',   name: 'キーンとひめの氷の結晶', desc: '冷たい姫君のドレスからこぼれた、キーンと冷える氷の結晶。' },
-  15: { id: 'koya-tofu-badge',   name: '高野豆腐将軍の紋章', desc: '出汁を吸い尽くした将軍の、ふかふかの紋章。' },
-  16: { id: 'dragon-beard-candy', name: '龍のひげ飴の精の飴の糸', desc: '龍のひげのように細く伸びる、黄金の飴の糸。' },
+  15: { id: 'koya-tofu-badge',   name: 'パンプキンナイトの紋章', desc: 'かぼちゃの騎士が背負っていた、橙色の紋章。' },
+  16: { id: 'dragon-beard-candy', name: 'わたあめおばけの飴の糸', desc: 'ふわふわと細く伸びる、黄金の飴の糸。' },
   17: { id: 'kinou-ember',       name: 'のこりび菌王の残り火', desc: '最後まで燃え続けた菌王の、小さな残り火。冒険の終わりの証。' },
   // 2026/11/21 追加: イベント難破船(ステージ番号101)のボス報酬
   102: { id: 'colonel-expired-stamp', name: 'たな卸し大佐の期限切れスタンプ', desc: '「期限を見ずに、しまいこんだだけだった……」。倉庫の主が最後に手放した、赤い「期限切れ」のスタンプ。押す前に、まず期限を見よう。' },

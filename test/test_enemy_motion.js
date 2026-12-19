@@ -51,6 +51,11 @@ check('敵の定義を94種読み取れている(確認が空振りしていな�
 const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
 const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
 check('全94種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
+check('敵の定義を98種読み取れている(確認が空振りしていない)', enemies.length === 98, String(enemies.length));
+
+const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
+const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
+check('全98種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
 const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
 const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
 check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',
@@ -77,6 +82,7 @@ check('同じキャラはいつも同じ動きになる(randに左右されな�
 check('チョコドロップ(魔法使い系)の得意な動きは光の弾(bolt)', api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.5) === 'bolt');
 check('範囲外のrandでも落ちない(負・1以上)', SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, -3)) && SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 7)));
 check('全94種の得意な動きが、実在する動きのどれかである',
+check('全98種の得意な動きが、実在する動きのどれかである',
   enemies.every(e => SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion(e, 0.5))));
 check('得意な動きは敵ごとに分かれている(8種類以上に分散)',
   new Set(enemies.map(e => api.pickEnemyNormalMotion(e, 0.5))).size >= 8,

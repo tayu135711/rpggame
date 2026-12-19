@@ -1960,22 +1960,38 @@ const ENEMY_ATK_MULT = 0.75;
  * 実態と矛盾しない)。シミュレーション(序盤編成・2000試行):
  * 雑魚戦は全帯勝率100%のまま1.5〜1.8T→1.3〜1.7T・被ダメージ約4割減、
  * ボス戦(素朴)も勝率100%のまま3.1〜3.8T→2.9〜3.4T・残HP+2〜3pt。
+ * 2026/12/19 追加(迷宮厳し目点検・ボス攻撃の是正): 上の調整の根拠だった
+ * scripts/sim-enemy-balance.cjs が、装備不可の仲間モンスター全員へ装備合計を
+ * 足してパーティを過大評価していたことが判明(★3でHP+63/攻撃+27、★4で
+ * HP+108/攻撃+48+弱点/回復効果まで全員分)。simを直して測り直すと、推奨Lv・
+ * 中間編成・対処あり(薬6/復活2/料理/ぼうぎょ)でも S6通常61%・S8通常52%・
+ * S9通常54%・S12中間61%・S14中間74%・S15中間45%・S17中間68%しかなく、
+ * 新規セーブ通しプレイの全滅連発(S6推奨28→突破38、S12推奨65→75、
+ * S13推奨66→79で捕獲勝利)と一致した。意図した水準(準備すれば勝てる・
+ * 回復なしでは勝てない)へ戻すため、該当帯の bossAtk だけを下げた
+ * (S6 1.35→1.20、S8 1.40→1.28、S9 1.50→1.38、S12 1.60→1.45、
+ * S14 1.94→1.70、S15 1.86→1.60、S17 1.26→1.15)。調整後(同条件):
+ * S6通常81%・S8通常68%・S9通常67%・S12中間77%・S14中間91%・
+ * S15中間73%・S17中間78%で、回復なし条件は終盤0〜10%のまま
+ * (「回復しないと追い付けない」は維持)。雑魚倍率・ボスHP・経験値・コイン・
+ * 捕獲・解放条件・推奨Lv表示は不変。S7・S11・S13・S16は中間編成で
+ * 88〜100%のため据え置き。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   1:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
   2:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
   3:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
-  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.35 },
+  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.20 },
   7:  { hp: 1.65, atk: 1.45, bossHp: 1.40, bossAtk: 1.40 },
-  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.40 },
-  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.50 },
+  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.28 },
+  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.38 },
   11: { hp: 2.75, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.60 },
+  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.45 },
   13: { hp: 3.35, atk: 2.35, bossHp: 1.65, bossAtk: 2.00 },
-  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.94 },
-  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.86 },
+  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.70 },
+  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.60 },
   16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.94 },
-  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.26 },
+  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.15 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];

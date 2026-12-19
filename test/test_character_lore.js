@@ -142,9 +142,9 @@ console.log('--- 捕獲できない組(撃破/もう一度たおす) ---');
   sandbox.openedChestIds.add('stage-cleared:5');
   check('水しぶきの分身: ステージ5クリア導出で設定1', eq(unlocksOf('水しぶきの分身'), [true, false]));
   sandbox.loreBossDefeatCounts['海の精霊'] = 2;
-  check('水しぶきの分身: 設定2は本体(海の精霊)を通算2回倒すと開く(代理)', eq(unlocksOf('水しぶきの分身'), [true, true]));
+  check('水しぶきの分身: 設定2は旧代理先(海の精霊)の旧記録2回でも開いたまま', eq(unlocksOf('水しぶきの分身'), [true, true]));
   const st2 = L(`getMonsterLoreState('水しぶきの分身')`);
-  check('水しぶきの分身のヒントが代理先を示す', st2.hints[1] === '海の精霊を もう一度 たおすと 開くよ', st2.hints[1]);
+  check('水しぶきの分身のヒントが新しい代理先を示す', st2.hints[1] === 'ぷかぷかいかを もう一度 たおすと 開くよ', st2.hints[1]);
   // 第3弾: くされおにぎり・くさりたまご(ステージ17の腐敗組)
   resetWorld();
   check('くされおにぎり: 未撃破は全閉', eq(unlocksOf('くされおにぎり'), [false, false]));

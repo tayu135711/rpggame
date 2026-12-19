@@ -1743,7 +1743,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ふわふわカステラ':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 5, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/12/19 追加: ライブラリ素材ボス8体の専用とくぎ(旧ボスと同じ数値・役割)。
   'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
-  'いか大将':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
+  'ぷかぷかいか':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   'クラーケン大王':     { role: 'heal', name: 'クラーケンの恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   'ブリトーファイター':   { role: 'attack', name: 'サルサグリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
   'まるパンファイター':   { role: 'attack', name: 'まるパン大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。こんらんさせる' },
@@ -2601,9 +2601,9 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'たい焼き忍者':         { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'はなみ団子三兄弟':   { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   '羊羹将軍':             { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
-  // 2026/12/19 追加: ライブラリ素材ボス8体(旧ボスと同じ期限帯。いか大将は生ものなので短め)
+  // 2026/12/19 追加: ライブラリ素材ボス8体(旧ボスと同じ期限帯。ぷかぷかいかは生ものなので短め)
   'ジンジャーブレッド将軍': { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
-  'いか大将':             { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'ぷかぷかいか':             { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'クラーケン大王':       { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'ブリトーファイター':     { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
   'まるパンファイター':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
@@ -3552,7 +3552,7 @@ const EX_STAGES: ExStageDef[] = [
   { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
-  { baseStage: 5, bossTypeIdx: 17, name: '怒りの海の精霊' },
+  { baseStage: 5, bossTypeIdx: 91, name: '怒りのぷかぷかいか' }, // 2026/12/19: 海の精霊は出現停止。EXも本線ボスぷかぷかいかへ差し替え(種族記録・セーブ互換は残す),
   { baseStage: 6, bossTypeIdx: 23, name: '怒りのうに大王' },
   { baseStage: 7, bossTypeIdx: 29, name: '怒りの溶岩ステーキ王' },
   { baseStage: 8, bossTypeIdx: 35, name: '怒りの大あくびフランスパン将軍' },
@@ -3569,7 +3569,7 @@ const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
   [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
   [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
   [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
-  [0x0d3fb3, 0x6bd0ff], // 5: 海の精霊 → 深い青
+  [0x0d3fb3, 0x6bd0ff], // 5: ぷかぷかいか → 深い青
   [0x7a1f5a, 0xff6bd6], // 6: うに大王 → マゼンタ
   [0xb3260d, 0xff8a3d], // 7: 溶岩ステーキ王 → 溶岩のような赤橙
   [0x8a7a1f, 0xffe66b], // 8: 大あくびフランスパン将軍 → 濁った金
@@ -3669,7 +3669,7 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['将軍の 重圧を 感じよ……'],
     ultimate: ['ジンジャー斬り！！ 会心を 狙う！！'],
   },
-  'いか大将': {
+  'ぷかぷかいか': {
     attack: ['いかすみで 真っ黒だ！', '触手は 10本、逃げ場なし！'],
     skill: ['まねっこ いかすみ……'],
     ultimate: ['いかすみジェット！！ 前が 見えまい！！'],
@@ -4201,7 +4201,7 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   2: { id: 'youkan-seal',       name: 'ジンジャーブレッド将軍のしるし', desc: '焼きたての香りがする、ジンジャーブレッド将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない……」その言葉とともに残された、硬いハサミの欠片。' },
-  5: { id: 'spirit-droplet',    name: 'いか大将のすみつぼ', desc: '修行を終えたあなたに、いか大将がそっと分けてくれたすみのつぼ。' },
+  5: { id: 'spirit-droplet',    name: 'ぷかぷかいかのすみつぼ', desc: '修行を終えたあなたに、ぷかぷかいかがそっと分けてくれたすみのつぼ。' },
   6: { id: 'uni-crown-spike',   name: 'クラーケン大王の触手の吸盤', desc: '「よくぞ この触手を くぐり抜けたな……」と唸った、クラーケン大王の吸盤。' },
   7: { id: 'lava-steak-fat',    name: 'ブリトーファイターのサルサ瓶', desc: '「この辛さの中、よく最後まで もつな……」と唸った、まだほんのり熱いサルサの瓶。' },
   8: { id: 'baguette-general-medal', name: 'まるパンファイターの勲章', desc: '焼きたての香りがする、まるパンファイターの勲章。' },

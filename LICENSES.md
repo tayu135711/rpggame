@@ -229,7 +229,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   入手元URL https://sketchfab.com/3d-models/gingerbread-man-57eadda418fa452bb70b33104d22f612 。確認日 2026-12-19。
   改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・頭部位置修正（modified）。
   クレジット表記："Gingerbread Man" by aimee (https://sketchfab.com/3d-models/gingerbread-man-57eadda418fa452bb70b33104d22f612), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・頭部位置修正）
-- いか大将：作者 carlin.chu、素材 "squid"（ステージ5ボス「いか大将」、
+- ぷかぷかいか：作者 carlin.chu、素材 "squid"（ステージ5ボス「ぷかぷかいか」、
   `images/models/boss-library/squid.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/squid-410650f804a04f37820dfde80647ca41 。確認日 2026-12-19。

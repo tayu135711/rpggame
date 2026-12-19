@@ -21,7 +21,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const NEW_BOSSES = [
   { stage: 2, idx: 90, name: 'ジンジャーブレッド将軍', evolved: '大将軍ジンジャーブレッド', glb: 'gingerbread-man.glb', oldIdx: 9 },
-  { stage: 5, idx: 91, name: 'いか大将', evolved: '深海のいか大将', glb: 'squid.glb', oldIdx: 17 },
+  { stage: 5, idx: 91, name: 'ぷかぷかいか', evolved: 'よるのぷかぷかいか', glb: 'squid.glb', oldIdx: 17 },
   { stage: 6, idx: 92, name: 'クラーケン大王', evolved: '深海のクラーケン大王', glb: 'kraken.glb', oldIdx: 23 },
   { stage: 7, idx: 93, name: 'ブリトーファイター', evolved: '炎のブリトーファイター', glb: 'taco-fighter.glb', oldIdx: 29 },
   { stage: 8, idx: 94, name: 'まるパンファイター', evolved: '目覚めのまるパンファイター', glb: 'arepa-fighter.glb', oldIdx: 35 },
@@ -63,8 +63,14 @@ console.log('\n種族と配置:');
       check(`ステージ${b.stage}の本線ボスが idx${b.idx}`,
         config.includes(`${b.stage}: ${b.idx}`));
     }
-    check(`ステージ${b.stage}の中ボスは旧ボス idx${b.oldIdx}`,
-      maze.includes(`${b.stage}: ${b.oldIdx}`));
+    if (b.stage === 5) {
+      check('ステージ5の旧ボス海の精霊(idx17)は中ボスとして出現しない(出現停止)',
+        !maze.includes('OLD_BOSS_MIDBOSS_IDX: Record<number, number> = { 2: 9, 5: 17') && !config.includes("name: '怒りの海の精霊'")
+        && config.includes("{ baseStage: 5, bossTypeIdx: 91, name: '怒りのぷかぷかいか' }"));
+    } else {
+      check(`ステージ${b.stage}の中ボスは旧ボス idx${b.oldIdx}`,
+        maze.includes(`${b.stage}: ${b.oldIdx}`));
+    }
   }
   check('ステージ11はバーガーファイター(idx95)を直接配置',
     read('js/maze-stage11.ts').includes('spawnBoss(x, z, 95)'));
@@ -107,6 +113,20 @@ console.log('\nクレジット同期(5か所):');
   const licenses = read('LICENSES.md');
   check('台帳に改変表記(軽量化・頭部修正・FBX変換)がある',
     licenses.includes('頭部') && licenses.includes('FBX'));
+}
+
+console.log('\nぷかぷかいか改名と旧名セーブ互換:');
+{
+  const save = read('js/save.ts');
+  check('仲間復元で旧名いか大将→ぷかぷかいかへ寄せる',
+    save.includes("'いか大将': 'ぷかぷかいか'")
+    && save.includes("'深海のいか大将': 'よるのぷかぷかいか'"));
+  check('図鑑・捕獲・撃破記録でも旧名を新名へ寄せる(怒りの形も)',
+    save.includes("'怒りのいか大将': '怒りのぷかぷかいか'")
+    && save.includes("'怒りの深海のいか大将': '怒りのよるのぷかぷかいか'"));
+  const synced = ['js/story.ts', 'js/monster-lore.ts', 'js/knowledge.ts', 'js/config.ts', 'LICENSES.md'];
+  check('会話・図鑑・豆知識・クイズ対象・証・台帳は新名に同期',
+    synced.every((f) => read(f).includes('ぷかぷかいか') && !read(f).includes('いか大将')));
 }
 
 console.log('\n境界の維持:');

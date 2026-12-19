@@ -162,14 +162,14 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
   for (const m of configSrc.match(/const STAGE_BOSS_TYPE_IDX[^=]*= \{([^}]*)\}/)[1].matchAll(/(\d+): (\d+)/g)) {
     bossMap[Number(m[1])] = Number(m[2]);
   }
-  check('B3 いか大将はステージ5のボス(STAGE_BOSS_TYPE_IDX[5])',
-    speciesInfo[bossMap[5]] && speciesInfo[bossMap[5]].name === 'いか大将',
+  check('B3 ぷかぷかいかはステージ5のボス(STAGE_BOSS_TYPE_IDX[5])',
+    speciesInfo[bossMap[5]] && speciesInfo[bossMap[5]].name === 'ぷかぷかいか',
     `idx=${bossMap[5]} name=${speciesInfo[bossMap[5]]?.name}`);
   check('B4 のこりび菌王はステージ17のボス(STAGE_BOSS_TYPE_IDX[17])',
     speciesInfo[bossMap[17]] && speciesInfo[bossMap[17]].name === 'のこりび菌王',
     `idx=${bossMap[17]} name=${speciesInfo[bossMap[17]]?.name}`);
   check('B5 代理の行き先はすべて再戦できるボス(ステージ5/17・イベント101)',
-    Object.entries(bossProxy).every(([, v]) => v === '海の精霊' || v === 'のこりび菌王' || v === 'カビカビ船長'),
+    Object.entries(bossProxy).every(([, v]) => v === 'ぷかぷかいか' || v === 'のこりび菌王' || v === 'カビカビ船長'),
     JSON.stringify(bossProxy));
   check('B5b カビカビ船長はイベント101のボス(STAGE_BOSS_TYPE_IDX[101])で再戦できる',
     speciesInfo[bossMap[101]] && speciesInfo[bossMap[101]].name === 'カビカビ船長',
@@ -181,8 +181,8 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
   check('B7 ステージ17は入るたびに決戦ロード→ボスアリーナへ進む(再戦できる)',
     stage1416Src.includes('setupLateStageBossArena(17)')
     && stage1416Src.includes('spawnBoss(0, -5, bossIdx >= 0 ? bossIdx : (STAGE_BOSS_TYPE_IDX[no] ?? 0))'));
-  check('B8 EXボス「怒りの海の精霊」も海の精霊の撃破として数えられる(試練でも到達可能)',
-    configSrc.includes("name: '怒りの海の精霊'"));
+  check('B8 EXボスは「怒りのぷかぷかいか」(海の精霊は出現停止・試練でも出ない)',
+    configSrc.includes("name: '怒りのぷかぷかいか'") && !configSrc.includes("name: '怒りの海の精霊'"));
 }
 
 // ================= C. 旧セーブの折り込み =================
@@ -227,10 +227,10 @@ console.log('--- C. 旧セーブの折り込み(設定2が閉じない) ---');
   sandbox.openedChestIds.add('stage-cleared:17');
   foldIntoSandbox({}, 0, [5, 17], true);
   check('C7 旧セーブではクリア済みステージのボスに1回ぶんが補われる',
-    sandbox.loreBossDefeatCounts['海の精霊'] === 1 && sandbox.loreBossDefeatCounts['のこりび菌王'] === 1);
+    sandbox.loreBossDefeatCounts['ぷかぷかいか'] === 1 && sandbox.loreBossDefeatCounts['のこりび菌王'] === 1);
   check('C8 補完直後は設定2は閉じたまま(勝手には開かない)',
     eq(unlocksOf('海の精霊'), [true, false]) && eq(unlocksOf('ベタベタ菌王'), [true, false]));
-  L(`recordLoreBossDefeat('海の精霊')`);
+  L(`recordLoreBossDefeat('ぷかぷかいか')`);
   L(`recordLoreBossDefeat('のこりび菌王')`);
   check('C9 補完後に通常プレイでもう1回倒すと設定2が開く',
     eq(unlocksOf('海の精霊'), [true, true]) && eq(unlocksOf('ベタベタ菌王'), [true, true]));
@@ -240,7 +240,7 @@ console.log('--- C. 旧セーブの折り込み(設定2が閉じない) ---');
   sandbox.openedChestIds.add('stage-cleared:5');
   foldIntoSandbox({}, 0, [5], true);
   check('C9b 旧セーブの補完はクリア済みステージのボスだけに付く',
-    sandbox.loreBossDefeatCounts['海の精霊'] === 1 && !('のこりび菌王' in sandbox.loreBossDefeatCounts));
+    sandbox.loreBossDefeatCounts['ぷかぷかいか'] === 1 && !('のこりび菌王' in sandbox.loreBossDefeatCounts));
   check('C9c 未クリアのボスの設定2は閉じたまま', eq(unlocksOf('のこりび菌王'), [false, false]));
 
   // 新形式セーブでは補完しない(記録が正)。折り込みは二度目でも壊れない
@@ -313,10 +313,10 @@ console.log('--- E. 条件ヒント文 ---');
 {
   resetWorld();
   const hint2 = (n) => L(`getMonsterLoreState(${JSON.stringify(n)})`).hints[1];
-  check('E1 本人で開く種族: 「もう一度 たおすと 開くよ」', hint2('海の精霊') === 'もう一度 たおすと 開くよ', hint2('海の精霊'));
+  check('E1 出現停止した海の精霊: 代理ぷかぷかいかを示す', hint2('海の精霊') === 'ぷかぷかいかを もう一度 たおすと 開くよ', hint2('海の精霊'));
   check('E2 代理で開く種族: 「○○を もう一度 たおすと 開くよ」',
     hint2('ベタベタ菌王') === 'のこりび菌王を もう一度 たおすと 開くよ'
-    && hint2('水しぶきの分身') === '海の精霊を もう一度 たおすと 開くよ');
+    && hint2('水しぶきの分身') === 'ぷかぷかいかを もう一度 たおすと 開くよ');
   check('E3 ムキムキマン: 「ステージ17を クリアすると 開くよ」', hint2('ムキムキマン') === 'ステージ17を クリアすると 開くよ', hint2('ムキムキマン'));
   check('E4 ヒントにボスラッシュの文言が残っていない',
     uncatchableNames.every((n) => !hint2(n).includes('ボスラッシュ')));

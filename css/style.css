@@ -6147,10 +6147,16 @@ body.boss-dialogue-staging #stage-guide-hint {
 }
 #dex-filter-bar { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin:6px 0 2px; color:var(--plum); font-size:var(--fs-xs); font-weight:800; }
 /* 2026/12/08 追加(全図鑑達成報酬): 次のごほうび案内とコンプリートの金枠・バナー */
-#dex-reward-banner { margin:8px 0 2px; font-size:var(--fs-xs); font-weight:800; color:var(--plum); }
+/* 2026/12/19 厳し目評価: バナーの各行を縦積み+すき間で分け、折り返しても文字が重ならないようにする */
+#dex-reward-banner { margin:8px 0 2px; font-size:var(--fs-xs); font-weight:800; color:var(--plum); display:flex; flex-direction:column; align-items:center; gap:4px; line-height:1.5; }
 #dex-reward-banner:empty { display:none; }
-#dex-reward-banner .dex-next-reward { background:var(--cream); border:1.5px solid var(--ink); border-radius:10px; padding:5px 10px; display:inline-block; }
-#dex-reward-banner .dex-complete-banner { background:linear-gradient(180deg,var(--gold-pale),var(--gold-bright)); border:2px solid var(--gold-deep); border-radius:12px; padding:8px 12px; color:var(--gold-ink); box-shadow:2px 2px 0 rgba(0,0,0,.18); }
+#dex-reward-banner br { display:none; } /* 縦積みflexのすき間で分けるため改行は使わない */
+#dex-reward-banner .dex-next-reward { background:var(--cream); border:1.5px solid var(--ink); border-radius:10px; padding:5px 10px; display:inline-block; max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
+#dex-reward-banner .dex-complete-banner { background:linear-gradient(180deg,var(--gold-pale),var(--gold-bright)); border:2px solid var(--gold-deep); border-radius:12px; padding:8px 12px; color:var(--gold-ink); box-shadow:2px 2px 0 rgba(0,0,0,.18); max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
+#dex-reward-banner .dex-boss-rush-record { display:block; max-width:100%; overflow-wrap:anywhere; }
+#dex-box .modal-title { gap:10px; }
+#dex-box .modal-title > span:first-child { min-width:0; }
+#dex-progress-count { flex:0 1 auto; text-align:right; overflow-wrap:anywhere; }
 #dex-box.dex-complete-frame { border:3px solid var(--gold-frame); box-shadow:0 0 0 3px var(--gold-pale), 4px 4px 0 rgba(0,0,0,.2); }
 /* 黄金の図鑑台モーダル */
 #dexstand-modal { position:fixed; inset:0; z-index:var(--z-modal); display:none; align-items:center; justify-content:center; background:var(--scrim); font-family:'M PLUS Rounded 1c','Hiragino Maru Gothic ProN',sans-serif; animation:dexRegistrationFadeIn 0.18s ease; }

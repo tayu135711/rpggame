@@ -20475,6 +20475,11 @@ body .ally-card.compact {
 #dex-reward-banner .dex-complete-banner {
   display: inline-block;
   line-height: 1.5;
+  /* 2026/12/19 追加(図鑑バナー点検): 狭い横画面でも右端が切れず、箱の中で折り返す */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
   #dialogue-choice-area,

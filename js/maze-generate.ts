@@ -6831,6 +6831,14 @@ function bossHomeStageForStar5(bossName: string): number | null {
   }
   const t11 = ENEMY_TYPES[40];
   if (t11 && t11.name === bossName) home = 11;
+  const t11new = ENEMY_TYPES[95];
+  if (t11new && t11new.name === bossName) home = 11;
+  // 2026/12/19: 中ボスの旧ボスは元のステージをホームとして扱う
+  // (星5プールの解禁がステージ1から開いてしまわないように)
+  for (const [stage, idx] of Object.entries({ 2: 9, 5: 17, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 })) { // OLD_BOSS_MIDBOSS_IDX と同じ対応
+    const t = ENEMY_TYPES[idx];
+    if (t && t.name === bossName) { const st = Number(stage); if (home == null || st < home) home = st; }
+  }
   return home;
 }
 window.bossHomeStageForStar5 = bossHomeStageForStar5;

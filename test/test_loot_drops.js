@@ -411,7 +411,7 @@ console.log('\n[loot-drops] ボス固定ドロップ表');
   setStage(1);
   check('通常のボス報酬箱はそのステージのボスに解決する', resolve({ id: 'stage1-boss-reward-chest' }) === 'バースデーケーキ王');
   setStage(11);
-  check('ステージ11は特別管理のおにぎりロードに解決する', resolve({ id: 'stage11-boss-reward-chest' }) === 'おにぎりロード');
+  check('ステージ11は特別管理のバーガーファイターに解決する', resolve({ id: 'stage11-boss-reward-chest' }) === 'バーガーファイター');
   setStage(17);
   check('最終ステージは のこりび菌王 に解決する', resolve({ id: 'stage17-boss-reward-chest' }) === 'のこりび菌王'
     && spec({ id: 'stage17-boss-reward-chest' }).name === 'のこりびの王冠');

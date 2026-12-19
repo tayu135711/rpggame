@@ -89,13 +89,13 @@ const lineup = W.BOSS_RUSH_LINEUP;
 // ---- 対戦表 ----
 console.log('\n[対戦表]');
 check('20戦ぶんある', Array.isArray(lineup) && lineup.length === 20);
-const expectedIdx = [1, 9, 13, 15, 17, 23, 29, 35, 36, 37, 38, 39, 40, 41, 42, 45, 48, 51, 66, 68];
+const expectedIdx = [1, 90, 13, 15, 91, 92, 93, 94, 36, 37, 38, 39, 95, 41, 42, 45, 96, 97, 66, 68];
 check('種族の順序が仕様どおり', JSON.stringify(lineup.map(e => e.typeIdx)) === JSON.stringify(expectedIdx),
   JSON.stringify(lineup.map(e => e.typeIdx)));
-const expectedNames = ['バースデーケーキ王', '羊羹将軍', 'マスクメロン将軍', 'ケガ二マン', '海の精霊', 'うに大王',
-  '溶岩ステーキ王', '大あくびフランスパン将軍', 'カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参',
-  'カニロード', 'おにぎりロード', 'マロンライダー', 'ダークモンブラン', 'キーンとひめ', '高野豆腐将軍',
-  '龍のひげ飴の精', 'ムキムキマン', '寄生虫ビブリオ'];
+const expectedNames = ['バースデーケーキ王', 'ジンジャーブレッド将軍', 'マスクメロン将軍', 'ケガ二マン', 'いか大将', 'クラーケン大王',
+  'タコスファイター', 'アレパファイター', 'カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参',
+  'カニロード', 'バーガーファイター', 'マロンライダー', 'ダークモンブラン', 'キーンとひめ', 'パンプキンナイト',
+  'わたあめおばけ', 'ムキムキマン', '寄生虫ビブリオ'];
 check('種族名が仕様どおり (20戦目は菌王の仮の姿)',
   lineup.every((e, i) => enemyTypes[e.typeIdx] && enemyTypes[e.typeIdx].name === expectedNames[i]),
   lineup.map(e => enemyTypes[e.typeIdx] && enemyTypes[e.typeIdx].name).join(','));
@@ -141,8 +141,8 @@ lineup.forEach((entry, i) => {
 check('出現倍率で全戦のHP・攻撃が目標値へ寄る (±2%)', boostOk, boostDetail.join(' / '));
 check('菌王の形態変化へブーストを引き継ぐ配線がある',
   battleEffects.includes('bossRushHpBoost') && battleEffects.includes('bossRushAtkBoost'));
-check('おにぎりロードは直接指定ではなく目標値へ差し替える',
-  bossRushSrc.includes('entry.typeIdx === 40') && bossRushSrc.includes('bossRushTargetHp(fightIndex)'));
+check('バーガーファイターは直接指定ではなく目標値へ差し替える',
+  bossRushSrc.includes('entry.typeIdx === 95') && bossRushSrc.includes('bossRushTargetHp(fightIndex)'));
 
 // ---- シミュレーション (実ダメージ式の近似) ----
 console.log('\n[シミュレーション]');

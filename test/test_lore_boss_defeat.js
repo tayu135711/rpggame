@@ -162,8 +162,8 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
   for (const m of configSrc.match(/const STAGE_BOSS_TYPE_IDX[^=]*= \{([^}]*)\}/)[1].matchAll(/(\d+): (\d+)/g)) {
     bossMap[Number(m[1])] = Number(m[2]);
   }
-  check('B3 海の精霊はステージ5のボス(STAGE_BOSS_TYPE_IDX[5])',
-    speciesInfo[bossMap[5]] && speciesInfo[bossMap[5]].name === '海の精霊',
+  check('B3 いか大将はステージ5のボス(STAGE_BOSS_TYPE_IDX[5])',
+    speciesInfo[bossMap[5]] && speciesInfo[bossMap[5]].name === 'いか大将',
     `idx=${bossMap[5]} name=${speciesInfo[bossMap[5]]?.name}`);
   check('B4 のこりび菌王はステージ17のボス(STAGE_BOSS_TYPE_IDX[17])',
     speciesInfo[bossMap[17]] && speciesInfo[bossMap[17]].name === 'のこりび菌王',

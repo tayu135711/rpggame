@@ -576,13 +576,11 @@ function cloudPreserveConflictBackup(saveData: string | null): void {
   try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, saveData); } catch (err) { /* noop */ }
 }
 
-// 2026/12/19 追加(セーブ点検): 競合で選ばれなかった続きへの入口と通知。
-// 控え(_conflictBackup)は書かれるだけで戻る入口が無く、自動採用の通知も
-// 再読み込み(800ms)で消えて読めなかった。設定の「セーブ」に控えがある
-// ときだけ「前の続きに戻す」を出し、保存された続きを採用した場合は
-// 再読み込み後に一度だけ知らせる。
+// 2026/12/19 追加(セーブ点検): 競合の自動採用の通知。保存された続きを
+// 採用した通知は再読み込み(800ms)で消えて読めなかったため、再読み込み
+// 後に一度だけ知らせる。戻る入口自体は設定のセーブタブ(save.ts)にある。
 const CLOUD_CONFLICT_NOTICE_KEY = `${SAVE_KEY}_conflictNotice`;
-// 前の続きへ明示的に戻した直後の印。戻した内容は保存し直しで保存日時が
+// もうひとつの続きへ明示的に戻した直後の印。戻した内容は保存し直しで保存日時が
 // 今になるが、端末の時計がずれている・通信が切れていて保存が遅れる場合に、
 // 次の競合判定で日時・進み具合により再び置き換えられないよう、保存が
 // 確定するまでこの端末の続きを優先する。保存確定・新しい冒険で消す。
@@ -596,117 +594,23 @@ function cloudClearConflictRestorePending(): void {
 }
 
 /** 戻せる前の続き(今の続きと実質差があるもの)。未来版は future で分ける。 */
-let cloudConflictBackupCache: { raw: string | null; current: string | null; info: { data: string; summary: CloudSaveSummary; future: boolean } | null } | null = null;
-function cloudConflictBackupInfo(): { data: string; summary: CloudSaveSummary; future: boolean } | null {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(`${SAVE_KEY}_conflictBackup`); } catch (err) { return null; }
-  const currentForCache = cloudLocalSaveData();
-  // 状態表示のたびに呼ばれるため、内容が変わっていない間は判定し直さない
-  // (大きなセーブの解析・正規化比較を保存のたびに走らせない)。
-  if (cloudConflictBackupCache
-    && cloudConflictBackupCache.raw === raw
-    && cloudConflictBackupCache.current === currentForCache) {
-    return cloudConflictBackupCache.info;
-  }
-  const info = cloudConflictBackupInfoUncached(raw, currentForCache);
-  cloudConflictBackupCache = { raw, current: currentForCache, info };
-  return info;
-}
-
-function cloudConflictBackupInfoUncached(raw: string | null, current: string | null): { data: string; summary: CloudSaveSummary; future: boolean } | null {
-  if (!raw) return null;
-  const summary = cloudSummarizeSave(raw);
-  if (!summary) return null;
-  const future = cloudIsFutureSaveData(raw);
-  if (!future) {
-    try {
-      if (!isValidSaveData(JSON.parse(stripCloudBom(raw)))) return null;
-    } catch (err) { return null; }
-  }
-  if (current && cloudSavesSubstantivelyEqual(raw, current)) return null;
-  return { data: raw, summary, future };
-}
-
-function cloudRenderConflictBackup(): void {
-  const row = document.getElementById('cloud-conflict-backup-row');
-  const note = document.getElementById('cloud-conflict-backup-note');
-  const btn = document.getElementById('btn-cloud-conflict-backup');
-  if (!row || !note || !btn) return;
-  const info = cloudConflictBackupInfo();
-  if (!info) { row.style.display = 'none'; return; }
-  row.style.display = '';
-  if (info.future) {
-    note.textContent = '新しいバージョンの前の続きが残っています。ゲームを更新すると、ここから戻せます。';
-    btn.style.display = 'none';
-    return;
-  }
-  note.textContent = `選ばれなかった前の続きが残っています（${cloudProgressLine(info.summary)}）。戻すと、今の続きが前の続きとして残ります。`;
-  btn.style.display = '';
-}
-
 /**
- * 前の続きへ戻す。今の続きと入れ替える形にし、戻した続きは保存し直しで
- * 保存日時が今になるうえ、保存を確定させる上書きと復帰優先の印で、
- * 次の同期・競合判定で再び置き換えられないようにする。
+ * もうひとつの続きへ戻した直後に save.ts から呼ばれる。
+ * 保存し直しで保存日時は今になるが、時計ずれ・オフラインで保存が遅れる
+ * 場合に次の競合判定で再び置き換えられないよう印を付け、保存された
+ * 続きの版を確認してから上書きして確定させる。入れ替え済みの控えを
+ * 上書き側の控え保存で消さないよう preserve は切る。
  */
-function cloudRestoreConflictBackup(): void {
-  const info = cloudConflictBackupInfo();
-  if (!info) {
-    cloudRenderConflictBackup();
-    if (typeof showToast === 'function') showToast('戻せる前の続きがありません');
-    return;
-  }
-  if (info.future) {
-    if (typeof showToast === 'function') showToast('新しいバージョンのセーブです。ゲームを更新してください');
-    return;
-  }
-  if (typeof openConfirmDialog !== 'function') return;
-  const current = cloudLocalSaveData();
-  const currentSummary = cloudSummarizeSave(current, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
-  openConfirmDialog({
-    id: 'cloud-conflict-backup-restore',
-    message: `前の続きに戻しますか？\n前の続き: ${cloudProgressLine(info.summary)}\n今の続き: ${currentSummary ? cloudProgressLine(currentSummary) : 'ありません'}\n戻した続きが一番新しい続きとして保存されます。今の続きは前の続きとして残るので、あとから戻せます。`,
-    yesLabel: '前の続きに戻す',
-    noLabel: 'やめる',
-    initialFocus: 'no',
-    keyboardFollowsFocus: true,
-    onYes: () => {
-      const fresh = cloudConflictBackupInfo();
-      if (!fresh || fresh.future) { cloudRenderConflictBackup(); return; }
-      const before = cloudLocalSaveData();
-      const restored = restoreSaveContent(fresh.data, '前の続きに戻しました！');
-      // 読み込みに失敗した場合は restoreSaveContent が理由を知らせ済み。
-      // 入れ替えも保存の確定も行わない。
-      if (!restored) {
-        cloudRenderConflictBackup();
-        return;
-      }
-      // 今の続きを前の続きとして残す(入れ替え)。残すものが無ければ控えは消す
-      // (残すと、遊び進めたあとに同じ地点への入口が再び出てしまうため)。
-      let beforeValid = false;
-      if (before) {
-        try { beforeValid = isValidSaveData(JSON.parse(stripCloudBom(before))); } catch (err) { beforeValid = false; }
-      }
-      if (before && beforeValid && !cloudSavesSubstantivelyEqual(before, fresh.data)) {
-        cloudPreserveConflictBackup(before);
-      } else {
-        try { localStorage.removeItem(`${SAVE_KEY}_conflictBackup`); } catch (err) { /* noop */ }
-      }
-      cloudRenderSettings();
-      if (!cloudState.deviceId || cloudState.transferred || cloudCommStopped) return;
-      try { localStorage.setItem(CLOUD_CONFLICT_RESTORE_PENDING_KEY, '1'); } catch (err) { /* noop */ }
-      // 保存された続きの版を確認してから上書きし、戻した続きを確定させる。
-      // 入れ替え済みの控えを上書き側の控え保存で消さないよう preserve は切る。
-      void cloudForceOverwrite(undefined, { preserveServerBackup: false, quietFailure: true }).then((result) => {
-        if (result === 'synced') {
-          cloudClearConflictRestorePending();
-        } else if (typeof showToast === 'function') {
-          showToast('前の続きに戻しました。保存は通信が戻ったら自動で行います');
-        }
-        cloudRenderSettings();
-      });
-    },
-    onNo: () => { /* やめる */ },
+function cloudOnConflictBackupRestored(): void {
+  if (!cloudState.deviceId || cloudState.transferred || cloudCommStopped) return;
+  try { localStorage.setItem(CLOUD_CONFLICT_RESTORE_PENDING_KEY, '1'); } catch (err) { /* noop */ }
+  void cloudForceOverwrite(undefined, { preserveServerBackup: false, quietFailure: true }).then((result) => {
+    if (result === 'synced') {
+      cloudClearConflictRestorePending();
+    } else if (typeof showToast === 'function') {
+      showToast('もうひとつの続きに戻しました。保存は通信が戻ったら自動で行います');
+    }
+    cloudRenderSettings();
   });
 }
 
@@ -1443,7 +1347,7 @@ function cloudConfirmAdoptBehindSave(serverSummary: CloudSaveSummary, localSumma
     if (typeof openConfirmDialog !== 'function') { resolve(false); return; }
     const opened = openConfirmDialog({
       id: 'cloud-save-adopt-behind-confirm',
-      message: `保存された続きは、この端末のセーブより進んでいないようです。\n保存された続き: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「保存された続きを読み込む」を押すと、この端末の続きは「前の続き」として残り、設定の「セーブ」から戻せます。`,
+      message: `保存された続きは、この端末のセーブより進んでいないようです。\n保存された続き: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「保存された続きを読み込む」を押すと、この端末の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます。`,
       yesLabel: '保存された続きを読み込む',
       noLabel: 'やめる',
       initialFocus: 'no',
@@ -1616,7 +1520,7 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
     return 'pending';
   }
   const substantivelyEqual = cloudSavesSubstantivelyEqual(localSaveData, serverSaveData);
-  // 2026/12/19 追加(セーブ点検): 前の続きへ明示的に戻した直後は、時計ずれや
+  // 2026/12/19 追加(セーブ点検): もうひとつの続きへ明示的に戻した直後は、時計ずれや
   // 進み具合で再び置き換えず、この端末の続きを保存して確定させる。
   const side = localSummary
     ? (cloudConflictRestorePending() ? 'local'
@@ -1658,7 +1562,7 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
     cloudClearConflictRestorePending();
     showToast(substantivelyEqual
       ? 'この端末の続きを保存しました'
-      : 'この端末の続きを保存しました。選ばれなかった続きは、設定の「セーブ」から戻せます');
+      : 'この端末の続きを保存しました。選ばれなかった続きは、設定の「セーブ」の「もうひとつの続きに戻す」から戻せます');
     return 'done';
   }
   if (overwriteResult === 'changed' || overwriteResult === 'conflict') return 'changed';
@@ -2273,7 +2177,7 @@ async function cloudInitOnce(): Promise<void> {
     if (localStorage.getItem(CLOUD_CONFLICT_NOTICE_KEY) === '1') {
       localStorage.removeItem(CLOUD_CONFLICT_NOTICE_KEY);
       if (typeof showToast === 'function') {
-        showToast('保存された続きで遊びます。選ばれなかった続きは、設定の「セーブ」から戻せます', { duration: 6000 });
+        showToast('保存された続きで遊びます。選ばれなかった続きは、設定の「セーブ」の「もうひとつの続きに戻す」から戻せます', { duration: 6000 });
       }
     }
   } catch (err) { /* noop */ }
@@ -2696,7 +2600,7 @@ function cloudShowCodeDialog(code: string): void {
 function cloudOpenRedeemDialog(): void {
   const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
-  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今の続きは「前の続き」として残り、設定の「セーブ」から戻せます）。';
+  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます）。';
   const input = document.createElement('input');
   input.type = 'text';
   input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
@@ -2855,7 +2759,6 @@ function cloudRenderSettings(): void {
       ? (cloudState.displayName ? `表示名：${cloudState.displayName}` : '表示名：たびびと（既定）')
       : '表示名：まだ決めていません';
   }
-  cloudRenderConflictBackup();
 }
 
 /** 設定画面を開いたときだけ表示名を取得する。 */
@@ -2879,8 +2782,6 @@ function cloudWireSettingsButtons(): void {
   });
   const keepLocalBtn = document.getElementById('btn-cloud-keep-local');
   if (keepLocalBtn) keepLocalBtn.addEventListener('click', () => { void cloudKeepLocalSave(); });
-  const conflictBackupBtn = document.getElementById('btn-cloud-conflict-backup');
-  if (conflictBackupBtn) conflictBackupBtn.addEventListener('click', () => cloudRestoreConflictBackup());
   const syncBtn = document.getElementById('btn-cloud-sync-now');
   if (syncBtn) syncBtn.addEventListener('click', () => {
     // 2026/12/15 修正(セーブ夜間点検): 通信停止中に押しても無反応だったため理由を出す
@@ -3011,7 +2912,7 @@ window.CloudSave = {
   refreshDisplayName: cloudRefreshDisplayName,
   normalizeTransferCode: cloudNormalizeTransferCode,
   keepLocalSave: cloudKeepLocalSave,
-  restoreConflictBackup: cloudRestoreConflictBackup,
+  onConflictBackupRestored: cloudOnConflictBackupRestored,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,
   apiBase: cloudApiBase,

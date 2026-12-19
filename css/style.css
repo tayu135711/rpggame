@@ -20475,6 +20475,11 @@ body .ally-card.compact {
 #dex-reward-banner .dex-complete-banner {
   display: inline-block;
   line-height: 1.5;
+  /* 2026/12/19 追加(図鑑バナー点検): 狭い横画面でも右端が切れず、箱の中で折り返す */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
   #dialogue-choice-area,
@@ -21635,3 +21640,8 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 
 /* 2026/12/19 厳し目評価: 風景の上の説明ラベルは風景を隠すので出さない */
 #stage-detail-scene-preview span { display: none !important; }
+
+/* 2026/12/19 厳し目評価: スマホ横持ちでは説明を短くし案内に隠れない余白を確保 */
+@media (max-height: 500px) {
+  #stage-detail-desc { -webkit-line-clamp: 2 !important; }
+}

@@ -1115,17 +1115,17 @@ function makeProgressedSave() {
     check('保存された続きの採用で再読み込み後の通知印が残る',
       window.localStorage.getItem('capture_rpg_save_v1_conflictNotice') === '1');
     await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
-    ev(`window.CloudSave.renderSettings()`);
-    const backupRow = document.getElementById('cloud-conflict-backup-row');
-    const backupBtn = document.getElementById('btn-cloud-conflict-backup');
+    ev(`window.refreshConflictBackupEntry()`);
+    const backupRow = document.getElementById('conflict-backup-entry');
+    const backupBtn = document.getElementById('btn-restore-conflict-backup');
     check('前の続きがあるときだけ入口が出る',
       !!backupRow && backupRow.style.display !== 'none' && !!backupBtn && backupBtn.style.display !== 'none',
       backupRow ? backupRow.style.display : 'rowなし');
     check('入口に前の続きの進み具合が出る',
-      (document.getElementById('cloud-conflict-backup-note') || {}).textContent.includes('コイン 5002'),
-      (document.getElementById('cloud-conflict-backup-note') || {}).textContent);
+      (document.getElementById('conflict-backup-summary') || {}).textContent.includes('コイン 5002'),
+      (document.getElementById('conflict-backup-summary') || {}).textContent);
     backupBtn.click();
-    await waitFor('前の続きへ戻す確認', async () => (await confirmOpen()) && confirmMessage().includes('前の続きに戻しますか'));
+    await waitFor('前の続きへ戻す確認', async () => (await confirmOpen()) && confirmMessage().includes('もうひとつの続きに戻しますか'));
     check('確認に今の続きと前の続きの両方が出る',
       confirmMessage().includes('コイン 5002') && confirmMessage().includes('コイン 60'), confirmMessage());
     await clickConfirm(false); // やめる
@@ -1147,7 +1147,7 @@ function makeProgressedSave() {
     await dismissCodePromptIfAny();
 
     // 入れ替えた前の続きへも戻れる(往復できる)
-    ev(`window.CloudSave.renderSettings()`);
+    ev(`window.refreshConflictBackupEntry()`);
     backupBtn.click();
     await clickConfirm(true);
     await waitFor('入れ替えた続きへ戻れる', async () => (await serverCoins()) === 60);

@@ -123,7 +123,7 @@ check('読み込み確認が開けなければ案内する',
   /const opened = openConfirmDialog\(\{[\s\S]{0,400}id: 'restore-import'/.test(save)
   || /if \(!openConfirmDialog\(\{[\s\S]{0,200}restore-import/.test(save));
 check('読み込み要約の数値は有限・範囲内へ丸める',
-  save.includes('importSummaryNumber'));
+  save.includes('summarizeSaveDataForConfirm') && save.includes('Math.max(0, Math.min(max, Math.floor(v)))'));
 // 8. bootstrap confirm 期限切れで循環待ちにならない
 check('confirm期限切れは実行中bootstrapを待たない',
   cloud.includes('cloudConfirmExpiredBootstrap'));

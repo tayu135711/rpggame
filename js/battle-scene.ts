@@ -3274,7 +3274,7 @@ function placeBattleModels(): void {
       // 横に広い格闘家・騎士は幅上限を個別に広げ、高さ2.2前後の圧にそろえる。
       const LIBRARY_BOSS_SPAN_CAP: Record<string, number> = {
         'クラーケン大王': 4.1, 'ブリトーファイター': 2.6,
-        'まるパンファイター': 3.7, 'パンプキンナイト': 2.9,
+        'まるパンファイター': 3.7, 'パンプキンナイト': 2.9, 'わたあめおばけ': 2.9,
       };
       const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[e.type.name] : undefined;
       const isBurgerBoss = !!e.type && e.type.name === 'バーガーファイター';

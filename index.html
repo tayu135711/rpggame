@@ -693,7 +693,12 @@
         <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">コードで引き継ぐ</button>
       </div>
       <!-- 2026/12/19 採点対応: 説明を読むだけにせず、練習コードで入力手順を体験できる実習 -->
-      <button class="btn" id="btn-cloud-practice" type="button" style="margin-top:10px;background:#4a5568;">引き継ぎの練習をする</button>
+      <div class="settings-save-subrow">
+        <button class="btn" id="btn-cloud-practice" type="button" style="background:#4a5568;">引き継ぎの練習をする</button>
+        <!-- 2026/12/20 追加: 自動で残した前の続きへ戻る入口。練習と横並びにして
+             スマホ横持ちでも高さを増やさない。一覧と確認は js/cloud-save.ts -->
+        <button class="btn" id="btn-cloud-generations" type="button" style="background:#6b46c1;">前の続きに戻す</button>
+      </div>
       <!-- 2026/12/19 追加: 競合で選ばなかった続き(控え)へ戻る入口。控えがあるときだけ表示する(js/save.ts)。
            スマホ横持ちでもスクロールなしで届くよう主操作の直下に置く -->
       <div id="conflict-backup-entry" style="display:none;margin-top:10px;">

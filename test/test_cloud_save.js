@@ -6,6 +6,7 @@
   (CIではモックで回す: 本番DBを汚さず、レート制限にも触れないため)。
 */
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 const { transformSync } = require('rolldown/experimental');
@@ -102,6 +103,18 @@ function makeMockBackend() {
   let redeemFailureStatus = 0;
   let confirmFailureOnce = false;
   const counts = { put: 0, issue: 0 };
+  // 2026/12/20 追加: 前の続き(世代)のモック。本番と同じく、保存で前の内容が
+  // 残り、戻すと今の内容が pre_restore として残って版が1つ進む
+  const checksumOf = (save) => crypto.createHash('sha256').update(String(save)).digest('hex');
+  const pushGeneration = (player, kind) => {
+    if (!player.save) return;
+    player.generations.unshift({
+      generationId: `gen-${++seq}`, revision: player.revision, kind,
+      createdAt: new Date(Date.now() - player.generations.length * 60000).toISOString(),
+      checksum: checksumOf(player.save), sizeBytes: String(player.save).length,
+      isConflictBackup: kind === 'conflict_local', save: player.save,
+    });
+  };
   const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
     const method = opts.method || 'GET';
@@ -114,7 +127,7 @@ function makeMockBackend() {
     if (p === '/api/v1/saves/bootstrap') {
       const playerId = `player-${++seq}`;
       const deviceId = `device-${++seq}`;
-      players.set(playerId, { save: null, revision: 0, displayName: null });
+      players.set(playerId, { save: null, revision: 0, displayName: null, generations: [] });
       devices.set(deviceId, { playerId, status: 'pending', operation: 'bootstrap' });
       return json(200, { deviceId, playerId, pendingExpiresAt: new Date(Date.now() + 1800000).toISOString() });
     }
@@ -137,7 +150,11 @@ function makeMockBackend() {
       if (device.operation === 'redeem') {
         for (const c of codes.values()) if (c.playerId === device.playerId && c.pendingDevice === token) c.used = true;
       }
-      if (body.localSaveData) { player.save = body.localSaveData; player.revision += 1; }
+      if (body.localSaveData) {
+        pushGeneration(player, 'transfer');
+        player.save = body.localSaveData; player.revision += 1;
+        if (!player.generations.length) pushGeneration(player, 'initial');
+      }
       return json(200, { playerId: device.playerId, status: 'active' });
     }
     if (p === '/api/v1/saves/me' && method === 'GET') {
@@ -146,7 +163,7 @@ function makeMockBackend() {
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
       if (!player.save) return err(404, 'save_not_found');
-      return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 3, updatedAt: new Date().toISOString(), arenaEligible: true });
+      return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 3, updatedAt: new Date().toISOString(), arenaEligible: true, checksum: checksumOf(player.save) });
     }
     if (p === '/api/v1/saves/me' && method === 'PUT') {
       counts.put++;
@@ -157,8 +174,27 @@ function makeMockBackend() {
       if (body.baseRevision !== player.revision) {
         return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision });
       }
+      if (player.save && player.save !== body.saveData) pushGeneration(player, 'interval');
       player.save = body.saveData; player.revision += 1;
-      return json(200, { revision: player.revision, updatedAt: new Date().toISOString() });
+      return json(200, { revision: player.revision, updatedAt: new Date().toISOString(), checksum: checksumOf(player.save) });
+    }
+    if (p === '/api/v1/saves/me/generations' && method === 'GET') {
+      const a = auth(headers); if (a.error) return a.error;
+      const player = players.get(a.device.playerId);
+      return json(200, { generations: player.generations.map(({ save, ...meta }) => meta), serverTime: new Date().toISOString() });
+    }
+    const genRestore = p.match(/^\/api\/v1\/saves\/me\/generations\/([^/]+)\/restore$/);
+    if (genRestore && method === 'POST') {
+      const a = auth(headers); if (a.error) return a.error;
+      const player = players.get(a.device.playerId);
+      const gen = player.generations.find((g) => g.generationId === decodeURIComponent(genRestore[1]));
+      if (!gen) return err(404, 'generation_not_found');
+      if (body.baseRevision != null && body.baseRevision !== player.revision) {
+        return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision, recommendedAction: 'reload_generations' });
+      }
+      pushGeneration(player, 'pre_restore');
+      player.save = gen.save; player.revision += 1;
+      return json(200, { revision: player.revision, serverTime: new Date().toISOString() });
     }
     if (p === '/api/v1/transfer-codes' && method === 'POST') {
       counts.issue++;
@@ -1380,6 +1416,60 @@ function makeProgressedSave() {
     check('復元後もバックアップ控えが残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_backup')).coins === 777);
     await waitSyncQuiet();
+  }
+
+  // 2026/12/20 追加: 前の続きに戻す入口(自動で残した続きの一覧→確認→戻す)。
+  // 戻す前の今の続きが控えに残り、次回同期で再び置き換わらないことまで見る
+  if (!useReal) {
+    check('設定画面: 前の続きに戻す入口がある', !!document.getElementById('btn-cloud-generations'));
+    const genSave = JSON.parse(makeSave(1001));
+    genSave.savedAt = Date.now();
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(genSave));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('前の続きテスト用の同期', async () => !cloudState().dirty);
+    await dismissCodePromptIfAny();
+    const revBeforeRestore = cloudState().lastRevision;
+    document.getElementById('btn-cloud-generations').click();
+    await waitFor('前の続きの一覧', async () =>
+      [...document.querySelectorAll('.cloud-generation-btn')].some((b) => !b.disabled));
+    const genDialogText = (document.getElementById('cloud-generations-dialog') || {}).textContent || '';
+    check('前の続きの一覧に専門用語が出ない',
+      !/クラウド|サーバー|復元|復旧/.test(genDialogText), genDialogText.slice(0, 200));
+    check('前の続きの一覧に残した日時が出る', /に残した続き/.test(genDialogText), genDialogText.slice(0, 200));
+    check('前の続きの一覧が設定画面より前に出る',
+      document.getElementById('cloud-generations-dialog').closest('.modal-overlay').style.zIndex.includes('--z-modal'));
+    [...document.querySelectorAll('.cloud-generation-btn')].find((b) => !b.disabled).click();
+    await clickConfirm(true);
+    await waitFor('前の続きに戻る', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).coins !== 1001;
+    });
+    const restoredCoins = JSON.parse(localSave()).coins;
+    check('前の続きに戻れる', restoredCoins !== 1001, `coins=${restoredCoins}`);
+    check('戻す前の今の続きがもうひとつの続きに残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 1001);
+    check('戻したあとは取り込み待ちが解消される', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+    check('戻したあとは取り込みガードが残る', cloudState().serverAdoptPending === true, JSON.stringify(cloudState()));
+    check('戻した版が新しい版として記録される', cloudState().lastRevision > revBeforeRestore, JSON.stringify(cloudState()));
+    const genListRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me/generations', {
+      headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+    });
+    const genListBody = await genListRes.json();
+    check('戻す前の続きが一覧にも残る',
+      (genListBody.generations || []).some((g) => g.kind === 'pre_restore'),
+      JSON.stringify(genListBody).slice(0, 200));
+    // ガードの一致検証→通常同期に戻っても、戻した続きが上書きされない
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('取り込みガードが解ける', async () => cloudState().serverAdoptPending === false);
+    const afterRestoreRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
+      headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+    });
+    const afterRestoreBody = await afterRestoreRes.json();
+    check('次回同期で戻した続きが置き換わらない',
+      JSON.parse(afterRestoreBody.saveData).coins === restoredCoins,
+      `server=${JSON.parse(afterRestoreBody.saveData).coins} local=${restoredCoins}`);
+    await dismissCodePromptIfAny();
   }
 
   // バージョン条件: minClientVersion 未満は通信停止＋更新案内

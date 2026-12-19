@@ -21868,3 +21868,28 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #cloud-practice-result { min-height: 0 !important; margin-top: 4px !important; }
   #cloud-practice-dialog .btn { margin-top: 6px !important; min-height: 40px; }
 }
+
+/* 2026/12/20 残減点修正: 控え(もうひとつの続き)があると要約3行+ボタンの
+   縦積みでセーブタブが740x360で15px、740x300で52pxはみ出していた。
+   低い横画面では要約とボタンを横並びにし(要約文も短くした)、
+   740x300では控えがあるときだけ冒頭の説明文を畳んで、
+   スクロールなしに収める。タップ対象40px以上・文字12px以上は維持。
+   数値・判定・報酬・解放条件・セーブ形式は不変 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #conflict-backup-entry { display: flex; align-items: center; gap: 8px; }
+  #conflict-backup-summary { flex: 1 1 auto; min-width: 0; margin: 0 !important; }
+  #btn-restore-conflict-backup {
+    flex: 0 0 150px; min-height: 40px; padding: 4px 6px;
+    font-size: 12px; white-space: nowrap;
+  }
+  #file-backup-details summary, #white-screen-diagnostics-details summary { padding: 0 !important; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  /* 控えが表示されているときだけ冒頭説明を畳む(控えなしの見え方は従来どおり) */
+  #cloud-settings-section:has(> #conflict-backup-entry:not([style*="none"])) > p { display: none; }
+  #conflict-backup-entry { margin-top: 4px !important; }
+  /* 桁数の多い要約が4行になっても収まるよう行間だけ詰める(文字は12pxのまま) */
+  #conflict-backup-summary { line-height: 1.25 !important; }
+  .settings-save-subrow { margin-top: 4px; }
+  .settings-save-grid .btn { padding-top: 2px; padding-bottom: 2px; }
+}

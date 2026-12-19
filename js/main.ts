@@ -692,7 +692,9 @@ function computeBossDialogueShot(opts: {
   // 同日もう一段寄せた(通常PCの距離 約7.6→約6.8)。寄せた分、注視点と
   // カメラを少し下げて二人を持ち上げ、足元が会話ボックスに沈まない
   // ようにする(巨大ボス・スマホ横持ちでも下半身が隠れすぎない)。
-  const heightFill = aspect > 1.9 ? 0.475 : 0.64;
+  // 画面比で段差を作らない。狭い横画面ほど会話ボックス占有率が
+  // 低い分だけ寄せ、広い横画面では連続に引く。
+  const heightFill = 0.64 - 0.165 * Math.max(0, Math.min(1, (aspect - 1.85) / 0.3));
   const distByHeight = opts.bossHeight / (2 * tanHalfFov * heightFill);
   // 注視点をボス寄りにずらす分と、主人公側へ寄せたカメラで主人公が
   // 近く大きく映る分を見込んで、間隔の0.55倍で横幅を確保する
@@ -703,25 +705,27 @@ function computeBossDialogueShot(opts: {
   // 離れた二人(ステージ9衛兵など)は、主人公側への寄せとボス寄りの注視で
   // 主人公が画面端へ押し出されていた。間隔が大きいほど寄せを弱め、
   // アリーナの松明や旗といった背景ごと両者を画面内に収める。
+  // 2026/12/19 厳格評価: 真後ろ一直線だと主人公の背中がボス中心を
+  // 塞ぎ、小さい/細いボスが消える。背景側に選んだ横方向へ肩越し分だけ
+  // ずらし、主人公は前景の肩、ボスは顔と全身が読める位置へ分ける。
+  // 離れた衛兵会話では角度だけで足りるため、ずらしを少し弱める。
   const wide = Math.max(0, Math.min(1, (separation - 4) / 6));
-  const camAxisOffset = Math.min(distance * (0.24 - wide * 0.14), 1.9 - wide * 1.0);
-  // 注視点をボス寄りにすると二人が画面左へ寄り、右側に門と模様の
-  // ある地面が入り、左の素っ気ない場外が画面から外れる
-  const lookShift = Math.min(separation * 0.20, 0.85) * (1 - wide * 0.75);
+  const shoulderOff = Math.max(0.95, Math.min(1.75,
+    (1.16 + opts.bossSpan * 0.15) * (1 - wide * 0.22)));
   return {
     axisX, axisZ,
     bossX: opts.bossX, bossZ: opts.bossZ,
     playerX: opts.playerX, playerZ: opts.playerZ,
-    // 主人公側へ少し寄せた斜め横。目線の高さ+0.56で、見下ろしには
-    // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
-    // 2026/12/16: 主人公の真後ろからボスを見る三人称視点
-    camX: opts.playerX + axisX * distance * 0.7,
-    camY: lookY + 1.8, // 2026/12/16: 背中で隠れないよう少し上から
-    camZ: opts.playerZ + axisZ * distance * 0.7,
-    // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
-    lookX: opts.bossX,
+    // 主人公の肩越し三人称。真後ろではなく横へずらすことで、
+    // 背景(門・壁・地面)は保ったままボスの顔を背中から外す。
+    camX: opts.playerX + axisX * distance * 0.62 + sideX * shoulderOff,
+    camY: lookY + 1.95,
+    camZ: opts.playerZ + axisZ * distance * 0.62 + sideZ * shoulderOff,
+    // 注視点はボス中心からカメラと反対へ少し外し、ボスを画面中央寄り、
+    // 主人公の肩を前景の端へ置く。
+    lookX: opts.bossX - sideX * 0.22,
     lookY,
-    lookZ: opts.bossZ,
+    lookZ: opts.bossZ - sideZ * 0.22,
     distance,
   };
 }
@@ -798,16 +802,18 @@ function computeBossDialoguePlayerShot(opts: {
   const sign = opts.sideSign >= 0 ? 1 : -1;
   const sideX = axisZ * sign;
   const sideZ = -axisX * sign;
-  const back = Math.max(1.0, Math.min(1.45, 0.8 + opts.bossSpan * 0.14));
+  // 狭いPC横画面ほど横の余白が少ないため、少し引いて頭の縁を収める。
+  const aspectPull = Math.max(1, Math.min(1.18, 2.05 / Math.max(1.2, opts.aspect || 1.78)));
+  const back = Math.max(1.3, Math.min(1.75, (0.95 + opts.bossSpan * 0.16) * aspectPull));
   // 横へずらしつつ、ボスの頭頂より上から見る。横に広いボス(ケーキ王)は
   // 横ずらしだけだと体に主人公が隠れ、低すぎると頭頂が画面を覆う。
   // 先端適用後の実測でも主人公の下半身がケーキに隠れて顔だけのぞく
   // 形だったため、横ずらしと高さをもう一段増やして肩越しに体まで
   // 見える形にした(2026/12/17 実ブラウザ撮影で確認)
-  const sideOff = Math.max(1.35, Math.min(3.4, 0.8 + opts.bossSpan * 0.58));
+  const sideOff = Math.max(1.55, Math.min(4.8, (0.92 + opts.bossSpan * 0.62) * aspectPull));
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
-  const camY = Math.max(3.3, Math.min(4.9, opts.bossHeight + 1.3));
+  const camY = Math.max(3.6, Math.min(5.4, opts.bossHeight + 1.7));
   // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
   const lookX = opts.playerX - axisX * 0.2;
   const lookZ = opts.playerZ - axisZ * 0.2;
@@ -1337,11 +1343,20 @@ function startBossArenaDialogueStaging(enemy: any, speakerNames?: string[]): boo
   let height = 3.6;
   let span = 3.9;
   try {
-    const bounds = new THREE.Box3().setFromObject(enemy.mesh);
-    const size = bounds.getSize(new THREE.Vector3());
-    if (Number.isFinite(size.y) && size.y > 0.5) height = size.y;
-    const measuredSpan = Math.max(size.x, size.z);
-    if (Number.isFinite(measuredSpan) && measuredSpan > 0.5) span = measuredSpan;
+    // 素材ボスは待機中の実測寸法を優先する。bind pose箱は腕の広がりや
+    // 頭上マーカーを含み、実寸とずれてカメラ距離・横ずらしを誤らせる。
+    const measured = enemy.mesh.userData && enemy.mesh.userData.measuredSize;
+    const meshScale = Math.abs(enemy.mesh.scale && enemy.mesh.scale.y) || 1;
+    if (measured && Number.isFinite(measured.height) && measured.height > 0.1) {
+      height = measured.height * meshScale;
+      span = Math.max(measured.width || 0, measured.depth || 0) * meshScale;
+    } else {
+      const bounds = new THREE.Box3().setFromObject(enemy.mesh);
+      const size = bounds.getSize(new THREE.Vector3());
+      if (Number.isFinite(size.y) && size.y > 0.5) height = size.y;
+      const measuredSpan = Math.max(size.x, size.z);
+      if (Number.isFinite(measuredSpan) && measuredSpan > 0.5) span = measuredSpan;
+    }
   } catch (e) { /* 測れなければ通常ボスの大きさで構図を作る */ }
   const gap = Math.max(2.4, Math.min(3.2, 2.2 + span * 0.22));
   const rawDx = player.position.x - bossX;

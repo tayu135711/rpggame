@@ -2380,6 +2380,7 @@ function openDiamondShop() {
   applyShopTheme('diamond');
   resizeDiamondShopCanvas();
   diamondShopTab = 'buy'; // 入るたびに「買う」タブから(どうぐやと同じ)
+  mukimukiJankenResultHtml = ''; // 2026/12/19: 前回のジャンケン結果を持ち越さない
   // 2026/12/09 追加(店の品揃えパワーアップ): 新入荷の印はどうぐやと共通の既読で出す
   const hasNewArrivalsDiamond = markShopAssortmentSeen();
   renderDiamondShopList();

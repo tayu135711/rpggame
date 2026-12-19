@@ -34,10 +34,24 @@ const opts = {
 const bossShot = bossShotFn(opts);
 const playerShot = playerShotFn(opts);
 
-check('ボス発話は主人公の真後ろからボスを見る',
-  bossShot.camZ > opts.playerZ && Math.abs(bossShot.camX) < 0.01
-    && bossShot.lookX === opts.bossX && bossShot.lookZ === opts.bossZ,
+check('ボス発話は主人公の肩越しからボスを見る(背中で塞がない)',
+  bossShot.camZ > opts.playerZ && Math.abs(bossShot.camX) > 0.9
+    && Math.abs(bossShot.lookX - opts.bossX) < 0.3
+    && Math.abs(bossShot.lookZ - opts.bossZ) < 0.3,
   `cam=(${bossShot.camX.toFixed(2)},${bossShot.camZ.toFixed(2)})`);
+// カメラ→主人公 と カメラ→ボス の角度が開き、背中がボス中心を塞がない
+{
+  const v1 = [opts.playerX - bossShot.camX, opts.playerZ - bossShot.camZ];
+  const v2 = [opts.bossX - bossShot.camX, opts.bossZ - bossShot.camZ];
+  const cos = (v1[0]*v2[0]+v1[1]*v2[1]) /
+    (Math.hypot(...v1) * Math.hypot(...v2));
+  const angleDeg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+  check('肩越し角度で主人公とボス中心が分かれる', angleDeg > 7.5,
+    `angle=${angleDeg.toFixed(1)}deg`);
+  const small = bossShotFn({ ...opts, bossHeight: 2.2, bossSpan: 1.2 });
+  check('小さいボスでも肩越しの横ずらしを保つ', Math.abs(small.camX) > 0.85,
+    `camX=${small.camX.toFixed(2)}`);
+}
 check('プレイヤー発話はボスの後方(門の向こうへ出ない)・少し上から主人公を見る',
   playerShot.camZ < opts.bossZ && playerShot.camZ > opts.bossZ - 1.65
     && playerShot.camY > bossShot.lookY + 1.2
@@ -45,7 +59,7 @@ check('プレイヤー発話はボスの後方(門の向こうへ出ない)・�
     && playerShot.lookZ > opts.bossZ,
   `cam=(${playerShot.camX.toFixed(2)},${playerShot.camY.toFixed(2)},${playerShot.camZ.toFixed(2)})`);
 check('プレイヤー発話のカメラはボスの体にめり込まない(横へずらす)',
-  Math.hypot(playerShot.camX - opts.bossX, playerShot.camZ - opts.bossZ) > opts.bossSpan / 2,
+  Math.hypot(playerShot.camX - opts.bossX, playerShot.camZ - opts.bossZ) > opts.bossSpan * 0.72,
   `dist=${Math.hypot(playerShot.camX - opts.bossX, playerShot.camZ - opts.bossZ).toFixed(2)}`);
 
 // 巨大ボス(スマホ横持ち)でも門の向こうへ出ず、高すぎない
@@ -54,7 +68,7 @@ const giant = playerShotFn({
   bossHeight: 4.3, bossSpan: 5.5, aspect: 740 / 360, sideSign: 1,
 });
 check('巨大ボスでもカメラは門の手前・高さ上限内',
-  giant.camZ > -1.65 - 1.65 && giant.camY <= 4.9 && Math.abs(giant.camX) > 1.5,
+  giant.camZ > -1.65 - 1.8 && giant.camY <= 5.4 && Math.abs(giant.camX) > 1.5,
   `cam=(${giant.camX.toFixed(2)},${giant.camY.toFixed(2)},${giant.camZ.toFixed(2)})`);
 
 // 離れた二人(衛兵会話)は少し寄せて主人公が小さくなりすぎない
@@ -98,7 +112,21 @@ check('ゆれOFFでも最小限の膨らみは残る(静かだが体を通らな
   Math.abs(midQuiet.camX) > 0.4 && Math.abs(midQuiet.camX) < Math.abs(mid.camX),
   `midQuiet.x=${midQuiet.camX.toFixed(2)}`);
 
+{
+  const narrow = playerShotFn({ ...opts, bossSpan: 5.6, aspect: 1280 / 720 });
+  const wideAspect = playerShotFn({ ...opts, bossSpan: 5.6, aspect: 740 / 360 });
+  check('主人公発話構図は画面比で引き量が変わる(狭いPCほど引く)',
+    Math.abs(narrow.camX) > Math.abs(wideAspect.camX),
+    `narrow=${narrow.camX.toFixed(2)} wide=${wideAspect.camX.toFixed(2)}`);
+  const d189 = bossShotFn({ ...opts, aspect: 1.89 }).distance;
+  const d191 = bossShotFn({ ...opts, aspect: 1.91 }).distance;
+  check('ボス発話の距離は画面比で段差なく連続する',
+    Math.abs(d191 - d189) / d189 < 0.03, `d189=${d189.toFixed(2)} d191=${d191.toFixed(2)}`);
+}
 const main = read('js/main.ts');
+check('会話カメラ寸法は実測寸法をbind pose箱より優先する',
+  main.includes('enemy.mesh.userData.measuredSize')
+    && main.includes('measured.height * meshScale'));
 const battleUi = read('js/battle-ui.ts');
 check('両視点の壁フェードを行い、同じ壁を二重に差し替えない',
   main.includes('fadeBossDialogueWalls(st, playerShot)')

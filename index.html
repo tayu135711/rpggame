@@ -623,9 +623,9 @@
 <!-- タイトル画面の音量設定 -->
 <div id="audio-settings-modal" class="modal-overlay" aria-hidden="true">
   <div id="audio-settings-box" class="modal-box tag-panel">
-    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質・音量・セーブの引き継ぎを、この端末に合わせて調整できます</p></div>
+    <div class="appearance-heading"><h2>設定</h2></div>
     <div id="settings-tabs" class="cooking-tabs" role="tablist" aria-label="設定の切り替え">
-      <button type="button" class="cooking-tab active" role="tab" data-settings-tab="play" aria-selected="true">あそびかた設定</button>
+      <button type="button" class="cooking-tab active" role="tab" data-settings-tab="play" aria-selected="true">あそぶ</button>
       <button type="button" class="cooking-tab" role="tab" data-settings-tab="save" aria-selected="false">セーブ</button>
     </div>
     <div class="settings-scroll">
@@ -637,6 +637,11 @@
         <button class="gfx-preset-btn" type="button" data-gfx-preset="high"><strong>きれい</strong><small>性能の高いPC向け</small></button>
       </div>
       <p id="gfx-preset-note" class="gfx-note">いまの画質： ふつう</p>
+      <!-- 2026/12/19 厳し目評価: 画質はプリセットで選ぶのが基本。個別項目は
+           選ばなくてよい要素なので折りたたみに寄せ、スマホ横持ちでも
+           あそびやすさ・サウンドまでスクロールを減らす -->
+      <details class="gfx-details">
+        <summary>くわしい画質設定</summary>
       <div class="gfx-row"><span class="gfx-label">解像度<small>大きいほどくっきり・おもい</small></span>
         <div class="gfx-seg" data-gfx-key="renderScale"><button type="button" data-value="0.75">75%</button><button type="button" data-value="1">100%</button><button type="button" data-value="1.5">150%</button><button type="button" data-value="native">画面に合わせる</button></div></div>
       <div class="gfx-row"><span class="gfx-label">影<small>おもい端末は「なし」</small></span>
@@ -649,6 +654,7 @@
         <div class="gfx-seg" data-gfx-key="fpsLimit"><button type="button" data-value="30">30</button><button type="button" data-value="60">60</button><button type="button" data-value="0">制限なし</button></div></div>
       <div class="gfx-row"><span class="gfx-label">FPS表示<small>画面の左上に出す</small></span>
         <div class="gfx-seg" data-gfx-key="showFps"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
+      </details>
     </section>
     <section class="settings-section" data-settings-panel="play" aria-label="あそびやすさ">
       <h3 class="settings-heading">あそびやすさ</h3>
@@ -669,26 +675,28 @@
     </section>
     <section class="settings-section" data-settings-panel="save" id="cloud-settings-section" aria-label="セーブの引き継ぎ">
       <h3 class="settings-heading">セーブの引き継ぎ</h3>
-      <p style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 10px;">遊んだ記録は自動で保存されます。普段は何もしなくて大丈夫です。<br>スマホやパソコンを変えるときは、古い端末で「引き継ぎコード発行」を押して出た合言葉を、新しい端末の「コードで引き継ぐ」に入れてください。</p>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <p id="cloud-display-name" style="font-size:14px;color:#eee;margin:0;flex:1;min-width:140px;"></p>
-        <button class="btn" id="btn-cloud-display-name" type="button" style="background:#4a5568;">✏️ 表示名を変える</button>
+      <p style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 10px;">遊んだ記録は自動で保存されます。端末を変えるときだけ使ってください。</p>
+      <!-- 2026/12/19 厳し目評価: 主操作(発行・引き継ぐ)を説明の直下へ。
+           スマホ横持ち740x360でもスクロールなしで見える位置にする -->
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">引き継ぎコード発行</button>
+        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">コードで引き継ぐ</button>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
         <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">セーブ：未設定</p>
-        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">🔄 今すぐ保存</button>
+        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">今すぐ保存</button>
       </div>
-      <button class="btn" id="btn-cloud-start" type="button" style="display:none;margin-top:10px;background:#2b6cb0;">🔄 自動保存を始める</button>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+        <p id="cloud-display-name" style="font-size:14px;color:#eee;margin:0;flex:1;min-width:140px;"></p>
+        <button class="btn" id="btn-cloud-display-name" type="button" style="background:#4a5568;">表示名を変える</button>
+      </div>
+      <button class="btn" id="btn-cloud-start" type="button" style="display:none;margin-top:10px;background:#2b6cb0;">自動保存を始める</button>
       <button class="btn" id="btn-cloud-keep-local" type="button" style="display:none;margin-top:10px;background:#2f855a;">この端末の続きで保存する</button>
       <!-- 2026/12/19 追加(セーブ点検): 競合で選ばれなかった続き(_conflictBackup)へ
            戻る入口。控えがあり今の続きと違うときだけ cloud-save.ts が表示する -->
       <div id="cloud-conflict-backup-row" style="display:none;margin-top:10px;">
         <p id="cloud-conflict-backup-note" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 6px;"></p>
         <button class="btn" id="btn-cloud-conflict-backup" type="button" style="background:#6b46c1;">前の続きに戻す</button>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
-        <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
-        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📲 コードで引き継ぐ</button>
       </div>
       <details style="margin-top:10px;">
         <summary style="font-size:12px;color:#aaa;cursor:pointer;">セーブの引き継ぎについて（保存するもの・引き継ぎコード・削除）</summary>
@@ -712,9 +720,10 @@
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
           </ul>
           <p style="margin:0;">データの削除：この画面から、保存されたセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
+          <!-- 2026/12/19 厳し目評価: 取り返しのつかない削除は常時表示せず、説明の折りたたみ内へ -->
+          <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">保存されたデータを削除</button>
         </div>
       </details>
-      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">保存されたデータを削除</button>
     </section>
     <!-- 2026/12/09 変更: 表向きはサーバーへの自動保存だけにし、ファイルの書き出し/復元は
          折りたたみに残した(機能はそのまま。ボタンとinputのidは不変) -->
@@ -722,18 +731,18 @@
       <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">くわしい人向けのバックアップ</summary>
       <p style="font-size:12px;color:#aaa;margin:0 0 10px;">普段は使わなくて大丈夫です。自動保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">💾 ファイルに保存</button>
-        <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📂 ファイルから読み込む</button>
+        <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">ファイルに保存</button>
+        <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">ファイルから読み込む</button>
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
     </details>
     <details class="settings-section" data-settings-panel="save" id="white-screen-diagnostics-details" aria-label="白画面の記録">
-      <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">白画面の記録（診断ログ）</summary>
-      <p style="font-size:12px;color:#aaa;line-height:1.7;margin:0 0 10px;">長時間遊んだあとに画面が白くなったときの記録です。起きた時刻と、その前後の画面の様子を端末内に残します。<br>書き出し方：白画面になったら、まずこの設定の「セーブ」タブを開いて「診断ログをファイルに書き出す」を押してください。保存されたファイルを報告に添付してください。コピーできる場合は「診断ログをコピーする」でも大丈夫です。</p>
+      <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">画面が白くなったときの記録</summary>
+      <p style="font-size:12px;color:#aaa;line-height:1.7;margin:0 0 10px;">長時間遊んだあとに画面が白くなったときの記録です。白くなった時刻と、その前後の様子をこの端末に残します。<br>画面が白くなったら、この設定の「セーブ」タブで「記録をファイルに書き出す」を押して、保存されたファイルを報告に添付してください。</p>
       <p id="white-screen-diagnostics-status" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 10px;">記録を確認しています…</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn" id="btn-white-screen-diagnostics-download" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">診断ログをファイルに書き出す</button>
-        <button class="btn" id="btn-white-screen-diagnostics-copy" type="button" style="flex:1;min-width:120px;background:#2f855a;">診断ログをコピーする</button>
+        <button class="btn" id="btn-white-screen-diagnostics-download" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">記録をファイルに書き出す</button>
+        <button class="btn" id="btn-white-screen-diagnostics-copy" type="button" style="flex:1;min-width:120px;background:#2f855a;">記録をコピーする</button>
         <button class="btn" id="btn-white-screen-diagnostics-clear" type="button" style="flex:1;min-width:120px;background:#4a5568;">記録を消す</button>
       </div>
     </details>
@@ -836,7 +845,7 @@
           <div class="island-menu-section-title">システム</div>
           <button class="btn" id="btn-open-help"><span class="menu-btn-icon" style="--menu-icon-bg:#d0d7ff" aria-hidden="true">❓</span><span class="menu-btn-text"><span class="menu-btn-label">あそびかた</span><span class="menu-btn-desc">ルールと操作の説明</span></span></button>
           <button class="btn" id="btn-open-feedback"><span class="menu-btn-icon" style="--menu-icon-bg:#c8f2e0" aria-hidden="true">✉️</span><span class="menu-btn-text"><span class="menu-btn-label">ご意見箱</span><span class="menu-btn-desc">バグ報告・感想を送る</span></span></button>
-          <button class="btn" id="btn-open-settings"><span class="menu-btn-icon" style="--menu-icon-bg:#cfd8dc" aria-hidden="true">⚙️</span><span class="menu-btn-text"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音量・遊びやすさ</span></span></button>
+          <button class="btn" id="btn-open-settings"><span class="menu-btn-icon" style="--menu-icon-bg:#cfd8dc" aria-hidden="true">⚙️</span><span class="menu-btn-text"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音・セーブの引き継ぎ</span></span></button>
           <button class="btn" id="btn-save-game" style="background:var(--defend);"><span class="menu-btn-icon" style="--menu-icon-bg:#a7e8bd" aria-hidden="true">💾</span><span class="menu-btn-text"><span class="menu-btn-label">セーブ</span><span class="menu-btn-desc">今の状態を記録する</span></span></button>
           <button class="btn" id="btn-return-title" title="セーブしてタイトル画面へ戻る"><span class="menu-btn-icon" style="--menu-icon-bg:#cdeac0" aria-hidden="true">🏠</span><span class="menu-btn-text"><span class="menu-btn-label">タイトルに戻る</span><span class="menu-btn-desc">セーブしてタイトル画面へ</span></span></button>
           <span id="save-meta" aria-live="polite"></span>

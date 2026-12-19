@@ -11,7 +11,7 @@ function check(name, ok) {
   else { failed++; console.log('  [FAIL] ' + name); }
 }
 check('まとめ買い表示が shopBulkCount で個数を決める',
-  /function renderBulkPurchaseButton[\s\S]{0,400}const count = shopBulkCount\(unitPrice, current\);/.test(src));
+  /function renderBulkPurchaseButton[\s\S]{0,400}const count = shopBulkCount\(unitPrice, current, credit\);/.test(src));
 check('表示金額・個数が実購入個数から作られる',
   src.includes('`${unitPrice * count}コインで${count}こ買う`'));
 check('選んだ個数そのままの表示が残っていない',

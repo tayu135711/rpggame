@@ -21754,3 +21754,10 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 .shop-rows .shop-item-row { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; }
 .shop-rows .shop-item-row > div:first-child { flex:1 1 auto; min-width:0; }
 .shop-rows .shop-buy-btn { flex:0 0 auto; min-height:44px; }
+
+/* 2026/12/20 採点対応: スマホ横持ち(740x360)でボス門前警告が「る）」だけ
+   折り返していた。横幅に余裕がある横持ちでは確認ダイアログを広げ、
+   警告1行が1行に収まるようにする(PCは従来どおり)。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .confirm-panel--generic { width: min(440px, 92vw); max-width: min(440px, 92vw); padding: 16px 20px; }
+}

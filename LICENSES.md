@@ -57,7 +57,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 ### Mint 食品モデル4点（3Dキャラクターモデル）
 
 - 作者：Mint
-- 素材：Hard Boiled Egg Half（期限切れ卵兵・ゆでたまごぼうや）、
+- 素材：Hard Boiled Egg Half（期限切れ卵兵・ゆでたまご兄弟）、
   Cheesecake Slice（バースデーケーキ王・チーズケーキの精）、
   Butter Croissant（くるくるクロワッサン・バタークロワッサンぼうや）、
   Avocado Half（マスクメロン将軍・アボカドの精）。
@@ -75,7 +75,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 ### Stone Golem（3Dキャラクターモデル）
 
 - 作者：vinish.dev（Vinish.Dev）
-- 素材：Stone Golem（裏ボス「ストーンゴーレム」、`images/models/stone-golem/`）
+- 素材：Stone Golem（裏ボス「ロックゴーレム」、`images/models/stone-golem/`）
 - ライセンス：CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）
 - 入手元URL：https://vinish.dev/free-3d-models/
 - 確認日：2026-12-13（GLB埋め込みの copyright / extras で確認：
@@ -145,7 +145,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：頂点クラスタリングによる軽量化（約4.6MB→約0.57MB）、
   目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記："kagami-mochi" by sugamo (https://poly.pizza/m/34UzqvW-77k), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
-- たこ焼き：作者 sugamo、素材 "Takoyaki"（たこやきボンバー、
+- たこ焼き：作者 sugamo、素材 "Takoyaki"（たこやき一舟ボンバー、
   `images/models/food-glb/takoyaki.glb`）。
   ライセンス CC BY 3.0（https://creativecommons.org/licenses/by/3.0/）。
   入手元URL https://poly.pizza/m/dKZ84zp5T6O 。確認日 2026-12-17
@@ -198,7 +198,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：テクスチャ縮小による軽量化（約26.9MB→約0.25MB）、大きさ・向きの調整（modified）。
   目・模様は素材のまま使い、顔は足していない。
   クレジット表記："Taiyaki" by patrakeevasveta (https://sketchfab.com/3d-models/taiyaki-a8ca187f40504b9084b9052c569e5122), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
-- 団子：作者 Voyage、素材 "Dango"（みたらし団子三兄弟・ごまみたらし団子三兄弟の見た目、
+- 団子：作者 Voyage、素材 "Dango"（はなみ団子三兄弟・三色はなみ団子三兄弟の見た目、
   `images/models/food-glb/dango.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/dango-34e0cb9038da4e1b86fdd40fdd6ff111 。
@@ -241,13 +241,13 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   入手元URL https://sketchfab.com/3d-models/the-kraken-55d900af1bfa460fb0f9304ab9fc594b 。確認日 2026-12-19。
   改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
   クレジット表記："The Kraken" by Fabian van Dorst (https://sketchfab.com/3d-models/the-kraken-55d900af1bfa460fb0f9304ab9fc594b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
-- タコスファイター：作者 Lucluc lucia、素材 "Taco Fighter"（ステージ7ボス「タコスファイター」、
+- ブリトーファイター：作者 Lucluc lucia、素材 "Taco Fighter"（ステージ7ボス「ブリトーファイター」、
   `images/models/boss-library/taco-fighter.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/taco-fighter-628464f23f1a408eb31892ded57a32a4 。確認日 2026-12-19。
   改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・FBXからGLBへ変換（modified）。
   クレジット表記："Taco Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/taco-fighter-628464f23f1a408eb31892ded57a32a4), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・FBXからGLBへ変換）
-- アレパファイター：作者 Lucluc lucia、素材 "Arepa V4 Fighter"（ステージ8ボス「アレパファイター」、
+- まるパンファイター：作者 Lucluc lucia、素材 "Arepa V4 Fighter"（ステージ8ボス「まるパンファイター」、
   `images/models/boss-library/arepa-fighter.glb`）。
   原デザインは ColorBot に基づく。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。

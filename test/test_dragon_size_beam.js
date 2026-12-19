@@ -1,7 +1,7 @@
 /*
   おこげ龍の大きさ・見え方・ビーム口元の回帰テスト (2026/12/15 追加)
   実機感想: 龍が大きすぎて敵とコマンドを隠す / ビームは口から出る形に /
-  レベルアップ画面でも龍が見えない。ロックチョコゴーレムはいい感じなので不変。
+  レベルアップ画面でも龍が見えない。ロックゴーレムはいい感じなので不変。
   原因:
    (1) 戦闘目標高さ5.0・幅6.8で、横カットで翼がコマンド側まで広がっていた。
    (2) 素材の素の寸法(高さ約10.4)を正規化しておらず、レベルアップ/図鑑/
@@ -36,7 +36,7 @@ check('ゴーレム(2.6)より大きくおにぎりロード(4.3)より小さい
   num(dragon, 'DRAGON_BATTLE_HEIGHT') > 2.6 && num(dragon, 'DRAGON_BATTLE_HEIGHT') < 4.3);
 check('フィールドは高さ4.0・幅5.2(旧4.6/6.2)',
   maze.includes('isFieldDragonBoss ? 4.0 :') && maze.includes('isFieldDragonBoss ? 5.2 :'));
-check('ロックチョコゴーレムの正規化高さ2.3は不変', num(golem, 'STONE_GOLEM_HEIGHT') === 2.3);
+check('ロックゴーレムの正規化高さ2.3は不変', num(golem, 'STONE_GOLEM_HEIGHT') === 2.3);
 check('戦闘側の龍判定と目標高さの配線が残っている',
   scene.includes('window.DRAGON_BATTLE_HEIGHT || 3.4')
   && scene.includes('window.DRAGON_BATTLE_SPAN || 4.6'));

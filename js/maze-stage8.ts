@@ -982,7 +982,7 @@ function setupStage8Floor2(): void {
     }
 
     spawnBossGate(stage8GuardGateX, stage8GuardGateZ, {
-      label: 'アレパファイターが 待ちうけている……！ すすみますか？',
+      label: 'まるパンファイターが 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 

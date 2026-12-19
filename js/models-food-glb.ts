@@ -42,7 +42,7 @@ const FOOD_GLB_DEFS: Record<string, FoodGlbDef> = {
 /** 置き換え表: キャラ名 → 素材キー。進化形は同じ素材にオーラを足して差別化する */
 const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
   'かがみもちさま':   { build: 'kagamiMochi' },
-  'たこやきボンバー': { build: 'takoyaki', evolvedBuild: 'takoyaki' },
+  'たこやき一舟ボンバー': { build: 'takoyaki', evolvedBuild: 'takoyaki' },
   'えびにぎり坊や':   { build: 'ebiNigiri' },
   'さけにぎり坊や':   { build: 'sushiNigiri' },
   'カビパン海賊':     { build: 'bread' },
@@ -53,7 +53,7 @@ const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }
   'どら焼きぼうや':     { build: 'dorayaki' },
   'カステラぼうや':     { build: 'castella' },
   'たい焼き忍者':       { build: 'taiyaki', evolvedBuild: 'taiyaki' },
-  'みたらし団子三兄弟': { build: 'dango', evolvedBuild: 'dango' },
+  'はなみ団子三兄弟': { build: 'dango', evolvedBuild: 'dango' },
 };
 
 const foodGlbAssets: Record<string, { scene: any; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};

@@ -207,7 +207,7 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
   bossNames.add(enemyNames[40]); // ステージ11 おにぎりロード(中ボス)
   bossNames.add(enemyNames[95]); // ステージ11 バーガーファイター
   for (const i of [9, 17, 23, 29, 35, 48, 51]) bossNames.add(enemyNames[i]); // 中ボスの旧ボス
-  check('全29ボスに星5の割り当てがある(あら煮大王・中ボスの旧ボス含む)',
+  check('全29ボスに星5の割り当てがある(あおカニ大王・中ボスの旧ボス含む)',
     bossNames.size === 29 && [...bossNames].every(n => star5Table[n]),
     JSON.stringify([...bossNames].filter(n => !star5Table[n])));
   check('星5表のキーは実在ボス名だけ',

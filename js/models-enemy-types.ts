@@ -44,7 +44,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
     ultimateEffect: 'bind',
     ultimateDesc: '木の根で1人をからめとり、うごけなくする',
-    evolvedName: '毒きのこ大王',            evolvedBuild: buildMushroomBossEvolved },
+    evolvedName: '毒きのこぐも',            evolvedBuild: buildMushroomBossEvolved },
   // 2026/07/25 追加: ステージ2(わがしのしま)専用モンスター
   { name: '大福おばけ',     color: 0xfaf3e6, build: buildDaifukuGhost,        baseHp: 50, atk: 9, catchMod: 1.25, element: 'dark',
     fleeResistance: 0.15, moveName: 'もちパンチ',
@@ -52,16 +52,16 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'たい焼き忍者',   color: 0xc98a3e, build: buildTaiyakiNinja,        baseHp: 56, atk: 11, catchMod: 1.15, element: 'fire',
     fleeResistance: 0.2, moveName: 'あんこしゅりけん',
     evolvedName: '特上たい焼き忍者',      evolvedBuild: buildTaiyakiNinjaEvolved },
-  { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 58, atk: 10, catchMod: 1.1, element: 'nature',
+  { name: 'はなみ団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 58, atk: 10, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.3, moveName: 'だんごスピン',
-    evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
+    evolvedName: '三色はなみ団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
   { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 215, atk: 16, catchMod: 0.65, element: 'dark',
     fleeResistance: 0.88, bodySlam: true, captureRarityTier: 'miniboss', moveName: '漆黒ようかんぎり', ultimateMotion: 'sword',
     ultimateEffect: 'crit', critChance: 0.28, critMult: 1.35,
     allyCritChance: 0.25, allyCritMult: 1.6,
     ultimateDesc: '闇に とぎすまされた 一閃。ときおり てきに 会心の一撃を たたきこむ',
     allyUltimateDesc: '重い一閃。会心（1.6倍）',
-    summonAllyIndices: [6, 8], // 大福おばけ・みたらし団子三兄弟(和菓子)
+    summonAllyIndices: [6, 8], // 大福おばけ・はなみ団子三兄弟(和菓子)
     summonMoveName: '和菓子を よぶ',
     evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
   // 2026/07/28 追加: ステージ3(フルーツパーラーのしま)専用モンスター
@@ -125,10 +125,10 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/08/04 追加: ステージ6(魚介のしま)専用モンスター。テーマは「お寿司・海の幸」
   { name: 'さけにぎり坊や', color: 0xff8f6a, build: buildSakeNigiriKid,   baseHp: 92, atk: 17, catchMod: 1.2, element: 'water',
     fleeResistance: 0.28, moveName: 'あぶりサーモン',
-    evolvedName: '大とろにぎり坊や',   evolvedBuild: buildSakeNigiriKidEvolved },
-  { name: 'たこやきボンバー', color: 0xc98a3e, build: buildTakoyakiBomber, baseHp: 100, atk: 18, catchMod: 1.1, element: 'fire',
+    evolvedName: 'ねぎとろ巻き坊や',   evolvedBuild: buildSakeNigiriKidEvolved },
+  { name: 'たこやき一舟ボンバー', color: 0xc98a3e, build: buildTakoyakiBomber, baseHp: 100, atk: 18, catchMod: 1.1, element: 'fire',
     fleeResistance: 0.3, moveName: 'アツアツばくはつ',
-    evolvedName: '特製たこやきボンバー', evolvedBuild: buildTakoyakiBomberEvolved },
+    evolvedName: '特製たこやき一舟ボンバー', evolvedBuild: buildTakoyakiBomberEvolved },
   { name: 'まぐろ一太刀',   color: 0xd6304a, build: buildMaguroIttachi,  baseHp: 108, atk: 20, catchMod: 0.9, element: 'dark',
     fleeResistance: 0.4, moveName: '大トロいっせん',
     evolvedName: '本まぐろ一太刀',     evolvedBuild: buildMaguroIttachiEvolved },
@@ -175,7 +175,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 溶岩の剣で こがす演出に合わせた。ultimateAngerChance は確率標準Bで0.35。
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '溶岩の剣で全体攻撃。やけどとおこりを付ける',
-    summonAllyIndices: [19, 26], // たこやきボンバー・ニワトリ番長(あつあつ)
+    summonAllyIndices: [19, 26], // たこやき一舟ボンバー・ニワトリ番長(あつあつ)
     summonMoveName: 'あつあつを よぶ',
     ultimateAngerChance: 0.35, ultimateAngerTurns: 2,
     evolvedName: '灼熱の溶岩ステーキ王',     evolvedBuild: buildLavaSteakKingEvolved },
@@ -305,7 +305,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // --- ステージ14 ひえひえの雪国(idx 43〜45) ---
   { name: 'いちごかき氷の精',     color: 0xf4a6c0, build: buildIceStrawberrySpirit, baseHp: 150, atk: 24, catchMod: 1.0,  element: 'water',
     fleeResistance: 0.25, moveName: 'シャリシャリふぶき' },
-  { name: 'ソフトクリームスライム', color: 0xfff1d6, build: buildSoftServeSlime,      baseHp: 155, atk: 25, catchMod: 1.05, element: 'water',
+  { name: 'ソフトクリームの精', color: 0xfff1d6, build: buildSoftServeSlime,      baseHp: 155, atk: 25, catchMod: 1.05, element: 'water',
     fleeResistance: 0.25, moveName: 'とろとろタックル' },
   { name: 'キーンとひめ',         color: 0xbfe6ff, build: buildIceHeadachePrincess, baseHp: 500, captureBaseHp: 450, atk: 39, catchMod: 0.45, element: 'light',
     fleeResistance: 0.93, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'キーンとアイスずつう', ultimateMotion: 'scepter',
@@ -313,7 +313,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 難易度曲線の調整で baseHp 450→500、atk 38→39。
     ultimateEffect: 'spdDown', debuffSpdMult: 0.65, debuffTurns: 2,
     ultimateDesc: '氷のかけらで全体攻撃。動きをにぶくする',
-    summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームスライム(ひえひえ)
+    summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームの精(ひえひえ)
     summonMoveName: 'ひえひえを よぶ' },
   // --- ステージ15 ほしがきの砂漠(idx 46〜48) ---
   { name: '干し柿ゴーレム',       color: 0xc9772b, build: buildDriedPersimmonGolem, baseHp: 160, atk: 26, catchMod: 1.0,  element: 'nature',
@@ -501,7 +501,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     allyUltimateDmgMult: 1.55,
     ultimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう',
     allyUltimateDesc: '冷気で全体攻撃（威力1.55倍）',
-    summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームスライム
+    summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームの精
     summonMoveName: '冷凍食材を よびだす' },
   { name: 'シャーベットの精',     color: 0xbfe3ff, build: buildSherbetSprite,      baseHp: 185, atk: 30, catchMod: 1.0,  element: 'water',
     fleeResistance: 0.3, moveName: 'シャーベットキック' },
@@ -521,7 +521,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 従来はステージ6のうに大王の流用だったのを、魚モチーフの新ボスに差し替え。
   // 強さはイベント105の水準(ステージ9相当): S8ボス265/29とS9ボス340/33のあいだ。
   // 必殺は「うらみの大波」で強化効果を洗い流す。魚のしもべも呼ぶ。
-  { name: 'あら煮大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 334, atk: 30, catchMod: 0.45, element: 'water',
+  { name: 'あおカニ大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 334, atk: 30, catchMod: 0.45, element: 'water',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'うらみの水しぶき', ultimateMotion: 'breath',
     ultimateEffect: 'dispel',
     allyUltimateSpdDownMult: 0.7, allyUltimateSpdDownTurns: 2,
@@ -529,7 +529,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     allyUltimateDesc: '大波で全体攻撃。強化を消し、すばやさも下げる',
     summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
     summonMoveName: '魚たちを よびだす',
-    evolvedName: '深海のあら煮大王',   evolvedBuild: buildGyoroKingEvolved },
+    evolvedName: '深海のあおカニ大王',   evolvedBuild: buildGyoroKingEvolved },
   // --- ステージ16 裏ボス「おこげ龍」(idx 81) 2026/12/13 ---
   // ステージ16のボス(龍のひげ飴の精)を倒して金の宝箱を開けると、奥に赤い
   // ゲートが現れ、その先で戦える任意の強敵。進行必須ではない。
@@ -553,7 +553,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // (全体攻撃+35%でやけど)。全体2000は裏ボス戦のギミック専用のまま。
     allyUltimateDesc: '大渦でてき全員をのみこむ。やけどさせる',
     speedBonus: 6 },
-  // --- 裏ボス「ロックチョコゴーレム」(idx 82) 2026/12/13 ---
+  // --- 裏ボス「ロックゴーレム」(idx 82) 2026/12/13 ---
   // ステージ12でマロンライダーを倒し金の宝箱を開けたあと、奥に現れる
   // 赤いゲートの先にいる任意の強敵。推奨レベル99(ゲートに赤く警告表示)。
   // 2026/12/14 仲間化: 初回は捕獲不可・再戦で捕獲可(ボス捕獲ルール)。
@@ -563,7 +563,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 強さ: spawnBoss の倍率(HP×7.7×ステージ12 bossHp1.40 / 攻撃×1.6×bossAtk1.50)で
   // 実効HP約8,268・攻撃約113。裏ボス龍(実効HP8,262・攻撃113)と同格。
   // 必殺はため予告→全体攻撃+自身のぼうぎょ上昇(guardUp、既存機構の再利用)。
-  { name: 'ロックチョコゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 603, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
+  { name: 'ロックゴーレム', color: 0x6b6f72, build: buildStoneGolemModel, baseHp: 603, captureBaseHp: 620, atk: 47, catchMod: 0.3, element: 'nature',
     fleeResistance: 1, bodySlam: true, captureRarityTier: 'apex', moveName: 'いわこぶし', ultimateMotion: 'fist',
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
     ultimateDesc: '3ターン目にためて味方全員に2000ダメージ。かばうで1人に集めないと全滅級。ぼうぎょも上がる',
@@ -576,7 +576,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // とは飾り・色味で差別化する(models-mint-monsters.ts)。進化形は無し。
   // 出現: ゆでたまご=イベント102(倉庫)、チーズケーキ=イベント103(市場)、
   // バタークロワッサン=ステージ8(パン屋)、アボカド=ステージ3(フルーツ)。
-  { name: 'ゆでたまごぼうや', color: 0xf7e8b8, build: buildMintEggBoy, baseHp: 160, atk: 27, catchMod: 1.0, element: 'light',
+  { name: 'ゆでたまご兄弟', color: 0xf7e8b8, build: buildMintEggBoy, baseHp: 160, atk: 27, catchMod: 1.0, element: 'light',
     fleeResistance: 0.3, moveName: 'ぷりぷりタックル' },
   { name: 'チーズケーキの精', color: 0xf2d492, build: buildMintCheesecakeSprite, baseHp: 142, atk: 23, catchMod: 0.95, element: 'light',
     fleeResistance: 0.3, moveName: 'とろけるチーズプレス' },
@@ -626,23 +626,23 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonAllyIndices: [22, 14],
     summonMoveName: '海の幸を よぶ',
     evolvedName: '深海のクラーケン大王', evolvedBuild: buildKrakenKing },
-  { name: 'タコスファイター', color: 0xe8c86a, build: buildTacoFighter, baseHp: 250, captureBaseHp: 294, atk: 30, catchMod: 0.45, element: 'fire',
+  { name: 'ブリトーファイター', color: 0xe8c86a, build: buildTacoFighter, baseHp: 250, captureBaseHp: 294, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'サルサパンチ', ultimateMotion: 'lavasword',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '辛いサルサの拳で全体攻撃。やけどとおこりを付ける',
     summonAllyIndices: [19, 26],
     summonMoveName: 'あつあつを よぶ',
     ultimateAngerChance: 0.35, ultimateAngerTurns: 2,
-    evolvedName: '炎のタコスファイター', evolvedBuild: buildTacoFighter },
-  { name: 'アレパファイター', color: 0xf2d492, build: buildArepaFighter, baseHp: 265, captureBaseHp: 315, atk: 31, catchMod: 0.45, element: 'fire',
-    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アレパスマッシュ', ultimateMotion: 'breadclub',
+    evolvedName: '炎のブリトーファイター', evolvedBuild: buildTacoFighter },
+  { name: 'まるパンファイター', color: 0xf2d492, build: buildArepaFighter, baseHp: 265, captureBaseHp: 315, atk: 31, catchMod: 0.45, element: 'fire',
+    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'まるパンスマッシュ', ultimateMotion: 'breadclub',
     ultimateEffect: 'sleep', sleepChance: 0.28,
     allySleepChance: 0.35,
     ultimateDesc: '焼きたての香りで全体攻撃。ねむけを付ける',
     allyUltimateDesc: '焼きたての香りで全体攻撃。ねむけを付ける',
     summonAllyIndices: [33, 34],
     summonMoveName: 'パンを よぶ',
-    evolvedName: '目覚めのアレパファイター', evolvedBuild: buildArepaFighter },
+    evolvedName: '目覚めのまるパンファイター', evolvedBuild: buildArepaFighter },
   { name: 'バーガーファイター', color: 0xe0a85a, build: buildHamburguerFighter, baseHp: 50, captureBaseHp: 321, atk: 10, catchMod: 0.3, element: 'dark',
     fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'バーガーシャイニングバード', ultimateMotion: 'paddle',
     ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,

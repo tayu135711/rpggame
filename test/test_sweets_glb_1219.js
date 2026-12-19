@@ -38,7 +38,7 @@ const expected = [
   ['どら焼きぼうや', 'dorayaki', null],
   ['カステラぼうや', 'castella', null],
   ['たい焼き忍者', 'taiyaki', 'taiyaki'],
-  ['みたらし団子三兄弟', 'dango', 'dango'],
+  ['はなみ団子三兄弟', 'dango', 'dango'],
 ];
 expected.forEach(([name, build, evolved]) => {
   check(`${name} が置き換え表にある`, models.includes(`'${name}':`));
@@ -99,7 +99,7 @@ const credits = [
 
 // モーション: 6体(+進化2体)がそれぞれ違う組み合わせであること
 const battleEffects = fs.readFileSync(path.join(root, 'js/battle-effects.ts'), 'utf8');
-const motionNames = ['スイカバーの精','抹茶アイスの精','どら焼きぼうや','カステラぼうや','たい焼き忍者','特上たい焼き忍者','みたらし団子三兄弟','ごまみたらし団子三兄弟'];
+const motionNames = ['スイカバーの精','抹茶アイスの精','どら焼きぼうや','カステラぼうや','たい焼き忍者','特上たい焼き忍者','はなみ団子三兄弟','三色はなみ団子三兄弟'];
 const combos = new Set();
 motionNames.forEach((name) => {
   const m = battleEffects.match(new RegExp(`'${name}': \\{([^}]*)\\}`));

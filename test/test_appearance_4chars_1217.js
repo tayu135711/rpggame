@@ -1,7 +1,7 @@
 /*
   見た目と名前の食い違い修正 (2026/12/17 ユーザー指摘) の回帰テスト
   - マスクメロン将軍/大将軍マスクメロン: アボカド素材姿ではなく手組み網目メロン
-  - あら煮大王(旧ギョロリ大王)/するめん: 素材姿ではなく手組み姿。食べ物の名前へ改名
+  - あおカニ大王(旧ギョロリ大王)/するめん: 素材姿ではなく手組み姿。食べ物の名前へ改名
   - アボカドの精はアボカド素材のまま
   - ニワトリ番長: 素材姿に学ラン襟、進化形に骨
   - 旧名セーブ互換(仲間復元・名前記録の寄せ)
@@ -28,7 +28,7 @@ const mintTable = mint.slice(mint.indexOf('MINT_MONSTER_BY_NAME'), mint.indexOf(
 const foodTable = food.slice(food.indexOf('FOOD_MONSTER_BY_NAME'), food.indexOf('const foodMonsterAssets'));
 check('マスクメロン将軍がMint置き換え表に無い(網目メロンへ戻した)', !mintTable.includes("'マスクメロン将軍':"));
 check('アボカドの精はアボカド素材のまま', mintTable.includes("'アボカドの精': { build: 'avocado', variant: 'new' }"));
-check('あら煮大王がFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'あら煮大王':"));
+check('あおカニ大王がFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'あおカニ大王':"));
 check('するめんがFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'するめん':"));
 check('ニワトリ番長は素材姿のまま', foodTable.includes("'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' }"));
 check('素材ファイルは削除していない(fish/squidle定義が残る)',
@@ -37,15 +37,15 @@ check('素材ファイルは削除していない(fish/squidle定義が残る)',
   fs.existsSync(path.join(root, 'images/models/food-monsters/squidle.glb')));
 
 // 改名
-check('ENEMY_TYPESの名前があら煮大王', types.includes("name: 'あら煮大王'"));
-check('進化形が深海のあら煮大王', types.includes("evolvedName: '深海のあら煮大王'"));
+check('ENEMY_TYPESの名前があおカニ大王', types.includes("name: 'あおカニ大王'"));
+check('進化形が深海のあおカニ大王', types.includes("evolvedName: '深海のあおカニ大王'"));
 check('旧名ギョロリ大王が表示定義に残っていない(セーブ移行表を除く)',
   !types.includes('ギョロリ') && !read('js/story.ts').includes('ギョロリ') &&
   !read('js/monster-lore.ts').includes('ギョロリ') && !read('js/knowledge.ts').includes('ギョロリ'));
-check('仲間復元の旧名寄せがある', save.includes("'ギョロリ大王': 'あら煮大王'") && save.includes("'深海のギョロリ大王': '深海のあら煮大王'"));
+check('仲間復元の旧名寄せがある', save.includes("'ギョロリ大王': 'あおカニ大王'") && save.includes("'深海のギョロリ大王': '深海のあおカニ大王'"));
 check('名前記録(図鑑・撃破回数等)の旧名寄せがある',
-  save.includes("'怒りのギョロリ大王': '怒りのあら煮大王'") &&
-  save.includes("'怒りの深海のギョロリ大王': '怒りの深海のあら煮大王'"));
+  save.includes("'怒りのギョロリ大王': '怒りのあおカニ大王'") &&
+  save.includes("'怒りの深海のギョロリ大王': '怒りの深海のあおカニ大王'"));
 
 // ニワトリ番長の番長要素
 check('学ラン襟を付ける', food.includes('function addChickenBanchoCollar') && food.includes("if (key === 'chickenBlob') addChickenBanchoCollar(g);"));

@@ -1240,7 +1240,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   // 2026/10/08 修正(説明と実際の食い違い): 以下のバフ4種は、回復と違って選んだ味方(selectedAllies)ではなく
   // 「生きている味方全員(living)」に付けていた。そのため「選んだ みかた1人を 2ターン守る」(抹茶ロール)や
-  // 「選んだ みかた1人を 2ターン速くする」(みたらし団子三兄弟)が、実際は全員に効いていた
+  // 「選んだ みかた1人を 2ターン速くする」(はなみ団子三兄弟)が、実際は全員に効いていた
   // (全とくぎを実戦で撃って検出)。target:'single'のとくぎは選んだ1人だけに付ける。
   const buffWho: string | null = (skill.target === 'single' && selectedAllies.length === 1 && selectedAllies[0]) ? selectedAllies[0].name : null;
   // 2026/12/10 修正: バフは生きている味方にだけ付ける(倒れた味方へ付けても意味がないため)
@@ -2571,7 +2571,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     });
     if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
     else log('打ち消せる 強化効果は なかった！');
-    // 2026/12/11 追加(キャラ強さ調整): あら煮大王は打ち消しに加えてすばやさも下げる
+    // 2026/12/11 追加(キャラ強さ調整): あおカニ大王は打ち消しに加えてすばやさも下げる
     const ultSpdDownMult = allyNum('allyUltimateSpdDownMult', 0);
     if (ultSpdDownMult > 0) {
       let spdHitCount = 0;
@@ -3399,7 +3399,7 @@ window.markEventBattleVictory = markEventBattleVictory;
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
-  // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/おこげ龍)は各ステージボスとは別の勝利セリフ
+  // 2026/12/13追加: 裏ボス(ロックゴーレム/おこげ龍)は各ステージボスとは別の勝利セリフ
   const isGolemVictoryLines = (window as any).golemBossActive === true;
   const isDragonVictoryLines = (window as any).dragonBossActive === true;
   const lines = (isGolemVictoryLines && typeof (window as any).getGolemVictoryLines === 'function')

@@ -2745,7 +2745,7 @@ function weaponKindForUltimateMotion(motion?: string | null): string | null {
  */
 function weaponKindForName(name: string): string | null {
   // 2026/12/13 ユーザー指示: ゴーレム/龍は素材の攻撃モーションがあるので武器を持たせない
-  if (name === 'ロックチョコゴーレム' || name === 'おこげ龍') return null;
+  if (name === 'ロックゴーレム' || name === 'おこげ龍') return null;
   const types = (window as any).ENEMY_TYPES || [];
   const entry = types.find((t: any) => t && t.name === name);
   if (entry) {
@@ -2769,7 +2769,7 @@ function weaponKindForName(name: string): string | null {
 //     登録してあるので、ensureModelArmNodes は重ねて付けない(トレーナーモデルと同じ決まり)。
 // 2026/12/09 変更(ユーザー指示「丸い球状のキャラは手足ないようにしてほしい」):
 //   体が丸い球・玉の集まりのキャラは 'none' に寄せた。対象は名前で判定するので
-//   進化形(ビターチョコドロップ・毒きのこ大王・黒蜜大福おばけ等)も同じ扱いになる。
+//   進化形(ビターチョコドロップ・毒きのこぐも・黒蜜大福おばけ等)も同じ扱いになる。
 //   ビルダー内蔵の手足(チョコドロップ・大福おばけの腕、シュークリームぼうず等の足)も外した。
 //   残した判断: マスクメロン将軍(肩あてのある将軍)、ダークモンブラン(ドレス姿)、
 //   カビカビ船長(コート姿)、期限切れ卵兵(盾と内蔵の足がある兵士)、
@@ -2777,8 +2777,8 @@ function weaponKindForName(name: string): string | null {
 //   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
-  if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ|おこげ龍|ロックチョコゴーレム|もち兵隊/.test(n)) return 'none';
-  if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
+  if (/いくら|うに大王|ドーナツリング|はなみ団子|分身|するめん|板チョコ|おこげ龍|ロックゴーレム|もち兵隊/.test(n)) return 'none';
+  if (/ドロップ|のぬし|毒きのこ|おばけ|スライム|ソフトクリーム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|ニワトリ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
   if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
 }
@@ -2789,7 +2789,7 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
   // 2026/12/13 ユーザー指示: ゴーレム/龍(素材・手組みとも)は剣などを持たせない。
   // 既に付いていたら外し、以後の武器付与も止める。手足の自動追加は従来どおり。
   const noHeldWeapon = !!(m.userData.noHeldWeapon || m.userData.bossSkillChargeKind
-    || opts.name === 'ロックチョコゴーレム' || opts.name === 'おこげ龍');
+    || opts.name === 'ロックゴーレム' || opts.name === 'おこげ龍');
   if (noHeldWeapon) {
     m.userData.noHeldWeapon = true;
     if (m.userData.weaponMesh) {
@@ -3259,8 +3259,8 @@ function placeBattleModels(): void {
       // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
       // 海上戦闘では isBoss が立たず船員と同じ大きさだったため、名前で判定する(数値・判定は不変)。
       const isMoldyCaptain = !!e.type && e.type.name === 'カビカビ船長';
-      // 2026/12/13追加: 裏ボス ロックチョコゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
-      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
+      // 2026/12/13追加: 裏ボス ロックゴーレムは一回り大きく威圧感を出す(数値・判定は不変)
+      const isStoneGolem = !!e.type && e.type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックゴーレム');
       // 2026/12/16 追加: 海の生物ボス 海苔塩ポセイドンは横幅(長い腕)が大きいため、
       // 通常ボスの幅上限で潰れないよう専用の高さ・幅上限で大きく見せる(数値・判定は不変)
       const isBehemoth = !!e.type && e.type.name === ((window as any).BEHEMOTH_TYPE_NAME || '海苔塩ポセイドン');

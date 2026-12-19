@@ -63,8 +63,8 @@ function buildSakeNigiriKid() {
 }
 function buildSakeNigiriKidEvolved() {
   const g = buildSakeNigiriKid();
-  // 2026/12/17 修正(見た目と名前の点検): 進化名は大とろなのにサーモンの橙のままだった。
-  // 切り身を大とろの淡いピンクへ寄せる(形・数値・手足なしは不変)。
+  // 2026/12/17 修正: サーモンの橙のままだった切り身を淡いピンクへ寄せる。
+  // 2026/12/19 改名: 進化名はねぎとろ巻き坊や(形・数値・手足なしは不変)。
   g.traverse((o: any) => {
     if (!o || !o.isMesh || !o.material || !o.material.color) return;
     const hex = o.material.color.getHex();
@@ -83,7 +83,7 @@ function buildSakeNigiriKidEvolved() {
   return g;
 }
 
-/** たこやきボンバー (火属性) */
+/** たこやき一舟ボンバー (火属性) */
 function buildTakoyakiBomber() {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc98a3e, flatShading: true, roughness: 0.6 });
@@ -383,7 +383,7 @@ function buildUniKingEvolved(opts: { ally?: boolean } = {}) {
   return g;
 }
 
-/** あら煮大王 (イベント105「魚のうらみ」ボス。水属性) 2026/12/09 追加:
+/** あおカニ大王 (イベント105「魚のうらみ」ボス。水属性) 2026/12/09 追加:
  *  食べられた魚たちのうらみが集まって生まれた、大きな目玉の魚の王。
  *  丸い魚体・尾びれ・背びれの王冠・怒り眉の大きな目で「魚の王」を表す。 */
 function buildGyoroKing(opts: { ally?: boolean } = {}) {
@@ -455,7 +455,7 @@ function buildGyoroKing(opts: { ally?: boolean } = {}) {
   return g;
 }
 
-/** 深海のあら煮大王(進化形): 深い色と光る目 */
+/** 深海のあおカニ大王(進化形): 深い色と光る目 */
 function buildGyoroKingEvolved(opts: { ally?: boolean } = {}) {
   const g = buildGyoroKing(opts);
   g.traverse((o: any) => {

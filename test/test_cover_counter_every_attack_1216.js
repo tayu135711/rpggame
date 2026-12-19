@@ -126,7 +126,7 @@ const api = ctx.__api;
 
 // ---- ゴーレム第2形態(かばう無し): 従来どおり1ラウンド1回 ----
 {
-  const golem = { hp: 500, maxHp: 500, type: { name: 'ロックチョコゴーレム', atk: 100 }, isPhase2: true, coverTurns: 0, counterStanceTurns: 0, counterMult: 0.7 };
+  const golem = { hp: 500, maxHp: 500, type: { name: 'ロックゴーレム', atk: 100 }, isPhase2: true, coverTurns: 0, counterStanceTurns: 0, counterMult: 0.7 };
   const fighter = { name: '主人公', hp: 1000, maxHp: 1000, atk: 10 };
   api.maybeEnemyCounterStanceAttack(golem, fighter, api.beginCoverCounterAction());
   api.maybeEnemyCounterStanceAttack(golem, fighter, api.beginCoverCounterAction());

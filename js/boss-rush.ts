@@ -30,8 +30,8 @@ const BOSS_RUSH_LINEUP: Array<{ typeIdx: number; originStage: number }> = [
   { typeIdx: 15, originStage: 4 },   // 4: ケガ二マン
   { typeIdx: 91, originStage: 5 },   // 5: いか大将
   { typeIdx: 92, originStage: 6 },   // 6: クラーケン大王
-  { typeIdx: 93, originStage: 7 },   // 7: タコスファイター
-  { typeIdx: 94, originStage: 8 },   // 8: アレパファイター
+  { typeIdx: 93, originStage: 7 },   // 7: ブリトーファイター
+  { typeIdx: 94, originStage: 8 },   // 8: まるパンファイター
   { typeIdx: 36, originStage: 9 },   // 9: カニ衛兵隊長・壱
   { typeIdx: 37, originStage: 9 },   // 10: カニ衛兵隊長・弐
   { typeIdx: 38, originStage: 9 },   // 11: カニ衛兵隊長・参

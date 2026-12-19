@@ -130,7 +130,7 @@ if (!bossTable) {
     bossTable[Number(m[1])] = { typeIdx: Number(m[2]), targetHp: Number(m[3]), targetAtk: Number(m[4]), displayName: m[5] };
   }
 }
-check('10階はあら煮大王 (idx80)', bossTable[10] && bossTable[10].typeIdx === 80 && enemyTypes[80].name === 'あら煮大王');
+check('10階はあおカニ大王 (idx80)', bossTable[10] && bossTable[10].typeIdx === 80 && enemyTypes[80].name === 'あおカニ大王');
 check('20階はカビカビ船長 (idx59)', bossTable[20] && bossTable[20].typeIdx === 59 && enemyTypes[59].name === 'カビカビ船長');
 check('30階は海苔塩ポセイドン (表示名の差し替え・新種登録なし)', bossTable[30] && bossTable[30].displayName === '海苔塩ポセイドン');
 check('ボスの目標HP・攻撃は単調増加', bossTable[10].targetHp < bossTable[20].targetHp && bossTable[20].targetHp < bossTable[30].targetHp

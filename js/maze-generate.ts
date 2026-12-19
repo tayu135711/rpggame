@@ -7507,13 +7507,13 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
-  'あら煮大王':             { name: 'あら煮の王冠ヒレ',   part: '頭', rarity: 4 },
+  'あおカニ大王':             { name: 'あら煮の王冠ヒレ',   part: '頭', rarity: 4 },
   // 2026/12/19: ライブラリ素材ボスは旧ボスと同じ固定品(報酬を変えない)
   'ジンジャーブレッド将軍':   { name: '将軍の陣羽織',         part: '服', rarity: 2 },
   'いか大将':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
   'クラーケン大王':           { name: 'ウニの王冠',           part: '頭', rarity: 3 },
-  'タコスファイター':         { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 3 },
-  'アレパファイター':         { name: '大あくびの軍帽',       part: '頭', rarity: 3 },
+  'ブリトーファイター':         { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 3 },
+  'まるパンファイター':         { name: '大あくびの軍帽',       part: '頭', rarity: 3 },
   'バーガーファイター':       { name: '海苔のマント',         part: '服', rarity: 5 },
   'パンプキンナイト':         { name: '高野の陣笠',           part: '頭', rarity: 4 },
   'わたあめおばけ':           { name: 'ひげ飴の首飾り',       part: '頭', rarity: 5, specialEffect: 'nutritionEcho' },
@@ -7629,13 +7629,13 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
-  'あら煮大王':             { name: 'あら煮の黄金ヒレ',   part: '頭', rarity: 5 },
+  'あおカニ大王':             { name: 'あら煮の黄金ヒレ',   part: '頭', rarity: 5 },
   // 2026/12/19: ライブラリ素材ボスは旧ボスと同じ星5品(プールは名前で重複除去)
   'ジンジャーブレッド将軍':   { name: '金箔の陣羽織',       part: '服', rarity: 5 },
   'いか大将':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
   'クラーケン大王':           { name: 'ウニの黄金冠',       part: '頭', rarity: 5 },
-  'タコスファイター':         { name: '溶岩の王冠',         part: '頭', rarity: 5 },
-  'アレパファイター':         { name: '大あくびの王冠',     part: '頭', rarity: 5 },
+  'ブリトーファイター':         { name: '溶岩の王冠',         part: '頭', rarity: 5 },
+  'まるパンファイター':         { name: '大あくびの王冠',     part: '頭', rarity: 5 },
   'バーガーファイター':       { name: 'まんぷくの帽子',     part: '頭', rarity: 5, effectEquipKey: 'manpukuHat', plainName: 'おにぎりの冠' },
   'パンプキンナイト':         { name: '高野の黄金笠',       part: '頭', rarity: 5 },
   'わたあめおばけ':           { name: 'はやてのくつした',   part: '足', rarity: 5, effectEquipKey: 'windSocks', plainName: '龍のくつ' },
@@ -12214,31 +12214,31 @@ const MONSTER_DIALOGUES: Record<number, {
   6: [
     {
       pairA: { name: 'さけにぎり坊や', buildKey: 'buildSakeNigiriKid' },
-      pairB: { name: 'たこやきボンバー', buildKey: 'buildTakoyakiBomber' },
+      pairB: { name: 'たこやき一舟ボンバー', buildKey: 'buildTakoyakiBomber' },
       kind: 'request',
       intro: [
         { name: 'さけにぎり坊や', text: 'たいへん！ ボンバーが興奮すると、たこ焼きが爆発しちゃうんだ！' },
-        { name: 'たこやきボンバー', text: 'うおお！ 寿司のベルトに乗りたい！ 回りたい！' },
+        { name: 'たこやき一舟ボンバー', text: 'うおお！ 寿司のベルトに乗りたい！ 回りたい！' },
         { name: 'さけにぎり坊や', text: '旅人さん、ボンバーを落ち着かせる方法、ないかな？' },
       ],
       prompt: 'ボンバーに どう声をかける？',
       options: [
         { tone: 'serious', label: '深呼吸を いっしょにしよう', reaction: [
-          { name: 'たこやきボンバー', text: 'すーはー……落ち着いてきた！ 爆発しなくてすんだ！' },
+          { name: 'たこやき一舟ボンバー', text: 'すーはー……落ち着いてきた！ 爆発しなくてすんだ！' },
           { name: 'さけにぎり坊や', text: 'ありがとう！ お礼に、釣りのえさをあげるよ。' },
         ], reward: { kind: 'bait', n: 3 } },
         { tone: 'normal', label: '爆発も ボンバーの個性だよ', reaction: [
-          { name: 'たこやきボンバー', text: '個性……！ そうか、爆発はボクの個性なんだ！' },
+          { name: 'たこやき一舟ボンバー', text: '個性……！ そうか、爆発はボクの個性なんだ！' },
           { name: 'さけにぎり坊や', text: 'でも、周りはびっくりするからね。元気をわけてあげる。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
         { tone: 'funny', label: '爆発したら お好み焼きになる？', reaction: [
-          { name: 'たこやきボンバー', text: 'な、ならないよ！？ ……でも、ちょっと面白いかも！' },
+          { name: 'たこやき一舟ボンバー', text: 'な、ならないよ！？ ……でも、ちょっと面白いかも！' },
           { name: 'さけにぎり坊や', text: '笑って落ち着いたみたい。コインをどうぞ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
         { name: 'さけにぎり坊や', text: 'ボンバー、今日は落ち着いてるよ。' },
-        { name: 'たこやきボンバー', text: '深呼吸、覚えたぜ！' },
+        { name: 'たこやき一舟ボンバー', text: '深呼吸、覚えたぜ！' },
       ],
     },
   ],
@@ -12461,31 +12461,31 @@ const MONSTER_DIALOGUES: Record<number, {
   14: [
     {
       pairA: { name: 'いちごかき氷の精', buildKey: 'buildIceStrawberrySpirit' },
-      pairB: { name: 'ソフトクリームスライム', buildKey: 'buildSoftServeSlime' },
+      pairB: { name: 'ソフトクリームの精', buildKey: 'buildSoftServeSlime' },
       kind: 'quiz',
       intro: [
         { name: 'いちごかき氷の精', text: '氷の宮殿の問題だよ。冷たい食べ物の安全についてだよ。' },
-        { name: 'ソフトクリームスライム', text: 'ぼくたち、溶けたらどうなるか知ってる？' },
+        { name: 'ソフトクリームの精', text: 'ぼくたち、溶けたらどうなるか知ってる？' },
         { name: 'いちごかき氷の精', text: '真剣に答えてね。' },
       ],
       prompt: 'ソフトクリームが常温で溶けてしまったら、どうするのが安全でしょう？',
       options: [
         { tone: 'serious', label: '食べない', correct: true, reaction: [
           { name: 'いちごかき氷の精', text: '正解！ 溶けたソフトクリームは、菌が増えて危険なんだよ。' },
-          { name: 'ソフトクリームスライム', text: 'ぼくたちも、溶けたら休むのが一番だね。' },
+          { name: 'ソフトクリームの精', text: 'ぼくたちも、溶けたら休むのが一番だね。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
         { tone: 'normal', label: '凍らせ直して食べる', reaction: [
           { name: 'いちごかき氷の精', text: '惜しい。凍らせ直しても、増えた菌は減らないんだよ。' },
-          { name: 'ソフトクリームスライム', text: 'でも、考えてくれてありがとう。' },
+          { name: 'ソフトクリームの精', text: 'でも、考えてくれてありがとう。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
         { tone: 'funny', label: '溶けた部分だけ捨てて食べる', reaction: [
-          { name: 'ソフトクリームスライム', text: 'ぼくの溶けたところだけ捨てても、だめなんだってー！' },
+          { name: 'ソフトクリームの精', text: 'ぼくの溶けたところだけ捨てても、だめなんだってー！' },
           { name: 'いちごかき氷の精', text: 'あはは。菌は全体に広がるから、それでも危険なんだよ。正解は「食べない」だよ。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
         { name: 'いちごかき氷の精', text: '冷たいものは、冷たいうちにね。' },
-        { name: 'ソフトクリームスライム', text: 'ぼくは溶けないように、陰で休むよ。' },
+        { name: 'ソフトクリームの精', text: 'ぼくは溶けないように、陰で休むよ。' },
       ],
     },
   ],
@@ -13974,7 +13974,7 @@ interface SpawnEnemyOptions {
  * 2026/12/03 追加(dg): フィールドのモデルにも手足の方針を適用する。
  * これまでは戦闘シーンでしか ensureModelArmNodes を呼んでおらず、フィールドでは
  * モデルが手足なしのままだった(戦闘とフィールドで見た目が違う)。戦闘と同じ方針で
- * 腕・足を付ける。いくら・うに大王・ドーナツリング・みたらし団子・分身・するめんは
+ * 腕・足を付ける。いくら・うに大王・ドーナツリング・はなみ団子・分身・するめんは
  * 方針 'none' なので何も付かない。モデル内蔵の手足(大福おばけの腕など)は
  * userData に登録済みなので重ねて付かない。battle-scene.ts が読み込まれていなくても
  * 動くよう、window 経由で呼ぶ。

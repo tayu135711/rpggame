@@ -157,7 +157,7 @@ const byAnswer = (a) => pool.find((e) => e.quizAnswer === a);
 check('ぶどうの選択肢にりんごが無い(りんごも果粉があり紛らわしい)', !byAnswer('ぶどう').quizDistractors.includes('りんご'));
 check('メロンとパイナップルの問題文が同じ書き出しでない(答えが透けない)',
   byAnswer('メロン').quizQuestion.split('。')[0] !== byAnswer('パイナップル').quizQuestion.split('。')[0]);
-check('みたらし団子の問題文に串の手がかりが無い(消去が容易すぎる)', !byAnswer('みたらし団子').quizQuestion.includes('串'));
+check('はなみ団子の問題文に三色の手がかりがある', byAnswer('はなみ団子').quizQuestion.includes('三色'));
 check('冷蔵庫の選択肢が冷やす家電でそろっている(電子レンジ・オーブンを含まない)',
   !byAnswer('冷蔵庫').quizDistractors.some((d) => d === '電子レンジ' || d === 'オーブン'));
 check('掲示板「バランスのよい食事」に専用の間違い選択肢がある',

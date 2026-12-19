@@ -48,10 +48,10 @@ const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }
   'カビパン海賊':     { build: 'bread' },
   'たまごにぎり坊や': { build: 'sushiEgg' },
   // 2026/12/19 追加: 新規4種+既存2種の見た目置き換え(進化形は同じ素材+オーラ)
-  'スイカバーの精':     { build: 'watermelin' },
-  '抹茶アイスの精':     { build: 'matchaIce' },
-  'どら焼きぼうや':     { build: 'dorayaki' },
-  'カステラぼうや':     { build: 'castella' },
+  'しゃりしゃりスイカバー':     { build: 'watermelin' },
+  '抹茶アイス侍':     { build: 'matchaIce' },
+  'どら焼き職人':     { build: 'dorayaki' },
+  'ふわふわカステラ':     { build: 'castella' },
   'たい焼き忍者':       { build: 'taiyaki', evolvedBuild: 'taiyaki' },
   'みたらし団子三兄弟': { build: 'dango', evolvedBuild: 'dango' },
 };

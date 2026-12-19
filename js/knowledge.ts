@@ -1196,7 +1196,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'suikabar-watermelon-water',
     category: 'モンスター別',
-    target: 'スイカバーの精',
+    target: 'しゃりしゃりスイカバー',
     title: 'すいかは水分たっぷり',
     content: 'すいかは約9割が水分で、夏の水分補給にぴったりだよ。赤い色はリコピンという成分で、トマトにも入っているよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
@@ -1205,7 +1205,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'matcha-ice-tea',
     category: 'モンスター別',
-    target: '抹茶アイスの精',
+    target: '抹茶アイス侍',
     title: '抹茶は茶葉まるごと',
     content: '抹茶はお茶の葉をまるごと挽いた粉だよ。茶葉の栄養をそのまま摂れるのが、お茶を淹れるのと違うところだよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
@@ -1214,7 +1214,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'dorayaki-azuki',
     category: 'モンスター別',
-    target: 'どら焼きぼうや',
+    target: 'どら焼き職人',
     title: '小豆は食物繊維が豊富',
     content: 'どら焼きのあんこは小豆から作るよ。小豆は食物繊維やたんぱく質が豊富で、お腹の調子を整える助けになるよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],
@@ -1223,7 +1223,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'castella-zarame',
     category: 'モンスター別',
-    target: 'カステラぼうや',
+    target: 'ふわふわカステラ',
     title: 'カステラの底のざらめ',
     content: 'カステラの底についたざらめ糖のじゃりっとした食感が人気だよ。卵をたっぷり使うので、ふんわりしっとり焼き上がるよ。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

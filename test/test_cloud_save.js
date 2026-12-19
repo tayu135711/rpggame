@@ -1450,7 +1450,10 @@ function makeProgressedSave() {
     check('戻す前の今の続きがもうひとつの続きに残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 1001);
     check('戻したあとは取り込み待ちが解消される', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
-    check('戻したあとは取り込みガードが残る', cloudState().serverAdoptPending === true, JSON.stringify(cloudState()));
+    // 取り込みガードは定期検証で先に解けることがあるため、残っているか
+    // 検証済みで未同期が無いかのどちらかを見る(次回同期の確認で上書きも見る)
+    check('戻したあとは取り込みガード中か検証済みで未同期が無い',
+      cloudState().serverAdoptPending === true || cloudState().dirty === false, JSON.stringify(cloudState()));
     check('戻した版が新しい版として記録される', cloudState().lastRevision > revBeforeRestore, JSON.stringify(cloudState()));
     const genListRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me/generations', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },

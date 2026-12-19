@@ -946,7 +946,13 @@ function updateItemShopProximity() {
 
 /** どうぐや画面の現在のタブ('buy'=購入する / 'sell'=売却する。2026/08/13 追加) */
 let itemShopTab = 'buy';
-let itemShopCategory = 'all';
+let itemShopCategory = 'recovery';
+// 2026/12/19 採点対応: どうぐやを一画面一機能に分ける(入口/買う/個数確認/売る)。
+// 一覧はページ送りで、スクロールなしで収める。
+let itemShopScreen: 'entry' | 'buy' | 'sell' | 'confirm' = 'entry';
+let itemShopPage = 0;
+let pendingShopBuy: { id: string; name: string; unitPrice: number; current: number; bulk: boolean } | null = null;
+const ITEM_SHOP_PAGE_SIZE = 6;
 // 2026/12/13 追加(ユーザー要望): アイテムは一気に30個まで買えて、所持上限は99個。
 let shopBuyQty = 1;
 const SHOP_ITEM_CAP = 99;
@@ -984,70 +990,127 @@ function shopBulkFail(price: number, current: number): void {
   triggerSweetPotatoReaction('sad');
 }
 
-function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) { // loop52島: 買った行だけ印を付ける / loop53島: タブ・カテゴリ・個数切替
-  // 買うたびに一覧を作り直すと、パネルのスクロール位置が先頭に戻って
-  // 「下のほうの商品を続けて買えない」状態になっていた。描き直す前に控えて戻す。
-  const shopPanel = document.getElementById('shop-list-panel');
-  const prevScrollTop = shopPanel ? shopPanel.scrollTop : 0;
-  const tabsHtml = `
-    <div class="shop-tab-bar">
-      <button class="shop-tab-btn ${itemShopTab === 'buy'  ? 'active' : ''}" id="btn-item-shop-tab-buy">購入する</button>
-      <button class="shop-tab-btn ${itemShopTab === 'sell' ? 'active' : ''}" id="btn-item-shop-tab-sell">売却する</button>
-    </div>
-    ${itemShopTab === 'buy' ? `<div class="shop-category-bar" aria-label="商品カテゴリ">
-      ${[['all','すべて'],['recovery','回復'],['material','素材'],['fishing','釣り'],['decoration','デコ']].map(([key,label]) => `<button class="shop-category-btn ${itemShopCategory === key ? 'active' : ''}" data-category="${key}">${label}</button>`).join('')}
-    </div>` : ''}`;
-  itemShopListEl.innerHTML = tabsHtml + (itemShopTab === 'sell' ? renderItemShopSellRows() : renderItemShopBuyRows());
-  if (justSwitched) markShopListSwitched(itemShopListEl); // loop53島
+function dispatchShopBuy(id: string): void {
+  if (id === 'btn-buy-potion') buyPotion();
+  else if (id === 'btn-buy-revive') buyRevive();
+  else if (id === 'btn-buy-mp-potion') buyMpPotion();
+  else if (id === 'btn-buy-rod') buyFishingRod();
+  else if (id === 'btn-buy-bait') buyBait();
+  else if (id === 'btn-buy-premium-bait') buyPremiumBait();
+  else if (id.startsWith('btn-buy-material-')) buyMaterialItem(id.replace('btn-buy-material-', ''));
+  else if (id.startsWith('btn-buy-decoration-')) buyDecorationItem(id.replace('btn-buy-decoration-', ''));
+  else if (id.startsWith('btn-buy-')) buyTierItem(id.replace('btn-buy-', ''));
+}
 
-  const tabBuyBtn  = document.getElementById('btn-item-shop-tab-buy')!;
-  const tabSellBtn = document.getElementById('btn-item-shop-tab-sell')!;
-  if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { const changed = itemShopTab !== 'buy'; itemShopTab = 'buy';  renderItemShopList(undefined, changed); });
-  if (tabSellBtn) tabSellBtn.addEventListener('click', () => { const changed = itemShopTab !== 'sell'; itemShopTab = 'sell'; renderItemShopList(undefined, changed); });
-  itemShopListEl.querySelectorAll('.shop-category-btn').forEach(btn => {
-    btn.addEventListener('click', () => { const next = (btn as HTMLElement).dataset.category || 'all'; const changed = itemShopCategory !== next; itemShopCategory = next; renderItemShopList(undefined, changed); });
-  });
-
-  if (itemShopTab === 'sell') {
-    itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
-      btn.addEventListener('click', () => sellEquipItem(Number((btn as HTMLElement).dataset.equipId)));
-    });
-    if (shopPanel) shopPanel.scrollTop = prevScrollTop;
+function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) {
+  const coinCount = typeof coins === 'number' ? coins : 0;
+  const head = (title: string) => `<div class="shop-split-head"><span class="shop-split-title">${title}</span><span class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong></span></div>`;
+  if (itemShopScreen === 'entry') {
+    itemShopListEl.innerHTML = `${head('どうぐや')}
+      <div class="shop-entry-actions">
+        <button class="btn shop-entry-btn" id="btn-item-shop-entry-buy">買う</button>
+        <button class="btn shop-entry-btn" id="btn-item-shop-entry-sell">売る</button>
+        <button class="btn shop-entry-btn" id="btn-item-shop-entry-close">とじる</button>
+      </div>`;
+    document.getElementById('btn-item-shop-entry-buy')?.addEventListener('click', () => { itemShopScreen = 'buy'; itemShopTab = 'buy'; itemShopPage = 0; renderItemShopList(undefined, true); });
+    document.getElementById('btn-item-shop-entry-sell')?.addEventListener('click', () => { itemShopScreen = 'sell'; itemShopTab = 'sell'; itemShopPage = 0; renderItemShopList(undefined, true); });
+    document.getElementById('btn-item-shop-entry-close')?.addEventListener('click', () => closeItemShop());
     return;
   }
-
-  itemShopListEl.querySelectorAll('.shop-qty-btn').forEach(btn => {
-    btn.addEventListener('click', () => { const next = Number((btn as HTMLElement).dataset.qty) || 1; const changed = shopBuyQty !== next; shopBuyQty = next; renderItemShopList(undefined, changed); });
-  });
-  const buyBtn = document.getElementById('btn-buy-potion')!;
-  if (buyBtn) buyBtn.addEventListener('click', buyPotion);
-  const reviveBtn = document.getElementById('btn-buy-revive')!;
-  if (reviveBtn) reviveBtn.addEventListener('click', buyRevive);
-  const mpPotionBtn = document.getElementById('btn-buy-mp-potion')!;
-  if (mpPotionBtn) mpPotionBtn.addEventListener('click', buyMpPotion);
-  if (typeof POTION_TIERS !== 'undefined' && typeof REVIVE_TIERS !== 'undefined') {
-    [...POTION_TIERS, ...REVIVE_TIERS].filter((t: any) => t.price > 0).forEach((t: any) => {
-      const tierBtn = document.getElementById(`btn-buy-${t.key}`);
-      if (tierBtn) tierBtn.addEventListener('click', () => buyTierItem(t.key));
+  if (itemShopScreen === 'confirm' && pendingShopBuy) {
+    const pend = pendingShopBuy;
+    const count = pend.bulk ? shopBulkCount(pend.unitPrice, pend.current) : 1;
+    const total = pend.unitPrice * Math.max(count, 0);
+    itemShopListEl.innerHTML = `${head('かくにん')}
+      <div class="shop-confirm-box">
+        <div class="shop-item-name">${pend.name}</div>
+        ${pend.bulk ? `<div class="shop-category-bar" aria-label="買う個数">
+          <span style="align-self:center;font-size:12px;">買う個数</span>
+          ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
+          <span style="align-self:center;font-size:12px;">（上限99こ）</span></div>` : ''}
+        <div class="shop-item-desc">${count > 0 ? `${total}コインで ${count}こ買う（買ったあと ${pend.current + count}こ）` : 'いまは買えないよ（コイン不足か上限）'}</div>
+        <div class="shop-confirm-actions">
+          <button class="btn shop-entry-btn" id="btn-item-shop-confirm-buy" ${count <= 0 ? 'disabled' : ''}>買う</button>
+          <button class="btn shop-entry-btn" id="btn-item-shop-confirm-back">やめる</button>
+        </div>
+      </div>`;
+    itemShopListEl.querySelectorAll('.shop-qty-btn').forEach(btn => {
+      btn.addEventListener('click', () => { shopBuyQty = Number((btn as HTMLElement).dataset.qty) || 1; renderItemShopList(undefined, true); });
     });
+    document.getElementById('btn-item-shop-confirm-buy')?.addEventListener('click', () => {
+      const id = pend.id; pendingShopBuy = null; itemShopScreen = 'buy'; dispatchShopBuy(id);
+    });
+    document.getElementById('btn-item-shop-confirm-back')?.addEventListener('click', () => { pendingShopBuy = null; itemShopScreen = 'buy'; renderItemShopList(undefined, true); });
+    return;
   }
-  itemShopListEl.querySelectorAll('.btn-buy-decoration').forEach(btn => {
-    btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).id.replace('btn-buy-decoration-', '')));
+  const isSell = itemShopScreen === 'sell';
+  itemShopTab = isSell ? 'sell' : 'buy';
+  const categoryBar = isSell ? '' : `<div class="shop-category-bar shop-category-col" aria-label="商品カテゴリ">
+      ${[['recovery','回復'],['material','素材'],['fishing','釣り'],['decoration','デコ']].map(([key,label]) => `<button class="shop-category-btn ${itemShopCategory === key ? 'active' : ''}" data-category="${key}">${label}</button>`).join('')}
+    </div>`;
+  itemShopListEl.innerHTML = `${head(isSell ? '売る' : '買う')}
+    <div class="shop-split-layout">${categoryBar}<div class="shop-rows">${isSell ? renderItemShopSellRows() : renderItemShopBuyRows()}</div></div>
+    <div class="shop-pager">
+      <button class="btn shop-pager-btn" id="btn-item-shop-back">もどる</button>
+      <button class="btn shop-pager-btn" id="btn-item-shop-prev">前へ</button>
+      <span class="shop-pager-label" id="item-shop-page-label"></span>
+      <button class="btn shop-pager-btn" id="btn-item-shop-next">次へ</button>
+    </div>`;
+  if (justSwitched) markShopListSwitched(itemShopListEl);
+  document.getElementById('btn-item-shop-back')?.addEventListener('click', () => { itemShopScreen = 'entry'; renderItemShopList(undefined, true); });
+  itemShopListEl.querySelectorAll('.shop-category-btn[data-category]').forEach(btn => {
+    btn.addEventListener('click', () => { itemShopCategory = (btn as HTMLElement).dataset.category || 'recovery'; itemShopPage = 0; renderItemShopList(undefined, true); });
   });
-  itemShopListEl.querySelectorAll('.btn-buy-material').forEach(btn => {
-    btn.addEventListener('click', () => buyMaterialItem((btn as HTMLElement).id.replace('btn-buy-material-', '')));
-  });
-  bindFishingGearShopButtons();
-  // カテゴリの振り分けは行のクラスで行う(以前は品名の文字列で判定していたため、
-  // 名前に「くすり」等を含む別カテゴリの商品が混ざると誤判定する作りだった)
-  itemShopListEl.querySelectorAll('.shop-item-row').forEach(row => {
+  // カテゴリ絞り込み + ページ送り(スクロールなし)
+  const rows = Array.from(itemShopListEl.querySelectorAll('.shop-rows .shop-item-row')) as HTMLElement[];
+  rows.forEach(row => {
+    if (isSell) return;
     const category = row.classList.contains('shop-recovery-row') ? 'recovery'
       : row.classList.contains('shop-material-row') ? 'material'
         : row.classList.contains('shop-fishing-row') ? 'fishing'
-          : row.classList.contains('shop-decoration-row') ? 'decoration' : 'all';
-    row.classList.toggle('shop-category-hidden', itemShopCategory !== 'all' && category !== itemShopCategory);
+          : row.classList.contains('shop-decoration-row') ? 'decoration' : 'recovery';
+    row.classList.toggle('shop-category-hidden', category !== itemShopCategory);
   });
-  if (shopPanel) shopPanel.scrollTop = prevScrollTop;
+  const visible = rows.filter(r => !r.classList.contains('shop-category-hidden') && !r.classList.contains('shop-section-title'));
+  const pageSize = (typeof window !== 'undefined' && window.innerHeight <= 500) ? 4 : ITEM_SHOP_PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+  itemShopPage = Math.min(Math.max(0, itemShopPage), pageCount - 1);
+  visible.forEach((row, i) => { row.style.display = Math.floor(i / pageSize) === itemShopPage ? '' : 'none'; });
+  rows.filter(r => r.classList.contains('shop-section-title')).forEach(r => { r.style.display = 'none'; });
+  const label = document.getElementById('item-shop-page-label');
+  if (label) label.textContent = `${itemShopPage + 1} / ${pageCount}`;
+  const prev = document.getElementById('btn-item-shop-prev') as HTMLButtonElement | null;
+  const next = document.getElementById('btn-item-shop-next') as HTMLButtonElement | null;
+  if (prev) { prev.disabled = itemShopPage <= 0; prev.addEventListener('click', () => { itemShopPage -= 1; renderItemShopList(undefined, true); }); }
+  if (next) { next.disabled = itemShopPage >= pageCount - 1; next.addEventListener('click', () => { itemShopPage += 1; renderItemShopList(undefined, true); }); }
+  if (isSell) {
+    itemShopListEl.querySelectorAll('.btn-sell-equip').forEach(btn => {
+      btn.addEventListener('click', () => sellEquipItem(Number((btn as HTMLElement).dataset.equipId)));
+    });
+    return;
+  }
+  // 買うボタンは個数・確認画面へ(誤タップ防止)。実際の購入は確認画面から dispatchShopBuy
+  itemShopListEl.querySelectorAll('.shop-rows .shop-buy-btn[id^="btn-buy-"]').forEach(btn => {
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const el = btn as HTMLButtonElement;
+      if (el.disabled) return;
+      const row = el.closest('.shop-item-row');
+      const name = row?.querySelector('.shop-item-name')?.textContent?.trim() || 'しょうひん';
+      const desc = row?.querySelector('.shop-item-desc')?.textContent || '';
+      const curMatch = desc.match(/のこり\s*(\d+)こ/);
+      const current = curMatch ? Number(curMatch[1]) : 0;
+      const bulk = el.classList.contains('btn-buy-material') || ['btn-buy-potion','btn-buy-revive','btn-buy-mp-potion'].includes(el.id)
+        || (!el.classList.contains('btn-buy-decoration') && !['btn-buy-rod','btn-buy-bait','btn-buy-premium-bait'].includes(el.id));
+      const text = el.textContent || '';
+      const totalMatch = text.match(/(\d+)コインで(?:(\d+)こ)?買う/);
+      const total = totalMatch ? Number(totalMatch[1]) : 0;
+      const cnt = totalMatch && totalMatch[2] ? Number(totalMatch[2]) : 1;
+      pendingShopBuy = { id: el.id, name, unitPrice: cnt > 0 ? Math.round(total / cnt) : total, current, bulk };
+      itemShopScreen = 'confirm';
+      renderItemShopList(undefined, true);
+    });
+  });
   markJustBoughtShopRow(justBoughtBtnId);
 }
 
@@ -1155,14 +1218,8 @@ function renderItemShopBuyRows() {
   const coinCount = typeof coins === 'number' ? coins : 0;
   // 2026/12/19 厳し目評価: 個数選択は くすり・素材だけに効くのに、釣り・デコの
   // カテゴリでも出ていて紛らわしかった。効くカテゴリでだけ出し、対象も明記する
-  const showQty = itemShopCategory === 'all' || itemShopCategory === 'recovery' || itemShopCategory === 'material';
+  void coinCount;
   return `
-    <div class="shop-wallet-note">所持コイン：<strong>${coinCount}</strong> コイン</div>
-    ${showQty ? `<div class="shop-category-bar" aria-label="買う個数">
-      <span style="align-self:center;font-size:12px;">買う個数（くすり・素材）</span>
-      ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
-      <span style="align-self:center;font-size:12px;">（上限99こ）</span>
-    </div>` : ''}
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
@@ -1889,7 +1946,7 @@ function openItemShop() {
   shopScreenEl.style.display = 'block';
   applyShopTheme('item');
   resizeShopCanvas();
-  itemShopTab = 'buy'; // 2026/08/13 追加: 入店するたびに購入タブから開始
+  itemShopTab = 'buy'; itemShopScreen = 'entry'; itemShopPage = 0; pendingShopBuy = null; // 入店するたびに入口画面から
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目に着いた直後の入店では新入荷を一言添える
   const hasNewArrivals = markShopAssortmentSeen();
   renderItemShopList();

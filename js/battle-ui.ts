@@ -940,6 +940,13 @@ function currentBattleFleeChance(): { chance: number; partyLevel: number; enemyL
 }
 (window as any).currentBattleFleeChance = currentBattleFleeChance;
 
+function setCmdLabel(btn: HTMLButtonElement | null, label: string, reason = ''): void {
+  if (!btn) return;
+  const el = btn.querySelector('span:last-child') as HTMLElement | null;
+  if (el && el.id !== 'magic-fork-count') el.textContent = reason ? `${label}・${reason}` : label;
+  btn.title = reason;
+  if (reason) btn.setAttribute('aria-label', `${label}（${reason}）`); else btn.removeAttribute('aria-label');
+}
 function setActionButtons(enabled: boolean): void {
   // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
@@ -1005,10 +1012,7 @@ function setActionButtons(enabled: boolean): void {
   if (btnItem) {
     btnItem.disabled = !enabled || coopBattle || arenaBattle;
     // 2026/12/14 追加(リリース前点検): 捕獲・総攻撃とそろえて使えない理由を出す
-    btnItem.title = arenaBattle ? 'みんなと対戦では つかえないよ'
-      : coopBattle ? '協力バトルでは つかえないよ' : '';
-    if (btnItem.title) btnItem.setAttribute('aria-label', `アイテム（${btnItem.title}）`);
-    else btnItem.removeAttribute('aria-label');
+    setCmdLabel(btnItem, 'アイテム', arenaBattle ? '対戦では不可' : coopBattle ? '協力では不可' : '');
   }
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
   // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
@@ -1020,6 +1024,9 @@ function setActionButtons(enabled: boolean): void {
       btnMagicFork.disabled = !enabled || coopBattle || usesLeft <= 0;
       btnMagicFork.title = coopBattle ? '協力バトルでは つかえないよ'
         : usesLeft <= 0 ? 'この戦闘では もう つかえないよ' : '';
+      const forkLabel = btnMagicFork.querySelector('span:last-child');
+      if (forkLabel && forkLabel.firstChild) forkLabel.firstChild.textContent = coopBattle ? 'フォーク・協力不可' : usesLeft <= 0 ? 'フォーク・回数なし' : 'フォーク';
+      if (btnMagicFork.title) btnMagicFork.setAttribute('aria-label', `フォーク（${btnMagicFork.title}）`); else btnMagicFork.removeAttribute('aria-label');
       if (magicForkCountEl) magicForkCountEl.textContent = `(${usesLeft})`;
     }
   }
@@ -1029,6 +1036,7 @@ function setActionButtons(enabled: boolean): void {
     // ゲスト)なら「もどる」で差し戻せないようにする
     const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
     btnCmdBack.disabled = !enabled || qCount === 0 || !!(lastPending && lastPending.auto);
+    setCmdLabel(btnCmdBack, 'もどる', qCount === 0 ? '戻す行動なし' : (lastPending && lastPending.auto) ? '自動行動は不可' : '');
   }
 }
 
@@ -1280,7 +1288,7 @@ function updateCommandUI(): void {
   if (!activeFighter) return;
 
   // 戻るボタンは現在の状態で有効かどうか（既に何かをキューに入れている場合に有効）
-  if (btnCmdBack) btnCmdBack.disabled = queuedFighters.length === 0;
+  if (btnCmdBack) { btnCmdBack.disabled = queuedFighters.length === 0; setCmdLabel(btnCmdBack, 'もどる', queuedFighters.length === 0 ? '戻す行動なし' : ''); }
 
   const isTrainer = !!activeFighter.isTrainer;
 
@@ -1296,6 +1304,7 @@ function updateCommandUI(): void {
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
     const canAllOut = remainingActors >= 2 && !isCoopBattle();
     btnAllOut.disabled = !canAllOut;
+    setCmdLabel(btnAllOut, '総攻撃', isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
     btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     // 2026/12/08 変更(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
@@ -1346,7 +1355,7 @@ function updateCommandUI(): void {
       btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (!isTrainer) {
-      if (captureTextEl) captureTextEl.textContent = '弁当につめる';
+      if (captureTextEl) captureTextEl.textContent = '弁当・主人公だけ';
       btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
       btnCapture.classList.remove('capture-uncatchable');
@@ -1377,7 +1386,7 @@ function updateCommandUI(): void {
       btnCapture.disabled = true;
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
+      if (captureTextEl) captureTextEl.textContent = captureUses <= 0 ? '弁当・回数なし' : `弁当につめる×${captureUses}`;
       // 2026/12/19 厳し目評価: 残り0回のときだけ理由が無かったため添える
       btnCapture.title = captureUses <= 0 ? '弁当につめる回数が のこっていないよ' : '';
       btnCapture.classList.remove('capture-uncatchable');
@@ -1433,7 +1442,7 @@ function updateCommandUI(): void {
       btnSkill.dataset.element = activeFighter.element || 'normal';
       if (skillElementBadge) skillElementBadge.textContent = elemEmoji;
       if (skillTextEl) {
-        skillTextEl.textContent = 'とくぎ！';
+        skillTextEl.textContent = notEnoughMp ? 'とくぎ・MP不足' : 'とくぎ！';
       }
       btnSkill.title = notEnoughMp
         ? `MPが たりないよ（のこりMP: ${Math.floor(fighterMp)}）`
@@ -1447,7 +1456,8 @@ function updateCommandUI(): void {
       btnSkill.className = `btn cmd skill-btn mp-short element-${activeFighter.element || 'normal'}`;
       btnSkill.dataset.element = activeFighter.element || 'normal';
       if (skillElementBadge) skillElementBadge.textContent = '🔒';
-      if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
+      const unlockLv0 = (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
+      if (skillTextEl) skillTextEl.textContent = `とくぎ・Lv${unlockLv0}から`;
       const unlockLv = (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
       btnSkill.title = `Lv.${unlockLv}で 使えるようになるよ`;
       btnSkill.disabled = true;

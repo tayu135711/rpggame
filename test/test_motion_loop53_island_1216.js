@@ -36,11 +36,10 @@ const block = at > 0 ? css.slice(at) : '';
 // 2. タブ・カテゴリ・個数切替
 {
   check('2 どうぐや: 購入/売却・カテゴリ・個数は実際に替わったときだけ印',
-    shop.includes("const changed = itemShopTab !== 'buy';")
-    && shop.includes("const changed = itemShopTab !== 'sell';")
-    && shop.includes('const changed = itemShopCategory !== next;')
-    && shop.includes('const changed = shopBuyQty !== next;')
-    && (shop.match(/renderItemShopList\(undefined, changed\);/g) || []).length === 4
+    shop.includes("itemShopScreen = 'buy';")
+    && shop.includes("itemShopScreen = 'sell';")
+    && shop.includes("itemShopCategory = (btn as HTMLElement).dataset.category")
+    && shop.includes('shopBuyQty = Number((btn as HTMLElement).dataset.qty) || 1; renderItemShopList(undefined, true);')
     && shop.includes('if (justSwitched) markShopListSwitched(itemShopListEl);'));
   check('2 ダイヤ: 買う/クイズ/ジャンケンは実際に替わったときだけ印',
     shop.includes("const changed = diamondShopTab !== 'buy';")

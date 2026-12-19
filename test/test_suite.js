@@ -2338,7 +2338,7 @@ test('とくぎボタンの文字は、とくぎ名や属性絵文字ではな�
   const ui = readSrc1013('js/battle-ui.ts'), html = readSrc1013('index.html');
   assert.ok(html.includes('<span id="skill-text">とくぎ！</span>'));
   assert.ok(!/skillTextEl\.textContent = skill \?/.test(ui), 'とくぎ名を直接ボタンに出している');
-  assert.strictEqual((ui.match(/skillTextEl\.textContent = 'とくぎ！'/g) || []).length, 2, '解放済み/未解放のどちらも「とくぎ！」');
+  assert.ok(ui.includes("notEnoughMp ? 'とくぎ・MP不足' : 'とくぎ！'"), '使えるときは「とくぎ！」、MP不足は理由をボタン内表示');
 });
 
 test('コマンドUIの統一: 2列グリッド・全ボタン同じ大きさ・アイコンは同じ枠で、とくぎ/総攻撃/もどるも専用アイコン(文字の◀を使わない)', () => {

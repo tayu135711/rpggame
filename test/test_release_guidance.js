@@ -90,9 +90,8 @@ check('F3 探索中アイテムの使えない理由が出る',
 check('F4 戦闘アイテム行に使えない理由が出る',
   battleCmd.includes("hasFainted ? `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活` : 'たおれている仲間がいないよ'")
   && battleCmd.includes("hasMpToRestore ? 'MP全回復' : 'みんなMPまんたんだよ'"));
-check('F5 アイテム/フォークの使えない理由titleがある',
-  battleUi.includes("btnItem.title = arenaBattle ? 'みんなと対戦では つかえないよ'")
-  && battleUi.includes("btnMagicFork.title = coopBattle ? '協力バトルでは つかえないよ'"));
+check('F5 アイテム/フォークの使えない理由がボタン内にある',
+  battleUi.includes("setCmdLabel(btnItem, 'アイテム'") && battleUi.includes('フォーク・協力不可'));
 check('F6 手動セーブがガードで止まると理由トーストが出る',
   save.includes('ムキムキマン挑戦中はセーブできないよ')
   && save.includes('まだセーブを読み込んでいないよ'));

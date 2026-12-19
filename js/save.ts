@@ -2811,6 +2811,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
         if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(replaced);
       } catch (err) { /* noop */ }
       restoreApplied = true;
+      // 2026/12/19 追加(セーブ点検): ファイル読み込み等で置き換えた今の続きも
+      // 「もうひとつの続き」として残し、設定のセーブから戻せるようにする。通常控え
+      // (_backup)は次の保存で上書きされ、戻る入口も無いため。
+      if (current && currentValid && !saveDataSubstantivelyEqual(current, content)) {
+        try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, current); } catch (err) { /* noop */ }
+      }
       updateSaveMeta();
       showToast(successMessage);
       if (typeof renderPartyRoster === 'function') renderPartyRoster();
@@ -3016,7 +3022,15 @@ function restoreConflictBackupWithConfirm(): void {
     }
     captureConflictSwapPrevious();
     const ok = restoreSaveContent(state.raw as string, 'もうひとつの続きに戻しました！');
-    if (ok) swapConflictBackupAfterRestore();
+    if (ok) {
+      swapConflictBackupAfterRestore();
+      // 2026/12/19 追加(セーブ点検): 時計ずれ・オフラインでも次の競合判定で
+      // 再び置き換えられないよう、保存の確定を自動保存側へ伝える。
+      try {
+        const cs = (window as any).CloudSave;
+        if (cs && typeof cs.onConflictBackupRestored === 'function') cs.onConflictBackupRestored();
+      } catch (err) { /* noop */ }
+    }
     else refreshConflictBackupEntry();
   };
   if (typeof openConfirmDialog === 'function') {
@@ -3151,7 +3165,7 @@ function importSaveFromFile(file: File): void {
       const importSummary = summarizeSaveDataForConfirm(data);
       const opened = openConfirmDialog({
         id: 'restore-import',
-        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,
+        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます。`,
         yesLabel: '読み込む',
         noLabel: 'やめる',
         initialFocus: 'no',

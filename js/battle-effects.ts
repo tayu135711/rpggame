@@ -2798,16 +2798,16 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // 寄せる。攻撃時間・当たる瞬間・数値は不変。
   // スイカバー: しゃりしゃり二段跳びで割りに行く。待機は小刻みに跳ね、
   //   とくぎは跳ね上げ、被弾は潰れて弾む。粒は赤い種の噴水。
-  'スイカバーの精': { signatureMotion: 'jump', swingSharp: true, flavor: 'doubleHop', flavorAmp: 1.25, idleStyle: 'hopSteps', idleSpeed: 1.25, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'squash', hitAmp: 1.15, defendStyle: 'dip', supportStyle: 'hop', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xff5a6e, fxCountMult: 1.3, fxSpeed: 1.15, fxSpin: 1.4, boltShape: 'tetra' },
+  'しゃりしゃりスイカバー': { signatureMotion: 'jump', swingSharp: true, flavor: 'doubleHop', flavorAmp: 1.25, idleStyle: 'hopSteps', idleSpeed: 1.25, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'squash', hitAmp: 1.15, defendStyle: 'dip', supportStyle: 'hop', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xff5a6e, fxCountMult: 1.3, fxSpeed: 1.15, fxSpin: 1.4, boltShape: 'tetra' },
   // 抹茶アイス: とろけるようにゆらゆら。待機はゆっくり sway、回復とくぎは
   //   おじぎして波打つ、被弾は潰れて溶けかける。粒は抹茶色が集まる。
-  '抹茶アイスの精': { signatureMotion: 'wobble', flavor: 'wave', flavorAmp: 1.2, idleStyle: 'sway', idleSpeed: 0.7, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'squash', hitAmp: 1.2, defendStyle: 'dip', supportStyle: 'bow', fxShape: 'cone', fxPattern: 'converge', fxColor: 0x8fbf5a, fxCountMult: 1.2, fxSpeed: 0.8, fxSpin: 0.7, boltShape: 'cone' },
+  '抹茶アイス侍': { signatureMotion: 'wobble', flavor: 'wave', flavorAmp: 1.2, idleStyle: 'sway', idleSpeed: 0.7, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'squash', hitAmp: 1.2, defendStyle: 'dip', supportStyle: 'bow', fxShape: 'cone', fxPattern: 'converge', fxColor: 0x8fbf5a, fxCountMult: 1.2, fxSpeed: 0.8, fxSpin: 0.7, boltShape: 'cone' },
   // どら焼き: 皿ごと重く跳んであんこプレス。待機はうなずき、バフとくぎは
   //   ぴょんと跳ねて応援、被弾は潰れる。粒は焼き色の球が散る。
-  'どら焼きぼうや': { signatureMotion: 'bodyslam', swingSharp: true, flavor: 'bowDip', flavorAmp: 1.15, idleStyle: 'nod', idleSpeed: 0.9, idleAmp: 1.1, armStyle: 'both', hitStyle: 'squash', hitAmp: 1.1, defendStyle: 'brace', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter', fxColor: 0xe8a34e, fxCountMult: 1.25, fxSpeed: 1.0, fxSpin: 1.1, boltShape: 'sphere' },
+  'どら焼き職人': { signatureMotion: 'bodyslam', swingSharp: true, flavor: 'bowDip', flavorAmp: 1.15, idleStyle: 'nod', idleSpeed: 0.9, idleAmp: 1.1, armStyle: 'both', hitStyle: 'squash', hitAmp: 1.1, defendStyle: 'brace', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter', fxColor: 0xe8a34e, fxCountMult: 1.25, fxSpeed: 1.0, fxSpin: 1.1, boltShape: 'sphere' },
   // カステラ: ふわふわ転がって伸びる。待機は縦に伸び縮み、回復とくぎは
   //   揺れて香りを送る、被弾はしなって戻る。粒は四角い欠片が波打つ。
-  'カステラぼうや': { signatureMotion: 'roll', flavor: 'stretch', flavorAmp: 1.2, idleStyle: 'stretchIdle', idleSpeed: 0.85, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.1, defendStyle: 'crouch', supportStyle: 'sway', fxShape: 'box', fxPattern: 'wave', fxColor: 0xf2d492, fxCountMult: 1.15, fxSpeed: 0.9, fxSpin: 0.9, boltShape: 'box' },
+  'ふわふわカステラ': { signatureMotion: 'roll', flavor: 'stretch', flavorAmp: 1.2, idleStyle: 'stretchIdle', idleSpeed: 0.85, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.1, defendStyle: 'crouch', supportStyle: 'sway', fxShape: 'box', fxPattern: 'wave', fxColor: 0xf2d492, fxCountMult: 1.15, fxSpeed: 0.9, fxSpin: 0.9, boltShape: 'box' },
   // 2026/12/19 ライブラリ素材ボス8体: 内蔵クリップだけでは単一クリップ素材
   // (ブリトー/まるパン/バーガー/イカ)が同じに見えるため、外側モーションを
   // キャラごとに固定して差を作る(ユーザー指示「キャラごとそれぞれちがうように」)。
@@ -8497,21 +8497,21 @@ function updateAttackMotions() {
       // 溶けて広がる/どら焼き=皿ごと横へ滑って回る/カステラ=横へ転がる/
       // たい焼き=きりもみ/団子=串ごと回る)。
       const defeatName = mesh.userData.characterMotionProfile && mesh.userData.characterMotionProfile.name;
-      if (defeatName === 'スイカバーの精' || defeatName === '抹茶アイスの精' || defeatName === 'どら焼きぼうや'
-        || defeatName === 'カステラぼうや' || defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者'
+      if (defeatName === 'しゃりしゃりスイカバー' || defeatName === '抹茶アイス侍' || defeatName === 'どら焼き職人'
+        || defeatName === 'ふわふわカステラ' || defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者'
         || defeatName === 'はなみ団子三兄弟' || defeatName === '三色はなみ団子三兄弟') {
         const e = 1 - Math.pow(1 - t, 2);
-        if (defeatName === 'スイカバーの精') {
+        if (defeatName === 'しゃりしゃりスイカバー') {
           mesh.rotation.x = -1.25 * e; mesh.position.y = 0.45 * Math.sin(t * Math.PI);
           mesh.scale.set(s * (1 + t * 0.35), s * (1 - t * 0.45), s * (1 + t * 0.35));
-        } else if (defeatName === '抹茶アイスの精') {
+        } else if (defeatName === '抹茶アイス侍') {
           mesh.rotation.z = Math.sin(t * Math.PI * 3) * 0.18 * (1 - t);
           mesh.scale.set(s * (1 + t * 0.9), s * (1 - t * 0.85), s * (1 + t * 0.9));
-        } else if (defeatName === 'どら焼きぼうや') {
+        } else if (defeatName === 'どら焼き職人') {
           mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 2;
           mesh.position.x = bx + Math.sin(t * Math.PI) * 0.5; mesh.position.y = 0.18 * Math.sin(t * Math.PI);
           mesh.scale.set(s, s * (1 - t * 0.5), s);
-        } else if (defeatName === 'カステラぼうや') {
+        } else if (defeatName === 'ふわふわカステラ') {
           mesh.rotation.z = 1.35 * e; mesh.position.x = bx + e * 0.55;
           mesh.scale.set(s * (1 - t * 0.2), s, s);
         } else if (defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者') {

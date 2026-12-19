@@ -174,7 +174,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 
 ### Sketchfab CC BY 4.0 素材6点（3Dキャラクターモデル、2026-12-19追加）
 
-- スイカバー：作者 LanaGre、素材 "watermelin"（スイカバーの精、
+- スイカバー：作者 LanaGre、素材 "watermelin"（しゃりしゃりスイカバー、
   `images/models/food-glb/watermelin.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/watermelin-dc6f7a47fdf84d18a88cdcad728a8cf2 。
@@ -182,7 +182,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：テクスチャ縮小による軽量化（約41KB→約19KB）、大きさ・向きの調整（modified）。
   素材自体に顔があるため顔は足していない。
   クレジット表記："watermelin" by LanaGre (https://sketchfab.com/3d-models/watermelin-dc6f7a47fdf84d18a88cdcad728a8cf2), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
-- 抹茶アイス：作者 DogOnAKeyboard、素材 "Kawaiicecream"（抹茶アイスの精、
+- 抹茶アイス：作者 DogOnAKeyboard、素材 "Kawaiicecream"（抹茶アイス侍、
   `images/models/food-glb/matcha-ice.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/kawaiicecream-98d60aa30b484fdd80db7f3d097ffde4 。
@@ -205,7 +205,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   確認日 2026-12-19（Sketchfab公開APIでCC Attributionを確認）。
   改変：3玉それぞれへの目・口の追加、大きさ・向きの調整（modified）。
   クレジット表記："Dango" by Voyage (https://sketchfab.com/3d-models/dango-34e0cb9038da4e1b86fdd40fdd6ff111), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
-- どら焼き：作者 BuuMya、素材 "dorayaki"（どら焼きぼうや、
+- どら焼き：作者 BuuMya、素材 "dorayaki"（どら焼き職人、
   `images/models/food-glb/dorayaki.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/dorayaki-926b53a3423d4dc4834c2196fe6c9e79 。
@@ -213,7 +213,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：テクスチャ縮小による軽量化（約4.2MB→約0.75MB）、
   目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記："dorayaki" by BuuMya (https://sketchfab.com/3d-models/dorayaki-926b53a3423d4dc4834c2196fe6c9e79), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
-- カステラ：作者 ditovirnantio、素材 "Castella Cake (Low Poly)"（カステラぼうや、
+- カステラ：作者 ditovirnantio、素材 "Castella Cake (Low Poly)"（ふわふわカステラ、
   `images/models/food-glb/castella.glb`）。
   ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
   入手元URL https://sketchfab.com/3d-models/castella-cake-low-poly-5a739414f7014608a9f432f8749dd3f3 。

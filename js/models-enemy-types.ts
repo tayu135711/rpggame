@@ -673,13 +673,13 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   //  ステージ3: HP65〜74/攻撃12〜15)。進化形は無し。
   // 出現: スイカバー=ステージ3(フルーツ)、抹茶アイス・どら焼き=ステージ2(和菓子)、
   // カステラ=ステージ1(ケーキ)。
-  { name: 'スイカバーの精', color: 0xff5a6e, build: buildSuikabarSprite, baseHp: 68, atk: 13, catchMod: 1.15, element: 'water',
+  { name: 'しゃりしゃりスイカバー', color: 0xff5a6e, build: buildSuikabarSprite, baseHp: 68, atk: 13, catchMod: 1.15, element: 'water',
     fleeResistance: 0.25, moveName: 'しゃりしゃりスイカ割り' },
-  { name: '抹茶アイスの精', color: 0x8fbf5a, build: buildMatchaIceSprite, baseHp: 56, atk: 11, catchMod: 1.1, element: 'nature',
+  { name: '抹茶アイス侍', color: 0x8fbf5a, build: buildMatchaIceSprite, baseHp: 56, atk: 11, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.25, moveName: 'ほろにが抹茶プレス' },
-  { name: 'どら焼きぼうや', color: 0xe8a34e, build: buildDorayakiBoy, baseHp: 58, atk: 10, catchMod: 1.1, element: 'fire',
+  { name: 'どら焼き職人', color: 0xe8a34e, build: buildDorayakiBoy, baseHp: 58, atk: 10, catchMod: 1.1, element: 'fire',
     fleeResistance: 0.3, moveName: 'あんこプレス' },
-  { name: 'カステラぼうや', color: 0xf2d492, build: buildCastellaBoy, baseHp: 44, atk: 8, catchMod: 1.15, element: 'light',
+  { name: 'ふわふわカステラ', color: 0xf2d492, build: buildCastellaBoy, baseHp: 44, atk: 8, catchMod: 1.15, element: 'light',
     fleeResistance: 0.2, moveName: 'ふわふわカステラプレス' },
 ];
 

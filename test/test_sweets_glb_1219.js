@@ -23,6 +23,7 @@ const indexHtml = read('index.html');
 const readme = read('README.md');
 const publicReadme = read('public/README.md');
 const licenses = read('LICENSES.md');
+const saveTs = read('js/save.ts');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -33,10 +34,10 @@ function check(name, cond, detail) {
 console.log('== Sketchfab CC BY 4.0 素材6点 ==');
 
 const expected = [
-  ['スイカバーの精', 'watermelin', null],
-  ['抹茶アイスの精', 'matchaIce', null],
-  ['どら焼きぼうや', 'dorayaki', null],
-  ['カステラぼうや', 'castella', null],
+  ['しゃりしゃりスイカバー', 'watermelin', null],
+  ['抹茶アイス侍', 'matchaIce', null],
+  ['どら焼き職人', 'dorayaki', null],
+  ['ふわふわカステラ', 'castella', null],
   ['たい焼き忍者', 'taiyaki', 'taiyaki'],
   ['はなみ団子三兄弟', 'dango', 'dango'],
 ];
@@ -69,7 +70,7 @@ check('手足の自動追加を防ぐダミーがある',
   models.includes('g.userData.armL = dummy()') && models.includes('g.userData.legR = dummy()'));
 
 // 新規4種の配線
-['スイカバーの精', '抹茶アイスの精', 'どら焼きぼうや', 'カステラぼうや'].forEach((name) => {
+['しゃりしゃりスイカバー', '抹茶アイス侍', 'どら焼き職人', 'ふわふわカステラ'].forEach((name) => {
   check(`${name} の専用とくぎがある`, config.includes(`'${name}':`) && config.includes('role:'));
   check(`${name} の鮮度表がある`, (config.match(new RegExp(`'${name}':`, 'g')) || []).length >= 2);
   check(`${name} の栄養割り当てがある`, stomach.includes(`'${name}':`));
@@ -77,9 +78,9 @@ check('手足の自動追加を防ぐダミーがある',
   check(`${name} の豆知識がある`, knowledge.includes(`target: '${name}'`));
   check(`${name} の設定文がある`, lore.includes(`'${name}': [`));
 });
-check('スイカバーの精はステージ3プール(idx98)', config.includes('3: [10, 11, 12, 86, 98]'));
+check('しゃりしゃりスイカバーはステージ3プール(idx98)', config.includes('3: [10, 11, 12, 86, 98]'));
 check('抹茶アイス・どら焼きはステージ2プール(idx99・100)', config.includes('2: [6, 7, 8, 87, 99, 100]'));
-check('カステラぼうやはステージ1プール(idx101)', config.includes('1: [0, 2, 3, 4, 5, 101]'));
+check('ふわふわカステラはステージ1プール(idx101)', config.includes('1: [0, 2, 3, 4, 5, 101]'));
 
 // クレジット表記
 const credits = [
@@ -99,7 +100,7 @@ const credits = [
 
 // モーション: 6体(+進化2体)がそれぞれ違う組み合わせであること
 const battleEffects = fs.readFileSync(path.join(root, 'js/battle-effects.ts'), 'utf8');
-const motionNames = ['スイカバーの精','抹茶アイスの精','どら焼きぼうや','カステラぼうや','たい焼き忍者','特上たい焼き忍者','はなみ団子三兄弟','三色はなみ団子三兄弟'];
+const motionNames = ['しゃりしゃりスイカバー','抹茶アイス侍','どら焼き職人','ふわふわカステラ','たい焼き忍者','特上たい焼き忍者','はなみ団子三兄弟','三色はなみ団子三兄弟'];
 const combos = new Set();
 motionNames.forEach((name) => {
   const m = battleEffects.match(new RegExp(`'${name}': \\{([^}]*)\\}`));
@@ -116,6 +117,18 @@ motionNames.forEach((name) => {
   check(`${name} の倒れ方が専用分岐にある`, battleEffects.includes(`defeatName === '${name}'`));
 });
 check('スイカバーは寝ている素材を起こす(rotX)', models.includes('rotX: Math.PI / 2'));
+
+
+// 2026/12/19 改名: 旧名はセーブ移行の対応表にだけ残り、新名へ寄せる
+[['スイカバーの精', 'しゃりしゃりスイカバー'], ['抹茶アイスの精', '抹茶アイス侍'],
+ ['どら焼きぼうや', 'どら焼き職人'], ['カステラぼうや', 'ふわふわカステラ']].forEach(([oldName, newName]) => {
+  check(`旧名 ${oldName} の仲間復元対応がある`, saveTs.includes(`'${oldName}': '${newName}'`));
+  check(`旧名 ${oldName} の名前記録対応がある`,
+    (saveTs.match(new RegExp(`'${oldName}': '${newName}'`, 'g')) || []).length >= 2);
+  check(`旧名 怒りの${oldName} の名前記録対応がある`, saveTs.includes(`'怒りの${oldName}': '怒りの${newName}'`));
+  check(`旧名 ${oldName} が定義・図鑑・豆知識に残っていない`,
+    ![enemyTypes, config, knowledge, lore, models, stomach, freshness, battleEffects].some((t) => t.includes(oldName)));
+});
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

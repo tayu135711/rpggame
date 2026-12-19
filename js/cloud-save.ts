@@ -2878,7 +2878,7 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
       const when = document.createElement('span');
       when.textContent = `${cloudFormatGenerationTime(gen.createdAt)}に残した続き`;
       const kind = document.createElement('small');
-      kind.style.cssText = 'display:block;font-weight:normal;opacity:.85;font-size:11px;line-height:1.3;';
+      kind.style.cssText = 'display:block;font-weight:normal;opacity:.85;font-size:12px;line-height:1.3;';
       kind.textContent = sameAsCurrent ? '今の続きと同じです' : cloudGenerationKindLabel(gen.kind);
       btn.append(when, kind);
       btn.disabled = sameAsCurrent;

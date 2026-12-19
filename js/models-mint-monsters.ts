@@ -4,7 +4,7 @@
 
    方針:
    ・既存キャラの見た目置換に加え、2026/12/14にMint素材4点の新種
-     (ゆでたまごぼうや・チーズケーキの精・バタークロワッサンぼうや・
+     (ゆでたまご兄弟・チーズケーキの精・バタークロワッサンぼうや・
      アボカドの精)を追加した。新種は飾りで既存キャラと差別化する。
      図鑑は65種→71種(龍・ゴーレム・Mint4種の仲間化)。
    ・素材は骨もアニメーションも無い静止モデルなので、目・口・頬を
@@ -44,7 +44,7 @@ const MINT_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   // 2026/12/17: マスクメロン将軍はアボカド素材姿が名前と合わないため対応付けを外し、
   // 手組みの網目メロンへ戻した(ユーザー指示)。アボカド素材はアボカドの精だけに使う。
   // 2026/12/14 追加: Mint素材4点の新種。variant:'new' で飾りを変えて差別化する
-  'ゆでたまごぼうや': { build: 'egg', variant: 'new' },
+  'ゆでたまご兄弟': { build: 'egg', variant: 'new' },
   'チーズケーキの精': { build: 'cheesecake', variant: 'new' },
   'バタークロワッサンぼうや': { build: 'croissant', variant: 'new' },
   'アボカドの精': { build: 'avocado', variant: 'new' },
@@ -177,7 +177,7 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
       put(makeMintCheek(0.05), cx + side * w * 0.13, h * 0.54, d * 0.42);
     });
     if (variant !== 'new') {
-      // 期限切れ卵兵: ゆでたまごぼうやと見分けが付くよう、手組み版にあった
+      // 期限切れ卵兵: ゆでたまご兄弟と見分けが付くよう、手組み版にあった
       // 期限切れスタンプとりりしい眉を付ける(手足・盾は付けない)。
       const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: true });
       [-1, 1].forEach((side) => {

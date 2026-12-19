@@ -339,8 +339,8 @@ function checkSourceToneChoice(name, relPath, title) {
   }
   check('拡大分の3トーン選択肢が40か所以上ある', sweptChoices >= 40, `実際=${sweptChoices}`);
   const intro105 = ev(`window.getBossIntroLines(105)`);
-  check('イベント105: あら煮大王の登場会話が返る',
-    Array.isArray(intro105) && intro105.some(l => l && l.name === 'あら煮大王'));
+  check('イベント105: あおカニ大王の登場会話が返る',
+    Array.isArray(intro105) && intro105.some(l => l && l.name === 'あおカニ大王'));
   checkAllToneChoices('イベント105ボス登場', intro105);
   const feast = ev(`window.STORY.finalFeast`);
   const feastChoice = choiceLineOf(feast);

@@ -35,7 +35,7 @@ const expected = [
   ['毒きのこ', 'mushnub', 'mushroomKing'],
   ['カビきのこ航海士', 'mushnubEvolved', null],
   ['ニワトリ番長', 'chickenBlob', 'chickenBlob'],
-  // 2026/12/17: あら煮大王(旧ギョロリ大王)・するめんは素材姿が世界観に合わず
+  // 2026/12/17: あおカニ大王(旧ギョロリ大王)・するめんは素材姿が世界観に合わず
   // 対応付けを外して手組み姿へ戻したため、置き換え表には無い。
 ];
 expected.forEach(([name, build, evolved]) => {

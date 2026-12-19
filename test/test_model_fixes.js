@@ -1103,14 +1103,14 @@ console.log('--- 30) マロンライダー ---');
 }
 
 // =========================================================
-// 32) ソフトクリームスライム / 33) 抹茶ロール / 34) 干し柿ゴーレム
+// 32) ソフトクリームの精 / 33) 抹茶ロール / 34) 干し柿ゴーレム
 // =========================================================
-console.log('--- 32) ソフトクリームスライム ---');
+console.log('--- 32) ソフトクリームの精 ---');
 {
   const g = ctx.buildSoftServeSlime();
   const ms = meshes(g);
   const eyes = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.72) && approx(o.position.z, 0.3));
-  check('ソフトクリームスライムの目が2つあり、スクープの表面の外にある', eyes.length === 2);
+  check('ソフトクリームの精の目が2つあり、スクープの表面の外にある', eyes.length === 2);
 }
 console.log('--- 33) 抹茶ロール ---');
 {

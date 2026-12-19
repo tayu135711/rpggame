@@ -430,7 +430,7 @@ function setupStage7Floor2(): void {
     }
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
-      label: 'タコスファイターが 待ちうけている……！ すすみますか？',
+      label: 'ブリトーファイターが 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 

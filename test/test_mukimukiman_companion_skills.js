@@ -66,7 +66,7 @@ console.log('--- 1) タンパク質10体で挑戦権 ---');
 {
   const proteinConst = partySrc.match(/const PROTEIN_COMPANION_NAMES[^;]+;/s);
   check('タンパク質の仲間が10体定義されている', !!proteinConst
-    && ['カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
+    && ['カニマン', 'さけにぎり坊や', 'たこやき一舟ボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
       'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王']
       .every((n) => proteinConst[0].includes(`'${n}'`)));
   const fns = ['function getOwnedCompanionNames', 'function hasAllProteinCompanions',
@@ -84,7 +84,7 @@ console.log('--- 1) タンパク質10体で挑戦権 ---');
     });
     return { ctx, hasAll: runJsIn(ctx, code, 'party.ts', 'hasAllProteinCompanions') };
   };
-  const ten = ['カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
+  const ten = ['カニマン', 'さけにぎり坊や', 'たこやき一舟ボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
     'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王'];
   const nine = ten.slice(0, 9);
   check('10体そろえたら挑戦権が出る', mkCtx(ten).hasAll() === true);
@@ -194,7 +194,7 @@ console.log('--- 3) 勝利で仲間になる ---');
   const proteinConst = partySrc.match(/const PROTEIN_COMPANION_NAMES[^;]+;/s)[0];
   const lctx = vm.createContext({
     window: {},
-    caughtMonsters: new Set(['カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
+    caughtMonsters: new Set(['カニマン', 'さけにぎり坊や', 'たこやき一舟ボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
       'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王']),
     party: [], box: [], storyFlags: {},
   });
@@ -386,7 +386,7 @@ console.log('--- 9) 召喚の拡大 ---');
       'おにぎりロード', 'マロンライダー', 'キーンとひめ', '高野豆腐将軍', 'ぷくぷく菌王', 'のこりび菌王', 'カビカビ船長', 'たな卸し大佐'];
     return names.every((n) => new RegExp(`'${n}'[\\s\\S]{0,1200}summonAllyIndices: \\[`).test(enemyTypesSrc));
   })());
-  check('テーマに合った仲間を呼ぶ(羊羹将軍→和菓子[大福おばけ・みたらし団子])',
+  check('テーマに合った仲間を呼ぶ(羊羹将軍→和菓子[大福おばけ・はなみ団子])',
     /'羊羹将軍'[\s\S]{0,500}summonAllyIndices: \[6, 8\]/.test(enemyTypesSrc));
   check('テーマに合った仲間を呼ぶ(うに大王→海の幸[いくらの大群・カニマン])',
     /'うに大王'[\s\S]{0,900}summonAllyIndices: \[22, 14\]/.test(enemyTypesSrc));

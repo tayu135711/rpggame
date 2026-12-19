@@ -141,7 +141,7 @@ function clearBattleTransientEffects(): void {
 }
 window.clearBattleTransientEffects = clearBattleTransientEffects;
 
-/** 2026/12/13 ユーザー指示: ロックチョコゴーレムとおこげ龍は素材の攻撃モーションが
+/** 2026/12/13 ユーザー指示: ロックゴーレムとおこげ龍は素材の攻撃モーションが
  *  あるので、剣などの武器を持たせない・召喚しない・斬撃の軌跡も出さない。
  *  素材モデルでも手組みモデルでも同じ扱いにするため、モデル側の目印
  *  (noHeldWeapon / bossSkillChargeKind)と名前の両方で判定する。 */
@@ -152,7 +152,7 @@ function bossSkillChargeKindForMesh(mesh: any): string | null {
   if (ud.isStoneGolem || ud.isStoneGolemFallback) return 'golem';
   if (ud.isDragonKing) return 'dragon';
   const name = ud.bossName || ud.motionCharacterName || '';
-  if (name === 'ロックチョコゴーレム') return 'golem';
+  if (name === 'ロックゴーレム') return 'golem';
   if (name === 'おこげ龍') return 'dragon';
   return null;
 }
@@ -1017,7 +1017,7 @@ function bossChargeGlowLayout(mesh: BattleObject3DLike): { outerWorld: number; g
 function spawnBossChargeGlow(mesh: BattleObject3DLike, element: string): void {
   void element;
   if (!mesh) return;
-  // GLBボス(ロックチョコゴーレム等)がため予告モーションを出すための目印。
+  // GLBボス(ロックゴーレム等)がため予告モーションを出すための目印。
   // 2026/12/16 変更: 足元の輪の表示は削除した(ユーザーの「足元のわっか
   // 全部削除」)。咆哮モーション判定に使う記録だけ残す。集まる粒子・
   // バッジ・予告表示は別経路で従来どおり出る。
@@ -2253,8 +2253,8 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   4:  { caption: '荒波を割り、ケガ二マンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
   5:  { caption: '幻の水面から、ぷかぷかいかが姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
   6:  { caption: '深い潮の底から、クラーケン大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
-  7:  { caption: '灼熱の海に、タコスファイターが現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
-  8:  { caption: '静寂を破り、アレパファイターが目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
+  7:  { caption: '灼熱の海に、ブリトーファイターが現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
+  8:  { caption: '静寂を破り、まるパンファイターが目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
   9:  { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25, turn: 0.42, motion: 'deep', flash: '#153e59', flashPeak: 0.32, shake: 0.12 },
   11: { caption: '闇の奥で、バーガーファイターが目を覚ます', element: 'dark', duration: 2300, cameraDistance: 10.4, cameraHeight: 1.9, startScale: 0.015, startX: 0, startY: -0.35, startZ: 0.6, turn: -0.5, motion: 'shadow', flash: '#271943', flashPeak: 0.38, shake: 0.08 },
   12: { caption: '森の奥から、マロンライダーが現れる', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: -1.1, startY: 0.2, startZ: 0.65, turn: -0.8, motion: 'forest', flash: '#203d25', flashPeak: 0.23, shake: 0.07 },
@@ -2267,7 +2267,7 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   101: { caption: 'カビた難破船に、カビカビ船長が現れる', element: 'fire', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: -0.9, startY: -0.2, startZ: 0.7, turn: 0.35, motion: 'surge', flash: '#8a5a3a', flashPeak: 0.28, shake: 0.08 },
   102: { caption: '忘れられた倉庫で、たな卸し大佐が現れる', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.9, startZ: 0.4, turn: -0.3, motion: 'deep', flash: '#c8b890', flashPeak: 0.24, shake: 0.06 },
   104: { caption: '星くずの宇宙に、冷凍庫の番人が現れる', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 1.0, startY: 0.4, startZ: 0.5, turn: -0.5, motion: 'sweep', flash: '#3a6d99', flashPeak: 0.3, shake: 0.08 },
-  105: { caption: 'うらみの海溝から、あら煮大王が迫る', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 1.0, turn: 0.3, motion: 'surge', flash: '#2c637c', flashPeak: 0.28, shake: 0.09 },
+  105: { caption: 'うらみの海溝から、あおカニ大王が迫る', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 1.0, turn: 0.3, motion: 'surge', flash: '#2c637c', flashPeak: 0.28, shake: 0.09 },
 };
 
 /** ステージ4以降のボス登場カット。登場方向・動き・着地エフェクトを舞台別にする。 */
@@ -2682,7 +2682,7 @@ const CHARACTER_MOTION_FAMILIES: CharacterMotionFamily[] = [
   { label: 'ice', match: /かき氷|ソフトクリーム|シャーベット|冷凍庫|キーン/, signatures: ['bolt', 'jump', 'spin', 'wobble'], flavors: ['glide', 'spinTwirl', 'zigzag', 'riseTwist'], idles: ['float', 'spinSlow', 'tremble', 'sway'], fxShapes: ['tetra', 'octa', 'cone', 'sphere'], fxPatterns: ['rain', 'spiral', 'orbit', 'rise'] },
   { label: 'caster', match: /おばけ|妖精|精霊|姫|ひめ|分身|ゆらり|モンブラン|ドロップ|の精|飴の精|豆腐の精/, signatures: ['bolt', 'wobble', 'bolt', 'jump', 'normal', 'bolt'], flavors: ['glide', 'orbit', 'riseTwist', 'wave', 'spinTwirl'], idles: ['float', 'sway', 'spinSlow', 'glideCircle', 'nod'], fxShapes: ['sphere', 'octa', 'torus', 'cone', 'tetra'], fxPatterns: ['orbit', 'spiral', 'converge', 'rise', 'wave'] },
   { label: 'spiky', match: /うに|パイナップル|マロン|いがいが/, signatures: ['spin', 'roll', 'jump', 'spin'], flavors: ['spinTwirl', 'corkscrew', 'zigzag', 'tremble'], idles: ['spinSlow', 'tremble', 'hopSteps', 'bounce'], fxShapes: ['cone', 'tetra', 'octa', 'box'], fxPatterns: ['scatter', 'spiral', 'rise', 'fountain'] },
-  { label: 'roller', match: /ドーナツ|団子|いくら|ボンバー|ハンバーグ|メロンパン|ロール|坊や|ぼうや|ぼうず|小僧|ぐるぐる|くるくる|ボム|シュークリーム|キャンディ|マカロン/, signatures: ['roll', 'spin', 'wobble', 'jump', 'roll'], flavors: ['corkscrew', 'spinTwirl', 'doubleHop', 'orbit'], idles: ['bounce', 'spinSlow', 'hopSteps', 'squashPulse'], fxShapes: ['sphere', 'torus', 'box', 'cone'], fxPatterns: ['spiral', 'scatter', 'rise', 'orbit'] },
+  { label: 'roller', match: /ドーナツ|団子|ゆでたまご|いくら|ボンバー|ハンバーグ|メロンパン|ロール|坊や|ぼうや|ぼうず|小僧|ぐるぐる|くるくる|ボム|シュークリーム|キャンディ|マカロン/, signatures: ['roll', 'spin', 'wobble', 'jump', 'roll'], flavors: ['corkscrew', 'spinTwirl', 'doubleHop', 'orbit'], idles: ['bounce', 'spinSlow', 'hopSteps', 'squashPulse'], fxShapes: ['sphere', 'torus', 'box', 'cone'], fxPatterns: ['spiral', 'scatter', 'rise', 'orbit'] },
   { label: 'sea', match: /さけ|まぐろ|えび|たこ|するめ|にぎり|水しぶき/, signatures: ['wobble', 'jump', 'roll', 'normal', 'spin'], flavors: ['wave', 'glide', 'zigzag', 'doubleHop'], idles: ['sway', 'float', 'hopSteps', 'glideCircle'], fxShapes: ['sphere', 'cone', 'box', 'tetra'], fxPatterns: ['wave', 'fountain', 'rise', 'spiral'] },
   { label: 'mold', match: /カビ|くされ|くさり|期限切れ|缶づめ|たな卸し/, signatures: ['wobble', 'bolt', 'roll', 'normal', 'spin'], flavors: ['tremble', 'wave', 'squash', 'orbit'], idles: ['tremble', 'wobbleIdle', 'sway', 'squashPulse'], fxShapes: ['box', 'octa', 'sphere', 'tetra'], fxPatterns: ['converge', 'rise', 'scatter', 'wave'] },
   { label: 'heavy', match: /ロード|ゴーレム|地蔵|毒きのこ|大王|ステーキ王|ケーキ王/, signatures: ['bodyslam', 'normal', 'headbutt', 'slap'], flavors: ['stompSteps', 'squash', 'bowDip', 'tremble'], idles: ['stomp', 'nod', 'squashPulse', 'sway'], fxShapes: ['box', 'octa', 'cone', 'sphere'], fxPatterns: ['scatter', 'fountain', 'rise', 'wave'] },
@@ -2718,7 +2718,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
   'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
   '黄金おにぎりロード': { signatureMotion: 'smash', swingSharp: true },
-  'あら煮大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
+  'あおカニ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
   // 2026/12/13追加: 裏ボスおこげ龍。外側はうねるような glide/float、
   // 内側の骨は Flying_loop/Attack(models-dragon-glb.ts)が動かす
   // 2026/12/16 修正(実機感想「回る感じ」): 通常攻撃は外側spinの2回転が
@@ -2727,8 +2727,8 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // 着弾0.6・数値は旧spinと同一。回転は大技「飴の大渦」側に残る。
   // 2026/12/16: 外側の待機も大きくゆっくり(周期約5.4秒)
   'おこげ龍': { signatureMotion: 'dragonClaw', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', idleSpeed: 0.45, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
-  // 2026/12/16: ロックチョコゴーレムも外側の待機を重くゆっくり(周期約5.7秒、stomp)
-  'ロックチョコゴーレム': { idleStyle: 'stomp', idleSpeed: 0.42, idleAmp: 1.15 },
+  // 2026/12/16: ロックゴーレムも外側の待機を重くゆっくり(周期約5.7秒、stomp)
+  'ロックゴーレム': { idleStyle: 'stomp', idleSpeed: 0.42, idleAmp: 1.15 },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },
@@ -2742,7 +2742,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'いくらの大群': { signatureMotion: 'roll', flavor: 'orbit', idleStyle: 'glideCircle', armStyle: 'none', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter' },
   // ドーナツリング: 輪が転がって進む動き。左右に少し揺れる味付けで車輪らしくする
   'ドーナツリング': { signatureMotion: 'roll', flavor: 'sideSway', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
-  'みたらし団子三兄弟': { signatureMotion: 'spin', swingSharp: true, flavor: 'orbit', flavorAmp: 1.2, idleStyle: 'spinSlow', idleSpeed: 0.9, idleAmp: 1.1, armStyle: 'spread', hitStyle: 'spin', hitAmp: 1.1, defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xf2a65a, fxCountMult: 1.3, fxSpeed: 1.1, fxSpin: 1.5, boltShape: 'sphere' },
+  'はなみ団子三兄弟': { signatureMotion: 'spin', swingSharp: true, flavor: 'orbit', flavorAmp: 1.2, idleStyle: 'spinSlow', idleSpeed: 0.9, idleAmp: 1.1, armStyle: 'spread', hitStyle: 'spin', hitAmp: 1.1, defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xf2a65a, fxCountMult: 1.3, fxSpeed: 1.1, fxSpin: 1.5, boltShape: 'sphere' },
   'ぶどう妖精トリオ': { signatureMotion: 'bolt', flavor: 'orbit', idleStyle: 'float', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit', boltShape: 'octa' },
   'ムキムキマン': { signatureMotion: 'smash', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'pump', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter' },
   'バースデーケーキ王': { signatureMotion: 'bodyslam', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'both', hitStyle: 'squash', fxShape: 'cone', fxPattern: 'fountain' },
@@ -2783,12 +2783,12 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '干し柿ゴーレム': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'box', fxPattern: 'scatter' },
   '梅干しの精': { flavor: 'wave', idleStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit' },
   '板チョコ': { flavor: 'squash', idleStyle: 'squashPulse', fxShape: 'box', fxPattern: 'rise' },
-  'ごまみたらし団子三兄弟': { signatureMotion: 'spin', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'spinSlow', idleSpeed: 1.0, idleAmp: 1.15, hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0x8a6a4a, fxCountMult: 1.4, fxSpeed: 1.2, fxSpin: 1.7, boltShape: 'sphere' },
+  '三色はなみ団子三兄弟': { signatureMotion: 'spin', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'spinSlow', idleSpeed: 1.0, idleAmp: 1.15, hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0x8a6a4a, fxCountMult: 1.4, fxSpeed: 1.2, fxSpin: 1.7, boltShape: 'sphere' },
   '発酵バターくるくるクロワッサン': { flavor: 'spinTwirl', idleStyle: 'spinSlow', fxShape: 'sphere', fxPattern: 'scatter' },
   'ねむたげフランスパン元帥': { flavor: 'bowDip', idleStyle: 'nod', fxShape: 'box', fxPattern: 'wave' },
   'カビカビ船長': { flavor: 'orbit', idleStyle: 'squashPulse', fxShape: 'sphere', fxPattern: 'scatter' },
   '高野豆腐将軍': { signatureMotion: 'slash', flavor: 'dashPause', idleStyle: 'stomp', fxShape: 'tetra', fxPattern: 'scatter' },
-  '深海のあら煮大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
+  '深海のあおカニ大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
   // 2026/12/18 載せ替え点検: 新規追加のバタークロワッサンぼうやが小籠包ボムと核が重なったため、バターで滑る味付けへ寄せる。
   'バタークロワッサンぼうや': { flavor: 'glide', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'rise' },
   // 2026/12/19 追加: Sketchfab素材の新種4体+見た目置き換え2体。
@@ -2809,7 +2809,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   //   揺れて香りを送る、被弾はしなって戻る。粒は四角い欠片が波打つ。
   'ふわふわカステラ': { signatureMotion: 'roll', flavor: 'stretch', flavorAmp: 1.2, idleStyle: 'stretchIdle', idleSpeed: 0.85, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.1, defendStyle: 'crouch', supportStyle: 'sway', fxShape: 'box', fxPattern: 'wave', fxColor: 0xf2d492, fxCountMult: 1.15, fxSpeed: 0.9, fxSpin: 0.9, boltShape: 'box' },
   // 2026/12/19 ライブラリ素材ボス8体: 内蔵クリップだけでは単一クリップ素材
-  // (タコス/アレパ/バーガー/イカ)が同じに見えるため、外側モーションを
+  // (ブリトー/まるパン/バーガー/イカ)が同じに見えるため、外側モーションを
   // キャラごとに固定して差を作る(ユーザー指示「キャラごとそれぞれちがうように」)。
   // 攻撃の長さ・当たる瞬間は各 signatureMotion の既定値のまま、数値は不変。
   // クッキー: 内蔵 JumpUp に合わせ跳躍斬り。被弾はクッキーが砕ける squash。
@@ -2821,12 +2821,12 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // クラーケン: 内蔵 Spin は必殺側の見せ場に残し、通常は触手の重い bodyslam。
   'クラーケン大王': { signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
   '深海のクラーケン大王': { signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
-  // タコス: 格闘家のフットワーク zigzag + 左右交互のパンチ(alternate)。
-  'タコスファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', idleStyle: 'bounce', idleSpeed: 1.25, armStyle: 'alternate', hitStyle: 'recoil', defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
-  '炎のタコスファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', idleStyle: 'hopSteps', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
-  // アレパ: 丸い体を潰して跳ねる smash + squash。タコスの軽快さと逆の重さ。
-  'アレパファイター': { signatureMotion: 'smash', flavor: 'squash', idleStyle: 'squashPulse', armStyle: 'both', hitStyle: 'shake', defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
-  '目覚めのアレパファイター': { signatureMotion: 'smash', flavor: 'doubleHop', idleStyle: 'bounce', hitStyle: 'hop', fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
+  // ブリトー: 格闘家のフットワーク zigzag + 左右交互のパンチ(alternate)。
+  'ブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', idleStyle: 'bounce', idleSpeed: 1.25, armStyle: 'alternate', hitStyle: 'recoil', defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
+  '炎のブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', idleStyle: 'hopSteps', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
+  // まるパン: 丸い体を潰して跳ねる smash + squash。ブリトーの軽快さと逆の重さ。
+  'まるパンファイター': { signatureMotion: 'smash', flavor: 'squash', idleStyle: 'squashPulse', armStyle: 'both', hitStyle: 'shake', defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
+  '目覚めのまるパンファイター': { signatureMotion: 'smash', flavor: 'doubleHop', idleStyle: 'bounce', hitStyle: 'hop', fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
   // バーガー: 層を転がして行進する roll + doubleHop。防御は回転ガード。
   'バーガーファイター': { signatureMotion: 'roll', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'pump', hitStyle: 'hop', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xe0a85a },
   '黄金バーガーファイター': { signatureMotion: 'roll', flavor: 'spinTwirl', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffd36b },
@@ -2835,6 +2835,9 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '黄金パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'dashPause', idleStyle: 'armWave', hitStyle: 'lean', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xffc14e },
   // わたあめおばけ: 内蔵 Wave/Scared に合わせ、漂う glide + 怖がる tremble。
   'わたあめおばけ': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', idleSpeed: 0.7, armStyle: 'spread', hitStyle: 'tremble', defendStyle: 'hopBack', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffc2d4 },
+  // 2026/12/19 改名で名前ハッシュが変わり、核の組み合わせが他キャラと被ったため固定
+  'ねぎとろ巻き坊や': { signatureMotion: 'roll', flavor: 'corkscrew', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
+  '冷凍庫の番人': { signatureMotion: 'bolt', flavor: 'spinTwirl', idleStyle: 'tremble', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'rain' },
   '虹色わたあめおばけ': { signatureMotion: 'wobble', flavor: 'riseTwist', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0xc39bff },
 };
 
@@ -7936,7 +7939,7 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   'ぷくぷく菌王': 'sway', 'のこりび菌王': 'ember',
   // 2026/12/19: ライブラリ素材ボス8体
   'ジンジャーブレッド将軍': 'stomp', 'ぷかぷかいか': 'float', 'クラーケン大王': 'turn',
-  'タコスファイター': 'flare', 'アレパファイター': 'sway', 'バーガーファイター': 'lord',
+  'ブリトーファイター': 'flare', 'まるパンファイター': 'sway', 'バーガーファイター': 'lord',
   'パンプキンナイト': 'stomp', 'わたあめおばけ': 'float',
 };
 
@@ -8496,7 +8499,7 @@ function updateAttackMotions() {
       const defeatName = mesh.userData.characterMotionProfile && mesh.userData.characterMotionProfile.name;
       if (defeatName === 'しゃりしゃりスイカバー' || defeatName === '抹茶アイス侍' || defeatName === 'どら焼き職人'
         || defeatName === 'ふわふわカステラ' || defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者'
-        || defeatName === 'みたらし団子三兄弟' || defeatName === 'ごまみたらし団子三兄弟') {
+        || defeatName === 'はなみ団子三兄弟' || defeatName === '三色はなみ団子三兄弟') {
         const e = 1 - Math.pow(1 - t, 2);
         if (defeatName === 'しゃりしゃりスイカバー') {
           mesh.rotation.x = -1.25 * e; mesh.position.y = 0.45 * Math.sin(t * Math.PI);
@@ -10705,7 +10708,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 
   e.isPhase2 = true;
   e.alive = true;
-  // 2026/12/13 追加: 第2形態で防御が上がるボス(ロックチョコゴーレム)は、
+  // 2026/12/13 追加: 第2形態で防御が上がるボス(ロックゴーレム)は、
   // 防御バフ枠に永続(99ターン)で入れる。バッジは「ぼうぎょりょく↑」で表示。
   if (typeof (cfg as any).defMult === 'number') {
     (e as any).defBuffMult = (cfg as any).defMult;

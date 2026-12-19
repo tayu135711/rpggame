@@ -33,12 +33,12 @@ function check(name, cond, detail) {
 // ---- 定義 ----
 check('自傷の割合は最大HPの10%', /const EXPLOSION_SELF_DAMAGE_PCT = 0\.10;/.test(configSrc));
 check('だいばくはつに selfDamagePct がある', /fire:\s*\{[^}]*selfDamagePct: 0\.10/.test(configSrc));
-check('アツアツ大爆発に selfDamagePct がある', /'たこやきボンバー':\s*\{[^}]*selfDamagePct: 0\.10/.test(configSrc));
+check('アツアツ大爆発に selfDamagePct がある', /'たこやき一舟ボンバー':\s*\{[^}]*selfDamagePct: 0\.10/.test(configSrc));
 check('技定義の自傷割合が定数と一致する', (() => {
   const m = configSrc.match(/const EXPLOSION_SELF_DAMAGE_PCT = ([\d.]+);/);
   const pct = m ? parseFloat(m[1]) : NaN;
   const fire = configSrc.match(/fire:\s*\{[^}]*selfDamagePct: ([\d.]+)/);
-  const tako = configSrc.match(/'たこやきボンバー':\s*\{[^}]*selfDamagePct: ([\d.]+)/);
+  const tako = configSrc.match(/'たこやき一舟ボンバー':\s*\{[^}]*selfDamagePct: ([\d.]+)/);
   return fire && tako && parseFloat(fire[1]) === pct && parseFloat(tako[1]) === pct;
 })());
 check('だいばくはつの説明文に自傷の量がある', /てき全員に ばくはつこうげき！ 自分も最大HPの10%のダメージを受ける/.test(configSrc));
@@ -105,13 +105,13 @@ applyToFighter(fighter1, { selfDamagePct: 0.10 });
 check('味方: 最大HP200で20ダメージ', fighter1.hp === 180, `hp=${fighter1.hp}`);
 check('味方: 反動のログが出る', ctx1.logs.some((l) => l.includes('ばくはつの はんどうで 20')));
 check('味方: ダメージ数字が出る', ctx1.calls.popupAlly === 1);
-const fighter2 = { name: 'たこやきボンバー', hp: 15, maxHp: 200 };
+const fighter2 = { name: 'たこやき一舟ボンバー', hp: 15, maxHp: 200 };
 applyToFighter(fighter2, { selfDamagePct: 0.10 });
 check('味方: HP15ではHP1で残る (倒れない)', fighter2.hp === 1, `hp=${fighter2.hp}`);
-const fighter3 = { name: 'たこやきボンバー', hp: 1, maxHp: 200 };
+const fighter3 = { name: 'たこやき一舟ボンバー', hp: 1, maxHp: 200 };
 applyToFighter(fighter3, { selfDamagePct: 0.10 });
 check('味方: HP1では自傷0', fighter3.hp === 1);
-const fighter4 = { name: 'たこやきボンバー', hp: 200, maxHp: 200 };
+const fighter4 = { name: 'たこやき一舟ボンバー', hp: 200, maxHp: 200 };
 applyToFighter(fighter4, { dmgMult: 1.0 });
 check('味方: selfDamagePct の無い技では自傷なし', fighter4.hp === 200);
 
@@ -121,14 +121,14 @@ const applyToEnemy = loadActualFunction('js/party.ts', 'applyExplosionSelfDamage
   escapeHtml: (s) => s,
   log: (html) => ctx2.logs.push(html),
 }).invoke;
-const enemy1 = { type: { name: 'たこやきボンバー' }, hp: 500, maxHp: 500 };
+const enemy1 = { type: { name: 'たこやき一舟ボンバー' }, hp: 500, maxHp: 500 };
 applyToEnemy(enemy1, 0.10);
 check('敵: 最大HP500で50ダメージ', enemy1.hp === 450, `hp=${enemy1.hp}`);
 check('敵: 反動のログが出る', ctx2.logs.some((l) => l.includes('ばくはつの はんどうで 50')));
-const enemy2 = { type: { name: 'たこやきボンバー' }, hp: 30, maxHp: 500 };
+const enemy2 = { type: { name: 'たこやき一舟ボンバー' }, hp: 30, maxHp: 500 };
 applyToEnemy(enemy2, 0.10);
 check('敵: HP30ではHP1で残る (自傷で倒れない)', enemy2.hp === 1, `hp=${enemy2.hp}`);
-const enemy3 = { type: { name: 'たこやきボンバー' }, hp: 500, maxHp: 500 };
+const enemy3 = { type: { name: 'たこやき一舟ボンバー' }, hp: 500, maxHp: 500 };
 applyToEnemy(enemy3, 0);
 check('敵: 割合0では自傷なし', enemy3.hp === 500);
 

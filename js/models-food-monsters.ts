@@ -66,12 +66,12 @@ const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   'ジンジャーブレッド将軍': { build: 'gingerbreadMan', evolvedBuild: 'gingerbreadMan' },
   'ぷかぷかいか': { build: 'squidBoss', evolvedBuild: 'squidBoss' },
   'クラーケン大王': { build: 'kraken', evolvedBuild: 'kraken' },
-  'タコスファイター': { build: 'tacoFighter', evolvedBuild: 'tacoFighter' },
-  'アレパファイター': { build: 'arepaFighter', evolvedBuild: 'arepaFighter' },
+  'ブリトーファイター': { build: 'tacoFighter', evolvedBuild: 'tacoFighter' },
+  'まるパンファイター': { build: 'arepaFighter', evolvedBuild: 'arepaFighter' },
   'バーガーファイター': { build: 'hamburguerFighter', evolvedBuild: 'hamburguerFighter' },
   'パンプキンナイト': { build: 'pumpkinKnight', evolvedBuild: 'pumpkinKnight' },
   'わたあめおばけ': { build: 'cuteGhost', evolvedBuild: 'cuteGhost' },
-  // 2026/12/17: あら煮大王(旧ギョロリ大王)と するめん は、素材姿(fishBlob/fishBig・
+  // 2026/12/17: あおカニ大王(旧ギョロリ大王)と するめん は、素材姿(fishBlob/fishBig・
   // squidle)が世界観・名前と合わないため対応付けを外し、手組み姿へ戻した
   // (ユーザー指示)。素材ファイル自体は削除していない。
 };

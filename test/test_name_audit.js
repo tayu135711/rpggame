@@ -240,7 +240,7 @@ auditCollection('レシピ解放', 'island-life.ts', 'RECIPE_UNLOCKS', 'name');
   }
   check('旧名「もりのぬし/大樹のぬし」が移行表以外に残っていない',
     offenders.length === 0, offenders.join(', '));
-  check('新名「毒きのこ/毒きのこ大王」が種族定義にある',
+  check('新名「毒きのこ/毒きのこぐも」が種族定義にある',
     species.includes('毒きのこ'));
 }
 

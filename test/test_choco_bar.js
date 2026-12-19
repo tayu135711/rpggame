@@ -189,7 +189,7 @@ console.log('-- 仲間まわりの表 --');
   check('食中毒カテゴリ: 板チョコは乳製品', freshnessSrc.includes("'板チョコ': FOOD_CATEGORY.DAIRY"));
   check('栄養: 板チョコを食べると脂質', stomachSrc.includes("'板チョコ': 'fat'"));
   check('弱点: 乳製品なので弱点はタンパク質(チョコドロップと同じ)', stomachSrc.includes("dairy:   { nutrient: 'protein'"));
-  check('手足: 板チョコは手足なし(limbPolicyFor)', /\|板チョコ\|/.test(sceneSrc) && /おこげ龍\|ロックチョコゴーレム\|もち兵隊\/\.test\(n\)\) return 'none'/.test(sceneSrc));
+  check('手足: 板チョコは手足なし(limbPolicyFor)', /\|板チョコ\|/.test(sceneSrc) && /おこげ龍\|ロックゴーレム\|もち兵隊\/\.test\(n\)\) return 'none'/.test(sceneSrc));
 }
 
 // ---------- F. 図鑑の流れ ----------

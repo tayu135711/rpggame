@@ -6,7 +6,7 @@
     (期限切れ卵兵なら盾とヘルメット付き単体卵)のまま残り、
     カード・図鑑・戦闘の素材姿(ゆで卵2つ並び)と食い違っていた。
   - 素材到着を検知して常駐モデルを作り直し、姿をそろえる。
-  - 期限切れ卵兵とゆでたまごぼうやの見分け(スタンプ+眉 / 星)は保つ。
+  - 期限切れ卵兵とゆでたまご兄弟の見分け(スタンプ+眉 / 星)は保つ。
   実行方法: node test/test_egg_island_card_1216.js
 */
 const fs = require('fs');
@@ -78,20 +78,20 @@ check('フィールド敵の作り直しでマーカー・シールを引き継�
   maze.includes('mesh.userData.chaseMarker = marker')
   && maze.includes('addDiscountStickerToMesh(mesh, e.discountTier)'));
 
-console.log('== 期限切れ卵兵とゆでたまごぼうやの見分け ==');
+console.log('== 期限切れ卵兵とゆでたまご兄弟の見分け ==');
 check('卵兵だけに期限切れスタンプ+眉',
   mint.includes("if (variant !== 'new')") && mint.includes("'eggGuardBrow'") && mint.includes('addExpiredStamps(g,'));
-check('ゆでたまごぼうやは星の飾り',
+check('ゆでたまご兄弟は星の飾り',
   mint.includes("variant: 'new'") && mint.includes("mintProp = key === 'egg' ? 'star'"));
 check('両者とも同じ卵素材を使う(置き換え対応)',
   mint.includes("'期限切れ卵兵': { build: 'egg' }")
-  && mint.includes("'ゆでたまごぼうや': { build: 'egg', variant: 'new' }"));
+  && mint.includes("'ゆでたまご兄弟': { build: 'egg', variant: 'new' }"));
 
 console.log('== 素材ライブラリ全キャラ横展開 ==');
-const mintNames = ['期限切れ卵兵','ゆでたまごぼうや','バースデーケーキ王','チーズケーキの精','くるくるクロワッサン','バタークロワッサンぼうや','アボカドの精'];
+const mintNames = ['期限切れ卵兵','ゆでたまご兄弟','バースデーケーキ王','チーズケーキの精','くるくるクロワッサン','バタークロワッサンぼうや','アボカドの精'];
 check('Mint全7種が置き換え表にある(マスクメロン将軍は2026/12/17に手組み網目メロンへ戻した)', mintNames.every(n => mint.includes(`'${n}'`)), mintNames.filter(n=>!mint.includes(`'${n}'`)).join(','));
 const foodNames = ['毒きのこ','カビきのこ航海士','ニワトリ番長'];
-check('Food全3種が置き換え表にある(あら煮大王・するめんは2026/12/17に手組み姿へ戻した)', foodNames.every(n => food.includes(`'${n}'`)));
+check('Food全3種が置き換え表にある(あおカニ大王・するめんは2026/12/17に手組み姿へ戻した)', foodNames.every(n => food.includes(`'${n}'`)));
 check('Mint/Food進化形も素材側で作る', mint.includes('evolvedBuild') && food.includes('evolvedBuild'));
 check('常駐モデルの共通作り直し登録がある',
   party.includes('function registerAssetPendingModel') && party.includes('function refreshAssetPendingModels')

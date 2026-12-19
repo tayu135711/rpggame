@@ -6835,7 +6835,7 @@ function bossHomeStageForStar5(bossName: string): number | null {
   if (t11new && t11new.name === bossName) home = 11;
   // 2026/12/19: 中ボスの旧ボスは元のステージをホームとして扱う
   // (星5プールの解禁がステージ1から開いてしまわないように)
-  for (const [stage, idx] of Object.entries({ 2: 9, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 })) { // OLD_BOSS_MIDBOSS_IDX と同じ対応(海の精霊idx17は出現停止のため除外)
+  for (const [stage, idx] of Object.entries({ 2: 9, 5: 17, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 })) { // 旧ボスのホーム対応。海の精霊idx17は出現停止だが星5解禁ステージ(5)は変えない
     const t = ENEMY_TYPES[idx];
     if (t && t.name === bossName) { const st = Number(stage); if (home == null || st < home) home = st; }
   }

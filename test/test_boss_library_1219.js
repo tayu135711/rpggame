@@ -65,7 +65,7 @@ console.log('\n種族と配置:');
     }
     if (b.stage === 5) {
       check('ステージ5の旧ボス海の精霊(idx17)は中ボスとして出現しない(出現停止)',
-        !maze.includes('5: 17') && !config.includes("name: '怒りの海の精霊'")
+        !maze.includes('OLD_BOSS_MIDBOSS_IDX: Record<number, number> = { 2: 9, 5: 17') && !config.includes("name: '怒りの海の精霊'")
         && config.includes("{ baseStage: 5, bossTypeIdx: 91, name: '怒りのぷかぷかいか' }"));
     } else {
       check(`ステージ${b.stage}の中ボスは旧ボス idx${b.oldIdx}`,

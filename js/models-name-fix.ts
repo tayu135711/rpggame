@@ -1,434 +1,925 @@
 /* =========================================================
-   models-name-fix.ts — 名前と見た目の不一致の大きな作り直し
-   (2026/12/19 ユーザー依頼「合ってないのはできるだけ修正してほしい」)
+   models-name-fix.ts — 名前と見た目の小修正レイヤー 2026/12/19
+
+   全キャラ点検(2026-12-19-name-model-mismatch-audit.md)で見つかった
+   「名前の形容・肩書き・食べ物の記号が見た目に出ていない」ものへ、
+   小さな手組みパーツ追加と材質色調整で記号を足す。
 
    方針:
-   ・種族は名前文字列ではなく ENEMY_TYPES の idx で引く
-     (改名担当が並行しているため、名前依存コードを増やさない)。
-   ・数値・報酬・解放条件・技・固定ドロップ・星5・推奨Lv・
-     ボス捕獲ルールは一切変えない。見た目の飾り・色・大きさだけ。
-   ・丸い球状キャラに手足は付けない。ボスの目は赤にしない。
-   ・素材(GLB)モデルにも手組みモデルにも同じ飾りを後付けする。
-     素材がまだ読み込めていない手組み姿にも付くので、
-     どちらの姿でも名前の記号が読める。
-   ・飾りは userData.nameFixProp を付け、輪郭線の自動追加
-     (enhanceCharacterModel)を避けるため skipCharacterPolish も付ける。
-   読み込み順: models-food-glb.ts の後(index.html / character-check.html)。
+   ・ENEMY_TYPES の build / evolvedBuild を種族 idx で包む(名前文字列に
+     依存しないので、並行中の改名と競合しない)。
+   ・GLB素材モデル・手組みモデル・読み込み前フォールバックのどれが
+     返ってきても同じ装飾が付く。素材の骨・アニメーションには触らない。
+   ・数値・報酬・解放条件・技・捕獲ルール・セーブ形式は一切変えない。
+   ・丸い球状キャラに手足は付けない(羽・盾・剣・帽子等の記号のみ)。
+   ・ダークモンブランの目(ピンク 0xff5c8a)は色調整の対象から外す。
+     ボスの目を赤くするような変更もしない(黒い目は色調整を外す)。
+   ・装飾パーツには userData.nameFixProp と skipCharacterPolish を付け、
+     輪郭・影の自動後付け(enhanceCharacterModel)の対象から外す。
+   読み込み順: models-food-glb.ts(GLB差し替え)の後。
 ========================================================= */
 
-interface NameFixBox { w: number; h: number; d: number; cx: number; baseY: number; frontZ: number; topY: number }
-
-function nameFixMat(color: number, opts: { rough?: number; metal?: number; emissive?: number; opacity?: number } = {}): any {
-  const m = new THREE.MeshStandardMaterial({
-    color, flatShading: true, roughness: opts.rough ?? 0.55, metalness: opts.metal ?? 0.05,
-  });
-  if (opts.emissive != null) { m.emissive = new THREE.Color(opts.emissive); m.emissiveIntensity = 0.55; }
-  if (opts.opacity != null) { m.transparent = true; m.opacity = opts.opacity; }
-  return m;
+interface NameFixBox {
+  cx: number; cy: number; cz: number;
+  w: number; h: number; d: number;
+  front: number; top: number; bottom: number; left: number; right: number;
 }
 
-/** モデルの外接箱(モデル座標)。モデル自体の scale を割り戻して子座標に合わせる */
-function nameFixBox(model: any): NameFixBox {
-  const box = new THREE.Box3().setFromObject(model);
-  const sx = model.scale.x || 1, sy = model.scale.y || 1, sz = model.scale.z || 1;
-  const px = model.position.x || 0, py = model.position.y || 0, pz = model.position.z || 0;
-  const minX = (box.min.x - px) / sx, maxX = (box.max.x - px) / sx;
-  const minY = (box.min.y - py) / sy, maxY = (box.max.y - py) / sy;
-  const minZ = (box.min.z - pz) / sz, maxZ = (box.max.z - pz) / sz;
-  return {
-    w: Math.max(0.2, maxX - minX), h: Math.max(0.2, maxY - minY), d: Math.max(0.2, maxZ - minZ),
-    cx: (minX + maxX) / 2, baseY: minY, frontZ: maxZ, topY: maxY,
+/** 足元オーラ輪を除いた外接箱を、モデル直下のローカル座標で返す */
+function nameFixBox(g: any): NameFixBox {
+  const fallback: NameFixBox = {
+    cx: 0, cy: 0.7, cz: 0, w: 1.1, h: 1.4, d: 0.8,
+    front: 0.4, top: 1.4, bottom: 0, left: -0.55, right: 0.55,
   };
+  try {
+    if (!g || typeof THREE === 'undefined') return fallback;
+    g.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let found = false;
+    g.traverse((o: any) => {
+      if (!o || !o.isMesh || !o.geometry) return;
+      if (o.userData && (o.userData.isFootAuraRing || o.userData.nameFixProp)) return;
+      if (o.name === 'foot-aura-ring') return;
+      const b = new THREE.Box3().setFromObject(o);
+      if (!Number.isFinite(b.min.x + b.max.x + b.min.y + b.max.y)) return;
+      // 骨変形前の巨大な bind pose 箱(クラーケン等)は信用しない
+      if (b.max.x - b.min.x > 6 || b.max.y - b.min.y > 6 || b.max.z - b.min.z > 6) return;
+      box.union(b);
+      found = true;
+    });
+    if (!found || box.isEmpty()) return fallback;
+    const sx = Math.abs(g.scale.x) > 0.01 ? g.scale.x : 1;
+    const sy = Math.abs(g.scale.y) > 0.01 ? g.scale.y : 1;
+    const sz = Math.abs(g.scale.z) > 0.01 ? g.scale.z : 1;
+    const min = { x: box.min.x / sx, y: box.min.y / sy, z: box.min.z / sz };
+    const max = { x: box.max.x / sx, y: box.max.y / sy, z: box.max.z / sz };
+    const w = max.x - min.x, h = max.y - min.y, d = max.z - min.z;
+    if (!(w > 0.05 && h > 0.05 && d > 0.01) || w > 4 || h > 4) return fallback;
+    return {
+      cx: (min.x + max.x) / 2, cy: (min.y + max.y) / 2, cz: (min.z + max.z) / 2,
+      w, h, d, front: max.z, top: max.y, bottom: min.y, left: min.x, right: max.x,
+    };
+  } catch (_e) {
+    return fallback;
+  }
 }
 
-class NameFixPainter {
-  model: any; b: NameFixBox;
-  constructor(model: any) { this.model = model; this.b = nameFixBox(model); }
-  /** 正規化座標: x=-0.5..0.5(幅), y=0..1(高さ), z=前面からの奥行き(0=前面) */
-  pos(x: number, y: number, z: number): [number, number, number] {
-    return [this.b.cx + x * this.b.w, this.b.baseY + y * this.b.h, this.b.frontZ + z];
+function nameFixMat(color: number, opts: any = {}): any {
+  return new THREE.MeshStandardMaterial({
+    color, flatShading: true, roughness: opts.roughness != null ? opts.roughness : 0.65,
+    metalness: opts.metalness || 0,
+    transparent: !!opts.transparent, opacity: opts.opacity != null ? opts.opacity : 1,
+    emissive: opts.emissive || 0x000000,
+    emissiveIntensity: opts.emissiveIntensity || 0,
+  });
+}
+
+function nameFixAdd(g: any, kind: string, mesh: any, x: number, y: number, z: number,
+  scale?: [number, number, number], rot?: [number, number, number]): any {
+  mesh.position.set(x, y, z);
+  if (scale) mesh.scale.set(scale[0], scale[1], scale[2]);
+  if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
+  mesh.userData.nameFixProp = kind;
+  mesh.userData.skipCharacterPolish = true;
+  g.add(mesh);
+  return mesh;
+}
+const nfSphere = (g: any, kind: string, r: number, color: number, x: number, y: number, z: number,
+  scale?: [number, number, number], opts?: any) =>
+  nameFixAdd(g, kind, new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), nameFixMat(color, opts)), x, y, z, scale);
+const nfBox = (g: any, kind: string, w: number, h: number, d: number, color: number, x: number, y: number, z: number,
+  rot?: [number, number, number], opts?: any) =>
+  nameFixAdd(g, kind, new THREE.Mesh(new THREE.BoxGeometry(w, h, d), nameFixMat(color, opts)), x, y, z, undefined, rot);
+const nfCone = (g: any, kind: string, r: number, h: number, color: number, x: number, y: number, z: number,
+  rot?: [number, number, number], scale?: [number, number, number], opts?: any) =>
+  nameFixAdd(g, kind, new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), nameFixMat(color, opts)), x, y, z, scale, rot);
+const nfCyl = (g: any, kind: string, rt: number, rb: number, h: number, color: number, x: number, y: number, z: number,
+  rot?: [number, number, number], scale?: [number, number, number], opts?: any) =>
+  nameFixAdd(g, kind, new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 14), nameFixMat(color, opts)), x, y, z, scale, rot);
+const nfTorus = (g: any, kind: string, r: number, tube: number, color: number, x: number, y: number, z: number,
+  rot?: [number, number, number], scale?: [number, number, number], opts?: any, arc?: number) =>
+  nameFixAdd(g, kind, new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 24, arc), nameFixMat(color, opts)), x, y, z, scale, rot);
+
+/** 決定的な疑似乱数(撮影・テストで毎回同じ配置にする) */
+function nameFixRand(seed: number): () => number {
+  let s = (seed * 2654435761) >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+/** 斑点・粒を正面の表面へ散らす */
+function nameFixSpots(g: any, b: NameFixBox, kind: string, color: number, count: number, r: number,
+  seed: number, yLo = 0.15, yHi = 0.9, opts?: any): void {
+  const rand = nameFixRand(seed);
+  for (let i = 0; i < count; i++) {
+    const x = b.cx + (rand() * 2 - 1) * b.w * 0.36;
+    const y = b.bottom + b.h * (yLo + rand() * (yHi - yLo));
+    nfSphere(g, kind, r * (0.7 + rand() * 0.7), color, x, y, b.front - r * 0.4, [1.15, 0.85, 0.4], opts);
   }
-  add(mesh: any, x: number, y: number, z: number, prop: string): any {
-    mesh.position.set(...this.pos(x, y, z));
-    mesh.castShadow = true;
-    mesh.userData.skipCharacterPolish = true;
-    mesh.userData.nameFixProp = prop;
-    this.model.add(mesh);
-    return mesh;
-  }
-  ball(r: number, color: number, x: number, y: number, z: number, prop: string, scale?: [number, number, number]): any {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), nameFixMat(color));
-    if (scale) m.scale.set(...scale);
-    return this.add(m, x, y, z, prop);
-  }
-  box(w: number, h: number, d: number, color: number, x: number, y: number, z: number, prop: string, rotZ = 0): any {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), nameFixMat(color));
-    m.rotation.z = rotZ;
-    return this.add(m, x, y, z, prop);
-  }
-  cone(r: number, h: number, color: number, x: number, y: number, z: number, prop: string, rotZ = 0, rotX = 0): any {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10), nameFixMat(color));
-    m.rotation.z = rotZ; m.rotation.x = rotX;
-    return this.add(m, x, y, z, prop);
-  }
-  cyl(r1: number, r2: number, h: number, color: number, x: number, y: number, z: number, prop: string, rotZ = 0, rotX = 0): any {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 12), nameFixMat(color));
-    m.rotation.z = rotZ; m.rotation.x = rotX;
-    return this.add(m, x, y, z, prop);
-  }
-  torus(r: number, tube: number, color: number, x: number, y: number, z: number, prop: string, arc = Math.PI * 2, rotZ = 0): any {
-    const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 28, arc), nameFixMat(color));
-    m.rotation.z = rotZ;
-    return this.add(m, x, y, z, prop);
-  }
-  /** 正面の顔(目+口)。既存の顔が埋もれているキャラ用 */
-  face(y: number, z: number, eyeColor = 0x2a1c14, mouthColor = 0x7a3b2e, spread = 0.16): void {
-    const s = Math.min(this.b.w, this.b.h);
-    [-1, 1].forEach((side) => {
-      this.ball(s * 0.055, eyeColor, side * spread, y, z, 'faceEye', [0.85, 1.15, 0.45]);
-      this.ball(s * 0.018, 0xffffff, side * spread + 0.02, y + 0.03, z + 0.03, 'faceHighlight', [1, 1, 0.4]);
+}
+
+/**
+ * 材質色の調整。mul は RGB 倍率、lerpTo/lerpAmt は色への寄せ。
+ * 黒い目・ピンクの目・小さな飾り(ハイライト・頬・スプリンクル)は外す。
+ */
+function nameFixTint(g: any, mul: [number, number, number],
+  opts: { lerpTo?: number; lerpAmt?: number; emissive?: number; emissiveIntensity?: number; metalness?: number } = {}): void {
+  const target = opts.lerpTo != null ? new THREE.Color(opts.lerpTo) : null;
+  g.traverse((o: any) => {
+    if (!o || !o.isMesh || !o.material) return;
+    if (o.userData && (o.userData.isFootAuraRing || o.userData.nameFixProp)) return;
+    if (o.name === 'foot-aura-ring') return;
+    // 小さなパーツ(目・ハイライト・頬)は色を変えない
+    try {
+      if (o.geometry && o.geometry.boundingSphere === null) o.geometry.computeBoundingSphere();
+      const bs = o.geometry && o.geometry.boundingSphere;
+      const sc = Math.max(Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z));
+      if (bs && bs.radius * sc < 0.055) return;
+    } catch (_e) { /* 判定できなければ色調整する */ }
+    o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m: any) => {
+      if (!m.color) return;
+      const c = m.color;
+      const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+      const sat = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+      if (lum < 0.16 && sat < 0.09) return; // 黒い目・輪郭はそのまま(赤くしない)
+      // ダークモンブランのピンクの目(0xff5c8a)は絶対に変えない
+      if (c.r > 0.75 && c.g > 0.2 && c.g < 0.55 && c.b > 0.35 && c.b < 0.7 && c.r > c.b + 0.25) return;
+      c.setRGB(c.r * mul[0], c.g * mul[1], c.b * mul[2]);
+      if (target && opts.lerpAmt) c.lerp(target, opts.lerpAmt);
+      // 1を超えると getHex 等で色が化けるため上限で止める
+      c.setRGB(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b));
+      if (opts.emissive && m.emissive) {
+        m.emissive = new THREE.Color(opts.emissive);
+        m.emissiveIntensity = opts.emissiveIntensity || 0.25;
+      }
+      if (opts.metalness != null && typeof m.metalness === 'number') m.metalness = Math.max(m.metalness, opts.metalness);
     });
-    this.torus(s * 0.07, s * 0.014, mouthColor, 0, y - 0.13, z, 'faceMouth', Math.PI, Math.PI);
+  });
+}
+
+/* ---------- 共通の記号 ---------- */
+
+/** 黄金系: 金色へ寄せて金冠と星のきらめき */
+function nameFixGold(g: any, b: NameFixBox, crown = true): void {
+  nameFixTint(g, [1.45, 1.18, 0.5], { lerpTo: 0xf2c14e, lerpAmt: 0.38, metalness: 0.45, emissive: 0x664d08, emissiveIntensity: 0.35 });
+  if (crown) nameFixCrown(g, b, 'goldCrown', 0xf7c948);
+  const rand = nameFixRand(77);
+  for (let i = 0; i < 5; i++) {
+    const x = b.cx + (rand() * 2 - 1) * b.w * 0.55;
+    const y = b.bottom + b.h * (0.35 + rand() * 0.75);
+    nfCone(g, 'goldSparkle', 0.045, 0.16, 0xffe28a, x, y, b.front + 0.05, undefined, undefined,
+      { emissive: 0xffc93c, emissiveIntensity: 0.9, metalness: 0.4 });
   }
-  /** 将軍・元帥・大将の記号: 軍帽+肩章+勲章 */
-  generalGear(capColor: number, y = 1.0, stars = 1): void {
-    const s = Math.min(this.b.w, this.b.h);
-    const cap = this.cyl(s * 0.20, s * 0.23, s * 0.13, capColor, 0, y + 0.02, -this.b.d * 0.28, 'generalCap');
-    cap.scale.z = 0.85;
-    this.box(s * 0.42, s * 0.035, s * 0.16, 0x2a2a33, 0, y - 0.045, -this.b.d * 0.28 + s * 0.14, 'generalCapBrim');
-    for (let i = 0; i < stars; i++) {
-      this.ball(s * 0.032, 0xffd75e, (i - (stars - 1) / 2) * 0.09, y + 0.03, -this.b.d * 0.28 + s * 0.2, 'generalStar', [1, 1, 0.4]);
+}
+
+function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1): void {
+  const r = Math.min(b.w, b.h) * 0.2 * scale;
+  const y = b.top + r * 0.05;
+  nfCyl(g, kind, r, r * 1.08, r * 0.62, color, b.cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    nfCone(g, kind, r * 0.3, r * 0.85, color,
+      b.cx + Math.cos(a) * r * 0.82, y + r * 0.62, b.cz + Math.sin(a) * r * 0.82,
+      undefined, undefined, { metalness: 0.55, roughness: 0.3 });
+  }
+  nfSphere(g, kind, r * 0.3, 0xe83a5a, b.cx, y + r * 0.1, b.cz + r * 1.02, [1, 1, 0.5], { roughness: 0.25 });
+}
+
+/** 深海系: 暗い深海色へ寄せて泡と発光の粒 */
+function nameFixDeepSea(g: any, b: NameFixBox): void {
+  nameFixTint(g, [0.52, 0.7, 1.05], { lerpTo: 0x123a6e, lerpAmt: 0.42, emissive: 0x0a2a55, emissiveIntensity: 0.4 });
+  const rand = nameFixRand(31);
+  for (let i = 0; i < 7; i++) {
+    const x = b.cx + (rand() * 2 - 1) * b.w * 0.55;
+    const y = b.bottom + b.h * (0.2 + rand() * 0.95);
+    nfSphere(g, 'deepBubble', 0.035 + rand() * 0.045, 0xbfe6ff, x, y, b.front + 0.04, undefined,
+      { transparent: true, opacity: 0.55, roughness: 0.15, emissive: 0x2a6ab0, emissiveIntensity: 0.7 });
+  }
+  // 深海の発光粒(チョウチンアンコウの光のような青白い点)
+  nameFixSpots(g, b, 'deepGlow', 0x9fe8ff, 6, 0.03, 41, 0.2, 0.85,
+    { emissive: 0x4ac8ff, emissiveIntensity: 1.2, roughness: 0.2 });
+}
+
+/** 炎: 周囲に炎の舌 */
+function nameFixFlames(g: any, b: NameFixBox, count = 7): void {
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const x = b.left + b.w * (0.06 + t * 0.88);
+    const y = b.bottom + b.h * (0.55 + Math.sin(t * Math.PI) * 0.5);
+    nfCone(g, 'flame', 0.09, 0.34, 0xff7a26, x, y, b.cz - b.d * 0.18, [0, 0, (t - 0.5) * -0.7], undefined,
+      { emissive: 0xff5a00, emissiveIntensity: 0.95, roughness: 0.4 });
+    nfCone(g, 'flameCore', 0.05, 0.22, 0xffd23c, x, y - 0.03, b.cz - b.d * 0.1, [0, 0, (t - 0.5) * -0.7], undefined,
+      { emissive: 0xffb020, emissiveIntensity: 1.1, roughness: 0.4 });
+  }
+}
+
+/** 将軍の記号: 金の肩章+勲章。big は大将軍用の前立てと羽飾り */
+function nameFixGeneral(g: any, b: NameFixBox, big: boolean): void {
+  const sy = b.bottom + b.h * 0.72;
+  [-1, 1].forEach((side) => {
+    nfCyl(g, 'generalEpaulette', 0.13, 0.15, 0.06, 0xf2c14e,
+      b.cx + side * b.w * 0.46, sy, b.cz + b.d * 0.28, [0, 0, side * 0.25], undefined,
+      { metalness: 0.55, roughness: 0.3 });
+    for (let i = 0; i < 3; i++) {
+      nfCone(g, 'generalFringe', 0.03, 0.13, 0xe8a820,
+        b.cx + side * (b.w * 0.46 + (i - 1) * 0.07), sy - 0.1, b.cz + b.d * 0.08, [Math.PI, 0, 0]);
     }
+  });
+  // 胸の勲章
+  nfCyl(g, 'generalMedal', 0.085, 0.085, 0.04, 0xf7c948, b.cx, b.bottom + b.h * 0.52, b.front + 0.02,
+    [Math.PI / 2, 0, 0], undefined, { metalness: 0.6, roughness: 0.25 });
+  nfSphere(g, 'generalMedal', 0.04, 0xc22a3a, b.cx, b.bottom + b.h * 0.52, b.front + 0.05, [1, 1, 0.5]);
+  if (big) {
+    // 大将軍の前立て(金の三日月風の板)と赤い羽飾り
+    nfTorus(g, 'generalCrest', Math.min(b.w, b.h) * 0.33, 0.055, 0xf7c948,
+      b.cx, b.top + b.h * 0.14, b.cz, undefined, undefined, { metalness: 0.6, roughness: 0.25 }, Math.PI * 1.25);
+    nfCone(g, 'generalPlume', 0.09, 0.42, 0xc22a3a, b.cx, b.top + b.h * 0.16, b.cz - b.d * 0.12,
+      [0.35, 0, 0], [0.7, 1, 0.45]);
+    nfBox(g, 'generalTrim', b.w * 0.7, 0.07, 0.05, 0xf2c14e, b.cx, b.bottom + b.h * 0.3, b.front + 0.01,
+      undefined, { metalness: 0.55, roughness: 0.3 });
+  }
+}
+
+/** 目覚め: 太陽の光+ぱっちり目+鉢巻 */
+function nameFixAwake(g: any, b: NameFixBox): void {
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (0.08 + (i / 6) * 0.84);
+    const r = Math.max(b.w, b.h) * 0.62;
+    nfCone(g, 'awakeRay', 0.055, 0.3, 0xffc93c,
+      b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r * 0.85, b.cz - b.d * 0.3,
+      [0, 0, a - Math.PI / 2], undefined, { emissive: 0xffa500, emissiveIntensity: 0.8 });
+  }
+  // ぱっちり開いた目(白目+黒目)。眠そうな元の目の上へ重ねる
+  [-1, 1].forEach((side) => {
+    const ex = b.cx + side * b.w * 0.17;
+    const ey = b.bottom + b.h * 0.62;
+    nfSphere(g, 'awakeEye', 0.085, 0xffffff, ex, ey, b.front + 0.01, [1, 1.15, 0.45], { roughness: 0.25 });
+    nfSphere(g, 'awakeEye', 0.042, 0x1a1a22, ex, ey, b.front + 0.055, [1, 1.15, 0.5], { roughness: 0.25 });
+  });
+  nfBox(g, 'awakeBand', b.w * 0.62, 0.1, 0.06, 0xe83a3a, b.cx, b.bottom + b.h * 0.9, b.front - b.d * 0.08,
+    [0, 0, 0.04]);
+}
+
+/** 湯気: 白いもくもく */
+function nameFixSteam(g: any, b: NameFixBox): void {
+  [[-0.28, 0], [0, 0.16], [0.28, 0.02]].forEach(([fx, fy]) => {
+    for (let i = 0; i < 3; i++) {
+      nfSphere(g, 'steam', 0.09 + i * 0.025, 0xffffff,
+        b.cx + fx * b.w + Math.sin(i * 1.6) * 0.05,
+        b.top + 0.12 + fy + i * 0.17, b.cz,
+        [1, 0.8, 0.8], { transparent: true, opacity: 0.72 - i * 0.16, roughness: 1 });
+    }
+  });
+}
+
+/** 苺(大きめ): 赤い実+緑のへた */
+function nameFixStrawberry(g: any, kind: string, x: number, y: number, z: number, s: number): void {
+  nfCone(g, kind, 0.17 * s, 0.36 * s, 0xe61c3c, x, y, z, [Math.PI, 0, 0], undefined, { roughness: 0.35 });
+  nfSphere(g, kind, 0.165 * s, 0xf03050, x, y + 0.13 * s, z, [1, 0.75, 1], { roughness: 0.35 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    nfCone(g, kind, 0.05 * s, 0.16 * s, 0x2f9a3a,
+      x + Math.cos(a) * 0.1 * s, y + 0.26 * s, z + Math.sin(a) * 0.1 * s, [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9]);
+  }
+  const rand = nameFixRand(9);
+  for (let i = 0; i < 7; i++) {
+    nfSphere(g, kind, 0.018 * s, 0xffe8b0,
+      x + (rand() * 2 - 1) * 0.11 * s, y + (rand() * 0.3 - 0.12) * s, z + 0.14 * s, [1, 1.4, 0.5]);
+  }
+}
+
+/* ---------- 種族ごとの小修正(idx で引く) ---------- */
+
+type NameFixFn = (g: any, b: NameFixBox, evolved: boolean) => void;
+
+const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
+  // チョコドロップ: しずくの尖り。ビターは濃く
+  0: (g, b, ev) => {
+    if (ev) nameFixTint(g, [0.55, 0.46, 0.42], { lerpTo: 0x2a1408, lerpAmt: 0.3 });
+    nfCone(g, 'chocoDropTip', 0.13, 0.34, ev ? 0x2a1408 : 0x4a2c17,
+      b.cx + b.w * 0.18, b.top + 0.08, b.cz, [0, 0, -0.25], undefined, { roughness: 0.35 });
+  },
+  // ドーナツリング: 正面から輪(穴)が読める立ちドーナツ+アツアツは湯気
+  2: (g, b, ev) => {
+    const r = Math.max(b.w, b.h) * 0.23;
+    const y = b.top + r * 0.72;
+    nfTorus(g, 'donutRingFront', r, r * 0.42, ev ? 0xf28a5a : 0xe8a0c0, b.cx, y, b.cz, undefined, undefined, { roughness: 0.5 });
+    nfTorus(g, 'donutRingFront', r * 0.98, r * 0.2, 0xfff0f6, b.cx, y + r * 0.16, b.cz + r * 0.18, undefined, undefined, { roughness: 0.45 });
+    const cols = [0xffe45e, 0x5ed6ff, 0x7bd67a, 0xff6f91];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      nfBox(g, 'donutSprinkle', 0.09, 0.03, 0.03, cols[i % 4],
+        b.cx + Math.cos(a) * r, y + Math.sin(a) * r, b.cz + r * 0.42, [0, 0, a + 0.6]);
+    }
+    if (ev) nameFixSteam(g, { ...b, top: y + r * 1.1 });
+  },
+  // いちごタルト姫: 大きな苺と姫のティアラ。ダブルは苺2つ
+  3: (g, b, ev) => {
+    if (ev) {
+      nameFixStrawberry(g, 'tartBerry', b.cx - b.w * 0.24, b.top - 0.02, b.cz, 1.25);
+      nameFixStrawberry(g, 'tartBerry', b.cx + b.w * 0.24, b.top - 0.02, b.cz, 1.25);
+    } else {
+      nameFixStrawberry(g, 'tartBerry', b.cx, b.top + 0.02, b.cz, 1.45);
+    }
+    nfTorus(g, 'tartTiara', Math.min(b.w, b.h) * 0.2, 0.035, 0xf7c948,
+      b.cx, b.top - b.h * 0.2, b.front - b.d * 0.08, [0.25, 0, 0], undefined,
+      { metalness: 0.6, roughness: 0.25 }, Math.PI);
+    nfSphere(g, 'tartTiara', 0.05, 0xff5c8a, b.cx, b.top - b.h * 0.02, b.front - b.d * 0.06, [1, 1.3, 0.6]);
+  },
+  // 抹茶ロール: 渦を強く。特濃は濃い緑
+  4: (g, b, ev) => {
+    if (ev) nameFixTint(g, [0.5, 0.78, 0.5], { lerpTo: 0x1e4a22, lerpAmt: 0.35 });
+    const z = b.front - b.d * 0.22;
+    const cy = b.bottom + b.h * 0.52;
+    [[0.36, ev ? 0x1e4a22 : 0x2f5a28], [0.27, 0xfff6e0], [0.18, ev ? 0x1e4a22 : 0x3a6e32], [0.09, 0xfff6e0]]
+      .forEach(([fr, col]) => {
+        nfTorus(g, 'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038, col as number, b.cx, cy, z);
+      });
+  },
+  // たい焼き忍者: 鉢巻。特上は金の鉢巻+星
+  7: (g, b, ev) => {
+    const hx = b.cx + b.w * 0.27; // 頭側(GLB素材は右が頭)
+    const hy = b.bottom + b.h * 0.72;
+    nfTorus(g, 'taiyakiHachimaki', b.h * 0.42, 0.08, ev ? 0xf2c14e : 0xc22a3a,
+      hx, b.cy, b.cz, [0, Math.PI / 2, 0], [0.68, 1, 1],
+      ev ? { metalness: 0.5, roughness: 0.35 } : undefined);
+    nfCyl(g, 'taiyakiHachimaki', 0.09, 0.09, 0.04, 0xffffff, hx, b.top - b.h * 0.12, b.front - b.d * 0.18, [Math.PI / 2, 0, 0]);
+    nfSphere(g, 'taiyakiHachimaki', 0.045, ev ? 0xf2c14e : 0xc22a3a, hx, b.top - b.h * 0.12, b.front - b.d * 0.14, [1, 1, 0.5]);
+    // 結び目の垂れ
+    [-0.06, 0.08].forEach((dx, i) => {
+      nfBox(g, 'taiyakiHachimaki', 0.09, 0.34, 0.03, ev ? 0xf2c14e : 0xc22a3a,
+        hx + b.w * 0.3 + dx, hy - 0.12, b.cz - b.d * 0.1, [0, 0, i === 0 ? 0.35 : -0.2]);
+    });
+    if (ev) nfCone(g, 'taiyakiStar', 0.07, 0.2, 0xffe28a, hx, b.top + 0.22, b.cz, undefined, undefined,
+      { emissive: 0xffc93c, emissiveIntensity: 0.8, metalness: 0.5 });
+  },
+  // 羊羹将軍 / 大将軍羊羹
+  9: (g, b, ev) => { nameFixGeneral(g, b, ev); if (ev) nameFixTint(g, [1.1, 0.95, 1.0]); },
+  // いちごスライム: 完熟は濃い赤
+  10: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [1.12, 0.52, 0.58], { lerpTo: 0xb01030, lerpAmt: 0.3, emissive: 0x550010, emissiveIntensity: 0.3 });
+    nameFixSpots(g, b, 'ripeSeed', 0xffe8b0, 8, 0.025, 13, 0.25, 0.8);
+  },
+  // パイナップル鎧武者: 黄金武者は金色
+  11: (g, b, ev) => { if (ev) nameFixGold(g, b); },
+  // ぶどう妖精トリオ / マスカット: 羽と杖
+  12: (g, b, ev) => {
     [-1, 1].forEach((side) => {
-      const ep = this.box(s * 0.2, s * 0.045, s * 0.14, 0xf2c14e, side * 0.42, y - 0.16, -this.b.d * 0.3, 'epaulette', side * -0.18);
-      ep.material = nameFixMat(0xf2c14e, { metal: 0.5, rough: 0.35 });
       for (let i = 0; i < 3; i++) {
-        this.cyl(s * 0.012, s * 0.012, s * 0.09, 0xf2c14e, side * (0.42 + (i - 1) * 0.045), y - 0.23, -this.b.d * 0.3, 'epauletteFringe');
+        nfSphere(g, 'grapeWing', 0.2 - i * 0.035, ev ? 0xd8f4c8 : 0xe6dcff,
+          b.cx + side * (b.w * 0.52 + i * 0.09),
+          b.bottom + b.h * (0.78 - i * 0.16), b.cz - b.d * 0.32,
+          [1.5, 0.55, 0.22], { transparent: true, opacity: 0.85, roughness: 0.3, emissive: ev ? 0x3a6e2a : 0x4a2a7a, emissiveIntensity: 0.35 });
       }
     });
-    const medal = this.cyl(s * 0.055, s * 0.055, s * 0.025, 0xffd75e, 0.17, y - 0.34, 0.02, 'medal', 0, Math.PI / 2);
-    medal.material = nameFixMat(0xffd75e, { metal: 0.6, rough: 0.3 });
-    this.box(s * 0.05, s * 0.1, s * 0.02, 0xc23b4e, 0.17, y - 0.25, 0.01, 'medalRibbon');
-  }
-  /** 王冠(大きめ) */
-  crown(y = 1.02, r = 0.24): void {
-    const s = Math.min(this.b.w, this.b.h);
-    const gold = nameFixMat(0xf2c14e, { metal: 0.55, rough: 0.32 });
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(s * r, s * r * 1.05, s * 0.13, 18, 1, true), gold);
-    this.add(band, 0, y, -this.b.d * 0.3, 'crownBand');
+    // 星の杖
+    nfCyl(g, 'grapeWand', 0.025, 0.025, 0.55, 0x8a5a2e, b.right + 0.08, b.bottom + b.h * 0.55, b.front - 0.05, [0, 0, -0.35]);
+    nfCone(g, 'grapeWand', 0.09, 0.26, 0xffe28a, b.right + 0.18, b.bottom + b.h * 0.55 + 0.32, b.front - 0.05,
+      undefined, undefined, { emissive: 0xffc93c, emissiveIntensity: 0.9 });
+  },
+  // マスクメロン将軍 / 大将軍
+  13: (g, b, ev) => nameFixGeneral(g, b, ev),
+  // カニマン: ビッグクローは大きな爪
+  14: (g, b, ev) => {
+    if (!ev) return;
+    [-1, 1].forEach((side) => {
+      nfSphere(g, 'bigClaw', 0.24, 0xd94a2a, b.cx + side * b.w * 0.58, b.bottom + b.h * 0.62, b.cz + b.d * 0.1, [1, 1.25, 0.8]);
+      nfCone(g, 'bigClaw', 0.13, 0.34, 0xe85a35, b.cx + side * b.w * 0.66, b.bottom + b.h * 0.85, b.cz + b.d * 0.1,
+        [0, 0, side * -0.5]);
+    });
+  },
+  // ケガ二マン: 包帯を正面へ。大将軍は将軍の記号
+  15: (g, b, ev) => {
+    const y = b.bottom + b.h * 0.55;
+    nfBox(g, 'keganiBandage', b.w * 0.4, 0.12, 0.05, 0xfff6e8, b.cx, y, b.front + 0.01, [0, 0, 0.28]);
+    nfBox(g, 'keganiBandage', b.w * 0.4, 0.12, 0.05, 0xf2e4cc, b.cx, y, b.front + 0.02, [0, 0, -0.28]);
+    nfBox(g, 'keganiBandage', 0.16, 0.05, 0.03, 0xc22a3a, b.cx, y, b.front + 0.06);
+    nfBox(g, 'keganiBandage', 0.05, 0.16, 0.03, 0xc22a3a, b.cx, y, b.front + 0.06);
+    if (ev) nameFixGeneral(g, b, true);
+  },
+  // 海の精霊: 深海の精霊は深海色
+  17: (g, b, ev) => { if (ev) nameFixDeepSea(g, b); },
+  // たこやきボンバー: 特製は金の帯と星の串
+  19: (g, b, ev) => {
+    if (!ev) return;
+    nfBox(g, 'takoyakiTokusei', b.w * 0.92, 0.12, 0.05, 0xf2c14e, b.cx, b.bottom + b.h * 0.32, b.front + 0.01,
+      undefined, { metalness: 0.55, roughness: 0.3 });
+    [-0.25, 0.25].forEach((fx) => {
+      nfCyl(g, 'takoyakiTokusei', 0.02, 0.02, 0.5, 0xd9a05b, b.cx + fx * b.w, b.top + 0.18, b.cz, [0, 0, fx * 0.8]);
+      nfCone(g, 'takoyakiTokusei', 0.07, 0.2, 0xffe28a, b.cx + fx * b.w * 1.25, b.top + 0.48, b.cz,
+        undefined, undefined, { emissive: 0xffc93c, emissiveIntensity: 0.85, metalness: 0.5 });
+    });
+  },
+  // まぐろ一太刀: 本まぐろは霜降り
+  20: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [1.05, 0.72, 0.78], { lerpTo: 0x9a1830, lerpAmt: 0.22 });
+    for (let i = 0; i < 5; i++) {
+      nfBox(g, 'maguroMarbling', b.w * 0.34, 0.035, 0.03, 0xfff0f2,
+        b.cx, b.bottom + b.h * (0.28 + i * 0.15), b.front + 0.01, [0, 0, 0.5]);
+    }
+  },
+  // えびフライ兵士: 尾を大きく
+  21: (g, b, ev) => {
+    const s = ev ? 1.35 : 1;
+    for (let i = -1; i <= 1; i++) {
+      nfCone(g, 'ebiTail', 0.13 * s, 0.44 * s, 0xe85a35,
+        b.right + 0.1 * s, b.bottom + b.h * 0.55 + i * 0.14 * s, b.cz,
+        [0, 0, -Math.PI / 2 + i * 0.55], [1, 1, 0.45]);
+    }
+    nfSphere(g, 'ebiTail', 0.12 * s, 0xf2784a, b.right - 0.02, b.bottom + b.h * 0.55, b.cz, [1, 1, 0.7]);
+  },
+  // うに大王: 深海は深海色+王冠
+  23: (g, b, ev) => { if (ev) { nameFixDeepSea(g, b); nameFixCrown(g, b, 'uniCrown', 0xf7c948, 0.85); } },
+  // ハンバーグ小僧: チーズインはチーズのとろけ
+  24: (g, b, ev) => {
+    if (!ev) return;
+    nfBox(g, 'cheeseIn', b.w * 0.78, 0.09, 0.06, 0xffc93c, b.cx, b.bottom + b.h * 0.56, b.front - b.d * 0.12,
+      [0.15, 0, 0.03], { roughness: 0.4, emissive: 0x664d08, emissiveIntensity: 0.3 });
+    const rand = nameFixRand(24);
+    for (let i = 0; i < 6; i++) {
+      const x = b.cx + (rand() * 2 - 1) * b.w * 0.34;
+      const len = 0.16 + rand() * 0.22;
+      nfCone(g, 'cheeseIn', 0.055, len, 0xffd23c, x, b.bottom + b.h * 0.56 - len / 2, b.front + 0.01,
+        [Math.PI, 0, 0], undefined, { roughness: 0.4 });
+    }
+    // 上に溶けたチーズの山
+    nfSphere(g, 'cheeseIn', Math.min(b.w, b.h) * 0.3, 0xffc93c, b.cx, b.bottom + b.h * 0.62, b.cz, [1.25, 0.42, 1.1], { roughness: 0.4 });
+  },
+  // ぎょうざ忍者: ひだを強く
+  25: (g, b, ev) => {
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const x = b.left + b.w * (0.1 + t * 0.8);
+      const y = b.bottom + b.h * (ev ? 0.66 : 0.97) - Math.abs(t - 0.5) * b.h * 0.3;
+      nfSphere(g, 'gyozaPleat', 0.085, i % 2 ? 0xf7e3bc : 0xe8c890, x, y, b.cz + b.d * 0.12, [0.75, 1.15, 0.9],
+        { roughness: 0.55 });
+    }
+  },
+  // ニワトリ番長: 骨付き進化形に骨(GLB版に既にある場合は足さない)
+  26: (g, b, ev) => {
+    if (!ev) return;
+    let hasBone = false;
+    g.traverse((o: any) => { if (o.userData && o.userData.banchoProp === 'bone') hasBone = true; });
+    if (hasBone) return;
+    const bx = b.right + 0.06, by = b.bottom + b.h * 0.72;
+    nfCyl(g, 'chickenBone', 0.04, 0.04, 0.42, 0xf7f1de, bx, by, b.cz + b.d * 0.15, [0, 0, -0.7]);
+    [[-0.15, 0.15], [0.15, -0.15]].forEach(([dx, dy]) => {
+      [-0.05, 0.05].forEach((off) => {
+        nfSphere(g, 'chickenBone', 0.065, 0xf7f1de, bx + dx + off, by + dy, b.cz + b.d * 0.15);
+      });
+    });
+  },
+  // 溶岩ステーキ王: 灼熱は炎と溶岩のひび
+  29: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [1.3, 0.72, 0.6], { lerpTo: 0x8a2408, lerpAmt: 0.3, emissive: 0x661a00, emissiveIntensity: 0.45 });
+    nameFixFlames(g, b, 8);
+    for (let i = 0; i < 4; i++) {
+      nfBox(g, 'lavaCrack', b.w * (0.3 + i * 0.08), 0.04, 0.03, 0xff8a26,
+        b.cx + (i - 1.5) * b.w * 0.14, b.bottom + b.h * (0.3 + i * 0.14), b.front + 0.01, [0, 0, i % 2 ? 0.5 : -0.4],
+        { emissive: 0xff5a00, emissiveIntensity: 1.2 });
+    }
+  },
+  // メロンパンぼうや: 格子模様
+  31: (g, b) => {
+    const z = b.front - b.d * 0.38;
+    for (let i = -2; i <= 2; i++) {
+      const len = b.h * (0.66 - Math.abs(i) * 0.11);
+      nfBox(g, 'melonpanLattice', 0.035, len, 0.035, 0xc99858, b.cx + i * b.w * 0.14, b.cy + b.h * 0.04, z, [0, 0, 0.6]);
+      nfBox(g, 'melonpanLattice', 0.035, len, 0.035, 0xc99858, b.cx + i * b.w * 0.14, b.cy + b.h * 0.04, z, [0, 0, -0.6]);
+    }
+  },
+  // あんぱん地蔵: 胡麻と光背
+  32: (g, b, ev) => {
+    nfTorus(g, 'anpanHalo', Math.min(b.w, b.h) * (ev ? 0.42 : 0.38), 0.045, 0xf7d774,
+      b.cx, b.top - b.h * 0.08, b.cz - b.d * 0.45, undefined, undefined,
+      { emissive: 0xcc9922, emissiveIntensity: 0.55, metalness: 0.4 });
+    nameFixSpots(g, b, 'anpanSesame', 0xfff2d8, 9, 0.028, 32, 0.55, 0.95);
+  },
+  // プレッツェルの騎士: 盾と剣。岩塩は塩粒
+  34: (g, b, ev) => {
+    // 盾(左前)
+    const sx = b.left - 0.05, sy = b.bottom + b.h * 0.48;
+    nfCyl(g, 'pretzelShield', 0.3, 0.3, 0.07, ev ? 0xf2c14e : 0x8a9ab0, sx, sy, b.front - 0.08,
+      [Math.PI / 2, 0, 0], [0.85, 1, 1.15], { metalness: 0.6, roughness: 0.3 });
+    nfSphere(g, 'pretzelShield', 0.11, ev ? 0xffffff : 0xc22a3a, sx, sy, b.front - 0.02, [1, 1, 0.45],
+      { metalness: 0.4, roughness: 0.3 });
+    nfBox(g, 'pretzelShield', 0.07, 0.44, 0.03, 0xf7f2e8, sx, sy, b.front - 0.01);
+    nfBox(g, 'pretzelShield', 0.36, 0.07, 0.03, 0xf7f2e8, sx, sy + 0.06, b.front - 0.01);
+    // 剣(右前)
+    const kx = b.right + 0.12;
+    nfBox(g, 'pretzelSword', 0.09, 0.62, 0.035, 0xd8e2ee, kx, b.bottom + b.h * 0.72, b.front - 0.1,
+      [0, 0, -0.28], { metalness: 0.75, roughness: 0.22 });
+    nfCone(g, 'pretzelSword', 0.065, 0.2, 0xd8e2ee, kx + 0.1, b.bottom + b.h * 0.72 + 0.4, b.front - 0.1,
+      [0, 0, -0.28], [1, 1, 0.4], { metalness: 0.75, roughness: 0.22 });
+    nfBox(g, 'pretzelSword', 0.3, 0.06, 0.06, 0xf2c14e, kx - 0.09, b.bottom + b.h * 0.72 - 0.32, b.front - 0.1,
+      [0, 0, -0.28], { metalness: 0.6, roughness: 0.3 });
+    nfCyl(g, 'pretzelSword', 0.04, 0.04, 0.22, 0x6b3a1f, kx - 0.14, b.bottom + b.h * 0.72 - 0.45, b.front - 0.1, [0, 0, -0.28]);
+    if (ev) {
+      // 岩塩の粒(白い結晶)
+      const rand = nameFixRand(34);
+      for (let i = 0; i < 14; i++) {
+        const x = b.cx + (rand() * 2 - 1) * b.w * 0.4;
+        const y = b.bottom + b.h * (0.2 + rand() * 0.7);
+        nameFixAdd(g, 'pretzelSalt',
+          new THREE.Mesh(new THREE.OctahedronGeometry(0.04 + rand() * 0.03), nameFixMat(0xffffff, { roughness: 0.25 })),
+          x, y, b.front + 0.01, undefined, [rand() * 3, rand() * 3, 0]);
+      }
+    }
+  },
+  // 大あくびフランスパン将軍: 目覚めは目覚めた表情
+  35: (g, b, ev) => { if (ev) nameFixAwake(g, b); },
+  // カニ衛兵隊長: 精鋭は金の山形と星
+  36: (g, b, ev) => { if (ev) nameFixElite(g, b); },
+  37: (g, b, ev) => { if (ev) nameFixElite(g, b); },
+  38: (g, b, ev) => { if (ev) nameFixElite(g, b); },
+  // カニロード: 真紅は赤く
+  39: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [1.5, 0.55, 0.6], { lerpTo: 0xc21030, lerpAmt: 0.42, emissive: 0x550010, emissiveIntensity: 0.35 });
+  },
+  // おにぎりロード: 黄金は金色
+  40: (g, b, ev) => { if (ev) nameFixGold(g, b); },
+  // マロンライダー: 黄金は金色
+  41: (g, b, ev) => { if (ev) nameFixGold(g, b); },
+  // ダークモンブラン: 真夜中はより暗く+星と月(目はピンクのまま)
+  42: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [0.5, 0.52, 0.78], { lerpTo: 0x14102e, lerpAmt: 0.4, emissive: 0x0a0a2e, emissiveIntensity: 0.4 });
+    nfTorus(g, 'midnightMoon', 0.17, 0.055, 0xffe9a8, b.right + 0.05, b.top + 0.18, b.cz,
+      [0, 0, 0.7], undefined, { emissive: 0xccaa33, emissiveIntensity: 0.7 }, Math.PI * 1.35);
+    const rand = nameFixRand(42);
+    for (let i = 0; i < 7; i++) {
+      nfCone(g, 'midnightStar', 0.04, 0.15, 0xfff2c8,
+        b.cx + (rand() * 2 - 1) * b.w * 0.6, b.bottom + b.h * (0.45 + rand() * 0.7), b.cz - b.d * 0.2,
+        undefined, undefined, { emissive: 0xffd774, emissiveIntensity: 1 });
+    }
+  },
+  // いちごかき氷の精: 器と氷の山とシロップ
+  43: (g, b) => {
+    // 器(下部を包むガラスの器)
+    nfCyl(g, 'kakigoriBowl', b.w * 0.52, b.w * 0.3, b.h * 0.34, 0x9fd8f2,
+      b.cx, b.bottom + b.h * 0.17, b.cz, undefined, undefined,
+      { transparent: true, opacity: 0.75, roughness: 0.2 });
+    nfTorus(g, 'kakigoriBowl', b.w * 0.52, 0.04, 0xe8f6ff, b.cx, b.bottom + b.h * 0.34, b.cz,
+      [Math.PI / 2, 0, 0], undefined, { roughness: 0.25 });
+    nfCyl(g, 'kakigoriBowl', b.w * 0.3, b.w * 0.34, 0.07, 0x6ab8dd, b.cx, b.bottom + 0.035, b.cz);
+    // 氷の山(白い削り氷の盛り)
+    nfSphere(g, 'kakigoriIce', b.w * 0.42, 0xffffff, b.cx, b.top - b.h * 0.1, b.cz, [1, 0.72, 1], { roughness: 0.9 });
+    nfSphere(g, 'kakigoriIce', b.w * 0.3, 0xfff6fa, b.cx, b.top + b.h * 0.08, b.cz, [1, 0.8, 1], { roughness: 0.9 });
+    // いちごシロップの垂れ
+    nfSphere(g, 'kakigoriSyrup', b.w * 0.32, 0xf03060, b.cx, b.top + b.h * 0.1, b.cz, [1, 0.5, 1], { roughness: 0.35 });
+    const rand = nameFixRand(43);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rand() * 0.4;
+      const len = 0.18 + rand() * 0.2;
+      nfCone(g, 'kakigoriSyrup', 0.06, len, 0xf03060,
+        b.cx + Math.cos(a) * b.w * 0.36, b.top - len / 2, b.cz + Math.sin(a) * b.w * 0.36,
+        [Math.PI, 0, 0], undefined, { roughness: 0.35 });
+    }
+    nameFixStrawberry(g, 'kakigoriBerry', b.cx + b.w * 0.2, b.top + b.h * 0.22, b.cz, 0.8);
+    // スプーン
+    nfCyl(g, 'kakigoriSpoon', 0.025, 0.025, 0.55, 0xd8e2ee, b.right + 0.05, b.top - 0.05, b.cz + b.d * 0.15,
+      [0, 0, -0.5], undefined, { metalness: 0.7, roughness: 0.25 });
+    nfSphere(g, 'kakigoriSpoon', 0.09, 0xd8e2ee, b.right + 0.19, b.top + 0.2, b.cz + b.d * 0.15, [1, 1.3, 0.35],
+      { metalness: 0.7, roughness: 0.25 });
+  },
+  // ソフトクリーム(改名担当が「精」にする): 溶けかけ表現だけ任意で追加
+  44: (g, b) => {
+    const rand = nameFixRand(44);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.5;
+      const len = 0.16 + rand() * 0.18;
+      nfCone(g, 'softMelt', 0.055, len, 0xfff6e8,
+        b.cx + Math.cos(a) * b.w * 0.34, b.bottom + b.h * 0.62 - len / 2, b.cz + Math.sin(a) * b.w * 0.34,
+        [Math.PI, 0, 0], undefined, { roughness: 0.45 });
+    }
+    nfCyl(g, 'softMelt', b.w * 0.42, b.w * 0.48, 0.045, 0xfff1d6, b.cx, b.bottom + 0.025, b.cz, undefined, undefined,
+      { roughness: 0.4 });
+  },
+  // 干し柿ゴーレム: しわと白い粉
+  46: (g, b) => {
+    for (let i = 0; i < 4; i++) {
+      nfTorus(g, 'hoshigakiWrinkle', b.w * (0.3 - i * 0.035), 0.028, 0x8a4a1a,
+        b.cx, b.bottom + b.h * (0.32 + i * 0.16), b.front - b.d * 0.14, [0.25, 0, 0], [1, 0.55, 0.6]);
+    }
+    nameFixSpots(g, b, 'hoshigakiPowder', 0xfff6e8, 12, 0.04, 46, 0.2, 0.9, { roughness: 1 });
+  },
+  // するめん: 平たく乾いた色
+  47: (g, b) => {
+    g.scale.z *= 0.55;
+    g.scale.x *= 1.12;
+    nameFixTint(g, [1.05, 0.88, 0.72], { lerpTo: 0xc8a878, lerpAmt: 0.35 });
+    for (let i = 0; i < 4; i++) {
+      nfBox(g, 'surumenStripe', b.w * 0.55, 0.035, 0.03, 0xa87a4e,
+        b.cx, b.bottom + b.h * (0.3 + i * 0.15), b.front * 0.55 + 0.02, [0, 0, i % 2 ? 0.12 : -0.12]);
+    }
+  },
+  // 高野豆腐将軍: 将軍の記号
+  48: (g, b) => nameFixGeneral(g, b, false),
+  // 杏仁豆腐の精: 器と杏仁の粒
+  49: (g, b) => {
+    nfCyl(g, 'anninBowl', b.w * 0.63, b.w * 0.38, b.h * 0.38, 0x7ab8d8,
+      b.cx, b.bottom + b.h * 0.19, b.cz, undefined, undefined, { roughness: 0.35 });
+    nfTorus(g, 'anninBowl', b.w * 0.63, 0.045, 0xe8f6ff, b.cx, b.bottom + b.h * 0.38, b.cz, [Math.PI / 2, 0, 0]);
+    nfCyl(g, 'anninBowl', b.w * 0.32, b.w * 0.36, 0.07, 0x5a98bc, b.cx, b.bottom + 0.035, b.cz);
+    // 杏仁の粒(上の面に)
+    const rand = nameFixRand(49);
+    for (let i = 0; i < 6; i++) {
+      nfSphere(g, 'anninGrain', 0.09, 0xf2e0c0,
+        b.cx + (rand() * 2 - 1) * b.w * 0.3, b.top + 0.02, b.cz + (rand() * 2 - 1) * b.d * 0.25,
+        [1.5, 0.55, 0.9], { roughness: 0.5 });
+    }
+    // クコの実
+    nfSphere(g, 'anninGrain', 0.06, 0xe83a3a, b.cx, b.top + 0.06, b.cz, [1, 1.35, 1], { roughness: 0.35 });
+  },
+  // 小籠包ボム: 導火線と火花
+  50: (g, b) => {
+    // ひだの寄せ目
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.17, 8), gold);
-      spike.position.set(
-        this.b.cx + Math.sin(a) * s * r,
-        this.b.baseY + (y + 0.09) * this.b.h,
-        this.b.frontZ - this.b.d * 0.3 + Math.cos(a) * s * r,
-      );
-      spike.castShadow = true;
-      spike.userData.skipCharacterPolish = true;
-      spike.userData.nameFixProp = 'crownSpike';
-      this.model.add(spike);
+      nfSphere(g, 'xiaolongbaoPleat', 0.07, 0xf7e8cc,
+        b.cx + Math.cos(a) * b.w * 0.16, b.top - 0.03, b.cz + Math.sin(a) * b.w * 0.16, [1, 0.8, 1]);
     }
-    this.ball(s * 0.045, 0xe84a5f, 0, y, -this.b.d * 0.3 + s * r, 'crownGem', [1, 1.25, 0.5]);
-  }
-  /** カニの爪(左右)+脚+目玉。器・舟に見える体へ輪郭を出す */
-  crabParts(clawColor: number, legColor: number): void {
-    const s = Math.min(this.b.w, this.b.h);
-    [-1, 1].forEach((side) => {
-      // 腕の付け根から前に出す大きな爪(上下2枚)
-      this.cyl(s * 0.05, s * 0.07, s * 0.34, legColor, side * 0.44, 0.42, -this.b.d * 0.18, 'crabArm', side * 1.05);
-      const claw = this.ball(s * 0.17, clawColor, side * 0.56, 0.46, -this.b.d * 0.05, 'crabClaw', [1.05, 0.9, 0.75]);
-      claw.rotation.z = side * -0.35;
-      const pincer = this.cone(s * 0.09, s * 0.24, clawColor, side * 0.62, 0.62, -this.b.d * 0.05, 'crabPincer', side * -0.7);
-      pincer.scale.z = 0.6;
-      const pincer2 = this.cone(s * 0.07, s * 0.19, clawColor, side * 0.5, 0.63, -this.b.d * 0.05, 'crabPincer', side * 0.45);
-      pincer2.scale.z = 0.6;
-      // 脚3本(横へ張り出す)
-      for (let i = 0; i < 3; i++) {
-        this.cyl(s * 0.028, s * 0.02, s * 0.4, legColor, side * 0.52, 0.3 - i * 0.1, -this.b.d * (0.25 + i * 0.16), 'crabLeg', side * (0.85 + i * 0.18));
+    // 導火線(曲がった紐)
+    const pts: Array<[number, number, number]> = [
+      [b.cx, b.top + 0.02, b.cz],
+      [b.cx + 0.08, b.top + 0.18, b.cz],
+      [b.cx + 0.2, b.top + 0.3, b.cz],
+      [b.cx + 0.34, b.top + 0.34, b.cz],
+    ];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, y1, z1] = pts[i], [x2, y2, z2] = pts[i + 1];
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      nfCyl(g, 'xiaolongbaoFuse', 0.028, 0.028, len, 0x8a6a3a,
+        (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, [0, 0, Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2]);
+    }
+    // 火花
+    const [fx, fy, fz] = pts[pts.length - 1];
+    nfSphere(g, 'xiaolongbaoSpark', 0.07, 0xffd23c, fx + 0.05, fy + 0.04, fz, undefined,
+      { emissive: 0xffa500, emissiveIntensity: 1.4, roughness: 0.3 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      nfCone(g, 'xiaolongbaoSpark', 0.03, 0.16, 0xff8a26,
+        fx + 0.05 + Math.cos(a) * 0.11, fy + 0.04 + Math.sin(a) * 0.11, fz, [0, 0, a - Math.PI / 2], undefined,
+        { emissive: 0xff5a00, emissiveIntensity: 1.2 });
+    }
+  },
+  // 麹の精: 米粒の集まり
+  55: (g, b) => {
+    const rand = nameFixRand(55);
+    for (let i = 0; i < 26; i++) {
+      const a = rand() * Math.PI * 2;
+      const yy = 0.2 + rand() * 0.72;
+      const rr = b.w * 0.42 * Math.sin(Math.PI * Math.min(1, yy + 0.15));
+      nfSphere(g, 'kojiGrain', 0.055, i % 3 ? 0xfffaf0 : 0xf2e8cc,
+        b.cx + Math.cos(a) * rr, b.bottom + b.h * yy, b.cz + Math.sin(a) * rr * 0.85,
+        [1.7, 0.75, 0.9], { roughness: 0.85 });
+    }
+  },
+  // カビパン海賊: 眼帯
+  56: (g, b) => {
+    const ex = b.cx + b.w * 0.19, ey = b.bottom + b.h * 0.6;
+    nfCyl(g, 'pirateEyepatch', b.w * 0.13, b.w * 0.13, 0.05, 0x1a1a22, ex, ey, b.front + 0.02,
+      [Math.PI / 2, 0, 0], undefined, { roughness: 0.6 });
+    nfBox(g, 'pirateEyepatch', b.w * 0.88, 0.055, 0.04, 0x1a1a22, b.cx, ey + b.h * 0.1, b.front - b.d * 0.05,
+      [0, 0, 0.42]);
+    nfSphere(g, 'pirateEyepatch', 0.04, 0xffffff, ex, ey, b.front + 0.055, [1, 1, 0.5]);
+  },
+  // カビみかん砲手: 大砲を大きく正面へ
+  57: (g, b) => {
+    const cx = b.cx + b.w * 0.18, cy = b.bottom + b.h * 0.34;
+    nfCyl(g, 'mikanCannon', 0.24, 0.28, 0.55, 0x2a2e38, cx, cy, b.front + 0.12, [Math.PI / 2, 0, 0],
+      undefined, { metalness: 0.55, roughness: 0.4 });
+    nfTorus(g, 'mikanCannon', 0.24, 0.055, 0x4a5262, cx, cy, b.front + 0.4, undefined, undefined,
+      { metalness: 0.6, roughness: 0.35 });
+    nfCyl(g, 'mikanCannon', 0.19, 0.19, 0.04, 0x0c0e14, cx, cy, b.front + 0.41, [Math.PI / 2, 0, 0]);
+    // みかんの砲弾
+    nfSphere(g, 'mikanCannonball', 0.17, 0xf08a24, b.left - 0.05, b.bottom + 0.17, b.front - 0.05);
+    nfSphere(g, 'mikanCannonball', 0.05, 0x3a7a2e, b.left - 0.05, b.bottom + 0.35, b.front - 0.05, [1.4, 0.5, 0.8]);
+    nameFixSpots(g, b, 'mikanMold', 0x5f8f4a, 6, 0.05, 57, 0.45, 0.95);
+  },
+  // カビハム見張り: ハム断面と見張り帽
+  58: (g, b) => {
+    const cy = b.bottom + b.h * 0.36;
+    nfCyl(g, 'hamSection', b.w * 0.34, b.w * 0.34, 0.06, 0xfff0e8, b.cx, cy, b.front + 0.01,
+      [Math.PI / 2, 0, 0], [1, 1, 0.82]);
+    nfCyl(g, 'hamSection', b.w * 0.28, b.w * 0.28, 0.07, 0xf28aa0, b.cx, cy, b.front + 0.02,
+      [Math.PI / 2, 0, 0], [1, 1, 0.82]);
+    nfCyl(g, 'hamSection', b.w * 0.1, b.w * 0.1, 0.08, 0xfffaf2, b.cx, cy, b.front + 0.03,
+      [Math.PI / 2, 0, 0], [1, 1, 0.82]);
+    nameFixSpots(g, b, 'hamMold', 0x6a9a52, 5, 0.045, 58, 0.6, 0.95);
+    // 見張りの帽子
+    nfCyl(g, 'hamLookoutCap', b.w * 0.3, b.w * 0.34, 0.16, 0x2a4a7a, b.cx, b.top + 0.02, b.cz);
+    nfBox(g, 'hamLookoutCap', b.w * 0.55, 0.04, 0.24, 0x1e3a62, b.cx, b.top - 0.05, b.cz + b.d * 0.32);
+  },
+  // 期限切れ缶づめ兵: 期限表示
+  61: (g, b) => {
+    const cy = b.bottom + b.h * 0.42;
+    nfBox(g, 'expiryLabel', b.w * 0.72, b.h * 0.34, 0.045, 0xfff6e0, b.cx, cy, b.front + 0.01);
+    // 日付の行(数字の代わりのバー)
+    for (let r = 0; r < 2; r++) {
+      for (let i = 0; i < 4; i++) {
+        nfBox(g, 'expiryLabel', b.w * 0.11, 0.045, 0.03, 0x3a3a44,
+          b.cx - b.w * 0.24 + i * b.w * 0.16, cy + b.h * (0.08 - r * 0.11), b.front + 0.045);
       }
-      // 目玉(柄つき)
-      this.cyl(s * 0.02, s * 0.02, s * 0.16, legColor, side * 0.13, 0.86, -this.b.d * 0.12, 'crabEyeStalk', side * -0.2);
-      this.ball(s * 0.055, 0xffffff, side * 0.15, 0.95, -this.b.d * 0.1, 'crabEye', [1, 1, 0.7]);
-      this.ball(s * 0.03, 0x241a20, side * 0.15, 0.95, -this.b.d * 0.1 + s * 0.035, 'crabPupil', [1, 1, 0.5]);
+    }
+    // 禁止マーク
+    nfTorus(g, 'expiryMark', Math.min(b.w, b.h) * 0.2, 0.04, 0xe83a3a,
+      b.cx + b.w * 0.3, cy + b.h * 0.16, b.front + 0.06);
+    nfBox(g, 'expiryMark', Math.min(b.w, b.h) * 0.36, 0.055, 0.03, 0xe83a3a,
+      b.cx + b.w * 0.3, cy + b.h * 0.16, b.front + 0.06, [0, 0, -0.78]);
+  },
+  // 梅干しの精: しわと塩の白さ
+  65: (g, b) => {
+    nameFixTint(g, [1.02, 0.72, 0.72], { lerpTo: 0x9a1a2a, lerpAmt: 0.25 });
+    for (let i = 0; i < 5; i++) {
+      nfTorus(g, 'umeboshiWrinkle', b.w * (0.34 - i * 0.04), 0.03, 0x7a1220,
+        b.cx, b.bottom + b.h * (0.3 + i * 0.13), b.front - b.d * 0.16, [0.3, 0, (i - 2) * 0.14], [1, 0.5, 0.6]);
+    }
+    nameFixSpots(g, b, 'umeboshiSalt', 0xffffff, 14, 0.032, 65, 0.2, 0.92, { roughness: 0.9 });
+  },
+  // 板チョコ: 割れ目(ブロックの溝)
+  67: (g, b) => {
+    const z = b.front - 0.045;
+    // 縦の溝(2列)
+    nfBox(g, 'chocoGroove', 0.055, b.h * 0.94, 0.05, 0x2e180a, b.cx, b.cy, z);
+    // 横の溝(3段)
+    [-0.17, 0.17].forEach((fy) => {
+      nfBox(g, 'chocoGroove', b.w * 0.94, 0.055, 0.05, 0x2e180a, b.cx, b.cy + fy * b.h * 2 * 0.5, z);
     });
-  }
-  /** 水しぶきの飛沫(しずく) */
-  droplets(color: number, count = 7, yBase = 0.75): void {
-    const s = Math.min(this.b.w, this.b.h);
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + 0.4;
-      const drop = this.cone(s * 0.05, s * 0.16, color, Math.cos(a) * 0.42, yBase + Math.sin(a) * 0.16, -this.b.d * 0.35, 'droplet', -Math.cos(a) * 0.7);
-      drop.material = nameFixMat(color, { opacity: 0.9, rough: 0.25 });
-      this.ball(s * 0.045, color, Math.cos(a) * 0.42, yBase + Math.sin(a) * 0.16 - 0.07, -this.b.d * 0.35, 'dropletBall');
+    // 各ブロックの盛り上がりと艶の縁
+    [-0.25, 0.25].forEach((fx) => {
+      [-0.33, 0, 0.33].forEach((fy) => {
+        nfBox(g, 'chocoBlock', b.w * 0.38, b.h * 0.24, 0.045, 0x7a4526,
+          b.cx + fx * b.w, b.cy + fy * b.h, z + 0.01, undefined, { roughness: 0.42 });
+        nfBox(g, 'chocoBlock', b.w * 0.38, 0.035, 0.05, 0xa86a3e,
+          b.cx + fx * b.w, b.cy + fy * b.h + b.h * 0.1, z + 0.015, undefined, { roughness: 0.35 });
+      });
+    });
+  },
+  // くされおにぎり: 三角輪郭とカビ斑点
+  69: (g, b) => {
+    nameFixAdd(g, 'onigiriTriangle',
+      new THREE.Mesh(new THREE.ConeGeometry(b.w * 0.55, b.h * 0.92, 3), nameFixMat(0xf2ecd8, { roughness: 0.9 })),
+      b.cx, b.cy, b.front - b.d * 0.28, [1.1, 1, 0.42], [0, Math.PI / 6, 0]);
+    nfBox(g, 'onigiriNori', b.w * 0.42, b.h * 0.34, 0.05, 0x1e2e22, b.cx, b.bottom + b.h * 0.24, b.front + 0.03);
+    nameFixSpots(g, b, 'onigiriMold', 0x4a7a3a, 6, 0.035, 69, 0.25, 0.92);
+    nameFixSpots(g, b, 'onigiriMold', 0x2e4a2a, 6, 0.04, 70, 0.2, 0.85);
+  },
+  // キャンディツイスト: 両端のねじれ
+  72: (g, b) => {
+    [[b.top + 0.14, 1], [b.bottom - 0.02, -1]].forEach(([y, dir]) => {
+      nfCone(g, 'candyTwist', 0.26, 0.5, 0xfff0f2, b.cx, y as number, b.cz,
+        [(dir as number) > 0 ? 0 : Math.PI, 0, 0], [1.25, 1, 0.4]);
+      for (let i = 0; i < 3; i++) {
+        nfTorus(g, 'candyTwist', 0.16 - i * 0.04, 0.03, 0xe8483f,
+          b.cx, (y as number) + (dir as number) * (i - 1) * 0.11, b.cz, [Math.PI / 2, 0, 0], [1.25, 0.45, 1]);
+      }
+    });
+  },
+  // カビきのこ航海士: 航海士帽とカビ色斑点
+  78: (g, b) => {
+    nfCyl(g, 'navigatorCap', b.w * 0.32, b.w * 0.38, 0.2, 0xf7f2e8, b.cx, b.top + 0.06, b.cz);
+    nfCyl(g, 'navigatorCap', b.w * 0.38, b.w * 0.4, 0.09, 0x1e3a62, b.cx, b.top - 0.03, b.cz);
+    nfBox(g, 'navigatorCap', b.w * 0.6, 0.045, 0.26, 0x1e3a62, b.cx, b.top - 0.07, b.cz + b.d * 0.34);
+    nfSphere(g, 'navigatorCap', 0.055, 0xf2c14e, b.cx, b.top + 0.05, b.front - b.d * 0.12, [1, 1, 0.5],
+      { metalness: 0.55, roughness: 0.3 });
+    nameFixSpots(g, b, 'navigatorMold', 0x4a8a6a, 6, 0.045, 78, 0.35, 0.9);
+    nameFixSpots(g, b, 'navigatorMold', 0x2e6a5a, 6, 0.04, 79, 0.3, 0.85);
+  },
+  // カビケーキ調理長: カビ斑点とコック帽
+  79: (g, b) => {
+    nameFixSpots(g, b, 'cakeChefMold', 0x5f9a4a, 10, 0.055, 80, 0.3, 0.9);
+    nameFixSpots(g, b, 'cakeChefMold', 0x3a6e3a, 6, 0.04, 81, 0.25, 0.8);
+    nfCyl(g, 'chefHat', b.w * 0.3, b.w * 0.34, 0.24, 0xffffff, b.cx, b.top + 0.1, b.cz, undefined, undefined, { roughness: 0.85 });
+    [[0, 0.34, 0], [-0.16, 0.26, 0], [0.16, 0.26, 0], [0, 0.27, 0.14], [0, 0.27, -0.14]].forEach(([dx, dy, dz]) => {
+      nfSphere(g, 'chefHat', 0.17, 0xffffff, b.cx + dx, b.top + dy, b.cz + dz, [1, 0.85, 1], { roughness: 0.9 });
+    });
+    nfTorus(g, 'chefHat', b.w * 0.33, 0.04, 0xe83a3a, b.cx, b.top + 0.0, b.cz, [Math.PI / 2, 0, 0]);
+  },
+  // ジンジャーブレッド将軍: アイシングと将軍の記号。大将軍は前立て
+  90: (g, b, ev) => {
+    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55 }); // 暗いシルエットを明るくして顔・模様を読めるように
+    // アイシングの縁取り(頭と胴の輪郭)
+    nfTorus(g, 'gingerIcing', b.w * 0.3, 0.035, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.2,
+      undefined, [0.9, 1.05, 0.6], { roughness: 0.5 });
+    // ボタン
+    [0.62, 0.5, 0.38].forEach((fy, i) => {
+      nfSphere(g, 'gingerIcing', 0.07, [0xe83a3a, 0x3a9a5a, 0xf2c14e][i], b.cx, b.bottom + b.h * fy, b.front + 0.02,
+        [1, 1, 0.55], { roughness: 0.35 });
+    });
+    // にっこり口のアイシング
+    nfTorus(g, 'gingerIcing', 0.09, 0.028, 0xfff6e8, b.cx, b.bottom + b.h * 0.76, b.front + 0.01,
+      [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
+    nfBox(g, 'gingerIcing', b.w * 0.5, 0.07, 0.04, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
+    nameFixSpots(g, b, 'gingerIcing', 0xfff6e8, 8, 0.035, 90, 0.35, 0.9);
+    nameFixGeneral(g, b, ev);
+  },
+  // いか大将: 大将の帽子。深海は深海色
+  91: (g, b, ev) => {
+    if (ev) nameFixDeepSea(g, b);
+    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x14284e : 0x2a4a7a, b.cx, b.top - b.h * 0.06, b.cz,
+      [0.12, 0, 0.08]);
+    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, 0x1e3a62, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
+    nfSphere(g, 'squidCap', 0.06, 0xf2c14e, b.cx, b.top - b.h * 0.05, b.front - b.d * 0.1, [1, 1, 0.5],
+      { metalness: 0.55, roughness: 0.3 });
+  },
+  // クラーケン大王: 王冠。深海は深海色
+  92: (g, b, ev) => {
+    if (ev) nameFixDeepSea(g, b);
+    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.95);
+  },
+  // タコス/ブリトーファイター: 炎は炎
+  93: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [1.25, 0.85, 0.65], { emissive: 0x662200, emissiveIntensity: 0.4 });
+    nameFixFlames(g, b, 8);
+  },
+  // アレパ/まるパンファイター: 目覚めは目覚めた表情
+  94: (g, b, ev) => { if (ev) nameFixAwake(g, b); },
+  // バーガーファイター: 黄金は金色
+  95: (g, b, ev) => { if (ev) nameFixGold(g, b); },
+  // パンプキンナイト: 黄金は金色
+  96: (g, b, ev) => { if (ev) nameFixGold(g, b, false); },
+  // わたあめおばけ: 淡いピンクと棒。虹色は虹
+  97: (g, b, ev) => {
+    if (!ev) {
+      nameFixTint(g, [1.0, 0.78, 0.88], { lerpTo: 0xf8b8d0, lerpAmt: 0.35 });
+    } else {
+      const cols = [0xe83a3a, 0xf28a26, 0xf7d23c, 0x4ac85a, 0x3a9ad8, 0x8a5ad8];
+      cols.forEach((col, i) => {
+        nfTorus(g, 'rainbowArc', Math.max(b.w, b.h) * (0.62 - i * 0.07), 0.05, col,
+          b.cx, b.bottom + b.h * 0.72, b.cz - b.d * 0.35, undefined, undefined,
+          { emissive: col, emissiveIntensity: 0.35, roughness: 0.5 }, Math.PI);
+      });
+      const rand = nameFixRand(97);
+      cols.forEach((col) => {
+        nfSphere(g, 'rainbowFluff', 0.13, col,
+          b.cx + (rand() * 2 - 1) * b.w * 0.38, b.bottom + b.h * (0.7 + rand() * 0.35), b.front - b.d * 0.1,
+          [1, 0.85, 0.7], { transparent: true, opacity: 0.9, roughness: 0.9 });
+      });
     }
-  }
-}
-
-/** 材質の色を寄せる(素材モデルの明るさ・色味の補正)。個体ごとに複製済みの材質だけ触る */
-function nameFixTint(model: any, fn: (c: any, mat: any) => void): void {
-  model.traverse((o: any) => {
-    if (!o || !o.isMesh || !o.material || (o.userData && o.userData.nameFixProp)) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    mats.forEach((m: any) => { if (m && m.color) fn(m.color, m); });
-  });
-}
-
-function decorateNameFixModel(idx: number, evolved: boolean, model: any): any {
-  if (!model || typeof THREE === 'undefined') return model;
-  try {
-    const p = new NameFixPainter(model);
-    const s = Math.min(p.b.w, p.b.h);
-    switch (idx) {
-      case 1: // バースデーケーキ王: ろうそく3本+大きな王冠
-        p.crown(1.06, 0.27);
-        [-0.3, 0, 0.3].forEach((x, i) => {
-          p.cyl(s * 0.035, s * 0.035, s * 0.3, [0xff8fb0, 0x7fd0ff, 0xffd75e][i]!, x, 1.08, -p.b.d * 0.18, 'candle');
-          const flame = p.cone(s * 0.04, s * 0.13, 0xffa02e, x, 1.28, -p.b.d * 0.18, 'candleFlame');
-          flame.material = nameFixMat(0xffa02e, { emissive: 0xff8a1e });
-        });
-        break;
-      case 9: // 羊羹将軍: 切り口の艶面+将軍の記号
-        p.box(p.b.w * 0.62, p.b.h * 0.34, 0.03, 0x7a3040, 0, 0.38, 0.015, 'yokanCutFace');
-        p.box(p.b.w * 0.62, p.b.h * 0.05, 0.035, 0xa85a68, 0, 0.52, 0.02, 'yokanGloss');
-        p.face(0.66, 0.03);
-        p.generalGear(0x3a2438, 1.0, evolved ? 2 : 1);
-        break;
-      case 13: // マスクメロン将軍: 網目の前に顔+将軍の記号
-        p.face(0.58, 0.04);
-        p.generalGear(0x3f6b2e, 1.02, evolved ? 2 : 1);
-        break;
-      case 15: // ケガ二マン: 包帯を正面へ大きく
-        p.box(p.b.w * 0.72, p.b.h * 0.16, 0.04, 0xf6f0e2, 0, 0.52, 0.03, 'bandage', 0.22);
-        p.box(p.b.w * 0.72, p.b.h * 0.16, 0.04, 0xefe4d0, 0, 0.52, 0.045, 'bandage', -0.22);
-        p.box(s * 0.16, s * 0.16, 0.05, 0xffffff, 0.18, 0.52, 0.06, 'bandagePad');
-        p.box(s * 0.1, s * 0.035, 0.055, 0xe84a5f, 0.18, 0.52, 0.07, 'bandageCross');
-        p.box(s * 0.035, s * 0.1, 0.055, 0xe84a5f, 0.18, 0.52, 0.07, 'bandageCross');
-        break;
-      case 16: // 水しぶきの分身: 飛沫+顔
-        p.face(0.55, 0.03, 0x14425e, 0x1a6a8a);
-        p.droplets(0x7fd8f2, 8, 0.72);
-        p.torus(s * 0.42, s * 0.035, 0xbfeefc, 0, 0.1, -p.b.d * 0.4, 'splashRing').rotation.x = Math.PI / 2;
-        break;
-      case 17: // 海の精霊: 顔+波の冠+しぶき
-        p.face(0.62, 0.03, 0x0e3a52, 0x146a8a);
-        [-0.28, 0, 0.28].forEach((x, i) => {
-          p.torus(s * (0.13 + (i === 1 ? 0.05 : 0)), s * 0.045, 0xeaf9ff, x, 1.0, -p.b.d * 0.3, 'waveCrest', Math.PI * 1.15, 0.2);
-        });
-        p.droplets(0x9fe4f7, 7, 0.6);
-        p.torus(s * 0.46, s * 0.04, 0x3fb6d8, 0, 0.08, -p.b.d * 0.4, 'waveBase').rotation.x = Math.PI / 2;
-        break;
-      case 27: // うでぐるぐるソーセージ: 連結した輪を正面へ
-        for (let i = 0; i < 7; i++) {
-          const a = (i / 7) * Math.PI * 2;
-          const seg = p.ball(s * 0.13, i % 2 ? 0xc44a38 : 0xd65a44, Math.cos(a) * 0.3, 0.48 + Math.sin(a) * 0.3, 0.05, 'sausageLink', [1.25, 0.85, 0.7]);
-          seg.rotation.z = a + Math.PI / 2;
-        }
-        p.face(0.48, 0.14);
-        break;
-      case 29: // 溶岩ステーキ王: 焼き目+溶岩のひび+大きな王冠
-        [-0.24, 0, 0.24].forEach((x) => {
-          p.box(s * 0.07, p.b.h * 0.5, 0.03, 0x4a2415, x, 0.45, 0.025, 'grillMark', 0.5);
-        });
-        [[-0.3, 0.28], [0.05, 0.2], [0.32, 0.34]].forEach(([x, y]) => {
-          const crack = p.box(s * 0.2, s * 0.035, 0.035, 0xff6a1e, x!, y!, 0.04, 'lavaCrack', 0.4);
-          crack.material = nameFixMat(0xff6a1e, { emissive: 0xff4a00 });
-        });
-        p.crown(1.04, 0.26);
-        break;
-      case 30: // くるくるクロワッサン: 渦巻きを正面へ+少し大きく
-        model.scale.multiplyScalar(1.1);
-        p.torus(s * 0.24, s * 0.055, 0x8a4a16, 0, 0.5, 0.16, 'croissantSwirl', Math.PI * 1.7, 0.6);
-        p.torus(s * 0.13, s * 0.05, 0xa85f22, 0, 0.5, 0.2, 'croissantSwirl', Math.PI * 1.7, 2.2);
-        p.ball(s * 0.06, 0xe0a850, 0, 0.5, 0.24, 'croissantSwirlCore', [1, 1, 0.6]);
-        break;
-      case 33: // くいしんぼうバゲット: 切り込み+大きな口
-        [-0.32, -0.11, 0.11, 0.32].forEach((x) => {
-          p.box(s * 0.05, p.b.h * 0.42, 0.03, 0xf6e3bc, x, 0.72, 0.03, 'baguetteSlash', 0.55);
-        });
-        const mouth = p.ball(s * 0.17, 0x6a2418, 0.18, 0.34, 0.05, 'bigMouth', [1.15, 0.95, 0.45]);
-        mouth.material = nameFixMat(0x6a2418, { rough: 0.8 });
-        p.ball(s * 0.09, 0xe87a8a, 0.18, 0.28, 0.1, 'tongue', [1.2, 0.55, 0.4]);
-        [-0.07, 0.07].forEach((dx) => {
-          p.cone(s * 0.035, s * 0.09, 0xffffff, 0.18 + dx, 0.44, 0.1, 'fang', Math.PI);
-        });
-        break;
-      case 35: // 大あくびフランスパン将軍 / 目覚めの進化形
-      case 73: { // ねむたげフランスパン元帥
-        const awake = idx === 35 && evolved;
-        p.face(0.55, 0.04);
-        if (!awake) {
-          // 眠い目(閉じた弧)+あくびの丸い口+Zzz
-          [-1, 1].forEach((side) => {
-            p.torus(s * 0.06, s * 0.016, 0x2a1c14, side * 0.16, 0.57, 0.09, 'sleepyEye', Math.PI, 0);
-          });
-          p.ball(s * 0.09, 0x6a3428, 0, 0.36, 0.06, 'yawnMouth', [0.9, 1.15, 0.45]);
-          [[0.34, 0.92, 0.07], [0.44, 1.06, 0.1], [0.56, 1.22, 0.13]].forEach(([x, y, r]) => {
-            p.box(s * r!, s * 0.03, 0.02, 0x4a8ac8, x!, y!, 0.18, 'zzz');
-            p.box(s * r!, s * 0.03, 0.02, 0x4a8ac8, x!, y! - 0.07, 0.18, 'zzz');
-            p.box(s * r! * 1.15, s * 0.028, 0.02, 0x4a8ac8, x!, y! - 0.035, 0.18, 'zzz', -0.7);
-          });
-        } else {
-          const sun = p.ball(s * 0.09, 0xffd75e, 0.42, 1.05, 0, 'awakeSun');
-          sun.material = nameFixMat(0xffd75e, { emissive: 0xffb02e });
-        }
-        p.generalGear(idx === 73 ? 0x24304a : 0x4a3220, 1.02, idx === 73 ? 3 : 1);
-        break;
-      }
-      case 36: case 37: case 38: { // カニ衛兵隊長・壱/弐/参
-        const colors = [0x8a5adf, 0x3a7bd8, 0x3fae5a];
-        const claw = [0xb08ae8, 0x6ab0f0, 0x6fd88a][idx - 36]!;
-        p.crabParts(claw, colors[idx - 36]!);
-        p.generalGear(colors[idx - 36]!, 1.06, 1);
-        break;
-      }
-      case 39: // カニロード: 大きな爪+王冠
-        p.crabParts(0xe84a6a, 0x8a2440);
-        p.crown(1.1, 0.24);
-        break;
-      case 40: { // おにぎりロード: 三角の輪郭+海苔+王冠
-        const tri = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.52, s * 0.52, s * 0.22, 3), nameFixMat(0xfdf8ec, { rough: 0.85 }));
-        tri.rotation.x = Math.PI / 2;
-        tri.rotation.z = Math.PI;
-        p.add(tri, 0, 0.52, 0.02, 'onigiriTriangle');
-        p.box(s * 0.34, p.b.h * 0.34, 0.04, 0x22301e, 0, 0.3, 0.16, 'onigiriNori');
-        p.face(0.66, 0.18);
-        p.crown(1.08, 0.22);
-        break;
-      }
-      case 48: // 高野豆腐将軍: 豆腐の面+顔+将軍の記号
-        p.box(p.b.w * 0.66, p.b.h * 0.5, 0.03, 0xe8cf9a, 0, 0.45, 0.02, 'tofuFace');
-        [[-0.2, 0.62], [0.16, 0.34], [-0.08, 0.26]].forEach(([x, y]) => {
-          p.ball(s * 0.035, 0xc9a86a, x!, y!, 0.05, 'tofuPore', [1, 1, 0.4]);
-        });
-        p.face(0.55, 0.06);
-        p.generalGear(0x6a5230, 1.02, 1);
-        break;
-      case 51: { // 龍のひげ飴の精: 飴色へ寄せ、細い束のひげと顔、貫禄の大きさ
-        nameFixTint(model, (c: any) => {
-          // 白い綿の塊に見える色を、飴色(琥珀)へ寄せる
-          if (c.r > 0.85 && c.g > 0.8 && c.b > 0.7) c.setHex(0xf0c070);
-          else if (c.r > 0.7 && c.g > 0.65 && c.b > 0.55) c.setHex(0xe8a84e);
-        });
-        model.scale.multiplyScalar(1.28);
-        // 龍のひげ状の細い束(左右へ何本も垂れる)
-        [-1, 1].forEach((side) => {
-          for (let i = 0; i < 5; i++) {
-            const strand = p.cyl(s * 0.012, s * 0.02, s * (0.55 + i * 0.07), 0xf6d492,
-              side * (0.14 + i * 0.05), 0.42 - i * 0.03, 0.1, 'beardCandyStrand', side * (0.35 + i * 0.13));
-            strand.material = nameFixMat(0xf6d492, { rough: 0.3 });
-          }
-          p.cone(s * 0.05, s * 0.3, 0xd88a2e, side * 0.2, 0.92, -p.b.d * 0.2, 'dragonHorn', side * -0.35);
-        });
-        p.face(0.66, 0.12, 0x6a3a10, 0x8a4a1e, 0.15);
-        break;
-      }
-      case 68: { // 寄生虫ビブリオ: コンマ型の体+鞭毛
-        const comma = p.torus(s * 0.3, s * 0.13, 0x4a3a6a, -0.08, 0.55, 0.06, 'vibrioComma', Math.PI * 1.45, 2.4);
-        comma.material = nameFixMat(0x4a3a6a, { rough: 0.4 });
-        p.ball(s * 0.16, 0x5a4a7a, 0.2, 0.38, 0.08, 'vibrioHead', [1, 1, 0.7]);
-        p.ball(s * 0.07, 0xffffff, 0.2, 0.42, 0.16, 'vibrioEye', [1, 1, 0.5]);
-        p.ball(s * 0.038, 0x1c1428, 0.2, 0.42, 0.21, 'vibrioPupil', [1, 1, 0.5]);
-        for (let i = 0; i < 3; i++) {
-          p.torus(s * (0.16 + i * 0.07), s * 0.018, 0x8a7ab8, 0.42 + i * 0.1, 0.3 - i * 0.06, 0, 'flagellum', Math.PI * 0.9, 0.8 + i * 0.5);
-        }
-        break;
-      }
-      case 75: { // 冷凍庫の番人: 扉・取っ手・霜
-        p.box(p.b.w * 0.84, p.b.h * 0.88, 0.04, 0x9fc8de, 0, 0.5, 0.02, 'freezerDoorFrame');
-        p.box(p.b.w * 0.74, p.b.h * 0.78, 0.04, 0xd8ecf6, 0, 0.5, 0.045, 'freezerDoor');
-        p.box(p.b.w * 0.78, p.b.h * 0.04, 0.05, 0x9fc4d8, 0, 0.68, 0.05, 'freezerDoorLine');
-        p.cyl(s * 0.025, s * 0.025, p.b.h * 0.34, 0x6a8aa0, 0.32, 0.5, 0.09, 'freezerHandle');
-        p.face(0.8, 0.08, 0x1c3a4a, 0x2a6a8a, 0.15);
-        [[-0.28, 0.3], [0.05, 0.22], [0.26, 0.36], [-0.12, 0.42]].forEach(([x, y]) => {
-          for (let i = 0; i < 3; i++) {
-            p.box(s * 0.13, s * 0.02, 0.02, 0xffffff, x!, y!, 0.08, 'frostCrystal', i * Math.PI / 3);
-          }
-        });
-        p.droplets(0xbfe8f7, 5, 0.95);
-        break;
-      }
-      case 84: // チーズケーキの精: 淡いチーズ色+ミントの葉+小さめ(ケーキ王と分ける)
-        nameFixTint(model, (c: any) => { c.r = Math.min(1, c.r * 1.08); c.g = Math.min(1, c.g * 1.05); c.b *= 0.82; });
-        model.scale.multiplyScalar(0.92);
-        [-1, 1].forEach((side) => {
-          const leaf = p.ball(s * 0.11, 0x3f9a4a, side * 0.12, 1.08, -p.b.d * 0.2, 'mintLeaf', [1.5, 0.45, 0.8]);
-          leaf.rotation.z = side * 0.55;
-        });
-        [[-0.24, 0.4], [0.2, 0.3], [0.02, 0.58]].forEach(([x, y]) => {
-          p.ball(s * 0.045, 0xe8c87a, x!, y!, 0.04, 'cheeseHole', [1, 1, 0.35]);
-        });
-        break;
-      case 85: // バタークロワッサンぼうや: 小さく+バターを大きく(くるくると分ける)
-        model.scale.multiplyScalar(0.84);
-        const butter = p.box(s * 0.4, s * 0.2, s * 0.34, 0xffe28a, 0, 1.1, -p.b.d * 0.12, 'butterBlock', 0.18);
-        butter.material = nameFixMat(0xffe28a, { rough: 0.35 });
-        p.box(s * 0.42, s * 0.06, s * 0.36, 0xfff3bc, 0, 0.99, -p.b.d * 0.12, 'butterMelt', 0.18);
-        break;
-      case 87: { // かがみもちさま: 黄色い背景板を消し、餅を立体に見せる
-        nameFixTint(model, (_c: any, mat: any) => {
-          if (mat.name === 'mat12') { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false; }
-        });
-        // 三方の前に大きな餅の台座を足して立体感を出す
-        p.cyl(s * 0.42, s * 0.46, s * 0.16, 0xfffaf0, 0, 0.1, -p.b.d * 0.25, 'mochiBase');
-        p.ball(s * 0.3, 0xfff6e8, 0, 0.3, -p.b.d * 0.25, 'mochiLower', [1.25, 0.62, 1]);
-        p.ball(s * 0.22, 0xfffaf0, 0, 0.5, -p.b.d * 0.25, 'mochiUpper', [1.2, 0.65, 0.95]);
-        p.ball(s * 0.11, 0xf28c28, 0, 0.72, -p.b.d * 0.25, 'mochiOrange');
-        p.ball(s * 0.05, 0x3f8f3a, 0.05, 0.83, -p.b.d * 0.25, 'mochiLeaf', [1.4, 0.5, 0.8]);
-        p.face(0.42, 0.1);
-        break;
-      }
-      case 90: { // ジンジャーブレッド将軍: 明るく+アイシング+ボタン+将軍の記号
-        nameFixTint(model, (c: any) => { c.setRGB(1.9, 1.55, 1.2); }); // テクスチャ色の倍率を上げて暗いシルエットを明るく
-        p.face(0.8, 0.05, 0xffffff, 0xffffff, 0.13);
-        [0.62, 0.5, 0.38].forEach((y, i) => {
-          p.ball(s * 0.045, [0xe84a5f, 0x3fae5a, 0x3a7bd8][i]!, 0, y, 0.06, 'icingButton', [1, 1, 0.5]);
-        });
-        [-1, 1].forEach((side) => {
-          for (let i = 0; i < 4; i++) {
-            p.ball(s * 0.028, 0xffffff, side * (0.3 + i * 0.055), 0.62 - i * 0.045, 0.04, 'icingDots', [1, 1, 0.5]);
-            p.ball(s * 0.028, 0xffffff, side * (0.14 + i * 0.02), 0.24 - i * 0.05, 0.04, 'icingDots', [1, 1, 0.5]);
-          }
-        });
-        p.generalGear(0x7a3a1e, 1.04, evolved ? 2 : 1);
-        break;
-      }
-      default:
-        break;
+    // わたあめの棒(斜めに添える)
+    nfCyl(g, 'cottonStick', 0.035, 0.045, b.h * 0.85, 0xf2e0c0,
+      b.cx + b.w * 0.3, b.bottom + b.h * 0.3, b.cz - b.d * 0.15, [0, 0, 0.32]);
+    // ふわふわの綿
+    const rand = nameFixRand(98);
+    for (let i = 0; i < 6; i++) {
+      nfSphere(g, 'cottonFluff', 0.14 + rand() * 0.08, ev ? 0xfff0f6 : 0xfbd3e4,
+        b.cx + (rand() * 2 - 1) * b.w * 0.36, b.bottom + b.h * (0.6 + rand() * 0.42), b.cz + (rand() - 0.5) * b.d * 0.4,
+        [1, 0.85, 0.85], { transparent: true, opacity: 0.92, roughness: 1 });
     }
-    model.userData.nameFixIdx = idx;
-  } catch (_e) {
-    // 飾り付けに失敗しても元のモデルで続ける(戦闘を止めない)
+  },
+};
+
+/** 精鋭カニ衛兵: 金の山形・星の勲章・羽飾り */
+function nameFixElite(g: any, b: NameFixBox): void {
+  nameFixTint(g, [1.15, 1.08, 0.92], { metalness: 0.3 });
+  for (let i = 0; i < 3; i++) {
+    const y = b.bottom + b.h * (0.34 + i * 0.13);
+    nfBox(g, 'eliteChevron', b.w * 0.26, 0.055, 0.04, 0xf2c14e, b.cx - b.w * 0.15, y, b.front + 0.01,
+      [0, 0, 0.55], { metalness: 0.55, roughness: 0.3 });
+    nfBox(g, 'eliteChevron', b.w * 0.26, 0.055, 0.04, 0xf2c14e, b.cx + b.w * 0.15, y, b.front + 0.01,
+      [0, 0, -0.55], { metalness: 0.55, roughness: 0.3 });
   }
-  return model;
+  nfCone(g, 'eliteStar', 0.09, 0.26, 0xffe28a, b.cx, b.bottom + b.h * 0.82, b.front + 0.02,
+    undefined, undefined, { emissive: 0xffc93c, emissiveIntensity: 0.8, metalness: 0.5 });
+  nfCone(g, 'elitePlume', 0.08, 0.4, 0xe83a3a, b.cx, b.top + 0.16, b.cz - b.d * 0.1, [0.3, 0, 0], [0.7, 1, 0.45]);
 }
 
-/** idx で引いて生成関数を包む。名前文字列には依存しない */
+/**
+ * ENEMY_TYPES の生成関数を包んで、返ってきたモデルへ小修正を足す。
+ * idx で引くため改名の影響を受けない。二重に包まない。
+ */
 function installNameFixModels(): void {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
-  const targets = [1, 9, 13, 15, 16, 17, 27, 29, 30, 33, 35, 36, 37, 38, 39, 40, 48, 51, 68, 73, 75, 84, 85, 87, 90];
-  targets.forEach((idx) => {
-    const t = types[idx];
-    if (!t) return;
-    if (typeof t.build === 'function' && !t.build.__nameFix) {
-      const original = t.build;
+  types.forEach((t: any, idx: number) => {
+    const fix = NAME_FIX_BY_IDX[idx];
+    if (!fix || !t) return;
+    const wrap = (key: 'build' | 'evolvedBuild', evolved: boolean) => {
+      const original = t[key];
+      if (typeof original !== 'function' || original.__nameFix) return;
       const wrapped = function (this: any, ...args: any[]) {
-        return decorateNameFixModel(idx, false, original.apply(this, args));
+        const model = original.apply(this, args);
+        try {
+          if (model && model.isObject3D) fix(model, nameFixBox(model), evolved);
+        } catch (_e) { /* 装飾に失敗しても元のモデルで続ける */ }
+        return model;
       };
       (wrapped as any).__nameFix = idx;
-      t.build = wrapped;
-    }
-    if (typeof t.evolvedBuild === 'function' && !t.evolvedBuild.__nameFix) {
-      const original = t.evolvedBuild;
-      const wrapped = function (this: any, ...args: any[]) {
-        return decorateNameFixModel(idx, true, original.apply(this, args));
-      };
-      (wrapped as any).__nameFix = idx;
-      t.evolvedBuild = wrapped;
-    }
+      t[key] = wrapped;
+    };
+    wrap('build', false);
+    wrap('evolvedBuild', true);
   });
 }
 
-(window as any).decorateNameFixModel = decorateNameFixModel;
+(window as any).NAME_FIX_BY_IDX = NAME_FIX_BY_IDX;
 (window as any).installNameFixModels = installNameFixModels;
+(window as any).nameFixBox = nameFixBox;
 installNameFixModels();

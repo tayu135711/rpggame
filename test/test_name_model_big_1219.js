@@ -28,10 +28,10 @@ run('fake-types', `
   }));
 `);
 {
-  const file = path.join(root, 'js/models-name-fix.ts');
+  const file = path.join(root, 'js/models-name-fix-big.ts');
   const out = transformSync(file, fs.readFileSync(file, 'utf8'));
   if (out.errors.length) throw new Error(out.errors.map(e => e.message).join('\n'));
-  run('models-name-fix', out.code);
+  run('models-name-fix-big', out.code);
 }
 let passed = 0, failed = 0;
 function check(name, ok) { console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${name}`); ok ? passed++ : failed++; }
@@ -87,7 +87,7 @@ check('ジンジャーブレッド将軍(idx90): アイシング+ボタン+将�
 check('ぷかぷかいか(idx91)は改名に合わせ大将の飾りを付けない', props(91, false).length === 0);
 check('対象外の種族(idx0)には飾りが付かない', props(0, false).length === 0);
 check('名前文字列に依存しない(idxで引く)',
-  !/ENEMY_TYPES\.find|BY_NAME\[|types\[idx\]\.name/.test(fs.readFileSync(path.join(root, 'js/models-name-fix.ts'), 'utf8')));
+  !/ENEMY_TYPES\.find|BY_NAME\[|types\[idx\]\.name/.test(fs.readFileSync(path.join(root, 'js/models-name-fix-big.ts'), 'utf8')));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

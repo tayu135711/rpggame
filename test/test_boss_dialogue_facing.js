@@ -94,12 +94,12 @@ check('衛兵会話でも衛兵と主人公の両方が画面内に入る',
 // ステージ番号→ボスの敵タイプ(ステージ11は専用管理のおにぎりロード)
 const typeIdx = loadActualFunction('js/maze-generate.ts', 'bossDialogueTypeIdxForStage', {
   window: {
-    STAGE_BOSS_TYPE_IDX: { 1: 1, 2: 9, 9: 39 },
-    ENEMY_TYPES: [{ name: 'a' }, { name: 'おにぎりロード' }],
+    STAGE_BOSS_TYPE_IDX: { 1: 1, 2: 90, 9: 39 },
+    ENEMY_TYPES: [{ name: 'a' }, { name: 'バーガーファイター' }],
   },
 }).invoke;
 check('ボスの敵タイプ引き(通常ステージ・ステージ11・対象外)',
-  typeIdx(2) === 9 && typeIdx(11) === 1 && typeIdx(10) === null,
+  typeIdx(2) === 90 && typeIdx(11) === 1 && typeIdx(10) === null,
   `s2=${typeIdx(2)} s11=${typeIdx(11)} s10=${typeIdx(10)}`);
 
 const main = read('js/main.ts');

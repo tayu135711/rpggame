@@ -257,7 +257,7 @@ check('図鑑にとくせいの説明が出る', /buildDexThornCounterHtml\(type
 
 // ---- 数値・セーブ形式を変えていない ----
 check('うに大王の敵HP・攻撃は従来どおり (210/27)、仲間時はボス級へ引き上げ', /name: 'うに大王'[\s\S]{0,200}baseHp: 210, captureBaseHp: 268, atk: 27/.test(enemyTypesSrc));
-check('ボスラッシュにうに大王が含まれる (typeIdx 23)', /typeIdx: 23, originStage: 6/.test(read('js/boss-rush.ts')));
+check('ボスラッシュにクラーケン大王が含まれる (typeIdx 92、とげ反撃を引き継ぐ)', /typeIdx: 92, originStage: 6/.test(read('js/boss-rush.ts')));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

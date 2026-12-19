@@ -120,18 +120,27 @@ for (const vp of VIEWPORTS) {
     await ensureSettingsOpen();
     await ev(page, (id) => document.querySelector(`#settings-tabs .cooking-tab[data-settings-tab="${id}"]`)?.click(), tab.id);
     await sleep(300);
-    const m = await ev(page, () => {
+    // 計測が空(boxH=0)なら開き直して測り直す。空のまま合格にしない
+    let m = null;
+    for (let attempt = 0; attempt < 4 && (!m || !m.boxH); attempt++) {
+      if (attempt > 0) {
+        await ensureSettingsOpen();
+        await ev(page, (id) => document.querySelector(`#settings-tabs .cooking-tab[data-settings-tab="${id}"]`)?.click(), tab.id);
+        await sleep(600);
+      }
+      m = await ev(page, () => {
       const box = document.getElementById('audio-settings-box');
       const scroll = box?.querySelector('.settings-scroll');
       const smallTargets = [...box.querySelectorAll('button, summary, input[type="range"]')]
         .filter(el => el.getClientRects().length)
         .map(el => ({ label: (el.textContent || el.id || '').trim().slice(0, 24), h: Math.round(el.getBoundingClientRect().height) }))
         .filter(x => x.h > 0 && x.h < 40);
-      // ボタン文字の縦折れ検出: 1行(高さ40前後)を超える選択ボタン
-      const wrappedButtons = [...box.querySelectorAll('.settings-grid .gfx-seg button')]
+      // ボタン文字の縦折れ・はみ出し検出。どの設定のボタンか分かるよう
+      // gfxKey を付け、同系統の全ボタンのはみ出し量(segButtons)も残す
+      const segButtons = [...box.querySelectorAll('.settings-grid .gfx-seg button')]
         .filter(el => el.getClientRects().length)
-        .map(el => ({ label: el.textContent.trim(), h: Math.round(el.getBoundingClientRect().height), w: Math.round(el.getBoundingClientRect().width), sw: el.scrollWidth, cw: el.clientWidth }))
-        .filter(x => x.h > 44 || x.sw > x.cw + 1);
+        .map(el => ({ key: el.closest('.gfx-seg')?.dataset.gfxKey || '', label: el.textContent.trim(), h: Math.round(el.getBoundingClientRect().height), w: Math.round(el.getBoundingClientRect().width), sw: el.scrollWidth, cw: el.clientWidth, overflow: el.scrollWidth - el.clientWidth }));
+      const wrappedButtons = segButtons.filter(x => x.h > 44 || x.overflow > 0);
       const issue = document.getElementById('btn-cloud-issue-code');
       const issueRect = issue && issue.getClientRects().length ? issue.getBoundingClientRect() : null;
       const saveChildren = [...box.querySelectorAll('.settings-save-grid > *, #cloud-settings-section > *')]
@@ -145,15 +154,12 @@ for (const vp of VIEWPORTS) {
         needsScroll: scroll ? scroll.scrollHeight > scroll.clientHeight + 1 : null,
         smallTargets,
         wrappedButtons,
+        segButtons,
         issueBtnBottom: issueRect ? Math.round(issueRect.bottom) : null,
         saveChildren,
         viewportH: window.innerHeight,
       };
-    });
-    if (!m || !m.boxH) {
-      await ensureSettingsOpen();
-      await ev(page, (id) => document.querySelector(`#settings-tabs .cooking-tab[data-settings-tab="${id}"]`)?.click(), tab.id);
-      await sleep(600);
+      });
     }
     await shot(page, path.join(OUT, `${vp.name}-${tab.id}.png`));
     report.push({ viewport: vp.name, tab: tab.id, label: tab.label, ...m });
@@ -198,3 +204,10 @@ await writeFile(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
 await browser.close();
 server.close();
 console.log('done ->', OUT);
+// 回帰ゲート: はみ出し・スクロール・小さいタップ対象・計測不能があれば失敗にする
+const failures = report.filter(r => r.tab && (!r.boxH || r.needsScroll || r.wrappedButtons?.length || r.smallTargets?.length));
+if (failures.length) {
+  console.error('FAIL', JSON.stringify(failures.map(r => ({ viewport: r.viewport, tab: r.tab, boxH: r.boxH, needsScroll: r.needsScroll, wrappedButtons: r.wrappedButtons, smallTargets: r.smallTargets })), null, 2));
+  process.exit(1);
+}
+console.log('PASS: 全タブではみ出し0・スクロールなし・タップ対象40px以上');

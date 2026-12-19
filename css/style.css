@@ -21826,14 +21826,19 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #audio-settings-box { width: min(724px, calc(100vw - 16px)); }
   .settings-grid { gap: 2px 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .settings-grid .gfx-seg { min-width: 0; }
-  .settings-grid .gfx-row { grid-template-columns: 62px minmax(0, 1fr); padding: 1px 4px; }
+  /* ラベル列62pxでは選択ボタン側が狭くなり、textSpeedの「ふつう/はやい」
+     にも1pxはみ出しが残ったため56pxに戻してボタン側へ幅を回す */
+  .settings-grid .gfx-row { grid-template-columns: 56px minmax(0, 1fr); padding: 1px 4px; }
   .settings-grid .gfx-seg button { white-space: nowrap; padding: 1px 2px; min-width: 0; flex: 1 1 0; letter-spacing: -0.5px; }
   .settings-grid .gfx-label { min-width: 0; overflow: hidden; }
-  /* 文字数の多い選択肢に幅を寄せ、縦折れを防ぐ */
-  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(1),
-  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(3) { flex: 0.8; }
-  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(2) { flex: 1.5; }
-  .settings-grid .gfx-seg[data-gfx-key="textSpeed"] button:nth-child(3) { flex: 1.4; }
+  /* 文字数の多い選択肢に幅を寄せ、縦折れを防ぐ。
+     2026/12/20: cinemaの「ふつう」(3文字)まで0.8に絞っていたため
+     740x360で幅36px・文字のはみ出し5pxが残っていた。「なし」(2文字)
+     だけを絞り、「かんたん」(4文字)と「ふつう」に余裕を持たせる */
+  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(1) { flex: 0.7; }
+  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(2) { flex: 1.3; }
+  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(3) { flex: 1; }
+  .settings-grid .gfx-seg[data-gfx-key="textSpeed"] button:nth-child(3) { flex: 1.32; }
   .settings-grid .gfx-seg[data-gfx-key="textSize"] button { flex: 1; }
   .settings-grid .audio-setting-row { grid-template-columns: 40px minmax(0, 1fr) 38px; }
 }

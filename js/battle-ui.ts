@@ -1524,8 +1524,8 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.counterStanceTurns || 0) > 0) {
     badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns > 90 ? null : e.counterStanceTurns, kind: 'buff', icon: '↩️' });
   }
-  // 2026/12/13 追加: ロックチョコゴーレム第2形態の反撃もバッジで知らせる
-  if (e.type && e.type.name === 'ロックチョコゴーレム' && e.isPhase2 && (e.counterStanceTurns || 0) <= 0) {
+  // 2026/12/13 追加: ロックゴーレム第2形態の反撃もバッジで知らせる
+  if (e.type && e.type.name === 'ロックゴーレム' && e.isPhase2 && (e.counterStanceTurns || 0) <= 0) {
     badges.push({ label: '反撃', description: 'こうげきを受けると 反撃する', turns: null, kind: 'buff', icon: '↩️' });
   }
   if ((e.coverTurns || 0) > 0) {
@@ -2261,8 +2261,8 @@ function startBattle(enemy: BattleEnemy): void {
     const isExBoss = stageNo === 10 && !!(enemy as any).isExBoss;
     const exLines = (isExBoss && typeof window.getExBossIntroLines === 'function')
       ? window.getExBossIntroLines((enemy as any).exIdx) : null;
-    // 2026/12/13追加: 裏ボス(ロックチョコゴーレム/おこげ龍)は各ステージボスとは別の登場セリフ
-    const isGolemBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックチョコゴーレム');
+    // 2026/12/13追加: 裏ボス(ロックゴーレム/おこげ龍)は各ステージボスとは別の登場セリフ
+    const isGolemBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).STONE_GOLEM_TYPE_NAME || 'ロックゴーレム');
     const isDragonBoss = !!(enemy as any).type && (enemy as any).type.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍');
     const lines = ((isGolemBoss && typeof (window as any).getGolemIntroLines === 'function'
       ? (window as any).getGolemIntroLines() : null)
@@ -4826,7 +4826,7 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
   // 2026/12/13 変更(必殺頻度): 中盤以降(S6〜9・S12〜17)は25%/35%に上げる
   // (config.ts の bossUltimateChargeChanceForStage。序盤・S11・メイン外は従来15%/20%)。
-  // 2026/12/13 追加(裏ボスはかばう必須): ロックチョコゴーレムとおこげ龍は
+  // 2026/12/13 追加(裏ボスはかばう必須): ロックゴーレムとおこげ龍は
   // 3ターン目に必ずためて必殺2000を放つ(かばうなしでは全滅級)。
   // 2回目以降のため抽選は12%(HP50%以下18%)で、かばう対処で勝てる頻度に留める。
   const isHidden = typeof window['isHiddenBossUltimate'] === 'function' && window['isHiddenBossUltimate'](e);
@@ -6310,7 +6310,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 挑発側が受ける (挑発が優先)。全体攻撃 (ボス必殺) と継続ダメージは対象外。
   let coverApplied = false;
   let coveredFrom: Fighter | null = null;
-  // 2026/12/13 訂正: かばうはドラゴン・ロックチョコゴーレムどちらにも通用する
+  // 2026/12/13 訂正: かばうはドラゴン・ロックゴーレムどちらにも通用する
   // (かばう貫通はなし。全体2000も通常攻撃もかばうで集まる)。
   if (taunting.length === 0) {
     const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== target);
@@ -7281,7 +7281,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       dmg = Math.round(dmg * ((e.type.critMult as number) || 1.7));
     }
 
-    // 2026/12/13 追加(裏ボス必殺2000): ロックチョコゴーレムとおこげ龍だけ
+    // 2026/12/13 追加(裏ボス必殺2000): ロックゴーレムとおこげ龍だけ
     // 味方全員に固定2000ダメージ(攻撃力・倍率・会心・覚醒は掛けない)。
     // ぼうぎょ・防御バフ・かばう軽減は下の通常経路で効く。
     if (typeof window['isHiddenBossUltimate'] === 'function' && window['isHiddenBossUltimate'](e)) {

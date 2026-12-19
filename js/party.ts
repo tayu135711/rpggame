@@ -937,7 +937,7 @@ const _portraitCamera = new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 60); // 
  * キャッシュに残さない。残すと、読み込み後もレベルアップ/図鑑/編成で
  * 手組みの姿のまま固定されてしまう。読み込みが終われば次回撮影で龍になる。
  * 2026/12/16 横展開(実機指摘「見た目と違う可能性」): 期限切れ卵兵など
- * Mint/Food素材置換キャラとロックチョコゴーレムも同じ穴があり、カードだけ
+ * Mint/Food素材置換キャラとロックゴーレムも同じ穴があり、カードだけ
  * 手組み姿(卵兵なら盾とヘルメット付き)・島や戦闘は素材姿、と食い違っていた。
  * 素材読み込み前の手組み姿は全素材キャラでキャッシュに残さない。
  */
@@ -1491,7 +1491,7 @@ const FIELD_FOLLOW_MOTION = {
   lagSway: 0.09,            // 葉・巾着・花・竿など遅れて揺れる部品の振り(rad)
   lagPhase: 0.9,            // 部品の遅れ(位相)
   speedSmooth: 10,          // 歩行の強さのなめらかさ(1/s)
-  // 2026/12/16 追加(ユーザー決定): ロックチョコゴーレムの Run 切り替え。
+  // 2026/12/16 追加(ユーザー決定): ロックゴーレムの Run 切り替え。
   // 主人公の通常速度 PLAYER_SPEED(4.8)で追従する間は Walk、ダッシュ
   // (×1.45)や離れて追いつく間(追従上限 FOLLOW_SPEED=PLAYER_SPEED×1.15)
   // は実速度が通常速度を超えるため Run にする。移動速度そのものは不変で
@@ -2612,9 +2612,9 @@ window.maybeCounterStanceAttack = maybeCounterStanceAttack;
  */
 function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined, actionId?: number): void {
   if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
-  // 2026/12/13 追加: ロックチョコゴーレムは第2形態(岩盤の構え)から反撃を始める
+  // 2026/12/13 追加: ロックゴーレムは第2形態(岩盤の構え)から反撃を始める
   // (1ラウンド1回、攻撃×0.7)。第1形態は反撃なし。第2形態は防御も上がる。
-  const golemCounter = !!(enemy.type && enemy.type.name === 'ロックチョコゴーレム' && (enemy as any).isPhase2);
+  const golemCounter = !!(enemy.type && enemy.type.name === 'ロックゴーレム' && (enemy as any).isPhase2);
   if (!golemCounter && ((enemy as any).counterStanceTurns || 0) <= 0) return;
   const coverCounter = ((enemy as any).coverTurns || 0) > 0
     && ((enemy as any).counterStanceTurns || 0) > 0;
@@ -3119,7 +3119,7 @@ window.fieldPartyModels = fieldPartyModels;
    ========================================================= */
 /** タンパク質の仲間10体(js/stomach.ts のタンパク質表と同じ顔ぶれ) */
 const PROTEIN_COMPANION_NAMES: string[] = [
-  'カニマン', 'さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
+  'カニマン', 'さけにぎり坊や', 'たこやき一舟ボンバー', 'まぐろ一太刀', 'ハンバーグ小僧',
   'ぎょうざ忍者', 'ニワトリ番長', 'うでぐるぐるソーセージ', 'しゃぶしゃぶゆらり', '溶岩ステーキ王',
 ];
 

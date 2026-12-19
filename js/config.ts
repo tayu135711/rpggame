@@ -1139,7 +1139,7 @@ const SIGNATURE_EQUIP_DEFS: SignatureEquipDef[] = [
   { key: 'mochiCharm',    speciesName: '大福おばけ',       name: 'もちもちお守り',   icon: '🍡', effectId: 'bindSticky',  effectDesc: '足止め・こうげきダウンの命中率+25%。足止めが長く効くことも',       dropRate: 0.12, captureHoldRate: 0.15 },
   { key: 'berryTiara',    speciesName: 'いちごタルト姫',   name: 'ベリーのティアラ', icon: '👑', effectId: 'healUp',      effectDesc: '回復のとくぎの回復量が 少し上がる',         dropRate: 0.12, captureHoldRate: 0.15 },
   { key: 'crabMedal',     speciesName: 'カニマン',         name: 'ハサミの勲章',     icon: '🏅', effectId: 'tauntGuard',  effectDesc: '挑発している間、受けるダメージが 少し減る', dropRate: 0.12, captureHoldRate: 0.15 },
-  { key: 'sauceManual',   speciesName: 'たこやきボンバー', name: 'ソースの極意書',   icon: '📖', effectId: 'aoeSkillUp',  effectDesc: '全体攻撃のとくぎの威力が 少し上がる',       dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'sauceManual',   speciesName: 'たこやき一舟ボンバー', name: 'ソースの極意書',   icon: '📖', effectId: 'aoeSkillUp',  effectDesc: '全体攻撃のとくぎの威力が 少し上がる',       dropRate: 0.12, captureHoldRate: 0.15 },
   { key: 'ankoShuriken',  speciesName: 'たい焼き忍者',     name: 'あんこの手裏剣',   icon: '🥷', effectId: 'confuseUp',   effectDesc: 'こんらんを付ける確率が 少し上がる',         dropRate: 0.12, captureHoldRate: 0.15 },
 ];
 function getSignatureEquipDef(key: string | null | undefined): SignatureEquipDef | null {
@@ -1638,7 +1638,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
   'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.85, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.25, angerTurns: 2, desc: 'てき1体の こうげきりょくを 長く下げる。おこらせる' },
-  'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
+  'はなみ団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   // 2026/12/11 変更(キャラ強さ調整): 回復40%+状態異常解除で単体回復系と差別化(状態異常解除は役割の穴)。
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.4, cleanse: 'target', target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、状態異常も治す' },
   // 2026/09/13 修正: 名前どおりの「鎧武者」らしい盾役に変更(攻撃役→挑発役)
@@ -1659,7 +1659,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // (0.35→進化後0.85で、育てるほど復活率が上がる分かりやすい成長曲線にもなる)
   'プレッツェルの騎士': { role: 'revive', name: 'ソルティレスキュー', revivePct: 0.35, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'water', motion: 'revive', desc: 'たおれた みかた1人を HP35%で復活' },
   // 2026/12/11 変更(キャラ強さ調整+自傷): 倍率1.1+やけど付与で差別化し、爆発の反動(最大HPの10%)も受ける。
-  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.1, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, burnChance: 0.18, burnTurns: 2, burnPct: 0.05, selfDamagePct: 0.10, desc: 'てき全員に大爆発。自分も最大HP10%のダメージ。やけどさせる' },
+  'たこやき一舟ボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.1, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, burnChance: 0.18, burnTurns: 2, burnPct: 0.05, selfDamagePct: 0.10, desc: 'てき全員に大爆発。自分も最大HP10%のダメージ。やけどさせる' },
   // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
   // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
   // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)
@@ -1686,7 +1686,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ブルーチーズの精':   { role: 'heal', name: 'ブルーチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
   '杏仁豆腐の精':       { role: 'heal', name: '杏仁の甘い香り', healPct: 0.3, mpRestore: 3, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPとMP3を 回復する' },
   'するめん':           { role: 'heal', name: 'するめんのうまみ', healPct: 0.28, defBuffMult: 0.9, buffTurns: 2, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、2ターン守る' },
-  'ソフトクリームスライム': { role: 'heal', name: 'ソフトクリームシャワー', healPct: 0.3, target: 'all', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  'ソフトクリームの精': { role: 'heal', name: 'ソフトクリームシャワー', healPct: 0.3, target: 'all', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   'いちごかき氷の精':   { role: 'heal', name: 'いちごかき氷シャワー', healPct: 0.26, spdBuffMult: 1.15, buffTurns: 2, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、2ターン速くする' },
   '梅干しの精':         { role: 'attack', name: '梅干しボム', dmgMult: 1.15, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に こうげき。おこらせる' },
   '小籠包ボム':         { role: 'attack', name: '小籠包ボム・大', dmgMult: 1.25, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'smash', explosion: true, desc: 'てき全員に 強烈なこうげき' },
@@ -1717,8 +1717,8 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'うに大王':           { role: 'heal', name: 'うに大王の恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   '冷凍庫の番人':       { role: 'heal', name: '冷凍庫の恵み', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
   // 2026/12/13 変更(ユーザー指示): 捕獲できるボスにもう1体まねる。回復系ボス
-  // (うに大王・冷凍庫の番人等)と重なっていたあら煮大王をまねる役に差し替え。
-  'あら煮大王':       { role: 'attack', name: 'うらみのまねっこ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
+  // (うに大王・冷凍庫の番人等)と重なっていたあおカニ大王をまねる役に差し替え。
+  'あおカニ大王':       { role: 'attack', name: 'うらみのまねっこ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   'カニ衛兵隊長・弐':   { role: 'heal', name: '衛兵の手当て', healPct: 0.36, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
   '大あくびフランスパン将軍': { role: 'attack', name: '大あくびの大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。こんらんさせる' },
   '龍のひげ飴の精':     { role: 'attack', name: '龍のひげ飴・大渦', chargeMult: 1.8, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '1ターンためて、てき全員に 大ダメージ' },
@@ -1727,8 +1727,8 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   // 2026/12/14 追加(仲間化): 裏ボス2体の第2のとくぎと、Mint新種4体の専用とくぎ。
   'おこげ龍':           { role: 'attack', name: 'うねる飴の爪', dmgMult: 1.45, critChance: 0.15, mpCost: 12, effectElement: 'fire', motion: 'slash', burnChance: 0.2, burnTurns: 2, burnPct: 0.06, desc: '単体に 会心を狙う一撃。やけどさせる' },
-  'ロックチョコゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり攻撃のたび反撃する' },
-  'ゆでたまごぼうや':     { role: 'heal', name: 'ぷりぷりエッグケア', healPct: 0.48, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  'ロックゴーレム':     { role: 'buff', name: '岩盤のかばい手', coverTurns: 2, coverMult: 0.6, counterTurns: 2, counterMult: 0.7, selfDefBuffMult: 0.6, mpCost: 11, effectElement: 'nature', motion: 'guard', desc: '2ターン、みかた全員をかばう（全体も自分に集まる）。守りが上がり攻撃のたび反撃する' },
+  'ゆでたまご兄弟':     { role: 'heal', name: 'ぷりぷりエッグケア', healPct: 0.48, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'チーズケーキの精':     { role: 'heal', name: 'とろけるチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
   'バタークロワッサンぼうや': { role: 'buff', name: 'バターの香り号令', atkBuffMult: 1.28, spdBuffMult: 1.12, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくと すばやさを 3ターン上げる' },
   'アボカドの精':         { role: 'buff', name: 'もりもりグリーンガード', defBuffMult: 0.72, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
@@ -1745,8 +1745,8 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'ぷかぷかいか':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
   'クラーケン大王':     { role: 'heal', name: 'クラーケンの恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
-  'タコスファイター':   { role: 'attack', name: 'サルサグリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
-  'アレパファイター':   { role: 'attack', name: 'アレパ大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。こんらんさせる' },
+  'ブリトーファイター':   { role: 'attack', name: 'サルサグリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
+  'まるパンファイター':   { role: 'attack', name: 'まるパン大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。こんらんさせる' },
   'バーガーファイター': { role: 'attack', name: 'バーガー大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に バーガーの大行進。おこらせる' },
   'パンプキンナイト':   { role: 'buff', name: 'パンプキンの騎士号令', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'light', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
   'わたあめおばけ':     { role: 'attack', name: 'わたあめ大渦', chargeMult: 1.8, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '1ターンためて、てき全員に 大ダメージ' },
@@ -1760,7 +1760,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
   // 2026/12/11 変更(キャラ強さ調整): 進化後もかばう(全員型)の強化版に統一。
   // 2026/12/14 仕様変更: かばうは進化前は反撃なしでかばうだけ、進化後はかばう+反撃。
-  // 進化しないボス級(カニ衛兵隊長・壱/ロックチョコゴーレム)は完成形として反撃付きのまま。
+  // 進化しないボス級(カニ衛兵隊長・壱/ロックゴーレム)は完成形として反撃付きのまま。
   'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, counterTurns: 3, counterMult: 0.7, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員をかばう（全体も自分に集まる）。ぼうぎょも上がり、攻撃のたび反撃する' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.35, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
@@ -2034,7 +2034,7 @@ function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number
   return BOSS_ULTIMATE_DMG_MULT;
 }
 /**
- * 2026/12/13 追加(裏ボス必殺2000): ロックチョコゴーレム(ステージ12裏ボス)と
+ * 2026/12/13 追加(裏ボス必殺2000): ロックゴーレム(ステージ12裏ボス)と
  * おこげ龍(ステージ16裏ボス)だけ、必殺技は味方全員に固定2000ダメージ。
  * その他のボスには掛けない。ため予告→次ターン確定の既存経路のままなので、
  * 対処は「ため中に倒し切る」「ぼうぎょで半減(1000)」「かばうで1人に集める」。
@@ -2043,7 +2043,7 @@ function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number
 const HIDDEN_BOSS_ULTIMATE_DAMAGE = 2000;
 function isHiddenBossUltimate(e: any): boolean {
   const name = e && e.type && e.type.name;
-  return name === 'ロックチョコゴーレム' || name === 'おこげ龍';
+  return name === 'ロックゴーレム' || name === 'おこげ龍';
 }
 /**
  * 2026/12/13 追加(必殺頻度): ボス必殺のため抽選は、序盤15%(HP50%以下20%)の
@@ -2599,14 +2599,14 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   '毒きのこ':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   '大福おばけ':           { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'たい焼き忍者':         { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
-  'みたらし団子三兄弟':   { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'はなみ団子三兄弟':   { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   '羊羹将軍':             { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS }, // 元: 7日/21日
   // 2026/12/19 追加: ライブラリ素材ボス8体(旧ボスと同じ期限帯。ぷかぷかいかは生ものなので短め)
   'ジンジャーブレッド将軍': { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
   'ぷかぷかいか':             { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'クラーケン大王':       { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
-  'タコスファイター':     { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
-  'アレパファイター':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
+  'ブリトーファイター':     { deadlineType: 'best', bestBeforeMs: 7 * HOUR_MS,  useByMs: 21 * HOUR_MS },
+  'まるパンファイター':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'バーガーファイター':   { deadlineType: 'use',  bestBeforeMs: 1 * HOUR_MS,  useByMs: 3 * HOUR_MS },
   'パンプキンナイト':     { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   'わたあめおばけ':       { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
@@ -2620,12 +2620,12 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
 
   // ステージ6(魚介のしま) — 2026/08/05 追加(モデル追加時に登録し忘れていたぶんをまとめて追加)
   'さけにぎり坊や':         { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
-  'たこやきボンバー':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
+  'たこやき一舟ボンバー':       { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'まぐろ一太刀':           { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間(生ものなので短め)
   'えびフライ兵士':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いくらの大群':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
   'うに大王':               { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
-  'あら煮大王':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 2026/12/09 追加(ボス格)
+  'あおカニ大王':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 2026/12/09 追加(ボス格)
 
   // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
@@ -2658,7 +2658,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'ダークモンブラン':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   // 2026/11/20 追加: ステージ14〜16。冷たい物・汁物は短く、干し物(乾物)は長めにして「干す=日持ちする」を体感できるようにしている
   'いちごかき氷の精':       { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
-  'ソフトクリームスライム': { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
+  'ソフトクリームの精': { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'キーンとひめ':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
   '干し柿ゴーレム':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   'するめん':               { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
@@ -2699,12 +2699,12 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'マカロンの精':           { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
   '冷凍庫の番人':           { deadlineType: 'best', bestBeforeMs: 24 * HOUR_MS, useByMs: 72 * HOUR_MS },
   'シャーベットの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
-  // 2026/12/14 追加(仲間化): おこげ龍は飴なので日持ちする。ロックチョコゴーレムは
+  // 2026/12/14 追加(仲間化): おこげ龍は飴なので日持ちする。ロックゴーレムは
   // 石のため鮮度表に入れない(腐らない。ムキムキマンと同じ扱い)。
   'おこげ龍':             { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
   // Mint素材4点の新種。ゆで卵は消費期限型(卵兵は賞味期限型だが、ゆで卵は傷みやすい)、
   // チーズケーキは生菓子で短め、クロワッサンはパンと同じ賞味期限型、アボカドは果物で短め。
-  'ゆでたまごぼうや':       { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  'ゆでたまご兄弟':       { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
   'チーズケーキの精':       { deadlineType: 'use',  bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
   'バタークロワッサンぼうや': { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },
   'アボカドの精':           { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
@@ -3539,7 +3539,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 90, 3: 13, 4: 15, 5: 91, 6: 92, 7: 93, 8: 94, 9: 39, 12: 41, 13: 42, 14: 45, 15: 96, 16: 97, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 2026/12/19: ステージ2・5・6・7・8・15・16はライブラリ素材ボス(idx90〜97)へ置き換え。旧ボスは中ボスとして残る。11はバーガーファイター(idx95)を直接配置。105は2026/12/09に専用ボス「あら煮大王」(idx80)へ差し替え
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 90, 3: 13, 4: 15, 5: 91, 6: 92, 7: 93, 8: 94, 9: 39, 12: 41, 13: 42, 14: 45, 15: 96, 16: 97, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 2026/12/19: ステージ2・5・6・7・8・15・16はライブラリ素材ボス(idx90〜97)へ置き換え。旧ボスは中ボスとして残る。11はバーガーファイター(idx95)を直接配置。105は2026/12/09に専用ボス「あおカニ大王」(idx80)へ差し替え
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -3679,15 +3679,15 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['大王の 恵みを みせよう……'],
     ultimate: ['触手クラッシュ！！ どくも おまけだ！！'],
   },
-  'タコスファイター': {
+  'ブリトーファイター': {
     attack: ['サルサパンチ！ 辛いぞ！', 'トルティーヤの 拳だ！'],
     skill: ['もっと 辛く いくぞ……'],
     ultimate: ['サルサグリル！！ 燃え上がれ！！'],
   },
-  'アレパファイター': {
-    attack: ['焼きたてアレパ、熱いぞ！', 'とうもろこしの 拳だ！'],
+  'まるパンファイター': {
+    attack: ['焼きたてまるパン、熱いぞ！', 'ふっくらの 拳だ！'],
     skill: ['香ばしい 香りで 眠くなあれ……'],
-    ultimate: ['アレパ大爆発！！ まとめて 眠れ！！'],
+    ultimate: ['まるパン大爆発！！ まとめて 眠れ！！'],
   },
   'バーガーファイター': {
     attack: ['バンズの 拳を うけよ！', '具材は 全部 そろっている！'],
@@ -4034,12 +4034,12 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2Dialogue: ['マロンライダー「いててて……！ 殻が剥けちまったじゃねえか！」', 'マロンライダー「だがな、剥けた栗は 固いんだぜ！ 財布は渡さねえ！」'],
     phase2Line: 'まだまだ！ 殻が剥けた栗は、ここからが本番だ！',
   },
-  // 2026/12/13 追加(ユーザー指示): ロックチョコゴーレム(ステージ12裏ボス)に第2形態。
+  // 2026/12/13 追加(ユーザー指示): ロックゴーレム(ステージ12裏ボス)に第2形態。
   // 第1形態は反撃なし。第2形態は防御が上がり(受けるダメージ×0.75)、
   // 攻撃を受けると反撃を始める(party.ts の maybeEnemyCounterStanceAttack)。
   // 復活HP35%・攻撃×1.1(かばう対処で勝てる水準にシミュレーションで調整)。必殺は両形態とも味方全員に2000ダメージ。
   // ステージ12の本戦のみ。捕獲不可・図鑑の扱いは従来どおり。
-  82: { // ロックチョコゴーレム(ステージ12裏ボス)
+  82: { // ロックゴーレム(ステージ12裏ボス)
     // 色味は第1形態と同じにする(再着色なし。2026/12/13 ユーザー指示)
     colorHex: 0x3a3f45,
     emissiveHex: 0xffd27a,
@@ -4050,11 +4050,11 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     reviveHpPct: 0.35,
     mainStageOnly: 12,
     displaySuffix: '（岩盤の構え）',
-    bannerText: 'ロックチョコゴーレム、岩盤の構え！',
-    logText: '<b>砕けた岩が寄り集まり、ロックチョコゴーレムはさらに固い岩盤の姿になった……！ ぼうぎょりょくが大きく上がった！</b>',
+    bannerText: 'ロックゴーレム、岩盤の構え！',
+    logText: '<b>砕けた岩が寄り集まり、ロックゴーレムはさらに固い岩盤の姿になった……！ ぼうぎょりょくが大きく上がった！</b>',
     phase2MoveName: '岩盤崩落',
     phase2UltimateDesc: '岩盤のからだから大地をふみならし、味方全員に2000ダメージ。ぼうぎょで半減、かばうで1人に集められる',
-    phase2Dialogue: ['ロックチョコゴーレム「……まだ、崩れぬ」', 'ロックチョコゴーレム「岩は、砕けてからが固い」'],
+    phase2Dialogue: ['ロックゴーレム「……まだ、崩れぬ」', 'ロックゴーレム「岩は、砕けてからが固い」'],
     phase2Line: '……まだ、崩れぬ',
   },
   // 2026/12/13 追加(ユーザー指示): おこげ龍(ステージ16裏ボス)にも第2形態。
@@ -4152,7 +4152,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚をあげると解放。敵は魚介の顔ぶれ
   105: [18, 19, 20, 21, 22, 88, 89],
   // 第2章「忘れられた倉庫」(ステージ番号102)
-  102: [61, 62, 63, 83], // 83=ゆでたまごぼうや(2026/12/14 Mint新種、卵・乳製品)
+  102: [61, 62, 63, 83], // 83=ゆでたまご兄弟(2026/12/14 Mint新種、卵・乳製品)
   // 第3章「おかし工房の市場」(2026/12/04 専用化: 専用敵2種+市場の常連パン2種)
   103: [71, 72, 30, 31, 84], // 84=チーズケーキの精(2026/12/14 Mint新種、お菓子)
   // 第4章「星くず宇宙ステーション」(2026/12/04 専用化: 冷凍スイーツ2種。それまで海産物5種の流用だった)
@@ -4169,7 +4169,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 9: 2, 17: 5, 23: 6, 29: 7, 35: 8, 48: 15, 51: 16, 95: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=おこげ龍(ステージ16裏ボス)、82=ロックチョコゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 9: 2, 17: 5, 23: 6, 29: 7, 35: 8, 48: 15, 51: 16, 95: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104, 81: 16, 82: 12 }; // 81=おこげ龍(ステージ16裏ボス)、82=ロックゴーレム(裏ボス、ステージ12)、66=ムキムキマン(島の挑戦。強さはステージ3相当)
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
@@ -4186,7 +4186,7 @@ function getMonsterHomeStage(enemyTypeIdx: number): number | null {
  * ボス個体(bodySlamフラグ持ち)は捕獲時と同じボーナスを乗せた値になる。
  */
 function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
-  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=おこげ龍/82=ロックチョコゴーレム)は
+  // 2026/12/16 修正(判断待ち対応): 裏ボス(81=おこげ龍/82=ロックゴーレム)は
   // ゲート警告・頭上表示と同じ推奨99にそろえる(捕獲Lv・数値は不変の表示上書き)。
   if (enemyTypeIdx === 81 || enemyTypeIdx === 82) return 99;
   const type = ENEMY_TYPES[enemyTypeIdx];
@@ -4203,8 +4203,8 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない……」その言葉とともに残された、硬いハサミの欠片。' },
   5: { id: 'spirit-droplet',    name: 'ぷかぷかいかのすみつぼ', desc: '修行を終えたあなたに、ぷかぷかいかがそっと分けてくれたすみのつぼ。' },
   6: { id: 'uni-crown-spike',   name: 'クラーケン大王の触手の吸盤', desc: '「よくぞ この触手を くぐり抜けたな……」と唸った、クラーケン大王の吸盤。' },
-  7: { id: 'lava-steak-fat',    name: 'タコスファイターのサルサ瓶', desc: '「この辛さの中、よく最後まで もつな……」と唸った、まだほんのり熱いサルサの瓶。' },
-  8: { id: 'baguette-general-medal', name: 'アレパファイターの勲章', desc: '焼きたての香りがする、アレパファイターの勲章。' },
+  7: { id: 'lava-steak-fat',    name: 'ブリトーファイターのサルサ瓶', desc: '「この辛さの中、よく最後まで もつな……」と唸った、まだほんのり熱いサルサの瓶。' },
+  8: { id: 'baguette-general-medal', name: 'まるパンファイターの勲章', desc: '焼きたての香りがする、まるパンファイターの勲章。' },
   9: { id: 'crab-lord-shell',   name: 'カニロードの甲羅のかけら', desc: '深海の王の甲羅から落ちた、深紅のかけら。' },
   11: { id: 'onigiri-lord-seaweed', name: 'バーガーファイターのチーズの切れ端', desc: 'バーガーの王がはさんでいた、とろけるチーズの切れ端。' },
   12: { id: 'marron-rider-burr', name: 'マロンライダーのいがのかけら', desc: '栗の騎士が落としていった、とげとげのいがのかけら。' },
@@ -4218,7 +4218,7 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   101: { id: 'moldy-captain-hat', name: 'カビカビ船長の三角帽', desc: '「ワシらも、食べてほしかっただけなのに……」。食べ残されて忘れられた食べ物たちの船長が、最後に残していった帽子。' },
   103: { id: 'baguette-marshal-star', name: 'ねむたげフランスパン元帥の星', desc: '眠たい元帥の帽子についていた、焼き色の星。' },
   104: { id: 'freezer-keeper-key', name: '冷凍庫の番人の鍵', desc: '冷凍庫の扉を守っていた番人の、霜のついた鍵。' },
-  105: { id: 'uni-king-spike-grudge', name: 'あら煮大王の王冠ヒレ（魚のうらみ）', desc: '魚たちのうらみを背負ったあら煮大王の、金色に光る王冠ヒレ。' }, // idは旧セーブ互換のため据え置き
+  105: { id: 'uni-king-spike-grudge', name: 'あおカニ大王の王冠ヒレ（魚のうらみ）', desc: '魚たちのうらみを背負ったあおカニ大王の、金色に光る王冠ヒレ。' }, // idは旧セーブ互換のため据え置き
 };
 
 /* ---------------------------------------------------------

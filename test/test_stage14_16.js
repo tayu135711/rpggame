@@ -25,7 +25,7 @@ const maze = read('js/maze-stage14-16.ts');
 // 敵の名前を並び順どおりに読む(配列の番号 = ENEMY_TYPES のインデックス)
 const body = typesSrc.slice(typesSrc.indexOf('const ENEMY_TYPES'));
 const names = [...body.matchAll(/\n  \{ name: '([^']+)'/g)].map(m => m[1]);
-const NEW = ['いちごかき氷の精', 'ソフトクリームスライム', 'キーンとひめ', '干し柿ゴーレム', 'するめん', '高野豆腐将軍', '杏仁豆腐の精', '小籠包ボム', '龍のひげ飴の精'];
+const NEW = ['いちごかき氷の精', 'ソフトクリームの精', 'キーンとひめ', '干し柿ゴーレム', 'するめん', '高野豆腐将軍', '杏仁豆腐の精', '小籠包ボム', '龍のひげ飴の精'];
 
 console.log('\n[敵の登録] idx 43〜51');
 check('ENEMY_TYPES の43〜51番が設計どおりの9体', NEW.every((n, i) => names[43 + i] === n), names.slice(43, 52).join(','));
@@ -46,7 +46,7 @@ check('ステージ16のボス = わたあめおばけ', names[bossMap[16]] === 
 
 const mobBlock = config.slice(config.indexOf('const STAGE_MOB_TYPE_IDX'));
 const mobOf = (no) => (mobBlock.match(new RegExp(`\\n  ${no}: \\[([^\\]]*)\\]`)) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
-check('ステージ14の雑魚 = 冷たい甘味+冷蔵庫の残り物5種', mobOf(14).join() === 'いちごかき氷の精,ソフトクリームスライム,期限切れ缶づめ兵,カビみかん砲手,期限切れおべんとう兵', mobOf(14).join());
+check('ステージ14の雑魚 = 冷たい甘味+冷蔵庫の残り物5種', mobOf(14).join() === 'いちごかき氷の精,ソフトクリームの精,期限切れ缶づめ兵,カビみかん砲手,期限切れおべんとう兵', mobOf(14).join());
 check('ステージ15の雑魚 = 干し物+保存食5種', mobOf(15).join() === '干し柿ゴーレム,するめん,期限切れ卵兵,カビハム見張り,プレッツェルの騎士', mobOf(15).join());
 check('ステージ16の雑魚 = 専用2種+飴・甘味4種', mobOf(16).join() === '杏仁豆腐の精,小籠包ボム,キャンディツイスト,カビもち甲板員', mobOf(16).join());
 

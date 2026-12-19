@@ -4,9 +4,9 @@
     ステータスプレビュー/図鑑アイコン/会話顔アイコン)をキャッシュに固定しない。
     固定すると、島・戦闘は素材姿なのにカードだけ手組み姿(卵兵なら盾と
     ヘルメット付き)という食い違いが残る。龍だけにあった保護を
-    Mint/Food素材置換キャラとロックチョコゴーレムへ横展開した。
+    Mint/Food素材置換キャラとロックゴーレムへ横展開した。
   - Mint卵の顔(目・口・頬)が体の表面より前に浮いていない(横から見て分離しない)。
-  - 期限切れ卵兵はゆでたまごぼうやと見分けが付く(期限切れスタンプ+眉)。
+  - 期限切れ卵兵はゆでたまご兄弟と見分けが付く(期限切れスタンプ+眉)。
   実行方法: node test/test_egg_pineapple_look_1216.js
 */
 const fs = require('fs');
@@ -44,7 +44,7 @@ check('卵の頬は表面近く(d*0.42)', mint.includes('makeMintCheek(0.05), cx
 check('旧い浮いた顔位置が残っていない',
   !mint.includes('h * 0.7, d * 0.54') && !mint.includes('h * 0.36, d * 0.68') && !mint.includes('h * 0.54, d * 0.56'));
 
-console.log('== 期限切れ卵兵とゆでたまごぼうやの見分け ==');
+console.log('== 期限切れ卵兵とゆでたまご兄弟の見分け ==');
 check('卵兵だけに期限切れスタンプを付ける',
   mint.includes("if (variant !== 'new')") && mint.includes('addExpiredStamps(g,'));
 check('卵兵だけに眉を付ける', mint.includes("o.userData.mintProp = 'expiredStamp'") && mint.includes("'eggGuardBrow'"));

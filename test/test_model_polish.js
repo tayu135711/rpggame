@@ -1,6 +1,6 @@
 /*
   キャラのモデルの作り込みテスト (2026/12/03 追加 dg)
-   ・たい焼き忍者・大福おばけ・みたらし団子三兄弟の作り込み(焼き目・桜の葉・色分けなど)
+   ・たい焼き忍者・大福おばけ・はなみ団子三兄弟の作り込み(焼き目・桜の葉・色分けなど)
    ・大福おばけの目・口と団子の進化形のゴマが体の表面から出ていること(埋もれていないこと)
    ・手足の分別ルール(limbPolicyFor)の分類
    ・モデル内蔵の手足(大福おばけの腕など)に ensureModelArmNodes が重ねて手足を付けないこと
@@ -131,18 +131,18 @@ console.log('--- 2) 大福おばけの作り込み ---');
   check('大福おばけの口が体の表面から出ている(埋もれていない)', mouthVisible);
 }
 
-/* ---------- 3) みたらし団子三兄弟の作り込み ---------- */
-console.log('--- 3) みたらし団子三兄弟の作り込み ---');
+/* ---------- 3) はなみ団子三兄弟の作り込み ---------- */
+console.log('--- 3) はなみ団子三兄弟の作り込み ---');
 {
   const dango = ctx.buildMitarashiDangoTrio();
-  check('みたらし団子三兄弟の団子が3つある', countPolishParts(dango, 'dango-ball') === 3);
+  check('はなみ団子三兄弟の団子が3つある', countPolishParts(dango, 'dango-ball') === 3);
   const ballColors = new Set();
   dango.traverse((o) => {
     if (o.userData && o.userData.polishPart === 'dango-ball') ballColors.add(o.material.color.getHex());
   });
-  check('みたらし団子三兄弟の団子の色が3色に分かれている', ballColors.size === 3);
-  check('みたらし団子三兄弟にタレの垂れがある', countPolishParts(dango, 'dango-drip') === 1);
-  check('みたらし団子三兄弟の串の先がとがっている', countPolishParts(dango, 'dango-skewer-tip') === 1);
+  check('はなみ団子三兄弟の団子の色が3色に分かれている', ballColors.size === 3);
+  check('はなみ団子三兄弟にタレの垂れがある', countPolishParts(dango, 'dango-drip') === 1);
+  check('はなみ団子三兄弟の串の先がとがっている', countPolishParts(dango, 'dango-skewer-tip') === 1);
   const evo = ctx.buildMitarashiDangoTrioEvolved();
   check('団子の進化形は作り込みを引き継ぐ(団子3つ・タレの垂れ・串の先)',
     countPolishParts(evo, 'dango-ball') === 3
@@ -175,7 +175,7 @@ console.log('--- 4) 手足の分別ルール ---');
   check('金いくらの大群も手足なし(進化形も同じ)', limbPolicyFor('金いくらの大群') === 'none');
   check('うに大王は手足なし', limbPolicyFor('うに大王') === 'none');
   check('ドーナツリングは手足なし', limbPolicyFor('ドーナツリング') === 'none');
-  check('みたらし団子は手足なし', limbPolicyFor('みたらし団子三兄弟') === 'none');
+  check('はなみ団子は手足なし', limbPolicyFor('はなみ団子三兄弟') === 'none');
   check('分身は手足なし', limbPolicyFor('水しぶきの分身') === 'none');
   check('するめんは手足なし(触手が脚がわり)', limbPolicyFor('するめん') === 'none');
   // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)

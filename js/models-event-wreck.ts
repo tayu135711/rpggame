@@ -1311,7 +1311,7 @@ function buildMintFallback(bodyColor: number, accentColor: number, opts: { ally?
   g.userData.legR = dummy();
   return g;
 }
-/** ゆでたまごぼうや: 白身の体に黄身のおなか */
+/** ゆでたまご兄弟: 白身の体に黄身のおなか */
 function buildMintEggBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfffaf0, 0xf2b83a, opts); }
 /** チーズケーキの精: クリーム色の体にいちご色のアクセント */
 function buildMintCheesecakeSprite(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf7e3ae, 0xe84a5f, opts); }

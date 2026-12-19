@@ -276,14 +276,14 @@ function buildTaiyakiNinjaEvolved() {
   return g;
 }
 
-/** みたらし団子三兄弟 (自然属性) */
+/** はなみ団子三兄弟 (自然属性) */
 function buildMitarashiDangoTrio() {
   const g = new THREE.Group();
   const glazeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, transparent: true, opacity: 0.5 });
   const eyeMat   = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
 
   // 2026/12/03 変更(dg): 三兄弟で色分け (下から よもぎ・プレーン・さくら)。
-  // どれがみたらし団子か分かりやすくなるよう、タレのつやは共通のままにする。
+  // 三色(よもぎ・プレーン・さくら)がはなみ団子らしく見えるよう、つやは共通のままにする。
   const ballColors = [0xdce0b0, 0xf0e0c0, 0xf0c8c0];
   [0.32, 0.72, 1.12].forEach((y, bi) => {
     const dangoMat = new THREE.MeshStandardMaterial({ color: ballColors[bi]!, flatShading: true });

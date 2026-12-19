@@ -65,13 +65,13 @@ console.log('\n[ステージ番号103・104の表]');
 const bossMap = Object.fromEntries([...config.match(/const STAGE_BOSS_TYPE_IDX[^\n]*\{([^}]*)\}/)[1].matchAll(/(\d+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
 check('103のボス = ねむたげフランスパン元帥', names[bossMap[103]] === 'ねむたげフランスパン元帥', String(bossMap[103]));
 check('104のボス = 冷凍庫の番人(うに大王ではない)', names[bossMap[104]] === '冷凍庫の番人', String(bossMap[104]));
-check('ステージ8のボスはアレパファイター(94)', names[bossMap[8]] === 'アレパファイター');
+check('ステージ8のボスはまるパンファイター(94)', names[bossMap[8]] === 'まるパンファイター');
 check('ステージ6のボスはクラーケン大王(92)', names[bossMap[6]] === 'クラーケン大王');
 const mobBlock = config.slice(config.indexOf('const STAGE_MOB_TYPE_IDX'));
 const mob103 = (mobBlock.match(/\n  103: \[([^\]]*)\]/) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
 const mob104 = (mobBlock.match(/\n  104: \[([^\]]*)\]/) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
 check('103の雑魚プールに専用2種が入る', mob103.includes('シュークリームぼうず') && mob103.includes('キャンディツイスト'), mob103.join());
-check('104の雑魚プールは冷凍スイーツ2種(寿司・カニは入らない)', mob104.join() === 'いちごかき氷の精,ソフトクリームスライム', mob104.join());
+check('104の雑魚プールは冷凍スイーツ2種(寿司・カニは入らない)', mob104.join() === 'いちごかき氷の精,ソフトクリームの精', mob104.join());
 check('図鑑の出現場所: マカロンの精(74) = 103 / シャーベットの精(76) = 104',
   /MONSTER_HOME_STAGE_EXTRA[^\n]*74: 103/.test(config) && /MONSTER_HOME_STAGE_EXTRA[^\n]*76: 104/.test(config));
 
@@ -84,7 +84,7 @@ console.log('\n[迷路の設定とギミック]');
 check('103のボス・雑魚が専用の顔ぶれ', /103: \{[\s\S]*?bossName: 'ねむたげフランスパン元帥'/.test(maze)
   && /mobNames: \['シュークリームぼうず', 'キャンディツイスト'/.test(maze));
 check('104のボス・雑魚が専用の顔ぶれ', /104: \{[\s\S]*?bossName: '冷凍庫の番人'/.test(maze)
-  && /mobNames: \['いちごかき氷の精', 'ソフトクリームスライム'\]/.test(maze));
+  && /mobNames: \['いちごかき氷の精', 'ソフトクリームの精'\]/.test(maze));
 check('103フロアに屋台が置かれる', /if \(no === 103\) setupMarketStall\(grid, cols, rows, used\)/.test(maze));
 check('104フロアに星くずカプセルが置かれる', /if \(no === 104\) setupStarCapsule\(\)/.test(maze));
 check('カプセルは渦の範囲(半径3.2)でのみ調べられる', /function setupStarCapsule[\s\S]*?radius: 3\.2/.test(maze));

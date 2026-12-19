@@ -681,6 +681,22 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.3, moveName: 'あんこプレス' },
   { name: 'ふわふわカステラ', color: 0xf2d492, build: buildCastellaBoy, baseHp: 44, atk: 8, catchMod: 1.15, element: 'light',
     fleeResistance: 0.2, moveName: 'ふわふわカステラプレス' },
+  // --- Sketchfab CC BY 4.0 素材の新種(idx 102〜105) 2026/12/19 ---
+  // とうもろこし(顔付け)・ブロッコリー・ねこバナナ(バナナのレア枠)・にんじんナイト。
+  // ブロッコリー/ねこバナナ/にんじんナイトは内蔵モーション1本を活かし
+  // models-food-monsters.ts、とうもろこしは models-food-glb.ts で差し替える。
+  // 配置判断: とうもろこしとねこバナナはフルーツのステージ3(ねこバナナは
+  // 捕まえにくいレア枠)、ブロッコリーは木のような姿で不気味な森のステージ12、
+  // にんじんナイトは騎士姿でカニロードの城のステージ9衛兵枠。
+  // 数値は出現ステージの帯に合わせた。進化形は無し。
+  { name: 'ぷちぷちとうもろこし', color: 0xf7c948, build: buildCornBoy, baseHp: 70, atk: 13, catchMod: 1.1, element: 'nature',
+    fleeResistance: 0.28, moveName: 'ぷちぷちバースト' },
+  { name: 'もりもりブロッコリー', color: 0x3f9e4d, build: buildBroccoliBoy, baseHp: 132, atk: 21, catchMod: 1.0, element: 'nature',
+    fleeResistance: 0.3, moveName: 'もりもりスワッグ' },
+  { name: 'ねこバナナ', color: 0xf2b544, build: buildCatBanana, baseHp: 80, atk: 16, catchMod: 0.55, element: 'nature',
+    fleeResistance: 0.55, moveName: 'ねこバナナダンス' },
+  { name: 'にんじんナイト', color: 0xe87a2a, build: buildCarrotKnight, baseHp: 130, atk: 24, catchMod: 0.7, element: 'nature',
+    fleeResistance: 0.5, moveName: 'にんじんランス' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

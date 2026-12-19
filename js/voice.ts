@@ -203,6 +203,41 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
 };
 
 const TAKEO_VOICE_BASE_PATH = 'audio/voice/takeo/';
+
+// 2026/12/19 追加: ムキムキマンのボイス配線。録音が届くまで全て無音(null)。
+// 録音が届いたら audio/voice/mukimuki/ に置いて該当行を ['mukimuki_....mp3'] に
+// 差し替えるだけで有効化できる。台本は録音お願いリスト(52行)の番号順に対応。
+const MUKIMUKI_VOICE_BASE_PATH = 'audio/voice/mukimuki/';
+const MUKIMUKI_VOICE_FILES: Record<string, string[] | null> = {
+  mukimuki_shop_01: null, // おう！ いらっしゃい！ 今日もいい筋肉してるな！
+  mukimuki_shop_02: null, // よう！ 腕まわり、太くなったんじゃないか？
+  mukimuki_shop_03: null, // おう！ 朝から元気だな！ 俺も負けてられない！
+  mukimuki_buy_01: null, // いい買い物だ！ きっと役に立つぞ！
+  mukimuki_buy_02: null, // それを選ぶとは、なかなか通だな！
+  mukimuki_buy_03: null, // さすがだな！ 見る目がある！
+  mukimuki_keep_01: null, // ありがとな！ 大切に預かっておくぞ！
+  mukimuki_keep_02: null, // 任せてくれ！ 棚のいい場所に置いておく！
+  mukimuki_short_01: null, // おっと、足りないみたいだぞ。財布を確認してみよう！
+  mukimuki_short_02: null, // あと少しだな！ 集まったらまた来てくれ！
+  mukimuki_bye_01: null, // また来いよ！ いつでも待ってる！
+  mukimuki_bye_02: null, // 気をつけてな！ 転ばないように帰れよ！
+  mukimuki_diamond_01: null, // ダイヤはピカピカだぞ！ 筋肉みたいに輝いてる！
+  mukimuki_diamond_02: null, // いい輝きだ！ 袋の中で光ってるぞ！
+  mukimuki_fusion_01: null, // 食材を合わせるぞ！ どんな子が生まれるかな！
+  mukimuki_fusion_02: null, // できたぞ！ 元気いっぱいだ！ 大切に育ててくれ！
+  mukimuki_janken_01: null, // ジャンケン勝負だ！ 本気でいくぞ！
+  mukimuki_janken_win: null, // やるな！ 負けた！ 次はリベンジだ！
+  mukimuki_janken_lose: null, // 俺の勝ちだ！ 筋肉の読みが当たった！
+  mukimuki_janken_draw: null, // あいこだ！ もう一回いこう！
+  mukimuki_welcome_01: null, // おう！ おかえり！ 待ってたぞ！
+  mukimuki_welcome_02: null, // 無事でよかったぞ！ 顔色もいいな！
+  mukimuki_sendoff_01: null, // 行ってこい！ 背中を押してやる！
+  mukimuki_sendoff_02: null, // 深呼吸して、胸を張っていけ！
+  mukimuki_clear_01: null, // やったな！ お祝いに腕立てだ！
+  mukimuki_clear_02: null, // 見事だったぞ！ 島のみんなも喜んでる！
+  mukimuki_ship_01: null, // 船の整備なら任せろ！ ピカピカにしておくぞ！
+  mukimuki_island_01: null, // 島を広げる話だな！ ワクワクするな！
+};
 const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前などが入る部分の「間」
 
 // 文言が変わって再録音が必要な行。再録音が届くまで再生も先読みもしない(文字表示のみ)。
@@ -248,14 +283,21 @@ function isTakeoVoiceEnabled(): boolean {
   return voiceEnabled && !(typeof window !== 'undefined' && window.audioMuted);
 }
 
-function getTakeoVoiceAudio(file: string): HTMLAudioElement {
-  let el = takeoVoiceAudioCache.get(file);
+function getTakeoVoiceAudio(file: string, basePath: string = TAKEO_VOICE_BASE_PATH): HTMLAudioElement {
+  const cacheKey = basePath + file;
+  let el = takeoVoiceAudioCache.get(cacheKey);
   if (!el) {
     // Audio 要素の生成は audio.ts に集約する(createFileAudio)
-    el = window.createFileAudio(TAKEO_VOICE_BASE_PATH + file);
-    takeoVoiceAudioCache.set(file, el);
+    el = window.createFileAudio(basePath + file);
+    takeoVoiceAudioCache.set(cacheKey, el);
   }
   return el;
+}
+
+/** 台本IDの置き場所とファイル列を返す(タケオ/ムキムキマン共通の入口) */
+function voiceFilesFor(id: string): { basePath: string; files: string[] | null } {
+  if (id.startsWith('mukimuki_')) return { basePath: MUKIMUKI_VOICE_BASE_PATH, files: MUKIMUKI_VOICE_FILES[id] ?? null };
+  return { basePath: TAKEO_VOICE_BASE_PATH, files: TAKEO_VOICE_FILES[id] ?? null };
 }
 
 /** 会話に出てくる行の音声を先読みする(タイトル表示はブロックしない)。 */
@@ -263,10 +305,10 @@ function preloadTakeoVoices(ids: string[]): void {
   if (!voiceEnabled) return;
   for (const id of ids) {
     if (TAKEO_VOICE_RENAMED_SILENT_IDS.has(id)) continue;
-    const files = TAKEO_VOICE_FILES[id];
+    const { basePath, files } = voiceFilesFor(id);
     if (!files) continue;
     for (const file of files) {
-      const el = getTakeoVoiceAudio(file);
+      const el = getTakeoVoiceAudio(file, basePath);
       if (el.readyState === 0) { try { el.load(); } catch { /* 先読み失敗は無視(再生時に再試行される) */ } }
     }
   }
@@ -291,8 +333,8 @@ function stopTakeoVoice(): void {
   else if (typeof window.setBgmDucking === 'function') window.setBgmDucking(false);
 }
 
-function playTakeoVoiceFile(file: string, token: number, onEnded: () => void): void {
-  const el = getTakeoVoiceAudio(file);
+function playTakeoVoiceFile(file: string, token: number, onEnded: () => void, basePath: string = TAKEO_VOICE_BASE_PATH): void {
+  const el = getTakeoVoiceAudio(file, basePath);
   takeoVoiceCurrentAudio = el;
   takeoVoiceState.lastFile = file;
   el.volume = Math.min(1, Math.max(0, voiceVolume));
@@ -316,7 +358,7 @@ function playTakeoVoice(id: string): void {
   stopTakeoVoice();
   if (TAKEO_VOICE_RENAMED_SILENT_IDS.has(id)) return;
   if (!isTakeoVoiceEnabled()) return;
-  const files = TAKEO_VOICE_FILES[id];
+  const { basePath, files } = voiceFilesFor(id);
   if (!files || files.length === 0) return;
   const token = takeoVoiceToken;
   takeoVoiceState.currentId = id;
@@ -333,7 +375,7 @@ function playTakeoVoice(id: string): void {
       } else {
         finishTakeoVoicePlayback();
       }
-    });
+    }, basePath);
   };
   playAt(0);
 }

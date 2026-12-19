@@ -221,6 +221,48 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：テクスチャ縮小による軽量化（約481KB→約109KB）、
   目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記："Castella Cake (Low Poly)" by ditovirnantio (https://sketchfab.com/3d-models/castella-cake-low-poly-5a739414f7014608a9f432f8749dd3f3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+### Sketchfab CC BY 4.0 素材5点（3Dキャラクターモデル、2026-12-19追加）
+
+- とうもろこし：作者 Skill Artist、素材 "Cartoon Corn Character – 3D Model"（ぷちぷちとうもろこし、
+  `images/models/food-glb/corn.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/cartoon-corn-character-3d-model-67a0109f3dbb437392395e95cf723eb3 。
+  確認日 2026-12-19（取得素材と候補資料でCC Attributionを確認）。
+  改変：テクスチャ縮小による軽量化（約23MB→約0.54MB）、目・口・頬の追加、
+  大きさ・向きの調整（modified）。
+  クレジット表記："Cartoon Corn Character – 3D Model" by Skill Artist (https://sketchfab.com/3d-models/cartoon-corn-character-3d-model-67a0109f3dbb437392395e95cf723eb3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- ブロッコリー：作者 FeatheredSnek、素材 "Cool Broccoli"（もりもりブロッコリー、
+  `images/models/food-glb/broccoli.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/cool-broccoli-5744520600de4934b44cc3e5005da2c1 。
+  確認日 2026-12-19（素材ファイル内のライセンス表記で確認）。
+  改変：テクスチャ縮小・法線/UV/スキン重みの量子化による軽量化（約2.0MB→約1.3MB）、
+  大きさ・向きの調整（modified）。顔は素材のまま。
+  クレジット表記："Cool Broccoli" by FeatheredSnek (https://sketchfab.com/3d-models/cool-broccoli-5744520600de4934b44cc3e5005da2c1), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- 猫バナナ：作者 SOBOL、素材 "Cute Cat in Cute Banana"（ねこバナナ、
+  `images/models/food-glb/cat-banana.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/cute-cat-in-cute-banana-fb3eee24c9fc422ea256b95d5148931f 。
+  確認日 2026-12-19（素材ファイル内のライセンス表記で確認）。
+  改変：テクスチャ縮小・法線/UV/スキン重みの量子化による軽量化（約1.9MB→約0.73MB）、
+  大きさ・向きの調整（modified）。顔は素材のまま。
+  クレジット表記："Cute Cat in Cute Banana" by SOBOL (https://sketchfab.com/3d-models/cute-cat-in-cute-banana-fb3eee24c9fc422ea256b95d5148931f), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- にんじんナイト：作者 jamethy、素材 "Carrot Crusader"（にんじんナイト、
+  `images/models/food-glb/carrot-knight.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/carrot-crusader-4555b3b5554f4149b4420ab9e25e76b3 。
+  確認日 2026-12-19（素材ファイル内のライセンス表記で確認）。
+  改変：テクスチャ縮小・法線/UV/スキン重みの量子化による軽量化（約2.3MB→約0.42MB）、
+  鎧の明るさ・大きさ・向きの調整（modified）。
+  クレジット表記："Carrot Crusader" by jamethy (https://sketchfab.com/3d-models/carrot-crusader-4555b3b5554f4149b4420ab9e25e76b3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+- ニワトリ：作者 KeitoToto、素材 "ChickenAndEgg"（ニワトリ番長・骨付きニワトリ番長の見た目、
+  `images/models/food-glb/chicken-egg.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/chickenandegg-3e40ef02e3eb4e4faf41671a37190a63 。
+  確認日 2026-12-19（素材ファイル内のライセンス表記で確認）。
+  改変：大きさ・向きの調整（modified）。顔は素材のまま。
+  クレジット表記："ChickenAndEgg" by KeitoToto (https://sketchfab.com/3d-models/chickenandegg-3e40ef02e3eb4e4faf41671a37190a63), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
+
 ### モーション付きボス素材8点（3Dキャラクターモデル、2026-12-19追加）
 
 - ジンジャーブレッド将軍：作者 aimee、素材 "Gingerbread Man"（ステージ2ボス「ジンジャーブレッド将軍」、

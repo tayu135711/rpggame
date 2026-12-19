@@ -587,6 +587,9 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // 2026/12/19 追加: スイカバー=果物、アイス・和菓子・焼き菓子=お菓子(乳製品枠)。
   'しゃりしゃりスイカバー': FOOD_CATEGORY.FRUIT, '抹茶アイス侍': FOOD_CATEGORY.DAIRY,
   'どら焼き職人': FOOD_CATEGORY.DAIRY, 'ふわふわカステラ': FOOD_CATEGORY.DAIRY,
+  // 2026/12/19 追加: 野菜・バナナは果物枠。
+  'ぷちぷちとうもろこし': FOOD_CATEGORY.FRUIT, 'もりもりブロッコリー': FOOD_CATEGORY.FRUIT,
+  'ねこバナナ': FOOD_CATEGORY.FRUIT, 'にんじんナイト': FOOD_CATEGORY.FRUIT,
 };
 
 /** このfighterが食べた食材のジャンル(dairy/fruit/seafood/meat/bread)を返す。未登録ならnull */

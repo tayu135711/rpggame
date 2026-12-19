@@ -2808,6 +2808,15 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // カステラ: ふわふわ転がって伸びる。待機は縦に伸び縮み、回復とくぎは
   //   揺れて香りを送る、被弾はしなって戻る。粒は四角い欠片が波打つ。
   'ふわふわカステラ': { signatureMotion: 'roll', flavor: 'stretch', flavorAmp: 1.2, idleStyle: 'stretchIdle', idleSpeed: 0.85, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.1, defendStyle: 'crouch', supportStyle: 'sway', fxShape: 'box', fxPattern: 'wave', fxColor: 0xf2d492, fxCountMult: 1.15, fxSpeed: 0.9, fxSpin: 0.9, boltShape: 'box' },
+  // 2026/12/19 新種4体: 内蔵クリップ1本の素材は外側モーションで差を付ける。
+  // とうもろこし: 粒がはじけるように小刻みに跳ねて突っ込む。粒は黄色い噴水。
+  'ぷちぷちとうもろこし': { signatureMotion: 'jump', swingSharp: true, flavor: 'doubleHop', flavorAmp: 1.35, idleStyle: 'hopSteps', idleSpeed: 1.4, idleAmp: 1.05, armStyle: 'both', hitStyle: 'squash', hitAmp: 1.25, defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf7c948, fxCountMult: 1.4, fxSpeed: 1.25, fxSpin: 1.6, boltShape: 'sphere' },
+  // ブロッコリー: Swagのノリで左右に揺れながら頭からぶつかる。粒は緑が渦巻く。
+  'もりもりブロッコリー': { signatureMotion: 'headbutt', flavor: 'wave', flavorAmp: 1.3, idleStyle: 'sway', idleSpeed: 1.15, idleAmp: 1.3, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.2, defendStyle: 'brace', supportStyle: 'sway', fxShape: 'octa', fxPattern: 'spiral', fxColor: 0x3f9e4d, fxCountMult: 1.25, fxSpeed: 0.95, fxSpin: 1.2, boltShape: 'octa' },
+  // ねこバナナ: ねこのように軽く跳んで回る。粒はバナナ色が輪を描く。
+  'ねこバナナ': { signatureMotion: 'spin', swingSharp: true, flavor: 'doubleHop', flavorAmp: 1.15, idleStyle: 'hopSteps', idleSpeed: 0.95, idleAmp: 1.25, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.3, defendStyle: 'dip', supportStyle: 'bow', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xf2b544, fxCountMult: 1.2, fxSpeed: 1.1, fxSpin: 1.8, boltShape: 'torus' },
+  // にんじんナイト: 槍を構えてまっすぐ突く。粒はオレンジの円錐が散る。
+  'にんじんナイト': { signatureMotion: 'thrust', swingSharp: true, flavor: 'bowDip', flavorAmp: 1.25, idleStyle: 'nod', idleSpeed: 0.75, idleAmp: 0.9, armStyle: 'both', hitStyle: 'recoil', hitAmp: 1.0, defendStyle: 'brace', supportStyle: 'hop', fxShape: 'cone', fxPattern: 'scatter', fxColor: 0xe87a2a, fxCountMult: 1.3, fxSpeed: 1.2, fxSpin: 0.8, boltShape: 'cone' },
   // 2026/12/19 ライブラリ素材ボス8体: 内蔵クリップだけでは単一クリップ素材
   // (ブリトー/まるパン/バーガー/イカ)が同じに見えるため、外側モーションを
   // キャラごとに固定して差を作る(ユーザー指示「キャラごとそれぞれちがうように」)。
@@ -8499,7 +8508,9 @@ function updateAttackMotions() {
       const defeatName = mesh.userData.characterMotionProfile && mesh.userData.characterMotionProfile.name;
       if (defeatName === 'しゃりしゃりスイカバー' || defeatName === '抹茶アイス侍' || defeatName === 'どら焼き職人'
         || defeatName === 'ふわふわカステラ' || defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者'
-        || defeatName === 'はなみ団子三兄弟' || defeatName === '三色はなみ団子三兄弟') {
+        || defeatName === 'はなみ団子三兄弟' || defeatName === '三色はなみ団子三兄弟'
+        || defeatName === 'ぷちぷちとうもろこし' || defeatName === 'もりもりブロッコリー'
+        || defeatName === 'ねこバナナ' || defeatName === 'にんじんナイト') {
         const e = 1 - Math.pow(1 - t, 2);
         if (defeatName === 'しゃりしゃりスイカバー') {
           mesh.rotation.x = -1.25 * e; mesh.position.y = 0.45 * Math.sin(t * Math.PI);
@@ -8514,6 +8525,23 @@ function updateAttackMotions() {
         } else if (defeatName === 'ふわふわカステラ') {
           mesh.rotation.z = 1.35 * e; mesh.position.x = bx + e * 0.55;
           mesh.scale.set(s * (1 - t * 0.2), s, s);
+        } else if (defeatName === 'ぷちぷちとうもろこし') {
+          // 粒がはじけて跳ねながら横倒しになる
+          mesh.rotation.z = 1.5 * e; mesh.position.y = 0.5 * Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t);
+          mesh.scale.set(s, s, s);
+        } else if (defeatName === 'もりもりブロッコリー') {
+          // 揺れながら後ろへ倒れる
+          mesh.rotation.x = -1.3 * e; mesh.rotation.z = Math.sin(t * Math.PI * 4) * 0.15 * (1 - t);
+          mesh.scale.set(s, s, s);
+        } else if (defeatName === 'ねこバナナ') {
+          // ねこのように回って着地し、丸くなる
+          mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 3;
+          mesh.position.y = 0.55 * Math.sin(t * Math.PI);
+          mesh.scale.set(s * (1 + t * 0.2), s * (1 - t * 0.35), s * (1 + t * 0.2));
+        } else if (defeatName === 'にんじんナイト') {
+          // 槍を落とすように前へ倒れる
+          mesh.rotation.x = 1.35 * e; mesh.position.z = Math.sin(t * Math.PI) * 0.3;
+          mesh.scale.set(s, s, s);
         } else if (defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者') {
           mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 5;
           mesh.rotation.z = Math.sin(t * Math.PI * 4) * 0.5 * (1 - t);

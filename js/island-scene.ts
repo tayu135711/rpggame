@@ -2179,14 +2179,14 @@ function showMukimukiErrandMenu(): void {
   if (typeof (window as any).canOpenShipParts === 'function' && (window as any).canOpenShipParts()) {
     choices.push({
       label: '船をカスタマイズする',
-      lines: [{ name: 'ムキムキマン', text: 'おう！ 船の整備なら任せろ' }],
+      lines: [{ name: 'ムキムキマン', voice: 'mukimuki_ship_01', text: 'おう！ 船の整備なら任せろ！ ピカピカにしておくぞ！' }],
       onChoose: () => { pendingAction = () => { (window as any).openShipPartsFromMenu(); }; },
     });
   }
   if (hasPurchasableIslandExpansion()) {
     choices.push({
       label: '島を広げる',
-      lines: [{ name: 'ムキムキマン', text: '島を広げる話だな！' }],
+      lines: [{ name: 'ムキムキマン', voice: 'mukimuki_island_01', text: '島を広げる話だな！ ワクワクするな！' }],
       onChoose: () => { pendingAction = () => { offerExpansionIfAvailable(); }; },
     });
   }

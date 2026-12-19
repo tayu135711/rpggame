@@ -1741,6 +1741,11 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '抹茶アイス侍':       { role: 'heal', name: 'ほろにが抹茶ケア', healPct: 0.42, target: 'single', targetKind: 'alive', mpCost: 6, effectElement: 'nature', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
   'どら焼き職人':       { role: 'buff', name: 'あんこの応援', atkBuffMult: 1.2, buffTurns: 3, target: 'all', mpCost: 8, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
   'ふわふわカステラ':       { role: 'heal', name: 'ふわふわカステラケア', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 5, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  // 2026/12/19 追加: Sketchfab素材の新種4体の専用とくぎ。
+  'ぷちぷちとうもろこし':   { role: 'attack', name: 'ぷちぷちポップコーン', dmgMult: 1.3, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'jump', burnChance: 0.15, burnTurns: 2, burnPct: 0.05, desc: 'てき全員に はじける粒のこうげき。やけどさせることも' },
+  'もりもりブロッコリー':   { role: 'buff', name: 'もりもりグリーンスワッグ', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
+  'ねこバナナ':             { role: 'heal', name: 'ねこバナナのおやつ', healPct: 0.4, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'nature', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  'にんじんナイト':         { role: 'attack', name: 'にんじんランス突撃', dmgMult: 1.55, mpCost: 12, effectElement: 'nature', motion: 'slash', desc: '単体に 槍の突撃で 大きな一撃' },
   // 2026/12/19 追加: ライブラリ素材ボス8体の専用とくぎ(旧ボスと同じ数値・役割)。
   'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'ぷかぷかいか':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
@@ -2718,6 +2723,11 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   '抹茶アイス侍':         { deadlineType: 'use',  bestBeforeMs: 15 * MINUTE_MS, useByMs: 40 * MINUTE_MS },
   'どら焼き職人':         { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
   'ふわふわカステラ':         { deadlineType: 'best', bestBeforeMs: 8 * HOUR_MS,  useByMs: 24 * HOUR_MS },
+  // Sketchfab素材の新種。野菜・果物は消費期限型。
+  'ぷちぷちとうもろこし':     { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  'もりもりブロッコリー':     { deadlineType: 'use',  bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS },
+  'ねこバナナ':               { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'にんじんナイト':           { deadlineType: 'use',  bestBeforeMs: 60 * MINUTE_MS, useByMs: 120 * MINUTE_MS },
 };
 
 /* ---------------------------------------------------------
@@ -4088,7 +4098,7 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
 const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   1: [0, 2, 3, 4, 5, 101], // 101=ふわふわカステラ(2026/12/19 Sketchfab新種、ケーキ)
   2: [6, 7, 8, 87, 99, 100], // 87=かがみもちさま、99=抹茶アイス侍・100=どら焼き職人(2026/12/19 Sketchfab新種、和菓子)
-  3: [10, 11, 12, 86, 98], // 86=アボカドの精、98=しゃりしゃりスイカバー(2026/12/19 Sketchfab新種、フルーツ)
+  3: [10, 11, 12, 86, 98, 102, 104], // 86=アボカドの精、98=しゃりしゃりスイカバー、102=ぷちぷちとうもろこし、104=ねこバナナ(レア枠)(2026/12/19 Sketchfab新種)
   // 2026/12/09 変更(監視監査): 1種だけだったため、カニマンと水しぶきの分身を加えた。
   // プール平均は HP81.3/攻撃15.3 で、S3帯(74前後)とS5帯(79.2)のあいだに収まる。
   4: [14, 11, 12],
@@ -4109,7 +4119,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // ステージ8帯と同水準、平均は HP116.2/攻撃19.6。カビ3種はこのステージでも
   // 出会えるようになるため、図鑑の出現ステージは9になる(ステージ17・101でも従来どおり。
   // カビ系は従来どおり捕獲不可で、捕獲経路には影響しない)。
-  9: [14, 21, 56, 57, 58],
+  9: [14, 21, 56, 57, 58, 105], // 105=にんじんナイト(2026/12/19 Sketchfab新種、城の衛兵枠)
   // ステージ10(試練の祭壇): 試練ステージの顔ぶれから、祭壇の守り手らしい戦士系を
   // 集めた(まぐろ一太刀・えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧・ニワトリ番長)。
   // プール中央値は HP112(×1.5で168)でステージ7帯と同水準、平均は HP113.6/攻撃20.4。
@@ -4125,7 +4135,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   // 2026/12/05 変更(敵カーブ監査): 旧プール[0,4,5,6,12]はステージ1〜3の種族中心で、
   // 経験値効率がステージ8の4割まで落ち込む「谷」だったため、ステージ7〜8帯の既存種族へ
   // 差し替えた(毒きのこは隠れた強敵として残留)。1戦闘EXP 44.8→93.6。
-  12: [5, 27, 33, 34],
+  12: [5, 27, 33, 34, 103], // 103=もりもりブロッコリー(2026/12/19 Sketchfab新種、森の木枠)
   // 2026/12/14 変更(敵プール組み替え): ステージ13〜16の刷新テーマに合わせ、
   // 既存種族で組み替え・補強した(新種族は追加しない)。道中の出現プール
   // (maze-stage13.ts / maze-stage14-16.ts の mobNames)と一致させること。

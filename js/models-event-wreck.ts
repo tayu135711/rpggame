@@ -1347,6 +1347,20 @@ function buildDorayakiBoy(opts: { ally?: boolean } = {}) { return buildMintFallb
 function buildCastellaBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf2d492, 0xc97a3a, opts); }
 
 /* =========================================================
+   Sketchfab CC BY 4.0 素材の新種(idx 102〜105) 2026/12/19 追加
+   本体は持ち込みGLB(models-food-glb.ts / models-food-monsters.ts が差し替える)。
+   ここは読み込みが間に合わない・失敗したときの手組みフォールバック。
+========================================================= */
+/** ぷちぷちとうもろこし: 黄色い体に緑の皮アクセント */
+function buildCornBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf7c948, 0x4a9a3a, opts); }
+/** もりもりブロッコリー: 緑の体に濃緑アクセント */
+function buildBroccoliBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0x3f9e4d, 0x1e5a2a, opts); }
+/** ねこバナナ: バナナ色の体に茶色アクセント */
+function buildCatBanana(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf2b544, 0x8a5a2e, opts); }
+/** にんじんナイト: にんじん色の体に葉の緑アクセント */
+function buildCarrotKnight(opts: { ally?: boolean } = {}) { return buildMintFallback(0xe87a2a, 0x3f9e4d, opts); }
+
+/* =========================================================
    ライブラリ素材ボス8体(idx 90〜97) 2026/12/19 追加
    本体は CC BY 4.0 素材GLB(models-food-monsters.ts が差し替える)。
    ここは読み込みが間に合わない・失敗したときの手組みフォールバック。

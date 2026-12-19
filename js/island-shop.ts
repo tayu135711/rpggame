@@ -1429,6 +1429,62 @@ function getRemainingQuizAttempts() {
   return Math.max(0, QUIZ_DAILY_LIMIT - dailyQuizCount);
 }
 
+/* ---------------------------------------------------------
+   ムキムキマンのジャンケン (2026/12/19 追加)
+   ダイヤショップの店主ムキムキマンとの小さな勝負。
+   ダイヤを賭けて増やす形にはしない。勝てば小さな景品(コイン30)、
+   負けても損はなし、あいこは回数を数えない。決着は1日3回まで。
+   セリフは録音台本の mukimuki_janken_* に対応(録音が届くまで無音)。
+--------------------------------------------------------- */
+const JANKEN_DAILY_LIMIT = 3;
+const JANKEN_WIN_COINS = 30;
+let dailyJankenCount = 0;
+let dailyJankenDayKey = '';
+let mukimukiJankenResultHtml = '';
+
+function getRemainingJankenAttempts() {
+  const todayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : new Date().toDateString();
+  if (dailyJankenDayKey === '' || todayKey > dailyJankenDayKey) {
+    dailyJankenCount = 0;
+    dailyJankenDayKey = todayKey;
+  }
+  return Math.max(0, JANKEN_DAILY_LIMIT - dailyJankenCount);
+}
+
+const JANKEN_HANDS = [
+  { id: 'rock', label: 'グー', beats: 'scissors' },
+  { id: 'scissors', label: 'チョキ', beats: 'paper' },
+  { id: 'paper', label: 'パー', beats: 'rock' },
+] as const;
+
+function playMukimukiJanken(handId: string) {
+  if (getRemainingJankenAttempts() <= 0) {
+    mukimukiJankenResultHtml = 'ムキムキマン「きょうは ここまでだ！ また明日 勝負しよう！」';
+    renderDiamondShopList();
+    return;
+  }
+  const mine = JANKEN_HANDS.find((h) => h.id === handId) || JANKEN_HANDS[0];
+  const his = JANKEN_HANDS[Math.floor(Math.random() * JANKEN_HANDS.length)]!;
+  const voice = (id: string) => { if (typeof window.playTakeoVoice === 'function') window.playTakeoVoice(id); };
+  if (mine.id === his.id) {
+    mukimukiJankenResultHtml = `ムキムキマンは ${his.label}！ あいこだ！「あいこだ！ もう一回いこう！」`;
+    voice('mukimuki_janken_draw');
+  } else if (mine.beats === his.id) {
+    dailyJankenCount++;
+    coins += JANKEN_WIN_COINS;
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    mukimukiJankenResultHtml = `ムキムキマンは ${his.label}！ あなたの勝ち！「やるな！ 負けた！ 次はリベンジだ！」 コイン +${JANKEN_WIN_COINS}`;
+    voice('mukimuki_janken_win');
+    if (typeof SFX !== 'undefined' && typeof SFX.quizCorrect === 'function') SFX.quizCorrect();
+  } else {
+    dailyJankenCount++;
+    mukimukiJankenResultHtml = `ムキムキマンは ${his.label}！ ムキムキマンの勝ち！「俺の勝ちだ！ 筋肉の読みが当たった！」`;
+    voice('mukimuki_janken_lose');
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList(undefined, false, true);
+}
+
 function renderShopQuizRow() {
   const remaining = getRemainingQuizAttempts();
   return `
@@ -1999,7 +2055,7 @@ function updateDiamondShopProximity() {
  * どうぐやと同じ「タブ → 所持金 → 見出し → 商品の行」の並びにそろえた。以前は見出しの形(青い線)がどうぐやと違い、
  * 買い物とおまけのクイズが1枚に混ざっていた。いまは「買う」と「豆知識クイズ」をタブで分ける。
  */
-let diamondShopTab: 'buy' | 'quiz' = 'buy';
+let diamondShopTab: 'buy' | 'quiz' | 'janken' = 'buy';
 
 /**
  * ダイヤで買う前の確認 (2026/12/03 追加)。
@@ -2035,6 +2091,7 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
     <div class="shop-tab-bar">
       <button class="shop-tab-btn ${diamondShopTab === 'buy'  ? 'active' : ''}" id="btn-diamond-shop-tab-buy">ダイヤで買う</button>
       <button class="shop-tab-btn ${diamondShopTab === 'quiz' ? 'active' : ''}" id="btn-diamond-shop-tab-quiz">豆知識クイズ</button>
+      <button class="shop-tab-btn ${diamondShopTab === 'janken' ? 'active' : ''}" id="btn-diamond-shop-tab-janken">ジャンケン</button>
     </div>`;
   // 2026/12/09 変更(実機指摘): 所持ダイヤはタブの上に大きく常時表示する (walletHtml)。
   // 2026/12/09 変更(装備レア度の段階分け): 星4装備はステージ10に進んでから買える
@@ -2107,6 +2164,20 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
     <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
     <div class="shop-item-row shop-section-title">おまけの豆知識</div>
     ${renderShopQuizRow()}`;
+  const jankenRemaining = getRemainingJankenAttempts();
+  const jankenHtml = `
+    <div class="shop-wallet-note">きょうの のこり：<strong>${jankenRemaining}</strong> かい</div>
+    <div class="shop-item-row shop-section-title">ムキムキマンとジャンケン</div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">ジャンケン勝負だ！ 本気でいくぞ！</div>
+        <div class="shop-item-desc">勝てばコイン${JANKEN_WIN_COINS}こ。負けても損はなし。あいこは数えないよ</div>
+        ${mukimukiJankenResultHtml ? `<div class="shop-item-desc">${mukimukiJankenResultHtml}</div>` : ''}
+      </div>
+    </div>
+    <div class="shop-item-row">
+      ${JANKEN_HANDS.map((h) => `<button class="btn shop-buy-btn" id="btn-janken-${h.id}" ${jankenRemaining > 0 ? '' : 'disabled'}>${h.label}</button>`).join('')}
+    </div>`;
   const walletHtml = `
     <div class="diamond-wallet-bar">
       <span class="diamond-wallet-icon" aria-hidden="true">💎</span>
@@ -2114,13 +2185,23 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
       <strong class="diamond-wallet-count">${typeof diamonds === 'number' ? diamonds : 0}</strong>
       <span class="diamond-wallet-unit">こ</span>
     </div>`;
-  diamondShopListEl.innerHTML = walletHtml + tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
+  diamondShopListEl.innerHTML = walletHtml + tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : diamondShopTab === 'janken' ? jankenHtml : buyHtml);
   if (justSwitched) markShopListSwitched(diamondShopListEl); // loop53島
 
   const tabBuyBtn  = document.getElementById('btn-diamond-shop-tab-buy')!;
   const tabQuizBtn = document.getElementById('btn-diamond-shop-tab-quiz')!;
+  const tabJankenBtn = document.getElementById('btn-diamond-shop-tab-janken')!;
   if (tabBuyBtn)  tabBuyBtn.addEventListener('click', () => { const changed = diamondShopTab !== 'buy'; diamondShopTab = 'buy';  renderDiamondShopList(undefined, changed); });
   if (tabQuizBtn) tabQuizBtn.addEventListener('click', () => { const changed = diamondShopTab !== 'quiz'; diamondShopTab = 'quiz'; renderDiamondShopList(undefined, changed); });
+  if (tabJankenBtn) tabJankenBtn.addEventListener('click', () => {
+    const changed = diamondShopTab !== 'janken'; diamondShopTab = 'janken';
+    if (changed && typeof window.playTakeoVoice === 'function') window.playTakeoVoice('mukimuki_janken_01');
+    renderDiamondShopList(undefined, changed);
+  });
+  JANKEN_HANDS.forEach((h) => {
+    const btn = document.getElementById(`btn-janken-${h.id}`)!;
+    if (btn) btn.addEventListener('click', () => playMukimukiJanken(h.id));
+  });
   const insuranceBtn = document.getElementById('btn-buy-catch-insurance')!;
   if (insuranceBtn) insuranceBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「もういっかい！」を ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで 買いますか？`, '買う', buyCatchInsurance));

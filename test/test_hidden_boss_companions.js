@@ -36,7 +36,7 @@ const idx = (n) => names.indexOf(n);
 console.log('== 龍・ゴーレム・Mint新種の仲間化 ==');
 
 // --- 1. 種族と図鑑分母 ---
-check('敵種は102種', names.length === 102, String(names.length));
+check('敵種は106種', names.length === 106, String(names.length));
 check('龍はidx81・ゴーレムはidx82', idx('おこげ龍') === 81 && idx('ロックゴーレム') === 82);
 check('Mint新種はidx83〜86',
   idx('ゆでたまご兄弟') === 83 && idx('チーズケーキの精') === 84
@@ -48,7 +48,7 @@ const capturable = names.filter((n) => {
   const next = enemyTypesSrc.indexOf("{ name: '", at + 1);
   return !/uncatchable: true/.test(enemyTypesSrc.slice(at, next < 0 ? at + 600 : next));
 });
-check('捕獲可能は86種(図鑑の分母 65→71→74→82→86)', capturable.length === 86, String(capturable.length));
+check('捕獲可能は90種(図鑑の分母 65→71→74→82→86→90)', capturable.length === 90, String(capturable.length));
 ['おこげ龍', 'ロックゴーレム', 'ゆでたまご兄弟', 'チーズケーキの精', 'バタークロワッサンぼうや', 'アボカドの精']
   .forEach((n) => check(`${n} は捕獲可能`, capturable.includes(n)));
 
@@ -109,7 +109,7 @@ check('栄養の割り当てがある(龍=タンパク質/ゴーレム=ミネラ
   && stomachSrc.includes("'バタークロワッサンぼうや': 'carb', 'アボカドの精': 'fat'"));
 
 // --- 4. 出現プール・とくぎ・豆知識・設定 ---
-check('アボカドはステージ3プール', /3: \[10, 11, 12, 86, 98\]/.test(configSrc));
+check('アボカドはステージ3プール', /3: \[10, 11, 12, 86, 98, 102, 104\]/.test(configSrc));
 check('バタークロワッサンはステージ8プール', /8: \[30, 31, 32, 33, 34, 85\]/.test(configSrc));
 check('ゆでたまごはイベント102プール', /102: \[61, 62, 63, 83\]/.test(configSrc));
 check('チーズケーキはイベント103プール', /103: \[71, 72, 30, 31, 84\]/.test(configSrc));

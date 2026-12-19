@@ -143,6 +143,7 @@ const PRECACHE_URLS = [
   './js/models-food-monsters.js', // 2026/12/13 追加: Food_Monsters素材モデル。gltf本体(合計約4.1MB)はプリキャッシュに入れず、必要なときに読み込んで実行時キャッシュに任せる
   './js/models-mint-monsters.js', // 2026/12/13 追加: Mint素材モデル。GLB本体(合計約2.8MB)はプリキャッシュに入れず、必要なときに読み込んで実行時キャッシュに任せる
   './js/models-food-glb.js', // 2026/12/17 追加: 持ち込みGLB素材6点モデル。GLB本体はプリキャッシュに入れず実行時キャッシュに任せる
+  './js/models-name-fix.js', // 2026/12/19 追加: 名前と見た目の不一致修正(村人の姿+大きな作り直し)
   './js/maze-render.js',
   './js/maze-generate.js',
   './js/hidden-rooms.js', // 2026/12/03 追加: 隠し部屋（第16弾）

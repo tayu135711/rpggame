@@ -393,15 +393,6 @@ function decorateNameFixModel(idx: number, evolved: boolean, model: any): any {
         p.generalGear(0x7a3a1e, 1.04, evolved ? 2 : 1);
         break;
       }
-      case 91: { // いか大将: 大将の帽子・鎧・勲章+貫禄の大きさ
-        model.scale.multiplyScalar(1.18);
-        p.generalGear(0x2a3a6a, 1.06, 2);
-        const armor = p.box(p.b.w * 0.52, p.b.h * 0.3, 0.05, 0x3a4a7a, 0, 0.42, 0.04, 'squidArmor');
-        armor.material = nameFixMat(0x3a4a7a, { metal: 0.35, rough: 0.4 });
-        p.box(p.b.w * 0.52, p.b.h * 0.05, 0.06, 0xf2c14e, 0, 0.56, 0.05, 'squidArmorTrim');
-        p.ball(s * 0.06, 0xffd75e, 0, 0.42, 0.09, 'squidMedal', [1, 1, 0.45]);
-        break;
-      }
       default:
         break;
     }
@@ -415,7 +406,7 @@ function decorateNameFixModel(idx: number, evolved: boolean, model: any): any {
 /** idx で引いて生成関数を包む。名前文字列には依存しない */
 function installNameFixModels(): void {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
-  const targets = [1, 9, 13, 15, 16, 17, 27, 29, 30, 33, 35, 36, 37, 38, 39, 40, 48, 51, 68, 73, 75, 84, 85, 87, 90, 91];
+  const targets = [1, 9, 13, 15, 16, 17, 27, 29, 30, 33, 35, 36, 37, 38, 39, 40, 48, 51, 68, 73, 75, 84, 85, 87, 90];
   targets.forEach((idx) => {
     const t = types[idx];
     if (!t) return;

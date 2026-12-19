@@ -84,7 +84,7 @@ check('チーズケーキの精(idx84): ミントの葉(王冠なし)', has(84, 
 check('バタークロワッサンぼうや(idx85): バター', has(85, false, 'butterBlock'));
 check('かがみもちさま(idx87): 餅の重なり+橙', has(87, false, 'mochiLower', 'mochiUpper', 'mochiOrange'));
 check('ジンジャーブレッド将軍(idx90): アイシング+ボタン+将軍の記号', has(90, false, 'icingDots', 'icingButton', 'generalCap'));
-check('いか大将(idx91): 鎧+勲章+大将の帽子', has(91, false, 'squidArmor', 'squidMedal', 'generalCap'));
+check('ぷかぷかいか(idx91)は改名に合わせ大将の飾りを付けない', props(91, false).length === 0);
 check('対象外の種族(idx0)には飾りが付かない', props(0, false).length === 0);
 check('名前文字列に依存しない(idxで引く)',
   !/ENEMY_TYPES\.find|BY_NAME\[|types\[idx\]\.name/.test(fs.readFileSync(path.join(root, 'js/models-name-fix.ts'), 'utf8')));

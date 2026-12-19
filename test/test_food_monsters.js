@@ -62,7 +62,7 @@ defs.forEach(([, key, url, idle, attack, hit, death, joy]) => {
   [idle, attack, hit, death, joy].forEach((clip) => {
     check(`${key} にアニメーション ${clip} がある`, anims.includes(clip), anims.join(','));
   });
-  check(`${key} は骨つき(スキンあり)`, key === 'squidBoss' || (Array.isArray(gltf.skins) && gltf.skins.length > 0)); // いか大将はノードアニメーション
+  check(`${key} は骨つき(スキンあり)`, key === 'squidBoss' || (Array.isArray(gltf.skins) && gltf.skins.length > 0)); // ぷかぷかいかはノードアニメーション
 });
 check('素材合計が7MB未満(容量確認)', totalBytes > 0 && totalBytes < 7 * 1024 * 1024, String(totalBytes));
 check('ライセンス写しが素材フォルダにある',

@@ -2510,7 +2510,7 @@ function triggerStoryBattleCutscene(stageNo: number, phase: string = 'intro', en
     window.triggerCameraShake(phase === 'victory' ? 0.18 : 0.08);
   }
   if (typeof window.showToast === 'function' && phase === 'intro') {
-    const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた……', 5: 'いか大将が試練を始める……', 9: '深海の王が、玉座から立ち上がる……', 11: 'バーガーファイターが挑戦状を掲げた……', 12: '森の奥で、タケオの記憶がざわめく……', 13: '夕焼けの祭壇で、記憶の影が目を覚ます……' };
+    const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた……', 5: 'ぷかぷかいかが試練を始める……', 9: '深海の王が、玉座から立ち上がる……', 11: 'バーガーファイターが挑戦状を掲げた……', 12: '森の奥で、タケオの記憶がざわめく……', 13: '夕焼けの祭壇で、記憶の影が目を覚ます……' };
     if (labels[stageNo]) window.showToast(labels[stageNo]);
   }
 }

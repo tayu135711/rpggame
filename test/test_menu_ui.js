@@ -297,4 +297,20 @@ check('会話文に「リタイアボタン」の呼び方が残っていない'
   assert.ok(!src.includes('リタイアボタン'));
 });
 
+check('設定から開く引き継ぎダイアログは設定モーダルより上に出る', () => {
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /overlay\.style\.zIndex = 'calc\(var\(--z-modal\) \+ 2\)'/,
+    'cloudBuildModal の z-index が設定モーダル(z-modal+1)より上になっていない');
+});
+check('スマホ横持ちで選択ボタンの文字が縦に折れない幅配分がある', () => {
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  assert.match(css, /\.settings-grid \.gfx-seg button \{ white-space: nowrap;/);
+  assert.match(css, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(css, /#audio-settings-box \{ width: min\(724px, calc\(100vw - 16px\)\); \}/);
+});
+check('740x300でもセーブタブが収まるよう折りたたみ見出しの余白を外す', () => {
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  assert.match(css, /#file-backup-details summary, #white-screen-diagnostics-details summary \{ padding: 0 !important; \}/);
+});
+
 console.log(`メニューUIのテスト: ${passed}件 合格 / 0件 不合格`);

@@ -132,8 +132,9 @@ const fakeBlocky = (opts) => {
   return g;
 };
 const { api: va, win: vwin } = loadVillagers(fakeBlocky);
-check('名前つきの男性村人5人に、余った見た目が割り当たる(はかせ i / 緑Tシャツ c / 忍者 r / 青いベスト p / 赤シャツ k)',
-  JSON.stringify(va.VILLAGER_BLOCKY_SKINS) === JSON.stringify({ '村の老人': 'i', 'パン屋のおじいさん': 'c', '先代の修行者': 'r', '年老いた漁師': 'p', '炭焼き職人': 'k' }));
+check('名前つきの男性村人5人は、名前と合わない余った見た目を使わず手組み姿になる(2026/12/19)',
+  JSON.stringify(va.VILLAGER_BLOCKY_SKINS) === JSON.stringify({}) &&
+  ['村の老人', 'パン屋のおじいさん', '先代の修行者', '年老いた漁師', '炭焼き職人'].every(n => va.villagerBlockySkin(n, va.resolveVillagerLook(n)) === null));
 const playerSet = new Set(playerIds);
 check('NPCに使う見た目は、主人公に選べる6種類とかぶらない(余ったものだけを使っている)',
   [...Object.values(va.VILLAGER_BLOCKY_SKINS), ...va.VILLAGER_BLOCKY_KEEPER_SKINS].every(id => !playerSet.has(id)));
@@ -148,13 +149,13 @@ check('同じ名前なら必ず同じ見た目(店主の見た目が毎回変わ
 
 asked.length = 0;
 const npc = va.buildVillagerNPC({ name: '先代の修行者' });
-check('ブロックのモデルが使えるときは、そのモデル(忍者 r)で村人が作られる', asked.join() === 'r' && npc.userData.isBlockyVillager === true);
+check('先代の修行者は忍者姿ではなく道着・鉢巻の手組み姿で作られる', asked.join() === '' && !npc.userData.isBlockyVillager && va.resolveVillagerLook('先代の修行者').hat === 'headband');
 const npcBox = new THREE.Box3().setFromObject(npc);
 check('村人の高さにそろう(elder=1.1)', Math.abs((npcBox.max.y - npcBox.min.y) - 1.1) < 0.02, String(npcBox.max.y - npcBox.min.y));
 check('影を落とす設定になっている', (() => { let ok = false; npc.traverse(o => { if (o.isMesh && o.castShadow) ok = true; }); return ok; })());
 asked.length = 0;
 const oldman = va.buildVillagerNPC({ name: '村の老人' });
-check('村の老人は はかせ(i)', asked.join() === 'i' && oldman.userData.isBlockyVillager === true);
+check('村の老人は頭巾・白ひげ・杖の手組み姿', asked.join() === '' && !oldman.userData.isBlockyVillager && va.resolveVillagerLook('村の老人').prop === 'cane');
 asked.length = 0;
 const grandma = va.buildVillagerNPC({ name: '南国のおばあ' });
 check('おばあさんは従来の村人モデルのまま(ブロックのモデルを呼ばない)', asked.length === 0 && !grandma.userData.isBlockyVillager);

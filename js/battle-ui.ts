@@ -2389,7 +2389,7 @@ function startBattle(enemy: BattleEnemy): void {
                 ? (typeof (window as any).getExBossRematchLines === 'function'
                   ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
                 : (typeof (window as any).getBossRematchLines === 'function'
-                  ? (window as any).getBossRematchLines(stageNo) : null))
+                  ? (window as any).getBossRematchLines(stageNo, defeatCount) : null))
               : null;
             if (rematchLines && rematchLines.length && typeof window.showDialogue === 'function') {
               (window as any).onDialogueLineShown = (speaker: string) => {

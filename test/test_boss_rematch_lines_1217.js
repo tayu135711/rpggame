@@ -41,5 +41,10 @@ check('ボスのフィールドでも再戦セリフを挟む(視点切り替え
 check('フィールドで出した再戦セリフを戦闘で繰り返さない',
   main.includes('__rematchLineShownForStage') && battleUi.includes('gateAlreadyShowed'));
 
+check('2回目以降の再戦は別の一言になる(毎回同じにしない)',
+  story.includes('BOSS_REMATCH_ALT_LINES') && story.includes('defeatCount >= 2')
+    && battleUi.includes('getBossRematchLines(stageNo, defeatCount)')
+    && main.includes('getBossRematchLines(currentStageNo, defeatCount)'));
+
 console.log(`\n結果: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

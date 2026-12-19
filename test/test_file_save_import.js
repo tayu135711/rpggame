@@ -336,6 +336,9 @@ async function run() {
     ev(`restoreSaveContent(${JSON.stringify(S_OLD)}, 'ファイルから読み込みました！')`);
     check('旧版読み込みでローカルが移行済み現行版になる', localVersion() === 8, `version=${localVersion()}`);
     check('旧版読み込みで返金込みのコインになる(100+240)', localCoins() === 340, `coins=${localCoins()}`);
+    check('読み込み前の続きが前の続きとして残る(設定から戻せる)',
+      JSON.parse(window.localStorage.getItem(`${SAVE_KEY}_conflictBackup`) || '{}').coins === 738,
+      window.localStorage.getItem(`${SAVE_KEY}_conflictBackup`));
     await waitSyncQuiet();
     const srv = serverSaveOf('player-1');
     check('同期でサーバーにも移行済み現行版が届く', !!srv && srv.version === 8 && srv.coins === 340,

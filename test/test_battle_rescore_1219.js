@@ -1,0 +1,18 @@
+const fs=require('fs'),path=require('path');const root=path.join(__dirname,'..');
+let p=0,f=0;const check=(l,ok)=>{ok?p++:f++;console.log(`  [${ok?'PASS':'FAIL'}] ${l}`)};
+const read=x=>fs.readFileSync(path.join(root,x),'utf8');
+const shop=read('js/island-shop.ts'),ui=read('js/battle-ui.ts'),cmd=read('js/battle-commands.ts'),css=read('css/style.css');
+check('どうぐや入口画面',shop.includes("itemShopScreen === 'entry'")&&shop.includes('btn-item-shop-entry-buy'));
+check('どうぐやページ送り',shop.includes('ITEM_SHOP_PAGE_SIZE = 6')&&shop.includes('btn-item-shop-next'));
+check('どうぐや個数確認画面',shop.includes("itemShopScreen === 'confirm'")&&shop.includes('買ったあと'));
+check('カテゴリ左列',css.includes('.shop-split-layout')&&css.includes('.shop-category-col'));
+check('総攻撃理由ボタン内',ui.includes("setCmdLabel(btnAllOut, '総攻撃'"));
+check('とくぎMP不足ボタン内',ui.includes("'とくぎ・MP不足'"));
+check('アイテム理由ボタン内',ui.includes("setCmdLabel(btnItem, 'アイテム'"));
+check('フォーク理由ボタン内',ui.includes('フォーク・回数なし'));
+check('弁当回数なしボタン内',ui.includes('弁当・回数なし'));
+check('とくぎ使う理由ボタン内',cmd.includes('MP不足（あと'));
+check('とくぎパネル横並び',css.includes('#skill-panel.has-choices #skill-panel-scroll'));
+check('とくぎパネルスクロールなし',css.includes('#skill-panel-scroll { overflow:hidden'));
+check('敵情報圧縮',css.includes('#enemy-target-row { max-width:52vw'));
+console.log(`\n${p} passed, ${f} failed`);process.exit(f?1:0);

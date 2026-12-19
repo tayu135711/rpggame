@@ -415,6 +415,17 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
 `);
 }
 
+/** ゲート確認の「はい」を押す。2026/12/19追加のボス門前・準備不足警告
+ * (薬なし/かび/Lv不足)が本確認の前に出る場合は「すすむ」→本確認の
+ * 「はい」と続けて押す(警告が出なければ1回で終わる)。 */
+async function clickGateYes() {
+  for (let i = 0; i < 3; i++) {
+    if (!ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) break;
+    click('#btn-generic-confirm-yes');
+    await sleep(350);
+  }
+}
+
 /**
  * 戦闘を1つ、終わるまで操作する。
  * plan(snap) はコマンド選択のたびに呼ばれ、押すボタンのセレクタを返す
@@ -826,13 +837,13 @@ async function retireToIsland(label = '島へ戻る') {
     await drainDialogues(30000); // stage17Intro
     ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     await waitForGateConfirm('村のゲート確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
+    await clickGateYes();
     await waitFor('決戦ロードに入る', `currentMapMode === 'stage' && enemies.length > 0`, 30000);
     check('決戦ロード(一本道)に入る', true, dumpState());
     await drainDialogues(20000); // stage17FloorIntro
     ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     await waitForGateConfirm('決戦の間の確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
+    await clickGateYes();
     await waitFor('決戦の間に入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
     check('決戦の間に入り、仮の姿(寄生虫ビブリオ)がいる',
       ev(`enemies.find(e => e.isBoss).enemyTypeIdx === 68`),

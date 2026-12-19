@@ -469,7 +469,12 @@ function gfxOpenSettings(): void {
   const cs = (window as any).CloudSave;
   // タイトルの設定アイコンから直接開いた場合も発行・練習ボタンが効くよう配線する(1回だけ)
   if (cs && typeof cs.wireSettings === 'function') cs.wireSettings();
+  // 2026/12/19 追加(セーブ点検): セーブの状態表示は開くたびに描き直す
+  // (別タブや再読み込み後の変化を取りこぼさない)。
+  if (cs && typeof cs.renderSettings === 'function') cs.renderSettings();
   if (cs && typeof cs.refreshDisplayName === 'function') cs.refreshDisplayName();
+  // 2026/12/19 追加: 「もうひとつの続きに戻す」入口は開くたびに控えの有無を見直す
+  if (typeof (window as any).refreshConflictBackupEntry === 'function') (window as any).refreshConflictBackupEntry();
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 }

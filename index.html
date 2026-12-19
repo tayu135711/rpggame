@@ -694,6 +694,12 @@
       </div>
       <!-- 2026/12/19 採点対応: 説明を読むだけにせず、練習コードで入力手順を体験できる実習 -->
       <button class="btn" id="btn-cloud-practice" type="button" style="margin-top:10px;background:#4a5568;">引き継ぎの練習をする</button>
+      <!-- 2026/12/19 追加: 競合で選ばなかった続き(控え)へ戻る入口。控えがあるときだけ表示する(js/save.ts)。
+           スマホ横持ちでもスクロールなしで届くよう主操作の直下に置く -->
+      <div id="conflict-backup-entry" style="display:none;margin-top:10px;">
+        <p id="conflict-backup-summary" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 6px;"></p>
+        <button class="btn" id="btn-restore-conflict-backup" type="button" style="background:#6b46c1;">もうひとつの続きに戻す</button>
+      </div>
       <button class="btn" id="btn-cloud-start" type="button" style="display:none;margin-top:10px;background:#2b6cb0;">自動保存を始める</button>
       <button class="btn" id="btn-cloud-keep-local" type="button" style="display:none;margin-top:10px;background:#2f855a;">この端末の続きで保存する</button>
       <details style="margin-top:10px;">

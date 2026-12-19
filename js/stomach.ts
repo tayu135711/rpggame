@@ -2206,7 +2206,9 @@ function startStomachEmptyGuidance(): boolean {
 
   const askEmergencyFood = (): void => {
     const afterCoins = haveCoins - price;
-    const message = `桜餅の非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})(所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ' : ''})`;
+    // 2026/12/19 追加(迷宮厳し目点検): ツケが増えると薬が買えず全滅を繰り返す悪循環に
+    // 入るため、胃袋を使わずコインを稼げる場所をその場で伝える(値段・借金制は不変)。
+    const message = `桜餅の非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})(所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ。島のクイズや学びの回廊でもコインを稼げるよ' : ''})`;
     const opened = openConfirmDialog({
       id: 'emergency-food-buy',
       message,

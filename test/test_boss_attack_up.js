@@ -65,17 +65,20 @@ check(bossUltimateDmgMultForStage(101) === 1.3 && bossUltimateDmgMultForStage(nu
 const marronAtk = 36; // models-enemy-types.ts の atk
 // 出現時にatk×1.6された値が e.type.atk になる
 const ultBase = marronAtk * 1.6 * 0.75 * ENEMY_STAGE_SCALE[12].bossAtk * bossUltimateDmgMultForStage(12);
-check(ultBase > 155 && ultBase < 175, `S12必殺の素ダメージが約162(計算値${ultBase.toFixed(0)}、変更前約147)`);
-check(ultBase * 1.25 > 195, `S12第2形態の必殺は約203(計算値${(ultBase * 1.25).toFixed(0)})`);
+check(ultBase > 140 && ultBase < 155, `S12必殺の素ダメージが約147(計算値${ultBase.toFixed(0)}、2026/12/19是正前約162)`);
+check(ultBase * 1.25 > 175, `S12第2形態の必殺は約184(計算値${(ultBase * 1.25).toFixed(0)})`);
 
 // bossAtk の引き上げ範囲
 check(ENEMY_STAGE_SCALE[11].bossAtk === 1.0, 'S11ボスのbossAtkは不変');
-check(ENEMY_STAGE_SCALE[12].bossAtk === 1.60 && ENEMY_STAGE_SCALE[13].bossAtk === 2.00
-  && ENEMY_STAGE_SCALE[14].bossAtk === 1.94 && ENEMY_STAGE_SCALE[15].bossAtk === 1.86
-  && ENEMY_STAGE_SCALE[16].bossAtk === 1.94 && ENEMY_STAGE_SCALE[17].bossAtk === 1.26,
-  '終盤ボス(S12〜17)のbossAtkが回復必須水準へ引き上げ済み(2026/12/14)');
-check(ENEMY_STAGE_SCALE[6].bossAtk === 1.35 && ENEMY_STAGE_SCALE[9].bossAtk === 1.50,
-  '中盤ボス(S6〜9)のbossAtkは不変');
+// 2026/12/19 是正: simの装備過大評価で引き上げ過ぎていた帯を戻した(config.ts参照)。
+// 回復なしでは勝てない水準は維持し、S13・S16は据え置き。
+check(ENEMY_STAGE_SCALE[12].bossAtk === 1.45 && ENEMY_STAGE_SCALE[13].bossAtk === 2.00
+  && ENEMY_STAGE_SCALE[14].bossAtk === 1.70 && ENEMY_STAGE_SCALE[15].bossAtk === 1.60
+  && ENEMY_STAGE_SCALE[16].bossAtk === 1.94 && ENEMY_STAGE_SCALE[17].bossAtk === 1.15,
+  '終盤ボス(S12〜17)のbossAtkが是正後の回復必須水準(2026/12/19)');
+check(ENEMY_STAGE_SCALE[6].bossAtk === 1.20 && ENEMY_STAGE_SCALE[8].bossAtk === 1.28
+  && ENEMY_STAGE_SCALE[9].bossAtk === 1.38,
+  '中盤ボス(S6・8・9)のbossAtkは是正後の値(2026/12/19)');
 check(ENEMY_STAGE_SCALE[1].bossAtk === 0.90 && !ENEMY_STAGE_SCALE[5], '序盤はS1〜3だけやわらかく(bossAtk×0.90、2026/12/16)、S4・5は倍率表に無く従来どおり');
 
 // デバフ無効の判定

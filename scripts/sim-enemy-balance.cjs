@@ -18,7 +18,8 @@
 //    (scripts/sim-boss-phase2.mjs は 0.75 が抜けていて敵ダメージを約33%過大評価していた)
 //  - 味方: 主人公(HP50+4/Lv・攻撃9+1.5/Lv)+仲間3体。仲間は捕獲式
 //    maxHp=captureBaseHp×1.15×(ボス級1.3)+4/成長Lv、atk=(5+captureBaseHp/9)×(1.3)+1.5/成長Lv、
-//    Lv30進化でHP/攻撃×1.3、装備はレア度帯の3部位合計。
+//    Lv30進化でHP/攻撃×1.3。装備は主人公だけ(仲間モンスターは装備不可、
+//    2026/12/19に全員へ付けていた過大評価を修正)。
 //    通常編成=直近ステージ帯の雑魚捕獲中心+回復役1体。強編成=ボス級/衛兵級中心(ユーザー実編成相当)
 //  - 味方AI 2条件: 素朴(とくぎ/通常+回復とくぎのみ、ぼうぎょ・アイテムなし) /
 //    対処あり(ため予告でHP85%以下はぼうぎょ、きずぐすり6・復活2、料理攻撃×1.1、連携1回)
@@ -99,6 +100,8 @@ function scaleOf(stage) {
   return CFG.ENEMY_STAGE_SCALE[stage] || { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 };
 }
 const REC = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 11: 58, 12: 65, 13: 66, 14: 66, 15: 71, 16: 76, 17: 90 };
+// REC_JSON 環境変数で推奨Lv候補を上書きできる: {"12":68,...}(表示変更前の検証用)
+if (process.env.REC_JSON) Object.assign(REC, JSON.parse(process.env.REC_JSON));
 const EQUIP = { 2: { hp: 12, atk: 6, weak: 1.0, regen: 0 }, 3: { hp: 21, atk: 9, weak: 1.0, regen: 0 }, 4: { hp: 36, atk: 16, weak: 1.15, regen: 0.05 }, 5: { hp: 96, atk: 39, weak: 1.35, regen: 0.08 } };
 const equipRarityFor = (stage) => (stage <= 8 ? 3 : stage <= 12 ? 3 : stage <= 16 ? 4 : 4);
 
@@ -124,9 +127,13 @@ function allyFromType(idx, level, equipRarity, captureStage) {
   const grown = Math.max(0, level - capLv);
   maxHp += 4 * grown; atk += Math.round(1.5 * grown);
   if (level >= 30 && t.evolvedName) { maxHp = Math.round(maxHp * 1.3); atk = Math.round(atk * 1.3); }
-  const eq = EQUIP[equipRarity];
+  // 2026/12/19 修正(迷宮厳し目点検): 装備を付けられるのは主人公・タケオ・桜餅だけ
+  // (party.ts canUseEquipment)。仲間モンスターへ装備合計を足していたため、
+  // 従来の測定はパーティ全体を過大評価していた(★3でHP+63/攻撃+27、★4でHP+108/攻撃+48と
+  // 弱点+15%・毎ターンHP5%回復まで全員に付いていた)。仲間は装備なしで測る。
+  const eq = { hp: 0, atk: 0, weak: 1.0, regen: 0 };
   return {
-    name: t.name, maxHp: maxHp + eq.hp, hp: 0, atk: atk + eq.atk, element: t.element,
+    name: t.name, maxHp, hp: 0, atk, element: t.element,
     mp: 30 + Math.round(1.5 * level), maxMp: 30 + Math.round(1.5 * level),
     skillMult: 1.35, skillMp: 9, healer: t.element === 'water', eq, level,
   };

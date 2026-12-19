@@ -1347,7 +1347,10 @@ function updateCommandUI(): void {
       btnCapture.disabled = true;
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
+      // 2026/12/19 厳し目評価: ボス初回は理由が title(ホバー)だけだとスマホで見えないため、
+      // ボタン文字そのもので「再戦でつめられる」と分かるようにする(判定・回数は不変)
+      const capTargetForText: any = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+      if (captureTextEl) captureTextEl.textContent = isBossCaptureLocked(capTargetForText) ? '再戦でつめられる' : '弁当につめられない';
       // 2026/12/14 修正(リリース前点検): 常時捕獲不可種・光復活・トレーナー戦まで
       // 一律「まぼろし」と誤表示していたため、理由ごとに分ける。
       const capTarget: any = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;

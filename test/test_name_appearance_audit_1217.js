@@ -39,7 +39,7 @@ check('character-check の順序: dragon/golem/behemoth → enemy-types → food
 // 総数の固定(点検範囲)
 const species = (enemyTypes.match(/\{\s*name:/g) || []).length;
 const evolved = (enemyTypes.match(/evolvedName:/g) || []).length;
-check(`点検範囲は90種+進化44種 (実際 ${species}+${evolved})`, species === 90 && evolved === 44);
+check(`点検範囲は98種+進化52種 (実際 ${species}+${evolved})`, species === 98 && evolved === 52);
 
 // 境界: ダークモンブランの目はピンク
 const stage1416 = read('js/models-stage14-16.ts');

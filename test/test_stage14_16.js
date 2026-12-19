@@ -41,8 +41,8 @@ check('ビジュアル識別子が全ステージで重複しない', new Set(si
 
 const bossMap = Object.fromEntries([...config.match(/const STAGE_BOSS_TYPE_IDX[^\n]*\{([^}]*)\}/)[1].matchAll(/(\d+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
 check('ステージ14のボス = キーンとひめ', names[bossMap[14]] === 'キーンとひめ', String(bossMap[14]));
-check('ステージ15のボス = 高野豆腐将軍', names[bossMap[15]] === '高野豆腐将軍', String(bossMap[15]));
-check('ステージ16のボス = 龍のひげ飴の精', names[bossMap[16]] === '龍のひげ飴の精', String(bossMap[16]));
+check('ステージ15のボス = パンプキンナイト', names[bossMap[15]] === 'パンプキンナイト', String(bossMap[15]));
+check('ステージ16のボス = わたあめおばけ', names[bossMap[16]] === 'わたあめおばけ', String(bossMap[16]));
 
 const mobBlock = config.slice(config.indexOf('const STAGE_MOB_TYPE_IDX'));
 const mobOf = (no) => (mobBlock.match(new RegExp(`\\n  ${no}: \\[([^\\]]*)\\]`)) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
@@ -91,7 +91,7 @@ for (const no of [14, 15, 16]) {
 console.log('\n[ステージ17の菌王: 形態変化 + 麹の精]');
 const KIN = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'];
 check('ENEMY_TYPES の52〜55番が 菌王3段階 + 麹の精', KIN.every((n, i) => names[52 + i] === n) && names[55] === '麹の精', names.slice(52, 56).join(','));
-check('敵は全部で90種(寄生虫ビブリオ・腐った食べ物2種+103・104・105の専用7種+Mint新種4種+GLB新種3種を含む)', names.length === 90, String(names.length));
+check('敵は全部で98種(ライブラリ素材ボス8種を含む)', names.length === 98, String(names.length));
 for (const n of KIN) {
   const blk = typesSrc.slice(typesSrc.indexOf(`{ name: '${n}'`), typesSrc.indexOf(`{ name: '${n}'`) + 600);
   check(`${n} はつかまえられない(uncatchable)`, /uncatchable: true/.test(blk));

@@ -2248,22 +2248,22 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   // 1のケーキ王だけ motion 'jump'(動画のケーキボスのように大きく跳ねて登場。ろうそくの炎に合わせて element は 'fire')。
   // 2・3の将軍は威厳のある立ち姿なので 'wake' のまま跳ばせない。
   1:  { caption: 'ろうそくの炎が燃え上がり、バースデーケーキ王が目覚める', element: 'fire', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: 0.2, startZ: 0.5, turn: 0.2, motion: 'jump', flash: '#e8a34c', flashPeak: 0.25, shake: 0.08 },
-  2:  { caption: '几帳面に積まれた羊羹の山から、羊羹将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
+  2:  { caption: '焼きたての香りとともに、ジンジャーブレッド将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
   3:  { caption: 'フルーツの山の頂で、マスクメロン将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#3f7a3a', flashPeak: 0.24, shake: 0.06 },
   4:  { caption: '荒波を割り、ケガ二マンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
-  5:  { caption: '幻の水面から、海の精霊が姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
-  6:  { caption: '深い潮の底から、うに大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
-  7:  { caption: '灼熱の海に、溶岩ステーキ王が現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
-  8:  { caption: '静寂を破り、フランスパン将軍が目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
+  5:  { caption: '幻の水面から、いか大将が姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
+  6:  { caption: '深い潮の底から、クラーケン大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
+  7:  { caption: '灼熱の海に、タコスファイターが現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
+  8:  { caption: '静寂を破り、アレパファイターが目覚める', element: 'fire', duration: 2000, cameraDistance: 4.9, cameraHeight: 1.15, startScale: 0.16, startX: 0, startY: -0.1, startZ: 0.3, turn: 1.1, motion: 'wake', flash: '#a2773d', flashPeak: 0.2, shake: 0.045 },
   9:  { caption: '深海の玉座から、カニロードが立ち上がる', element: 'water', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.035, startX: 0, startY: -1.7, startZ: 1.25, turn: 0.42, motion: 'deep', flash: '#153e59', flashPeak: 0.32, shake: 0.12 },
-  11: { caption: '闇の奥で、おにぎりロードが目を覚ます', element: 'dark', duration: 2300, cameraDistance: 10.4, cameraHeight: 1.9, startScale: 0.015, startX: 0, startY: -0.35, startZ: 0.6, turn: -0.5, motion: 'shadow', flash: '#271943', flashPeak: 0.38, shake: 0.08 },
+  11: { caption: '闇の奥で、バーガーファイターが目を覚ます', element: 'dark', duration: 2300, cameraDistance: 10.4, cameraHeight: 1.9, startScale: 0.015, startX: 0, startY: -0.35, startZ: 0.6, turn: -0.5, motion: 'shadow', flash: '#271943', flashPeak: 0.38, shake: 0.08 },
   12: { caption: '森の奥から、マロンライダーが現れる', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: -1.1, startY: 0.2, startZ: 0.65, turn: -0.8, motion: 'forest', flash: '#203d25', flashPeak: 0.23, shake: 0.07 },
   13: { caption: '記憶の夕焼けに、ダークモンブランが立つ', element: 'dark', duration: 2100, cameraDistance: 5.2, cameraHeight: 1.3, startScale: 0.025, startX: 0, startY: 0.55, startZ: 0.35, turn: 0.72, motion: 'memory', flash: '#70394e', flashPeak: 0.3, shake: 0.07 },
   // 2026/12/02 追加: 終盤・イベントステージ(14〜16・101・102・104)。今まで汎用だったのを専用にする。
   // 14・15は光のボス、16は最後のボス(ブレス持ち)。101・102・104はイベントステージのボス。
   14: { caption: '冷たい光の中、キーンとひめが現れる', element: 'light', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 0, startY: 1.1, startZ: 0.2, turn: -0.2, motion: 'float', flash: '#e6d9a8', flashPeak: 0.24, shake: 0.06 },
-  15: { caption: '乾いた風の中、高野豆腐将軍が立つ', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: 0.3, motion: 'wake', flash: '#d9c48a', flashPeak: 0.26, shake: 0.08 },
-  16: { caption: '龍の谷の熱に、ひげ飴の精が現れる', element: 'fire', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.03, startX: 0, startY: -1.2, startZ: 1.0, turn: 0.4, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
+  15: { caption: '乾いた風の中、パンプキンナイトが立つ', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: 0.3, motion: 'wake', flash: '#d9c48a', flashPeak: 0.26, shake: 0.08 },
+  16: { caption: '龍の谷の熱に、わたあめおばけが現れる', element: 'fire', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.03, startX: 0, startY: -1.2, startZ: 1.0, turn: 0.4, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
   101: { caption: 'カビた難破船に、カビカビ船長が現れる', element: 'fire', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: -0.9, startY: -0.2, startZ: 0.7, turn: 0.35, motion: 'surge', flash: '#8a5a3a', flashPeak: 0.28, shake: 0.08 },
   102: { caption: '忘れられた倉庫で、たな卸し大佐が現れる', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.9, startZ: 0.4, turn: -0.3, motion: 'deep', flash: '#c8b890', flashPeak: 0.24, shake: 0.06 },
   104: { caption: '星くずの宇宙に、冷凍庫の番人が現れる', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 1.0, startY: 0.4, startZ: 0.5, turn: -0.5, motion: 'sweep', flash: '#3a6d99', flashPeak: 0.3, shake: 0.08 },
@@ -2790,6 +2790,34 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '深海のあら煮大王': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', fxShape: 'sphere', fxPattern: 'fountain' },
   // 2026/12/18 載せ替え点検: 新規追加のバタークロワッサンぼうやが小籠包ボムと核が重なったため、バターで滑る味付けへ寄せる。
   'バタークロワッサンぼうや': { flavor: 'glide', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'rise' },
+  // 2026/12/19 ライブラリ素材ボス8体: 内蔵クリップだけでは単一クリップ素材
+  // (タコス/アレパ/バーガー/イカ)が同じに見えるため、外側モーションを
+  // キャラごとに固定して差を作る(ユーザー指示「キャラごとそれぞれちがうように」)。
+  // 攻撃の長さ・当たる瞬間は各 signatureMotion の既定値のまま、数値は不変。
+  // クッキー: 内蔵 JumpUp に合わせ跳躍斬り。被弾はクッキーが砕ける squash。
+  'ジンジャーブレッド将軍': { signatureMotion: 'jump', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'squash', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter', fxColor: 0xb06a2c },
+  '大将軍ジンジャーブレッド': { signatureMotion: 'jump', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'both', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'fountain', fxColor: 0xd98a3a },
+  // イカ: 触手を波打たせて回る。待機は水中を漂う float、被弾はのけぞる lean。
+  'いか大将': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', idleSpeed: 0.8, armStyle: 'spread', hitStyle: 'lean', defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
+  '深海のいか大将': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'glideCircle', hitStyle: 'slide', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
+  // クラーケン: 内蔵 Spin は必殺側の見せ場に残し、通常は触手の重い bodyslam。
+  'クラーケン大王': { signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
+  '深海のクラーケン大王': { signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
+  // タコス: 格闘家のフットワーク zigzag + 左右交互のパンチ(alternate)。
+  'タコスファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', idleStyle: 'bounce', idleSpeed: 1.25, armStyle: 'alternate', hitStyle: 'recoil', defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
+  '炎のタコスファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', idleStyle: 'hopSteps', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
+  // アレパ: 丸い体を潰して跳ねる smash + squash。タコスの軽快さと逆の重さ。
+  'アレパファイター': { signatureMotion: 'smash', flavor: 'squash', idleStyle: 'squashPulse', armStyle: 'both', hitStyle: 'shake', defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
+  '目覚めのアレパファイター': { signatureMotion: 'smash', flavor: 'doubleHop', idleStyle: 'bounce', hitStyle: 'hop', fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
+  // バーガー: 層を転がして行進する roll + doubleHop。防御は回転ガード。
+  'バーガーファイター': { signatureMotion: 'roll', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'pump', hitStyle: 'hop', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xe0a85a },
+  '黄金バーガーファイター': { signatureMotion: 'roll', flavor: 'spinTwirl', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffd36b },
+  // パンプキン: 騎士の礼 bowDip + 剣の slash。号令バフは raise。
+  'パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'bowDip', idleStyle: 'nod', armStyle: 'right', hitStyle: 'recoil', hitAmp: 0.7, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'rise', fxColor: 0xff9a3a },
+  '黄金パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'dashPause', idleStyle: 'armWave', hitStyle: 'lean', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xffc14e },
+  // わたあめおばけ: 内蔵 Wave/Scared に合わせ、漂う glide + 怖がる tremble。
+  'わたあめおばけ': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', idleSpeed: 0.7, armStyle: 'spread', hitStyle: 'tremble', defendStyle: 'hopBack', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffc2d4 },
+  '虹色わたあめおばけ': { signatureMotion: 'wobble', flavor: 'riseTwist', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0xc39bff },
 };
 
 /* ---------------------------------------------------------
@@ -7888,6 +7916,10 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   // 2026/12/04 追加(eb): 菌王の残り2形態。ぷくぷくは泡のゆらぎ。
   // 2026/12/04 変更: のこりび菌王は最終形態らしく、汎用の flare から専用の ember へ格上げ。
   'ぷくぷく菌王': 'sway', 'のこりび菌王': 'ember',
+  // 2026/12/19: ライブラリ素材ボス8体
+  'ジンジャーブレッド将軍': 'stomp', 'いか大将': 'float', 'クラーケン大王': 'turn',
+  'タコスファイター': 'flare', 'アレパファイター': 'sway', 'バーガーファイター': 'lord',
+  'パンプキンナイト': 'stomp', 'わたあめおばけ': 'float',
 };
 
 function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, kind: string): void {

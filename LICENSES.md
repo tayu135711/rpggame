@@ -172,6 +172,58 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記：Sushi Egg by Kenney (www.kenney.nl), CC0 1.0 Universal, modified
 
+### モーション付きボス素材8点（3Dキャラクターモデル、2026-12-19追加）
+
+- ジンジャーブレッド将軍：作者 aimee、素材 "Gingerbread Man"（ステージ2ボス「ジンジャーブレッド将軍」、
+  `images/models/boss-library/gingerbread-man.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/gingerbread-man-57eadda418fa452bb70b33104d22f612 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・頭部位置修正（modified）。
+  クレジット表記："Gingerbread Man" by aimee (https://sketchfab.com/3d-models/gingerbread-man-57eadda418fa452bb70b33104d22f612), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・頭部位置修正）
+- いか大将：作者 carlin.chu、素材 "squid"（ステージ5ボス「いか大将」、
+  `images/models/boss-library/squid.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/squid-410650f804a04f37820dfde80647ca41 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
+  クレジット表記："squid" by carlin.chu (https://sketchfab.com/3d-models/squid-410650f804a04f37820dfde80647ca41), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- クラーケン大王：作者 Fabian van Dorst、素材 "The Kraken"（ステージ6ボス「クラーケン大王」、
+  `images/models/boss-library/kraken.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/the-kraken-55d900af1bfa460fb0f9304ab9fc594b 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
+  クレジット表記："The Kraken" by Fabian van Dorst (https://sketchfab.com/3d-models/the-kraken-55d900af1bfa460fb0f9304ab9fc594b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- タコスファイター：作者 Lucluc lucia、素材 "Taco Fighter"（ステージ7ボス「タコスファイター」、
+  `images/models/boss-library/taco-fighter.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/taco-fighter-628464f23f1a408eb31892ded57a32a4 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・FBXからGLBへ変換（modified）。
+  クレジット表記："Taco Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/taco-fighter-628464f23f1a408eb31892ded57a32a4), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除・FBXからGLBへ変換）
+- アレパファイター：作者 Lucluc lucia、素材 "Arepa V4 Fighter"（ステージ8ボス「アレパファイター」、
+  `images/models/boss-library/arepa-fighter.glb`）。
+  原デザインは ColorBot に基づく。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/arepa-v4-fighter-f522c62aa37b4d00895c3991e5bb073b 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
+  クレジット表記："Arepa V4 Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/arepa-v4-fighter-f522c62aa37b4d00895c3991e5bb073b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- バーガーファイター：作者 Lucluc lucia、素材 "Hamburguer Fighter"（ステージ11ボス「バーガーファイター」、
+  `images/models/boss-library/hamburguer-fighter.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/hamburguer-fighter-ed0f5e257fda45b0ac1d6fc6a1d12b4b 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
+  クレジット表記："Hamburguer Fighter" by Lucluc lucia (https://sketchfab.com/3d-models/hamburguer-fighter-ed0f5e257fda45b0ac1d6fc6a1d12b4b), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- パンプキンナイト：作者 Skeletal_raven_arts、素材 "Pumpkin Knight"（ステージ15ボス「パンプキンナイト」、
+  `images/models/boss-library/pumpkin-knight.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/none-103d6bd48c4f4255a7e4fd960ac0b296 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
+  クレジット表記："Pumpkin Knight" by Skeletal_raven_arts (https://sketchfab.com/3d-models/none-103d6bd48c4f4255a7e4fd960ac0b296), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+- わたあめおばけ：作者 Arsyuta777、素材 "Cute Ghost - Animated (Idle, Wave, Scared)"（ステージ16ボス「わたあめおばけ」、
+  `images/models/boss-library/cute-ghost.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/cute-ghost-animated-idle-wave-scared-e50bb17a19d849c590bac5d66779a6c9 。確認日 2026-12-19。
+  改変：大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除（modified）。
+  クレジット表記："Cute Ghost - Animated (Idle, Wave, Scared)" by Arsyuta777 (https://sketchfab.com/3d-models/cute-ghost-animated-idle-wave-scared-e50bb17a19d849c590bac5d66779a6c9), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変、軽量化・テクスチャ縮小・不要アニメ削除）
+
 ## 音楽・効果音
 
 ### BGM（MusMus・創作堂さくら紅葉・PeriTune）

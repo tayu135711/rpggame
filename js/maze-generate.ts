@@ -6850,12 +6850,14 @@ function getBossRematchStar5Pool(chest: MazeChest): BossFixedDropSpec[] {
   const stage = (typeof currentStageNo === 'number' && Number.isFinite(currentStageNo)) ? currentStageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, stage);
   const pool: BossFixedDropSpec[] = [];
+  const seenStar5Names = new Set<string>();
   for (const bossName of Object.keys(BOSS_STAR5_DROP_TABLE)) {
     const home = bossHomeStageForStar5(bossName);
     const homeEff = home == null ? 1 : (home >= 100 ? 13 : home);
     if (homeEff > effective) continue;
     const spec = resolveBossStar5SpecForBoss(bossName);
-    if (!spec || ownsEquipNamed(spec.name)) continue;
+    if (!spec || ownsEquipNamed(spec.name) || seenStar5Names.has(spec.name)) continue;
+    seenStar5Names.add(spec.name);
     if (spec.effectEquipKey) {
       const def = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(spec.effectEquipKey) : null;
       if (def && def.rarity !== 5) continue;
@@ -7498,6 +7500,15 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
   'あら煮大王':             { name: 'あら煮の王冠ヒレ',   part: '頭', rarity: 4 },
+  // 2026/12/19: ライブラリ素材ボスは旧ボスと同じ固定品(報酬を変えない)
+  'ジンジャーブレッド将軍':   { name: '将軍の陣羽織',         part: '服', rarity: 2 },
+  'いか大将':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
+  'クラーケン大王':           { name: 'ウニの王冠',           part: '頭', rarity: 3 },
+  'タコスファイター':         { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 3 },
+  'アレパファイター':         { name: '大あくびの軍帽',       part: '頭', rarity: 3 },
+  'バーガーファイター':       { name: '海苔のマント',         part: '服', rarity: 5 },
+  'パンプキンナイト':         { name: '高野の陣笠',           part: '頭', rarity: 4 },
+  'わたあめおばけ':           { name: 'ひげ飴の首飾り',       part: '頭', rarity: 5, specialEffect: 'nutritionEcho' },
 };
 window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
 
@@ -7514,7 +7525,7 @@ function resolveBossNameForRewardChest(chest: MazeChest): string | null {
     stageNo = currentStageNo;
   }
   if (stageNo == null) return null;
-  const bossIdx = stageNo === 11 ? 40
+  const bossIdx = stageNo === 11 ? 95
     : ((typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined);
   if (typeof bossIdx !== 'number') return null;
   const bossType = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES[bossIdx] : null;
@@ -7611,6 +7622,15 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
   'あら煮大王':             { name: 'あら煮の黄金ヒレ',   part: '頭', rarity: 5 },
+  // 2026/12/19: ライブラリ素材ボスは旧ボスと同じ星5品(プールは名前で重複除去)
+  'ジンジャーブレッド将軍':   { name: '金箔の陣羽織',       part: '服', rarity: 5 },
+  'いか大将':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
+  'クラーケン大王':           { name: 'ウニの黄金冠',       part: '頭', rarity: 5 },
+  'タコスファイター':         { name: '溶岩の王冠',         part: '頭', rarity: 5 },
+  'アレパファイター':         { name: '大あくびの王冠',     part: '頭', rarity: 5 },
+  'バーガーファイター':       { name: 'まんぷくの帽子',     part: '頭', rarity: 5, effectEquipKey: 'manpukuHat', plainName: 'おにぎりの冠' },
+  'パンプキンナイト':         { name: '高野の黄金笠',       part: '頭', rarity: 5 },
+  'わたあめおばけ':           { name: 'はやてのくつした',   part: '足', rarity: 5, effectEquipKey: 'windSocks', plainName: '龍のくつ' },
 };
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 
@@ -9507,6 +9527,22 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
 }
 window.spawnStageThemeLandmark = spawnStageThemeLandmark;
 
+/**
+ * 2026/12/19 追加: ライブラリ素材ボスへの置き換えで本線を譲った旧ボスを、
+ * 同じステージの中ボス(ボスの間の脇の門番)として配置する。
+ * 種族・名前・図鑑・捕獲個体・セーブ記録は消さず、任意で戦える形にする。
+ * 強さは守りボス配置の帯(baseHp×ステージ補正)で、旧本線ボスより弱い。
+ */
+const OLD_BOSS_MIDBOSS_IDX: Record<number, number> = { 2: 9, 5: 17, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 };
+function spawnOldBossMidboss(stageNo: number, x: number, z: number): void {
+  const idx = OLD_BOSS_MIDBOSS_IDX[stageNo];
+  if (typeof idx !== 'number' || typeof spawnEnemy !== 'function') return;
+  const e = spawnEnemy(x, z, [idx], { standGuard: true });
+  if (e) { e.isOldBossMidboss = true; e.homeX = x; e.homeZ = z; }
+}
+(window as any).OLD_BOSS_MIDBOSS_IDX = OLD_BOSS_MIDBOSS_IDX;
+(window as any).spawnOldBossMidboss = spawnOldBossMidboss;
+
 function setupBossArena(): void {
   currentMapMode = 'bossArena';
   if (typeof window.playBgm === 'function' && typeof window.getBossBgm === 'function' && typeof currentStageNo === 'number') {
@@ -9599,6 +9635,8 @@ function setupBossArena(): void {
   spawnHealSpot(0, 5);
   const bossIdxMap = window.STAGE_BOSS_TYPE_IDX || {};
   spawnBoss(0, -6, bossIdxMap[currentStageNo || 1] || 1);
+  // 2026/12/19: 旧ボスは中ボスとしてボスの間の脇に残す(任意で戦える門番)。
+  spawnOldBossMidboss(currentStageNo || 1, -6.5, -1);
   // 時間帯のライティングは weather-time.ts 側の経路で効いている。
   // (旧 window.applyFieldMood 呼び出しは定義が無く無動作だったため 2026/12/04 判断バッチで削除)
 }
@@ -14177,7 +14215,7 @@ function bossDialogueTypeIdxForStage(stageNo: number): number | null {
   const map = (typeof window !== 'undefined' && window.STAGE_BOSS_TYPE_IDX) ? window.STAGE_BOSS_TYPE_IDX : null;
   if (map && typeof map[stageNo] === 'number') return map[stageNo];
   if (stageNo === 11 && typeof window !== 'undefined' && Array.isArray(window.ENEMY_TYPES)) {
-    const idx = window.ENEMY_TYPES.findIndex((t: any) => t && t.name === 'おにぎりロード');
+    const idx = window.ENEMY_TYPES.findIndex((t: any) => t && t.name === 'バーガーファイター');
     return idx >= 0 ? idx : null;
   }
   return null;
@@ -14205,7 +14243,7 @@ function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: strin
     if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 });
     applyFieldLimbPolicy(mesh, baseType.name);
     // 大きさは spawnBoss() と同じ決まり(おにぎりロード・おこげ龍は巨大なまま)
-    const isFieldGiantBoss = baseType.name === 'おにぎりロード';
+    const isFieldGiantBoss = baseType.name === 'おにぎりロード' || baseType.name === 'バーガーファイター';
     const isFieldDragonBoss = baseType.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍');
     const targetHeight = isFieldDragonBoss ? 4.6
       : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number' ? window.ONIGIRI_LORD_GIANT_HEIGHT : 4.3)

@@ -3,7 +3,7 @@
  *
  * 入手経路監査 (content-audit-audit-routes.md) で見つかった死に経路・不整合の
  * 再発防止として、品目ごとに入手経路が実在することを機械的に固定する。
- *  (a) 捕獲可能種74種すべてに到達可能な入手経路が1つ以上ある
+ *  (a) 捕獲可能種82種すべてに到達可能な入手経路が1つ以上ある
  *      (出現テーブル・進化の素種・合体・加入のいずれか)
  *  (b) 家具39種すべてが入手プールまたは付与トリガーに含まれる
  *      (コンプリート判定対象は黄金の図鑑台を除く38種。みはらし台は撤去済み)
@@ -101,7 +101,7 @@ function sliceBlock(src, startMarker, endMarker) {
   return e < 0 ? src.slice(s) : src.slice(s, e);
 }
 
-/* 敵種90種 */
+/* 敵種98種 */
 const enemyTypes = enemyTypesSrc.split(/\n\s*\{ name: '/).slice(1).map((p) => {
   const name = p.split("'")[0];
   const head = p.slice(0, 700);
@@ -163,11 +163,11 @@ const shipPartMinStage = {};
 }
 
 /* ============================================================
-   (a) 捕獲可能種74種の入手経路
+   (a) 捕獲可能種82種の入手経路
    ============================================================ */
 console.log('\n[(a) 種族の入手経路]');
 {
-  check('敵種は90種・捕獲可能は74種', enemyTypes.length === 90 && capturable.length === 74,
+  check('敵種は98種・捕獲可能は82種', enemyTypes.length === 98 && capturable.length === 82,
     `types=${enemyTypes.length} capturable=${capturable.length}`);
 
   const routes = new Map(); // idx -> Set(routeLabel)
@@ -201,8 +201,11 @@ console.log('\n[(a) 種族の入手経路]');
     for (const x of m[1].matchAll(/\[([\d,\s]+)\]/g)) x[1].split(',').map((v) => v.trim()).filter(Boolean).forEach((v) => addRoute(Number(v), '隠し部屋番人'));
   }
   // ステージ11ボス (STAGE_BOSS_TYPE_IDX に無い特別管理)
-  check('ステージ11ボスは spawnBoss(x, z, 40) で出現する', /spawnBoss\(x, z, 40\)/.test(read('js/maze-stage11.ts')));
-  addRoute(40, 'ボスS11');
+  check('ステージ11ボスは spawnBoss(x, z, 95) で出現する', /spawnBoss\(x, z, 95\)/.test(read('js/maze-stage11.ts')));
+  addRoute(95, 'ボスS11');
+  // 中ボスの旧ボス (OLD_BOSS_MIDBOSS_IDX) はボスの間の脇で再戦捕獲できる
+  check('中ボスの旧ボス配置表がある', /OLD_BOSS_MIDBOSS_IDX/.test(mazeSrc));
+  for (const idx of [9, 17, 23, 29, 35, 40, 48, 51]) addRoute(idx, '中ボス再戦');
   // 壁ミミック (板チョコ)
   check('板チョコは壁ミミック経由で出現する (SURPRISE_STAGES と spawnChocoBar)',
     /const SURPRISE_STAGES: number\[\] = \[2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16\]/.test(mazeSrc)
@@ -227,7 +230,7 @@ console.log('\n[(a) 種族の入手経路]');
   for (const idx of Object.values(bossMap)) addRoute(idx, '合体');
 
   const missing = capturable.filter((t) => !routes.has(t.idx) || routes.get(t.idx).size === 0);
-  check('捕獲可能74種すべてに入手経路が1つ以上ある', missing.length === 0,
+  check('捕獲可能82種すべてに入手経路が1つ以上ある', missing.length === 0,
     missing.map((t) => `${t.idx}:${t.name}`).join(', '));
   check('捕獲可能種は全て catchMod > 0', capturable.every((t) => t.catchMod > 0),
     capturable.filter((t) => !(t.catchMod > 0)).map((t) => t.name).join(','));
@@ -315,13 +318,13 @@ console.log('\n[(c) 装備の入手経路]');
 
   // ボス固定品21品
   const fixedBlock = sliceBlock(mazeSrc, 'const BOSS_FIXED_DROP_TABLE', 'window.BOSS_FIXED_DROP_TABLE');
-  const fixedNames = [...fixedBlock.matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
+  const fixedNames = [...new Set([...fixedBlock.matchAll(/name: '([^']+)'/g)].map((m) => m[1]))]; // 旧/新ボスで同じ固定品を共有するため品名で数える
   check('ボス固定品は21品で固定ドロップ解決がある',
     fixedNames.length === 21 && /function getBossFixedDropSpec/.test(mazeSrc), `got ${fixedNames.length}`);
   // ボス星5表21枠 (素品16+振り替え5)
   const star5Block = sliceBlock(mazeSrc, 'const BOSS_STAR5_DROP_TABLE', 'window.BOSS_STAR5_DROP_TABLE');
-  const star5Names = [...star5Block.matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
-  const plainNames = [...star5Block.matchAll(/plainName: '([^']+)'/g)].map((m) => m[1]);
+  const star5Names = [...new Set([...star5Block.matchAll(/name: '([^']+)'/g)].map((m) => m[1]))];
+  const plainNames = [...new Set([...star5Block.matchAll(/plainName: '([^']+)'/g)].map((m) => m[1]))];
   check('ボス星5表は21枠 (振り替え先5品を含む)',
     star5Names.length === 21 && plainNames.length === 5
     && /function getBossRematchStar5Pool/.test(mazeSrc) && /function resolveBossStar5SpecForBoss/.test(mazeSrc),

@@ -1331,3 +1331,18 @@ function buildKagamiMochiSama(opts: { ally?: boolean } = {}) { return buildMintF
 function buildEbiNigiriBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfff6e8, 0xf2784a, opts); }
 /** たまごにぎり坊や: シャリ色の体に玉子色のアクセント */
 function buildTamagoNigiriBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfff6e8, 0xffc93c, opts); }
+
+/* =========================================================
+   ライブラリ素材ボス8体(idx 90〜97) 2026/12/19 追加
+   本体は CC BY 4.0 素材GLB(models-food-monsters.ts が差し替える)。
+   ここは読み込みが間に合わない・失敗したときの手組みフォールバック。
+   丸い体に手足は付けない(buildMintFallback のダミー手足で自動追加を防ぐ)。
+========================================================= */
+function buildGingerbreadGeneral(opts: { ally?: boolean } = {}) { return buildMintFallback(0x7a4a22, 0xf2e3c8, opts); }
+function buildSquidBoss(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf2c8d0, 0xe87a9a, opts); }
+function buildKrakenKing(opts: { ally?: boolean } = {}) { return buildMintFallback(0xc22a2a, 0x2a7ac8, opts); }
+function buildTacoFighter(opts: { ally?: boolean } = {}) { return buildMintFallback(0xe8c86a, 0x4a9a3a, opts); }
+function buildArepaFighter(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf2d492, 0xd63a2a, opts); }
+function buildHamburguerFighter(opts: { ally?: boolean } = {}) { return buildMintFallback(0xe0a85a, 0x7a4526, opts); }
+function buildPumpkinKnight(opts: { ally?: boolean } = {}) { return buildMintFallback(0xe87a1a, 0x3a5a8a, opts); }
+function buildCottonCandyGhost(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfffaf0, 0xf2a8c8, opts); }

@@ -28,6 +28,10 @@ interface FoodMonsterDef {
   hit: string;
   death: string;
   joy: string;
+  walk?: string;
+  // 2026/12/19: スキニング後の実寸が Box3.setFromObject と大きくずれる素材
+  // (クラーケン・ジンジャーブレッド)用に、実測した外接箱で正規化する。
+  fitBox?: { min: [number, number, number]; size: [number, number, number] };
 }
 
 const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
@@ -38,6 +42,19 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   fishBlob:       { url: 'images/models/food-monsters/fish-blob.glb',       height: 1.2, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
   fishBig:        { url: 'images/models/food-monsters/fish-big.glb',        height: 1.6, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
   squidle:        { url: 'images/models/food-monsters/squidle.glb',         height: 1.3, idle: 'Flying_Idle', attack: 'Headbutt',   hit: 'HitReact',   death: 'Death', joy: 'Yes' },
+  // --- 2026/12/19 ライブラリ素材ボス8体(CC BY 4.0、クレジットは LICENSES.md) ---
+  // モーション付き素材をステージ本線ボスへ置き、旧ボスは中ボスへ回す方針。
+  // 軽量化済み(テクスチャ512px・JPEG化、不要アニメ削除、キーフレーム間引き)。
+  gingerbreadMan: { url: 'images/models/boss-library/gingerbread-man.glb', height: 1.7, idle: 'Armature|Idle', attack: 'Armature|JumpUp', hit: 'Armature|KO', death: 'Armature|FallingKO', joy: 'Armature|Victory', walk: 'Armature|Run',
+    fitBox: { min: [-0.7, 0.82, -0.67], size: [1.44, 1.86, 1.35] } },
+  squidBoss:      { url: 'images/models/boss-library/squid.glb',           height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
+  kraken:         { url: 'images/models/boss-library/kraken.glb',          height: 1.9, idle: 'Idle', attack: 'Spin', hit: 'Splash', death: 'Submerge', joy: 'Splash', walk: 'Movement',
+    fitBox: { min: [-3280, -124, -1099], size: [4376, 2660, 3348] } },
+  tacoFighter:    { url: 'images/models/boss-library/taco-fighter.glb',    height: 1.7, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
+  arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
+  hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01' },
+  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward' },
+  cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave' },
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形は evolved 側に書く */
@@ -45,6 +62,15 @@ const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   '毒きのこ': { build: 'mushnub', evolvedBuild: 'mushroomKing' },
   'カビきのこ航海士': { build: 'mushnubEvolved' },
   'ニワトリ番長': { build: 'chickenBlob', evolvedBuild: 'chickenBlob' },
+  // 2026/12/19 ライブラリ素材ボス8体(進化形は同じ素材+オーラ輪)
+  'ジンジャーブレッド将軍': { build: 'gingerbreadMan', evolvedBuild: 'gingerbreadMan' },
+  'いか大将': { build: 'squidBoss', evolvedBuild: 'squidBoss' },
+  'クラーケン大王': { build: 'kraken', evolvedBuild: 'kraken' },
+  'タコスファイター': { build: 'tacoFighter', evolvedBuild: 'tacoFighter' },
+  'アレパファイター': { build: 'arepaFighter', evolvedBuild: 'arepaFighter' },
+  'バーガーファイター': { build: 'hamburguerFighter', evolvedBuild: 'hamburguerFighter' },
+  'パンプキンナイト': { build: 'pumpkinKnight', evolvedBuild: 'pumpkinKnight' },
+  'わたあめおばけ': { build: 'cuteGhost', evolvedBuild: 'cuteGhost' },
   // 2026/12/17: あら煮大王(旧ギョロリ大王)と するめん は、素材姿(fishBlob/fishBig・
   // squidle)が世界観・名前と合わないため対応付けを外し、手組み姿へ戻した
   // (ユーザー指示)。素材ファイル自体は削除していない。
@@ -192,14 +218,23 @@ function buildFoodMonsterModel(key: string): any | null {
     return null;
   }
   const root = cloneFoodMonsterScene(slot.scene);
-  const rawBox = new THREE.Box3().setFromObject(root);
-  const rawHeight = rawBox.max.y - rawBox.min.y;
-  if (Number.isFinite(rawHeight) && rawHeight > 0.1) {
-    const s = def.height / rawHeight;
+  if (def.fitBox) {
+    // スキニング後の実測外接箱で正規化する(Box3 は骨変形前の寸法を返すため)
+    const s = def.height / def.fitBox.size[1];
     root.scale.multiplyScalar(s);
-    root.position.y = -rawBox.min.y * s;
-    root.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
-    root.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+    root.position.x = -(def.fitBox.min[0] + def.fitBox.size[0] / 2) * s;
+    root.position.y = -def.fitBox.min[1] * s;
+    root.position.z = -(def.fitBox.min[2] + def.fitBox.size[2] / 2) * s;
+  } else {
+    const rawBox = new THREE.Box3().setFromObject(root);
+    const rawHeight = rawBox.max.y - rawBox.min.y;
+    if (Number.isFinite(rawHeight) && rawHeight > 0.1) {
+      const s = def.height / rawHeight;
+      root.scale.multiplyScalar(s);
+      root.position.y = -rawBox.min.y * s;
+      root.position.x = -(rawBox.min.x + rawBox.max.x) / 2 * s;
+      root.position.z = -(rawBox.min.z + rawBox.max.z) / 2 * s;
+    }
   }
   const g = new THREE.Group();
   g.add(root);
@@ -248,6 +283,17 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
   if (!next) return;
   const prev = ud.foodCurrent;
   if ((kind === 'idle' || kind === 'walk') && prev === next) return;
+  // 2026/12/19: クリップ1本だけの素材は待機=攻撃=被弾が同じ Action になる。
+  // 自分自身へ crossFade すると位相が跳ぶため、再生速度だけ一時的に変えて
+  // 外側モーションの長さに合わせ、終わったら update 側で速度を戻す。
+  if (prev === next && kind !== 'death') {
+    const clipDur0 = next.getClip ? next.getClip().duration : 0;
+    if (durationMs && durationMs > 0 && clipDur0 > 0) {
+      next.timeScale = Math.max(0.35, Math.min(2.5, clipDur0 / (durationMs / 1000)));
+      ud.foodSpeedRestoreMs = (typeof ud.foodLastMs === 'number' ? ud.foodLastMs : 0) + durationMs;
+    }
+    return;
+  }
   next.reset();
   next.enabled = true;
   const clipDur = next.getClip ? next.getClip().duration : 0;
@@ -315,6 +361,11 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
       played.joy = ud.victoryAnim.start;
       playFoodMonsterClip(model, 'joy');
     }
+  }
+  // クリップ1本素材の再生速度を外側モーション終了後に戻す
+  if (typeof ud.foodSpeedRestoreMs === 'number' && elapsedMs >= ud.foodSpeedRestoreMs) {
+    if (ud.foodCurrent) ud.foodCurrent.timeScale = 1;
+    ud.foodSpeedRestoreMs = undefined;
   }
   const last = (typeof ud.foodLastMs === 'number') ? ud.foodLastMs : elapsedMs;
   ud.foodLastMs = elapsedMs;

@@ -982,7 +982,7 @@ function setupStage8Floor2(): void {
     }
 
     spawnBossGate(stage8GuardGateX, stage8GuardGateZ, {
-      label: '大あくびフランスパン将軍が 待ちうけている……！ すすみますか？',
+      label: 'アレパファイターが 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 

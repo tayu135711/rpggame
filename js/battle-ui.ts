@@ -463,6 +463,12 @@ function bossDefeatCountForCapture(e: any): number {
       // そのステージをクリア済みなら「1回は倒した」として扱う (旧セーブ補い)
       if (n <= 0 && idx >= 36 && idx <= 38 && isStageCleared(9)) n = 1;
       if (n <= 0 && idx === 40 && isStageCleared(11)) n = 1;
+      // 2026/12/19: 中ボスへ回った旧ボスも、置き換え前ステージをクリア済みなら倒した扱い
+      if (n <= 0) {
+        const oldHome: Record<number, number> = { 9: 2, 17: 5, 23: 6, 29: 7, 35: 8, 48: 15, 51: 16, 95: 11 };
+        const home = oldHome[idx];
+        if (typeof home === 'number' && isStageCleared(home)) n = 1;
+      }
       // 2026/12/14 追加(裏ボス仲間化): 龍(idx81)・ゴーレム(idx82)はステージ
       // クリアでは倒したことにならない(赤いゲートの先の任意の強敵)。
       // 撃破記録が無い旧セーブは storyFlags の撃破フラグで補う。
@@ -491,6 +497,8 @@ function isBossSpeciesForCapture(e: any): boolean {
   }
   if (idx >= 36 && idx <= 38) return true;
   if (idx === 40) return true;
+  // 2026/12/19: 中ボスの旧ボスとステージ11のバーガーファイターもボスの種
+  if ([9, 17, 23, 29, 35, 48, 51, 95].includes(idx)) return true;
   if (idx === 81 || idx === 82) return true; // 2026/12/14 追加: 裏ボス龍・ゴーレムもボスの種
   if (idx >= 0 && typeof STAGE_BOSS_TYPE_IDX !== 'undefined') {
     return Object.values(STAGE_BOSS_TYPE_IDX).includes(idx);
@@ -2502,7 +2510,7 @@ function triggerStoryBattleCutscene(stageNo: number, phase: string = 'intro', en
     window.triggerCameraShake(phase === 'victory' ? 0.18 : 0.08);
   }
   if (typeof window.showToast === 'function' && phase === 'intro') {
-    const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた……', 5: '海の精霊が試練を始める……', 9: '深海の王が、玉座から立ち上がる……', 11: 'おにぎりロードが挑戦状を掲げた……', 12: '森の奥で、タケオの記憶がざわめく……', 13: '夕焼けの祭壇で、記憶の影が目を覚ます……' };
+    const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた……', 5: 'いか大将が試練を始める……', 9: '深海の王が、玉座から立ち上がる……', 11: 'バーガーファイターが挑戦状を掲げた……', 12: '森の奥で、タケオの記憶がざわめく……', 13: '夕焼けの祭壇で、記憶の影が目を覚ます……' };
     if (labels[stageNo]) window.showToast(labels[stageNo]);
   }
 }

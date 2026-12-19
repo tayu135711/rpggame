@@ -6835,7 +6835,7 @@ function bossHomeStageForStar5(bossName: string): number | null {
   if (t11new && t11new.name === bossName) home = 11;
   // 2026/12/19: 中ボスの旧ボスは元のステージをホームとして扱う
   // (星5プールの解禁がステージ1から開いてしまわないように)
-  for (const [stage, idx] of Object.entries({ 2: 9, 5: 17, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 })) { // OLD_BOSS_MIDBOSS_IDX と同じ対応
+  for (const [stage, idx] of Object.entries({ 2: 9, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 })) { // OLD_BOSS_MIDBOSS_IDX と同じ対応(海の精霊idx17は出現停止のため除外)
     const t = ENEMY_TYPES[idx];
     if (t && t.name === bossName) { const st = Number(stage); if (home == null || st < home) home = st; }
   }
@@ -7510,7 +7510,7 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'あら煮大王':             { name: 'あら煮の王冠ヒレ',   part: '頭', rarity: 4 },
   // 2026/12/19: ライブラリ素材ボスは旧ボスと同じ固定品(報酬を変えない)
   'ジンジャーブレッド将軍':   { name: '将軍の陣羽織',         part: '服', rarity: 2 },
-  'いか大将':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
+  'ぷかぷかいか':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
   'クラーケン大王':           { name: 'ウニの王冠',           part: '頭', rarity: 3 },
   'タコスファイター':         { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 3 },
   'アレパファイター':         { name: '大あくびの軍帽',       part: '頭', rarity: 3 },
@@ -7632,7 +7632,7 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'あら煮大王':             { name: 'あら煮の黄金ヒレ',   part: '頭', rarity: 5 },
   // 2026/12/19: ライブラリ素材ボスは旧ボスと同じ星5品(プールは名前で重複除去)
   'ジンジャーブレッド将軍':   { name: '金箔の陣羽織',       part: '服', rarity: 5 },
-  'いか大将':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
+  'ぷかぷかいか':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
   'クラーケン大王':           { name: 'ウニの黄金冠',       part: '頭', rarity: 5 },
   'タコスファイター':         { name: '溶岩の王冠',         part: '頭', rarity: 5 },
   'アレパファイター':         { name: '大あくびの王冠',     part: '頭', rarity: 5 },
@@ -9541,7 +9541,7 @@ window.spawnStageThemeLandmark = spawnStageThemeLandmark;
  * 種族・名前・図鑑・捕獲個体・セーブ記録は消さず、任意で戦える形にする。
  * 強さは守りボス配置の帯(baseHp×ステージ補正)で、旧本線ボスより弱い。
  */
-const OLD_BOSS_MIDBOSS_IDX: Record<number, number> = { 2: 9, 5: 17, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 };
+const OLD_BOSS_MIDBOSS_IDX: Record<number, number> = { 2: 9, 6: 23, 7: 29, 8: 35, 11: 40, 15: 48, 16: 51 }; // 2026/12/19: 海の精霊(idx17)はユーザーの「サヨナラするか」により出現停止。種族定義・図鑑・豆知識・捕獲個体・セーブ記録は残す
 function spawnOldBossMidboss(stageNo: number, x: number, z: number): void {
   const idx = OLD_BOSS_MIDBOSS_IDX[stageNo];
   if (typeof idx !== 'number' || typeof spawnEnemy !== 'function') return;
@@ -12615,31 +12615,31 @@ const MONSTER_DIALOGUES: Record<number, {
   ],
   104: [
     {
-      pairA: { name: '海の精霊', buildKey: 'buildSeaSpirit' },
+      pairA: { name: 'ぷかぷかいか', buildKey: 'buildSquidBoss' },
       pairB: { name: 'まぐろ一太刀', buildKey: 'buildMaguroIttachi' },
       kind: 'hint',
       intro: [
-        { name: '海の精霊', text: 'うに大王の城は、海の流れに守られています。' },
+        { name: 'ぷかぷかいか', text: 'うに大王の城は、海の流れに守られています。' },
         { name: 'まぐろ一太刀', text: '流れに逆らわず、進む道を見極めるんだ。' },
-        { name: '海の精霊', text: '聞きたいことがあれば、どうぞ。' },
+        { name: 'ぷかぷかいか', text: '聞きたいことがあれば、どうぞ。' },
       ],
       prompt: '2人に なんて聞く？',
       options: [
         { tone: 'serious', label: 'うに大王の攻略を教えて', reaction: [
-          { name: '海の精霊', text: 'うに大王は、トゲを広げたあとに隙ができます。その時を狙ってください。' },
-          { name: '', text: '（海の精霊の加護で、少し回復した。）' },
+          { name: 'ぷかぷかいか', text: 'うに大王は、トゲを広げたあとに隙ができます。その時を狙ってください。' },
+          { name: '', text: '（ぷかぷかいかの加護で、少し回復した。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
         { tone: 'normal', label: '海の流れって 何？', reaction: [
           { name: 'まぐろ一太刀', text: '城の周りの潮の流れだ。逆らうと押し戻される。' },
-          { name: '海の精霊', text: 'これは、海辺で摘んだ野いちごです。' },
+          { name: 'ぷかぷかいか', text: 'これは、海辺で摘んだ野いちごです。' },
         ], reward: { kind: 'berries', n: 3 } },
-        { tone: 'funny', label: '海の精霊って きれいだね', reaction: [
-          { name: '海の精霊', text: 'あら、ありがとうございます。' },
+        { tone: 'funny', label: 'ぷかぷかいかって きれいだね', reaction: [
+          { name: 'ぷかぷかいか', text: 'あら、ありがとうございます。' },
           { name: 'まぐろ一太刀', text: 'ふっ。面白い旅人には、コインだ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: '海の精霊', text: '海の流れに、気をつけてくださいね。' },
+        { name: 'ぷかぷかいか', text: '海の流れに、気をつけてくださいね。' },
         { name: 'まぐろ一太刀', text: '隙を狙うんだ。' },
       ],
     },

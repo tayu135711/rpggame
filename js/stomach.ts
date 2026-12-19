@@ -1144,7 +1144,7 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
     // ゆで卵=タンパク質、チーズケーキ=脂質、クロワッサン=炭水化物、アボカド=脂質。
     'おこげ龍': 'protein', 'ロックチョコゴーレム': 'mineral',
     // 2026/12/19: ライブラリ素材ボス8体
-    'ジンジャーブレッド将軍': 'carb', 'いか大将': 'protein', 'クラーケン大王': 'mineral',
+    'ジンジャーブレッド将軍': 'carb', 'ぷかぷかいか': 'protein', 'クラーケン大王': 'mineral',
     'タコスファイター': 'protein', 'アレパファイター': 'carb', 'バーガーファイター': 'carb',
     'パンプキンナイト': 'vitamin', 'わたあめおばけ': 'carb',
     'ゆでたまごぼうや': 'protein', 'チーズケーキの精': 'fat',

@@ -1247,7 +1247,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
   {
     id: 'squid-freshness',
     category: 'モンスター別',
-    target: 'いか大将',
+    target: 'ぷかぷかいか',
     title: 'いかは鮮度が命',
     content: 'いかは高たんぱくで低脂質だよ。鮮度が落ちやすいので新鮮なものを選ぼう。',
     usageIdeas: ['捕獲時のセリフ', 'ずかん説明'],

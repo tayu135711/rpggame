@@ -1331,3 +1331,17 @@ function buildKagamiMochiSama(opts: { ally?: boolean } = {}) { return buildMintF
 function buildEbiNigiriBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfff6e8, 0xf2784a, opts); }
 /** たまごにぎり坊や: シャリ色の体に玉子色のアクセント */
 function buildTamagoNigiriBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xfff6e8, 0xffc93c, opts); }
+
+/* =========================================================
+   Sketchfab CC BY 4.0 素材の新種(idx 90〜93) 2026/12/19 追加
+   本体は持ち込みGLB(models-food-glb.ts が差し替える)。
+   ここは読み込みが間に合わない・失敗したときの手組みフォールバック。
+========================================================= */
+/** スイカバーの精: 赤い果肉色の体に緑の皮アクセント */
+function buildSuikabarSprite(opts: { ally?: boolean } = {}) { return buildMintFallback(0xff5a6e, 0x2ea84e, opts); }
+/** 抹茶アイスの精: 抹茶色の体にコーン色のアクセント */
+function buildMatchaIceSprite(opts: { ally?: boolean } = {}) { return buildMintFallback(0x8fbf5a, 0xd99a4e, opts); }
+/** どら焼きぼうや: 焼き色の体にあんこ色のアクセント */
+function buildDorayakiBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xe8a34e, 0x6b3a2a, opts); }
+/** カステラぼうや: 黄色い生地色の体に焼き色のアクセント */
+function buildCastellaBoy(opts: { ally?: boolean } = {}) { return buildMintFallback(0xf2d492, 0xc97a3a, opts); }

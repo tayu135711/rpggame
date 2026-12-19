@@ -1,6 +1,6 @@
 /*
   キャラごとのモーション・演出プロファイルのテスト (2026/12/09 追加)
-   ・全90種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
+   ・全94種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
    ・敵のときも味方のときも同じプロファイルになる(進化後は進化後の姿として別になる)
    ・主人公のすがた・タケオ・桜餅・お絵かき味方も区別される
    ・攻撃の味付けは途中の姿勢だけを変え、終わりには元の姿勢にぴったり戻る(当たる瞬間は変えない)
@@ -39,7 +39,7 @@ const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: (0x[0-9a-fA-
 const evolvedNames = {};
 for (const m of typesSrc.matchAll(/\{ name: '([^']+)',(?:(?!\{ name:)[\s\S])*?evolvedName: '([^']+)'/g)) evolvedNames[m[1]] = m[2];
 enemies.forEach(e => { if (evolvedNames[e.name]) e.evolvedName = evolvedNames[e.name]; });
-check('敵の定義を90種読み取れている', enemies.length === 90, String(enemies.length));
+check('敵の定義を94種読み取れている', enemies.length === 94, String(enemies.length));
 
 const profileSrc = between('/* ---------------------------------------------------------\n   キャラごとのモーション・演出プロファイル', 'function triggerAttackMotion');
 const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
@@ -54,10 +54,10 @@ vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolS
 const api = pctx.api;
 
 const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
-check('全90種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
+check('全94種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
 const tupleOf = (p) => [p.signatureMotion, p.flavor, p.flavorAmp, p.flavorFreq, p.spinDir, p.armStyle, p.idleStyle, p.idleSpeed, p.idleAmp, p.idlePhase, p.hitStyle, p.hitAmp, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern, p.fxColor, p.fxCountMult, p.fxSpeed, p.fxSpin, p.boltShape, p.boltArc, p.slashAngle].join('|');
-check('全90種の組み合わせが互いに被らない(使い回しになっていない)',
-  new Set(profiles.map(tupleOf)).size === 90,
+check('全94種の組み合わせが互いに被らない(使い回しになっていない)',
+  new Set(profiles.map(tupleOf)).size === 94,
   'unique=' + new Set(profiles.map(tupleOf)).size);
 const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'dragonClaw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash']; // dragonClaw=飴の大龍専用の爪(2026/12/16)
 const SHAPES = ['sphere', 'cone', 'box', 'octa', 'tetra', 'torus', 'cylinder'];
@@ -80,11 +80,11 @@ for (const name of ['主人公', 'タケオ', '桜餅', 'トレーナー']) {
 }
 const qualitativeOf = (p) => [p.signatureMotion, p.flavor, p.idleStyle, p.armStyle, p.hitStyle, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern].join('|');
 const coreOf = (p) => [p.signatureMotion, p.flavor, p.idleStyle, p.fxShape, p.fxPattern].join('|');
-check('進化形を含む全138形態の見た目の組み合わせが被らない',
-  allFormProfiles.length === 138 && new Set(allFormProfiles.map(qualitativeOf)).size === 138,
+check('進化形を含む全142形態の見た目の組み合わせが被らない',
+  allFormProfiles.length === 142 && new Set(allFormProfiles.map(qualitativeOf)).size === 142,
   `forms=${allFormProfiles.length} unique=${new Set(allFormProfiles.map(qualitativeOf)).size}`);
-check('攻撃の味付け・待機・粒の核の組み合わせも全138形態で被らない',
-  new Set(allFormProfiles.map(coreOf)).size === 138,
+check('攻撃の味付け・待機・粒の核の組み合わせも全142形態で被らない',
+  new Set(allFormProfiles.map(coreOf)).size === 142,
   'unique=' + new Set(allFormProfiles.map(coreOf)).size);
 check('腕・被弾・防御・支援の型が一部だけに偏らず全種類使われている',
   new Set(allFormProfiles.map(p => p.armStyle)).size >= 6

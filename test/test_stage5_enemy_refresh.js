@@ -55,7 +55,7 @@ function parsePool(src, label) {
 }
 
 const types = parseEnemyTypes(enemyTypesSrc);
-check('ENEMY_TYPES が90種そろっている', types.length === 90, `count=${types.length}`);
+check('ENEMY_TYPES が94種そろっている', types.length === 94, `count=${types.length}`);
 
 const mobPool = parsePool(configSrc, '5');
 check('STAGE_MOB_TYPE_IDX[5] が6種 [16,12,14,18,22,10]',

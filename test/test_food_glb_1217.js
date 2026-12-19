@@ -54,7 +54,7 @@ expected.forEach(([name, build, evolved]) => {
 
 // --- 2. 素材ファイル(GLB・静止モデル・軽量化) ---
 const defs = [...models.matchAll(/(\w+):\s*\{\s*url: '([^']+)',\s*height: [\d.]+/g)];
-check('素材定義が6点ある', defs.length === 6, String(defs.length));
+check('素材定義が12点ある(2026/12/19 Sketchfab6点追加)', defs.length === 12, String(defs.length));
 let totalBytes = 0;
 defs.forEach(([, key, url]) => {
   const file = path.join(root, url);
@@ -69,7 +69,7 @@ defs.forEach(([, key, url]) => {
     !gltf.skins && !(gltf.animations && gltf.animations.length));
   check(`${key} にメッシュがある`, Array.isArray(gltf.meshes) && gltf.meshes.length > 0);
 });
-check('素材合計が1MB未満(鏡餅・たこ焼き軽量化済み)', totalBytes > 0 && totalBytes < 1024 * 1024, String(totalBytes));
+check('素材合計が2.5MB未満(軽量化済み)', totalBytes > 0 && totalBytes < 2.5 * 1024 * 1024, String(totalBytes));
 
 // --- 3. 顔・手足なし・フォールバック ---
 check('目を作る', models.includes('function makeFoodGlbEye'));
@@ -90,7 +90,7 @@ check('index.html の読み込み順に入っている', indexHtml.includes('js/
   check(`${name} の豆知識がある`, knowledge.includes(`target: '${name}'`));
   check(`${name} の設定文がある`, lore.includes(`'${name}': [`));
 });
-check('かがみもちさまはステージ2プールに入っている', config.includes('2: [6, 7, 8, 87]'));
+check('かがみもちさまはステージ2プールに入っている', config.includes('2: [6, 7, 8, 87, 91, 92]'));
 check('えび・たまごにぎりはステージ6プールに入っている', config.includes('6: [18, 19, 20, 21, 22, 88, 89]'));
 
 // --- 5. クレジット表記 ---

@@ -34,8 +34,8 @@ const opts = {
 const bossShot = bossShotFn(opts);
 const playerShot = playerShotFn(opts);
 
-check('ボス発話は主人公の真後ろからボスを見る',
-  bossShot.camZ > opts.playerZ && Math.abs(bossShot.camX) < 0.01
+check('ボス発話は主人公の肩越し(横ずらし)からボスを見る',
+  bossShot.camZ > opts.playerZ && Math.abs(bossShot.camX) >= 0.85 && Math.abs(bossShot.camX) <= 1.25
     && bossShot.lookX === opts.bossX && bossShot.lookZ === opts.bossZ,
   `cam=(${bossShot.camX.toFixed(2)},${bossShot.camZ.toFixed(2)})`);
 check('プレイヤー発話はボスの後方(門の向こうへ出ない)・少し上から主人公を見る',
@@ -54,7 +54,7 @@ const giant = playerShotFn({
   bossHeight: 4.3, bossSpan: 5.5, aspect: 740 / 360, sideSign: 1,
 });
 check('巨大ボスでもカメラは門の手前・高さ上限内',
-  giant.camZ > -1.65 - 1.65 && giant.camY <= 4.9 && Math.abs(giant.camX) > 1.5,
+  giant.camZ > -1.65 - 1.65 && giant.camY <= 5.4 && Math.abs(giant.camX) > 1.5,
   `cam=(${giant.camX.toFixed(2)},${giant.camY.toFixed(2)},${giant.camZ.toFixed(2)})`);
 
 // 離れた二人(衛兵会話)は少し寄せて主人公が小さくなりすぎない

@@ -33,6 +33,17 @@ function nameFixBox(g: any): NameFixBox {
   };
   try {
     if (!g || typeof THREE === 'undefined') return fallback;
+    // 2026/12/19 サイズ感点検: 素材ボスは実測寸法を優先する。bind pose 箱基準だと
+    // ジンジャーブレッド将軍のアイシング・ボタンが体の後ろ(z=-2.6〜-5.1)へ浮いていた。
+    const measured = g.userData && g.userData.measuredSize;
+    if (measured) {
+      return {
+        cx: measured.centerX || 0, cy: measured.bottom + measured.height / 2, cz: 0,
+        w: measured.width, h: measured.height, d: measured.depth,
+        front: measured.depth / 2, top: measured.bottom + measured.height,
+        bottom: measured.bottom, left: (measured.centerX || 0) - measured.width / 2, right: (measured.centerX || 0) + measured.width / 2,
+      };
+    }
     g.updateMatrixWorld(true);
     const box = new THREE.Box3();
     let found = false;
@@ -217,8 +228,8 @@ function nameFixFlames(g: any, b: NameFixBox, count = 7): void {
 }
 
 /** 将軍の記号: 金の肩章+勲章。big は大将軍用の前立てと羽飾り */
-function nameFixGeneral(g: any, b: NameFixBox, big: boolean): void {
-  const sy = b.bottom + b.h * 0.72;
+function nameFixGeneral(g: any, b: NameFixBox, big: boolean, shoulderFy = 0.72): void {
+  const sy = b.bottom + b.h * shoulderFy;
   [-1, 1].forEach((side) => {
     nfCyl(g, 'generalEpaulette', 0.13, 0.15, 0.06, 0xf2c14e,
       b.cx + side * b.w * 0.46, sy, b.cz + b.d * 0.28, [0, 0, side * 0.25], undefined,
@@ -809,7 +820,9 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   90: (g, b, ev) => {
     nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55 }); // 暗いシルエットを明るくして顔・模様を読めるように
     // アイシングの縁取り(頭と胴の輪郭)
-    nfTorus(g, 'gingerIcing', b.w * 0.3, 0.035, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.2,
+    // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
+    // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)
+    nfTorus(g, 'gingerIcing', b.w * 0.23, 0.028, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.35,
       undefined, [0.9, 1.05, 0.6], { roughness: 0.5 });
     // ボタン
     [0.62, 0.5, 0.38].forEach((fy, i) => {
@@ -821,7 +834,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
     nfBox(g, 'gingerIcing', b.w * 0.5, 0.07, 0.04, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
     nameFixSpots(g, b, 'gingerIcing', 0xfff6e8, 8, 0.035, 90, 0.35, 0.9);
-    nameFixGeneral(g, b, ev);
+    nameFixGeneral(g, b, ev, 0.55); // 肩は頭の下(胴の上端)
   },
   // いか大将: 大将の帽子。深海は深海色
   91: (g, b, ev) => {

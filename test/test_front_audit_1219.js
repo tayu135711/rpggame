@@ -19,5 +19,9 @@ const sendoff = stage.slice(stage.indexOf('sendoff_stage'), stage.indexOf('sendo
 check('見送りの既読化は会話完了後', sendoff.indexOf('showDialogue') < sendoff.indexOf('= true'));
 // ジャンケン結果は入店時に消える
 check('ジャンケン結果を入店時に消す', shop.includes("mukimukiJankenResultHtml = ''; // 2026/12/19"));
+const voice = read('js/voice.ts');
+const ids = [...voice.matchAll(/mukimuki_[a-z_0-9]+: null/g)].length;
+check('ムキムキマンのボイスIDが52件配線されている', ids === 52);
+check('つぎの目的に2行目(ごほうび優先・次は解放条件)がある', stage.includes("info.todoLabel.includes('受け取れる')"));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

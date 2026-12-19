@@ -36,6 +36,11 @@ interface FoodMonsterDef {
   // ルート骨をこの分だけ動かして実体を箱の中心・足元へ戻す(bind 箱は不変なので
   // 戦闘/フィールド/図鑑の Box3 基準の大きさ・飾り配置がそのまま合う)。
   skinOffset?: [number, number, number];
+  // 2026/12/19 サイズ感点検: 待機モーション中の見た目の実寸 [幅, 高さ, 奥行き, 足元の沈み]。
+  // Box3 は骨変形前の bind pose 箱を返すため、腕を広げた素材や原点からずれた素材では
+  // 戦闘・フィールドの正規化が実寸とずれて潰れて見えた(ジンジャーブレッドは戦闘高さ0.63)。
+  // 正規化側(battle-scene / maze-generate / models-name-fix)はこの実測値を優先する。
+  visualSize?: [number, number, number, number, number?]; // 5番目は体の中心の横ずれ(クラーケン)
 }
 
 const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
@@ -50,18 +55,19 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   // モーション付き素材をステージ本線ボスへ置き、旧ボスは中ボスへ回す方針。
   // 軽量化済み(テクスチャ512px・JPEG化、不要アニメ削除、キーフレーム間引き)。
   gingerbreadMan: { url: 'images/models/boss-library/gingerbread-man.glb', height: 1.7, idle: 'Armature|Idle', attack: 'Armature|JumpUp', hit: 'Armature|KO', death: 'Armature|FallingKO', joy: 'Armature|Victory', walk: 'Armature|Run',
-    fitBox: { min: [-0.7, 0.82, -0.67], size: [1.44, 1.86, 1.35] } },
-  squidBoss:      { url: 'images/models/boss-library/squid.glb',           height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
+    fitBox: { min: [-0.7, 0.82, -0.67], size: [1.44, 1.86, 1.35] }, visualSize: [1.25, 1.79, 0.8, -0.10], },
+  squidBoss:      { url: 'images/models/boss-library/squid.glb',           height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [1.03, 1.69, 0.9, -0.06], },
   kraken:         { url: 'images/models/boss-library/kraken.glb',          height: 1.9, idle: 'Idle', attack: 'Spin', hit: 'Splash', death: 'Submerge', joy: 'Splash', walk: 'Movement',
-    fitBox: { min: [-3280, -124, -1099], size: [4376, 2660, 3348] } },
-  tacoFighter:    { url: 'images/models/boss-library/taco-fighter.glb',    height: 1.7, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
-  arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001' },
-  hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01' },
-  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward' },
+    fitBox: { min: [-3280, -124, -1099], size: [4376, 2660, 3348] }, visualSize: [3.92, 2.33, 3.13, -0.38, 0.27], },
+  tacoFighter:    { url: 'images/models/boss-library/taco-fighter.glb',    height: 1.7, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.07, 1.75, 1.0, -0.06], },
+  arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.96, 1.69, 1.05, -0.05], },
+  hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01', visualSize: [3.66, 1.68, 1.72, -0.12], },
+  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', visualSize: [3.13, 2.31, 1.54, -0.08], },
   // わたあめおばけ: 実測(Idle 2秒の和集合)で実体が中心 z+1.10・足元 y+0.94
   // 浮いて手前にずれていたため、ルート骨を戻して中心・足元に合わせる。
+  // visualSize は中心ずれ修正後の実測(幅2.01・高さ1.67・奥行き1.62・足元0)。
   cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave',
-    skinOffset: [0, -0.94, -1.10] },
+    skinOffset: [0, -0.94, -1.10], visualSize: [2.01, 1.67, 1.62, 0], },
   // --- 2026/12/19 Sketchfab素材の新種3体(CC BY 4.0、クレジットは LICENSES.md) ---
   // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
@@ -289,6 +295,13 @@ function buildFoodMonsterModel(key: string): any | null {
   if (key === 'chickenBlob') addChickenBanchoCollar(g);
   g.userData.isFoodMonster = true;
   g.userData.foodMonsterKey = key;
+  // 2026/12/19 サイズ感点検: 正規化側が bind pose 箱ではなく実測寸法を使えるよう持たせる
+  if (def.visualSize) {
+    g.userData.measuredSize = {
+      width: def.visualSize[0], height: def.visualSize[1],
+      depth: def.visualSize[2], bottom: def.visualSize[3], centerX: def.visualSize[4] || 0,
+    };
+  }
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨があればそれを指す。
   const bone = (name: string) => root.getObjectByName(name) || null;
   const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };

@@ -3869,7 +3869,9 @@ function showGateConfirm() {
   // 経路が通しプレイで多発した(薬0・かび見落とし・推奨Lv未満)。出発前チェック欄は
   // 復活させず、ボスの門の前で「今足りていないもの」だけを1回伝えて引き返せるようにする。
   // 足りているときは何も出さない。数値・判定・報酬は変えない案内だけの追加。
-  if (gate.kind !== 'stairs' && !(gate as any).prepWarned) {
+  // 試練の祭壇の鳥居(kind:'altar')は解放・挑戦の確認にこの関数を流用しており、
+  // 推奨Lvもステージ10のものと食い違うため対象外(解放確認の前に割り込まない)。
+  if (gate.kind !== 'stairs' && gate.kind !== 'altar' && !(gate as any).prepWarned) {
     const w = window as any;
     const bag = (typeof w.consumables === 'object' && w.consumables) ? w.consumables : {};
     const healItems = ['potion', 'potionM', 'potionL', 'potionMax', 'fullRevivePotion']
